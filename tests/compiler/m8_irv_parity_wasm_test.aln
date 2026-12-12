@@ -77,6 +77,53 @@
                      (cat "rc=" (str (vec-ref rnat 0)) " err=" (vec-ref rnat 2)))))
     (fx+ f1 f2)))
 
+;; Verify Wasm32 R5 decode-only symbol isolation and no-HW fallback parity for x86-64-only modes 13..17.
+(def- check-r5-noop-isolation ((alien str) (tdir str) (node (or str nil))) -> i64 (!io !fs !exec !try)
+  (let* ((fp (sh/path-join tdir "r5_noop.aln"))
+         (src (string-join
+                (list
+                  "(def xa-cli-main () -> i64 !io"
+                  "  (let* ((orig (u8-vec-set (u8-vec-make 64 0) 56 77))"
+                  "         (d13 (u8-vec-png-unfilter-row 13 0 (u8-vec-set (u8-vec-make 328 0) 320 99) 288 \"01234567\" 8 (u8-vec-make 16384 0) 0 0))"
+                  "         (d14 (u8-vec-png-unfilter-row 14 0 (u8-vec-set (u8-vec-make 64 0) 56 99) 0 (i32-vec-make 4 0) 0 (u8-vec-make 4096 0) 0 4))"
+                  "         (d15 (u8-vec-png-unfilter-row 15 0 orig 16 (u8-vec-make 128 0) 0 (u8-vec-make 6144 0) 0 1))"
+                  "         (d16 (u8-vec-png-unfilter-row 16 0 (u8-vec-set (u8-vec-set (u8-vec-make 512 0) 432 99) 440 88) 16 (u8-vec-make 16 0) 16 (u8-vec-make 19456 0) 384 1))"
+                  "         (d17 (u8-vec-png-unfilter-row 17 0 (u8-vec-set (u8-vec-make 128 0) 72 99) 0 \"0123456789abcdef\" 16 (u8-vec-make 128 0) 0 0)))"
+                  "    (print (cat \"R5NOOP:\" (str (u8-vec-ref orig 56)) \":\" (str (u8-vec-ref d13 320)) \":\" (str (u8-vec-ref d14 56)) \":\""
+                  "                (str (u8-vec-ref d15 56)) \":\" (str (u8-vec-ref d15 60)) \":\" (str (u8-vec-ref d16 432)) \":\""
+                  "                (str (u8-vec-ref d16 440)) \":\" (str (u8-vec-ref d17 72)))) 0))")
+                "\n"))
+         (_w (write-file fp src))
+         (bw (sh/path-join tdir "r5_noop.wasm"))
+         (bwc (sh/path-join tdir "r5_noop_cmp.wasm"))
+         (r1 (sh/exec-cmd (list alien "--target" "wasm32-wasi" "-O2" "--verify-ir" "--file" fp "--out-obj" bw) ""))
+         (r2 (sh/exec-cmd (list alien "--target" "wasm32-wasi" "-O2" "--wasm-compact" "--verify-ir" "--file" fp "--out-obj" bwc) ""))
+         (raw (if (sh/file-p bw) (read-file bw) ""))
+         (clean (and (fx> (len raw) 0)
+                     (s/contains raw "rt_w1r5_wasm_noop_ext")
+                     (not (s/contains raw "rt_w1r5_jpeg_enc_row_ext"))
+                     (not (s/contains raw "rt_w1r5_jpeg_emit_ext"))
+                     (not (s/contains raw "rt_w1r5_inflate_ext"))
+                     (not (s/contains raw "rt_w1r5_jpeg_dec_ext"))
+                     (not (s/contains raw "rt_w1r5_vp8l_dec_ext"))))
+         (f1 (report (and (fx= (vec-ref r1 0) 0) (fx= (vec-ref r2 0) 0) clean)
+                     "wasm32 R5 png_unfilter isolates x86-64-only modes 13..17 via rt_w1r5_wasm_noop_ext"
+                     (cat "r1=" (str (vec-ref r1 0)) " r2=" (str (vec-ref r2 0)) " clean=" (str clean) " " (vec-ref r1 2))))
+         (f2 (cond
+               ((fx> f1 0) 0)
+               ((null node) (progn (print "[SKIP] wasm32 R5 noop node execution: node not found") 0))
+               (t
+                (let* ((js "const fs=require('fs'),{WASI}=require('wasi');(async()=>{const b=fs.readFileSync(process.argv[1]);if(!WebAssembly.validate(b))process.exit(2);const w=new WASI({version:'preview1',args:['m']});const m=await WebAssembly.compile(b);const inst=await WebAssembly.instantiate(m,{wasi_snapshot_preview1:w.wasiImport});w.start(inst);})();")
+                       (n1 (sh/exec-cmd (list node "-e" js bw) ""))
+                       (n2 (sh/exec-cmd (list node "-e" js bwc) ""))
+                       (o1 (s/trim (vec-ref n1 1)))
+                       (o2 (s/trim (vec-ref n2 1))))
+                  (report (and (fx= (vec-ref n1 0) 0) (fx= (vec-ref n2 0) 0)
+                               (equal o1 "R5NOOP:77:0:0:0:0:0:0:0") (equal o2 o1))
+                          "wasm32 R5 noop modes 13..17 exact COW + status-zeroing under Node WASI (default & compact)"
+                          (cat "o1=" o1 " o2=" o2)))))))
+    (fx+ f1 f2)))
+
 ;; Entry point: verify wasm32 --verify-ir positive/negative cases and binary mutant selftest.
 (def xa-cli-main () -> i64 (!io !fs !exec !try)
   (let ((alien "./build/alien")
@@ -141,7 +188,8 @@
                          (cat "ctl_rc=" (str (vec-ref rpriv-ctl 0)) " v_rc=" (str (vec-ref rpriv 0))
                               " nc_rc=" (str (vec-ref rpriv-nc 0)) " err=" (vec-ref rpriv 2))))
              (f8 (check-extra-modes alien tdir fp))
-             (fails (fx+ f1 (fx+ f2 (fx+ f3 (fx+ f4 (fx+ f5 (fx+ f6 (fx+ f7 f8)))))))))
+             (f9 (check-r5-noop-isolation alien tdir node))
+             (fails (fx+ f1 (fx+ f2 (fx+ f3 (fx+ f4 (fx+ f5 (fx+ f6 (fx+ f7 (fx+ f8 f9))))))))))
         (if (fx= fails 0) (sh/rm-rf tdir) (print (cat "[INFO] kept failing artifacts in " tdir)))
         (print (cat "=== m8_irv_parity_wasm_test: " (if (fx= fails 0) "PASS" "FAIL")
                     " (" (str fails) " failures) ==="))
