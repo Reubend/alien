@@ -464,25 +464,29 @@
 ;; 5. Driver
 ;; ---------------------------------------------------------------------------
 
-;; Run every case in its own mktemp -d directory (removed afterwards); 0 when all pass.
+;; Run every case in its own mktemp -d directory (removed afterwards even on exception); 0 when all pass.
 (def main () -> i64 (!io !fs !fs-ro !exec !try)
   (let* ((root (scratch))
-         (ok (if (fx= (len root) 0)
-               (chk "mktemp" nil)
-               (let* ((c0 (codec-case))
-                      (i0 (inline-case (cat root "/i0") nil))
-                      (i1 (inline-case (cat root "/i1") t))
-                      (cr (crash-case (cat root "/cr")))
-                      (jc (jsonb-case (cat root "/js")))
-                      (g0 (gap-case (cat root "/g0") 0))
-                      (g1 (gap-case (cat root "/g1") 1))
-                      (g2 (gap-case (cat root "/g2") 2))
-                      (g3 (gap-case (cat root "/g3") 3))
-                      (g4 (gap-case (cat root "/g4") 4))
-                      (me (mmap-edge-case (cat root "/me")))
-                      (hp (inline-and-prefix-hardening-case (cat root "/hp"))))
-                 (and c0 i0 i1 cr jc g0 g1 g2 g3 g4 me hp))))
+         (tr (if (fx= (len root) 0)
+               (vec 'ok (chk "mktemp" nil))
+               (xa-try
+                 (lambda ()
+                   (let* ((c0 (codec-case))
+                          (i0 (inline-case (cat root "/i0") nil))
+                          (i1 (inline-case (cat root "/i1") t))
+                          (cr (crash-case (cat root "/cr")))
+                          (jc (jsonb-case (cat root "/js")))
+                          (g0 (gap-case (cat root "/g0") 0))
+                          (g1 (gap-case (cat root "/g1") 1))
+                          (g2 (gap-case (cat root "/g2") 2))
+                          (g3 (gap-case (cat root "/g3") 3))
+                          (g4 (gap-case (cat root "/g4") 4))
+                          (me (mmap-edge-case (cat root "/me")))
+                          (hp (inline-and-prefix-hardening-case (cat root "/hp"))))
+                     (and c0 i0 i1 cr jc g0 g1 g2 g3 g4 me hp))))))
          (_rm (if (fx> (len root) 0) (sys-exec (list "rm" "-rf" "--" root) "") (list 0 "" ""))))
-    (if ok
-      (let ((_ (print "[PASS] w12_pager_inline_test: inline leaves, heap overflow, crash, jsonb opt-in, gap leaves"))) 0)
-      (let ((_ (print "[FAIL] w12_pager_inline_test"))) 1))))
+    (cond
+      ((not (eq (at tr 0) 'ok)) (error (at tr 1)))
+      ((at tr 1)
+       (let ((_ (print "[PASS] w12_pager_inline_test: inline leaves, heap overflow, crash, jsonb opt-in, gap leaves"))) 0))
+      (t (let ((_ (print "[FAIL] w12_pager_inline_test"))) 1)))))

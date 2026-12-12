@@ -38,10 +38,9 @@
 (def- xu-mkpriv ((d str)) -> bool !exec
   (fx= (car (sys-exec (list "/bin/mkdir" "-m" "700" "-p" d) "")) 0))
 
-;; Builds both manifests and checks the accepted run's value and the rejected link's diagnostic.
-(def main () -> (list bool) (!io !fs !exec)
-  (let* ((dir (cat "/tmp/alien_t18b_xu_" (str (sys-time-ns))))
-         (_md (xu-mkpriv dir))
+;; Runs the two-unit XAO builds inside `dir` and returns the assertion results.
+(def- xu-body ((dir str)) -> (list bool) (!io !fs !exec)
+  (let* ((_md (xu-mkpriv dir))
          (_k (write-file (cat dir "/t18b_xu_k") "disk"))
          (ua (cat dir "/ua.aln"))
          (ub (cat dir "/ub.aln"))
@@ -58,3 +57,10 @@
          (good (xu-run mgood (cat dir "/cg")))
          (bad (xu-run mbad (cat dir "/cb"))))
     (list (xu-has good "\"g|disk|m|disk\"") (xu-has bad "cannot link pure dynamic closure call with escaping effectful closure"))))
+
+;; Builds both manifests and checks the accepted run's value and the rejected link's diagnostic.
+(def main () -> (list bool) (!io !fs !exec !try)
+  (let* ((dir (cat "/tmp/alien_t18b_xu_" (str (sys-time-ns))))
+         (res (xa-try (lambda () (xu-body dir))))
+         (_rm (sys-exec (list "rm" "-rf" "--" dir) "")))
+    (if (eq (at res 0) 'ok) (at res 1) (error (at res 1)))))

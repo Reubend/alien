@@ -447,7 +447,7 @@
 ;; ---------------------------------------------------------------------------
 
 ;; CLI entrypoint.
-(def xa-cli-main () -> i64 (!io !fs-ro !fs !exec)
+(def xa-cli-main () -> i64 (!io !fs-ro !fs !exec !try)
   (let* ((args (cdr (sys-argv))) (cwd0 (sh/cwd))
          (root (arg-val args "--root" (if (null cwd0) "." cwd0)))
          (mf (arg-val args "--manifest" (sh/path-join root "tests/run_os_hal_modularity_test.aln")))
@@ -458,9 +458,8 @@
           ((null ps) (progn (print-err (cat "[FAIL] build_hal: no hal-profiles manifest in " mf)) 1))
           ((and (not (equal only "")) (null (profile-row only ps)))
            (progn (print-err (cat "[FAIL] build_hal: unknown profile " only)) 1))
-          (t (let ((tmp (sh/mktemp-dir "alien-hal-build")))
-               (if (null tmp) (progn (print-err "[FAIL] build_hal: mktemp-dir failed") 1)
+          (t (sh/with-temp-dir "alien-hal-build"
+               (lambda ((tmp str)) -> i64
                  (let ((f (run-all root ps ps only wasm tmp (map) 0)))
-                   (sh/rm-rf tmp)
                    (print (cat (if (fx= f 0) "[PASS]" "[FAIL]") " build_hal: " (str (length ps)) " manifests, " (str f) " failures"))
                    (if (fx= f 0) 0 1))))))))

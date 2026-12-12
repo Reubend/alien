@@ -455,8 +455,9 @@
          (ptxas-bin (cond ((and (stringp w-ptxas) (sh/file-p w-ptxas)) w-ptxas)
                           ((sh/file-p "/usr/local/cuda/bin/ptxas") "/usr/local/cuda/bin/ptxas")
                           (t nil)))
-         (tmpdir (sh/mktemp-dir "m10-fuse"))
-         (nk (check-plans! (map-vals plans (map-keys plans)) ptxas-bin tmpdir 0)))
+         (nk (sh/with-temp-dir "m10-fuse"
+               (lambda ((tmpdir str))
+                 (check-plans! (map-vals plans (map-keys plans)) ptxas-bin tmpdir 0)))))
     (assert-true "GPT-4L training DAG yields fused kernels" (fx> nk 20))
     (if (null ptxas-bin)
       (print (cat "  [SKIP] ptxas sm_80/sm_90 0-spill check: ptxas not found (" (str nk) " fused kernels verified by gpu_verify)"))

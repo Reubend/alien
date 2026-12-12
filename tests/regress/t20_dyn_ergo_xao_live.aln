@@ -63,10 +63,9 @@
 (def- xd-has ((hay str) (needle str)) -> bool
   (>= (string-find hay needle 0) 0))
 
-;; Writes the units and both manifests, then checks the accepted value and the rejected unit's diagnostic.
-(def main () -> (list bool) (!io !fs !exec)
-  (let* ((dir (cat "/tmp/alien_t20_dyn_xu_" (str (sys-time-ns))))
-         (_md (sys-exec (list "/bin/mkdir" "-m" "700" "-p" dir) ""))
+;; Runs the multi-unit manifests inside `dir` and returns the assertion results.
+(def- xd-body ((dir str)) -> (list bool) (!io !fs !exec)
+  (let* ((_md (sys-exec (list "/bin/mkdir" "-m" "700" "-p" dir) ""))
          (ua (cat dir "/ua.aln"))
          (ub (cat dir "/ub.aln"))
          (uc (cat dir "/uc.aln"))
@@ -89,3 +88,10 @@
          (assoc (xd-run mt (cat dir "/ct"))))
     (list (xd-has good "\"abacdb\"") (xd-has bad "Capability error in main") (xd-has bad2 "Capability error in main")
       (xd-has assoc "43"))))
+
+;; Writes the units and both manifests, then checks the accepted value and the rejected unit's diagnostic.
+(def main () -> (list bool) (!io !fs !exec !try)
+  (let* ((dir (cat "/tmp/alien_t20_dyn_xu_" (str (sys-time-ns))))
+         (res (xa-try (lambda () (xd-body dir))))
+         (_rm (sys-exec (list "rm" "-rf" "--" dir) "")))
+    (if (eq (at res 0) 'ok) (at res 1) (error (at res 1)))))

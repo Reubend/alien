@@ -444,11 +444,9 @@
                   (build-and-run alien src (join-path work "acr_o2") (list "--acr" "--no-actor-fastpath" "-O2") nil nil) base)))
     (fx+ f-a64 (fx+ f-wc (fx+ f-wn f-acr)))))
 
-;; Entry point: writes corpus, runs IR/disasm/verifier/parity/trap/benchmark gates.
-(def xa-cli-main () -> i64 (!io !exec !fs)
-  (let* ((args (cli-args))
-         (work (if (and (pairp args) (pairp (cdr args))) (nth 1 args) "/tmp/alien_p10_autovec_v3_test"))
-         (_mk (sh/mkdir-p work))
+;; Writes corpus into `work` and runs IR/disasm/verifier/parity/trap/benchmark gates.
+(def- run-suite ((work str)) -> i64 (!io !exec !fs)
+  (let* ((_mk (sh/mkdir-p work))
          (alien (env-or "ALIEN" "build/alien"))
          (comp (env-or "COMPILER" "build/alien-compiler"))
          (evalb (env-or "EVAL" "build/alien-eval"))
@@ -488,3 +486,10 @@
          (tot (fx+ f-ir (fx+ f-iv1 (fx+ f-iv2 (fx+ f-o1 (fx+ f-ev (fx+ f-o2 (fx+ f-gc (fx+ f-dis (fx+ f-xt (fx+ f-tr f-bn))))))))))))
     (print (if (fx= tot 0) "p10_autovec_v3_test: PASS" (cat "p10_autovec_v3_test: FAIL (" (cat (str tot) " check(s))"))))
     (if (fx= tot 0) 0 1)))
+
+;; Entry point: writes corpus, runs IR/disasm/verifier/parity/trap/benchmark gates.
+(def xa-cli-main () -> i64 (!io !exec !fs !fs-ro !try)
+  (let ((args (cli-args)))
+    (if (and (pairp args) (pairp (cdr args)))
+      (run-suite (nth 1 args))
+      (sh/with-temp-dir "alien_p10_autovec_v3_test" run-suite))))

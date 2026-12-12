@@ -472,11 +472,9 @@
                       (cat "O1=" (cat (format-sexp r1) (cat " O2=" (format-sexp r2)))))))
       (run-traps (cdr ts) comp qemu work (fx+ k 1) (fx+ fails f)))))
 
-;; Entry point.
-(def xa-cli-main () -> i64 (!io !fs !exec)
-  (let* ((args (sys-argv))
-         (work (if (and (pairp args) (pairp (cdr args))) (nth 1 args) "/tmp/alien_p9_loop_v2_test"))
-         (comp (env-or "COMPILER" "build/alien-compiler"))
+;; Runs every check inside `work`.
+(def- run-suite ((work str)) -> i64 (!io !fs !exec)
+  (let* ((comp (env-or "COMPILER" "build/alien-compiler"))
          (alien (env-or "ALIEN" "build/alien"))
          (ev (env-or "EVAL" "build/alien-eval"))
          (irv (env-or "IRV" "build/alien-ir-verify"))
@@ -491,3 +489,10 @@
          (tot (fx+ (fx+ f1 f2) (fx+ f3 f4))))
     (print (if (fx= tot 0) "p9_loop_v2_test: PASS" (cat "p9_loop_v2_test: FAIL (" (cat (str tot) " check(s))"))))
     (if (fx= tot 0) 0 1)))
+
+;; Entry point.
+(def xa-cli-main () -> i64 (!io !fs !fs-ro !exec !try)
+  (let ((args (sys-argv)))
+    (if (and (pairp args) (pairp (cdr args)))
+      (run-suite (nth 1 args))
+      (sh/with-temp-dir "alien_p9_loop_v2_test" run-suite))))

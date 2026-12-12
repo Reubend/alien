@@ -256,11 +256,9 @@
                          (build-and-run alien src (join-path work "c_a64_o2") (list "--target" "aarch64-linux" "-O2") (list qemu)) base)))))
     (fx+ (fx+ f-o2 f-gc) (fx+ (fx+ f-nr f-ev) f-a64))))
 
-;; Runs every check from the repository root and exits 0 only when all of them pass.
-(def xa-cli-main () -> i64 (!io !exec !fs !fs-ro)
-  (let* ((args (cdr (sys-argv)))
-         (work (if (pairp args) (car (reverse args)) (sh/mktemp-dir "avx2wide")))
-         (_mk (sh/mkdir-p work))
+;; Runs every check inside `work`.
+(def- run-suite ((work str)) -> i64 (!io !exec !fs !fs-ro)
+  (let* ((_mk (sh/mkdir-p work))
          (alien (env-or "ALIEN" "build/alien"))
          (comp (env-or "COMPILER" "build/alien-compiler"))
          (evalb (env-or "EVAL" "build/alien-eval"))
@@ -297,3 +295,10 @@
          (tot (fx+ (fx+ (fx+ f-o1 f-par) (fx+ f-obj f-iv)) (fx+ (fx+ f-al f-dis) f-pf))))
     (print (if (fx= tot 0) "avx2_wide_map_test: PASS" (cat "avx2_wide_map_test: FAIL (" (cat (str tot) " check(s))"))))
     (if (fx= tot 0) 0 1)))
+
+;; Runs every check from the repository root and exits 0 only when all of them pass.
+(def xa-cli-main () -> i64 (!io !exec !fs !fs-ro !try)
+  (let ((args (cdr (sys-argv))))
+    (if (pairp args)
+      (run-suite (car (reverse args)))
+      (sh/with-temp-dir "avx2wide" run-suite))))

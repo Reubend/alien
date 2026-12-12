@@ -1980,10 +1980,13 @@ Field types are checked statically across constructors (`make-maybeid`, `Nums`),
 
 ### Generic `do-with` Macro
 
-[`lib/macros.aln`](../lib/macros.aln) provides a monadic-composition helper (import via `(import macros)` with `--lib-dir lib`):
+[`lib/macros.aln`](../lib/macros.aln) provides a monadic-composition helper (import via `(import macros)` alongside `(import result)` with `--lib-dir lib`):
 
 - **Generic [`do-with`](api-reference.md#11-standard-pure-macro-library-libmacrosaln-15-macros) notation**: Haskell-style `do`-notation parameterized by any binary bind function (`option-and-then`, `result-and-then`, or custom monads):
   ```lisp
+  (import macros)
+  (import result)
+
   (def add-opts ((a (Option i64)) (b (Option i64))) -> (Option i64)
     (do-with option-and-then
       ((x a)

@@ -23,10 +23,9 @@
       (rc-run (list "./build/alien-compiler" "--call" "xa-compile-xao-air-x64" "--aln-file-arg" (cat dir "/caller.aln") "--arg" "u0"
                 "--aln-file-arg" ep)))))
 
-;; All checks.
-(def main () -> (list bool) (!io !fs !exec)
-  (let* ((dir (cat "/tmp/alien_t18b_rc_" (str (sys-time-ns))))
-         (_md (rc-mkpriv dir))
+;; Runs all CLI and forged-interface checks inside `dir`.
+(def- rc-body ((dir str)) -> (list bool) (!io !fs !exec)
+  (let* ((_md (rc-mkpriv dir))
          (strict (rc-run (list "./build/alien" "--strict-types" "--file" "tests/regress/t18b_dyn_list_ok.aln" "--run" "main")))
          (_c (write-file (cat dir "/caller.aln") "(def (use-pure a :where (Store a !pure)) ((x a)) -> i64 (store-get x))\n(def main () -> i64 (use-pure (make-Disk 1)))\n"))
          (f0 (rc-forged dir "no-t18" "((\"make-disk\" . 1) (\"__xat_impl_store_disk_storez2dget\" 1 0 . 0))\n((xif-meta (__xa_struct_meta \"disk\" 1 (1) 0 (i64) nil))\n (xif-meta (__xa_xif_feat \"t15\"))\n (xif-meta (__xa_trait_meta2 \"store\" \"store\" (\"s\") ((\"store-get\" ((\"x\" s)) i64 (\"!e\") nil)) nil nil nil (:eff (\"!e\") (\"co\"))))\n (xif-meta (__xa_impl_meta2 \"store\" (\"disk\") ((\"store-get\" \"__xat_impl_store_disk_storez2dget\")) nil nil (:eff nil (nil) nil)))\n (xif-sig \"make-disk\" 1 (def make-disk ((n i64)) -> disk nil))\n (xif-sig \"__xat_impl_store_disk_storez2dget\" 1 (def __xat_impl_store_disk_storez2dget ((x disk)) -> i64 nil)))\n"))
@@ -50,3 +49,10 @@
       (rc-has f0 "Malformed XAO interface meta item") (rc-has f1 "Malformed XAO interface meta item")
       (rc-has f2 "Malformed XAO interface meta item") (rc-has f3 "Malformed XAO interface meta item")
       (rc-has two "42") (rc-has xs "(\"store\" \"(box s)\" (\"!e\"))"))))
+
+;; All checks, with guaranteed cleanup of the temporary scratch directory.
+(def main () -> (list bool) (!io !fs !exec !try)
+  (let* ((dir (cat "/tmp/alien_t18b_rc_" (str (sys-time-ns))))
+         (res (xa-try (lambda () (rc-body dir))))
+         (_rm (sys-exec (list "rm" "-rf" "--" dir) "")))
+    (if (eq (at res 0) 'ok) (at res 1) (error (at res 1)))))
