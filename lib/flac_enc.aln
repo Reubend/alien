@@ -181,17 +181,45 @@
   ;; Residual analysis
   ;; ---------------------------------------------------------------------------
 
+  ;; Order-0 FIXED residuals (copy x[off+i..off+n) into res[i..n)).
+  (def- fixed-res0 ((x i64-vec) (off i64) (res !i64-vec) (i i64) (n i64)) -> !i64-vec
+    (if (fx>= i n) res (fixed-res0 x off (i64-vec-set res i (i64-vec-ref x (fx+ off i))) (fx+ i 1) n)))
+
+  ;; Order-1 FIXED residuals keeping previous sample a1 in register.
+  (def- fixed-res1 ((x i64-vec) (off i64) (res !i64-vec) (i i64) (n i64) (a1 i64)) -> !i64-vec
+    (if (fx>= i n) res
+      (let ((a (i64-vec-ref x (fx+ off i))))
+        (fixed-res1 x off (i64-vec-set res i (fx- a a1)) (fx+ i 1) n a))))
+
+  ;; Order-2 FIXED residuals keeping last two samples (a1, a2) in registers.
+  (def- fixed-res2 ((x i64-vec) (off i64) (res !i64-vec) (i i64) (n i64) (a1 i64) (a2 i64)) -> !i64-vec
+    (if (fx>= i n) res
+      (let ((a (i64-vec-ref x (fx+ off i))))
+        (fixed-res2 x off (i64-vec-set res i (fx- a (fx- (fxshl a1 1) a2))) (fx+ i 1) n a a1))))
+
+  ;; Order-3 FIXED residuals keeping last three samples (a1, a2, a3) in registers.
+  (def- fixed-res3 ((x i64-vec) (off i64) (res !i64-vec) (i i64) (n i64) (a1 i64) (a2 i64) (a3 i64)) -> !i64-vec
+    (if (fx>= i n) res
+      (let ((a (i64-vec-ref x (fx+ off i))))
+        (fixed-res3 x off (i64-vec-set res i (fx- a (fx+ (fx* 3 (fx- a1 a2)) a3))) (fx+ i 1) n a a1 a2))))
+
+  ;; Order-4 FIXED residuals keeping last four samples (a1..a4) in registers.
+  (def- fixed-res4 ((x i64-vec) (off i64) (res !i64-vec) (i i64) (n i64) (a1 i64) (a2 i64) (a3 i64) (a4 i64)) -> !i64-vec
+    (if (fx>= i n) res
+      (let ((a (i64-vec-ref x (fx+ off i))))
+        (fixed-res4 x off (i64-vec-set res i (fx- a (fx- (fx- (fxshl (fx+ a1 a3) 2) (fx* 6 a2)) a4))) (fx+ i 1) n a a1 a2 a3))))
+
   ;; FIXED residuals of order o into res[o .. n), reading x[off ..).
   (def- fixed-res ((x i64-vec) (off i64) (res !i64-vec) (i i64) (n i64) (o i64)) -> !i64-vec
     (if (fx>= i n) res
-      (let* ((p (fx+ off i)) (a (i64-vec-ref x p))
-             (e (cond ((fx= o 0) a)
-                      ((fx= o 1) (fx- a (i64-vec-ref x (fx- p 1))))
-                      ((fx= o 2) (fx- a (fx- (fx* 2 (i64-vec-ref x (fx- p 1))) (i64-vec-ref x (fx- p 2)))))
-                      ((fx= o 3) (fx- a (fx+ (fx* 3 (fx- (i64-vec-ref x (fx- p 1)) (i64-vec-ref x (fx- p 2)))) (i64-vec-ref x (fx- p 3)))))
-                      (t (fx- a (fx- (fx- (fx* 4 (fx+ (i64-vec-ref x (fx- p 1)) (i64-vec-ref x (fx- p 3)))) (fx* 6 (i64-vec-ref x (fx- p 2))))
-                                     (i64-vec-ref x (fx- p 4))))))))
-        (fixed-res x off (i64-vec-set res i e) (fx+ i 1) n o))))
+      (let ((p (fx+ off i)))
+        (cond
+          ((fx= o 0) (fixed-res0 x off res i n))
+          ((fx= o 1) (fixed-res1 x off res i n (i64-vec-ref x (fx- p 1))))
+          ((fx= o 2) (fixed-res2 x off res i n (i64-vec-ref x (fx- p 1)) (i64-vec-ref x (fx- p 2))))
+          ((fx= o 3) (fixed-res3 x off res i n (i64-vec-ref x (fx- p 1)) (i64-vec-ref x (fx- p 2)) (i64-vec-ref x (fx- p 3))))
+          (t (fixed-res4 x off res i n (i64-vec-ref x (fx- p 1)) (i64-vec-ref x (fx- p 2))
+                         (i64-vec-ref x (fx- p 3)) (i64-vec-ref x (fx- p 4))))))))
 
   ;; LPC residuals into res[o .. n): x[p] minus the shifted prediction from the o previous samples.
   (def- lpc-res ((x i64-vec) (off i64) (res !i64-vec) (i i64) (n i64) (cf i64-vec) (o i64) (sh i64) (j i64) (acc i64)) -> !i64-vec
@@ -235,8 +263,18 @@
                         (append (list name 'x (list 'i64-vec-set 'res 'i (list 'fx- 'v (list 'fxshr (sum-tree (products cs ss)) 'sh))) '(fx+ i 1) 'n 'sh)
                                 (append cs (cons 'v (take-n ss (fx- n 1))))))))))
 
-  (def-lpcres 1) (def-lpcres 2) (def-lpcres 3) (def-lpcres 4) (def-lpcres 5) (def-lpcres 6)
-  (def-lpcres 7) (def-lpcres 8) (def-lpcres 9) (def-lpcres 10) (def-lpcres 11) (def-lpcres 12)
+  (def-lpcres 1)
+  (def-lpcres 2)
+  (def-lpcres 3)
+  (def-lpcres 4)
+  (def-lpcres 5)
+  (def-lpcres 6)
+  (def-lpcres 7)
+  (def-lpcres 8)
+  (def-lpcres 9)
+  (def-lpcres 10)
+  (def-lpcres 11)
+  (def-lpcres 12)
 
   ;; The call of lpcres<k> starting at sample o = k: coefficients from cf, history x[k-1] .. x[0].
   (def- lpcres-call ((k i64)) -> any
@@ -265,13 +303,31 @@
   (def- lpc-residual ((x i64-vec) (n i64) (cf i64-vec) (o i64) (sh i64)) -> i64-vec
     (if (fx<= o 12) (lpcres-fast x (i64-vec-make n 0) n cf o sh) (lpc-res x 0 (i64-vec-make n 0) o n cf o sh 0 0)))
 
-  ;; Sum of |e| for the five FIXED orders over samples [4, n), as (s0 s1 s2 s3 s4) in one pass of differences.
+  ;; Zero-spill 8-GPR pass computing |e| sums for FIXED orders 0, 1, 2 over x[i..n).
+  (def- fixed-sums-012 ((x i64-vec) (i i64) (n i64) (a1 i64) (d1 i64) (s0 i64) (s1 i64) (s2 i64)) -> (values i64 i64 i64)
+    (if (fx>= i n) (values s0 s1 s2)
+      (let* ((a (i64-vec-ref x i)) (d (fx- a a1)) (dd (fx- d d1)))
+        (fixed-sums-012 x (fx+ i 1) n a d (fx+ s0 (absx a)) (fx+ s1 (absx d)) (fx+ s2 (absx dd))))))
+
+  ;; Zero-spill 9-GPR pass computing |e| sums for FIXED orders 3, 4 over x[i..n).
+  (def- fixed-sums-34 ((x i64-vec) (i i64) (n i64) (a1 i64) (d1 i64) (dd1 i64) (ddd1 i64) (s3 i64) (s4 i64)) -> (values i64 i64)
+    (if (fx>= i n) (values s3 s4)
+      (let* ((a (i64-vec-ref x i)) (d (fx- a a1)) (dd (fx- d d1)) (ddd (fx- dd dd1)) (dddd (fx- ddd ddd1)))
+        (fixed-sums-34 x (fx+ i 1) n a d dd ddd (fx+ s3 (absx ddd)) (fx+ s4 (absx dddd))))))
+
+  ;; Sum of |e| for the five FIXED orders over samples [4, n), as (s0 s1 s2 s3 s4) via two zero-spill L1 passes.
   (def- fixed-sums ((x i64-vec) (off i64) (i i64) (n i64) (a1 i64) (d1 i64) (dd1 i64) (ddd1 i64)
                     (s0 i64) (s1 i64) (s2 i64) (s3 i64) (s4 i64)) -> i64-vec
-    (if (fx>= i n) (i64-vec-from-list (list s0 s1 s2 s3 s4))
-      (let* ((a (i64-vec-ref x (fx+ off i))) (d (fx- a a1)) (dd (fx- d d1)) (ddd (fx- dd dd1)) (dddd (fx- ddd ddd1)))
-        (fixed-sums x off (fx+ i 1) n a d dd ddd (fx+ s0 (absx a)) (fx+ s1 (absx d)) (fx+ s2 (absx dd)) (fx+ s3 (absx ddd))
-                    (fx+ s4 (absx dddd))))))
+    (cond
+      ((fx= off 0)
+       (bind (r0 r1 r2) (fixed-sums-012 x i n a1 d1 s0 s1 s2)
+         (bind (r3 r4) (fixed-sums-34 x i n a1 d1 dd1 ddd1 s3 s4)
+           (i64-vec-from-list (list r0 r1 r2 r3 r4)))))
+      ((fx>= i n) (i64-vec-from-list (list s0 s1 s2 s3 s4)))
+      (t
+       (let* ((a (i64-vec-ref x (fx+ off i))) (d (fx- a a1)) (dd (fx- d d1)) (ddd (fx- dd dd1)) (dddd (fx- ddd ddd1)))
+         (fixed-sums x off (fx+ i 1) n a d dd ddd (fx+ s0 (absx a)) (fx+ s1 (absx d)) (fx+ s2 (absx dd)) (fx+ s3 (absx ddd))
+                     (fx+ s4 (absx dddd)))))))
 
   ;; The FIXED order with the smallest residual magnitude (at most max-o) and that magnitude.
   (def- best-fixed ((x i64-vec) (off i64) (n i64) (max-o i64)) -> (pair i64 i64)
@@ -484,51 +540,52 @@
 
   ;; Strictly self-tail-recursive Rice partition & zero-run emitter (O(1) stack under --wasm-no-tail-call).
   ;; mode: 0 = start partition p, 1 = emit samples [i..stop), 2 = emit q pending zero bits then tail (tv, tw).
-  (def- emit-rice-loop ((sb !strbuf) (acc i64) (an i64) (pl Plan) (p i64) (i i64) (stop i64) (k i64)
+  ;; Caches res = (plan-res pl) directly to avoid a struct-tag check on every sample.
+  (def- emit-rice-loop ((sb !strbuf) (acc i64) (an i64) (pl Plan) (res i64-vec) (p i64) (i i64) (stop i64) (k i64)
                         (mode i64) (q i64) (tv i64) (tw i64) (chunks (list str))) -> BitW
     (cond
       ((fx= mode 2)
        (if (fx> q 28)
-         (put-bits sb acc an 0 28 s1 a1 n1 (emit-rice-loop s1 a1 n1 pl p i stop k 2 (fx- q 28) tv tw chunks))
+         (put-bits sb acc an 0 28 s1 a1 n1 (emit-rice-loop s1 a1 n1 pl res p i stop k 2 (fx- q 28) tv tw chunks))
          (put-bits sb acc an 0 q s1 a1 n1
            (if (fx<= tw 28)
-             (put-bits s1 a1 n1 tv tw s2 a2 n2 (emit-rice-loop s2 a2 n2 pl p i stop k 1 0 0 0 chunks))
+             (put-bits s1 a1 n1 tv tw s2 a2 n2 (emit-rice-loop s2 a2 n2 pl res p i stop k 1 0 0 0 chunks))
              (put-bits s1 a1 n1 (fxshr tv 16) (fx- tw 16) s2 a2 n2
-               (put-bits s2 a2 n2 (fxand tv 65535) 16 s3 a3 n3 (emit-rice-loop s3 a3 n3 pl p i stop k 1 0 0 0 chunks)))))))
+               (put-bits s2 a2 n2 (fxand tv 65535) 16 s3 a3 n3 (emit-rice-loop s3 a3 n3 pl res p i stop k 1 0 0 0 chunks)))))))
       ((fx= mode 1)
        (if (fx>= i stop)
-         (emit-rice-loop sb acc an pl (fx+ p 1) 0 0 0 0 0 0 0 chunks)
-         (let* ((u (fold (i64-vec-ref (plan-res pl) i)))
+         (emit-rice-loop sb acc an pl res (fx+ p 1) 0 0 0 0 0 0 0 chunks)
+         (let* ((u (fold (i64-vec-ref res i)))
                 (qq (fxshr u k))
                 (v (fxor (fxshl 1 k) (fxand u (fx- (fxshl 1 k) 1))))
                 (w (fx+ qq (fx+ k 1))))
            (if (fx<= w 28)
              (let ((a (fxor (fxshl acc w) v)) (n (fx+ an w)))
                (if (fx< n 32)
-                 (emit-rice-loop sb a n pl p (fx+ i 1) stop k 1 0 0 0 chunks)
+                 (emit-rice-loop sb a n pl res p (fx+ i 1) stop k 1 0 0 0 chunks)
                  (let ((r (fx- n 32)))
                    (emit-rice-loop (strbuf-push-u32! sb (bswap32 (fxshr a r))) (fxand a (fx- (fxshl 1 r) 1)) r
-                     pl p (fx+ i 1) stop k 1 0 0 0 chunks))))
-             (emit-rice-loop sb acc an pl p (fx+ i 1) stop k 2 qq v (fx+ k 1) chunks)))))
+                     pl res p (fx+ i 1) stop k 1 0 0 0 chunks))))
+             (emit-rice-loop sb acc an pl res p (fx+ i 1) stop k 2 qq v (fx+ k 1) chunks)))))
       (t
        (let* ((rp (plan-rice pl)) (np (fxshl 1 (riceplan-po rp))))
          (if (fx>= p np) (make-bitw (cons (strbuf-to-str sb) chunks) acc an)
-           (let* ((bs (len (plan-res pl))) (ps (fxshr bs (riceplan-po rp))) (pb (if (riceplan-rice2 rp) 5 4))
+           (let* ((bs (len res)) (ps (fxshr bs (riceplan-po rp))) (pb (if (riceplan-rice2 rp) 5 4))
                   (i0 (if (fx= p 0) (plan-order pl) (fx* p ps))) (i1 (fx* (fx+ p 1) ps))
                   (pk (i64-vec-ref (riceplan-params rp) p)))
              (if (fx< pk 0)
                (let ((w (fx- -1 pk)))
                  (put-bits sb acc an (fx- (fxshl 1 pb) 1) pb s1 a1 n1
                    (put-bits s1 a1 n1 w 5 s2 a2 n2
-                     (if (fx= w 0) (emit-rice-loop s2 a2 n2 pl (fx+ p 1) 0 0 0 0 0 0 0 chunks)
-                       (let ((bw (emit-raw s2 a2 n2 (plan-res pl) i0 i1 w chunks)))
+                     (if (fx= w 0) (emit-rice-loop s2 a2 n2 pl res (fx+ p 1) 0 0 0 0 0 0 0 chunks)
+                       (let ((bw (emit-raw s2 a2 n2 res i0 i1 w chunks)))
                          (emit-rice-loop (strbuf-new (fx* 4 (fx- i1 i0))) (bitw-acc bw) (bitw-an bw)
-                                         pl (fx+ p 1) 0 0 0 0 0 0 0 (bitw-chunks bw)))))))
-               (put-bits sb acc an pk pb s1 a1 n1 (emit-rice-loop s1 a1 n1 pl p i0 i1 pk 1 0 0 0 chunks)))))))))
+                                         pl res (fx+ p 1) 0 0 0 0 0 0 0 (bitw-chunks bw)))))))
+               (put-bits sb acc an pk pb s1 a1 n1 (emit-rice-loop s1 a1 n1 pl res p i0 i1 pk 1 0 0 0 chunks)))))))))
 
   ;; Writes partition p's parameter and samples, then remaining partitions in O(1) stack.
   (def- emit-part ((sb !strbuf) (acc i64) (an i64) (pl Plan) (p i64) (chunks (list str))) -> BitW
-    (emit-rice-loop sb acc an pl p 0 0 0 0 0 0 0 chunks))
+    (emit-rice-loop sb acc an pl (plan-res pl) p 0 0 0 0 0 0 0 chunks))
 
   ;; Subframe type code of a plan.
   (def- type-code ((pl Plan)) -> i64
