@@ -702,6 +702,11 @@
     (assert-true "pq-encode rejects short cb" (eq (at (xa-try (lambda () (ann/ann-pq-encode v4 1 2 c2 1 (f32-vec-make 16 0.0) 2 'l2))) 0) 'err))
     (assert-true "ivfpq-topk rejects negative rerank" (eq (at (xa-try (lambda () (ann/ann-ivfpq-topk v4 2 2 nil c2 1 cb 2 c2 1 1 1 -1 'l2 nil))) 0) 'err))
     (assert-true "bitmap rejects near-max nbits cleanly" (eq (at (xa-try (lambda () (ann/ann-bitmap-from-ids '(0) 1152921504606846970))) 0) 'err)))
+  ;; ann-pq-train with FIXMAX seed must not wrap sub-quantizer seed to negative.
+  (let* ((x256 (f32-vec-make 1024 1.0))
+         (c4 (f32-vec-make 4 1.0))
+         (cb-max (ann/ann-pq-train x256 256 4 c4 1 2 1 1152921504606846975 'l2)))
+    (assert-eq "pq-train FIXMAX seed codebook size" 1024 (f32-vec-len cb-max)))
   (print "  [OK] pure ml.ann hardening regressions hold"))
 
 ;; Verifies ANN_SAVE and ANN_LOAD enforce rt_path_guard confinement (root jail, no '..', no symlinks).

@@ -603,8 +603,10 @@
 
   ;; Builds a lazy op Tensor node with contiguous strides and nil storage (no LoRA matmul rewrite).
   (def make-op-tensor-raw ((op-sym sym) (dtype sym) (shape (list i64)) (inputs (list Tensor)) (attrs any)) -> Tensor
-    (bind (lo hi) (op-node-id-mv op-sym inputs dtype shape attrs)
-      (make-tensor lo hi dtype shape (shf/fast-contiguous-strides shape) 0 nil (list 'op op-sym inputs attrs))))
+    (if (not (shf/fast-shape-valid-p shape))
+      (error (cat "make-op-tensor: invalid or overflowing shape for " (str op-sym)))
+      (bind (lo hi) (op-node-id-mv op-sym inputs dtype shape attrs)
+        (make-tensor lo hi dtype shape (shf/fast-contiguous-strides shape) 0 nil (list 'op op-sym inputs attrs)))))
 
   ;; Builds a zero-copy view Tensor sharing src storage and recording the view op node.
   (def make-view-tensor ((view-op sym) (src Tensor) (shape (list i64)) (strides (list i64)) (offset i64) (attrs any)) -> Tensor

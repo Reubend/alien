@@ -144,26 +144,30 @@
   ;; Converts a LlamaConfig into the unified InferModelConfig.
   (def infer-config-from-llama ((cfg llama/LlamaConfig)) -> InferModelConfig
     (let* ((nh (llama/llamaconfig-n-heads cfg))
-           (d (llama/llamaconfig-hidden-size cfg))
-           (hd (fx/ d nh)))
-      (make-infermodelconfig
-        'llama (llama/llamaconfig-n-layers cfg) nh
-        (llama/llamaconfig-n-kv-heads cfg) d hd
-        (llama/llamaconfig-intermediate-size cfg) (llama/llamaconfig-vocab-size cfg)
-        (llama/llamaconfig-max-seq-len cfg)
-        (llama/llamaconfig-rms-norm-eps cfg) (llama/llamaconfig-rope-theta cfg)
-        1 (list 2) (llama/llamaconfig-tie-word-embeddings cfg))))
+           (d (llama/llamaconfig-hidden-size cfg)))
+      (if (or (fx<= nh 0) (fx<= d 0) (not (fx= (fxmod d nh) 0)))
+        (error "infer-config-from-llama: hidden-size and n-heads must be positive and divisible")
+        (let ((hd (fx/ d nh)))
+          (make-infermodelconfig
+            'llama (llama/llamaconfig-n-layers cfg) nh
+            (llama/llamaconfig-n-kv-heads cfg) d hd
+            (llama/llamaconfig-intermediate-size cfg) (llama/llamaconfig-vocab-size cfg)
+            (llama/llamaconfig-max-seq-len cfg)
+            (llama/llamaconfig-rms-norm-eps cfg) (llama/llamaconfig-rope-theta cfg)
+            1 (list 2) (llama/llamaconfig-tie-word-embeddings cfg))))))
 
   ;; Converts a Gpt2Config into the unified InferModelConfig.
   (def infer-config-from-gpt2 ((cfg gpt2/Gpt2Config)) -> InferModelConfig
     (let* ((nh (gpt2/gpt2config-n-head cfg))
-           (d (gpt2/gpt2config-n-embd cfg))
-           (hd (fx/ d nh)))
-      (make-infermodelconfig
-        'gpt2 (gpt2/gpt2config-n-layer cfg) nh nh d hd
-        (fx* 4 d) (gpt2/gpt2config-vocab-size cfg)
-        (gpt2/gpt2config-n-positions cfg) (gpt2/gpt2config-eps cfg) 0.0
-        50256 (list 50256) nil)))
+           (d (gpt2/gpt2config-n-embd cfg)))
+      (if (or (fx<= nh 0) (fx<= d 0) (fx> d 288230376151711743) (not (fx= (fxmod d nh) 0)))
+        (error "infer-config-from-gpt2: n-embd and n-head must be valid, positive, and divisible")
+        (let ((hd (fx/ d nh)))
+          (make-infermodelconfig
+            'gpt2 (gpt2/gpt2config-n-layer cfg) nh nh d hd
+            (fx* 4 d) (gpt2/gpt2config-vocab-size cfg)
+            (gpt2/gpt2config-n-positions cfg) (gpt2/gpt2config-eps cfg) 0.0
+            50256 (list 50256) nil)))))
 
   ;; ---------------------------------------------------------------------------
   ;; HuggingFace config.json parsing
@@ -246,6 +250,9 @@
         ((not (ok-p rope)) rope)
         ((fx<= nh-raw 0) (err "infer-parse-hf-config: num_attention_heads must be positive"))
         ((fx<= d-raw 0) (err "infer-parse-hf-config: hidden_size must be positive"))
+        ((fx< nl-raw 0) (err "infer-parse-hf-config: num_hidden_layers must be non-negative"))
+        ((fx<= inter-raw 0) (err "infer-parse-hf-config: intermediate_size must be positive"))
+        ((fx<= vocab-raw 0) (err "infer-parse-hf-config: vocab_size must be positive"))
         ((not (fx= (fxmod d-raw nh-raw) 0))
          (err "infer-parse-hf-config: hidden_size not divisible by num_attention_heads"))
         (t
@@ -258,6 +265,9 @@
                            (if (null eids) (list 2) eids))))
            (cond
              ((fx<= nkv 0) (err "infer-parse-hf-config: num_key_value_heads must be positive"))
+             ((fx<= max-pos 0) (err "infer-parse-hf-config: max_position_embeddings must be positive"))
+             ((or (not (num/f64-finite-p eps)) (not (f64> eps 0.0)))
+              (err "infer-parse-hf-config: rms_norm_eps must be finite and positive"))
              ((not (fx= (fxmod nh-raw nkv) 0))
               (err "infer-parse-hf-config: n_heads not divisible by n_kv_heads"))
              ((or (fx<= hd 0) (not (fx= (fxmod hd 2) 0)))
@@ -291,6 +301,10 @@
         ((null vocab-raw) (err "infer-parse-hf-config: missing vocab_size"))
         ((fx<= nh-raw 0) (err "infer-parse-hf-config: n_head must be positive"))
         ((fx<= d-raw 0) (err "infer-parse-hf-config: n_embd must be positive"))
+        ((fx< nl-raw 0) (err "infer-parse-hf-config: n_layer must be non-negative"))
+        ((fx<= vocab-raw 0) (err "infer-parse-hf-config: vocab_size must be positive"))
+        ((and (null n-inner-raw) (fx> d-raw 288230376151711743))
+         (err "infer-parse-hf-config: n_embd overflows default 4 * n_embd"))
         ((not (fx= (fxmod d-raw nh-raw) 0))
          (err "infer-parse-hf-config: n_embd not divisible by n_head"))
         (t
@@ -303,10 +317,16 @@
                 (bos (if (null bos-raw) 50256 bos-raw))
                 (eos-ids (let ((eids (normalize-eos-ids eos-raw)))
                            (if (null eids) (list 50256) eids))))
-           (ok (cons 'gpt2
-                     (make-infermodelconfig
-                       'gpt2 nl-raw nh-raw nh-raw d-raw hd d-ff vocab-raw
-                       np eps 0.0 bos eos-ids nil))))))))
+           (cond
+             ((fx<= np 0) (err "infer-parse-hf-config: n_positions must be positive"))
+             ((fx<= d-ff 0) (err "infer-parse-hf-config: n_inner must be positive"))
+             ((or (not (num/f64-finite-p eps)) (not (f64> eps 0.0)))
+              (err "infer-parse-hf-config: layer_norm_epsilon must be finite and positive"))
+             (t
+              (ok (cons 'gpt2
+                        (make-infermodelconfig
+                          'gpt2 nl-raw nh-raw nh-raw d-raw hd d-ff vocab-raw
+                          np eps 0.0 bos eos-ids nil))))))))))
 
   ;; ---------------------------------------------------------------------------
   ;; Weight key helpers

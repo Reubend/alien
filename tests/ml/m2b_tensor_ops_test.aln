@@ -527,10 +527,27 @@
          (eq-big (ops/t-eq big-i big-i))
          (sum-big (ops/t-sum big-i nil nil))
          (max-big (ops/t-reduce-max big-i nil nil))
-         (emb-tbl (ten/tensor-from-f32-list '(2 2) '(1.0 2.0 3.0 4.0))))
+         (emb-tbl (ten/tensor-from-f32-list '(2 2) '(1.0 2.0 3.0 4.0)))
+         (j-vals (ten/tensor-from-f32-list '(1 4) '(1.0 2.0 3.0 4.0)))
+         (j-offs (ten/tensor-from-i64-list '(2) '(0 1)))
+         (j-idx1 (ten/tensor-from-i64-list '(1) '(0)))
+         (j-dense (ten/tensor-from-f32-list '(1 1 4) '(1.0 2.0 3.0 4.0)))
+         (huge-dim 576460752303423488))
     (assert-err "t-bmm rejects overflowing output shape" (xa-try (lambda () (ops/t-bmm a-ovf b-ovf))))
     (assert-err "t-embedding rejects overflowing output shape" (xa-try (lambda () (ops/t-embedding tbl-ovf ids-ovf))))
     (assert-err "t-tril-mask rejects overflowing output shape" (xa-try (lambda () (ops/t-tril-mask 1000000000 'f32))))
+    (assert-err "t-jagged-to-padded rejects wrapping max-len shape"
+                (xa-try (lambda () (ops/t-jagged-to-padded j-vals j-offs huge-dim 0.0))))
+    (assert-err "t-padded-to-jagged rejects wrapping total-len shape"
+                (xa-try (lambda () (ops/t-padded-to-jagged j-dense j-offs huge-dim))))
+    (assert-err "t-scatter-add rejects wrapping rows shape"
+                (xa-try (lambda () (ops/t-scatter-add huge-dim j-idx1 j-vals))))
+    (assert-err "t-embedding-bag-bwd rejects wrapping vocab shape"
+                (xa-try (lambda () (ops/t-embedding-bag-bwd j-vals j-idx1 j-offs nil huge-dim 'sum))))
+    (assert-err "t-tbe-fwd rejects wrapping batch shape"
+                (xa-try (lambda () (ops/t-tbe-fwd j-vals j-offs j-offs j-offs nil huge-dim 1 4 'sum))))
+    (assert-err "tensor-arange rejects length above 2^50-1"
+                (xa-try (lambda () (ten/tensor-arange 1125899906842624 'i64))))
     (assert-eq "i64 saturated add wraps INT64_MAX+1 to INT64_MIN"
                '(-9223372036854775808 -9223372036854775807) (ten/tensor-to-list wrap-add))
     (assert-eq "i64 neg wraps INT64_MIN to INT64_MIN"

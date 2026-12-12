@@ -1572,47 +1572,40 @@
                          (put smap sidx st)
                          (map-step-outs (fusedstep-out-node-idxs st) sidx prod)))))
 
-  ;; 3-color DFS post-order visit of a FusedStep and all producer steps of its inputs.
-  ;; Returns (ok (list vis ord)) or (err "fuse-graph: cycle detected in quotient graph").
-  (def- topo-visit-step ((sidx i64) (smap any) (prod any) (vis any) (ord (list FusedStep))) -> (pair sym any)
-    (cond
-      ((not (has smap sidx)) (ok (list vis ord)))
-      ((has vis sidx)
-       (if (eq (get vis sidx) 'visiting)
-         (err "fuse-graph: cycle detected in quotient graph")
-         (ok (list vis ord))))
-      (t
-       (let* ((st (get smap sidx))
-              (vis1 (put vis sidx 'visiting))
-              (r (topo-visit-ins (fusedstep-in-node-idxs st) smap prod vis1 ord)))
-         (if (not (ok-p r))
-           r
-           (let* ((res (cdr r))
-                  (vis2 (put (nth 0 res) sidx 'visited)))
-             (ok (list vis2 (cons st (nth 1 res))))))))))
+  ;; Prepends producer steps of ins in left-to-right order onto worklist stk.
+  (def- push-prod-ins ((ins-rev (list i64)) (prod any) (stk (list (pair sym i64)))) -> (list (pair sym i64))
+    (if (null ins-rev)
+      stk
+      (let ((k (car ins-rev)))
+        (push-prod-ins (cdr ins-rev) prod (if (has prod k) (cons (cons 'enter (get prod k)) stk) stk)))))
 
-  ;; Visits producer steps for each input node idx in ins.
-  (def- topo-visit-ins ((ins (list i64)) (smap any) (prod any) (vis any) (ord (list FusedStep))) -> (pair sym any)
-    (if (null ins)
-      (ok (list vis ord))
-      (let* ((k (car ins))
-             (r (if (has prod k)
-                  (topo-visit-step (get prod k) smap prod vis ord)
-                  (ok (list vis ord)))))
-        (if (not (ok-p r))
-          r
-          (let ((res (cdr r)))
-            (topo-visit-ins (cdr ins) smap prod (nth 0 res) (nth 1 res)))))))
+  ;; Prepends ('enter . step-idx) frames for steps in original order onto stk.
+  (def- push-step-enters ((steps-rev (list FusedStep)) (stk (list (pair sym i64)))) -> (list (pair sym i64))
+    (if (null steps-rev)
+      stk
+      (push-step-enters (cdr steps-rev) (cons (cons 'enter (fusedstep-step-idx (car steps-rev))) stk))))
 
-  ;; Visits all steps in original order to collect a valid topological ordering.
-  (def- topo-visit-all-steps ((steps (list FusedStep)) (smap any) (prod any) (vis any) (ord (list FusedStep))) -> (pair sym any)
-    (if (null steps)
+  ;; Iterative 3-color DFS post-order topological sort (O(1) call stack, exact cycle detection).
+  (def- topo-dfs-loop ((stk (list (pair sym i64))) (smap any) (prod any)
+                       (vis any) (ord (list FusedStep))) -> (pair sym any)
+    (if (null stk)
       (ok (rev-any ord nil))
-      (let ((r (topo-visit-step (fusedstep-step-idx (car steps)) smap prod vis ord)))
-        (if (not (ok-p r))
-          r
-          (let ((res (cdr r)))
-            (topo-visit-all-steps (cdr steps) smap prod (nth 0 res) (nth 1 res)))))))
+      (let* ((fr (car stk))
+             (rest (cdr stk))
+             (sidx (cdr fr)))
+        (cond
+          ((eq (car fr) 'exit)
+           (topo-dfs-loop rest smap prod (put vis sidx 'visited) (cons (get smap sidx) ord)))
+          ((not (has smap sidx)) (topo-dfs-loop rest smap prod vis ord))
+          ((has vis sidx)
+           (if (eq (get vis sidx) 'visiting)
+             (err "fuse-graph: cycle detected in quotient graph")
+             (topo-dfs-loop rest smap prod vis ord)))
+          (t
+           (let* ((st (get smap sidx))
+                  (ins-rev (rev-any (fusedstep-in-node-idxs st) nil))
+                  (stk1 (push-prod-ins ins-rev prod (cons (cons 'exit sidx) rest))))
+             (topo-dfs-loop stk1 smap prod (put vis sidx 'visiting) ord)))))))
 
   ;; Renumbers FusedSteps sequentially 0..N-1 after topological sorting.
   (def- renumber-steps ((steps (list FusedStep)) (i i64) (acc (list FusedStep))) -> (list FusedStep)
@@ -1625,7 +1618,8 @@
   ;; Returns (ok sorted-steps) or (err msg) if a cycle exists.
   (def- topo-sort-steps ((steps (list FusedStep))) -> (pair sym any)
     (let* ((maps (build-step-maps steps (map) (map)))
-           (r (topo-visit-all-steps steps (nth 0 maps) (nth 1 maps) (map) nil)))
+           (stk0 (push-step-enters (rev-any steps nil) nil))
+           (r (topo-dfs-loop stk0 (nth 0 maps) (nth 1 maps) (map) nil)))
       (if (not (ok-p r))
         r
         (ok (renumber-steps (cdr r) 0 nil)))))

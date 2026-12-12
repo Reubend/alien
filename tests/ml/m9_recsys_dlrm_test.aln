@@ -1043,6 +1043,22 @@
     (assert-allclose "r17-rt-f16-scatter-add-exact" rt-sa '(3000.0 3000.0) 0.0 0.0)
     (print "  [OK] T7 runtime f16 EmbeddingBag + scatter-add (3000 duplicate ids) == pure evaluator")))
 
+;; Builds a list of k copies of tensor t0 tail-recursively.
+(def mk-rwa-tensor-list ((t0 ten/Tensor) (k i64) (acc (list ten/Tensor))) -> (list ten/Tensor)
+  (if (fx<= k 0) acc (mk-rwa-tensor-list t0 (fx- k 1) (cons t0 acc))))
+
+;; Verifies iterative RowWiseAdagrad handles a 400-tensor list in O(1) stack.
+(def test-deep-rwa-step () -> bool !io
+  (let* ((p0 (ten/tensor-from-f32-list '(2 2) '(1.0 2.0 3.0 4.0)))
+         (g0 (ten/tensor-from-f32-list '(2 2) '(0.1 0.1 0.1 0.1)))
+         (ps (mk-rwa-tensor-list p0 400 nil))
+         (gs (mk-rwa-tensor-list g0 400 nil))
+         (st (rec/rowwise-adagrad-init ps 0.0))
+         (res (rec/rowwise-adagrad-step ps gs st 0.01 0.0 0.0 1e-8)))
+    (assert-true "deep-rwa-len" (fx= 400 (length (car res))))
+    (print "  [OK] Iterative RowWiseAdagrad handles 400-tensor parameter list")
+    t))
+
 ;; Runs all M9 RecSys / DLRM / ESR parity and GPU PTX verification tests.
 (def main () -> i64 (!io !fs !fs-ro !net !exec !try)
   (let* ((raw (read-file "tests/ml/fixtures/m9_recsys_golden.json"))
@@ -1071,6 +1087,7 @@
          (_l2 (test-l2-widening))
          (_ne (test-ne-validation))
          (_cfg (test-recsys-config-validation))
-         (_t7 (test-r17-regressions)))
+         (_t7 (test-r17-regressions))
+         (_rwa (test-deep-rwa-step)))
     (print "M9_RECSYS_DLRM_OK")
     0))

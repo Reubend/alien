@@ -70,82 +70,100 @@
   ;; Nested PyTree flatten and unflatten
   ;; ---------------------------------------------------------------------------
 
-  ;; Flattens map entries in sorted key order, returning (list orig-keys child-defs rev-acc leaf-count).
-  (def- flatten-map-loop ((m any) (entries (list (pair str any))) (path str)
-                          (orig-ks (list any)) (cdefs (list PyTreeDef))
-                          (acc (list (pair str ten/Tensor))) (cnt i64)) -> (list any)
+  ;; Pops n completed PyTreeDefs from vals into left-to-right order, returning (list cdefs leaf-count rest-vals).
+  (def- pop-cdefs ((vals (list PyTreeDef)) (n i64) (acc (list PyTreeDef)) (cnt i64)) -> (list any)
+    (if (fx<= n 0)
+      (list acc cnt vals)
+      (let ((d (car vals)))
+        (pop-cdefs (cdr vals) (fx- n 1) (cons d acc) (fx+ cnt (pytreedef-leaf-count d))))))
+
+  ;; Pushes reversed map entries onto the flatten worklist so entries visit in sorted key order.
+  (def- push-flat-map ((m any) (rev-entries (list (pair str any))) (path str) (stk (list any))) -> (list any)
+    (if (null rev-entries)
+      stk
+      (let* ((e (car rev-entries))
+             (k (cdr e)))
+        (push-flat-map m (cdr rev-entries) path
+                       (cons (list 'visit (get m k) (join-path path (car e))) stk)))))
+
+  ;; Collects original keys from sorted map entries in order.
+  (def- map-entry-keys ((entries (list (pair str any))) (acc (list any))) -> (list any)
     (if (null entries)
-      (list (reverse orig-ks) (reverse cdefs) acc cnt)
-      (let* ((entry (car entries))
-             (orig-k (cdr entry))
-             (sub (flatten-node (get m orig-k) (join-path path (car entry)) acc))
-             (cdef (car sub))
-             (acc1 (cdr sub)))
-        (flatten-map-loop m (cdr entries) path
-                          (cons orig-k orig-ks)
-                          (cons cdef cdefs)
-                          acc1
-                          (fx+ cnt (pytreedef-leaf-count cdef))))))
+      (reverse acc)
+      (map-entry-keys (cdr entries) (cons (cdr (car entries)) acc))))
 
-  ;; Flattens vector elements in index order, returning (list child-defs rev-acc leaf-count).
-  (def- flatten-vec-loop ((v any) (i i64) (n i64) (path str)
-                          (cdefs (list PyTreeDef))
-                          (acc (list (pair str ten/Tensor))) (cnt i64)) -> (list any)
-    (if (fx>= i n)
-      (list (reverse cdefs) acc cnt)
-      (let* ((sub (flatten-node (at v i) (join-path path (cat "v" (str i))) acc))
-             (cdef (car sub))
-             (acc1 (cdr sub)))
-        (flatten-vec-loop v (fx+ i 1) n path
-                          (cons cdef cdefs)
-                          acc1
-                          (fx+ cnt (pytreedef-leaf-count cdef))))))
+  ;; Pushes vector elements [0..i] onto the flatten worklist in reverse so indices visit 0..n-1.
+  (def- push-flat-vec ((v any) (i i64) (path str) (stk (list any))) -> (list any)
+    (if (fx< i 0)
+      stk
+      (push-flat-vec v (fx- i 1) path
+                     (cons (list 'visit (at v i) (join-path path (cat "v" (str i)))) stk))))
 
-  ;; Flattens proper list elements in index order, returning (list child-defs rev-acc leaf-count).
-  (def- flatten-list-loop ((xs (list any)) (i i64) (path str)
-                           (cdefs (list PyTreeDef))
-                           (acc (list (pair str ten/Tensor))) (cnt i64)) -> (list any)
-    (if (null xs)
-      (list (reverse cdefs) acc cnt)
-      (let* ((sub (flatten-node (car xs) (join-path path (cat "l" (str i))) acc))
-             (cdef (car sub))
-             (acc1 (cdr sub)))
-        (flatten-list-loop (cdr xs) (fx+ i 1) path
-                           (cons cdef cdefs)
-                           acc1
-                           (fx+ cnt (pytreedef-leaf-count cdef))))))
+  ;; Pushes proper list elements onto the flatten worklist in left-to-right order using a reversed copy.
+  (def- push-flat-list-rev ((rev-xs (list any)) (i i64) (path str) (stk (list any))) -> (list any)
+    (if (null rev-xs)
+      stk
+      (push-flat-list-rev (cdr rev-xs) (fx- i 1) path
+                          (cons (list 'visit (car rev-xs) (join-path path (cat "l" (str i)))) stk))))
 
-  ;; Flattens a single PyTree node, returning (cons PyTreeDef rev-leaves-with-paths).
-  (def- flatten-node ((x any) (path str) (acc (list (pair str ten/Tensor)))) -> (pair PyTreeDef (list (pair str ten/Tensor)))
-    (cond
-      ((ten/tensor-p x)
-       (cons (make-pytreedef 'tensor path nil 1)
-             (cons (cons path x) acc)))
-      ((null x)
-       (cons (make-pytreedef 'null nil nil 0) acc))
-      ((mapp x)
-       (let ((res (flatten-map-loop x (keys/pytree-map-entries x) path nil nil acc 0)))
-         (cons (make-pytreedef 'map (nth 0 res) (nth 1 res) (nth 3 res))
-               (nth 2 res))))
-      ((vecp x)
-       (let* ((n (len x))
-              (res (flatten-vec-loop x 0 n path nil acc 0)))
-         (cons (make-pytreedef 'vec n (nth 0 res) (nth 2 res))
-               (nth 1 res))))
-      ((pairp x)
-       (if (proper-list-p x)
-         (let* ((res (flatten-list-loop x 0 path nil acc 0)))
-           (cons (make-pytreedef 'list (length x) (nth 0 res) (nth 2 res))
-                 (nth 1 res)))
-         (let* ((sub0 (flatten-node (car x) (join-path path "p0") acc))
-                (d0 (car sub0))
-                (sub1 (flatten-node (cdr x) (join-path path "p1") (cdr sub0)))
-                (d1 (car sub1))
-                (cnt (fx+ (pytreedef-leaf-count d0) (pytreedef-leaf-count d1))))
-           (cons (make-pytreedef 'pair nil (list d0 d1) cnt)
-                 (cdr sub1)))))
-      (t
-       (cons (make-pytreedef 'const x nil 0) acc))))
+  ;; Iterative explicit-stack PyTree flattener (O(1) call stack, Wasm32 --wasm-compact safe).
+  (def- flatten-worklist ((stk (list any)) (vals (list PyTreeDef))
+                          (leaves (list (pair str ten/Tensor)))) -> (pair PyTreeDef (list (pair str ten/Tensor)))
+    (if (null stk)
+      (cons (car vals) leaves)
+      (let* ((fr (car stk))
+             (rest (cdr stk))
+             (tag (car fr)))
+        (cond
+          ((eq tag 'fin-map)
+           (let* ((popped (pop-cdefs vals (nth 2 fr) nil 0))
+                  (td (make-pytreedef 'map (nth 1 fr) (nth 0 popped) (nth 1 popped))))
+             (flatten-worklist rest (cons td (nth 2 popped)) leaves)))
+          ((eq tag 'fin-vec)
+           (let* ((n (nth 1 fr))
+                  (popped (pop-cdefs vals n nil 0))
+                  (td (make-pytreedef 'vec n (nth 0 popped) (nth 1 popped))))
+             (flatten-worklist rest (cons td (nth 2 popped)) leaves)))
+          ((eq tag 'fin-list)
+           (let* ((n (nth 1 fr))
+                  (popped (pop-cdefs vals n nil 0))
+                  (td (make-pytreedef 'list n (nth 0 popped) (nth 1 popped))))
+             (flatten-worklist rest (cons td (nth 2 popped)) leaves)))
+          ((eq tag 'fin-pair)
+           (let* ((d1 (car vals))
+                  (d0 (cadr vals))
+                  (cnt (fx+ (pytreedef-leaf-count d0) (pytreedef-leaf-count d1)))
+                  (td (make-pytreedef 'pair nil (list d0 d1) cnt)))
+             (flatten-worklist rest (cons td (cddr vals)) leaves)))
+          (t
+           (let ((x (nth 1 fr))
+                 (path (nth 2 fr)))
+             (cond
+               ((ten/tensor-p x)
+                (flatten-worklist rest (cons (make-pytreedef 'tensor path nil 1) vals) (cons (cons path x) leaves)))
+               ((null x)
+                (flatten-worklist rest (cons (make-pytreedef 'null nil nil 0) vals) leaves))
+               ((mapp x)
+                (let* ((entries (keys/pytree-map-entries x))
+                       (orig-ks (map-entry-keys entries nil))
+                       (fin (list 'fin-map orig-ks (length orig-ks)))
+                       (stk1 (push-flat-map x (reverse entries) path (cons fin rest))))
+                  (flatten-worklist stk1 vals leaves)))
+               ((vecp x)
+                (let* ((n (len x))
+                       (stk1 (push-flat-vec x (fx- n 1) path (cons (list 'fin-vec n) rest))))
+                  (flatten-worklist stk1 vals leaves)))
+               ((pairp x)
+                (if (proper-list-p x)
+                  (let* ((n (length x))
+                         (stk1 (push-flat-list-rev (reverse x) (fx- n 1) path (cons (list 'fin-list n) rest))))
+                    (flatten-worklist stk1 vals leaves))
+                  (let ((stk1 (cons (list 'visit (car x) (join-path path "p0"))
+                                    (cons (list 'visit (cdr x) (join-path path "p1"))
+                                          (cons (list 'fin-pair) rest)))))
+                    (flatten-worklist stk1 vals leaves))))
+               (t
+                (flatten-worklist rest (cons (make-pytreedef 'const x nil 0) vals) leaves)))))))))
 
   ;; Strips path strings from (path . tensor) pairs, preserving order.
   (def- strip-paths ((ps (list (pair str ten/Tensor))) (acc (list ten/Tensor))) -> (list ten/Tensor)
@@ -155,7 +173,7 @@
 
   ;; Flattens a nested PyTree into (cons (list (pair path Tensor)) PyTreeDef).
   (def pytree-flatten-with-paths ((tree any)) -> (pair (list (pair str ten/Tensor)) PyTreeDef)
-    (let* ((res (flatten-node tree "" nil)))
+    (let* ((res (flatten-worklist (list (list 'visit tree "")) nil nil)))
       (cons (reverse (cdr res)) (car res))))
 
   ;; Flattens a nested PyTree into (cons (list Tensor) PyTreeDef) in canonical order.
@@ -163,67 +181,83 @@
     (let* ((res (pytree-flatten-with-paths tree)))
       (cons (strip-paths (car res) nil) (cdr res))))
 
-  ;; Unflattens map children in sorted key order, returning (ok (cons map remaining-leaves)).
-  (def- unflatten-map-loop ((ks (list any)) (cdefs (list PyTreeDef)) (leaves (list any)) (acc any)) -> (pair sym any)
-    (cond
-      ((and (null ks) (null cdefs)) (mk-ok (cons acc leaves)))
-      ((or (null ks) (null cdefs)) (cons 'err "pytree-unflatten: map key/child count mismatch"))
-      (t
-       (let ((r (unflatten-node (car cdefs) leaves)))
-         (if (not (eq (car r) 'ok))
-           r
-           (let* ((val (car (cdr r)))
-                  (rest (cdr (cdr r))))
-             (unflatten-map-loop (cdr ks) (cdr cdefs) rest (put acc (car ks) val))))))))
+  ;; Pushes reversed child PyTreeDefs onto the unflatten worklist so children visit left-to-right.
+  (def- push-unflat-tds ((rev-tds (list PyTreeDef)) (stk (list any))) -> (list any)
+    (if (null rev-tds)
+      stk
+      (push-unflat-tds (cdr rev-tds) (cons (cons 'visit (car rev-tds)) stk))))
 
-  ;; Unflattens sequential children (list or vec), returning (ok (cons rev-elems remaining-leaves)).
-  (def- unflatten-seq-loop ((cdefs (list PyTreeDef)) (leaves (list any)) (acc (list any))) -> (pair sym any)
-    (if (null cdefs)
-      (mk-ok (cons (reverse acc) leaves))
-      (let ((r (unflatten-node (car cdefs) leaves)))
-        (if (not (eq (car r) 'ok))
-          r
-          (let* ((val (car (cdr r)))
-                 (rest (cdr (cdr r))))
-            (unflatten-seq-loop (cdr cdefs) rest (cons val acc)))))))
+  ;; Pops n values from vals into left-to-right order, returning (cons elems rest-vals).
+  (def- pop-unflat-vals ((vals (list any)) (n i64) (acc (list any))) -> (pair (list any) (list any))
+    (if (fx<= n 0)
+      (cons acc vals)
+      (pop-unflat-vals (cdr vals) (fx- n 1) (cons (car vals) acc))))
 
-  ;; Unflattens one PyTreeDef node from leaves, returning (ok (cons node remaining-leaves)).
-  (def- unflatten-node ((td PyTreeDef) (leaves (list any))) -> (pair sym any)
-    (let ((tag (pytreedef-tag td)))
-      (cond
-        ((eq tag 'tensor)
-         (if (null leaves)
-           (cons 'err "pytree-unflatten: not enough leaves")
-           (mk-ok (cons (car leaves) (cdr leaves)))))
-        ((eq tag 'null)
-         (mk-ok (cons nil leaves)))
-        ((eq tag 'const)
-         (mk-ok (cons (pytreedef-aux td) leaves)))
-        ((eq tag 'map)
-         (let ((keys (pytreedef-aux td)))
-           (if (proper-list-p keys)
-             (unflatten-map-loop keys (pytreedef-children td) leaves (map))
-             (cons 'err "pytree-unflatten: map keys must be a list"))))
-        ((or (eq tag 'list) (eq tag 'vec))
-         (let ((children (pytreedef-children td)))
-           (if (not (equal (pytreedef-aux td) (length children)))
-             (cons 'err "pytree-unflatten: sequence size/child count mismatch")
-             (let ((r (unflatten-seq-loop children leaves nil)))
-               (if (and (eq tag 'vec) (eq (car r) 'ok))
-                 (mk-ok (cons (apply vec (car (cdr r))) (cdr (cdr r))))
-                 r)))))
-        ((eq tag 'pair)
-         (let ((cs (pytreedef-children td)))
-           (if (not (fx= (length cs) 2))
-             (cons 'err "pytree-unflatten: pair requires exactly two children")
-             (let ((r0 (unflatten-node (car cs) leaves)))
-               (if (not (eq (car r0) 'ok))
-                 r0
-                 (let ((r1 (unflatten-node (cadr cs) (cdr (cdr r0)))))
-                   (if (not (eq (car r1) 'ok))
-                     r1
-                     (mk-ok (cons (cons (car (cdr r0)) (car (cdr r1))) (cdr (cdr r1)))))))))))
-        (t (cons 'err (cat "pytree-unflatten: unknown treedef tag: " (str tag)))))))
+  ;; Inserts parallel (ks, vs) into map acc.
+  (def- zip-put-map ((ks (list any)) (vs (list any)) (acc any)) -> any
+    (if (null ks)
+      acc
+      (zip-put-map (cdr ks) (cdr vs) (put acc (car ks) (car vs)))))
+
+  ;; Iterative explicit-stack PyTree unflattener (O(1) call stack, Wasm32 --wasm-compact safe).
+  (def- unflatten-worklist ((stk (list any)) (vals (list any)) (leaves (list any))) -> (pair sym any)
+    (if (null stk)
+      (mk-ok (cons (car vals) leaves))
+      (let* ((fr (car stk))
+             (rest (cdr stk))
+             (tag (car fr)))
+        (cond
+          ((eq tag 'fin-map)
+           (let* ((ks (nth 1 fr))
+                  (popped (pop-unflat-vals vals (nth 2 fr) nil))
+                  (m (zip-put-map ks (car popped) (map))))
+             (unflatten-worklist rest (cons m (cdr popped)) leaves)))
+          ((eq tag 'fin-list)
+           (let ((popped (pop-unflat-vals vals (nth 1 fr) nil)))
+             (unflatten-worklist rest (cons (car popped) (cdr popped)) leaves)))
+          ((eq tag 'fin-vec)
+           (let ((popped (pop-unflat-vals vals (nth 1 fr) nil)))
+             (unflatten-worklist rest (cons (apply vec (car popped)) (cdr popped)) leaves)))
+          ((eq tag 'fin-pair)
+           (unflatten-worklist rest (cons (cons (cadr vals) (car vals)) (cddr vals)) leaves))
+          (t
+           (let* ((td (cdr fr))
+                  (ttag (pytreedef-tag td)))
+             (cond
+               ((eq ttag 'tensor)
+                (if (null leaves)
+                  (cons 'err "pytree-unflatten: not enough leaves")
+                  (unflatten-worklist rest (cons (car leaves) vals) (cdr leaves))))
+               ((eq ttag 'null)
+                (unflatten-worklist rest (cons nil vals) leaves))
+               ((eq ttag 'const)
+                (unflatten-worklist rest (cons (pytreedef-aux td) vals) leaves))
+               ((eq ttag 'map)
+                (let ((keys (pytreedef-aux td))
+                      (cs (pytreedef-children td)))
+                  (cond
+                    ((not (proper-list-p keys))
+                     (cons 'err "pytree-unflatten: map keys must be a list"))
+                    ((not (fx= (length keys) (length cs)))
+                     (cons 'err "pytree-unflatten: map key/child count mismatch"))
+                    (t
+                     (let ((stk1 (push-unflat-tds (reverse cs) (cons (list 'fin-map keys (length keys)) rest))))
+                       (unflatten-worklist stk1 vals leaves))))))
+               ((or (eq ttag 'list) (eq ttag 'vec))
+                (let* ((cs (pytreedef-children td))
+                       (n (length cs)))
+                  (if (not (equal (pytreedef-aux td) n))
+                    (cons 'err "pytree-unflatten: sequence size/child count mismatch")
+                    (let ((fin (list (if (eq ttag 'vec) 'fin-vec 'fin-list) n)))
+                      (unflatten-worklist (push-unflat-tds (reverse cs) (cons fin rest)) vals leaves)))))
+               ((eq ttag 'pair)
+                (let ((cs (pytreedef-children td)))
+                  (if (not (fx= (length cs) 2))
+                    (cons 'err "pytree-unflatten: pair requires exactly two children")
+                    (let ((stk1 (cons (cons 'visit (car cs))
+                                      (cons (cons 'visit (cadr cs)) (cons (list 'fin-pair) rest)))))
+                      (unflatten-worklist stk1 vals leaves)))))
+               (t (cons 'err (cat "pytree-unflatten: unknown treedef tag: " (str ttag)))))))))))
 
   ;; Reconstructs a nested PyTree from a PyTreeDef and flat leaf list, returning (ok . tree) or (err . msg).
   (def pytree-unflatten ((td PyTreeDef) (leaves (list any))) -> (pair sym any)
@@ -232,7 +266,7 @@
       (if (not (fx= expected actual))
         (cons 'err (cat "pytree-unflatten: leaf count mismatch: expected "
                         (str expected) ", got " (str actual)))
-        (let ((r (unflatten-node td leaves)))
+        (let ((r (unflatten-worklist (list (cons 'visit td)) nil leaves)))
           (cond
             ((not (eq (car r) 'ok)) r)
             ((not (null (cdr (cdr r))))
@@ -246,23 +280,33 @@
         (cdr r)
         (error (str (cdr r))))))
 
-  ;; Compares two lists of child PyTreeDefs for structural equality.
-  (def- treedef-children-eq-p ((a (list PyTreeDef)) (b (list PyTreeDef))) -> bool
+  ;; Pushes paired child PyTreeDefs onto stk, returning (cons ok-bool next-stk).
+  (def- push-td-eq-pairs ((as (list PyTreeDef)) (bs (list PyTreeDef))
+                          (stk (list (pair PyTreeDef PyTreeDef)))) -> (pair bool (list (pair PyTreeDef PyTreeDef)))
     (cond
-      ((and (null a) (null b)) t)
-      ((or (null a) (null b)) nil)
-      ((pytree-treedef-eq-p (car a) (car b))
-       (treedef-children-eq-p (cdr a) (cdr b)))
-      (t nil)))
+      ((and (null as) (null bs)) (cons t stk))
+      ((or (null as) (null bs)) (cons nil nil))
+      (t (push-td-eq-pairs (cdr as) (cdr bs) (cons (cons (car as) (car bs)) stk)))))
+
+  ;; Iterative explicit-stack structural equality over PyTreeDef pairs (O(1) call stack).
+  (def- treedef-eq-worklist ((stk (list (pair PyTreeDef PyTreeDef)))) -> bool
+    (if (null stk)
+      t
+      (let* ((pr (car stk))
+             (a (car pr))
+             (b (cdr pr)))
+        (if (and (eq (pytreedef-tag a) (pytreedef-tag b))
+                 (fx= (pytreedef-leaf-count a) (pytreedef-leaf-count b))
+                 (if (eq (pytreedef-tag a) 'tensor)
+                   t
+                   (equal (pytreedef-aux a) (pytreedef-aux b))))
+          (let ((pushed (push-td-eq-pairs (pytreedef-children a) (pytreedef-children b) (cdr stk))))
+            (if (car pushed) (treedef-eq-worklist (cdr pushed)) nil))
+          nil))))
 
   ;; Returns t iff two PyTreeDefs have identical container tags, keys/aux, and child shapes.
   (def pytree-treedef-eq-p ((a PyTreeDef) (b PyTreeDef)) -> bool
-    (and (eq (pytreedef-tag a) (pytreedef-tag b))
-         (fx= (pytreedef-leaf-count a) (pytreedef-leaf-count b))
-         (if (eq (pytreedef-tag a) 'tensor)
-           t
-           (equal (pytreedef-aux a) (pytreedef-aux b)))
-         (treedef-children-eq-p (pytreedef-children a) (pytreedef-children b))))
+    (treedef-eq-worklist (list (cons a b))))
 
   ;; ---------------------------------------------------------------------------
   ;; Linear !T donation plan analyzer (dynamic handle & identity aliasing)
