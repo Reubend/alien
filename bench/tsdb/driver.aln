@@ -5,6 +5,7 @@
 ;; Usage: driver.aln <compress|decompress|query|query-par> <dir> <reps> [verify-out]
 ;;        (or a binary built from it: <bin> --call xa-cli-main -- <same arguments>)
 (import tsdb :as db)
+(import tsdb_bits :as tb)
 (import tsdb_gorilla :as g)
 (import tsdb_index :as ix)
 (import tsdb_query :as q)
@@ -102,29 +103,33 @@
 (def- fnv ((h i64) (w i64)) -> i64
   (fxand (fx* (fxxor h (fxand w 4294967295)) 16777619) 4294967295))
 
-;; FNV-1a step over the bits of x (lo word, then hi; any NaN hashes as the canonical NaN): (values h2 hint2),
-;; the exponent hint speeding up the bit split of similar consecutive values.
-(def- fnv-f ((tab str) (h i64) (x f64) (hint i64)) -> (values i64 i64)
-  (bind ((hi i64) (lo i64) (k i64)) (g/f64-split tab x hint)
-    (values (fnv (fnv h lo) hi) k)))
+;; Narrow a fixnum-safe u64 value (< 2^60) to i64.
+(defmacro u64->fx (x)
+  `(let ((uf# ,x)) (if (fixnump uf#) uf# 0)))
 
-;; The low 32 bits of an exact integer timestamp.
+;; Direct hardware FNV-1a step over the IEEE-754 bits of x (canonicalizing any NaN).
+(def- fnv-f64 ((h i64) (x f64)) -> i64
+  (let* ((b (if (f64= x x) (tb/raw-f64-bits x) 9221120237041090560))
+         (lo (u64->fx (u64-and b 4294967295)))
+         (hi (u64->fx (u64-shr b 32))))
+    (fnv (fnv h lo) hi)))
+
+;; The low 32 bits of an exact integer timestamp (fixnum fast path avoids BigInt mod).
 (def- low32 ((x int)) -> i64
-  (let ((m (mod x 4294967296))) (if (fixnump m) m 0)))
+  (if (fixnump x) (fxand (fx+ x 0) 4294967295)
+    (let ((m (mod x 4294967296))) (if (fixnump m) m 0))))
 
-;; Hashes the rate points of rs from i.
-(def- hash-rates ((tab str) (rs g/Samples) (i i64) (h i64) (hint i64)) -> i64
-  (if (fx>= i (q/samples-len rs)) h
-    (bind ((h2 i64) (k i64)) (fnv-f tab (fnv h (low32 (i64-vec-ref (g/samples-ts rs) i))) (f64-vec-ref (g/samples-vals rs) i) hint)
-      (hash-rates tab rs (fx+ i 1) h2 k))))
+;; Hashes the rate points of rs[i..n) directly with hardware bit-casts.
+(def- hash-rates ((ts i64-vec) (vs f64-vec) (i i64) (n i64) (h i64)) -> i64
+  (if (fx>= i n) h
+    (hash-rates ts vs (fx+ i 1) n (fnv-f64 (fnv h (low32 (i64-vec-ref ts i))) (f64-vec-ref vs i)))))
 
-;; Hashes the buckets (start, count, avg, max) from lane i.
-(def- hash-buckets ((tab str) (bs (list (pair int (pair i64 i64)))) (avg f64-vec) (mx f64-vec) (i i64) (h i64) (hint i64)) -> i64
-  (if (null bs) h
-    (let* ((b (car bs)) (cnt (fx- (cdr (cdr b)) (car (cdr b)))))
-      (bind ((h1 i64) (k1 i64)) (fnv-f tab (fnv (fnv h (low32 (car b))) cnt) (f64-vec-ref avg i) hint)
-        (bind ((h2 i64) (k2 i64)) (fnv-f tab h1 (f64-vec-ref mx i) k1)
-          (hash-buckets tab (cdr bs) avg mx (fx+ i 1) h2 k2))))))
+;; Hashes packed single-pass rollup buckets (starts, counts, avg, max) for i..nb-1.
+(def- hash-buckets-vec ((bs i64-vec) (bc i64-vec) (avg f64-vec) (mx f64-vec) (i i64) (nb i64) (h i64)) -> i64
+  (if (fx>= i nb) h
+    (let* ((h1 (fnv (fnv h (low32 (i64-vec-ref bs i))) (low32 (i64-vec-ref bc i))))
+           (h2 (fnv-f64 (fnv-f64 h1 (f64-vec-ref avg i)) (f64-vec-ref mx i))))
+      (hash-buckets-vec bs bc avg mx (fx+ i 1) nb h2))))
 
 ;; Query parameters: evaluation range, step, rate window, rollup bucket, env and host prefix.
 (struct Qp (start int) (end int) (step int) (win int) (bucket int) (env str) (hostp str))
@@ -133,17 +138,18 @@
 (struct Line (text str) (nr i64) (nb i64))
 
 ;; The rate at every step and the 1-minute rollup (avg and max) of one series, folded into its line.
-(def- series-line ((tab str) (d db/SeriesData) (p Qp)) -> Line
+(def- series-line ((d db/SeriesData) (p Qp)) -> Line
   (let* ((sm (db/seriesdata-samples d))
          (rs (match (q/eval-steps sm (qp-start p) (qp-end p) (qp-step p) (qp-win p) 0)
                ((r/Ok x) x)
                ((r/Err e) (g/make-samples (i64-vec-make 0 0) (f64-vec-make 0 0.0)))))
-         (bs (q/bucket-bounds sm (qp-bucket p)))
-         (h (hash-buckets tab bs (q/bucket-values sm bs 0) (q/bucket-values sm bs 2) 0 (hash-rates tab rs 0 2166136261 1074) 1074))
-         (nr (q/samples-len rs)) (nb (length bs))
+         (nr (q/samples-len rs))
+         (h0 (hash-rates (g/samples-ts rs) (g/samples-vals rs) 0 nr 2166136261))
          (host (ix/labels-get (db/seriesdata-labels d) "host")))
-    (make-line (strbuf-to-str (strbuf-push-byte! (hex-digits h 8 (strbuf-push-str! (strbuf-new 64) (cat "S " host " " (str nr) " " (str nb) " "))) 10))
-               nr nb)))
+    (bind ((nb i64) (bs i64-vec) (bc i64-vec) (avg f64-vec) (mx f64-vec)) (q/bucket-avg-max sm (qp-bucket p))
+      (let ((h (hash-buckets-vec bs bc avg mx 0 nb h0)))
+        (make-line (strbuf-to-str (strbuf-push-byte! (hex-digits h 8 (strbuf-push-str! (strbuf-new 64) (cat "S " host " " (str nr) " " (str nb) " "))) 10))
+                   nr nb)))))
 
 ;; Appends every series line, then the totals line.
 (def- query-lines ((ls (list Line)) (sb !strbuf) (ns i64) (nr i64) (nb i64)) -> str
@@ -157,10 +163,9 @@
   (match (ix/parse-selector (cat "http_requests_total{env=\"" (qp-env p) "\",host=~\"" (qp-hostp p) ".*\"}"))
     ((r/Err e) (cat "error " e))
     ((r/Ok ms)
-     (let ((tab (g/pow-table)))
-       (match (db/tsdb-scan d ms (- (qp-start p) (qp-win p)) (qp-end p) (lambda ((x db/SeriesData)) -> Line (series-line tab x p)))
-         ((r/Err e) (cat "error " e))
-         ((r/Ok ls) (query-lines ls (strbuf-new 65536) 0 0 0)))))))
+     (match (db/tsdb-scan d ms (- (qp-start p) (qp-win p)) (qp-end p) (lambda ((x db/SeriesData)) -> Line (series-line x p)))
+       ((r/Err e) (cat "error " e))
+       ((r/Ok ls) (query-lines ls (strbuf-new 65536) 0 0 0))))))
 
 ;; Runs the query kernel k times: (values best-ns output).
 (def- rep-query ((d db/Tsdb) (p Qp) (k i64) (best i64) (out str)) -> (values i64 str) !io

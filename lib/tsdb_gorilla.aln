@@ -369,6 +369,7 @@
 
   ;; Gorilla chunk of timestamps ts and values vals (bit-exact except that NaNs become the canonical NaN; use
   ;; gorilla-encode-bits to keep NaN payloads). Any int64 timestamps are accepted, in any order.
+  ;; Attempts the zero-prescan fixnum encoder directly and falls back to enc-vec on any BigInt/wide-dod timestamp.
   (def gorilla-encode ((ts i64-vec) (vals f64-vec) (lim TsdbLimits)) -> (r/Result str str)
     (match (enc-check (i64-vec-len ts) (f64-vec-len vals) lim)
       ((r/Err e) (r/Err e))
@@ -376,11 +377,14 @@
        (if (fx= n 0) (r/Ok (strbuf-to-str (chunk-header 0 0 0 0)))
          (let ((tab (pow-table)) (t0 (i64-vec-ref ts 0)))
            (bind ((h i64) (l i64) (k i64)) (fsplit tab (f64-vec-ref vals 0) 1074)
-             (r/Ok (if (ts-small-p ts 0 n)
-                     (tb/gorilla-enc-vec-fx (chunk-header n t0 h l) ts vals 1 n 0 0 (fx-at ts 0) 0 -1)
-                     (enc-vec ts vals 1 n (chunk-header n t0 h l) 0 0 t0 0 h l -1 0 tab k)))))))))
+             (let ((fast (if (and (fixnump t0) (fx= (fxshr (fx+ (fx+ t0 0) 144115188075855872) 58) 0))
+                           (tb/gorilla-enc-vec-fx (chunk-header n t0 h l) ts vals 1 n 0 0 (fx+ t0 0) 0 -1)
+                           "")))
+               (r/Ok (if (fx> (len fast) 0) fast
+                       (enc-vec ts vals 1 n (chunk-header n t0 h l) 0 0 t0 0 h l -1 0 tab k))))))))))
 
   ;; Gorilla chunk of timestamps ts and raw value bits (8 little-endian bytes per sample), fully bit-exact.
+  ;; Attempts the zero-prescan fixnum encoder directly and falls back to enc-raw on any BigInt/wide-dod timestamp.
   (def gorilla-encode-bits ((ts i64-vec) (bits str) (lim TsdbLimits)) -> (r/Result str str)
     (if (not (fx= (fxand (len bits) 7) 0)) (r/Err "tsdb: value bytes are not a multiple of 8")
       (match (enc-check (i64-vec-len ts) (fxshr (len bits) 3) lim)
@@ -388,9 +392,11 @@
         ((r/Ok n)
          (if (fx= n 0) (r/Ok (strbuf-to-str (chunk-header 0 0 0 0)))
            (let ((t0 (i64-vec-ref ts 0)) (h (bytes-u32-at bits 4)) (l (bytes-u32-at bits 0)))
-             (r/Ok (if (ts-small-p ts 0 n)
-                     (tb/gorilla-enc-raw-fx (chunk-header n t0 h l) ts bits 1 n 0 0 (fx-at ts 0) 0 -1)
-                     (enc-raw ts bits 1 n (chunk-header n t0 h l) 0 0 t0 0 h l -1 0)))))))))
+             (let ((fast (if (and (fixnump t0) (fx= (fxshr (fx+ (fx+ t0 0) 144115188075855872) 58) 0))
+                           (tb/gorilla-enc-raw-fx (chunk-header n t0 h l) ts bits 1 n 0 0 (fx+ t0 0) 0 -1)
+                           "")))
+               (r/Ok (if (fx> (len fast) 0) fast
+                       (enc-raw ts bits 1 n (chunk-header n t0 h l) 0 0 t0 0 h l -1 0))))))))))
 
   ;; ---------------------------------------------------------------------------
   ;; Decoder

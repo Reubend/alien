@@ -24,14 +24,16 @@
     split-table-cells-range all-dash-p pad-table-row collect-fenced-code collect-indented-code lv-lazy-chunk-p
     table-delim-possible-p skip-blank-lines push-blank-lvs make-lineview lineview-s lineview-pos lineview-end
     listmarker-ordered listmarker-start listmarker-delim listmarker-content-col listmarker-first-lv
-    listmarker-empty-first lineview-vspaces try-fence-open bq-nested-open-para-p para-state st-open? st-closed))
+    listmarker-empty-first lineview-vspaces try-fence-open bq-nested-open-para-p para-state st-open? st-closed
+    linebuf-meta))
   (import markdown_links :only (normalize-label scan-link-label-loop scan-autolink-scheme
     scan-autolink-uri-end scan-email-autolink skip-link-ws shortcut-label-valid-p parse-link-dest parse-link-title
     try-parse-autolink parse-inline-link-tail))
   (import markdown_inline :only (BacktickMap build-bt-map build-bt-map-from drop-bt-before match-backtick-span
     rfind-byte normalize-code-span inline-special-p scan-plain-inline scan-flat-clean flat-clean-special-p
-    verify-flat-link count-trailing-spaces repeat-byte-loop d-base
-    match-delims-loop has-inline-syntax-p flat-inline-ok? flat-inline-kind all-space-p))
+    verify-flat-link verify-flat-image count-trailing-spaces repeat-byte-loop d-base
+    match-delims-loop has-inline-syntax-p flat-inline-ok? flat-inline-kind flat-inline-kind-refs all-space-p
+    render-flat-inline-refs stream-md-to-html))
   (import markdown_toks :only (InlineTok ITokText ITokCode ITokHardBreak ITokSoftBreak ITokDelim ITokLinkOpen
     ITokLinkClose ITokImgOpen ITokImgClose ITokSimpleLink BrkEntry make-brkentry brkentry-raw-start brkentry-is-image
     brkentry-id trail-sp count-closers closer-p pending-p text-tok pend-commit close-commit rev-apply-toks
@@ -1692,51 +1694,6 @@
                    (let (((o1 !strbuf) (render-leaf-block leaf sb opts depth)))
                      (if (fx<= (strbuf-len o1) 2) o1 (render-blocks-vm s1 o1 opts used)))))))))))))
 
-  ;; Pure Wasm32-clean zero-allocation streaming HTML renderer using fused scan-flat-clean.
-  (def- render-flat-inline-local ((s str) (pos i64) (n i64) (last-gt i64) (hb bool) (sb !strbuf) (cap i64)) -> !strbuf
-    (if (or (fx>= pos n) (fx<= (strbuf-len sb) 2)) sb
-      (let ((c (byte s pos)))
-        (cond
-          ((not (flat-clean-special-p c))
-           (let ((j (scan-flat-clean s pos n))) (render-flat-inline-local s j n last-gt hb (m-sb-push-slice sb s pos j cap) cap)))
-          ((fx= c 42)
-           (let* ((k (if (and (fx< (fx+ pos 1) n) (fx= (byte s (fx+ pos 1)) 42)) 2 1))
-                  (r1 (fx+ pos k)) (q (bytes-find-byte-in s r1 n 42)))
-             (sb-seq sb cap (raw (if (fx= k 2) "<strong>" "<em>"))
-               (render-flat-inline-local s r1 q last-gt hb sb cap) (raw (if (fx= k 2) "</strong>" "</em>"))
-               (render-flat-inline-local s (fx+ q k) n last-gt hb sb cap))))
-          ((fx= c 96)
-           (let ((q (if (fx< (fx+ pos 1) n) (bytes-find-byte-in s (fx+ pos 1) n 96) -1)))
-             (if (fx< q 0) (render-flat-inline-local s (fx+ pos 1) n last-gt hb (m-sb-push-byte sb 96 cap) cap)
-               (let* ((c0 (fx+ pos 1))
-                      (trim? (and (fx>= (fx- q c0) 2) (fx= (byte s c0) 32) (fx= (byte s (fx- q 1)) 32) (not (all-space-p s c0 q))))
-                      (lo (if trim? (fx+ c0 1) c0)) (hi (if trim? (fx- q 1) q)))
-                 (sb-seq sb cap "<code>" (m-sb-push-escaped-range sb s lo hi cap) "</code>"
-                   (render-flat-inline-local s (fx+ q 1) n last-gt hb sb cap))))))
-          ((fx= c 91)
-           (let* ((pk (verify-flat-link s pos n)) (rb (fxand pk 134217727)) (rp (fxshr pk 27))
-                  (url (sub s (fx+ rb 2) rp)) (safe (if (md-safe-url? url) url "")))
-             (sb-seq sb cap "<a href=\"" (raw safe) "\">" (render-flat-inline-local s (fx+ pos 1) rb last-gt hb sb cap) "</a>"
-               (render-flat-inline-local s (fx+ rp 1) n last-gt hb sb cap))))
-          ((fx= c 38)
-           (let ((ent (try-decode-entity s pos n)))
-             (if (not (null ent)) (render-flat-inline-local s (at ent 1) n last-gt hb (m-sb-push-escaped sb (at ent 0) cap) cap)
-               (render-flat-inline-local s (fx+ pos 1) n last-gt hb (m-sb-push-str sb "&amp;" cap) cap))))
-          ((fx= c 92)
-           (if (and (fx< (fx+ pos 1) n) (ascii-punct-p (byte s (fx+ pos 1))))
-             (render-flat-inline-local s (fx+ pos 2) n last-gt hb (m-sb-push-esc-byte sb (byte s (fx+ pos 1)) cap) cap)
-             (render-flat-inline-local s (fx+ pos 1) n last-gt hb (m-sb-push-byte sb 92 cap) cap)))
-          ((fx= c 60)
-           (let ((al (try-parse-autolink s pos n last-gt)))
-             (if (not (null al))
-               (sb-seq sb cap "<a href=\"" (esc (at al 0)) "\">" (esc (at al 1)) "</a>"
-                 (render-flat-inline-local s (at al 2) n last-gt hb sb cap))
-               (render-flat-inline-local s (fx+ pos 1) n last-gt hb (m-sb-push-str sb "&lt;" cap) cap))))
-          ((fx= c 10)
-           (render-flat-inline-local s (skip-hws-fwd s (fx+ pos 1) n) n last-gt hb
-             (if hb (m-sb-push-str sb "<br />\n" cap) (m-sb-push-byte sb 10 cap)) cap))
-          (t (render-flat-inline-local s (fx+ pos 1) n last-gt hb (m-sb-push-esc-byte sb c cap) cap))))))
-
   ;; Renders a raw inline string directly into sb, streaming plain and flat-syntax strings with zero allocations.
   (def- render-raw-inline ((raw str) (refs RefMap) (sb !strbuf) (opts MdOpts) (depth i64)) -> !strbuf
     (let ((n (len raw)) (cap (mdopts-max-output-bytes opts)) (md (mdopts-max-depth opts)))
@@ -1745,11 +1702,11 @@
         ((fx= n 0) sb)
         (t (let ((first (scan-flat-clean raw 0 n)))
              (if (fx>= first n) (m-sb-push-str sb raw cap)
-               (let ((fk (if (fx< depth md) (flat-inline-kind raw first n (fx< (fx+ depth 1) md)) 0)))
+               (let ((fk (if (fx< depth md) (flat-inline-kind-refs raw first n refs (fx< (fx+ depth 1) md)) 0)))
                  (if (fx> fk 0)
                    (let* ((last-gt (if (fx= fk 2) (rfind-byte raw (fx- n 1) 62) -1))
                           ((sb1 !strbuf) (if (fx> first 0) (m-sb-push-slice sb raw 0 first cap) sb)))
-                     (render-flat-inline-local raw first n last-gt (mdopts-hard-breaks opts) sb1 cap))
+                     (render-flat-inline-refs raw first n refs last-gt (mdopts-hard-breaks opts) sb1 cap))
                    (let ((syn (if (inline-special-p (byte raw first)) first (scan-plain-inline raw first n))))
                      (bind (inls err) (parse-inlines-from raw syn n refs depth md)
                        (cond ((fx= err 2) (m-sb-err-depth sb)) ((fx= err 4) (m-sb-err-delims sb))
@@ -1956,35 +1913,36 @@
           (bind (norm ok) (m-normalize-input src)
             (if (not ok)
               (md-err 1)
-              (let ((lines (split-lines norm))
-                    (md (mdopts-max-depth vopts))
-                    (cap (mdopts-max-output-bytes vopts)))
-                (bind (raws refs tc _l _t)
-                  (parse-blocks-range lines 0 (lb-len lines) 0 md (map) 0 nil 0 nil)
+              (let* ((lines (split-lines norm))
+                     (cnt (lb-len lines))
+                     (md (mdopts-max-depth vopts))
+                     (cap (mdopts-max-output-bytes vopts))
+                     (est (fx+ (fx+ (len src) (fxshr (len src) 1)) (fxshr (len src) 2)))
+                     (hint (if (fx> est 4194304) 4194304 est))
+                     (sz (cond ((fx> hint cap) cap) ((fx< hint 64) 64) (t hint)))
+                     (try-fast (and (not (mdopts-heading-ids vopts)) (not (mdopts-hard-breaks vopts))
+                                    (fx>= md 4) (fx<= cnt 33554432))))
+                (bind (fst fhtml) (if try-fast (stream-md-to-html norm (linebuf-meta lines) cnt cap sz) (values 0 ""))
                   (cond
-                    ((fx< tc 0) (md-err (fx- 0 tc)))
-                    ((null raws) (res/Ok ""))
-                    (t
-                     (let* ((est (fx+ (fx+ (len src) (fxshr (len src) 1)) (fxshr (len src) 2)))
-                            (hint (if (fx> est 4194304) 4194304 est))
-                            (sz (cond ((fx> hint cap) cap) ((fx< hint 64) 64) (t hint))))
-                       (if (mdopts-heading-ids vopts)
-                         (bind (araws _used aerr)
-                           (annotate-raw-vm raws refs (map) 0 md nil nil)
-                           (if (fx= aerr 0)
-                             (let (((sb !strbuf) (render-raw-vm (list (RRBBlks araws 0 nil)) refs (strbuf-new sz) vopts)))
-                               (if (fx= (strbuf-len sb) 0)
-                                 (bind (_b err1) (resolve-blocks raws refs 0 md nil) (md-err (if (fx> err1 0) err1 1)))
-                                 (finish-html-sb sb)))
-                             (bind (blocks err1)
-                               (resolve-blocks raws refs 0 md nil)
-                               (cond
-                                 ((fx> err1 0) (md-err err1))
-                                 ((not (check-blocks-depth (list (RBBlks blocks 0 nil)) md))
-                                  (md-err 2))
-                                 (t
-                                  (finish-html-sb (render-blocks-vm (list (RBBlks blocks 0 nil)) (strbuf-new sz) vopts (map))))))))
-                         (finish-html-sb (render-raw-vm (list (RRBBlks raws 0 nil)) refs (strbuf-new sz) vopts))))))))))))))
+                    ((fx= fst 1) (res/Ok fhtml))
+                    ((fx= fst -1) (md-err 1))
+                    (t (bind (raws refs tc _l _t)
+                         (parse-blocks-range lines 0 cnt 0 md (map) 0 nil 0 nil)
+                         (cond
+                           ((fx< tc 0) (md-err (fx- 0 tc)))
+                           ((null raws) (res/Ok ""))
+                           ((mdopts-heading-ids vopts)
+                            (bind (araws _used aerr) (annotate-raw-vm raws refs (map) 0 md nil nil)
+                              (if (fx= aerr 0)
+                                (let (((sb !strbuf) (render-raw-vm (list (RRBBlks araws 0 nil)) refs (strbuf-new sz) vopts)))
+                                  (if (fx= (strbuf-len sb) 0)
+                                    (bind (_b err1) (resolve-blocks raws refs 0 md nil) (md-err (if (fx> err1 0) err1 1)))
+                                    (finish-html-sb sb)))
+                                (bind (blocks err1) (resolve-blocks raws refs 0 md nil)
+                                  (cond ((fx> err1 0) (md-err err1))
+                                        ((not (check-blocks-depth (list (RBBlks blocks 0 nil)) md)) (md-err 2))
+                                        (t (finish-html-sb (render-blocks-vm (list (RBBlks blocks 0 nil)) (strbuf-new sz) vopts (map)))))))))
+                           (t (finish-html-sb (render-raw-vm (list (RRBBlks raws 0 nil)) refs (strbuf-new sz) vopts)))))))))))))))
 
   ;; Parses and renders Markdown source directly to XSS-safe HTML with default safe options.
   (def md-to-html ((src str)) -> (res/Result str str) (md-to-html-opts src (md-default-opts))))

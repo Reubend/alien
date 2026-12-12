@@ -900,8 +900,10 @@
                ((r/Err e) (r/Err (cat "parallel/decoded: " e)))
                ((r/Ok h2) (if (fx= h h2) (r/Ok (fnv-str h snap 0)) (r/Err "digest after round trip"))))))))))))
 
-;; Golden digests (x86-64 -O2): every mode and target must reproduce them exactly.
+;; Golden codec digest (x86-64 -O2): every mode and target must reproduce it exactly.
 (def- golden-codec () -> i64 3625221585)
+
+;; Golden model digest (x86-64 -O2): every mode and target must reproduce it exactly.
 (def- golden-model () -> i64 429734930)
 
 ;; Builds n single-sample distinct-timestamp SeriesData items sharing one group label (regression for O(M x N) group-by).
@@ -932,6 +934,25 @@
          nil))
       (_ nil))))
 
+;; Verifies single-pass bucket-avg-max matches bucket-bounds + bucket-values across normal, sparse, and NaN buckets.
+(def- bucket-avg-max-ok? () -> bool
+  (let* ((ts (i64-vec-from-list (list 10 20 65 70 250)))
+         (nan (g/bits->f64 9221120237041090560))
+         (vs (f64-vec-from-list (list 2.0 6.0 nan 9.0 nan)))
+         (sm (g/make-samples ts vs))
+         (bs (q/bucket-bounds sm 60))
+         (av (q/bucket-values sm bs 0))
+         (mx (q/bucket-values sm bs 2)))
+    (bind ((nb i64) (st i64-vec) (ct i64-vec) (ba f64-vec) (bm f64-vec)) (q/bucket-avg-max sm 60)
+      (and (fx= nb 3) (fx= (length bs) 3)
+           (= (i64-vec-ref st 0) 0) (= (i64-vec-ref st 1) 60) (= (i64-vec-ref st 2) 240)
+           (= (i64-vec-ref ct 0) 2) (= (i64-vec-ref ct 1) 2) (= (i64-vec-ref ct 2) 1)
+           (f64= (f64-vec-ref ba 0) (f64-vec-ref av 0))
+           (not (f64= (f64-vec-ref ba 1) (f64-vec-ref ba 1)))
+           (f64= (f64-vec-ref bm 0) (f64-vec-ref mx 0))
+           (f64= (f64-vec-ref bm 1) (f64-vec-ref mx 1))
+           (not (f64= (f64-vec-ref bm 2) (f64-vec-ref bm 2)))))))
+
 ;; Entry point: "ALL_TESTS_PASSED <codec digest> <model digest>" or the first failure.
 (def main () -> str
   (cond
@@ -943,6 +964,7 @@
     ((not (matchers?)) "FAIL: matchers and selectors")
     ((not (payload-ok?)) "FAIL: NaN payload through the engine")
     ((not (misaligned-group-ok?)) "FAIL: misaligned group-by")
+    ((not (bucket-avg-max-ok?)) "FAIL: bucket-avg-max parity")
     (t (match (series-loop 0 100008 (g/default-limits) 2166136261)
          ((r/Err e) (cat "FAIL: series " e))
          ((r/Ok hc)

@@ -8,7 +8,8 @@
     all-dash-p pad-table-row collect-fenced-code collect-indented-code lv-lazy-chunk-p table-delim-possible-p
     skip-blank-lines push-blank-lvs make-lineview lineview-s lineview-pos lineview-end lineview-col
     lineview-vspaces listmarker-ordered listmarker-start listmarker-delim listmarker-content-col
-    listmarker-first-lv listmarker-empty-first try-fence-open bq-nested-open-para-p para-state st-open? st-closed)
+    listmarker-first-lv listmarker-empty-first try-fence-open bq-nested-open-para-p para-state st-open? st-closed
+    linebuf-meta)
 
   ;; Slice view over one normalized line [pos, end) with column tracking and virtual spaces from partial tabs.
   (struct LineView (s str) (pos i64) (end i64) (col i64) (vspaces i64))

@@ -17,13 +17,13 @@ export PATH="$PWD/build:$PATH"
 
 Optional overrides: `ALIEN_CC` / `ALIEN_GCC`, `ALIEN_SANITIZER_CC`, `ALIEN_PYTHON_BIN`, `ALIEN_OUT_JSON`.
 
-## Latest Verified Results (`bench/tsdb/results.json`, CPU 80 / 80-87)
+## Latest Verified Results (`bench/tsdb/results.json`, CPU 152 / 152-159, 9 Rounds x 5 Reps, `clang 21.1.0` ASan+UBSan+LSan CLEAN)
 
-- **`query`:** Alien 8-core (`alien-par`) **3.69 ms (#1, 1.56x faster than C 5.76 ms)**; Alien 1-core **17.16 ms** vs C 5.76 ms, Rust 7.52 ms, Go 9.61 ms, Node 32.98 ms, Python 838.71 ms.
-- **`decompress`:** Alien **15.14 ms (1,057 MB/s)** vs C 8.96 ms, Rust 10.04 ms, Go 12.00 ms, Node 44.45 ms, Python 894.07 ms.
-- **`compress`:** Alien **15.09 ms (1,060 MB/s, 42 MiB RSS)** vs C 5.19 ms, Rust 7.51 ms, Go 10.09 ms, Node 52.79 ms, Python 453.54 ms.
+- **`query`:** Alien 8-core (`alien-par`) **3.95 ms (#1 overall, 1.47x faster than C 5.81 ms)**; Alien 1-core **12.84 ms** (down from 17.16 ms via fixnum `steps-vec-fx` with packed `(a | b<<20 | rk<<40)` cursor, zero-list single-pass `bucket-avg-max`, hardware `raw-f64-bits` FNV hashing, and fixnum `dec-tail-fx`; beats Node 33.74 ms and Python 852.33 ms; Active WIP vs C 5.81 ms, Rust 7.62 ms, Go 9.71 ms).
+- **`decompress`:** Alien **11.75 ms (1,361 MB/s)** (down from 15.14 ms via branch-first `dd==0` fast path, single-shift range guard, `xmm0`-carried `pv`, and 4x-unrolled `summary-loop4`; beats Go 12.03 ms, Node 44.83 ms, Python 904.55 ms; Active WIP vs C 9.32 ms and Rust 10.00 ms).
+- **`compress`:** Alien **9.32 ms (1,716 MB/s, 42 MiB RSS)** (down from 15.09 ms via fused single-pass fixnum check eliminating the 1M-sample `ts-small-p` pre-scan, zero materialized booleans in `bw-put`/`enc-xor-step`, and compact L1-resident single-copy XOR emitter; beats Go 10.18 ms, Node 51.28 ms, Python 458.61 ms; Active WIP vs C 5.21 ms and Rust 7.42 ms).
 
 ## Open Compiler Optimization Opportunities (Active WIP)
 
-- **`strbuf` loop-writable hoisting (`compress`):** AIR-L inspection of `tsdb_bits/gorilla-enc-raw-fx` shows `rt_w1d_vec_writable` and capacity checks execute on every 56-bit byte flush (unlike `i64-vec`/`f64-vec`/`i32-vec`, `strbuf` does not yet participate in `lv_ow` loop-hoisted writable elision). Active WIP.
-- **Unboxed 64-bit bit-window extraction (`decompress`, `query` 1c):** Eliminating redundant bounds checks on bounded prefix slices and hoisting series-loop `f64-vec` length guards in `tsdb_query` remain Active WIP.
+- **Reusable large-object (`>= 1 MiB`) slab cache & `strbuf` writable hoisting (`decompress`, `compress`):** Profiling shows ~4.0 ms of `decompress` (35%) is spent in kernel `mmap`/`clear_page_erms` page faults when `i64-vec-make` and `f64-vec-make` allocate fresh 8 MiB LOS buffers on every rep (actual Gorilla decode + summary is ~7.7 ms vs C 9.3 ms). On `compress`, `strbuf-push-u56!` still performs per-flush capacity/writable checks and tagged fixnum shifts (`shl/sar $3`) because Alien lacks unboxed `u64` function parameters.
+- **Zero-copy chunk decoding & multi-return scalar unboxing (`query` 1c):** Eliminating intermediate chunk copy in `concat-parts` and unboxed `f64`/`i64` multi-value returns in `tsdb_query` remain Active WIP.

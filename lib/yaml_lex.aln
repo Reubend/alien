@@ -7,7 +7,7 @@
           make-panc panc-count panc-anchors panc-active panc-with-count panc-with-anchors panc-with-active PAnc
           make-ystate ystate-pos ystate-ls ystate-rn ystate-en ystate-eb ystate-anc YState
           nl-byte? oct-byte? parse-directives-loop parse-props-loop push-json-str!
-          scan-anchor-end scan-block-scalar scan-digits scan-dquote scan-plain-block scan-plain-flow
+          scan-anchor-end scan-block-scalar scan-digits scan-dquote scan-map-val-fast scan-plain-block scan-plain-flow
           scan-plain-line scan-squote skip-blanks-and-comments skip-flow-ws skip-hspace-idx skip-spaces-idx
           skip-to-eol-idx validate-source-checked)
   (import json_scan :as jscan)
@@ -826,39 +826,43 @@
          (strbuf-to-str (push-repeat-byte! sb 10 (if cbrk? (fx+ 1 trail) 0)))))
       (t (strbuf-to-str (if cbrk? (strbuf-push-byte! sb 10) sb)))))
 
+  ;; Immutable config for stream-block-lines (keeps loop compact with zero %gs spills across 20k+ block lines).
+  (struct BlkCfg (s str) (n i64) (no-cr bool) (pind i64) (cind i64) (folded? bool) (chomp i64))
+
   ;; Streams every line of a literal or folded block scalar straight into sb in one index-only pass (O(1) extra mem).
-  ;; Returns (values err-or-empty text next-p next-ls).
-  (def- stream-block-lines ((s str) (p i64) (ls i64) (n i64) (no-cr bool) (parent-indent i64) (content-indent i64)
-                            (folded? bool) (chomp i64) (sb !strbuf) (pend i64) (kind i64) (cbrk? bool)
-                            (lbrk? bool) (nlines i64)) -> (values str str i64 i64)
-    (if (or (fx>= p n) (doc-marker-at? s p n 45) (doc-marker-at? s p n 46))
-      (values "" (finish-block-text sb pend kind cbrk? lbrk? nlines chomp) p ls)
-      (let* ((sp (skip-spaces-idx s p n))
-             (indent (fx- sp p))
-             (eol (skip-to-eol-idx s sp n no-cr))
-             (has-brk (fx< eol n))
-             (np (if has-brk (consume-nl s eol n no-cr) eol))
-             (nls (if has-brk np p)))
-        (cond
-          ((fx= sp eol)
-           (if (and (fx>= content-indent 0) (fx> indent content-indent))
-             (stream-block-lines s np nls n no-cr parent-indent content-indent folded? chomp
-                                 (push-block-line! sb s (fx+ p content-indent) eol folded? pend kind t)
-                                 0 2 has-brk has-brk (fx+ nlines 1))
-             (stream-block-lines s np nls n no-cr parent-indent content-indent folded? chomp sb
-                                 (fx+ pend 1) kind cbrk? has-brk (fx+ nlines 1))))
-          ((fx< content-indent 0)
-           (values "" (finish-block-text sb pend kind cbrk? lbrk? nlines chomp) p p))
-          ((fx< indent content-indent)
-           (if (and (fx= (byte s sp) 9) (fx> indent parent-indent))
-             (values "yaml: tab character not allowed in block scalar indentation" "" p p)
-             (values "" (finish-block-text sb pend kind cbrk? lbrk? nlines chomp) p p)))
-          (t
-           (let* ((cstart (fx+ p content-indent))
-                  (more? (and (fx< cstart eol) (hspace-byte? (byte s cstart)))))
-             (stream-block-lines s np nls n no-cr parent-indent content-indent folded? chomp
-                                 (push-block-line! sb s cstart eol folded? pend kind more?)
-                                 0 (if more? 2 1) has-brk has-brk (fx+ nlines 1))))))))
+  ;; Packs flags (kind:2 | cbrk?:1 | lbrk?:1) into fl -> 7 total params (zero %gs spills!).
+  (def- stream-block-lines ((cfg BlkCfg) (p i64) (ls i64) (sb !strbuf) (pend i64) (fl i64) (nlines i64))
+      -> (values str str i64 i64)
+    (let ((s (blkcfg-s cfg)) (n (blkcfg-n cfg)) (no-cr (blkcfg-no-cr cfg))
+          (cind (blkcfg-cind cfg)) (folded? (blkcfg-folded? cfg)) (chomp (blkcfg-chomp cfg))
+          (kind (fxand fl 3)) (cbrk? (not (fx= (fxand fl 4) 0))) (lbrk? (not (fx= (fxand fl 8) 0))))
+      (if (or (fx>= p n) (doc-marker-at? s p n 45) (doc-marker-at? s p n 46))
+        (values "" (finish-block-text sb pend kind cbrk? lbrk? nlines chomp) p ls)
+        (let* ((sp (skip-spaces-idx s p n))
+               (indent (fx- sp p))
+               (eol (skip-to-eol-idx s sp n no-cr))
+               (has-brk (fx< eol n))
+               (np (if has-brk (consume-nl s eol n no-cr) eol))
+               (nls (if has-brk np p))
+               (brk-bits (if has-brk 12 0)))
+          (cond
+            ((fx= sp eol)
+             (if (and (fx>= cind 0) (fx> indent cind))
+               (stream-block-lines cfg np nls (push-block-line! sb s (fx+ p cind) eol folded? pend kind t)
+                                   0 (fxor 2 brk-bits) (fx+ nlines 1))
+               (stream-block-lines cfg np nls sb (fx+ pend 1)
+                                   (fxor kind (fxor (if cbrk? 4 0) (if has-brk 8 0))) (fx+ nlines 1))))
+            ((fx< cind 0)
+             (values "" (finish-block-text sb pend kind cbrk? lbrk? nlines chomp) p p))
+            ((fx< indent cind)
+             (if (and (fx= (byte s sp) 9) (fx> indent (blkcfg-pind cfg)))
+               (values "yaml: tab character not allowed in block scalar indentation" "" p p)
+               (values "" (finish-block-text sb pend kind cbrk? lbrk? nlines chomp) p p)))
+            (t
+             (let* ((cstart (fx+ p cind))
+                    (more? (and (fx< cstart eol) (hspace-byte? (byte s cstart)))))
+               (stream-block-lines cfg np nls (push-block-line! sb s cstart eol folded? pend kind more?)
+                                   0 (fxor (if more? 2 1) brk-bits) (fx+ nlines 1)))))))))
 
   ;; Parses a literal (|) or folded (>) block scalar starting at its indicator character.
   (def- scan-block-scalar ((s str) (p i64) (ls i64) (n i64) (no-cr bool) (parent-indent i64))
@@ -876,8 +880,32 @@
                      (detect-block-indent s p1 n no-cr parent-indent 0))
                (if (fx> (len derr) 0)
                  (values derr "" p1 p1)
-                 (stream-block-lines s p1 p1 n no-cr parent-indent cind folded? chomp
-                                     (strbuf-new 512) 0 0 nil nil 0)))))))))
+                 (stream-block-lines (make-blkcfg s n no-cr parent-indent cind folded? chomp)
+                                     p1 p1 (strbuf-new 320) 0 0 0)))))))))
+
+  ;; Unified inline block-mapping scalar scanner handling plain, double-quoted, single-quoted, and |/> block scalars
+  ;; directly without trampoline frames: returns (values kind err txt next-p next-ls) where
+  ;; kind 0=not-scalar/fallback, 1=quoted-str (at EOL), 2=block-scalar (already at next line start), 3=plain-scalar (at EOL).
+  (def scan-map-val-fast ((s str) (p1 i64) (ls i64) (n i64) (no-cr bool) (map-indent i64) (b1 i64))
+      -> (values i64 str str i64 i64)
+    (cond
+      ((or (fx< b1 0) (fx= b1 10) (fx= b1 13) (fx= b1 35) (fx= b1 38) (fx= b1 33) (fx= b1 42)
+           (fx= b1 91) (fx= b1 123) (fx= b1 45) (fx= b1 63))
+       (values 0 "" "" p1 ls))
+      ((or (fx= b1 34) (fx= b1 39))
+       (bind (serr txt p2 ls2)
+             (if (fx= b1 34) (scan-dquote s p1 ls n no-cr nil map-indent) (scan-squote s p1 ls n no-cr nil map-indent))
+         (if (fx> (len serr) 0) (values 1 serr "" p2 ls2)
+           (bind (eerr p3) (if (and (fx< p2 n) (fx= (byte s p2) 10)) (values "" p2) (check-line-end s p2 ls2 n no-cr))
+             (values 1 eerr txt p3 ls2)))))
+      ((or (fx= b1 124) (fx= b1 62))
+       (bind (serr txt p2 ls2) (scan-block-scalar s p1 ls n no-cr map-indent)
+         (values 2 serr txt p2 ls2)))
+      (t
+       (bind (serr txt p2 ls2) (scan-plain-block s p1 ls n no-cr map-indent)
+         (if (fx> (len serr) 0) (values 3 serr "" p2 ls2)
+           (bind (eerr p3) (if (and (fx< p2 n) (fx= (byte s p2) 10)) (values "" p2) (check-line-end s p2 ls2 n no-cr))
+             (values 3 eerr txt p3 ls2)))))))
 
   ;; ---------------------------------------------------------------------------
   ;; Plain scalar scanners (4-byte LUT accelerated, zero PState allocation)

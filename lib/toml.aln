@@ -601,7 +601,7 @@
           (cond
             ((not (null ents))
              (values (make-ntab (ntab-kind tab) cnt1 (ntab-dirty tab) (put ents k child) ps1) "" keys1))
-            ((fx<= cnt1 16)
+            ((fx<= cnt1 32)
              (values (make-ntab (ntab-kind tab) cnt1 nil nil ps1) "" keys1))
             (t
              (let* (((m0 (!map str Node)) (make-map))
@@ -1158,49 +1158,69 @@
                    (t (values 0 "toml: bare carriage return is not allowed")))))
               (t (values 0 "toml: expected newline or comment after statement"))))))))
 
-  ;; Flushes active cur (and any cached sibling parent when par-cnt >= 0, freezing par-map zero-copy) back into root.
+  ;; Flushes active cur (and any cached sibling parent when par-cnt >= 0, or cached single-key [[aot]] when par-cnt == -2) back into root.
   (def- flush-all ((root NTab) (hdr-path (list str)) (par-key str) (par-cnt i64)
-                   (par-pairs (list (pair str Node))) (par-leaf str) (par-map (!map str Node)) (cur NTab))
-    -> (values (? NTab) str)
-    (if (fx< par-cnt 0)
-      (flush-cur-at root hdr-path cur)
-      (let* ((ps1 (cons (cons par-leaf (NTable cur)) par-pairs))
-             (ents (if (fx> par-cnt 16) (put par-map par-leaf (NTable cur)) nil))
-             (ptab (make-ntab 0 (fx+ par-cnt 1) nil ents ps1)))
-        (bind (root2 err _) (ntab-add-new root par-key (NTable ptab) 0 1000000000)
-          (values root2 err)))))
+                   (par-pairs (list (pair str Node))) (par-leaf str) (par-map (!map str Node)) (cur NTab)) -> (values (? NTab) str)
+    (cond
+      ((fx= par-cnt -2)
+       (let* ((elems (cons cur (aot-pairs->ntabs par-pairs nil)))
+              (ex (ntab-get root par-key)))
+         (if (null ex)
+           (bind (root2 err _) (ntab-add-new root par-key (NAot elems) 0 1000000000)
+             (values root2 err))
+           (match ex
+             ((NAot prev) (values (ntab-replace root par-key (NAot (append elems prev))) ""))
+             (_ (values nil "toml: cannot redefine key as array of tables"))))))
+      ((fx< par-cnt 0) (flush-cur-at root hdr-path cur))
+      (t (let* ((ps1 (cons (cons par-leaf (NTable cur)) par-pairs))
+                (ents (if (fx> par-cnt 32) (put par-map par-leaf (NTable cur)) nil))
+                (ptab (make-ntab 0 (fx+ par-cnt 1) nil ents ps1)))
+           (bind (root2 err _) (ntab-add-new root par-key (NTable ptab) 0 1000000000)
+             (values root2 err))))))
 
-  ;; Parses a [table] or [[aot]] header line into (values kind err next-i k1 k2 hpath): kind 0=err, 1=pair [k1.k2], 2=table, 3=aot.
+  ;; Unpacks cached [[aot]] NTable pairs back into reversed (list NTab) for NAot finalization.
+  (def- aot-pairs->ntabs ((ps (list (pair str Node))) (acc (list NTab))) -> (list NTab)
+    (if (null ps) (reverse acc)
+      (match (cdr (car ps))
+        ((NTable tb) (aot-pairs->ntabs (cdr ps) (cons tb acc)))
+        (_ (aot-pairs->ntabs (cdr ps) acc)))))
+
+  ;; Immutable document parse context (packs s/n/md/max-keys so parse-doc-loop stays compact with fewer %gs spills).
+  (struct DocEnv (s str) (n i64) (md i64) (max-keys i64))
+
+  ;; Parses a [table] or [[aot]] header line into (values kind err next-i k1 k2 hpath):
+  ;; kind 0=err, 1=pair [k1.k2], 2=table, 3=aot, 4=single-key [[k1]] fast path!
   (def- parse-hdr-line ((s str) (p i64) (n i64) (md i64)) -> (values i64 str i64 str str (list str))
     (let* ((is-aot (and (fx< (fx+ p 1) n) (fx= (byte s (fx+ p 1)) 91)))
            (p1 (l-skip-ws s (fx+ p (if is-aot 2 1)) n))
            (no-del? (fx= (fxand md 1) 1)))
-      (bind (fast? k1 k2 p3)
-        (if (and (not is-aot) (fx>= (fxshr md 1) 2))
+      (bind (fk k1 k2 p3)
+        (if (fx>= (fxshr md 1) (if is-aot 1 2))
           (bind (ok1 a1 kp1) (l-parse-simple-key s p1 n no-del?)
             (let ((p2 (if ok1 (l-skip-ws s kp1 n) n)))
-              (if (and ok1 (fx< p2 n) (fx= (byte s p2) 46))
-                (bind (ok2 a2 kp2) (l-parse-simple-key s (l-skip-ws s (fx+ p2 1) n) n no-del?)
-                  (let ((q3 (if ok2 (l-skip-ws s kp2 n) n)))
-                    (if (and ok2 (fx< q3 n) (fx= (byte s q3) 93)) (values t a1 a2 q3) (values nil "" "" 0))))
-                (values nil "" "" 0))))
-          (values nil "" "" 0))
-        (if fast?
-          (bind (next-i eerr) (expect-eol s (fx+ p3 1) n)
-            (if (fx> (len eerr) 0) (values 0 eerr 0 "" "" nil) (values 1 "" next-i k1 k2 nil)))
+              (cond
+                ((and is-aot ok1 (fx< (fx+ p2 1) n) (fx= (byte s p2) 93) (fx= (byte s (fx+ p2 1)) 93))
+                 (values 4 a1 "" (fx+ p2 2)))
+                ((and (not is-aot) ok1 (fx< p2 n) (fx= (byte s p2) 46))
+                 (bind (ok2 a2 kp2) (l-parse-simple-key s (l-skip-ws s (fx+ p2 1) n) n no-del?)
+                   (let ((q3 (if ok2 (l-skip-ws s kp2 n) n)))
+                     (if (and ok2 (fx< q3 n) (fx= (byte s q3) 93)) (values 1 a1 a2 (fx+ q3 1)) (values 0 "" "" 0)))))
+                (t (values 0 "" "" 0)))))
+          (values 0 "" "" 0))
+        (if (fx> fk 0)
+          (bind (next-i eerr) (expect-eol s p3 n)
+            (if (fx> (len eerr) 0) (values 0 eerr 0 "" "" nil) (values fk "" next-i k1 k2 nil)))
           (bind (ok hpath herr p2) (lx/parse-key s p1 n (fxshr md 1) no-del?)
-            (if (not ok)
-              (values 0 herr 0 "" "" nil)
+            (if (not ok) (values 0 herr 0 "" "" nil)
               (let ((q3 (l-skip-ws s p2 n)))
                 (cond
                   ((and is-aot (or (fx>= (fx+ q3 1) n) (not (fx= (byte s q3) 93)) (not (fx= (byte s (fx+ q3 1)) 93))))
                    (values 0 "toml: expected ']]' to close array-of-tables header" 0 "" "" nil))
                   ((or (fx>= q3 n) (not (fx= (byte s q3) 93)))
                    (values 0 "toml: expected ']' to close table header" 0 "" "" nil))
-                  (t
-                   (bind (next-i eerr) (expect-eol s (fx+ q3 (if is-aot 2 1)) n)
-                     (if (fx> (len eerr) 0) (values 0 eerr 0 "" "" nil)
-                       (values (if is-aot 3 2) "" next-i "" "" hpath))))))))))))
+                  (t (bind (next-i eerr) (expect-eol s (fx+ q3 (if is-aot 2 1)) n)
+                       (if (fx> (len eerr) 0) (values 0 eerr 0 "" "" nil)
+                         (values (if is-aot 3 2) "" next-i "" "" hpath))))))))))))
 
   ;; Inserts a 2-segment dotted key k1.k2 = val directly into tab without allocating a key-path list.
   (def- insert-pair ((tab NTab) (k1 str) (k2 str) (val Node) (keys i64) (max-keys i64)) -> (values (? NTab) str i64)
@@ -1271,58 +1291,65 @@
                                         (if (null cur2) (values nil terr 0 keys) (values cur2 "" next-i keys3))))))))))))
                     (values nil "toml: expected '=' after key" 0 keys))))))))))
 
-  ;; Self-tail-recursive top-level statement parser (O(1) Wasm32 stack, zero mutual recursion).
-  (def- parse-doc-loop ((s str) (i i64) (n i64) (md i64) (max-keys i64) (root NTab) (hdr-path (list str))
-                        (hdr-depth i64) (par-key str) (par-cnt i64) (par-pairs (list (pair str Node))) (par-leaf str)
+  ;; Self-tail-recursive top-level statement parser (O(1) Wasm32 stack, compact 12-param signature via DocEnv).
+  (def- parse-doc-loop ((env DocEnv) (i i64) (root NTab) (hdr-path (list str)) (hdr-depth i64)
+                        (par-key str) (par-cnt i64) (par-pairs (list (pair str Node))) (par-leaf str)
                         (par-map (!map str Node)) (cur NTab) (keys i64)) -> (res/Result TomlVal str)
-    (let ((p (if (fx>= i n) n
-               (let ((b0 (byte s i)))
-                 (if (or (fx= b0 32) (fx= b0 9)) (l-skip-ws s (fx+ i 1) n) i)))))
+    (let* ((s (docenv-s env)) (n (docenv-n env)) (md (docenv-md env)) (max-keys (docenv-max-keys env))
+           (p (if (fx>= i n) n
+                (let ((b0 (byte s i)))
+                  (if (or (fx= b0 32) (fx= b0 9)) (l-skip-ws s (fx+ i 1) n) i)))))
       (if (fx>= p n)
         (bind (final-root ferr) (flush-all root hdr-path par-key par-cnt par-pairs par-leaf par-map cur)
           (if (null final-root) (res/Err ferr) (res/Ok (ntab->tomlval final-root))))
         (let ((b (byte s p)))
           (cond
             ((fx= b 10)
-             (parse-doc-loop s (fx+ p 1) n md max-keys root hdr-path hdr-depth
-                             par-key par-cnt par-pairs par-leaf par-map cur keys))
+             (parse-doc-loop env (fx+ p 1) root hdr-path hdr-depth par-key par-cnt par-pairs par-leaf par-map cur keys))
             ((fx= b 13)
              (if (and (fx< (fx+ p 1) n) (fx= (byte s (fx+ p 1)) 10))
-               (parse-doc-loop s (fx+ p 2) n md max-keys root hdr-path hdr-depth
-                               par-key par-cnt par-pairs par-leaf par-map cur keys)
+               (parse-doc-loop env (fx+ p 2) root hdr-path hdr-depth par-key par-cnt par-pairs par-leaf par-map cur keys)
                (res/Err "toml: bare carriage return is not allowed")))
             ((fx= b 35)
              (bind (next-i eerr) (expect-eol s p n)
                (if (fx> (len eerr) 0) (res/Err eerr)
-                 (parse-doc-loop s next-i n md max-keys root hdr-path hdr-depth
-                                 par-key par-cnt par-pairs par-leaf par-map cur keys))))
+                 (parse-doc-loop env next-i root hdr-path hdr-depth par-key par-cnt par-pairs par-leaf par-map cur keys))))
             ((fx= b 91)
              (bind (hk herr next-i k1 k2 hpath) (parse-hdr-line s p n md)
                (cond
                  ((fx= hk 0) (res/Err herr))
+                 ((and (fx= hk 4) (fx= par-cnt -2) (equal k1 par-key))
+                  (if (fx>= keys max-keys) (res/Err "toml: key count exceeds max-keys limit")
+                    (parse-doc-loop env next-i root nil 2 par-key -2 (cons (cons "" (NTable cur)) par-pairs) "" par-map (empty-ntab 1) (fx+ keys 1))))
                  ((and (fx= hk 1) (fx>= par-cnt 0) (equal k1 par-key))
                   (let* ((cnt1 (fx+ par-cnt 1)) (ps1 (cons (cons par-leaf (NTable cur)) par-pairs))
-                         ((pm1 (!map str Node)) (cond ((fx> par-cnt 16) (put par-map par-leaf (NTable cur)))
-                                                      ((fx> cnt1 16) (pairs-to-umap ps1 par-map))
+                         ((pm1 (!map str Node)) (cond ((fx> par-cnt 32) (put par-map par-leaf (NTable cur)))
+                                                      ((fx> cnt1 32) (pairs-to-umap ps1 par-map))
                                                       (t par-map)))
-                         (dup? (if (fx> cnt1 16) (has pm1 k2) (not (null (pairs-get ps1 k2))))))
+                         (dup? (if (fx> cnt1 32) (has pm1 k2) (not (null (pairs-get ps1 k2))))))
                     (cond
                       (dup? (res/Err "toml: cannot redefine table"))
                       ((fx>= keys max-keys) (res/Err "toml: key count exceeds max-keys limit"))
-                      (t (parse-doc-loop s next-i n md max-keys root nil 2 k1 cnt1 ps1 k2 pm1 (empty-ntab 1) (fx+ keys 1))))))
+                      (t (parse-doc-loop env next-i root nil 2 k1 cnt1 ps1 k2 pm1 (empty-ntab 1) (fx+ keys 1))))))
                  (t
                   (bind (root1 ferr) (flush-all root hdr-path par-key par-cnt par-pairs par-leaf par-map cur)
                     (cond
                       ((null root1) (res/Err ferr))
+                      ((and (fx= hk 4) (fx>= (fxshr md 1) 2)
+                            (let ((ex (ntab-get root1 k1))) (or (null ex) (match ex ((NAot _) t) (_ nil)))))
+                       (let ((need (if (null (ntab-get root1 k1)) 2 1)))
+                         (if (fx> (fx+ keys need) max-keys) (res/Err "toml: key count exceeds max-keys limit")
+                           (let (((pm0 (!map str Node)) (make-map)))
+                             (parse-doc-loop env next-i root1 nil 2 k1 -2 nil "" pm0 (empty-ntab 1) (fx+ keys need))))))
                       ((and (fx= hk 1) (fx>= (fxshr md 1) 2) (fx<= (fx+ keys 2) max-keys) (null (ntab-get root1 k1)))
                        (let (((pm0 (!map str Node)) (make-map)))
-                         (parse-doc-loop s next-i n md max-keys root1 nil 2 k1 0 nil k2 pm0 (empty-ntab 1) (fx+ keys 2))))
+                         (parse-doc-loop env next-i root1 nil 2 k1 0 nil k2 pm0 (empty-ntab 1) (fx+ keys 2))))
                       (t
-                       (let ((hp (if (fx= hk 1) (list k1 k2) hpath)))
-                         (bind (root2 cur2 depth2 keys2 oerr) (open-table-cur root1 hp 0 (fxshr md 1) keys max-keys (fx= hk 3))
+                       (let ((hp (cond ((fx= hk 1) (list k1 k2)) ((fx= hk 4) (list k1)) (t hpath))))
+                         (bind (root2 cur2 depth2 keys2 oerr) (open-table-cur root1 hp 0 (fxshr md 1) keys max-keys (or (fx= hk 3) (fx= hk 4)))
                            (if (or (null root2) (null cur2)) (res/Err oerr)
                              (let (((pm0 (!map str Node)) (make-map)))
-                               (parse-doc-loop s next-i n md max-keys root2 hp depth2 "" -1 nil "" pm0 cur2 keys2))))))))))))
+                               (parse-doc-loop env next-i root2 hp depth2 "" -1 nil "" pm0 cur2 keys2))))))))))))
             (t
              (let ((rem-depth (fx+ (fx- (fxshr md 1) hdr-depth) 1)))
                (if (fx< rem-depth 1) (res/Err "toml: key path exceeds max-depth limit")
@@ -1337,15 +1364,12 @@
                            (bind (next-i eerr) (if (and (fx< p4 n) (fx= (byte s p4) 10)) (values (fx+ p4 1) "") (expect-eol s p4 n))
                              (if (fx> (len eerr) 0) (res/Err eerr)
                                (let ((ents (ntab-entries cur)) (cnt (ntab-cnt cur)) (ps (ntab-pairs cur)))
-                                 (if (and (null ents) (fx< cnt 16) (null (pairs-get ps k1)) (fx< keys max-keys))
-                                   (parse-doc-loop s next-i n md max-keys root hdr-path hdr-depth
-                                                   par-key par-cnt par-pairs par-leaf par-map
-                                                   (make-ntab (ntab-kind cur) (fx+ cnt 1) nil nil (cons (cons k1 (NVal tv)) ps))
-                                                   (fx+ keys 1))
+                                 (if (and (null ents) (fx< cnt 32) (null (pairs-get ps k1)) (fx< keys max-keys))
+                                   (parse-doc-loop env next-i root hdr-path hdr-depth par-key par-cnt par-pairs par-leaf par-map
+                                                   (make-ntab (ntab-kind cur) (fx+ cnt 1) nil nil (cons (cons k1 (NVal tv)) ps)) (fx+ keys 1))
                                    (bind (cur2 terr keys3) (insert-single cur k1 (NVal tv) keys max-keys)
                                      (if (null cur2) (res/Err terr)
-                                       (parse-doc-loop s next-i n md max-keys root hdr-path hdr-depth
-                                                       par-key par-cnt par-pairs par-leaf par-map cur2 keys3))))))))))
+                                       (parse-doc-loop env next-i root hdr-path hdr-depth par-key par-cnt par-pairs par-leaf par-map cur2 keys3))))))))))
                      (bind (ok k1 p1) (l-parse-simple-key s p n (fx= (fxand md 1) 1))
                        (if (not ok) (res/Err k1)
                          (let ((p3 (skip-eq-val s p1 n)))
@@ -1356,14 +1380,12 @@
                                    (if (fx> (len eerr) 0) (res/Err eerr)
                                      (bind (cur2 terr keys3) (insert-single cur k1 (NVal tv) keys2 max-keys)
                                        (if (null cur2) (res/Err terr)
-                                         (parse-doc-loop s next-i n md max-keys root hdr-path hdr-depth
-                                                         par-key par-cnt par-pairs par-leaf par-map cur2 keys3)))))))
+                                         (parse-doc-loop env next-i root hdr-path hdr-depth par-key par-cnt par-pairs par-leaf par-map cur2 keys3)))))))
                              (let ((p2 (fx- -1 p3)))
                                (if (and (fx< p2 n) (fx= (byte s p2) 46))
                                  (bind (cur2 derr next-i keys3) (parse-doc-dotted-step s p2 n md max-keys hdr-depth cur keys k1 rem-depth)
                                    (if (null cur2) (res/Err derr)
-                                     (parse-doc-loop s next-i n md max-keys root hdr-path hdr-depth
-                                                     par-key par-cnt par-pairs par-leaf par-map cur2 keys3)))
+                                     (parse-doc-loop env next-i root hdr-path hdr-depth par-key par-cnt par-pairs par-leaf par-map cur2 keys3)))
                                  (res/Err "toml: expected '=' after key")))))))))))))))))
 
   ;; Clamps a caller-supplied limit x into [0, hi].
@@ -1382,9 +1404,9 @@
           (if (fx> (len verr) 0)
             (res/Err verr)
             (let ((r0 (empty-ntab 1))
-                  (md (fxor (fxshl max-depth 1) (if no-del? 1 0)))
+                  (env (make-docenv src n (fxor (fxshl max-depth 1) (if no-del? 1 0)) max-keys))
                   ((pm0 (!map str Node)) (make-map)))
-              (parse-doc-loop src 0 n md max-keys r0 nil 0 "" -1 nil "" pm0 r0 0)))))))
+              (parse-doc-loop env 0 r0 nil 0 "" -1 nil "" pm0 r0 0)))))))
 
   ;; Parses a TOML v1.0.0 document using default strict resource caps (64 depth, 100k keys, 16 MiB).
   (def toml-parse ((src str)) -> (res/Result TomlVal str)

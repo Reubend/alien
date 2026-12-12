@@ -249,52 +249,62 @@
     (let ((a (car as)))
       (tool-versions (cdr as) (if (equal (arm-version a) "") acc (put acc (arm-name a) (arm-version a)))))))
 
-;; Runs the C baseline under ASan+UBSan+LSan when a sanitizer-capable compiler is available.
-(def- probe-c-san ((src str) (dir str)) -> str (!fs !exec)
+;; Detects portable sanitizer compiler family ("clang", "gcc", or "cc") from --version line 1 + -dumpversion.
+(def- san-compiler-ver ((cc str)) -> str !exec
+  (let* ((v1 (probe-version cc (list "--version")))
+         (dv (clean-ver (checked (list cc "-dumpversion") "sanitizer dumpversion")))
+         (fam (cond
+                ((or (s/contains v1 "clang") (s/contains v1 "Clang")) "clang")
+                ((or (s/contains v1 "gcc") (s/contains v1 "GCC")) "gcc")
+                (t "cc"))))
+    (cat fam " " dv)))
+
+;; Runs the C baseline under ASan+UBSan+LSan when a sanitizer-capable compiler is available, returning (status . version).
+(def- probe-c-san ((src str) (dir str)) -> (pair str str) (!fs !exec)
   (let* ((c1 (sh/getenv-or "ALIEN_SANITIZER_CC" ""))
          (cc (cond ((and (fx> (len c1) 0) (not (equal (locate c1) ""))) (locate c1))
                    ((not (equal (locate "clang") "")) (locate "clang"))
                    (t (resolve-cc))))
          (bin (cat dir "/tsdb_c_san")))
     (if (equal cc "")
-      "skip: no sanitizer compiler"
+      (cons "skip: no sanitizer compiler" "unavailable")
       (let ((b (sh/exec-cmd (list cc "-std=c11" "-O1" "-g" "-Wall" "-Wextra" "-Werror"
                                   "-fsanitize=address,undefined" "-fno-sanitize-recover=undefined"
                                   "-o" bin (cat src "/tsdb_c.c") "-lm") "")))
         (if (not (fx= (at b 0) 0))
-          "skip: compiler lacks sanitizer runtime"
-          (let* ((env (list (cons "ASAN_OPTIONS" "detect_leaks=1") (cons "UBSAN_OPTIONS" "halt_on_error=1")))
+          (cons "skip: compiler lacks sanitizer runtime" "unavailable")
+          (let* ((sver (san-compiler-ver cc))
+                 (env (list (cons "ASAN_OPTIONS" "detect_leaks=1") (cons "UBSAN_OPTIONS" "halt_on_error=1")))
                  (r1 (sh/exec-env env (list bin "compress" dir "1") ""))
                  (r2 (sh/exec-env env (list bin "decompress" dir "1") ""))
                  (r3 (sh/exec-env env (list bin "query" dir "1") "")))
             (if (and (fx= (at r1 0) 0) (fx= (at r2 0) 0) (fx= (at r3 0) 0))
-              "CLEAN (compress+decompress+query, exit 0)"
-              "FAILED")))))))
+              (cons (cat "CLEAN (compress+decompress+query, exit 0; " sver ")") sver)
+              (cons "FAILED" sver))))))))
 
 ;; Generates the fixtures, builds and verifies every arm, runs the rounds and writes results atomically.
 (def- run-suite ((o Options) (root str) (src str) (dir str)) -> i64 (!io !fs-ro !fs !exec !try)
   (let* ((timer (build-timer src dir))
          (as (build-arms root src dir))
          (_f (print (checked (list (cat root "/build/alien-run") "-O2" (cat src "/fixtures.aln") dir) "fixture generation")))
-         (san (probe-c-san src dir))
+         (sanp (probe-c-san src dir)) (san (car sanp)) (sver (cdr sanp))
          (_s (print (cat "[INFO] C sanitizer (ASan+UBSan+LSan): " san)))
          (ws (if (equal (options-only o) "") (all-workloads) (s/split-char (options-only o) 44)))
          (up (locate "uptime")) (up-start (if (equal up "") "unknown" (checked (list up) "uptime")))
          (_u (print (cat "[INFO] cpu=" (options-cpu o) " par-cpus=" (options-par-cpus o) " rounds=" (str (options-rounds o))
                          " reps=" (str (options-reps o)) " uptime: " up-start)))
          (results (run-all ws as dir timer o nil))
-         (up-end (if (equal up "") "unknown" (checked (list up) "uptime"))))
+         (up-end (if (equal up "") "unknown" (checked (list up) "uptime")))
+         (doc0 (map "schema" 1 "suite" "tsdb"
+                    "timing_method" "wait4 + in-process best kernel" "cpu"
+                    (proc-field (s/split-lines (read-file "/proc/cpuinfo")) "model name")
+                    "cpu_pin" (options-cpu o) "par_cpus" (options-par-cpus o) "rounds" (options-rounds o)
+                    "reps" (options-reps o) "uptime_start" up-start "uptime_end" up-end
+                    "c_sanitizer" san "sanitizer_compiler_version" sver "tool_versions" (tool-versions as (map))
+                    "workloads" (apply vec results)))
+         (doc (if (s/starts-with sver "clang ") (put doc0 "clang_sanitizer_version" sver) doc0)))
     (print (cat "[INFO] uptime at end: " up-end))
-    (if (not (sh/write-atomic (options-out o)
-                              (cat (json/encode-pretty (map "schema" 1 "suite" "tsdb"
-                                                            "timing_method" "wait4 + in-process best kernel" "cpu"
-                                                            (proc-field (s/split-lines (read-file "/proc/cpuinfo")) "model name")
-                                                            "cpu_pin" (options-cpu o) "par_cpus" (options-par-cpus o) "rounds" (options-rounds o)
-                                                            "reps" (options-reps o) "uptime_start" up-start "uptime_end" up-end
-                                                            "c_sanitizer" san "tool_versions" (tool-versions as (map))
-                                                            "workloads" (apply vec results)))
-                                   "\n")
-                              nil))
+    (if (not (sh/write-atomic (options-out o) (cat (json/encode-pretty doc) "\n") nil))
       (error "could not write results")
       (progn (print (cat "[OK] wrote " (options-out o))) 0))))
 

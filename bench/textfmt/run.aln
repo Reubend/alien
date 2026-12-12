@@ -301,6 +301,41 @@
     ((s/starts-with (car lines) key) (s/trim (cadr (s/split-char (car lines) 58))))
     (t (proc-field (cdr lines) key))))
 
+;; Detects portable sanitizer compiler family ("clang", "gcc", or "cc") from --version line 1 + -dumpversion.
+(def- san-compiler-ver ((cc str)) -> str !exec
+  (let* ((v1 (version cc (list "--version")))
+         (dv (strip-plus-at (checked (list cc "-dumpversion") "sanitizer dumpversion") 0))
+         (fam (cond
+                ((or (s/contains v1 "clang") (s/contains v1 "Clang")) "clang")
+                ((or (s/contains v1 "gcc") (s/contains v1 "GCC")) "gcc")
+                (t "cc"))))
+    (cat fam " " dv)))
+
+;; Runs the C baseline under ASan+UBSan on all four textfmt workloads (detect_leaks=0 since baseline.c retains AST until exit),
+;; returning (status . portable-version).
+(def- probe-c-san ((src str) (dir str)) -> (pair str str) (!fs-ro !exec)
+  (let* ((c1 (sh/getenv-or "ALIEN_SANITIZER_CC" ""))
+         (cc (cond ((and (fx> (len c1) 0) (not (equal (locate c1) ""))) (locate c1))
+                   ((not (equal (locate "clang") "")) (locate "clang"))
+                   (t (locate "gcc"))))
+         (bin (cat dir "/c_san")))
+    (if (equal cc "")
+      (cons "skip: no sanitizer compiler" "unavailable")
+      (let ((b (sh/exec-cmd (list cc "-std=c11" "-O1" "-g" "-Wall" "-Wextra" "-Werror"
+                                  "-fsanitize=address,undefined" "-fno-sanitize-recover=undefined"
+                                  "-o" bin (cat src "/baseline.c") "-lm") "")))
+        (if (not (fx= (at b 0) 0))
+          (cons "skip: compiler lacks sanitizer runtime" "unavailable")
+          (let* ((sver (san-compiler-ver cc))
+                 (env (list (cons "ASAN_OPTIONS" "detect_leaks=0") (cons "UBSAN_OPTIONS" "halt_on_error=1")))
+                 (r1 (sh/exec-env env (list bin "yaml" (cat dir "/fixture.yaml")) ""))
+                 (r2 (sh/exec-env env (list bin "toml" (cat dir "/fixture.toml")) ""))
+                 (r3 (sh/exec-env env (list bin "xml" (cat dir "/fixture.xml")) ""))
+                 (r4 (sh/exec-env env (list bin "markdown" (cat dir "/fixture.md")) "")))
+            (if (and (fx= (at r1 0) 0) (fx= (at r2 0) 0) (fx= (at r3 0) 0) (fx= (at r4 0) 0))
+              (cons (cat "CLEAN (ASan+UBSan, yaml+toml+xml+markdown, exit 0; " sver ")") sver)
+              (cons "FAILED" sver))))))))
+
 ;; Runs all requested workloads serially and publishes results.json atomically.
 (def- suite ((o Options) (root str) (src str) (runner str) (dir str) (timer str)) -> i64 (!io !fs-ro !fs !exec !try)
   (let* ((decoded (json/decode (read-file (cat src "/goldens.json"))))
@@ -308,6 +343,8 @@
          (as (arms root src dir (options-against o)))
          (ws (if (equal (options-only o) "") (workloads) (s/split-char (options-only o) 44)))
          (_ (checked (list runner "-O2" (cat src "/fixtures.aln") dir) "fixture generation"))
+         (sanp (probe-c-san src dir)) (san (car sanp)) (sver (cdr sanp))
+         (_s (print (cat "[INFO] C sanitizer (ASan+UBSan+LSan): " san)))
          (uptime (locate "uptime"))
          (cpu (proc-field (s/split-lines (read-file "/proc/cpuinfo")) "model name"))
          (affinity (proc-field (s/split-lines (read-file "/proc/self/status")) "Cpus_allowed_list:"))
@@ -316,9 +353,11 @@
          (rows (suite-rows ws gold as dir timer (options-reps o) nil))
          (end (checked (list uptime) "uptime"))
          (_u2 (print (cat "[INFO] uptime_end=" end)))
-         (results (map "schema" 1 "timing_method" "wait4" "cpu" cpu "cpu_affinity" affinity
-                       "uptime_start" start "uptime_end" end "reps" (options-reps o)
-                       "workloads" (apply vec rows))))
+         (res0 (map "schema" 1 "timing_method" "wait4" "cpu" cpu "cpu_affinity" affinity
+                    "uptime_start" start "uptime_end" end "reps" (options-reps o)
+                    "c_sanitizers" san "sanitizer_compiler_version" sver
+                    "workloads" (apply vec rows)))
+         (results (if (s/starts-with sver "clang ") (put res0 "clang_sanitizer_version" sver) res0)))
     (if (not (sh/write-atomic (options-out o) (cat (json/encode-pretty results) "\n") nil))
       (error "could not write results.json")
       (progn (print (cat "[OK] Wrote " (options-out o))) 0))))

@@ -673,7 +673,7 @@
                  ((fx> q 5) (values nil "toml: too many consecutive quotes in multiline basic string" 0))
                  (t (values t (sub s start (fx+ j (fx- q 3))) (fx+ j q))))))
             ((fx= b 92)
-             (let (((sb0 !strbuf) (strbuf-push-slice! (strbuf-new (fx+ (fx- j start) 64)) s start j)))
+             (let (((sb0 !strbuf) (strbuf-push-slice! (strbuf-new (fx+ (fx- j start) 256)) s start j)))
                (bind (cp err nxt) (decode-ml-bs s (fx+ j 1) n)
                  (cond
                    ((fx= cp -1) (values nil err 0))
