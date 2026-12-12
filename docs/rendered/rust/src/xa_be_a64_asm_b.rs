@@ -2794,11 +2794,8 @@ fn xa_be_a64_peep_run_r6_g6(cfg: Val, safe_slot_min: Val, fpd_env: Val, copy_m: 
         };
         xa_be_a64_peep_run_r6(r1, cfg, safe_slot_min, fpd_env, fpd1, copy_m, and_m, slot_m, qsm1, ext_m, kt, cmp_sig, mvclr_p, edge_m, cons(ins, acc))
     } else if __xar_case_k == sym("v-add") || __xar_case_k == sym("v-sub") || __xar_case_k == sym("v-mul") || __xar_case_k == sym("v-mla") || __xar_case_k == sym("v-smin") || __xar_case_k == sym("v-smax") || __xar_case_k == sym("v-cmeq") || __xar_case_k == sym("v-cmgt") || __xar_case_k == sym("v-fadd") || __xar_case_k == sym("v-fsub") || __xar_case_k == sym("v-fmul") || __xar_case_k == sym("v-fdiv") || __xar_case_k == sym("v-fsqrt") || __xar_case_k == sym("v-fmla") || __xar_case_k == sym("v-fmls") || __xar_case_k == sym("v-fcmeq") || __xar_case_k == sym("v-fcmgt") || __xar_case_k == sym("v-orr") || __xar_case_k == sym("v-and") || __xar_case_k == sym("v-eor") || __xar_case_k == sym("v-bsl") || __xar_case_k == sym("v-ushr") || __xar_case_k == sym("v-usra") || __xar_case_k == sym("v-addv") || __xar_case_k == sym("v-sminv") || __xar_case_k == sym("v-smaxv") || __xar_case_k == sym("v-dup-gpr") || __xar_case_k == sym("v-dup-elt") {
-        let qsm1 = if qslot_m.is_none() {
-            None
-        } else {
-            xa_be_a64_peep_al_del_slot_reg(nth(2, ins), qslot_m, None)
-        };
+        let vd = (if (al_eq(op, sym("v-eor")) && numberp(nth(1, ins))) { nth(1, ins) } else { nth(2, ins) });
+        let qsm1 = (if qslot_m.is_none() { None } else { xa_be_a64_peep_al_del_slot_reg(vd, qslot_m, None) });
         xa_be_a64_peep_run_r6(r1, cfg, safe_slot_min, fpd_env, fpd1, copy_m, and_m, slot_m, qsm1, ext_m, kt, cmp_sig, mvclr_p, edge_m, cons(ins, acc))
     } else if __xar_case_k == sym("ldp-d-off") || __xar_case_k == sym("ldp-q-off") {
         let qsm0 = if qslot_m.is_none() {

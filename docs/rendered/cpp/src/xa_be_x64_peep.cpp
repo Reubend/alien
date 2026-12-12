@@ -3355,7 +3355,8 @@ template <typename C> inline auto al_reverse(const C& xs) {
   if (!al_is_null(coal)) {
     const auto r = al_head(al_tail(al_head(r1)));
     const auto acc0 = [&]() -> AlVal {
-      if (al_is_pair(acc) &&
+      if ((!(d == s)) &&
+        al_is_pair(acc) &&
         (al_head(al_head(acc)) == int64_t{163}) &&
         (al_head(al_tail(al_head(acc))) == d) &&
         (al_nth(int64_t{2}, al_head(acc)) == d)) {

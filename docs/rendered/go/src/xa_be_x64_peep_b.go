@@ -424,8 +424,7 @@ func xaBeX64ParcopyFpo(fr any) any {
 	}
 }
 
-// Resolves the x86-64 parallel copy `pairs` of a call, entry, result or syscall setup with the frame facts of `fr`, so
-// its cycles break through registers instead of frame scratch slots (xa-air-ra-resolve-parcopy-fp).
+// Resolve x86-64 parallel-copy `pairs` using `fr`'s register scratch facts so cycles avoid frame scratch slots.
 func xaBeX64ResolveParcopyFr(pairs any, fr any) any {
 	return xaAirRaResolveParcopyFp(pairs, "r11", xaBeX64ParcopyFpo(fr))
 }
@@ -1634,7 +1633,17 @@ func xaBeX64SpCheckAddSlot(v any, n any, lblM any, ltM any, off any, csCnt any, 
 				if (((xr == 3) || (xr == 12) || (xr == 13) || (xr == 14) || (xr == 15)) &&
 					alTruthy(xaBeX64SpXCleanP(v, n, lblM, sidx, off, xr, []any{alCons(alWrap((sidx + 1)), 0)}, map[any]any{}))) {
 					return []any{alSym("remat"), sidx, baseR, xr, disp}
-				} else if (nth(3, st) >= 2) {
+				} else if ((nth(3, st) >= 2) &&
+					alTruthy(xaBeX64SpXCleanP(
+						v,
+						n,
+						lblM,
+						sidx,
+						off,
+						baseR,
+						[]any{alCons(alWrap((sidx + 1)), 0)},
+						map[any]any{},
+					))) {
 					return []any{alSym("fold"), sidx, baseR, xr, disp}
 				} else {
 					return nil
@@ -2417,9 +2426,7 @@ func xaBeX64SpLblAheadP(lbl any, xs any) any {
 	}
 }
 
-// Thread a fast-path diamond branch `(1 d1 A) (24 d1 B) (31 d1 M) (3 5 off B) (10 d1 K) (5 "l" L_join)` past
-// `L_join`'s identical re-test `(0 L_join) (1 d2 A) (2 tmp 5 off) (24 d2 tmp) (31 d2 M) (10 d2 K) (5 "ge" L_full)`
-// directly to a fresh label right after `(5 "ge" L_full)` when `d2`, `tmp`, and flags die afterward.
+// Thread a fast-path diamond branch past `L_join`'s identical re-test to a fresh label when `d2`, `tmp`, and flags die.
 // local
 func xaBeX64SpThreadDiamond(xs any, ltM any, nextLbl any, insM any, acc any) any {
 	if (xs == nil) {
@@ -2600,7 +2607,7 @@ func xaBeX64SpThreadDiamond(xs any, ltM any, nextLbl any, insM any, acc any) any
 					ltM,
 					alWrap((nextLbl + 1)),
 					alPut(insM, ljoin, nlbl),
-					alCons([]any{alHead(jcc), "l", nlbl}, alCons(alHead(alTail(alTail(alTail(r1)))), alCons(alHead(alTail(alTail(r1))), alCons(alHead(alTail(r1)), alCons(alHead(r1), alCons(ins, acc)))))),
+					alCons([]any{5, "l", nlbl}, alCons(alHead(alTail(alTail(alTail(r1)))), alCons(alHead(alTail(alTail(r1))), alCons(alHead(alTail(r1)), alCons(alHead(r1), alCons(ins, acc)))))),
 				)
 			} else {
 				return xaBeX64SpThreadDiamond(r1, ltM, nextLbl, insM, alCons(ins, acc))
@@ -2703,8 +2710,7 @@ func xaBeX64SpRegDeadBfs(v any, n any, lblM any, r any, saveOffM any, work any, 
 	}
 }
 
-// Fold `(148 r B X 0 D1) (142 r 0 0) (11 X D2) (163 c c) (148 r X B 0 0) (136 r 0 c)` into `(136 r (D2-D1) c)`
-// using exact CFG deadness for callee-saved `X`, plus local duplicate `[rbp+off]` reload and `add+lea` folding.
+// Fold dead-`X` LEA+store+add+LEA+store chains into `(136 r (D2-D1) c)`, plus local duplicate `[rbp+off]` reload and `add+lea` folding.
 // Clause (b) requires non-nil `bad-m` (proving zero `rbp`/`rsp` escapes) and `off` absent from `bad-m`.
 // local
 func xaBeX64SpPostPolish(v any, i any, n any, lblM any, ltM any, badM any, acc any) any {
@@ -2792,7 +2798,15 @@ func xaBeX64SpPostPolish(v any, i any, n any, lblM any, ltM any, badM any, acc a
 																																														return alAnd(
 																																															xaBeX64SpRegDeadBfs(v, n, lblM, x, nil, []any{alWrap((i + 6))}, map[any]any{}),
 																																															func() any {
-																																																return xaBeX64PpFlagsDeadP(xaBeX64SpVecTail(v, alWrap((i + 6)), n, nil), 16)
+																																																return func() any {
+																																																	tl := xaBeX64SpVecTail(v, alWrap((i + 6)), n, nil)
+																																																	return alAnd(
+																																																		alOr(alEqual(nth(2, addi), d1), func() any { return xaBeX64PpOverwritesSoonP(r, tl, ltM, 32) }),
+																																																		func() any {
+																																																			return xaBeX64PpFlagsDeadP(tl, 16)
+																																																		},
+																																																	)
+																																																}()
 																																															},
 																																														)
 																																													},

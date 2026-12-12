@@ -5158,7 +5158,8 @@ template <typename C> inline auto al_reverse(const C& xs) {
       al_cons(ins, acc)
     );
   } else if (al_equal(xar_case_k, al_sym("v-add")) || al_equal(xar_case_k, al_sym("v-sub")) || al_equal(xar_case_k, al_sym("v-mul")) || al_equal(xar_case_k, al_sym("v-mla")) || al_equal(xar_case_k, al_sym("v-smin")) || al_equal(xar_case_k, al_sym("v-smax")) || al_equal(xar_case_k, al_sym("v-cmeq")) || al_equal(xar_case_k, al_sym("v-cmgt")) || al_equal(xar_case_k, al_sym("v-fadd")) || al_equal(xar_case_k, al_sym("v-fsub")) || al_equal(xar_case_k, al_sym("v-fmul")) || al_equal(xar_case_k, al_sym("v-fdiv")) || al_equal(xar_case_k, al_sym("v-fsqrt")) || al_equal(xar_case_k, al_sym("v-fmla")) || al_equal(xar_case_k, al_sym("v-fmls")) || al_equal(xar_case_k, al_sym("v-fcmeq")) || al_equal(xar_case_k, al_sym("v-fcmgt")) || al_equal(xar_case_k, al_sym("v-orr")) || al_equal(xar_case_k, al_sym("v-and")) || al_equal(xar_case_k, al_sym("v-eor")) || al_equal(xar_case_k, al_sym("v-bsl")) || al_equal(xar_case_k, al_sym("v-ushr")) || al_equal(xar_case_k, al_sym("v-usra")) || al_equal(xar_case_k, al_sym("v-addv")) || al_equal(xar_case_k, al_sym("v-sminv")) || al_equal(xar_case_k, al_sym("v-smaxv")) || al_equal(xar_case_k, al_sym("v-dup-gpr")) || al_equal(xar_case_k, al_sym("v-dup-elt"))) {
-    const auto qsm1 = al_if(al_is_null(qslot_m), [&]() { return nullptr; }, [&]() { return xa_be_a64_peep_al_del_slot_reg(al_nth(int64_t{2}, ins), qslot_m, nullptr); });
+    const auto vd = al_if((al_eq(op, al_sym("v-eor")) && al_is_int(al_nth(int64_t{1}, ins))), [&]() { return al_nth(int64_t{1}, ins); }, [&]() { return al_nth(int64_t{2}, ins); });
+    const auto qsm1 = al_if(al_is_null(qslot_m), [&]() { return nullptr; }, [&]() { return xa_be_a64_peep_al_del_slot_reg(vd, qslot_m, nullptr); });
     return xa_be_a64_peep_run_r6(
       r1,
       cfg,

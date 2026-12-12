@@ -4558,7 +4558,8 @@ func xaBeA64PeepRunR6G6(cfg any, safeSlotMin any, fpdEnv any, copyM any, andM an
 			alCons(ins, acc),
 		)
 	case alSym("v-add"), alSym("v-sub"), alSym("v-mul"), alSym("v-mla"), alSym("v-smin"), alSym("v-smax"), alSym("v-cmeq"), alSym("v-cmgt"), alSym("v-fadd"), alSym("v-fsub"), alSym("v-fmul"), alSym("v-fdiv"), alSym("v-fsqrt"), alSym("v-fmla"), alSym("v-fmls"), alSym("v-fcmeq"), alSym("v-fcmgt"), alSym("v-orr"), alSym("v-and"), alSym("v-eor"), alSym("v-bsl"), alSym("v-ushr"), alSym("v-usra"), alSym("v-addv"), alSym("v-sminv"), alSym("v-smaxv"), alSym("v-dup-gpr"), alSym("v-dup-elt"):
-		qsm1 := func() any { if (qslotM == nil) { return nil }; return xaBeA64PeepAlDelSlotReg(nth(2, ins), qslotM, nil) }()
+		vd := func() any { if (alEq(op, alSym("v-eor")) && numberp(nth(1, ins))) { return nth(1, ins) }; return nth(2, ins) }()
+		qsm1 := func() any { if (qslotM == nil) { return nil }; return xaBeA64PeepAlDelSlotReg(vd, qslotM, nil) }()
 		return xaBeA64PeepRunR6(
 			r1,
 			cfg,

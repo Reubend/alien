@@ -4127,7 +4127,8 @@ private func xaBeA64PeepRunR6G6(_ cfg: Any?, _ safeSlotMin: Any?, _ fpdEnv: Any?
             (ins, acc)
         )
     case "v-add", "v-sub", "v-mul", "v-mla", "v-smin", "v-smax", "v-cmeq", "v-cmgt", "v-fadd", "v-fsub", "v-fmul", "v-fdiv", "v-fsqrt", "v-fmla", "v-fmls", "v-fcmeq", "v-fcmgt", "v-orr", "v-and", "v-eor", "v-bsl", "v-ushr", "v-usra", "v-addv", "v-sminv", "v-smaxv", "v-dup-gpr", "v-dup-elt":
-        let qsm1 = (qslotM == nil ? nil : xaBeA64PeepAlDelSlotReg(nth(2, ins), qslotM, nil))
+        let vd = ((op == "v-eor" && numberp(nth(1, ins))) ? nth(1, ins) : nth(2, ins))
+        let qsm1 = (qslotM == nil ? nil : xaBeA64PeepAlDelSlotReg(vd, qslotM, nil))
         return xaBeA64PeepRunR6(
             r1,
             cfg,

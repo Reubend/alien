@@ -4867,7 +4867,7 @@ func xaBeX64PpLblTails(_ xs: Any?, _ m: Any?) -> Any? {
 }
 
 /// Post-liveness `tzcnt` coalescing: `(189 d s) (1 r d) ...` -> `(189 r s) ...` once `p2` drops dead shift copies.
-private func xaBeX64PpTzcntCoal(_ d: Any?, _ s: Any?, _ r: Any?, _ rest: Any?, _ fuel: Int64, _ acc: Any?) -> Any? {
+private func xaBeX64PpTzcntCoal(_ d: Any?, _ s: Any?, _ r: Any?, _ rest: Any?, _ fuel: Int64, _ singleRetP: Any?, _ acc: Any?) -> Any? {
     if (rest == nil || fuel <= 0) {
         return nil
     } else {
@@ -4881,31 +4881,32 @@ private func xaBeX64PpTzcntCoal(_ d: Any?, _ s: Any?, _ r: Any?, _ rest: Any?, _
             !(d == 12) &&
             !(d == 13) &&
             !(d == 14) &&
-            !(d == 15)) {
+            !(d == 15) &&
+            (singleRetP != nil || (!(d == 1) && !(d == 2) && !(d == 8)))) {
             return xaRevPrepend((ins, acc), rest.1)
         } else if (op == 4 && !(cadr(ins) == r)) {
             if cadr(ins) == d {
                 return xaRevPrepend(acc, rest)
             } else {
-                return xaBeX64PpTzcntCoal(d, s, r, rest.1, fuel - 1, (ins, acc))
+                return xaBeX64PpTzcntCoal(d, s, r, rest.1, fuel - 1, singleRetP, (ins, acc))
             }
         } else if ((op == 34 || op == 35 || op == 36) && !(cadr(ins) == r) && !(cadr(ins) == d)) {
-            return xaBeX64PpTzcntCoal(d, s, r, rest.1, fuel - 1, (ins, acc))
+            return xaBeX64PpTzcntCoal(d, s, r, rest.1, fuel - 1, singleRetP, (ins, acc))
         } else if ((op == 57 || op == 58 || op == 67) &&
             !(d == 1) &&
             !(r == 1) &&
             !(cadr(ins) == r) &&
             !(cadr(ins) == d)) {
-            return xaBeX64PpTzcntCoal(d, s, r, rest.1, fuel - 1, (ins, acc))
+            return xaBeX64PpTzcntCoal(d, s, r, rest.1, fuel - 1, singleRetP, (ins, acc))
         } else if ((op == 23 || op == 24 || op == 25 || op == 26 || op == 27) &&
             !(cadr(ins) == r) &&
             !(cadr(ins) == d)) {
             let s2 = (nth(2, ins) == d ? r : nth(2, ins))
-            return xaBeX64PpTzcntCoal(d, s, r, rest.1, fuel - 1, ([op, cadr(ins), s2], acc))
+            return xaBeX64PpTzcntCoal(d, s, r, rest.1, fuel - 1, singleRetP, ([op, cadr(ins), s2], acc))
         } else if ((op == 188 || op == 45) && !(nth(1, ins) == d) && !(nth(2, ins) == d)) {
             let sv = (nth(3, ins) == d ? r : nth(3, ins))
             let nins = (pairp(ins.1.1.1.1) ? [op, nth(1, ins), nth(2, ins), sv, nth(4, ins)] : [op, nth(1, ins), nth(2, ins), sv])
-            return xaBeX64PpTzcntCoal(d, s, r, rest.1, fuel - 1, (nins, acc))
+            return xaBeX64PpTzcntCoal(d, s, r, rest.1, fuel - 1, singleRetP, (nins, acc))
         } else if (op == 148 && !(cadr(ins) == r) && !(cadr(ins) == d)) {
             let b = (nth(2, ins) == d ? r : nth(2, ins))
             let ix = (nth(3, ins) == d ? r : nth(3, ins))
@@ -4918,6 +4919,7 @@ private func xaBeX64PpTzcntCoal(_ d: Any?, _ s: Any?, _ r: Any?, _ rest: Any?, _
                     r,
                     rest.1,
                     fuel - 1,
+                    singleRetP,
                     ([148, cadr(ins), b, ix, nth(4, ins), nth(5, ins)], acc)
                 )
             }
@@ -5110,11 +5112,11 @@ private func xaBeX64PpRawLoop(_ xs: Any?, _ ltM: Any?, _ align32P: Any?, _ singl
             let d = cadr(ins)
             let s = nth(2, ins)
             let r = cadr(r1.0)
-            let coal = xaBeX64PpTzcntCoal(d, s, r, r1.1, 12, nil)
+            let coal = xaBeX64PpTzcntCoal(d, s, r, r1.1, 12, singleRetP, nil)
             if coal == nil {
                 return xaBeX64PpRawLoop(r1, ltM, align32P, singleRetP, (ins, acc))
             } else {
-                let acc0 = ((pairp(acc) && acc.0.0 == 163 && cadr(acc.0) == d && nth(2, acc.0) == d) ? acc.1 : acc)
+                let acc0 = ((!(d == s) && pairp(acc) && acc.0.0 == 163 && cadr(acc.0) == d && nth(2, acc.0) == d) ? acc.1 : acc)
                 let acc1 = (r == s ? acc0 : ([163, r, r], acc0))
                 return xaBeX64PpRawLoop(coal, ltM, align32P, singleRetP, ([189, r, s], acc1))
             }

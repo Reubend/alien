@@ -1848,7 +1848,8 @@ pub fn xa_be_x64_peep_arm_189(ins: Val, r1: Val, ref_m: Val, safe_slot_min: Val,
     };
     if (!coal.is_none()) {
         let r = head(tail(head(r1)));
-        let acc0 = if (pairp(acc) &&
+        let acc0 = if ((!(d == s)) &&
+                pairp(acc) &&
                 (head(head(acc)) == 163) &&
                 (head(tail(head(acc))) == d) &&
                 (nth(2, head(acc)) == d)) {

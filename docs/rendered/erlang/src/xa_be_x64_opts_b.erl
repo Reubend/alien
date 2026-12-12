@@ -5207,8 +5207,8 @@ xa_be_x64_pp_lbl_tails(Xs, M) ->
 
 %% Post-liveness `tzcnt` coalescing: `(189 d s) (1 r d) ...` -> `(189 r s) ...` once `p2` drops dead shift copies.
 % local
-% -spec xa_be_x64_pp_tzcnt_coal(any(), any(), any(), any(), integer(), any()) -> any().
-xa_be_x64_pp_tzcnt_coal(D, S, R, Rest, Fuel, Acc) ->
+% -spec xa_be_x64_pp_tzcnt_coal(any(), any(), any(), any(), integer(), any(), any()) -> any().
+xa_be_x64_pp_tzcnt_coal(D, S, R, Rest, Fuel, SingleRetP, Acc) ->
     case ((Rest =:= nil orelse Rest =:= []) orelse (Fuel =< 0)) of
         true -> nil;
         false ->
@@ -5222,23 +5222,24 @@ xa_be_x64_pp_tzcnt_coal(D, S, R, Rest, Fuel, Acc) ->
                 (not (D =:= 12)) andalso
                 (not (D =:= 13)) andalso
                 (not (D =:= 14)) andalso
-                (not (D =:= 15))) of
+                (not (D =:= 15)) andalso
+                (al_truthy(SingleRetP) orelse ((not (D =:= 1)) andalso (not (D =:= 2)) andalso (not (D =:= 8))))) of
                 true -> xa_rev_prepend(al_cons(Ins, Acc), al_cdr(Rest));
                 false -> case ((Op =:= 4) andalso (not (al_car(al_cdr(Ins)) =:= R))) of
                     true -> case (al_car(al_cdr(Ins)) =:= D) of
                         true -> xa_rev_prepend(Acc, Rest);
-                        false -> xa_be_x64_pp_tzcnt_coal(D, S, R, al_cdr(Rest), al_wrap((Fuel - 1)), al_cons(Ins, Acc))
+                        false -> xa_be_x64_pp_tzcnt_coal(D, S, R, al_cdr(Rest), al_wrap((Fuel - 1)), SingleRetP, al_cons(Ins, Acc))
                     end;
                     false -> case (((Op =:= 34) orelse (Op =:= 35) orelse (Op =:= 36)) andalso
                         (not (al_car(al_cdr(Ins)) =:= R)) andalso
                         (not (al_car(al_cdr(Ins)) =:= D))) of
-                        true -> xa_be_x64_pp_tzcnt_coal(D, S, R, al_cdr(Rest), al_wrap((Fuel - 1)), al_cons(Ins, Acc));
+                        true -> xa_be_x64_pp_tzcnt_coal(D, S, R, al_cdr(Rest), al_wrap((Fuel - 1)), SingleRetP, al_cons(Ins, Acc));
                         false -> case (((Op =:= 57) orelse (Op =:= 58) orelse (Op =:= 67)) andalso
                             (not (D =:= 1)) andalso
                             (not (R =:= 1)) andalso
                             (not (al_car(al_cdr(Ins)) =:= R)) andalso
                             (not (al_car(al_cdr(Ins)) =:= D))) of
-                            true -> xa_be_x64_pp_tzcnt_coal(D, S, R, al_cdr(Rest), al_wrap((Fuel - 1)), al_cons(Ins, Acc));
+                            true -> xa_be_x64_pp_tzcnt_coal(D, S, R, al_cdr(Rest), al_wrap((Fuel - 1)), SingleRetP, al_cons(Ins, Acc));
                             false -> case (((Op =:= 23) orelse (Op =:= 24) orelse (Op =:= 25) orelse (Op =:= 26) orelse (Op =:= 27)) andalso
                                 (not (al_car(al_cdr(Ins)) =:= R)) andalso
                                 (not (al_car(al_cdr(Ins)) =:= D))) of
@@ -5252,6 +5253,7 @@ xa_be_x64_pp_tzcnt_coal(D, S, R, Rest, Fuel, Acc) ->
                                     R,
                                     al_cdr(Rest),
                                     al_wrap((Fuel - 1)),
+                                    SingleRetP,
                                     al_cons([Op, al_car(al_cdr(Ins)), S2], Acc)
                                 );
                                 false -> case (((Op =:= 188) orelse (Op =:= 45)) andalso
@@ -5265,7 +5267,7 @@ xa_be_x64_pp_tzcnt_coal(D, S, R, Rest, Fuel, Acc) ->
                                         true -> [Op, al_nth(1, Ins), al_nth(2, Ins), Sv, al_nth(4, Ins)];
                                         false -> [Op, al_nth(1, Ins), al_nth(2, Ins), Sv]
                                     end,
-                                    xa_be_x64_pp_tzcnt_coal(D, S, R, al_cdr(Rest), al_wrap((Fuel - 1)), al_cons(Nins, Acc));
+                                    xa_be_x64_pp_tzcnt_coal(D, S, R, al_cdr(Rest), al_wrap((Fuel - 1)), SingleRetP, al_cons(Nins, Acc));
                                     false -> case ((Op =:= 148) andalso
                                         (not (al_car(al_cdr(Ins)) =:= R)) andalso
                                         (not (al_car(al_cdr(Ins)) =:= D))) of
@@ -5286,6 +5288,7 @@ xa_be_x64_pp_tzcnt_coal(D, S, R, Rest, Fuel, Acc) ->
                                                     R,
                                                     al_cdr(Rest),
                                                     al_wrap((Fuel - 1)),
+                                                    SingleRetP,
                                                     al_cons([148, al_car(al_cdr(Ins)), B, Ix, al_nth(4, Ins), al_nth(5, Ins)], Acc)
                                                 )
                                         end;
@@ -5533,11 +5536,12 @@ xa_be_x64_pp_raw_loop(Xs, LtM, Align32P, SingleRetP, Acc) ->
                     true -> D_1 = al_car(al_cdr(Ins)),
                     S = al_nth(2, Ins),
                     R_2 = al_car(al_cdr(al_car(R1))),
-                    Coal = xa_be_x64_pp_tzcnt_coal(D_1, S, R_2, al_cdr(R1), 12, nil),
+                    Coal = xa_be_x64_pp_tzcnt_coal(D_1, S, R_2, al_cdr(R1), 12, SingleRetP, nil),
                     case (Coal =:= nil orelse Coal =:= []) of
                         true -> xa_be_x64_pp_raw_loop(R1, LtM, Align32P, SingleRetP, al_cons(Ins, Acc));
                         false ->
-                            Acc0 = case ((is_list(Acc) andalso Acc =/= []) andalso
+                            Acc0 = case ((not (D_1 =:= S)) andalso
+                                (is_list(Acc) andalso Acc =/= []) andalso
                                 (al_car(al_car(Acc)) =:= 163) andalso
                                 (al_car(al_cdr(al_car(Acc))) =:= D_1) andalso
                                 (al_nth(2, al_car(Acc)) =:= D_1)) of

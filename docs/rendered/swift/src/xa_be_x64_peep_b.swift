@@ -254,8 +254,7 @@ func xaBeX64ParcopyFpo(_ fr: Any?) -> Any? {
     }
 }
 
-/// Resolves the x86-64 parallel copy `pairs` of a call, entry, result or syscall setup with the frame facts of `fr`, so
-/// its cycles break through registers instead of frame scratch slots (xa-air-ra-resolve-parcopy-fp).
+/// Resolve x86-64 parallel-copy `pairs` using `fr`'s register scratch facts so cycles avoid frame scratch slots.
 func xaBeX64ResolveParcopyFr(_ pairs: Any?, _ fr: Any?) -> Any? {
     return xaAirRaResolveParcopyFp(pairs, "r11", xaBeX64ParcopyFpo(fr))
 }
@@ -1302,7 +1301,8 @@ private func xaBeX64SpCheckAddSlot(_ v: Any?, _ n: Any?, _ lblM: Any?, _ ltM: An
                 if ((xr == 3 || xr == 12 || xr == 13 || xr == 14 || xr == 15) &&
                     (xaBeX64SpXCleanP(v, n, lblM, sidx, off, xr, [(sidx + 1, 0)], [:])) != nil) {
                     return ["remat", sidx, baseR, xr, disp]
-                } else if nth(3, st) >= 2 {
+                } else if (nth(3, st) >= 2 &&
+                    (xaBeX64SpXCleanP(v, n, lblM, sidx, off, baseR, [(sidx + 1, 0)], [:])) != nil) {
                     return ["fold", sidx, baseR, xr, disp]
                 } else {
                     return nil
@@ -1977,9 +1977,7 @@ private func xaBeX64SpLblAheadP(_ lbl: Any?, _ xs: Any?) -> Any? {
     }
 }
 
-/// Thread a fast-path diamond branch `(1 d1 A) (24 d1 B) (31 d1 M) (3 5 off B) (10 d1 K) (5 "l" L_join)` past
-/// `L_join`'s identical re-test `(0 L_join) (1 d2 A) (2 tmp 5 off) (24 d2 tmp) (31 d2 M) (10 d2 K) (5 "ge" L_full)`
-/// directly to a fresh label right after `(5 "ge" L_full)` when `d2`, `tmp`, and flags die afterward.
+/// Thread a fast-path diamond branch past `L_join`'s identical re-test to a fresh label when `d2`, `tmp`, and flags die.
 private func xaBeX64SpThreadDiamond(_ xs: Any?, _ ltM: Any?, _ nextLbl: Any?, _ insM: Any?, _ acc: Any?) -> Any? {
     if xs == nil {
         return reverse(acc)
@@ -2082,7 +2080,7 @@ private func xaBeX64SpThreadDiamond(_ xs: Any?, _ ltM: Any?, _ nextLbl: Any?, _ 
                     ltM,
                     nextLbl + 1,
                     insM.merging([ljoin: nlbl]) { _, new in new },
-                    ([jcc.0, "l", nlbl], (cadr(cddr(r1)), (cddr(r1).0, (cadr(r1), (r1.0, (ins, acc))))))
+                    ([5, "l", nlbl], (cadr(cddr(r1)), (cddr(r1).0, (cadr(r1), (r1.0, (ins, acc))))))
                 )
             } else {
                 return xaBeX64SpThreadDiamond(r1, ltM, nextLbl, insM, (ins, acc))
@@ -2170,8 +2168,7 @@ private func xaBeX64SpRegDeadBfs(_ v: Any?, _ n: Any?, _ lblM: Any?, _ r: Any?, 
     }
 }
 
-/// Fold `(148 r B X 0 D1) (142 r 0 0) (11 X D2) (163 c c) (148 r X B 0 0) (136 r 0 c)` into `(136 r (D2-D1) c)`
-/// using exact CFG deadness for callee-saved `X`, plus local duplicate `[rbp+off]` reload and `add+lea` folding.
+/// Fold dead-`X` LEA+store+add+LEA+store chains into `(136 r (D2-D1) c)`, plus local duplicate `[rbp+off]` reload and `add+lea` folding.
 /// Clause (b) requires non-nil `bad-m` (proving zero `rbp`/`rsp` escapes) and `off` absent from `bad-m`.
 private func xaBeX64SpPostPolish(_ v: Any?, _ i: Any?, _ n: Any?, _ lblM: Any?, _ ltM: Any?, _ badM: Any?, _ acc: Any?) -> Any? {
     if i >= n {
@@ -2214,7 +2211,11 @@ private func xaBeX64SpPostPolish(_ v: Any?, _ i: Any?, _ n: Any?, _ lblM: Any?, 
                     (x == 3 || x == 12 || x == 13 || x == 14 || x == 15) &&
                     (xaBeX64I32Fits(nth(2, addi) - d1)) != nil &&
                     (xaBeX64SpRegDeadBfs(v, n, lblM, x, nil, [i + 6], [:])) != nil &&
-                    (xaBeX64PpFlagsDeadP(xaBeX64SpVecTail(v, i + 6, n, nil), 16)) != nil)
+                    ({
+                        let tl = xaBeX64SpVecTail(v, i + 6, n, nil)
+                        return ((nth(2, addi) == d1 || (xaBeX64PpOverwritesSoonP(r, tl, ltM, 32)) != nil) &&
+                            (xaBeX64PpFlagsDeadP(tl, 16)) != nil)
+                    }()) != nil)
             }()) != nil) {
             let r = cadr(ins)
             let d1 = nth(5, ins)

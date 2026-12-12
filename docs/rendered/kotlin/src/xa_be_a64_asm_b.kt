@@ -4156,7 +4156,8 @@ private fun xaBeA64PeepRunR6G6(cfg: Any?, safeSlotMin: Any?, fpdEnv: Any?, copyM
             )
         }
         "v-add", "v-sub", "v-mul", "v-mla", "v-smin", "v-smax", "v-cmeq", "v-cmgt", "v-fadd", "v-fsub", "v-fmul", "v-fdiv", "v-fsqrt", "v-fmla", "v-fmls", "v-fcmeq", "v-fcmgt", "v-orr", "v-and", "v-eor", "v-bsl", "v-ushr", "v-usra", "v-addv", "v-sminv", "v-smaxv", "v-dup-gpr", "v-dup-elt" -> {
-            val qsm1 = if (qslotM == null) null else xaBeA64PeepAlDelSlotReg(nth(2L, ins), qslotM, null)
+            val vd = if (op == "v-eor" && numberp(nth(1L, ins))) nth(1L, ins) else nth(2L, ins)
+            val qsm1 = if (qslotM == null) null else xaBeA64PeepAlDelSlotReg(vd, qslotM, null)
             return xaBeA64PeepRunR6(
                 r1,
                 cfg,

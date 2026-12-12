@@ -2198,7 +2198,7 @@ func xaBeX64PeepArm189(_ ins: Any?, _ r1: Any?, _ refM: Any?, _ safeSlotMin: Any
     }())
     if coal != nil {
         let r = cadr(r1.0)
-        let acc0 = ((pairp(acc) && acc.0.0 == 163 && cadr(acc.0) == d && nth(2, acc.0) == d) ? acc.1 : acc)
+        let acc0 = ((!(d == s) && pairp(acc) && acc.0.0 == 163 && cadr(acc.0) == d && nth(2, acc.0) == d) ? acc.1 : acc)
         let acc1 = (r == s ? acc0 : ([163, r, r], acc0))
         let cm1 = (copyM == nil ? nil : xaBeX64PeepAlDelCopy(r, xaBeX64PeepAlDelCopy(d, copyM, nil), nil))
         let am1 = (andM == nil ? nil : xaBeX64PeepAlDelAnd(r, xaBeX64PeepAlDelAnd(d, andM, nil), nil))

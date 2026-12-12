@@ -284,10 +284,7 @@ function xaBeX64ParcopyFpo(fr) {
   }
 }
 
-/**
- * Resolves the x86-64 parallel copy `pairs` of a call, entry, result or syscall setup with the frame facts of `fr`, so
- * its cycles break through registers instead of frame scratch slots (xa-air-ra-resolve-parcopy-fp).
- */
+/** Resolve x86-64 parallel-copy `pairs` using `fr`'s register scratch facts so cycles avoid frame scratch slots. */
 function xaBeX64ResolveParcopyFr(pairs, fr) {
   return xaAirRaResolveParcopyFp(pairs, "r11", xaBeX64ParcopyFpo(fr));
 }
@@ -1532,7 +1529,8 @@ function xaBeX64SpCheckAddSlot(v, n, lblM, ltM, off, csCnt, csIdx) {
         if ((((xr === 3n) || (xr === 12n) || (xr === 13n) || (xr === 14n) || (xr === 15n)) &&
           al_truthy(xaBeX64SpXCleanP(v, n, lblM, sidx, off, xr, [cons(al_wrap((sidx + 1n)), 0n)], new Map())))) {
           return [sym("remat"), sidx, baseR, xr, disp];
-        } else if ((nth(3n, st) >= 2n)) {
+        } else if (((nth(3n, st) >= 2n) &&
+          al_truthy(xaBeX64SpXCleanP(v, n, lblM, sidx, off, baseR, [cons(al_wrap((sidx + 1n)), 0n)], new Map())))) {
           return [sym("fold"), sidx, baseR, xr, disp];
         } else {
           return null;
@@ -2202,11 +2200,7 @@ function xaBeX64SpLblAheadP(lbl, xs) {
   }
 }
 
-/**
- * Thread a fast-path diamond branch `(1 d1 A) (24 d1 B) (31 d1 M) (3 5 off B) (10 d1 K) (5 "l" L_join)` past
- * `L_join`'s identical re-test `(0 L_join) (1 d2 A) (2 tmp 5 off) (24 d2 tmp) (31 d2 M) (10 d2 K) (5 "ge" L_full)`
- * directly to a fresh label right after `(5 "ge" L_full)` when `d2`, `tmp`, and flags die afterward.
- */
+/** Thread a fast-path diamond branch past `L_join`'s identical re-test to a fresh label when `d2`, `tmp`, and flags die. */
 // local
 function xaBeX64SpThreadDiamond(xs, ltM, nextLbl, insM, acc) {
   if ((xs === null)) {
@@ -2356,7 +2350,7 @@ function xaBeX64SpThreadDiamond(xs, ltM, nextLbl, insM, acc) {
         })()))) {
         const nlbl = nextLbl;
         return xaBeX64SpThreadDiamond(tail(tail(tail(tail(tail(r1))))), ltM, al_wrap((nextLbl + 1n)), mapPut(insM, ljoin, nlbl), cons(
-          [head(jcc), "l", nlbl],
+          [5n, "l", nlbl],
           cons(
             head(tail(tail(tail(r1)))),
             cons(head(tail(tail(r1))), cons(head(tail(r1)), cons(head(r1), cons(ins, acc))))
@@ -2458,8 +2452,7 @@ function xaBeX64SpRegDeadBfs(v, n, lblM, r, saveOffM, work, vis) {
 }
 
 /**
- * Fold `(148 r B X 0 D1) (142 r 0 0) (11 X D2) (163 c c) (148 r X B 0 0) (136 r 0 c)` into `(136 r (D2-D1) c)`
- * using exact CFG deadness for callee-saved `X`, plus local duplicate `[rbp+off]` reload and `add+lea` folding.
+ * Fold dead-`X` LEA+store+add+LEA+store chains into `(136 r (D2-D1) c)`, plus local duplicate `[rbp+off]` reload and `add+lea` folding.
  * Clause (b) requires non-nil `bad-m` (proving zero `rbp`/`rsp` escapes) and `off` absent from `bad-m`.
  */
 // local
@@ -2527,7 +2520,14 @@ function xaBeX64SpPostPolish(v, i, n, lblM, ltM, badM, acc) {
                                                                                           al_truthy(xaBeX64I32Fits((nth(2n, addi) - d1)))
                                                                                             ? (
                                                                                               al_truthy(xaBeX64SpRegDeadBfs(v, n, lblM, x, null, [al_wrap((i + 6n))], new Map()))
-                                                                                                ? xaBeX64PpFlagsDeadP(xaBeX64SpVecTail(v, al_wrap((i + 6n)), n, null), 16n)
+                                                                                                ? (() => {
+                                                                                                  const tl = xaBeX64SpVecTail(v, al_wrap((i + 6n)), n, null);
+                                                                                                  return (
+                                                                                                    al_truthy((al_equal(nth(2n, addi), d1) ? true : xaBeX64PpOverwritesSoonP(r, tl, ltM, 32n)))
+                                                                                                      ? xaBeX64PpFlagsDeadP(tl, 16n)
+                                                                                                      : null
+                                                                                                  );
+                                                                                                })()
                                                                                                 : null
                                                                                             )
                                                                                             : null

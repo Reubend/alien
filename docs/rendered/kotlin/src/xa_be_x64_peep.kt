@@ -2333,7 +2333,17 @@ fun xaBeX64PeepArm189(ins: Any?, r1: Any?, refM: Any?, safeSlotMin: Any?, hasJtb
     }
     if (coal != null) {
         val r = cadr(r1.first)
-        val acc0 = if (pairp(acc) && acc.first.first == 163L && cadr(acc.first) == d && nth(2L, acc.first) == d) acc.second else acc
+        val acc0 = run {
+            if (!(d == s) &&
+                pairp(acc) &&
+                acc.first.first == 163L &&
+                cadr(acc.first) == d &&
+                nth(2L, acc.first) == d) {
+                acc.second
+            } else {
+                acc
+            }
+        }
         val acc1 = if (r == s) acc0 else Pair(listOf(163L, r, r), acc0)
         val cm1 = if (copyM == null) null else xaBeX64PeepAlDelCopy(r, xaBeX64PeepAlDelCopy(d, copyM, null), null)
         val am1 = if (andM == null) null else xaBeX64PeepAlDelAnd(r, xaBeX64PeepAlDelAnd(d, andM, null), null)

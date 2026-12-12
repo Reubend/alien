@@ -5424,7 +5424,7 @@ func xaBeX64PpLblTails(xs any, m any) any {
 
 // Post-liveness `tzcnt` coalescing: `(189 d s) (1 r d) ...` -> `(189 r s) ...` once `p2` drops dead shift copies.
 // local
-func xaBeX64PpTzcntCoal(d any, s any, r any, rest any, fuel int64, acc any) any {
+func xaBeX64PpTzcntCoal(d any, s any, r any, rest any, fuel int64, singleRetP any, acc any) any {
 	if ((rest == nil) || (fuel <= 0)) {
 		return nil
 	} else {
@@ -5438,24 +5438,25 @@ func xaBeX64PpTzcntCoal(d any, s any, r any, rest any, fuel int64, acc any) any 
 			(!(d == 12)) &&
 			(!(d == 13)) &&
 			(!(d == 14)) &&
-			(!(d == 15))) {
+			(!(d == 15)) &&
+			(alTruthy(singleRetP) || ((!(d == 1)) && (!(d == 2)) && (!(d == 8))))) {
 			return xaRevPrepend(alCons(ins, acc), alTail(rest))
 		} else if ((op == 4) && (!(alHead(alTail(ins)) == r))) {
 			if (alHead(alTail(ins)) == d) {
 				return xaRevPrepend(acc, rest)
 			} else {
-				return xaBeX64PpTzcntCoal(d, s, r, alTail(rest), alWrap((fuel - 1)), alCons(ins, acc))
+				return xaBeX64PpTzcntCoal(d, s, r, alTail(rest), alWrap((fuel - 1)), singleRetP, alCons(ins, acc))
 			}
 		} else if (((op == 34) || (op == 35) || (op == 36)) &&
 			(!(alHead(alTail(ins)) == r)) &&
 			(!(alHead(alTail(ins)) == d))) {
-			return xaBeX64PpTzcntCoal(d, s, r, alTail(rest), alWrap((fuel - 1)), alCons(ins, acc))
+			return xaBeX64PpTzcntCoal(d, s, r, alTail(rest), alWrap((fuel - 1)), singleRetP, alCons(ins, acc))
 		} else if (((op == 57) || (op == 58) || (op == 67)) &&
 			(!(d == 1)) &&
 			(!(r == 1)) &&
 			(!(alHead(alTail(ins)) == r)) &&
 			(!(alHead(alTail(ins)) == d))) {
-			return xaBeX64PpTzcntCoal(d, s, r, alTail(rest), alWrap((fuel - 1)), alCons(ins, acc))
+			return xaBeX64PpTzcntCoal(d, s, r, alTail(rest), alWrap((fuel - 1)), singleRetP, alCons(ins, acc))
 		} else if (((op == 23) || (op == 24) || (op == 25) || (op == 26) || (op == 27)) &&
 			(!(alHead(alTail(ins)) == r)) &&
 			(!(alHead(alTail(ins)) == d))) {
@@ -5466,12 +5467,13 @@ func xaBeX64PpTzcntCoal(d any, s any, r any, rest any, fuel int64, acc any) any 
 				r,
 				alTail(rest),
 				alWrap((fuel - 1)),
+				singleRetP,
 				alCons([]any{op, alHead(alTail(ins)), s2}, acc),
 			)
 		} else if (((op == 188) || (op == 45)) && (!(nth(1, ins) == d)) && (!(nth(2, ins) == d))) {
 			sv := func() any { if (nth(3, ins) == d) { return r }; return nth(3, ins) }()
 			nins := func() any { if pairp(alTail(alTail(alTail(alTail(ins))))) { return []any{op, nth(1, ins), nth(2, ins), sv, nth(4, ins)} }; return []any{op, nth(1, ins), nth(2, ins), sv} }()
-			return xaBeX64PpTzcntCoal(d, s, r, alTail(rest), alWrap((fuel - 1)), alCons(nins, acc))
+			return xaBeX64PpTzcntCoal(d, s, r, alTail(rest), alWrap((fuel - 1)), singleRetP, alCons(nins, acc))
 		} else if ((op == 148) && (!(alHead(alTail(ins)) == r)) && (!(alHead(alTail(ins)) == d))) {
 			b := func() any { if (nth(2, ins) == d) { return r }; return nth(2, ins) }()
 			ix := func() any { if (nth(3, ins) == d) { return r }; return nth(3, ins) }()
@@ -5484,6 +5486,7 @@ func xaBeX64PpTzcntCoal(d any, s any, r any, rest any, fuel int64, acc any) any 
 					r,
 					alTail(rest),
 					alWrap((fuel - 1)),
+					singleRetP,
 					alCons([]any{148, alHead(alTail(ins)), b, ix, nth(4, ins), nth(5, ins)}, acc),
 				)
 			}
@@ -5718,12 +5721,13 @@ func xaBeX64PpRawLoop(xs any, ltM any, align32P any, singleRetP any, acc any) an
 			d := alHead(alTail(ins))
 			s := nth(2, ins)
 			r := alHead(alTail(alHead(r1)))
-			coal := xaBeX64PpTzcntCoal(d, s, r, alTail(r1), 12, nil)
+			coal := xaBeX64PpTzcntCoal(d, s, r, alTail(r1), 12, singleRetP, nil)
 			if (coal == nil) {
 				return xaBeX64PpRawLoop(r1, ltM, align32P, singleRetP, alCons(ins, acc))
 			} else {
 				acc0 := func() any {
-					if (pairp(acc) &&
+					if ((!(d == s)) &&
+						pairp(acc) &&
 						(alHead(alHead(acc)) == 163) &&
 						(alHead(alTail(alHead(acc))) == d) &&
 						(nth(2, alHead(acc)) == d)) {

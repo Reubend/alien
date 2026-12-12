@@ -3040,7 +3040,8 @@ function xaBeA64PeepRunR6G6(cfg, safeSlotMin, fpdEnv, copyM, andM, extM, kt, cmp
     case sym("v-dup-gpr"):
     case sym("v-dup-elt"):
     {
-      const qsm1 = ((qslotM === null) ? null : xaBeA64PeepAlDelSlotReg(nth(2n, ins), qslotM, null));
+      const vd = ((al_eq(op, sym("v-eor")) && numberp(nth(1n, ins))) ? nth(1n, ins) : nth(2n, ins));
+      const qsm1 = ((qslotM === null) ? null : xaBeA64PeepAlDelSlotReg(vd, qslotM, null));
       return xaBeA64PeepRunR6(r1, cfg, safeSlotMin, fpdEnv, fpd1, copyM, andM, slotM, qsm1, extM, kt, cmpSig, mvclrP, edgeM, cons(ins, acc));
     }
     case sym("ldp-d-off"):

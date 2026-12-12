@@ -256,8 +256,7 @@ pub fn xa_be_x64_parcopy_fpo(fr: Val) -> Val {
     }
 }
 
-/// Resolves the x86-64 parallel copy `pairs` of a call, entry, result or syscall setup with the frame facts of `fr`, so
-/// its cycles break through registers instead of frame scratch slots (xa-air-ra-resolve-parcopy-fp).
+/// Resolve x86-64 parallel-copy `pairs` using `fr`'s register scratch facts so cycles avoid frame scratch slots.
 pub fn xa_be_x64_resolve_parcopy_fr(pairs: Val, fr: Val) -> Val {
     xa_air_ra_resolve_parcopy_fp(pairs, "r11", xa_be_x64_parcopy_fpo(fr))
 }
@@ -1378,7 +1377,8 @@ fn xa_be_x64_sp_check_add_slot(v: Val, n: Val, lbl_m: Val, lt_m: Val, off: Val, 
                 if (((xr == 3) || (xr == 12) || (xr == 13) || (xr == 14) || (xr == 15)) &&
                     al_truthy(&(xa_be_x64_sp_x_clean_p(v, n, lbl_m, sidx, off, xr, vec![cons(al_wrap((sidx + 1)), 0)], HashMap::new())))) {
                     vec![sym("remat"), sidx, base_r, xr, disp]
-                } else if (nth(3, st) >= 2) {
+                } else if ((nth(3, st) >= 2) &&
+                    al_truthy(&(xa_be_x64_sp_x_clean_p(v, n, lbl_m, sidx, off, base_r, vec![cons(al_wrap((sidx + 1)), 0)], HashMap::new())))) {
                     vec![sym("fold"), sidx, base_r, xr, disp]
                 } else {
                     None
@@ -2051,9 +2051,7 @@ fn xa_be_x64_sp_lbl_ahead_p(lbl: Val, xs: Val) -> Val {
     }
 }
 
-/// Thread a fast-path diamond branch `(1 d1 A) (24 d1 B) (31 d1 M) (3 5 off B) (10 d1 K) (5 "l" L_join)` past
-/// `L_join`'s identical re-test `(0 L_join) (1 d2 A) (2 tmp 5 off) (24 d2 tmp) (31 d2 M) (10 d2 K) (5 "ge" L_full)`
-/// directly to a fresh label right after `(5 "ge" L_full)` when `d2`, `tmp`, and flags die afterward.
+/// Thread a fast-path diamond branch past `L_join`'s identical re-test to a fresh label when `d2`, `tmp`, and flags die.
 // local
 fn xa_be_x64_sp_thread_diamond(xs: Val, lt_m: Val, next_lbl: Val, ins_m: Val, acc: Val) -> Val {
     if xs.is_none() {
@@ -2202,7 +2200,7 @@ fn xa_be_x64_sp_thread_diamond(xs: Val, lt_m: Val, next_lbl: Val, ins_m: Val, ac
                 }))) {
                 let nlbl = next_lbl;
                 xa_be_x64_sp_thread_diamond(tail(tail(tail(tail(tail(r1))))), lt_m, al_wrap((next_lbl + 1)), map_put(ins_m, ljoin, nlbl), cons(
-                    vec![head(jcc), "l", nlbl],
+                    vec![5, "l", nlbl],
                     cons(
                         head(tail(tail(tail(r1)))),
                         cons(head(tail(tail(r1))), cons(head(tail(r1)), cons(head(r1), cons(ins, acc))))
@@ -2301,8 +2299,7 @@ fn xa_be_x64_sp_reg_dead_bfs(v: Val, n: Val, lbl_m: Val, r: Val, save_off_m: Val
     }
 }
 
-/// Fold `(148 r B X 0 D1) (142 r 0 0) (11 X D2) (163 c c) (148 r X B 0 0) (136 r 0 c)` into `(136 r (D2-D1) c)`
-/// using exact CFG deadness for callee-saved `X`, plus local duplicate `[rbp+off]` reload and `add+lea` folding.
+/// Fold dead-`X` LEA+store+add+LEA+store chains into `(136 r (D2-D1) c)`, plus local duplicate `[rbp+off]` reload and `add+lea` folding.
 /// Clause (b) requires non-nil `bad-m` (proving zero `rbp`/`rsp` escapes) and `off` absent from `bad-m`.
 // local
 fn xa_be_x64_sp_post_polish(v: Val, i: Val, n: Val, lbl_m: Val, lt_m: Val, bad_m: Val, acc: Val) -> Val {
@@ -2346,7 +2343,14 @@ fn xa_be_x64_sp_post_polish(v: Val, i: Val, n: Val, lbl_m: Val, lt_m: Val, bad_m
                                                                                             if ((x == 3) || (x == 12) || (x == 13) || (x == 14) || (x == 15)) {
                                                                                                 if al_truthy(&(xa_be_x64_i32_fits((nth(2, addi) - d1)))) {
                                                                                                     if al_truthy(&(xa_be_x64_sp_reg_dead_bfs(v, n, lbl_m, x, None, vec![al_wrap((i + 6))], HashMap::new()))) {
-                                                                                                        xa_be_x64_pp_flags_dead_p(xa_be_x64_sp_vec_tail(v, al_wrap((i + 6)), n, None), 16)
+                                                                                                        {
+                                                                                                            let tl = xa_be_x64_sp_vec_tail(v, al_wrap((i + 6)), n, None);
+                                                                                                            if al_truthy(&((if (nth(2, addi) == d1) { true } else { xa_be_x64_pp_overwrites_soon_p(r, tl, lt_m, 32) }))) {
+                                                                                                                xa_be_x64_pp_flags_dead_p(tl, 16)
+                                                                                                            } else {
+                                                                                                                None
+                                                                                                            }
+                                                                                                        }
                                                                                                     } else {
                                                                                                         None
                                                                                                     }

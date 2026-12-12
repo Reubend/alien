@@ -5715,7 +5715,7 @@ export function xaBeX64PpLblTails(xs: unknown, m: unknown): unknown {
 
 /** Post-liveness `tzcnt` coalescing: `(189 d s) (1 r d) ...` -> `(189 r s) ...` once `p2` drops dead shift copies. */
 // local
-function xaBeX64PpTzcntCoal(d: unknown, s: unknown, r: unknown, rest: unknown, fuel: bigint, acc: unknown): unknown {
+function xaBeX64PpTzcntCoal(d: unknown, s: unknown, r: unknown, rest: unknown, fuel: bigint, singleRetP: unknown, acc: unknown): unknown {
   if (((rest === null) || (fuel <= 0n))) {
     return null;
   } else {
@@ -5729,29 +5729,30 @@ function xaBeX64PpTzcntCoal(d: unknown, s: unknown, r: unknown, rest: unknown, f
       (!(d === 12n)) &&
       (!(d === 13n)) &&
       (!(d === 14n)) &&
-      (!(d === 15n)))) {
+      (!(d === 15n)) &&
+      (al_truthy(singleRetP) || ((!(d === 1n)) && (!(d === 2n)) && (!(d === 8n)))))) {
       return xaRevPrepend(cons(ins, acc), tail(rest));
     } else if (((op === 4n) && (!(head(tail(ins)) === r)))) {
       if ((head(tail(ins)) === d)) {
         return xaRevPrepend(acc, rest);
       } else {
-        return xaBeX64PpTzcntCoal(d, s, r, tail(rest), al_wrap((fuel - 1n)), cons(ins, acc));
+        return xaBeX64PpTzcntCoal(d, s, r, tail(rest), al_wrap((fuel - 1n)), singleRetP, cons(ins, acc));
       }
     } else if ((((op === 34n) || (op === 35n) || (op === 36n)) &&
       (!(head(tail(ins)) === r)) &&
       (!(head(tail(ins)) === d)))) {
-      return xaBeX64PpTzcntCoal(d, s, r, tail(rest), al_wrap((fuel - 1n)), cons(ins, acc));
+      return xaBeX64PpTzcntCoal(d, s, r, tail(rest), al_wrap((fuel - 1n)), singleRetP, cons(ins, acc));
     } else if ((((op === 57n) || (op === 58n) || (op === 67n)) &&
       (!(d === 1n)) &&
       (!(r === 1n)) &&
       (!(head(tail(ins)) === r)) &&
       (!(head(tail(ins)) === d)))) {
-      return xaBeX64PpTzcntCoal(d, s, r, tail(rest), al_wrap((fuel - 1n)), cons(ins, acc));
+      return xaBeX64PpTzcntCoal(d, s, r, tail(rest), al_wrap((fuel - 1n)), singleRetP, cons(ins, acc));
     } else if ((((op === 23n) || (op === 24n) || (op === 25n) || (op === 26n) || (op === 27n)) &&
       (!(head(tail(ins)) === r)) &&
       (!(head(tail(ins)) === d)))) {
       const s2 = ((nth(2n, ins) === d) ? r : nth(2n, ins));
-      return xaBeX64PpTzcntCoal(d, s, r, tail(rest), al_wrap((fuel - 1n)), cons([op, head(tail(ins)), s2], acc));
+      return xaBeX64PpTzcntCoal(d, s, r, tail(rest), al_wrap((fuel - 1n)), singleRetP, cons([op, head(tail(ins)), s2], acc));
     } else if ((((op === 188n) || (op === 45n)) && (!(nth(1n, ins) === d)) && (!(nth(2n, ins) === d)))) {
       const sv = ((nth(3n, ins) === d) ? r : nth(3n, ins));
       const nins = (
@@ -5759,14 +5760,14 @@ function xaBeX64PpTzcntCoal(d: unknown, s: unknown, r: unknown, rest: unknown, f
           ? [op, nth(1n, ins), nth(2n, ins), sv, nth(4n, ins)]
           : [op, nth(1n, ins), nth(2n, ins), sv]
       );
-      return xaBeX64PpTzcntCoal(d, s, r, tail(rest), al_wrap((fuel - 1n)), cons(nins, acc));
+      return xaBeX64PpTzcntCoal(d, s, r, tail(rest), al_wrap((fuel - 1n)), singleRetP, cons(nins, acc));
     } else if (((op === 148n) && (!(head(tail(ins)) === r)) && (!(head(tail(ins)) === d)))) {
       const b = ((nth(2n, ins) === d) ? r : nth(2n, ins));
       const ix = ((nth(3n, ins) === d) ? r : nth(3n, ins));
       if ((ix === 4n)) {
         return null;
       } else {
-        return xaBeX64PpTzcntCoal(d, s, r, tail(rest), al_wrap((fuel - 1n)), cons([148n, head(tail(ins)), b, ix, nth(4n, ins), nth(5n, ins)], acc));
+        return xaBeX64PpTzcntCoal(d, s, r, tail(rest), al_wrap((fuel - 1n)), singleRetP, cons([148n, head(tail(ins)), b, ix, nth(4n, ins), nth(5n, ins)], acc));
       }
     } else {
       return null;
@@ -5987,12 +5988,13 @@ function xaBeX64PpRawLoop(xs: unknown, ltM: unknown, align32P: unknown, singleRe
       const d = head(tail(ins));
       const s = nth(2n, ins);
       const r = head(tail(head(r1)));
-      const coal = xaBeX64PpTzcntCoal(d, s, r, tail(r1), 12n, null);
+      const coal = xaBeX64PpTzcntCoal(d, s, r, tail(r1), 12n, singleRetP, null);
       if ((coal === null)) {
         return xaBeX64PpRawLoop(r1, ltM, align32P, singleRetP, cons(ins, acc));
       } else {
         const acc0 = (
-          (pairp(acc) &&
+          ((!(d === s)) &&
+            pairp(acc) &&
             (head(head(acc)) === 163n) &&
             (head(tail(head(acc))) === d) &&
             (nth(2n, head(acc)) === d))

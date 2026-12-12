@@ -3900,7 +3900,7 @@ def xa_be_x64_pp_lbl_tails(xs, m):
 
 # Post-liveness `tzcnt` coalescing: `(189 d s) (1 r d) ...` -> `(189 r s) ...` once `p2` drops dead shift copies.
 # local
-def xa_be_x64_pp_tzcnt_coal(d, s, r, rest, fuel: int, acc):
+def xa_be_x64_pp_tzcnt_coal(d, s, r, rest, fuel: int, single_ret_p, acc):
     if ((rest is None) or (fuel <= 0)):
         return None
     else:
@@ -3914,23 +3914,25 @@ def xa_be_x64_pp_tzcnt_coal(d, s, r, rest, fuel: int, acc):
             (not al_num_eq(d, 12)) and
             (not al_num_eq(d, 13)) and
             (not al_num_eq(d, 14)) and
-            (not al_num_eq(d, 15))):
+            (not al_num_eq(d, 15)) and
+            (al_truthy(single_ret_p) or
+                ((not al_num_eq(d, 1)) and (not al_num_eq(d, 2)) and (not al_num_eq(d, 8))))):
             return xa_rev_prepend(cons(ins, acc), tail(rest))
         elif (al_num_eq(op, 4) and (not al_num_eq(head(tail(ins)), r))):
             if al_num_eq(head(tail(ins)), d):
                 return xa_rev_prepend(acc, rest)
             else:
-                return xa_be_x64_pp_tzcnt_coal(d, s, r, tail(rest), al_wrap((fuel - 1)), cons(ins, acc))
+                return xa_be_x64_pp_tzcnt_coal(d, s, r, tail(rest), al_wrap((fuel - 1)), single_ret_p, cons(ins, acc))
         elif ((al_num_eq(op, 34) or al_num_eq(op, 35) or al_num_eq(op, 36)) and
             (not al_num_eq(head(tail(ins)), r)) and
             (not al_num_eq(head(tail(ins)), d))):
-            return xa_be_x64_pp_tzcnt_coal(d, s, r, tail(rest), al_wrap((fuel - 1)), cons(ins, acc))
+            return xa_be_x64_pp_tzcnt_coal(d, s, r, tail(rest), al_wrap((fuel - 1)), single_ret_p, cons(ins, acc))
         elif ((al_num_eq(op, 57) or al_num_eq(op, 58) or al_num_eq(op, 67)) and
             (not al_num_eq(d, 1)) and
             (not al_num_eq(r, 1)) and
             (not al_num_eq(head(tail(ins)), r)) and
             (not al_num_eq(head(tail(ins)), d))):
-            return xa_be_x64_pp_tzcnt_coal(d, s, r, tail(rest), al_wrap((fuel - 1)), cons(ins, acc))
+            return xa_be_x64_pp_tzcnt_coal(d, s, r, tail(rest), al_wrap((fuel - 1)), single_ret_p, cons(ins, acc))
         elif ((al_num_eq(op, 23) or
                 al_num_eq(op, 24) or
                 al_num_eq(op, 25) or
@@ -3939,7 +3941,7 @@ def xa_be_x64_pp_tzcnt_coal(d, s, r, rest, fuel: int, acc):
             (not al_num_eq(head(tail(ins)), r)) and
             (not al_num_eq(head(tail(ins)), d))):
             s2 = (r if al_num_eq(nth(2, ins), d) else nth(2, ins))
-            return xa_be_x64_pp_tzcnt_coal(d, s, r, tail(rest), al_wrap((fuel - 1)), cons([op, head(tail(ins)), s2], acc))
+            return xa_be_x64_pp_tzcnt_coal(d, s, r, tail(rest), al_wrap((fuel - 1)), single_ret_p, cons([op, head(tail(ins)), s2], acc))
         elif ((al_num_eq(op, 188) or al_num_eq(op, 45)) and
             (not al_num_eq(nth(1, ins), d)) and
             (not al_num_eq(nth(2, ins), d))):
@@ -3949,7 +3951,7 @@ def xa_be_x64_pp_tzcnt_coal(d, s, r, rest, fuel: int, acc):
                 if pairp(tail(tail(tail(tail(ins)))))
                 else [op, nth(1, ins), nth(2, ins), sv]
             )
-            return xa_be_x64_pp_tzcnt_coal(d, s, r, tail(rest), al_wrap((fuel - 1)), cons(nins, acc))
+            return xa_be_x64_pp_tzcnt_coal(d, s, r, tail(rest), al_wrap((fuel - 1)), single_ret_p, cons(nins, acc))
         elif (al_num_eq(op, 148) and
             (not al_num_eq(head(tail(ins)), r)) and
             (not al_num_eq(head(tail(ins)), d))):
@@ -3958,7 +3960,7 @@ def xa_be_x64_pp_tzcnt_coal(d, s, r, rest, fuel: int, acc):
             if al_num_eq(ix, 4):
                 return None
             else:
-                return xa_be_x64_pp_tzcnt_coal(d, s, r, tail(rest), al_wrap((fuel - 1)), cons([148, head(tail(ins)), b, ix, nth(4, ins), nth(5, ins)], acc))
+                return xa_be_x64_pp_tzcnt_coal(d, s, r, tail(rest), al_wrap((fuel - 1)), single_ret_p, cons([148, head(tail(ins)), b, ix, nth(4, ins), nth(5, ins)], acc))
         else:
             return None
 
@@ -4165,13 +4167,14 @@ def xa_be_x64_pp_raw_loop(xs, lt_m, align32_p, single_ret_p, acc):
             d = head(tail(ins))
             s = nth(2, ins)
             r = head(tail(head(r1)))
-            coal = xa_be_x64_pp_tzcnt_coal(d, s, r, tail(r1), 12, None)
+            coal = xa_be_x64_pp_tzcnt_coal(d, s, r, tail(r1), 12, single_ret_p, None)
             if (coal is None):
                 return xa_be_x64_pp_raw_loop(r1, lt_m, align32_p, single_ret_p, cons(ins, acc))
             else:
                 acc0 = (
                     tail(acc)
-                    if (pairp(acc) and
+                    if ((not al_num_eq(d, s)) and
+                        pairp(acc) and
                         al_num_eq(head(head(acc)), 163) and
                         al_num_eq(head(tail(head(acc))), d) and
                         al_num_eq(nth(2, head(acc)), d))

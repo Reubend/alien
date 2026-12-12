@@ -1622,7 +1622,8 @@ def xa_be_x64_peep_arm_189(ins, r1, ref_m, safe_slot_min, has_jtbl_p, copy_m, an
         r = head(tail(head(r1)))
         acc0 = (
             tail(acc)
-            if (pairp(acc) and
+            if ((not al_num_eq(d, s)) and
+                pairp(acc) and
                 al_num_eq(head(head(acc)), 163) and
                 al_num_eq(head(tail(head(acc))), d) and
                 al_num_eq(nth(2, head(acc)), d))

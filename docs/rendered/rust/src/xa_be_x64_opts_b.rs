@@ -4586,7 +4586,7 @@ pub fn xa_be_x64_pp_lbl_tails(xs: Val, m: Val) -> Val {
 
 /// Post-liveness `tzcnt` coalescing: `(189 d s) (1 r d) ...` -> `(189 r s) ...` once `p2` drops dead shift copies.
 // local
-fn xa_be_x64_pp_tzcnt_coal(d: Val, s: Val, r: Val, rest: Val, fuel: i64, acc: Val) -> Val {
+fn xa_be_x64_pp_tzcnt_coal(d: Val, s: Val, r: Val, rest: Val, fuel: i64, single_ret_p: Val, acc: Val) -> Val {
     if (rest.is_none() || (fuel <= 0)) {
         None
     } else {
@@ -4600,29 +4600,30 @@ fn xa_be_x64_pp_tzcnt_coal(d: Val, s: Val, r: Val, rest: Val, fuel: i64, acc: Va
             (!(d == 12)) &&
             (!(d == 13)) &&
             (!(d == 14)) &&
-            (!(d == 15))) {
+            (!(d == 15)) &&
+            (al_truthy(&(single_ret_p)) || ((!(d == 1)) && (!(d == 2)) && (!(d == 8))))) {
             xa_rev_prepend(cons(ins, acc), tail(rest))
         } else if ((op == 4) && (!(head(tail(ins)) == r))) {
             if (head(tail(ins)) == d) {
                 xa_rev_prepend(acc, rest)
             } else {
-                xa_be_x64_pp_tzcnt_coal(d, s, r, tail(rest), al_wrap((fuel - 1)), cons(ins, acc))
+                xa_be_x64_pp_tzcnt_coal(d, s, r, tail(rest), al_wrap((fuel - 1)), single_ret_p, cons(ins, acc))
             }
         } else if (((op == 34) || (op == 35) || (op == 36)) &&
             (!(head(tail(ins)) == r)) &&
             (!(head(tail(ins)) == d))) {
-            xa_be_x64_pp_tzcnt_coal(d, s, r, tail(rest), al_wrap((fuel - 1)), cons(ins, acc))
+            xa_be_x64_pp_tzcnt_coal(d, s, r, tail(rest), al_wrap((fuel - 1)), single_ret_p, cons(ins, acc))
         } else if (((op == 57) || (op == 58) || (op == 67)) &&
             (!(d == 1)) &&
             (!(r == 1)) &&
             (!(head(tail(ins)) == r)) &&
             (!(head(tail(ins)) == d))) {
-            xa_be_x64_pp_tzcnt_coal(d, s, r, tail(rest), al_wrap((fuel - 1)), cons(ins, acc))
+            xa_be_x64_pp_tzcnt_coal(d, s, r, tail(rest), al_wrap((fuel - 1)), single_ret_p, cons(ins, acc))
         } else if (((op == 23) || (op == 24) || (op == 25) || (op == 26) || (op == 27)) &&
             (!(head(tail(ins)) == r)) &&
             (!(head(tail(ins)) == d))) {
             let s2 = (if (nth(2, ins) == d) { r } else { nth(2, ins) });
-            xa_be_x64_pp_tzcnt_coal(d, s, r, tail(rest), al_wrap((fuel - 1)), cons(vec![op, head(tail(ins)), s2], acc))
+            xa_be_x64_pp_tzcnt_coal(d, s, r, tail(rest), al_wrap((fuel - 1)), single_ret_p, cons(vec![op, head(tail(ins)), s2], acc))
         } else if (((op == 188) || (op == 45)) && (!(nth(1, ins) == d)) && (!(nth(2, ins) == d))) {
             let sv = (if (nth(3, ins) == d) { r } else { nth(3, ins) });
             let nins = if pairp(tail(tail(tail(tail(ins))))) {
@@ -4630,14 +4631,14 @@ fn xa_be_x64_pp_tzcnt_coal(d: Val, s: Val, r: Val, rest: Val, fuel: i64, acc: Va
             } else {
                 vec![op, nth(1, ins), nth(2, ins), sv]
             };
-            xa_be_x64_pp_tzcnt_coal(d, s, r, tail(rest), al_wrap((fuel - 1)), cons(nins, acc))
+            xa_be_x64_pp_tzcnt_coal(d, s, r, tail(rest), al_wrap((fuel - 1)), single_ret_p, cons(nins, acc))
         } else if ((op == 148) && (!(head(tail(ins)) == r)) && (!(head(tail(ins)) == d))) {
             let b = (if (nth(2, ins) == d) { r } else { nth(2, ins) });
             let ix = (if (nth(3, ins) == d) { r } else { nth(3, ins) });
             if (ix == 4) {
                 None
             } else {
-                xa_be_x64_pp_tzcnt_coal(d, s, r, tail(rest), al_wrap((fuel - 1)), cons(vec![148, head(tail(ins)), b, ix, nth(4, ins), nth(5, ins)], acc))
+                xa_be_x64_pp_tzcnt_coal(d, s, r, tail(rest), al_wrap((fuel - 1)), single_ret_p, cons(vec![148, head(tail(ins)), b, ix, nth(4, ins), nth(5, ins)], acc))
             }
         } else {
             None
@@ -4860,11 +4861,12 @@ fn xa_be_x64_pp_raw_loop(xs: Val, lt_m: Val, align32_p: Val, single_ret_p: Val, 
             let d = head(tail(ins));
             let s = nth(2, ins);
             let r = head(tail(head(r1)));
-            let coal = xa_be_x64_pp_tzcnt_coal(d, s, r, tail(r1), 12, None);
+            let coal = xa_be_x64_pp_tzcnt_coal(d, s, r, tail(r1), 12, single_ret_p, None);
             if coal.is_none() {
                 xa_be_x64_pp_raw_loop(r1, lt_m, align32_p, single_ret_p, cons(ins, acc))
             } else {
-                let acc0 = if (pairp(acc) &&
+                let acc0 = if ((!(d == s)) &&
+                        pairp(acc) &&
                         (head(head(acc)) == 163) &&
                         (head(tail(head(acc))) == d) &&
                         (nth(2, head(acc)) == d)) {

@@ -5408,7 +5408,7 @@ fun xaBeX64PpLblTails(xs: Any?, m: Any?): Any? {
 }
 
 // Post-liveness `tzcnt` coalescing: `(189 d s) (1 r d) ...` -> `(189 r s) ...` once `p2` drops dead shift copies.
-private fun xaBeX64PpTzcntCoal(d: Any?, s: Any?, r: Any?, rest: Any?, fuel: Long, acc: Any?): Any? {
+private fun xaBeX64PpTzcntCoal(d: Any?, s: Any?, r: Any?, rest: Any?, fuel: Long, singleRetP: Any?, acc: Any?): Any? {
     if (rest == null || fuel <= 0L) {
         return null
     } else {
@@ -5423,36 +5423,45 @@ private fun xaBeX64PpTzcntCoal(d: Any?, s: Any?, r: Any?, rest: Any?, fuel: Long
                 !(d == 12L) &&
                 !(d == 13L) &&
                 !(d == 14L) &&
-                !(d == 15L)) -> {
+                !(d == 15L) &&
+                (singleRetP != null || (!(d == 1L) && !(d == 2L) && !(d == 8L)))) -> {
                 return xaRevPrepend(Pair(ins, acc), rest.second)
             }
             (op == 4L && !(cadr(ins) == r)) -> {
                 if (cadr(ins) == d) {
                     return xaRevPrepend(acc, rest)
                 } else {
-                    return xaBeX64PpTzcntCoal(d, s, r, rest.second, fuel - 1L, Pair(ins, acc))
+                    return xaBeX64PpTzcntCoal(d, s, r, rest.second, fuel - 1L, singleRetP, Pair(ins, acc))
                 }
             }
             ((op == 34L || op == 35L || op == 36L) && !(cadr(ins) == r) && !(cadr(ins) == d)) -> {
-                return xaBeX64PpTzcntCoal(d, s, r, rest.second, fuel - 1L, Pair(ins, acc))
+                return xaBeX64PpTzcntCoal(d, s, r, rest.second, fuel - 1L, singleRetP, Pair(ins, acc))
             }
             ((op == 57L || op == 58L || op == 67L) &&
                 !(d == 1L) &&
                 !(r == 1L) &&
                 !(cadr(ins) == r) &&
                 !(cadr(ins) == d)) -> {
-                return xaBeX64PpTzcntCoal(d, s, r, rest.second, fuel - 1L, Pair(ins, acc))
+                return xaBeX64PpTzcntCoal(d, s, r, rest.second, fuel - 1L, singleRetP, Pair(ins, acc))
             }
             ((op == 23L || op == 24L || op == 25L || op == 26L || op == 27L) &&
                 !(cadr(ins) == r) &&
                 !(cadr(ins) == d)) -> {
                 val s2 = if (nth(2L, ins) == d) r else nth(2L, ins)
-                return xaBeX64PpTzcntCoal(d, s, r, rest.second, fuel - 1L, Pair(listOf(op, cadr(ins), s2), acc))
+                return xaBeX64PpTzcntCoal(
+                    d,
+                    s,
+                    r,
+                    rest.second,
+                    fuel - 1L,
+                    singleRetP,
+                    Pair(listOf(op, cadr(ins), s2), acc)
+                )
             }
             ((op == 188L || op == 45L) && !(nth(1L, ins) == d) && !(nth(2L, ins) == d)) -> {
                 val sv = if (nth(3L, ins) == d) r else nth(3L, ins)
                 val nins = if (pairp(ins.second.second.second.second)) listOf(op, nth(1L, ins), nth(2L, ins), sv, nth(4L, ins)) else listOf(op, nth(1L, ins), nth(2L, ins), sv)
-                return xaBeX64PpTzcntCoal(d, s, r, rest.second, fuel - 1L, Pair(nins, acc))
+                return xaBeX64PpTzcntCoal(d, s, r, rest.second, fuel - 1L, singleRetP, Pair(nins, acc))
             }
             (op == 148L && !(cadr(ins) == r) && !(cadr(ins) == d)) -> {
                 val b = if (nth(2L, ins) == d) r else nth(2L, ins)
@@ -5466,6 +5475,7 @@ private fun xaBeX64PpTzcntCoal(d: Any?, s: Any?, r: Any?, rest: Any?, fuel: Long
                         r,
                         rest.second,
                         fuel - 1L,
+                        singleRetP,
                         Pair(listOf(148L, cadr(ins), b, ix, nth(4L, ins), nth(5L, ins)), acc)
                     )
                 }
@@ -5690,11 +5700,21 @@ private fun xaBeX64PpRawLoop(xs: Any?, ltM: Any?, align32P: Any?, singleRetP: An
                 val d = cadr(ins)
                 val s = nth(2L, ins)
                 val r = cadr(r1.first)
-                val coal = xaBeX64PpTzcntCoal(d, s, r, r1.second, 12L, null)
+                val coal = xaBeX64PpTzcntCoal(d, s, r, r1.second, 12L, singleRetP, null)
                 if (coal == null) {
                     return xaBeX64PpRawLoop(r1, ltM, align32P, singleRetP, Pair(ins, acc))
                 } else {
-                    val acc0 = if (pairp(acc) && acc.first.first == 163L && cadr(acc.first) == d && nth(2L, acc.first) == d) acc.second else acc
+                    val acc0 = run {
+                        if (!(d == s) &&
+                            pairp(acc) &&
+                            acc.first.first == 163L &&
+                            cadr(acc.first) == d &&
+                            nth(2L, acc.first) == d) {
+                            acc.second
+                        } else {
+                            acc
+                        }
+                    }
                     val acc1 = if (r == s) acc0 else Pair(listOf(163L, r, r), acc0)
                     return xaBeX64PpRawLoop(coal, ltM, align32P, singleRetP, Pair(listOf(189L, r, s), acc1))
                 }

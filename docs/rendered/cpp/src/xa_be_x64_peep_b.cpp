@@ -799,8 +799,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   }
 }
 
-/// Resolves the x86-64 parallel copy `pairs` of a call, entry, result or syscall setup with the frame facts of `fr`, so
-/// its cycles break through registers instead of frame scratch slots (xa-air-ra-resolve-parcopy-fp).
+/// Resolve x86-64 parallel-copy `pairs` using `fr`'s register scratch facts so cycles avoid frame scratch slots.
 [[nodiscard]] AlVal xa_be_x64_resolve_parcopy_fr(auto pairs, auto fr) {
   return xa_air_ra_resolve_parcopy_fp(pairs, "r11", xa_be_x64_parcopy_fpo(fr));
 }
@@ -2314,7 +2313,17 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
             AlMap{}
           ))) {
           return al_list(al_sym("remat"), sidx, base_r, xr, disp);
-        } else if (al_nth(int64_t{3}, st) >= int64_t{2}) {
+        } else if ((al_nth(int64_t{3}, st) >= int64_t{2}) &&
+          al_truthy(xa_be_x64_sp_x_clean_p(
+            v,
+            n,
+            lbl_m,
+            sidx,
+            off,
+            base_r,
+            al_list(al_cons(al_fx_add(sidx, int64_t{1}), int64_t{0})),
+            AlMap{}
+          ))) {
           return al_list(al_sym("fold"), sidx, base_r, xr, disp);
         } else {
           return nullptr;
@@ -3276,9 +3285,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   }
 }
 
-/// Thread a fast-path diamond branch `(1 d1 A) (24 d1 B) (31 d1 M) (3 5 off B) (10 d1 K) (5 "l" L_join)` past
-/// `L_join`'s identical re-test `(0 L_join) (1 d2 A) (2 tmp 5 off) (24 d2 tmp) (31 d2 M) (10 d2 K) (5 "ge" L_full)`
-/// directly to a fresh label right after `(5 "ge" L_full)` when `d2`, `tmp`, and flags die afterward.
+/// Thread a fast-path diamond branch past `L_join`'s identical re-test to a fresh label when `d2`, `tmp`, and flags die.
 // local
 [[nodiscard]] AlVal xa_be_x64_sp_thread_diamond(auto xs, auto lt_m, auto next_lbl, auto ins_m, auto acc) {
   if (al_is_null(xs)) {
@@ -3459,7 +3466,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
           lt_m,
           al_fx_add(next_lbl, int64_t{1}),
           al_put(ins_m, ljoin, nlbl),
-          al_cons(al_list(al_head(jcc), "l", nlbl), al_cons(al_head(al_tail(al_tail(al_tail(r1)))), al_cons(al_head(al_tail(al_tail(r1))), al_cons(al_head(al_tail(r1)), al_cons(al_head(r1), al_cons(ins, acc))))))
+          al_cons(al_list(int64_t{5}, "l", nlbl), al_cons(al_head(al_tail(al_tail(al_tail(r1)))), al_cons(al_head(al_tail(al_tail(r1))), al_cons(al_head(al_tail(r1)), al_cons(al_head(r1), al_cons(ins, acc))))))
         );
       } else {
         return xa_be_x64_sp_thread_diamond(r1, lt_m, next_lbl, ins_m, al_cons(ins, acc));
@@ -3607,8 +3614,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   }
 }
 
-/// Fold `(148 r B X 0 D1) (142 r 0 0) (11 X D2) (163 c c) (148 r X B 0 0) (136 r 0 c)` into `(136 r (D2-D1) c)`
-/// using exact CFG deadness for callee-saved `X`, plus local duplicate `[rbp+off]` reload and `add+lea` folding.
+/// Fold dead-`X` LEA+store+add+LEA+store chains into `(136 r (D2-D1) c)`, plus local duplicate `[rbp+off]` reload and `add+lea` folding.
 /// Clause (b) requires non-nil `bad-m` (proving zero `rbp`/`rsp` escapes) and `off` absent from `bad-m`.
 // local
 [[nodiscard]] AlVal xa_be_x64_sp_post_polish(auto v, auto i, auto n, auto lbl_m, auto lt_m, auto bad_m, auto acc) {
@@ -3709,10 +3715,20 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
                                                                                                 AlMap{}
                                                                                               ),
                                                                                               [&]() -> AlVal {
-                                                                                                return xa_be_x64_pp_flags_dead_p(
-                                                                                                  xa_be_x64_sp_vec_tail(v, al_fx_add(i, int64_t{6}), n, nullptr),
-                                                                                                  int64_t{16}
-                                                                                                );
+                                                                                                return [&]() -> AlVal {
+                                                                                                  const auto tl = xa_be_x64_sp_vec_tail(v, al_fx_add(i, int64_t{6}), n, nullptr);
+                                                                                                  return al_and(
+                                                                                                    al_or(
+                                                                                                      al_equal(al_nth(int64_t{2}, addi), d1),
+                                                                                                      [&]() -> AlVal {
+                                                                                                        return xa_be_x64_pp_overwrites_soon_p(r, tl, lt_m, int64_t{32});
+                                                                                                      }
+                                                                                                    ),
+                                                                                                    [&]() -> AlVal {
+                                                                                                      return xa_be_x64_pp_flags_dead_p(tl, int64_t{16});
+                                                                                                    }
+                                                                                                  );
+                                                                                                }();
                                                                                               }
                                                                                             );
                                                                                           }

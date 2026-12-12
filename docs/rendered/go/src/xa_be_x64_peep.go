@@ -2504,7 +2504,8 @@ func xaBeX64PeepArm189(ins any, r1 any, refM any, safeSlotMin any, hasJtblP any,
 	if (!(coal == nil)) {
 		r := alHead(alTail(alHead(r1)))
 		acc0 := func() any {
-			if (pairp(acc) &&
+			if ((!(d == s)) &&
+				pairp(acc) &&
 				(alHead(alHead(acc)) == 163) &&
 				(alHead(alTail(alHead(acc))) == d) &&
 				(nth(2, alHead(acc)) == d)) {

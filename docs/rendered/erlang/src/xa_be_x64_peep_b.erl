@@ -303,8 +303,7 @@ xa_be_x64_parcopy_fpo(Fr) ->
         end
     end.
 
-%% Resolves the x86-64 parallel copy `pairs` of a call, entry, result or syscall setup with the frame facts of `fr`, so
-%% its cycles break through registers instead of frame scratch slots (xa-air-ra-resolve-parcopy-fp).
+%% Resolve x86-64 parallel-copy `pairs` using `fr`'s register scratch facts so cycles avoid frame scratch slots.
 xa_be_x64_resolve_parcopy_fr(Pairs, Fr) ->
     xa_air_ra_resolve_parcopy_fp(Pairs, "r11", xa_be_x64_parcopy_fpo(Fr)).
 
@@ -1629,7 +1628,8 @@ xa_be_x64_sp_check_add_slot(V, N, LblM, LtM, Off, CsCnt, CsIdx) ->
                             case (((Xr =:= 3) orelse (Xr =:= 12) orelse (Xr =:= 13) orelse (Xr =:= 14) orelse (Xr =:= 15)) andalso
                                 al_truthy(xa_be_x64_sp_x_clean_p(V, N, LblM, Sidx, Off, Xr, [al_cons(al_wrap((Sidx + 1)), 0)], #{}))) of
                                 true -> [remat, Sidx, BaseR, Xr, Disp];
-                                false -> case (al_nth(3, St) >= 2) of
+                                false -> case ((al_nth(3, St) >= 2) andalso
+                                    al_truthy(xa_be_x64_sp_x_clean_p(V, N, LblM, Sidx, Off, BaseR, [al_cons(al_wrap((Sidx + 1)), 0)], #{}))) of
                                     true -> [fold, Sidx, BaseR, Xr, Disp];
                                     false -> nil
                                 end
@@ -2447,9 +2447,7 @@ xa_be_x64_sp_lbl_ahead_p(Lbl, Xs) ->
         end
     end.
 
-%% Thread a fast-path diamond branch `(1 d1 A) (24 d1 B) (31 d1 M) (3 5 off B) (10 d1 K) (5 "l" L_join)` past
-%% `L_join`'s identical re-test `(0 L_join) (1 d2 A) (2 tmp 5 off) (24 d2 tmp) (31 d2 M) (10 d2 K) (5 "ge" L_full)`
-%% directly to a fresh label right after `(5 "ge" L_full)` when `d2`, `tmp`, and flags die afterward.
+%% Thread a fast-path diamond branch past `L_join`'s identical re-test to a fresh label when `d2`, `tmp`, and flags die.
 % local
 xa_be_x64_sp_thread_diamond(Xs, LtM, NextLbl, InsM, Acc) ->
     case (Xs =:= nil orelse Xs =:= []) of
@@ -2609,7 +2607,7 @@ xa_be_x64_sp_thread_diamond(Xs, LtM, NextLbl, InsM, Acc) ->
                                 LtM,
                                 al_wrap((NextLbl + 1)),
                                 al_put(InsM, Ljoin, Nlbl_1),
-                                [[al_car(Jcc), "l", Nlbl_1] | [al_car(al_cdr(al_cdr(al_cdr(R1)))) | [al_car(al_cdr(al_cdr(R1))) | [al_car(al_cdr(R1)) | [al_car(R1) | al_cons(Ins, Acc)]]]]]
+                                [[5, "l", Nlbl_1] | [al_car(al_cdr(al_cdr(al_cdr(R1)))) | [al_car(al_cdr(al_cdr(R1))) | [al_car(al_cdr(R1)) | [al_car(R1) | al_cons(Ins, Acc)]]]]]
                             );
                         false -> xa_be_x64_sp_thread_diamond(R1, LtM, NextLbl, InsM, al_cons(Ins, Acc))
                     end;
@@ -2726,8 +2724,7 @@ xa_be_x64_sp_reg_dead_bfs(V, N, LblM, R, SaveOffM, Work, Vis) ->
             end
     end.
 
-%% Fold `(148 r B X 0 D1) (142 r 0 0) (11 X D2) (163 c c) (148 r X B 0 0) (136 r 0 c)` into `(136 r (D2-D1) c)`
-%% using exact CFG deadness for callee-saved `X`, plus local duplicate `[rbp+off]` reload and `add+lea` folding.
+%% Fold dead-`X` LEA+store+add+LEA+store chains into `(136 r (D2-D1) c)`, plus local duplicate `[rbp+off]` reload and `add+lea` folding.
 %% Clause (b) requires non-nil `bad-m` (proving zero `rbp`/`rsp` escapes) and `off` absent from `bad-m`.
 % local
 xa_be_x64_sp_post_polish(V, I, N, LblM, LtM, BadM, Acc) ->
@@ -2794,7 +2791,14 @@ xa_be_x64_sp_post_polish(V, I, N, LblM, LtM, BadM, Acc) ->
                                                                                                                                                                                         true ->
                                                                                                                                                                                             case al_truthy(xa_be_x64_sp_reg_dead_bfs(V, N, LblM, X, nil, [al_wrap((I + 6))], #{})) of
                                                                                                                                                                                                 true ->
-                                                                                                                                                                                                    xa_be_x64_pp_flags_dead_p(xa_be_x64_sp_vec_tail(V, al_wrap((I + 6)), N, nil), 16);
+                                                                                                                                                                                                    begin
+                                                                                                                                                                                                        Tl = xa_be_x64_sp_vec_tail(V, al_wrap((I + 6)), N, nil),
+                                                                                                                                                                                                        case ((al_nth(2, Addi) =:= D1) orelse al_truthy(xa_be_x64_pp_overwrites_soon_p(R, Tl, LtM, 32))) of
+                                                                                                                                                                                                            true ->
+                                                                                                                                                                                                                xa_be_x64_pp_flags_dead_p(Tl, 16);
+                                                                                                                                                                                                            false -> nil
+                                                                                                                                                                                                        end
+                                                                                                                                                                                                    end;
                                                                                                                                                                                                 false -> nil
                                                                                                                                                                                             end;
                                                                                                                                                                                         false -> nil

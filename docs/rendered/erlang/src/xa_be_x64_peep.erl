@@ -2466,7 +2466,8 @@ xa_be_x64_peep_arm_189(Ins, R1, RefM, SafeSlotMin, HasJtblP, CopyM, AndM, SlotM,
     case (not (Coal =:= nil orelse Coal =:= [])) of
         true ->
             R_1 = al_car(al_cdr(al_car(R1))),
-            Acc0 = case ((is_list(Acc) andalso Acc =/= []) andalso
+            Acc0 = case ((not (D =:= S)) andalso
+                (is_list(Acc) andalso Acc =/= []) andalso
                 (al_car(al_car(Acc)) =:= 163) andalso
                 (al_car(al_cdr(al_car(Acc))) =:= D) andalso
                 (al_nth(2, al_car(Acc)) =:= D)) of

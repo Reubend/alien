@@ -7793,7 +7793,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 
 /// Post-liveness `tzcnt` coalescing: `(189 d s) (1 r d) ...` -> `(189 r s) ...` once `p2` drops dead shift copies.
 // local
-[[nodiscard]] AlVal xa_be_x64_pp_tzcnt_coal(auto d, auto s, auto r, auto rest, int64_t fuel, auto acc) {
+[[nodiscard]] AlVal xa_be_x64_pp_tzcnt_coal(auto d, auto s, auto r, auto rest, int64_t fuel, auto single_ret_p, auto acc) {
   if (al_is_null(rest) || (fuel <= int64_t{0})) {
     return nullptr;
   } else {
@@ -7807,7 +7807,9 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       (!(d == int64_t{12})) &&
       (!(d == int64_t{13})) &&
       (!(d == int64_t{14})) &&
-      (!(d == int64_t{15}))) {
+      (!(d == int64_t{15})) &&
+      (al_truthy(single_ret_p) ||
+        ((!(d == int64_t{1})) && (!(d == int64_t{2})) && (!(d == int64_t{8}))))) {
       return xa_rev_prepend(al_cons(ins, acc), al_tail(rest));
     } else if ((op == int64_t{4}) && (!(al_head(al_tail(ins)) == r))) {
       if (al_head(al_tail(ins)) == d) {
@@ -7819,6 +7821,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
           r,
           al_tail(rest),
           al_fx_sub(fuel, int64_t{1}),
+          single_ret_p,
           al_cons(ins, acc)
         );
       }
@@ -7831,6 +7834,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         r,
         al_tail(rest),
         al_fx_sub(fuel, int64_t{1}),
+        single_ret_p,
         al_cons(ins, acc)
       );
     } else if (((op == int64_t{57}) || (op == int64_t{58}) || (op == int64_t{67})) &&
@@ -7844,6 +7848,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         r,
         al_tail(rest),
         al_fx_sub(fuel, int64_t{1}),
+        single_ret_p,
         al_cons(ins, acc)
       );
     } else if (((op == int64_t{23}) ||
@@ -7860,6 +7865,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         r,
         al_tail(rest),
         al_fx_sub(fuel, int64_t{1}),
+        single_ret_p,
         al_cons(al_list(op, al_head(al_tail(ins)), s2), acc)
       );
     } else if (((op == int64_t{188}) || (op == int64_t{45})) &&
@@ -7885,6 +7891,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         r,
         al_tail(rest),
         al_fx_sub(fuel, int64_t{1}),
+        single_ret_p,
         al_cons(nins, acc)
       );
     } else if ((op == int64_t{148}) && (!(al_head(al_tail(ins)) == r)) && (!(al_head(al_tail(ins)) == d))) {
@@ -7899,6 +7906,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
           r,
           al_tail(rest),
           al_fx_sub(fuel, int64_t{1}),
+          single_ret_p,
           al_cons(al_list(
             int64_t{148},
             al_head(al_tail(ins)),
@@ -8216,12 +8224,13 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       const auto d = al_head(al_tail(ins));
       const auto s = al_nth(int64_t{2}, ins);
       const auto r = al_head(al_tail(al_head(r1)));
-      const auto coal = xa_be_x64_pp_tzcnt_coal(d, s, r, al_tail(r1), int64_t{12}, nullptr);
+      const auto coal = xa_be_x64_pp_tzcnt_coal(d, s, r, al_tail(r1), int64_t{12}, single_ret_p, nullptr);
       if (al_is_null(coal)) {
         return xa_be_x64_pp_raw_loop(r1, lt_m, align32_p, single_ret_p, al_cons(ins, acc));
       } else {
         const auto acc0 = [&]() -> AlVal {
-          if (al_is_pair(acc) &&
+          if ((!(d == s)) &&
+            al_is_pair(acc) &&
             (al_head(al_head(acc)) == int64_t{163}) &&
             (al_head(al_tail(al_head(acc))) == d) &&
             (al_nth(int64_t{2}, al_head(acc)) == d)) {

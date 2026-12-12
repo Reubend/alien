@@ -257,8 +257,7 @@ def xa_be_x64_parcopy_fpo(fr):
     else:
         return [None]
 
-# Resolves the x86-64 parallel copy `pairs` of a call, entry, result or syscall setup with the frame facts of `fr`, so
-# its cycles break through registers instead of frame scratch slots (xa-air-ra-resolve-parcopy-fp).
+# Resolve x86-64 parallel-copy `pairs` using `fr`'s register scratch facts so cycles avoid frame scratch slots.
 def xa_be_x64_resolve_parcopy_fr(pairs, fr):
     return xa_air_ra_resolve_parcopy_fp(pairs, "r11", xa_be_x64_parcopy_fpo(fr))
 
@@ -1322,7 +1321,8 @@ def xa_be_x64_sp_check_add_slot(v, n, lbl_m, lt_m, off, cs_cnt, cs_idx):
                         al_num_eq(xr, 15)) and
                     al_truthy(xa_be_x64_sp_x_clean_p(v, n, lbl_m, sidx, off, xr, [cons(al_wrap((sidx + 1)), 0)], {}))):
                     return [sym("remat"), sidx, base_r, xr, disp]
-                elif (nth(3, st) >= 2):
+                elif ((nth(3, st) >= 2) and
+                    al_truthy(xa_be_x64_sp_x_clean_p(v, n, lbl_m, sidx, off, base_r, [cons(al_wrap((sidx + 1)), 0)], {}))):
                     return [sym("fold"), sidx, base_r, xr, disp]
                 else:
                     return None
@@ -1912,9 +1912,7 @@ def xa_be_x64_sp_lbl_ahead_p(lbl, xs):
     else:
         return xa_be_x64_sp_lbl_ahead_p(lbl, tail(xs))
 
-# Thread a fast-path diamond branch `(1 d1 A) (24 d1 B) (31 d1 M) (3 5 off B) (10 d1 K) (5 "l" L_join)` past
-# `L_join`'s identical re-test `(0 L_join) (1 d2 A) (2 tmp 5 off) (24 d2 tmp) (31 d2 M) (10 d2 K) (5 "ge" L_full)`
-# directly to a fresh label right after `(5 "ge" L_full)` when `d2`, `tmp`, and flags die afterward.
+# Thread a fast-path diamond branch past `L_join`'s identical re-test to a fresh label when `d2`, `tmp`, and flags die.
 # local
 def xa_be_x64_sp_thread_diamond(xs, lt_m, next_lbl, ins_m, acc):
     if (xs is None):
@@ -2076,7 +2074,7 @@ def xa_be_x64_sp_thread_diamond(xs, lt_m, next_lbl, ins_m, acc):
                 )(head(jt)))):
                 nlbl = next_lbl
                 return xa_be_x64_sp_thread_diamond(tail(tail(tail(tail(tail(r1))))), lt_m, al_wrap((next_lbl + 1)), map_put(ins_m, ljoin, nlbl), cons(
-                    [head(jcc), "l", nlbl],
+                    [5, "l", nlbl],
                     cons(
                         head(tail(tail(tail(r1)))),
                         cons(head(tail(tail(r1))), cons(head(tail(r1)), cons(head(r1), cons(ins, acc))))
@@ -2175,8 +2173,7 @@ def xa_be_x64_sp_reg_dead_bfs(v, n, lbl_m, r, save_off_m, work, vis):
             else:
                 return xa_be_x64_sp_reg_dead_bfs(v, n, lbl_m, r, save_off_m, cons(al_wrap((i + 1)), rest), vis1)
 
-# Fold `(148 r B X 0 D1) (142 r 0 0) (11 X D2) (163 c c) (148 r X B 0 0) (136 r 0 c)` into `(136 r (D2-D1) c)`
-# using exact CFG deadness for callee-saved `X`, plus local duplicate `[rbp+off]` reload and `add+lea` folding.
+# Fold dead-`X` LEA+store+add+LEA+store chains into `(136 r (D2-D1) c)`, plus local duplicate `[rbp+off]` reload and `add+lea` folding.
 # Clause (b) requires non-nil `bad-m` (proving zero `rbp`/`rsp` escapes) and `off` absent from `bad-m`.
 # local
 def xa_be_x64_sp_post_polish(v, i, n, lbl_m, lt_m, bad_m, acc):
@@ -2228,7 +2225,14 @@ def xa_be_x64_sp_post_polish(v, i, n, lbl_m, lt_m, bad_m, acc):
                                                                                                                                                                 (
                                                                                                                                                                     (
                                                                                                                                                                         (
-                                                                                                                                                                            xa_be_x64_pp_flags_dead_p(xa_be_x64_sp_vec_tail(v, al_wrap((i + 6)), n, None), 16)
+                                                                                                                                                                            (
+                                                                                                                                                                                lambda tl:
+                                                                                                                                                                                    (
+                                                                                                                                                                                        xa_be_x64_pp_flags_dead_p(tl, 16)
+                                                                                                                                                                                        if al_truthy((True if al_equal(nth(2, addi), d1) else xa_be_x64_pp_overwrites_soon_p(r, tl, lt_m, 32)))
+                                                                                                                                                                                        else None
+                                                                                                                                                                                    )
+                                                                                                                                                                            )(xa_be_x64_sp_vec_tail(v, al_wrap((i + 6)), n, None))
                                                                                                                                                                             if al_truthy(xa_be_x64_sp_reg_dead_bfs(v, n, lbl_m, x, None, [al_wrap((i + 6))], {}))
                                                                                                                                                                             else None
                                                                                                                                                                         )

@@ -242,8 +242,7 @@ fun xaBeX64ParcopyFpo(fr: Any?): Any? {
     }
 }
 
-// Resolves the x86-64 parallel copy `pairs` of a call, entry, result or syscall setup with the frame facts of `fr`, so
-// its cycles break through registers instead of frame scratch slots (xa-air-ra-resolve-parcopy-fp).
+// Resolve x86-64 parallel-copy `pairs` using `fr`'s register scratch facts so cycles avoid frame scratch slots.
 fun xaBeX64ResolveParcopyFr(pairs: Any?, fr: Any?): Any? {
     return xaAirRaResolveParcopyFp(pairs, "r11", xaBeX64ParcopyFpo(fr))
 }
@@ -1416,7 +1415,8 @@ private fun xaBeX64SpCheckAddSlot(v: Any?, n: Any?, lblM: Any?, ltM: Any?, off: 
                         (xaBeX64SpXCleanP(v, n, lblM, sidx, off, xr, listOf(Pair(sidx + 1L, 0L)), emptyMap())) != null) -> {
                         return listOf("remat", sidx, baseR, xr, disp)
                     }
-                    nth(3L, st) >= 2L -> {
+                    (nth(3L, st) >= 2L &&
+                        (xaBeX64SpXCleanP(v, n, lblM, sidx, off, baseR, listOf(Pair(sidx + 1L, 0L)), emptyMap())) != null) -> {
                         return listOf("fold", sidx, baseR, xr, disp)
                     }
                     else -> {
@@ -2230,9 +2230,7 @@ private fun xaBeX64SpLblAheadP(lbl: Any?, xs: Any?): Any? {
     }
 }
 
-// Thread a fast-path diamond branch `(1 d1 A) (24 d1 B) (31 d1 M) (3 5 off B) (10 d1 K) (5 "l" L_join)` past
-// `L_join`'s identical re-test `(0 L_join) (1 d2 A) (2 tmp 5 off) (24 d2 tmp) (31 d2 M) (10 d2 K) (5 "ge" L_full)`
-// directly to a fresh label right after `(5 "ge" L_full)` when `d2`, `tmp`, and flags die afterward.
+// Thread a fast-path diamond branch past `L_join`'s identical re-test to a fresh label when `d2`, `tmp`, and flags die.
 private fun xaBeX64SpThreadDiamond(xs: Any?, ltM: Any?, nextLbl: Any?, insM: Any?, acc: Any?): Any? {
     if (xs == null) {
         return reverse(acc)
@@ -2337,7 +2335,7 @@ private fun xaBeX64SpThreadDiamond(xs: Any?, ltM: Any?, nextLbl: Any?, insM: Any
                         ltM,
                         nextLbl + 1L,
                         (insM + (ljoin to nlbl)),
-                        Pair(listOf(jcc.first, "l", nlbl), Pair(cadr(cddr(r1)), Pair(cddr(r1).first, Pair(cadr(r1), Pair(r1.first, Pair(ins, acc))))))
+                        Pair(listOf(5L, "l", nlbl), Pair(cadr(cddr(r1)), Pair(cddr(r1).first, Pair(cadr(r1), Pair(r1.first, Pair(ins, acc))))))
                     )
                 } else {
                     return xaBeX64SpThreadDiamond(r1, ltM, nextLbl, insM, Pair(ins, acc))
@@ -2448,8 +2446,7 @@ private fun xaBeX64SpRegDeadBfs(v: Any?, n: Any?, lblM: Any?, r: Any?, saveOffM:
     }
 }
 
-// Fold `(148 r B X 0 D1) (142 r 0 0) (11 X D2) (163 c c) (148 r X B 0 0) (136 r 0 c)` into `(136 r (D2-D1) c)`
-// using exact CFG deadness for callee-saved `X`, plus local duplicate `[rbp+off]` reload and `add+lea` folding.
+// Fold dead-`X` LEA+store+add+LEA+store chains into `(136 r (D2-D1) c)`, plus local duplicate `[rbp+off]` reload and `add+lea` folding.
 // Clause (b) requires non-nil `bad-m` (proving zero `rbp`/`rsp` escapes) and `off` absent from `bad-m`.
 private fun xaBeX64SpPostPolish(v: Any?, i: Any?, n: Any?, lblM: Any?, ltM: Any?, badM: Any?, acc: Any?): Any? {
     if (i >= n) {
@@ -2493,7 +2490,11 @@ private fun xaBeX64SpPostPolish(v: Any?, i: Any?, n: Any?, lblM: Any?, ltM: Any?
                         (x == 3L || x == 12L || x == 13L || x == 14L || x == 15L) &&
                         (xaBeX64I32Fits(nth(2L, addi) - d1)) != null &&
                         (xaBeX64SpRegDeadBfs(v, n, lblM, x, null, listOf(i + 6L), emptyMap())) != null &&
-                        (xaBeX64PpFlagsDeadP(xaBeX64SpVecTail(v, i + 6L, n, null), 16L)) != null)
+                        (run {
+                            val tl = xaBeX64SpVecTail(v, i + 6L, n, null)
+                            ((nth(2L, addi) == d1 || (xaBeX64PpOverwritesSoonP(r, tl, ltM, 32L)) != null) &&
+                                (xaBeX64PpFlagsDeadP(tl, 16L)) != null)
+                        }) != null)
                 }) != null) -> {
                 val r = cadr(ins)
                 val d1 = nth(5L, ins)

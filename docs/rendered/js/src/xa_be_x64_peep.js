@@ -2251,7 +2251,8 @@ function xaBeX64PeepArm189(ins, r1, refM, safeSlotMin, hasJtblP, copyM, andM, sl
   if ((!(coal === null))) {
     const r = head(tail(head(r1)));
     const acc0 = (
-      (pairp(acc) &&
+      ((!(d === s)) &&
+        pairp(acc) &&
         (head(head(acc)) === 163n) &&
         (head(tail(head(acc))) === d) &&
         (nth(2n, head(acc)) === d))
