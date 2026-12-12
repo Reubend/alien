@@ -602,7 +602,7 @@ private fun xavA64R703FxvDump(fname: String, tail: List<Any?>): List<Any?> {
                 listOf(listOf("a", "val"), listOf("b", "val")),
                 "->",
                 listOf("val"),
-                listOf("attrs", "noguard"),
+                listOf("attrs"),
                 listOf(
                     "block",
                     "entry",
@@ -715,7 +715,7 @@ private fun xavA64R703RawmvDump(fname: String, nonfixP: Boolean): List<Any?> {
                 listOf(listOf("p", "val"), listOf("c", "b1")),
                 "->",
                 listOf("val", "val"),
-                listOf("attrs", "raw-mv", "noguard"),
+                listOf("attrs", "raw-mv"),
                 listOf(
                     "block",
                     "entry",
@@ -757,7 +757,7 @@ private fun xavA64R703RawmvDump(fname: String, nonfixP: Boolean): List<Any?> {
                 listOf(listOf("x", "val"), listOf("c", "b1")),
                 "->",
                 listOf("val"),
-                listOf("attrs", "noguard"),
+                listOf("attrs"),
                 listOf(
                     "block",
                     "entry",

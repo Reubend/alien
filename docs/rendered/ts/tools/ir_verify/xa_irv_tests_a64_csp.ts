@@ -571,7 +571,7 @@ function xavA64R703FxvDump(fname: string, tail_2: readonly unknown[]): readonly 
         [[sym("a"), sym("val")], [sym("b"), sym("val")]],
         sym("->"),
         [sym("val")],
-        [sym("attrs"), sym("noguard")],
+        [sym("attrs")],
         [
           sym("block"),
           sym("entry"),
@@ -689,7 +689,7 @@ function xavA64R703RawmvDump(fname: string, nonfixP: boolean): readonly unknown[
         [[sym("p"), sym("val")], [sym("c"), sym("b1")]],
         sym("->"),
         [sym("val"), sym("val")],
-        [sym("attrs"), sym("raw-mv"), sym("noguard")],
+        [sym("attrs"), sym("raw-mv")],
         [
           sym("block"),
           sym("entry"),
@@ -729,7 +729,7 @@ function xavA64R703RawmvDump(fname: string, nonfixP: boolean): readonly unknown[
         [[sym("x"), sym("val")], [sym("c"), sym("b1")]],
         sym("->"),
         [sym("val")],
-        [sym("attrs"), sym("noguard")],
+        [sym("attrs")],
         [
           sym("block"),
           sym("entry"),

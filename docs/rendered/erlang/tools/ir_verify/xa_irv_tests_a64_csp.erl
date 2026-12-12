@@ -580,7 +580,7 @@ xav_a64_r703_fxv_dump(Fname, Tail) ->
                 [[a, val], [b, val]],
                 '->',
                 [val],
-                [attrs, noguard],
+                [attrs],
                 [
                     block,
                     entry,
@@ -691,7 +691,7 @@ xav_a64_r703_rawmv_dump(Fname, NonfixP) ->
                 [[p, val], [c, b1]],
                 '->',
                 [val, val],
-                [attrs, 'raw-mv', noguard],
+                [attrs, 'raw-mv'],
                 [block, entry, [[p, val], [c, b1]], [br, c, b1, b0]],
                 [
                     block,
@@ -720,7 +720,7 @@ xav_a64_r703_rawmv_dump(Fname, NonfixP) ->
                 [[x, val], [c, b1]],
                 '->',
                 [val],
-                [attrs, noguard],
+                [attrs],
                 [
                     block,
                     entry,

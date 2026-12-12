@@ -584,7 +584,7 @@ function xavA64R703FxvDump(fname, tail_2) {
         [[sym("a"), sym("val")], [sym("b"), sym("val")]],
         sym("->"),
         [sym("val")],
-        [sym("attrs"), sym("noguard")],
+        [sym("attrs")],
         [
           sym("block"),
           sym("entry"),
@@ -703,7 +703,7 @@ function xavA64R703RawmvDump(fname, nonfixP) {
         [[sym("p"), sym("val")], [sym("c"), sym("b1")]],
         sym("->"),
         [sym("val"), sym("val")],
-        [sym("attrs"), sym("raw-mv"), sym("noguard")],
+        [sym("attrs"), sym("raw-mv")],
         [
           sym("block"),
           sym("entry"),
@@ -743,7 +743,7 @@ function xavA64R703RawmvDump(fname, nonfixP) {
         [[sym("x"), sym("val")], [sym("c"), sym("b1")]],
         sym("->"),
         [sym("val")],
-        [sym("attrs"), sym("noguard")],
+        [sym("attrs")],
         [
           sym("block"),
           sym("entry"),

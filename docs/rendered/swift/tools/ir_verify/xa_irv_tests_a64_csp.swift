@@ -569,7 +569,7 @@ private func xavA64R703FxvDump(_ fname: String, _ tail: [Any]) -> [Any] {
                 [["a", "val"], ["b", "val"]],
                 "->",
                 ["val"],
-                ["attrs", "noguard"],
+                ["attrs"],
                 [
                     "block",
                     "entry",
@@ -676,7 +676,7 @@ private func xavA64R703RawmvDump(_ fname: String, _ nonfixP: Bool) -> [Any] {
                 [["p", "val"], ["c", "b1"]],
                 "->",
                 ["val", "val"],
-                ["attrs", "raw-mv", "noguard"],
+                ["attrs", "raw-mv"],
                 ["block", "entry", [["p", "val"], ["c", "b1"]], ["br", "c", "b1", "b0"]],
                 [
                     "block",
@@ -713,7 +713,7 @@ private func xavA64R703RawmvDump(_ fname: String, _ nonfixP: Bool) -> [Any] {
                 [["x", "val"], ["c", "b1"]],
                 "->",
                 ["val"],
-                ["attrs", "noguard"],
+                ["attrs"],
                 [
                     "block",
                     "entry",

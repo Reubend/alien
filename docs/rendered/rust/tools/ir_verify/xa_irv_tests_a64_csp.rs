@@ -547,7 +547,7 @@ fn xav_a64_r703_fxv_dump(fname: String, tail_2: Vec<Val>) -> Vec<Val> {
                 vec![vec![sym("a"), sym("val")], vec![sym("b"), sym("val")]],
                 sym("->"),
                 vec![sym("val")],
-                vec![sym("attrs"), sym("noguard")],
+                vec![sym("attrs")],
                 vec![
                     sym("block"),
                     sym("entry"),
@@ -670,7 +670,7 @@ fn xav_a64_r703_rawmv_dump(fname: String, nonfix_p: bool) -> Vec<Val> {
                 vec![vec![sym("p"), sym("val")], vec![sym("c"), sym("b1")]],
                 sym("->"),
                 vec![sym("val"), sym("val")],
-                vec![sym("attrs"), sym("raw-mv"), sym("noguard")],
+                vec![sym("attrs"), sym("raw-mv")],
                 vec![
                     sym("block"),
                     sym("entry"),
@@ -735,7 +735,7 @@ fn xav_a64_r703_rawmv_dump(fname: String, nonfix_p: bool) -> Vec<Val> {
                 vec![vec![sym("x"), sym("val")], vec![sym("c"), sym("b1")]],
                 sym("->"),
                 vec![sym("val")],
-                vec![sym("attrs"), sym("noguard")],
+                vec![sym("attrs")],
                 vec![
                     sym("block"),
                     sym("entry"),

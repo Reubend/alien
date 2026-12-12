@@ -556,7 +556,7 @@ def xav_a64_r703_fxv_dump(fname: str, tail_2: list[Any]) -> list[Any]:
                 [[sym("a"), sym("val")], [sym("b"), sym("val")]],
                 sym("->"),
                 [sym("val")],
-                [sym("attrs"), sym("noguard")],
+                [sym("attrs")],
                 [
                     sym("block"),
                     sym("entry"),
@@ -673,7 +673,7 @@ def xav_a64_r703_rawmv_dump(fname: str, nonfix_p: bool) -> list[Any]:
                 [[sym("p"), sym("val")], [sym("c"), sym("b1")]],
                 sym("->"),
                 [sym("val"), sym("val")],
-                [sym("attrs"), sym("raw-mv"), sym("noguard")],
+                [sym("attrs"), sym("raw-mv")],
                 [
                     sym("block"),
                     sym("entry"),
@@ -713,7 +713,7 @@ def xav_a64_r703_rawmv_dump(fname: str, nonfix_p: bool) -> list[Any]:
                 [[sym("x"), sym("val")], [sym("c"), sym("b1")]],
                 sym("->"),
                 [sym("val")],
-                [sym("attrs"), sym("noguard")],
+                [sym("attrs")],
                 [
                     sym("block"),
                     sym("entry"),

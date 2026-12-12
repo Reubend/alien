@@ -785,7 +785,7 @@ func xavA64R703FxvDump(fname string, tail []any) []any {
 				[]any{[]any{alSym("a"), alSym("val")}, []any{alSym("b"), alSym("val")}},
 				alSym("->"),
 				[]any{alSym("val")},
-				[]any{alSym("attrs"), alSym("noguard")},
+				[]any{alSym("attrs")},
 				[]any{
 					alSym("block"),
 					alSym("entry"),
@@ -916,7 +916,7 @@ func xavA64R703RawmvDump(fname string, nonfixP bool) []any {
 				[]any{[]any{alSym("p"), alSym("val")}, []any{alSym("c"), alSym("b1")}},
 				alSym("->"),
 				[]any{alSym("val"), alSym("val")},
-				[]any{alSym("attrs"), alSym("raw-mv"), alSym("noguard")},
+				[]any{alSym("attrs"), alSym("raw-mv")},
 				[]any{
 					alSym("block"),
 					alSym("entry"),
@@ -983,7 +983,7 @@ func xavA64R703RawmvDump(fname string, nonfixP bool) []any {
 				[]any{[]any{alSym("x"), alSym("val")}, []any{alSym("c"), alSym("b1")}},
 				alSym("->"),
 				[]any{alSym("val")},
-				[]any{alSym("attrs"), alSym("noguard")},
+				[]any{alSym("attrs")},
 				[]any{
 					alSym("block"),
 					alSym("entry"),
