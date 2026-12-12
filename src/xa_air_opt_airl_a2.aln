@@ -2828,7 +2828,7 @@
     (let* ((g (get m (car ks))) (andv (xa-air-r2u64-def-bin def-m (nth 0 g) "l.eq" '(imm-i 0)))
            (orv (if (fx= two 1) (nth 1 g) nil))
            (ok (and (not (null andv)) (not (has (car tq) andv)) (or (null orv) (not (has (cdr tq) orv)))))
-           (vs (if (fx= two 1) (list (nth 4 g) (nth 5 g)) (list (get vb-m (car ks))))))
+           (vs (if (fx= two 1) (list (nth 4 g) (nth 5 g)) (list (get vb-m (nth 5 g))))))
       (xa-air-r2u64-gd-bad (cdr ks) m def-m vb-m w-m tq two (if ok bad-m (xa-air-r2u64-gd-mark vs w-m bad-m))))))
 ;; Puts every web member name of `vs` into `bad-m`.
 (def- xa-air-r2u64-gd-mark (vs w-m bad-m)
@@ -2841,21 +2841,24 @@
 ;; True when operand `op` is `(var vn)`.
 (def- xa-air-r2u64-isv (op vn)
   (and (not (null vn)) (eq (xa-air-v-op-tag op) 'var) (equal (xa-air-v-op-arg1 op) vn)))
-;; Reversed `(dst a b)` selects of arm `iv` on condition `cv`, or 'bad when the arm holds anything but pure ops, the
-;; verified store of `stv`, and generic-compare / vec-set runtime calls.
-(def- xa-air-r2u64-arm-sels ((iv vec) (i i64) (n i64) cv stv hc-m acc)
+;; Reversed `(dst a b)` selects of arm `iv` on condition `cv`, or 'bad when the arm holds unexpected ops or >1 store/call
+;; (`mode`: 0=fast cmp, 1=slow cmp, 2=fast vec-set, 3=slow vec-set).
+(def- xa-air-r2u64-arm-sels ((iv vec) (i i64) (n i64) cv stv (mode i64) seen hc-m acc)
   (if (fx>= i n) acc
     (let* ((ins (vec-ref iv i)) (op (xa-air-opt-licm-opstr (xa-air-inst-op ins))) (as (xa-air-inst-args ins))
            (ds (xa-air-inst-dsts ins)) (d0 (if (and (pairp ds) (null (cdr ds))) (xa-air-v-dst-name (car ds)) nil))
            (na (xa-list-len as)) (rn (if (and (pairp as) (eq (xa-air-v-op-tag (car as)) 'imm-sym)) (str (xa-air-v-op-arg1 (car as))) "")))
       (cond
-        ((and (not (null d0)) (equal op "l.select") (fx= na 3) (xa-air-r2u64-isv (nth 0 as) cv))
-         (xa-air-r2u64-arm-sels iv (fx+ i 1) n cv stv hc-m (cons (list d0 (xa-air-r2u64-cq (nth 1 as) hc-m) (xa-air-r2u64-cq (nth 2 as) hc-m)) acc)))
-        ((or (and (not (null d0)) (xa-air-r2u64-pure-op-p op))
-             (and (or (equal op "l.storex") (equal op "l.store")) (fx> na 0) (xa-air-r2u64-isv (nth (fx- na 1) as) stv))
-             (and (not (null d0)) (equal op "call.rt")
-                  (or (not (null (xa-air-r2u64-gen-cmp-op rn))) (equal rn "rt_fbip_i64_vec_set") (equal rn "rt_b_i64_vec_set"))))
-         (xa-air-r2u64-arm-sels iv (fx+ i 1) n cv stv hc-m acc))
+        ((and (fx< mode 2) (not (null d0)) (equal op "l.select") (fx= na 3) (xa-air-r2u64-isv (nth 0 as) cv))
+         (xa-air-r2u64-arm-sels iv (fx+ i 1) n cv stv mode seen hc-m (cons (list d0 (xa-air-r2u64-cq (nth 1 as) hc-m) (xa-air-r2u64-cq (nth 2 as) hc-m)) acc)))
+        ((and (not (null d0)) (xa-air-r2u64-pure-op-p op))
+         (xa-air-r2u64-arm-sels iv (fx+ i 1) n cv stv mode seen hc-m acc))
+        ((and (fx= mode 2) (not seen) (or (equal op "l.storex") (equal op "l.store")) (fx> na 0) (xa-air-r2u64-isv (nth (fx- na 1) as) stv))
+         (xa-air-r2u64-arm-sels iv (fx+ i 1) n cv stv mode t hc-m acc))
+        ((and (not seen) (not (null d0)) (equal op "call.rt")
+              (or (and (fx= mode 1) (not (null (xa-air-r2u64-gen-cmp-op rn))))
+                  (and (fx= mode 3) (or (equal rn "rt_fbip_i64_vec_set") (equal rn "rt_b_i64_vec_set")))))
+         (xa-air-r2u64-arm-sels iv (fx+ i 1) n cv stv mode t hc-m acc))
         (t 'bad)))))
 ;; Slow-arm boolean: dst of `(l.ne (l.val.bits r) (i 7))` over a generic-compare result `r`, else nil.
 (def- xa-air-r2u64-slow-bool ((iv vec) (i i64) (n i64) r b)
@@ -2870,14 +2873,14 @@
          (xa-air-r2u64-slow-bool iv (fx+ i 1) n r d0))
         ((and (not (null d0)) (equal op "l.ne") (fx= (xa-list-len as) 2) (xa-air-r2u64-isv (nth 0 as) b) (equal (nth 1 as) '(imm-i 7))) d0)
         (t (xa-air-r2u64-slow-bool iv (fx+ i 1) n r b))))))
-;; `(res . vec)` of the first `rt_fbip_i64_vec_set` / `rt_b_i64_vec_set` call in `iv`, else nil.
+;; `(list dst vec idx)` of the first `rt_fbip_i64_vec_set` / `rt_b_i64_vec_set` call in `iv`, else nil.
 (def- xa-air-r2u64-vset-call ((iv vec) (i i64) (n i64))
   (if (fx>= i n) nil
     (let* ((ins (vec-ref iv i)) (as (xa-air-inst-args ins)) (ds (xa-air-inst-dsts ins)))
       (if (and (equal (xa-air-opt-licm-opstr (xa-air-inst-op ins)) "call.rt") (pairp ds) (null (cdr ds)) (fx= (xa-list-len as) 4)
-               (eq (xa-air-v-op-tag (car as)) 'imm-sym) (eq (xa-air-v-op-tag (nth 1 as)) 'var)
+               (eq (xa-air-v-op-tag (car as)) 'imm-sym) (eq (xa-air-v-op-tag (nth 1 as)) 'var) (eq (xa-air-v-op-tag (nth 2 as)) 'var)
                (let ((rn (str (xa-air-v-op-arg1 (car as))))) (or (equal rn "rt_fbip_i64_vec_set") (equal rn "rt_b_i64_vec_set"))))
-        (cons (xa-air-v-dst-name (car ds)) (xa-air-v-op-arg1 (nth 1 as)))
+        (list (xa-air-v-dst-name (car ds)) (xa-air-v-op-arg1 (nth 1 as)) (xa-air-v-op-arg1 (nth 2 as)))
         (xa-air-r2u64-vset-call iv (fx+ i 1) n)))))
 ;; Pairs fast/slow selects position-wise (equal canonical arms) into `sp` (fast dst -> slow dst), or nil.
 (def- xa-air-r2u64-pair-sels (fs ss sp)
@@ -2891,7 +2894,7 @@
     (or (equal f s)
         (and (not (null fv)) (not (null sv))
              (or (and (not (null fc)) (equal fv fc) (equal sv sc)) (and (has sp fv) (equal (get sp fv) sv))
-                 (and (not (null vs)) (equal sv (car vs)) (equal fv (cdr vs))))))))
+                 (and (not (null vs)) (equal sv (car vs)) (equal fv (nth 1 vs))))))))
 ;; Edge args equal across arms; a slow `(i 0)` may feed a `pwf_` writable-flag param (a conservative flag).
 (def- xa-air-r2u64-eargs-eq (fa sa ps fc sc sp vs hc-m)
   (cond ((and (null fa) (null sa)) t) ((or (null fa) (null sa)) nil)
@@ -2912,23 +2915,25 @@
          (xa-air-r2u64-tm-eq (cdr fo) (cdr so) fc sc sp vs hc-m blkidx blocks))
         (t nil)))
 ;; True when guard arms `fb` (fast compare `fc` / store of `stv`) and `sb` (runtime slow path) reach the same
-;; continuation once the compare/store is exact, so the guard may fold to `jump fb` (path-specialized arms, e.g. a
-;; GVN-folded `fixnump`, keep the guard).
-(def- xa-air-r2u64-arms-eq-p ((blocks vec) blkidx (fb i64) (sb i64) fc stv hc-m)
+;; continuation once the compare/store is exact, so the guard may fold to `jump fb` (path-specialized arms keep guard).
+(def- xa-air-r2u64-arms-eq-p ((blocks vec) blkidx (fb i64) (sb i64) fc stv def-m vb-m hc-m)
   (let* ((fbk (vec-ref blocks fb)) (sbk (vec-ref blocks sb)) (fiv (xa-air-blk-insts fbk)) (siv (xa-air-blk-insts sbk))
          (sc (xa-air-r2u64-slow-bool siv 0 (vec-len siv) nil nil)) (vs (if (null stv) nil (xa-air-r2u64-vset-call siv 0 (vec-len siv))))
-         (fs (xa-air-r2u64-arm-sels fiv 0 (vec-len fiv) fc stv hc-m nil)) (ss (xa-air-r2u64-arm-sels siv 0 (vec-len siv) sc nil hc-m nil))
+         (fm (if (null stv) 0 2)) (sm (if (null stv) 1 3))
+         (fs (xa-air-r2u64-arm-sels fiv 0 (vec-len fiv) fc stv fm nil hc-m nil))
+         (ss (xa-air-r2u64-arm-sels siv 0 (vec-len siv) sc nil sm nil hc-m nil))
          (ft (xa-air-blk-term fbk)) (st (xa-air-blk-term sbk))
          (sp (if (or (eq fs 'bad) (eq ss 'bad)) nil (xa-air-r2u64-pair-sels fs ss (map)))))
     (and (not (null sp)) (not (null ft)) (not (null st)) (equal (str (xa-air-term-op ft)) (str (xa-air-term-op st)))
-         (or (null fc) (not (null sc))) (or (null stv) (not (null vs)))
+         (or (null fc) (not (null sc)))
+         (or (null stv) (and (not (null vs)) (xa-air-r2u64-store-match-p fiv 0 (vec-len fiv) stv (nth 1 vs) (nth 2 vs) def-m vb-m hc-m)))
          (xa-air-r2u64-tm-eq (xa-air-term-args ft) (xa-air-term-args st) fc sc sp vs hc-m blkidx blocks))))
 ;; Guard blocks whose arms are equivalent: `b -> fb name` over `m` entries (`iset` 1 = vec-set entries).
-(def xa-air-r2u64-eqb (ks m (iset i64) (blocks vec) blkidx hc-m acc)
+(def xa-air-r2u64-eqb (ks m (iset i64) (blocks vec) blkidx def-m vb-m hc-m acc)
   (if (null ks) acc
     (let* ((e (get m (car ks))) (bo (if (fx= iset 1) 2 9)) (b (nth bo e)) (fb (nth (fx+ bo 1) e)) (sb (nth (fx+ bo 2) e))
-           (ok (xa-air-r2u64-arms-eq-p blocks blkidx fb sb (if (fx= iset 1) nil (nth 6 e)) (if (fx= iset 1) (nth 1 e) nil) hc-m)))
-      (xa-air-r2u64-eqb (cdr ks) m iset blocks blkidx hc-m (if ok (put acc b (str (xa-air-blk-name (vec-ref blocks fb)))) acc)))))
+           (ok (xa-air-r2u64-arms-eq-p blocks blkidx fb sb (if (fx= iset 1) nil (nth 6 e)) (if (fx= iset 1) (nth 1 e) nil) def-m vb-m hc-m)))
+      (xa-air-r2u64-eqb (cdr ks) m iset blocks blkidx def-m vb-m hc-m (if ok (put acc b (str (xa-air-blk-name (vec-ref blocks fb)))) acc)))))
 ;; True when generic-compare operand `v` is a raw web member or a proven fixnum.
 (def- xa-air-r2u64-fxop-p (v rmap valtbl hc-m)
   (and (not (null v)) (not (pairp v)) (or (has rmap v) (xa-air-r2u64-val-fix-p (list 'var v) valtbl hc-m))))

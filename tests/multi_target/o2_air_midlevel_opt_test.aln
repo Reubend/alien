@@ -140,6 +140,60 @@
     "  (let ((r (xa-try f)))\n"
     "    (if (eq (vec-ref r 0) 'ok) (cat \"OK:\" (str (vec-ref r 1))) \"ERR\")))\n"))
 
+;; Corpus part 2b: raw-i64 unboxing soundness regressions (multi-edge switch joins, dual i64-vec-set, fixnump cmp/set, u64 mix).
+(def- src-part2b () -> str
+  (cat
+    "(def r2u64-sw-i32 ((a i32-vec) (b i32-vec) (dst !i32-vec) (i i64) (n i64)) -> !i32-vec\n"
+    "  (if (fx>= i n) dst\n"
+    "    (let* ((x (i32-vec-ref a i))\n"
+    "           (y (i32-vec-ref b i))\n"
+    "           (v (case (fxand i 7) ((0 1) x) ((2 3) y) ((4 5) (fx+ x 0)) (else 100))))\n"
+    "      (r2u64-sw-i32 a b (i32-vec-set dst i (if (fx< v 0) 0 v)) (fx+ i 1) n))))\n"
+    "(def r2u64-sw-live ((a i32-vec) (b i32-vec) (u u8-vec) (dst !i32-vec) (i i64) (n i64)) -> !i32-vec\n"
+    "  (if (fx>= i n) dst\n"
+    "    (let* ((x (i32-vec-ref a i))\n"
+    "           (y (i32-vec-ref b i))\n"
+    "           (z (u8-vec-ref u i))\n"
+    "           (v (case (fxand i 7) ((0 1) x) ((2 3) y) ((4 5) z) (else (if (fx< x y) x y)))))\n"
+    "      (r2u64-sw-live a b u (i32-vec-set dst i (if (fx< v 0) (fx- 0 (fxand v 1023)) v)) (fx+ i 1) n))))\n"
+    "(def r2u64-sw-i64 ((a i64-vec) (b i64-vec) (dst !i64-vec) (i i64) (n i64)) -> !i64-vec\n"
+    "  (if (fx>= i n) dst\n"
+    "    (let* ((x (i64-vec-ref a i))\n"
+    "           (y (i64-vec-ref b i))\n"
+    "           (x1 (if (fx< x 0) x x))\n"
+    "           (y1 (if (fx< y 0) y y))\n"
+    "           (v (case (fxand i 7) ((0 1) x1) ((2 3) y1) ((4 5) 42) (else -7))))\n"
+    "      (r2u64-sw-i64 a b (i64-vec-set dst i (if (fx< v 0) 0 v)) (fx+ i 1) n))))\n"
+    "(def r2u64-dbl-set ((src i64-vec) (dst !i64-vec) (i i64) (n i64)) -> !i64-vec\n"
+    "  (if (fx>= i n) dst\n"
+    "    (let* ((x (i64-vec-ref src i))\n"
+    "           (off (if (< x 0) 0 1))\n"
+    "           ((d1 !i64-vec) (i64-vec-set dst i x))\n"
+    "           ((d2 !i64-vec) (i64-vec-set d1 (fx+ i (fx+ n off)) x)))\n"
+    "      (r2u64-dbl-set src d2 (fx+ i 1) n))))\n"
+    "(def r2u64-fxp-mix ((src i64-vec) (dst !i64-vec) (i i64) (n i64) (acc i64)) -> i64\n"
+    "  (if (fx>= i n) (fx+ acc (fxand (i64-vec-ref dst 1) 1023))\n"
+    "    (let* ((x (i64-vec-ref src i))\n"
+    "           (u (u64 (i64-vec-ref src i)))\n"
+    "           (c (if (fixnump x) (if (fx< x 0) 1 2) (if (< x 9223372036854775807) 3 4)))\n"
+    "           ((d1 !i64-vec) (if (fixnump x) (i64-vec-set dst i x) (i64-vec-set dst (fx+ i 1) x))))\n"
+    "      (r2u64-fxp-mix src d1 (fx+ i 1) n (fx+ (fx* (fxand acc 65535) 5) (fx+ c (if (u64= u (u64 0)) 0 1)))))))\n"
+    "(def- check-r2u64-unbox () -> str\n"
+    "  (let* ((a32 (i32-vec-set (i32-vec-set (i32-vec-set (i32-vec-make 16 10) 0 -5) 1 20) 2 30))\n"
+    "         (b32 (i32-vec-set (i32-vec-set (i32-vec-set (i32-vec-make 16 40) 0 50) 1 -60) 2 70))\n"
+    "         (u8v (u8-vec-set (u8-vec-set (u8-vec-make 16 88) 4 123) 5 201))\n"
+    "         (r1 (r2u64-sw-i32 a32 b32 (i32-vec-make 16 0) 0 16))\n"
+    "         (r2 (r2u64-sw-live a32 b32 u8v (i32-vec-make 16 0) 0 16))\n"
+    "         (a64 (i64-vec-set (i64-vec-set (i64-vec-set (i64-vec-make 16 11) 0 -5) 1 22) 2 33))\n"
+    "         (b64 (i64-vec-set (i64-vec-set (i64-vec-set (i64-vec-make 16 44) 0 55) 1 -66) 2 77))\n"
+    "         (r3 (r2u64-sw-i64 a64 b64 (i64-vec-make 16 0) 0 16))\n"
+    "         (esrc (i64-vec-set (i64-vec-set (i64-vec-set (i64-vec-set (i64-vec-make 16 42) 0 1152921504606846976) 1 -98765) 2 9223372036854775807) 3 -9223372036854775808))\n"
+    "         (r4 (r2u64-dbl-set esrc (i64-vec-make 40 99) 0 16))\n"
+    "         (r5 (r2u64-fxp-mix esrc (i64-vec-make 20 7) 0 16 0)))\n"
+    "    (cat (str (i32-vec-ref r1 2)) \",\" (str (i32-vec-ref r1 3)) \",\" (str (i32-vec-ref r2 2)) \",\" (str (i32-vec-ref r2 4))\n"
+    "         \",\" (str (i64-vec-ref r3 0)) \",\" (str (i64-vec-ref r3 1)) \",\" (str (i64-vec-ref r3 2))\n"
+    "         \",\" (str (i64-vec-ref r4 0)) \",\" (str (i64-vec-ref r4 17)) \",\" (str (i64-vec-ref r4 19)) \",\" (str r5))))\n"))
+
 ;; Corpus part 3: pure deterministic driver for x86-64/AArch64/Wasm32/air-eval/eval.
 (def- src-core () -> str
   (cat
@@ -156,13 +210,14 @@
     "         (iv (i32-vec-set (i32-vec-set (i32-vec-set (i32-vec-make 3 0) 0 -1) 1 -2147483648) 2 2147483647))\n"
     "         (redge (fx+ (shl-edge-arith iv 0) (shl-edge-arith iv 1)))\n"
     "         (rml (fx+ (multi-lut-loop s16 t32 t128 0 32 0) (multi-lut-loop s16 \"x\" \"y\" 0 0 17)))\n"
+    "         (ru64 (check-r2u64-unbox))\n"
     "         (req (check-ipa-eq 1.25 2.5)))\n"
-    "    (cat (str rlut) \"|\" (str rfab) \"|\" (str rptw) \"|\" (str rshl) \"|\" (str redge) \"|\" (str rml) \"|\" (str req))))\n"))
+    "    (cat (str rlut) \"|\" (str rfab) \"|\" (str rptw) \"|\" (str rshl) \"|\" (str redge) \"|\" (str rml) \"|\" ru64 \"|\" (str req))))\n"))
 
 ;; Full source including pinned trap checks (0-trip no-trap vs OOB trap parity).
 (def- full-src () -> str
   (cat
-    (src-part1) (src-part2) (src-core)
+    (src-part1) (src-part2) (src-part2b) (src-core)
     "(def run-all () -> i64 (!io !try)\n"
     "  (let* ((base (run-air))\n"
     "         (ceq (check-ipa-const-eq))\n"
@@ -176,7 +231,7 @@
 
 ;; Pure source for Wasm32, alien-eval, and alien-air-eval.
 (def- pure-src () -> str
-  (cat (src-part1) (src-part2) (src-core) "(def run-w () -> i64 !io (print (run-air)) 0)\n(run-w)\n"))
+  (cat (src-part1) (src-part2) (src-part2b) (src-core) "(def run-w () -> i64 !io (print (run-air)) 0)\n(run-w)\n"))
 
 ;; Runs a command and returns `(ok . trimmed-stdout)`.
 (def- run-bin ((cmd (list str))) -> (pair bool str) !exec
