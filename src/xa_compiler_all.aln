@@ -224841,7 +224841,7 @@ RH U2 ^ !RH0 xA8w
                  nil)))
     (if (not (null coal))
       (let* ((r (cadr (car r1)))
-             (acc0 (if (and (pairp acc) (fx= (car (car acc)) 163) (fx= (cadr (car acc)) d) (fx= (nth 2 (car acc)) d))
+             (acc0 (if (and (not (fx= d s)) (pairp acc) (fx= (car (car acc)) 163) (fx= (cadr (car acc)) d) (fx= (nth 2 (car acc)) d))
                      (cdr acc) acc))
              (acc1 (if (fx= r s) acc0 (cons (list 163 r r) acc0)))
              (cm1 (if (null copy-m) nil (xa-be-x64-peep-al-del-copy r (xa-be-x64-peep-al-del-copy d copy-m nil) nil)))
@@ -225828,14 +225828,11 @@ RH U2 ^ !RH0 xA8w
     ((xa-be-x64-xmm-free-p fr 15) (list "xmm15"))
     (t (list nil))))
 
-;; Resolves the x86-64 parallel copy `pairs` of a call, entry, result or syscall setup with the frame facts of `fr`, so
-;; its cycles break through registers instead of frame scratch slots (xa-air-ra-resolve-parcopy-fp).
+;; Resolve x86-64 parallel-copy `pairs` using `fr`'s register scratch facts so cycles avoid frame scratch slots.
 (def xa-be-x64-resolve-parcopy-fr (pairs fr)
   (xa-air-ra-resolve-parcopy-fp pairs "r11" (xa-be-x64-parcopy-fpo fr)))
 
-;;; ============================================================================
 ;;; 8b. Extended Post-Liveness Peepholes & Framed Spill Promotion
-;;; ============================================================================
 
 ;; Count all references (branches, jumps, calls, RIP-relative loads/stores, jump-table `.quad`) to each label.
 (def- xa-be-x64-ext-lbl-refs (xs m)
@@ -226451,7 +226448,9 @@ RH U2 ^ !RH0 xA8w
                   ((and (or (fx= xr 3) (fx= xr 12) (fx= xr 13) (fx= xr 14) (fx= xr 15))
                         (xa-be-x64-sp-x-clean-p v n lbl-m sidx off xr (list (cons (fx+ sidx 1) 0)) (map)))
                    (list 'remat sidx base-r xr disp))
-                  ((fx>= (nth 3 st) 2) (list 'fold sidx base-r xr disp))
+                  ((and (fx>= (nth 3 st) 2)
+                        (xa-be-x64-sp-x-clean-p v n lbl-m sidx off base-r (list (cons (fx+ sidx 1) 0)) (map)))
+                   (list 'fold sidx base-r xr disp))
                   (t nil))))))))))
 
 ;; Build a short tail list of up to 40 instructions from `v` starting at `i` for dead-register/flag checks.
@@ -226856,9 +226855,7 @@ RH U2 ^ !RH0 xA8w
     ((and (fx= (car (car xs)) 0) (equal (nth 1 (car xs)) lbl)) t)
     (t (xa-be-x64-sp-lbl-ahead-p lbl (cdr xs)))))
 
-;; Thread a fast-path diamond branch `(1 d1 A) (24 d1 B) (31 d1 M) (3 5 off B) (10 d1 K) (5 "l" L_join)` past
-;; `L_join`'s identical re-test `(0 L_join) (1 d2 A) (2 tmp 5 off) (24 d2 tmp) (31 d2 M) (10 d2 K) (5 "ge" L_full)`
-;; directly to a fresh label right after `(5 "ge" L_full)` when `d2`, `tmp`, and flags die afterward.
+;; Thread a fast-path diamond branch past `L_join`'s identical re-test to a fresh label when `d2`, `tmp`, and flags die.
 (def- xa-be-x64-sp-thread-diamond (xs lt-m next-lbl ins-m acc)
   (if (null xs)
     (reverse acc)
@@ -226904,7 +226901,7 @@ RH U2 ^ !RH0 xA8w
                            (xa-be-x64-pp-flags-dead-p after 16))))
              (let ((nlbl next-lbl))
                (xa-be-x64-sp-thread-diamond (cdr (cddr (cddr r1))) lt-m (fx+ next-lbl 1) (put ins-m ljoin nlbl)
-                 (cons (list (car jcc) "l" nlbl)
+                 (cons (list 5 "l" nlbl)
                    (cons (cadr (cddr r1)) (cons (car (cddr r1)) (cons (cadr r1) (cons (car r1) (cons ins acc))))))))
              (xa-be-x64-sp-thread-diamond r1 lt-m next-lbl ins-m (cons ins acc)))))
         (t (xa-be-x64-sp-thread-diamond r1 lt-m next-lbl ins-m (cons ins acc)))))))
@@ -226960,8 +226957,7 @@ RH U2 ^ !RH0 xA8w
              ((not (fx= (fxand (xa-be-x64-crf-ins-cs-mask ins) (fxshl 1 r)) 0)) nil)
              (t (xa-be-x64-sp-reg-dead-bfs v n lbl-m r save-off-m (cons (fx+ i 1) rest) vis1)))))))))
 
-;; Fold `(148 r B X 0 D1) (142 r 0 0) (11 X D2) (163 c c) (148 r X B 0 0) (136 r 0 c)` into `(136 r (D2-D1) c)`
-;; using exact CFG deadness for callee-saved `X`, plus local duplicate `[rbp+off]` reload and `add+lea` folding.
+;; Fold dead-`X` LEA+store+add+LEA+store chains into `(136 r (D2-D1) c)`, plus local duplicate `[rbp+off]` reload and `add+lea` folding.
 ;; Clause (b) requires non-nil `bad-m` (proving zero `rbp`/`rsp` escapes) and `off` absent from `bad-m`.
 (def- xa-be-x64-sp-post-polish (v i n lbl-m lt-m bad-m acc)
   (if (fx>= i n)
@@ -226984,7 +226980,9 @@ RH U2 ^ !RH0 xA8w
                      (or (fx= x 3) (fx= x 12) (fx= x 13) (fx= x 14) (fx= x 15))
                      (xa-be-x64-i32-fits (- (nth 2 addi) d1))
                      (xa-be-x64-sp-reg-dead-bfs v n lbl-m x nil (list (fx+ i 6)) (map))
-                     (xa-be-x64-pp-flags-dead-p (xa-be-x64-sp-vec-tail v (fx+ i 6) n nil) 16))))
+                     (let ((tl (xa-be-x64-sp-vec-tail v (fx+ i 6) n nil)))
+                       (and (or (equal (nth 2 addi) d1) (xa-be-x64-pp-overwrites-soon-p r tl lt-m 32))
+                            (xa-be-x64-pp-flags-dead-p tl 16))))))
          (let* ((r (cadr ins)) (d1 (nth 5 ins)) (st1 (vec-ref v (fx+ i 1)))
                 (d2 (nth 2 (vec-ref v (fx+ i 2)))) (zro (vec-ref v (fx+ i 3))))
            (xa-be-x64-sp-post-polish v (fx+ i 6) n lbl-m lt-m bad-m
@@ -237167,40 +237165,41 @@ RH U2 ^ !RH0 xA8w
     (t (xa-be-x64-pp-lbl-tails (cdr xs) m))))
 
 ;; Post-liveness `tzcnt` coalescing: `(189 d s) (1 r d) ...` -> `(189 r s) ...` once `p2` drops dead shift copies.
-(def- xa-be-x64-pp-tzcnt-coal (d s r rest (fuel i64) acc)
+(def- xa-be-x64-pp-tzcnt-coal (d s r rest (fuel i64) single-ret-p acc)
   (if (or (null rest) (fx<= fuel 0))
     nil
     (let* ((ins (car rest)) (op (car ins)))
       (cond
         ((and (fx= op 21) (not (fx= d 0)) (not (fx= d 3)) (not (fx= d 4)) (not (fx= d 5))
-              (not (fx= d 12)) (not (fx= d 13)) (not (fx= d 14)) (not (fx= d 15)))
+              (not (fx= d 12)) (not (fx= d 13)) (not (fx= d 14)) (not (fx= d 15))
+              (or single-ret-p (and (not (fx= d 1)) (not (fx= d 2)) (not (fx= d 8)))))
          (xa-rev-prepend (cons ins acc) (cdr rest)))
         ((and (fx= op 4) (not (fx= (cadr ins) r)))
          (if (fx= (cadr ins) d)
            (xa-rev-prepend acc rest)
-           (xa-be-x64-pp-tzcnt-coal d s r (cdr rest) (fx- fuel 1) (cons ins acc))))
+           (xa-be-x64-pp-tzcnt-coal d s r (cdr rest) (fx- fuel 1) single-ret-p (cons ins acc))))
         ((and (or (fx= op 34) (fx= op 35) (fx= op 36))
               (not (fx= (cadr ins) r)) (not (fx= (cadr ins) d)))
-         (xa-be-x64-pp-tzcnt-coal d s r (cdr rest) (fx- fuel 1) (cons ins acc)))
+         (xa-be-x64-pp-tzcnt-coal d s r (cdr rest) (fx- fuel 1) single-ret-p (cons ins acc)))
         ;; Shift-by-CL (57/58/67) implicitly reads rcx (reg 1); forbid both d==1 and r==1 in the coalescing window.
         ((and (or (fx= op 57) (fx= op 58) (fx= op 67))
               (not (fx= d 1)) (not (fx= r 1)) (not (fx= (cadr ins) r)) (not (fx= (cadr ins) d)))
-         (xa-be-x64-pp-tzcnt-coal d s r (cdr rest) (fx- fuel 1) (cons ins acc)))
+         (xa-be-x64-pp-tzcnt-coal d s r (cdr rest) (fx- fuel 1) single-ret-p (cons ins acc)))
         ((and (or (fx= op 23) (fx= op 24) (fx= op 25) (fx= op 26) (fx= op 27))
               (not (fx= (cadr ins) r)) (not (fx= (cadr ins) d)))
          (let ((s2 (if (fx= (nth 2 ins) d) r (nth 2 ins))))
-           (xa-be-x64-pp-tzcnt-coal d s r (cdr rest) (fx- fuel 1) (cons (list op (cadr ins) s2) acc))))
+           (xa-be-x64-pp-tzcnt-coal d s r (cdr rest) (fx- fuel 1) single-ret-p (cons (list op (cadr ins) s2) acc))))
         ((and (or (fx= op 188) (fx= op 45)) (not (fx= (nth 1 ins) d)) (not (fx= (nth 2 ins) d)))
          (let* ((sv (if (fx= (nth 3 ins) d) r (nth 3 ins)))
                 (nins (if (pairp (cdr (cdr (cdr (cdr ins)))))
                         (list op (nth 1 ins) (nth 2 ins) sv (nth 4 ins))
                         (list op (nth 1 ins) (nth 2 ins) sv))))
-           (xa-be-x64-pp-tzcnt-coal d s r (cdr rest) (fx- fuel 1) (cons nins acc))))
+           (xa-be-x64-pp-tzcnt-coal d s r (cdr rest) (fx- fuel 1) single-ret-p (cons nins acc))))
         ((and (fx= op 148) (not (fx= (cadr ins) r)) (not (fx= (cadr ins) d)))
          (let ((b (if (fx= (nth 2 ins) d) r (nth 2 ins)))
                (ix (if (fx= (nth 3 ins) d) r (nth 3 ins))))
            (if (fx= ix 4) nil
-             (xa-be-x64-pp-tzcnt-coal d s r (cdr rest) (fx- fuel 1)
+             (xa-be-x64-pp-tzcnt-coal d s r (cdr rest) (fx- fuel 1) single-ret-p
                (cons (list 148 (cadr ins) b ix (nth 4 ins) (nth 5 ins)) acc)))))
         (t nil)))))
 
@@ -237326,10 +237325,10 @@ RH U2 ^ !RH0 xA8w
               (let ((r (cadr (car r1))) (d (cadr ins)))
                 (and (not (fx= r d)) (not (fx= r 4)) (not (fx= r 5)))))
          (let* ((d (cadr ins)) (s (nth 2 ins)) (r (cadr (car r1)))
-                (coal (xa-be-x64-pp-tzcnt-coal d s r (cdr r1) 12 nil)))
+                (coal (xa-be-x64-pp-tzcnt-coal d s r (cdr r1) 12 single-ret-p nil)))
            (if (null coal)
              (xa-be-x64-pp-raw-loop r1 lt-m align32-p single-ret-p (cons ins acc))
-             (let* ((acc0 (if (and (pairp acc) (fx= (car (car acc)) 163) (fx= (cadr (car acc)) d) (fx= (nth 2 (car acc)) d))
+             (let* ((acc0 (if (and (not (fx= d s)) (pairp acc) (fx= (car (car acc)) 163) (fx= (cadr (car acc)) d) (fx= (nth 2 (car acc)) d))
                             (cdr acc) acc))
                     (acc1 (if (fx= r s) acc0 (cons (list 163 r r) acc0))))
                (xa-be-x64-pp-raw-loop coal lt-m align32-p single-ret-p (cons (list 189 r s) acc1))))))
@@ -271564,7 +271563,8 @@ RH U2 ^ !RH0 xA8w
        (xa-be-a64-peep-run-r6 r1 cfg safe-slot-min fpd-env fpd1 copy-m and-m slot-m qsm1 ext-m kt cmp-sig mvclr-p edge-m (cons ins acc))))
     ((v-add v-sub v-mul v-mla v-smin v-smax v-cmeq v-cmgt v-fadd v-fsub v-fmul v-fdiv v-fsqrt v-fmla v-fmls v-fcmeq v-fcmgt v-orr v-and
       v-eor v-bsl v-ushr v-usra v-addv v-sminv v-smaxv v-dup-gpr v-dup-elt)
-     (let ((qsm1 (if (null qslot-m) nil (xa-be-a64-peep-al-del-slot-reg (nth 2 ins) qslot-m nil))))
+     (let* ((vd (if (and (eq op 'v-eor) (numberp (nth 1 ins))) (nth 1 ins) (nth 2 ins)))
+            (qsm1 (if (null qslot-m) nil (xa-be-a64-peep-al-del-slot-reg vd qslot-m nil))))
        (xa-be-a64-peep-run-r6 r1 cfg safe-slot-min fpd-env fpd1 copy-m and-m slot-m qsm1 ext-m kt cmp-sig mvclr-p edge-m (cons ins acc))))
     ((ldp-d-off ldp-q-off)
      (let* ((qsm0 (if (null qslot-m) nil (xa-be-a64-peep-al-del-slot-reg (nth 1 ins) qslot-m nil)))
