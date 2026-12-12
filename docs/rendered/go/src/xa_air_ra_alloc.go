@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 262 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 263 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -5165,8 +5165,23 @@ func xaAirRaRematImmP(a any, tname any) any {
 	}
 }
 
+// True when adjacent x86-64 AIR-L instructions `ins` and `ins2` form a fusible `l.mul`+`l.umulh`/`l.mulh` pair.
+// local
+func xaAirRaRematMulPairP(op any, args any, ins2 any) any {
+	op2 := alStr(xaAirInstOp(ins2))
+	a2 := xaAirInstArgs(ins2)
+	return (((alEqual(op, "l.mul") && (alEqual(op2, "l.umulh") || alEqual(op2, "l.mulh"))) ||
+			((alEqual(op, "l.umulh") || alEqual(op, "l.mulh")) && alEqual(op2, "l.mul"))) &&
+		pairp(args) &&
+		pairp(alTail(args)) &&
+		pairp(a2) &&
+		pairp(alTail(a2)) &&
+		((alEqual(alHead(args), alHead(a2)) && alEqual(nth(1, args), nth(1, a2))) ||
+			(alEqual(alHead(args), nth(1, a2)) && alEqual(nth(1, args), alHead(a2)))))
+}
+
 // Scans one block for rematerializable constant definitions (`name -> inst`) and for names that must stay
-// unsplit (referenced by a fact or by the pinned `h.refine`, which must open its block, or defined more than once).
+// unsplit (referenced by a fact, pinned `h.refine`, fusible x86-64 `l.mul`+`l.umulh`/`l.mulh` pair, or defined twice).
 func xaAirRaRematScanInsts(insts any, i int64, n int64, tname any, defs any, bad any) any {
 	if (i >= n) {
 		return []any{defs, bad}
@@ -5175,7 +5190,22 @@ func xaAirRaRematScanInsts(insts any, i int64, n int64, tname any, defs any, bad
 		op := alStr(xaAirInstOp(ins))
 		dsts := xaAirInstDsts(ins)
 		args := xaAirInstArgs(ins)
-		pinned := alEqual(op, "h.refine")
+		pinned := alOr(
+			alEqual(op, "h.refine"),
+			func() any {
+				return alAnd(
+					alEqual(tname, "x86-64"),
+					func() any {
+						return alAnd(
+							(alWrap((i + 1)) < n),
+							func() any {
+								return xaAirRaRematMulPairP(op, args, alVecRef(insts, alWrap((i + 1))))
+							},
+						)
+					},
+				)
+			},
+		)
 		bad1 := xaAirRaRematMarkBad(
 			xaAirRaRematFactVars(xaAirInstFacts(ins), nil),
 			func() any { if alTruthy(pinned) { return xaAirRaRematArgVars(args, nil) }; return nil }(),
@@ -5504,8 +5534,8 @@ func xaAirRaRematBlks(blocks any, b int64, nb int64, split any, defs any, valtbl
 }
 
 // Rematerialization rewrite of AIR-L function `air-fn` after allocation `ra-res` of its MIR `mfn` on `target`:
-// returns the split function when some spilled vreg is a rematerializable constant (within the retry cost bound
-// xa-air-ra-remat-vregs-per-slot), else nil.
+// returns the split function when spilled remat constants (or x86-64 split-reg `(l.val.bits fix)` copies in
+// `i64`-spilling arena-free loops) fit the retry cost bound xa-air-ra-remat-vregs-per-slot, else nil.
 func xaAirRaRematFn(airFn any, mfn any, raRes any, target any) any {
 	vregs := alVecRef(mfn, 2)
 	locMap := xaAirRaResLocMap(raRes)
@@ -5514,9 +5544,31 @@ func xaAirRaRematFn(airFn any, mfn any, raRes any, target any) any {
 	} else {
 		blocks := xaAirFnBlocks(airFn)
 		nb := alLen(blocks)
-		sc := xaAirRaRematScanBlks(blocks, 0, nb, xaAirRaTgtName(target), map[any]any{}, map[any]any{})
+		tname := xaAirRaTgtName(target)
+		sc := xaAirRaRematScanBlks(blocks, 0, nb, tname, map[any]any{}, map[any]any{})
 		split0 := func() any { if (alLen(nth(0, sc)) == 0) { return map[any]any{} }; return xaAirRaRematSpilled(vregs, 0, alLen(vregs), locMap, nth(0, sc), nth(1, sc), map[any]any{}) }()
-		split := func() any { if (alLen(split0) == 0) { return split0 }; return xaAirRaRematFilterI64(blocks, nb, nth(0, sc), split0) }()
+		bi0 := xaAirFnBlkidx(airFn)
+		bmap := func() any { if (mapp(bi0) && (alLen(bi0) == nb)) { return bi0 }; return xaAirRaBridgeBlkMapLoop(blocks, 0, nb, map[any]any{}) }()
+		hasLoop := xaAirOptLicmHasRetreatP(blocks, 0, nb, bmap)
+		aug := func() any {
+			if (alEqual(tname, "x86-64") && alTruthy(hasLoop)) {
+				return xaAirRaRematVbX64(
+					blocks,
+					nb,
+					xaAirFnValtbl(airFn),
+					vregs,
+					locMap,
+					nth(0, sc),
+					nth(1, sc),
+					split0,
+				)
+			} else {
+				return alCons(nth(0, sc), split0)
+			}
+		}()
+		defs := alHead(aug)
+		split1 := alTail(aug)
+		split := func() any { if (alLen(split1) == 0) { return split1 }; return xaAirRaRematFilterI64(blocks, nb, defs, split1) }()
 		ns := alLen(split)
 		nv := alLen(vregs)
 		capOk := alAnd(
@@ -5525,21 +5577,7 @@ func xaAirRaRematFn(airFn any, mfn any, raRes any, target any) any {
 				return alOr(
 					(nv <= alWrap((xaAirRaRematVregsPerSlot() * ns))),
 					func() any {
-						return alAnd(
-							(nv <= 2048),
-							func() any {
-								return alAnd(
-									(nv <= alWrap((1024 * ns))),
-									func() any {
-										return func() any {
-											bi0 := xaAirFnBlkidx(airFn)
-											bmap := func() any { if (mapp(bi0) && (alLen(bi0) == nb)) { return bi0 }; return xaAirRaBridgeBlkMapLoop(blocks, 0, nb, map[any]any{}) }()
-											return xaAirOptLicmHasRetreatP(blocks, 0, nb, bmap)
-										}()
-									},
-								)
-							},
-						)
+						return alAnd(hasLoop, func() any { return ((nv <= 2048) && (nv <= alWrap((1024 * ns)))) })
 					},
 				)
 			},
@@ -5549,15 +5587,13 @@ func xaAirRaRematFn(airFn any, mfn any, raRes any, target any) any {
 		} else {
 			return xaAirOptRebuildFn(
 				airFn,
-				xaAirRaRematBlks(blocks, 0, nb, split, nth(0, sc), xaAirFnValtbl(airFn), map[any]any{}, nil),
+				xaAirRaRematBlks(blocks, 0, nb, split, defs, xaAirFnValtbl(airFn), map[any]any{}, nil),
 			)
 		}
 	}
 }
 
-// Cost bound of the spill-driven retry, which re-runs MIR construction and allocation: it runs only while the
-// function has at most this many vregs per rematerializable spilled constant (large functions with one stray
-// constant spill keep their slot instead of doubling their allocation time).
+// Cost bound of the spill-driven retry (max vregs per remat slot so large single-spill functions skip doubling RA time).
 func xaAirRaRematVregsPerSlot() int64 {
 	return 48
 }

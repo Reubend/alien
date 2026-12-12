@@ -83,6 +83,21 @@
     "  (if (fx<= n 0)\n"
     "    (list (str a) (str b) (str c) (str (fx+ a (fx+ b c))))\n"
     "    (short-exit-alloc (fx- n 1) (fx+ a b) (fxxor b c) (fx+ c n))))\n"
+    "(def- mul128-u64-kernel ((i i64) (n i64) (a int) (b int) (lo int) (hi int)) -> int\n"
+    "  (if (fx>= i n)\n"
+    "    (u64-xor lo hi)\n"
+    "    (let* ((plo (u64* a b))\n"
+    "           (phi (u64-mulhi a b))\n"
+    "           (nlo (u64+ lo plo)))\n"
+    "      (->> plo\n"
+    "        (u64-add-carry lo)\n"
+    "        (u64+ (u64+ hi phi))\n"
+    "        (mul128-u64-kernel (fx+ i 1) n (u64+ a 11400714819323198485) (u64-xor b 13787848793156543929) nlo)))))\n"
+    "(def- arena-fix-bits-loop ((i i64) (n i64) (a i64) (b i64) (c i64) (d i64) (e i64) (f i64)) -> i64\n"
+    "  (if (fx>= i n)\n"
+    "    (fx+ a (fx+ b (fx+ c (fx+ d (fx+ e f)))))\n"
+    "    (let ((x (with-arena (fx+ (len (list i a b)) (fxand i 7)))))\n"
+    "      (arena-fix-bits-loop (fx+ i 1) n (fx+ a x) (fxxor b i) (fx+ c (fx* x 3)) (fx- d b) (fx+ e c) (fxxor f x)))))\n"
     "(def- run-all () -> str\n"
     "  (let* ((v (fill-i32 (i32-vec-make 64 0) 0 64))\n"
     "         (ls (four-lane-mix v 0 64 11 23 37 53))\n"
@@ -90,8 +105,10 @@
     "         (r2 (hot-cold-join v 0 64 0 7))\n"
     "         (r3 (swar-shift-gc nil 160 3))\n"
     "         (r4 (csp-vec-loop \"abcdefgh\" (vec 1 2 3) 40 nil))\n"
-    "         (r5 (short-exit-alloc 4 3 5 7)))\n"
-    "    (cat (str r1) (cat \"|\" (cat (str r2) (cat \"|\" (cat (str r3) (cat \"|\" (cat (str r4) (cat \"|\" (str r5)))))))))))\n"
+    "         (r5 (short-exit-alloc 4 3 5 7))\n"
+    "         (r6 (mul128-u64-kernel 0 1000 (u64 1) (u64 2) (u64 0) (u64 0)))\n"
+    "         (r7 (arena-fix-bits-loop 0 80 1 2 3 4 5 6)))\n"
+    "    (cat (str r1) (cat \"|\" (cat (str r2) (cat \"|\" (cat (str r3) (cat \"|\" (cat (str r4) (cat \"|\" (cat (str r5) (cat \"|\" (cat (str r6) (cat \"|\" (str r7)))))))))))))))\n"
     "(def main () -> str (run-all))\n"))
 
 ;; Direct compiler RA unit tests verifying hot-end range clamping, i64 remat gating, equal-start priority,
@@ -157,6 +174,81 @@
                                            (s/contains (at ls 1) "(\"csp-vec-loop\" (x64 0 10 0 0 3 72 1020) (a64 0 0 0 0 0 80 0))"))
                                       "RA-stats: four-lane-mix (a64 0 loop-movs/spills), hot-cold-join & csp-vec-loop hold" (at ls 1))))))))))
 
+;; Extracts the lines of function `<name>:` from `objdump -d` lines.
+(def- extract-fn-lines ((xs (list str)) (hdr str) (in-p bool) (acc (list str))) -> (list str)
+  (if (null xs)
+    (reverse acc)
+    (let ((ln (car xs)))
+      (cond
+        ((not in-p) (extract-fn-lines (cdr xs) hdr (s/contains ln hdr) acc))
+        ((fx= (len (s/trim ln)) 0) (reverse acc))
+        (t (extract-fn-lines (cdr xs) hdr t (cons ln acc)))))))
+
+;; Returns the exact address prefix `" <addr>:"` from a conditional loop-back branch line (`jl`/`js`/`jb`/`jbe`/`jle`/`jne`), or `""`.
+(def- back-jcc-pfx ((ln str) (ops (list str))) -> str
+  (if (null ops)
+    ""
+    (let ((ps (s/split-str ln (car ops))))
+      (if (fx>= (len ps) 2)
+        (let* ((rhs (s/trim (nth 1 ps)))
+               (toks (s/split-str rhs " ")))
+          (if (and (pairp toks) (fx> (len (car toks)) 0)) (cat " " (cat (car toks) ":")) ""))
+        (back-jcc-pfx ln (cdr ops))))))
+
+;; Walks reversed lines `rev` back to the line containing `pfx`, returning forward loop lines or nil if not found.
+(def- take-back-to-pfx ((rev (list str)) (pfx str) (acc (list str))) -> (list str)
+  (if (null rev)
+    nil
+    (let ((ln (car rev)))
+      (if (s/contains ln pfx)
+        (cons ln acc)
+        (take-back-to-pfx (cdr rev) pfx (cons ln acc))))))
+
+;; Counts lines in `xs` containing substring `sub`.
+(def- count-lines-with ((xs (list str)) (sub str) (acc i64)) -> i64
+  (if (null xs)
+    acc
+    (count-lines-with (cdr xs) sub (if (s/contains (car xs) sub) (fx+ acc 1) acc))))
+
+;; Scans all backward-branch loops in `xs` and returns the loop holding the most `\tmul    ` instructions.
+(def- extract-hot-mul-loop ((xs (list str)) (seen (list str)) (best (list str)) (best-m i64)) -> (list str)
+  (if (null xs)
+    best
+    (let* ((ln (car xs))
+           (seen1 (cons ln seen))
+           (pfx (back-jcc-pfx ln (list "\tjl " "\tjs " "\tjb " "\tjbe " "\tjle " "\tjne ")))
+           (body (if (fx> (len pfx) 0) (take-back-to-pfx seen1 pfx nil) nil))
+           (m (if (pairp body) (count-lines-with body "\tmul    " 0) -1)))
+      (if (and (pairp body) (or (fx> m best-m) (and (fx= m best-m) (null best))))
+        (extract-hot-mul-loop (cdr xs) seen1 body m)
+        (extract-hot-mul-loop (cdr xs) seen1 best best-m)))))
+
+;; Non-vacuous x86-64 disassembly pin for `mul128-u64-kernel`: locates the hot `mul` loop (across `jl`/`js`/`jb`/etc.)
+;; and verifies single-`mul` fusion (0 `imul`), 0 `(%rbp)`/`(%rsp)` stack reloads, and 0 `movabs` inside the loop.
+(def- check-mul128-disasm ((alien str) (comp str) (src-p str) (dir str)) -> i64 (!io !fs-ro !exec)
+  (let ((od (sh/which "objdump"))
+        (um (sh/exec-cmd (list "uname" "-m") "")))
+    (cond
+      ((or (not (stringp od)) (fx= (len od) 0))
+       (progn (print "[SKIP] mul128-u64-kernel disassembly pin: objdump not found") 0))
+      ((not (equal (s/trim (at um 1)) "x86_64"))
+       (progn (print "[SKIP] mul128-u64-kernel disassembly pin: non-x86_64 host") 0))
+      (t
+       (let* ((bg (join-path dir "t_o2g"))
+              (cg (sh/exec-cmd (list alien "--compiler" comp "-O2" "-g" "--verify-ir" "--file" src-p "--bin" bg) ""))
+              (rd (if (fx= (at cg 0) 0) (sh/exec-cmd (list od "-d" bg) "") cg))
+              (fl (if (fx= (at rd 0) 0) (extract-fn-lines (s/split-lines (at rd 1)) "<mul128-u64-kernel>:" nil nil) nil))
+              (lp (extract-hot-mul-loop fl nil nil -1))
+              (n-mul (count-lines-with lp "\tmul    " 0))
+              (n-imul (count-lines-with lp "\timul   " 0))
+              (n-rbp (count-lines-with lp "(%rbp)" 0))
+              (n-rsp (count-lines-with lp "(%rsp)" 0))
+              (n-movabs (count-lines-with lp "movabs" 0))
+              (ok (and (fx= (at cg 0) 0) (fx= (at rd 0) 0) (pairp lp)
+                       (fx> n-mul 0) (fx= n-imul 0) (fx= n-rbp 0) (fx= n-rsp 0) (fx= n-movabs 0))))
+         (ck ok "RA-disasm: mul128-u64-kernel hot loop has fused mul (>0), 0 imul, 0 stack reloads, 0 movabs"
+             (cat "mul=" (cat (str n-mul) (cat " imul=" (cat (str n-imul) (cat " rbp=" (cat (str n-rbp) (cat " rsp=" (cat (str n-rsp) (cat " movabs=" (str n-movabs))))))))))))))))
+
 ;; Direct RA unit tests for fused-b1 zeroing, pwf_ ordering, x86-64 const decay, eviction bounds, and spill reuse.
 (def- check-ra-extra-units ((comp str)) -> i64 (!io !exec)
   (let ((st (sh/exec-cmd (list comp "--call" "xa-air-ra-weight-evict-selftest") ""))
@@ -220,7 +312,8 @@
                                 (ck (fx= (at ia 0) 0) "standalone alien-ir-verify aarch64 --file" (cat (at ia 1) (at ia 2)))))
                          (progn (print (cat "[SKIP] alien-ir-verify: " (cat irv " not found"))) 0))))
            (f3 (fx+ f2 (check-a64 alien comp src-p dir want)))
-           (f4 (fx+ (fx+ f3 (check-ra-units comp alien src-p dir)) (check-ra-extra-units comp))))
+           (f4 (fx+ (fx+ f3 (check-ra-units comp alien src-p dir))
+                    (fx+ (check-ra-extra-units comp) (check-mul128-disasm alien comp src-p dir)))))
       (if own (sh/rm-rf dir) nil)
       (if (fx= f4 0)
         (progn (print "[OK] ra_coalesce_loop_spills_test: ALL PASSED") 0)

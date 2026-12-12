@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 303 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 312 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -4936,8 +4936,10 @@ func xaAirRaRpoAlistMax(al any, child any, depth any, acc any) any {
 	if (al == nil) {
 		return alCons(alCons(child, depth), acc)
 	} else if (alHead(alHead(al)) == child) {
-		nd := func() any { if (depth > alTail(alHead(al))) { return depth }; return alTail(alHead(al)) }()
-		return xaRevPrepend(acc, alCons(alCons(child, nd), alTail(al)))
+		return xaRevPrepend(
+			acc,
+			alCons(alCons(child, func() any { if (depth > alTail(alHead(al))) { return depth }; return alTail(alHead(al)) }()), alTail(al)),
+		)
 	} else {
 		return xaAirRaRpoAlistMax(alTail(al), child, depth, alCons(alHead(al), acc))
 	}
@@ -5460,6 +5462,295 @@ func xaAirRaRematFilterI64(blocks any, nb int64, defs any, split any) any {
 			8,
 			split,
 		)
+	}
+}
+
+// Collects x86-64 root `val` regs (`rm`), GPR-resident `i64` regs (`vloc`), and whether any `i64` spilled (`i64sp`).
+// local
+func xaAirRaRvbLocs(vregs any, i int64, n int64, locMap any, rm any, vloc any, i64sp any) any {
+	if (i >= n) {
+		return []any{rm, vloc, i64sp}
+	} else {
+		vr := alVecRef(vregs, i)
+		rep := alVecRef(vr, 2)
+		nm := alVecRef(vr, 1)
+		loc := alGet(locMap, alVecRef(vr, 0))
+		return xaAirRaRvbLocs(
+			vregs,
+			alWrap((i + 1)),
+			n,
+			locMap,
+			func() any { if (alEqual(rep, "val") && (alEqual(loc, "rbx") || alEqual(loc, "r14") || alEqual(loc, "r15"))) { return alPut(rm, nm, loc) }; return rm }(),
+			func() any { if (alEqual(rep, "i64") && stringp(loc)) { return alPut(vloc, nm, loc) }; return vloc }(),
+			alOr(
+				i64sp,
+				func() any {
+					return alAnd(alEqual(rep, "i64"), func() any { return xaAirRaAnySlotP(loc) })
+				},
+			),
+		)
+	}
+}
+
+// Scans block `b`'s instructions for GPR-resident `(l.val.bits fix_var)` copies, returning nil on arena ops.
+// local
+func xaAirRaRvbScanInsts(insts any, i int64, n int64, b int64, valtbl any, rm any, vloc any, defs any, bad any, vbd any, dup any) any {
+	if (i >= n) {
+		return alCons(vbd, dup)
+	} else {
+		ins := alVecRef(insts, i)
+		op := alStr(xaAirInstOp(ins))
+		if (alEqual(op, "h.arena.enter") || alEqual(op, "h.arena.exit")) {
+			return nil
+		} else {
+			ds := xaAirInstDsts(ins)
+			as := xaAirInstArgs(ins)
+			hit := alAnd(
+				alEqual(op, "l.val.bits"),
+				func() any {
+					return alAnd(
+						pairp(ds),
+						func() any {
+							return alAnd(
+								(alTail(ds) == nil),
+								func() any {
+									return alAnd(
+										alEqual(alStr(nth(1, alHead(ds))), "i64"),
+										func() any {
+											return alAnd(
+												pairp(as),
+												func() any {
+													return alAnd(
+														(alTail(as) == nil),
+														func() any {
+															return alAnd(
+																pairp(alHead(as)),
+																func() any {
+																	return alAnd(
+																		alEq(alHead(alHead(as)), alSym("var")),
+																		func() any {
+																			return func() any {
+																				y := nth(0, alHead(ds))
+																				x := nth(1, alHead(as))
+																				ly := alGet(vloc, y)
+																				rx := alGet(rm, x)
+																				ent := func() any { if (rx == nil) { return nil }; return xaAirVValEntry(x, valtbl) }()
+																				return alAnd(
+																					(!(rx == nil)),
+																					func() any {
+																						return alAnd(
+																							(!(ly == nil)),
+																							func() any {
+																								return alAnd(
+																									(!(alEqual(ly, rx))),
+																									func() any {
+																										return alAnd(
+																											(!(alHas(defs, x))),
+																											func() any {
+																												return alAnd(
+																													(!(alHas(defs, y))),
+																													func() any {
+																														return alAnd(
+																															(!(alHas(bad, y))),
+																															func() any {
+																																return alAnd((!(ent == nil)), func() any { return xaAirVHasFactP(nth(2, ent), "fix") })
+																															},
+																														)
+																													},
+																												)
+																											},
+																										)
+																									},
+																								)
+																							},
+																						)
+																					},
+																				)
+																			}()
+																		},
+																	)
+																},
+															)
+														},
+													)
+												},
+											)
+										},
+									)
+								},
+							)
+						},
+					)
+				},
+			)
+			if (!alTruthy(hit)) {
+				return xaAirRaRvbScanInsts(insts, alWrap((i + 1)), n, b, valtbl, rm, vloc, defs, bad, vbd, dup)
+			} else {
+				y := nth(0, alHead(ds))
+				return xaAirRaRvbScanInsts(
+					insts,
+					alWrap((i + 1)),
+					n,
+					b,
+					valtbl,
+					rm,
+					vloc,
+					defs,
+					bad,
+					func() any {
+						if alHas(dup, y) {
+							return vbd
+						} else if alHas(vbd, y) {
+							return alDel(vbd, y)
+						} else {
+							return alPut(vbd, y, alCons(b, ins))
+						}
+					}(),
+					func() any { if alHas(vbd, y) { return alPut(dup, y, true) }; return dup }(),
+				)
+			}
+		}
+	}
+}
+
+// Scans blocks `b..nb` for GPR-resident `(l.val.bits fix_var)` copies, returning nil if any block uses arenas.
+// local
+func xaAirRaRvbScanBlks(blocks any, b int64, nb int64, valtbl any, rm any, vloc any, defs any, bad any, vbd any, dup any) any {
+	if (b >= nb) {
+		return vbd
+	} else {
+		is := xaAirBlkInsts(alVecRef(blocks, b))
+		r := xaAirRaRvbScanInsts(is, 0, alLen(is), b, valtbl, rm, vloc, defs, bad, vbd, dup)
+		if (r == nil) {
+			return nil
+		} else {
+			return xaAirRaRvbScanBlks(
+				blocks,
+				alWrap((b + 1)),
+				nb,
+				valtbl,
+				rm,
+				vloc,
+				defs,
+				bad,
+				alHead(r),
+				alTail(r),
+			)
+		}
+	}
+}
+
+// Updates `(count . cross-blk-p)` in `uc` for uses in `vns` inside block `b`.
+// local
+func xaAirRaRvbBump(vns any, b int64, vbd any, uc any) any {
+	if (vns == nil) {
+		return uc
+	} else {
+		vn := alHead(vns)
+		return xaAirRaRvbBump(
+			alTail(vns),
+			b,
+			vbd,
+			func() any {
+				if (!(alHas(vbd, vn))) {
+					return uc
+				} else {
+					cur := alGet(uc, vn)
+					xb := (!(b == alHead(alGet(vbd, vn))))
+					return alPut(uc, vn, func() any { if (cur == nil) { return alCons(1, xb) }; return alCons(alWrap((alHead(cur) + 1)), alOr(alTail(cur), func() any { return xb })) }())
+				}
+			}(),
+		)
+	}
+}
+
+// Counts uses and cross-block flag for `vbd` across `insts[i..n)` of block `b`.
+// local
+func xaAirRaRvbCntInsts(insts any, i int64, n int64, b int64, vbd any, uc any) any {
+	if (i >= n) {
+		return uc
+	} else {
+		return xaAirRaRvbCntInsts(
+			insts,
+			alWrap((i + 1)),
+			n,
+			b,
+			vbd,
+			xaAirRaRvbBump(xaAirRaRematAllVars(xaAirInstArgs(alVecRef(insts, i)), nil), b, vbd, uc),
+		)
+	}
+}
+
+// Counts uses and cross-block flag for `vbd` across blocks `b..nb`.
+// local
+func xaAirRaRvbCntBlks(blocks any, b int64, nb int64, vbd any, uc any) any {
+	if (b >= nb) {
+		return uc
+	} else {
+		blk := alVecRef(blocks, b)
+		is := xaAirBlkInsts(blk)
+		tm := xaAirBlkTerm(blk)
+		u1 := xaAirRaRvbCntInsts(is, 0, alLen(is), b, vbd, uc)
+		return xaAirRaRvbCntBlks(
+			blocks,
+			alWrap((b + 1)),
+			nb,
+			vbd,
+			func() any { if (tm == nil) { return u1 }; return xaAirRaRvbBump(xaAirRaRematAllVars(xaAirTermArgs(tm), nil), b, vbd, u1) }(),
+		)
+	}
+}
+
+// Returns the list of cross-block `l.val.bits` candidate names from `ks` with 1..6 uses.
+// local
+func xaAirRaRvbPick(ks any, vbd any, uc any, acc any) any {
+	if (ks == nil) {
+		return acc
+	} else {
+		k := alHead(ks)
+		c := alGet(uc, k)
+		return xaAirRaRvbPick(
+			alTail(ks),
+			vbd,
+			uc,
+			func() any { if ((!(c == nil)) && alTruthy(alTail(c)) && (alHead(c) <= 6)) { return alCons(k, acc) }; return acc }(),
+		)
+	}
+}
+
+// Installs picked `l.val.bits` candidates into `(defs . split)`.
+// local
+func xaAirRaRvbInstall(ks any, vbd any, defs any, split any) any {
+	if (ks == nil) {
+		return alCons(defs, split)
+	} else {
+		k := alHead(ks)
+		return xaAirRaRvbInstall(alTail(ks), vbd, alPut(defs, k, alTail(alGet(vbd, k))), alPut(split, k, true))
+	}
+}
+
+// On x86-64 `i64`-spilling arena-free loops, rematerializes cross-block GPR-resident `(l.val.bits fix_var)` copies
+// whose proven-fixnum `val` lives in a root GPR (`rbx`/`r14`/`r15`), freeing the copy's scratch GPR.
+func xaAirRaRematVbX64(blocks any, nb int64, valtbl any, vregs any, locMap any, defs any, bad any, split0 any) any {
+	ls := xaAirRaRvbLocs(vregs, 0, alLen(vregs), locMap, map[any]any{}, map[any]any{}, nil)
+	rm := nth(0, ls)
+	vloc := nth(1, ls)
+	i64sp := nth(2, ls)
+	if ((!alTruthy(i64sp)) || (alLen(rm) == 0)) {
+		return alCons(defs, split0)
+	} else {
+		vbd := xaAirRaRvbScanBlks(blocks, 0, nb, valtbl, rm, vloc, defs, bad, map[any]any{}, map[any]any{})
+		if ((vbd == nil) || (alLen(vbd) == 0)) {
+			return alCons(defs, split0)
+		} else {
+			uc := xaAirRaRvbCntBlks(blocks, 0, nb, vbd, map[any]any{})
+			picked := xaAirRaRvbPick(mapKeys(vbd), vbd, uc, nil)
+			if (picked == nil) {
+				return alCons(defs, split0)
+			} else {
+				return xaAirRaRvbInstall(picked, vbd, defs, split0)
+			}
+		}
 	}
 }
 

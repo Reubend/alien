@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 303 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 312 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -3604,8 +3604,10 @@ def xa_air_ra_rpo_alist_max(al, child, depth, acc):
     if (al is None):
         return cons(cons(child, depth), acc)
     elif al_num_eq(head(head(al)), child):
-        nd = (depth if (depth > tail(head(al))) else tail(head(al)))
-        return xa_rev_prepend(acc, cons(cons(child, nd), tail(al)))
+        return xa_rev_prepend(
+            acc,
+            cons(cons(child, (depth if (depth > tail(head(al))) else tail(head(al)))), tail(al))
+        )
     else:
         return xa_air_ra_rpo_alist_max(tail(al), child, depth, cons(head(al), acc))
 
@@ -3985,6 +3987,207 @@ def xa_air_ra_remat_filter_i64(blocks, nb: int, defs, split):
         return split
     else:
         return xa_air_ra_remat_prune_wide_i64(ks, defs, xa_air_ra_remat_cnt_blks(blocks, 0, nb, split, {}), 8, split)
+
+# Collects x86-64 root `val` regs (`rm`), GPR-resident `i64` regs (`vloc`), and whether any `i64` spilled (`i64sp`).
+# local
+def xa_air_ra_rvb_locs(vregs, i: int, n: int, loc_map, rm, vloc, i64sp):
+    if (i >= n):
+        return [rm, vloc, i64sp]
+    else:
+        vr = al_vec_ref(vregs, i)
+        rep = vr[2]
+        nm = vr[1]
+        loc = loc_map.get(vr[0])
+        return xa_air_ra_rvb_locs(vregs, al_wrap((i + 1)), n, loc_map, (
+            map_put(rm, nm, loc)
+            if (al_equal(rep, "val") and
+                (al_equal(loc, "rbx") or al_equal(loc, "r14") or al_equal(loc, "r15")))
+            else rm
+        ), (map_put(vloc, nm, loc) if (al_equal(rep, "i64") and stringp(loc)) else vloc), (i64sp if al_truthy(i64sp) else (xa_air_ra_any_slot_p(loc) if al_equal(rep, "i64") else None)))
+
+# Scans block `b`'s instructions for GPR-resident `(l.val.bits fix_var)` copies, returning nil on arena ops.
+# local
+def xa_air_ra_rvb_scan_insts(insts, i: int, n: int, b: int, valtbl, rm, vloc, defs, bad, vbd, dup):
+    if (i >= n):
+        return cons(vbd, dup)
+    else:
+        ins = al_vec_ref(insts, i)
+        op = str(xa_air_inst_op(ins))
+        if (al_equal(op, "h.arena.enter") or al_equal(op, "h.arena.exit")):
+            return None
+        else:
+            ds = xa_air_inst_dsts(ins)
+            as_ = xa_air_inst_args(ins)
+            hit = (
+                (
+                    (
+                        (
+                            (
+                                (
+                                    (
+                                        (
+                                            (
+                                                lambda y:
+                                                    (
+                                                        lambda x:
+                                                            (
+                                                                lambda ly:
+                                                                    (
+                                                                        lambda rx:
+                                                                            (
+                                                                                lambda ent:
+                                                                                    (
+                                                                                        (
+                                                                                            (
+                                                                                                (
+                                                                                                    (
+                                                                                                        (
+                                                                                                            (xa_air_v_has_fact_p(nth(2, ent), "fix") if (not (ent is None)) else None)
+                                                                                                            if (not (y in bad))
+                                                                                                            else None
+                                                                                                        )
+                                                                                                        if (not (y in defs))
+                                                                                                        else None
+                                                                                                    )
+                                                                                                    if (not (x in defs))
+                                                                                                    else None
+                                                                                                )
+                                                                                                if (not al_equal(ly, rx))
+                                                                                                else None
+                                                                                            )
+                                                                                            if (not (ly is None))
+                                                                                            else None
+                                                                                        )
+                                                                                        if (not (rx is None))
+                                                                                        else None
+                                                                                    )
+                                                                            )((None if (rx is None) else xa_air_v_val_entry(x, valtbl)))
+                                                                    )(rm.get(x))
+                                                            )(vloc.get(y))
+                                                    )(nth(1, head(as_)))
+                                            )(nth(0, head(ds)))
+                                            if al_eq(head(head(as_)), sym("var"))
+                                            else None
+                                        )
+                                        if pairp(head(as_))
+                                        else None
+                                    )
+                                    if (tail(as_) is None)
+                                    else None
+                                )
+                                if pairp(as_)
+                                else None
+                            )
+                            if al_equal(str(nth(1, head(ds))), "i64")
+                            else None
+                        )
+                        if (tail(ds) is None)
+                        else None
+                    )
+                    if pairp(ds)
+                    else None
+                )
+                if al_equal(op, "l.val.bits")
+                else None
+            )
+            if (not al_truthy(hit)):
+                return xa_air_ra_rvb_scan_insts(insts, al_wrap((i + 1)), n, b, valtbl, rm, vloc, defs, bad, vbd, dup)
+            else:
+                y = nth(0, head(ds))
+                return xa_air_ra_rvb_scan_insts(insts, al_wrap((i + 1)), n, b, valtbl, rm, vloc, defs, bad, (vbd if (y in dup) else (map_del(vbd, y) if (y in vbd) else map_put(vbd, y, cons(b, ins)))), (map_put(dup, y, True) if (y in vbd) else dup))
+
+# Scans blocks `b..nb` for GPR-resident `(l.val.bits fix_var)` copies, returning nil if any block uses arenas.
+# local
+def xa_air_ra_rvb_scan_blks(blocks, b: int, nb: int, valtbl, rm, vloc, defs, bad, vbd, dup):
+    if (b >= nb):
+        return vbd
+    else:
+        is_ = xa_air_blk_insts(al_vec_ref(blocks, b))
+        r = xa_air_ra_rvb_scan_insts(is_, 0, al_len(is_), b, valtbl, rm, vloc, defs, bad, vbd, dup)
+        if (r is None):
+            return None
+        else:
+            return xa_air_ra_rvb_scan_blks(blocks, al_wrap((b + 1)), nb, valtbl, rm, vloc, defs, bad, head(r), tail(r))
+
+# Updates `(count . cross-blk-p)` in `uc` for uses in `vns` inside block `b`.
+# local
+def xa_air_ra_rvb_bump(vns, b: int, vbd, uc):
+    if (vns is None):
+        return uc
+    else:
+        vn = head(vns)
+        return xa_air_ra_rvb_bump(tail(vns), b, vbd, (
+            uc
+            if (not (vn in vbd))
+            else (
+                lambda cur, xb:
+                    map_put(uc, vn, (cons(1, xb) if (cur is None) else cons(al_wrap((head(cur) + 1)), al_or(tail(cur), lambda: xb))))
+            )(uc.get(vn), al_bool((not al_num_eq(b, head(vbd.get(vn))))))
+        ))
+
+# Counts uses and cross-block flag for `vbd` across `insts[i..n)` of block `b`.
+# local
+def xa_air_ra_rvb_cnt_insts(insts, i: int, n: int, b: int, vbd, uc):
+    if (i >= n):
+        return uc
+    else:
+        return xa_air_ra_rvb_cnt_insts(insts, al_wrap((i + 1)), n, b, vbd, xa_air_ra_rvb_bump(xa_air_ra_remat_all_vars(xa_air_inst_args(al_vec_ref(insts, i)), None), b, vbd, uc))
+
+# Counts uses and cross-block flag for `vbd` across blocks `b..nb`.
+# local
+def xa_air_ra_rvb_cnt_blks(blocks, b: int, nb: int, vbd, uc):
+    if (b >= nb):
+        return uc
+    else:
+        blk = al_vec_ref(blocks, b)
+        is_ = xa_air_blk_insts(blk)
+        tm = xa_air_blk_term(blk)
+        u1 = xa_air_ra_rvb_cnt_insts(is_, 0, al_len(is_), b, vbd, uc)
+        return xa_air_ra_rvb_cnt_blks(blocks, al_wrap((b + 1)), nb, vbd, (
+            u1
+            if (tm is None)
+            else xa_air_ra_rvb_bump(xa_air_ra_remat_all_vars(xa_air_term_args(tm), None), b, vbd, u1)
+        ))
+
+# Returns the list of cross-block `l.val.bits` candidate names from `ks` with 1..6 uses.
+# local
+def xa_air_ra_rvb_pick(ks, vbd, uc, acc):
+    if (ks is None):
+        return acc
+    else:
+        k = head(ks)
+        c = uc.get(k)
+        return xa_air_ra_rvb_pick(tail(ks), vbd, uc, (cons(k, acc) if ((not (c is None)) and al_truthy(tail(c)) and (head(c) <= 6)) else acc))
+
+# Installs picked `l.val.bits` candidates into `(defs . split)`.
+# local
+def xa_air_ra_rvb_install(ks, vbd, defs, split):
+    if (ks is None):
+        return cons(defs, split)
+    else:
+        k = head(ks)
+        return xa_air_ra_rvb_install(tail(ks), vbd, map_put(defs, k, tail(vbd.get(k))), map_put(split, k, True))
+
+# On x86-64 `i64`-spilling arena-free loops, rematerializes cross-block GPR-resident `(l.val.bits fix_var)` copies
+# whose proven-fixnum `val` lives in a root GPR (`rbx`/`r14`/`r15`), freeing the copy's scratch GPR.
+def xa_air_ra_remat_vb_x64(blocks, nb: int, valtbl, vregs, loc_map, defs, bad, split0):
+    ls = xa_air_ra_rvb_locs(vregs, 0, al_len(vregs), loc_map, {}, {}, None)
+    rm = nth(0, ls)
+    vloc = nth(1, ls)
+    i64sp = nth(2, ls)
+    if ((not al_truthy(i64sp)) or al_num_eq(al_len(rm), 0)):
+        return cons(defs, split0)
+    else:
+        vbd = xa_air_ra_rvb_scan_blks(blocks, 0, nb, valtbl, rm, vloc, defs, bad, {}, {})
+        if ((vbd is None) or al_num_eq(al_len(vbd), 0)):
+            return cons(defs, split0)
+        else:
+            uc = xa_air_ra_rvb_cnt_blks(blocks, 0, nb, vbd, {})
+            picked = xa_air_ra_rvb_pick(map_keys(vbd), vbd, uc, None)
+            if (picked is None):
+                return cons(defs, split0)
+            else:
+                return xa_air_ra_rvb_install(picked, vbd, defs, split0)
 
 # End position of the last non-cold block in `ord`, or -1 when `blk-spans` is nil or every block is cold.
 def xa_air_ra_hot_end(ord, blks, blk_spans, hi: int) -> int:

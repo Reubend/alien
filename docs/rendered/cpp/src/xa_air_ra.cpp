@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 303 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 312 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -5939,8 +5939,10 @@ template <typename A = AlVal>
   if (al_is_null(al)) {
     return al_cons(al_cons(child, depth), acc);
   } else if (al_head(al_head(al)) == child) {
-    const auto nd = al_if((depth > al_tail(al_head(al))), [&]() { return depth; }, [&]() { return al_tail(al_head(al)); });
-    return xa_rev_prepend(acc, al_cons(al_cons(child, nd), al_tail(al)));
+    return xa_rev_prepend(
+      acc,
+      al_cons(al_cons(child, al_if((depth > al_tail(al_head(al))), [&]() { return depth; }, [&]() { return al_tail(al_head(al)); })), al_tail(al))
+    );
   } else {
     return xa_air_ra_rpo_alist_max(al_tail(al), child, depth, al_cons(al_head(al), acc));
   }
@@ -6509,6 +6511,352 @@ template <typename A = AlVal>
       int64_t{8},
       split
     );
+  }
+}
+
+/// Collects x86-64 root `val` regs (`rm`), GPR-resident `i64` regs (`vloc`), and whether any `i64` spilled (`i64sp`).
+// local
+[[nodiscard]] AlVal xa_air_ra_rvb_locs(auto vregs, int64_t i, int64_t n, auto loc_map, auto rm, auto vloc, auto i64sp) {
+  if (i >= n) {
+    return al_list(rm, vloc, i64sp);
+  } else {
+    const auto vr = al_vec_ref(vregs, i);
+    const auto rep = al_at_c<2>(vr);
+    const auto nm = al_at_c<1>(vr);
+    const auto loc = al_get(loc_map, al_at_c<0>(vr));
+    return xa_air_ra_rvb_locs(
+      vregs,
+      al_fx_add(i, int64_t{1}),
+      n,
+      loc_map,
+      [&]() -> AlVal {
+        if (al_equal(rep, "val") &&
+          (al_equal(loc, "rbx") || al_equal(loc, "r14") || al_equal(loc, "r15"))) {
+          return al_put(rm, nm, loc);
+        } else {
+          return rm;
+        }
+      }(),
+      al_if((al_equal(rep, "i64") && al_is_str(loc)), [&]() { return al_put(vloc, nm, loc); }, [&]() { return vloc; }),
+      al_or(
+        i64sp,
+        [&]() -> AlVal {
+          return al_and(al_equal(rep, "i64"), [&]() -> AlVal { return xa_air_ra_any_slot_p(loc); });
+        }
+      )
+    );
+  }
+}
+
+/// Scans block `b`'s instructions for GPR-resident `(l.val.bits fix_var)` copies, returning nil on arena ops.
+// local
+[[nodiscard]] AlVal xa_air_ra_rvb_scan_insts(auto insts, int64_t i, int64_t n, int64_t b, auto valtbl, auto rm, auto vloc, auto defs, auto bad, auto vbd, auto dup) {
+  if (i >= n) {
+    return al_cons(vbd, dup);
+  } else {
+    const auto ins = al_vec_ref(insts, i);
+    const auto op = al_str(xa_air_inst_op(ins));
+    if (al_equal(op, "h.arena.enter") || al_equal(op, "h.arena.exit")) {
+      return nullptr;
+    } else {
+      const auto ds = xa_air_inst_dsts(ins);
+      const auto as = xa_air_inst_args(ins);
+      const auto hit = al_and(
+        al_equal(op, "l.val.bits"),
+        [&]() -> AlVal {
+          return al_and(
+            al_is_pair(ds),
+            [&]() -> AlVal {
+              return al_and(
+                al_is_null(al_tail(ds)),
+                [&]() -> AlVal {
+                  return al_and(
+                    al_equal(al_str(al_nth(int64_t{1}, al_head(ds))), "i64"),
+                    [&]() -> AlVal {
+                      return al_and(
+                        al_is_pair(as),
+                        [&]() -> AlVal {
+                          return al_and(
+                            al_is_null(al_tail(as)),
+                            [&]() -> AlVal {
+                              return al_and(
+                                al_is_pair(al_head(as)),
+                                [&]() -> AlVal {
+                                  return al_and(
+                                    al_eq(al_head(al_head(as)), al_sym("var")),
+                                    [&]() -> AlVal {
+                                      return [&]() -> AlVal {
+                                        const auto y = al_nth(int64_t{0}, al_head(ds));
+                                        const auto x = al_nth(int64_t{1}, al_head(as));
+                                        const auto ly = al_get(vloc, y);
+                                        const auto rx = al_get(rm, x);
+                                        const auto ent = al_if(al_is_null(rx), [&]() { return nullptr; }, [&]() { return xa_air_v_val_entry(x, valtbl); });
+                                        return al_and(
+                                          (!al_is_null(rx)),
+                                          [&]() -> AlVal {
+                                            return al_and(
+                                              (!al_is_null(ly)),
+                                              [&]() -> AlVal {
+                                                return al_and(
+                                                  (!(al_equal(ly, rx))),
+                                                  [&]() -> AlVal {
+                                                    return al_and(
+                                                      (!(al_has(defs, x))),
+                                                      [&]() -> AlVal {
+                                                        return al_and(
+                                                          (!(al_has(defs, y))),
+                                                          [&]() -> AlVal {
+                                                            return al_and(
+                                                              (!(al_has(bad, y))),
+                                                              [&]() -> AlVal {
+                                                                return al_and(
+                                                                  (!al_is_null(ent)),
+                                                                  [&]() -> AlVal {
+                                                                    return xa_air_v_has_fact_p(al_nth(int64_t{2}, ent), "fix");
+                                                                  }
+                                                                );
+                                                              }
+                                                            );
+                                                          }
+                                                        );
+                                                      }
+                                                    );
+                                                  }
+                                                );
+                                              }
+                                            );
+                                          }
+                                        );
+                                      }();
+                                    }
+                                  );
+                                }
+                              );
+                            }
+                          );
+                        }
+                      );
+                    }
+                  );
+                }
+              );
+            }
+          );
+        }
+      );
+      if (!al_truthy(hit)) {
+        return xa_air_ra_rvb_scan_insts(
+          insts,
+          al_fx_add(i, int64_t{1}),
+          n,
+          b,
+          valtbl,
+          rm,
+          vloc,
+          defs,
+          bad,
+          vbd,
+          dup
+        );
+      } else {
+        const auto y = al_nth(int64_t{0}, al_head(ds));
+        return xa_air_ra_rvb_scan_insts(
+          insts,
+          al_fx_add(i, int64_t{1}),
+          n,
+          b,
+          valtbl,
+          rm,
+          vloc,
+          defs,
+          bad,
+          [&]() -> AlVal {
+            if (al_has(dup, y)) {
+              return vbd;
+            } else if (al_has(vbd, y)) {
+              return al_del(vbd, y);
+            } else {
+              return al_put(vbd, y, al_cons(b, ins));
+            }
+          }(),
+          al_if(al_has(vbd, y), [&]() { return al_put(dup, y, true); }, [&]() { return dup; })
+        );
+      }
+    }
+  }
+}
+
+/// Scans blocks `b..nb` for GPR-resident `(l.val.bits fix_var)` copies, returning nil if any block uses arenas.
+// local
+[[nodiscard]] AlVal xa_air_ra_rvb_scan_blks(auto blocks, int64_t b, int64_t nb, auto valtbl, auto rm, auto vloc, auto defs, auto bad, auto vbd, auto dup) {
+  if (b >= nb) {
+    return vbd;
+  } else {
+    const auto is = xa_air_blk_insts(al_vec_ref(blocks, b));
+    const auto r = xa_air_ra_rvb_scan_insts(
+      is,
+      int64_t{0},
+      al_len(is),
+      b,
+      valtbl,
+      rm,
+      vloc,
+      defs,
+      bad,
+      vbd,
+      dup
+    );
+    if (al_is_null(r)) {
+      return nullptr;
+    } else {
+      return xa_air_ra_rvb_scan_blks(
+        blocks,
+        al_fx_add(b, int64_t{1}),
+        nb,
+        valtbl,
+        rm,
+        vloc,
+        defs,
+        bad,
+        al_head(r),
+        al_tail(r)
+      );
+    }
+  }
+}
+
+/// Updates `(count . cross-blk-p)` in `uc` for uses in `vns` inside block `b`.
+// local
+[[nodiscard]] AlVal xa_air_ra_rvb_bump(auto vns, int64_t b, auto vbd, auto uc) {
+  if (al_is_null(vns)) {
+    return uc;
+  } else {
+    const auto vn = al_head(vns);
+    return xa_air_ra_rvb_bump(
+      al_tail(vns),
+      b,
+      vbd,
+      [&]() -> AlVal {
+        if (!(al_has(vbd, vn))) {
+          return uc;
+        } else {
+          const auto cur = al_get(uc, vn);
+          const auto xb = (!(b == al_head(al_get(vbd, vn))));
+          return al_put(uc, vn, al_if(al_is_null(cur), [&]() { return al_cons(int64_t{1}, xb); }, [&]() { return al_cons(al_fx_add(al_head(cur), int64_t{1}), al_or(al_tail(cur), [&]() -> AlVal { return xb; })); }));
+        }
+      }()
+    );
+  }
+}
+
+/// Counts uses and cross-block flag for `vbd` across `insts[i..n)` of block `b`.
+// local
+[[nodiscard]] AlVal xa_air_ra_rvb_cnt_insts(auto insts, int64_t i, int64_t n, int64_t b, auto vbd, auto uc) {
+  if (i >= n) {
+    return uc;
+  } else {
+    return xa_air_ra_rvb_cnt_insts(
+      insts,
+      al_fx_add(i, int64_t{1}),
+      n,
+      b,
+      vbd,
+      xa_air_ra_rvb_bump(
+        xa_air_ra_remat_all_vars(xa_air_inst_args(al_vec_ref(insts, i)), nullptr),
+        b,
+        vbd,
+        uc
+      )
+    );
+  }
+}
+
+/// Counts uses and cross-block flag for `vbd` across blocks `b..nb`.
+// local
+[[nodiscard]] AlVal xa_air_ra_rvb_cnt_blks(auto blocks, int64_t b, int64_t nb, auto vbd, auto uc) {
+  if (b >= nb) {
+    return uc;
+  } else {
+    const auto blk = al_vec_ref(blocks, b);
+    const auto is = xa_air_blk_insts(blk);
+    const auto tm = xa_air_blk_term(blk);
+    const auto u1 = xa_air_ra_rvb_cnt_insts(is, int64_t{0}, al_len(is), b, vbd, uc);
+    return xa_air_ra_rvb_cnt_blks(
+      blocks,
+      al_fx_add(b, int64_t{1}),
+      nb,
+      vbd,
+      al_if(al_is_null(tm), [&]() { return u1; }, [&]() { return xa_air_ra_rvb_bump(xa_air_ra_remat_all_vars(xa_air_term_args(tm), nullptr), b, vbd, u1); })
+    );
+  }
+}
+
+/// Returns the list of cross-block `l.val.bits` candidate names from `ks` with 1..6 uses.
+// local
+[[nodiscard]] AlVal xa_air_ra_rvb_pick(auto ks, auto vbd, auto uc, auto acc) {
+  if (al_is_null(ks)) {
+    return acc;
+  } else {
+    const auto k = al_head(ks);
+    const auto c = al_get(uc, k);
+    return xa_air_ra_rvb_pick(
+      al_tail(ks),
+      vbd,
+      uc,
+      al_if(((!al_is_null(c)) && al_truthy(al_tail(c)) && (al_head(c) <= int64_t{6})), [&]() { return al_cons(k, acc); }, [&]() { return acc; })
+    );
+  }
+}
+
+/// Installs picked `l.val.bits` candidates into `(defs . split)`.
+// local
+[[nodiscard]] AlVal xa_air_ra_rvb_install(auto ks, auto vbd, auto defs, auto split) {
+  if (al_is_null(ks)) {
+    return al_cons(defs, split);
+  } else {
+    const auto k = al_head(ks);
+    return xa_air_ra_rvb_install(
+      al_tail(ks),
+      vbd,
+      al_put(defs, k, al_tail(al_get(vbd, k))),
+      al_put(split, k, true)
+    );
+  }
+}
+
+/// On x86-64 `i64`-spilling arena-free loops, rematerializes cross-block GPR-resident `(l.val.bits fix_var)` copies
+/// whose proven-fixnum `val` lives in a root GPR (`rbx`/`r14`/`r15`), freeing the copy's scratch GPR.
+[[nodiscard]] AlVal xa_air_ra_remat_vb_x64(auto blocks, int64_t nb, auto valtbl, auto vregs, auto loc_map, auto defs, auto bad, auto split0) {
+  const auto ls = xa_air_ra_rvb_locs(vregs, int64_t{0}, al_len(vregs), loc_map, AlMap{}, AlMap{}, nullptr);
+  const auto rm = al_nth(int64_t{0}, ls);
+  const auto vloc = al_nth(int64_t{1}, ls);
+  const auto i64sp = al_nth(int64_t{2}, ls);
+  if ((!al_truthy(i64sp)) || (al_len(rm) == int64_t{0})) {
+    return al_cons(defs, split0);
+  } else {
+    const auto vbd = xa_air_ra_rvb_scan_blks(
+      blocks,
+      int64_t{0},
+      nb,
+      valtbl,
+      rm,
+      vloc,
+      defs,
+      bad,
+      AlMap{},
+      AlMap{}
+    );
+    if (al_is_null(vbd) || (al_len(vbd) == int64_t{0})) {
+      return al_cons(defs, split0);
+    } else {
+      const auto uc = xa_air_ra_rvb_cnt_blks(blocks, int64_t{0}, nb, vbd, AlMap{});
+      const auto picked = xa_air_ra_rvb_pick(al_map_keys(vbd), vbd, uc, nullptr);
+      if (al_is_null(picked)) {
+        return al_cons(defs, split0);
+      } else {
+        return xa_air_ra_rvb_install(picked, vbd, defs, split0);
+      }
+    }
   }
 }
 

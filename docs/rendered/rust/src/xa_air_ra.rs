@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 303 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 312 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -4094,8 +4094,10 @@ fn xa_air_ra_rpo_alist_max(al: Val, child: Val, depth: Val, acc: Val) -> Val {
     if al.is_none() {
         cons(cons(child, depth), acc)
     } else if (head(head(al)) == child) {
-        let nd = (if (depth > tail(head(al))) { depth } else { tail(head(al)) });
-        xa_rev_prepend(acc, cons(cons(child, nd), tail(al)))
+        xa_rev_prepend(
+            acc,
+            cons(cons(child, (if (depth > tail(head(al))) { depth } else { tail(head(al)) })), tail(al))
+        )
     } else {
         xa_air_ra_rpo_alist_max(tail(al), child, depth, cons(head(al), acc))
     }
@@ -4527,6 +4529,230 @@ pub fn xa_air_ra_remat_filter_i64(blocks: Val, nb: i64, defs: Val, split: Val) -
         split
     } else {
         xa_air_ra_remat_prune_wide_i64(ks, defs, xa_air_ra_remat_cnt_blks(blocks, 0, nb, split, HashMap::new()), 8, split)
+    }
+}
+
+/// Collects x86-64 root `val` regs (`rm`), GPR-resident `i64` regs (`vloc`), and whether any `i64` spilled (`i64sp`).
+// local
+fn xa_air_ra_rvb_locs(vregs: Val, i: i64, n: i64, loc_map: Val, rm: Val, vloc: Val, i64sp: Val) -> Val {
+    if (i >= n) {
+        vec![rm, vloc, i64sp]
+    } else {
+        let vr = al_vec_ref(vregs, i);
+        let rep = vr[2];
+        let nm = vr[1];
+        let loc = loc_map.get(vr[0]);
+        xa_air_ra_rvb_locs(vregs, al_wrap((i + 1)), n, loc_map, if ((rep == "val") && ((loc == "rbx") || (loc == "r14") || (loc == "r15"))) {
+            map_put(rm, nm, loc)
+        } else {
+            rm
+        }, (if ((rep == "i64") && stringp(loc)) { map_put(vloc, nm, loc) } else { vloc }), if al_truthy(&(i64sp)) {
+            i64sp
+        } else {
+            (if (rep == "i64") { xa_air_ra_any_slot_p(loc) } else { None })
+        })
+    }
+}
+
+/// Scans block `b`'s instructions for GPR-resident `(l.val.bits fix_var)` copies, returning nil on arena ops.
+// local
+fn xa_air_ra_rvb_scan_insts(insts: Val, i: i64, n: i64, b: i64, valtbl: Val, rm: Val, vloc: Val, defs: Val, bad: Val, vbd: Val, dup: Val) -> Val {
+    if (i >= n) {
+        cons(vbd, dup)
+    } else {
+        let ins = al_vec_ref(insts, i);
+        let op = xa_air_inst_op(ins).to_string();
+        if ((op == "h.arena.enter") || (op == "h.arena.exit")) {
+            None
+        } else {
+            let ds = xa_air_inst_dsts(ins);
+            let as_ = xa_air_inst_args(ins);
+            let hit = if (op == "l.val.bits") {
+                if pairp(ds) {
+                    if tail(ds).is_none() {
+                        if ((nth(1, head(ds))).to_string() == "i64") {
+                            if pairp(as_) {
+                                if tail(as_).is_none() {
+                                    if pairp(head(as_)) {
+                                        if al_eq(head(head(as_)), sym("var")) {
+                                            {
+                                                let y = nth(0, head(ds));
+                                                let x = nth(1, head(as_));
+                                                let ly = vloc.get(y);
+                                                let rx = rm.get(x);
+                                                let ent = (if rx.is_none() { None } else { xa_air_v_val_entry(x, valtbl) });
+                                                if (!rx.is_none()) {
+                                                    if (!ly.is_none()) {
+                                                        if (!(ly == rx)) {
+                                                            if (!defs.contains_key(x)) {
+                                                                if (!defs.contains_key(y)) {
+                                                                    if (!bad.contains_key(y)) {
+                                                                        (if (!ent.is_none()) { xa_air_v_has_fact_p(nth(2, ent), "fix") } else { None })
+                                                                    } else {
+                                                                        None
+                                                                    }
+                                                                } else {
+                                                                    None
+                                                                }
+                                                            } else {
+                                                                None
+                                                            }
+                                                        } else {
+                                                            None
+                                                        }
+                                                    } else {
+                                                        None
+                                                    }
+                                                } else {
+                                                    None
+                                                }
+                                            }
+                                        } else {
+                                            None
+                                        }
+                                    } else {
+                                        None
+                                    }
+                                } else {
+                                    None
+                                }
+                            } else {
+                                None
+                            }
+                        } else {
+                            None
+                        }
+                    } else {
+                        None
+                    }
+                } else {
+                    None
+                }
+            } else {
+                None
+            };
+            if (!al_truthy(&(hit))) {
+                xa_air_ra_rvb_scan_insts(insts, al_wrap((i + 1)), n, b, valtbl, rm, vloc, defs, bad, vbd, dup)
+            } else {
+                let y = nth(0, head(ds));
+                xa_air_ra_rvb_scan_insts(insts, al_wrap((i + 1)), n, b, valtbl, rm, vloc, defs, bad, (if dup.contains_key(y) { vbd } else { (if vbd.contains_key(y) { map_del(vbd, y) } else { map_put(vbd, y, cons(b, ins)) }) }), (if vbd.contains_key(y) { map_put(dup, y, true) } else { dup }))
+            }
+        }
+    }
+}
+
+/// Scans blocks `b..nb` for GPR-resident `(l.val.bits fix_var)` copies, returning nil if any block uses arenas.
+// local
+fn xa_air_ra_rvb_scan_blks(blocks: Val, b: i64, nb: i64, valtbl: Val, rm: Val, vloc: Val, defs: Val, bad: Val, vbd: Val, dup: Val) -> Val {
+    if (b >= nb) {
+        vbd
+    } else {
+        let is = xa_air_blk_insts(al_vec_ref(blocks, b));
+        let r = xa_air_ra_rvb_scan_insts(is, 0, is.len(), b, valtbl, rm, vloc, defs, bad, vbd, dup);
+        if r.is_none() {
+            None
+        } else {
+            xa_air_ra_rvb_scan_blks(blocks, al_wrap((b + 1)), nb, valtbl, rm, vloc, defs, bad, head(r), tail(r))
+        }
+    }
+}
+
+/// Updates `(count . cross-blk-p)` in `uc` for uses in `vns` inside block `b`.
+// local
+fn xa_air_ra_rvb_bump(vns: Val, b: i64, vbd: Val, uc: Val) -> Val {
+    if vns.is_none() {
+        uc
+    } else {
+        let vn = head(vns);
+        xa_air_ra_rvb_bump(tail(vns), b, vbd, if (!vbd.contains_key(vn)) {
+            uc
+        } else {
+            {
+                let cur = uc.get(vn);
+                let xb = (!(b == head(vbd.get(vn))));
+                map_put(uc, vn, if cur.is_none() {
+                    cons(1, xb)
+                } else {
+                    cons(al_wrap((head(cur) + 1)), al_or(tail(cur), || xb))
+                })
+            }
+        })
+    }
+}
+
+/// Counts uses and cross-block flag for `vbd` across `insts[i..n)` of block `b`.
+// local
+fn xa_air_ra_rvb_cnt_insts(insts: Val, i: i64, n: i64, b: i64, vbd: Val, uc: Val) -> Val {
+    if (i >= n) {
+        uc
+    } else {
+        xa_air_ra_rvb_cnt_insts(insts, al_wrap((i + 1)), n, b, vbd, xa_air_ra_rvb_bump(xa_air_ra_remat_all_vars(xa_air_inst_args(al_vec_ref(insts, i)), None), b, vbd, uc))
+    }
+}
+
+/// Counts uses and cross-block flag for `vbd` across blocks `b..nb`.
+// local
+fn xa_air_ra_rvb_cnt_blks(blocks: Val, b: i64, nb: i64, vbd: Val, uc: Val) -> Val {
+    if (b >= nb) {
+        uc
+    } else {
+        let blk = al_vec_ref(blocks, b);
+        let is = xa_air_blk_insts(blk);
+        let tm = xa_air_blk_term(blk);
+        let u1 = xa_air_ra_rvb_cnt_insts(is, 0, is.len(), b, vbd, uc);
+        xa_air_ra_rvb_cnt_blks(blocks, al_wrap((b + 1)), nb, vbd, if tm.is_none() {
+            u1
+        } else {
+            xa_air_ra_rvb_bump(xa_air_ra_remat_all_vars(xa_air_term_args(tm), None), b, vbd, u1)
+        })
+    }
+}
+
+/// Returns the list of cross-block `l.val.bits` candidate names from `ks` with 1..6 uses.
+// local
+fn xa_air_ra_rvb_pick(ks: Val, vbd: Val, uc: Val, acc: Val) -> Val {
+    if ks.is_none() {
+        acc
+    } else {
+        let k = head(ks);
+        let c = uc.get(k);
+        xa_air_ra_rvb_pick(tail(ks), vbd, uc, (if ((!c.is_none()) && al_truthy(&(tail(c))) && (head(c) <= 6)) { cons(k, acc) } else { acc }))
+    }
+}
+
+/// Installs picked `l.val.bits` candidates into `(defs . split)`.
+// local
+fn xa_air_ra_rvb_install(ks: Val, vbd: Val, defs: Val, split: Val) -> Val {
+    if ks.is_none() {
+        cons(defs, split)
+    } else {
+        let k = head(ks);
+        xa_air_ra_rvb_install(tail(ks), vbd, map_put(defs, k, tail(vbd.get(k))), map_put(split, k, true))
+    }
+}
+
+/// On x86-64 `i64`-spilling arena-free loops, rematerializes cross-block GPR-resident `(l.val.bits fix_var)` copies
+/// whose proven-fixnum `val` lives in a root GPR (`rbx`/`r14`/`r15`), freeing the copy's scratch GPR.
+pub fn xa_air_ra_remat_vb_x64(blocks: Val, nb: i64, valtbl: Val, vregs: Val, loc_map: Val, defs: Val, bad: Val, split0: Val) -> Val {
+    let ls = xa_air_ra_rvb_locs(vregs, 0, vregs.len(), loc_map, HashMap::new(), HashMap::new(), None);
+    let rm = nth(0, ls);
+    let vloc = nth(1, ls);
+    let i64sp = nth(2, ls);
+    if ((!al_truthy(&(i64sp))) || (rm.len() == 0)) {
+        cons(defs, split0)
+    } else {
+        let vbd = xa_air_ra_rvb_scan_blks(blocks, 0, nb, valtbl, rm, vloc, defs, bad, HashMap::new(), HashMap::new());
+        if (vbd.is_none() || (vbd.len() == 0)) {
+            cons(defs, split0)
+        } else {
+            let uc = xa_air_ra_rvb_cnt_blks(blocks, 0, nb, vbd, HashMap::new());
+            let picked = xa_air_ra_rvb_pick(map_keys(vbd), vbd, uc, None);
+            if picked.is_none() {
+                cons(defs, split0)
+            } else {
+                xa_air_ra_rvb_install(picked, vbd, defs, split0)
+            }
+        }
     }
 }
 

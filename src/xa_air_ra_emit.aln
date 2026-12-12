@@ -2816,98 +2816,58 @@
 
 ;; Self-test and benchmark suite covering parallel copies, AIR bridging, nested arenas, catch handlers, raw safepoints, RPO, allocas, tailcalls, copy chains, and 100-block stress.
 (def xa-air-ra-bench-suite ()
-  (let* ((tx64 (xa-air-ra-target-x64))
-         (ta64 (xa-air-ra-target-a64))
-         (pcs (xa-air-ra-bs-parcopy))
-         (pc1 (nth 0 pcs))
-         (pc2 (nth 1 pcs))
-         (pc3 (nth 2 pcs))
-         (pc-a64-simd-fp-ok (nth 3 pcs))
-         (pc-err-tmp (nth 4 pcs))
-         (pc-err-dup (nth 5 pcs))
+  (let* ((tx64 (xa-air-ra-target-x64)) (ta64 (xa-air-ra-target-a64))
+         (pcs (xa-air-ra-bs-parcopy)) (pc1 (nth 0 pcs)) (pc2 (nth 1 pcs)) (pc3 (nth 2 pcs))
+         (pc-a64-simd-fp-ok (nth 3 pcs)) (pc-err-tmp (nth 4 pcs)) (pc-err-dup (nth 5 pcs))
          (bridge (xa-air-ra-bs-air-bridge tx64 ta64))
-         (b-air-x64 (nth 0 bridge))
-         (b-air-a64 (nth 1 bridge))
-         (neg-chk (nth 2 bridge))
+         (b-air-x64 (nth 0 bridge)) (b-air-a64 (nth 1 bridge)) (neg-chk (nth 2 bridge))
          (arena-nested-ok (xa-air-ra-bs-arena-nested tx64))
          (arena-handler-ok (xa-air-ra-bs-arena-handler tx64 ta64))
          (arena-edge-ok (xa-air-ra-bs-arena-edge tx64 ta64))
-         (catch-ok (xa-air-ra-bs-catch tx64 ta64))
-         (raw-sp-ok (xa-air-ra-bs-raw-sp tx64 ta64))
-         (rpo-ok (xa-air-ra-bs-rpo))
-         (alloca-ok (xa-air-ra-bs-alloca tx64 ta64))
+         (catch-ok (xa-air-ra-bs-catch tx64 ta64)) (raw-sp-ok (xa-air-ra-bs-raw-sp tx64 ta64))
+         (rpo-ok (xa-air-ra-bs-rpo)) (alloca-ok (xa-air-ra-bs-alloca tx64 ta64))
          ;; 9. 100-block / 1000-vreg stress benchmark on BOTH targets
          (stress (xa-air-ra-gen-stress-mfn 100 10))
-         (b-stress-x64 (xa-air-ra-bench-run stress tx64))
-         (b-stress-a64 (xa-air-ra-bench-run stress ta64))
-         (tcl (xa-air-ra-bs-tailcall tx64))
-         (tc-ok (nth 0 tcl))
-         (liv-eq-ok (nth 1 tcl))
-         (raw-root-ok (xa-air-ra-bs-raw-root tx64))
-         (csp-ok (xa-air-ra-bs-csp tx64))
-         (csp-a64-ok (xa-air-ra-bs-csp-a64 ta64))
+         (b-stress-x64 (xa-air-ra-bench-run stress tx64)) (b-stress-a64 (xa-air-ra-bench-run stress ta64))
+         (tcl (xa-air-ra-bs-tailcall tx64)) (tc-ok (nth 0 tcl)) (liv-eq-ok (nth 1 tcl))
+         (raw-root-ok (xa-air-ra-bs-raw-root tx64)) (csp-ok (xa-air-ra-bs-csp tx64)) (csp-a64-ok (xa-air-ra-bs-csp-a64 ta64))
          ;; 64- and 65-deep pure-copy chains: allocator and checker agree on the 64-hop copy-class limit.
          (cc-chain-ok (and (xa-air-ra-ccd-test-p)
                            (xa-air-ra-cc-chain-ok-p 64 tx64) (xa-air-ra-cc-chain-ok-p 65 tx64)
                            (xa-air-ra-cc-chain-ok-p 64 ta64) (xa-air-ra-cc-chain-ok-p 65 ta64)))
-         (fae (xa-air-ra-bs-fast-ae tx64 ta64))
-         (fast-ae-ok (nth 0 fae))
-         (fast-ae-chk-x64 (nth 1 fae))
-         (fast-ae-chk-a64 (nth 2 fae))
-         (ce-ar-ok (xa-air-ra-bs-catch-arena-snap tx64 ta64))
-         (remat-ok (xa-air-ra-bs-remat tx64 ta64))
-         (remat-f64-ok (xa-air-ra-bs-remat-f64 tx64 ta64))
-         (loop-co-ok (xa-air-ra-bs-loop-coalesce tx64 ta64)))
+         (fae (xa-air-ra-bs-fast-ae tx64 ta64)) (fast-ae-ok (nth 0 fae))
+         (fast-ae-chk-x64 (nth 1 fae)) (fast-ae-chk-a64 (nth 2 fae))
+         (ce-ar-ok (xa-air-ra-bs-catch-arena-snap tx64 ta64)) (remat-ok (xa-air-ra-bs-remat tx64 ta64))
+         (remat-f64-ok (xa-air-ra-bs-remat-f64 tx64 ta64)) (loop-co-ok (xa-air-ra-bs-loop-coalesce tx64 ta64)))
     (list
       (and pc1 pc2 pc3 pc-a64-simd-fp-ok pc-err-tmp pc-err-dup
-           (nth 0 b-air-x64) (nth 1 b-air-x64)
-           (nth 0 b-air-a64) (nth 1 b-air-a64)
+           (nth 0 b-air-x64) (nth 1 b-air-x64) (nth 0 b-air-a64) (nth 1 b-air-a64)
            arena-nested-ok arena-handler-ok arena-edge-ok catch-ok raw-sp-ok rpo-ok
            alloca-ok tc-ok raw-root-ok liv-eq-ok csp-ok csp-a64-ok cc-chain-ok fast-ae-ok ce-ar-ok remat-ok remat-f64-ok
-           loop-co-ok
-           (xa-air-ra-spill-homes-test)
+           loop-co-ok (xa-air-ra-spill-homes-test)
            (xa-air-ra-compact-crossing-test tx64) (xa-air-ra-compact-crossing-test ta64)
-           (null (nth 0 neg-chk))
-           (nth 0 b-stress-x64) (nth 1 b-stress-x64)
-           (nth 0 b-stress-a64) (nth 1 b-stress-a64))
+           (null (nth 0 neg-chk)) (nth 0 b-stress-x64) (nth 1 b-stress-x64) (nth 0 b-stress-a64) (nth 1 b-stress-a64))
       (list 'parcopy pc1 pc2 pc3 pc-a64-simd-fp-ok pc-err-tmp pc-err-dup)
       (list 'air-x64 (nth 0 b-air-x64) (nth 1 b-air-x64) (nth 4 b-air-x64))
       (list 'air-a64 (nth 0 b-air-a64) (nth 1 b-air-a64) (nth 4 b-air-a64))
-      (list 'nested-arena arena-nested-ok)
-      (list 'arena-handler arena-handler-ok)
-      (list 'arena-edge arena-edge-ok)
-      (list 'catch catch-ok)
-      (list 'raw-sp raw-sp-ok)
-      (list 'rpo rpo-ok)
-      (list 'alloca alloca-ok)
-      (list 'tailcall-rpo tc-ok)
-      (list 'raw-root raw-root-ok)
-      (list 'liv-bm-eq liv-eq-ok)
-      (list 'cc-chain cc-chain-ok)
-      (list 'fast-ae fast-ae-ok fast-ae-chk-x64 fast-ae-chk-a64)
-      (list 'catch-arena-snap ce-ar-ok)
-      (list 'remat remat-ok)
-      (list 'remat-f64 remat-f64-ok)
-      (list 'loop-coalesce loop-co-ok)
-      (list 'csp-a64 csp-a64-ok)
-      (list 'neg-caught (null (nth 0 neg-chk)))
-      (list 'stress-x64 b-stress-x64)
-      (list 'stress-a64 b-stress-a64))))
+      (list 'nested-arena arena-nested-ok) (list 'arena-handler arena-handler-ok) (list 'arena-edge arena-edge-ok)
+      (list 'catch catch-ok) (list 'raw-sp raw-sp-ok) (list 'rpo rpo-ok) (list 'alloca alloca-ok)
+      (list 'tailcall-rpo tc-ok) (list 'raw-root raw-root-ok) (list 'liv-bm-eq liv-eq-ok) (list 'cc-chain cc-chain-ok)
+      (list 'fast-ae fast-ae-ok fast-ae-chk-x64 fast-ae-chk-a64) (list 'catch-arena-snap ce-ar-ok)
+      (list 'remat remat-ok) (list 'remat-f64 remat-f64-ok) (list 'loop-coalesce loop-co-ok) (list 'csp-a64 csp-a64-ok)
+      (list 'neg-caught (null (nth 0 neg-chk))) (list 'stress-x64 b-stress-x64) (list 'stress-a64 b-stress-a64))))
 
 ;; Removes the occupancy entry for `vid` from `occ`.
 (def- xa-air-ra-occ-drop-vid (occ (vid i64) acc)
   (cond ((null occ) (reverse acc))
         ((fx= (vec-ref (cdr (cdr (car occ))) 0) vid) (xa-rev-prepend acc (cdr occ)))
         (t (xa-air-ra-occ-drop-vid (cdr occ) vid (cons (car occ) acc)))))
-
 ;; True when any vreg in `ps` is currently assigned register name `reg-s` in `loc-map`.
 (def- xa-air-ra-recoal-has-reg-p (ps reg-s loc-map)
   (cond ((null ps) nil) ((equal (get loc-map (car ps)) reg-s) t) (t (xa-air-ra-recoal-has-reg-p (cdr ps) reg-s loc-map))))
-
 ;; Looks up total edge weight of register index `r` in `(idx . w)` list `ws` (0 if absent).
 (def- xa-air-ra-recoal-reg-w (ws (r i64)) -> i64
   (cond ((null ws) 0) ((fx= (car (car ws)) r) (cdr (car ws))) (t (xa-air-ra-recoal-reg-w (cdr ws) r))))
-
 ;; Picks the heaviest register `r != cur` from `(idx . w)` list `ws` beating `best-w` that fits `rs` without soft hit.
 (def- xa-air-ra-recoal-best (ws (cur i64) occ rs softv (vid i64) (best i64) (best-w i64)) -> i64
   (if (null ws) best
@@ -2916,7 +2876,6 @@
                (or (null softv) (null (vec-ref softv r)) (not (xa-air-ra-soft-hit-p (vec-ref softv r) vid rs))))
         (xa-air-ra-recoal-best (cdr ws) cur occ rs softv vid r w)
         (xa-air-ra-recoal-best (cdr ws) cur occ rs softv vid best best-w)))))
-
 ;; Post-scan weighted edge-copy re-coalescing: moves non-fixed intervals (whose tie hints are unsatisfied and have no
 ;; coalesced tie-child) into an already-used `ein`/`eout` partner register strictly increasing total coalesced edge weight.
 (def xa-air-ra-lx-recoal-loop (ivs cx loc-map occ (used i64))
@@ -2952,7 +2911,6 @@
             (let* ((occ1 (vec-set occ cur (xa-air-ra-occ-drop-vid (vec-ref occ cur) vid nil)))
                    (occ2 (vec-set occ1 r (cons (cons (vec-ref iv 3) (cons rs iv)) (vec-ref occ1 r)))))
               (xa-air-ra-lx-recoal-loop (cdr ivs) cx (put loc-map vid (vec-ref (vec-ref cx 4) r)) occ2 used))))))))
-
 ;; True when MIR instruction `mi` defines `cv` as a branch-fusible compare, fcmp, or overflow/carry flag.
 (def- xa-air-ra-fused-cmp-def-p (mi (cv i64)) -> bool
   (let ((op (vec-ref mi 0)) (ds (vec-ref mi 2)))

@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 262 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 263 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -3454,8 +3454,36 @@ def xa_air_ra_remat_imm_p(a, tname):
     else:
         return None
 
+# True when adjacent x86-64 AIR-L instructions `ins` and `ins2` form a fusible `l.mul`+`l.umulh`/`l.mulh` pair.
+# local
+def xa_air_ra_remat_mul_pair_p(op, args, ins2):
+    op2 = str(xa_air_inst_op(ins2))
+    a2 = xa_air_inst_args(ins2)
+    return (
+        (
+            (al_equal(op, "l.mul") and (al_equal(op2, "l.umulh") or al_equal(op2, "l.mulh"))) or
+            ((al_equal(op, "l.umulh") or al_equal(op, "l.mulh")) and al_equal(op2, "l.mul"))
+        ) and
+        (
+            pairp(args) and
+            (
+                pairp(tail(args)) and
+                (
+                    pairp(a2) and
+                    (
+                        pairp(tail(a2)) and
+                        (
+                            (al_equal(head(args), head(a2)) and al_equal(nth(1, args), nth(1, a2))) or
+                            (al_equal(head(args), nth(1, a2)) and al_equal(nth(1, args), head(a2)))
+                        )
+                    )
+                )
+            )
+        )
+    )
+
 # Scans one block for rematerializable constant definitions (`name -> inst`) and for names that must stay
-# unsplit (referenced by a fact or by the pinned `h.refine`, which must open its block, or defined more than once).
+# unsplit (referenced by a fact, pinned `h.refine`, fusible x86-64 `l.mul`+`l.umulh`/`l.mulh` pair, or defined twice).
 def xa_air_ra_remat_scan_insts(insts, i: int, n: int, tname, defs, bad):
     if (i >= n):
         return [defs, bad]
@@ -3464,7 +3492,19 @@ def xa_air_ra_remat_scan_insts(insts, i: int, n: int, tname, defs, bad):
         op = str(xa_air_inst_op(ins))
         dsts = xa_air_inst_dsts(ins)
         args = xa_air_inst_args(ins)
-        pinned = al_equal(op, "h.refine")
+        pinned = (
+            True
+            if al_equal(op, "h.refine")
+            else (
+                (
+                    xa_air_ra_remat_mul_pair_p(op, args, al_vec_ref(insts, al_wrap((i + 1))))
+                    if (al_wrap((i + 1)) < n)
+                    else None
+                )
+                if al_equal(tname, "x86-64")
+                else None
+            )
+        )
         bad1 = xa_air_ra_remat_mark_bad(xa_air_ra_remat_fact_vars(xa_air_inst_facts(ins), None), (xa_air_ra_remat_arg_vars(args, None) if al_truthy(pinned) else None), bad)
         cand = al_or(
             (
@@ -3686,8 +3726,8 @@ def xa_air_ra_remat_blks(blocks, b: int, nb: int, split, defs, valtbl, taken, ac
         ))
 
 # Rematerialization rewrite of AIR-L function `air-fn` after allocation `ra-res` of its MIR `mfn` on `target`:
-# returns the split function when some spilled vreg is a rematerializable constant (within the retry cost bound
-# xa-air-ra-remat-vregs-per-slot), else nil.
+# returns the split function when spilled remat constants (or x86-64 split-reg `(l.val.bits fix)` copies in
+# `i64`-spilling arena-free loops) fit the retry cost bound xa-air-ra-remat-vregs-per-slot, else nil.
 def xa_air_ra_remat_fn(air_fn, mfn, ra_res, target):
     vregs = mfn[2]
     loc_map = xa_air_ra_res_loc_map(ra_res)
@@ -3696,16 +3736,40 @@ def xa_air_ra_remat_fn(air_fn, mfn, ra_res, target):
     else:
         blocks = xa_air_fn_blocks(air_fn)
         nb = al_len(blocks)
-        sc = xa_air_ra_remat_scan_blks(blocks, 0, nb, xa_air_ra_tgt_name(target), {}, {})
+        tname = xa_air_ra_tgt_name(target)
+        sc = xa_air_ra_remat_scan_blks(blocks, 0, nb, tname, {}, {})
         split0 = (
             {}
             if al_num_eq(al_len(nth(0, sc)), 0)
             else xa_air_ra_remat_spilled(vregs, 0, al_len(vregs), loc_map, nth(0, sc), nth(1, sc), {})
         )
+        bi0 = xa_air_fn_blkidx(air_fn)
+        bmap = (
+            bi0
+            if (mapp(bi0) and al_num_eq(al_len(bi0), nb))
+            else xa_air_ra_bridge_blk_map_loop(blocks, 0, nb, {})
+        )
+        has_loop = xa_air_opt_licm_has_retreat_p(blocks, 0, nb, bmap)
+        aug = (
+            xa_air_ra_remat_vb_x64(
+                blocks,
+                nb,
+                xa_air_fn_valtbl(air_fn),
+                vregs,
+                loc_map,
+                nth(0, sc),
+                nth(1, sc),
+                split0
+            )
+            if (al_equal(tname, "x86-64") and al_truthy(has_loop))
+            else cons(nth(0, sc), split0)
+        )
+        defs = head(aug)
+        split1 = tail(aug)
         split = (
-            split0
-            if al_num_eq(al_len(split0), 0)
-            else xa_air_ra_remat_filter_i64(blocks, nb, nth(0, sc), split0)
+            split1
+            if al_num_eq(al_len(split1), 0)
+            else xa_air_ra_remat_filter_i64(blocks, nb, defs, split1)
         )
         ns = al_len(split)
         nv = al_len(vregs)
@@ -3714,22 +3778,8 @@ def xa_air_ra_remat_fn(air_fn, mfn, ra_res, target):
                 True
                 if (nv <= al_wrap((xa_air_ra_remat_vregs_per_slot() * ns)))
                 else (
-                    (
-                        (
-                            lambda bi0:
-                                (
-                                    lambda bmap:
-                                        xa_air_opt_licm_has_retreat_p(blocks, 0, nb, bmap)
-                                )((
-                                        bi0
-                                        if (mapp(bi0) and al_num_eq(al_len(bi0), nb))
-                                        else xa_air_ra_bridge_blk_map_loop(blocks, 0, nb, {})
-                                    ))
-                        )(xa_air_fn_blkidx(air_fn))
-                        if (nv <= al_wrap((1024 * ns)))
-                        else None
-                    )
-                    if (nv <= 2048)
+                    (al_bool((nv <= 2048)) and al_bool((nv <= al_wrap((1024 * ns)))))
+                    if al_truthy(has_loop)
                     else None
                 )
             )
@@ -3741,12 +3791,10 @@ def xa_air_ra_remat_fn(air_fn, mfn, ra_res, target):
         else:
             return xa_air_opt_rebuild_fn(
                 air_fn,
-                xa_air_ra_remat_blks(blocks, 0, nb, split, nth(0, sc), xa_air_fn_valtbl(air_fn), {}, None)
+                xa_air_ra_remat_blks(blocks, 0, nb, split, defs, xa_air_fn_valtbl(air_fn), {}, None)
             )
 
-# Cost bound of the spill-driven retry, which re-runs MIR construction and allocation: it runs only while the
-# function has at most this many vregs per rematerializable spilled constant (large functions with one stray
-# constant spill keep their slot instead of doubling their allocation time).
+# Cost bound of the spill-driven retry (max vregs per remat slot so large single-spill functions skip doubling RA time).
 def xa_air_ra_remat_vregs_per_slot() -> int:
     return 48
 

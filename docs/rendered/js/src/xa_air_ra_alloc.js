@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 262 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 263 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -4226,9 +4226,38 @@ function xaAirRaRematImmP(a, tname) {
   }
 }
 
+/** True when adjacent x86-64 AIR-L instructions `ins` and `ins2` form a fusible `l.mul`+`l.umulh`/`l.mulh` pair. */
+// local
+function xaAirRaRematMulPairP(op, args, ins2) {
+  const op2 = al_str(xaAirInstOp(ins2));
+  const a2 = xaAirInstArgs(ins2);
+  return (
+    (
+      (al_equal(op, "l.mul") && (al_equal(op2, "l.umulh") || al_equal(op2, "l.mulh"))) ||
+      ((al_equal(op, "l.umulh") || al_equal(op, "l.mulh")) && al_equal(op2, "l.mul"))
+    ) &&
+    (
+      pairp(args) &&
+      (
+        pairp(tail(args)) &&
+        (
+          pairp(a2) &&
+          (
+            pairp(tail(a2)) &&
+            (
+              (al_equal(head(args), head(a2)) && al_equal(nth(1n, args), nth(1n, a2))) ||
+              (al_equal(head(args), nth(1n, a2)) && al_equal(nth(1n, args), head(a2)))
+            )
+          )
+        )
+      )
+    )
+  );
+}
+
 /**
  * Scans one block for rematerializable constant definitions (`name -> inst`) and for names that must stay
- * unsplit (referenced by a fact or by the pinned `h.refine`, which must open its block, or defined more than once).
+ * unsplit (referenced by a fact, pinned `h.refine`, fusible x86-64 `l.mul`+`l.umulh`/`l.mulh` pair, or defined twice).
  */
 /** @param {bigint} i @param {bigint} n */
 function xaAirRaRematScanInsts(insts, i, n, tname, defs, bad) {
@@ -4239,7 +4268,19 @@ function xaAirRaRematScanInsts(insts, i, n, tname, defs, bad) {
     const op = al_str(xaAirInstOp(ins));
     const dsts = xaAirInstDsts(ins);
     const args = xaAirInstArgs(ins);
-    const pinned = al_equal(op, "h.refine");
+    const pinned = (
+      al_equal(op, "h.refine")
+        ? true
+        : (
+          al_equal(tname, "x86-64")
+            ? (
+              (al_wrap((i + 1n)) < n)
+                ? xaAirRaRematMulPairP(op, args, al_vec_ref(insts, al_wrap((i + 1n))))
+                : null
+            )
+            : null
+        )
+    );
     const bad1 = xaAirRaRematMarkBad(xaAirRaRematFactVars(xaAirInstFacts(ins), null), (al_truthy(pinned) ? xaAirRaRematArgVars(args, null) : null), bad);
     const cand = al_or(
       (
@@ -4494,8 +4535,8 @@ function xaAirRaRematBlks(blocks, b, nb, split, defs, valtbl, taken, acc) {
 
 /**
  * Rematerialization rewrite of AIR-L function `air-fn` after allocation `ra-res` of its MIR `mfn` on `target`:
- * returns the split function when some spilled vreg is a rematerializable constant (within the retry cost bound
- * xa-air-ra-remat-vregs-per-slot), else nil.
+ * returns the split function when spilled remat constants (or x86-64 split-reg `(l.val.bits fix)` copies in
+ * `i64`-spilling arena-free loops) fit the retry cost bound xa-air-ra-remat-vregs-per-slot, else nil.
  */
 function xaAirRaRematFn(airFn, mfn, raRes, target) {
   const vregs = al_vec_ref(mfn, 2n);
@@ -4505,13 +4546,24 @@ function xaAirRaRematFn(airFn, mfn, raRes, target) {
   } else {
     const blocks = xaAirFnBlocks(airFn);
     const nb = al_len(blocks);
-    const sc = xaAirRaRematScanBlks(blocks, 0n, nb, xaAirRaTgtName(target), new Map(), new Map());
+    const tname = xaAirRaTgtName(target);
+    const sc = xaAirRaRematScanBlks(blocks, 0n, nb, tname, new Map(), new Map());
     const split0 = (
       (al_len(nth(0n, sc)) === 0n)
         ? new Map()
         : xaAirRaRematSpilled(vregs, 0n, al_len(vregs), locMap, nth(0n, sc), nth(1n, sc), new Map())
     );
-    const split = ((al_len(split0) === 0n) ? split0 : xaAirRaRematFilterI64(blocks, nb, nth(0n, sc), split0));
+    const bi0 = xaAirFnBlkidx(airFn);
+    const bmap = ((mapp(bi0) && (al_len(bi0) === nb)) ? bi0 : xaAirRaBridgeBlkMapLoop(blocks, 0n, nb, new Map()));
+    const hasLoop = xaAirOptLicmHasRetreatP(blocks, 0n, nb, bmap);
+    const aug = (
+      (al_equal(tname, "x86-64") && al_truthy(hasLoop))
+        ? xaAirRaRematVbX64(blocks, nb, xaAirFnValtbl(airFn), vregs, locMap, nth(0n, sc), nth(1n, sc), split0)
+        : cons(nth(0n, sc), split0)
+    );
+    const defs = head(aug);
+    const split1 = tail(aug);
+    const split = ((al_len(split1) === 0n) ? split1 : xaAirRaRematFilterI64(blocks, nb, defs, split1));
     const ns = al_len(split);
     const nv = al_len(vregs);
     const capOk = (
@@ -4519,19 +4571,7 @@ function xaAirRaRematFn(airFn, mfn, raRes, target) {
         ? (
           (nv <= al_wrap((xaAirRaRematVregsPerSlot() * ns)))
             ? true
-            : (
-              (nv <= 2048n)
-                ? (
-                  (nv <= al_wrap((1024n * ns)))
-                    ? (() => {
-                      const bi0 = xaAirFnBlkidx(airFn);
-                      const bmap = ((mapp(bi0) && (al_len(bi0) === nb)) ? bi0 : xaAirRaBridgeBlkMapLoop(blocks, 0n, nb, new Map()));
-                      return xaAirOptLicmHasRetreatP(blocks, 0n, nb, bmap);
-                    })()
-                    : null
-                )
-                : null
-            )
+            : (al_truthy(hasLoop) ? (al_bool((nv <= 2048n)) && al_bool((nv <= al_wrap((1024n * ns))))) : null)
         )
         : null
     );
@@ -4540,17 +4580,13 @@ function xaAirRaRematFn(airFn, mfn, raRes, target) {
     } else {
       return xaAirOptRebuildFn(
         airFn,
-        xaAirRaRematBlks(blocks, 0n, nb, split, nth(0n, sc), xaAirFnValtbl(airFn), new Map(), null)
+        xaAirRaRematBlks(blocks, 0n, nb, split, defs, xaAirFnValtbl(airFn), new Map(), null)
       );
     }
   }
 }
 
-/**
- * Cost bound of the spill-driven retry, which re-runs MIR construction and allocation: it runs only while the
- * function has at most this many vregs per rematerializable spilled constant (large functions with one stray
- * constant spill keep their slot instead of doubling their allocation time).
- */
+/** Cost bound of the spill-driven retry (max vregs per remat slot so large single-spill functions skip doubling RA time). */
 /** @returns {bigint} */
 function xaAirRaRematVregsPerSlot() {
   return 48n;

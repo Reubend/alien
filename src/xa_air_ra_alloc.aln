@@ -2640,7 +2640,9 @@
 ;;; with that definition cloned right before each use (xa-air-ra-remat-fn): the spilled interval, its stack slot and
 ;;; its spill store disappear, and every use materializes the immediate in a tiny interval that crosses no call or
 ;;; safepoint. Constants are never pointers, so GC root maps and arena scrub
-;;; plans only lose entries; edge arguments become ordinary parallel-copy sources.
+;;; plans only lose entries; edge arguments become ordinary parallel-copy sources. On x86-64 the retry also clones
+;;; `(l.val.bits x)` of a proven-fixnum `val` in arena-free loops (xa-air-ra-remat-vb-x64): `x` lives longer, but its
+;;; root-map entries only ever hold a fixnum, and arena-free functions have no scrub plan.
 
 ;; True when an `h.const` operand is a cheap immutable constant one instruction materializes on `tname`: nil, a small
 ;; fixnum (imm32 on x86-64, movz/movn on AArch64), or on x86-64 a 1-insn RIP-relative global (`imm-t`, `imm-sym`, `""`).
@@ -2660,28 +2662,33 @@
          (and (>= n -8192) (< n 8192)))))
     (t nil)))
 
+;; True when adjacent x86-64 AIR-L instructions `ins` and `ins2` form a fusible `l.mul`+`l.umulh`/`l.mulh` pair.
+(def- xa-air-ra-remat-mul-pair-p (op args ins2)
+  (let ((op2 (str (xa-air-inst-op ins2))) (a2 (xa-air-inst-args ins2)))
+    (and (or (and (equal op "l.mul") (or (equal op2 "l.umulh") (equal op2 "l.mulh")))
+             (and (or (equal op "l.umulh") (equal op "l.mulh")) (equal op2 "l.mul")))
+         (pairp args) (pairp (cdr args)) (pairp a2) (pairp (cdr a2))
+         (or (and (equal (car args) (car a2)) (equal (nth 1 args) (nth 1 a2)))
+             (and (equal (car args) (nth 1 a2)) (equal (nth 1 args) (car a2)))))))
 ;; Scans one block for rematerializable constant definitions (`name -> inst`) and for names that must stay
-;; unsplit (referenced by a fact or by the pinned `h.refine`, which must open its block, or defined more than once).
+;; unsplit (referenced by a fact, pinned `h.refine`, fusible x86-64 `l.mul`+`l.umulh`/`l.mulh` pair, or defined twice).
 (def xa-air-ra-remat-scan-insts (insts (i i64) (n i64) tname defs bad)
-  (if (fx>= i n)
-    (list defs bad)
-    (let* ((ins (vec-ref insts i))
-           (op (str (xa-air-inst-op ins)))
-           (dsts (xa-air-inst-dsts ins))
-           (args (xa-air-inst-args ins))
-           (pinned (equal op "h.refine"))
+  (if (fx>= i n) (list defs bad)
+    (let* ((ins (vec-ref insts i)) (op (str (xa-air-inst-op ins)))
+           (dsts (xa-air-inst-dsts ins)) (args (xa-air-inst-args ins))
+           (pinned (or (equal op "h.refine")
+                       (and (equal tname "x86-64") (fx< (fx+ i 1) n)
+                            (xa-air-ra-remat-mul-pair-p op args (vec-ref insts (fx+ i 1))))))
            (bad1 (xa-air-ra-remat-mark-bad (xa-air-ra-remat-fact-vars (xa-air-inst-facts ins) nil)
                    (if pinned (xa-air-ra-remat-arg-vars args nil) nil) bad))
            (cand (or (and (equal op "h.const") (pairp dsts) (null (cdr dsts))
                           (equal (str (nth 1 (car dsts))) "val")
                           (pairp args) (null (cdr args)) (xa-air-ra-remat-imm-p (car args) tname))
-                     (xa-air-ra-remat-f64-p op dsts args tname)
-                     (xa-air-ra-remat-i64-p op dsts args tname)))
+                     (xa-air-ra-remat-f64-p op dsts args tname) (xa-air-ra-remat-i64-p op dsts args tname)))
            (dn (if cand (nth 0 (car dsts)) nil)))
       (xa-air-ra-remat-scan-insts insts (fx+ i 1) n tname
         (if (and cand (not (has defs dn))) (put defs dn ins) defs)
         (if (and cand (has defs dn)) (put bad1 dn t) bad1)))))
-
 ;; Variable names mentioned by `len-of` facts.
 (def xa-air-ra-remat-fact-vars (facts acc)
   (cond
@@ -2689,21 +2696,18 @@
     ((and (pairp (car facts)) (pairp (cdr (car facts))) (stringp (nth 1 (car facts))))
      (xa-air-ra-remat-fact-vars (cdr facts) (cons (nth 1 (car facts)) acc)))
     (t (xa-air-ra-remat-fact-vars (cdr facts) acc))))
-
 ;; Variable names referenced directly by an operand list.
 (def xa-air-ra-remat-arg-vars (args acc)
   (cond
     ((null args) acc)
     ((and (pairp (car args)) (eq (car (car args)) 'var)) (xa-air-ra-remat-arg-vars (cdr args) (cons (nth 1 (car args)) acc)))
     (t (xa-air-ra-remat-arg-vars (cdr args) acc))))
-
 ;; Adds two name lists to the must-not-split set.
 (def xa-air-ra-remat-mark-bad (xs ys bad)
   (cond
     ((not (null xs)) (xa-air-ra-remat-mark-bad (cdr xs) ys (put bad (car xs) t)))
     ((not (null ys)) (xa-air-ra-remat-mark-bad nil (cdr ys) (put bad (car ys) t)))
     (t bad)))
-
 ;; Scans every block, returning `(defs bad)` as in xa-air-ra-remat-scan-insts.
 (def xa-air-ra-remat-scan-blks (blocks (b i64) (nb i64) tname defs bad)
   (if (fx>= b nb)
@@ -2711,7 +2715,6 @@
     (let* ((insts (xa-air-blk-insts (vec-ref blocks b)))
            (r (xa-air-ra-remat-scan-insts insts 0 (vec-len insts) tname defs bad)))
       (xa-air-ra-remat-scan-blks blocks (fx+ b 1) nb tname (nth 0 r) (nth 1 r)))))
-
 ;; Names of spilled vregs (stack-slot locations in `loc-map`) that are rematerializable constants.
 (def xa-air-ra-remat-spilled (vregs (i i64) (n i64) loc-map defs bad acc)
   (if (fx>= i n)
@@ -2821,49 +2824,40 @@
               acc)))))
 
 ;; Rematerialization rewrite of AIR-L function `air-fn` after allocation `ra-res` of its MIR `mfn` on `target`:
-;; returns the split function when some spilled vreg is a rematerializable constant (within the retry cost bound
-;; xa-air-ra-remat-vregs-per-slot), else nil.
+;; returns the split function when spilled remat constants (or x86-64 split-reg `(l.val.bits fix)` copies in
+;; `i64`-spilling arena-free loops) fit the retry cost bound xa-air-ra-remat-vregs-per-slot, else nil.
 (def xa-air-ra-remat-fn (air-fn mfn ra-res target)
-  (let* ((vregs (vec-ref mfn 2))
-         (loc-map (xa-air-ra-res-loc-map ra-res)))
-    (if (not (xa-air-ra-remat-any-val-slot-p vregs 0 (vec-len vregs) loc-map))
-      nil
-      (let* ((blocks (xa-air-fn-blocks air-fn))
-             (nb (vec-len blocks))
-             (sc (xa-air-ra-remat-scan-blks blocks 0 nb (xa-air-ra-tgt-name target) (map) (map)))
-             (split0 (if (fx= (map-len (nth 0 sc)) 0)
-                       (map)
+  (let* ((vregs (vec-ref mfn 2)) (loc-map (xa-air-ra-res-loc-map ra-res)))
+    (if (not (xa-air-ra-remat-any-val-slot-p vregs 0 (vec-len vregs) loc-map)) nil
+      (let* ((blocks (xa-air-fn-blocks air-fn)) (nb (vec-len blocks)) (tname (xa-air-ra-tgt-name target))
+             (sc (xa-air-ra-remat-scan-blks blocks 0 nb tname (map) (map)))
+             (split0 (if (fx= (map-len (nth 0 sc)) 0) (map)
                        (xa-air-ra-remat-spilled vregs 0 (vec-len vregs) loc-map (nth 0 sc) (nth 1 sc) (map))))
-             (split (if (fx= (map-len split0) 0) split0 (xa-air-ra-remat-filter-i64 blocks nb (nth 0 sc) split0)))
-             (ns (map-len split))
-             (nv (vec-len vregs))
+             (bi0 (xa-air-fn-blkidx air-fn))
+             (bmap (if (and (mapp bi0) (fx= (map-len bi0) nb)) bi0 (xa-air-ra-bridge-blk-map-loop blocks 0 nb (map))))
+             (has-loop (xa-air-opt-licm-has-retreat-p blocks 0 nb bmap))
+             (aug (if (and (equal tname "x86-64") has-loop)
+                    (xa-air-ra-remat-vb-x64 blocks nb (xa-air-fn-valtbl air-fn) vregs loc-map (nth 0 sc) (nth 1 sc) split0)
+                    (cons (nth 0 sc) split0)))
+             (defs (car aug)) (split1 (cdr aug))
+             (split (if (fx= (map-len split1) 0) split1 (xa-air-ra-remat-filter-i64 blocks nb defs split1)))
+             (ns (map-len split)) (nv (vec-len vregs))
              (cap-ok (and (fx> ns 0)
                           (or (fx<= nv (fx* (xa-air-ra-remat-vregs-per-slot) ns))
-                              (and (fx<= nv 2048) (fx<= nv (fx* 1024 ns))
-                                   (let* ((bi0 (xa-air-fn-blkidx air-fn))
-                                          (bmap (if (and (mapp bi0) (fx= (map-len bi0) nb))
-                                                  bi0 (xa-air-ra-bridge-blk-map-loop blocks 0 nb (map)))))
-                                     (xa-air-opt-licm-has-retreat-p blocks 0 nb bmap)))))))
-        (if (not cap-ok)
-          nil
+                              (and has-loop (fx<= nv 2048) (fx<= nv (fx* 1024 ns)))))))
+        (if (not cap-ok) nil
           (xa-air-opt-rebuild-fn air-fn
-            (xa-air-ra-remat-blks blocks 0 nb split (nth 0 sc) (xa-air-fn-valtbl air-fn) (map) nil)))))))
-
-;; Cost bound of the spill-driven retry, which re-runs MIR construction and allocation: it runs only while the
-;; function has at most this many vregs per rematerializable spilled constant (large functions with one stray
-;; constant spill keep their slot instead of doubling their allocation time).
+            (xa-air-ra-remat-blks blocks 0 nb split defs (xa-air-fn-valtbl air-fn) (map) nil)))))))
+;; Cost bound of the spill-driven retry (max vregs per remat slot so large single-spill functions skip doubling RA time).
 (def xa-air-ra-remat-vregs-per-slot () -> i64 48)
-
 ;; True when some `val`, `f64`, or `i64` vreg was given a stack slot (the kinds a rematerializable constant can be).
 (def xa-air-ra-remat-any-val-slot-p (vregs (i i64) (n i64) loc-map)
   (cond
     ((fx>= i n) nil)
     ((let ((rep (vec-ref (vec-ref vregs i) 2)))
        (and (or (equal rep "val") (equal rep "f64") (equal rep "i64"))
-            (xa-air-ra-any-slot-p (get loc-map (vec-ref (vec-ref vregs i) 0)))))
-     t)
+            (xa-air-ra-any-slot-p (get loc-map (vec-ref (vec-ref vregs i) 0))))) t)
     (t (xa-air-ra-remat-any-val-slot-p vregs (fx+ i 1) n loc-map))))
-
 ;; True when the rematerialized allocation `ra1` is no worse than `ra0`: a frame no larger (fewer slots).
 (def xa-air-ra-remat-better-p (ra0 ra1)
   (fx<= (xa-air-ra-res-total-frame-bytes ra1) (xa-air-ra-res-total-frame-bytes ra0)))

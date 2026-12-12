@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 262 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 263 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -6131,8 +6131,25 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   }
 }
 
+/// True when adjacent x86-64 AIR-L instructions `ins` and `ins2` form a fusible `l.mul`+`l.umulh`/`l.mulh` pair.
+// local
+[[nodiscard]] AlVal xa_air_ra_remat_mul_pair_p(auto op, auto args, auto ins2) {
+  const auto op2 = al_str(xa_air_inst_op(ins2));
+  const auto a2 = xa_air_inst_args(ins2);
+  return (((al_equal(op, "l.mul") && (al_equal(op2, "l.umulh") || al_equal(op2, "l.mulh"))) ||
+      ((al_equal(op, "l.umulh") || al_equal(op, "l.mulh")) && al_equal(op2, "l.mul"))) &&
+    al_is_pair(args) &&
+    al_is_pair(al_tail(args)) &&
+    al_is_pair(a2) &&
+    al_is_pair(al_tail(a2)) &&
+    ((al_equal(al_head(args), al_head(a2)) &&
+        al_equal(al_nth(int64_t{1}, args), al_nth(int64_t{1}, a2))) ||
+      (al_equal(al_head(args), al_nth(int64_t{1}, a2)) &&
+        al_equal(al_nth(int64_t{1}, args), al_head(a2)))));
+}
+
 /// Scans one block for rematerializable constant definitions (`name -> inst`) and for names that must stay
-/// unsplit (referenced by a fact or by the pinned `h.refine`, which must open its block, or defined more than once).
+/// unsplit (referenced by a fact, pinned `h.refine`, fusible x86-64 `l.mul`+`l.umulh`/`l.mulh` pair, or defined twice).
 [[nodiscard]] AlVal xa_air_ra_remat_scan_insts(auto insts, int64_t i, int64_t n, auto tname, auto defs, auto bad) {
   if (i >= n) {
     return al_list(defs, bad);
@@ -6141,7 +6158,22 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     const auto op = al_str(xa_air_inst_op(ins));
     const auto dsts = xa_air_inst_dsts(ins);
     const auto args = xa_air_inst_args(ins);
-    const auto pinned = al_equal(op, "h.refine");
+    const auto pinned = al_or(
+      al_equal(op, "h.refine"),
+      [&]() -> AlVal {
+        return al_and(
+          al_equal(tname, "x86-64"),
+          [&]() -> AlVal {
+            return al_and(
+              (al_fx_add(i, int64_t{1}) < n),
+              [&]() -> AlVal {
+                return xa_air_ra_remat_mul_pair_p(op, args, al_vec_ref(insts, al_fx_add(i, int64_t{1})));
+              }
+            );
+          }
+        );
+      }
+    );
     const auto bad1 = xa_air_ra_remat_mark_bad(
       xa_air_ra_remat_fact_vars(xa_air_inst_facts(ins), nullptr),
       al_if(al_truthy(pinned), [&]() { return xa_air_ra_remat_arg_vars(args, nullptr); }, [&]() { return nullptr; }),
@@ -6517,8 +6549,8 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 }
 
 /// Rematerialization rewrite of AIR-L function `air-fn` after allocation `ra-res` of its MIR `mfn` on `target`:
-/// returns the split function when some spilled vreg is a rematerializable constant (within the retry cost bound
-/// xa-air-ra-remat-vregs-per-slot), else nil.
+/// returns the split function when spilled remat constants (or x86-64 split-reg `(l.val.bits fix)` copies in
+/// `i64`-spilling arena-free loops) fit the retry cost bound xa-air-ra-remat-vregs-per-slot, else nil.
 [[nodiscard]] AlVal xa_air_ra_remat_fn(auto air_fn, auto mfn, auto ra_res, auto target) {
   const auto vregs = al_at_c<2>(mfn);
   const auto loc_map = xa_air_ra_res_loc_map(ra_res);
@@ -6527,14 +6559,8 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   } else {
     const auto blocks = xa_air_fn_blocks(air_fn);
     const auto nb = al_len(blocks);
-    const auto sc = xa_air_ra_remat_scan_blks(
-      blocks,
-      int64_t{0},
-      nb,
-      xa_air_ra_tgt_name(target),
-      AlMap{},
-      AlMap{}
-    );
+    const auto tname = xa_air_ra_tgt_name(target);
+    const auto sc = xa_air_ra_remat_scan_blks(blocks, int64_t{0}, nb, tname, AlMap{}, AlMap{});
     const auto split0 = [&]() -> AlVal {
       if (al_len(al_nth(int64_t{0}, sc)) == int64_t{0}) {
         return AlMap{};
@@ -6550,7 +6576,28 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         );
       }
     }();
-    const auto split = al_if((al_len(split0) == int64_t{0}), [&]() { return split0; }, [&]() { return xa_air_ra_remat_filter_i64(blocks, nb, al_nth(int64_t{0}, sc), split0); });
+    const auto bi0 = xa_air_fn_blkidx(air_fn);
+    const auto bmap = al_if((al_is_map(bi0) && (al_len(bi0) == nb)), [&]() { return bi0; }, [&]() { return xa_air_ra_bridge_blk_map_loop(blocks, int64_t{0}, nb, AlMap{}); });
+    const auto has_loop = xa_air_opt_licm_has_retreat_p(blocks, int64_t{0}, nb, bmap);
+    const auto aug = [&]() -> AlVal {
+      if (al_equal(tname, "x86-64") && al_truthy(has_loop)) {
+        return xa_air_ra_remat_vb_x64(
+          blocks,
+          nb,
+          xa_air_fn_valtbl(air_fn),
+          vregs,
+          loc_map,
+          al_nth(int64_t{0}, sc),
+          al_nth(int64_t{1}, sc),
+          split0
+        );
+      } else {
+        return al_cons(al_nth(int64_t{0}, sc), split0);
+      }
+    }();
+    const auto defs = al_head(aug);
+    const auto split1 = al_tail(aug);
+    const auto split = al_if((al_len(split1) == int64_t{0}), [&]() { return split1; }, [&]() { return xa_air_ra_remat_filter_i64(blocks, nb, defs, split1); });
     const auto ns = al_len(split);
     const auto nv = al_len(vregs);
     const auto cap_ok = al_and(
@@ -6560,18 +6607,9 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
           (nv <= al_fx_mul(xa_air_ra_remat_vregs_per_slot(), ns)),
           [&]() -> AlVal {
             return al_and(
-              (nv <= int64_t{2048}),
+              has_loop,
               [&]() -> AlVal {
-                return al_and(
-                  (nv <= al_fx_mul(int64_t{1024}, ns)),
-                  [&]() -> AlVal {
-                    return [&]() -> AlVal {
-                      const auto bi0 = xa_air_fn_blkidx(air_fn);
-                      const auto bmap = al_if((al_is_map(bi0) && (al_len(bi0) == nb)), [&]() { return bi0; }, [&]() { return xa_air_ra_bridge_blk_map_loop(blocks, int64_t{0}, nb, AlMap{}); });
-                      return xa_air_opt_licm_has_retreat_p(blocks, int64_t{0}, nb, bmap);
-                    }();
-                  }
-                );
+                return ((nv <= int64_t{2048}) && (nv <= al_fx_mul(int64_t{1024}, ns)));
               }
             );
           }
@@ -6588,7 +6626,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
           int64_t{0},
           nb,
           split,
-          al_nth(int64_t{0}, sc),
+          defs,
           xa_air_fn_valtbl(air_fn),
           AlMap{},
           nullptr
@@ -6598,9 +6636,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   }
 }
 
-/// Cost bound of the spill-driven retry, which re-runs MIR construction and allocation: it runs only while the
-/// function has at most this many vregs per rematerializable spilled constant (large functions with one stray
-/// constant spill keep their slot instead of doubling their allocation time).
+/// Cost bound of the spill-driven retry (max vregs per remat slot so large single-spill functions skip doubling RA time).
 [[nodiscard]] int64_t xa_air_ra_remat_vregs_per_slot() {
   return int64_t{48};
 }

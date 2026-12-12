@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 262 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 263 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -4120,8 +4120,37 @@ pub fn xa_air_ra_remat_imm_p(a: Val, tname: Val) -> Val {
     }
 }
 
+/// True when adjacent x86-64 AIR-L instructions `ins` and `ins2` form a fusible `l.mul`+`l.umulh`/`l.mulh` pair.
+// local
+fn xa_air_ra_remat_mul_pair_p(op: Val, args: Val, ins2: Val) -> Val {
+    let op2 = xa_air_inst_op(ins2).to_string();
+    let a2 = xa_air_inst_args(ins2);
+    (
+        (
+            ((op == "l.mul") && ((op2 == "l.umulh") || (op2 == "l.mulh"))) ||
+            (((op == "l.umulh") || (op == "l.mulh")) && (op2 == "l.mul"))
+        ) &&
+        (
+            pairp(args) &&
+            (
+                pairp(tail(args)) &&
+                (
+                    pairp(a2) &&
+                    (
+                        pairp(tail(a2)) &&
+                        (
+                            ((head(args) == head(a2)) && (nth(1, args) == nth(1, a2))) ||
+                            ((head(args) == nth(1, a2)) && (nth(1, args) == head(a2)))
+                        )
+                    )
+                )
+            )
+        )
+    )
+}
+
 /// Scans one block for rematerializable constant definitions (`name -> inst`) and for names that must stay
-/// unsplit (referenced by a fact or by the pinned `h.refine`, which must open its block, or defined more than once).
+/// unsplit (referenced by a fact, pinned `h.refine`, fusible x86-64 `l.mul`+`l.umulh`/`l.mulh` pair, or defined twice).
 pub fn xa_air_ra_remat_scan_insts(insts: Val, i: i64, n: i64, tname: Val, defs: Val, bad: Val) -> Val {
     if (i >= n) {
         vec![defs, bad]
@@ -4130,7 +4159,19 @@ pub fn xa_air_ra_remat_scan_insts(insts: Val, i: i64, n: i64, tname: Val, defs: 
         let op = xa_air_inst_op(ins).to_string();
         let dsts = xa_air_inst_dsts(ins);
         let args = xa_air_inst_args(ins);
-        let pinned = (op == "h.refine");
+        let pinned = if (op == "h.refine") {
+            true
+        } else {
+            if (tname == "x86-64") {
+                if (al_wrap((i + 1)) < n) {
+                    xa_air_ra_remat_mul_pair_p(op, args, al_vec_ref(insts, al_wrap((i + 1))))
+                } else {
+                    None
+                }
+            } else {
+                None
+            }
+        };
         let bad1 = xa_air_ra_remat_mark_bad(xa_air_ra_remat_fact_vars(xa_air_inst_facts(ins), None), (if al_truthy(&(pinned)) { xa_air_ra_remat_arg_vars(args, None) } else { None }), bad);
         let cand = al_or(
             if (op == "h.const") {
@@ -4382,8 +4423,8 @@ pub fn xa_air_ra_remat_blks(blocks: Val, b: i64, nb: i64, split: Val, defs: Val,
 }
 
 /// Rematerialization rewrite of AIR-L function `air-fn` after allocation `ra-res` of its MIR `mfn` on `target`:
-/// returns the split function when some spilled vreg is a rematerializable constant (within the retry cost bound
-/// xa-air-ra-remat-vregs-per-slot), else nil.
+/// returns the split function when spilled remat constants (or x86-64 split-reg `(l.val.bits fix)` copies in
+/// `i64`-spilling arena-free loops) fit the retry cost bound xa-air-ra-remat-vregs-per-slot, else nil.
 pub fn xa_air_ra_remat_fn(air_fn: Val, mfn: Val, ra_res: Val, target: Val) -> Val {
     let vregs = mfn[2];
     let loc_map = xa_air_ra_res_loc_map(ra_res);
@@ -4392,16 +4433,40 @@ pub fn xa_air_ra_remat_fn(air_fn: Val, mfn: Val, ra_res: Val, target: Val) -> Va
     } else {
         let blocks = xa_air_fn_blocks(air_fn);
         let nb = blocks.len();
-        let sc = xa_air_ra_remat_scan_blks(blocks, 0, nb, xa_air_ra_tgt_name(target), HashMap::new(), HashMap::new());
+        let tname = xa_air_ra_tgt_name(target);
+        let sc = xa_air_ra_remat_scan_blks(blocks, 0, nb, tname, HashMap::new(), HashMap::new());
         let split0 = if ((nth(0, sc)).len() == 0) {
             HashMap::new()
         } else {
             xa_air_ra_remat_spilled(vregs, 0, vregs.len(), loc_map, nth(0, sc), nth(1, sc), HashMap::new())
         };
-        let split = if (split0.len() == 0) {
-            split0
+        let bi0 = xa_air_fn_blkidx(air_fn);
+        let bmap = if (mapp(bi0) && (bi0.len() == nb)) {
+            bi0
         } else {
-            xa_air_ra_remat_filter_i64(blocks, nb, nth(0, sc), split0)
+            xa_air_ra_bridge_blk_map_loop(blocks, 0, nb, HashMap::new())
+        };
+        let has_loop = xa_air_opt_licm_has_retreat_p(blocks, 0, nb, bmap);
+        let aug = if ((tname == "x86-64") && al_truthy(&(has_loop))) {
+            xa_air_ra_remat_vb_x64(
+                blocks,
+                nb,
+                xa_air_fn_valtbl(air_fn),
+                vregs,
+                loc_map,
+                nth(0, sc),
+                nth(1, sc),
+                split0
+            )
+        } else {
+            cons(nth(0, sc), split0)
+        };
+        let defs = head(aug);
+        let split1 = tail(aug);
+        let split = if (split1.len() == 0) {
+            split1
+        } else {
+            xa_air_ra_remat_filter_i64(blocks, nb, defs, split1)
         };
         let ns = split.len();
         let nv = vregs.len();
@@ -4409,23 +4474,7 @@ pub fn xa_air_ra_remat_fn(air_fn: Val, mfn: Val, ra_res: Val, target: Val) -> Va
             if (nv <= al_wrap((xa_air_ra_remat_vregs_per_slot() * ns))) {
                 true
             } else {
-                if (nv <= 2048) {
-                    if (nv <= al_wrap((1024 * ns))) {
-                        {
-                            let bi0 = xa_air_fn_blkidx(air_fn);
-                            let bmap = if (mapp(bi0) && (bi0.len() == nb)) {
-                                bi0
-                            } else {
-                                xa_air_ra_bridge_blk_map_loop(blocks, 0, nb, HashMap::new())
-                            };
-                            xa_air_opt_licm_has_retreat_p(blocks, 0, nb, bmap)
-                        }
-                    } else {
-                        None
-                    }
-                } else {
-                    None
-                }
+                (if al_truthy(&(has_loop)) { ((nv <= 2048) && (nv <= al_wrap((1024 * ns)))) } else { None })
             }
         } else {
             None
@@ -4435,15 +4484,13 @@ pub fn xa_air_ra_remat_fn(air_fn: Val, mfn: Val, ra_res: Val, target: Val) -> Va
         } else {
             xa_air_opt_rebuild_fn(
                 air_fn,
-                xa_air_ra_remat_blks(blocks, 0, nb, split, nth(0, sc), xa_air_fn_valtbl(air_fn), HashMap::new(), None)
+                xa_air_ra_remat_blks(blocks, 0, nb, split, defs, xa_air_fn_valtbl(air_fn), HashMap::new(), None)
             )
         }
     }
 }
 
-/// Cost bound of the spill-driven retry, which re-runs MIR construction and allocation: it runs only while the
-/// function has at most this many vregs per rematerializable spilled constant (large functions with one stray
-/// constant spill keep their slot instead of doubling their allocation time).
+/// Cost bound of the spill-driven retry (max vregs per remat slot so large single-spill functions skip doubling RA time).
 pub fn xa_air_ra_remat_vregs_per_slot() -> i64 {
     48
 }

@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 303 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 312 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 function mapPut(m: any, k: any, v: any): any { const out = new Map(m); out.set(k, v); return out; }
@@ -4288,8 +4288,7 @@ function xaAirRaRpoAlistMax(al: unknown, child: unknown, depth: unknown, acc: un
   if ((al === null)) {
     return cons(cons(child, depth), acc);
   } else if ((head(head(al)) === child)) {
-    const nd = ((depth > tail(head(al))) ? depth : tail(head(al)));
-    return xaRevPrepend(acc, cons(cons(child, nd), tail(al)));
+    return xaRevPrepend(acc, cons(cons(child, ((depth > tail(head(al))) ? depth : tail(head(al)))), tail(al)));
   } else {
     return xaAirRaRpoAlistMax(tail(al), child, depth, cons(head(al), acc));
   }
@@ -4725,6 +4724,216 @@ export function xaAirRaRematFilterI64(blocks: unknown, nb: bigint, defs: unknown
     return split;
   } else {
     return xaAirRaRematPruneWideI64(ks, defs, xaAirRaRematCntBlks(blocks, 0n, nb, split, new Map()), 8n, split);
+  }
+}
+
+/** Collects x86-64 root `val` regs (`rm`), GPR-resident `i64` regs (`vloc`), and whether any `i64` spilled (`i64sp`). */
+// local
+function xaAirRaRvbLocs(vregs: unknown, i: bigint, n: bigint, locMap: unknown, rm: unknown, vloc: unknown, i64sp: unknown): unknown {
+  if ((i >= n)) {
+    return [rm, vloc, i64sp];
+  } else {
+    const vr = al_vec_ref(vregs, i);
+    const rep = al_vec_ref(vr, 2n);
+    const nm = al_vec_ref(vr, 1n);
+    const loc = (locMap.get(al_vec_ref(vr, 0n)) ?? null);
+    return xaAirRaRvbLocs(vregs, al_wrap((i + 1n)), n, locMap, (
+      (al_equal(rep, "val") && (al_equal(loc, "rbx") || al_equal(loc, "r14") || al_equal(loc, "r15")))
+        ? mapPut(rm, nm, loc)
+        : rm
+    ), ((al_equal(rep, "i64") && stringp(loc)) ? mapPut(vloc, nm, loc) : vloc), (al_truthy(i64sp) ? i64sp : (al_equal(rep, "i64") ? xaAirRaAnySlotP(loc) : null)));
+  }
+}
+
+/** Scans block `b`'s instructions for GPR-resident `(l.val.bits fix_var)` copies, returning nil on arena ops. */
+// local
+function xaAirRaRvbScanInsts(insts: unknown, i: bigint, n: bigint, b: bigint, valtbl: unknown, rm: unknown, vloc: unknown, defs: unknown, bad: unknown, vbd: unknown, dup: unknown): unknown {
+  if ((i >= n)) {
+    return cons(vbd, dup);
+  } else {
+    const ins = al_vec_ref(insts, i);
+    const op = al_str(xaAirInstOp(ins));
+    if ((al_equal(op, "h.arena.enter") || al_equal(op, "h.arena.exit"))) {
+      return null;
+    } else {
+      const ds = xaAirInstDsts(ins);
+      const as = xaAirInstArgs(ins);
+      const hit = (
+        al_equal(op, "l.val.bits")
+          ? (
+            pairp(ds)
+              ? (
+                (tail(ds) === null)
+                  ? (
+                    al_equal(al_str(nth(1n, head(ds))), "i64")
+                      ? (
+                        pairp(as)
+                          ? (
+                            (tail(as) === null)
+                              ? (
+                                pairp(head(as))
+                                  ? (
+                                    al_eq(head(head(as)), sym("var"))
+                                      ? (() => {
+                                        const y = nth(0n, head(ds));
+                                        const x = nth(1n, head(as));
+                                        const ly = (vloc.get(y) ?? null);
+                                        const rx = (rm.get(x) ?? null);
+                                        const ent = ((rx === null) ? null : xaAirVValEntry(x, valtbl));
+                                        return (
+                                          (!(rx === null))
+                                            ? (
+                                              (!(ly === null))
+                                                ? (
+                                                  (!(al_equal(ly, rx)))
+                                                    ? (
+                                                      (!defs.has(x))
+                                                        ? (
+                                                          (!defs.has(y))
+                                                            ? ((!bad.has(y)) ? ((!(ent === null)) ? xaAirVHasFactP(nth(2n, ent), "fix") : null) : null)
+                                                            : null
+                                                        )
+                                                        : null
+                                                    )
+                                                    : null
+                                                )
+                                                : null
+                                            )
+                                            : null
+                                        );
+                                      })()
+                                      : null
+                                  )
+                                  : null
+                              )
+                              : null
+                          )
+                          : null
+                      )
+                      : null
+                  )
+                  : null
+              )
+              : null
+          )
+          : null
+      );
+      if ((!al_truthy(hit))) {
+        return xaAirRaRvbScanInsts(insts, al_wrap((i + 1n)), n, b, valtbl, rm, vloc, defs, bad, vbd, dup);
+      } else {
+        const y = nth(0n, head(ds));
+        return xaAirRaRvbScanInsts(insts, al_wrap((i + 1n)), n, b, valtbl, rm, vloc, defs, bad, (dup.has(y) ? vbd : (vbd.has(y) ? mapDel(vbd, y) : mapPut(vbd, y, cons(b, ins)))), (vbd.has(y) ? mapPut(dup, y, true) : dup));
+      }
+    }
+  }
+}
+
+/** Scans blocks `b..nb` for GPR-resident `(l.val.bits fix_var)` copies, returning nil if any block uses arenas. */
+// local
+function xaAirRaRvbScanBlks(blocks: unknown, b: bigint, nb: bigint, valtbl: unknown, rm: unknown, vloc: unknown, defs: unknown, bad: unknown, vbd: unknown, dup: unknown): unknown {
+  if ((b >= nb)) {
+    return vbd;
+  } else {
+    const is = xaAirBlkInsts(al_vec_ref(blocks, b));
+    const r = xaAirRaRvbScanInsts(is, 0n, al_len(is), b, valtbl, rm, vloc, defs, bad, vbd, dup);
+    if ((r === null)) {
+      return null;
+    } else {
+      return xaAirRaRvbScanBlks(blocks, al_wrap((b + 1n)), nb, valtbl, rm, vloc, defs, bad, head(r), tail(r));
+    }
+  }
+}
+
+/** Updates `(count . cross-blk-p)` in `uc` for uses in `vns` inside block `b`. */
+// local
+function xaAirRaRvbBump(vns: unknown, b: bigint, vbd: unknown, uc: unknown): unknown {
+  if ((vns === null)) {
+    return uc;
+  } else {
+    const vn = head(vns);
+    return xaAirRaRvbBump(tail(vns), b, vbd, (
+      (!vbd.has(vn))
+        ? uc
+        : (() => {
+          const cur = (uc.get(vn) ?? null);
+          const xb = al_bool((!(b === head((vbd.get(vn) ?? null)))));
+          return mapPut(uc, vn, ((cur === null) ? cons(1n, xb) : cons(al_wrap((head(cur) + 1n)), al_or(tail(cur), () => xb))));
+        })()
+    ));
+  }
+}
+
+/** Counts uses and cross-block flag for `vbd` across `insts[i..n)` of block `b`. */
+// local
+function xaAirRaRvbCntInsts(insts: unknown, i: bigint, n: bigint, b: bigint, vbd: unknown, uc: unknown): unknown {
+  if ((i >= n)) {
+    return uc;
+  } else {
+    return xaAirRaRvbCntInsts(insts, al_wrap((i + 1n)), n, b, vbd, xaAirRaRvbBump(xaAirRaRematAllVars(xaAirInstArgs(al_vec_ref(insts, i)), null), b, vbd, uc));
+  }
+}
+
+/** Counts uses and cross-block flag for `vbd` across blocks `b..nb`. */
+// local
+function xaAirRaRvbCntBlks(blocks: unknown, b: bigint, nb: bigint, vbd: unknown, uc: unknown): unknown {
+  if ((b >= nb)) {
+    return uc;
+  } else {
+    const blk = al_vec_ref(blocks, b);
+    const is = xaAirBlkInsts(blk);
+    const tm = xaAirBlkTerm(blk);
+    const u1 = xaAirRaRvbCntInsts(is, 0n, al_len(is), b, vbd, uc);
+    return xaAirRaRvbCntBlks(blocks, al_wrap((b + 1n)), nb, vbd, ((tm === null) ? u1 : xaAirRaRvbBump(xaAirRaRematAllVars(xaAirTermArgs(tm), null), b, vbd, u1)));
+  }
+}
+
+/** Returns the list of cross-block `l.val.bits` candidate names from `ks` with 1..6 uses. */
+// local
+function xaAirRaRvbPick(ks: unknown, vbd: unknown, uc: unknown, acc: unknown): unknown {
+  if ((ks === null)) {
+    return acc;
+  } else {
+    const k = head(ks);
+    const c = (uc.get(k) ?? null);
+    return xaAirRaRvbPick(tail(ks), vbd, uc, (((!(c === null)) && al_truthy(tail(c)) && (head(c) <= 6n)) ? cons(k, acc) : acc));
+  }
+}
+
+/** Installs picked `l.val.bits` candidates into `(defs . split)`. */
+// local
+function xaAirRaRvbInstall(ks: unknown, vbd: unknown, defs: unknown, split: unknown): unknown {
+  if ((ks === null)) {
+    return cons(defs, split);
+  } else {
+    const k = head(ks);
+    return xaAirRaRvbInstall(tail(ks), vbd, mapPut(defs, k, tail((vbd.get(k) ?? null))), mapPut(split, k, true));
+  }
+}
+
+/**
+ * On x86-64 `i64`-spilling arena-free loops, rematerializes cross-block GPR-resident `(l.val.bits fix_var)` copies
+ * whose proven-fixnum `val` lives in a root GPR (`rbx`/`r14`/`r15`), freeing the copy's scratch GPR.
+ */
+export function xaAirRaRematVbX64(blocks: unknown, nb: bigint, valtbl: unknown, vregs: unknown, locMap: unknown, defs: unknown, bad: unknown, split0: unknown): unknown {
+  const ls = xaAirRaRvbLocs(vregs, 0n, al_len(vregs), locMap, new Map(), new Map(), null);
+  const rm = nth(0n, ls);
+  const vloc = nth(1n, ls);
+  const i64sp = nth(2n, ls);
+  if (((!al_truthy(i64sp)) || (al_len(rm) === 0n))) {
+    return cons(defs, split0);
+  } else {
+    const vbd = xaAirRaRvbScanBlks(blocks, 0n, nb, valtbl, rm, vloc, defs, bad, new Map(), new Map());
+    if (((vbd === null) || (al_len(vbd) === 0n))) {
+      return cons(defs, split0);
+    } else {
+      const uc = xaAirRaRvbCntBlks(blocks, 0n, nb, vbd, new Map());
+      const picked = xaAirRaRvbPick(mapKeys(vbd), vbd, uc, null);
+      if ((picked === null)) {
+        return cons(defs, split0);
+      } else {
+        return xaAirRaRvbInstall(picked, vbd, defs, split0);
+      }
+    }
   }
 }
 
