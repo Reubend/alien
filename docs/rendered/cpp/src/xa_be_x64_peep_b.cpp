@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 176 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 177 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -5183,6 +5183,18 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   return true;
 }
 
+/// True when any instruction in list `xs` mentions GPR `r` (conservative on unknown ops).
+// local
+[[nodiscard]] AlVal xa_be_x64_avx_list_uses_r_p(auto xs, auto r) {
+  if (al_is_null(xs)) {
+    return nullptr;
+  } else if (al_truthy(xa_be_x64_avx_body_uses_r_p(al_head(xs), r))) {
+    return true;
+  } else {
+    return xa_be_x64_avx_list_uses_r_p(al_tail(xs), r);
+  }
+}
+
 /// Find a single `(11/14 cnt step)` (when `inc-p`) or `(12 cnt step)` (when not `inc-p`) within `fuel` ops of latch,
 /// optionally allowing one trailing exit copy `(1 copy-r cnt)` after the increment.
 /// Returns `(list step cleaned-rev-body copy-r)` or nil (`copy-r` is `-1` when absent).
@@ -5232,7 +5244,8 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       (al_nth(int64_t{2}, ins) == cnt) &&
       (!(al_nth(int64_t{1}, ins) == cnt)) &&
       (!(al_nth(int64_t{1}, ins) == int64_t{4})) &&
-      (!(al_nth(int64_t{1}, ins) == int64_t{5}))) {
+      (!(al_nth(int64_t{1}, ins) == int64_t{5})) &&
+      (!(al_truthy(xa_be_x64_avx_list_uses_r_p(skipped, al_nth(int64_t{1}, ins)))))) {
       return xa_be_x64_avx_find_cnt_step(
         al_tail(rev),
         cnt,
@@ -6448,12 +6461,13 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     const auto nodes = al_nth(int64_t{1}, sym);
     const auto def_m = al_nth(int64_t{2}, sym);
     const auto use_m = al_nth(int64_t{3}, sym);
-    const auto c_bad = ((copy_r >= int64_t{0}) &&
-      (!(((def_m | use_m) & al_shl(int64_t{1}, copy_r)) == int64_t{0})));
+    const auto c_bit = al_if((copy_r >= int64_t{0}), [&]() { return al_shl(int64_t{1}, copy_r); }, [&]() { return int64_t{0}; });
+    const auto c_bad = ((copy_r >= int64_t{0}) && (!((use_m & c_bit) == int64_t{0})));
     const auto lm_r = al_if(al_eq(kind, al_sym("jl-m")), [&]() { return al_tail(al_nth(int64_t{3}, latch)); }, [&]() { return int64_t{-1}; });
     const auto lm_bad = ((lm_r >= int64_t{0}) &&
       (!((((def_m | use_m) | (exit_live & int64_t{65535})) & al_shl(int64_t{1}, lm_r)) == int64_t{0})));
-    const auto state_m = (def_m & (use_m | (exit_live & int64_t{65535})));
+    const auto eff_exit = ((exit_live & int64_t{65535}) & (int64_t{65535} ^ c_bit));
+    const auto state_m = (def_m & (use_m | eff_exit));
     const auto inv_m = (use_m & (int64_t{65535} ^ def_m));
     const auto nn = al_len(nodes);
     if (al_truthy(c_bad) || al_truthy(lm_bad) || (state_m == int64_t{0}) || (nn < int64_t{17})) {

@@ -1800,6 +1800,10 @@
       (148 (or (fx= (nth 1 ins) r) (fx= (nth 2 ins) r) (fx= (nth 3 ins) r)))
       (else t))))
 
+;; True when any instruction in list `xs` mentions GPR `r` (conservative on unknown ops).
+(def- xa-be-x64-avx-list-uses-r-p (xs r)
+  (cond ((null xs) nil) ((xa-be-x64-avx-body-uses-r-p (car xs) r) t) (t (xa-be-x64-avx-list-uses-r-p (cdr xs) r))))
+
 ;; Find a single `(11/14 cnt step)` (when `inc-p`) or `(12 cnt step)` (when not `inc-p`) within `fuel` ops of latch,
 ;; optionally allowing one trailing exit copy `(1 copy-r cnt)` after the increment.
 ;; Returns `(list step cleaned-rev-body copy-r)` or nil (`copy-r` is `-1` when absent).
@@ -1821,7 +1825,8 @@
               (fx< (nth 3 ins) 0) (fx>= (nth 3 ins) -131072))
          (list (fx- 0 (nth 3 ins)) (xa-rev-prepend skipped (cdr rev)) copy-r))
         ((and (fx< copy-r 0) (fx= op 1) (fx= (nth 2 ins) cnt)
-              (not (fx= (nth 1 ins) cnt)) (not (fx= (nth 1 ins) 4)) (not (fx= (nth 1 ins) 5)))
+              (not (fx= (nth 1 ins) cnt)) (not (fx= (nth 1 ins) 4)) (not (fx= (nth 1 ins) 5))
+              (not (xa-be-x64-avx-list-uses-r-p skipped (nth 1 ins))))
          (xa-be-x64-avx-find-cnt-step (cdr rev) cnt inc-p (fx- fuel 1) (nth 1 ins) skipped))
         ((xa-be-x64-avx-body-uses-r-p ins cnt) nil)
         (t (xa-be-x64-avx-find-cnt-step (cdr rev) cnt inc-p (fx- fuel 1) copy-r (cons ins skipped)))))))
@@ -2311,10 +2316,13 @@
              (nodes (nth 1 sym))
              (def-m (nth 2 sym))
              (use-m (nth 3 sym))
-             (c-bad (and (fx>= copy-r 0) (not (fx= (fxand (fxor def-m use-m) (fxshl 1 copy-r)) 0))))
+             ;; Reject `copy-r` only when read live-in (`use-m`); dead-on-entry scratch is overwritten by latch `mov`.
+             (c-bit (if (fx>= copy-r 0) (fxshl 1 copy-r) 0))
+             (c-bad (and (fx>= copy-r 0) (not (fx= (fxand use-m c-bit) 0))))
              (lm-r (if (eq kind 'jl-m) (cdr (nth 3 latch)) -1))
              (lm-bad (and (fx>= lm-r 0) (not (fx= (fxand (fxor (fxor def-m use-m) (fxand exit-live 65535)) (fxshl 1 lm-r)) 0))))
-             (state-m (fxand def-m (fxor use-m (fxand exit-live 65535))))
+             (eff-exit (fxand (fxand exit-live 65535) (fxxor 65535 c-bit)))
+             (state-m (fxand def-m (fxor use-m eff-exit)))
              (inv-m (fxand use-m (fxxor 65535 def-m)))
              (nn (vec-len nodes)))
         (if (or c-bad lm-bad (fx= state-m 0) (fx< nn 17))

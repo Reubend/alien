@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 176 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 177 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -3204,6 +3204,16 @@ def xa_be_x64_avx_body_uses_r_p(ins, r):
     else:
         return True
 
+# True when any instruction in list `xs` mentions GPR `r` (conservative on unknown ops).
+# local
+def xa_be_x64_avx_list_uses_r_p(xs, r):
+    if (xs is None):
+        return None
+    elif al_truthy(xa_be_x64_avx_body_uses_r_p(head(xs), r)):
+        return True
+    else:
+        return xa_be_x64_avx_list_uses_r_p(tail(xs), r)
+
 # Find a single `(11/14 cnt step)` (when `inc-p`) or `(12 cnt step)` (when not `inc-p`) within `fuel` ops of latch,
 # optionally allowing one trailing exit copy `(1 copy-r cnt)` after the increment.
 # Returns `(list step cleaned-rev-body copy-r)` or nil (`copy-r` is `-1` when absent).
@@ -3249,7 +3259,8 @@ def xa_be_x64_avx_find_cnt_step(rev, cnt, inc_p, fuel: int, copy_r, skipped):
             al_num_eq(nth(2, ins), cnt) and
             (not al_num_eq(nth(1, ins), cnt)) and
             (not al_num_eq(nth(1, ins), 4)) and
-            (not al_num_eq(nth(1, ins), 5))):
+            (not al_num_eq(nth(1, ins), 5)) and
+            (not al_truthy(xa_be_x64_avx_list_uses_r_p(skipped, nth(1, ins))))):
             return xa_be_x64_avx_find_cnt_step(tail(rev), cnt, inc_p, al_wrap((fuel - 1)), nth(1, ins), skipped)
         elif al_truthy(xa_be_x64_avx_body_uses_r_p(ins, cnt)):
             return None
@@ -3938,16 +3949,15 @@ def xa_be_x64_avx_analyze(latch, exit_live):
         nodes = nth(1, sym_2)
         def_m = nth(2, sym_2)
         use_m = nth(3, sym_2)
-        c_bad = (
-            al_bool((copy_r >= 0)) and
-            al_bool((not al_num_eq(((def_m | use_m) & al_wrap((1 << (copy_r & 63)))), 0)))
-        )
+        c_bit = (al_wrap((1 << (copy_r & 63))) if (copy_r >= 0) else 0)
+        c_bad = (al_bool((copy_r >= 0)) and al_bool((not al_num_eq((use_m & c_bit), 0))))
         lm_r = (tail(nth(3, latch)) if al_eq(kind, sym("jl-m")) else -1)
         lm_bad = (
             al_bool((lm_r >= 0)) and
             al_bool((not al_num_eq((((def_m | use_m) | (exit_live & 65535)) & al_wrap((1 << (lm_r & 63)))), 0)))
         )
-        state_m = (def_m & (use_m | (exit_live & 65535)))
+        eff_exit = ((exit_live & 65535) & (65535 ^ c_bit))
+        state_m = (def_m & (use_m | eff_exit))
         inv_m = (use_m & (65535 ^ def_m))
         nn = al_len(nodes)
         if (al_truthy(c_bad) or al_truthy(lm_bad) or al_num_eq(state_m, 0) or (nn < 17)):

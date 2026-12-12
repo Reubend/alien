@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 176 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 177 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
@@ -3420,6 +3420,18 @@ fn xa_be_x64_avx_body_uses_r_p(ins: Val, r: Val) -> Val {
     }
 }
 
+/// True when any instruction in list `xs` mentions GPR `r` (conservative on unknown ops).
+// local
+fn xa_be_x64_avx_list_uses_r_p(xs: Val, r: Val) -> Val {
+    if xs.is_none() {
+        None
+    } else if al_truthy(&(xa_be_x64_avx_body_uses_r_p(head(xs), r))) {
+        true
+    } else {
+        xa_be_x64_avx_list_uses_r_p(tail(xs), r)
+    }
+}
+
 /// Find a single `(11/14 cnt step)` (when `inc-p`) or `(12 cnt step)` (when not `inc-p`) within `fuel` ops of latch,
 /// optionally allowing one trailing exit copy `(1 copy-r cnt)` after the increment.
 /// Returns `(list step cleaned-rev-body copy-r)` or nil (`copy-r` is `-1` when absent).
@@ -3465,7 +3477,8 @@ fn xa_be_x64_avx_find_cnt_step(rev: Val, cnt: Val, inc_p: Val, fuel: i64, copy_r
             (nth(2, ins) == cnt) &&
             (!(nth(1, ins) == cnt)) &&
             (!(nth(1, ins) == 4)) &&
-            (!(nth(1, ins) == 5))) {
+            (!(nth(1, ins) == 5)) &&
+            (!(al_truthy(&(xa_be_x64_avx_list_uses_r_p(skipped, nth(1, ins))))))) {
             xa_be_x64_avx_find_cnt_step(tail(rev), cnt, inc_p, al_wrap((fuel - 1)), nth(1, ins), skipped)
         } else if al_truthy(&(xa_be_x64_avx_body_uses_r_p(ins, cnt))) {
             None
@@ -4332,13 +4345,15 @@ pub fn xa_be_x64_avx_analyze(latch: Val, exit_live: Val) -> Val {
         let nodes = nth(1, sym_2);
         let def_m = nth(2, sym_2);
         let use_m = nth(3, sym_2);
-        let c_bad = ((copy_r >= 0) && (!(((def_m | use_m) & al_wrap((1 << (copy_r & 63)))) == 0)));
+        let c_bit = (if (copy_r >= 0) { al_wrap((1 << (copy_r & 63))) } else { 0 });
+        let c_bad = ((copy_r >= 0) && (!((use_m & c_bit) == 0)));
         let lm_r = (if al_eq(kind, sym("jl-m")) { tail(nth(3, latch)) } else { -1 });
         let lm_bad = (
             (lm_r >= 0) &&
             (!((((def_m | use_m) | (exit_live & 65535)) & al_wrap((1 << (lm_r & 63)))) == 0))
         );
-        let state_m = (def_m & (use_m | (exit_live & 65535)));
+        let eff_exit = ((exit_live & 65535) & (65535 ^ c_bit));
+        let state_m = (def_m & (use_m | eff_exit));
         let inv_m = (use_m & (65535 ^ def_m));
         let nn = nodes.len();
         if (al_truthy(&(c_bad)) || al_truthy(&(lm_bad)) || (state_m == 0) || (nn < 17)) {

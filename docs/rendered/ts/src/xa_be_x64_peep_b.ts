@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 176 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 177 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -3659,6 +3659,18 @@ function xaBeX64AvxBodyUsesRP(ins: unknown, r: unknown): unknown {
   }
 }
 
+/** True when any instruction in list `xs` mentions GPR `r` (conservative on unknown ops). */
+// local
+function xaBeX64AvxListUsesRP(xs: unknown, r: unknown): unknown {
+  if ((xs === null)) {
+    return null;
+  } else if (al_truthy(xaBeX64AvxBodyUsesRP(head(xs), r))) {
+    return true;
+  } else {
+    return xaBeX64AvxListUsesRP(tail(xs), r);
+  }
+}
+
 /**
  * Find a single `(11/14 cnt step)` (when `inc-p`) or `(12 cnt step)` (when not `inc-p`) within `fuel` ops of latch,
  * optionally allowing one trailing exit copy `(1 copy-r cnt)` after the increment.
@@ -3706,7 +3718,8 @@ function xaBeX64AvxFindCntStep(rev: unknown, cnt: unknown, incP: unknown, fuel: 
       (nth(2n, ins) === cnt) &&
       (!(nth(1n, ins) === cnt)) &&
       (!(nth(1n, ins) === 4n)) &&
-      (!(nth(1n, ins) === 5n)))) {
+      (!(nth(1n, ins) === 5n)) &&
+      (!(al_truthy(xaBeX64AvxListUsesRP(skipped, nth(1n, ins))))))) {
       return xaBeX64AvxFindCntStep(tail(rev), cnt, incP, al_wrap((fuel - 1n)), nth(1n, ins), skipped);
     } else if (al_truthy(xaBeX64AvxBodyUsesRP(ins, cnt))) {
       return null;
@@ -4645,16 +4658,15 @@ export function xaBeX64AvxAnalyze(latch: unknown, exitLive: unknown): unknown {
     const nodes = nth(1n, sym_2);
     const defM = nth(2n, sym_2);
     const useM = nth(3n, sym_2);
-    const cBad = (
-      al_bool((copyR >= 0n)) &&
-      al_bool((!(((defM | useM) & al_wrap((1n << (copyR & 63n)))) === 0n)))
-    );
+    const cBit = ((copyR >= 0n) ? al_wrap((1n << (copyR & 63n))) : 0n);
+    const cBad = (al_bool((copyR >= 0n)) && al_bool((!((useM & cBit) === 0n))));
     const lmR = (al_eq(kind, sym("jl-m")) ? tail(nth(3n, latch)) : -1n);
     const lmBad = (
       al_bool((lmR >= 0n)) &&
       al_bool((!((((defM | useM) | (exitLive & 65535n)) & al_wrap((1n << (lmR & 63n)))) === 0n)))
     );
-    const stateM = (defM & (useM | (exitLive & 65535n)));
+    const effExit = ((exitLive & 65535n) & (65535n ^ cBit));
+    const stateM = (defM & (useM | effExit));
     const invM = (useM & (65535n ^ defM));
     const nn = al_len(nodes);
     if ((al_truthy(cBad) || al_truthy(lmBad) || (stateM === 0n) || (nn < 17n))) {

@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 176 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 177 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -4011,6 +4011,18 @@ func xaBeX64AvxBodyUsesRP(ins any, r any) any {
 	}
 }
 
+// True when any instruction in list `xs` mentions GPR `r` (conservative on unknown ops).
+// local
+func xaBeX64AvxListUsesRP(xs any, r any) any {
+	if (xs == nil) {
+		return nil
+	} else if alTruthy(xaBeX64AvxBodyUsesRP(alHead(xs), r)) {
+		return true
+	} else {
+		return xaBeX64AvxListUsesRP(alTail(xs), r)
+	}
+}
+
 // Find a single `(11/14 cnt step)` (when `inc-p`) or `(12 cnt step)` (when not `inc-p`) within `fuel` ops of latch,
 // optionally allowing one trailing exit copy `(1 copy-r cnt)` after the increment.
 // Returns `(list step cleaned-rev-body copy-r)` or nil (`copy-r` is `-1` when absent).
@@ -4056,7 +4068,8 @@ func xaBeX64AvxFindCntStep(rev any, cnt any, incP any, fuel int64, copyR any, sk
 			(nth(2, ins) == cnt) &&
 			(!(nth(1, ins) == cnt)) &&
 			(!(nth(1, ins) == 4)) &&
-			(!(nth(1, ins) == 5))) {
+			(!(nth(1, ins) == 5)) &&
+			(!(alTruthy(xaBeX64AvxListUsesRP(skipped, nth(1, ins)))))) {
 			return xaBeX64AvxFindCntStep(alTail(rev), cnt, incP, alWrap((fuel - 1)), nth(1, ins), skipped)
 		} else if alTruthy(xaBeX64AvxBodyUsesRP(ins, cnt)) {
 			return nil
@@ -5055,10 +5068,12 @@ func xaBeX64AvxAnalyze(latch any, exitLive any) any {
 		nodes := nth(1, sym)
 		defM := nth(2, sym)
 		useM := nth(3, sym)
-		cBad := ((copyR >= 0) && (!(((defM | useM) & alWrap(alShl(1, copyR))) == 0)))
+		cBit := func() any { if (copyR >= 0) { return alWrap(alShl(1, copyR)) }; return 0 }()
+		cBad := ((copyR >= 0) && (!((useM & cBit) == 0)))
 		lmR := func() any { if alEq(kind, alSym("jl-m")) { return alTail(nth(3, latch)) }; return -1 }()
 		lmBad := ((lmR >= 0) && (!((((defM | useM) | (exitLive & 65535)) & alWrap(alShl(1, lmR))) == 0)))
-		stateM := (defM & (useM | (exitLive & 65535)))
+		effExit := ((exitLive & 65535) & (65535 ^ cBit))
+		stateM := (defM & (useM | effExit))
 		invM := (useM & (65535 ^ defM))
 		nn := alLen(nodes)
 		if (alTruthy(cBad) || alTruthy(lmBad) || (stateM == 0) || (nn < 17)) {

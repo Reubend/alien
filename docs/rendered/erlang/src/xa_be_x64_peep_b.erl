@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 176 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 177 fns, 0 structs | 0 effectful]
 -module(alien_mod).
 -export([xa_be_x64_peep_arm_11_12/14, xa_be_x64_peep_run/9, xa_be_x64_fn_has_jtbl_or_fp_p/5, xa_be_x64_blk_has_fp_get_p/3, xa_be_x64_peep_collect_data_lbls/3, xa_be_x64_collect_blk_arities/5, xa_be_x64_collect_fn_arities/5, xa_be_x64_parcopy_fpo/1, xa_be_x64_resolve_parcopy_fr/2, xa_be_x64_pp_ext_pass/1, xa_be_x64_framed_raw_opt/2, xa_be_x64_lv_fold_add_sib/4, xa_be_x64_lv_fold_shl_add/4, xa_be_x64_lv_fold_leasib/3, xa_be_x64_lv_shl_cmp_chain/9, xa_be_x64_peep_cold_clobs/3, xa_be_x64_peep_kill_mask/3, xa_be_x64_trap_call_only_p/1, xa_be_x64_peep_keep_call_trap/2, xa_be_x64_avx_v256_bin/4, xa_be_x64_avx_sc_bin/3, xa_be_x64_avx_v256_bcast/3, xa_be_x64_avx_v256_bcast_imm/4, xa_be_x64_avx_aff_half/1, xa_be_x64_avx_step2/5, xa_be_x64_avx_scale_y/3, xa_be_x64_avx_fn_ok_p/4, xa_be_x64_avx_match_latch/2, xa_be_x64_avx_aff_comb/3, xa_be_x64_avx_analyze/2, xa_be_x64_lf_count_refs/3, xa_be_x64_lf_analyze/5, xa_be_x64_chk_avx2_int_ok/2, xa_be_x64_st_analyze_x/9, xa_be_x64_st_analyze/6]).
 
@@ -4037,6 +4037,17 @@ xa_be_x64_avx_body_uses_r_p(Ins, R) ->
         _ -> true
     end.
 
+%% True when any instruction in list `xs` mentions GPR `r` (conservative on unknown ops).
+% local
+xa_be_x64_avx_list_uses_r_p(Xs, R) ->
+    case (Xs =:= nil orelse Xs =:= []) of
+        true -> nil;
+        false -> case al_truthy(xa_be_x64_avx_body_uses_r_p(al_car(Xs), R)) of
+            true -> true;
+            false -> xa_be_x64_avx_list_uses_r_p(al_cdr(Xs), R)
+        end
+    end.
+
 %% Find a single `(11/14 cnt step)` (when `inc-p`) or `(12 cnt step)` (when not `inc-p`) within `fuel` ops of latch,
 %% optionally allowing one trailing exit copy `(1 copy-r cnt)` after the increment.
 %% Returns `(list step cleaned-rev-body copy-r)` or nil (`copy-r` is `-1` when absent).
@@ -4083,7 +4094,8 @@ xa_be_x64_avx_find_cnt_step(Rev, Cnt, IncP, Fuel, CopyR, Skipped) ->
                                 (al_nth(2, Ins) =:= Cnt) andalso
                                 (not (al_nth(1, Ins) =:= Cnt)) andalso
                                 (not (al_nth(1, Ins) =:= 4)) andalso
-                                (not (al_nth(1, Ins) =:= 5))) of
+                                (not (al_nth(1, Ins) =:= 5)) andalso
+                                (not al_truthy(xa_be_x64_avx_list_uses_r_p(Skipped, al_nth(1, Ins))))) of
                                 true -> xa_be_x64_avx_find_cnt_step(al_cdr(Rev), Cnt, IncP, al_wrap((Fuel - 1)), al_nth(1, Ins), Skipped);
                                 false -> case al_truthy(xa_be_x64_avx_body_uses_r_p(Ins, Cnt)) of
                                     true -> nil;
@@ -5078,14 +5090,19 @@ xa_be_x64_avx_analyze(Latch, ExitLive) ->
             Nodes = al_nth(1, Sym),
             DefM = al_nth(2, Sym),
             UseM = al_nth(3, Sym),
-            CBad = ((CopyR >= 0) andalso (not (((DefM bor UseM) band al_wrap((1 bsl (CopyR band 63)))) =:= 0))),
+            CBit = case (CopyR >= 0) of
+                true -> al_wrap((1 bsl (CopyR band 63)));
+                false -> 0
+            end,
+            CBad = ((CopyR >= 0) andalso (not ((UseM band CBit) =:= 0))),
             LmR = case (Kind =:= 'jl-m') of
                 true -> al_cdr(al_nth(3, Latch));
                 false -> -1
             end,
             LmBad = ((LmR >= 0) andalso
                 (not ((((DefM bor UseM) bor (ExitLive band 65535)) band al_wrap((1 bsl (LmR band 63)))) =:= 0))),
-            StateM = (DefM band (UseM bor (ExitLive band 65535))),
+            EffExit = ((ExitLive band 65535) band (65535 bxor CBit)),
+            StateM = (DefM band (UseM bor EffExit)),
             InvM = (UseM band (65535 bxor DefM)),
             Nn = al_len(Nodes),
             case (al_truthy(CBad) orelse al_truthy(LmBad) orelse (StateM =:= 0) orelse (Nn < 17)) of
