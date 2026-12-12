@@ -384,20 +384,20 @@
           (f64-vec-set out1 p (f64+ (f64-vec-ref out1 p) (f64-vec-ref zr pairs))))
         out1)))
 
-  ;; Deinterleaves even lanes x[start + 2i] into dst[i] for i in [0, pairs) (single-latch #505 BCE).
-  (def- deint-even ((x f64-vec) (start i64) (dst !f64-vec) (i i64) (pairs i64)) -> !f64-vec
+  ;; Deinterleaves even lanes x[start + 2i] into dst[i] for i in [0, pairs) (dst param-0 __pwf, single-latch #505 BCE).
+  (def- deint-even ((dst !f64-vec) (x f64-vec) (start i64) (i i64) (pairs i64)) -> !f64-vec
     (if (fx>= i pairs) dst
-      (deint-even x start (f64-vec-set dst i (f64-vec-ref x (fx+ start (fxshl i 1)))) (fx+ i 1) pairs)))
+      (deint-even (f64-vec-set dst i (f64-vec-ref x (fx+ start (fxshl i 1)))) x start (fx+ i 1) pairs)))
 
-  ;; Deinterleaves odd lanes x[start + 2i + 1] into dst[i] for i in [0, pairs) (single-latch #505 BCE).
-  (def- deint-odd ((x f64-vec) (start i64) (dst !f64-vec) (i i64) (pairs i64)) -> !f64-vec
+  ;; Deinterleaves odd lanes x[start + 2i + 1] into dst[i] for i in [0, pairs) (dst param-0 __pwf, single-latch #505 BCE).
+  (def- deint-odd ((dst !f64-vec) (x f64-vec) (start i64) (i i64) (pairs i64)) -> !f64-vec
     (if (fx>= i pairs) dst
-      (deint-odd x start (f64-vec-set dst i (f64-vec-ref x (fx+ (fx+ start (fxshl i 1)) 1))) (fx+ i 1) pairs)))
+      (deint-odd (f64-vec-set dst i (f64-vec-ref x (fx+ (fx+ start (fxshl i 1)) 1))) x start (fx+ i 1) pairs)))
 
   ;; Zero-padded even/odd deinterleave of x[start..start+cnt) into reusable (are, aim) of length h.
   (def- ola-load-even ((x f64-vec) (start i64) (cnt i64) (h i64) (are !f64-vec)) -> !f64-vec
     (let* ((pairs (fxshr cnt 1))
-           ((a1 !f64-vec) (deint-even x start are 0 pairs)))
+           ((a1 !f64-vec) (deint-even are x start 0 pairs)))
       (if (fx= (fxand cnt 1) 1)
         (zero-range (f64-vec-set a1 pairs (f64-vec-ref x (fx+ start (fxshl pairs 1)))) (fx+ pairs 1) h)
         (zero-range a1 pairs h))))
@@ -405,61 +405,132 @@
   ;; Zero-padded odd deinterleave of x[start..start+cnt) into reusable aim of length h.
   (def- ola-load-odd ((x f64-vec) (start i64) (cnt i64) (h i64) (aim !f64-vec)) -> !f64-vec
     (let ((pairs (fxshr cnt 1)))
-      (zero-range (deint-odd x start aim 0 pairs) pairs h)))
+      (zero-range (deint-odd aim x start 0 pairs) pairs h)))
 
-  ;; Real-lane pass of fused real-FFT unpack + complex multiply + irfft-pack into wre (borrows zre/zim, O(1) stack).
-  (def- ola-fused-spec-re ((zre &f64-vec) (zim &f64-vec) (hre f64-vec) (him f64-vec)
-                           (tc f64-vec) (ts f64-vec) (wre !f64-vec) (k i64) (kh i64) (h i64)) -> !f64-vec
-    (if (fx>= k kh)
-      (let* ((xr (f64-vec-ref zre kh)) (xi (f64- 0.0 (f64-vec-ref zim kh)))
-             (hr (f64-vec-ref hre kh)) (hi (f64-vec-ref him kh)))
-        (f64-vec-set wre kh (f64- (f64* xr hr) (f64* xi hi))))
-      (let* ((mk (fx- h k))
-             (zr1 (f64-vec-ref zre k)) (zi1 (f64-vec-ref zim k))
-             (zr2 (f64-vec-ref zre mk)) (zi2 (f64-vec-ref zim mk))
-             (er (f64* 0.5 (f64+ zr1 zr2))) (ei (f64* 0.5 (f64- zi1 zi2)))
-             (dr (f64* 0.5 (f64+ zi1 zi2))) (di (f64* 0.5 (f64- zr2 zr1)))
-             (c (f64-vec-ref tc k)) (sn (f64-vec-ref ts k))
-             (tr (f64+ (f64* c dr) (f64* sn di))) (ti (f64- (f64* c di) (f64* sn dr)))
-             (ar1 (f64+ er tr)) (ai1 (f64+ ei ti)) (ar2 (f64- er tr)) (ai2 (f64- ti ei))
-             (hr1 (f64-vec-ref hre k)) (hi1 (f64-vec-ref him k))
-             (hr2 (f64-vec-ref hre mk)) (hi2 (f64-vec-ref him mk))
-             (yr1 (f64- (f64* ar1 hr1) (f64* ai1 hi1))) (yi1 (f64+ (f64* ar1 hi1) (f64* ai1 hr1)))
-             (yr2 (f64- (f64* ar2 hr2) (f64* ai2 hi2))) (yi2 (f64+ (f64* ar2 hi2) (f64* ai2 hr2)))
-             (per (f64* 0.5 (f64+ yr1 yr2)))
-             (pdr (f64* 0.5 (f64- yr1 yr2))) (pdi (f64* 0.5 (f64+ yi1 yi2)))
-             (poi (f64+ (f64* c pdi) (f64* sn pdr))))
-        (ola-fused-spec-re zre zim hre him tc ts
-          (f64-vec-set (f64-vec-set wre k (f64- per poi)) mk (f64+ per poi)) (fx+ k 1) kh h))))
+  ;; Reverses src[hsub-j] into dst[j] for j in [0, cnt) (single-latch #505 BCE L1D tile).
+  (def- rev-load-tile! ((dst !f64-vec) (src &f64-vec) (hsub i64) (j i64) (cnt i64)) -> !f64-vec
+    (if (fx>= j cnt) dst (rev-load-tile! (f64-vec-set dst j (f64-vec-ref src (fx- hsub j))) src hsub (fx+ j 1) cnt)))
 
-  ;; Imag-lane pass of fused real-FFT unpack + complex multiply + irfft-pack into wim (borrows zre/zim, O(1) stack).
-  (def- ola-fused-spec-im ((zre &f64-vec) (zim &f64-vec) (hre f64-vec) (him f64-vec)
-                           (tc f64-vec) (ts f64-vec) (wim !f64-vec) (k i64) (kh i64) (h i64)) -> !f64-vec
-    (if (fx>= k kh)
-      (let* ((xr (f64-vec-ref zre kh)) (xi (f64- 0.0 (f64-vec-ref zim kh)))
-             (hr (f64-vec-ref hre kh)) (hi (f64-vec-ref him kh)))
-        (f64-vec-set wim kh (f64- 0.0 (f64+ (f64* xr hi) (f64* xi hr)))))
-      (let* ((mk (fx- h k))
-             (zr1 (f64-vec-ref zre k)) (zi1 (f64-vec-ref zim k))
-             (zr2 (f64-vec-ref zre mk)) (zi2 (f64-vec-ref zim mk))
-             (er (f64* 0.5 (f64+ zr1 zr2))) (ei (f64* 0.5 (f64- zi1 zi2)))
+  ;; Copies src[0..cnt) into dst[base+j] (single-latch #505 BCE L1D tile).
+  (def- store-lo-tile! ((dst !f64-vec) (src &f64-vec) (base i64) (j i64) (cnt i64)) -> !f64-vec
+    (if (fx>= j cnt) dst (store-lo-tile! (f64-vec-set dst (fx+ base j) (f64-vec-ref src j)) src base (fx+ j 1) cnt)))
+
+  ;; Stores src[j] into dst[hsub-j] for j in [0, cnt) (single-latch #505 BCE L1D tile).
+  (def- store-hi-tile! ((dst !f64-vec) (src &f64-vec) (hsub i64) (j i64) (cnt i64)) -> !f64-vec
+    (if (fx>= j cnt) dst (store-hi-tile! (f64-vec-set dst (fx- hsub j) (f64-vec-ref src j)) src hsub (fx+ j 1) cnt)))
+
+  ;; Reverses src[h-k] into dst[k] for k in [k, kh) (used once in ola4s-build for hre2/him2).
+  (def- rev-load! ((dst !f64-vec) (src &f64-vec) (h i64) (k i64) (kh i64)) -> !f64-vec
+    (if (fx>= k kh) dst (rev-load! (f64-vec-set dst k (f64-vec-ref src (fx- h k))) src h (fx+ k 1) kh)))
+
+  ;; 256-bit AVX2 L1-tiled unpack ar1[j] = er + tr for j in [0, cnt).
+  (def- avx-ar1! ((out !f64-vec) (zr &f64-vec) (zi &f64-vec) (zrr &f64-vec) (zir &f64-vec)
+                  (tc f64-vec) (ts f64-vec) (base i64) (j i64) (cnt i64)) -> !f64-vec
+    (if (fx>= j cnt) out
+      (let* ((k (fx+ base j))
+             (zr1 (f64-vec-ref zr k)) (zi1 (f64-vec-ref zi k))
+             (zr2 (f64-vec-ref zrr j)) (zi2 (f64-vec-ref zir j))
+             (er (f64* 0.5 (f64+ zr1 zr2)))
              (dr (f64* 0.5 (f64+ zi1 zi2))) (di (f64* 0.5 (f64- zr2 zr1)))
-             (c (f64-vec-ref tc k)) (sn (f64-vec-ref ts k))
-             (tr (f64+ (f64* c dr) (f64* sn di))) (ti (f64- (f64* c di) (f64* sn dr)))
-             (ar1 (f64+ er tr)) (ai1 (f64+ ei ti)) (ar2 (f64- er tr)) (ai2 (f64- ti ei))
-             (hr1 (f64-vec-ref hre k)) (hi1 (f64-vec-ref him k))
-             (hr2 (f64-vec-ref hre mk)) (hi2 (f64-vec-ref him mk))
-             (yr1 (f64- (f64* ar1 hr1) (f64* ai1 hi1))) (yi1 (f64+ (f64* ar1 hi1) (f64* ai1 hr1)))
-             (yr2 (f64- (f64* ar2 hr2) (f64* ai2 hi2))) (yi2 (f64+ (f64* ar2 hi2) (f64* ai2 hr2)))
-             (pei (f64* 0.5 (f64- yi1 yi2)))
-             (pdr (f64* 0.5 (f64- yr1 yr2))) (pdi (f64* 0.5 (f64+ yi1 yi2)))
-             (por (f64- (f64* c pdr) (f64* sn pdi))))
-        (ola-fused-spec-im zre zim hre him tc ts
-          (f64-vec-set (f64-vec-set wim k (f64+ pei por)) mk (f64- por pei)) (fx+ k 1) kh h))))
+             (tr (f64+ (f64* (f64-vec-ref tc k) dr) (f64* (f64-vec-ref ts k) di))))
+        (avx-ar1! (f64-vec-set out j (f64+ er tr)) zr zi zrr zir tc ts base (fx+ j 1) cnt))))
+
+  ;; 256-bit AVX2 L1-tiled unpack ai1[j] = ei + ti for j in [0, cnt).
+  (def- avx-ai1! ((out !f64-vec) (zr &f64-vec) (zi &f64-vec) (zrr &f64-vec) (zir &f64-vec)
+                  (tc f64-vec) (ts f64-vec) (base i64) (j i64) (cnt i64)) -> !f64-vec
+    (if (fx>= j cnt) out
+      (let* ((k (fx+ base j))
+             (zr1 (f64-vec-ref zr k)) (zi1 (f64-vec-ref zi k))
+             (zr2 (f64-vec-ref zrr j)) (zi2 (f64-vec-ref zir j))
+             (ei (f64* 0.5 (f64- zi1 zi2)))
+             (dr (f64* 0.5 (f64+ zi1 zi2))) (di (f64* 0.5 (f64- zr2 zr1)))
+             (ti (f64- (f64* (f64-vec-ref tc k) di) (f64* (f64-vec-ref ts k) dr))))
+        (avx-ai1! (f64-vec-set out j (f64+ ei ti)) zr zi zrr zir tc ts base (fx+ j 1) cnt))))
+
+  ;; 256-bit AVX2 L1-tiled unpack ar2[j] = er - tr for j in [0, cnt).
+  (def- avx-ar2! ((out !f64-vec) (zr &f64-vec) (zi &f64-vec) (zrr &f64-vec) (zir &f64-vec)
+                  (tc f64-vec) (ts f64-vec) (base i64) (j i64) (cnt i64)) -> !f64-vec
+    (if (fx>= j cnt) out
+      (let* ((k (fx+ base j))
+             (zr1 (f64-vec-ref zr k)) (zi1 (f64-vec-ref zi k))
+             (zr2 (f64-vec-ref zrr j)) (zi2 (f64-vec-ref zir j))
+             (er (f64* 0.5 (f64+ zr1 zr2)))
+             (dr (f64* 0.5 (f64+ zi1 zi2))) (di (f64* 0.5 (f64- zr2 zr1)))
+             (tr (f64+ (f64* (f64-vec-ref tc k) dr) (f64* (f64-vec-ref ts k) di))))
+        (avx-ar2! (f64-vec-set out j (f64- er tr)) zr zi zrr zir tc ts base (fx+ j 1) cnt))))
+
+  ;; 256-bit AVX2 L1-tiled unpack ai2[j] = ti - ei for j in [0, cnt).
+  (def- avx-ai2! ((out !f64-vec) (zr &f64-vec) (zi &f64-vec) (zrr &f64-vec) (zir &f64-vec)
+                  (tc f64-vec) (ts f64-vec) (base i64) (j i64) (cnt i64)) -> !f64-vec
+    (if (fx>= j cnt) out
+      (let* ((k (fx+ base j))
+             (zr1 (f64-vec-ref zr k)) (zi1 (f64-vec-ref zi k))
+             (zr2 (f64-vec-ref zrr j)) (zi2 (f64-vec-ref zir j))
+             (ei (f64* 0.5 (f64- zi1 zi2)))
+             (dr (f64* 0.5 (f64+ zi1 zi2))) (di (f64* 0.5 (f64- zr2 zr1)))
+             (ti (f64- (f64* (f64-vec-ref tc k) di) (f64* (f64-vec-ref ts k) dr))))
+        (avx-ai2! (f64-vec-set out j (f64- ti ei)) zr zi zrr zir tc ts base (fx+ j 1) cnt))))
+
+  ;; 256-bit AVX2 L1-tiled complex multiply real part: out[j] = ar[j]*hr[base+j] - ai[j]*hi[base+j].
+  (def- avx-cmul-re! ((out !f64-vec) (ar &f64-vec) (ai &f64-vec) (hr f64-vec) (hi f64-vec) (base i64) (j i64) (cnt i64)) -> !f64-vec
+    (if (fx>= j cnt) out
+      (let ((k (fx+ base j)))
+        (avx-cmul-re! (f64-vec-set out j (f64- (f64* (f64-vec-ref ar j) (f64-vec-ref hr k))
+                                               (f64* (f64-vec-ref ai j) (f64-vec-ref hi k))))
+          ar ai hr hi base (fx+ j 1) cnt))))
+
+  ;; 256-bit AVX2 L1-tiled complex multiply imag part: out[j] = ar[j]*hi[base+j] + ai[j]*hr[base+j].
+  (def- avx-cmul-im! ((out !f64-vec) (ar &f64-vec) (ai &f64-vec) (hr f64-vec) (hi f64-vec) (base i64) (j i64) (cnt i64)) -> !f64-vec
+    (if (fx>= j cnt) out
+      (let ((k (fx+ base j)))
+        (avx-cmul-im! (f64-vec-set out j (f64+ (f64* (f64-vec-ref ar j) (f64-vec-ref hi k))
+                                               (f64* (f64-vec-ref ai j) (f64-vec-ref hr k))))
+          ar ai hr hi base (fx+ j 1) cnt))))
+
+  ;; 256-bit AVX2 L1-tiled pack real lower half: out[j] = per - poi.
+  (def- avx-pack-re-lo! ((out !f64-vec) (yr1 &f64-vec) (yi1 &f64-vec) (yr2 &f64-vec) (yi2 &f64-vec)
+                         (tc f64-vec) (ts f64-vec) (base i64) (j i64) (cnt i64)) -> !f64-vec
+    (if (fx>= j cnt) out
+      (let* ((k (fx+ base j)) (a (f64-vec-ref yr1 j)) (b (f64-vec-ref yr2 j))
+             (per (f64* 0.5 (f64+ a b))) (pdr (f64* 0.5 (f64- a b)))
+             (pdi (f64* 0.5 (f64+ (f64-vec-ref yi1 j) (f64-vec-ref yi2 j))))
+             (poi (f64+ (f64* (f64-vec-ref tc k) pdi) (f64* (f64-vec-ref ts k) pdr))))
+        (avx-pack-re-lo! (f64-vec-set out j (f64- per poi)) yr1 yi1 yr2 yi2 tc ts base (fx+ j 1) cnt))))
+
+  ;; 256-bit AVX2 L1-tiled pack real upper half: out[j] = per + poi.
+  (def- avx-pack-re-hi! ((out !f64-vec) (yr1 &f64-vec) (yi1 &f64-vec) (yr2 &f64-vec) (yi2 &f64-vec)
+                         (tc f64-vec) (ts f64-vec) (base i64) (j i64) (cnt i64)) -> !f64-vec
+    (if (fx>= j cnt) out
+      (let* ((k (fx+ base j)) (a (f64-vec-ref yr1 j)) (b (f64-vec-ref yr2 j))
+             (per (f64* 0.5 (f64+ a b))) (pdr (f64* 0.5 (f64- a b)))
+             (pdi (f64* 0.5 (f64+ (f64-vec-ref yi1 j) (f64-vec-ref yi2 j))))
+             (poi (f64+ (f64* (f64-vec-ref tc k) pdi) (f64* (f64-vec-ref ts k) pdr))))
+        (avx-pack-re-hi! (f64-vec-set out j (f64+ per poi)) yr1 yi1 yr2 yi2 tc ts base (fx+ j 1) cnt))))
+
+  ;; 256-bit AVX2 L1-tiled pack imag lower half: out[j] = pei + por.
+  (def- avx-pack-im-lo! ((out !f64-vec) (yr1 &f64-vec) (yi1 &f64-vec) (yr2 &f64-vec) (yi2 &f64-vec)
+                         (tc f64-vec) (ts f64-vec) (base i64) (j i64) (cnt i64)) -> !f64-vec
+    (if (fx>= j cnt) out
+      (let* ((k (fx+ base j)) (c1 (f64-vec-ref yi1 j)) (c2 (f64-vec-ref yi2 j))
+             (pei (f64* 0.5 (f64- c1 c2))) (pdi (f64* 0.5 (f64+ c1 c2)))
+             (pdr (f64* 0.5 (f64- (f64-vec-ref yr1 j) (f64-vec-ref yr2 j))))
+             (por (f64- (f64* (f64-vec-ref tc k) pdr) (f64* (f64-vec-ref ts k) pdi))))
+        (avx-pack-im-lo! (f64-vec-set out j (f64+ pei por)) yr1 yi1 yr2 yi2 tc ts base (fx+ j 1) cnt))))
+
+  ;; 256-bit AVX2 L1-tiled pack imag upper half: out[j] = por - pei.
+  (def- avx-pack-im-hi! ((out !f64-vec) (yr1 &f64-vec) (yi1 &f64-vec) (yr2 &f64-vec) (yi2 &f64-vec)
+                         (tc f64-vec) (ts f64-vec) (base i64) (j i64) (cnt i64)) -> !f64-vec
+    (if (fx>= j cnt) out
+      (let* ((k (fx+ base j)) (c1 (f64-vec-ref yi1 j)) (c2 (f64-vec-ref yi2 j))
+             (pei (f64* 0.5 (f64- c1 c2))) (pdi (f64* 0.5 (f64+ c1 c2)))
+             (pdr (f64* 0.5 (f64- (f64-vec-ref yr1 j) (f64-vec-ref yr2 j))))
+             (por (f64- (f64* (f64-vec-ref tc k) pdr) (f64* (f64-vec-ref ts k) pdi))))
+        (avx-pack-im-hi! (f64-vec-set out j (f64- por pei)) yr1 yi1 yr2 yi2 tc ts base (fx+ j 1) cnt))))
 
   ;; Immutable state shared across all blocks of 4-step AVX2 overlap-add convolution.
   (struct Ola4sState (x f64-vec) (nb i64) (l i64) (m i64) (n i64) (total i64)
-                     (hre f64-vec) (him f64-vec) (tc f64-vec) (ts f64-vec) (fp Fft4sPlan))
+                     (hre f64-vec) (him f64-vec) (hre2 f64-vec) (him2 f64-vec)
+                     (tc f64-vec) (ts f64-vec) (fp Fft4sPlan))
 
   ;; Twiddle-free Radix-4 real row combine for j = 0 from borrowed sre and pre-differenced (u0, u1).
   (def- ola4s-j0-re ((sre &f64-vec) (u0 &f64-vec) (u1 &f64-vec) (dre !f64-vec)
@@ -553,6 +624,38 @@
            (ola4s-driver (if (fx<= nr 4) 3 2) st b phase out br1 bi1 sre sim
                          (f64-vec-make cap 0.0) (f64-vec-make cap 0.0) (f64-vec-make cap 0.0) (f64-vec-make cap 0.0) a3r a3i
                          wr wi nr nc 4 (fxshr nr 4) (fxshr nr 4) inv 0 0))))
+      ((fx= mode 4)
+       ;; L1D-resident (nc-lane, 2 KiB/buf) 256-bit AVX2 spectral unpack + cmul + irfft-pack reusing a1r..a3i (zero allocs).
+       (let* ((fp (ola4sstate-fp st)) (h (fft4splan-h fp)) (kh (fxshr h 1)) (tile (fft4splan-nc fp))
+              (hre (ola4sstate-hre st)) (him (ola4sstate-him st)))
+         (if (fx>= k kh)
+           (let* ((xr (f64-vec-ref sre kh)) (xi (f64- 0.0 (f64-vec-ref sim kh)))
+                  ((dr1 !f64-vec) (f64-vec-set dre kh (f64- (f64* xr (f64-vec-ref hre kh)) (f64* xi (f64-vec-ref him kh)))))
+                  ((di1 !f64-vec) (f64-vec-set dim kh (f64- 0.0 (f64+ (f64* xr (f64-vec-ref him kh)) (f64* xi (f64-vec-ref hre kh)))))))
+             (ola4s-driver 1 st b 2 out dr1 di1 sre sim a1r a1i a2r a2i a3r a3i
+               (fft4splan-wr-nr fp) (fft4splan-wi-nr fp) (fft4splan-nr fp) tile 0 0 0 t 0 0))
+           (let* ((rem (fx- kh k)) (cnt (if (fx< rem tile) rem tile)) (hsub (fx- h k))
+                  (hre2 (ola4sstate-hre2 st)) (him2 (ola4sstate-him2 st))
+                  (tc (ola4sstate-tc st)) (ts (ola4sstate-ts st))
+                  ((zrr !f64-vec) (rev-load-tile! a1r sre hsub 0 cnt))
+                  ((zir !f64-vec) (rev-load-tile! a1i sim hsub 0 cnt))
+                  ((ar1 !f64-vec) (avx-ar1! a2r sre sim zrr zir tc ts k 0 cnt))
+                  ((ai1 !f64-vec) (avx-ai1! a2i sre sim zrr zir tc ts k 0 cnt))
+                  ((ar2 !f64-vec) (avx-ar2! a3r sre sim zrr zir tc ts k 0 cnt))
+                  ((ai2 !f64-vec) (avx-ai2! a3i sre sim zrr zir tc ts k 0 cnt))
+                  ((yr1 !f64-vec) (avx-cmul-re! zrr ar1 ai1 hre him k 0 cnt))
+                  ((yi1 !f64-vec) (avx-cmul-im! zir ar1 ai1 hre him k 0 cnt))
+                  ((yr2 !f64-vec) (avx-cmul-re! ar1 ar2 ai2 hre2 him2 k 0 cnt))
+                  ((yi2 !f64-vec) (avx-cmul-im! ai1 ar2 ai2 hre2 him2 k 0 cnt))
+                  ((plo !f64-vec) (avx-pack-re-lo! ar2 yr1 yi1 yr2 yi2 tc ts k 0 cnt))
+                  ((dr1 !f64-vec) (store-lo-tile! dre plo k 0 cnt))
+                  ((phi !f64-vec) (avx-pack-re-hi! plo yr1 yi1 yr2 yi2 tc ts k 0 cnt))
+                  ((dr2 !f64-vec) (store-hi-tile! dr1 phi hsub 0 cnt))
+                  ((qlo !f64-vec) (avx-pack-im-lo! ai2 yr1 yi1 yr2 yi2 tc ts k 0 cnt))
+                  ((di1 !f64-vec) (store-lo-tile! dim qlo k 0 cnt))
+                  ((qhi !f64-vec) (avx-pack-im-hi! qlo yr1 yi1 yr2 yi2 tc ts k 0 cnt))
+                  ((di2 !f64-vec) (store-hi-tile! di1 qhi hsub 0 cnt)))
+             (ola4s-driver 4 st b 1 out sre sim dr2 di2 yr1 yi1 yr2 yi2 phi qhi wr wi nr nc 0 0 0 nil (fx+ k cnt) 0)))))
       ((fx= mode 3)
        (let* ((fp (ola4sstate-fp st)) (h (fft4splan-h fp)) (pnr (fft4splan-nr fp)) (pnc (fft4splan-nc fp)))
          (cond
@@ -564,17 +667,13 @@
               (ola4s-driver 1 st b 1 out zr1 zi1 tr1 ti1 a1r a1i a2r a2i a3r a3i
                             (fft4splan-wr-nc fp) (fft4splan-wi-nc fp) pnc pnr 0 0 0 nil 0 0)))
            ((fx= phase 1)
-            (let* ((hre (ola4sstate-hre st)) (him (ola4sstate-him st))
+            (let* ((hre (ola4sstate-hre st))
                    (z0r (f64-vec-ref sre 0)) (z0i (f64-vec-ref sim 0))
                    (y0 (f64* (f64+ z0r z0i) (f64-vec-ref hre 0)))
                    (ym (f64* (f64- z0r z0i) (f64-vec-ref hre h)))
-                   (kh (fxshr h 1))
-                   ((fr1 !f64-vec) (ola-fused-spec-re sre sim hre him (ola4sstate-tc st) (ola4sstate-ts st)
-                                     (f64-vec-set dre 0 (f64* 0.5 (f64+ y0 ym))) 1 kh h))
-                   ((fi1 !f64-vec) (ola-fused-spec-im sre sim hre him (ola4sstate-tc st) (ola4sstate-ts st)
-                                     (f64-vec-set dim 0 (f64* 0.5 (f64- y0 ym))) 1 kh h)))
-              (ola4s-driver 1 st b 2 out fr1 fi1 sre sim a1r a1i a2r a2i a3r a3i
-                            (fft4splan-wr-nr fp) (fft4splan-wi-nr fp) pnr pnc 0 0 0 t 0 0)))
+                   ((dr0 !f64-vec) (f64-vec-set dre 0 (f64* 0.5 (f64+ y0 ym))))
+                   ((di0 !f64-vec) (f64-vec-set dim 0 (f64* 0.5 (f64- y0 ym)))))
+              (ola4s-driver 4 st b 1 out sre sim dr0 di0 a1r a1i a2r a2i a3r a3i wr wi nr nc 0 0 0 nil 1 0)))
            ((fx= phase 2)
             (let* (((tr1 !f64-vec) (flat-tw-re-inv sre sim (fft4splan-twr-f fp) (fft4splan-twi-f fp) dre 0 h))
                    ((ti1 !f64-vec) (flat-tw-im-inv sre sim (fft4splan-twr-f fp) (fft4splan-twi-f fp) dim 0 h))
@@ -707,11 +806,14 @@
            ((hi0 !f64-vec) (f64-vec-make (fx+ h 1) 0.0)))
       (rfft-unpack-scaled zr zi tc ts hr0 hi0 1 (fxshr h 1) h sc)))
 
-  ;; Builds an Ola4sState for block size m >= 32 without touching fft_core.
+  ;; Builds an Ola4sState for block size m >= 32 without touching fft_core (pre-reverses upper kernel spectrum for AVX2).
   (def- ola4s-build ((x f64-vec) (h0 f64-vec) (nb i64) (l i64) (m i64) (n i64) (total i64)) -> Ola4sState
-    (let* ((h (fxshr m 1)) (fp (make-fft4s-plan h)) (tw (ola-twiddles m))
-           (hs (ola4s-kernel-spec h0 fp (car tw) (cdr tw))))
-      (make-ola4sstate x nb l m n total (car hs) (cdr hs) (car tw) (cdr tw) fp)))
+    (let* ((h (fxshr m 1)) (kh (fxshr h 1)) (fp (make-fft4s-plan h)) (tw (ola-twiddles m))
+           (hs (ola4s-kernel-spec h0 fp (car tw) (cdr tw)))
+           (hre (car hs)) (him (cdr hs))
+           (hre2 (rev-load! (f64-vec-make kh 0.0) hre h 1 kh))
+           (him2 (rev-load! (f64-vec-make kh 0.0) him h 1 kh)))
+      (make-ola4sstate x nb l m n total hre him hre2 him2 (car tw) (cdr tw) fp)))
 
   ;; Entry point for 4-step AVX2 sequential overlap-add (L2-resident 1-block 4-step AVX2).
   (def- ola-seq-4s ((st Ola4sState) (out !f64-vec)) -> f64-vec
@@ -741,7 +843,8 @@
                       (let* ((start (fx* b l)) (cnt (if (fx< (fx+ start l) n) l (fx- n start)))
                              (keep (if (fx< (fx+ start m) tot) m (fx- tot start)))
                              (blk-st (make-ola4sstate (dc/dsp-copy-range (ola4sstate-x st) start cnt) 1 m m cnt keep
-                                                      (ola4sstate-hre st) (ola4sstate-him st) (ola4sstate-tc st) (ola4sstate-ts st) fp)))
+                                                      (ola4sstate-hre st) (ola4sstate-him st) (ola4sstate-hre2 st) (ola4sstate-him2 st)
+                                                      (ola4sstate-tc st) (ola4sstate-ts st) fp)))
                         (ola4s-next-block blk-st 0 (f64-vec-make keep 0.0)
                           (f64-vec-make h 0.0) (f64-vec-make h 0.0) (f64-vec-make h 0.0) (f64-vec-make h 0.0)
                           (f64-vec-make nc 0.0) (f64-vec-make nc 0.0) (f64-vec-make nc 0.0)

@@ -251,24 +251,35 @@
   (let ((p (find-tool "ALIEN_PYTHON_BIN" (list "python3" "/usr/bin/python3"))))
     (if (and (stringp p) (fx= (at (sh/exec-cmd (list p "-c" "import numpy, scipy.signal") "") 0) 0)) p nil)))
 
+;; Detects sanitizer compiler family (clang vs gcc) and numeric version without paths, URLs, or build tags.
+(def- sanitizer-banner ((cc str)) -> str (!exec)
+  (let* ((r1 (sh/exec-cmd (list cc "--version") ""))
+         (r2 (sh/exec-cmd (list cc "-dumpversion") ""))
+         (ver (if (fx= (at r1 0) 0) (s/trim (car (s/split-lines (at r1 1)))) ""))
+         (num (if (fx= (at r2 0) 0) (car (s/split-str (s/trim (at r2 1)) "+")) ""))
+         (kind (cond ((s/contains ver "clang") "clang") ((s/contains ver "gcc") "gcc") (t "cc"))))
+    (if (fx> (len num) 0) (cat kind " " num) kind)))
+
 ;; Runs the C arm built with ASan + UBSan (+ LeakSanitizer) once per workload: "clean", a failure note, or [SKIP].
 (def- sanitizer-check ((root str) (dir str)) -> str (!io !fs !exec)
   (let* ((cc (find-tool "ALIEN_SANITIZER_CC" (list "clang" "cc" "gcc")))
-         (bin (sh/path-join dir "baseline_c_san"))
-         (built (and (stringp cc) (fx= (at (sh/exec-cmd (list cc "-std=c11" "-O1" "-g" "-fsanitize=address,undefined" "-fno-sanitize-recover=undefined"
-                                                              "-fno-omit-frame-pointer" "-o" bin (sh/path-join root "bench/dsp/baseline.c") "-lm" "-lpthread") "") 0) 0))))
-    (if (not built)
-      "[SKIP] no compiler links -fsanitize=address,undefined"
-      (san-runs bin dir (workloads)))))
+         (bin (sh/path-join dir "baseline_c_san")))
+    (cond
+      ((not (stringp cc))
+       "[SKIP] no compiler links -fsanitize=address,undefined")
+      ((fx= (at (sh/exec-cmd (list cc "-std=c11" "-O1" "-g" "-fsanitize=address,undefined" "-fno-sanitize-recover=undefined"
+                                   "-fno-omit-frame-pointer" "-o" bin (sh/path-join root "bench/dsp/baseline.c") "-lm" "-lpthread") "") 0) 0)
+       (san-runs bin dir (workloads) (sanitizer-banner cc)))
+      (t "[SKIP] no compiler links -fsanitize=address,undefined"))))
 
 ;; Runs every workload under the sanitizers.
-(def- san-runs ((bin str) (dir str) (wls (list str))) -> str (!io !exec)
+(def- san-runs ((bin str) (dir str) (wls (list str)) (sv str)) -> str (!io !exec)
   (if (null wls)
-    "clean (ASan + UBSan + LSan, every workload)"
+    (cat "clean (ASan + UBSan + LSan, " sv ", every workload)")
     (let ((r (sh/exec-in-dir dir (list (cons "ASAN_OPTIONS" "detect_leaks=1") (cons "UBSAN_OPTIONS" "halt_on_error=1"))
                              (list bin (car wls) dir "1") "")))
       (if (and (fx= (at r 0) 0) (s/contains (at r 1) "RESULT"))
-        (san-runs bin dir (cdr wls))
+        (san-runs bin dir (cdr wls) sv)
         (cat "FAILED on " (car wls) ": " (s/rstrip-nl (at r 2)))))))
 
 ;; The load average text from uptime.
