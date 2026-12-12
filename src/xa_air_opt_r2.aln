@@ -1798,9 +1798,8 @@
          (v1 (if (null f1) nil (xa-air-verify-mod (xa-air-mk-mod "r2_r3sd_pin" nil (list f1) nil)))))
     (and (not (null v0)) (not (null (car v0))) (not (null v1)) (not (null (car v1))))))
 
-;; Soundness regressions: (1) SROA `l.shr` by 60/61/63 on non-negative fixnums folds to 0 without 61-bit wrap or div-by-zero,
-;; (2) R1-H `load2-win` rejects loop-header/backedge `B3` blocks so `B2` dominance of `nb3` stays intact, and
-;; (3) R3-W1B `sink-dom` inserts sunk defs after leading `h.refine` pinned ops instead of breaking the pinned prefix.
+;; Soundness regressions: SROA `l.shr` 60/61/63, R1-H `load2-win` backedge guard, R3 `sink-dom`,
+;; cold-sink, `uiv2`, and PWF store-chain pinned `h.refine` leading-prefix preservation.
 (def xa-air-opt-r2-selftest ()
   (let* ((sroa-u-ok (and (= (xa-air-sroa-pow2 59 1) 576460752303423488)
                          (= (xa-air-sroa-pow2 60 1) 1152921504606846976)
@@ -1826,12 +1825,18 @@
          (sroa-ok (and sroa-u-ok (not (null v-sr)) (not (null (car v-sr)))))
          (l2-lh-ok (xa-air-opt-r2-st-l2-ok-p "(attrs loop-header)"))
          (l2-be-ok (xa-air-opt-r2-st-l2-ok-p ""))
-         (sd-pin-ok (xa-air-opt-r2-st-r3sd-ok-p)))
+         (sd-pin-ok (xa-air-opt-r2-st-r3sd-ok-p))
+         (cs-pin-ok (xa-air-r1-st-cs-pin-ok-p))
+         (u2-pin-ok (xa-air-r1-st-uiv2-pin-ok-p))
+         (pwf-pin-ok (xa-air-r1-st-pwf-pin-ok-p)))
     (xa-air-opt-licm-st-fails
       (list (xa-air-opt-licm-st-check sroa-ok "sroa-shr60-shr61-no-wrap-div0")
             (xa-air-opt-licm-st-check l2-lh-ok "r1-l2-reject-loop-header-b3")
             (xa-air-opt-licm-st-check l2-be-ok "r1-l2-reject-unmarked-backedge-b3")
-            (xa-air-opt-licm-st-check sd-pin-ok "r3-sink-dom-after-pinned-refine"))
+            (xa-air-opt-licm-st-check sd-pin-ok "r3-sink-dom-after-pinned-refine")
+            (xa-air-opt-licm-st-check cs-pin-ok "cold-sink-after-pinned-refine")
+            (xa-air-opt-licm-st-check u2-pin-ok "uiv2-after-pinned-refine")
+            (xa-air-opt-licm-st-check pwf-pin-ok "pwf-chain-reject-pinned-refine"))
       nil)))
 
 ;; Self-test guards for R2 typed-vec trunc width check and R3 dom-NCA sinking past pinned `h.refine` prefixes.

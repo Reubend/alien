@@ -1624,9 +1624,9 @@
            (xa-air-opt-licm-sink-plan (cdr tg) tms blocks blkidx (xa-air-opt-licm-sink-rm-add rm b j 3)
              (put ins d (cons tri (get ins d))))))))))
 
-;; Number of leading pinned `h.refine` instructions of insts[i..n).
+;; Number of leading pinned instructions (such as `h.refine`) of insts[i..n).
 (def xa-air-opt-licm-sink-pfx ((insts vec) (i i64) (n i64)) -> i64
-  (if (and (fx< i n) (equal (xa-air-opt-licm-opstr (xa-air-inst-op (vec-ref insts i))) "h.refine"))
+  (if (and (fx< i n) (xa-air-r1-pinned-inst-p (vec-ref insts i)))
     (xa-air-opt-licm-sink-pfx insts (fx+ i 1) n)
     i))
 

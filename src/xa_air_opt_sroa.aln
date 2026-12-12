@@ -2630,11 +2630,12 @@
           (if (null tr) nil
             (xa-air-uiv2-chk-uses p hbid hname pos body-set blocks (fx+ b 1) nb cand-pos-m (car ir) (cdr tr))))))))
 
-;; Validates uses of `p` inside one block's instructions, rejecting hot-loop non-`l.val.bits` uses.
+;; Validates uses of `p` inside one block's instructions, rejecting hot-loop non-`l.val.bits` and pinned uses.
 (def- xa-air-uiv2-chk-is ((iv vec) (i i64) (n i64) p in-lp cold-p has-vb any-val)
   (if (fx>= i n) (cons has-vb any-val)
     (let* ((ins (vec-ref iv i)) (op (xa-air-opt-licm-opstr (xa-air-inst-op ins))) (as (xa-air-inst-args ins)))
       (cond ((not (xa-air-uiv2-ops-has-p as p)) (xa-air-uiv2-chk-is iv (fx+ i 1) n p in-lp cold-p has-vb any-val))
+            ((xa-air-r1-pinned-inst-p ins) nil)
             ((and (equal op "l.val.bits") (pairp as) (null (cdr as)) (equal (car as) (list 'var p)))
              (xa-air-uiv2-chk-is iv (fx+ i 1) n p in-lp cold-p t any-val))
             ((and in-lp (not cold-p)) nil)
@@ -2864,9 +2865,9 @@
            (ntm0 (if (has tm-m b) (get tm-m b) (xa-air-blk-term blk)))
            (mr (xa-air-uiv2-blk-mat (map-keys sel-nm) sel-nm insts0 ntm0 valtbl tid nil (map)))
            (mprep (nth 0 mr)) (lsub (nth 1 mr)) (tid1 (nth 2 mr))
-           (insts0b (if (fx= (map-len lsub) 0) insts0 (xa-append-fast mprep (xa-air-uiv2-subst-ilist insts0 lsub nil))))
+           (insts0b (if (fx= (map-len lsub) 0) insts0 (xa-air-r1-prepend-list mprep (xa-air-uiv2-subst-ilist insts0 lsub nil))))
            (ntm (if (fx= (map-len lsub) 0) ntm0 (xa-air-opt-subst-term ntm0 lsub)))
-           (insts1 (if (fx= b hbid) (xa-append-fast prep insts0b) insts0b))
+           (insts1 (if (fx= b hbid) (xa-air-r1-prepend-list prep insts0b) insts0b))
            (adds (get add-m b))
            (insts2 (if (null adds) insts1 (xa-air-uiv2-append-adds insts1 adds)))
            (nbp (if (fx= b hbid) (xa-air-uiv2-rw-ps (xa-air-blk-params blk) 0 sel-pos nil) (xa-air-blk-params blk))))

@@ -693,7 +693,39 @@
     "    (print (cat \"R3REF:\" (str r1) \":\" (str r2) \":\" (str r3) \":\" (str r4) \":\" (str r5) \":\" (str r6)))\n"
     "    0))\n"))
 
-;; Direct compiler-pass check for SROA `l.shr 60/61` folding and R1-H `load2-win` backedge rejection.
+;; Suite 20: Cold-sink, uiv2 exit materialization, and 4-step FBIP store-chain pinned `h.refine` prefix regression.
+(def- suite-pin-refine-cs-uiv2-pwf-src () -> str
+  (cat
+    "(def cs-uiv2-exit-refine ((x any) (i i64) (n i64) (acc i64) (flag bool)) -> any\n"
+    "  (if (fx>= i n)\n"
+    "    (if (and flag (vecp x)) (cons (fx+ acc (vec-len x)) i) (cons acc 0))\n"
+    "    (let ((k (fx+ (fx* i 3) 17)))\n"
+    "      (if (and flag (fx= i 5))\n"
+    "        (if (i64-vecp x) (cons (fx+ k (i64-vec-len x)) i) (cons 0 0))\n"
+    "        (cs-uiv2-exit-refine x (fx+ i 1) n (fx+ acc i) flag)))))\n"
+    "(def- put-u16-le! ((w !u8-vec) (o i64) (v i64)) -> !u8-vec\n"
+    "  (u8-vec-set (u8-vec-set w o (fxand v 255)) (fx+ o 1) (fxand (fxshr v 8) 255)))\n"
+    "(def pwf-chain-refine ((w !u8-vec) (x any) (i i64) (n i64) (a i64) (b i64)) -> i64\n"
+    "  (if (fx>= i n)\n"
+    "    (fx+ (u8-vec-ref w 0) (fx+ (u8-vec-ref w 2) (fx+ (u8-vec-ref w 4) (u8-vec-ref w 6))))\n"
+    "    (let* (((w1 !u8-vec) (put-u16-le! w 0 (fx+ a i)))\n"
+    "           ((w2 !u8-vec) (put-u16-le! w1 2 (fx+ b i)))\n"
+    "           ((w3 !u8-vec) (put-u16-le! w2 4 (fx+ a b)))\n"
+    "           ((w4 !u8-vec) (put-u16-le! w3 6 (fx+ i 1))))\n"
+    "      (if (and (fx= i 3) (i64-vecp x))\n"
+    "        (fx+ (i64-vec-len x) (fx+ (u8-vec-ref w4 0) (u8-vec-ref w4 6)))\n"
+    "        (pwf-chain-refine w4 x (fx+ i 1) n (fx+ a 1) (fx+ b 2))))))\n"
+    "(def xa-cli-main () -> i64 !io\n"
+    "  (let* ((iv (i64-vec-set (i64-vec-make 3 0) 0 7))\n"
+    "         (vv (vec 1 2 3 4))\n"
+    "         (r1 (cs-uiv2-exit-refine iv 0 8 0 t))\n"
+    "         (r2 (cs-uiv2-exit-refine vv 0 4 0 t))\n"
+    "         (r3 (pwf-chain-refine (u8-vec-make 16 0) iv 0 5 10 20))\n"
+    "         (r4 (pwf-chain-refine (u8-vec-make 16 0) vv 0 5 10 20)))\n"
+    "    (print (cat \"PIN20:\" (str (car r1)) \":\" (str (cdr r1)) \":\" (str (car r2)) \":\" (str (cdr r2)) \":\" (str r3) \":\" (str r4)))\n"
+    "    0))\n"))
+
+;; Direct compiler-pass check for SROA `l.shr 60/61`, R1-H `load2-win`, and pinned `h.refine` guards.
 (def- check-r2-selftest () -> i64 (!io !fs-ro !exec)
   (let* ((comp "./build/alien-compiler")
          (r (if (sh/exec-p comp)
@@ -701,10 +733,10 @@
               (vec -1 "" "missing build/alien-compiler")))
          (out (s/trim (at r 1))))
     (report (and (fx= (at r 0) 0) (equal out "nil"))
-      "xa-air-opt-r2-selftest (SROA l.shr 60/61 + R1-H load2-win backedge guard)"
+      "xa-air-opt-r2-selftest (SROA l.shr + R1-H load2-win + pinned h.refine guards)"
       (cat out " " (at r 2)))))
 
-;; Entry point: verify headroom splits and run all 19 differential -O1/-O2/GC64K + --verify-ir fuzz suites.
+;; Entry point: verify headroom splits and run all 20 differential -O1/-O2/GC64K + --verify-ir fuzz suites.
 (def xa-cli-main () -> i64 (!io !fs !exec !try)
   (let ((alien "./build/alien"))
     (if (not (sh/exec-p alien))
@@ -736,8 +768,10 @@
                       "EDGE:384307168855424317:-192153584695662790:13:7:-0.0:1.0:1032448:10254" t qemu node))
              (fr3 (run-diff-suite alien tdir "r3_sink_refine" (suite-r3-sink-refine-src)
                     "R3REF:142898:142862:0:2864:6:32" t qemu node))
+             (fp20 (run-diff-suite alien tdir "pin_refine_cs_uiv2_pwf" (suite-pin-refine-cs-uiv2-pwf-src)
+                     "PIN20:35:5:10:4:23:97" t qemu node))
              (fails (fx+ (fx+ (fx+ f0 fr2) (fx+ fa (fx+ fb (fx+ fc fd))))
-                         (fx+ (fx+ fe ff) (fx+ fg (fx+ fh (fx+ fi (fx+ fj (fx+ fk (fx+ fw (fx+ fu (fx+ fc2 (fx+ fr (fx+ fs (fx+ fgc (fx+ fedge fr3))))))))))))))))
+                         (fx+ (fx+ fe ff) (fx+ fg (fx+ fh (fx+ fi (fx+ fj (fx+ fk (fx+ fw (fx+ fu (fx+ fc2 (fx+ fr (fx+ fs (fx+ fgc (fx+ fedge (fx+ fr3 fp20)))))))))))))))))
         (if (fx= fails 0) (sh/rm-rf tdir) (print (cat "[INFO] kept failing artifacts in " tdir)))
         (print (cat "=== m8_opt_diff_fuzz_test: " (if (fx= fails 0) "PASS" "FAIL")
                     " (" (str fails) " failures) ==="))
