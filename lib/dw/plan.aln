@@ -247,19 +247,37 @@
   ;; 3. Conjunctive Splitting, Column Dependency & Zone-Map Extraction
   ;; ---------------------------------------------------------------------------
 
-  ;; Flatten nested PredAnd into a list of conjuncts.
-  (def dw-pred-split-and ((p DwPred)) -> (list DwPred)
-    (match p
-      ((PredAnd l r) (append (dw-pred-split-and l) (dw-pred-split-and r)))
-      (PredTrue nil)
-      (_ (list p))))
+  ;; Iterative worklist flattening nested PredAnd into left-to-right conjunct list (O(1) stack on Wasm32).
+  (def- pred-split-and-lp ((work (list DwPred)) (acc (list DwPred))) -> (list DwPred)
+    (if (null work)
+      (reverse acc)
+      (match (car work)
+        ((PredAnd l r) (pred-split-and-lp (cons l (cons r (cdr work))) acc))
+        (PredTrue (pred-split-and-lp (cdr work) acc))
+        (p (pred-split-and-lp (cdr work) (cons p acc))))))
 
-  ;; Fold a list of conjuncts back into one DwPred (PredTrue if empty).
+  ;; Flatten nested PredAnd into a list of conjuncts in O(1) stack.
+  (def dw-pred-split-and ((p DwPred)) -> (list DwPred)
+    (pred-split-and-lp (list p) nil))
+
+  ;; Collect predicate list into a pvec for O(log N) balanced folding.
+  (def- pred-list->pvec ((ps (list DwPred)) (acc (pvec DwPred))) -> (pvec DwPred)
+    (if (null ps) acc (pred-list->pvec (cdr ps) (pvec-push acc (car ps)))))
+
+  ;; Fold predicates [lo..hi) into a balanced binary PredAnd tree preserving left-to-right order.
+  (def- fold-and-balanced ((pv (pvec DwPred)) (lo i64) (hi i64)) -> DwPred
+    (if (fx<= (fx- hi lo) 1)
+      (pvec-ref pv lo)
+      (let ((mid (fx+ lo (fxshr (fx- hi lo) 1))))
+        (PredAnd (fold-and-balanced pv lo mid) (fold-and-balanced pv mid hi)))))
+
+  ;; Fold a list of conjuncts into a balanced PredAnd tree (PredTrue if empty, O(log N) depth).
   (def dw-pred-join-and ((ps (list DwPred))) -> DwPred
     (cond
       ((null ps) (PredTrue))
       ((null (cdr ps)) (car ps))
-      (t (PredAnd (car ps) (dw-pred-join-and (cdr ps))))))
+      (t (let ((pv (pred-list->pvec ps (pvec-empty))))
+           (fold-and-balanced pv 0 (pvec-len pv))))))
 
   ;; True iff all expressions in pvec [i..n) reference columns < limit.
   (def- exprs-cols-lt-p ((es (pvec DwExpr)) (i i64) (n i64) (limit i64)) -> bool

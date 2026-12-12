@@ -12,6 +12,8 @@
 (import dw.aql_exec_fast :as sf)
 (import dw.aql_exec_semi :as sj)
 (import dw.exec_join :as ej)
+(import dw.exec_agg :as ea)
+(import dw.ref_eval :as re)
 (import dw.codec_iceberg :as ice)
 (import dw.codec_csv :as csv)
 
@@ -407,8 +409,117 @@
                         ((res/Err (s/DwErrInvalidArg _)) t) (_ nil)))))
     (and disj-ok topn-oob sm-ovf sm-min q6-oob)))
 
+;; Build n copies of item joined by spaces (tail-recursive).
+(def- rep-str ((item str) (n i64) (acc (list str))) -> str
+  (if (fx<= n 0) (string-join (reverse acc) " ") (rep-str item (fx- n 1) (cons item acc))))
+
+;; Build a 160-branch (case (when (= id i) i) ... (else -1)) AQL expression string.
+(def- build-case-branches ((i i64) (n i64) (acc (list str))) -> str
+  (if (fx>= i n)
+    (cat "(case " (string-join (reverse acc) " ") " (else -1))")
+    (build-case-branches (fx+ i 1) n (cons (cat "(when (= id " (str i) ") " (str i) ")") acc))))
+
+;; Build a linear n-deep PredAnd chain to exercise O(1)-stack dw-eval-pred-row and dw-pred-split-and.
+(def- build-deep-and ((n i64) (acc p/DwPred)) -> p/DwPred
+  (if (fx<= n 0) acc (build-deep-and (fx- n 1) (p/PredAnd (p/PredCmp (p/CmpEq) (p/ExprCol 0) (p/ExprLit (s/DwValI64 1))) acc))))
+
+;; Regressions for cast_i64/cast_f64 string safety, pre-1970 EXTRACT floor-div, deep 160-way AND/OR/CASE on
+;; Wasm32 --wasm-compact, 3VL IN(..., NULL), ASOF OOB guards, cross-scale Dec64 COUNT(DISTINCT), and negative OFFSET.
+(def r739-db-dw-audit-regress () -> bool
+  (let* ((row0 (pvec-push (pvec-empty) (s/DwValI64 1)))
+         (pv1 (lambda ((v s/DwVal)) -> (pvec p/DwExpr) (pvec-push (pvec-empty) (p/ExprLit v))))
+         ;; 1. cast_i64 / cast_f64 on invalid, empty, and overflow strings return DwErr cleanly (zero panic)
+         (c-i-bad (and (match (es/dw-eval-expr-row (p/ExprFunc "cast_i64" (funcall pv1 (s/DwValStr "abc"))) row0)
+                         ((res/Err (s/DwErrTypeError _)) t) (_ nil))
+                       (match (es/dw-eval-expr-row (p/ExprFunc "cast_i64" (funcall pv1 (s/DwValStr ""))) row0)
+                         ((res/Err (s/DwErrTypeError _)) t) (_ nil))
+                       (match (es/dw-eval-expr-row (p/ExprFunc "cast_i64" (funcall pv1 (s/DwValStr "99999999999999999999"))) row0)
+                         ((res/Err (s/DwErrOverflow _)) t) (_ nil))
+                       (match (es/dw-eval-expr-row (p/ExprFunc "cast_i64" (funcall pv1 (s/DwValStr " -42 "))) row0)
+                         ((res/Ok (s/DwValI64 x)) (fx= x -42)) (_ nil))))
+         (c-f-bad (and (match (es/dw-eval-expr-row (p/ExprFunc "cast_f64" (funcall pv1 (s/DwValStr "not-a-num"))) row0)
+                         ((res/Err (s/DwErrTypeError _)) t) (_ nil))
+                       (match (es/dw-eval-expr-row (p/ExprFunc "cast_f64" (funcall pv1 (s/DwValStr "1e999"))) row0)
+                         ((res/Err (s/DwErrOverflow _)) t) (_ nil))
+                       (match (es/dw-eval-expr-row (p/ExprFunc "cast_f64" (funcall pv1 (s/DwValStr " 3.5e1 "))) row0)
+                         ((res/Ok (s/DwValF64 f)) (f64= f 35.0)) (_ nil))))
+         ;; 2. Pre-1970 + 400-year leap-day (2400-02-29, day 157113) EXTRACT + type/overflow validation
+         (ext-ok (and (match (es/dw-eval-expr-row (p/ExprFunc "extract_year" (funcall pv1 (s/DwValI64 -1))) row0)
+                        ((res/Ok (s/DwValI64 y)) (fx= y 1969)) (_ nil))
+                      (match (es/dw-eval-expr-row (p/ExprFunc "extract_day" (funcall pv1 (s/DwValI64 -1))) row0)
+                        ((res/Ok (s/DwValI64 d)) (fx= d 31)) (_ nil))
+                      (match (es/dw-eval-expr-row (p/ExprFunc "extract_hour" (funcall pv1 (s/DwValI64 -3600000000))) row0)
+                        ((res/Ok (s/DwValI64 h)) (fx= h 23)) (_ nil))
+                      (match (es/dw-eval-expr-row (p/ExprFunc "extract_hour" (funcall pv1 (s/DwValI64 -86400000000))) row0)
+                        ((res/Ok (s/DwValI64 h)) (fx= h 0)) (_ nil))
+                      (match (es/dw-eval-expr-row (p/ExprFunc "extract_year" (funcall pv1 (s/DwValI32 157113))) row0)
+                        ((res/Ok (s/DwValI64 y)) (fx= y 2400)) (_ nil))
+                      (match (es/dw-eval-expr-row (p/ExprFunc "extract_month" (funcall pv1 (s/DwValI32 157113))) row0)
+                        ((res/Ok (s/DwValI64 m)) (fx= m 2)) (_ nil))
+                      (match (es/dw-eval-expr-row (p/ExprFunc "extract_day" (funcall pv1 (s/DwValI32 157113))) row0)
+                        ((res/Ok (s/DwValI64 d)) (fx= d 29)) (_ nil))
+                      (match (es/dw-eval-expr-row (p/ExprFunc "extract_year" (funcall pv1 (s/DwValStr "bad"))) row0)
+                        ((res/Err (s/DwErrTypeError _)) t) (_ nil))
+                      (match (es/dw-eval-expr-row (p/ExprFunc "extract_epoch" (funcall pv1 (s/DwValI32 1152921504606846975))) row0)
+                        ((res/Err (s/DwErrOverflow _)) t) (_ nil))))
+         ;; 3. Deep 160-way AND, OR, CASE, and linear 160-deep PredAnd (Wasm32 --wasm-compact 192 KiB stack safe)
+         (tabs (map-put (make-map) "t" (table-t)))
+         (q-and (cat "(query :from t :where (and " (rep-str "(= id 1)" 160 nil) ") :select (id))"))
+         (q-or (cat "(query :from t :where (or " (rep-str "(= id 999)" 159 nil) " (= id 2)) :select (id))"))
+         (q-case (cat "(query :from t :where (= id 5) :select ((as " (build-case-branches 0 160 nil) " c)))"))
+         (deep-and-ok (match (aql/dw-aql-query (s/dw-default-config) tabs q-and)
+                        ((res/Ok qr) (equal (rows-str (aql/dwaqlresult-rows qr) "") "[1]"))
+                        ((res/Err _) nil)))
+         (deep-or-ok (match (aql/dw-aql-query (s/dw-default-config) tabs q-or)
+                       ((res/Ok qr) (equal (rows-str (aql/dwaqlresult-rows qr) "") "[2]"))
+                       ((res/Err _) nil)))
+         (deep-case-ok (match (aql/dw-aql-query (s/dw-default-config) tabs q-case)
+                         ((res/Ok qr) (equal (rows-str (aql/dwaqlresult-rows qr) "") "[5]"))
+                         ((res/Err _) nil)))
+         (deep-lin (build-deep-and 160 (p/PredTrue)))
+         (deep-lin-ok (and (match (es/dw-eval-pred-row deep-lin row0) ((res/Ok es/TriTrue) t) (_ nil))
+                           (fx= (len (p/dw-pred-split-and (p/dw-pred-join-and (p/dw-pred-split-and deep-lin)))) 160)))
+         ;; 4. SQL 3VL IN / NOT IN with NULL literal in AQL
+         (in-null-ok (and (match (aql/dw-aql-query (s/dw-default-config) tabs
+                                   "(query :from t :where (in g (1 null)) :select (id) :order ((asc id)))")
+                            ((res/Ok qr) (equal (rows-str (aql/dwaqlresult-rows qr) "") "[-1152921504606846975][1][2]"))
+                            ((res/Err _) nil))
+                          (match (aql/dw-aql-query (s/dw-default-config) tabs
+                                   "(query :from t :where (not-in g (1 null)) :select (id))")
+                            ((res/Ok qr) (null (aql/dwaqlresult-rows qr)))
+                            ((res/Err _) nil))))
+         ;; 5. dw-exec-asof-join-rows OOB column index, key count mismatch, and negative r-ncols fail closed
+         (asof-l (list (s/dw-pvec-from-list (list (s/DwValI64 1) (s/DwValI64 10)))))
+         (asof-r (list (s/dw-pvec-from-list (list (s/DwValI64 1) (s/DwValI64 5)))))
+         (eq1 (pvec-push (pvec-empty) 0))
+         (asof-oob (and (match (ej/dw-exec-asof-join-rows nil asof-l asof-r 2 eq1 (pvec-empty) 1 1 (p/AsofLe) nil -1 -1 -1 (p/TieLastSeq))
+                          ((res/Err (s/DwErrInvalidArg _)) t) (_ nil))
+                        (match (ej/dw-exec-asof-join-rows nil asof-l asof-r 2 eq1 eq1 9 1 (p/AsofLe) nil -1 -1 -1 (p/TieLastSeq))
+                          ((res/Err (s/DwErrInvalidArg _)) t) (_ nil))
+                        (match (ej/dw-exec-asof-join-rows nil asof-l asof-r -1 eq1 eq1 1 1 (p/AsofLe) nil -1 -1 -1 (p/TieLastSeq))
+                          ((res/Err (s/DwErrInvalidArg _)) t) (_ nil))))
+         ;; 6. Cross-scale DwValDec64 COUNT(DISTINCT): 1.5 == 1.50 -> 1 distinct value
+         (dec-rows (list (pvec-push (pvec-empty) (s/DwValDec64 15 1))
+                         (pvec-push (pvec-empty) (s/DwValDec64 150 2))
+                         (pvec-push (pvec-empty) (s/DwValDec64 1500 3))))
+         (dec-cd-ok (match (ea/dw-exec-agg-general dec-rows (pvec-empty)
+                             (pvec-push (pvec-empty) (aql/aql-count-distinct 0 "cd")))
+                      ((res/Ok rs) (equal (rows-str rs "") "[1]"))
+                      ((res/Err _) nil)))
+         ;; 7. Negative offset in PlanLimit(PlanScan) matches ref_eval across multiple chunks
+         (pl-neg (p/PlanLimit (p/PlanScan "t" (pvec-empty) nil) 4 -5))
+         (neg-off-ok (match (aql/dw-aql-eval-plan (s/dw-default-config) tabs pl-neg)
+                       ((res/Ok vr)
+                        (match (re/dw-ref-eval-plan (s/dw-default-config) tabs pl-neg)
+                          ((res/Ok rr) (and (fx= (len vr) 4) (equal (rows-str vr "") (rows-str rr ""))))
+                          ((res/Err _) nil)))
+                       ((res/Err _) nil))))
+    (and c-i-bad c-f-bad ext-ok deep-and-ok deep-or-ok deep-case-ok deep-lin-ok
+         in-null-ok asof-oob dec-cd-ok neg-off-ok)))
+
 (def main () -> str
   (if (and (binder) (joins) (numeric-compare) (zones) (arithmetic) (iceberg-schema-id) (csv-parsing-guards)
-           (cd-and-agg-fast-paths) (r615-agg-strdict-regress) (r615-ext-semi-join-regress))
+           (cd-and-agg-fast-paths) (r615-agg-strdict-regress) (r615-ext-semi-join-regress)
+           (r739-db-dw-audit-regress))
     "DW_R54_OK ALL_TESTS_PASSED"
     "FAIL dw r54"))

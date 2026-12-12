@@ -1510,7 +1510,10 @@
       ((s/DwValBool b) (if b "B1" "B0"))
       ((s/DwValStr st) (cat "S" (str (len st)) ":" st))
       ((s/DwValBytes st) (cat "Y" (str (len st)) ":" st))
-      ((s/DwValDec64 x sc) (cat "C" (str sc) ":" (str x)))
+      ((s/DwValDec64 x sc)
+       (if (and (fx>= sc 0) (fx<= sc 9))
+         (cat "D" (str (* x (s/dw-dec-scale-pow10 (fx- 9 sc)))))
+         (cat "C" (str sc) ":" (str x))))
       (_ "X")))
 
   ;; Initialize one GenAggState for spec.

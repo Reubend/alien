@@ -286,7 +286,7 @@
     (let* ((z (fx+ z0 719468))
            (era (fx/ (if (fx>= z 0) z (fx- z 146096)) 146097))
            (doe (fx- z (fx* era 146097)))
-           (yoe (fx/ (fx+ (fx- (fx- doe (fx/ doe 1460)) (fx/ doe 36524)) (fx/ doe 146096)) 365))
+           (yoe (fx/ (fx- (fx+ (fx- doe (fx/ doe 1460)) (fx/ doe 36524)) (fx/ doe 146096)) 365))
            (y (fx+ yoe (fx* era 400)))
            (doy (fx- doe (fx- (fx+ (fx* 365 yoe) (fx/ yoe 4)) (fx/ yoe 100))))
            (mp (fx/ (fx+ (fx* 5 doy) 2) 153))
@@ -306,6 +306,95 @@
           ((equal name "floor") (if (and (f64< fv 0.0) (f64< fv tf)) (f64- tf 1.0) tf))
           ((equal name "ceil") (if (and (f64> fv 0.0) (f64> fv tf)) (f64+ tf 1.0) tf))
           (t (f64 (f64->int (if (not (f64< fv 0.0)) (f64+ fv 0.5) (f64- fv 0.5)))))))))
+
+  ;; Checked signed 61-bit decimal integer parser over trimmed s[i..end), accumulating negative magnitude.
+  (def- cast-i64-digits ((st str) (i i64) (end i64) (acc i64) (neg bool)) -> (res/Result s/DwVal s/DwErr)
+    (if (fx>= i end)
+      (res/Ok (s/DwValI64 (if neg acc (fx- 0 acc))))
+      (let ((b (byte st i)))
+        (if (or (fx< b 48) (fx> b 57))
+          (res/Err (s/DwErrTypeError (cat "cannot CAST string to BIGINT: " st)))
+          (let ((d (fx- b 48))
+                (lim-q -115292150460684697)
+                (lim-r (if neg 6 5)))
+            (if (or (fx< acc lim-q) (and (fx= acc lim-q) (fx> d lim-r)))
+              (res/Err (s/DwErrOverflow (cat "CAST string to BIGINT overflow: " st)))
+              (cast-i64-digits st (fx+ i 1) end (fx- (fx* acc 10) d) neg)))))))
+
+  ;; Checked string-to-i64 CAST failing closed with DwErrTypeError or DwErrOverflow (never panics).
+  (def- eval-cast-str->i64 ((st str)) -> (res/Result s/DwVal s/DwErr)
+    (let* ((sn (len st)) (lo (trim-left-idx st 0 sn)) (hi (trim-right-idx st sn lo)))
+      (if (fx>= lo hi)
+        (res/Err (s/DwErrTypeError "cannot CAST empty string to BIGINT"))
+        (let ((b0 (byte st lo)))
+          (cond
+            ((fx= b0 45)
+             (if (fx>= (fx+ lo 1) hi)
+               (res/Err (s/DwErrTypeError (cat "cannot CAST string to BIGINT: " st)))
+               (cast-i64-digits st (fx+ lo 1) hi 0 t)))
+            ((fx= b0 43)
+             (if (fx>= (fx+ lo 1) hi)
+               (res/Err (s/DwErrTypeError (cat "cannot CAST string to BIGINT: " st)))
+               (cast-i64-digits st (fx+ lo 1) hi 0 nil)))
+            (t (cast-i64-digits st lo hi 0 nil)))))))
+
+  ;; Validate strict decimal float grammar over st[i..end): [+-]?(digits(.digits?)?|.digits)([eE][+-]?digits)?.
+  (def- cast-f64-str-ok-p ((st str) (i i64) (end i64) (digits bool) (dot bool)
+                           (exp bool) (exp-digits bool) (allow-sign bool)) -> bool
+    (if (fx>= i end)
+      (and digits (or (not exp) exp-digits))
+      (let ((c (byte st i)))
+        (cond
+          ((and (fx>= c 48) (fx<= c 57))
+           (cast-f64-str-ok-p st (fx+ i 1) end t dot exp (if exp t exp-digits) nil))
+          ((and (fx= c 46) (not dot) (not exp))
+           (cast-f64-str-ok-p st (fx+ i 1) end digits t exp exp-digits nil))
+          ((and (or (fx= c 101) (fx= c 69)) digits (not exp))
+           (cast-f64-str-ok-p st (fx+ i 1) end digits dot t nil t))
+          ((and (or (fx= c 43) (fx= c 45)) allow-sign)
+           (cast-f64-str-ok-p st (fx+ i 1) end digits dot exp exp-digits nil))
+          (t nil)))))
+
+  ;; Checked string-to-f64 CAST failing closed with DwErrTypeError or DwErrOverflow (never panics).
+  (def- eval-cast-str->f64 ((st str)) -> (res/Result s/DwVal s/DwErr)
+    (let* ((sn (len st)) (lo (trim-left-idx st 0 sn)) (hi (trim-right-idx st sn lo)))
+      (cond
+        ((fx>= lo hi) (res/Err (s/DwErrTypeError "cannot CAST empty string to DOUBLE")))
+        ((not (cast-f64-str-ok-p st lo hi nil nil nil nil t))
+         (res/Err (s/DwErrTypeError (cat "cannot CAST string to DOUBLE: " st))))
+        (t
+         (let ((v (f64 (if (and (fx= lo 0) (fx= hi sn)) st (sub st lo hi)))))
+           (if (f64= (f64- v v) 0.0)
+             (res/Ok (s/DwValF64 (s/dw-f64-canon v)))
+             (res/Err (s/DwErrOverflow (cat "CAST string to DOUBLE overflow: " st)))))))))
+
+  ;; Checked temporal field extraction (year/month/day/hour/epoch) with exact floor division for pre-1970 timestamps.
+  (def- eval-extract-temporal ((name str) (v0 s/DwVal)) -> (res/Result s/DwVal s/DwErr)
+    (match v0
+      (s/DwValNull (res/Ok (s/DwValNull)))
+      ((s/DwValI32 raw)
+        (cond
+          ((equal name "extract_epoch") (i64-result (* raw 86400)))
+          ((or (fx< raw -100000000000) (fx> raw 100000000000))
+           (res/Err (s/DwErrOverflow "EXTRACT date out of calendar range")))
+          (t
+           (let ((ymd (days->ymd raw)))
+             (cond
+               ((equal name "extract_year") (res/Ok (s/DwValI64 (vec-ref ymd 0))))
+               ((equal name "extract_month") (res/Ok (s/DwValI64 (vec-ref ymd 1))))
+               ((equal name "extract_day") (res/Ok (s/DwValI64 (vec-ref ymd 2))))
+               (t (res/Ok (s/DwValI64 0))))))))
+      ((s/DwValI64 raw)
+       (cond
+         ((equal name "extract_epoch") (res/Ok (s/DwValI64 (fx/ raw 1000000))))
+         ((equal name "extract_hour") (res/Ok (s/DwValI64 (fxmod (fx/ raw 3600000000) 24))))
+         (t
+          (let ((ymd (days->ymd (fx/ raw 86400000000))))
+            (cond
+              ((equal name "extract_year") (res/Ok (s/DwValI64 (vec-ref ymd 0))))
+              ((equal name "extract_month") (res/Ok (s/DwValI64 (vec-ref ymd 1))))
+              (t (res/Ok (s/DwValI64 (vec-ref ymd 2)))))))))
+      (_ (res/Err (s/DwErrTypeError "EXTRACT expects date or timestamp integer")))))
 
   ;; Checked float-to-i64 CAST rejecting NaN, Inf, and values outside the signed 61-bit fixnum domain.
   (def- eval-cast-f64->i64 ((f f64)) -> (res/Result s/DwVal s/DwErr)
@@ -347,12 +436,12 @@
            ((s/DwValBool b) (res/Ok (s/DwValI64 (if b 1 0))))
            ((s/DwValF64 f) (eval-cast-f64->i64 f))
            ((s/DwValF32 f) (eval-cast-f64->i64 f))
-           ((s/DwValStr st) (i64-result (int st)))
+           ((s/DwValStr st) (eval-cast-str->i64 st))
            (_ (res/Err (s/DwErrTypeError "cannot CAST to BIGINT")))))
         ((and (equal name "cast_f64") (fx= n 1))
          (match (pvec-ref vs 0)
            (s/DwValNull (res/Ok (s/DwValNull)))
-           ((s/DwValStr st) (res/Ok (s/DwValF64 (s/dw-f64-canon (f64 st)))))
+           ((s/DwValStr st) (eval-cast-str->f64 st))
            (v (let ((fv (val-as-f64 v)))
                 (if (null fv) (res/Err (s/DwErrTypeError "cannot CAST to DOUBLE"))
                   (res/Ok (s/DwValF64 (s/dw-f64-canon fv))))))))
@@ -422,18 +511,7 @@
            (_ (res/Err (s/DwErrTypeError "ILIKE expects string")))))
         ((and (or (equal name "extract_year") (equal name "extract_month") (equal name "extract_day")
                   (equal name "extract_hour") (equal name "extract_epoch")) (fx= n 1))
-         (let ((v0 (pvec-ref vs 0)))
-           (if (s/dw-val-null-p v0) (res/Ok (s/DwValNull))
-             (let* ((is-d32 (match v0 ((s/DwValI32 _) t) (_ nil)))
-                    (raw (match v0 ((s/DwValI64 x) x) ((s/DwValI32 x) x) (_ 0)))
-                    (days (if is-d32 raw (fx/ raw 86400000000)))
-                    (ymd (days->ymd days)))
-               (cond
-                 ((equal name "extract_year") (res/Ok (s/DwValI64 (vec-ref ymd 0))))
-                 ((equal name "extract_month") (res/Ok (s/DwValI64 (vec-ref ymd 1))))
-                 ((equal name "extract_day") (res/Ok (s/DwValI64 (vec-ref ymd 2))))
-                 ((equal name "extract_hour") (res/Ok (s/DwValI64 (if is-d32 0 (fxmod (fx/ raw 3600000000) 24)))))
-                 (t (res/Ok (s/DwValI64 (if is-d32 (fx* raw 86400) (fx/ raw 1000000))))))))))
+         (eval-extract-temporal name (pvec-ref vs 0)))
         (t (res/Err (s/DwErrUnsupportedSql (cat "unsupported SQL function: " name)))))))
 
   ;; Evaluate DwExpr against a single row (pvec DwVal).
@@ -502,8 +580,15 @@
           ((s/dw-val-eq v cur) (TriTrue))
           (t (eval-in-loop v vals (fx+ i 1) n saw-null))))))
 
-  ;; Evaluate DwPred in exact 3-valued logic against a single row (pvec DwVal).
-  (def dw-eval-pred-row ((pred p/DwPred) (row (pvec s/DwVal))) -> (res/Result DwTri s/DwErr)
+  ;; Explicit worklist items for O(1)-stack iterative 3VL evaluation of deep PredAnd/PredOr/PredNot trees.
+  (data DwPredWork
+    (DpwEval (pr p/DwPred))
+    (DpwAnd)
+    (DpwOr)
+    (DpwNot))
+
+  ;; Evaluate one non-compound DwPred leaf against row in exact 3VL.
+  (def- eval-pred-leaf ((pred p/DwPred) (row (pvec s/DwVal))) -> (res/Result DwTri s/DwErr)
     (match pred
       (p/PredTrue (res/Ok (TriTrue)))
       (p/PredFalse (res/Ok (TriFalse)))
@@ -518,10 +603,10 @@
                (res/Ok (TriUnknown))
                (res/Ok (eval-cmp-nonnull op lv rv))))))))
       ((p/PredBetween e lo hi)
-       (match (dw-eval-pred-row (p/PredCmp (p/CmpGe) e lo) row)
+       (match (eval-pred-leaf (p/PredCmp (p/CmpGe) e lo) row)
          ((res/Err err) (res/Err err))
          ((res/Ok t1)
-          (match (dw-eval-pred-row (p/PredCmp (p/CmpLe) e hi) row)
+          (match (eval-pred-leaf (p/PredCmp (p/CmpLe) e hi) row)
             ((res/Err err) (res/Err err))
             ((res/Ok t2) (res/Ok (dw-tri-and t1 t2)))))))
       ((p/PredIsNull e)
@@ -555,24 +640,39 @@
                         (TriFalse)
                         (eval-in-loop v vals 0 (pvec-len vals) nil))))
             (res/Ok (if neg (dw-tri-not base) base))))))
-      ((p/PredAnd l r)
-       (match (dw-eval-pred-row l row)
-         ((res/Err err) (res/Err err))
-         ((res/Ok t1)
-          (match (dw-eval-pred-row r row)
-            ((res/Err err) (res/Err err))
-            ((res/Ok t2) (res/Ok (dw-tri-and t1 t2)))))))
-      ((p/PredOr l r)
-       (match (dw-eval-pred-row l row)
-         ((res/Err err) (res/Err err))
-         ((res/Ok t1)
-          (match (dw-eval-pred-row r row)
-            ((res/Err err) (res/Err err))
-            ((res/Ok t2) (res/Ok (dw-tri-or t1 t2)))))))
-      ((p/PredNot x)
-       (match (dw-eval-pred-row x row)
-         ((res/Err err) (res/Err err))
-         ((res/Ok t1) (res/Ok (dw-tri-not t1)))))))
+      (_ (res/Ok (TriFalse)))))
+
+  ;; Strictly self-tail-recursive worklist loop for dw-eval-pred-row (O(1) stack on Wasm32 --wasm-compact).
+  (def- eval-pred-work-lp ((work (list DwPredWork)) (vals (list DwTri)) (row (pvec s/DwVal)))
+                          -> (res/Result DwTri s/DwErr)
+    (if (null work)
+      (res/Ok (if (null vals) (TriFalse) (car vals)))
+      (match (car work)
+        ((DpwEval pr)
+         (match pr
+           ((p/PredAnd l r) (eval-pred-work-lp (cons (DpwEval l) (cons (DpwEval r) (cons (DpwAnd) (cdr work)))) vals row))
+           ((p/PredOr l r) (eval-pred-work-lp (cons (DpwEval l) (cons (DpwEval r) (cons (DpwOr) (cdr work)))) vals row))
+           ((p/PredNot x) (eval-pred-work-lp (cons (DpwEval x) (cons (DpwNot) (cdr work))) vals row))
+           (_
+            (match (eval-pred-leaf pr row)
+              ((res/Err err) (res/Err err))
+              ((res/Ok t3) (eval-pred-work-lp (cdr work) (cons t3 vals) row))))))
+        ((DpwAnd)
+         (let ((b (car vals)) (a (car (cdr vals))))
+           (eval-pred-work-lp (cdr work) (cons (dw-tri-and a b) (cdr (cdr vals))) row)))
+        ((DpwOr)
+         (let ((b (car vals)) (a (car (cdr vals))))
+           (eval-pred-work-lp (cdr work) (cons (dw-tri-or a b) (cdr (cdr vals))) row)))
+        ((DpwNot)
+         (eval-pred-work-lp (cdr work) (cons (dw-tri-not (car vals)) (cdr vals)) row)))))
+
+  ;; Evaluate DwPred in exact 3-valued logic against a single row (O(1)-stack iterative worklist).
+  (def dw-eval-pred-row ((pred p/DwPred) (row (pvec s/DwVal))) -> (res/Result DwTri s/DwErr)
+    (match pred
+      ((p/PredAnd _ _) (eval-pred-work-lp (list (DpwEval pred)) nil row))
+      ((p/PredOr _ _) (eval-pred-work-lp (list (DpwEval pred)) nil row))
+      ((p/PredNot _) (eval-pred-work-lp (list (DpwEval pred)) nil row))
+      (_ (eval-pred-leaf pred row))))
 
   ;; ---------------------------------------------------------------------------
   ;; 4. Stripe Zone-Map Pruning & Fast Vectorized SelVec Filters
@@ -742,11 +842,16 @@
       ((p/PredLike _ _ _) 8)
       (_ 9)))
 
-  (def- insert-pred-by-cost ((pr p/DwPred) (xs (list p/DwPred))) -> (list p/DwPred)
+  ;; Tail-recursive insertion of pr into sorted conjunct list xs by selectivity rank (O(1) Wasm32 stack).
+  (def- insert-pred-by-cost-lp ((pr p/DwPred) (rk i64) (xs (list p/DwPred)) (pre (list p/DwPred))) -> (list p/DwPred)
     (cond
-      ((null xs) (list pr))
-      ((fx<= (pred-cost-rank pr) (pred-cost-rank (car xs))) (cons pr xs))
-      (t (cons (car xs) (insert-pred-by-cost pr (cdr xs))))))
+      ((null xs) (reverse (cons pr pre)))
+      ((fx<= rk (pred-cost-rank (car xs))) (append (reverse pre) (cons pr xs)))
+      (t (insert-pred-by-cost-lp pr rk (cdr xs) (cons (car xs) pre)))))
+
+  ;; Insert pr into sorted conjunct list xs by selectivity rank.
+  (def- insert-pred-by-cost ((pr p/DwPred) (xs (list p/DwPred))) -> (list p/DwPred)
+    (insert-pred-by-cost-lp pr (pred-cost-rank pr) xs nil))
 
   (def- sort-conjuncts ((ps (list p/DwPred)) (acc (list p/DwPred))) -> (list p/DwPred)
     (if (null ps) acc (sort-conjuncts (cdr ps) (insert-pred-by-cost (car ps) acc))))
