@@ -582,25 +582,29 @@
       ((> x hi) hi)
       (t x)))
 
-  ;; Compute max LazyList window span in q4 pt for display-scale-q4 in [16, 128].
+  ;; Compute max LazyList window span in q4 pt for display-scale-q4 in [16, 128]; returns 0 on non-positive scale.
   (def am-lazy-max-window-span-q4 ((display-scale-q4 i64)) -> i64
-    (/ (* 2097152 256) display-scale-q4))
+    (if (<= display-scale-q4 0)
+      0
+      (/ (* 2097152 256) display-scale-q4)))
 
   ;; Compute physical rebased scroll surface height in q4 pt for display-scale-q4.
   (def am-lazy-phys-surface-q4 ((display-scale-q4 i64)) -> i64
     (* 2 (am-lazy-max-window-span-q4 display-scale-q4)))
 
-  ;; Compute max materialized rows for display-scale-q4 and item-h-q4.
+  ;; Compute max materialized rows for display-scale-q4 and item-h-q4; returns 0 on non-positive item-h-q4.
   (def am-lazy-max-rows ((display-scale-q4 i64) (item-h-q4 i64)) -> i64
-    (let ((by-span (/ (am-lazy-max-window-span-q4 display-scale-q4) item-h-q4)))
-      (cond
-        ((> by-span 256) 256)
-        ((< by-span 0) 0)
-        (t by-span))))
+    (if (<= item-h-q4 0)
+      0
+      (let ((by-span (/ (am-lazy-max-window-span-q4 display-scale-q4) item-h-q4)))
+        (cond
+          ((> by-span 256) 256)
+          ((< by-span 0) 0)
+          (t by-span)))))
 
   ;; Offset-independent worst-case visible rows across all scroll offsets.
   (def am-lazy-worst-vis-rows ((total i64) (viewport-h-q4 i64) (item-h-q4 i64)) -> i64
-    (if (or (<= total 0) (<= viewport-h-q4 0))
+    (if (or (<= total 0) (<= viewport-h-q4 0) (<= item-h-q4 0))
       0
       (let ((w (+ (/ (- viewport-h-q4 1) item-h-q4) 2)))
         (if (> w total) total w))))

@@ -828,11 +828,26 @@
                         (match rpipe ((res/Ok (cons (sx/SList (cons (sx/SBool t) (cons (sx/SBool nil) (cons (sx/SSym "nil") nil)))) nil)) t) (_ nil)))
                       (check "fe-sexpr-parse-lisp-parity" (check-one-reader-parity p-src))))))))))
 
+;; Regressions: flat ->> chains, variadic +/str-cat/list, and huge cond clauses fail closed without stack overflow.
+(def- test-fe-depth-hardening () -> i64 !io
+  (let* ((tail "\n(def update (s e) s)\n(def view (s) (v-text 1 (default-style) \"hi\"))\n")
+         (src-thr (cat "(def init () (->> 0" (rep-str " (+ 1)" 200 "") "))" tail))
+         (src-add (cat "(def init () (+" (rep-str " 1" 200 "") "))" tail))
+         (src-cat (cat "(def init () (str-cat" (rep-str " \"a\"" 200 "") "))" tail))
+         (src-lst (cat "(def init () (list" (rep-str " 1" 200 "") "))" tail))
+         (src-cnd (cat "(def init () (cond" (rep-str " ((= 1 2) 0)" 200 "") " (t 1)))" tail)))
+    (+ (check "fe-thread-last-200-rejected" (fe/fe-err? (fe/fe-compile src-thr)))
+       (+ (check "bc-variadic-plus-200-rejected" (bc/bc-err? (bc/bc-compile-src src-add)))
+          (+ (check "bc-variadic-strcat-200-rejected" (bc/bc-err? (bc/bc-compile-src src-cat)))
+             (+ (check "bc-variadic-list-200-rejected" (bc/bc-err? (bc/bc-compile-src src-lst)))
+                (check "bc-cond-200-rejected" (bc/bc-err? (bc/bc-compile-src src-cnd)))))))))
+
 ;; Keep generated AMBC and temporary driver files in the caller's scratch directory.
 (def xa-cli-main () -> i64 (!io !fs !exec)
   (let ((args (cdr (sys-argv))))
     (if (= (len args) 1)
       (let ((f1 (test-fe-bc (car args)))
-            (f2 (test-sexpr-direct-pins)))
-        (if (and (= f1 0) (= f2 0)) 0 1))
+            (f2 (test-sexpr-direct-pins))
+            (f3 (test-fe-depth-hardening)))
+        (if (and (= f1 0) (= f2 0) (= f3 0)) 0 1))
       (progn (print "usage: test_wave2a_fe_bc.aln SCRATCH_DIR") 2))))

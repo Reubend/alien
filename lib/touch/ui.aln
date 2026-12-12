@@ -516,38 +516,54 @@
                       (make-PropStr (p/AM-PROP-NATIVE-CONFIG) config)))))
       (make-VNode (p/AM-VIEW-NATIVE) key style nil ps nil nil (res/None) (res/None))))
 
-  ;; Insert or replace a scalar i32 property in sorted ascending prop-id order.
-  (def- upsert-prop-i32 ((ps (list PropI32)) (pid i64) (val i64)) -> (list PropI32)
+  ;; Prepend reversed prefix onto tail in O(|pref|) with O(1) call stack.
+  (def- (rev-append a) ((pref (list a)) (tail (list a))) -> (list a)
+    (if (null pref) tail (rev-append (cdr pref) (cons (car pref) tail))))
+
+  ;; Insert or replace a scalar i32 property in sorted ascending prop-id order (tail-recursive, O(1) stack).
+  (def- upsert-prop-i32-go ((ps (list PropI32)) (pid i64) (val i64) (acc (list PropI32))) -> (list PropI32)
     (if (null ps)
-      (list (make-PropI32 pid val))
+      (rev-append acc (list (make-PropI32 pid val)))
       (let* ((hd (car ps))
              (hpid (PropI32-prop-id hd)))
         (cond
-          ((= hpid pid) (cons (make-PropI32 pid val) (cdr ps)))
-          ((< pid hpid) (cons (make-PropI32 pid val) ps))
-          (t (cons hd (upsert-prop-i32 (cdr ps) pid val)))))))
+          ((= hpid pid) (rev-append acc (cons (make-PropI32 pid val) (cdr ps))))
+          ((< pid hpid) (rev-append acc (cons (make-PropI32 pid val) ps)))
+          (t (upsert-prop-i32-go (cdr ps) pid val (cons hd acc)))))))
 
-  ;; Insert or replace a string property in sorted ascending prop-id order.
-  (def- upsert-prop-str ((ps (list PropStr)) (pid i64) (val str)) -> (list PropStr)
+  ;; Insert or replace a scalar i32 property in sorted ascending prop-id order.
+  (def- upsert-prop-i32 ((ps (list PropI32)) (pid i64) (val i64)) -> (list PropI32)
+    (upsert-prop-i32-go ps pid val nil))
+
+  ;; Insert or replace a string property in sorted ascending prop-id order (tail-recursive, O(1) stack).
+  (def- upsert-prop-str-go ((ps (list PropStr)) (pid i64) (val str) (acc (list PropStr))) -> (list PropStr)
     (if (null ps)
-      (list (make-PropStr pid val))
+      (rev-append acc (list (make-PropStr pid val)))
       (let* ((hd (car ps))
              (hpid (PropStr-prop-id hd)))
         (cond
-          ((= hpid pid) (cons (make-PropStr pid val) (cdr ps)))
-          ((< pid hpid) (cons (make-PropStr pid val) ps))
-          (t (cons hd (upsert-prop-str (cdr ps) pid val)))))))
+          ((= hpid pid) (rev-append acc (cons (make-PropStr pid val) (cdr ps))))
+          ((< pid hpid) (rev-append acc (cons (make-PropStr pid val) ps)))
+          (t (upsert-prop-str-go (cdr ps) pid val (cons hd acc)))))))
 
-  ;; Insert or replace an event binding in sorted ascending ev-kind order.
-  (def- upsert-bind ((bs (list EventBind)) (ev-kind i64) (hid i64)) -> (list EventBind)
+  ;; Insert or replace a string property in sorted ascending prop-id order.
+  (def- upsert-prop-str ((ps (list PropStr)) (pid i64) (val str)) -> (list PropStr)
+    (upsert-prop-str-go ps pid val nil))
+
+  ;; Insert or replace an event binding in sorted ascending ev-kind order (tail-recursive, O(1) stack).
+  (def- upsert-bind-go ((bs (list EventBind)) (ev-kind i64) (hid i64) (acc (list EventBind))) -> (list EventBind)
     (if (null bs)
-      (list (make-EventBind ev-kind hid))
+      (rev-append acc (list (make-EventBind ev-kind hid)))
       (let* ((hd (car bs))
              (hk (EventBind-ev-kind hd)))
         (cond
-          ((= hk ev-kind) (cons (make-EventBind ev-kind hid) (cdr bs)))
-          ((< ev-kind hk) (cons (make-EventBind ev-kind hid) bs))
-          (t (cons hd (upsert-bind (cdr bs) ev-kind hid)))))))
+          ((= hk ev-kind) (rev-append acc (cons (make-EventBind ev-kind hid) (cdr bs))))
+          ((< ev-kind hk) (rev-append acc (cons (make-EventBind ev-kind hid) bs)))
+          (t (upsert-bind-go (cdr bs) ev-kind hid (cons hd acc)))))))
+
+  ;; Insert or replace an event binding in sorted ascending ev-kind order.
+  (def- upsert-bind ((bs (list EventBind)) (ev-kind i64) (hid i64)) -> (list EventBind)
+    (upsert-bind-go bs ev-kind hid nil))
 
   ;; Return a copy of VNode n with scalar prop pid set to val.
   (def vnode-set-i32 ((n VNode) (pid i64) (val i64)) -> VNode

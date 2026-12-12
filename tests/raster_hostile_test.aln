@@ -666,7 +666,15 @@
           (match (svg/svg-render-opts src 8 8 lim nil) ((res/Ok _) t) ((res/Err _) nil))))
       (no-raise! "depth-250 nested <tspan> SVG renders cleanly in O(1) stack"
         (lambda () -> bool
-          (match (svg/svg-render-opts tsrc 8 8 lim nil) ((res/Ok _) t) ((res/Err _) nil)))))))
+          (match (svg/svg-render-opts tsrc 8 8 lim nil) ((res/Ok _) t) ((res/Err _) nil))))
+      (no-raise! "svg-parse-points clamps huge/negative max-pts without 61-bit shift wrap"
+        (lambda () -> bool
+          (and (fx= (length (sp/svg-parse-points "1 2 3 4" 576460752303423488)) 2)
+               (fx= (length (sp/svg-parse-points "1 2 3 4" -5)) 0))))
+      (no-raise! "nested scale(1e200) CTM overflow preserves finite rendering"
+        (lambda () -> bool
+          (let ((ov "<svg width=\"16\" height=\"16\"><g transform=\"scale(1e200)\"><g transform=\"scale(1e200)\"><rect x=\"1\" y=\"1\" width=\"10\" height=\"10\" fill=\"red\"/></g></g></svg>"))
+            (match (svg/svg-render ov) ((res/Ok c) (fx= (r/canvas-width c) 16)) ((res/Err _) nil))))))))
 
 ;; Default test entry point: crafted hostile cases + adversarial review regressions + 4,000 mutants.
 (def main () -> str (!io !try)

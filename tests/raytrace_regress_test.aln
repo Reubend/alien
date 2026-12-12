@@ -416,6 +416,49 @@
                                   ((res/Ok tree) (fx> (bvh/bvh-node-count tree) 1000))))))))
     (and rt-ok bvh-ok)))
 
+;; Regression: non-finite mesh transforms preserve valid mesh, PLY enforces max-normals/max-uvs upfront and
+;; rejects non-finite binary float32/float64 properties and over-limit triangles before buffer allocation.
+(def- m16-mesh-ply-hardening? () -> bool
+  (let* ((pos (f64-vec-from-list (list 0.0 0.0 0.0 1.0 0.0 0.0 0.0 1.0 0.0)))
+         (tri (i32-vec-from-list (list 0 1 2)))
+         (m0 (match (mc/mesh-make pos tri) ((res/Ok x) x) (_ (mc/mesh-empty))))
+         (inf (f64/ 1.0 0.0))
+         (nan (f64/ 0.0 0.0))
+         (m1 (mc/mesh-scale-translate m0 inf 1.0 1.0 0.0 0.0 0.0))
+         (m2 (mc/mesh-scale-translate m0 1.0 1.0 1.0 nan 0.0 0.0))
+         (m3 (mc/mesh-rotate m0 'z nan))
+         (m4 (mc/mesh-rotate m0 'x inf))
+         (xform-ok (and (res/ok-p (mc/mesh-validate m1))
+                        (res/ok-p (mc/mesh-validate m2))
+                        (res/ok-p (mc/mesh-validate m3))
+                        (res/ok-p (mc/mesh-validate m4))
+                        (f64= (f64-vec-ref (mc/mesh-positions m1) 3) 1.0)
+                        (f64= (f64-vec-ref (mc/mesh-positions m3) 3) 1.0)))
+         (ply-nrm (cat "ply\nformat ascii 1.0\nelement vertex 3\n"
+                       "property float x\nproperty float y\nproperty float z\n"
+                       "property float nx\nproperty float ny\nproperty float nz\n"
+                       "element face 1\nproperty list uchar int vertex_indices\nend_header\n"
+                       "0 0 0 0 0 1\n1 0 0 0 0 1\n0 1 0 0 0 1\n3 0 1 2\n"))
+         (ply-uv (cat "ply\nformat ascii 1.0\nelement vertex 3\n"
+                      "property float x\nproperty float y\nproperty float z\n"
+                      "property float u\nproperty float v\n"
+                      "element face 1\nproperty list uchar int vertex_indices\nend_header\n"
+                      "0 0 0 0 0\n1 0 0 1 0\n0 1 0 0 1\n3 0 1 2\n"))
+         (nrm-err (err-is? (mesh/ply-parse-opts ply-nrm (mc/mesh-limits 10 10 1 10 64 1048576))
+                           "ply: normal count exceeds limit"))
+         (uv-err (err-is? (mesh/ply-parse-opts ply-uv (mc/mesh-limits 10 10 10 1 64 1048576))
+                          "ply: uv count exceeds limit"))
+         (f0 (bytes-u32 0))
+         (f1 (bytes-u32 1065353216))
+         (fnan (bytes-u32 2143289344))
+         (bin-hdr (cat "ply\nformat binary_little_endian 1.0\nelement vertex 3\n"
+                       "property float x\nproperty float y\nproperty float z\nproperty float conf\n"
+                       "element face 1\nproperty list uchar int vertex_indices\nend_header\n"))
+         (bin-nan (cat bin-hdr (cat f0 f0 f0 fnan) (cat f1 f0 f0 f1) (cat f0 f1 f0 f1)
+                       (cat (bytes-byte 3) (bytes-u32 0) (bytes-u32 1) (bytes-u32 2))))
+         (bin-err (err-is? (mesh/ply-parse bin-nan) "ply: malformed or non-finite number")))
+    (and xform-ok nrm-err uv-err bin-err)))
+
 ;; Light regression checks (every compile mode and qemu-aarch64).
 (def main () -> str (!io !fs-ro !try)
   (let ((fails (run-all (list (cons "c1-ply-duplicate-elements" c1-duplicate-elements?)
@@ -430,7 +473,8 @@
                               (cons "m12-subnormal-and-bounds" m12-subnormal-and-bounds?)
                               (cons "m13-tiny-unit-and-aniso" m13-tiny-unit-and-aniso?)
                               (cons "m14-forged-bvh-config" m14-forged-bvh-config?)
-                              (cons "m15-wasm-stack-safety" m15-wasm-stack-safety?))
+                              (cons "m15-wasm-stack-safety" m15-wasm-stack-safety?)
+                              (cons "m16-mesh-ply-hardening" m16-mesh-ply-hardening?))
                         (run-h3))))
     (if (fx= fails 0) "ALL_TESTS_PASSED" (cat "FAIL: " (str fails) " regression checks"))))
 

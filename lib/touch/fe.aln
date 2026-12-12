@@ -983,11 +983,15 @@
       first
       (fold-str-cat (MEStrOp "cat" (list first (car rest))) (cdr rest))))
 
-  ;; Build nested cons list from MirExpr elements.
+  ;; Tail-recursively fold reversed MirExpr elements into a nested cons list (O(1) stack).
+  (def- build-cons-rev ((rxs (list MirExpr)) (acc MirExpr)) -> MirExpr
+    (if (null rxs)
+      acc
+      (build-cons-rev (cdr rxs) (MEPrim "cons" (list (car rxs) acc)))))
+
+  ;; Build nested cons list from MirExpr elements (O(1) stack).
   (def- build-cons-list ((xs (list MirExpr))) -> MirExpr
-    (if (null xs)
-      (MENil)
-      (MEPrim "cons" (list (car xs) (build-cons-list (cdr xs))))))
+    (build-cons-rev (reverse xs) (MENil)))
 
   ;; Lower a sequence of body expressions into a single MirExpr (or MEProgn).
   (def- lower-body ((es (list sx/SExpr)) (env FeEnv) (locals (list str)) (in-tail bool)) -> ExprRes
@@ -1081,31 +1085,45 @@
              (_ (ExErr (p/AM-ERR-INVALID) "let binding name must be a symbol")))))
         (_ (ExErr (p/AM-ERR-INVALID) "let binding must be a list")))))
 
+  ;; Fold reversed (test . body) cond pairs into nested MEIf ending with base (O(1) stack).
+  (def- fold-cond-ifs ((rev-pairs (list (pair MirExpr MirExpr))) (base MirExpr)) -> MirExpr
+    (if (null rev-pairs)
+      base
+      (let ((p (car rev-pairs)))
+        (fold-cond-ifs (cdr rev-pairs) (MEIf (car p) (cdr p) base)))))
+
+  ;; Tail-recursively lower cond clauses with bounded clause count (<= 128) to keep MIR depth bounded.
+  (def- lower-cond-go ((clauses (list sx/SExpr)) (env FeEnv) (locals (list str))
+                       (in-tail bool) (n i64) (acc (list (pair MirExpr MirExpr)))) -> ExprRes
+    (cond
+      ((null clauses) (ExOk (fold-cond-ifs acc (MENil))))
+      ((fx> n 128) (ExErr (p/AM-ERR-INVALID) "cond clause count exceeds nesting limit (128)"))
+      (t
+       (match (car clauses)
+         ((sx/SList cl)
+          (if (fx< (len cl) 2)
+            (ExErr (p/AM-ERR-INVALID) "cond clause requires test and body")
+            (match (car cl)
+              ((sx/SBool tv)
+               (if tv
+                 (match (lower-body (cdr cl) env locals in-tail)
+                   ((ExErr c m) (ExErr c m))
+                   ((ExOk be) (ExOk (fold-cond-ifs acc be))))
+                 (lower-cond-go (cdr clauses) env locals in-tail n acc)))
+              (_
+               (match (lower-expr (car cl) env locals nil)
+                 ((ExErr c m) (ExErr c m))
+                 ((ExOk ce)
+                  (match (lower-body (cdr cl) env locals in-tail)
+                    ((ExErr c m) (ExErr c m))
+                    ((ExOk te)
+                     (lower-cond-go (cdr clauses) env locals in-tail (fx+ n 1) (cons (cons ce te) acc))))))))))
+         (_ (ExErr (p/AM-ERR-INVALID) "cond clause must be a list"))))))
+
   ;; Lower cond clauses into nested MEIf expressions.
   (def- lower-cond ((clauses (list sx/SExpr)) (env FeEnv) (locals (list str))
                     (in-tail bool)) -> ExprRes
-    (if (null clauses)
-      (ExOk (MENil))
-      (match (car clauses)
-        ((sx/SList cl)
-         (if (fx< (len cl) 2)
-           (ExErr (p/AM-ERR-INVALID) "cond clause requires test and body")
-           (match (car cl)
-             ((sx/SBool tv)
-              (if tv
-                (lower-body (cdr cl) env locals in-tail)
-                (lower-cond (cdr clauses) env locals in-tail)))
-             (_
-              (match (lower-expr (car cl) env locals nil)
-                ((ExErr c m) (ExErr c m))
-                ((ExOk ce)
-                 (match (lower-body (cdr cl) env locals in-tail)
-                   ((ExErr c m) (ExErr c m))
-                   ((ExOk te)
-                    (match (lower-cond (cdr clauses) env locals in-tail)
-                      ((ExErr c m) (ExErr c m))
-                      ((ExOk ee) (ExOk (MEIf ce te ee))))))))))))
-        (_ (ExErr (p/AM-ERR-INVALID) "cond clause must be a list")))))
+    (lower-cond-go clauses env locals in-tail 0 nil))
 
   ;; Lower case arms and default branch (rejecting duplicate or non-final defaults).
   (def- lower-case-arms ((arms (list sx/SExpr)) (env FeEnv) (locals (list str))
@@ -1536,16 +1554,19 @@
       (cond
         ((or (equal hd "+") (equal hd "mob+"))
          (cond
+           ((fx> n 128) (ExErr (p/AM-ERR-INVALID) "variadic + exceeds nesting limit (128)"))
            ((fx= n 0) (ExOk (MEInt 0)))
            ((fx= n 1) (ExOk (car args)))
            (t (ExOk (fold-binop "+" (car args) (cdr args))))))
         ((or (equal hd "-") (equal hd "mob-"))
          (cond
+           ((fx> n 128) (ExErr (p/AM-ERR-INVALID) "variadic - exceeds nesting limit (128)"))
            ((fx= n 1) (ExOk (MEBinOp "-" (MEInt 0) (car args))))
            ((fx>= n 2) (ExOk (fold-binop "-" (car args) (cdr args))))
            (t (ExErr (p/AM-ERR-INVALID) "- expects >=1 args"))))
         ((or (equal hd "*") (equal hd "mob*"))
          (cond
+           ((fx> n 128) (ExErr (p/AM-ERR-INVALID) "variadic * exceeds nesting limit (128)"))
            ((fx= n 0) (ExOk (MEInt 1)))
            ((fx= n 1) (ExOk (car args)))
            (t (ExOk (fold-binop "*" (car args) (cdr args))))))
@@ -1557,11 +1578,15 @@
            (ExErr (p/AM-ERR-INVALID) "not expects 1 arg")))
         ((equal hd "str-cat")
          (cond
+           ((fx> n 128) (ExErr (p/AM-ERR-INVALID) "variadic str-cat exceeds nesting limit (128)"))
            ((fx= n 0) (ExOk (MEStr "")))
            ((fx= n 1) (ExOk (car args)))
            (t (ExOk (fold-str-cat (car args) (cdr args))))))
         ((equal hd "vec") (ExOk (MEPrim "vec" args)))
-        ((equal hd "list") (ExOk (build-cons-list args)))
+        ((equal hd "list")
+         (if (fx> n 128)
+           (ExErr (p/AM-ERR-INVALID) "list literal exceeds nesting limit (128)")
+           (ExOk (build-cons-list args))))
         ((equal hd "ev-kind")
          (if (fx= n 1)
            (ExOk (MEBinOp "bit-and" (MEStructGet (car args) 255 32000) (MEInt 65535)))
@@ -1852,19 +1877,21 @@
       ((res/Err e) (res/Err (cons (p/AM-ERR-INVALID) (cat "parse error: " e))))
       ((res/Ok raw-forms)
        (let ((forms (sx/expand-list raw-forms nil)))
-         (match (collect-type-stubs forms 0 nil)
-           ((res/Err e) (res/Err (cons (p/AM-ERR-INVALID) e)))
-           ((res/Ok stubs)
-            (match (run-pass1-loop forms stubs 0 nil (bi/builtin-ctors)
-                                   (bi/builtin-accessors) nil nil 0)
-              ((P1Err c m) (res/Err (cons c m)))
-              ((P1Ok env sigs)
-               (match (lower-all-fns sigs env nil)
-                 ((res/Err ep) (res/Err ep))
-                 ((res/Ok fns)
-                  (match (validate-entrypoints env fns)
-                    ((FeErr c m) (res/Err (cons c m)))
-                    ((FeOk mir) (res/Ok (cons (feenv-with-form-index env (index-forms forms 0 0 (map))) mir))))))))))))))
+         (if (not (sx/sexpr-list-depth-ok? forms 128))
+           (res/Err (cons (p/AM-ERR-INVALID) "expanded expression exceeds max depth (128)"))
+           (match (collect-type-stubs forms 0 nil)
+             ((res/Err e) (res/Err (cons (p/AM-ERR-INVALID) e)))
+             ((res/Ok stubs)
+              (match (run-pass1-loop forms stubs 0 nil (bi/builtin-ctors)
+                                     (bi/builtin-accessors) nil nil 0)
+                ((P1Err c m) (res/Err (cons c m)))
+                ((P1Ok env sigs)
+                 (match (lower-all-fns sigs env nil)
+                   ((res/Err ep) (res/Err ep))
+                   ((res/Ok fns)
+                    (match (validate-entrypoints env fns)
+                      ((FeErr c m) (res/Err (cons c m)))
+                      ((FeOk mir) (res/Ok (cons (feenv-with-form-index env (index-forms forms 0 0 (map))) mir)))))))))))))))
 
   ;; Parse, validate, and lower Touch Pure Profile source string into MIR-Mob.
   (def fe-compile ((src str)) -> FeResult
@@ -1898,10 +1925,12 @@
          (res/Err "expected one definition")
          (let* ((form (sx/expand-sexpr (car forms)))
                 (hd (def-head form)))
-           (match form
-             ((sx/SList items)
-              (if (equal hd "") (res/Err "expected def or def-") (lower-matching-def items hd env idx)))
-             (_ (res/Err "expected a definition"))))))))
+           (if (not (sx/sexpr-list-depth-ok? (list form) 128))
+             (res/Err "expanded expression exceeds max depth (128)")
+             (match form
+               ((sx/SList items)
+                (if (equal hd "") (res/Err "expected def or def-") (lower-matching-def items hd env idx)))
+               (_ (res/Err "expected a definition")))))))))
 
   ;; Format a Touch frontend error with file:line:col, source line, caret underline, and fix hint.
   (def fe-format-diag ((src str) (file str) (code i64) (msg str)) -> str

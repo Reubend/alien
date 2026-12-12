@@ -8,6 +8,7 @@
 (import touch.codec :as cod)
 (import touch.layout :as lay)
 (import touch.reconcile :as rec)
+(import touch.reconcile_dryrun :as dr)
 (import touch.app :as app)
 (import result :as res)
 
@@ -1421,6 +1422,54 @@
       (assert-eq big-len 60020 "10000-op BpCreate AMBP encodes to exact 60020 bytes without stack overflow")
       0)))
 
+;; Helper repeating byte 65 ('A') n times into a string.
+(def- mk-a-str ((n i64) (sb !strbuf)) -> str
+  (if (fx<= n 0) (strbuf-to-str sb) (mk-a-str (fx- n 1) (strbuf-push-byte! sb 65))))
+
+;; Helper building n sorted i32 props via vnode-set-i32 (O(1) stack on Wasm32).
+(def- mk-many-i32-props ((n i64) (v ui/VNode)) -> ui/VNode
+  (if (fx<= n 0) v (mk-many-i32-props (fx- n 1) (ui/vnode-set-i32 v (fx+ 10000 (fx- 1200 n)) n))))
+
+;; Helper building a legal depth-(n+1) nested VStack chain for O(1)-stack layout/reconcile testing.
+(def- mk-deep-vstack ((n i64) (acc ui/VNode)) -> ui/VNode
+  (if (fx<= n 0) acc (mk-deep-vstack (fx- n 1) (ui/v-vstack n (ui/default-style) (list acc)))))
+
+;; Regressions: proto_ids div0 guards, codec u64-from-le-bytes short input, >65535 str dryrun guard,
+;; O(1)-stack ui upserts, and legal AM-MAX-TREE-DEPTH (251) layout + reconcile mount + update diff.
+(def- test-hardening-div0-dryrun-o1-stack () -> i64 !io
+  (let* ((big (mk-a-str 70000 (strbuf-new 70000)))
+         (big-vn (ui/v-text 1 (ui/default-style) big))
+         (big-ln (lay/make-layoutnode big-vn (lay/make-frame 0 0 160 32) nil (res/None) (res/None)))
+         (u0 (cod/u64-from-le-bytes ""))
+         (u1 (cod/u64-from-le-bytes "abc"))
+         (many (mk-many-i32-props 1200 (ui/v-text 1 (ui/default-style) "ok")))
+         (deep-vn (mk-deep-vstack 250 (ui/v-text 9999 (ui/default-style) "deep")))
+         (ctx (lay/make-default-layout-ctx 16 t (res/None))))
+    (progn
+      (assert-eq (p/am-lazy-max-window-span-q4 0) 0 "lazy-max-window-span-q4(0) == 0")
+      (assert-eq (p/am-lazy-max-window-span-q4 -16) 0 "lazy-max-window-span-q4(-16) == 0")
+      (assert-eq (p/am-lazy-max-rows 16 0) 0 "lazy-max-rows(16, 0) == 0")
+      (assert-eq (p/am-lazy-max-rows 16 -4) 0 "lazy-max-rows(16, -4) == 0")
+      (assert-eq (p/am-lazy-worst-vis-rows 10 100 0) 0 "lazy-worst-vis-rows(10, 100, 0) == 0")
+      (assert-eq (p/am-lazy-worst-vis-rows 10 100 -4) 0 "lazy-worst-vis-rows(10, 100, -4) == 0")
+      (assert-true (and (= (cod/u64-hi u0) 0) (= (cod/u64-lo u0) 0) (= (cod/u64-hi u1) 0) (= (cod/u64-lo u1) 0))
+                   "u64-from-le-bytes short strings return U64(0,0)")
+      (assert-true (not (dr/dry-run-reset-fits? (p/AM-PROFILE-UI-V1) (res/Some big-ln) nil))
+                   "slow dry-run rejects >65535 string prop")
+      (assert-eq (dr/validate-dryrun-leaf-cost big-ln 20971520) -1 "fast leaf dry-run rejects >65535 string prop")
+      (assert-eq (dr/dryrun-props-str-fast (ui/vnode-props-str big-vn) 20971520) -1 "fast list dry-run rejects >65535 string prop")
+      (assert-eq (len (ui/VNode-props-i32 many)) 1200 "vnode-set-i32 O(1)-stack upsert 1200 props")
+      (match (lay/layout-tree deep-vn 6400 12800 ctx)
+        ((res/Err e) (assert-true nil (cat "depth-251 layout-tree failed: " (str e))))
+        ((res/Ok dln)
+         (match (rec/reconcile-trees-profile (p/AM-PROFILE-UI-V1) (rec/empty-tree-snapshot) (res/Some dln) nil nil 1 1 nil)
+           ((res/Err e) (assert-true nil (cat "depth-251 reconcile mount failed: " (str e))))
+           ((res/Ok ro1)
+            (match (rec/reconcile-trees-profile (p/AM-PROFILE-UI-V1) (rec/reconcileoutput-snapshot ro1) (res/Some dln) nil nil 2 1 nil)
+              ((res/Err e) (assert-true nil (cat "depth-251 reconcile diff failed: " (str e))))
+              ((res/Ok ro2) (assert-true (> (len (rec/reconcileoutput-bytes ro2)) 0) "depth-251 diff produced valid AMBP")))))))
+      0)))
+
 ;; Execute all Wave 1A Alien test suites.
 (def main () -> i64 !io
   (progn
@@ -1438,6 +1487,7 @@
     (test-w28-intra-window-scroll-fast-path)
     (test-r1-scroll-view-fast-path)
     (test-r1-hardening-regressions)
+    (test-hardening-div0-dryrun-o1-stack)
     (print "[PASS] Wave 1A AlienTouch engine: I_MOB, Flexbox, LIS (154 perms), LazyList, Codecs, AppRuntime, default-style auto-inherit, R15, W23C DAG, W28 & R1 fast-scroll regressions")
     0))
 

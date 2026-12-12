@@ -136,9 +136,11 @@
   (def u64-eq? ((a U64) (b U64)) -> bool
     (and (= (u64-hi a) (u64-hi b)) (= (u64-lo a) (u64-lo b))))
 
-  ;; U64 read from the first 8 bytes of bs as a little-endian integer.
+  ;; U64 read from the first 8 bytes of bs as a little-endian integer (returns 0 if shorter than 8 bytes).
   (def u64-from-le-bytes ((bs str)) -> U64
-    (make-u64 (bytes-u32-at bs 4) (bytes-u32-at bs 0)))
+    (if (< (len bs) 8)
+      (make-u64 0 0)
+      (make-u64 (bytes-u32-at bs 4) (bytes-u32-at bs 0))))
 
   ;; ---------------------------------------------------------------------------
   ;; Explicit little-endian byte encoders and decoders
