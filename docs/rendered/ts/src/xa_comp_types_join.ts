@@ -909,17 +909,29 @@ export function xaGtypSpMemberMustP(base: unknown, m: unknown): unknown {
 
 /**
  * Tests whether a union member could be the struct/ADT named `base`: an exact match (a newtype over `base`
- * included, read through its erased base), an unknown runtime kind, or (for a BOXED struct only) an anonymous
- * vector-shaped member. A boxed struct is a tagged vector, so a `(vec ...)` / `(tuple ...)` or `"__unk__"` member can
- * carry the same length and tag slot and must survive the true-branch partition.
+ * included, read through its erased base), an unknown runtime kind, or (for a BOXED struct only) a vector/tuple
+ * member whose slot-0 header kind can actually hold `base`'s tag (`xa-mty-vec-sym-p`).
  */
-export function xaGtypSpMemberMayP(base: unknown, m: unknown, boxed: unknown, st0: unknown): unknown {
+export function xaGtypSpMemberMayP(base: unknown, m: unknown, boxed: unknown, subst: unknown, st0: unknown): unknown {
   const k = xaGtypMemberKindSt(m, st0);
+  const rm = xaMtyNtRtMember(m, st0);
   return al_or(
-    xaGtypSpMemberMustP(base, xaMtyNtRtMember(m, st0)),
+    xaGtypSpMemberMustP(base, rm),
     () => (
-      al_bool((k === null)) ||
-      (al_bool((!(boxed === null))) && (al_equal(k, "vec") || al_equal(k, "tuple")))
+      (k === null)
+        ? true
+        : (
+          (!(boxed === null))
+            ? (
+              (al_equal(k, "vec") || al_equal(k, "tuple"))
+                ? (() => {
+                  const cx = [subst, st0];
+                  return xaMtyVecSymP(rm, xaMtyHdrKind(base, cx), cx);
+                })()
+                : null
+            )
+            : null
+        )
     )
   );
 }
@@ -945,11 +957,11 @@ export function xaGtypStructBoxedP(base: unknown, st0: unknown): unknown {
  * plain vector can spoof, an opaque `"__unk__"` member becomes the struct itself: the test proves its value is one,
  * but not that it is a value of a newtype member over the struct, so it must not merge into one.
  */
-export function xaGtypOrFilterSpMay(base: unknown, ms: unknown, boxed: unknown, st0: unknown, acc: unknown): unknown {
+export function xaGtypOrFilterSpMay(base: unknown, ms: unknown, boxed: unknown, subst: unknown, st0: unknown, acc: unknown): unknown {
   if ((ms === null)) {
     return reverse(acc);
   } else {
-    return xaGtypOrFilterSpMay(base, tail(ms), boxed, st0, (((boxed === null) && al_equal(head(ms), "__unk__")) ? cons(("struct:" + base), acc) : (al_truthy(xaGtypSpMemberMayP(base, head(ms), boxed, st0)) ? cons(head(ms), acc) : acc)));
+    return xaGtypOrFilterSpMay(base, tail(ms), boxed, subst, st0, (((boxed === null) && al_equal(head(ms), "__unk__")) ? cons(("struct:" + base), acc) : (al_truthy(xaGtypSpMemberMayP(base, head(ms), boxed, subst, st0)) ? cons(head(ms), acc) : acc)));
   }
 }
 
@@ -966,9 +978,9 @@ export function xaGtypOrFilterSpKeep(base: unknown, ms: unknown, acc: unknown): 
  * Narrows a closed-union local through a compiler-generated struct/ADT predicate; `boxed` says whether
  * the struct is a tagged vector, which decides if anonymous vector-shaped members survive the true branch.
  */
-export function xaGtypNarrowOrSp(base: unknown, ms: unknown, isopt: unknown, truth: unknown, boxed: unknown, st0: unknown): unknown {
+export function xaGtypNarrowOrSp(base: unknown, ms: unknown, isopt: unknown, truth: unknown, boxed: unknown, subst: unknown, st0: unknown): unknown {
   if (al_truthy(truth)) {
-    const sel = xaGtypOrFilterSpMay(base, ms, boxed, st0, null);
+    const sel = xaGtypOrFilterSpMay(base, ms, boxed, subst, st0, null);
     if ((sel === null)) {
       return null;
     } else {
@@ -998,7 +1010,7 @@ export function xaGtypNarrowStructType(base: unknown, cur: unknown, truth: unkno
   const inner0 = (al_truthy(isopt) ? nth(1n, cur) : cur);
   const inner = (al_truthy(xaGtypEaP(inner0)) ? null : inner0);
   if (al_truthy(xaGtypOrP(inner))) {
-    return xaGtypNarrowOrSp(base, nth(1n, inner), isopt, truth, boxed, st0);
+    return xaGtypNarrowOrSp(base, nth(1n, inner), isopt, truth, boxed, subst, st0);
   } else if (al_truthy(xaGtypJaP(inner))) {
     if ((al_truthy(xaGtypNomClaimP(("struct:" + base), subst)) ||
       al_truthy(xaGtypNomNegclaimP(("struct:" + base), subst)))) {
@@ -1011,7 +1023,7 @@ export function xaGtypNarrowStructType(base: unknown, cur: unknown, truth: unkno
     if (al_truthy(xaGtypUUnkMemberP(ms))) {
       return null;
     } else {
-      return xaGtypNarrowOrSp(base, ms, isopt, truth, boxed, st0);
+      return xaGtypNarrowOrSp(base, ms, isopt, truth, boxed, subst, st0);
     }
   } else if (al_truthy(truth)) {
     if (al_truthy(xaGtypSpMemberMustP(base, inner))) {
@@ -1829,10 +1841,10 @@ export function xaGtypNarrowEnvLoop(stk: unknown, env: unknown, state: unknown, 
             }
           } else if ((al_truthy(truth) && al_truthy(al_vec_ref(state, 14n)))) {
             const pr = xaGtypTagEqPair(c, env, state);
-            if ((pr === null)) {
-              return xaGtypNarrowEnvLoop(rem, env, state, dyn);
-            } else {
+            if ((!(pr === null))) {
               return xaGtypNarrowEnvLoop(rem, xaGtypRefineAdtVar(head(pr), tail(pr), env, state, dyn), state, dyn);
+            } else {
+              return xaGtypNarrowEnvLoop(rem, xaGtypNarrowStructTagEnv(c, mset, env, state, dyn), state, dyn);
             }
           } else {
             return xaGtypNarrowEnvLoop(rem, env, state, dyn);
@@ -3004,35 +3016,7 @@ export function xaGtypEvalVecref(hn: unknown, args_orig: unknown, arg_vals: unkn
       return cons(xaGtypResolveEval(nth(2n, t0), head(dyn1), null), dyn1);
     }
   } else if ((pairp(t0) && al_equal(head(t0), "g") && al_equal(nth(1n, t0), "tuple"))) {
-    const dyn1 = xaGtypChkArgPairs(hn, [nth(1n, arg_vals)], ["i64"], state, dyn);
-    const ts = nth(2n, t0);
-    const n = xaListLen(ts);
-    if ((numberp(idx) && (!f64p(idx)))) {
-      const ridx = ((idx < 0n) ? (n + idx) : idx);
-      if (((ridx < 0n) || (ridx >= n))) {
-        throw new Error(("Type error in " + (al_vec_ref(state, 0n) + (": tuple index " + (al_str(idx) + (" out of bounds for " + (al_str(n) + "-tuple")))))));
-      } else {
-        return cons(xaGtypResolveEval(nth(ridx, ts), head(dyn1), null), dyn1);
-      }
-    } else {
-      const jr = xaGtypJoinList(ts, dyn1, al_vec_ref(state, 10n));
-      if ((al_equal(head(jr), "__het__") &&
-        (al_truthy(al_vec_ref(state, 10n)) ||
-          al_truthy(xaGtypTypeHasEffP(ts)) ||
-          al_truthy(xaGtypAnyNegP(ts, head(tail(jr)))) ||
-          al_truthy(xaGtypAnyTypedPidP(ts, head(tail(jr))))))) {
-        return cons(xaGtypMkOr(xaGtypResolveList(ts, head(tail(jr)), null)), tail(jr));
-      } else {
-        return cons(
-          (
-            al_equal(head(jr), "__het__")
-              ? xaGtypMkJa(xaGtypResolveList(ts, head(tail(jr)), null))
-              : head(jr)
-          ),
-          tail(jr)
-        );
-      }
-    }
+    return xaGtypEvalVecrefTuple(hn, idx, nth(2n, t0), arg_vals, state, dyn);
   } else if ((pairp(t0) &&
     al_equal(head(t0), "g") &&
     al_equal(xaListLen(nth(2n, t0)), 1n) &&
@@ -3154,10 +3138,14 @@ export function xaGtypEvalVecref(hn: unknown, args_orig: unknown, arg_vals: unkn
       (stringp(t0) && (!al_truthy(xaTypIsStructP(t0))))))) {
     throw new Error(("Type error in " + (al_vec_ref(state, 0n) + (": argument to vec-ref expected vec, got " + xaGtypFmtEval(t0, head(dyn), null)))));
   } else if ((numberp(idx) && (idx >= 1n))) {
-    return xaGtypEvalVecrefSlot(hn, arg0, idx, t0, arg_vals, env, st0, state, dyn);
+    return xaGtypEvalVecrefSlot(hn, arg0, idx, t0, args_orig, arg_vals, env, st0, state, dyn);
   } else {
     const dyn1 = xaGtypChkArgPairs(hn, [nth(1n, arg_vals)], ["i64"], state, dyn);
-    return xaGtypVecrefNomDyn(hn, t0, idx, state, dyn1);
+    if (al_truthy(xaGtypOrP(t0))) {
+      return xaGtypEvalVecrefOr(hn, nth(1n, t0), t0, idx, args_orig, arg_vals, env, state, dyn1);
+    } else {
+      return xaGtypVecrefNomDyn(hn, t0, idx, state, dyn1);
+    }
   }
 }
 
@@ -3478,39 +3466,7 @@ export function xaGtypEvalVecset(hn: unknown, args_orig: unknown, arg_vals: unkn
       );
     }
   } else if ((pairp(t0) && al_equal(head(t0), "g") && al_equal(nth(1n, t0), "tuple"))) {
-    const dyn1 = xaGtypChkArgPairs(hn, [t1], ["i64"], state, dyn);
-    const ts = nth(2n, t0);
-    const n = xaListLen(ts);
-    if ((numberp(idx) && (!f64p(idx)))) {
-      const ridx = ((idx < 0n) ? (n + idx) : idx);
-      if (((ridx < 0n) || (ridx >= n))) {
-        throw new Error(("Type error in " + (al_vec_ref(state, 0n) + (": tuple index " + (al_str(idx) + (" out of bounds for " + (al_str(n) + "-tuple")))))));
-      } else {
-        const dyn2 = xaGtypChkArgPairs(hn, [tval], [xaGtypBotExp(tval, nth(ridx, ts), head(dyn1))], state, dyn1);
-        return cons(
-          xaGtypResolveEval(
-            ["g", "tuple", xaGtypBotKeepSlots(ts, tval, ridx, 0n, head(dyn2), null)],
-            head(dyn2),
-            null
-          ),
-          dyn2
-        );
-      }
-    } else {
-      const fr = xaGtypFitsAllSlots(ts, tval, dyn1);
-      if (al_truthy(head(fr))) {
-        return cons(
-          xaGtypResolveEval(
-            ["g", "tuple", xaGtypBotKeepSlots(ts, tval, null, 0n, head(tail(fr)), null)],
-            head(tail(fr)),
-            null
-          ),
-          tail(fr)
-        );
-      } else {
-        return xaGtypVecsetTupleDyn(t0, ts, tval, state, dyn1);
-      }
-    }
+    return xaGtypEvalVecsetTuple(hn, t0, idx, t1, tval, state, dyn);
   } else if ((pairp(t0) &&
     al_equal(head(t0), "g") &&
     al_equal(xaListLen(nth(2n, t0)), 1n) &&
@@ -3588,6 +3544,8 @@ export function xaGtypEvalVecset(hn: unknown, args_orig: unknown, arg_vals: unkn
     (al_truthy(xaGtypOrP(t0)) && al_truthy(xaGtypOrNonVecP(nth(1n, t0)))) ||
     al_truthy(xaGtypScalarStrP(t0)))) {
     throw new Error(("Type error in " + (al_vec_ref(state, 0n) + (": argument to " + (hn + ((al_equal(hn, "put") ? " expected vec/map/packed-vec, got " : " expected vec, got ") + xaGtypFmtEval(t0, head(dyn), null)))))));
+  } else if (al_truthy(xaGtypOrP(t0))) {
+    return xaGtypEvalVecsetOr(hn, nth(1n, t0), args_orig, arg_vals, state, dyn);
   } else if (al_truthy(xaGtypPackedVecStrP(t0))) {
     if (al_equal(hn, "put")) {
       const el = ((al_equal(t0, "f64-vec") || al_equal(t0, "f32-vec")) ? "f64" : "i64");

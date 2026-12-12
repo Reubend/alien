@@ -1826,7 +1826,12 @@ pub fn xa_fncap_scan_call(hn: Val, args: Val, bnd: Val, rem: Val, funs: Val, st:
         xa_fncap_noret(bnd, effctx)
     };
     let s1 = xa_fncap_push_exprs(abnd, rem, args);
-    let st_2 = xa_fncap_mark_uq_name(st, hn, effctx);
+    let st0 = xa_fncap_mark_uq_name(st, hn, effctx);
+    let st_2 = if ((hn == "vec-make") || (hn == "__xa_b_vec-make")) {
+        xa_fncap_st_uniq_bit(st0, 16)
+    } else {
+        st0
+    };
     if (((hn == "__xa_b_xa-try") ||
             ((hn == "xa-try") &&
                 (xa_sb_has_p(hn, bnd)).is_none() &&

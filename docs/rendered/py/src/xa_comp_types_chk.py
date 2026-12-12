@@ -2372,7 +2372,9 @@ def xa_strict_check_raw_type_loop(stk, st0, ctx, what):
                 return xa_strict_check_raw_type_loop(rem, st0, ctx, what)
         elif (pairp(t0) and symbolp(head(t0))):
             hs = string_downcase(str(head(t0)))
-            if al_equal(hs, "fn"):
+            if al_equal(hs, "quote"):
+                return xa_strict_check_raw_type_loop(rem, st0, ctx, what)
+            elif al_equal(hs, "fn"):
                 args = tail(t0)
                 fps = (head(args) if pairp(args) else None)
                 fret = (nth(1, args) if (pairp(args) and pairp(tail(args))) else None)

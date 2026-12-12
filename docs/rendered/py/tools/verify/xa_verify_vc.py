@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 203 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 204 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -1838,7 +1838,9 @@ def xan_pred_kind_match(op, k):
         else:
             return sym("no")
     elif al_eq(op, sym("mapp")):
-        if (al_eq(k, sym("map")) or (pairp(k) and al_eq(head(k), sym("map")))):
+        if (al_eq(k, sym("map")) or
+            (pairp(k) and al_eq(head(k), sym("map"))) or
+            al_truthy(xan_t15_rec_kind_p(k))):
             return sym("yes")
         else:
             return sym("no")
@@ -1881,11 +1883,12 @@ def xan_pred_kind_match(op, k):
         else:
             return sym("no")
     elif al_eq(op, sym("vecp")):
-        if (al_truthy(xan_vec_kind_p(k)) or
-            al_truthy(xan_tuple_kind_p(k)) or
-            al_eq(k, sym("pvec")) or
-            (pairp(k) and al_eq(head(k), sym("pvec"))) or
-            (pairp(k) and (al_eq(head(k), sym("struct")) or al_eq(head(k), sym("data"))))):
+        if ((not al_truthy(xan_t15_rec_kind_p(k))) and
+            (al_truthy(xan_vec_kind_p(k)) or
+                al_truthy(xan_tuple_kind_p(k)) or
+                al_eq(k, sym("pvec")) or
+                (pairp(k) and al_eq(head(k), sym("pvec"))) or
+                (pairp(k) and (al_eq(head(k), sym("struct")) or al_eq(head(k), sym("data")))))):
             return sym("yes")
         else:
             return sym("no")
@@ -1977,7 +1980,9 @@ def xan_kind_disjoint_tag(k):
         return 5
     elif al_eq(k, sym("slice")):
         return 6
-    elif (al_eq(k, sym("map")) or (pairp(k) and al_eq(head(k), sym("map")))):
+    elif (al_eq(k, sym("map")) or
+        (pairp(k) and al_eq(head(k), sym("map"))) or
+        al_truthy(xan_t15_rec_kind_p(k))):
         return 7
     elif (al_eq(k, sym("fn")) or
         (pairp(k) and (al_eq(head(k), sym("fn")) or al_eq(head(k), sym("fn-eff"))))):
@@ -1996,11 +2001,12 @@ def xan_kind_disjoint_tag(k):
         return 14
     elif (al_eq(k, sym("pair")) or (pairp(k) and al_eq(head(k), sym("pair")))):
         return 15
-    elif (al_truthy(xan_vec_kind_p(k)) or
-        al_truthy(xan_tuple_kind_p(k)) or
-        al_eq(k, sym("pvec")) or
-        (pairp(k) and al_eq(head(k), sym("pvec"))) or
-        (pairp(k) and (al_eq(head(k), sym("struct")) or al_eq(head(k), sym("data"))))):
+    elif ((not al_truthy(xan_t15_rec_kind_p(k))) and
+        (al_truthy(xan_vec_kind_p(k)) or
+            al_truthy(xan_tuple_kind_p(k)) or
+            al_eq(k, sym("pvec")) or
+            (pairp(k) and al_eq(head(k), sym("pvec"))) or
+            (pairp(k) and (al_eq(head(k), sym("struct")) or al_eq(head(k), sym("data")))))):
         return 16
     else:
         return None
@@ -2060,10 +2066,26 @@ def xan_vc_split_type_pred_one(op, vid, k, st):
         else:
             return cons([t_st], [f_st])
 
-# Split `(fixnump x)` into true/false states. `fixnump` refines `numberp` rather than naming a
-# disjoint runtime tag, so neither branch is ever pruned: the true state records the predicate term
-# as non-false and the receiver as carrying the exact-integer tag, the false state only records the
-# predicate term as false. Kind narrowing is the caller's job (`xan-vc-narrow-fixnum-in-ests`).
+# True when semantic kind `k` is the Wave-T15 struct encoding of a structural record (a map at runtime).
+def xan_t15_rec_kind_p(k) -> bool:
+    return (
+        (
+            (
+                xan_str_contains_p(string_downcase(str(head(tail(k)))), xan_t15_rec_pfx())
+                if symbolp(head(tail(k)))
+                else None
+            )
+            if al_eq(head(k), sym("struct"))
+            else None
+        )
+        if pairp(k)
+        else None
+    )
+
+# Split `(fixnump x)` into true/false states. For a validated exact-integer operand (`'int` / `'exint`),
+# `fixnump` is equivalent to `fx-min <= x <= fx-max`, so the true state asserts that range and the false
+# state splits into `x < fx-min` and `x > fx-max`. For other kinds (`num`, `any`, `utd`, non-ints), the
+# true state asserts `val-tag(root) = 1` (pruning provably non-integer kinds) and the false state keeps `pid = false`.
 def xan_vc_cond_fixnump(brs, tacc, facc):
     if (brs is None):
         return xan_vc_prune_split(tacc, facc)
@@ -2079,9 +2101,19 @@ def xan_vc_cond_fixnump(brs, tacc, facc):
             ar = xan_st_app(st, "pred:fixnump", cons(sym("pred"), sym("fixnump")), [root_vid], sym("bool"))
             pid = head(ar)
             s1 = tail(ar)
-            t_st = xan_st_assert_val_tag_eq(xan_st_add_tne(s1, pid, xan_st_false_id()), root_vid, 1)
-            f_st = xan_st_add_teq(s1, pid, xan_st_false_id())
-            return xan_vc_cond_fixnump(tail(brs), cons(t_st, tacc), cons(f_st, facc))
+            t_base = xan_st_assert_val_tag_eq(xan_st_add_tne(s1, pid, xan_st_false_id()), root_vid, 1)
+            f_base = xan_st_add_teq(s1, pid, xan_st_false_id())
+            if al_truthy(xan_int_k_p(k)):
+                t_st = xan_st_assume_range(t_base, vid, xan_fx_min(), xan_fx_max())
+                f_lo = xan_st_add_le(f_base, xan_lin_add(xan_lin_var(vid), xan_lin_const((1 - xan_fx_min()))))
+                f_hi = xan_st_add_le(f_base, xan_lin_add(xan_lin_var_c(vid, -1), xan_lin_const((xan_fx_max() + 1))))
+                return xan_vc_cond_fixnump(tail(brs), cons(t_st, tacc), cons(f_lo, cons(f_hi, facc)))
+            else:
+                dtag = (None if al_truthy(xan_utd_p(k)) else xan_kind_disjoint_tag(k))
+                if ((not (dtag is None)) and (not al_num_eq(dtag, 1))):
+                    return xan_vc_cond_fixnump(tail(brs), tacc, cons(f_base, facc))
+                else:
+                    return xan_vc_cond_fixnump(tail(brs), cons(t_base, tacc), cons(f_base, facc))
 
 # Split 1-arg type-predicate branches (stringp, numberp, symbolp, pidp, vecp, etc.) into true/false states;
 # unvalidated (utd) operands never prune branches as dead so unverified container elements cannot prove false VCs.

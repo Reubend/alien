@@ -2108,11 +2108,11 @@ def xae_mac_apply(mrec, args, mid, menv, gm):
     gm2 = xae_mac_chk_out_loop([res], args, mid, 0, al_vec_get_or(mrec, 4, None), gm, al_vec_get_or(mrec, 5, {}), al_vec_get_or(mrec, 6, None))
     return (res, gm2)
 
-# Macro-expands a list of expressions left-to-right, threading the gensym counter and total expansion budget.
+# Macro-expands a list of expressions left-to-right, preserving any improper tail for downstream validation.
 # !caps: (!io !fs !net !exec !actors !jit !try)
 def xae_mac_exp_list(xs, mmap, lex, mid, tot, menv, acc):
-    if (xs is None):
-        return (reverse(acc), mid, tot)
+    if (not pairp(xs)):
+        return (xae_rev_append_tail(acc, xs), mid, tot)
     else:
         v, m1, t1 = xae_mac_exp_expr(head(xs), mmap, lex, 0, mid, tot, menv)
         return xae_mac_exp_list(tail(xs), mmap, lex, m1, t1, menv, cons(v, acc))
@@ -2160,11 +2160,11 @@ def xae_mac_exp_qq(form, depth, mmap, lex, mid, tot, menv):
             d, m2, t2 = xae_mac_exp_qq(tl, depth, mmap, lex, m1, t1, menv)
             return (cons(a, d), m2, t2)
 
-# Macro-expands let/let*/par-let initializers while tracking sequential vs parallel lexical shadowing of macros.
+# Macro-expands let/let*/par-let initializers while tracking shadowing and preserving any improper tail for validation.
 # !caps: (!io !fs !net !exec !actors !jit !try)
 def xae_mac_exp_let_bnds(bnds, mmap, lex, blex, is_star, mid, tot, menv, acc):
     if (not pairp(bnds)):
-        return (reverse(acc), blex, mid, tot)
+        return (xae_rev_append_tail(acc, bnds), blex, mid, tot)
     else:
         b = head(bnds)
         if (pairp(b) and pairp(tail(b)) and (tail(tail(b)) is None)):
@@ -2177,11 +2177,11 @@ def xae_mac_exp_let_bnds(bnds, mmap, lex, blex, is_star, mid, tot, menv, acc):
         else:
             return xae_mac_exp_let_bnds(tail(bnds), mmap, lex, blex, is_star, mid, tot, menv, cons(b, acc))
 
-# Macro-expands test and body forms across all clauses of a cond expression.
+# Macro-expands test and body forms across all clauses of a cond expression, preserving any improper tail.
 # !caps: (!io !fs !net !exec !actors !jit !try)
 def xae_mac_exp_cond(cls, mmap, lex, mid, tot, menv, acc):
     if (not pairp(cls)):
-        return (reverse(acc), mid, tot)
+        return (xae_rev_append_tail(acc, cls), mid, tot)
     else:
         cl = head(cls)
         if pairp(cl):
@@ -2190,11 +2190,11 @@ def xae_mac_exp_cond(cls, mmap, lex, mid, tot, menv, acc):
         else:
             return xae_mac_exp_cond(tail(cls), mmap, lex, mid, tot, menv, cons(cl, acc))
 
-# Macro-expands body expressions of case clauses while leaving datum keys unexpanded.
+# Macro-expands body expressions of case clauses while leaving datum keys unexpanded and preserving improper tails.
 # !caps: (!io !fs !net !exec !actors !jit !try)
 def xae_mac_exp_case(cls, mmap, lex, mid, tot, menv, acc):
     if (not pairp(cls)):
-        return (reverse(acc), mid, tot)
+        return (xae_rev_append_tail(acc, cls), mid, tot)
     else:
         cl = head(cls)
         if pairp(cl):
@@ -2248,11 +2248,11 @@ def xae_mac_clause_pat_lex(pat, lex):
     else:
         return xae_mac_pat_lex([pat], lex)
 
-# Macro-expands match/recv-match guards, bodies, and :after timeouts under per-arm pattern-bound scopes.
+# Macro-expands match/recv-match guards, bodies, and :after timeouts under per-arm scopes, preserving improper tails.
 # !caps: (!io !fs !net !exec !actors !jit !try)
 def xae_mac_exp_match(cls, isrecv, mmap, lex, mid, tot, menv, acc):
     if (not pairp(cls)):
-        return (reverse(acc), mid, tot)
+        return (xae_rev_append_tail(acc, cls), mid, tot)
     else:
         cl = head(cls)
         if (not (pairp(cl) and pairp(tail(cl)))):
@@ -2282,11 +2282,11 @@ def xae_mac_exp_match(cls, isrecv, mmap, lex, mid, tot, menv, acc):
                     nb, m1, t1 = xae_mac_exp_list(crem, mmap, nlex, m0, t0, menv, None)
                     return xae_mac_exp_match(tail(cls), isrecv, mmap, lex, m1, t1, menv, cons(cons(npat, nb), acc))
 
-# Macro-expands ->> pipeline steps: expands arguments for symbol-headed steps and head+arguments for compound-headed steps.
+# Macro-expands ->> pipeline steps, preserving any improper tail for downstream validation.
 # !caps: (!io !fs !net !exec !actors !jit !try)
 def xae_mac_exp_tsteps(sts, mmap, lex, mid, tot, menv, acc):
     if (not pairp(sts)):
-        return (reverse(acc), mid, tot)
+        return (xae_rev_append_tail(acc, sts), mid, tot)
     else:
         st = head(sts)
         if (pairp(st) and symbolp(head(st))):

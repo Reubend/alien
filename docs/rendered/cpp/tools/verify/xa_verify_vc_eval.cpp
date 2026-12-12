@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 138 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 140 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -1911,14 +1911,28 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 /// Validate one exit branch against an expected return kind (handling 1-arg/multi-arg values, (? i64), utd, and fix61).
 /// `guarded-ret-p` is true only when AOT emits a runtime return guard (`def` non-`values` return or `lambda` with explicit
 /// `-> RetType`); without it an unvalidated (utd) result is rejected instead of being promoted.
-[[nodiscard]] AlVal xan_vc_check_ret_value(auto rid, auto rk, auto ret_k, auto guarded_ret_p, auto st, auto nm) {
+/// True when `body` is a synthesized erased bool-newtype identity helper `((__xan_nt_bool_id x))`.
+// local
+[[nodiscard]] bool xan_vc_bool_nt_id_body_p(auto body) {
+  return (al_is_pair(body) &&
+    al_is_null(al_tail(body)) &&
+    al_is_pair(al_head(body)) &&
+    al_eq(al_head(al_head(body)), al_sym("__xan_nt_bool_id")));
+}
+
+/// Check return-value compatibility, runtime return-guard trap events, and fix61 bounds against `ret-k`.
+[[nodiscard]] AlVal xan_vc_check_ret_value_ex(auto rid, auto rk, auto ret_k, auto guarded_ret_p, auto allow_bool_id, auto st, auto nm) {
   const auto eff_ret = xan_unwrap_single_val(ret_k);
   const auto eff_rk = xan_unwrap_single_val(rk);
   if (al_is_null(guarded_ret_p) &&
     (al_truthy(xan_utd_p(eff_rk)) ||
       (al_truthy(xan_values_kind_p(eff_rk)) && al_truthy(xan_any_utd_p(al_tail(eff_rk)))))) {
     return al_cons(nullptr, al_cat("Unvalidated value cannot be returned across unguarded return in ", nm, ": ", al_str(rk)));
-  } else if (!(al_truthy(xan_kind_guard_compat_p(eff_rk, eff_ret, nullptr)))) {
+  } else if (!(al_truthy(xan_kind_guard_compat_p(
+    eff_rk,
+    eff_ret,
+    al_and(allow_bool_id, [&]() -> AlVal { return xan_bool_or_opt_bool_p(eff_ret); })
+  )))) {
     return al_cons(nullptr, al_cat("Return type mismatch in ", nm, ": expected ", al_str(ret_k), ", got ", al_str(rk)));
   } else if (al_truthy(xan_values_kind_p(eff_ret)) && al_truthy(xan_values_kind_p(eff_rk))) {
     const auto rd = al_get(al_at_c<1>(st), rid);
@@ -1990,6 +2004,11 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       al_cat("return i64 fix61 in ", nm)
     );
   }
+}
+
+/// Wrapper preserving the 6-argument `xan-vc-check-ret-value` signature with `allow-bool-id = nil`.
+[[nodiscard]] AlVal xan_vc_check_ret_value(auto rid, auto rk, auto ret_k, auto guarded_ret_p, auto st, auto nm) {
+  return xan_vc_check_ret_value_ex(rid, rk, ret_k, guarded_ret_p, nullptr, st, nm);
 }
 
 /// Verify all exit branches of a lambda body against an explicit or inferred return kind, utd soundness, and fix61 bounds.
@@ -2362,6 +2381,8 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     return al_cons(nullptr, al_cat("Hygiene violation: cannot call local variable '", al_str(hd), "'"));
   } else if (al_eq(hd, al_sym("__xan_float"))) {
     return al_cons(nullptr, "Unsupported float literal syntax in Alien");
+  } else if (al_eq(hd, al_sym("__xan_nt_bool_id")) && (alen == int64_t{1})) {
+    return xan_vc_eval(al_head(args), env, st, genv, exp_k);
   } else if ((al_eq(hd, al_sym("vec-set")) || al_eq(hd, al_sym("pvec-set")) || al_eq(hd, al_sym("put"))) &&
     (alen >= int64_t{1}) &&
     al_truthy(xan_t12_struct_valued_p(al_head(args), env, xan_ge_smap(genv), xan_ge_dmap(genv)))) {
@@ -3856,7 +3877,16 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
           (!al_truthy(xan_values_kind_p(formal_ret_k))));
         const auto res_k = xan_unwrap_single_val(xan_mark_poly_ret_kind(al_at_c<10>(sig), raw_ret_k, al_at_c<8>(sig)));
         const auto in_contract = al_eq(xan_st_mode(st0), al_sym("off"));
-        const auto out_k = al_if((al_truthy(in_contract) && (!al_truthy(xan_values_kind_p(res_k)))), [&]() { return xan_utd_kind(res_k); }, [&]() { return res_k; });
+        const auto bool_nt_id = (al_has(xan_ge_fnmap(genv), fname) &&
+          xan_vc_bool_nt_id_body_p(al_at_c<9>(al_get(xan_ge_fnmap(genv), fname))));
+        const auto out_k = [&]() -> AlVal {
+          if ((al_truthy(in_contract) && (!al_truthy(xan_values_kind_p(res_k)))) ||
+            (al_truthy(bool_nt_id) && (!al_truthy(xan_values_kind_p(res_k))))) {
+            return xan_utd_kind(res_k);
+          } else {
+            return res_k;
+          }
+        }();
         return xan_let_ok(
           (c_ar(xan_t18_check_container_args(aids, aks, pkinds, st0, g_call, fname, nullptr)))(),
           [&]() -> AlVal {
@@ -4143,7 +4173,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 }
 
 /// Check return type, fix61 return bounds and ensures on every exit branch; rejects ensures on multi-value returns.
-[[nodiscard]] AlVal xan_vc_check_ensures_on_brs(auto brs, auto ret_k, auto ens, auto base_env, auto genv, auto nm, auto vc_acc, auto cert_acc) {
+[[nodiscard]] AlVal xan_vc_check_ensures_on_brs(auto brs, auto ret_k, auto ens, auto base_env, auto genv, auto nm, auto allow_bool_id, auto vc_acc, auto cert_acc) {
   if (al_is_null(brs)) {
     return al_cons(true, al_cons(vc_acc, cert_acc));
   } else {
@@ -4155,11 +4185,12 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     const auto guarded_ret_p = (!al_truthy(xan_values_kind_p(ret_k)));
     return xan_let_ok(
       (c_rr(xan_t18_check_container_ret(rid, rk, ret_k, st, genv, al_str(nm))))(st_r(
-        xan_vc_check_ret_value(
+        xan_vc_check_ret_value_ex(
           rid,
           al_tail(c_rr),
           ret_k,
           guarded_ret_p,
+          allow_bool_id,
           al_head(c_rr),
           al_str(nm)
         )
@@ -4173,6 +4204,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
             base_env,
             genv,
             nm,
+            allow_bool_id,
             al_fx_add(vc_acc, al_at_c<6>(st_r)),
             al_fx_add(cert_acc, al_at_c<7>(st_r))
           );
@@ -4207,6 +4239,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
               base_env,
               genv,
               nm,
+              allow_bool_id,
               al_fx_add(vc_acc, al_at_c<6>(sf)),
               al_fx_add(cert_acc, al_at_c<7>(sf))
             )
@@ -4384,7 +4417,19 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
           al_at_c<12>(g0),
         };
         return xan_let_ok(
-          (br(xan_vc_eval_progn(al_at_c<9>(d), env0, st_m, g1, ret_k)))(er(xan_vc_check_ensures_on_brs(br, ret_k, ens, env0, g_ct, nm, int64_t{0}, int64_t{0}))),
+          (br(xan_vc_eval_progn(al_at_c<9>(d), env0, st_m, g1, ret_k)))(er(
+            xan_vc_check_ensures_on_brs(
+              br,
+              ret_k,
+              ens,
+              env0,
+              g_ct,
+              nm,
+              xan_vc_bool_nt_id_body_p(al_at_c<9>(d)),
+              int64_t{0},
+              int64_t{0}
+            )
+          )),
           xan_vc_verify_defun_on_req_sts(
             d,
             sig,

@@ -2724,7 +2724,8 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
 [[nodiscard]] AlVal xa_fncap_scan_call(auto hn, auto args, auto bnd, auto rem, auto funs, auto st, auto effctx) {
   const auto abnd = al_if((al_is_null(xa_nth_safe(int64_t{4}, effctx)) || al_truthy(xa_fncap_ret_ctor_p(hn, bnd))), [&]() { return bnd; }, [&]() { return xa_fncap_noret(bnd, effctx); });
   const auto s1 = xa_fncap_push_exprs(abnd, rem, args);
-  const auto st_2 = xa_fncap_mark_uq_name(st, hn, effctx);
+  const auto st0 = xa_fncap_mark_uq_name(st, hn, effctx);
+  const auto st_2 = al_if((al_equal(hn, "vec-make") || al_equal(hn, "__xa_b_vec-make")), [&]() { return xa_fncap_st_uniq_bit(st0, int64_t{16}); }, [&]() { return st0; });
   if ((al_equal(hn, "__xa_b_xa-try") ||
       (al_equal(hn, "xa-try") &&
         al_is_null(xa_sb_has_p(hn, bnd)) &&

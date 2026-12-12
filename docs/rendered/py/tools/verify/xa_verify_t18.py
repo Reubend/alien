@@ -32,8 +32,6 @@ def al_equal(a, b):  # equal: structural (bool != int, int != float, NaN != NaN,
 def al_at(v, i):  # at: string -> byte code; negative i counts from the end (out of range raises as for vec; a list `at` yields nil)
     if v is None: return None
     return v.encode("utf-8", "surrogateescape")[i] if isinstance(v, str) else v[i]
-def al_len(v):  # len: nil -> 0, strings are byte strings (UTF-8 length), vectors/lists by element count
-    return 0 if v is None else (len(v.encode("utf-8", "surrogateescape")) if isinstance(v, str) else len(v))
 def al_map_get_or(m, k, d):  # preserves nil values when key is present
     if not isinstance(m, dict): raise TypeError("map-get-or: expected map")
     return m[k] if k in m else d
@@ -257,16 +255,12 @@ def xan_t18_prove_ref_implies(actual_ref, exp_ref, st, genv, desc):
 def xan_t18_known_elem_kind(eid, fallback_k, st):
     if al_truthy(xan_t12_ev_utd_arg_p(eid, st)):
         return xan_utd_kind(fallback_k)
-    elif (eid in al_at(st, 1)):
-        d = (al_at(st, 1)).get(eid)
-        if (al_len(d) >= 4):
-            return al_at(d, 3)
-        elif (al_len(d) >= 3):
-            return al_at(d, 2)
-        else:
-            return fallback_k
     else:
-        return fallback_k
+        tk = xan_term_kind(eid, al_at(st, 1))
+        if (tk is None):
+            return fallback_k
+        else:
+            return tk
 
 # Prove `ref-k` on every term ID in a finite element list from a known container construction.
 # local

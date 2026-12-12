@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 281 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 282 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -3892,7 +3892,7 @@ func xat21NamesSet(xs any, acc any) any {
 	}
 }
 
-// Substitute a symbol in value positions of an expression, preserving special-form heads, quotes, and let binders/types.
+// Substitute a symbol in value positions of an expression, preserving special-form heads, quotes, and let/let* shadowing.
 func xat21SubstSym(e any, from any, to_2 any) any {
 	if (alTruthy(xat21NameP(e)) && alEqual(xat21Lc(e), xat21Lc(from))) {
 		return to_2
@@ -3903,7 +3903,12 @@ func xat21SubstSym(e any, from any, to_2 any) any {
 	} else if ((alTruthy(xat21Is(alHead(e), "let")) || alTruthy(xat21Is(alHead(e), "let*"))) &&
 		(xat21Plen(e) >= 3) &&
 		alTruthy(xat21PlistP(alHead(alTail(e))))) {
-		return alCons(alHead(e), alCons(xat21SubstBinds(alHead(alTail(e)), from, to_2, nil), xat21SubstList(alTail(alTail(e)), from, to_2, nil)))
+		isStar := xat21Is(alHead(e), "let*")
+		br := xat21SubstBinds(alHead(alTail(e)), from, to_2, isStar, nil, nil)
+		nbs := alHead(br)
+		shad := alTail(br)
+		nbody := func() any { if alTruthy(shad) { return alTail(alTail(e)) }; return xat21SubstList(alTail(alTail(e)), from, to_2, nil) }()
+		return alCons(alHead(e), alCons(nbs, nbody))
 	} else if alTruthy(xat21Is(alHead(e), "cond")) {
 		return alCons(alHead(e), xat21SubstCond(alTail(e), from, to_2, nil))
 	} else if (alTruthy(xat21NameP(alHead(e))) && alTruthy(xat21SpecialHeadP(alHead(e)))) {
@@ -3933,18 +3938,28 @@ func xat21SubstList(xs any, from any, to_2 any, acc any) any {
 	}
 }
 
-// Value-position substitution over `let` / `let*` binding initializers (binder names and types stay untouched).
-func xat21SubstBinds(bs any, from any, to_2 any, acc any) any {
+// Binder symbol name of a `let` / `let*` entry (`x` or `(x T)`), or nil.
+func xat21BindLhsName(lhs any) any {
+	if alTruthy(xat21NameP(lhs)) {
+		return lhs
+	} else if (pairp(lhs) && alTruthy(xat21NameP(alHead(lhs)))) {
+		return alHead(lhs)
+	} else {
+		return nil
+	}
+}
+
+// Value-position substitution over `let` / `let*` binding initializers, stopping when `let*` shadows `from`.
+// Returns `(cons rewritten-binds shadowed-p)`.
+func xat21SubstBinds(bs any, from any, to_2 any, isStar any, shad any, acc any) any {
 	if (bs == nil) {
-		return reverse(acc)
+		return alCons(reverse(acc), shad)
 	} else {
 		b := alHead(bs)
-		return xat21SubstBinds(
-			alTail(bs),
-			from,
-			to_2,
-			alCons(func() any { if (pairp(b) && pairp(alTail(b))) { return alCons(alHead(b), alCons(xat21SubstSym(nth(1, b), from, to_2), alTail(alTail(b)))) }; return b }(), acc),
-		)
+		nb := func() any { if (pairp(b) && pairp(alTail(b)) && (!(alTruthy(isStar) && alTruthy(shad)))) { return alCons(alHead(b), alCons(xat21SubstSym(nth(1, b), from, to_2), alTail(alTail(b)))) }; return b }()
+		bn := func() any { if pairp(b) { return xat21BindLhsName(alHead(b)) }; return nil }()
+		nshad := alOr(shad, func() any { return ((!(bn == nil)) && alEqual(xat21Lc(bn), xat21Lc(from))) })
+		return xat21SubstBinds(alTail(bs), from, to_2, isStar, nshad, alCons(nb, acc))
 	}
 }
 

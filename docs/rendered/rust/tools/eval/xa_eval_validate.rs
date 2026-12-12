@@ -2475,11 +2475,11 @@ pub fn xae_mac_apply(mrec: Val, args: Val, mid: Val, menv: Val, gm: Val) -> Val 
     (res, gm2)
 }
 
-/// Macro-expands a list of expressions left-to-right, threading the gensym counter and total expansion budget.
+/// Macro-expands a list of expressions left-to-right, preserving any improper tail for downstream validation.
 // !caps: (!io !fs !net !exec !actors !jit !try)
 pub fn xae_mac_exp_list(xs: Val, mmap: Val, lex: Val, mid: Val, tot: Val, menv: Val, acc: Val) -> Val {
-    if xs.is_none() {
-        (reverse(acc), mid, tot)
+    if (!pairp(xs)) {
+        (xae_rev_append_tail(acc, xs), mid, tot)
     } else {
         let (v, m1, t1) = xae_mac_exp_expr(head(xs), mmap, lex, 0, mid, tot, menv);
         xae_mac_exp_list(tail(xs), mmap, lex, m1, t1, menv, cons(v, acc))
@@ -2535,11 +2535,11 @@ pub fn xae_mac_exp_qq(form: Val, depth: Val, mmap: Val, lex: Val, mid: Val, tot:
     }
 }
 
-/// Macro-expands let/let*/par-let initializers while tracking sequential vs parallel lexical shadowing of macros.
+/// Macro-expands let/let*/par-let initializers while tracking shadowing and preserving any improper tail for validation.
 // !caps: (!io !fs !net !exec !actors !jit !try)
 pub fn xae_mac_exp_let_bnds(bnds: Val, mmap: Val, lex: Val, blex: Val, is_star: Val, mid: Val, tot: Val, menv: Val, acc: Val) -> Val {
     if (!pairp(bnds)) {
-        (reverse(acc), blex, mid, tot)
+        (xae_rev_append_tail(acc, bnds), blex, mid, tot)
     } else {
         let b = head(bnds);
         if (pairp(b) && pairp(tail(b)) && tail(tail(b)).is_none()) {
@@ -2555,11 +2555,11 @@ pub fn xae_mac_exp_let_bnds(bnds: Val, mmap: Val, lex: Val, blex: Val, is_star: 
     }
 }
 
-/// Macro-expands test and body forms across all clauses of a cond expression.
+/// Macro-expands test and body forms across all clauses of a cond expression, preserving any improper tail.
 // !caps: (!io !fs !net !exec !actors !jit !try)
 pub fn xae_mac_exp_cond(cls: Val, mmap: Val, lex: Val, mid: Val, tot: Val, menv: Val, acc: Val) -> Val {
     if (!pairp(cls)) {
-        (reverse(acc), mid, tot)
+        (xae_rev_append_tail(acc, cls), mid, tot)
     } else {
         let cl = head(cls);
         if pairp(cl) {
@@ -2571,11 +2571,11 @@ pub fn xae_mac_exp_cond(cls: Val, mmap: Val, lex: Val, mid: Val, tot: Val, menv:
     }
 }
 
-/// Macro-expands body expressions of case clauses while leaving datum keys unexpanded.
+/// Macro-expands body expressions of case clauses while leaving datum keys unexpanded and preserving improper tails.
 // !caps: (!io !fs !net !exec !actors !jit !try)
 pub fn xae_mac_exp_case(cls: Val, mmap: Val, lex: Val, mid: Val, tot: Val, menv: Val, acc: Val) -> Val {
     if (!pairp(cls)) {
-        (reverse(acc), mid, tot)
+        (xae_rev_append_tail(acc, cls), mid, tot)
     } else {
         let cl = head(cls);
         if pairp(cl) {
@@ -2641,11 +2641,11 @@ pub fn xae_mac_clause_pat_lex(pat: Val, lex: Val) -> Val {
     }
 }
 
-/// Macro-expands match/recv-match guards, bodies, and :after timeouts under per-arm pattern-bound scopes.
+/// Macro-expands match/recv-match guards, bodies, and :after timeouts under per-arm scopes, preserving improper tails.
 // !caps: (!io !fs !net !exec !actors !jit !try)
 pub fn xae_mac_exp_match(cls: Val, isrecv: Val, mmap: Val, lex: Val, mid: Val, tot: Val, menv: Val, acc: Val) -> Val {
     if (!pairp(cls)) {
-        (reverse(acc), mid, tot)
+        (xae_rev_append_tail(acc, cls), mid, tot)
     } else {
         let cl = head(cls);
         if (!(pairp(cl) && pairp(tail(cl)))) {
@@ -2680,11 +2680,11 @@ pub fn xae_mac_exp_match(cls: Val, isrecv: Val, mmap: Val, lex: Val, mid: Val, t
     }
 }
 
-/// Macro-expands ->> pipeline steps: expands arguments for symbol-headed steps and head+arguments for compound-headed steps.
+/// Macro-expands ->> pipeline steps, preserving any improper tail for downstream validation.
 // !caps: (!io !fs !net !exec !actors !jit !try)
 pub fn xae_mac_exp_tsteps(sts: Val, mmap: Val, lex: Val, mid: Val, tot: Val, menv: Val, acc: Val) -> Val {
     if (!pairp(sts)) {
-        (reverse(acc), mid, tot)
+        (xae_rev_append_tail(acc, sts), mid, tot)
     } else {
         let st = head(sts);
         if (pairp(st) && symbolp(head(st))) {

@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 172 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 173 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -1520,16 +1520,52 @@ func xanT12PredMentionsLoop(stk any, s any) any {
 	}
 }
 
-// Rewrite a refinement predicate's binder to the concrete subject, leaving quoted data untouched.
+// Rewrite a refinement predicate's binder to the concrete subject, leaving quoted data and shadowed `let`/`let*` scopes untouched.
 func xanT12SubstPred(p any, binder any, subj any) any {
 	if alEq(p, binder) {
 		return subj
 	} else if (pairp(p) && alTruthy(xanProperListP(p)) && alEq(alHead(p), alSym("quote"))) {
 		return p
+	} else if (pairp(p) &&
+		alTruthy(xanProperListP(p)) &&
+		(alEq(alHead(p), alSym("let")) || alEq(alHead(p), alSym("let*"))) &&
+		(xanProperListLen(p) >= 3) &&
+		alTruthy(xanProperListP(alHead(alTail(p))))) {
+		isStar := alEq(alHead(p), alSym("let*"))
+		br := xanT12SubstLetBinds(alHead(alTail(p)), binder, subj, isStar, nil, nil)
+		return alCons(alHead(p), alCons(alHead(br), func() any { if alTruthy(alTail(br)) { return alTail(alTail(p)) }; return xanT12SubstPredList(alTail(alTail(p)), binder, subj, nil) }()))
 	} else if pairp(p) {
 		return alCons(xanT12SubstPred(alHead(p), binder, subj), xanT12SubstPred(alTail(p), binder, subj))
 	} else {
 		return p
+	}
+}
+
+// Substitute `binder -> subj` across `let` / `let*` initializers while preserving binder names and stopping on `let*` shadowing.
+// local
+func xanT12SubstLetBinds(bs any, binder any, subj any, isStar any, shad any, acc any) any {
+	if (bs == nil) {
+		return alCons(reverse(acc), shad)
+	} else {
+		b := alHead(bs)
+		nb := func() any { if (pairp(b) && pairp(alTail(b)) && (!(alTruthy(isStar) && alTruthy(shad)))) { return alCons(alHead(b), alCons(xanT12SubstPred(nth(1, b), binder, subj), alTail(alTail(b)))) }; return b }()
+		bn := func() any {
+			if (pairp(b) && symbolp(alHead(b))) {
+				return alHead(b)
+			} else if (pairp(b) && pairp(alHead(b)) && symbolp(alHead(alHead(b)))) {
+				return alHead(alHead(b))
+			} else {
+				return nil
+			}
+		}()
+		return xanT12SubstLetBinds(
+			alTail(bs),
+			binder,
+			subj,
+			isStar,
+			alOr(shad, func() any { return alEq(bn, binder) }),
+			alCons(nb, acc),
+		)
 	}
 }
 

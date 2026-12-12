@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 46 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 47 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -504,7 +504,13 @@ func xanT21aParseDecl(f any) XanRespair {
 				if (xanProperListLen(cfld) == 2) {
 					return inner
 				} else {
-					return alCons(inner, alCons(alSym("nt-b"), xanT12SubstPredList(alTail(alTail(cfld)), alHead(cfld), alSym("nt-b"), nil)))
+					rr := xanT12RefineFacts(
+						[]any{alHead(cfld), alTail(alTail(cfld))},
+						alSym("nt-b"),
+						alCat("newtype ", alStr(hdr)),
+						nil,
+					)
+					return alCons(inner, alCons(alSym("nt-b"), func() any { if alTruthy(alHead(rr)) { return alTail(rr) }; return xanT12SubstPredList(alTail(alTail(cfld)), alHead(cfld), alSym("nt-b"), nil) }()))
 				}
 			} else {
 				return nth(2, f)
@@ -606,7 +612,9 @@ func xanT21aPredExpr(rb any, vsym any, tpSet any, sdmap any, amap any, depth int
 		s := stringDowncase(alStr(rb))
 		if (alHas(tpSet, s) || alEqual(s, "any") || alEqual(s, "val")) {
 			return alCons(true, true)
-		} else if (alEqual(s, "i64") || alEqual(s, "fixnum") || alEqual(s, "int") || alEqual(s, "integer")) {
+		} else if (alEqual(s, "i64") || alEqual(s, "fixnum")) {
+			return alCons(true, []any{alSym("fixnump"), vsym})
+		} else if (alEqual(s, "int") || alEqual(s, "integer")) {
 			return alCons(true, []any{alSym("numberp"), vsym})
 		} else if (alEqual(s, "f64") || alEqual(s, "float")) {
 			return alCons(true, []any{alSym("f64p"), vsym})
@@ -616,22 +624,18 @@ func xanT21aPredExpr(rb any, vsym any, tpSet any, sdmap any, amap any, depth int
 			return alCons(true, []any{alSym("stringp"), vsym})
 		} else if (alEqual(s, "sym") || alEqual(s, "symbol")) {
 			return alCons(true, []any{alSym("symbolp"), vsym})
-		} else if (alEqual(s, "bool") || alEqual(s, "boolean")) {
-			return alCons(true, []any{
-				alSym("or"),
-				[]any{alSym("null"), vsym},
-				[]any{alSym("and"), []any{alSym("symbolp"), vsym}, []any{alSym("eq"), vsym, true}},
-			})
-		} else if (alEqual(s, "null") || alEqual(s, "nil")) {
-			return alCons(true, []any{alSym("null"), vsym})
+		} else if (alEqual(s, "bool") ||
+			alEqual(s, "boolean") ||
+			alEqual(s, "null") ||
+			alEqual(s, "nil") ||
+			alEqual(s, "pvec")) {
+			return alCons(true, true)
 		} else if alEqual(s, "pair") {
 			return alCons(true, []any{alSym("pairp"), vsym})
 		} else if alEqual(s, "list") {
 			return alCons(true, []any{alSym("or"), []any{alSym("null"), vsym}, []any{alSym("pairp"), vsym}})
 		} else if (alEqual(s, "vec") || alEqual(s, "vector")) {
 			return alCons(true, []any{alSym("vecp"), vsym})
-		} else if alEqual(s, "pvec") {
-			return alCons(true, []any{alSym("pvecp"), vsym})
 		} else if alEqual(s, "map") {
 			return alCons(true, []any{alSym("mapp"), vsym})
 		} else if (alEqual(s, "fn") || alEqual(s, "function")) {
@@ -659,40 +663,39 @@ func xanT21aPredExpr(rb any, vsym any, tpSet any, sdmap any, amap any, depth int
 		}
 	} else if (pairp(rb) && alTruthy(xanProperListP(rb)) && symbolp(alHead(rb)) && (!(alHead(rb) == nil))) {
 		h := stringDowncase(alStr(alHead(rb)))
-		if (alEqual(h, "?") && (xanProperListLen(rb) == 2)) {
-			return xanLetOk(
-				(ip(xanT21aPredExpr(alHead(alTail(rb)), vsym, tpSet, sdmap, amap, alWrap((depth - 1)))))(),
-				alCons(true, []any{alSym("or"), []any{alSym("null"), vsym}, ip}),
-			)
-		} else if (alEqual(h, "or") && (xanProperListLen(rb) >= 2)) {
-			return xanLetOk(
-				(ps(xanT21aPredOr(alTail(rb), vsym, tpSet, sdmap, amap, alWrap((depth - 1)), nil)))(),
-				alCons(true, alCons(alSym("or"), ps)),
-			)
-		} else if (alEqual(h, "vec") || alEqual(h, "vector") || alEqual(h, "tuple")) {
-			return alCons(true, []any{alSym("vecp"), vsym})
-		} else if alEqual(h, "pvec") {
-			return alCons(true, []any{alSym("pvecp"), vsym})
+		n := xanProperListLen(rb)
+		if (alEqual(h, "?") ||
+			alEqual(h, "or") ||
+			alEqual(h, "record") ||
+			alEqual(h, "tuple") ||
+			alEqual(h, "pvec")) {
+			return alCons(true, true)
+		} else if (alEqual(h, "vec") || alEqual(h, "vector")) {
+			if (n == 3) {
+				return alCons(true, true)
+			} else {
+				return alCons(true, []any{alSym("vecp"), vsym})
+			}
 		} else if alEqual(h, "list") {
 			return alCons(true, []any{alSym("or"), []any{alSym("null"), vsym}, []any{alSym("pairp"), vsym}})
 		} else if alEqual(h, "pair") {
 			return alCons(true, []any{alSym("pairp"), vsym})
-		} else if (alEqual(h, "map") || alEqual(h, "record")) {
+		} else if alEqual(h, "map") {
 			return alCons(true, []any{alSym("mapp"), vsym})
 		} else if (alEqual(h, "fn") || alEqual(h, "function")) {
 			return alCons(true, []any{alSym("functionp"), vsym})
 		} else if alEqual(h, "pid") {
 			return alCons(true, []any{alSym("pidp"), vsym})
-		} else if alEqual(h, "i64-vec") {
-			return alCons(true, []any{alSym("i64-vecp"), vsym})
-		} else if alEqual(h, "i32-vec") {
-			return alCons(true, []any{alSym("i32-vecp"), vsym})
-		} else if alEqual(h, "u8-vec") {
-			return alCons(true, []any{alSym("u8-vecp"), vsym})
-		} else if alEqual(h, "f32-vec") {
-			return alCons(true, []any{alSym("f32-vecp"), vsym})
-		} else if alEqual(h, "f64-vec") {
-			return alCons(true, []any{alSym("f64-vecp"), vsym})
+		} else if (alEqual(h, "i64-vec") ||
+			alEqual(h, "i32-vec") ||
+			alEqual(h, "u8-vec") ||
+			alEqual(h, "f32-vec") ||
+			alEqual(h, "f64-vec")) {
+			if (n == 2) {
+				return alCons(true, true)
+			} else {
+				return alCons(true, []any{alSym(alCat(h, "p")), vsym})
+			}
 		} else if alHas(sdmap, h) {
 			return alCons(true, []any{alSym(alCat(alStr(alGet(sdmap, h)), "-p")), vsym})
 		} else if alHas(amap, h) {
@@ -702,19 +705,6 @@ func xanT21aPredExpr(rb any, vsym any, tpSet any, sdmap any, amap any, depth int
 		}
 	} else {
 		return alCons(nil, alCat("Unmodelled newtype predicate for base type ", alStr(rb)))
-	}
-}
-
-// Maps `xan-t21a-pred-expr` across arms of an `(or ...)` base type, failing closed on any unmodelled arm.
-// local
-func xanT21aPredOr(arms any, vsym any, tpSet any, sdmap any, amap any, depth int64, acc any) XanRespair {
-	if (arms == nil) {
-		return alCons(true, reverse(acc))
-	} else {
-		return xanLetOk(
-			(p(xanT21aPredExpr(alHead(arms), vsym, tpSet, sdmap, amap, depth)))(),
-			xanT21aPredOr(alTail(arms), vsym, tpSet, sdmap, amap, depth, alCons(p, acc)),
-		)
 	}
 }
 
@@ -931,63 +921,48 @@ func xanT21aSynthOne(d any, rb any, sdmap any, amap any) XanRespair {
 	newS := xanT21aFreshSym("nt-new", 0, alPut(avoid0, alStr(selfS), true))
 	valS := xanT21aFreshSym("nt-v", 0, avoid0)
 	tpSet := xanT21aSymSet(tparams, map[any]any{})
-	mkReqs := func() any { if alTruthy(isRef) { return xanT21aReqClauses(xanT12SubstPredList(refPs, refB, fld, nil), nil) }; return nil }()
-	wiReqs := func() any { if alTruthy(isRef) { return xanT21aReqClauses(xanT12SubstPredList(refPs, refB, newS, nil), nil) }; return nil }()
-	mkBody := func() any {
-		if (symbolp(rb) &&
-			(alEqual(stringDowncase(alStr(rb)), "bool") || alEqual(stringDowncase(alStr(rb)), "boolean"))) {
-			return []any{alSym("if"), fld, true, nil}
-		} else {
-			return fld
-		}
-	}()
-	accBody := func() any {
-		if (symbolp(rb) &&
-			(alEqual(stringDowncase(alStr(rb)), "bool") || alEqual(stringDowncase(alStr(rb)), "boolean"))) {
-			return []any{alSym("if"), selfS, true, nil}
-		} else {
-			return selfS
-		}
-	}()
-	withBody := func() any {
-		if (symbolp(rb) &&
-			(alEqual(stringDowncase(alStr(rb)), "bool") || alEqual(stringDowncase(alStr(rb)), "boolean"))) {
-			return []any{alSym("if"), newS, true, nil}
-		} else {
-			return newS
-		}
-	}()
+	isBoolB := xanT21aBoolBaseP(rb)
+	mkBody := func() any { if alTruthy(isBoolB) { return []any{alSym("__xan_nt_bool_id"), fld} }; return fld }()
+	accBody := func() any { if alTruthy(isBoolB) { return []any{alSym("__xan_nt_bool_id"), selfS} }; return selfS }()
+	withBody := func() any { if alTruthy(isBoolB) { return []any{alSym("__xan_nt_bool_id"), newS} }; return newS }()
 	typeForm := []any{alSym("type"), hdr, base}
-	mkForm := alCons(alSym("def"), alCons(xanT21aDefHdr(alSym(alCat("make-", nlow)), usedTps), alCons([]any{[]any{fld, baseUnr}}, alCons(alSym("->"), alCons(ntTy, xanAppendFast(mkReqs, []any{mkBody}))))))
-	accForm := []any{
-		alSym("def"),
-		xanT21aDefHdr(alSym(alCat(nlow, "-", flow)), usedTps),
-		[]any{[]any{selfS, ntTy}},
-		alSym("->"),
-		baseUnr,
-		accBody,
-	}
-	withForm := alCons(alSym("def"), alCons(xanT21aDefHdr(alSym(alCat(nlow, "-with-", flow)), usedTps), alCons([]any{[]any{selfS, ntTy}, []any{newS, baseUnr}}, alCons(alSym("->"), alCons(ntTy, xanAppendFast(wiReqs, []any{withBody}))))))
 	isAff := xanT21aDirectAffineP(rb)
 	pTvar := xanT21aFreshSym("nt-t", 0, alPut(avoid0, alStr(valS), true))
-	if alTruthy(isAff) {
-		return alCons(true, []any{typeForm, mkForm, accForm, withForm})
-	} else {
-		return xanLetOk(
-			(pexpr(xanT21aPredExpr(rb, valS, tpSet, sdmap, amap, 32)))(),
-			func() any {
-				predForm := []any{
-					alSym("def"),
-					[]any{alSym(alCat(nlow, "-p")), pTvar},
-					[]any{[]any{valS, pTvar}},
-					alSym("->"),
-					alSym("bool"),
-					pexpr,
-				}
-				return alCons(true, []any{typeForm, mkForm, accForm, withForm, predForm})
-			}(),
-		)
-	}
+	return xanLetOk(
+		(mkPs(func() any { if alTruthy(isRef) { return xanT12RefineFacts([]any{refB, refPs}, fld, alCat("newtype ", nlow), nil) }; return alCons(true, nil) }()))(wiPs(func() any { if alTruthy(isRef) { return xanT12RefineFacts([]any{refB, refPs}, newS, alCat("newtype ", nlow), nil) }; return alCons(true, nil) }())),
+		func() any {
+			mkReqs := func() any { if alTruthy(isRef) { return xanT21aReqClauses(mkPs, nil) }; return nil }()
+			wiReqs := func() any { if alTruthy(isRef) { return xanT21aReqClauses(wiPs, nil) }; return nil }()
+			mkForm := alCons(alSym("def"), alCons(xanT21aDefHdr(alSym(alCat("make-", nlow)), usedTps), alCons([]any{[]any{fld, baseUnr}}, alCons(alSym("->"), alCons(ntTy, xanAppendFast(mkReqs, []any{mkBody}))))))
+			accForm := []any{
+				alSym("def"),
+				xanT21aDefHdr(alSym(alCat(nlow, "-", flow)), usedTps),
+				[]any{[]any{selfS, ntTy}},
+				alSym("->"),
+				baseUnr,
+				accBody,
+			}
+			withForm := alCons(alSym("def"), alCons(xanT21aDefHdr(alSym(alCat(nlow, "-with-", flow)), usedTps), alCons([]any{[]any{selfS, ntTy}, []any{newS, baseUnr}}, alCons(alSym("->"), alCons(ntTy, xanAppendFast(wiReqs, []any{withBody}))))))
+			if alTruthy(isAff) {
+				return alCons(true, []any{typeForm, mkForm, accForm, withForm})
+			} else {
+				return xanLetOk(
+					(pexpr(xanT21aPredExpr(rb, valS, tpSet, sdmap, amap, 32)))(),
+					func() any {
+						predForm := []any{
+							alSym("def"),
+							[]any{alSym(alCat(nlow, "-p")), pTvar},
+							[]any{[]any{valS, pTvar}},
+							alSym("->"),
+							alSym("bool"),
+							pexpr,
+						}
+						return alCons(true, []any{typeForm, mkForm, accForm, withForm, predForm})
+					}(),
+				)
+			}
+		}(),
+	)
 }
 
 // Strips leading `&` or `!` from a symbol naming a declared newtype in `ntmap` (or application `(&N ...)` / `(!N ...)`).
@@ -1212,13 +1187,51 @@ func xanT21aDesugarScope(forms any, aliases any) XanRespair {
 	)
 }
 
+// True when a resolved newtype base is `bool` or `(? bool)`, whose erased helpers perform no runtime validation.
+// local
+func xanT21aBoolBaseP(rb any) bool {
+	if (symbolp(rb) && (!(rb == nil))) {
+		s := stringDowncase(alStr(rb))
+		return (alEqual(s, "bool") || alEqual(s, "boolean"))
+	} else if (pairp(rb) &&
+		alTruthy(xanProperListP(rb)) &&
+		(xanProperListLen(rb) == 2) &&
+		symbolp(alHead(rb)) &&
+		alEqual(stringDowncase(alStr(alHead(rb))), "?") &&
+		symbolp(alHead(alTail(rb))) &&
+		(!(alHead(alTail(rb)) == nil))) {
+		s := stringDowncase(alStr(alHead(alTail(rb))))
+		return (alEqual(s, "bool") || alEqual(s, "boolean"))
+	} else {
+		return nil
+	}
+}
+
+// True if any form in `stk` mentions the internal `__xan_nt_bool_id` marker (forbidden in user source).
+// local
+func xanT21aUsesBoolIdP(stk any) bool {
+	if (stk == nil) {
+		return nil
+	} else if alEq(alHead(stk), alSym("__xan_nt_bool_id")) {
+		return true
+	} else if pairp(alHead(stk)) {
+		return xanT21aUsesBoolIdP(alCons(alHead(alHead(stk)), alCons(alTail(alHead(stk)), alTail(stk))))
+	} else {
+		return xanT21aUsesBoolIdP(alTail(stk))
+	}
+}
+
 // Top-level Wave-T21 Pillar A desugar pass for alien-verify: fast-paths when no newtype or carrier is present.
 func xanT21aDesugar(forms any) XanRespair {
-	aliases := xanT21aMacroAliases(forms, map[any]any{})
-	if (!(alTruthy(xanT21aPresentP(forms, aliases)))) {
-		return alCons(true, forms)
+	if alTruthy(xanT21aUsesBoolIdP(forms)) {
+		return alCons(nil, "Reserved internal form __xan_nt_bool_id is not allowed in user code")
 	} else {
-		return xanT21aDesugarScope(forms, aliases)
+		aliases := xanT21aMacroAliases(forms, map[any]any{})
+		if (!(alTruthy(xanT21aPresentP(forms, aliases)))) {
+			return alCons(true, forms)
+		} else {
+			return xanT21aDesugarScope(forms, aliases)
+		}
 	}
 }
 

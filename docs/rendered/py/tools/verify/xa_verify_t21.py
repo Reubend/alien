@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 281 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 282 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -2939,7 +2939,7 @@ def xat21_names_set(xs, acc):
     else:
         return xat21_names_set(tail(xs), xat21_env_bind_set(acc, head(xs)))
 
-# Substitute a symbol in value positions of an expression, preserving special-form heads, quotes, and let binders/types.
+# Substitute a symbol in value positions of an expression, preserving special-form heads, quotes, and let/let* shadowing.
 def xat21_subst_sym(e, from_, to):
     if (al_truthy(xat21_name_p(e)) and al_equal(xat21_lc(e), xat21_lc(from_))):
         return to
@@ -2950,13 +2950,12 @@ def xat21_subst_sym(e, from_, to):
     elif ((al_truthy(xat21_is(head(e), "let")) or al_truthy(xat21_is(head(e), "let*"))) and
         (xat21_plen(e) >= 3) and
         al_truthy(xat21_plist_p(head(tail(e))))):
-        return cons(
-            head(e),
-            cons(
-                xat21_subst_binds(head(tail(e)), from_, to, None),
-                xat21_subst_list(tail(tail(e)), from_, to, None)
-            )
-        )
+        is_star = xat21_is(head(e), "let*")
+        br = xat21_subst_binds(head(tail(e)), from_, to, is_star, None, None)
+        nbs = head(br)
+        shad = tail(br)
+        nbody = (tail(tail(e)) if al_truthy(shad) else xat21_subst_list(tail(tail(e)), from_, to, None))
+        return cons(head(e), cons(nbs, nbody))
     elif al_truthy(xat21_is(head(e), "cond")):
         return cons(head(e), xat21_subst_cond(tail(e), from_, to, None))
     elif (al_truthy(xat21_name_p(head(e))) and al_truthy(xat21_special_head_p(head(e)))):
@@ -2980,20 +2979,34 @@ def xat21_subst_list(xs, from_, to, acc):
     else:
         return xat21_subst_list(tail(xs), from_, to, cons(xat21_subst_sym(head(xs), from_, to), acc))
 
-# Value-position substitution over `let` / `let*` binding initializers (binder names and types stay untouched).
-def xat21_subst_binds(bs, from_, to, acc):
+# Binder symbol name of a `let` / `let*` entry (`x` or `(x T)`), or nil.
+def xat21_bind_lhs_name(lhs):
+    if al_truthy(xat21_name_p(lhs)):
+        return lhs
+    elif (pairp(lhs) and al_truthy(xat21_name_p(head(lhs)))):
+        return head(lhs)
+    else:
+        return None
+
+# Value-position substitution over `let` / `let*` binding initializers, stopping when `let*` shadows `from`.
+# Returns `(cons rewritten-binds shadowed-p)`.
+def xat21_subst_binds(bs, from_, to, is_star, shad, acc):
     if (bs is None):
-        return reverse(acc)
+        return cons(reverse(acc), shad)
     else:
         b = head(bs)
-        return xat21_subst_binds(tail(bs), from_, to, cons(
-            (
-                cons(head(b), cons(xat21_subst_sym(nth(1, b), from_, to), tail(tail(b))))
-                if (pairp(b) and pairp(tail(b)))
-                else b
-            ),
-            acc
-        ))
+        nb = (
+            cons(head(b), cons(xat21_subst_sym(nth(1, b), from_, to), tail(tail(b))))
+            if (pairp(b) and pairp(tail(b)) and (not (al_truthy(is_star) and al_truthy(shad))))
+            else b
+        )
+        bn = (xat21_bind_lhs_name(head(b)) if pairp(b) else None)
+        nshad = (
+            shad
+            if al_truthy(shad)
+            else (al_bool((not (bn is None))) and al_equal(xat21_lc(bn), xat21_lc(from_)))
+        )
+        return xat21_subst_binds(tail(bs), from_, to, is_star, nshad, cons(nb, acc))
 
 # Rename, reduce and substitute an inline refinement's predicates into one conjunction: `(cons t (cons q rs))`.
 def xat21_rf_conj(preds, binder, subj, base, rs, ctx: str):

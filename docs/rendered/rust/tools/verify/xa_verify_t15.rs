@@ -234,17 +234,9 @@ pub fn xan_t15_subst_sym_list(xs: Val, from: Val, to: Val) -> Val {
     }
 }
 
-/// Substitute a symbol by a term in one form (quoted data untouched).
+/// Substitute a symbol by a term in one form, leaving quoted data and shadowed `let`/`let*` scopes untouched.
 pub fn xan_t15_subst_sym(e: Val, from: Val, to: Val) -> Val {
-    if (symbolp(e) && al_eq(e, from)) {
-        to
-    } else if (!pairp(e)) {
-        e
-    } else if al_eq(head(e), sym("quote")) {
-        e
-    } else {
-        cons(xan_t15_subst_sym(head(e), from, to), xan_t15_subst_sym_list(tail(e), from, to))
-    }
+    xan_t12_subst_pred(e, from, to)
 }
 
 /// True when a type (through plain aliases) contains a record anywhere below a container head (a quoted singleton

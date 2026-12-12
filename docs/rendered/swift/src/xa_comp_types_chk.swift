@@ -3068,7 +3068,9 @@ func xaStrictCheckRawTypeLoop(_ stk: Any?, _ st0: Any?, _ ctx: Any?, _ what: Any
             }
         } else if (pairp(t0) && symbolp(t0.0)) {
             let hs = stringDowncase(String(t0.0))
-            if hs == "fn" {
+            if hs == "quote" {
+                return xaStrictCheckRawTypeLoop(rem, st0, ctx, what)
+            } else if hs == "fn" {
                 let args = t0.1
                 let fps = (pairp(args) ? args.0 : nil)
                 let fret = ((pairp(args) && pairp(args.1)) ? nth(1, args) : nil)

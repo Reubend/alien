@@ -1380,7 +1380,8 @@ pub fn xae_mtp_pat_has_hole(stk: Val) -> Val {
     }
 }
 
-/// variables an opaque (hole-carrying) pattern may bind: every symbol except list heads, quoted data, _ and t
+/// Variables an opaque (hole-carrying) pattern may bind: every binder symbol (including record pun `(:k)` and
+/// `(: pat T)` / `(:k :opt pat [dflt])`) except list heads, quoted data, `_`, `t`, and `nil`.
 pub fn xae_mtp_pat_syms(stk: Val, sc: Val) -> Val {
     if stk.is_none() {
         sc
@@ -1393,15 +1394,34 @@ pub fn xae_mtp_pat_syms(stk: Val, sc: Val) -> Val {
         }
     } else if pairp(head(stk)) {
         let p = head(stk);
-        if (symbolp(head(p)) &&
-            ((string_downcase(head(p).to_string()) == "quote") ||
-                (string_downcase(head(p).to_string()) == "__xa_vec_lit"))) {
-            xae_mtp_pat_syms(tail(stk), sc)
+        let rem = tail(stk);
+        if (symbolp(head(p)) && (!head(p).is_none())) {
+            let hs = string_downcase(head(p).to_string());
+            if ((hs == "quote") || (hs == "__xa_vec_lit")) {
+                xae_mtp_pat_syms(rem, sc)
+            } else if ((hs == ":") && pairp(tail(p))) {
+                xae_mtp_pat_syms(cons(head(tail(p)), rem), sc)
+            } else if ((hs.len() > 1) && (al_at(hs, 0) == 58)) {
+                if tail(p).is_none() {
+                    let pun = (&hs[1..hs.len()] /* approximate: byte-string sub, panics off a UTF-8 boundary */);
+                    if ((pun == "_") || (pun == "t") || (pun == "nil")) {
+                        xae_mtp_pat_syms(rem, sc)
+                    } else {
+                        xae_mtp_pat_syms(rem, map_put(sc, pun, true))
+                    }
+                } else if (pairp(tail(p)) &&
+                    symbolp(head(tail(p))) &&
+                    (string_downcase(head(tail(p)).to_string()) == ":opt") &&
+                    pairp(tail(tail(p)))) {
+                    xae_mtp_pat_syms(cons(head(tail(tail(p))), rem), sc)
+                } else {
+                    xae_mtp_pat_syms(cons(tail(p), rem), sc)
+                }
+            } else {
+                xae_mtp_pat_syms(cons(tail(p), rem), sc)
+            }
         } else {
-            xae_mtp_pat_syms(cons(
-                (if symbolp(head(p)) { tail(p) } else { head(p) }),
-                cons((if symbolp(head(p)) { None } else { tail(p) }), tail(stk))
-            ), sc)
+            xae_mtp_pat_syms(cons(head(p), cons(tail(p), rem)), sc)
         }
     } else {
         xae_mtp_pat_syms(tail(stk), sc)

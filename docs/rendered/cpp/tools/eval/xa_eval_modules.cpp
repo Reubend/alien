@@ -2062,7 +2062,8 @@ template <typename A = AlVal>
   }
 }
 
-/// variables an opaque (hole-carrying) pattern may bind: every symbol except list heads, quoted data, _ and t
+/// Variables an opaque (hole-carrying) pattern may bind: every binder symbol (including record pun `(:k)` and
+/// `(: pat T)` / `(:k :opt pat [dflt])`) except list heads, quoted data, `_`, `t`, and `nil`.
 [[nodiscard]] AlVal xae_mtp_pat_syms(auto stk, auto sc) {
   if (al_is_null(stk)) {
     return sc;
@@ -2075,15 +2076,34 @@ template <typename A = AlVal>
     }
   } else if (al_is_pair(al_head(stk))) {
     const auto p = al_head(stk);
-    if (al_is_sym(al_head(p)) &&
-      (al_equal(al_string_downcase(al_str(al_head(p))), "quote") ||
-        al_equal(al_string_downcase(al_str(al_head(p))), "__xa_vec_lit"))) {
-      return xae_mtp_pat_syms(al_tail(stk), sc);
+    const auto rem = al_tail(stk);
+    if (al_is_sym(al_head(p)) && (!al_is_null(al_head(p)))) {
+      const auto hs = al_string_downcase(al_str(al_head(p)));
+      if (al_equal(hs, "quote") || al_equal(hs, "__xa_vec_lit")) {
+        return xae_mtp_pat_syms(rem, sc);
+      } else if (al_equal(hs, ":") && al_is_pair(al_tail(p))) {
+        return xae_mtp_pat_syms(al_cons(al_head(al_tail(p)), rem), sc);
+      } else if ((al_len(hs) > int64_t{1}) && (al_at_c<0>(hs) == int64_t{58})) {
+        if (al_is_null(al_tail(p))) {
+          const auto pun = al_sub(hs, int64_t{1}, al_len(hs));
+          if (al_equal(pun, "_") || al_equal(pun, "t") || al_equal(pun, "nil")) {
+            return xae_mtp_pat_syms(rem, sc);
+          } else {
+            return xae_mtp_pat_syms(rem, al_put(sc, pun, true));
+          }
+        } else if (al_is_pair(al_tail(p)) &&
+          al_is_sym(al_head(al_tail(p))) &&
+          al_equal(al_string_downcase(al_str(al_head(al_tail(p)))), ":opt") &&
+          al_is_pair(al_tail(al_tail(p)))) {
+          return xae_mtp_pat_syms(al_cons(al_head(al_tail(al_tail(p))), rem), sc);
+        } else {
+          return xae_mtp_pat_syms(al_cons(al_tail(p), rem), sc);
+        }
+      } else {
+        return xae_mtp_pat_syms(al_cons(al_tail(p), rem), sc);
+      }
     } else {
-      return xae_mtp_pat_syms(
-        al_cons(al_if(al_is_sym(al_head(p)), [&]() { return al_tail(p); }, [&]() { return al_head(p); }), al_cons(al_if(al_is_sym(al_head(p)), [&]() { return nullptr; }, [&]() { return al_tail(p); }), al_tail(stk))),
-        sc
-      );
+      return xae_mtp_pat_syms(al_cons(al_head(p), al_cons(al_tail(p), rem)), sc);
     }
   } else {
     return xae_mtp_pat_syms(al_tail(stk), sc);

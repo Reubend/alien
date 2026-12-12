@@ -3168,7 +3168,7 @@ xa_uq_scan_exprs_p(Stk) ->
                     case is_atom(Hd) of
                         true ->
                             Hn = al_str(Hd),
-                            case (Hn =:= "with-arena") of
+                            case ((Hn =:= "with-arena") orelse (Hn =:= "vec-make") orelse (Hn =:= "__xa_b_vec-make")) of
                                 true -> true;
                                 false -> case (Hn =:= "__xa_uniq") of
                                     true -> case ((is_list(Args) andalso Args =/= []) andalso (not al_null(al_car(Args)))) of

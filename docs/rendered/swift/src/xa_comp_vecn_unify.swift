@@ -1557,10 +1557,11 @@ func xaVluPushChkElem(_ fam: Any?, _ elem: Any?, _ empty0: Any?, _ tx: Any?, _ s
             return (nil, dyn)
         }
     } else {
-        let ur = xaGtypCompatOne(tx, elem, dyn)
+        let exp = xaGtypBotExp(tx, elem, dyn.0)
+        let ur = xaGtypCompatOne(tx, exp, dyn)
         if ur.0 != nil {
             let dyn1 = ur.1
-            return (xaGtypResolveEval(xaGtypBotKeep(elem, tx, dyn1.0), dyn1.0, nil), dyn1)
+            return (xaGtypResolveEval(xaGtypBotKeep(tx, elem, dyn1.0), dyn1.0, nil), dyn1)
         } else {
             fatalError("Type error in " + state[0] + ": argument to vec-push expected " + xaGtypFmtEval(elem, dyn.0, nil) + ", got " + xaGtypFmtEval(tx, dyn.0, nil))
         }

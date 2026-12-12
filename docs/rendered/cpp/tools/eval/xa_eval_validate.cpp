@@ -3082,11 +3082,11 @@ template <typename K = AlVal>
   return std::make_tuple(res, gm2);
 }
 
-/// Macro-expands a list of expressions left-to-right, threading the gensym counter and total expansion budget.
+/// Macro-expands a list of expressions left-to-right, preserving any improper tail for downstream validation.
 // effects: (!io !fs !net !exec !actors !jit !try)
 [[nodiscard]] std::tuple<AlVal, AlVal, AlVal> xae_mac_exp_list(auto xs, auto mmap, auto lex, auto mid, auto tot, auto menv, auto acc) {
-  if (al_is_null(xs)) {
-    return std::make_tuple(al_reverse(acc), mid, tot);
+  if (!al_is_pair(xs)) {
+    return std::make_tuple(xae_rev_append_tail(acc, xs), mid, tot);
   } else {
     const auto [v, m1, t1] = xae_mac_exp_expr(al_head(xs), mmap, lex, int64_t{0}, mid, tot, menv);
     return xae_mac_exp_list(al_tail(xs), mmap, lex, m1, t1, menv, al_cons(v, acc));
@@ -3164,11 +3164,11 @@ template <typename K = AlVal>
   }
 }
 
-/// Macro-expands let/let*/par-let initializers while tracking sequential vs parallel lexical shadowing of macros.
+/// Macro-expands let/let*/par-let initializers while tracking shadowing and preserving any improper tail for validation.
 // effects: (!io !fs !net !exec !actors !jit !try)
 [[nodiscard]] std::tuple<AlVal, AlVal, AlVal, AlVal> xae_mac_exp_let_bnds(auto bnds, auto mmap, auto lex, auto blex, auto is_star, auto mid, auto tot, auto menv, auto acc) {
   if (!al_is_pair(bnds)) {
-    return std::make_tuple(al_reverse(acc), blex, mid, tot);
+    return std::make_tuple(xae_rev_append_tail(acc, bnds), blex, mid, tot);
   } else {
     const auto b = al_head(bnds);
     if (al_is_pair(b) && al_is_pair(al_tail(b)) && al_is_null(al_tail(al_tail(b)))) {
@@ -3232,11 +3232,11 @@ template <typename K = AlVal>
   }
 }
 
-/// Macro-expands test and body forms across all clauses of a cond expression.
+/// Macro-expands test and body forms across all clauses of a cond expression, preserving any improper tail.
 // effects: (!io !fs !net !exec !actors !jit !try)
 [[nodiscard]] std::tuple<AlVal, AlVal, AlVal> xae_mac_exp_cond(auto cls, auto mmap, auto lex, auto mid, auto tot, auto menv, auto acc) {
   if (!al_is_pair(cls)) {
-    return std::make_tuple(al_reverse(acc), mid, tot);
+    return std::make_tuple(xae_rev_append_tail(acc, cls), mid, tot);
   } else {
     const auto cl = al_head(cls);
     if (al_is_pair(cl)) {
@@ -3248,11 +3248,11 @@ template <typename K = AlVal>
   }
 }
 
-/// Macro-expands body expressions of case clauses while leaving datum keys unexpanded.
+/// Macro-expands body expressions of case clauses while leaving datum keys unexpanded and preserving improper tails.
 // effects: (!io !fs !net !exec !actors !jit !try)
 [[nodiscard]] std::tuple<AlVal, AlVal, AlVal> xae_mac_exp_case(auto cls, auto mmap, auto lex, auto mid, auto tot, auto menv, auto acc) {
   if (!al_is_pair(cls)) {
-    return std::make_tuple(al_reverse(acc), mid, tot);
+    return std::make_tuple(xae_rev_append_tail(acc, cls), mid, tot);
   } else {
     const auto cl = al_head(cls);
     if (al_is_pair(cl)) {
@@ -3333,11 +3333,11 @@ template <typename K = AlVal>
   }
 }
 
-/// Macro-expands match/recv-match guards, bodies, and :after timeouts under per-arm pattern-bound scopes.
+/// Macro-expands match/recv-match guards, bodies, and :after timeouts under per-arm scopes, preserving improper tails.
 // effects: (!io !fs !net !exec !actors !jit !try)
 [[nodiscard]] std::tuple<AlVal, AlVal, AlVal> xae_mac_exp_match(auto cls, auto isrecv, auto mmap, auto lex, auto mid, auto tot, auto menv, auto acc) {
   if (!al_is_pair(cls)) {
-    return std::make_tuple(al_reverse(acc), mid, tot);
+    return std::make_tuple(xae_rev_append_tail(acc, cls), mid, tot);
   } else {
     const auto cl = al_head(cls);
     if (!(al_is_pair(cl) && al_is_pair(al_tail(cl)))) {
@@ -3399,11 +3399,11 @@ template <typename K = AlVal>
   }
 }
 
-/// Macro-expands ->> pipeline steps: expands arguments for symbol-headed steps and head+arguments for compound-headed steps.
+/// Macro-expands ->> pipeline steps, preserving any improper tail for downstream validation.
 // effects: (!io !fs !net !exec !actors !jit !try)
 [[nodiscard]] std::tuple<AlVal, AlVal, AlVal> xae_mac_exp_tsteps(auto sts, auto mmap, auto lex, auto mid, auto tot, auto menv, auto acc) {
   if (!al_is_pair(sts)) {
-    return std::make_tuple(al_reverse(acc), mid, tot);
+    return std::make_tuple(xae_rev_append_tail(acc, sts), mid, tot);
   } else {
     const auto st = al_head(sts);
     if (al_is_pair(st) && al_is_sym(al_head(st))) {

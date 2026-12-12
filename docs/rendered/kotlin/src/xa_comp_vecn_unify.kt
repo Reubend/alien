@@ -1901,10 +1901,11 @@ fun xaVluPushChkElem(fam: Any?, elem: Any?, empty0: Any?, tx: Any?, state: Any?,
             }
         }
         else -> {
-            val ur = xaGtypCompatOne(tx, elem, dyn)
+            val exp = xaGtypBotExp(tx, elem, dyn.first)
+            val ur = xaGtypCompatOne(tx, exp, dyn)
             if (ur.first != null) {
                 val dyn1 = ur.second
-                return Pair(xaGtypResolveEval(xaGtypBotKeep(elem, tx, dyn1.first), dyn1.first, null), dyn1)
+                return Pair(xaGtypResolveEval(xaGtypBotKeep(tx, elem, dyn1.first), dyn1.first, null), dyn1)
             } else {
                 error("Type error in " + state[0] + ": argument to vec-push expected " + xaGtypFmtEval(elem, dyn.first, null) + ", got " + xaGtypFmtEval(tx, dyn.first, null))
             }

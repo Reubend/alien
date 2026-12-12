@@ -1261,7 +1261,8 @@ def xae_mtp_pat_has_hole(stk):
     else:
         return xae_mtp_pat_has_hole(tail(stk))
 
-# variables an opaque (hole-carrying) pattern may bind: every symbol except list heads, quoted data, _ and t
+# Variables an opaque (hole-carrying) pattern may bind: every binder symbol (including record pun `(:k)` and
+# `(: pat T)` / `(:k :opt pat [dflt])`) except list heads, quoted data, `_`, `t`, and `nil`.
 def xae_mtp_pat_syms(stk, sc):
     if (stk is None):
         return sc
@@ -1273,15 +1274,31 @@ def xae_mtp_pat_syms(stk, sc):
             return xae_mtp_pat_syms(tail(stk), map_put(sc, s, True))
     elif pairp(head(stk)):
         p = head(stk)
-        if (symbolp(head(p)) and
-            (al_equal(string_downcase(str(head(p))), "quote") or
-                al_equal(string_downcase(str(head(p))), "__xa_vec_lit"))):
-            return xae_mtp_pat_syms(tail(stk), sc)
+        rem = tail(stk)
+        if (symbolp(head(p)) and (not (head(p) is None))):
+            hs = string_downcase(str(head(p)))
+            if (al_equal(hs, "quote") or al_equal(hs, "__xa_vec_lit")):
+                return xae_mtp_pat_syms(rem, sc)
+            elif (al_equal(hs, ":") and pairp(tail(p))):
+                return xae_mtp_pat_syms(cons(head(tail(p)), rem), sc)
+            elif ((al_len(hs) > 1) and al_num_eq(al_at(hs, 0), 58)):
+                if (tail(p) is None):
+                    pun = al_sub(hs, 1, al_len(hs))
+                    if (al_equal(pun, "_") or al_equal(pun, "t") or al_equal(pun, "nil")):
+                        return xae_mtp_pat_syms(rem, sc)
+                    else:
+                        return xae_mtp_pat_syms(rem, map_put(sc, pun, True))
+                elif (pairp(tail(p)) and
+                    symbolp(head(tail(p))) and
+                    al_equal(string_downcase(str(head(tail(p)))), ":opt") and
+                    pairp(tail(tail(p)))):
+                    return xae_mtp_pat_syms(cons(head(tail(tail(p))), rem), sc)
+                else:
+                    return xae_mtp_pat_syms(cons(tail(p), rem), sc)
+            else:
+                return xae_mtp_pat_syms(cons(tail(p), rem), sc)
         else:
-            return xae_mtp_pat_syms(cons(
-                (tail(p) if symbolp(head(p)) else head(p)),
-                cons((None if symbolp(head(p)) else tail(p)), tail(stk))
-            ), sc)
+            return xae_mtp_pat_syms(cons(head(p), cons(tail(p), rem)), sc)
     else:
         return xae_mtp_pat_syms(tail(stk), sc)
 

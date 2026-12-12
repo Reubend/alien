@@ -2165,7 +2165,8 @@ func xaFncapRecNeedsUqP(rec1 any, fidx any) any {
 func xaFncapScanCall(hn any, args any, bnd any, rem any, funs any, st any, effctx any) any {
 	abnd := func() any { if ((xaNthSafe(4, effctx) == nil) || alTruthy(xaFncapRetCtorP(hn, bnd))) { return bnd }; return xaFncapNoret(bnd, effctx) }()
 	s1 := xaFncapPushExprs(abnd, rem, args)
-	st_2 := xaFncapMarkUqName(st, hn, effctx)
+	st0 := xaFncapMarkUqName(st, hn, effctx)
+	st_2 := func() any { if (alEqual(hn, "vec-make") || alEqual(hn, "__xa_b_vec-make")) { return xaFncapStUniqBit(st0, 16) }; return st0 }()
 	if ((alEqual(hn, "__xa_b_xa-try") ||
 			(alEqual(hn, "xa-try") &&
 				(xaSbHasP(hn, bnd) == nil) &&

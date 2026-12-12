@@ -235,10 +235,10 @@ xan_t18a_nest(Gs, Dflt, Inner) ->
         false -> ['if', [null, al_car(Gs)], Dflt, xan_t18a_nest(al_cdr(Gs), Dflt, Inner)]
     end.
 
-%% `let` binding each user binder (exactly as written, typed or not) to its gensym.
+%% `let*` binding each user binder (exactly as written, typed or not) to its gensym, matching compiler `xa-mpat-if-some`.
 % local
 xan_t18a_user_let(Bs, Gs, Body) ->
-    ['let', xan_t18a_zip_binds(Bs, Gs, nil), Body].
+    ['let*', xan_t18a_zip_binds(Bs, Gs, nil), Body].
 
 %% Pair binders with gensyms: `((lhs1 g1) ...)`.
 % local

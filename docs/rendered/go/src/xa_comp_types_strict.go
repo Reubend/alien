@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 97 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 105 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -1587,7 +1587,7 @@ func xaGtypPidStrictJoin(d1 any, d2 any) any {
 
 // Resolve a literal slot read `(vec-ref|at target idx)` (`idx >= 1`) against struct/ADT metadata or match-narrowed
 // variant field types, falling back to `xa-gtyp-eval-vecref-prim` for primitive containers.
-func xaGtypEvalVecrefSlot(hn any, arg0 any, idx any, t0 any, arg_vals any, env any, st0 any, state any, dyn any) any {
+func xaGtypEvalVecrefSlot(hn any, arg0 any, idx any, t0 any, args_orig any, arg_vals any, env any, st0 any, state any, dyn any) any {
 	dyn1 := xaGtypChkArgPairs(hn, []any{nth(1, arg_vals)}, []any{"i64"}, state, dyn)
 	vhit := func() any { if (symbolp(arg0) && (!(alTail(env) == nil))) { return xaAvlGet(alStr(arg0), alTail(env)) }; return nil }()
 	if ((!(vhit == nil)) && (idx <= xaListLen(alTail(vhit)))) {
@@ -1619,6 +1619,8 @@ func xaGtypEvalVecrefSlot(hn any, arg0 any, idx any, t0 any, arg_vals any, env a
 		} else {
 			return xaGtypNomAtType(t0, idx, tm, st0, dyn1)
 		}
+	} else if alTruthy(xaGtypOrP(t0)) {
+		return xaGtypEvalVecrefOr(hn, nth(1, t0), t0, idx, args_orig, arg_vals, env, state, dyn1)
 	} else {
 		return xaGtypVecrefNegChk(hn, t0, idx, state, xaGtypEvalVecrefPrim(t0, dyn1))
 	}
@@ -2592,6 +2594,202 @@ func xaGtypVecsetHetArm(hn any, t0 any, t1 any, tval any, state any, dyn any) an
 		return xaGtypVecsetTupleDyn(t0, lits, tval, state, dyn2)
 	} else {
 		return alCons(xaGtypVecsetWiden(t0, tval, "vec", sub), dyn2)
+	}
+}
+
+// Types `at`/`vec-ref` on a closed union by checking negative-obligation refusal first, then joining each member's element type.
+func xaGtypEvalVecrefOr(hn any, ms any, t0 any, idx any, args_orig any, arg_vals any, env any, state any, dyn any) any {
+	_nc := xaGtypVecrefNegChk(hn, t0, idx, state, alCons(nil, dyn))
+	return xaGtypEvalVecrefOrLoop(hn, ms, args_orig, arg_vals, env, state, dyn, nil)
+}
+
+// Worker of `xa-gtyp-eval-vecref-or`.
+func xaGtypEvalVecrefOrLoop(hn any, ms any, args_orig any, arg_vals any, env any, state any, dyn any, acc any) any {
+	if (ms == nil) {
+		return xaMtyJoinAll(reverse(acc), nil, dyn)
+	} else {
+		r := xaGtypEvalVecref(hn, args_orig, alCons(alHead(ms), alTail(arg_vals)), env, state, dyn)
+		return xaGtypEvalVecrefOrLoop(
+			hn,
+			alTail(ms),
+			args_orig,
+			arg_vals,
+			env,
+			state,
+			alTail(r),
+			alCons(alHead(r), acc),
+		)
+	}
+}
+
+// Types `vec-set`/`put` on a closed union by checking the index and value against every member and joining the results.
+func xaGtypEvalVecsetOr(hn any, ms any, args_orig any, arg_vals any, state any, dyn any) any {
+	return xaGtypEvalVecsetOrLoop(hn, ms, args_orig, arg_vals, state, dyn, nil)
+}
+
+// Worker of `xa-gtyp-eval-vecset-or`.
+func xaGtypEvalVecsetOrLoop(hn any, ms any, args_orig any, arg_vals any, state any, dyn any, acc any) any {
+	if (ms == nil) {
+		return xaMtyJoinAll(reverse(acc), nil, dyn)
+	} else {
+		r := xaGtypEvalVecset(hn, args_orig, alCons(alHead(ms), alTail(arg_vals)), state, dyn)
+		return xaGtypEvalVecsetOrLoop(
+			hn,
+			alTail(ms),
+			args_orig,
+			arg_vals,
+			state,
+			alTail(r),
+			alCons(alHead(r), acc),
+		)
+	}
+}
+
+// Types `at`/`vec-ref` on a tuple `("g" "tuple" ts)` with constant-index bounds checking or dynamic slot join.
+func xaGtypEvalVecrefTuple(hn any, idx any, ts any, arg_vals any, state any, dyn any) any {
+	dyn1 := xaGtypChkArgPairs(hn, []any{nth(1, arg_vals)}, []any{"i64"}, state, dyn)
+	n := xaListLen(ts)
+	if (numberp(idx) && (!f64p(idx))) {
+		ridx := func() any { if (idx < 0) { return (n + idx) }; return idx }()
+		if ((ridx < 0) || (ridx >= n)) {
+			panic(alCat("Type error in ", alCat(alVecRef(state, 0), alCat(": tuple index ", alCat(alStr(idx), alCat(" out of bounds for ", alCat(alStr(n), "-tuple")))))))
+		} else {
+			return alCons(xaGtypResolveEval(nth(ridx, ts), alHead(dyn1), nil), dyn1)
+		}
+	} else {
+		jr := xaGtypJoinList(ts, dyn1, alVecRef(state, 10))
+		if (alEqual(alHead(jr), "__het__") &&
+			(alTruthy(alVecRef(state, 10)) ||
+				alTruthy(xaGtypTypeHasEffP(ts)) ||
+				alTruthy(xaGtypAnyNegP(ts, alHead(alTail(jr)))) ||
+				alTruthy(xaGtypAnyTypedPidP(ts, alHead(alTail(jr)))))) {
+			return alCons(xaGtypMkOr(xaGtypResolveList(ts, alHead(alTail(jr)), nil)), alTail(jr))
+		} else {
+			return alCons(func() any { if alEqual(alHead(jr), "__het__") { return xaGtypMkJa(xaGtypResolveList(ts, alHead(alTail(jr)), nil)) }; return alHead(jr) }(), alTail(jr))
+		}
+	}
+}
+
+// Types `vec-set`/`put` on a tuple `t0 = ("g" "tuple" ts)` with constant-index bounds checking or dynamic slot update.
+func xaGtypEvalVecsetTuple(hn any, t0 any, idx any, t1 any, tval any, state any, dyn any) any {
+	dyn1 := xaGtypChkArgPairs(hn, []any{t1}, []any{"i64"}, state, dyn)
+	ts := nth(2, t0)
+	n := xaListLen(ts)
+	if (numberp(idx) && (!f64p(idx))) {
+		ridx := func() any { if (idx < 0) { return (n + idx) }; return idx }()
+		if ((ridx < 0) || (ridx >= n)) {
+			panic(alCat("Type error in ", alCat(alVecRef(state, 0), alCat(": tuple index ", alCat(alStr(idx), alCat(" out of bounds for ", alCat(alStr(n), "-tuple")))))))
+		} else {
+			dyn2 := xaGtypChkArgPairs(
+				hn,
+				[]any{tval},
+				[]any{xaGtypBotExp(tval, nth(ridx, ts), alHead(dyn1))},
+				state,
+				dyn1,
+			)
+			return alCons(xaGtypResolveEval(
+				[]any{"g", "tuple", xaGtypBotKeepSlots(ts, tval, ridx, 0, alHead(dyn2), nil)},
+				alHead(dyn2),
+				nil,
+			), dyn2)
+		}
+	} else {
+		fr := xaGtypFitsAllSlots(ts, tval, dyn1)
+		if alTruthy(alHead(fr)) {
+			return alCons(xaGtypResolveEval(
+				[]any{"g", "tuple", xaGtypBotKeepSlots(ts, tval, nil, 0, alHead(alTail(fr)), nil)},
+				alHead(alTail(fr)),
+				nil,
+			), alTail(fr))
+		} else {
+			return xaGtypVecsetTupleDyn(t0, ts, tval, state, dyn1)
+		}
+	}
+}
+
+// Extracts the lowercase struct name from `(quote __struct_<name>)`, or nil.
+func xaGtypQuotedStructTag(q any) any {
+	if (pairp(q) &&
+		alEqual(alHead(q), alSym("quote")) &&
+		pairp(alTail(q)) &&
+		(alTail(alTail(q)) == nil) &&
+		symbolp(nth(1, q))) {
+		qs := stringDowncase(alStr(nth(1, q)))
+		if ((alLen(qs) >= 10) && alEqual(alSub(qs, 0, 9), "__struct_")) {
+			return alSub(qs, 9, alLen(qs))
+		} else {
+			return nil
+		}
+	} else {
+		return nil
+	}
+}
+
+// Narrows a closed-union local in `env` on an unshadowed boxed-struct tag test `(eq (vec-ref v 0) '__struct_<base>)`,
+// dropping vector/tuple union members whose slot-0 element type cannot hold a symbol tag (`xa-mty-vec-sym-p`).
+func xaGtypNarrowStructTagEnv(c any, mset any, env any, state any, dyn any) any {
+	if (pairp(c) &&
+		symbolp(alHead(c)) &&
+		alEqual(xaListLen(alTail(c)), 2) &&
+		alTruthy(func() any {
+			rhn := alStr(alHead(c))
+			return alAnd(alEqual(xaBiName(rhn), "eq"), func() any { return xaGtypUnshadowedBiP(rhn, env, state) })
+		}())) {
+		a := nth(1, c)
+		b := nth(2, c)
+		pr := func() any {
+			if (pairp(a) &&
+				symbolp(alHead(a)) &&
+				alEqual(xaBiName(alStr(alHead(a))), "vec-ref") &&
+				alTruthy(xaGtypUnshadowedBiP(alStr(alHead(a)), env, state)) &&
+				alEqual(xaListLen(alTail(a)), 2) &&
+				symbolp(nth(1, a)) &&
+				alEqual(nth(2, a), 0)) {
+				sn := xaGtypQuotedStructTag(b)
+				if (sn == nil) {
+					return nil
+				} else {
+					return alCons(alStr(nth(1, a)), sn)
+				}
+			} else if (pairp(b) &&
+				symbolp(alHead(b)) &&
+				alEqual(xaBiName(alStr(alHead(b))), "vec-ref") &&
+				alTruthy(xaGtypUnshadowedBiP(alStr(alHead(b)), env, state)) &&
+				alEqual(xaListLen(alTail(b)), 2) &&
+				symbolp(nth(1, b)) &&
+				alEqual(nth(2, b), 0)) {
+				sn := xaGtypQuotedStructTag(a)
+				if (sn == nil) {
+					return nil
+				} else {
+					return alCons(alStr(nth(1, b)), sn)
+				}
+			} else {
+				return nil
+			}
+		}()
+		if ((pr == nil) || alTruthy(xaSbHasP(alHead(pr), mset))) {
+			return env
+		} else {
+			hit := xaAvlGet(alHead(pr), alHead(env))
+			if (hit == nil) {
+				return env
+			} else {
+				cur := xaGtypDerefRaw(alTail(hit), alHead(dyn))
+				if (xaGtypOrP(cur) == nil) {
+					return env
+				} else {
+					sres := xaGtypNarrowStructType(alTail(pr), cur, true, true, true, alHead(dyn), alVecRef(state, 3))
+					if (sres == nil) {
+						return env
+					} else {
+						return xaGtypEnvPut(alHead(pr), alTail(sres), env)
+					}
+				}
+			}
+		}
+	} else {
+		return env
 	}
 }
 

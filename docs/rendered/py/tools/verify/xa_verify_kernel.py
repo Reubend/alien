@@ -682,7 +682,10 @@ def xan_k_check_teq(hyps_le, hyps_teq, terms, pf, t1, t2, depth):
         (not numberp(t2)) or
         (not (t1 in terms)) or
         (not (t2 in terms)) or
-        (not al_equal(xan_term_kind(t1, terms), xan_term_kind(t2, terms)))):
+        al_truthy((
+            lambda k1, k2:
+                al_bool((not (al_equal(k1, k2) or (al_truthy(xan_int_k_p(k1)) and al_truthy(xan_int_k_p(k2))))))
+        )(xan_term_kind(t1, terms), xan_term_kind(t2, terms)))):
         return None
     else:
         tag = head(pf)

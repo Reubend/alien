@@ -213,18 +213,9 @@ xan_t15_subst_sym_list(Xs, From, To) ->
         false -> al_cons(xan_t15_subst_sym(al_car(Xs), From, To), xan_t15_subst_sym_list(al_cdr(Xs), From, To))
     end.
 
-%% Substitute a symbol by a term in one form (quoted data untouched).
+%% Substitute a symbol by a term in one form, leaving quoted data and shadowed `let`/`let*` scopes untouched.
 xan_t15_subst_sym(E, From, To) ->
-    case (is_atom(E) andalso (E =:= From)) of
-        true -> To;
-        false -> case (not (is_list(E) andalso E =/= [])) of
-            true -> E;
-            false -> case (al_car(E) =:= quote) of
-                true -> E;
-                false -> al_cons(xan_t15_subst_sym(al_car(E), From, To), xan_t15_subst_sym_list(al_cdr(E), From, To))
-            end
-        end
-    end.
+    xan_t12_subst_pred(E, From, To).
 
 %% True when a type (through plain aliases) contains a record anywhere below a container head (a quoted singleton
 %% symbol `'circle` is a literal, never a type reference, even when it case-folds to an alias name).

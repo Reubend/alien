@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 172 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 173 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -1265,16 +1265,51 @@ pub fn xan_t12_pred_mentions_loop(stk: Val, s: Val) -> Val {
     }
 }
 
-/// Rewrite a refinement predicate's binder to the concrete subject, leaving quoted data untouched.
+/// Rewrite a refinement predicate's binder to the concrete subject, leaving quoted data and shadowed `let`/`let*` scopes untouched.
 pub fn xan_t12_subst_pred(p: Val, binder: Val, subj: Val) -> Val {
     if al_eq(p, binder) {
         subj
     } else if (pairp(p) && al_truthy(&(xan_proper_list_p(p))) && al_eq(head(p), sym("quote"))) {
         p
+    } else if (pairp(p) &&
+        al_truthy(&(xan_proper_list_p(p))) &&
+        (al_eq(head(p), sym("let")) || al_eq(head(p), sym("let*"))) &&
+        (xan_proper_list_len(p) >= 3) &&
+        al_truthy(&(xan_proper_list_p(head(tail(p)))))) {
+        let is_star = al_eq(head(p), sym("let*"));
+        let br = xan_t12_subst_let_binds(head(tail(p)), binder, subj, is_star, None, None);
+        cons(
+            head(p),
+            cons(
+                head(br),
+                if al_truthy(&(tail(br))) {
+                    tail(tail(p))
+                } else {
+                    xan_t12_subst_pred_list(tail(tail(p)), binder, subj, None)
+                }
+            )
+        )
     } else if pairp(p) {
         cons(xan_t12_subst_pred(head(p), binder, subj), xan_t12_subst_pred(tail(p), binder, subj))
     } else {
         p
+    }
+}
+
+/// Substitute `binder -> subj` across `let` / `let*` initializers while preserving binder names and stopping on `let*` shadowing.
+// local
+fn xan_t12_subst_let_binds(bs: Val, binder: Val, subj: Val, is_star: Val, shad: Val, acc: Val) -> Val {
+    if bs.is_none() {
+        cons(reverse(acc), shad)
+    } else {
+        let b = head(bs);
+        let nb = if (pairp(b) && pairp(tail(b)) && (!(al_truthy(&(is_star)) && al_truthy(&(shad))))) {
+            cons(head(b), cons(xan_t12_subst_pred(nth(1, b), binder, subj), tail(tail(b))))
+        } else {
+            b
+        };
+        let bn = (if (pairp(b) && symbolp(head(b))) { head(b) } else { (if (pairp(b) && pairp(head(b)) && symbolp(head(head(b)))) { head(head(b)) } else { None }) });
+        xan_t12_subst_let_binds(tail(bs), binder, subj, is_star, (if al_truthy(&(shad)) { shad } else { al_eq(bn, binder) }), cons(nb, acc))
     }
 }
 

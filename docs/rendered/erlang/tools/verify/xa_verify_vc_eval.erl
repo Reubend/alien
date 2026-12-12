@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 138 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 140 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xan_vc_eval_measures/5, xan_vc_prove_all_nonneg/3, xan_vc_prove_entry_measures/5, xan_st_with_counts/3, xan_vc_prove_lex_dec/3, xan_vc_collect_adt_sizes/5, xan_vc_prove_adt_dec/3, xan_type_list_has_tparam_p/2, xan_type_has_tparam_p/2, xan_mark_poly_ret_list/4, xan_kind_list_has_tparam_p/1, xan_kind_has_tparam_p/1, xan_mark_poly_ret_kind/3, xan_vc_bind_call_env/6, xan_sig_param_guards/1, xan_sig_param_guarded_p/1, xan_sig_ret_bare_tparam_p/1, xan_ev_guard_kind/1, xan_vc_guard_ret_brs/4, xan_vc_check_arg_kinds/3, xan_vc_eval_vec_lit/2, xan_vc_eval_vec_lit_datum/3, xan_vc_eval_tuple_lit_elems/4, xan_vc_eval_vec_lit_typed/3, xan_vc_check_vec_homog_elems/4, xan_vc_infer_tuple_kinds/3, xan_vc_prove_tuple_slot_ranges/4, xan_any_utd_p/1, xan_vc_eval_vec_ctor_brs/4, xan_vc_eval_vec_ctor/5, xan_vc_narrow_root_vid/2, xan_vc_narrow_var_pred_in_ests/5, xan_vc_narrow_fixnum_in_ests/4, xan_vc_narrow_nonnull_and/2, xan_vc_narrow_nonnull_or_false/2, xan_vc_narrow_nonnull_ests/3, xan_vc_has_values_kind_p/1, xan_vc_check_single_value_brs/1, xan_vc_eval_values_brs/2, xan_vc_resolve_bind_specs/4, xan_vc_all_nonnull_p/1, xan_vc_project_val_slots/6, xan_vc_bind_one_slot_list/7, xan_vc_bind_from_arg_brs/6, xan_vc_bind_from_prod_brs/6, xan_vc_eval_bind/6, xan_vc_resolve_lambda_params/5, xan_vc_lambda_param_guards/2, xan_vc_check_ret_value/6, xan_vc_check_lambda_brs/6, xan_vc_eval_lambda/5, xan_vc_eval_or_split_brs/3, xan_vc_eval_or_on_ests/5, xan_vc_eval_or/5, xan_vc_eval_and_on_ests/5, xan_vc_eval_and/5, xan_vc_eval/5, xan_vc_eval_if/6, xan_vc_eval_app/8, xan_vc_eval_app_b/8, xan_vc_sts_to_brs/4, xan_vc_eval_on_sts/6, xan_vc_cond_map_ests/5, xan_vc_ests_to_false_brs/2, xan_vc_eval_cond_clauses/5, xan_case_validate_clauses/3, xan_case_key_tag/1, xan_case_add_keys/2, xan_vc_case_match_keys/4, xan_vc_case_match_key_list/5, xan_vc_case_one_key/6, xan_vc_eval_case_clauses/8, xan_vc_case_split_sts/6, xan_vc_eval_case_brs/6, xan_vc_eval_match_brs/6, xan_vc_eval_cons_brs/3, xan_field_type_guarded_p/2, xan_field_guards/3, xan_vc_eval_adt_ctor/5, xan_build_sopmap_fields/6, xan_put_sym_list/3, xan_build_sopmap/3, xan_struct_fields_all_int_p/3, xan_struct_is_raw_i64_p/3, xan_vc_eval_struct_op/5, xan_vc_eval_struct_with/14, xan_vc_build_updated_fields/10, xan_vc_inst_fn_sig/6, xan_vc_contract_guard_check/4, xan_vc_eval_fn_call/5, xan_vc_alloc_params_g/9, xan_vc_alloc_params/8, xan_vc_check_values_ret_ranges/6, xan_vc_check_ensures_on_brs/8, xan_vc_assume_preds_ests/3, xan_vc_assume_requires_ests/4, xan_vc_verify_typed_defun/11, xan_has_adt_kind_p/1, xan_vc_verify_defun_on_req_sts/10, xan_del_syms/2, xan_untyped_f64_lit_p/1, xan_untyped_elem_const_ok_p/2, xan_untyped_elem_list_ok_p/2, xan_untyped_is_fx_lit/1, xan_untyped_int_const_list_p/1, xan_untyped_int_const_expr_p/1, xan_untyped_fx_const_ok_p/2, xan_is_typed_vec_op_p/1, xan_untyped_const_vec_info/2, xan_untyped_match_has_catchall_p/2, xan_untyped_safety_list/8, xan_untyped_safety_binds/11, xan_untyped_safety_expr/8, xan_untyped_safety_ops/11, xan_untyped_safety_cond/8, xan_untyped_safety_case/8, xan_untyped_safety_match/8, xan_vc_verify_law/10, xan_repeat_kind/3, xan_has_any_nonnull_p/1, xan_bind_fn_tparams/2, xan_typed_param_kinds_in/5, xan_try_build_tsig_core/5, xan_try_build_tsig/4, xan_build_tsigs/5, xan_audit_all_defuns/8, xan_audit_all_laws/9, xan_verify_all_defuns/14, xan_verify_all_laws/13, xan_norm_struct_form/1, xan_norm_struct_forms/2, xan_mnorm_clauses/2, xan_mnorm_match_form/1, xan_mnorm_eval/2, xan_mnorm_cont/2]).
+-export([xan_vc_eval_measures/5, xan_vc_prove_all_nonneg/3, xan_vc_prove_entry_measures/5, xan_st_with_counts/3, xan_vc_prove_lex_dec/3, xan_vc_collect_adt_sizes/5, xan_vc_prove_adt_dec/3, xan_type_list_has_tparam_p/2, xan_type_has_tparam_p/2, xan_mark_poly_ret_list/4, xan_kind_list_has_tparam_p/1, xan_kind_has_tparam_p/1, xan_mark_poly_ret_kind/3, xan_vc_bind_call_env/6, xan_sig_param_guards/1, xan_sig_param_guarded_p/1, xan_sig_ret_bare_tparam_p/1, xan_ev_guard_kind/1, xan_vc_guard_ret_brs/4, xan_vc_check_arg_kinds/3, xan_vc_eval_vec_lit/2, xan_vc_eval_vec_lit_datum/3, xan_vc_eval_tuple_lit_elems/4, xan_vc_eval_vec_lit_typed/3, xan_vc_check_vec_homog_elems/4, xan_vc_infer_tuple_kinds/3, xan_vc_prove_tuple_slot_ranges/4, xan_any_utd_p/1, xan_vc_eval_vec_ctor_brs/4, xan_vc_eval_vec_ctor/5, xan_vc_narrow_root_vid/2, xan_vc_narrow_var_pred_in_ests/5, xan_vc_narrow_fixnum_in_ests/4, xan_vc_narrow_nonnull_and/2, xan_vc_narrow_nonnull_or_false/2, xan_vc_narrow_nonnull_ests/3, xan_vc_has_values_kind_p/1, xan_vc_check_single_value_brs/1, xan_vc_eval_values_brs/2, xan_vc_resolve_bind_specs/4, xan_vc_all_nonnull_p/1, xan_vc_project_val_slots/6, xan_vc_bind_one_slot_list/7, xan_vc_bind_from_arg_brs/6, xan_vc_bind_from_prod_brs/6, xan_vc_eval_bind/6, xan_vc_resolve_lambda_params/5, xan_vc_lambda_param_guards/2, xan_vc_check_ret_value_ex/7, xan_vc_check_ret_value/6, xan_vc_check_lambda_brs/6, xan_vc_eval_lambda/5, xan_vc_eval_or_split_brs/3, xan_vc_eval_or_on_ests/5, xan_vc_eval_or/5, xan_vc_eval_and_on_ests/5, xan_vc_eval_and/5, xan_vc_eval/5, xan_vc_eval_if/6, xan_vc_eval_app/8, xan_vc_eval_app_b/8, xan_vc_sts_to_brs/4, xan_vc_eval_on_sts/6, xan_vc_cond_map_ests/5, xan_vc_ests_to_false_brs/2, xan_vc_eval_cond_clauses/5, xan_case_validate_clauses/3, xan_case_key_tag/1, xan_case_add_keys/2, xan_vc_case_match_keys/4, xan_vc_case_match_key_list/5, xan_vc_case_one_key/6, xan_vc_eval_case_clauses/8, xan_vc_case_split_sts/6, xan_vc_eval_case_brs/6, xan_vc_eval_match_brs/6, xan_vc_eval_cons_brs/3, xan_field_type_guarded_p/2, xan_field_guards/3, xan_vc_eval_adt_ctor/5, xan_build_sopmap_fields/6, xan_put_sym_list/3, xan_build_sopmap/3, xan_struct_fields_all_int_p/3, xan_struct_is_raw_i64_p/3, xan_vc_eval_struct_op/5, xan_vc_eval_struct_with/14, xan_vc_build_updated_fields/10, xan_vc_inst_fn_sig/6, xan_vc_contract_guard_check/4, xan_vc_eval_fn_call/5, xan_vc_alloc_params_g/9, xan_vc_alloc_params/8, xan_vc_check_values_ret_ranges/6, xan_vc_check_ensures_on_brs/9, xan_vc_assume_preds_ests/3, xan_vc_assume_requires_ests/4, xan_vc_verify_typed_defun/11, xan_has_adt_kind_p/1, xan_vc_verify_defun_on_req_sts/10, xan_del_syms/2, xan_untyped_f64_lit_p/1, xan_untyped_elem_const_ok_p/2, xan_untyped_elem_list_ok_p/2, xan_untyped_is_fx_lit/1, xan_untyped_int_const_list_p/1, xan_untyped_int_const_expr_p/1, xan_untyped_fx_const_ok_p/2, xan_is_typed_vec_op_p/1, xan_untyped_const_vec_info/2, xan_untyped_match_has_catchall_p/2, xan_untyped_safety_list/8, xan_untyped_safety_binds/11, xan_untyped_safety_expr/8, xan_untyped_safety_ops/11, xan_untyped_safety_cond/8, xan_untyped_safety_case/8, xan_untyped_safety_match/8, xan_vc_verify_law/10, xan_repeat_kind/3, xan_has_any_nonnull_p/1, xan_bind_fn_tparams/2, xan_typed_param_kinds_in/5, xan_try_build_tsig_core/5, xan_try_build_tsig/4, xan_build_tsigs/5, xan_audit_all_defuns/8, xan_audit_all_laws/9, xan_verify_all_defuns/14, xan_verify_all_laws/13, xan_norm_struct_form/1, xan_norm_struct_forms/2, xan_mnorm_clauses/2, xan_mnorm_match_form/1, xan_mnorm_eval/2, xan_mnorm_cont/2]).
 
 %% Evaluate all expressions in a (decreases ...) tuple into non-negative integer measure term IDs.
 xan_vc_eval_measures(Decs, Env, St, Genv, Acc) ->
@@ -1185,14 +1185,28 @@ xan_vc_lambda_param_guards(Pspecs, Acc) ->
 %% Validate one exit branch against an expected return kind (handling 1-arg/multi-arg values, (? i64), utd, and fix61).
 %% `guarded-ret-p` is true only when AOT emits a runtime return guard (`def` non-`values` return or `lambda` with explicit
 %% `-> RetType`); without it an unvalidated (utd) result is rejected instead of being promoted.
-xan_vc_check_ret_value(Rid, Rk, RetK, GuardedRetP, St, Nm) ->
+%% True when `body` is a synthesized erased bool-newtype identity helper `((__xan_nt_bool_id x))`.
+% local
+% -spec xan_vc_bool_nt_id_body_p(any()) -> boolean().
+xan_vc_bool_nt_id_body_p(Body) ->
+    ((is_list(Body) andalso Body =/= []) andalso
+        al_null(al_cdr(Body)) andalso
+        al_pairp(al_car(Body)) andalso
+        (al_car(al_car(Body)) =:= '__xan_nt_bool_id')).
+
+%% Check return-value compatibility, runtime return-guard trap events, and fix61 bounds against `ret-k`.
+xan_vc_check_ret_value_ex(Rid, Rk, RetK, GuardedRetP, AllowBoolId, St, Nm) ->
     EffRet = xan_unwrap_single_val(RetK),
     EffRk = xan_unwrap_single_val(Rk),
     case ((GuardedRetP =:= nil orelse GuardedRetP =:= []) andalso
         (al_truthy(xan_utd_p(EffRk)) orelse
             (al_truthy(xan_values_kind_p(EffRk)) andalso al_truthy(xan_any_utd_p(al_cdr(EffRk)))))) of
         true -> al_cons(nil, ("Unvalidated value cannot be returned across unguarded return in " ++ Nm ++ ": " ++ al_str(Rk)));
-        false -> case (not al_truthy(xan_kind_guard_compat_p(EffRk, EffRet, nil))) of
+        false -> case (not al_truthy(xan_kind_guard_compat_p(
+            EffRk,
+            EffRet,
+            case al_truthy(AllowBoolId) of true -> xan_bool_or_opt_bool_p(EffRet); false -> nil end
+        ))) of
             true -> al_cons(nil, ("Return type mismatch in " ++ Nm ++ ": expected " ++ al_str(RetK) ++ ", got " ++ al_str(Rk)));
             false -> case (al_truthy(xan_values_kind_p(EffRet)) andalso al_truthy(xan_values_kind_p(EffRk))) of
                 true -> Rd = maps:get(Rid, al_at(St, 1), nil),
@@ -1257,6 +1271,10 @@ xan_vc_check_ret_value(Rid, Rk, RetK, GuardedRetP, St, Nm) ->
             end
         end
     end.
+
+%% Wrapper preserving the 6-argument `xan-vc-check-ret-value` signature with `allow-bool-id = nil`.
+xan_vc_check_ret_value(Rid, Rk, RetK, GuardedRetP, St, Nm) ->
+    xan_vc_check_ret_value_ex(Rid, Rk, RetK, GuardedRetP, nil, St, Nm).
 
 %% Verify all exit branches of a lambda body against an explicit or inferred return kind, utd soundness, and fix61 bounds.
 xan_vc_check_lambda_brs(Brs, RetK, HasRet, InfK, VcAcc, CertAcc) ->
@@ -1610,102 +1628,105 @@ xan_vc_eval_app(Hd, Args, Alen, Expr, Env, St, Genv, ExpK) ->
         true -> al_cons(nil, ("Hygiene violation: cannot call local variable '" ++ al_str(Hd) ++ "'"));
         false -> case (Hd =:= '__xan_float') of
             true -> al_cons(nil, "Unsupported float literal syntax in Alien");
-            false -> case (((Hd =:= 'vec-set') orelse (Hd =:= 'pvec-set') orelse (Hd =:= put)) andalso
-                (Alen >= 1) andalso
-                al_truthy(xan_t12_struct_valued_p(al_car(Args), Env, xan_ge_smap(Genv), xan_ge_dmap(Genv)))) of
-                true -> al_cons(nil, ("Raw positional write (" ++ al_str(Hd) ++ ") on a declared struct/ADT value is rejected: " ++ "it could install a field violating that type's declared invariant"));
-                false -> case ((Hd =:= quote) andalso (Alen =:= 1)) of
-                    true -> Qv = al_car(Args),
-                    case is_atom(Qv) of
-                        true -> Ar = xan_st_lit(St, Qv, sym),
-                        [true | [al_vec([al_car(Ar), xan_t12_sym_lit_kind(Qv), al_cdr(Ar)])]];
-                        false -> case (Qv =:= nil orelse Qv =:= []) of
-                            true -> Lk = case ((not (ExpK =:= nil orelse ExpK =:= [])) andalso al_truthy(xan_list_kind_p(ExpK))) of
-                                true -> ExpK;
-                                false -> 'empty-list'
-                            end,
-                            Ar_1 = xan_st_lit(St, nil, Lk),
-                            Lr = xan_st_vlen(al_cdr(Ar_1), al_car(Ar_1)),
-                            S2 = xan_st_add_eq_int(al_cdr(Lr), xan_lin_var(al_car(Lr))),
-                            [true | [al_vec([al_car(Ar_1), Lk, S2])]];
-                            false -> al_cons(nil, "Unsupported quoted literal in verified contract")
-                        end
-                    end;
-                    false -> case (Hd =:= '__xa_vec_lit') of
-                        true -> case ((is_list(ExpK) andalso ExpK =/= []) andalso
-                            (al_car(ExpK) =:= vec) andalso
-                            al_truthy(xan_t18_ref_container_kind_p(ExpK))) of
-                            true -> xan_t18_eval_vec_lit_ref(St, Args, ExpK, Genv);
-                            false -> xan_vc_eval_vec_lit_typed(St, Args, ExpK)
+            false -> case ((Hd =:= '__xan_nt_bool_id') andalso (Alen =:= 1)) of
+                true -> xan_vc_eval(al_car(Args), Env, St, Genv, ExpK);
+                false -> case (((Hd =:= 'vec-set') orelse (Hd =:= 'pvec-set') orelse (Hd =:= put)) andalso
+                    (Alen >= 1) andalso
+                    al_truthy(xan_t12_struct_valued_p(al_car(Args), Env, xan_ge_smap(Genv), xan_ge_dmap(Genv)))) of
+                    true -> al_cons(nil, ("Raw positional write (" ++ al_str(Hd) ++ ") on a declared struct/ADT value is rejected: " ++ "it could install a field violating that type's declared invariant"));
+                    false -> case ((Hd =:= quote) andalso (Alen =:= 1)) of
+                        true -> Qv = al_car(Args),
+                        case is_atom(Qv) of
+                            true -> Ar = xan_st_lit(St, Qv, sym),
+                            [true | [al_vec([al_car(Ar), xan_t12_sym_lit_kind(Qv), al_cdr(Ar)])]];
+                            false -> case (Qv =:= nil orelse Qv =:= []) of
+                                true -> Lk = case ((not (ExpK =:= nil orelse ExpK =:= [])) andalso al_truthy(xan_list_kind_p(ExpK))) of
+                                    true -> ExpK;
+                                    false -> 'empty-list'
+                                end,
+                                Ar_1 = xan_st_lit(St, nil, Lk),
+                                Lr = xan_st_vlen(al_cdr(Ar_1), al_car(Ar_1)),
+                                S2 = xan_st_add_eq_int(al_cdr(Lr), xan_lin_var(al_car(Lr))),
+                                [true | [al_vec([al_car(Ar_1), Lk, S2])]];
+                                false -> al_cons(nil, "Unsupported quoted literal in verified contract")
+                            end
                         end;
-                        false -> case (Hd =:= 'and') of
-                            true -> xan_vc_eval_and(Args, Env, St, Genv, ExpK);
-                            false -> case (Hd =:= 'or') of
-                                true -> xan_vc_eval_or(Args, Env, St, Genv, ExpK);
-                                false -> case ((Hd =:= '<') orelse
-                                    (Hd =:= '<=') orelse
-                                    (Hd =:= '>') orelse
-                                    (Hd =:= '>=') orelse
-                                    (Hd =:= '=') orelse
-                                    (Hd =:= 'fx<') orelse
-                                    (Hd =:= 'fx<=') orelse
-                                    (Hd =:= 'fx>') orelse
-                                    (Hd =:= 'fx>=') orelse
-                                    (Hd =:= 'fx=') orelse
-                                    (Hd =:= equal) orelse
-                                    (Hd =:= eq) orelse
-                                    (Hd =:= 'not') orelse
-                                    (Hd =:= null) orelse
-                                    (Hd =:= pairp) orelse
-                                    (Hd =:= fixnump) orelse
-                                    al_truthy(xan_type_pred_op_p(Hd))) of
-                                    true -> xan_let_ok(
-                                        (cr(xan_vc_eval_cond(Expr, Env, St, Genv)))(),
-                                        begin
-                                            Tbrs = xan_vc_sts_to_brs(al_car(cr), xan_st_true_id(), bool, nil),
-                                            Fbrs = xan_vc_sts_to_brs(al_cdr(cr), xan_st_false_id(), bool, nil),
-                                            al_cons(true, xan_append_fast(Tbrs, Fbrs))
-                                        end
-                                    );
-                                    false -> case ((Hd =:= '-') andalso (Alen =:= 1)) of
-                                        true -> xan_vc_eval(['-', 0, al_car(Args)], Env, St, Genv, ExpK);
-                                        false -> case (((Hd =:= '+') orelse (Hd =:= '*') orelse (Hd =:= '-')) andalso (Alen >= 2)) of
-                                            true -> case (Alen =:= 2) of
-                                                true -> xan_let_ok((ar(xan_vc_eval_args(Args, Env, St, Genv)))(), xan_vc_eval_arith_op(Hd, nil, ar, nil));
-                                                false ->
-                                                    xan_vc_eval(
-                                                        [Hd | al_cons([Hd, al_nth(0, Args), al_nth(1, Args)], al_cdr(al_cdr(Args)))],
-                                                        Env,
-                                                        St,
-                                                        Genv,
-                                                        ExpK
-                                                    )
-                                            end;
-                                            false -> case (((Hd =:= '/') orelse (Hd =:= mod)) andalso (Alen =:= 2)) of
-                                                true -> xan_let_ok((ar(xan_vc_eval_args(Args, Env, St, Genv)))(), xan_vc_eval_arith_op(Hd, nil, ar, nil));
-                                                false -> case (((Hd =:= 'fx+') orelse
-                                                        (Hd =:= 'fx-') orelse
-                                                        (Hd =:= 'fx*') orelse
-                                                        (Hd =:= 'fx/') orelse
-                                                        (Hd =:= fxmod) orelse
-                                                        (Hd =:= fxshl)) andalso
-                                                    (Alen =:= 2)) of
-                                                    true -> xan_let_ok((ar(xan_vc_eval_args(Args, Env, St, Genv)))(), xan_vc_eval_arith_op(Hd, true, ar, nil));
-                                                    false -> case ((Hd =:= 'if') andalso ((Alen =:= 2) orelse (Alen =:= 3))) of
-                                                        true -> xan_vc_eval_if(Args, Alen, Env, St, Genv, ExpK);
-                                                        false -> case (Hd =:= 'cond') of
-                                                            true -> xan_vc_eval_cond_clauses(Args, [al_cons(Env, St)], Genv, ExpK, nil);
-                                                            false -> case ((Hd =:= 'case') andalso (Alen >= 2)) of
-                                                                true -> xan_let_ok(
-                                                                    (ccr(xan_case_validate_clauses(al_cdr(Args), nil, nil)))(sr(xan_vc_eval(al_car(Args), Env, St, Genv, nil))),
-                                                                    xan_vc_eval_case_brs(al_cdr(Args), sr, Env, Genv, ExpK, nil)
-                                                                );
-                                                                false -> case ((Hd =:= match) andalso (Alen >= 2)) of
+                        false -> case (Hd =:= '__xa_vec_lit') of
+                            true -> case ((is_list(ExpK) andalso ExpK =/= []) andalso
+                                (al_car(ExpK) =:= vec) andalso
+                                al_truthy(xan_t18_ref_container_kind_p(ExpK))) of
+                                true -> xan_t18_eval_vec_lit_ref(St, Args, ExpK, Genv);
+                                false -> xan_vc_eval_vec_lit_typed(St, Args, ExpK)
+                            end;
+                            false -> case (Hd =:= 'and') of
+                                true -> xan_vc_eval_and(Args, Env, St, Genv, ExpK);
+                                false -> case (Hd =:= 'or') of
+                                    true -> xan_vc_eval_or(Args, Env, St, Genv, ExpK);
+                                    false -> case ((Hd =:= '<') orelse
+                                        (Hd =:= '<=') orelse
+                                        (Hd =:= '>') orelse
+                                        (Hd =:= '>=') orelse
+                                        (Hd =:= '=') orelse
+                                        (Hd =:= 'fx<') orelse
+                                        (Hd =:= 'fx<=') orelse
+                                        (Hd =:= 'fx>') orelse
+                                        (Hd =:= 'fx>=') orelse
+                                        (Hd =:= 'fx=') orelse
+                                        (Hd =:= equal) orelse
+                                        (Hd =:= eq) orelse
+                                        (Hd =:= 'not') orelse
+                                        (Hd =:= null) orelse
+                                        (Hd =:= pairp) orelse
+                                        (Hd =:= fixnump) orelse
+                                        al_truthy(xan_type_pred_op_p(Hd))) of
+                                        true -> xan_let_ok(
+                                            (cr(xan_vc_eval_cond(Expr, Env, St, Genv)))(),
+                                            begin
+                                                Tbrs = xan_vc_sts_to_brs(al_car(cr), xan_st_true_id(), bool, nil),
+                                                Fbrs = xan_vc_sts_to_brs(al_cdr(cr), xan_st_false_id(), bool, nil),
+                                                al_cons(true, xan_append_fast(Tbrs, Fbrs))
+                                            end
+                                        );
+                                        false -> case ((Hd =:= '-') andalso (Alen =:= 1)) of
+                                            true -> xan_vc_eval(['-', 0, al_car(Args)], Env, St, Genv, ExpK);
+                                            false -> case (((Hd =:= '+') orelse (Hd =:= '*') orelse (Hd =:= '-')) andalso (Alen >= 2)) of
+                                                true -> case (Alen =:= 2) of
+                                                    true -> xan_let_ok((ar(xan_vc_eval_args(Args, Env, St, Genv)))(), xan_vc_eval_arith_op(Hd, nil, ar, nil));
+                                                    false ->
+                                                        xan_vc_eval(
+                                                            [Hd | al_cons([Hd, al_nth(0, Args), al_nth(1, Args)], al_cdr(al_cdr(Args)))],
+                                                            Env,
+                                                            St,
+                                                            Genv,
+                                                            ExpK
+                                                        )
+                                                end;
+                                                false -> case (((Hd =:= '/') orelse (Hd =:= mod)) andalso (Alen =:= 2)) of
+                                                    true -> xan_let_ok((ar(xan_vc_eval_args(Args, Env, St, Genv)))(), xan_vc_eval_arith_op(Hd, nil, ar, nil));
+                                                    false -> case (((Hd =:= 'fx+') orelse
+                                                            (Hd =:= 'fx-') orelse
+                                                            (Hd =:= 'fx*') orelse
+                                                            (Hd =:= 'fx/') orelse
+                                                            (Hd =:= fxmod) orelse
+                                                            (Hd =:= fxshl)) andalso
+                                                        (Alen =:= 2)) of
+                                                        true -> xan_let_ok((ar(xan_vc_eval_args(Args, Env, St, Genv)))(), xan_vc_eval_arith_op(Hd, true, ar, nil));
+                                                        false -> case ((Hd =:= 'if') andalso ((Alen =:= 2) orelse (Alen =:= 3))) of
+                                                            true -> xan_vc_eval_if(Args, Alen, Env, St, Genv, ExpK);
+                                                            false -> case (Hd =:= 'cond') of
+                                                                true -> xan_vc_eval_cond_clauses(Args, [al_cons(Env, St)], Genv, ExpK, nil);
+                                                                false -> case ((Hd =:= 'case') andalso (Alen >= 2)) of
                                                                     true -> xan_let_ok(
-                                                                        (sr(xan_vc_eval(al_car(Args), Env, St, Genv, nil)))(),
-                                                                        xan_vc_eval_match_brs(al_cdr(Args), sr, Env, Genv, ExpK, nil)
+                                                                        (ccr(xan_case_validate_clauses(al_cdr(Args), nil, nil)))(sr(xan_vc_eval(al_car(Args), Env, St, Genv, nil))),
+                                                                        xan_vc_eval_case_brs(al_cdr(Args), sr, Env, Genv, ExpK, nil)
                                                                     );
-                                                                    false -> xan_vc_eval_app_b(Hd, Args, Alen, Expr, Env, St, Genv, ExpK)
+                                                                    false -> case ((Hd =:= match) andalso (Alen >= 2)) of
+                                                                        true -> xan_let_ok(
+                                                                            (sr(xan_vc_eval(al_car(Args), Env, St, Genv, nil)))(),
+                                                                            xan_vc_eval_match_brs(al_cdr(Args), sr, Env, Genv, ExpK, nil)
+                                                                        );
+                                                                        false -> xan_vc_eval_app_b(Hd, Args, Alen, Expr, Env, St, Genv, ExpK)
+                                                                    end
                                                                 end
                                                             end
                                                         end
@@ -2973,7 +2994,13 @@ xan_vc_eval_fn_call(Fname, Brs, Genv, ExpK, Acc) ->
                         (not al_truthy(xan_values_kind_p(FormalRetK)))),
                     ResK = xan_unwrap_single_val(xan_mark_poly_ret_kind(al_at(Sig, 10), RawRetK, al_at(Sig, 8))),
                     InContract = (xan_st_mode(St0) =:= off),
-                    OutK = case (al_truthy(InContract) andalso (not al_truthy(xan_values_kind_p(ResK)))) of
+                    BoolNtId = case maps:is_key(Fname, xan_ge_fnmap(Genv)) of
+                        true ->
+                            xan_vc_bool_nt_id_body_p(al_at(maps:get(Fname, xan_ge_fnmap(Genv), nil), 9));
+                        false -> nil
+                    end,
+                    OutK = case ((al_truthy(InContract) andalso (not al_truthy(xan_values_kind_p(ResK)))) orelse
+                        (al_truthy(BoolNtId) andalso (not al_truthy(xan_values_kind_p(ResK))))) of
                         true -> xan_utd_kind(ResK);
                         false -> ResK
                     end,
@@ -3249,7 +3276,7 @@ xan_vc_check_values_ret_ranges(Aids, Aks, Rks, GuardedRetP, St, Nm) ->
     end.
 
 %% Check return type, fix61 return bounds and ensures on every exit branch; rejects ensures on multi-value returns.
-xan_vc_check_ensures_on_brs(Brs, RetK, Ens, BaseEnv, Genv, Nm, VcAcc, CertAcc) ->
+xan_vc_check_ensures_on_brs(Brs, RetK, Ens, BaseEnv, Genv, Nm, AllowBoolId, VcAcc, CertAcc) ->
     case (Brs =:= nil orelse Brs =:= []) of
         true -> [true | al_cons(VcAcc, CertAcc)];
         false ->
@@ -3260,7 +3287,17 @@ xan_vc_check_ensures_on_brs(Brs, RetK, Ens, BaseEnv, Genv, Nm, VcAcc, CertAcc) -
             EffRet = xan_unwrap_single_val(RetK),
             GuardedRetP = (not al_truthy(xan_values_kind_p(RetK))),
             xan_let_ok(
-                (c_rr(xan_t18_check_container_ret(Rid, Rk, RetK, St, Genv, al_str(Nm))))(st_r(xan_vc_check_ret_value(Rid, al_cdr('c-rr'), RetK, GuardedRetP, al_car('c-rr'), al_str(Nm)))),
+                (c_rr(xan_t18_check_container_ret(Rid, Rk, RetK, St, Genv, al_str(Nm))))(st_r(
+                    xan_vc_check_ret_value_ex(
+                        Rid,
+                        al_cdr('c-rr'),
+                        RetK,
+                        GuardedRetP,
+                        AllowBoolId,
+                        al_car('c-rr'),
+                        al_str(Nm)
+                    )
+                )),
                 case (Ens =:= nil orelse Ens =:= []) of
                     true -> xan_vc_check_ensures_on_brs(
                         al_cdr(Brs),
@@ -3269,6 +3306,7 @@ xan_vc_check_ensures_on_brs(Brs, RetK, Ens, BaseEnv, Genv, Nm, VcAcc, CertAcc) -
                         BaseEnv,
                         Genv,
                         Nm,
+                        AllowBoolId,
                         al_wrap((VcAcc + al_at('st-r', 6))),
                         al_wrap((CertAcc + al_at('st-r', 7)))
                     );
@@ -3292,6 +3330,7 @@ xan_vc_check_ensures_on_brs(Brs, RetK, Ens, BaseEnv, Genv, Nm, VcAcc, CertAcc) -
                                 BaseEnv,
                                 Genv,
                                 Nm,
+                                AllowBoolId,
                                 al_wrap((VcAcc + al_at(sf, 6))),
                                 al_wrap((CertAcc + al_at(sf, 7)))
                             )
@@ -3430,7 +3469,19 @@ xan_vc_verify_defun_on_req_sts(D, Sig, ReqEsts, G0, GCt, Decs, Ens, RetK, VcAcc,
                         al_at(G0, 12)
                     ]),
                     xan_let_ok(
-                        (br(xan_vc_eval_progn(al_at(D, 9), Env0, 'st-m', G1, RetK)))(er(xan_vc_check_ensures_on_brs(br, RetK, Ens, Env0, GCt, Nm, 0, 0))),
+                        (br(xan_vc_eval_progn(al_at(D, 9), Env0, 'st-m', G1, RetK)))(er(
+                            xan_vc_check_ensures_on_brs(
+                                br,
+                                RetK,
+                                Ens,
+                                Env0,
+                                GCt,
+                                Nm,
+                                xan_vc_bool_nt_id_body_p(al_at(D, 9)),
+                                0,
+                                0
+                            )
+                        )),
                         xan_vc_verify_defun_on_req_sts(
                             D,
                             Sig,

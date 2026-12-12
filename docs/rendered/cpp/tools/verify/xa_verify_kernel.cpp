@@ -1337,7 +1337,11 @@ template <typename C> inline auto al_reverse(const C& xs) {
     (!al_is_int(t2)) ||
     (!(al_has(terms, t1))) ||
     (!(al_has(terms, t2))) ||
-    (!(al_equal(xan_term_kind(t1, terms), xan_term_kind(t2, terms))))) {
+    al_truthy([&]() -> AlVal {
+      const auto k1 = xan_term_kind(t1, terms);
+      const auto k2 = xan_term_kind(t2, terms);
+      return (!(al_equal(k1, k2) || (al_truthy(xan_int_k_p(k1)) && al_truthy(xan_int_k_p(k2)))));
+    }())) {
     return nullptr;
   } else {
     const auto tag = al_head(pf);

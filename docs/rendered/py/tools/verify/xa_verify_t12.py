@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 172 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 173 fns, 0 structs | 0 effectful]
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
     __slots__ = ("name",)
@@ -1110,16 +1110,49 @@ def xan_t12_pred_mentions_loop(stk, s):
         else:
             return xan_t12_pred_mentions_loop(rem, s)
 
-# Rewrite a refinement predicate's binder to the concrete subject, leaving quoted data untouched.
+# Rewrite a refinement predicate's binder to the concrete subject, leaving quoted data and shadowed `let`/`let*` scopes untouched.
 def xan_t12_subst_pred(p, binder, subj):
     if al_eq(p, binder):
         return subj
     elif (pairp(p) and al_truthy(xan_proper_list_p(p)) and al_eq(head(p), sym("quote"))):
         return p
+    elif (pairp(p) and
+        al_truthy(xan_proper_list_p(p)) and
+        (al_eq(head(p), sym("let")) or al_eq(head(p), sym("let*"))) and
+        (xan_proper_list_len(p) >= 3) and
+        al_truthy(xan_proper_list_p(head(tail(p))))):
+        is_star = al_eq(head(p), sym("let*"))
+        br = xan_t12_subst_let_binds(head(tail(p)), binder, subj, is_star, None, None)
+        return cons(
+            head(p),
+            cons(
+                head(br),
+                (
+                    tail(tail(p))
+                    if al_truthy(tail(br))
+                    else xan_t12_subst_pred_list(tail(tail(p)), binder, subj, None)
+                )
+            )
+        )
     elif pairp(p):
         return cons(xan_t12_subst_pred(head(p), binder, subj), xan_t12_subst_pred(tail(p), binder, subj))
     else:
         return p
+
+# Substitute `binder -> subj` across `let` / `let*` initializers while preserving binder names and stopping on `let*` shadowing.
+# local
+def xan_t12_subst_let_binds(bs, binder, subj, is_star, shad, acc):
+    if (bs is None):
+        return cons(reverse(acc), shad)
+    else:
+        b = head(bs)
+        nb = (
+            cons(head(b), cons(xan_t12_subst_pred(nth(1, b), binder, subj), tail(tail(b))))
+            if (pairp(b) and pairp(tail(b)) and (not (al_truthy(is_star) and al_truthy(shad))))
+            else b
+        )
+        bn = (head(b) if (pairp(b) and symbolp(head(b))) else (head(head(b)) if (pairp(b) and pairp(head(b)) and symbolp(head(head(b)))) else None))
+        return xan_t12_subst_let_binds(tail(bs), binder, subj, is_star, (shad if al_truthy(shad) else al_eq(bn, binder)), cons(nb, acc))
 
 # Instantiate every predicate of a refinement on a concrete subject. Substitution is capture-AVOIDING by
 # refusing to capture: when the subject name already occurs in the predicate the contract would silently change

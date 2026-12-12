@@ -4129,7 +4129,10 @@ function xanAuditExpr(expr, bnd, ctx, allowed, effects, dmap, smap, vmap, tctx) 
         null,
         ("Purity violation in " + ctx + ": ffi-callback is an opaque !ffi effect (static C callback address) and is not modeled in pure verification; annotate the function !ffi")
       );
-    } else if ((al_truthy(xanPureSpecialP(hd)) || al_truthy(xanPureBuiltinP(hd)) || allowed.has(hd))) {
+    } else if ((al_eq(hd, sym("__xan_nt_bool_id")) ||
+      al_truthy(xanPureSpecialP(hd)) ||
+      al_truthy(xanPureBuiltinP(hd)) ||
+      allowed.has(hd))) {
       return xanAuditExprList(tail(expr), bnd, ctx, allowed, effects, dmap, smap, vmap, tctx);
     } else {
       return cons(

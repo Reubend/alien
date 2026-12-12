@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 97 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 105 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_gtyp_absorb_opaque_deep/2, xa_gtyp_absorb_opaque_loop/4, xa_gtyp_tp_fmt_name/1, xa_gtyp_tp_root_name/1, xa_gtyp_nom_pid_p/2, xa_gtyp_with_pid_noms/2, xa_gtyp_pid_noms/2, xa_gtyp_pid_fix/2, xa_gtyp_pid_pass/4, xa_gtyp_nom_fn_p/2, xa_gtyp_with_fn_noms/2, xa_gtyp_fn_noms/2, xa_gtyp_fn_fix/2, xa_gtyp_fn_pass/4, xa_gtyp_any_fn_p/2, xa_gtyp_type_has_fn_loop/2, xa_gtyp_type_has_fn_p/2, xa_gtyp_nom_nt_p/2, xa_gtyp_with_nt_noms/2, xa_gtyp_nt_noms/2, xa_gtyp_nt_fix/3, xa_gtyp_nt_pass/5, xa_gtyp_any_nt_p/2, xa_gtyp_type_has_nt_loop/3, xa_gtyp_type_has_nt_p/3, xa_gtyp_tp_ref_kind/1, xa_gtyp_tp_derive_id/2, xa_gtyp_tp_elem/2, xa_gtyp_tp_derived/3, xa_gtyp_tp_scalar_ref_p/1, xa_gtyp_tp_poly_ref_p/1, xa_gtyp_tp_closed_join_p/1, xa_gtyp_tp_poly_view/3, xa_gtyp_join_fn/7, xa_gtyp_struct_tp_safe_loop/5, xa_gtyp_struct_tp_narrow_ok_p/3, xa_gtyp_tp_pred_kind/1, xa_gtyp_strict_pid_fix/5, xa_gtyp_any_typed_pid_p/2, xa_gtyp_deref_last_uv/2, xa_gtyp_push_or_compat_loop/4, xa_gtyp_push_or_pairs_loop/4, xa_gtyp_strict_pid_rebind_loop/4, xa_gtyp_strict_pid_or_erased_p/4, xa_gtyp_strict_pid_bare_erasure_loop/3, xa_gtyp_strict_pid_chk_erasure/5, xa_gtyp_has_inv_container_loop/2, xa_gtyp_has_inv_container_p/2, xa_gtyp_partition_inv_args/7, xa_gtyp_type_has_typed_pid_loop/2, xa_gtyp_type_has_bare_pid_loop/2, xa_gtyp_type_has_bare_pid_p/2, xa_gtyp_type_has_typed_pid_p/2, xa_gtyp_type_has_tp_loop/2, xa_gtyp_type_has_tp_p/2, xa_gtyp_strict_pid_merge2/5, xa_gtyp_bare_pid_p/1, xa_gtyp_pid_gradual_pair_p/2, xa_gtyp_pid_strict_join/2, xa_gtyp_eval_vecref_slot/9, xa_gtyp_append_join_strict/3, xa_gtyp_append_strict_elems/4, xa_gtyp_split_last/2, xa_gtyp_repeat_val/3, xa_gtyp_drop_n/2, xa_gtyp_eval_exprs/5, xa_gtyp_apply_peel_pairs/4, xa_gtyp_apply_args/6, xa_gtyp_apply_known_empty_p/5, xa_gtyp_eval_apply_like/6, xa_gtyp_strict_fold_acc_join/4, xa_gtyp_rec_val_type/3, xa_gtyp_merge_slot_closed/4, xa_gtyp_rec_merge_map/4, xa_gtyp_vecset_tuple_dyn/5, xa_gtyp_vecref_het_dyn/3, xa_gtyp_vecref_nom_dyn/5, xa_gtyp_any_tp_p/2, xa_gtyp_nom_struct_or_adt_p/1, xa_gtyp_close_or_join/3, xa_gtyp_adt_const_slot/6, xa_gtyp_hlist_elem/3, xa_gtyp_pair_spine/3, xa_gtyp_pair_nth_step/4, xa_gtyp_pair_elems/3, xa_gtyp_pair_nth/4, xa_gtyp_reverse_pair/3, xa_gtyp_seq_list_elem/3, xa_gtyp_eval_assoc_member/4, xa_gtyp_tuple_getor_dyn/6, xa_gtyp_xatry_ret/3, xa_gtyp_cont_at_12/5, xa_gtyp_hlist_car_res/4, xa_gtyp_hlist_cdr_keep_p/3, xa_gtrec_common_type_close/2, xa_gtrec_common_type_loop/3, xa_gtyp_vecset_het_arm/6]).
+-export([xa_gtyp_absorb_opaque_deep/2, xa_gtyp_absorb_opaque_loop/4, xa_gtyp_tp_fmt_name/1, xa_gtyp_tp_root_name/1, xa_gtyp_nom_pid_p/2, xa_gtyp_with_pid_noms/2, xa_gtyp_pid_noms/2, xa_gtyp_pid_fix/2, xa_gtyp_pid_pass/4, xa_gtyp_nom_fn_p/2, xa_gtyp_with_fn_noms/2, xa_gtyp_fn_noms/2, xa_gtyp_fn_fix/2, xa_gtyp_fn_pass/4, xa_gtyp_any_fn_p/2, xa_gtyp_type_has_fn_loop/2, xa_gtyp_type_has_fn_p/2, xa_gtyp_nom_nt_p/2, xa_gtyp_with_nt_noms/2, xa_gtyp_nt_noms/2, xa_gtyp_nt_fix/3, xa_gtyp_nt_pass/5, xa_gtyp_any_nt_p/2, xa_gtyp_type_has_nt_loop/3, xa_gtyp_type_has_nt_p/3, xa_gtyp_tp_ref_kind/1, xa_gtyp_tp_derive_id/2, xa_gtyp_tp_elem/2, xa_gtyp_tp_derived/3, xa_gtyp_tp_scalar_ref_p/1, xa_gtyp_tp_poly_ref_p/1, xa_gtyp_tp_closed_join_p/1, xa_gtyp_tp_poly_view/3, xa_gtyp_join_fn/7, xa_gtyp_struct_tp_safe_loop/5, xa_gtyp_struct_tp_narrow_ok_p/3, xa_gtyp_tp_pred_kind/1, xa_gtyp_strict_pid_fix/5, xa_gtyp_any_typed_pid_p/2, xa_gtyp_deref_last_uv/2, xa_gtyp_push_or_compat_loop/4, xa_gtyp_push_or_pairs_loop/4, xa_gtyp_strict_pid_rebind_loop/4, xa_gtyp_strict_pid_or_erased_p/4, xa_gtyp_strict_pid_bare_erasure_loop/3, xa_gtyp_strict_pid_chk_erasure/5, xa_gtyp_has_inv_container_loop/2, xa_gtyp_has_inv_container_p/2, xa_gtyp_partition_inv_args/7, xa_gtyp_type_has_typed_pid_loop/2, xa_gtyp_type_has_bare_pid_loop/2, xa_gtyp_type_has_bare_pid_p/2, xa_gtyp_type_has_typed_pid_p/2, xa_gtyp_type_has_tp_loop/2, xa_gtyp_type_has_tp_p/2, xa_gtyp_strict_pid_merge2/5, xa_gtyp_bare_pid_p/1, xa_gtyp_pid_gradual_pair_p/2, xa_gtyp_pid_strict_join/2, xa_gtyp_eval_vecref_slot/10, xa_gtyp_append_join_strict/3, xa_gtyp_append_strict_elems/4, xa_gtyp_split_last/2, xa_gtyp_repeat_val/3, xa_gtyp_drop_n/2, xa_gtyp_eval_exprs/5, xa_gtyp_apply_peel_pairs/4, xa_gtyp_apply_args/6, xa_gtyp_apply_known_empty_p/5, xa_gtyp_eval_apply_like/6, xa_gtyp_strict_fold_acc_join/4, xa_gtyp_rec_val_type/3, xa_gtyp_merge_slot_closed/4, xa_gtyp_rec_merge_map/4, xa_gtyp_vecset_tuple_dyn/5, xa_gtyp_vecref_het_dyn/3, xa_gtyp_vecref_nom_dyn/5, xa_gtyp_any_tp_p/2, xa_gtyp_nom_struct_or_adt_p/1, xa_gtyp_close_or_join/3, xa_gtyp_adt_const_slot/6, xa_gtyp_hlist_elem/3, xa_gtyp_pair_spine/3, xa_gtyp_pair_nth_step/4, xa_gtyp_pair_elems/3, xa_gtyp_pair_nth/4, xa_gtyp_reverse_pair/3, xa_gtyp_seq_list_elem/3, xa_gtyp_eval_assoc_member/4, xa_gtyp_tuple_getor_dyn/6, xa_gtyp_xatry_ret/3, xa_gtyp_cont_at_12/5, xa_gtyp_hlist_car_res/4, xa_gtyp_hlist_cdr_keep_p/3, xa_gtrec_common_type_close/2, xa_gtrec_common_type_loop/3, xa_gtyp_vecset_het_arm/6, xa_gtyp_eval_vecref_or/9, xa_gtyp_eval_vecref_or_loop/8, xa_gtyp_eval_vecset_or/6, xa_gtyp_eval_vecset_or_loop/7, xa_gtyp_eval_vecref_tuple/6, xa_gtyp_eval_vecset_tuple/7, xa_gtyp_quoted_struct_tag/1, xa_gtyp_narrow_struct_tag_env/5]).
 
 %% Binds every unbound unification variable inside expected type `t2` to a fresh unforgeable opaque rigid type
 %% `("tp" (nil . "#ap:<gid>"))` rather than gradual `any`, so a `--strict-types` `apply` mismatch on a rigid or
@@ -1601,7 +1601,7 @@ xa_gtyp_pid_strict_join(D1, D2) ->
 
 %% Resolve a literal slot read `(vec-ref|at target idx)` (`idx >= 1`) against struct/ADT metadata or match-narrowed
 %% variant field types, falling back to `xa-gtyp-eval-vecref-prim` for primitive containers.
-xa_gtyp_eval_vecref_slot(Hn, Arg0, Idx, T0, ArgVals, Env, St0, State, Dyn) ->
+xa_gtyp_eval_vecref_slot(Hn, Arg0, Idx, T0, ArgsOrig, ArgVals, Env, St0, State, Dyn) ->
     Dyn1 = xa_gtyp_chk_arg_pairs(Hn, [al_nth(1, ArgVals)], ["i64"], State, Dyn),
     Vhit = case (is_atom(Arg0) andalso (not al_null(al_cdr(Env)))) of
         true -> xa_avl_get(al_str(Arg0), al_cdr(Env));
@@ -1643,7 +1643,10 @@ end, Dyn1)
                         end
                     end
                 end;
-                false -> xa_gtyp_vecref_neg_chk(Hn, T0, Idx, State, xa_gtyp_eval_vecref_prim(T0, Dyn1))
+                false -> case al_truthy(xa_gtyp_or_p(T0)) of
+                    true -> xa_gtyp_eval_vecref_or(Hn, al_nth(1, T0), T0, Idx, ArgsOrig, ArgVals, Env, State, Dyn1);
+                    false -> xa_gtyp_vecref_neg_chk(Hn, T0, Idx, State, xa_gtyp_eval_vecref_prim(T0, Dyn1))
+                end
             end
         end
     end.
@@ -2665,6 +2668,202 @@ xa_gtyp_vecset_het_arm(Hn, T0, T1, Tval, State, Dyn) ->
             al_truthy(xa_gtyp_any_typed_pid_p(al_cons(Tval, Lits), Sub)))) of
         true -> xa_gtyp_vecset_tuple_dyn(T0, Lits, Tval, State, Dyn2);
         false -> al_cons(xa_gtyp_vecset_widen(T0, Tval, "vec", Sub), Dyn2)
+    end.
+
+%% Types `at`/`vec-ref` on a closed union by checking negative-obligation refusal first, then joining each member's element type.
+xa_gtyp_eval_vecref_or(Hn, Ms, T0, Idx, ArgsOrig, ArgVals, Env, State, Dyn) ->
+    _Nc = xa_gtyp_vecref_neg_chk(Hn, T0, Idx, State, al_cons(nil, Dyn)),
+    xa_gtyp_eval_vecref_or_loop(Hn, Ms, ArgsOrig, ArgVals, Env, State, Dyn, nil).
+
+%% Worker of `xa-gtyp-eval-vecref-or`.
+xa_gtyp_eval_vecref_or_loop(Hn, Ms, ArgsOrig, ArgVals, Env, State, Dyn, Acc) ->
+    case (Ms =:= nil orelse Ms =:= []) of
+        true -> xa_mty_join_all(lists:reverse(Acc), nil, Dyn);
+        false ->
+            R = xa_gtyp_eval_vecref(Hn, ArgsOrig, al_cons(al_car(Ms), al_cdr(ArgVals)), Env, State, Dyn),
+            xa_gtyp_eval_vecref_or_loop(
+                Hn,
+                al_cdr(Ms),
+                ArgsOrig,
+                ArgVals,
+                Env,
+                State,
+                al_cdr(R),
+                al_cons(al_car(R), Acc)
+            )
+    end.
+
+%% Types `vec-set`/`put` on a closed union by checking the index and value against every member and joining the results.
+xa_gtyp_eval_vecset_or(Hn, Ms, ArgsOrig, ArgVals, State, Dyn) ->
+    xa_gtyp_eval_vecset_or_loop(Hn, Ms, ArgsOrig, ArgVals, State, Dyn, nil).
+
+%% Worker of `xa-gtyp-eval-vecset-or`.
+xa_gtyp_eval_vecset_or_loop(Hn, Ms, ArgsOrig, ArgVals, State, Dyn, Acc) ->
+    case (Ms =:= nil orelse Ms =:= []) of
+        true -> xa_mty_join_all(lists:reverse(Acc), nil, Dyn);
+        false ->
+            R = xa_gtyp_eval_vecset(Hn, ArgsOrig, al_cons(al_car(Ms), al_cdr(ArgVals)), State, Dyn),
+            xa_gtyp_eval_vecset_or_loop(
+                Hn,
+                al_cdr(Ms),
+                ArgsOrig,
+                ArgVals,
+                State,
+                al_cdr(R),
+                al_cons(al_car(R), Acc)
+            )
+    end.
+
+%% Types `at`/`vec-ref` on a tuple `("g" "tuple" ts)` with constant-index bounds checking or dynamic slot join.
+xa_gtyp_eval_vecref_tuple(Hn, Idx, Ts, ArgVals, State, Dyn) ->
+    Dyn1 = xa_gtyp_chk_arg_pairs(Hn, [al_nth(1, ArgVals)], ["i64"], State, Dyn),
+    N = xa_list_len(Ts),
+    case (is_number(Idx) andalso (not is_float(Idx))) of
+        true ->
+            Ridx = case (Idx < 0) of
+                true -> (N + Idx);
+                false -> Idx
+            end,
+            case ((Ridx < 0) orelse (Ridx >= N)) of
+                true -> error(("Type error in " ++ (al_at(State, 0) ++ (": tuple index " ++ (al_str(Idx) ++ (" out of bounds for " ++ (al_str(N) ++ "-tuple")))))));
+                false -> al_cons(xa_gtyp_resolve_eval(al_nth(Ridx, Ts), al_car(Dyn1), nil), Dyn1)
+            end;
+        false ->
+            Jr = xa_gtyp_join_list(Ts, Dyn1, al_at(State, 10)),
+            case ((al_car(Jr) =:= "__het__") andalso
+                (al_truthy(al_at(State, 10)) orelse
+                    al_truthy(xa_gtyp_type_has_eff_p(Ts)) orelse
+                    al_truthy(xa_gtyp_any_neg_p(Ts, al_car(al_cdr(Jr)))) orelse
+                    al_truthy(xa_gtyp_any_typed_pid_p(Ts, al_car(al_cdr(Jr)))))) of
+                true -> al_cons(xa_gtyp_mk_or(xa_gtyp_resolve_list(Ts, al_car(al_cdr(Jr)), nil)), al_cdr(Jr));
+                false ->
+                    al_cons(case (al_car(Jr) =:= "__het__") of
+    true -> xa_gtyp_mk_ja(xa_gtyp_resolve_list(Ts, al_car(al_cdr(Jr)), nil));
+    false -> al_car(Jr)
+end, al_cdr(Jr))
+            end
+    end.
+
+%% Types `vec-set`/`put` on a tuple `t0 = ("g" "tuple" ts)` with constant-index bounds checking or dynamic slot update.
+xa_gtyp_eval_vecset_tuple(Hn, T0, Idx, T1, Tval, State, Dyn) ->
+    Dyn1 = xa_gtyp_chk_arg_pairs(Hn, [T1], ["i64"], State, Dyn),
+    Ts = al_nth(2, T0),
+    N = xa_list_len(Ts),
+    case (is_number(Idx) andalso (not is_float(Idx))) of
+        true ->
+            Ridx = case (Idx < 0) of
+                true -> (N + Idx);
+                false -> Idx
+            end,
+            case ((Ridx < 0) orelse (Ridx >= N)) of
+                true -> error(("Type error in " ++ (al_at(State, 0) ++ (": tuple index " ++ (al_str(Idx) ++ (" out of bounds for " ++ (al_str(N) ++ "-tuple")))))));
+                false ->
+                    Dyn2 = xa_gtyp_chk_arg_pairs(
+                        Hn,
+                        [Tval],
+                        [xa_gtyp_bot_exp(Tval, al_nth(Ridx, Ts), al_car(Dyn1))],
+                        State,
+                        Dyn1
+                    ),
+                    al_cons(xa_gtyp_resolve_eval(
+    ["g", "tuple", xa_gtyp_bot_keep_slots(Ts, Tval, Ridx, 0, al_car(Dyn2), nil)],
+    al_car(Dyn2),
+    nil
+), Dyn2)
+            end;
+        false ->
+            Fr = xa_gtyp_fits_all_slots(Ts, Tval, Dyn1),
+            case al_truthy(al_car(Fr)) of
+                true ->
+                    al_cons(xa_gtyp_resolve_eval(
+    ["g", "tuple", xa_gtyp_bot_keep_slots(Ts, Tval, nil, 0, al_car(al_cdr(Fr)), nil)],
+    al_car(al_cdr(Fr)),
+    nil
+), al_cdr(Fr));
+                false -> xa_gtyp_vecset_tuple_dyn(T0, Ts, Tval, State, Dyn1)
+            end
+    end.
+
+%% Extracts the lowercase struct name from `(quote __struct_<name>)`, or nil.
+xa_gtyp_quoted_struct_tag(Q) ->
+    case ((is_list(Q) andalso Q =/= []) andalso
+        (al_car(Q) =:= quote) andalso
+        al_pairp(al_cdr(Q)) andalso
+        al_null(al_cdr(al_cdr(Q))) andalso
+        is_atom(al_nth(1, Q))) of
+        true ->
+            Qs = string:lowercase(al_str(al_nth(1, Q))),
+            case ((al_len(Qs) >= 10) andalso (al_sub(Qs, 0, 9) =:= "__struct_")) of
+                true -> al_sub(Qs, 9, al_len(Qs));
+                false -> nil
+            end;
+        false -> nil
+    end.
+
+%% Narrows a closed-union local in `env` on an unshadowed boxed-struct tag test `(eq (vec-ref v 0) '__struct_<base>)`,
+%% dropping vector/tuple union members whose slot-0 element type cannot hold a symbol tag (`xa-mty-vec-sym-p`).
+xa_gtyp_narrow_struct_tag_env(C, Mset, Env, State, Dyn) ->
+    case ((is_list(C) andalso C =/= []) andalso
+        is_atom(al_car(C)) andalso
+        (xa_list_len(al_cdr(C)) =:= 2) andalso
+        al_truthy(begin
+            Rhn = al_str(al_car(C)),
+            case (xa_bi_name(Rhn) =:= "eq") of
+                true ->
+                    xa_gtyp_unshadowed_bi_p(Rhn, Env, State);
+                false -> nil
+            end
+        end)) of
+        true ->
+            A = al_nth(1, C),
+            B = al_nth(2, C),
+            Pr = case ((is_list(A) andalso A =/= []) andalso
+                is_atom(al_car(A)) andalso
+                (xa_bi_name(al_str(al_car(A))) =:= "vec-ref") andalso
+                al_truthy(xa_gtyp_unshadowed_bi_p(al_str(al_car(A)), Env, State)) andalso
+                (xa_list_len(al_cdr(A)) =:= 2) andalso
+                is_atom(al_nth(1, A)) andalso
+                (al_nth(2, A) =:= 0)) of
+                true -> Sn = xa_gtyp_quoted_struct_tag(B),
+                case (Sn =:= nil orelse Sn =:= []) of
+                    true -> nil;
+                    false -> al_cons(al_str(al_nth(1, A)), Sn)
+                end;
+                false -> case ((is_list(B) andalso B =/= []) andalso
+                    is_atom(al_car(B)) andalso
+                    (xa_bi_name(al_str(al_car(B))) =:= "vec-ref") andalso
+                    al_truthy(xa_gtyp_unshadowed_bi_p(al_str(al_car(B)), Env, State)) andalso
+                    (xa_list_len(al_cdr(B)) =:= 2) andalso
+                    is_atom(al_nth(1, B)) andalso
+                    (al_nth(2, B) =:= 0)) of
+                    true -> Sn_1 = xa_gtyp_quoted_struct_tag(A),
+                    case (Sn_1 =:= nil orelse Sn_1 =:= []) of
+                        true -> nil;
+                        false -> al_cons(al_str(al_nth(1, B)), Sn_1)
+                    end;
+                    false -> nil
+                end
+            end,
+            case ((Pr =:= nil orelse Pr =:= []) orelse al_truthy(xa_sb_has_p(al_car(Pr), Mset))) of
+                true -> Env;
+                false ->
+                    Hit = xa_avl_get(al_car(Pr), al_car(Env)),
+                    case (Hit =:= nil orelse Hit =:= []) of
+                        true -> Env;
+                        false ->
+                            Cur = xa_gtyp_deref_raw(al_cdr(Hit), al_car(Dyn)),
+                            case al_null(xa_gtyp_or_p(Cur)) of
+                                true -> Env;
+                                false ->
+                                    Sres = xa_gtyp_narrow_struct_type(al_cdr(Pr), Cur, true, true, true, al_car(Dyn), al_at(State, 3)),
+                                    case (Sres =:= nil orelse Sres =:= []) of
+                                        true -> Env;
+                                        false -> xa_gtyp_env_put(al_car(Pr), al_cdr(Sres), Env)
+                                    end
+                            end
+                    end
+            end;
+        false -> Env
     end.
 
 %% Alien semantics helpers

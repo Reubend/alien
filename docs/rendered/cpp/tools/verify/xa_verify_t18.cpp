@@ -369,21 +369,6 @@ template <typename X, typename C> inline bool al_member(const X& x, const C& xs)
     return false;
   } else { (void)x; (void)xs; return false; }
 }
-template <typename C> inline int64_t al_len(const C& c) {
-  using D = std::decay_t<C>;
-  if constexpr (requires { c.size(); }) return static_cast<int64_t>(c.size());
-  else if constexpr (requires { c.is_str(); requires std::is_same_v<std::decay_t<decltype(c.sv)>, std::string>; }) {
-    if (c.is_str()) return static_cast<int64_t>(c.sv.size());
-    if (const auto* vp = c.template try_as<std::vector<D>>()) return static_cast<int64_t>(vp->size());
-    if (const auto* mp = c.template try_as<std::unordered_map<D, D>>()) return static_cast<int64_t>(mp->size());
-    return 0;
-  }
-  else if constexpr (requires { c.has_value(); *c; }) return c.has_value() ? al_len(*c) : int64_t{0};
-  else if constexpr (requires { std::tuple_size<D>::value; }) { (void)c; return static_cast<int64_t>(std::tuple_size_v<D>); }
-  else if constexpr (std::is_array_v<std::remove_reference_t<C>> && std::is_same_v<std::remove_cv_t<std::remove_extent_t<std::remove_reference_t<C>>>, char>) return static_cast<int64_t>(std::string_view(c).size());
-  else if constexpr (std::is_same_v<D, const char*> || std::is_same_v<D, char*>) return c ? static_cast<int64_t>(std::string_view(c).size()) : 0;
-  else { (void)c; return 0; }
-}
 template <typename... Args> inline std::string al_cat(const Args&... args) {
   std::string out;
   (out.append(al_str(args)), ...);
@@ -708,17 +693,13 @@ inline std::string al_string_downcase(std::string s) {
 [[nodiscard]] AlVal xan_t18_known_elem_kind(auto eid, auto fallback_k, auto st) {
   if (al_truthy(xan_t12_ev_utd_arg_p(eid, st))) {
     return xan_utd_kind(fallback_k);
-  } else if (al_has(al_at_c<1>(st), eid)) {
-    const auto d = al_get(al_at_c<1>(st), eid);
-    if (al_len(d) >= int64_t{4}) {
-      return al_at_c<3>(d);
-    } else if (al_len(d) >= int64_t{3}) {
-      return al_at_c<2>(d);
-    } else {
-      return fallback_k;
-    }
   } else {
-    return fallback_k;
+    const auto tk = xan_term_kind(eid, al_at_c<1>(st));
+    if (al_is_null(tk)) {
+      return fallback_k;
+    } else {
+      return tk;
+    }
   }
 }
 

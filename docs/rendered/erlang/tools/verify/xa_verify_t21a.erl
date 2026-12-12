@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 46 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 47 fns, 0 structs | 0 effectful]
 -module(alien_mod).
 -export([xan_t21a_present_p/2, xan_t21a_nom_pred_target/3, xan_t21a_eval_nom_pred/6, xan_t21a_desugar/1, xan_t21a_nominal_scalars/1]).
 
@@ -382,7 +382,17 @@ xan_t21a_parse_decl(F) ->
                     Inner = al_car(al_cdr(al_car(al_cdr(Cfld)))),
                     case (xan_proper_list_len(Cfld) =:= 2) of
                         true -> Inner;
-                        false -> [Inner | al_cons('nt-b', xan_t12_subst_pred_list(al_cdr(al_cdr(Cfld)), al_car(Cfld), 'nt-b', nil))]
+                        false ->
+                            Rr = xan_t12_refine_facts(
+                                al_vec([al_car(Cfld), al_cdr(al_cdr(Cfld))]),
+                                'nt-b',
+                                ("newtype " ++ al_str(Hdr)),
+                                nil
+                            ),
+                            [Inner | al_cons('nt-b', case al_truthy(al_car(Rr)) of
+    true -> al_cdr(Rr);
+    false -> xan_t12_subst_pred_list(al_cdr(al_cdr(Cfld)), al_car(Cfld), 'nt-b', nil)
+end)]
                     end;
                 false -> al_nth(2, F)
             end,
@@ -473,59 +483,60 @@ xan_t21a_pred_expr(Rb, Vsym, TpSet, Sdmap, Amap, Depth) ->
                 true -> S = string:lowercase(al_str(Rb)),
                 case (maps:is_key(S, TpSet) orelse (S =:= "any") orelse (S =:= "val")) of
                     true -> al_cons(true, true);
-                    false -> case ((S =:= "i64") orelse (S =:= "fixnum") orelse (S =:= "int") orelse (S =:= "integer")) of
-                        true -> [true | [numberp, Vsym]];
-                        false -> case ((S =:= "f64") orelse (S =:= "float")) of
-                            true -> [true | [f64p, Vsym]];
-                            false -> case ((S =:= "num") orelse (S =:= "number")) of
-                                true -> [true | ['or', [numberp, Vsym], [f64p, Vsym]]];
-                                false -> case ((S =:= "str") orelse (S =:= "string")) of
-                                    true -> [true | [stringp, Vsym]];
-                                    false -> case ((S =:= "sym") orelse (S =:= "symbol")) of
-                                        true -> [true | [symbolp, Vsym]];
-                                        false -> case ((S =:= "bool") orelse (S =:= "boolean")) of
-                                            true -> [true | ['or', [null, Vsym], ['and', [symbolp, Vsym], [eq, Vsym, true]]]];
-                                            false -> case ((S =:= "null") orelse (S =:= "nil")) of
-                                                true -> [true | [null, Vsym]];
+                    false -> case ((S =:= "i64") orelse (S =:= "fixnum")) of
+                        true -> [true | [fixnump, Vsym]];
+                        false -> case ((S =:= "int") orelse (S =:= "integer")) of
+                            true -> [true | [numberp, Vsym]];
+                            false -> case ((S =:= "f64") orelse (S =:= "float")) of
+                                true -> [true | [f64p, Vsym]];
+                                false -> case ((S =:= "num") orelse (S =:= "number")) of
+                                    true -> [true | ['or', [numberp, Vsym], [f64p, Vsym]]];
+                                    false -> case ((S =:= "str") orelse (S =:= "string")) of
+                                        true -> [true | [stringp, Vsym]];
+                                        false -> case ((S =:= "sym") orelse (S =:= "symbol")) of
+                                            true -> [true | [symbolp, Vsym]];
+                                            false -> case ((S =:= "bool") orelse
+                                                (S =:= "boolean") orelse
+                                                (S =:= "null") orelse
+                                                (S =:= "nil") orelse
+                                                (S =:= "pvec")) of
+                                                true -> al_cons(true, true);
                                                 false -> case (S =:= "pair") of
                                                     true -> [true | [pairp, Vsym]];
                                                     false -> case (S =:= "list") of
                                                         true -> [true | ['or', [null, Vsym], [pairp, Vsym]]];
                                                         false -> case ((S =:= "vec") orelse (S =:= "vector")) of
                                                             true -> [true | [vecp, Vsym]];
-                                                            false -> case (S =:= "pvec") of
-                                                                true -> [true | [pvecp, Vsym]];
-                                                                false -> case (S =:= "map") of
-                                                                    true -> [true | [mapp, Vsym]];
-                                                                    false -> case ((S =:= "fn") orelse (S =:= "function")) of
-                                                                        true -> [true | [functionp, Vsym]];
-                                                                        false -> case (S =:= "pid") of
-                                                                            true -> [true | [pidp, Vsym]];
-                                                                            false -> case (S =:= "slice") of
-                                                                                true -> [true | [slicep, Vsym]];
-                                                                                false -> case (S =:= "i64-vec") of
-                                                                                    true -> [true | ['i64-vecp', Vsym]];
-                                                                                    false -> case (S =:= "i32-vec") of
-                                                                                        true -> [true | ['i32-vecp', Vsym]];
-                                                                                        false -> case (S =:= "u8-vec") of
-                                                                                            true -> [true | ['u8-vecp', Vsym]];
-                                                                                            false -> case (S =:= "f32-vec") of
-                                                                                                true -> [true | ['f32-vecp', Vsym]];
-                                                                                                false -> case (S =:= "f64-vec") of
-                                                                                                    true -> [true | ['f64-vecp', Vsym]];
-                                                                                                    false -> case maps:is_key(S, Sdmap) of
-                                                                                                        true -> [true | [al_sym((al_str(maps:get(S, Sdmap, nil)) ++ "-p")), Vsym]];
-                                                                                                        false -> case maps:is_key(S, Amap) of
-                                                                                                            true -> xan_t21a_pred_expr(
-                                                                                                                xan_t21a_unrefine(maps:get(S, Amap, nil)),
-                                                                                                                Vsym,
-                                                                                                                TpSet,
-                                                                                                                Sdmap,
-                                                                                                                Amap,
-                                                                                                                al_wrap((Depth - 1))
-                                                                                                            );
-                                                                                                            false -> al_cons(nil, ("Unmodelled newtype predicate for base type " ++ al_str(Rb)))
-                                                                                                        end
+                                                            false -> case (S =:= "map") of
+                                                                true -> [true | [mapp, Vsym]];
+                                                                false -> case ((S =:= "fn") orelse (S =:= "function")) of
+                                                                    true -> [true | [functionp, Vsym]];
+                                                                    false -> case (S =:= "pid") of
+                                                                        true -> [true | [pidp, Vsym]];
+                                                                        false -> case (S =:= "slice") of
+                                                                            true -> [true | [slicep, Vsym]];
+                                                                            false -> case (S =:= "i64-vec") of
+                                                                                true -> [true | ['i64-vecp', Vsym]];
+                                                                                false -> case (S =:= "i32-vec") of
+                                                                                    true -> [true | ['i32-vecp', Vsym]];
+                                                                                    false -> case (S =:= "u8-vec") of
+                                                                                        true -> [true | ['u8-vecp', Vsym]];
+                                                                                        false -> case (S =:= "f32-vec") of
+                                                                                            true -> [true | ['f32-vecp', Vsym]];
+                                                                                            false -> case (S =:= "f64-vec") of
+                                                                                                true -> [true | ['f64-vecp', Vsym]];
+                                                                                                false -> case maps:is_key(S, Sdmap) of
+                                                                                                    true -> [true | [al_sym((al_str(maps:get(S, Sdmap, nil)) ++ "-p")), Vsym]];
+                                                                                                    false -> case maps:is_key(S, Amap) of
+                                                                                                        true -> xan_t21a_pred_expr(
+                                                                                                            xan_t21a_unrefine(maps:get(S, Amap, nil)),
+                                                                                                            Vsym,
+                                                                                                            TpSet,
+                                                                                                            Sdmap,
+                                                                                                            Amap,
+                                                                                                            al_wrap((Depth - 1))
+                                                                                                        );
+                                                                                                        false -> al_cons(nil, ("Unmodelled newtype predicate for base type " ++ al_str(Rb)))
                                                                                                     end
                                                                                                 end
                                                                                             end
@@ -553,58 +564,49 @@ xan_t21a_pred_expr(Rb, Vsym, TpSet, Sdmap, Amap, Depth) ->
                     is_atom(al_car(Rb)) andalso
                     (not al_null(al_car(Rb)))) of
                     true -> H = string:lowercase(al_str(al_car(Rb))),
-                    case ((H =:= "?") andalso (xan_proper_list_len(Rb) =:= 2)) of
-                        true -> xan_let_ok(
-                            (ip(xan_t21a_pred_expr(al_car(al_cdr(Rb)), Vsym, TpSet, Sdmap, Amap, al_wrap((Depth - 1)))))(),
-                            [true | ['or', [null, Vsym], ip]]
-                        );
-                        false -> case ((H =:= "or") andalso (xan_proper_list_len(Rb) >= 2)) of
-                            true -> xan_let_ok(
-                                (ps(xan_t21a_pred_or(al_cdr(Rb), Vsym, TpSet, Sdmap, Amap, al_wrap((Depth - 1)), nil)))(),
-                                [true | al_cons('or', ps)]
-                            );
-                            false -> case ((H =:= "vec") orelse (H =:= "vector") orelse (H =:= "tuple")) of
-                                true -> [true | [vecp, Vsym]];
-                                false -> case (H =:= "pvec") of
-                                    true -> [true | [pvecp, Vsym]];
-                                    false -> case (H =:= "list") of
-                                        true -> [true | ['or', [null, Vsym], [pairp, Vsym]]];
-                                        false -> case (H =:= "pair") of
-                                            true -> [true | [pairp, Vsym]];
-                                            false -> case ((H =:= "map") orelse (H =:= "record")) of
-                                                true -> [true | [mapp, Vsym]];
-                                                false -> case ((H =:= "fn") orelse (H =:= "function")) of
-                                                    true -> [true | [functionp, Vsym]];
-                                                    false -> case (H =:= "pid") of
-                                                        true -> [true | [pidp, Vsym]];
-                                                        false -> case (H =:= "i64-vec") of
-                                                            true -> [true | ['i64-vecp', Vsym]];
-                                                            false -> case (H =:= "i32-vec") of
-                                                                true -> [true | ['i32-vecp', Vsym]];
-                                                                false -> case (H =:= "u8-vec") of
-                                                                    true -> [true | ['u8-vecp', Vsym]];
-                                                                    false -> case (H =:= "f32-vec") of
-                                                                        true -> [true | ['f32-vecp', Vsym]];
-                                                                        false -> case (H =:= "f64-vec") of
-                                                                            true -> [true | ['f64-vecp', Vsym]];
-                                                                            false -> case maps:is_key(H, Sdmap) of
-                                                                                true -> [true | [al_sym((al_str(maps:get(H, Sdmap, nil)) ++ "-p")), Vsym]];
-                                                                                false -> case maps:is_key(H, Amap) of
-                                                                                    true -> xan_t21a_pred_expr(
-                                                                                        xan_t21a_unrefine(maps:get(H, Amap, nil)),
-                                                                                        Vsym,
-                                                                                        TpSet,
-                                                                                        Sdmap,
-                                                                                        Amap,
-                                                                                        al_wrap((Depth - 1))
-                                                                                    );
-                                                                                    false -> al_cons(nil, ("Unmodelled newtype predicate for base type " ++ al_str(Rb)))
-                                                                                end
-                                                                            end
-                                                                        end
-                                                                    end
-                                                                end
-                                                            end
+                    N = xan_proper_list_len(Rb),
+                    case ((H =:= "?") orelse
+                        (H =:= "or") orelse
+                        (H =:= "record") orelse
+                        (H =:= "tuple") orelse
+                        (H =:= "pvec")) of
+                        true -> al_cons(true, true);
+                        false -> case ((H =:= "vec") orelse (H =:= "vector")) of
+                            true -> case (N =:= 3) of
+                                true -> al_cons(true, true);
+                                false -> [true | [vecp, Vsym]]
+                            end;
+                            false -> case (H =:= "list") of
+                                true -> [true | ['or', [null, Vsym], [pairp, Vsym]]];
+                                false -> case (H =:= "pair") of
+                                    true -> [true | [pairp, Vsym]];
+                                    false -> case (H =:= "map") of
+                                        true -> [true | [mapp, Vsym]];
+                                        false -> case ((H =:= "fn") orelse (H =:= "function")) of
+                                            true -> [true | [functionp, Vsym]];
+                                            false -> case (H =:= "pid") of
+                                                true -> [true | [pidp, Vsym]];
+                                                false -> case ((H =:= "i64-vec") orelse
+                                                    (H =:= "i32-vec") orelse
+                                                    (H =:= "u8-vec") orelse
+                                                    (H =:= "f32-vec") orelse
+                                                    (H =:= "f64-vec")) of
+                                                    true -> case (N =:= 2) of
+                                                        true -> al_cons(true, true);
+                                                        false -> [true | [al_sym((H ++ "p")), Vsym]]
+                                                    end;
+                                                    false -> case maps:is_key(H, Sdmap) of
+                                                        true -> [true | [al_sym((al_str(maps:get(H, Sdmap, nil)) ++ "-p")), Vsym]];
+                                                        false -> case maps:is_key(H, Amap) of
+                                                            true -> xan_t21a_pred_expr(
+                                                                xan_t21a_unrefine(maps:get(H, Amap, nil)),
+                                                                Vsym,
+                                                                TpSet,
+                                                                Sdmap,
+                                                                Amap,
+                                                                al_wrap((Depth - 1))
+                                                            );
+                                                            false -> al_cons(nil, ("Unmodelled newtype predicate for base type " ++ al_str(Rb)))
                                                         end
                                                     end
                                                 end
@@ -619,19 +621,6 @@ xan_t21a_pred_expr(Rb, Vsym, TpSet, Sdmap, Amap, Depth) ->
                 end
             end
         end
-    end.
-
-%% Maps `xan-t21a-pred-expr` across arms of an `(or ...)` base type, failing closed on any unmodelled arm.
-% local
-% -spec xan_t21a_pred_or(any(), any(), any(), any(), any(), integer(), any()) -> xan_respair().
-xan_t21a_pred_or(Arms, Vsym, TpSet, Sdmap, Amap, Depth, Acc) ->
-    case (Arms =:= nil orelse Arms =:= []) of
-        true -> al_cons(true, lists:reverse(Acc));
-        false ->
-            xan_let_ok(
-                (p(xan_t21a_pred_expr(al_car(Arms), Vsym, TpSet, Sdmap, Amap, Depth)))(),
-                xan_t21a_pred_or(al_cdr(Arms), Vsym, TpSet, Sdmap, Amap, Depth, al_cons(p, Acc))
-            )
     end.
 
 %% Recognizes a declared struct predicate `<S>-p` or ADT predicate `<D>-p`, returning `(cons 'struct S)` / `(cons 'data D)` or nil.
@@ -862,53 +851,66 @@ xan_t21a_synth_one(D, Rb, Sdmap, Amap) ->
     NewS = xan_t21a_fresh_sym("nt-new", 0, al_put(Avoid0, al_str(SelfS), true)),
     ValS = xan_t21a_fresh_sym("nt-v", 0, Avoid0),
     TpSet = xan_t21a_sym_set(Tparams, #{}),
-    MkReqs = case al_truthy(IsRef) of
-        true -> xan_t21a_req_clauses(xan_t12_subst_pred_list(RefPs, RefB, Fld, nil), nil);
-        false -> nil
-    end,
-    WiReqs = case al_truthy(IsRef) of
-        true -> xan_t21a_req_clauses(xan_t12_subst_pred_list(RefPs, RefB, NewS, nil), nil);
-        false -> nil
-    end,
-    MkBody = case (is_atom(Rb) andalso
-        ((string:lowercase(al_str(Rb)) =:= "bool") orelse (string:lowercase(al_str(Rb)) =:= "boolean"))) of
-        true -> ['if', Fld, true, nil];
+    IsBoolB = xan_t21a_bool_base_p(Rb),
+    MkBody = case al_truthy(IsBoolB) of
+        true -> ['__xan_nt_bool_id', Fld];
         false -> Fld
     end,
-    AccBody = case (is_atom(Rb) andalso
-        ((string:lowercase(al_str(Rb)) =:= "bool") orelse (string:lowercase(al_str(Rb)) =:= "boolean"))) of
-        true -> ['if', SelfS, true, nil];
+    AccBody = case al_truthy(IsBoolB) of
+        true -> ['__xan_nt_bool_id', SelfS];
         false -> SelfS
     end,
-    WithBody = case (is_atom(Rb) andalso
-        ((string:lowercase(al_str(Rb)) =:= "bool") orelse (string:lowercase(al_str(Rb)) =:= "boolean"))) of
-        true -> ['if', NewS, true, nil];
+    WithBody = case al_truthy(IsBoolB) of
+        true -> ['__xan_nt_bool_id', NewS];
         false -> NewS
     end,
     TypeForm = [type, Hdr, Base],
-    MkForm = [def | [xan_t21a_def_hdr(al_sym(("make-" ++ Nlow)), UsedTps) | [[[Fld, BaseUnr]] | ['->' | al_cons(NtTy, xan_append_fast(MkReqs, [MkBody]))]]]],
-    AccForm = [
-        def,
-        xan_t21a_def_hdr(al_sym((Nlow ++ "-" ++ Flow)), UsedTps),
-        [[SelfS, NtTy]],
-        '->',
-        BaseUnr,
-        AccBody
-    ],
-    WithForm = [def | [xan_t21a_def_hdr(al_sym((Nlow ++ "-with-" ++ Flow)), UsedTps) | [[[SelfS, NtTy], [NewS, BaseUnr]] | ['->' | al_cons(NtTy, xan_append_fast(WiReqs, [WithBody]))]]]],
     IsAff = xan_t21a_direct_affine_p(Rb),
     PTvar = xan_t21a_fresh_sym("nt-t", 0, al_put(Avoid0, al_str(ValS), true)),
-    case al_truthy(IsAff) of
-        true -> [true | [TypeForm, MkForm, AccForm, WithForm]];
-        false ->
-            xan_let_ok(
-                (pexpr(xan_t21a_pred_expr(Rb, ValS, TpSet, Sdmap, Amap, 32)))(),
-                begin
-                    PredForm = [def, [al_sym((Nlow ++ "-p")), PTvar], [[ValS, PTvar]], '->', bool, pexpr],
-                    [true | [TypeForm, MkForm, AccForm, WithForm, PredForm]]
-                end
-            )
-    end.
+    xan_let_ok(
+        (mk_ps(
+            case al_truthy(IsRef) of
+                true -> xan_t12_refine_facts(al_vec([RefB, RefPs]), Fld, ("newtype " ++ Nlow), nil);
+                false -> [true]
+            end
+        ))(wi_ps(
+            case al_truthy(IsRef) of
+                true -> xan_t12_refine_facts(al_vec([RefB, RefPs]), NewS, ("newtype " ++ Nlow), nil);
+                false -> [true]
+            end
+        )),
+        begin
+            MkReqs = case al_truthy(IsRef) of
+                true -> xan_t21a_req_clauses('mk-ps', nil);
+                false -> nil
+            end,
+            WiReqs = case al_truthy(IsRef) of
+                true -> xan_t21a_req_clauses('wi-ps', nil);
+                false -> nil
+            end,
+            MkForm = [def | [xan_t21a_def_hdr(al_sym(("make-" ++ Nlow)), UsedTps) | [[[Fld, BaseUnr]] | ['->' | al_cons(NtTy, xan_append_fast(MkReqs, [MkBody]))]]]],
+            AccForm = [
+                def,
+                xan_t21a_def_hdr(al_sym((Nlow ++ "-" ++ Flow)), UsedTps),
+                [[SelfS, NtTy]],
+                '->',
+                BaseUnr,
+                AccBody
+            ],
+            WithForm = [def | [xan_t21a_def_hdr(al_sym((Nlow ++ "-with-" ++ Flow)), UsedTps) | [[[SelfS, NtTy], [NewS, BaseUnr]] | ['->' | al_cons(NtTy, xan_append_fast(WiReqs, [WithBody]))]]]],
+            case al_truthy(IsAff) of
+                true -> [true | [TypeForm, MkForm, AccForm, WithForm]];
+                false ->
+                    xan_let_ok(
+                        (pexpr(xan_t21a_pred_expr(Rb, ValS, TpSet, Sdmap, Amap, 32)))(),
+                        begin
+                            PredForm = [def, [al_sym((Nlow ++ "-p")), PTvar], [[ValS, PTvar]], '->', bool, pexpr],
+                            [true | [TypeForm, MkForm, AccForm, WithForm, PredForm]]
+                        end
+                    )
+            end
+        end
+    ).
 
 %% Strips leading `&` or `!` from a symbol naming a declared newtype in `ntmap` (or application `(&N ...)` / `(!N ...)`).
 % local
@@ -1137,13 +1139,52 @@ xan_t21a_desugar_scope(Forms, Aliases) ->
         xan_t21a_rewrite_scope(Forms, Aliases, al_at(col, 0), rbmap, al_car(Tenv), al_cdr(Tenv), nil)
     ).
 
+%% True when a resolved newtype base is `bool` or `(? bool)`, whose erased helpers perform no runtime validation.
+% local
+% -spec xan_t21a_bool_base_p(any()) -> boolean().
+xan_t21a_bool_base_p(Rb) ->
+    case (is_atom(Rb) andalso (not (Rb =:= nil orelse Rb =:= []))) of
+        true -> S = string:lowercase(al_str(Rb)),
+        ((S =:= "bool") orelse (S =:= "boolean"));
+        false -> case ((is_list(Rb) andalso Rb =/= []) andalso
+            al_truthy(xan_proper_list_p(Rb)) andalso
+            (xan_proper_list_len(Rb) =:= 2) andalso
+            is_atom(al_car(Rb)) andalso
+            (string:lowercase(al_str(al_car(Rb))) =:= "?") andalso
+            is_atom(al_car(al_cdr(Rb))) andalso
+            (not al_null(al_car(al_cdr(Rb))))) of
+            true -> S_1 = string:lowercase(al_str(al_car(al_cdr(Rb)))),
+            ((S_1 =:= "bool") orelse (S_1 =:= "boolean"));
+            false -> nil
+        end
+    end.
+
+%% True if any form in `stk` mentions the internal `__xan_nt_bool_id` marker (forbidden in user source).
+% local
+% -spec xan_t21a_uses_bool_id_p(any()) -> boolean().
+xan_t21a_uses_bool_id_p(Stk) ->
+    case (Stk =:= nil orelse Stk =:= []) of
+        true -> nil;
+        false -> case (al_car(Stk) =:= '__xan_nt_bool_id') of
+            true -> true;
+            false -> case al_pairp(al_car(Stk)) of
+                true -> xan_t21a_uses_bool_id_p([al_car(al_car(Stk)) | al_cons(al_cdr(al_car(Stk)), al_cdr(Stk))]);
+                false -> xan_t21a_uses_bool_id_p(al_cdr(Stk))
+            end
+        end
+    end.
+
 %% Top-level Wave-T21 Pillar A desugar pass for alien-verify: fast-paths when no newtype or carrier is present.
 % -spec xan_t21a_desugar(any()) -> xan_respair().
 xan_t21a_desugar(Forms) ->
-    Aliases = xan_t21a_macro_aliases(Forms, #{}),
-    case (not al_truthy(xan_t21a_present_p(Forms, Aliases))) of
-        true -> al_cons(true, Forms);
-        false -> xan_t21a_desugar_scope(Forms, Aliases)
+    case al_truthy(xan_t21a_uses_bool_id_p(Forms)) of
+        true -> al_cons(nil, "Reserved internal form __xan_nt_bool_id is not allowed in user code");
+        false ->
+            Aliases = xan_t21a_macro_aliases(Forms, #{}),
+            case (not al_truthy(xan_t21a_present_p(Forms, Aliases))) of
+                true -> al_cons(true, Forms);
+                false -> xan_t21a_desugar_scope(Forms, Aliases)
+            end
     end.
 
 %% Lowercase names (module-qualified `mod/name` inside a module body) of the non-generic newtypes over a scalar the

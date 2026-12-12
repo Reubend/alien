@@ -4090,7 +4090,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       const auto args = al_tail(e);
       if (al_is_sym(hd)) {
         const auto hn = al_str(hd);
-        if (al_equal(hn, "with-arena")) {
+        if (al_equal(hn, "with-arena") || al_equal(hn, "vec-make") || al_equal(hn, "__xa_b_vec-make")) {
           return true;
         } else if (al_equal(hn, "__xa_uniq")) {
           if (al_is_pair(args) && (!al_is_null(al_head(args)))) {

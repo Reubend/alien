@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 172 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 173 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -1343,16 +1343,47 @@ function xanT12PredMentionsLoop(stk, s) {
   }
 }
 
-/** Rewrite a refinement predicate's binder to the concrete subject, leaving quoted data untouched. */
+/** Rewrite a refinement predicate's binder to the concrete subject, leaving quoted data and shadowed `let`/`let*` scopes untouched. */
 function xanT12SubstPred(p, binder, subj) {
   if (al_eq(p, binder)) {
     return subj;
   } else if ((pairp(p) && al_truthy(xanProperListP(p)) && al_eq(head(p), sym("quote")))) {
     return p;
+  } else if ((pairp(p) &&
+    al_truthy(xanProperListP(p)) &&
+    (al_eq(head(p), sym("let")) || al_eq(head(p), sym("let*"))) &&
+    (xanProperListLen(p) >= 3n) &&
+    al_truthy(xanProperListP(head(tail(p)))))) {
+    const isStar = al_eq(head(p), sym("let*"));
+    const br = xanT12SubstLetBinds(head(tail(p)), binder, subj, isStar, null, null);
+    return cons(
+      head(p),
+      cons(
+        head(br),
+        (al_truthy(tail(br)) ? tail(tail(p)) : xanT12SubstPredList(tail(tail(p)), binder, subj, null))
+      )
+    );
   } else if (pairp(p)) {
     return cons(xanT12SubstPred(head(p), binder, subj), xanT12SubstPred(tail(p), binder, subj));
   } else {
     return p;
+  }
+}
+
+/** Substitute `binder -> subj` across `let` / `let*` initializers while preserving binder names and stopping on `let*` shadowing. */
+// local
+function xanT12SubstLetBinds(bs, binder, subj, isStar, shad, acc) {
+  if ((bs === null)) {
+    return cons(reverse(acc), shad);
+  } else {
+    const b = head(bs);
+    const nb = (
+      (pairp(b) && pairp(tail(b)) && (!(al_truthy(isStar) && al_truthy(shad))))
+        ? cons(head(b), cons(xanT12SubstPred(nth(1n, b), binder, subj), tail(tail(b))))
+        : b
+    );
+    const bn = ((pairp(b) && symbolp(head(b))) ? head(b) : ((pairp(b) && pairp(head(b)) && symbolp(head(head(b)))) ? head(head(b)) : null));
+    return xanT12SubstLetBinds(tail(bs), binder, subj, isStar, (al_truthy(shad) ? shad : al_eq(bn, binder)), cons(nb, acc));
   }
 }
 

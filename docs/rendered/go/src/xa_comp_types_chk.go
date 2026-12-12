@@ -3554,7 +3554,9 @@ func xaStrictCheckRawTypeLoop(stk any, st0 any, ctx any, what any) any {
 			}
 		} else if (pairp(t0) && symbolp(alHead(t0))) {
 			hs := stringDowncase(alStr(alHead(t0)))
-			if alEqual(hs, "fn") {
+			if alEqual(hs, "quote") {
+				return xaStrictCheckRawTypeLoop(rem, st0, ctx, what)
+			} else if alEqual(hs, "fn") {
 				args := alTail(t0)
 				fps := func() any { if pairp(args) { return alHead(args) }; return nil }()
 				fret := func() any { if (pairp(args) && pairp(alTail(args))) { return nth(1, args) }; return nil }()

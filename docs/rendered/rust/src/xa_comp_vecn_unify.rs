@@ -1573,10 +1573,11 @@ pub fn xa_vlu_push_chk_elem(fam: Val, elem: Val, empty0: Val, tx: Val, state: Va
             cons(None, dyn_)
         }
     } else {
-        let ur = xa_gtyp_compat_one(tx, elem, dyn_);
+        let exp = xa_gtyp_bot_exp(tx, elem, head(dyn_));
+        let ur = xa_gtyp_compat_one(tx, exp, dyn_);
         if al_truthy(&(head(ur))) {
             let dyn1 = tail(ur);
-            cons(xa_gtyp_resolve_eval(xa_gtyp_bot_keep(elem, tx, head(dyn1)), head(dyn1), None), dyn1)
+            cons(xa_gtyp_resolve_eval(xa_gtyp_bot_keep(tx, elem, head(dyn1)), head(dyn1), None), dyn1)
         } else {
             panic!("{}", concat("Type error in ", concat(state[0], concat(": argument to vec-push expected ", concat(xa_gtyp_fmt_eval(elem, head(dyn_), None), concat(", got ", xa_gtyp_fmt_eval(tx, head(dyn_), None)))))));
         }

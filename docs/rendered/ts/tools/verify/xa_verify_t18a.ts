@@ -280,10 +280,10 @@ function xanT18aNest(gs: unknown, dflt: unknown, inner: unknown): unknown {
   }
 }
 
-/** `let` binding each user binder (exactly as written, typed or not) to its gensym. */
+/** `let*` binding each user binder (exactly as written, typed or not) to its gensym, matching compiler `xa-mpat-if-some`. */
 // local
 function xanT18aUserLet(bs: unknown, gs: unknown, body: unknown): unknown {
-  return [sym("let"), xanT18aZipBinds(bs, gs, null), body];
+  return [sym("let*"), xanT18aZipBinds(bs, gs, null), body];
 }
 
 /** Pair binders with gensyms: `((lhs1 g1) ...)`. */

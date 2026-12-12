@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 138 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 140 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -1353,14 +1353,28 @@ func xanVcLambdaParamGuards(pspecs any, acc any) any {
 // Validate one exit branch against an expected return kind (handling 1-arg/multi-arg values, (? i64), utd, and fix61).
 // `guarded-ret-p` is true only when AOT emits a runtime return guard (`def` non-`values` return or `lambda` with explicit
 // `-> RetType`); without it an unvalidated (utd) result is rejected instead of being promoted.
-func xanVcCheckRetValue(rid any, rk any, retK any, guardedRetP any, st any, nm any) any {
+// True when `body` is a synthesized erased bool-newtype identity helper `((__xan_nt_bool_id x))`.
+// local
+func xanVcBoolNtIdBodyP(body any) bool {
+	return (pairp(body) &&
+		(alTail(body) == nil) &&
+		pairp(alHead(body)) &&
+		alEq(alHead(alHead(body)), alSym("__xan_nt_bool_id")))
+}
+
+// Check return-value compatibility, runtime return-guard trap events, and fix61 bounds against `ret-k`.
+func xanVcCheckRetValueEx(rid any, rk any, retK any, guardedRetP any, allowBoolId any, st any, nm any) any {
 	effRet := xanUnwrapSingleVal(retK)
 	effRk := xanUnwrapSingleVal(rk)
 	if ((guardedRetP == nil) &&
 		(alTruthy(xanUtdP(effRk)) ||
 			(alTruthy(xanValuesKindP(effRk)) && alTruthy(xanAnyUtdP(alTail(effRk)))))) {
 		return alCons(nil, alCat("Unvalidated value cannot be returned across unguarded return in ", nm, ": ", alStr(rk)))
-	} else if (!(alTruthy(xanKindGuardCompatP(effRk, effRet, nil)))) {
+	} else if (!(alTruthy(xanKindGuardCompatP(
+		effRk,
+		effRet,
+		alAnd(allowBoolId, func() any { return xanBoolOrOptBoolP(effRet) }),
+	)))) {
 		return alCons(nil, alCat("Return type mismatch in ", nm, ": expected ", alStr(retK), ", got ", alStr(rk)))
 	} else if (alTruthy(xanValuesKindP(effRet)) && alTruthy(xanValuesKindP(effRk))) {
 		rd := alGet(alAt(st, 1), rid)
@@ -1415,6 +1429,11 @@ func xanVcCheckRetValue(rid any, rk any, retK any, guardedRetP any, st any, nm a
 	} else {
 		return xanVcProveRange(st, rid, xanFxMin(), xanFxMax(), alCat("return i64 fix61 in ", nm))
 	}
+}
+
+// Wrapper preserving the 6-argument `xan-vc-check-ret-value` signature with `allow-bool-id = nil`.
+func xanVcCheckRetValue(rid any, rk any, retK any, guardedRetP any, st any, nm any) any {
+	return xanVcCheckRetValueEx(rid, rk, retK, guardedRetP, nil, st, nm)
 }
 
 // Verify all exit branches of a lambda body against an explicit or inferred return kind, utd soundness, and fix61 bounds.
@@ -1761,6 +1780,8 @@ func xanVcEvalApp(hd any, args any, alen any, expr any, env any, st any, genv an
 		return alCons(nil, alCat("Hygiene violation: cannot call local variable '", alStr(hd), "'"))
 	} else if alEq(hd, alSym("__xan_float")) {
 		return alCons(nil, "Unsupported float literal syntax in Alien")
+	} else if (alEq(hd, alSym("__xan_nt_bool_id")) && (alen == 1)) {
+		return xanVcEval(alHead(args), env, st, genv, expK)
 	} else if ((alEq(hd, alSym("vec-set")) || alEq(hd, alSym("pvec-set")) || alEq(hd, alSym("put"))) &&
 		(alen >= 1) &&
 		alTruthy(xanT12StructValuedP(alHead(args), env, xanGeSmap(genv), xanGeDmap(genv)))) {
@@ -3074,7 +3095,20 @@ func xanVcEvalFnCall(fname any, brs any, genv any, expK any, acc any) any {
 				retGuarded := ((!alTruthy(xanSigRetBareTparamP(sig))) && (!alTruthy(xanValuesKindP(formalRetK))))
 				resK := xanUnwrapSingleVal(xanMarkPolyRetKind(alAt(sig, 10), rawRetK, alAt(sig, 8)))
 				inContract := alEq(xanStMode(st0), alSym("off"))
-				outK := func() any { if (alTruthy(inContract) && (!alTruthy(xanValuesKindP(resK)))) { return xanUtdKind(resK) }; return resK }()
+				boolNtId := alAnd(
+					alHas(xanGeFnmap(genv), fname),
+					func() any {
+						return xanVcBoolNtIdBodyP(alAt(alGet(xanGeFnmap(genv), fname), 9))
+					},
+				)
+				outK := func() any {
+					if ((alTruthy(inContract) && (!alTruthy(xanValuesKindP(resK)))) ||
+						(alTruthy(boolNtId) && (!alTruthy(xanValuesKindP(resK))))) {
+						return xanUtdKind(resK)
+					} else {
+						return resK
+					}
+				}()
 				return xanLetOk(
 					(cAr(xanT18CheckContainerArgs(aids, aks, pkinds, st0, gCall, fname, nil)))(),
 					func() any {
@@ -3329,7 +3363,7 @@ func xanVcCheckValuesRetRanges(aids any, aks any, rks any, guardedRetP any, st a
 }
 
 // Check return type, fix61 return bounds and ensures on every exit branch; rejects ensures on multi-value returns.
-func xanVcCheckEnsuresOnBrs(brs any, retK any, ens any, baseEnv any, genv any, nm any, vcAcc any, certAcc any) any {
+func xanVcCheckEnsuresOnBrs(brs any, retK any, ens any, baseEnv any, genv any, nm any, allowBoolId any, vcAcc any, certAcc any) any {
 	if (brs == nil) {
 		return alCons(true, alCons(vcAcc, certAcc))
 	} else {
@@ -3340,7 +3374,7 @@ func xanVcCheckEnsuresOnBrs(brs any, retK any, ens any, baseEnv any, genv any, n
 		effRet := xanUnwrapSingleVal(retK)
 		guardedRetP := (!alTruthy(xanValuesKindP(retK)))
 		return xanLetOk(
-			(cRr(xanT18CheckContainerRet(rid, rk, retK, st, genv, alStr(nm))))(stR(xanVcCheckRetValue(rid, alTail(cRr), retK, guardedRetP, alHead(cRr), alStr(nm)))),
+			(cRr(xanT18CheckContainerRet(rid, rk, retK, st, genv, alStr(nm))))(stR(xanVcCheckRetValueEx(rid, alTail(cRr), retK, guardedRetP, allowBoolId, alHead(cRr), alStr(nm)))),
 			func() any {
 				if (ens == nil) {
 					return xanVcCheckEnsuresOnBrs(
@@ -3350,6 +3384,7 @@ func xanVcCheckEnsuresOnBrs(brs any, retK any, ens any, baseEnv any, genv any, n
 						baseEnv,
 						genv,
 						nm,
+						allowBoolId,
 						alWrap((vcAcc + alAt(stR, 6))),
 						alWrap((certAcc + alAt(stR, 7))),
 					)
@@ -3376,6 +3411,7 @@ func xanVcCheckEnsuresOnBrs(brs any, retK any, ens any, baseEnv any, genv any, n
 							baseEnv,
 							genv,
 							nm,
+							allowBoolId,
 							alWrap((vcAcc + alAt(sf, 6))),
 							alWrap((certAcc + alAt(sf, 7))),
 						),
@@ -3502,7 +3538,7 @@ func xanVcVerifyDefunOnReqSts(d any, sig any, reqEsts any, g0 any, gCt any, decs
 					alAt(g0, 12),
 				}
 				return xanLetOk(
-					(br(xanVcEvalProgn(alAt(d, 9), env0, stM, g1, retK)))(er(xanVcCheckEnsuresOnBrs(br, retK, ens, env0, gCt, nm, 0, 0))),
+					(br(xanVcEvalProgn(alAt(d, 9), env0, stM, g1, retK)))(er(xanVcCheckEnsuresOnBrs(br, retK, ens, env0, gCt, nm, xanVcBoolNtIdBodyP(alAt(d, 9)), 0, 0))),
 					xanVcVerifyDefunOnReqSts(
 						d,
 						sig,

@@ -2707,7 +2707,9 @@ pub fn xa_strict_check_raw_type_loop(stk: Val, st0: Val, ctx: Val, what: Val) ->
             }
         } else if (pairp(t0) && symbolp(head(t0))) {
             let hs = string_downcase(head(t0).to_string());
-            if (hs == "fn") {
+            if (hs == "quote") {
+                xa_strict_check_raw_type_loop(rem, st0, ctx, what)
+            } else if (hs == "fn") {
                 let args = tail(t0);
                 let fps = (if pairp(args) { head(args) } else { None });
                 let fret = (if (pairp(args) && pairp(tail(args))) { nth(1, args) } else { None });

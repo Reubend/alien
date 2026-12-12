@@ -248,10 +248,10 @@ fn xan_t18a_nest(gs: Val, dflt: Val, inner: Val) -> Val {
     }
 }
 
-/// `let` binding each user binder (exactly as written, typed or not) to its gensym.
+/// `let*` binding each user binder (exactly as written, typed or not) to its gensym, matching compiler `xa-mpat-if-some`.
 // local
 fn xan_t18a_user_let(bs: Val, gs: Val, body: Val) -> Val {
-    vec![sym("let"), xan_t18a_zip_binds(bs, gs, None), body]
+    vec![sym("let*"), xan_t18a_zip_binds(bs, gs, None), body]
 }
 
 /// Pair binders with gensyms: `((lhs1 g1) ...)`.

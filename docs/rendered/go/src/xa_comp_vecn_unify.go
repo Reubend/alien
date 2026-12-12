@@ -1788,10 +1788,11 @@ func xaVluPushChkElem(fam any, elem any, empty0 any, tx any, state any, dyn any)
 			return alCons(nil, dyn)
 		}
 	} else {
-		ur := xaGtypCompatOne(tx, elem, dyn)
+		exp := xaGtypBotExp(tx, elem, alHead(dyn))
+		ur := xaGtypCompatOne(tx, exp, dyn)
 		if alTruthy(alHead(ur)) {
 			dyn1 := alTail(ur)
-			return alCons(xaGtypResolveEval(xaGtypBotKeep(elem, tx, alHead(dyn1)), alHead(dyn1), nil), dyn1)
+			return alCons(xaGtypResolveEval(xaGtypBotKeep(tx, elem, alHead(dyn1)), alHead(dyn1), nil), dyn1)
 		} else {
 			panic(alCat("Type error in ", alCat(alVecRef(state, 0), alCat(": argument to vec-push expected ", alCat(xaGtypFmtEval(elem, alHead(dyn), nil), alCat(", got ", xaGtypFmtEval(tx, alHead(dyn), nil)))))))
 		}

@@ -2604,7 +2604,7 @@ func xaUqScanExprsP(_ stk: Any?) -> Any? {
             let args = e.1
             if symbolp(hd) {
                 let hn = String(hd)
-                if hn == "with-arena" {
+                if (hn == "with-arena" || hn == "vec-make" || hn == "__xa_b_vec-make") {
                     return true
                 } else if hn == "__xa_uniq" {
                     if (pairp(args) && args.0 != nil) {

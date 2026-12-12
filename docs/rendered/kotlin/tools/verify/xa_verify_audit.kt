@@ -4629,7 +4629,10 @@ fun xanAuditExpr(expr: Any?, bnd: Any?, ctx: Any?, allowed: Any?, effects: Any?,
                 (hd == "ffi-callback" && !bnd.containsKey(hd)) -> {
                     return Pair(null, "Purity violation in " + ctx + ": ffi-callback is an opaque !ffi effect (static C callback address) and is not modeled in pure verification; annotate the function !ffi")
                 }
-                (xanPureSpecialP(hd) != null || xanPureBuiltinP(hd) != null || allowed.containsKey(hd)) -> {
+                (hd == "__xan_nt_bool_id" ||
+                    xanPureSpecialP(hd) != null ||
+                    xanPureBuiltinP(hd) != null ||
+                    allowed.containsKey(hd)) -> {
                     return xanAuditExprList(expr.second, bnd, ctx, allowed, effects, dmap, smap, vmap, tctx)
                 }
                 else -> {

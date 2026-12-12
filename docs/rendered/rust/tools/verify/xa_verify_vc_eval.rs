@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 138 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 140 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -1119,7 +1119,20 @@ pub fn xan_vc_lambda_param_guards(pspecs: Val, acc: Val) -> Val {
 /// Validate one exit branch against an expected return kind (handling 1-arg/multi-arg values, (? i64), utd, and fix61).
 /// `guarded-ret-p` is true only when AOT emits a runtime return guard (`def` non-`values` return or `lambda` with explicit
 /// `-> RetType`); without it an unvalidated (utd) result is rejected instead of being promoted.
-pub fn xan_vc_check_ret_value(rid: Val, rk: Val, ret_k: Val, guarded_ret_p: Val, st: Val, nm: Val) -> Val {
+/// True when `body` is a synthesized erased bool-newtype identity helper `((__xan_nt_bool_id x))`.
+// local
+fn xan_vc_bool_nt_id_body_p(body: Val) -> bool {
+    (
+        pairp(body) &&
+        (
+            tail(body).is_none() &&
+            (pairp(head(body)) && al_eq(head(head(body)), sym("__xan_nt_bool_id")))
+        )
+    )
+}
+
+/// Check return-value compatibility, runtime return-guard trap events, and fix61 bounds against `ret-k`.
+pub fn xan_vc_check_ret_value_ex(rid: Val, rk: Val, ret_k: Val, guarded_ret_p: Val, allow_bool_id: Val, st: Val, nm: Val) -> Val {
     let eff_ret = xan_unwrap_single_val(ret_k);
     let eff_rk = xan_unwrap_single_val(rk);
     if (guarded_ret_p.is_none() &&
@@ -1129,7 +1142,11 @@ pub fn xan_vc_check_ret_value(rid: Val, rk: Val, ret_k: Val, guarded_ret_p: Val,
             None,
             concat("Unvalidated value cannot be returned across unguarded return in ", nm, ": ", rk.to_string())
         )
-    } else if (!(al_truthy(&(xan_kind_guard_compat_p(eff_rk, eff_ret, None))))) {
+    } else if (!(al_truthy(&(xan_kind_guard_compat_p(
+        eff_rk,
+        eff_ret,
+        (if al_truthy(&(allow_bool_id)) { xan_bool_or_opt_bool_p(eff_ret) } else { None })
+    ))))) {
         cons(
             None,
             concat("Return type mismatch in ", nm, ": expected ", ret_k.to_string(), ", got ", rk.to_string())
@@ -1184,6 +1201,11 @@ pub fn xan_vc_check_ret_value(rid: Val, rk: Val, ret_k: Val, guarded_ret_p: Val,
     } else {
         xan_vc_prove_range(st, rid, xan_fx_min(), xan_fx_max(), concat("return i64 fix61 in ", nm))
     }
+}
+
+/// Wrapper preserving the 6-argument `xan-vc-check-ret-value` signature with `allow-bool-id = nil`.
+pub fn xan_vc_check_ret_value(rid: Val, rk: Val, ret_k: Val, guarded_ret_p: Val, st: Val, nm: Val) -> Val {
+    xan_vc_check_ret_value_ex(rid, rk, ret_k, guarded_ret_p, None, st, nm)
 }
 
 /// Verify all exit branches of a lambda body against an explicit or inferred return kind, utd soundness, and fix61 bounds.
@@ -1496,6 +1518,8 @@ pub fn xan_vc_eval_app(hd: Val, args: Val, alen: Val, expr: Val, env: Val, st: V
         cons(None, concat("Hygiene violation: cannot call local variable '", hd.to_string(), "'"))
     } else if al_eq(hd, sym("__xan_float")) {
         cons(None, "Unsupported float literal syntax in Alien")
+    } else if (al_eq(hd, sym("__xan_nt_bool_id")) && (alen == 1)) {
+        xan_vc_eval(head(args), env, st, genv, exp_k)
     } else if ((al_eq(hd, sym("vec-set")) || al_eq(hd, sym("pvec-set")) || al_eq(hd, sym("put"))) &&
         (alen >= 1) &&
         al_truthy(&(xan_t12_struct_valued_p(head(args), env, xan_ge_smap(genv), xan_ge_dmap(genv))))) {
@@ -2787,7 +2811,13 @@ pub fn xan_vc_eval_fn_call(fname: Val, brs: Val, genv: Val, exp_k: Val, acc: Val
                 );
                 let res_k = xan_unwrap_single_val(xan_mark_poly_ret_kind(al_at(sig, 10), raw_ret_k, al_at(sig, 8)));
                 let in_contract = al_eq(xan_st_mode(st0), sym("off"));
-                let out_k = if (al_truthy(&(in_contract)) && (!al_truthy(&(xan_values_kind_p(res_k))))) {
+                let bool_nt_id = if xan_ge_fnmap(genv).contains_key(fname) {
+                    xan_vc_bool_nt_id_body_p(al_at(xan_ge_fnmap(genv).get(fname), 9))
+                } else {
+                    None
+                };
+                let out_k = if ((al_truthy(&(in_contract)) && (!al_truthy(&(xan_values_kind_p(res_k))))) ||
+                        (al_truthy(&(bool_nt_id)) && (!al_truthy(&(xan_values_kind_p(res_k)))))) {
                     xan_utd_kind(res_k)
                 } else {
                     res_k
@@ -3004,7 +3034,7 @@ pub fn xan_vc_check_values_ret_ranges(aids: Val, aks: Val, rks: Val, guarded_ret
 }
 
 /// Check return type, fix61 return bounds and ensures on every exit branch; rejects ensures on multi-value returns.
-pub fn xan_vc_check_ensures_on_brs(brs: Val, ret_k: Val, ens: Val, base_env: Val, genv: Val, nm: Val, vc_acc: Val, cert_acc: Val) -> Val {
+pub fn xan_vc_check_ensures_on_brs(brs: Val, ret_k: Val, ens: Val, base_env: Val, genv: Val, nm: Val, allow_bool_id: Val, vc_acc: Val, cert_acc: Val) -> Val {
     if brs.is_none() {
         cons(true, cons(vc_acc, cert_acc))
     } else {
@@ -3015,8 +3045,8 @@ pub fn xan_vc_check_ensures_on_brs(brs: Val, ret_k: Val, ens: Val, base_env: Val
         let eff_ret = xan_unwrap_single_val(ret_k);
         let guarded_ret_p = (!al_truthy(&(xan_values_kind_p(ret_k))));
         xan_let_ok(
-            (c_rr(xan_t18_check_container_ret(rid, rk, ret_k, st, genv, nm.to_string())))(st_r(xan_vc_check_ret_value(rid, tail(c_rr), ret_k, guarded_ret_p, head(c_rr), nm.to_string()))),
-            (if ens.is_none() { xan_vc_check_ensures_on_brs(tail(brs), ret_k, ens, base_env, genv, nm, al_wrap((vc_acc + al_at(st_r, 6))), al_wrap((cert_acc + al_at(st_r, 7)))) } else { (if al_truthy(&(xan_multi_values_kind_p(eff_ret))) { cons(
+            (c_rr(xan_t18_check_container_ret(rid, rk, ret_k, st, genv, nm.to_string())))(st_r(xan_vc_check_ret_value_ex(rid, tail(c_rr), ret_k, guarded_ret_p, allow_bool_id, head(c_rr), nm.to_string()))),
+            (if ens.is_none() { xan_vc_check_ensures_on_brs(tail(brs), ret_k, ens, base_env, genv, nm, allow_bool_id, al_wrap((vc_acc + al_at(st_r, 6))), al_wrap((cert_acc + al_at(st_r, 7)))) } else { (if al_truthy(&(xan_multi_values_kind_p(eff_ret))) { cons(
                 None,
                 concat("Verification error in ", nm.to_string(), ": ensures is not supported on multi-value (values ...) return")
             ) } else { {
@@ -3033,7 +3063,7 @@ pub fn xan_vc_check_ensures_on_brs(brs: Val, ret_k: Val, ens: Val, base_env: Val
                             concat("ensures in ", nm.to_string())
                         )
                     ))(),
-                    xan_vc_check_ensures_on_brs(tail(brs), ret_k, ens, base_env, genv, nm, al_wrap((vc_acc + al_at(sf, 6))), al_wrap((cert_acc + al_at(sf, 7))))
+                    xan_vc_check_ensures_on_brs(tail(brs), ret_k, ens, base_env, genv, nm, allow_bool_id, al_wrap((vc_acc + al_at(sf, 6))), al_wrap((cert_acc + al_at(sf, 7))))
                 )
             } }) })
         )
@@ -3187,7 +3217,7 @@ pub fn xan_vc_verify_defun_on_req_sts(d: Val, sig: Val, req_ests: Val, g0: Val, 
                     al_at(g0, 12)
                 ];
                 xan_let_ok(
-                    (br(xan_vc_eval_progn(al_at(d, 9), env0, st_m, g1, ret_k)))(er(xan_vc_check_ensures_on_brs(br, ret_k, ens, env0, g_ct, nm, 0, 0))),
+                    (br(xan_vc_eval_progn(al_at(d, 9), env0, st_m, g1, ret_k)))(er(xan_vc_check_ensures_on_brs(br, ret_k, ens, env0, g_ct, nm, xan_vc_bool_nt_id_body_p(al_at(d, 9)), 0, 0))),
                     xan_vc_verify_defun_on_req_sts(d, sig, tail(req_ests), g0, g_ct, decs, ens, ret_k, al_wrap((vc_acc + head(er))), al_wrap((cert_acc + tail(er))))
                 )
             }

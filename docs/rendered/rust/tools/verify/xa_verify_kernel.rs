@@ -772,7 +772,11 @@ pub fn xan_k_check_teq(hyps_le: Val, hyps_teq: Val, terms: Val, pf: Val, t1: Val
         (!numberp(t2)) ||
         (!terms.contains_key(t1)) ||
         (!terms.contains_key(t2)) ||
-        (!(xan_term_kind(t1, terms) == xan_term_kind(t2, terms)))) {
+        al_truthy(&({
+            let k1 = xan_term_kind(t1, terms);
+            let k2 = xan_term_kind(t2, terms);
+            (!((k1 == k2) || (al_truthy(&(xan_int_k_p(k1))) && al_truthy(&(xan_int_k_p(k2))))))
+        }))) {
         None
     } else {
         let tag = head(pf);

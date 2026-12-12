@@ -2595,7 +2595,7 @@ function xaUqScanExprsP(stk) {
       const args = tail(e);
       if (symbolp(hd)) {
         const hn = al_str(hd);
-        if (al_equal(hn, "with-arena")) {
+        if ((al_equal(hn, "with-arena") || al_equal(hn, "vec-make") || al_equal(hn, "__xa_b_vec-make"))) {
           return true;
         } else if (al_equal(hn, "__xa_uniq")) {
           if ((pairp(args) && (!(head(args) === null)))) {

@@ -218,16 +218,9 @@ def xan_t15_subst_sym_list(xs, from_, to):
     else:
         return cons(xan_t15_subst_sym(head(xs), from_, to), xan_t15_subst_sym_list(tail(xs), from_, to))
 
-# Substitute a symbol by a term in one form (quoted data untouched).
+# Substitute a symbol by a term in one form, leaving quoted data and shadowed `let`/`let*` scopes untouched.
 def xan_t15_subst_sym(e, from_, to):
-    if (symbolp(e) and al_eq(e, from_)):
-        return to
-    elif (not pairp(e)):
-        return e
-    elif al_eq(head(e), sym("quote")):
-        return e
-    else:
-        return cons(xan_t15_subst_sym(head(e), from_, to), xan_t15_subst_sym_list(tail(e), from_, to))
+    return xan_t12_subst_pred(e, from_, to)
 
 # True when a type (through plain aliases) contains a record anywhere below a container head (a quoted singleton
 # symbol `'circle` is a literal, never a type reference, even when it case-folds to an alias name).

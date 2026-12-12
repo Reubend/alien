@@ -1427,7 +1427,8 @@ fun xaeMtpPatHasHole(stk: Any?): Any? {
     }
 }
 
-// variables an opaque (hole-carrying) pattern may bind: every symbol except list heads, quoted data, _ and t
+// Variables an opaque (hole-carrying) pattern may bind: every binder symbol (including record pun `(:k)` and
+// `(: pat T)` / `(:k :opt pat [dflt])`) except list heads, quoted data, `_`, `t`, and `nil`.
 fun xaeMtpPatSyms(stk: Any?, sc: Any?): Any? {
     when {
         stk == null -> {
@@ -1443,15 +1444,43 @@ fun xaeMtpPatSyms(stk: Any?, sc: Any?): Any? {
         }
         pairp(stk.first) -> {
             val p = stk.first
-            if (symbolp(p.first) &&
-                (stringDowncase(p.first.toString()) == "quote" ||
-                    stringDowncase(p.first.toString()) == "__xa_vec_lit")) {
-                return xaeMtpPatSyms(stk.second, sc)
+            val rem = stk.second
+            if (symbolp(p.first) && p.first != null) {
+                val hs = stringDowncase(p.first.toString())
+                when {
+                    (hs == "quote" || hs == "__xa_vec_lit") -> {
+                        return xaeMtpPatSyms(rem, sc)
+                    }
+                    (hs == ":" && pairp(p.second)) -> {
+                        return xaeMtpPatSyms(Pair(p.second.first, rem), sc)
+                    }
+                    (hs.length > 1L && hs[0] == 58L) -> {
+                        when {
+                            p.second == null -> {
+                                val pun = sub(hs, 1L, hs.length)
+                                if (pun == "_" || pun == "t" || pun == "nil") {
+                                    return xaeMtpPatSyms(rem, sc)
+                                } else {
+                                    return xaeMtpPatSyms(rem, (sc + (pun to true)))
+                                }
+                            }
+                            (pairp(p.second) &&
+                                symbolp(p.second.first) &&
+                                stringDowncase(p.second.first.toString()) == ":opt" &&
+                                pairp(p.second.second)) -> {
+                                return xaeMtpPatSyms(Pair(p.second.second.first, rem), sc)
+                            }
+                            else -> {
+                                return xaeMtpPatSyms(Pair(p.second, rem), sc)
+                            }
+                        }
+                    }
+                    else -> {
+                        return xaeMtpPatSyms(Pair(p.second, rem), sc)
+                    }
+                }
             } else {
-                return xaeMtpPatSyms(
-                    Pair(if (symbolp(p.first)) p.second else p.first, Pair(if (symbolp(p.first)) null else p.second, stk.second)),
-                    sc
-                )
+                return xaeMtpPatSyms(Pair(p.first, Pair(p.second, rem)), sc)
             }
         }
         else -> {

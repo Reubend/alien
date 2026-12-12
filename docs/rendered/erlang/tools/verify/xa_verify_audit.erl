@@ -4646,7 +4646,8 @@ xan_audit_expr(Expr, Bnd, Ctx, Allowed, Effects, Dmap, Smap, Vmap, Tctx) ->
                                                                     true -> al_cons(nil, ("Purity violation in " ++ Ctx ++ ": pure code cannot call effectful function " ++ al_str(Hd)));
                                                                     false -> case ((Hd =:= 'ffi-callback') andalso (not maps:is_key(Hd, Bnd))) of
                                                                         true -> al_cons(nil, ("Purity violation in " ++ Ctx ++ ": ffi-callback is an opaque !ffi effect (static C callback address) and is not modeled in pure verification; annotate the function !ffi"));
-                                                                        false -> case (al_truthy(xan_pure_special_p(Hd)) orelse
+                                                                        false -> case ((Hd =:= '__xan_nt_bool_id') orelse
+                                                                            al_truthy(xan_pure_special_p(Hd)) orelse
                                                                             al_truthy(xan_pure_builtin_p(Hd)) orelse
                                                                             maps:is_key(Hd, Allowed)) of
                                                                             true -> xan_audit_expr_list(al_cdr(Expr), Bnd, Ctx, Allowed, Effects, Dmap, Smap, Vmap, Tctx);

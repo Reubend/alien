@@ -3530,19 +3530,25 @@ fun xaStrictCheckRawTypeLoop(stk: Any?, st0: Any?, ctx: Any?, what: Any?): Any? 
             }
             (pairp(t0) && symbolp(t0.first)) -> {
                 val hs = stringDowncase(t0.first.toString())
-                if (hs == "fn") {
-                    val args = t0.second
-                    val fps = if (pairp(args)) args.first else null
-                    val fret = if (pairp(args) && pairp(args.second)) nth(1L, args) else null
-                    val s1 = if (xaProperListP(fps) != null) xaRevPrepend(fps, rem) else rem
-                    return xaStrictCheckRawTypeLoop(Pair(fret, s1), st0, ctx, what)
-                } else {
-                    return xaStrictCheckRawTypeLoop(
-                        if (xaProperListP(t0.second) != null) xaRevPrepend(t0.second, rem) else Pair(t0.second, rem),
-                        st0,
-                        ctx,
-                        what
-                    )
+                when {
+                    hs == "quote" -> {
+                        return xaStrictCheckRawTypeLoop(rem, st0, ctx, what)
+                    }
+                    hs == "fn" -> {
+                        val args = t0.second
+                        val fps = if (pairp(args)) args.first else null
+                        val fret = if (pairp(args) && pairp(args.second)) nth(1L, args) else null
+                        val s1 = if (xaProperListP(fps) != null) xaRevPrepend(fps, rem) else rem
+                        return xaStrictCheckRawTypeLoop(Pair(fret, s1), st0, ctx, what)
+                    }
+                    else -> {
+                        return xaStrictCheckRawTypeLoop(
+                            if (xaProperListP(t0.second) != null) xaRevPrepend(t0.second, rem) else Pair(t0.second, rem),
+                            st0,
+                            ctx,
+                            what
+                        )
+                    }
                 }
             }
             pairp(t0) -> {

@@ -1413,7 +1413,8 @@ xae_mtp_pat_has_hole(Stk) ->
         end
     end.
 
-%% variables an opaque (hole-carrying) pattern may bind: every symbol except list heads, quoted data, _ and t
+%% Variables an opaque (hole-carrying) pattern may bind: every binder symbol (including record pun `(:k)` and
+%% `(: pat T)` / `(:k :opt pat [dflt])`) except list heads, quoted data, `_`, `t`, and `nil`.
 xae_mtp_pat_syms(Stk, Sc) ->
     case (Stk =:= nil orelse Stk =:= []) of
         true -> Sc;
@@ -1425,21 +1426,34 @@ xae_mtp_pat_syms(Stk, Sc) ->
             end;
             false -> case al_pairp(al_car(Stk)) of
                 true -> P = al_car(Stk),
-                case (is_atom(al_car(P)) andalso
-                    ((string:lowercase(al_str(al_car(P))) =:= "quote") orelse
-                        (string:lowercase(al_str(al_car(P))) =:= "__xa_vec_lit"))) of
-                    true -> xae_mtp_pat_syms(al_cdr(Stk), Sc);
-                    false ->
-                        xae_mtp_pat_syms(
-                            [case is_atom(al_car(P)) of
-                                true -> al_cdr(P);
-                                false -> al_car(P)
-                            end | al_cons(case is_atom(al_car(P)) of
-                                true -> nil;
-                                false -> al_cdr(P)
-                            end, al_cdr(Stk))],
-                            Sc
-                        )
+                Rem = al_cdr(Stk),
+                case (is_atom(al_car(P)) andalso (not al_null(al_car(P)))) of
+                    true ->
+                        Hs = string:lowercase(al_str(al_car(P))),
+                        case ((Hs =:= "quote") orelse (Hs =:= "__xa_vec_lit")) of
+                            true -> xae_mtp_pat_syms(Rem, Sc);
+                            false -> case ((Hs =:= ":") andalso al_pairp(al_cdr(P))) of
+                                true -> xae_mtp_pat_syms(al_cons(al_car(al_cdr(P)), Rem), Sc);
+                                false -> case ((al_len(Hs) > 1) andalso (al_at(Hs, 0) =:= 58)) of
+                                    true -> case al_null(al_cdr(P)) of
+                                        true -> Pun = al_sub(Hs, 1, al_len(Hs)),
+                                        case ((Pun =:= "_") orelse (Pun =:= "t") orelse (Pun =:= "nil")) of
+                                            true -> xae_mtp_pat_syms(Rem, Sc);
+                                            false -> xae_mtp_pat_syms(Rem, al_put(Sc, Pun, true))
+                                        end;
+                                        false -> case (al_pairp(al_cdr(P)) andalso
+                                            is_atom(al_car(al_cdr(P))) andalso
+                                            (string:lowercase(al_str(al_car(al_cdr(P)))) =:= ":opt") andalso
+                                            al_pairp(al_cdr(al_cdr(P)))) of
+                                            true -> xae_mtp_pat_syms(al_cons(al_car(al_cdr(al_cdr(P))), Rem), Sc);
+                                            false -> xae_mtp_pat_syms(al_cons(al_cdr(P), Rem), Sc)
+                                        end
+                                    end;
+                                    false -> xae_mtp_pat_syms(al_cons(al_cdr(P), Rem), Sc)
+                                end
+                            end
+                        end;
+                    false -> xae_mtp_pat_syms([al_car(P) | al_cons(al_cdr(P), Rem)], Sc)
                 end;
                 false -> xae_mtp_pat_syms(al_cdr(Stk), Sc)
             end

@@ -731,7 +731,11 @@ func xanKCheckTeq(_ hypsLe: Any?, _ hypsTeq: Any?, _ terms: Any?, _ pf: Any?, _ 
         !numberp(t2) ||
         !(terms.index(forKey: t1) != nil) ||
         !(terms.index(forKey: t2) != nil) ||
-        !(xanTermKind(t1, terms) == xanTermKind(t2, terms))) {
+        ({
+            let k1 = xanTermKind(t1, terms)
+            let k2 = xanTermKind(t2, terms)
+            return !(k1 == k2 || (xanIntKP(k1) != nil && xanIntKP(k2) != nil))
+        }())) {
         return nil
     } else {
         let tag = pf.0

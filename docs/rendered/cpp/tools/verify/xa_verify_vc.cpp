@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 203 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 204 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -493,6 +493,7 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
 [[nodiscard]] AlVal xan_vc_cond_eq_brs(auto brs, auto tacc, auto facc);
 [[nodiscard]] AlVal xan_nonnull_validated_kind_p(auto k);
 [[nodiscard]] AlVal xan_type_pred_op_p(auto op);
+[[nodiscard]] bool xan_t15_rec_kind_p(auto k);
 [[nodiscard]] AlVal xan_vc_cond_fixnump(auto brs, auto tacc, auto facc);
 [[nodiscard]] AlVal xan_vc_cond_type_pred(auto op, auto brs, auto tacc, auto facc);
 [[nodiscard]] AlVal xan_vc_cond_list_pred(auto op, auto brs, auto tacc, auto facc);
@@ -2894,7 +2895,9 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
       return al_sym("no");
     }
   } else if (al_eq(op, al_sym("mapp"))) {
-    if (al_eq(k, al_sym("map")) || (al_is_pair(k) && al_eq(al_head(k), al_sym("map")))) {
+    if (al_eq(k, al_sym("map")) ||
+      (al_is_pair(k) && al_eq(al_head(k), al_sym("map"))) ||
+      xan_t15_rec_kind_p(k)) {
       return al_sym("yes");
     } else {
       return al_sym("no");
@@ -2945,12 +2948,13 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
       return al_sym("no");
     }
   } else if (al_eq(op, al_sym("vecp"))) {
-    if (al_truthy(xan_vec_kind_p(k)) ||
-      al_truthy(xan_tuple_kind_p(k)) ||
-      al_eq(k, al_sym("pvec")) ||
-      (al_is_pair(k) && al_eq(al_head(k), al_sym("pvec"))) ||
-      (al_is_pair(k) &&
-        (al_eq(al_head(k), al_sym("struct")) || al_eq(al_head(k), al_sym("data"))))) {
+    if ((!xan_t15_rec_kind_p(k)) &&
+      (al_truthy(xan_vec_kind_p(k)) ||
+        al_truthy(xan_tuple_kind_p(k)) ||
+        al_eq(k, al_sym("pvec")) ||
+        (al_is_pair(k) && al_eq(al_head(k), al_sym("pvec"))) ||
+        (al_is_pair(k) &&
+          (al_eq(al_head(k), al_sym("struct")) || al_eq(al_head(k), al_sym("data")))))) {
       return al_sym("yes");
     } else {
       return al_sym("no");
@@ -3054,7 +3058,9 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
     return int64_t{5};
   } else if (al_eq(k, al_sym("slice"))) {
     return int64_t{6};
-  } else if (al_eq(k, al_sym("map")) || (al_is_pair(k) && al_eq(al_head(k), al_sym("map")))) {
+  } else if (al_eq(k, al_sym("map")) ||
+    (al_is_pair(k) && al_eq(al_head(k), al_sym("map"))) ||
+    xan_t15_rec_kind_p(k)) {
     return int64_t{7};
   } else if (al_eq(k, al_sym("fn")) ||
     (al_is_pair(k) && (al_eq(al_head(k), al_sym("fn")) || al_eq(al_head(k), al_sym("fn-eff"))))) {
@@ -3073,12 +3079,13 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
     return int64_t{14};
   } else if (al_eq(k, al_sym("pair")) || (al_is_pair(k) && al_eq(al_head(k), al_sym("pair")))) {
     return int64_t{15};
-  } else if (al_truthy(xan_vec_kind_p(k)) ||
-    al_truthy(xan_tuple_kind_p(k)) ||
-    al_eq(k, al_sym("pvec")) ||
-    (al_is_pair(k) && al_eq(al_head(k), al_sym("pvec"))) ||
-    (al_is_pair(k) &&
-      (al_eq(al_head(k), al_sym("struct")) || al_eq(al_head(k), al_sym("data"))))) {
+  } else if ((!xan_t15_rec_kind_p(k)) &&
+    (al_truthy(xan_vec_kind_p(k)) ||
+      al_truthy(xan_tuple_kind_p(k)) ||
+      al_eq(k, al_sym("pvec")) ||
+      (al_is_pair(k) && al_eq(al_head(k), al_sym("pvec"))) ||
+      (al_is_pair(k) &&
+        (al_eq(al_head(k), al_sym("struct")) || al_eq(al_head(k), al_sym("data")))))) {
     return int64_t{16};
   } else {
     return nullptr;
@@ -3154,10 +3161,18 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
   }
 }
 
-/// Split `(fixnump x)` into true/false states. `fixnump` refines `numberp` rather than naming a
-/// disjoint runtime tag, so neither branch is ever pruned: the true state records the predicate term
-/// as non-false and the receiver as carrying the exact-integer tag, the false state only records the
-/// predicate term as false. Kind narrowing is the caller's job (`xan-vc-narrow-fixnum-in-ests`).
+/// True when semantic kind `k` is the Wave-T15 struct encoding of a structural record (a map at runtime).
+[[nodiscard]] bool xan_t15_rec_kind_p(auto k) {
+  return (al_is_pair(k) &&
+    al_eq(al_head(k), al_sym("struct")) &&
+    al_is_sym(al_head(al_tail(k))) &&
+    al_truthy(xan_str_contains_p(al_string_downcase(al_str(al_head(al_tail(k)))), xan_t15_rec_pfx())));
+}
+
+/// Split `(fixnump x)` into true/false states. For a validated exact-integer operand (`'int` / `'exint`),
+/// `fixnump` is equivalent to `fx-min <= x <= fx-max`, so the true state asserts that range and the false
+/// state splits into `x < fx-min` and `x > fx-max`. For other kinds (`num`, `any`, `utd`, non-ints), the
+/// true state asserts `val-tag(root) = 1` (pruning provably non-integer kinds) and the false state keeps `pid = false`.
 [[nodiscard]] AlVal xan_vc_cond_fixnump(auto brs, auto tacc, auto facc) {
   if (al_is_null(brs)) {
     return xan_vc_prune_split(tacc, facc);
@@ -3179,13 +3194,35 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
       );
       const auto pid = al_head(ar);
       const auto s1 = al_tail(ar);
-      const auto t_st = xan_st_assert_val_tag_eq(
+      const auto t_base = xan_st_assert_val_tag_eq(
         xan_st_add_tne(s1, pid, xan_st_false_id()),
         root_vid,
         int64_t{1}
       );
-      const auto f_st = xan_st_add_teq(s1, pid, xan_st_false_id());
-      return xan_vc_cond_fixnump(al_tail(brs), al_cons(t_st, tacc), al_cons(f_st, facc));
+      const auto f_base = xan_st_add_teq(s1, pid, xan_st_false_id());
+      if (al_truthy(xan_int_k_p(k))) {
+        const auto t_st = xan_st_assume_range(t_base, vid, xan_fx_min(), xan_fx_max());
+        const auto f_lo = xan_st_add_le(
+          f_base,
+          xan_lin_add(xan_lin_var(vid), xan_lin_const((int64_t{1} - xan_fx_min())))
+        );
+        const auto f_hi = xan_st_add_le(
+          f_base,
+          xan_lin_add(xan_lin_var_c(vid, int64_t{-1}), xan_lin_const((xan_fx_max() + int64_t{1})))
+        );
+        return xan_vc_cond_fixnump(
+          al_tail(brs),
+          al_cons(t_st, tacc),
+          al_cons(f_lo, al_cons(f_hi, facc))
+        );
+      } else {
+        const auto dtag = al_if(al_truthy(xan_utd_p(k)), [&]() { return nullptr; }, [&]() { return xan_kind_disjoint_tag(k); });
+        if ((!al_is_null(dtag)) && (!(dtag == int64_t{1}))) {
+          return xan_vc_cond_fixnump(al_tail(brs), tacc, al_cons(f_base, facc));
+        } else {
+          return xan_vc_cond_fixnump(al_tail(brs), al_cons(t_base, tacc), al_cons(f_base, facc));
+        }
+      }
     }
   }
 }

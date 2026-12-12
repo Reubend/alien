@@ -2352,10 +2352,11 @@ inline std::string al_string_downcase(std::string s) {
       return al_cons(nullptr, dyn);
     }
   } else {
-    const auto ur = xa_gtyp_compat_one(tx, elem, dyn);
+    const auto exp_ = xa_gtyp_bot_exp(tx, elem, al_head(dyn));
+    const auto ur = xa_gtyp_compat_one(tx, exp_, dyn);
     if (al_truthy(al_head(ur))) {
       const auto dyn1 = al_tail(ur);
-      return al_cons(xa_gtyp_resolve_eval(xa_gtyp_bot_keep(elem, tx, al_head(dyn1)), al_head(dyn1), nullptr), dyn1);
+      return al_cons(xa_gtyp_resolve_eval(xa_gtyp_bot_keep(tx, elem, al_head(dyn1)), al_head(dyn1), nullptr), dyn1);
     } else {
       throw std::runtime_error(al_str(al_cat("Type error in ", al_cat(al_at_c<0>(state), al_cat(": argument to vec-push expected ", al_cat(xa_gtyp_fmt_eval(elem, al_head(dyn), nullptr), al_cat(", got ", xa_gtyp_fmt_eval(tx, al_head(dyn), nullptr))))))));
     }

@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 281 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 282 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -3628,7 +3628,7 @@ function xat21NamesSet(xs, acc) {
   }
 }
 
-/** Substitute a symbol in value positions of an expression, preserving special-form heads, quotes, and let binders/types. */
+/** Substitute a symbol in value positions of an expression, preserving special-form heads, quotes, and let/let* shadowing. */
 function xat21SubstSym(e, from, to_2) {
   if ((al_truthy(xat21NameP(e)) && al_equal(xat21Lc(e), xat21Lc(from)))) {
     return to_2;
@@ -3639,13 +3639,12 @@ function xat21SubstSym(e, from, to_2) {
   } else if (((al_truthy(xat21Is(head(e), "let")) || al_truthy(xat21Is(head(e), "let*"))) &&
     (xat21Plen(e) >= 3n) &&
     al_truthy(xat21PlistP(head(tail(e)))))) {
-    return cons(
-      head(e),
-      cons(
-        xat21SubstBinds(head(tail(e)), from, to_2, null),
-        xat21SubstList(tail(tail(e)), from, to_2, null)
-      )
-    );
+    const isStar = xat21Is(head(e), "let*");
+    const br = xat21SubstBinds(head(tail(e)), from, to_2, isStar, null, null);
+    const nbs = head(br);
+    const shad = tail(br);
+    const nbody = (al_truthy(shad) ? tail(tail(e)) : xat21SubstList(tail(tail(e)), from, to_2, null));
+    return cons(head(e), cons(nbs, nbody));
   } else if (al_truthy(xat21Is(head(e), "cond"))) {
     return cons(head(e), xat21SubstCond(tail(e), from, to_2, null));
   } else if ((al_truthy(xat21NameP(head(e))) && al_truthy(xat21SpecialHeadP(head(e))))) {
@@ -3675,20 +3674,34 @@ function xat21SubstList(xs, from, to_2, acc) {
   }
 }
 
-/** Value-position substitution over `let` / `let*` binding initializers (binder names and types stay untouched). */
-function xat21SubstBinds(bs, from, to_2, acc) {
+/** Binder symbol name of a `let` / `let*` entry (`x` or `(x T)`), or nil. */
+function xat21BindLhsName(lhs) {
+  if (al_truthy(xat21NameP(lhs))) {
+    return lhs;
+  } else if ((pairp(lhs) && al_truthy(xat21NameP(head(lhs))))) {
+    return head(lhs);
+  } else {
+    return null;
+  }
+}
+
+/**
+ * Value-position substitution over `let` / `let*` binding initializers, stopping when `let*` shadows `from`.
+ * Returns `(cons rewritten-binds shadowed-p)`.
+ */
+function xat21SubstBinds(bs, from, to_2, isStar, shad, acc) {
   if ((bs === null)) {
-    return reverse(acc);
+    return cons(reverse(acc), shad);
   } else {
     const b = head(bs);
-    return xat21SubstBinds(tail(bs), from, to_2, cons(
-      (
-        (pairp(b) && pairp(tail(b)))
-          ? cons(head(b), cons(xat21SubstSym(nth(1n, b), from, to_2), tail(tail(b))))
-          : b
-      ),
-      acc
-    ));
+    const nb = (
+      (pairp(b) && pairp(tail(b)) && (!(al_truthy(isStar) && al_truthy(shad))))
+        ? cons(head(b), cons(xat21SubstSym(nth(1n, b), from, to_2), tail(tail(b))))
+        : b
+    );
+    const bn = (pairp(b) ? xat21BindLhsName(head(b)) : null);
+    const nshad = (al_truthy(shad) ? shad : (al_bool((!(bn === null))) && al_equal(xat21Lc(bn), xat21Lc(from))));
+    return xat21SubstBinds(tail(bs), from, to_2, isStar, nshad, cons(nb, acc));
   }
 }
 

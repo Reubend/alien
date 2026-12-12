@@ -2815,7 +2815,8 @@ func xaMtpPatHasHole(_ stk: Any?) -> Any? {
     }
 }
 
-/// variables an opaque (hole-carrying) pattern may bind: every symbol except list heads, quoted data, _ and t
+/// Variables an opaque (hole-carrying) pattern may bind: every binder symbol (including record pun `(:k)` and
+/// `(: pat T)` / `(:k :opt pat [dflt])`) except list heads, quoted data, `_`, `t`, and `nil`.
 func xaMtpPatSyms(_ stk: Any?, _ sc: Any?) -> Any? {
     if stk == nil {
         return sc
@@ -2828,11 +2829,31 @@ func xaMtpPatSyms(_ stk: Any?, _ sc: Any?) -> Any? {
         }
     } else if pairp(stk.0) {
         let p = stk.0
-        if (symbolp(p.0) &&
-            (stringDowncase(String(p.0)) == "quote" || stringDowncase(String(p.0)) == "__xa_vec_lit")) {
-            return xaMtpPatSyms(stk.1, sc)
+        let rem = stk.1
+        if (symbolp(p.0) && p.0 != nil) {
+            let hs = stringDowncase(String(p.0))
+            if (hs == "quote" || hs == "__xa_vec_lit") {
+                return xaMtpPatSyms(rem, sc)
+            } else if (hs == ":" && pairp(p.1)) {
+                return xaMtpPatSyms((p.1.0, rem), sc)
+            } else if (Int64(hs.count) > 1 && hs[0] == 58) {
+                if p.1 == nil {
+                    let pun = sub(hs, 1, Int64(hs.count))
+                    if (pun == "_" || pun == "t" || pun == "nil") {
+                        return xaMtpPatSyms(rem, sc)
+                    } else {
+                        return xaMtpPatSyms(rem, xaAvlPut(pun, true, sc))
+                    }
+                } else if (pairp(p.1) && symbolp(p.1.0) && stringDowncase(String(p.1.0)) == ":opt" && pairp(p.1.1)) {
+                    return xaMtpPatSyms((p.1.1.0, rem), sc)
+                } else {
+                    return xaMtpPatSyms((p.1, rem), sc)
+                }
+            } else {
+                return xaMtpPatSyms((p.1, rem), sc)
+            }
         } else {
-            return xaMtpPatSyms(((symbolp(p.0) ? p.1 : p.0), ((symbolp(p.0) ? nil : p.1), stk.1)), sc)
+            return xaMtpPatSyms((p.0, (p.1, rem)), sc)
         }
     } else {
         return xaMtpPatSyms(stk.1, sc)

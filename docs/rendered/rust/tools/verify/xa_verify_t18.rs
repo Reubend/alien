@@ -268,17 +268,13 @@ pub fn xan_t18_prove_ref_implies(actual_ref: Val, exp_ref: Val, st: Val, genv: V
 fn xan_t18_known_elem_kind(eid: Val, fallback_k: Val, st: Val) -> Val {
     if al_truthy(&(xan_t12_ev_utd_arg_p(eid, st))) {
         xan_utd_kind(fallback_k)
-    } else if (al_at(st, 1)).contains_key(eid) {
-        let d = (al_at(st, 1)).get(eid);
-        if (d.len() >= 4) {
-            al_at(d, 3)
-        } else if (d.len() >= 3) {
-            al_at(d, 2)
-        } else {
-            fallback_k
-        }
     } else {
-        fallback_k
+        let tk = xan_term_kind(eid, al_at(st, 1));
+        if tk.is_none() {
+            fallback_k
+        } else {
+            tk
+        }
     }
 }
 

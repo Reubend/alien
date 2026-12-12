@@ -759,10 +759,10 @@ inline std::string al_string_downcase(std::string s) {
   }
 }
 
-/// `let` binding each user binder (exactly as written, typed or not) to its gensym.
+/// `let*` binding each user binder (exactly as written, typed or not) to its gensym, matching compiler `xa-mpat-if-some`.
 // local
 [[nodiscard]] AlVal xan_t18a_user_let(auto bs, auto gs, auto body) {
-  return al_list(al_sym("let"), xan_t18a_zip_binds(bs, gs, nullptr), body);
+  return al_list(al_sym("let*"), xan_t18a_zip_binds(bs, gs, nullptr), body);
 }
 
 /// Pair binders with gensyms: `((lhs1 g1) ...)`.

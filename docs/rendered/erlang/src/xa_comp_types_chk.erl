@@ -3668,9 +3668,10 @@ xa_strict_check_raw_type_loop(Stk, St0, Ctx, What) ->
                             end;
                             false -> case ((is_list(T0) andalso T0 =/= []) andalso is_atom(al_car(T0))) of
                                 true -> Hs = string:lowercase(al_str(al_car(T0))),
-                                case (Hs =:= "fn") of
-                                    true ->
-                                        Args = al_cdr(T0),
+                                case (Hs =:= "quote") of
+                                    true -> xa_strict_check_raw_type_loop(Rem, St0, Ctx, What);
+                                    false -> case (Hs =:= "fn") of
+                                        true -> Args = al_cdr(T0),
                                         Fps = case (is_list(Args) andalso Args =/= []) of
                                             true -> al_car(Args);
                                             false -> nil
@@ -3684,8 +3685,7 @@ xa_strict_check_raw_type_loop(Stk, St0, Ctx, What) ->
                                             false -> Rem
                                         end,
                                         xa_strict_check_raw_type_loop(al_cons(Fret, S1), St0, Ctx, What);
-                                    false ->
-                                        xa_strict_check_raw_type_loop(
+                                        false -> xa_strict_check_raw_type_loop(
                                             case al_truthy(xa_proper_list_p(al_cdr(T0))) of
                                                 true -> xa_rev_prepend(al_cdr(T0), Rem);
                                                 false -> al_cons(al_cdr(T0), Rem)
@@ -3694,6 +3694,7 @@ xa_strict_check_raw_type_loop(Stk, St0, Ctx, What) ->
                                             Ctx,
                                             What
                                         )
+                                    end
                                 end;
                                 false -> case (is_list(T0) andalso T0 =/= []) of
                                     true -> xa_strict_check_raw_type_loop([al_car(T0) | al_cons(al_cdr(T0), Rem)], St0, Ctx, What);

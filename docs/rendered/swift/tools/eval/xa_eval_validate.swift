@@ -2255,11 +2255,11 @@ func xaeMacApply(_ mrec: Any?, _ args: Any?, _ mid: Any?, _ menv: Any?, _ gm: An
     return (res, gm2)
 }
 
-/// Macro-expands a list of expressions left-to-right, threading the gensym counter and total expansion budget.
+/// Macro-expands a list of expressions left-to-right, preserving any improper tail for downstream validation.
 // !caps: (!io !fs !net !exec !actors !jit !try)
 func xaeMacExpList(_ xs: Any?, _ mmap: Any?, _ lex: Any?, _ mid: Any?, _ tot: Any?, _ menv: Any?, _ acc: Any?) -> Any? {
-    if xs == nil {
-        return (reverse(acc), mid, tot)
+    if !pairp(xs) {
+        return (xaeRevAppendTail(acc, xs), mid, tot)
     } else {
         let (v, m1, t1) = xaeMacExpExpr(xs.0, mmap, lex, 0, mid, tot, menv)
         return xaeMacExpList(xs.1, mmap, lex, m1, t1, menv, (v, acc))
@@ -2312,11 +2312,11 @@ func xaeMacExpQq(_ form: Any?, _ depth: Any?, _ mmap: Any?, _ lex: Any?, _ mid: 
     }
 }
 
-/// Macro-expands let/let*/par-let initializers while tracking sequential vs parallel lexical shadowing of macros.
+/// Macro-expands let/let*/par-let initializers while tracking shadowing and preserving any improper tail for validation.
 // !caps: (!io !fs !net !exec !actors !jit !try)
 func xaeMacExpLetBnds(_ bnds: Any?, _ mmap: Any?, _ lex: Any?, _ blex: Any?, _ isStar: Any?, _ mid: Any?, _ tot: Any?, _ menv: Any?, _ acc: Any?) -> Any? {
     if !pairp(bnds) {
-        return (reverse(acc), blex, mid, tot)
+        return (xaeRevAppendTail(acc, bnds), blex, mid, tot)
     } else {
         let b = bnds.0
         if (pairp(b) && pairp(b.1) && cddr(b) == nil) {
@@ -2342,11 +2342,11 @@ func xaeMacExpLetBnds(_ bnds: Any?, _ mmap: Any?, _ lex: Any?, _ blex: Any?, _ i
     }
 }
 
-/// Macro-expands test and body forms across all clauses of a cond expression.
+/// Macro-expands test and body forms across all clauses of a cond expression, preserving any improper tail.
 // !caps: (!io !fs !net !exec !actors !jit !try)
 func xaeMacExpCond(_ cls: Any?, _ mmap: Any?, _ lex: Any?, _ mid: Any?, _ tot: Any?, _ menv: Any?, _ acc: Any?) -> Any? {
     if !pairp(cls) {
-        return (reverse(acc), mid, tot)
+        return (xaeRevAppendTail(acc, cls), mid, tot)
     } else {
         let cl = cls.0
         if pairp(cl) {
@@ -2358,11 +2358,11 @@ func xaeMacExpCond(_ cls: Any?, _ mmap: Any?, _ lex: Any?, _ mid: Any?, _ tot: A
     }
 }
 
-/// Macro-expands body expressions of case clauses while leaving datum keys unexpanded.
+/// Macro-expands body expressions of case clauses while leaving datum keys unexpanded and preserving improper tails.
 // !caps: (!io !fs !net !exec !actors !jit !try)
 func xaeMacExpCase(_ cls: Any?, _ mmap: Any?, _ lex: Any?, _ mid: Any?, _ tot: Any?, _ menv: Any?, _ acc: Any?) -> Any? {
     if !pairp(cls) {
-        return (reverse(acc), mid, tot)
+        return (xaeRevAppendTail(acc, cls), mid, tot)
     } else {
         let cl = cls.0
         if pairp(cl) {
@@ -2428,11 +2428,11 @@ func xaeMacClausePatLex(_ pat: Any?, _ lex: Any?) -> Any? {
     }
 }
 
-/// Macro-expands match/recv-match guards, bodies, and :after timeouts under per-arm pattern-bound scopes.
+/// Macro-expands match/recv-match guards, bodies, and :after timeouts under per-arm scopes, preserving improper tails.
 // !caps: (!io !fs !net !exec !actors !jit !try)
 func xaeMacExpMatch(_ cls: Any?, _ isrecv: Any?, _ mmap: Any?, _ lex: Any?, _ mid: Any?, _ tot: Any?, _ menv: Any?, _ acc: Any?) -> Any? {
     if !pairp(cls) {
-        return (reverse(acc), mid, tot)
+        return (xaeRevAppendTail(acc, cls), mid, tot)
     } else {
         let cl = cls.0
         if !(pairp(cl) && pairp(cl.1)) {
@@ -2467,11 +2467,11 @@ func xaeMacExpMatch(_ cls: Any?, _ isrecv: Any?, _ mmap: Any?, _ lex: Any?, _ mi
     }
 }
 
-/// Macro-expands ->> pipeline steps: expands arguments for symbol-headed steps and head+arguments for compound-headed steps.
+/// Macro-expands ->> pipeline steps, preserving any improper tail for downstream validation.
 // !caps: (!io !fs !net !exec !actors !jit !try)
 func xaeMacExpTsteps(_ sts: Any?, _ mmap: Any?, _ lex: Any?, _ mid: Any?, _ tot: Any?, _ menv: Any?, _ acc: Any?) -> Any? {
     if !pairp(sts) {
-        return (reverse(acc), mid, tot)
+        return (xaeRevAppendTail(acc, sts), mid, tot)
     } else {
         let st = sts.0
         if (pairp(st) && symbolp(st.0)) {

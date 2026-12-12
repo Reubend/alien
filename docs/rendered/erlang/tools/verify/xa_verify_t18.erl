@@ -243,16 +243,10 @@ xan_t18_prove_ref_implies(ActualRef, ExpRef, St, Genv, Desc) ->
 xan_t18_known_elem_kind(Eid, FallbackK, St) ->
     case al_truthy(xan_t12_ev_utd_arg_p(Eid, St)) of
         true -> xan_utd_kind(FallbackK);
-        false -> case maps:is_key(Eid, al_at(St, 1)) of
-            true -> D = maps:get(Eid, al_at(St, 1), nil),
-            case (al_len(D) >= 4) of
-                true -> al_at(D, 3);
-                false -> case (al_len(D) >= 3) of
-                    true -> al_at(D, 2);
-                    false -> FallbackK
-                end
-            end;
-            false -> FallbackK
+        false -> Tk = xan_term_kind(Eid, al_at(St, 1)),
+        case (Tk =:= nil orelse Tk =:= []) of
+            true -> FallbackK;
+            false -> Tk
         end
     end.
 
@@ -1897,12 +1891,6 @@ al_put({al_vec, L}, I, V) ->
     K = case I < 0 of true -> Len + I; false -> I end,
     {Prefix, [_ | Suffix]} = lists:split(K, L),
     {al_vec, Prefix ++ [V | Suffix]}.
-
-al_len(nil) -> 0;
-al_len({al_vec, L}) -> length(L);
-al_len(M) when is_map(M) -> map_size(M);
-al_len(L) when is_list(L) -> length(L);
-al_len(B) when is_binary(B) -> byte_size(B).
 
 al_nth(I, L) when is_list(L), I >= 0 ->
     case I < length(L) of

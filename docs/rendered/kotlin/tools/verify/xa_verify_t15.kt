@@ -191,22 +191,9 @@ fun xanT15SubstSymList(xs: Any?, from: Any?, to_2: Any?): Any? {
     }
 }
 
-// Substitute a symbol by a term in one form (quoted data untouched).
+// Substitute a symbol by a term in one form, leaving quoted data and shadowed `let`/`let*` scopes untouched.
 fun xanT15SubstSym(e: Any?, from: Any?, to_2: Any?): Any? {
-    when {
-        (symbolp(e) && e == from) -> {
-            return to_2
-        }
-        !pairp(e) -> {
-            return e
-        }
-        e.first == "quote" -> {
-            return e
-        }
-        else -> {
-            return Pair(xanT15SubstSym(e.first, from, to_2), xanT15SubstSymList(e.second, from, to_2))
-        }
-    }
+    return xanT12SubstPred(e, from, to_2)
 }
 
 // True when a type (through plain aliases) contains a record anywhere below a container head (a quoted singleton

@@ -2851,7 +2851,9 @@ function xaStrictCheckRawTypeLoop(stk, st0, ctx, what) {
       }
     } else if ((pairp(t0) && symbolp(head(t0)))) {
       const hs = stringDowncase(al_str(head(t0)));
-      if (al_equal(hs, "fn")) {
+      if (al_equal(hs, "quote")) {
+        return xaStrictCheckRawTypeLoop(rem, st0, ctx, what);
+      } else if (al_equal(hs, "fn")) {
         const args = tail(t0);
         const fps = (pairp(args) ? head(args) : null);
         const fret = ((pairp(args) && pairp(tail(args))) ? nth(1n, args) : null);

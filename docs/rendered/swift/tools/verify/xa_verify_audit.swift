@@ -3920,7 +3920,10 @@ func xanAuditExpr(_ expr: Any?, _ bnd: Any?, _ ctx: Any?, _ allowed: Any?, _ eff
             return (nil, "Purity violation in " + ctx + ": pure code cannot call effectful function " + String(hd))
         } else if (hd == "ffi-callback" && !(bnd.index(forKey: hd) != nil)) {
             return (nil, "Purity violation in " + ctx + ": ffi-callback is an opaque !ffi effect (static C callback address) and is not modeled in pure verification; annotate the function !ffi")
-        } else if (xanPureSpecialP(hd) != nil || xanPureBuiltinP(hd) != nil || (allowed.index(forKey: hd) != nil)) {
+        } else if (hd == "__xan_nt_bool_id" ||
+            xanPureSpecialP(hd) != nil ||
+            xanPureBuiltinP(hd) != nil ||
+            (allowed.index(forKey: hd) != nil)) {
             return xanAuditExprList(expr.1, bnd, ctx, allowed, effects, dmap, smap, vmap, tctx)
         } else {
             return (nil, "Purity/verification error in " + ctx + ": disallowed or unknown op (" + String(hd) + " ...)")

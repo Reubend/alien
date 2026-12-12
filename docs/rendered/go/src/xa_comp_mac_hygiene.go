@@ -3328,7 +3328,8 @@ func xaMtpPatHasHole(stk any) any {
 	}
 }
 
-// variables an opaque (hole-carrying) pattern may bind: every symbol except list heads, quoted data, _ and t
+// Variables an opaque (hole-carrying) pattern may bind: every binder symbol (including record pun `(:k)` and
+// `(: pat T)` / `(:k :opt pat [dflt])`) except list heads, quoted data, `_`, `t`, and `nil`.
 func xaMtpPatSyms(stk any, sc any) any {
 	if (stk == nil) {
 		return sc
@@ -3341,15 +3342,34 @@ func xaMtpPatSyms(stk any, sc any) any {
 		}
 	} else if pairp(alHead(stk)) {
 		p := alHead(stk)
-		if (symbolp(alHead(p)) &&
-			(alEqual(stringDowncase(alStr(alHead(p))), "quote") ||
-				alEqual(stringDowncase(alStr(alHead(p))), "__xa_vec_lit"))) {
-			return xaMtpPatSyms(alTail(stk), sc)
+		rem := alTail(stk)
+		if (symbolp(alHead(p)) && (!(alHead(p) == nil))) {
+			hs := stringDowncase(alStr(alHead(p)))
+			if (alEqual(hs, "quote") || alEqual(hs, "__xa_vec_lit")) {
+				return xaMtpPatSyms(rem, sc)
+			} else if (alEqual(hs, ":") && pairp(alTail(p))) {
+				return xaMtpPatSyms(alCons(alHead(alTail(p)), rem), sc)
+			} else if ((alLen(hs) > 1) && alEqual(alAt(hs, 0), 58)) {
+				if (alTail(p) == nil) {
+					pun := alSub(hs, 1, alLen(hs))
+					if (alEqual(pun, "_") || alEqual(pun, "t") || alEqual(pun, "nil")) {
+						return xaMtpPatSyms(rem, sc)
+					} else {
+						return xaMtpPatSyms(rem, xaAvlPut(pun, true, sc))
+					}
+				} else if (pairp(alTail(p)) &&
+					symbolp(alHead(alTail(p))) &&
+					alEqual(stringDowncase(alStr(alHead(alTail(p)))), ":opt") &&
+					pairp(alTail(alTail(p)))) {
+					return xaMtpPatSyms(alCons(alHead(alTail(alTail(p))), rem), sc)
+				} else {
+					return xaMtpPatSyms(alCons(alTail(p), rem), sc)
+				}
+			} else {
+				return xaMtpPatSyms(alCons(alTail(p), rem), sc)
+			}
 		} else {
-			return xaMtpPatSyms(
-				alCons(func() any { if symbolp(alHead(p)) { return alTail(p) }; return alHead(p) }(), alCons(func() any { if symbolp(alHead(p)) { return nil }; return alTail(p) }(), alTail(stk))),
-				sc,
-			)
+			return xaMtpPatSyms(alCons(alHead(p), alCons(alTail(p), rem)), sc)
 		}
 	} else {
 		return xaMtpPatSyms(alTail(stk), sc)

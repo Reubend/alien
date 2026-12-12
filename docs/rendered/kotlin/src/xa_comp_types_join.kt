@@ -1108,14 +1108,19 @@ fun xaGtypSpMemberMustP(base: Any?, m: Any?): Any? {
 }
 
 // Tests whether a union member could be the struct/ADT named `base`: an exact match (a newtype over `base`
-// included, read through its erased base), an unknown runtime kind, or (for a BOXED struct only) an anonymous
-// vector-shaped member. A boxed struct is a tagged vector, so a `(vec ...)` / `(tuple ...)` or `"__unk__"` member can
-// carry the same length and tag slot and must survive the true-branch partition.
-fun xaGtypSpMemberMayP(base: Any?, m: Any?, boxed: Any?, st0: Any?): Any? {
+// included, read through its erased base), an unknown runtime kind, or (for a BOXED struct only) a vector/tuple
+// member whose slot-0 header kind can actually hold `base`'s tag (`xa-mty-vec-sym-p`).
+fun xaGtypSpMemberMayP(base: Any?, m: Any?, boxed: Any?, subst: Any?, st0: Any?): Any? {
     val k = xaGtypMemberKindSt(m, st0)
-    return ((xaGtypSpMemberMustP(base, xaMtyNtRtMember(m, st0))) != null ||
+    val rm = xaMtyNtRtMember(m, st0)
+    return ((xaGtypSpMemberMustP(base, rm)) != null ||
         k == null ||
-        (boxed != null && (k == "vec" || k == "tuple")))
+        (boxed != null &&
+            (k == "vec" || k == "tuple") &&
+            (run {
+                val cx = listOf(subst, st0)
+                xaMtyVecSymP(rm, xaMtyHdrKind(base, cx), cx)
+            }) != null))
 }
 
 // Reports whether the struct/ADT named `base` is BOXED (a tagged vector) rather than an unboxed raw
@@ -1135,7 +1140,7 @@ fun xaGtypStructBoxedP(base: Any?, st0: Any?): Any? {
 // True-branch partition of a union under a `<Struct>-p` / `<Data>-p` predicate. On an unboxed raw struct, which no
 // plain vector can spoof, an opaque `"__unk__"` member becomes the struct itself: the test proves its value is one,
 // but not that it is a value of a newtype member over the struct, so it must not merge into one.
-fun xaGtypOrFilterSpMay(base: Any?, ms: Any?, boxed: Any?, st0: Any?, acc: Any?): Any? {
+fun xaGtypOrFilterSpMay(base: Any?, ms: Any?, boxed: Any?, subst: Any?, st0: Any?, acc: Any?): Any? {
     if (ms == null) {
         return reverse(acc)
     } else {
@@ -1143,13 +1148,14 @@ fun xaGtypOrFilterSpMay(base: Any?, ms: Any?, boxed: Any?, st0: Any?, acc: Any?)
             base,
             ms.second,
             boxed,
+            subst,
             st0,
             run {
                 when {
                     (boxed == null && ms.first == "__unk__") -> {
                         Pair("struct:" + base, acc)
                     }
-                    (xaGtypSpMemberMayP(base, ms.first, boxed, st0)) != null -> {
+                    (xaGtypSpMemberMayP(base, ms.first, boxed, subst, st0)) != null -> {
                         Pair(ms.first, acc)
                     }
                     else -> {
@@ -1176,9 +1182,9 @@ fun xaGtypOrFilterSpKeep(base: Any?, ms: Any?, acc: Any?): Any? {
 
 // Narrows a closed-union local through a compiler-generated struct/ADT predicate; `boxed` says whether
 // the struct is a tagged vector, which decides if anonymous vector-shaped members survive the true branch.
-fun xaGtypNarrowOrSp(base: Any?, ms: Any?, isopt: Any?, truth: Any?, boxed: Any?, st0: Any?): Any? {
+fun xaGtypNarrowOrSp(base: Any?, ms: Any?, isopt: Any?, truth: Any?, boxed: Any?, subst: Any?, st0: Any?): Any? {
     if (truth != null) {
-        val sel = xaGtypOrFilterSpMay(base, ms, boxed, st0, null)
+        val sel = xaGtypOrFilterSpMay(base, ms, boxed, subst, st0, null)
         if (sel == null) {
             return null
         } else {
@@ -1211,7 +1217,7 @@ fun xaGtypNarrowStructType(base: Any?, cur: Any?, truth: Any?, strict: Any?, box
     val inner = if (xaGtypEaP(inner0) != null) null else inner0
     when {
         xaGtypOrP(inner) != null -> {
-            return xaGtypNarrowOrSp(base, nth(1L, inner), isopt, truth, boxed, st0)
+            return xaGtypNarrowOrSp(base, nth(1L, inner), isopt, truth, boxed, subst, st0)
         }
         xaGtypJaP(inner) != null -> {
             if ((xaGtypNomClaimP("struct:" + base, subst)) != null ||
@@ -1226,7 +1232,7 @@ fun xaGtypNarrowStructType(base: Any?, cur: Any?, truth: Any?, strict: Any?, box
             if (xaGtypUUnkMemberP(ms) != null) {
                 return null
             } else {
-                return xaGtypNarrowOrSp(base, ms, isopt, truth, boxed, st0)
+                return xaGtypNarrowOrSp(base, ms, isopt, truth, boxed, subst, st0)
             }
         }
         truth != null -> {
@@ -2058,10 +2064,10 @@ fun xaGtypNarrowEnvLoop(stk: Any?, env: Any?, state: Any?, dyn: Any?): Any? {
                             }
                             (truth != null && state[14] != null) -> {
                                 val pr = xaGtypTagEqPair(c, env, state)
-                                if (pr == null) {
-                                    return xaGtypNarrowEnvLoop(rem, env, state, dyn)
-                                } else {
+                                if (pr != null) {
                                     return xaGtypNarrowEnvLoop(rem, xaGtypRefineAdtVar(pr.first, pr.second, env, state, dyn), state, dyn)
+                                } else {
+                                    return xaGtypNarrowEnvLoop(rem, xaGtypNarrowStructTagEnv(c, mset, env, state, dyn), state, dyn)
                                 }
                             }
                             else -> {
@@ -3296,28 +3302,7 @@ fun xaGtypEvalVecref(hn: Any?, args_orig: Any?, arg_vals: Any?, env: Any?, state
             }
         }
         (pairp(t0) && t0.first == "g" && nth(1L, t0) == "tuple") -> {
-            val dyn1 = xaGtypChkArgPairs(hn, listOf(nth(1L, arg_vals)), listOf("i64"), state, dyn)
-            val ts = nth(2L, t0)
-            val n = xaListLen(ts)
-            if (numberp(idx) && !f64p(idx)) {
-                val ridx = if (idx < 0L) n + idx else idx
-                if (ridx < 0L || ridx >= n) {
-                    error("Type error in " + state[0] + ": tuple index " + idx.toString() + " out of bounds for " + n.toString() + "-tuple")
-                } else {
-                    return Pair(xaGtypResolveEval(nth(ridx, ts), dyn1.first, null), dyn1)
-                }
-            } else {
-                val jr = xaGtypJoinList(ts, dyn1, state[10])
-                if (jr.first == "__het__" &&
-                    (state[10] != null ||
-                        xaGtypTypeHasEffP(ts) != null ||
-                        (xaGtypAnyNegP(ts, jr.second.first)) != null ||
-                        (xaGtypAnyTypedPidP(ts, jr.second.first)) != null)) {
-                    return Pair(xaGtypMkOr(xaGtypResolveList(ts, jr.second.first, null)), jr.second)
-                } else {
-                    return Pair(if (jr.first == "__het__") xaGtypMkJa(xaGtypResolveList(ts, jr.second.first, null)) else jr.first, jr.second)
-                }
-            }
+            return xaGtypEvalVecrefTuple(hn, idx, nth(2L, t0), arg_vals, state, dyn)
         }
         (pairp(t0) && t0.first == "g" && xaListLen(nth(2L, t0)) == 1L && nth(1L, t0) == "vec") -> {
             val dyn1 = xaGtypChkArgPairs(hn, listOf(nth(1L, arg_vals)), listOf("i64"), state, dyn)
@@ -3446,11 +3431,15 @@ fun xaGtypEvalVecref(hn: Any?, args_orig: Any?, arg_vals: Any?, env: Any?, state
             error("Type error in " + state[0] + ": argument to vec-ref expected vec, got " + xaGtypFmtEval(t0, dyn.first, null))
         }
         (numberp(idx) && idx >= 1L) -> {
-            return xaGtypEvalVecrefSlot(hn, arg0, idx, t0, arg_vals, env, st0, state, dyn)
+            return xaGtypEvalVecrefSlot(hn, arg0, idx, t0, args_orig, arg_vals, env, st0, state, dyn)
         }
         else -> {
             val dyn1 = xaGtypChkArgPairs(hn, listOf(nth(1L, arg_vals)), listOf("i64"), state, dyn)
-            return xaGtypVecrefNomDyn(hn, t0, idx, state, dyn1)
+            if (xaGtypOrP(t0) != null) {
+                return xaGtypEvalVecrefOr(hn, nth(1L, t0), t0, idx, args_orig, arg_vals, env, state, dyn1)
+            } else {
+                return xaGtypVecrefNomDyn(hn, t0, idx, state, dyn1)
+            }
         }
     }
 }
@@ -3822,39 +3811,7 @@ fun xaGtypEvalVecset(hn: Any?, args_orig: Any?, arg_vals: Any?, state: Any?, dyn
             }
         }
         (pairp(t0) && t0.first == "g" && nth(1L, t0) == "tuple") -> {
-            val dyn1 = xaGtypChkArgPairs(hn, listOf(t1), listOf("i64"), state, dyn)
-            val ts = nth(2L, t0)
-            val n = xaListLen(ts)
-            if (numberp(idx) && !f64p(idx)) {
-                val ridx = if (idx < 0L) n + idx else idx
-                if (ridx < 0L || ridx >= n) {
-                    error("Type error in " + state[0] + ": tuple index " + idx.toString() + " out of bounds for " + n.toString() + "-tuple")
-                } else {
-                    val dyn2 = xaGtypChkArgPairs(
-                        hn,
-                        listOf(tval),
-                        listOf(xaGtypBotExp(tval, nth(ridx, ts), dyn1.first)),
-                        state,
-                        dyn1
-                    )
-                    return Pair(xaGtypResolveEval(
-                        listOf("g", "tuple", xaGtypBotKeepSlots(ts, tval, ridx, 0L, dyn2.first, null)),
-                        dyn2.first,
-                        null
-                    ), dyn2)
-                }
-            } else {
-                val fr = xaGtypFitsAllSlots(ts, tval, dyn1)
-                if (fr.first != null) {
-                    return Pair(xaGtypResolveEval(
-                        listOf("g", "tuple", xaGtypBotKeepSlots(ts, tval, null, 0L, fr.second.first, null)),
-                        fr.second.first,
-                        null
-                    ), fr.second)
-                } else {
-                    return xaGtypVecsetTupleDyn(t0, ts, tval, state, dyn1)
-                }
-            }
+            return xaGtypEvalVecsetTuple(hn, t0, idx, t1, tval, state, dyn)
         }
         (pairp(t0) && t0.first == "g" && xaListLen(nth(2L, t0)) == 1L && nth(1L, t0) == "vec") -> {
             val el0 = (nth(2L, t0)).first
@@ -3934,6 +3891,9 @@ fun xaGtypEvalVecset(hn: Any?, args_orig: Any?, arg_vals: Any?, state: Any?, dyn
             (xaGtypOrP(t0) != null && (xaGtypOrNonVecP(nth(1L, t0))) != null) ||
             xaGtypScalarStrP(t0) != null) -> {
             error("Type error in " + state[0] + ": argument to " + hn + (if (hn == "put") " expected vec/map/packed-vec, got " else " expected vec, got ") + xaGtypFmtEval(t0, dyn.first, null))
+        }
+        xaGtypOrP(t0) != null -> {
+            return xaGtypEvalVecsetOr(hn, nth(1L, t0), args_orig, arg_vals, state, dyn)
         }
         xaGtypPackedVecStrP(t0) != null -> {
             if (hn == "put") {

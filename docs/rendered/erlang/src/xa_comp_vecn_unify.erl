@@ -1792,11 +1792,12 @@ end, Dyn);
                         true -> error(("Type error in " ++ (al_at(State, 0) ++ ": argument to vec-push cannot erase effect obligation")));
                         false -> al_cons(nil, Dyn)
                     end;
-                    false -> Ur_2 = xa_gtyp_compat_one(Tx, Elem, Dyn),
+                    false -> Exp = xa_gtyp_bot_exp(Tx, Elem, al_car(Dyn)),
+                    Ur_2 = xa_gtyp_compat_one(Tx, Exp, Dyn),
                     case al_truthy(al_car(Ur_2)) of
                         true ->
                             Dyn1 = al_cdr(Ur_2),
-                            al_cons(xa_gtyp_resolve_eval(xa_gtyp_bot_keep(Elem, Tx, al_car(Dyn1)), al_car(Dyn1), nil), Dyn1);
+                            al_cons(xa_gtyp_resolve_eval(xa_gtyp_bot_keep(Tx, Elem, al_car(Dyn1)), al_car(Dyn1), nil), Dyn1);
                         false -> error(("Type error in " ++ (al_at(State, 0) ++ (": argument to vec-push expected " ++ (xa_gtyp_fmt_eval(Elem, al_car(Dyn), nil) ++ (", got " ++ xa_gtyp_fmt_eval(Tx, al_car(Dyn), nil)))))))
                     end
                 end

@@ -2978,7 +2978,7 @@ fun xaUqScanExprsP(stk: Any?): Any? {
             if (symbolp(hd)) {
                 val hn = hd.toString()
                 when {
-                    hn == "with-arena" -> {
+                    (hn == "with-arena" || hn == "vec-make" || hn == "__xa_b_vec-make") -> {
                         return true
                     }
                     hn == "__xa_uniq" -> {

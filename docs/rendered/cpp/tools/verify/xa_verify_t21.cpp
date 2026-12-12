@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 281 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 282 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -627,7 +627,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 [[nodiscard]] AlVal xat21_names_set(auto xs, auto acc);
 [[nodiscard]] AlVal xat21_subst_cond(auto cs, auto from, auto to, auto acc);
 [[nodiscard]] AlVal xat21_subst_list(auto xs, auto from, auto to, auto acc);
-[[nodiscard]] AlVal xat21_subst_binds(auto bs, auto from, auto to, auto acc);
+[[nodiscard]] AlVal xat21_subst_binds(auto bs, auto from, auto to, auto is_star, auto shad, auto acc);
 [[nodiscard]] AlVal xat21_rs_with(auto rs, std::string nm, auto ty);
 [[nodiscard]] AlVal xat21_rf_checked(auto nm, auto base, auto preds, auto binder, auto nullable, auto ptys, auto bound, auto rs, std::string ctx);
 [[nodiscard]] AlVal xat21_unq(auto ty);
@@ -4731,7 +4731,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   }
 }
 
-/// Substitute a symbol in value positions of an expression, preserving special-form heads, quotes, and let binders/types.
+/// Substitute a symbol in value positions of an expression, preserving special-form heads, quotes, and let/let* shadowing.
 [[nodiscard]] AlVal xat21_subst_sym(auto e, auto from, auto to) {
   if (xat21_name_p(e) && al_equal(xat21_lc(e), xat21_lc(from))) {
     return to;
@@ -4742,7 +4742,12 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   } else if ((xat21_is(al_head(e), "let") || xat21_is(al_head(e), "let*")) &&
     (xat21_plen(e) >= int64_t{3}) &&
     xat21_plist_p(al_head(al_tail(e)))) {
-    return al_cons(al_head(e), al_cons(xat21_subst_binds(al_head(al_tail(e)), from, to, nullptr), xat21_subst_list(al_tail(al_tail(e)), from, to, nullptr)));
+    const auto is_star = xat21_is(al_head(e), "let*");
+    const auto br = xat21_subst_binds(al_head(al_tail(e)), from, to, is_star, nullptr, nullptr);
+    const auto nbs = al_head(br);
+    const auto shad = al_tail(br);
+    const auto nbody = al_if(al_truthy(shad), [&]() { return al_tail(al_tail(e)); }, [&]() { return xat21_subst_list(al_tail(al_tail(e)), from, to, nullptr); });
+    return al_cons(al_head(e), al_cons(nbs, nbody));
   } else if (xat21_is(al_head(e), "cond")) {
     return al_cons(al_head(e), xat21_subst_cond(al_tail(e), from, to, nullptr));
   } else if (xat21_name_p(al_head(e)) && xat21_special_head_p(al_head(e))) {
@@ -4787,18 +4792,33 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   }
 }
 
-/// Value-position substitution over `let` / `let*` binding initializers (binder names and types stay untouched).
-[[nodiscard]] AlVal xat21_subst_binds(auto bs, auto from, auto to, auto acc) {
+/// Binder symbol name of a `let` / `let*` entry (`x` or `(x T)`), or nil.
+[[nodiscard]] AlVal xat21_bind_lhs_name(auto lhs) {
+  if (xat21_name_p(lhs)) {
+    return lhs;
+  } else if (al_is_pair(lhs) && xat21_name_p(al_head(lhs))) {
+    return al_head(lhs);
+  } else {
+    return nullptr;
+  }
+}
+
+/// Value-position substitution over `let` / `let*` binding initializers, stopping when `let*` shadows `from`.
+/// Returns `(cons rewritten-binds shadowed-p)`.
+[[nodiscard]] AlVal xat21_subst_binds(auto bs, auto from, auto to, auto is_star, auto shad, auto acc) {
   if (al_is_null(bs)) {
-    return al_reverse(acc);
+    return al_cons(al_reverse(acc), shad);
   } else {
     const auto b = al_head(bs);
-    return xat21_subst_binds(
-      al_tail(bs),
-      from,
-      to,
-      al_cons(al_if((al_is_pair(b) && al_is_pair(al_tail(b))), [&]() { return al_cons(al_head(b), al_cons(xat21_subst_sym(al_nth(int64_t{1}, b), from, to), al_tail(al_tail(b)))); }, [&]() { return b; }), acc)
+    const auto nb = al_if((al_is_pair(b) && al_is_pair(al_tail(b)) && (!(al_truthy(is_star) && al_truthy(shad)))), [&]() { return al_cons(al_head(b), al_cons(xat21_subst_sym(al_nth(int64_t{1}, b), from, to), al_tail(al_tail(b)))); }, [&]() { return b; });
+    const auto bn = al_if(al_is_pair(b), [&]() { return xat21_bind_lhs_name(al_head(b)); }, [&]() { return nullptr; });
+    const auto nshad = al_or(
+      shad,
+      [&]() -> AlVal {
+        return ((!al_is_null(bn)) && al_equal(xat21_lc(bn), xat21_lc(from)));
+      }
     );
+    return xat21_subst_binds(al_tail(bs), from, to, is_star, nshad, al_cons(nb, acc));
   }
 }
 

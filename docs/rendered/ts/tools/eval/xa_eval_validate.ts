@@ -2470,11 +2470,11 @@ export function xaeMacApply(mrec: unknown, args: unknown, mid: unknown, menv: un
   return [res, gm2];
 }
 
-/** Macro-expands a list of expressions left-to-right, threading the gensym counter and total expansion budget. */
+/** Macro-expands a list of expressions left-to-right, preserving any improper tail for downstream validation. */
 /** @caps (!io !fs !net !exec !actors !jit !try) */
 export function xaeMacExpList(xs: unknown, mmap: unknown, lex: unknown, mid: unknown, tot: unknown, menv: unknown, acc: unknown): unknown {
-  if ((xs === null)) {
-    return [reverse(acc), mid, tot];
+  if ((!pairp(xs))) {
+    return [xaeRevAppendTail(acc, xs), mid, tot];
   } else {
     const [v, m1, t1] = xaeMacExpExpr(head(xs), mmap, lex, 0n, mid, tot, menv);
     return xaeMacExpList(tail(xs), mmap, lex, m1, t1, menv, cons(v, acc));
@@ -2530,11 +2530,11 @@ export function xaeMacExpQq(form: unknown, depth: unknown, mmap: unknown, lex: u
   }
 }
 
-/** Macro-expands let/let* /par-let initializers while tracking sequential vs parallel lexical shadowing of macros. */
+/** Macro-expands let/let* /par-let initializers while tracking shadowing and preserving any improper tail for validation. */
 /** @caps (!io !fs !net !exec !actors !jit !try) */
 export function xaeMacExpLetBnds(bnds: unknown, mmap: unknown, lex: unknown, blex: unknown, isStar: unknown, mid: unknown, tot: unknown, menv: unknown, acc: unknown): unknown {
   if ((!pairp(bnds))) {
-    return [reverse(acc), blex, mid, tot];
+    return [xaeRevAppendTail(acc, bnds), blex, mid, tot];
   } else {
     const b = head(bnds);
     if ((pairp(b) && pairp(tail(b)) && (tail(tail(b)) === null))) {
@@ -2550,11 +2550,11 @@ export function xaeMacExpLetBnds(bnds: unknown, mmap: unknown, lex: unknown, ble
   }
 }
 
-/** Macro-expands test and body forms across all clauses of a cond expression. */
+/** Macro-expands test and body forms across all clauses of a cond expression, preserving any improper tail. */
 /** @caps (!io !fs !net !exec !actors !jit !try) */
 export function xaeMacExpCond(cls: unknown, mmap: unknown, lex: unknown, mid: unknown, tot: unknown, menv: unknown, acc: unknown): unknown {
   if ((!pairp(cls))) {
-    return [reverse(acc), mid, tot];
+    return [xaeRevAppendTail(acc, cls), mid, tot];
   } else {
     const cl = head(cls);
     if (pairp(cl)) {
@@ -2566,11 +2566,11 @@ export function xaeMacExpCond(cls: unknown, mmap: unknown, lex: unknown, mid: un
   }
 }
 
-/** Macro-expands body expressions of case clauses while leaving datum keys unexpanded. */
+/** Macro-expands body expressions of case clauses while leaving datum keys unexpanded and preserving improper tails. */
 /** @caps (!io !fs !net !exec !actors !jit !try) */
 export function xaeMacExpCase(cls: unknown, mmap: unknown, lex: unknown, mid: unknown, tot: unknown, menv: unknown, acc: unknown): unknown {
   if ((!pairp(cls))) {
-    return [reverse(acc), mid, tot];
+    return [xaeRevAppendTail(acc, cls), mid, tot];
   } else {
     const cl = head(cls);
     if (pairp(cl)) {
@@ -2638,11 +2638,11 @@ export function xaeMacClausePatLex(pat: unknown, lex: unknown): unknown {
   }
 }
 
-/** Macro-expands match/recv-match guards, bodies, and :after timeouts under per-arm pattern-bound scopes. */
+/** Macro-expands match/recv-match guards, bodies, and :after timeouts under per-arm scopes, preserving improper tails. */
 /** @caps (!io !fs !net !exec !actors !jit !try) */
 export function xaeMacExpMatch(cls: unknown, isrecv: unknown, mmap: unknown, lex: unknown, mid: unknown, tot: unknown, menv: unknown, acc: unknown): unknown {
   if ((!pairp(cls))) {
-    return [reverse(acc), mid, tot];
+    return [xaeRevAppendTail(acc, cls), mid, tot];
   } else {
     const cl = head(cls);
     if ((!(pairp(cl) && pairp(tail(cl))))) {
@@ -2677,11 +2677,11 @@ export function xaeMacExpMatch(cls: unknown, isrecv: unknown, mmap: unknown, lex
   }
 }
 
-/** Macro-expands ->> pipeline steps: expands arguments for symbol-headed steps and head+arguments for compound-headed steps. */
+/** Macro-expands ->> pipeline steps, preserving any improper tail for downstream validation. */
 /** @caps (!io !fs !net !exec !actors !jit !try) */
 export function xaeMacExpTsteps(sts: unknown, mmap: unknown, lex: unknown, mid: unknown, tot: unknown, menv: unknown, acc: unknown): unknown {
   if ((!pairp(sts))) {
-    return [reverse(acc), mid, tot];
+    return [xaeRevAppendTail(acc, sts), mid, tot];
   } else {
     const st = head(sts);
     if ((pairp(st) && symbolp(head(st)))) {

@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 172 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 173 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -441,6 +441,7 @@ inline std::string al_string_downcase(std::string s) {
 [[nodiscard]] AlVal xan_t12_bind_len_loop(auto lvs, auto bind);
 [[nodiscard]] AlVal xan_t12_call_float_check(auto nv, auto ptypes, auto args, auto tp_set, auto denv, auto fname);
 [[nodiscard]] AlVal xan_t12_pred_free_bad(auto stk, auto binder);
+[[nodiscard]] AlVal xan_t12_subst_let_binds(auto bs, auto binder, auto subj, auto is_star, auto shad, auto acc);
 [[nodiscard]] AlVal xan_t12_subst_pred_list(auto preds, auto binder, auto subj, auto acc);
 [[nodiscard]] AlVal xan_t12_wrap_symset_field(auto ef);
 [[nodiscard]] AlVal xan_t12_ref_k_p(auto k);
@@ -1880,16 +1881,52 @@ inline std::string al_string_downcase(std::string s) {
   }
 }
 
-/// Rewrite a refinement predicate's binder to the concrete subject, leaving quoted data untouched.
+/// Rewrite a refinement predicate's binder to the concrete subject, leaving quoted data and shadowed `let`/`let*` scopes untouched.
 [[nodiscard]] AlVal xan_t12_subst_pred(auto p, auto binder, auto subj) {
   if (al_eq(p, binder)) {
     return subj;
   } else if (al_is_pair(p) && al_truthy(xan_proper_list_p(p)) && al_eq(al_head(p), al_sym("quote"))) {
     return p;
+  } else if (al_is_pair(p) &&
+    al_truthy(xan_proper_list_p(p)) &&
+    (al_eq(al_head(p), al_sym("let")) || al_eq(al_head(p), al_sym("let*"))) &&
+    (xan_proper_list_len(p) >= int64_t{3}) &&
+    al_truthy(xan_proper_list_p(al_head(al_tail(p))))) {
+    const auto is_star = al_eq(al_head(p), al_sym("let*"));
+    const auto br = xan_t12_subst_let_binds(al_head(al_tail(p)), binder, subj, is_star, nullptr, nullptr);
+    return al_cons(al_head(p), al_cons(al_head(br), al_if(al_truthy(al_tail(br)), [&]() { return al_tail(al_tail(p)); }, [&]() { return xan_t12_subst_pred_list(al_tail(al_tail(p)), binder, subj, nullptr); })));
   } else if (al_is_pair(p)) {
     return al_cons(xan_t12_subst_pred(al_head(p), binder, subj), xan_t12_subst_pred(al_tail(p), binder, subj));
   } else {
     return p;
+  }
+}
+
+/// Substitute `binder -> subj` across `let` / `let*` initializers while preserving binder names and stopping on `let*` shadowing.
+// local
+[[nodiscard]] AlVal xan_t12_subst_let_binds(auto bs, auto binder, auto subj, auto is_star, auto shad, auto acc) {
+  if (al_is_null(bs)) {
+    return al_cons(al_reverse(acc), shad);
+  } else {
+    const auto b = al_head(bs);
+    const auto nb = al_if((al_is_pair(b) && al_is_pair(al_tail(b)) && (!(al_truthy(is_star) && al_truthy(shad)))), [&]() { return al_cons(al_head(b), al_cons(xan_t12_subst_pred(al_nth(int64_t{1}, b), binder, subj), al_tail(al_tail(b)))); }, [&]() { return b; });
+    const auto bn = [&]() -> AlVal {
+      if (al_is_pair(b) && al_is_sym(al_head(b))) {
+        return al_head(b);
+      } else if (al_is_pair(b) && al_is_pair(al_head(b)) && al_is_sym(al_head(al_head(b)))) {
+        return al_head(al_head(b));
+      } else {
+        return nullptr;
+      }
+    }();
+    return xan_t12_subst_let_binds(
+      al_tail(bs),
+      binder,
+      subj,
+      is_star,
+      al_or(shad, [&]() -> AlVal { return al_eq(bn, binder); }),
+      al_cons(nb, acc)
+    );
   }
 }
 

@@ -378,17 +378,9 @@ func xanT15SubstSymList(xs any, from any, to_2 any) any {
 	}
 }
 
-// Substitute a symbol by a term in one form (quoted data untouched).
+// Substitute a symbol by a term in one form, leaving quoted data and shadowed `let`/`let*` scopes untouched.
 func xanT15SubstSym(e any, from any, to_2 any) any {
-	if (symbolp(e) && alEq(e, from)) {
-		return to_2
-	} else if (!pairp(e)) {
-		return e
-	} else if alEq(alHead(e), alSym("quote")) {
-		return e
-	} else {
-		return alCons(xanT15SubstSym(alHead(e), from, to_2), xanT15SubstSymList(alTail(e), from, to_2))
-	}
+	return xanT12SubstPred(e, from, to_2)
 }
 
 // True when a type (through plain aliases) contains a record anywhere below a container head (a quoted singleton

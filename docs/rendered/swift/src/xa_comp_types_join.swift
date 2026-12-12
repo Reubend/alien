@@ -888,14 +888,19 @@ func xaGtypSpMemberMustP(_ base: Any?, _ m: Any?) -> Any? {
 }
 
 /// Tests whether a union member could be the struct/ADT named `base`: an exact match (a newtype over `base`
-/// included, read through its erased base), an unknown runtime kind, or (for a BOXED struct only) an anonymous
-/// vector-shaped member. A boxed struct is a tagged vector, so a `(vec ...)` / `(tuple ...)` or `"__unk__"` member can
-/// carry the same length and tag slot and must survive the true-branch partition.
-func xaGtypSpMemberMayP(_ base: Any?, _ m: Any?, _ boxed: Any?, _ st0: Any?) -> Any? {
+/// included, read through its erased base), an unknown runtime kind, or (for a BOXED struct only) a vector/tuple
+/// member whose slot-0 header kind can actually hold `base`'s tag (`xa-mty-vec-sym-p`).
+func xaGtypSpMemberMayP(_ base: Any?, _ m: Any?, _ boxed: Any?, _ subst: Any?, _ st0: Any?) -> Any? {
     let k = xaGtypMemberKindSt(m, st0)
-    return ((xaGtypSpMemberMustP(base, xaMtyNtRtMember(m, st0))) != nil ||
+    let rm = xaMtyNtRtMember(m, st0)
+    return ((xaGtypSpMemberMustP(base, rm)) != nil ||
         k == nil ||
-        (boxed != nil && (k == "vec" || k == "tuple")))
+        (boxed != nil &&
+            (k == "vec" || k == "tuple") &&
+            ({
+                let cx = [subst, st0]
+                return xaMtyVecSymP(rm, xaMtyHdrKind(base, cx), cx)
+            }()) != nil))
 }
 
 /// Reports whether the struct/ADT named `base` is BOXED (a tagged vector) rather than an unboxed raw
@@ -915,7 +920,7 @@ func xaGtypStructBoxedP(_ base: Any?, _ st0: Any?) -> Any? {
 /// True-branch partition of a union under a `<Struct>-p` / `<Data>-p` predicate. On an unboxed raw struct, which no
 /// plain vector can spoof, an opaque `"__unk__"` member becomes the struct itself: the test proves its value is one,
 /// but not that it is a value of a newtype member over the struct, so it must not merge into one.
-func xaGtypOrFilterSpMay(_ base: Any?, _ ms: Any?, _ boxed: Any?, _ st0: Any?, _ acc: Any?) -> Any? {
+func xaGtypOrFilterSpMay(_ base: Any?, _ ms: Any?, _ boxed: Any?, _ subst: Any?, _ st0: Any?, _ acc: Any?) -> Any? {
     if ms == nil {
         return reverse(acc)
     } else {
@@ -923,11 +928,12 @@ func xaGtypOrFilterSpMay(_ base: Any?, _ ms: Any?, _ boxed: Any?, _ st0: Any?, _
             base,
             ms.1,
             boxed,
+            subst,
             st0,
             ({
                 if (boxed == nil && ms.0 == "__unk__") {
                     return ("struct:" + base, acc)
-                } else if (xaGtypSpMemberMayP(base, ms.0, boxed, st0)) != nil {
+                } else if (xaGtypSpMemberMayP(base, ms.0, boxed, subst, st0)) != nil {
                     return (ms.0, acc)
                 } else {
                     return acc
@@ -948,9 +954,9 @@ func xaGtypOrFilterSpKeep(_ base: Any?, _ ms: Any?, _ acc: Any?) -> Any? {
 
 /// Narrows a closed-union local through a compiler-generated struct/ADT predicate; `boxed` says whether
 /// the struct is a tagged vector, which decides if anonymous vector-shaped members survive the true branch.
-func xaGtypNarrowOrSp(_ base: Any?, _ ms: Any?, _ isopt: Any?, _ truth: Any?, _ boxed: Any?, _ st0: Any?) -> Any? {
+func xaGtypNarrowOrSp(_ base: Any?, _ ms: Any?, _ isopt: Any?, _ truth: Any?, _ boxed: Any?, _ subst: Any?, _ st0: Any?) -> Any? {
     if truth != nil {
-        let sel = xaGtypOrFilterSpMay(base, ms, boxed, st0, nil)
+        let sel = xaGtypOrFilterSpMay(base, ms, boxed, subst, st0, nil)
         if sel == nil {
             return nil
         } else {
@@ -978,7 +984,7 @@ func xaGtypNarrowStructType(_ base: Any?, _ cur: Any?, _ truth: Any?, _ strict: 
     let inner0 = (isopt != nil ? nth(1, cur) : cur)
     let inner = (xaGtypEaP(inner0) != nil ? nil : inner0)
     if xaGtypOrP(inner) != nil {
-        return xaGtypNarrowOrSp(base, nth(1, inner), isopt, truth, boxed, st0)
+        return xaGtypNarrowOrSp(base, nth(1, inner), isopt, truth, boxed, subst, st0)
     } else if xaGtypJaP(inner) != nil {
         if ((xaGtypNomClaimP("struct:" + base, subst)) != nil ||
             (xaGtypNomNegclaimP("struct:" + base, subst)) != nil) {
@@ -991,7 +997,7 @@ func xaGtypNarrowStructType(_ base: Any?, _ cur: Any?, _ truth: Any?, _ strict: 
         if xaGtypUUnkMemberP(ms) != nil {
             return nil
         } else {
-            return xaGtypNarrowOrSp(base, ms, isopt, truth, boxed, st0)
+            return xaGtypNarrowOrSp(base, ms, isopt, truth, boxed, subst, st0)
         }
     } else if truth != nil {
         if (xaGtypSpMemberMustP(base, inner)) != nil {
@@ -1666,10 +1672,10 @@ func xaGtypNarrowEnvLoop(_ stk: Any?, _ env: Any?, _ state: Any?, _ dyn: Any?) -
                     }
                 } else if (truth != nil && state[14] != nil) {
                     let pr = xaGtypTagEqPair(c, env, state)
-                    if pr == nil {
-                        return xaGtypNarrowEnvLoop(rem, env, state, dyn)
-                    } else {
+                    if pr != nil {
                         return xaGtypNarrowEnvLoop(rem, xaGtypRefineAdtVar(pr.0, pr.1, env, state, dyn), state, dyn)
+                    } else {
+                        return xaGtypNarrowEnvLoop(rem, xaGtypNarrowStructTagEnv(c, mset, env, state, dyn), state, dyn)
                     }
                 } else {
                     return xaGtypNarrowEnvLoop(rem, env, state, dyn)
@@ -2732,28 +2738,7 @@ func xaGtypEvalVecref(_ hn: Any?, _ args_orig: Any?, _ arg_vals: Any?, _ env: An
             return (xaGtypResolveEval(nth(2, t0), dyn1.0, nil), dyn1)
         }
     } else if (pairp(t0) && t0.0 == "g" && nth(1, t0) == "tuple") {
-        let dyn1 = xaGtypChkArgPairs(hn, [nth(1, arg_vals)], ["i64"], state, dyn)
-        let ts = nth(2, t0)
-        let n = xaListLen(ts)
-        if (numberp(idx) && !f64p(idx)) {
-            let ridx = (idx < 0 ? n + idx : idx)
-            if (ridx < 0 || ridx >= n) {
-                fatalError("Type error in " + state[0] + ": tuple index " + String(idx) + " out of bounds for " + String(n) + "-tuple")
-            } else {
-                return (xaGtypResolveEval(nth(ridx, ts), dyn1.0, nil), dyn1)
-            }
-        } else {
-            let jr = xaGtypJoinList(ts, dyn1, state[10])
-            if (jr.0 == "__het__" &&
-                (state[10] != nil ||
-                    xaGtypTypeHasEffP(ts) != nil ||
-                    (xaGtypAnyNegP(ts, jr.1.0)) != nil ||
-                    (xaGtypAnyTypedPidP(ts, jr.1.0)) != nil)) {
-                return (xaGtypMkOr(xaGtypResolveList(ts, jr.1.0, nil)), jr.1)
-            } else {
-                return ((jr.0 == "__het__" ? xaGtypMkJa(xaGtypResolveList(ts, jr.1.0, nil)) : jr.0), jr.1)
-            }
-        }
+        return xaGtypEvalVecrefTuple(hn, idx, nth(2, t0), arg_vals, state, dyn)
     } else if (pairp(t0) && t0.0 == "g" && xaListLen(nth(2, t0)) == 1 && nth(1, t0) == "vec") {
         let dyn1 = xaGtypChkArgPairs(hn, [nth(1, arg_vals)], ["i64"], state, dyn)
         return (xaGtypResolveEval((nth(2, t0)).0, dyn1.0, nil), dyn1)
@@ -2869,10 +2854,14 @@ func xaGtypEvalVecref(_ hn: Any?, _ args_orig: Any?, _ arg_vals: Any?, _ env: An
             (stringp(t0) && !(xaTypIsStructP(t0) != nil)))) {
         fatalError("Type error in " + state[0] + ": argument to vec-ref expected vec, got " + xaGtypFmtEval(t0, dyn.0, nil))
     } else if (numberp(idx) && idx >= 1) {
-        return xaGtypEvalVecrefSlot(hn, arg0, idx, t0, arg_vals, env, st0, state, dyn)
+        return xaGtypEvalVecrefSlot(hn, arg0, idx, t0, args_orig, arg_vals, env, st0, state, dyn)
     } else {
         let dyn1 = xaGtypChkArgPairs(hn, [nth(1, arg_vals)], ["i64"], state, dyn)
-        return xaGtypVecrefNomDyn(hn, t0, idx, state, dyn1)
+        if xaGtypOrP(t0) != nil {
+            return xaGtypEvalVecrefOr(hn, nth(1, t0), t0, idx, args_orig, arg_vals, env, state, dyn1)
+        } else {
+            return xaGtypVecrefNomDyn(hn, t0, idx, state, dyn1)
+        }
     }
 }
 
@@ -3166,33 +3155,7 @@ func xaGtypEvalVecset(_ hn: Any?, _ args_orig: Any?, _ arg_vals: Any?, _ state: 
             ), dyn2)
         }
     } else if (pairp(t0) && t0.0 == "g" && nth(1, t0) == "tuple") {
-        let dyn1 = xaGtypChkArgPairs(hn, [t1], ["i64"], state, dyn)
-        let ts = nth(2, t0)
-        let n = xaListLen(ts)
-        if (numberp(idx) && !f64p(idx)) {
-            let ridx = (idx < 0 ? n + idx : idx)
-            if (ridx < 0 || ridx >= n) {
-                fatalError("Type error in " + state[0] + ": tuple index " + String(idx) + " out of bounds for " + String(n) + "-tuple")
-            } else {
-                let dyn2 = xaGtypChkArgPairs(hn, [tval], [xaGtypBotExp(tval, nth(ridx, ts), dyn1.0)], state, dyn1)
-                return (xaGtypResolveEval(
-                    ["g", "tuple", xaGtypBotKeepSlots(ts, tval, ridx, 0, dyn2.0, nil)],
-                    dyn2.0,
-                    nil
-                ), dyn2)
-            }
-        } else {
-            let fr = xaGtypFitsAllSlots(ts, tval, dyn1)
-            if fr.0 != nil {
-                return (xaGtypResolveEval(
-                    ["g", "tuple", xaGtypBotKeepSlots(ts, tval, nil, 0, fr.1.0, nil)],
-                    fr.1.0,
-                    nil
-                ), fr.1)
-            } else {
-                return xaGtypVecsetTupleDyn(t0, ts, tval, state, dyn1)
-            }
-        }
+        return xaGtypEvalVecsetTuple(hn, t0, idx, t1, tval, state, dyn)
     } else if (pairp(t0) && t0.0 == "g" && xaListLen(nth(2, t0)) == 1 && nth(1, t0) == "vec") {
         let el0 = (nth(2, t0)).0
         let dyn2 = xaGtypChkArgPairs(hn, [t1, tval], ["i64", xaGtypBotExp(tval, el0, dyn.0)], state, dyn)
@@ -3249,6 +3212,8 @@ func xaGtypEvalVecset(_ hn: Any?, _ args_orig: Any?, _ arg_vals: Any?, _ state: 
         (xaGtypOrP(t0) != nil && (xaGtypOrNonVecP(nth(1, t0))) != nil) ||
         xaGtypScalarStrP(t0) != nil) {
         fatalError("Type error in " + state[0] + ": argument to " + hn + ((hn == "put" ? " expected vec/map/packed-vec, got " : " expected vec, got ")) + xaGtypFmtEval(t0, dyn.0, nil))
+    } else if xaGtypOrP(t0) != nil {
+        return xaGtypEvalVecsetOr(hn, nth(1, t0), args_orig, arg_vals, state, dyn)
     } else if xaGtypPackedVecStrP(t0) != nil {
         if hn == "put" {
             let el = ((t0 == "f64-vec" || t0 == "f32-vec") ? "f64" : "i64")

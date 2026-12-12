@@ -86,39 +86,6 @@ func alAt(v any, i int64) any {
 		return nil
 	}
 }
-func alLen(v any) int64 {
-	switch x := v.(type) {
-	case string:
-		return int64(len(x))
-	case []any:
-		return int64(len(x))
-	case []float64:
-		return int64(len(x))
-	case []int64:
-		return int64(len(x))
-	case []float32:
-		return int64(len(x))
-	case []int32:
-		return int64(len(x))
-	case []uint8:
-		return int64(len(x))
-	case map[any]any:
-		return int64(len(x))
-	case AlPair:
-		var n int64
-		cur := v
-		for p, ok := cur.(AlPair); ok; p, ok = cur.(AlPair) {
-			n++
-			cur = p.Tail
-		}
-		if s, ok := cur.([]any); ok {
-			n += int64(len(s))
-		}
-		return n
-	default:
-		return 0
-	}
-}
 func alStr(x any) string {
 	switch v := x.(type) {
 	case string:
@@ -416,17 +383,13 @@ func xanT18ProveRefImplies(actualRef any, expRef any, st any, genv any, desc any
 func xanT18KnownElemKind(eid any, fallbackK any, st any) any {
 	if alTruthy(xanT12EvUtdArgP(eid, st)) {
 		return xanUtdKind(fallbackK)
-	} else if alHas(alAt(st, 1), eid) {
-		d := alGet(alAt(st, 1), eid)
-		if (alLen(d) >= 4) {
-			return alAt(d, 3)
-		} else if (alLen(d) >= 3) {
-			return alAt(d, 2)
-		} else {
-			return fallbackK
-		}
 	} else {
-		return fallbackK
+		tk := xanTermKind(eid, alAt(st, 1))
+		if (tk == nil) {
+			return fallbackK
+		} else {
+			return tk
+		}
 	}
 }
 

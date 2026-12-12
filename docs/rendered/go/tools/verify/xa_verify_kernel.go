@@ -940,7 +940,11 @@ func xanKCheckTeq(hypsLe any, hypsTeq any, terms any, pf any, t1 any, t2 any, de
 		(!numberp(t2)) ||
 		(!(alHas(terms, t1))) ||
 		(!(alHas(terms, t2))) ||
-		(!(alEqual(xanTermKind(t1, terms), xanTermKind(t2, terms))))) {
+		alTruthy(func() any {
+			k1 := xanTermKind(t1, terms)
+			k2 := xanTermKind(t2, terms)
+			return (!(alEqual(k1, k2) || (alTruthy(xanIntKP(k1)) && alTruthy(xanIntKP(k2)))))
+		}())) {
 		return nil
 	} else {
 		tag := alHead(pf)

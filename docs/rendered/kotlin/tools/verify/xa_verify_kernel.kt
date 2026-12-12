@@ -827,7 +827,11 @@ fun xanKCheckTeq(hypsLe: Any?, hypsTeq: Any?, terms: Any?, pf: Any?, t1: Any?, t
         !numberp(t2) ||
         !terms.containsKey(t1) ||
         !terms.containsKey(t2) ||
-        !(xanTermKind(t1, terms) == xanTermKind(t2, terms))) {
+        run {
+            val k1 = xanTermKind(t1, terms)
+            val k2 = xanTermKind(t2, terms)
+            !(k1 == k2 || (xanIntKP(k1) != null && xanIntKP(k2) != null))
+        }) {
         return null
     } else {
         val tag = pf.first

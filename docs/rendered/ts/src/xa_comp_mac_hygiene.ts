@@ -3039,7 +3039,10 @@ export function xaMtpPatHasHole(stk: unknown): unknown {
   }
 }
 
-/** variables an opaque (hole-carrying) pattern may bind: every symbol except list heads, quoted data, _ and t */
+/**
+ * Variables an opaque (hole-carrying) pattern may bind: every binder symbol (including record pun `(:k)` and
+ * `(: pat T)` / `(:k :opt pat [dflt])`) except list heads, quoted data, `_`, `t`, and `nil`.
+ */
 export function xaMtpPatSyms(stk: unknown, sc: unknown): unknown {
   if ((stk === null)) {
     return sc;
@@ -3052,12 +3055,34 @@ export function xaMtpPatSyms(stk: unknown, sc: unknown): unknown {
     }
   } else if (pairp(head(stk))) {
     const p = head(stk);
-    if ((symbolp(head(p)) &&
-      (al_equal(stringDowncase(al_str(head(p))), "quote") ||
-        al_equal(stringDowncase(al_str(head(p))), "__xa_vec_lit")))) {
-      return xaMtpPatSyms(tail(stk), sc);
+    const rem = tail(stk);
+    if ((symbolp(head(p)) && (!(head(p) === null)))) {
+      const hs = stringDowncase(al_str(head(p)));
+      if ((al_equal(hs, "quote") || al_equal(hs, "__xa_vec_lit"))) {
+        return xaMtpPatSyms(rem, sc);
+      } else if ((al_equal(hs, ":") && pairp(tail(p)))) {
+        return xaMtpPatSyms(cons(head(tail(p)), rem), sc);
+      } else if (((al_len(hs) > 1n) && al_equal(al_at(hs, 0n), 58n))) {
+        if ((tail(p) === null)) {
+          const pun = al_sub(hs, 1n, al_len(hs));
+          if ((al_equal(pun, "_") || al_equal(pun, "t") || al_equal(pun, "nil"))) {
+            return xaMtpPatSyms(rem, sc);
+          } else {
+            return xaMtpPatSyms(rem, xaAvlPut(pun, true, sc));
+          }
+        } else if ((pairp(tail(p)) &&
+          symbolp(head(tail(p))) &&
+          al_equal(stringDowncase(al_str(head(tail(p)))), ":opt") &&
+          pairp(tail(tail(p))))) {
+          return xaMtpPatSyms(cons(head(tail(tail(p))), rem), sc);
+        } else {
+          return xaMtpPatSyms(cons(tail(p), rem), sc);
+        }
+      } else {
+        return xaMtpPatSyms(cons(tail(p), rem), sc);
+      }
     } else {
-      return xaMtpPatSyms(cons((symbolp(head(p)) ? tail(p) : head(p)), cons((symbolp(head(p)) ? null : tail(p)), tail(stk))), sc);
+      return xaMtpPatSyms(cons(head(p), cons(tail(p), rem)), sc);
     }
   } else {
     return xaMtpPatSyms(tail(stk), sc);

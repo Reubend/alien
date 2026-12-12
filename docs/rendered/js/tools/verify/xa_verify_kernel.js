@@ -811,7 +811,11 @@ function xanKCheckTeq(hypsLe, hypsTeq, terms, pf, t1, t2, depth) {
     (!numberp(t2)) ||
     (!terms.has(t1)) ||
     (!terms.has(t2)) ||
-    (!(al_equal(xanTermKind(t1, terms), xanTermKind(t2, terms)))))) {
+    al_truthy((() => {
+      const k1 = xanTermKind(t1, terms);
+      const k2 = xanTermKind(t2, terms);
+      return al_bool((!(al_equal(k1, k2) || (al_truthy(xanIntKP(k1)) && al_truthy(xanIntKP(k2))))));
+    })()))) {
     return null;
   } else {
     const tag = head(pf);

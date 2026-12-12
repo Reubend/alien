@@ -2044,7 +2044,11 @@ xa_fncap_scan_call(Hn, Args, Bnd, Rem, Funs, St, Effctx) ->
         false -> xa_fncap_noret(Bnd, Effctx)
     end,
     S1 = xa_fncap_push_exprs(Abnd, Rem, Args),
-    St_1 = xa_fncap_mark_uq_name(St, Hn, Effctx),
+    St0 = xa_fncap_mark_uq_name(St, Hn, Effctx),
+    St_1 = case ((Hn =:= "vec-make") orelse (Hn =:= "__xa_b_vec-make")) of
+        true -> xa_fncap_st_uniq_bit(St0, 16);
+        false -> St0
+    end,
     case (((Hn =:= "__xa_b_xa-try") orelse
             ((Hn =:= "xa-try") andalso
                 al_null(xa_sb_has_p(Hn, Bnd)) andalso

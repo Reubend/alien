@@ -1602,15 +1602,33 @@ inline std::string al_string_downcase(std::string s) {
 }
 
 /// Tests whether a union member could be the struct/ADT named `base`: an exact match (a newtype over `base`
-/// included, read through its erased base), an unknown runtime kind, or (for a BOXED struct only) an anonymous
-/// vector-shaped member. A boxed struct is a tagged vector, so a `(vec ...)` / `(tuple ...)` or `"__unk__"` member can
-/// carry the same length and tag slot and must survive the true-branch partition.
-[[nodiscard]] AlVal xa_gtyp_sp_member_may_p(auto base, auto m, auto boxed, auto st0) {
+/// included, read through its erased base), an unknown runtime kind, or (for a BOXED struct only) a vector/tuple
+/// member whose slot-0 header kind can actually hold `base`'s tag (`xa-mty-vec-sym-p`).
+[[nodiscard]] AlVal xa_gtyp_sp_member_may_p(auto base, auto m, auto boxed, auto subst, auto st0) {
   const auto k = xa_gtyp_member_kind_st(m, st0);
+  const auto rm = xa_mty_nt_rt_member(m, st0);
   return al_or(
-    xa_gtyp_sp_member_must_p(base, xa_mty_nt_rt_member(m, st0)),
+    xa_gtyp_sp_member_must_p(base, rm),
     [&]() -> AlVal {
-      return (al_is_null(k) || ((!al_is_null(boxed)) && (al_equal(k, "vec") || al_equal(k, "tuple"))));
+      return al_or(
+        al_is_null(k),
+        [&]() -> AlVal {
+          return al_and(
+            (!al_is_null(boxed)),
+            [&]() -> AlVal {
+              return al_and(
+                (al_equal(k, "vec") || al_equal(k, "tuple")),
+                [&]() -> AlVal {
+                  return [&]() -> AlVal {
+                    const auto cx = al_list(subst, st0);
+                    return xa_mty_vec_sym_p(rm, xa_mty_hdr_kind(base, cx), cx);
+                  }();
+                }
+              );
+            }
+          );
+        }
+      );
     }
   );
 }
@@ -1637,7 +1655,7 @@ inline std::string al_string_downcase(std::string s) {
 /// True-branch partition of a union under a `<Struct>-p` / `<Data>-p` predicate. On an unboxed raw struct, which no
 /// plain vector can spoof, an opaque `"__unk__"` member becomes the struct itself: the test proves its value is one,
 /// but not that it is a value of a newtype member over the struct, so it must not merge into one.
-[[nodiscard]] AlVal xa_gtyp_or_filter_sp_may(auto base, auto ms, auto boxed, auto st0, auto acc) {
+[[nodiscard]] AlVal xa_gtyp_or_filter_sp_may(auto base, auto ms, auto boxed, auto subst, auto st0, auto acc) {
   if (al_is_null(ms)) {
     return al_reverse(acc);
   } else {
@@ -1645,11 +1663,12 @@ inline std::string al_string_downcase(std::string s) {
       base,
       al_tail(ms),
       boxed,
+      subst,
       st0,
       [&]() -> AlVal {
         if (al_is_null(boxed) && al_equal(al_head(ms), "__unk__")) {
           return al_cons(al_cat("struct:", base), acc);
-        } else if (al_truthy(xa_gtyp_sp_member_may_p(base, al_head(ms), boxed, st0))) {
+        } else if (al_truthy(xa_gtyp_sp_member_may_p(base, al_head(ms), boxed, subst, st0))) {
           return al_cons(al_head(ms), acc);
         } else {
           return acc;
@@ -1674,9 +1693,9 @@ inline std::string al_string_downcase(std::string s) {
 
 /// Narrows a closed-union local through a compiler-generated struct/ADT predicate; `boxed` says whether
 /// the struct is a tagged vector, which decides if anonymous vector-shaped members survive the true branch.
-[[nodiscard]] AlVal xa_gtyp_narrow_or_sp(auto base, auto ms, auto isopt, auto truth, auto boxed, auto st0) {
+[[nodiscard]] AlVal xa_gtyp_narrow_or_sp(auto base, auto ms, auto isopt, auto truth, auto boxed, auto subst, auto st0) {
   if (al_truthy(truth)) {
-    const auto sel = xa_gtyp_or_filter_sp_may(base, ms, boxed, st0, nullptr);
+    const auto sel = xa_gtyp_or_filter_sp_may(base, ms, boxed, subst, st0, nullptr);
     if (al_is_null(sel)) {
       return nullptr;
     } else {
@@ -1704,7 +1723,7 @@ inline std::string al_string_downcase(std::string s) {
   const auto inner0 = al_if(al_truthy(isopt), [&]() { return al_nth(int64_t{1}, cur); }, [&]() { return cur; });
   const auto inner = al_if(al_truthy(xa_gtyp_ea_p(inner0)), [&]() { return nullptr; }, [&]() { return inner0; });
   if (al_truthy(xa_gtyp_or_p(inner))) {
-    return xa_gtyp_narrow_or_sp(base, al_nth(int64_t{1}, inner), isopt, truth, boxed, st0);
+    return xa_gtyp_narrow_or_sp(base, al_nth(int64_t{1}, inner), isopt, truth, boxed, subst, st0);
   } else if (al_truthy(xa_gtyp_ja_p(inner))) {
     if (al_truthy(xa_gtyp_nom_claim_p(al_cat("struct:", base), subst)) ||
       al_truthy(xa_gtyp_nom_negclaim_p(al_cat("struct:", base), subst))) {
@@ -1717,7 +1736,7 @@ inline std::string al_string_downcase(std::string s) {
     if (al_truthy(xa_gtyp_u_unk_member_p(ms))) {
       return nullptr;
     } else {
-      return xa_gtyp_narrow_or_sp(base, ms, isopt, truth, boxed, st0);
+      return xa_gtyp_narrow_or_sp(base, ms, isopt, truth, boxed, subst, st0);
     }
   } else if (al_truthy(truth)) {
     if (al_truthy(xa_gtyp_sp_member_must_p(base, inner))) {
@@ -2609,12 +2628,17 @@ inline std::string al_string_downcase(std::string s) {
           }
         } else if (al_truthy(truth) && al_truthy(al_at_c<14>(state))) {
           const auto pr = xa_gtyp_tag_eq_pair(c, env, state);
-          if (al_is_null(pr)) {
-            return xa_gtyp_narrow_env_loop(rem, env, state, dyn);
-          } else {
+          if (!al_is_null(pr)) {
             return xa_gtyp_narrow_env_loop(
               rem,
               xa_gtyp_refine_adt_var(al_head(pr), al_tail(pr), env, state, dyn),
+              state,
+              dyn
+            );
+          } else {
+            return xa_gtyp_narrow_env_loop(
+              rem,
+              xa_gtyp_narrow_struct_tag_env(c, mset, env, state, dyn),
               state,
               dyn
             );
@@ -3896,34 +3920,7 @@ inline std::string al_string_downcase(std::string s) {
       return al_cons(xa_gtyp_resolve_eval(al_nth(int64_t{2}, t0), al_head(dyn1), nullptr), dyn1);
     }
   } else if (al_is_pair(t0) && al_equal(al_head(t0), "g") && al_equal(al_nth(int64_t{1}, t0), "tuple")) {
-    const auto dyn1 = xa_gtyp_chk_arg_pairs(
-      hn,
-      al_list(al_nth(int64_t{1}, arg_vals)),
-      al_list("i64"),
-      state,
-      dyn
-    );
-    const auto ts = al_nth(int64_t{2}, t0);
-    const auto n = xa_list_len(ts);
-    if (al_is_int(idx) && (!al_is_f64(idx))) {
-      const auto ridx = al_if((idx < int64_t{0}), [&]() { return (n + idx); }, [&]() { return idx; });
-      if ((ridx < int64_t{0}) || (ridx >= n)) {
-        throw std::runtime_error(al_str(al_cat("Type error in ", al_cat(al_at_c<0>(state), al_cat(": tuple index ", al_cat(al_str(idx), al_cat(" out of bounds for ", al_cat(al_str(n), "-tuple"))))))));
-      } else {
-        return al_cons(xa_gtyp_resolve_eval(al_nth(ridx, ts), al_head(dyn1), nullptr), dyn1);
-      }
-    } else {
-      const auto jr = xa_gtyp_join_list(ts, dyn1, al_at_c<10>(state));
-      if (al_equal(al_head(jr), "__het__") &&
-        (al_truthy(al_at_c<10>(state)) ||
-          al_truthy(xa_gtyp_type_has_eff_p(ts)) ||
-          al_truthy(xa_gtyp_any_neg_p(ts, al_head(al_tail(jr)))) ||
-          al_truthy(xa_gtyp_any_typed_pid_p(ts, al_head(al_tail(jr)))))) {
-        return al_cons(xa_gtyp_mk_or(xa_gtyp_resolve_list(ts, al_head(al_tail(jr)), nullptr)), al_tail(jr));
-      } else {
-        return al_cons(al_if(al_equal(al_head(jr), "__het__"), [&]() { return xa_gtyp_mk_ja(xa_gtyp_resolve_list(ts, al_head(al_tail(jr)), nullptr)); }, [&]() { return al_head(jr); }), al_tail(jr));
-      }
-    }
+    return xa_gtyp_eval_vecref_tuple(hn, idx, al_nth(int64_t{2}, t0), arg_vals, state, dyn);
   } else if (al_is_pair(t0) &&
     al_equal(al_head(t0), "g") &&
     al_equal(xa_list_len(al_nth(int64_t{2}, t0)), int64_t{1}) &&
@@ -4111,7 +4108,7 @@ inline std::string al_string_downcase(std::string s) {
       (al_is_str(t0) && (!al_truthy(xa_typ_is_struct_p(t0)))))) {
     throw std::runtime_error(al_str(al_cat("Type error in ", al_cat(al_at_c<0>(state), al_cat(": argument to vec-ref expected vec, got ", xa_gtyp_fmt_eval(t0, al_head(dyn), nullptr))))));
   } else if (al_is_int(idx) && (idx >= int64_t{1})) {
-    return xa_gtyp_eval_vecref_slot(hn, arg0, idx, t0, arg_vals, env, st0, state, dyn);
+    return xa_gtyp_eval_vecref_slot(hn, arg0, idx, t0, args_orig, arg_vals, env, st0, state, dyn);
   } else {
     const auto dyn1 = xa_gtyp_chk_arg_pairs(
       hn,
@@ -4120,7 +4117,21 @@ inline std::string al_string_downcase(std::string s) {
       state,
       dyn
     );
-    return xa_gtyp_vecref_nom_dyn(hn, t0, idx, state, dyn1);
+    if (al_truthy(xa_gtyp_or_p(t0))) {
+      return xa_gtyp_eval_vecref_or(
+        hn,
+        al_nth(int64_t{1}, t0),
+        t0,
+        idx,
+        args_orig,
+        arg_vals,
+        env,
+        state,
+        dyn1
+      );
+    } else {
+      return xa_gtyp_vecref_nom_dyn(hn, t0, idx, state, dyn1);
+    }
   }
 }
 
@@ -4498,47 +4509,7 @@ inline std::string al_string_downcase(std::string s) {
       ), dyn2);
     }
   } else if (al_is_pair(t0) && al_equal(al_head(t0), "g") && al_equal(al_nth(int64_t{1}, t0), "tuple")) {
-    const auto dyn1 = xa_gtyp_chk_arg_pairs(hn, al_list(t1), al_list("i64"), state, dyn);
-    const auto ts = al_nth(int64_t{2}, t0);
-    const auto n = xa_list_len(ts);
-    if (al_is_int(idx) && (!al_is_f64(idx))) {
-      const auto ridx = al_if((idx < int64_t{0}), [&]() { return (n + idx); }, [&]() { return idx; });
-      if ((ridx < int64_t{0}) || (ridx >= n)) {
-        throw std::runtime_error(al_str(al_cat("Type error in ", al_cat(al_at_c<0>(state), al_cat(": tuple index ", al_cat(al_str(idx), al_cat(" out of bounds for ", al_cat(al_str(n), "-tuple"))))))));
-      } else {
-        const auto dyn2 = xa_gtyp_chk_arg_pairs(
-          hn,
-          al_list(tval),
-          al_list(xa_gtyp_bot_exp(tval, al_nth(ridx, ts), al_head(dyn1))),
-          state,
-          dyn1
-        );
-        return al_cons(xa_gtyp_resolve_eval(
-          al_list(
-            "g",
-            "tuple",
-            xa_gtyp_bot_keep_slots(ts, tval, ridx, int64_t{0}, al_head(dyn2), nullptr)
-          ),
-          al_head(dyn2),
-          nullptr
-        ), dyn2);
-      }
-    } else {
-      const auto fr = xa_gtyp_fits_all_slots(ts, tval, dyn1);
-      if (al_truthy(al_head(fr))) {
-        return al_cons(xa_gtyp_resolve_eval(
-          al_list(
-            "g",
-            "tuple",
-            xa_gtyp_bot_keep_slots(ts, tval, nullptr, int64_t{0}, al_head(al_tail(fr)), nullptr)
-          ),
-          al_head(al_tail(fr)),
-          nullptr
-        ), al_tail(fr));
-      } else {
-        return xa_gtyp_vecset_tuple_dyn(t0, ts, tval, state, dyn1);
-      }
-    }
+    return xa_gtyp_eval_vecset_tuple(hn, t0, idx, t1, tval, state, dyn);
   } else if (al_is_pair(t0) &&
     al_equal(al_head(t0), "g") &&
     al_equal(xa_list_len(al_nth(int64_t{2}, t0)), int64_t{1}) &&
@@ -4620,6 +4591,8 @@ inline std::string al_string_downcase(std::string s) {
     (al_truthy(xa_gtyp_or_p(t0)) && al_truthy(xa_gtyp_or_non_vec_p(al_nth(int64_t{1}, t0)))) ||
     al_truthy(xa_gtyp_scalar_str_p(t0))) {
     throw std::runtime_error(al_str(al_cat("Type error in ", al_cat(al_at_c<0>(state), al_cat(": argument to ", al_cat(hn, al_cat((al_equal(hn, "put") ? " expected vec/map/packed-vec, got " : " expected vec, got "), xa_gtyp_fmt_eval(t0, al_head(dyn), nullptr))))))));
+  } else if (al_truthy(xa_gtyp_or_p(t0))) {
+    return xa_gtyp_eval_vecset_or(hn, al_nth(int64_t{1}, t0), args_orig, arg_vals, state, dyn);
   } else if (al_truthy(xa_gtyp_packed_vec_str_p(t0))) {
     if (al_equal(hn, "put")) {
       const auto el = ((al_equal(t0, "f64-vec") || al_equal(t0, "f32-vec")) ? "f64" : "i64");

@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 97 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 105 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -1343,7 +1343,7 @@ export function xaGtypPidStrictJoin(d1: unknown, d2: unknown): unknown {
  * Resolve a literal slot read `(vec-ref|at target idx)` (`idx >= 1`) against struct/ADT metadata or match-narrowed
  * variant field types, falling back to `xa-gtyp-eval-vecref-prim` for primitive containers.
  */
-export function xaGtypEvalVecrefSlot(hn: unknown, arg0: unknown, idx: unknown, t0: unknown, arg_vals: unknown, env: unknown, st0: unknown, state: unknown, dyn: unknown): unknown {
+export function xaGtypEvalVecrefSlot(hn: unknown, arg0: unknown, idx: unknown, t0: unknown, args_orig: unknown, arg_vals: unknown, env: unknown, st0: unknown, state: unknown, dyn: unknown): unknown {
   const dyn1 = xaGtypChkArgPairs(hn, [nth(1n, arg_vals)], ["i64"], state, dyn);
   const vhit = ((symbolp(arg0) && (!(tail(env) === null))) ? xaAvlGet(al_str(arg0), tail(env)) : null);
   if (((!(vhit === null)) && (idx <= xaListLen(tail(vhit))))) {
@@ -1375,6 +1375,8 @@ export function xaGtypEvalVecrefSlot(hn: unknown, arg0: unknown, idx: unknown, t
     } else {
       return xaGtypNomAtType(t0, idx, tm, st0, dyn1);
     }
+  } else if (al_truthy(xaGtypOrP(t0))) {
+    return xaGtypEvalVecrefOr(hn, nth(1n, t0), t0, idx, args_orig, arg_vals, env, state, dyn1);
   } else {
     return xaGtypVecrefNegChk(hn, t0, idx, state, xaGtypEvalVecrefPrim(t0, dyn1));
   }
@@ -2355,6 +2357,190 @@ export function xaGtypVecsetHetArm(hn: unknown, t0: unknown, t1: unknown, tval: 
     return xaGtypVecsetTupleDyn(t0, lits, tval, state, dyn2);
   } else {
     return cons(xaGtypVecsetWiden(t0, tval, "vec", sub), dyn2);
+  }
+}
+
+/** Types `at`/`vec-ref` on a closed union by checking negative-obligation refusal first, then joining each member's element type. */
+export function xaGtypEvalVecrefOr(hn: unknown, ms: unknown, t0: unknown, idx: unknown, args_orig: unknown, arg_vals: unknown, env: unknown, state: unknown, dyn: unknown): unknown {
+  const _nc = xaGtypVecrefNegChk(hn, t0, idx, state, cons(null, dyn));
+  return xaGtypEvalVecrefOrLoop(hn, ms, args_orig, arg_vals, env, state, dyn, null);
+}
+
+/** Worker of `xa-gtyp-eval-vecref-or`. */
+export function xaGtypEvalVecrefOrLoop(hn: unknown, ms: unknown, args_orig: unknown, arg_vals: unknown, env: unknown, state: unknown, dyn: unknown, acc: unknown): unknown {
+  if ((ms === null)) {
+    return xaMtyJoinAll(reverse(acc), null, dyn);
+  } else {
+    const r = xaGtypEvalVecref(hn, args_orig, cons(head(ms), tail(arg_vals)), env, state, dyn);
+    return xaGtypEvalVecrefOrLoop(hn, tail(ms), args_orig, arg_vals, env, state, tail(r), cons(head(r), acc));
+  }
+}
+
+/** Types `vec-set`/`put` on a closed union by checking the index and value against every member and joining the results. */
+export function xaGtypEvalVecsetOr(hn: unknown, ms: unknown, args_orig: unknown, arg_vals: unknown, state: unknown, dyn: unknown): unknown {
+  return xaGtypEvalVecsetOrLoop(hn, ms, args_orig, arg_vals, state, dyn, null);
+}
+
+/** Worker of `xa-gtyp-eval-vecset-or`. */
+export function xaGtypEvalVecsetOrLoop(hn: unknown, ms: unknown, args_orig: unknown, arg_vals: unknown, state: unknown, dyn: unknown, acc: unknown): unknown {
+  if ((ms === null)) {
+    return xaMtyJoinAll(reverse(acc), null, dyn);
+  } else {
+    const r = xaGtypEvalVecset(hn, args_orig, cons(head(ms), tail(arg_vals)), state, dyn);
+    return xaGtypEvalVecsetOrLoop(hn, tail(ms), args_orig, arg_vals, state, tail(r), cons(head(r), acc));
+  }
+}
+
+/** Types `at`/`vec-ref` on a tuple `("g" "tuple" ts)` with constant-index bounds checking or dynamic slot join. */
+export function xaGtypEvalVecrefTuple(hn: unknown, idx: unknown, ts: unknown, arg_vals: unknown, state: unknown, dyn: unknown): unknown {
+  const dyn1 = xaGtypChkArgPairs(hn, [nth(1n, arg_vals)], ["i64"], state, dyn);
+  const n = xaListLen(ts);
+  if ((numberp(idx) && (!f64p(idx)))) {
+    const ridx = ((idx < 0n) ? (n + idx) : idx);
+    if (((ridx < 0n) || (ridx >= n))) {
+      throw new Error(("Type error in " + (al_vec_ref(state, 0n) + (": tuple index " + (al_str(idx) + (" out of bounds for " + (al_str(n) + "-tuple")))))));
+    } else {
+      return cons(xaGtypResolveEval(nth(ridx, ts), head(dyn1), null), dyn1);
+    }
+  } else {
+    const jr = xaGtypJoinList(ts, dyn1, al_vec_ref(state, 10n));
+    if ((al_equal(head(jr), "__het__") &&
+      (al_truthy(al_vec_ref(state, 10n)) ||
+        al_truthy(xaGtypTypeHasEffP(ts)) ||
+        al_truthy(xaGtypAnyNegP(ts, head(tail(jr)))) ||
+        al_truthy(xaGtypAnyTypedPidP(ts, head(tail(jr))))))) {
+      return cons(xaGtypMkOr(xaGtypResolveList(ts, head(tail(jr)), null)), tail(jr));
+    } else {
+      return cons(
+        (
+          al_equal(head(jr), "__het__")
+            ? xaGtypMkJa(xaGtypResolveList(ts, head(tail(jr)), null))
+            : head(jr)
+        ),
+        tail(jr)
+      );
+    }
+  }
+}
+
+/** Types `vec-set`/`put` on a tuple `t0 = ("g" "tuple" ts)` with constant-index bounds checking or dynamic slot update. */
+export function xaGtypEvalVecsetTuple(hn: unknown, t0: unknown, idx: unknown, t1: unknown, tval: unknown, state: unknown, dyn: unknown): unknown {
+  const dyn1 = xaGtypChkArgPairs(hn, [t1], ["i64"], state, dyn);
+  const ts = nth(2n, t0);
+  const n = xaListLen(ts);
+  if ((numberp(idx) && (!f64p(idx)))) {
+    const ridx = ((idx < 0n) ? (n + idx) : idx);
+    if (((ridx < 0n) || (ridx >= n))) {
+      throw new Error(("Type error in " + (al_vec_ref(state, 0n) + (": tuple index " + (al_str(idx) + (" out of bounds for " + (al_str(n) + "-tuple")))))));
+    } else {
+      const dyn2 = xaGtypChkArgPairs(hn, [tval], [xaGtypBotExp(tval, nth(ridx, ts), head(dyn1))], state, dyn1);
+      return cons(
+        xaGtypResolveEval(
+          ["g", "tuple", xaGtypBotKeepSlots(ts, tval, ridx, 0n, head(dyn2), null)],
+          head(dyn2),
+          null
+        ),
+        dyn2
+      );
+    }
+  } else {
+    const fr = xaGtypFitsAllSlots(ts, tval, dyn1);
+    if (al_truthy(head(fr))) {
+      return cons(
+        xaGtypResolveEval(
+          ["g", "tuple", xaGtypBotKeepSlots(ts, tval, null, 0n, head(tail(fr)), null)],
+          head(tail(fr)),
+          null
+        ),
+        tail(fr)
+      );
+    } else {
+      return xaGtypVecsetTupleDyn(t0, ts, tval, state, dyn1);
+    }
+  }
+}
+
+/** Extracts the lowercase struct name from `(quote __struct_<name>)`, or nil. */
+export function xaGtypQuotedStructTag(q: unknown): unknown {
+  if ((pairp(q) &&
+    al_equal(head(q), sym("quote")) &&
+    pairp(tail(q)) &&
+    (tail(tail(q)) === null) &&
+    symbolp(nth(1n, q)))) {
+    const qs = stringDowncase(al_str(nth(1n, q)));
+    if (((al_len(qs) >= 10n) && al_equal(al_sub(qs, 0n, 9n), "__struct_"))) {
+      return al_sub(qs, 9n, al_len(qs));
+    } else {
+      return null;
+    }
+  } else {
+    return null;
+  }
+}
+
+/**
+ * Narrows a closed-union local in `env` on an unshadowed boxed-struct tag test `(eq (vec-ref v 0) '__struct_<base>)`,
+ * dropping vector/tuple union members whose slot-0 element type cannot hold a symbol tag (`xa-mty-vec-sym-p`).
+ */
+export function xaGtypNarrowStructTagEnv(c: unknown, mset: unknown, env: unknown, state: unknown, dyn: unknown): unknown {
+  if ((pairp(c) &&
+    symbolp(head(c)) &&
+    al_equal(xaListLen(tail(c)), 2n) &&
+    al_truthy((() => {
+      const rhn = al_str(head(c));
+      return (al_equal(xaBiName(rhn), "eq") ? xaGtypUnshadowedBiP(rhn, env, state) : null);
+    })()))) {
+    const a = nth(1n, c);
+    const b = nth(2n, c);
+    const pr = ((pairp(a) &&
+      symbolp(head(a)) &&
+      al_equal(xaBiName(al_str(head(a))), "vec-ref") &&
+      al_truthy(xaGtypUnshadowedBiP(al_str(head(a)), env, state)) &&
+      al_equal(xaListLen(tail(a)), 2n) &&
+      symbolp(nth(1n, a)) &&
+      al_equal(nth(2n, a), 0n)) ? (() => {
+      const sn = xaGtypQuotedStructTag(b);
+      if ((sn === null)) {
+        return null;
+      } else {
+        return cons(al_str(nth(1n, a)), sn);
+      }
+    })() : ((pairp(b) &&
+      symbolp(head(b)) &&
+      al_equal(xaBiName(al_str(head(b))), "vec-ref") &&
+      al_truthy(xaGtypUnshadowedBiP(al_str(head(b)), env, state)) &&
+      al_equal(xaListLen(tail(b)), 2n) &&
+      symbolp(nth(1n, b)) &&
+      al_equal(nth(2n, b), 0n)) ? (() => {
+      const sn = xaGtypQuotedStructTag(a);
+      if ((sn === null)) {
+        return null;
+      } else {
+        return cons(al_str(nth(1n, b)), sn);
+      }
+    })() : null));
+    if (((pr === null) || al_truthy(xaSbHasP(head(pr), mset)))) {
+      return env;
+    } else {
+      const hit = xaAvlGet(head(pr), head(env));
+      if ((hit === null)) {
+        return env;
+      } else {
+        const cur = xaGtypDerefRaw(tail(hit), head(dyn));
+        if ((xaGtypOrP(cur) === null)) {
+          return env;
+        } else {
+          const sres = xaGtypNarrowStructType(tail(pr), cur, true, true, true, head(dyn), al_vec_ref(state, 3n));
+          if ((sres === null)) {
+            return env;
+          } else {
+            return xaGtypEnvPut(head(pr), tail(sres), env);
+          }
+        }
+      }
+    }
+  } else {
+    return env;
   }
 }
 

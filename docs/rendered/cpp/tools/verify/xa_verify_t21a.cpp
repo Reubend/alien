@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 46 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 47 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -460,9 +460,9 @@ inline std::string al_string_downcase(std::string s) {
   return s;
 }
 
-[[nodiscard]] XanRespair xan_t21a_pred_or(auto arms, auto vsym, auto tp_set, auto sdmap, auto amap, int64_t depth, auto acc);
 [[nodiscard]] AlVal xan_t21a_erase_nt_types(auto xs, auto ntmap, auto acc);
 [[nodiscard]] XanRespair xan_t21a_desugar_scope(auto forms, auto aliases);
+[[nodiscard]] bool xan_t21a_bool_base_p(auto rb);
 [[nodiscard]] std::unordered_map<std::string, bool> xan_t21a_nominal_loop(auto forms, auto aliases, std::string pfx, auto acc);
 [[nodiscard]] bool xan_t21a_scalar_base_p(auto b);
 
@@ -809,7 +809,13 @@ inline std::string al_string_downcase(std::string s) {
         if (xan_proper_list_len(cfld) == int64_t{2}) {
           return inner;
         } else {
-          return al_cons(inner, al_cons(al_sym("nt-b"), xan_t12_subst_pred_list(al_tail(al_tail(cfld)), al_head(cfld), al_sym("nt-b"), nullptr)));
+          const auto rr = xan_t12_refine_facts(
+            std::vector<AlVal>{al_head(cfld), al_tail(al_tail(cfld))},
+            al_sym("nt-b"),
+            al_cat("newtype ", al_str(hdr)),
+            nullptr
+          );
+          return al_cons(inner, al_cons(al_sym("nt-b"), al_if(al_truthy(al_head(rr)), [&]() { return al_tail(rr); }, [&]() { return xan_t12_subst_pred_list(al_tail(al_tail(cfld)), al_head(cfld), al_sym("nt-b"), nullptr); })));
         }
       } else {
         return al_nth(int64_t{2}, f);
@@ -917,10 +923,9 @@ inline std::string al_string_downcase(std::string s) {
     const auto s = al_string_downcase(al_str(rb));
     if (al_has(tp_set, s) || al_equal(s, "any") || al_equal(s, "val")) {
       return al_cons(true, true);
-    } else if (al_equal(s, "i64") ||
-      al_equal(s, "fixnum") ||
-      al_equal(s, "int") ||
-      al_equal(s, "integer")) {
+    } else if (al_equal(s, "i64") || al_equal(s, "fixnum")) {
+      return al_cons(true, al_list(al_sym("fixnump"), vsym));
+    } else if (al_equal(s, "int") || al_equal(s, "integer")) {
       return al_cons(true, al_list(al_sym("numberp"), vsym));
     } else if (al_equal(s, "f64") || al_equal(s, "float")) {
       return al_cons(true, al_list(al_sym("f64p"), vsym));
@@ -930,26 +935,18 @@ inline std::string al_string_downcase(std::string s) {
       return al_cons(true, al_list(al_sym("stringp"), vsym));
     } else if (al_equal(s, "sym") || al_equal(s, "symbol")) {
       return al_cons(true, al_list(al_sym("symbolp"), vsym));
-    } else if (al_equal(s, "bool") || al_equal(s, "boolean")) {
-      return al_cons(true, al_list(
-        al_sym("or"),
-        al_list(al_sym("null"), vsym),
-        al_list(
-          al_sym("and"),
-          al_list(al_sym("symbolp"), vsym),
-          al_list(al_sym("eq"), vsym, true)
-        )
-      ));
-    } else if (al_equal(s, "null") || al_equal(s, "nil")) {
-      return al_cons(true, al_list(al_sym("null"), vsym));
+    } else if (al_equal(s, "bool") ||
+      al_equal(s, "boolean") ||
+      al_equal(s, "null") ||
+      al_equal(s, "nil") ||
+      al_equal(s, "pvec")) {
+      return al_cons(true, true);
     } else if (al_equal(s, "pair")) {
       return al_cons(true, al_list(al_sym("pairp"), vsym));
     } else if (al_equal(s, "list")) {
       return al_cons(true, al_list(al_sym("or"), al_list(al_sym("null"), vsym), al_list(al_sym("pairp"), vsym)));
     } else if (al_equal(s, "vec") || al_equal(s, "vector")) {
       return al_cons(true, al_list(al_sym("vecp"), vsym));
-    } else if (al_equal(s, "pvec")) {
-      return al_cons(true, al_list(al_sym("pvecp"), vsym));
     } else if (al_equal(s, "map")) {
       return al_cons(true, al_list(al_sym("mapp"), vsym));
     } else if (al_equal(s, "fn") || al_equal(s, "function")) {
@@ -987,59 +984,39 @@ inline std::string al_string_downcase(std::string s) {
     al_is_sym(al_head(rb)) &&
     (!al_is_null(al_head(rb)))) {
     const auto h = al_string_downcase(al_str(al_head(rb)));
-    if (al_equal(h, "?") && (xan_proper_list_len(rb) == int64_t{2})) {
-      return xan_let_ok(
-        (ip(
-          xan_t21a_pred_expr(
-            al_head(al_tail(rb)),
-            vsym,
-            tp_set,
-            sdmap,
-            amap,
-            al_fx_sub(depth, int64_t{1})
-          )
-        ))(),
-        al_cons(true, al_list(al_sym("or"), al_list(al_sym("null"), vsym), ip))
-      );
-    } else if (al_equal(h, "or") && (xan_proper_list_len(rb) >= int64_t{2})) {
-      return xan_let_ok(
-        (ps(
-          xan_t21a_pred_or(
-            al_tail(rb),
-            vsym,
-            tp_set,
-            sdmap,
-            amap,
-            al_fx_sub(depth, int64_t{1}),
-            nullptr
-          )
-        ))(),
-        al_cons(true, al_cons(al_sym("or"), ps))
-      );
-    } else if (al_equal(h, "vec") || al_equal(h, "vector") || al_equal(h, "tuple")) {
-      return al_cons(true, al_list(al_sym("vecp"), vsym));
-    } else if (al_equal(h, "pvec")) {
-      return al_cons(true, al_list(al_sym("pvecp"), vsym));
+    const auto n = xan_proper_list_len(rb);
+    if (al_equal(h, "?") ||
+      al_equal(h, "or") ||
+      al_equal(h, "record") ||
+      al_equal(h, "tuple") ||
+      al_equal(h, "pvec")) {
+      return al_cons(true, true);
+    } else if (al_equal(h, "vec") || al_equal(h, "vector")) {
+      if (n == int64_t{3}) {
+        return al_cons(true, true);
+      } else {
+        return al_cons(true, al_list(al_sym("vecp"), vsym));
+      }
     } else if (al_equal(h, "list")) {
       return al_cons(true, al_list(al_sym("or"), al_list(al_sym("null"), vsym), al_list(al_sym("pairp"), vsym)));
     } else if (al_equal(h, "pair")) {
       return al_cons(true, al_list(al_sym("pairp"), vsym));
-    } else if (al_equal(h, "map") || al_equal(h, "record")) {
+    } else if (al_equal(h, "map")) {
       return al_cons(true, al_list(al_sym("mapp"), vsym));
     } else if (al_equal(h, "fn") || al_equal(h, "function")) {
       return al_cons(true, al_list(al_sym("functionp"), vsym));
     } else if (al_equal(h, "pid")) {
       return al_cons(true, al_list(al_sym("pidp"), vsym));
-    } else if (al_equal(h, "i64-vec")) {
-      return al_cons(true, al_list(al_sym("i64-vecp"), vsym));
-    } else if (al_equal(h, "i32-vec")) {
-      return al_cons(true, al_list(al_sym("i32-vecp"), vsym));
-    } else if (al_equal(h, "u8-vec")) {
-      return al_cons(true, al_list(al_sym("u8-vecp"), vsym));
-    } else if (al_equal(h, "f32-vec")) {
-      return al_cons(true, al_list(al_sym("f32-vecp"), vsym));
-    } else if (al_equal(h, "f64-vec")) {
-      return al_cons(true, al_list(al_sym("f64-vecp"), vsym));
+    } else if (al_equal(h, "i64-vec") ||
+      al_equal(h, "i32-vec") ||
+      al_equal(h, "u8-vec") ||
+      al_equal(h, "f32-vec") ||
+      al_equal(h, "f64-vec")) {
+      if (n == int64_t{2}) {
+        return al_cons(true, true);
+      } else {
+        return al_cons(true, al_list(al_sym(al_cat(h, "p")), vsym));
+      }
     } else if (al_has(sdmap, h)) {
       return al_cons(true, al_list(al_sym(al_cat(al_str(al_get(sdmap, h)), "-p")), vsym));
     } else if (al_has(amap, h)) {
@@ -1056,19 +1033,6 @@ inline std::string al_string_downcase(std::string s) {
     }
   } else {
     return al_cons(nullptr, al_cat("Unmodelled newtype predicate for base type ", al_str(rb)));
-  }
-}
-
-/// Maps `xan-t21a-pred-expr` across arms of an `(or ...)` base type, failing closed on any unmodelled arm.
-// local
-[[nodiscard]] XanRespair xan_t21a_pred_or(auto arms, auto vsym, auto tp_set, auto sdmap, auto amap, int64_t depth, auto acc) {
-  if (al_is_null(arms)) {
-    return al_cons(true, al_reverse(acc));
-  } else {
-    return xan_let_ok(
-      (p(xan_t21a_pred_expr(al_head(arms), vsym, tp_set, sdmap, amap, depth)))(),
-      xan_t21a_pred_or(al_tail(arms), vsym, tp_set, sdmap, amap, depth, al_cons(p, acc))
-    );
   }
 }
 
@@ -1297,66 +1261,74 @@ inline std::string al_string_downcase(std::string s) {
   const auto new_s = xan_t21a_fresh_sym("nt-new", int64_t{0}, al_put(avoid0, al_str(self_s), true));
   const auto val_s = xan_t21a_fresh_sym("nt-v", int64_t{0}, avoid0);
   const auto tp_set = xan_t21a_sym_set(tparams, AlMap{});
-  const auto mk_reqs = al_if(al_truthy(is_ref), [&]() { return xan_t21a_req_clauses(xan_t12_subst_pred_list(ref_ps, ref_b, fld, nullptr), nullptr); }, [&]() { return nullptr; });
-  const auto wi_reqs = al_if(al_truthy(is_ref), [&]() { return xan_t21a_req_clauses(xan_t12_subst_pred_list(ref_ps, ref_b, new_s, nullptr), nullptr); }, [&]() { return nullptr; });
-  const auto mk_body = [&]() -> AlVal {
-    if (al_is_sym(rb) &&
-      (al_equal(al_string_downcase(al_str(rb)), "bool") ||
-        al_equal(al_string_downcase(al_str(rb)), "boolean"))) {
-      return al_list(al_sym("if"), fld, true, nullptr);
-    } else {
-      return fld;
-    }
-  }();
-  const auto acc_body = [&]() -> AlVal {
-    if (al_is_sym(rb) &&
-      (al_equal(al_string_downcase(al_str(rb)), "bool") ||
-        al_equal(al_string_downcase(al_str(rb)), "boolean"))) {
-      return al_list(al_sym("if"), self_s, true, nullptr);
-    } else {
-      return self_s;
-    }
-  }();
-  const auto with_body = [&]() -> AlVal {
-    if (al_is_sym(rb) &&
-      (al_equal(al_string_downcase(al_str(rb)), "bool") ||
-        al_equal(al_string_downcase(al_str(rb)), "boolean"))) {
-      return al_list(al_sym("if"), new_s, true, nullptr);
-    } else {
-      return new_s;
-    }
-  }();
+  const auto is_bool_b = xan_t21a_bool_base_p(rb);
+  const auto mk_body = al_if(al_truthy(is_bool_b), [&]() { return al_list(al_sym("__xan_nt_bool_id"), fld); }, [&]() { return fld; });
+  const auto acc_body = al_if(al_truthy(is_bool_b), [&]() { return al_list(al_sym("__xan_nt_bool_id"), self_s); }, [&]() { return self_s; });
+  const auto with_body = al_if(al_truthy(is_bool_b), [&]() { return al_list(al_sym("__xan_nt_bool_id"), new_s); }, [&]() { return new_s; });
   const auto type_form = al_list(al_sym("type"), hdr, base);
-  const auto mk_form = al_cons(al_sym("def"), al_cons(xan_t21a_def_hdr(al_sym(al_cat("make-", nlow)), used_tps), al_cons(al_list(al_list(fld, base_unr)), al_cons(al_sym("->"), al_cons(nt_ty, xan_append_fast(mk_reqs, al_list(mk_body)))))));
-  const auto acc_form = al_list(
-    al_sym("def"),
-    xan_t21a_def_hdr(al_sym(al_cat(nlow, "-", flow)), used_tps),
-    al_list(al_list(self_s, nt_ty)),
-    al_sym("->"),
-    base_unr,
-    acc_body
-  );
-  const auto with_form = al_cons(al_sym("def"), al_cons(xan_t21a_def_hdr(al_sym(al_cat(nlow, "-with-", flow)), used_tps), al_cons(al_list(al_list(self_s, nt_ty), al_list(new_s, base_unr)), al_cons(al_sym("->"), al_cons(nt_ty, xan_append_fast(wi_reqs, al_list(with_body)))))));
   const auto is_aff = xan_t21a_direct_affine_p(rb);
   const auto p_tvar = xan_t21a_fresh_sym("nt-t", int64_t{0}, al_put(avoid0, al_str(val_s), true));
-  if (al_truthy(is_aff)) {
-    return al_cons(true, al_list(type_form, mk_form, acc_form, with_form));
-  } else {
-    return xan_let_ok(
-      (pexpr(xan_t21a_pred_expr(rb, val_s, tp_set, sdmap, amap, int64_t{32})))(),
+  return xan_let_ok(
+    (mk_ps(
       [&]() -> AlVal {
-        const auto pred_form = al_list(
-          al_sym("def"),
-          al_list(al_sym(al_cat(nlow, "-p")), p_tvar),
-          al_list(al_list(val_s, p_tvar)),
-          al_sym("->"),
-          al_sym("bool"),
-          pexpr
-        );
-        return al_cons(true, al_list(type_form, mk_form, acc_form, with_form, pred_form));
+        if (al_truthy(is_ref)) {
+          return xan_t12_refine_facts(
+            std::vector<AlVal>{ref_b, ref_ps},
+            fld,
+            al_cat("newtype ", nlow),
+            nullptr
+          );
+        } else {
+          return al_cons(true, nullptr);
+        }
       }()
-    );
-  }
+    ))(wi_ps(
+      [&]() -> AlVal {
+        if (al_truthy(is_ref)) {
+          return xan_t12_refine_facts(
+            std::vector<AlVal>{ref_b, ref_ps},
+            new_s,
+            al_cat("newtype ", nlow),
+            nullptr
+          );
+        } else {
+          return al_cons(true, nullptr);
+        }
+      }()
+    )),
+    [&]() -> AlVal {
+      const auto mk_reqs = al_if(al_truthy(is_ref), [&]() { return xan_t21a_req_clauses(mk_ps, nullptr); }, [&]() { return nullptr; });
+      const auto wi_reqs = al_if(al_truthy(is_ref), [&]() { return xan_t21a_req_clauses(wi_ps, nullptr); }, [&]() { return nullptr; });
+      const auto mk_form = al_cons(al_sym("def"), al_cons(xan_t21a_def_hdr(al_sym(al_cat("make-", nlow)), used_tps), al_cons(al_list(al_list(fld, base_unr)), al_cons(al_sym("->"), al_cons(nt_ty, xan_append_fast(mk_reqs, al_list(mk_body)))))));
+      const auto acc_form = al_list(
+        al_sym("def"),
+        xan_t21a_def_hdr(al_sym(al_cat(nlow, "-", flow)), used_tps),
+        al_list(al_list(self_s, nt_ty)),
+        al_sym("->"),
+        base_unr,
+        acc_body
+      );
+      const auto with_form = al_cons(al_sym("def"), al_cons(xan_t21a_def_hdr(al_sym(al_cat(nlow, "-with-", flow)), used_tps), al_cons(al_list(al_list(self_s, nt_ty), al_list(new_s, base_unr)), al_cons(al_sym("->"), al_cons(nt_ty, xan_append_fast(wi_reqs, al_list(with_body)))))));
+      if (al_truthy(is_aff)) {
+        return al_cons(true, al_list(type_form, mk_form, acc_form, with_form));
+      } else {
+        return xan_let_ok(
+          (pexpr(xan_t21a_pred_expr(rb, val_s, tp_set, sdmap, amap, int64_t{32})))(),
+          [&]() -> AlVal {
+            const auto pred_form = al_list(
+              al_sym("def"),
+              al_list(al_sym(al_cat(nlow, "-p")), p_tvar),
+              al_list(al_list(val_s, p_tvar)),
+              al_sym("->"),
+              al_sym("bool"),
+              pexpr
+            );
+            return al_cons(true, al_list(type_form, mk_form, acc_form, with_form, pred_form));
+          }()
+        );
+      }
+    }()
+  );
 }
 
 /// Strips leading `&` or `!` from a symbol naming a declared newtype in `ntmap` (or application `(&N ...)` / `(!N ...)`).
@@ -1612,13 +1584,51 @@ inline std::string al_string_downcase(std::string s) {
   );
 }
 
+/// True when a resolved newtype base is `bool` or `(? bool)`, whose erased helpers perform no runtime validation.
+// local
+[[nodiscard]] bool xan_t21a_bool_base_p(auto rb) {
+  if (al_is_sym(rb) && (!al_is_null(rb))) {
+    const auto s = al_string_downcase(al_str(rb));
+    return (al_equal(s, "bool") || al_equal(s, "boolean"));
+  } else if (al_is_pair(rb) &&
+    al_truthy(xan_proper_list_p(rb)) &&
+    (xan_proper_list_len(rb) == int64_t{2}) &&
+    al_is_sym(al_head(rb)) &&
+    al_equal(al_string_downcase(al_str(al_head(rb))), "?") &&
+    al_is_sym(al_head(al_tail(rb))) &&
+    (!al_is_null(al_head(al_tail(rb))))) {
+    const auto s = al_string_downcase(al_str(al_head(al_tail(rb))));
+    return (al_equal(s, "bool") || al_equal(s, "boolean"));
+  } else {
+    return false;
+  }
+}
+
+/// True if any form in `stk` mentions the internal `__xan_nt_bool_id` marker (forbidden in user source).
+// local
+[[nodiscard]] bool xan_t21a_uses_bool_id_p(auto stk) {
+  if (al_is_null(stk)) {
+    return false;
+  } else if (al_eq(al_head(stk), al_sym("__xan_nt_bool_id"))) {
+    return true;
+  } else if (al_is_pair(al_head(stk))) {
+    return xan_t21a_uses_bool_id_p(al_cons(al_head(al_head(stk)), al_cons(al_tail(al_head(stk)), al_tail(stk))));
+  } else {
+    return xan_t21a_uses_bool_id_p(al_tail(stk));
+  }
+}
+
 /// Top-level Wave-T21 Pillar A desugar pass for alien-verify: fast-paths when no newtype or carrier is present.
 [[nodiscard]] XanRespair xan_t21a_desugar(auto forms) {
-  const auto aliases = xan_t21a_macro_aliases(forms, AlMap{});
-  if (!(xan_t21a_present_p(forms, aliases))) {
-    return al_cons(true, forms);
+  if (xan_t21a_uses_bool_id_p(forms)) {
+    return al_cons(nullptr, "Reserved internal form __xan_nt_bool_id is not allowed in user code");
   } else {
-    return xan_t21a_desugar_scope(forms, aliases);
+    const auto aliases = xan_t21a_macro_aliases(forms, AlMap{});
+    if (!(xan_t21a_present_p(forms, aliases))) {
+      return al_cons(true, forms);
+    } else {
+      return xan_t21a_desugar_scope(forms, aliases);
+    }
   }
 }
 

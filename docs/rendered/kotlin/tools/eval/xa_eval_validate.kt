@@ -2657,11 +2657,11 @@ fun xaeMacApply(mrec: Any?, args: Any?, mid: Any?, menv: Any?, gm: Any?): Any? {
     return Pair(res, gm2)
 }
 
-// Macro-expands a list of expressions left-to-right, threading the gensym counter and total expansion budget.
+// Macro-expands a list of expressions left-to-right, preserving any improper tail for downstream validation.
 // !caps: (!io !fs !net !exec !actors !jit !try)
 fun xaeMacExpList(xs: Any?, mmap: Any?, lex: Any?, mid: Any?, tot: Any?, menv: Any?, acc: Any?): Any? {
-    if (xs == null) {
-        return Triple(reverse(acc), mid, tot)
+    if (!pairp(xs)) {
+        return Triple(xaeRevAppendTail(acc, xs), mid, tot)
     } else {
         val (v, m1, t1) = xaeMacExpExpr(xs.first, mmap, lex, 0L, mid, tot, menv)
         return xaeMacExpList(xs.second, mmap, lex, m1, t1, menv, Pair(v, acc))
@@ -2722,11 +2722,11 @@ fun xaeMacExpQq(form: Any?, depth: Any?, mmap: Any?, lex: Any?, mid: Any?, tot: 
     }
 }
 
-// Macro-expands let/let*/par-let initializers while tracking sequential vs parallel lexical shadowing of macros.
+// Macro-expands let/let*/par-let initializers while tracking shadowing and preserving any improper tail for validation.
 // !caps: (!io !fs !net !exec !actors !jit !try)
 fun xaeMacExpLetBnds(bnds: Any?, mmap: Any?, lex: Any?, blex: Any?, isStar: Any?, mid: Any?, tot: Any?, menv: Any?, acc: Any?): Any? {
     if (!pairp(bnds)) {
-        return listOf(reverse(acc), blex, mid, tot)
+        return listOf(xaeRevAppendTail(acc, bnds), blex, mid, tot)
     } else {
         val b = bnds.first
         when {
@@ -2777,11 +2777,11 @@ fun xaeMacExpLetBnds(bnds: Any?, mmap: Any?, lex: Any?, blex: Any?, isStar: Any?
     }
 }
 
-// Macro-expands test and body forms across all clauses of a cond expression.
+// Macro-expands test and body forms across all clauses of a cond expression, preserving any improper tail.
 // !caps: (!io !fs !net !exec !actors !jit !try)
 fun xaeMacExpCond(cls: Any?, mmap: Any?, lex: Any?, mid: Any?, tot: Any?, menv: Any?, acc: Any?): Any? {
     if (!pairp(cls)) {
-        return Triple(reverse(acc), mid, tot)
+        return Triple(xaeRevAppendTail(acc, cls), mid, tot)
     } else {
         val cl = cls.first
         if (pairp(cl)) {
@@ -2793,11 +2793,11 @@ fun xaeMacExpCond(cls: Any?, mmap: Any?, lex: Any?, mid: Any?, tot: Any?, menv: 
     }
 }
 
-// Macro-expands body expressions of case clauses while leaving datum keys unexpanded.
+// Macro-expands body expressions of case clauses while leaving datum keys unexpanded and preserving improper tails.
 // !caps: (!io !fs !net !exec !actors !jit !try)
 fun xaeMacExpCase(cls: Any?, mmap: Any?, lex: Any?, mid: Any?, tot: Any?, menv: Any?, acc: Any?): Any? {
     if (!pairp(cls)) {
-        return Triple(reverse(acc), mid, tot)
+        return Triple(xaeRevAppendTail(acc, cls), mid, tot)
     } else {
         val cl = cls.first
         if (pairp(cl)) {
@@ -2877,11 +2877,11 @@ fun xaeMacClausePatLex(pat: Any?, lex: Any?): Any? {
     }
 }
 
-// Macro-expands match/recv-match guards, bodies, and :after timeouts under per-arm pattern-bound scopes.
+// Macro-expands match/recv-match guards, bodies, and :after timeouts under per-arm scopes, preserving improper tails.
 // !caps: (!io !fs !net !exec !actors !jit !try)
 fun xaeMacExpMatch(cls: Any?, isrecv: Any?, mmap: Any?, lex: Any?, mid: Any?, tot: Any?, menv: Any?, acc: Any?): Any? {
     if (!pairp(cls)) {
-        return Triple(reverse(acc), mid, tot)
+        return Triple(xaeRevAppendTail(acc, cls), mid, tot)
     } else {
         val cl = cls.first
         if (!(pairp(cl) && pairp(cl.second))) {
@@ -2934,11 +2934,11 @@ fun xaeMacExpMatch(cls: Any?, isrecv: Any?, mmap: Any?, lex: Any?, mid: Any?, to
     }
 }
 
-// Macro-expands ->> pipeline steps: expands arguments for symbol-headed steps and head+arguments for compound-headed steps.
+// Macro-expands ->> pipeline steps, preserving any improper tail for downstream validation.
 // !caps: (!io !fs !net !exec !actors !jit !try)
 fun xaeMacExpTsteps(sts: Any?, mmap: Any?, lex: Any?, mid: Any?, tot: Any?, menv: Any?, acc: Any?): Any? {
     if (!pairp(sts)) {
-        return Triple(reverse(acc), mid, tot)
+        return Triple(xaeRevAppendTail(acc, sts), mid, tot)
     } else {
         val st = sts.first
         when {

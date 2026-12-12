@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 46 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 47 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -431,10 +431,20 @@ def xan_t21a_parse_decl(f) -> XanRespair:
                     (
                         inner
                         if al_num_eq(xan_proper_list_len(cfld), 2)
-                        else cons(
-                            inner,
-                            cons(sym("nt-b"), xan_t12_subst_pred_list(tail(tail(cfld)), head(cfld), sym("nt-b"), None))
-                        )
+                        else (
+                            lambda rr:
+                                cons(
+                                    inner,
+                                    cons(
+                                        sym("nt-b"),
+                                        (
+                                            tail(rr)
+                                            if al_truthy(head(rr))
+                                            else xan_t12_subst_pred_list(tail(tail(cfld)), head(cfld), sym("nt-b"), None)
+                                        )
+                                    )
+                                )
+                        )(xan_t12_refine_facts([head(cfld), tail(tail(cfld))], sym("nt-b"), ("newtype " + str(hdr)), None))
                     )
             )(head(tail(head(tail(cfld)))))
             if al_truthy(is_car)
@@ -509,7 +519,9 @@ def xan_t21a_pred_expr(rb, vsym, tp_set, sdmap, amap, depth: int) -> XanRespair:
         s = string_downcase(str(rb))
         if ((s in tp_set) or al_equal(s, "any") or al_equal(s, "val")):
             return cons(True, True)
-        elif (al_equal(s, "i64") or al_equal(s, "fixnum") or al_equal(s, "int") or al_equal(s, "integer")):
+        elif (al_equal(s, "i64") or al_equal(s, "fixnum")):
+            return cons(True, [sym("fixnump"), vsym])
+        elif (al_equal(s, "int") or al_equal(s, "integer")):
             return cons(True, [sym("numberp"), vsym])
         elif (al_equal(s, "f64") or al_equal(s, "float")):
             return cons(True, [sym("f64p"), vsym])
@@ -519,21 +531,18 @@ def xan_t21a_pred_expr(rb, vsym, tp_set, sdmap, amap, depth: int) -> XanRespair:
             return cons(True, [sym("stringp"), vsym])
         elif (al_equal(s, "sym") or al_equal(s, "symbol")):
             return cons(True, [sym("symbolp"), vsym])
-        elif (al_equal(s, "bool") or al_equal(s, "boolean")):
-            return cons(
-                True,
-                [sym("or"), [sym("null"), vsym], [sym("and"), [sym("symbolp"), vsym], [sym("eq"), vsym, True]]]
-            )
-        elif (al_equal(s, "null") or al_equal(s, "nil")):
-            return cons(True, [sym("null"), vsym])
+        elif (al_equal(s, "bool") or
+            al_equal(s, "boolean") or
+            al_equal(s, "null") or
+            al_equal(s, "nil") or
+            al_equal(s, "pvec")):
+            return cons(True, True)
         elif al_equal(s, "pair"):
             return cons(True, [sym("pairp"), vsym])
         elif al_equal(s, "list"):
             return cons(True, [sym("or"), [sym("null"), vsym], [sym("pairp"), vsym]])
         elif (al_equal(s, "vec") or al_equal(s, "vector")):
             return cons(True, [sym("vecp"), vsym])
-        elif al_equal(s, "pvec"):
-            return cons(True, [sym("pvecp"), vsym])
         elif al_equal(s, "map"):
             return cons(True, [sym("mapp"), vsym])
         elif (al_equal(s, "fn") or al_equal(s, "function")):
@@ -563,40 +572,37 @@ def xan_t21a_pred_expr(rb, vsym, tp_set, sdmap, amap, depth: int) -> XanRespair:
         symbolp(head(rb)) and
         (not (head(rb) is None))):
         h = string_downcase(str(head(rb)))
-        if (al_equal(h, "?") and al_num_eq(xan_proper_list_len(rb), 2)):
-            return xan_let_ok(
-                (ip(xan_t21a_pred_expr(head(tail(rb)), vsym, tp_set, sdmap, amap, al_wrap((depth - 1)))))(),
-                cons(True, [sym("or"), [sym("null"), vsym], ip])
-            )
-        elif (al_equal(h, "or") and (xan_proper_list_len(rb) >= 2)):
-            return xan_let_ok(
-                (ps(xan_t21a_pred_or(tail(rb), vsym, tp_set, sdmap, amap, al_wrap((depth - 1)), None)))(),
-                cons(True, cons(sym("or"), ps))
-            )
-        elif (al_equal(h, "vec") or al_equal(h, "vector") or al_equal(h, "tuple")):
-            return cons(True, [sym("vecp"), vsym])
-        elif al_equal(h, "pvec"):
-            return cons(True, [sym("pvecp"), vsym])
+        n = xan_proper_list_len(rb)
+        if (al_equal(h, "?") or
+            al_equal(h, "or") or
+            al_equal(h, "record") or
+            al_equal(h, "tuple") or
+            al_equal(h, "pvec")):
+            return cons(True, True)
+        elif (al_equal(h, "vec") or al_equal(h, "vector")):
+            if al_num_eq(n, 3):
+                return cons(True, True)
+            else:
+                return cons(True, [sym("vecp"), vsym])
         elif al_equal(h, "list"):
             return cons(True, [sym("or"), [sym("null"), vsym], [sym("pairp"), vsym]])
         elif al_equal(h, "pair"):
             return cons(True, [sym("pairp"), vsym])
-        elif (al_equal(h, "map") or al_equal(h, "record")):
+        elif al_equal(h, "map"):
             return cons(True, [sym("mapp"), vsym])
         elif (al_equal(h, "fn") or al_equal(h, "function")):
             return cons(True, [sym("functionp"), vsym])
         elif al_equal(h, "pid"):
             return cons(True, [sym("pidp"), vsym])
-        elif al_equal(h, "i64-vec"):
-            return cons(True, [sym("i64-vecp"), vsym])
-        elif al_equal(h, "i32-vec"):
-            return cons(True, [sym("i32-vecp"), vsym])
-        elif al_equal(h, "u8-vec"):
-            return cons(True, [sym("u8-vecp"), vsym])
-        elif al_equal(h, "f32-vec"):
-            return cons(True, [sym("f32-vecp"), vsym])
-        elif al_equal(h, "f64-vec"):
-            return cons(True, [sym("f64-vecp"), vsym])
+        elif (al_equal(h, "i64-vec") or
+            al_equal(h, "i32-vec") or
+            al_equal(h, "u8-vec") or
+            al_equal(h, "f32-vec") or
+            al_equal(h, "f64-vec")):
+            if al_num_eq(n, 2):
+                return cons(True, True)
+            else:
+                return cons(True, [string_to_symbol((h + "p")), vsym])
         elif (h in sdmap):
             return cons(True, [string_to_symbol((str(sdmap.get(h)) + "-p")), vsym])
         elif (h in amap):
@@ -605,17 +611,6 @@ def xan_t21a_pred_expr(rb, vsym, tp_set, sdmap, amap, depth: int) -> XanRespair:
             return cons(None, ("Unmodelled newtype predicate for base type " + str(rb)))
     else:
         return cons(None, ("Unmodelled newtype predicate for base type " + str(rb)))
-
-# Maps `xan-t21a-pred-expr` across arms of an `(or ...)` base type, failing closed on any unmodelled arm.
-# local
-def xan_t21a_pred_or(arms, vsym, tp_set, sdmap, amap, depth: int, acc) -> XanRespair:
-    if (arms is None):
-        return cons(True, reverse(acc))
-    else:
-        return xan_let_ok(
-            (p(xan_t21a_pred_expr(head(arms), vsym, tp_set, sdmap, amap, depth)))(),
-            xan_t21a_pred_or(tail(arms), vsym, tp_set, sdmap, amap, depth, cons(p, acc))
-        )
 
 # Recognizes a declared struct predicate `<S>-p` or ADT predicate `<D>-p`, returning `(cons 'struct S)` / `(cons 'data D)` or nil.
 def xan_t21a_nom_pred_target(hd, smap, dmap):
@@ -792,79 +787,85 @@ def xan_t21a_synth_one(d, rb, sdmap, amap) -> XanRespair:
     new_s = xan_t21a_fresh_sym("nt-new", 0, map_put(avoid0, str(self_s), True))
     val_s = xan_t21a_fresh_sym("nt-v", 0, avoid0)
     tp_set = xan_t21a_sym_set(tparams, {})
-    mk_reqs = (
-        xan_t21a_req_clauses(xan_t12_subst_pred_list(ref_ps, ref_b, fld, None), None)
-        if al_truthy(is_ref)
-        else None
-    )
-    wi_reqs = (
-        xan_t21a_req_clauses(xan_t12_subst_pred_list(ref_ps, ref_b, new_s, None), None)
-        if al_truthy(is_ref)
-        else None
-    )
-    mk_body = (
-        [sym("if"), fld, True, None]
-        if (symbolp(rb) and
-            (al_equal(string_downcase(str(rb)), "bool") or al_equal(string_downcase(str(rb)), "boolean")))
-        else fld
-    )
-    acc_body = (
-        [sym("if"), self_s, True, None]
-        if (symbolp(rb) and
-            (al_equal(string_downcase(str(rb)), "bool") or al_equal(string_downcase(str(rb)), "boolean")))
-        else self_s
-    )
-    with_body = (
-        [sym("if"), new_s, True, None]
-        if (symbolp(rb) and
-            (al_equal(string_downcase(str(rb)), "bool") or al_equal(string_downcase(str(rb)), "boolean")))
-        else new_s
-    )
+    is_bool_b = xan_t21a_bool_base_p(rb)
+    mk_body = ([sym("__xan_nt_bool_id"), fld] if al_truthy(is_bool_b) else fld)
+    acc_body = ([sym("__xan_nt_bool_id"), self_s] if al_truthy(is_bool_b) else self_s)
+    with_body = ([sym("__xan_nt_bool_id"), new_s] if al_truthy(is_bool_b) else new_s)
     type_form = [sym("type"), hdr, base]
-    mk_form = cons(
-        sym("def"),
-        cons(
-            xan_t21a_def_hdr(string_to_symbol(("make-" + nlow)), used_tps),
-            cons([[fld, base_unr]], cons(sym("->"), cons(nt_ty, xan_append_fast(mk_reqs, [mk_body]))))
-        )
-    )
-    acc_form = [
-        sym("def"),
-        xan_t21a_def_hdr(string_to_symbol((nlow + "-" + flow)), used_tps),
-        [[self_s, nt_ty]],
-        sym("->"),
-        base_unr,
-        acc_body
-    ]
-    with_form = cons(
-        sym("def"),
-        cons(
-            xan_t21a_def_hdr(string_to_symbol((nlow + "-with-" + flow)), used_tps),
-            cons(
-                [[self_s, nt_ty], [new_s, base_unr]],
-                cons(sym("->"), cons(nt_ty, xan_append_fast(wi_reqs, [with_body])))
-            )
-        )
-    )
     is_aff = xan_t21a_direct_affine_p(rb)
     p_tvar = xan_t21a_fresh_sym("nt-t", 0, map_put(avoid0, str(val_s), True))
-    if al_truthy(is_aff):
-        return cons(True, [type_form, mk_form, acc_form, with_form])
-    else:
-        return xan_let_ok(
-            (pexpr(xan_t21a_pred_expr(rb, val_s, tp_set, sdmap, amap, 32)))(),
+    return xan_let_ok(
+        (mk_ps(
             (
-                lambda pred_form:
-                    cons(True, [type_form, mk_form, acc_form, with_form, pred_form])
-            )([
-                    sym("def"),
-                    [string_to_symbol((nlow + "-p")), p_tvar],
-                    [[val_s, p_tvar]],
-                    sym("->"),
-                    sym("bool"),
-                    pexpr
-                ])
-        )
+                xan_t12_refine_facts([ref_b, ref_ps], fld, ("newtype " + nlow), None)
+                if al_truthy(is_ref)
+                else cons(True, None)
+            )
+        ))(
+            wi_ps(
+                (
+                    xan_t12_refine_facts([ref_b, ref_ps], new_s, ("newtype " + nlow), None)
+                    if al_truthy(is_ref)
+                    else cons(True, None)
+                )
+            )
+        ),
+        (
+            lambda mk_reqs:
+                (
+                    lambda wi_reqs:
+                        (
+                            lambda mk_form:
+                                (
+                                    lambda acc_form:
+                                        (
+                                            lambda with_form:
+                                                (
+                                                    cons(True, [type_form, mk_form, acc_form, with_form])
+                                                    if al_truthy(is_aff)
+                                                    else xan_let_ok(
+                                                        (pexpr(xan_t21a_pred_expr(rb, val_s, tp_set, sdmap, amap, 32)))(),
+                                                        (
+                                                            lambda pred_form:
+                                                                cons(True, [type_form, mk_form, acc_form, with_form, pred_form])
+                                                        )([
+                                                                sym("def"),
+                                                                [string_to_symbol((nlow + "-p")), p_tvar],
+                                                                [[val_s, p_tvar]],
+                                                                sym("->"),
+                                                                sym("bool"),
+                                                                pexpr
+                                                            ])
+                                                    )
+                                                )
+                                        )(cons(
+                                                sym("def"),
+                                                cons(
+                                                    xan_t21a_def_hdr(string_to_symbol((nlow + "-with-" + flow)), used_tps),
+                                                    cons(
+                                                        [[self_s, nt_ty], [new_s, base_unr]],
+                                                        cons(sym("->"), cons(nt_ty, xan_append_fast(wi_reqs, [with_body])))
+                                                    )
+                                                )
+                                            ))
+                                )([
+                                        sym("def"),
+                                        xan_t21a_def_hdr(string_to_symbol((nlow + "-" + flow)), used_tps),
+                                        [[self_s, nt_ty]],
+                                        sym("->"),
+                                        base_unr,
+                                        acc_body
+                                    ])
+                        )(cons(
+                                sym("def"),
+                                cons(
+                                    xan_t21a_def_hdr(string_to_symbol(("make-" + nlow)), used_tps),
+                                    cons([[fld, base_unr]], cons(sym("->"), cons(nt_ty, xan_append_fast(mk_reqs, [mk_body]))))
+                                )
+                            ))
+                )((xan_t21a_req_clauses(wi_ps, None) if al_truthy(is_ref) else None))
+        )((xan_t21a_req_clauses(mk_ps, None) if al_truthy(is_ref) else None))
+    )
 
 # Strips leading `&` or `!` from a symbol naming a declared newtype in `ntmap` (or application `(&N ...)` / `(!N ...)`).
 # local
@@ -1053,13 +1054,46 @@ def xan_t21a_desugar_scope(forms, aliases) -> XanRespair:
         xan_t21a_rewrite_scope(forms, aliases, al_at(col, 0), rbmap, head(tenv), tail(tenv), None)
     )
 
+# True when a resolved newtype base is `bool` or `(? bool)`, whose erased helpers perform no runtime validation.
+# local
+def xan_t21a_bool_base_p(rb) -> bool:
+    if (symbolp(rb) and (not (rb is None))):
+        s = string_downcase(str(rb))
+        return (al_equal(s, "bool") or al_equal(s, "boolean"))
+    elif (pairp(rb) and
+        al_truthy(xan_proper_list_p(rb)) and
+        al_num_eq(xan_proper_list_len(rb), 2) and
+        symbolp(head(rb)) and
+        al_equal(string_downcase(str(head(rb))), "?") and
+        symbolp(head(tail(rb))) and
+        (not (head(tail(rb)) is None))):
+        s = string_downcase(str(head(tail(rb))))
+        return (al_equal(s, "bool") or al_equal(s, "boolean"))
+    else:
+        return None
+
+# True if any form in `stk` mentions the internal `__xan_nt_bool_id` marker (forbidden in user source).
+# local
+def xan_t21a_uses_bool_id_p(stk) -> bool:
+    if (stk is None):
+        return None
+    elif al_eq(head(stk), sym("__xan_nt_bool_id")):
+        return True
+    elif pairp(head(stk)):
+        return xan_t21a_uses_bool_id_p(cons(head(head(stk)), cons(tail(head(stk)), tail(stk))))
+    else:
+        return xan_t21a_uses_bool_id_p(tail(stk))
+
 # Top-level Wave-T21 Pillar A desugar pass for alien-verify: fast-paths when no newtype or carrier is present.
 def xan_t21a_desugar(forms) -> XanRespair:
-    aliases = xan_t21a_macro_aliases(forms, {})
-    if (not al_truthy(xan_t21a_present_p(forms, aliases))):
-        return cons(True, forms)
+    if al_truthy(xan_t21a_uses_bool_id_p(forms)):
+        return cons(None, "Reserved internal form __xan_nt_bool_id is not allowed in user code")
     else:
-        return xan_t21a_desugar_scope(forms, aliases)
+        aliases = xan_t21a_macro_aliases(forms, {})
+        if (not al_truthy(xan_t21a_present_p(forms, aliases))):
+            return cons(True, forms)
+        else:
+            return xan_t21a_desugar_scope(forms, aliases)
 
 # Lowercase names (module-qualified `mod/name` inside a module body) of the non-generic newtypes over a scalar the
 # trait desugar models exactly (`i64`, `int`, `bool`, `str`, refined or not). Wave-T9C admits these as impl types:

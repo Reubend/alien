@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 203 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 204 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -2329,7 +2329,9 @@ func xanPredKindMatch(op any, k any) any {
 			return alSym("no")
 		}
 	} else if alEq(op, alSym("mapp")) {
-		if (alEq(k, alSym("map")) || (pairp(k) && alEq(alHead(k), alSym("map")))) {
+		if (alEq(k, alSym("map")) ||
+			(pairp(k) && alEq(alHead(k), alSym("map"))) ||
+			alTruthy(xanT15RecKindP(k))) {
 			return alSym("yes")
 		} else {
 			return alSym("no")
@@ -2380,11 +2382,12 @@ func xanPredKindMatch(op any, k any) any {
 			return alSym("no")
 		}
 	} else if alEq(op, alSym("vecp")) {
-		if (alTruthy(xanVecKindP(k)) ||
-			alTruthy(xanTupleKindP(k)) ||
-			alEq(k, alSym("pvec")) ||
-			(pairp(k) && alEq(alHead(k), alSym("pvec"))) ||
-			(pairp(k) && (alEq(alHead(k), alSym("struct")) || alEq(alHead(k), alSym("data"))))) {
+		if ((!alTruthy(xanT15RecKindP(k))) &&
+			(alTruthy(xanVecKindP(k)) ||
+				alTruthy(xanTupleKindP(k)) ||
+				alEq(k, alSym("pvec")) ||
+				(pairp(k) && alEq(alHead(k), alSym("pvec"))) ||
+				(pairp(k) && (alEq(alHead(k), alSym("struct")) || alEq(alHead(k), alSym("data")))))) {
 			return alSym("yes")
 		} else {
 			return alSym("no")
@@ -2489,7 +2492,9 @@ func xanKindDisjointTag(k any) any {
 		return 5
 	} else if alEq(k, alSym("slice")) {
 		return 6
-	} else if (alEq(k, alSym("map")) || (pairp(k) && alEq(alHead(k), alSym("map")))) {
+	} else if (alEq(k, alSym("map")) ||
+		(pairp(k) && alEq(alHead(k), alSym("map"))) ||
+		alTruthy(xanT15RecKindP(k))) {
 		return 7
 	} else if (alEq(k, alSym("fn")) ||
 		(pairp(k) && (alEq(alHead(k), alSym("fn")) || alEq(alHead(k), alSym("fn-eff"))))) {
@@ -2508,11 +2513,12 @@ func xanKindDisjointTag(k any) any {
 		return 14
 	} else if (alEq(k, alSym("pair")) || (pairp(k) && alEq(alHead(k), alSym("pair")))) {
 		return 15
-	} else if (alTruthy(xanVecKindP(k)) ||
-		alTruthy(xanTupleKindP(k)) ||
-		alEq(k, alSym("pvec")) ||
-		(pairp(k) && alEq(alHead(k), alSym("pvec"))) ||
-		(pairp(k) && (alEq(alHead(k), alSym("struct")) || alEq(alHead(k), alSym("data"))))) {
+	} else if ((!alTruthy(xanT15RecKindP(k))) &&
+		(alTruthy(xanVecKindP(k)) ||
+			alTruthy(xanTupleKindP(k)) ||
+			alEq(k, alSym("pvec")) ||
+			(pairp(k) && alEq(alHead(k), alSym("pvec"))) ||
+			(pairp(k) && (alEq(alHead(k), alSym("struct")) || alEq(alHead(k), alSym("data")))))) {
 		return 16
 	} else {
 		return nil
@@ -2585,10 +2591,18 @@ func xanVcSplitTypePredOne(op any, vid any, k any, st any) any {
 	}
 }
 
-// Split `(fixnump x)` into true/false states. `fixnump` refines `numberp` rather than naming a
-// disjoint runtime tag, so neither branch is ever pruned: the true state records the predicate term
-// as non-false and the receiver as carrying the exact-integer tag, the false state only records the
-// predicate term as false. Kind narrowing is the caller's job (`xan-vc-narrow-fixnum-in-ests`).
+// True when semantic kind `k` is the Wave-T15 struct encoding of a structural record (a map at runtime).
+func xanT15RecKindP(k any) bool {
+	return (pairp(k) &&
+		alEq(alHead(k), alSym("struct")) &&
+		symbolp(alHead(alTail(k))) &&
+		alTruthy(xanStrContainsP(stringDowncase(alStr(alHead(alTail(k)))), xanT15RecPfx())))
+}
+
+// Split `(fixnump x)` into true/false states. For a validated exact-integer operand (`'int` / `'exint`),
+// `fixnump` is equivalent to `fx-min <= x <= fx-max`, so the true state asserts that range and the false
+// state splits into `x < fx-min` and `x > fx-max`. For other kinds (`num`, `any`, `utd`, non-ints), the
+// true state asserts `val-tag(root) = 1` (pruning provably non-integer kinds) and the false state keeps `pid = false`.
 func xanVcCondFixnump(brs any, tacc any, facc any) any {
 	if (brs == nil) {
 		return xanVcPruneSplit(tacc, facc)
@@ -2610,9 +2624,21 @@ func xanVcCondFixnump(brs any, tacc any, facc any) any {
 			)
 			pid := alHead(ar)
 			s1 := alTail(ar)
-			tSt := xanStAssertValTagEq(xanStAddTne(s1, pid, xanStFalseId()), rootVid, 1)
-			fSt := xanStAddTeq(s1, pid, xanStFalseId())
-			return xanVcCondFixnump(alTail(brs), alCons(tSt, tacc), alCons(fSt, facc))
+			tBase := xanStAssertValTagEq(xanStAddTne(s1, pid, xanStFalseId()), rootVid, 1)
+			fBase := xanStAddTeq(s1, pid, xanStFalseId())
+			if alTruthy(xanIntKP(k)) {
+				tSt := xanStAssumeRange(tBase, vid, xanFxMin(), xanFxMax())
+				fLo := xanStAddLe(fBase, xanLinAdd(xanLinVar(vid), xanLinConst((1 - xanFxMin()))))
+				fHi := xanStAddLe(fBase, xanLinAdd(xanLinVarC(vid, -1), xanLinConst((xanFxMax() + 1))))
+				return xanVcCondFixnump(alTail(brs), alCons(tSt, tacc), alCons(fLo, alCons(fHi, facc)))
+			} else {
+				dtag := func() any { if alTruthy(xanUtdP(k)) { return nil }; return xanKindDisjointTag(k) }()
+				if ((!(dtag == nil)) && (!(dtag == 1))) {
+					return xanVcCondFixnump(alTail(brs), tacc, alCons(fBase, facc))
+				} else {
+					return xanVcCondFixnump(alTail(brs), alCons(tBase, tacc), alCons(fBase, facc))
+				}
+			}
 		}
 	}
 }

@@ -3212,7 +3212,7 @@ func xaUqScanExprsP(stk any) any {
 			args := alTail(e)
 			if symbolp(hd) {
 				hn := alStr(hd)
-				if alEqual(hn, "with-arena") {
+				if (alEqual(hn, "with-arena") || alEqual(hn, "vec-make") || alEqual(hn, "__xa_b_vec-make")) {
 					return true
 				} else if alEqual(hn, "__xa_uniq") {
 					if (pairp(args) && (!(alHead(args) == nil))) {

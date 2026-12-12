@@ -1359,10 +1359,11 @@ def xa_vlu_push_chk_elem(fam, elem, empty0, tx, state, dyn):
         else:
             return cons(None, dyn)
     else:
-        ur = xa_gtyp_compat_one(tx, elem, dyn)
+        exp = xa_gtyp_bot_exp(tx, elem, head(dyn))
+        ur = xa_gtyp_compat_one(tx, exp, dyn)
         if al_truthy(head(ur)):
             dyn1 = tail(ur)
-            return cons(xa_gtyp_resolve_eval(xa_gtyp_bot_keep(elem, tx, head(dyn1)), head(dyn1), None), dyn1)
+            return cons(xa_gtyp_resolve_eval(xa_gtyp_bot_keep(tx, elem, head(dyn1)), head(dyn1), None), dyn1)
         else:
             raise RuntimeError(("Type error in " + (state[0] + (": argument to vec-push expected " + (xa_gtyp_fmt_eval(elem, head(dyn), None) + (", got " + xa_gtyp_fmt_eval(tx, head(dyn), None)))))))
 

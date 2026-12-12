@@ -1590,10 +1590,11 @@ export function xaVluPushChkElem(fam: unknown, elem: unknown, empty0: unknown, t
       return cons(null, dyn);
     }
   } else {
-    const ur = xaGtypCompatOne(tx, elem, dyn);
+    const exp = xaGtypBotExp(tx, elem, head(dyn));
+    const ur = xaGtypCompatOne(tx, exp, dyn);
     if (al_truthy(head(ur))) {
       const dyn1 = tail(ur);
-      return cons(xaGtypResolveEval(xaGtypBotKeep(elem, tx, head(dyn1)), head(dyn1), null), dyn1);
+      return cons(xaGtypResolveEval(xaGtypBotKeep(tx, elem, head(dyn1)), head(dyn1), null), dyn1);
     } else {
       throw new Error(("Type error in " + (al_vec_ref(state, 0n) + (": argument to vec-push expected " + (xaGtypFmtEval(elem, head(dyn), null) + (", got " + xaGtypFmtEval(tx, head(dyn), null)))))));
     }

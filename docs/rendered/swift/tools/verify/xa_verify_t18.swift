@@ -199,17 +199,13 @@ func xanT18ProveRefImplies(_ actualRef: Any?, _ expRef: Any?, _ st: Any?, _ genv
 private func xanT18KnownElemKind(_ eid: Any?, _ fallbackK: Any?, _ st: Any?) -> Any? {
     if (xanT12EvUtdArgP(eid, st)) != nil {
         return xanUtdKind(fallbackK)
-    } else if (st[1].index(forKey: eid) != nil) {
-        let d = st[1][eid]
-        if Int64(d.count) >= 4 {
-            return d[3]
-        } else if Int64(d.count) >= 3 {
-            return d[2]
-        } else {
-            return fallbackK
-        }
     } else {
-        return fallbackK
+        let tk = xanTermKind(eid, st[1])
+        if tk == nil {
+            return fallbackK
+        } else {
+            return tk
+        }
     }
 }
 

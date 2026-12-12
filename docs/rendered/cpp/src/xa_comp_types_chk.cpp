@@ -4445,7 +4445,9 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       }
     } else if (al_is_pair(t0) && al_is_sym(al_head(t0))) {
       const auto hs = al_string_downcase(al_str(al_head(t0)));
-      if (al_equal(hs, "fn")) {
+      if (al_equal(hs, "quote")) {
+        return xa_strict_check_raw_type_loop(rem, st0, ctx, what);
+      } else if (al_equal(hs, "fn")) {
         const auto args = al_tail(t0);
         const auto fps = al_if(al_is_pair(args), [&]() { return al_head(args); }, [&]() { return nullptr; });
         const auto fret = al_if((al_is_pair(args) && al_is_pair(al_tail(args))), [&]() { return al_nth(int64_t{1}, args); }, [&]() { return nullptr; });

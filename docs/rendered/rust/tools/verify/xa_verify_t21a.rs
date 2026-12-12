@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 46 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 47 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -435,9 +435,22 @@ fn xan_t21a_parse_decl(f: Val) -> XanRespair {
                 if (xan_proper_list_len(cfld) == 2) {
                     inner
                 } else {
+                    let rr = xan_t12_refine_facts(
+                        vec![head(cfld), tail(tail(cfld))],
+                        sym("nt-b"),
+                        concat("newtype ", hdr.to_string()),
+                        None
+                    );
                     cons(
                         inner,
-                        cons(sym("nt-b"), xan_t12_subst_pred_list(tail(tail(cfld)), head(cfld), sym("nt-b"), None))
+                        cons(
+                            sym("nt-b"),
+                            if al_truthy(&(head(rr))) {
+                                tail(rr)
+                            } else {
+                                xan_t12_subst_pred_list(tail(tail(cfld)), head(cfld), sym("nt-b"), None)
+                            }
+                        )
                     )
                 }
             }
@@ -530,7 +543,9 @@ fn xan_t21a_pred_expr(rb: Val, vsym: Val, tp_set: Val, sdmap: Val, amap: Val, de
         let s = string_downcase(rb.to_string());
         if (tp_set.contains_key(s) || (s == "any") || (s == "val")) {
             cons(true, true)
-        } else if ((s == "i64") || (s == "fixnum") || (s == "int") || (s == "integer")) {
+        } else if ((s == "i64") || (s == "fixnum")) {
+            cons(true, vec![sym("fixnump"), vsym])
+        } else if ((s == "int") || (s == "integer")) {
             cons(true, vec![sym("numberp"), vsym])
         } else if ((s == "f64") || (s == "float")) {
             cons(true, vec![sym("f64p"), vsym])
@@ -540,25 +555,14 @@ fn xan_t21a_pred_expr(rb: Val, vsym: Val, tp_set: Val, sdmap: Val, amap: Val, de
             cons(true, vec![sym("stringp"), vsym])
         } else if ((s == "sym") || (s == "symbol")) {
             cons(true, vec![sym("symbolp"), vsym])
-        } else if ((s == "bool") || (s == "boolean")) {
-            cons(
-                true,
-                vec![
-                    sym("or"),
-                    vec![sym("null"), vsym],
-                    vec![sym("and"), vec![sym("symbolp"), vsym], vec![sym("eq"), vsym, true]]
-                ]
-            )
-        } else if ((s == "null") || (s == "nil")) {
-            cons(true, vec![sym("null"), vsym])
+        } else if ((s == "bool") || (s == "boolean") || (s == "null") || (s == "nil") || (s == "pvec")) {
+            cons(true, true)
         } else if (s == "pair") {
             cons(true, vec![sym("pairp"), vsym])
         } else if (s == "list") {
             cons(true, vec![sym("or"), vec![sym("null"), vsym], vec![sym("pairp"), vsym]])
         } else if ((s == "vec") || (s == "vector")) {
             cons(true, vec![sym("vecp"), vsym])
-        } else if (s == "pvec") {
-            cons(true, vec![sym("pvecp"), vsym])
         } else if (s == "map") {
             cons(true, vec![sym("mapp"), vsym])
         } else if ((s == "fn") || (s == "function")) {
@@ -586,40 +590,35 @@ fn xan_t21a_pred_expr(rb: Val, vsym: Val, tp_set: Val, sdmap: Val, amap: Val, de
         }
     } else if (pairp(rb) && al_truthy(&(xan_proper_list_p(rb))) && symbolp(head(rb)) && (!head(rb).is_none())) {
         let h = string_downcase(head(rb).to_string());
-        if ((h == "?") && (xan_proper_list_len(rb) == 2)) {
-            xan_let_ok(
-                (ip(xan_t21a_pred_expr(head(tail(rb)), vsym, tp_set, sdmap, amap, al_wrap((depth - 1)))))(),
-                cons(true, vec![sym("or"), vec![sym("null"), vsym], ip])
-            )
-        } else if ((h == "or") && (xan_proper_list_len(rb) >= 2)) {
-            xan_let_ok(
-                (ps(xan_t21a_pred_or(tail(rb), vsym, tp_set, sdmap, amap, al_wrap((depth - 1)), None)))(),
-                cons(true, cons(sym("or"), ps))
-            )
-        } else if ((h == "vec") || (h == "vector") || (h == "tuple")) {
-            cons(true, vec![sym("vecp"), vsym])
-        } else if (h == "pvec") {
-            cons(true, vec![sym("pvecp"), vsym])
+        let n = xan_proper_list_len(rb);
+        if ((h == "?") || (h == "or") || (h == "record") || (h == "tuple") || (h == "pvec")) {
+            cons(true, true)
+        } else if ((h == "vec") || (h == "vector")) {
+            if (n == 3) {
+                cons(true, true)
+            } else {
+                cons(true, vec![sym("vecp"), vsym])
+            }
         } else if (h == "list") {
             cons(true, vec![sym("or"), vec![sym("null"), vsym], vec![sym("pairp"), vsym]])
         } else if (h == "pair") {
             cons(true, vec![sym("pairp"), vsym])
-        } else if ((h == "map") || (h == "record")) {
+        } else if (h == "map") {
             cons(true, vec![sym("mapp"), vsym])
         } else if ((h == "fn") || (h == "function")) {
             cons(true, vec![sym("functionp"), vsym])
         } else if (h == "pid") {
             cons(true, vec![sym("pidp"), vsym])
-        } else if (h == "i64-vec") {
-            cons(true, vec![sym("i64-vecp"), vsym])
-        } else if (h == "i32-vec") {
-            cons(true, vec![sym("i32-vecp"), vsym])
-        } else if (h == "u8-vec") {
-            cons(true, vec![sym("u8-vecp"), vsym])
-        } else if (h == "f32-vec") {
-            cons(true, vec![sym("f32-vecp"), vsym])
-        } else if (h == "f64-vec") {
-            cons(true, vec![sym("f64-vecp"), vsym])
+        } else if ((h == "i64-vec") ||
+            (h == "i32-vec") ||
+            (h == "u8-vec") ||
+            (h == "f32-vec") ||
+            (h == "f64-vec")) {
+            if (n == 2) {
+                cons(true, true)
+            } else {
+                cons(true, vec![string_to_symbol(concat(h, "p")), vsym])
+            }
         } else if sdmap.contains_key(h) {
             cons(true, vec![string_to_symbol(concat(sdmap.get(h).to_string(), "-p")), vsym])
         } else if amap.contains_key(h) {
@@ -629,19 +628,6 @@ fn xan_t21a_pred_expr(rb: Val, vsym: Val, tp_set: Val, sdmap: Val, amap: Val, de
         }
     } else {
         cons(None, concat("Unmodelled newtype predicate for base type ", rb.to_string()))
-    }
-}
-
-/// Maps `xan-t21a-pred-expr` across arms of an `(or ...)` base type, failing closed on any unmodelled arm.
-// local
-fn xan_t21a_pred_or(arms: Val, vsym: Val, tp_set: Val, sdmap: Val, amap: Val, depth: i64, acc: Val) -> XanRespair {
-    if arms.is_none() {
-        cons(true, reverse(acc))
-    } else {
-        xan_let_ok(
-            (p(xan_t21a_pred_expr(head(arms), vsym, tp_set, sdmap, amap, depth)))(),
-            xan_t21a_pred_or(tail(arms), vsym, tp_set, sdmap, amap, depth, cons(p, acc))
-        )
     }
 }
 
@@ -848,83 +834,80 @@ fn xan_t21a_synth_one(d: Val, rb: Val, sdmap: Val, amap: Val) -> XanRespair {
     let new_s = xan_t21a_fresh_sym("nt-new", 0, map_put(avoid0, self_s.to_string(), true));
     let val_s = xan_t21a_fresh_sym("nt-v", 0, avoid0);
     let tp_set = xan_t21a_sym_set(tparams, HashMap::new());
-    let mk_reqs = if al_truthy(&(is_ref)) {
-        xan_t21a_req_clauses(xan_t12_subst_pred_list(ref_ps, ref_b, fld, None), None)
-    } else {
-        None
-    };
-    let wi_reqs = if al_truthy(&(is_ref)) {
-        xan_t21a_req_clauses(xan_t12_subst_pred_list(ref_ps, ref_b, new_s, None), None)
-    } else {
-        None
-    };
-    let mk_body = if (symbolp(rb) &&
-            ((string_downcase(rb.to_string()) == "bool") || (string_downcase(rb.to_string()) == "boolean"))) {
-        vec![sym("if"), fld, true, None]
-    } else {
-        fld
-    };
-    let acc_body = if (symbolp(rb) &&
-            ((string_downcase(rb.to_string()) == "bool") || (string_downcase(rb.to_string()) == "boolean"))) {
-        vec![sym("if"), self_s, true, None]
-    } else {
-        self_s
-    };
-    let with_body = if (symbolp(rb) &&
-            ((string_downcase(rb.to_string()) == "bool") || (string_downcase(rb.to_string()) == "boolean"))) {
-        vec![sym("if"), new_s, true, None]
-    } else {
-        new_s
-    };
+    let is_bool_b = xan_t21a_bool_base_p(rb);
+    let mk_body = (if al_truthy(&(is_bool_b)) { vec![sym("__xan_nt_bool_id"), fld] } else { fld });
+    let acc_body = (if al_truthy(&(is_bool_b)) { vec![sym("__xan_nt_bool_id"), self_s] } else { self_s });
+    let with_body = (if al_truthy(&(is_bool_b)) { vec![sym("__xan_nt_bool_id"), new_s] } else { new_s });
     let type_form = vec![sym("type"), hdr, base];
-    let mk_form = cons(
-        sym("def"),
-        cons(
-            xan_t21a_def_hdr(string_to_symbol(concat("make-", nlow)), used_tps),
-            cons(
-                vec![vec![fld, base_unr]],
-                cons(sym("->"), cons(nt_ty, xan_append_fast(mk_reqs, vec![mk_body])))
-            )
-        )
-    );
-    let acc_form = vec![
-        sym("def"),
-        xan_t21a_def_hdr(string_to_symbol(concat(nlow, "-", flow)), used_tps),
-        vec![vec![self_s, nt_ty]],
-        sym("->"),
-        base_unr,
-        acc_body
-    ];
-    let with_form = cons(
-        sym("def"),
-        cons(
-            xan_t21a_def_hdr(string_to_symbol(concat(nlow, "-with-", flow)), used_tps),
-            cons(
-                vec![vec![self_s, nt_ty], vec![new_s, base_unr]],
-                cons(sym("->"), cons(nt_ty, xan_append_fast(wi_reqs, vec![with_body])))
-            )
-        )
-    );
     let is_aff = xan_t21a_direct_affine_p(rb);
     let p_tvar = xan_t21a_fresh_sym("nt-t", 0, map_put(avoid0, val_s.to_string(), true));
-    if al_truthy(&(is_aff)) {
-        cons(true, vec![type_form, mk_form, acc_form, with_form])
-    } else {
-        xan_let_ok(
-            (pexpr(xan_t21a_pred_expr(rb, val_s, tp_set, sdmap, amap, 32)))(),
-            {
-                let pred_form = vec![
-                    sym("def"),
-                    vec![string_to_symbol(concat(nlow, "-p")), p_tvar],
-                    vec![vec![val_s, p_tvar]],
-                    sym("->"),
-                    sym("bool"),
-                    pexpr
-                ];
-                cons(true, vec![type_form, mk_form, acc_form, with_form, pred_form])
+    xan_let_ok(
+        (mk_ps(
+            if al_truthy(&(is_ref)) {
+                xan_t12_refine_facts(vec![ref_b, ref_ps], fld, concat("newtype ", nlow), None)
+            } else {
+                cons(true, None)
             }
-        )
-    }
+        ))(
+            wi_ps(
+                if al_truthy(&(is_ref)) {
+                    xan_t12_refine_facts(vec![ref_b, ref_ps], new_s, concat("newtype ", nlow), None)
+                } else {
+                    cons(true, None)
+                }
+            )
+        ),
+        {
+            let mk_reqs = (if al_truthy(&(is_ref)) { xan_t21a_req_clauses(mk_ps, None) } else { None });
+            let wi_reqs = (if al_truthy(&(is_ref)) { xan_t21a_req_clauses(wi_ps, None) } else { None });
+            let mk_form = cons(
+                sym("def"),
+                cons(
+                    xan_t21a_def_hdr(string_to_symbol(concat("make-", nlow)), used_tps),
+                    cons(
+                        vec![vec![fld, base_unr]],
+                        cons(sym("->"), cons(nt_ty, xan_append_fast(mk_reqs, vec![mk_body])))
+                    )
+                )
+            );
+            let acc_form = vec![
+                sym("def"),
+                xan_t21a_def_hdr(string_to_symbol(concat(nlow, "-", flow)), used_tps),
+                vec![vec![self_s, nt_ty]],
+                sym("->"),
+                base_unr,
+                acc_body
+            ];
+            let with_form = cons(
+                sym("def"),
+                cons(
+                    xan_t21a_def_hdr(string_to_symbol(concat(nlow, "-with-", flow)), used_tps),
+                    cons(
+                        vec![vec![self_s, nt_ty], vec![new_s, base_unr]],
+                        cons(sym("->"), cons(nt_ty, xan_append_fast(wi_reqs, vec![with_body])))
+                    )
+                )
+            );
+            if al_truthy(&(is_aff)) {
+                cons(true, vec![type_form, mk_form, acc_form, with_form])
+            } else {
+                xan_let_ok(
+                    (pexpr(xan_t21a_pred_expr(rb, val_s, tp_set, sdmap, amap, 32)))(),
+                    {
+                        let pred_form = vec![
+                            sym("def"),
+                            vec![string_to_symbol(concat(nlow, "-p")), p_tvar],
+                            vec![vec![val_s, p_tvar]],
+                            sym("->"),
+                            sym("bool"),
+                            pexpr
+                        ];
+                        cons(true, vec![type_form, mk_form, acc_form, with_form, pred_form])
+                    }
+                )
+            }
+        }
+    )
 }
 
 /// Strips leading `&` or `!` from a symbol naming a declared newtype in `ntmap` (or application `(&N ...)` / `(!N ...)`).
@@ -1131,13 +1114,51 @@ fn xan_t21a_desugar_scope(forms: Val, aliases: Val) -> XanRespair {
     )
 }
 
+/// True when a resolved newtype base is `bool` or `(? bool)`, whose erased helpers perform no runtime validation.
+// local
+fn xan_t21a_bool_base_p(rb: Val) -> bool {
+    if (symbolp(rb) && (!rb.is_none())) {
+        let s = string_downcase(rb.to_string());
+        ((s == "bool") || (s == "boolean"))
+    } else if (pairp(rb) &&
+        al_truthy(&(xan_proper_list_p(rb))) &&
+        (xan_proper_list_len(rb) == 2) &&
+        symbolp(head(rb)) &&
+        (string_downcase(head(rb).to_string()) == "?") &&
+        symbolp(head(tail(rb))) &&
+        (!head(tail(rb)).is_none())) {
+        let s = string_downcase(head(tail(rb)).to_string());
+        ((s == "bool") || (s == "boolean"))
+    } else {
+        None
+    }
+}
+
+/// True if any form in `stk` mentions the internal `__xan_nt_bool_id` marker (forbidden in user source).
+// local
+fn xan_t21a_uses_bool_id_p(stk: Val) -> bool {
+    if stk.is_none() {
+        None
+    } else if al_eq(head(stk), sym("__xan_nt_bool_id")) {
+        true
+    } else if pairp(head(stk)) {
+        xan_t21a_uses_bool_id_p(cons(head(head(stk)), cons(tail(head(stk)), tail(stk))))
+    } else {
+        xan_t21a_uses_bool_id_p(tail(stk))
+    }
+}
+
 /// Top-level Wave-T21 Pillar A desugar pass for alien-verify: fast-paths when no newtype or carrier is present.
 pub fn xan_t21a_desugar(forms: Val) -> XanRespair {
-    let aliases = xan_t21a_macro_aliases(forms, HashMap::new());
-    if (!(al_truthy(&(xan_t21a_present_p(forms, aliases))))) {
-        cons(true, forms)
+    if al_truthy(&(xan_t21a_uses_bool_id_p(forms))) {
+        cons(None, "Reserved internal form __xan_nt_bool_id is not allowed in user code")
     } else {
-        xan_t21a_desugar_scope(forms, aliases)
+        let aliases = xan_t21a_macro_aliases(forms, HashMap::new());
+        if (!(al_truthy(&(xan_t21a_present_p(forms, aliases))))) {
+            cons(true, forms)
+        } else {
+            xan_t21a_desugar_scope(forms, aliases)
+        }
     }
 }
 

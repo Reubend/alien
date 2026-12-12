@@ -185,9 +185,9 @@ private func xanT18aNest(_ gs: Any?, _ dflt: Any?, _ inner: Any?) -> Any? {
     }
 }
 
-/// `let` binding each user binder (exactly as written, typed or not) to its gensym.
+/// `let*` binding each user binder (exactly as written, typed or not) to its gensym, matching compiler `xa-mpat-if-some`.
 private func xanT18aUserLet(_ bs: Any?, _ gs: Any?, _ body: Any?) -> Any? {
-    return ["let", xanT18aZipBinds(bs, gs, nil), body]
+    return ["let*", xanT18aZipBinds(bs, gs, nil), body]
 }
 
 /// Pair binders with gensyms: `((lhs1 g1) ...)`.

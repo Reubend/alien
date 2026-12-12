@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 46 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 47 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -478,7 +478,18 @@ function xanT21aParseDecl(f) {
           if ((xanProperListLen(cfld) === 2n)) {
             return inner;
           } else {
-            return cons(inner, cons(sym("nt-b"), xanT12SubstPredList(tail(tail(cfld)), head(cfld), sym("nt-b"), null)));
+            const rr = xanT12RefineFacts([head(cfld), tail(tail(cfld))], sym("nt-b"), ("newtype " + al_str(hdr)), null);
+            return cons(
+              inner,
+              cons(
+                sym("nt-b"),
+                (
+                  al_truthy(head(rr))
+                    ? tail(rr)
+                    : xanT12SubstPredList(tail(tail(cfld)), head(cfld), sym("nt-b"), null)
+                )
+              )
+            );
           }
         })()
         : nth(2n, f)
@@ -569,7 +580,9 @@ function xanT21aPredExpr(rb, vsym, tpSet, sdmap, amap, depth) {
     const s = stringDowncase(al_str(rb));
     if ((tpSet.has(s) || al_equal(s, "any") || al_equal(s, "val"))) {
       return cons(true, true);
-    } else if ((al_equal(s, "i64") || al_equal(s, "fixnum") || al_equal(s, "int") || al_equal(s, "integer"))) {
+    } else if ((al_equal(s, "i64") || al_equal(s, "fixnum"))) {
+      return cons(true, [sym("fixnump"), vsym]);
+    } else if ((al_equal(s, "int") || al_equal(s, "integer"))) {
       return cons(true, [sym("numberp"), vsym]);
     } else if ((al_equal(s, "f64") || al_equal(s, "float"))) {
       return cons(true, [sym("f64p"), vsym]);
@@ -579,21 +592,18 @@ function xanT21aPredExpr(rb, vsym, tpSet, sdmap, amap, depth) {
       return cons(true, [sym("stringp"), vsym]);
     } else if ((al_equal(s, "sym") || al_equal(s, "symbol"))) {
       return cons(true, [sym("symbolp"), vsym]);
-    } else if ((al_equal(s, "bool") || al_equal(s, "boolean"))) {
-      return cons(
-        true,
-        [sym("or"), [sym("null"), vsym], [sym("and"), [sym("symbolp"), vsym], [sym("eq"), vsym, true]]]
-      );
-    } else if ((al_equal(s, "null") || al_equal(s, "nil"))) {
-      return cons(true, [sym("null"), vsym]);
+    } else if ((al_equal(s, "bool") ||
+      al_equal(s, "boolean") ||
+      al_equal(s, "null") ||
+      al_equal(s, "nil") ||
+      al_equal(s, "pvec"))) {
+      return cons(true, true);
     } else if (al_equal(s, "pair")) {
       return cons(true, [sym("pairp"), vsym]);
     } else if (al_equal(s, "list")) {
       return cons(true, [sym("or"), [sym("null"), vsym], [sym("pairp"), vsym]]);
     } else if ((al_equal(s, "vec") || al_equal(s, "vector"))) {
       return cons(true, [sym("vecp"), vsym]);
-    } else if (al_equal(s, "pvec")) {
-      return cons(true, [sym("pvecp"), vsym]);
     } else if (al_equal(s, "map")) {
       return cons(true, [sym("mapp"), vsym]);
     } else if ((al_equal(s, "fn") || al_equal(s, "function"))) {
@@ -621,40 +631,39 @@ function xanT21aPredExpr(rb, vsym, tpSet, sdmap, amap, depth) {
     }
   } else if ((pairp(rb) && al_truthy(xanProperListP(rb)) && symbolp(head(rb)) && (!(head(rb) === null)))) {
     const h = stringDowncase(al_str(head(rb)));
-    if ((al_equal(h, "?") && (xanProperListLen(rb) === 2n))) {
-      return xanLetOk(
-        (ip(xanT21aPredExpr(head(tail(rb)), vsym, tpSet, sdmap, amap, al_wrap((depth - 1n)))))(),
-        cons(true, [sym("or"), [sym("null"), vsym], ip])
-      );
-    } else if ((al_equal(h, "or") && (xanProperListLen(rb) >= 2n))) {
-      return xanLetOk(
-        (ps(xanT21aPredOr(tail(rb), vsym, tpSet, sdmap, amap, al_wrap((depth - 1n)), null)))(),
-        cons(true, cons(sym("or"), ps))
-      );
-    } else if ((al_equal(h, "vec") || al_equal(h, "vector") || al_equal(h, "tuple"))) {
-      return cons(true, [sym("vecp"), vsym]);
-    } else if (al_equal(h, "pvec")) {
-      return cons(true, [sym("pvecp"), vsym]);
+    const n = xanProperListLen(rb);
+    if ((al_equal(h, "?") ||
+      al_equal(h, "or") ||
+      al_equal(h, "record") ||
+      al_equal(h, "tuple") ||
+      al_equal(h, "pvec"))) {
+      return cons(true, true);
+    } else if ((al_equal(h, "vec") || al_equal(h, "vector"))) {
+      if ((n === 3n)) {
+        return cons(true, true);
+      } else {
+        return cons(true, [sym("vecp"), vsym]);
+      }
     } else if (al_equal(h, "list")) {
       return cons(true, [sym("or"), [sym("null"), vsym], [sym("pairp"), vsym]]);
     } else if (al_equal(h, "pair")) {
       return cons(true, [sym("pairp"), vsym]);
-    } else if ((al_equal(h, "map") || al_equal(h, "record"))) {
+    } else if (al_equal(h, "map")) {
       return cons(true, [sym("mapp"), vsym]);
     } else if ((al_equal(h, "fn") || al_equal(h, "function"))) {
       return cons(true, [sym("functionp"), vsym]);
     } else if (al_equal(h, "pid")) {
       return cons(true, [sym("pidp"), vsym]);
-    } else if (al_equal(h, "i64-vec")) {
-      return cons(true, [sym("i64-vecp"), vsym]);
-    } else if (al_equal(h, "i32-vec")) {
-      return cons(true, [sym("i32-vecp"), vsym]);
-    } else if (al_equal(h, "u8-vec")) {
-      return cons(true, [sym("u8-vecp"), vsym]);
-    } else if (al_equal(h, "f32-vec")) {
-      return cons(true, [sym("f32-vecp"), vsym]);
-    } else if (al_equal(h, "f64-vec")) {
-      return cons(true, [sym("f64-vecp"), vsym]);
+    } else if ((al_equal(h, "i64-vec") ||
+      al_equal(h, "i32-vec") ||
+      al_equal(h, "u8-vec") ||
+      al_equal(h, "f32-vec") ||
+      al_equal(h, "f64-vec"))) {
+      if ((n === 2n)) {
+        return cons(true, true);
+      } else {
+        return cons(true, [stringToSymbol((h + "p")), vsym]);
+      }
     } else if (sdmap.has(h)) {
       return cons(true, [stringToSymbol((al_str((sdmap.get(h) ?? null)) + "-p")), vsym]);
     } else if (amap.has(h)) {
@@ -664,20 +673,6 @@ function xanT21aPredExpr(rb, vsym, tpSet, sdmap, amap, depth) {
     }
   } else {
     return cons(null, ("Unmodelled newtype predicate for base type " + al_str(rb)));
-  }
-}
-
-/** Maps `xan-t21a-pred-expr` across arms of an `(or ...)` base type, failing closed on any unmodelled arm. */
-// local
-/** @param {bigint} depth @returns {XanRespair} */
-function xanT21aPredOr(arms, vsym, tpSet, sdmap, amap, depth, acc) {
-  if ((arms === null)) {
-    return cons(true, reverse(acc));
-  } else {
-    return xanLetOk(
-      (p(xanT21aPredExpr(head(arms), vsym, tpSet, sdmap, amap, depth)))(),
-      xanT21aPredOr(tail(arms), vsym, tpSet, sdmap, amap, depth, cons(p, acc))
-    );
   }
 }
 
@@ -878,72 +873,70 @@ function xanT21aSynthOne(d, rb, sdmap, amap) {
   const newS = xanT21aFreshSym("nt-new", 0n, mapPut(avoid0, al_str(selfS), true));
   const valS = xanT21aFreshSym("nt-v", 0n, avoid0);
   const tpSet = xanT21aSymSet(tparams, new Map());
-  const mkReqs = (al_truthy(isRef) ? xanT21aReqClauses(xanT12SubstPredList(refPs, refB, fld, null), null) : null);
-  const wiReqs = (
-    al_truthy(isRef)
-      ? xanT21aReqClauses(xanT12SubstPredList(refPs, refB, newS, null), null)
-      : null
-  );
-  const mkBody = (
-    (symbolp(rb) &&
-      (al_equal(stringDowncase(al_str(rb)), "bool") ||
-        al_equal(stringDowncase(al_str(rb)), "boolean")))
-      ? [sym("if"), fld, true, null]
-      : fld
-  );
-  const accBody = (
-    (symbolp(rb) &&
-      (al_equal(stringDowncase(al_str(rb)), "bool") ||
-        al_equal(stringDowncase(al_str(rb)), "boolean")))
-      ? [sym("if"), selfS, true, null]
-      : selfS
-  );
-  const withBody = (
-    (symbolp(rb) &&
-      (al_equal(stringDowncase(al_str(rb)), "bool") ||
-        al_equal(stringDowncase(al_str(rb)), "boolean")))
-      ? [sym("if"), newS, true, null]
-      : newS
-  );
+  const isBoolB = xanT21aBoolBaseP(rb);
+  const mkBody = (al_truthy(isBoolB) ? [sym("__xan_nt_bool_id"), fld] : fld);
+  const accBody = (al_truthy(isBoolB) ? [sym("__xan_nt_bool_id"), selfS] : selfS);
+  const withBody = (al_truthy(isBoolB) ? [sym("__xan_nt_bool_id"), newS] : newS);
   const typeForm = [sym("type"), hdr, base];
-  const mkForm = cons(
-    sym("def"),
-    cons(
-      xanT21aDefHdr(stringToSymbol(("make-" + nlow)), usedTps),
-      cons([[fld, baseUnr]], cons(sym("->"), cons(ntTy, xanAppendFast(mkReqs, [mkBody]))))
-    )
-  );
-  const accForm = [
-    sym("def"),
-    xanT21aDefHdr(stringToSymbol((nlow + "-" + flow)), usedTps),
-    [[selfS, ntTy]],
-    sym("->"),
-    baseUnr,
-    accBody
-  ];
-  const withForm = cons(
-    sym("def"),
-    cons(
-      xanT21aDefHdr(stringToSymbol((nlow + "-with-" + flow)), usedTps),
-      cons(
-        [[selfS, ntTy], [newS, baseUnr]],
-        cons(sym("->"), cons(ntTy, xanAppendFast(wiReqs, [withBody])))
-      )
-    )
-  );
   const isAff = xanT21aDirectAffineP(rb);
   const pTvar = xanT21aFreshSym("nt-t", 0n, mapPut(avoid0, al_str(valS), true));
-  if (al_truthy(isAff)) {
-    return cons(true, [typeForm, mkForm, accForm, withForm]);
-  } else {
-    return xanLetOk(
-      (pexpr(xanT21aPredExpr(rb, valS, tpSet, sdmap, amap, 32n)))(),
-      (() => {
-        const predForm = [sym("def"), [stringToSymbol((nlow + "-p")), pTvar], [[valS, pTvar]], sym("->"), sym("bool"), pexpr];
-        return cons(true, [typeForm, mkForm, accForm, withForm, predForm]);
-      })()
-    );
-  }
+  return xanLetOk(
+    (mkPs(
+      (
+        al_truthy(isRef)
+          ? xanT12RefineFacts([refB, refPs], fld, ("newtype " + nlow), null)
+          : cons(true, null)
+      )
+    ))(
+      wiPs(
+        (
+          al_truthy(isRef)
+            ? xanT12RefineFacts([refB, refPs], newS, ("newtype " + nlow), null)
+            : cons(true, null)
+        )
+      )
+    ),
+    (() => {
+      const mkReqs = (al_truthy(isRef) ? xanT21aReqClauses(mkPs, null) : null);
+      const wiReqs = (al_truthy(isRef) ? xanT21aReqClauses(wiPs, null) : null);
+      const mkForm = cons(
+        sym("def"),
+        cons(
+          xanT21aDefHdr(stringToSymbol(("make-" + nlow)), usedTps),
+          cons([[fld, baseUnr]], cons(sym("->"), cons(ntTy, xanAppendFast(mkReqs, [mkBody]))))
+        )
+      );
+      const accForm = [
+        sym("def"),
+        xanT21aDefHdr(stringToSymbol((nlow + "-" + flow)), usedTps),
+        [[selfS, ntTy]],
+        sym("->"),
+        baseUnr,
+        accBody
+      ];
+      const withForm = cons(
+        sym("def"),
+        cons(
+          xanT21aDefHdr(stringToSymbol((nlow + "-with-" + flow)), usedTps),
+          cons(
+            [[selfS, ntTy], [newS, baseUnr]],
+            cons(sym("->"), cons(ntTy, xanAppendFast(wiReqs, [withBody])))
+          )
+        )
+      );
+      if (al_truthy(isAff)) {
+        return cons(true, [typeForm, mkForm, accForm, withForm]);
+      } else {
+        return xanLetOk(
+          (pexpr(xanT21aPredExpr(rb, valS, tpSet, sdmap, amap, 32n)))(),
+          (() => {
+            const predForm = [sym("def"), [stringToSymbol((nlow + "-p")), pTvar], [[valS, pTvar]], sym("->"), sym("bool"), pexpr];
+            return cons(true, [typeForm, mkForm, accForm, withForm, predForm]);
+          })()
+        );
+      }
+    })()
+  );
 }
 
 /** Strips leading `&` or `!` from a symbol naming a declared newtype in `ntmap` (or application `(&N ...)` / `(!N ...)`). */
@@ -1153,14 +1146,54 @@ function xanT21aDesugarScope(forms, aliases) {
   );
 }
 
+/** True when a resolved newtype base is `bool` or `(? bool)`, whose erased helpers perform no runtime validation. */
+// local
+/** @returns {boolean} */
+function xanT21aBoolBaseP(rb) {
+  if ((symbolp(rb) && (!(rb === null)))) {
+    const s = stringDowncase(al_str(rb));
+    return (al_equal(s, "bool") || al_equal(s, "boolean"));
+  } else if ((pairp(rb) &&
+    al_truthy(xanProperListP(rb)) &&
+    (xanProperListLen(rb) === 2n) &&
+    symbolp(head(rb)) &&
+    al_equal(stringDowncase(al_str(head(rb))), "?") &&
+    symbolp(head(tail(rb))) &&
+    (!(head(tail(rb)) === null)))) {
+    const s = stringDowncase(al_str(head(tail(rb))));
+    return (al_equal(s, "bool") || al_equal(s, "boolean"));
+  } else {
+    return null;
+  }
+}
+
+/** True if any form in `stk` mentions the internal `__xan_nt_bool_id` marker (forbidden in user source). */
+// local
+/** @returns {boolean} */
+function xanT21aUsesBoolIdP(stk) {
+  if ((stk === null)) {
+    return null;
+  } else if (al_eq(head(stk), sym("__xan_nt_bool_id"))) {
+    return true;
+  } else if (pairp(head(stk))) {
+    return xanT21aUsesBoolIdP(cons(head(head(stk)), cons(tail(head(stk)), tail(stk))));
+  } else {
+    return xanT21aUsesBoolIdP(tail(stk));
+  }
+}
+
 /** Top-level Wave-T21 Pillar A desugar pass for alien-verify: fast-paths when no newtype or carrier is present. */
 /** @returns {XanRespair} */
 function xanT21aDesugar(forms) {
-  const aliases = xanT21aMacroAliases(forms, new Map());
-  if ((!(al_truthy(xanT21aPresentP(forms, aliases))))) {
-    return cons(true, forms);
+  if (al_truthy(xanT21aUsesBoolIdP(forms))) {
+    return cons(null, "Reserved internal form __xan_nt_bool_id is not allowed in user code");
   } else {
-    return xanT21aDesugarScope(forms, aliases);
+    const aliases = xanT21aMacroAliases(forms, new Map());
+    if ((!(al_truthy(xanT21aPresentP(forms, aliases))))) {
+      return cons(true, forms);
+    } else {
+      return xanT21aDesugarScope(forms, aliases);
+    }
   }
 }
 

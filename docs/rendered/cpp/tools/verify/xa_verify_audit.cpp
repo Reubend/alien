@@ -5464,7 +5464,8 @@ template <typename K = AlVal, typename V = AlVal>
       return al_cons(nullptr, al_cat("Purity violation in ", ctx, ": pure code cannot call effectful function ", al_str(hd)));
     } else if (al_eq(hd, al_sym("ffi-callback")) && (!(al_has(bnd, hd)))) {
       return al_cons(nullptr, al_cat("Purity violation in ", ctx, ": ffi-callback is an opaque !ffi effect (static C callback address) and is not modeled in pure verification; annotate the function !ffi"));
-    } else if (al_truthy(xan_pure_special_p(hd)) ||
+    } else if (al_eq(hd, al_sym("__xan_nt_bool_id")) ||
+      al_truthy(xan_pure_special_p(hd)) ||
       al_truthy(xan_pure_builtin_p(hd)) ||
       al_has(allowed, hd)) {
       return xan_audit_expr_list(al_tail(expr), bnd, ctx, allowed, effects, dmap, smap, vmap, tctx);

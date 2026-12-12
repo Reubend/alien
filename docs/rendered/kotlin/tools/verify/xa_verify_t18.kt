@@ -233,22 +233,13 @@ private fun xanT18KnownElemKind(eid: Any?, fallbackK: Any?, st: Any?): Any? {
         (xanT12EvUtdArgP(eid, st)) != null -> {
             return xanUtdKind(fallbackK)
         }
-        st[1].containsKey(eid) -> {
-            val d = st[1][eid]
-            when {
-                d.size >= 4L -> {
-                    return d[3]
-                }
-                d.size >= 3L -> {
-                    return d[2]
-                }
-                else -> {
-                    return fallbackK
-                }
-            }
-        }
         else -> {
-            return fallbackK
+            val tk = xanTermKind(eid, st[1])
+            if (tk == null) {
+                return fallbackK
+            } else {
+                return tk
+            }
         }
     }
 }

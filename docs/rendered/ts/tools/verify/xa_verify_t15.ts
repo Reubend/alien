@@ -271,17 +271,9 @@ export function xanT15SubstSymList(xs: unknown, from: unknown, to_2: unknown): u
   }
 }
 
-/** Substitute a symbol by a term in one form (quoted data untouched). */
+/** Substitute a symbol by a term in one form, leaving quoted data and shadowed `let`/`let*` scopes untouched. */
 export function xanT15SubstSym(e: unknown, from: unknown, to_2: unknown): unknown {
-  if ((symbolp(e) && al_eq(e, from))) {
-    return to_2;
-  } else if ((!pairp(e))) {
-    return e;
-  } else if (al_eq(head(e), sym("quote"))) {
-    return e;
-  } else {
-    return cons(xanT15SubstSym(head(e), from, to_2), xanT15SubstSymList(tail(e), from, to_2));
-  }
+  return xanT12SubstPred(e, from, to_2);
 }
 
 /**

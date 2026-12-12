@@ -2500,11 +2500,11 @@ xae_mac_apply(Mrec, Args, Mid, Menv, Gm) ->
     ),
     {values, Res, Gm2}.
 
-%% Macro-expands a list of expressions left-to-right, threading the gensym counter and total expansion budget.
+%% Macro-expands a list of expressions left-to-right, preserving any improper tail for downstream validation.
 % !caps: (!io !fs !net !exec !actors !jit !try)
 xae_mac_exp_list(Xs, Mmap, Lex, Mid, Tot, Menv, Acc) ->
-    case (Xs =:= nil orelse Xs =:= []) of
-        true -> {values, lists:reverse(Acc), Mid, Tot};
+    case (not (is_list(Xs) andalso Xs =/= [])) of
+        true -> {values, xae_rev_append_tail(Acc, Xs), Mid, Tot};
         false ->
             {values, V, M1, T1} = xae_mac_exp_expr(al_car(Xs), Mmap, Lex, 0, Mid, Tot, Menv),
             xae_mac_exp_list(al_cdr(Xs), Mmap, Lex, M1, T1, Menv, al_cons(V, Acc))
@@ -2558,11 +2558,11 @@ xae_mac_exp_qq(Form, Depth, Mmap, Lex, Mid, Tot, Menv) ->
         end
     end.
 
-%% Macro-expands let/let*/par-let initializers while tracking sequential vs parallel lexical shadowing of macros.
+%% Macro-expands let/let*/par-let initializers while tracking shadowing and preserving any improper tail for validation.
 % !caps: (!io !fs !net !exec !actors !jit !try)
 xae_mac_exp_let_bnds(Bnds, Mmap, Lex, Blex, IsStar, Mid, Tot, Menv, Acc) ->
     case (not (is_list(Bnds) andalso Bnds =/= [])) of
-        true -> {values, lists:reverse(Acc), Blex, Mid, Tot};
+        true -> {values, xae_rev_append_tail(Acc, Bnds), Blex, Mid, Tot};
         false ->
             B = al_car(Bnds),
             case ((is_list(B) andalso B =/= []) andalso al_pairp(al_cdr(B)) andalso al_null(al_cdr(al_cdr(B)))) of
@@ -2619,11 +2619,11 @@ xae_mac_exp_let_bnds(Bnds, Mmap, Lex, Blex, IsStar, Mid, Tot, Menv, Acc) ->
             end
     end.
 
-%% Macro-expands test and body forms across all clauses of a cond expression.
+%% Macro-expands test and body forms across all clauses of a cond expression, preserving any improper tail.
 % !caps: (!io !fs !net !exec !actors !jit !try)
 xae_mac_exp_cond(Cls, Mmap, Lex, Mid, Tot, Menv, Acc) ->
     case (not (is_list(Cls) andalso Cls =/= [])) of
-        true -> {values, lists:reverse(Acc), Mid, Tot};
+        true -> {values, xae_rev_append_tail(Acc, Cls), Mid, Tot};
         false ->
             Cl = al_car(Cls),
             case (is_list(Cl) andalso Cl =/= []) of
@@ -2634,11 +2634,11 @@ xae_mac_exp_cond(Cls, Mmap, Lex, Mid, Tot, Menv, Acc) ->
             end
     end.
 
-%% Macro-expands body expressions of case clauses while leaving datum keys unexpanded.
+%% Macro-expands body expressions of case clauses while leaving datum keys unexpanded and preserving improper tails.
 % !caps: (!io !fs !net !exec !actors !jit !try)
 xae_mac_exp_case(Cls, Mmap, Lex, Mid, Tot, Menv, Acc) ->
     case (not (is_list(Cls) andalso Cls =/= [])) of
-        true -> {values, lists:reverse(Acc), Mid, Tot};
+        true -> {values, xae_rev_append_tail(Acc, Cls), Mid, Tot};
         false ->
             Cl = al_car(Cls),
             case (is_list(Cl) andalso Cl =/= []) of
@@ -2708,11 +2708,11 @@ xae_mac_clause_pat_lex(Pat, Lex) ->
         false -> xae_mac_pat_lex([Pat], Lex)
     end.
 
-%% Macro-expands match/recv-match guards, bodies, and :after timeouts under per-arm pattern-bound scopes.
+%% Macro-expands match/recv-match guards, bodies, and :after timeouts under per-arm scopes, preserving improper tails.
 % !caps: (!io !fs !net !exec !actors !jit !try)
 xae_mac_exp_match(Cls, Isrecv, Mmap, Lex, Mid, Tot, Menv, Acc) ->
     case (not (is_list(Cls) andalso Cls =/= [])) of
-        true -> {values, lists:reverse(Acc), Mid, Tot};
+        true -> {values, xae_rev_append_tail(Acc, Cls), Mid, Tot};
         false ->
             Cl = al_car(Cls),
             case (not ((is_list(Cl) andalso Cl =/= []) andalso al_pairp(al_cdr(Cl)))) of
@@ -2775,11 +2775,11 @@ xae_mac_exp_match(Cls, Isrecv, Mmap, Lex, Mid, Tot, Menv, Acc) ->
             end
     end.
 
-%% Macro-expands ->> pipeline steps: expands arguments for symbol-headed steps and head+arguments for compound-headed steps.
+%% Macro-expands ->> pipeline steps, preserving any improper tail for downstream validation.
 % !caps: (!io !fs !net !exec !actors !jit !try)
 xae_mac_exp_tsteps(Sts, Mmap, Lex, Mid, Tot, Menv, Acc) ->
     case (not (is_list(Sts) andalso Sts =/= [])) of
-        true -> {values, lists:reverse(Acc), Mid, Tot};
+        true -> {values, xae_rev_append_tail(Acc, Sts), Mid, Tot};
         false ->
             St = al_car(Sts),
             case ((is_list(St) andalso St =/= []) andalso is_atom(al_car(St))) of

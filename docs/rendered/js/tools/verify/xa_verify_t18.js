@@ -37,10 +37,6 @@ function al_at(v, i) { // at: string -> byte code; negative i counts from the en
   if (k < 0 || k >= b.length) throw new Error("Index out of bounds");
   return (b instanceof Uint8Array || b instanceof Int32Array) ? BigInt(b[k]) : b[k]; // integer-typed arrays hold Numbers: widen to BigInt
 }
-function al_len(v) { // len: nil -> 0n, strings are byte strings (UTF-8 byte count), vectors by element count (BigInt)
-  if (v === null) return 0n;
-  return BigInt(typeof v === "string" ? al_bytes(v).length : (v instanceof Map ? v.size : v.length));
-}
 function al_map_get_or(m, k, d) { // preserves nil values when key is present
   if (!(m instanceof Map)) throw new TypeError("map-get-or: expected map");
   return m.has(k) ? m.get(k) : d;
@@ -297,17 +293,13 @@ function xanT18ProveRefImplies(actualRef, expRef, st, genv, desc) {
 function xanT18KnownElemKind(eid, fallbackK, st) {
   if (al_truthy(xanT12EvUtdArgP(eid, st))) {
     return xanUtdKind(fallbackK);
-  } else if ((al_at(st, 1n)).has(eid)) {
-    const d = ((al_at(st, 1n)).get(eid) ?? null);
-    if ((al_len(d) >= 4n)) {
-      return al_at(d, 3n);
-    } else if ((al_len(d) >= 3n)) {
-      return al_at(d, 2n);
-    } else {
-      return fallbackK;
-    }
   } else {
-    return fallbackK;
+    const tk = xanTermKind(eid, al_at(st, 1n));
+    if ((tk === null)) {
+      return fallbackK;
+    } else {
+      return tk;
+    }
   }
 }
 

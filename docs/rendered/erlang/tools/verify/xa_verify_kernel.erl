@@ -736,7 +736,11 @@ xan_k_check_teq(HypsLe, HypsTeq, Terms, Pf, T1, T2, Depth) ->
         (not is_number(T2)) orelse
         (not maps:is_key(T1, Terms)) orelse
         (not maps:is_key(T2, Terms)) orelse
-        (not (xan_term_kind(T1, Terms) =:= xan_term_kind(T2, Terms)))) of
+        al_truthy(begin
+            K1 = xan_term_kind(T1, Terms),
+            K2 = xan_term_kind(T2, Terms),
+            (not ((K1 =:= K2) orelse (al_truthy(xan_int_k_p(K1)) andalso al_truthy(xan_int_k_p(K2)))))
+        end)) of
         true -> nil;
         false ->
             Tag = al_car(Pf),

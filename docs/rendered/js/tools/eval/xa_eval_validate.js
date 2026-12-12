@@ -2486,11 +2486,11 @@ function xaeMacApply(mrec, args, mid, menv, gm) {
   return [res, gm2];
 }
 
-/** Macro-expands a list of expressions left-to-right, threading the gensym counter and total expansion budget. */
+/** Macro-expands a list of expressions left-to-right, preserving any improper tail for downstream validation. */
 /** @caps (!io !fs !net !exec !actors !jit !try) */
 function xaeMacExpList(xs, mmap, lex, mid, tot, menv, acc) {
-  if ((xs === null)) {
-    return [reverse(acc), mid, tot];
+  if ((!pairp(xs))) {
+    return [xaeRevAppendTail(acc, xs), mid, tot];
   } else {
     const [v, m1, t1] = xaeMacExpExpr(head(xs), mmap, lex, 0n, mid, tot, menv);
     return xaeMacExpList(tail(xs), mmap, lex, m1, t1, menv, cons(v, acc));
@@ -2546,11 +2546,11 @@ function xaeMacExpQq(form, depth, mmap, lex, mid, tot, menv) {
   }
 }
 
-/** Macro-expands let/let* /par-let initializers while tracking sequential vs parallel lexical shadowing of macros. */
+/** Macro-expands let/let* /par-let initializers while tracking shadowing and preserving any improper tail for validation. */
 /** @caps (!io !fs !net !exec !actors !jit !try) */
 function xaeMacExpLetBnds(bnds, mmap, lex, blex, isStar, mid, tot, menv, acc) {
   if ((!pairp(bnds))) {
-    return [reverse(acc), blex, mid, tot];
+    return [xaeRevAppendTail(acc, bnds), blex, mid, tot];
   } else {
     const b = head(bnds);
     if ((pairp(b) && pairp(tail(b)) && (tail(tail(b)) === null))) {
@@ -2566,11 +2566,11 @@ function xaeMacExpLetBnds(bnds, mmap, lex, blex, isStar, mid, tot, menv, acc) {
   }
 }
 
-/** Macro-expands test and body forms across all clauses of a cond expression. */
+/** Macro-expands test and body forms across all clauses of a cond expression, preserving any improper tail. */
 /** @caps (!io !fs !net !exec !actors !jit !try) */
 function xaeMacExpCond(cls, mmap, lex, mid, tot, menv, acc) {
   if ((!pairp(cls))) {
-    return [reverse(acc), mid, tot];
+    return [xaeRevAppendTail(acc, cls), mid, tot];
   } else {
     const cl = head(cls);
     if (pairp(cl)) {
@@ -2582,11 +2582,11 @@ function xaeMacExpCond(cls, mmap, lex, mid, tot, menv, acc) {
   }
 }
 
-/** Macro-expands body expressions of case clauses while leaving datum keys unexpanded. */
+/** Macro-expands body expressions of case clauses while leaving datum keys unexpanded and preserving improper tails. */
 /** @caps (!io !fs !net !exec !actors !jit !try) */
 function xaeMacExpCase(cls, mmap, lex, mid, tot, menv, acc) {
   if ((!pairp(cls))) {
-    return [reverse(acc), mid, tot];
+    return [xaeRevAppendTail(acc, cls), mid, tot];
   } else {
     const cl = head(cls);
     if (pairp(cl)) {
@@ -2654,11 +2654,11 @@ function xaeMacClausePatLex(pat, lex) {
   }
 }
 
-/** Macro-expands match/recv-match guards, bodies, and :after timeouts under per-arm pattern-bound scopes. */
+/** Macro-expands match/recv-match guards, bodies, and :after timeouts under per-arm scopes, preserving improper tails. */
 /** @caps (!io !fs !net !exec !actors !jit !try) */
 function xaeMacExpMatch(cls, isrecv, mmap, lex, mid, tot, menv, acc) {
   if ((!pairp(cls))) {
-    return [reverse(acc), mid, tot];
+    return [xaeRevAppendTail(acc, cls), mid, tot];
   } else {
     const cl = head(cls);
     if ((!(pairp(cl) && pairp(tail(cl))))) {
@@ -2693,11 +2693,11 @@ function xaeMacExpMatch(cls, isrecv, mmap, lex, mid, tot, menv, acc) {
   }
 }
 
-/** Macro-expands ->> pipeline steps: expands arguments for symbol-headed steps and head+arguments for compound-headed steps. */
+/** Macro-expands ->> pipeline steps, preserving any improper tail for downstream validation. */
 /** @caps (!io !fs !net !exec !actors !jit !try) */
 function xaeMacExpTsteps(sts, mmap, lex, mid, tot, menv, acc) {
   if ((!pairp(sts))) {
-    return [reverse(acc), mid, tot];
+    return [xaeRevAppendTail(acc, sts), mid, tot];
   } else {
     const st = head(sts);
     if ((pairp(st) && symbolp(head(st)))) {

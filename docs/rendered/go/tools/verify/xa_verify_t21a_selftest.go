@@ -104,7 +104,10 @@ func xanStT21aGood() any {
 		alCat("(struct OldBox ((val i64)))", " (def ok-old ((x i64)) -> i64 (ensures (= result x)) (OldBox-val (make-OldBox x)))"),
 		alCat("(struct Pt (x i64)) (newtype Wrap Pt)", " (def ok-w ((w Wrap)) -> bool (ensures (eq result t)) (wrap-p w))", " (def ok-opt ((x (? Wrap))) -> bool (ensures (if (null x) (not result) (eq result t))) (if (null x) (wrap-p x) (wrap-p x)))", " (def ok-str ((s str)) -> bool (ensures (not result)) (wrap-p s))"),
 		alCat("(data Color Red Blue) (newtype CWrap Color)", " (def ok-c ((c CWrap)) -> bool (ensures (eq result t)) (cwrap-p c))", " (def ok-cs ((s str)) -> bool (ensures (not result)) (cwrap-p s))"),
-		alCat("(newtype Flag bool)", " (def ok-fs ((s str)) -> bool (ensures (not result)) (flag-p s))"),
+		alCat("(newtype Flag bool)", " (def ok-fs ((s str)) -> bool (ensures (eq result t)) (flag-p s))", " (def ok-ft ((x i64)) -> bool (ensures (eq result (> x 0))) (flag-val (make-flag (> x 0))))"),
+		alCat("(newtype BigChk i64)", " (def ok-big ((x int)) -> bool (requires (= x 2000000000000000000)) (ensures (not result)) (bigchk-p x))"),
+		"(def ok-some-shad ((a (? i64)) (b (? i64))) -> i64 (if-some ((x a) (x b)) x 0))",
+		alCat("(type Pos (i64 x (> x 0)))", " (def take-pos ((xs (list Pos))) -> i64 (len xs))", " (def ok-mul-pos ((x i64) (y i64)) -> i64 (requires (and (>= x 1) (<= x 100) (>= y 1) (<= y 100)))", "   (let ((xs (list (* x y)))) (take-pos xs)))"),
 	}
 }
 
@@ -139,7 +142,9 @@ func xanStT21aBad() any {
 		alCons(alCat("(struct Pt (x i64)) (newtype Wrap Pt)", " (def f ((x (or Wrap str))) -> bool (ensures (eq result t)) (wrap-p x))", " (def main () -> bool (f \"not-a-pt\"))"), "could not prove ensures in f"),
 		alCons(alCat("(struct Pt (x i64)) (newtype Wrap Pt)", " (def f ((x (? Wrap))) -> bool (ensures (eq result t)) (wrap-p x))", " (def main () -> bool (f nil))"), "could not prove ensures in f"),
 		alCons(alCat("(data Color Red Blue) (newtype CWrap Color)", " (def f ((x (or CWrap str))) -> bool (ensures (eq result t)) (cwrap-p x))"), "could not prove ensures in f"),
-		alCons(alCat("(newtype Flag bool)", " (def f ((x (or Flag str))) -> bool (ensures (eq result t)) (flag-p x))"), "eq is unmodeled"),
+		alCons(alCat("(newtype Flag bool)", " (def bad-flag ((b bool)) -> bool (ensures (or (eq result t) (eq result nil))) (flag-val (make-flag b)))"), "Return type mismatch in bad-flag"),
+		alCons(alCat("(newtype Flag bool)", " (def bad-flag-eq ((b bool)) -> i64 (ensures (= result 1)) (if (or (eq (flag-val (make-flag b)) t) (eq (flag-val (make-flag b)) nil)) 1 0))"), "eq is unmodeled"),
+		alCons(alCat("(newtype BigChk i64)", " (def bad-big ((x int)) -> bool (requires (= x 2000000000000000000)) (ensures (eq result t)) (bigchk-p x))"), "could not prove ensures in bad-big"),
 		alCons("(newtype BadStrbuf strbuf) (def f ((x any)) -> bool (badstrbuf-p x))", "Unmodelled newtype predicate"),
 	}
 }

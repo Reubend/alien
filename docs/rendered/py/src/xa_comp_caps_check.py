@@ -2213,7 +2213,7 @@ def xa_uq_scan_exprs_p(stk):
             args = tail(e)
             if symbolp(hd):
                 hn = str(hd)
-                if al_equal(hn, "with-arena"):
+                if (al_equal(hn, "with-arena") or al_equal(hn, "vec-make") or al_equal(hn, "__xa_b_vec-make")):
                     return True
                 elif al_equal(hn, "__xa_uniq"):
                     if (pairp(args) and (not (head(args) is None))):

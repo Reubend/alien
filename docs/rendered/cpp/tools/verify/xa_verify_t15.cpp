@@ -895,17 +895,9 @@ inline std::vector<AlVal> al_try_parse_lisp(const std::string&) { return {}; }
   }
 }
 
-/// Substitute a symbol by a term in one form (quoted data untouched).
+/// Substitute a symbol by a term in one form, leaving quoted data and shadowed `let`/`let*` scopes untouched.
 [[nodiscard]] AlVal xan_t15_subst_sym(auto e, auto from, auto to) {
-  if (al_is_sym(e) && al_eq(e, from)) {
-    return to;
-  } else if (!al_is_pair(e)) {
-    return e;
-  } else if (al_eq(al_head(e), al_sym("quote"))) {
-    return e;
-  } else {
-    return al_cons(xan_t15_subst_sym(al_head(e), from, to), xan_t15_subst_sym_list(al_tail(e), from, to));
-  }
+  return xan_t12_subst_pred(e, from, to);
 }
 
 /// True when a type (through plain aliases) contains a record anywhere below a container head (a quoted singleton

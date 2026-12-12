@@ -1963,7 +1963,12 @@ function xaFncapScanCall(hn, args, bnd, rem, funs, st, effctx) {
       : xaFncapNoret(bnd, effctx)
   );
   const s1 = xaFncapPushExprs(abnd, rem, args);
-  const st_2 = xaFncapMarkUqName(st, hn, effctx);
+  const st0 = xaFncapMarkUqName(st, hn, effctx);
+  const st_2 = (
+    (al_equal(hn, "vec-make") || al_equal(hn, "__xa_b_vec-make"))
+      ? xaFncapStUniqBit(st0, 16n)
+      : st0
+  );
   if (((al_equal(hn, "__xa_b_xa-try") ||
       (al_equal(hn, "xa-try") &&
         (xaSbHasP(hn, bnd) === null) &&

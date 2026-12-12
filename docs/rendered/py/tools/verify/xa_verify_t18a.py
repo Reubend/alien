@@ -236,10 +236,10 @@ def xan_t18a_nest(gs, dflt, inner):
     else:
         return [sym("if"), [sym("null"), head(gs)], dflt, xan_t18a_nest(tail(gs), dflt, inner)]
 
-# `let` binding each user binder (exactly as written, typed or not) to its gensym.
+# `let*` binding each user binder (exactly as written, typed or not) to its gensym, matching compiler `xa-mpat-if-some`.
 # local
 def xan_t18a_user_let(bs, gs, body):
-    return [sym("let"), xan_t18a_zip_binds(bs, gs, None), body]
+    return [sym("let*"), xan_t18a_zip_binds(bs, gs, None), body]
 
 # Pair binders with gensyms: `((lhs1 g1) ...)`.
 # local

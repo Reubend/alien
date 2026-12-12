@@ -2487,7 +2487,7 @@ pub fn xa_uq_scan_exprs_p(stk: Val) -> Val {
             let args = tail(e);
             if symbolp(hd) {
                 let hn = hd.to_string();
-                if (hn == "with-arena") {
+                if ((hn == "with-arena") || (hn == "vec-make") || (hn == "__xa_b_vec-make")) {
                     true
                 } else if (hn == "__xa_uniq") {
                     if (pairp(args) && (!head(args).is_none())) {

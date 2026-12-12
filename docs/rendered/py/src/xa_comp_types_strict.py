@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 97 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 105 fns, 0 structs | 0 effectful]
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
     __slots__ = ("name",)
@@ -1149,7 +1149,7 @@ def xa_gtyp_pid_strict_join(d1, d2):
 
 # Resolve a literal slot read `(vec-ref|at target idx)` (`idx >= 1`) against struct/ADT metadata or match-narrowed
 # variant field types, falling back to `xa-gtyp-eval-vecref-prim` for primitive containers.
-def xa_gtyp_eval_vecref_slot(hn, arg0, idx, t0, arg_vals, env, st0, state, dyn):
+def xa_gtyp_eval_vecref_slot(hn, arg0, idx, t0, args_orig, arg_vals, env, st0, state, dyn):
     dyn1 = xa_gtyp_chk_arg_pairs(hn, [nth(1, arg_vals)], ["i64"], state, dyn)
     vhit = (xa_avl_get(str(arg0), tail(env)) if (symbolp(arg0) and (not (tail(env) is None))) else None)
     if ((not (vhit is None)) and (idx <= xa_list_len(tail(vhit)))):
@@ -1178,6 +1178,8 @@ def xa_gtyp_eval_vecref_slot(hn, arg0, idx, t0, arg_vals, env, st0, state, dyn):
             return cons("__unk__", dyn1)
         else:
             return xa_gtyp_nom_at_type(t0, idx, tm, st0, dyn1)
+    elif al_truthy(xa_gtyp_or_p(t0)):
+        return xa_gtyp_eval_vecref_or(hn, nth(1, t0), t0, idx, args_orig, arg_vals, env, state, dyn1)
     else:
         return xa_gtyp_vecref_neg_chk(hn, t0, idx, state, xa_gtyp_eval_vecref_prim(t0, dyn1))
 
@@ -2024,4 +2026,149 @@ def xa_gtyp_vecset_het_arm(hn, t0, t1, tval, state, dyn):
         return xa_gtyp_vecset_tuple_dyn(t0, lits, tval, state, dyn2)
     else:
         return cons(xa_gtyp_vecset_widen(t0, tval, "vec", sub), dyn2)
+
+# Types `at`/`vec-ref` on a closed union by checking negative-obligation refusal first, then joining each member's element type.
+def xa_gtyp_eval_vecref_or(hn, ms, t0, idx, args_orig, arg_vals, env, state, dyn):
+    _nc = xa_gtyp_vecref_neg_chk(hn, t0, idx, state, cons(None, dyn))
+    return xa_gtyp_eval_vecref_or_loop(hn, ms, args_orig, arg_vals, env, state, dyn, None)
+
+# Worker of `xa-gtyp-eval-vecref-or`.
+def xa_gtyp_eval_vecref_or_loop(hn, ms, args_orig, arg_vals, env, state, dyn, acc):
+    if (ms is None):
+        return xa_mty_join_all(reverse(acc), None, dyn)
+    else:
+        r = xa_gtyp_eval_vecref(hn, args_orig, cons(head(ms), tail(arg_vals)), env, state, dyn)
+        return xa_gtyp_eval_vecref_or_loop(hn, tail(ms), args_orig, arg_vals, env, state, tail(r), cons(head(r), acc))
+
+# Types `vec-set`/`put` on a closed union by checking the index and value against every member and joining the results.
+def xa_gtyp_eval_vecset_or(hn, ms, args_orig, arg_vals, state, dyn):
+    return xa_gtyp_eval_vecset_or_loop(hn, ms, args_orig, arg_vals, state, dyn, None)
+
+# Worker of `xa-gtyp-eval-vecset-or`.
+def xa_gtyp_eval_vecset_or_loop(hn, ms, args_orig, arg_vals, state, dyn, acc):
+    if (ms is None):
+        return xa_mty_join_all(reverse(acc), None, dyn)
+    else:
+        r = xa_gtyp_eval_vecset(hn, args_orig, cons(head(ms), tail(arg_vals)), state, dyn)
+        return xa_gtyp_eval_vecset_or_loop(hn, tail(ms), args_orig, arg_vals, state, tail(r), cons(head(r), acc))
+
+# Types `at`/`vec-ref` on a tuple `("g" "tuple" ts)` with constant-index bounds checking or dynamic slot join.
+def xa_gtyp_eval_vecref_tuple(hn, idx, ts, arg_vals, state, dyn):
+    dyn1 = xa_gtyp_chk_arg_pairs(hn, [nth(1, arg_vals)], ["i64"], state, dyn)
+    n = xa_list_len(ts)
+    if (numberp(idx) and (not f64p(idx))):
+        ridx = ((n + idx) if (idx < 0) else idx)
+        if ((ridx < 0) or (ridx >= n)):
+            raise RuntimeError(("Type error in " + (state[0] + (": tuple index " + (str(idx) + (" out of bounds for " + (str(n) + "-tuple")))))))
+        else:
+            return cons(xa_gtyp_resolve_eval(nth(ridx, ts), head(dyn1), None), dyn1)
+    else:
+        jr = xa_gtyp_join_list(ts, dyn1, state[10])
+        if (al_equal(head(jr), "__het__") and
+            (al_truthy(state[10]) or
+                al_truthy(xa_gtyp_type_has_eff_p(ts)) or
+                al_truthy(xa_gtyp_any_neg_p(ts, head(tail(jr)))) or
+                al_truthy(xa_gtyp_any_typed_pid_p(ts, head(tail(jr)))))):
+            return cons(xa_gtyp_mk_or(xa_gtyp_resolve_list(ts, head(tail(jr)), None)), tail(jr))
+        else:
+            return cons(
+                (
+                    xa_gtyp_mk_ja(xa_gtyp_resolve_list(ts, head(tail(jr)), None))
+                    if al_equal(head(jr), "__het__")
+                    else head(jr)
+                ),
+                tail(jr)
+            )
+
+# Types `vec-set`/`put` on a tuple `t0 = ("g" "tuple" ts)` with constant-index bounds checking or dynamic slot update.
+def xa_gtyp_eval_vecset_tuple(hn, t0, idx, t1, tval, state, dyn):
+    dyn1 = xa_gtyp_chk_arg_pairs(hn, [t1], ["i64"], state, dyn)
+    ts = nth(2, t0)
+    n = xa_list_len(ts)
+    if (numberp(idx) and (not f64p(idx))):
+        ridx = ((n + idx) if (idx < 0) else idx)
+        if ((ridx < 0) or (ridx >= n)):
+            raise RuntimeError(("Type error in " + (state[0] + (": tuple index " + (str(idx) + (" out of bounds for " + (str(n) + "-tuple")))))))
+        else:
+            dyn2 = xa_gtyp_chk_arg_pairs(hn, [tval], [xa_gtyp_bot_exp(tval, nth(ridx, ts), head(dyn1))], state, dyn1)
+            return cons(
+                xa_gtyp_resolve_eval(
+                    ["g", "tuple", xa_gtyp_bot_keep_slots(ts, tval, ridx, 0, head(dyn2), None)],
+                    head(dyn2),
+                    None
+                ),
+                dyn2
+            )
+    else:
+        fr = xa_gtyp_fits_all_slots(ts, tval, dyn1)
+        if al_truthy(head(fr)):
+            return cons(
+                xa_gtyp_resolve_eval(
+                    ["g", "tuple", xa_gtyp_bot_keep_slots(ts, tval, None, 0, head(tail(fr)), None)],
+                    head(tail(fr)),
+                    None
+                ),
+                tail(fr)
+            )
+        else:
+            return xa_gtyp_vecset_tuple_dyn(t0, ts, tval, state, dyn1)
+
+# Extracts the lowercase struct name from `(quote __struct_<name>)`, or nil.
+def xa_gtyp_quoted_struct_tag(q):
+    if (pairp(q) and
+        al_equal(head(q), sym("quote")) and
+        pairp(tail(q)) and
+        (tail(tail(q)) is None) and
+        symbolp(nth(1, q))):
+        qs = string_downcase(str(nth(1, q)))
+        if ((al_len(qs) >= 10) and al_equal(al_sub(qs, 0, 9), "__struct_")):
+            return al_sub(qs, 9, al_len(qs))
+        else:
+            return None
+    else:
+        return None
+
+# Narrows a closed-union local in `env` on an unshadowed boxed-struct tag test `(eq (vec-ref v 0) '__struct_<base>)`,
+# dropping vector/tuple union members whose slot-0 element type cannot hold a symbol tag (`xa-mty-vec-sym-p`).
+def xa_gtyp_narrow_struct_tag_env(c, mset, env, state, dyn):
+    if (pairp(c) and
+        symbolp(head(c)) and
+        al_equal(xa_list_len(tail(c)), 2) and
+        al_truthy((
+            lambda rhn:
+                (xa_gtyp_unshadowed_bi_p(rhn, env, state) if al_equal(xa_bi_name(rhn), "eq") else None)
+        )(str(head(c))))):
+        a = nth(1, c)
+        b = nth(2, c)
+        pr = ((lambda sn: (None if (sn is None) else cons(str(nth(1, a)), sn)))(xa_gtyp_quoted_struct_tag(b)) if (pairp(a) and
+            symbolp(head(a)) and
+            al_equal(xa_bi_name(str(head(a))), "vec-ref") and
+            al_truthy(xa_gtyp_unshadowed_bi_p(str(head(a)), env, state)) and
+            al_equal(xa_list_len(tail(a)), 2) and
+            symbolp(nth(1, a)) and
+            al_equal(nth(2, a), 0)) else ((lambda sn: (None if (sn is None) else cons(str(nth(1, b)), sn)))(xa_gtyp_quoted_struct_tag(a)) if (pairp(b) and
+            symbolp(head(b)) and
+            al_equal(xa_bi_name(str(head(b))), "vec-ref") and
+            al_truthy(xa_gtyp_unshadowed_bi_p(str(head(b)), env, state)) and
+            al_equal(xa_list_len(tail(b)), 2) and
+            symbolp(nth(1, b)) and
+            al_equal(nth(2, b), 0)) else None))
+        if ((pr is None) or al_truthy(xa_sb_has_p(head(pr), mset))):
+            return env
+        else:
+            hit = xa_avl_get(head(pr), head(env))
+            if (hit is None):
+                return env
+            else:
+                cur = xa_gtyp_deref_raw(tail(hit), head(dyn))
+                if (xa_gtyp_or_p(cur) is None):
+                    return env
+                else:
+                    sres = xa_gtyp_narrow_struct_type(tail(pr), cur, True, True, True, head(dyn), state[3])
+                    if (sres is None):
+                        return env
+                    else:
+                        return xa_gtyp_env_put(head(pr), tail(sres), env)
+    else:
+        return env
 

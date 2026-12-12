@@ -1614,7 +1614,12 @@ def xa_fncap_scan_call(hn, args, bnd, rem, funs, st, effctx):
         else xa_fncap_noret(bnd, effctx)
     )
     s1 = xa_fncap_push_exprs(abnd, rem, args)
-    st_2 = xa_fncap_mark_uq_name(st, hn, effctx)
+    st0 = xa_fncap_mark_uq_name(st, hn, effctx)
+    st_2 = (
+        xa_fncap_st_uniq_bit(st0, 16)
+        if (al_equal(hn, "vec-make") or al_equal(hn, "__xa_b_vec-make"))
+        else st0
+    )
     if ((al_equal(hn, "__xa_b_xa-try") or
             (al_equal(hn, "xa-try") and
                 (xa_sb_has_p(hn, bnd) is None) and

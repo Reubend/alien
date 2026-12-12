@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 281 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 282 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -3457,7 +3457,7 @@ pub fn xat21_names_set(xs: Val, acc: Val) -> Val {
     }
 }
 
-/// Substitute a symbol in value positions of an expression, preserving special-form heads, quotes, and let binders/types.
+/// Substitute a symbol in value positions of an expression, preserving special-form heads, quotes, and let/let* shadowing.
 pub fn xat21_subst_sym(e: Val, from: Val, to: Val) -> Val {
     if (al_truthy(&(xat21_name_p(e))) && (xat21_lc(e) == xat21_lc(from))) {
         to
@@ -3468,13 +3468,16 @@ pub fn xat21_subst_sym(e: Val, from: Val, to: Val) -> Val {
     } else if ((al_truthy(&(xat21_is(head(e), "let"))) || al_truthy(&(xat21_is(head(e), "let*")))) &&
         (xat21_plen(e) >= 3) &&
         al_truthy(&(xat21_plist_p(head(tail(e)))))) {
-        cons(
-            head(e),
-            cons(
-                xat21_subst_binds(head(tail(e)), from, to, None),
-                xat21_subst_list(tail(tail(e)), from, to, None)
-            )
-        )
+        let is_star = xat21_is(head(e), "let*");
+        let br = xat21_subst_binds(head(tail(e)), from, to, is_star, None, None);
+        let nbs = head(br);
+        let shad = tail(br);
+        let nbody = if al_truthy(&(shad)) {
+            tail(tail(e))
+        } else {
+            xat21_subst_list(tail(tail(e)), from, to, None)
+        };
+        cons(head(e), cons(nbs, nbody))
     } else if al_truthy(&(xat21_is(head(e), "cond"))) {
         cons(head(e), xat21_subst_cond(tail(e), from, to, None))
     } else if (al_truthy(&(xat21_name_p(head(e)))) && al_truthy(&(xat21_special_head_p(head(e))))) {
@@ -3504,20 +3507,32 @@ pub fn xat21_subst_list(xs: Val, from: Val, to: Val, acc: Val) -> Val {
     }
 }
 
-/// Value-position substitution over `let` / `let*` binding initializers (binder names and types stay untouched).
-pub fn xat21_subst_binds(bs: Val, from: Val, to: Val, acc: Val) -> Val {
+/// Binder symbol name of a `let` / `let*` entry (`x` or `(x T)`), or nil.
+pub fn xat21_bind_lhs_name(lhs: Val) -> Val {
+    if al_truthy(&(xat21_name_p(lhs))) {
+        lhs
+    } else if (pairp(lhs) && al_truthy(&(xat21_name_p(head(lhs))))) {
+        head(lhs)
+    } else {
+        None
+    }
+}
+
+/// Value-position substitution over `let` / `let*` binding initializers, stopping when `let*` shadows `from`.
+/// Returns `(cons rewritten-binds shadowed-p)`.
+pub fn xat21_subst_binds(bs: Val, from: Val, to: Val, is_star: Val, shad: Val, acc: Val) -> Val {
     if bs.is_none() {
-        reverse(acc)
+        cons(reverse(acc), shad)
     } else {
         let b = head(bs);
-        xat21_subst_binds(tail(bs), from, to, cons(
-            if (pairp(b) && pairp(tail(b))) {
-                cons(head(b), cons(xat21_subst_sym(nth(1, b), from, to), tail(tail(b))))
-            } else {
-                b
-            },
-            acc
-        ))
+        let nb = if (pairp(b) && pairp(tail(b)) && (!(al_truthy(&(is_star)) && al_truthy(&(shad))))) {
+            cons(head(b), cons(xat21_subst_sym(nth(1, b), from, to), tail(tail(b))))
+        } else {
+            b
+        };
+        let bn = (if pairp(b) { xat21_bind_lhs_name(head(b)) } else { None });
+        let nshad = (if al_truthy(&(shad)) { shad } else { ((!bn.is_none()) && (xat21_lc(bn) == xat21_lc(from))) });
+        xat21_subst_binds(tail(bs), from, to, is_star, nshad, cons(nb, acc))
     }
 }
 

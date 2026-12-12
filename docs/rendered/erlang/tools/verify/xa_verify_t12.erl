@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 172 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 173 fns, 0 structs | 0 effectful]
 -module(alien_mod).
 -export([xan_t12_max_union_arms/0, xan_t12_max_ref_depth/0, xan_t12_max_ref_preds/0, xan_t12_quoted_p/1, xan_t12_symlit_p/1, xan_t12_symlit_name/1, xan_t12_any_quoted_p/1, xan_t12_quoted_arms_ok_p/1, xan_t12_symlit_names/2, xan_t12_drop_quoted/2, xan_t12_or_symlits_ok_p/2, xan_t12_closed_symset_type_p/1, xan_t12_closed_symset_names/1, xan_t12_symset_kind/1, xan_t12_symset_k_p/1, xan_t12_symset_inf_p/1, xan_t12_sym_view/1, xan_t12_sym_lit_kind/1, xan_t12_names_subset_p/2, xan_t12_collect_symset_names/2, xan_t12_merge_names/2, xan_t12_drop_symsets/2, xan_t12_merge_symsets/1, xan_t12_sym_eq/2, xan_t12_sym_eqs/3, xan_t12_symset_fact/2, xan_t12_symset_type_fact/2, xan_t12_symset_param_facts/3, xan_t12_symset_ret_ens/1, xan_t12_case_default_p/1, xan_t12_case_key_list/1, xan_t12_case_has_default_p/1, xan_t12_case_check_keys/2, xan_t12_case_scan_clauses/3, xan_t12_case_add_cov/2, xan_t12_case_missing/2, xan_t12_case_symset_check/2, xan_t12_drop_sym_name/3, xan_t12_narrow_sym_kind/3, xan_t12_narrow_sym_eq_ests/5, xan_t12_narrow_sym_eq_loop/5, xan_t12_implicit_param_facts/2, xan_t12_implicit_ret_ens/1, xan_t12_term_kind_view/1, xan_t12_tylen_slot_p/2, xan_t12_tylen_slot_k_p/1, xan_t12_tylen_index/1, xan_t12_tylen_literal_index_p/1, xan_t12_tylen_var/2, xan_t12_tylen_op/1, xan_t12_strip_len_index/1, xan_t12_tvars_loop/3, xan_t12_elem_tvars/3, xan_t12_vlen_tvar_conflict/3, xan_t12_len_tvars/3, xan_t12_first_member/2, xan_t12_vlen_anchors/5, xan_t12_vlen_eqs/3, xan_t12_vlen_one/6, xan_t12_vlen_fold/8, xan_t12_vlen_sig_facts/5, xan_t12_bind_length_tps/4, xan_t12_bind_len_loop/2, xan_t12_caller_descrs/4, xan_t12_descr_str/1, xan_t12_call_descrs/6, xan_t12_descrs_agree/3, xan_t12_call_check_tps/6, xan_t12_call_lane_stats/8, xan_t12_call_float_check/6, xan_t12_last_of/1, xan_t12_let_rhss/2, xan_t12_let_denv/3, xan_t12_check_one_call/4, xan_t12_walk_calls/3, xan_t12_check_call_vlens/2, xan_t12_ctor_head_p/1, xan_t12_all_pairs_p/1, xan_t12_refine_shape_p/2, xan_t12_split_refine/5, xan_t12_pred_free_bad/2, xan_t12_collect_refines/4, xan_t12_inherit_one/4, xan_t12_inherit_refines/4, xan_t12_pred_mentions_loop/2, xan_t12_subst_pred/3, xan_t12_refine_facts/4, xan_t12_subst_pred_list/4, xan_t12_ref_close/5, xan_t12_attach_refines/4, xan_t12_type_refine/2, xan_t12_type_refine_in/3, xan_t12_mentions_refine_loop/3, xan_t12_data_ref_args_ok_p/3, xan_t12_data_ref_app_p/4, xan_t12_opt_type_refine_in/3, xan_t12_opt_type_refine/2, xan_t12_opt_wrap_facts/2, xan_t12_check_refine_pos_in/6, xan_t12_check_refine_pos/4, xan_t12_expand_data_arg/3, xan_t12_expand_data_args/4, xan_t12_expand_type/5, xan_t12_refine_param_facts_in/5, xan_t12_refine_param_facts/4, xan_t12_refine_ret_ens_in/4, xan_t12_refine_ret_ens/3, xan_t12_struct_valued_p/4, xan_t12_mk_refined_field/7, xan_t12_resolve_field_type/5, xan_t12_wrap_symset_field/1, xan_t12_fty_ref/1, xan_t12_fty_base/1, xan_t12_ref_k_p/1, xan_t12_ref_k_base/1, xan_t12_ref_k_ref/1, xan_t12_ref_k_make/3, xan_t12_kind_has_ref_p/1, xan_t12_kinds_have_ref_p/1, xan_t12_args_have_inv_p/1, xan_t12_field_ref/2, xan_t12_field_refs/3, xan_t12_prove_field_invs_in/7, xan_t12_prove_field_invs/6, xan_t12_prove_symset_args/6, xan_t12_accessor_sts/5, xan_t12_assume_ref_on_sts/6, xan_t12_match_field_invs/7, xan_t12_add_utd_facts/3, xan_t12_ev_utd_arg_loop/2, xan_t12_ev_utd_arg_p/2, xan_t12_fspecs_refined_p/1, xan_t12_variants_refined_p/1, xan_t12_kind_has_inv_p/3, xan_t12_ty_args_have_inv_p/1, xan_t12_ty_collect_inv_adts/3, xan_t12_tys_collect_inv_adts/3, xan_t12_fspecs_collect_inv_adts/3, xan_t12_smap_collect_inv_adts/4, xan_t12_vars_collect_inv_adts/3, xan_t12_dmap_collect_inv_adts/3, xan_t12_collect_inv_adts/4, xan_t12_defuns_collect_inv_adts/3, xan_t12_inv_ctor_p/4, xan_t12_params_have_inv_p/2, xan_t12_collect_inv_fns_loop/4, xan_t12_collect_inv_fns/2, xan_t12_eff_lam_pnames/2, xan_t12_eff_lam_body/1, xan_t12_walk_eff_list/7, xan_t12_walk_eff_binds/9, xan_t12_walk_eff_match/7, xan_t12_walk_eff_case/7, xan_t12_walk_eff_expr/7, xan_t12_check_eff_ctors_loop/5, xan_t12_check_eff_ctors_in/6, xan_t12_check_eff_ctors/3, xan_t12_raw_ref_loop/2, xan_t12_check_alias_refines/3, xan_t12_bad_binder_p/4, xan_t14_ty_inv_p/2, xan_t14_variant_ftys/2, xan_t14_fspec_ftys/2, xan_t14_inv_round/5, xan_t14_inv_fix/5, xan_t14_inv_types/2, xan_t14_kind_inv_in_p/2, xan_t14_slot_inv_p/2, xan_t14_slots_inv_p/2, xan_t14_ev_inv_ok_p/2, xan_t14_utd_inv_args/7, xan_t14_utd_inv_loop/6]).
 
@@ -1301,7 +1301,7 @@ xan_t12_pred_mentions_loop(Stk, S) ->
             end
     end.
 
-%% Rewrite a refinement predicate's binder to the concrete subject, leaving quoted data untouched.
+%% Rewrite a refinement predicate's binder to the concrete subject, leaving quoted data and shadowed `let`/`let*` scopes untouched.
 xan_t12_subst_pred(P, Binder, Subj) ->
     case (P =:= Binder) of
         true -> Subj;
@@ -1309,11 +1309,53 @@ xan_t12_subst_pred(P, Binder, Subj) ->
             al_truthy(xan_proper_list_p(P)) andalso
             (al_car(P) =:= quote)) of
             true -> P;
-            false -> case (is_list(P) andalso P =/= []) of
-                true -> al_cons(xan_t12_subst_pred(al_car(P), Binder, Subj), xan_t12_subst_pred(al_cdr(P), Binder, Subj));
-                false -> P
+            false -> case ((is_list(P) andalso P =/= []) andalso
+                al_truthy(xan_proper_list_p(P)) andalso
+                ((al_car(P) =:= 'let') orelse (al_car(P) =:= 'let*')) andalso
+                (xan_proper_list_len(P) >= 3) andalso
+                al_truthy(xan_proper_list_p(al_car(al_cdr(P))))) of
+                true -> IsStar = (al_car(P) =:= 'let*'),
+                Br = xan_t12_subst_let_binds(al_car(al_cdr(P)), Binder, Subj, IsStar, nil, nil),
+                [al_car(P) | al_cons(al_car(Br), case al_truthy(al_cdr(Br)) of
+    true -> al_cdr(al_cdr(P));
+    false -> xan_t12_subst_pred_list(al_cdr(al_cdr(P)), Binder, Subj, nil)
+end)];
+                false -> case (is_list(P) andalso P =/= []) of
+                    true -> al_cons(xan_t12_subst_pred(al_car(P), Binder, Subj), xan_t12_subst_pred(al_cdr(P), Binder, Subj));
+                    false -> P
+                end
             end
         end
+    end.
+
+%% Substitute `binder -> subj` across `let` / `let*` initializers while preserving binder names and stopping on `let*` shadowing.
+% local
+xan_t12_subst_let_binds(Bs, Binder, Subj, IsStar, Shad, Acc) ->
+    case (Bs =:= nil orelse Bs =:= []) of
+        true -> al_cons(lists:reverse(Acc), Shad);
+        false ->
+            B = al_car(Bs),
+            Nb = case ((is_list(B) andalso B =/= []) andalso
+                al_pairp(al_cdr(B)) andalso
+                (not (al_truthy(IsStar) andalso al_truthy(Shad)))) of
+                true -> [al_car(B) | al_cons(xan_t12_subst_pred(al_nth(1, B), Binder, Subj), al_cdr(al_cdr(B)))];
+                false -> B
+            end,
+            Bn = case ((is_list(B) andalso B =/= []) andalso is_atom(al_car(B))) of
+                true -> al_car(B);
+                false -> case ((is_list(B) andalso B =/= []) andalso al_pairp(al_car(B)) andalso is_atom(al_car(al_car(B)))) of
+                    true -> al_car(al_car(B));
+                    false -> nil
+                end
+            end,
+            xan_t12_subst_let_binds(
+                al_cdr(Bs),
+                Binder,
+                Subj,
+                IsStar,
+                case Shad of AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1; _ -> (Bn =:= Binder) end,
+                al_cons(Nb, Acc)
+            )
     end.
 
 %% Instantiate every predicate of a refinement on a concrete subject. Substitution is capture-AVOIDING by

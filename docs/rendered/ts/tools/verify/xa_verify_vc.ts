@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 203 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 204 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -2124,7 +2124,9 @@ export function xanPredKindMatch(op: unknown, k: unknown): unknown {
       return sym("no");
     }
   } else if (al_eq(op, sym("mapp"))) {
-    if ((al_eq(k, sym("map")) || (pairp(k) && al_eq(head(k), sym("map"))))) {
+    if ((al_eq(k, sym("map")) ||
+      (pairp(k) && al_eq(head(k), sym("map"))) ||
+      al_truthy(xanT15RecKindP(k)))) {
       return sym("yes");
     } else {
       return sym("no");
@@ -2175,11 +2177,12 @@ export function xanPredKindMatch(op: unknown, k: unknown): unknown {
       return sym("no");
     }
   } else if (al_eq(op, sym("vecp"))) {
-    if ((al_truthy(xanVecKindP(k)) ||
-      al_truthy(xanTupleKindP(k)) ||
-      al_eq(k, sym("pvec")) ||
-      (pairp(k) && al_eq(head(k), sym("pvec"))) ||
-      (pairp(k) && (al_eq(head(k), sym("struct")) || al_eq(head(k), sym("data")))))) {
+    if (((!al_truthy(xanT15RecKindP(k))) &&
+      (al_truthy(xanVecKindP(k)) ||
+        al_truthy(xanTupleKindP(k)) ||
+        al_eq(k, sym("pvec")) ||
+        (pairp(k) && al_eq(head(k), sym("pvec"))) ||
+        (pairp(k) && (al_eq(head(k), sym("struct")) || al_eq(head(k), sym("data"))))))) {
       return sym("yes");
     } else {
       return sym("no");
@@ -2312,7 +2315,9 @@ export function xanKindDisjointTag(k: unknown): unknown {
     return 5n;
   } else if (al_eq(k, sym("slice"))) {
     return 6n;
-  } else if ((al_eq(k, sym("map")) || (pairp(k) && al_eq(head(k), sym("map"))))) {
+  } else if ((al_eq(k, sym("map")) ||
+    (pairp(k) && al_eq(head(k), sym("map"))) ||
+    al_truthy(xanT15RecKindP(k)))) {
     return 7n;
   } else if ((al_eq(k, sym("fn")) ||
     (pairp(k) && (al_eq(head(k), sym("fn")) || al_eq(head(k), sym("fn-eff")))))) {
@@ -2331,11 +2336,12 @@ export function xanKindDisjointTag(k: unknown): unknown {
     return 14n;
   } else if ((al_eq(k, sym("pair")) || (pairp(k) && al_eq(head(k), sym("pair"))))) {
     return 15n;
-  } else if ((al_truthy(xanVecKindP(k)) ||
-    al_truthy(xanTupleKindP(k)) ||
-    al_eq(k, sym("pvec")) ||
-    (pairp(k) && al_eq(head(k), sym("pvec"))) ||
-    (pairp(k) && (al_eq(head(k), sym("struct")) || al_eq(head(k), sym("data")))))) {
+  } else if (((!al_truthy(xanT15RecKindP(k))) &&
+    (al_truthy(xanVecKindP(k)) ||
+      al_truthy(xanTupleKindP(k)) ||
+      al_eq(k, sym("pvec")) ||
+      (pairp(k) && al_eq(head(k), sym("pvec"))) ||
+      (pairp(k) && (al_eq(head(k), sym("struct")) || al_eq(head(k), sym("data"))))))) {
     return 16n;
   } else {
     return null;
@@ -2402,11 +2408,28 @@ export function xanVcSplitTypePredOne(op: unknown, vid: unknown, k: unknown, st:
   }
 }
 
+/** True when semantic kind `k` is the Wave-T15 struct encoding of a structural record (a map at runtime). */
+export function xanT15RecKindP(k: unknown): boolean {
+  return (
+    pairp(k)
+      ? (
+        al_eq(head(k), sym("struct"))
+          ? (
+            symbolp(head(tail(k)))
+              ? xanStrContainsP(stringDowncase(al_str(head(tail(k)))), xanT15RecPfx())
+              : null
+          )
+          : null
+      )
+      : null
+  );
+}
+
 /**
- * Split `(fixnump x)` into true/false states. `fixnump` refines `numberp` rather than naming a
- * disjoint runtime tag, so neither branch is ever pruned: the true state records the predicate term
- * as non-false and the receiver as carrying the exact-integer tag, the false state only records the
- * predicate term as false. Kind narrowing is the caller's job (`xan-vc-narrow-fixnum-in-ests`).
+ * Split `(fixnump x)` into true/false states. For a validated exact-integer operand (`'int` / `'exint`),
+ * `fixnump` is equivalent to `fx-min <= x <= fx-max`, so the true state asserts that range and the false
+ * state splits into `x < fx-min` and `x > fx-max`. For other kinds (`num`, `any`, `utd`, non-ints), the
+ * true state asserts `val-tag(root) = 1` (pruning provably non-integer kinds) and the false state keeps `pid = false`.
  */
 export function xanVcCondFixnump(brs: unknown, tacc: unknown, facc: unknown): unknown {
   if ((brs === null)) {
@@ -2423,9 +2446,21 @@ export function xanVcCondFixnump(brs: unknown, tacc: unknown, facc: unknown): un
       const ar = xanStApp(st, "pred:fixnump", cons(sym("pred"), sym("fixnump")), [rootVid], sym("bool"));
       const pid = head(ar);
       const s1 = tail(ar);
-      const tSt = xanStAssertValTagEq(xanStAddTne(s1, pid, xanStFalseId()), rootVid, 1n);
-      const fSt = xanStAddTeq(s1, pid, xanStFalseId());
-      return xanVcCondFixnump(tail(brs), cons(tSt, tacc), cons(fSt, facc));
+      const tBase = xanStAssertValTagEq(xanStAddTne(s1, pid, xanStFalseId()), rootVid, 1n);
+      const fBase = xanStAddTeq(s1, pid, xanStFalseId());
+      if (al_truthy(xanIntKP(k))) {
+        const tSt = xanStAssumeRange(tBase, vid, xanFxMin(), xanFxMax());
+        const fLo = xanStAddLe(fBase, xanLinAdd(xanLinVar(vid), xanLinConst((1n - xanFxMin()))));
+        const fHi = xanStAddLe(fBase, xanLinAdd(xanLinVarC(vid, -1n), xanLinConst((xanFxMax() + 1n))));
+        return xanVcCondFixnump(tail(brs), cons(tSt, tacc), cons(fLo, cons(fHi, facc)));
+      } else {
+        const dtag = (al_truthy(xanUtdP(k)) ? null : xanKindDisjointTag(k));
+        if (((!(dtag === null)) && (!(dtag === 1n)))) {
+          return xanVcCondFixnump(tail(brs), tacc, cons(fBase, facc));
+        } else {
+          return xanVcCondFixnump(tail(brs), cons(tBase, tacc), cons(fBase, facc));
+        }
+      }
     }
   }
 }

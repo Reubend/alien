@@ -2044,7 +2044,8 @@ fun xaFncapRecNeedsUqP(rec1: Any?, fidx: Any?): Any? {
 fun xaFncapScanCall(hn: Any?, args: Any?, bnd: Any?, rem: Any?, funs: Any?, st: Any?, effctx: Any?): Any? {
     val abnd = if ((xaNthSafe(4L, effctx)) == null || (xaFncapRetCtorP(hn, bnd)) != null) bnd else xaFncapNoret(bnd, effctx)
     val s1 = xaFncapPushExprs(abnd, rem, args)
-    val st_2 = xaFncapMarkUqName(st, hn, effctx)
+    val st0 = xaFncapMarkUqName(st, hn, effctx)
+    val st_2 = if (hn == "vec-make" || hn == "__xa_b_vec-make") xaFncapStUniqBit(st0, 16L) else st0
     when {
         ((hn == "__xa_b_xa-try" ||
                 (hn == "xa-try" &&

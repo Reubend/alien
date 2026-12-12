@@ -795,16 +795,25 @@ def xa_gtyp_sp_member_must_p(base, m):
     )
 
 # Tests whether a union member could be the struct/ADT named `base`: an exact match (a newtype over `base`
-# included, read through its erased base), an unknown runtime kind, or (for a BOXED struct only) an anonymous
-# vector-shaped member. A boxed struct is a tagged vector, so a `(vec ...)` / `(tuple ...)` or `"__unk__"` member can
-# carry the same length and tag slot and must survive the true-branch partition.
-def xa_gtyp_sp_member_may_p(base, m, boxed, st0):
+# included, read through its erased base), an unknown runtime kind, or (for a BOXED struct only) a vector/tuple
+# member whose slot-0 header kind can actually hold `base`'s tag (`xa-mty-vec-sym-p`).
+def xa_gtyp_sp_member_may_p(base, m, boxed, subst, st0):
     k = xa_gtyp_member_kind_st(m, st0)
+    rm = xa_mty_nt_rt_member(m, st0)
     return al_or(
-        xa_gtyp_sp_member_must_p(base, xa_mty_nt_rt_member(m, st0)),
+        xa_gtyp_sp_member_must_p(base, rm),
         lambda: (
-            al_bool((k is None)) or
-            (al_bool((not (boxed is None))) and (al_equal(k, "vec") or al_equal(k, "tuple")))
+            True
+            if (k is None)
+            else (
+                (
+                    (lambda cx: xa_mty_vec_sym_p(rm, xa_mty_hdr_kind(base, cx), cx))([subst, st0])
+                    if (al_equal(k, "vec") or al_equal(k, "tuple"))
+                    else None
+                )
+                if (not (boxed is None))
+                else None
+            )
         )
     )
 
@@ -827,11 +836,11 @@ def xa_gtyp_struct_boxed_p(base, st0):
 # True-branch partition of a union under a `<Struct>-p` / `<Data>-p` predicate. On an unboxed raw struct, which no
 # plain vector can spoof, an opaque `"__unk__"` member becomes the struct itself: the test proves its value is one,
 # but not that it is a value of a newtype member over the struct, so it must not merge into one.
-def xa_gtyp_or_filter_sp_may(base, ms, boxed, st0, acc):
+def xa_gtyp_or_filter_sp_may(base, ms, boxed, subst, st0, acc):
     if (ms is None):
         return reverse(acc)
     else:
-        return xa_gtyp_or_filter_sp_may(base, tail(ms), boxed, st0, (cons(("struct:" + base), acc) if ((boxed is None) and al_equal(head(ms), "__unk__")) else (cons(head(ms), acc) if al_truthy(xa_gtyp_sp_member_may_p(base, head(ms), boxed, st0)) else acc)))
+        return xa_gtyp_or_filter_sp_may(base, tail(ms), boxed, subst, st0, (cons(("struct:" + base), acc) if ((boxed is None) and al_equal(head(ms), "__unk__")) else (cons(head(ms), acc) if al_truthy(xa_gtyp_sp_member_may_p(base, head(ms), boxed, subst, st0)) else acc)))
 
 # False-branch partition of a union under a `<Struct>-p` / `<Data>-p` predicate.
 def xa_gtyp_or_filter_sp_keep(base, ms, acc):
@@ -842,9 +851,9 @@ def xa_gtyp_or_filter_sp_keep(base, ms, acc):
 
 # Narrows a closed-union local through a compiler-generated struct/ADT predicate; `boxed` says whether
 # the struct is a tagged vector, which decides if anonymous vector-shaped members survive the true branch.
-def xa_gtyp_narrow_or_sp(base, ms, isopt, truth, boxed, st0):
+def xa_gtyp_narrow_or_sp(base, ms, isopt, truth, boxed, subst, st0):
     if al_truthy(truth):
-        sel = xa_gtyp_or_filter_sp_may(base, ms, boxed, st0, None)
+        sel = xa_gtyp_or_filter_sp_may(base, ms, boxed, subst, st0, None)
         if (sel is None):
             return None
         else:
@@ -868,7 +877,7 @@ def xa_gtyp_narrow_struct_type(base, cur, truth, strict, boxed, subst, st0):
     inner0 = (nth(1, cur) if al_truthy(isopt) else cur)
     inner = (None if al_truthy(xa_gtyp_ea_p(inner0)) else inner0)
     if al_truthy(xa_gtyp_or_p(inner)):
-        return xa_gtyp_narrow_or_sp(base, nth(1, inner), isopt, truth, boxed, st0)
+        return xa_gtyp_narrow_or_sp(base, nth(1, inner), isopt, truth, boxed, subst, st0)
     elif al_truthy(xa_gtyp_ja_p(inner)):
         if (al_truthy(xa_gtyp_nom_claim_p(("struct:" + base), subst)) or
             al_truthy(xa_gtyp_nom_negclaim_p(("struct:" + base), subst))):
@@ -880,7 +889,7 @@ def xa_gtyp_narrow_struct_type(base, cur, truth, strict, boxed, subst, st0):
         if al_truthy(xa_gtyp_u_unk_member_p(ms)):
             return None
         else:
-            return xa_gtyp_narrow_or_sp(base, ms, isopt, truth, boxed, st0)
+            return xa_gtyp_narrow_or_sp(base, ms, isopt, truth, boxed, subst, st0)
     elif al_truthy(truth):
         if al_truthy(xa_gtyp_sp_member_must_p(base, inner)):
             return cons(True, inner)
@@ -1613,10 +1622,10 @@ def xa_gtyp_narrow_env_loop(stk, env, state, dyn):
                                 return xa_gtyp_narrow_env_loop(rem, xa_gtyp_env_put(vnm, tail(sres), env), state, dyn)
                 elif (al_truthy(truth) and al_truthy(state[14])):
                     pr = xa_gtyp_tag_eq_pair(c, env, state)
-                    if (pr is None):
-                        return xa_gtyp_narrow_env_loop(rem, env, state, dyn)
-                    else:
+                    if (not (pr is None)):
                         return xa_gtyp_narrow_env_loop(rem, xa_gtyp_refine_adt_var(head(pr), tail(pr), env, state, dyn), state, dyn)
+                    else:
+                        return xa_gtyp_narrow_env_loop(rem, xa_gtyp_narrow_struct_tag_env(c, mset, env, state, dyn), state, dyn)
                 else:
                     return xa_gtyp_narrow_env_loop(rem, env, state, dyn)
 
@@ -2576,32 +2585,7 @@ def xa_gtyp_eval_vecref(hn, args_orig, arg_vals, env, state, dyn):
             _b = xa_gtyp_chk_vecn_idx(hn, (None if al_truthy(xa_gtyp_vn_inferred_p(t0)) else idx), nth(3, t0), state)
             return cons(xa_gtyp_resolve_eval(nth(2, t0), head(dyn1), None), dyn1)
     elif (pairp(t0) and al_equal(head(t0), "g") and al_equal(nth(1, t0), "tuple")):
-        dyn1 = xa_gtyp_chk_arg_pairs(hn, [nth(1, arg_vals)], ["i64"], state, dyn)
-        ts = nth(2, t0)
-        n = xa_list_len(ts)
-        if (numberp(idx) and (not f64p(idx))):
-            ridx = ((n + idx) if (idx < 0) else idx)
-            if ((ridx < 0) or (ridx >= n)):
-                raise RuntimeError(("Type error in " + (state[0] + (": tuple index " + (str(idx) + (" out of bounds for " + (str(n) + "-tuple")))))))
-            else:
-                return cons(xa_gtyp_resolve_eval(nth(ridx, ts), head(dyn1), None), dyn1)
-        else:
-            jr = xa_gtyp_join_list(ts, dyn1, state[10])
-            if (al_equal(head(jr), "__het__") and
-                (al_truthy(state[10]) or
-                    al_truthy(xa_gtyp_type_has_eff_p(ts)) or
-                    al_truthy(xa_gtyp_any_neg_p(ts, head(tail(jr)))) or
-                    al_truthy(xa_gtyp_any_typed_pid_p(ts, head(tail(jr)))))):
-                return cons(xa_gtyp_mk_or(xa_gtyp_resolve_list(ts, head(tail(jr)), None)), tail(jr))
-            else:
-                return cons(
-                    (
-                        xa_gtyp_mk_ja(xa_gtyp_resolve_list(ts, head(tail(jr)), None))
-                        if al_equal(head(jr), "__het__")
-                        else head(jr)
-                    ),
-                    tail(jr)
-                )
+        return xa_gtyp_eval_vecref_tuple(hn, idx, nth(2, t0), arg_vals, state, dyn)
     elif (pairp(t0) and
         al_equal(head(t0), "g") and
         al_equal(xa_list_len(nth(2, t0)), 1) and
@@ -2720,10 +2704,13 @@ def xa_gtyp_eval_vecref(hn, args_orig, arg_vals, env, state, dyn):
             (stringp(t0) and (not al_truthy(xa_typ_is_struct_p(t0)))))):
         raise RuntimeError(("Type error in " + (state[0] + (": argument to vec-ref expected vec, got " + xa_gtyp_fmt_eval(t0, head(dyn), None)))))
     elif (numberp(idx) and (idx >= 1)):
-        return xa_gtyp_eval_vecref_slot(hn, arg0, idx, t0, arg_vals, env, st0, state, dyn)
+        return xa_gtyp_eval_vecref_slot(hn, arg0, idx, t0, args_orig, arg_vals, env, st0, state, dyn)
     else:
         dyn1 = xa_gtyp_chk_arg_pairs(hn, [nth(1, arg_vals)], ["i64"], state, dyn)
-        return xa_gtyp_vecref_nom_dyn(hn, t0, idx, state, dyn1)
+        if al_truthy(xa_gtyp_or_p(t0)):
+            return xa_gtyp_eval_vecref_or(hn, nth(1, t0), t0, idx, args_orig, arg_vals, env, state, dyn1)
+        else:
+            return xa_gtyp_vecref_nom_dyn(hn, t0, idx, state, dyn1)
 
 # Preserves a nominal struct only for a literal, in-bounds data slot and a value compatible with its field.
 # `vec any` carries no nominal type or field information, including for ADTs whose variant is unknown, and is also
@@ -2992,36 +2979,7 @@ def xa_gtyp_eval_vecset(hn, args_orig, arg_vals, state, dyn):
                 dyn2
             )
     elif (pairp(t0) and al_equal(head(t0), "g") and al_equal(nth(1, t0), "tuple")):
-        dyn1 = xa_gtyp_chk_arg_pairs(hn, [t1], ["i64"], state, dyn)
-        ts = nth(2, t0)
-        n = xa_list_len(ts)
-        if (numberp(idx) and (not f64p(idx))):
-            ridx = ((n + idx) if (idx < 0) else idx)
-            if ((ridx < 0) or (ridx >= n)):
-                raise RuntimeError(("Type error in " + (state[0] + (": tuple index " + (str(idx) + (" out of bounds for " + (str(n) + "-tuple")))))))
-            else:
-                dyn2 = xa_gtyp_chk_arg_pairs(hn, [tval], [xa_gtyp_bot_exp(tval, nth(ridx, ts), head(dyn1))], state, dyn1)
-                return cons(
-                    xa_gtyp_resolve_eval(
-                        ["g", "tuple", xa_gtyp_bot_keep_slots(ts, tval, ridx, 0, head(dyn2), None)],
-                        head(dyn2),
-                        None
-                    ),
-                    dyn2
-                )
-        else:
-            fr = xa_gtyp_fits_all_slots(ts, tval, dyn1)
-            if al_truthy(head(fr)):
-                return cons(
-                    xa_gtyp_resolve_eval(
-                        ["g", "tuple", xa_gtyp_bot_keep_slots(ts, tval, None, 0, head(tail(fr)), None)],
-                        head(tail(fr)),
-                        None
-                    ),
-                    tail(fr)
-                )
-            else:
-                return xa_gtyp_vecset_tuple_dyn(t0, ts, tval, state, dyn1)
+        return xa_gtyp_eval_vecset_tuple(hn, t0, idx, t1, tval, state, dyn)
     elif (pairp(t0) and
         al_equal(head(t0), "g") and
         al_equal(xa_list_len(nth(2, t0)), 1) and
@@ -3096,6 +3054,8 @@ def xa_gtyp_eval_vecset(hn, args_orig, arg_vals, state, dyn):
         (al_truthy(xa_gtyp_or_p(t0)) and al_truthy(xa_gtyp_or_non_vec_p(nth(1, t0)))) or
         al_truthy(xa_gtyp_scalar_str_p(t0))):
         raise RuntimeError(("Type error in " + (state[0] + (": argument to " + (hn + ((" expected vec/map/packed-vec, got " if al_equal(hn, "put") else " expected vec, got ") + xa_gtyp_fmt_eval(t0, head(dyn), None)))))))
+    elif al_truthy(xa_gtyp_or_p(t0)):
+        return xa_gtyp_eval_vecset_or(hn, nth(1, t0), args_orig, arg_vals, state, dyn)
     elif al_truthy(xa_gtyp_packed_vec_str_p(t0)):
         if al_equal(hn, "put"):
             el = ("f64" if (al_equal(t0, "f64-vec") or al_equal(t0, "f32-vec")) else "i64")

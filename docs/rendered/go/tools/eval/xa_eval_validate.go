@@ -2622,11 +2622,11 @@ func xaeMacApply(mrec any, args any, mid any, menv any, gm any) (any, any) {
 	return res, gm2
 }
 
-// Macro-expands a list of expressions left-to-right, threading the gensym counter and total expansion budget.
+// Macro-expands a list of expressions left-to-right, preserving any improper tail for downstream validation.
 // !caps: (!io !fs !net !exec !actors !jit !try)
 func xaeMacExpList(xs any, mmap any, lex any, mid any, tot any, menv any, acc any) (any, any, any) {
-	if (xs == nil) {
-		return reverse(acc), mid, tot
+	if (!pairp(xs)) {
+		return xaeRevAppendTail(acc, xs), mid, tot
 	} else {
 		v, m1, t1 := xaeMacExpExpr(alHead(xs), mmap, lex, 0, mid, tot, menv)
 		return xaeMacExpList(alTail(xs), mmap, lex, m1, t1, menv, alCons(v, acc))
@@ -2682,11 +2682,11 @@ func xaeMacExpQq(form any, depth any, mmap any, lex any, mid any, tot any, menv 
 	}
 }
 
-// Macro-expands let/let*/par-let initializers while tracking sequential vs parallel lexical shadowing of macros.
+// Macro-expands let/let*/par-let initializers while tracking shadowing and preserving any improper tail for validation.
 // !caps: (!io !fs !net !exec !actors !jit !try)
 func xaeMacExpLetBnds(bnds any, mmap any, lex any, blex any, isStar any, mid any, tot any, menv any, acc any) (any, any, any, any) {
 	if (!pairp(bnds)) {
-		return reverse(acc), blex, mid, tot
+		return xaeRevAppendTail(acc, bnds), blex, mid, tot
 	} else {
 		b := alHead(bnds)
 		if (pairp(b) && pairp(alTail(b)) && (alTail(alTail(b)) == nil)) {
@@ -2740,11 +2740,11 @@ func xaeMacExpLetBnds(bnds any, mmap any, lex any, blex any, isStar any, mid any
 	}
 }
 
-// Macro-expands test and body forms across all clauses of a cond expression.
+// Macro-expands test and body forms across all clauses of a cond expression, preserving any improper tail.
 // !caps: (!io !fs !net !exec !actors !jit !try)
 func xaeMacExpCond(cls any, mmap any, lex any, mid any, tot any, menv any, acc any) (any, any, any) {
 	if (!pairp(cls)) {
-		return reverse(acc), mid, tot
+		return xaeRevAppendTail(acc, cls), mid, tot
 	} else {
 		cl := alHead(cls)
 		if pairp(cl) {
@@ -2756,11 +2756,11 @@ func xaeMacExpCond(cls any, mmap any, lex any, mid any, tot any, menv any, acc a
 	}
 }
 
-// Macro-expands body expressions of case clauses while leaving datum keys unexpanded.
+// Macro-expands body expressions of case clauses while leaving datum keys unexpanded and preserving improper tails.
 // !caps: (!io !fs !net !exec !actors !jit !try)
 func xaeMacExpCase(cls any, mmap any, lex any, mid any, tot any, menv any, acc any) (any, any, any) {
 	if (!pairp(cls)) {
-		return reverse(acc), mid, tot
+		return xaeRevAppendTail(acc, cls), mid, tot
 	} else {
 		cl := alHead(cls)
 		if pairp(cl) {
@@ -2830,11 +2830,11 @@ func xaeMacClausePatLex(pat any, lex any) any {
 	}
 }
 
-// Macro-expands match/recv-match guards, bodies, and :after timeouts under per-arm pattern-bound scopes.
+// Macro-expands match/recv-match guards, bodies, and :after timeouts under per-arm scopes, preserving improper tails.
 // !caps: (!io !fs !net !exec !actors !jit !try)
 func xaeMacExpMatch(cls any, isrecv any, mmap any, lex any, mid any, tot any, menv any, acc any) (any, any, any) {
 	if (!pairp(cls)) {
-		return reverse(acc), mid, tot
+		return xaeRevAppendTail(acc, cls), mid, tot
 	} else {
 		cl := alHead(cls)
 		if (!(pairp(cl) && pairp(alTail(cl)))) {
@@ -2887,11 +2887,11 @@ func xaeMacExpMatch(cls any, isrecv any, mmap any, lex any, mid any, tot any, me
 	}
 }
 
-// Macro-expands ->> pipeline steps: expands arguments for symbol-headed steps and head+arguments for compound-headed steps.
+// Macro-expands ->> pipeline steps, preserving any improper tail for downstream validation.
 // !caps: (!io !fs !net !exec !actors !jit !try)
 func xaeMacExpTsteps(sts any, mmap any, lex any, mid any, tot any, menv any, acc any) (any, any, any) {
 	if (!pairp(sts)) {
-		return reverse(acc), mid, tot
+		return xaeRevAppendTail(acc, sts), mid, tot
 	} else {
 		st := alHead(sts)
 		if (pairp(st) && symbolp(alHead(st))) {

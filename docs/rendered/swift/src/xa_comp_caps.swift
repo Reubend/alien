@@ -1846,7 +1846,8 @@ func xaFncapRecNeedsUqP(_ rec1: Any?, _ fidx: Any?) -> Any? {
 func xaFncapScanCall(_ hn: Any?, _ args: Any?, _ bnd: Any?, _ rem: Any?, _ funs: Any?, _ st: Any?, _ effctx: Any?) -> Any? {
     let abnd = (((xaNthSafe(4, effctx)) == nil || (xaFncapRetCtorP(hn, bnd)) != nil) ? bnd : xaFncapNoret(bnd, effctx))
     let s1 = xaFncapPushExprs(abnd, rem, args)
-    let st_2 = xaFncapMarkUqName(st, hn, effctx)
+    let st0 = xaFncapMarkUqName(st, hn, effctx)
+    let st_2 = ((hn == "vec-make" || hn == "__xa_b_vec-make") ? xaFncapStUniqBit(st0, 16) : st0)
     if ((hn == "__xa_b_xa-try" ||
             (hn == "xa-try" &&
                 (xaSbHasP(hn, bnd)) == nil &&
