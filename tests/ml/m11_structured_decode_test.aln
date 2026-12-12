@@ -155,11 +155,20 @@
          (tp (cat tmp "/tok.json"))
          (_w (write-file tp "{\"model\":{\"vocab\":{\"a\":1,\"evil\":2305843009213693953}},\"added_tokens\":[]}"))
          (r-jint (sd/sd-load-vocab-hf tp))
-         (_rm (sh/rm-rf tmp)))
+         (_rm (sh/rm-rf tmp))
+         (lit128 (rep-str-loop "a" 128 nil))
+         (d-lit (must "balanced 128-char literal regex" (sd/sd-compile-regex lit128)))
+         (alt128 (cat "a" (rep-str-loop "|a" 127 nil)))
+         (d-alt (must "balanced 128-branch alt regex" (sd/sd-compile-regex alt128)))
+         (d-const (must "balanced 256-char const schema" (sd/sd-compile-schema (map "const" (rep-str-loop "x" 256 nil))))))
     (check! "A5 parse-dec 61-bit wrap rejected" (eq (car r-wrap) 'err))
     (check! "A6 regex nesting depth cap (> 128)" (eq (car r-deep) 'err))
     (check! "A7 schema nesting depth cap (> 64)" (and (eq (car r-sre) 'err) (eq (car r-sdfa) 'err)))
-    (check! "A8 tokenizer.json jint 61-bit wrap rejected" (eq (car r-jint) 'err))))
+    (check! "A8 tokenizer.json jint 61-bit wrap rejected" (eq (car r-jint) 'err))
+    (check! "A9 balanced AST compiles long flat literal, alt, and const schema"
+            (and (sd/sd-dfa-match d-lit lit128) (not (sd/sd-dfa-match d-lit (cat lit128 "a")))
+                 (sd/sd-dfa-match d-alt "a") (not (sd/sd-dfa-match d-alt "b"))
+                 (sd/sd-dfa-match d-const (cat "\"" (rep-str-loop "x" 256 nil) "\""))))))
 
 ;; ---------------------------------------------------------------------------
 ;; B. GPU Bitmask Parity (F32 & BF16, V=128256 + V=37) & CUDA-Graph Advance

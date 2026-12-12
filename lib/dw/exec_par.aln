@@ -366,26 +366,13 @@
                          (cons (if (c/dw-valid-get vbm i) (f64-vec-ref vs i) 0.0) va)))
       (t (p3-compact-valid ks kbm vs vbm (fx+ i 1) n ka va))))
 
-  ;; Collision-only bounded tail helper for Q3 Phase-1 (checks probes <= mask AND n-used < max-load!).
-  (def- p3-p1-collide ((ctx ParQ3P1Ctx) (ks i64-vec) (vs f64-vec) (i i64) (n i64) (k i64) (v f64)
-                       (slot i64) (mask i64) (probes i64) (hkeys !i64-vec) (hsums !f64-vec) (hused !u8-vec) (n-used i64))
-                       -> (tuple i64-vec f64-vec u8-vec bool)
-    (if (fx> probes mask)
-      (vec hkeys hsums hused nil)
-      (let ((u (u8-vec-ref hused slot)))
-        (cond
-          ((fx= u 0)
-           (if (fx>= n-used (parq3p1ctx-max-load ctx))
-             (vec hkeys hsums hused nil)
-             (let* (((k1 !i64-vec) (i64-vec-set hkeys slot k))
-                    ((s1 !f64-vec) (f64-vec-set hsums slot v))
-                    ((u1 !u8-vec) (u8-vec-set hused slot 1)))
-               (p3-phase1-row ctx ks vs (fx+ i 1) n mask k1 s1 u1 (fx+ n-used 1)))))
-          ((fx= (i64-vec-ref hkeys slot) k)
-           (let (((s1 !f64-vec) (f64-vec-set hsums slot (f64+ (f64-vec-ref hsums slot) v))))
-             (p3-phase1-row ctx ks vs (fx+ i 1) n mask hkeys s1 hused n-used)))
-          (t
-           (p3-p1-collide ctx ks vs i n k v (fxand (fx+ slot 1) mask) mask (fx+ probes 1) hkeys hsums hused n-used))))))
+  ;; Bounded borrowed self-tail linear probe returning empty/matching slot or -1 when probes > mask.
+  (def- p3-probe-slot ((ks &i64-vec) (us &u8-vec) (k i64) (sl i64) (mask i64) (probes i64)) -> i64
+    (cond
+      ((fx> probes mask) -1)
+      ((fx= (u8-vec-ref us sl) 0) sl)
+      ((fx= (i64-vec-ref ks sl) k) sl)
+      (t (p3-probe-slot ks us k (fxand (fx+ sl 1) mask) mask (fx+ probes 1)))))
 
   ;; Phase 1 self-tail-recursive row loop (bounded load/probes -> zero hang hazard!).
   (def- p3-phase1-row ((ctx ParQ3P1Ctx) (ks i64-vec) (vs f64-vec) (i i64) (n i64) (mask i64)
@@ -396,20 +383,21 @@
                         (parq3p1ctx-key-c ctx) (parq3p1ctx-amt-c ctx) mask (parq3p1ctx-max-load ctx) hkeys hsums hused n-used)
       (let* ((k (i64-vec-ref ks i))
              (s0 (fxand (s/dw-fast-hash-i64 (parq3p1ctx-seed ctx) k) mask))
-             (u0 (u8-vec-ref hused s0)))
+             (u0 (u8-vec-ref hused s0))
+             (sl (if (or (fx= u0 0) (fx= (i64-vec-ref hkeys s0) k))
+                   s0
+                   (p3-probe-slot hkeys hused k (fxand (fx+ s0 1) mask) mask 1))))
         (cond
-          ((and (fx= u0 1) (fx= (i64-vec-ref hkeys s0) k))
-           (let (((s1 !f64-vec) (f64-vec-set hsums s0 (f64+ (f64-vec-ref hsums s0) (f64-vec-ref vs i)))))
+          ((fx< sl 0) (vec hkeys hsums hused nil))
+          ((fx= (u8-vec-ref hused sl) 1)
+           (let (((s1 !f64-vec) (f64-vec-set hsums sl (f64+ (f64-vec-ref hsums sl) (f64-vec-ref vs i)))))
              (p3-phase1-row ctx ks vs (fx+ i 1) n mask hkeys s1 hused n-used)))
-          ((fx= u0 0)
-           (if (fx>= n-used (parq3p1ctx-max-load ctx))
-             (vec hkeys hsums hused nil)
-             (let* (((k1 !i64-vec) (i64-vec-set hkeys s0 k))
-                    ((s1 !f64-vec) (f64-vec-set hsums s0 (f64-vec-ref vs i)))
-                    ((u1 !u8-vec) (u8-vec-set hused s0 1)))
-               (p3-phase1-row ctx ks vs (fx+ i 1) n mask k1 s1 u1 (fx+ n-used 1)))))
+          ((fx>= n-used (parq3p1ctx-max-load ctx)) (vec hkeys hsums hused nil))
           (t
-           (p3-p1-collide ctx ks vs i n k (f64-vec-ref vs i) (fxand (fx+ s0 1) mask) mask 1 hkeys hsums hused n-used))))))
+           (let* (((k1 !i64-vec) (i64-vec-set hkeys sl k))
+                  ((s1 !f64-vec) (f64-vec-set hsums sl (f64-vec-ref vs i)))
+                  ((u1 !u8-vec) (u8-vec-set hused sl 1)))
+             (p3-phase1-row ctx ks vs (fx+ i 1) n mask k1 s1 u1 (fx+ n-used 1))))))))
 
   ;; Chunk step inside Phase 1 worker (honors validity bitmaps when present!).
   (def- p3-phase1-chunks ((seed i64) (chs (pvec c/DwChunk)) (ci i64) (hi i64)
@@ -446,29 +434,6 @@
     (max-load i64)
     (ss f64-vec))
 
-  ;; Collision-only bounded tail helper for Q3 Phase-2 merge (checks probes <= mask2 AND n-used < max-load!).
-  (def- p3-p2-collide ((ctx ParQ3P2Ctx) (sk i64-vec) (su u8-vec) (i i64) (slots1 i64) (k i64) (v f64)
-                       (slot i64) (mask2 i64) (probes i64)
-                       (mkeys !i64-vec) (msums !f64-vec) (mused !u8-vec) (n-used i64))
-                       -> (tuple i64-vec f64-vec u8-vec bool)
-    (if (fx> probes mask2)
-      (vec mkeys msums mused nil)
-      (let ((u (u8-vec-ref mused slot)))
-        (cond
-          ((fx= u 0)
-           (if (fx>= n-used (parq3p2ctx-max-load ctx))
-             (vec mkeys msums mused nil)
-             (let* (((k1 !i64-vec) (i64-vec-set mkeys slot k))
-                    ((s1 !f64-vec) (f64-vec-set msums slot v))
-                    ((u1 !u8-vec) (u8-vec-set mused slot 1)))
-               (p3-p2-scan ctx sk su (fx+ i 1) slots1 mask2 k1 s1 u1 (fx+ n-used 1)))))
-          ((fx= (i64-vec-ref mkeys slot) k)
-           (let (((s1 !f64-vec) (f64-vec-set msums slot (f64+ (f64-vec-ref msums slot) v))))
-             (p3-p2-scan ctx sk su (fx+ i 1) slots1 mask2 mkeys s1 mused n-used)))
-          (t
-           (p3-p2-collide ctx sk su i slots1 k v (fxand (fx+ slot 1) mask2) mask2 (fx+ probes 1)
-                          mkeys msums mused n-used))))))
-
   ;; Phase 2 self-tail-recursive scan: merges entries with (hash(k) % W) == part-id into bounded flat HT!
   (def- p3-p2-scan ((ctx ParQ3P2Ctx) (sk i64-vec) (su u8-vec) (i i64) (slots1 i64) (mask2 i64)
                     (mkeys !i64-vec) (msums !f64-vec) (mused !u8-vec) (n-used i64))
@@ -483,21 +448,22 @@
               (h (s/dw-fast-hash-i64 (parq3p2ctx-seed ctx) k)))
          (if (fx= (fxmod h (parq3p2ctx-w-cnt ctx)) (parq3p2ctx-part-id ctx))
            (let* ((s0 (fxand (fxshr h 20) mask2))
-                  (u (u8-vec-ref mused s0))
-                  (v (f64-vec-ref (parq3p2ctx-ss ctx) i)))
+                  (u0 (u8-vec-ref mused s0))
+                  (v (f64-vec-ref (parq3p2ctx-ss ctx) i))
+                  (sl (if (or (fx= u0 0) (fx= (i64-vec-ref mkeys s0) k))
+                        s0
+                        (p3-probe-slot mkeys mused k (fxand (fx+ s0 1) mask2) mask2 1))))
              (cond
-               ((and (fx= u 1) (fx= (i64-vec-ref mkeys s0) k))
-                (let (((s1 !f64-vec) (f64-vec-set msums s0 (f64+ (f64-vec-ref msums s0) v))))
+               ((fx< sl 0) (vec mkeys msums mused nil))
+               ((fx= (u8-vec-ref mused sl) 1)
+                (let (((s1 !f64-vec) (f64-vec-set msums sl (f64+ (f64-vec-ref msums sl) v))))
                   (p3-p2-scan ctx sk su (fx+ i 1) slots1 mask2 mkeys s1 mused n-used)))
-               ((fx= u 0)
-                (if (fx>= n-used (parq3p2ctx-max-load ctx))
-                  (vec mkeys msums mused nil)
-                  (let* (((k1 !i64-vec) (i64-vec-set mkeys s0 k))
-                         ((s1 !f64-vec) (f64-vec-set msums s0 v))
-                         ((u1 !u8-vec) (u8-vec-set mused s0 1)))
-                    (p3-p2-scan ctx sk su (fx+ i 1) slots1 mask2 k1 s1 u1 (fx+ n-used 1)))))
+               ((fx>= n-used (parq3p2ctx-max-load ctx)) (vec mkeys msums mused nil))
                (t
-                (p3-p2-collide ctx sk su i slots1 k v (fxand (fx+ s0 1) mask2) mask2 1 mkeys msums mused n-used))))
+                (let* (((k1 !i64-vec) (i64-vec-set mkeys sl k))
+                       ((s1 !f64-vec) (f64-vec-set msums sl v))
+                       ((u1 !u8-vec) (u8-vec-set mused sl 1)))
+                  (p3-p2-scan ctx sk su (fx+ i 1) slots1 mask2 k1 s1 u1 (fx+ n-used 1))))))
            (p3-p2-scan ctx sk su (fx+ i 1) slots1 mask2 mkeys msums mused n-used))))
       (t
        (p3-p2-scan ctx sk su (fx+ i 1) slots1 mask2 mkeys msums mused n-used))))
@@ -886,25 +852,7 @@
   (def- pq4-pow2 ((target i64) (cur i64)) -> i64
     (if (fx>= cur target) cur (pq4-pow2 target (fxshl cur 1))))
 
-  ;; Collision-only tail helper for parallel Q4 users build.
-  (def- pq4-build-collide ((seed i64) (chs (pvec c/DwChunk)) (ci i64) (nc i64)
-                           (u-k i64) (u-s i64) (u-t i64) (min-tier i64)
-                           (uk i64-vec) (uk-bm (? i64-vec)) (us i32-vec) (us-bm (? i64-vec))
-                           (ut i32-vec) (ut-bm (? i64-vec)) (i i64) (n i64)
-                           (uid i64) (seg i64) (slot i64) (mask i64)
-                           (bkeys !i64-vec) (bsegs !i32-vec) (bused !u8-vec) (mn i64) (mx i64) (bcnt i64))
-                           -> (tuple i64-vec i32-vec u8-vec i64 i64 i64)
-    (if (or (fx= (u8-vec-ref bused slot) 0) (fx= (i64-vec-ref bkeys slot) uid))
-      (let* (((bk1 !i64-vec) (i64-vec-set bkeys slot uid))
-             ((bs1 !i32-vec) (i32-vec-set bsegs slot seg))
-             ((bu1 !u8-vec) (u8-vec-set bused slot 1))
-             (mn2 (cond ((fx= bcnt 0) uid) ((< uid mn) uid) (t mn)))
-             (mx2 (cond ((fx= bcnt 0) uid) ((> uid mx) uid) (t mx))))
-        (pq4-build-row seed chs ci nc u-k u-s u-t min-tier uk uk-bm us us-bm ut ut-bm (fx+ i 1) n mask bk1 bs1 bu1 mn2 mx2 (fx+ bcnt 1)))
-      (pq4-build-collide seed chs ci nc u-k u-s u-t min-tier uk uk-bm us us-bm ut ut-bm i n uid seg
-                         (fxand (fx+ slot 1) mask) mask bkeys bsegs bused mn mx bcnt)))
-
-  ;; Self-tail-recursive users build row step honoring ALL 3 validity bitmaps!
+  ;; Self-tail-recursive users build row step honoring ALL 3 validity bitmaps (uses bounded p3-probe-slot)!
   (def- pq4-build-row ((seed i64) (chs (pvec c/DwChunk)) (ci i64) (nc i64)
                        (u-k i64) (u-s i64) (u-t i64) (min-tier i64)
                        (uk i64-vec) (uk-bm (? i64-vec)) (us i32-vec) (us-bm (? i64-vec))
@@ -918,16 +866,18 @@
             (fx>= (i32-vec-ref ut i) min-tier))
        (let* ((uid (i64-vec-ref uk i))
               (seg (i32-vec-ref us i))
-              (s0 (fxand (s/dw-fast-hash-i64 seed uid) mask)))
-         (if (or (fx= (u8-vec-ref bused s0) 0) (fx= (i64-vec-ref bkeys s0) uid))
-           (let* (((bk1 !i64-vec) (i64-vec-set bkeys s0 uid))
-                  ((bs1 !i32-vec) (i32-vec-set bsegs s0 seg))
-                  ((bu1 !u8-vec) (u8-vec-set bused s0 1))
+              (s0 (fxand (s/dw-fast-hash-i64 seed uid) mask))
+              (sl (if (or (fx= (u8-vec-ref bused s0) 0) (fx= (i64-vec-ref bkeys s0) uid))
+                    s0
+                    (p3-probe-slot bkeys bused uid (fxand (fx+ s0 1) mask) mask 1))))
+         (if (fx< sl 0)
+           (vec bkeys bsegs bused mn mx bcnt)
+           (let* (((bk1 !i64-vec) (i64-vec-set bkeys sl uid))
+                  ((bs1 !i32-vec) (i32-vec-set bsegs sl seg))
+                  ((bu1 !u8-vec) (u8-vec-set bused sl 1))
                   (mn2 (cond ((fx= bcnt 0) uid) ((< uid mn) uid) (t mn)))
                   (mx2 (cond ((fx= bcnt 0) uid) ((> uid mx) uid) (t mx))))
-             (pq4-build-row seed chs ci nc u-k u-s u-t min-tier uk uk-bm us us-bm ut ut-bm (fx+ i 1) n mask bk1 bs1 bu1 mn2 mx2 (fx+ bcnt 1)))
-           (pq4-build-collide seed chs ci nc u-k u-s u-t min-tier uk uk-bm us us-bm ut ut-bm i n uid seg
-                              (fxand (fx+ s0 1) mask) mask bkeys bsegs bused mn mx bcnt))))
+             (pq4-build-row seed chs ci nc u-k u-s u-t min-tier uk uk-bm us us-bm ut ut-bm (fx+ i 1) n mask bk1 bs1 bu1 mn2 mx2 (fx+ bcnt 1))))))
       (t
        (pq4-build-row seed chs ci nc u-k u-s u-t min-tier uk uk-bm us us-bm ut ut-bm (fx+ i 1) n mask bkeys bsegs bused mn mx bcnt))))
 

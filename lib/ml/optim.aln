@@ -132,44 +132,46 @@
     (let ((ks (map-keys m)))
       (if (all-string-keys-p ks) ks (clip-entry-keys (keys/pytree-map-entries m) nil))))
 
-  ;; Collects widened f64 gradient leaves in canonical order from a map, tracking whether any leaf is f64.
-  (def- collect-wide-map ((m any) (ks (list any)) (has-f64 bool) (acc (list ten/Tensor))) -> (pair bool (list ten/Tensor))
-    (if (null ks)
-      (cons has-f64 acc)
-      (let ((r (collect-wide-leaves (get m (car ks)) has-f64 acc)))
-        (collect-wide-map m (cdr ks) (car r) (cdr r)))))
+  ;; Prepends elements of rev onto tail (tail-recursive, O(1) stack).
+  (def- rev-onto-any ((rev (list any)) (tail (list any))) -> (list any)
+    (if (null rev) tail (rev-onto-any (cdr rev) (cons (car rev) tail))))
 
-  ;; Collects widened f64 gradient leaves in index order from a vector, tracking whether any leaf is f64.
-  (def- collect-wide-vec ((v any) (i i64) (n i64) (has-f64 bool) (acc (list ten/Tensor))) -> (pair bool (list ten/Tensor))
-    (if (fx>= i n)
-      (cons has-f64 acc)
-      (let ((r (collect-wide-leaves (at v i) has-f64 acc)))
-        (collect-wide-vec v (fx+ i 1) n (car r) (cdr r)))))
+  ;; Pushes map values for ks in canonical order onto worklist stk (tail-recursive, O(1) stack).
+  (def- push-map-vals ((m any) (ks (list any)) (stk (list any))) -> (list any)
+    (push-map-vals-rev m (reverse ks) stk))
 
-  ;; Collects widened f64 gradient leaves in order from a proper list, tracking whether any leaf is f64.
-  (def- collect-wide-list ((xs (list any)) (has-f64 bool) (acc (list ten/Tensor))) -> (pair bool (list ten/Tensor))
-    (if (null xs)
+  ;; Pushes map values from reversed key list onto stk so original key order pops first.
+  (def- push-map-vals-rev ((m any) (rks (list any)) (stk (list any))) -> (list any)
+    (if (null rks) stk (push-map-vals-rev m (cdr rks) (cons (get m (car rks)) stk))))
+
+  ;; Pushes vector elements v[0..i] onto stk so index 0 pops first (tail-recursive, O(1) stack).
+  (def- push-vec-elems ((v any) (i i64) (stk (list any))) -> (list any)
+    (if (fx< i 0) stk (push-vec-elems v (fx- i 1) (cons (at v i) stk))))
+
+  ;; Explicit-worklist single-pass PyTree leaf collector (O(1) stack on Wasm32 --wasm-no-tail-call).
+  (def- collect-wide-work ((stk (list any)) (has-f64 bool) (acc (list ten/Tensor))) -> (pair bool (list ten/Tensor))
+    (if (null stk)
       (cons has-f64 acc)
-      (let ((r (collect-wide-leaves (car xs) has-f64 acc)))
-        (collect-wide-list (cdr xs) (car r) (cdr r)))))
+      (let ((x (car stk))
+            (rest (cdr stk)))
+        (cond
+          ((ten/tensor-p x)
+           (let ((dt (ten/tensor-dtype x)))
+             (if (float-dtype-p dt)
+               (collect-wide-work rest (or has-f64 (eq dt 'f64)) (cons (cast-if-needed x 'f64) acc))
+               (error "global-grad-norm: gradients must have floating-point dtype"))))
+          ((null x) (collect-wide-work rest has-f64 acc))
+          ((mapp x) (collect-wide-work (push-map-vals x (clip-map-keys x) rest) has-f64 acc))
+          ((vecp x) (collect-wide-work (push-vec-elems x (fx- (len x) 1) rest) has-f64 acc))
+          ((pairp x)
+           (if (proper-list-p x)
+             (collect-wide-work (rev-onto-any (reverse x) rest) has-f64 acc)
+             (collect-wide-work (cons (car x) (cons (cdr x) rest)) has-f64 acc)))
+          (t (collect-wide-work rest has-f64 acc))))))
 
   ;; Single-pass path-free PyTree leaf collector returning (has-f64 . reversed-f64-leaves).
   (def- collect-wide-leaves ((x any) (has-f64 bool) (acc (list ten/Tensor))) -> (pair bool (list ten/Tensor))
-    (cond
-      ((ten/tensor-p x)
-       (let ((dt (ten/tensor-dtype x)))
-         (if (float-dtype-p dt)
-           (cons (or has-f64 (eq dt 'f64)) (cons (cast-if-needed x 'f64) acc))
-           (error "global-grad-norm: gradients must have floating-point dtype"))))
-      ((null x) (cons has-f64 acc))
-      ((mapp x) (collect-wide-map x (clip-map-keys x) has-f64 acc))
-      ((vecp x) (collect-wide-vec x 0 (len x) has-f64 acc))
-      ((pairp x)
-       (if (proper-list-p x)
-         (collect-wide-list x has-f64 acc)
-         (let ((r1 (collect-wide-leaves (car x) has-f64 acc)))
-           (collect-wide-leaves (cdr x) (car r1) (cdr r1)))))
-      (t (cons has-f64 acc))))
+    (collect-wide-work (list x) has-f64 acc))
 
   ;; Finds the largest absolute entry across widened f64 leaves, returning nil if all leaves are empty.
   (def- max-abs-wide ((wgs (list ten/Tensor)) (acc (? ten/Tensor))) -> (? ten/Tensor)
@@ -727,58 +729,72 @@
     (wgs (list ten/Tensor))
     (cache any))
 
-  ;; Scales map entries in canonical key order using an affine !map accumulator.
-  (def- clip-map-loop ((ks (list any)) (m any) (coef ten/Tensor) (use-wgs bool)
-                       (wgs (list ten/Tensor)) (cache any) (acc (!map any any))) -> ClipWalkRes
-    (if (null ks)
-      (make-clipwalkres acc wgs cache)
-      (let* ((k (car ks))
-             (r (clip-walk (get m k) coef use-wgs wgs cache)))
-        (clip-map-loop (cdr ks) m coef use-wgs (clipwalkres-wgs r) (clipwalkres-cache r)
-                       (put acc k (clipwalkres-tree r))))))
-
-  ;; Scales vector elements in index order, threading pre-widened leaves and expanded-coef cache.
-  (def- clip-vec-loop ((v any) (i i64) (n i64) (coef ten/Tensor) (use-wgs bool)
-                       (wgs (list ten/Tensor)) (cache any) (acc (list any))) -> ClipWalkRes
-    (if (fx>= i n)
-      (make-clipwalkres (apply vec (reverse acc)) wgs cache)
-      (let ((r (clip-walk (at v i) coef use-wgs wgs cache)))
-        (clip-vec-loop v (fx+ i 1) n coef use-wgs (clipwalkres-wgs r) (clipwalkres-cache r)
-                       (cons (clipwalkres-tree r) acc)))))
-
-  ;; Scales proper list elements in order, threading pre-widened leaves and expanded-coef cache.
-  (def- clip-list-loop ((xs (list any)) (coef ten/Tensor) (use-wgs bool)
-                        (wgs (list ten/Tensor)) (cache any) (acc (list any))) -> ClipWalkRes
-    (if (null xs)
-      (make-clipwalkres (reverse acc) wgs cache)
-      (let ((r (clip-walk (car xs) coef use-wgs wgs cache)))
-        (clip-list-loop (cdr xs) coef use-wgs (clipwalkres-wgs r) (clipwalkres-cache r)
-                        (cons (clipwalkres-tree r) acc)))))
+  ;; Explicit-stack PyTree gradient clipper (strictly O(1) call stack on Wasm32 --wasm-no-tail-call).
+  (def- clip-walk-step ((mode sym) (cur any) (frames (list any)) (coef ten/Tensor)
+                        (use-wgs bool) (wgs (list ten/Tensor)) (cache any)) -> ClipWalkRes
+    (cond
+      ((eq mode 'down)
+       (cond
+         ((ten/tensor-p cur)
+          (let* ((wg (if use-wgs (car wgs) (wide-grad cur)))
+                 (wgs1 (if use-wgs (cdr wgs) wgs))
+                 (sh (ten/tensor-shape cur))
+                 (cr (get-expanded-scalar coef sh cache))
+                 ;; Keep empty views in the graph too; the output must not alias a donated leaf.
+                 (scaled (bin-op 'mul 'f64 sh wg (car cr))))
+            (clip-walk-step 'up (cast-if-needed scaled (ten/tensor-dtype cur)) frames coef use-wgs wgs1 (cdr cr))))
+         ((null cur) (clip-walk-step 'up nil frames coef use-wgs wgs cache))
+         ((mapp cur)
+          (let ((ks (clip-map-keys cur)))
+            (if (null ks)
+              (clip-walk-step 'up (make-map) frames coef use-wgs wgs cache)
+              (clip-walk-step 'down (get cur (car ks))
+                              (cons (list 'map (car ks) (cdr ks) cur (make-map)) frames)
+                              coef use-wgs wgs cache))))
+         ((vecp cur)
+          (let ((n (len cur)))
+            (if (fx<= n 0)
+              (clip-walk-step 'up (vec) frames coef use-wgs wgs cache)
+              (clip-walk-step 'down (at cur 0)
+                              (cons (list 'vec 1 n cur nil) frames)
+                              coef use-wgs wgs cache))))
+         ((pairp cur)
+          (if (proper-list-p cur)
+            (clip-walk-step 'down (car cur) (cons (list 'list (cdr cur) nil) frames) coef use-wgs wgs cache)
+            (clip-walk-step 'down (car cur) (cons (list 'pair-l (cdr cur)) frames) coef use-wgs wgs cache)))
+         (t (clip-walk-step 'up cur frames coef use-wgs wgs cache))))
+      ((null frames) (make-clipwalkres cur wgs cache))
+      (t
+       (let* ((fr (car frames))
+              (rest-fr (cdr frames))
+              (tag (car fr)))
+         (cond
+           ((eq tag 'map)
+            (let* ((k (nth 1 fr)) (rks (nth 2 fr)) (orig (nth 3 fr)) (acc1 (put (nth 4 fr) k cur)))
+              (if (null rks)
+                (clip-walk-step 'up acc1 rest-fr coef use-wgs wgs cache)
+                (clip-walk-step 'down (get orig (car rks))
+                                (cons (list 'map (car rks) (cdr rks) orig acc1) rest-fr)
+                                coef use-wgs wgs cache))))
+           ((eq tag 'vec)
+            (let* ((i (nth 1 fr)) (n (nth 2 fr)) (orig (nth 3 fr)) (acc1 (cons cur (nth 4 fr))))
+              (if (fx>= i n)
+                (clip-walk-step 'up (apply vec (reverse acc1)) rest-fr coef use-wgs wgs cache)
+                (clip-walk-step 'down (at orig i)
+                                (cons (list 'vec (fx+ i 1) n orig acc1) rest-fr)
+                                coef use-wgs wgs cache))))
+           ((eq tag 'list)
+            (let* ((rxs (nth 1 fr)) (acc1 (cons cur (nth 2 fr))))
+              (if (null rxs)
+                (clip-walk-step 'up (reverse acc1) rest-fr coef use-wgs wgs cache)
+                (clip-walk-step 'down (car rxs) (cons (list 'list (cdr rxs) acc1) rest-fr) coef use-wgs wgs cache))))
+           ((eq tag 'pair-l)
+            (clip-walk-step 'down (nth 1 fr) (cons (list 'pair-r cur) rest-fr) coef use-wgs wgs cache))
+           (t (clip-walk-step 'up (cons (nth 1 fr) cur) rest-fr coef use-wgs wgs cache)))))))
 
   ;; Path-free PyTree walker multiplying widened gradients by cached shape-expanded coef before narrowing.
   (def- clip-walk ((x any) (coef ten/Tensor) (use-wgs bool) (wgs (list ten/Tensor)) (cache any)) -> ClipWalkRes
-    (cond
-      ((ten/tensor-p x)
-       (let* ((wg (if use-wgs (car wgs) (wide-grad x)))
-              (wgs1 (if use-wgs (cdr wgs) wgs))
-              (sh (ten/tensor-shape x))
-              (cr (get-expanded-scalar coef sh cache))
-              ;; Keep empty views in the graph too; the output must not alias a donated leaf.
-              (scaled (bin-op 'mul 'f64 sh wg (car cr))))
-         (make-clipwalkres (cast-if-needed scaled (ten/tensor-dtype x)) wgs1 (cdr cr))))
-      ((null x) (make-clipwalkres nil wgs cache))
-      ((mapp x)
-       (let (((acc (!map any any)) (make-map)))
-         (clip-map-loop (clip-map-keys x) x coef use-wgs wgs cache acc)))
-      ((vecp x) (clip-vec-loop x 0 (len x) coef use-wgs wgs cache nil))
-      ((pairp x)
-       (if (proper-list-p x)
-         (clip-list-loop x coef use-wgs wgs cache nil)
-         (let* ((r1 (clip-walk (car x) coef use-wgs wgs cache))
-                (r2 (clip-walk (cdr x) coef use-wgs (clipwalkres-wgs r1) (clipwalkres-cache r1))))
-           (make-clipwalkres (cons (clipwalkres-tree r1) (clipwalkres-tree r2))
-                             (clipwalkres-wgs r2) (clipwalkres-cache r2)))))
-      (t (make-clipwalkres x wgs cache))))
+    (clip-walk-step 'down x nil coef use-wgs wgs cache))
 
   ;; Computes the f64 clip coefficient and scales every gradient leaf before narrowing back to its dtype.
   (def- scale-grad-tree-core ((grads any) (total-norm ten/Tensor) (max-norm f64)
