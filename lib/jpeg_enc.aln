@@ -1485,7 +1485,8 @@
                     (encode-fast-rows-r5! cfg (fx+ my rdone) mrows mode etab htab hu8 strip o2))
                    (t
                     (let* ((my1 (fx+ my rdone))
-                           ((s1 !u8-vec) (prep-gray-strip! cfg (fxshl my1 3) 0 strip))
+                           ((sb0 !u8-vec) (if (fx= (u8-vec-len strip) 0) (make-strip-buf (enccfg-sub cfg) pw) strip))
+                           ((s1 !u8-vec) (prep-gray-strip! cfg (fxshl my1 3) 0 sb0))
                            ((o3 !u8-vec) (encode-row-fallback! cfg s1 my1 done htab hu8 o2)))
                       (encode-fast-rows-r5! cfg (fx+ my1 1) mrows mode etab htab hu8 s1 o3))))))
               (rgb-zc
@@ -1502,13 +1503,15 @@
                     (encode-fast-rows-r5! cfg (fx+ my rdone) mrows mode etab htab hu8 strip o2))
                    (t
                     (let* ((my1 (fx+ my rdone))
-                           ((s1 !u8-vec) (prep-y420-strip! cfg (fxshl my1 4) 0 strip))
+                           ((sb0 !u8-vec) (if (fx= (u8-vec-len strip) 0) (make-strip-buf (enccfg-sub cfg) pw) strip))
+                           ((s1 !u8-vec) (prep-y420-strip! cfg (fxshl my1 4) 0 sb0))
                            ((o3 !u8-vec) (encode-row-fallback! cfg s1 my1 done htab hu8 o2)))
                       (encode-fast-rows-r5! cfg (fx+ my1 1) mrows mode etab htab hu8 s1 o3))))))
               (t
-               (let* (((s1 !u8-vec) (if (fx= mode 0)
-                                      (prep-gray-strip! cfg y0 0 strip)
-                                      (prep-y420-strip! cfg y0 0 strip)))
+               (let* (((sb0 !u8-vec) (if (fx= (u8-vec-len strip) 0) (make-strip-buf (enccfg-sub cfg) pw) strip))
+                      ((s1 !u8-vec) (if (fx= mode 0)
+                                      (prep-gray-strip! cfg y0 0 sb0)
+                                      (prep-y420-strip! cfg y0 0 sb0)))
                       (full-row (and (or (fx= mode 0) (fx< (fx+ y0 8) (enccfg-h cfg)))
                                      (fx>= (fx- (u8-vec-u32-at o1 4) (u8-vec-u32-at o1 0)) 3072))))
                  (if full-row
@@ -1542,7 +1545,7 @@
               (mrows (enccfg-mcu-rows cfg))
               (tot (fx* (enccfg-mcu-cols cfg) mrows))
               (mode (if (eq (enccfg-sub cfg) 'gray) 0 1))
-              ((strip0 !u8-vec) (make-strip-buf (enccfg-sub cfg) (enccfg-pad-w cfg)))
+              ((strip0 !u8-vec) (u8-vec-make 0 0))
               ((o0 !u8-vec) (put-marker! (make-out-buf init-cap max-out 0 tot) 216))
               ((o1 !u8-vec) (emit-dqt! (emit-app0! o0) 0 (enccfg-q0 cfg)))
               ((o2 !u8-vec) (if (fx= mode 1) (emit-dqt! o1 1 (enccfg-q1 cfg)) o1))
