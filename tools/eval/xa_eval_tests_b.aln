@@ -2050,11 +2050,39 @@
              (_cl (sys-exec (list "/bin/rm" "-rf" "--" td) "")))
         (and (fx= rc-fifo 1) (fx= rc-loop 1) (fx= rc-f64 0))))))
 
+;; Verifies shadowed/redefined fxshl/fxshr keep BigInt literal args unmasked and u64* errors stay caught by xae-try-run.
+(def- xae-parity-shift-shadow-and-u64 () -> bool (!io !fs !net !exec !actors !jit !try)
+  (and
+    (xae-assert-run "fxshl-unshadowed-bigint-lit" "(fxshl 1 1152921504606846976)" 1 (xae-make-env))
+    (xae-assert-run "fxshl-shadowed-let-bigint-lit"
+      "(let ((fxshl (lambda (a b) b))) (fxshl 1 1152921504606846976))"
+      1152921504606846976 (xae-make-env))
+    (xae-assert-run "fxshr-shadowed-let-bigint-lit"
+      "(let ((fxshr (lambda (a b) b))) (fxshr 1 1152921504606846976))"
+      1152921504606846976 (xae-make-env))
+    (xae-assert-run "fxshl-shadowed-match-bigint-lit"
+      "(match (lambda (a b) b) (fxshl (fxshl 1 1152921504606846976)))"
+      1152921504606846976 (xae-make-env))
+    (xae-assert-run "fxshr-shadowed-param-bigint-lit"
+      "(def f (fxshr) (fxshr 1 1152921504606846976)) (f (lambda (a b) b))"
+      1152921504606846976 (xae-make-env))
+    (xae-assert-run "fxshl-redef-global-bigint-lit"
+      "(def fxshl (a b) b) (fxshl 1 1152921504606846976)"
+      1152921504606846976 (xae-make-env))
+    (xae-assert-err-msg "u64-div-zero-caught" "(u64-div 1 0)" "Division by zero" (xae-make-env))
+    (xae-assert-err-msg "u64-rem-zero-caught" "(u64-rem 1 0)" "Division by zero" (xae-make-env))
+    (xae-assert-err-msg "u64-bad-arg-caught" "(u64 \"x\")" "Expected integer" (xae-make-env))
+    (xae-assert-err-msg "u64-add-bad-arg-caught" "(u64+ 1 \"x\")" "Expected integer" (xae-make-env))
+    (xae-assert-err-msg "u64-cmp-bad-arg-caught" "(u64< 1 \"x\")" "Expected integer" (xae-make-env))
+    (xae-assert-err-msg "bytes-sha256-slice-arity-caught" "(bytes-sha256-slice 1)"
+      "bytes-sha256-slice expects 4 arguments" (xae-make-env))))
+
 ;; Verifies T7 typing & effect parity: (? T), (tuple ...), (future T)/future, (values ...), (fn ... [eff]), effect-poly defs,
 ;; typed lambda/bind, plus the Wave-T9A and Wave-T9B surface types layered on top.
 (def xae-parity-t7-types () (!io !fs !net !exec !actors !jit !try)
   (and
     (xae-parity-cli-eval-file-hardening)
+    (xae-parity-shift-shadow-and-u64)
     (xae-parity-t7-types-nullable-tuple-future)
     (xae-parity-t7-types-effects)
     (xae-parity-t7-types-typed-binders)

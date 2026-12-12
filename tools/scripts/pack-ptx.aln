@@ -568,22 +568,32 @@
                    (put acc k v)
                    acc)))))
 
+;; Reads a regular file safely, failing closed on FIFOs, directories, or stat/read errors.
+(def- read-reg-file ((path str)) -> str (!fs-ro !try)
+  (if (not (reg-file-p path))
+    (error (cat "not a regular file: " path))
+    (let ((r (xa-try (lambda () (read-file path)))))
+      (if (and (vecp r) (eq (at r 0) 'ok))
+        (at r 1)
+        (error (cat "cannot read " path))))))
+
 ;; Runs the use scan over every runtime source file.
-(def- scan-all-uses ((src str) (names (list str)) (cand any) (bad any)) -> any (!fs-ro)
+(def- scan-all-uses ((src str) (names (list str)) (cand any) (bad any)) -> any (!fs-ro !try)
   (if (null names) bad
     (scan-all-uses src (cdr names) cand
                    (if (runtime-file-p (car names))
-                     (scan-uses (read-file (sh/path-join src (car names))) (car names) 0 cand bad)
+                     (scan-uses (read-reg-file (sh/path-join src (car names))) (car names) 0 cand bad)
                      bad))))
 
 ;; Plans the packing: returns (packed skipped) where packed is a list of (name file orig-bytes blob start end) and
 ;; skipped a list of (name reason).
 (def- plan ((src str) (cand any) (ks (list any)) (bad any) (prop i64) (texts any) (pk (list any)) (sk (list any)))
-  -> (list any) (!fs-ro)
+  -> (list any) (!fs-ro !try)
   (if (null ks) (list (reverse pk) (reverse sk))
     (let* ((nm (car ks)) (v (get cand nm)) (file (car v)) (bytes (cdr v))
            (text (map-get-or texts file nil))
-           (txt (if (null text) (if (sh/file-p (sh/path-join src file)) (read-file (sh/path-join src file)) "") text))
+           (src-p (sh/path-join src file))
+           (txt (if (null text) (if (reg-file-p src-p) (read-reg-file src-p) "") text))
            (texts1 (put texts file txt)))
       (cond
         ((has bad nm) (plan src cand (cdr ks) bad prop texts1 pk (cons (list nm (get bad nm)) sk)))
@@ -604,17 +614,38 @@
            (e (list (nth 4 p) (fx+ (nth 5 p) 1) (blob-define (nth 0 p) (len (nth 2 p)) (len (nth 3 p)) (car offs)))))
       (edits-by-file (cdr pk) (cdr offs) (put acc f (ins-edit e (map-get-or acc f nil)))))))
 
-;; Writes path only when its content differs (keeps unchanged overlay files' mtimes).
-(def- write-if-changed ((path str) (text str)) -> bool (!fs !fs-ro)
-  (if (and (sh/file-p path) (equal (read-file path) text)) nil (progn (write-file path text) t)))
+;; Atomically writes text to path after refusing symlinks, FIFOs, directories, and stat errors.
+(def- write-checked ((path str) (text str)) -> bool (!fs !fs-ro !try)
+  (let ((lr (xa-try (lambda () (sys-lstat path)))))
+    (cond
+      ((not (and (vecp lr) (eq (at lr 0) 'ok)))
+       (error (cat "cannot stat output path: " path)))
+      ((let ((st (at lr 1))) (and (not (null st)) (not (fx= (fxand (nth 2 st) 61440) 32768))))
+       (error (cat "refusing symlink or non-regular output path: " path)))
+      ((not (sh/write-atomic path text 420))
+       (error (cat "failed to write output path: " path)))
+      (t t))))
+
+;; Writes path atomically only when its content differs (refusing symlinks/FIFOs; keeps unchanged overlay mtimes).
+(def- write-if-changed ((path str) (text str)) -> bool (!fs !fs-ro !try)
+  (let ((lr (xa-try (lambda () (sys-lstat path)))))
+    (cond
+      ((not (and (vecp lr) (eq (at lr 0) 'ok)))
+       (error (cat "cannot stat output path: " path)))
+      ((let ((st (at lr 1))) (and (not (null st)) (not (fx= (fxand (nth 2 st) 61440) 32768))))
+       (error (cat "refusing symlink or non-regular output path: " path)))
+      ((and (not (null (at lr 1))) (equal (sh/read-file-or path nil) text)) nil)
+      ((not (sh/write-atomic path text 420))
+       (error (cat "failed to write output path: " path)))
+      (t t))))
 
 ;; Writes the overlay copy of every source file.
-(def- write-overlay ((src str) (out str) (names (list str)) (edits any) (n i64)) -> i64 (!fs !fs-ro)
+(def- write-overlay ((src str) (out str) (names (list str)) (edits any) (n i64)) -> i64 (!fs !fs-ro !try)
   (if (null names) n
     (let ((nm (car names)))
       (if (not (overlay-file-p nm))
         (write-overlay src out (cdr names) edits n)
-        (let* ((text (read-file (sh/path-join src nm))) (es (map-get-or edits nm nil))
+        (let* ((text (read-reg-file (sh/path-join src nm))) (es (map-get-or edits nm nil))
                (new0 (if (null es) text (apply-edits text es 0 (strbuf-new (len text)))))
                (new (if (equal nm "alien_ml_rt.c") (cat "#include \"rt_ptxz_pool.h\"\n" new0) new0)))
           (write-if-changed (sh/path-join out nm) new)
@@ -651,13 +682,13 @@
 (def- skip-lines ((sk (list any)) (acc (list str))) -> (list str)
   (if (null sk) (reverse acc) (skip-lines (cdr sk) (cons (cat "skipped " (nth 0 (car sk)) " " (nth 1 (car sk))) acc))))
 
-;; Writes the round-trip corpus (NAME.ptx, NAME.ptxz, list.txt) into dir.
-(def- write-corpus ((dir str) (pk (list any)) (names (list str))) -> bool (!fs)
+;; Writes the round-trip corpus (NAME.ptx, NAME.ptxz, list.txt) safely into dir, refusing symlinks/FIFOs.
+(def- write-corpus ((dir str) (pk (list any)) (names (list str))) -> bool (!fs !fs-ro !try)
   (if (null pk)
-    (progn (write-file (sh/path-join dir "list.txt") (cat (string-join (reverse names) "\n") "\n")) t)
+    (write-checked (sh/path-join dir "list.txt") (cat (string-join (reverse names) "\n") "\n"))
     (let ((p (car pk)))
-      (write-file (sh/path-join dir (cat (nth 0 p) ".ptx")) (nth 2 p))
-      (write-file (sh/path-join dir (cat (nth 0 p) ".ptxz")) (nth 3 p))
+      (write-checked (sh/path-join dir (cat (nth 0 p) ".ptx")) (nth 2 p))
+      (write-checked (sh/path-join dir (cat (nth 0 p) ".ptxz")) (nth 3 p))
       (write-corpus dir (cdr pk) (cons (nth 0 p) names)))))
 
 ;; Ratio text a/b with two decimals.
