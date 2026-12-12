@@ -259131,20 +259131,36 @@ RH U2 ^ !RH0 xA8w
                 (let ((p5 (sub lbl 0 5)))
                   (or (equal p5 "xsym_") (equal p5 "xstr_") (equal p5 "xbig_")))))))
 
+;; True when instruction list `xs` publishes a multi-value return count to `[x28 + 216]`.
+(def- xa-be-a64-peep-has-mv-store-p (xs)
+  (cond
+    ((null xs) nil)
+    ((let ((ins (car xs)))
+       (and (pairp ins) (or (eq (car ins) 'str-x) (eq (car ins) 'stur-x))
+            (equal (nth 2 ins) 28) (equal (nth 3 ins) 216)))
+     t)
+    (t (xa-be-a64-peep-has-mv-store-p (cdr xs)))))
+
 ;; Match a mergeable epilogue prefix immediately before `term` from reversed prefix `rev-pref`:
 ;; returns `(list n has-clr key)` where `key` is `(cons term core-seq)` (`n >= 2` framed core insns ending in
-;; `ldp-post 29 30 31 2`, with optional preceding `(str-x 31 28 224)` tracked in `has-clr`), or an `adr-ldr-x 0` return tail.
-(def- xa-be-a64-peep-epi-match (term rev-pref)
+;; `ldp-post 29 30 31 2`, with optional preceding `(str-x 31 28 224)` tracked in `has-clr`, or split from MV-publish
+;; epilogues preceded by `(str-x r 28 224)` (`r != 31`) when `has-mv` is true so single-value returns never merge into
+;; multi-value `(ret)` epilogues).
+(def- xa-be-a64-peep-epi-match (term rev-pref has-mv)
   (cond
     ((and (pairp rev-pref) (equal (car rev-pref) '(ldp-post 29 30 31 2)))
      (let* ((tk (xa-be-a64-peep-epi-take rev-pref nil 0))
             (n (nth 0 tk))
             (core (nth 1 tk))
             (rem (nth 2 tk))
-            (has-clr (and (pairp rem) (equal (car rem) '(str-x 31 28 224)))))
-       (if (fx>= n 2)
-         (list n has-clr (cons term core))
-         nil)))
+            (has-clr (and (pairp rem) (equal (car rem) '(str-x 31 28 224))))
+            (is-mv-pub (and has-mv (pairp rem) (eq (car (car rem)) 'str-x)
+                            (equal (nth 2 (car rem)) 28) (equal (nth 3 (car rem)) 224)
+                            (not (equal (nth 1 (car rem)) 31)))))
+       (cond
+         ((fx< n 2) nil)
+         (is-mv-pub nil)
+         (t (list n has-clr (cons term core))))))
     ((and (eq (car term) 'ret) (pairp rev-pref) (equal (car rev-pref) '(str-x 31 28 224))
           (pairp (cdr rev-pref)) (eq (car (cadr rev-pref)) 'adr-ldr-x) (equal (nth 1 (cadr rev-pref)) 0)
           (xa-be-a64-peep-epi-const-lbl-p (nth 2 (cadr rev-pref))))
@@ -259155,27 +259171,27 @@ RH U2 ^ !RH0 xA8w
     (t nil)))
 
 ;; Scan `xs` to collect existing label names, per-core `(tot . clr)` occurrence counts, and deterministic key order.
-(def- xa-be-a64-peep-epi-scan (xs rev-pref lbls-m cnt-m order)
+(def- xa-be-a64-peep-epi-scan (xs rev-pref lbls-m cnt-m order has-mv)
   (if (null xs)
     (list lbls-m cnt-m (reverse order))
     (let* ((ins (car xs))
            (op (car ins)))
       (cond
         ((eq op 'lbl)
-         (xa-be-a64-peep-epi-scan (cdr xs) nil (put lbls-m (nth 1 ins) t) cnt-m order))
+         (xa-be-a64-peep-epi-scan (cdr xs) nil (put lbls-m (nth 1 ins) t) cnt-m order has-mv))
         ((xa-be-a64-peep-epi-term-p ins)
-         (let ((mt (xa-be-a64-peep-epi-match ins rev-pref)))
+         (let ((mt (xa-be-a64-peep-epi-match ins rev-pref has-mv)))
            (if (null mt)
-             (xa-be-a64-peep-epi-scan (cdr xs) nil lbls-m cnt-m order)
+             (xa-be-a64-peep-epi-scan (cdr xs) nil lbls-m cnt-m order has-mv)
              (let* ((has-clr (nth 1 mt))
                     (key (nth 2 mt))
                     (prev (get cnt-m key))
                     (tot (fx+ (if (null prev) 0 (car prev)) 1))
                     (clr (fx+ (if (null prev) 0 (cdr prev)) (if has-clr 1 0)))
                     (ord1 (if (null prev) (cons key order) order)))
-               (xa-be-a64-peep-epi-scan (cdr xs) nil lbls-m (put cnt-m key (cons tot clr)) ord1)))))
+               (xa-be-a64-peep-epi-scan (cdr xs) nil lbls-m (put cnt-m key (cons tot clr)) ord1 has-mv)))))
         (t
-         (xa-be-a64-peep-epi-scan (cdr xs) (cons ins rev-pref) lbls-m cnt-m order))))))
+         (xa-be-a64-peep-epi-scan (cdr xs) (cons ins rev-pref) lbls-m cnt-m order has-mv))))))
 
 ;; Pick a collision-free module-unique local `.Ltm_<fn>_<n>` label name absent from `lbls-m`.
 (def- xa-be-a64-peep-epi-fresh-lbl (pfx lbls-m idx)
@@ -259217,15 +259233,15 @@ RH U2 ^ !RH0 xA8w
 
 ;; Rewrite duplicate framed return/tail-call epilogues (including mixed `str xzr, [x28, #224]` + elided sites)
 ;; and `rt_val_t` return tails using pre-assigned `plan-m`.
-(def- xa-be-a64-peep-epi-rw (xs plan-m emitted-m acc chg)
+(def- xa-be-a64-peep-epi-rw (xs plan-m emitted-m acc chg has-mv)
   (if (null xs)
     (cons chg (reverse acc))
     (let ((ins (car xs)))
       (if (xa-be-a64-peep-epi-term-p ins)
-        (let* ((mt (xa-be-a64-peep-epi-match ins acc))
+        (let* ((mt (xa-be-a64-peep-epi-match ins acc has-mv))
                (plan (if (null mt) nil (get plan-m (nth 2 mt)))))
           (if (null plan)
-            (xa-be-a64-peep-epi-rw (cdr xs) plan-m emitted-m (cons ins acc) chg)
+            (xa-be-a64-peep-epi-rw (cdr xs) plan-m emitted-m (cons ins acc) chg has-mv)
             (let* ((n (nth 0 mt))
                    (has-clr (nth 1 mt))
                    (key (nth 2 mt))
@@ -259238,30 +259254,30 @@ RH U2 ^ !RH0 xA8w
               (cond
                 ((eq pk 'clr-only)
                  (if done
-                   (xa-be-a64-peep-epi-rw (cdr xs) plan-m emitted-m (cons (list 'b l0) base-clr) t)
+                   (xa-be-a64-peep-epi-rw (cdr xs) plan-m emitted-m (cons (list 'b l0) base-clr) t has-mv)
                    (let ((acc1 (cons ins (xa-rev-prepend seq (cons '(str-x 31 28 224) (cons (list 'lbl l0) base-clr))))))
-                     (xa-be-a64-peep-epi-rw (cdr xs) plan-m (put emitted-m key t) acc1 t))))
+                     (xa-be-a64-peep-epi-rw (cdr xs) plan-m (put emitted-m key t) acc1 t has-mv))))
                 ((eq pk 'core-only)
                  (if done
-                   (xa-be-a64-peep-epi-rw (cdr xs) plan-m emitted-m (cons (list 'b l0) base-core) t)
+                   (xa-be-a64-peep-epi-rw (cdr xs) plan-m emitted-m (cons (list 'b l0) base-core) t has-mv)
                    (let ((acc1 (cons ins (xa-rev-prepend seq (cons (list 'lbl l0) base-core)))))
-                     (xa-be-a64-peep-epi-rw (cdr xs) plan-m (put emitted-m key t) acc1 t))))
+                     (xa-be-a64-peep-epi-rw (cdr xs) plan-m (put emitted-m key t) acc1 t has-mv))))
                 ((eq pk 'one-clr)
                  (if has-clr
                    (let ((acc1 (cons ins (xa-rev-prepend seq (cons (list 'lbl l0) base-core)))))
-                     (xa-be-a64-peep-epi-rw (cdr xs) plan-m emitted-m acc1 t))
-                   (xa-be-a64-peep-epi-rw (cdr xs) plan-m emitted-m (cons (list 'b l0) base-core) t)))
+                     (xa-be-a64-peep-epi-rw (cdr xs) plan-m emitted-m acc1 t has-mv))
+                   (xa-be-a64-peep-epi-rw (cdr xs) plan-m emitted-m (cons (list 'b l0) base-core) t has-mv)))
                 (t
                  (let ((l1 (nth 2 plan)))
                    (cond
                      ((not has-clr)
-                      (xa-be-a64-peep-epi-rw (cdr xs) plan-m emitted-m (cons (list 'b l1) base-core) t))
+                      (xa-be-a64-peep-epi-rw (cdr xs) plan-m emitted-m (cons (list 'b l1) base-core) t has-mv))
                      (done
-                      (xa-be-a64-peep-epi-rw (cdr xs) plan-m emitted-m (cons (list 'b l0) base-clr) t))
+                      (xa-be-a64-peep-epi-rw (cdr xs) plan-m emitted-m (cons (list 'b l0) base-clr) t has-mv))
                      (t
                       (let ((acc1 (cons ins (xa-rev-prepend seq (cons (list 'lbl l1) (cons '(str-x 31 28 224) (cons (list 'lbl l0) base-clr)))))))
-                        (xa-be-a64-peep-epi-rw (cdr xs) plan-m (put emitted-m key t) acc1 t))))))))))
-        (xa-be-a64-peep-epi-rw (cdr xs) plan-m emitted-m (cons ins acc) chg)))))
+                        (xa-be-a64-peep-epi-rw (cdr xs) plan-m (put emitted-m key t) acc1 t has-mv))))))))))
+        (xa-be-a64-peep-epi-rw (cdr xs) plan-m emitted-m (cons ins acc) chg has-mv)))))
 
 ;; Tail-merge identical framed return/tail-call epilogues (suffix-aware across `str xzr, [x28, #224]`) and `rt_val_t`
 ;; return tails inside functions, then thread jump stubs and strip orphaned unreachable `(lbl L) (b .Ltm_...)` stubs.
@@ -259269,7 +259285,8 @@ RH U2 ^ !RH0 xA8w
   (if (or (not (and (pairp xs) (eq (car (car xs)) 'lbl) (stringp (cadr (car xs)))))
           (xa-be-a64-str-pfx-p (cadr (car xs)) "__xat_"))
     xs
-    (let* ((sc (xa-be-a64-peep-epi-scan xs nil (map) (map) nil))
+    (let* ((has-mv (xa-be-a64-peep-has-mv-store-p xs))
+           (sc (xa-be-a64-peep-epi-scan xs nil (map) (map) nil has-mv))
            (lbls-m (nth 0 sc))
            (cnt-m (nth 1 sc))
            (order (nth 2 sc)))
@@ -259279,7 +259296,7 @@ RH U2 ^ !RH0 xA8w
                (plan-m (xa-be-a64-peep-epi-plan order cnt-m pfx lbls-m 0 (map))))
           (if (fx= (map-len plan-m) 0)
             xs
-            (let ((rw (xa-be-a64-peep-epi-rw xs plan-m (map) nil nil)))
+            (let ((rw (xa-be-a64-peep-epi-rw xs plan-m (map) nil nil has-mv)))
               (if (car rw)
                 (xa-be-a64-peep-strip-dead-blks (xa-be-a64-peep-thread-jmps (cdr rw)))
                 xs))))))))
@@ -261924,6 +261941,14 @@ RH U2 ^ !RH0 xA8w
      (xa-be-a64-peep-run-r6 r1 cfg safe-slot-min fpd-env fpd1 copy-m and-m slot-m qslot-m ext-m kt nil mvclr-p edge-m (cons ins acc)))
     (else (xa-be-a64-peep-run-r6-g6 cfg safe-slot-min fpd-env copy-m and-m ext-m kt cmp-sig mvclr-p edge-m acc ins r1 op slot-m qslot-m fpd1))))
 
+;; True when `(bl "rt_alloc_clo")` follows within `k` straight-line setup instructions (before any label, branch, or other call).
+(def- xa-be-a64-peep-near-alloc-clo-p (xs k)
+  (cond
+    ((or (null xs) (fx<= k 0)) nil)
+    ((equal (car xs) '(bl "rt_alloc_clo")) t)
+    ((member (car (car xs)) '(lbl b bcond cbz cbnz tbz tbnz bl blr br ret brk)) nil)
+    (t (xa-be-a64-peep-near-alloc-clo-p (cdr xs) (fx- k 1)))))
+
 ;; Dispatch group 6 of `xa-be-a64-peep-run-r6` covering the `bcond-far cbz-far cbnz-far tbz-far tb...` through `add-r add-r-lsl` arms, split out to
 ;; respect the function size cap; unmatched keys fall through to `xa-be-a64-peep-run-r6-g7`.
 (def- xa-be-a64-peep-run-r6-g6 (cfg safe-slot-min fpd-env copy-m and-m ext-m kt cmp-sig mvclr-p edge-m acc ins r1 op slot-m qslot-m fpd1)
@@ -262012,6 +262037,7 @@ RH U2 ^ !RH0 xA8w
                  (sig (if (and (fx< d 31) (not (fx= d 29))) (list -1 op imm hw) nil))
                  (cur (if (or (null sig) (null and-m)) nil (xa-be-a64-peep-al-get d and-m))))
             (if (and (not (and (eq op 'movz) (fx= d 0) (pairp r1) (equal (car r1) '(bl "rt_alloc"))))
+                     (not (and (eq op 'movz) (or (fx= d 1) (fx= d 2)) (xa-be-a64-peep-near-alloc-clo-p r1 4)))
                      (or (and (not (null sig)) (equal cur sig))
                          (and (not has-movk) (not (null cval)) (numberp cur-c) (fx= cur-c cval))))
               (xa-be-a64-peep-run-r6 r1 cfg safe-slot-min fpd-env fpd1 copy-m and-m slot-m qslot-m ext-m kt cmp-sig mvclr-p edge-m acc)
@@ -286102,12 +286128,12 @@ RH U2 ^ !RH0 xA8w
     ((and (eq (car (at v s)) 'csel) (equal (nth 2 (at v s)) k)) s)
     (t (xa-be-a64-ev-recv-csel v (fx+ s 1) e k))))
 
-;; `(def ...)` texts on `acc` of the results `dsts` (positions from `i`) of a multi-result AIR call whose hot machine
-;; call is `hc` = `(j . path)` in the hot run `h`: the receive `csel` selecting its ABI register (xa-be-a64-ev-recv-csel),
-;; else the last write of the result's RA register (its ABI result register
-;; when it has none, a spilled result) after the call in the run (a receive `csel`, a capture move), else the first
-;; write of its ABI result register after the call (the receive `csel` of the count check), else the call itself for an
-;; ABI result register (`x<g>` / `d<f>`, the GPR and FP result counts so far).
+;; True when `ins` is a multi-value receive `csel` selecting a different ABI result register (`rn != k`).
+(def- xa-be-a64-ev-other-mv-csel-p (ins k)
+  (and (pairp ins) (eq (car ins) 'csel) (equal (nth 3 ins) 16) (equal (nth 4 ins) "gt") (not (equal (nth 2 ins) k))))
+
+;; Emit `(def ...)` anchors for multi-result AIR call `dsts` from hot machine call `hc`: prefers the result's own
+;; receive `csel`, then its last/first write (excluding another result's receive `csel`), else the call itself.
 (def xa-be-a64-ev-mv-defs (h v dsts hc bind i g f acc claimed)
   (if (or (null dsts) (fx< (car hc) 0))
     (cons acc claimed)
@@ -286118,10 +286144,11 @@ RH U2 ^ !RH0 xA8w
            (abi (cat (if fp-p "d" "x") (str k)))
            (rloc (xa-be-a64-ev-ra-reg bind (xa-air-v-dst-name d)))
            (rl (if (equal rloc "") (if (fx< k 8) abi "") rloc))
-           ;; the multi-value receive: the `csel` of the count check selecting the ABI register (or nil) defines it
            (jc (if (or fp-p (fx>= k 8)) -1 (xa-be-a64-ev-recv-csel v (fx+ cj 1) (nth 2 h) k)))
-           (j1 (cond ((fx>= jc 0) jc) ((equal rl "") -1) (t (xa-be-a64-ev-last-def v (fx+ cj 1) (nth 2 h) rl))))
-           (j (if (or (fx>= j1 0) (fx>= k 8)) j1 (xa-be-a64-ev-first-def v (fx+ cj 1) (nth 2 h) abi)))
+           (j1a (cond ((fx>= jc 0) jc) ((equal rl "") -1) (t (xa-be-a64-ev-last-def v (fx+ cj 1) (nth 2 h) rl))))
+           (j1 (if (and (fx< jc 0) (fx>= j1a 0) (xa-be-a64-ev-other-mv-csel-p (at v j1a) k)) -1 j1a))
+           (ja (if (or (fx>= j1 0) (fx>= k 8)) j1 (xa-be-a64-ev-first-def v (fx+ cj 1) (nth 2 h) abi)))
+           (j (if (and (fx< jc 0) (fx>= ja 0) (xa-be-a64-ev-other-mv-csel-p (at v ja) k)) -1 ja))
            (rl (cond ((fx>= jc 0) (cat "x" (str (nth 1 (at v jc))))) ((fx= j j1) rl) (t abi)))
            (txt (cond
                   ((fx>= j 0) (xa-cat4 (str j) (cat " " (str i)) ")) " (xa-ir-sexp-esc rl)))
