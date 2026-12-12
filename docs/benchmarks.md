@@ -1534,11 +1534,11 @@ Measured across 5 interleaved rounds on a 192-vCPU AMD EPYC Genoa host (200-card
 </p>
 
 - **Native Unboxed 64-Bit Wrapping `u64` ALU (`-O2 --verify-ir` vs GCC 15.2.1 / Clang 23.1.3 `-O3 -march=x86-64-v3`, 11 interleaved pinned-core trials on AMD EPYC Genoa, exact checksum parity; [`results.json`](../bench/u64/results.json), [Design](ALIEN-U64-DESIGN.md)):**
-  - `SplitMix64` (100M iters): **#1** at **51.01 ms** (**40.59x** vs pre-`u64`, **1.28x** faster than GCC `65.40 ms` and **1.13x** faster than Clang `57.88 ms`).
-  - Two-accumulator `pair` loop (20M iters): **#1** at **2.21 ms** (**1.54x** faster than GCC `3.41 ms` and **1.09x** faster than Clang `2.42 ms`).
-  - `128-bit mul-accumulate` (100M iters): **#1** at **69.37 ms** (**22.17x** vs pre-`u64`, **1.19x** faster than GCC `82.79 ms` and **1.04x** faster than Clang `71.87 ms`).
-  - `TwangMix64` (100M iters): **#1** at **485.07 ms** (**3.54x** vs pre-`u64`, **1.21x** faster than GCC `588.24 ms` and **1.14x** faster than Clang `553.67 ms`).
-  - `xxHash64` (64 MiB): pure-Alien **5.92 ms** (**29.96x** vs pre-`u64`) and built-in `bytes-xxh64` (**5.91 ms**) match GCC (`5.91 ms`) and Clang (`5.91 ms`); `MurmurHash64A` (`12.19 ms`, **16.44x** vs pre-`u64`; GCC `11.70 ms`, Clang `11.71 ms`, `1.04x`) is Active WIP.
+  - `SplitMix64` (100M iters): **#1** at **51.76 ms** (**41.48x** vs pre-`u64`, **1.28x** faster than GCC `66.00 ms` and **1.13x** faster than Clang `58.42 ms`).
+  - Two-accumulator `pair` loop (20M iters): **#1** at **2.21 ms** (**1.55x** faster than GCC `3.42 ms` and **1.10x** faster than Clang `2.42 ms`).
+  - `TwangMix64` (100M iters): **#1** at **484.15 ms** (**3.72x** vs pre-`u64`, **1.21x** faster than GCC `587.87 ms` and **1.15x** faster than Clang `554.80 ms`).
+  - `128-bit mul-accumulate` (100M iters): **77.72 ms** (**20.85x** vs pre-`u64`, **1.06x** faster than GCC `82.50 ms`; Active WIP vs Clang `71.63 ms`, `1.085x`).
+  - `xxHash64` (64 MiB): built-in `bytes-xxh64` (**5.90 ms**) matches GCC (`5.90 ms`) and Clang (`5.89 ms`) while pure-Alien runs **5.99 ms** (**29.71x** vs pre-`u64`, within `1.6%`); `MurmurHash64A` runs **11.95 ms** (**17.24x** vs pre-`u64`, within `1.9%-2.2%` of GCC `11.69 ms` and Clang `11.73 ms`).
 
 Interleaved harnesses compare two compiler builds, or Alien against other languages, on focused workloads; each benchmark prints a checksum, digest prefix or certified answer so the results can be compared:
 
@@ -1587,7 +1587,7 @@ make bench                                                             # Workloa
 ./bench/acr/conc_bench/run_conc_bench.sh                               # 6-language ACR concurrency suite (writes bench/acr/conc_bench/results.json + updates charts/docs)
 ./bench/ml/run_bench.aln --threads 8 --iters 20 --warmup 5 --out-json bench/ml/results.json --with-infer # Alien-ML CPU + quantized inference (matched 8-thread CPU run; updates docs if path resolves to <repo>/bench/ml/results.json)
 make verify                                                            # Workload 5 Lean 4 proofs (writes verif_results.json + updates charts/docs)
-make update-bench-docs                                                 # Regenerate all 228 managed outputs (12 combined SVGs + 212 responsive Light/Dark SVGs + 4 Markdown docs)
+make update-bench-docs                                                 # Regenerate all 230 managed outputs (12 combined SVGs + 214 responsive Light/Dark SVGs + 4 Markdown docs)
 ```
 
 Check whether committed charts and tables match the latest JSON data (pure Alien, zero Python):
