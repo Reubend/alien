@@ -217,10 +217,11 @@
                       ((member pty '("i64" "i32" "i16" "i8" "b1")) n)
                       (t nil)))
                 (tp (xav-a64-csp-root al (car (car ps)) 16))
-                (sl (get-or (at ax 6) (car (car ps)) -1)))
+                (sl (get-or (at ax 6) (car (car ps)) -1))
+                (a0 (if (and uniq (fixnump kw)) (cons (cons (cons 'k kw) (cons 'w tp)) acc) acc)))
            (if (and (not (fx= sl -1)) (fixnump kw))
-             (cons (cons sl (cons (cons 'k kw) (cons 'v tp))) acc)
-             acc)))
+             (cons (cons sl (cons (cons 'k kw) (cons 'v tp))) a0)
+             a0)))
         (t acc))
       ax
       uniq)))
@@ -1353,7 +1354,7 @@
          (nb (vec-len (at cfg 0)))
          (facts (map-fold (lambda ((m map) (j i64) r) -> map (put m j (xav-a64-csp-call-fact af r))) (map) cm))
          (eqv (xav-a64-csp-eqv af al))
-         (gcs (xav-a64-csp-gc-names eqv af))
+         (gcs (xav-a64-csp-gc-names eqv af (at prep 7)))
          (cdm0 (xav-a64-csp-canon-defs (if (has dm -2) (del dm -2) dm) eqv))
          (cdm (if (vecp af) (xav-a64-csp-dup-val-defs af v ov eqv cdm0 0 n) cdm0))
          (cx0 (vec cdm facts (if (vecp af) (at af 3) nil) nn (map)
@@ -1405,11 +1406,19 @@
          (s0 (if (null b) nil (at ins b))))
     (if (null s0) nil (xav-a64-csp-run-blk v (at (at cfg 0) b) j s0 cx ax bstart (at (at cfg 0) b)))))
 
+;; Mark `call`/`call.u`/`call.rt` destination lanes `dsts[i]` whose lane `i < 8` is proven fixnum in `air-fix` / `rt-fix` as `tag0`.
+(def- xav-a64-csp-call-tag0 ((eqv map) (dsts list) (i i64) (cm i64) (m map)) -> map
+  (if (or (not (pairp dsts)) (fx>= i 8) (fx= cm 0))
+    m
+    (let* ((d (car dsts))
+           (hit (and (pairp d) (stringp (car d)) (equal (cdr d) "val") (not (fx= (fxand cm (xav-bit i)) 0)))))
+      (xav-a64-csp-call-tag0 eqv (cdr dsts) (fx+ i 1) cm
+        (if hit (put m (xav-a64-csp-root eqv (car d) 16) 'tag0) m)))))
+
 ;; GC-safe value names of xav-a64-csp-gc-safe-p: the `val` identity-class roots (xav-a64-csp-val-roots), every `b1`
 ;; value (0, or 1: a tag-1 word into page 0, outside every heap; mapped to `b1`) and the root of every class holding an
-;; `l.fix.word` of a tag-0 word or a value declared a fixnum (xav-a64-csp-fix-names): no heap pointer, mapped to `b1`
-;; too (xav-a64-csp-fxk-p).
-(def- xav-a64-csp-gc-names ((eqv map) af) -> map
+;; `l.fix.word` of a tag-0 word, a verified-GFP fixnum call result (`air-fix`), or a declared fixnum (xav-a64-csp-fix-names).
+(def- xav-a64-csp-gc-names ((eqv map) af (air-fix map)) -> map
   (if (vecp af)
     (xav-a64-csp-tag0-prop af eqv
       (xav-a64-csp-entry-fix-names af eqv 0 16
@@ -1417,11 +1426,18 @@
           (lambda ((m map) b) -> map
             (xav-list-fold
               (lambda ((m2 map) (pi list)) -> map
-                (if (and (pairp (nth 0 pi)) (pairp (car (nth 0 pi)))
-                         (or (and (equal (nth 1 pi) "l.fix.word") (xav-air-clauses-has-attr-p (nth 3 pi) "tag0"))
-                             (xav-a64-csp-air-tag0-p pi)))
-                  (put m2 (xav-a64-csp-root eqv (car (car (nth 0 pi))) 16) 'tag0)
-                  m2))
+                (let ((op (nth 1 pi)) (dsts (nth 0 pi)))
+                  (cond
+                    ((and (pairp dsts) (pairp (car dsts))
+                          (or (and (equal op "l.fix.word") (xav-air-clauses-has-attr-p (nth 3 pi) "tag0"))
+                              (xav-a64-csp-air-tag0-p pi)))
+                     (put m2 (xav-a64-csp-root eqv (car (car dsts)) 16) 'tag0))
+                    ((and (pairp dsts) (member op '("call" "call.u")))
+                     (let ((cm (get-or air-fix (xav-a64-csp-callee (nth 2 pi)) 0)))
+                       (if (fx> cm 0) (xav-a64-csp-call-tag0 eqv dsts 0 cm m2) m2)))
+                    ((and (pairp dsts) (equal op "call.rt") (xav-a64-gc-rt-fix-ret-p (xav-a64-csp-callee (nth 2 pi))))
+                     (xav-a64-csp-call-tag0 eqv dsts 0 1 m2))
+                    (t m2))))
               m (at b 3)))
           (map-fold (lambda ((m map) (nm str) x) -> map (put m (xav-a64-csp-root eqv nm 16) 'tag0))
             (map-fold (lambda ((m map) (nm str) ty) -> map (if (equal ty "b1") (put m nm 'b1) m)) (xav-a64-csp-val-roots eqv (at af 3)) (at af 3))

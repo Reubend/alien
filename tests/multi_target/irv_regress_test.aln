@@ -1001,8 +1001,36 @@
                    "    (print (str (cdr r))) (print (if (valid-nonce \"A\") \"t\" \"f\")) 0))\n")))
          (r4 (sh/exec-cmd (list "./build/alien-ir-verify" "--arch" "aarch64" "--file" p2) ""))
          (c2 (irvr-check "R672 AArch64 -O1/-O2 IR-verify on l.val.bits-across-safepoint + shrink-wrap valid-nonce"
-                         (fx= (at r4 0) 0))))
-    (and c1 c2)))
+                         (fx= (at r4 0) 0)))
+         (p3 (cat tmp "/r703_a64_o2.aln"))
+         (_ (write-file p3
+              (cat "(def- rd-pair ((s str) (p i64) (e i64) (acc i64)) -> (values i64 i64)\n"
+                   "  (if (or (>= p e) (> acc 100000)) (values -1 0)\n"
+                   "    (let ((b (byte s p)))\n"
+                   "      (if (< b 128) (values (+ p 1) (+ acc b)) (rd-pair s (+ p 1) e (+ acc (- b 128)))))))\n"
+                   "(def- use-pair ((s str) (e i64)) -> any\n"
+                   "  (bind (np n) (rd-pair s 0 e 0)\n"
+                   "    (if (< np 0) nil\n"
+                   "      (let ((sb (strbuf-new (+ n 16))))\n"
+                   "        (if (= (len (strbuf-to-str sb)) n) (cons s n) nil)))))\n"
+                   "(def- parse-loop ((body str) (off i64) (end i64) (acc (list str))) -> (list str)\n"
+                   "  (if (= off end) (reverse acc)\n"
+                   "    (if (>= off end) nil\n"
+                   "      (let ((n (byte body off)))\n"
+                   "        (if (< n 1) nil\n"
+                   "          (let ((nx (+ (+ off 1) n)))\n"
+                   "            (if (> nx end) nil\n"
+                   "              (parse-loop body nx end (cons (sub body (+ off 1) nx) acc)))))))))\n"
+                   "(def- bm0-vec ((n i64)) -> i64-vec\n"
+                   "  (let ((v (i64-vec-make 8 0)))\n"
+                   "    (i64-vec-set v 7 (+ (fxshl 1 32) 1))))\n"
+                   "(def main () -> i64 (!io)\n"
+                   "  (let ((v (bm0-vec 8)) (xs (parse-loop \"ab\" 0 2 nil)))\n"
+                   "    (print (str (i64-vec-ref v 7))) (print (str (len xs))) (print (if (null (use-pair \"A\" 1)) \"n\" \"y\")) 0))\n")))
+         (r5 (sh/exec-cmd (list "./build/alien-ir-verify" "--arch" "aarch64" "--file" p3) ""))
+         (c3 (irvr-check "R703 AArch64 -O1/-O2 IR-verify on orr-bm0, raw-mv fixnum x23, and join-lbl shrink-wrap loop"
+                         (fx= (at r5 0) 0))))
+    (and c1 c2 c3)))
 
 ;; Runs every lane; exit status 0 when all pass.
 (def xa-cli-main () -> i64 (!io !fs !fs-ro !exec !try)
