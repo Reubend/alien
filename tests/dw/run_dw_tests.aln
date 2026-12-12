@@ -33,6 +33,7 @@
 (import dw.aql_exec_vec)
 (import dw.aql_exec_ext)
 (import dw.aql_exec_fast :as fast)
+(import dw.aql_exec_fused_join :as fj)
 (import dw.aql_exec_util :as au)
 (import dw.aql_exec_par)
 (import dw.aql_session)
@@ -5334,11 +5335,72 @@
          (bomb-ok (null (dw.parquet_footer_fast/dw-pq-fast-inflate-plain-page (dw.schema/DwI32) bomb-raw bomb-ch 4194304))))
     (and q3-ok qdg-ok mlb-ok q4-ok q9-ok bomb-ok)))
 
+;; Build n 2-row Q1 chunks for O(1)-stack D2Q1 Wasm32 --wasm-no-tail-call regression.
+(def- mk-d2q1-2row-chunks ((i i64) (n i64) (acc (pvec dw.column/DwChunk))) -> (pvec dw.column/DwChunk)
+  (if (fx>= i n) acc
+    (let* ((rf (i32-vec-make 2 (fxmod i 2))) (ls (i32-vec-make 2 (fxmod i 2))) (sd (i32-vec-make 2 100))
+           (q (i32-vec-make 2 5)) (ep (f64-vec-make 2 10.0)) (dc (f64-vec-make 2 0.05)) (tx (f64-vec-make 2 0.02))
+           (ch (dw.column/make-dwchunk 2
+                 (pvec-push (pvec-push (pvec-push (pvec-push (pvec-push (pvec-push (pvec-push (pvec-empty)
+                   (dw.column/ChunkI32 rf nil)) (dw.column/ChunkI32 ls nil)) (dw.column/ChunkI32 sd nil))
+                   (dw.column/ChunkI32 q nil)) (dw.column/ChunkF64 ep nil)) (dw.column/ChunkF64 dc nil)) (dw.column/ChunkF64 tx nil)))))
+      (mk-d2q1-2row-chunks (fx+ i 1) n (pvec-push acc ch)))))
+
+;; Build n 2-row work items for O(1)-stack dw-fj-base-slice Wasm32 --wasm-no-tail-call regression.
+(def- mk-fj-base-work ((i i64) (n i64) (acc (pvec (pair dw.column/DwChunk (? dw.plan/DwPred)))))
+                      -> (pvec (pair dw.column/DwChunk (? dw.plan/DwPred)))
+  (if (fx>= i n) acc
+    (let* ((k (i32-vec-make 2 (fxmod i 4))) (ep (f64-vec-make 2 10.0)) (dc (f64-vec-make 2 0.1))
+           (ch (dw.column/make-dwchunk 2
+                 (pvec-push (pvec-push (pvec-push (pvec-empty) (dw.column/ChunkI32 k nil))
+                                       (dw.column/ChunkF64 ep nil)) (dw.column/ChunkF64 dc nil)))))
+      (mk-fj-base-work (fx+ i 1) n (pvec-push acc (cons ch nil))))))
+
+;; Verify O(1)-stack D2Q1/fused-join 3,000-chunk loops and Top-K lim=0/wide-lim fail-closed guards.
+(def- audit-d2q1-and-fj-ok () -> bool
+  (let* ((mksc (lambda ((nm str) (cols (list dw.schema/DwColDef))) -> dw.schema/DwSchema
+                 (match (dw.schema/dw-make-schema nm (dw.schema/dw-pvec-from-list cols) (pvec-empty))
+                   ((result/Ok sc) sc) (_ (error "bad sc")))))
+         (cfg (dw.schema/dw-default-config))
+         (sc1 (funcall mksc "lineitem"
+                       (list (dw.schema/make-dwcoldef "l_returnflag" (dw.schema/DwI32) nil)
+                             (dw.schema/make-dwcoldef "l_linestatus" (dw.schema/DwI32) nil)
+                             (dw.schema/make-dwcoldef "l_shipdate" (dw.schema/DwI32) nil)
+                             (dw.schema/make-dwcoldef "l_quantity" (dw.schema/DwI32) nil)
+                             (dw.schema/make-dwcoldef "l_extendedprice" (dw.schema/DwF64) nil)
+                             (dw.schema/make-dwcoldef "l_discount" (dw.schema/DwF64) nil)
+                             (dw.schema/make-dwcoldef "l_tax" (dw.schema/DwF64) nil))))
+         (t1 (dw.column/dw-table-from-stripes sc1
+               (pvec-push (pvec-empty) (dw.column/dw-stripe-from-chunks (i64-vec-make 0 0) sc1 (mk-d2q1-2row-chunks 0 3000 (pvec-empty)) 0))))
+         (q1 "(query :from lineitem :where (<= l_shipdate 200) :group (l_returnflag l_linestatus) :select ((as (sum l_quantity) sq) (as (sum l_extendedprice) sb) (as (sum (* l_extendedprice (- 1.0 l_discount))) sd) (as (sum (* (* l_extendedprice (- 1.0 l_discount)) (+ 1.0 l_tax))) sc) (as (avg l_quantity) aq) (as (avg l_extendedprice) ap) (as (avg l_discount) ad) (as (count *) co)))")
+         (d2q1-ok (match (dw.aql/dw-aql-query cfg (put (make-map) "lineitem" t1) q1)
+                    ((result/Ok out) (fx= (len (dw.aql/dwaqlresult-rows out)) 2)) (_ nil)))
+         (sc-fj (funcall mksc "l"
+                         (list (dw.schema/make-dwcoldef "k" (dw.schema/DwI32) nil)
+                               (dw.schema/make-dwcoldef "ep" (dw.schema/DwF64) nil)
+                               (dw.schema/make-dwcoldef "dc" (dw.schema/DwF64) nil))))
+         (aspec (dw.plan/make-dwaggspec (dw.plan/AggSum) 1
+                  (dw.plan/ExprBin (dw.plan/BinMul) (dw.plan/ExprCol 1)
+                    (dw.plan/ExprBin (dw.plan/BinSub) (dw.plan/ExprLit (dw.schema/DwValF64 1.0)) (dw.plan/ExprCol 2))) "rev"))
+         (faggs (fj/dw-fj-compile-aggs sc-fj (pvec-push (pvec-empty) aspec)))
+         (fj-base-ok (and (not (null faggs))
+                          (match (fj/dw-fj-base-slice sc-fj (mk-fj-base-work 0 3000 (pvec-empty)) faggs 0 0 4 0 3000)
+                            ((result/Ok st) (fx= (fj/dwfjstate-nslots st) 5)) (_ nil))))
+         (st-top (fj/make-dwfjstate (f64-vec-make 4 10.0) (i64-vec-make 4 0) (i64-vec-make 4 1)
+                                    (u8-vec-set (u8-vec-make 4 1) 3 0) 4 1))
+         (top0-ok (and (null (fj/dw-fj-finalize-direct1-topn st-top 0 (dw.schema/DwI64) t nil 0 0))
+                       (null (fj/dw-fj-finalize-direct1-topn st-top 0 (dw.schema/DwI64) t nil 2500 0))
+                       (null (fj/dw-fj-finalize-rowid-topn st-top (pvec-push (pvec-empty) (dw.column/ChunkI64 (i64-vec-make 4 1) nil))
+                                                           sc-fj (pvec-push (pvec-empty) 0) 4 0 t nil 0 0))
+                       (null (fj/dw-fj-finalize-rowid-topn st-top (pvec-push (pvec-empty) (dw.column/ChunkI64 (i64-vec-make 4 1) nil))
+                                                           sc-fj (pvec-push (pvec-empty) 0) 4 0 t nil 2500 0)))))
+    (and d2q1-ok fj-base-ok top0-ok)))
+
 ;; Suite 34: Scan/zone-map/join/Arrow/optimizer/window adversarial hardening regressions.
 (def- test-audit-exec-codec-hardening () -> i64 !io
   (check "audit-exec-codec-hardening"
          (and (audit-scan-zone-ok) (audit-join-arrow-ok) (audit-like-agg-dec-ok)
-              (audit-opt-win-stack-ok) (audit-wasm-stack-and-snappy-bomb-ok))))
+              (audit-opt-win-stack-ok) (audit-wasm-stack-and-snappy-bomb-ok) (audit-d2q1-and-fj-ok))))
 
 ;; Execute all 34 DW test suites using a single per-run temporary root directory.
 (def- run-all-suites ((tmp-root str)) -> i64 (!io !fs !fs-ro !actors !exec !try)

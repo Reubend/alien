@@ -7,6 +7,8 @@
 (import ml.num :as num)
 (import ml.tensor :as ten)
 (import ml.ops :as ops)
+(import ml.autograd :as ag)
+(import ml.optim :as opt)
 (import ml.mixed_precision :as mp)
 (import ml.dyn_emb :as de)
 
@@ -69,16 +71,37 @@
 (def- nest-left-pairs ((d i64) (leaf any)) -> any
   (if (fx<= d 0) leaf (nest-left-pairs (fx- d 1) (cons leaf 1.0))))
 
-;; Verify O(1)-stack grad-scaler-has-nonfinite-p on deep trees and fail-closed dyn_emb bounds checks.
+;; Build a deep proper-list nesting of depth d around leaf for O(1)-stack PyTree testing.
+(def- nest-singleton-lists ((d i64) (leaf any)) -> any
+  (if (fx<= d 0) leaf (nest-singleton-lists (fx- d 1) (cons leaf nil))))
+
+;; Unwrap d nested singleton lists to recover the leaf value in O(1) stack.
+(def- unwrap-car ((d i64) (x any)) -> any
+  (if (fx<= d 0) x (unwrap-car (fx- d 1) (car x))))
+
+;; Verify O(1)-stack PyTree scans/clipping (ml.optim, ml.autograd, ml.mixed_precision) and fail-closed dyn_emb bounds.
 (def test-deep-nonfinite-and-dyn-emb-bounds () -> bool !try
   (let* ((deep-ok (nest-left-pairs 6000 1.0))
          (deep-nan (nest-left-pairs 6000 (f64/ 0.0 0.0)))
          (fv-ok (f64-vec-make 8 2.0))
-         (fv-inf (f64-vec-set (f64-vec-make 8 2.0) 7 (f64/ 1.0 0.0))))
+         (fv-inf (f64-vec-set (f64-vec-make 8 2.0) 7 (f64/ 1.0 0.0)))
+         (t0 (ten/tensor-from-f32-list '(2) '(3.0 4.0)))
+         (deep-t (nest-singleton-lists 3500 t0))
+         (nrm (car (ten/tensor-to-list (ten/ml-eval-pure (opt/global-grad-norm deep-t)))))
+         (cl (opt/clip-grad-norm deep-t 2.5))
+         (cl-vals (ten/tensor-to-list (ten/ml-eval-pure (unwrap-car 3500 (car cl)))))
+         (leaves (ag/tree-leaves deep-t))
+         (folded (ag/tree-fold (lambda ((a i64) (x ten/Tensor)) -> i64 (fx+ a (ten/tensor-numel x))) 0 deep-t))
+         (pcount (ag/tree-count-params deep-t)))
     (assert-eq "deep 6000 finite pairs -> nil" nil (mp/grad-scaler-has-nonfinite-p deep-ok))
     (assert-eq "deep 6000 NaN pair -> t" t (mp/grad-scaler-has-nonfinite-p deep-nan))
     (assert-eq "f64-vec finite -> nil" nil (mp/grad-scaler-has-nonfinite-p fv-ok))
-    (assert-eq "f64-vec Inf -> t" t (mp/grad-scaler-has-nonfinite-p fv-inf)))
+    (assert-eq "f64-vec Inf -> t" t (mp/grad-scaler-has-nonfinite-p fv-inf))
+    (assert-true "deep 3500 PyTree global-grad-norm == 5.0" (f64< (num/f64-abs (f64- nrm 5.0)) 1e-4))
+    (assert-true "deep 3500 PyTree clip-grad-norm scales leaf cleanly" (f64< (num/f64-abs (f64- (car cl-vals) 1.5)) 1e-3))
+    (assert-eq "deep 3500 PyTree ag/tree-leaves len == 1" 1 (len leaves))
+    (assert-eq "deep 3500 PyTree ag/tree-fold == 2" 2 folded)
+    (assert-eq "deep 3500 PyTree ag/tree-count-params == 2" 2 pcount))
   (assert-err "dyn-emb bad max-rows=0"
     (lambda () (de/dyn-emb-ref-create (de/dyn-emb-config 0 2 'f32 'lru 0.1 7))))
   (let* ((cfg (de/dyn-emb-config 4 2 'f32 'lru 0.1 7))

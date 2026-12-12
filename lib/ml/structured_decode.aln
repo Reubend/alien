@@ -263,26 +263,35 @@
            (list 'err "chained quantifiers are not allowed"))
           (t qr)))))
 
-  ;; Parses a concatenation sequence until '|', ')', or end of pattern.
-  (def- parse-cat-go ((pat str) (i i64) (depth i64) (acc any)) -> (list any)
-    (if (or (fx>= i (len pat)) (fx= (byte pat i) 124) (fx= (byte pat i) 41))
-      (list 'ok (if (null acc) (list 'eps) acc) i)
-      (let ((r (parse-quant pat i depth)))
-        (if (eq (car r) 'err)
-          r
-          (parse-cat-go pat (nth 2 r) depth (if (null acc) (nth 1 r) (list 'cat acc (nth 1 r))))))))
+  ;; Pairwise-folds adjacent AST nodes with associative binary tag ('cat or 'alt) in one tail-recursive pass.
+  (def- fold-bin-pass ((tag sym) (xs (list any)) (acc (list any))) -> (list any)
+    (cond
+      ((null xs) (reverse acc))
+      ((null (cdr xs)) (reverse (cons (car xs) acc)))
+      (t (fold-bin-pass tag (cdr (cdr xs)) (cons (list tag (car xs) (car (cdr xs))) acc)))))
 
-  ;; Parses an alternation (branch | branch | ...).
+  ;; Builds a balanced O(log N)-depth binary AST from non-empty xs so collect-bs/ast-nfa-budget/ast->nfa never blow stack.
+  (def- fold-bin-bal ((tag sym) (xs (list any))) -> any
+    (cond ((null xs) (list 'eps)) ((null (cdr xs)) (car xs)) (t (fold-bin-bal tag (fold-bin-pass tag xs nil)))))
+
+  ;; Parses a concatenation sequence until '|', ')', or end of pattern, folding into a balanced 'cat tree.
+  (def- parse-cat-go ((pat str) (i i64) (depth i64) (acc (list any))) -> (list any)
+    (if (or (fx>= i (len pat)) (fx= (byte pat i) 124) (fx= (byte pat i) 41))
+      (list 'ok (fold-bin-bal 'cat (reverse acc)) i)
+      (let ((r (parse-quant pat i depth)))
+        (if (eq (car r) 'err) r (parse-cat-go pat (nth 2 r) depth (cons (nth 1 r) acc))))))
+
+  ;; Parses an alternation (branch | branch | ...) into a balanced 'alt tree.
   (def- parse-alt ((pat str) (i i64) (depth i64)) -> (list any)
     (let ((r (parse-cat-go pat i depth nil)))
-      (if (eq (car r) 'err) r (parse-alt-tail pat (nth 1 r) (nth 2 r) depth))))
+      (if (eq (car r) 'err) r (parse-alt-tail pat (list (nth 1 r)) (nth 2 r) depth))))
 
   ;; Tail loop for '|' branches.
-  (def- parse-alt-tail ((pat str) (acc any) (i i64) (depth i64)) -> (list any)
+  (def- parse-alt-tail ((pat str) (acc (list any)) (i i64) (depth i64)) -> (list any)
     (if (and (fx< i (len pat)) (fx= (byte pat i) 124))
       (let ((r (parse-cat-go pat (fx+ i 1) depth nil)))
-        (if (eq (car r) 'err) r (parse-alt-tail pat (list 'alt acc (nth 1 r)) (nth 2 r) depth)))
-      (list 'ok acc i)))
+        (if (eq (car r) 'err) r (parse-alt-tail pat (cons (nth 1 r) acc) (nth 2 r) depth)))
+      (list 'ok (fold-bin-bal 'alt (reverse acc)) i)))
 
   ;; Counts consecutive backslash bytes immediately preceding index idx (at or after floor-i).
   (def- count-bs-before ((s str) (idx i64) (floor-i i64) (acc i64)) -> i64
@@ -1001,13 +1010,14 @@
                    (cons 'ok (if (null branches) branch (cat "(" (string-join (reverse (cons branch branches)) "|") ")"))))
                   (t (compile-obj-head (cdr items) (cons branch branches) u1))))))))))
 
-  ;; Builds a literal byte-sequence AST directly from raw string s.
+  ;; Builds a balanced literal byte-sequence AST directly from raw string s.
   (def- lit-str->ast ((s str)) -> any
-    (let ((n (len s))) (if (fx<= n 0) (list 'eps) (lit-str->ast-go s 1 n (list 'cs (bs-single (byte s 0)))))))
+    (let ((n (len s))) (if (fx<= n 0) (list 'eps) (lit-str->ast-go s 0 n nil))))
 
-  ;; Tail accumulator for lit-str->ast.
-  (def- lit-str->ast-go ((s str) (i i64) (n i64) (acc any)) -> any
-    (if (fx>= i n) acc (lit-str->ast-go s (fx+ i 1) n (list 'cat acc (list 'cs (bs-single (byte s i)))))))
+  ;; Tail accumulator for lit-str->ast producing a balanced O(log N)-depth 'cat tree.
+  (def- lit-str->ast-go ((s str) (i i64) (n i64) (acc (list any))) -> any
+    (if (fx>= i n) (fold-bin-bal 'cat (reverse acc))
+      (lit-str->ast-go s (fx+ i 1) n (cons (list 'cs (bs-single (byte s i))) acc))))
 
   ;; Compiles a leaf JSON Schema node via schema-node->re + parse-regex under NFA state budget.
   (def- leaf-schema->ast ((sc any) (budget i64) (depth i64)) -> (list any)
@@ -1034,16 +1044,15 @@
                ((equal ty "array") (array-schema->ast sc budget (fx+ depth 1)))
                (t (leaf-schema->ast sc budget depth)))))))
 
-  ;; Compiles oneOf / anyOf branches into an alt AST under NFA state budget.
-  (def- compile-alt-asts ((bs (list any)) (rem i64) (depth i64) (acc any) (used i64)) -> (list any)
+  ;; Compiles oneOf / anyOf branches into a balanced 'alt AST under NFA state budget.
+  (def- compile-alt-asts ((bs (list any)) (rem i64) (depth i64) (acc (list any)) (used i64)) -> (list any)
     (if (null bs)
-      (if (null acc) (list 'err "empty oneOf/anyOf") (list 'ok acc used))
+      (if (null acc) (list 'err "empty oneOf/anyOf") (list 'ok (fold-bin-bal 'alt (reverse acc)) used))
       (let* ((ov (if (null acc) 0 2)) (rem0 (fx- rem ov)))
         (if (fx<= rem0 0) (list 'err "schema NFA state limit exceeded (> 8192 states)")
           (let ((r (schema-node->ast (car bs) rem0 depth)))
             (if (eq (car r) 'err) r
-              (compile-alt-asts (cdr bs) (fx- rem0 (nth 2 r)) depth (if (null acc) (nth 1 r) (list 'alt acc (nth 1 r)))
-                                (fx+ used (fx+ ov (nth 2 r))))))))))
+              (compile-alt-asts (cdr bs) (fx- rem0 (nth 2 r)) depth (cons (nth 1 r) acc) (fx+ used (fx+ ov (nth 2 r))))))))))
 
   ;; Compiles an object schema linearly into a shared-continuation (optseq ...) AST under NFA state budget.
   (def- object-schema->ast ((sc any) (budget i64) (depth i64)) -> (list any)

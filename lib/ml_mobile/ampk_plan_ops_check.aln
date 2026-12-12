@@ -71,23 +71,26 @@
       (let ((ch (ad/meta32 p (fx+ 108 (fx* 4 j)))) (kw (ad/meta32 p (fx+ 124 (fx* 4 j)))))
         (vad-conv-scratch p (fx+ j 1) (max2 acc (fx* 4 (fx* ch kw)))))))
 
-  ;; Per-thread Region 4 scratch budget computed from an accepted META prefix (Section 6.3).
+  ;; Per-thread Region 4 scratch budget computed from an accepted META prefix (Section 6.3); returns 0 on truncated/invalid META.
   (def per-thread-scratch ((p str)) -> i64
-    (let* ((kind (ad/meta32 p 0))
-           (n0 64)
-           (n1 (if (or (fx= kind 1) (fx= kind 2) (fx= kind 4))
-                 (let* ((qpk (fx/ (ad/meta32 p 52) (ad/meta32 p 56)))
-                        (attn (fx* qpk (fx+ 264 (fx* 4 (ad/meta32 p 60)))))
-                        (log-sc (fx* (fx/ (fx+ (ad/meta32 p 44) 31) 32) 36)))
-                   (max2 n0 (max2 attn log-sc)))
-                 n0))
-           (n2 (if (fx= kind 2)
-                 (let ((fft (max2 (ad/meta32 p 152) 400)) (cch (max2 (ad/meta32 p 44) (ad/meta32 p 148))))
-                   (max2 n1 (max2 (fx* 4 fft) (fx* 12 cch))))
-                 n1))
-           (n2v (if (fx= kind 4) (max2 n2 (fx* 12 (fx* (ad/meta32 p 156) (ad/meta32 p 156)))) n2))
-           (n3 (if (fx= kind 3) (vad-conv-scratch p 0 (max2 n2v (fx* 4 (max2 (ad/meta32 p 104) 256)))) n2v)))
-      (ad/align-up n3 64)))
+    (if (fx< (len p) 1152)
+      0
+      (let* ((kind (ad/meta32 p 0))
+             (n0 64)
+             (n1 (if (or (fx= kind 1) (fx= kind 2) (fx= kind 4))
+                   (let* ((kvh (ad/meta32 p 56))
+                          (qpk (if (fx<= kvh 0) 0 (fx/ (ad/meta32 p 52) kvh)))
+                          (attn (fx* qpk (fx+ 264 (fx* 4 (ad/meta32 p 60)))))
+                          (log-sc (fx* (fx/ (fx+ (ad/meta32 p 44) 31) 32) 36)))
+                     (max2 n0 (max2 attn log-sc)))
+                   n0))
+             (n2 (if (fx= kind 2)
+                   (let ((fft (max2 (ad/meta32 p 152) 400)) (cch (max2 (ad/meta32 p 44) (ad/meta32 p 148))))
+                     (max2 n1 (max2 (fx* 4 fft) (fx* 12 cch))))
+                   n1))
+             (n2v (if (fx= kind 4) (max2 n2 (fx* 12 (fx* (ad/meta32 p 156) (ad/meta32 p 156)))) n2))
+             (n3 (if (fx= kind 3) (vad-conv-scratch p 0 (max2 n2v (fx* 4 (max2 (ad/meta32 p 104) 256)))) n2v)))
+        (ad/align-up n3 64))))
 
   ;; Predicate 6: Region 3 (KV) and Region 4 (scratch) overflow-checked fit.
   (def- check-regions ((p str)) -> ac/Verdict
@@ -582,25 +585,49 @@
          (fx= (ad/u32 pl (fx+ va 20)) (ad/u32 pl (fx+ vb 20)))
          (fx= (ad/u32 pl (fx+ va 24)) (ad/u32 pl (fx+ vb 24)))))
 
-  ;; Merge-sort spans by (lo, hi).
-  (def- sort-spans ((xs (list Span))) -> (list Span)
-    (if (or (null xs) (null (cdr xs)))
-      xs
-      (let ((sp (split-spans xs nil nil)))
-        (merge-spans (sort-spans (car sp)) (sort-spans (cdr sp))))))
+  ;; Reverse-append helper for O(1)-stack tail-recursive span merges.
+  (def- rev-app-spans ((rev (list Span)) (tail (list Span))) -> (list Span)
+    (if (null rev) tail (rev-app-spans (cdr rev) (cons (car rev) tail))))
 
-  ;; Split span list into two halves.
-  (def- split-spans ((xs (list Span)) (a (list Span)) (b (list Span))) -> (pair (list Span) (list Span))
-    (if (null xs) (cons a b) (split-spans (cdr xs) b (cons (car xs) a))))
+  ;; Span comparator by (lo, hi), or (align, lo, hi) when by-tag is true.
+  (def- span-le-p ((x Span) (y Span) (by-tag bool)) -> bool
+    (if (and by-tag (not (fx= (span-align x) (span-align y))))
+      (fx< (span-align x) (span-align y))
+      (or (fx< (span-lo x) (span-lo y)) (and (fx= (span-lo x) (span-lo y)) (fx<= (span-hi x) (span-hi y))))))
 
-  ;; Merge two sorted span lists.
-  (def- merge-spans ((a (list Span)) (b (list Span))) -> (list Span)
+  ;; Tail-recursive merge of two sorted span lists (O(1) stack on Wasm32 --wasm-no-tail-call).
+  (def- merge-spans-acc ((a (list Span)) (b (list Span)) (by-tag bool) (acc (list Span))) -> (list Span)
     (cond
-      ((null a) b)
-      ((null b) a)
-      ((let ((x (car a)) (y (car b))) (or (fx< (span-lo x) (span-lo y)) (and (fx= (span-lo x) (span-lo y)) (fx<= (span-hi x) (span-hi y)))))
-       (cons (car a) (merge-spans (cdr a) b)))
-      (t (cons (car b) (merge-spans a (cdr b))))))
+      ((null a) (rev-app-spans acc b))
+      ((null b) (rev-app-spans acc a))
+      ((span-le-p (car a) (car b) by-tag) (merge-spans-acc (cdr a) b by-tag (cons (car a) acc)))
+      (t (merge-spans-acc a (cdr b) by-tag (cons (car b) acc)))))
+
+  ;; Seed bottom-up merge sort with 2-element ordered span runs (O(1) stack).
+  (def- make-span-runs ((xs (list Span)) (by-tag bool) (acc (list (list Span)))) -> (list (list Span))
+    (cond
+      ((null xs) acc)
+      ((null (cdr xs)) (cons xs acc))
+      (t (let ((a (car xs)) (b (car (cdr xs))))
+           (make-span-runs (cdr (cdr xs)) by-tag (cons (if (span-le-p a b by-tag) (list a b) (list b a)) acc))))))
+
+  ;; Pairwise-merge adjacent sorted span runs in one bottom-up pass (O(1) stack).
+  (def- merge-span-pass ((runs (list (list Span))) (by-tag bool) (acc (list (list Span)))) -> (list (list Span))
+    (cond
+      ((null runs) acc)
+      ((null (cdr runs)) (cons (car runs) acc))
+      (t (merge-span-pass (cdr (cdr runs)) by-tag (cons (merge-spans-acc (car runs) (car (cdr runs)) by-tag nil) acc)))))
+
+  ;; Bottom-up merge sort driver for spans (strictly O(1) call stack on Wasm32 --wasm-no-tail-call).
+  (def- sort-span-runs ((runs (list (list Span))) (by-tag bool)) -> (list Span)
+    (cond
+      ((null runs) nil)
+      ((null (cdr runs)) (car runs))
+      (t (sort-span-runs (merge-span-pass runs by-tag nil) by-tag))))
+
+  ;; Bottom-up merge-sort spans by (lo, hi) in O(1) stack.
+  (def- sort-spans ((xs (list Span))) -> (list Span)
+    (if (or (null xs) (null (cdr xs))) xs (sort-span-runs (make-span-runs xs nil nil) nil)))
 
   ;; Whether spans cover [0, target-end) with zero gaps.
   (def- spans-cover-p ((xs (list Span)) (target-end i64)) -> bool
@@ -723,9 +750,12 @@
                                  (bufst-writes bs) (bufst-rep bs) t (bufst-role bs) (bufst-subrow bs))))
             (update-touched i (cdr ts) (pvec-set bufs b bs1)))))))
 
-  ;; Keep at most the 16 most recent WriteRecs (newest first).
+  ;; Keep at most the 16 most recent WriteRecs (newest first; tail-recursive, O(1) stack).
+  (def- take-n-writes-lp ((ws (list WriteRec)) (n i64) (acc (list WriteRec))) -> (list WriteRec)
+    (if (or (fx<= n 0) (null ws)) (reverse acc) (take-n-writes-lp (cdr ws) (fx- n 1) (cons (car ws) acc))))
+
   (def- take-n-writes ((ws (list WriteRec)) (n i64)) -> (list WriteRec)
-    (if (or (fx<= n 0) (null ws)) nil (cons (car ws) (take-n-writes (cdr ws) (fx- n 1)))))
+    (take-n-writes-lp ws n nil))
 
   ;; Predicate 3: verify a read/RW buffer slot is completely covered by its latest overlapping write in ws.
   (def- init-covered-p ((ws (list WriteRec)) (roff i64) (rstr i64) (rrb i64) (sl SlotSpec)) -> bool
@@ -966,24 +996,9 @@
               (ac/v-bad 129 b)
               (check-live-inner (fx+ b 1) nb first last af al aoff asz mp bufs)))))))
 
-  ;; Merge-sort spans by (tag=span-align, lo, hi).
+  ;; Bottom-up merge-sort spans by (tag=span-align, lo, hi) in O(1) stack.
   (def- sort-spans-tag ((xs (list Span))) -> (list Span)
-    (if (or (null xs) (null (cdr xs)))
-      xs
-      (let ((sp (split-spans xs nil nil)))
-        (merge-spans-tag (sort-spans-tag (car sp)) (sort-spans-tag (cdr sp))))))
-
-  ;; Merge two tag-sorted span lists.
-  (def- merge-spans-tag ((a (list Span)) (b (list Span))) -> (list Span)
-    (cond
-      ((null a) b)
-      ((null b) a)
-      ((let ((x (car a)) (y (car b)))
-         (or (fx< (span-align x) (span-align y))
-             (and (fx= (span-align x) (span-align y))
-                  (or (fx< (span-lo x) (span-lo y)) (and (fx= (span-lo x) (span-lo y)) (fx<= (span-hi x) (span-hi y)))))))
-       (cons (car a) (merge-spans-tag (cdr a) b)))
-      (t (cons (car b) (merge-spans-tag a (cdr b))))))
+    (if (or (null xs) (null (cdr xs))) xs (sort-span-runs (make-span-runs xs t nil) t)))
 
   ;; First pass: verify stride == max-row for every non-persistent buffer referenced in this program.
   (def- check-buf-strides ((b i64) (nb i64) (bufs (pvec BufSt))) -> ac/Verdict

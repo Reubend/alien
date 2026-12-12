@@ -130,53 +130,50 @@
   (def tree-leaves-with-paths ((tree any)) -> (list (pair str ten/Tensor))
     (reverse (leaves-with-paths-loop tree "" '())))
 
-  ;; Collects leaf Tensors from a PyTree in canonical order without allocating path strings.
-  (def- leaves-only-loop ((x any) (acc (list ten/Tensor))) -> (list ten/Tensor)
+  ;; Prepends elements of reversed list rev onto tail (tail-recursive, O(1) stack).
+  (def- rev-onto-any ((rev (list any)) (tail (list any))) -> (list any)
+    (if (null rev) tail (rev-onto-any (cdr rev) (cons (car rev) tail))))
+
+  ;; Pushes values for string-only map keys (given reversed) onto stk so canonical key order pops first.
+  (def- push-str-map-rev ((m any) (rks (list any)) (stk (list any))) -> (list any)
+    (if (null rks) stk (push-str-map-rev m (cdr rks) (cons (get m (car rks)) stk))))
+
+  ;; Pushes values for general PyTree map entries (given reversed) onto stk so canonical order pops first.
+  (def- push-entries-rev ((m any) (rents (list (pair str any))) (stk (list any))) -> (list any)
+    (if (null rents) stk (push-entries-rev m (cdr rents) (cons (get m (cdr (car rents))) stk))))
+
+  ;; Pushes vector elements v[0..i] onto stk so index 0 pops first.
+  (def- push-vec-rev ((v any) (i i64) (stk (list any))) -> (list any)
+    (if (fx< i 0) stk (push-vec-rev v (fx- i 1) (cons (at v i) stk))))
+
+  ;; Pushes immediate PyTree children of container x onto worklist rest in canonical order (O(1) stack).
+  (def- push-tree-children ((x any) (rest (list any))) -> (list any)
     (cond
-      ((ten/tensor-p x)
-       (cons x acc))
-      ((null x)
-       acc)
+      ((null x) rest)
       ((mapp x)
        (let ((ks (map-keys x)))
          (if (all-strings-p ks)
-           (leaves-only-str-map-loop x ks acc)
-           (leaves-only-entries-loop x (keys/pytree-map-entries x) acc))))
-      ((vecp x)
-       (leaves-only-vec-loop x 0 (len x) acc))
+           (push-str-map-rev x (reverse ks) rest)
+           (push-entries-rev x (reverse (keys/pytree-map-entries x)) rest))))
+      ((vecp x) (push-vec-rev x (fx- (len x) 1) rest))
       ((pairp x)
        (if (proper-list-p x)
-         (leaves-only-list-loop x acc)
-         (leaves-only-loop (cdr x) (leaves-only-loop (car x) acc))))
-      (t acc)))
+         (rev-onto-any (reverse x) rest)
+         (cons (car x) (cons (cdr x) rest))))
+      (t rest)))
 
-  ;; Collects leaves from an all-string-key map in canonical order without path strings.
-  (def- leaves-only-str-map-loop ((m any) (ks (list any)) (acc (list ten/Tensor))) -> (list ten/Tensor)
-    (if (null ks)
+  ;; Explicit-worklist PyTree leaf collector (strictly O(1) stack on Wasm32 --wasm-no-tail-call).
+  (def- leaves-only-work ((stk (list any)) (acc (list ten/Tensor))) -> (list ten/Tensor)
+    (if (null stk)
       acc
-      (leaves-only-str-map-loop m (cdr ks) (leaves-only-loop (get m (car ks)) acc))))
-
-  ;; Collects leaves from a general map using pytree-map-entries without building path strings.
-  (def- leaves-only-entries-loop ((m any) (entries (list (pair str any))) (acc (list ten/Tensor))) -> (list ten/Tensor)
-    (if (null entries)
-      acc
-      (leaves-only-entries-loop m (cdr entries) (leaves-only-loop (get m (cdr (car entries))) acc))))
-
-  ;; Collects leaves from a vector in index order without building path strings.
-  (def- leaves-only-vec-loop ((v any) (i i64) (n i64) (acc (list ten/Tensor))) -> (list ten/Tensor)
-    (if (fx>= i n)
-      acc
-      (leaves-only-vec-loop v (fx+ i 1) n (leaves-only-loop (at v i) acc))))
-
-  ;; Collects leaves from a proper list in index order without building path strings.
-  (def- leaves-only-list-loop ((xs (list any)) (acc (list ten/Tensor))) -> (list ten/Tensor)
-    (if (null xs)
-      acc
-      (leaves-only-list-loop (cdr xs) (leaves-only-loop (car xs) acc))))
+      (let ((x (car stk)) (rest (cdr stk)))
+        (if (ten/tensor-p x)
+          (leaves-only-work rest (cons x acc))
+          (leaves-only-work (push-tree-children x rest) acc)))))
 
   ;; Returns all leaf Tensors of a PyTree in canonical sorted-key order.
   (def tree-leaves ((tree any)) -> (list ten/Tensor)
-    (reverse (leaves-only-loop tree '())))
+    (reverse (leaves-only-work (list tree) '())))
 
   ;; Maps f over a PyTree passing (path leaf-tensor) to f, propagating effects.
   (def- (tree-map-with-path-loop !e) ((f (fn (str ten/Tensor) any !e)) (x any) (path str)) -> any !e
@@ -367,75 +364,31 @@
        (error "tree-map2: non-tensor leaf mismatch"))
       (t a)))
 
-  ;; Folds f over an all-string-key map in canonical order without intermediate lists.
-  (def- (fold-str-map-loop a !e) ((f (fn (a ten/Tensor) a !e)) (acc a) (m any) (ks (list any))) -> a !e
-    (if (null ks)
+  ;; Explicit-worklist PyTree fold (strictly O(1) stack on Wasm32 --wasm-no-tail-call).
+  (def- (tree-fold-work a !e) ((f (fn (a ten/Tensor) a !e)) (acc a) (stk (list any))) -> a !e
+    (if (null stk)
       acc
-      (fold-str-map-loop f (tree-fold f acc (get m (car ks))) m (cdr ks))))
-
-  ;; Folds f over general map entries in canonical order without intermediate leaf lists.
-  (def- (fold-entries-loop a !e) ((f (fn (a ten/Tensor) a !e)) (acc a) (m any) (entries (list (pair str any)))) -> a !e
-    (if (null entries)
-      acc
-      (fold-entries-loop f (tree-fold f acc (get m (cdr (car entries)))) m (cdr entries))))
-
-  ;; Folds f over vector elements in index order without intermediate leaf lists.
-  (def- (fold-vec-loop a !e) ((f (fn (a ten/Tensor) a !e)) (acc a) (v any) (i i64) (n i64)) -> a !e
-    (if (fx>= i n)
-      acc
-      (fold-vec-loop f (tree-fold f acc (at v i)) v (fx+ i 1) n)))
-
-  ;; Folds f over proper list elements in index order without intermediate leaf lists.
-  (def- (fold-list-loop a !e) ((f (fn (a ten/Tensor) a !e)) (acc a) (xs (list any))) -> a !e
-    (if (null xs)
-      acc
-      (fold-list-loop f (tree-fold f acc (car xs)) (cdr xs))))
+      (let ((x (car stk)) (rest (cdr stk)))
+        (if (ten/tensor-p x)
+          (tree-fold-work f (f acc x) rest)
+          (tree-fold-work f acc (push-tree-children x rest))))))
 
   ;; Folds f(acc, leaf) over all Tensor leaves of tree in canonical order, propagating effects.
   (def (tree-fold a !e) ((f (fn (a ten/Tensor) a !e)) (init a) (tree any)) -> a !e
-    (cond
-      ((ten/tensor-p tree)
-       (f init tree))
-      ((null tree)
-       init)
-      ((mapp tree)
-       (let ((ks (map-keys tree)))
-         (if (all-strings-p ks)
-           (fold-str-map-loop f init tree ks)
-           (fold-entries-loop f init tree (keys/pytree-map-entries tree)))))
-      ((vecp tree)
-       (fold-vec-loop f init tree 0 (len tree)))
-      ((pairp tree)
-       (if (proper-list-p tree)
-         (fold-list-loop f init tree)
-         (tree-fold f (tree-fold f init (car tree)) (cdr tree))))
-      (t init)))
+    (tree-fold-work f init (list tree)))
 
-  ;; Counts scalar elements across all entries of a map without path or closure allocations.
-  (def- count-params-map-loop ((m any) (ks (list any)) (acc i64)) -> i64
-    (if (null ks)
+  ;; Explicit-worklist parameter counter (strictly O(1) stack on Wasm32 --wasm-no-tail-call).
+  (def- count-params-work ((stk (list any)) (acc i64)) -> i64
+    (if (null stk)
       acc
-      (count-params-map-loop m (cdr ks) (count-params-loop (get m (car ks)) acc))))
-
-  ;; Counts scalar elements across all elements of a vector.
-  (def- count-params-vec-loop ((v any) (i i64) (n i64) (acc i64)) -> i64
-    (if (fx>= i n)
-      acc
-      (count-params-vec-loop v (fx+ i 1) n (count-params-loop (at v i) acc))))
-
-  ;; Counts scalar elements across all Tensor leaves in x directly without allocations.
-  (def- count-params-loop ((x any) (acc i64)) -> i64
-    (cond
-      ((ten/tensor-p x) (fx+ acc (ten/tensor-numel x)))
-      ((null x) acc)
-      ((mapp x) (count-params-map-loop x (map-keys x) acc))
-      ((vecp x) (count-params-vec-loop x 0 (len x) acc))
-      ((pairp x) (count-params-loop (cdr x) (count-params-loop (car x) acc)))
-      (t acc)))
+      (let ((x (car stk)) (rest (cdr stk)))
+        (if (ten/tensor-p x)
+          (count-params-work rest (fx+ acc (ten/tensor-numel x)))
+          (count-params-work (push-tree-children x rest) acc)))))
 
   ;; Counts the total number of scalar parameters across all Tensor leaves in tree.
   (def tree-count-params ((tree any)) -> i64
-    (count-params-loop tree 0))
+    (count-params-work (list tree) 0))
 
   ;; ---------------------------------------------------------------------------
   ;; 120-bit ID set helpers keyed by fixnum id-lo with exact id-hi verification
