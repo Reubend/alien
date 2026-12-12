@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 107 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 108 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -127,80 +127,42 @@ func xaR5xSseImm(acc any, opc any, ext any, dst any, imm any) any {
 	)
 }
 
-// Emit legacy `movd xmm, [base + disp8]` (base != rsp/rbp/r12/r13; disp=0 uses mod=0).
+// Emit legacy `pfx [REX] 0F opc xmm/[base + disp8]` (base != rsp/rbp/r12/r13; disp=0 uses mod=0).
 // local
-func xaR5xMovdXm(acc any, xmm any, base any, disp any) any {
+func xaR5xXmmMem(acc any, pfx any, opc any, xmm any, base any, disp any) any {
 	rex := xaR5xRex(xmm, base)
 	m0 := ((alMod(xmm, 8) * 8) + alMod(base, 8))
 	d := alMod((disp + 256), 256)
-	if (disp == 0) {
-		return xaR5xRaw(
-			acc,
-			func() any { if (rex == 0) { return []any{102, 15, 110, m0} }; return []any{102, rex, 15, 110, m0} }(),
-		)
-	} else {
-		return xaR5xRaw(
-			acc,
-			func() any { if (rex == 0) { return []any{102, 15, 110, (64 + m0), d} }; return []any{102, rex, 15, 110, (64 + m0), d} }(),
-		)
-	}
+	m := func() any { if (disp == 0) { return m0 }; return (64 + m0) }()
+	tail := func() any { if (disp == 0) { return []any{m} }; return []any{m, d} }()
+	return xaR5xRaw(
+		acc,
+		func() any { if (rex == 0) { return alCons(pfx, alCons(15, alCons(opc, tail))) }; return alCons(pfx, alCons(rex, alCons(15, alCons(opc, tail)))) }(),
+	)
+}
+
+// Emit legacy `movd xmm, [base + disp8]` (base != rsp/rbp/r12/r13; disp=0 uses mod=0).
+// local
+func xaR5xMovdXm(acc any, xmm any, base any, disp any) any {
+	return xaR5xXmmMem(acc, 102, 110, xmm, base, disp)
 }
 
 // Emit legacy `movd [base + disp8], xmm` (base != rsp/rbp/r12/r13).
 // local
 func xaR5xMovdMx(acc any, base any, disp any, xmm any) any {
-	rex := xaR5xRex(xmm, base)
-	m0 := ((alMod(xmm, 8) * 8) + alMod(base, 8))
-	d := alMod((disp + 256), 256)
-	if (disp == 0) {
-		return xaR5xRaw(
-			acc,
-			func() any { if (rex == 0) { return []any{102, 15, 126, m0} }; return []any{102, rex, 15, 126, m0} }(),
-		)
-	} else {
-		return xaR5xRaw(
-			acc,
-			func() any { if (rex == 0) { return []any{102, 15, 126, (64 + m0), d} }; return []any{102, rex, 15, 126, (64 + m0), d} }(),
-		)
-	}
+	return xaR5xXmmMem(acc, 102, 126, xmm, base, disp)
 }
 
 // Emit legacy `movq xmm, [base + disp8]` (`F3 [REX] 0F 7E`, base != rsp/rbp/r12/r13).
 // local
 func xaR5xMovqXm(acc any, xmm any, base any, disp any) any {
-	rex := xaR5xRex(xmm, base)
-	m0 := ((alMod(xmm, 8) * 8) + alMod(base, 8))
-	d := alMod((disp + 256), 256)
-	if (disp == 0) {
-		return xaR5xRaw(
-			acc,
-			func() any { if (rex == 0) { return []any{243, 15, 126, m0} }; return []any{243, rex, 15, 126, m0} }(),
-		)
-	} else {
-		return xaR5xRaw(
-			acc,
-			func() any { if (rex == 0) { return []any{243, 15, 126, (64 + m0), d} }; return []any{243, rex, 15, 126, (64 + m0), d} }(),
-		)
-	}
+	return xaR5xXmmMem(acc, 243, 126, xmm, base, disp)
 }
 
 // Emit legacy `movq [base + disp8], xmm` (`66 [REX] 0F D6`, base != rsp/rbp/r12/r13).
 // local
 func xaR5xMovqMx(acc any, base any, disp any, xmm any) any {
-	rex := xaR5xRex(xmm, base)
-	m0 := ((alMod(xmm, 8) * 8) + alMod(base, 8))
-	d := alMod((disp + 256), 256)
-	if (disp == 0) {
-		return xaR5xRaw(
-			acc,
-			func() any { if (rex == 0) { return []any{102, 15, 214, m0} }; return []any{102, rex, 15, 214, m0} }(),
-		)
-	} else {
-		return xaR5xRaw(
-			acc,
-			func() any { if (rex == 0) { return []any{102, 15, 214, (64 + m0), d} }; return []any{102, rex, 15, 214, (64 + m0), d} }(),
-		)
-	}
+	return xaR5xXmmMem(acc, 102, 214, xmm, base, disp)
 }
 
 // Emit exact 16-bit store `mov [base + disp8], r16` (r < 8, base != rsp/rbp/r12/r13).
@@ -718,7 +680,6 @@ func xaR5xIjgYcc16Rgb24(acc any) any {
 }
 
 // Emit 4-pair fancy h2v2 (9:3:3:1) chroma upsample from [b0-1] and [b1-1] into 8x i32 in `ymm dst`.
-// Uses only xmm3..xmm7 as scratch so ymm1 (Cb) stays intact while upsampling ymm2 (Cr).
 // local
 func xaR5xUp4208(acc any, dst any, b0 any, b1 any) any {
 	a0 := xaR5xVmem(xaR5xVmem(acc, 2, 0, 1, 48, 3, b0, -1), 2, 0, 1, 48, 4, b1, -1)
@@ -2762,13 +2723,38 @@ func xaR5xPngPaethOnto(acc any) any {
 //   flt 7: pal8 RGB24 expand (returns -1 if any LUT entry < 0, else rb);
 //   flt 8: pal8 RGBA32 expand (returns rb);
 //   flt 12: i32-vec -> u8-vec (bpp 0=raw copy, 1=BGRA->RGBA, 2=SubtractGreen+BGRA->RGBA; returns rb).
-// Emit one pal8 RGB24 SIB lookup+store pixel (rcx=ptab, rdx=src, rsi=dst, r10=oob_acc).
+// Emit 4 packed pal8 RGB24 pixels (12B) via 4 fast scalar SIB loads + 1x 64b store + 1x 32b store (zero store overlap!).
 // local
-func xaR5xPal8RgbPx(acc any, sdisp any, ddisp any) any {
-	return xaAsm(
-		xaR5xRaw(xaAsm(acc, movzxRm8(11, 2, sdisp)), []any{66, 139, 4, 153}),
+func xaR5xPal8Rgb4px(acc any, sdisp any, ddisp any) any {
+	a0 := xaAsm(
+		xaR5xRaw(xaAsm(acc, movzxRm8(11, 2, sdisp)), []any{66, 139, 60, 153}),
+		orRr(10, 7),
+		movzxRm8(11, 2, (sdisp + 1)),
+	)
+	a1 := xaAsm(
+		xaR5xRaw(a0, []any{66, 139, 4, 153}),
 		orRr(10, 0),
-		movMr32(6, ddisp, 0),
+		shlRi(0, 24),
+		orRr(7, 0),
+		movzxRm8(11, 2, (sdisp + 2)),
+	)
+	a2 := xaAsm(
+		xaR5xRaw(a1, []any{66, 139, 4, 153}),
+		orRr(10, 0),
+		movRr(11, 0),
+		shlRi(11, 48),
+		orRr(7, 11),
+		movMr(6, ddisp, 7),
+		shrRi(0, 16),
+		movRr(7, 0),
+		movzxRm8(11, 2, (sdisp + 3)),
+	)
+	return xaAsm(
+		xaR5xRaw(a2, []any{66, 139, 4, 153}),
+		orRr(10, 0),
+		shlRi(0, 8),
+		orRr(7, 0),
+		movMr32(6, (ddisp + 8), 7),
 	)
 }
 
@@ -2779,13 +2765,87 @@ func xaR5xPngExtOnto(acc any) any {
 		acc,
 		label("Lr5p_pal8_rgb"),
 		xorRr(10, 10),
+		shrRi(11, 4),
+		push(3),
+		movRr(3, 11),
+		label("Lr5p_pal8_row"),
+		cmpRi(3, 0),
+		jcc("e", "Lr5p_pal8_go"),
+		movzxRm8(0, 2, 0),
+		cmpRi(0, 0),
+		jcc("ne", "Lr5p_pal8_oob"),
+		addRi(2, 1),
+		label("Lr5p_pal8_go"),
 		movRr(9, 8),
 		label("Lr5p_pal8_rgb_lp"),
-		cmpRi(9, 9),
+		cmpRi(9, 8),
 		jcc("b", "Lr5p_pal8_rgb_t"),
+		movRm(0, 2, 0),
+		movRr(11, 0),
 	)
-	p01 := xaR5xPal8RgbPx(xaR5xPal8RgbPx(xaR5xPal8RgbPx(xaR5xPal8RgbPx(p00, 0, 0), 1, 3), 2, 6), 3, 9)
-	p02 := xaR5xPal8RgbPx(xaR5xPal8RgbPx(xaR5xPal8RgbPx(xaR5xPal8RgbPx(p01, 4, 12), 5, 15), 6, 18), 7, 21)
+	p0r := xaAsm(
+		xaR5xRaw(p00, []any{73, 193, 203, 8}),
+		cmpRr(0, 11),
+		jcc("ne", "Lr5p_pal8_mix"),
+		label("Lr5p_pal8_rep_ld"),
+		movRr(11, 0),
+		andRi(11, 255),
+	)
+	p0r2 := xaAsm(
+		xaR5xRaw(p0r, []any{66, 139, 60, 153}),
+		orRr(10, 7),
+		movRr(11, 7),
+		shlRi(11, 24),
+		orRr(11, 7),
+		shlRi(7, 48),
+		orRr(11, 7),
+		movqXr(0, 11),
+		movRr(7, 11),
+		shlRi(7, 8),
+		andRi(11, 16777215),
+		shrRi(11, 16),
+		orRr(7, 11),
+		movqXr(1, 7),
+	)
+	p0r2b := xaR5xMovqMx(
+		xaAsm(
+			xaR5xRaw(p0r2, []any{102, 15, 108, 193}),
+			movqRx(11, 0),
+			movRr(7, 11),
+			shlRi(7, 16),
+			andRi(11, 16777215),
+			shrRi(11, 8),
+			orRr(7, 11),
+			movqXr(1, 7),
+			label("Lr5p_pal8_rep"),
+			movdquMx(6, 0, 0),
+		),
+		6,
+		16,
+		1,
+	)
+	p0r3 := xaAsm(
+		xaR5xRaw(
+			xaAsm(
+				p0r2b,
+				addRi(2, 8),
+				addRi(6, 24),
+				subRi(9, 8),
+				cmpRi(9, 8),
+				jcc("b", "Lr5p_pal8_rgb_t"),
+				movRm(11, 2, 0),
+				cmpRr(0, 11),
+				jcc("e", "Lr5p_pal8_rep"),
+				movRr(0, 11),
+				movRr(11, 0),
+			),
+			[]any{73, 193, 203, 8},
+		),
+		cmpRr(0, 11),
+		jcc("e", "Lr5p_pal8_rep_ld"),
+		label("Lr5p_pal8_mix"),
+	)
+	p02 := xaR5xPal8Rgb4px(xaR5xPal8Rgb4px(p0r3, 0, 0), 4, 12)
 	p0 := xaAsm(
 		p02,
 		addRi(2, 8),
@@ -2794,7 +2854,7 @@ func xaR5xPngExtOnto(acc any) any {
 		jmp("Lr5p_pal8_rgb_lp"),
 		label("Lr5p_pal8_rgb_t"),
 		cmpRi(9, 0),
-		jcc("e", "Lr5p_pal8_rgb_end"),
+		jcc("e", "Lr5p_pal8_row_dn"),
 		movzxRm8(11, 2, 0),
 		shlRi(11, 2),
 		addRr(11, 1),
@@ -2807,13 +2867,21 @@ func xaR5xPngExtOnto(acc any) any {
 		addRi(6, 3),
 		subRi(9, 1),
 		jmp("Lr5p_pal8_rgb_t"),
+		label("Lr5p_pal8_row_dn"),
+		cmpRi(3, 1),
+		jcc("le", "Lr5p_pal8_rgb_end"),
+		subRi(3, 1),
+		jmp("Lr5p_pal8_row"),
 		label("Lr5p_pal8_rgb_end"),
+		pop(3),
 		movsxRr(32, 10, 10),
 		cmpRi(10, 0),
-		jcc("l", "Lr5p_pal8_oob"),
+		jcc("l", "Lr5p_pal8_oob_p"),
 		movRr(0, 8),
 		jmp(29),
 		label("Lr5p_pal8_oob"),
+		pop(3),
+		label("Lr5p_pal8_oob_p"),
 		movRi(0, -1),
 		jmp(29),
 		label("Lr5p_pal8_rgba"),

@@ -236,19 +236,20 @@ export namespace acr_ets_core {
     return etsShardIdxI64Seeded(key, nShards, 0n);
   }
 
-  /** Round n up to a power of two within [16, max-cap]. */
+  /** Round n up to a power of two within [16, max-cap], capping at 2^59 so left-shift never wraps 61-bit fixnums. */
   // local
   function pow2Loop(n: bigint, p: bigint, maxCap: bigint): bigint {
-    if (((p >= n) || (p >= maxCap))) {
+    if (((p >= n) || (p >= maxCap) || (p >= 576460752303423488n))) {
       return p;
     } else {
       return pow2Loop(n, al_wrap((p << 1n)), maxCap);
     }
   }
 
-  /** Compute a valid power-of-two table capacity in [16, max-cap]. */
+  /** Compute a valid power-of-two table capacity in [16, min(max-cap, 2^59)]. */
   export function etsPow2Cap(n: bigint, maxCap: bigint): bigint {
-    return pow2Loop(((n < 16n) ? 16n : n), 16n, maxCap);
+    const hi = ((maxCap < 16n) ? 16n : ((maxCap > 576460752303423488n) ? 576460752303423488n : maxCap));
+    return pow2Loop(((n < 16n) ? 16n : n), 16n, hi);
   }
 
   /** Round non-negative byte size n up to a 64-byte cache-line multiple. */

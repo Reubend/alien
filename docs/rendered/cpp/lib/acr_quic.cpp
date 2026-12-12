@@ -1965,7 +1965,9 @@ struct QEp;
 /// at most three times the bytes it received (RFC 9000 Section 8.1).
 // local
 [[nodiscard]] bool amp_ok(QConn c, int64_t n) {
-  return (al_truthy(c.validated) || (al_fx_add(c.tx_bytes, n) <= al_fx_mul(int64_t{3}, c.rx_bytes)));
+  return (al_truthy(c.validated) ||
+    ((n >= int64_t{0}) &&
+      (fx_sat_add(imax(int64_t{0}, c.tx_bytes), n) <= fx_sat_mul_pos(int64_t{3}, imax(int64_t{0}, c.rx_bytes)))));
 }
 
 /// Account n transmitted bytes against the anti-amplification budget (no-op once address is validated).
@@ -1974,7 +1976,7 @@ struct QEp;
   if (al_truthy(c.validated)) {
     return c;
   } else {
-    return qconn_with_tx_bytes(c, al_fx_add(c.tx_bytes, n));
+    return qconn_with_tx_bytes(c, fx_sat_add(imax(int64_t{0}, c.tx_bytes), imax(int64_t{0}, n)));
   }
 }
 
@@ -1982,7 +1984,7 @@ struct QEp;
 /// timeout when shorter) so unauthenticated Initials cannot pin connection slots.
 // local
 [[nodiscard]] int64_t hs_timeout_ns(QConn c) {
-  return al_fx_mul(imin(int64_t{5000}, c.cfg.idle_ms), int64_t{1000000});
+  return al_fx_mul(imin(int64_t{5000}, imax(int64_t{0}, c.cfg.idle_ms)), int64_t{1000000});
 }
 
 /// Append a control frame to space i.
@@ -2961,7 +2963,13 @@ struct QEp;
       return qconn_with_ku(c, ku2);
     }
   } else {
-    const auto exp_ = al_fx_add(now, al_fx_mul(int64_t{3}, qtx::pto_deadline_val(int64_t{0}, true, c.cc, int64_t{2})));
+    const auto exp_ = fx_sat_add(
+      now,
+      fx_sat_mul_pos(
+        int64_t{3},
+        imax(int64_t{0}, qtx::pto_deadline_val(int64_t{0}, true, c.cc, int64_t{2}))
+      )
+    );
     return qconn_with_ku_prev_exp(
       qconn_with_ku(
         c,
@@ -5389,7 +5397,7 @@ struct QEp;
   (void)(quic_accept_async(l, tag, tmo));
   return quic_await(
     tag,
-    al_fx_add(tmo, int64_t{5000}),
+    fx_sat_add(imax(int64_t{0}, tmo), int64_t{5000}),
     QRConn{tg, p},
     al_if(al_is_pid(p), [&]() { return make_quicconn(p, nullptr); }, [&]() { return nullptr; }),
     nullptr
@@ -5429,7 +5437,13 @@ struct QEp;
     }, nullptr);
     const auto tag = call_tag();
     (void)(al_send(pid, QWaitReady{al_self(), tag, tmo}));
-    const auto ok = quic_await(tag, al_fx_add(tmo, int64_t{5000}), QRBool{tg, al_truthy(ok)}, ok, nullptr);
+    const auto ok = quic_await(
+      tag,
+      fx_sat_add(imax(int64_t{0}, tmo), int64_t{5000}),
+      QRBool{tg, al_truthy(ok)},
+      ok,
+      nullptr
+    );
     if (al_truthy(ok)) {
       return make_quicconn(pid, true);
     } else {
@@ -5530,7 +5544,7 @@ struct QEp;
     (void)(al_send(p, al_if(al_truthy(big), [&]() { return QSendRecv{al_self(), rtag, sid, send_parts(p, sid, al_tail(cs)), tmo}; }, [&]() { return QOpenSendRecv{al_self(), tag, data, tmo}; })));
     return quic_await(
       rtag,
-      al_fx_add(tmo, int64_t{5000}),
+      fx_sat_add(imax(int64_t{0}, tmo), int64_t{5000}),
       QRRpc{tg, s2, d, al_truthy(fin), al_truthy(ok)},
       al_if(al_truthy(ok), [&]() { return al_cons(s2, al_cons(d, fin)); }, [&]() { return nullptr; }),
       nullptr
@@ -5591,7 +5605,7 @@ struct QEp;
   (void)(al_send(c.pid, QRecv{al_self(), tag, sid, tmo}));
   return quic_await(
     tag,
-    al_fx_add(tmo, int64_t{5000}),
+    fx_sat_add(imax(int64_t{0}, tmo), int64_t{5000}),
     QRData{tg, d, al_truthy(fin), al_truthy(ok)},
     al_if(al_truthy(ok), [&]() { return al_cons(d, fin); }, [&]() { return nullptr; }),
     nullptr
@@ -5628,7 +5642,12 @@ struct QEp;
 // effects: (!io !actors)
 [[nodiscard]] int64_t quic_accept_stream(QuicConn c, int64_t tmo) {
   const auto tag = call_tag();
-  return call_int(c, QAcceptStream{al_self(), tag, tmo}, tag, al_fx_add(tmo, int64_t{5000}));
+  return call_int(
+    c,
+    QAcceptStream{al_self(), tag, tmo},
+    tag,
+    fx_sat_add(imax(int64_t{0}, tmo), int64_t{5000})
+  );
 }
 
 /// Gracefully close: wait (up to 2 s) for queued stream data to be acknowledged, then send an

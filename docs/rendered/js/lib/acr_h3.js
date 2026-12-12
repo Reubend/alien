@@ -2796,13 +2796,14 @@ class AcrH3__H3Budget {
 function acr_h3__budgetStep(b, r, n) {
   const charged = acr_h3__h3budgetCharged(b);
   const held = acr_h3__h3budgetHeld(b);
+  const cap = acr_h3__h3budgetCap(b);
   const have = al_map_get_or(charged, r, 0n);
-  const d = ((n > 0n) ? ((al_wrap((held + n)) <= acr_h3__h3budgetCap(b)) ? n : 0n) : ((have < al_wrap((0n - n))) ? al_wrap((0n - have)) : n));
+  const d = ((n > 0n) ? (((held <= cap) && (n <= al_wrap((cap - held)))) ? n : 0n) : ((n < al_wrap((0n - have))) ? al_wrap((0n - have)) : n));
   const left = al_wrap((have + d));
   return cons(
     (((n <= 0n) || (d > 0n)) ? 1n : 0n),
     acr_h3__makeH3budget(
-      acr_h3__h3budgetCap(b),
+      cap,
       al_wrap((held + d)),
       ((left > 0n) ? mapPut(charged, r, left) : (charged.has(r) ? mapDel(charged, r) : charged))
     )
@@ -3039,7 +3040,7 @@ function acr_h3__serverConn(c, handler, ctlSid, tag, active, idle, maxBidi, clai
     if ((__xar_m !== null && typeof __xar_m === "object" && __xar_m._tag === "AcrH3__H3Stop")) {
       const reply = __xar_m.reply;
       const rtag = __xar_m.tag;
-      const goaway = ((maxBidi < 0n) ? 0n : al_wrap((maxBidi + 4n)));
+      const goaway = ((maxBidi < 0n) ? 0n : ((maxBidi > al_wrap((qw.vlqCeiling() - 4n))) ? qw.vlqCeiling() : al_wrap((maxBidi + 4n))));
       acr_h3__stopIdleWorkers(idle);
       q.quicStreamSend(c, ctlSid, acr_h3__h3EncodeFrame(AcrH3__H3Goaway(goaway)), null);
       acr_h3__connDrain(c, active, al_wrap((sysTimeNs() + 5000000000n)), bud);
@@ -3050,7 +3051,7 @@ function acr_h3__serverConn(c, handler, ctlSid, tag, active, idle, maxBidi, clai
       const reply = __xar_m.reply;
       const rtag = __xar_m.tag;
       const dlNs = __xar_m.dlNs;
-      const goaway = ((maxBidi < 0n) ? 0n : al_wrap((maxBidi + 4n)));
+      const goaway = ((maxBidi < 0n) ? 0n : ((maxBidi > al_wrap((qw.vlqCeiling() - 4n))) ? qw.vlqCeiling() : al_wrap((maxBidi + 4n))));
       const rem = al_wrap((dlNs - net.acrMonotonicNs()));
       const span = ((rem <= 0n) ? 0n : ((rem < 5000000000n) ? rem : 5000000000n));
       acr_h3__stopIdleWorkers(idle);

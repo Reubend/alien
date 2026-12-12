@@ -705,7 +705,7 @@ enum AcrSession {
             fatalError("bounded-chan-new: capacity must be positive")
         } else {
             let owner: Any /* pid<ChanReply> */ = `self`()
-            let batch = (capacity + 1) / 2
+            let batch = (capacity / 2) + (capacity & 1)
             let ctrl: Any /* pid<ChanCtrlMsg<A>> */ = spawn(
                 {
                     monitor(owner)

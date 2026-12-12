@@ -869,7 +869,8 @@ object AcrQuic {
     // True when n more bytes may be sent: a server whose client address is not yet validated may send
     // at most three times the bytes it received (RFC 9000 Section 8.1).
     private fun ampOk(c: QConn, n: Long): Boolean {
-        return (c.validated != null || (c.txBytes + n) <= (3L * c.rxBytes))
+        return (c.validated != null ||
+            (n >= 0L && fxSatAdd(imax(0L, c.txBytes), n) <= fxSatMulPos(3L, imax(0L, c.rxBytes))))
     }
 
     // Account n transmitted bytes against the anti-amplification budget (no-op once address is validated).
@@ -877,14 +878,14 @@ object AcrQuic {
         if (c.validated != null) {
             return c
         } else {
-            return c.copy(txBytes = c.txBytes + n)
+            return c.copy(txBytes = fxSatAdd(imax(0L, c.txBytes), imax(0L, n)))
         }
     }
 
     // Server handshake deadline: an unestablished server connection is dropped after 5 s (or the idle
     // timeout when shorter) so unauthenticated Initials cannot pin connection slots.
     private fun hsTimeoutNs(c: QConn): Long {
-        return imin(5000L, c.cfg.idleMs) * 1000000L
+        return imin(5000L, imax(0L, c.cfg.idleMs)) * 1000000L
     }
 
     // Append a control frame to space i.
@@ -1739,7 +1740,7 @@ object AcrQuic {
                 return c.copy(ku = ku2)
             }
         } else {
-            val exp = now + (3L * Qtx.ptoDeadlineVal(0L, true, c.cc, 2L))
+            val exp = fxSatAdd(now, fxSatMulPos(3L, imax(0L, Qtx.ptoDeadlineVal(0L, true, c.cc, 2L))))
             return (c.copy(ku = Qtx.skuCommitRxBang(ku2, Qtx.skuopenresPn(res), Qtx.skuopenresRotateTx(res), c.sp2.nextPn))).copy(kuPrevExp = exp)
         }
     }
@@ -3757,7 +3758,7 @@ object AcrQuic {
         quicAcceptAsync(l, tag, tmo)
         return quicAwait(
             tag,
-            tmo + 5000L,
+            fxSatAdd(imax(0L, tmo), 5000L),
             QReply.Qrconn(tg, p),
             if (pidp(p) != null) QuicConn(p, null) else null,
             null
@@ -3795,7 +3796,7 @@ object AcrQuic {
             val pid = spawn({ clientActor(fd, ip, port, cfg, seed, cipherPref) }, null)
             val tag = callTag()
             send(pid, QMsg.Qwaitready(self(), tag, tmo))
-            val ok = quicAwait(tag, tmo + 5000L, QReply.Qrbool(tg, ok), ok, null)
+            val ok = quicAwait(tag, fxSatAdd(imax(0L, tmo), 5000L), QReply.Qrbool(tg, ok), ok, null)
             if (ok != null) {
                 return QuicConn(pid, true)
             } else {
@@ -3891,7 +3892,7 @@ object AcrQuic {
             )
             return quicAwait(
                 rtag,
-                tmo + 5000L,
+                fxSatAdd(imax(0L, tmo), 5000L),
                 QReply.Qrrpc(tg, s2, d, fin, ok),
                 if (ok != null) Pair(s2, Pair(d, fin)) else null,
                 null
@@ -3941,7 +3942,7 @@ object AcrQuic {
         send(c.pid, QMsg.Qrecv(self(), tag, sid, tmo))
         return quicAwait(
             tag,
-            tmo + 5000L,
+            fxSatAdd(imax(0L, tmo), 5000L),
             QReply.Qrdata(tg, d, fin, ok),
             if (ok != null) Pair(d, fin) else null,
             null
@@ -3978,7 +3979,7 @@ object AcrQuic {
     // !caps: (!io !actors)
     fun quicAcceptStream(c: QuicConn, tmo: Long): Long {
         val tag = callTag()
-        return callInt(c, QMsg.Qacceptstream(self(), tag, tmo), tag, tmo + 5000L)
+        return callInt(c, QMsg.Qacceptstream(self(), tag, tmo), tag, fxSatAdd(imax(0L, tmo), 5000L))
     }
 
     // Gracefully close: wait (up to 2 s) for queued stream data to be acknowledged, then send an

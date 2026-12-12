@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 149 fns, 13 structs | 2 effectful]
+% [Alien pure view (erlang) | 152 fns, 13 structs | 2 effectful]
 -module(acr_quic_wire).
--export([b1/1, be32/1, rd24/2, rd32/2, be_int/4, zeros/1, xor_bytes/2, ct_eq/2, imin/2, imax/2, hex_loop/3, unhex/1, hexc/1, vlq_ceiling/0, vlq_encode/1, vlq/1, vlq_size_at/2, vlq_ok/3, vlq_at/2, vlq_decode/2, vlqs/5, pn_bytes/2, enc_ack/2, max_stream_count/0, zero_run/3, stream_count_at/3, dec_ack_ranges/6, dec_lenbytes/3, pn_nonce/2, hp_mask/2, pad_min/2, pad_short_1200/4, reserved_set/2, new_stream/3, seed_bytes/2, random_seed/0, sent_bytes/2, take_ranges/3, ranges_add_loop/3, drop_ranges/2, ranges_has/2, stream_chunk_cap/0, crypto_chunk_cap/0, ck_count/1, ck_bytes/1, reasm_insert/5, chunks_len/2, rev_onto/2, tp_int/2, tp_bytes/2, decode_tp/3, peer_tp_flow/5, hs_wrap/2, hs_secrets/2, ap_secrets/2, finished_mac/2, cv_content/1, alpn_bytes/1, sn_count/1, sn_tmax/1, sn_put/2, sn_get/2, sn_min/1, sn_drop_min/1, sn_del/2, sn_del_acked/2, sn_range_desc/4, sn_all/2, loss_delay/1, pto_period/2, rtt_update/2, cc_on_ack/2, cc_on_loss/3, acked_packets/2, lost_packets/4, loss_deadline_loop/3, dl_min/2, uni_sid/1, stream_sendable/1, stream_tx_done/1, drop_sid/3, max_path_resps/0, pn_sum/2, max_pkt/0, deadline_after/2, max_server_conns/0, dgram_dcid/1, call_tag/0, vlq_len/1, vlq_decode_min/2, pn_encode_len/2, pn_decode/3, pn_window_add/3, pn_window_dup/3, parse_hdr_raw/2, map_keys_for/4, list_drop_eq/3, map_del_keys/2, map_put_val/3, dec_ack_raw/4, dec_stream_raw/4, dec_close_raw/4, dec_new_cid_raw/3, stream_totals_map/5, window_end/2, encode_tp_raw/8, stream_rx_step/5, stream_reset_step/4, flow_credit_streams/3, flow_open_stream/4, flow_consume_credit/5]).
+-export([b1/1, be32/1, rd24/2, rd32/2, be_int/4, zeros/1, xor_bytes/2, ct_eq/2, imin/2, imax/2, fx_sat_add/2, fx_sat_sub/2, fx_sat_mul_pos/2, hex_loop/3, unhex/1, hexc/1, vlq_ceiling/0, vlq_encode/1, vlq/1, vlq_size_at/2, vlq_ok/3, vlq_at/2, vlq_decode/2, vlqs/5, pn_bytes/2, enc_ack/2, max_stream_count/0, zero_run/3, stream_count_at/3, dec_ack_ranges/6, dec_lenbytes/3, pn_nonce/2, hp_mask/2, pad_min/2, pad_short_1200/4, reserved_set/2, new_stream/3, seed_bytes/2, random_seed/0, sent_bytes/2, take_ranges/3, ranges_add_loop/3, drop_ranges/2, ranges_has/2, stream_chunk_cap/0, crypto_chunk_cap/0, ck_count/1, ck_bytes/1, reasm_insert/5, chunks_len/2, rev_onto/2, tp_int/2, tp_bytes/2, decode_tp/3, peer_tp_flow/5, hs_wrap/2, hs_secrets/2, ap_secrets/2, finished_mac/2, cv_content/1, alpn_bytes/1, sn_count/1, sn_tmax/1, sn_put/2, sn_get/2, sn_min/1, sn_drop_min/1, sn_del/2, sn_del_acked/2, sn_range_desc/4, sn_all/2, loss_delay/1, pto_period/2, rtt_update/2, cc_on_ack/2, cc_on_loss/3, acked_packets/2, lost_packets/4, loss_deadline_loop/3, dl_min/2, uni_sid/1, stream_sendable/1, stream_tx_done/1, drop_sid/3, max_path_resps/0, pn_sum/2, max_pkt/0, deadline_after/2, max_server_conns/0, dgram_dcid/1, call_tag/0, vlq_len/1, vlq_decode_min/2, pn_encode_len/2, pn_decode/3, pn_window_add/3, pn_window_dup/3, parse_hdr_raw/2, map_keys_for/4, list_drop_eq/3, map_del_keys/2, map_put_val/3, dec_ack_raw/4, dec_stream_raw/4, dec_close_raw/4, dec_new_cid_raw/3, stream_totals_map/5, window_end/2, encode_tp_raw/8, stream_rx_step/5, stream_reset_step/4, flow_credit_streams/3, flow_open_stream/4, flow_consume_credit/5]).
 
 %% One sent ack-eliciting packet awaiting acknowledgement.
 -record(qsent, {pn, time, size, frames}).
@@ -175,6 +175,39 @@ imax(A, B) ->
     case (A > B) of
         true -> A;
         false -> B
+    end.
+
+%% Saturating 61-bit signed fixnum addition (clamps at +/-2^60 boundaries instead of wrapping).
+% -spec fx_sat_add(integer(), integer()) -> integer().
+fx_sat_add(A, B) ->
+    case ((B > 0) andalso (A > al_wrap((1152921504606846975 - B)))) of
+        true -> 1152921504606846975;
+        false -> case ((B < 0) andalso (A < al_wrap((-1152921504606846976 - B)))) of
+            true -> -1152921504606846976;
+            false -> al_wrap((A + B))
+        end
+    end.
+
+%% Saturating 61-bit signed fixnum subtraction (clamps at +/-2^60 boundaries instead of wrapping).
+% -spec fx_sat_sub(integer(), integer()) -> integer().
+fx_sat_sub(A, B) ->
+    case ((B < 0) andalso (A > al_wrap((1152921504606846975 + B)))) of
+        true -> 1152921504606846975;
+        false -> case ((B > 0) andalso (A < al_wrap((-1152921504606846976 + B)))) of
+            true -> -1152921504606846976;
+            false -> al_wrap((A - B))
+        end
+    end.
+
+%% Saturating 61-bit multiplication for non-negative fixnums (returns 0 when either operand <= 0).
+% -spec fx_sat_mul_pos(integer(), integer()) -> integer().
+fx_sat_mul_pos(A, B) ->
+    case ((A =< 0) orelse (B =< 0)) of
+        true -> 0;
+        false -> case (A > al_wrap(al_div(1152921504606846975, B))) of
+            true -> 1152921504606846975;
+            false -> al_wrap((A * B))
+        end
     end.
 
 %% Lowercase hex digit for a nibble.
@@ -1529,19 +1562,25 @@ sn_all(St, Acc) ->
         _ -> Acc
     end.
 
-%% Time-threshold loss delay: 9/8 of the larger RTT estimate without 61-bit multiply wrap, at least 1 ms.
+%% Time-threshold loss delay: 9/8 of the larger RTT estimate without 61-bit multiply or add wrap, at least 1 ms.
 % -spec loss_delay(qcong()) -> integer().
 loss_delay(Cc) ->
-    R = imax(qcong_srtt(Cc), qcong_latest(Cc)),
-    imax(1000000, al_wrap((R + al_wrap(al_div(R, 8))))).
+    R = imax(0, imax(qcong_srtt(Cc), qcong_latest(Cc))),
+    imax(1000000, fx_sat_add(R, al_wrap(al_div(R, 8)))).
 
-%% Probe timeout period for space i, before exponential backoff.
+%% Probe timeout period for space i, before exponential backoff (saturating 61-bit ns math).
 % -spec pto_period(qcong(), integer()) -> integer().
 pto_period(Cc, I) ->
-    al_wrap((qcong_srtt(Cc) + al_wrap((imax(al_wrap((4 * qcong_rttvar(Cc))), 1000000) + case (I =:= 2) of
-    true -> 5000000;
-    false -> 0
-end)))).
+    fx_sat_add(
+        imax(0, qcong_srtt(Cc)),
+        fx_sat_add(
+            imax(fx_sat_mul_pos(4, imax(0, qcong_rttvar(Cc))), 1000000),
+            case (I =:= 2) of
+                true -> 5000000;
+                false -> 0
+            end
+        )
+    ).
 
 %% Fold an RTT sample into the smoothed estimates (RFC 9002 Section 5.3) without 61-bit multiply wrap.
 % -spec rtt_update(qcong(), integer()) -> qcong().
@@ -1568,15 +1607,18 @@ rtt_update(Cc, Sample) ->
 %% NewReno growth for one acknowledged packet: slow start below ssthresh, else congestion avoidance.
 % -spec cc_on_ack(qcong(), qsent(F)) -> qcong().
 cc_on_ack(Cc, P) ->
-    Bif = qcong_with_bif(Cc, imax(0, al_wrap((qcong_bif(Cc) - qsent_size(P))))),
+    Sz = imax(0, qsent_size(P)),
+    Cw = imax(1, qcong_cwnd(Cc)),
+    Bif = qcong_with_bif(Cc, imax(0, fx_sat_sub(qcong_bif(Cc), Sz))),
     case (qsent_time(P) =< qcong_recovery(Cc)) of
         true -> Bif;
         false -> case (qcong_cwnd(Cc) < qcong_ssthresh(Cc)) of
-            true -> qcong_with_cwnd(Bif, al_wrap((qcong_cwnd(Cc) + qsent_size(P))));
-            false -> qcong_with_cwnd(
-                Bif,
-                al_wrap((qcong_cwnd(Cc) + imax(1, al_wrap(al_div(al_wrap((1200 * qsent_size(P))), qcong_cwnd(Cc))))))
-            )
+            true -> qcong_with_cwnd(Bif, fx_sat_add(Cw, Sz));
+            false -> Inc = case (Sz =< al_wrap(al_div(1152921504606846975, 1200))) of
+                true -> al_wrap(al_div(al_wrap((1200 * Sz)), Cw));
+                false -> fx_sat_mul_pos(1200, al_wrap(al_div(Sz, Cw)))
+            end,
+            qcong_with_cwnd(Bif, fx_sat_add(Cw, imax(1, Inc)))
         end
     end.
 
@@ -1675,13 +1717,13 @@ lost_packets(Ps, La, Cutoff, Acc) ->
             )
     end.
 
-%% Earliest non-negative deadline of ps (send time plus delay), else best.
+%% Earliest non-negative deadline of ps (send time plus delay, saturating), else best.
 % -spec loss_deadline_loop(list(qsent(F)), integer(), integer()) -> integer().
 loss_deadline_loop(Ps, Delay, Best) ->
     case (Ps =:= nil orelse Ps =:= []) of
         true -> Best;
         false ->
-            Dl = al_wrap((qsent_time(al_car(Ps)) + Delay)),
+            Dl = fx_sat_add(qsent_time(al_car(Ps)), imax(0, Delay)),
             loss_deadline_loop(
                 al_cdr(Ps),
                 Delay,
@@ -1768,10 +1810,10 @@ pn_sum(Ps, Acc) ->
 max_pkt() ->
     1300.
 
-%% Absolute deadline tmo milliseconds after now.
+%% Absolute deadline tmo milliseconds after now (saturates at 2^60 - 1 instead of wrapping).
 % -spec deadline_after(integer(), integer()) -> integer().
 deadline_after(Now, Tmo) ->
-    al_wrap((Now + al_wrap((imax(0, Tmo) * 1000000)))).
+    fx_sat_add(Now, fx_sat_mul_pos(imax(0, Tmo), 1000000)).
 
 %% Most concurrently live server connections per listener.
 % -spec max_server_conns() -> integer().
@@ -1824,8 +1866,8 @@ vlq_decode_min(S, Off) ->
 % -spec pn_encode_len(integer(), integer()) -> integer().
 pn_encode_len(Pn, LargestAcked) ->
     Num = case (LargestAcked < 0) of
-        true -> al_wrap((Pn + 1));
-        false -> al_wrap((Pn - LargestAcked))
+        true -> fx_sat_add(imax(0, Pn), 1);
+        false -> imax(0, fx_sat_sub(Pn, LargestAcked))
     end,
     case (Num < 128) of
         true -> 1;
@@ -2150,9 +2192,11 @@ stream_totals_map(M, Ks, B, N, Off) ->
 %% Receive limit consumed + w, capped at the varint ceiling 2^60-1 instead of wrapping past it.
 % -spec window_end(integer(), integer()) -> integer().
 window_end(Consumed, W) ->
-    case (W > al_wrap((vlq_ceiling() - Consumed))) of
+    C = imax(0, Consumed),
+    Win = imax(0, W),
+    case (Win > al_wrap((vlq_ceiling() - C))) of
         true -> vlq_ceiling();
-        false -> al_wrap((Consumed + W))
+        false -> al_wrap((C + Win))
     end.
 
 %% Encode standard RFC 9000 Section 18 transport parameters (active_connection_id_limit = 4, optional 0x0c).
@@ -2437,10 +2481,11 @@ creditres_with_cmax(Rec, Val) -> Rec#creditres{cmax = Val}.
 %% Advance stream and connection receive windows after consuming n bytes, returning updated state and new limits.
 % -spec flow_consume_credit(qstream(), qflow(), integer(), integer(), integer()) -> creditres().
 flow_consume_credit(St, Fl, W, Cw, N) ->
-    Read = al_wrap((qstream_rx_read(St) + N)),
+    Dn = imax(0, N),
+    Read = fx_sat_add(imax(0, qstream_rx_read(St)), Dn),
     Smax = window_end(Read, W),
     Bump = ((qstream_rx_fin(St) < 0) andalso
-        (al_wrap((qstream_rx_max(St) - Read)) < imax(1, al_wrap(al_div(W, 2)))) andalso
+        (fx_sat_sub(qstream_rx_max(St), Read) < imax(1, al_wrap(al_div(imax(0, W), 2)))) andalso
         (Smax > qstream_rx_max(St))),
     St2 = qstream_with_rx_max(
         qstream_with_rx_read(St, Read),
@@ -2449,9 +2494,9 @@ flow_consume_credit(St, Fl, W, Cw, N) ->
             false -> qstream_rx_max(St)
         end
     ),
-    Tot = al_wrap((qflow_rx_read(Fl) + N)),
+    Tot = fx_sat_add(imax(0, qflow_rx_read(Fl)), Dn),
     Cmax = window_end(Tot, Cw),
-    Cbump = ((al_wrap((qflow_rx_max_data(Fl) - Tot)) < imax(1, al_wrap(al_div(Cw, 2)))) andalso
+    Cbump = ((fx_sat_sub(qflow_rx_max_data(Fl), Tot) < imax(1, al_wrap(al_div(imax(0, Cw), 2)))) andalso
         (Cmax > qflow_rx_max_data(Fl))),
     Fl2 = qflow_with_rx_max_data(
         qflow_with_rx_read(Fl, Tot),

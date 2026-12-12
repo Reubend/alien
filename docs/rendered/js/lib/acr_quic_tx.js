@@ -1316,7 +1316,9 @@ function acr_quic_tx__takeRxChunks(xs, maxB, got, acc) {
 /** Pull up to max-b bytes from reversed ready queue rq (total length rlen), preserving chunk order. */
 /** @param {readonly string[]} rq @param {bigint} rlen @param {boolean} finAll @param {bigint} maxB @returns {AcrQuicTx__RxPull} */
 function acr_quic_tx__pullRxChunks(rq, rlen, finAll, maxB) {
-  if ((rlen <= maxB)) {
+  if ((rq === null)) {
+    return acr_quic_tx__makeRxpull("", null, 0n, finAll);
+  } else if ((rlen <= maxB)) {
     const data = ((tail(rq) === null) ? head(rq) : bytesConcat(reverse(rq)));
     return acr_quic_tx__makeRxpull(data, null, 0n, finAll);
   } else {
@@ -1510,10 +1512,10 @@ function acr_quic_tx__splitChunksLoop(s, pos, n, csz, acc) {
   }
 }
 
-/** Split s into <= csz byte slices (zero-copy single-element list when (len s) <= csz). */
+/** Split s into <= csz byte slices (zero-copy single-element list when csz <= 0 or (len s) <= csz). */
 /** @param {string} s @param {bigint} csz @returns {readonly string[]} */
 function acr_quic_tx__splitSendChunks(s, csz) {
-  if ((al_len(s) <= csz)) {
+  if (((csz <= 0n) || (al_len(s) <= csz))) {
     return [s];
   } else {
     return acr_quic_tx__splitChunksLoop(s, 0n, al_len(s), csz, null);
@@ -1526,7 +1528,13 @@ function acr_quic_tx__ptoDeadlineVal(ls, hasTx, cc, i) {
   if (((ls < 0n) || (!al_truthy(hasTx)))) {
     return -1n;
   } else {
-    return al_wrap((ls + al_wrap((w.ptoPeriod(cc, i) * al_wrap((1n << (w.imin(10n, w.qcongPtoCount(cc)) & 63n)))))));
+    return w.fxSatAdd(
+      ls,
+      w.fxSatMulPos(
+        w.ptoPeriod(cc, i),
+        al_wrap((1n << (w.imin(10n, w.imax(0n, w.qcongPtoCount(cc))) & 63n)))
+      )
+    );
   }
 }
 
@@ -1649,9 +1657,9 @@ function acr_quic_tx__kuNextDeadline(state, client, calls, crd, linger, born, hs
     return w.dlMin(
       w.dlMin(calls, crd),
       w.dlMin(
-        ((al_truthy(client) || (!(state === 0n))) ? -1n : al_wrap((born + hsTmo))),
+        ((al_truthy(client) || (!(state === 0n))) ? -1n : w.fxSatAdd(born, w.imax(0n, hsTmo))),
         w.dlMin(
-          al_wrap((lastRx + acr_quic_tx__idleTimeoutNs(idleMs))),
+          w.fxSatAdd(lastRx, acr_quic_tx__idleTimeoutNs(idleMs)),
           w.dlMin(pto, w.dlMin(l0, w.dlMin(l1, l2)))
         )
       )

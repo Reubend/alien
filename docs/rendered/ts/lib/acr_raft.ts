@@ -45,6 +45,14 @@ function al_map_get_or(m: any, k: any, d: any): any { // preserves nil values wh
   if (!(m instanceof Map)) throw new TypeError("map-get-or: expected map");
   return m.has(k) ? m.get(k) : d;
 }
+function al_div(a: any, b: any): any { // integers (BigInt): floored division (rounds toward -infinity); f64: true division; mixing is an error
+  if (typeof a === "bigint" && typeof b === "bigint") {
+    if (b === 0n) throw new Error("division by zero");
+    const q = a / b; return (a % b !== 0n && (a < 0n) !== (b < 0n)) ? q - 1n : q;
+  }
+  if (typeof a === "number" && typeof b === "number") return a / b;
+  throw new TypeError("Cannot mix integer and float operands");
+}
 function al_mod(a: any, b: any): any { // integer floored modulo: result has the sign of b
   if (typeof a !== "bigint" || typeof b !== "bigint") throw new TypeError("mod expects integer operands");
   if (b === 0n) throw new Error("division by zero");
@@ -302,12 +310,14 @@ export namespace acr_raft {
   // local
   function electionTicks(st: RaftNodeState, n: bigint, hasStore: boolean): bigint {
     const slots = ((n > 0n) ? n : 1n);
-    return al_wrap((rw.minElectionTicksFor(hasStore) + al_wrap((rw.electionStaggerFor(hasStore) * al_mod(al_wrap((raftnodestateId(st) + al_wrap((3n * raftnodestateTerm(st))))), slots)))));
+    const r0 = al_mod((raftnodestateId(st) & 1152921504606846975n), slots);
+    const r1 = al_mod((raftnodestateTerm(st) & 1152921504606846975n), slots);
+    return al_wrap((rw.minElectionTicksFor(hasStore) + al_wrap((rw.electionStaggerFor(hasStore) * al_mod(al_wrap((r0 + al_wrap((3n * r1)))), slots)))));
   }
 
-  /** Return true when votes form a strict majority of total replicas. */
+  /** Return true when votes form a strict majority of total replicas without 61-bit multiply overflow. */
   export function raftMajority(votes: bigint, total: bigint): boolean {
-    return (al_bool((total > 0n)) && al_bool((al_wrap((votes * 2n)) > total)));
+    return (al_bool((total > 0n)) && al_bool((votes > al_wrap(al_div(total, 2n)))));
   }
 
   /** Compare candidate and voter log tails using Raft's term-first ordering. */

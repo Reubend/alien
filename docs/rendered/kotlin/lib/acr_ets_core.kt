@@ -194,18 +194,31 @@ object AcrEtsCore {
         return etsShardIdxI64Seeded(key, nShards, 0L)
     }
 
-    // Round n up to a power of two within [16, max-cap].
+    // Round n up to a power of two within [16, max-cap], capping at 2^59 so left-shift never wraps 61-bit fixnums.
     private fun pow2Loop(n: Long, p: Long, maxCap: Long): Long {
-        if (p >= n || p >= maxCap) {
+        if (p >= n || p >= maxCap || p >= 576460752303423488L) {
             return p
         } else {
             return pow2Loop(n, p shl 1L, maxCap)
         }
     }
 
-    // Compute a valid power-of-two table capacity in [16, max-cap].
+    // Compute a valid power-of-two table capacity in [16, min(max-cap, 2^59)].
     fun etsPow2Cap(n: Long, maxCap: Long): Long {
-        return pow2Loop(if (n < 16L) 16L else n, 16L, maxCap)
+        val hi = run {
+            when {
+                maxCap < 16L -> {
+                    16L
+                }
+                maxCap > 576460752303423488L -> {
+                    576460752303423488L
+                }
+                else -> {
+                    maxCap
+                }
+            }
+        }
+        return pow2Loop(if (n < 16L) 16L else n, 16L, hi)
     }
 
     // Round non-negative byte size n up to a 64-byte cache-line multiple.

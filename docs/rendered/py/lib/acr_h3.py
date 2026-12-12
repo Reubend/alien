@@ -2270,13 +2270,14 @@ class AcrH3__H3Budget:
 def acr_h3__budget_step(b: AcrH3__H3Budget, r: Pid[AcrH3__H3Ack], n: int) -> tuple[int, AcrH3__H3Budget]:
     charged = acr_h3__h3budget_charged(b)
     held = acr_h3__h3budget_held(b)
+    cap = acr_h3__h3budget_cap(b)
     have = al_map_get_or(charged, r, 0)
-    d = ((n if (al_wrap((held + n)) <= acr_h3__h3budget_cap(b)) else 0) if (n > 0) else (al_wrap((0 - have)) if (have < al_wrap((0 - n))) else n))
+    d = ((n if ((held <= cap) and (n <= al_wrap((cap - held)))) else 0) if (n > 0) else (al_wrap((0 - have)) if (n < al_wrap((0 - have))) else n))
     left = al_wrap((have + d))
     return cons(
         (1 if ((n <= 0) or (d > 0)) else 0),
         acr_h3__make_h3budget(
-            acr_h3__h3budget_cap(b),
+            cap,
             al_wrap((held + d)),
             (map_put(charged, r, left) if (left > 0) else (map_del(charged, r) if (r in charged) else charged))
         )
@@ -2445,7 +2446,7 @@ def acr_h3__server_conn(c: q.Quicconn, handler: Callable[[AcrH3__H3Request], Acr
         elif isinstance(__xar_m, AcrH3__H3Stop):
             reply = __xar_m.reply
             rtag = __xar_m.tag
-            goaway = (0 if (max_bidi < 0) else al_wrap((max_bidi + 4)))
+            goaway = (0 if (max_bidi < 0) else (qw.vlq_ceiling() if (max_bidi > al_wrap((qw.vlq_ceiling() - 4))) else al_wrap((max_bidi + 4))))
             acr_h3__stop_idle_workers(idle)
             q.quic_stream_send(c, ctl_sid, acr_h3__h3_encode_frame(AcrH3__H3Goaway(goaway)), None)
             acr_h3__conn_drain(c, active, al_wrap((sys_time_ns() + 5000000000)), bud)
@@ -2455,7 +2456,7 @@ def acr_h3__server_conn(c: q.Quicconn, handler: Callable[[AcrH3__H3Request], Acr
             reply = __xar_m.reply
             rtag = __xar_m.tag
             dl_ns = __xar_m.dl_ns
-            goaway = (0 if (max_bidi < 0) else al_wrap((max_bidi + 4)))
+            goaway = (0 if (max_bidi < 0) else (qw.vlq_ceiling() if (max_bidi > al_wrap((qw.vlq_ceiling() - 4))) else al_wrap((max_bidi + 4))))
             rem = al_wrap((dl_ns - net.acr_monotonic_ns()))
             span = (0 if (rem <= 0) else (rem if (rem < 5000000000) else 5000000000))
             acr_h3__stop_idle_workers(idle)

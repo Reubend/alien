@@ -1211,7 +1211,7 @@ func boundedChanNew[A any, Ignored any](capacity int64, consume func(BoundedRece
 		panic("bounded-chan-new: capacity must be positive")
 	} else {
 		var owner AlPid[ChanReply] = self()
-		batch := alWrap(alDiv(alWrap((capacity + 1)), 2))
+		batch := alWrap((alWrap(alDiv(capacity, 2)) + (capacity & 1)))
 		var ctrl AlPid[ChanCtrlMsg[A]] = spawn(
 			func() any {
 				monitor(owner)

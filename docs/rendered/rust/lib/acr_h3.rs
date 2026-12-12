@@ -2528,13 +2528,14 @@ pub mod acr_h3 {
     fn budget_step(b: H3Budget, r: Pid<H3Ack>, n: i64) -> (i64, H3Budget) {
         let charged = h3budget_charged(b);
         let held = h3budget_held(b);
+        let cap = h3budget_cap(b);
         let have = al_map_get_or(charged, r, 0);
-        let d = (if (n > 0) { (if (al_wrap((held + n)) <= h3budget_cap(b)) { n } else { 0 }) } else { (if (have < al_wrap((0 - n))) { al_wrap((0 - have)) } else { n }) });
+        let d = (if (n > 0) { (if ((held <= cap) && (n <= al_wrap((cap - held)))) { n } else { 0 }) } else { (if (n < al_wrap((0 - have))) { al_wrap((0 - have)) } else { n }) });
         let left = al_wrap((have + d));
         cons(
             (if ((n <= 0) || (d > 0)) { 1 } else { 0 }),
             make_h3budget(
-                h3budget_cap(b),
+                cap,
                 al_wrap((held + d)),
                 (if (left > 0) { map_put(charged, r, left) } else { (if charged.contains_key(r) { map_del(charged, r) } else { charged }) })
             )
@@ -2753,7 +2754,7 @@ pub mod acr_h3 {
                 } else if matches!(__xar_m, acr_h3::H3Ctl::H3Stop(..)) {
                     let reply = __xar_m.reply;
                     let rtag = __xar_m.tag;
-                    let goaway = (if (max_bidi < 0) { 0 } else { al_wrap((max_bidi + 4)) });
+                    let goaway = (if (max_bidi < 0) { 0 } else { (if (max_bidi > al_wrap((qw::vlq_ceiling() - 4))) { qw::vlq_ceiling() } else { al_wrap((max_bidi + 4)) }) });
                     stop_idle_workers(idle);
                     q::quic_stream_send(c, ctl_sid, h3_encode_frame(acr_h3::H3Frame::H3Goaway(goaway)), None);
                     conn_drain(c, active, al_wrap((sys_time_ns() + 5000000000)), bud);
@@ -2763,7 +2764,7 @@ pub mod acr_h3 {
                     let reply = __xar_m.reply;
                     let rtag = __xar_m.tag;
                     let dl_ns = __xar_m.dl_ns;
-                    let goaway = (if (max_bidi < 0) { 0 } else { al_wrap((max_bidi + 4)) });
+                    let goaway = (if (max_bidi < 0) { 0 } else { (if (max_bidi > al_wrap((qw::vlq_ceiling() - 4))) { qw::vlq_ceiling() } else { al_wrap((max_bidi + 4)) }) });
                     let rem = al_wrap((dl_ns - net::acr_monotonic_ns()));
                     let span = (if (rem <= 0) { 0 } else { (if (rem < 5000000000) { rem } else { 5000000000 }) });
                     stop_idle_workers(idle);

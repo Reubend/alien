@@ -2597,17 +2597,18 @@ object AcrH3 {
     private fun budgetStep(b: H3Budget, r: Any? /* pid<H3Ack> */, n: Long): Pair<Long, H3Budget> {
         val charged = b.charged
         val held = b.held
+        val cap = b.cap
         val have = charged.getOrDefault(r, 0L)
         val d = run {
             when {
                 n > 0L -> {
-                    if ((held + n) <= b.cap) {
+                    if (held <= cap && n <= (cap - held)) {
                         n
                     } else {
                         0L
                     }
                 }
-                have < (0L - n) -> {
+                n < (0L - have) -> {
                     0L - have
                 }
                 else -> {
@@ -2616,7 +2617,7 @@ object AcrH3 {
             }
         }
         val left = have + d
-        return Pair(if (n <= 0L || d > 0L) 1L else 0L, H3Budget(b.cap, held + d, run {
+        return Pair(if (n <= 0L || d > 0L) 1L else 0L, H3Budget(cap, held + d, run {
             when {
                 left > 0L -> {
                     (charged + (r to left))
@@ -2949,7 +2950,19 @@ object AcrH3 {
                 __msg is H3Ctl.H3stop -> {
                     val reply = __msg.reply
                     val rtag = __msg.tag
-                    val goaway = if (maxBidi < 0L) 0L else maxBidi + 4L
+                    val goaway = run {
+                        when {
+                            maxBidi < 0L -> {
+                                0L
+                            }
+                            maxBidi > (Qw.vlqCeiling() - 4L) -> {
+                                Qw.vlqCeiling()
+                            }
+                            else -> {
+                                maxBidi + 4L
+                            }
+                        }
+                    }
                     stopIdleWorkers(idle)
                     Q.quicStreamSend(c, ctlSid, h3EncodeFrame(H3Frame.H3goaway(goaway)), null)
                     connDrain(c, active, sysTimeNs() + 5000000000L, bud)
@@ -2960,7 +2973,19 @@ object AcrH3 {
                     val reply = __msg.reply
                     val rtag = __msg.tag
                     val dlNs = __msg.dlNs
-                    val goaway = if (maxBidi < 0L) 0L else maxBidi + 4L
+                    val goaway = run {
+                        when {
+                            maxBidi < 0L -> {
+                                0L
+                            }
+                            maxBidi > (Qw.vlqCeiling() - 4L) -> {
+                                Qw.vlqCeiling()
+                            }
+                            else -> {
+                                maxBidi + 4L
+                            }
+                        }
+                    }
                     val rem = dlNs - Net.acrMonotonicNs()
                     val span = run {
                         when {

@@ -786,7 +786,7 @@ object AcrSession {
             error("bounded-chan-new: capacity must be positive")
         } else {
             val owner: Any? /* pid<ChanReply> */ = self()
-            val batch = (capacity + 1L) / 2L
+            val batch = (capacity / 2L) + (capacity and 1L)
             val ctrl: Any? /* pid<ChanCtrlMsg<A>> */ = spawn(
                 {
                     monitor(owner)

@@ -885,6 +885,54 @@ func xaAirRtW1r5Pal8RowsRoutine() any {
 						},
 					},
 					[]any{
+						alSym("if"),
+						[]any{
+							alSym("and"),
+							[]any{alSym("=="), alSym("use_hw"), 1},
+							[]any{alSym("<="), alSym("nrows"), 65535},
+						},
+						[]any{
+							alSym("let"),
+							[]any{[]any{alSym("hd"), alSym("i64"), 0}},
+							[]any{
+								alSym("impl"),
+								[]any{alSym("wasm32"), []any{alSym("progn")}},
+								[]any{alSym("windows"), []any{alSym("progn")}},
+								[]any{alSym("aarch64"), []any{alSym("progn")}},
+								[]any{
+									alSym("portable"),
+									[]any{
+										alSym("set!"),
+										alSym("hd"),
+										[]any{
+											alSym("call"),
+											"rt_r5_png_unfilter_hw",
+											[]any{alSym("or"), 55, []any{alSym("shl"), alSym("nrows"), 12}},
+											alSym("dp"),
+											alSym("rp"),
+											alSym("pp"),
+											alSym("rb"),
+										},
+									},
+								},
+							},
+							[]any{
+								alSym("if"),
+								[]any{alSym("=="), alSym("hd"), alSym("rb")},
+								[]any{alSym("ret"), alSym("out")},
+								[]any{
+									alSym("ret"),
+									[]any{
+										alSym("call"),
+										"rt_b_u8_vec_make",
+										[]any{alSym("i64->val"), 0},
+										[]any{alSym("i64->val"), 0},
+									},
+								},
+							},
+						},
+					},
+					[]any{
 						alSym("while"),
 						[]any{
 							alSym("and"),
@@ -904,61 +952,22 @@ func xaAirRtW1r5Pal8RowsRoutine() any {
 							},
 							[]any{alSym("set!"), alSym("ok"), 0},
 							[]any{
-								alSym("let"),
-								[]any{[]any{alSym("hd"), alSym("i64"), 0}},
+								alSym("if"),
 								[]any{
-									alSym("if"),
-									[]any{alSym("=="), alSym("use_hw"), 1},
+									alSym("<"),
 									[]any{
-										alSym("impl"),
-										[]any{alSym("wasm32"), []any{alSym("progn")}},
-										[]any{alSym("windows"), []any{alSym("progn")}},
-										[]any{alSym("aarch64"), []any{alSym("progn")}},
-										[]any{
-											alSym("portable"),
-											[]any{
-												alSym("set!"),
-												alSym("hd"),
-												[]any{
-													alSym("call"),
-													"rt_r5_png_unfilter_hw",
-													55,
-													alSym("dp"),
-													[]any{alSym("+"), alSym("rp"), 1},
-													alSym("pp"),
-													alSym("rb"),
-												},
-											},
-										},
+										alSym("call"),
+										"rt_w1r5_media_ext_sw",
+										7,
+										3,
+										alSym("dp"),
+										[]any{alSym("+"), alSym("rp"), 1},
+										alSym("pp"),
+										alSym("rb"),
 									},
+									0,
 								},
-								[]any{
-									alSym("if"),
-									[]any{alSym("<"), alSym("hd"), 0},
-									[]any{alSym("set!"), alSym("ok"), 0},
-									[]any{
-										alSym("if"),
-										[]any{alSym("<"), alSym("hd"), alSym("rb")},
-										[]any{
-											alSym("if"),
-											[]any{
-												alSym("<"),
-												[]any{
-													alSym("call"),
-													"rt_w1r5_media_ext_sw",
-													7,
-													3,
-													alSym("dp"),
-													[]any{alSym("+"), alSym("rp"), 1},
-													alSym("pp"),
-													alSym("rb"),
-												},
-												0,
-											},
-											[]any{alSym("set!"), alSym("ok"), 0},
-										},
-									},
-								},
+								[]any{alSym("set!"), alSym("ok"), 0},
 							},
 						},
 						[]any{alSym("set!"), alSym("dp"), []any{alSym("+"), alSym("dp"), alSym("dstep")}},

@@ -561,14 +561,25 @@ function acr_ws_wire__xorMaskWords(data, base, end, maskU32, acc) {
  */
 /** @param {string} data @param {bigint} base @param {bigint} n @param {bigint} maskU32 @returns {readonly string[]} */
 function acr_ws_wire__wsXorMaskChunks(data, base, n, maskU32) {
-  const aligned = (n & -8n);
-  return acr_ws_wire__xorMaskWords(data, base, aligned, maskU32, acr_ws_wire__xorMaskTail(data, base, n, aligned, maskU32, null));
+  const dlen = al_len(data);
+  if (((n <= 0n) || (base < 0n) || (base > dlen) || (n > al_wrap((dlen - base))))) {
+    return null;
+  } else {
+    const aligned = (n & -8n);
+    return acr_ws_wire__xorMaskWords(data, base, aligned, maskU32, acr_ws_wire__xorMaskTail(data, base, n, aligned, maskU32, null));
+  }
 }
 
 /** Unmask the payload directly from its enclosing buffer, with the key at mask-off. */
 /** @param {string} buf @param {bigint} base @param {bigint} n @param {bigint} maskOff @returns {string} */
 function acr_ws_wire__wsUnmask(buf, base, n, maskOff) {
-  if ((n === 0n)) {
+  const blen = al_len(buf);
+  if (((n <= 0n) ||
+    (base < 0n) ||
+    (base > blen) ||
+    (n > al_wrap((blen - base))) ||
+    (maskOff < 0n) ||
+    (maskOff > al_wrap((blen - 4n))))) {
     return "";
   } else {
     return bytesConcat(acr_ws_wire__wsXorMaskChunks(buf, base, n, bytesU32At(buf, maskOff)));
@@ -597,12 +608,13 @@ function acr_ws_wire__encodeWsFrame(opcode, fin, maskedP, mask4, payload) {
   const b0 = ((al_truthy(fin) ? 128n : 0n) | (opcode & 15n));
   const plen = al_len(payload);
   if (al_truthy(maskedP)) {
+    const m4 = ((al_len(mask4) === 4n) ? mask4 : ((al_len(mask4) > 4n) ? al_sub(mask4, 0n, 4n) : bytesU32(0n)));
     return bytesConcat(
       cons(
         bytesByte(b0),
         cons(
           acr_ws_wire__wsLenHdr(plen, 128n),
-          cons(mask4, acr_ws_wire__wsXorMaskChunks(payload, 0n, plen, bytesU32At(mask4, 0n)))
+          cons(m4, acr_ws_wire__wsXorMaskChunks(payload, 0n, plen, bytesU32At(m4, 0n)))
         )
       )
     );

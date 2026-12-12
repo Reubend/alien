@@ -1147,7 +1147,9 @@ def acr_quic_tx__take_rx_chunks(xs: list[str], max_b: int, got: int, acc: list[s
 
 # Pull up to max-b bytes from reversed ready queue rq (total length rlen), preserving chunk order.
 def acr_quic_tx__pull_rx_chunks(rq: list[str], rlen: int, fin_all: bool, max_b: int) -> AcrQuicTx__RxPull:
-    if (rlen <= max_b):
+    if (rq is None):
+        return acr_quic_tx__make_rxpull("", None, 0, fin_all)
+    elif (rlen <= max_b):
         data = (head(rq) if (tail(rq) is None) else bytes_concat(reverse(rq)))
         return acr_quic_tx__make_rxpull(data, None, 0, fin_all)
     else:
@@ -1318,9 +1320,9 @@ def acr_quic_tx__split_chunks_loop(s: str, pos: int, n: int, csz: int, acc: list
         e = w.imin(n, al_wrap((pos + csz)))
         return acr_quic_tx__split_chunks_loop(s, e, n, csz, cons(al_sub(s, pos, e), acc))
 
-# Split s into <= csz byte slices (zero-copy single-element list when (len s) <= csz).
+# Split s into <= csz byte slices (zero-copy single-element list when csz <= 0 or (len s) <= csz).
 def acr_quic_tx__split_send_chunks(s: str, csz: int) -> list[str]:
-    if (al_len(s) <= csz):
+    if ((csz <= 0) or (al_len(s) <= csz)):
         return [s]
     else:
         return acr_quic_tx__split_chunks_loop(s, 0, al_len(s), csz, None)
@@ -1330,7 +1332,13 @@ def acr_quic_tx__pto_deadline_val(ls: int, has_tx: bool, cc: w.Qcong, i: int) ->
     if ((ls < 0) or (not al_truthy(has_tx))):
         return -1
     else:
-        return al_wrap((ls + al_wrap((w.pto_period(cc, i) * al_wrap((1 << (w.imin(10, w.qcong_pto_count(cc)) & 63)))))))
+        return w.fx_sat_add(
+            ls,
+            w.fx_sat_mul_pos(
+                w.pto_period(cc, i),
+                al_wrap((1 << (w.imin(10, w.imax(0, w.qcong_pto_count(cc))) & 63)))
+            )
+        )
 
 # Partition a batch of UDP datagrams into <= 3400 B sublists so every actor message hits the 4 KiB slab cache.
 # local
@@ -1431,9 +1439,13 @@ def acr_quic_tx__ku_next_deadline(state: int, client: bool, calls: int, crd: int
         return w.dl_min(
             w.dl_min(calls, crd),
             w.dl_min(
-                (-1 if (al_truthy(client) or (not al_num_eq(state, 0))) else al_wrap((born + hs_tmo))),
+                (
+                    -1
+                    if (al_truthy(client) or (not al_num_eq(state, 0)))
+                    else w.fx_sat_add(born, w.imax(0, hs_tmo))
+                ),
                 w.dl_min(
-                    al_wrap((last_rx + acr_quic_tx__idle_timeout_ns(idle_ms))),
+                    w.fx_sat_add(last_rx, acr_quic_tx__idle_timeout_ns(idle_ms)),
                     w.dl_min(pto, w.dl_min(l0, w.dl_min(l1, l2)))
                 )
             )

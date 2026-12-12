@@ -943,12 +943,22 @@ struct HuffTrieAcc;
 
 /// Encode non-negative integer val using RFC 7541 N-bit prefix coding ORed with prefix-bits.
 [[nodiscard]] std::string acr_h2_hpack_int_encode(int64_t val, int64_t prefix_bits, int64_t n) {
-  const auto max_p = al_fx_sub(al_shl(int64_t{1}, n), int64_t{1});
-  if (val < max_p) {
-    return al_bytes_byte((prefix_bits | val));
+  const auto v = ((val < int64_t{0}) ? int64_t{0} : val);
+  const auto nb = [&]() -> AlVal {
+    if (n < int64_t{1}) {
+      return int64_t{1};
+    } else if (n > int64_t{8}) {
+      return int64_t{8};
+    } else {
+      return n;
+    }
+  }();
+  const auto max_p = al_fx_sub(al_shl(int64_t{1}, nb), int64_t{1});
+  if (v < max_p) {
+    return al_bytes_byte((prefix_bits | v));
   } else {
     return hpack_int_cont_loop(
-      al_fx_sub(val, max_p),
+      al_fx_sub(v, max_p),
       std::vector<std::string>{al_bytes_byte((prefix_bits | max_p))}
     );
   }
@@ -1726,13 +1736,14 @@ struct HuffTrieAcc;
   return al_fx_add(al_fx_add(al_len(name), al_len(val)), int64_t{32});
 }
 
-/// Construct a fresh HPACK context with the given initial and protocol max dynamic table size.
+/// Construct a fresh HPACK context with the given initial and protocol max dynamic table size (clamped >= 0).
 [[nodiscard]] HpackCtx acr_h2_hpack_new(int64_t max_table_size) {
+  const auto msz = ((max_table_size < int64_t{0}) ? int64_t{0} : max_table_size);
   return make_hpackctx(
     nullptr,
     int64_t{0},
-    max_table_size,
-    max_table_size,
+    msz,
+    msz,
     build_huff_table(),
     int64_t{-1},
     hpack_index_names(int64_t{61}, {})
@@ -1778,22 +1789,15 @@ struct HuffTrieAcc;
   );
 }
 
-/// Apply a peer SETTINGS_HEADER_TABLE_SIZE to an encoder context; a shrink evicts entries and
+/// Apply a peer SETTINGS_HEADER_TABLE_SIZE to an encoder context (clamped >= 0); a shrink evicts entries and
 /// queues the RFC 7541 Section 4.2 dynamic table size update for the next header block.
 [[nodiscard]] HpackCtx acr_h2_hpack_set_proto_max(HpackCtx ctx, int64_t proto_max) {
+  const auto pm = ((proto_max < int64_t{0}) ? int64_t{0} : proto_max);
   const auto old_max = ctx.max_size;
-  const auto eff_max = fx_min(old_max, proto_max);
+  const auto eff_max = fx_min(old_max, pm);
   const auto ev = hpack_evict(ctx.entries, ctx.size, eff_max);
   const auto pend = al_if((eff_max == old_max), [&]() { return ctx.pending_upd; }, [&]() { return eff_max; });
-  return make_hpackctx(
-    al_head(ev),
-    al_tail(ev),
-    eff_max,
-    proto_max,
-    ctx.huff,
-    pend,
-    ctx.static_names
-  );
+  return make_hpackctx(al_head(ev), al_tail(ev), eff_max, pm, ctx.huff, pend, ctx.static_names);
 }
 
 /// Insert (name . val) at the front of the HPACK dynamic table per RFC 7541 Section 4.4.

@@ -471,13 +471,24 @@ pub mod acr_ws_wire {
     /// RFC 6455 XOR masking/unmasking of the n bytes data[base..base+n) with a 4-byte key, as a wire-order chunk
     /// list (masking is relative to the payload start, so base only selects where the payload lies).
     pub fn ws_xor_mask_chunks(data: String, base: i64, n: i64, mask_u32: i64) -> Vec<String> {
-        let aligned = (n & -8);
-        xor_mask_words(data, base, aligned, mask_u32, xor_mask_tail(data, base, n, aligned, mask_u32, None))
+        let dlen = data.len();
+        if ((n <= 0) || (base < 0) || (base > dlen) || (n > al_wrap((dlen - base)))) {
+            None
+        } else {
+            let aligned = (n & -8);
+            xor_mask_words(data, base, aligned, mask_u32, xor_mask_tail(data, base, n, aligned, mask_u32, None))
+        }
     }
 
     /// Unmask the payload directly from its enclosing buffer, with the key at mask-off.
     pub fn ws_unmask(buf: String, base: i64, n: i64, mask_off: i64) -> String {
-        if (n == 0) {
+        let blen = buf.len();
+        if ((n <= 0) ||
+            (base < 0) ||
+            (base > blen) ||
+            (n > al_wrap((blen - base))) ||
+            (mask_off < 0) ||
+            (mask_off > al_wrap((blen - 4)))) {
             ""
         } else {
             bytes_concat(ws_xor_mask_chunks(buf, base, n, bytes_u32_at(buf, mask_off)))
@@ -502,13 +513,11 @@ pub mod acr_ws_wire {
         let b0 = ((if al_truthy(&(fin)) { 128 } else { 0 }) | (opcode & 15));
         let plen = payload.len();
         if al_truthy(&(masked_p)) {
+            let m4 = (if (mask4.len() == 4) { mask4 } else { (if (mask4.len() > 4) { (&mask4[0..4] /* approximate: byte-string sub, panics off a UTF-8 boundary */) } else { bytes_u32(0) }) });
             bytes_concat(
                 cons(
                     bytes_byte(b0),
-                    cons(
-                        ws_len_hdr(plen, 128),
-                        cons(mask4, ws_xor_mask_chunks(payload, 0, plen, bytes_u32_at(mask4, 0)))
-                    )
+                    cons(ws_len_hdr(plen, 128), cons(m4, ws_xor_mask_chunks(payload, 0, plen, bytes_u32_at(m4, 0))))
                 )
             )
         } else {

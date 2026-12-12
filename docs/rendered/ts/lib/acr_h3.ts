@@ -2572,13 +2572,14 @@ export namespace acr_h3 {
   function budgetStep(b: H3Budget, r: Pid<H3Ack>, n: bigint): [bigint, H3Budget] {
     const charged = h3budgetCharged(b);
     const held = h3budgetHeld(b);
+    const cap = h3budgetCap(b);
     const have = al_map_get_or(charged, r, 0n);
-    const d = ((n > 0n) ? ((al_wrap((held + n)) <= h3budgetCap(b)) ? n : 0n) : ((have < al_wrap((0n - n))) ? al_wrap((0n - have)) : n));
+    const d = ((n > 0n) ? (((held <= cap) && (n <= al_wrap((cap - held)))) ? n : 0n) : ((n < al_wrap((0n - have))) ? al_wrap((0n - have)) : n));
     const left = al_wrap((have + d));
     return cons(
       (((n <= 0n) || (d > 0n)) ? 1n : 0n),
       makeH3budget(
-        h3budgetCap(b),
+        cap,
         al_wrap((held + d)),
         ((left > 0n) ? mapPut(charged, r, left) : (charged.has(r) ? mapDel(charged, r) : charged))
       )
@@ -2813,7 +2814,7 @@ export namespace acr_h3 {
       if ((__xar_m !== null && typeof __xar_m === "object" && __xar_m._tag === "H3Stop")) {
         const reply = __xar_m.reply;
         const rtag = __xar_m.tag;
-        const goaway = ((maxBidi < 0n) ? 0n : al_wrap((maxBidi + 4n)));
+        const goaway = ((maxBidi < 0n) ? 0n : ((maxBidi > al_wrap((qw.vlqCeiling() - 4n))) ? qw.vlqCeiling() : al_wrap((maxBidi + 4n))));
         stopIdleWorkers(idle);
         q.quicStreamSend(c, ctlSid, h3EncodeFrame(H3Goaway(goaway)), null);
         connDrain(c, active, al_wrap((sysTimeNs() + 5000000000n)), bud);
@@ -2824,7 +2825,7 @@ export namespace acr_h3 {
         const reply = __xar_m.reply;
         const rtag = __xar_m.tag;
         const dlNs = __xar_m.dlNs;
-        const goaway = ((maxBidi < 0n) ? 0n : al_wrap((maxBidi + 4n)));
+        const goaway = ((maxBidi < 0n) ? 0n : ((maxBidi > al_wrap((qw.vlqCeiling() - 4n))) ? qw.vlqCeiling() : al_wrap((maxBidi + 4n))));
         const rem = al_wrap((dlNs - net.acrMonotonicNs()));
         const span = ((rem <= 0n) ? 0n : ((rem < 5000000000n) ? rem : 5000000000n));
         stopIdleWorkers(idle);

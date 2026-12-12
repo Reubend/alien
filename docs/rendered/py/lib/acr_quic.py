@@ -1124,7 +1124,10 @@ def acr_quic__conn_done(c: AcrQuic__QConn) -> bool:
 def acr_quic__amp_ok(c: AcrQuic__QConn, n: int) -> bool:
     return al_or(
         acr_quic__qconn_validated(c),
-        lambda: al_bool((al_wrap((acr_quic__qconn_tx_bytes(c) + n)) <= al_wrap((3 * acr_quic__qconn_rx_bytes(c)))))
+        lambda: (
+            al_bool((n >= 0)) and
+            al_bool((fx_sat_add(imax(0, acr_quic__qconn_tx_bytes(c)), n) <= fx_sat_mul_pos(3, imax(0, acr_quic__qconn_rx_bytes(c)))))
+        )
     )
 
 # Account n transmitted bytes against the anti-amplification budget (no-op once address is validated).
@@ -1133,13 +1136,13 @@ def acr_quic__add_tx(c: AcrQuic__QConn, n: int) -> AcrQuic__QConn:
     if al_truthy(acr_quic__qconn_validated(c)):
         return c
     else:
-        return acr_quic__qconn_with_tx_bytes(c, al_wrap((acr_quic__qconn_tx_bytes(c) + n)))
+        return acr_quic__qconn_with_tx_bytes(c, fx_sat_add(imax(0, acr_quic__qconn_tx_bytes(c)), imax(0, n)))
 
 # Server handshake deadline: an unestablished server connection is dropped after 5 s (or the idle
 # timeout when shorter) so unauthenticated Initials cannot pin connection slots.
 # local
 def acr_quic__hs_timeout_ns(c: AcrQuic__QConn) -> int:
-    return al_wrap((imin(5000, acr_quic__quicconfig_idle_ms(acr_quic__qconn_cfg(c))) * 1000000))
+    return al_wrap((imin(5000, imax(0, acr_quic__quicconfig_idle_ms(acr_quic__qconn_cfg(c)))) * 1000000))
 
 # Append a control frame to space i.
 # local
@@ -1923,7 +1926,7 @@ def acr_quic__commit_1rtt_ku(c: AcrQuic__QConn, res: qtx.Skuopenres, st: int, ku
         else:
             return acr_quic__qconn_with_ku(c, ku2)
     else:
-        exp = al_wrap((now + al_wrap((3 * qtx.pto_deadline_val(0, True, acr_quic__qconn_cc(c), 2)))))
+        exp = fx_sat_add(now, fx_sat_mul_pos(3, imax(0, qtx.pto_deadline_val(0, True, acr_quic__qconn_cc(c), 2))))
         return acr_quic__qconn_with_ku_prev_exp(
             acr_quic__qconn_with_ku(
                 c,
@@ -3860,7 +3863,7 @@ def acr_quic__quic_await(tag, wait, reply, result, timed_out):
 def acr_quic__quic_accept(l: AcrQuic__QuicListener, tmo: int) -> AcrQuic__QuicConn | None:
     tag = call_tag()
     acr_quic__quic_accept_async(l, tag, tmo)
-    return acr_quic__quic_await(tag, al_wrap((tmo + 5000)), AcrQuic__QRConn(tg, p), (acr_quic__make_quicconn(p, None) if al_truthy(pidp(p)) else None), None)
+    return acr_quic__quic_await(tag, fx_sat_add(imax(0, tmo), 5000), AcrQuic__QRConn(tg, p), (acr_quic__make_quicconn(p, None) if al_truthy(pidp(p)) else None), None)
 
 # Number of live server connection actors of a listener (handshaking, established or lingering),
 # or -1 when the listener does not answer.
@@ -3891,7 +3894,7 @@ def acr_quic__quic_connect_cipher(host: str, port: int, cfg: AcrQuic__QuicConfig
         pid = spawn((lambda : acr_quic__client_actor(fd, ip, port, cfg, seed, cipher_pref)), None)
         tag = call_tag()
         send(pid, AcrQuic__QWaitReady(self(), tag, tmo))
-        ok = acr_quic__quic_await(tag, al_wrap((tmo + 5000)), AcrQuic__QRBool(tg, ok), ok, None)
+        ok = acr_quic__quic_await(tag, fx_sat_add(imax(0, tmo), 5000), AcrQuic__QRBool(tg, ok), ok, None)
         if al_truthy(ok):
             return acr_quic__make_quicconn(pid, True)
         else:
@@ -3986,7 +3989,7 @@ def acr_quic__quic_stream_rpc(c: AcrQuic__QuicConn, data: str, tmo: int) -> tupl
                 else AcrQuic__QOpenSendRecv(self(), tag, data, tmo)
             )
         )
-        return acr_quic__quic_await(rtag, al_wrap((tmo + 5000)), AcrQuic__QRRpc(tg, s2, d, fin, ok), (cons(s2, cons(d, fin)) if al_truthy(ok) else None), None)
+        return acr_quic__quic_await(rtag, fx_sat_add(imax(0, tmo), 5000), AcrQuic__QRRpc(tg, s2, d, fin, ok), (cons(s2, cons(d, fin)) if al_truthy(ok) else None), None)
 
 # Record an application-level GOAWAY id on the QUIC connection so quic-stream-rpc fails fast without an extra RPC.
 # !caps: (!io !actors)
@@ -4024,7 +4027,7 @@ def acr_quic__quic_gso_stats(c: AcrQuic__QuicConn) -> tuple[int, int]:
 def acr_quic__quic_stream_recv(c: AcrQuic__QuicConn, sid: int, tmo: int) -> tuple[str, bool] | None:
     tag = call_tag()
     send(acr_quic__quicconn_pid(c), AcrQuic__QRecv(self(), tag, sid, tmo))
-    return acr_quic__quic_await(tag, al_wrap((tmo + 5000)), AcrQuic__QRData(tg, d, fin, ok), (cons(d, fin) if al_truthy(ok) else None), None)
+    return acr_quic__quic_await(tag, fx_sat_add(imax(0, tmo), 5000), AcrQuic__QRData(tg, d, fin, ok), (cons(d, fin) if al_truthy(ok) else None), None)
 
 # Abort sending on a stream with RESET_STREAM and an application error code.
 # !caps: (!io !actors)
@@ -4052,7 +4055,7 @@ def acr_quic__quic_accept_stream_data_async(c: AcrQuic__QuicConn, tag: int, tmo:
 # !caps: (!io !actors)
 def acr_quic__quic_accept_stream(c: AcrQuic__QuicConn, tmo: int) -> int:
     tag = call_tag()
-    return acr_quic__call_int(c, AcrQuic__QAcceptStream(self(), tag, tmo), tag, al_wrap((tmo + 5000)))
+    return acr_quic__call_int(c, AcrQuic__QAcceptStream(self(), tag, tmo), tag, fx_sat_add(imax(0, tmo), 5000))
 
 # Gracefully close: wait (up to 2 s) for queued stream data to be acknowledged, then send an
 # application CONNECTION_CLOSE with code and reason.

@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 107 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 108 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 def al_truthy(x): return x is not None and x is not False  # only nil is false (0, "", [] are true)
@@ -76,49 +76,39 @@ def xa_r5x_sse_imm(acc, opc, ext, dst, imm):
     m = xa_r5x_mrm(ext, dst)
     return xa_r5x_raw(acc, ([102, 15, opc, m, imm] if al_num_eq(rex, 0) else [102, rex, 15, opc, m, imm]))
 
-# Emit legacy `movd xmm, [base + disp8]` (base != rsp/rbp/r12/r13; disp=0 uses mod=0).
+# Emit legacy `pfx [REX] 0F opc xmm/[base + disp8]` (base != rsp/rbp/r12/r13; disp=0 uses mod=0).
 # local
-def xa_r5x_movd_xm(acc, xmm, base, disp):
+def xa_r5x_xmm_mem(acc, pfx, opc, xmm, base, disp):
     rex = xa_r5x_rex(xmm, base)
     m0 = (((xmm % 8) * 8) + (base % 8))
     d = ((disp + 256) % 256)
-    if al_num_eq(disp, 0):
-        return xa_r5x_raw(acc, ([102, 15, 110, m0] if al_num_eq(rex, 0) else [102, rex, 15, 110, m0]))
-    else:
-        return xa_r5x_raw(acc, ([102, 15, 110, (64 + m0), d] if al_num_eq(rex, 0) else [102, rex, 15, 110, (64 + m0), d]))
+    m = (m0 if al_num_eq(disp, 0) else (64 + m0))
+    tail_2 = ([m] if al_num_eq(disp, 0) else [m, d])
+    return xa_r5x_raw(acc, (
+        cons(pfx, cons(15, cons(opc, tail_2)))
+        if al_num_eq(rex, 0)
+        else cons(pfx, cons(rex, cons(15, cons(opc, tail_2))))
+    ))
+
+# Emit legacy `movd xmm, [base + disp8]` (base != rsp/rbp/r12/r13; disp=0 uses mod=0).
+# local
+def xa_r5x_movd_xm(acc, xmm, base, disp):
+    return xa_r5x_xmm_mem(acc, 102, 110, xmm, base, disp)
 
 # Emit legacy `movd [base + disp8], xmm` (base != rsp/rbp/r12/r13).
 # local
 def xa_r5x_movd_mx(acc, base, disp, xmm):
-    rex = xa_r5x_rex(xmm, base)
-    m0 = (((xmm % 8) * 8) + (base % 8))
-    d = ((disp + 256) % 256)
-    if al_num_eq(disp, 0):
-        return xa_r5x_raw(acc, ([102, 15, 126, m0] if al_num_eq(rex, 0) else [102, rex, 15, 126, m0]))
-    else:
-        return xa_r5x_raw(acc, ([102, 15, 126, (64 + m0), d] if al_num_eq(rex, 0) else [102, rex, 15, 126, (64 + m0), d]))
+    return xa_r5x_xmm_mem(acc, 102, 126, xmm, base, disp)
 
 # Emit legacy `movq xmm, [base + disp8]` (`F3 [REX] 0F 7E`, base != rsp/rbp/r12/r13).
 # local
 def xa_r5x_movq_xm(acc, xmm, base, disp):
-    rex = xa_r5x_rex(xmm, base)
-    m0 = (((xmm % 8) * 8) + (base % 8))
-    d = ((disp + 256) % 256)
-    if al_num_eq(disp, 0):
-        return xa_r5x_raw(acc, ([243, 15, 126, m0] if al_num_eq(rex, 0) else [243, rex, 15, 126, m0]))
-    else:
-        return xa_r5x_raw(acc, ([243, 15, 126, (64 + m0), d] if al_num_eq(rex, 0) else [243, rex, 15, 126, (64 + m0), d]))
+    return xa_r5x_xmm_mem(acc, 243, 126, xmm, base, disp)
 
 # Emit legacy `movq [base + disp8], xmm` (`66 [REX] 0F D6`, base != rsp/rbp/r12/r13).
 # local
 def xa_r5x_movq_mx(acc, base, disp, xmm):
-    rex = xa_r5x_rex(xmm, base)
-    m0 = (((xmm % 8) * 8) + (base % 8))
-    d = ((disp + 256) % 256)
-    if al_num_eq(disp, 0):
-        return xa_r5x_raw(acc, ([102, 15, 214, m0] if al_num_eq(rex, 0) else [102, rex, 15, 214, m0]))
-    else:
-        return xa_r5x_raw(acc, ([102, 15, 214, (64 + m0), d] if al_num_eq(rex, 0) else [102, rex, 15, 214, (64 + m0), d]))
+    return xa_r5x_xmm_mem(acc, 102, 214, xmm, base, disp)
 
 # Emit exact 16-bit store `mov [base + disp8], r16` (r < 8, base != rsp/rbp/r12/r13).
 # local
@@ -204,7 +194,6 @@ def xa_r5x_ijg_ycc16_rgb24(acc):
     return xa_asm(a8, add_ri(6, 48))
 
 # Emit 4-pair fancy h2v2 (9:3:3:1) chroma upsample from [b0-1] and [b1-1] into 8x i32 in `ymm dst`.
-# Uses only xmm3..xmm7 as scratch so ymm1 (Cb) stays intact while upsampling ymm2 (Cr).
 # local
 def xa_r5x_up420_8(acc, dst, b0, b1):
     a0 = xa_r5x_vmem(xa_r5x_vmem(acc, 2, 0, 1, 48, 3, b0, -1), 2, 0, 1, 48, 4, b1, -1)
@@ -884,13 +873,38 @@ def xa_r5x_png_paeth_onto(acc):
 #   flt 7: pal8 RGB24 expand (returns -1 if any LUT entry < 0, else rb);
 #   flt 8: pal8 RGBA32 expand (returns rb);
 #   flt 12: i32-vec -> u8-vec (bpp 0=raw copy, 1=BGRA->RGBA, 2=SubtractGreen+BGRA->RGBA; returns rb).
-# Emit one pal8 RGB24 SIB lookup+store pixel (rcx=ptab, rdx=src, rsi=dst, r10=oob_acc).
+# Emit 4 packed pal8 RGB24 pixels (12B) via 4 fast scalar SIB loads + 1x 64b store + 1x 32b store (zero store overlap!).
 # local
-def xa_r5x_pal8_rgb_px(acc, sdisp, ddisp):
-    return xa_asm(
-        xa_r5x_raw(xa_asm(acc, movzx_rm8(11, 2, sdisp)), [66, 139, 4, 153]),
+def xa_r5x_pal8_rgb_4px(acc, sdisp, ddisp):
+    a0 = xa_asm(
+        xa_r5x_raw(xa_asm(acc, movzx_rm8(11, 2, sdisp)), [66, 139, 60, 153]),
+        or_rr(10, 7),
+        movzx_rm8(11, 2, (sdisp + 1))
+    )
+    a1 = xa_asm(
+        xa_r5x_raw(a0, [66, 139, 4, 153]),
         or_rr(10, 0),
-        mov_mr32(6, ddisp, 0)
+        shl_ri(0, 24),
+        or_rr(7, 0),
+        movzx_rm8(11, 2, (sdisp + 2))
+    )
+    a2 = xa_asm(
+        xa_r5x_raw(a1, [66, 139, 4, 153]),
+        or_rr(10, 0),
+        mov_rr(11, 0),
+        shl_ri(11, 48),
+        or_rr(7, 11),
+        mov_mr(6, ddisp, 7),
+        shr_ri(0, 16),
+        mov_rr(7, 0),
+        movzx_rm8(11, 2, (sdisp + 3))
+    )
+    return xa_asm(
+        xa_r5x_raw(a2, [66, 139, 4, 153]),
+        or_rr(10, 0),
+        shl_ri(0, 8),
+        or_rr(7, 0),
+        mov_mr32(6, (ddisp + 8), 7)
     )
 
 # Emit flt 7/8 (1-pass pal8 RGB24/RGBA32 LUT expand) and flt 12 (i32-vec -> u8-vec copy/BGRA->RGBA/Green+BGRA->RGBA).
@@ -900,13 +914,79 @@ def xa_r5x_png_ext_onto(acc):
         acc,
         label("Lr5p_pal8_rgb"),
         xor_rr(10, 10),
+        shr_ri(11, 4),
+        push(3),
+        mov_rr(3, 11),
+        label("Lr5p_pal8_row"),
+        cmp_ri(3, 0),
+        jcc("e", "Lr5p_pal8_go"),
+        movzx_rm8(0, 2, 0),
+        cmp_ri(0, 0),
+        jcc("ne", "Lr5p_pal8_oob"),
+        add_ri(2, 1),
+        label("Lr5p_pal8_go"),
         mov_rr(9, 8),
         label("Lr5p_pal8_rgb_lp"),
-        cmp_ri(9, 9),
-        jcc("b", "Lr5p_pal8_rgb_t")
+        cmp_ri(9, 8),
+        jcc("b", "Lr5p_pal8_rgb_t"),
+        mov_rm(0, 2, 0),
+        mov_rr(11, 0)
     )
-    p01 = xa_r5x_pal8_rgb_px(xa_r5x_pal8_rgb_px(xa_r5x_pal8_rgb_px(xa_r5x_pal8_rgb_px(p00, 0, 0), 1, 3), 2, 6), 3, 9)
-    p02 = xa_r5x_pal8_rgb_px(xa_r5x_pal8_rgb_px(xa_r5x_pal8_rgb_px(xa_r5x_pal8_rgb_px(p01, 4, 12), 5, 15), 6, 18), 7, 21)
+    p0r = xa_asm(
+        xa_r5x_raw(p00, [73, 193, 203, 8]),
+        cmp_rr(0, 11),
+        jcc("ne", "Lr5p_pal8_mix"),
+        label("Lr5p_pal8_rep_ld"),
+        mov_rr(11, 0),
+        and_ri(11, 255)
+    )
+    p0r2 = xa_asm(
+        xa_r5x_raw(p0r, [66, 139, 60, 153]),
+        or_rr(10, 7),
+        mov_rr(11, 7),
+        shl_ri(11, 24),
+        or_rr(11, 7),
+        shl_ri(7, 48),
+        or_rr(11, 7),
+        movq_xr(0, 11),
+        mov_rr(7, 11),
+        shl_ri(7, 8),
+        and_ri(11, 16777215),
+        shr_ri(11, 16),
+        or_rr(7, 11),
+        movq_xr(1, 7)
+    )
+    p0r2b = xa_r5x_movq_mx(xa_asm(
+        xa_r5x_raw(p0r2, [102, 15, 108, 193]),
+        movq_rx(11, 0),
+        mov_rr(7, 11),
+        shl_ri(7, 16),
+        and_ri(11, 16777215),
+        shr_ri(11, 8),
+        or_rr(7, 11),
+        movq_xr(1, 7),
+        label("Lr5p_pal8_rep"),
+        movdqu_mx(6, 0, 0)
+    ), 6, 16, 1)
+    p0r3 = xa_asm(
+        xa_r5x_raw(xa_asm(
+            p0r2b,
+            add_ri(2, 8),
+            add_ri(6, 24),
+            sub_ri(9, 8),
+            cmp_ri(9, 8),
+            jcc("b", "Lr5p_pal8_rgb_t"),
+            mov_rm(11, 2, 0),
+            cmp_rr(0, 11),
+            jcc("e", "Lr5p_pal8_rep"),
+            mov_rr(0, 11),
+            mov_rr(11, 0)
+        ), [73, 193, 203, 8]),
+        cmp_rr(0, 11),
+        jcc("e", "Lr5p_pal8_rep_ld"),
+        label("Lr5p_pal8_mix")
+    )
+    p02 = xa_r5x_pal8_rgb_4px(xa_r5x_pal8_rgb_4px(p0r3, 0, 0), 4, 12)
     p0 = xa_asm(
         p02,
         add_ri(2, 8),
@@ -915,7 +995,7 @@ def xa_r5x_png_ext_onto(acc):
         jmp("Lr5p_pal8_rgb_lp"),
         label("Lr5p_pal8_rgb_t"),
         cmp_ri(9, 0),
-        jcc("e", "Lr5p_pal8_rgb_end"),
+        jcc("e", "Lr5p_pal8_row_dn"),
         movzx_rm8(11, 2, 0),
         shl_ri(11, 2),
         add_rr(11, 1),
@@ -928,13 +1008,21 @@ def xa_r5x_png_ext_onto(acc):
         add_ri(6, 3),
         sub_ri(9, 1),
         jmp("Lr5p_pal8_rgb_t"),
+        label("Lr5p_pal8_row_dn"),
+        cmp_ri(3, 1),
+        jcc("le", "Lr5p_pal8_rgb_end"),
+        sub_ri(3, 1),
+        jmp("Lr5p_pal8_row"),
         label("Lr5p_pal8_rgb_end"),
+        pop(3),
         movsx_rr(32, 10, 10),
         cmp_ri(10, 0),
-        jcc("l", "Lr5p_pal8_oob"),
+        jcc("l", "Lr5p_pal8_oob_p"),
         mov_rr(0, 8),
         jmp(29),
         label("Lr5p_pal8_oob"),
+        pop(3),
+        label("Lr5p_pal8_oob_p"),
         mov_ri(0, -1),
         jmp(29),
         label("Lr5p_pal8_rgba"),

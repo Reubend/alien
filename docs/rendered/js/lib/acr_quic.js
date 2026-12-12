@@ -1205,7 +1205,10 @@ function acr_quic__connDone(c) {
 function acr_quic__ampOk(c, n) {
   return al_or(
     acr_quic__qconnValidated(c),
-    () => al_bool((al_wrap((acr_quic__qconnTxBytes(c) + n)) <= al_wrap((3n * acr_quic__qconnRxBytes(c)))))
+    () => (
+      al_bool((n >= 0n)) &&
+      al_bool((fxSatAdd(imax(0n, acr_quic__qconnTxBytes(c)), n) <= fxSatMulPos(3n, imax(0n, acr_quic__qconnRxBytes(c)))))
+    )
   );
 }
 
@@ -1216,7 +1219,7 @@ function acr_quic__addTx(c, n) {
   if (al_truthy(acr_quic__qconnValidated(c))) {
     return c;
   } else {
-    return acr_quic__qconnWithTxBytes(c, al_wrap((acr_quic__qconnTxBytes(c) + n)));
+    return acr_quic__qconnWithTxBytes(c, fxSatAdd(imax(0n, acr_quic__qconnTxBytes(c)), imax(0n, n)));
   }
 }
 
@@ -1227,7 +1230,7 @@ function acr_quic__addTx(c, n) {
 // local
 /** @param {AcrQuic__QConn} c @returns {bigint} */
 function acr_quic__hsTimeoutNs(c) {
-  return al_wrap((imin(5000n, acr_quic__quicconfigIdleMs(acr_quic__qconnCfg(c))) * 1000000n));
+  return al_wrap((imin(5000n, imax(0n, acr_quic__quicconfigIdleMs(acr_quic__qconnCfg(c)))) * 1000000n));
 }
 
 /** Append a control frame to space i. */
@@ -2219,7 +2222,7 @@ function acr_quic__commit1rttKu(c, res, st, ku2, now) {
       return acr_quic__qconnWithKu(c, ku2);
     }
   } else {
-    const exp = al_wrap((now + al_wrap((3n * qtx.ptoDeadlineVal(0n, true, acr_quic__qconnCc(c), 2n)))));
+    const exp = fxSatAdd(now, fxSatMulPos(3n, imax(0n, qtx.ptoDeadlineVal(0n, true, acr_quic__qconnCc(c), 2n))));
     return acr_quic__qconnWithKuPrevExp(
       acr_quic__qconnWithKu(
         c,
@@ -4561,7 +4564,7 @@ function acr_quic__quicAwait(tag, wait, reply, result, timedOut) {
 function acr_quic__quicAccept(l, tmo) {
   const tag = callTag();
   acr_quic__quicAcceptAsync(l, tag, tmo);
-  return acr_quic__quicAwait(tag, al_wrap((tmo + 5000n)), AcrQuic__QRConn(tg, p), (al_truthy(pidp(p)) ? acr_quic__makeQuicconn(p, null) : null), null);
+  return acr_quic__quicAwait(tag, fxSatAdd(imax(0n, tmo), 5000n), AcrQuic__QRConn(tg, p), (al_truthy(pidp(p)) ? acr_quic__makeQuicconn(p, null) : null), null);
 }
 
 /**
@@ -4604,7 +4607,7 @@ function acr_quic__quicConnectCipher(host, port, cfg, tmo, cipherPref) {
     );
     const tag = callTag();
     send(pid, AcrQuic__QWaitReady(self(), tag, tmo));
-    const ok = acr_quic__quicAwait(tag, al_wrap((tmo + 5000n)), AcrQuic__QRBool(tg, ok), ok, null);
+    const ok = acr_quic__quicAwait(tag, fxSatAdd(imax(0n, tmo), 5000n), AcrQuic__QRBool(tg, ok), ok, null);
     if (al_truthy(ok)) {
       return acr_quic__makeQuicconn(pid, true);
     } else {
@@ -4714,7 +4717,7 @@ function acr_quic__quicStreamRpc(c, data, tmo) {
           : AcrQuic__QOpenSendRecv(self(), tag, data, tmo)
       )
     );
-    return acr_quic__quicAwait(rtag, al_wrap((tmo + 5000n)), AcrQuic__QRRpc(tg, s2, d, fin, ok), (al_truthy(ok) ? cons(s2, cons(d, fin)) : null), null);
+    return acr_quic__quicAwait(rtag, fxSatAdd(imax(0n, tmo), 5000n), AcrQuic__QRRpc(tg, s2, d, fin, ok), (al_truthy(ok) ? cons(s2, cons(d, fin)) : null), null);
   }
 }
 
@@ -4759,7 +4762,7 @@ function acr_quic__quicGsoStats(c) {
 function acr_quic__quicStreamRecv(c, sid, tmo) {
   const tag = callTag();
   send(acr_quic__quicconnPid(c), AcrQuic__QRecv(self(), tag, sid, tmo));
-  return acr_quic__quicAwait(tag, al_wrap((tmo + 5000n)), AcrQuic__QRData(tg, d, fin, ok), (al_truthy(ok) ? cons(d, fin) : null), null);
+  return acr_quic__quicAwait(tag, fxSatAdd(imax(0n, tmo), 5000n), AcrQuic__QRData(tg, d, fin, ok), (al_truthy(ok) ? cons(d, fin) : null), null);
 }
 
 /** Abort sending on a stream with RESET_STREAM and an application error code. */
@@ -4794,7 +4797,7 @@ function acr_quic__quicAcceptStreamDataAsync(c, tag, tmo) {
 /** @param {AcrQuic__QuicConn} c @param {bigint} tmo @caps (!io !actors) @returns {bigint} */
 function acr_quic__quicAcceptStream(c, tmo) {
   const tag = callTag();
-  return acr_quic__callInt(c, AcrQuic__QAcceptStream(self(), tag, tmo), tag, al_wrap((tmo + 5000n)));
+  return acr_quic__callInt(c, AcrQuic__QAcceptStream(self(), tag, tmo), tag, fxSatAdd(imax(0n, tmo), 5000n));
 }
 
 /**

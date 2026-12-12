@@ -466,6 +466,34 @@ private func xaAirRtW1r5Pal8RowsRoutine() -> Any? {
                         ]
                     ],
                     [
+                        "if",
+                        ["and", ["==", "use_hw", 1], ["<=", "nrows", 65535]],
+                        [
+                            "let",
+                            [["hd", "i64", 0]],
+                            [
+                                "impl",
+                                ["wasm32", ["progn"]],
+                                ["windows", ["progn"]],
+                                ["aarch64", ["progn"]],
+                                [
+                                    "portable",
+                                    [
+                                        "set!",
+                                        "hd",
+                                        ["call", "rt_r5_png_unfilter_hw", ["or", 55, ["shl", "nrows", 12]], "dp", "rp", "pp", "rb"]
+                                    ]
+                                ]
+                            ],
+                            [
+                                "if",
+                                ["==", "hd", "rb"],
+                                ["ret", "out"],
+                                ["ret", ["call", "rt_b_u8_vec_make", ["i64->val", 0], ["i64->val", 0]]]
+                            ]
+                        ]
+                    ],
+                    [
                         "while",
                         ["and", ["<", "r", "nrows"], ["==", "ok", 1]],
                         [
@@ -473,36 +501,9 @@ private func xaAirRtW1r5Pal8RowsRoutine() -> Any? {
                             ["!=", ["zext", "i64", ["load", "i8", ["i64->ptr", "rp"], 0]], 0],
                             ["set!", "ok", 0],
                             [
-                                "let",
-                                [["hd", "i64", 0]],
-                                [
-                                    "if",
-                                    ["==", "use_hw", 1],
-                                    [
-                                        "impl",
-                                        ["wasm32", ["progn"]],
-                                        ["windows", ["progn"]],
-                                        ["aarch64", ["progn"]],
-                                        [
-                                            "portable",
-                                            ["set!", "hd", ["call", "rt_r5_png_unfilter_hw", 55, "dp", ["+", "rp", 1], "pp", "rb"]]
-                                        ]
-                                    ]
-                                ],
-                                [
-                                    "if",
-                                    ["<", "hd", 0],
-                                    ["set!", "ok", 0],
-                                    [
-                                        "if",
-                                        ["<", "hd", "rb"],
-                                        [
-                                            "if",
-                                            ["<", ["call", "rt_w1r5_media_ext_sw", 7, 3, "dp", ["+", "rp", 1], "pp", "rb"], 0],
-                                            ["set!", "ok", 0]
-                                        ]
-                                    ]
-                                ]
+                                "if",
+                                ["<", ["call", "rt_w1r5_media_ext_sw", 7, 3, "dp", ["+", "rp", 1], "pp", "rb"], 0],
+                                ["set!", "ok", 0]
                             ]
                         ],
                         ["set!", "dp", ["+", "dp", "dstep"]],

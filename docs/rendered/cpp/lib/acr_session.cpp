@@ -1509,7 +1509,7 @@ template <typename A = AlVal, typename Ignored = AlVal>
     throw std::runtime_error(al_str("bounded-chan-new: capacity must be positive"));
   } else {
     const AlPid<ChanReply> owner = al_self();
-    const auto batch = al_fx_div(al_fx_add(capacity, int64_t{1}), int64_t{2});
+    const auto batch = al_fx_add(al_fx_div(capacity, int64_t{2}), (capacity & int64_t{1}));
     const AlPid<ChanCtrlMsg<A>> ctrl = al_spawn([=]() -> AlVal {
       (void)(al_monitor(owner));
       const AlPid<ChanCtrlMsg<A>> me = al_self();

@@ -883,7 +883,9 @@ enum AcrQuicTx {
 
     /// Pull up to max-b bytes from reversed ready queue rq (total length rlen), preserving chunk order.
     static func pullRxChunks(_ rq: [String], _ rlen: Int64, _ finAll: Bool, _ maxB: Int64) -> RxPull {
-        if rlen <= maxB {
+        if rq == nil {
+            return RxPull(data: "", rest: nil, restLen: 0, fin: finAll)
+        } else if rlen <= maxB {
             let data = (rq.1 == nil ? rq.0 : bytesConcat(reverse(rq)))
             return RxPull(data: data, rest: nil, restLen: 0, fin: finAll)
         } else {
@@ -1053,9 +1055,9 @@ enum AcrQuicTx {
         }
     }
 
-    /// Split s into <= csz byte slices (zero-copy single-element list when (len s) <= csz).
+    /// Split s into <= csz byte slices (zero-copy single-element list when csz <= 0 or (len s) <= csz).
     static func splitSendChunks(_ s: String, _ csz: Int64) -> [String] {
-        if Int64(s.count) <= csz {
+        if (csz <= 0 || Int64(s.count) <= csz) {
             return [s]
         } else {
             return splitChunksLoop(s, 0, Int64(s.count), csz, nil)
@@ -1067,7 +1069,10 @@ enum AcrQuicTx {
         if (ls < 0 || !hasTx) {
             return -1
         } else {
-            return ls + (W.ptoPeriod(cc, i) * (1 << W.imin(10, W.qcongPtoCount(cc))))
+            return W.fxSatAdd(
+                ls,
+                W.fxSatMulPos(W.ptoPeriod(cc, i), 1 << W.imin(10, W.imax(0, W.qcongPtoCount(cc))))
+            )
         }
     }
 
@@ -1182,8 +1187,8 @@ enum AcrQuicTx {
             return W.dlMin(
                 W.dlMin(calls, crd),
                 W.dlMin(
-                    ((client || !(state == 0)) ? -1 : born + hsTmo),
-                    W.dlMin(lastRx + idleTimeoutNs(idleMs), W.dlMin(pto, W.dlMin(l0, W.dlMin(l1, l2))))
+                    ((client || !(state == 0)) ? -1 : W.fxSatAdd(born, W.imax(0, hsTmo))),
+                    W.dlMin(W.fxSatAdd(lastRx, idleTimeoutNs(idleMs)), W.dlMin(pto, W.dlMin(l0, W.dlMin(l1, l2))))
                 )
             )
         }

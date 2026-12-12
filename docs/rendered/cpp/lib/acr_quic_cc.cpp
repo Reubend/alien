@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 33 fns, 4 structs | 0 effectful]
+// [Alien pure view (cpp) | 36 fns, 4 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -216,6 +216,16 @@ template <typename A, typename B> inline auto al_fx_div(const A& a, const B& b) 
   if constexpr (std::is_integral_v<DA> && !std::is_same_v<DA, bool> && std::is_integral_v<DB> && !std::is_same_v<DB, bool>) {
     return al_fx_wrap(static_cast<uint64_t>(al_div(a, b)));
   } else { return al_div(a, b); }
+}
+template <typename A, typename B> inline auto al_mod(const A& a, const B& b) {
+  using DA = std::decay_t<A>; using DB = std::decay_t<B>;
+  if constexpr (std::is_integral_v<DA> && !std::is_same_v<DA, bool> && std::is_integral_v<DB> && !std::is_same_v<DB, bool>) {
+    const int64_t x = static_cast<int64_t>(a), y = static_cast<int64_t>(b);
+    if (y == 0) throw std::runtime_error("modulo by zero");
+    if (x == (-9223372036854775807LL - 1) && y == -1) return int64_t{0};
+    const int64_t m = x % y;
+    return (m != 0 && ((m < 0) != (y < 0))) ? (m + y) : m;
+  } else { (void)a; (void)b; return AlVal{}; }
 }
 template <typename A, typename B> inline auto al_shr(const A& a, const B& b) {
   using DA = std::decay_t<A>; using DB = std::decay_t<B>;
@@ -483,17 +493,18 @@ struct QCids;
 
 /// True when sending n bytes to the unvalidated candidate path respects the 3x anti-amplification limit.
 [[nodiscard]] bool path_amp_ok(QPath p, int64_t n) {
-  return (al_fx_add(p.tx, n) <= al_fx_mul(int64_t{3}, p.rx));
+  return ((n >= int64_t{0}) &&
+    (w::fx_sat_add(w::imax(int64_t{0}, p.tx), n) <= w::fx_sat_mul_pos(int64_t{3}, w::imax(int64_t{0}, p.rx))));
 }
 
-/// Credit n received bytes on the candidate path.
+/// Credit n received bytes on the candidate path (clamped non-negative, saturating at 2^60 - 1).
 [[nodiscard]] QPath path_add_rx(QPath p, int64_t n) {
-  return qpath_with_rx(p, al_fx_add(p.rx, n));
+  return qpath_with_rx(p, w::fx_sat_add(w::imax(int64_t{0}, p.rx), w::imax(int64_t{0}, n)));
 }
 
-/// Debit n transmitted bytes on the candidate path.
+/// Debit n transmitted bytes on the candidate path (clamped non-negative, saturating at 2^60 - 1).
 [[nodiscard]] QPath path_add_tx(QPath p, int64_t n) {
-  return qpath_with_tx(p, al_fx_add(p.tx, n));
+  return qpath_with_tx(p, w::fx_sat_add(w::imax(int64_t{0}, p.tx), w::imax(int64_t{0}, n)));
 }
 
 /// Binary search for floor(cbrt(n)) over [lo, hi] with hi <= 1048575 so mid^3 stays below 2^60.
@@ -538,10 +549,10 @@ struct QCids;
 /// RFC 9438 Section 4.1 W_cubic(t) in bytes at elapsed time t-ms (ms) for origin w-max and K = k-ms.
 /// W_cubic(t) = W_max + 0.4 * 1200 * ((t - K) / 1000)^3 = W_max + (480 * (t - K)^3) / 10^9.
 [[nodiscard]] int64_t cubic_w_cubic(int64_t w_max, int64_t k_ms, int64_t t_ms) {
-  const auto raw = al_fx_sub(t_ms, k_ms);
+  const auto raw = w::fx_sat_sub(t_ms, k_ms);
   const auto d = w::imax(int64_t{-100000}, w::imin(int64_t{100000}, raw));
   const auto delta = al_if(((d >= int64_t{-10000}) && (d <= int64_t{10000})), [&]() { return al_fx_div(al_fx_mul(al_fx_mul(al_fx_mul(d, d), d), int64_t{480}), int64_t{1000000000}); }, [&]() { return al_fx_div(al_fx_mul(al_fx_mul(al_fx_div(al_fx_mul(d, d), int64_t{1000}), d), int64_t{480}), int64_t{1000000}); });
-  return w::imax(int64_t{2400}, al_fx_add(w_max, delta));
+  return w::imax(int64_t{2400}, w::fx_sat_add(w_max, delta));
 }
 
 /// Fresh RFC 9438 CUBIC congestion state (10-packet initial window = 12000 B, 333 ms initial SRTT).
@@ -596,7 +607,7 @@ struct QCids;
       return w::qcong_with_rtt_samples(w::qcong_with_curr_rtt_min(cc2, cm), n);
     } else {
       const auto thresh = w::imax(int64_t{4000000}, w::imin(int64_t{16000000}, al_fx_div(mr, int64_t{8})));
-      const auto spike = (cm >= al_fx_add(mr, thresh));
+      const auto spike = (cm >= w::fx_sat_add(mr, thresh));
       const auto css = w::qcong_css_rounds(cc2);
       const auto cc3 = w::qcong_with_rtt_samples(w::qcong_with_curr_rtt_min(cc2, int64_t{0}), int64_t{0});
       if (al_truthy(spike) && (css == int64_t{0})) {
@@ -612,10 +623,45 @@ struct QCids;
   }
 }
 
+/// Overflow-free floor((acked * 10800) / (17 * cw-safe)) for Reno-friendly W_est increment.
+// local
+[[nodiscard]] int64_t cubic_west_inc(int64_t acked, int64_t cw_safe) {
+  if ((acked <= int64_t{100000000000000LL}) && (cw_safe <= int64_t{67818912035696880LL})) {
+    return al_fx_div(al_fx_mul(acked, int64_t{10800}), al_fx_mul(int64_t{17}, cw_safe));
+  } else {
+    return al_fx_div(w::fx_sat_mul_pos(al_fx_div(acked, int64_t{17}), int64_t{10800}), cw_safe);
+  }
+}
+
+/// Overflow-free floor((diff * acked) / cw-safe) with diff > 0, acked >= 0, cw-safe >= 1200.
+// local
+[[nodiscard]] int64_t cubic_scale_div(int64_t diff, int64_t acked, int64_t cw_safe) {
+  if (acked <= int64_t{0}) {
+    return int64_t{0};
+  } else if (diff <= al_fx_div(int64_t{1152921504606846975LL}, acked)) {
+    return al_fx_div(al_fx_mul(diff, acked), cw_safe);
+  } else if (acked >= cw_safe) {
+    return w::fx_sat_add(
+      w::fx_sat_mul_pos(al_fx_div(acked, cw_safe), diff),
+      al_fx_div(w::fx_sat_mul_pos(al_mod(acked, cw_safe), al_shr(diff, int64_t{30})), w::imax(int64_t{1}, al_shr(cw_safe, int64_t{30})))
+    );
+  } else {
+    return al_fx_div(w::fx_sat_mul_pos(al_shr(diff, int64_t{30}), acked), w::imax(int64_t{1}, al_shr(cw_safe, int64_t{30})));
+  }
+}
+
+/// Exact overflow-free floor((cw * num) / den) for small positive den (10 or 20) up to 2^60 - 1.
+// local
+[[nodiscard]] int64_t cubic_mul_ratio(int64_t cw, int64_t num, int64_t den) {
+  const auto c = w::imax(int64_t{0}, cw);
+  return al_fx_add(al_fx_mul(al_fx_div(c, den), num), al_fx_div(al_fx_mul(al_mod(c, den), num), den));
+}
+
 /// CUBIC congestion avoidance step on one acknowledged packet of size acked at timestamp now (ns).
 // local
 [[nodiscard]] w::Qcong cubic_ca_ack(w::Qcong cc, int64_t acked, int64_t now) {
-  const auto cw = w::qcong_cwnd(cc);
+  const auto cw = w::imax(int64_t{0}, w::qcong_cwnd(cc));
+  const auto ap = w::imax(int64_t{0}, acked);
   const auto ep0 = w::qcong_epoch_start(cc);
   const auto cc1 = [&]() -> AlVal {
     if (ep0 > int64_t{0}) {
@@ -638,39 +684,44 @@ struct QCids;
   }();
   const auto t_ms = w::imax(
     int64_t{0},
-    al_fx_div(al_fx_sub(now, w::qcong_epoch_start(cc1)), int64_t{1000000})
+    al_fx_div(w::fx_sat_sub(now, w::qcong_epoch_start(cc1)), int64_t{1000000})
   );
-  const auto rtt_ms = w::imax(int64_t{1}, al_fx_div(w::qcong_srtt(cc1), int64_t{1000000}));
-  const auto wt = cubic_w_cubic(w::qcong_origin_point(cc1), w::qcong_k_ms(cc1), al_fx_add(t_ms, rtt_ms));
-  const auto cw_safe = w::imax(int64_t{1200}, cw);
-  const auto west = al_fx_add(w::qcong_w_est(cc1), w::imax(
+  const auto rtt_ms = w::imax(
     int64_t{1},
-    al_fx_div(al_fx_mul(al_fx_mul(acked, int64_t{1200}), int64_t{9}), al_fx_mul(int64_t{17}, cw_safe))
-  ));
-  const auto target = w::imin(al_fx_div(al_fx_mul(cw, int64_t{3}), int64_t{2}), w::imax(wt, west));
+    al_fx_div(w::imax(int64_t{0}, w::qcong_srtt(cc1)), int64_t{1000000})
+  );
+  const auto wt = cubic_w_cubic(
+    w::qcong_origin_point(cc1),
+    w::qcong_k_ms(cc1),
+    w::fx_sat_add(t_ms, rtt_ms)
+  );
+  const auto cw_safe = w::imax(int64_t{1200}, cw);
+  const auto west = w::fx_sat_add(w::qcong_w_est(cc1), w::imax(int64_t{1}, cubic_west_inc(ap, cw_safe)));
+  const auto cap15 = w::fx_sat_add(cw, al_fx_div(cw, int64_t{2}));
+  const auto target = w::imin(cap15, w::imax(wt, west));
   const auto inc = [&]() -> AlVal {
     if (target > cw) {
-      return w::imax(int64_t{1}, al_fx_div(al_fx_mul(al_fx_sub(target, cw), acked), cw_safe));
+      return w::imax(int64_t{1}, cubic_scale_div(al_fx_sub(target, cw), ap, cw_safe));
     } else {
       return w::imax(
         int64_t{1},
-        al_fx_div(al_fx_mul(acked, int64_t{1200}), al_fx_mul(int64_t{100}, cw_safe))
+        al_if((ap <= al_fx_div(int64_t{1152921504606846975LL}, int64_t{12})), [&]() { return al_fx_div(al_fx_mul(ap, int64_t{12}), cw_safe); }, [&]() { return w::fx_sat_mul_pos(int64_t{12}, al_fx_div(ap, cw_safe)); })
       );
     }
   }();
-  return w::qcong_with_w_est(w::qcong_with_cwnd(cc1, al_fx_add(cw, inc)), west);
+  return w::qcong_with_w_est(w::qcong_with_cwnd(cc1, w::fx_sat_add(cw, inc)), west);
 }
 
 /// RFC 9438 CUBIC window growth for one acknowledged packet at timestamp now (ns).
 template <typename F = AlVal>
 [[nodiscard]] w::Qcong cubic_on_ack(w::Qcong cc, w::Qsent<F> p, int64_t now) {
-  const auto sz = w::qsent_size(p);
-  const auto bif = w::qcong_with_bif(cc, w::imax(int64_t{0}, al_fx_sub(w::qcong_bif(cc), sz)));
+  const auto sz = w::imax(int64_t{0}, w::qsent_size(p));
+  const auto bif = w::qcong_with_bif(cc, w::imax(int64_t{0}, w::fx_sat_sub(w::qcong_bif(cc), sz)));
   if (w::qsent_time(p) <= w::qcong_recovery(cc)) {
     return bif;
   } else if (w::qcong_cwnd(cc) < w::qcong_ssthresh(cc)) {
     const auto grow = al_if((w::qcong_css_rounds(cc) > int64_t{0}), [&]() { return w::imax(int64_t{1}, al_shr(sz, int64_t{2})); }, [&]() { return sz; });
-    return w::qcong_with_cwnd(bif, al_fx_add(w::qcong_cwnd(cc), grow));
+    return w::qcong_with_cwnd(bif, w::fx_sat_add(w::imax(int64_t{0}, w::qcong_cwnd(cc)), grow));
   } else {
     return cubic_ca_ack(bif, sz, now);
   }
@@ -681,10 +732,10 @@ template <typename F = AlVal>
   if (sent_time <= w::qcong_recovery(cc)) {
     return cc;
   } else {
-    const auto cw = w::qcong_cwnd(cc);
+    const auto cw = w::imax(int64_t{0}, w::qcong_cwnd(cc));
     const auto wlast = w::qcong_w_last_max(cc);
-    const auto wmax = al_if((cw < wlast), [&]() { return al_fx_div(al_fx_mul(cw, int64_t{85}), int64_t{100}); }, [&]() { return cw; });
-    const auto ncw = w::imax(int64_t{2400}, al_fx_div(al_fx_mul(cw, int64_t{7}), int64_t{10}));
+    const auto wmax = al_if((cw < wlast), [&]() { return cubic_mul_ratio(cw, int64_t{17}, int64_t{20}); }, [&]() { return cw; });
+    const auto ncw = w::imax(int64_t{2400}, cubic_mul_ratio(cw, int64_t{7}, int64_t{10}));
     return w::qcong_with_css_rounds(
       w::qcong_with_epoch_start(
         w::qcong_with_w_last_max(
@@ -706,11 +757,12 @@ template <typename F = AlVal>
   if (w::qcong_probes(cc) > int64_t{0}) {
     return int64_t{2};
   } else {
-    const auto avail = w::imax(int64_t{0}, al_fx_sub(w::qcong_cwnd(cc), w::qcong_bif(cc)));
-    return w::imax(
-      int64_t{1},
-      w::imin(int64_t{32}, al_fx_div(al_fx_add(avail, int64_t{1199}), int64_t{1200}))
-    );
+    const auto avail = w::imax(int64_t{0}, w::fx_sat_sub(w::qcong_cwnd(cc), w::qcong_bif(cc)));
+    if (avail >= int64_t{38400}) {
+      return int64_t{32};
+    } else {
+      return w::imax(int64_t{1}, al_fx_div(al_fx_add(avail, int64_t{1199}), int64_t{1200}));
+    }
   }
 }
 

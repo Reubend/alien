@@ -251,12 +251,14 @@ object AcrRaft {
     // so replicas rarely split votes.
     private fun electionTicks(st: RaftNodeState, n: Long, hasStore: Boolean): Long {
         val slots = if (n > 0L) n else 1L
-        return Rw.minElectionTicksFor(hasStore) + (Rw.electionStaggerFor(hasStore) * ((st.id + (3L * st.term)) % slots))
+        val r0 = (st.id and 1152921504606846975L) % slots
+        val r1 = (st.term and 1152921504606846975L) % slots
+        return Rw.minElectionTicksFor(hasStore) + (Rw.electionStaggerFor(hasStore) * ((r0 + (3L * r1)) % slots))
     }
 
-    // Return true when votes form a strict majority of total replicas.
+    // Return true when votes form a strict majority of total replicas without 61-bit multiply overflow.
     fun raftMajority(votes: Long, total: Long): Boolean {
-        return (total > 0L && (votes * 2L) > total)
+        return (total > 0L && votes > (total / 2L))
     }
 
     // Compare candidate and voter log tails using Raft's term-first ordering.

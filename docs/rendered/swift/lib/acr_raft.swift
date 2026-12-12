@@ -243,12 +243,14 @@ enum AcrRaft {
     /// so replicas rarely split votes.
     private static func electionTicks(_ st: RaftNodeState, _ n: Int64, _ hasStore: Bool) -> Int64 {
         let slots = (n > 0 ? n : 1)
-        return Rw.minElectionTicksFor(hasStore) + (Rw.electionStaggerFor(hasStore) * ((st.id + (3 * st.term)) % slots))
+        let r0 = (st.id & 1152921504606846975) % slots
+        let r1 = (st.term & 1152921504606846975) % slots
+        return Rw.minElectionTicksFor(hasStore) + (Rw.electionStaggerFor(hasStore) * ((r0 + (3 * r1)) % slots))
     }
 
-    /// Return true when votes form a strict majority of total replicas.
+    /// Return true when votes form a strict majority of total replicas without 61-bit multiply overflow.
     static func raftMajority(_ votes: Int64, _ total: Int64) -> Bool {
-        return (total > 0 && (votes * 2) > total)
+        return (total > 0 && votes > (total / 2))
     }
 
     /// Compare candidate and voter log tails using Raft's term-first ordering.

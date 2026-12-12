@@ -298,19 +298,28 @@ func etsShardIdxI64(key int64, nShards int64) int64 {
 	return etsShardIdxI64Seeded(key, nShards, 0)
 }
 
-// Round n up to a power of two within [16, max-cap].
+// Round n up to a power of two within [16, max-cap], capping at 2^59 so left-shift never wraps 61-bit fixnums.
 // local
 func pow2Loop(n int64, p int64, maxCap int64) int64 {
-	if ((p >= n) || (p >= maxCap)) {
+	if ((p >= n) || (p >= maxCap) || (p >= 576460752303423488)) {
 		return p
 	} else {
 		return pow2Loop(n, alWrap(alShl(p, 1)), maxCap)
 	}
 }
 
-// Compute a valid power-of-two table capacity in [16, max-cap].
+// Compute a valid power-of-two table capacity in [16, min(max-cap, 2^59)].
 func etsPow2Cap(n int64, maxCap int64) int64 {
-	return pow2Loop(func() any { if (n < 16) { return 16 }; return n }(), 16, maxCap)
+	hi := func() any {
+		if (maxCap < 16) {
+			return 16
+		} else if (maxCap > 576460752303423488) {
+			return 576460752303423488
+		} else {
+			return maxCap
+		}
+	}()
+	return pow2Loop(func() any { if (n < 16) { return 16 }; return n }(), 16, hi)
 }
 
 // Round non-negative byte size n up to a 64-byte cache-line multiple.

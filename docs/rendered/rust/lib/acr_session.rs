@@ -806,7 +806,7 @@ pub mod acr_session {
             panic!("{}", "bounded-chan-new: capacity must be positive");
         } else {
             let owner: Pid<ChanReply> = self_();
-            let batch = al_wrap(al_div(al_wrap((capacity + 1)), 2));
+            let batch = al_wrap((al_wrap(al_div(capacity, 2)) + (capacity & 1)));
             let ctrl: Pid<ChanCtrlMsg<A>> = spawn(
                 (|| {
                     monitor(owner);

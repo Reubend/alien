@@ -3029,15 +3029,16 @@ func makeH3budget(cap int64, held int64, charged map[AlPid[H3Ack]]int64) H3Budge
 func budgetStep(b H3Budget, r AlPid[H3Ack], n int64) struct{ Head int64; Tail H3Budget } {
 	charged := h3budgetCharged(b)
 	held := h3budgetHeld(b)
+	cap_2 := h3budgetCap(b)
 	have := alMapGetOr(charged, r, 0)
 	d := func() any {
 		if (n > 0) {
-			if (alWrap((held + n)) <= h3budgetCap(b)) {
+			if ((held <= cap_2) && (n <= alWrap((cap_2 - held)))) {
 				return n
 			} else {
 				return 0
 			}
-		} else if (have < alWrap((0 - n))) {
+		} else if (n < alWrap((0 - have))) {
 			return alWrap((0 - have))
 		} else {
 			return n
@@ -3045,7 +3046,7 @@ func budgetStep(b H3Budget, r AlPid[H3Ack], n int64) struct{ Head int64; Tail H3
 	}()
 	left := alWrap((have + d))
 	return struct{ Head int64; Tail H3Budget }{Head: func() any { if ((n <= 0) || (d > 0)) { return 1 }; return 0 }(), Tail: makeH3budget(
-		h3budgetCap(b),
+		cap_2,
 		alWrap((held + d)),
 		func() any {
 			if (left > 0) {
@@ -3416,7 +3417,15 @@ func serverConn(c q.Quicconn, handler func(H3Request) H3Response, ctlSid int64, 
 			_ = reply
 			rtag := __xar_v.Tag
 			_ = rtag
-			goaway := func() any { if (maxBidi < 0) { return 0 }; return alWrap((maxBidi + 4)) }()
+			goaway := func() any {
+				if (maxBidi < 0) {
+					return 0
+				} else if (maxBidi > alWrap((qw.vlqCeiling() - 4))) {
+					return qw.vlqCeiling()
+				} else {
+					return alWrap((maxBidi + 4))
+				}
+			}()
 			stopIdleWorkers(idle)
 			q.quicStreamSend(c, ctlSid, h3EncodeFrame(H3Goaway{Id: goaway}), nil)
 			connDrain(c, active, alWrap((sysTimeNs() + 5000000000)), bud)
@@ -3430,7 +3439,15 @@ func serverConn(c q.Quicconn, handler func(H3Request) H3Response, ctlSid int64, 
 			_ = rtag
 			dlNs := __xar_v.DlNs
 			_ = dlNs
-			goaway := func() any { if (maxBidi < 0) { return 0 }; return alWrap((maxBidi + 4)) }()
+			goaway := func() any {
+				if (maxBidi < 0) {
+					return 0
+				} else if (maxBidi > alWrap((qw.vlqCeiling() - 4))) {
+					return qw.vlqCeiling()
+				} else {
+					return alWrap((maxBidi + 4))
+				}
+			}()
 			rem := alWrap((dlNs - net.acrMonotonicNs()))
 			span := func() any {
 				if (rem <= 0) {

@@ -390,11 +390,21 @@ enum AcrH2Hpack {
 
     /// Encode non-negative integer val using RFC 7541 N-bit prefix coding ORed with prefix-bits.
     static func acrH2HpackIntEncode(_ val: Int64, _ prefixBits: Int64, _ n: Int64) -> String {
-        let maxP = (1 << n) - 1
-        if val < maxP {
-            return bytesByte(prefixBits | val)
+        let v = (val < 0 ? 0 : val)
+        let nb = ({
+            if n < 1 {
+                return 1
+            } else if n > 8 {
+                return 8
+            } else {
+                return n
+            }
+        }())
+        let maxP = (1 << nb) - 1
+        if v < maxP {
+            return bytesByte(prefixBits | v)
         } else {
-            return hpackIntContLoop(val - maxP, [bytesByte(prefixBits | maxP)])
+            return hpackIntContLoop(v - maxP, [bytesByte(prefixBits | maxP)])
         }
     }
 
@@ -1049,9 +1059,10 @@ enum AcrH2Hpack {
         return (Int64(name.count) + Int64(val.count)) + 32
     }
 
-    /// Construct a fresh HPACK context with the given initial and protocol max dynamic table size.
+    /// Construct a fresh HPACK context with the given initial and protocol max dynamic table size (clamped >= 0).
     static func acrH2HpackNew(_ maxTableSize: Int64) -> HpackCtx {
-        return HpackCtx(entries: nil, size: 0, maxSize: maxTableSize, protoMaxSize: maxTableSize, huff: buildHuffTable(), pendingUpd: -1, staticNames: hpackIndexNames(61, [:]))
+        let msz = (maxTableSize < 0 ? 0 : maxTableSize)
+        return HpackCtx(entries: nil, size: 0, maxSize: msz, protoMaxSize: msz, huff: buildHuffTable(), pendingUpd: -1, staticNames: hpackIndexNames(61, [:]))
     }
 
     /// Drop the oldest (last) entry from a non-empty dynamic table entry list.
@@ -1083,14 +1094,15 @@ enum AcrH2Hpack {
         return HpackCtx(entries: ev.0, size: ev.1, maxSize: nm, protoMaxSize: ctx.protoMaxSize, huff: ctx.huff, pendingUpd: ctx.pendingUpd, staticNames: ctx.staticNames)
     }
 
-    /// Apply a peer SETTINGS_HEADER_TABLE_SIZE to an encoder context; a shrink evicts entries and
+    /// Apply a peer SETTINGS_HEADER_TABLE_SIZE to an encoder context (clamped >= 0); a shrink evicts entries and
     /// queues the RFC 7541 Section 4.2 dynamic table size update for the next header block.
     static func acrH2HpackSetProtoMax(_ ctx: HpackCtx, _ protoMax: Int64) -> HpackCtx {
+        let pm = (protoMax < 0 ? 0 : protoMax)
         let oldMax = ctx.maxSize
-        let effMax = fxMin(oldMax, protoMax)
+        let effMax = fxMin(oldMax, pm)
         let ev = hpackEvict(ctx.entries, ctx.size, effMax)
         let pend = (effMax == oldMax ? ctx.pendingUpd : effMax)
-        return HpackCtx(entries: ev.0, size: ev.1, maxSize: effMax, protoMaxSize: protoMax, huff: ctx.huff, pendingUpd: pend, staticNames: ctx.staticNames)
+        return HpackCtx(entries: ev.0, size: ev.1, maxSize: effMax, protoMaxSize: pm, huff: ctx.huff, pendingUpd: pend, staticNames: ctx.staticNames)
     }
 
     /// Insert (name . val) at the front of the HPACK dynamic table per RFC 7541 Section 4.4.

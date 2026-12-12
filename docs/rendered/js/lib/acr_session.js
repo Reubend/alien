@@ -930,7 +930,7 @@ function acr_session__boundedChanNew(capacity, consume) {
     throw new Error("bounded-chan-new: capacity must be positive");
   } else {
     const owner = self();
-    const batch = al_wrap(al_div(al_wrap((capacity + 1n)), 2n));
+    const batch = al_wrap((al_wrap(al_div(capacity, 2n)) + (capacity & 1n)));
     const ctrl = spawn(
       (() => {
         monitor(owner);

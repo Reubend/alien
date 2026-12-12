@@ -1199,7 +1199,9 @@ pub mod acr_quic_tx {
 
     /// Pull up to max-b bytes from reversed ready queue rq (total length rlen), preserving chunk order.
     pub fn pull_rx_chunks(rq: Vec<String>, rlen: i64, fin_all: bool, max_b: i64) -> RxPull {
-        if (rlen <= max_b) {
+        if rq.is_none() {
+            make_rxpull("", None, 0, fin_all)
+        } else if (rlen <= max_b) {
             let data = (if tail(rq).is_none() { head(rq) } else { bytes_concat(reverse(rq)) });
             make_rxpull(data, None, 0, fin_all)
         } else {
@@ -1395,9 +1397,9 @@ pub mod acr_quic_tx {
         }
     }
 
-    /// Split s into <= csz byte slices (zero-copy single-element list when (len s) <= csz).
+    /// Split s into <= csz byte slices (zero-copy single-element list when csz <= 0 or (len s) <= csz).
     pub fn split_send_chunks(s: String, csz: i64) -> Vec<String> {
-        if (s.len() <= csz) {
+        if ((csz <= 0) || (s.len() <= csz)) {
             vec![s]
         } else {
             split_chunks_loop(s, 0, s.len(), csz, None)
@@ -1409,7 +1411,13 @@ pub mod acr_quic_tx {
         if ((ls < 0) || (!al_truthy(&(has_tx)))) {
             -1
         } else {
-            al_wrap((ls + al_wrap((w::pto_period(cc, i) * al_wrap((1 << (w::imin(10, w::qcong_pto_count(cc)) & 63)))))))
+            w::fx_sat_add(
+                ls,
+                w::fx_sat_mul_pos(
+                    w::pto_period(cc, i),
+                    al_wrap((1 << (w::imin(10, w::imax(0, w::qcong_pto_count(cc))) & 63)))
+                )
+            )
         }
     }
 
@@ -1533,9 +1541,13 @@ pub mod acr_quic_tx {
             w::dl_min(
                 w::dl_min(calls, crd),
                 w::dl_min(
-                    (if (al_truthy(&(client)) || (!(state == 0))) { -1 } else { al_wrap((born + hs_tmo)) }),
+                    if (al_truthy(&(client)) || (!(state == 0))) {
+                        -1
+                    } else {
+                        w::fx_sat_add(born, w::imax(0, hs_tmo))
+                    },
                     w::dl_min(
-                        al_wrap((last_rx + idle_timeout_ns(idle_ms))),
+                        w::fx_sat_add(last_rx, idle_timeout_ns(idle_ms)),
                         w::dl_min(pto, w::dl_min(l0, w::dl_min(l1, l2)))
                     )
                 )

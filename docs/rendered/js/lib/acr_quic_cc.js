@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 33 fns, 4 structs | 0 effectful]
+// [Alien pure view (js) | 36 fns, 4 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -42,6 +42,12 @@ function al_div(a, b) { // integers (BigInt): floored division (rounds toward -i
   }
   if (typeof a === "number" && typeof b === "number") return a / b;
   throw new TypeError("Cannot mix integer and float operands");
+}
+function al_mod(a, b) { // integer floored modulo: result has the sign of b
+  if (typeof a !== "bigint" || typeof b !== "bigint") throw new TypeError("mod expects integer operands");
+  if (b === 0n) throw new Error("division by zero");
+  const m = a % b;
+  return (m !== 0n && (m < 0n) !== (b < 0n)) ? m + b : m;
 }
 const al_wrap = (x) => BigInt.asIntN(61, x); // fixnum ops wrap at 61 bits (BigInt operand required)
 
@@ -146,19 +152,22 @@ function acr_quic_cc__pathStartProbe(p, ip, port, rx, now) {
 /** True when sending n bytes to the unvalidated candidate path respects the 3x anti-amplification limit. */
 /** @param {AcrQuicCc__QPath} p @param {bigint} n @returns {boolean} */
 function acr_quic_cc__pathAmpOk(p, n) {
-  return al_bool((al_wrap((acr_quic_cc__qpathTx(p) + n)) <= al_wrap((3n * acr_quic_cc__qpathRx(p)))));
+  return (
+    al_bool((n >= 0n)) &&
+    al_bool((w.fxSatAdd(w.imax(0n, acr_quic_cc__qpathTx(p)), n) <= w.fxSatMulPos(3n, w.imax(0n, acr_quic_cc__qpathRx(p)))))
+  );
 }
 
-/** Credit n received bytes on the candidate path. */
+/** Credit n received bytes on the candidate path (clamped non-negative, saturating at 2^60 - 1). */
 /** @param {AcrQuicCc__QPath} p @param {bigint} n @returns {AcrQuicCc__QPath} */
 function acr_quic_cc__pathAddRx(p, n) {
-  return acr_quic_cc__qpathWithRx(p, al_wrap((acr_quic_cc__qpathRx(p) + n)));
+  return acr_quic_cc__qpathWithRx(p, w.fxSatAdd(w.imax(0n, acr_quic_cc__qpathRx(p)), w.imax(0n, n)));
 }
 
-/** Debit n transmitted bytes on the candidate path. */
+/** Debit n transmitted bytes on the candidate path (clamped non-negative, saturating at 2^60 - 1). */
 /** @param {AcrQuicCc__QPath} p @param {bigint} n @returns {AcrQuicCc__QPath} */
 function acr_quic_cc__pathAddTx(p, n) {
-  return acr_quic_cc__qpathWithTx(p, al_wrap((acr_quic_cc__qpathTx(p) + n)));
+  return acr_quic_cc__qpathWithTx(p, w.fxSatAdd(w.imax(0n, acr_quic_cc__qpathTx(p)), w.imax(0n, n)));
 }
 
 /** Binary search for floor(cbrt(n)) over [lo, hi] with hi <= 1048575 so mid^3 stays below 2^60. */
@@ -211,14 +220,14 @@ function acr_quic_cc__cubicKMs(wMax) {
  */
 /** @param {bigint} wMax @param {bigint} kMs @param {bigint} tMs @returns {bigint} */
 function acr_quic_cc__cubicWCubic(wMax, kMs, tMs) {
-  const raw = al_wrap((tMs - kMs));
+  const raw = w.fxSatSub(tMs, kMs);
   const d = w.imax(-100000n, w.imin(100000n, raw));
   const delta = (
     ((d >= -10000n) && (d <= 10000n))
       ? al_wrap(al_div(al_wrap((al_wrap((al_wrap((d * d)) * d)) * 480n)), 1000000000n))
       : al_wrap(al_div(al_wrap((al_wrap((al_wrap(al_div(al_wrap((d * d)), 1000n)) * d)) * 480n)), 1000000n))
   );
-  return w.imax(2400n, al_wrap((wMax + delta)));
+  return w.imax(2400n, w.fxSatAdd(wMax, delta));
 }
 
 /** Fresh RFC 9438 CUBIC congestion state (10-packet initial window = 12000 B, 333 ms initial SRTT). */
@@ -278,7 +287,7 @@ function acr_quic_cc__cubicRttUpdate(cc, sample) {
       return w.qcongWithRttSamples(w.qcongWithCurrRttMin(cc2, cm), n);
     } else {
       const thresh = w.imax(4000000n, w.imin(16000000n, al_wrap(al_div(mr, 8n))));
-      const spike = al_bool((cm >= al_wrap((mr + thresh))));
+      const spike = al_bool((cm >= w.fxSatAdd(mr, thresh)));
       const css = w.qcongCssRounds(cc2);
       const cc3 = w.qcongWithRttSamples(w.qcongWithCurrRttMin(cc2, 0n), 0n);
       if ((al_truthy(spike) && (css === 0n))) {
@@ -294,11 +303,49 @@ function acr_quic_cc__cubicRttUpdate(cc, sample) {
   }
 }
 
+/** Overflow-free floor((acked * 10800) / (17 * cw-safe)) for Reno-friendly W_est increment. */
+// local
+/** @param {bigint} acked @param {bigint} cwSafe @returns {bigint} */
+function acr_quic_cc__cubicWestInc(acked, cwSafe) {
+  if (((acked <= 100000000000000n) && (cwSafe <= 67818912035696880n))) {
+    return al_wrap(al_div(al_wrap((acked * 10800n)), al_wrap((17n * cwSafe))));
+  } else {
+    return al_wrap(al_div(w.fxSatMulPos(al_wrap(al_div(acked, 17n)), 10800n), cwSafe));
+  }
+}
+
+/** Overflow-free floor((diff * acked) / cw-safe) with diff > 0, acked >= 0, cw-safe >= 1200. */
+// local
+/** @param {bigint} diff @param {bigint} acked @param {bigint} cwSafe @returns {bigint} */
+function acr_quic_cc__cubicScaleDiv(diff, acked, cwSafe) {
+  if ((acked <= 0n)) {
+    return 0n;
+  } else if ((diff <= al_wrap(al_div(1152921504606846975n, acked)))) {
+    return al_wrap(al_div(al_wrap((diff * acked)), cwSafe));
+  } else if ((acked >= cwSafe)) {
+    return w.fxSatAdd(
+      w.fxSatMulPos(al_wrap(al_div(acked, cwSafe)), diff),
+      al_wrap(al_div(w.fxSatMulPos(al_mod(acked, cwSafe), (diff >> 30n)), w.imax(1n, (cwSafe >> 30n))))
+    );
+  } else {
+    return al_wrap(al_div(w.fxSatMulPos((diff >> 30n), acked), w.imax(1n, (cwSafe >> 30n))));
+  }
+}
+
+/** Exact overflow-free floor((cw * num) / den) for small positive den (10 or 20) up to 2^60 - 1. */
+// local
+/** @param {bigint} cw @param {bigint} num @param {bigint} den @returns {bigint} */
+function acr_quic_cc__cubicMulRatio(cw, num, den) {
+  const c = w.imax(0n, cw);
+  return al_wrap((al_wrap((al_wrap(al_div(c, den)) * num)) + al_wrap(al_div(al_wrap((al_mod(c, den) * num)), den))));
+}
+
 /** CUBIC congestion avoidance step on one acknowledged packet of size acked at timestamp now (ns). */
 // local
 /** @param {w.Qcong} cc @param {bigint} acked @param {bigint} now @returns {w.Qcong} */
 function acr_quic_cc__cubicCaAck(cc, acked, now) {
-  const cw = w.qcongCwnd(cc);
+  const cw = w.imax(0n, w.qcongCwnd(cc));
+  const ap = w.imax(0n, acked);
   const ep0 = w.qcongEpochStart(cc);
   const cc1 = (
     (ep0 > 0n)
@@ -313,30 +360,38 @@ function acr_quic_cc__cubicCaAck(cc, acked, now) {
         );
       })()
   );
-  const tMs = w.imax(0n, al_wrap(al_div(al_wrap((now - w.qcongEpochStart(cc1))), 1000000n)));
-  const rttMs = w.imax(1n, al_wrap(al_div(w.qcongSrtt(cc1), 1000000n)));
-  const wt = acr_quic_cc__cubicWCubic(w.qcongOriginPoint(cc1), w.qcongKMs(cc1), al_wrap((tMs + rttMs)));
+  const tMs = w.imax(0n, al_wrap(al_div(w.fxSatSub(now, w.qcongEpochStart(cc1)), 1000000n)));
+  const rttMs = w.imax(1n, al_wrap(al_div(w.imax(0n, w.qcongSrtt(cc1)), 1000000n)));
+  const wt = acr_quic_cc__cubicWCubic(w.qcongOriginPoint(cc1), w.qcongKMs(cc1), w.fxSatAdd(tMs, rttMs));
   const cwSafe = w.imax(1200n, cw);
-  const west = al_wrap((w.qcongWEst(cc1) + w.imax(1n, al_wrap(al_div(al_wrap((al_wrap((acked * 1200n)) * 9n)), al_wrap((17n * cwSafe)))))));
-  const target = w.imin(al_wrap(al_div(al_wrap((cw * 3n)), 2n)), w.imax(wt, west));
+  const west = w.fxSatAdd(w.qcongWEst(cc1), w.imax(1n, acr_quic_cc__cubicWestInc(ap, cwSafe)));
+  const cap15 = w.fxSatAdd(cw, al_wrap(al_div(cw, 2n)));
+  const target = w.imin(cap15, w.imax(wt, west));
   const inc = (
     (target > cw)
-      ? w.imax(1n, al_wrap(al_div(al_wrap((al_wrap((target - cw)) * acked)), cwSafe)))
-      : w.imax(1n, al_wrap(al_div(al_wrap((acked * 1200n)), al_wrap((100n * cwSafe)))))
+      ? w.imax(1n, acr_quic_cc__cubicScaleDiv(al_wrap((target - cw)), ap, cwSafe))
+      : w.imax(
+        1n,
+        (
+          (ap <= al_wrap(al_div(1152921504606846975n, 12n)))
+            ? al_wrap(al_div(al_wrap((ap * 12n)), cwSafe))
+            : w.fxSatMulPos(12n, al_wrap(al_div(ap, cwSafe)))
+        )
+      )
   );
-  return w.qcongWithWEst(w.qcongWithCwnd(cc1, al_wrap((cw + inc))), west);
+  return w.qcongWithWEst(w.qcongWithCwnd(cc1, w.fxSatAdd(cw, inc)), west);
 }
 
 /** RFC 9438 CUBIC window growth for one acknowledged packet at timestamp now (ns). */
 /** @template F @param {w.Qcong} cc @param {w.Qsent<F>} p @param {bigint} now @returns {w.Qcong} */
 function acr_quic_cc__cubicOnAck(cc, p, now) {
-  const sz = w.qsentSize(p);
-  const bif = w.qcongWithBif(cc, w.imax(0n, al_wrap((w.qcongBif(cc) - sz))));
+  const sz = w.imax(0n, w.qsentSize(p));
+  const bif = w.qcongWithBif(cc, w.imax(0n, w.fxSatSub(w.qcongBif(cc), sz)));
   if ((w.qsentTime(p) <= w.qcongRecovery(cc))) {
     return bif;
   } else if ((w.qcongCwnd(cc) < w.qcongSsthresh(cc))) {
     const grow = ((w.qcongCssRounds(cc) > 0n) ? w.imax(1n, (sz >> 2n)) : sz);
-    return w.qcongWithCwnd(bif, al_wrap((w.qcongCwnd(cc) + grow)));
+    return w.qcongWithCwnd(bif, w.fxSatAdd(w.imax(0n, w.qcongCwnd(cc)), grow));
   } else {
     return acr_quic_cc__cubicCaAck(bif, sz, now);
   }
@@ -348,10 +403,10 @@ function acr_quic_cc__cubicOnLoss(cc, sentTime, now) {
   if ((sentTime <= w.qcongRecovery(cc))) {
     return cc;
   } else {
-    const cw = w.qcongCwnd(cc);
+    const cw = w.imax(0n, w.qcongCwnd(cc));
     const wlast = w.qcongWLastMax(cc);
-    const wmax = ((cw < wlast) ? al_wrap(al_div(al_wrap((cw * 85n)), 100n)) : cw);
-    const ncw = w.imax(2400n, al_wrap(al_div(al_wrap((cw * 7n)), 10n)));
+    const wmax = ((cw < wlast) ? acr_quic_cc__cubicMulRatio(cw, 17n, 20n) : cw);
+    const ncw = w.imax(2400n, acr_quic_cc__cubicMulRatio(cw, 7n, 10n));
     return w.qcongWithCssRounds(
       w.qcongWithEpochStart(
         w.qcongWithWLastMax(
@@ -371,8 +426,12 @@ function acr_quic_cc__cubicBurstCap(cc) {
   if ((w.qcongProbes(cc) > 0n)) {
     return 2n;
   } else {
-    const avail = w.imax(0n, al_wrap((w.qcongCwnd(cc) - w.qcongBif(cc))));
-    return w.imax(1n, w.imin(32n, al_wrap(al_div(al_wrap((avail + 1199n)), 1200n))));
+    const avail = w.imax(0n, w.fxSatSub(w.qcongCwnd(cc), w.qcongBif(cc)));
+    if ((avail >= 38400n)) {
+      return 32n;
+    } else {
+      return w.imax(1n, al_wrap(al_div(al_wrap((avail + 1199n)), 1200n)));
+    }
   }
 }
 

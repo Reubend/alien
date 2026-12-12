@@ -10234,7 +10234,25 @@ template <typename H, typename T> inline auto al_cons(H&& h, const T& t) {
           al_sym("if"),
           sexp(al_sym(">"), al_sym("n"), int64_t{0}),
           sexp(
-            al_sym("progn"),
+            al_sym("let*"),
+            sexp(
+              sexp(
+                al_sym("w64"),
+                al_sym("i64"),
+                sexp(
+                  al_sym("*"),
+                  sexp(al_sym("zext"), al_sym("i64"), al_sym("bv")),
+                  int64_t{72340172838076673LL}
+                )
+              ),
+              sexp(
+                al_sym("dp"),
+                al_sym("ptr"),
+                sexp(al_sym("i64->ptr"), sexp(al_sym("+"), al_sym("p"), int64_t{16}))
+              ),
+              sexp(al_sym("nw"), al_sym("i64"), sexp(al_sym("shr"), al_sym("n"), int64_t{3})),
+              sexp(al_sym("rem"), al_sym("i64"), sexp(al_sym("and"), al_sym("n"), int64_t{7}))
+            ),
             sexp(
               al_sym("store"),
               al_sym("i64"),
@@ -10243,11 +10261,37 @@ template <typename H, typename T> inline auto al_cons(H&& h, const T& t) {
               int64_t{0}
             ),
             sexp(
-              al_sym("memset"),
-              sexp(al_sym("i64->ptr"), sexp(al_sym("+"), al_sym("p"), int64_t{16})),
-              al_sym("bv"),
-              al_sym("n")
-            )
+              al_sym("if"),
+              sexp(al_sym("!="), al_sym("rem"), int64_t{0}),
+              sexp(
+                al_sym("store"),
+                al_sym("i64"),
+                al_sym("dp"),
+                sexp(al_sym("shl"), al_sym("nw"), int64_t{3}),
+                sexp(
+                  al_sym("and"),
+                  al_sym("w64"),
+                  sexp(
+                    al_sym("-"),
+                    sexp(al_sym("shl"), int64_t{1}, sexp(al_sym("shl"), al_sym("rem"), int64_t{3})),
+                    int64_t{1}
+                  )
+                )
+              )
+            ),
+            sexp(
+              al_sym("if"),
+              sexp(al_sym(">="), al_sym("nw"), int64_t{24}),
+              sexp(
+                al_sym("tailcall"),
+                "rt_w1x_fill64",
+                al_sym("dp"),
+                al_sym("nw"),
+                al_sym("w64"),
+                sexp(al_sym("i64->val"), sexp(al_sym("or"), al_sym("p"), int64_t{5}))
+              )
+            ),
+            sexp(al_sym("memset"), al_sym("dp"), al_sym("bv"), al_sym("n"))
           )
         ),
         sexp(

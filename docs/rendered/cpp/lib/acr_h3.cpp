@@ -3453,15 +3453,16 @@ template <typename M = AlVal>
 [[nodiscard]] std::pair<int64_t, H3Budget> budget_step(H3Budget b, AlPid<H3Ack> r, int64_t n) {
   const auto charged = b.charged;
   const auto held = b.held;
+  const auto cap = b.cap;
   const auto have = al_map_get_or(charged, r, int64_t{0});
   const auto d = [&]() -> AlVal {
     if (n > int64_t{0}) {
-      if (al_fx_add(held, n) <= b.cap) {
+      if ((held <= cap) && (n <= al_fx_sub(cap, held))) {
         return n;
       } else {
         return int64_t{0};
       }
-    } else if (have < al_fx_sub(int64_t{0}, n)) {
+    } else if (n < al_fx_sub(int64_t{0}, have)) {
       return al_fx_sub(int64_t{0}, have);
     } else {
       return n;
@@ -3469,7 +3470,7 @@ template <typename M = AlVal>
   }();
   const auto left = al_fx_add(have, d);
   return std::pair<int64_t, H3Budget>{(((n <= int64_t{0}) || (d > int64_t{0})) ? int64_t{1} : int64_t{0}), make_h3budget(
-    b.cap,
+    cap,
     al_fx_add(held, d),
     [&]() -> AlVal {
       if (left > int64_t{0}) {
@@ -3813,7 +3814,15 @@ template <typename M = AlVal>
     if (const auto* xar_v = al_get_if<H3Stop>(xar_m)) {
       const auto reply = xar_v->reply;
       const auto rtag = xar_v->tag;
-      const auto goaway = al_if((max_bidi < int64_t{0}), [&]() { return int64_t{0}; }, [&]() { return al_fx_add(max_bidi, int64_t{4}); });
+      const auto goaway = [&]() -> AlVal {
+        if (max_bidi < int64_t{0}) {
+          return int64_t{0};
+        } else if (max_bidi > al_fx_sub(qw::vlq_ceiling(), int64_t{4})) {
+          return qw::vlq_ceiling();
+        } else {
+          return al_fx_add(max_bidi, int64_t{4});
+        }
+      }();
       (void)(stop_idle_workers(idle));
       (void)(q::quic_stream_send(c, ctl_sid, h3_encode_frame(H3Goaway{goaway}), nullptr));
       (void)(conn_drain(c, active, al_fx_add(al_sys_time_ns(), int64_t{5000000000LL}), bud));
@@ -3824,7 +3833,15 @@ template <typename M = AlVal>
       const auto reply = xar_v->reply;
       const auto rtag = xar_v->tag;
       const auto dl_ns = xar_v->dl_ns;
-      const auto goaway = al_if((max_bidi < int64_t{0}), [&]() { return int64_t{0}; }, [&]() { return al_fx_add(max_bidi, int64_t{4}); });
+      const auto goaway = [&]() -> AlVal {
+        if (max_bidi < int64_t{0}) {
+          return int64_t{0};
+        } else if (max_bidi > al_fx_sub(qw::vlq_ceiling(), int64_t{4})) {
+          return qw::vlq_ceiling();
+        } else {
+          return al_fx_add(max_bidi, int64_t{4});
+        }
+      }();
       const auto rem = al_fx_sub(dl_ns, net::acr_monotonic_ns());
       const auto span = [&]() -> AlVal {
         if (rem <= int64_t{0}) {

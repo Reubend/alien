@@ -1,4 +1,98 @@
-// [Alien pure view (rust) | 33 fns, 4 structs | 0 effectful]
+// [Alien pure view (rust) | 36 fns, 4 structs | 0 effectful]
+// Alien `int` is an exact integer; this Rust view spells it i128 (AlienInt): int arithmetic is checked and
+// panics past the i128 range, and an integer literal outside it is a compile error.
+pub type AlienInt = i128;
+pub fn al_int_add(a: impl Into<AlienInt>, b: impl Into<AlienInt>) -> AlienInt {
+    a.into().checked_add(b.into()).expect("Alien int overflow: exceeds the Rust view's i128 range")
+}
+pub fn al_int_sub(a: impl Into<AlienInt>, b: impl Into<AlienInt>) -> AlienInt {
+    a.into().checked_sub(b.into()).expect("Alien int overflow: exceeds the Rust view's i128 range")
+}
+pub fn al_int_mul(a: impl Into<AlienInt>, b: impl Into<AlienInt>) -> AlienInt {
+    a.into().checked_mul(b.into()).expect("Alien int overflow: exceeds the Rust view's i128 range")
+}
+// Alien `num` is any number: an exact integer or an f64; mixing the two in arithmetic or a comparison panics,
+// as Alien raises a type error.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum AlienNum {
+    Int(AlienInt),
+    F64(f64),
+}
+impl From<i32> for AlienNum {
+    fn from(x: i32) -> Self {
+        AlienNum::Int(x as AlienInt)
+    }
+}
+impl From<i64> for AlienNum {
+    fn from(x: i64) -> Self {
+        AlienNum::Int(x as AlienInt)
+    }
+}
+impl From<i128> for AlienNum {
+    fn from(x: i128) -> Self {
+        AlienNum::Int(x)
+    }
+}
+impl From<f64> for AlienNum {
+    fn from(x: f64) -> Self {
+        AlienNum::F64(x)
+    }
+}
+impl PartialOrd for AlienNum {
+    fn partial_cmp(&self, o: &Self) -> Option<std::cmp::Ordering> {
+        match (self, o) {
+            (AlienNum::Int(a), AlienNum::Int(b)) => a.partial_cmp(b),
+            (AlienNum::F64(a), AlienNum::F64(b)) => a.partial_cmp(b),
+            _ => panic!("Alien num comparison: cannot mix int and f64"),
+        }
+    }
+}
+impl std::fmt::Display for AlienNum {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            AlienNum::Int(v) => write!(f, "{}", v),
+            AlienNum::F64(v) => write!(f, "{:?}", v),
+        }
+    }
+}
+pub fn al_num_from<T: Into<AlienNum>>(x: T) -> AlienNum {
+    x.into()
+}
+pub fn al_num_arith(a: AlienNum, b: AlienNum, op: char) -> AlienNum {
+    match (a, b) {
+        (AlienNum::Int(x), AlienNum::Int(y)) => AlienNum::Int(match op { '+' => al_int_add(x, y), '-' => al_int_sub(x, y), _ => al_int_mul(x, y) }),
+        (AlienNum::F64(x), AlienNum::F64(y)) => AlienNum::F64(match op { '+' => x + y, '-' => x - y, _ => x * y }),
+        _ => panic!("Alien num arithmetic: cannot mix int and f64 (Alien raises a type error)"),
+    }
+}
+pub fn al_num_add(a: impl Into<AlienNum>, b: impl Into<AlienNum>) -> AlienNum {
+    al_num_arith(a.into(), b.into(), '+')
+}
+impl std::ops::Add for AlienNum {
+    type Output = AlienNum;
+    fn add(self, o: AlienNum) -> AlienNum {
+        al_num_arith(self, o, '+')
+    }
+}
+pub fn al_num_sub(a: impl Into<AlienNum>, b: impl Into<AlienNum>) -> AlienNum {
+    al_num_arith(a.into(), b.into(), '-')
+}
+impl std::ops::Sub for AlienNum {
+    type Output = AlienNum;
+    fn sub(self, o: AlienNum) -> AlienNum {
+        al_num_arith(self, o, '-')
+    }
+}
+pub fn al_num_mul(a: impl Into<AlienNum>, b: impl Into<AlienNum>) -> AlienNum {
+    al_num_arith(a.into(), b.into(), '*')
+}
+impl std::ops::Mul for AlienNum {
+    type Output = AlienNum;
+    fn mul(self, o: AlienNum) -> AlienNum {
+        al_num_arith(self, o, '*')
+    }
+}
+
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -14,6 +108,7 @@ macro_rules! alien_truthy_always { ($($t:ty),+) => { $(impl AlienTruthy for $t {
 alien_truthy_always!(i8, i16, i32, i64, i128, isize, u8, u16, u32, u64, u128, usize, f32, f64, char, str, String);
 fn al_truthy<T: AlienTruthy + ?Sized>(x: &T) -> bool { x.is_alien_truthy() }
 fn al_div(a: i64, b: i64) -> i64 { let q = a / b; if a % b != 0 && ((a < 0) != (b < 0)) { q - 1 } else { q } } // floored
+fn al_mod(a: i64, b: i64) -> i64 { let m = a % b; if m != 0 && ((m < 0) != (b < 0)) { m + b } else { m } } // floored
 fn al_wrap(x: i64) -> i64 { (x << 3) >> 3 } // fixnum ops wrap at 61 bits
 
 pub mod acr_quic_cc {
@@ -75,17 +170,20 @@ pub mod acr_quic_cc {
 
     /// True when sending n bytes to the unvalidated candidate path respects the 3x anti-amplification limit.
     pub fn path_amp_ok(p: QPath, n: i64) -> bool {
-        (al_wrap((qpath_tx(p) + n)) <= al_wrap((3 * qpath_rx(p))))
+        (
+            (n >= 0) &&
+            (w::fx_sat_add(w::imax(0, qpath_tx(p)), n) <= w::fx_sat_mul_pos(3, w::imax(0, qpath_rx(p))))
+        )
     }
 
-    /// Credit n received bytes on the candidate path.
+    /// Credit n received bytes on the candidate path (clamped non-negative, saturating at 2^60 - 1).
     pub fn path_add_rx(p: QPath, n: i64) -> QPath {
-        qpath_with_rx(p, al_wrap((qpath_rx(p) + n)))
+        qpath_with_rx(p, w::fx_sat_add(w::imax(0, qpath_rx(p)), w::imax(0, n)))
     }
 
-    /// Debit n transmitted bytes on the candidate path.
+    /// Debit n transmitted bytes on the candidate path (clamped non-negative, saturating at 2^60 - 1).
     pub fn path_add_tx(p: QPath, n: i64) -> QPath {
-        qpath_with_tx(p, al_wrap((qpath_tx(p) + n)))
+        qpath_with_tx(p, w::fx_sat_add(w::imax(0, qpath_tx(p)), w::imax(0, n)))
     }
 
     /// Binary search for floor(cbrt(n)) over [lo, hi] with hi <= 1048575 so mid^3 stays below 2^60.
@@ -130,14 +228,14 @@ pub mod acr_quic_cc {
     /// RFC 9438 Section 4.1 W_cubic(t) in bytes at elapsed time t-ms (ms) for origin w-max and K = k-ms.
     /// W_cubic(t) = W_max + 0.4 * 1200 * ((t - K) / 1000)^3 = W_max + (480 * (t - K)^3) / 10^9.
     pub fn cubic_w_cubic(w_max: i64, k_ms: i64, t_ms: i64) -> i64 {
-        let raw = al_wrap((t_ms - k_ms));
+        let raw = w::fx_sat_sub(t_ms, k_ms);
         let d = w::imax(-100000, w::imin(100000, raw));
         let delta = if ((d >= -10000) && (d <= 10000)) {
             al_wrap(al_div(al_wrap((al_wrap((al_wrap((d * d)) * d)) * 480)), 1000000000))
         } else {
             al_wrap(al_div(al_wrap((al_wrap((al_wrap(al_div(al_wrap((d * d)), 1000)) * d)) * 480)), 1000000))
         };
-        w::imax(2400, al_wrap((w_max + delta)))
+        w::imax(2400, w::fx_sat_add(w_max, delta))
     }
 
     /// Fresh RFC 9438 CUBIC congestion state (10-packet initial window = 12000 B, 333 ms initial SRTT).
@@ -192,7 +290,7 @@ pub mod acr_quic_cc {
                 w::qcong_with_rtt_samples(w::qcong_with_curr_rtt_min(cc2, cm), n)
             } else {
                 let thresh = w::imax(4000000, w::imin(16000000, al_wrap(al_div(mr, 8))));
-                let spike = (cm >= al_wrap((mr + thresh)));
+                let spike = (cm >= w::fx_sat_add(mr, thresh));
                 let css = w::qcong_css_rounds(cc2);
                 let cc3 = w::qcong_with_rtt_samples(w::qcong_with_curr_rtt_min(cc2, 0), 0);
                 if (al_truthy(&(spike)) && (css == 0)) {
@@ -208,10 +306,45 @@ pub mod acr_quic_cc {
         }
     }
 
+    /// Overflow-free floor((acked * 10800) / (17 * cw-safe)) for Reno-friendly W_est increment.
+    // local
+    fn cubic_west_inc(acked: i64, cw_safe: i64) -> i64 {
+        if ((acked <= 100000000000000) && (cw_safe <= 67818912035696880)) {
+            al_wrap(al_div(al_wrap((acked * 10800)), al_wrap((17 * cw_safe))))
+        } else {
+            al_wrap(al_div(w::fx_sat_mul_pos(al_wrap(al_div(acked, 17)), 10800), cw_safe))
+        }
+    }
+
+    /// Overflow-free floor((diff * acked) / cw-safe) with diff > 0, acked >= 0, cw-safe >= 1200.
+    // local
+    fn cubic_scale_div(diff: i64, acked: i64, cw_safe: i64) -> i64 {
+        if (acked <= 0) {
+            0
+        } else if (diff <= al_wrap(al_div(1152921504606846975, acked))) {
+            al_wrap(al_div(al_wrap((diff * acked)), cw_safe))
+        } else if (acked >= cw_safe) {
+            w::fx_sat_add(
+                w::fx_sat_mul_pos(al_wrap(al_div(acked, cw_safe)), diff),
+                al_wrap(al_div(w::fx_sat_mul_pos(al_mod(acked, cw_safe), (diff >> 30)), w::imax(1, (cw_safe >> 30))))
+            )
+        } else {
+            al_wrap(al_div(w::fx_sat_mul_pos((diff >> 30), acked), w::imax(1, (cw_safe >> 30))))
+        }
+    }
+
+    /// Exact overflow-free floor((cw * num) / den) for small positive den (10 or 20) up to 2^60 - 1.
+    // local
+    fn cubic_mul_ratio(cw: i64, num: i64, den: i64) -> i64 {
+        let c = w::imax(0, cw);
+        al_wrap((al_wrap((al_wrap(al_div(c, den)) * num)) + al_wrap(al_div(al_wrap((al_mod(c, den) * num)), den))))
+    }
+
     /// CUBIC congestion avoidance step on one acknowledged packet of size acked at timestamp now (ns).
     // local
     fn cubic_ca_ack(cc: w::Qcong, acked: i64, now: i64) -> w::Qcong {
-        let cw = w::qcong_cwnd(cc);
+        let cw = w::imax(0, w::qcong_cwnd(cc));
+        let ap = w::imax(0, acked);
         let ep0 = w::qcong_epoch_start(cc);
         let cc1 = if (ep0 > 0) {
             cc
@@ -229,29 +362,37 @@ pub mod acr_quic_cc {
                 )
             }
         };
-        let t_ms = w::imax(0, al_wrap(al_div(al_wrap((now - w::qcong_epoch_start(cc1))), 1000000)));
-        let rtt_ms = w::imax(1, al_wrap(al_div(w::qcong_srtt(cc1), 1000000)));
-        let wt = cubic_w_cubic(w::qcong_origin_point(cc1), w::qcong_k_ms(cc1), al_wrap((t_ms + rtt_ms)));
+        let t_ms = w::imax(0, al_wrap(al_div(w::fx_sat_sub(now, w::qcong_epoch_start(cc1)), 1000000)));
+        let rtt_ms = w::imax(1, al_wrap(al_div(w::imax(0, w::qcong_srtt(cc1)), 1000000)));
+        let wt = cubic_w_cubic(w::qcong_origin_point(cc1), w::qcong_k_ms(cc1), w::fx_sat_add(t_ms, rtt_ms));
         let cw_safe = w::imax(1200, cw);
-        let west = al_wrap((w::qcong_w_est(cc1) + w::imax(1, al_wrap(al_div(al_wrap((al_wrap((acked * 1200)) * 9)), al_wrap((17 * cw_safe)))))));
-        let target = w::imin(al_wrap(al_div(al_wrap((cw * 3)), 2)), w::imax(wt, west));
+        let west = w::fx_sat_add(w::qcong_w_est(cc1), w::imax(1, cubic_west_inc(ap, cw_safe)));
+        let cap15 = w::fx_sat_add(cw, al_wrap(al_div(cw, 2)));
+        let target = w::imin(cap15, w::imax(wt, west));
         let inc = if (target > cw) {
-            w::imax(1, al_wrap(al_div(al_wrap((al_wrap((target - cw)) * acked)), cw_safe)))
+            w::imax(1, cubic_scale_div(al_wrap((target - cw)), ap, cw_safe))
         } else {
-            w::imax(1, al_wrap(al_div(al_wrap((acked * 1200)), al_wrap((100 * cw_safe)))))
+            w::imax(
+                1,
+                if (ap <= al_wrap(al_div(1152921504606846975, 12))) {
+                    al_wrap(al_div(al_wrap((ap * 12)), cw_safe))
+                } else {
+                    w::fx_sat_mul_pos(12, al_wrap(al_div(ap, cw_safe)))
+                }
+            )
         };
-        w::qcong_with_w_est(w::qcong_with_cwnd(cc1, al_wrap((cw + inc))), west)
+        w::qcong_with_w_est(w::qcong_with_cwnd(cc1, w::fx_sat_add(cw, inc)), west)
     }
 
     /// RFC 9438 CUBIC window growth for one acknowledged packet at timestamp now (ns).
     pub fn cubic_on_ack<F>(cc: w::Qcong, p: w::Qsent<F>, now: i64) -> w::Qcong {
-        let sz = w::qsent_size(p);
-        let bif = w::qcong_with_bif(cc, w::imax(0, al_wrap((w::qcong_bif(cc) - sz))));
+        let sz = w::imax(0, w::qsent_size(p));
+        let bif = w::qcong_with_bif(cc, w::imax(0, w::fx_sat_sub(w::qcong_bif(cc), sz)));
         if (w::qsent_time(p) <= w::qcong_recovery(cc)) {
             bif
         } else if (w::qcong_cwnd(cc) < w::qcong_ssthresh(cc)) {
             let grow = (if (w::qcong_css_rounds(cc) > 0) { w::imax(1, (sz >> 2)) } else { sz });
-            w::qcong_with_cwnd(bif, al_wrap((w::qcong_cwnd(cc) + grow)))
+            w::qcong_with_cwnd(bif, w::fx_sat_add(w::imax(0, w::qcong_cwnd(cc)), grow))
         } else {
             cubic_ca_ack(bif, sz, now)
         }
@@ -262,10 +403,10 @@ pub mod acr_quic_cc {
         if (sent_time <= w::qcong_recovery(cc)) {
             cc
         } else {
-            let cw = w::qcong_cwnd(cc);
+            let cw = w::imax(0, w::qcong_cwnd(cc));
             let wlast = w::qcong_w_last_max(cc);
-            let wmax = (if (cw < wlast) { al_wrap(al_div(al_wrap((cw * 85)), 100)) } else { cw });
-            let ncw = w::imax(2400, al_wrap(al_div(al_wrap((cw * 7)), 10)));
+            let wmax = (if (cw < wlast) { cubic_mul_ratio(cw, 17, 20) } else { cw });
+            let ncw = w::imax(2400, cubic_mul_ratio(cw, 7, 10));
             w::qcong_with_css_rounds(
                 w::qcong_with_epoch_start(
                     w::qcong_with_w_last_max(
@@ -287,8 +428,12 @@ pub mod acr_quic_cc {
         if (w::qcong_probes(cc) > 0) {
             2
         } else {
-            let avail = w::imax(0, al_wrap((w::qcong_cwnd(cc) - w::qcong_bif(cc))));
-            w::imax(1, w::imin(32, al_wrap(al_div(al_wrap((avail + 1199)), 1200))))
+            let avail = w::imax(0, w::fx_sat_sub(w::qcong_cwnd(cc), w::qcong_bif(cc)));
+            if (avail >= 38400) {
+                32
+            } else {
+                w::imax(1, al_wrap(al_div(al_wrap((avail + 1199)), 1200)))
+            }
         }
     }
 

@@ -45,6 +45,14 @@ function al_map_get_or(m, k, d) { // preserves nil values when key is present
   if (!(m instanceof Map)) throw new TypeError("map-get-or: expected map");
   return m.has(k) ? m.get(k) : d;
 }
+function al_div(a, b) { // integers (BigInt): floored division (rounds toward -infinity); f64: true division; mixing is an error
+  if (typeof a === "bigint" && typeof b === "bigint") {
+    if (b === 0n) throw new Error("division by zero");
+    const q = a / b; return (a % b !== 0n && (a < 0n) !== (b < 0n)) ? q - 1n : q;
+  }
+  if (typeof a === "number" && typeof b === "number") return a / b;
+  throw new TypeError("Cannot mix integer and float operands");
+}
 function al_mod(a, b) { // integer floored modulo: result has the sign of b
   if (typeof a !== "bigint" || typeof b !== "bigint") throw new TypeError("mod expects integer operands");
   if (b === 0n) throw new Error("division by zero");
@@ -375,13 +383,15 @@ function acr_raft__rcallAs(cluster, msgCtor, args, default_, pat, expr) {
 /** @param {AcrRaft__RaftNodeState} st @param {bigint} n @param {boolean} hasStore @returns {bigint} */
 function acr_raft__electionTicks(st, n, hasStore) {
   const slots = ((n > 0n) ? n : 1n);
-  return al_wrap((rw.minElectionTicksFor(hasStore) + al_wrap((rw.electionStaggerFor(hasStore) * al_mod(al_wrap((acr_raft__raftnodestateId(st) + al_wrap((3n * acr_raft__raftnodestateTerm(st))))), slots)))));
+  const r0 = al_mod((acr_raft__raftnodestateId(st) & 1152921504606846975n), slots);
+  const r1 = al_mod((acr_raft__raftnodestateTerm(st) & 1152921504606846975n), slots);
+  return al_wrap((rw.minElectionTicksFor(hasStore) + al_wrap((rw.electionStaggerFor(hasStore) * al_mod(al_wrap((r0 + al_wrap((3n * r1)))), slots)))));
 }
 
-/** Return true when votes form a strict majority of total replicas. */
+/** Return true when votes form a strict majority of total replicas without 61-bit multiply overflow. */
 /** @param {bigint} votes @param {bigint} total @returns {boolean} */
 function acr_raft__raftMajority(votes, total) {
-  return (al_bool((total > 0n)) && al_bool((al_wrap((votes * 2n)) > total)));
+  return (al_bool((total > 0n)) && al_bool((votes > al_wrap(al_div(total, 2n)))));
 }
 
 /** Compare candidate and voter log tails using Raft's term-first ordering. */

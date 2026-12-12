@@ -592,13 +592,24 @@ func xorMaskWords(data string, base int64, end int64, maskU32 int64, acc []strin
 // RFC 6455 XOR masking/unmasking of the n bytes data[base..base+n) with a 4-byte key, as a wire-order chunk
 // list (masking is relative to the payload start, so base only selects where the payload lies).
 func wsXorMaskChunks(data string, base int64, n int64, maskU32 int64) []string {
-	aligned := (n & -8)
-	return xorMaskWords(data, base, aligned, maskU32, xorMaskTail(data, base, n, aligned, maskU32, nil))
+	dlen := alLen(data)
+	if ((n <= 0) || (base < 0) || (base > dlen) || (n > alWrap((dlen - base)))) {
+		return nil
+	} else {
+		aligned := (n & -8)
+		return xorMaskWords(data, base, aligned, maskU32, xorMaskTail(data, base, n, aligned, maskU32, nil))
+	}
 }
 
 // Unmask the payload directly from its enclosing buffer, with the key at mask-off.
 func wsUnmask(buf string, base int64, n int64, maskOff int64) string {
-	if (n == 0) {
+	blen := alLen(buf)
+	if ((n <= 0) ||
+		(base < 0) ||
+		(base > blen) ||
+		(n > alWrap((blen - base))) ||
+		(maskOff < 0) ||
+		(maskOff > alWrap((blen - 4)))) {
 		return ""
 	} else {
 		return bytesConcat(wsXorMaskChunks(buf, base, n, bytesU32At(buf, maskOff)))
@@ -623,7 +634,16 @@ func encodeWsFrame(opcode int64, fin bool, maskedP bool, mask4 string, payload s
 	b0 := (func() any { if alTruthy(fin) { return 128 }; return 0 }() | (opcode & 15))
 	plen := alLen(payload)
 	if alTruthy(maskedP) {
-		return bytesConcat(alCons(bytesByte(b0), alCons(wsLenHdr(plen, 128), alCons(mask4, wsXorMaskChunks(payload, 0, plen, bytesU32At(mask4, 0))))))
+		m4 := func() any {
+			if (alLen(mask4) == 4) {
+				return mask4
+			} else if (alLen(mask4) > 4) {
+				return alSub(mask4, 0, 4)
+			} else {
+				return bytesU32(0)
+			}
+		}()
+		return bytesConcat(alCons(bytesByte(b0), alCons(wsLenHdr(plen, 128), alCons(m4, wsXorMaskChunks(payload, 0, plen, bytesU32At(m4, 0))))))
 	} else {
 		return alCat(bytesByte(b0), wsLenHdr(plen, 0), payload)
 	}

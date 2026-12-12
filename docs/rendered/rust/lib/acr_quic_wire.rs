@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 149 fns, 13 structs | 2 effectful]
+// [Alien pure view (rust) | 152 fns, 13 structs | 2 effectful]
 // Alien `int` is an exact integer; this Rust view spells it i128 (AlienInt): int arithmetic is checked and
 // panics past the i128 range, and an integer literal outside it is a compile error.
 pub type AlienInt = i128;
@@ -113,7 +113,7 @@ fn al_div(a: i64, b: i64) -> i64 { let q = a / b; if a % b != 0 && ((a < 0) != (
 fn al_wrap(x: i64) -> i64 { (x << 3) >> 3 } // fixnum ops wrap at 61 bits
 
 pub mod acr_quic_wire {
-    // export: b1, be32, rd24, rd32, be-int, zeros, xor-bytes, ct-eq, imin, imax, hex-loop, unhex, hexc, vlq-ceiling, vlq-encode, vlq, vlq-size-at, vlq-ok, vlq-at, vlq-decode, vlqs, pn-bytes, enc-ack, max-stream-count, zero-run, stream-count-at, dec-ack-ranges, dec-lenbytes, pn-nonce, hp-mask, pad-min, pad-short-1200, reserved-set, qsent, make-qsent, qsent-pn, qsent-time, qsent-size, qsent-frames, chunktree, cktip, senttree, sntip, qstream, make-qstream, qstream-id, qstream-tx-head, qstream-tx-pos, qstream-tx-q, qstream-tx-rq, qstream-tx-unsent, qstream-tx-off, qstream-tx-fin, qstream-tx-fin-sent, qstream-tx-max, qstream-tx-reset, qstream-rx-chunks, qstream-rx-off, qstream-rx-ready, qstream-rx-ready-len, qstream-rx-fin, qstream-rx-high, qstream-rx-max, qstream-rx-read, qstream-rx-reset, qstream-fin-delivered, qstream-with-tx-off, qstream-with-tx-fin, qstream-with-tx-fin-sent, qstream-with-tx-max, qstream-with-tx-reset, qstream-with-rx-chunks, qstream-with-rx-ready, qstream-with-rx-ready-len, qstream-with-rx-fin, qstream-with-rx-max, qstream-with-rx-read, qstream-with-rx-reset, qstream-with-fin-delivered, qcong, make-qcong, qcong-cwnd, qcong-ssthresh, qcong-bif, qcong-recovery, qcong-srtt, qcong-rttvar, qcong-latest, qcong-pto-count, qcong-probes, qcong-w-max, qcong-w-last-max, qcong-epoch-start, qcong-origin-point, qcong-k-ms, qcong-w-est, qcong-min-rtt, qcong-curr-rtt-min, qcong-rtt-samples, qcong-css-rounds, qcong-with-cwnd, qcong-with-ssthresh, qcong-with-bif, qcong-with-recovery, qcong-with-srtt, qcong-with-rttvar, qcong-with-latest, qcong-with-pto-count, qcong-with-probes, qcong-with-w-max, qcong-with-w-last-max, qcong-with-epoch-start, qcong-with-origin-point, qcong-with-k-ms, qcong-with-w-est, qcong-with-min-rtt, qcong-with-curr-rtt-min, qcong-with-rtt-samples, qcong-with-css-rounds, qflow, make-qflow, qflow-peer-max-data, qflow-tx-data, qflow-rx-max-data, qflow-rx-data, qflow-rx-read, qflow-peer-sd-bl, qflow-peer-sd-br, qflow-peer-sd-uni, qflow-peer-max-bidi, qflow-peer-max-uni, qflow-next-bidi, qflow-next-uni, qflow-peer-bidi-count, qflow-peer-uni-count, qflow-our-max-bidi, qflow-our-max-uni, qflow-peer-bidi-closed, qflow-peer-uni-closed, qflow-peer-acl, qflow-peer-no-mig, qflow-local-no-mig, qflow-peer-max-udp, qflow-with-peer-max-data, qflow-with-tx-data, qflow-with-rx-max-data, qflow-with-rx-data, qflow-with-rx-read, qflow-with-peer-max-bidi, qflow-with-peer-max-uni, qflow-with-next-bidi, qflow-with-next-uni, qflow-with-peer-bidi-count, qflow-with-peer-uni-count, qflow-with-our-max-bidi, qflow-with-our-max-uni, qflow-with-peer-bidi-closed, qflow-with-peer-uni-closed, qflow-with-peer-acl, qflow-with-peer-no-mig, qflow-with-peer-max-udp, qcnt, make-qcnt, qcnt-sent, qcnt-recv, qcnt-lost, qcnt-retx, qcnt-dropped, qcnt-app-elic, qcnt-with-sent, qcnt-with-recv, qcnt-with-lost, qcnt-with-retx, qcnt-with-dropped, qcnt-with-app-elic, qhs, make-qhs, qhs-priv, qhs-pub, qhs-random, qhs-transcript, qhs-hs-secret, qhs-c-hs, qhs-s-hs, qhs-peer-key, qhs-step, qhs-cipher, qhs-cipher-pref, qhs-with-priv, qhs-with-transcript, qhs-with-hs-secret, qhs-with-c-hs, qhs-with-s-hs, qhs-with-peer-key, qhs-with-step, qhs-with-cipher, new-stream, seed-bytes, random-seed, sent-bytes, take-ranges, ranges-add-loop, drop-ranges, ranges-has, rxins, rxins-chunks, rxins-off, rxins-data, rxins-ok, stream-chunk-cap, crypto-chunk-cap, ck-count, ck-bytes, reasm-insert, chunks-len, rev-onto, tp-int, tp-bytes, decode-tp, peer-tp-flow, hs-wrap, hs-secrets, ap-secrets, finished-mac, cv-content, alpn-bytes, sn-count, sn-tmax, sn-put, sn-get, sn-min, sn-drop-min, sn-del, sn-del-acked, sn-range-desc, sn-all, loss-delay, pto-period, rtt-update, cc-on-ack, cc-on-loss, acked-packets, lost-packets, loss-deadline-loop, dl-min, uni-sid, stream-sendable, stream-tx-done, drop-sid, max-path-resps, pn-sum, max-pkt, deadline-after, max-server-conns, dgram-dcid, call-tag, vlq-len, vlq-decode-min, pn-encode-len, pn-decode, pn-window-add, pn-window-dup, hdrraw, hdrraw-long, hdrraw-ptype, hdrraw-dcid, hdrraw-scid, hdrraw-token, hdrraw-pnoff, hdrraw-end, parse-hdr-raw, map-keys-for, list-drop-eq, map-del-keys, map-put-val, dec-ack-raw, dec-stream-raw, dec-close-raw, dec-new-cid-raw, stream-totals-map, window-end, encode-tp-raw, streamrxres, streamrxres-err, streamrxres-msg, streamrxres-st, streamrxres-fl, stream-rx-step, streamresetres, streamresetres-err, streamresetres-msg, streamresetres-st, streamresetres-fl, streamresetres-credit, stream-reset-step, flow-credit-streams, flow-open-stream, creditres, creditres-st, creditres-fl, creditres-smax, creditres-cmax, flow-consume-credit
+    // export: b1, be32, rd24, rd32, be-int, zeros, xor-bytes, ct-eq, imin, imax, fx-sat-add, fx-sat-sub, fx-sat-mul-pos, hex-loop, unhex, hexc, vlq-ceiling, vlq-encode, vlq, vlq-size-at, vlq-ok, vlq-at, vlq-decode, vlqs, pn-bytes, enc-ack, max-stream-count, zero-run, stream-count-at, dec-ack-ranges, dec-lenbytes, pn-nonce, hp-mask, pad-min, pad-short-1200, reserved-set, qsent, make-qsent, qsent-pn, qsent-time, qsent-size, qsent-frames, chunktree, cktip, senttree, sntip, qstream, make-qstream, qstream-id, qstream-tx-head, qstream-tx-pos, qstream-tx-q, qstream-tx-rq, qstream-tx-unsent, qstream-tx-off, qstream-tx-fin, qstream-tx-fin-sent, qstream-tx-max, qstream-tx-reset, qstream-rx-chunks, qstream-rx-off, qstream-rx-ready, qstream-rx-ready-len, qstream-rx-fin, qstream-rx-high, qstream-rx-max, qstream-rx-read, qstream-rx-reset, qstream-fin-delivered, qstream-with-tx-off, qstream-with-tx-fin, qstream-with-tx-fin-sent, qstream-with-tx-max, qstream-with-tx-reset, qstream-with-rx-chunks, qstream-with-rx-ready, qstream-with-rx-ready-len, qstream-with-rx-fin, qstream-with-rx-max, qstream-with-rx-read, qstream-with-rx-reset, qstream-with-fin-delivered, qcong, make-qcong, qcong-cwnd, qcong-ssthresh, qcong-bif, qcong-recovery, qcong-srtt, qcong-rttvar, qcong-latest, qcong-pto-count, qcong-probes, qcong-w-max, qcong-w-last-max, qcong-epoch-start, qcong-origin-point, qcong-k-ms, qcong-w-est, qcong-min-rtt, qcong-curr-rtt-min, qcong-rtt-samples, qcong-css-rounds, qcong-with-cwnd, qcong-with-ssthresh, qcong-with-bif, qcong-with-recovery, qcong-with-srtt, qcong-with-rttvar, qcong-with-latest, qcong-with-pto-count, qcong-with-probes, qcong-with-w-max, qcong-with-w-last-max, qcong-with-epoch-start, qcong-with-origin-point, qcong-with-k-ms, qcong-with-w-est, qcong-with-min-rtt, qcong-with-curr-rtt-min, qcong-with-rtt-samples, qcong-with-css-rounds, qflow, make-qflow, qflow-peer-max-data, qflow-tx-data, qflow-rx-max-data, qflow-rx-data, qflow-rx-read, qflow-peer-sd-bl, qflow-peer-sd-br, qflow-peer-sd-uni, qflow-peer-max-bidi, qflow-peer-max-uni, qflow-next-bidi, qflow-next-uni, qflow-peer-bidi-count, qflow-peer-uni-count, qflow-our-max-bidi, qflow-our-max-uni, qflow-peer-bidi-closed, qflow-peer-uni-closed, qflow-peer-acl, qflow-peer-no-mig, qflow-local-no-mig, qflow-peer-max-udp, qflow-with-peer-max-data, qflow-with-tx-data, qflow-with-rx-max-data, qflow-with-rx-data, qflow-with-rx-read, qflow-with-peer-max-bidi, qflow-with-peer-max-uni, qflow-with-next-bidi, qflow-with-next-uni, qflow-with-peer-bidi-count, qflow-with-peer-uni-count, qflow-with-our-max-bidi, qflow-with-our-max-uni, qflow-with-peer-bidi-closed, qflow-with-peer-uni-closed, qflow-with-peer-acl, qflow-with-peer-no-mig, qflow-with-peer-max-udp, qcnt, make-qcnt, qcnt-sent, qcnt-recv, qcnt-lost, qcnt-retx, qcnt-dropped, qcnt-app-elic, qcnt-with-sent, qcnt-with-recv, qcnt-with-lost, qcnt-with-retx, qcnt-with-dropped, qcnt-with-app-elic, qhs, make-qhs, qhs-priv, qhs-pub, qhs-random, qhs-transcript, qhs-hs-secret, qhs-c-hs, qhs-s-hs, qhs-peer-key, qhs-step, qhs-cipher, qhs-cipher-pref, qhs-with-priv, qhs-with-transcript, qhs-with-hs-secret, qhs-with-c-hs, qhs-with-s-hs, qhs-with-peer-key, qhs-with-step, qhs-with-cipher, new-stream, seed-bytes, random-seed, sent-bytes, take-ranges, ranges-add-loop, drop-ranges, ranges-has, rxins, rxins-chunks, rxins-off, rxins-data, rxins-ok, stream-chunk-cap, crypto-chunk-cap, ck-count, ck-bytes, reasm-insert, chunks-len, rev-onto, tp-int, tp-bytes, decode-tp, peer-tp-flow, hs-wrap, hs-secrets, ap-secrets, finished-mac, cv-content, alpn-bytes, sn-count, sn-tmax, sn-put, sn-get, sn-min, sn-drop-min, sn-del, sn-del-acked, sn-range-desc, sn-all, loss-delay, pto-period, rtt-update, cc-on-ack, cc-on-loss, acked-packets, lost-packets, loss-deadline-loop, dl-min, uni-sid, stream-sendable, stream-tx-done, drop-sid, max-path-resps, pn-sum, max-pkt, deadline-after, max-server-conns, dgram-dcid, call-tag, vlq-len, vlq-decode-min, pn-encode-len, pn-decode, pn-window-add, pn-window-dup, hdrraw, hdrraw-long, hdrraw-ptype, hdrraw-dcid, hdrraw-scid, hdrraw-token, hdrraw-pnoff, hdrraw-end, parse-hdr-raw, map-keys-for, list-drop-eq, map-del-keys, map-put-val, dec-ack-raw, dec-stream-raw, dec-close-raw, dec-new-cid-raw, stream-totals-map, window-end, encode-tp-raw, streamrxres, streamrxres-err, streamrxres-msg, streamrxres-st, streamrxres-fl, stream-rx-step, streamresetres, streamresetres-err, streamresetres-msg, streamresetres-st, streamresetres-fl, streamresetres-credit, stream-reset-step, flow-credit-streams, flow-open-stream, creditres, creditres-st, creditres-fl, creditres-smax, creditres-cmax, flow-consume-credit
 
     use acr_tls as tls;
 
@@ -252,6 +252,39 @@ pub mod acr_quic_wire {
             a
         } else {
             b
+        }
+    }
+
+    /// Saturating 61-bit signed fixnum addition (clamps at +/-2^60 boundaries instead of wrapping).
+    pub fn fx_sat_add(a: i64, b: i64) -> i64 {
+        if ((b > 0) && (a > al_wrap((1152921504606846975 - b)))) {
+            1152921504606846975
+        } else if ((b < 0) && (a < al_wrap((-1152921504606846976 - b)))) {
+            -1152921504606846976
+        } else {
+            al_wrap((a + b))
+        }
+    }
+
+    /// Saturating 61-bit signed fixnum subtraction (clamps at +/-2^60 boundaries instead of wrapping).
+    pub fn fx_sat_sub(a: i64, b: i64) -> i64 {
+        if ((b < 0) && (a > al_wrap((1152921504606846975 + b)))) {
+            1152921504606846975
+        } else if ((b > 0) && (a < al_wrap((-1152921504606846976 + b)))) {
+            -1152921504606846976
+        } else {
+            al_wrap((a - b))
+        }
+    }
+
+    /// Saturating 61-bit multiplication for non-negative fixnums (returns 0 when either operand <= 0).
+    pub fn fx_sat_mul_pos(a: i64, b: i64) -> i64 {
+        if ((a <= 0) || (b <= 0)) {
+            0
+        } else if (a > al_wrap(al_div(1152921504606846975, b))) {
+            1152921504606846975
+        } else {
+            al_wrap((a * b))
         }
     }
 
@@ -1737,15 +1770,15 @@ pub mod acr_quic_wire {
         }
     }
 
-    /// Time-threshold loss delay: 9/8 of the larger RTT estimate without 61-bit multiply wrap, at least 1 ms.
+    /// Time-threshold loss delay: 9/8 of the larger RTT estimate without 61-bit multiply or add wrap, at least 1 ms.
     pub fn loss_delay(cc: QCong) -> i64 {
-        let r = imax(qcong_srtt(cc), qcong_latest(cc));
-        imax(1000000, al_wrap((r + al_wrap(al_div(r, 8)))))
+        let r = imax(0, imax(qcong_srtt(cc), qcong_latest(cc)));
+        imax(1000000, fx_sat_add(r, al_wrap(al_div(r, 8))))
     }
 
-    /// Probe timeout period for space i, before exponential backoff.
+    /// Probe timeout period for space i, before exponential backoff (saturating 61-bit ns math).
     pub fn pto_period(cc: QCong, i: i64) -> i64 {
-        al_wrap((qcong_srtt(cc) + al_wrap((imax(al_wrap((4 * qcong_rttvar(cc))), 1000000) + (if (i == 2) { 5000000 } else { 0 })))))
+        fx_sat_add(imax(0, qcong_srtt(cc)), fx_sat_add(imax(fx_sat_mul_pos(4, imax(0, qcong_rttvar(cc))), 1000000), (if (i == 2) { 5000000 } else { 0 })))
     }
 
     /// Fold an RTT sample into the smoothed estimates (RFC 9002 Section 5.3) without 61-bit multiply wrap.
@@ -1769,16 +1802,20 @@ pub mod acr_quic_wire {
 
     /// NewReno growth for one acknowledged packet: slow start below ssthresh, else congestion avoidance.
     pub fn cc_on_ack<F>(cc: QCong, p: QSent<F>) -> QCong {
-        let bif = qcong_with_bif(cc, imax(0, al_wrap((qcong_bif(cc) - qsent_size(p)))));
+        let sz = imax(0, qsent_size(p));
+        let cw = imax(1, qcong_cwnd(cc));
+        let bif = qcong_with_bif(cc, imax(0, fx_sat_sub(qcong_bif(cc), sz)));
         if (qsent_time(p) <= qcong_recovery(cc)) {
             bif
         } else if (qcong_cwnd(cc) < qcong_ssthresh(cc)) {
-            qcong_with_cwnd(bif, al_wrap((qcong_cwnd(cc) + qsent_size(p))))
+            qcong_with_cwnd(bif, fx_sat_add(cw, sz))
         } else {
-            qcong_with_cwnd(
-                bif,
-                al_wrap((qcong_cwnd(cc) + imax(1, al_wrap(al_div(al_wrap((1200 * qsent_size(p))), qcong_cwnd(cc))))))
-            )
+            let inc = if (sz <= al_wrap(al_div(1152921504606846975, 1200))) {
+                al_wrap(al_div(al_wrap((1200 * sz)), cw))
+            } else {
+                fx_sat_mul_pos(1200, al_wrap(al_div(sz, cw)))
+            };
+            qcong_with_cwnd(bif, fx_sat_add(cw, imax(1, inc)))
         }
     }
 
@@ -1863,12 +1900,12 @@ pub mod acr_quic_wire {
         }
     }
 
-    /// Earliest non-negative deadline of ps (send time plus delay), else best.
+    /// Earliest non-negative deadline of ps (send time plus delay, saturating), else best.
     pub fn loss_deadline_loop<F>(ps: Vec<QSent<F>>, delay: i64, best: i64) -> i64 {
         if ps.is_none() {
             best
         } else {
-            let dl = al_wrap((qsent_time(head(ps)) + delay));
+            let dl = fx_sat_add(qsent_time(head(ps)), imax(0, delay));
             loss_deadline_loop(tail(ps), delay, (if ((dl >= 0) && ((best < 0) || (dl < best))) { dl } else { best }))
         }
     }
@@ -1941,9 +1978,9 @@ pub mod acr_quic_wire {
         1300
     }
 
-    /// Absolute deadline tmo milliseconds after now.
+    /// Absolute deadline tmo milliseconds after now (saturates at 2^60 - 1 instead of wrapping).
     pub fn deadline_after(now: i64, tmo: i64) -> i64 {
-        al_wrap((now + al_wrap((imax(0, tmo) * 1000000))))
+        fx_sat_add(now, fx_sat_mul_pos(imax(0, tmo), 1000000))
     }
 
     /// Most concurrently live server connections per listener.
@@ -1994,7 +2031,11 @@ pub mod acr_quic_wire {
 
     /// Bytes needed to encode pn so the peer can recover it given our largest acknowledged packet.
     pub fn pn_encode_len(pn: i64, largest_acked: i64) -> i64 {
-        let num = (if (largest_acked < 0) { al_wrap((pn + 1)) } else { al_wrap((pn - largest_acked)) });
+        let num = if (largest_acked < 0) {
+            fx_sat_add(imax(0, pn), 1)
+        } else {
+            imax(0, fx_sat_sub(pn, largest_acked))
+        };
         if (num < 128) {
             1
         } else if (num < 32768) {
@@ -2281,10 +2322,12 @@ pub mod acr_quic_wire {
 
     /// Receive limit consumed + w, capped at the varint ceiling 2^60-1 instead of wrapping past it.
     pub fn window_end(consumed: i64, w: i64) -> i64 {
-        if (w > al_wrap((vlq_ceiling() - consumed))) {
+        let c = imax(0, consumed);
+        let win = imax(0, w);
+        if (win > al_wrap((vlq_ceiling() - c))) {
             vlq_ceiling()
         } else {
-            al_wrap((consumed + w))
+            al_wrap((c + win))
         }
     }
 
@@ -2531,12 +2574,13 @@ pub mod acr_quic_wire {
 
     /// Advance stream and connection receive windows after consuming n bytes, returning updated state and new limits.
     pub fn flow_consume_credit(st: QStream, fl: QFlow, w: i64, cw: i64, n: i64) -> CreditRes {
-        let read = al_wrap((qstream_rx_read(st) + n));
+        let dn = imax(0, n);
+        let read = fx_sat_add(imax(0, qstream_rx_read(st)), dn);
         let smax = window_end(read, w);
         let bump = (
             (qstream_rx_fin(st) < 0) &&
             (
-                (al_wrap((qstream_rx_max(st) - read)) < imax(1, al_wrap(al_div(w, 2)))) &&
+                (fx_sat_sub(qstream_rx_max(st), read) < imax(1, al_wrap(al_div(imax(0, w), 2)))) &&
                 (smax > qstream_rx_max(st))
             )
         );
@@ -2544,10 +2588,10 @@ pub mod acr_quic_wire {
             qstream_with_rx_read(st, read),
             (if al_truthy(&(bump)) { smax } else { qstream_rx_max(st) })
         );
-        let tot = al_wrap((qflow_rx_read(fl) + n));
+        let tot = fx_sat_add(imax(0, qflow_rx_read(fl)), dn);
         let cmax = window_end(tot, cw);
         let cbump = (
-            (al_wrap((qflow_rx_max_data(fl) - tot)) < imax(1, al_wrap(al_div(cw, 2)))) &&
+            (fx_sat_sub(qflow_rx_max_data(fl), tot) < imax(1, al_wrap(al_div(imax(0, cw), 2)))) &&
             (cmax > qflow_rx_max_data(fl))
         );
         let fl2 = qflow_with_rx_max_data(

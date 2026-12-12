@@ -1624,7 +1624,8 @@ func connDone(c QConn) bool {
 // local
 func ampOk(c QConn, n int64) bool {
 	return (alTruthy(qconnValidated(c)) ||
-		(alWrap((qconnTxBytes(c) + n)) <= alWrap((3 * qconnRxBytes(c)))))
+		((n >= 0) &&
+			(fxSatAdd(imax(0, qconnTxBytes(c)), n) <= fxSatMulPos(3, imax(0, qconnRxBytes(c))))))
 }
 
 // Account n transmitted bytes against the anti-amplification budget (no-op once address is validated).
@@ -1633,7 +1634,7 @@ func addTx(c QConn, n int64) QConn {
 	if alTruthy(qconnValidated(c)) {
 		return c
 	} else {
-		return qconnWithTxBytes(c, alWrap((qconnTxBytes(c) + n)))
+		return qconnWithTxBytes(c, fxSatAdd(imax(0, qconnTxBytes(c)), imax(0, n)))
 	}
 }
 
@@ -1641,7 +1642,7 @@ func addTx(c QConn, n int64) QConn {
 // timeout when shorter) so unauthenticated Initials cannot pin connection slots.
 // local
 func hsTimeoutNs(c QConn) int64 {
-	return alWrap((imin(5000, quicconfigIdleMs(qconnCfg(c))) * 1000000))
+	return alWrap((imin(5000, imax(0, quicconfigIdleMs(qconnCfg(c)))) * 1000000))
 }
 
 // Append a control frame to space i.
@@ -2601,7 +2602,7 @@ func commit1rttKu(c QConn, res qtx.Skuopenres, st int64, ku2 qtx.Qslotku, now in
 			return qconnWithKu(c, ku2)
 		}
 	} else {
-		exp := alWrap((now + alWrap((3 * qtx.ptoDeadlineVal(0, true, qconnCc(c), 2)))))
+		exp := fxSatAdd(now, fxSatMulPos(3, imax(0, qtx.ptoDeadlineVal(0, true, qconnCc(c), 2))))
 		return qconnWithKuPrevExp(
 			qconnWithKu(
 				c,
@@ -4956,7 +4957,7 @@ func quicAccept(l QuicListener, tmo int64) *QuicConn {
 	quicAcceptAsync(l, tag, tmo)
 	return quicAwait(
 		tag,
-		alWrap((tmo + 5000)),
+		fxSatAdd(imax(0, tmo), 5000),
 		QRConn{Tag: tg, Conn: p},
 		func() any { if alTruthy(pidp(p)) { return makeQuicconn(p, nil) }; return nil }(),
 		nil,
@@ -4999,7 +5000,7 @@ func quicConnectCipher(host string, port int64, cfg QuicConfig, tmo int64, ciphe
 		)
 		tag := callTag()
 		send(pid, QWaitReady{Reply: self(), Tag: tag, Tmo: tmo})
-		ok := quicAwait(tag, alWrap((tmo + 5000)), QRBool{Tag: tg, Ok: ok}, ok, nil)
+		ok := quicAwait(tag, fxSatAdd(imax(0, tmo), 5000), QRBool{Tag: tg, Ok: ok}, ok, nil)
 		if alTruthy(ok) {
 			return makeQuicconn(pid, true)
 		} else {
@@ -5106,7 +5107,7 @@ func quicStreamRpc(c QuicConn, data string, tmo int64) *struct{ Head int64; Tail
 		)
 		return quicAwait(
 			rtag,
-			alWrap((tmo + 5000)),
+			fxSatAdd(imax(0, tmo), 5000),
 			QRRpc{Tag: tg, Sid: s2, Data: d, Fin: fin, Ok: ok},
 			func() any { if alTruthy(ok) { return alCons(s2, alCons(d, fin)) }; return nil }(),
 			nil,
@@ -5157,7 +5158,7 @@ func quicStreamRecv(c QuicConn, sid int64, tmo int64) *struct{ Head string; Tail
 	send(quicconnPid(c), QRecv{Reply: self(), Tag: tag, Sid: sid, Tmo: tmo})
 	return quicAwait(
 		tag,
-		alWrap((tmo + 5000)),
+		fxSatAdd(imax(0, tmo), 5000),
 		QRData{Tag: tg, Data: d, Fin: fin, Ok: ok},
 		func() any { if alTruthy(ok) { return alCons(d, fin) }; return nil }(),
 		nil,
@@ -5194,7 +5195,7 @@ func quicAcceptStreamDataAsync(c QuicConn, tag int64, tmo int64) bool {
 // !caps: (!io !actors)
 func quicAcceptStream(c QuicConn, tmo int64) int64 {
 	tag := callTag()
-	return callInt(c, QAcceptStream{Reply: self(), Tag: tag, Tmo: tmo}, tag, alWrap((tmo + 5000)))
+	return callInt(c, QAcceptStream{Reply: self(), Tag: tag, Tmo: tmo}, tag, fxSatAdd(imax(0, tmo), 5000))
 }
 
 // Gracefully close: wait (up to 2 s) for queued stream data to be acknowledged, then send an

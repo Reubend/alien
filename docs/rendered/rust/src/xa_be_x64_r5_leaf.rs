@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 107 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 108 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -74,72 +74,43 @@ fn xa_r5x_sse_imm(acc: Val, opc: Val, ext: Val, dst: Val, imm: Val) -> Val {
     xa_r5x_raw(acc, (if (rex == 0) { vec![102, 15, opc, m, imm] } else { vec![102, rex, 15, opc, m, imm] }))
 }
 
-/// Emit legacy `movd xmm, [base + disp8]` (base != rsp/rbp/r12/r13; disp=0 uses mod=0).
+/// Emit legacy `pfx [REX] 0F opc xmm/[base + disp8]` (base != rsp/rbp/r12/r13; disp=0 uses mod=0).
 // local
-fn xa_r5x_movd_xm(acc: Val, xmm: Val, base: Val, disp: Val) -> Val {
+fn xa_r5x_xmm_mem(acc: Val, pfx: Val, opc: Val, xmm: Val, base: Val, disp: Val) -> Val {
     let rex = xa_r5x_rex(xmm, base);
     let m0 = ((al_mod(xmm, 8) * 8) + al_mod(base, 8));
     let d = al_mod((disp + 256), 256);
-    if (disp == 0) {
-        xa_r5x_raw(acc, (if (rex == 0) { vec![102, 15, 110, m0] } else { vec![102, rex, 15, 110, m0] }))
+    let m = (if (disp == 0) { m0 } else { (64 + m0) });
+    let tail_2 = (if (disp == 0) { vec![m] } else { vec![m, d] });
+    xa_r5x_raw(acc, if (rex == 0) {
+        cons(pfx, cons(15, cons(opc, tail_2)))
     } else {
-        xa_r5x_raw(acc, if (rex == 0) {
-            vec![102, 15, 110, (64 + m0), d]
-        } else {
-            vec![102, rex, 15, 110, (64 + m0), d]
-        })
-    }
+        cons(pfx, cons(rex, cons(15, cons(opc, tail_2))))
+    })
+}
+
+/// Emit legacy `movd xmm, [base + disp8]` (base != rsp/rbp/r12/r13; disp=0 uses mod=0).
+// local
+fn xa_r5x_movd_xm(acc: Val, xmm: Val, base: Val, disp: Val) -> Val {
+    xa_r5x_xmm_mem(acc, 102, 110, xmm, base, disp)
 }
 
 /// Emit legacy `movd [base + disp8], xmm` (base != rsp/rbp/r12/r13).
 // local
 fn xa_r5x_movd_mx(acc: Val, base: Val, disp: Val, xmm: Val) -> Val {
-    let rex = xa_r5x_rex(xmm, base);
-    let m0 = ((al_mod(xmm, 8) * 8) + al_mod(base, 8));
-    let d = al_mod((disp + 256), 256);
-    if (disp == 0) {
-        xa_r5x_raw(acc, (if (rex == 0) { vec![102, 15, 126, m0] } else { vec![102, rex, 15, 126, m0] }))
-    } else {
-        xa_r5x_raw(acc, if (rex == 0) {
-            vec![102, 15, 126, (64 + m0), d]
-        } else {
-            vec![102, rex, 15, 126, (64 + m0), d]
-        })
-    }
+    xa_r5x_xmm_mem(acc, 102, 126, xmm, base, disp)
 }
 
 /// Emit legacy `movq xmm, [base + disp8]` (`F3 [REX] 0F 7E`, base != rsp/rbp/r12/r13).
 // local
 fn xa_r5x_movq_xm(acc: Val, xmm: Val, base: Val, disp: Val) -> Val {
-    let rex = xa_r5x_rex(xmm, base);
-    let m0 = ((al_mod(xmm, 8) * 8) + al_mod(base, 8));
-    let d = al_mod((disp + 256), 256);
-    if (disp == 0) {
-        xa_r5x_raw(acc, (if (rex == 0) { vec![243, 15, 126, m0] } else { vec![243, rex, 15, 126, m0] }))
-    } else {
-        xa_r5x_raw(acc, if (rex == 0) {
-            vec![243, 15, 126, (64 + m0), d]
-        } else {
-            vec![243, rex, 15, 126, (64 + m0), d]
-        })
-    }
+    xa_r5x_xmm_mem(acc, 243, 126, xmm, base, disp)
 }
 
 /// Emit legacy `movq [base + disp8], xmm` (`66 [REX] 0F D6`, base != rsp/rbp/r12/r13).
 // local
 fn xa_r5x_movq_mx(acc: Val, base: Val, disp: Val, xmm: Val) -> Val {
-    let rex = xa_r5x_rex(xmm, base);
-    let m0 = ((al_mod(xmm, 8) * 8) + al_mod(base, 8));
-    let d = al_mod((disp + 256), 256);
-    if (disp == 0) {
-        xa_r5x_raw(acc, (if (rex == 0) { vec![102, 15, 214, m0] } else { vec![102, rex, 15, 214, m0] }))
-    } else {
-        xa_r5x_raw(acc, if (rex == 0) {
-            vec![102, 15, 214, (64 + m0), d]
-        } else {
-            vec![102, rex, 15, 214, (64 + m0), d]
-        })
-    }
+    xa_r5x_xmm_mem(acc, 102, 214, xmm, base, disp)
 }
 
 /// Emit exact 16-bit store `mov [base + disp8], r16` (r < 8, base != rsp/rbp/r12/r13).
@@ -238,7 +209,6 @@ fn xa_r5x_ijg_ycc16_rgb24(acc: Val) -> Val {
 }
 
 /// Emit 4-pair fancy h2v2 (9:3:3:1) chroma upsample from [b0-1] and [b1-1] into 8x i32 in `ymm dst`.
-/// Uses only xmm3..xmm7 as scratch so ymm1 (Cb) stays intact while upsampling ymm2 (Cr).
 // local
 fn xa_r5x_up420_8(acc: Val, dst: Val, b0: Val, b1: Val) -> Val {
     let a0 = xa_r5x_vmem(xa_r5x_vmem(acc, 2, 0, 1, 48, 3, b0, -1), 2, 0, 1, 48, 4, b1, -1);
@@ -932,13 +902,38 @@ fn xa_r5x_png_paeth_onto(acc: Val) -> Val {
 ///   flt 7: pal8 RGB24 expand (returns -1 if any LUT entry < 0, else rb);
 ///   flt 8: pal8 RGBA32 expand (returns rb);
 ///   flt 12: i32-vec -> u8-vec (bpp 0=raw copy, 1=BGRA->RGBA, 2=SubtractGreen+BGRA->RGBA; returns rb).
-/// Emit one pal8 RGB24 SIB lookup+store pixel (rcx=ptab, rdx=src, rsi=dst, r10=oob_acc).
+/// Emit 4 packed pal8 RGB24 pixels (12B) via 4 fast scalar SIB loads + 1x 64b store + 1x 32b store (zero store overlap!).
 // local
-fn xa_r5x_pal8_rgb_px(acc: Val, sdisp: Val, ddisp: Val) -> Val {
-    xa_asm(
-        xa_r5x_raw(xa_asm(acc, movzx_rm8(11, 2, sdisp)), vec![66, 139, 4, 153]),
+fn xa_r5x_pal8_rgb_4px(acc: Val, sdisp: Val, ddisp: Val) -> Val {
+    let a0 = xa_asm(
+        xa_r5x_raw(xa_asm(acc, movzx_rm8(11, 2, sdisp)), vec![66, 139, 60, 153]),
+        or_rr(10, 7),
+        movzx_rm8(11, 2, (sdisp + 1))
+    );
+    let a1 = xa_asm(
+        xa_r5x_raw(a0, vec![66, 139, 4, 153]),
         or_rr(10, 0),
-        mov_mr32(6, ddisp, 0)
+        shl_ri(0, 24),
+        or_rr(7, 0),
+        movzx_rm8(11, 2, (sdisp + 2))
+    );
+    let a2 = xa_asm(
+        xa_r5x_raw(a1, vec![66, 139, 4, 153]),
+        or_rr(10, 0),
+        mov_rr(11, 0),
+        shl_ri(11, 48),
+        or_rr(7, 11),
+        mov_mr(6, ddisp, 7),
+        shr_ri(0, 16),
+        mov_rr(7, 0),
+        movzx_rm8(11, 2, (sdisp + 3))
+    );
+    xa_asm(
+        xa_r5x_raw(a2, vec![66, 139, 4, 153]),
+        or_rr(10, 0),
+        shl_ri(0, 8),
+        or_rr(7, 0),
+        mov_mr32(6, (ddisp + 8), 7)
     )
 }
 
@@ -949,13 +944,79 @@ fn xa_r5x_png_ext_onto(acc: Val) -> Val {
         acc,
         label("Lr5p_pal8_rgb"),
         xor_rr(10, 10),
+        shr_ri(11, 4),
+        push(3),
+        mov_rr(3, 11),
+        label("Lr5p_pal8_row"),
+        cmp_ri(3, 0),
+        jcc("e", "Lr5p_pal8_go"),
+        movzx_rm8(0, 2, 0),
+        cmp_ri(0, 0),
+        jcc("ne", "Lr5p_pal8_oob"),
+        add_ri(2, 1),
+        label("Lr5p_pal8_go"),
         mov_rr(9, 8),
         label("Lr5p_pal8_rgb_lp"),
-        cmp_ri(9, 9),
-        jcc("b", "Lr5p_pal8_rgb_t")
+        cmp_ri(9, 8),
+        jcc("b", "Lr5p_pal8_rgb_t"),
+        mov_rm(0, 2, 0),
+        mov_rr(11, 0)
     );
-    let p01 = xa_r5x_pal8_rgb_px(xa_r5x_pal8_rgb_px(xa_r5x_pal8_rgb_px(xa_r5x_pal8_rgb_px(p00, 0, 0), 1, 3), 2, 6), 3, 9);
-    let p02 = xa_r5x_pal8_rgb_px(xa_r5x_pal8_rgb_px(xa_r5x_pal8_rgb_px(xa_r5x_pal8_rgb_px(p01, 4, 12), 5, 15), 6, 18), 7, 21);
+    let p0r = xa_asm(
+        xa_r5x_raw(p00, vec![73, 193, 203, 8]),
+        cmp_rr(0, 11),
+        jcc("ne", "Lr5p_pal8_mix"),
+        label("Lr5p_pal8_rep_ld"),
+        mov_rr(11, 0),
+        and_ri(11, 255)
+    );
+    let p0r2 = xa_asm(
+        xa_r5x_raw(p0r, vec![66, 139, 60, 153]),
+        or_rr(10, 7),
+        mov_rr(11, 7),
+        shl_ri(11, 24),
+        or_rr(11, 7),
+        shl_ri(7, 48),
+        or_rr(11, 7),
+        movq_xr(0, 11),
+        mov_rr(7, 11),
+        shl_ri(7, 8),
+        and_ri(11, 16777215),
+        shr_ri(11, 16),
+        or_rr(7, 11),
+        movq_xr(1, 7)
+    );
+    let p0r2b = xa_r5x_movq_mx(xa_asm(
+        xa_r5x_raw(p0r2, vec![102, 15, 108, 193]),
+        movq_rx(11, 0),
+        mov_rr(7, 11),
+        shl_ri(7, 16),
+        and_ri(11, 16777215),
+        shr_ri(11, 8),
+        or_rr(7, 11),
+        movq_xr(1, 7),
+        label("Lr5p_pal8_rep"),
+        movdqu_mx(6, 0, 0)
+    ), 6, 16, 1);
+    let p0r3 = xa_asm(
+        xa_r5x_raw(xa_asm(
+            p0r2b,
+            add_ri(2, 8),
+            add_ri(6, 24),
+            sub_ri(9, 8),
+            cmp_ri(9, 8),
+            jcc("b", "Lr5p_pal8_rgb_t"),
+            mov_rm(11, 2, 0),
+            cmp_rr(0, 11),
+            jcc("e", "Lr5p_pal8_rep"),
+            mov_rr(0, 11),
+            mov_rr(11, 0)
+        ), vec![73, 193, 203, 8]),
+        cmp_rr(0, 11),
+        jcc("e", "Lr5p_pal8_rep_ld"),
+        label("Lr5p_pal8_mix")
+    );
+    let p02 = xa_r5x_pal8_rgb_4px(xa_r5x_pal8_rgb_4px(p0r3, 0, 0), 4, 12);
     let p0 = xa_asm(
         p02,
         add_ri(2, 8),
@@ -964,7 +1025,7 @@ fn xa_r5x_png_ext_onto(acc: Val) -> Val {
         jmp("Lr5p_pal8_rgb_lp"),
         label("Lr5p_pal8_rgb_t"),
         cmp_ri(9, 0),
-        jcc("e", "Lr5p_pal8_rgb_end"),
+        jcc("e", "Lr5p_pal8_row_dn"),
         movzx_rm8(11, 2, 0),
         shl_ri(11, 2),
         add_rr(11, 1),
@@ -977,13 +1038,21 @@ fn xa_r5x_png_ext_onto(acc: Val) -> Val {
         add_ri(6, 3),
         sub_ri(9, 1),
         jmp("Lr5p_pal8_rgb_t"),
+        label("Lr5p_pal8_row_dn"),
+        cmp_ri(3, 1),
+        jcc("le", "Lr5p_pal8_rgb_end"),
+        sub_ri(3, 1),
+        jmp("Lr5p_pal8_row"),
         label("Lr5p_pal8_rgb_end"),
+        pop(3),
         movsx_rr(32, 10, 10),
         cmp_ri(10, 0),
-        jcc("l", "Lr5p_pal8_oob"),
+        jcc("l", "Lr5p_pal8_oob_p"),
         mov_rr(0, 8),
         jmp(29),
         label("Lr5p_pal8_oob"),
+        pop(3),
+        label("Lr5p_pal8_oob_p"),
         mov_ri(0, -1),
         jmp(29),
         label("Lr5p_pal8_rgba"),

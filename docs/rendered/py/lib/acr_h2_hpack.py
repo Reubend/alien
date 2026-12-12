@@ -396,11 +396,13 @@ def acr_h2_hpack__hpack_int_cont_loop(rem: int, acc: list[str]) -> str:
 
 # Encode non-negative integer val using RFC 7541 N-bit prefix coding ORed with prefix-bits.
 def acr_h2_hpack__acr_h2_hpack_int_encode(val: int, prefix_bits: int, n: int) -> str:
-    max_p = al_wrap((al_wrap((1 << (n & 63))) - 1))
-    if (val < max_p):
-        return bytes_byte((prefix_bits | val))
+    v = (0 if (val < 0) else val)
+    nb = (1 if (n < 1) else (8 if (n > 8) else n))
+    max_p = al_wrap((al_wrap((1 << (nb & 63))) - 1))
+    if (v < max_p):
+        return bytes_byte((prefix_bits | v))
     else:
-        return acr_h2_hpack__hpack_int_cont_loop(al_wrap((val - max_p)), [bytes_byte((prefix_bits | max_p))])
+        return acr_h2_hpack__hpack_int_cont_loop(al_wrap((v - max_p)), [bytes_byte((prefix_bits | max_p))])
 
 # Decode continuation octets of a multi-byte HPACK integer with 31-bit overflow protection.
 # local
@@ -887,13 +889,14 @@ def acr_h2_hpack__hpack_index_names(idx: int, names: dict[str, int]) -> dict[str
 def acr_h2_hpack__hpack_entry_size(name: str, val: str) -> int:
     return al_wrap((al_wrap((al_len(name) + al_len(val))) + 32))
 
-# Construct a fresh HPACK context with the given initial and protocol max dynamic table size.
+# Construct a fresh HPACK context with the given initial and protocol max dynamic table size (clamped >= 0).
 def acr_h2_hpack__acr_h2_hpack_new(max_table_size: int) -> AcrH2Hpack__HpackCtx:
+    msz = (0 if (max_table_size < 0) else max_table_size)
     return acr_h2_hpack__make_hpackctx(
         None,
         0,
-        max_table_size,
-        max_table_size,
+        msz,
+        msz,
         acr_h2_hpack__build_huff_table(),
         -1,
         acr_h2_hpack__hpack_index_names(61, {})
@@ -933,18 +936,19 @@ def acr_h2_hpack__acr_h2_hpack_set_max_size(ctx: AcrH2Hpack__HpackCtx, new_max: 
         acr_h2_hpack__hpackctx_static_names(ctx)
     )
 
-# Apply a peer SETTINGS_HEADER_TABLE_SIZE to an encoder context; a shrink evicts entries and
+# Apply a peer SETTINGS_HEADER_TABLE_SIZE to an encoder context (clamped >= 0); a shrink evicts entries and
 # queues the RFC 7541 Section 4.2 dynamic table size update for the next header block.
 def acr_h2_hpack__acr_h2_hpack_set_proto_max(ctx: AcrH2Hpack__HpackCtx, proto_max: int) -> AcrH2Hpack__HpackCtx:
+    pm = (0 if (proto_max < 0) else proto_max)
     old_max = acr_h2_hpack__hpackctx_max_size(ctx)
-    eff_max = acr_h2_hpack__fx_min(old_max, proto_max)
+    eff_max = acr_h2_hpack__fx_min(old_max, pm)
     ev = acr_h2_hpack__hpack_evict(acr_h2_hpack__hpackctx_entries(ctx), acr_h2_hpack__hpackctx_size(ctx), eff_max)
     pend = (acr_h2_hpack__hpackctx_pending_upd(ctx) if al_num_eq(eff_max, old_max) else eff_max)
     return acr_h2_hpack__make_hpackctx(
         head(ev),
         tail(ev),
         eff_max,
-        proto_max,
+        pm,
         acr_h2_hpack__hpackctx_huff(ctx),
         pend,
         acr_h2_hpack__hpackctx_static_names(ctx)

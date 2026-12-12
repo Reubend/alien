@@ -919,16 +919,22 @@ object AcrQuicTx {
 
     // Pull up to max-b bytes from reversed ready queue rq (total length rlen), preserving chunk order.
     fun pullRxChunks(rq: List<String>, rlen: Long, finAll: Boolean, maxB: Long): RxPull {
-        if (rlen <= maxB) {
-            val data = if (rq.second == null) rq.first else bytesConcat(reverse(rq))
-            return RxPull(data, null, 0L, finAll)
-        } else {
-            val fwd = reverse(rq)
-            val tk = takeRxChunks(fwd, maxB, 0L, null)
-            val taken = tk.first
-            val rem = tk.second
-            val data = if (taken.second == null) taken.first else bytesConcat(taken)
-            return RxPull(data, reverse(rem), rlen - data.size, (finAll && rem == null))
+        when {
+            rq == null -> {
+                return RxPull("", null, 0L, finAll)
+            }
+            rlen <= maxB -> {
+                val data = if (rq.second == null) rq.first else bytesConcat(reverse(rq))
+                return RxPull(data, null, 0L, finAll)
+            }
+            else -> {
+                val fwd = reverse(rq)
+                val tk = takeRxChunks(fwd, maxB, 0L, null)
+                val taken = tk.first
+                val rem = tk.second
+                val data = if (taken.second == null) taken.first else bytesConcat(taken)
+                return RxPull(data, reverse(rem), rlen - data.size, (finAll && rem == null))
+            }
         }
     }
 
@@ -1107,9 +1113,9 @@ object AcrQuicTx {
         }
     }
 
-    // Split s into <= csz byte slices (zero-copy single-element list when (len s) <= csz).
+    // Split s into <= csz byte slices (zero-copy single-element list when csz <= 0 or (len s) <= csz).
     fun splitSendChunks(s: String, csz: Long): List<String> {
-        if (s.length <= csz) {
+        if (csz <= 0L || s.length <= csz) {
             return listOf(s)
         } else {
             return splitChunksLoop(s, 0L, s.length, csz, null)
@@ -1121,7 +1127,10 @@ object AcrQuicTx {
         if (ls < 0L || !hasTx) {
             return -1L
         } else {
-            return ls + (W.ptoPeriod(cc, i) * (1L shl W.imin(10L, W.qcongPtoCount(cc))))
+            return W.fxSatAdd(
+                ls,
+                W.fxSatMulPos(W.ptoPeriod(cc, i), 1L shl W.imin(10L, W.imax(0L, W.qcongPtoCount(cc))))
+            )
         }
     }
 
@@ -1242,8 +1251,8 @@ object AcrQuicTx {
             return W.dlMin(
                 W.dlMin(calls, crd),
                 W.dlMin(
-                    if (client || !(state == 0L)) -1L else born + hsTmo,
-                    W.dlMin(lastRx + idleTimeoutNs(idleMs), W.dlMin(pto, W.dlMin(l0, W.dlMin(l1, l2))))
+                    if (client || !(state == 0L)) -1L else W.fxSatAdd(born, W.imax(0L, hsTmo)),
+                    W.dlMin(W.fxSatAdd(lastRx, idleTimeoutNs(idleMs)), W.dlMin(pto, W.dlMin(l0, W.dlMin(l1, l2))))
                 )
             )
         }

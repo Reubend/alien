@@ -2259,22 +2259,23 @@ enum AcrH3 {
     private static func budgetStep(_ b: H3Budget, _ r: Any /* pid<H3Ack> */, _ n: Int64) -> (Int64, H3Budget) {
         let charged = b.charged
         let held = b.held
+        let cap = b.cap
         let have = charged[r, default: 0]
         let d = ({
             if n > 0 {
-                if (held + n) <= b.cap {
+                if (held <= cap && n <= (cap - held)) {
                     return n
                 } else {
                     return 0
                 }
-            } else if have < (0 - n) {
+            } else if n < (0 - have) {
                 return 0 - have
             } else {
                 return n
             }
         }())
         let left = have + d
-        return (((n <= 0 || d > 0) ? 1 : 0), H3Budget(cap: b.cap, held: held + d, charged: ({
+        return (((n <= 0 || d > 0) ? 1 : 0), H3Budget(cap: cap, held: held + d, charged: ({
             if left > 0 {
                 return charged.merging([r: left]) { _, new in new }
             } else if (charged.index(forKey: r) != nil) {
@@ -2581,7 +2582,15 @@ enum AcrH3 {
             } else if ({ if case H3Ctl.h3stop(let _p0, let _p1) = __match { return true }; return false }()) {
                 let reply = ({ if case H3Ctl.h3stop(let _e, _) = __match { return _e }; fatalError("match") }())
                 let rtag = ({ if case H3Ctl.h3stop(_, let _e) = __match { return _e }; fatalError("match") }())
-                let goaway = (maxBidi < 0 ? 0 : maxBidi + 4)
+                let goaway = ({
+                    if maxBidi < 0 {
+                        return 0
+                    } else if maxBidi > (Qw.vlqCeiling() - 4) {
+                        return Qw.vlqCeiling()
+                    } else {
+                        return maxBidi + 4
+                    }
+                }())
                 stopIdleWorkers(idle)
                 Q.quicStreamSend(c, ctlSid, h3EncodeFrame(H3Frame.h3goaway(goaway)), nil)
                 connDrain(c, active, sysTimeNs() + 5000000000, bud)
@@ -2591,7 +2600,15 @@ enum AcrH3 {
                 let reply = ({ if case H3Ctl.h3stopdeadline(let _e, _, _) = __match { return _e }; fatalError("match") }())
                 let rtag = ({ if case H3Ctl.h3stopdeadline(_, let _e, _) = __match { return _e }; fatalError("match") }())
                 let dlNs = ({ if case H3Ctl.h3stopdeadline(_, _, let _e) = __match { return _e }; fatalError("match") }())
-                let goaway = (maxBidi < 0 ? 0 : maxBidi + 4)
+                let goaway = ({
+                    if maxBidi < 0 {
+                        return 0
+                    } else if maxBidi > (Qw.vlqCeiling() - 4) {
+                        return Qw.vlqCeiling()
+                    } else {
+                        return maxBidi + 4
+                    }
+                }())
                 let rem = dlNs - Net.acrMonotonicNs()
                 let span = ({
                     if rem <= 0 {

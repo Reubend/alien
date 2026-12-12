@@ -752,6 +752,45 @@ fn xa_air_rt_w1r5_pal8_rows_routine() -> Val {
                         ]
                     ],
                     vec![
+                        sym("if"),
+                        vec![sym("and"), vec![sym("=="), sym("use_hw"), 1], vec![sym("<="), sym("nrows"), 65535]],
+                        vec![
+                            sym("let"),
+                            vec![vec![sym("hd"), sym("i64"), 0]],
+                            vec![
+                                sym("impl"),
+                                vec![sym("wasm32"), vec![sym("progn")]],
+                                vec![sym("windows"), vec![sym("progn")]],
+                                vec![sym("aarch64"), vec![sym("progn")]],
+                                vec![
+                                    sym("portable"),
+                                    vec![
+                                        sym("set!"),
+                                        sym("hd"),
+                                        vec![
+                                            sym("call"),
+                                            "rt_r5_png_unfilter_hw",
+                                            vec![sym("or"), 55, vec![sym("shl"), sym("nrows"), 12]],
+                                            sym("dp"),
+                                            sym("rp"),
+                                            sym("pp"),
+                                            sym("rb")
+                                        ]
+                                    ]
+                                ]
+                            ],
+                            vec![
+                                sym("if"),
+                                vec![sym("=="), sym("hd"), sym("rb")],
+                                vec![sym("ret"), sym("out")],
+                                vec![
+                                    sym("ret"),
+                                    vec![sym("call"), "rt_b_u8_vec_make", vec![sym("i64->val"), 0], vec![sym("i64->val"), 0]]
+                                ]
+                            ]
+                        ]
+                    ],
+                    vec![
                         sym("while"),
                         vec![sym("and"), vec![sym("<"), sym("r"), sym("nrows")], vec![sym("=="), sym("ok"), 1]],
                         vec![
@@ -763,61 +802,22 @@ fn xa_air_rt_w1r5_pal8_rows_routine() -> Val {
                             ],
                             vec![sym("set!"), sym("ok"), 0],
                             vec![
-                                sym("let"),
-                                vec![vec![sym("hd"), sym("i64"), 0]],
+                                sym("if"),
                                 vec![
-                                    sym("if"),
-                                    vec![sym("=="), sym("use_hw"), 1],
+                                    sym("<"),
                                     vec![
-                                        sym("impl"),
-                                        vec![sym("wasm32"), vec![sym("progn")]],
-                                        vec![sym("windows"), vec![sym("progn")]],
-                                        vec![sym("aarch64"), vec![sym("progn")]],
-                                        vec![
-                                            sym("portable"),
-                                            vec![
-                                                sym("set!"),
-                                                sym("hd"),
-                                                vec![
-                                                    sym("call"),
-                                                    "rt_r5_png_unfilter_hw",
-                                                    55,
-                                                    sym("dp"),
-                                                    vec![sym("+"), sym("rp"), 1],
-                                                    sym("pp"),
-                                                    sym("rb")
-                                                ]
-                                            ]
-                                        ]
-                                    ]
+                                        sym("call"),
+                                        "rt_w1r5_media_ext_sw",
+                                        7,
+                                        3,
+                                        sym("dp"),
+                                        vec![sym("+"), sym("rp"), 1],
+                                        sym("pp"),
+                                        sym("rb")
+                                    ],
+                                    0
                                 ],
-                                vec![
-                                    sym("if"),
-                                    vec![sym("<"), sym("hd"), 0],
-                                    vec![sym("set!"), sym("ok"), 0],
-                                    vec![
-                                        sym("if"),
-                                        vec![sym("<"), sym("hd"), sym("rb")],
-                                        vec![
-                                            sym("if"),
-                                            vec![
-                                                sym("<"),
-                                                vec![
-                                                    sym("call"),
-                                                    "rt_w1r5_media_ext_sw",
-                                                    7,
-                                                    3,
-                                                    sym("dp"),
-                                                    vec![sym("+"), sym("rp"), 1],
-                                                    sym("pp"),
-                                                    sym("rb")
-                                                ],
-                                                0
-                                            ],
-                                            vec![sym("set!"), sym("ok"), 0]
-                                        ]
-                                    ]
-                                ]
+                                vec![sym("set!"), sym("ok"), 0]
                             ]
                         ],
                         vec![sym("set!"), sym("dp"), vec![sym("+"), sym("dp"), sym("dstep")]],

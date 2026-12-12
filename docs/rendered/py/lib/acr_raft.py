@@ -490,11 +490,13 @@ def acr_raft__rcall_as(cluster, msg_ctor, args, default, pat, expr):
 # local
 def acr_raft__election_ticks(st: AcrRaft__RaftNodeState, n: int, has_store: bool) -> int:
     slots = (n if (n > 0) else 1)
-    return al_wrap((rw.min_election_ticks_for(has_store) + al_wrap((rw.election_stagger_for(has_store) * (al_wrap((acr_raft__raftnodestate_id(st) + al_wrap((3 * acr_raft__raftnodestate_term(st))))) % slots)))))
+    r0 = ((acr_raft__raftnodestate_id(st) & 1152921504606846975) % slots)
+    r1 = ((acr_raft__raftnodestate_term(st) & 1152921504606846975) % slots)
+    return al_wrap((rw.min_election_ticks_for(has_store) + al_wrap((rw.election_stagger_for(has_store) * (al_wrap((r0 + al_wrap((3 * r1)))) % slots)))))
 
-# Return true when votes form a strict majority of total replicas.
+# Return true when votes form a strict majority of total replicas without 61-bit multiply overflow.
 def acr_raft__raft_majority(votes: int, total: int) -> bool:
-    return (al_bool((total > 0)) and al_bool((al_wrap((votes * 2)) > total)))
+    return (al_bool((total > 0)) and al_bool((votes > al_wrap((total // 2)))))
 
 # Compare candidate and voter log tails using Raft's term-first ordering.
 def acr_raft__raft_log_up_to_date(candidate_term: int, candidate_index: int, voter_term: int, voter_index: int) -> bool:

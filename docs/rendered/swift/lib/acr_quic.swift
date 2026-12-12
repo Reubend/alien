@@ -760,7 +760,8 @@ enum AcrQuic {
     /// True when n more bytes may be sent: a server whose client address is not yet validated may send
     /// at most three times the bytes it received (RFC 9000 Section 8.1).
     private static func ampOk(_ c: QConn, _ n: Int64) -> Bool {
-        return (c.validated != nil || (c.txBytes + n) <= (3 * c.rxBytes))
+        return (c.validated != nil ||
+            (n >= 0 && fxSatAdd(imax(0, c.txBytes), n) <= fxSatMulPos(3, imax(0, c.rxBytes))))
     }
 
     /// Account n transmitted bytes against the anti-amplification budget (no-op once address is validated).
@@ -768,14 +769,14 @@ enum AcrQuic {
         if c.validated != nil {
             return c
         } else {
-            return qconnWithTxBytes(c, c.txBytes + n)
+            return qconnWithTxBytes(c, fxSatAdd(imax(0, c.txBytes), imax(0, n)))
         }
     }
 
     /// Server handshake deadline: an unestablished server connection is dropped after 5 s (or the idle
     /// timeout when shorter) so unauthenticated Initials cannot pin connection slots.
     private static func hsTimeoutNs(_ c: QConn) -> Int64 {
-        return imin(5000, c.cfg.idleMs) * 1000000
+        return imin(5000, imax(0, c.cfg.idleMs)) * 1000000
     }
 
     /// Append a control frame to space i.
@@ -1544,7 +1545,7 @@ enum AcrQuic {
                 return qconnWithKu(c, ku2)
             }
         } else {
-            let exp = now + (3 * Qtx.ptoDeadlineVal(0, true, c.cc, 2))
+            let exp = fxSatAdd(now, fxSatMulPos(3, imax(0, Qtx.ptoDeadlineVal(0, true, c.cc, 2))))
             return qconnWithKuPrevExp(qconnWithKu(c, Qtx.skuCommitRxBang(ku2, Qtx.skuopenresPn(res), Qtx.skuopenresRotateTx(res), c.sp2.nextPn)), exp)
         }
     }
@@ -3322,7 +3323,7 @@ enum AcrQuic {
         quicAcceptAsync(l, tag, tmo)
         return quicAwait(
             tag,
-            tmo + 5000,
+            fxSatAdd(imax(0, tmo), 5000),
             QReply.qrconn(tg, p),
             (pidp(p) != nil ? QuicConn(pid: p, client: nil) : nil),
             nil
@@ -3360,7 +3361,7 @@ enum AcrQuic {
             let pid = spawn({ clientActor(fd, ip, port, cfg, seed, cipherPref) }, nil)
             let tag = callTag()
             send(pid, QMsg.qwaitready(`self`(), tag, tmo))
-            let ok = quicAwait(tag, tmo + 5000, QReply.qrbool(tg, ok), ok, nil)
+            let ok = quicAwait(tag, fxSatAdd(imax(0, tmo), 5000), QReply.qrbool(tg, ok), ok, nil)
             if ok != nil {
                 return QuicConn(pid: pid, client: true)
             } else {
@@ -3461,7 +3462,7 @@ enum AcrQuic {
             )
             return quicAwait(
                 rtag,
-                tmo + 5000,
+                fxSatAdd(imax(0, tmo), 5000),
                 QReply.qrrpc(tg, s2, d, fin, ok),
                 (ok != nil ? (s2, (d, fin)) : nil),
                 nil
@@ -3509,7 +3510,13 @@ enum AcrQuic {
     static func quicStreamRecv(_ c: QuicConn, _ sid: Int64, _ tmo: Int64) -> (String, Bool)? {
         let tag = callTag()
         send(c.pid, QMsg.qrecv(`self`(), tag, sid, tmo))
-        return quicAwait(tag, tmo + 5000, QReply.qrdata(tg, d, fin, ok), (ok != nil ? (d, fin) : nil), nil)
+        return quicAwait(
+            tag,
+            fxSatAdd(imax(0, tmo), 5000),
+            QReply.qrdata(tg, d, fin, ok),
+            (ok != nil ? (d, fin) : nil),
+            nil
+        )
     }
 
     /// Abort sending on a stream with RESET_STREAM and an application error code.
@@ -3542,7 +3549,7 @@ enum AcrQuic {
     // !caps: (!io !actors)
     static func quicAcceptStream(_ c: QuicConn, _ tmo: Int64) -> Int64 {
         let tag = callTag()
-        return callInt(c, QMsg.qacceptstream(`self`(), tag, tmo), tag, tmo + 5000)
+        return callInt(c, QMsg.qacceptstream(`self`(), tag, tmo), tag, fxSatAdd(imax(0, tmo), 5000))
     }
 
     /// Gracefully close: wait (up to 2 s) for queued stream data to be acknowledged, then send an

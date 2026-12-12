@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 33 fns, 4 structs | 0 effectful]
+# [Alien pure view (python) | 36 fns, 4 structs | 0 effectful]
 from __future__ import annotations
 from dataclasses import dataclass
 # Alien semantics helpers used below
@@ -108,15 +108,18 @@ def acr_quic_cc__path_start_probe(p: AcrQuicCc__QPath, ip: str, port: int, rx: i
 
 # True when sending n bytes to the unvalidated candidate path respects the 3x anti-amplification limit.
 def acr_quic_cc__path_amp_ok(p: AcrQuicCc__QPath, n: int) -> bool:
-    return al_bool((al_wrap((acr_quic_cc__qpath_tx(p) + n)) <= al_wrap((3 * acr_quic_cc__qpath_rx(p)))))
+    return (
+        al_bool((n >= 0)) and
+        al_bool((w.fx_sat_add(w.imax(0, acr_quic_cc__qpath_tx(p)), n) <= w.fx_sat_mul_pos(3, w.imax(0, acr_quic_cc__qpath_rx(p)))))
+    )
 
-# Credit n received bytes on the candidate path.
+# Credit n received bytes on the candidate path (clamped non-negative, saturating at 2^60 - 1).
 def acr_quic_cc__path_add_rx(p: AcrQuicCc__QPath, n: int) -> AcrQuicCc__QPath:
-    return acr_quic_cc__qpath_with_rx(p, al_wrap((acr_quic_cc__qpath_rx(p) + n)))
+    return acr_quic_cc__qpath_with_rx(p, w.fx_sat_add(w.imax(0, acr_quic_cc__qpath_rx(p)), w.imax(0, n)))
 
-# Debit n transmitted bytes on the candidate path.
+# Debit n transmitted bytes on the candidate path (clamped non-negative, saturating at 2^60 - 1).
 def acr_quic_cc__path_add_tx(p: AcrQuicCc__QPath, n: int) -> AcrQuicCc__QPath:
-    return acr_quic_cc__qpath_with_tx(p, al_wrap((acr_quic_cc__qpath_tx(p) + n)))
+    return acr_quic_cc__qpath_with_tx(p, w.fx_sat_add(w.imax(0, acr_quic_cc__qpath_tx(p)), w.imax(0, n)))
 
 # Binary search for floor(cbrt(n)) over [lo, hi] with hi <= 1048575 so mid^3 stays below 2^60.
 # local
@@ -153,14 +156,14 @@ def acr_quic_cc__cubic_k_ms(w_max: int) -> int:
 # RFC 9438 Section 4.1 W_cubic(t) in bytes at elapsed time t-ms (ms) for origin w-max and K = k-ms.
 # W_cubic(t) = W_max + 0.4 * 1200 * ((t - K) / 1000)^3 = W_max + (480 * (t - K)^3) / 10^9.
 def acr_quic_cc__cubic_w_cubic(w_max: int, k_ms: int, t_ms: int) -> int:
-    raw = al_wrap((t_ms - k_ms))
+    raw = w.fx_sat_sub(t_ms, k_ms)
     d = w.imax(-100000, w.imin(100000, raw))
     delta = (
         al_wrap((al_wrap((al_wrap((al_wrap((d * d)) * d)) * 480)) // 1000000000))
         if ((d >= -10000) and (d <= 10000))
         else al_wrap((al_wrap((al_wrap((al_wrap((al_wrap((d * d)) // 1000)) * d)) * 480)) // 1000000))
     )
-    return w.imax(2400, al_wrap((w_max + delta)))
+    return w.imax(2400, w.fx_sat_add(w_max, delta))
 
 # Fresh RFC 9438 CUBIC congestion state (10-packet initial window = 12000 B, 333 ms initial SRTT).
 def acr_quic_cc__cubic_new_cong() -> w.Qcong:
@@ -211,7 +214,7 @@ def acr_quic_cc__cubic_rtt_update(cc: w.Qcong, sample: int) -> w.Qcong:
             return w.qcong_with_rtt_samples(w.qcong_with_curr_rtt_min(cc2, cm), n)
         else:
             thresh = w.imax(4000000, w.imin(16000000, al_wrap((mr // 8))))
-            spike = al_bool((cm >= al_wrap((mr + thresh))))
+            spike = al_bool((cm >= w.fx_sat_add(mr, thresh)))
             css = w.qcong_css_rounds(cc2)
             cc3 = w.qcong_with_rtt_samples(w.qcong_with_curr_rtt_min(cc2, 0), 0)
             if (al_truthy(spike) and al_num_eq(css, 0)):
@@ -223,10 +226,40 @@ def acr_quic_cc__cubic_rtt_update(cc: w.Qcong, sample: int) -> w.Qcong:
             else:
                 return cc3
 
+# Overflow-free floor((acked * 10800) / (17 * cw-safe)) for Reno-friendly W_est increment.
+# local
+def acr_quic_cc__cubic_west_inc(acked: int, cw_safe: int) -> int:
+    if ((acked <= 100000000000000) and (cw_safe <= 67818912035696880)):
+        return al_wrap((al_wrap((acked * 10800)) // al_wrap((17 * cw_safe))))
+    else:
+        return al_wrap((w.fx_sat_mul_pos(al_wrap((acked // 17)), 10800) // cw_safe))
+
+# Overflow-free floor((diff * acked) / cw-safe) with diff > 0, acked >= 0, cw-safe >= 1200.
+# local
+def acr_quic_cc__cubic_scale_div(diff: int, acked: int, cw_safe: int) -> int:
+    if (acked <= 0):
+        return 0
+    elif (diff <= al_wrap((1152921504606846975 // acked))):
+        return al_wrap((al_wrap((diff * acked)) // cw_safe))
+    elif (acked >= cw_safe):
+        return w.fx_sat_add(
+            w.fx_sat_mul_pos(al_wrap((acked // cw_safe)), diff),
+            al_wrap((w.fx_sat_mul_pos((acked % cw_safe), (diff >> 30)) // w.imax(1, (cw_safe >> 30))))
+        )
+    else:
+        return al_wrap((w.fx_sat_mul_pos((diff >> 30), acked) // w.imax(1, (cw_safe >> 30))))
+
+# Exact overflow-free floor((cw * num) / den) for small positive den (10 or 20) up to 2^60 - 1.
+# local
+def acr_quic_cc__cubic_mul_ratio(cw: int, num: int, den: int) -> int:
+    c = w.imax(0, cw)
+    return al_wrap((al_wrap((al_wrap((c // den)) * num)) + al_wrap((al_wrap(((c % den) * num)) // den))))
+
 # CUBIC congestion avoidance step on one acknowledged packet of size acked at timestamp now (ns).
 # local
 def acr_quic_cc__cubic_ca_ack(cc: w.Qcong, acked: int, now: int) -> w.Qcong:
-    cw = w.qcong_cwnd(cc)
+    cw = w.imax(0, w.qcong_cwnd(cc))
+    ap = w.imax(0, acked)
     ep0 = w.qcong_epoch_start(cc)
     cc1 = (
         cc
@@ -248,28 +281,36 @@ def acr_quic_cc__cubic_ca_ack(cc: w.Qcong, acked: int, now: int) -> w.Qcong:
                 )((wm if (cw < wm) else cw))
         )(w.qcong_w_max(cc))
     )
-    t_ms = w.imax(0, al_wrap((al_wrap((now - w.qcong_epoch_start(cc1))) // 1000000)))
-    rtt_ms = w.imax(1, al_wrap((w.qcong_srtt(cc1) // 1000000)))
-    wt = acr_quic_cc__cubic_w_cubic(w.qcong_origin_point(cc1), w.qcong_k_ms(cc1), al_wrap((t_ms + rtt_ms)))
+    t_ms = w.imax(0, al_wrap((w.fx_sat_sub(now, w.qcong_epoch_start(cc1)) // 1000000)))
+    rtt_ms = w.imax(1, al_wrap((w.imax(0, w.qcong_srtt(cc1)) // 1000000)))
+    wt = acr_quic_cc__cubic_w_cubic(w.qcong_origin_point(cc1), w.qcong_k_ms(cc1), w.fx_sat_add(t_ms, rtt_ms))
     cw_safe = w.imax(1200, cw)
-    west = al_wrap((w.qcong_w_est(cc1) + w.imax(1, al_wrap((al_wrap((al_wrap((acked * 1200)) * 9)) // al_wrap((17 * cw_safe)))))))
-    target = w.imin(al_wrap((al_wrap((cw * 3)) // 2)), w.imax(wt, west))
+    west = w.fx_sat_add(w.qcong_w_est(cc1), w.imax(1, acr_quic_cc__cubic_west_inc(ap, cw_safe)))
+    cap15 = w.fx_sat_add(cw, al_wrap((cw // 2)))
+    target = w.imin(cap15, w.imax(wt, west))
     inc = (
-        w.imax(1, al_wrap((al_wrap((al_wrap((target - cw)) * acked)) // cw_safe)))
+        w.imax(1, acr_quic_cc__cubic_scale_div(al_wrap((target - cw)), ap, cw_safe))
         if (target > cw)
-        else w.imax(1, al_wrap((al_wrap((acked * 1200)) // al_wrap((100 * cw_safe)))))
+        else w.imax(
+            1,
+            (
+                al_wrap((al_wrap((ap * 12)) // cw_safe))
+                if (ap <= al_wrap((1152921504606846975 // 12)))
+                else w.fx_sat_mul_pos(12, al_wrap((ap // cw_safe)))
+            )
+        )
     )
-    return w.qcong_with_w_est(w.qcong_with_cwnd(cc1, al_wrap((cw + inc))), west)
+    return w.qcong_with_w_est(w.qcong_with_cwnd(cc1, w.fx_sat_add(cw, inc)), west)
 
 # RFC 9438 CUBIC window growth for one acknowledged packet at timestamp now (ns).
 def acr_quic_cc__cubic_on_ack[F](cc: w.Qcong, p: w.Qsent[F], now: int) -> w.Qcong:
-    sz = w.qsent_size(p)
-    bif = w.qcong_with_bif(cc, w.imax(0, al_wrap((w.qcong_bif(cc) - sz))))
+    sz = w.imax(0, w.qsent_size(p))
+    bif = w.qcong_with_bif(cc, w.imax(0, w.fx_sat_sub(w.qcong_bif(cc), sz)))
     if (w.qsent_time(p) <= w.qcong_recovery(cc)):
         return bif
     elif (w.qcong_cwnd(cc) < w.qcong_ssthresh(cc)):
         grow = (w.imax(1, (sz >> 2)) if (w.qcong_css_rounds(cc) > 0) else sz)
-        return w.qcong_with_cwnd(bif, al_wrap((w.qcong_cwnd(cc) + grow)))
+        return w.qcong_with_cwnd(bif, w.fx_sat_add(w.imax(0, w.qcong_cwnd(cc)), grow))
     else:
         return acr_quic_cc__cubic_ca_ack(bif, sz, now)
 
@@ -278,10 +319,10 @@ def acr_quic_cc__cubic_on_loss(cc: w.Qcong, sent_time: int, now: int) -> w.Qcong
     if (sent_time <= w.qcong_recovery(cc)):
         return cc
     else:
-        cw = w.qcong_cwnd(cc)
+        cw = w.imax(0, w.qcong_cwnd(cc))
         wlast = w.qcong_w_last_max(cc)
-        wmax = (al_wrap((al_wrap((cw * 85)) // 100)) if (cw < wlast) else cw)
-        ncw = w.imax(2400, al_wrap((al_wrap((cw * 7)) // 10)))
+        wmax = (acr_quic_cc__cubic_mul_ratio(cw, 17, 20) if (cw < wlast) else cw)
+        ncw = w.imax(2400, acr_quic_cc__cubic_mul_ratio(cw, 7, 10))
         return w.qcong_with_css_rounds(
             w.qcong_with_epoch_start(
                 w.qcong_with_w_last_max(
@@ -301,8 +342,11 @@ def acr_quic_cc__cubic_burst_cap(cc: w.Qcong) -> int:
     if (w.qcong_probes(cc) > 0):
         return 2
     else:
-        avail = w.imax(0, al_wrap((w.qcong_cwnd(cc) - w.qcong_bif(cc))))
-        return w.imax(1, w.imin(32, al_wrap((al_wrap((avail + 1199)) // 1200))))
+        avail = w.imax(0, w.fx_sat_sub(w.qcong_cwnd(cc), w.qcong_bif(cc)))
+        if (avail >= 38400):
+            return 32
+        else:
+            return w.imax(1, al_wrap((al_wrap((avail + 1199)) // 1200)))
 
 # One spare peer-issued Connection ID received via NEW_CONNECTION_ID.
 @dataclass(frozen=True)

@@ -494,13 +494,24 @@ xor_mask_words(Data, Base, End, MaskU32, Acc) ->
 %% list (masking is relative to the payload start, so base only selects where the payload lies).
 % -spec ws_xor_mask_chunks(string(), integer(), integer(), integer()) -> list(string()).
 ws_xor_mask_chunks(Data, Base, N, MaskU32) ->
-    Aligned = (N band -8),
-    xor_mask_words(Data, Base, Aligned, MaskU32, xor_mask_tail(Data, Base, N, Aligned, MaskU32, nil)).
+    Dlen = al_len(Data),
+    case ((N =< 0) orelse (Base < 0) orelse (Base > Dlen) orelse (N > al_wrap((Dlen - Base)))) of
+        true -> nil;
+        false ->
+            Aligned = (N band -8),
+            xor_mask_words(Data, Base, Aligned, MaskU32, xor_mask_tail(Data, Base, N, Aligned, MaskU32, nil))
+    end.
 
 %% Unmask the payload directly from its enclosing buffer, with the key at mask-off.
 % -spec ws_unmask(string(), integer(), integer(), integer()) -> string().
 ws_unmask(Buf, Base, N, MaskOff) ->
-    case (N =:= 0) of
+    Blen = al_len(Buf),
+    case ((N =< 0) orelse
+        (Base < 0) orelse
+        (Base > Blen) orelse
+        (N > al_wrap((Blen - Base))) orelse
+        (MaskOff < 0) orelse
+        (MaskOff > al_wrap((Blen - 4)))) of
         true -> "";
         false -> bytes_concat(ws_xor_mask_chunks(Buf, Base, N, bytes_u32_at(Buf, MaskOff)))
     end.
@@ -527,7 +538,15 @@ encode_ws_frame(Opcode, Fin, MaskedP, Mask4, Payload) ->
 end bor (Opcode band 15)),
     Plen = al_len(Payload),
     case al_truthy(MaskedP) of
-        true -> bytes_concat([bytes_byte(B0) | [ws_len_hdr(Plen, 128) | al_cons(Mask4, ws_xor_mask_chunks(Payload, 0, Plen, bytes_u32_at(Mask4, 0)))]]);
+        true ->
+            M4 = case (al_len(Mask4) =:= 4) of
+                true -> Mask4;
+                false -> case (al_len(Mask4) > 4) of
+                    true -> al_sub(Mask4, 0, 4);
+                    false -> bytes_u32(0)
+                end
+            end,
+            bytes_concat([bytes_byte(B0) | [ws_len_hdr(Plen, 128) | al_cons(M4, ws_xor_mask_chunks(Payload, 0, Plen, bytes_u32_at(M4, 0)))]]);
         false -> (bytes_byte(B0) ++ ws_len_hdr(Plen, 0) ++ Payload)
     end.
 

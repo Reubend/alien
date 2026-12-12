@@ -4459,9 +4459,31 @@ private func xaAirRtW1dPvecPart18() -> Any? {
                     "if",
                     [">", "n", 0],
                     [
-                        "progn",
+                        "let*",
+                        [
+                            ["w64", "i64", ["*", ["zext", "i64", "bv"], 72340172838076673]],
+                            ["dp", "ptr", ["i64->ptr", ["+", "p", 16]]],
+                            ["nw", "i64", ["shr", "n", 3]],
+                            ["rem", "i64", ["and", "n", 7]]
+                        ],
                         ["store", "i64", "pp", ["-", "totb", 8], 0],
-                        ["memset", ["i64->ptr", ["+", "p", 16]], "bv", "n"]
+                        [
+                            "if",
+                            ["!=", "rem", 0],
+                            [
+                                "store",
+                                "i64",
+                                "dp",
+                                ["shl", "nw", 3],
+                                ["and", "w64", ["-", ["shl", 1, ["shl", "rem", 3]], 1]]
+                            ]
+                        ],
+                        [
+                            "if",
+                            [">=", "nw", 24],
+                            ["tailcall", "rt_w1x_fill64", "dp", "nw", "w64", ["i64->val", ["or", "p", 5]]]
+                        ],
+                        ["memset", "dp", "bv", "n"]
                     ]
                 ],
                 ["ret", ["i64->val", ["or", "p", 5]]]

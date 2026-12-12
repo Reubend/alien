@@ -14,6 +14,7 @@ impl<T: AlienTruthy + ?Sized> AlienTruthy for &T { fn is_alien_truthy(&self) -> 
 macro_rules! alien_truthy_always { ($($t:ty),+) => { $(impl AlienTruthy for $t { fn is_alien_truthy(&self) -> bool { true } })+ }; }
 alien_truthy_always!(i8, i16, i32, i64, i128, isize, u8, u16, u32, u64, u128, usize, f32, f64, char, str, String);
 fn al_truthy<T: AlienTruthy + ?Sized>(x: &T) -> bool { x.is_alien_truthy() }
+fn al_div(a: i64, b: i64) -> i64 { let q = a / b; if a % b != 0 && ((a < 0) != (b < 0)) { q - 1 } else { q } } // floored
 fn al_mod(a: i64, b: i64) -> i64 { let m = a % b; if m != 0 && ((m < 0) != (b < 0)) { m + b } else { m } } // floored
 fn al_wrap(x: i64) -> i64 { (x << 3) >> 3 } // fixnum ops wrap at 61 bits
 
@@ -306,12 +307,14 @@ pub mod acr_raft {
     // local
     fn election_ticks(st: RaftNodeState, n: i64, has_store: bool) -> i64 {
         let slots = (if (n > 0) { n } else { 1 });
-        al_wrap((rw::min_election_ticks_for(has_store) + al_wrap((rw::election_stagger_for(has_store) * al_mod(al_wrap((raftnodestate_id(st) + al_wrap((3 * raftnodestate_term(st))))), slots)))))
+        let r0 = al_mod((raftnodestate_id(st) & 1152921504606846975), slots);
+        let r1 = al_mod((raftnodestate_term(st) & 1152921504606846975), slots);
+        al_wrap((rw::min_election_ticks_for(has_store) + al_wrap((rw::election_stagger_for(has_store) * al_mod(al_wrap((r0 + al_wrap((3 * r1)))), slots)))))
     }
 
-    /// Return true when votes form a strict majority of total replicas.
+    /// Return true when votes form a strict majority of total replicas without 61-bit multiply overflow.
     pub fn raft_majority(votes: i64, total: i64) -> bool {
-        ((total > 0) && (al_wrap((votes * 2)) > total))
+        ((total > 0) && (votes > al_wrap(al_div(total, 2))))
     }
 
     /// Compare candidate and voter log tails using Raft's term-first ordering.

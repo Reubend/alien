@@ -889,7 +889,7 @@ export namespace acr_session {
       throw new Error("bounded-chan-new: capacity must be positive");
     } else {
       const owner: Pid<ChanReply> = self();
-      const batch = al_wrap(al_div(al_wrap((capacity + 1n)), 2n));
+      const batch = al_wrap((al_wrap(al_div(capacity, 2n)) + (capacity & 1n)));
       const ctrl: Pid<ChanCtrlMsg<A>> = spawn(
         (() => {
           monitor(owner);

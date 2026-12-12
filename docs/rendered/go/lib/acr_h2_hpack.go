@@ -633,11 +633,21 @@ func hpackIntContLoop(rem int64, acc []string) string {
 
 // Encode non-negative integer val using RFC 7541 N-bit prefix coding ORed with prefix-bits.
 func acrH2HpackIntEncode(val int64, prefixBits int64, n int64) string {
-	maxP := alWrap((alWrap(alShl(1, n)) - 1))
-	if (val < maxP) {
-		return bytesByte((prefixBits | val))
+	v := func() any { if (val < 0) { return 0 }; return val }()
+	nb := func() any {
+		if (n < 1) {
+			return 1
+		} else if (n > 8) {
+			return 8
+		} else {
+			return n
+		}
+	}()
+	maxP := alWrap((alWrap(alShl(1, nb)) - 1))
+	if (v < maxP) {
+		return bytesByte((prefixBits | v))
 	} else {
-		return hpackIntContLoop(alWrap((val - maxP)), []any{bytesByte((prefixBits | maxP))})
+		return hpackIntContLoop(alWrap((v - maxP)), []any{bytesByte((prefixBits | maxP))})
 	}
 }
 
@@ -1374,17 +1384,10 @@ func hpackEntrySize(name string, val string) int64 {
 	return alWrap((alWrap((alLen(name) + alLen(val))) + 32))
 }
 
-// Construct a fresh HPACK context with the given initial and protocol max dynamic table size.
+// Construct a fresh HPACK context with the given initial and protocol max dynamic table size (clamped >= 0).
 func acrH2HpackNew(maxTableSize int64) HpackCtx {
-	return makeHpackctx(
-		nil,
-		0,
-		maxTableSize,
-		maxTableSize,
-		buildHuffTable(),
-		-1,
-		hpackIndexNames(61, map[any]any{}),
-	)
+	msz := func() any { if (maxTableSize < 0) { return 0 }; return maxTableSize }()
+	return makeHpackctx(nil, 0, msz, msz, buildHuffTable(), -1, hpackIndexNames(61, map[any]any{}))
 }
 
 // Drop the oldest (last) entry from a non-empty dynamic table entry list.
@@ -1426,18 +1429,19 @@ func acrH2HpackSetMaxSize(ctx HpackCtx, newMax int64) HpackCtx {
 	)
 }
 
-// Apply a peer SETTINGS_HEADER_TABLE_SIZE to an encoder context; a shrink evicts entries and
+// Apply a peer SETTINGS_HEADER_TABLE_SIZE to an encoder context (clamped >= 0); a shrink evicts entries and
 // queues the RFC 7541 Section 4.2 dynamic table size update for the next header block.
 func acrH2HpackSetProtoMax(ctx HpackCtx, protoMax int64) HpackCtx {
+	pm := func() any { if (protoMax < 0) { return 0 }; return protoMax }()
 	oldMax := hpackctxMaxSize(ctx)
-	effMax := fxMin(oldMax, protoMax)
+	effMax := fxMin(oldMax, pm)
 	ev := hpackEvict(hpackctxEntries(ctx), hpackctxSize(ctx), effMax)
 	pend := func() any { if (effMax == oldMax) { return hpackctxPendingUpd(ctx) }; return effMax }()
 	return makeHpackctx(
 		alHead(ev),
 		alTail(ev),
 		effMax,
-		protoMax,
+		pm,
 		hpackctxHuff(ctx),
 		pend,
 		hpackctxStaticNames(ctx),

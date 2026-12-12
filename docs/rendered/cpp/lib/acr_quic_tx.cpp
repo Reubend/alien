@@ -1717,7 +1717,9 @@ template <typename F = AlVal>
 
 /// Pull up to max-b bytes from reversed ready queue rq (total length rlen), preserving chunk order.
 [[nodiscard]] RxPull pull_rx_chunks(std::vector<std::string> rq, int64_t rlen, bool fin_all, int64_t max_b) {
-  if (rlen <= max_b) {
+  if (al_list_empty(rq)) {
+    return make_rxpull("", nullptr, int64_t{0}, fin_all);
+  } else if (rlen <= max_b) {
     const auto data = al_if(al_list_empty(al_tail(rq)), [&]() { return al_head(rq); }, [&]() { return al_bytes_concat(al_reverse(rq)); });
     return make_rxpull(data, nullptr, int64_t{0}, fin_all);
   } else {
@@ -1933,9 +1935,9 @@ template <typename F = AlVal>
   }
 }
 
-/// Split s into <= csz byte slices (zero-copy single-element list when (len s) <= csz).
+/// Split s into <= csz byte slices (zero-copy single-element list when csz <= 0 or (len s) <= csz).
 [[nodiscard]] std::vector<std::string> split_send_chunks(std::string s, int64_t csz) {
-  if (al_len(s) <= csz) {
+  if ((csz <= int64_t{0}) || (al_len(s) <= csz)) {
     return std::vector<std::string>{s};
   } else {
     return split_chunks_loop(s, int64_t{0}, al_len(s), csz, {});
@@ -1947,7 +1949,13 @@ template <typename F = AlVal>
   if ((ls < int64_t{0}) || (!has_tx)) {
     return int64_t{-1};
   } else {
-    return al_fx_add(ls, al_fx_mul(w::pto_period(cc, i), al_shl(int64_t{1}, w::imin(int64_t{10}, w::qcong_pto_count(cc)))));
+    return w::fx_sat_add(
+      ls,
+      w::fx_sat_mul_pos(
+        w::pto_period(cc, i),
+        al_shl(int64_t{1}, w::imin(int64_t{10}, w::imax(int64_t{0}, w::qcong_pto_count(cc))))
+      )
+    );
   }
 }
 
@@ -2080,9 +2088,9 @@ template <typename M = AlVal>
     return w::dl_min(
       w::dl_min(calls, crd),
       w::dl_min(
-        al_if((client || (!(state == int64_t{0}))), [&]() { return int64_t{-1}; }, [&]() { return al_fx_add(born, hs_tmo); }),
+        al_if((client || (!(state == int64_t{0}))), [&]() { return int64_t{-1}; }, [&]() { return w::fx_sat_add(born, w::imax(int64_t{0}, hs_tmo)); }),
         w::dl_min(
-          al_fx_add(last_rx, idle_timeout_ns(idle_ms)),
+          w::fx_sat_add(last_rx, idle_timeout_ns(idle_ms)),
           w::dl_min(pto, w::dl_min(l0, w::dl_min(l1, l2)))
         )
       )

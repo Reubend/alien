@@ -587,19 +587,28 @@ namespace acr_ets_core {
   return ets_shard_idx_i64_seeded(key, n_shards, int64_t{0});
 }
 
-/// Round n up to a power of two within [16, max-cap].
+/// Round n up to a power of two within [16, max-cap], capping at 2^59 so left-shift never wraps 61-bit fixnums.
 // local
 [[nodiscard]] int64_t pow2_loop(int64_t n, int64_t p, int64_t max_cap) {
-  if ((p >= n) || (p >= max_cap)) {
+  if ((p >= n) || (p >= max_cap) || (p >= int64_t{576460752303423488LL})) {
     return p;
   } else {
     return pow2_loop(n, al_shl(p, int64_t{1}), max_cap);
   }
 }
 
-/// Compute a valid power-of-two table capacity in [16, max-cap].
+/// Compute a valid power-of-two table capacity in [16, min(max-cap, 2^59)].
 [[nodiscard]] int64_t ets_pow2_cap(int64_t n, int64_t max_cap) {
-  return pow2_loop(((n < int64_t{16}) ? int64_t{16} : n), int64_t{16}, max_cap);
+  const auto hi = [&]() -> AlVal {
+    if (max_cap < int64_t{16}) {
+      return int64_t{16};
+    } else if (max_cap > int64_t{576460752303423488LL}) {
+      return int64_t{576460752303423488LL};
+    } else {
+      return max_cap;
+    }
+  }();
+  return pow2_loop(((n < int64_t{16}) ? int64_t{16} : n), int64_t{16}, hi);
 }
 
 /// Round non-negative byte size n up to a 64-byte cache-line multiple.

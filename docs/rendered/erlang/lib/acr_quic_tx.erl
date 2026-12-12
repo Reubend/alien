@@ -1349,15 +1349,15 @@ take_rx_chunks(Xs, MaxB, Got, Acc) ->
 %% Pull up to max-b bytes from reversed ready queue rq (total length rlen), preserving chunk order.
 % -spec pull_rx_chunks(list(string()), integer(), boolean(), integer()) -> rxpull().
 pull_rx_chunks(Rq, Rlen, FinAll, MaxB) ->
-    case (Rlen =< MaxB) of
-        true ->
-            Data = case al_null(al_cdr(Rq)) of
+    case (Rq =:= nil orelse Rq =:= []) of
+        true -> make_rxpull("", nil, 0, FinAll);
+        false -> case (Rlen =< MaxB) of
+            true -> Data = case al_null(al_cdr(Rq)) of
                 true -> al_car(Rq);
                 false -> bytes_concat(lists:reverse(Rq))
             end,
             make_rxpull(Data, nil, 0, FinAll);
-        false ->
-            Fwd = lists:reverse(Rq),
+            false -> Fwd = lists:reverse(Rq),
             Tk = take_rx_chunks(Fwd, MaxB, 0, nil),
             Taken = al_car(Tk),
             Rem = al_cdr(Tk),
@@ -1371,6 +1371,7 @@ pull_rx_chunks(Rq, Rlen, FinAll, MaxB) ->
                 al_wrap((Rlen - al_len(Data_1))),
                 case al_truthy(FinAll) of true -> (Rem =:= nil orelse Rem =:= []); false -> nil end
             )
+        end
     end.
 
 %% Stream st with its whole send side replaced in one record copy: head chunk, read position in it, forward
@@ -1619,10 +1620,10 @@ split_chunks_loop(S, Pos, N, Csz, Acc) ->
             split_chunks_loop(S, E, N, Csz, al_cons(al_sub(S, Pos, E), Acc))
     end.
 
-%% Split s into <= csz byte slices (zero-copy single-element list when (len s) <= csz).
+%% Split s into <= csz byte slices (zero-copy single-element list when csz <= 0 or (len s) <= csz).
 % -spec split_send_chunks(string(), integer()) -> list(string()).
 split_send_chunks(S, Csz) ->
-    case (al_len(S) =< Csz) of
+    case ((Csz =< 0) orelse (al_len(S) =< Csz)) of
         true -> [S];
         false -> split_chunks_loop(S, 0, al_len(S), Csz, nil)
     end.
@@ -1632,7 +1633,14 @@ split_send_chunks(S, Csz) ->
 pto_deadline_val(Ls, HasTx, Cc, I) ->
     case ((Ls < 0) orelse (not al_truthy(HasTx))) of
         true -> -1;
-        false -> al_wrap((Ls + al_wrap((acr_quic_wire:pto_period(Cc, I) * al_wrap((1 bsl (acr_quic_wire:imin(10, acr_quic_wire:qcong_pto_count(Cc)) band 63)))))))
+        false ->
+            acr_quic_wire:fx_sat_add(
+                Ls,
+                acr_quic_wire:fx_sat_mul_pos(
+                    acr_quic_wire:pto_period(Cc, I),
+                    al_wrap((1 bsl (acr_quic_wire:imin(10, acr_quic_wire:imax(0, acr_quic_wire:qcong_pto_count(Cc))) band 63)))
+                )
+            )
     end.
 
 %% Partition a batch of UDP datagrams into <= 3400 B sublists so every actor message hits the 4 KiB slab cache.
@@ -1751,10 +1759,10 @@ ku_next_deadline(State, Client, Calls, Crd, Linger, Born, HsTmo, LastRx, IdleMs,
                 acr_quic_wire:dl_min(
                     case (al_truthy(Client) orelse (not (State =:= 0))) of
                         true -> -1;
-                        false -> al_wrap((Born + HsTmo))
+                        false -> acr_quic_wire:fx_sat_add(Born, acr_quic_wire:imax(0, HsTmo))
                     end,
                     acr_quic_wire:dl_min(
-                        al_wrap((LastRx + idle_timeout_ns(IdleMs))),
+                        acr_quic_wire:fx_sat_add(LastRx, idle_timeout_ns(IdleMs)),
                         acr_quic_wire:dl_min(Pto, acr_quic_wire:dl_min(L0, acr_quic_wire:dl_min(L1, L2)))
                     )
                 )

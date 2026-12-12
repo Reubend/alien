@@ -680,6 +680,42 @@ def xa_air_rt_w1r5_pal8_rows_routine():
                         ]
                     ],
                     [
+                        sym("if"),
+                        [sym("and"), [sym("=="), sym("use_hw"), 1], [sym("<="), sym("nrows"), 65535]],
+                        [
+                            sym("let"),
+                            [[sym("hd"), sym("i64"), 0]],
+                            [
+                                sym("impl"),
+                                [sym("wasm32"), [sym("progn")]],
+                                [sym("windows"), [sym("progn")]],
+                                [sym("aarch64"), [sym("progn")]],
+                                [
+                                    sym("portable"),
+                                    [
+                                        sym("set!"),
+                                        sym("hd"),
+                                        [
+                                            sym("call"),
+                                            "rt_r5_png_unfilter_hw",
+                                            [sym("or"), 55, [sym("shl"), sym("nrows"), 12]],
+                                            sym("dp"),
+                                            sym("rp"),
+                                            sym("pp"),
+                                            sym("rb")
+                                        ]
+                                    ]
+                                ]
+                            ],
+                            [
+                                sym("if"),
+                                [sym("=="), sym("hd"), sym("rb")],
+                                [sym("ret"), sym("out")],
+                                [sym("ret"), [sym("call"), "rt_b_u8_vec_make", [sym("i64->val"), 0], [sym("i64->val"), 0]]]
+                            ]
+                        ]
+                    ],
+                    [
                         sym("while"),
                         [sym("and"), [sym("<"), sym("r"), sym("nrows")], [sym("=="), sym("ok"), 1]],
                         [
@@ -687,61 +723,22 @@ def xa_air_rt_w1r5_pal8_rows_routine():
                             [sym("!="), [sym("zext"), sym("i64"), [sym("load"), sym("i8"), [sym("i64->ptr"), sym("rp")], 0]], 0],
                             [sym("set!"), sym("ok"), 0],
                             [
-                                sym("let"),
-                                [[sym("hd"), sym("i64"), 0]],
+                                sym("if"),
                                 [
-                                    sym("if"),
-                                    [sym("=="), sym("use_hw"), 1],
+                                    sym("<"),
                                     [
-                                        sym("impl"),
-                                        [sym("wasm32"), [sym("progn")]],
-                                        [sym("windows"), [sym("progn")]],
-                                        [sym("aarch64"), [sym("progn")]],
-                                        [
-                                            sym("portable"),
-                                            [
-                                                sym("set!"),
-                                                sym("hd"),
-                                                [
-                                                    sym("call"),
-                                                    "rt_r5_png_unfilter_hw",
-                                                    55,
-                                                    sym("dp"),
-                                                    [sym("+"), sym("rp"), 1],
-                                                    sym("pp"),
-                                                    sym("rb")
-                                                ]
-                                            ]
-                                        ]
-                                    ]
+                                        sym("call"),
+                                        "rt_w1r5_media_ext_sw",
+                                        7,
+                                        3,
+                                        sym("dp"),
+                                        [sym("+"), sym("rp"), 1],
+                                        sym("pp"),
+                                        sym("rb")
+                                    ],
+                                    0
                                 ],
-                                [
-                                    sym("if"),
-                                    [sym("<"), sym("hd"), 0],
-                                    [sym("set!"), sym("ok"), 0],
-                                    [
-                                        sym("if"),
-                                        [sym("<"), sym("hd"), sym("rb")],
-                                        [
-                                            sym("if"),
-                                            [
-                                                sym("<"),
-                                                [
-                                                    sym("call"),
-                                                    "rt_w1r5_media_ext_sw",
-                                                    7,
-                                                    3,
-                                                    sym("dp"),
-                                                    [sym("+"), sym("rp"), 1],
-                                                    sym("pp"),
-                                                    sym("rb")
-                                                ],
-                                                0
-                                            ],
-                                            [sym("set!"), sym("ok"), 0]
-                                        ]
-                                    ]
-                                ]
+                                [sym("set!"), sym("ok"), 0]
                             ]
                         ],
                         [sym("set!"), sym("dp"), [sym("+"), sym("dp"), sym("dstep")]],

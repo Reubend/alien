@@ -1272,7 +1272,9 @@ func takeRxChunks(xs []string, maxB int64, got int64, acc []string) struct{ Head
 
 // Pull up to max-b bytes from reversed ready queue rq (total length rlen), preserving chunk order.
 func pullRxChunks(rq []string, rlen int64, finAll bool, maxB int64) RxPull {
-	if (rlen <= maxB) {
+	if (rq == nil) {
+		return makeRxpull("", nil, 0, finAll)
+	} else if (rlen <= maxB) {
 		data := func() any { if (alTail(rq) == nil) { return alHead(rq) }; return bytesConcat(reverse(rq)) }()
 		return makeRxpull(data, nil, 0, finAll)
 	} else {
@@ -1470,9 +1472,9 @@ func splitChunksLoop(s string, pos int64, n int64, csz int64, acc []string) []st
 	}
 }
 
-// Split s into <= csz byte slices (zero-copy single-element list when (len s) <= csz).
+// Split s into <= csz byte slices (zero-copy single-element list when csz <= 0 or (len s) <= csz).
 func splitSendChunks(s string, csz int64) []string {
-	if (alLen(s) <= csz) {
+	if ((csz <= 0) || (alLen(s) <= csz)) {
 		return []any{s}
 	} else {
 		return splitChunksLoop(s, 0, alLen(s), csz, nil)
@@ -1484,7 +1486,10 @@ func ptoDeadlineVal(ls int64, hasTx bool, cc w.Qcong, i int64) int64 {
 	if ((ls < 0) || (!alTruthy(hasTx))) {
 		return -1
 	} else {
-		return alWrap((ls + alWrap((w.ptoPeriod(cc, i) * alWrap(alShl(1, w.imin(10, w.qcongPtoCount(cc))))))))
+		return w.fxSatAdd(
+			ls,
+			w.fxSatMulPos(w.ptoPeriod(cc, i), alWrap(alShl(1, w.imin(10, w.imax(0, w.qcongPtoCount(cc)))))),
+		)
 	}
 }
 
@@ -1606,8 +1611,8 @@ func kuNextDeadline(state int64, client bool, calls int64, crd int64, linger int
 		return w.dlMin(
 			w.dlMin(calls, crd),
 			w.dlMin(
-				func() any { if (alTruthy(client) || (!(state == 0))) { return -1 }; return alWrap((born + hsTmo)) }(),
-				w.dlMin(alWrap((lastRx + idleTimeoutNs(idleMs))), w.dlMin(pto, w.dlMin(l0, w.dlMin(l1, l2)))),
+				func() any { if (alTruthy(client) || (!(state == 0))) { return -1 }; return w.fxSatAdd(born, w.imax(0, hsTmo)) }(),
+				w.dlMin(w.fxSatAdd(lastRx, idleTimeoutNs(idleMs)), w.dlMin(pto, w.dlMin(l0, w.dlMin(l1, l2)))),
 			),
 		)
 	}

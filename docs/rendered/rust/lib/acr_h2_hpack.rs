@@ -429,11 +429,13 @@ pub mod acr_h2_hpack {
 
     /// Encode non-negative integer val using RFC 7541 N-bit prefix coding ORed with prefix-bits.
     pub fn acr_h2_hpack_int_encode(val: i64, prefix_bits: i64, n: i64) -> String {
-        let max_p = al_wrap((al_wrap((1 << (n & 63))) - 1));
-        if (val < max_p) {
-            bytes_byte((prefix_bits | val))
+        let v = (if (val < 0) { 0 } else { val });
+        let nb = (if (n < 1) { 1 } else { (if (n > 8) { 8 } else { n }) });
+        let max_p = al_wrap((al_wrap((1 << (nb & 63))) - 1));
+        if (v < max_p) {
+            bytes_byte((prefix_bits | v))
         } else {
-            hpack_int_cont_loop(al_wrap((val - max_p)), vec![bytes_byte((prefix_bits | max_p))])
+            hpack_int_cont_loop(al_wrap((v - max_p)), vec![bytes_byte((prefix_bits | max_p))])
         }
     }
 
@@ -968,17 +970,10 @@ pub mod acr_h2_hpack {
         al_wrap((al_wrap((name.len() + val.len())) + 32))
     }
 
-    /// Construct a fresh HPACK context with the given initial and protocol max dynamic table size.
+    /// Construct a fresh HPACK context with the given initial and protocol max dynamic table size (clamped >= 0).
     pub fn acr_h2_hpack_new(max_table_size: i64) -> HpackCtx {
-        make_hpackctx(
-            None,
-            0,
-            max_table_size,
-            max_table_size,
-            build_huff_table(),
-            -1,
-            hpack_index_names(61, HashMap::new())
-        )
+        let msz = (if (max_table_size < 0) { 0 } else { max_table_size });
+        make_hpackctx(None, 0, msz, msz, build_huff_table(), -1, hpack_index_names(61, HashMap::new()))
     }
 
     /// Drop the oldest (last) entry from a non-empty dynamic table entry list.
@@ -1020,22 +1015,15 @@ pub mod acr_h2_hpack {
         )
     }
 
-    /// Apply a peer SETTINGS_HEADER_TABLE_SIZE to an encoder context; a shrink evicts entries and
+    /// Apply a peer SETTINGS_HEADER_TABLE_SIZE to an encoder context (clamped >= 0); a shrink evicts entries and
     /// queues the RFC 7541 Section 4.2 dynamic table size update for the next header block.
     pub fn acr_h2_hpack_set_proto_max(ctx: HpackCtx, proto_max: i64) -> HpackCtx {
+        let pm = (if (proto_max < 0) { 0 } else { proto_max });
         let old_max = hpackctx_max_size(ctx);
-        let eff_max = fx_min(old_max, proto_max);
+        let eff_max = fx_min(old_max, pm);
         let ev = hpack_evict(hpackctx_entries(ctx), hpackctx_size(ctx), eff_max);
         let pend = (if (eff_max == old_max) { hpackctx_pending_upd(ctx) } else { eff_max });
-        make_hpackctx(
-            head(ev),
-            tail(ev),
-            eff_max,
-            proto_max,
-            hpackctx_huff(ctx),
-            pend,
-            hpackctx_static_names(ctx)
-        )
+        make_hpackctx(head(ev), tail(ev), eff_max, pm, hpackctx_huff(ctx), pend, hpackctx_static_names(ctx))
     }
 
     /// Insert (name . val) at the front of the HPACK dynamic table per RFC 7541 Section 4.4.

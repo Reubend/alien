@@ -576,6 +576,45 @@ private fun xaAirRtW1r5Pal8RowsRoutine(): Any? {
                         )
                     ),
                     listOf(
+                        "if",
+                        listOf("and", listOf("==", "use_hw", 1L), listOf("<=", "nrows", 65535L)),
+                        listOf(
+                            "let",
+                            listOf(listOf("hd", "i64", 0L)),
+                            listOf(
+                                "impl",
+                                listOf("wasm32", listOf("progn")),
+                                listOf("windows", listOf("progn")),
+                                listOf("aarch64", listOf("progn")),
+                                listOf(
+                                    "portable",
+                                    listOf(
+                                        "set!",
+                                        "hd",
+                                        listOf(
+                                            "call",
+                                            "rt_r5_png_unfilter_hw",
+                                            listOf("or", 55L, listOf("shl", "nrows", 12L)),
+                                            "dp",
+                                            "rp",
+                                            "pp",
+                                            "rb"
+                                        )
+                                    )
+                                )
+                            ),
+                            listOf(
+                                "if",
+                                listOf("==", "hd", "rb"),
+                                listOf("ret", "out"),
+                                listOf(
+                                    "ret",
+                                    listOf("call", "rt_b_u8_vec_make", listOf("i64->val", 0L), listOf("i64->val", 0L))
+                                )
+                            )
+                        )
+                    ),
+                    listOf(
                         "while",
                         listOf("and", listOf("<", "r", "nrows"), listOf("==", "ok", 1L)),
                         listOf(
@@ -583,44 +622,13 @@ private fun xaAirRtW1r5Pal8RowsRoutine(): Any? {
                             listOf("!=", listOf("zext", "i64", listOf("load", "i8", listOf("i64->ptr", "rp"), 0L)), 0L),
                             listOf("set!", "ok", 0L),
                             listOf(
-                                "let",
-                                listOf(listOf("hd", "i64", 0L)),
+                                "if",
                                 listOf(
-                                    "if",
-                                    listOf("==", "use_hw", 1L),
-                                    listOf(
-                                        "impl",
-                                        listOf("wasm32", listOf("progn")),
-                                        listOf("windows", listOf("progn")),
-                                        listOf("aarch64", listOf("progn")),
-                                        listOf(
-                                            "portable",
-                                            listOf(
-                                                "set!",
-                                                "hd",
-                                                listOf("call", "rt_r5_png_unfilter_hw", 55L, "dp", listOf("+", "rp", 1L), "pp", "rb")
-                                            )
-                                        )
-                                    )
+                                    "<",
+                                    listOf("call", "rt_w1r5_media_ext_sw", 7L, 3L, "dp", listOf("+", "rp", 1L), "pp", "rb"),
+                                    0L
                                 ),
-                                listOf(
-                                    "if",
-                                    listOf("<", "hd", 0L),
-                                    listOf("set!", "ok", 0L),
-                                    listOf(
-                                        "if",
-                                        listOf("<", "hd", "rb"),
-                                        listOf(
-                                            "if",
-                                            listOf(
-                                                "<",
-                                                listOf("call", "rt_w1r5_media_ext_sw", 7L, 3L, "dp", listOf("+", "rp", 1L), "pp", "rb"),
-                                                0L
-                                            ),
-                                            listOf("set!", "ok", 0L)
-                                        )
-                                    )
-                                )
+                                listOf("set!", "ok", 0L)
                             )
                         ),
                         listOf("set!", "dp", listOf("+", "dp", "dstep")),

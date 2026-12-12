@@ -249,6 +249,24 @@ template <typename F1, typename F2> inline auto al_if(bool c, F1&& a, F2&& b) {
   }
 }
 inline int64_t al_fx_wrap(uint64_t u) { return static_cast<int64_t>(u << 3) >> 3; }
+template <typename A, typename B> inline auto al_div(const A& a, const B& b) {
+  using DA = std::decay_t<A>; using DB = std::decay_t<B>;
+  if constexpr (std::is_floating_point_v<DA> && std::is_floating_point_v<DB>) {
+    return static_cast<double>(a) / static_cast<double>(b);
+  } else if constexpr (std::is_integral_v<DA> && !std::is_same_v<DA, bool> && std::is_integral_v<DB> && !std::is_same_v<DB, bool>) {
+    const int64_t x = static_cast<int64_t>(a), y = static_cast<int64_t>(b);
+    if (y == 0) throw std::runtime_error("division by zero");
+    if (x == (-9223372036854775807LL - 1) && y == -1) return static_cast<int64_t>(-9223372036854775807LL - 1);
+    const int64_t q = x / y, r = x % y;
+    return (r != 0 && ((x < 0) != (y < 0))) ? (q - 1) : q;
+  } else { (void)a; (void)b; return AlVal{}; }
+}
+template <typename A, typename B> inline auto al_fx_div(const A& a, const B& b) {
+  using DA = std::decay_t<A>; using DB = std::decay_t<B>;
+  if constexpr (std::is_integral_v<DA> && !std::is_same_v<DA, bool> && std::is_integral_v<DB> && !std::is_same_v<DB, bool>) {
+    return al_fx_wrap(static_cast<uint64_t>(al_div(a, b)));
+  } else { return al_div(a, b); }
+}
 template <typename A, typename B> inline auto al_mod(const A& a, const B& b) {
   using DA = std::decay_t<A>; using DB = std::decay_t<B>;
   if constexpr (std::is_integral_v<DA> && !std::is_same_v<DA, bool> && std::is_integral_v<DB> && !std::is_same_v<DB, bool>) {
@@ -1034,12 +1052,14 @@ struct RaftRouterSt;
 // local
 [[nodiscard]] int64_t election_ticks(RaftNodeState st, int64_t n, bool has_store) {
   const auto slots = ((n > int64_t{0}) ? n : int64_t{1});
-  return al_fx_add(rw::min_election_ticks_for(has_store), al_fx_mul(rw::election_stagger_for(has_store), al_mod(al_fx_add(st.id, al_fx_mul(int64_t{3}, st.term)), slots)));
+  const auto r0 = al_mod((st.id & int64_t{1152921504606846975LL}), slots);
+  const auto r1 = al_mod((st.term & int64_t{1152921504606846975LL}), slots);
+  return al_fx_add(rw::min_election_ticks_for(has_store), al_fx_mul(rw::election_stagger_for(has_store), al_mod(al_fx_add(r0, al_fx_mul(int64_t{3}, r1)), slots)));
 }
 
-/// Return true when votes form a strict majority of total replicas.
+/// Return true when votes form a strict majority of total replicas without 61-bit multiply overflow.
 [[nodiscard]] bool raft_majority(int64_t votes, int64_t total) {
-  return ((total > int64_t{0}) && (al_fx_mul(votes, int64_t{2}) > total));
+  return ((total > int64_t{0}) && (votes > al_fx_div(total, int64_t{2})));
 }
 
 /// Compare candidate and voter log tails using Raft's term-first ordering.

@@ -409,13 +409,19 @@ enum AcrWsWire {
     /// RFC 6455 XOR masking/unmasking of the n bytes data[base..base+n) with a 4-byte key, as a wire-order chunk
     /// list (masking is relative to the payload start, so base only selects where the payload lies).
     static func wsXorMaskChunks(_ data: String, _ base: Int64, _ n: Int64, _ maskU32: Int64) -> [String] {
-        let aligned = n & -8
-        return xorMaskWords(data, base, aligned, maskU32, xorMaskTail(data, base, n, aligned, maskU32, nil))
+        let dlen = Int64(data.count)
+        if (n <= 0 || base < 0 || base > dlen || n > (dlen - base)) {
+            return nil
+        } else {
+            let aligned = n & -8
+            return xorMaskWords(data, base, aligned, maskU32, xorMaskTail(data, base, n, aligned, maskU32, nil))
+        }
     }
 
     /// Unmask the payload directly from its enclosing buffer, with the key at mask-off.
     static func wsUnmask(_ buf: String, _ base: Int64, _ n: Int64, _ maskOff: Int64) -> String {
-        if n == 0 {
+        let blen = Int64(buf.count)
+        if (n <= 0 || base < 0 || base > blen || n > (blen - base) || maskOff < 0 || maskOff > (blen - 4)) {
             return ""
         } else {
             return bytesConcat(wsXorMaskChunks(buf, base, n, bytesU32At(buf, maskOff)))
@@ -439,7 +445,16 @@ enum AcrWsWire {
         let b0 = ((fin ? 128 : 0)) | (opcode & 15)
         let plen = Int64(payload.count)
         if maskedP {
-            return bytesConcat((bytesByte(b0), (wsLenHdr(plen, 128), (mask4, wsXorMaskChunks(payload, 0, plen, bytesU32At(mask4, 0))))))
+            let m4 = ({
+                if Int64(mask4.count) == 4 {
+                    return mask4
+                } else if Int64(mask4.count) > 4 {
+                    return sub(mask4, 0, 4)
+                } else {
+                    return bytesU32(0)
+                }
+            }())
+            return bytesConcat((bytesByte(b0), (wsLenHdr(plen, 128), (m4, wsXorMaskChunks(payload, 0, plen, bytesU32At(m4, 0))))))
         } else {
             return bytesByte(b0) + wsLenHdr(plen, 0) + payload
         }

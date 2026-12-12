@@ -981,7 +981,8 @@ amp_ok(C, N) ->
     case qconn_validated(C) of
         AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
         _ ->
-            (al_wrap((qconn_tx_bytes(C) + N)) =< al_wrap((3 * qconn_rx_bytes(C))))
+            ((N >= 0) andalso
+                (fx_sat_add(imax(0, qconn_tx_bytes(C)), N) =< fx_sat_mul_pos(3, imax(0, qconn_rx_bytes(C)))))
     end.
 
 %% Account n transmitted bytes against the anti-amplification budget (no-op once address is validated).
@@ -990,7 +991,7 @@ amp_ok(C, N) ->
 add_tx(C, N) ->
     case al_truthy(qconn_validated(C)) of
         true -> C;
-        false -> qconn_with_tx_bytes(C, al_wrap((qconn_tx_bytes(C) + N)))
+        false -> qconn_with_tx_bytes(C, fx_sat_add(imax(0, qconn_tx_bytes(C)), imax(0, N)))
     end.
 
 %% Server handshake deadline: an unestablished server connection is dropped after 5 s (or the idle
@@ -998,7 +999,7 @@ add_tx(C, N) ->
 % local
 % -spec hs_timeout_ns(qconn()) -> integer().
 hs_timeout_ns(C) ->
-    al_wrap((imin(5000, quicconfig_idle_ms(qconn_cfg(C))) * 1000000)).
+    al_wrap((imin(5000, imax(0, quicconfig_idle_ms(qconn_cfg(C)))) * 1000000)).
 
 %% Append a control frame to space i.
 % local
@@ -1866,7 +1867,7 @@ commit_1rtt_ku(C, Res, St, Ku2, Now) ->
                 false -> qconn_with_ku(C, Ku2)
             end;
         false ->
-            Exp = al_wrap((Now + al_wrap((3 * acr_quic_tx:pto_deadline_val(0, true, qconn_cc(C), 2))))),
+            Exp = fx_sat_add(Now, fx_sat_mul_pos(3, imax(0, acr_quic_tx:pto_deadline_val(0, true, qconn_cc(C), 2)))),
             qconn_with_ku_prev_exp(
                 qconn_with_ku(
                     C,
@@ -4075,7 +4076,7 @@ quic_accept(L, Tmo) ->
     quic_accept_async(L, Tag, Tmo),
     quic_await(
         Tag,
-        al_wrap((Tmo + 5000)),
+        fx_sat_add(imax(0, Tmo), 5000),
         {qrconn, tg, p},
         case is_pid(p) of
             true -> make_quicconn(p, nil);
@@ -4119,7 +4120,7 @@ quic_connect_cipher(Host, Port, Cfg, Tmo, CipherPref) ->
             Pid = spawn(fun() -> al_apply(fun() -> client_actor(Fd, Ip, Port, Cfg, Seed, CipherPref) end, nil) end),
             Tag = call_tag(),
             (Pid ! {qwaitready, self(), Tag, Tmo}),
-            Ok = quic_await(Tag, al_wrap((Tmo + 5000)), {qrbool, tg, ok}, ok, nil),
+            Ok = quic_await(Tag, fx_sat_add(imax(0, Tmo), 5000), {qrbool, tg, ok}, ok, nil),
             case al_truthy(Ok) of
                 true -> make_quicconn(Pid, true);
                 false ->
@@ -4227,7 +4228,7 @@ quic_stream_rpc(C, Data, Tmo) ->
 end),
             quic_await(
                 Rtag,
-                al_wrap((Tmo + 5000)),
+                fx_sat_add(imax(0, Tmo), 5000),
                 {qrrpc, tg, s2, d, fin, ok},
                 case al_truthy(ok) of
                     true -> [s2 | al_cons(d, fin)];
@@ -4281,7 +4282,7 @@ quic_stream_recv(C, Sid, Tmo) ->
     (quicconn_pid(C) ! {qrecv, self(), Tag, Sid, Tmo}),
     quic_await(
         Tag,
-        al_wrap((Tmo + 5000)),
+        fx_sat_add(imax(0, Tmo), 5000),
         {qrdata, tg, d, fin, ok},
         case al_truthy(ok) of
             true -> al_cons(d, fin);
@@ -4321,7 +4322,7 @@ quic_accept_stream_data_async(C, Tag, Tmo) ->
 % -spec quic_accept_stream(quicconn(), integer()) -> integer().
 quic_accept_stream(C, Tmo) ->
     Tag = call_tag(),
-    call_int(C, {qacceptstream, self(), Tag, Tmo}, Tag, al_wrap((Tmo + 5000))).
+    call_int(C, {qacceptstream, self(), Tag, Tmo}, Tag, fx_sat_add(imax(0, Tmo), 5000)).
 
 %% Gracefully close: wait (up to 2 s) for queued stream data to be acknowledged, then send an
 %% application CONNECTION_CLOSE with code and reason.

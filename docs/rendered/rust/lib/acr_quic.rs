@@ -1011,7 +1011,10 @@ pub mod acr_quic {
     fn amp_ok(c: QConn, n: i64) -> bool {
         al_or(
             qconn_validated(c),
-            || (al_wrap((qconn_tx_bytes(c) + n)) <= al_wrap((3 * qconn_rx_bytes(c))))
+            || (
+                (n >= 0) &&
+                (fx_sat_add(imax(0, qconn_tx_bytes(c)), n) <= fx_sat_mul_pos(3, imax(0, qconn_rx_bytes(c))))
+            )
         )
     }
 
@@ -1021,7 +1024,7 @@ pub mod acr_quic {
         if al_truthy(&(qconn_validated(c))) {
             c
         } else {
-            qconn_with_tx_bytes(c, al_wrap((qconn_tx_bytes(c) + n)))
+            qconn_with_tx_bytes(c, fx_sat_add(imax(0, qconn_tx_bytes(c)), imax(0, n)))
         }
     }
 
@@ -1029,7 +1032,7 @@ pub mod acr_quic {
     /// timeout when shorter) so unauthenticated Initials cannot pin connection slots.
     // local
     fn hs_timeout_ns(c: QConn) -> i64 {
-        al_wrap((imin(5000, quicconfig_idle_ms(qconn_cfg(c))) * 1000000))
+        al_wrap((imin(5000, imax(0, quicconfig_idle_ms(qconn_cfg(c)))) * 1000000))
     }
 
     /// Append a control frame to space i.
@@ -1932,7 +1935,7 @@ pub mod acr_quic {
                 qconn_with_ku(c, ku2)
             }
         } else {
-            let exp = al_wrap((now + al_wrap((3 * qtx::pto_deadline_val(0, true, qconn_cc(c), 2)))));
+            let exp = fx_sat_add(now, fx_sat_mul_pos(3, imax(0, qtx::pto_deadline_val(0, true, qconn_cc(c), 2))));
             qconn_with_ku_prev_exp(
                 qconn_with_ku(
                     c,
@@ -4041,7 +4044,7 @@ pub mod acr_quic {
     pub fn quic_accept(l: QuicListener, tmo: i64) -> Option<QuicConn> {
         let tag = call_tag();
         quic_accept_async(l, tag, tmo);
-        quic_await(tag, al_wrap((tmo + 5000)), acr_quic::QReply::QRConn(tg, p), (if al_truthy(&(pidp(p))) { make_quicconn(p, None) } else { None }), None)
+        quic_await(tag, fx_sat_add(imax(0, tmo), 5000), acr_quic::QReply::QRConn(tg, p), (if al_truthy(&(pidp(p))) { make_quicconn(p, None) } else { None }), None)
     }
 
     /// Number of live server connection actors of a listener (handshaking, established or lingering),
@@ -4080,7 +4083,7 @@ pub mod acr_quic {
             );
             let tag = call_tag();
             send(pid, acr_quic::QMsg::QWaitReady(self_(), tag, tmo));
-            let ok = quic_await(tag, al_wrap((tmo + 5000)), acr_quic::QReply::QRBool(tg, ok), ok, None);
+            let ok = quic_await(tag, fx_sat_add(imax(0, tmo), 5000), acr_quic::QReply::QRBool(tg, ok), ok, None);
             if al_truthy(&(ok)) {
                 make_quicconn(pid, true)
             } else {
@@ -4188,7 +4191,7 @@ pub mod acr_quic {
                     acr_quic::QMsg::QOpenSendRecv(self_(), tag, data, tmo)
                 }
             );
-            quic_await(rtag, al_wrap((tmo + 5000)), acr_quic::QReply::QRRpc(tg, s2, d, fin, ok), (if al_truthy(&(ok)) { cons(s2, cons(d, fin)) } else { None }), None)
+            quic_await(rtag, fx_sat_add(imax(0, tmo), 5000), acr_quic::QReply::QRRpc(tg, s2, d, fin, ok), (if al_truthy(&(ok)) { cons(s2, cons(d, fin)) } else { None }), None)
         }
     }
 
@@ -4233,7 +4236,7 @@ pub mod acr_quic {
     pub fn quic_stream_recv(c: QuicConn, sid: i64, tmo: i64) -> Option<(String, bool)> {
         let tag = call_tag();
         send(quicconn_pid(c), acr_quic::QMsg::QRecv(self_(), tag, sid, tmo));
-        quic_await(tag, al_wrap((tmo + 5000)), acr_quic::QReply::QRData(tg, d, fin, ok), (if al_truthy(&(ok)) { cons(d, fin) } else { None }), None)
+        quic_await(tag, fx_sat_add(imax(0, tmo), 5000), acr_quic::QReply::QRData(tg, d, fin, ok), (if al_truthy(&(ok)) { cons(d, fin) } else { None }), None)
     }
 
     /// Abort sending on a stream with RESET_STREAM and an application error code.
@@ -4266,7 +4269,7 @@ pub mod acr_quic {
     // !caps: (!io !actors)
     pub fn quic_accept_stream(c: QuicConn, tmo: i64) -> i64 {
         let tag = call_tag();
-        call_int(c, acr_quic::QMsg::QAcceptStream(self_(), tag, tmo), tag, al_wrap((tmo + 5000)))
+        call_int(c, acr_quic::QMsg::QAcceptStream(self_(), tag, tmo), tag, fx_sat_add(imax(0, tmo), 5000))
     }
 
     /// Gracefully close: wait (up to 2 s) for queued stream data to be acknowledged, then send an

@@ -168,25 +168,32 @@ ets_shard_idx_i64_seeded(Key, NShards, Seed) ->
 ets_shard_idx_i64(Key, NShards) ->
     ets_shard_idx_i64_seeded(Key, NShards, 0).
 
-%% Round n up to a power of two within [16, max-cap].
+%% Round n up to a power of two within [16, max-cap], capping at 2^59 so left-shift never wraps 61-bit fixnums.
 % local
 % -spec pow2_loop(integer(), integer(), integer()) -> integer().
 pow2_loop(N, P, MaxCap) ->
-    case ((P >= N) orelse (P >= MaxCap)) of
+    case ((P >= N) orelse (P >= MaxCap) orelse (P >= 576460752303423488)) of
         true -> P;
         false -> pow2_loop(N, al_wrap((P bsl 1)), MaxCap)
     end.
 
-%% Compute a valid power-of-two table capacity in [16, max-cap].
+%% Compute a valid power-of-two table capacity in [16, min(max-cap, 2^59)].
 % -spec ets_pow2_cap(integer(), integer()) -> integer().
 ets_pow2_cap(N, MaxCap) ->
+    Hi = case (MaxCap < 16) of
+        true -> 16;
+        false -> case (MaxCap > 576460752303423488) of
+            true -> 576460752303423488;
+            false -> MaxCap
+        end
+    end,
     pow2_loop(
         case (N < 16) of
             true -> 16;
             false -> N
         end,
         16,
-        MaxCap
+        Hi
     ).
 
 %% Round non-negative byte size n up to a 64-byte cache-line multiple.

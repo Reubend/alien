@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 33 fns, 4 structs | 0 effectful]
+// [Alien pure view (go) | 36 fns, 4 structs | 0 effectful]
 package acr_quic_cc
 
 // Alien semantics helpers used below
@@ -53,6 +53,7 @@ func alEqual(a, b any) bool { // structural equality
 	}
 }
 func alDiv(a, b int64) int64 { q := a / b; if a%b != 0 && (a < 0) != (b < 0) { return q - 1 }; return q } // floored
+func alMod(a, b int64) int64 { m := a % b; if m != 0 && (m < 0) != (b < 0) { return m + b }; return m } // floored
 func alWrap(x int64) int64 { return (x << 3) >> 3 } // 61-bit fixnum wrap
 func alShr(a, b int64) int64 { return a >> (uint(b) & 63) }
 func alLen(v any) int64 {
@@ -189,17 +190,17 @@ func pathStartProbe(p QPath, ip string, port int64, rx int64, now int64) QPath {
 
 // True when sending n bytes to the unvalidated candidate path respects the 3x anti-amplification limit.
 func pathAmpOk(p QPath, n int64) bool {
-	return (alWrap((qpathTx(p) + n)) <= alWrap((3 * qpathRx(p))))
+	return ((n >= 0) && (w.fxSatAdd(w.imax(0, qpathTx(p)), n) <= w.fxSatMulPos(3, w.imax(0, qpathRx(p)))))
 }
 
-// Credit n received bytes on the candidate path.
+// Credit n received bytes on the candidate path (clamped non-negative, saturating at 2^60 - 1).
 func pathAddRx(p QPath, n int64) QPath {
-	return qpathWithRx(p, alWrap((qpathRx(p) + n)))
+	return qpathWithRx(p, w.fxSatAdd(w.imax(0, qpathRx(p)), w.imax(0, n)))
 }
 
-// Debit n transmitted bytes on the candidate path.
+// Debit n transmitted bytes on the candidate path (clamped non-negative, saturating at 2^60 - 1).
 func pathAddTx(p QPath, n int64) QPath {
-	return qpathWithTx(p, alWrap((qpathTx(p) + n)))
+	return qpathWithTx(p, w.fxSatAdd(w.imax(0, qpathTx(p)), w.imax(0, n)))
 }
 
 // Binary search for floor(cbrt(n)) over [lo, hi] with hi <= 1048575 so mid^3 stays below 2^60.
@@ -244,10 +245,10 @@ func cubicKMs(wMax int64) int64 {
 // RFC 9438 Section 4.1 W_cubic(t) in bytes at elapsed time t-ms (ms) for origin w-max and K = k-ms.
 // W_cubic(t) = W_max + 0.4 * 1200 * ((t - K) / 1000)^3 = W_max + (480 * (t - K)^3) / 10^9.
 func cubicWCubic(wMax int64, kMs int64, tMs int64) int64 {
-	raw := alWrap((tMs - kMs))
+	raw := w.fxSatSub(tMs, kMs)
 	d := w.imax(-100000, w.imin(100000, raw))
 	delta := func() any { if ((d >= -10000) && (d <= 10000)) { return alWrap(alDiv(alWrap((alWrap((alWrap((d * d)) * d)) * 480)), 1000000000)) }; return alWrap(alDiv(alWrap((alWrap((alWrap(alDiv(alWrap((d * d)), 1000)) * d)) * 480)), 1000000)) }()
-	return w.imax(2400, alWrap((wMax + delta)))
+	return w.imax(2400, w.fxSatAdd(wMax, delta))
 }
 
 // Fresh RFC 9438 CUBIC congestion state (10-packet initial window = 12000 B, 333 ms initial SRTT).
@@ -302,7 +303,7 @@ func cubicRttUpdate(cc w.Qcong, sample int64) w.Qcong {
 			return w.qcongWithRttSamples(w.qcongWithCurrRttMin(cc2, cm), n)
 		} else {
 			thresh := w.imax(4000000, w.imin(16000000, alWrap(alDiv(mr, 8))))
-			spike := (cm >= alWrap((mr + thresh)))
+			spike := (cm >= w.fxSatAdd(mr, thresh))
 			css := w.qcongCssRounds(cc2)
 			cc3 := w.qcongWithRttSamples(w.qcongWithCurrRttMin(cc2, 0), 0)
 			if (alTruthy(spike) && (css == 0)) {
@@ -318,10 +319,45 @@ func cubicRttUpdate(cc w.Qcong, sample int64) w.Qcong {
 	}
 }
 
+// Overflow-free floor((acked * 10800) / (17 * cw-safe)) for Reno-friendly W_est increment.
+// local
+func cubicWestInc(acked int64, cwSafe int64) int64 {
+	if ((acked <= 100000000000000) && (cwSafe <= 67818912035696880)) {
+		return alWrap(alDiv(alWrap((acked * 10800)), alWrap((17 * cwSafe))))
+	} else {
+		return alWrap(alDiv(w.fxSatMulPos(alWrap(alDiv(acked, 17)), 10800), cwSafe))
+	}
+}
+
+// Overflow-free floor((diff * acked) / cw-safe) with diff > 0, acked >= 0, cw-safe >= 1200.
+// local
+func cubicScaleDiv(diff int64, acked int64, cwSafe int64) int64 {
+	if (acked <= 0) {
+		return 0
+	} else if (diff <= alWrap(alDiv(1152921504606846975, acked))) {
+		return alWrap(alDiv(alWrap((diff * acked)), cwSafe))
+	} else if (acked >= cwSafe) {
+		return w.fxSatAdd(
+			w.fxSatMulPos(alWrap(alDiv(acked, cwSafe)), diff),
+			alWrap(alDiv(w.fxSatMulPos(alMod(acked, cwSafe), alShr(diff, 30)), w.imax(1, alShr(cwSafe, 30)))),
+		)
+	} else {
+		return alWrap(alDiv(w.fxSatMulPos(alShr(diff, 30), acked), w.imax(1, alShr(cwSafe, 30))))
+	}
+}
+
+// Exact overflow-free floor((cw * num) / den) for small positive den (10 or 20) up to 2^60 - 1.
+// local
+func cubicMulRatio(cw int64, num int64, den int64) int64 {
+	c := w.imax(0, cw)
+	return alWrap((alWrap((alWrap(alDiv(c, den)) * num)) + alWrap(alDiv(alWrap((alMod(c, den) * num)), den))))
+}
+
 // CUBIC congestion avoidance step on one acknowledged packet of size acked at timestamp now (ns).
 // local
 func cubicCaAck(cc w.Qcong, acked int64, now int64) w.Qcong {
-	cw := w.qcongCwnd(cc)
+	cw := w.imax(0, w.qcongCwnd(cc))
+	ap := w.imax(0, acked)
 	ep0 := w.qcongEpochStart(cc)
 	cc1 := func() any {
 		if (ep0 > 0) {
@@ -336,25 +372,35 @@ func cubicCaAck(cc w.Qcong, acked int64, now int64) w.Qcong {
 			)
 		}
 	}()
-	tMs := w.imax(0, alWrap(alDiv(alWrap((now - w.qcongEpochStart(cc1))), 1000000)))
-	rttMs := w.imax(1, alWrap(alDiv(w.qcongSrtt(cc1), 1000000)))
-	wt := cubicWCubic(w.qcongOriginPoint(cc1), w.qcongKMs(cc1), alWrap((tMs + rttMs)))
+	tMs := w.imax(0, alWrap(alDiv(w.fxSatSub(now, w.qcongEpochStart(cc1)), 1000000)))
+	rttMs := w.imax(1, alWrap(alDiv(w.imax(0, w.qcongSrtt(cc1)), 1000000)))
+	wt := cubicWCubic(w.qcongOriginPoint(cc1), w.qcongKMs(cc1), w.fxSatAdd(tMs, rttMs))
 	cwSafe := w.imax(1200, cw)
-	west := alWrap((w.qcongWEst(cc1) + w.imax(1, alWrap(alDiv(alWrap((alWrap((acked * 1200)) * 9)), alWrap((17 * cwSafe)))))))
-	target := w.imin(alWrap(alDiv(alWrap((cw * 3)), 2)), w.imax(wt, west))
-	inc := func() any { if (target > cw) { return w.imax(1, alWrap(alDiv(alWrap((alWrap((target - cw)) * acked)), cwSafe))) }; return w.imax(1, alWrap(alDiv(alWrap((acked * 1200)), alWrap((100 * cwSafe))))) }()
-	return w.qcongWithWEst(w.qcongWithCwnd(cc1, alWrap((cw + inc))), west)
+	west := w.fxSatAdd(w.qcongWEst(cc1), w.imax(1, cubicWestInc(ap, cwSafe)))
+	cap15 := w.fxSatAdd(cw, alWrap(alDiv(cw, 2)))
+	target := w.imin(cap15, w.imax(wt, west))
+	inc := func() any {
+		if (target > cw) {
+			return w.imax(1, cubicScaleDiv(alWrap((target - cw)), ap, cwSafe))
+		} else {
+			return w.imax(
+				1,
+				func() any { if (ap <= alWrap(alDiv(1152921504606846975, 12))) { return alWrap(alDiv(alWrap((ap * 12)), cwSafe)) }; return w.fxSatMulPos(12, alWrap(alDiv(ap, cwSafe))) }(),
+			)
+		}
+	}()
+	return w.qcongWithWEst(w.qcongWithCwnd(cc1, w.fxSatAdd(cw, inc)), west)
 }
 
 // RFC 9438 CUBIC window growth for one acknowledged packet at timestamp now (ns).
 func cubicOnAck[F any](cc w.Qcong, p w.Qsent[F], now int64) w.Qcong {
-	sz := w.qsentSize(p)
-	bif := w.qcongWithBif(cc, w.imax(0, alWrap((w.qcongBif(cc) - sz))))
+	sz := w.imax(0, w.qsentSize(p))
+	bif := w.qcongWithBif(cc, w.imax(0, w.fxSatSub(w.qcongBif(cc), sz)))
 	if (w.qsentTime(p) <= w.qcongRecovery(cc)) {
 		return bif
 	} else if (w.qcongCwnd(cc) < w.qcongSsthresh(cc)) {
 		grow := func() any { if (w.qcongCssRounds(cc) > 0) { return w.imax(1, alShr(sz, 2)) }; return sz }()
-		return w.qcongWithCwnd(bif, alWrap((w.qcongCwnd(cc) + grow)))
+		return w.qcongWithCwnd(bif, w.fxSatAdd(w.imax(0, w.qcongCwnd(cc)), grow))
 	} else {
 		return cubicCaAck(bif, sz, now)
 	}
@@ -365,10 +411,10 @@ func cubicOnLoss(cc w.Qcong, sentTime int64, now int64) w.Qcong {
 	if (sentTime <= w.qcongRecovery(cc)) {
 		return cc
 	} else {
-		cw := w.qcongCwnd(cc)
+		cw := w.imax(0, w.qcongCwnd(cc))
 		wlast := w.qcongWLastMax(cc)
-		wmax := func() any { if (cw < wlast) { return alWrap(alDiv(alWrap((cw * 85)), 100)) }; return cw }()
-		ncw := w.imax(2400, alWrap(alDiv(alWrap((cw * 7)), 10)))
+		wmax := func() any { if (cw < wlast) { return cubicMulRatio(cw, 17, 20) }; return cw }()
+		ncw := w.imax(2400, cubicMulRatio(cw, 7, 10))
 		return w.qcongWithCssRounds(
 			w.qcongWithEpochStart(
 				w.qcongWithWLastMax(
@@ -390,8 +436,12 @@ func cubicBurstCap(cc w.Qcong) int64 {
 	if (w.qcongProbes(cc) > 0) {
 		return 2
 	} else {
-		avail := w.imax(0, alWrap((w.qcongCwnd(cc) - w.qcongBif(cc))))
-		return w.imax(1, w.imin(32, alWrap(alDiv(alWrap((avail + 1199)), 1200))))
+		avail := w.imax(0, w.fxSatSub(w.qcongCwnd(cc), w.qcongBif(cc)))
+		if (avail >= 38400) {
+			return 32
+		} else {
+			return w.imax(1, alWrap(alDiv(alWrap((avail + 1199)), 1200)))
+		}
 	}
 }
 

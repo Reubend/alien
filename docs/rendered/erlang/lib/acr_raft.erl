@@ -259,12 +259,14 @@ election_ticks(St, N, HasStore) ->
         true -> N;
         false -> 1
     end,
-    al_wrap((acr_raft_wire:min_election_ticks_for(HasStore) + al_wrap((acr_raft_wire:election_stagger_for(HasStore) * al_mod(al_wrap((raftnodestate_id(St) + al_wrap((3 * raftnodestate_term(St))))), Slots))))).
+    R0 = al_mod((raftnodestate_id(St) band 1152921504606846975), Slots),
+    R1 = al_mod((raftnodestate_term(St) band 1152921504606846975), Slots),
+    al_wrap((acr_raft_wire:min_election_ticks_for(HasStore) + al_wrap((acr_raft_wire:election_stagger_for(HasStore) * al_mod(al_wrap((R0 + al_wrap((3 * R1)))), Slots))))).
 
-%% Return true when votes form a strict majority of total replicas.
+%% Return true when votes form a strict majority of total replicas without 61-bit multiply overflow.
 % -spec raft_majority(integer(), integer()) -> boolean().
 raft_majority(Votes, Total) ->
-    ((Total > 0) andalso (al_wrap((Votes * 2)) > Total)).
+    ((Total > 0) andalso (Votes > al_wrap(al_div(Total, 2)))).
 
 %% Compare candidate and voter log tails using Raft's term-first ordering.
 % -spec raft_log_up_to_date(integer(), integer(), integer(), integer()) -> boolean().
@@ -3222,6 +3224,15 @@ al_assert(Cond, Kind) ->
         true -> ok;
         false -> erlang:error({contract_failed, Kind})
     end.
+
+al_div(A, B) when is_integer(A), is_integer(B), B =/= 0 ->
+    Q = A div B,
+    case (A rem B =/= 0) andalso ((A < 0) =/= (B < 0)) of
+        true -> Q - 1;
+        false -> Q
+    end;
+al_div(A, B) when is_float(A), is_float(B) ->
+    A / B.
 
 al_mod(A, B) when is_integer(A), is_integer(B), B =/= 0 ->
     M = A rem B,

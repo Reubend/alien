@@ -552,7 +552,7 @@ bounded_chan_new(Capacity, Consume) ->
         true -> error("bounded-chan-new: capacity must be positive");
         false ->
             Owner = self(),
-            Batch = al_wrap(al_div(al_wrap((Capacity + 1)), 2)),
+            Batch = al_wrap((al_wrap(al_div(Capacity, 2)) + (Capacity band 1))),
             Ctrl = spawn(fun() -> al_apply(fun() -> erlang:monitor(process, Owner),
     Me = self(),
     RawWorker = spawn(fun() -> al_apply(fun() -> Reader = self(),

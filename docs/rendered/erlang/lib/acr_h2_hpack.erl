@@ -451,10 +451,21 @@ hpack_int_cont_loop(Rem, Acc) ->
 %% Encode non-negative integer val using RFC 7541 N-bit prefix coding ORed with prefix-bits.
 % -spec acr_h2_hpack_int_encode(integer(), integer(), integer()) -> string().
 acr_h2_hpack_int_encode(Val, PrefixBits, N) ->
-    MaxP = al_wrap((al_wrap((1 bsl (N band 63))) - 1)),
-    case (Val < MaxP) of
-        true -> bytes_byte((PrefixBits bor Val));
-        false -> hpack_int_cont_loop(al_wrap((Val - MaxP)), [bytes_byte((PrefixBits bor MaxP))])
+    V = case (Val < 0) of
+        true -> 0;
+        false -> Val
+    end,
+    Nb = case (N < 1) of
+        true -> 1;
+        false -> case (N > 8) of
+            true -> 8;
+            false -> N
+        end
+    end,
+    MaxP = al_wrap((al_wrap((1 bsl (Nb band 63))) - 1)),
+    case (V < MaxP) of
+        true -> bytes_byte((PrefixBits bor V));
+        false -> hpack_int_cont_loop(al_wrap((V - MaxP)), [bytes_byte((PrefixBits bor MaxP))])
     end.
 
 %% Decode continuation octets of a multi-byte HPACK integer with 31-bit overflow protection.
@@ -1201,18 +1212,14 @@ hpack_index_names(Idx, Names) ->
 hpack_entry_size(Name, Val) ->
     al_wrap((al_wrap((al_len(Name) + al_len(Val))) + 32)).
 
-%% Construct a fresh HPACK context with the given initial and protocol max dynamic table size.
+%% Construct a fresh HPACK context with the given initial and protocol max dynamic table size (clamped >= 0).
 % -spec acr_h2_hpack_new(integer()) -> hpackctx().
 acr_h2_hpack_new(MaxTableSize) ->
-    make_hpackctx(
-        nil,
-        0,
-        MaxTableSize,
-        MaxTableSize,
-        build_huff_table(),
-        -1,
-        hpack_index_names(61, #{})
-    ).
+    Msz = case (MaxTableSize < 0) of
+        true -> 0;
+        false -> MaxTableSize
+    end,
+    make_hpackctx(nil, 0, Msz, Msz, build_huff_table(), -1, hpack_index_names(61, #{})).
 
 %% Drop the oldest (last) entry from a non-empty dynamic table entry list.
 % local
@@ -1255,12 +1262,16 @@ acr_h2_hpack_set_max_size(Ctx, NewMax) ->
         hpackctx_static_names(Ctx)
     ).
 
-%% Apply a peer SETTINGS_HEADER_TABLE_SIZE to an encoder context; a shrink evicts entries and
+%% Apply a peer SETTINGS_HEADER_TABLE_SIZE to an encoder context (clamped >= 0); a shrink evicts entries and
 %% queues the RFC 7541 Section 4.2 dynamic table size update for the next header block.
 % -spec acr_h2_hpack_set_proto_max(hpackctx(), integer()) -> hpackctx().
 acr_h2_hpack_set_proto_max(Ctx, ProtoMax) ->
+    Pm = case (ProtoMax < 0) of
+        true -> 0;
+        false -> ProtoMax
+    end,
     OldMax = hpackctx_max_size(Ctx),
-    EffMax = fx_min(OldMax, ProtoMax),
+    EffMax = fx_min(OldMax, Pm),
     Ev = hpack_evict(hpackctx_entries(Ctx), hpackctx_size(Ctx), EffMax),
     Pend = case (EffMax =:= OldMax) of
         true -> hpackctx_pending_upd(Ctx);
@@ -1270,7 +1281,7 @@ acr_h2_hpack_set_proto_max(Ctx, ProtoMax) ->
         al_car(Ev),
         al_cdr(Ev),
         EffMax,
-        ProtoMax,
+        Pm,
         hpackctx_huff(Ctx),
         Pend,
         hpackctx_static_names(Ctx)

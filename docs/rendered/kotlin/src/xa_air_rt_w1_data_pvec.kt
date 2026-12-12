@@ -6010,9 +6010,38 @@ private fun xaAirRtW1dPvecPart18(): Any? {
                     "if",
                     listOf(">", "n", 0L),
                     listOf(
-                        "progn",
+                        "let*",
+                        listOf(
+                            listOf("w64", "i64", listOf("*", listOf("zext", "i64", "bv"), 72340172838076673L)),
+                            listOf("dp", "ptr", listOf("i64->ptr", listOf("+", "p", 16L))),
+                            listOf("nw", "i64", listOf("shr", "n", 3L)),
+                            listOf("rem", "i64", listOf("and", "n", 7L))
+                        ),
                         listOf("store", "i64", "pp", listOf("-", "totb", 8L), 0L),
-                        listOf("memset", listOf("i64->ptr", listOf("+", "p", 16L)), "bv", "n")
+                        listOf(
+                            "if",
+                            listOf("!=", "rem", 0L),
+                            listOf(
+                                "store",
+                                "i64",
+                                "dp",
+                                listOf("shl", "nw", 3L),
+                                listOf("and", "w64", listOf("-", listOf("shl", 1L, listOf("shl", "rem", 3L)), 1L))
+                            )
+                        ),
+                        listOf(
+                            "if",
+                            listOf(">=", "nw", 24L),
+                            listOf(
+                                "tailcall",
+                                "rt_w1x_fill64",
+                                "dp",
+                                "nw",
+                                "w64",
+                                listOf("i64->val", listOf("or", "p", 5L))
+                            )
+                        ),
+                        listOf("memset", "dp", "bv", "n")
                     )
                 ),
                 listOf("ret", listOf("i64->val", listOf("or", "p", 5L)))

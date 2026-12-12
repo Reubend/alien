@@ -1051,7 +1051,10 @@ export namespace acr_quic {
   function ampOk(c: QConn, n: bigint): boolean {
     return al_or(
       qconnValidated(c),
-      () => al_bool((al_wrap((qconnTxBytes(c) + n)) <= al_wrap((3n * qconnRxBytes(c)))))
+      () => (
+        al_bool((n >= 0n)) &&
+        al_bool((fxSatAdd(imax(0n, qconnTxBytes(c)), n) <= fxSatMulPos(3n, imax(0n, qconnRxBytes(c)))))
+      )
     );
   }
 
@@ -1061,7 +1064,7 @@ export namespace acr_quic {
     if (al_truthy(qconnValidated(c))) {
       return c;
     } else {
-      return qconnWithTxBytes(c, al_wrap((qconnTxBytes(c) + n)));
+      return qconnWithTxBytes(c, fxSatAdd(imax(0n, qconnTxBytes(c)), imax(0n, n)));
     }
   }
 
@@ -1071,7 +1074,7 @@ export namespace acr_quic {
    */
   // local
   function hsTimeoutNs(c: QConn): bigint {
-    return al_wrap((imin(5000n, quicconfigIdleMs(qconnCfg(c))) * 1000000n));
+    return al_wrap((imin(5000n, imax(0n, quicconfigIdleMs(qconnCfg(c)))) * 1000000n));
   }
 
   /** Append a control frame to space i. */
@@ -1958,7 +1961,7 @@ export namespace acr_quic {
         return qconnWithKu(c, ku2);
       }
     } else {
-      const exp = al_wrap((now + al_wrap((3n * qtx.ptoDeadlineVal(0n, true, qconnCc(c), 2n)))));
+      const exp = fxSatAdd(now, fxSatMulPos(3n, imax(0n, qtx.ptoDeadlineVal(0n, true, qconnCc(c), 2n))));
       return qconnWithKuPrevExp(
         qconnWithKu(
           c,
@@ -4094,7 +4097,7 @@ export namespace acr_quic {
   export function quicAccept(l: QuicListener, tmo: bigint): QuicConn | null {
     const tag = callTag();
     quicAcceptAsync(l, tag, tmo);
-    return quicAwait(tag, al_wrap((tmo + 5000n)), QRConn(tg, p), (al_truthy(pidp(p)) ? makeQuicconn(p, null) : null), null);
+    return quicAwait(tag, fxSatAdd(imax(0n, tmo), 5000n), QRConn(tg, p), (al_truthy(pidp(p)) ? makeQuicconn(p, null) : null), null);
   }
 
   /**
@@ -4137,7 +4140,7 @@ export namespace acr_quic {
       );
       const tag = callTag();
       send(pid, QWaitReady(self(), tag, tmo));
-      const ok = quicAwait(tag, al_wrap((tmo + 5000n)), QRBool(tg, ok), ok, null);
+      const ok = quicAwait(tag, fxSatAdd(imax(0n, tmo), 5000n), QRBool(tg, ok), ok, null);
       if (al_truthy(ok)) {
         return makeQuicconn(pid, true);
       } else {
@@ -4240,7 +4243,7 @@ export namespace acr_quic {
             : QOpenSendRecv(self(), tag, data, tmo)
         )
       );
-      return quicAwait(rtag, al_wrap((tmo + 5000n)), QRRpc(tg, s2, d, fin, ok), (al_truthy(ok) ? cons(s2, cons(d, fin)) : null), null);
+      return quicAwait(rtag, fxSatAdd(imax(0n, tmo), 5000n), QRRpc(tg, s2, d, fin, ok), (al_truthy(ok) ? cons(s2, cons(d, fin)) : null), null);
     }
   }
 
@@ -4285,7 +4288,7 @@ export namespace acr_quic {
   export function quicStreamRecv(c: QuicConn, sid: bigint, tmo: bigint): [string, boolean] | null {
     const tag = callTag();
     send(quicconnPid(c), QRecv(self(), tag, sid, tmo));
-    return quicAwait(tag, al_wrap((tmo + 5000n)), QRData(tg, d, fin, ok), (al_truthy(ok) ? cons(d, fin) : null), null);
+    return quicAwait(tag, fxSatAdd(imax(0n, tmo), 5000n), QRData(tg, d, fin, ok), (al_truthy(ok) ? cons(d, fin) : null), null);
   }
 
   /** Abort sending on a stream with RESET_STREAM and an application error code. */
@@ -4320,7 +4323,7 @@ export namespace acr_quic {
   /** @caps (!io !actors) */
   export function quicAcceptStream(c: QuicConn, tmo: bigint): bigint {
     const tag = callTag();
-    return callInt(c, QAcceptStream(self(), tag, tmo), tag, al_wrap((tmo + 5000n)));
+    return callInt(c, QAcceptStream(self(), tag, tmo), tag, fxSatAdd(imax(0n, tmo), 5000n));
   }
 
   /**

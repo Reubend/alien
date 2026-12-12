@@ -662,7 +662,7 @@ def acr_session__bounded_chan_new[A, Ignored](capacity: int, consume: Callable[[
         raise RuntimeError("bounded-chan-new: capacity must be positive")
     else:
         owner: Pid[AcrSession__ChanReply] = self()
-        batch = al_wrap((al_wrap((capacity + 1)) // 2))
+        batch = al_wrap((al_wrap((capacity // 2)) + (capacity & 1)))
         ctrl: Pid[AcrSession__ChanCtrlMsg[A]] = spawn(
             (lambda : (monitor(owner), (
                 lambda me:

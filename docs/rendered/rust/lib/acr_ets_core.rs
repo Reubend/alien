@@ -183,19 +183,20 @@ pub mod acr_ets_core {
         ets_shard_idx_i64_seeded(key, n_shards, 0)
     }
 
-    /// Round n up to a power of two within [16, max-cap].
+    /// Round n up to a power of two within [16, max-cap], capping at 2^59 so left-shift never wraps 61-bit fixnums.
     // local
     fn pow2_loop(n: i64, p: i64, max_cap: i64) -> i64 {
-        if ((p >= n) || (p >= max_cap)) {
+        if ((p >= n) || (p >= max_cap) || (p >= 576460752303423488)) {
             p
         } else {
             pow2_loop(n, al_wrap((p << 1)), max_cap)
         }
     }
 
-    /// Compute a valid power-of-two table capacity in [16, max-cap].
+    /// Compute a valid power-of-two table capacity in [16, min(max-cap, 2^59)].
     pub fn ets_pow2_cap(n: i64, max_cap: i64) -> i64 {
-        pow2_loop((if (n < 16) { 16 } else { n }), 16, max_cap)
+        let hi = (if (max_cap < 16) { 16 } else { (if (max_cap > 576460752303423488) { 576460752303423488 } else { max_cap }) });
+        pow2_loop((if (n < 16) { 16 } else { n }), 16, hi)
     }
 
     /// Round non-negative byte size n up to a 64-byte cache-line multiple.

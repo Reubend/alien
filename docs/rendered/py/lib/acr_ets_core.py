@@ -177,17 +177,18 @@ def acr_ets_core__ets_shard_idx_i64_seeded(key: int, n_shards: int, seed: int) -
 def acr_ets_core__ets_shard_idx_i64(key: int, n_shards: int) -> int:
     return acr_ets_core__ets_shard_idx_i64_seeded(key, n_shards, 0)
 
-# Round n up to a power of two within [16, max-cap].
+# Round n up to a power of two within [16, max-cap], capping at 2^59 so left-shift never wraps 61-bit fixnums.
 # local
 def acr_ets_core__pow2_loop(n: int, p: int, max_cap: int) -> int:
-    if ((p >= n) or (p >= max_cap)):
+    if ((p >= n) or (p >= max_cap) or (p >= 576460752303423488)):
         return p
     else:
         return acr_ets_core__pow2_loop(n, al_wrap((p << 1)), max_cap)
 
-# Compute a valid power-of-two table capacity in [16, max-cap].
+# Compute a valid power-of-two table capacity in [16, min(max-cap, 2^59)].
 def acr_ets_core__ets_pow2_cap(n: int, max_cap: int) -> int:
-    return acr_ets_core__pow2_loop((16 if (n < 16) else n), 16, max_cap)
+    hi = (16 if (max_cap < 16) else (576460752303423488 if (max_cap > 576460752303423488) else max_cap))
+    return acr_ets_core__pow2_loop((16 if (n < 16) else n), 16, hi)
 
 # Round non-negative byte size n up to a 64-byte cache-line multiple.
 # local

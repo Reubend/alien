@@ -59,6 +59,7 @@ func alEqual(a, b any) bool { // structural equality
 		return alEq(a, b)
 	}
 }
+func alDiv(a, b int64) int64 { q := a / b; if a%b != 0 && (a < 0) != (b < 0) { return q - 1 }; return q } // floored
 func alMod(a, b int64) int64 { m := a % b; if m != 0 && (m < 0) != (b < 0) { return m + b }; return m } // floored
 func alWrap(x int64) int64 { return (x << 3) >> 3 } // 61-bit fixnum wrap
 func alAt(v any, i int64) any {
@@ -804,12 +805,14 @@ func rcallAs(cluster any, msgCtor any, args any, default_ any, pat any, expr any
 // local
 func electionTicks(st RaftNodeState, n int64, hasStore bool) int64 {
 	slots := func() any { if (n > 0) { return n }; return 1 }()
-	return alWrap((rw.minElectionTicksFor(hasStore) + alWrap((rw.electionStaggerFor(hasStore) * alMod(alWrap((raftnodestateId(st) + alWrap((3 * raftnodestateTerm(st))))), slots)))))
+	r0 := alMod((raftnodestateId(st) & 1152921504606846975), slots)
+	r1 := alMod((raftnodestateTerm(st) & 1152921504606846975), slots)
+	return alWrap((rw.minElectionTicksFor(hasStore) + alWrap((rw.electionStaggerFor(hasStore) * alMod(alWrap((r0 + alWrap((3 * r1)))), slots)))))
 }
 
-// Return true when votes form a strict majority of total replicas.
+// Return true when votes form a strict majority of total replicas without 61-bit multiply overflow.
 func raftMajority(votes int64, total int64) bool {
-	return ((total > 0) && (alWrap((votes * 2)) > total))
+	return ((total > 0) && (votes > alWrap(alDiv(total, 2))))
 }
 
 // Compare candidate and voter log tails using Raft's term-first ordering.

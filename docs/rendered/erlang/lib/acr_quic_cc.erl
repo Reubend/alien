@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 33 fns, 4 structs | 0 effectful]
+% [Alien pure view (erlang) | 36 fns, 4 structs | 0 effectful]
 -module(acr_quic_cc).
 -export([empty_path/1, path_clear/1, path_next_token/3, path_record_client_chal/3, path_start_probe/5, path_amp_ok/2, path_add_rx/2, path_add_tx/2, icbrt/1, cubic_k_ms/1, cubic_w_cubic/3, cubic_new_cong/0, cubic_on_path_change/3, cubic_rtt_update/2, cubic_on_ack/3, cubic_on_loss/3, cubic_burst_cap/1, cids_init/1, cids_has_local/2, cids_local_list/1, cids_issue_local/3, cids_retire_local/2, cids_clear_ep/1, cids_on_peer_new/6, cids_pop_peer/1]).
 
@@ -76,17 +76,24 @@ path_start_probe(P, Ip, Port, Rx, Now) ->
 %% True when sending n bytes to the unvalidated candidate path respects the 3x anti-amplification limit.
 % -spec path_amp_ok(qpath(), integer()) -> boolean().
 path_amp_ok(P, N) ->
-    (al_wrap((qpath_tx(P) + N)) =< al_wrap((3 * qpath_rx(P)))).
+    ((N >= 0) andalso
+        (acr_quic_wire:fx_sat_add(acr_quic_wire:imax(0, qpath_tx(P)), N) =< acr_quic_wire:fx_sat_mul_pos(3, acr_quic_wire:imax(0, qpath_rx(P))))).
 
-%% Credit n received bytes on the candidate path.
+%% Credit n received bytes on the candidate path (clamped non-negative, saturating at 2^60 - 1).
 % -spec path_add_rx(qpath(), integer()) -> qpath().
 path_add_rx(P, N) ->
-    qpath_with_rx(P, al_wrap((qpath_rx(P) + N))).
+    qpath_with_rx(
+        P,
+        acr_quic_wire:fx_sat_add(acr_quic_wire:imax(0, qpath_rx(P)), acr_quic_wire:imax(0, N))
+    ).
 
-%% Debit n transmitted bytes on the candidate path.
+%% Debit n transmitted bytes on the candidate path (clamped non-negative, saturating at 2^60 - 1).
 % -spec path_add_tx(qpath(), integer()) -> qpath().
 path_add_tx(P, N) ->
-    qpath_with_tx(P, al_wrap((qpath_tx(P) + N))).
+    qpath_with_tx(
+        P,
+        acr_quic_wire:fx_sat_add(acr_quic_wire:imax(0, qpath_tx(P)), acr_quic_wire:imax(0, N))
+    ).
 
 %% Binary search for floor(cbrt(n)) over [lo, hi] with hi <= 1048575 so mid^3 stays below 2^60.
 % local
@@ -130,13 +137,13 @@ cubic_k_ms(WMax) ->
 %% W_cubic(t) = W_max + 0.4 * 1200 * ((t - K) / 1000)^3 = W_max + (480 * (t - K)^3) / 10^9.
 % -spec cubic_w_cubic(integer(), integer(), integer()) -> integer().
 cubic_w_cubic(WMax, KMs, TMs) ->
-    Raw = al_wrap((TMs - KMs)),
+    Raw = acr_quic_wire:fx_sat_sub(TMs, KMs),
     D = acr_quic_wire:imax(-100000, acr_quic_wire:imin(100000, Raw)),
     Delta = case ((D >= -10000) andalso (D =< 10000)) of
         true -> al_wrap(al_div(al_wrap((al_wrap((al_wrap((D * D)) * D)) * 480)), 1000000000));
         false -> al_wrap(al_div(al_wrap((al_wrap((al_wrap(al_div(al_wrap((D * D)), 1000)) * D)) * 480)), 1000000))
     end,
-    acr_quic_wire:imax(2400, al_wrap((WMax + Delta))).
+    acr_quic_wire:imax(2400, acr_quic_wire:fx_sat_add(WMax, Delta)).
 
 %% Fresh RFC 9438 CUBIC congestion state (10-packet initial window = 12000 B, 333 ms initial SRTT).
 % -spec cubic_new_cong() -> acr_quic_wire:qcong().
@@ -197,7 +204,7 @@ cubic_rtt_update(Cc, Sample) ->
                 true -> acr_quic_wire:qcong_with_rtt_samples(acr_quic_wire:qcong_with_curr_rtt_min(Cc2, Cm), N);
                 false ->
                     Thresh = acr_quic_wire:imax(4000000, acr_quic_wire:imin(16000000, al_wrap(al_div(Mr, 8)))),
-                    Spike = (Cm >= al_wrap((Mr + Thresh))),
+                    Spike = (Cm >= acr_quic_wire:fx_sat_add(Mr, Thresh)),
                     Css = acr_quic_wire:qcong_css_rounds(Cc2),
                     Cc3 = acr_quic_wire:qcong_with_rtt_samples(acr_quic_wire:qcong_with_curr_rtt_min(Cc2, 0), 0),
                     case (al_truthy(Spike) andalso (Css =:= 0)) of
@@ -216,11 +223,46 @@ cubic_rtt_update(Cc, Sample) ->
             end
     end.
 
+%% Overflow-free floor((acked * 10800) / (17 * cw-safe)) for Reno-friendly W_est increment.
+% local
+% -spec cubic_west_inc(integer(), integer()) -> integer().
+cubic_west_inc(Acked, CwSafe) ->
+    case ((Acked =< 100000000000000) andalso (CwSafe =< 67818912035696880)) of
+        true -> al_wrap(al_div(al_wrap((Acked * 10800)), al_wrap((17 * CwSafe))));
+        false -> al_wrap(al_div(acr_quic_wire:fx_sat_mul_pos(al_wrap(al_div(Acked, 17)), 10800), CwSafe))
+    end.
+
+%% Overflow-free floor((diff * acked) / cw-safe) with diff > 0, acked >= 0, cw-safe >= 1200.
+% local
+% -spec cubic_scale_div(integer(), integer(), integer()) -> integer().
+cubic_scale_div(Diff, Acked, CwSafe) ->
+    case (Acked =< 0) of
+        true -> 0;
+        false -> case (Diff =< al_wrap(al_div(1152921504606846975, Acked))) of
+            true -> al_wrap(al_div(al_wrap((Diff * Acked)), CwSafe));
+            false -> case (Acked >= CwSafe) of
+                true -> acr_quic_wire:fx_sat_add(
+                    acr_quic_wire:fx_sat_mul_pos(al_wrap(al_div(Acked, CwSafe)), Diff),
+                    al_wrap(al_div(acr_quic_wire:fx_sat_mul_pos(al_mod(Acked, CwSafe), (Diff bsr 30)), acr_quic_wire:imax(1, (CwSafe bsr 30))))
+                );
+                false -> al_wrap(al_div(acr_quic_wire:fx_sat_mul_pos((Diff bsr 30), Acked), acr_quic_wire:imax(1, (CwSafe bsr 30))))
+            end
+        end
+    end.
+
+%% Exact overflow-free floor((cw * num) / den) for small positive den (10 or 20) up to 2^60 - 1.
+% local
+% -spec cubic_mul_ratio(integer(), integer(), integer()) -> integer().
+cubic_mul_ratio(Cw, Num, Den) ->
+    C = acr_quic_wire:imax(0, Cw),
+    al_wrap((al_wrap((al_wrap(al_div(C, Den)) * Num)) + al_wrap(al_div(al_wrap((al_mod(C, Den) * Num)), Den)))).
+
 %% CUBIC congestion avoidance step on one acknowledged packet of size acked at timestamp now (ns).
 % local
 % -spec cubic_ca_ack(acr_quic_wire:qcong(), integer(), integer()) -> acr_quic_wire:qcong().
 cubic_ca_ack(Cc, Acked, Now) ->
-    Cw = acr_quic_wire:qcong_cwnd(Cc),
+    Cw = acr_quic_wire:imax(0, acr_quic_wire:qcong_cwnd(Cc)),
+    Ap = acr_quic_wire:imax(0, Acked),
     Ep0 = acr_quic_wire:qcong_epoch_start(Cc),
     Cc1 = case (Ep0 > 0) of
         true -> Cc;
@@ -247,31 +289,48 @@ cubic_ca_ack(Cc, Acked, Now) ->
     end,
     TMs = acr_quic_wire:imax(
         0,
-        al_wrap(al_div(al_wrap((Now - acr_quic_wire:qcong_epoch_start(Cc1))), 1000000))
+        al_wrap(al_div(acr_quic_wire:fx_sat_sub(Now, acr_quic_wire:qcong_epoch_start(Cc1)), 1000000))
     ),
-    RttMs = acr_quic_wire:imax(1, al_wrap(al_div(acr_quic_wire:qcong_srtt(Cc1), 1000000))),
+    RttMs = acr_quic_wire:imax(
+        1,
+        al_wrap(al_div(acr_quic_wire:imax(0, acr_quic_wire:qcong_srtt(Cc1)), 1000000))
+    ),
     Wt = cubic_w_cubic(
         acr_quic_wire:qcong_origin_point(Cc1),
         acr_quic_wire:qcong_k_ms(Cc1),
-        al_wrap((TMs + RttMs))
+        acr_quic_wire:fx_sat_add(TMs, RttMs)
     ),
     CwSafe = acr_quic_wire:imax(1200, Cw),
-    West = al_wrap((acr_quic_wire:qcong_w_est(Cc1) + acr_quic_wire:imax(
-    1,
-    al_wrap(al_div(al_wrap((al_wrap((Acked * 1200)) * 9)), al_wrap((17 * CwSafe))))
-))),
-    Target = acr_quic_wire:imin(al_wrap(al_div(al_wrap((Cw * 3)), 2)), acr_quic_wire:imax(Wt, West)),
+    West = acr_quic_wire:fx_sat_add(
+        acr_quic_wire:qcong_w_est(Cc1),
+        acr_quic_wire:imax(1, cubic_west_inc(Ap, CwSafe))
+    ),
+    Cap15 = acr_quic_wire:fx_sat_add(Cw, al_wrap(al_div(Cw, 2))),
+    Target = acr_quic_wire:imin(Cap15, acr_quic_wire:imax(Wt, West)),
     Inc = case (Target > Cw) of
-        true -> acr_quic_wire:imax(1, al_wrap(al_div(al_wrap((al_wrap((Target - Cw)) * Acked)), CwSafe)));
-        false -> acr_quic_wire:imax(1, al_wrap(al_div(al_wrap((Acked * 1200)), al_wrap((100 * CwSafe)))))
+        true -> acr_quic_wire:imax(1, cubic_scale_div(al_wrap((Target - Cw)), Ap, CwSafe));
+        false ->
+            acr_quic_wire:imax(
+                1,
+                case (Ap =< al_wrap(al_div(1152921504606846975, 12))) of
+                    true -> al_wrap(al_div(al_wrap((Ap * 12)), CwSafe));
+                    false -> acr_quic_wire:fx_sat_mul_pos(12, al_wrap(al_div(Ap, CwSafe)))
+                end
+            )
     end,
-    acr_quic_wire:qcong_with_w_est(acr_quic_wire:qcong_with_cwnd(Cc1, al_wrap((Cw + Inc))), West).
+    acr_quic_wire:qcong_with_w_est(
+        acr_quic_wire:qcong_with_cwnd(Cc1, acr_quic_wire:fx_sat_add(Cw, Inc)),
+        West
+    ).
 
 %% RFC 9438 CUBIC window growth for one acknowledged packet at timestamp now (ns).
 % -spec cubic_on_ack(acr_quic_wire:qcong(), acr_quic_wire:qsent(F), integer()) -> acr_quic_wire:qcong().
 cubic_on_ack(Cc, P, Now) ->
-    Sz = acr_quic_wire:qsent_size(P),
-    Bif = acr_quic_wire:qcong_with_bif(Cc, acr_quic_wire:imax(0, al_wrap((acr_quic_wire:qcong_bif(Cc) - Sz)))),
+    Sz = acr_quic_wire:imax(0, acr_quic_wire:qsent_size(P)),
+    Bif = acr_quic_wire:qcong_with_bif(
+        Cc,
+        acr_quic_wire:imax(0, acr_quic_wire:fx_sat_sub(acr_quic_wire:qcong_bif(Cc), Sz))
+    ),
     case (acr_quic_wire:qsent_time(P) =< acr_quic_wire:qcong_recovery(Cc)) of
         true -> Bif;
         false -> case (acr_quic_wire:qcong_cwnd(Cc) < acr_quic_wire:qcong_ssthresh(Cc)) of
@@ -279,7 +338,10 @@ cubic_on_ack(Cc, P, Now) ->
                 true -> acr_quic_wire:imax(1, (Sz bsr 2));
                 false -> Sz
             end,
-            acr_quic_wire:qcong_with_cwnd(Bif, al_wrap((acr_quic_wire:qcong_cwnd(Cc) + Grow)));
+            acr_quic_wire:qcong_with_cwnd(
+                Bif,
+                acr_quic_wire:fx_sat_add(acr_quic_wire:imax(0, acr_quic_wire:qcong_cwnd(Cc)), Grow)
+            );
             false -> cubic_ca_ack(Bif, Sz, Now)
         end
     end.
@@ -290,13 +352,13 @@ cubic_on_loss(Cc, SentTime, Now) ->
     case (SentTime =< acr_quic_wire:qcong_recovery(Cc)) of
         true -> Cc;
         false ->
-            Cw = acr_quic_wire:qcong_cwnd(Cc),
+            Cw = acr_quic_wire:imax(0, acr_quic_wire:qcong_cwnd(Cc)),
             Wlast = acr_quic_wire:qcong_w_last_max(Cc),
             Wmax = case (Cw < Wlast) of
-                true -> al_wrap(al_div(al_wrap((Cw * 85)), 100));
+                true -> cubic_mul_ratio(Cw, 17, 20);
                 false -> Cw
             end,
-            Ncw = acr_quic_wire:imax(2400, al_wrap(al_div(al_wrap((Cw * 7)), 10))),
+            Ncw = acr_quic_wire:imax(2400, cubic_mul_ratio(Cw, 7, 10)),
             acr_quic_wire:qcong_with_css_rounds(
                 acr_quic_wire:qcong_with_epoch_start(
                     acr_quic_wire:qcong_with_w_last_max(
@@ -321,8 +383,14 @@ cubic_burst_cap(Cc) ->
     case (acr_quic_wire:qcong_probes(Cc) > 0) of
         true -> 2;
         false ->
-            Avail = acr_quic_wire:imax(0, al_wrap((acr_quic_wire:qcong_cwnd(Cc) - acr_quic_wire:qcong_bif(Cc)))),
-            acr_quic_wire:imax(1, acr_quic_wire:imin(32, al_wrap(al_div(al_wrap((Avail + 1199)), 1200))))
+            Avail = acr_quic_wire:imax(
+                0,
+                acr_quic_wire:fx_sat_sub(acr_quic_wire:qcong_cwnd(Cc), acr_quic_wire:qcong_bif(Cc))
+            ),
+            case (Avail >= 38400) of
+                true -> 32;
+                false -> acr_quic_wire:imax(1, al_wrap(al_div(al_wrap((Avail + 1199)), 1200)))
+            end
     end.
 
 make_qpeercid(Seq, Cid, Tok) -> #qpeercid{seq = Seq, cid = Cid, tok = Tok}.
@@ -596,6 +664,13 @@ al_div(A, B) when is_integer(A), is_integer(B), B =/= 0 ->
     end;
 al_div(A, B) when is_float(A), is_float(B) ->
     A / B.
+
+al_mod(A, B) when is_integer(A), is_integer(B), B =/= 0 ->
+    M = A rem B,
+    case (M =/= 0) andalso ((M < 0) =/= (B < 0)) of
+        true -> M + B;
+        false -> M
+    end.
 
 al_wrap(X) when is_integer(X) ->
     ((X + (1 bsl 60)) band ((1 bsl 61) - 1)) - (1 bsl 60).

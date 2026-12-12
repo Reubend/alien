@@ -2740,13 +2740,14 @@ h3budget_with_charged(Rec, Val) -> Rec#h3budget{charged = Val}.
 budget_step(B, R, N) ->
     Charged = h3budget_charged(B),
     Held = h3budget_held(B),
+    Cap = h3budget_cap(B),
     Have = al_map_get_or(Charged, R, 0),
     D = case (N > 0) of
-        true -> case (al_wrap((Held + N)) =< h3budget_cap(B)) of
+        true -> case ((Held =< Cap) andalso (N =< al_wrap((Cap - Held)))) of
             true -> N;
             false -> 0
         end;
-        false -> case (Have < al_wrap((0 - N))) of
+        false -> case (N < al_wrap((0 - Have))) of
             true -> al_wrap((0 - Have));
             false -> N
         end
@@ -2756,7 +2757,7 @@ budget_step(B, R, N) ->
     true -> 1;
     false -> 0
 end, make_h3budget(
-    h3budget_cap(B),
+    Cap,
     al_wrap((Held + D)),
     case (Left > 0) of
         true -> al_put(Charged, R, Left);
@@ -3029,7 +3030,10 @@ end);
         );
         {h3stop, Reply_4, Rtag_4} -> Goaway = case (MaxBidi < 0) of
             true -> 0;
-            false -> al_wrap((MaxBidi + 4))
+            false -> case (MaxBidi > al_wrap((acr_quic_wire:vlq_ceiling() - 4))) of
+                true -> acr_quic_wire:vlq_ceiling();
+                false -> al_wrap((MaxBidi + 4))
+            end
         end,
         stop_idle_workers(Idle),
         acr_quic:quic_stream_send(C, CtlSid, h3_encode_frame({h3goaway, Goaway}), nil),
@@ -3038,7 +3042,10 @@ end);
         stopped;
         {h3stopdeadline, Reply_5, Rtag_5, DlNs} -> Goaway_1 = case (MaxBidi < 0) of
             true -> 0;
-            false -> al_wrap((MaxBidi + 4))
+            false -> case (MaxBidi > al_wrap((acr_quic_wire:vlq_ceiling() - 4))) of
+                true -> acr_quic_wire:vlq_ceiling();
+                false -> al_wrap((MaxBidi + 4))
+            end
         end,
         Rem = al_wrap((DlNs - acr_net:acr_monotonic_ns())),
         Span = case (Rem =< 0) of

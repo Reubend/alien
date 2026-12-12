@@ -493,11 +493,13 @@ function acr_h2_hpack__hpackIntContLoop(rem, acc) {
 /** Encode non-negative integer val using RFC 7541 N-bit prefix coding ORed with prefix-bits. */
 /** @param {bigint} val @param {bigint} prefixBits @param {bigint} n @returns {string} */
 function acr_h2_hpack__acrH2HpackIntEncode(val, prefixBits, n) {
-  const maxP = al_wrap((al_wrap((1n << (n & 63n))) - 1n));
-  if ((val < maxP)) {
-    return bytesByte((prefixBits | val));
+  const v = ((val < 0n) ? 0n : val);
+  const nb = ((n < 1n) ? 1n : ((n > 8n) ? 8n : n));
+  const maxP = al_wrap((al_wrap((1n << (nb & 63n))) - 1n));
+  if ((v < maxP)) {
+    return bytesByte((prefixBits | v));
   } else {
-    return acr_h2_hpack__hpackIntContLoop(al_wrap((val - maxP)), [bytesByte((prefixBits | maxP))]);
+    return acr_h2_hpack__hpackIntContLoop(al_wrap((v - maxP)), [bytesByte((prefixBits | maxP))]);
   }
 }
 
@@ -1057,14 +1059,15 @@ function acr_h2_hpack__hpackEntrySize(name, val) {
   return al_wrap((al_wrap((al_len(name) + al_len(val))) + 32n));
 }
 
-/** Construct a fresh HPACK context with the given initial and protocol max dynamic table size. */
+/** Construct a fresh HPACK context with the given initial and protocol max dynamic table size (clamped >= 0). */
 /** @param {bigint} maxTableSize @returns {AcrH2Hpack__HpackCtx} */
 function acr_h2_hpack__acrH2HpackNew(maxTableSize) {
+  const msz = ((maxTableSize < 0n) ? 0n : maxTableSize);
   return acr_h2_hpack__makeHpackctx(
     null,
     0n,
-    maxTableSize,
-    maxTableSize,
+    msz,
+    msz,
     acr_h2_hpack__buildHuffTable(),
     -1n,
     acr_h2_hpack__hpackIndexNames(61n, new Map())
@@ -1114,20 +1117,21 @@ function acr_h2_hpack__acrH2HpackSetMaxSize(ctx, newMax) {
 }
 
 /**
- * Apply a peer SETTINGS_HEADER_TABLE_SIZE to an encoder context; a shrink evicts entries and
+ * Apply a peer SETTINGS_HEADER_TABLE_SIZE to an encoder context (clamped >= 0); a shrink evicts entries and
  * queues the RFC 7541 Section 4.2 dynamic table size update for the next header block.
  */
 /** @param {AcrH2Hpack__HpackCtx} ctx @param {bigint} protoMax @returns {AcrH2Hpack__HpackCtx} */
 function acr_h2_hpack__acrH2HpackSetProtoMax(ctx, protoMax) {
+  const pm = ((protoMax < 0n) ? 0n : protoMax);
   const oldMax = acr_h2_hpack__hpackctxMaxSize(ctx);
-  const effMax = acr_h2_hpack__fxMin(oldMax, protoMax);
+  const effMax = acr_h2_hpack__fxMin(oldMax, pm);
   const ev = acr_h2_hpack__hpackEvict(acr_h2_hpack__hpackctxEntries(ctx), acr_h2_hpack__hpackctxSize(ctx), effMax);
   const pend = ((effMax === oldMax) ? acr_h2_hpack__hpackctxPendingUpd(ctx) : effMax);
   return acr_h2_hpack__makeHpackctx(
     head(ev),
     tail(ev),
     effMax,
-    protoMax,
+    pm,
     acr_h2_hpack__hpackctxHuff(ctx),
     pend,
     acr_h2_hpack__hpackctxStaticNames(ctx)

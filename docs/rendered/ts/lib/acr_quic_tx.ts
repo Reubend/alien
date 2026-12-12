@@ -1154,7 +1154,9 @@ export namespace acr_quic_tx {
 
   /** Pull up to max-b bytes from reversed ready queue rq (total length rlen), preserving chunk order. */
   export function pullRxChunks(rq: readonly string[], rlen: bigint, finAll: boolean, maxB: bigint): RxPull {
-    if ((rlen <= maxB)) {
+    if ((rq === null)) {
+      return makeRxpull("", null, 0n, finAll);
+    } else if ((rlen <= maxB)) {
       const data = ((tail(rq) === null) ? head(rq) : bytesConcat(reverse(rq)));
       return makeRxpull(data, null, 0n, finAll);
     } else {
@@ -1335,9 +1337,9 @@ export namespace acr_quic_tx {
     }
   }
 
-  /** Split s into <= csz byte slices (zero-copy single-element list when (len s) <= csz). */
+  /** Split s into <= csz byte slices (zero-copy single-element list when csz <= 0 or (len s) <= csz). */
   export function splitSendChunks(s: string, csz: bigint): readonly string[] {
-    if ((al_len(s) <= csz)) {
+    if (((csz <= 0n) || (al_len(s) <= csz))) {
       return [s];
     } else {
       return splitChunksLoop(s, 0n, al_len(s), csz, null);
@@ -1349,7 +1351,13 @@ export namespace acr_quic_tx {
     if (((ls < 0n) || (!al_truthy(hasTx)))) {
       return -1n;
     } else {
-      return al_wrap((ls + al_wrap((w.ptoPeriod(cc, i) * al_wrap((1n << (w.imin(10n, w.qcongPtoCount(cc)) & 63n)))))));
+      return w.fxSatAdd(
+        ls,
+        w.fxSatMulPos(
+          w.ptoPeriod(cc, i),
+          al_wrap((1n << (w.imin(10n, w.imax(0n, w.qcongPtoCount(cc))) & 63n)))
+        )
+      );
     }
   }
 
@@ -1467,8 +1475,8 @@ export namespace acr_quic_tx {
       return w.dlMin(
         w.dlMin(calls, crd),
         w.dlMin(
-          ((al_truthy(client) || (!(state === 0n))) ? -1n : al_wrap((born + hsTmo))),
-          w.dlMin(al_wrap((lastRx + idleTimeoutNs(idleMs))), w.dlMin(pto, w.dlMin(l0, w.dlMin(l1, l2))))
+          ((al_truthy(client) || (!(state === 0n))) ? -1n : w.fxSatAdd(born, w.imax(0n, hsTmo))),
+          w.dlMin(w.fxSatAdd(lastRx, idleTimeoutNs(idleMs)), w.dlMin(pto, w.dlMin(l0, w.dlMin(l1, l2))))
         )
       );
     }

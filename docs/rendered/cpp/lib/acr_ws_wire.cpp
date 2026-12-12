@@ -880,19 +880,30 @@ namespace acr_ws_wire {
 /// RFC 6455 XOR masking/unmasking of the n bytes data[base..base+n) with a 4-byte key, as a wire-order chunk
 /// list (masking is relative to the payload start, so base only selects where the payload lies).
 [[nodiscard]] std::vector<std::string> ws_xor_mask_chunks(std::string data, int64_t base, int64_t n, int64_t mask_u32) {
-  const auto aligned = (n & int64_t{-8});
-  return xor_mask_words(
-    data,
-    base,
-    aligned,
-    mask_u32,
-    xor_mask_tail(data, base, n, aligned, mask_u32, {})
-  );
+  const auto dlen = al_len(data);
+  if ((n <= int64_t{0}) || (base < int64_t{0}) || (base > dlen) || (n > al_fx_sub(dlen, base))) {
+    return {};
+  } else {
+    const auto aligned = (n & int64_t{-8});
+    return xor_mask_words(
+      data,
+      base,
+      aligned,
+      mask_u32,
+      xor_mask_tail(data, base, n, aligned, mask_u32, {})
+    );
+  }
 }
 
 /// Unmask the payload directly from its enclosing buffer, with the key at mask-off.
 [[nodiscard]] std::string ws_unmask(std::string buf, int64_t base, int64_t n, int64_t mask_off) {
-  if (n == int64_t{0}) {
+  const auto blen = al_len(buf);
+  if ((n <= int64_t{0}) ||
+    (base < int64_t{0}) ||
+    (base > blen) ||
+    (n > al_fx_sub(blen, base)) ||
+    (mask_off < int64_t{0}) ||
+    (mask_off > al_fx_sub(blen, int64_t{4}))) {
     return "";
   } else {
     return al_bytes_concat(ws_xor_mask_chunks(buf, base, n, al_bytes_u32_at(buf, mask_off)));
@@ -917,7 +928,16 @@ namespace acr_ws_wire {
   const auto b0 = ((fin ? int64_t{128} : int64_t{0}) | (opcode & int64_t{15}));
   const auto plen = al_len(payload);
   if (masked_p) {
-    return al_bytes_concat(al_cons(al_bytes_byte(b0), al_cons(ws_len_hdr(plen, int64_t{128}), al_cons(mask4, ws_xor_mask_chunks(payload, int64_t{0}, plen, al_bytes_u32_at(mask4, int64_t{0}))))));
+    const auto m4 = [&]() -> AlVal {
+      if (al_len(mask4) == int64_t{4}) {
+        return mask4;
+      } else if (al_len(mask4) > int64_t{4}) {
+        return al_sub(mask4, int64_t{0}, int64_t{4});
+      } else {
+        return al_bytes_u32(int64_t{0});
+      }
+    }();
+    return al_bytes_concat(al_cons(al_bytes_byte(b0), al_cons(ws_len_hdr(plen, int64_t{128}), al_cons(m4, ws_xor_mask_chunks(payload, int64_t{0}, plen, al_bytes_u32_at(m4, int64_t{0}))))));
   } else {
     return al_cat(al_bytes_byte(b0), ws_len_hdr(plen, int64_t{0}), payload);
   }

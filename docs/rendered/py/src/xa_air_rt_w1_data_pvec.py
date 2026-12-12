@@ -6464,9 +6464,38 @@ def xa_air_rt_w1d_pvec_part_18():
                     sym("if"),
                     [sym(">"), sym("n"), 0],
                     [
-                        sym("progn"),
+                        sym("let*"),
+                        [
+                            [sym("w64"), sym("i64"), [sym("*"), [sym("zext"), sym("i64"), sym("bv")], 72340172838076673]],
+                            [sym("dp"), sym("ptr"), [sym("i64->ptr"), [sym("+"), sym("p"), 16]]],
+                            [sym("nw"), sym("i64"), [sym("shr"), sym("n"), 3]],
+                            [sym("rem"), sym("i64"), [sym("and"), sym("n"), 7]]
+                        ],
                         [sym("store"), sym("i64"), sym("pp"), [sym("-"), sym("totb"), 8], 0],
-                        [sym("memset"), [sym("i64->ptr"), [sym("+"), sym("p"), 16]], sym("bv"), sym("n")]
+                        [
+                            sym("if"),
+                            [sym("!="), sym("rem"), 0],
+                            [
+                                sym("store"),
+                                sym("i64"),
+                                sym("dp"),
+                                [sym("shl"), sym("nw"), 3],
+                                [sym("and"), sym("w64"), [sym("-"), [sym("shl"), 1, [sym("shl"), sym("rem"), 3]], 1]]
+                            ]
+                        ],
+                        [
+                            sym("if"),
+                            [sym(">="), sym("nw"), 24],
+                            [
+                                sym("tailcall"),
+                                "rt_w1x_fill64",
+                                sym("dp"),
+                                sym("nw"),
+                                sym("w64"),
+                                [sym("i64->val"), [sym("or"), sym("p"), 5]]
+                            ]
+                        ],
+                        [sym("memset"), sym("dp"), sym("bv"), sym("n")]
                     ]
                 ],
                 [sym("ret"), [sym("i64->val"), [sym("or"), sym("p"), 5]]]

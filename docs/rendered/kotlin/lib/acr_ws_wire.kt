@@ -452,13 +452,24 @@ object AcrWsWire {
     // RFC 6455 XOR masking/unmasking of the n bytes data[base..base+n) with a 4-byte key, as a wire-order chunk
     // list (masking is relative to the payload start, so base only selects where the payload lies).
     fun wsXorMaskChunks(data: String, base: Long, n: Long, maskU32: Long): List<String> {
-        val aligned = n and -8L
-        return xorMaskWords(data, base, aligned, maskU32, xorMaskTail(data, base, n, aligned, maskU32, null))
+        val dlen = data.length
+        if (n <= 0L || base < 0L || base > dlen || n > (dlen - base)) {
+            return null
+        } else {
+            val aligned = n and -8L
+            return xorMaskWords(data, base, aligned, maskU32, xorMaskTail(data, base, n, aligned, maskU32, null))
+        }
     }
 
     // Unmask the payload directly from its enclosing buffer, with the key at mask-off.
     fun wsUnmask(buf: String, base: Long, n: Long, maskOff: Long): String {
-        if (n == 0L) {
+        val blen = buf.length
+        if (n <= 0L ||
+            base < 0L ||
+            base > blen ||
+            n > (blen - base) ||
+            maskOff < 0L ||
+            maskOff > (blen - 4L)) {
             return ""
         } else {
             return bytesConcat(wsXorMaskChunks(buf, base, n, bytesU32At(buf, maskOff)))
@@ -486,7 +497,20 @@ object AcrWsWire {
         val b0 = (if (fin) 128L else 0L) or (opcode and 15L)
         val plen = payload.length
         if (maskedP) {
-            return bytesConcat(Pair(bytesByte(b0), Pair(wsLenHdr(plen, 128L), Pair(mask4, wsXorMaskChunks(payload, 0L, plen, bytesU32At(mask4, 0L))))))
+            val m4 = run {
+                when {
+                    mask4.length == 4L -> {
+                        mask4
+                    }
+                    mask4.length > 4L -> {
+                        sub(mask4, 0L, 4L)
+                    }
+                    else -> {
+                        bytesU32(0L)
+                    }
+                }
+            }
+            return bytesConcat(Pair(bytesByte(b0), Pair(wsLenHdr(plen, 128L), Pair(m4, wsXorMaskChunks(payload, 0L, plen, bytesU32At(m4, 0L))))))
         } else {
             return bytesByte(b0) + wsLenHdr(plen, 0L) + payload
         }

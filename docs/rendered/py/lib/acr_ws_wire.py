@@ -433,12 +433,22 @@ def acr_ws_wire__xor_mask_words(data: str, base: int, end: int, mask_u32: int, a
 # RFC 6455 XOR masking/unmasking of the n bytes data[base..base+n) with a 4-byte key, as a wire-order chunk
 # list (masking is relative to the payload start, so base only selects where the payload lies).
 def acr_ws_wire__ws_xor_mask_chunks(data: str, base: int, n: int, mask_u32: int) -> list[str]:
-    aligned = (n & -8)
-    return acr_ws_wire__xor_mask_words(data, base, aligned, mask_u32, acr_ws_wire__xor_mask_tail(data, base, n, aligned, mask_u32, None))
+    dlen = al_len(data)
+    if ((n <= 0) or (base < 0) or (base > dlen) or (n > al_wrap((dlen - base)))):
+        return None
+    else:
+        aligned = (n & -8)
+        return acr_ws_wire__xor_mask_words(data, base, aligned, mask_u32, acr_ws_wire__xor_mask_tail(data, base, n, aligned, mask_u32, None))
 
 # Unmask the payload directly from its enclosing buffer, with the key at mask-off.
 def acr_ws_wire__ws_unmask(buf: str, base: int, n: int, mask_off: int) -> str:
-    if al_num_eq(n, 0):
+    blen = al_len(buf)
+    if ((n <= 0) or
+        (base < 0) or
+        (base > blen) or
+        (n > al_wrap((blen - base))) or
+        (mask_off < 0) or
+        (mask_off > al_wrap((blen - 4)))):
         return ""
     else:
         return bytes_concat(acr_ws_wire__ws_xor_mask_chunks(buf, base, n, bytes_u32_at(buf, mask_off)))
@@ -459,12 +469,13 @@ def acr_ws_wire__encode_ws_frame(opcode: int, fin: bool, masked_p: bool, mask4: 
     b0 = ((128 if al_truthy(fin) else 0) | (opcode & 15))
     plen = al_len(payload)
     if al_truthy(masked_p):
+        m4 = (mask4 if al_num_eq(al_len(mask4), 4) else (al_sub(mask4, 0, 4) if (al_len(mask4) > 4) else bytes_u32(0)))
         return bytes_concat(
             cons(
                 bytes_byte(b0),
                 cons(
                     acr_ws_wire__ws_len_hdr(plen, 128),
-                    cons(mask4, acr_ws_wire__ws_xor_mask_chunks(payload, 0, plen, bytes_u32_at(mask4, 0)))
+                    cons(m4, acr_ws_wire__ws_xor_mask_chunks(payload, 0, plen, bytes_u32_at(m4, 0)))
                 )
             )
         )

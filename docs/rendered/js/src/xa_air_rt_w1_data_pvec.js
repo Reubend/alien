@@ -6570,9 +6570,38 @@ function xaAirRtW1dPvecPart18() {
           sym("if"),
           [sym(">"), sym("n"), 0n],
           [
-            sym("progn"),
+            sym("let*"),
+            [
+              [sym("w64"), sym("i64"), [sym("*"), [sym("zext"), sym("i64"), sym("bv")], 72340172838076673n]],
+              [sym("dp"), sym("ptr"), [sym("i64->ptr"), [sym("+"), sym("p"), 16n]]],
+              [sym("nw"), sym("i64"), [sym("shr"), sym("n"), 3n]],
+              [sym("rem"), sym("i64"), [sym("and"), sym("n"), 7n]]
+            ],
             [sym("store"), sym("i64"), sym("pp"), [sym("-"), sym("totb"), 8n], 0n],
-            [sym("memset"), [sym("i64->ptr"), [sym("+"), sym("p"), 16n]], sym("bv"), sym("n")]
+            [
+              sym("if"),
+              [sym("!="), sym("rem"), 0n],
+              [
+                sym("store"),
+                sym("i64"),
+                sym("dp"),
+                [sym("shl"), sym("nw"), 3n],
+                [sym("and"), sym("w64"), [sym("-"), [sym("shl"), 1n, [sym("shl"), sym("rem"), 3n]], 1n]]
+              ]
+            ],
+            [
+              sym("if"),
+              [sym(">="), sym("nw"), 24n],
+              [
+                sym("tailcall"),
+                "rt_w1x_fill64",
+                sym("dp"),
+                sym("nw"),
+                sym("w64"),
+                [sym("i64->val"), [sym("or"), sym("p"), 5n]]
+              ]
+            ],
+            [sym("memset"), sym("dp"), sym("bv"), sym("n")]
           ]
         ],
         [sym("ret"), [sym("i64->val"), [sym("or"), sym("p"), 5n]]]

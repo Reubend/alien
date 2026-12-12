@@ -7379,9 +7379,46 @@ fn xa_air_rt_w1d_pvec_part_18() -> Val {
                     sym("if"),
                     vec![sym(">"), sym("n"), 0],
                     vec![
-                        sym("progn"),
+                        sym("let*"),
+                        vec![
+                            vec![
+                                sym("w64"),
+                                sym("i64"),
+                                vec![sym("*"), vec![sym("zext"), sym("i64"), sym("bv")], 72340172838076673]
+                            ],
+                            vec![sym("dp"), sym("ptr"), vec![sym("i64->ptr"), vec![sym("+"), sym("p"), 16]]],
+                            vec![sym("nw"), sym("i64"), vec![sym("shr"), sym("n"), 3]],
+                            vec![sym("rem"), sym("i64"), vec![sym("and"), sym("n"), 7]]
+                        ],
                         vec![sym("store"), sym("i64"), sym("pp"), vec![sym("-"), sym("totb"), 8], 0],
-                        vec![sym("memset"), vec![sym("i64->ptr"), vec![sym("+"), sym("p"), 16]], sym("bv"), sym("n")]
+                        vec![
+                            sym("if"),
+                            vec![sym("!="), sym("rem"), 0],
+                            vec![
+                                sym("store"),
+                                sym("i64"),
+                                sym("dp"),
+                                vec![sym("shl"), sym("nw"), 3],
+                                vec![
+                                    sym("and"),
+                                    sym("w64"),
+                                    vec![sym("-"), vec![sym("shl"), 1, vec![sym("shl"), sym("rem"), 3]], 1]
+                                ]
+                            ]
+                        ],
+                        vec![
+                            sym("if"),
+                            vec![sym(">="), sym("nw"), 24],
+                            vec![
+                                sym("tailcall"),
+                                "rt_w1x_fill64",
+                                sym("dp"),
+                                sym("nw"),
+                                sym("w64"),
+                                vec![sym("i64->val"), vec![sym("or"), sym("p"), 5]]
+                            ]
+                        ],
+                        vec![sym("memset"), sym("dp"), sym("bv"), sym("n")]
                     ]
                 ],
                 vec![sym("ret"), vec![sym("i64->val"), vec![sym("or"), sym("p"), 5]]]
