@@ -957,6 +957,13 @@
       (emit-unmatched-left (cdr us) r-ncols
                            (cons (concat-rows-loop (null-row-loop r-ncols (pvec-empty)) 0 r-ncols (car us)) acc))))
 
+  ;; Verify every row in rows has valid column index c (when c >= 0).
+  (def- rows-col-ok-p ((rows (list (pvec s/DwVal))) (c i64)) -> bool
+    (cond
+      ((null rows) t)
+      ((and (fx>= c 0) (fx< c (pvec-len (car rows)))) (rows-col-ok-p (cdr rows) c))
+      (t nil)))
+
   ;; Execute complete ASOF JOIN (pass tol = -1 for no tolerance; tol < -1 rejected fail-closed!).
   ;; Pass has-tol = t to validate tol >= 0 strictly (rejecting negative tolerance with DwErrInvalidArg).
   (def dw-exec-asof-join-rows ((is-left bool) (lrows (list (pvec s/DwVal))) (rrows (list (pvec s/DwVal)))
@@ -964,21 +971,32 @@
                                (lts i64) (rts i64) (op p/DwAsofOp)
                                (has-tol bool) (tol i64) (avail-c i64) (cut-c i64) (tie p/DwAsofTie))
                                -> (res/Result (list (pvec s/DwVal)) s/DwErr)
-    (cond
-      ((and has-tol (fx< tol 0))
-       (res/Err (s/DwErrInvalidArg "ASOF tolerance must be >= 0")))
-      ((not (eq (fx>= avail-c 0) (fx>= cut-c 0)))
-       (res/Err (s/DwErrInvalidArg "ASOF avail_col and cutoff_col must both be provided or both omitted (-1)")))
-      (t
-       (let* ((eff-tol (if has-tol tol -1))
-              (has-avail (and (fx>= avail-c 0) (fx>= cut-c 0)))
-              (rmap (group-right-asof rrows req rts avail-c 0 (make-map)))
-              (lpr (group-left-asof lrows leq lts cut-c 0 (make-map) nil))
-              (lmap (car lpr))
-              (unmatch (cdr lpr))
-              (matched (asof-groups-loop (map-keys lmap) lmap rmap is-left op eff-tol tie r-ncols has-avail nil))
-              (all-out (if is-left (emit-unmatched-left unmatch r-ncols matched) matched)))
-         (res/Ok (reverse all-out))))))
+    (let ((nleq (pvec-len leq))
+          (nreq (pvec-len req)))
+      (cond
+        ((and has-tol (fx< tol 0))
+         (res/Err (s/DwErrInvalidArg "ASOF tolerance must be >= 0")))
+        ((fx< r-ncols 0)
+         (res/Err (s/DwErrInvalidArg "ASOF right column count must be >= 0")))
+        ((not (fx= nleq nreq))
+         (res/Err (s/DwErrInvalidArg "ASOF equi-join key column count mismatch")))
+        ((not (eq (fx>= avail-c 0) (fx>= cut-c 0)))
+         (res/Err (s/DwErrInvalidArg "ASOF avail_col and cutoff_col must both be provided or both omitted (-1)")))
+        ((or (not (rows-keys-ok-p lrows leq nleq)) (not (rows-keys-ok-p rrows req nreq))
+             (not (rows-col-ok-p lrows lts)) (not (rows-col-ok-p rrows rts))
+             (and (fx>= cut-c 0) (not (rows-col-ok-p lrows cut-c)))
+             (and (fx>= avail-c 0) (not (rows-col-ok-p rrows avail-c))))
+         (res/Err (s/DwErrInvalidArg "ASOF join column index out of bounds")))
+        (t
+         (let* ((eff-tol (if has-tol tol -1))
+                (has-avail (and (fx>= avail-c 0) (fx>= cut-c 0)))
+                (rmap (group-right-asof rrows req rts avail-c 0 (make-map)))
+                (lpr (group-left-asof lrows leq lts cut-c 0 (make-map) nil))
+                (lmap (car lpr))
+                (unmatch (cdr lpr))
+                (matched (asof-groups-loop (map-keys lmap) lmap rmap is-left op eff-tol tie r-ncols has-avail nil))
+                (all-out (if is-left (emit-unmatched-left unmatch r-ncols matched) matched)))
+           (res/Ok (reverse all-out)))))))
 
   ;; ---------------------------------------------------------------------------
   ;; 4. Fast Columnar Q6 ASOF JOIN + [N, 4] f32 Feature Extraction (O(N+M) Packed!)

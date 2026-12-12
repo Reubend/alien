@@ -1934,7 +1934,7 @@
          (let* ((empty-sc (s/make-dwschema "" (pvec-empty) (pvec-empty) 0))
                 (tbl (map-get-or tables tn (c/dw-table-from-stripes empty-sc (pvec-empty)))))
            (limit-scan-stripes (c/dwtable-schema tbl) (c/dwtable-stripes tbl) pred proj 0
-                               (pvec-len (c/dwtable-stripes tbl)) off lim nil))))
+                               (pvec-len (c/dwtable-stripes tbl)) (if (fx< off 0) 0 off) lim nil))))
       ((p/PlanProject inp es _)
        (match (dw-vec-eval-plan cfg tables inp)
          ((res/Err e) (res/Err e))

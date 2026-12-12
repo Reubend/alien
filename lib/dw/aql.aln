@@ -318,25 +318,37 @@
   (def- list-nth ((xs (list AqlSexp)) (k i64)) -> (? AqlSexp)
     (cond ((null xs) nil) ((fx= k 0) (car xs)) (t (list-nth (cdr xs) (fx- k 1)))))
 
-  (def- bind-case-whens ((env ColEnv) (xs (list AqlSexp))) -> (res/Result p/DwExpr s/DwErr)
-    (if (null xs) (res/Ok (aql-lit-null))
+  ;; Fold reversed (pred . then-expr) CASE branches onto else-expr in O(1) stack.
+  (def- fold-case-rev ((bs (list (pair p/DwPred p/DwExpr))) (acc p/DwExpr)) -> p/DwExpr
+    (if (null bs) acc (fold-case-rev (cdr bs) (p/ExprCase (car (car bs)) (cdr (car bs)) acc))))
+
+  ;; Tail-recursive binder for multi-branch (case (when p e) ... (else e)) forms (O(1) Wasm32 stack).
+  (def- bind-case-whens-lp ((env ColEnv) (xs (list AqlSexp)) (acc (list (pair p/DwPred p/DwExpr))))
+                           -> (res/Result p/DwExpr s/DwErr)
+    (if (null xs) (res/Ok (fold-case-rev acc (aql-lit-null)))
       (match (car xs)
         ((SList ws)
          (let ((kw (string-downcase (let ((t0 (if (null ws) nil (atom-text (car ws))))) (if (null t0) "" t0)))))
            (cond
-             ((and (equal kw "else") (fx= (len ws) 2)) (bind-expr env (car (cdr ws))))
+             ((and (equal kw "else") (fx= (len ws) 2))
+              (if (not (null (cdr xs)))
+                (res/Err (s/DwErrCorrupt "case else branch must be last"))
+                (match (bind-expr env (car (cdr ws)))
+                  ((res/Err e) (res/Err e))
+                  ((res/Ok ee) (res/Ok (fold-case-rev acc ee))))))
              ((and (equal kw "when") (fx= (len ws) 3))
               (match (bind-pred env (car (cdr ws)))
                 ((res/Err e) (res/Err e))
                 ((res/Ok pr)
                  (match (bind-expr env (car (cdr (cdr ws))))
                    ((res/Err e) (res/Err e))
-                   ((res/Ok te)
-                    (match (bind-case-whens env (cdr xs))
-                      ((res/Err e) (res/Err e))
-                      ((res/Ok ee) (res/Ok (p/ExprCase pr te ee)))))))))
+                   ((res/Ok te) (bind-case-whens-lp env (cdr xs) (cons (cons pr te) acc)))))))
              (t (res/Err (s/DwErrCorrupt "case branch expects (when pred expr) or (else expr)"))))))
         (_ (res/Err (s/DwErrCorrupt "case branch must be list"))))))
+
+  ;; Bind multi-branch CASE expression list into nested ExprCase without linear call-stack growth.
+  (def- bind-case-whens ((env ColEnv) (xs (list AqlSexp))) -> (res/Result p/DwExpr s/DwErr)
+    (bind-case-whens-lp env xs nil))
 
   (def- bind-expr ((env ColEnv) (sx AqlSexp)) -> (res/Result p/DwExpr s/DwErr)
     (match sx
@@ -412,12 +424,20 @@
         ((res/Err e) (res/Err e))
         ((res/Ok e1) (bind-fn-args env op (cdr args) (pvec-push acc e1))))))
 
+  ;; Bind literal values for IN / NOT IN lists, including NULL, TRUE, and FALSE for full 3VL semantics.
   (def- bind-in-vals ((xs (list AqlSexp)) (acc (pvec s/DwVal))) -> (res/Result (pvec s/DwVal) s/DwErr)
     (if (null xs) (res/Ok acc)
       (match (car xs)
         ((SInt v) (bind-in-vals (cdr xs) (pvec-push acc (s/DwValI64 v))))
         ((SFlt v) (bind-in-vals (cdr xs) (pvec-push acc (s/DwValF64 v))))
         ((SStr v) (bind-in-vals (cdr xs) (pvec-push acc (s/DwValStr v))))
+        ((SAtom nm)
+         (let ((lo (string-downcase nm)))
+           (cond
+             ((equal lo "null") (bind-in-vals (cdr xs) (pvec-push acc (s/DwValNull))))
+             ((equal lo "true") (bind-in-vals (cdr xs) (pvec-push acc (s/DwValBool t))))
+             ((equal lo "false") (bind-in-vals (cdr xs) (pvec-push acc (s/DwValBool nil))))
+             (t (res/Err (s/DwErrCorrupt "IN expects literal values"))))))
         (_ (res/Err (s/DwErrCorrupt "IN expects literal values"))))))
 
   ;; Collect flat predicate list into a pvec and build a balanced binary tree preserving left-to-right order (O(log N) depth).
