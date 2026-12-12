@@ -49,9 +49,8 @@
              (if (fx= p end) (fx= code 0)
                (and (fx< code 4294967295) (empty-end s p end 4294967295 code 0)))))))
 
-  ;; Source and boundaries of a validated range payload, plus the decoded output contract. While the history ring is
-  ;; smaller than its window, cap stops output where the ring ends and limit keeps the real output limit.
-  (struct Segment (input str) (end i64) (goal i64) (cap i64) (alone bool) (props m/Props) (stop i64)
+  ;; Source and boundaries of a validated range payload, plus the decoded output contract.
+  (struct Segment (input str) (end i64) (goal i64) (alone bool) (props m/Props) (stop i64)
     (limit i64) (window i64))
 
   ;; Packs lc(3) | lp_mask(4)<<3 | pb_mask(4)<<7 | alone(1)<<11 into one scalar so hot loops never touch Props/Segment.
@@ -63,23 +62,26 @@
   (def- finish-decoded ((dst !strbuf) (end i64)) -> out/Emit
     (out/Decoded (strbuf-to-str dst) end))
 
-  ;; History follows the decoded bytes instead of the declared dictionary. Until the ring reaches the window it has
-  ;; never wrapped (position p sits at index p), so a doubling copy keeps every byte in place.
+  ;; Initial history allocation: bounded by payload ratio so tiny streams claiming a 64 MiB window never over-allocate.
+  (def- first-ring ((win i64) (payload i64)) -> !u8-vec
+    (u8-vec-make (b/min-size win (if (fx< payload 2048) 65536 (b/min-size 16777216 (fx* payload 32)))) 0))
+
+  ;; Initial strbuf capacity: exact n for normal streams (0 resizes), capped for tiny hostile streams.
+  (def- first-strbuf ((limit i64) (payload i64)) -> !strbuf
+    (strbuf-new (b/min-size limit (if (fx< payload 2048) 65536 (b/min-size 16777216 (fx* payload 128))))))
+
+  ;; Grows the circular history ring on demand up to win (prior to reaching win, index p sits at p).
   (def- reserve ((ring !u8-vec) (need i64) (win i64)) -> !u8-vec
     (let ((size (u8-vec-len ring)))
       (if (or (fx<= need size) (fx>= size win)) ring
         (let ((grown (b/min-size win (if (fx> need (fx+ size size)) need (fx+ size size)))))
           (u8-vec-copy (u8-vec-make grown 0) 0 ring 0 size)))))
 
-  ;; First history allocation: the window, capped at 32 bytes per payload byte (at least 64 KiB, at most 16 MiB), so a
-  ;; tiny stream claiming a 64 MiB window cannot force that allocation; reserve grows it as decoded output needs.
-  (def- first-ring ((win i64) (payload i64)) -> !u8-vec
-    (u8-vec-make (b/min-size win (if (fx< payload 2048) 65536 (b/min-size 16777216 (fx* payload 32)))) 0))
-
-  ;; Output cap while the ring still grows (off is output length minus history position): where the ring ends, so the
-  ;; existing per-symbol cap check doubles as the growth trigger and the hot loop stays unchanged.
-  (def- ring-cap ((size i64) (win i64) (limit i64) (off i64)) -> i64
-    (if (fx< size win) (b/min-size limit (fx+ size off)) limit))
+  ;; Single fast-path upper bound covering ring growth threshold, chunk/stream goal, and global output limit.
+  (def- fast-limit ((rlen i64) (win i64) (goal i64) (limit i64) (off i64)) -> i64
+    (let* ((lim (if (and (fx>= goal 0) (fx< goal limit)) goal limit))
+           (rc (if (fx< rlen win) (b/min-size lim (fx+ rlen off)) lim)))
+      rc))
 
   ;; Forward 7-byte word copy inside ring (valid whenever dst - src >= 7 and neither wraps).
   (def- copy-fwd-u56 ((ring !u8-vec) (src i64) (dst i64) (left i64)) -> !u8-vec
@@ -108,6 +110,12 @@
       (let ((v (u8-vec-ref ring from)) (q (fx+ j 1)) (r (fx+ from 1)))
         (copy-match-wrap (if (fx= q size) 0 q) (if (fx= r size) 0 r) (fx- left 1) size (u8-vec-set ring j v)))))
 
+  ;; Doubles an overlapping non-wrapping ring match using AVX2 u8-vec-copy once the initial d-byte seed is placed.
+  (def- copy-overlap-avx ((ring !u8-vec) (base i64) (done i64) (k i64)) -> !u8-vec
+    (if (fx>= done k) ring
+      (let ((chunk (b/min-size done (fx- k done))))
+        (copy-overlap-avx (u8-vec-copy ring (fx+ base done) ring base chunk) base (fx+ done chunk) k))))
+
   ;; Mirrors a validated match into the circular history ring, using SIMD/word fast paths when non-wrapping.
   (def- copy-match-ring ((rpos i64) (k i64) (d i64) (size i64) (ring !u8-vec)) -> !u8-vec
     (let* ((f0 (fx- rpos d)) (from (if (fx< f0 0) (fx+ f0 size) f0)))
@@ -116,12 +124,30 @@
          (copy-match-wrap rpos from k size ring))
         ((fx< from rpos)
          (cond ((and (fx>= d k) (fx>= k 16)) (u8-vec-copy ring rpos ring from k))
+               ((and (fx< d k) (fx>= d 32) (fx>= k 96))
+                (copy-overlap-avx (u8-vec-copy ring rpos ring from d) rpos d k))
                ((fx>= d 7) (copy-fwd-u56 ring from rpos k))
                ((fx>= d 4) (copy-fwd-u32 ring from rpos k))
                ((fx= d 1) (u8-vec-fill ring rpos k (u8-vec-ref ring from)))
                (t (copy-match-wrap rpos from k size ring))))
         ((fx<= (fx+ rpos k) from) (u8-vec-copy ring rpos ring from k))
         (t (copy-match-wrap rpos from k size ring)))))
+
+  ;; Inner 4x-unrolled 7-byte ring->strbuf flush (interleaved so 0 register spills; BCE-guarded by flush-ring-u56).
+  (def- flush-ring-u56-loop ((r &u8-vec) (i i64) (end i64) (dst !strbuf)) -> !strbuf
+    (cond
+      ((fx<= (fx+ i 28) end)
+       (let* (((d1 !strbuf) (strbuf-push-u56! dst (u8-vec-u56-at r i)))
+              ((d2 !strbuf) (strbuf-push-u56! d1 (u8-vec-u56-at r (fx+ i 7))))
+              ((d3 !strbuf) (strbuf-push-u56! d2 (u8-vec-u56-at r (fx+ i 14)))))
+         (flush-ring-u56-loop r (fx+ i 28) end (strbuf-push-u56! d3 (u8-vec-u56-at r (fx+ i 21))))))
+      ((fx<= (fx+ i 7) end) (flush-ring-u56-loop r (fx+ i 7) end (strbuf-push-u56! dst (u8-vec-u56-at r i))))
+      ((fx= i end) dst)
+      (t (flush-ring-u56-loop r (fx+ i 1) end (strbuf-push-byte! dst (u8-vec-ref r i))))))
+
+  ;; Guards ring slice bounds once so BCE hoists u8-vec-u56-at checks out of flush-ring-u56-loop.
+  (def- flush-ring-u56 ((r &u8-vec) (i i64) (end i64) (dst !strbuf)) -> !strbuf
+    (if (or (fx< i 0) (fx> end (u8-vec-len r))) dst (flush-ring-u56-loop r i end dst)))
 
   ;; Bulk-updates circular history for a stored LZMA2 chunk using at most two u8-vec-copy-str calls.
   (def- copy-raw ((s str) (i i64) (end i64) (p i64) (ring !u8-vec)) -> !u8-vec
@@ -135,31 +161,239 @@
           (if (fx= first take) r1
             (u8-vec-copy-str r1 0 (sub s (fx+ start-s first) end)))))))
 
-  ;; Inline single-bit adaptive range decode keeping (p, range, code) in unsigned fixnum registers (single-copy body).
-  ;; Invariant: 0 <= code < range is preserved across every step once verified at segment entry (so kc < kr always holds).
+  ;; Branchless-decision adaptive range decode bit for entropy trees with non-normalize fallthrough (88% of bits!).
+  ;; Updating prob first frees db-pr/db-idx early to avoid register spills.
   (defmacro dec-bit (s end p range code v idx kp kr kc kb kv body)
-    `(let* ((db-pr (i32-vec-ref ,v ,idx))
+    `(let* ((db-idx ,idx)
+            (db-pr (i32-vec-ref ,v db-idx))
             (db-sp (fx* (fxshr ,range 11) db-pr))
-            (db-b (if (fx< ,code db-sp) 0 1))
-            (db-r0 (if (fx= db-b 0) db-sp (fx- ,range db-sp)))
-            (db-c0 (if (fx= db-b 0) ,code (fx- ,code db-sp)))
-            (db-np (if (fx= db-b 0) (fx+ db-pr (fxshr (fx- 2048 db-pr) 5)) (fx- db-pr (fxshr db-pr 5))))
-            ((,kv !i32-vec) (i32-vec-set ,v ,idx db-np))
-            (db-sh (fx< db-r0 16777216)))
-       (let* ((db-ok (or (not db-sh) (and (fx>= ,p 0) (fx< ,p ,end))))
-              (,kr (if db-sh (fxshl db-r0 8) db-r0))
-              (,kc (if db-sh (if db-ok (fxor (fxshl db-c0 8) (byte ,s ,p)) ,kr) db-c0))
-              (,kp (cond ((or (fx< ,p 0) (not db-ok)) -1)
-                         (db-sh (fx+ ,p 1))
-                         (t ,p)))
-              (,kb db-b))
+            (db-df (fx- ,code db-sp))
+            (db-m (fxshr db-df 40))
+            (db-np (fx+ db-pr (fxshr (fx- (fx+ 31 (fxand 2017 db-m)) db-pr) 5)))
+            ((,kv !i32-vec) (i32-vec-set ,v db-idx (fxand db-np 2047)))
+            (,kb (fx+ db-m 1))
+            (db-c0 (fx+ db-df (fxand db-sp db-m)))
+            (db-r1 (fx- ,range db-sp))
+            (db-r0 (fxxor db-r1 (fxand (fxxor db-r1 db-sp) db-m))))
+       (bind ((,kp i64) (,kr i64) (,kc i64))
+             (if (fx>= db-r0 16777216)
+               (values ,p db-r0 db-c0)
+               (if (and (fx>= ,p 0) (fx< ,p ,end))
+                 (values (fx+ ,p 1) (fxshl db-r0 8) (fxor (fxshl db-c0 8) (byte ,s ,p)))
+                 (values -1 (fxshl db-r0 8) (fxshl db-r0 8))))
          ,body)))
+
+  ;; Fused control-bit decoder with non-normalize fallthrough: branches once on code < split directly into arms.
+  (defmacro dec-bit-if (s end p range code v idx kp kr kc kv body0 body1)
+    `(let* ((di-idx ,idx)
+            (di-pr (i32-vec-ref ,v di-idx))
+            (di-sp (fx* (fxshr ,range 11) di-pr)))
+       (if (fx< ,code di-sp)
+         (let (((,kv !i32-vec) (i32-vec-set ,v di-idx (fxand (fx+ di-pr (fxshr (fx- 2048 di-pr) 5)) 2047))))
+           (bind ((,kp i64) (,kr i64) (,kc i64))
+                 (if (fx>= di-sp 16777216)
+                   (values ,p di-sp ,code)
+                   (if (and (fx>= ,p 0) (fx< ,p ,end))
+                     (values (fx+ ,p 1) (fxshl di-sp 8) (fxor (fxshl ,code 8) (byte ,s ,p)))
+                     (values -1 (fxshl di-sp 8) (fxshl di-sp 8))))
+             ,body0))
+         (let* ((di-r0 (fx- ,range di-sp))
+                (di-c0 (fx- ,code di-sp))
+                ((,kv !i32-vec) (i32-vec-set ,v di-idx (fxand (fx- di-pr (fxshr di-pr 5)) 2047))))
+           (bind ((,kp i64) (,kr i64) (,kc i64))
+                 (if (fx>= di-r0 16777216)
+                   (values ,p di-r0 di-c0)
+                   (if (and (fx>= ,p 0) (fx< ,p ,end))
+                     (values (fx+ ,p 1) (fxshl di-r0 8) (fxor (fxshl di-c0 8) (byte ,s ,p)))
+                     (values -1 (fxshl di-r0 8) (fxshl di-r0 8))))
+             ,body1)))))
+
+  ;; Fast-path branchless-decision adaptive bit decoder (caller guarantees 0 <= p <= end - 28 < len(s); max 26 B/sym!).
+  ;; Omits redundant & 2047 (proven db-np in [31..2017]) and loads (byte s p) only on the 12% normalize arm.
+  (defmacro dec-bit-f (s p range code v idx kp kr kc kb kv body)
+    `(let* ((db-idx ,idx)
+            (db-pr (i32-vec-ref ,v db-idx))
+            (db-sp (fx* (fxshr ,range 11) db-pr))
+            (db-df (fx- ,code db-sp))
+            (db-m (fxshr db-df 40))
+            (db-np (fx+ db-pr (fxshr (fx- (fx+ 31 (fxand 2017 db-m)) db-pr) 5)))
+            ((,kv !i32-vec) (i32-vec-set ,v db-idx db-np))
+            (,kb (fx+ db-m 1))
+            (db-c0 (fx+ db-df (fxand db-sp db-m)))
+            (db-r1 (fx- ,range db-sp))
+            (db-r0 (fxxor db-r1 (fxand (fxxor db-r1 db-sp) db-m))))
+       (bind ((,kp i64) (,kr i64) (,kc i64))
+             (if (fx>= db-r0 16777216)
+               (values ,p db-r0 db-c0)
+               (values (fx+ ,p 1) (fxshl db-r0 8) (fxor (fxshl db-c0 8) (byte ,s ,p))))
+         ,body)))
+
+  ;; Fast-path control-bit decoder (caller guarantees 0 <= p <= end - 28 < len(s)).
+  (defmacro dec-bit-if-f (s p range code v idx kp kr kc kv body0 body1)
+    `(let* ((di-idx ,idx)
+            (di-pr (i32-vec-ref ,v di-idx))
+            (di-sp (fx* (fxshr ,range 11) di-pr)))
+       (if (fx< ,code di-sp)
+         (let (((,kv !i32-vec) (i32-vec-set ,v di-idx (fx+ di-pr (fxshr (fx- 2048 di-pr) 5)))))
+           (bind ((,kp i64) (,kr i64) (,kc i64))
+                 (if (fx>= di-sp 16777216)
+                   (values ,p di-sp ,code)
+                   (values (fx+ ,p 1) (fxshl di-sp 8) (fxor (fxshl ,code 8) (byte ,s ,p))))
+             ,body0))
+         (let* ((di-r0 (fx- ,range di-sp))
+                (di-c0 (fx- ,code di-sp))
+                ((,kv !i32-vec) (i32-vec-set ,v di-idx (fx- di-pr (fxshr di-pr 5)))))
+           (bind ((,kp i64) (,kr i64) (,kc i64))
+                 (if (fx>= di-r0 16777216)
+                   (values ,p di-r0 di-c0)
+                   (values (fx+ ,p 1) (fxshl di-r0 8) (fxor (fxshl di-c0 8) (byte ,s ,p))))
+             ,body1)))))
+
+  ;; Fast-path 3-bit forward adaptive tree (no end param).
+  (defmacro dec-tree3-f (s p range code v tb kp kr kc kres kv body)
+    `(dec-bit-f ,s ,p ,range ,code ,v (fx+ ,tb 1) dt3-p1 dt3-r1 dt3-c1 dt3-b0 dt3-v1
+       (let ((dt3-q1 (fxor 2 dt3-b0)))
+         (dec-bit-f ,s dt3-p1 dt3-r1 dt3-c1 dt3-v1 (fx+ ,tb dt3-q1) dt3-p2 dt3-r2 dt3-c2 dt3-b1 dt3-v2
+           (let ((dt3-q2 (fxor (fxshl dt3-q1 1) dt3-b1)))
+             (dec-bit-f ,s dt3-p2 dt3-r2 dt3-c2 dt3-v2 (fx+ ,tb dt3-q2) ,kp ,kr ,kc dt3-b2 ,kv
+               (let ((,kres (fx- (fxor (fxshl dt3-q2 1) dt3-b2) 8)))
+                 ,body)))))))
+
+  ;; Fast-path 4-bit forward adaptive tree step (no end param).
+  (defmacro dec-tree4-from-f (s p range code v tb q0 kp kr kc kq kv body)
+    `(dec-bit-f ,s ,p ,range ,code ,v (fx+ ,tb ,q0) dt4-p1 dt4-r1 dt4-c1 dt4-b0 dt4-v1
+       (let ((dt4-q1 (fxor (fxshl ,q0 1) dt4-b0)))
+         (dec-bit-f ,s dt4-p1 dt4-r1 dt4-c1 dt4-v1 (fx+ ,tb dt4-q1) dt4-p2 dt4-r2 dt4-c2 dt4-b1 dt4-v2
+           (let ((dt4-q2 (fxor (fxshl dt4-q1 1) dt4-b1)))
+             (dec-bit-f ,s dt4-p2 dt4-r2 dt4-c2 dt4-v2 (fx+ ,tb dt4-q2) dt4-p3 dt4-r3 dt4-c3 dt4-b2 dt4-v3
+               (let ((dt4-q3 (fxor (fxshl dt4-q2 1) dt4-b2)))
+                 (dec-bit-f ,s dt4-p3 dt4-r3 dt4-c3 dt4-v3 (fx+ ,tb dt4-q3) ,kp ,kr ,kc dt4-b3 ,kv
+                   (let ((,kq (fxor (fxshl dt4-q3 1) dt4-b3)))
+                     ,body)))))))))
+
+  ;; Fast-path 6-bit forward adaptive tree (no end param).
+  (defmacro dec-tree6-f (s p range code v tb kp kr kc kres kv body)
+    `(dec-tree3-f ,s ,p ,range ,code ,v ,tb dt6-p3 dt6-r3 dt6-c3 dt6-hi dt6-v3
+       (let ((dt6-q3 (fx+ 8 dt6-hi)))
+         (dec-bit-f ,s dt6-p3 dt6-r3 dt6-c3 dt6-v3 (fx+ ,tb dt6-q3) dt6-p4 dt6-r4 dt6-c4 dt6-b3 dt6-v4
+           (let ((dt6-q4 (fxor (fxshl dt6-q3 1) dt6-b3)))
+             (dec-bit-f ,s dt6-p4 dt6-r4 dt6-c4 dt6-v4 (fx+ ,tb dt6-q4) dt6-p5 dt6-r5 dt6-c5 dt6-b4 dt6-v5
+               (let ((dt6-q5 (fxor (fxshl dt6-q4 1) dt6-b4)))
+                 (dec-bit-f ,s dt6-p5 dt6-r5 dt6-c5 dt6-v5 (fx+ ,tb dt6-q5) ,kp ,kr ,kc dt6-b5 ,kv
+                   (let ((,kres (fx- (fxor (fxshl dt6-q5 1) dt6-b5) 64)))
+                     ,body)))))))))
+
+  ;; Fast-path 4-bit reverse alignment tree (no end param).
+  (defmacro dec-rev4-f (s p range code v tb kp kr kc kres kv body)
+    `(dec-bit-f ,s ,p ,range ,code ,v (fx+ ,tb 1) dr4-p1 dr4-r1 dr4-c1 dr4-b0 dr4-v1
+       (let ((dr4-q1 (fxor 2 dr4-b0)))
+         (dec-bit-f ,s dr4-p1 dr4-r1 dr4-c1 dr4-v1 (fx+ ,tb dr4-q1) dr4-p2 dr4-r2 dr4-c2 dr4-b1 dr4-v2
+           (let ((dr4-q2 (fxor (fxshl dr4-q1 1) dr4-b1)))
+             (dec-bit-f ,s dr4-p2 dr4-r2 dr4-c2 dr4-v2 (fx+ ,tb dr4-q2) dr4-p3 dr4-r3 dr4-c3 dr4-b2 dr4-v3
+               (let ((dr4-q3 (fxor (fxshl dr4-q2 1) dr4-b2)))
+                 (dec-bit-f ,s dr4-p3 dr4-r3 dr4-c3 dr4-v3 (fx+ ,tb dr4-q3) ,kp ,kr ,kc dr4-b3 ,kv
+                   (let ((,kres (fxor (fxor dr4-b0 (fxshl dr4-b1 1)) (fxor (fxshl dr4-b2 2) (fxshl dr4-b3 3)))))
+                     ,body)))))))))
+
+  ;; Fast-path 1..5 bit reverse adaptive tree for distance slots 4..13 (no end param).
+  (defmacro dec-rev-short-f (s p range code v tb n dbase kp kr kc kres kv body)
+    `(dec-bit-f ,s ,p ,range ,code ,v (fx+ ,tb 1) drs-p1 drs-r1 drs-c1 drs-b0 drs-v1
+       (let ((drs-q1 (fxor 2 drs-b0)) (drs-a1 (fxor ,dbase drs-b0)))
+         (if (fx= ,n 1)
+           (let ((,kp drs-p1) (,kr drs-r1) (,kc drs-c1) (,kres drs-a1) ((,kv !i32-vec) drs-v1)) ,body)
+           (dec-bit-f ,s drs-p1 drs-r1 drs-c1 drs-v1 (fx+ ,tb drs-q1) drs-p2 drs-r2 drs-c2 drs-b1 drs-v2
+             (let ((drs-q2 (fxor (fxshl drs-q1 1) drs-b1)) (drs-a2 (fxor drs-a1 (fxshl drs-b1 1))))
+               (if (fx= ,n 2)
+                 (let ((,kp drs-p2) (,kr drs-r2) (,kc drs-c2) (,kres drs-a2) ((,kv !i32-vec) drs-v2)) ,body)
+                 (dec-bit-f ,s drs-p2 drs-r2 drs-c2 drs-v2 (fx+ ,tb drs-q2) drs-p3 drs-r3 drs-c3 drs-b2 drs-v3
+                   (let ((drs-q3 (fxor (fxshl drs-q2 1) drs-b2)) (drs-a3 (fxor drs-a2 (fxshl drs-b2 2))))
+                     (if (fx= ,n 3)
+                       (let ((,kp drs-p3) (,kr drs-r3) (,kc drs-c3) (,kres drs-a3) ((,kv !i32-vec) drs-v3)) ,body)
+                       (dec-bit-f ,s drs-p3 drs-r3 drs-c3 drs-v3 (fx+ ,tb drs-q3) drs-p4 drs-r4 drs-c4 drs-b3 drs-v4
+                         (let ((drs-q4 (fxor (fxshl drs-q3 1) drs-b3)) (drs-a4 (fxor drs-a3 (fxshl drs-b3 3))))
+                           (if (fx= ,n 4)
+                             (let ((,kp drs-p4) (,kr drs-r4) (,kc drs-c4) (,kres drs-a4) ((,kv !i32-vec) drs-v4)) ,body)
+                             (dec-bit-f ,s drs-p4 drs-r4 drs-c4 drs-v4 (fx+ ,tb drs-q4) ,kp ,kr ,kc drs-b4 ,kv
+                               (let ((,kres (fxor drs-a4 (fxshl drs-b4 4))))
+                                 ,body)))))))))))))))
+
+  ;; Unrolls a 3-bit forward adaptive tree at base tb, yielding leaf value in 0..7.
+  (defmacro dec-tree3 (s end p range code v tb kp kr kc kres kv body)
+    `(dec-bit ,s ,end ,p ,range ,code ,v (fx+ ,tb 1) dt3-p1 dt3-r1 dt3-c1 dt3-b0 dt3-v1
+       (let ((dt3-q1 (fxor 2 dt3-b0)))
+         (dec-bit ,s ,end dt3-p1 dt3-r1 dt3-c1 dt3-v1 (fx+ ,tb dt3-q1) dt3-p2 dt3-r2 dt3-c2 dt3-b1 dt3-v2
+           (let ((dt3-q2 (fxor (fxshl dt3-q1 1) dt3-b1)))
+             (dec-bit ,s ,end dt3-p2 dt3-r2 dt3-c2 dt3-v2 (fx+ ,tb dt3-q2) ,kp ,kr ,kc dt3-b2 ,kv
+               (let ((,kres (fx- (fxor (fxshl dt3-q2 1) dt3-b2) 8)))
+                 ,body)))))))
+
+  ;; Unrolls a 4-bit forward adaptive tree step from node q0, yielding q4 = (q0 << 4) | bits.
+  (defmacro dec-tree4-from (s end p range code v tb q0 kp kr kc kq kv body)
+    `(dec-bit ,s ,end ,p ,range ,code ,v (fx+ ,tb ,q0) dt4-p1 dt4-r1 dt4-c1 dt4-b0 dt4-v1
+       (let ((dt4-q1 (fxor (fxshl ,q0 1) dt4-b0)))
+         (dec-bit ,s ,end dt4-p1 dt4-r1 dt4-c1 dt4-v1 (fx+ ,tb dt4-q1) dt4-p2 dt4-r2 dt4-c2 dt4-b1 dt4-v2
+           (let ((dt4-q2 (fxor (fxshl dt4-q1 1) dt4-b1)))
+             (dec-bit ,s ,end dt4-p2 dt4-r2 dt4-c2 dt4-v2 (fx+ ,tb dt4-q2) dt4-p3 dt4-r3 dt4-c3 dt4-b2 dt4-v3
+               (let ((dt4-q3 (fxor (fxshl dt4-q2 1) dt4-b2)))
+                 (dec-bit ,s ,end dt4-p3 dt4-r3 dt4-c3 dt4-v3 (fx+ ,tb dt4-q3) ,kp ,kr ,kc dt4-b3 ,kv
+                   (let ((,kq (fxor (fxshl dt4-q3 1) dt4-b3)))
+                     ,body)))))))))
+
+  ;; Unrolls a 6-bit forward adaptive tree at base tb (distance slots), yielding leaf value in 0..63.
+  (defmacro dec-tree6 (s end p range code v tb kp kr kc kres kv body)
+    `(dec-tree3 ,s ,end ,p ,range ,code ,v ,tb dt6-p3 dt6-r3 dt6-c3 dt6-hi dt6-v3
+       (let ((dt6-q3 (fx+ 8 dt6-hi)))
+         (dec-bit ,s ,end dt6-p3 dt6-r3 dt6-c3 dt6-v3 (fx+ ,tb dt6-q3) dt6-p4 dt6-r4 dt6-c4 dt6-b3 dt6-v4
+           (let ((dt6-q4 (fxor (fxshl dt6-q3 1) dt6-b3)))
+             (dec-bit ,s ,end dt6-p4 dt6-r4 dt6-c4 dt6-v4 (fx+ ,tb dt6-q4) dt6-p5 dt6-r5 dt6-c5 dt6-b4 dt6-v5
+               (let ((dt6-q5 (fxor (fxshl dt6-q4 1) dt6-b4)))
+                 (dec-bit ,s ,end dt6-p5 dt6-r5 dt6-c5 dt6-v5 (fx+ ,tb dt6-q5) ,kp ,kr ,kc dt6-b5 ,kv
+                   (let ((,kres (fx- (fxor (fxshl dt6-q5 1) dt6-b5) 64)))
+                     ,body)))))))))
+
+  ;; Unrolls a 4-bit reverse adaptive tree at base tb (alignment bits), yielding LSB-first value in 0..15.
+  (defmacro dec-rev4 (s end p range code v tb kp kr kc kres kv body)
+    `(dec-bit ,s ,end ,p ,range ,code ,v (fx+ ,tb 1) dr4-p1 dr4-r1 dr4-c1 dr4-b0 dr4-v1
+       (let ((dr4-q1 (fxor 2 dr4-b0)))
+         (dec-bit ,s ,end dr4-p1 dr4-r1 dr4-c1 dr4-v1 (fx+ ,tb dr4-q1) dr4-p2 dr4-r2 dr4-c2 dr4-b1 dr4-v2
+           (let ((dr4-q2 (fxor (fxshl dr4-q1 1) dr4-b1)))
+             (dec-bit ,s ,end dr4-p2 dr4-r2 dr4-c2 dr4-v2 (fx+ ,tb dr4-q2) dr4-p3 dr4-r3 dr4-c3 dr4-b2 dr4-v3
+               (let ((dr4-q3 (fxor (fxshl dr4-q2 1) dr4-b2)))
+                 (dec-bit ,s ,end dr4-p3 dr4-r3 dr4-c3 dr4-v3 (fx+ ,tb dr4-q3) ,kp ,kr ,kc dr4-b3 ,kv
+                   (let ((,kres (fxor (fxor dr4-b0 (fxshl dr4-b1 1)) (fxor (fxshl dr4-b2 2) (fxshl dr4-b3 3)))))
+                     ,body)))))))))
+
+  ;; Unrolls a 1..5 bit reverse adaptive tree at base tb (short distance slots 4..13), avoiding rev-tree-bits call.
+  (defmacro dec-rev-short (s end p range code v tb n dbase kp kr kc kres kv body)
+    `(dec-bit ,s ,end ,p ,range ,code ,v (fx+ ,tb 1) drs-p1 drs-r1 drs-c1 drs-b0 drs-v1
+       (let ((drs-q1 (fxor 2 drs-b0)) (drs-a1 (fxor ,dbase drs-b0)))
+         (if (fx= ,n 1)
+           (let ((,kp drs-p1) (,kr drs-r1) (,kc drs-c1) (,kres drs-a1) ((,kv !i32-vec) drs-v1)) ,body)
+           (dec-bit ,s ,end drs-p1 drs-r1 drs-c1 drs-v1 (fx+ ,tb drs-q1) drs-p2 drs-r2 drs-c2 drs-b1 drs-v2
+             (let ((drs-q2 (fxor (fxshl drs-q1 1) drs-b1)) (drs-a2 (fxor drs-a1 (fxshl drs-b1 1))))
+               (if (fx= ,n 2)
+                 (let ((,kp drs-p2) (,kr drs-r2) (,kc drs-c2) (,kres drs-a2) ((,kv !i32-vec) drs-v2)) ,body)
+                 (dec-bit ,s ,end drs-p2 drs-r2 drs-c2 drs-v2 (fx+ ,tb drs-q2) drs-p3 drs-r3 drs-c3 drs-b2 drs-v3
+                   (let ((drs-q3 (fxor (fxshl drs-q2 1) drs-b2)) (drs-a3 (fxor drs-a2 (fxshl drs-b2 2))))
+                     (if (fx= ,n 3)
+                       (let ((,kp drs-p3) (,kr drs-r3) (,kc drs-c3) (,kres drs-a3) ((,kv !i32-vec) drs-v3)) ,body)
+                       (dec-bit ,s ,end drs-p3 drs-r3 drs-c3 drs-v3 (fx+ ,tb drs-q3) drs-p4 drs-r4 drs-c4 drs-b3 drs-v4
+                         (let ((drs-q4 (fxor (fxshl drs-q3 1) drs-b3)) (drs-a4 (fxor drs-a3 (fxshl drs-b3 3))))
+                           (if (fx= ,n 4)
+                             (let ((,kp drs-p4) (,kr drs-r4) (,kc drs-c4) (,kres drs-a4) ((,kv !i32-vec) drs-v4)) ,body)
+                             (dec-bit ,s ,end drs-p4 drs-r4 drs-c4 drs-v4 (fx+ ,tb drs-q4) ,kp ,kr ,kc drs-b4 ,kv
+                               (let ((,kres (fxor drs-a4 (fxshl drs-b4 4))))
+                                 ,body)))))))))))))))
 
   ;; Converts a signed i32-vec lane into an unsigned 32-bit fixnum.
   (defmacro as-u32 (w) `(fxand ,w 4294967295))
 
-  ;; Converts an unsigned 32-bit fixnum into a signed 32-bit i32-vec lane.
-  (defmacro as-s32 (w) `(let ((as-x ,w)) (if (fx>= as-x 2147483648) (fx- as-x 4294967296) as-x)))
+  ;; Branchlessly converts an unsigned 32-bit fixnum [0, 2^32-1] into a signed 32-bit i32-vec lane.
+  (defmacro as-s32 (w) `(fx- (fxxor ,w 2147483648) 2147483648))
+
+  ;; Stores post-symbol (p, range, code, res) once into v[0..3] with branchless signed-32 conversion.
+  (defmacro save-rc (v p range code res)
+    `(i32-vec-set (i32-vec-set (i32-vec-set (i32-vec-set ,v 0 ,p) 1 (as-s32 ,range)) 2 (as-s32 ,code)) 3 ,res))
 
   ;; Maps a match length (>= 2) to its LZMA distance-slot class (0..3).
   (defmacro len-st (n) `(let ((ls-n ,n)) (if (fx>= ls-n 5) 3 (fx- ls-n 2))))
@@ -176,18 +410,14 @@
   ;; Advances the 12-state LZMA context after decoding a 1-byte rep0 match.
   (defmacro short-st (st) `(if (fx< ,st 7) 9 11))
 
-  ;; Stores post-tree (p, range, code, result) once into v[0..3] after an entire multi-bit tree completes in registers.
-  (defmacro save-rc (v p range code res)
-    `(i32-vec-set (i32-vec-set (i32-vec-set (i32-vec-set ,v 0 ,p) 1 (as-s32 ,range)) 2 (as-s32 ,code)) 3 ,res))
-
-  ;; 8-arg spill-free register loop decoding unmatched literal bits until q >= 256; writes v[0..3] once on exit.
+  ;; Tail-recursive unmatched literal tail after a matched-literal mismatch; writes v[0..3] once on exit.
   (def- lit-plain-bits ((s str) (end i64) (p i64) (range i64) (code i64) (base i64) (q i64) (v !i32-vec)) -> !i32-vec
     (if (fx>= q 256)
       (save-rc v p range code (fx- q 256))
       (dec-bit s end p range code v (fx+ base q) p1 r1 c1 b v1
         (lit-plain-bits s end p1 r1 c1 base (fxor (fxshl q 1) b) v1))))
 
-  ;; 9-arg spill-free register loop decoding matched literal bits until mismatch, then finishing in lit-plain-bits.
+  ;; Matched literal loop until mismatch, then finishing in lit-plain-bits; writes v[0..3] once on exit.
   (def- lit-match-bits ((s str) (end i64) (p i64) (range i64) (code i64) (base i64) (q i64) (pred i64) (v !i32-vec)) -> !i32-vec
     (if (fx>= q 256)
       (save-rc v p range code (fx- q 256))
@@ -199,228 +429,544 @@
               (lit-match-bits s end p1 r1 c1 base q1 (fxand (fxshl pred 1) 255) v1)
               (lit-plain-bits s end p1 r1 c1 base q1 v1)))))))
 
-  ;; 9-arg spill-free forward binary tree decoder (width = 8, 64, or 256); writes v[0..3] once on exit.
-  (def- tree-bits ((s str) (end i64) (p i64) (range i64) (code i64) (tbase i64) (q i64) (width i64) (v !i32-vec)) -> !i32-vec
-    (if (fx>= q width)
-      (save-rc v p range code (fx- q width))
-      (dec-bit s end p range code v (fx+ tbase q) p1 r1 c1 b v1
-        (tree-bits s end p1 r1 c1 tbase (fxor (fxshl q 1) b) width v1))))
+  ;; Branchless-decision equiprobable direct bit decoder returning (p, range, code, acc) in 4 GPRs without touching v.
+  (def- direct-bits ((s str) (end i64) (p i64) (range i64) (code i64) (n i64) (acc i64)) -> (values i64 i64 i64 i64)
+    (cond
+      ((fx= n 0) (values p range code acc))
+      ((fx< p 0) (values -1 range code acc))
+      (t
+       (let* ((r0 (fxshr range 1))
+              (diff (fx- code r0))
+              (m (fxshr diff 40))
+              (c0 (fx+ diff (fxand r0 m)))
+              (b (fx+ m 1)))
+         (if (fx>= c0 r0)
+           (values -1 r0 c0 acc)
+           (bind ((p1 i64) (r1 i64) (c1 i64))
+             (cond
+               ((fx>= r0 16777216) (values p r0 c0))
+               ((fx< p end)
+                (values (fx+ p 1) (fxshl r0 8) (fxor (fxshl c0 8) (byte s p))))
+               (t (values -1 (fxshl r0 8) (fxshl r0 8))))
+             (direct-bits s end p1 r1 c1 (fx- n 1) (fxor (fxshl acc 1) b))))))))
 
-  ;; 11-arg spill-free reverse binary tree decoder (LSB-first assembly); writes v[0..3] once on exit.
-  (def- rev-tree-bits ((s str) (end i64) (p i64) (range i64) (code i64) (tbase i64)
-                       (q i64) (bit-i i64) (n i64) (acc i64) (v !i32-vec)) -> !i32-vec
-    (if (fx= bit-i n)
-      (save-rc v p range code (as-s32 acc))
-      (dec-bit s end p range code v (fx+ tbase q) p1 r1 c1 b v1
-        (rev-tree-bits s end p1 r1 c1 tbase (fxor (fxshl q 1) b) (fx+ bit-i 1) n (fxor acc (fxshl b bit-i)) v1))))
-
-  ;; 8-arg spill-free direct equiprobable bit decoder; writes v[0..3] once on exit.
-  (def- direct-bits ((s str) (end i64) (p i64) (range i64) (code i64) (n i64) (acc i64) (v !i32-vec)) -> !i32-vec
-    (if (fx= n 0)
-      (save-rc v p range code acc)
-      (let* ((r0 (fxshr range 1)) (b (if (fx< code r0) 0 1)) (c0 (if (fx= b 0) code (fx- code r0)))
-             (sh (fx< r0 16777216))
-             (ok (or (not sh) (and (fx>= p 0) (fx< p end))))
-             (r1 (if sh (fxshl r0 8) r0))
-             (c1 (if sh (if ok (fxor (fxshl c0 8) (byte s p)) r1) c0))
-             (p1 (cond ((or (fx< p 0) (not ok) (fx>= c1 r1)) -1) (sh (fx+ p 1)) (t p))))
-        (direct-bits s end p1 r1 c1 (fx- n 1) (fxor (fxshl acc 1) b) v))))
-
-  ;; Decodes a choice/low/mid/high match-length code in registers; unrolls 3-bit low/mid trees inline.
+  ;; Decodes match length into v[0..3] = (p, range, code, k) using unrolled 3-bit low/mid and 8-bit high trees (100% leaf).
   (def- decode-len ((s str) (end i64) (p i64) (range i64) (code i64) (lbase i64) (ps i64) (v !i32-vec)) -> !i32-vec
-    (dec-bit s end p range code v lbase p1 r1 c1 b0 v1
-      (if (fx= b0 0)
-        (let ((tb (fx+ (fx+ lbase 2) (fxshl ps 3))))
-          (dec-bit s end p1 r1 c1 v1 (fx+ tb 1) p2 r2 c2 d0 v2
-            (let ((q1 (fxor 2 d0)))
-              (dec-bit s end p2 r2 c2 v2 (fx+ tb q1) p3 r3 c3 d1 v3
-                (let ((q2 (fxor (fxshl q1 1) d1)))
-                  (dec-bit s end p3 r3 c3 v3 (fx+ tb q2) p4 r4 c4 d2 v4
-                    (save-rc v4 p4 r4 c4 (fx+ 2 (fx- (fxor (fxshl q2 1) d2) 8)))))))))
-        (dec-bit s end p1 r1 c1 v1 (fx+ lbase 1) p2 r2 c2 b1 v2
-          (if (fx= b1 0)
-            (let ((tb (fx+ (fx+ lbase 130) (fxshl ps 3))))
-              (dec-bit s end p2 r2 c2 v2 (fx+ tb 1) p3 r3 c3 d0 v3
-                (let ((q1 (fxor 2 d0)))
-                  (dec-bit s end p3 r3 c3 v3 (fx+ tb q1) p4 r4 c4 d1 v4
-                    (let ((q2 (fxor (fxshl q1 1) d1)))
-                      (dec-bit s end p4 r4 c4 v4 (fx+ tb q2) p5 r5 c5 d2 v5
-                        (save-rc v5 p5 r5 c5 (fx+ 10 (fx- (fxor (fxshl q2 1) d2) 8)))))))))
-            (let* (((v3 !i32-vec) (tree-bits s end p2 r2 c2 (fx+ lbase 258) 1 256 v2))
-                   (len2 (fx+ 18 (i32-vec-ref v3 3))))
-              (i32-vec-set v3 3 len2)))))))
+    (if (or (fx< (i32-vec-len v) 1862) (fx> end (len s)))
+      (save-rc v -1 range code 2)
+      (dec-bit-if s end p range code v lbase p1 r1 c1 v1
+        (let ((tb (fx+ (fx+ lbase 2) (fxshl (fxand ps 15) 3))))
+          (dec-tree3 s end p1 r1 c1 v1 tb p4 r4 c4 res v4
+            (save-rc v4 p4 r4 c4 (fx+ 2 res))))
+        (dec-bit-if s end p1 r1 c1 v1 (fx+ lbase 1) p2 r2 c2 v2
+          (let ((tb (fx+ (fx+ lbase 130) (fxshl (fxand ps 15) 3))))
+            (dec-tree3 s end p2 r2 c2 v2 tb p5 r5 c5 res v5
+              (save-rc v5 p5 r5 c5 (fx+ 10 res))))
+          (let ((tb (fx+ lbase 258)))
+            (dec-tree4-from s end p2 r2 c2 v2 tb 1 p6 r6 c6 q4 v6
+              (dec-tree4-from s end p6 r6 c6 v6 tb q4 p7 r7 c7 q8 v7
+                (save-rc v7 p7 r7 c7 (fx+ 18 (fx- q8 256))))))))))
 
-  ;; Decodes a new match distance slot + suffix, rotating v[5..8] and storing dist0 in v[10] and (p,r,c) in v[0..2].
-  (def- decode-dist ((s str) (end i64) (p i64) (range i64) (code i64) (k i64) (v !i32-vec)) -> !i32-vec
-    (let* (((v1 !i32-vec) (tree-bits s end p range code (fx+ 448 (fxshl (len-st k) 6)) 1 64 v))
-           (slot (i32-vec-ref v1 3)) (p1 (i32-vec-ref v1 0))
-           (r1 (as-u32 (i32-vec-ref v1 1))) (c1 (as-u32 (i32-vec-ref v1 2)))
-           ((v2 !i32-vec)
-            (cond
-              ((fx< slot 4) (i32-vec-set v1 10 slot))
-              ((fx< slot 14)
-               (let* ((n (fx- (fxshr slot 1) 1)) (dbase (fxshl (fxor 2 (fxand slot 1)) n))
-                      ((va !i32-vec) (rev-tree-bits s end p1 r1 c1 (fx+ 703 (fx- dbase slot)) 1 0 n dbase v1))
-                      (dval (as-s32 (i32-vec-ref va 3))))
-                 (i32-vec-set va 10 dval)))
-              (t (let* ((n (fx- (fxshr slot 1) 1)) (dbase (fxshl (fxor 2 (fxand slot 1)) n))
-                        ((va !i32-vec) (direct-bits s end p1 r1 c1 (fx- n 4) 0 v1))
-                        (mid (fxshl (i32-vec-ref va 3) 4)) (p2 (i32-vec-ref va 0))
-                        (r2 (as-u32 (i32-vec-ref va 1))) (c2 (as-u32 (i32-vec-ref va 2)))
-                        ((vb !i32-vec) (rev-tree-bits s end p2 r2 c2 818 1 0 4 (fx+ dbase mid) va))
-                        (dval (as-s32 (i32-vec-ref vb 3))))
-                   (i32-vec-set vb 10 dval)))))
-           (d0 (i32-vec-ref v2 10))
-           (r7 (i32-vec-ref v2 7)) (r6 (i32-vec-ref v2 6)) (r5 (i32-vec-ref v2 5))
-           ((v3 !i32-vec) (i32-vec-set v2 8 r7))
-           ((v4 !i32-vec) (i32-vec-set v3 7 r6))
-           ((v5 !i32-vec) (i32-vec-set v4 6 r5)))
-      (i32-vec-set v5 5 d0)))
+  ;; 2x4-bit self-loop plain literal decoder (PTW nogc twin -> 1-insn stores on all 8 bits); writes v[0..3] once.
+  (def- dec-lit-plain-loop ((s str) (end i64) (p i64) (range i64) (code i64) (lbase i64) (q i64) (v !i32-vec)) -> !i32-vec
+    (if (fx>= q 256)
+      (save-rc v p range code (fx- q 256))
+      (dec-tree4-from s end p range code v lbase q p4 r4 c4 q4 v4
+        (dec-lit-plain-loop s end p4 r4 c4 lbase q4 v4))))
 
-  ;; Resolves repeat matches (rep0-short, rep0-long, rep1/rep2/rep3) in registers; writes (p,r,c,k,nstate,dist0).
+  ;; Guards v and s bounds once before entering the nogc 2x4-bit plain literal decoder.
+  (def- dec-lit-plain ((s str) (end i64) (p i64) (range i64) (code i64) (lbase i64) (v !i32-vec)) -> !i32-vec
+    (if (or (fx< lbase 0) (fx> (fx+ lbase 256) (i32-vec-len v)) (fx> end (len s)))
+      (save-rc v -1 range code 0)
+      (dec-lit-plain-loop s end p range code lbase 1 v)))
+
+  ;; 100% call-free leaf distance slot + short suffix decoder (PTW nogc twin via dec-new-match-fast); v[11]=0 or slot>=14.
+  (def- dec-dist-head ((s str) (end i64) (p i64) (range i64) (code i64) (k i64) (nstate i64) (v !i32-vec)) -> !i32-vec
+    (if (or (fx< (i32-vec-len v) 1862) (fx> end (len s)))
+      (i32-vec-set (save-rc v -1 range code k) 11 0)
+      (let ((sbase (fx+ 448 (fxshl (fxand (len-st k) 3) 6))))
+        (dec-tree6 s end p range code v sbase p1 r1 c1 slot v1
+          (cond
+            ((fx< slot 4)
+             (let* ((r7 (i32-vec-ref v1 7)) (r6 (i32-vec-ref v1 6)) (r5 (i32-vec-ref v1 5))
+                    ((v2 !i32-vec) (save-rc v1 p1 r1 c1 k))
+                    ((v3 !i32-vec) (i32-vec-set (i32-vec-set (i32-vec-set v2 8 r7) 7 r6) 6 r5)))
+               (i32-vec-set (i32-vec-set (i32-vec-set (i32-vec-set v3 5 slot) 4 nstate) 10 slot) 11 0)))
+            ((fx< slot 14)
+             (let* ((n (fx- (fxshr slot 1) 1)) (dbase (fxshl (fxor 2 (fxand slot 1)) n))
+                    (tb (fx+ 703 (fx- dbase slot))))
+               (dec-rev-short s end p1 r1 c1 v1 tb n dbase pr rr cr dval vr
+                 (let* ((ds (as-s32 dval))
+                        (r7 (i32-vec-ref vr 7)) (r6 (i32-vec-ref vr 6)) (r5 (i32-vec-ref vr 5))
+                        ((v2 !i32-vec) (save-rc vr pr rr cr k))
+                        ((v3 !i32-vec) (i32-vec-set (i32-vec-set (i32-vec-set v2 8 r7) 7 r6) 6 r5)))
+                   (i32-vec-set (i32-vec-set (i32-vec-set (i32-vec-set v3 5 ds) 4 nstate) 10 ds) 11 0)))))
+            (t (i32-vec-set (i32-vec-set (save-rc v1 p1 r1 c1 k) 4 nstate) 11 slot)))))))
+
+  ;; 2x2-bit self-loop alignment reverse tree (PTW nogc twin -> 1-insn stores) + rep history rotation for slot >= 14.
+  (def- dec-dist-align-loop ((s str) (end i64) (p i64) (range i64) (code i64) (k i64)
+                             (base-mid i64) (q i64) (sh i64) (v !i32-vec)) -> !i32-vec
+    (if (fx= sh 4)
+      (let* ((ds (as-s32 base-mid))
+             (r7 (i32-vec-ref v 7)) (r6 (i32-vec-ref v 6)) (r5 (i32-vec-ref v 5))
+             ((v2 !i32-vec) (save-rc v p range code k))
+             ((v3 !i32-vec) (i32-vec-set (i32-vec-set (i32-vec-set v2 8 r7) 7 r6) 6 r5)))
+        (i32-vec-set (i32-vec-set v3 5 ds) 10 ds))
+      (dec-bit s end p range code v (fx+ 818 q) p1 r1 c1 b0 v1
+        (let ((q1 (fxor (fxshl q 1) b0)))
+          (dec-bit s end p1 r1 c1 v1 (fx+ 818 q1) p2 r2 c2 b1 v2
+            (dec-dist-align-loop s end p2 r2 c2 k (fx+ base-mid (fxshl (fxor b0 (fxshl b1 1)) sh))
+                                 (fxor (fxshl q1 1) b1) (fx+ sh 2) v2))))))
+
+  ;; Guards v and s bounds once before entering the nogc 4-bit alignment decoder (keeps both PTW-eligible).
+  (def- dec-dist-align ((s str) (end i64) (p i64) (range i64) (code i64) (k i64) (base-mid i64) (v !i32-vec)) -> !i32-vec
+    (if (or (fx< (i32-vec-len v) 1862) (fx> end (len s)))
+      (save-rc v -1 range code k)
+      (dec-dist-align-loop s end p range code k base-mid 1 0 v)))
+
+  ;; PTW-eligible fused new-match length + tail-call dec-dist-head (both get nogc twins, zero intermediate save-rc!).
+  (def- dec-new-match-fast ((s str) (end i64) (p i64) (range i64) (code i64) (state i64)
+                            (ps i64) (v !i32-vec)) -> !i32-vec
+    (if (or (fx< (i32-vec-len v) 1862) (fx> end (len s)))
+      (i32-vec-set (save-rc v -1 range code 2) 11 0)
+      (let ((nst (mat-st state)))
+        (dec-bit-if s end p range code v 834 p1 r1 c1 v1
+          (let ((tb (fx+ 836 (fxshl (fxand ps 15) 3))))
+            (dec-tree3 s end p1 r1 c1 v1 tb p4 r4 c4 res v4
+              (dec-dist-head s end p4 r4 c4 (fx+ 2 res) nst v4)))
+          (dec-bit-if s end p1 r1 c1 v1 835 p2 r2 c2 v2
+            (let ((tb (fx+ 964 (fxshl (fxand ps 15) 3))))
+              (dec-tree3 s end p2 r2 c2 v2 tb p5 r5 c5 res v5
+                (dec-dist-head s end p5 r5 c5 (fx+ 10 res) nst v5)))
+            (dec-tree4-from s end p2 r2 c2 v2 1092 1 p6 r6 c6 q4 v6
+              (dec-tree4-from s end p6 r6 c6 v6 1092 q4 p7 r7 c7 q8 v7
+                (dec-dist-head s end p7 r7 c7 (fx+ 18 (fx- q8 256)) nst v7))))))))
+
+  ;; Decodes a new match using nogc PTW twins (dec-new-match-fast + optional direct-bits + dec-dist-align).
+  (def- dec-new-match ((s str) (end i64) (p i64) (range i64) (code i64) (state i64)
+                       (ps i64) (v !i32-vec)) -> !i32-vec
+    (let* (((vh !i32-vec) (dec-new-match-fast s end p range code state ps v))
+           (slot (i32-vec-ref vh 11)))
+      (if (fx= slot 0)
+        vh
+        (let* ((k (i32-vec-ref vh 3)) (n (fx- (fxshr slot 1) 1)) (dbase (fxshl (fxor 2 (fxand slot 1)) n))
+               (p1 (i32-vec-ref vh 0)) (r1 (as-u32 (i32-vec-ref vh 1))) (c1 (as-u32 (i32-vec-ref vh 2))))
+          (bind ((pm i64) (rm i64) (cm i64) (mid i64))
+                (direct-bits s end p1 r1 c1 (fx- n 4) 0)
+            (dec-dist-align s end pm rm cm k (fx+ dbase (fxshl mid 4)) vh))))))
+
+  ;; PTW nogc unified match decoder: runs is-rep + new-match-fast / dec-rep with ONE writability check per match!
+  (def- dec-match-fast ((s str) (end i64) (p i64) (range i64) (code i64) (state i64)
+                        (ps i64) (v !i32-vec)) -> !i32-vec
+    (if (or (fx< (i32-vec-len v) 1862) (fx> end (len s)))
+      (i32-vec-set (save-rc v -1 range code 1) 11 0)
+      (let ((st (fxand state 15)))
+        (dec-bit-if s end p range code v (fx+ 208 st) p2 r2 c2 v2
+          (dec-new-match-fast s end p2 r2 c2 st ps v2)
+          (dec-rep s end p2 r2 c2 st ps (fx+ (fxshl st 4) ps) v2)))))
+
+  ;; Decodes a match (new or rep) using nogc PTW twins, finishing long distances (slot >= 14) via direct-bits + align.
+  (def- dec-match ((s str) (end i64) (p i64) (range i64) (code i64) (state i64)
+                   (ps i64) (v !i32-vec)) -> !i32-vec
+    (let* (((vh !i32-vec) (dec-match-fast s end p range code state ps v))
+           (slot (i32-vec-ref vh 11)))
+      (if (fx= slot 0)
+        vh
+        (let* ((k (i32-vec-ref vh 3)) (n (fx- (fxshr slot 1) 1)) (dbase (fxshl (fxor 2 (fxand slot 1)) n))
+               (p1 (i32-vec-ref vh 0)) (r1 (as-u32 (i32-vec-ref vh 1))) (c1 (as-u32 (i32-vec-ref vh 2))))
+          (bind ((pm i64) (rm i64) (cm i64) (mid i64))
+                (direct-bits s end p1 r1 c1 (fx- n 4) 0)
+            (dec-dist-align s end pm rm cm k (fx+ dbase (fxshl mid 4)) vh))))))
+
+  ;; Resolves repeat matches (rep0-short, rep0-long, rep1/rep2/rep3); writes (p,r,c,k,nstate,dist0,0) into v[0..4,10,11].
   (def- dec-rep ((s str) (end i64) (p i64) (range i64) (code i64) (state i64)
                  (ps i64) (sp i64) (v !i32-vec)) -> !i32-vec
-    (dec-bit s end p range code v (fx+ 220 state) p1 r1 c1 is-g0 v1
-      (if (fx= is-g0 0)
-        (dec-bit s end p1 r1 c1 v1 (fx+ 256 sp) p2 r2 c2 is-long v2
-          (if (fx= is-long 0)
+    (if (or (fx< (i32-vec-len v) 1862) (fx> end (len s)))
+      (i32-vec-set (save-rc v -1 range code 1) 11 0)
+      (let ((st (fxand state 15)) (sp0 (fxand sp 255)))
+        (dec-bit-if s end p range code v (fx+ 220 st) p1 r1 c1 v1
+          (dec-bit-if s end p1 r1 c1 v1 (fx+ 256 sp0) p2 r2 c2 v2
             (let* ((d0 (i32-vec-ref v2 5))
                    ((v3 !i32-vec) (save-rc v2 p2 r2 c2 1)))
-              (i32-vec-set (i32-vec-set v3 4 (short-st state)) 10 d0))
+              (i32-vec-set (i32-vec-set (i32-vec-set v3 4 (short-st st)) 10 d0) 11 0))
             (let* (((v3 !i32-vec) (decode-len s end p2 r2 c2 1348 ps v2))
                    (d3 (i32-vec-ref v3 5)))
-              (i32-vec-set (i32-vec-set v3 4 (rep-st state)) 10 d3))))
-        (dec-bit s end p1 r1 c1 v1 (fx+ 232 state) p2 r2 c2 is-g1 v2
-          (if (fx= is-g1 0)
+              (i32-vec-set (i32-vec-set (i32-vec-set v3 4 (rep-st st)) 10 d3) 11 0)))
+          (dec-bit-if s end p1 r1 c1 v1 (fx+ 232 st) p2 r2 c2 v2
             (let* ((d (i32-vec-ref v2 6)) (r5 (i32-vec-ref v2 5))
                    ((v3 !i32-vec) (i32-vec-set (i32-vec-set v2 6 r5) 5 d))
                    ((v4 !i32-vec) (decode-len s end p2 r2 c2 1348 ps v3)))
-              (i32-vec-set (i32-vec-set v4 4 (rep-st state)) 10 d))
-            (dec-bit s end p2 r2 c2 v2 (fx+ 244 state) p3 r3 c3 is-g2 v3
+              (i32-vec-set (i32-vec-set (i32-vec-set v4 4 (rep-st st)) 10 d) 11 0))
+            (dec-bit s end p2 r2 c2 v2 (fx+ 244 st) p3 r3 c3 is-g2 v3
               (let* ((d (i32-vec-ref v3 (if (fx= is-g2 0) 7 8)))
                      (r7 (i32-vec-ref v3 7)) (r6 (i32-vec-ref v3 6)) (r5 (i32-vec-ref v3 5))
                      ((v4 !i32-vec) (if (fx= is-g2 0) v3 (i32-vec-set v3 8 r7)))
                      ((v5 !i32-vec) (i32-vec-set (i32-vec-set (i32-vec-set v4 7 r6) 6 r5) 5 d))
                      ((v6 !i32-vec) (decode-len s end p3 r3 c3 1348 ps v5)))
-                (i32-vec-set (i32-vec-set v6 4 (rep-st state)) 10 d))))))))
+                (i32-vec-set (i32-vec-set (i32-vec-set v6 4 (rep-st st)) 10 d) 11 0))))))))
 
-  ;; Decodes either a new match or a repeat match into v[0..4, 10] = (p, range, code, k, nstate, dist0).
-  (def- dec-match ((s str) (end i64) (p1 i64) (r1 i64) (c1 i64) (state i64)
-                    (ps i64) (sp i64) (v1 !i32-vec)) -> !i32-vec
-    (dec-bit s end p1 r1 c1 v1 (fx+ 208 state) p2 r2 c2 is-rep v2
-      (if (fx= is-rep 0)
-        (let* (((v3 !i32-vec) (decode-len s end p2 r2 c2 834 ps v2))
-               (k (i32-vec-ref v3 3)) (p3 (i32-vec-ref v3 0))
-               (r3 (as-u32 (i32-vec-ref v3 1))) (c3 (as-u32 (i32-vec-ref v3 2)))
-               ((v4 !i32-vec) (decode-dist s end p3 r3 c3 k v3)))
-          (i32-vec-set (i32-vec-set v4 3 k) 4 (mat-st state)))
-        (dec-rep s end p2 r2 c2 state ps sp v2))))
+  ;; Copies k bytes from ring[rpos-d..] into ring[rpos..rpos+k) when caller guarantees rpos + 273 <= rlen (no write wrap).
+  ;; Always writes exact length k (zero slop past rpos + k, preserving live wrapped dictionary history!).
+  (def- copy-match-nowrap ((rpos i64) (k i64) (d i64) (rlen i64) (ring !u8-vec)) -> !u8-vec
+    (let ((from (fx- rpos d)))
+      (if (fx>= from 0)
+        (cond ((and (fx>= d k) (fx>= k 15)) (u8-vec-copy ring rpos ring from k))
+              ((and (fx< d k) (fx>= d 32) (fx>= k 96))
+               (copy-overlap-avx (u8-vec-copy ring rpos ring from d) rpos d k))
+              ((fx= d 1) (u8-vec-fill ring rpos k (u8-vec-ref ring from)))
+              ((fx>= d 7) (copy-fwd-u56 ring from rpos k))
+              ((fx>= d 4) (copy-fwd-u32 ring from rpos k))
+              ((and (fx= d 2) (fx>= k 8))
+               (let* ((p2 (u8-vec-u16-at ring from)) (w4 (fxor p2 (fxshl p2 16)))
+                      ((r1 !u8-vec) (u8-vec-set-u32 (u8-vec-set-u32 ring rpos w4) (fx+ rpos 4) w4)))
+                 (copy-fwd-u56 r1 rpos (fx+ rpos 8) (fx- k 8))))
+              ((and (fx= d 3) (fx>= k 12))
+               (copy-fwd-u56 (copy-match-wrap rpos from 9 rlen ring) rpos (fx+ rpos 9) (fx- k 9)))
+              (t (copy-match-wrap rpos from k rlen ring)))
+        (let* ((f1 (fx+ from rlen)) (first (fx- rlen f1)))
+          (cond
+            ((and (fx>= first k) (fx<= (fx+ rpos k) f1)) (u8-vec-copy ring rpos ring f1 k))
+            ((and (fx< first k) (fx<= (fx+ rpos first) f1))
+             (copy-match-nowrap (fx+ rpos first) (fx- k first) d rlen (u8-vec-copy ring rpos ring f1 first)))
+            (t (copy-match-wrap rpos f1 k rlen ring)))))))
 
-  ;; Main direct self-tail-recursive LZMA1/LZMA2 decoder loop (range == 0 dispatches the next LZMA2 chunk).
-  (def- dec-loop ((seg Segment) (s str) (end i64) (goal i64) (cap i64) (pcfg i64)
+  ;; Loop-invariant context for dec-fast-std so the hot loop stays at 12 params without spilling outer metadata.
+  (struct FastCtx (seg Segment) (end i64) (end28 i64) (flim i64) (pcfg i64) (start-rpos i64) (olen0 i64) (rlen i64))
+
+  ;; Fast-path unmatched literal tail (no end param, 100% nogc PTW).
+  (def- lit-plain-bits-f ((s str) (p i64) (range i64) (code i64) (base i64) (q i64) (v !i32-vec)) -> !i32-vec
+    (if (fx>= q 256)
+      (save-rc v p range code (fx- q 256))
+      (dec-bit-f s p range code v (fx+ base q) p1 r1 c1 b v1
+        (lit-plain-bits-f s p1 r1 c1 base (fxor (fxshl q 1) b) v1))))
+
+  ;; Fast-path matched literal decoder (no end param, 100% nogc PTW).
+  (def- lit-match-bits-f ((s str) (p i64) (range i64) (code i64) (base i64) (q i64) (pred i64) (v !i32-vec)) -> !i32-vec
+    (if (fx>= q 256)
+      (save-rc v p range code (fx- q 256))
+      (let* ((mb (fxand (fxshr pred 7) 1))
+             (idx (fx+ (fx+ base q) (fxshl (fx+ 1 mb) 8))))
+        (dec-bit-f s p range code v idx p1 r1 c1 got v1
+          (let ((q1 (fxor (fxshl q 1) got)))
+            (if (fx= mb got)
+              (lit-match-bits-f s p1 r1 c1 base q1 (fxand (fxshl pred 1) 255) v1)
+              (lit-plain-bits-f s p1 r1 c1 base q1 v1)))))))
+
+  ;; Fast-path 7-param length decoder (no end param, 100% nogc PTW).
+  (def- decode-len-f ((s str) (p i64) (range i64) (code i64) (lbase i64) (ps i64) (v !i32-vec)) -> !i32-vec
+    (if (fx< (i32-vec-len v) 1862)
+      (save-rc v -1 range code 2)
+      (dec-bit-if-f s p range code v lbase p1 r1 c1 v1
+        (let ((tb (fx+ (fx+ lbase 2) (fxshl (fxand ps 15) 3))))
+          (dec-tree3-f s p1 r1 c1 v1 tb p4 r4 c4 res v4
+            (save-rc v4 p4 r4 c4 (fx+ 2 res))))
+        (dec-bit-if-f s p1 r1 c1 v1 (fx+ lbase 1) p2 r2 c2 v2
+          (let ((tb (fx+ (fx+ lbase 130) (fxshl (fxand ps 15) 3))))
+            (dec-tree3-f s p2 r2 c2 v2 tb p5 r5 c5 res v5
+              (save-rc v5 p5 r5 c5 (fx+ 10 res))))
+          (let ((tb (fx+ lbase 258)))
+            (dec-tree4-from-f s p2 r2 c2 v2 tb 1 p6 r6 c6 q4 v6
+              (dec-tree4-from-f s p6 r6 c6 v6 tb q4 p7 r7 c7 q8 v7
+                (save-rc v7 p7 r7 c7 (fx+ 18 (fx- q8 256))))))))))
+
+  ;; Fast-path 7-param direct-bits + unrolled 4-bit alignment tail (0 TLS spills, 100% nogc PTW twin!).
+  ;; Caller pre-stores k in v[3] and nstate in v[4]; nm packs n (bits 0..5) | (mid << 6).
+  (def- direct-bits-align-f ((s str) (p i64) (range i64) (code i64) (dbase i64) (nm i64) (v !i32-vec)) -> !i32-vec
+    (let ((n (fxand nm 63)) (mid (fxshr nm 6)))
+      (if (fx= n 0)
+        (dec-rev4-f s p range code v 818 pa ra ca al va
+          (let* ((ds (as-s32 (fx+ (fx+ dbase (fxshl mid 4)) al)))
+                 (r7 (i32-vec-ref va 7)) (r6 (i32-vec-ref va 6)) (r5 (i32-vec-ref va 5))
+                 ((v2 !i32-vec) (i32-vec-set (i32-vec-set (i32-vec-set va 0 pa) 1 (as-s32 ra)) 2 (as-s32 ca)))
+                 ((v3 !i32-vec) (i32-vec-set (i32-vec-set (i32-vec-set v2 8 r7) 7 r6) 6 r5)))
+            (i32-vec-set (i32-vec-set v3 5 ds) 10 ds)))
+        (let* ((r0 (fxshr range 1))
+               (diff (fx- code r0))
+               (m (fxshr diff 40))
+               (c0 (fx+ diff (fxand r0 m)))
+               (b (fx+ m 1)))
+          (if (fx>= c0 r0)
+            (i32-vec-set (i32-vec-set (i32-vec-set v 0 -1) 1 (as-s32 r0)) 2 (as-s32 c0))
+            (bind ((p1 i64) (r1 i64) (c1 i64))
+                  (if (fx>= r0 16777216)
+                    (values p r0 c0)
+                    (values (fx+ p 1) (fxshl r0 8) (fxor (fxshl c0 8) (byte s p))))
+              (direct-bits-align-f s p1 r1 c1 dbase (fxor (fx- n 1) (fxshl (fxor (fxshl mid 1) b) 6)) v)))))))
+
+  ;; Fast-path 7-param unified distance decoder handling ALL slots 0..63 via nogc PTW tail-call to direct-bits-align-f!
+  (def- dec-dist-f ((s str) (p i64) (range i64) (code i64) (k i64) (nstate i64) (v !i32-vec)) -> !i32-vec
+    (if (fx< (i32-vec-len v) 1862)
+      (save-rc v -1 range code k)
+      (let ((sbase (fx+ 448 (fxshl (fxand (len-st k) 3) 6))))
+        (dec-tree6-f s p range code v sbase p1 r1 c1 slot v1
+          (cond
+            ((fx< slot 4)
+             (let* ((r7 (i32-vec-ref v1 7)) (r6 (i32-vec-ref v1 6)) (r5 (i32-vec-ref v1 5))
+                    ((v2 !i32-vec) (save-rc v1 p1 r1 c1 k))
+                    ((v3 !i32-vec) (i32-vec-set (i32-vec-set (i32-vec-set v2 8 r7) 7 r6) 6 r5)))
+               (i32-vec-set (i32-vec-set (i32-vec-set v3 5 slot) 4 nstate) 10 slot)))
+            ((fx< slot 14)
+             (let* ((n (fx- (fxshr slot 1) 1)) (dbase (fxshl (fxor 2 (fxand slot 1)) n))
+                    (tb (fx+ 703 (fx- dbase slot))))
+               (dec-rev-short-f s p1 r1 c1 v1 tb n dbase pr rr cr dval vr
+                 (let* ((ds (as-s32 dval))
+                        (r7 (i32-vec-ref vr 7)) (r6 (i32-vec-ref vr 6)) (r5 (i32-vec-ref vr 5))
+                        ((v2 !i32-vec) (save-rc vr pr rr cr k))
+                        ((v3 !i32-vec) (i32-vec-set (i32-vec-set (i32-vec-set v2 8 r7) 7 r6) 6 r5)))
+                   (i32-vec-set (i32-vec-set (i32-vec-set v3 5 ds) 4 nstate) 10 ds)))))
+            (t
+             (let* ((n (fx- (fxshr slot 1) 1)) (dbase (fxshl (fxor 2 (fxand slot 1)) n))
+                    ((v2 !i32-vec) (i32-vec-set (i32-vec-set v1 3 k) 4 nstate)))
+               (direct-bits-align-f s p1 r1 c1 dbase (fx- n 4) v2))))))))
+
+  ;; Fast-path 7-param repeat match decoder (no end param, 100% nogc PTW).
+  (def- dec-rep-f ((s str) (p i64) (range i64) (code i64) (state i64) (ps i64) (v !i32-vec)) -> !i32-vec
+    (if (fx< (i32-vec-len v) 1862)
+      (save-rc v -1 range code 1)
+      (let ((st (fxand state 15)))
+        (dec-bit-if-f s p range code v (fx+ 220 st) p1 r1 c1 v1
+          (dec-bit-if-f s p1 r1 c1 v1 (fx+ 256 (fx+ (fxshl st 4) (fxand ps 15))) p2 r2 c2 v2
+            (let* ((d0 (i32-vec-ref v2 5)) ((v3 !i32-vec) (save-rc v2 p2 r2 c2 1)))
+              (i32-vec-set (i32-vec-set v3 4 (short-st st)) 10 d0))
+            (let* (((v3 !i32-vec) (decode-len-f s p2 r2 c2 1348 ps v2)) (d3 (i32-vec-ref v3 5)))
+              (i32-vec-set (i32-vec-set v3 4 (rep-st st)) 10 d3)))
+          (dec-bit-if-f s p1 r1 c1 v1 (fx+ 232 st) p2 r2 c2 v2
+            (let* ((d (i32-vec-ref v2 6)) (r5 (i32-vec-ref v2 5))
+                   ((v3 !i32-vec) (i32-vec-set (i32-vec-set v2 6 r5) 5 d))
+                   ((v4 !i32-vec) (decode-len-f s p2 r2 c2 1348 ps v3)))
+              (i32-vec-set (i32-vec-set v4 4 (rep-st st)) 10 d))
+            (dec-bit-f s p2 r2 c2 v2 (fx+ 244 st) p3 r3 c3 is-g2 v3
+              (let* ((d (i32-vec-ref v3 (if (fx= is-g2 0) 7 8)))
+                     (r7 (i32-vec-ref v3 7)) (r6 (i32-vec-ref v3 6)) (r5 (i32-vec-ref v3 5))
+                     ((v4 !i32-vec) (if (fx= is-g2 0) v3 (i32-vec-set v3 8 r7)))
+                     ((v5 !i32-vec) (i32-vec-set (i32-vec-set (i32-vec-set v4 7 r6) 6 r5) 5 d))
+                     ((v6 !i32-vec) (decode-len-f s p3 r3 c3 1348 ps v5)))
+                (i32-vec-set (i32-vec-set v6 4 (rep-st st)) 10 d))))))))
+
+  ;; Fast-path 7-param nogc PTW unified match decoder: is-rep + new-match len + dec-dist-f OR dec-rep-f (0 wrappers!).
+  (def- dec-match-f ((s str) (p i64) (range i64) (code i64) (state i64) (ps i64) (v !i32-vec)) -> !i32-vec
+    (if (fx< (i32-vec-len v) 1862)
+      (save-rc v -1 range code 2)
+      (let ((st (fxand state 15)))
+        (dec-bit-if-f s p range code v (fx+ 208 st) p0 r0 c0 v0
+          (let ((nst (mat-st st)))
+            (dec-bit-if-f s p0 r0 c0 v0 834 p1 r1 c1 v1
+              (let ((tb (fx+ 836 (fxshl (fxand ps 15) 3))))
+                (dec-tree3-f s p1 r1 c1 v1 tb p4 r4 c4 res v4
+                  (dec-dist-f s p4 r4 c4 (fx+ 2 res) nst v4)))
+              (dec-bit-if-f s p1 r1 c1 v1 835 p2 r2 c2 v2
+                (let ((tb (fx+ 964 (fxshl (fxand ps 15) 3))))
+                  (dec-tree3-f s p2 r2 c2 v2 tb p5 r5 c5 res v5
+                    (dec-dist-f s p5 r5 c5 (fx+ 10 res) nst v5)))
+                (dec-tree4-from-f s p2 r2 c2 v2 1092 1 p6 r6 c6 q4 v6
+                  (dec-tree4-from-f s p6 r6 c6 v6 1092 q4 p7 r7 c7 q8 v7
+                    (dec-dist-f s p7 r7 c7 (fx+ 18 (fx- q8 256)) nst v7))))))
+          (dec-rep-f s p0 r0 c0 st ps v0)))))
+
+  ;; Cold exit from dec-fast-std: flushes ring[start-rpos..rpos) to dst once per ~256 KiB and resumes dec-loop or errors.
+  (def- dec-fast-exit ((ctx FastCtx) (s str) (p i64) (range i64) (code i64) (dp i64) (rpos i64) (state i64)
+                       (err i64) (v !i32-vec) (ring !u8-vec) (dst !strbuf)) -> out/Emit
+    (let* ((sr (fastctx-start-rpos ctx))
+           ((dst1 !strbuf) (if (fx> rpos sr) (flush-ring-u56 ring sr rpos dst) dst))
+           (olen1 (fx+ (fastctx-olen0 ctx) (fx- rpos sr)))
+           (seg (fastctx-seg ctx)) (end (fastctx-end ctx)) (pcfg (fastctx-pcfg ctx)))
+      (cond
+        ((fx= err 0)
+         (dec-loop seg s end (fastctx-flim ctx) (fx+ pcfg 4096) p range code dp rpos (fastctx-rlen ctx) olen1 state v ring dst1))
+        ((fx= err 1)
+         (if (and (fx> (fxand pcfg 2048) 0) (or (fx< (segment-goal seg) 0) (fx= olen1 (segment-goal seg)))
+                  (fx= p end) (fx= code 0))
+           (finish-decoded dst1 end)
+           (out/Invalid "lzma: invalid end marker")))
+        ((fx= err 2) (out/Invalid "lzma: match outside dictionary history"))
+        (t (out/Invalid "lzma: invalid or truncated range payload")))))
+
+  ;; Fast-path inner LZMA loop for standard props (lc=3, lp=0, pb=2): writes directly into L2-hot ring with zero
+  ;; strbuf calls, zero per-bit end checks (p <= end - 28; max 26 B/sym proven), and 2-frame nogc PTW match/lit decoders.
+  (def- dec-fast-std ((ctx FastCtx) (s str) (p i64) (range i64) (code i64) (dp i64) (rpos i64) (rlim i64)
+                      (state i64) (v !i32-vec) (ring !u8-vec) (dst !strbuf)) -> out/Emit
+    (if (or (fx>= rpos rlim) (fx> p (fastctx-end28 ctx)))
+      (dec-fast-exit ctx s p range code dp rpos state 0 v ring dst)
+      (let* ((ps (fxand dp 3)) (sp (fx+ (fxshl state 4) ps)))
+        (dec-bit-if-f s p range code v (fx+ 16 sp) p1 r1 c1 v1
+          (let* ((rlen (fastctx-rlen ctx))
+                 (prev (if (fx= dp 0) 0 (u8-vec-ref ring (if (fx= rpos 0) (fx- rlen 1) (fx- rpos 1)))))
+                 (lbase (fx+ 1862 (fx* 768 (fxshr prev 5)))) (nstate (lit-st state)))
+            (if (fx< state 7)
+              (dec-tree4-from-f s p1 r1 c1 v1 lbase 1 p4 r4 c4 q4 v4
+                (dec-tree4-from-f s p4 r4 c4 v4 lbase q4 p2 r2 c2 q8 v2
+                  (dec-fast-std ctx s p2 r2 c2 (fx+ dp 1) (fx+ rpos 1) rlim nstate v2
+                                (u8-vec-set ring rpos (fx- q8 256)) dst)))
+              (let ((rep (fx+ 1 (as-u32 (i32-vec-ref v1 5)))) (span (if (fx< dp rlen) dp rlen)))
+                (if (fx> rep span)
+                  (dec-fast-exit ctx s p1 r1 c1 dp rpos state 3 v1 ring dst)
+                  (let* ((f0 (fx- rpos rep))
+                         ((v2 !i32-vec) (lit-match-bits-f s p1 r1 c1 lbase 1
+                                                          (u8-vec-ref ring (if (fx< f0 0) (fx+ f0 rlen) f0)) v1))
+                         (p2 (i32-vec-ref v2 0)) (r2 (as-u32 (i32-vec-ref v2 1)))
+                         (c2 (as-u32 (i32-vec-ref v2 2))) (val (i32-vec-ref v2 3)))
+                    (dec-fast-std ctx s p2 r2 c2 (fx+ dp 1) (fx+ rpos 1) rlim nstate v2
+                                  (u8-vec-set ring rpos val) dst))))))
+          (let* (((v2 !i32-vec) (dec-match-f s p1 r1 c1 state ps v1))
+                 (p2 (i32-vec-ref v2 0)) (r2 (as-u32 (i32-vec-ref v2 1)))
+                 (c2 (as-u32 (i32-vec-ref v2 2))) (k (i32-vec-ref v2 3))
+                 (nstate (i32-vec-ref v2 4)) (dist0 (as-u32 (i32-vec-ref v2 10)))
+                 (rlen (fastctx-rlen ctx)))
+            (cond
+              ((fx< p2 0) (dec-fast-exit ctx s p2 r2 c2 dp rpos state 3 v2 ring dst))
+              ((fx= dist0 4294967295) (dec-fast-exit ctx s p2 r2 c2 dp rpos state 1 v2 ring dst))
+              ((fx> (fx+ dist0 1) (if (fx< dp rlen) dp rlen))
+               (dec-fast-exit ctx s p2 r2 c2 dp rpos state 2 v2 ring dst))
+              (t (let* ((d (fx+ dist0 1)) (from (fx- rpos d))
+                        ((rg1 !u8-vec)
+                         (cond
+                           ((and (fx>= from 0) (fx= k 4) (fx>= d 4))
+                            (u8-vec-set-u32 ring rpos (u8-vec-u32-at ring from)))
+                           ((and (fx>= from 0) (fx= k 2) (fx>= d 2))
+                            (u8-vec-set-u16 ring rpos (u8-vec-u16-at ring from)))
+                           ((and (fx>= from 0) (fx= k 7) (fx>= d 7))
+                            (u8-vec-set-u56 ring rpos (u8-vec-u56-at ring from)))
+                           (t (copy-match-nowrap rpos k d rlen ring)))))
+                   (dec-fast-std ctx s p2 r2 c2 (fx+ dp k) (fx+ rpos k) rlim nstate v2 rg1 dst)))))))))
+
+  ;; Main direct self-tail-recursive LZMA1/LZMA2 decoder with L2-resident ring and zero-copy pre-sized !strbuf.
+  ;; Invariant: flim = 0 whenever range = 0, so a single (fx< olen flim) fast check gates the entire hot symbol path.
+  ;; pcfg bits 12+ count fast-path re-entries: dec-loop -> dec-fast-std -> dec-fast-exit -> dec-loop is a cross-function
+  ;; tail cycle, so a 16-entry budget bounds host stack growth under --wasm-no-tail-call (the slow path finishes the rest).
+  (def- dec-loop ((seg Segment) (s str) (end i64) (flim i64) (pcfg i64)
                   (p i64) (range i64) (code i64) (dp i64) (rpos i64) (rlen i64) (olen i64) (state i64)
                   (v !i32-vec) (ring !u8-vec) (dst !strbuf)) -> out/Emit
     (cond
-      ((fx= range 0)
-       (match (c/read-chunk s p (segment-stop seg))
-         ((res/None) (out/Invalid "lzma2: invalid chunk"))
-         ((res/Some ch)
-          (let ((ctl (c/chunk-control ch)) (q (c/chunk-payload ch)) (cend (c/chunk-end ch)) (win (segment-window seg)))
-            (cond
-              ((fx= ctl 0) (finish-decoded dst cend))
-              ((fx< ctl 128)
-               (let* ((start (if (fx= ctl 1) 0 dp)) (next (fx+ start (c/chunk-size ch)))
-                      ((r2 !u8-vec) (copy-raw s q cend start (reserve ring next win)))
-                      (rl2 (u8-vec-len r2)))
-                 (dec-loop seg s cend goal cap pcfg cend 0 0 next 0 rl2 (fx+ olen (fx- cend q)) state v r2
-                           (strbuf-push-slice! dst s q cend))))
-              (t
-               (let ((mprop (if (fx< ctl 192) (res/Some (segment-props seg)) (m/properties (c/chunk-props ch)))))
-                 (match mprop
-                   ((res/None) (out/Invalid "lzma2: invalid properties"))
-                   ((res/Some prop)
-                    (let* ((start (if (fx>= ctl 224) 0 dp))
-                           (ng (fx+ olen (c/chunk-size ch)))
-                           ((v1 !i32-vec) (if (fx>= ctl 160) (reset-model prop) v))
-                           (rl (u8-vec-len ring)) (nc (ring-cap rl win ng (fx- olen start)))
-                           (rp (if (fx= start 0) 0 (fxmod start rl))) (st0 (i32-vec-ref v1 4)))
-                      (if (or (fx> (fx+ q 5) cend) (not (fx= (byte s q) 0)))
-                        (out/Invalid "lzma: invalid or truncated range payload")
-                        (let ((code0 (bytes-u32be-at s (fx+ q 1))))
-                          (if (fx= code0 4294967295)
-                            (out/Invalid "lzma: invalid or truncated range payload")
-                            (dec-loop (make-segment s cend ng nc nil prop (segment-stop seg) ng win)
-                                      s cend ng nc (pack-cfg prop nil) (fx+ q 5) 4294967295 code0
-                                      start rp rl olen st0 v1 ring dst))))))))))))))
-      ((fx< p 0) (out/Invalid "lzma: invalid or truncated range payload"))
-      ((and (fx= olen goal) (fx= p end) (fx= code 0))
-       (if (segment-alone seg) (finish-decoded dst end)
-         (dec-loop seg s end goal cap pcfg end 0 0 dp rpos rlen olen state (i32-vec-set v 4 state) ring dst)))
-      ((and (fx= (fxand pcfg 2048) 0) (fx= olen goal)) (out/Invalid "lzma2: incomplete range flush"))
+      ((and (fx>= olen flim)
+            (or (fx= range 0) (fx< p 0) (fx= olen (segment-goal seg))))
+       (cond
+         ((fx= range 0)
+          (match (c/read-chunk s p (segment-stop seg))
+            ((res/None) (out/Invalid "lzma2: invalid chunk"))
+            ((res/Some ch)
+             (let ((ctl (c/chunk-control ch)) (q (c/chunk-payload ch)) (cend (c/chunk-end ch))
+                   (lim (segment-limit seg)) (win (segment-window seg)))
+               (cond
+                 ((fx= ctl 0) (finish-decoded dst cend))
+                 ((fx< ctl 128)
+                  (let* ((start (if (fx= ctl 1) 0 dp)) (next (fx+ start (c/chunk-size ch)))
+                         ((r2 !u8-vec) (copy-raw s q cend start (reserve ring next win)))
+                         (rl2 (u8-vec-len r2)))
+                    (dec-loop seg s cend 0 pcfg cend 0 0 next 0 rl2 (fx+ olen (fx- cend q)) state v r2
+                              (strbuf-push-slice! dst s q cend))))
+                 (t
+                  (match (if (fx< ctl 192) (res/Some (segment-props seg)) (m/properties (c/chunk-props ch)))
+                    ((res/None) (out/Invalid "lzma2: invalid properties"))
+                    ((res/Some prop)
+                     (let* ((start (if (fx>= ctl 224) 0 dp)) (ng (fx+ olen (c/chunk-size ch)))
+                            ((v1 !i32-vec) (if (fx>= ctl 160) (reset-model prop) v))
+                            (rl (u8-vec-len ring)) (nfl (fast-limit rl win ng lim (fx- olen start)))
+                            (rp (if (fx= start 0) 0 (fxmod start rl))) (st0 (i32-vec-ref v1 4)))
+                       (if (or (fx> (fx+ q 5) cend) (not (fx= (byte s q) 0)))
+                         (out/Invalid "lzma: invalid or truncated range payload")
+                         (let ((code0 (bytes-u32be-at s (fx+ q 1))))
+                           (if (fx= code0 4294967295)
+                             (out/Invalid "lzma: invalid or truncated range payload")
+                             (dec-loop (make-segment s cend ng nil prop (segment-stop seg) lim win)
+                                       s cend nfl (fxor (pack-cfg prop nil) (fxand pcfg -4096)) (fx+ q 5) 4294967295 code0
+                                       start rp rl olen st0 v1 ring dst)))))))))))))
+         ((fx< p 0) (out/Invalid "lzma: invalid or truncated range payload"))
+         ((and (fx= p end) (fx= code 0))
+          (if (segment-alone seg) (finish-decoded dst end)
+            (dec-loop seg s end 0 pcfg end 0 0 dp rpos rlen olen state (i32-vec-set v 4 state) ring dst)))
+         ((fx= (fxand pcfg 2048) 0) (out/Invalid "lzma2: incomplete range flush"))
+         (t
+          ;; LZMA-Alone with known goal reached and trailing end marker: decode next symbol (must be end marker).
+          (let* ((ps (fxand dp (fxand (fxshr pcfg 7) 15))) (sp (fx+ (fxshl state 4) ps)))
+            (dec-bit s end p range code v (fx+ 16 sp) p1 r1 c1 is-m v1
+              (if (fx= is-m 0) (out/Invalid "lzma: output exceeds limit or declared size")
+                (dec-bit s end p1 r1 c1 v1 (fx+ 208 state) p2m r2m c2m is-rep v1m
+                  (if (fx= is-rep 1) (out/Invalid "lzma: output exceeds limit or declared size")
+                    (let* (((v2 !i32-vec) (dec-new-match s end p2m r2m c2m state ps v1m))
+                           (p2 (i32-vec-ref v2 0)) (c2 (as-u32 (i32-vec-ref v2 2)))
+                           (dist0 (as-u32 (i32-vec-ref v2 10))))
+                      (if (and (fx>= p2 0) (fx= dist0 4294967295) (fx= p2 end) (fx= c2 0))
+                        (finish-decoded dst end)
+                        (out/Invalid "lzma: invalid end marker")))))))))))
+      ((and (fx= (fxand pcfg 2047) 387) (fx< (fxshr pcfg 12) 16) (fx>= p 0) (fx<= (fx+ p 28) end)
+            (fx>= (i32-vec-len v) 8006) (fx<= (fx+ rpos 512) rlen) (fx<= (fx+ olen 512) flim))
+       (let* ((a (fx- rlen 273)) (b (fx+ rpos (fx- (fx- flim olen) 273)))
+              (rlim (if (fx< a b) a b)))
+         (dec-fast-std (make-fastctx seg end (fx- end 28) flim pcfg rpos olen rlen)
+                       s p range code dp rpos rlim state v ring dst)))
       (t
        (let* ((ps (fxand dp (fxand (fxshr pcfg 7) 15))) (sp (fx+ (fxshl state 4) ps)))
-         (dec-bit s end p range code v (fx+ 16 sp) p1 r1 c1 is-m v1
-           (if (fx= is-m 0)
-             (let* ((prev (if (fx= dp 0) 0 (u8-vec-ref ring (if (fx= rpos 0) (fx- rlen 1) (fx- rpos 1)))))
-                    (lc (fxand pcfg 7))
-                    (ctx (fxor (fxshl (fxand dp (fxand (fxshr pcfg 3) 15)) lc) (fxshr prev (fx- 8 lc))))
-                    (lbase (fx+ 1862 (fx* 768 ctx))) (nstate (lit-st state))
-                    (rep (if (fx< state 7) 0 (fxand (fx+ 1 (as-u32 (i32-vec-ref v1 5))) 8589934591)))
-                    (span (if (fx< dp rlen) dp rlen)))
-               (if (and (fx>= state 7) (fx> rep span))
+       (dec-bit-if s end p range code v (fx+ 16 sp) p1 r1 c1 v1
+         (let* ((prev (if (fx= dp 0) 0 (u8-vec-ref ring (if (fx= rpos 0) (fx- rlen 1) (fx- rpos 1)))))
+                (lc (fxand pcfg 7))
+                (ctx (fxor (fxshl (fxand dp (fxand (fxshr pcfg 3) 15)) lc) (fxshr prev (fx- 8 lc))))
+                (lbase (fx+ 1862 (fx* 768 ctx))) (nstate (lit-st state)))
+           (if (fx< state 7)
+             (let* (((v2 !i32-vec) (dec-lit-plain s end p1 r1 c1 lbase v1))
+                    (p2 (i32-vec-ref v2 0)) (r2 (as-u32 (i32-vec-ref v2 1)))
+                    (c2 (as-u32 (i32-vec-ref v2 2))) (val (i32-vec-ref v2 3)))
+               (cond
+                 ((fx< p2 0) (out/Invalid "lzma: invalid or truncated range payload"))
+                 ((fx< olen flim)
+                  (let ((rp1 (fx+ rpos 1)))
+                    (dec-loop seg s end flim pcfg p2 r2 c2 (fx+ dp 1) (if (fx= rp1 rlen) 0 rp1) rlen
+                              (fx+ olen 1) nstate v2 (u8-vec-set ring rpos val) (strbuf-push-byte! dst val))))
+                 ((or (and (fx>= (segment-goal seg) 0) (fx>= olen (segment-goal seg))) (fx>= olen (segment-limit seg)))
+                  (out/Invalid "lzma: output exceeds limit or declared size"))
+                 (t (let* ((win (segment-window seg)) ((rg !u8-vec) (reserve ring (fx+ dp 1) win))
+                           (rl2 (u8-vec-len rg))
+                           (fl2 (fast-limit rl2 win (segment-goal seg) (segment-limit seg) (fx- olen dp)))
+                           (rp1 (fx+ dp 1)))
+                      (dec-loop seg s end fl2 pcfg p2 r2 c2 (fx+ dp 1) (if (fx= rp1 rl2) 0 rp1) rl2
+                                (fx+ olen 1) nstate v2 (u8-vec-set rg dp val) (strbuf-push-byte! dst val))))))
+             (let ((rep (fx+ 1 (as-u32 (i32-vec-ref v1 5)))) (span (if (fx< dp rlen) dp rlen)))
+               (if (fx> rep span)
                  (out/Invalid "lzma: invalid or truncated range payload")
-                 (let* (((v2 !i32-vec)
-                         (if (fx< state 7)
-                           (lit-plain-bits s end p1 r1 c1 lbase 1 v1)
-                           (let ((f0 (fx- rpos rep)))
-                             (lit-match-bits s end p1 r1 c1 lbase 1 (u8-vec-ref ring (if (fx< f0 0) (fx+ f0 rlen) f0)) v1))))
+                 (let* ((f0 (fx- rpos rep))
+                        ((v2 !i32-vec) (lit-match-bits s end p1 r1 c1 lbase 1
+                                                       (u8-vec-ref ring (if (fx< f0 0) (fx+ f0 rlen) f0)) v1))
                         (p2 (i32-vec-ref v2 0)) (r2 (as-u32 (i32-vec-ref v2 1)))
                         (c2 (as-u32 (i32-vec-ref v2 2))) (val (i32-vec-ref v2 3)))
                    (cond
                      ((fx< p2 0) (out/Invalid "lzma: invalid or truncated range payload"))
-                     ((and (fx>= goal 0) (fx> (fx+ olen 1) goal))
+                     ((fx< olen flim)
+                      (let ((rp1 (fx+ rpos 1)))
+                        (dec-loop seg s end flim pcfg p2 r2 c2 (fx+ dp 1) (if (fx= rp1 rlen) 0 rp1) rlen
+                                  (fx+ olen 1) nstate v2 (u8-vec-set ring rpos val) (strbuf-push-byte! dst val))))
+                     ((or (and (fx>= (segment-goal seg) 0) (fx>= olen (segment-goal seg))) (fx>= olen (segment-limit seg)))
                       (out/Invalid "lzma: output exceeds limit or declared size"))
-                     ((and (fx> (fx+ olen 1) cap) (fx>= cap (segment-limit seg)))
-                      (out/Invalid "lzma: output exceeds limit or declared size"))
-                     ((fx> (fx+ olen 1) cap)
-                      (let* ((win (segment-window seg)) ((rg !u8-vec) (reserve ring (fx+ dp 1) win))
-                             (rl2 (u8-vec-len rg)) (nc (ring-cap rl2 win (segment-limit seg) (fx- olen dp)))
-                             (rp1 (fx+ dp 1)))
-                        (dec-loop (segment-with-cap seg nc) s end goal nc pcfg p2 r2 c2 (fx+ dp 1)
-                                  (if (fx= rp1 rl2) 0 rp1) rl2 (fx+ olen 1) nstate v2
-                                  (u8-vec-set rg dp val) (strbuf-push-byte! dst val))))
-                     (t (let ((rp1 (fx+ rpos 1)))
-                          (dec-loop seg s end goal cap pcfg p2 r2 c2 (fx+ dp 1) (if (fx= rp1 rlen) 0 rp1) rlen
-                                    (fx+ olen 1) nstate v2 (u8-vec-set ring rpos val) (strbuf-push-byte! dst val))))))))
-             (let* (((v2 !i32-vec) (dec-match s end p1 r1 c1 state ps sp v1))
-                    (p2 (i32-vec-ref v2 0)) (r2 (as-u32 (i32-vec-ref v2 1)))
-                    (c2 (as-u32 (i32-vec-ref v2 2))) (k (i32-vec-ref v2 3))
-                    (nstate (i32-vec-ref v2 4)) (dist0 (as-u32 (i32-vec-ref v2 10))))
-               (cond
-                 ((fx< p2 0) (out/Invalid "lzma: invalid or truncated range payload"))
-                 ((fx= dist0 4294967295)
-                  (if (and (fx> (fxand pcfg 2048) 0) (or (fx< goal 0) (fx= olen goal)) (fx= p2 end) (fx= c2 0))
-                    (finish-decoded dst end)
-                    (out/Invalid "lzma: invalid end marker")))
-                 ((and (fx>= goal 0) (fx> (fx+ olen k) goal))
-                  (out/Invalid "lzma: output exceeds limit or declared size"))
-                 ((and (fx> (fx+ olen k) cap) (fx>= cap (segment-limit seg)))
-                  (out/Invalid "lzma: output exceeds limit or declared size"))
-                 ((fx> (fx+ olen k) cap)
-                  (let* ((win (segment-window seg)) ((rg !u8-vec) (reserve ring (fx+ dp k) win))
-                         (rl2 (u8-vec-len rg)) (nc (ring-cap rl2 win (segment-limit seg) (fx- olen dp)))
-                         (d (fx+ dist0 1)) (span (if (fx< dp rl2) dp rl2)))
-                    (if (fx> d span) (out/Invalid "lzma: match outside dictionary history")
-                      (let ((rp1 (fx+ dp k)))
-                        (dec-loop (segment-with-cap seg nc) s end goal nc pcfg p2 r2 c2 (fx+ dp k)
-                                  (if (fx>= rp1 rl2) (fx- rp1 rl2) rp1) rl2 (fx+ olen k) nstate v2
-                                  (copy-match-ring dp k d rl2 rg) (strbuf-push-backref! dst d k))))))
-                 (t (let ((d (fx+ dist0 1)) (span (if (fx< dp rlen) dp rlen)))
-                      (if (fx> d span) (out/Invalid "lzma: match outside dictionary history")
-                        (let ((rp1 (fx+ rpos k)))
-                          (dec-loop seg s end goal cap pcfg p2 r2 c2 (fx+ dp k)
-                                    (if (fx>= rp1 rlen) (fx- rp1 rlen) rp1) rlen (fx+ olen k) nstate v2
-                                    (copy-match-ring rpos k d rlen ring) (strbuf-push-backref! dst d k))))))))))))))
+                     (t (let* ((win (segment-window seg)) ((rg !u8-vec) (reserve ring (fx+ dp 1) win))
+                               (rl2 (u8-vec-len rg))
+                               (fl2 (fast-limit rl2 win (segment-goal seg) (segment-limit seg) (fx- olen dp)))
+                               (rp1 (fx+ dp 1)))
+                          (dec-loop seg s end fl2 pcfg p2 r2 c2 (fx+ dp 1) (if (fx= rp1 rl2) 0 rp1) rl2
+                                    (fx+ olen 1) nstate v2 (u8-vec-set rg dp val) (strbuf-push-byte! dst val))))))))))
+         (let* (((v2 !i32-vec) (dec-match s end p1 r1 c1 state ps v1))
+                (p2 (i32-vec-ref v2 0)) (r2 (as-u32 (i32-vec-ref v2 1)))
+                (c2 (as-u32 (i32-vec-ref v2 2))) (k (i32-vec-ref v2 3))
+                (nstate (i32-vec-ref v2 4)) (dist0 (as-u32 (i32-vec-ref v2 10))))
+           (cond
+             ((fx< p2 0) (out/Invalid "lzma: invalid or truncated range payload"))
+             ((fx= dist0 4294967295)
+              (if (and (fx> (fxand pcfg 2048) 0) (or (fx< (segment-goal seg) 0) (fx= olen (segment-goal seg)))
+                       (fx= p2 end) (fx= c2 0))
+                (finish-decoded dst end)
+                (out/Invalid "lzma: invalid end marker")))
+             ((fx> (fx+ dist0 1) (if (fx< dp rlen) dp rlen))
+              (out/Invalid "lzma: match outside dictionary history"))
+             ((fx<= (fx+ olen k) flim)
+              (let ((d (fx+ dist0 1)) (rp1 (fx+ rpos k)))
+                (dec-loop seg s end flim pcfg p2 r2 c2 (fx+ dp k) (if (fx>= rp1 rlen) (fx- rp1 rlen) rp1) rlen
+                          (fx+ olen k) nstate v2 (copy-match-ring rpos k d rlen ring) (strbuf-push-backref! dst d k))))
+             ((or (and (fx>= (segment-goal seg) 0) (fx> (fx+ olen k) (segment-goal seg)))
+                  (fx> (fx+ olen k) (segment-limit seg)))
+              (out/Invalid "lzma: output exceeds limit or declared size"))
+             (t (let* ((win (segment-window seg)) ((rg !u8-vec) (reserve ring (fx+ dp k) win))
+                       (rl2 (u8-vec-len rg))
+                       (fl2 (fast-limit rl2 win (segment-goal seg) (segment-limit seg) (fx- olen dp)))
+                       (d (fx+ dist0 1)) (rp1 (fx+ dp k)))
+                  (dec-loop seg s end fl2 pcfg p2 r2 c2 (fx+ dp k) (if (fx>= rp1 rl2) (fx- rp1 rl2) rp1) rl2
+                            (fx+ olen k) nstate v2 (copy-match-ring dp k d rl2 rg) (strbuf-push-backref! dst d k)))))))))))
 
   ;; Reads one LZMA2 block inside a container boundary, leaving the cursor just after its end marker.
   (def decode-block ((s str) (p i64) (end i64) (dict i64) (cap i64)) -> out/Emit
@@ -433,9 +979,9 @@
            (if (fx= n 0) (out/Decoded "" q)
              (let* ((win (b/min-size dict n)) (pr (m/make-props 3 0 2 93))
                     ((rg !u8-vec) (first-ring win (fx- q p))) (rlen (u8-vec-len rg))
-                    (seg (make-segment s p 0 0 nil pr q 0 win)))
-               (dec-loop seg s p 0 0 (pack-cfg pr nil) p 0 0 0 0 rlen 0 0 (i32-vec-make 16 0) rg
-                         (strbuf-new (b/min-size n (b/min-size 16777216 (fx+ 65536 (fxshl (fx- q p) 5)))))))))))))
+                    (seg (make-segment s p 0 nil pr q n win)))
+               (dec-loop seg s p 0 (pack-cfg pr nil) p 0 0 0 0 rlen 0 0 (i32-vec-make 16 0) rg
+                         (first-strbuf n (fx- q p))))))))))
 
   ;; Limits raw LZMA2 output and requires the end marker to terminate the supplied input.
   (def lzma2-decode-opts ((s str) (prop i64) (lim lim/CodecLimits)) -> (res/Result str str)
@@ -475,10 +1021,10 @@
                                  (let* (((v !i32-vec) (reset-model prop)) (win (b/min-size dict cap))
                                         ((ring !u8-vec) (first-ring win (fx- end 13)))
                                         (rlen (u8-vec-len ring))
-                                        (soft (ring-cap rlen win cap 0)))
-                                   (match (dec-loop (make-segment s end n soft t prop end cap win)
-                                                    s end n soft (pack-cfg prop t) 18 4294967295 code0
-                                                    0 0 rlen 0 0 v ring (strbuf-new 0))
+                                        (flim (fast-limit rlen win n cap 0)))
+                                   (match (dec-loop (make-segment s end n t prop end cap win)
+                                                    s end flim (pack-cfg prop t) 18 4294967295 code0
+                                                    0 0 rlen 0 0 v ring (first-strbuf cap (fx- end 13)))
                                      ((out/Invalid err) (res/Err err))
                                      ((out/Decoded data _) (res/Ok data)))))))))))))))
 

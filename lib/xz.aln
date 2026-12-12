@@ -66,7 +66,7 @@
          (string-eq-at s (fx+ p 10) "YZ")))
 
   ;; Verified decoded block payload, next byte cursor, unpadded record size, and cached check table.
-  (struct BlockDone (end i64) (unpadded i64) (data str) (table i32-vec))
+  (struct BlockDone (end i64) (unpadded i64) (data str) (table i64-vec))
 
   ;; Validates stream header magic, flags, and CRC, returning the Check ID or an error.
   (def- parse-member-hdr ((s str) (p i64)) -> (res/Result i64 str)
@@ -94,7 +94,7 @@
 
   ;; Decodes and verifies one XZ block (bounds, LZMA2 payload, Delta filter, padding, and Check).
   (def- decode-one-block ((s str) (lim lim/CodecLimits) (check i64) (n i64) (hd Block)
-                          (olen i64) (table i32-vec)) -> (res/Result BlockDone str)
+                          (olen i64) (table i64-vec)) -> (res/Result BlockDone str)
     (let* ((cap (b/min-size (fx- (lim/codeclimits-max-output-bytes lim) olen) (lim/codeclimits-max-block-bytes lim)))
            (d (block-dict hd)) (p (block-payload hd)) (packed (block-packed hd)) (unpacked (block-unpacked hd))
            (end (if (fx< packed 0) (len s) (fx+ p packed))))
@@ -115,14 +115,14 @@
                           (t (let* ((delta (block-delta hd))
                                     (data (if (fx= delta 0) raw
                                             (unfilter raw 0 got-u 0 delta (u8-vec-make delta 0) (strbuf-new got-u))))
-                                    (tab (if (and (fx= check 4) (fx= n 0)) (w/check-table32 check) table)))
-                               (if (not (string-eq-at s check-p (w/checksum-range32 data 0 got-u check tab)))
+                                    (tab (if (and (fx= check 4) (fx= n 0)) (w/check-table check) table)))
+                               (if (not (string-eq-at s check-p (w/checksum-range data 0 got-u check tab)))
                                  (res/Err "xz: block check mismatch")
                                  (res/Ok (make-blockdone bend (fx+ (fx- wire start) ck) data tab)))))))))))))
 
   ;; Direct self-tail-recursive XZ block and concatenated-member decoder loop (O(1) stack on Wasm32).
   (def- blocks ((s str) (p i64) (lim lim/CodecLimits) (check i64) (n i64) (ledger !strbuf)
-                (olen i64) (first str) (k i64) (dst !strbuf) (table i32-vec)) -> (res/Result str str)
+                (olen i64) (first str) (k i64) (dst !strbuf) (table i64-vec)) -> (res/Result str str)
     (cond ((fx>= p (len s)) (res/Err "xz: missing index"))
           ((fx= (byte s p) 0)
            (match (verify-index s p check n (strbuf-to-str ledger))
@@ -132,7 +132,7 @@
                 (if (fx= k 1) (res/Ok first) (finish-ok dst))
                 (match (parse-member-hdr s next)
                   ((res/Err err) (res/Err err))
-                  ((res/Ok nchk) (blocks s (fx+ next 12) lim nchk 0 (strbuf-new 0) olen first k dst (i32-vec-make 0 0))))))))
+                  ((res/Ok nchk) (blocks s (fx+ next 12) lim nchk 0 (strbuf-new 0) olen first k dst (i64-vec-make 0 0))))))))
           (t (match (block-header s p)
                ((res/None) (res/Err "xz: invalid block header or unsupported filter chain"))
                ((res/Some hd)
@@ -153,7 +153,7 @@
     (if (not (lim/valid-limits? lim)) (res/Err "xz: invalid codec limits")
       (match (parse-member-hdr s 0)
         ((res/Err err) (res/Err err))
-        ((res/Ok check) (blocks s 12 lim check 0 (strbuf-new 0) 0 "" 0 (strbuf-new 0) (i32-vec-make 0 0))))))
+        ((res/Ok check) (blocks s 12 lim check 0 (strbuf-new 0) 0 "" 0 (strbuf-new 0) (i64-vec-make 0 0))))))
 
   ;; Supports LZMA2 and optional Delta with all four standardized checks.
   (def xz-decode ((s str)) -> (res/Result str str) (xz-decode-opts s (lim/default-limits)))

@@ -9,7 +9,7 @@
   (import result :as res)
 
   ;; A reusable header/check plan bounds all work before opening any blocks.
-  (struct Plan (flags str) (header str) (dict i64) (check i64) (span i64) (cap i64) (table i32-vec))
+  (struct Plan (flags str) (header str) (dict i64) (check i64) (span i64) (cap i64) (table i64-vec))
 
   ;; A header need not declare block sizes when the LZMA2 end marker delimits its payload.
   (def- block-header ((prop i64)) -> str
@@ -39,7 +39,7 @@
                   (size (fx+ (strbuf-len dst) (fx+ unpadded padded)))
                   (index-size (fxand (fx+ (strbuf-len ledger) 3) -4)))
              (if (fx> (fx+ size (fx+ index-size 16)) (plan-cap plan)) (res/Err "xz: output exceeds limit")
-               (let* ((checksum (w/checksum-range32 s p q check (plan-table plan)))
+               (let* ((checksum (w/checksum-range s p q check (plan-table plan)))
                       ((dst !strbuf) (strbuf-push-str! dst (plan-header plan)))
                       ((dst !strbuf) (strbuf-push-str! dst coded))
                       ((dst !strbuf) (strbuf-push-slice! dst (bytes-u32 0) 0 padded)))
@@ -57,5 +57,5 @@
                       (head (cat (w/magic) flags (bytes-u32 (w/crc32 flags))))
                       (count (fx/ (fx- (fx+ (len s) span) 1) span))
                       ((ledger !strbuf) (w/append-vli (strbuf-push-byte! (strbuf-new 0) 0) count)))
-                 (blocks s 0 (make-plan flags (block-header prop) dict check span cap (w/check-table32 (if (fx= count 0) 0 check))) ledger
+                 (blocks s 0 (make-plan flags (block-header prop) dict check span cap (w/check-table (if (fx= count 0) 0 check))) ledger
                          (strbuf-push-str! (strbuf-new 12) head))))))))

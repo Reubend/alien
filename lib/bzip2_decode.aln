@@ -1,11 +1,16 @@
 ;;; Bzip2 selector, 10-bit canonical Huffman, word-accelerated MTF, and fused BWT+RLE1 decoding.
 (module bzip2_decode
-  (export block)
+  (export block parse-block ParsedBlock ParsedOk ParsedErr)
   (import bzip2_bits :as bits)
   (import bzip2_bwt :as bwt)
   (import bzip2_rle :as rle)
   (import compress_output :as out)
   (import result :as res)
+
+  ;; Parsed BWT symbol stream and block header fields before BWT inversion so callers can reuse BWT scratch buffers.
+  (data ParsedBlock
+    (ParsedOk (data str) (orig i64) (rand i64) (end i64) (counts i32-vec))
+    (ParsedErr (msg str)))
 
   ;; Decoded MTF/RLE2 symbol stream together with its exact byte histogram for zero-scan BWT inversion.
   (data SymResult
@@ -144,50 +149,53 @@
     (let (((c1 !i32-vec) (if (fx= run 0) counts (i32-vec-set counts b (fx+ (i32-vec-ref counts b) run)))))
       (SymOk (strbuf-to-str (flush-run out b run)) q c1)))
 
-  ;; 56-bit MSB-first bit-reservoir symbol loop: refills 32 bits via bytes-u32be-at, decodes 11-bit Huffman codes
-  ;; in one table lookup, maintains olen in a register, and accumulates byte counts on the fly.
+  ;; 56-bit MSB-first bit-reservoir symbol loop: inline 32-bit refill, 11-bit Huffman lookup,
+  ;; inline rank-1 MTF swap and run=1 u16 push, accumulating byte counts on the fly.
   (def- payload ((s str) (slen i64) (pos i64) (bb i64) (bc i64)
                  (sel str) (which i64) (left i64) (base i64) (tab i32-vec)
                  (mtf !u8-vec) (eob i64) (run i64) (step i64) (olen i64) (cap i64)
                  (out !strbuf) (counts !i32-vec) (stride i64)) -> SymResult
-    (cond
-      ((fx= left 0)
-       (if (fx= which (len sel)) (SymErr "bzip2: missing EOB")
-         (payload s slen pos bb bc sel (fx+ which 1) 50 (fx+ 1 (fx* (byte sel which) stride))
-                  tab mtf eob run step olen cap out counts stride)))
-      ((and (fx<= bc 24) (fx<= (fx+ pos 4) slen))
-       (let ((keep (if (fx= bc 0) 0 (fxand bb (fx- (fxshl 1 bc) 1)))))
-         (payload s slen (fx+ pos 4) (fxor (fxshl keep 32) (bytes-u32be-at s pos)) (fx+ bc 32)
-                  sel which left base tab mtf eob run step olen cap out counts stride)))
-      (t
-       (let* ((fast (if (and (fx> stride 301) (fx>= bc 11))
-                      (i32-vec-ref tab (fx+ (fx+ base 301) (fxand (fxshr bb (fx- bc 11)) 2047)))
-                      0))
-              (slow (fx= fast 0))
-              (rc (if slow (huff-slow s (fx- (fxshl pos 3) bc) tab base) 0))
-              (ok-slow (and slow (fx>= rc 0)))
-              (v (if slow (fxand rc 511) (fxshr fast 5)))
-              (q (if ok-slow (fxshr rc 9) 0))
-              (rem-b (if ok-slow (fxand q 7) 0))
-              (pos1 (if ok-slow (if (fx= rem-b 0) (fxshr q 3) (fx+ (fxshr q 3) 1)) pos))
-              (bb1 (if ok-slow (if (fx= rem-b 0) 0 (byte s (fxshr q 3))) bb))
-              (bc1 (if ok-slow (if (fx= rem-b 0) 0 (fx- 8 rem-b)) (fx- bc (fxand fast 31))))
-              (room (fx- cap olen)))
-         (cond ((or (and slow (fx< rc 0)) (fx> v eob)) (SymErr "bzip2: invalid Huffman symbol"))
-               ((fx< v 2)
-                (let ((r (fx+ run (fxshl step v))))
-                  (if (fx> r room) (SymErr "bzip2: BWT block exceeds limit")
-                    (payload s slen pos1 bb1 bc1 sel which (fx- left 1) base tab mtf eob r (fxshl step 1)
-                             olen cap out counts stride))))
-               ((fx= v eob)
-                (finish-sym out (u8-vec-ref mtf 0) run (fx- (fxshl pos1 3) bc1) counts))
-               ((fx>= run room) (SymErr "bzip2: BWT block exceeds limit"))
-               (t (let* ((j (fx- v 1)) (b (u8-vec-ref mtf j)) (m0 (u8-vec-ref mtf 0))
-                         ((o1 !strbuf) (if (fx= run 0) out (flush-run out m0 run)))
-                         ((c1 !i32-vec) (if (fx= run 0) counts (i32-vec-set counts m0 (fx+ (i32-vec-ref counts m0) run))))
-                         ((c2 !i32-vec) (i32-vec-set c1 b (fx+ (i32-vec-ref c1 b) 1))))
-                    (payload s slen pos1 bb1 bc1 sel which (fx- left 1) base tab (move-front mtf j b) eob 0 1
-                             (fx+ olen (fx+ run 1)) cap (strbuf-push-byte! o1 b) c2 stride))))))))
+    (if (fx= left 0)
+      (if (fx= which (len sel)) (SymErr "bzip2: missing EOB")
+        (payload s slen pos bb bc sel (fx+ which 1) 50 (fx+ 1 (fx* (byte sel which) stride))
+                 tab mtf eob run step olen cap out counts stride))
+      (let* ((refill (and (fx<= bc 24) (fx<= (fx+ pos 4) slen)))
+             (p0 (if refill (fx+ pos 4) pos))
+             (b0 (if refill
+                   (fxor (fxshl (if (fx= bc 0) 0 (fxand bb (fx- (fxshl 1 bc) 1))) 32) (bytes-u32be-at s pos))
+                   bb))
+             (c0 (if refill (fx+ bc 32) bc))
+             (fast (if (and (fx> stride 301) (fx>= c0 11))
+                     (i32-vec-ref tab (fx+ (fx+ base 301) (fxand (fxshr b0 (fx- c0 11)) 2047)))
+                     0))
+             (slow (fx= fast 0))
+             (rc (if slow (huff-slow s (fx- (fxshl p0 3) c0) tab base) 0))
+             (ok-slow (and slow (fx>= rc 0)))
+             (v (if slow (fxand rc 511) (fxshr fast 5)))
+             (q (if ok-slow (fxshr rc 9) 0))
+             (rem-b (if ok-slow (fxand q 7) 0))
+             (pos1 (if ok-slow (if (fx= rem-b 0) (fxshr q 3) (fx+ (fxshr q 3) 1)) p0))
+             (bb1 (if ok-slow (if (fx= rem-b 0) 0 (byte s (fxshr q 3))) b0))
+             (bc1 (if ok-slow (if (fx= rem-b 0) 0 (fx- 8 rem-b)) (fx- c0 (fxand fast 31))))
+             (room (fx- cap olen)))
+        (cond ((or (and slow (fx< rc 0)) (fx> v eob)) (SymErr "bzip2: invalid Huffman symbol"))
+              ((fx< v 2)
+               (let ((r (fx+ run (fxshl step v))))
+                 (if (fx> r room) (SymErr "bzip2: BWT block exceeds limit")
+                   (payload s slen pos1 bb1 bc1 sel which (fx- left 1) base tab mtf eob r (fxshl step 1)
+                            olen cap out counts stride))))
+              ((fx= v eob)
+               (finish-sym out (u8-vec-ref mtf 0) run (fx- (fxshl pos1 3) bc1) counts))
+              ((fx>= run room) (SymErr "bzip2: BWT block exceeds limit"))
+              (t (let* ((j (fx- v 1)) (b (u8-vec-ref mtf j)) (m0 (u8-vec-ref mtf 0))
+                        ((o1 !strbuf) (cond ((fx= run 0) (strbuf-push-byte! out b))
+                                            ((fx= run 1) (strbuf-push-u16! out (fxor m0 (fxshl b 8))))
+                                            (t (strbuf-push-byte! (flush-run out m0 run) b))))
+                        ((c1 !i32-vec) (if (fx= run 0) counts (i32-vec-set counts m0 (fx+ (i32-vec-ref counts m0) run))))
+                        ((c2 !i32-vec) (i32-vec-set c1 b (fx+ (i32-vec-ref c1 b) 1)))
+                        ((m1 !u8-vec) (if (fx= j 1) (u8-vec-set-u16 mtf 0 (fxor b (fxshl m0 8))) (move-front mtf j b))))
+                   (payload s slen pos1 bb1 bc1 sel which (fx- left 1) base tab m1 eob 0 1
+                            (fx+ olen (fx+ run 1)) cap o1 c2 stride)))))))
 
   ;; Builds group tables only once their selector list and symbol count are known to fit.
   (def- symbol-stream ((s str) (p i64) (alpha str) (cap i64)) -> SymResult
@@ -214,22 +222,29 @@
                                  (alphabet-mtf alpha 0 (u8-vec-make (len alpha) 0))
                                  (fx- a 1) 0 1 0 cap (strbuf-new init-cap) (i32-vec-make 256 0) stride))))))))))
 
-  ;; Decodes the bytes following a block CRC and hands its checked cursor back to the stream parser.
-  (def block ((s str) (p i64) (bwt-cap i64) (output-cap i64)) -> out/Emit
+  ;; Parses block header, alphabet bitmap, Huffman tables, and MTF/RLE2 symbol stream without running BWT inversion.
+  (def parse-block ((s str) (p i64) (bwt-cap i64)) -> ParsedBlock
     (let ((rand (bits/read-bits s p 1)) (orig (bits/read-bits s (fx+ p 1) 24))
           (mask (bits/read-bits s (fx+ p 25) 16)))
-      (if (or (fx< mask 0) (fx>= orig bwt-cap)) (out/Invalid "bzip2: invalid block header")
+      (if (or (fx< mask 0) (fx>= orig bwt-cap)) (ParsedErr "bzip2: invalid block header")
         (match (bitmap s (fx+ p 41) mask 0 (strbuf-new 0))
-          ((out/Invalid err) (out/Invalid err))
+          ((out/Invalid err) (ParsedErr err))
           ((out/Decoded alpha q)
            (match (symbol-stream s q alpha bwt-cap)
-             ((SymErr err) (out/Invalid err))
+             ((SymErr err) (ParsedErr err))
              ((SymOk transformed end counts)
-              (if (fx>= orig (len transformed)) (out/Invalid "bzip2: invalid BWT primary row")
-                (let ((decoded (if (fx= rand 1)
-                                 (rle/decode (bwt/inverse transformed orig) t output-cap)
-                                 (bwt/inverse-rle transformed orig counts output-cap))))
-                  (match decoded
-                    ((res/Err err) (out/Invalid err))
-                    ((res/Ok data) (out/Decoded data end))))))))))))
+              (if (fx>= orig (len transformed)) (ParsedErr "bzip2: invalid BWT primary row")
+                (ParsedOk transformed orig rand end counts)))))))))
+
+  ;; Decodes the bytes following a block CRC and hands its checked cursor back to the stream parser.
+  (def block ((s str) (p i64) (bwt-cap i64) (output-cap i64)) -> out/Emit
+    (match (parse-block s p bwt-cap)
+      ((ParsedErr err) (out/Invalid err))
+      ((ParsedOk transformed orig rand end counts)
+       (let ((decoded (if (fx= rand 1)
+                        (rle/decode (bwt/inverse transformed orig) t output-cap)
+                        (bwt/inverse-rle transformed orig counts output-cap))))
+         (match decoded
+           ((res/Err err) (out/Invalid err))
+           ((res/Ok data) (out/Decoded data end)))))))
 )

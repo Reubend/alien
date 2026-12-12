@@ -279,6 +279,75 @@
          (check (and (fx= (i32-vec-len sp-hit) 1) (fx= (i32-vec-ref sp-hit 0) 1755)) "bpe_special 1500-special O(1)-stack")
          (check (fx> (len (ok (b/bpe-decode-bytes tr-mod (i32-vec-make 1 256)))) 0) "bpe_train 5000-piece O(1)-stack"))))
 
+;; Builds a dense mixed-length token sequence (lengths 1..16 and 1024, with 0x00/0xFF bytes) and its expected output.
+(def- mk-decode-pairs ((toks (vec str)) (ids-list (vec i64)) (i i64) (j i64) (n i64)
+                       (iv !i32-vec) (pos i64) (sb !strbuf)) -> (values i32-vec str)
+  (cond ((fx= i n) (values iv (strbuf-to-str sb)))
+        ((fx= j n) (mk-decode-pairs toks ids-list (fx+ i 1) 0 n iv pos sb))
+        (t (let* ((a (at ids-list i)) (b0 (at ids-list j))
+                  ((iv1 !i32-vec) (i32-vec-set (i32-vec-set iv pos a) (fx+ pos 1) b0))
+                  ((sb1 !strbuf) (strbuf-push-str! (strbuf-push-str! sb (at toks i)) (at toks j))))
+             (mk-decode-pairs toks ids-list i (fx+ j 1) n iv1 (fx+ pos 2) sb1)))))
+
+;; Builds a filled ID vector repeating pat-id n times, prefixed by pre-n copies of pre-id (tests adaptive growth).
+(def- fill-ids ((v !i32-vec) (i i64) (pre-n i64) (n i64) (pre-id i64) (pat-id i64)) -> i32-vec
+  (if (fx= i n) v
+    (fill-ids (i32-vec-set v i (if (fx< i pre-n) pre-id pat-id)) (fx+ i 1) pre-n n pre-id pat-id)))
+
+;; Verifies exact error string returned by bpe-decode-bytes on invalid/unassigned/limit-overflow IDs.
+(def- err-eq? ((r (res/Result str str)) (want str)) -> bool
+  (match r ((res/Err msg) (equal msg want)) ((res/Ok _) nil)))
+
+;; Exercises all 3 decode modes (pack, wide, long-sb), 1..1024B tokens with 0x00/0xFF bytes, growth, and error precedence.
+(def- decode-edge-tests () -> bool
+  (let* ((base (ranks 0 (strbuf-new 2048)))
+         (t1 (bytes-byte 255)) (t2 (cat (bytes-byte 0) (bytes-byte 255)))
+         (t3 (cat (bytes-byte 255) (bytes-byte 0) (bytes-byte 170)))
+         (t4 "ABCD") (t5 "EFGHI") (t6 "JKLMNO") (t7 (cat (bytes-byte 255) "12345" (bytes-byte 0)))
+         (t8 "01234567") (t9 "012345678") (t14 "0123456789abcd") (t15 "0123456789abcde")
+         (t32 (repeat-doubling "xy" 4)) (t1024 (repeat-doubling "aZ09" 8))
+         (extras (cat (crypto/base64-encode t2) " 260\n" (crypto/base64-encode t3) " 261\n"
+                      (crypto/base64-encode t4) " 262\n" (crypto/base64-encode t5) " 263\n"
+                      (crypto/base64-encode t6) " 264\n" (crypto/base64-encode t7) " 265\n"
+                      (crypto/base64-encode t8) " 266\n" (crypto/base64-encode t9) " 267\n"
+                      (crypto/base64-encode t14) " 268\n" (crypto/base64-encode t15) " 269\n"
+                      (crypto/base64-encode t32) " 270\n" (crypto/base64-encode t1024) " 275\n"))
+         (m (ok (b/bpe-load-tiktoken (cat base extras) (pre/Raw) (b/bpe-default-limits))))
+         (toks (vec t1 t2 t3 t4 t5 t6 t7 t8 t9 t14 t15 t32 t1024))
+         (idv (vec 255 260 261 262 263 264 265 266 267 268 269 270 275))
+         (nt (len toks))
+         (tight (b/make-bpe-limits 16777216 8388608 1048576 300000 300000 1024 4096 512 33554432))
+         (mt (ok (b/bpe-load-tiktoken (cat base extras) (pre/Raw) tight)))
+         (grow-ids (fill-ids (i32-vec-make 600 0) 0 80 600 65 265))
+         (grow-want (cat (rep-buf-bpe "A" 80 (strbuf-new 80)) (rep-buf-bpe t7 520 (strbuf-new 3640))))
+         (long-ids (fill-ids (i32-vec-make 128 0) 0 0 128 275 275))
+         (long-want (rep-buf-bpe t1024 128 (strbuf-new 131072))))
+    (bind ((pair-ids i32-vec) (pair-want str))
+          (mk-decode-pairs toks idv 0 0 nt (i32-vec-make (fx* 2 (fx* nt nt)) 0) 0 (strbuf-new 32768))
+      (and (check (equal "" (ok (b/bpe-decode-bytes m (i32-vec-make 0 0)))) "empty decode")
+           (check (equal pair-want (ok (b/bpe-decode-bytes m pair-ids))) "all 13x13 length 1..1024 pairs")
+           (check (equal (cat t1 t2 t3 t4 t5 t6 t7)
+                         (ok (b/bpe-decode-bytes m (i32-vec-from-list (list 255 260 261 262 263 264 265)))))
+                  "odd-len 1..7B tokens")
+           (check (equal grow-want (ok (b/bpe-decode-bytes m grow-ids))) "adaptive buffer growth")
+           (check (equal long-want (ok (b/bpe-decode-bytes m long-ids))) "long-sb 1024B tokens")
+           (check (equal (rep-buf-bpe t1024 4 (strbuf-new 4096))
+                         (ok (b/bpe-decode-bytes mt (i32-vec-from-list (list 275 275 275 275))))) "exact max=4096")
+           (check (err-eq? (b/bpe-decode-bytes mt (i32-vec-from-list (list 275 275 275 275 65)))
+                           "bpe: decoded bytes exceed limit") "odd-pos max+1 limit")
+           (check (err-eq? (b/bpe-decode-bytes mt (i32-vec-from-list (list 275 275 275 65 275 65)))
+                           "bpe: decoded bytes exceed limit") "even-pos limit")
+           (check (err-eq? (b/bpe-decode-bytes m (i32-vec-from-list (list 65 999 271)))
+                           "bpe: token ID is out of range") "odd OOB before hole")
+           (check (err-eq? (b/bpe-decode-bytes m (i32-vec-from-list (list 65 271 999)))
+                           "bpe: token ID is not assigned") "odd hole before OOB")
+           (check (err-eq? (b/bpe-decode-bytes m (i32-vec-from-list (list 999 271)))
+                           "bpe: token ID is out of range") "even OOB before odd hole")
+           (check (err-eq? (b/bpe-decode-bytes m (i32-vec-from-list (list 271 -5)))
+                           "bpe: token ID is not assigned") "even hole before negative ID")
+           (check (err-eq? (b/bpe-decode-bytes m (i32-vec-from-list (list 65 -1)))
+                           "bpe: token ID is out of range") "odd negative ID")))))
+
 ;; Runs all cases under the same no-capabilities compile and execution path.
 (def main () -> str
   (let* ((data (ranks 0 (strbuf-new 2048))) (l (b/bpe-default-limits))
@@ -286,4 +355,4 @@
          (o (ok (b/bpe-load-tiktoken data (pre/O200k) l))) (raw (ok (b/bpe-load-tiktoken data (pre/Raw) l))))
     (if (and (split-tests) (roundtrips (vec gpt cl o) 0) (codec-tests raw cl) (long-test raw)
              (files data l) (training l) (wordpiece) (review-allowlist) (review-hf) (review-blank) (review-range) (review-nbsp)
-             (special-automaton) (review-rule-bounds) (wasm-o1-stack)) "ALL_TESTS_PASSED" (error "failed BPE tests"))))
+             (special-automaton) (review-rule-bounds) (wasm-o1-stack) (decode-edge-tests)) "ALL_TESTS_PASSED" (error "failed BPE tests"))))

@@ -3,8 +3,8 @@
   (export BpeLimits make-bpelimits limits-ok? bpe-default-limits bpelimits-file bpelimits-input
           bpelimits-piece bpelimits-entries bpelimits-id bpelimits-token bpelimits-table bpelimits-specials
           bpelimits-batch BpeModel bpemodel-limits bpemodel-pattern bpemodel-mode bpemodel-ranks bpemodel-rules
-          bpemodel-initial bpemodel-maximum bpemodel-bytes bpemodel-spans bpemodel-specials bpemodel-machine
-          build-model pair-key token-by-id rank-at rule-at)
+          bpemodel-initial bpemodel-maximum bpemodel-bytes bpemodel-spans bpemodel-decode-tab bpemodel-specials
+          bpemodel-machine build-model pair-key token-by-id rank-at rule-at)
   (import result :as res)
   (import bpe_pretok :as pre)
   (import bpe_short :as short)
@@ -33,10 +33,10 @@
          (fx>= (bpelimits-batch l) 0) (fx<= (bpelimits-batch l) 67108864)))
 
   ;; Modes 0/1/2 are rank BPE, explicit-pair BPE, and explicit-pair BPE with ignore_merges.
-  ;; Each ID's decode span occupies two adjacent i32 lanes, with -1 for an unassigned slot.
+  ;; Each ID's decode span occupies two adjacent i32 lanes (-1 if unassigned); decode-tab packs short tokens inline.
   (struct BpeModel (limits BpeLimits) (pattern pre/Pattern) (mode i64) (ranks (map str i64))
     (rules (map i64 i64)) (rules-tab i64-vec) (initial i32-vec) (short i64-vec) (long i64-vec) (maximum i64) (bytes str) (spans i32-vec)
-    (specials (map str i64)) (machine special/Machine))
+    (decode-tab i64-vec) (specials (map str i64)) (machine special/Machine))
 
   ;; Packs two bounded token IDs as a fixed-width pair key for explicit merge lookup.
   (def pair-key ((left i64) (right i64)) -> i64
@@ -106,15 +106,22 @@
                (values 2 ranks special ids))
               (t (index-special (cdr xs) ranks (put special s id) (put ids id s)))))))
 
-  ;; Writes a gap-aware decode table in ID order and flattens token bytes into one compact string.
-  (def- flatten ((ids (map i64 str)) (i i64) (n i64) (out !strbuf) (tab !i32-vec)) -> (values str i32-vec)
-    (cond ((fx= i n) (values (strbuf-to-str out) tab))
+  ;; Packs 1..7 token bytes little-endian into bits 0..55 with length k in bits 56..58 (positive 59-bit fixnum).
+  (def- pack-decode-short ((s str) (i i64) (k i64) (shift i64) (acc i64)) -> i64
+    (if (fx= i k) (fxor (fxshl k 56) acc)
+      (pack-decode-short s (fx+ i 1) k (fx+ shift 8) (fxor acc (fxshl (byte s i) shift)))))
+
+  ;; Writes gap-aware span and packed decode tables in ID order and flattens token bytes into one compact string.
+  (def- flatten ((ids (map i64 str)) (i i64) (n i64) (out !strbuf) (tab !i32-vec) (dtab !i64-vec)) -> (values str i32-vec i64-vec)
+    (cond ((fx= i n) (values (strbuf-to-str out) tab dtab))
           (t (let* ((s (get-or ids i "")) (k (len s)))
-               (if (fx= k 0) (flatten ids (fx+ i 1) n out tab)
-                 (let* ((at (strbuf-len out)) (lane (fx* 2 i))
+               (if (fx= k 0) (flatten ids (fx+ i 1) n out tab dtab)
+                 (let* ((at (strbuf-len out)) (lane (fxshl i 1))
                         ((a !i32-vec) (i32-vec-set tab lane at))
-                        ((b !i32-vec) (i32-vec-set a (fx+ lane 1) (fx+ at k))))
-                   (flatten ids (fx+ i 1) n (strbuf-push-str! out s) b)))))))
+                        ((b !i32-vec) (i32-vec-set a (fx+ lane 1) (fx+ at k)))
+                        (entry (if (fx<= k 7) (pack-decode-short s 0 k 0 0) (fx- 0 (fxor (fxshl at 11) k))))
+                        ((d1 !i64-vec) (i64-vec-set dtab i entry)))
+                   (flatten ids (fx+ i 1) n (strbuf-push-str! out s) b d1)))))))
 
   ;; Precomputes the initial symbols instead of allocating a singleton string for each byte.
   (def- singletons ((r (map str i64)) (i i64) (tab !i32-vec)) -> i32-vec
@@ -157,10 +164,10 @@
                 (mode i64) (high i64) (size i64) (maxlen i64)) -> (res/Result BpeModel str)
     (let* ((initial (singletons r 0 (i32-vec-make 256 -1))) (count (fx+ high 1)))
       (if (and (fx= mode 0) (not (complete? initial 0))) (res/Err "bpe: tiktoken vocabulary lacks a byte token")
-        (bind ((bytes str) (spans i32-vec))
-          (flatten ids 0 count (strbuf-new size) (i32-vec-make (fx* 2 count) -1))
+        (bind ((bytes str) (spans i32-vec) (dtab i64-vec))
+          (flatten ids 0 count (strbuf-new size) (i32-vec-make (fx* 2 count) -1) (i64-vec-make count 0))
           (res/Ok (make-bpemodel l p mode r rules rtab initial (short/short-index entries) (long/long-index entries)
-                    maxlen bytes spans sp (special/build specials)))))))
+                    maxlen bytes spans dtab sp (special/build specials)))))))
 
   ;; Validates normalized entries, builds the rank/merge indexes and freezes the packed decode table.
   (def build-model ((entries (list (pair str i64))) (specials (list (pair str i64))) (merges (list (tuple i64 i64 i64)))

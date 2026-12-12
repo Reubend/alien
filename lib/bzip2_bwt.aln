@@ -1,6 +1,8 @@
-;;; Linear inverse BWT (including fused BWT+RLE1) and cyclic length-n forward BWT for Bzip2.
+;;; Linear inverse BWT (including 4-step merged BWT+RLE1 and dual-block MLP=2 walk) and cyclic forward BWT.
 (module bzip2_bwt
-  (export inverse inverse-rle forward Bwt bwt-data bwt-orig)
+  (export inverse inverse-rle forward Bwt bwt-data bwt-orig
+          scatter-lf ensure-dst ensure-dst-dual r-to-st
+          walk-rle1-into walk-rle1-resume walk-rle1-dual finish1-bounded)
   (import bzip2_sort :as sort)
   (import result :as res)
 
@@ -19,8 +21,8 @@
       (let ((next (fx+ sum (i32-vec-ref count i))))
         (prefix (fx+ i 1) n next (i32-vec-set count i sum)))))
 
-  ;; Stable scatter matching occurrences across columns, packing (p << 8) | byte for LF decode (4x unrolled).
-  (def- scatter-packed ((s str) (p i64) (n i64) (heads !i32-vec) (order !i32-vec)) -> i32-vec
+  ;; Stable scatter matching occurrences across columns, packing (p << 8) | byte for 1-step LF decode (4x unrolled).
+  (def- scatter-packed ((s str) (p i64) (n i64) (heads !i32-vec) (order !i32-vec)) -> !i32-vec
     (cond
       ((fx<= (fx+ p 4) n)
        (let* ((w (bytes-u32-at s p))
@@ -43,7 +45,7 @@
                            (i32-vec-set order h (fxor (fxshl p 8) b)))))))
 
   ;; Follows four dependent links per wide store, then finishes the last zero to three bytes.
-  (def- walk ((lf i32-vec) (j i64) (left i64) (out !strbuf)) -> str
+  (def- walk ((lf &i32-vec) (j i64) (left i64) (out !strbuf)) -> str
     (cond ((fx= left 0) (strbuf-to-str out))
           ((fx< left 4)
            (let ((a (i32-vec-ref lf j)))
@@ -56,79 +58,311 @@
 
   ;; Inverts a checked nonempty Bzip2 block in linear time and one packed LF vector.
   (def inverse ((s str) (orig i64)) -> str
-    (let* ((n (len s)) ((heads !i32-vec) (prefix 0 256 0 (byte-count s 0 n (i32-vec-make 256 0)))))
-      (walk (scatter-packed s 0 n heads (i32-vec-make n 0)) orig n (strbuf-new n))))
+    (let* ((n (len s)) ((heads !i32-vec) (prefix 0 256 0 (byte-count s 0 n (i32-vec-make 256 0))))
+           ((lf !i32-vec) (scatter-packed s 0 n heads (i32-vec-make n 0))))
+      (walk lf orig n (strbuf-new n))))
 
-  ;; Grows the direct !u8-vec output buffer when RLE1 expansion exceeds the initial estimate.
-  (def- grow-out ((buf !u8-vec) (olen i64) (need i64) (cap i64)) -> !u8-vec
-    (let* ((dbl (fxshl (u8-vec-len buf) 1))
-           (n0 (if (fx> dbl need) dbl need))
-           (n1 (if (fx< n0 cap) n0 cap)))
-      (u8-vec-copy (u8-vec-make n1 0) 0 buf 0 olen)))
-
-  ;; Fused LF walk + RLE1 expansion writing directly into a !u8-vec via inline u8-vec-set-u32/u16/fill
-  ;; (zero strbuf runtime calls on the hot path, zero discarded LF loads).
-  (def- walk-rle ((lf i32-vec) (j i64) (left i64) (last i64) (n i64) (olen i64) (blen i64) (cap i64)
-                  (out !u8-vec)) -> (res/Result str str)
-    (cond
-      ((fx= left 0)
-       (if (fx= n 4) (res/Err "bzip2: truncated RLE count") (res/Ok (bytes-from-tvec out 0 olen))))
-      ((and (fx>= left 4) (fx< n 4) (fx<= (fx+ olen 4) blen))
-       (let* ((a (i32-vec-ref lf j)) (b0 (fxand a 255)) (j1 (fxshr a 8))
-              (b (i32-vec-ref lf j1)) (b1 (fxand b 255)) (j2 (fxshr b 8)))
-         (if (or (and (fx= n 3) (fx= b0 last)) (fx= b0 b1))
-           (let ((n0 (if (fx= b0 last) (fx+ n 1) 1)))
-             (if (fx= n0 4)
-               (let ((need (fx+ olen (fx+ b1 1))))
-                 (cond ((fx> need cap) (res/Err "bzip2: output exceeds limit"))
-                       ((fx= b1 0)
-                        (walk-rle lf j2 (fx- left 2) -1 0 (fx+ olen 1) blen cap (u8-vec-set out olen b0)))
-                       ((fx<= need blen)
-                        (walk-rle lf j2 (fx- left 2) -1 0 need blen cap
-                                  (u8-vec-fill (u8-vec-set out olen b0) (fx+ olen 1) b1 b0)))
-                       (t (let* (((g !u8-vec) (grow-out (u8-vec-set out olen b0) (fx+ olen 1) need cap)))
-                            (walk-rle lf j2 (fx- left 2) -1 0 need (u8-vec-len g) cap
-                                      (u8-vec-fill g (fx+ olen 1) b1 b0))))))
-               (let ((n1 (if (fx= b1 b0) (fx+ n0 1) 1)))
-                 (walk-rle lf j2 (fx- left 2) b1 n1 (fx+ olen 2) blen cap
-                           (u8-vec-set-u16 out olen (fxor b0 (fxshl b1 8)))))))
-           (let* ((c (i32-vec-ref lf j2)) (b2 (fxand c 255)) (j3 (fxshr c 8))
-                  (d (i32-vec-ref lf j3)) (b3 (fxand d 255)) (j4 (fxshr d 8))
-                  (word (fxor (fxor b0 (fxshl b1 8)) (fxor (fxshl b2 16) (fxshl b3 24)))))
-             (if (fx= b2 b3)
-               (let ((n3 (if (fx= b1 b2) 3 2)))
-                 (walk-rle lf j4 (fx- left 4) b3 n3 (fx+ olen 4) blen cap (u8-vec-set-u32 out olen word)))
-               (walk-rle lf j4 (fx- left 4) b3 1 (fx+ olen 4) blen cap (u8-vec-set-u32 out olen word)))))))
-      (t
-       (let* ((a (i32-vec-ref lf j)) (b (fxand a 255)) (j1 (fxshr a 8)) (room (fx- cap olen)))
-         (cond
-           ((fx= n 4)
-            (let ((need (fx+ olen b)))
-              (cond ((fx> b room) (res/Err "bzip2: output exceeds limit"))
-                    ((fx= b 0) (walk-rle lf j1 (fx- left 1) -1 0 olen blen cap out))
-                    ((fx<= need blen)
-                     (walk-rle lf j1 (fx- left 1) -1 0 need blen cap (u8-vec-fill out olen b last)))
-                    (t (let (((g !u8-vec) (grow-out out olen need cap)))
-                         (walk-rle lf j1 (fx- left 1) -1 0 need (u8-vec-len g) cap (u8-vec-fill g olen b last)))))))
-           ((fx= room 0) (res/Err "bzip2: output exceeds limit"))
-           ((fx< olen blen)
-            (walk-rle lf j1 (fx- left 1) b (if (fx= b last) (fx+ n 1) 1) (fx+ olen 1) blen cap
-                      (u8-vec-set out olen b)))
-           (t (let (((g !u8-vec) (grow-out out olen (fx+ olen 1) cap)))
-                (walk-rle lf j1 (fx- left 1) b (if (fx= b last) (fx+ n 1) 1) (fx+ olen 1) (u8-vec-len g) cap
-                          (u8-vec-set g olen b)))))))))
-
-  ;; Copies counts into a fresh 256-slot prefix-sum offset vector in one pass.
+  ;; Copies counts into a fresh 256-slot !i32-vec prefix-sum vector for 1-step LF scatter.
   (def- prefix-from ((counts i32-vec) (i i64) (sum i64) (heads !i32-vec)) -> !i32-vec
     (if (fx= i 256) heads
       (prefix-from counts (fx+ i 1) (fx+ sum (i32-vec-ref counts i)) (i32-vec-set heads i sum))))
 
+  ;; Scatters BWT column s into reusable !i32-vec dst as packed (p << 8) | byte for 1-step LF decode.
+  (def scatter-lf ((s str) (n i64) (counts i32-vec) (dst !i32-vec)) -> !i32-vec
+    (scatter-packed s 0 n (prefix-from counts 0 0 (i32-vec-make 256 0)) dst))
+
+  ;; Usable write bound of a padded !u8-vec (reserving 8 tail pad bytes), clamped to end-cap.
+  (def- min-usable ((buf &u8-vec) (cap i64)) -> i64
+    (let ((u (fx- (u8-vec-len buf) 8)))
+      (if (fx< u cap) u cap)))
+
+  ;; Grows the padded !u8-vec output buffer geometrically up to stream-cap (never clamped to a small per-block cap).
+  (def- grow-out ((buf !u8-vec) (olen i64) (need i64) (stream-cap i64)) -> !u8-vec
+    (let* ((usable (fx- (u8-vec-len buf) 8))
+           (dbl (fxshl usable 1))
+           (n0 (if (fx> dbl need) dbl need))
+           (lim (if (fx> stream-cap need) stream-cap need))
+           (n1 (if (fx< n0 lim) n0 lim)))
+      (u8-vec-copy (u8-vec-make (fx+ n1 8) 0) 0 buf 0 olen)))
+
+  ;; Ensures dst has capacity for [0..want+8) before a solo block walk, growing geometrically up to stream-cap.
+  (def ensure-dst ((dst !u8-vec) (olen0 i64) (est i64) (block-cap i64) (stream-cap i64)) -> !u8-vec
+    (let* ((t0 (fx+ olen0 est))
+           (want (if (fx< t0 block-cap) t0 block-cap))
+           (cur (u8-vec-len dst)))
+      (cond ((fx= cur 0) (u8-vec-make (fx+ want 8) 0))
+            ((fx< (fx- cur 8) want) (grow-out dst olen0 want stream-cap))
+            (t dst))))
+
+  ;; Ensures dst has capacity for at least total-bytes for a dual-block walk, growing geometrically up to stream-max.
+  (def ensure-dst-dual ((dst !u8-vec) (olen0 i64) (total-bytes i64) (stream-max i64)) -> !u8-vec
+    (let ((cur (u8-vec-len dst)))
+      (cond ((fx= cur 0) (u8-vec-make total-bytes 0))
+            ((fx< cur total-bytes)
+             (let* ((dbl (fxshl cur 1))
+                    (n0 (if (fx> dbl total-bytes) dbl total-bytes))
+                    (lim (if (fx> stream-max total-bytes) stream-max total-bytes))
+                    (n1 (if (fx< n0 lim) n0 lim)))
+               (u8-vec-copy (u8-vec-make n1 0) 0 dst 0 olen0)))
+            (t dst))))
+
+  ;; Compact RLE1 state encoding: n=0 -> 256, n=1..4 -> ((n-1) << 9) | last; n < 4 iff st < 1536.
+  (def- pack-st ((olen i64) (st i64)) -> i64
+    (let ((n (if (fx= st 256) 0 (fx+ (fxshr st 9) 1)))
+          (la (if (fx= st 256) -1 (fxand st 511))))
+      (fxor olen (fxor (fxshl n 40) (fxshl (fx+ la 1) 43)))))
+
+  ;; Unpacks compact st from a 53-bit emit state word (bits 0..39 = olen, 40..42 = n, 43..51 = last+1).
+  (def r-to-st ((r i64)) -> i64
+    (let ((n1 (fxand (fxshr r 40) 7)) (la1 (fx- (fxand (fxshr r 43) 511) 1)))
+      (if (fx= n1 0) 256 (fxor (fxshl (fx- n1 1) 9) la1))))
+
+  ;; Growing exact RLE1 byte loop for solo/resume walks with inline small-run fills (b <= 8).
+  (def- emit-grow ((w i64) (rem i64) (last i64) (n i64) (olen i64) (blen i64) (cap i64) (out !u8-vec)) -> !u8-vec
+    (if (fx= rem 0)
+      (u8-vec-set-u56 out 0 (fxor olen (fxor (fxshl n 40) (fxshl (fx+ last 1) 43))))
+      (let ((b (fxand w 255)) (w1 (fxshr w 8)) (rem1 (fx- rem 1)) (room (fx- cap olen)))
+        (cond
+          ((fx= n 4)
+           (let ((need (fx+ olen b)))
+             (cond ((fx> b room) (u8-vec-set-u56 out 0 4503599627370496))
+                   ((fx= b 0) (emit-grow w1 rem1 -1 0 olen blen cap out))
+                   ((fx<= need blen)
+                    (cond ((fx<= b 4)
+                           (emit-grow w1 rem1 -1 0 need blen cap (u8-vec-set-u32 out olen (fx* last 16843009))))
+                          ((fx<= b 8)
+                           (let* ((rep (fx* last 16843009)) ((o1 !u8-vec) (u8-vec-set-u32 out olen rep)))
+                             (emit-grow w1 rem1 -1 0 need blen cap (u8-vec-set-u32 o1 (fx+ olen 4) rep))))
+                          (t (emit-grow w1 rem1 -1 0 need blen cap (u8-vec-fill out olen b last)))))
+                   (t (let* ((scap (u8-vec-u56-at out 32))
+                             ((g !u8-vec) (grow-out out olen need scap)))
+                        (emit-grow w1 rem1 -1 0 need (min-usable g cap) cap (u8-vec-fill g olen b last)))))))
+          ((fx= room 0) (u8-vec-set-u56 out 0 4503599627370496))
+          ((fx< olen blen)
+           (emit-grow w1 rem1 b (if (fx= b last) (fx+ n 1) 1) (fx+ olen 1) blen cap (u8-vec-set out olen b)))
+          (t (let* ((scap (u8-vec-u56-at out 32))
+                    ((g !u8-vec) (grow-out out olen (fx+ olen 1) scap)))
+               (emit-grow w1 rem1 b (if (fx= b last) (fx+ n 1) 1) (fx+ olen 1) (min-usable g cap) cap (u8-vec-set g olen b))))))))
+
+  ;; Unpacks st and runs emit-grow using cap cached at out[8..14].
+  (def- emit-st-grow ((w i64) (take i64) (st i64) (olen i64) (blen i64) (out !u8-vec)) -> !u8-vec
+    (let* ((cap (u8-vec-u56-at out 8))
+           (last (if (fx= st 256) -1 (fxand st 511)))
+           (n (if (fx= st 256) 0 (fx+ (fxshr st 9) 1))))
+      (emit-grow w take last n olen blen cap out)))
+
+  ;; Bounded non-growing RLE1 byte loop (caller guarantees olen + 260 <= blen, so every byte fits in-bounds).
+  (def- emit-bounded ((w i64) (rem i64) (last i64) (n i64) (olen i64) (out !u8-vec) (hdr-off i64)) -> !u8-vec
+    (if (fx= rem 0)
+      (u8-vec-set-u56 out hdr-off (fxor olen (fxor (fxshl n 40) (fxshl (fx+ last 1) 43))))
+      (let ((b (fxand w 255)) (w1 (fxshr w 8)) (rem1 (fx- rem 1)))
+        (if (fx= n 4)
+          (let ((need (fx+ olen b)))
+            (cond ((fx= b 0) (emit-bounded w1 rem1 -1 0 olen out hdr-off))
+                  ((fx<= b 4)
+                   (emit-bounded w1 rem1 -1 0 need (u8-vec-set-u32 out olen (fx* last 16843009)) hdr-off))
+                  ((fx<= b 8)
+                   (let* ((rep (fx* last 16843009)) ((o1 !u8-vec) (u8-vec-set-u32 out olen rep)))
+                     (emit-bounded w1 rem1 -1 0 need (u8-vec-set-u32 o1 (fx+ olen 4) rep) hdr-off)))
+                  (t (emit-bounded w1 rem1 -1 0 need (u8-vec-fill out olen b last) hdr-off))))
+          (emit-bounded w1 rem1 b (if (fx= b last) (fx+ n 1) 1) (fx+ olen 1) (u8-vec-set out olen b) hdr-off)))))
+
+  ;; Computes trailing run state after writing 4 guaranteed-literal bytes w = (b0,b1,b2,b3) with b0 != prev-last.
+  (def- tail4-st ((w i64) (b0 i64)) -> i64
+    (let ((b3 (fxshr w 24)) (b2 (fxand (fxshr w 16) 255)))
+      (if (not (fx= b3 b2))
+        b3
+        (let ((b1 (fxand (fxshr w 8) 255)))
+          (cond ((not (fx= b2 b1)) (fxor 512 b3))
+                ((not (fx= b1 b0)) (fxor 1024 b3))
+                (t (fxor 1536 b3)))))))
+
+  ;; Fast-step one 4-byte word into bounded slice out[olen..) (caller guarantees olen + 260 <= blen).
+  (def- step4-bounded ((w i64) (st i64) (olen i64) (out !u8-vec) (hdr-off i64)) -> !u8-vec
+    (let ((b0 (fxand w 255)))
+      (cond
+        ((and (fx< st 1536)
+              (or (not (fx= b0 (fxand st 511)))
+                  (and (fx< st 1024) (not (fx= b0 (fxand (fxshr w 8) 255))))))
+         (let* (((o1 !u8-vec) (u8-vec-set-u32 out olen w))
+                (b3 (fxshr w 24))
+                (b2 (fxand (fxshr w 16) 255))
+                (ns
+                  (if (not (fx= b3 b2))
+                    b3
+                    (let ((b1 (fxand (fxshr w 8) 255)))
+                      (cond
+                        ((not (fx= b2 b1)) (fxor 512 b3))
+                        ((not (fx= b1 b0)) (fxor 1024 b3))
+                        ((not (fx= b0 (fxand st 511))) (fxor 1536 b3))
+                        (t (fxor 1024 b3)))))))
+           (u8-vec-set-u56 o1 hdr-off (pack-st (fx+ olen 4) ns))))
+        ((fx>= st 1536)
+         (let* ((last (fxand st 511))
+                (p1 (fx+ olen b0))
+                ((o1 !u8-vec)
+                  (cond ((fx= b0 0) out)
+                        ((fx<= b0 4) (u8-vec-set-u32 out olen (fx* last 16843009)))
+                        ((fx<= b0 8)
+                         (let* ((rep (fx* last 16843009)) ((oa !u8-vec) (u8-vec-set-u32 out olen rep)))
+                           (u8-vec-set-u32 oa (fx+ olen 4) rep)))
+                        (t (u8-vec-fill out olen b0 last))))
+                ((o2 !u8-vec) (u8-vec-set-u32 o1 p1 (fxshr w 8)))
+                (b3 (fxshr w 24))
+                (b2 (fxand (fxshr w 16) 255))
+                (ns
+                  (cond ((not (fx= b3 b2)) b3)
+                        ((not (fx= b2 (fxand (fxshr w 8) 255))) (fxor 512 b3))
+                        (t (fxor 1024 b3)))))
+           (u8-vec-set-u56 o2 hdr-off (pack-st (fx+ p1 3) ns))))
+        (t
+         (let ((last (if (fx= st 256) -1 (fxand st 511)))
+               (n (if (fx= st 256) 0 (fx+ (fxshr st 9) 1))))
+           (emit-bounded w 4 last n olen out hdr-off))))))
+
+  ;; 1-step fallback LF walk + RLE1 writing into dst[48+prev..), returning status header in dst[0..6].
+  (def- walk-rle1-loop ((lf &i32-vec) (j i64) (left i64) (st i64) (olen i64) (blen i64) (out !u8-vec)) -> !u8-vec
+    (cond
+      ((fx= left 0) (u8-vec-set-u56 out 0 (if (fx>= st 1536) 1 (fx+ (fx- olen 48) 2))))
+      ((and (fx>= left 4) (fx< st 1536) (fx<= (fx+ olen 4) blen))
+       (let* ((a (i32-vec-ref lf j))
+              (b0 (fxand a 255))
+              (j1 (fxshr a 8))
+              (b (i32-vec-ref lf j1))
+              (b1 (fxand b 255))
+              (j2 (fxshr b 8)))
+         (if (or (and (fx>= st 1024) (fx= b0 (fxand st 511))) (fx= b0 b1))
+           (let* (((o1 !u8-vec) (emit-st-grow (fxor b0 (fxshl b1 8)) 2 st olen blen out))
+                  (r (u8-vec-u56-at o1 0)))
+             (if (fx>= r 4503599627370496) (u8-vec-set-u56 o1 0 0)
+               (walk-rle1-loop lf j2 (fx- left 2) (r-to-st r) (fxand r 1099511627775)
+                               (min-usable o1 (u8-vec-u56-at o1 8)) o1)))
+           (let* ((c (i32-vec-ref lf j2))
+                  (b2 (fxand c 255))
+                  (j3 (fxshr c 8))
+                  (d (i32-vec-ref lf j3))
+                  (b3 (fxand d 255))
+                  (j4 (fxshr d 8))
+                  (word (fxor (fxor b0 (fxshl b1 8)) (fxor (fxshl b2 16) (fxshl b3 24))))
+                  (ns
+                    (cond
+                      ((not (fx= b2 b3)) b3)
+                      ((fx= b1 b2) (fxor 1024 b3))
+                      (t (fxor 512 b3)))))
+             (walk-rle1-loop lf j4 (fx- left 4) ns (fx+ olen 4) blen (u8-vec-set-u32 out olen word))))))
+      (t
+       (let* ((a (i32-vec-ref lf j)) (b (fxand a 255)) (j1 (fxshr a 8))
+              ((o1 !u8-vec) (emit-st-grow b 1 st olen blen out))
+              (r (u8-vec-u56-at o1 0)))
+         (if (fx>= r 4503599627370496) (u8-vec-set-u56 o1 0 0)
+           (walk-rle1-loop lf j1 (fx- left 1) (r-to-st r) (fxand r 1099511627775)
+                           (min-usable o1 (u8-vec-u56-at o1 8)) o1))))))
+
+  ;; Runs 1-step inverse BWT+RLE1 for small (< 8192) or oversized (> 1048575) blocks directly into dst[48..).
+  (def walk-rle1-into ((s str) (orig i64) (counts i32-vec) (olen0 i64) (cap i64) (stream-cap i64)
+                       (dst !u8-vec)) -> !u8-vec
+    (let* ((n (len s))
+           ((lf !i32-vec) (scatter-packed s 0 n (prefix-from counts 0 0 (i32-vec-make 256 0)) (i32-vec-make n 0)))
+           ((d0 !u8-vec) (u8-vec-set-u56 (u8-vec-set-u56 (ensure-dst dst olen0 (fx+ n (fxshr n 1)) cap stream-cap) 8 cap)
+                                         32 stream-cap)))
+      (walk-rle1-loop lf orig n 256 olen0 (min-usable d0 cap) d0)))
+
+  ;; Starts or resumes a full growing 1-step BWT+RLE1 walk into dst[olen0..cap), writing final status at dst[0..6].
+  (def walk-rle1-resume ((lf &i32-vec) (j i64) (left i64) (st i64) (olen0 i64) (est i64) (cap i64)
+                         (stream-cap i64) (dst !u8-vec)) -> !u8-vec
+    (let (((d0 !u8-vec) (u8-vec-set-u56 (u8-vec-set-u56 (ensure-dst dst olen0 est cap stream-cap) 8 cap)
+                                        32 stream-cap)))
+      (walk-rle1-loop lf j left st olen0 (min-usable d0 cap) d0)))
+
+  ;; Bounded tail finisher for Block A (1-step i32-vec): stops cleanly before any word if olen + 260 > blen.
+  (def finish1-bounded ((lf &i32-vec) (j i64) (left i64) (st i64) (olen i64) (blen i64) (out !u8-vec)) -> !u8-vec
+    (cond
+      ((or (fx= left 0) (fx> (fx+ olen 260) blen))
+       (let (((o1 !u8-vec) (u8-vec-set-u56 out 0 (pack-st olen st))))
+         (u8-vec-set-u56 o1 8 (fxor j (fxshl left 24)))))
+      ((fx>= left 4)
+       (let* ((a0 (i32-vec-ref lf j)) (a1 (i32-vec-ref lf (fxshr a0 8)))
+              (a2 (i32-vec-ref lf (fxshr a1 8))) (a3 (i32-vec-ref lf (fxshr a2 8)))
+              (w (fxor (fxor (fxand a0 255) (fxshl (fxand a1 255) 8))
+                       (fxor (fxshl (fxand a2 255) 16) (fxshl (fxand a3 255) 24))))
+              ((o1 !u8-vec) (step4-bounded w st olen out 0))
+              (r (u8-vec-u56-at o1 0)))
+         (finish1-bounded lf (fxshr a3 8) (fx- left 4) (r-to-st r) (fxand r 1099511627775) blen o1)))
+      (t
+       (let* ((a (i32-vec-ref lf j))
+              ((o1 !u8-vec) (emit-bounded (fxand a 255) 1 (if (fx= st 256) -1 (fxand st 511))
+                                          (if (fx= st 256) 0 (fx+ (fxshr st 9) 1)) olen out 0))
+              (r (u8-vec-u56-at o1 0)))
+         (finish1-bounded lf (fxshr a 8) (fx- left 1) (r-to-st r) (fxand r 1099511627775) blen o1)))))
+
+  ;; Dual-block interleaved MLP=2 walk over 32-bit lfA/lfB (zero extra scatter passes, 3.6 MiB/block L3 footprint!).
+  ;; Issues lfA and lfB pointer-chase loads in interleaved pairs (4x unrolled) to overlap 2 L3 misses in hardware.
+  (def walk-rle1-dual ((lfA &i32-vec) (lfB &i32-vec) (jA i64) (jB i64) (rem i64)
+                       (stA i64) (stB i64) (olA i64) (olB i64) (blA i64) (blB i64) (out !u8-vec)) -> !u8-vec
+    (if (or (fx< rem 4) (fx> (fx+ olA 260) blA) (fx> (fx+ olB 260) blB))
+      (let* (((o1 !u8-vec) (u8-vec-set-u56 out 0 (pack-st olA stA)))
+             ((o2 !u8-vec) (u8-vec-set-u56 o1 8 (fxor jA (fxshl rem 24))))
+             ((o3 !u8-vec) (u8-vec-set-u56 o2 16 (pack-st olB stB))))
+        (u8-vec-set-u56 o3 24 jB))
+      (let* ((a0 (i32-vec-ref lfA jA))
+             (b0 (i32-vec-ref lfB jB))
+             (a1 (i32-vec-ref lfA (fxshr a0 8)))
+             (b1 (i32-vec-ref lfB (fxshr b0 8)))
+             (a2 (i32-vec-ref lfA (fxshr a1 8)))
+             (b2 (i32-vec-ref lfB (fxshr b1 8)))
+             (a3 (i32-vec-ref lfA (fxshr a2 8)))
+             (b3 (i32-vec-ref lfB (fxshr b2 8)))
+             (bA0 (fxand a0 255))
+             (bA1 (fxand a1 255))
+             (bA2 (fxand a2 255))
+             (bA3 (fxand a3 255))
+             (bB0 (fxand b0 255))
+             (bB1 (fxand b1 255))
+             (bB2 (fxand b2 255))
+             (bB3 (fxand b3 255))
+             (wA (fxor (fxor bA0 (fxshl bA1 8)) (fxor (fxshl bA2 16) (fxshl bA3 24))))
+             (wB (fxor (fxor bB0 (fxshl bB1 8)) (fxor (fxshl bB2 16) (fxshl bB3 24))))
+             (jA1 (fxshr a3 8))
+             (jB1 (fxshr b3 8))
+             (fastA (and (fx< stA 1536) (not (fx= bA0 (fxand stA 511)))))
+             (fastB (and (fx< stB 1536) (not (fx= bB0 (fxand stB 511))))))
+        (if (and fastA fastB)
+          (let* (((o1 !u8-vec) (u8-vec-set-u32 out olA wA))
+                 ((o2 !u8-vec) (u8-vec-set-u32 o1 olB wB))
+                 (nsA
+                   (cond
+                     ((not (fx= bA3 bA2)) bA3)
+                     ((not (fx= bA2 bA1)) (fxor 512 bA3))
+                     ((not (fx= bA1 bA0)) (fxor 1024 bA3))
+                     (t (fxor 1536 bA3))))
+                 (nsB
+                   (cond
+                     ((not (fx= bB3 bB2)) bB3)
+                     ((not (fx= bB2 bB1)) (fxor 512 bB3))
+                     ((not (fx= bB1 bB0)) (fxor 1024 bB3))
+                     (t (fxor 1536 bB3)))))
+            (walk-rle1-dual lfA lfB jA1 jB1 (fx- rem 4) nsA nsB (fx+ olA 4) (fx+ olB 4) blA blB o2))
+          (let* (((o1 !u8-vec) (if fastA (u8-vec-set-u32 out olA wA) (step4-bounded wA stA olA out 0)))
+                 (rA (if fastA 0 (u8-vec-u56-at o1 0)))
+                 (nsA (if fastA (tail4-st wA bA0) (r-to-st rA)))
+                 (olA1 (if fastA (fx+ olA 4) (fxand rA 1099511627775)))
+                 ((o2 !u8-vec) (if fastB (u8-vec-set-u32 o1 olB wB) (step4-bounded wB stB olB o1 16)))
+                 (rB (if fastB 0 (u8-vec-u56-at o2 16)))
+                 (nsB (if fastB (tail4-st wB bB0) (r-to-st rB)))
+                 (olB1 (if fastB (fx+ olB 4) (fxand rB 1099511627775))))
+            (walk-rle1-dual lfA lfB jA1 jB1 (fx- rem 4) nsA nsB olA1 olB1 blA blB o2))))))
+
+  ;; Converts the status header in dst[0..6] from walk-rle1-* to a Result string.
+  (def- finish-result ((dst !u8-vec)) -> (res/Result str str)
+    (let ((hdr (u8-vec-u56-at dst 0)))
+      (cond ((fx= hdr 0) (res/Err "bzip2: output exceeds limit"))
+            ((fx= hdr 1) (res/Err "bzip2: truncated RLE count"))
+            (t (res/Ok (bytes-from-tvec dst 48 (fx- hdr 2)))))))
+
   ;; Inverts a non-randomized Bzip2 block directly into its RLE1-expanded bytes using caller-supplied byte counts.
   (def inverse-rle ((s str) (orig i64) (counts i32-vec) (cap i64)) -> (res/Result str str)
-    (let* ((n (len s)) ((heads !i32-vec) (prefix-from counts 0 0 (i32-vec-make 256 0)))
-           (est (fx+ n (fxshr n 1)))
-           (init (if (fx< est cap) est cap)))
-      (walk-rle (scatter-packed s 0 n heads (i32-vec-make n 0)) orig n -1 0 0 init cap (u8-vec-make init 0))))
+    (let ((end-cap (fx+ 48 cap)))
+      (finish-result (walk-rle1-into s orig counts 48 end-cap end-cap (u8-vec-make 0 0)))))
 
   ;; Serializes the byte preceding each sorted cyclic rotation and remembers the primary row (4x unrolled).
   (def- column ((s str) (order i32-vec) (i i64) (n i64) (last i64) (orig i64) (out !strbuf)) -> Bwt
