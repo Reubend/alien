@@ -390,6 +390,30 @@
   (parity-text (ok (p/measure-text (sample-spans) 360 1)))
   (parity-text (ok (p/measure-text (list (p/make-TextSpan "你  \r\n" nil nil 0 160 0)) 64 0))))
 
+;; Helper building a deep A11yNode chain to exercise O(1)-stack focus-order and lint-a11y.
+(def- mk-deep-a11y ((n i64) (acc p/A11yNode)) -> p/A11yNode
+  (if (fx<= n 0)
+    acc
+    (mk-deep-a11y (fx- n 1)
+      (p/make-A11yNode n 'group "" nil nil nil nil nil nil 0 0 0 1000 1000 (list acc)))))
+
+;; Verify O(1)-stack focus-order and lint-a11y over a 500-deep chain with modal heading restore.
+(def- check-a11y-deep () -> i64 (!io)
+  (let* ((leaf (p/make-A11yNode 9999 'button "DeepOK" t t nil nil nil nil 0 0 0 1000 1000 nil))
+         (chain (mk-deep-a11y 500 leaf))
+         (ord (p/focus-order chain))
+         (iss (p/lint-a11y chain))
+         (h1 (p/make-A11yNode 1 'heading "Title" nil nil nil nil nil nil 1 0 0 1000 1000 nil))
+         (dlg (p/make-A11yNode 2 'dialog "Modal" nil nil nil nil t t 0 0 1 1000 1000
+                (list (p/make-A11yNode 3 'heading "MTitle" nil nil nil nil nil nil 1 0 0 1000 1000 nil))))
+         (h2 (p/make-A11yNode 4 'heading "Sub" nil nil nil nil nil nil 2 0 2 1000 1000 nil))
+         (page (p/make-A11yNode 0 'group "" nil nil nil nil nil nil 0 0 0 1000 1000 (list h1 dlg h2))))
+    (need (equal ord (list 9999)) "deep a11y focus-order finds leaf in O(1) stack")
+    (need (= (len iss) 1) "deep a11y lint flags only missing-heading")
+    (need (equal (p/focus-order page) (list 3)) "modal trap isolates focus order")
+    (need (null (p/lint-a11y page)) "modal restores outer heading level cleanly")
+    0))
+
 ;; Run all pure fixtures and optionally the host-captured AlienPic tree.
 (def- fixtures ((args (list str))) -> i64 (!io !fs-ro)
   (check-grid)
@@ -400,6 +424,7 @@
   (check-sheet)
   (check-swipe)
   (check-a11y)
+  (check-a11y-deep)
   (cond ((null args) (print "[SKIP] mounted AlienPic accessibility audit: supplied by consolidated C11 runner"))
         ((and (= (len args) 2) (equal (car args) "--alienpic")) (audit-pic (car (cdr args))))
         (t (need nil "usage: test_touch_primitives.aln [--parity | --alienpic snapshot]")))

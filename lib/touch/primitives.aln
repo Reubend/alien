@@ -512,23 +512,45 @@
       (let* ((mid (fx/ n 2)) (parts (a11y-split xs mid nil)))
         (a11y-merge (a11y-sort (car parts) mid) (a11y-sort (cdr parts) (fx- n mid)) nil))))
 
+  ;; Explicit-stack traversal selecting the first (topmost) visible trap, preferring nested overlays (O(1) stack).
+  (def- find-trap-loop ((stk (list (pair (? A11yNode) (list A11yNode))))) -> (? A11yNode)
+    (if (null stk) nil
+      (let* ((top (car stk)) (self (car top)) (xs (cdr top)) (rest (cdr stk)))
+        (if (null xs)
+          (if (and (not (null self)) (A11yNode-trap self)) self (find-trap-loop rest))
+          (let ((n (car xs)))
+            (if (pruned? n)
+              (find-trap-loop (cons (cons self (cdr xs)) rest))
+              (let ((kids (A11yNode-children n)))
+                (find-trap-loop
+                  (cons (cons n (a11y-sort kids (len kids)))
+                        (cons (cons self (cdr xs)) rest))))))))))
+
   ;; Select the first (topmost) visible trap, preferring nested overlays within that branch.
   (def- find-trap ((xs (list A11yNode))) -> (? A11yNode)
-    (if (null xs) nil
-      (let* ((n (car xs)) (kids (A11yNode-children n)))
-        (if (pruned? n) (find-trap (cdr xs))
-          (let ((inner (find-trap (a11y-sort kids (len kids)))))
-            (cond ((not (null inner)) inner) ((A11yNode-trap n) n) (t (find-trap (cdr xs)))))))))
+    (find-trap-loop (list (cons nil xs))))
+
+  ;; Explicit-stack traversal visiting focus stops parent-first in each sorted subtree (O(1) stack).
+  (def- focus-loop ((stk (list (list A11yNode))) (acc (list i64))) -> (list i64)
+    (if (null stk) acc
+      (let ((xs (car stk)) (rest (cdr stk)))
+        (if (null xs)
+          (focus-loop rest acc)
+          (let ((n (car xs)))
+            (if (pruned? n)
+              (focus-loop (cons (cdr xs) rest) acc)
+              (let* ((a (if (or (A11yNode-focusable n) (A11yNode-interactive n) (eq (A11yNode-role n) 'heading)
+                                (control-role? (A11yNode-role n)))
+                          (cons (A11yNode-id n) acc) acc))
+                     (kids (A11yNode-children n))
+                     (r1 (if (null (cdr xs)) rest (cons (cdr xs) rest))))
+                (if (null kids)
+                  (focus-loop r1 a)
+                  (focus-loop (cons (a11y-sort kids (len kids)) r1) a)))))))))
 
   ;; Visit focus stops parent-first in each sorted subtree; structural nodes are not stops.
   (def- focus-go ((xs (list A11yNode)) (acc (list i64))) -> (list i64)
-    (if (null xs) acc
-      (let* ((n (car xs)) (kids (A11yNode-children n)))
-        (if (pruned? n) (focus-go (cdr xs) acc)
-          (let ((a (if (or (A11yNode-focusable n) (A11yNode-interactive n) (eq (A11yNode-role n) 'heading)
-                              (control-role? (A11yNode-role n)))
-                     (cons (A11yNode-id n) acc) acc)))
-            (focus-go (cdr xs) (focus-go (a11y-sort kids (len kids)) a)))))))
+    (focus-loop (list xs) acc))
 
   ;; Restrict logical focus stops to the active modal subtree when it traps accessibility focus.
   (def focus-order ((root A11yNode)) -> (list i64)
@@ -561,20 +583,36 @@
                 (cons (make-A11yIssue id 'missing-role) b) b)))
       (if (and modal (not (A11yNode-trap n))) (cons (make-A11yIssue id 'modal-no-trap) c) c)))
 
-  ;; Lint an entire outline, retaining the last valid heading level across structural groups.
-  ;; Dialog descendants have their own outline and do not supply the page's heading.
-  (def- lint-go ((xs (list A11yNode)) (level i64) (issues (list A11yIssue))) -> (pair i64 (list A11yIssue))
-    (if (null xs) (cons level issues)
+  ;; Explicit-stack outline linter retaining last valid heading level across structural groups (O(1) stack).
+  ;; Each stack entry is (saved-level . siblings); saved-level >= 0 restores outer heading level after a modal.
+  (def- lint-loop ((xs (list A11yNode)) (level i64) (issues (list A11yIssue))
+                   (stk (list (pair i64 (list A11yNode))))) -> (pair i64 (list A11yIssue))
+    (if (null xs)
+      (if (null stk)
+        (cons level issues)
+        (let* ((fr (car stk)) (saved (car fr)))
+          (lint-loop (cdr fr) (if (>= saved 0) saved level) issues (cdr stk))))
       (let ((n (car xs)))
-        (if (pruned? n) (lint-go (cdr xs) level issues)
+        (if (pruned? n)
+          (lint-loop (cdr xs) level issues stk)
           (let* ((modal (A11yNode-modal n)) (prev (if modal 0 level)) (rank (A11yNode-heading-level n))
                  (heading (eq (A11yNode-role n) 'heading)) (valid (and heading (>= rank 1) (<= rank 6)))
                  (a (lint-node n issues))
                  (b (if (and (or heading (not (= rank 0))) (or (not valid) (> rank (fx+ prev 1))))
                       (cons (make-A11yIssue (A11yNode-id n) 'heading-hierarchy) a) a))
                  (kids (A11yNode-children n))
-                 (next (lint-go (a11y-sort kids (len kids)) (if valid rank prev) b)))
-            (lint-go (cdr xs) (if modal level (car next)) (cdr next)))))))
+                 (kid-lvl (if valid rank prev)))
+            (if (null kids)
+              (lint-loop (cdr xs) (if modal level kid-lvl) b stk)
+              (let ((stk1 (if (or modal (not (null (cdr xs))))
+                            (cons (cons (if modal level -1) (cdr xs)) stk)
+                            stk)))
+                (lint-loop (a11y-sort kids (len kids)) kid-lvl b stk1))))))))
+
+  ;; Lint an entire outline, retaining the last valid heading level across structural groups.
+  ;; Dialog descendants have their own outline and do not supply the page's heading.
+  (def- lint-go ((xs (list A11yNode)) (level i64) (issues (list A11yIssue))) -> (pair i64 (list A11yIssue))
+    (lint-loop xs level issues nil))
 
   ;; Audit active and background screens; a non-modal page must provide a heading.
   (def lint-a11y ((root A11yNode)) -> (list A11yIssue)

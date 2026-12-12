@@ -9,7 +9,7 @@
   (export SExpr SNil SBool SInt SBigInt SFloat SStr SSym SList SVec SDotted
           ParseOut make-parseout parseout-p parseout-expr parseout-next
           FeStep StepOk StepErr
-          parse-source-forms expand-list expand-sexpr
+          parse-source-forms expand-list expand-sexpr sexpr-list-depth-ok?
           ascii-lower str-starts-with? str-in-list? int-in-list?
           effect-tag? check-user-ident
           cap-sym-bit parse-caps-list scan-forbidden-effects
@@ -418,39 +418,106 @@
   ;; Thread-last (->>) expansion matching Alien's One-Reader semantics
   ;; ---------------------------------------------------------------------------
 
-  ;; Expand a list of SExpr forms recursively for ->> threading.
+  ;; Explicit continuation frame for O(1)-stack iterative ->> expansion.
+  (data ExpFrame
+    (EFList (rem (list SExpr)) (acc (list SExpr)))
+    (EFVec (rem (list SExpr)) (acc (list SExpr)))
+    (EFThreadInit (steps (list SExpr)))
+    (EFThreadStep (val SExpr) (rem (list SExpr))))
+
+  ;; Direct self-tail-recursive state machine expanding ->> forms in O(1) call stack.
+  (def- expand-step ((mode i64) (cur SExpr) (stk (list ExpFrame))) -> SExpr
+    (cond
+      ((fx= mode 0)
+       (match cur
+         ((SList items)
+          (if (null items)
+            (expand-step 1 (SList nil) stk)
+            (match (car items)
+              ((SSym nm)
+               (cond
+                 ((equal nm "->>")
+                  (if (null (cdr items))
+                    (expand-step 1 (SList items) stk)
+                    (expand-step 0 (car (cdr items)) (cons (EFThreadInit (cdr (cdr items))) stk))))
+                 ((null (cdr items))
+                  (expand-step 1 (SList items) stk))
+                 (t
+                  (expand-step 0 (car (cdr items)) (cons (EFList (cdr (cdr items)) (list (SSym nm))) stk)))))
+              (_ (expand-step 0 (car items) (cons (EFList (cdr items) nil) stk))))))
+         ((SVec items)
+          (if (null items)
+            (expand-step 1 (SVec nil) stk)
+            (expand-step 0 (car items) (cons (EFVec (cdr items) nil) stk))))
+         (_ (expand-step 1 cur stk))))
+      ((null stk) cur)
+      (t
+       (let ((rest (cdr stk)))
+         (match (car stk)
+           ((EFList rem acc)
+            (let ((acc1 (cons cur acc)))
+              (if (null rem)
+                (expand-step 1 (SList (reverse acc1)) rest)
+                (expand-step 0 (car rem) (cons (EFList (cdr rem) acc1) rest)))))
+           ((EFVec rem acc)
+            (let ((acc1 (cons cur acc)))
+              (if (null rem)
+                (expand-step 1 (SVec (reverse acc1)) rest)
+                (expand-step 0 (car rem) (cons (EFVec (cdr rem) acc1) rest)))))
+           ((EFThreadInit steps)
+            (if (null steps)
+              (expand-step 1 cur rest)
+              (expand-step 0 (car steps) (cons (EFThreadStep cur (cdr steps)) rest))))
+           ((EFThreadStep val rem)
+            (let ((next-val (match cur
+                              ((SList elems) (SList (append elems (list val))))
+                              (_ (SList (list cur val))))))
+              (if (null rem)
+                (expand-step 1 next-val rest)
+                (expand-step 0 (car rem) (cons (EFThreadStep next-val (cdr rem)) rest))))))))))
+
+  ;; Expand a list of SExpr forms iteratively for ->> threading (O(1) stack).
   (def expand-list ((xs (list SExpr)) (acc (list SExpr))) -> (list SExpr)
     (if (null xs)
       (reverse acc)
-      (expand-list (cdr xs) (cons (expand-sexpr (car xs)) acc))))
+      (expand-list (cdr xs) (cons (expand-step 0 (car xs) nil) acc))))
 
-  ;; Thread val through steps left-to-right as the last argument of each step.
-  (def- thread-last-loop ((val SExpr) (steps (list SExpr))) -> SExpr
-    (if (null steps)
-      val
-      (let ((step (expand-sexpr (car steps))))
-        (match step
-          ((SList elems)
-           (thread-last-loop (SList (append elems (list val))) (cdr steps)))
-          (_
-           (thread-last-loop (SList (list step val)) (cdr steps)))))))
-
-  ;; Recursively expand ->> forms inside SExpr e while preserving all other forms.
+  ;; Iteratively expand ->> forms inside SExpr e while preserving all other forms (O(1) stack).
   (def expand-sexpr ((e SExpr)) -> SExpr
-    (match e
-      ((SList items)
-       (if (null items)
-         (SList nil)
-         (match (car items)
-           ((SSym nm)
-            (if (equal nm "->>")
-              (if (null (cdr items))
-                (SList items)
-                (thread-last-loop (expand-sexpr (car (cdr items))) (cdr (cdr items))))
-              (SList (cons (SSym nm) (expand-list (cdr items) nil)))))
-           (_ (SList (expand-list items nil))))))
-      ((SVec items) (SVec (expand-list items nil)))
-      (_ e)))
+    (expand-step 0 e nil))
+
+  ;; Explicit-stack check that every SExpr in stk stays within nesting depth max-d (O(1) stack).
+  (def- sexpr-depth-loop ((stk (list (pair i64 (list SExpr)))) (max-d i64)) -> bool
+    (if (null stk)
+      t
+      (let* ((top (car stk))
+             (d (car top))
+             (xs (cdr top))
+             (rest (cdr stk)))
+        (cond
+          ((null xs) (sexpr-depth-loop rest max-d))
+          ((fx> d max-d) nil)
+          (t
+           (let ((e (car xs))
+                 (r1 (if (null (cdr xs)) rest (cons (cons d (cdr xs)) rest))))
+             (match e
+               ((SList items)
+                 (cond
+                   ((null items) (sexpr-depth-loop r1 max-d))
+                   ((fx>= d max-d) nil)
+                   (t
+                    (sexpr-depth-loop (cons (cons (fx+ d 1) items) r1) max-d))))
+               ((SVec items)
+                 (cond
+                   ((null items) (sexpr-depth-loop r1 max-d))
+                   ((fx>= d max-d) nil)
+                   (t
+                    (sexpr-depth-loop (cons (cons (fx+ d 1) items) r1) max-d))))
+               (_ (sexpr-depth-loop r1 max-d)))))))))
+
+  ;; True iff every form in xs has SExpr nesting depth <= max-d (O(1) stack).
+  (def sexpr-list-depth-ok? ((xs (list SExpr)) (max-d i64)) -> bool
+    (sexpr-depth-loop (list (cons 0 xs)) max-d))
 
   ;; ---------------------------------------------------------------------------
   ;; SExpr clause parsers (caps, effect tags, case keys, match pattern vars)

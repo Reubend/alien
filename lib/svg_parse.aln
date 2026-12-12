@@ -298,7 +298,8 @@
 
   ;; Parses SVG points="..." into a list of (x . y) coordinate pairs capped at max-pts points.
   (def svg-parse-points ((s str) (max-pts i64)) -> (list (pair f64 f64))
-    (pair-floats (svg-parse-number-list s (fxshl max-pts 1)) nil))
+    (let ((lim (cond ((fx<= max-pts 0) 0) ((fx> max-pts 1073741824) 2147483648) (t (fxshl max-pts 1)))))
+      (pair-floats (svg-parse-number-list s lim) nil)))
 
   ;; Parses one SVG transform function (matrix, translate, scale, rotate, skewX, skewY) from raw[fa..fb) into a Matrix.
   (def- eval-transform-fn-range ((raw str) (fa i64) (fb i64) (args (list f64))) -> m/Matrix

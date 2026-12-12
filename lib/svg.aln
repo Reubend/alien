@@ -771,7 +771,10 @@
               (render-loop! ctx px rest ctm st depth stk)
               (let* ((st1 (inherit-style st attrs (svgctx-vb-ref ctx)))
                      (xf-a (attr-get attrs "transform"))
-                     (ctm1 (if (null xf-a) ctm (m/mat-mul ctm (sp/svg-parse-transform xf-a)))))
+                     (ctm1 (if (null xf-a)
+                             ctm
+                             (let ((prod (m/mat-mul ctm (sp/svg-parse-transform xf-a))))
+                               (if (m/mat-finite? prod) prod ctm)))))
                 (cond
                   ((svgstyle-display-none st1)
                    (render-loop! ctx px rest ctm st depth stk))

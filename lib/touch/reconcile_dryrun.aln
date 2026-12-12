@@ -65,68 +65,78 @@
       (t (let ((na (fx+ acc (reset-cost 10 1))))
            (if (reset-cost-fits? na) (dry-run-binds profile (cdr bs) na) -1)))))
 
+  ;; Explicit-stack dry-run count and validate LayoutNodes into packed (bytes << 20 | ops), or -1 (O(1) stack).
+  ;; Each stack entry is (is-child . list-of-nodes).
+  (def- dry-run-loop ((profile i64) (is-child bool) (xs (list lay/LayoutNode))
+                      (stk (list (pair bool (list lay/LayoutNode)))) (acc i64)) -> i64
+    (cond
+      ((< acc 0) -1)
+      ((null xs)
+       (if (null stk)
+         acc
+         (dry-run-loop profile (car (car stk)) (cdr (car stk)) (cdr stk) acc)))
+      (t
+       (let* ((ln (car xs))
+              (rest (cdr xs))
+              (vn (lay/layoutnode-vnode ln))
+              (kind (ui/vnode-kind vn))
+              (fr (lay/layoutnode-frame ln))
+              (fx (lay/frame-x-q4 fr))
+              (fy (lay/frame-y-q4 fr))
+              (fw (lay/frame-w-q4 fr))
+              (fh (lay/frame-h-q4 fr)))
+         (if (or (not (p/am-profile-view-admitted-p profile kind))
+                 (< fw 0) (< fh 0)
+                 (< fx (p/AM-Q4-COORD-MIN)) (> fx (p/AM-Q4-COORD-MAX))
+                 (< fy (p/AM-Q4-COORD-MIN)) (> fy (p/AM-Q4-COORD-MAX))
+                 (> fw (p/AM-Q4-COORD-MAX)) (> fh (p/AM-Q4-COORD-MAX)))
+           -1
+           (let* ((is-tf (= kind (p/AM-VIEW-TEXT-FIELD)))
+                  ;; CREATE (6) and SET_FRAME (21), plus INSERT_CHILD (13).
+                  ;; Budget both synthetic TEXT_REV (11) and empty TEXT (9) on
+                  ;; fields; duplicate prop IDs can only reduce the wire cost.
+                  (base-add (fx+ (if is-child (reset-cost 40 3) (reset-cost 27 2))
+                                 (if is-tf (reset-cost 20 2) 0)))
+                  (vn-pi (ui/vnode-props-i32 vn))
+                  (vn-ps (ui/vnode-props-str vn))
+                  (vn-bs (ui/vnode-binds vn))
+                  (a1 (fx+ acc base-add))
+                  (a2 (if (null vn-pi) a1 (dry-run-props-i32 profile vn-pi a1)))
+                  (a3 (if (null vn-ps) a2 (dry-run-props-str profile vn-ps is-tf a2)))
+                  (a4 (if (null vn-bs) a3 (dry-run-binds profile vn-bs a3)))
+                  (a5 (match (lay/layoutnode-list-window ln)
+                        ((res/None) a4)
+                        ((res/Some lw)
+                         (if (< a4 0)
+                           -1
+                           (let ((lid (lay/listwindowinfo-list-id lw))
+                                 (fi (lay/listwindowinfo-first-idx lw))
+                                 (ei (lay/listwindowinfo-end-idx lw))
+                                 (rsy (lay/listwindowinfo-restore-scroll-y-q4 lw))
+                                 (ch (lay/listwindowinfo-content-h-q4 lw))
+                                 (woy (lay/listwindowinfo-window-origin-y-q4 lw)))
+                             (if (or (= lid 0) (< fi 0) (< ei fi)
+                                     (> (fx- ei fi) (p/AM-MAX-LAZY-ROWS))
+                                     (< rsy 0) (< ch 0) (< woy 0))
+                               -1
+                               (fx+ a4 (reset-cost 57 1))))))))
+                  (a6 (match (lay/layoutnode-scroll-info ln)
+                        ((res/None) a5)
+                        ((res/Some si)
+                         (if (or (< a5 0) (< (lay/scrollviewinfo-restore-scroll-y-q4 si) 0))
+                           -1
+                           (fx+ a5 (reset-cost 17 1)))))))
+             (if (reset-cost-fits? a6)
+               (let ((kids (lay/layoutnode-children ln)))
+                 (if (null kids)
+                   (dry-run-loop profile is-child rest stk a6)
+                   (let ((stk1 (if (null rest) stk (cons (cons is-child rest) stk))))
+                     (dry-run-loop profile t kids stk1 a6))))
+               -1)))))))
+
   ;; Dry-run count and validate one LayoutNode subtree into packed (bytes << 20 | ops), or -1.
   (def- dry-run-node ((profile i64) (ln lay/LayoutNode) (is-child bool) (acc i64)) -> i64
-    (if (< acc 0)
-      -1
-      (let* ((vn (lay/layoutnode-vnode ln))
-             (kind (ui/vnode-kind vn))
-             (fr (lay/layoutnode-frame ln))
-             (fx (lay/frame-x-q4 fr))
-             (fy (lay/frame-y-q4 fr))
-             (fw (lay/frame-w-q4 fr))
-             (fh (lay/frame-h-q4 fr)))
-        (if (or (not (p/am-profile-view-admitted-p profile kind))
-                (< fw 0) (< fh 0)
-                (< fx (p/AM-Q4-COORD-MIN)) (> fx (p/AM-Q4-COORD-MAX))
-                (< fy (p/AM-Q4-COORD-MIN)) (> fy (p/AM-Q4-COORD-MAX))
-                (> fw (p/AM-Q4-COORD-MAX)) (> fh (p/AM-Q4-COORD-MAX)))
-          -1
-          (let* ((is-tf (= kind (p/AM-VIEW-TEXT-FIELD)))
-                 ;; CREATE (6) and SET_FRAME (21), plus INSERT_CHILD (13).
-                 ;; Budget both synthetic TEXT_REV (11) and empty TEXT (9) on
-                 ;; fields; duplicate prop IDs can only reduce the wire cost.
-                 (base-add (fx+ (if is-child (reset-cost 40 3) (reset-cost 27 2))
-                              (if is-tf (reset-cost 20 2) 0)))
-                 (vn-pi (ui/vnode-props-i32 vn))
-                 (vn-ps (ui/vnode-props-str vn))
-                 (vn-bs (ui/vnode-binds vn))
-                 (a1 (fx+ acc base-add))
-                 (a2 (if (null vn-pi) a1 (dry-run-props-i32 profile vn-pi a1)))
-                 (a3 (if (null vn-ps) a2 (dry-run-props-str profile vn-ps is-tf a2)))
-                 (a4 (if (null vn-bs) a3 (dry-run-binds profile vn-bs a3)))
-                 (a5 (match (lay/layoutnode-list-window ln)
-                       ((res/None) a4)
-                       ((res/Some lw)
-                        (if (< a4 0)
-                          -1
-                          (let ((lid (lay/listwindowinfo-list-id lw))
-                                (fi (lay/listwindowinfo-first-idx lw))
-                                (ei (lay/listwindowinfo-end-idx lw))
-                                (rsy (lay/listwindowinfo-restore-scroll-y-q4 lw))
-                                (ch (lay/listwindowinfo-content-h-q4 lw))
-                                (woy (lay/listwindowinfo-window-origin-y-q4 lw)))
-                            (if (or (= lid 0) (< fi 0) (< ei fi)
-                                    (> (fx- ei fi) (p/AM-MAX-LAZY-ROWS))
-                                    (< rsy 0) (< ch 0) (< woy 0))
-                              -1
-                              (fx+ a4 (reset-cost 57 1))))))))
-                 (a6 (match (lay/layoutnode-scroll-info ln)
-                       ((res/None) a5)
-                       ((res/Some si)
-                        (if (or (< a5 0) (< (lay/scrollviewinfo-restore-scroll-y-q4 si) 0))
-                          -1
-                          (fx+ a5 (reset-cost 17 1)))))))
-            (if (reset-cost-fits? a6)
-              (let ((kids (lay/layoutnode-children ln)))
-                (if (null kids) a6 (dry-run-children profile kids a6)))
-              -1))))))
-
-  ;; Dry-run count and validate child LayoutNodes into packed (bytes << 20 | ops).
-  (def- dry-run-children ((profile i64) (cs (list lay/LayoutNode)) (acc i64)) -> i64
-    (if (or (null cs) (< acc 0))
-      acc
-      (dry-run-children profile (cdr cs) (dry-run-node profile (car cs) t acc))))
+    (dry-run-loop profile is-child (list ln) nil acc))
 
   ;; Dry-run count and validate presentation entries and their subtrees into packed (bytes << 20 | ops); titles
   ;; were already admitted as UTF-8 (validate-profile-all, or layout's view admission).
@@ -164,10 +174,12 @@
     (if (or (null ps) (< acc 0))
       acc
       (let ((slen (len (ui/propstr-val (car ps)))))
-        (if (> slen 0)
-          (let ((na (fx+ acc (fx+ (fxshl (fx+ 9 slen) 20) 1))))
-            (if (cost-fits-fast? na) (dryrun-props-str-fast (cdr ps) na) -1))
-          (dryrun-props-str-fast (cdr ps) acc)))))
+        (cond
+          ((> slen 65535) -1)
+          ((> slen 0)
+           (let ((na (fx+ acc (fx+ (fxshl (fx+ 9 slen) 20) 1))))
+             (if (cost-fits-fast? na) (dryrun-props-str-fast (cdr ps) na) -1)))
+          (t (dryrun-props-str-fast (cdr ps) acc))))))
 
   ;; Add conservative FULL_RESET dry-run cost for event binds of an already-admitted node.
   (def dryrun-binds-fast ((bs (list ui/EventBind)) (acc i64)) -> i64
@@ -189,9 +201,11 @@
               (res/none-p (lay/layoutnode-scroll-info ln)))
          (let ((vn-ps (ui/vnode-props-str vn)))
            (if (and (not (null vn-ps)) (null (cdr vn-ps)))
-             (let* ((sl (len (ui/propstr-val (car vn-ps))))
-                    (c5 (if (> sl 0) (fx+ c0 (fx+ 51380228 (fxshl sl 20))) (fx+ c0 41943043))))
-               (if (cost-fits-fast? c5) c5 -1))
+             (let ((sl (len (ui/propstr-val (car vn-ps)))))
+               (if (> sl 65535)
+                 -1
+                 (let ((c5 (if (> sl 0) (fx+ c0 (fx+ 51380228 (fxshl sl 20))) (fx+ c0 41943043))))
+                   (if (cost-fits-fast? c5) c5 -1))))
              (let* ((c1 (fx+ c0 41943043))
                     (c3 (if (null vn-ps) c1 (dryrun-props-str-fast vn-ps c1))))
                (if (cost-fits-fast? c3) c3 -1)))))
