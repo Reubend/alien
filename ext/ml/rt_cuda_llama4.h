@@ -3187,7 +3187,12 @@ static bool rt_l4_load_gate_up(RtState *st, RtStState *s, const RtStFile *f, con
     for (int k = 0; k < 2; ++k) {
         char name[176];
         int ip = -1, is = -1;
-        snprintf(name, sizeof(name), "%s.%s", base, proj[k]);
+        int nlen = snprintf(name, sizeof(name), "%s.%s", base, proj[k]);
+        if (nlen < 0 || (size_t)nlen >= sizeof(name)) {
+            strcpy(errcode, "ERR_INVALID_ARG");
+            snprintf(errbuf, errsz, "llama4 gate/up tensor prefix too long");
+            return false;
+        }
         if (!rt_ds_ct_tensor(st, s, f, name, g->If, g->D, &ip, &is, errcode, errbuf, errsz)) return false;
         const RtStTensor *tp = &f->tensors[ip], *ts = &f->tensors[is];
         const RtStShard *shp = &f->shards[tp->shard], *shs = &f->shards[ts->shard];
@@ -3211,7 +3216,12 @@ static bool rt_l4_load_down(RtState *st, RtStState *s, const RtStFile *f, const 
                             CUdeviceptr dpdn, CUdeviceptr dsdn, char *errcode, char *errbuf, size_t errsz) {
     char name[176];
     int ip = -1, is = -1;
-    snprintf(name, sizeof(name), "%s.down_proj", base);
+    int nlen = snprintf(name, sizeof(name), "%s.down_proj", base);
+    if (nlen < 0 || (size_t)nlen >= sizeof(name)) {
+        strcpy(errcode, "ERR_INVALID_ARG");
+        snprintf(errbuf, errsz, "llama4 down tensor prefix too long");
+        return false;
+    }
     if (!rt_ds_ct_tensor(st, s, f, name, g->D, g->If, &ip, &is, errcode, errbuf, errsz)) return false;
     const RtStTensor *tp = &f->tensors[ip], *ts = &f->tensors[is];
     const RtStShard *shp = &f->shards[tp->shard], *shs = &f->shards[ts->shard];

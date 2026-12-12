@@ -2415,16 +2415,24 @@ static bool rt_p2p_ar_try_init_shm(RtState *st, RtDistGroup *pg, size_t req_max_
 
     void *host_p = NULL;
     CUdeviceptr dev_p = 0;
+    bool host_reg = false;
     int32_t map_ok = 0;
-    int fd = open(all_names[0].path, O_RDWR | O_NOFOLLOW | O_CLOEXEC);
+    int fd = open(all_names[0].path, O_RDWR | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK);
     if (fd >= 0) {
-        void *mp = mmap(NULL, shm_bytes, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+        struct stat sb;
+        void *mp = MAP_FAILED;
+        if (fstat(fd, &sb) == 0 && S_ISREG(sb.st_mode) && sb.st_uid == geteuid() &&
+            (sb.st_mode & 0077) == 0 && sb.st_size >= 0 && (size_t)sb.st_size >= shm_bytes) {
+            mp = mmap(NULL, shm_bytes, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+        }
         close(fd);
         if (mp != MAP_FAILED && mp != NULL) {
             host_p = mp;
-            if (g_nccl_p2p.cuMemHostRegister(host_p, shm_bytes, RT_CU_MEMHOSTREGISTER_DEVICEMAP) == CUDA_SUCCESS &&
-                g_nccl_p2p.cuMemHostGetDevicePointer(&dev_p, host_p, 0u) == CUDA_SUCCESS && dev_p != 0) {
-                map_ok = 1;
+            if (g_nccl_p2p.cuMemHostRegister(host_p, shm_bytes, RT_CU_MEMHOSTREGISTER_DEVICEMAP) == CUDA_SUCCESS) {
+                host_reg = true;
+                if (g_nccl_p2p.cuMemHostGetDevicePointer(&dev_p, host_p, 0u) == CUDA_SUCCESS && dev_p != 0) {
+                    map_ok = 1;
+                }
             }
         }
     }
@@ -2432,7 +2440,7 @@ static bool rt_p2p_ar_try_init_shm(RtState *st, RtDistGroup *pg, size_t req_max_
     memset(all_map, 0, sizeof(all_map));
     if (!rt_nccl_host_allgather(st, pg, DT_I32, ncclInt32, 1, &map_ok, all_map, errcode, errbuf, errsz)) {
         if (r == 0) (void)unlink(all_names[0].path);
-        if (map_ok && !st->poisoned) (void)g_nccl_p2p.cuMemHostUnregister(host_p);
+        if (host_reg && !st->poisoned) (void)g_nccl_p2p.cuMemHostUnregister(host_p);
         if (host_p) (void)munmap(host_p, shm_bytes);
         return false;
     }
@@ -2444,7 +2452,7 @@ static bool rt_p2p_ar_try_init_shm(RtState *st, RtDistGroup *pg, size_t req_max_
         if (!all_map[p]) ready = false;
     }
     if (!ready) {
-        if (map_ok && !st->poisoned) (void)g_nccl_p2p.cuMemHostUnregister(host_p);
+        if (host_reg && !st->poisoned) (void)g_nccl_p2p.cuMemHostUnregister(host_p);
         if (host_p) (void)munmap(host_p, shm_bytes);
         return true;
     }

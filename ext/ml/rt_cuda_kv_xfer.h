@@ -392,7 +392,7 @@ static void rt_kvx_release_staging(RtState *st) {
 }
 
 static void rt_kvx_cleanup(RtState *st) {
-    if (!g_kvx.ready && !g_kvx.stage_buf && !g_kvx.kv_stream) return;
+    if (!g_kvx.ready && !g_kvx.mod && !g_kvx.stage_buf && !g_kvx.kv_stream) return;
     if (st && st->is_cuda && st->cu.loaded && !st->poisoned) {
         if (g_kvx.kv_stream) (void)st->cu.cuStreamSynchronize(g_kvx.kv_stream);
         rt_kvx_release_staging(st);

@@ -105444,22 +105444,42 @@ static bool rt_cuda_flash_validate(RtSlot *const *s, RtFlashShape shape, bool bw
  * those addresses. Check the generations before every graph replay. */
 static bool rt_cuda_flash_capture_slots(RtState *st, const uint64_t *handles, int count,
                                         char *errcode, char *errbuf, size_t errsz) {
-    if (!st->cu.is_capturing) return true;
+    if (!st->cu.is_capturing || count <= 0) return true;
     RtCudaGraph *cg = &st->cgraphs[st->cu.capturing_gid];
-    uint64_t added[RT_FLASH_NSLOTS];
     size_t nadded = 0;
     for (int i = 0; i < count; ++i) {
         if (!handles[i]) continue;  /* Optional normalizer for inference. */
-        size_t j = 0, k = 0;
-        while (j < cg->n_flash_handles && cg->flash_handles[j] != handles[i]) ++j;
-        while (k < nadded && added[k] != handles[i]) ++k;
-        if (j == cg->n_flash_handles && k == nadded) added[nadded++] = handles[i];
+        bool dup = false;
+        for (size_t j = 0; j < cg->n_flash_handles; ++j) {
+            if (cg->flash_handles[j] == handles[i]) { dup = true; break; }
+        }
+        for (int k = 0; !dup && k < i; ++k) {
+            if (handles[k] == handles[i]) { dup = true; break; }
+        }
+        if (!dup) ++nadded;
     }
     if (nadded == 0) return true;
-    size_t total = cg->n_flash_handles + nadded;
+    size_t total = 0;
+    if (__builtin_add_overflow(cg->n_flash_handles, nadded, &total)) {
+        rt_cgraph_mark_failed(st);
+        strcpy(errcode, "ERR_OOM");
+        snprintf(errbuf, errsz, "FlashAttention graph handle count overflow");
+        return false;
+    }
     if (total > cg->flash_handle_capacity) {
-        size_t capacity = total * 2;
-        uint64_t *refs = realloc(cg->flash_handles, capacity * sizeof(*refs));
+        size_t capacity = total;
+        if (capacity <= SIZE_MAX / 2u) capacity *= 2u;
+        size_t bytes = 0;
+        if (__builtin_mul_overflow(capacity, sizeof(*cg->flash_handles), &bytes)) {
+            if (__builtin_mul_overflow(total, sizeof(*cg->flash_handles), &bytes)) {
+                rt_cgraph_mark_failed(st);
+                strcpy(errcode, "ERR_OOM");
+                snprintf(errbuf, errsz, "FlashAttention graph handle table size overflow");
+                return false;
+            }
+            capacity = total;
+        }
+        uint64_t *refs = realloc(cg->flash_handles, bytes);
         if (!refs) {
             rt_cgraph_mark_failed(st);
             strcpy(errcode, "ERR_OOM");
@@ -105469,8 +105489,16 @@ static bool rt_cuda_flash_capture_slots(RtState *st, const uint64_t *handles, in
         cg->flash_handles = refs;
         cg->flash_handle_capacity = capacity;
     }
-    memcpy(cg->flash_handles + cg->n_flash_handles, added, nadded * sizeof(*added));
-    cg->n_flash_handles = total;
+    size_t base = cg->n_flash_handles;
+    for (int i = 0; i < count; ++i) {
+        if (!handles[i]) continue;
+        bool dup = false;
+        for (size_t j = 0; j < cg->n_flash_handles; ++j) {
+            if (cg->flash_handles[j] == handles[i]) { dup = true; break; }
+        }
+        if (!dup) cg->flash_handles[cg->n_flash_handles++] = handles[i];
+    }
+    (void)base;
     return true;
 }
 
