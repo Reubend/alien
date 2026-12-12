@@ -2952,6 +2952,7 @@
            (ok (and (not (null tgt)) (not (fx= tgt b)) (fx<= dT dB) (xa-air-v-dom-p b tgt idom)
                     (or nomv (fx< dT dB) (not (equal dty "val")))
                     (not (xa-air-v-has-attr-p tattrs "handler"))
+                    (not (xa-air-r1-blk-pinned-uses-p blocks tgt d0))
                     (not (xa-air-cs-has-fbip-p (xa-air-blk-insts tblk) 0 (vec-len (xa-air-blk-insts tblk))))
                     (or (fx< dT dB) (xa-air-v-has-attr-p tattrs "cold") (xa-air-v-has-attr-p tattrs "pwf-cold")))))
       (if ok
@@ -2960,21 +2961,22 @@
           (xa-air-cs-scan-blk iv (fx- i 1) b dB blocks valtbl nomv has-aexit idom rpo-pos dm frefs ub1 sm1 kept t))
         (xa-air-cs-scan-blk iv (fx- i 1) b dB blocks valtbl nomv has-aexit idom rpo-pos dm frefs ub-m sunk-m (cons ins kept) bchg)))))
 
-;; Rebuilds the block vector by removing sunk instructions from source blocks and prepending them at targets.
+;; Rebuilds the block vector by removing sunk instructions from source blocks and inserting them after target pinned prefixes.
 (def- xa-air-cs-rebuild-blks ((blocks vec) (b i64) (nb i64) sunk-m keep-m acc)
   (if (fx>= b nb) (xa-air-list-to-vec (reverse acc))
     (let* ((blk (vec-ref blocks b)) (sk (get sunk-m b)) (has-k (has keep-m b)))
       (xa-air-cs-rebuild-blks blocks (fx+ b 1) nb sunk-m keep-m
         (cons (if (and (null sk) (not has-k)) blk
                 (let* ((body (if has-k (get keep-m b) (reverse (xa-air-opt-gvn-prefix (xa-air-blk-insts blk) 0 (vec-len (xa-air-blk-insts blk)) nil))))
-                       (nins (xa-air-list-to-vec (if (null sk) body (xa-append-fast sk body)))))
+                       (nins (xa-air-list-to-vec (if (null sk) body (xa-air-r1-prepend-list sk body)))))
                   (xa-air-mk-blk b (xa-air-blk-name blk) (xa-air-blk-params blk) nins (xa-air-blk-term blk) (xa-air-blk-attrs blk))))
               acc)))))
 
 ;; `-O2` general pure cold/exit code sinking pass: sinks pure non-memory ops to dominator-tree LCA (`depth[T] <= depth[B]`).
 (def xa-air-opt-l-cold-sink-fn (fn)
   (let* ((blocks (xa-air-fn-blocks fn)) (nb (if (vecp blocks) (vec-len blocks) 0)))
-    (if (or (fx<= nb 2) (not (xa-air-opt-loop-enabled-p fn)) (xa-air-opt-has-handler-p blocks 0 nb)) fn
+    (if (or (fx<= nb 2) (not (xa-air-opt-loop-enabled-p fn)) (xa-air-opt-has-handler-p blocks 0 nb)
+            (xa-air-cs-has-aexit-p blocks 0 nb)) fn
       (let* ((blkidx (xa-air-fn-blkidx fn)) (pri (xa-air-opt-blks-pri blocks blkidx))
              (preds-m (nth 0 pri)) (rpo (nth 1 pri)) (idom (nth 2 pri)))
         (if (or (not (fx= (xa-list-len rpo) nb)) (xa-air-opt-rpo-has-hcase-p rpo blocks)) fn

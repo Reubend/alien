@@ -1626,11 +1626,12 @@
 ;; 8. Straight-Line PWF Store-Chain Fusion (1- or 2-block P, optional J -> H2)
 ;; ============================================================================
 
-;; True when `ins` is a pure, non-trapping, GC-free instruction safe to clone inside a straight-line PWF store chain.
+;; True when `ins` is a pure, non-trapping, non-pinned, GC-free instruction safe to clone inside a PWF store chain.
 (def- xa-air-pwf-chain-inst-p (ins)
   (let ((op (xa-air-pwf-op ins))
         (ds (xa-air-inst-dsts ins)))
     (and (xa-air-pwf-safe-op-p op)
+         (not (xa-air-r1-pinned-inst-p ins))
          (not (or (equal op "l.sdiv") (equal op "l.srem") (equal op "l.udiv") (equal op "l.urem")))
          (or (null ds) (null (cdr ds))))))
 
