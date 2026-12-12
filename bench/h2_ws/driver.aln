@@ -102,19 +102,15 @@
          ((s1 !i32-vec) (i32-vec-set st 769 (fx+ (i32-vec-ref st 769) 1))))
     (h2-loop buf next s1 o1 cwin cnts)))
 
-;; Cold tail-called handler for SETTINGS (4), PUSH_PROMISE (5), and GOAWAY (7) (~2% of frames).
-(def- h2-loop-other ((buf str) (off i64) (p i64) (n i64) (ty i64) (fl i64) (sid i64) (next i64)
+;; Cold tail-called handler for validated SETTINGS (4), PUSH_PROMISE (5), and GOAWAY (7) (~2% of frames).
+(def- h2-loop-other ((buf str) (ty i64) (fl i64) (next i64)
                      (st !i32-vec) (out !strbuf) (cwin i64) (cnts i64))
     -> (values i64 i64 i64 str)
-  (bind ((tag i64) (_rsid i64) (_ps i64) (_pl i64) (_aux i64) (rn i64))
-      (fr/h2-parse-span-other buf p n ty fl sid next)
-    (if (fx< tag 0)
-      (error "http2 frame error")
-      (let ((c1 (fx+ cnts 274877906944)))
-        (if (and (fx= ty 4) (fx= (fxand fl 1) 0))
-          (h2-loop buf rn (i32-vec-set st 769 (fx+ (i32-vec-ref st 769) 1))
-                   (fr/h2-push-header-into out 0 4 1 0) cwin c1)
-          (h2-loop buf rn st out cwin c1))))))
+  (let ((c1 (fx+ cnts 274877906944)))
+    (if (and (fx= ty 4) (fx= (fxand fl 1) 0))
+      (h2-loop buf next (i32-vec-set st 769 (fx+ (i32-vec-ref st 769) 1))
+               (fr/h2-push-header-into out 0 4 1 0) cwin c1)
+      (h2-loop buf next st out cwin c1))))
 
 ;; 6-GPR zero-call leaf single-pass HTTP/2 frame engine (ALL 6 params fit in rdi..r9 -> ZERO %gs spills!).
 ;; State table st (772 i32s = 3 KB L1d-resident, zero imul-8!):
@@ -147,8 +143,8 @@
     (h2-emit-ping buf next st out ps cwin (fx+ cnts 274877906944))
     ;; Validated no-op frames (PRIORITY, RST_STREAM, PING ACK, CONTINUATION, unknown)
     (h2-loop buf next st out cwin (fx+ cnts 274877906944))
-    ;; Rare frames (SETTINGS, PUSH_PROMISE, GOAWAY)
-    (h2-loop-other buf off ps pl ty fl sid next st out cwin cnts)))
+    ;; Validated rare frames (SETTINGS, PUSH_PROMISE, GOAWAY)
+    (h2-loop-other buf ty fl next st out cwin cnts)))
 
 ;; Initializes interleaved (recv[k]=65535, pend[k]=0), csend (st[512]=65535), and send[1..256]=65535 in 3 KB i32-vec.
 (def- h2-init-st ((st !i32-vec) (i i64)) -> !i32-vec

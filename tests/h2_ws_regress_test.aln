@@ -735,7 +735,8 @@
             (and (equal err "") (fx= cl 999999999999999)))))))
 
 ;; Verifies zero-copy span parser (h2-frame-parse-span, with-h2-frame-span) and streaming !strbuf encoders
-;; (h2-encode-*-into) match h2-frame-parse / h2-frame-encode bit-for-bit across valid and malformed frames.
+;; (h2-encode-*-into) match h2-frame-parse / h2-frame-encode bit-for-bit across valid and malformed frames,
+;; including SETTINGS, PUSH_PROMISE, GOAWAY, stream-vs-connection error codes, and PING span bounds checks.
 (def- t-h2-span-and-into ((tl Tally)) -> Tally
   (let* ((d-plain (fr/h2-encode-data 1 "hello" t))
          (d-pad (fr/h2-encode-data-padded 3 "world" nil 4))
@@ -746,16 +747,38 @@
          (pg (fr/h2-encode-ping "12345678" t))
          (st-ok (fr/h2-encode-settings (list (cons 3 100))))
          (bad-wu0 (fr/h2-encode-window-update 0 0))
+         (bad-wu3 (fr/h2-encode-window-update 3 0))
          (bad-data0 (fr/h2-encode-data 0 "x" nil))
          (bad-pad (cat (fr/h2-frame-header 2 0 8 1) (bytes-byte 2) "x"))
+         (bad-st-sid (cat (fr/h2-frame-header 0 4 0 1)))
+         (bad-st-ack (cat (fr/h2-frame-header 6 4 1 0) "abcdef"))
+         (bad-st-len (cat (fr/h2-frame-header 5 4 0 0) "abcde"))
+         (bad-st-val (fr/h2-encode-settings (list (cons 2 2))))
+         (bad-st-win (fr/h2-encode-settings (list (cons 4 2147483648))))
+         (bad-pp-sid (fr/h2-encode-push-promise 0 2 "x" t))
+         (bad-pp-len (cat (fr/h2-frame-header 3 5 0 1) "abc"))
+         (bad-go-sid (cat (fr/h2-frame-header 8 7 0 1) "12345678"))
+         (bad-go-len (cat (fr/h2-frame-header 4 7 0 0) "1234"))
+         (bad-pr-len (cat (fr/h2-frame-header 4 2 0 5) "1234"))
+         (bad-pr-self (fr/h2-encode-priority 7 7 16 nil))
          (enc-wu (strbuf-to-str (fr/h2-encode-window-update-into (strbuf-new 16) 9 4096)))
          (enc-sa (strbuf-to-str (fr/h2-encode-settings-ack-into (strbuf-new 16))))
-         (enc-pg (strbuf-to-str (fr/h2-encode-ping-span-into (strbuf-new 32) pg 9 t)))
-         (enc-hp (strbuf-to-str (fr/h2-encode-headers-into (strbuf-new 32) 7 "hp" t t 3 32 t))))
+         (enc-pg (match (fr/h2-encode-ping-span-into (strbuf-new 32) pg 9 t)
+                   ((res/Ok sb) (strbuf-to-str sb))
+                   ((res/Err _) "")))
+         (enc-pg-oob (and (match (fr/h2-encode-ping-span-into (strbuf-new 16) "12345678" -1 nil) ((res/Err _) t) (_ nil))
+                          (match (fr/h2-encode-ping-span-into (strbuf-new 16) "12345678" 1 nil) ((res/Err _) t) (_ nil))
+                          (match (fr/h2-encode-ping-span-into (strbuf-new 16) "short" 0 nil) ((res/Err _) t) (_ nil))
+                          (match (fr/h2-encode-ping-span-into (strbuf-new 16) "12345678" 1152921504606846974 nil) ((res/Err _) t) (_ nil))))
+         (enc-hp (strbuf-to-str (fr/h2-encode-headers-into (strbuf-new 32) 7 "hp" t t 3 32 t)))
+         (span-err-code (lambda ((wire str)) -> i64
+                          (fr/with-h2-frame-span wire 0 (len wire) 16384 _ty _sid _fl _ps _pl aux _nxt
+                            999 998 aux 997 996 995 994 993 992))))
     (->> tl
       (ck "h2-encode-window-update-into matches h2-encode-window-update" (equal enc-wu wu))
       (ck "h2-encode-settings-ack-into matches h2-encode-settings-ack" (equal enc-sa sa))
       (ck "h2-encode-ping-span-into matches h2-encode-ping" (equal enc-pg pg))
+      (ck "h2-encode-ping-span-into rejects out-of-range and overflow offsets with Err" enc-pg-oob)
       (ck "h2-encode-headers-into matches h2-encode-headers with priority" (equal enc-hp h-prio))
       (ck "h2-frame-parse-span decodes unpadded DATA"
           (bind ((tag i64) (sid i64) (ps i64) (pl i64) (aux i64) (nxt i64)) (fr/h2-frame-parse-span d-plain 0 16384)
@@ -775,12 +798,27 @@
                  (and (fx= tag -3) (fx= c 1)))
                (bind ((tag i64) (_s i64) (_p i64) (_l i64) (c i64) (_n i64)) (fr/h2-frame-parse-span bad-pad 0 16384)
                  (and (fx= tag -3) (fx= c 1)))))
-      (ck "with-h2-frame-span matches padded DATA and rejects malformed frames"
+      (ck "with-h2-frame-span matches padded DATA and rejects malformed DATA"
           (and (fr/with-h2-frame-span d-pad 0 (len d-pad) 16384 _ty sid _fl ps pl aux nxt
                  nil nil nil (and (fx= sid 3) (fx= ps 10) (fx= pl 5) (fx= aux 10) (fx= nxt (len d-pad)))
                  nil nil nil nil nil)
-               (fr/with-h2-frame-span bad-pad 0 (len bad-pad) 16384 _ty _sid _fl _ps _pl _aux _nxt
-                 nil nil t nil nil nil nil nil nil))))))
+               (fx= (funcall span-err-code bad-pad) 1)))
+      (ck "with-h2-frame-span validates SETTINGS, PUSH_PROMISE, and GOAWAY before on-other"
+          (and (fx= (funcall span-err-code st-ok) 992)
+               (fx= (funcall span-err-code bad-st-sid) 1)
+               (fx= (funcall span-err-code bad-st-ack) 6)
+               (fx= (funcall span-err-code bad-st-len) 6)
+               (fx= (funcall span-err-code bad-st-val) 1)
+               (fx= (funcall span-err-code bad-st-win) 3)
+               (fx= (funcall span-err-code bad-pp-sid) 1)
+               (fx= (funcall span-err-code bad-pp-len) 6)
+               (fx= (funcall span-err-code bad-go-sid) 1)
+               (fx= (funcall span-err-code bad-go-len) 6)))
+      (ck "with-h2-frame-span distinguishes stream errors (<0) from connection errors (>0)"
+          (and (fx= (funcall span-err-code bad-wu0) 1)
+               (fx= (funcall span-err-code bad-wu3) -1)
+               (fx= (funcall span-err-code bad-pr-len) -6)
+               (fx= (funcall span-err-code bad-pr-self) -1))))))
 
 ;; Runs every group and returns ALL_TESTS_PASSED with the check count, or raises with the failures.
 (def main () -> str

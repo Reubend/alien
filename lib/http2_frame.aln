@@ -273,12 +273,12 @@
   (def h2-encode-settings-ack-into ((sb !strbuf)) -> !strbuf
     (h2-push-header-into sb 0 4 1 0))
 
-  ;; Appends a 17-octet PING frame copying the 8-octet opaque payload from buf[off..off+8) directly into sb.
-  (def h2-encode-ping-span-into ((sb !strbuf) (buf str) (off i64) (ack bool)) -> !strbuf
-    (let (((s1 !strbuf) (h2-push-header-into sb 8 6 (if ack 1 0) 0)))
-      (if (and (fx>= off 0) (fx<= (fx+ off 8) (len buf)))
-        (strbuf-push-slice! s1 buf off (fx+ off 8))
-        (strbuf-push-u32! (strbuf-push-u32! s1 0) 0))))
+  ;; Appends a 17-octet PING frame copying the 8-octet opaque payload from buf[off..off+8) directly into sb,
+  ;; returning (Ok sb) or (Err ...) without mutating sb if off is negative or buf has fewer than 8 octets from off.
+  (def h2-encode-ping-span-into ((sb !strbuf) (buf str) (off i64) (ack bool)) -> (res/Result strbuf str)
+    (if (and (fx>= off 0) (fx<= off (fx- (len buf) 8)))
+      (res/Ok (strbuf-push-slice! (h2-push-header-into sb 8 6 (if ack 1 0) 0) buf off (fx+ off 8)))
+      (res/Err "http2: PING payload span out of range")))
 
   ;; Appends a HEADERS frame directly into sb (dep >= 0 includes PRIORITY fields; zero intermediate strings).
   (def h2-encode-headers-into ((sb !strbuf) (sid i64) (block str) (end-stream bool) (end-headers bool)
@@ -609,16 +609,18 @@
          (if (fx= sid 0) (values -3 0 0 0 1 0) (values tag sid p n 0 next)))
         (else (values tag sid p n 0 next)))))
 
-  ;; Zero-call inline RFC 9113 frame parser macro for single-pass connection engines: validates DATA (0), HEADERS (1),
-  ;; PRIORITY (2), RST_STREAM (3), PING (6), WINDOW_UPDATE (8), CONTINUATION (9), and unknown types (>9) inline with
-  ;; zero cross-module calls, branchless DATA/HEADERS padding checks, and a single sign-bit guard for off/avail.
+  ;; Zero-call inline RFC 9113 frame parser macro for single-pass connection engines: validates ALL RFC 9113 Sections
+  ;; 4-6 frame rules (DATA, HEADERS, PRIORITY, RST_STREAM, SETTINGS, PUSH_PROMISE, PING, GOAWAY, WINDOW_UPDATE,
+  ;; CONTINUATION, and unknown types >9). On error, aux-v is > 0 for connection errors (exact RFC 9113 code) and < 0
+  ;; for stream-level errors (-code, with sid-v and next-v bound).
   (defmacro with-h2-frame-span (buf off blen mfs ty-v sid-v fl-v ps-v pl-v aux-v next-v
                                 on-eof on-need-more on-err on-data on-headers on-window on-ping on-noop on-other)
     `(let* ((b# ,buf) (o# ,off) (bl# ,blen) (mf# ,mfs) (p# (fx+ o# 9)) (rem# (fx- bl# p#)))
        (if (fx< (fxor o# rem#) 0)
          (cond
            ((fx= o# bl#) ,on-eof)
-           ((or (fx< o# 0) (fx> o# bl#)) ,on-err)
+           ((or (fx< o# 0) (fx> o# bl#))
+            (let ((,ty-v 0) (,sid-v 0) (,fl-v 0) (,ps-v 0) (,pl-v 0) (,aux-v 2) (,next-v 0)) ,on-err))
            (t ,on-need-more))
          (let* ((h0# (bytes-u32be-at b# o#))
                 (,fl-v (byte b# (fx+ o# 4)))
@@ -626,49 +628,66 @@
                 (n# (fxshr h0# 8))
                 (,ty-v (fxand h0# 255)))
            (cond
-             ((fx> n# mf#) ,on-err)
+             ((fx> n# mf#) (let ((,ps-v 0) (,pl-v 0) (,aux-v 6) (,next-v 0)) ,on-err))
              ((fx> n# rem#) ,on-need-more)
              (t (let ((,next-v (fx+ p# n#)))
                   (cond
                     ((fx= ,ty-v 0)
                      (let ((pbit# (fxand (fxshr ,fl-v 3) 1)))
                        (cond
-                         ((fx= ,sid-v 0) ,on-err)
+                         ((fx= ,sid-v 0) (let ((,ps-v 0) (,pl-v 0) (,aux-v 1)) ,on-err))
                          ((fx> n# 0)
                           (let ((pad# (fx* pbit# (fx+ 1 (byte b# p#)))))
-                            (if (fx> pad# n#) ,on-err
+                            (if (fx> pad# n#) (let ((,ps-v 0) (,pl-v 0) (,aux-v 1)) ,on-err)
                               (let ((,ps-v (fx+ p# pbit#)) (,pl-v (fx- n# pad#)) (,aux-v n#)) ,on-data))))
-                         ((fx= pbit# 1) ,on-err)
+                         ((fx= pbit# 1) (let ((,ps-v 0) (,pl-v 0) (,aux-v 6)) ,on-err))
                          (t (let ((,ps-v p#) (,pl-v 0) (,aux-v 0)) ,on-data)))))
                     ((fx= ,ty-v 1)
                      (let* ((pbit# (fxand (fxshr ,fl-v 3) 1))
                             (prbit# (fxand (fxshr ,fl-v 5) 1))
                             (hdr# (fx+ pbit# (fx* 5 prbit#))))
                        (cond
-                         ((fx= ,sid-v 0) ,on-err)
-                         ((fx< n# hdr#) ,on-err)
+                         ((fx= ,sid-v 0) (let ((,ps-v 0) (,pl-v 0) (,aux-v 1)) ,on-err))
+                         ((fx< n# hdr#) (let ((,ps-v 0) (,pl-v 0) (,aux-v 6)) ,on-err))
                          (t (let ((pad# (if (fx> n# 0) (fx* pbit# (byte b# p#)) 0)))
-                              (if (fx> (fx+ hdr# pad#) n#) ,on-err
-                                (let ((,ps-v (fx+ p# hdr#)) (,pl-v (fx- (fx- n# hdr#) pad#)) (,aux-v -1))
+                              (if (fx> (fx+ hdr# pad#) n#) (let ((,ps-v 0) (,pl-v 0) (,aux-v 1)) ,on-err)
+                                (let ((,ps-v (fx+ p# hdr#)) (,pl-v (fx- (fx- n# hdr#) pad#))
+                                      (,aux-v (if (fx= prbit# 1) (fxand (bytes-u32be-at b# (fx+ p# pbit#)) 2147483647) -1)))
                                   ,on-headers)))))))
                     ((fx= ,ty-v 8)
-                     (if (not (fx= n# 4)) ,on-err
+                     (if (not (fx= n# 4)) (let ((,ps-v 0) (,pl-v 0) (,aux-v 6)) ,on-err)
                        (let ((,aux-v (fxand (bytes-u32be-at b# p#) 2147483647)))
-                         (if (fx= ,aux-v 0) ,on-err
+                         (if (fx= ,aux-v 0)
+                           (let ((,ps-v 0) (,pl-v 0) (,aux-v (if (fx= ,sid-v 0) 1 -1))) ,on-err)
                            (let ((,ps-v p#) (,pl-v 4)) ,on-window)))))
                     ((fx= ,ty-v 6)
-                     (if (or (not (fx= ,sid-v 0)) (not (fx= n# 8))) ,on-err
-                       (if (fx= (fxand ,fl-v 1) 1) ,on-noop
-                         (let ((,ps-v p#) (,pl-v 8) (,aux-v 0)) ,on-ping))))
+                     (cond
+                       ((not (fx= ,sid-v 0)) (let ((,ps-v 0) (,pl-v 0) (,aux-v 1)) ,on-err))
+                       ((not (fx= n# 8)) (let ((,ps-v 0) (,pl-v 0) (,aux-v 6)) ,on-err))
+                       ((fx= (fxand ,fl-v 1) 1) (let ((,ps-v p#) (,pl-v 8) (,aux-v 0)) ,on-noop))
+                       (t (let ((,ps-v p#) (,pl-v 8) (,aux-v 0)) ,on-ping))))
                     ((fx= ,ty-v 2)
-                     (if (or (fx= ,sid-v 0) (not (fx= n# 5))
-                             (fx= (fxand (bytes-u32be-at b# p#) 2147483647) ,sid-v))
-                       ,on-err ,on-noop))
+                     (cond
+                       ((fx= ,sid-v 0) (let ((,ps-v 0) (,pl-v 0) (,aux-v 1)) ,on-err))
+                       ((not (fx= n# 5)) (let ((,ps-v 0) (,pl-v 0) (,aux-v -6)) ,on-err))
+                       ((fx= (fxand (bytes-u32be-at b# p#) 2147483647) ,sid-v)
+                        (let ((,ps-v 0) (,pl-v 0) (,aux-v -1)) ,on-err))
+                       (t (let ((,ps-v p#) (,pl-v 5) (,aux-v 0)) ,on-noop))))
                     ((fx= ,ty-v 3)
-                     (if (or (fx= ,sid-v 0) (not (fx= n# 4))) ,on-err ,on-noop))
-                    ((fx> ,ty-v 9) ,on-noop)
-                    ((fx= ,ty-v 9) (if (fx= ,sid-v 0) ,on-err ,on-noop))
-                    (t (let ((,ps-v p#) (,pl-v n#) (,aux-v 0)) ,on-other))))))))))
+                     (cond
+                       ((fx= ,sid-v 0) (let ((,ps-v 0) (,pl-v 0) (,aux-v 1)) ,on-err))
+                       ((not (fx= n# 4)) (let ((,ps-v 0) (,pl-v 0) (,aux-v 6)) ,on-err))
+                       (t (let ((,ps-v p#) (,pl-v 4) (,aux-v (bytes-u32be-at b# p#))) ,on-noop))))
+                    ((fx> ,ty-v 9) (let ((,ps-v p#) (,pl-v n#) (,aux-v 0)) ,on-noop))
+                    ((fx= ,ty-v 9)
+                     (if (fx= ,sid-v 0)
+                       (let ((,ps-v 0) (,pl-v 0) (,aux-v 1)) ,on-err)
+                       (let ((,ps-v p#) (,pl-v n#) (,aux-v 0)) ,on-noop)))
+                    (t (bind ((tag# i64) (_rsid# i64) (,ps-v i64) (,pl-v i64) (,aux-v i64) (_rn# i64))
+                           (h2-parse-span-other b# p# n# ,ty-v ,fl-v ,sid-v ,next-v)
+                         (if (fx< tag# 0)
+                           (let ((,aux-v (if (fx= tag# -2) (fx- 0 ,aux-v) ,aux-v))) ,on-err)
+                           ,on-other)))))))))))
 
   ;; Zero-alloc register-returning RFC 9113 frame parser: returns (values tag sid ps pl aux next).
   ;; tag >= 0 means Got frame (ty = tag & 255, fl = tag >> 8); tag == -1 NeedMore (aux = needed);

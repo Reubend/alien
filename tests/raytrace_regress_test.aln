@@ -459,6 +459,32 @@
          (bin-err (err-is? (mesh/ply-parse bin-nan) "ply: malformed or non-finite number")))
     (and xform-ok nrm-err uv-err bin-err)))
 
+;; Builds n adversarial thin triangles stacked along Z whose AABBs all contain the z-axis while their interiors
+;; miss it, forcing a ray along +Z to visit every leaf in the BVH.
+(def- fill-zstack-tris ((i i64) (n i64) (p !f64-vec) (t !i32-vec)) -> (values f64-vec i32-vec)
+  (if (fx>= i n) (values p t)
+    (let* ((z (f64* (f64 i) 0.001)) (vo (fx* i 9)) (to (fx* i 3)) (v0 (fx* i 3))
+           ((p1 !f64-vec) (f64-vec-set (f64-vec-set (f64-vec-set p vo -1.0) (fx+ vo 1) 0.9) (fx+ vo 2) z))
+           ((p2 !f64-vec) (f64-vec-set (f64-vec-set (f64-vec-set p1 (fx+ vo 3) 0.9) (fx+ vo 4) -1.0) (fx+ vo 5) z))
+           ((p3 !f64-vec) (f64-vec-set (f64-vec-set (f64-vec-set p2 (fx+ vo 6) -1.0) (fx+ vo 7) 0.95) (fx+ vo 8) z))
+           ((t1 !i32-vec) (i32-vec-set (i32-vec-set (i32-vec-set t to v0) (fx+ to 1) (fx+ v0 1)) (fx+ to 2) (fx+ v0 2))))
+      (fill-zstack-tris (fx+ i 1) n p3 t1))))
+
+;; Regression: 2,000 stacked thin triangles along Z force O(leaves) BVH leaf visits on a single ray; both
+;; rt-trav-closest-fast and rt-trav-any-fast must remain strictly self-tail-recursive (O(1) stack on Wasm32).
+(def- m17-wasm-deep-traversal-stack? () -> bool
+  (let ((n 2000))
+    (bind (p t) (fill-zstack-tris 0 n (f64-vec-make (fx* n 9) 0.0) (i32-vec-make (fx* n 3) 0))
+      (match (mc/mesh-make p t)
+        ((res/Err _) nil)
+        ((res/Ok m)
+         (let* ((m1 (mc/mesh-set-material m 0))
+                (cam (rs/camera-look-at (v3 0.0 0.0 -5.0) (v3 0.0 0.0 1.0) (v3 0.0 1.0 0.0) 0.01 1.0))
+                (mats (vec (rs/mat-lambert 0.5 0.5 0.5) (rs/mat-emissive 1.0 1.0 1.0))))
+           (match (rs/scene-make m1 mats cam (rs/render-opts 3 3 1 2 7))
+             ((res/Err _) nil)
+             ((res/Ok sc) (fx= (len (rt/render-rgba sc)) 36)))))))))
+
 ;; Light regression checks (every compile mode and qemu-aarch64).
 (def main () -> str (!io !fs-ro !try)
   (let ((fails (run-all (list (cons "c1-ply-duplicate-elements" c1-duplicate-elements?)
@@ -474,7 +500,8 @@
                               (cons "m13-tiny-unit-and-aniso" m13-tiny-unit-and-aniso?)
                               (cons "m14-forged-bvh-config" m14-forged-bvh-config?)
                               (cons "m15-wasm-stack-safety" m15-wasm-stack-safety?)
-                              (cons "m16-mesh-ply-hardening" m16-mesh-ply-hardening?))
+                              (cons "m16-mesh-ply-hardening" m16-mesh-ply-hardening?)
+                              (cons "m17-wasm-deep-traversal-stack" m17-wasm-deep-traversal-stack?))
                         (run-h3))))
     (if (fx= fails 0) "ALL_TESTS_PASSED" (cat "FAIL: " (str fails) " regression checks"))))
 
