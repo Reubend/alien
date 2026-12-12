@@ -5412,7 +5412,7 @@ pub fn xa_air_r2u64_gd_bad(ks: Val, m: Val, def_m: Val, vb_m: Val, w_m: Val, tq:
             (!andv.is_none()) &&
             ((!head(tq).contains_key(andv)) && (orv.is_none() || (!tail(tq).contains_key(orv))))
         );
-        let vs = (if (two == 1) { vec![nth(4, g), nth(5, g)] } else { vec![vb_m.get(head(ks))] });
+        let vs = (if (two == 1) { vec![nth(4, g), nth(5, g)] } else { vec![vb_m.get(nth(5, g))] });
         xa_air_r2u64_gd_bad(tail(ks), m, def_m, vb_m, w_m, tq, two, (if al_truthy(&(ok)) { bad_m } else { xa_air_r2u64_gd_mark(vs, w_m, bad_m) }))
     }
 }
@@ -5445,10 +5445,10 @@ fn xa_air_r2u64_isv(op: Val, vn: Val) -> Val {
     ((!vn.is_none()) && (al_eq(xa_air_v_op_tag(op), sym("var")) && (xa_air_v_op_arg1(op) == vn)))
 }
 
-/// Reversed `(dst a b)` selects of arm `iv` on condition `cv`, or 'bad when the arm holds anything but pure ops, the
-/// verified store of `stv`, and generic-compare / vec-set runtime calls.
+/// Reversed `(dst a b)` selects of arm `iv` on condition `cv`, or 'bad when the arm holds unexpected ops or >1 store/call
+/// (`mode`: 0=fast cmp, 1=slow cmp, 2=fast vec-set, 3=slow vec-set).
 // local
-fn xa_air_r2u64_arm_sels(iv: Vec<Val>, i: i64, n: i64, cv: Val, stv: Val, hc_m: Val, acc: Val) -> Val {
+fn xa_air_r2u64_arm_sels(iv: Vec<Val>, i: i64, n: i64, cv: Val, stv: Val, mode: i64, seen: Val, hc_m: Val, acc: Val) -> Val {
     if (i >= n) {
         acc
     } else {
@@ -5463,21 +5463,26 @@ fn xa_air_r2u64_arm_sels(iv: Vec<Val>, i: i64, n: i64, cv: Val, stv: Val, hc_m: 
         } else {
             ""
         };
-        if ((!d0.is_none()) &&
+        if ((mode < 2) &&
+            (!d0.is_none()) &&
             (op == "l.select") &&
             (na == 3) &&
             al_truthy(&(xa_air_r2u64_isv(nth(0, as_), cv)))) {
-            xa_air_r2u64_arm_sels(iv, al_wrap((i + 1)), n, cv, stv, hc_m, cons(vec![d0, xa_air_r2u64_cq(nth(1, as_), hc_m), xa_air_r2u64_cq(nth(2, as_), hc_m)], acc))
-        } else if (((!d0.is_none()) && al_truthy(&(xa_air_r2u64_pure_op_p(op)))) ||
-            (((op == "l.storex") || (op == "l.store")) &&
-                (na > 0) &&
-                al_truthy(&(xa_air_r2u64_isv(nth(al_wrap((na - 1)), as_), stv)))) ||
-            ((!d0.is_none()) &&
-                (op == "call.rt") &&
-                ((!xa_air_r2u64_gen_cmp_op(rn).is_none()) ||
-                    (rn == "rt_fbip_i64_vec_set") ||
-                    (rn == "rt_b_i64_vec_set")))) {
-            xa_air_r2u64_arm_sels(iv, al_wrap((i + 1)), n, cv, stv, hc_m, acc)
+            xa_air_r2u64_arm_sels(iv, al_wrap((i + 1)), n, cv, stv, mode, seen, hc_m, cons(vec![d0, xa_air_r2u64_cq(nth(1, as_), hc_m), xa_air_r2u64_cq(nth(2, as_), hc_m)], acc))
+        } else if ((!d0.is_none()) && al_truthy(&(xa_air_r2u64_pure_op_p(op)))) {
+            xa_air_r2u64_arm_sels(iv, al_wrap((i + 1)), n, cv, stv, mode, seen, hc_m, acc)
+        } else if ((mode == 2) &&
+            (!al_truthy(&(seen))) &&
+            ((op == "l.storex") || (op == "l.store")) &&
+            (na > 0) &&
+            al_truthy(&(xa_air_r2u64_isv(nth(al_wrap((na - 1)), as_), stv)))) {
+            xa_air_r2u64_arm_sels(iv, al_wrap((i + 1)), n, cv, stv, mode, true, hc_m, acc)
+        } else if ((!al_truthy(&(seen))) &&
+            (!d0.is_none()) &&
+            (op == "call.rt") &&
+            (((mode == 1) && (!xa_air_r2u64_gen_cmp_op(rn).is_none())) ||
+                ((mode == 3) && ((rn == "rt_fbip_i64_vec_set") || (rn == "rt_b_i64_vec_set"))))) {
+            xa_air_r2u64_arm_sels(iv, al_wrap((i + 1)), n, cv, stv, mode, true, hc_m, acc)
         } else {
             sym("bad")
         }
@@ -5520,7 +5525,7 @@ fn xa_air_r2u64_slow_bool(iv: Vec<Val>, i: i64, n: i64, r: Val, b: Val) -> Val {
     }
 }
 
-/// `(res . vec)` of the first `rt_fbip_i64_vec_set` / `rt_b_i64_vec_set` call in `iv`, else nil.
+/// `(list dst vec idx)` of the first `rt_fbip_i64_vec_set` / `rt_b_i64_vec_set` call in `iv`, else nil.
 // local
 fn xa_air_r2u64_vset_call(iv: Vec<Val>, i: i64, n: i64) -> Val {
     if (i >= n) {
@@ -5535,11 +5540,12 @@ fn xa_air_r2u64_vset_call(iv: Vec<Val>, i: i64, n: i64) -> Val {
             (xa_list_len(as_) == 4) &&
             al_eq(xa_air_v_op_tag(head(as_)), sym("imm-sym")) &&
             al_eq(xa_air_v_op_tag(nth(1, as_)), sym("var")) &&
+            al_eq(xa_air_v_op_tag(nth(2, as_)), sym("var")) &&
             al_truthy(&({
                 let rn = xa_air_v_op_arg1(head(as_)).to_string();
                 ((rn == "rt_fbip_i64_vec_set") || (rn == "rt_b_i64_vec_set"))
             }))) {
-            cons(xa_air_v_dst_name(head(ds)), xa_air_v_op_arg1(nth(1, as_)))
+            vec![xa_air_v_dst_name(head(ds)), xa_air_v_op_arg1(nth(1, as_)), xa_air_v_op_arg1(nth(2, as_))]
         } else {
             xa_air_r2u64_vset_call(iv, al_wrap((i + 1)), n)
         }
@@ -5575,7 +5581,7 @@ fn xa_air_r2u64_op_eq(f: Val, s: Val, fc: Val, sc: Val, sp: Val, vs: Val) -> Val
                     ((!fc.is_none()) && ((fv == fc) && (sv == sc))) ||
                     (
                         (sp.contains_key(fv) && (sp.get(fv) == sv)) ||
-                        ((!vs.is_none()) && ((sv == head(vs)) && (fv == tail(vs))))
+                        ((!vs.is_none()) && ((sv == head(vs)) && (fv == nth(1, vs))))
                     )
                 )
             )
@@ -5640,18 +5646,19 @@ fn xa_air_r2u64_tm_eq(fo: Val, so: Val, fc: Val, sc: Val, sp: Val, vs: Val, hc_m
 }
 
 /// True when guard arms `fb` (fast compare `fc` / store of `stv`) and `sb` (runtime slow path) reach the same
-/// continuation once the compare/store is exact, so the guard may fold to `jump fb` (path-specialized arms, e.g. a
-/// GVN-folded `fixnump`, keep the guard).
+/// continuation once the compare/store is exact, so the guard may fold to `jump fb` (path-specialized arms keep guard).
 // local
-fn xa_air_r2u64_arms_eq_p(blocks: Vec<Val>, blkidx: Val, fb: i64, sb: i64, fc: Val, stv: Val, hc_m: Val) -> Val {
+fn xa_air_r2u64_arms_eq_p(blocks: Vec<Val>, blkidx: Val, fb: i64, sb: i64, fc: Val, stv: Val, def_m: Val, vb_m: Val, hc_m: Val) -> Val {
     let fbk = al_vec_ref(blocks, fb);
     let sbk = al_vec_ref(blocks, sb);
     let fiv = xa_air_blk_insts(fbk);
     let siv = xa_air_blk_insts(sbk);
     let sc = xa_air_r2u64_slow_bool(siv, 0, siv.len(), None, None);
     let vs = (if stv.is_none() { None } else { xa_air_r2u64_vset_call(siv, 0, siv.len()) });
-    let fs = xa_air_r2u64_arm_sels(fiv, 0, fiv.len(), fc, stv, hc_m, None);
-    let ss = xa_air_r2u64_arm_sels(siv, 0, siv.len(), sc, None, hc_m, None);
+    let fm = (if stv.is_none() { 0 } else { 2 });
+    let sm = (if stv.is_none() { 1 } else { 3 });
+    let fs = xa_air_r2u64_arm_sels(fiv, 0, fiv.len(), fc, stv, fm, None, hc_m, None);
+    let ss = xa_air_r2u64_arm_sels(siv, 0, siv.len(), sc, None, sm, None, hc_m, None);
     let ft = xa_air_blk_term(fbk);
     let st = xa_air_blk_term(sbk);
     let sp = if (al_eq(fs, sym("bad")) || al_eq(ss, sym("bad"))) {
@@ -5664,7 +5671,15 @@ fn xa_air_r2u64_arms_eq_p(blocks: Vec<Val>, blkidx: Val, fb: i64, sb: i64, fc: V
             if (!st.is_none()) {
                 if (xa_air_term_op(ft).to_string() == xa_air_term_op(st).to_string()) {
                     if (fc.is_none() || (!sc.is_none())) {
-                        if (stv.is_none() || (!vs.is_none())) {
+                        if al_truthy(&(if stv.is_none() {
+                                true
+                            } else {
+                                if (!vs.is_none()) {
+                                    xa_air_r2u64_store_match_p(fiv, 0, fiv.len(), stv, nth(1, vs), nth(2, vs), def_m, vb_m, hc_m)
+                                } else {
+                                    None
+                                }
+                            })) {
                             xa_air_r2u64_tm_eq(xa_air_term_args(ft), xa_air_term_args(st), fc, sc, sp, vs, hc_m, blkidx, blocks)
                         } else {
                             None
@@ -5687,7 +5702,7 @@ fn xa_air_r2u64_arms_eq_p(blocks: Vec<Val>, blkidx: Val, fb: i64, sb: i64, fc: V
 }
 
 /// Guard blocks whose arms are equivalent: `b -> fb name` over `m` entries (`iset` 1 = vec-set entries).
-pub fn xa_air_r2u64_eqb(ks: Val, m: Val, iset: i64, blocks: Vec<Val>, blkidx: Val, hc_m: Val, acc: Val) -> Val {
+pub fn xa_air_r2u64_eqb(ks: Val, m: Val, iset: i64, blocks: Vec<Val>, blkidx: Val, def_m: Val, vb_m: Val, hc_m: Val, acc: Val) -> Val {
     if ks.is_none() {
         acc
     } else {
@@ -5696,8 +5711,8 @@ pub fn xa_air_r2u64_eqb(ks: Val, m: Val, iset: i64, blocks: Vec<Val>, blkidx: Va
         let b = nth(bo, e);
         let fb = nth(al_wrap((bo + 1)), e);
         let sb = nth(al_wrap((bo + 2)), e);
-        let ok = xa_air_r2u64_arms_eq_p(blocks, blkidx, fb, sb, (if (iset == 1) { None } else { nth(6, e) }), (if (iset == 1) { nth(1, e) } else { None }), hc_m);
-        xa_air_r2u64_eqb(tail(ks), m, iset, blocks, blkidx, hc_m, if al_truthy(&(ok)) {
+        let ok = xa_air_r2u64_arms_eq_p(blocks, blkidx, fb, sb, (if (iset == 1) { None } else { nth(6, e) }), (if (iset == 1) { nth(1, e) } else { None }), def_m, vb_m, hc_m);
+        xa_air_r2u64_eqb(tail(ks), m, iset, blocks, blkidx, def_m, vb_m, hc_m, if al_truthy(&(ok)) {
             map_put(acc, b, (xa_air_blk_name(al_vec_ref(blocks, fb))).to_string())
         } else {
             acc

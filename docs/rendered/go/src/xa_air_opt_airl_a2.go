@@ -6686,7 +6686,7 @@ func xaAirR2u64GdBad(ks any, m any, defM any, vbM any, wM any, tq any, two int64
 		ok := ((!(andv == nil)) &&
 			(!(alHas(alHead(tq), andv))) &&
 			((orv == nil) || (!(alHas(alTail(tq), orv)))))
-		vs := func() any { if (two == 1) { return []any{nth(4, g), nth(5, g)} }; return []any{alGet(vbM, alHead(ks))} }()
+		vs := func() any { if (two == 1) { return []any{nth(4, g), nth(5, g)} }; return []any{alGet(vbM, nth(5, g))} }()
 		return xaAirR2u64GdBad(
 			alTail(ks),
 			m,
@@ -6728,10 +6728,10 @@ func xaAirR2u64Isv(op any, vn any) any {
 	return ((!(vn == nil)) && alEq(xaAirVOpTag(op), alSym("var")) && alEqual(xaAirVOpArg1(op), vn))
 }
 
-// Reversed `(dst a b)` selects of arm `iv` on condition `cv`, or 'bad when the arm holds anything but pure ops, the
-// verified store of `stv`, and generic-compare / vec-set runtime calls.
+// Reversed `(dst a b)` selects of arm `iv` on condition `cv`, or 'bad when the arm holds unexpected ops or >1 store/call
+// (`mode`: 0=fast cmp, 1=slow cmp, 2=fast vec-set, 3=slow vec-set).
 // local
-func xaAirR2u64ArmSels(iv []any, i int64, n int64, cv any, stv any, hcM any, acc any) any {
+func xaAirR2u64ArmSels(iv []any, i int64, n int64, cv any, stv any, mode int64, seen any, hcM any, acc any) any {
 	if (i >= n) {
 		return acc
 	} else {
@@ -6742,7 +6742,8 @@ func xaAirR2u64ArmSels(iv []any, i int64, n int64, cv any, stv any, hcM any, acc
 		d0 := func() any { if (pairp(ds) && (alTail(ds) == nil)) { return xaAirVDstName(alHead(ds)) }; return nil }()
 		na := xaListLen(as)
 		rn := func() any { if (pairp(as) && alEq(xaAirVOpTag(alHead(as)), alSym("imm-sym"))) { return alStr(xaAirVOpArg1(alHead(as))) }; return "" }()
-		if ((!(d0 == nil)) &&
+		if ((mode < 2) &&
+			(!(d0 == nil)) &&
 			alEqual(op, "l.select") &&
 			(na == 3) &&
 			alTruthy(xaAirR2u64Isv(nth(0, as), cv))) {
@@ -6752,19 +6753,25 @@ func xaAirR2u64ArmSels(iv []any, i int64, n int64, cv any, stv any, hcM any, acc
 				n,
 				cv,
 				stv,
+				mode,
+				seen,
 				hcM,
 				alCons([]any{d0, xaAirR2u64Cq(nth(1, as), hcM), xaAirR2u64Cq(nth(2, as), hcM)}, acc),
 			)
-		} else if (((!(d0 == nil)) && alTruthy(xaAirR2u64PureOpP(op))) ||
-			((alEqual(op, "l.storex") || alEqual(op, "l.store")) &&
-				(na > 0) &&
-				alTruthy(xaAirR2u64Isv(nth(alWrap((na - 1)), as), stv))) ||
-			((!(d0 == nil)) &&
-				alEqual(op, "call.rt") &&
-				((!(xaAirR2u64GenCmpOp(rn) == nil)) ||
-					alEqual(rn, "rt_fbip_i64_vec_set") ||
-					alEqual(rn, "rt_b_i64_vec_set")))) {
-			return xaAirR2u64ArmSels(iv, alWrap((i + 1)), n, cv, stv, hcM, acc)
+		} else if ((!(d0 == nil)) && alTruthy(xaAirR2u64PureOpP(op))) {
+			return xaAirR2u64ArmSels(iv, alWrap((i + 1)), n, cv, stv, mode, seen, hcM, acc)
+		} else if ((mode == 2) &&
+			(!alTruthy(seen)) &&
+			(alEqual(op, "l.storex") || alEqual(op, "l.store")) &&
+			(na > 0) &&
+			alTruthy(xaAirR2u64Isv(nth(alWrap((na - 1)), as), stv))) {
+			return xaAirR2u64ArmSels(iv, alWrap((i + 1)), n, cv, stv, mode, true, hcM, acc)
+		} else if ((!alTruthy(seen)) &&
+			(!(d0 == nil)) &&
+			alEqual(op, "call.rt") &&
+			(((mode == 1) && (!(xaAirR2u64GenCmpOp(rn) == nil))) ||
+				((mode == 3) && (alEqual(rn, "rt_fbip_i64_vec_set") || alEqual(rn, "rt_b_i64_vec_set"))))) {
+			return xaAirR2u64ArmSels(iv, alWrap((i + 1)), n, cv, stv, mode, true, hcM, acc)
 		} else {
 			return alSym("bad")
 		}
@@ -6807,7 +6814,7 @@ func xaAirR2u64SlowBool(iv []any, i int64, n int64, r any, b any) any {
 	}
 }
 
-// `(res . vec)` of the first `rt_fbip_i64_vec_set` / `rt_b_i64_vec_set` call in `iv`, else nil.
+// `(list dst vec idx)` of the first `rt_fbip_i64_vec_set` / `rt_b_i64_vec_set` call in `iv`, else nil.
 // local
 func xaAirR2u64VsetCall(iv []any, i int64, n int64) any {
 	if (i >= n) {
@@ -6822,11 +6829,12 @@ func xaAirR2u64VsetCall(iv []any, i int64, n int64) any {
 			(xaListLen(as) == 4) &&
 			alEq(xaAirVOpTag(alHead(as)), alSym("imm-sym")) &&
 			alEq(xaAirVOpTag(nth(1, as)), alSym("var")) &&
+			alEq(xaAirVOpTag(nth(2, as)), alSym("var")) &&
 			alTruthy(func() any {
 				rn := alStr(xaAirVOpArg1(alHead(as)))
 				return (alEqual(rn, "rt_fbip_i64_vec_set") || alEqual(rn, "rt_b_i64_vec_set"))
 			}())) {
-			return alCons(xaAirVDstName(alHead(ds)), xaAirVOpArg1(nth(1, as)))
+			return []any{xaAirVDstName(alHead(ds)), xaAirVOpArg1(nth(1, as)), xaAirVOpArg1(nth(2, as))}
 		} else {
 			return xaAirR2u64VsetCall(iv, alWrap((i + 1)), n)
 		}
@@ -6858,7 +6866,7 @@ func xaAirR2u64OpEq(f any, s any, fc any, sc any, sp any, vs any) any {
 			(!(sv == nil)) &&
 			(((!(fc == nil)) && alEqual(fv, fc) && alEqual(sv, sc)) ||
 				(alHas(sp, fv) && alEqual(alGet(sp, fv), sv)) ||
-				((!(vs == nil)) && alEqual(sv, alHead(vs)) && alEqual(fv, alTail(vs))))))
+				((!(vs == nil)) && alEqual(sv, alHead(vs)) && alEqual(fv, nth(1, vs))))))
 }
 
 // Edge args equal across arms; a slow `(i 0)` may feed a `pwf_` writable-flag param (a conservative flag).
@@ -6937,18 +6945,19 @@ func xaAirR2u64TmEq(fo any, so any, fc any, sc any, sp any, vs any, hcM any, blk
 }
 
 // True when guard arms `fb` (fast compare `fc` / store of `stv`) and `sb` (runtime slow path) reach the same
-// continuation once the compare/store is exact, so the guard may fold to `jump fb` (path-specialized arms, e.g. a
-// GVN-folded `fixnump`, keep the guard).
+// continuation once the compare/store is exact, so the guard may fold to `jump fb` (path-specialized arms keep guard).
 // local
-func xaAirR2u64ArmsEqP(blocks []any, blkidx any, fb int64, sb int64, fc any, stv any, hcM any) any {
+func xaAirR2u64ArmsEqP(blocks []any, blkidx any, fb int64, sb int64, fc any, stv any, defM any, vbM any, hcM any) any {
 	fbk := alVecRef(blocks, fb)
 	sbk := alVecRef(blocks, sb)
 	fiv := xaAirBlkInsts(fbk)
 	siv := xaAirBlkInsts(sbk)
 	sc := xaAirR2u64SlowBool(siv, 0, alLen(siv), nil, nil)
 	vs := func() any { if (stv == nil) { return nil }; return xaAirR2u64VsetCall(siv, 0, alLen(siv)) }()
-	fs := xaAirR2u64ArmSels(fiv, 0, alLen(fiv), fc, stv, hcM, nil)
-	ss := xaAirR2u64ArmSels(siv, 0, alLen(siv), sc, nil, hcM, nil)
+	fm := func() any { if (stv == nil) { return 0 }; return 2 }()
+	sm := func() any { if (stv == nil) { return 1 }; return 3 }()
+	fs := xaAirR2u64ArmSels(fiv, 0, alLen(fiv), fc, stv, fm, nil, hcM, nil)
+	ss := xaAirR2u64ArmSels(siv, 0, alLen(siv), sc, nil, sm, nil, hcM, nil)
 	ft := xaAirBlkTerm(fbk)
 	st := xaAirBlkTerm(sbk)
 	sp := func() any { if (alEq(fs, alSym("bad")) || alEq(ss, alSym("bad"))) { return nil }; return xaAirR2u64PairSels(fs, ss, map[any]any{}) }()
@@ -6968,7 +6977,17 @@ func xaAirR2u64ArmsEqP(blocks []any, blkidx any, fb int64, sb int64, fc any, stv
 										((fc == nil) || (!(sc == nil))),
 										func() any {
 											return alAnd(
-												((stv == nil) || (!(vs == nil))),
+												alOr(
+													(stv == nil),
+													func() any {
+														return alAnd(
+															(!(vs == nil)),
+															func() any {
+																return xaAirR2u64StoreMatchP(fiv, 0, alLen(fiv), stv, nth(1, vs), nth(2, vs), defM, vbM, hcM)
+															},
+														)
+													},
+												),
 												func() any {
 													return xaAirR2u64TmEq(xaAirTermArgs(ft), xaAirTermArgs(st), fc, sc, sp, vs, hcM, blkidx, blocks)
 												},
@@ -6986,7 +7005,7 @@ func xaAirR2u64ArmsEqP(blocks []any, blkidx any, fb int64, sb int64, fc any, stv
 }
 
 // Guard blocks whose arms are equivalent: `b -> fb name` over `m` entries (`iset` 1 = vec-set entries).
-func xaAirR2u64Eqb(ks any, m any, iset int64, blocks []any, blkidx any, hcM any, acc any) any {
+func xaAirR2u64Eqb(ks any, m any, iset int64, blocks []any, blkidx any, defM any, vbM any, hcM any, acc any) any {
 	if (ks == nil) {
 		return acc
 	} else {
@@ -7002,6 +7021,8 @@ func xaAirR2u64Eqb(ks any, m any, iset int64, blocks []any, blkidx any, hcM any,
 			sb,
 			func() any { if (iset == 1) { return nil }; return nth(6, e) }(),
 			func() any { if (iset == 1) { return nth(1, e) }; return nil }(),
+			defM,
+			vbM,
 			hcM,
 		)
 		return xaAirR2u64Eqb(
@@ -7010,6 +7031,8 @@ func xaAirR2u64Eqb(ks any, m any, iset int64, blocks []any, blkidx any, hcM any,
 			iset,
 			blocks,
 			blkidx,
+			defM,
+			vbM,
 			hcM,
 			func() any { if alTruthy(ok) { return alPut(acc, b, alStr(xaAirBlkName(alVecRef(blocks, fb)))) }; return acc }(),
 		)

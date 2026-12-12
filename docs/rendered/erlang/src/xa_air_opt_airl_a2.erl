@@ -1,6 +1,6 @@
 % [Alien pure view (erlang) | 203 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_air_opt_l_const_alloc_size/1, xa_air_opt_l_coalesce_barrier_p/1, xa_air_opt_l_strip_batch_attrs/1, xa_air_opt_l_clear_batch_inst/1, xa_air_opt_l_mark_batch_insts/5, xa_air_opt_l_flush_batch/4, xa_air_opt_l_flush_members/2, xa_air_opt_l_scan_coalesce/7, xa_air_opt_l_has_batch_attr_p/3, xa_air_opt_l_coalesce_blk/1, xa_air_opt_l_coalesce_blks/5, xa_air_opt_l_coalesce/1, xa_air_opt_l_passthru_target/1, xa_air_opt_l_build_pt_cbr_maps/6, xa_air_opt_l_pt_cbr_scan/7, xa_air_opt_l_cbr_want_names/3, xa_air_opt_l_cbr_single_slots_p/3, xa_air_opt_l_cbr_collect_ex/5, xa_air_opt_l_pt_cbr_maps/2, xa_air_opt_l_scan_pred_selects/6, xa_air_opt_l_resolve_blkref/4, xa_air_opt_l_thread_op/2, xa_air_opt_l_thread_ops/4, xa_air_opt_l_thread_br_arm/5, xa_air_opt_l_thread_cbr_term/4, xa_air_opt_l_thread_term/4, xa_air_opt_l_thread_insts/6, xa_air_opt_l_thread_blks_opt/8, xa_air_opt_l_thread_blks/7, xa_air_opt_l_jump_thread_core_opt/2, xa_air_opt_l_jump_thread_core/1, xa_air_opt_l_jump_thread/1, xa_air_opt_l_cfg_dce/1, xa_air_opt_l_sbpos_rt_gated_p/1, xa_air_opt_l_sbpos_rt_pure_p/1, xa_air_opt_l_sbpos_safe_op_p/1, xa_air_opt_l_sbpos_tc_sb_p/3, xa_air_opt_l_sbpos_var_imm/2, xa_air_opt_l_sbpos_gt0_var/2, xa_air_opt_l_sbpos_nth_var_name/2, xa_air_opt_l_sbpos_maybe_put/2, xa_air_opt_l_sbpos_rt_nz_args/4, xa_air_opt_l_sbpos_rt_fix_ret_p/1, xa_air_opt_l_sbpos_op_is_fix_p/3, xa_air_opt_l_sbpos_def_adds_fix_p/3, xa_air_opt_l_sbpos_init_fix_v_params/2, xa_air_opt_l_sbpos_prescan_rpo/9, xa_air_opt_l_sbpos_map_inter_loop/3, xa_air_opt_l_sbpos_sub_p/2, xa_air_opt_l_sbpos_map_inter/2, xa_air_opt_l_sbpos_map_eq_p/2, xa_air_opt_l_sbpos_bot/0, xa_air_opt_l_sbpos_meet/2, xa_air_opt_l_sbpos_state_eq_p/2, xa_air_opt_l_sbpos_xfer_insts/11, xa_air_opt_l_sbpos_del_params/2, xa_air_opt_l_sbpos_bind_params_loop/4, xa_air_opt_l_sbpos_with_edge_params/3, xa_air_opt_l_sbpos_clear_edge_params/2, xa_air_opt_l_sbpos_br_arm_state/6, xa_air_opt_l_sbpos_meet_sw_edges/7, xa_air_opt_l_sbpos_meet_pred_edges/7, xa_air_opt_l_sbpos_meet_preds/8, xa_air_opt_l_sbpos_bot_init/1, xa_air_opt_l_sbpos_fixpoint/10, xa_air_opt_l_sbpos_pos_proven_p/6, xa_air_opt_l_sbpos_rw_insts/13, xa_air_opt_l_sbpos_rw_rpo/6, xa_air_opt_l_build_blkidx/4, xa_air_opt_l_append_blks/5, xa_air_opt_l_sbpos_ops_use2_p/3, xa_air_opt_l_sbpos_ssa_clash_p/7, xa_air_opt_l_sbpos_used_other_p/6, xa_air_opt_l_sbpos_is_sbtrap_blk_p/2, xa_air_opt_l_sbpos_pred_sb_mix/8, xa_air_opt_l_sbpos_mk_pre_params/5, xa_air_opt_l_sbpos_redir_preds/8, xa_air_opt_l_sb_pos_core/5, xa_air_opt_l_sc_build_mut_set/3, xa_air_opt_l_sc_imm_ok_p/6, xa_word_l_fold_storex_add/5, xa_air_opt_kb_low_step/2, xa_air_opt_kb_align_lo/2, xa_air_opt_kb_align_hi/2, xa_air_opt_dp_fast_sub/9, xa_air_ipa2_scan_data/2, xa_air_ipa_plist_mod/2, xa_air_ipa_lr_rng_join/3, xa_air_ipa_lr_rng_ok_p/2, xa_air_ipa_lr_val_rng/2, xa_air_ipa_lr_edge_rm/4, xa_air_ipa_lr_load_entry/8, xa_air_ipa_lr_load_bp/8, xa_air_ipa_lr_merge_call/11, xa_air_ipa_lr_merge_site/9, xa_air_ipa_lr_pris/2, xa_air_ipa_lr_round/18, xa_air_ipa_lr_narrow/11, xa_air_ipa_lr_stamp_ps/7, xa_air_ipa_lr_stamp_blks/11, xa_air_ipa_len_range_l_mod/2, xa_air_ipa_svnm_x64_clean/3, xa_air_ipa_svnm_promote_x64/1, xa_air_opt_l_sc_sr_cascade/8, xa_air_ipa2_soundness_st_p/0, xa_air_r2u64_mark_ops/2, xa_air_r2u64_tq_blks/5, xa_air_r2u64_gd_bad/8, xa_air_r2u64_eqb/7, xa_air_r2u64_ucnt_blks/5, xa_air_r2u64_gvc/4, xa_air_r2u64_gplan/11]).
+-export([xa_air_opt_l_const_alloc_size/1, xa_air_opt_l_coalesce_barrier_p/1, xa_air_opt_l_strip_batch_attrs/1, xa_air_opt_l_clear_batch_inst/1, xa_air_opt_l_mark_batch_insts/5, xa_air_opt_l_flush_batch/4, xa_air_opt_l_flush_members/2, xa_air_opt_l_scan_coalesce/7, xa_air_opt_l_has_batch_attr_p/3, xa_air_opt_l_coalesce_blk/1, xa_air_opt_l_coalesce_blks/5, xa_air_opt_l_coalesce/1, xa_air_opt_l_passthru_target/1, xa_air_opt_l_build_pt_cbr_maps/6, xa_air_opt_l_pt_cbr_scan/7, xa_air_opt_l_cbr_want_names/3, xa_air_opt_l_cbr_single_slots_p/3, xa_air_opt_l_cbr_collect_ex/5, xa_air_opt_l_pt_cbr_maps/2, xa_air_opt_l_scan_pred_selects/6, xa_air_opt_l_resolve_blkref/4, xa_air_opt_l_thread_op/2, xa_air_opt_l_thread_ops/4, xa_air_opt_l_thread_br_arm/5, xa_air_opt_l_thread_cbr_term/4, xa_air_opt_l_thread_term/4, xa_air_opt_l_thread_insts/6, xa_air_opt_l_thread_blks_opt/8, xa_air_opt_l_thread_blks/7, xa_air_opt_l_jump_thread_core_opt/2, xa_air_opt_l_jump_thread_core/1, xa_air_opt_l_jump_thread/1, xa_air_opt_l_cfg_dce/1, xa_air_opt_l_sbpos_rt_gated_p/1, xa_air_opt_l_sbpos_rt_pure_p/1, xa_air_opt_l_sbpos_safe_op_p/1, xa_air_opt_l_sbpos_tc_sb_p/3, xa_air_opt_l_sbpos_var_imm/2, xa_air_opt_l_sbpos_gt0_var/2, xa_air_opt_l_sbpos_nth_var_name/2, xa_air_opt_l_sbpos_maybe_put/2, xa_air_opt_l_sbpos_rt_nz_args/4, xa_air_opt_l_sbpos_rt_fix_ret_p/1, xa_air_opt_l_sbpos_op_is_fix_p/3, xa_air_opt_l_sbpos_def_adds_fix_p/3, xa_air_opt_l_sbpos_init_fix_v_params/2, xa_air_opt_l_sbpos_prescan_rpo/9, xa_air_opt_l_sbpos_map_inter_loop/3, xa_air_opt_l_sbpos_sub_p/2, xa_air_opt_l_sbpos_map_inter/2, xa_air_opt_l_sbpos_map_eq_p/2, xa_air_opt_l_sbpos_bot/0, xa_air_opt_l_sbpos_meet/2, xa_air_opt_l_sbpos_state_eq_p/2, xa_air_opt_l_sbpos_xfer_insts/11, xa_air_opt_l_sbpos_del_params/2, xa_air_opt_l_sbpos_bind_params_loop/4, xa_air_opt_l_sbpos_with_edge_params/3, xa_air_opt_l_sbpos_clear_edge_params/2, xa_air_opt_l_sbpos_br_arm_state/6, xa_air_opt_l_sbpos_meet_sw_edges/7, xa_air_opt_l_sbpos_meet_pred_edges/7, xa_air_opt_l_sbpos_meet_preds/8, xa_air_opt_l_sbpos_bot_init/1, xa_air_opt_l_sbpos_fixpoint/10, xa_air_opt_l_sbpos_pos_proven_p/6, xa_air_opt_l_sbpos_rw_insts/13, xa_air_opt_l_sbpos_rw_rpo/6, xa_air_opt_l_build_blkidx/4, xa_air_opt_l_append_blks/5, xa_air_opt_l_sbpos_ops_use2_p/3, xa_air_opt_l_sbpos_ssa_clash_p/7, xa_air_opt_l_sbpos_used_other_p/6, xa_air_opt_l_sbpos_is_sbtrap_blk_p/2, xa_air_opt_l_sbpos_pred_sb_mix/8, xa_air_opt_l_sbpos_mk_pre_params/5, xa_air_opt_l_sbpos_redir_preds/8, xa_air_opt_l_sb_pos_core/5, xa_air_opt_l_sc_build_mut_set/3, xa_air_opt_l_sc_imm_ok_p/6, xa_word_l_fold_storex_add/5, xa_air_opt_kb_low_step/2, xa_air_opt_kb_align_lo/2, xa_air_opt_kb_align_hi/2, xa_air_opt_dp_fast_sub/9, xa_air_ipa2_scan_data/2, xa_air_ipa_plist_mod/2, xa_air_ipa_lr_rng_join/3, xa_air_ipa_lr_rng_ok_p/2, xa_air_ipa_lr_val_rng/2, xa_air_ipa_lr_edge_rm/4, xa_air_ipa_lr_load_entry/8, xa_air_ipa_lr_load_bp/8, xa_air_ipa_lr_merge_call/11, xa_air_ipa_lr_merge_site/9, xa_air_ipa_lr_pris/2, xa_air_ipa_lr_round/18, xa_air_ipa_lr_narrow/11, xa_air_ipa_lr_stamp_ps/7, xa_air_ipa_lr_stamp_blks/11, xa_air_ipa_len_range_l_mod/2, xa_air_ipa_svnm_x64_clean/3, xa_air_ipa_svnm_promote_x64/1, xa_air_opt_l_sc_sr_cascade/8, xa_air_ipa2_soundness_st_p/0, xa_air_r2u64_mark_ops/2, xa_air_r2u64_tq_blks/5, xa_air_r2u64_gd_bad/8, xa_air_r2u64_eqb/9, xa_air_r2u64_ucnt_blks/5, xa_air_r2u64_gvc/4, xa_air_r2u64_gplan/11]).
 
 %% src/xa_air_opt_airl_a2.aln -- AIR-L Allocation Coalescing and Jump Threading (companion shard of src/xa_air_opt_airl_a.aln)
 %% Allocation Coalescing (straight-line barrier-free runs, total <= YOUNG_MAX=32768)
@@ -7183,7 +7183,7 @@ xa_air_r2u64_gd_bad(Ks, M, DefM, VbM, WM, Tq, Two, BadM) ->
                 ((Orv =:= nil orelse Orv =:= []) orelse (not maps:is_key(Orv, al_cdr(Tq))))),
             Vs = case (Two =:= 1) of
                 true -> [al_nth(4, G), al_nth(5, G)];
-                false -> [maps:get(al_car(Ks), VbM, nil)]
+                false -> [maps:get(al_nth(5, G), VbM, nil)]
             end,
             xa_air_r2u64_gd_bad(
                 al_cdr(Ks),
@@ -7228,11 +7228,11 @@ xa_air_r2u64_isv(Op, Vn) ->
         (xa_air_v_op_tag(Op) =:= var) andalso
         (xa_air_v_op_arg1(Op) =:= Vn)).
 
-%% Reversed `(dst a b)` selects of arm `iv` on condition `cv`, or 'bad when the arm holds anything but pure ops, the
-%% verified store of `stv`, and generic-compare / vec-set runtime calls.
+%% Reversed `(dst a b)` selects of arm `iv` on condition `cv`, or 'bad when the arm holds unexpected ops or >1 store/call
+%% (`mode`: 0=fast cmp, 1=slow cmp, 2=fast vec-set, 3=slow vec-set).
 % local
-% -spec xa_air_r2u64_arm_sels(list(), integer(), integer(), any(), any(), any(), any()) -> any().
-xa_air_r2u64_arm_sels(Iv, I, N, Cv, Stv, HcM, Acc) ->
+% -spec xa_air_r2u64_arm_sels(list(), integer(), integer(), any(), any(), integer(), any(), any(), any()) -> any().
+xa_air_r2u64_arm_sels(Iv, I, N, Cv, Stv, Mode, Seen, HcM, Acc) ->
     case (I >= N) of
         true -> Acc;
         false ->
@@ -7249,7 +7249,8 @@ xa_air_r2u64_arm_sels(Iv, I, N, Cv, Stv, HcM, Acc) ->
                 true -> al_str(xa_air_v_op_arg1(al_car(As)));
                 false -> ""
             end,
-            case ((not (D0 =:= nil orelse D0 =:= [])) andalso
+            case ((Mode < 2) andalso
+                (not (D0 =:= nil orelse D0 =:= [])) andalso
                 (Op =:= "l.select") andalso
                 (Na =:= 3) andalso
                 al_truthy(xa_air_r2u64_isv(al_nth(0, As), Cv))) of
@@ -7259,20 +7260,28 @@ xa_air_r2u64_arm_sels(Iv, I, N, Cv, Stv, HcM, Acc) ->
                     N,
                     Cv,
                     Stv,
+                    Mode,
+                    Seen,
                     HcM,
                     al_cons([D0, xa_air_r2u64_cq(al_nth(1, As), HcM), xa_air_r2u64_cq(al_nth(2, As), HcM)], Acc)
                 );
-                false -> case (((not (D0 =:= nil orelse D0 =:= [])) andalso al_truthy(xa_air_r2u64_pure_op_p(Op))) orelse
-                    (((Op =:= "l.storex") orelse (Op =:= "l.store")) andalso
+                false -> case ((not (D0 =:= nil orelse D0 =:= [])) andalso al_truthy(xa_air_r2u64_pure_op_p(Op))) of
+                    true -> xa_air_r2u64_arm_sels(Iv, al_wrap((I + 1)), N, Cv, Stv, Mode, Seen, HcM, Acc);
+                    false -> case ((Mode =:= 2) andalso
+                        (not al_truthy(Seen)) andalso
+                        ((Op =:= "l.storex") orelse (Op =:= "l.store")) andalso
                         (Na > 0) andalso
-                        al_truthy(xa_air_r2u64_isv(al_nth(al_wrap((Na - 1)), As), Stv))) orelse
-                    ((not (D0 =:= nil orelse D0 =:= [])) andalso
-                        (Op =:= "call.rt") andalso
-                        ((not al_null(xa_air_r2u64_gen_cmp_op(Rn))) orelse
-                            (Rn =:= "rt_fbip_i64_vec_set") orelse
-                            (Rn =:= "rt_b_i64_vec_set")))) of
-                    true -> xa_air_r2u64_arm_sels(Iv, al_wrap((I + 1)), N, Cv, Stv, HcM, Acc);
-                    false -> bad
+                        al_truthy(xa_air_r2u64_isv(al_nth(al_wrap((Na - 1)), As), Stv))) of
+                        true -> xa_air_r2u64_arm_sels(Iv, al_wrap((I + 1)), N, Cv, Stv, Mode, true, HcM, Acc);
+                        false -> case ((not al_truthy(Seen)) andalso
+                            (not (D0 =:= nil orelse D0 =:= [])) andalso
+                            (Op =:= "call.rt") andalso
+                            (((Mode =:= 1) andalso (not al_null(xa_air_r2u64_gen_cmp_op(Rn)))) orelse
+                                ((Mode =:= 3) andalso ((Rn =:= "rt_fbip_i64_vec_set") orelse (Rn =:= "rt_b_i64_vec_set"))))) of
+                            true -> xa_air_r2u64_arm_sels(Iv, al_wrap((I + 1)), N, Cv, Stv, Mode, true, HcM, Acc);
+                            false -> bad
+                        end
+                    end
                 end
             end
     end.
@@ -7317,7 +7326,7 @@ xa_air_r2u64_slow_bool(Iv, I, N, R, B) ->
             end
     end.
 
-%% `(res . vec)` of the first `rt_fbip_i64_vec_set` / `rt_b_i64_vec_set` call in `iv`, else nil.
+%% `(list dst vec idx)` of the first `rt_fbip_i64_vec_set` / `rt_b_i64_vec_set` call in `iv`, else nil.
 % local
 % -spec xa_air_r2u64_vset_call(list(), integer(), integer()) -> any().
 xa_air_r2u64_vset_call(Iv, I, N) ->
@@ -7333,11 +7342,12 @@ xa_air_r2u64_vset_call(Iv, I, N) ->
                 (xa_list_len(As) =:= 4) andalso
                 (xa_air_v_op_tag(al_car(As)) =:= 'imm-sym') andalso
                 (xa_air_v_op_tag(al_nth(1, As)) =:= var) andalso
+                (xa_air_v_op_tag(al_nth(2, As)) =:= var) andalso
                 al_truthy(begin
                     Rn = al_str(xa_air_v_op_arg1(al_car(As))),
                     ((Rn =:= "rt_fbip_i64_vec_set") orelse (Rn =:= "rt_b_i64_vec_set"))
                 end)) of
-                true -> al_cons(xa_air_v_dst_name(al_car(Ds)), xa_air_v_op_arg1(al_nth(1, As)));
+                true -> [xa_air_v_dst_name(al_car(Ds)), xa_air_v_op_arg1(al_nth(1, As)), xa_air_v_op_arg1(al_nth(2, As))];
                 false -> xa_air_r2u64_vset_call(Iv, al_wrap((I + 1)), N)
             end
     end.
@@ -7377,7 +7387,7 @@ xa_air_r2u64_op_eq(F, S, Fc, Sc, Sp, Vs) ->
             (not (Sv =:= nil orelse Sv =:= [])) andalso
             (((not (Fc =:= nil orelse Fc =:= [])) andalso (Fv =:= Fc) andalso (Sv =:= Sc)) orelse
                 (maps:is_key(Fv, Sp) andalso (maps:get(Fv, Sp, nil) =:= Sv)) orelse
-                ((not (Vs =:= nil orelse Vs =:= [])) andalso (Sv =:= al_car(Vs)) andalso (Fv =:= al_cdr(Vs)))))).
+                ((not (Vs =:= nil orelse Vs =:= [])) andalso (Sv =:= al_car(Vs)) andalso (Fv =:= al_nth(1, Vs)))))).
 
 %% Edge args equal across arms; a slow `(i 0)` may feed a `pwf_` writable-flag param (a conservative flag).
 % local
@@ -7470,11 +7480,10 @@ xa_air_r2u64_tm_eq(Fo, So, Fc, Sc, Sp, Vs, HcM, Blkidx, Blocks) ->
     end.
 
 %% True when guard arms `fb` (fast compare `fc` / store of `stv`) and `sb` (runtime slow path) reach the same
-%% continuation once the compare/store is exact, so the guard may fold to `jump fb` (path-specialized arms, e.g. a
-%% GVN-folded `fixnump`, keep the guard).
+%% continuation once the compare/store is exact, so the guard may fold to `jump fb` (path-specialized arms keep guard).
 % local
-% -spec xa_air_r2u64_arms_eq_p(list(), any(), integer(), integer(), any(), any(), any()) -> any().
-xa_air_r2u64_arms_eq_p(Blocks, Blkidx, Fb, Sb, Fc, Stv, HcM) ->
+% -spec xa_air_r2u64_arms_eq_p(list(), any(), integer(), integer(), any(), any(), any(), any(), any()) -> any().
+xa_air_r2u64_arms_eq_p(Blocks, Blkidx, Fb, Sb, Fc, Stv, DefM, VbM, HcM) ->
     Fbk = al_at(Blocks, Fb),
     Sbk = al_at(Blocks, Sb),
     Fiv = xa_air_blk_insts(Fbk),
@@ -7484,8 +7493,16 @@ xa_air_r2u64_arms_eq_p(Blocks, Blkidx, Fb, Sb, Fc, Stv, HcM) ->
         true -> nil;
         false -> xa_air_r2u64_vset_call(Siv, 0, al_len(Siv))
     end,
-    Fs = xa_air_r2u64_arm_sels(Fiv, 0, al_len(Fiv), Fc, Stv, HcM, nil),
-    Ss = xa_air_r2u64_arm_sels(Siv, 0, al_len(Siv), Sc, nil, HcM, nil),
+    Fm = case (Stv =:= nil orelse Stv =:= []) of
+        true -> 0;
+        false -> 2
+    end,
+    Sm = case (Stv =:= nil orelse Stv =:= []) of
+        true -> 1;
+        false -> 3
+    end,
+    Fs = xa_air_r2u64_arm_sels(Fiv, 0, al_len(Fiv), Fc, Stv, Fm, nil, HcM, nil),
+    Ss = xa_air_r2u64_arm_sels(Siv, 0, al_len(Siv), Sc, nil, Sm, nil, HcM, nil),
     Ft = xa_air_blk_term(Fbk),
     St = xa_air_blk_term(Sbk),
     Sp = case ((Fs =:= bad) orelse (Ss =:= bad)) of
@@ -7502,7 +7519,9 @@ xa_air_r2u64_arms_eq_p(Blocks, Blkidx, Fb, Sb, Fc, Stv, HcM) ->
                                 true ->
                                     case ((Fc =:= nil orelse Fc =:= []) orelse (not (Sc =:= nil orelse Sc =:= []))) of
                                         true ->
-                                            case ((Stv =:= nil orelse Stv =:= []) orelse (not (Vs =:= nil orelse Vs =:= []))) of
+                                            case ((Stv =:= nil orelse Stv =:= []) orelse
+                                                ((not (Vs =:= nil orelse Vs =:= [])) andalso
+                                                    al_truthy(xa_air_r2u64_store_match_p(Fiv, 0, al_len(Fiv), Stv, al_nth(1, Vs), al_nth(2, Vs), DefM, VbM, HcM)))) of
                                                 true ->
                                                     xa_air_r2u64_tm_eq(xa_air_term_args(Ft), xa_air_term_args(St), Fc, Sc, Sp, Vs, HcM, Blkidx, Blocks);
                                                 false -> nil
@@ -7519,8 +7538,8 @@ xa_air_r2u64_arms_eq_p(Blocks, Blkidx, Fb, Sb, Fc, Stv, HcM) ->
     end.
 
 %% Guard blocks whose arms are equivalent: `b -> fb name` over `m` entries (`iset` 1 = vec-set entries).
-% -spec xa_air_r2u64_eqb(any(), any(), integer(), list(), any(), any(), any()) -> any().
-xa_air_r2u64_eqb(Ks, M, Iset, Blocks, Blkidx, HcM, Acc) ->
+% -spec xa_air_r2u64_eqb(any(), any(), integer(), list(), any(), any(), any(), any(), any()) -> any().
+xa_air_r2u64_eqb(Ks, M, Iset, Blocks, Blkidx, DefM, VbM, HcM, Acc) ->
     case (Ks =:= nil orelse Ks =:= []) of
         true -> Acc;
         false ->
@@ -7545,6 +7564,8 @@ xa_air_r2u64_eqb(Ks, M, Iset, Blocks, Blkidx, HcM, Acc) ->
                     true -> al_nth(1, E);
                     false -> nil
                 end,
+                DefM,
+                VbM,
                 HcM
             ),
             xa_air_r2u64_eqb(
@@ -7553,6 +7574,8 @@ xa_air_r2u64_eqb(Ks, M, Iset, Blocks, Blkidx, HcM, Acc) ->
                 Iset,
                 Blocks,
                 Blkidx,
+                DefM,
+                VbM,
                 HcM,
                 case al_truthy(Ok) of
                     true -> al_put(Acc, B, al_str(xa_air_blk_name(al_at(Blocks, Fb))));

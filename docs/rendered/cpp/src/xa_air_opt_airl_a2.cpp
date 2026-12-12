@@ -7813,7 +7813,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     const auto ok = ((!al_is_null(andv)) &&
       (!(al_has(al_head(tq), andv))) &&
       (al_is_null(orv) || (!(al_has(al_tail(tq), orv)))));
-    const auto vs = al_if((two == int64_t{1}), [&]() { return al_list(al_nth(int64_t{4}, g), al_nth(int64_t{5}, g)); }, [&]() { return al_list(al_get(vb_m, al_head(ks))); });
+    const auto vs = al_if((two == int64_t{1}), [&]() { return al_list(al_nth(int64_t{4}, g), al_nth(int64_t{5}, g)); }, [&]() { return al_list(al_get(vb_m, al_nth(int64_t{5}, g))); });
     return xa_air_r2u64_gd_bad(
       al_tail(ks),
       m,
@@ -7857,10 +7857,10 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     al_equal(xa_air_v_op_arg1(op), vn));
 }
 
-/// Reversed `(dst a b)` selects of arm `iv` on condition `cv`, or 'bad when the arm holds anything but pure ops, the
-/// verified store of `stv`, and generic-compare / vec-set runtime calls.
+/// Reversed `(dst a b)` selects of arm `iv` on condition `cv`, or 'bad when the arm holds unexpected ops or >1 store/call
+/// (`mode`: 0=fast cmp, 1=slow cmp, 2=fast vec-set, 3=slow vec-set).
 // local
-[[nodiscard]] AlVal xa_air_r2u64_arm_sels(std::vector<AlVal> iv, int64_t i, int64_t n, auto cv, auto stv, auto hc_m, auto acc) {
+[[nodiscard]] AlVal xa_air_r2u64_arm_sels(std::vector<AlVal> iv, int64_t i, int64_t n, auto cv, auto stv, int64_t mode, auto seen, auto hc_m, auto acc) {
   if (i >= n) {
     return acc;
   } else {
@@ -7871,7 +7871,8 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     const auto d0 = al_if((al_is_pair(ds) && al_is_null(al_tail(ds))), [&]() { return xa_air_v_dst_name(al_head(ds)); }, [&]() { return nullptr; });
     const auto na = xa_list_len(as);
     const auto rn = al_if((al_is_pair(as) && al_eq(xa_air_v_op_tag(al_head(as)), al_sym("imm-sym"))), [&]() { return al_str(xa_air_v_op_arg1(al_head(as))); }, [&]() { return ""; });
-    if ((!al_is_null(d0)) &&
+    if ((mode < int64_t{2}) &&
+      (!al_is_null(d0)) &&
       al_equal(op, "l.select") &&
       (na == int64_t{3}) &&
       al_truthy(xa_air_r2u64_isv(al_nth(int64_t{0}, as), cv))) {
@@ -7881,6 +7882,8 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         n,
         cv,
         stv,
+        mode,
+        seen,
         hc_m,
         al_cons(al_list(
           d0,
@@ -7888,16 +7891,21 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
           xa_air_r2u64_cq(al_nth(int64_t{2}, as), hc_m)
         ), acc)
       );
-    } else if (((!al_is_null(d0)) && al_truthy(xa_air_r2u64_pure_op_p(op))) ||
-      ((al_equal(op, "l.storex") || al_equal(op, "l.store")) &&
-        (na > int64_t{0}) &&
-        al_truthy(xa_air_r2u64_isv(al_nth(al_fx_sub(na, int64_t{1}), as), stv))) ||
-      ((!al_is_null(d0)) &&
-        al_equal(op, "call.rt") &&
-        ((!al_is_null(xa_air_r2u64_gen_cmp_op(rn))) ||
-          al_equal(rn, "rt_fbip_i64_vec_set") ||
-          al_equal(rn, "rt_b_i64_vec_set")))) {
-      return xa_air_r2u64_arm_sels(iv, al_fx_add(i, int64_t{1}), n, cv, stv, hc_m, acc);
+    } else if ((!al_is_null(d0)) && al_truthy(xa_air_r2u64_pure_op_p(op))) {
+      return xa_air_r2u64_arm_sels(iv, al_fx_add(i, int64_t{1}), n, cv, stv, mode, seen, hc_m, acc);
+    } else if ((mode == int64_t{2}) &&
+      (!al_truthy(seen)) &&
+      (al_equal(op, "l.storex") || al_equal(op, "l.store")) &&
+      (na > int64_t{0}) &&
+      al_truthy(xa_air_r2u64_isv(al_nth(al_fx_sub(na, int64_t{1}), as), stv))) {
+      return xa_air_r2u64_arm_sels(iv, al_fx_add(i, int64_t{1}), n, cv, stv, mode, true, hc_m, acc);
+    } else if ((!al_truthy(seen)) &&
+      (!al_is_null(d0)) &&
+      al_equal(op, "call.rt") &&
+      (((mode == int64_t{1}) && (!al_is_null(xa_air_r2u64_gen_cmp_op(rn)))) ||
+        ((mode == int64_t{3}) &&
+          (al_equal(rn, "rt_fbip_i64_vec_set") || al_equal(rn, "rt_b_i64_vec_set"))))) {
+      return xa_air_r2u64_arm_sels(iv, al_fx_add(i, int64_t{1}), n, cv, stv, mode, true, hc_m, acc);
     } else {
       return al_sym("bad");
     }
@@ -7940,7 +7948,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   }
 }
 
-/// `(res . vec)` of the first `rt_fbip_i64_vec_set` / `rt_b_i64_vec_set` call in `iv`, else nil.
+/// `(list dst vec idx)` of the first `rt_fbip_i64_vec_set` / `rt_b_i64_vec_set` call in `iv`, else nil.
 // local
 [[nodiscard]] AlVal xa_air_r2u64_vset_call(std::vector<AlVal> iv, int64_t i, int64_t n) {
   if (i >= n) {
@@ -7955,11 +7963,16 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       (xa_list_len(as) == int64_t{4}) &&
       al_eq(xa_air_v_op_tag(al_head(as)), al_sym("imm-sym")) &&
       al_eq(xa_air_v_op_tag(al_nth(int64_t{1}, as)), al_sym("var")) &&
+      al_eq(xa_air_v_op_tag(al_nth(int64_t{2}, as)), al_sym("var")) &&
       al_truthy([&]() -> AlVal {
         const auto rn = al_str(xa_air_v_op_arg1(al_head(as)));
         return (al_equal(rn, "rt_fbip_i64_vec_set") || al_equal(rn, "rt_b_i64_vec_set"));
       }())) {
-      return al_cons(xa_air_v_dst_name(al_head(ds)), xa_air_v_op_arg1(al_nth(int64_t{1}, as)));
+      return al_list(
+        xa_air_v_dst_name(al_head(ds)),
+        xa_air_v_op_arg1(al_nth(int64_t{1}, as)),
+        xa_air_v_op_arg1(al_nth(int64_t{2}, as))
+      );
     } else {
       return xa_air_r2u64_vset_call(iv, al_fx_add(i, int64_t{1}), n);
     }
@@ -7995,7 +8008,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       (!al_is_null(sv)) &&
       (((!al_is_null(fc)) && al_equal(fv, fc) && al_equal(sv, sc)) ||
         (al_has(sp, fv) && al_equal(al_get(sp, fv), sv)) ||
-        ((!al_is_null(vs)) && al_equal(sv, al_head(vs)) && al_equal(fv, al_tail(vs))))));
+        ((!al_is_null(vs)) && al_equal(sv, al_head(vs)) && al_equal(fv, al_nth(int64_t{1}, vs))))));
 }
 
 /// Edge args equal across arms; a slow `(i 0)` may feed a `pwf_` writable-flag param (a conservative flag).
@@ -8088,18 +8101,29 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 }
 
 /// True when guard arms `fb` (fast compare `fc` / store of `stv`) and `sb` (runtime slow path) reach the same
-/// continuation once the compare/store is exact, so the guard may fold to `jump fb` (path-specialized arms, e.g. a
-/// GVN-folded `fixnump`, keep the guard).
+/// continuation once the compare/store is exact, so the guard may fold to `jump fb` (path-specialized arms keep guard).
 // local
-[[nodiscard]] AlVal xa_air_r2u64_arms_eq_p(std::vector<AlVal> blocks, auto blkidx, int64_t fb, int64_t sb, auto fc, auto stv, auto hc_m) {
+[[nodiscard]] AlVal xa_air_r2u64_arms_eq_p(std::vector<AlVal> blocks, auto blkidx, int64_t fb, int64_t sb, auto fc, auto stv, auto def_m, auto vb_m, auto hc_m) {
   const auto fbk = al_vec_ref(blocks, fb);
   const auto sbk = al_vec_ref(blocks, sb);
   const auto fiv = xa_air_blk_insts(fbk);
   const auto siv = xa_air_blk_insts(sbk);
   const auto sc = xa_air_r2u64_slow_bool(siv, int64_t{0}, al_len(siv), nullptr, nullptr);
   const auto vs = al_if(al_is_null(stv), [&]() { return nullptr; }, [&]() { return xa_air_r2u64_vset_call(siv, int64_t{0}, al_len(siv)); });
-  const auto fs = xa_air_r2u64_arm_sels(fiv, int64_t{0}, al_len(fiv), fc, stv, hc_m, nullptr);
-  const auto ss = xa_air_r2u64_arm_sels(siv, int64_t{0}, al_len(siv), sc, nullptr, hc_m, nullptr);
+  const auto fm = (al_is_null(stv) ? int64_t{0} : int64_t{2});
+  const auto sm = (al_is_null(stv) ? int64_t{1} : int64_t{3});
+  const auto fs = xa_air_r2u64_arm_sels(fiv, int64_t{0}, al_len(fiv), fc, stv, fm, nullptr, hc_m, nullptr);
+  const auto ss = xa_air_r2u64_arm_sels(
+    siv,
+    int64_t{0},
+    al_len(siv),
+    sc,
+    nullptr,
+    sm,
+    nullptr,
+    hc_m,
+    nullptr
+  );
   const auto ft = xa_air_blk_term(fbk);
   const auto st = xa_air_blk_term(sbk);
   const auto sp = al_if((al_eq(fs, al_sym("bad")) || al_eq(ss, al_sym("bad"))), [&]() { return nullptr; }, [&]() { return xa_air_r2u64_pair_sels(fs, ss, AlMap{}); });
@@ -8119,7 +8143,27 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
                     (al_is_null(fc) || (!al_is_null(sc))),
                     [&]() -> AlVal {
                       return al_and(
-                        (al_is_null(stv) || (!al_is_null(vs))),
+                        al_or(
+                          al_is_null(stv),
+                          [&]() -> AlVal {
+                            return al_and(
+                              (!al_is_null(vs)),
+                              [&]() -> AlVal {
+                                return xa_air_r2u64_store_match_p(
+                                  fiv,
+                                  int64_t{0},
+                                  al_len(fiv),
+                                  stv,
+                                  al_nth(int64_t{1}, vs),
+                                  al_nth(int64_t{2}, vs),
+                                  def_m,
+                                  vb_m,
+                                  hc_m
+                                );
+                              }
+                            );
+                          }
+                        ),
                         [&]() -> AlVal {
                           return xa_air_r2u64_tm_eq(
                             xa_air_term_args(ft),
@@ -8147,7 +8191,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 }
 
 /// Guard blocks whose arms are equivalent: `b -> fb name` over `m` entries (`iset` 1 = vec-set entries).
-[[nodiscard]] AlVal xa_air_r2u64_eqb(auto ks, auto m, int64_t iset, std::vector<AlVal> blocks, auto blkidx, auto hc_m, auto acc) {
+[[nodiscard]] AlVal xa_air_r2u64_eqb(auto ks, auto m, int64_t iset, std::vector<AlVal> blocks, auto blkidx, auto def_m, auto vb_m, auto hc_m, auto acc) {
   if (al_is_null(ks)) {
     return acc;
   } else {
@@ -8163,6 +8207,8 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       sb,
       al_if((iset == int64_t{1}), [&]() { return nullptr; }, [&]() { return al_nth(int64_t{6}, e); }),
       al_if((iset == int64_t{1}), [&]() { return al_nth(int64_t{1}, e); }, [&]() { return nullptr; }),
+      def_m,
+      vb_m,
       hc_m
     );
     return xa_air_r2u64_eqb(
@@ -8171,6 +8217,8 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       iset,
       blocks,
       blkidx,
+      def_m,
+      vb_m,
       hc_m,
       al_if(al_truthy(ok), [&]() { return al_put(acc, b, al_str(xa_air_blk_name(al_vec_ref(blocks, fb)))); }, [&]() { return acc; })
     );

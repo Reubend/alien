@@ -5735,7 +5735,7 @@ func xaAirR2u64GdBad(_ ks: Any?, _ m: Any?, _ defM: Any?, _ vbM: Any?, _ wM: Any
         let ok = (andv != nil &&
             !(tq.0.index(forKey: andv) != nil) &&
             (orv == nil || !(tq.1.index(forKey: orv) != nil)))
-        let vs = (two == 1 ? [nth(4, g), nth(5, g)] : [vbM[ks.0]])
+        let vs = (two == 1 ? [nth(4, g), nth(5, g)] : [vbM[nth(5, g)]])
         return xaAirR2u64GdBad(
             ks.1,
             m,
@@ -5774,9 +5774,9 @@ private func xaAirR2u64Isv(_ op: Any?, _ vn: Any?) -> Any? {
     return (vn != nil && xaAirVOpTag(op) == "var" && xaAirVOpArg1(op) == vn)
 }
 
-/// Reversed `(dst a b)` selects of arm `iv` on condition `cv`, or 'bad when the arm holds anything but pure ops, the
-/// verified store of `stv`, and generic-compare / vec-set runtime calls.
-private func xaAirR2u64ArmSels(_ iv: [Any], _ i: Int64, _ n: Int64, _ cv: Any?, _ stv: Any?, _ hcM: Any?, _ acc: Any?) -> Any? {
+/// Reversed `(dst a b)` selects of arm `iv` on condition `cv`, or 'bad when the arm holds unexpected ops or >1 store/call
+/// (`mode`: 0=fast cmp, 1=slow cmp, 2=fast vec-set, 3=slow vec-set).
+private func xaAirR2u64ArmSels(_ iv: [Any], _ i: Int64, _ n: Int64, _ cv: Any?, _ stv: Any?, _ mode: Int64, _ seen: Any?, _ hcM: Any?, _ acc: Any?) -> Any? {
     if i >= n {
         return acc
     } else {
@@ -5787,24 +5787,36 @@ private func xaAirR2u64ArmSels(_ iv: [Any], _ i: Int64, _ n: Int64, _ cv: Any?, 
         let d0 = ((pairp(ds) && ds.1 == nil) ? xaAirVDstName(ds.0) : nil)
         let na = xaListLen(`as`)
         let rn = ((pairp(`as`) && xaAirVOpTag(`as`.0) == "imm-sym") ? String(xaAirVOpArg1(`as`.0)) : "")
-        if (d0 != nil && op == "l.select" && na == 3 && (xaAirR2u64Isv(nth(0, `as`), cv)) != nil) {
+        if (mode < 2 &&
+            d0 != nil &&
+            op == "l.select" &&
+            na == 3 &&
+            (xaAirR2u64Isv(nth(0, `as`), cv)) != nil) {
             return xaAirR2u64ArmSels(
                 iv,
                 i + 1,
                 n,
                 cv,
                 stv,
+                mode,
+                seen,
                 hcM,
                 ([d0, xaAirR2u64Cq(nth(1, `as`), hcM), xaAirR2u64Cq(nth(2, `as`), hcM)], acc)
             )
-        } else if ((d0 != nil && xaAirR2u64PureOpP(op) != nil) ||
-            ((op == "l.storex" || op == "l.store") &&
-                na > 0 &&
-                (xaAirR2u64Isv(nth(na - 1, `as`), stv)) != nil) ||
-            (d0 != nil &&
-                op == "call.rt" &&
-                (xaAirR2u64GenCmpOp(rn) != nil || rn == "rt_fbip_i64_vec_set" || rn == "rt_b_i64_vec_set"))) {
-            return xaAirR2u64ArmSels(iv, i + 1, n, cv, stv, hcM, acc)
+        } else if (d0 != nil && xaAirR2u64PureOpP(op) != nil) {
+            return xaAirR2u64ArmSels(iv, i + 1, n, cv, stv, mode, seen, hcM, acc)
+        } else if (mode == 2 &&
+            !(seen != nil) &&
+            (op == "l.storex" || op == "l.store") &&
+            na > 0 &&
+            (xaAirR2u64Isv(nth(na - 1, `as`), stv)) != nil) {
+            return xaAirR2u64ArmSels(iv, i + 1, n, cv, stv, mode, true, hcM, acc)
+        } else if (!(seen != nil) &&
+            d0 != nil &&
+            op == "call.rt" &&
+            ((mode == 1 && xaAirR2u64GenCmpOp(rn) != nil) ||
+                (mode == 3 && (rn == "rt_fbip_i64_vec_set" || rn == "rt_b_i64_vec_set")))) {
+            return xaAirR2u64ArmSels(iv, i + 1, n, cv, stv, mode, true, hcM, acc)
         } else {
             return "bad"
         }
@@ -5846,7 +5858,7 @@ private func xaAirR2u64SlowBool(_ iv: [Any], _ i: Int64, _ n: Int64, _ r: Any?, 
     }
 }
 
-/// `(res . vec)` of the first `rt_fbip_i64_vec_set` / `rt_b_i64_vec_set` call in `iv`, else nil.
+/// `(list dst vec idx)` of the first `rt_fbip_i64_vec_set` / `rt_b_i64_vec_set` call in `iv`, else nil.
 private func xaAirR2u64VsetCall(_ iv: [Any], _ i: Int64, _ n: Int64) -> Any? {
     if i >= n {
         return nil
@@ -5860,11 +5872,12 @@ private func xaAirR2u64VsetCall(_ iv: [Any], _ i: Int64, _ n: Int64) -> Any? {
             xaListLen(`as`) == 4 &&
             xaAirVOpTag(`as`.0) == "imm-sym" &&
             xaAirVOpTag(nth(1, `as`)) == "var" &&
+            xaAirVOpTag(nth(2, `as`)) == "var" &&
             ({
                 let rn = String(xaAirVOpArg1(`as`.0))
                 return (rn == "rt_fbip_i64_vec_set" || rn == "rt_b_i64_vec_set")
             }())) {
-            return (xaAirVDstName(ds.0), xaAirVOpArg1(nth(1, `as`)))
+            return [xaAirVDstName(ds.0), xaAirVOpArg1(nth(1, `as`)), xaAirVOpArg1(nth(2, `as`))]
         } else {
             return xaAirR2u64VsetCall(iv, i + 1, n)
         }
@@ -5893,7 +5906,7 @@ private func xaAirR2u64OpEq(_ f: Any?, _ s: Any?, _ fc: Any?, _ sc: Any?, _ sp: 
             sv != nil &&
             ((fc != nil && fv == fc && sv == sc) ||
                 ((sp.index(forKey: fv) != nil) && sp[fv] == sv) ||
-                (vs != nil && sv == vs.0 && fv == vs.1))))
+                (vs != nil && sv == vs.0 && fv == nth(1, vs)))))
 }
 
 /// Edge args equal across arms; a slow `(i 0)` may feed a `pwf_` writable-flag param (a conservative flag).
@@ -5945,17 +5958,18 @@ private func xaAirR2u64TmEq(_ fo: Any?, _ so: Any?, _ fc: Any?, _ sc: Any?, _ sp
 }
 
 /// True when guard arms `fb` (fast compare `fc` / store of `stv`) and `sb` (runtime slow path) reach the same
-/// continuation once the compare/store is exact, so the guard may fold to `jump fb` (path-specialized arms, e.g. a
-/// GVN-folded `fixnump`, keep the guard).
-private func xaAirR2u64ArmsEqP(_ blocks: [Any], _ blkidx: Any?, _ fb: Int64, _ sb: Int64, _ fc: Any?, _ stv: Any?, _ hcM: Any?) -> Any? {
+/// continuation once the compare/store is exact, so the guard may fold to `jump fb` (path-specialized arms keep guard).
+private func xaAirR2u64ArmsEqP(_ blocks: [Any], _ blkidx: Any?, _ fb: Int64, _ sb: Int64, _ fc: Any?, _ stv: Any?, _ defM: Any?, _ vbM: Any?, _ hcM: Any?) -> Any? {
     let fbk = blocks[fb]
     let sbk = blocks[sb]
     let fiv = xaAirBlkInsts(fbk)
     let siv = xaAirBlkInsts(sbk)
     let sc = xaAirR2u64SlowBool(siv, 0, Int64(siv.count), nil, nil)
     let vs = (stv == nil ? nil : xaAirR2u64VsetCall(siv, 0, Int64(siv.count)))
-    let fs = xaAirR2u64ArmSels(fiv, 0, Int64(fiv.count), fc, stv, hcM, nil)
-    let ss = xaAirR2u64ArmSels(siv, 0, Int64(siv.count), sc, nil, hcM, nil)
+    let fm = (stv == nil ? 0 : 2)
+    let sm = (stv == nil ? 1 : 3)
+    let fs = xaAirR2u64ArmSels(fiv, 0, Int64(fiv.count), fc, stv, fm, nil, hcM, nil)
+    let ss = xaAirR2u64ArmSels(siv, 0, Int64(siv.count), sc, nil, sm, nil, hcM, nil)
     let ft = xaAirBlkTerm(fbk)
     let st = xaAirBlkTerm(sbk)
     let sp = ((fs == "bad" || ss == "bad") ? nil : xaAirR2u64PairSels(fs, ss, [:]))
@@ -5964,12 +5978,14 @@ private func xaAirR2u64ArmsEqP(_ blocks: [Any], _ blkidx: Any?, _ fb: Int64, _ s
         st != nil &&
         String(xaAirTermOp(ft)) == String(xaAirTermOp(st)) &&
         (fc == nil || sc != nil) &&
-        (stv == nil || vs != nil) &&
+        (stv == nil ||
+            (vs != nil &&
+                (xaAirR2u64StoreMatchP(fiv, 0, Int64(fiv.count), stv, nth(1, vs), nth(2, vs), defM, vbM, hcM)) != nil)) &&
         (xaAirR2u64TmEq(xaAirTermArgs(ft), xaAirTermArgs(st), fc, sc, sp, vs, hcM, blkidx, blocks)) != nil)
 }
 
 /// Guard blocks whose arms are equivalent: `b -> fb name` over `m` entries (`iset` 1 = vec-set entries).
-func xaAirR2u64Eqb(_ ks: Any?, _ m: Any?, _ iset: Int64, _ blocks: [Any], _ blkidx: Any?, _ hcM: Any?, _ acc: Any?) -> Any? {
+func xaAirR2u64Eqb(_ ks: Any?, _ m: Any?, _ iset: Int64, _ blocks: [Any], _ blkidx: Any?, _ defM: Any?, _ vbM: Any?, _ hcM: Any?, _ acc: Any?) -> Any? {
     if ks == nil {
         return acc
     } else {
@@ -5985,6 +6001,8 @@ func xaAirR2u64Eqb(_ ks: Any?, _ m: Any?, _ iset: Int64, _ blocks: [Any], _ blki
             sb,
             (iset == 1 ? nil : nth(6, e)),
             (iset == 1 ? nth(1, e) : nil),
+            defM,
+            vbM,
             hcM
         )
         return xaAirR2u64Eqb(
@@ -5993,6 +6011,8 @@ func xaAirR2u64Eqb(_ ks: Any?, _ m: Any?, _ iset: Int64, _ blocks: [Any], _ blki
             iset,
             blocks,
             blkidx,
+            defM,
+            vbM,
             hcM,
             (ok != nil ? acc.merging([b: String(xaAirBlkName(blocks[fb]))]) { _, new in new } : acc)
         )

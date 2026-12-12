@@ -1,7 +1,7 @@
-% [Alien pure view (erlang) | 199 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 203 fns, 0 structs | 0 effectful]
 % effects: pmap=1
 -module(alien_mod).
--export([xa_air_r2ss_pure_sink_p/2, xa_air_opt_r2_sched_sel_fn/1, xa_air_opt_r2_unswitch_leaf_fn/1, xa_air_opt_r2_jthread_fn/1, xa_air_opt_r2_unroll2_strided_fn/1, xa_air_opt_r2_slp2_fn/1, xa_air_opt_dp_rel_edge/4, xa_air_opt_r2_rec_tc_peel_fn/1, xa_air_r2u_ren_he_insts/5, xa_air_r2u_he_reenters_p/3, xa_air_opt_r2_hoisted_var_p/1, xa_air_opt_r2_hoisted_op_p/1, xa_air_opt_r2_pow2_exp64/1, xa_air_opt_r2_eval_bin64_arith/3, xa_air_opt_r2_rec_mul_def/8, xa_air_opt_r2_match_mul_reassoc/7, xa_air_opt_r2_emit_mul_reassoc/25, xa_air_opt_r2_kb_mul_trig_p/5, xa_air_r2g_expr_key/3, xa_air_opt_r2_dp_bw_mul_sub/4, xa_air_opt_r2_gvn_fn/1, xa_air_opt_r2_tvec_clean_fn/1, xa_air_opt_r2_selftest/0, xa_air_opt_r2_st_guards_p/0, xa_air_uiv2_fixword_src/5, xa_air_uiv2_find_sar3/4, xa_air_r2u64_pure_op_p/1, xa_air_r2u64_gen_cmp_op/1, xa_air_r2u64_val_fix_p/3, xa_air_r2u64_def_bin/4, xa_air_opt_r2_unbox_i64_fn/1]).
+-export([xa_air_r2ss_pure_sink_p/2, xa_air_opt_r2_sched_sel_fn/1, xa_air_opt_r2_unswitch_leaf_fn/1, xa_air_opt_r2_jthread_fn/1, xa_air_opt_r2_unroll2_strided_fn/1, xa_air_opt_r2_slp2_fn/1, xa_air_opt_dp_rel_edge/4, xa_air_opt_r2_rec_tc_peel_fn/1, xa_air_r2u_ren_he_insts/5, xa_air_r2u_he_reenters_p/3, xa_air_opt_r2_hoisted_var_p/1, xa_air_opt_r2_hoisted_op_p/1, xa_air_opt_r2_pow2_exp64/1, xa_air_opt_r2_eval_bin64_arith/3, xa_air_opt_r2_rec_mul_def/8, xa_air_opt_r2_match_mul_reassoc/7, xa_air_opt_r2_emit_mul_reassoc/25, xa_air_opt_r2_kb_mul_trig_p/5, xa_air_r2g_expr_key/3, xa_air_opt_r2_dp_bw_mul_sub/4, xa_air_opt_r2_gvn_fn/1, xa_air_opt_r2_tvec_clean_fn/1, xa_air_opt_r2_selftest/0, xa_air_opt_r2_st_guards_p/0, xa_air_uiv2_fixword_src/5, xa_air_uiv2_find_sar3/4, xa_air_r2u64_pure_op_p/1, xa_air_r2u64_gen_cmp_op/1, xa_air_r2u64_val_fix_p/3, xa_air_r2u64_def_bin/4, xa_air_r2u64_store_match_p/9, xa_air_opt_r2_unbox_i64_fn/1]).
 
 %% Same-block `l.select` CSE and pure `i64`/`b1` def-near-use sinking.
 % local
@@ -6851,10 +6851,11 @@ xa_air_r2u64_find_fcmp_c(Iv, I, N, W) ->
             end
     end.
 
-%% Scans block `iv[i..n)` for single-var generic compare `call.rt` (`va` in slot 1 if not swapped, slot 2 if swapped).
+%% Scans block `iv[i..n)` for single-var generic compare `call.rt` (`va` in slot 1 if not swapped, slot 2 if swapped)
+%% whose other operand is an `h.const` fixnum equal to `q`.
 % local
-% -spec xa_air_r2u64_has_rt_cmp1(list(), integer(), integer(), any(), any(), any()) -> any().
-xa_air_r2u64_has_rt_cmp1(Iv, I, N, CmpOp, Va, Swapped) ->
+% -spec xa_air_r2u64_has_rt_cmp1(list(), integer(), integer(), any(), any(), any(), any(), any()) -> any().
+xa_air_r2u64_has_rt_cmp1(Iv, I, N, CmpOp, Va, Q, HcM, Swapped) ->
     case (I >= N) of
         true -> nil;
         false ->
@@ -6864,21 +6865,28 @@ xa_air_r2u64_has_rt_cmp1(Iv, I, N, CmpOp, Va, Swapped) ->
                 true -> 2;
                 false -> 1
             end,
+            O = case al_truthy(Swapped) of
+                true -> 1;
+                false -> 2
+            end,
             case ((xa_air_opt_licm_opstr(xa_air_inst_op(Ins)) =:= "call.rt") andalso
                 (xa_list_len(As) =:= 3) andalso
                 (xa_air_v_op_tag(al_nth(0, As)) =:= 'imm-sym') andalso
                 (xa_air_r2u64_gen_cmp_op(al_str(xa_air_v_op_arg1(al_nth(0, As)))) =:= CmpOp) andalso
                 (xa_air_v_op_tag(al_nth(S, As)) =:= var) andalso
-                (xa_air_v_op_arg1(al_nth(S, As)) =:= Va)) of
+                (xa_air_v_op_arg1(al_nth(S, As)) =:= Va) andalso
+                (xa_air_v_op_tag(al_nth(O, As)) =:= var) andalso
+                maps:is_key(xa_air_v_op_arg1(al_nth(O, As)), HcM) andalso
+                (maps:get(xa_air_v_op_arg1(al_nth(O, As)), HcM, nil) == Q)) of
                 true -> true;
-                false -> xa_air_r2u64_has_rt_cmp1(Iv, al_wrap((I + 1)), N, CmpOp, Va, Swapped)
+                false -> xa_air_r2u64_has_rt_cmp1(Iv, al_wrap((I + 1)), N, CmpOp, Va, Q, HcM, Swapped)
             end
     end.
 
 %% Collects verified `i64-vec-set` and generic-compare uses of `w-m` across `blocks[b..nb)`.
 % local
-% -spec xa_air_r2u64_ex_uses(list(), integer(), integer(), any(), any(), any(), any(), any(), any(), any(), any(), any()) -> any().
-xa_air_r2u64_ex_uses(Blocks, B, Nb, Blkidx, InM, DefM, VbM, WM, GcM, IsM, Wok, Gs) ->
+% -spec xa_air_r2u64_ex_uses(list(), integer(), integer(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) -> any().
+xa_air_r2u64_ex_uses(Blocks, B, Nb, Blkidx, InM, DefM, VbM, HcM, WM, GcM, IsM, Wok, Gs) ->
     case (B >= Nb) of
         true -> [GcM, IsM, Wok, Gs];
         false ->
@@ -6933,7 +6941,22 @@ xa_air_r2u64_ex_uses(Blocks, B, Nb, Blkidx, InM, DefM, VbM, WM, GcM, IsM, Wok, G
                 false -> nil
             end,
             case ((Srcv =:= nil orelse Srcv =:= []) orelse (not al_truthy(F1))) of
-                true -> xa_air_r2u64_ex_uses(Blocks, al_wrap((B + 1)), Nb, Blkidx, InM, DefM, VbM, WM, GcM, IsM, Wok, Gs);
+                true ->
+                    xa_air_r2u64_ex_uses(
+                        Blocks,
+                        al_wrap((B + 1)),
+                        Nb,
+                        Blkidx,
+                        InM,
+                        DefM,
+                        VbM,
+                        HcM,
+                        WM,
+                        GcM,
+                        IsM,
+                        Wok,
+                        Gs
+                    );
                 false ->
                     Vn = maps:get(Srcv, VbM, nil),
                     Opair = case (Vn =:= nil orelse Vn =:= []) of
@@ -6965,14 +6988,24 @@ xa_air_r2u64_ex_uses(Blocks, B, Nb, Blkidx, InM, DefM, VbM, WM, GcM, IsM, Wok, G
                                 InM,
                                 DefM,
                                 VbM,
+                                HcM,
                                 WM,
                                 GcM,
-                                al_put(IsM, Srcv, [Eqv, Sarv, B, Fb, Sb]),
+                                al_put(IsM, B, [Eqv, Sarv, B, Fb, Sb, Srcv]),
                                 al_put(al_put(al_put(Wok, Srcv, is), Sarv, true), Andv, true),
                                 Gs
                             );
                             false -> case ((not (Cmc =:= nil orelse Cmc =:= [])) andalso
-                                al_truthy(xa_air_r2u64_has_rt_cmp1(Civ, 0, al_len(Civ), al_nth(1, Cmc), Vn, al_nth(3, Cmc)))) of
+                                al_truthy(xa_air_r2u64_has_rt_cmp1(
+                                    Civ,
+                                    0,
+                                    al_len(Civ),
+                                    al_nth(1, Cmc),
+                                    Vn,
+                                    al_nth(2, Cmc),
+                                    HcM,
+                                    al_nth(3, Cmc)
+                                ))) of
                                 true -> xa_air_r2u64_ex_uses(
                                     Blocks,
                                     al_wrap((B + 1)),
@@ -6981,6 +7014,7 @@ xa_air_r2u64_ex_uses(Blocks, B, Nb, Blkidx, InM, DefM, VbM, WM, GcM, IsM, Wok, G
                                     InM,
                                     DefM,
                                     VbM,
+                                    HcM,
                                     WM,
                                     al_put(GcM, B, [
                                         Eqv,
@@ -7000,7 +7034,21 @@ xa_air_r2u64_ex_uses(Blocks, B, Nb, Blkidx, InM, DefM, VbM, WM, GcM, IsM, Wok, G
                                     al_put(al_put(al_put(Wok, Srcv, gc), Andv, true), al_nth(0, Cmc), true),
                                     al_put(Gs, Sb, true)
                                 );
-                                false -> xa_air_r2u64_ex_uses(Blocks, al_wrap((B + 1)), Nb, Blkidx, InM, DefM, VbM, WM, GcM, IsM, Wok, Gs)
+                                false -> xa_air_r2u64_ex_uses(
+                                    Blocks,
+                                    al_wrap((B + 1)),
+                                    Nb,
+                                    Blkidx,
+                                    InM,
+                                    DefM,
+                                    VbM,
+                                    HcM,
+                                    WM,
+                                    GcM,
+                                    IsM,
+                                    Wok,
+                                    Gs
+                                )
                             end
                         end;
                         false -> case ((is_list(Opair) andalso Opair =/= []) andalso
@@ -7056,15 +7104,45 @@ xa_air_r2u64_ex_uses(Blocks, B, Nb, Blkidx, InM, DefM, VbM, WM, GcM, IsM, Wok, G
                                         InM,
                                         DefM,
                                         VbM,
+                                        HcM,
                                         WM,
                                         al_put(GcM, B, [Eqv, Srcv, Wa, Wb, Va, Vb, al_nth(0, Cm), al_nth(1, Cm), nil, B, Fb, Sb]),
                                         IsM,
                                         Wo3,
                                         al_put(Gs, Sb, true)
                                     );
-                                false -> xa_air_r2u64_ex_uses(Blocks, al_wrap((B + 1)), Nb, Blkidx, InM, DefM, VbM, WM, GcM, IsM, Wok, Gs)
+                                false ->
+                                    xa_air_r2u64_ex_uses(
+                                        Blocks,
+                                        al_wrap((B + 1)),
+                                        Nb,
+                                        Blkidx,
+                                        InM,
+                                        DefM,
+                                        VbM,
+                                        HcM,
+                                        WM,
+                                        GcM,
+                                        IsM,
+                                        Wok,
+                                        Gs
+                                    )
                             end;
-                            false -> xa_air_r2u64_ex_uses(Blocks, al_wrap((B + 1)), Nb, Blkidx, InM, DefM, VbM, WM, GcM, IsM, Wok, Gs)
+                            false -> xa_air_r2u64_ex_uses(
+                                Blocks,
+                                al_wrap((B + 1)),
+                                Nb,
+                                Blkidx,
+                                InM,
+                                DefM,
+                                VbM,
+                                HcM,
+                                WM,
+                                GcM,
+                                IsM,
+                                Wok,
+                                Gs
+                            )
                         end
                     end
             end
@@ -7350,7 +7428,7 @@ xa_air_r2u64_ex_fixpoint(Blocks, Nb, Blkidx, InM, DmM, DefM, VbM, Valtbl, HcM, T
     case ((al_len(WM) =:= 0) orelse (Rem =< 0)) of
         true -> [#{}, #{}, #{}];
         false ->
-            Ur = xa_air_r2u64_ex_uses(Blocks, 0, Nb, Blkidx, InM, DefM, VbM, WM, #{}, #{}, #{}, #{}),
+            Ur = xa_air_r2u64_ex_uses(Blocks, 0, Nb, Blkidx, InM, DefM, VbM, HcM, WM, #{}, #{}, #{}, #{}),
             Bad0 = xa_air_r2u64_ex_chk_blks(Blocks, 0, Nb, Blkidx, WM, VbM, al_nth(2, Ur), al_nth(3, Ur), #{}),
             Bad = xa_air_r2u64_gd_bad(
                 maps:keys(al_nth(1, Ur)),
@@ -7883,8 +7961,8 @@ xa_air_r2u64_ex_prep_iset(Ks, IsM, VbM, Rmap, FoldEq, SarSub) ->
     case (Ks =:= nil orelse Ks =:= []) of
         true -> al_cons(FoldEq, SarSub);
         false ->
-            W = al_car(Ks),
-            Im = maps:get(W, IsM, nil),
+            Im = maps:get(al_car(Ks), IsM, nil),
+            W = al_nth(5, Im),
             xa_air_r2u64_ex_prep_iset(
                 al_cdr(Ks),
                 IsM,
@@ -7971,8 +8049,8 @@ xa_air_r2u64_ex_prep_crs(Ks, CrM, Blocks, Rmap, Valtbl, Tid, ColdUn) ->
 
 %% Rewrites all blocks for Sub-Pass 2 (`xa-air-r2u64-exact-unbox-fn`).
 % local
-% -spec xa_air_r2u64_ex_rw_blks(list(), integer(), integer(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), integer(), any()) -> any().
-xa_air_r2u64_ex_rw_blks(Blocks, B, Nb, Blkidx, Rmap, HcM, Valtbl, Jf, SarSub, GcOr, GcCmp, LdJmp, ColdUn, Tid, Acc) ->
+% -spec xa_air_r2u64_ex_rw_blks(list(), integer(), integer(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), integer(), any()) -> any().
+xa_air_r2u64_ex_rw_blks(Blocks, B, Nb, Blkidx, Rmap, Rmx, HcM, Valtbl, Jf, SarSub, GcOr, GcCmp, LdJmp, ColdUn, Tid, Acc) ->
     case (B >= Nb) of
         true -> xa_air_list_to_vec(lists:reverse(Acc));
         false ->
@@ -8031,7 +8109,7 @@ xa_air_r2u64_ex_rw_blks(Blocks, B, Nb, Blkidx, Rmap, HcM, Valtbl, Jf, SarSub, Gc
                         xa_air_term_args(Tm0),
                         Blkidx,
                         Blocks,
-                        Rmap,
+                        Rmx,
                         HcM,
                         Valtbl,
                         al_cdr(Ir),
@@ -8059,6 +8137,7 @@ xa_air_r2u64_ex_rw_blks(Blocks, B, Nb, Blkidx, Rmap, HcM, Valtbl, Jf, SarSub, Gc
                 Nb,
                 Blkidx,
                 Rmap,
+                Rmx,
                 HcM,
                 Valtbl,
                 Jf,
@@ -8183,7 +8262,7 @@ xa_air_r2u64_exact_unbox_fn(Fn) ->
                                 1,
                                 xa_air_r2u64_ex_raw_ids(maps:keys(al_nth(0, Dr)), al_nth(0, Dr), 2, Rmap)
                             ),
-                            Eqb = xa_air_r2u64_eqb(maps:keys(al_nth(1, Fp)), al_nth(1, Fp), 0, Blocks, Blkidx, HcM, #{}),
+                            Eqb = xa_air_r2u64_eqb(maps:keys(al_nth(1, Fp)), al_nth(1, Fp), 0, Blocks, Blkidx, Def0, VbM, HcM, #{}),
                             Gp = xa_air_r2u64_gplan(
                                 maps:keys(al_nth(1, Fp)),
                                 al_nth(1, Fp),
@@ -8194,7 +8273,7 @@ xa_air_r2u64_exact_unbox_fn(Fn) ->
                                 Def0,
                                 xa_air_r2u64_ucnt_blks(Blocks, 0, Nb, 0, #{}),
                                 xa_air_r2u64_gvc(maps:keys(al_nth(1, Fp)), al_nth(1, Fp), Eqb, #{}),
-                                xa_air_r2u64_eqb(maps:keys(al_nth(2, Fp)), al_nth(2, Fp), 1, Blocks, Blkidx, HcM, #{}),
+                                xa_air_r2u64_eqb(maps:keys(al_nth(2, Fp)), al_nth(2, Fp), 1, Blocks, Blkidx, Def0, VbM, HcM, #{}),
                                 #{}
                             ),
                             Nblks = xa_air_r2u64_ex_rw_blks(
@@ -8202,6 +8281,7 @@ xa_air_r2u64_exact_unbox_fn(Fn) ->
                                 0,
                                 Nb,
                                 Blkidx,
+                                Rmap,
                                 Rmx,
                                 HcM,
                                 Valtbl,
@@ -9569,6 +9649,17 @@ xa_air_r2u64_f61_hot_is(Iv, I, N, RawM, FixM, Fit61M, SelM, Subst, FactM, Valtbl
             end
     end.
 
+%% True when every incoming edge in `es` comes from a distinct predecessor block id.
+% local
+xa_air_r2u64_uniq_preds_p(Es, Seen) ->
+    case (Es =:= nil orelse Es =:= []) of
+        true -> true;
+        false -> case maps:is_key(al_car(al_car(Es)), Seen) of
+            true -> nil;
+            false -> xa_air_r2u64_uniq_preds_p(al_cdr(Es), al_put(Seen, al_car(al_car(Es)), true))
+        end
+    end.
+
 %% RPO walk for Sub-Pass 3 (`fit61` raw-`i64` unboxing across dominator tree, joins, selects, and cold remat).
 % local
 % -spec xa_air_r2u64_f61_rpo(any(), list(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), integer(), any()) -> any().
@@ -9668,7 +9759,11 @@ xa_air_r2u64_f61_rpo(Rpo, Blocks, Blkidx, InM, Idom, InstTgts, FactM, DefM, Fit6
                                                                 true ->
                                                                     case al_pairp(xa_air_blk_params(Blk)) of
                                                                         true ->
-                                                                            xa_air_r2u64_all_preds_vis(Es, ExFix);
+                                                                            case al_truthy(xa_air_r2u64_uniq_preds_p(Es, #{})) of
+                                                                                true ->
+                                                                                    xa_air_r2u64_all_preds_vis(Es, ExFix);
+                                                                                false -> nil
+                                                                            end;
                                                                         false -> nil
                                                                     end;
                                                                 false -> nil
@@ -9871,7 +9966,15 @@ xa_air_r2u64_app_tops(Ops, B, Blkidx, Eapp, Acc) ->
             end
     end.
 
-%% Applies `edits`, `aps`, `head0` (blk 0 prepend), `prep-m` (pre-term insts), and `eapp` to `blocks`.
+%% Inserts reversed `h0` immediately after any leading pinned ops (`h.refine`, etc.) of `l0`.
+% local
+xa_air_r2u64_ins_after_pin(L0, H0, PinAcc) ->
+    case ((is_list(L0) andalso L0 =/= []) andalso al_truthy(xa_air_r1_pinned_inst_p(al_car(L0)))) of
+        true -> xa_air_r2u64_ins_after_pin(al_cdr(L0), H0, al_cons(al_car(L0), PinAcc));
+        false -> xa_append_fast(lists:reverse(PinAcc), xa_append_fast(lists:reverse(H0), L0))
+    end.
+
+%% Applies `edits`, `aps`, `head0` (blk 0 prepend after pinned prefix), `prep-m` (pre-term insts), and `eapp` to `blocks`.
 % local
 % -spec xa_air_r2u64_f61_apply(list(), integer(), integer(), any(), any(), any(), any(), any(), any(), any()) -> any().
 xa_air_r2u64_f61_apply(Blocks, B, Nb, Blkidx, Edits, Aps, Head0, PrepM, Eapp, Acc) ->
@@ -9899,7 +10002,7 @@ xa_air_r2u64_f61_apply(Blocks, B, Nb, Blkidx, Edits, Aps, Head0, PrepM, Eapp, Ac
                     L0 = lists:reverse(xa_air_opt_gvn_prefix(Iv0, 0, al_len(Iv0), nil)),
                     L1 = case (H0 =:= nil orelse H0 =:= []) of
                         true -> L0;
-                        false -> xa_append_fast(lists:reverse(H0), L0)
+                        false -> xa_air_r2u64_ins_after_pin(L0, H0, nil)
                     end,
                     xa_air_list_to_vec(
                         case (Pr =:= nil orelse Pr =:= []) of
@@ -10060,6 +10163,98 @@ xa_air_r2u64_fit61_unbox_fn(Fn) ->
                                     xa_air_opt_l_cfg_dce(xa_air_opt_drop_dead_bp_fn(F1))
                             end
                     end
+            end
+    end.
+
+%% Returns source `i64` var when `vn` is defined by `(l.fix.word (var w))`, else nil.
+% local
+xa_air_r2u64_fixw_src(DefM, Vn) ->
+    E = maps:get(Vn, DefM, nil),
+    case ((is_list(E) andalso E =/= []) andalso
+        (not al_null(al_cdr(E))) andalso
+        (xa_air_opt_licm_opstr(xa_air_inst_op(al_cdr(E))) =:= "l.fix.word") andalso
+        al_pairp(xa_air_inst_args(al_cdr(E))) andalso
+        (xa_air_v_op_tag(al_car(xa_air_inst_args(al_cdr(E)))) =:= var)) of
+        true -> xa_air_v_op_arg1(al_car(xa_air_inst_args(al_cdr(E))));
+        false -> nil
+    end.
+
+%% True when `iv[i..n)` holds a store of `stv` targeting the exact same `(vec, idx)` as the slow `i64_vec_set` call.
+% -spec xa_air_r2u64_store_match_p(list(), integer(), integer(), any(), any(), any(), any(), any(), any()) -> any().
+xa_air_r2u64_store_match_p(Iv, I, N, Stv, Vec, Idx, DefM, VbM, HcM) ->
+    case (I >= N) of
+        true -> nil;
+        false ->
+            Ins = al_at(Iv, I),
+            Op = xa_air_opt_licm_opstr(xa_air_inst_op(Ins)),
+            As = xa_air_inst_args(Ins),
+            Na = xa_list_len(As),
+            case ((Op =:= "l.store") andalso
+                (Na =:= 4) andalso
+                (xa_air_v_op_tag(al_nth(3, As)) =:= var) andalso
+                (xa_air_v_op_arg1(al_nth(3, As)) =:= Stv) andalso
+                (xa_air_v_op_tag(al_nth(1, As)) =:= var) andalso
+                (xa_air_v_op_arg1(al_nth(1, As)) =:= Vec) andalso
+                (xa_air_v_op_tag(al_nth(2, As)) =:= 'imm-i')) of
+                true -> D = xa_air_v_op_arg1(al_nth(2, As)),
+                ((D >= 11) andalso
+                    (al_mod(al_wrap((D - 11)), 8) == 0) andalso
+                    maps:is_key(Idx, HcM) andalso
+                    (maps:get(Idx, HcM, nil) == al_div(al_wrap((D - 11)), 8)));
+                false -> case ((Op =:= "l.storex") andalso
+                    (Na =:= 6) andalso
+                    (xa_air_v_op_tag(al_nth(5, As)) =:= var) andalso
+                    (xa_air_v_op_arg1(al_nth(5, As)) =:= Stv) andalso
+                    (xa_air_v_op_tag(al_nth(1, As)) =:= var) andalso
+                    (xa_air_v_op_arg1(al_nth(1, As)) =:= Vec) andalso
+                    (xa_air_v_op_tag(al_nth(2, As)) =:= var) andalso
+                    (xa_air_v_op_tag(al_nth(3, As)) =:= 'imm-i') andalso
+                    (xa_air_v_op_tag(al_nth(4, As)) =:= 'imm-i')) of
+                    true -> Ixv = xa_air_v_op_arg1(al_nth(2, As)),
+                    Sc = xa_air_v_op_arg1(al_nth(3, As)),
+                    D_1 = xa_air_v_op_arg1(al_nth(4, As)),
+                    W2 = xa_air_r2u64_fixw_src(DefM, Idx),
+                    case ((Sc =:= 1) andalso (D_1 =:= 11)) of
+                        true -> ((maps:get(Ixv, VbM, nil) =:= Idx) orelse (W2 =:= Ixv));
+                        false -> case ((Sc =:= 1) andalso
+                            (al_mod(al_wrap((D_1 - 11)), 8) == 0) andalso
+                            (not (W2 =:= nil orelse W2 =:= []))) of
+                            true -> Off = al_wrap((D_1 - 11)),
+                            E = maps:get(W2, DefM, nil),
+                            B2 = case xa_air_r2u64_def_bin(DefM, W2, "l.add", ['imm-i', Off]) of
+                                AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
+                                _ ->
+                                    case ((is_list(E) andalso E =/= []) andalso
+                                        (not al_null(al_cdr(E))) andalso
+                                        (xa_air_opt_licm_opstr(xa_air_inst_op(al_cdr(E))) =:= "l.sub") andalso
+                                        (xa_list_len(xa_air_inst_args(al_cdr(E))) =:= 2) andalso
+                                        (xa_air_v_op_tag(al_nth(0, xa_air_inst_args(al_cdr(E)))) =:= var) andalso
+                                        (al_nth(1, xa_air_inst_args(al_cdr(E))) =:= ['imm-i', al_wrap((0 - Off))])) of
+                                        true -> xa_air_v_op_arg1(al_nth(0, xa_air_inst_args(al_cdr(E))));
+                                        false -> nil
+                                    end
+                            end,
+                            ((not (B2 =:= nil orelse B2 =:= [])) andalso
+                                ((B2 =:= Ixv) orelse
+                                    (maps:is_key(B2, VbM) andalso
+                                        maps:is_key(Ixv, VbM) andalso
+                                        (maps:get(B2, VbM, nil) =:= maps:get(Ixv, VbM, nil)))));
+                            false -> case ((Sc =:= 8) andalso (D_1 =:= 11)) of
+                                true -> case ((not (W2 =:= nil orelse W2 =:= [])) andalso
+                                    (xa_air_r2u64_def_bin(DefM, W2, "l.shl", ['imm-i', 3]) =:= Ixv)) of
+                                    AlOr_2 when AlOr_2 =/= nil, AlOr_2 =/= false -> AlOr_2;
+                                    _ ->
+                                        begin
+                                            S1 = xa_air_r2u64_def_bin(DefM, Ixv, "l.sar", ['imm-i', 3]),
+                                            ((not (S1 =:= nil orelse S1 =:= [])) andalso (maps:get(S1, VbM, nil) =:= Idx))
+                                        end
+                                end;
+                                false -> nil
+                            end
+                        end
+                    end;
+                    false -> xa_air_r2u64_store_match_p(Iv, al_wrap((I + 1)), N, Stv, Vec, Idx, DefM, VbM, HcM)
+                end
             end
     end.
 

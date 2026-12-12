@@ -6406,7 +6406,7 @@ fun xaAirR2u64GdBad(ks: Any?, m: Any?, defM: Any?, vbM: Any?, wM: Any?, tq: Any?
         val andv = xaAirR2u64DefBin(defM, nth(0L, g), "l.eq", listOf("imm-i", 0L))
         val orv = if (two == 1L) nth(1L, g) else null
         val ok = (andv != null && !tq.first.containsKey(andv) && (orv == null || !tq.second.containsKey(orv)))
-        val vs = if (two == 1L) listOf(nth(4L, g), nth(5L, g)) else listOf(vbM[ks.first])
+        val vs = if (two == 1L) listOf(nth(4L, g), nth(5L, g)) else listOf(vbM[nth(5L, g)])
         return xaAirR2u64GdBad(
             ks.second,
             m,
@@ -6449,9 +6449,9 @@ private fun xaAirR2u64Isv(op: Any?, vn: Any?): Any? {
     return (vn != null && xaAirVOpTag(op) == "var" && xaAirVOpArg1(op) == vn)
 }
 
-// Reversed `(dst a b)` selects of arm `iv` on condition `cv`, or 'bad when the arm holds anything but pure ops, the
-// verified store of `stv`, and generic-compare / vec-set runtime calls.
-private fun xaAirR2u64ArmSels(iv: List<Any?>, i: Long, n: Long, cv: Any?, stv: Any?, hcM: Any?, acc: Any?): Any? {
+// Reversed `(dst a b)` selects of arm `iv` on condition `cv`, or 'bad when the arm holds unexpected ops or >1 store/call
+// (`mode`: 0=fast cmp, 1=slow cmp, 2=fast vec-set, 3=slow vec-set).
+private fun xaAirR2u64ArmSels(iv: List<Any?>, i: Long, n: Long, cv: Any?, stv: Any?, mode: Long, seen: Any?, hcM: Any?, acc: Any?): Any? {
     if (i >= n) {
         return acc
     } else {
@@ -6463,25 +6463,39 @@ private fun xaAirR2u64ArmSels(iv: List<Any?>, i: Long, n: Long, cv: Any?, stv: A
         val na = xaListLen(`as`)
         val rn = if (pairp(`as`) && xaAirVOpTag(`as`.first) == "imm-sym") xaAirVOpArg1(`as`.first).toString() else ""
         when {
-            (d0 != null && op == "l.select" && na == 3L && (xaAirR2u64Isv(nth(0L, `as`), cv)) != null) -> {
+            (mode < 2L &&
+                d0 != null &&
+                op == "l.select" &&
+                na == 3L &&
+                (xaAirR2u64Isv(nth(0L, `as`), cv)) != null) -> {
                 return xaAirR2u64ArmSels(
                     iv,
                     i + 1L,
                     n,
                     cv,
                     stv,
+                    mode,
+                    seen,
                     hcM,
                     Pair(listOf(d0, xaAirR2u64Cq(nth(1L, `as`), hcM), xaAirR2u64Cq(nth(2L, `as`), hcM)), acc)
                 )
             }
-            ((d0 != null && xaAirR2u64PureOpP(op) != null) ||
-                ((op == "l.storex" || op == "l.store") &&
-                    na > 0L &&
-                    (xaAirR2u64Isv(nth(na - 1L, `as`), stv)) != null) ||
-                (d0 != null &&
-                    op == "call.rt" &&
-                    (xaAirR2u64GenCmpOp(rn) != null || rn == "rt_fbip_i64_vec_set" || rn == "rt_b_i64_vec_set"))) -> {
-                return xaAirR2u64ArmSels(iv, i + 1L, n, cv, stv, hcM, acc)
+            (d0 != null && xaAirR2u64PureOpP(op) != null) -> {
+                return xaAirR2u64ArmSels(iv, i + 1L, n, cv, stv, mode, seen, hcM, acc)
+            }
+            (mode == 2L &&
+                !(seen != null) &&
+                (op == "l.storex" || op == "l.store") &&
+                na > 0L &&
+                (xaAirR2u64Isv(nth(na - 1L, `as`), stv)) != null) -> {
+                return xaAirR2u64ArmSels(iv, i + 1L, n, cv, stv, mode, true, hcM, acc)
+            }
+            (!(seen != null) &&
+                d0 != null &&
+                op == "call.rt" &&
+                ((mode == 1L && xaAirR2u64GenCmpOp(rn) != null) ||
+                    (mode == 3L && (rn == "rt_fbip_i64_vec_set" || rn == "rt_b_i64_vec_set")))) -> {
+                return xaAirR2u64ArmSels(iv, i + 1L, n, cv, stv, mode, true, hcM, acc)
             }
             else -> {
                 return "bad"
@@ -6530,7 +6544,7 @@ private fun xaAirR2u64SlowBool(iv: List<Any?>, i: Long, n: Long, r: Any?, b: Any
     }
 }
 
-// `(res . vec)` of the first `rt_fbip_i64_vec_set` / `rt_b_i64_vec_set` call in `iv`, else nil.
+// `(list dst vec idx)` of the first `rt_fbip_i64_vec_set` / `rt_b_i64_vec_set` call in `iv`, else nil.
 private fun xaAirR2u64VsetCall(iv: List<Any?>, i: Long, n: Long): Any? {
     if (i >= n) {
         return null
@@ -6544,11 +6558,12 @@ private fun xaAirR2u64VsetCall(iv: List<Any?>, i: Long, n: Long): Any? {
             xaListLen(`as`) == 4L &&
             xaAirVOpTag(`as`.first) == "imm-sym" &&
             xaAirVOpTag(nth(1L, `as`)) == "var" &&
+            xaAirVOpTag(nth(2L, `as`)) == "var" &&
             run {
                 val rn = xaAirVOpArg1(`as`.first).toString()
                 (rn == "rt_fbip_i64_vec_set" || rn == "rt_b_i64_vec_set")
             }) {
-            return Pair(xaAirVDstName(ds.first), xaAirVOpArg1(nth(1L, `as`)))
+            return listOf(xaAirVDstName(ds.first), xaAirVOpArg1(nth(1L, `as`)), xaAirVOpArg1(nth(2L, `as`)))
         } else {
             return xaAirR2u64VsetCall(iv, i + 1L, n)
         }
@@ -6582,7 +6597,7 @@ private fun xaAirR2u64OpEq(f: Any?, s: Any?, fc: Any?, sc: Any?, sp: Any?, vs: A
             sv != null &&
             ((fc != null && fv == fc && sv == sc) ||
                 (sp.containsKey(fv) && sp[fv] == sv) ||
-                (vs != null && sv == vs.first && fv == vs.second))))
+                (vs != null && sv == vs.first && fv == nth(1L, vs)))))
 }
 
 // Edge args equal across arms; a slow `(i 0)` may feed a `pwf_` writable-flag param (a conservative flag).
@@ -6645,17 +6660,18 @@ private fun xaAirR2u64TmEq(fo: Any?, so: Any?, fc: Any?, sc: Any?, sp: Any?, vs:
 }
 
 // True when guard arms `fb` (fast compare `fc` / store of `stv`) and `sb` (runtime slow path) reach the same
-// continuation once the compare/store is exact, so the guard may fold to `jump fb` (path-specialized arms, e.g. a
-// GVN-folded `fixnump`, keep the guard).
-private fun xaAirR2u64ArmsEqP(blocks: List<Any?>, blkidx: Any?, fb: Long, sb: Long, fc: Any?, stv: Any?, hcM: Any?): Any? {
+// continuation once the compare/store is exact, so the guard may fold to `jump fb` (path-specialized arms keep guard).
+private fun xaAirR2u64ArmsEqP(blocks: List<Any?>, blkidx: Any?, fb: Long, sb: Long, fc: Any?, stv: Any?, defM: Any?, vbM: Any?, hcM: Any?): Any? {
     val fbk = blocks[fb.toInt()]
     val sbk = blocks[sb.toInt()]
     val fiv = xaAirBlkInsts(fbk)
     val siv = xaAirBlkInsts(sbk)
     val sc = xaAirR2u64SlowBool(siv, 0L, siv.size, null, null)
     val vs = if (stv == null) null else xaAirR2u64VsetCall(siv, 0L, siv.size)
-    val fs = xaAirR2u64ArmSels(fiv, 0L, fiv.size, fc, stv, hcM, null)
-    val ss = xaAirR2u64ArmSels(siv, 0L, siv.size, sc, null, hcM, null)
+    val fm = if (stv == null) 0L else 2L
+    val sm = if (stv == null) 1L else 3L
+    val fs = xaAirR2u64ArmSels(fiv, 0L, fiv.size, fc, stv, fm, null, hcM, null)
+    val ss = xaAirR2u64ArmSels(siv, 0L, siv.size, sc, null, sm, null, hcM, null)
     val ft = xaAirBlkTerm(fbk)
     val st = xaAirBlkTerm(sbk)
     val sp = if (fs == "bad" || ss == "bad") null else xaAirR2u64PairSels(fs, ss, emptyMap())
@@ -6664,12 +6680,14 @@ private fun xaAirR2u64ArmsEqP(blocks: List<Any?>, blkidx: Any?, fb: Long, sb: Lo
         st != null &&
         xaAirTermOp(ft).toString() == xaAirTermOp(st).toString() &&
         (fc == null || sc != null) &&
-        (stv == null || vs != null) &&
+        (stv == null ||
+            (vs != null &&
+                (xaAirR2u64StoreMatchP(fiv, 0L, fiv.size, stv, nth(1L, vs), nth(2L, vs), defM, vbM, hcM)) != null)) &&
         (xaAirR2u64TmEq(xaAirTermArgs(ft), xaAirTermArgs(st), fc, sc, sp, vs, hcM, blkidx, blocks)) != null)
 }
 
 // Guard blocks whose arms are equivalent: `b -> fb name` over `m` entries (`iset` 1 = vec-set entries).
-fun xaAirR2u64Eqb(ks: Any?, m: Any?, iset: Long, blocks: List<Any?>, blkidx: Any?, hcM: Any?, acc: Any?): Any? {
+fun xaAirR2u64Eqb(ks: Any?, m: Any?, iset: Long, blocks: List<Any?>, blkidx: Any?, defM: Any?, vbM: Any?, hcM: Any?, acc: Any?): Any? {
     if (ks == null) {
         return acc
     } else {
@@ -6685,6 +6703,8 @@ fun xaAirR2u64Eqb(ks: Any?, m: Any?, iset: Long, blocks: List<Any?>, blkidx: Any
             sb,
             if (iset == 1L) null else nth(6L, e),
             if (iset == 1L) nth(1L, e) else null,
+            defM,
+            vbM,
             hcM
         )
         return xaAirR2u64Eqb(
@@ -6693,6 +6713,8 @@ fun xaAirR2u64Eqb(ks: Any?, m: Any?, iset: Long, blocks: List<Any?>, blkidx: Any
             iset,
             blocks,
             blkidx,
+            defM,
+            vbM,
             hcM,
             if (ok != null) (acc + (b to xaAirBlkName(blocks[fb.toInt()]).toString())) else acc
         )

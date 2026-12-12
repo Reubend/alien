@@ -5341,7 +5341,7 @@ export function xaAirR2u64GdBad(ks: unknown, m: unknown, defM: unknown, vbM: unk
       al_bool((!(andv === null))) &&
       (al_bool((!head(tq).has(andv))) && (al_bool((orv === null)) || al_bool((!tail(tq).has(orv)))))
     );
-    const vs = ((two === 1n) ? [nth(4n, g), nth(5n, g)] : [(vbM.get(head(ks)) ?? null)]);
+    const vs = ((two === 1n) ? [nth(4n, g), nth(5n, g)] : [(vbM.get(nth(5n, g)) ?? null)]);
     return xaAirR2u64GdBad(tail(ks), m, defM, vbM, wM, tq, two, (al_truthy(ok) ? badM : xaAirR2u64GdMark(vs, wM, badM)));
   }
 }
@@ -5378,11 +5378,11 @@ function xaAirR2u64Isv(op: unknown, vn: unknown): unknown {
 }
 
 /**
- * Reversed `(dst a b)` selects of arm `iv` on condition `cv`, or 'bad when the arm holds anything but pure ops, the
- * verified store of `stv`, and generic-compare / vec-set runtime calls.
+ * Reversed `(dst a b)` selects of arm `iv` on condition `cv`, or 'bad when the arm holds unexpected ops or >1 store/call
+ * (`mode`: 0=fast cmp, 1=slow cmp, 2=fast vec-set, 3=slow vec-set).
  */
 // local
-function xaAirR2u64ArmSels(iv: readonly unknown[], i: bigint, n: bigint, cv: unknown, stv: unknown, hcM: unknown, acc: unknown): unknown {
+function xaAirR2u64ArmSels(iv: readonly unknown[], i: bigint, n: bigint, cv: unknown, stv: unknown, mode: bigint, seen: unknown, hcM: unknown, acc: unknown): unknown {
   if ((i >= n)) {
     return acc;
   } else {
@@ -5397,21 +5397,26 @@ function xaAirR2u64ArmSels(iv: readonly unknown[], i: bigint, n: bigint, cv: unk
         ? al_str(xaAirVOpArg1(head(as)))
         : ""
     );
-    if (((!(d0 === null)) &&
+    if (((mode < 2n) &&
+      (!(d0 === null)) &&
       al_equal(op, "l.select") &&
       (na === 3n) &&
       al_truthy(xaAirR2u64Isv(nth(0n, as), cv)))) {
-      return xaAirR2u64ArmSels(iv, al_wrap((i + 1n)), n, cv, stv, hcM, cons([d0, xaAirR2u64Cq(nth(1n, as), hcM), xaAirR2u64Cq(nth(2n, as), hcM)], acc));
-    } else if ((((!(d0 === null)) && al_truthy(xaAirR2u64PureOpP(op))) ||
-      ((al_equal(op, "l.storex") || al_equal(op, "l.store")) &&
-        (na > 0n) &&
-        al_truthy(xaAirR2u64Isv(nth(al_wrap((na - 1n)), as), stv))) ||
-      ((!(d0 === null)) &&
-        al_equal(op, "call.rt") &&
-        ((!(xaAirR2u64GenCmpOp(rn) === null)) ||
-          al_equal(rn, "rt_fbip_i64_vec_set") ||
-          al_equal(rn, "rt_b_i64_vec_set"))))) {
-      return xaAirR2u64ArmSels(iv, al_wrap((i + 1n)), n, cv, stv, hcM, acc);
+      return xaAirR2u64ArmSels(iv, al_wrap((i + 1n)), n, cv, stv, mode, seen, hcM, cons([d0, xaAirR2u64Cq(nth(1n, as), hcM), xaAirR2u64Cq(nth(2n, as), hcM)], acc));
+    } else if (((!(d0 === null)) && al_truthy(xaAirR2u64PureOpP(op)))) {
+      return xaAirR2u64ArmSels(iv, al_wrap((i + 1n)), n, cv, stv, mode, seen, hcM, acc);
+    } else if (((mode === 2n) &&
+      (!al_truthy(seen)) &&
+      (al_equal(op, "l.storex") || al_equal(op, "l.store")) &&
+      (na > 0n) &&
+      al_truthy(xaAirR2u64Isv(nth(al_wrap((na - 1n)), as), stv)))) {
+      return xaAirR2u64ArmSels(iv, al_wrap((i + 1n)), n, cv, stv, mode, true, hcM, acc);
+    } else if (((!al_truthy(seen)) &&
+      (!(d0 === null)) &&
+      al_equal(op, "call.rt") &&
+      (((mode === 1n) && (!(xaAirR2u64GenCmpOp(rn) === null))) ||
+        ((mode === 3n) && (al_equal(rn, "rt_fbip_i64_vec_set") || al_equal(rn, "rt_b_i64_vec_set")))))) {
+      return xaAirR2u64ArmSels(iv, al_wrap((i + 1n)), n, cv, stv, mode, true, hcM, acc);
     } else {
       return sym("bad");
     }
@@ -5454,7 +5459,7 @@ function xaAirR2u64SlowBool(iv: readonly unknown[], i: bigint, n: bigint, r: unk
   }
 }
 
-/** `(res . vec)` of the first `rt_fbip_i64_vec_set` / `rt_b_i64_vec_set` call in `iv`, else nil. */
+/** `(list dst vec idx)` of the first `rt_fbip_i64_vec_set` / `rt_b_i64_vec_set` call in `iv`, else nil. */
 // local
 function xaAirR2u64VsetCall(iv: readonly unknown[], i: bigint, n: bigint): unknown {
   if ((i >= n)) {
@@ -5469,11 +5474,12 @@ function xaAirR2u64VsetCall(iv: readonly unknown[], i: bigint, n: bigint): unkno
       (xaListLen(as) === 4n) &&
       al_eq(xaAirVOpTag(head(as)), sym("imm-sym")) &&
       al_eq(xaAirVOpTag(nth(1n, as)), sym("var")) &&
+      al_eq(xaAirVOpTag(nth(2n, as)), sym("var")) &&
       al_truthy((() => {
         const rn = al_str(xaAirVOpArg1(head(as)));
         return (al_equal(rn, "rt_fbip_i64_vec_set") || al_equal(rn, "rt_b_i64_vec_set"));
       })()))) {
-      return cons(xaAirVDstName(head(ds)), xaAirVOpArg1(nth(1n, as)));
+      return [xaAirVDstName(head(ds)), xaAirVOpArg1(nth(1n, as)), xaAirVOpArg1(nth(2n, as))];
     } else {
       return xaAirR2u64VsetCall(iv, al_wrap((i + 1n)), n);
     }
@@ -5510,7 +5516,7 @@ function xaAirR2u64OpEq(f: unknown, s: unknown, fc: unknown, sc: unknown, sp: un
           (al_bool((!(fc === null))) && (al_equal(fv, fc) && al_equal(sv, sc))) ||
           (
             (al_bool(sp.has(fv)) && al_equal((sp.get(fv) ?? null), sv)) ||
-            (al_bool((!(vs === null))) && (al_equal(sv, head(vs)) && al_equal(fv, tail(vs))))
+            (al_bool((!(vs === null))) && (al_equal(sv, head(vs)) && al_equal(fv, nth(1n, vs))))
           )
         )
       )
@@ -5573,19 +5579,20 @@ function xaAirR2u64TmEq(fo: unknown, so: unknown, fc: unknown, sc: unknown, sp: 
 
 /**
  * True when guard arms `fb` (fast compare `fc` / store of `stv`) and `sb` (runtime slow path) reach the same
- * continuation once the compare/store is exact, so the guard may fold to `jump fb` (path-specialized arms, e.g. a
- * GVN-folded `fixnump`, keep the guard).
+ * continuation once the compare/store is exact, so the guard may fold to `jump fb` (path-specialized arms keep guard).
  */
 // local
-function xaAirR2u64ArmsEqP(blocks: readonly unknown[], blkidx: unknown, fb: bigint, sb: bigint, fc: unknown, stv: unknown, hcM: unknown): unknown {
+function xaAirR2u64ArmsEqP(blocks: readonly unknown[], blkidx: unknown, fb: bigint, sb: bigint, fc: unknown, stv: unknown, defM: unknown, vbM: unknown, hcM: unknown): unknown {
   const fbk = al_vec_ref(blocks, fb);
   const sbk = al_vec_ref(blocks, sb);
   const fiv = xaAirBlkInsts(fbk);
   const siv = xaAirBlkInsts(sbk);
   const sc = xaAirR2u64SlowBool(siv, 0n, al_len(siv), null, null);
   const vs = ((stv === null) ? null : xaAirR2u64VsetCall(siv, 0n, al_len(siv)));
-  const fs = xaAirR2u64ArmSels(fiv, 0n, al_len(fiv), fc, stv, hcM, null);
-  const ss = xaAirR2u64ArmSels(siv, 0n, al_len(siv), sc, null, hcM, null);
+  const fm = ((stv === null) ? 0n : 2n);
+  const sm = ((stv === null) ? 1n : 3n);
+  const fs = xaAirR2u64ArmSels(fiv, 0n, al_len(fiv), fc, stv, fm, null, hcM, null);
+  const ss = xaAirR2u64ArmSels(siv, 0n, al_len(siv), sc, null, sm, null, hcM, null);
   const ft = xaAirBlkTerm(fbk);
   const st = xaAirBlkTerm(sbk);
   const sp = (
@@ -5604,7 +5611,15 @@ function xaAirR2u64ArmsEqP(blocks: readonly unknown[], blkidx: unknown, fb: bigi
                   ? (
                     ((fc === null) || (!(sc === null)))
                       ? (
-                        ((stv === null) || (!(vs === null)))
+                        al_truthy((
+                          (stv === null)
+                            ? true
+                            : (
+                              (!(vs === null))
+                                ? xaAirR2u64StoreMatchP(fiv, 0n, al_len(fiv), stv, nth(1n, vs), nth(2n, vs), defM, vbM, hcM)
+                                : null
+                            )
+                        ))
                           ? xaAirR2u64TmEq(xaAirTermArgs(ft), xaAirTermArgs(st), fc, sc, sp, vs, hcM, blkidx, blocks)
                           : null
                       )
@@ -5621,7 +5636,7 @@ function xaAirR2u64ArmsEqP(blocks: readonly unknown[], blkidx: unknown, fb: bigi
 }
 
 /** Guard blocks whose arms are equivalent: `b -> fb name` over `m` entries (`iset` 1 = vec-set entries). */
-export function xaAirR2u64Eqb(ks: unknown, m: unknown, iset: bigint, blocks: readonly unknown[], blkidx: unknown, hcM: unknown, acc: unknown): unknown {
+export function xaAirR2u64Eqb(ks: unknown, m: unknown, iset: bigint, blocks: readonly unknown[], blkidx: unknown, defM: unknown, vbM: unknown, hcM: unknown, acc: unknown): unknown {
   if ((ks === null)) {
     return acc;
   } else {
@@ -5630,8 +5645,8 @@ export function xaAirR2u64Eqb(ks: unknown, m: unknown, iset: bigint, blocks: rea
     const b = nth(bo, e);
     const fb = nth(al_wrap((bo + 1n)), e);
     const sb = nth(al_wrap((bo + 2n)), e);
-    const ok = xaAirR2u64ArmsEqP(blocks, blkidx, fb, sb, ((iset === 1n) ? null : nth(6n, e)), ((iset === 1n) ? nth(1n, e) : null), hcM);
-    return xaAirR2u64Eqb(tail(ks), m, iset, blocks, blkidx, hcM, (al_truthy(ok) ? mapPut(acc, b, al_str(xaAirBlkName(al_vec_ref(blocks, fb)))) : acc));
+    const ok = xaAirR2u64ArmsEqP(blocks, blkidx, fb, sb, ((iset === 1n) ? null : nth(6n, e)), ((iset === 1n) ? nth(1n, e) : null), defM, vbM, hcM);
+    return xaAirR2u64Eqb(tail(ks), m, iset, blocks, blkidx, defM, vbM, hcM, (al_truthy(ok) ? mapPut(acc, b, al_str(xaAirBlkName(al_vec_ref(blocks, fb)))) : acc));
   }
 }
 
