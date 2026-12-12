@@ -753,14 +753,18 @@
          (rf1 (cond ((eq d0 'true) 'bot) ((null e2) rf) (t (xa-be-leaf-iv-env-merge rf e2)))))
     (list (cond ((eq rt1 'bot) (if (eq rf1 'bot) d0 'false)) ((eq rf1 'bot) 'true) (t d0)) rt1 rf1)))
 
-;; Refinement map `key -> AV` for the variable operands of a refined compare pair (or 'bot).
+;; Refinement map `key -> AV` for the variable operands of a refined compare pair (or 'bot when same-key meet is empty).
 (def xa-be-leaf-iv-rf-map (cfg as pr)
   (cond
     ((eq pr 'bot) 'bot)
     ((null pr) (map))
     (t (let* ((m1 (if (eq (car (car as)) 'var) (put (map) (xa-be-leaf-iv-ckey cfg (nth 1 (car as))) (car pr)) (map)))
               (o2 (nth 1 as)))
-         (if (eq (car o2) 'var) (xa-be-leaf-iv-env-add m1 (xa-be-leaf-iv-ckey cfg (nth 1 o2)) (cdr pr)) m1)))))
+         (if (eq (car o2) 'var)
+           (let* ((k2 (xa-be-leaf-iv-ckey cfg (nth 1 o2)))
+                  (m2 (xa-be-leaf-iv-env-add m1 k2 (cdr pr))))
+             (if (eq (get m2 k2) 'bot) 'bot m2))
+           m1)))))
 
 ;; Refinement map of edge (p, slot), or 'bot when p is unreached or the edge is proven never taken.
 (def xa-be-leaf-iv-edge-rf (st p slot)
