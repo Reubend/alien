@@ -809,8 +809,11 @@
                (sy1 (fxshr syp 28))
                (fsy0 (f64 sy0))
                (fsy1 (f64 sy1))
-               (dx-dy (f64/ (f64- bx0p ax0) (f64- by0p ay0))))
-          (if (and (f64= (f64- dx-dy dx-dy) 0.0)
+               (dy (f64- by0p ay0))
+               (dx-dy (f64/ (f64- bx0p ax0) dy)))
+          (if (and (f64= (f64- dy dy) 0.0) (f64= (f64- dx-dy dx-dy) 0.0)
+                   (f64> ay0 -1.0e12) (f64< ay0 1.0e12)
+                   (f64> by0p -1.0e12) (f64< by0p 1.0e12)
                    (f64> dx-dy -1.0e12) (f64< dx-dy 1.0e12)
                    (f64> ax0 -1.0e12) (f64< ax0 1.0e12)
                    (f64> bx0p -1.0e12) (f64< bx0p 1.0e12))
@@ -1596,26 +1599,51 @@
                     (t px))))
             (sweep-row-rad-cp! px delta (fx+ di 1) dend (fx+ pi 1) cpl lut acc1 (f64+ dx 1.0) dy2 r r2))))))
 
+  ;; Overflow-safe scale-invariant radial gradient solver for extreme finite focal/radius magnitudes.
+  (def- radial-t-scaled ((dx f64) (dy f64) (dfx f64) (dfy f64) (r f64)) -> f64
+    (let* ((s0 (m/f64-max (m/f64-max (m/f64-abs dx) (m/f64-abs dy)) (m/f64-max (m/f64-abs dfx) (m/f64-abs dfy))))
+           (sc (m/f64-max s0 r)))
+      (if (or (not (m/f64-finite? sc)) (not (f64> sc 0.0)))
+        1.0
+        (let* ((ux (f64/ dx sc)) (uy (f64/ dy sc)) (ufx (f64/ dfx sc)) (ufy (f64/ dfy sc)) (ur (f64/ r sc))
+               (a (f64+ (f64* ux ux) (f64* uy uy)))
+               (b (f64+ (f64* ux ufx) (f64* uy ufy)))
+               (c (f64- (f64+ (f64* ufx ufx) (f64* ufy ufy)) (f64* ur ur))))
+          (if (f64< a 1.0e-30)
+            0.0
+            (let ((disc (f64- (f64* b b) (f64* a c))))
+              (if (f64< disc 0.0)
+                1.0
+                (let ((s (f64/ (f64+ (f64- 0.0 b) (f64sqrt disc)) a)))
+                  (if (f64> s 1.0e-12) (f64/ 1.0 s) 1.0)))))))))
+
   ;; Evaluates SVG radial gradient parameter t at pixel center (px, py) with general focal point (fx, fy).
   (def- radial-t ((px f64) (py f64) (cx f64) (cy f64) (r f64) (fx f64) (fy f64) (centered bool)) -> f64
     (cond
-      ((not (f64> r 1.0e-12)) 1.0)
+      ((or (not (m/f64-finite? r)) (not (f64> r 1.0e-12))) 1.0)
       (centered
-       (let ((dx (f64- px cx)) (dy (f64- py cy)))
-         (f64/ (f64sqrt (f64+ (f64* dx dx) (f64* dy dy))) r)))
+       (let* ((dx (f64- px cx)) (dy (f64- py cy))
+              (d2 (f64+ (f64* dx dx) (f64* dy dy))))
+         (if (m/f64-finite? d2)
+           (f64/ (f64sqrt d2) r)
+           (f64/ (m/f64-hypot dx dy) r))))
       (t
        (let* ((dx (f64- px fx)) (dy (f64- py fy))
               (dfx (f64- fx cx)) (dfy (f64- fy cy))
               (a (f64+ (f64* dx dx) (f64* dy dy)))
               (b (f64+ (f64* dx dfx) (f64* dy dfy)))
               (c (f64- (f64+ (f64* dfx dfx) (f64* dfy dfy)) (f64* r r))))
-         (if (f64< a 1.0e-18)
-           0.0
-           (let ((disc (f64- (f64* b b) (f64* a c))))
-             (if (f64< disc 0.0)
-               1.0
-               (let ((s (f64/ (f64+ (f64- 0.0 b) (f64sqrt disc)) a)))
-                 (if (f64> s 1.0e-12) (f64/ 1.0 s) 1.0)))))))))
+         (cond
+           ((not (and (m/f64-finite? a) (m/f64-finite? b) (m/f64-finite? c)))
+            (radial-t-scaled dx dy dfx dfy r))
+           ((f64< a 1.0e-18) 0.0)
+           (t
+            (let ((disc (f64- (f64* b b) (f64* a c))))
+              (cond
+                ((not (m/f64-finite? disc)) (radial-t-scaled dx dy dfx dfy r))
+                ((f64< disc 0.0) 1.0)
+                (t (let ((s (f64/ (f64+ (f64- 0.0 b) (f64sqrt disc)) a)))
+                     (if (f64> s 1.0e-12) (f64/ 1.0 s) 1.0)))))))))))
 
   ;; General scanline sweep for radial gradients with focal point, spread modes, or even-odd winding.
   (def- sweep-row-radial! ((px !i32-vec) (delta &f64-vec) (di i64) (pi i64) (rem i64)
@@ -1756,14 +1784,18 @@
                               (ops (list FillOp))) -> !i32-vec
     (if (fx< (i64-vec-len lut) 256)
       (fill-ops-loop! ops px delta w h)
-      (let* ((dfx (f64- fx cx)) (dfy (f64- fy cy))
-             (d2 (f64+ (f64* dfx dfx) (f64* dfy dfy)))
-             (centered (f64< d2 1.0e-12))
+      (let* ((dfx0 (f64- fx cx)) (dfy0 (f64- fy cy))
+             (halved (or (not (m/f64-finite? dfx0)) (not (m/f64-finite? dfy0))))
+             (dfx (if halved (f64- (f64* fx 0.5) (f64* cx 0.5)) dfx0))
+             (dfy (if halved (f64- (f64* fy 0.5) (f64* cy 0.5)) dfy0))
+             (dist (m/f64-hypot dfx dfy))
+             (centered (and (not halved) (m/f64-finite? dfx) (m/f64-finite? dfy) (f64< dist 1.0e-6)))
              (r2 (if (f64> r 1.0e-150) (f64* r r) (f64/ 1.0 0.0)))
-             (sc (if (and (not centered) (f64> r 1.0e-12) (not (f64< d2 (f64* 0.998 r2))))
-                   (f64/ (f64* 0.998 r) (f64sqrt d2)) 1.0))
-             (fx1 (f64+ cx (f64* dfx sc)))
-             (fy1 (f64+ cy (f64* dfy sc))))
+             (r998 (f64* 0.998 r))
+             (need-clamp (and (not centered) (m/f64-finite? r) (f64> r 1.0e-12) (f64> dist 0.0)
+                              (or halved (not (f64< dist r998)))))
+             (fx1 (if need-clamp (f64+ cx (f64* (f64/ dfx dist) r998)) fx))
+             (fy1 (if need-clamp (f64+ cy (f64* (f64/ dfy dist) r998)) fy)))
         (strips-radial! px delta edata ecnt w h bx0 bx1 bw stride by0 by1 eo need-zero
                         cx cy r r2 fx1 fy1 centered lut
                         (if (and centered (not eo) (eq spread 'pad)) (build-cp-lut lut) (i64-vec-make 0 0)) spread ops))))

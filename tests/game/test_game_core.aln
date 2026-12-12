@@ -172,6 +172,23 @@
       ;; soa.aln pairwise step with 2,500 entities must stay O(1) stack on Wasm32 --wasm-no-tail-call
       ((not (fx= (at (gsoa/soa-collide-step! (f64-vec-make 2500 10.0) (f64-vec-make 2500 10.0)
                                              (f64-vec-make 2500 0.0) (f64-vec-make 2500 0.0) 0.016 9.8 5.0 2500) 4) 0)) 632)
+      ;; soa.aln negative/NaN radius and dt/grav must fail closed without fake collisions or NaN poisoning
+      ((not (fx= (at (gsoa/soa-chase-hits! (f64-vec-make 2 1.0) (f64-vec-make 2 1.0) 0.0 0.0 -10.0 2) 2) 0)) 639)
+      ((not (fx= (at (gsoa/soa-chase-hits! (f64-vec-make 2 1.0) (f64-vec-make 2 1.0) 0.0 0.0 nan 2) 2) 0)) 640)
+      ((let* (((cx !f64-vec) (f64-vec-set (f64-vec-set (f64-vec-make 2 0.0) 0 100.0) 1 105.0))
+              ((cy !f64-vec) (f64-vec-make 2 100.0))
+              ((vx !f64-vec) (f64-vec-make 2 0.0))
+              ((vy !f64-vec) (f64-vec-make 2 0.0))
+              (cr (gsoa/soa-collide-step! cx cy vx vy 0.016 0.0 -10.0 2)))
+         (or (not (fx= (at cr 4) 0))
+             (not (f64= (f64-vec-ref (at cr 0) 0) 100.0))
+             (not (f64= (f64-vec-ref (at cr 0) 1) 105.0)))) 641)
+      ((let* (((cx !f64-vec) (f64-vec-make 2 100.0))
+              ((cy !f64-vec) (f64-vec-make 2 100.0))
+              ((vx !f64-vec) (f64-vec-make 2 1.0))
+              ((vy !f64-vec) (f64-vec-make 2 1.0))
+              (cr (gsoa/soa-collide-step! cx cy vx vy nan 9.8 5.0 2)))
+         (not (f64= (f64-vec-ref (at cr 0) 0) 100.0))) 642)
       (t 0))))
 
 (def main () -> i64

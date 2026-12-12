@@ -674,7 +674,36 @@
       (no-raise! "nested scale(1e200) CTM overflow preserves finite rendering"
         (lambda () -> bool
           (let ((ov "<svg width=\"16\" height=\"16\"><g transform=\"scale(1e200)\"><g transform=\"scale(1e200)\"><rect x=\"1\" y=\"1\" width=\"10\" height=\"10\" fill=\"red\"/></g></g></svg>"))
-            (match (svg/svg-render ov) ((res/Ok c) (fx= (r/canvas-width c) 16)) ((res/Err _) nil))))))))
+            (match (svg/svg-render ov) ((res/Ok c) (fx= (r/canvas-width c) 16)) ((res/Err _) nil)))))
+      (no-raise! "accum-one-edge! dy=+Inf routes to overflow-safe walker"
+        (lambda () -> bool
+          (match (r/canvas-new 100 10)
+            ((res/Err _) nil)
+            ((res/Ok cv0)
+             (let ((p (r/path-close (r/path-line-to (r/path-line-to (r/path-move-to (r/path-empty) 0.0 -1.0e308) 100.0 1.0e308) 100.0 -1.0e308))))
+               (match (r/canvas-fill-path cv0 p 'nonzero (r/paint-solid (r/rgba 255 0 0 255)))
+                 ((res/Err _) nil)
+                 ((res/Ok cv1)
+                  (and (fx= (r/color-a (r/canvas-pixel-at cv1 10 5)) 0)
+                       (fx= (r/color-a (r/canvas-pixel-at cv1 75 5)) 255)))))))))
+      (no-raise! "radial gradient extreme radius/focal avoids Inf/Inf NaN and focal snap"
+        (lambda () -> bool
+          (match (r/canvas-new 20 20)
+            ((res/Err _) nil)
+            ((res/Ok cv0)
+             (let* ((rect (r/path-rect (r/path-empty) 0.0 0.0 20.0 20.0))
+                    (stops (list (r/grad-stop 0.0 (r/rgba 255 0 0 255)) (r/grad-stop 1.0 (r/rgba 0 0 255 255))))
+                    (pt1 (r/paint-radial 0.0 0.0 1.0e200 1.0e200 0.0 stops 'pad))
+                    (pt2 (r/paint-radial 10.0 10.0 10.0 1.0e200 10.0 stops 'pad)))
+               (and (match (r/canvas-fill-path cv0 rect 'nonzero pt1)
+                      ((res/Err _) nil)
+                      ((res/Ok c1)
+                       (let ((px (r/canvas-pixel-at c1 5 5)))
+                         (and (fx> (r/color-r px) 100) (fx< (r/color-r px) 160) (fx> (r/color-b px) 100)))))
+                    (match (r/canvas-fill-path cv0 rect 'nonzero pt2)
+                      ((res/Err _) nil)
+                      ((res/Ok c2)
+                       (fx> (r/color-r (r/canvas-pixel-at c2 19 10)) (r/color-r (r/canvas-pixel-at c2 10 10))))))))))))))
 
 ;; Default test entry point: crafted hostile cases + adversarial review regressions + 4,000 mutants.
 (def main () -> str (!io !try)
