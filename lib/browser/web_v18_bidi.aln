@@ -168,23 +168,27 @@
     (make-bidistack (bidistack-entries st) (len (bidistack-entries st)) 0 0))
 
   (def v18-bidi-push-embed ((st BidiStack) (rtl bool) (is-override bool)) -> BidiStack
-    (let* ((es (bidistack-entries st))
-           (top (car es))
-           (nxt (if rtl (next-odd (bidientry-level top)) (next-even (bidientry-level top)))))
-      (if (or (fx> (bidistack-iov st) 0) (fx> (bidistack-eov st) 0) (fx> nxt (BIDI-MAX-DEPTH)))
-        (make-bidistack es (bidistack-scope-floor st)
-          (if (fx= (bidistack-iov st) 0) (fx+ (bidistack-eov st) 1) (bidistack-eov st))
-          (bidistack-iov st))
-        (make-bidistack (cons (make-bidientry nxt (if is-override 1 0) (if is-override (if rtl 2 1) 0)) es)
-          (bidistack-scope-floor st) 0 0))))
+    (let ((es (bidistack-entries st)))
+      (if (null es)
+        st
+        (let* ((top (car es))
+               (nxt (if rtl (next-odd (bidientry-level top)) (next-even (bidientry-level top)))))
+          (if (or (fx> (bidistack-iov st) 0) (fx> (bidistack-eov st) 0) (fx> nxt (BIDI-MAX-DEPTH)))
+            (make-bidistack es (bidistack-scope-floor st)
+              (if (fx= (bidistack-iov st) 0) (fx+ (bidistack-eov st) 1) (bidistack-eov st))
+              (bidistack-iov st))
+            (make-bidistack (cons (make-bidientry nxt (if is-override 1 0) (if is-override (if rtl 2 1) 0)) es)
+              (bidistack-scope-floor st) 0 0))))))
 
   (def v18-bidi-push-isolate ((st BidiStack) (rtl bool)) -> BidiStack
-    (let* ((es (bidistack-entries st))
-           (top (car es))
-           (nxt (if rtl (next-odd (bidientry-level top)) (next-even (bidientry-level top)))))
-      (if (or (fx> (bidistack-iov st) 0) (fx> (bidistack-eov st) 0) (fx> nxt (BIDI-MAX-DEPTH)))
-        (make-bidistack es (bidistack-scope-floor st) (bidistack-eov st) (fx+ (bidistack-iov st) 1))
-        (make-bidistack (cons (make-bidientry nxt 2 0) es) (bidistack-scope-floor st) 0 0))))
+    (let ((es (bidistack-entries st)))
+      (if (null es)
+        st
+        (let* ((top (car es))
+               (nxt (if rtl (next-odd (bidientry-level top)) (next-even (bidientry-level top)))))
+          (if (or (fx> (bidistack-iov st) 0) (fx> (bidistack-eov st) 0) (fx> nxt (BIDI-MAX-DEPTH)))
+            (make-bidistack es (bidistack-scope-floor st) (bidistack-eov st) (fx+ (bidistack-iov st) 1))
+            (make-bidistack (cons (make-bidientry nxt 2 0) es) (bidistack-scope-floor st) 0 0))))))
 
   ;; PDF only pops non-isolate entries strictly above `scope_floor`; never leaks past `scope_floor` or an isolate.
   (def v18-bidi-pop-pdf ((st BidiStack)) -> BidiStack
@@ -319,10 +323,14 @@
     (let ((cps (decode-cps-go s 0 (len s) 0 nil)))
       (resolve-go cps 0 (len cps) (v18-bidi-stack-new base-rtl) nil)))
 
+  ;; Clamp caller-supplied bidi level to [0, 127] so L2 passes stay strictly O(127 * runs) bounded.
+  (def- clamp-lv ((lv i64)) -> i64
+    (cond ((fx< lv 0) 0) ((fx> lv 127) 127) (t lv)))
+
   (def- group-runs-go ((lvs (vec i64)) (i i64) (n i64) (st i64) (lv i64) (acc (list BidiRun))) -> (list BidiRun)
     (if (fx>= i n)
       (reverse (cons (make-bidirun st n lv) acc))
-      (let ((cur (at lvs i)))
+      (let ((cur (clamp-lv (at lvs i))))
         (if (fx= cur lv)
           (group-runs-go lvs (fx+ i 1) n st lv acc)
           (group-runs-go lvs (fx+ i 1) n i cur (cons (make-bidirun st i lv) acc))))))
@@ -354,7 +362,7 @@
     (let ((n (len lvs)))
       (if (fx= n 0)
         nil
-        (let* ((runs (group-runs-go lvs 1 n 0 (at lvs 0) nil))
+        (let* ((runs (group-runs-go lvs 1 n 0 (clamp-lv (at lvs 0)) nil))
                (mx (runs-max-lv runs 0))
                (mo (runs-min-odd runs 128)))
           (if (or (fx= mx 0) (fx> mo mx)) runs (l2-pass-go runs mx mo))))))

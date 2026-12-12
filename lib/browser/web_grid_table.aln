@@ -459,13 +459,19 @@
     (if (null cs) (reverse acc)
       (non-summary-kids (cdr cs) (if (equal (lh/legacynode-tag (car cs)) "summary") acc (cons (car cs) acc)))))
 
-  ;; Preferred flex widths plus their proportional share of free space.
+  ;; Preferred flex widths plus their proportional share of free space (safe on non-positive sg0 or short gs).
   (def flex-grow-go ((ps (list i64)) (gs (list i64)) (free i64) (sg0 i64) (acc (list i64))) -> (list i64)
-    (if (null ps) (reverse acc) (flex-grow-go (cdr ps) (cdr gs) free sg0 (cons (fx+ (car ps) (fx/ (fx* free (car gs)) sg0)) acc))))
+    (cond
+      ((null ps) (reverse acc))
+      ((or (fx<= sg0 0) (null gs)) (flex-grow-go (cdr ps) gs free sg0 (cons (car ps) acc)))
+      (t (flex-grow-go (cdr ps) (cdr gs) free sg0 (cons (fx+ (car ps) (fx/ (fx* free (car gs)) sg0)) acc)))))
 
-  ;; Flex widths scaled to fit room (at least 24 px each).
+  ;; Flex widths scaled to fit room (at least 24 px each; safe on non-positive tot).
   (def flex-shrink-go ((ps (list i64)) (room i64) (tot i64) (acc (list i64))) -> (list i64)
-    (if (null ps) (reverse acc) (flex-shrink-go (cdr ps) room tot (cons (ws/imax 24 (fx/ (fx* (car ps) room) tot)) acc))))
+    (cond
+      ((null ps) (reverse acc))
+      ((fx<= tot 0) (flex-shrink-go (cdr ps) room tot (cons (ws/imax 24 (car ps)) acc)))
+      (t (flex-shrink-go (cdr ps) room tot (cons (ws/imax 24 (fx/ (fx* (car ps) room) tot)) acc)))))
 
   ;; Count longest prefix of items whose preferred widths fit in cw (at least one).
   (def flex-fit-count ((prefs (list i64)) (cw i64) (gap i64) (k i64) (w i64)) -> i64

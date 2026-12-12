@@ -279,7 +279,7 @@
              (end (fx+ off (fxshl (fx- cx1 cx0) 2)))
              ((b1 !u8-vec)
               (cond
-                ((fx= dt-dx 0)
+                ((and (fx= dt-dx 0) (fx<= bw 2560) (fx<= bh 1600))
                  (let* ((ent (at lut (clampi (fxshr t-row 16) 0 256)))
                         (sa (fxand (fxshr ent 32) 255)))
                    (p18/v18-blend-span-rgba! buf bw bh y cx0 cx1

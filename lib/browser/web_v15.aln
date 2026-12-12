@@ -105,11 +105,24 @@
 
   ;; ASCII lowercase string.
   (def- lower-s ((s str)) -> str (bytes-ascii-downcase s))
+  ;; True when s[i, n) is a strict ASCII decimal number tail (at least one digit, at most one dot).
+  (def- dec-num-go? ((s str) (i i64) (n i64) (seen-dig bool) (seen-dot bool)) -> bool
+    (if (fx>= i n)
+      seen-dig
+      (let ((b (byte s i)))
+        (cond
+          ((and (fx>= b 48) (fx<= b 57)) (dec-num-go? s (fx+ i 1) n t seen-dot))
+          ((and (fx= b 46) (not seen-dot)) (dec-num-go? s (fx+ i 1) n seen-dig t))
+          (t nil)))))
+
+  ;; Parse a strict CSS decimal number into thousandths, rejecting trailing garbage or bare signs/dots.
   (def- parse-milli-strict ((s str)) -> (pair bool i64)
     (let* ((t0 (css/css-trim s)) (n (len t0)))
-      (if (or (fx= n 0) (fx> n 24)) (cons nil 0)
-        (let ((b0 (byte t0 0)))
-          (if (or (fx= b0 45) (fx= b0 43) (fx= b0 46) (and (fx>= b0 48) (fx<= b0 57)))
+      (if (or (fx= n 0) (fx> n 24))
+        (cons nil 0)
+        (let* ((b0 (byte t0 0))
+               (i0 (if (or (fx= b0 45) (fx= b0 43)) 1 0)))
+          (if (dec-num-go? t0 i0 n nil nil)
             (cons t (css/css-milli t0))
             (cons nil 0))))))
 
@@ -842,8 +855,10 @@
           (use-fx?
            (grad-rows! buf bw x0 y0 x1 y1 x y (imax 1 w) (imax 1 h) g op))
           (t
-           (let ((c0 (cssgradstop-rgba (at (cssgradient-stops g) 0))))
-             (blend-rect! buf bw x0 y0 x1 y1 c0 op)))))))
+           (let ((st (cssgradient-stops g)))
+             (if (fx<= (len st) 0)
+               buf
+               (blend-rect! buf bw x0 y0 x1 y1 (cssgradstop-rgba (at st 0)) op))))))))
 
   ;; Paint clipped CSS gradient (when `use-fx?` is true) or stop-0 solid fallback into RGBA buf (caller charges budgets).
   (def v15-paint-gradient! ((buf !u8-vec) (bw i64) (bh i64) (x i64) (y i64) (w i64) (h i64)
@@ -898,45 +913,48 @@
                             (sh CssShadow) (eff-op i64)
                             (rx0 i64) (ry0 i64) (rx1 i64) (ry1 i64)
                             (hx0 i64) (hy0 i64) (hx1 i64) (hy1 i64)) -> !u8-vec
-    (let* ((cx0 (clampi rx0 0 bw))
-           (cy0 (clampi ry0 0 bh))
-           (cx1 (clampi rx1 cx0 bw))
-           (cy1 (clampi ry1 cy0 bh))
-           (sp (cssshadow-spread sh))
-           (ox (cssshadow-ox sh))
-           (oy (cssshadow-oy sh))
-           (sx (fx- (fx+ x ox) sp))
-           (sy (fx- (fx+ y oy) sp))
-           (sw (fx+ w (fxshl sp 1)))
-           (shh (fx+ h (fxshl sp 1)))
-           (op (clampi eff-op 0 255)))
-      (if (or (fx<= sw 0) (fx<= shh 0) (fx<= cx1 cx0) (fx<= cy1 cy0))
-        buf
-        (let* ((bl (cssshadow-blur sh))
-               (nr (if (fx= bl 0) 1 (imin 8 (imax 2 (fxshr bl 1)))))
-               (col (cssshadow-rgba sh)))
-          (if (cssshadow-inset sh)
-            (let ((x0 (clampi x cx0 cx1))
-                  (y0 (clampi y cy0 cy1))
-                  (x1 (clampi (fx+ x w) cx0 cx1))
-                  (y1 (clampi (fx+ y h) cy0 cy1)))
-              (cond
-                ((or (fx<= x1 x0) (fx<= y1 y0)) buf)
-                ((and (fx= ox 0) (fx= oy 0) (fx= bl 0) (fx= sp 0))
-                 (blend-rect! buf bw x0 y0 x1 y1 col op))
-                (t
-                 (let* ((t-w (imax 0 (fx+ (fx+ (imax 0 oy) bl) sp)))
-                        (b-w (imax 0 (fx+ (fx+ (imax 0 (fx- 0 oy)) bl) sp)))
-                        (l-w (imax 0 (fx+ (fx+ (imax 0 ox) bl) sp)))
-                        (r-w (imax 0 (fx+ (fx+ (imax 0 (fx- 0 ox)) bl) sp)))
-                        (ix0 (clampi (fx+ x l-w) x0 x1)) (iy0 (clampi (fx+ y t-w) y0 y1))
-                        (ix1 (clampi (fx- (fx+ x w) r-w) ix0 x1)) (iy1 (clampi (fx- (fx+ y h) b-w) iy0 y1))
-                        (sa (v15-div255-exact (fx* (fxand col 255) op)))
-                        (rcol (fxor (fxand col -256) sa)))
-                   (if (fx<= sa 0) buf
-                     (blend-frame-strips! buf bw x0 y0 x1 y1 ix0 iy0 ix1 iy1 rcol))))))
-            (shadow-bands-go! buf bw cx0 cy0 cx1 cy1 sx sy sw shh hx0 hy0 hx1 hy1
-              (fx- nr 1) nr bl (fxand col -256) (fxand col 255) op 255))))))
+    (if (or (fx<= bw 0) (fx> bw 4096) (fx<= bh 0) (fx> bh 4096)
+            (fx< (u8-vec-len buf) (fxshl (fx* bw bh) 2)))
+      buf
+      (let* ((cx0 (clampi rx0 0 bw))
+             (cy0 (clampi ry0 0 bh))
+             (cx1 (clampi rx1 cx0 bw))
+             (cy1 (clampi ry1 cy0 bh))
+             (sp (cssshadow-spread sh))
+             (ox (cssshadow-ox sh))
+             (oy (cssshadow-oy sh))
+             (sx (fx- (fx+ x ox) sp))
+             (sy (fx- (fx+ y oy) sp))
+             (sw (fx+ w (fxshl sp 1)))
+             (shh (fx+ h (fxshl sp 1)))
+             (op (clampi eff-op 0 255)))
+        (if (or (fx<= sw 0) (fx<= shh 0) (fx<= cx1 cx0) (fx<= cy1 cy0))
+          buf
+          (let* ((bl (cssshadow-blur sh))
+                 (nr (if (fx= bl 0) 1 (imin 8 (imax 2 (fxshr bl 1)))))
+                 (col (cssshadow-rgba sh)))
+            (if (cssshadow-inset sh)
+              (let ((x0 (clampi x cx0 cx1))
+                    (y0 (clampi y cy0 cy1))
+                    (x1 (clampi (fx+ x w) cx0 cx1))
+                    (y1 (clampi (fx+ y h) cy0 cy1)))
+                (cond
+                  ((or (fx<= x1 x0) (fx<= y1 y0)) buf)
+                  ((and (fx= ox 0) (fx= oy 0) (fx= bl 0) (fx= sp 0))
+                   (blend-rect! buf bw x0 y0 x1 y1 col op))
+                  (t
+                   (let* ((t-w (imax 0 (fx+ (fx+ (imax 0 oy) bl) sp)))
+                          (b-w (imax 0 (fx+ (fx+ (imax 0 (fx- 0 oy)) bl) sp)))
+                          (l-w (imax 0 (fx+ (fx+ (imax 0 ox) bl) sp)))
+                          (r-w (imax 0 (fx+ (fx+ (imax 0 (fx- 0 ox)) bl) sp)))
+                          (ix0 (clampi (fx+ x l-w) x0 x1)) (iy0 (clampi (fx+ y t-w) y0 y1))
+                          (ix1 (clampi (fx- (fx+ x w) r-w) ix0 x1)) (iy1 (clampi (fx- (fx+ y h) b-w) iy0 y1))
+                          (sa (v15-div255-exact (fx* (fxand col 255) op)))
+                          (rcol (fxor (fxand col -256) sa)))
+                     (if (fx<= sa 0) buf
+                       (blend-frame-strips! buf bw x0 y0 x1 y1 ix0 iy0 ix1 iy1 rcol))))))
+              (shadow-bands-go! buf bw cx0 cy0 cx1 cy1 sx sy sw shh hx0 hy0 hx1 hy1
+                (fx- nr 1) nr bl (fxand col -256) (fxand col 255) op 255)))))))
 
   (def v15-paint-shadow-clip! ((buf !u8-vec) (bw i64) (bh i64) (x i64) (y i64) (w i64) (h i64)
                                (sh CssShadow) (eff-op i64)
@@ -1034,11 +1052,14 @@
   (def v15-paint-inset-rrect! ((buf !u8-vec) (bw i64) (bh i64) (x i64) (y i64) (w i64) (h i64) (rad0 i64)
                                (shs (list CssShadow)) (eff-op i64)
                                (rx0 i64) (ry0 i64) (rx1 i64) (ry1 i64)) -> !u8-vec
-    (let* ((cx0 (clampi rx0 0 bw)) (cy0 (clampi ry0 0 bh))
-           (cx1 (clampi rx1 cx0 bw)) (cy1 (clampi ry1 cy0 bh))
-           (rad (imin (imax 0 rad0) (fxshr (imin (imax 0 w) (imax 0 h)) 1))))
-      (if (or (fx<= w 0) (fx<= h 0) (fx<= cx1 cx0) (fx<= cy1 cy0)) buf
-        (paint-inset-rrect-go! buf bw bh x y w h rad (reverse (filter-sh-mode shs t nil)) (clampi eff-op 0 255) cx0 cy0 cx1 cy1))))
+    (if (or (fx<= bw 0) (fx> bw 4096) (fx<= bh 0) (fx> bh 4096)
+            (fx<= w 0) (fx<= h 0) (fx< (u8-vec-len buf) (fxshl (fx* bw bh) 2)))
+      buf
+      (let* ((cx0 (clampi rx0 0 bw)) (cy0 (clampi ry0 0 bh))
+             (cx1 (clampi rx1 cx0 bw)) (cy1 (clampi ry1 cy0 bh))
+             (rad (imin (imax 0 rad0) (fxshr (imin w h) 1))))
+        (if (or (fx<= cx1 cx0) (fx<= cy1 cy0)) buf
+          (paint-inset-rrect-go! buf bw bh x y w h rad (reverse (filter-sh-mode shs t nil)) (clampi eff-op 0 255) cx0 cy0 cx1 cy1)))))
 
   (def- has-ins-go? ((shs (list CssShadow))) -> bool
     (cond ((null shs) nil) ((cssshadow-inset (car shs)) t) (t (has-ins-go? (cdr shs)))))

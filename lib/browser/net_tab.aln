@@ -664,7 +664,7 @@
       (if (or (fx< n (IPC-RECORD-HDR-BYTES)) (fx> n (IPC-RECORD-MAX-BYTES)))
         (res/Err "ERR_SIZE")
         (let* ((tid-hi-ovf (or (not (fx= (byte raw 7) 0)) (fx>= (byte raw 6) 16)))
-               (tgen-neg (not (fx= (fxand (byte raw 23) 128) 0)))
+               (tgen-hi-ovf (fx>= (byte raw 23) 16))
                (tid (read-u64-le raw 0))
                (seq (read-u32-le raw 8))
                (kind (byte raw 12))
@@ -673,7 +673,7 @@
                (tgen (read-u64-le raw 16)))
           (cond
             ((or tid-hi-ovf (fx< tid 1) (fx> tid (ACC-MAX-ID))) (res/Err "ERR_ARG"))
-            ((or tgen-neg (fx< tgen 0)) (res/Err "ERR_ARG"))
+            ((or tgen-hi-ovf (fx< tgen 0)) (res/Err "ERR_ARG"))
             ((or (fx< kind (REC-KIND-HEAD-PART)) (fx> kind (REC-KIND-ERR))) (res/Err "ERR_ARG"))
             ((not (fx= (fxand flags 254) 0)) (res/Err "ERR_ARG"))
             ((or (fx> plen (IPC-RECORD-MAX-PAYLOAD))
