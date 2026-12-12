@@ -800,11 +800,12 @@
          (put st r (cons 'k k)))
         (t st)))))
 
-;; Refine a register (and both inputs of a preceding `orr-r`) on a proven zero-tag (`(r & 7) == 0`) edge.
+;; Refine a register (and both inputs of a preceding `orr-r`, skipping pure stores) on a proven zero-tag (`(r & 7) == 0`) edge.
 (def- xav-a64-csp-refine-tag0-pair ((st vec) (v vec) (ps i64) (idx i64) (r i64) (gcs map)) -> vec
-  (let ((s1 (xav-a64-csp-refine-tag0 st r gcs)))
-    (if (fx> idx ps)
-      (let ((p2 (at v (fx- idx 1))))
+  (let* ((s1 (xav-a64-csp-refine-tag0 st r gcs))
+         (j0 (if (and (fx> idx (fx+ ps 1)) (member (car (at v (fx- idx 1))) '(stur-x str-x stp-off))) (fx- idx 2) (fx- idx 1))))
+    (if (fx>= j0 ps)
+      (let ((p2 (at v j0)))
         (if (and (eq (car p2) 'orr-r) (equal (xav-i1 p2) r) (fixnump (xav-i2 p2)) (fixnump (xav-i3 p2)))
           (xav-a64-csp-refine-tag0 (xav-a64-csp-refine-tag0 s1 (xav-i2 p2) gcs) (xav-i3 p2) gcs)
           s1))

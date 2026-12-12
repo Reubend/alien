@@ -1859,6 +1859,7 @@
            (ok (cond
                  ((not (vecp o)) (not (vecp cur)))
                  ((at o 2) (or (fx< (at o 0) 0) (equal o cur) (not (has closed (xa-be-a64-ev-key o pos)))))
+                 ((and (vecp cur) (at cur 2)) nil)
                  ((not (vecp hc)) (not (has closed (at o 0))))
                  ((fx= (at o 0) (at hc 0)) (fx>= (at o 1) (at hc 1)))
                  (t (not (has closed (at o 0))))))
@@ -1888,7 +1889,7 @@
 ;; that no label precedes: the prefix falls into it), or -1 (a push at the entry, or only trap-stub pushes).
 (def xa-be-a64-ev-sw-push (iv)
   (let ((p (xa-be-a64-ev-push-at iv 0 (vec-len iv))))
-    (if (and nil (fx> p 4) (not (eq (car (at iv (fx- p 1))) 'lbl)) (not (xa-be-a64-ev-stub-after-p iv (fx+ p 1) (vec-len iv)))) p -1)))
+    (if (xa-be-a64-ev-sw-join-p iv p (vec-len iv)) p -1)))
 
 ;; True when a call, trap or return comes in v[j, n) before any label or branch (the push opens a trap stub or an
 ;; out-of-line call frame, no shrink-wrapped body).
@@ -2075,7 +2076,7 @@
             (e (xa-be-a64-ev-same-run ov j n d))
             (mf (xa-be-a64-ev-owner-at ov (vec (at d 0) (at d 1) nil) 0 n))
             (ok (and (fx>= mf 0) (xa-be-a64-ev-copy-like-p iv j e (cons mf (xa-be-a64-ev-same-run ov mf n (at ov mf))))))
-            (pv (if (null acc) 'pro (car acc))))
+            (pv (cond ((null acc) 'pro) ((xa-be-a64-ev-dup-p (car acc)) (vec -1 -1 nil 0)) (t (car acc)))))
        (xa-be-a64-ev-dup-check iv ov e n (if ok (xa-be-a64-ev-push-range ov j e acc) (xa-be-a64-ev-reps (fx- e j) pv acc)))))))
 
 ;; First index of ov[j, n) owned by `o` (`equal`), or -1.
@@ -2105,7 +2106,7 @@
                 (if (fx< pp 0)
                   body
                   (xa-air-list-to-vec
-                    (xa-append-fast (xa-be-a64-ev-mono (xa-be-a64-ev-prefix-dups v f1 (xa-air-list-to-vec os1) 0 pp (xa-be-a64-ev-hot-keys v f1 re n (map)) (map) nil)
+                    (xa-append-fast (xa-be-a64-ev-mono (xa-be-a64-ev-prefix-dups v f1 (xa-air-list-to-vec os1) 0 pp (xa-be-a64-ev-hot-keys v f1 re n (map)) (xa-be-a64-ev-hot-blks body 0 (vec-len body) (map)) (map) nil)
                                       pos 'pro nil (map) nil)
                       (xa-append-fast (xa-be-a64-ev-reps (fx- re pp) (vec -1 -1 nil 0) nil)
                         (reverse (xa-be-a64-ev-push-range body 0 (vec-len body) nil))))))
@@ -2283,22 +2284,21 @@
 ;; of a position the body also holds (`ks`) is a duplicate of it when it is that position's twin (or a branch or label
 ;; continuing such a copy), else code of no AIR owner (`(vec -1 -1 nil 0)`, glue a pass made); a position only the prefix
 ;; runs keeps its owner unless it comes back after other code (`kd`: the ones met), then glue of the code before it.
-(def xa-be-a64-ev-prefix-dups (iv ov tv j e ks kd acc)
+(def xa-be-a64-ev-prefix-dups (iv ov tv j e ks bks kd acc)
   (if (fx>= j e)
     (reverse acc)
     (let* ((o (at ov j))
            (k (xa-be-a64-ev-pos-key o))
            (pv (if (pairp acc) (car acc) nil))
            (glue-p (or (eq (car (at iv j)) 'lbl) (xa-be-a64-ev-br-p (at iv j)) (member (car (at iv j)) '(mov-rr fmov-dd))))
+           (pv-ok (and glue-p (vecp pv) (not (and (xa-be-a64-ev-dup-p pv) (fx= (at pv 3) 0)))))
            (o1 (cond
                  ((and (pairp k) (has ks k))
-                  (cond
-                    ((equal (at tv j) o) (vec (at o 0) (at o 1) nil 1))
-                    ((and glue-p (xa-be-a64-ev-dup-p pv) (fx> (at pv 3) 0)) pv)
-                    (t (vec -1 -1 nil 0))))
+                  (cond ((equal (at tv j) o) (vec (at o 0) (at o 1) nil 1)) (pv-ok pv) (t (vec -1 -1 nil 0))))
+                 ((and (pairp k) (has bks (car k))) (if pv-ok pv (vec -1 -1 nil 0)))
                  ((and (vecp pv) (or (not (vecp o)) (and (pairp k) (has kd k) (not (equal o pv))))) pv)
                  (t o))))
-      (xa-be-a64-ev-prefix-dups iv ov tv (fx+ j 1) e ks (if (and (pairp k) (equal o1 o)) (put kd k t) kd) (cons o1 acc)))))
+      (xa-be-a64-ev-prefix-dups iv ov tv (fx+ j 1) e ks bks (if (and (pairp k) (equal o1 o)) (put kd k t) kd) (cons o1 acc)))))
 
 ;; End of the prologue region of the shrink-wrapped frame push at `pp` (the push, the stores and register moves after it
 ;; and the jump into the body; a label, call, conditional branch or other AIR-owned instruction of the pre-fill owners
@@ -2601,7 +2601,7 @@
               ((member (car (at v k)) '(stur-d str-d)) (cat "d" (str (nth 1 (at v k)))))
               (t (xa-be-a64-ev-anchor-reg (list 'ldur-x (nth 1 (at v k))) ""))))
          (j (if (equal r "") -1 (xa-be-a64-ev-last-def-bl v s k r))))
-    (if (fx>= j 0) j (xa-be-a64-ev-last-nonaddr v s e))))
+    (if (fx>= j 0) j (xa-be-a64-ev-last-dup-loop v s e -1))))
 
 ;; Index of the last non-nil-scrub 8-byte X or D store of v[s, e), or -1.
 (def xa-be-a64-ev-last-store (v s e)
@@ -2808,7 +2808,7 @@
                (ins (xa-be-a64-ev-air-ins afn (at o 0) (at o 1)))
                (ds (if (or (null ins) (xa-be-a64-ev-term-p afn (at o 0) (at o 1))
                            (not (null (xa-be-a64-ev-copy-src ins)))) nil (xa-air-inst-dsts ins)))
-               (ja (if (pairp ds) (xa-be-a64-ev-last-nonaddr v j e) -1))
+               (ja (if (pairp ds) (xa-be-a64-ev-last-dup-loop v j e -1) -1))
                (r (if (fx>= ja 0) (xa-be-a64-ev-anchor-reg (at v ja) "") ""))
                (k (cons (at o 0) (at o 1))))
           (xa-be-a64-ev-dup-anchors v own afn e n

@@ -2522,3 +2522,47 @@
             (xa-append-fast cquos quos)
             (xa-append-fast cdata data)))))))
 
+;; True when `iv[j, lim)` reaches `(lbl tgt)` after at least one non-label instruction (`seen`).
+(def xa-be-a64-ev-has-body-lbl-p (iv j lim tgt seen)
+  (cond
+    ((fx>= j lim) nil)
+    ((eq (car (at iv j)) 'lbl)
+     (if (equal (nth 1 (at iv j)) tgt) seen (xa-be-a64-ev-has-body-lbl-p iv (fx+ j 1) lim tgt seen)))
+    (t (xa-be-a64-ev-has-body-lbl-p iv (fx+ j 1) lim tgt t))))
+
+;; Scan straight-line shrink-wrap prologue/restore instructions from `j` to `lim` for `(b blbl) (lbl lh) ... (lbl blbl)`.
+(def xa-be-a64-ev-sw-join-scan (iv j lim n)
+  (if (fx>= j lim)
+    nil
+    (let* ((ins (at iv j))
+           (op (car ins)))
+      (cond
+        ((eq op 'b)
+         (and (fx< (fx+ j 1) n) (eq (car (at iv (fx+ j 1))) 'lbl)
+              (xa-be-a64-ev-has-body-lbl-p iv (fx+ j 2) (if (fx< (fx+ j 256) n) (fx+ j 256) n) (nth 1 ins) nil)))
+        ((or (member op '(bl blr brk ret lbl)) (xa-be-a64-ev-br-p ins)) nil)
+        (t (xa-be-a64-ev-sw-join-scan iv (fx+ j 1) lim n))))))
+
+;; True when frame push at `p` opens a `join-lbl` shrink-wrap prologue (`pfx-rw + pro + restores + (b blbl) + join-orig + (lbl blbl)`).
+(def xa-be-a64-ev-sw-join-p (iv p n)
+  (and (fx> p 4)
+       (not (xa-be-a64-ev-stub-after-p iv (fx+ p 1) n))
+       (xa-be-a64-ev-sw-join-scan iv (fx+ p 1) (if (fx< (fx+ p 100) n) (fx+ p 100) n) n)))
+
+;; Tail-recursive scan for the last non-move register write in duplicate run `v[s, hi)`, falling back to `fb`.
+(def xa-be-a64-ev-last-dup-loop (v s hi fb)
+  (let ((j (xa-be-a64-ev-last-nonaddr v s hi)))
+    (cond
+      ((fx< j 0) fb)
+      ((member (car (at v j)) '(mov-rr fmov-dd))
+       (xa-be-a64-ev-last-dup-loop v s j (if (fx< fb 0) j fb)))
+      (t j))))
+
+;; Collect the set of hot `main` block IDs present in owner vector `ov[j, n)`.
+(def xa-be-a64-ev-hot-blks (ov j n m)
+  (if (fx>= j n)
+    m
+    (let ((k (xa-be-a64-ev-pos-key (at ov j))))
+      (xa-be-a64-ev-hot-blks ov (fx+ j 1) n (if (pairp k) (put m (car k) t) m)))))
+
+

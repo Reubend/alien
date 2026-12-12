@@ -624,7 +624,7 @@
                             (let ((d (xav-a64-csp-nhr-fn-deps af nogc))) (if (null d) m (put m k d))))
                   (map) fns)))
     (vec 'csp-prep lmod fns (xav-a64-csp-nhr-fix cands) (xav-a64-csp-legacy-p rt-tbls) (xav-a64-csp-labels mir-fns (map))
-         nogc)))
+         nogc (xav-a64-gc-air-gfp-fixret lmod))))
 
 ;; Like xav-a64-csp-prep, recording whether `form` uses a historical `-v1` root under `--legacy-dump`.
 (def xav-a64-csp-prep-form (form lmod mir-fns (rt-tbls list)) -> vec
@@ -1111,7 +1111,12 @@
                                         (to (if (fixnump (car pr)) (cdr (cdr pr)) (cdr pr)))
                                         (fn (xav-a64-csp-tnames fr)))
                                    (cond
-                                     ((and (not (fixnump (car pr))) (pairp fr) (member (car fr) '(e k))) (vec (at acc 0) (put (at acc 1) fr to) (at acc 2)))
+                                     ((and (not (fixnump (car pr))) (pairp fr) (member (car fr) '(e k)))
+                                      (let* ((tm (at acc 1))
+                                             (t1 (if (and (has tm fr) (pairp to) (stringp (cdr to)))
+                                                   (xav-a64-csp-tok-add (get tm fr) (cdr to))
+                                                   to)))
+                                        (vec (at acc 0) (put tm fr t1) (at acc 2))))
                                      ((null fn) (vec (at acc 0) (at acc 1) (if (pairp to) (put (at acc 2) (cdr to) t) (at acc 2))))
                                      ((and (fixnump (car pr)) (has ph (cdr to))) (vec (at acc 0) (at acc 1) (put (at acc 2) (cdr to) t)))
                                      (t (vec (put (at acc 0) (car fn) (xav-a64-csp-sins (get-or (at acc 0) (car fn) nil) (cdr to)))
@@ -1380,21 +1385,27 @@
               (xav-a64-csp-gset st d 'tag0))
              (t (xav-a64-csp-step-mem st ins j cx)))
            (xav-a64-csp-step-mem st ins j cx))))
-      ;; a logical immediate with no rotation of a known constant: the constant result; `and-bm` or zero-based `orr-bm` with low 3+ bits clear is `tag0`
+      ;; a logical immediate with no rotation of a known constant: the constant result; `and-bm` or `tag0`-src `orr-bm`/`eor-bm` with low 3+ bits clear is `tag0`
       ((and-bm orr-bm eor-bm)
-       (let ((c (xav-a64-csp-gtok st (xav-i2 ins) nil)))
+       (let ((c (xav-a64-csp-gtok st (xav-i2 ins) nil))
+             (m8 (and (fixnump (xav-i3 ins)) (fixnump (xav-i4 ins))
+                      (fx> (xav-i3 ins) 0) (fx<= (xav-i3 ins) 61) (fx>= (xav-i4 ins) 0) (fx< (xav-i4 ins) (xav-i3 ins)))))
          (cond
-           ((and (eq op 'and-bm) (not (xav-a64-csp-frame-tok-p c)) (not (xav-a64-csp-tc-tok-p c)) (not (xav-a64-csp-ptr-src-p c (at cx 2) (at cx 6)))
-                 (fixnump (xav-i3 ins)) (fixnump (xav-i4 ins))
-                 (fx> (xav-i3 ins) 0) (fx<= (xav-i3 ins) 61) (fx< (xav-i4 ins) (xav-i3 ins)))
-            (xav-a64-csp-gset st d 'tag0))
-           ((and (eq op 'orr-bm) (equal (xav-i2 ins) 31) (fixnump (xav-i3 ins)) (fixnump (xav-i4 ins))
-                 (fx> (xav-i3 ins) 0) (fx<= (xav-i3 ins) 61) (fx>= (xav-i4 ins) 0) (fx< (xav-i4 ins) (xav-i3 ins)))
+           ((and m8 (not (xav-a64-csp-frame-tok-p c)) (not (xav-a64-csp-tc-tok-p c)) (not (xav-a64-csp-ptr-src-p c (at cx 2) (at cx 6)))
+                 (or (eq op 'and-bm) (xav-a64-csp-tag0-p c (at cx 6))))
             (xav-a64-csp-gset st d 'tag0))
            ((and (pairp c) (eq (car c) 'k) (equal (xav-i3 ins) 0) (fixnump (xav-i4 ins)) (fx>= (xav-i4 ins) 0) (fx< (xav-i4 ins) 60))
             (let ((m (fx- (fxshl 1 (fx+ (xav-i4 ins) 1)) 1)))
               (xav-a64-csp-gset st d (cons 'k (case op ((and-bm) (fxand (cdr c) m)) ((orr-bm) (fxor (fxand (cdr c) (fx- -1 m)) m)) (else (fxxor (cdr c) m)))))))
            (t (xav-a64-csp-step-mem st ins j cx)))))
+      ;; N=0 repeating logical bitmask immediates: `tag0` when low 3 bits of the decoded mask are 000 (and `rn` is `tag0` for orr/eor)
+      ((and-bm0 orr-bm0 eor-bm0)
+       (let ((c (xav-a64-csp-gtok st (xav-i2 ins) nil)))
+         (if (and (fixnump (xav-i3 ins)) (fixnump (xav-i4 ins)) (xav-a64-gc-bm0-fix-p (xav-i3 ins) (xav-i4 ins))
+                  (not (xav-a64-csp-frame-tok-p c)) (not (xav-a64-csp-tc-tok-p c)) (not (xav-a64-csp-ptr-src-p c (at cx 2) (at cx 6)))
+                  (or (eq op 'and-bm0) (xav-a64-csp-tag0-p c (at cx 6))))
+           (xav-a64-csp-gset st d 'tag0)
+           (xav-a64-csp-step-mem st ins j cx))))
       ((orr-r eor-r and-r madd msub neg-r lslv)
        (let ((s1 (xav-a64-csp-step-tag0 st ins d (at cx 2) (at cx 6))))
          (if (null s1) (xav-a64-csp-step-mem st ins j cx) s1)))
@@ -1768,5 +1779,68 @@
             (let ((lim (if (fx> (fx- idx 16) 0) (fx- idx 16) 0))
                   (rfix (xav-a64-bcs-fix-src imap (fx- idx 1) (if (fx> (fx- idx 16) 0) (fx- idx 16) 0) didx)))
               (xav-a64-bcs-find-chk imap (fx- idx 1) lim didx rfix req lm nil -1 t))))))))
+
+;; True when an `N=0` AArch64 logical bitmask immediate `(immr, imms)` clears all low 3 bits `(w & 7) == 0`.
+(def xav-a64-gc-bm0-fix-p ((immr i64) (imms i64)) -> bool
+  (if (or (fx< immr 0) (fx> immr 63) (fx< imms 0) (fx> imms 59))
+    nil
+    (let* ((es (cond ((fx< imms 32) 32) ((fx< imms 48) 16) ((fx< imms 56) 8) (t 4)))
+           (m (fx- es 1))
+           (r (fxand immr m))
+           (s (fxand imms m)))
+      (and (fx>= r 1) (fx<= r (fx- es 3)) (fx< s r)))))
+
+;; True when `(add-r rd r1 r2)` computes `v + 8*k` for verified all-fixnum quote vector `v` and bounds-checked byte offset `8*k`.
+(def xav-a64-gc-fxv-addr-p ((om xai-int-int-map) (r1 i64) (r2 i64)) -> bool
+  (and (fx>= r1 0) (fx< r1 31) (fx>= r2 0) (fx< r2 31)
+       (or (and (fx= (get-or om (fx+ 600 r1) 0) 1) (fx= (get-or om (fx+ 600 r2) 0) (fx+ 50 r1)))
+           (and (fx= (get-or om (fx+ 600 r2) 0) 1) (fx= (get-or om (fx+ 600 r1) 0) (fx+ 50 r2))))))
+
+;; Update pending verified-fixvec bounds check `om[640]` on a flag-setting instruction (`cmp-r-lsl ridx rlen 3` sets `ridx*32+rv`; others clear).
+(def xav-a64-gc-fxv-flag-om ((ins list) (om xai-int-int-map) (pfix i64)) -> xai-int-int-map
+  (let* ((om0 (if (has om 640) (del om 640) om))
+         (op (car ins)))
+    (if (and (eq op 'cmp-r-lsl) (equal (xav-i3 ins) 3) (fixnump (xav-i1 ins)) (fixnump (xav-i2 ins)))
+      (let* ((ri (xav-i1 ins)) (rl (xav-i2 ins))
+             (lv (if (and (fx>= rl 0) (fx< rl 31)) (get-or om0 (fx+ 600 rl) 0) 0)))
+        (if (and (fx>= lv 10) (fx<= lv 40) (fx>= ri 0) (fx< ri 31)
+                 (not (fx= ri (fx- lv 10))) (not (fx= (fxand pfix (xav-bit ri)) 0)))
+          (put om0 640 (fxor (fxshl ri 5) (fx- lv 10)))
+          om0))
+      om0)))
+
+;; Refine `st` on `bcond cc` (`taken-p`: branch taken vs fallthrough) using pending `om[640]` (`ridx < len(rv)*8` unsigned).
+(def xav-a64-gc-fxv-bcond ((st vec) (cc str) (taken-p bool)) -> vec
+  (let ((om (at st 15)))
+    (if (not (has om 640))
+      st
+      (let* ((p (get om 640)) (ri (fxshr p 5)) (rv (fxand p 31))
+             (om0 (del om 640))
+             (ok (if taken-p
+                   (or (equal cc "cc") (equal cc "lo") (equal cc "b"))
+                   (or (equal cc "cs") (equal cc "hs") (equal cc "ae")))))
+        (put st 15 (if (and ok (fx= (get-or om0 (fx+ 600 rv) 0) 1)) (put om0 (fx+ 600 ri) (fx+ 50 rv)) om0))))))
+
+;; Evaluate AArch64 condition code `cc` against 4-bit NZCV flags (`N=8, Z=4, C=2, V=1`): 1=true, 0=false, -1=unknown.
+(def xav-a64-nzcv-cc-eval ((cc str) (nzcv i64)) -> i64
+  (let* ((n (not (fx= (fxand nzcv 8) 0))) (z (not (fx= (fxand nzcv 4) 0)))
+         (c (not (fx= (fxand nzcv 2) 0))) (v (not (fx= (fxand nzcv 1) 0)))
+         (nv (eq n v)))
+    (cond
+      ((or (equal cc "eq") (equal cc "e")) (if z 1 0))
+      ((equal cc "ne") (if z 0 1))
+      ((or (equal cc "cs") (equal cc "hs") (equal cc "ae")) (if c 1 0))
+      ((or (equal cc "cc") (equal cc "lo") (equal cc "b")) (if c 0 1))
+      ((equal cc "mi") (if n 1 0))
+      ((equal cc "pl") (if n 0 1))
+      ((equal cc "vs") (if v 1 0))
+      ((equal cc "vc") (if v 0 1))
+      ((or (equal cc "hi") (equal cc "a")) (if (and c (not z)) 1 0))
+      ((or (equal cc "ls") (equal cc "be")) (if (or (not c) z) 1 0))
+      ((equal cc "ge") (if nv 1 0))
+      ((or (equal cc "lt") (equal cc "l")) (if nv 0 1))
+      ((or (equal cc "gt") (equal cc "g")) (if (and (not z) nv) 1 0))
+      ((equal cc "le") (if (or z (not nv)) 1 0))
+      (t -1))))
 
 ;;; ---- Machine CFG and the token fixpoint ----

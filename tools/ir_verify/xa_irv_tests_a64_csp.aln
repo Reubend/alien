@@ -73,7 +73,8 @@
 
 ;; Positive machine-only csp-v1 fixtures.
 (def- xav-a64-csp-pos-cases () -> list
-  (list
+  (append
+    (list
     (list "a64-csp-pos-trap-user" nil (xav-a64-csp-t-dump "xfn_csp3" 5 (xav-a64-csp-f-trapu "xfn_csp3")))
     (list "a64-csp-pos-trap-user-far-scrub" nil
       (xav-a64-csp-t-dump "xfn_csp3f" 5
@@ -169,7 +170,130 @@
         '((lbl "xfn_r672p3") (stp-pre 29 30 31 -2) (mov-rr 29 31) (sub-i 31 31 32)
           (movz 16 2 0) (stp-off 19 16 29 -2) (movz 16 7 0) (stur-x 16 29 -24)
           (orr-bm 16 31 61 51) (stur-x 16 29 -24) (bl "rt_b_cons")
-          (ldur-x 19 29 -16) (mov-rr 31 29) (ldp-post 29 30 31 2) (ret))))))
+          (ldur-x 19 29 -16) (mov-rr 31 29) (ldp-post 29 30 31 2) (ret)))))
+    (xav-a64-pos-r703-cases)))
+
+;; Build an AIR-bound `-v2` dump with a verified all-fixnum quote vector `xq_r703` for R703 bounds-checked load fixtures.
+(def- xav-a64-r703-fxv-dump ((fname str) (tail list)) -> list
+  (let* ((ins (append
+                (list (list 'lbl fname) '(stp-pre 29 30 31 -2) '(mov-rr 29 31) '(sub-i 31 31 32)
+                  '(movz 16 2 0) '(stp-off 19 16 29 -2) '(movz 16 7 0) '(stur-x 16 29 -24)
+                  '(adr-ldr-x 0 "xq_r703"))
+                tail
+                '((lbl ".Lskip") (ldur-x 19 29 -16) (mov-rr 31 29) (ldp-post 29 30 31 2) (ret))))
+         (ni (xav-list-len ins))
+         (ci (xav-list-len (append (list 0 0 0 0 0 0 0 0 0) tail))))
+    (list 'xa-air-a64-mir-dump-v2 "a64-r703fxv" nil
+      (list 'air-module 'm
+        (list 'data 'v_r703 'vec (vec 8 16 24))
+        (list 'func (string-to-symbol fname) '((a val) (b val)) '-> '(val) '(attrs noguard)
+          '(block entry ((a val) (b val))
+            (= (q val) (h.const (data v_r703)))
+            (= (r val) (call.rt (sym rt_b_cons) q b))
+            (ret r))))
+      (list (list fname 2 48 t ins nil
+              (list 'ev 1
+                (list 'csp-v1 2 7
+                  (list 'imap (list 'fn fname) (list 0 0 'main 8 9) (list 0 1 'main 9 ci) (list 0 2 'main ci ni))
+                  (list 'def '("a" ((main -2 0)) "x0") '("b" ((main -2 0)) "x1") '("q" ((main 8 0)) "x0") (list "r" (list (list 'main (fx- ci 1) 0)) "x0"))
+                  '(use)
+                  (list 'calls (list (fx- ci 1) '(air 0 1 main) 1)))
+                (list 'air-fn fname)
+                '(tier2-v1 (sig (params val val) (rets val) legacy)
+                  (layout (0 val gpr 0) (1 val gpr 1)) 0 0 (entry-copy 0 0) (calls))))))))
+
+;; Build an AIR-bound 2-fn `-v2` dump testing GFP `raw-mv` fixnum return propagation into A-CSP (`x23` across safepoint).
+(def- xav-a64-r703-rawmv-dump ((fname str) (nonfix-p bool)) -> list
+  (let* ((cnm (cat fname "_cal"))
+         (cins (list (list 'lbl cnm) '(cbnz 1 ".Lb1") '(movz 0 8 0) '(movz 1 16 0) '(ret)
+                 '(lbl ".Lb1") '(movz 0 8 0) (if nonfix-p '(mov-rr 1 0) '(movz 1 24 0)) '(ret)))
+         (minss (list (list 'lbl fname) '(stp-pre 29 30 31 -2) '(mov-rr 29 31) '(sub-i 31 31 48)
+                  '(movz 16 2 0) '(stp-off 19 16 29 -2) '(movz 16 7 0) '(stur-x 16 29 -24) '(stur-x 23 29 -40)
+                  '(mov-rr 19 0) (list 'bl cnm) '(stur-x 1 29 -24) '(mov-rr 23 1)
+                  '(mov-rr 0 19) '(mov-rr 1 19) '(bl "rt_b_cons") '(ldur-x 1 29 -24) '(mov-rr 0 19) '(bl "rt_b_cons")
+                  '(add-i 0 23 8)
+                  '(ldur-x 19 29 -16) '(ldur-x 23 29 -40) '(mov-rr 31 29) '(ldp-post 29 30 31 2) '(ret))))
+    (list 'xa-air-a64-mir-dump-v2 "a64-r703mv" nil
+      (list 'air-module 'm
+        (list 'func (string-to-symbol cnm) '((p val) (c b1)) '-> '(val val) '(attrs raw-mv noguard)
+          '(block entry ((p val) (c b1)) (br c b1 b0))
+          '(block b0 () (= (a val) (h.const (i 1)) (facts fix)) (= (b val) (h.const (i 2)) (facts fix)) (ret a b))
+          (if nonfix-p
+            '(block b1 () (= (a2 val) (h.const (i 1)) (facts fix)) (ret a2 p))
+            '(block b1 () (= (a2 val) (h.const (i 1)) (facts fix)) (= (b2 val) (h.const (i 3)) (facts fix)) (ret a2 b2))))
+        (list 'func (string-to-symbol fname) '((x val) (c b1)) '-> '(val) '(attrs noguard)
+          (list 'block 'entry '((x val) (c b1))
+            (list '= '((r0 val) (r1 val)) (list 'call (list 'sym (string-to-symbol cnm)) 'x 'c)
+              '(attr mv-exact t) '(attr abi ((raw-mv) (params "val" "b1") (rets "val" "val"))))
+            '(= (b1 i64) (l.val.bits r1))
+            '(= (k val) (call.rt (sym rt_b_cons) x x))
+            '(= (k2 val) (call.rt (sym rt_b_cons) x r1))
+            '(= (b2 i64) (l.add b1 (i 8)))
+            '(= (v val) (l.fix.word b2) (attr tag0 t))
+            '(ret v))))
+      (list
+        (list cnm 0 16 t cins nil
+          (list 'ev 1
+            (list 'csp-v1 0 -1
+              (append (list 'imap (list 'fn cnm) '(0 0 main 1 2) '(1 0 main 2 3) '(1 1 main 3 4) '(1 2 main 4 5) '(2 0 main 5 7))
+                (if nonfix-p '((2 1 main 7 9)) '((2 1 main 7 8) (2 2 main 8 9))))
+              (if nonfix-p
+                '(def ("p" ((main -2 0)) "x0") ("c" ((main -2 0)) "x1") ("a" ((main 2 0)) "x0") ("b" ((main 3 0)) "x1") ("a2" ((main 6 0)) "x0"))
+                '(def ("p" ((main -2 0)) "x0") ("c" ((main -2 0)) "x1") ("a" ((main 2 0)) "x0") ("b" ((main 3 0)) "x1") ("a2" ((main 6 0)) "x0") ("b2" ((main 7 0)) "x1")))
+              '(use) '(calls))
+            (list 'air-fn cnm)
+            '(tier2-v1 (sig (params val b1) (rets val val) (raw-mv)) (layout (0 val gpr 0) (1 b1 gpr 1)) 0 0 (entry-copy 0 0) (calls))))
+        (list fname 2 64 t minss nil
+          (list 'ev 1
+            (list 'csp-v1 2 7
+              (list 'imap (list 'fn fname) '(0 0 main 9 12) '(0 1 main 12 13) '(0 2 main 13 16) '(0 3 main 16 19) '(0 4 main 19 20) '(0 5 main 20 20) '(0 6 main 20 25))
+              '(def ("x" ((main -2 0)) "x19") ("c" ((main -2 0)) "x1") ("r0" ((main 10 0)) "x0") ("r1" ((main 10 1)) "x1")
+                    ("b1" ((main 12 0)) "x23") ("k" ((main 15 0)) "x0") ("k2" ((main 18 0)) "x0") ("b2" ((main 19 0)) "x0") ("v" ((main -1 0)) "=b2"))
+              '(use) '(calls (10 (air 0 0 main) 0) (15 (air 0 2 main) 1) (18 (air 0 3 main) 1)))
+            (list 'air-fn fname)
+            '(tier2-v1 (sig (params val b1) (rets val) legacy) (layout (0 val gpr 0) (1 b1 gpr 1)) 0 0 (entry-copy 0 0) (calls))))))))
+
+;; R703 positive fixtures for `N=0` bitmask `orr-bm0`/`and-bm0`, `SP`-adj preserving tag-tests, store between `orr-r`
+;; and `tst-bm`, bounds-checked quote-fixvec indexed load, and GFP `raw-mv` fixnum return across safepoint.
+(def- xav-a64-pos-r703-cases () -> list
+  (list
+    (list "a64-r703-pos-orrbm0-es32-gcslot" nil
+      (xav-a64-csp-t-dump "xfn_r703p1" 2
+        '((lbl "xfn_r703p1") (stp-pre 29 30 31 -2) (mov-rr 29 31) (sub-i 31 31 32)
+          (movz 16 2 0) (stp-off 19 16 29 -2) (movz 16 7 0) (stur-x 16 29 -24)
+          (orr-bm0 16 31 29 0) (stur-x 16 29 -24) (bl "rt_b_cons")
+          (ldur-x 19 29 -16) (mov-rr 31 29) (ldp-post 29 30 31 2) (ret))))
+    (list "a64-r703-pos-orrbm0-es4-gcslot" nil
+      (xav-a64-csp-t-dump "xfn_r703p2" 2
+        '((lbl "xfn_r703p2") (stp-pre 29 30 31 -2) (mov-rr 29 31) (sub-i 31 31 32)
+          (movz 16 2 0) (stp-off 19 16 29 -2) (movz 16 7 0) (stur-x 16 29 -24)
+          (orr-bm0 16 31 1 56) (stur-x 16 29 -24) (bl "rt_b_cons")
+          (ldur-x 19 29 -16) (mov-rr 31 29) (ldp-post 29 30 31 2) (ret))))
+    (list "a64-r703-pos-andbm0-es32-gcslot" nil
+      (xav-a64-csp-t-dump "xfn_r703p3" 2
+        '((lbl "xfn_r703p3") (stp-pre 29 30 31 -2) (mov-rr 29 31) (sub-i 31 31 32)
+          (movz 16 2 0) (stp-off 19 16 29 -2) (movz 16 7 0) (stur-x 16 29 -24)
+          (and-bm0 16 0 29 0) (stur-x 16 29 -24) (bl "rt_b_cons")
+          (ldur-x 19 29 -16) (mov-rr 31 29) (ldp-post 29 30 31 2) (ret))))
+    (list "a64-r703-pos-sp-adj-keeps-tagtest" nil
+      (xav-a64-csp-t-dump "xfn_r703p4" 2
+        '((lbl "xfn_r703p4") (stp-pre 29 30 31 -2) (mov-rr 29 31) (sub-i 31 31 32)
+          (movz 16 2 0) (stp-off 19 16 29 -2) (movz 16 7 0) (stur-x 16 29 -24)
+          (and-bm 12 0 0 2) (sub-i 31 31 16) (str-x 16 31 0) (ldr-x 16 31 0) (add-i 31 31 16)
+          (cbnz 12 ".Lskip") (add-i 19 0 8) (bl "rt_b_cons")
+          (lbl ".Lskip") (ldur-x 19 29 -16) (mov-rr 31 29) (ldp-post 29 30 31 2) (ret))))
+    (list "a64-r703-pos-orr-store-tstbm-mul" nil
+      (xav-a64-csp-t-dump "xfn_r703p5" 2
+        '((lbl "xfn_r703p5") (stp-pre 29 30 31 -2) (mov-rr 29 31) (sub-i 31 31 48)
+          (movz 16 2 0) (stp-off 19 16 29 -2) (movz 16 7 0) (stur-x 16 29 -24)
+          (orr-r 16 0 1) (stur-x 16 29 -40) (tst-bm 16 0 2) (bcond "ne" ".Lskip")
+          (mul 16 0 1) (stur-x 16 29 -24) (bl "rt_b_cons")
+          (lbl ".Lskip") (ldur-x 19 29 -16) (mov-rr 31 29) (ldp-post 29 30 31 2) (ret))))
+    (list "a64-r703-pos-fxv-bchk-ldur11" nil
+      (xav-a64-r703-fxv-dump "xfn_r703p6"
+        '((ldur-x 2 0 3) (movz 16 0 0) (cmp-r-lsl 16 2 3) (bcond "cs" ".Lskip")
+          (add-r 16 0 16) (ldur-x 0 16 11) (add-i 19 0 8) (bl "rt_b_cons"))))
+    (list "a64-r703-pos-rawmv-gfp-x23" nil (xav-a64-r703-rawmv-dump "xfn_r703p7" nil))))
 
 ;; Build an AIR-bound AArch64 MIR dump testing two-predecessor `(jump join b)` vs `(jump join (i 40))` with optional reload.
 (def- xav-a64-csp-lit-i64-dump ((fname str) (w i64) (reload-p bool)) -> list
@@ -939,6 +1063,77 @@
         '((lbl "xfn_adrcn2") (adr-lbl-add 9 "xclo_lam_1" 2) (ldur-x 16 9 4) (blr 16) (ret)))
       "unvalidated indirect call blr x16")))
 
+;; R703 hostile negative soundness pins for N=0 bitmask masks, SP-adj tag-test clobber, store-skipping clobber,
+;; quote-fixvec bounds/offset/cc/clobber attacks, and non-fixnum `raw-mv` lane across safepoint.
+(def- xav-a64-neg-r703-cases () -> list
+  (list
+    (list "a64-r703-neg-orrbm0-tag4-gcslot" nil
+      (xav-a64-r14-v1 "xfn_r703n1" 2
+        '((lbl "xfn_r703n1") (stp-pre 29 30 31 -2) (mov-rr 29 31) (sub-i 31 31 32)
+          (movz 16 2 0) (stp-off 19 16 29 -2) (movz 16 7 0) (stur-x 16 29 -24)
+          (orr-bm0 16 31 30 0) (stur-x 16 29 -24) (bl "rt_b_cons")
+          (ldur-x 19 29 -16) (mov-rr 31 29) (ldp-post 29 30 31 2) (ret)))
+      "R1 violation: raw/uninit value live in GC-root slot")
+    (list "a64-r703-neg-orrbm0-es4-s1-gcslot" nil
+      (xav-a64-r14-v1 "xfn_r703n2" 2
+        '((lbl "xfn_r703n2") (stp-pre 29 30 31 -2) (mov-rr 29 31) (sub-i 31 31 32)
+          (movz 16 2 0) (stp-off 19 16 29 -2) (movz 16 7 0) (stur-x 16 29 -24)
+          (orr-bm0 16 31 1 57) (stur-x 16 29 -24) (bl "rt_b_cons")
+          (ldur-x 19 29 -16) (mov-rr 31 29) (ldp-post 29 30 31 2) (ret)))
+      "R1 violation: raw/uninit value live in GC-root slot")
+    (list "a64-r703-neg-orrbm0-es2-gcslot" nil
+      (xav-a64-r14-v1 "xfn_r703n3" 2
+        '((lbl "xfn_r703n3") (stp-pre 29 30 31 -2) (mov-rr 29 31) (sub-i 31 31 32)
+          (movz 16 2 0) (stp-off 19 16 29 -2) (movz 16 7 0) (stur-x 16 29 -24)
+          (orr-bm0 16 31 1 60) (stur-x 16 29 -24) (bl "rt_b_cons")
+          (ldur-x 19 29 -16) (mov-rr 31 29) (ldp-post 29 30 31 2) (ret)))
+      "R1 violation: raw/uninit value live in GC-root slot")
+    (list "a64-r703-neg-orrbm0-nonfix-src" nil
+      (xav-a64-r14-v1 "xfn_r703n4" 2
+        '((lbl "xfn_r703n4") (stp-pre 29 30 31 -2) (mov-rr 29 31) (sub-i 31 31 32)
+          (movz 16 2 0) (stp-off 19 16 29 -2) (movz 16 7 0) (stur-x 16 29 -24)
+          (orr-bm0 16 0 29 0) (stur-x 16 29 -24) (bl "rt_b_cons")
+          (ldur-x 19 29 -16) (mov-rr 31 29) (ldp-post 29 30 31 2) (ret)))
+      "R1 violation: raw/uninit value live in GC-root slot")
+    (list "a64-r703-neg-sp-adj-clob-src" nil
+      (xav-a64-r14-v1 "xfn_r703n5" 2
+        '((lbl "xfn_r703n5") (stp-pre 29 30 31 -2) (mov-rr 29 31) (sub-i 31 31 32)
+          (movz 16 2 0) (stp-off 19 16 29 -2) (movz 16 7 0) (stur-x 16 29 -24)
+          (and-bm 12 0 0 2) (sub-i 31 31 16) (movz 0 5 0) (add-i 31 31 16)
+          (cbnz 12 ".Lskip") (add-i 19 0 8) (bl "rt_b_cons")
+          (lbl ".Lskip") (ldur-x 19 29 -16) (mov-rr 31 29) (ldp-post 29 30 31 2) (ret)))
+      "R1 violation: raw unboxed value in callee-saved GC root reg x19")
+    (list "a64-r703-neg-orr-movz-tstbm-mul" nil
+      (xav-a64-csp-t-dump "xfn_r703n6" 2
+        '((lbl "xfn_r703n6") (stp-pre 29 30 31 -2) (mov-rr 29 31) (sub-i 31 31 32)
+          (movz 16 2 0) (stp-off 19 16 29 -2) (movz 16 7 0) (stur-x 16 29 -24)
+          (orr-r 16 0 1) (movz 1 5 0) (tst-bm 16 0 2) (bcond "ne" ".Lskip")
+          (mul 16 0 1) (stur-x 16 29 -24) (bl "rt_b_cons")
+          (lbl ".Lskip") (ldur-x 19 29 -16) (mov-rr 31 29) (ldp-post 29 30 31 2) (ret)))
+      "R1 violation: raw/uninit value live in GC-root slot")
+    (list "a64-r703-neg-fxv-unchecked-add" nil
+      (xav-a64-r703-fxv-dump "xfn_r703n7"
+        '((movn 16 7 0) (add-r 16 0 16) (ldur-x 0 16 11) (add-i 19 0 8) (bl "rt_b_cons")))
+      "R1 violation: raw unboxed value in callee-saved GC root reg x19")
+    (list "a64-r703-neg-fxv-wrong-cc" nil
+      (xav-a64-r703-fxv-dump "xfn_r703n8"
+        '((ldur-x 2 0 3) (movn 16 7 0) (cmp-r-lsl 16 2 3) (bcond "cc" ".Lskip")
+          (add-r 16 0 16) (ldur-x 0 16 11) (add-i 19 0 8) (bl "rt_b_cons")))
+      "R1 violation: raw unboxed value in callee-saved GC root reg x19")
+    (list "a64-r703-neg-fxv-wrong-off19" nil
+      (xav-a64-r703-fxv-dump "xfn_r703n9"
+        '((ldur-x 2 0 3) (movz 16 0 0) (cmp-r-lsl 16 2 3) (bcond "cs" ".Lskip")
+          (add-r 16 0 16) (ldur-x 0 16 19) (add-i 19 0 8) (bl "rt_b_cons")))
+      "R1 violation: raw unboxed value in callee-saved GC root reg x19")
+    (list "a64-r703-neg-fxv-movrr-kills-rv" nil
+      (xav-a64-r703-fxv-dump "xfn_r703n10"
+        '((ldur-x 2 0 3) (mov-rr 0 2) (movz 16 0 0) (cmp-r-lsl 16 0 3) (bcond "cs" ".Lskip")
+          (add-r 16 0 16) (ldur-x 0 16 11) (add-i 19 0 8) (bl "rt_b_cons")))
+      "R1 violation: raw unboxed value in callee-saved GC root reg x19")
+    (list "a64-r703-neg-rawmv-nonfix-x23" nil
+      (xav-a64-r703-rawmv-dump "xfn_r703n11" t)
+      "x23 read after a safepoint left it stale")))
+
 ;; All machine-only csp-v1, P9-2 R1-R4 GC-root, and L2-Opus AIR-bound negative fixtures.
 (def- xav-a64-neg-csp-cases () -> list
   (append (xav-a64-neg-csp-cases-a)
@@ -948,7 +1143,8 @@
           (append (xav-a64-neg-gc-r14-cases-b)
             (append (xav-a64-neg-gc-csop-cases)
               (append (xav-a64-neg-r672-cases)
-                (append (xav-a64-neg-gc-bm0-csel-cases) (append (xav-a64-neg-l2-cases) (xav-a64-neg-x27-pin-cases)))))))))))
+                (append (xav-a64-neg-gc-bm0-csel-cases)
+                  (append (xav-a64-neg-r703-cases) (append (xav-a64-neg-l2-cases) (xav-a64-neg-x27-pin-cases))))))))))))
 
 ;; `xs` without its first `k` elements.
 (def- xav-a64-csp-drop-n ((xs list) (k i64)) -> list
