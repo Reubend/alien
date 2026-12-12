@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 90 fns, 0 structs | 43 effectful]
+// [Alien pure view (go) | 91 fns, 0 structs | 43 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -11,6 +11,7 @@ type AlPair struct {
 
 func alSym(s string) AlSym { return AlSym(s) }
 func alTruthy(x any) bool { return x != nil && x != false } // only nil is false (0, "", [] are true)
+func alAnd(a any, b func() any) any { if alTruthy(a) { return b() }; return nil }
 func alOr(a any, b func() any) any { if alTruthy(a) { return a }; return b() }
 func alEq(a, b any) (eq bool) {
 	switch a.(type) {
@@ -1531,7 +1532,28 @@ func xaeEvalInternalBuiltinD(hd any, args any, lenv any, genv any, d int64) any 
 	return xaeDispatchBuiltinD(alSym(alSub(s, 8, alLen(s))), argVals, ng1, d)
 }
 
-// Mask a literal BigInt shift count before evaluating the otherwise unchanged call.
+// True iff `hd` is neither lexically shadowed in `lenv` nor globally redefined away from its builtin descriptor.
+// local
+func xaeUnshadowedBuiltinP(hd AlSym, lenv any, genv any) bool {
+	return ((xaeLenvFind(hd, lenv) == nil) &&
+		alTruthy(func() any {
+			g := alMapGetOr(xaeGenvBindings(genv), hd, nil)
+			return alAnd(
+				functionp(g),
+				func() any {
+					return func() any {
+						desc := g()
+						return (vecp(desc) &&
+							(alLen(desc) >= 2) &&
+							alEq(alAt(desc, 0), alSym("xae-builtin")) &&
+							alEq(alAt(desc, 1), hd))
+					}()
+				},
+			)
+		}()))
+}
+
+// Mask a literal BigInt shift count only when `hd` still resolves to the unshadowed builtin.
 // local
 // !caps: (!io !fs !net !exec !actors !jit !try)
 func xaeEvalLiteralShiftD(hd any, args any, lenv any, genv any, d int64) any {
@@ -1539,7 +1561,8 @@ func xaeEvalLiteralShiftD(hd any, args any, lenv any, genv any, d int64) any {
 		pairp(alTail(args)) &&
 		(alTail(alTail(args)) == nil) &&
 		numberp(alHead(alTail(args))) &&
-		(!alTruthy(xaeFix61p(alHead(alTail(args)))))) {
+		(!alTruthy(xaeFix61p(alHead(alTail(args))))) &&
+		alTruthy(xaeUnshadowedBuiltinP(hd, lenv, genv))) {
 		return xaeEvalRawD([]any{hd, alHead(args), alMod(alHead(alTail(args)), 64)}, lenv, genv, d)
 	} else {
 		return xaeEvalCallSlow(hd, args, lenv, genv, d)

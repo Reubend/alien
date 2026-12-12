@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 33 fns, 0 structs | 33 effectful]
+// [Alien pure view (rust) | 34 fns, 0 structs | 34 effectful]
 // effects: sys-exec=3
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
@@ -3110,23 +3110,108 @@ fn xae_parity_cli_eval_file_hardening() -> bool {
     }
 }
 
+/// Verifies shadowed/redefined fxshl/fxshr keep BigInt literal args unmasked and u64* errors stay caught by xae-try-run.
+// local
+// !caps: (!io !fs !net !exec !actors !jit !try)
+fn xae_parity_shift_shadow_and_u64() -> bool {
+    if al_truthy(&(xae_assert_run("fxshl-unshadowed-bigint-lit", "(fxshl 1 1152921504606846976)", 1, xae_make_env()))) {
+        if al_truthy(&(xae_assert_run(
+                "fxshl-shadowed-let-bigint-lit",
+                "(let ((fxshl (lambda (a b) b))) (fxshl 1 1152921504606846976))",
+                1152921504606846976,
+                xae_make_env()
+            ))) {
+            if al_truthy(&(xae_assert_run(
+                    "fxshr-shadowed-let-bigint-lit",
+                    "(let ((fxshr (lambda (a b) b))) (fxshr 1 1152921504606846976))",
+                    1152921504606846976,
+                    xae_make_env()
+                ))) {
+                if al_truthy(&(xae_assert_run(
+                        "fxshl-shadowed-match-bigint-lit",
+                        "(match (lambda (a b) b) (fxshl (fxshl 1 1152921504606846976)))",
+                        1152921504606846976,
+                        xae_make_env()
+                    ))) {
+                    if al_truthy(&(xae_assert_run(
+                            "fxshr-shadowed-param-bigint-lit",
+                            "(def f (fxshr) (fxshr 1 1152921504606846976)) (f (lambda (a b) b))",
+                            1152921504606846976,
+                            xae_make_env()
+                        ))) {
+                        if al_truthy(&(xae_assert_run(
+                                "fxshl-redef-global-bigint-lit",
+                                "(def fxshl (a b) b) (fxshl 1 1152921504606846976)",
+                                1152921504606846976,
+                                xae_make_env()
+                            ))) {
+                            if al_truthy(&(xae_assert_err_msg("u64-div-zero-caught", "(u64-div 1 0)", "Division by zero", xae_make_env()))) {
+                                if al_truthy(&(xae_assert_err_msg("u64-rem-zero-caught", "(u64-rem 1 0)", "Division by zero", xae_make_env()))) {
+                                    if al_truthy(&(xae_assert_err_msg("u64-bad-arg-caught", "(u64 \"x\")", "Expected integer", xae_make_env()))) {
+                                        if al_truthy(&(xae_assert_err_msg("u64-add-bad-arg-caught", "(u64+ 1 \"x\")", "Expected integer", xae_make_env()))) {
+                                            if al_truthy(&(xae_assert_err_msg("u64-cmp-bad-arg-caught", "(u64< 1 \"x\")", "Expected integer", xae_make_env()))) {
+                                                xae_assert_err_msg(
+                                                    "bytes-sha256-slice-arity-caught",
+                                                    "(bytes-sha256-slice 1)",
+                                                    "bytes-sha256-slice expects 4 arguments",
+                                                    xae_make_env()
+                                                )
+                                            } else {
+                                                None
+                                            }
+                                        } else {
+                                            None
+                                        }
+                                    } else {
+                                        None
+                                    }
+                                } else {
+                                    None
+                                }
+                            } else {
+                                None
+                            }
+                        } else {
+                            None
+                        }
+                    } else {
+                        None
+                    }
+                } else {
+                    None
+                }
+            } else {
+                None
+            }
+        } else {
+            None
+        }
+    } else {
+        None
+    }
+}
+
 /// Verifies T7 typing & effect parity: (? T), (tuple ...), (future T)/future, (values ...), (fn ... [eff]), effect-poly defs,
 /// typed lambda/bind, plus the Wave-T9A and Wave-T9B surface types layered on top.
 // !caps: (!io !fs !net !exec !actors !jit !try)
 pub fn xae_parity_t7_types() -> Val {
     if al_truthy(&(xae_parity_cli_eval_file_hardening())) {
-        if al_truthy(&(xae_parity_t7_types_nullable_tuple_future())) {
-            if al_truthy(&(xae_parity_t7_types_effects())) {
-                if al_truthy(&(xae_parity_t7_types_typed_binders())) {
-                    if al_truthy(&(xae_parity_t7_types_typed_return_regressions())) {
-                        if al_truthy(&(xae_parity_t7_types_typed_representation_guards())) {
-                            if al_truthy(&(xae_parity_t7_types_raw_structs())) {
-                                if al_truthy(&(xae_parity_t7_types_wave8_eval())) {
-                                    if al_truthy(&(xae_parity_t7_types_wave8_review())) {
-                                        if al_truthy(&(xae_parity_t7_types_unions_and_pids())) {
-                                            if al_truthy(&(xae_parity_t7_types_typed_rest())) {
-                                                if al_truthy(&(xae_parity_t7_types_effect_headers())) {
-                                                    xae_parity_t7_types_vector_lengths_and_aliases()
+        if al_truthy(&(xae_parity_shift_shadow_and_u64())) {
+            if al_truthy(&(xae_parity_t7_types_nullable_tuple_future())) {
+                if al_truthy(&(xae_parity_t7_types_effects())) {
+                    if al_truthy(&(xae_parity_t7_types_typed_binders())) {
+                        if al_truthy(&(xae_parity_t7_types_typed_return_regressions())) {
+                            if al_truthy(&(xae_parity_t7_types_typed_representation_guards())) {
+                                if al_truthy(&(xae_parity_t7_types_raw_structs())) {
+                                    if al_truthy(&(xae_parity_t7_types_wave8_eval())) {
+                                        if al_truthy(&(xae_parity_t7_types_wave8_review())) {
+                                            if al_truthy(&(xae_parity_t7_types_unions_and_pids())) {
+                                                if al_truthy(&(xae_parity_t7_types_typed_rest())) {
+                                                    if al_truthy(&(xae_parity_t7_types_effect_headers())) {
+                                                        xae_parity_t7_types_vector_lengths_and_aliases()
+                                                    } else {
+                                                        None
+                                                    }
                                                 } else {
                                                     None
                                                 }

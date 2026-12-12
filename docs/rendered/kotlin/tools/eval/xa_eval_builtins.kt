@@ -1353,17 +1353,17 @@ private fun alInit95() {
 // Builtin handler for zero-copy bytes-sha256-slice(hdr, data, off, len) matching compiled runtime checks.
 fun xaeBBytesSha256Slice(args: Any?, genv: Any?): Any? {
     if (!(args.size == 4L)) {
-        error("bytes-sha256-slice expects 4 arguments")
+        xaeRaise("bytes-sha256-slice expects 4 arguments")
     }
     val hdr = nth(0L, args)
     val data = nth(1L, args)
     val off = nth(2L, args)
     val slen = nth(3L, args)
     if (!(stringp(hdr) && stringp(data))) {
-        error("Runtime type error: bytes-sha256-slice expects str")
+        xaeRaise("Runtime type error: bytes-sha256-slice expects str")
     }
     if (!(fixnump(off) != null && fixnump(slen) != null)) {
-        error("Runtime type error: bytes-sha256-slice expects i64")
+        xaeRaise("Runtime type error: bytes-sha256-slice expects i64")
     }
     return bytesSha256Slice(hdr, data, off, slen)
 }

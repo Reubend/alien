@@ -957,15 +957,15 @@ xae_def_b(xae_b_hmac_sha256, "hmac-sha256", hmac_sha256, str, str)
 # Builtin handler for zero-copy bytes-sha256-slice(hdr, data, off, len) matching compiled runtime checks.
 def xae_b_bytes_sha256_slice(args, genv):
     if (not al_num_eq(al_len(args), 4)):
-        raise RuntimeError("bytes-sha256-slice expects 4 arguments")
+        xae_raise("bytes-sha256-slice expects 4 arguments")
     hdr = nth(0, args)
     data = nth(1, args)
     off = nth(2, args)
     slen = nth(3, args)
     if (not (stringp(hdr) and stringp(data))):
-        raise RuntimeError("Runtime type error: bytes-sha256-slice expects str")
+        xae_raise("Runtime type error: bytes-sha256-slice expects str")
     if (not (al_truthy(fixnump(off)) and al_truthy(fixnump(slen)))):
-        raise RuntimeError("Runtime type error: bytes-sha256-slice expects i64")
+        xae_raise("Runtime type error: bytes-sha256-slice expects i64")
     return bytes_sha256_slice(hdr, data, off, slen)
 
 xae_def_b(xae_b_string_downcase, "string-downcase", string_downcase, str)

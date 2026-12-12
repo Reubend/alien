@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 33 fns, 0 structs | 33 effectful]
+// [Alien pure view (go) | 34 fns, 0 structs | 34 effectful]
 // effects: sys-exec=3
 package alien
 
@@ -3674,6 +3674,54 @@ func xaeParityCliEvalFileHardening() bool {
 	}
 }
 
+// Verifies shadowed/redefined fxshl/fxshr keep BigInt literal args unmasked and u64* errors stay caught by xae-try-run.
+// local
+// !caps: (!io !fs !net !exec !actors !jit !try)
+func xaeParityShiftShadowAndU64() bool {
+	return (alTruthy(xaeAssertRun("fxshl-unshadowed-bigint-lit", "(fxshl 1 1152921504606846976)", 1, xaeMakeEnv())) &&
+		alTruthy(xaeAssertRun(
+			"fxshl-shadowed-let-bigint-lit",
+			"(let ((fxshl (lambda (a b) b))) (fxshl 1 1152921504606846976))",
+			1152921504606846976,
+			xaeMakeEnv(),
+		)) &&
+		alTruthy(xaeAssertRun(
+			"fxshr-shadowed-let-bigint-lit",
+			"(let ((fxshr (lambda (a b) b))) (fxshr 1 1152921504606846976))",
+			1152921504606846976,
+			xaeMakeEnv(),
+		)) &&
+		alTruthy(xaeAssertRun(
+			"fxshl-shadowed-match-bigint-lit",
+			"(match (lambda (a b) b) (fxshl (fxshl 1 1152921504606846976)))",
+			1152921504606846976,
+			xaeMakeEnv(),
+		)) &&
+		alTruthy(xaeAssertRun(
+			"fxshr-shadowed-param-bigint-lit",
+			"(def f (fxshr) (fxshr 1 1152921504606846976)) (f (lambda (a b) b))",
+			1152921504606846976,
+			xaeMakeEnv(),
+		)) &&
+		alTruthy(xaeAssertRun(
+			"fxshl-redef-global-bigint-lit",
+			"(def fxshl (a b) b) (fxshl 1 1152921504606846976)",
+			1152921504606846976,
+			xaeMakeEnv(),
+		)) &&
+		alTruthy(xaeAssertErrMsg("u64-div-zero-caught", "(u64-div 1 0)", "Division by zero", xaeMakeEnv())) &&
+		alTruthy(xaeAssertErrMsg("u64-rem-zero-caught", "(u64-rem 1 0)", "Division by zero", xaeMakeEnv())) &&
+		alTruthy(xaeAssertErrMsg("u64-bad-arg-caught", "(u64 \"x\")", "Expected integer", xaeMakeEnv())) &&
+		alTruthy(xaeAssertErrMsg("u64-add-bad-arg-caught", "(u64+ 1 \"x\")", "Expected integer", xaeMakeEnv())) &&
+		alTruthy(xaeAssertErrMsg("u64-cmp-bad-arg-caught", "(u64< 1 \"x\")", "Expected integer", xaeMakeEnv())) &&
+		alTruthy(xaeAssertErrMsg(
+			"bytes-sha256-slice-arity-caught",
+			"(bytes-sha256-slice 1)",
+			"bytes-sha256-slice expects 4 arguments",
+			xaeMakeEnv(),
+		)))
+}
+
 // Verifies T7 typing & effect parity: (? T), (tuple ...), (future T)/future, (values ...), (fn ... [eff]), effect-poly defs,
 // typed lambda/bind, plus the Wave-T9A and Wave-T9B surface types layered on top.
 // !caps: (!io !fs !net !exec !actors !jit !try)
@@ -3682,39 +3730,44 @@ func xaeParityT7Types() any {
 		xaeParityCliEvalFileHardening(),
 		func() any {
 			return alAnd(
-				xaeParityT7TypesNullableTupleFuture(),
+				xaeParityShiftShadowAndU64(),
 				func() any {
 					return alAnd(
-						xaeParityT7TypesEffects(),
+						xaeParityT7TypesNullableTupleFuture(),
 						func() any {
 							return alAnd(
-								xaeParityT7TypesTypedBinders(),
+								xaeParityT7TypesEffects(),
 								func() any {
 									return alAnd(
-										xaeParityT7TypesTypedReturnRegressions(),
+										xaeParityT7TypesTypedBinders(),
 										func() any {
 											return alAnd(
-												xaeParityT7TypesTypedRepresentationGuards(),
+												xaeParityT7TypesTypedReturnRegressions(),
 												func() any {
 													return alAnd(
-														xaeParityT7TypesRawStructs(),
+														xaeParityT7TypesTypedRepresentationGuards(),
 														func() any {
 															return alAnd(
-																xaeParityT7TypesWave8Eval(),
+																xaeParityT7TypesRawStructs(),
 																func() any {
 																	return alAnd(
-																		xaeParityT7TypesWave8Review(),
+																		xaeParityT7TypesWave8Eval(),
 																		func() any {
 																			return alAnd(
-																				xaeParityT7TypesUnionsAndPids(),
+																				xaeParityT7TypesWave8Review(),
 																				func() any {
 																					return alAnd(
-																						xaeParityT7TypesTypedRest(),
+																						xaeParityT7TypesUnionsAndPids(),
 																						func() any {
 																							return alAnd(
-																								xaeParityT7TypesEffectHeaders(),
+																								xaeParityT7TypesTypedRest(),
 																								func() any {
-																									return xaeParityT7TypesVectorLengthsAndAliases()
+																									return alAnd(
+																										xaeParityT7TypesEffectHeaders(),
+																										func() any {
+																											return xaeParityT7TypesVectorLengthsAndAliases()
+																										},
+																									)
 																								},
 																							)
 																						},

@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 90 fns, 0 structs | 43 effectful]
+// [Alien pure view (rust) | 91 fns, 0 structs | 43 effectful]
 // Alien `int` is an exact integer; this Rust view spells it i128 (AlienInt): int arithmetic is checked and
 // panics past the i128 range, and an integer literal outside it is a compile error.
 pub type AlienInt = i128;
@@ -1319,7 +1319,30 @@ fn xae_eval_internal_builtin_d(hd: Val, args: Val, lenv: Val, genv: Val, d: i64)
     )
 }
 
-/// Mask a literal BigInt shift count before evaluating the otherwise unchanged call.
+/// True iff `hd` is neither lexically shadowed in `lenv` nor globally redefined away from its builtin descriptor.
+// local
+fn xae_unshadowed_builtin_p(hd: Symbol, lenv: Val, genv: Val) -> bool {
+    if (xae_lenv_find(hd, lenv)).is_none() {
+        {
+            let g = al_map_get_or(xae_genv_bindings(genv), hd, None);
+            if al_truthy(&(functionp(g))) {
+                {
+                    let desc = g();
+                    (
+                        vecp(desc) &&
+                        ((desc.len() >= 2) && (al_eq(al_at(desc, 0), sym("xae-builtin")) && al_eq(al_at(desc, 1), hd)))
+                    )
+                }
+            } else {
+                None
+            }
+        }
+    } else {
+        None
+    }
+}
+
+/// Mask a literal BigInt shift count only when `hd` still resolves to the unshadowed builtin.
 // local
 // !caps: (!io !fs !net !exec !actors !jit !try)
 fn xae_eval_literal_shift_d(hd: Val, args: Val, lenv: Val, genv: Val, d: i64) -> Val {
@@ -1327,7 +1350,8 @@ fn xae_eval_literal_shift_d(hd: Val, args: Val, lenv: Val, genv: Val, d: i64) ->
         pairp(tail(args)) &&
         tail(tail(args)).is_none() &&
         numberp(head(tail(args))) &&
-        (!al_truthy(&(xae_fix61p(head(tail(args))))))) {
+        (!al_truthy(&(xae_fix61p(head(tail(args)))))) &&
+        al_truthy(&(xae_unshadowed_builtin_p(hd, lenv, genv)))) {
         xae_eval_raw_d(vec![hd, head(args), al_mod(head(tail(args)), 64)], lenv, genv, d)
     } else {
         xae_eval_call_slow(hd, args, lenv, genv, d)

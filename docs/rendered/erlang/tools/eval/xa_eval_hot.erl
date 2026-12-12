@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 90 fns, 0 structs | 43 effectful]
+% [Alien pure view (erlang) | 91 fns, 0 structs | 43 effectful]
 -module(alien_mod).
 -export([xae_xat_depth_cap/0, xae_xat_expand_one/4, xae_xat_expand/4, xae_xat_bfs/4, xae_xat_roots/4, xae_xat_put/3, xae_xat_decl_head_p/1, xae_xat_param_preds/2, xae_xat_hdr_tpset_loop/2, xae_xat_prescan_def/2, xae_xat_prescan_defs/2, xae_xat_register_def/11, xae_xat_audit_top_def/2, xae_xat_audit_top_impl/2, xae_xat_audit_top_form/2, xae_xat_audit_program/2, xae_tcon_wrap_body/2, xae_parse_recv_clauses_loop/4, xae_recv_match_adt_p/2, xae_recv_check_pcls/3, xae_recv_reconcile_prefix/4, xae_recv_reconcile/5, xae_recv_match_first_arm_d/10, xae_recv_match_loop_d/11, xae_eval_recv_match_d/4, xae_mtp_shielded_bi_p/1, xae_shielded_bi_alias_name/1, xae_ffi_param_types/2, xae_eval_and_d/4, xae_eval_or_d/4, xae_eval_cond_clauses_d/4, xae_vec_to_list/4, xae_eval_case_clauses_d/5, xae_eval_qq_vec_loop/7, xae_eval_qq_veclit_loop/5, xae_eval_qq/4, xae_proper_list_p/1, xae_thread_bad_head_p/1, xae_thread_validate_step/1, xae_thread_validate_steps/1, xae_thread_build_step/2, xae_eval_thread_steps_d/5, xae_eval_raw/3, xae_eval_top_progn/3, xae_top_decl_head_p/1, xae_eval/2, xae_t18c_bor_head_p/1, xae_t18c_erase_type/1, xae_t18c_erase_params/2, xae_rev_append_tail/2, xae_t18c_erase_form/1, xae_t18c_erase_forms/2, xae_test_t18c/0]).
 
@@ -1458,7 +1458,30 @@ xae_eval_internal_builtin_d(Hd, Args, Lenv, Genv, D) ->
     S = al_str(Hd),
     xae_dispatch_builtin_d(al_sym(al_sub(S, 8, al_len(S))), ArgVals, Ng1, D).
 
-%% Mask a literal BigInt shift count before evaluating the otherwise unchanged call.
+%% True iff `hd` is neither lexically shadowed in `lenv` nor globally redefined away from its builtin descriptor.
+% local
+% -spec xae_unshadowed_builtin_p(atom(), any(), any()) -> boolean().
+xae_unshadowed_builtin_p(Hd, Lenv, Genv) ->
+    case al_null(xae_lenv_find(Hd, Lenv)) of
+        true ->
+            begin
+                G = al_map_get_or(xae_genv_bindings(Genv), Hd, nil),
+                case al_truthy(functionp(G)) of
+                    true ->
+                        begin
+                            Desc = G(),
+                            ((is_tuple(Desc) andalso element(1, Desc) =:= al_vec) andalso
+                                (al_len(Desc) >= 2) andalso
+                                (al_at(Desc, 0) =:= 'xae-builtin') andalso
+                                (al_at(Desc, 1) =:= Hd))
+                        end;
+                    false -> nil
+                end
+            end;
+        false -> nil
+    end.
+
+%% Mask a literal BigInt shift count only when `hd` still resolves to the unshadowed builtin.
 % local
 % !caps: (!io !fs !net !exec !actors !jit !try)
 % -spec xae_eval_literal_shift_d(any(), any(), any(), any(), integer()) -> any().
@@ -1467,7 +1490,8 @@ xae_eval_literal_shift_d(Hd, Args, Lenv, Genv, D) ->
         al_pairp(al_cdr(Args)) andalso
         al_null(al_cdr(al_cdr(Args))) andalso
         is_number(al_car(al_cdr(Args))) andalso
-        (not al_truthy(xae_fix61p(al_car(al_cdr(Args)))))) of
+        (not al_truthy(xae_fix61p(al_car(al_cdr(Args))))) andalso
+        al_truthy(xae_unshadowed_builtin_p(Hd, Lenv, Genv))) of
         true -> xae_eval_raw_d([Hd, al_car(Args), al_mod(al_car(al_cdr(Args)), 64)], Lenv, Genv, D);
         false -> xae_eval_call_slow(Hd, Args, Lenv, Genv, D)
     end.

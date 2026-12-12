@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 33 fns, 0 structs | 33 effectful]
+// [Alien pure view (cpp) | 34 fns, 0 structs | 34 effectful]
 // effects: sys-exec=3
 
 #include <any>
@@ -4237,6 +4237,84 @@ inline std::vector<AlVal> al_sys_exec(const AlVal&, const std::string&) { return
   }
 }
 
+/// Verifies shadowed/redefined fxshl/fxshr keep BigInt literal args unmasked and u64* errors stay caught by xae-try-run.
+// local
+// effects: (!io !fs !net !exec !actors !jit !try)
+[[nodiscard]] bool xae_parity_shift_shadow_and_u64() {
+  return (al_truthy(xae_assert_run(
+      "fxshl-unshadowed-bigint-lit",
+      "(fxshl 1 1152921504606846976)",
+      int64_t{1},
+      xae_make_env()
+    )) &&
+    al_truthy(xae_assert_run(
+      "fxshl-shadowed-let-bigint-lit",
+      "(let ((fxshl (lambda (a b) b))) (fxshl 1 1152921504606846976))",
+      int64_t{1152921504606846976LL},
+      xae_make_env()
+    )) &&
+    al_truthy(xae_assert_run(
+      "fxshr-shadowed-let-bigint-lit",
+      "(let ((fxshr (lambda (a b) b))) (fxshr 1 1152921504606846976))",
+      int64_t{1152921504606846976LL},
+      xae_make_env()
+    )) &&
+    al_truthy(xae_assert_run(
+      "fxshl-shadowed-match-bigint-lit",
+      "(match (lambda (a b) b) (fxshl (fxshl 1 1152921504606846976)))",
+      int64_t{1152921504606846976LL},
+      xae_make_env()
+    )) &&
+    al_truthy(xae_assert_run(
+      "fxshr-shadowed-param-bigint-lit",
+      "(def f (fxshr) (fxshr 1 1152921504606846976)) (f (lambda (a b) b))",
+      int64_t{1152921504606846976LL},
+      xae_make_env()
+    )) &&
+    al_truthy(xae_assert_run(
+      "fxshl-redef-global-bigint-lit",
+      "(def fxshl (a b) b) (fxshl 1 1152921504606846976)",
+      int64_t{1152921504606846976LL},
+      xae_make_env()
+    )) &&
+    al_truthy(xae_assert_err_msg(
+      "u64-div-zero-caught",
+      "(u64-div 1 0)",
+      "Division by zero",
+      xae_make_env()
+    )) &&
+    al_truthy(xae_assert_err_msg(
+      "u64-rem-zero-caught",
+      "(u64-rem 1 0)",
+      "Division by zero",
+      xae_make_env()
+    )) &&
+    al_truthy(xae_assert_err_msg(
+      "u64-bad-arg-caught",
+      "(u64 \"x\")",
+      "Expected integer",
+      xae_make_env()
+    )) &&
+    al_truthy(xae_assert_err_msg(
+      "u64-add-bad-arg-caught",
+      "(u64+ 1 \"x\")",
+      "Expected integer",
+      xae_make_env()
+    )) &&
+    al_truthy(xae_assert_err_msg(
+      "u64-cmp-bad-arg-caught",
+      "(u64< 1 \"x\")",
+      "Expected integer",
+      xae_make_env()
+    )) &&
+    al_truthy(xae_assert_err_msg(
+      "bytes-sha256-slice-arity-caught",
+      "(bytes-sha256-slice 1)",
+      "bytes-sha256-slice expects 4 arguments",
+      xae_make_env()
+    )));
+}
+
 /// Verifies T7 typing & effect parity: (? T), (tuple ...), (future T)/future, (values ...), (fn ... [eff]), effect-poly defs,
 /// typed lambda/bind, plus the Wave-T9A and Wave-T9B surface types layered on top.
 // effects: (!io !fs !net !exec !actors !jit !try)
@@ -4245,39 +4323,44 @@ inline std::vector<AlVal> al_sys_exec(const AlVal&, const std::string&) { return
     xae_parity_cli_eval_file_hardening(),
     [&]() -> AlVal {
       return al_and(
-        xae_parity_t7_types_nullable_tuple_future(),
+        xae_parity_shift_shadow_and_u64(),
         [&]() -> AlVal {
           return al_and(
-            xae_parity_t7_types_effects(),
+            xae_parity_t7_types_nullable_tuple_future(),
             [&]() -> AlVal {
               return al_and(
-                xae_parity_t7_types_typed_binders(),
+                xae_parity_t7_types_effects(),
                 [&]() -> AlVal {
                   return al_and(
-                    xae_parity_t7_types_typed_return_regressions(),
+                    xae_parity_t7_types_typed_binders(),
                     [&]() -> AlVal {
                       return al_and(
-                        xae_parity_t7_types_typed_representation_guards(),
+                        xae_parity_t7_types_typed_return_regressions(),
                         [&]() -> AlVal {
                           return al_and(
-                            xae_parity_t7_types_raw_structs(),
+                            xae_parity_t7_types_typed_representation_guards(),
                             [&]() -> AlVal {
                               return al_and(
-                                xae_parity_t7_types_wave8_eval(),
+                                xae_parity_t7_types_raw_structs(),
                                 [&]() -> AlVal {
                                   return al_and(
-                                    xae_parity_t7_types_wave8_review(),
+                                    xae_parity_t7_types_wave8_eval(),
                                     [&]() -> AlVal {
                                       return al_and(
-                                        xae_parity_t7_types_unions_and_pids(),
+                                        xae_parity_t7_types_wave8_review(),
                                         [&]() -> AlVal {
                                           return al_and(
-                                            xae_parity_t7_types_typed_rest(),
+                                            xae_parity_t7_types_unions_and_pids(),
                                             [&]() -> AlVal {
                                               return al_and(
-                                                xae_parity_t7_types_effect_headers(),
+                                                xae_parity_t7_types_typed_rest(),
                                                 [&]() -> AlVal {
-                                                  return xae_parity_t7_types_vector_lengths_and_aliases();
+                                                  return al_and(
+                                                    xae_parity_t7_types_effect_headers(),
+                                                    [&]() -> AlVal {
+                                                      return xae_parity_t7_types_vector_lengths_and_aliases();
+                                                    }
+                                                  );
                                                 }
                                               );
                                             }

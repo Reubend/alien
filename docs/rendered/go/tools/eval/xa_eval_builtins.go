@@ -1396,17 +1396,17 @@ func init() {
 // Builtin handler for zero-copy bytes-sha256-slice(hdr, data, off, len) matching compiled runtime checks.
 func xaeBBytesSha256Slice(args any, genv any) any {
 	if (!(alLen(args) == 4)) {
-		panic("bytes-sha256-slice expects 4 arguments")
+		xaeRaise("bytes-sha256-slice expects 4 arguments")
 	}
 	hdr := nth(0, args)
 	data := nth(1, args)
 	off := nth(2, args)
 	slen := nth(3, args)
 	if (!(stringp(hdr) && stringp(data))) {
-		panic("Runtime type error: bytes-sha256-slice expects str")
+		xaeRaise("Runtime type error: bytes-sha256-slice expects str")
 	}
 	if (!(alTruthy(fixnump(off)) && alTruthy(fixnump(slen)))) {
-		panic("Runtime type error: bytes-sha256-slice expects i64")
+		xaeRaise("Runtime type error: bytes-sha256-slice expects i64")
 	}
 	return bytesSha256Slice(hdr, data, off, slen)
 }

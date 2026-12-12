@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 90 fns, 0 structs | 43 effectful]
+// [Alien pure view (js) | 91 fns, 0 structs | 43 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -1360,7 +1360,34 @@ function xaeEvalInternalBuiltinD(hd, args, lenv, genv, d) {
   return xaeDispatchBuiltinD(stringToSymbol(al_sub(s, 8n, al_len(s))), argVals, ng1, d);
 }
 
-/** Mask a literal BigInt shift count before evaluating the otherwise unchanged call. */
+/** True iff `hd` is neither lexically shadowed in `lenv` nor globally redefined away from its builtin descriptor. */
+// local
+/** @param {string} hd @returns {boolean} */
+function xaeUnshadowedBuiltinP(hd, lenv, genv) {
+  return (
+    (xaeLenvFind(hd, lenv) === null)
+      ? (() => {
+        const g = al_map_get_or(xaeGenvBindings(genv), hd, null);
+        return (
+          al_truthy(functionp(g))
+            ? (() => {
+              const desc = g();
+              return (
+                vecp(desc) &&
+                (
+                  al_bool((al_len(desc) >= 2n)) &&
+                  (al_eq(al_at(desc, 0n), sym("xae-builtin")) && al_eq(al_at(desc, 1n), hd))
+                )
+              );
+            })()
+            : null
+        );
+      })()
+      : null
+  );
+}
+
+/** Mask a literal BigInt shift count only when `hd` still resolves to the unshadowed builtin. */
 // local
 /** @param {bigint} d @caps (!io !fs !net !exec !actors !jit !try) */
 function xaeEvalLiteralShiftD(hd, args, lenv, genv, d) {
@@ -1368,7 +1395,8 @@ function xaeEvalLiteralShiftD(hd, args, lenv, genv, d) {
     pairp(tail(args)) &&
     (tail(tail(args)) === null) &&
     numberp(head(tail(args))) &&
-    (!al_truthy(xaeFix61p(head(tail(args))))))) {
+    (!al_truthy(xaeFix61p(head(tail(args))))) &&
+    al_truthy(xaeUnshadowedBuiltinP(hd, lenv, genv)))) {
     return xaeEvalRawD([hd, head(args), al_mod(head(tail(args)), 64n)], lenv, genv, d);
   } else {
     return xaeEvalCallSlow(hd, args, lenv, genv, d);

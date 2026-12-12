@@ -1979,17 +1979,17 @@ using AlInt = int64_t;
 /// Builtin handler for zero-copy bytes-sha256-slice(hdr, data, off, len) matching compiled runtime checks.
 [[nodiscard]] AlVal xae_b_bytes_sha256_slice(auto args, [[maybe_unused]] auto genv) {
   if (!(al_len(args) == int64_t{4})) {
-    throw std::runtime_error(al_str("bytes-sha256-slice expects 4 arguments"));
+    (void)(xae_raise("bytes-sha256-slice expects 4 arguments"));
   }
   const auto hdr = al_nth(int64_t{0}, args);
   const auto data = al_nth(int64_t{1}, args);
   const auto off = al_nth(int64_t{2}, args);
   const auto slen = al_nth(int64_t{3}, args);
   if (!(al_is_str(hdr) && al_is_str(data))) {
-    throw std::runtime_error(al_str("Runtime type error: bytes-sha256-slice expects str"));
+    (void)(xae_raise("Runtime type error: bytes-sha256-slice expects str"));
   }
   if (!(al_truthy(fixnump(off)) && al_truthy(fixnump(slen)))) {
-    throw std::runtime_error(al_str("Runtime type error: bytes-sha256-slice expects i64"));
+    (void)(xae_raise("Runtime type error: bytes-sha256-slice expects i64"));
   }
   return bytes_sha256_slice(hdr, data, off, slen);
 }

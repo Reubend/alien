@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 33 fns, 0 structs | 33 effectful]
+// [Alien pure view (ts) | 34 fns, 0 structs | 34 effectful]
 // effects: sys-exec=3
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
@@ -3113,6 +3113,87 @@ function xaeParityCliEvalFileHardening(): boolean {
   }
 }
 
+/** Verifies shadowed/redefined fxshl/fxshr keep BigInt literal args unmasked and u64* errors stay caught by xae-try-run. */
+// local
+/** @caps (!io !fs !net !exec !actors !jit !try) */
+function xaeParityShiftShadowAndU64(): boolean {
+  return (
+    al_truthy(xaeAssertRun("fxshl-unshadowed-bigint-lit", "(fxshl 1 1152921504606846976)", 1n, xaeMakeEnv()))
+      ? (
+        al_truthy(xaeAssertRun(
+          "fxshl-shadowed-let-bigint-lit",
+          "(let ((fxshl (lambda (a b) b))) (fxshl 1 1152921504606846976))",
+          1152921504606846976n,
+          xaeMakeEnv()
+        ))
+          ? (
+            al_truthy(xaeAssertRun(
+              "fxshr-shadowed-let-bigint-lit",
+              "(let ((fxshr (lambda (a b) b))) (fxshr 1 1152921504606846976))",
+              1152921504606846976n,
+              xaeMakeEnv()
+            ))
+              ? (
+                al_truthy(xaeAssertRun(
+                  "fxshl-shadowed-match-bigint-lit",
+                  "(match (lambda (a b) b) (fxshl (fxshl 1 1152921504606846976)))",
+                  1152921504606846976n,
+                  xaeMakeEnv()
+                ))
+                  ? (
+                    al_truthy(xaeAssertRun(
+                      "fxshr-shadowed-param-bigint-lit",
+                      "(def f (fxshr) (fxshr 1 1152921504606846976)) (f (lambda (a b) b))",
+                      1152921504606846976n,
+                      xaeMakeEnv()
+                    ))
+                      ? (
+                        al_truthy(xaeAssertRun(
+                          "fxshl-redef-global-bigint-lit",
+                          "(def fxshl (a b) b) (fxshl 1 1152921504606846976)",
+                          1152921504606846976n,
+                          xaeMakeEnv()
+                        ))
+                          ? (
+                            al_truthy(xaeAssertErrMsg("u64-div-zero-caught", "(u64-div 1 0)", "Division by zero", xaeMakeEnv()))
+                              ? (
+                                al_truthy(xaeAssertErrMsg("u64-rem-zero-caught", "(u64-rem 1 0)", "Division by zero", xaeMakeEnv()))
+                                  ? (
+                                    al_truthy(xaeAssertErrMsg("u64-bad-arg-caught", "(u64 \"x\")", "Expected integer", xaeMakeEnv()))
+                                      ? (
+                                        al_truthy(xaeAssertErrMsg("u64-add-bad-arg-caught", "(u64+ 1 \"x\")", "Expected integer", xaeMakeEnv()))
+                                          ? (
+                                            al_truthy(xaeAssertErrMsg("u64-cmp-bad-arg-caught", "(u64< 1 \"x\")", "Expected integer", xaeMakeEnv()))
+                                              ? xaeAssertErrMsg(
+                                                "bytes-sha256-slice-arity-caught",
+                                                "(bytes-sha256-slice 1)",
+                                                "bytes-sha256-slice expects 4 arguments",
+                                                xaeMakeEnv()
+                                              )
+                                              : null
+                                          )
+                                          : null
+                                      )
+                                      : null
+                                  )
+                                  : null
+                              )
+                              : null
+                          )
+                          : null
+                      )
+                      : null
+                  )
+                  : null
+              )
+              : null
+          )
+          : null
+      )
+      : null
+  );
+}
+
 /**
  * Verifies T7 typing & effect parity: (? T), (tuple ...), (future T)/future, (values ...), (fn ... [eff]), effect-poly defs,
  * typed lambda/bind, plus the Wave-T9A and Wave-T9B surface types layered on top.
@@ -3122,26 +3203,30 @@ export function xaeParityT7Types(): unknown {
   return (
     al_truthy(xaeParityCliEvalFileHardening())
       ? (
-        al_truthy(xaeParityT7TypesNullableTupleFuture())
+        al_truthy(xaeParityShiftShadowAndU64())
           ? (
-            al_truthy(xaeParityT7TypesEffects())
+            al_truthy(xaeParityT7TypesNullableTupleFuture())
               ? (
-                al_truthy(xaeParityT7TypesTypedBinders())
+                al_truthy(xaeParityT7TypesEffects())
                   ? (
-                    al_truthy(xaeParityT7TypesTypedReturnRegressions())
+                    al_truthy(xaeParityT7TypesTypedBinders())
                       ? (
-                        al_truthy(xaeParityT7TypesTypedRepresentationGuards())
+                        al_truthy(xaeParityT7TypesTypedReturnRegressions())
                           ? (
-                            al_truthy(xaeParityT7TypesRawStructs())
+                            al_truthy(xaeParityT7TypesTypedRepresentationGuards())
                               ? (
-                                al_truthy(xaeParityT7TypesWave8Eval())
+                                al_truthy(xaeParityT7TypesRawStructs())
                                   ? (
-                                    al_truthy(xaeParityT7TypesWave8Review())
+                                    al_truthy(xaeParityT7TypesWave8Eval())
                                       ? (
-                                        al_truthy(xaeParityT7TypesUnionsAndPids())
+                                        al_truthy(xaeParityT7TypesWave8Review())
                                           ? (
-                                            al_truthy(xaeParityT7TypesTypedRest())
-                                              ? (al_truthy(xaeParityT7TypesEffectHeaders()) ? xaeParityT7TypesVectorLengthsAndAliases() : null)
+                                            al_truthy(xaeParityT7TypesUnionsAndPids())
+                                              ? (
+                                                al_truthy(xaeParityT7TypesTypedRest())
+                                                  ? (al_truthy(xaeParityT7TypesEffectHeaders()) ? xaeParityT7TypesVectorLengthsAndAliases() : null)
+                                                  : null
+                                              )
                                               : null
                                           )
                                           : null

@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 90 fns, 0 structs | 43 effectful]
+# [Alien pure view (python) | 91 fns, 0 structs | 43 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -1169,7 +1169,32 @@ def xae_eval_internal_builtin_d(hd, args, lenv, genv, d: int):
     s = str(hd)
     return xae_dispatch_builtin_d(string_to_symbol(al_sub(s, 8, al_len(s))), arg_vals, ng1, d)
 
-# Mask a literal BigInt shift count before evaluating the otherwise unchanged call.
+# True iff `hd` is neither lexically shadowed in `lenv` nor globally redefined away from its builtin descriptor.
+# local
+def xae_unshadowed_builtin_p(hd: str, lenv, genv) -> bool:
+    return (
+        (
+            lambda g:
+                (
+                    (
+                        lambda desc:
+                            (
+                                vecp(desc) and
+                                (
+                                    al_bool((al_len(desc) >= 2)) and
+                                    (al_eq(al_at(desc, 0), sym("xae-builtin")) and al_eq(al_at(desc, 1), hd))
+                                )
+                            )
+                    )(g())
+                    if al_truthy(functionp(g))
+                    else None
+                )
+        )(al_map_get_or(xae_genv_bindings(genv), hd, None))
+        if (xae_lenv_find(hd, lenv) is None)
+        else None
+    )
+
+# Mask a literal BigInt shift count only when `hd` still resolves to the unshadowed builtin.
 # local
 # !caps: (!io !fs !net !exec !actors !jit !try)
 def xae_eval_literal_shift_d(hd, args, lenv, genv, d: int):
@@ -1177,7 +1202,8 @@ def xae_eval_literal_shift_d(hd, args, lenv, genv, d: int):
         pairp(tail(args)) and
         (tail(tail(args)) is None) and
         numberp(head(tail(args))) and
-        (not al_truthy(xae_fix61p(head(tail(args)))))):
+        (not al_truthy(xae_fix61p(head(tail(args))))) and
+        al_truthy(xae_unshadowed_builtin_p(hd, lenv, genv))):
         return xae_eval_raw_d([hd, head(args), (head(tail(args)) % 64)], lenv, genv, d)
     else:
         return xae_eval_call_slow(hd, args, lenv, genv, d)

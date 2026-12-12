@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 33 fns, 0 structs | 33 effectful]
+% [Alien pure view (erlang) | 34 fns, 0 structs | 34 effectful]
 % effects: sys-exec=3
 -module(alien_mod).
 -export([xae_run_suite_by_name/1, xae_parity_state_reuse/0, xae_parity_error_wording/0, xae_test_reserved_twins/0, xae_test_parity/0, xae_parity_wave2_typing/0, xae_parity_t7_types/0, xae_run_all_suites/3, xae_run_self_test/0]).
@@ -3080,35 +3080,120 @@ xae_parity_cli_eval_file_hardening() ->
             ((RcFifo =:= 1) andalso (RcLoop =:= 1) andalso (RcF64 =:= 0))
     end.
 
+%% Verifies shadowed/redefined fxshl/fxshr keep BigInt literal args unmasked and u64* errors stay caught by xae-try-run.
+% local
+% !caps: (!io !fs !net !exec !actors !jit !try)
+% -spec xae_parity_shift_shadow_and_u64() -> boolean().
+xae_parity_shift_shadow_and_u64() ->
+    case al_truthy(xae_assert_run("fxshl-unshadowed-bigint-lit", "(fxshl 1 1152921504606846976)", 1, xae_make_env())) of
+        true ->
+            case al_truthy(xae_assert_run(
+                "fxshl-shadowed-let-bigint-lit",
+                "(let ((fxshl (lambda (a b) b))) (fxshl 1 1152921504606846976))",
+                1152921504606846976,
+                xae_make_env()
+            )) of
+                true ->
+                    case al_truthy(xae_assert_run(
+                        "fxshr-shadowed-let-bigint-lit",
+                        "(let ((fxshr (lambda (a b) b))) (fxshr 1 1152921504606846976))",
+                        1152921504606846976,
+                        xae_make_env()
+                    )) of
+                        true ->
+                            case al_truthy(xae_assert_run(
+                                "fxshl-shadowed-match-bigint-lit",
+                                "(match (lambda (a b) b) (fxshl (fxshl 1 1152921504606846976)))",
+                                1152921504606846976,
+                                xae_make_env()
+                            )) of
+                                true ->
+                                    case al_truthy(xae_assert_run(
+                                        "fxshr-shadowed-param-bigint-lit",
+                                        "(def f (fxshr) (fxshr 1 1152921504606846976)) (f (lambda (a b) b))",
+                                        1152921504606846976,
+                                        xae_make_env()
+                                    )) of
+                                        true ->
+                                            case al_truthy(xae_assert_run(
+                                                "fxshl-redef-global-bigint-lit",
+                                                "(def fxshl (a b) b) (fxshl 1 1152921504606846976)",
+                                                1152921504606846976,
+                                                xae_make_env()
+                                            )) of
+                                                true ->
+                                                    case al_truthy(xae_assert_err_msg("u64-div-zero-caught", "(u64-div 1 0)", "Division by zero", xae_make_env())) of
+                                                        true ->
+                                                            case al_truthy(xae_assert_err_msg("u64-rem-zero-caught", "(u64-rem 1 0)", "Division by zero", xae_make_env())) of
+                                                                true ->
+                                                                    case al_truthy(xae_assert_err_msg("u64-bad-arg-caught", "(u64 \"x\")", "Expected integer", xae_make_env())) of
+                                                                        true ->
+                                                                            case al_truthy(xae_assert_err_msg("u64-add-bad-arg-caught", "(u64+ 1 \"x\")", "Expected integer", xae_make_env())) of
+                                                                                true ->
+                                                                                    case al_truthy(xae_assert_err_msg("u64-cmp-bad-arg-caught", "(u64< 1 \"x\")", "Expected integer", xae_make_env())) of
+                                                                                        true ->
+                                                                                            xae_assert_err_msg(
+                                                                                                "bytes-sha256-slice-arity-caught",
+                                                                                                "(bytes-sha256-slice 1)",
+                                                                                                "bytes-sha256-slice expects 4 arguments",
+                                                                                                xae_make_env()
+                                                                                            );
+                                                                                        false -> nil
+                                                                                    end;
+                                                                                false -> nil
+                                                                            end;
+                                                                        false -> nil
+                                                                    end;
+                                                                false -> nil
+                                                            end;
+                                                        false -> nil
+                                                    end;
+                                                false -> nil
+                                            end;
+                                        false -> nil
+                                    end;
+                                false -> nil
+                            end;
+                        false -> nil
+                    end;
+                false -> nil
+            end;
+        false -> nil
+    end.
+
 %% Verifies T7 typing & effect parity: (? T), (tuple ...), (future T)/future, (values ...), (fn ... [eff]), effect-poly defs,
 %% typed lambda/bind, plus the Wave-T9A and Wave-T9B surface types layered on top.
 % !caps: (!io !fs !net !exec !actors !jit !try)
 xae_parity_t7_types() ->
     case al_truthy(xae_parity_cli_eval_file_hardening()) of
         true ->
-            case al_truthy(xae_parity_t7_types_nullable_tuple_future()) of
+            case al_truthy(xae_parity_shift_shadow_and_u64()) of
                 true ->
-                    case al_truthy(xae_parity_t7_types_effects()) of
+                    case al_truthy(xae_parity_t7_types_nullable_tuple_future()) of
                         true ->
-                            case al_truthy(xae_parity_t7_types_typed_binders()) of
+                            case al_truthy(xae_parity_t7_types_effects()) of
                                 true ->
-                                    case al_truthy(xae_parity_t7_types_typed_return_regressions()) of
+                                    case al_truthy(xae_parity_t7_types_typed_binders()) of
                                         true ->
-                                            case al_truthy(xae_parity_t7_types_typed_representation_guards()) of
+                                            case al_truthy(xae_parity_t7_types_typed_return_regressions()) of
                                                 true ->
-                                                    case al_truthy(xae_parity_t7_types_raw_structs()) of
+                                                    case al_truthy(xae_parity_t7_types_typed_representation_guards()) of
                                                         true ->
-                                                            case al_truthy(xae_parity_t7_types_wave8_eval()) of
+                                                            case al_truthy(xae_parity_t7_types_raw_structs()) of
                                                                 true ->
-                                                                    case al_truthy(xae_parity_t7_types_wave8_review()) of
+                                                                    case al_truthy(xae_parity_t7_types_wave8_eval()) of
                                                                         true ->
-                                                                            case al_truthy(xae_parity_t7_types_unions_and_pids()) of
+                                                                            case al_truthy(xae_parity_t7_types_wave8_review()) of
                                                                                 true ->
-                                                                                    case al_truthy(xae_parity_t7_types_typed_rest()) of
+                                                                                    case al_truthy(xae_parity_t7_types_unions_and_pids()) of
                                                                                         true ->
-                                                                                            case al_truthy(xae_parity_t7_types_effect_headers()) of
+                                                                                            case al_truthy(xae_parity_t7_types_typed_rest()) of
                                                                                                 true ->
-                                                                                                    xae_parity_t7_types_vector_lengths_and_aliases();
+                                                                                                    case al_truthy(xae_parity_t7_types_effect_headers()) of
+                                                                                                        true ->
+                                                                                                            xae_parity_t7_types_vector_lengths_and_aliases();
+                                                                                                        false -> nil
+                                                                                                    end;
                                                                                                 false -> nil
                                                                                             end;
                                                                                         false -> nil

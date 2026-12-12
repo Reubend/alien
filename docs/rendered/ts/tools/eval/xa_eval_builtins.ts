@@ -1213,17 +1213,17 @@ xaeDefB(xaeBHmacSha256, "hmac-sha256", hmacSha256, str, str);
 /** Builtin handler for zero-copy bytes-sha256-slice(hdr, data, off, len) matching compiled runtime checks. */
 export function xaeBBytesSha256Slice(args: unknown, genv: unknown): unknown {
   if ((!(al_len(args) === 4n))) {
-    throw new Error("bytes-sha256-slice expects 4 arguments");
+    xaeRaise("bytes-sha256-slice expects 4 arguments");
   }
   const hdr = nth(0n, args);
   const data = nth(1n, args);
   const off = nth(2n, args);
   const slen = nth(3n, args);
   if ((!(stringp(hdr) && stringp(data)))) {
-    throw new Error("Runtime type error: bytes-sha256-slice expects str");
+    xaeRaise("Runtime type error: bytes-sha256-slice expects str");
   }
   if ((!(al_truthy(fixnump(off)) && al_truthy(fixnump(slen))))) {
-    throw new Error("Runtime type error: bytes-sha256-slice expects i64");
+    xaeRaise("Runtime type error: bytes-sha256-slice expects i64");
   }
   return bytesSha256Slice(hdr, data, off, slen);
 }

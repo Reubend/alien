@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 90 fns, 0 structs | 43 effectful]
+// [Alien pure view (cpp) | 91 fns, 0 structs | 43 effectful]
 
 #include <any>
 #include <cstddef>
@@ -189,6 +189,31 @@ template <typename T> inline bool al_is_null(const T& x) {
   else { (void)x; return false; }
 }
 template <typename T> inline bool al_truthy(const T& x) { return !al_is_null(x); }
+template <typename R, typename T> inline R al_narrow(T&& x) {
+  using D = std::decay_t<T>;
+  if constexpr (std::is_same_v<D, R>) return static_cast<T&&>(x);
+  else if constexpr (std::is_same_v<D, std::nullptr_t>) { (void)x; return R{}; }
+  else if constexpr (requires { typename R::value_type; std::declval<const R&>().has_value(); *std::declval<const R&>(); }) {
+    if constexpr (requires { x.is_null(); }) return x.is_null() ? R{} : R(al_narrow<typename R::value_type>(static_cast<T&&>(x)));
+    else if constexpr (requires { x.has_value(); *x; }) return x.has_value() ? R(al_narrow<typename R::value_type>(*x)) : R{};
+    else return R(al_narrow<typename R::value_type>(static_cast<T&&>(x)));
+  } else if constexpr (requires { x.template try_as<R>(); }) {
+    if (const auto* p = x.template try_as<R>()) return *p;
+    if constexpr (requires { R(static_cast<T&&>(x)); }) return R(static_cast<T&&>(x));
+    else return R{};
+  } else if constexpr (requires { R(static_cast<T&&>(x)); }) return R(static_cast<T&&>(x));
+  else if constexpr (requires { x.has_value(); *x; }) return x.has_value() ? al_narrow<R>(*x) : R{};
+  else if constexpr (!std::is_pointer_v<D> && requires { static_cast<bool>(x); *x; }) return static_cast<bool>(x) ? al_narrow<R>(*x) : R{};
+  else if constexpr (!std::is_same_v<R, std::string> && !std::is_same_v<D, std::string> &&
+                     requires { typename R::value_type; std::declval<R&>().push_back(std::declval<typename R::value_type>()); } &&
+                     requires { x.begin(); x.end(); x.size(); }) {
+    R out;
+    if constexpr (requires { out.reserve(x.size()); }) out.reserve(x.size());
+    for (const auto& e : x) out.push_back(al_narrow<typename R::value_type>(e));
+    return out;
+  } else { (void)x; return R{}; }
+}
+template <typename A, typename F> inline AlVal al_and(const A& a, F&& b) { return al_truthy(a) ? AlVal(b()) : AlVal(nullptr); }
 template <typename A, typename F> inline AlVal al_or(const A& a, F&& b) { return al_truthy(a) ? AlVal(a) : AlVal(b()); }
 template <typename F1, typename F2> inline auto al_if(bool c, F1&& a, F2&& b) {
   using R1 = std::decay_t<std::invoke_result_t<F1>>;
@@ -2050,7 +2075,28 @@ using AlInt = int64_t;
   return xae_dispatch_builtin_d(al_sym(al_sub(s, int64_t{8}, al_len(s))), arg_vals, ng1, d);
 }
 
-/// Mask a literal BigInt shift count before evaluating the otherwise unchanged call.
+/// True iff `hd` is neither lexically shadowed in `lenv` nor globally redefined away from its builtin descriptor.
+// local
+[[nodiscard]] bool xae_unshadowed_builtin_p(AlSym hd, auto lenv, auto genv) {
+  return (al_is_null(xae_lenv_find(hd, lenv)) &&
+    al_truthy([&]() -> AlVal {
+      const auto g = al_map_get_or(xae_genv_bindings(genv), hd, nullptr);
+      return al_and(
+        functionp(g),
+        [&]() -> AlVal {
+          return [&]() -> AlVal {
+            const auto desc = g();
+            return (al_is_vec(desc) &&
+              (al_len(desc) >= int64_t{2}) &&
+              al_eq(al_at_c<0>(desc), al_sym("xae-builtin")) &&
+              al_eq(al_at_c<1>(desc), hd));
+          }();
+        }
+      );
+    }()));
+}
+
+/// Mask a literal BigInt shift count only when `hd` still resolves to the unshadowed builtin.
 // local
 // effects: (!io !fs !net !exec !actors !jit !try)
 [[nodiscard]] AlVal xae_eval_literal_shift_d(auto hd, auto args, auto lenv, auto genv, int64_t d) {
@@ -2058,7 +2104,8 @@ using AlInt = int64_t;
     al_is_pair(al_tail(args)) &&
     al_is_null(al_tail(al_tail(args))) &&
     al_is_int(al_head(al_tail(args))) &&
-    (!al_truthy(xae_fix61p(al_head(al_tail(args)))))) {
+    (!al_truthy(xae_fix61p(al_head(al_tail(args))))) &&
+    xae_unshadowed_builtin_p(al_narrow<AlSym>(hd), lenv, genv)) {
     return xae_eval_raw_d(
       al_list(hd, al_head(args), al_mod(al_head(al_tail(args)), int64_t{64})),
       lenv,

@@ -1011,7 +1011,7 @@ xae_b_string_append(Args, Genv) ->
 %% Builtin handler for zero-copy bytes-sha256-slice(hdr, data, off, len) matching compiled runtime checks.
 xae_b_bytes_sha256_slice(Args, Genv) ->
     case (not (al_len(Args) =:= 4)) of
-        true -> error("bytes-sha256-slice expects 4 arguments");
+        true -> xae_raise("bytes-sha256-slice expects 4 arguments");
         false -> nil
     end,
     Hdr = al_nth(0, Args),
@@ -1019,11 +1019,11 @@ xae_b_bytes_sha256_slice(Args, Genv) ->
     Off = al_nth(2, Args),
     Slen = al_nth(3, Args),
     case (not (is_list(Hdr) andalso is_list(Data))) of
-        true -> error("Runtime type error: bytes-sha256-slice expects str");
+        true -> xae_raise("Runtime type error: bytes-sha256-slice expects str");
         false -> nil
     end,
     case (not (al_truthy(fixnump(Off)) andalso al_truthy(fixnump(Slen)))) of
-        true -> error("Runtime type error: bytes-sha256-slice expects i64");
+        true -> xae_raise("Runtime type error: bytes-sha256-slice expects i64");
         false -> nil
     end,
     bytes_sha256_slice(Hdr, Data, Off, Slen).

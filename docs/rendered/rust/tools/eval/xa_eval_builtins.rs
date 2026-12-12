@@ -1014,17 +1014,17 @@ pub fn xae_b_string_append(args: Val, genv: Val) -> Val {
 /// Builtin handler for zero-copy bytes-sha256-slice(hdr, data, off, len) matching compiled runtime checks.
 pub fn xae_b_bytes_sha256_slice(args: Val, genv: Val) -> Val {
     if (!(args.len() == 4)) {
-        panic!("{}", "bytes-sha256-slice expects 4 arguments");
+        xae_raise("bytes-sha256-slice expects 4 arguments");
     }
     let hdr = nth(0, args);
     let data = nth(1, args);
     let off = nth(2, args);
     let slen = nth(3, args);
     if (!(stringp(hdr) && stringp(data))) {
-        panic!("{}", "Runtime type error: bytes-sha256-slice expects str");
+        xae_raise("Runtime type error: bytes-sha256-slice expects str");
     }
     if (!(al_truthy(&(fixnump(off))) && al_truthy(&(fixnump(slen))))) {
-        panic!("{}", "Runtime type error: bytes-sha256-slice expects i64");
+        xae_raise("Runtime type error: bytes-sha256-slice expects i64");
     }
     bytes_sha256_slice(hdr, data, off, slen)
 }

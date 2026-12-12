@@ -1085,17 +1085,17 @@ xaeDefB(xaeBHmacSha256, "hmac-sha256", hmacSha256, str, str)
 /// Builtin handler for zero-copy bytes-sha256-slice(hdr, data, off, len) matching compiled runtime checks.
 func xaeBBytesSha256Slice(_ args: Any?, _ genv: Any?) -> Any? {
     if !(Int64(args.count) == 4) {
-        fatalError("bytes-sha256-slice expects 4 arguments")
+        xaeRaise("bytes-sha256-slice expects 4 arguments")
     }
     let hdr = nth(0, args)
     let data = nth(1, args)
     let off = nth(2, args)
     let slen = nth(3, args)
     if !(stringp(hdr) && stringp(data)) {
-        fatalError("Runtime type error: bytes-sha256-slice expects str")
+        xaeRaise("Runtime type error: bytes-sha256-slice expects str")
     }
     if !(fixnump(off) != nil && fixnump(slen) != nil) {
-        fatalError("Runtime type error: bytes-sha256-slice expects i64")
+        xaeRaise("Runtime type error: bytes-sha256-slice expects i64")
     }
     return bytesSha256Slice(hdr, data, off, slen)
 }

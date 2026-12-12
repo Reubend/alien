@@ -1398,6 +1398,31 @@ function xaeDispatchBuiltinGo(bname, argVals, genv) {
     case sym("u8-vec-copy"):
     case sym("u8-vec-fill"):
     case sym("u8-vec-eq-range"):
+    case sym("u64"):
+    case sym("u64->i64"):
+    case sym("u64-not"):
+    case sym("u64-bswap"):
+    case sym("u64+"):
+    case sym("u64-"):
+    case sym("u64*"):
+    case sym("u64-mulhi"):
+    case sym("u64-div"):
+    case sym("u64-rem"):
+    case sym("u64-add-carry"):
+    case sym("u64-sub-borrow"):
+    case sym("u64-and"):
+    case sym("u64-or"):
+    case sym("u64-xor"):
+    case sym("u64-shl"):
+    case sym("u64-shr"):
+    case sym("u64-sar"):
+    case sym("u64-rotl"):
+    case sym("u64-rotr"):
+    case sym("u64="):
+    case sym("u64<"):
+    case sym("u64<="):
+    case sym("u64>"):
+    case sym("u64>="):
     case sym("sha256"):
     case sym("hmac-sha256"):
     case sym("bytes-sha256-slice"):
