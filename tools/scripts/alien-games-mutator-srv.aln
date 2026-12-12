@@ -43,17 +43,21 @@
   (let ((phase (fxmod seq 3)))
     (cond
       ((equal game-id "plasma_rift")
-       (if (fx= phase 0)
-         "(progn (set-param 1 3.0) (set-param 2 5.0) (set-param 6 2.0) (set-param 12 15.0))"
-         (if (fx= phase 1)
-           "(progn (set-param 8 (+ 2.2 (* 1.1 (sin (* (tel 0) 0.05))))) (set-param 11 4.5) (set-param 2 4.0))"
-           "(progn (set-param 0 420.0) (set-param 4 1.9) (set-param 13 5.2) (set-param 15 2.5))")))
+       (cond
+         ((fx= phase 0)
+          "(progn (set-param 1 3.0) (set-param 2 5.0) (set-param 6 2.0) (set-param 12 15.0))")
+         ((fx= phase 1)
+          "(progn (set-param 8 (+ 2.2 (* 1.1 (sin (* (tel 0) 0.05))))) (set-param 11 4.5) (set-param 2 4.0))")
+         (t
+          "(progn (set-param 0 420.0) (set-param 4 1.9) (set-param 13 5.2) (set-param 15 2.5))")))
       ((equal game-id "hyperion_3d")
-       (if (fx= phase 0)
-         "(progn (set-param 0 36.0) (set-param 1 0.56) (set-param 2 190.0) (set-param 13 2.8))"
-         (if (fx= phase 1)
-           "(progn (set-param 4 5.2) (set-param 5 3.0) (set-param 14 1.9) (set-param 1 0.62))"
-           "(progn (set-param 0 28.0) (set-param 2 (+ 215.0 (* 40.0 (sin (* (tel 0) 0.06))))) (set-param 9 2.5))")))
+       (cond
+         ((fx= phase 0)
+          "(progn (set-param 0 36.0) (set-param 1 0.56) (set-param 2 190.0) (set-param 13 2.8))")
+         ((fx= phase 1)
+          "(progn (set-param 4 5.2) (set-param 5 3.0) (set-param 14 1.9) (set-param 1 0.62))")
+         (t
+          "(progn (set-param 0 28.0) (set-param 2 (+ 215.0 (* 40.0 (sin (* (tel 0) 0.06))))) (set-param 9 2.5))")))
       ((equal game-id "titan_defense")
        "(progn (set-param 0 7.0) (set-param 1 240.0) (set-param 4 5.0) (set-param 8 (+ 1.4 (* 0.6 (sin (* (tel 0) 0.1))))))")
       ((equal game-id "swarm_gliese")
@@ -97,9 +101,11 @@
          (sse (has-arg? args "--sse"))
          (dev-ok (has-arg? args "--dev-fixture"))
          (env-seed (sh/getenv-or "ALIEN_GAMES_ED25519_SEED" ""))
-         (seed (if (fx= (len env-seed) 32)
-                 env-seed
-                 (if dev-ok "0123456789abcdef0123456789abcdef" ""))))
+         (seed
+           (cond
+             ((fx= (len env-seed) 32) env-seed)
+             (dev-ok "0123456789abcdef0123456789abcdef")
+             (t ""))))
     (cond
       ((not (allowed-game? game-id))
        (progn (print (cat "[FAIL] unsupported game_id: " game-id)) 1))

@@ -365,6 +365,8 @@
       crc32-ieee-str crc32-ieee-u8-vec adler32-update adler32-combine
       u8-vec-u16-at u8-vec-u32-at u8-vec-u56-at u8-vec-set-u16 u8-vec-set-u32 u8-vec-set-u56
       u8-vec-copy u8-vec-fill u8-vec-eq-range
+      u64 u64->i64 u64-not u64-bswap u64+ u64- u64* u64-mulhi u64-div u64-rem u64-add-carry u64-sub-borrow
+      u64-and u64-or u64-xor u64-shl u64-shr u64-sar u64-rotl u64-rotr u64= u64< u64<= u64> u64>=
       sha256 hmac-sha256 bytes-sha256-slice)
      (if (fx> (xae-genv-try-depth genv) 0)
        (xae-dispatch-leaf bname arg-vals genv)

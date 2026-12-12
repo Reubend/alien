@@ -826,10 +826,19 @@
     (let ((s (str hd)))
       (xae-dispatch-builtin-d (sym (sub s 8 (len s))) arg-vals ng1 d))))
 
-;; Mask a literal BigInt shift count before evaluating the otherwise unchanged call.
+;; True iff `hd` is neither lexically shadowed in `lenv` nor globally redefined away from its builtin descriptor.
+(def- xae-unshadowed-builtin-p ((hd sym) lenv genv) -> bool
+  (and (null (xae-lenv-find hd lenv))
+       (let ((g (get-or (xae-genv-bindings genv) hd nil)))
+         (and (functionp g)
+              (let ((desc (funcall g)))
+                (and (vecp desc) (fx>= (len desc) 2) (eq (at desc 0) 'xae-builtin) (eq (at desc 1) hd)))))))
+
+;; Mask a literal BigInt shift count only when `hd` still resolves to the unshadowed builtin.
 (def- xae-eval-literal-shift-d (hd args lenv genv (d i64)) (!io !fs !net !exec !actors !jit !try)
   (if (and (pairp args) (pairp (cdr args)) (null (cddr args))
-           (numberp (cadr args)) (not (xae-fix61p (cadr args))))
+           (numberp (cadr args)) (not (xae-fix61p (cadr args)))
+           (xae-unshadowed-builtin-p hd lenv genv))
     (xae-eval-raw-d (list hd (car args) (mod (cadr args) 64)) lenv genv d)
     (xae-eval-call-slow hd args lenv genv d)))
 

@@ -1008,11 +1008,14 @@
              (mvc-cli-module-name-loop n (fx+ i 1) nil segments))
             (t nil)))))
 
-;; Probe the same ordered module roots, refusing symlinks rather than falling through to another copy.
+;; Probe the same ordered module roots, refusing symlinks and stat errors rather than falling through to another copy.
 (def- mvc-cli-probe-module ((root str) (parts args)) -> (res/Result (? str) str) (!fs-ro !try)
-  (let* ((leaf (null (cdr parts))) (path (sh/path-join root (cat (car parts) (if leaf ".aln" "")))))
+  (let* ((leaf (null (cdr parts))) (path (sh/path-join root (cat (car parts) (if leaf ".aln" ""))))
+         (lst (mvc-cli-lstat-raw path)))
     (cond
-      ((mvc-cli-symlink-p path) (res/Err (cat "refusing symlinked module path: " path)))
+      ((eq lst 'err) (res/Err (cat "cannot stat module path: " path)))
+      ((and (pairp lst) (fx= (fxand (nth 2 lst) 61440) 40960))
+       (res/Err (cat "refusing symlinked module path: " path)))
       (leaf (cond ((mvc-cli-file-p path) (res/Ok path))
               ((mvc-cli-exists-p path) (res/Err (cat "module path is not a regular file: " path)))
               (t (res/Ok nil))))
@@ -1348,19 +1351,20 @@
 
 (def- mvc-cli-file-command ((command str) (in CliInput)) -> i64 (!io !fs !fs-ro !exec !try)
   (let* ((opts (cliinput-opts in)) (file (get-or opts "--file" ""))
-         (port (mvc-cli-number (get-or opts "--port" "8080") 65535)) (path (sh/abs-path file)))
+         (port (mvc-cli-number (get-or opts "--port" "8080") 65535)))
     (cond
       ((or (not (null (cliinput-positionals in))) (equal file "") (not (s/ends-with file ".aln")))
        (mvc-cli-error (cat "expected " command " --file <app.aln>")))
       ((fx< port 1) (mvc-cli-error "--port must be an integer in 1..65535"))
       (t
-       (match (mvc-cli-read-file path)
-         ((res/Err e) (mvc-cli-error e))
-         ((res/Ok src)
-          (let (((parsed (res/Result forms str)) (res/parse-lisp-result src)))
-            (match parsed
-              ((res/Err e) (mvc-cli-error (cat "cannot parse " file ": " e)))
-              ((res/Ok xs) (mvc-cli-app-action (mvc-cli-toolchain) command path src xs (str port)))))))))))
+       (let ((path (sh/abs-path file)))
+         (match (mvc-cli-read-file path)
+           ((res/Err e) (mvc-cli-error e))
+           ((res/Ok src)
+            (let (((parsed (res/Result forms str)) (res/parse-lisp-result src)))
+              (match parsed
+                ((res/Err e) (mvc-cli-error (cat "cannot parse " file ": " e)))
+                ((res/Ok xs) (mvc-cli-app-action (mvc-cli-toolchain) command path src xs (str port))))))))))))
 
 (def- mvc-cli-accept ((command str) (kind str) (xs args) (allowed args) (flags args)) -> i64 (!io !fs !fs-ro !exec !try)
   (match (mvc-cli-parse xs allowed flags nil (map))

@@ -8,30 +8,65 @@
 (import result :as r)
 (import sh :as sh)
 
-;; Emit and audit the DSP synth Wasm binary, writing atomically after refusing unsafe or symlinked paths.
-(def- emit-sfx ((out-path str)) -> i64 (!io !fs !fs-ro !try)
+;; Strip trailing slashes from p while preserving "/".
+(def- strip-slashes ((p str) (n i64)) -> str
+  (if (and (fx> n 1) (fx= (byte p (fx- n 1)) 47))
+    (strip-slashes p (fx- n 1))
+    (sub p 0 n)))
+
+;; Walk every prefix of p via sys-lstat under xa-try; return true (fail closed) on any symlink or stat error.
+(def- symlink-prefix-p ((p str) (i i64) (n i64)) -> bool (!fs-ro !try)
   (cond
-    ((or (fx= (len out-path) 0) (fx>= (bytes-find-byte out-path 0 0) 0))
-     (error (cat "emit-game-sfx: unsafe output path: " out-path)))
-    ((sh/symlink-p out-path)
-     (error (cat "emit-game-sfx: refusing to overwrite symlink: " out-path)))
+    ((fx> i n) nil)
+    ((and (fx< i n) (not (fx= (byte p i) 47))) (symlink-prefix-p p (fx+ i 1) n))
     (t
-     (let* ((prog (kw2/w3-synth64 nil))
-            (wb (match (ew/emit-wasm prog nil)
-                  ((r/Ok b) b)
-                  ((r/Err e) (error (cat "audio_rt emit-wasm failed: " e)))))
-            (audit-errs (wa/audit-wasm prog nil wb))
-            (parent (sh/dirname out-path)))
-       (cond
-         ((not (null audit-errs))
-          (error (cat "audio_rt wasm_audit failed: " (car audit-errs))))
-         ((or (sh/symlink-p parent) (not (sh/mkdir-p parent)) (sh/symlink-p out-path))
-          (error (cat "emit-game-sfx: failed to prepare safe output directory for " out-path)))
-         ((not (sh/write-atomic out-path wb 420))
-          (error (cat "emit-game-sfx: atomic write failed for " out-path)))
-         (t
-          (print (cat "[PASS] emit-game-sfx: wrote " out-path " (" (str (len wb)) " B, audited clean)\n"))
-          0))))))
+     (let ((pfx (sub p 0 i)))
+       (if (or (fx= (len pfx) 0) (equal pfx ".") (equal pfx ".."))
+         (symlink-prefix-p p (fx+ i 1) n)
+         (let ((lr (xa-try (lambda () (sys-lstat pfx)))))
+           (cond
+             ((not (and (vecp lr) (eq (at lr 0) 'ok))) t)
+             ((let ((st (at lr 1))) (and (not (null st)) (fx= (fxand (nth 2 st) 61440) 40960))) t)
+             (t (symlink-prefix-p p (fx+ i 1) n)))))))))
+
+;; True when out-path is non-empty, NUL-free, not "/" or "." or trailing slash, and has no symlinked prefix.
+(def- safe-out-path-p ((p str)) -> bool (!fs-ro !try)
+  (let ((n (len p)))
+    (and (fx> n 0)
+         (fx< (bytes-find-byte p 0 0) 0)
+         (not (fx= (byte p (fx- n 1)) 47))
+         (let ((q (strip-slashes p n)))
+           (and (not (equal q "/"))
+                (not (equal q "."))
+                (not (equal q ".."))
+                (not (symlink-prefix-p q (if (fx= (byte q 0) 47) 1 0) (len q))))))))
+
+;; Emit and audit the DSP synth Wasm binary, writing atomically after refusing unsafe or symlinked paths/ancestors.
+(def- emit-sfx ((out-path str)) -> i64 (!io !fs !fs-ro !try)
+  (if (not (safe-out-path-p out-path))
+    (progn
+      (print-err (cat "emit-game-sfx: unsafe or symlinked output path: " out-path))
+      1)
+    (let* ((prog (kw2/w3-synth64 nil))
+           (wb (match (ew/emit-wasm prog nil)
+                 ((r/Ok b) b)
+                 ((r/Err e) (error (cat "audio_rt emit-wasm failed: " e)))))
+           (audit-errs (wa/audit-wasm prog nil wb))
+           (parent (sh/dirname out-path)))
+      (cond
+        ((not (null audit-errs))
+         (error (cat "audio_rt wasm_audit failed: " (car audit-errs))))
+        ((or (not (sh/mkdir-p parent)) (not (safe-out-path-p out-path)))
+         (progn
+           (print-err (cat "emit-game-sfx: failed to prepare safe output directory for " out-path))
+           1))
+        ((not (sh/write-atomic out-path wb 420))
+         (progn
+           (print-err (cat "emit-game-sfx: atomic write failed for " out-path))
+           1))
+        (t
+         (print (cat "[PASS] emit-game-sfx: wrote " out-path " (" (str (len wb)) " B, audited clean)\n"))
+         0)))))
 
 ;; CLI entrypoint for tools/scripts/emit-game-sfx.aln.
 (def xa-cli-main () -> i64 (!io !fs !fs-ro !try)

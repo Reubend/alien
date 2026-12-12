@@ -56,22 +56,24 @@
         (t
          (gfp8-parse-args rest mode arg))))))
 
-;; Executes --check mode, returning 0 iff path exists and matches expected byte-for-byte.
-(def- gfp8-run-check ((path str) (expected str)) -> i64 (!io !fs-ro)
-  (if (not (sh/file-p path))
-    (progn
-      (print-err (cat "ERROR: missing generated file: " path))
-      1)
-    (let ((actual (read-file path)))
-      (if (equal actual expected)
-        (progn
-          (print (cat "OK (bit-exact): " path " (" (str (len expected)) " bytes, "
-                      (str (gfp8-count-lines-loop expected 0 (len expected) 0)) " lines)"))
-          0)
-        (progn
-          (print-err (cat "ERROR: drift detected in " path
-                          " (expected " (str (len expected)) " bytes, got " (str (len actual)) " bytes)"))
-          1)))))
+;; Executes --check mode, returning 0 iff path is a readable regular file matching expected byte-for-byte.
+(def- gfp8-run-check ((path str) (expected str)) -> i64 (!io !fs-ro !try)
+  (let ((actual (sh/read-file-or path nil)))
+    (cond
+      ((null actual)
+       (progn
+         (print-err (cat "ERROR: missing or unreadable generated file: " path))
+         1))
+      ((equal actual expected)
+       (progn
+         (print (cat "OK (bit-exact): " path " (" (str (len expected)) " bytes, "
+                     (str (gfp8-count-lines-loop expected 0 (len expected) 0)) " lines)"))
+         0))
+      (t
+       (progn
+         (print-err (cat "ERROR: drift detected in " path
+                         " (expected " (str (len expected)) " bytes, got " (str (len actual)) " bytes)"))
+         1)))))
 
 ;; Executes --write mode, writing expected bytes atomically to path and printing a summary.
 (def- gfp8-run-write ((path str) (expected str)) -> i64 (!io !fs-ro !fs !try)

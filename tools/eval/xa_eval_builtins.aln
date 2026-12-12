@@ -698,10 +698,10 @@
 
 ;; Builtin handler for zero-copy bytes-sha256-slice(hdr, data, off, len) matching compiled runtime checks.
 (def xae-b-bytes-sha256-slice (args genv)
-  (if (not (fx= (length args) 4)) (error "bytes-sha256-slice expects 4 arguments") nil)
+  (if (not (fx= (length args) 4)) (xae-raise "bytes-sha256-slice expects 4 arguments") nil)
   (let ((hdr (nth 0 args)) (data (nth 1 args)) (off (nth 2 args)) (slen (nth 3 args)))
-    (if (not (and (stringp hdr) (stringp data))) (error "Runtime type error: bytes-sha256-slice expects str") nil)
-    (if (not (and (fixnump off) (fixnump slen))) (error "Runtime type error: bytes-sha256-slice expects i64") nil)
+    (if (not (and (stringp hdr) (stringp data))) (xae-raise "Runtime type error: bytes-sha256-slice expects str") nil)
+    (if (not (and (fixnump off) (fixnump slen))) (xae-raise "Runtime type error: bytes-sha256-slice expects i64") nil)
     (bytes-sha256-slice hdr data off slen)))
 (xae-def-b xae-b-string-downcase "string-downcase" string-downcase str)
 (xae-def-b xae-b-char-code "char-code" char-code str)
