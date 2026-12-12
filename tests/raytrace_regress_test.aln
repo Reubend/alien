@@ -496,6 +496,37 @@
               (let ((px (rt/render-rgba sc)))
                 (and (fx= (len px) 36) (fx> (byte px 0) 0) (fx< (byte px 0) 255)))))))))))
 
+;; Counts RGBA pixels with a non-zero red channel.
+(def- count-red-pixels ((s str) (i i64) (acc i64)) -> i64
+  (if (fx>= i (len s)) acc
+    (count-red-pixels s (fx+ i 4) (fx+ acc (if (fx> (byte s i) 0) 1 0)))))
+
+;; Regression: large valid 1e100 needle triangle viewed from a distant 1e210 camera produces u/v/th = NaN in
+;; Moller-Trumbore when rays pass through the AABB while missing the triangle; both mt-hit-r/rt-leaf-closest
+;; and mt-hit-m/rt-trav-closest must reject NaN/Inf hits (matching bvh-intersect MISS) with 0 phantom red pixels.
+(def- m18-mt-nan-no-phantom-hit? () -> bool
+  (let* ((s 1.0e100)
+         (pos (f64-vec-from-list (list 0.0 0.0 s s 0.0 0.0 (f64* 0.9 s) (f64* 0.1 s) (f64* 0.1 s)
+                                       0.0 0.0 s (f64* 0.9 s) (f64* 0.1 s) (f64* 0.1 s) s 0.0 0.0)))
+         (tris (i32-vec-from-list (list 0 1 2 3 4 5)))
+         (mats (vec (rs/mat-emissive 100.0 0.0 0.0)))
+         (cam (rs/camera-look-at-tan (v3 1.0e210 0.05e210 1.0e210) (v3 0.0 0.0 0.0) (v3 0.0 1.0 0.0) 1.0e-115 1.0))
+         (opts (rs/render-opts-full 4 4 1 2 7 1.0 (v3 0.0 0.0 0.0) 10.0))
+         (nan-ok (match (mc/mesh-make pos tris)
+                   ((res/Err _) nil)
+                   ((res/Ok m)
+                    (match (rs/scene-make m mats cam opts)
+                      ((res/Err _) nil)
+                      ((res/Ok sc)
+                       (let ((a (rt/render-rgba sc)) (p (rt/render-rgba-par sc 2000)))
+                         (and (fx= (len a) 64) (equal a p) (fx= (count-red-pixels a 0 0) 0))))))))
+         (thin-ok (match (rs/cornell-scene 1 1 1 2 7)
+                    ((res/Err _) nil)
+                    ((res/Ok sc1)
+                     (and (fx= (len (rt/render-rgba sc1)) 4)
+                          (equal (rt/render-rgba sc1) (rt/render-rgba-par sc1 2000)))))))
+    (and nan-ok thin-ok)))
+
 ;; Light regression checks (every compile mode and qemu-aarch64).
 (def main () -> str (!io !fs-ro !try)
   (let ((fails (run-all (list (cons "c1-ply-duplicate-elements" c1-duplicate-elements?)
@@ -512,7 +543,8 @@
                               (cons "m14-forged-bvh-config" m14-forged-bvh-config?)
                               (cons "m15-wasm-stack-safety" m15-wasm-stack-safety?)
                               (cons "m16-mesh-ply-hardening" m16-mesh-ply-hardening?)
-                              (cons "m17-wasm-deep-traversal-stack" m17-wasm-deep-traversal-stack?))
+                              (cons "m17-wasm-deep-traversal-stack" m17-wasm-deep-traversal-stack?)
+                              (cons "m18-mt-nan-no-phantom-hit" m18-mt-nan-no-phantom-hit?))
                         (run-h3))))
     (if (fx= fails 0) "ALL_TESTS_PASSED" (cat "FAIL: " (str fails) " regression checks"))))
 

@@ -1,5 +1,7 @@
-;;; R79 regressions: Stan metric-window schedule and tail ESS for tied or odd-length chains.
+;;; R79 regressions: Stan metric-window schedule, tail ESS for tied/odd chains, and W7-C NUTS fast paths.
 (import bayes_nuts :as n)
+(import bayes_core :as b)
+(import ml.math_pure :as m)
 (import result :as r)
 
 ;; Keeps the start as the only finite point, so every transition diverges and every window sees zero variance.
@@ -66,9 +68,50 @@
           1.6402186857086332 4.244279703211585 7.224719895935548)
         (diag? (chains 3 64) 1.0204103788591707 175.49636386861775 306.3366778149387)))
 
-;; Prints one marker only when all six checks pass.
+;; Flat 1D target forcing full max-tree-depth expansion without U-turns.
+(def- flat-1d ((q f64-vec)) -> (pair f64 f64-vec) (cons 0.0 (f64-vec-make (f64-vec-len q) 0.0)))
+
+;; Drops logp into the subnormal exp window (-745.1332, -745.0) after leaving zero.
+(def- drop-subnormal ((q f64-vec)) -> (pair f64 f64-vec)
+  (if (f64= (f64-vec-ref q 0) 0.0) (cons 0.0 (f64-vec-make 1 0.0)) (cons -745.1 (f64-vec-make 1 0.0))))
+
+;; Isotropic standard normal in arbitrary dimension d.
+(def- iso-loop ((q f64-vec) (i i64) (d i64) (lp f64) (g !f64-vec)) -> (pair f64 f64-vec)
+  (if (fx>= i d) (cons lp g)
+    (let ((x (f64-vec-ref q i)))
+      (iso-loop q (fx+ i 1) d (f64+ lp (f64* -0.5 (f64* x x))) (f64-vec-set g i (f64- 0.0 x))))))
+
+;; Evaluates isotropic standard normal log density and gradient in dim(q).
+(def- iso-gauss ((q f64-vec)) -> (pair f64 f64-vec)
+  (iso-loop q 0 (f64-vec-len q) 0.0 (f64-vec-make (f64-vec-len q) 0.0)))
+
+;; Verifies subnormal exp(-745.1) cutoff parity, dim=100 fused kick-drift/leaf-kk-go!, and depth=16 stack safety.
+(def- nuts-w7c-ok? () -> bool
+  (let* ((l (n/bayes-default-limits))
+         (exp-ok (and (f64> (m/exp -745.1) 0.0) (f64= (m/exp -746.0) 0.0)))
+         (sub-ok (match (n/bayes-nuts-options 2 2 0.2 0.8 3)
+                   ((r/Err _) nil)
+                   ((r/Ok o)
+                    (match (n/bayes-nuts-sample drop-subnormal (f64-vec-make 1 0.0) o 7 0 l)
+                      ((r/Ok ch) (and (fx= (f64-vec-len (at ch 0)) 2) (b/finite-vector? (at ch 0))))
+                      ((r/Err _) nil)))))
+         (d100-ok (match (n/bayes-nuts-options 4 4 0.1 0.8 3)
+                    ((r/Err _) nil)
+                    ((r/Ok o)
+                     (match (n/bayes-nuts-sample iso-gauss (f64-vec-make 100 0.1) o 7 0 l)
+                       ((r/Ok ch) (and (fx= (f64-vec-len (at ch 0)) 400) (b/finite-vector? (at ch 0))))
+                       ((r/Err _) nil)))))
+         (d16-ok (match (n/bayes-nuts-options 0 1 0.01 0.8 16)
+                   ((r/Err _) nil)
+                   ((r/Ok o)
+                    (match (n/bayes-nuts-sample flat-1d (f64-vec-make 1 0.0) o 7 0 l)
+                      ((r/Ok ch) (and (= (at ch 5) 1) (b/finite-vector? (at ch 0))))
+                      ((r/Err _) nil))))))
+    (and exp-ok sub-ok d100-ok d16-ok)))
+
+;; Prints one marker only when all checks pass.
 (def main () -> str
-  (let ((w (windows-ok?)) (ts (tails-ok?)))
-    (if (and w (car ts) (car (cdr ts)) (car (cddr ts)) (car (cdr (cddr ts))) (car (cddr (cddr ts))))
+  (let ((w (windows-ok?)) (ts (tails-ok?)) (w7c (nuts-w7c-ok?)))
+    (if (and w w7c (car ts) (car (cdr ts)) (car (cddr ts)) (car (cdr (cddr ts))) (car (cddr (cddr ts))))
       "BAYES_R79_OK checks=6 ALL_TESTS_PASSED"
-      (cat "BAYES_R79_FAIL windows=" (str w) " tails=" (str ts)))))
+      (cat "BAYES_R79_FAIL windows=" (str w) " w7c=" (str w7c) " tails=" (str ts)))))
