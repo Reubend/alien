@@ -1228,10 +1228,10 @@
       (fd-node cx id inst depth refs steps)
       (fv-run cx id inst depth refs steps ks)))
 
-  ;; Direct-style zero-allocation fast validator returning packed (steps<<2 | code) for depth <= 48.
+  ;; Direct-style zero-allocation fast validator returning packed (steps<<2 | code) for depth <= 20 (Wasm32 compact stack).
   (def- fd-node ((cx FCx) (id i64) (inst jp/JVal) (depth i64) (refs (list i64)) (steps i64)) -> i64
     (cond
-      ((fx> depth 48) (fv-run cx id inst depth refs steps nil))
+      ((fx> depth 20) (fv-run cx id inst depth refs steps nil))
       ((or (fx<= steps 0) (fx> depth (fcx-max-depth cx))) 2)
       (t
        (let* ((nd (at (fcx-nodes cx) id)) (k (sc/fnode-kind nd)) (s1 (fx- steps 1)))
@@ -1755,7 +1755,7 @@
 
   ;; Executes specialized object plan (tag 7: optional type + declared properties + required + additionalProperties).
   (def- fd-plan-obj ((cx FCx) (p sc/FPlan) (inst jp/JVal) (depth i64) (steps i64) (s1 i64)) -> i64
-    (if (fx> depth 48)
+    (if (fx> depth 20)
       (fv-run cx (sc/fplan-id p) inst depth nil steps nil)
       (let ((mask (sc/fplan-mask p)))
         (match inst
@@ -1777,7 +1777,7 @@
 
   ;; Executes specialized array plan (tag 8: optional type + minItems/maxItems/uniqueItems/items).
   (def- fd-plan-arr ((cx FCx) (p sc/FPlan) (inst jp/JVal) (depth i64) (steps i64) (s1 i64)) -> i64
-    (if (fx> depth 48)
+    (if (fx> depth 20)
       (fv-run cx (sc/fplan-id p) inst depth nil steps nil)
       (let ((mask (sc/fplan-mask p)))
         (match inst
@@ -1820,7 +1820,7 @@
 
   ;; Executes specialized oneOf/anyOf plan (tags 9/11).
   (def- fd-plan-some ((cx FCx) (p sc/FPlan) (inst jp/JVal) (depth i64) (steps i64) (s1 i64) (lim i64)) -> i64
-    (if (fx> depth 48)
+    (if (fx> depth 20)
       (fv-run cx (sc/fplan-id p) inst depth nil steps nil)
       (let ((mask (sc/fplan-mask p)))
         (if (and (not (fx= mask 0)) (not (type-ok? mask inst)))
@@ -1830,7 +1830,7 @@
 
   ;; Executes specialized allOf plan (tag 10).
   (def- fd-plan-all ((cx FCx) (p sc/FPlan) (inst jp/JVal) (depth i64) (steps i64) (s1 i64)) -> i64
-    (if (fx> depth 48)
+    (if (fx> depth 20)
       (fv-run cx (sc/fplan-id p) inst depth nil steps nil)
       (let ((mask (sc/fplan-mask p)))
         (if (and (not (fx= mask 0)) (not (type-ok? mask inst)))
@@ -1898,7 +1898,7 @@
           ((2) (pk s1 (if (type-ok? (sc/fplan-mask p) inst) 0 1)))
           ((9) (fd-plan-some cx p inst depth steps s1 2))
           ((12)
-           (if (fx> depth 48)
+           (if (fx> depth 20)
              (fv-run cx (sc/fplan-id p) inst depth nil steps nil)
              (fd-plan cx (at (sc/fplan-kids p) 0) inst (fx+ depth 1) s1)))
           ((10) (fd-plan-all cx p inst depth steps s1))
@@ -1928,7 +1928,7 @@
            (md (clamp (jsopts-max-depth o) 4000))
            (ms (clamp (jsopts-max-steps o) (fxshl 1 56)))
            (fn (if fast (sc/build-fnodes nodes) (vec)))
-           (pl (sc/build-fplans nodes (sc/cschema-root c))))
+           (pl (if fast (sc/build-fplans nodes (sc/cschema-root c)) (sc/gen-plan 0))))
       (make-jsschema c o fast (vcx-new c pids o md ms) (make-fcx fn pl pids md ms))))
 
   ;; Validation context of a compiled node table under options o with shared property-id table.

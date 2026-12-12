@@ -17,7 +17,7 @@
           FPlan fplan-tag fplan-id fplan-mask fplan-a fplan-b fplan-c fplan-d fplan-e
           fplan-f0 fplan-f1 fplan-f2 fplan-s0 fplan-pat fplan-smap fplan-names fplan-kids fplan-props
           CSchema cschema-nodes cschema-root cschema-dyn cschema-has-dyn cschema-draft cschema-root-base
-          compile-schema dec-of fast-ok? build-vcx-pids build-fnodes build-fplans)
+          compile-schema dec-of fast-ok? build-vcx-pids build-fnodes build-fplans gen-plan)
   (import result :as res)
   (import jsonpath :as jp)
   (import jsonpatch :as jpt)
@@ -1035,7 +1035,7 @@
     (names (vec str)) (kids (vec FPlan)) (props (map str i64)))
 
   ;; Default generic fallback plan referencing schema node id.
-  (def- gen-plan ((id i64)) -> FPlan
+  (def gen-plan ((id i64)) -> FPlan
     (make-fplan 13 id 0 0 0 0 0 0 0.0 0.0 0.0 "" nil (map) (vec) (vec) (map)))
 
   ;; True when no node uses unevaluated* or $dynamicRef (the fast validator then applies).
@@ -1180,11 +1180,10 @@
                   ((d2 (!vec Check)) (blit-checks b 0 nb d1 na)))
              d2)))))
 
-  ;; Node budget left after walking node id and every subschema it holds (within depth 48), or -1 when one holds a
-  ;; KRef/KDyn, nesting passes 48 levels or the walk needs more than b nodes; bounds both this scan and the plan copy
-  ;; try-any-plan inlines at each $ref site (unbounded, that copy cost O(sites x target size) at compile time).
+  ;; Node budget left after walking node id and every subschema it holds (within depth 16 for Wasm32 compact stack),
+  ;; or -1 when one holds a KRef/KDyn, nesting passes 16 levels or the walk needs more than b nodes.
   (def- ref-free-left ((nodes (vec Node)) (id i64) (depth i64) (b i64)) -> i64
-    (if (or (fx< b 1) (fx> depth 48))
+    (if (or (fx< b 1) (fx> depth 16))
       -1
       (let ((nd (at nodes id)))
         (if (not (fx= (node-kind nd) 2))
@@ -1507,9 +1506,9 @@
               nil))
            (_ nil))))))
 
-  ;; Compiles one schema node id at recursion depth into a specialized FPlan (bounded depth <= 40 for Wasm32 safety).
+  ;; Compiles one schema node id at recursion depth into a specialized FPlan (bounded depth <= 16 for Wasm32 compact stack).
   (def- compile-plan-at ((nodes (vec Node)) (id i64) (depth i64)) -> FPlan
-    (if (fx> depth 40)
+    (if (fx> depth 16)
       (gen-plan id)
       (let* ((nd (at nodes id))
              (k (node-kind nd)))

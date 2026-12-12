@@ -156,9 +156,9 @@
                    (_ nil)))))))
         (_ nil))))
 
-  ;; Counts '/' bytes in p starting at pos (capped at 49 so depth > 48 bails immediately).
+  ;; Counts '/' bytes in p starting at pos (capped at 33 so depth > 32 bails immediately).
   (def- count-slashes ((p str) (pos i64) (cnt i64)) -> i64
-    (if (fx> cnt 48)
+    (if (fx> cnt 32)
       cnt
       (let ((k (bytes-find-byte p pos 47)))
         (if (fx< k 0) cnt (count-slashes p (fx+ k 1) (fx+ cnt 1))))))
@@ -218,43 +218,51 @@
                ((d2 (!vec jp/JVal)) (fast-vec-blit xs (fx+ i 1) n d1 i)))
           d2))))
 
-  ;; Direct byte-scanned ~-free pointer edit (depth <= 48, zero token-list/Frame/index-string allocs): (values new-v cost ok).
-  (def- fast-ptr-edit ((v jp/JVal) (p str) (pos i64) (pn i64) (mode i64) (val jp/JVal)) -> (values jp/JVal i64 bool)
-    (let ((sl (bytes-find-byte p pos 47)))
-      (if (fx< sl 0)
-        (match v
-          ((jp/JObj m)
-           (let ((tok (sub p pos pn)))
-             (cond
-               ((fx= mode 0) (values (jp/JObj (put m tok val)) 1 t))
-               ((not (has m tok)) (values v 0 nil))
-               ((fx= mode 1) (values (jp/JObj (del m tok)) 1 t))
-               (t (values (jp/JObj (put m tok val)) 1 t)))))
-          ((jp/JArr xs)
-           (let* ((n (len xs))
-                  (idx (jtxt/arr-index-span p pos pn n (fx= mode 0))))
-             (cond
-               ((fx< idx 0) (values v 0 nil))
-               ((fx= mode 0) (values (jp/JArr (fast-vec-ins xs idx val)) (fx+ 1 n) t))
-               ((fx= mode 1) (values (jp/JArr (fast-vec-rem xs idx)) (fx+ 1 n) t))
-               (t (values (jp/JArr (put xs idx val)) (fx+ 1 n) t)))))
-          (_ (values v 0 nil)))
-        (match v
-          ((jp/JObj m)
-           (let* ((tok (sub p pos sl))
-                  (c (member-of m tok)))
-             (if (null c)
-               (values v 0 nil)
-               (bind ((nc jp/JVal) (cost i64) (ok bool)) (fast-ptr-edit c p (fx+ sl 1) pn mode val)
-                 (if ok (values (jp/JObj (put m tok nc)) (fx+ cost 1) t) (values v 0 nil))))))
-          ((jp/JArr xs)
-           (let* ((n (len xs))
-                  (idx (jtxt/arr-index-span p pos sl n nil)))
-             (if (fx< idx 0)
-               (values v 0 nil)
-               (bind ((nc jp/JVal) (cost i64) (ok bool)) (fast-ptr-edit (at xs idx) p (fx+ sl 1) pn mode val)
-                 (if ok (values (jp/JArr (put xs idx nc)) (fx+ cost (fx+ 1 n)) t) (values v 0 nil))))))
-          (_ (values v 0 nil))))))
+  ;; Direct byte-scanned ~-free pointer edit (depth <= 32, zero token-list/Frame allocs, bails before copying if rem exceeded).
+  (def- fast-ptr-edit ((v jp/JVal) (p str) (pos i64) (pn i64) (mode i64) (val jp/JVal) (rem i64)) -> (values jp/JVal i64 bool)
+    (if (fx< rem 1)
+      (values v 0 nil)
+      (let ((sl (bytes-find-byte p pos 47)))
+        (if (fx< sl 0)
+          (match v
+            ((jp/JObj m)
+             (let ((tok (sub p pos pn)))
+               (cond
+                 ((fx= mode 0) (values (jp/JObj (put m tok val)) 1 t))
+                 ((not (has m tok)) (values v 0 nil))
+                 ((fx= mode 1) (values (jp/JObj (del m tok)) 1 t))
+                 (t (values (jp/JObj (put m tok val)) 1 t)))))
+            ((jp/JArr xs)
+             (let* ((n (len xs))
+                    (cost (fx+ 1 n)))
+               (if (fx> cost rem)
+                 (values v 0 nil)
+                 (let ((idx (jtxt/arr-index-span p pos pn n (fx= mode 0))))
+                   (cond
+                     ((fx< idx 0) (values v 0 nil))
+                     ((fx= mode 0) (values (jp/JArr (fast-vec-ins xs idx val)) cost t))
+                     ((fx= mode 1) (values (jp/JArr (fast-vec-rem xs idx)) cost t))
+                     (t (values (jp/JArr (put xs idx val)) cost t)))))))
+            (_ (values v 0 nil)))
+          (match v
+            ((jp/JObj m)
+             (let* ((tok (sub p pos sl))
+                    (c (member-of m tok)))
+               (if (null c)
+                 (values v 0 nil)
+                 (bind ((nc jp/JVal) (cost i64) (ok bool)) (fast-ptr-edit c p (fx+ sl 1) pn mode val (fx- rem 1))
+                   (if ok (values (jp/JObj (put m tok nc)) (fx+ cost 1) t) (values v 0 nil))))))
+            ((jp/JArr xs)
+             (let* ((n (len xs))
+                    (step (fx+ 1 n)))
+               (if (fx> step rem)
+                 (values v 0 nil)
+                 (let ((idx (jtxt/arr-index-span p pos sl n nil)))
+                   (if (fx< idx 0)
+                     (values v 0 nil)
+                     (bind ((nc jp/JVal) (cost i64) (ok bool)) (fast-ptr-edit (at xs idx) p (fx+ sl 1) pn mode val (fx- rem step))
+                       (if ok (values (jp/JArr (put xs idx nc)) (fx+ cost step) t) (values v 0 nil))))))))
+            (_ (values v 0 nil)))))))
 
   ;; Applies pre-validated ~-free add/remove/replace ops xs[i..n) directly with unboxed budget registers.
   (def- fast-apply-loop ((doc jp/JVal) (xs (vec jp/JVal)) (i i64) (n i64) (nodes i64) (md i64) (steps i64)) -> (values jp/JVal bool)
@@ -274,11 +282,11 @@
                  (pn (len p))
                  (depth (if (fx= pn 0) 0 (count-slashes p 0 0))))
             (cond
-              ((fx> depth 48) (values doc nil))
+              ((fx> depth 32) (values doc nil))
               ((fx= mode 1)
                (if (fx= pn 0)
                  (values doc nil)
-                 (bind ((nd jp/JVal) (cost i64) (ok bool)) (fast-ptr-edit doc p 1 pn 1 (jp/JNull))
+                 (bind ((nd jp/JVal) (cost i64) (ok bool)) (fast-ptr-edit doc p 1 pn 1 (jp/JNull) (fx- steps 1))
                    (if (or (not ok) (fx> (fx+ cost 1) steps))
                      (values doc nil)
                      (fast-apply-loop nd xs (fx+ i 1) n nodes md (fx- steps (fx+ cost 1)))))))
@@ -293,7 +301,7 @@
                         (values doc nil)
                         (fast-apply-loop val xs (fx+ i 1) n nodes1 md (fx- steps1 1))))
                      (t
-                      (bind ((nd jp/JVal) (cost i64) (ok2 bool)) (fast-ptr-edit doc p 1 pn mode val)
+                      (bind ((nd jp/JVal) (cost i64) (ok2 bool)) (fast-ptr-edit doc p 1 pn mode val (fx- steps1 1))
                         (if (or (not ok2) (fx> (fx+ cost 1) steps1))
                           (values doc nil)
                           (fast-apply-loop nd xs (fx+ i 1) n nodes1 md (fx- steps1 (fx+ cost 1)))))))))))))
