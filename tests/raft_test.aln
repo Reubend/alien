@@ -834,6 +834,266 @@
       (tick-node-n n2 (fx- k 1)))))
 
 ;; ---------------------------------------------------------------------------
+;; Test 9h: Chunked LogChunk boundaries (32-entry chunks, 1024-entry blocks, fast-u, truncate, compact)
+;; ---------------------------------------------------------------------------
+
+;; Build a deterministic 16-byte payload string for index k.
+(def- mk-cmd16 ((k i64)) -> str
+  (let* ((lo (fxand (fx* k 2654435761) 4294967295))
+         (hi (fxand (fx* (fxxor k 3735928559) 2246822519) 4294967295)))
+    (strbuf-to-str
+      (strbuf-push-u32! (strbuf-push-u32! (strbuf-push-u32! (strbuf-push-str! (strbuf-new 16) "CMD:") k) lo) hi))))
+
+;; Append n uniform 16-byte EntryNormal entries via raft-log-propose-one (exercises fast-u reversed 16B chunks).
+(def- propose-u16-n ((lg rl/RaftLog) (tm i64) (i i64) (end i64)) -> rl/RaftLog
+  (if (fx> i end)
+    lg
+    (bind ((lg2 rl/RaftLog) (_e rl/LogEntry) (_ol i64) (_ot i64))
+      (rl/raft-log-propose-one lg tm (mk-cmd16 i))
+      (propose-u16-n lg2 tm (fx+ i 1) end))))
+
+;; Verify entries [i..end] in lg have exact term tm and payload (mk-cmd16 i).
+(def- verify-u16-range ((lg rl/RaftLog) (tm i64) (i i64) (end i64)) -> bool
+  (if (fx> i end)
+    t
+    (let ((e (rl/raft-log-entry-at lg i)))
+      (if (and (fx= (rl/raft-log-term lg i) tm)
+               (fx= (rl/logentry-index e) i)
+               (fx= (rl/logentry-term e) tm)
+               (equal (rl/logentry-data e) (mk-cmd16 i)))
+        (verify-u16-range lg tm (fx+ i 1) end)
+        nil))))
+
+;; Verify materialized pvec matches raft-log-entry-at on every slot [i..cnt).
+(def- verify-pvec-parity ((lg rl/RaftLog) (pv (pvec rl/LogEntry)) (si i64) (i i64) (cnt i64)) -> bool
+  (cond
+    ((fx>= i cnt) t)
+    ((rl/raft-entry-eq-p (pvec-ref pv i) (rl/raft-log-entry-at lg (fx+ si (fx+ i 1))))
+     (verify-pvec-parity lg pv si (fx+ i 1) cnt))
+    (t nil)))
+
+;; Verify 32-entry LogChunk and 1024-entry block rollover, fast-u reversed chunks, mixed chunks,
+;; cross-boundary truncation/overwrite, mid-chunk & multi-block compaction, pvec parity, and RLRaw fallback.
+(def- test-chunked-log-boundaries () -> bool
+  (let* ((ps (list 1 2 3))
+         (lg0 (rl/raft-log-append-one (rl/raft-log-empty ps) (rl/make-logentry 1 1 (rl/EntryNoop) "")))
+         (lg1 (propose-u16-n lg0 1 2 1100))
+         (ok-full (and (fx= (rl/raft-log-last-index lg1) 1100)
+                       (fx= (rl/raft-log-last-term lg1) 1)
+                       (rl/raft-log-valid-for-restart-p lg1 1)
+                       (verify-u16-range lg1 1 2 1100)))
+         ;; Truncate mid-tail (1060), at exact block boundary (1025), then inside block 0 (1000).
+         (lg-t1 (rl/raft-log-truncate-from lg1 1060))
+         (lg-t2 (rl/raft-log-truncate-from lg-t1 1025))
+         (lg-t3 (rl/raft-log-truncate-from lg-t2 1000))
+         ;; Overwrite [1000..1040] with term 2 crossing back over the 1024-entry block boundary.
+         (lg-ow (propose-u16-n lg-t3 2 1000 1040))
+         (ok-trunc (and (fx= (rl/raft-log-last-index lg-t1) 1059)
+                        (fx= (rl/raft-log-last-index lg-t2) 1024)
+                        (fx= (rl/raft-log-last-index lg-t3) 999)
+                        (fx= (rl/raft-log-last-index lg-ow) 1040)
+                        (fx= (rl/raft-log-find-first-term lg-ow 1040 2) 1000)
+                        (fx= (rl/raft-log-find-last-term lg-ow 1) 999)
+                        (verify-u16-range lg-ow 1 2 999)
+                        (verify-u16-range lg-ow 2 1000 1040)))
+         ;; Compact mid-chunk (35), across block rollover (1030), then full log (1040).
+         (lg-c1 (rl/raft-log-compact lg-ow 35 1 "S35" ps))
+         (pv-c1 (rl/raftlog-entries lg-c1))
+         (lg-c2 (rl/raft-log-compact lg-c1 1030 2 "S1030" ps))
+         (lg-c3 (rl/raft-log-compact lg-c2 1040 2 "S1040" ps))
+         (ok-comp (and (fx= (rl/raftlog-snap-index lg-c1) 35)
+                       (fx= (rl/raft-log-term lg-c1 35) 1)
+                       (match (rl/raft-log-entry lg-c1 35) ((r/None) t) (_ nil))
+                       (verify-u16-range lg-c1 1 36 999)
+                       (verify-u16-range lg-c1 2 1000 1040)
+                       (fx= (pvec-len pv-c1) 1005)
+                       (verify-pvec-parity lg-c1 pv-c1 35 0 1005)
+                       (fx= (rl/raftlog-snap-index lg-c2) 1030)
+                       (fx= (rl/raft-log-term lg-c2 1030) 2)
+                       (verify-u16-range lg-c2 2 1031 1040)
+                       (fx= (rl/raftlog-snap-index lg-c3) 1040)
+                       (fx= (rl/raftlog-count lg-c3) 0)))
+         ;; Non-contiguous 32nd entry falls back safely to RLRaw without crashing or losing entries.
+         (lg-gap0 (propose-u16-n (rl/raft-log-empty ps) 1 1 31))
+         (lg-gap1 (rl/raft-log-append-one lg-gap0 (mk-entry 1 99 "gap")))
+         (ok-gap (and (fx= (rl/raftlog-count lg-gap1) 32)
+                      (not (rl/raft-log-valid-for-restart-p lg-gap1 1))
+                      (equal (rl/logentry-data (rl/raft-log-entry-at lg-gap1 32)) "gap"))))
+    (and ok-full ok-trunc ok-comp ok-gap)))
+
+;; ---------------------------------------------------------------------------
+;; Test 9i: 3/5/7-node re-election under partitions, drops, duplicates & InstallSnapshot
+;; ---------------------------------------------------------------------------
+
+;; Verify an n-node cluster (3, 5, or 7) survives leader isolation, 20% drops, 15% duplicates,
+;; conflict truncation on rejoin, compaction, and InstallSnapshot catch-up with 0 violations.
+(def- run-multinode-scenario ((n-nodes i64) (seed i64)) -> bool
+  (let* ((cfg (rf/make-raftconfig 6 12 2 16 t t (rl/raft-default-limits)))
+         (lossy (sim/make-netconfig 1 3 20 15 t (rl/raft-default-limits)))
+         (clean (sim/make-netconfig 1 2 0 0 t (rl/raft-default-limits))))
+    (match (sim/sim-new n-nodes cfg clean seed)
+      ((r/Err _) nil)
+      ((r/Ok s0)
+       (let* ((s1 (propose-seq (wait-leader s0 120) 1 6))
+              (ldr1 (sim/sim-find-leader s1))
+              (s2 (sim/sim-set-net (sim/sim-isolate-node s1 ldr1) lossy))
+              ;; Propose conflicting uncommitted entries on isolated old leader.
+              (s3 (sim/sim-propose (sim/sim-propose s2 ldr1 "stale-a") ldr1 "stale-b"))
+              ;; Wait for majority partition to elect a new leader under 20% drop / 15% dup.
+              (s4 (sim/sim-run-ticks s3 90))
+              (s5 (sim/sim-set-net s4 clean))
+              (s6 (wait-leader s5 100))
+              (ldr2 (sim/sim-find-leader s6))
+              (s7 (propose-seq s6 10 30))
+              (s8 (sim/sim-compact-node s7 ldr2))
+              (s9 (wait-node-applied (sim/sim-heal-all s8) ldr1 (sim/sim-committed-count s8) 120))
+              (s10 (sim/sim-check-all-invariants s9))
+              (sl-old (get (sim/simcluster-slots s10) ldr1))
+              (sl-new (get (sim/simcluster-slots s10) ldr2)))
+         (and (fx> ldr1 0) (fx> ldr2 0) (not (fx= ldr1 ldr2))
+              (fx>= (sim/sim-committed-count s10) 28)
+              (fx= (sim/simnodeslot-applied-index sl-old) (sim/simnodeslot-applied-index sl-new))
+              (fx= (sim/simnodeslot-sm-hash sl-old) (sim/simnodeslot-sm-hash sl-new))
+              (equal (sim/sim-violation s10) "")))))))
+
+;; Exercise 3-node (inline fast path), 5-node, and 7-node clusters under partitions, drops, dups & snapshots.
+(def- test-multinode-partitions-3-5-7 () -> bool
+  (and (run-multinode-scenario 3 701)
+       (run-multinode-scenario 5 702)
+       (run-multinode-scenario 7 703)))
+
+;; ---------------------------------------------------------------------------
+;; Test 9j: Large node IDs (>= 4096) and large payload (> 65535 B) hp fallback paths
+;; ---------------------------------------------------------------------------
+
+;; Deliver a list of outbound RPCs with wire round-trip between 3 nodes keyed by map.
+(def- deliver-3map ((nodes (map i64 rf/RaftNode)) (rpcs (list rl/RaftRpc)) (lim rl/RaftLimits) (commits i64))
+  -> (values (map i64 rf/RaftNode) i64 bool)
+  (if (null rpcs)
+    (values nodes commits t)
+    (let ((rpc (car rpcs)))
+      (match (rl/raft-encode-rpc rpc lim)
+        ((r/Err _) (values nodes commits nil))
+        ((r/Ok bs)
+         (match (rl/raft-decode-rpc bs lim)
+           ((r/Err _) (values nodes commits nil))
+           ((r/Ok rpc2)
+            (let ((to (rl/raftrpc-to rpc2)))
+              (bind ((nd2 rf/RaftNode) (out (list rl/RaftRpc)) (rd (list rf/ReadyItem)) (_p (list rf/PersistAction)))
+                (rf/raft-step (get nodes to) (rf/InRpc rpc2))
+                (deliver-3map (put nodes to nd2) (append (cdr rpcs) out) lim (fx+ commits (len rd))))))))))))
+
+;; Verify node IDs >= 4096 and payloads > 65535 B fall back cleanly from packed hp fast paths,
+;; and tight max-entry-bytes (12 B) accepts 12 B while rejecting 13 B.
+(def- test-large-id-and-payload-fallbacks () -> bool
+  (let* ((lim (rl/raft-default-limits))
+         (cfg (rf/make-raftconfig 6 12 2 16 nil t lim))
+         (ps (list 5001 5002 5003))
+         (n1 (match (rf/raft-new 5001 ps cfg 1) ((r/Ok x) x) (_ (error "n1"))))
+         (n2 (match (rf/raft-new 5002 ps cfg 2) ((r/Ok x) x) (_ (error "n2"))))
+         (n3 (match (rf/raft-new 5003 ps cfg 3) ((r/Ok x) x) (_ (error "n3"))))
+         (m0 (put (put (put (map) 5001 n1) 5002 n2) 5003 n3))
+         ;; Elect 5001 via TimeoutNow + wire round-trip.
+         (big-pay (grow-str "Q" 70000)))
+    (bind ((l0 rf/RaftNode) (o0 (list rl/RaftRpc)) (_r0 (list rf/ReadyItem)) (_p0 (list rf/PersistAction)))
+      (rf/raft-step n1 (rf/InRpc (rl/make-raftrpc 5002 5001 (rl/BodyTimeoutNow (rl/make-timeoutnow 1 5002)))))
+      (bind ((m1 (map i64 rf/RaftNode)) (_c1 i64) (ok1 bool)) (deliver-3map (put m0 5001 l0) o0 lim 0)
+        (let ((ldr (get m1 5001)))
+          (bind ((l1 rf/RaftNode) (o1 (list rl/RaftRpc)) (_r1 (list rf/ReadyItem)) (_p1 (list rf/PersistAction)))
+            (rf/raft-step ldr (rf/InPropose big-pay))
+            (bind ((m2 (map i64 rf/RaftNode)) (_c2 i64) (ok2 bool)) (deliver-3map (put m1 5001 l1) o1 lim 0)
+              (let* ((tight-lim (rl/make-raftlimits 64 12 1024 4096 8192 8 16))
+                     (tcfg (rf/make-raftconfig 6 12 2 16 nil t tight-lim))
+                     (tl0 (match (rf/raft-new 1 (list 1 2 3) tcfg 9) ((r/Ok x) x) (_ (error "tl0"))))
+                     (tl1 (rf/raftnode-with-role (rf/raftnode-with-current-term tl0 1) (rf/RoleLeader)))
+                     (ok12? (bind ((_n rf/RaftNode) (_o (list rl/RaftRpc)) (rd (list rf/ReadyItem)) (_p (list rf/PersistAction)))
+                              (rf/raft-step tl1 (rf/InPropose "123456789012"))
+                              (null rd)))
+                     (rej13? (bind ((_n rf/RaftNode) (_o (list rl/RaftRpc)) (rd (list rf/ReadyItem)) (_p (list rf/PersistAction)))
+                               (rf/raft-step tl1 (rf/InPropose "1234567890123"))
+                               (and (pairp rd) (match (car rd) ((rf/ReadyProposalRejected _) t) (_ nil))))))
+                (and ok1 ok2 ok12? rej13?
+                     (fx= (rf/raftnode-id (get m2 5001)) 5001)
+                     (fx= (rf/raftnode-commit-index (get m2 5001)) 2)
+                     (equal (rl/logentry-data (rl/raft-log-entry-at (rf/raftnode-log (get m2 5002)) 2)) big-pay)
+                     (equal (rl/logentry-data (rl/raft-log-entry-at (rf/raftnode-log (get m2 5003)) 2)) big-pay))))))))))
+
+;; ---------------------------------------------------------------------------
+;; Test 9k: Deterministic SHA-256 parity across 1,200 entries (>1 block, wire round-trip)
+;; ---------------------------------------------------------------------------
+
+;; Encode a 32-byte digest into lowercase hex.
+(def- sha-hex ((s str) (i i64) (sb !strbuf)) -> str
+  (if (fx>= i (len s))
+    (strbuf-to-str sb)
+    (let ((b (byte s i)))
+      (sha-hex s (fx+ i 1)
+               (strbuf-push-byte!
+                 (strbuf-push-byte! sb (byte "0123456789abcdef" (fxshr b 4)))
+                 (byte "0123456789abcdef" (fxand b 15)))))))
+
+;; Hash all committed entries [i..end] of lg into canonical SHA-256 hex digest matching bench/raft C & Go baselines.
+(def- hash-raft-log ((lg rl/RaftLog) (i i64) (end i64) (sb !strbuf)) -> str
+  (if (fx> i end)
+    (sha-hex (sha256 (strbuf-to-str sb)) 0 (strbuf-new 64))
+    (let* ((e (rl/raft-log-entry-at lg i))
+           (kb (match (rl/logentry-kind e) ((rl/EntryNormal) 0) ((rl/EntryConfChange) 1) ((rl/EntryNoop) 2)))
+           (d (rl/logentry-data e)))
+      (hash-raft-log lg (fx+ i 1) end
+        (strbuf-push-str!
+          (strbuf-push-u32!
+            (strbuf-push-byte!
+              (strbuf-push-u64!
+                (strbuf-push-u64! sb (rl/logentry-index e))
+                (rl/logentry-term e))
+              kb)
+            (len d))
+          d)))))
+
+;; Commit entries [k..n] on a 3-node cluster with full CRC-32 wire round-trip.
+(def- commit-parity-loop ((m (map i64 rf/RaftNode)) (lim rl/RaftLimits) (k i64) (n i64)) -> (values (map i64 rf/RaftNode) bool)
+  (if (fx> k n)
+    (values m t)
+    (bind ((l1 rf/RaftNode) (o1 (list rl/RaftRpc)) (_r1 (list rf/ReadyItem)) (_p1 (list rf/PersistAction)))
+      (rf/raft-step (get m 1) (rf/InPropose (mk-cmd16 k)))
+      (bind ((m2 (map i64 rf/RaftNode)) (_c i64) (ok bool)) (deliver-3map (put m 1 l1) o1 lim 0)
+        (if (not ok) (values m2 nil) (commit-parity-loop m2 lim (fx+ k 1) n))))))
+
+;; Advance node n by ticks until it emits outbound election RPCs (electing in term 1).
+(def- tick-until-out ((n rf/RaftNode) (left i64)) -> (values rf/RaftNode (list rl/RaftRpc))
+  (if (fx<= left 0)
+    (values n nil)
+    (bind ((n2 rf/RaftNode) (out (list rl/RaftRpc)) (_r (list rf/ReadyItem)) (_p (list rf/PersistAction)))
+      (rf/raft-step n (rf/InTick))
+      (if (pairp out) (values n2 out) (tick-until-out n2 (fx- left 1))))))
+
+;; Verify 1,200 committed 16-byte entries (>1 1024-entry block + 37 chunks) produce identical
+;; SHA-256 across all 3 nodes and match the independent C/Go golden digest across all targets/modes.
+(def- test-deterministic-sha256-parity () -> bool
+  (let* ((lim (rl/raft-default-limits))
+         (cfg (rf/make-raftconfig 6 12 2 16 nil nil lim))
+         (ps (list 1 2 3))
+         (n1 (match (rf/raft-new 1 ps cfg 1) ((r/Ok x) x) (_ (error "n1"))))
+         (n2 (match (rf/raft-new 2 ps cfg 2) ((r/Ok x) x) (_ (error "n2"))))
+         (n3 (match (rf/raft-new 3 ps cfg 3) ((r/Ok x) x) (_ (error "n3"))))
+         (m0 (put (put (put (map) 1 n1) 2 n2) 3 n3)))
+    (bind ((l0 rf/RaftNode) (o0 (list rl/RaftRpc))) (tick-until-out n1 30)
+      (bind ((m1 (map i64 rf/RaftNode)) (_c0 i64) (ok0 bool)) (deliver-3map (put m0 1 l0) o0 lim 0)
+        (bind ((m2 (map i64 rf/RaftNode)) (ok1 bool)) (commit-parity-loop m1 lim 1 1200)
+          (let* ((a1 (get m2 1)) (a2 (get m2 2)) (a3 (get m2 3))
+                 (s1 (hash-raft-log (rf/raftnode-log a1) 1 1201 (strbuf-new 48100)))
+                 (s2 (hash-raft-log (rf/raftnode-log a2) 1 1201 (strbuf-new 48100)))
+                 (s3 (hash-raft-log (rf/raftnode-log a3) 1 1201 (strbuf-new 48100))))
+            (and ok0 ok1
+                 (fx= (rf/raftnode-current-term a1) 1)
+                 (fx= (rf/raftnode-commit-index a1) 1201)
+                 (fx= (rf/raft-last-index a2) 1201)
+                 (fx= (rf/raft-last-index a3) 1201)
+                 (equal s1 "597879025745e8349ce5c8452ffd1ce78c47e2ab267898a2e7111ee7837e4eed")
+                 (equal s1 s2)
+                 (equal s1 s3))))))))
+
+;; ---------------------------------------------------------------------------
 ;; Test 10: 2,048 randomized 3-node & 5-node Jepsen chaos simulations
 ;; ---------------------------------------------------------------------------
 
@@ -895,6 +1155,10 @@
     ((not (test-m3-readindex-batching)) "FAIL: M3 ReadIndex batching & cap")
     ((not (test-l1-stale-rejection)) "FAIL: L1 stale rejection next-index floor")
     ((not (test-self-rpc-check-quorum)) "FAIL: self-addressed RPC CheckQuorum bypass")
+    ((not (test-chunked-log-boundaries)) "FAIL: chunked log boundaries & compaction")
+    ((not (test-multinode-partitions-3-5-7)) "FAIL: 3/5/7-node partitions, drops, dups & InstallSnapshot")
+    ((not (test-large-id-and-payload-fallbacks)) "FAIL: large ID & payload hp fallback paths")
+    ((not (test-deterministic-sha256-parity)) "FAIL: deterministic 1200-entry SHA-256 parity")
     (t
      (match (chaos-loop 0 2048 2166136261 0 0 0 0 0 0 0 0 0 0 0 0)
        ((r/Err e) (cat "FAIL: chaos " e))

@@ -79,10 +79,6 @@
   (def- heap-push ((h SimHeap) (tm i64) (sq i64) (ev SimEvent)) -> SimHeap
     (heap-merge h (HeapNode 1 tm sq ev (HeapEmpty) (HeapEmpty))))
 
-  ;; True when the earliest queued event has time <= limit.
-  (def- heap-due-p ((h SimHeap) (limit i64)) -> bool
-    (match h ((HeapEmpty) nil) ((HeapNode _ tm _ _ _ _) (fx<= tm limit))))
-
   ;; ---------------------------------------------------------------------------
   ;; Simulator configuration, slots, oracle, and cluster state
   ;; ---------------------------------------------------------------------------
@@ -124,18 +120,8 @@
     (reads-rejected i64)
     (violation str))
 
-  ;; Complete immutable deterministic cluster simulation state.
-  (struct SimCluster
-    (now i64)
-    (next-seq i64)
-    (node-ids (list i64))
-    (slots (map i64 SimNodeSlot))
-    (net NetConfig)
-    (raft-cfg rf/RaftConfig)
-    (blocked (map i64 bool))
-    (queue SimHeap)
-    (oracle SafetyOracle)
-    (rng i64)
+  ;; Unboxed pointer-free raw-i64 counter bundle for SimCluster (zero GC scan, zero fixnum tag checks).
+  (struct SimStats
     (steps i64)
     (rpcs-sent i64)
     (rpcs-delivered i64)
@@ -146,6 +132,96 @@
     (compactions i64)
     (proposals-ok i64)
     (proposals-rejected i64))
+
+  ;; Complete immutable deterministic cluster simulation state (11 fields = 12 elements -> inline nursery bump!).
+  (data SimCluster
+    (SC
+      (now i64)
+      (next-seq i64)
+      (node-ids (list i64))
+      (slots (map i64 SimNodeSlot))
+      (net NetConfig)
+      (raft-cfg rf/RaftConfig)
+      (blocked (map i64 bool))
+      (queue SimHeap)
+      (oracle SafetyOracle)
+      (rng i64)
+      (stats SimStats)))
+
+  ;; Construct a SimCluster with the full 20-field public signature.
+  (def make-simcluster ((now i64) (next-seq i64) (node-ids (list i64)) (slots (map i64 SimNodeSlot))
+                        (net NetConfig) (raft-cfg rf/RaftConfig) (blocked (map i64 bool)) (queue SimHeap)
+                        (oracle SafetyOracle) (rng i64) (steps i64) (rpcs-sent i64) (rpcs-delivered i64)
+                        (rpcs-dropped i64) (rpcs-duplicated i64) (crashes i64) (restarts i64)
+                        (compactions i64) (proposals-ok i64) (proposals-rejected i64)) -> SimCluster
+    (SC now next-seq node-ids slots net raft-cfg blocked queue oracle rng
+        (make-simstats steps rpcs-sent rpcs-delivered rpcs-dropped rpcs-duplicated
+                       crashes restarts compactions proposals-ok proposals-rejected)))
+
+  ;; Public and internal SimCluster field accessors and single-pass updaters.
+  (def simcluster-now ((s SimCluster)) -> i64 (sc-now s))
+  ;; Return the monotonic event sequence counter.
+  (def- simcluster-next-seq ((s SimCluster)) -> i64 (sc-next-seq s))
+  ;; Return the sorted list of simulated node IDs.
+  (def simcluster-node-ids ((s SimCluster)) -> (list i64) (sc-node-ids s))
+  ;; Return the map of node IDs to simulated server slots.
+  (def simcluster-slots ((s SimCluster)) -> (map i64 SimNodeSlot) (sc-slots s))
+  ;; Return the active fault-injection network configuration.
+  (def simcluster-net ((s SimCluster)) -> NetConfig (sc-net s))
+  ;; Return the RaftConfig shared by simulated nodes.
+  (def simcluster-raft-cfg ((s SimCluster)) -> rf/RaftConfig (sc-raft-cfg s))
+  ;; Return the directed blocked-link partition map.
+  (def- simcluster-blocked ((s SimCluster)) -> (map i64 bool) (sc-blocked s))
+  ;; Return the discrete-event priority queue.
+  (def- simcluster-queue ((s SimCluster)) -> SimHeap (sc-queue s))
+  ;; Return the continuous five-invariant safety oracle.
+  (def simcluster-oracle ((s SimCluster)) -> SafetyOracle (sc-oracle s))
+  ;; Return the simulator's deterministic PRNG state.
+  (def- simcluster-rng ((s SimCluster)) -> i64 (sc-rng s))
+  ;; Return total Raft steps executed.
+  (def simcluster-steps ((s SimCluster)) -> i64 (simstats-steps (sc-stats s)))
+  ;; Return total outbound RPCs emitted.
+  (def simcluster-rpcs-sent ((s SimCluster)) -> i64 (simstats-rpcs-sent (sc-stats s)))
+  ;; Return total RPCs delivered to live recipients.
+  (def simcluster-rpcs-delivered ((s SimCluster)) -> i64 (simstats-rpcs-delivered (sc-stats s)))
+  ;; Return total RPCs dropped by partitions or drop-pct.
+  (def simcluster-rpcs-dropped ((s SimCluster)) -> i64 (simstats-rpcs-dropped (sc-stats s)))
+  ;; Return total RPCs duplicated by dup-pct.
+  (def simcluster-rpcs-duplicated ((s SimCluster)) -> i64 (simstats-rpcs-duplicated (sc-stats s)))
+  ;; Return total node crash events injected.
+  (def simcluster-crashes ((s SimCluster)) -> i64 (simstats-crashes (sc-stats s)))
+  ;; Return total WAL-persisted node restart events completed.
+  (def simcluster-restarts ((s SimCluster)) -> i64 (simstats-restarts (sc-stats s)))
+  ;; Return total log compactions completed.
+  (def simcluster-compactions ((s SimCluster)) -> i64 (simstats-compactions (sc-stats s)))
+  ;; Return total accepted client proposals.
+  (def simcluster-proposals-ok ((s SimCluster)) -> i64 (simstats-proposals-ok (sc-stats s)))
+  ;; Return total rejected client proposals.
+  (def simcluster-proposals-rejected ((s SimCluster)) -> i64 (simstats-proposals-rejected (sc-stats s)))
+
+  ;; Replace the slots map of s in a single inline allocation.
+  (def simcluster-with-slots ((s SimCluster) (slots (map i64 SimNodeSlot))) -> SimCluster
+    (match s ((SC now sq ids _ net cfg blk q ora rng st) (SC now sq ids slots net cfg blk q ora rng st))))
+
+  ;; Replace the blocked-link map of s in a single inline allocation.
+  (def- simcluster-with-blocked ((s SimCluster) (blk (map i64 bool))) -> SimCluster
+    (match s ((SC now sq ids slots net cfg _ q ora rng st) (SC now sq ids slots net cfg blk q ora rng st))))
+
+  ;; Replace the network fault config of s in a single inline allocation.
+  (def- simcluster-with-net ((s SimCluster) (net NetConfig)) -> SimCluster
+    (match s ((SC now sq ids slots _ cfg blk q ora rng st) (SC now sq ids slots net cfg blk q ora rng st))))
+
+  ;; Replace the safety oracle of s in a single inline allocation.
+  (def- simcluster-with-oracle ((s SimCluster) (ora SafetyOracle)) -> SimCluster
+    (match s ((SC now sq ids slots net cfg blk q _ rng st) (SC now sq ids slots net cfg blk q ora rng st))))
+
+  ;; Replace the logical clock now of s in a single inline allocation.
+  (def- simcluster-with-now ((s SimCluster) (now i64)) -> SimCluster
+    (match s ((SC _ sq ids slots net cfg blk q ora rng st) (SC now sq ids slots net cfg blk q ora rng st))))
+
+  ;; Replace the stats bundle of s in a single inline allocation.
+  (def- simcluster-with-stats ((s SimCluster) (st SimStats)) -> SimCluster
+    (match s ((SC now sq ids slots net cfg blk q ora rng _) (SC now sq ids slots net cfg blk q ora rng st))))
 
   ;; Parameters for one randomized Jepsen-style chaos simulation run.
   (struct ChaosConfig
@@ -371,20 +447,18 @@
   (def- set-violation ((o SafetyOracle) (msg str)) -> SafetyOracle
     (if (fx> (len (safetyoracle-violation o)) 0) o (safetyoracle-with-violation o msg)))
 
-  ;; Check Invariant 1 (Election Safety) and Invariant 2 (Leader Append-Only) for one alive Leader.
+  ;; Check Invariant 1 (Election Safety) and Invariant 2 (Leader Append-Only) for one alive Leader (zero Option boxes).
   (def- check-leader-append-loop ((lg rl/RaftLog) (idx i64) (last-i i64) (prev (map i64 rl/LogEntry)) (term i64) (nid i64))
     -> (values (map i64 rl/LogEntry) str)
     (if (fx> idx last-i)
       (values prev "")
-      (match (rl/raft-log-entry lg idx)
-        ((r/None) (values prev (cat "Leader Append-Only violated: missing entry " (str idx) " on leader " (str nid))))
-        ((r/Some cur)
-         (if (has prev idx)
-           (if (not (rl/raft-entry-eq-p cur (get prev idx)))
-             (values prev (cat "Leader Append-Only violated: leader " (str nid) " term " (str term)
-                               " overwrote entry at index " (str idx)))
-             (check-leader-append-loop lg (fx+ idx 1) last-i prev term nid))
-           (check-leader-append-loop lg (fx+ idx 1) last-i (put prev idx cur) term nid))))))
+      (let ((cur (rl/raft-log-entry-at lg idx)))
+        (if (has prev idx)
+          (if (not (rl/raft-entry-eq-p cur (get prev idx)))
+            (values prev (cat "Leader Append-Only violated: leader " (str nid) " term " (str term)
+                              " overwrote entry at index " (str idx)))
+            (check-leader-append-loop lg (fx+ idx 1) last-i prev term nid))
+          (check-leader-append-loop lg (fx+ idx 1) last-i (put prev idx cur) term nid)))))
 
   ;; Check Election Safety and Leader Append-Only on node nd when it is an alive Leader.
   (def- check-election-and-append ((o SafetyOracle) (nd rf/RaftNode)) -> SafetyOracle
@@ -412,8 +486,9 @@
                       (safetyoracle-with-leader-max-index o1 (put (safetyoracle-leader-max-index o1) term li))
                       (put (safetyoracle-leader-entries o1) term pmap2)))))))))))
 
-  ;; Check Invariant 3 (Log Matching) between two logs a and b from index hi down to lo.
-  (def- log-match-scan ((la rl/RaftLog) (lb rl/RaftLog) (idx i64) (lo i64) (matched bool) (ia i64) (ib i64)) -> str
+  ;; Check Invariant 3 (Log Matching) between two logs a and b from index hi down to lo (hoisted snap indices, zero Option boxes).
+  (def- log-match-scan ((la rl/RaftLog) (lb rl/RaftLog) (si-a i64) (si-b i64) (idx i64) (lo i64)
+                        (matched bool) (ia i64) (ib i64)) -> str
     (if (fx< idx lo)
       ""
       (let ((ta (rl/raft-log-term la idx))
@@ -423,20 +498,14 @@
            (cond
              ((not (fx= ta tb))
               (cat "Log Matching violated between nodes " (str ia) " and " (str ib) " at index " (str idx)))
-             ((and (fx> idx (rl/raftlog-snap-index la)) (fx> idx (rl/raftlog-snap-index lb)))
-              (match (rl/raft-log-entry la idx)
-                ((r/Some ea)
-                 (match (rl/raft-log-entry lb idx)
-                   ((r/Some eb)
-                    (if (not (rl/raft-entry-eq-p ea eb))
-                      (cat "Log Matching payload mismatch between nodes " (str ia) " and " (str ib) " at index " (str idx))
-                      (log-match-scan la lb (fx- idx 1) lo t ia ib)))
-                   ((r/None) (log-match-scan la lb (fx- idx 1) lo t ia ib))))
-                ((r/None) (log-match-scan la lb (fx- idx 1) lo t ia ib))))
-             (t (log-match-scan la lb (fx- idx 1) lo t ia ib))))
+             ((and (fx> idx si-a) (fx> idx si-b))
+              (if (not (rl/raft-entry-eq-p (rl/raft-log-entry-at la idx) (rl/raft-log-entry-at lb idx)))
+                (cat "Log Matching payload mismatch between nodes " (str ia) " and " (str ib) " at index " (str idx))
+                (log-match-scan la lb si-a si-b (fx- idx 1) lo t ia ib)))
+             (t (log-match-scan la lb si-a si-b (fx- idx 1) lo t ia ib))))
           ((and (fx> ta 0) (fx= ta tb))
-           (log-match-scan la lb idx lo t ia ib))
-          (t (log-match-scan la lb (fx- idx 1) lo nil ia ib))))))
+           (log-match-scan la lb si-a si-b idx lo t ia ib))
+          (t (log-match-scan la lb si-a si-b (fx- idx 1) lo nil ia ib))))))
 
   ;; Verify Log Matching between target node slot and every other node slot in the cluster.
   (def- check-log-matching-vs ((o SafetyOracle) (tid i64) (tlog rl/RaftLog) (ids (list i64)) (slots (map i64 SimNodeSlot)))
@@ -450,45 +519,41 @@
               (olog (if (simnodeslot-alive oslot)
                       (rf/raftnode-log (simnodeslot-node oslot))
                       (rl/persistentstate-log (simnodeslot-persisted oslot))))
+              (si-a (rl/raftlog-snap-index tlog))
+              (si-b (rl/raftlog-snap-index olog))
               (hi (let ((a (rl/raft-log-last-index tlog)) (b (rl/raft-log-last-index olog))) (if (fx< a b) a b)))
-              (lo (let ((a (rl/raftlog-snap-index tlog)) (b (rl/raftlog-snap-index olog))) (if (fx> a b) a b)))
-              (err (if (and (fx> hi 0) (fx>= hi lo)) (log-match-scan tlog olog hi lo nil tid oid) "")))
+              (lo (if (fx> si-a si-b) si-a si-b))
+              (err (if (and (fx> hi 0) (fx>= hi lo)) (log-match-scan tlog olog si-a si-b hi lo nil tid oid) "")))
          (if (fx> (len err) 0)
            (set-violation o err)
            (check-log-matching-vs o tid tlog (cdr ids) slots))))))
 
-  ;; Check Invariant 4 (Leader Completeness) for leader nd against committed entries [idx, max-c].
-  (def- check-leader-complete-loop ((nd rf/RaftNode) (cm (map i64 OracleCommit)) (idx i64) (max-c i64)) -> str
+  ;; Check Invariant 4 (Leader Completeness) for leader nd against committed entries [idx, max-c] (zero Option boxes).
+  (def- check-leader-complete-loop ((nd rf/RaftNode) (lg rl/RaftLog) (si i64) (last-i i64) (lterm i64)
+                                    (cm (map i64 OracleCommit)) (idx i64) (max-c i64)) -> str
     (cond
       ((fx> idx max-c) "")
       ((not (has cm idx))
-       (check-leader-complete-loop nd cm (fx+ idx 1) max-c))
+       (check-leader-complete-loop nd lg si last-i lterm cm (fx+ idx 1) max-c))
       (t
        (let* ((oc (get cm idx))
               (cterm (oraclecommit-commit-term oc))
-              (e (oraclecommit-entry oc))
-              (lterm (rf/raftnode-current-term nd))
-              (lg (rf/raftnode-log nd))
-              (si (rl/raftlog-snap-index lg)))
+              (e (oraclecommit-entry oc)))
          (cond
-           ((fx< lterm cterm)
-            (check-leader-complete-loop nd cm (fx+ idx 1) max-c))
-           ((fx< idx si) (check-leader-complete-loop nd cm (fx+ idx 1) max-c))
+           ((fx< lterm cterm) (check-leader-complete-loop nd lg si last-i lterm cm (fx+ idx 1) max-c))
+           ((fx< idx si) (check-leader-complete-loop nd lg si last-i lterm cm (fx+ idx 1) max-c))
            ((fx= idx si)
             (if (not (fx= (rl/raftlog-snap-term lg) (rl/logentry-term e)))
               (cat "Leader Completeness violated: leader " (str (rf/raftnode-id nd)) " term " (str lterm)
                    " snapshot term mismatch at committed index " (str idx))
-              (check-leader-complete-loop nd cm (fx+ idx 1) max-c)))
-           (t
-            (match (rl/raft-log-entry lg idx)
-              ((r/None)
-               (cat "Leader Completeness violated: leader " (str (rf/raftnode-id nd)) " term " (str lterm)
-                    " missing committed entry " (str idx) " from term " (str cterm)))
-              ((r/Some le)
-               (if (not (rl/raft-entry-eq-p le e))
-                 (cat "Leader Completeness violated: leader " (str (rf/raftnode-id nd)) " term " (str lterm)
-                      " divergent committed entry at index " (str idx))
-                 (check-leader-complete-loop nd cm (fx+ idx 1) max-c))))))))))
+              (check-leader-complete-loop nd lg si last-i lterm cm (fx+ idx 1) max-c)))
+           ((fx> idx last-i)
+            (cat "Leader Completeness violated: leader " (str (rf/raftnode-id nd)) " term " (str lterm)
+                 " missing committed entry " (str idx) " from term " (str cterm)))
+           ((not (rl/raft-entry-eq-p (rl/raft-log-entry-at lg idx) e))
+            (cat "Leader Completeness violated: leader " (str (rf/raftnode-id nd)) " term " (str lterm)
+                 " divergent committed entry at index " (str idx)))
+           (t (check-leader-complete-loop nd lg si last-i lterm cm (fx+ idx 1) max-c)))))))
 
   ;; Verify Leader Completeness on every alive Leader in ids.
   (def- check-all-leaders-complete ((o SafetyOracle) (ids (list i64)) (slots (map i64 SimNodeSlot))) -> SafetyOracle
@@ -498,8 +563,11 @@
              (nd (simnodeslot-node sl)))
         (if (and (simnodeslot-alive sl) (rf/raft-is-leader-p nd))
           (let* ((lg (rf/raftnode-log nd))
-                 (start (let ((s (rl/raftlog-snap-index lg))) (if (fx> s 1) s 1)))
-                 (err (check-leader-complete-loop nd (safetyoracle-committed o) start (safetyoracle-max-committed o))))
+                 (si (rl/raftlog-snap-index lg))
+                 (start (if (fx> si 1) si 1))
+                 (err (check-leader-complete-loop nd lg si (rl/raft-log-last-index lg)
+                                                  (rf/raftnode-current-term nd)
+                                                  (safetyoracle-committed o) start (safetyoracle-max-committed o))))
             (if (fx> (len err) 0)
               (set-violation o err)
               (check-all-leaders-complete o (cdr ids) slots)))
@@ -530,8 +598,12 @@
              (t
               (let* ((cm2 (if (has cm idx) cm (put cm idx (make-oraclecommit e term h2))))
                      (mc2 (if (fx> idx (safetyoracle-max-committed o)) idx (safetyoracle-max-committed o)))
-                     (o2 (safetyoracle-with-max-committed (safetyoracle-with-committed o cm2) mc2))
-                     (sl2 (simnodeslot-with-sm-hash (simnodeslot-with-applied-index sl idx) h2)))
+                     (o2 (make-safetyoracle (safetyoracle-leaders-by-term o) (safetyoracle-leader-max-index o)
+                                            (safetyoracle-leader-entries o) cm2 mc2
+                                            (safetyoracle-read-floors o) (safetyoracle-reads-confirmed o)
+                                            (safetyoracle-reads-rejected o) (safetyoracle-violation o)))
+                     (sl2 (make-simnodeslot (simnodeslot-id sl) (simnodeslot-alive sl) (simnodeslot-node sl)
+                                            (simnodeslot-persisted sl) idx h2)))
                 (process-ready-items (cdr items) sl2 o2 term prop-rej))))))
         ((rf/ReadySnapshot idx stm sdata _sps)
          (let* ((cm (safetyoracle-committed o))
@@ -543,7 +615,8 @@
                       (set-violation o (cat "State Machine Safety violated: corrupt snapshot at index "
                                             (str idx) " on node " (str (simnodeslot-id sl))))
                       o))
-                (sl2 (simnodeslot-with-sm-hash (simnodeslot-with-applied-index sl idx) sh)))
+                (sl2 (make-simnodeslot (simnodeslot-id sl) (simnodeslot-alive sl) (simnodeslot-node sl)
+                                       (simnodeslot-persisted sl) idx sh)))
            (process-ready-items (cdr items) sl2 o2 term prop-rej)))
         ((rf/ReadyReadIndex rid ridx)
          (let* ((fl (get-or (safetyoracle-read-floors o) rid 0))
@@ -588,58 +661,59 @@
   ;; RPC scheduling (partitions, drops, latency jitter, duplication, wire codec)
   ;; ---------------------------------------------------------------------------
 
-  ;; Enqueue outbound RPCs applying partition matrix, drop%, dup%, latency jitter, and optional wire codec.
-  (def- enqueue-rpcs ((sim SimCluster) (rpcs (list rl/RaftRpc))) -> SimCluster
+  ;; Single-pass RPC batch enqueue loop keeping queue/seq/rng/counters in locals and rebuilding SimCluster once.
+  (def- enqueue-rpcs-loop ((rpcs (list rl/RaftRpc)) (net NetConfig) (blk (map i64 bool)) (has-blk bool)
+                           (now i64) (sq i64) (q SimHeap) (rng i64)
+                           (sent i64) (dropped i64) (duped i64))
+    -> (values i64 SimHeap i64 i64 i64 i64 str)
     (if (null rpcs)
-      sim
+      (values sq q rng sent dropped duped "")
       (let* ((rpc (car rpcs))
-             (net (simcluster-net sim))
-             (from (rl/raftrpc-from rpc))
-             (to (rl/raftrpc-to rpc))
-             (sim1 (simcluster-with-rpcs-sent sim (fx+ (simcluster-rpcs-sent sim) 1))))
-        (if (has (simcluster-blocked sim1) (link-key from to))
-          (enqueue-rpcs (simcluster-with-rpcs-dropped sim1 (fx+ (simcluster-rpcs-dropped sim1) 1)) (cdr rpcs))
-          (let* ((r1 (rng-next (simcluster-rng sim1)))
+             (sent1 (fx+ sent 1)))
+        (if (and has-blk (has blk (link-key (rl/raftrpc-from rpc) (rl/raftrpc-to rpc))))
+          (enqueue-rpcs-loop (cdr rpcs) net blk has-blk now sq q rng sent1 (fx+ dropped 1) duped)
+          (let* ((r1 (rng-next rng))
                  (drop? (and (fx> (netconfig-drop-pct net) 0)
                              (fx< (rng-pick r1 100) (netconfig-drop-pct net)))))
             (if drop?
-              (enqueue-rpcs (simcluster-with-rpcs-dropped (simcluster-with-rng sim1 r1)
-                                                          (fx+ (simcluster-rpcs-dropped sim1) 1))
-                            (cdr rpcs))
+              (enqueue-rpcs-loop (cdr rpcs) net blk has-blk now sq q r1 sent1 (fx+ dropped 1) duped)
               (let ((wire-res (if (netconfig-wire-roundtrip net)
                                 (match (rl/raft-encode-rpc rpc (netconfig-limits net))
                                   ((r/Err e) (r/Err e))
                                   ((r/Ok bs) (rl/raft-decode-rpc bs (netconfig-limits net))))
                                 (r/Ok rpc))))
                 (match wire-res
-                  ((r/Err e)
-                   (simcluster-with-oracle sim1
-                     (set-violation (simcluster-oracle sim1) (cat "Wire codec round-trip failed: " e))))
+                  ((r/Err e) (values sq q rng sent1 dropped duped e))
                   ((r/Ok rpc2)
                    (let* ((r2 (rng-next r1))
                           (lo (netconfig-min-latency net))
                           (hi (netconfig-max-latency net))
                           (lat (fx+ lo (rng-pick r2 (fx+ (fx- hi lo) 1))))
-                          (t-del (fx+ (simcluster-now sim1) lat))
-                          (sq1 (simcluster-next-seq sim1))
-                          (q1 (heap-push (simcluster-queue sim1) t-del sq1 (EvDeliverRpc rpc2)))
+                          (q1 (heap-push q (fx+ now lat) sq (EvDeliverRpc rpc2)))
                           (r3 (rng-next r2))
                           (dup? (and (fx> (netconfig-dup-pct net) 0)
                                      (fx< (rng-pick r3 100) (netconfig-dup-pct net)))))
                      (if dup?
                        (let* ((r4 (rng-next r3))
                               (dlat (fx+ lo (rng-pick r4 (fx+ (fx- hi lo) 3))))
-                              (q2 (heap-push q1 (fx+ (simcluster-now sim1) dlat) (fx+ sq1 1) (EvDeliverRpc rpc2)))
-                              (sim2 (simcluster-with-rpcs-duplicated
-                                      (simcluster-with-rng
-                                        (simcluster-with-next-seq (simcluster-with-queue sim1 q2) (fx+ sq1 2))
-                                        r4)
-                                      (fx+ (simcluster-rpcs-duplicated sim1) 1))))
-                         (enqueue-rpcs sim2 (cdr rpcs)))
-                       (let ((sim2 (simcluster-with-rng
-                                     (simcluster-with-next-seq (simcluster-with-queue sim1 q1) (fx+ sq1 1))
-                                     r3)))
-                         (enqueue-rpcs sim2 (cdr rpcs))))))))))))))
+                              (q2 (heap-push q1 (fx+ now dlat) (fx+ sq 1) (EvDeliverRpc rpc2))))
+                         (enqueue-rpcs-loop (cdr rpcs) net blk has-blk now (fx+ sq 2) q2 r4 sent1 dropped (fx+ duped 1)))
+                       (enqueue-rpcs-loop (cdr rpcs) net blk has-blk now (fx+ sq 1) q1 r3 sent1 dropped duped))))))))))))
+
+  ;; Enqueue outbound RPCs applying partition matrix, drop%, dup%, latency jitter, and optional wire codec.
+  (def- enqueue-rpcs ((sim SimCluster) (rpcs (list rl/RaftRpc))) -> SimCluster
+    (if (null rpcs)
+      sim
+      (match sim
+        ((SC now sq ids slots net cfg blk q ora rng st)
+         (bind ((sq2 i64) (q2 SimHeap) (rng2 i64) (sent2 i64) (drop2 i64) (dup2 i64) (werr str))
+           (enqueue-rpcs-loop rpcs net blk (fx> (len blk) 0) now sq q rng
+                              (simstats-rpcs-sent st) (simstats-rpcs-dropped st) (simstats-rpcs-duplicated st))
+           (let ((st2 (make-simstats (simstats-steps st) sent2 (simstats-rpcs-delivered st) drop2 dup2
+                                     (simstats-crashes st) (simstats-restarts st) (simstats-compactions st)
+                                     (simstats-proposals-ok st) (simstats-proposals-rejected st)))
+                 (ora2 (if (fx> (len werr) 0) (set-violation ora (cat "Wire codec round-trip failed: " werr)) ora)))
+             (SC now sq2 ids slots net cfg blk q2 ora2 rng2 st2)))))))
 
   ;; ---------------------------------------------------------------------------
   ;; Stepping a node and running continuous invariant verification
@@ -647,40 +721,49 @@
 
   ;; Apply one RaftInput to alive node id, persist durable state, enqueue outbound RPCs, and verify all 5 invariants.
   (def sim-inject-input ((sim SimCluster) (id i64) (input rf/RaftInput)) -> SimCluster
-    (if (or (fx> (len (sim-violation sim)) 0) (not (sim-node-alive-p sim id)))
-      sim
-      (let* ((sl (get (simcluster-slots sim) id))
-             (nd (simnodeslot-node sl)))
-        (bind ((nd2 rf/RaftNode) (rpcs (list rl/RaftRpc)) (ready (list rf/ReadyItem)) (pers (list rf/PersistAction)))
-          (rf/raft-step nd input)
-          (let* ((st2 (if (pairp pers) (rf/raft-extract-state nd2) (simnodeslot-persisted sl)))
-                 (sl1 (simnodeslot-with-persisted (simnodeslot-with-node sl nd2) st2)))
-            (bind ((sl2 SimNodeSlot) (o1 SafetyOracle) (prej i64))
-              (process-ready-items ready sl1 (simcluster-oracle sim) (rf/raftnode-current-term nd2) 0)
-              (let* ((slots2 (put (simcluster-slots sim) id sl2))
-                     (o2 (check-election-and-append o1 nd2))
-                     (log-changed? (or (pairp pers) (not (fx= (rf/raft-last-index nd2) (rf/raft-last-index nd)))))
-                     (o3 (if log-changed? (check-log-matching-vs o2 id (rf/raftnode-log nd2) (simcluster-node-ids sim) slots2) o2))
-                     (o4 (if (or (fx> (safetyoracle-max-committed o3) (safetyoracle-max-committed (simcluster-oracle sim)))
-                                 (and (rf/raft-is-leader-p nd2) (not (rf/raft-is-leader-p nd))))
-                           (check-all-leaders-complete o3 (simcluster-node-ids sim) slots2)
-                           o3))
-                     (sim1 (simcluster-with-proposals-rejected
-                             (simcluster-with-steps
-                               (simcluster-with-oracle (simcluster-with-slots sim slots2) o4)
-                               (fx+ (simcluster-steps sim) 1))
-                             (fx+ (simcluster-proposals-rejected sim) prej))))
-                (enqueue-rpcs sim1 rpcs))))))))
+    (match sim
+      ((SC now sq ids slots net cfg blk q ora rng st)
+       (if (or (fx> (len (safetyoracle-violation ora)) 0)
+               (not (has slots id)))
+         sim
+         (let ((sl (get slots id)))
+           (if (not (simnodeslot-alive sl))
+             sim
+             (let ((nd (simnodeslot-node sl)))
+               (bind ((nd2 rf/RaftNode) (rpcs (list rl/RaftRpc)) (ready (list rf/ReadyItem)) (pers (list rf/PersistAction)))
+                 (rf/raft-step nd input)
+                 (let* ((st2 (if (pairp pers) (rf/raft-extract-state nd2) (simnodeslot-persisted sl)))
+                        (sl1 (make-simnodeslot (simnodeslot-id sl) t nd2 st2
+                                               (simnodeslot-applied-index sl) (simnodeslot-sm-hash sl))))
+                   (bind ((sl2 SimNodeSlot) (o1 SafetyOracle) (prej i64))
+                     (process-ready-items ready sl1 ora (rf/raftnode-current-term nd2) 0)
+                     (let* ((slots2 (put slots id sl2))
+                            (o2 (check-election-and-append o1 nd2))
+                            (log-changed? (or (pairp pers) (not (fx= (rf/raft-last-index nd2) (rf/raft-last-index nd)))))
+                            (o3 (if log-changed? (check-log-matching-vs o2 id (rf/raftnode-log nd2) ids slots2) o2))
+                            (o4 (if (or (fx> (safetyoracle-max-committed o3) (safetyoracle-max-committed ora))
+                                        (and (rf/raft-is-leader-p nd2) (not (rf/raft-is-leader-p nd))))
+                                  (check-all-leaders-complete o3 ids slots2)
+                                  o3))
+                            (stats2 (make-simstats (fx+ (simstats-steps st) 1) (simstats-rpcs-sent st)
+                                                   (simstats-rpcs-delivered st) (simstats-rpcs-dropped st)
+                                                   (simstats-rpcs-duplicated st) (simstats-crashes st)
+                                                   (simstats-restarts st) (simstats-compactions st)
+                                                   (simstats-proposals-ok st) (fx+ (simstats-proposals-rejected st) prej)))
+                            (sim1 (SC now sq ids slots2 net cfg blk q o4 rng stats2)))
+                       (enqueue-rpcs sim1 rpcs))))))))))))
 
   ;; Propose a client command to target node (or current leader when target == 0).
   (def sim-propose ((sim SimCluster) (target i64) (data str)) -> SimCluster
     (let ((tid (if (fx> target 0) target (sim-find-leader sim))))
       (if (fx<= tid 0)
-        (simcluster-with-proposals-rejected sim (fx+ (simcluster-proposals-rejected sim) 1))
+        (let ((st (sc-stats sim)))
+          (simcluster-with-stats sim (simstats-with-proposals-rejected st (fx+ (simstats-proposals-rejected st) 1))))
         (let* ((before-rej (simcluster-proposals-rejected sim))
                (sim2 (sim-inject-input sim tid (rf/InPropose data))))
           (if (fx= (simcluster-proposals-rejected sim2) before-rej)
-            (simcluster-with-proposals-ok sim2 (fx+ (simcluster-proposals-ok sim2) 1))
+            (let ((st2 (sc-stats sim2)))
+              (simcluster-with-stats sim2 (simstats-with-proposals-ok st2 (fx+ (simstats-proposals-ok st2) 1))))
             sim2)))))
 
   ;; Propose a single-server membership change to target node (or current leader when target == 0).
@@ -714,84 +797,85 @@
                  (sim2 (sim-inject-input sim id (rf/InCompact ai sdata)))
                  (si2 (rl/raftlog-snap-index (rf/raftnode-log (simnodeslot-node (get (simcluster-slots sim2) id))))))
             (if (fx> si2 si)
-              (simcluster-with-compactions sim2 (fx+ (simcluster-compactions sim2) 1))
+              (let ((st2 (sc-stats sim2)))
+                (simcluster-with-stats sim2 (simstats-with-compactions st2 (fx+ (simstats-compactions st2) 1))))
               sim2))))))
 
   ;; Crash node id: drop volatile state while retaining persisted WAL state.
   (def sim-crash-node ((sim SimCluster) (id i64)) -> SimCluster
     (if (not (sim-node-alive-p sim id))
       sim
-      (let* ((sl (get (simcluster-slots sim) id))
-             (sl2 (simnodeslot-with-alive sl nil)))
-        (simcluster-with-crashes
-          (simcluster-with-slots sim (put (simcluster-slots sim) id sl2))
-          (fx+ (simcluster-crashes sim) 1)))))
+      (match sim
+        ((SC now sq ids slots net cfg blk q ora rng st)
+         (let ((sl2 (simnodeslot-with-alive (get slots id) nil)))
+           (SC now sq ids (put slots id sl2) net cfg blk q ora rng
+               (simstats-with-crashes st (fx+ (simstats-crashes st) 1))))))))
 
   ;; Restart crashed node id from persisted WAL state (optionally round-tripped through raft-encode/decode-state).
   (def sim-restart-node ((sim SimCluster) (id i64)) -> SimCluster
     (if (or (not (has (simcluster-slots sim) id)) (sim-node-alive-p sim id))
       sim
-      (let* ((sl (get (simcluster-slots sim) id))
-             (net (simcluster-net sim))
-             (st0 (simnodeslot-persisted sl))
-             (st-res (if (netconfig-wire-roundtrip net)
-                       (match (rl/raft-encode-state st0 (netconfig-limits net))
-                         ((r/Err e) (r/Err e))
-                         ((r/Ok bs) (rl/raft-decode-state bs (netconfig-limits net))))
-                       (r/Ok st0))))
-        (match st-res
-          ((r/Err e)
-           (simcluster-with-oracle sim (set-violation (simcluster-oracle sim) (cat "WAL state codec failed: " e))))
-          ((r/Ok st1)
-           (let ((r2 (rng-next (simcluster-rng sim))))
-             (match (rf/raft-restart st1 (simcluster-raft-cfg sim) r2)
-               ((r/Err e)
-                (simcluster-with-oracle sim (set-violation (simcluster-oracle sim) (cat "raft-restart failed: " e))))
-               ((r/Ok nd2)
-                (let* ((lg (rf/raftnode-log nd2))
-                       (si (rl/raftlog-snap-index lg))
-                       (sh (if (fx> si 0) (parse-snap-hash (rl/raftlog-snap-data lg)) 2166136261))
-                       (sl2 (make-simnodeslot id t nd2 st1 si sh)))
-                  (simcluster-with-restarts
-                    (simcluster-with-rng
-                      (simcluster-with-slots sim (put (simcluster-slots sim) id sl2))
-                      r2)
-                    (fx+ (simcluster-restarts sim) 1)))))))))))
+      (match sim
+        ((SC now sq ids slots net cfg blk q ora rng st)
+         (let* ((sl (get slots id))
+                (st0 (simnodeslot-persisted sl))
+                (st-res (if (netconfig-wire-roundtrip net)
+                          (match (rl/raft-encode-state st0 (netconfig-limits net))
+                            ((r/Err e) (r/Err e))
+                            ((r/Ok bs) (rl/raft-decode-state bs (netconfig-limits net))))
+                          (r/Ok st0))))
+           (match st-res
+             ((r/Err e)
+              (SC now sq ids slots net cfg blk q (set-violation ora (cat "WAL state codec failed: " e)) rng st))
+             ((r/Ok st1)
+              (let ((r2 (rng-next rng)))
+                (match (rf/raft-restart st1 cfg r2)
+                  ((r/Err e)
+                   (SC now sq ids slots net cfg blk q (set-violation ora (cat "raft-restart failed: " e)) rng st))
+                  ((r/Ok nd2)
+                   (let* ((lg (rf/raftnode-log nd2))
+                          (si (rl/raftlog-snap-index lg))
+                          (sh (if (fx> si 0) (parse-snap-hash (rl/raftlog-snap-data lg)) 2166136261))
+                          (sl2 (make-simnodeslot id t nd2 st1 si sh)))
+                     (SC now sq ids (put slots id sl2) net cfg blk q ora r2
+                         (simstats-with-restarts st (fx+ (simstats-restarts st) 1))))))))))))))
 
   ;; Add a brand-new server node (with initial peer configuration peers) to the simulator before ConfAddNode.
   (def sim-add-node ((sim SimCluster) (id i64) (peers (list i64))) -> (r/Result SimCluster str)
-    (if (has (simcluster-slots sim) id)
-      (r/Err "raft_sim: node id already exists")
-      (let ((r2 (rng-next (simcluster-rng sim))))
-        (match (rf/raft-new id peers (simcluster-raft-cfg sim) r2)
-          ((r/Err e) (r/Err e))
-          ((r/Ok nd)
-           (let* ((sl (make-simnodeslot id t nd (rf/raft-extract-state nd) 0 2166136261))
-                  (ids2 (rl/raft-peers-add (simcluster-node-ids sim) id)))
-             (r/Ok (simcluster-with-rng
-                     (simcluster-with-slots (simcluster-with-node-ids sim ids2)
-                                            (put (simcluster-slots sim) id sl))
-                     r2))))))))
+    (match sim
+      ((SC now sq ids slots net cfg blk q ora rng st)
+       (if (has slots id)
+         (r/Err "raft_sim: node id already exists")
+         (let ((r2 (rng-next rng)))
+           (match (rf/raft-new id peers cfg r2)
+             ((r/Err e) (r/Err e))
+             ((r/Ok nd)
+              (let ((sl (make-simnodeslot id t nd (rf/raft-extract-state nd) 0 2166136261)))
+                (r/Ok (SC now sq (rl/raft-peers-add ids id) (put slots id sl) net cfg blk q ora r2 st))))))))))
 
   ;; ---------------------------------------------------------------------------
   ;; Discrete-event clock step loop
   ;; ---------------------------------------------------------------------------
 
-  ;; Deliver every queued event whose deliver-time <= sim.now.
+  ;; Deliver every queued event whose deliver-time <= sim.now (single-pass queue match + single SC update).
   (def- deliver-due ((sim SimCluster)) -> SimCluster
-    (if (or (fx> (len (sim-violation sim)) 0) (not (heap-due-p (simcluster-queue sim) (simcluster-now sim))))
-      sim
-      (match (simcluster-queue sim)
-        ((HeapEmpty) sim)
-        ((HeapNode _ _ _ ev l r)
-         (let ((sim1 (simcluster-with-queue sim (heap-merge l r))))
-           (match ev
-             ((EvDeliverRpc rpc)
-              (let ((to (rl/raftrpc-to rpc)))
-                (if (sim-node-alive-p sim1 to)
-                  (let ((sim2 (simcluster-with-rpcs-delivered sim1 (fx+ (simcluster-rpcs-delivered sim1) 1))))
-                    (deliver-due (sim-inject-input sim2 to (rf/InRpc rpc))))
-                  (deliver-due sim1))))))))))
+    (match sim
+      ((SC now sq ids slots net cfg blk q ora rng st)
+       (if (fx> (len (safetyoracle-violation ora)) 0)
+         sim
+         (match q
+           ((HeapEmpty) sim)
+           ((HeapNode _ tm _ ev l r)
+            (if (fx> tm now)
+              sim
+              (let ((q2 (heap-merge l r)))
+                (match ev
+                  ((EvDeliverRpc rpc)
+                   (let ((to (rl/raftrpc-to rpc)))
+                     (if (and (has slots to) (simnodeslot-alive (get slots to)))
+                       (let ((st2 (simstats-with-rpcs-delivered st (fx+ (simstats-rpcs-delivered st) 1))))
+                         (deliver-due (sim-inject-input (SC now sq ids slots net cfg blk q2 ora rng st2) to (rf/InRpc rpc))))
+                       (deliver-due (SC now sq ids slots net cfg blk q2 ora rng st))))))))))))))
 
   ;; Tick every alive node in ids once.
   (def- tick-all-nodes ((sim SimCluster) (ids (list i64))) -> SimCluster
