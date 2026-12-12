@@ -1275,7 +1275,9 @@
         ((not (vecp rows)) (res/Err "csv: rows must be a vector"))
         ((not (valid-dialect? sep q)) (res/Err "csv: invalid delimiter or quote"))
         (t (let* ((start (if (null hdr) 0 -1)) (n (vec-len rows)) (total-rows (fx- n start))
-                  (d (byte sep 0)) (qb (byte q 0)) (max-bytes (csvopts-limit-bytes o)))
+                  (d (byte sep 0)) (qb (byte q 0)) (max-bytes (csvopts-limit-bytes o))
+                  (room (fx- 67108864 (strbuf-len out)))
+                  (rem (if (fx< max-bytes room) max-bytes room)))
              (cond
                ((fx> total-rows (csvopts-limit-rows o)) (res/Err "csv: output exceeds max-rows"))
                ((fx= total-rows 0) (res/Ok (strbuf-to-str out)))
@@ -1285,9 +1287,9 @@
                                  (csvopts-limit-field-bytes o) (csvopts-limit-cols o)))
                          (budget (csvopts-limit-cells o)))
                     (if (and (not qall) (not escf) (fx= d 44) (fx= qb 34))
-                      (fmt-std-rows rows hdr (vec) start n pack (fxand (fxshr pack 21) 2097151) 0 budget -1 max-bytes -1 out)
+                      (fmt-std-rows rows hdr (vec) start n pack (fxand (fxshr pack 21) 2097151) 0 budget -1 rem -1 out)
                       (fmt-gen-rows rows hdr (vec) start n pack (fx* d 282578800148737) (fx* qb 282578800148737)
-                        0 budget -1 max-bytes -1 out))))))))))
+                        0 budget -1 rem -1 out))))))))))
 
   ;; Validate dialect and row limit, then serialize directly in one SWAR-accelerated pass into a fresh strbuf.
   (def- format-doc ((rows Rows) (hdr (? Row)) (opts CsvOpts)) -> (res/Result str str)
@@ -1866,21 +1868,6 @@
       ((fx= (byte data (fx- p 1)) 31) p)
       (t (flat-cell-start data (fx- p 1) lim))))
 
-  ;; Emit a quoted span data[i..end) into out using pure inline u64/byte pushes (zero call.rt so caller pwf stays hoisted).
-  (def- write-quoted-u64 ((data str) (i i64) (end i64) (out !strbuf)) -> !strbuf
-    (cond
-      ((fx<= (fx+ i 8) end)
-       (let* ((w (bytes-u64-at data i)) (h (swar8-eq-exact w 34)))
-         (if (u64= h 0)
-           (write-quoted-u64 data (fx+ i 8) end (strbuf-push-u64! out w))
-           (let* ((k (fxshr (i64-ctz h) 3))
-                  ((o1 !strbuf) (if (fx= k 0) out (push-u64-k! out w k))))
-             (write-quoted-u64 data (fx+ (fx+ i k) 1) end (strbuf-push-u16! o1 8738))))))
-      ((fx< i end)
-       (let ((b (byte data i)))
-         (write-quoted-u64 data (fx+ i 1) end (if (fx= b 34) (strbuf-push-u16! out 8738) (strbuf-push-byte! out b)))))
-      (t (strbuf-push-byte! out 34))))
-
   ;; Count US(31) cell terminators in one flat row data[pos..end).
   (def- flat-row-cols ((data str) (pos i64) (end i64) (acc i64)) -> i64
     (if (fx>= pos end) acc
@@ -1895,6 +1882,7 @@
 
   ;; Single-function 8-byte SWAR flat formatter with zero call.rt (100% hoisted strbuf writable proof across all rows).
   ;; State: st=0 copy clean [pos..c-end), st=1 quote cell [pos..c-end) doubling quotes, st=2 load next row r.
+  ;; Every push is bounded against lim (<= 64 MiB) before writing so single-row quote expansion never panics.
   (def- flat-fmt-loop ((data str) (offs i32-vec) (r i64) (nr i64) (lim i64)
                        (st i64) (pos i64) (c-end i64) (r-end i64) (rhi i64) (hit i64) (out !strbuf)) -> (res/Result str str)
     (cond
@@ -1917,7 +1905,7 @@
          (t (flat-fmt-loop data offs (fx+ r 1) nr lim 2 0 0 0 0 -1 (strbuf-push-byte! out 10)))))
       ((fx= st 1)
        (cond
-         ((fx<= (fx+ pos 8) c-end)
+         ((and (fx<= (fx+ pos 8) c-end) (fx<= (fx+ (strbuf-len out) 9) lim))
           (let* ((w (bytes-u64-at data pos)) (h (swar8-eq-exact w 34)))
             (if (u64= h 0)
               (flat-fmt-loop data offs r nr lim 1 (fx+ pos 8) c-end r-end rhi hit (strbuf-push-u64! out w))
@@ -1926,26 +1914,30 @@
                 (flat-fmt-loop data offs r nr lim 1 (fx+ (fx+ pos k) 1) c-end r-end rhi hit
                   (strbuf-push-u16! o1 8738))))))
          ((fx< pos c-end)
-          (let ((b (byte data pos)))
-            (flat-fmt-loop data offs r nr lim 1 (fx+ pos 1) c-end r-end rhi hit
-              (if (fx= b 34) (strbuf-push-u16! out 8738) (strbuf-push-byte! out b)))))
+          (let* ((b (byte data pos)) (need (if (fx= b 34) 2 1)))
+            (if (fx> need (fx- lim (strbuf-len out)))
+              (res/Err "csv: output exceeds max-bytes")
+              (flat-fmt-loop data offs r nr lim 1 (fx+ pos 1) c-end r-end rhi hit
+                (if (fx= b 34) (strbuf-push-u16! out 8738) (strbuf-push-byte! out b))))))
+         ((fx> 2 (fx- lim (strbuf-len out))) (res/Err "csv: output exceeds max-bytes"))
          ((fx>= c-end r-end)
           (flat-fmt-loop data offs (fx+ r 1) nr lim 2 0 0 0 0 -1 (strbuf-push-u16! out 2594)))
          (t (let* ((nx (fx+ c-end 1))
                    ((o1 !strbuf) (strbuf-push-u16! out 11298))
-                   (nhit (flat-find-dirty data nx r-end)))
-              (if (fx< nhit 0)
-                (flat-fmt-loop data offs r nr lim 0 nx r-end r-end rhi -1 o1)
-                (flat-fmt-loop data offs r nr lim 0 nx (flat-cell-start data nhit nx) r-end rhi nhit o1))))))
-      ((fx> (strbuf-len out) lim) (res/Err "csv: output exceeds max-bytes"))
+                   (nhit (flat-find-dirty data nx r-end))
+                   (ce (if (fx< nhit 0) r-end (flat-cell-start data nhit nx))))
+              (if (fx> (fx+ (fx- ce nx) 1) (fx- lim (strbuf-len o1)))
+                (res/Err "csv: output exceeds max-bytes")
+                (flat-fmt-loop data offs r nr lim 0 nx ce r-end rhi nhit o1))))))
       ((fx>= r nr) (res/Ok (strbuf-to-str out)))
       (t (let* ((rlo (i32-vec-ref offs r))
                 (nrhi (fx- (i32-vec-ref offs (fx+ r 1)) 1))
                 (nend (if (fx> nrhi rlo) (fx- nrhi 1) rlo))
-                (nhit (flat-find-dirty data rlo nend)))
-           (if (fx< nhit 0)
-             (flat-fmt-loop data offs r nr lim 0 rlo nend nend nrhi -1 out)
-             (flat-fmt-loop data offs r nr lim 0 rlo (flat-cell-start data nhit rlo) nend nrhi nhit out))))))
+                (nhit (flat-find-dirty data rlo nend))
+                (ce (if (fx< nhit 0) nend (flat-cell-start data nhit rlo))))
+           (if (fx> (fx+ (fx- ce rlo) 1) (fx- lim (strbuf-len out)))
+             (res/Err "csv: output exceeds max-bytes")
+             (flat-fmt-loop data offs r nr lim 0 rlo ce nend nrhi nhit out))))))
 
   ;; Serialize a CsvFlat table directly onto an affine strbuf and finalize to a string with zero intermediate rows.
   (def csv-flat-format-finish ((flat CsvFlat) (opts CsvOpts) (out !strbuf)) -> (res/Result str str)
@@ -1960,23 +1952,20 @@
         ((fx= nr 0) (res/Ok (strbuf-to-str out)))
         ((and (fx= (byte sep 0) 44) (fx= (byte q 0) 34) (not (csvopts-quote-all opts))
               (not (csvopts-escape-formulas opts)) (not (csvopts-crlf opts)))
-         (let ((data (csvflat-data flat))
-               (offs (csvflat-row-offs flat))
-               (lim (fx+ s0 max-b)))
+         (let* ((data (csvflat-data flat))
+                (offs (csvflat-row-offs flat))
+                (room (fx- 67108864 s0))
+                (lim (fx+ s0 (if (fx< max-b room) max-b room))))
            (cond
              ((and (csvopts-strict-cols opts)
                    (not (flat-rows-rect? data offs 1 nr (flat-row-cols data (i32-vec-ref offs 0) (fx- (i32-vec-ref offs 1) 1) 0))))
               (res/Err "csv: nonrectangular rows"))
              ((and (fx= s0 0) (initial-bom? data))
-              (let* ((rlo (i32-vec-ref offs 0)) (rhi (fx- (i32-vec-ref offs 1) 1))
-                     (end (if (fx> rhi rlo) (fx- rhi 1) rlo))
-                     (us (flat-find-us data rlo rhi))
-                     ((o1 !strbuf) (write-quoted-u64 data rlo us (strbuf-push-byte! out 34))))
-                (if (fx>= us end)
-                  (flat-fmt-loop data offs 1 nr lim 2 0 0 0 0 -1 (strbuf-push-byte! o1 10))
-                  (let ((nh (flat-find-dirty data (fx+ us 1) end)))
-                    (flat-fmt-loop data offs 0 nr lim 0 (fx+ us 1)
-                      (if (fx< nh 0) end (flat-cell-start data nh (fx+ us 1)))
-                      end rhi nh (strbuf-push-byte! o1 44))))))
+              (if (fx>= s0 lim)
+                (res/Err "csv: output exceeds max-bytes")
+                (let* ((rlo (i32-vec-ref offs 0)) (rhi (fx- (i32-vec-ref offs 1) 1))
+                       (end (if (fx> rhi rlo) (fx- rhi 1) rlo))
+                       (us (flat-find-us data rlo rhi)))
+                  (flat-fmt-loop data offs 0 nr lim 1 rlo us end rhi us (strbuf-push-byte! out 34)))))
              (t (flat-fmt-loop data offs 0 nr lim 2 0 0 0 0 -1 out)))))
         (t (res/Err "csv: csv-flat-format-finish supports standard comma/quote LF dialect"))))))
