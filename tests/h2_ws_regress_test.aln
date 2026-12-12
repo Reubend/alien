@@ -734,6 +734,54 @@
           (bind ((err str) (_m str) (cl i64)) (fv/h2-validate-request req15 nil)
             (and (equal err "") (fx= cl 999999999999999)))))))
 
+;; Verifies zero-copy span parser (h2-frame-parse-span, with-h2-frame-span) and streaming !strbuf encoders
+;; (h2-encode-*-into) match h2-frame-parse / h2-frame-encode bit-for-bit across valid and malformed frames.
+(def- t-h2-span-and-into ((tl Tally)) -> Tally
+  (let* ((d-plain (fr/h2-encode-data 1 "hello" t))
+         (d-pad (fr/h2-encode-data-padded 3 "world" nil 4))
+         (h-plain (fr/h2-encode-headers 5 "hdr" nil t -1 16 nil))
+         (h-prio (fr/h2-encode-headers 7 "hp" t t 3 32 t))
+         (wu (fr/h2-encode-window-update 9 4096))
+         (sa (fr/h2-encode-settings-ack))
+         (pg (fr/h2-encode-ping "12345678" t))
+         (st-ok (fr/h2-encode-settings (list (cons 3 100))))
+         (bad-wu0 (fr/h2-encode-window-update 0 0))
+         (bad-data0 (fr/h2-encode-data 0 "x" nil))
+         (bad-pad (cat (fr/h2-frame-header 2 0 8 1) (bytes-byte 2) "x"))
+         (enc-wu (strbuf-to-str (fr/h2-encode-window-update-into (strbuf-new 16) 9 4096)))
+         (enc-sa (strbuf-to-str (fr/h2-encode-settings-ack-into (strbuf-new 16))))
+         (enc-pg (strbuf-to-str (fr/h2-encode-ping-span-into (strbuf-new 32) pg 9 t)))
+         (enc-hp (strbuf-to-str (fr/h2-encode-headers-into (strbuf-new 32) 7 "hp" t t 3 32 t))))
+    (->> tl
+      (ck "h2-encode-window-update-into matches h2-encode-window-update" (equal enc-wu wu))
+      (ck "h2-encode-settings-ack-into matches h2-encode-settings-ack" (equal enc-sa sa))
+      (ck "h2-encode-ping-span-into matches h2-encode-ping" (equal enc-pg pg))
+      (ck "h2-encode-headers-into matches h2-encode-headers with priority" (equal enc-hp h-prio))
+      (ck "h2-frame-parse-span decodes unpadded DATA"
+          (bind ((tag i64) (sid i64) (ps i64) (pl i64) (aux i64) (nxt i64)) (fr/h2-frame-parse-span d-plain 0 16384)
+            (and (fx= (fxand tag 255) 0) (fx= sid 1) (fx= ps 9) (fx= pl 5) (fx= aux 5) (fx= nxt (len d-plain)))))
+      (ck "h2-frame-parse-span decodes padded DATA"
+          (bind ((tag i64) (sid i64) (ps i64) (pl i64) (aux i64) (nxt i64)) (fr/h2-frame-parse-span d-pad 0 16384)
+            (and (fx= (fxand tag 255) 0) (fx= sid 3) (fx= ps 10) (fx= pl 5) (fx= aux 10) (fx= nxt (len d-pad)))))
+      (ck "h2-frame-parse-span decodes HEADERS and SETTINGS"
+          (and (bind ((tag i64) (sid i64) (_ps i64) (pl i64) (_aux i64) (_nxt i64)) (fr/h2-frame-parse-span h-plain 0 16384)
+                 (and (fx= (fxand tag 255) 1) (fx= sid 5) (fx= pl 3)))
+               (bind ((tag i64) (sid i64) (_ps i64) (pl i64) (_aux i64) (_nxt i64)) (fr/h2-frame-parse-span st-ok 0 16384)
+                 (and (fx= (fxand tag 255) 4) (fx= sid 0) (fx= pl 6)))))
+      (ck "h2-frame-parse-span rejects zero WU, stream-0 DATA, and bad DATA padding"
+          (and (bind ((tag i64) (_s i64) (_p i64) (_l i64) (c i64) (_n i64)) (fr/h2-frame-parse-span bad-wu0 0 16384)
+                 (and (fx= tag -3) (fx= c 1)))
+               (bind ((tag i64) (_s i64) (_p i64) (_l i64) (c i64) (_n i64)) (fr/h2-frame-parse-span bad-data0 0 16384)
+                 (and (fx= tag -3) (fx= c 1)))
+               (bind ((tag i64) (_s i64) (_p i64) (_l i64) (c i64) (_n i64)) (fr/h2-frame-parse-span bad-pad 0 16384)
+                 (and (fx= tag -3) (fx= c 1)))))
+      (ck "with-h2-frame-span matches padded DATA and rejects malformed frames"
+          (and (fr/with-h2-frame-span d-pad 0 (len d-pad) 16384 _ty sid _fl ps pl aux nxt
+                 nil nil nil (and (fx= sid 3) (fx= ps 10) (fx= pl 5) (fx= aux 10) (fx= nxt (len d-pad)))
+                 nil nil nil nil nil)
+               (fr/with-h2-frame-span bad-pad 0 (len bad-pad) 16384 _ty _sid _fl _ps _pl _aux _nxt
+                 nil nil t nil nil nil nil nil nil))))))
+
 ;; Runs every group and returns ALL_TESTS_PASSED with the check count, or raises with the failures.
 (def main () -> str
   (let ((tl (->> (make-tally 0 nil)
@@ -753,7 +801,8 @@
               (t-stream-err-and-ws-pins)
               (t-h2-smuggling-hardening)
               (t-wasm32-o1-stack)
-              (t-cl-overflow-guard))))
+              (t-cl-overflow-guard)
+              (t-h2-span-and-into))))
     (if (null (tally-fails tl))
       (cat "ALL_TESTS_PASSED (" (str (tally-n tl)) " checks)")
       (error (cat "h2_ws_regress_test failed (" (str (len (tally-fails tl))) "/" (str (tally-n tl)) "):\n"

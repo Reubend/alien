@@ -208,46 +208,44 @@
   ;; Records a divergence once per transition while keeping all visited acceptance contributions.
   (def- invalid-leaf ((x Phase)) -> Tree (make-Tree x x x (phase-p x) 0.0 0.0 0.0 1 t nil))
 
-  ;; Zero-TLS-spill closing half-kick + kinetic dot loop (5 GPR + 3 XMM: 0 spills); writes z into v[n], kin into v[n+1].
-  (def- leaf-kk-loop! ((v !f64-vec) (g f64-vec) (metric f64-vec) (i i64) (n i64)
-                       (half f64) (z f64) (kin f64)) -> !f64-vec
-    (if (fx>= i n) (f64-vec-set (f64-vec-set v n z) (fx+ n 1) kin)
-      (let* ((a (f64-vec-ref v i)) (b (f64-vec-ref g i)) (w (f64+ a (f64* half b))))
-        (leaf-kk-loop! (f64-vec-set v i w) g metric (fx+ i 1) n half
+  ;; Closing half-kick + kinetic dot loop (exact left-to-right sum, 0 v[n]/v[n+1] scratch stores):
+  ;; keeps z and kin in XMM registers and finishes the Tree directly on exit.
+  (def- leaf-kk-go! ((x Phase) (o Orbit) (next f64-vec) (g f64-vec) (metric f64-vec) (v !f64-vec)
+                     (i i64) (n i64) (h f64) (lp f64) (z f64) (kin f64)) -> Tree
+    (if (fx>= i n)
+      (if (not (f64= z 0.0)) (invalid-leaf x)
+        (let* (((vf f64-vec) v) (ph (make-Phase next vf lp g))
+               (w (f64+ (f64- lp (orbit-logp o)) (f64- (orbit-kinetic o) (f64* 0.5 kin)))))
+          (if (not (fin? w)) (invalid-leaf ph)
+            (let ((a (cond ((ge? w 0.0) 1.0) ((f64< w -745.0) 0.0) (t (m/exp w)))))
+              (make-Tree ph ph ph vf w 1.0 a 1 (f64< w -1000.0) (ge? w -1000.0))))))
+      (let* ((a (f64-vec-ref v i)) (b (f64-vec-ref g i)) (w (f64+ a (f64* h b))))
+        (leaf-kk-go! x o next g metric (f64-vec-set v i w) (fx+ i 1) n h lp
           (f64+ z (f64+ (f64+ (f64- a a) (f64- b b)) (f64- w w)))
           (f64+ kin (f64* w (f64* w (f64-vec-ref metric i))))))))
 
-  ;; Evaluates the target at the drifted position and finishes the leaf with zero-spill closing half-kick.
+  ;; Evaluates the target at the drifted position and finishes the leaf via tail-called leaf-kk-go! (unboxed lp).
   (def- leaf-eval ((x Phase) (o Orbit) (h f64) (v !f64-vec) (next f64-vec) (n i64)) -> Tree
-    (let* ((y (funcall (orbit-target o) next)) (lp (car y)) (g (cdr y)))
+    (let* ((y (funcall (orbit-target o) next)) (lp (f64+ 0.0 (car y))) (g (cdr y)))
       (if (not (and (fin? lp) (fx= n (f64-vec-len g)))) (invalid-leaf x)
-        (let* (((v1 !f64-vec) (leaf-kk-loop! v g (orbit-metric o) 0 n h 0.0 0.0))
-               (z (f64-vec-ref v1 n)) (kin (f64-vec-ref v1 (fx+ n 1))))
-          (if (not (f64= z 0.0)) (invalid-leaf x)
-            (let* (((vf f64-vec) v1) (ph (make-Phase next vf lp g))
-                   (w (f64+ (f64- lp (orbit-logp o)) (f64- (orbit-kinetic o) (f64* 0.5 kin)))))
-              (if (not (fin? w)) (invalid-leaf ph)
-                (let ((a (if (ge? w 0.0) 1.0 (m/exp w))))
-                  (make-Tree ph ph ph vf w 1.0 a 1 (f64< w -1000.0) (ge? w -1000.0))))))))))
+        (leaf-kk-go! x o next g (orbit-metric o) v 0 n h lp 0.0 0.0))))
 
-  ;; Zero-TLS-spill opening half-kick: v[i] = p[i] + h * g[i] for i in 0..n-1 (5 GPR + 1 XMM).
-  (def- kick-only! ((p f64-vec) (g f64-vec) (v !f64-vec) (i i64) (n i64) (h f64)) -> !f64-vec
-    (if (fx>= i n) v
-      (kick-only! p g (f64-vec-set v i (f64+ (f64-vec-ref p i) (f64* h (f64-vec-ref g i)))) (fx+ i 1) n h)))
+  ;; Fused opening half-kick + drift in one pass: computes vi = p[i] + h*g[i] and qi = q[i] + eps*metric[i]*vi
+  ;; without re-reading v[i] from memory, tail-calling leaf-eval directly on completion (zero bind/values overhead!).
+  (def- kick-drift! ((x Phase) (o Orbit) (q f64-vec) (p f64-vec) (g f64-vec) (metric f64-vec)
+                     (v !f64-vec) (next !f64-vec) (i i64) (n i64) (h f64) (eps f64) (z f64)) -> Tree
+    (if (fx>= i n)
+      (if (f64= z 0.0) (leaf-eval x o h v next n) (invalid-leaf x))
+      (let* ((vi (f64+ (f64-vec-ref p i) (f64* h (f64-vec-ref g i))))
+             (qi (f64+ (f64-vec-ref q i) (f64* eps (f64* (f64-vec-ref metric i) vi)))))
+        (kick-drift! x o q p g metric (f64-vec-set v i vi) (f64-vec-set next i qi)
+          (fx+ i 1) n h eps (f64+ z (f64- qi qi))))))
 
-  ;; Zero-TLS-spill drift: next[i] = q[i] + eps * metric[i] * v[i], returning unboxed (values z next) with exact len n.
-  (def- drift-only! ((q f64-vec) (metric f64-vec) (v &f64-vec) (next !f64-vec) (i i64) (n i64)
-                     (eps f64) (z f64)) -> (values f64 f64-vec)
-    (if (fx>= i n) (values z next)
-      (let ((qi (f64+ (f64-vec-ref q i) (f64* eps (f64* (f64-vec-ref metric i) (f64-vec-ref v i))))))
-        (drift-only! q metric v (f64-vec-set next i qi) (fx+ i 1) n eps (f64+ z (f64- qi qi))))))
-
-  ;; Zero-TLS-spill leaf integration (exact length-n next for user target, zero cons pairs).
+  ;; Fused single-pass leaf integration (exact length-n v and next, zero values boxing).
   (def- leaf ((x Phase) (o Orbit) (eps f64)) -> Tree
-    (let* ((q (phase-q x)) (n (f64-vec-len q)) (h (f64* 0.5 eps))
-           ((v !f64-vec) (kick-only! (phase-p x) (phase-grad x) (f64-vec-make (fx+ n 2) 0.0) 0 n h)))
-      (bind (z next) (drift-only! q (orbit-metric o) v (f64-vec-make n 0.0) 0 n eps 0.0)
-        (if (f64= z 0.0) (leaf-eval x o h v next n) (invalid-leaf x)))))
+    (let* ((q (phase-q x)) (n (f64-vec-len q)) (h (f64* 0.5 eps)))
+      (kick-drift! x o q (phase-p x) (phase-grad x) (orbit-metric o)
+        (f64-vec-make n 0.0) (f64-vec-make n 0.0) 0 n h eps 0.0)))
 
   ;; Finishes merging two subtrees with unboxed (peak, u, w) in XMM registers (zero f64 if-join boxing).
   (def- merge-tree-k ((old Tree) (new Tree) (left Tree) (right Tree) (v f64-vec)

@@ -29,7 +29,10 @@
           H2Parse H2NeedMore H2Got H2StreamErr H2ConnErr h2parse-p h2needmore-p h2got-p h2streamerr-p h2connerr-p
           h2needmore-needed h2got-frame h2got-next h2streamerr-stream h2streamerr-code h2streamerr-msg h2streamerr-next
           h2connerr-code h2connerr-msg
-          h2-frame-parse h2-frame-encode h2-frame-header h2-frame-type h2-frame-stream
+          h2-frame-parse h2-frame-parse-span h2-parse-span-other with-h2-frame-span
+          h2-frame-encode h2-frame-header h2-frame-type h2-frame-stream
+          h2-encode-header-into h2-encode-window-update-into h2-encode-headers-into h2-encode-settings-ack-into
+          h2-encode-ping-span-into h2-push-header-into h2-push-window-update-into
           h2-encode-data h2-encode-data-padded h2-encode-headers h2-encode-headers-padded h2-encode-priority
           h2-encode-rst-stream h2-encode-settings h2-encode-settings-ack h2-encode-push-promise h2-encode-ping
           h2-encode-goaway h2-encode-window-update h2-encode-continuation
@@ -227,24 +230,77 @@
   ;; Encoding
   ;; ---------------------------------------------------------------------------
 
+  ;; Byte-swaps a 32-bit word so strbuf-push-u32! emits big-endian bytes in one 4-byte store.
+  (def- bswap32 ((v i64)) -> i64
+    (let ((w (fxand v 4294967295)))
+      (fxor (fxor (fxshl (fxand w 255) 24) (fxshl (fxand w 65280) 8))
+            (fxor (fxand (fxshr w 8) 65280) (fxshr w 24)))))
+
   ;; Big-endian 32-bit word.
   (def- be32 ((v i64)) -> str
-    (let ((w (fxand v 4294967295)))
-      (bytes-u32 (fxor (fxor (fxshl (fxand w 255) 24) (fxshl (fxand w 65280) 8))
-                       (fxor (fxand (fxshr w 8) 65280) (fxshr w 24))))))
+    (bytes-u32 (bswap32 v)))
 
   ;; Big-endian 16-bit word.
   (def- be16 ((v i64)) -> str
-    (cat (bytes-byte (fxshr (fxand v 65535) 8)) (bytes-byte (fxand v 255))))
+    (strbuf-to-str (strbuf-push-byte! (strbuf-push-byte! (strbuf-new 2) (fxshr (fxand v 65535) 8)) (fxand v 255))))
+
+  ;; Inline macro pushing a 9-octet RFC 9113 frame header directly into !strbuf sb (3 stores, 0 calls, 0 allocs).
+  (defmacro h2-push-header-into (sb n ty fl sid)
+    `(let* ((n# ,n) (ty# ,ty) (fl# ,fl) (s# (fxand ,sid 2147483647))
+            (w0# (fxor (fxand (fxshr n# 16) 255)
+                       (fxor (fxand n# 65280)
+                             (fxor (fxshl (fxand n# 255) 16) (fxshl (fxand ty# 255) 24)))))
+            (w1# (fxor (fxor (fxshl (fxand s# 255) 24) (fxshl (fxand s# 65280) 8))
+                       (fxor (fxand (fxshr s# 8) 65280) (fxshr s# 24)))))
+       (strbuf-push-u32! (strbuf-push-byte! (strbuf-push-u32! ,sb w0#) (fxand fl# 255)) w1#)))
+
+  ;; Inline macro pushing a 13-octet RFC 9113 WINDOW_UPDATE frame directly into !strbuf sb (4 stores, 0 calls, 0 allocs).
+  (defmacro h2-push-window-update-into (sb sid inc)
+    `(let* ((i# (fxand ,inc 2147483647))
+            (wi# (fxor (fxor (fxshl (fxand i# 255) 24) (fxshl (fxand i# 65280) 8))
+                       (fxor (fxand (fxshr i# 8) 65280) (fxshr i# 24)))))
+       (strbuf-push-u32! (h2-push-header-into ,sb 4 8 0 ,sid) wi#)))
+
+  ;; Appends the 9-octet RFC 9113 frame header directly into sb (zero intermediate allocations).
+  (def h2-encode-header-into ((sb !strbuf) (n i64) (ty i64) (fl i64) (sid i64)) -> !strbuf
+    (h2-push-header-into sb n ty fl sid))
+
+  ;; Appends a 13-octet WINDOW_UPDATE frame directly into sb (zero allocations).
+  (def h2-encode-window-update-into ((sb !strbuf) (sid i64) (inc i64)) -> !strbuf
+    (h2-push-window-update-into sb sid inc))
+
+  ;; Appends a 9-octet SETTINGS ACK frame directly into sb (zero allocations).
+  (def h2-encode-settings-ack-into ((sb !strbuf)) -> !strbuf
+    (h2-push-header-into sb 0 4 1 0))
+
+  ;; Appends a 17-octet PING frame copying the 8-octet opaque payload from buf[off..off+8) directly into sb.
+  (def h2-encode-ping-span-into ((sb !strbuf) (buf str) (off i64) (ack bool)) -> !strbuf
+    (let (((s1 !strbuf) (h2-push-header-into sb 8 6 (if ack 1 0) 0)))
+      (if (and (fx>= off 0) (fx<= (fx+ off 8) (len buf)))
+        (strbuf-push-slice! s1 buf off (fx+ off 8))
+        (strbuf-push-u32! (strbuf-push-u32! s1 0) 0))))
+
+  ;; Appends a HEADERS frame directly into sb (dep >= 0 includes PRIORITY fields; zero intermediate strings).
+  (def h2-encode-headers-into ((sb !strbuf) (sid i64) (block str) (end-stream bool) (end-headers bool)
+                               (dep i64) (weight i64) (excl bool)) -> !strbuf
+    (let* ((has-p (fx>= dep 0))
+           (fl (fxor (fxor (if end-stream 1 0) (if end-headers 4 0)) (if has-p 32 0)))
+           (n (fx+ (len block) (if has-p 5 0)))
+           ((s1 !strbuf) (h2-encode-header-into sb n 1 fl sid)))
+      (if has-p
+        (let* ((dw (bswap32 (fxor (fxand dep 2147483647) (if excl 2147483648 0))))
+               ((s2 !strbuf) (strbuf-push-byte! (strbuf-push-u32! s1 dw) (fxand weight 255))))
+          (strbuf-push-str! s2 block))
+        (strbuf-push-str! s1 block))))
 
   ;; The 9-octet frame header (length is masked to 24 bits, the stream identifier to 31 bits).
   (def h2-frame-header ((n i64) (ty i64) (fl i64) (sid i64)) -> str
-    (cat (bytes-byte (fxand (fxshr n 16) 255)) (be16 n) (bytes-byte (fxand ty 255)) (bytes-byte (fxand fl 255))
-         (be32 (fxand sid 2147483647))))
+    (strbuf-to-str (h2-encode-header-into (strbuf-new 9) n ty fl sid)))
 
   ;; Frame header followed by payload.
   (def- frame ((ty i64) (fl i64) (sid i64) (payload str)) -> str
-    (cat (h2-frame-header (len payload) ty fl sid) payload))
+    (let ((n (len payload)))
+      (strbuf-to-str (strbuf-push-str! (h2-encode-header-into (strbuf-new (fx+ 9 n)) n ty fl sid) payload))))
 
   ;; A string of n zero octets.
   (def- zero-run ((n i64) (sb !strbuf)) -> str
@@ -483,6 +539,177 @@
         ((9) (if (fx= sid 0) (cerr 1 "CONTINUATION frame on stream 0")
                (H2Got (FContinuation sid (fx= (fxand fl 4) 4) (sub s p next)) next)))
         (else (H2Got (FUnknown ty fl sid (sub s p next)) next)))))
+
+  ;; Validates one SETTINGS (id, value) pair returning 0 when valid or the RFC 9113 error code (1 or 3).
+  (def- setting-err-code ((id i64) (v i64)) -> i64
+    (cond
+      ((and (fx= id 2) (fx> v 1)) 1)
+      ((and (fx= id 4) (fx> v 2147483647)) 3)
+      ((and (fx= id 5) (or (fx< v 16384) (fx> v 16777215))) 1)
+      ((and (fx= id 8) (fx> v 1)) 1)
+      ((and (fx= id 9) (fx> v 1)) 1)
+      (t 0)))
+
+  ;; Validates all 6-octet SETTINGS entries in s[p..end), returning 0 when all valid or the first error code.
+  (def h2-check-settings-span ((s str) (p i64) (end i64)) -> i64
+    (if (fx>= p end) 0
+      (let ((c (setting-err-code (bytes-u16be-at s p) (bytes-u32be-at s (fx+ p 2)))))
+        (if (fx> c 0) c (h2-check-settings-span s (fx+ p 6) end)))))
+
+  ;; Cold non-DATA/non-HEADERS RFC 9113 frame validator returning (values tag sid ps pl aux next) in registers.
+  (def h2-parse-span-other ((buf str) (p i64) (n i64) (ty i64) (fl i64) (sid i64) (next i64))
+      -> (values i64 i64 i64 i64 i64 i64)
+    (let ((tag (fxor ty (fxshl fl 8))))
+      (case ty
+        ((8)
+         (if (not (fx= n 4)) (values -3 0 0 0 6 0)
+           (let ((inc (fxand (bytes-u32be-at buf p) 2147483647)))
+             (cond
+               ((not (fx= inc 0)) (values tag sid p 4 inc next))
+               ((fx= sid 0) (values -3 0 0 0 1 0))
+               (t (values -2 sid 0 0 1 next))))))
+        ((6)
+         (cond
+           ((not (fx= sid 0)) (values -3 0 0 0 1 0))
+           ((not (fx= n 8)) (values -3 0 0 0 6 0))
+           (t (values tag 0 p 8 0 next))))
+        ((4)
+         (cond
+           ((not (fx= sid 0)) (values -3 0 0 0 1 0))
+           ((fx= (fxand fl 1) 1) (if (fx= n 0) (values tag 0 p 0 0 next) (values -3 0 0 0 6 0)))
+           ((not (fx= (fxmod n 6) 0)) (values -3 0 0 0 6 0))
+           (t (let ((c (h2-check-settings-span buf p next)))
+                (if (fx> c 0) (values -3 0 0 0 c 0) (values tag 0 p n 0 next))))))
+        ((2)
+         (cond
+           ((fx= sid 0) (values -3 0 0 0 1 0))
+           ((not (fx= n 5)) (values -2 sid 0 0 6 next))
+           (t (let ((dep (fxand (bytes-u32be-at buf p) 2147483647)))
+                (if (fx= dep sid) (values -2 sid 0 0 1 next) (values tag sid p 5 dep next))))))
+        ((3)
+         (cond
+           ((fx= sid 0) (values -3 0 0 0 1 0))
+           ((not (fx= n 4)) (values -3 0 0 0 6 0))
+           (t (values tag sid p 4 (bytes-u32be-at buf p) next))))
+        ((5)
+         (let* ((padded (fx= (fxand fl 8) 8)) (hdr (if padded 5 4)))
+           (cond
+             ((fx= sid 0) (values -3 0 0 0 1 0))
+             ((fx< n hdr) (values -3 0 0 0 6 0))
+             (t (let ((pad (if padded (byte buf p) 0)) (q (if padded (fx+ p 1) p)))
+                  (if (fx> (fx+ hdr pad) n) (values -3 0 0 0 1 0)
+                    (values tag sid (fx+ p hdr) (fx- (fx- n hdr) pad)
+                            (fxand (bytes-u32be-at buf q) 2147483647) next)))))))
+        ((7)
+         (cond
+           ((not (fx= sid 0)) (values -3 0 0 0 1 0))
+           ((fx< n 8) (values -3 0 0 0 6 0))
+           (t (values tag 0 (fx+ p 8) (fx- n 8) (bytes-u32be-at buf (fx+ p 4)) next))))
+        ((9)
+         (if (fx= sid 0) (values -3 0 0 0 1 0) (values tag sid p n 0 next)))
+        (else (values tag sid p n 0 next)))))
+
+  ;; Zero-call inline RFC 9113 frame parser macro for single-pass connection engines: validates DATA (0), HEADERS (1),
+  ;; PRIORITY (2), RST_STREAM (3), PING (6), WINDOW_UPDATE (8), CONTINUATION (9), and unknown types (>9) inline with
+  ;; zero cross-module calls, branchless DATA/HEADERS padding checks, and a single sign-bit guard for off/avail.
+  (defmacro with-h2-frame-span (buf off blen mfs ty-v sid-v fl-v ps-v pl-v aux-v next-v
+                                on-eof on-need-more on-err on-data on-headers on-window on-ping on-noop on-other)
+    `(let* ((b# ,buf) (o# ,off) (bl# ,blen) (mf# ,mfs) (p# (fx+ o# 9)) (rem# (fx- bl# p#)))
+       (if (fx< (fxor o# rem#) 0)
+         (cond
+           ((fx= o# bl#) ,on-eof)
+           ((or (fx< o# 0) (fx> o# bl#)) ,on-err)
+           (t ,on-need-more))
+         (let* ((h0# (bytes-u32be-at b# o#))
+                (,fl-v (byte b# (fx+ o# 4)))
+                (,sid-v (fxand (bytes-u32be-at b# (fx+ o# 5)) 2147483647))
+                (n# (fxshr h0# 8))
+                (,ty-v (fxand h0# 255)))
+           (cond
+             ((fx> n# mf#) ,on-err)
+             ((fx> n# rem#) ,on-need-more)
+             (t (let ((,next-v (fx+ p# n#)))
+                  (cond
+                    ((fx= ,ty-v 0)
+                     (let ((pbit# (fxand (fxshr ,fl-v 3) 1)))
+                       (cond
+                         ((fx= ,sid-v 0) ,on-err)
+                         ((fx> n# 0)
+                          (let ((pad# (fx* pbit# (fx+ 1 (byte b# p#)))))
+                            (if (fx> pad# n#) ,on-err
+                              (let ((,ps-v (fx+ p# pbit#)) (,pl-v (fx- n# pad#)) (,aux-v n#)) ,on-data))))
+                         ((fx= pbit# 1) ,on-err)
+                         (t (let ((,ps-v p#) (,pl-v 0) (,aux-v 0)) ,on-data)))))
+                    ((fx= ,ty-v 1)
+                     (let* ((pbit# (fxand (fxshr ,fl-v 3) 1))
+                            (prbit# (fxand (fxshr ,fl-v 5) 1))
+                            (hdr# (fx+ pbit# (fx* 5 prbit#))))
+                       (cond
+                         ((fx= ,sid-v 0) ,on-err)
+                         ((fx< n# hdr#) ,on-err)
+                         (t (let ((pad# (if (fx> n# 0) (fx* pbit# (byte b# p#)) 0)))
+                              (if (fx> (fx+ hdr# pad#) n#) ,on-err
+                                (let ((,ps-v (fx+ p# hdr#)) (,pl-v (fx- (fx- n# hdr#) pad#)) (,aux-v -1))
+                                  ,on-headers)))))))
+                    ((fx= ,ty-v 8)
+                     (if (not (fx= n# 4)) ,on-err
+                       (let ((,aux-v (fxand (bytes-u32be-at b# p#) 2147483647)))
+                         (if (fx= ,aux-v 0) ,on-err
+                           (let ((,ps-v p#) (,pl-v 4)) ,on-window)))))
+                    ((fx= ,ty-v 6)
+                     (if (or (not (fx= ,sid-v 0)) (not (fx= n# 8))) ,on-err
+                       (if (fx= (fxand ,fl-v 1) 1) ,on-noop
+                         (let ((,ps-v p#) (,pl-v 8) (,aux-v 0)) ,on-ping))))
+                    ((fx= ,ty-v 2)
+                     (if (or (fx= ,sid-v 0) (not (fx= n# 5))
+                             (fx= (fxand (bytes-u32be-at b# p#) 2147483647) ,sid-v))
+                       ,on-err ,on-noop))
+                    ((fx= ,ty-v 3)
+                     (if (or (fx= ,sid-v 0) (not (fx= n# 4))) ,on-err ,on-noop))
+                    ((fx> ,ty-v 9) ,on-noop)
+                    ((fx= ,ty-v 9) (if (fx= ,sid-v 0) ,on-err ,on-noop))
+                    (t (let ((,ps-v p#) (,pl-v n#) (,aux-v 0)) ,on-other))))))))))
+
+  ;; Zero-alloc register-returning RFC 9113 frame parser: returns (values tag sid ps pl aux next).
+  ;; tag >= 0 means Got frame (ty = tag & 255, fl = tag >> 8); tag == -1 NeedMore (aux = needed);
+  ;; tag == -2 StreamErr (aux = code, sid, next); tag == -3 ConnErr (aux = code).
+  (def h2-frame-parse-span ((buf str) (off i64) (max-frame-size i64)) -> (values i64 i64 i64 i64 i64 i64)
+    (let ((avail (fx- (len buf) off)))
+      (cond
+        ((or (fx< off 0) (fx< avail 0)) (values -3 0 0 0 2 0))
+        ((fx< avail 9) (values -1 0 0 0 9 0))
+        (t (let* ((h0 (bytes-u32be-at buf off))
+                  (n (fxshr h0 8))
+                  (ty (fxand h0 255)))
+             (cond
+               ((fx> n max-frame-size) (values -3 0 0 0 6 0))
+               ((fx< avail (fx+ 9 n)) (values -1 0 0 0 (fx+ 9 n) 0))
+               (t (let* ((fl (byte buf (fx+ off 4)))
+                         (sid (fxand (bytes-u32be-at buf (fx+ off 5)) 2147483647))
+                         (p (fx+ off 9))
+                         (next (fx+ p n)))
+                    (cond
+                      ((fx= ty 0)
+                       (cond
+                         ((fx= sid 0) (values -3 0 0 0 1 0))
+                         ((fx= (fxand fl 8) 0) (values (fxshl fl 8) sid p n n next))
+                         ((fx= n 0) (values -3 0 0 0 6 0))
+                         (t (let ((pad (byte buf p)))
+                              (if (fx>= pad n) (values -3 0 0 0 1 0)
+                                (values (fxshl fl 8) sid (fx+ p 1) (fx- (fx- n 1) pad) n next))))))
+                      ((fx= ty 1)
+                       (let* ((padded (fx= (fxand fl 8) 8))
+                              (prio (fx= (fxand fl 32) 32))
+                              (hdr (fx+ (if padded 1 0) (if prio 5 0))))
+                         (cond
+                           ((fx= sid 0) (values -3 0 0 0 1 0))
+                           ((fx< n hdr) (values -3 0 0 0 6 0))
+                           (t (let ((pad (if padded (byte buf p) 0))
+                                    (q (if padded (fx+ p 1) p)))
+                                (if (fx> (fx+ hdr pad) n) (values -3 0 0 0 1 0)
+                                  (values (fxor 1 (fxshl fl 8)) sid (fx+ p hdr) (fx- (fx- n hdr) pad)
+                                          (if prio (fxand (bytes-u32be-at buf q) 2147483647) -1) next)))))))
+                      (t (h2-parse-span-other buf p n ty fl sid next)))))))))))
 
   ;; Parses the frame starting at off of buf. A length above max-frame-size fails from the 9-octet header alone, so a
   ;; huge advertised length is never buffered.

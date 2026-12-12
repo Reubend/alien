@@ -162,17 +162,32 @@
 (def- suite ((ws (list Work)) (as (list Arm)) (dir str) (timer str) (cpu str) (n i64)) -> (list any) (!io !fs-ro !exec)
   (if (null ws) nil (cons (one-work as (car ws) dir timer cpu n) (suite (cdr ws) as dir timer cpu n))))
 
-;; Builds the C arm with ASan+UBSan ($ALIEN_SAN_CC, default clang) and requires every workload's full output to
-;; match; returns "clean", or a skip note when no compiler can link the sanitizer runtimes.
-(def- sanitizers ((src str) (dir str) (cpu str)) -> str (!io !fs-ro !exec)
-  (let ((cc (locate (sh/getenv-or "ALIEN_SAN_CC" "clang"))) (bin (cat dir "/c-asan-ubsan")))
-    (if (equal cc "") (progn (print "[SKIP] C ASan+UBSan: clang not found") "skipped: clang not found")
+;; Detects portable sanitizer compiler family ("clang", "gcc", or "cc") from --version line 1 + -dumpversion.
+(def- san-compiler-ver ((cc str)) -> str !exec
+  (let* ((v1 (version cc "--version"))
+         (dv (stdout (checked (list cc "-dumpversion") "sanitizer dumpversion")))
+         (fam (cond
+                ((or (s/contains v1 "clang") (s/contains v1 "Clang")) "clang")
+                ((or (s/contains v1 "gcc") (s/contains v1 "GCC")) "gcc")
+                (t "cc"))))
+    (cat fam " " dv)))
+
+;; Builds the C arm with ASan+UBSan ($ALIEN_SANITIZER_CC / $ALIEN_SAN_CC, default clang) and requires every workload's
+;; full output to match; returns (status . portable-sanitizer-version).
+(def- sanitizers ((src str) (dir str) (cpu str)) -> (pair str str) (!io !fs-ro !exec)
+  (let* ((env0 (sh/getenv-or "ALIEN_SANITIZER_CC" ""))
+         (cand (if (fx> (len env0) 0) env0 (sh/getenv-or "ALIEN_SAN_CC" "clang")))
+         (cc (locate cand)) (bin (cat dir "/c-asan-ubsan")))
+    (if (equal cc "") (progn (print "[SKIP] C ASan+UBSan: clang not found") (cons "skipped: clang not found" "unavailable"))
       (let ((r (sh/exec-cmd (list cc "-std=c11" "-O1" "-g" "-fno-omit-frame-pointer" "-fsanitize=address,undefined"
                                   "-fno-sanitize-recover=all" "-Wall" "-Wextra" "-Werror" "-o" bin (cat src "/baseline.c")) "")))
         (if (not (= (at r 0) 0))
-          (progn (print "[SKIP] C ASan+UBSan: the compiler cannot link the sanitizer runtimes (set ALIEN_SAN_CC)")
-                 "skipped: sanitizer runtimes unavailable")
-          (progn (sanitize-all (workloads) bin dir cpu) (print "[OK] C arm ASan+UBSan clean on all workloads") "clean"))))))
+          (progn (print "[SKIP] C ASan+UBSan: the compiler cannot link the sanitizer runtimes (set ALIEN_SANITIZER_CC)")
+                 (cons "skipped: sanitizer runtimes unavailable" "unavailable"))
+          (let ((sver (san-compiler-ver cc)))
+            (sanitize-all (workloads) bin dir cpu)
+            (print (cat "[OK] C arm ASan+UBSan clean on all workloads (" sver ")"))
+            (cons "clean" sver)))))))
 
 ;; Verify-mode runs of the sanitizer build.
 (def- sanitize-all ((ws (list Work)) (bin str) (dir str) (cpu str)) -> bool (!fs-ro !exec)
@@ -215,9 +230,12 @@
       (checked (list (nth 2 tools) "-c" cpu (need "true")) "CPU affinity")
       (checked (list cc "-std=c11" "-O2" "-Wall" "-Wextra" "-Werror" "-o" timer (cat src "/../xlang/timer.c")) "wait4 adapter")
       (checked (list runner "--strict-types" "--caps" "fs,io" (cat src "/fixtures.aln") dir) "fixture generation")
-      (let* ((as (arms root src dir)) (san (sanitizers src dir cpu)) (start (stdout (checked (list uptime) "uptime")))
+      (let* ((as (arms root src dir)) (sanp (sanitizers src dir cpu)) (san (car sanp)) (sver (cdr sanp))
+             (start (stdout (checked (list uptime) "uptime")))
              (body (suite (workloads) as dir timer cpu n)) (end (stdout (checked (list uptime) "uptime")))
-             (result (map "cpu" cpu "uptime_start" start "uptime_end" end "reps" n "c_asan_ubsan" san "workloads" (apply vec body)))
+             (res0 (map "cpu" cpu "uptime_start" start "uptime_end" end "reps" n "c_asan_ubsan" san
+                        "sanitizer_compiler_version" sver "workloads" (apply vec body)))
+             (result (if (s/starts-with sver "clang ") (put res0 "clang_sanitizer_version" sver) res0))
              (out (cat dir "/results.json")))
         (write-file out (cat (json/encode-pretty result) "\n"))
         (print (cat "uptime before: " start))

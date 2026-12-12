@@ -16,13 +16,13 @@ The runner checks the C comparator under ASan and UBSan on every workload, verif
 
 ## Current Results and Open Compiler Optimization Opportunities
 
-Latest CPU-72 GCC 15.2.1 codec medians (`results.json`, C ASan+UBSan pass):
+Latest CPU-16 GCC 15.2.1 medians (`results.json`, 7 interleaved rounds, `clang 21.1.0` C ASan+UBSan pass, exact SHA-256 parity across all 6 languages):
 
-- **`h2frames`:** Alien **6.87 ms** (beats Go 7.11 ms, Node 50.14 ms, Python 105.71 ms; vs Rust 5.73 ms, C 5.86 ms)
-- **`hpack`:** Alien **117.62 ms** (beats Node 365.50 ms, Python 2304.95 ms; vs C 67.01 ms, Rust 79.80 ms, Go 113.22 ms)
-- **`ws`:** Alien **95.94 ms** (beats Python 403.24 ms; vs Rust 49.13 ms, C 52.63 ms, Go 65.97 ms, Node 78.41 ms)
+- **`h2frames` (Active WIP vs C/Rust):** Alien **5.44 ms codec / 14.74 ms wall** (down from 8.19 ms codec / 18.75 ms wall; beats Go 6.29 / 16.15 ms, Node 48.17 / 93.17 ms, Python 63.87 / 91.20 ms; trails C 4.55 / 14.14 ms and Rust 4.86 / 14.44 ms). Zero-copy inline `with-h2-frame-span`, branchless DATA/HEADERS padding and WINDOW_UPDATE indexing, 6-GPR leaf `h2-loop` with interleaved `(recv, pend)` slots, and streaming `!strbuf` encoders (`lib/http2_frame.aln`) cut `h2frames` codec time by `1.50x` and brought total wall time within `4.2%` of C.
+- **`hpack` (Active WIP vs C/Rust/Go):** Alien **119.49 ms** (down from 136.31 ms; beats Node 368.11 ms, Python 1,507.76 ms; vs C 66.98 ms, Rust 78.21 ms, Go 114.26 ms)
+- **`ws` (Active WIP vs Rust/C/Go/Node):** Alien **99.16 ms** (beats Python 456.43 ms; vs Rust 51.68 ms, C 52.93 ms, Go 69.37 ms, Node 82.37 ms)
 
 Open compiler optimization opportunities on trailing rows:
 
 - **256-bit AVX2 `bytes-xor` intrinsic and large-object (`>= 1 MiB`) slab reuse (`ws`):** Profiling shows ~47.5% of `ws` in scalar `websocket/mask-28` XOR loops and ~42.6% in `rt_w1s_los_try_promote` plus kernel `mmap`/page-fault churn for large frame buffers. A SIMD `bytes-xor-mask4` builtin and a reusable LOS slab cache would cut both costs sharply.
-- **Zero-copy `str` slices and compact lookup-table dispatch (`hpack`, `h2frames`):** Header-name/value slicing allocates fresh heap strings per header field, and HPACK Huffman decode still checks bounds per byte; borrowed string views and unchecked table indexing on masked 8-bit bytes would close the gap to C and Rust.
+- **Zero-copy `str` slices, jump-table lowering, and compact lookup-table dispatch (`hpack`, `h2frames`):** Header-name/value slicing allocates fresh heap strings per header field, HPACK Huffman decode still checks bounds per byte, and `h2frames` retains ~0.89 ms of codec overhead from `case`-chain branch mispredictions and `i32-vec-set` range checks.
