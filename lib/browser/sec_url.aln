@@ -874,10 +874,9 @@
                (res/Ok (make-safeurl (safeurl-scheme-id base) (safeurl-scheme base) (safeurl-host base)
                                      (safeurl-port base) (safeurl-path base) q frag orig canon (safeurl-homograph-warn base)))))))
         (t
-         (let ((colon (find-byte ref 0 n 58))
-               (slash (find-byte ref 0 n 47)))
+         (let ((colon (find-scheme-colon ref 0 n)))
            (cond
-             ((and (fx> colon 0) (or (fx< slash 0) (fx< colon slash)))
+             ((fx> colon 0)
               (sec-url-parse ref pol))
              (opaque-base?
               (res/Err "ERR_URL: cannot resolve relative path against opaque base"))
@@ -886,6 +885,23 @@
                      (last-sl (find-last-slash bp (fx- (len bp) 1)))
                      (dir (sub bp 0 (fx+ last-sl 1))))
                 (sec-url-parse (cat (origin-to-str (safeurl-origin base)) dir ref) pol)))))))))
+
+  ;; RFC 3986 scheme-prefix scanner (`ALPHA *(ALPHA / DIGIT / "+" / "-" / ".") ":"`), returning colon index or -1.
+  ;; Ensures a colon inside a relative query (`page?t=12:30`) or fragment (`page#a:b`) is never mistaken for a scheme.
+  (def- find-scheme-colon ((s str) (i i64) (n i64)) -> i64
+    (if (fx>= i n)
+      -1
+      (let ((b (byte s i)))
+        (cond
+          ((fx= b 58) (if (fx> i 0) i -1))
+          ((fx= i 0)
+           (if (or (and (fx>= b 65) (fx<= b 90)) (and (fx>= b 97) (fx<= b 122)))
+             (find-scheme-colon s 1 n)
+             -1))
+          ((or (and (fx>= b 65) (fx<= b 90)) (and (fx>= b 97) (fx<= b 122))
+               (and (fx>= b 48) (fx<= b 57)) (fx= b 43) (fx= b 45) (fx= b 46))
+           (find-scheme-colon s (fx+ i 1) n))
+          (t -1)))))
 
   ;; Verify mixed-content and remote-to-aml isolation via formally verified verify_sec kernel.
   (def sec-url-check-subresource ((top Origin) (sub-url SafeUrl) (pol UrlPolicy)) -> (res/Result bool str)

@@ -584,11 +584,11 @@
       sb
       (ser-arr xs (+ i 1) n d src? cap (ser-go (at xs i) (+ d 1) src? cap (if (= i 0) sb (strbuf-push-byte! sb 44))))))
 
-  ;; Object members of a serialization (JSON skips undefined, function, and internal sentinel keys; stops once over cap).
+  ;; Object members of a serialization (skips internal sentinel keys always; JSON also skips undefined and functions).
   (def- ser-obj ((m (map str js/JsVal)) (ks (list str)) (d i64) (src? bool) (cap i64) (first bool) (sb !strbuf)) -> !strbuf
     (cond
       ((or (null ks) (> (strbuf-len sb) cap)) sb)
-      ((and (not src?) (or (bi/js-prop-forbidden? (car ks)) (skip-ser? (get m (car ks)))))
+      ((or (bi/js-prop-forbidden? (car ks)) (and (not src?) (skip-ser? (get m (car ks)))))
        (ser-obj m (cdr ks) d src? cap first sb))
       (t (let* (((s1 !strbuf) (if first sb (strbuf-push-byte! sb 44)))
                 ((s2 !strbuf) (strbuf-push-byte! (bi/quote-go (car ks) 0 (len (car ks)) (not src?) (strbuf-push-byte! s1 34)) 58)))
@@ -903,7 +903,7 @@
                (kw (sub s j4 (word-end s j4 n)))
                (pe (subst-end-paren s (+ j 1) n 0 dp))
                (bi (if (< pe 0) n (skip-wsc s (+ pe 1) n))))
-          (if (or (= (len nm) 0) (not (or (equal kw "of") (equal kw "in"))) (< pe 0) (>= bi n) (not (= (byte s bi) 123)))
+          (if (or (= (len nm) 0) (not (or (equal kw "of") (equal kw "in"))) (< pe (+ j4 2)) (>= bi n) (not (= (byte s bi) 123)))
             (cons "" -1)
             (let* ((ks (str k)) (iv (cat "__i" ks)) (av (cat "__a" ks))
                    (ex (rw-src (sub s (+ j4 2) pe) (+ dp 1)))
@@ -911,12 +911,14 @@
               (cons (cat "for (var " iv " = 0, " av " = " coll "; " iv " < " av ".length; " iv "++) { var " nm " = " av "[" iv "];")
                     (+ bi 1))))))))
 
-  ;; Index of the `)` closing the parenthesis opened before i (strings and templates skipped), or -1.
+  ;; Index of the `)` closing the parenthesis opened before i (strings, templates and comments skipped), or -1.
   (def- subst-end-paren ((s str) (i i64) (n i64) (d i64) (dp i64)) -> i64
     (if (>= i n)
       -1
-      (let ((b (byte s i)))
+      (let ((b (byte s i)) (b2 (if (< (+ i 1) n) (byte s (+ i 1)) 0)))
         (cond ((or (= b 34) (= b 39)) (subst-end-paren s (str-end s (+ i 1) n b) n d dp))
+              ((and (= b 47) (= b2 47)) (subst-end-paren s (line-end s i n) n d dp))
+              ((and (= b 47) (= b2 42)) (subst-end-paren s (cmt-end s (+ i 2) n) n d dp))
               ((= b 96) (subst-end-paren s (tpl-end s (+ i 1) n dp) n d dp))
               ((or (= b 40) (= b 91) (= b 123)) (subst-end-paren s (+ i 1) n (+ d 1) dp))
               ((= b 41) (if (= d 0) i (subst-end-paren s (+ i 1) n (- d 1) dp)))

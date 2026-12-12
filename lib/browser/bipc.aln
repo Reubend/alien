@@ -92,7 +92,12 @@
     (if (= seq total)
       (reverse acc)
       (let* ((rem (- wn off))
-             (take (if (> rem (BIPC-MAX-CHUNK-DATA)) (BIPC-MAX-CHUNK-DATA) rem))
+             (max-c (BIPC-MAX-CHUNK-DATA))
+             (take0 (if (> rem max-c) max-c rem))
+             (is-penult (= (+ seq 2) total))
+             (tail-rem (- rem take0))
+             ;; Keep the full 32-byte SHA-256 trailer inside the final END chunk so chunk_len >= 32 always holds.
+             (take (if (and is-penult (> tail-rem 0) (< tail-rem 32)) (- rem 32) take0))
              (is-end (= (+ seq 1) total))
              (fl (if is-end (BIPC-FLAG-END) (BIPC-FLAG-DATA)))
              (chunk (sub wire off (+ off take)))
