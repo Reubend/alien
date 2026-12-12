@@ -1080,10 +1080,10 @@ MLM_ISA_DOTPROD := -mcpu=generic -march=armv8.2-a+dotprod
 MLM_ISA_I8MM := -mcpu=generic -march=armv8.2-a+dotprod+i8mm
 endif
 MLM_CFLAGS := -std=c11 -O2 -ffp-contract=off -fno-fast-math -fno-lto -Wall -Wextra -Werror
-MLM_UNITS := ampk_tier_scalar ampk_tier_neon ampk_tier_wasm ampk_tier_wasm_relaxed ampk_tiers ampk_cpu ampk_ops_text ampk_ops_full_attn ampk_ops_speech ampk_ops_vision
-# The cold validation, open, pool, state, sampler, tokenizer and Whisper units, built for size (Section 7.1).
-MLM_COLD_UNITS := ampk_validate ampk_plan ampk_plan_ops ampk_run ampk_sample ampk_tok ampk_pool ampk_open ampk_ffi ampk_wasm ampk_wasi ampk_metal_meta ampk_whisper
-MLM_COLD_FLAGS := -Os
+MLM_UNITS := ampk_tier_neon ampk_tier_wasm ampk_tier_wasm_relaxed ampk_ops_text ampk_ops_full_attn ampk_ops_speech ampk_ops_vision
+# The cold scalar/dispatch, validation, open, pool, state, sampler, tokenizer and Whisper units, built for size (Section 7.1).
+MLM_COLD_UNITS := ampk_tier_scalar ampk_tiers ampk_cpu ampk_validate ampk_plan ampk_plan_ops ampk_run ampk_sample ampk_tok ampk_pool ampk_open ampk_ffi ampk_wasm ampk_wasi ampk_metal_meta ampk_whisper
+MLM_COLD_FLAGS := -Oz
 MLM_TEST_JOBS ?= 4
 MLM_TEST_ARGS ?= --full
 .PHONY: ml-mobile-runtime test-ml-mobile verify-ml-mobile
@@ -1092,7 +1092,7 @@ ml-mobile-runtime: $(MLM_BUILD)/libampk.a
 $(MLM_BUILD)/libampk.a: $(MLM_UNITS:%=$(MLM_DIR)/%.c) $(MLM_COLD_UNITS:%=$(MLM_DIR)/%.c) $(MLM_DIR)/ampk_tier_dotprod.c $(MLM_DIR)/ampk_tier_i8mm.c $(MLM_DIR)/ampk_fenv.c $(wildcard $(MLM_DIR)/*.h) Makefile
 	mkdir -p $(MLM_BUILD)
 	for u in $(MLM_UNITS); do $(CC) $(MLM_CFLAGS) $(MLM_ISA) -I$(MLM_DIR) -c $(MLM_DIR)/$$u.c -o $(MLM_BUILD)/$$u.o || exit 1; done
-	for u in $(MLM_COLD_UNITS); do $(CC) $(MLM_CFLAGS) $(MLM_COLD_FLAGS) $(MLM_ISA) -DAMPK_SPEECH_STRONG=1 -DAMPK_VISION_STRONG=1 -I$(MLM_DIR) -c $(MLM_DIR)/$$u.c -o $(MLM_BUILD)/$$u.o || exit 1; done
+	COLD_F="$(MLM_COLD_FLAGS)"; echo 'int x;' | $(CC) -x c $$COLD_F -c - -o /dev/null 2>/dev/null || COLD_F=-Os; for u in $(MLM_COLD_UNITS); do $(CC) $(MLM_CFLAGS) $$COLD_F $(MLM_ISA) -DAMPK_SPEECH_STRONG=1 -DAMPK_VISION_STRONG=1 -I$(MLM_DIR) -c $(MLM_DIR)/$$u.c -o $(MLM_BUILD)/$$u.o || exit 1; done
 	$(CC) $(MLM_CFLAGS) $(MLM_ISA_DOTPROD) -I$(MLM_DIR) -c $(MLM_DIR)/ampk_tier_dotprod.c -o $(MLM_BUILD)/ampk_tier_dotprod.o
 	$(CC) $(MLM_CFLAGS) $(MLM_ISA_I8MM) -I$(MLM_DIR) -c $(MLM_DIR)/ampk_tier_i8mm.c -o $(MLM_BUILD)/ampk_tier_i8mm.o
 	$(CC) $(MLM_CFLAGS) $(MLM_ISA) -frounding-math -I$(MLM_DIR) -c $(MLM_DIR)/ampk_fenv.c -o $(MLM_BUILD)/ampk_fenv.o

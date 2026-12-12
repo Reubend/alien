@@ -560,7 +560,7 @@
   (let* ((bs (fs->le32-bytes xs nil))
          (d (bytes-xxh64 bs 0 (len bs) 0))
          (lo (mod d 4294967296))
-         (hi (/ (- d lo) 4294967296)))
+         (hi (mod (/ (- d lo) 4294967296) 4294967296)))
     (cat (gqa5-hex8 hi 28 nil) (gqa5-hex8 lo 28 nil))))
 
 ;; ---- Package GQA5: 1-layer multi-chunk GQA (heads=10, kv_heads=2 -> qpk=5, hd=32, vis=68 across 2 tiles) ----

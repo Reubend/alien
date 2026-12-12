@@ -28,24 +28,24 @@
 (def- a64-components () -> (list (pair str (list (list str))))
   (list
     (cons "text-kernels"
-          (list (list "ext/ml_mobile/ampk_tier_scalar.c" "-O2" "-march=armv8-a")
+          (list (list "ext/ml_mobile/ampk_tier_scalar.c" "-Oz" "-march=armv8-a")
                 (list "ext/ml_mobile/ampk_tier_neon.c" "-O2" "-march=armv8-a")
                 (list "ext/ml_mobile/ampk_tier_dotprod.c" "-O2" "-march=armv8.2-a+dotprod")
                 (list "ext/ml_mobile/ampk_tier_i8mm.c" "-O2" "-march=armv8.2-a+dotprod+i8mm")
-                (list "ext/ml_mobile/ampk_tiers.c" "-O2" "-march=armv8-a")
-                (list "ext/ml_mobile/ampk_cpu.c" "-O2" "-march=armv8-a")))
+                (list "ext/ml_mobile/ampk_tiers.c" "-Oz" "-march=armv8-a")
+                (list "ext/ml_mobile/ampk_cpu.c" "-Oz" "-march=armv8-a")))
     (cons "attn-norms-ops"
           (list (list "ext/ml_mobile/ampk_ops_text.c" "-O2" "-march=armv8-a")))
     (cons "core-validators-state"
-          (list (list "ext/ml_mobile/ampk_validate.c" "-Os" "-march=armv8-a")
-                (list "ext/ml_mobile/ampk_plan.c" "-Os" "-march=armv8-a")
-                (list "ext/ml_mobile/ampk_plan_ops.c" "-Os" "-march=armv8-a")
-                (list "ext/ml_mobile/ampk_run.c" "-Os" "-march=armv8-a")
-                (list "ext/ml_mobile/ampk_metal_meta.c" "-Os" "-march=armv8-a")
+          (list (list "ext/ml_mobile/ampk_validate.c" "-Oz" "-march=armv8-a")
+                (list "ext/ml_mobile/ampk_plan.c" "-Oz" "-march=armv8-a")
+                (list "ext/ml_mobile/ampk_plan_ops.c" "-Oz" "-march=armv8-a")
+                (list "ext/ml_mobile/ampk_run.c" "-Oz" "-march=armv8-a")
+                (list "ext/ml_mobile/ampk_metal_meta.c" "-Oz" "-march=armv8-a")
                 (list "ext/ml_mobile/ampk_fenv.c" "-O2" "-march=armv8-a")))
     (cons "sampler-tok-decode"
-          (list (list "ext/ml_mobile/ampk_sample.c" "-Os" "-march=armv8-a")
-                (list "ext/ml_mobile/ampk_tok.c" "-Os" "-march=armv8-a")))))
+          (list (list "ext/ml_mobile/ampk_sample.c" "-Oz" "-march=armv8-a")
+                (list "ext/ml_mobile/ampk_tok.c" "-Oz" "-march=armv8-a")))))
 
 ;; Freestanding AArch64 shared full-mode attention (linked into the speech, vision and full profiles, never text).
 (def- a64-attn-units () -> (list (list str))
@@ -54,7 +54,7 @@
 ;; Freestanding AArch64 speech & Whisper component (linked into speech and full profiles only).
 (def- a64-speech-units () -> (list (list str))
   (list (list "ext/ml_mobile/ampk_ops_speech.c" "-O2" "-march=armv8-a")
-        (list "ext/ml_mobile/ampk_whisper.c" "-Os" "-march=armv8-a")))
+        (list "ext/ml_mobile/ampk_whisper.c" "-Oz" "-march=armv8-a")))
 
 ;; Freestanding AArch64 vision component (linked into the vision and full profiles only).
 (def- a64-vision-units () -> (list (list str))
@@ -428,25 +428,26 @@
                                                  " vision=" (str vision-tot) " full=" (str full-tot))))
                   (cons 1 sk-sz)))))))
 
-;; All C11 runtime source files linked into Apple & Android text profile (zero speech bloat).
+;; All C11 runtime source files linked into Apple & Android text profile (zero speech bloat;
+;; hot SIMD/ops/fenv units compile -O2 while cold open/plan/validate/tok/pool/scalar units use -Oz).
 (def- shipping-c-units () -> (list (list str))
-  (list (list "ext/ml_mobile/ampk_tier_scalar.c" "-O2" "-march=armv8-a")
+  (list (list "ext/ml_mobile/ampk_tier_scalar.c" "-Oz" "-march=armv8-a")
         (list "ext/ml_mobile/ampk_tier_neon.c" "-O2" "-march=armv8-a")
         (list "ext/ml_mobile/ampk_tier_dotprod.c" "-O2" "-march=armv8.2-a+dotprod")
         (list "ext/ml_mobile/ampk_tier_i8mm.c" "-O2" "-march=armv8.2-a+dotprod+i8mm")
-        (list "ext/ml_mobile/ampk_tiers.c" "-O2" "-march=armv8-a")
-        (list "ext/ml_mobile/ampk_cpu.c" "-O2" "-march=armv8-a")
+        (list "ext/ml_mobile/ampk_tiers.c" "-Oz" "-march=armv8-a")
+        (list "ext/ml_mobile/ampk_cpu.c" "-Oz" "-march=armv8-a")
         (list "ext/ml_mobile/ampk_fenv.c" "-O2" "-march=armv8-a")
         (list "ext/ml_mobile/ampk_ops_text.c" "-O2" "-march=armv8-a")
-        (list "ext/ml_mobile/ampk_validate.c" "-Os" "-march=armv8-a")
-        (list "ext/ml_mobile/ampk_plan.c" "-Os" "-march=armv8-a")
-        (list "ext/ml_mobile/ampk_plan_ops.c" "-Os" "-march=armv8-a")
-        (list "ext/ml_mobile/ampk_run.c" "-Os" "-march=armv8-a")
-        (list "ext/ml_mobile/ampk_open.c" "-Os" "-march=armv8-a")
-        (list "ext/ml_mobile/ampk_metal_meta.c" "-Os" "-march=armv8-a")
-        (list "ext/ml_mobile/ampk_pool.c" "-Os" "-march=armv8-a")
-        (list "ext/ml_mobile/ampk_sample.c" "-Os" "-march=armv8-a")
-        (list "ext/ml_mobile/ampk_tok.c" "-Os" "-march=armv8-a")))
+        (list "ext/ml_mobile/ampk_validate.c" "-Oz" "-march=armv8-a")
+        (list "ext/ml_mobile/ampk_plan.c" "-Oz" "-march=armv8-a")
+        (list "ext/ml_mobile/ampk_plan_ops.c" "-Oz" "-march=armv8-a")
+        (list "ext/ml_mobile/ampk_run.c" "-Oz" "-march=armv8-a")
+        (list "ext/ml_mobile/ampk_open.c" "-Oz" "-march=armv8-a")
+        (list "ext/ml_mobile/ampk_metal_meta.c" "-Oz" "-march=armv8-a")
+        (list "ext/ml_mobile/ampk_pool.c" "-Oz" "-march=armv8-a")
+        (list "ext/ml_mobile/ampk_sample.c" "-Oz" "-march=armv8-a")
+        (list "ext/ml_mobile/ampk_tok.c" "-Oz" "-march=armv8-a")))
 
 ;; All C11 runtime source files linked into Apple & Android speech profiles.
 (def- shipping-speech-c-units () -> (list (list str))
@@ -543,11 +544,11 @@
          (ap-obj (cat dir (cat "/ampk_apple_" (cat tag ".o"))))
          (mtl-obj (cat dir (cat "/ampk_metal_" (cat tag ".o"))))
          (ca (sh/exec-cmd (cons cl (append sdk-flags
-                                           (list "-Os" "-fno-objc-arc" "-fobjc-abi-version=2"
+                                           (list "-Oz" "-fno-objc-arc" "-fobjc-abi-version=2"
                                                  "-Wall" "-Wextra" "-Werror" "-c" "ext/ml_mobile/ampk_apple.m" "-o" ap-obj))) ""))
          (cm (if (fx= (at ca 0) 0)
                (sh/exec-cmd (cons cl (append sdk-flags
-                                             (list "-Os" "-ffp-contract=off" "-fno-fast-math" "-fno-objc-arc"
+                                             (list "-Oz" "-ffp-contract=off" "-fno-fast-math" "-fno-objc-arc"
                                                    "-fobjc-abi-version=2" "-Iext/ml_mobile"
                                                    "-Wall" "-Wextra" "-Werror" "-c" "ext/ml_mobile/ampk_metal.m" "-o" mtl-obj))) "")
                ca))

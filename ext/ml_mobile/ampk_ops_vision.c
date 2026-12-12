@@ -77,13 +77,16 @@ typedef struct {
 /* Horizontal pass of one source row into s output pixels (3 bytes each). */
 static void vi_hrow(const vi_hpass *hp, const uint8_t *src, uint8_t *dst) {
     for (uint32_t j = 0u; j < hp->s; j++) {
-        const int32_t *k = hp->xk + (uint64_t)j * hp->km;
-        const uint8_t *p = src + 3ull * hp->xmin[j];
+        const int32_t *k = hp->xk + (size_t)j * hp->km;
+        const uint8_t *p = src + 3u * (size_t)hp->xmin[j];
+        uint32_t xl = hp->xlen[j];
         int64_t a0 = 1ll << 21, a1 = 1ll << 21, a2 = 1ll << 21;
-        for (uint32_t i = 0u; i < hp->xlen[j]; i++) {
-            a0 += (int64_t)p[3u * i] * k[i];
-            a1 += (int64_t)p[3u * i + 1u] * k[i];
-            a2 += (int64_t)p[3u * i + 2u] * k[i];
+        for (uint32_t i = 0u; i < xl; i++) {
+            int64_t ki = k[i];
+            a0 += (int64_t)p[0] * ki;
+            a1 += (int64_t)p[1] * ki;
+            a2 += (int64_t)p[2] * ki;
+            p += 3u;
         }
         dst[3u * j] = vi_clip8(a0);
         dst[3u * j + 1u] = vi_clip8(a1);
@@ -106,11 +109,11 @@ int ampk_vis_resize(uint32_t arch, uint32_t s, uint8_t *ws, uint64_t ws_size, am
     uint64_t fw, fh, x0, y0;
     ampk_vis_geometry(arch, s, w, h, &fw, &fh, &x0, &y0);
     for (uint32_t j = 0u; j < s; j++) {
-        xlen[j] = vi_axis_coefs(w, fw, x0 + j, km, &xmin[j], xk + (uint64_t)j * km);
+        xlen[j] = vi_axis_coefs(w, fw, x0 + j, km, &xmin[j], xk + (size_t)j * km);
         if (xlen[j] == 0u) return AMPK_ERR_BACKEND;
     }
     vi_hpass hp = {xmin, xlen, xk, s, km};
-    uint64_t rb = 3ull * s;
+    size_t rb = 3u * (size_t)s;
     uint32_t next_y = 0u;
     for (uint32_t r = 0u; r < s; r++) {
         uint32_t ymin = 0u;
@@ -120,16 +123,37 @@ int ampk_vis_resize(uint32_t arch, uint32_t s, uint8_t *ws, uint64_t ws_size, am
         while (next_y < ymin + ylen) {
             const uint8_t *src = row(ctx, next_y, rowbuf);
             if (!src) return AMPK_ERR_ARG;
-            vi_hrow(&hp, src, ring + (uint64_t)(next_y % km) * rb);
+            vi_hrow(&hp, src, ring + (size_t)(next_y % km) * rb);
             next_y++;
         }
-        uint8_t *dst = out + (uint64_t)r * rb;
+        uint8_t *dst = out + (size_t)r * rb;
         uint32_t sl0 = ymin % km;
-        for (uint64_t b = 0u; b < rb; b++) {
+        size_t b = 0u;
+#if defined(__aarch64__)
+        for (; b + 4u <= rb; b += 4u) {
+            int64x2_t a0 = vdupq_n_s64(1ll << 21), a1 = vdupq_n_s64(1ll << 21);
+            uint32_t sl = sl0;
+            for (uint32_t i = 0u; i < ylen; i++) {
+                uint32_t w4;
+                AMPK_MEMCPY(&w4, ring + (size_t)sl * rb + b, 4);
+                uint16x8_t u16 = vmovl_u8(vreinterpret_u8_u32(vdup_n_u32(w4)));
+                int32x4_t s32 = vreinterpretq_s32_u32(vmovl_u16(vget_low_u16(u16)));
+                int32x2_t vk = vdup_n_s32(yk[i]);
+                a0 = vmlal_s32(a0, vget_low_s32(s32), vk);
+                a1 = vmlal_s32(a1, vget_high_s32(s32), vk);
+                sl = (sl + 1u == km) ? 0u : sl + 1u;
+            }
+            dst[b + 0u] = vi_clip8(vgetq_lane_s64(a0, 0));
+            dst[b + 1u] = vi_clip8(vgetq_lane_s64(a0, 1));
+            dst[b + 2u] = vi_clip8(vgetq_lane_s64(a1, 0));
+            dst[b + 3u] = vi_clip8(vgetq_lane_s64(a1, 1));
+        }
+#endif
+        for (; b < rb; b++) {
             int64_t acc = 1ll << 21;
             uint32_t sl = sl0;
             for (uint32_t i = 0u; i < ylen; i++) {
-                acc += (int64_t)ring[(uint64_t)sl * rb + b] * yk[i];
+                acc += (int64_t)ring[(size_t)sl * rb + b] * yk[i];
                 sl = (sl + 1u == km) ? 0u : sl + 1u;
             }
             dst[b] = vi_clip8(acc);
@@ -150,11 +174,17 @@ static int exec_image_norm(const ampk_model *m, const uint32_t *v) {
     const uint8_t *in = ampk_view_buf_row(m, v[0], 0u);
     float *out = (float *)(void *)ampk_view_buf_row(m, v[1], 0u);
     float k255 = ampk_bits_f32(AMPK_VIS_255_BITS);
-    uint64_t plane = (uint64_t)s * s;
+    size_t plane = (size_t)s * s;
+    float lut[256];
     for (uint32_t c = 0u; c < 3u; c++) {
-        float mean = ampk_bits_f32(clip ? clip_ms[c] : AMPK_SIGLIP_MEAN_BITS);
-        float sd = ampk_bits_f32(clip ? clip_ms[3u + c] : AMPK_SIGLIP_STD_BITS);
-        for (uint64_t i = 0u; i < plane; i++) out[c * plane + i] = ((float)in[3u * i + c] / k255 - mean) / sd;
+        if (clip || c == 0u) {
+            float mean = ampk_bits_f32(clip ? clip_ms[c] : AMPK_SIGLIP_MEAN_BITS);
+            float sd = ampk_bits_f32(clip ? clip_ms[3u + c] : AMPK_SIGLIP_STD_BITS);
+            for (uint32_t k = 0u; k < 256u; k++) lut[k] = ((float)k / k255 - mean) / sd;
+        }
+        float *dst = out + c * plane;
+        const uint8_t *src = in + c;
+        for (size_t i = 0u; i < plane; i++) dst[i] = lut[src[3u * i]];
     }
     return AMPK_OK;
 }
@@ -170,26 +200,60 @@ typedef struct {
     uint32_t emb;
 } patch_ctx;
 
-/* PATCH_EMBED worker over patches [begin, end): gathers each patch into per-thread scratch and projects it. */
+/* Gather one CHW patch `p0` into contiguous `dst[0..3*ps*ps-1]`. */
+AMPK_VI_COLD
+static void patch_gather(const patch_ctx *c, uint32_t p0, float *dst) {
+    uint32_t side = c->s / c->ps;
+    size_t plane = (size_t)c->s * c->s;
+    size_t ps2 = (size_t)c->ps * c->ps;
+    uint32_t py = p0 / side, px = p0 % side;
+    for (uint32_t ch = 0u; ch < 3u; ch++) {
+        for (uint32_t ky = 0u; ky < c->ps; ky++) {
+            const float *src = c->img + ch * plane + (size_t)(py * c->ps + ky) * c->s + (size_t)px * c->ps;
+            AMPK_MEMCPY(dst + ch * ps2 + (size_t)ky * c->ps, src, (size_t)c->ps * sizeof(float));
+        }
+    }
+}
+
+/* PATCH_EMBED worker over patches [begin, end): gathers up to 4 patches into per-thread scratch
+ * and projects 4 channels x 4 patches via ampk_dot_f32_4x4 (0-ULP bit-exact). */
+AMPK_VI_COLD
 static int patch_worker(void *p, uint32_t tid, uint32_t begin, uint32_t end) {
     const patch_ctx *c = (const patch_ctx *)p;
     float *g = (float *)(void *)(c->m->r4_scratch + (uint64_t)tid * c->m->lay.per_thread_scratch);
-    uint32_t side = c->s / c->ps, kdim = 3u * c->ps * c->ps;
-    uint64_t plane = (uint64_t)c->s * c->s;
-    for (uint32_t p0 = begin; p0 < end; p0++) {
-        uint32_t py = p0 / side, px = p0 % side;
-        for (uint32_t ch = 0u; ch < 3u; ch++) {
-            for (uint32_t ky = 0u; ky < c->ps; ky++) {
-                const float *src = c->img + ch * plane + (uint64_t)(py * c->ps + ky) * c->s + (uint64_t)px * c->ps;
-                AMPK_MEMCPY(g + (uint64_t)ch * c->ps * c->ps + (uint64_t)ky * c->ps, src, (size_t)c->ps * sizeof(float));
-            }
+    uint32_t kdim = 3u * c->ps * c->ps;
+    uint32_t max_mt = (kdim > 0u && c->m->lay.per_thread_scratch >= 4ull * kdim * sizeof(float)) ? 4u : 1u;
+    for (uint32_t p0 = begin; p0 < end; p0 += max_mt) {
+        uint32_t mt = (end - p0 < max_mt) ? (end - p0) : max_mt;
+        const float *pptrs[4];
+        float *outs[4];
+        for (uint32_t pk = 0u; pk < mt; pk++) {
+            float *pt = g + (size_t)pk * kdim;
+            patch_gather(c, p0 + pk, pt);
+            pptrs[pk] = pt;
+            outs[pk] = (float *)(void *)ampk_view_buf_row(c->m, c->v_out, p0 + pk);
         }
-        float *out = (float *)(void *)ampk_view_buf_row(c->m, c->v_out, p0);
-        for (uint32_t o = 0u; o < c->emb; o++) {
-            float y = c->m->tier->dot_f32(c->w + (uint64_t)o * kdim, g, kdim);
-            if (c->bias) y = y + c->bias[o];
-            if (!ampk_is_finite(y)) return AMPK_ERR_NONFINITE;
-            out[o] = y;
+        for (uint32_t o = 0u; o < c->emb; ) {
+            uint32_t nr = (mt == 4u && o + 4u <= c->emb) ? 4u : 1u;
+            float y16[16];
+            if (nr == 4u) {
+                const float *wptrs[4];
+                for (uint32_t ri = 0u; ri < 4u; ri++) wptrs[ri] = c->w + (size_t)(o + ri) * kdim;
+                ampk_dot_f32_4x4(wptrs, pptrs, kdim, y16);
+            } else {
+                const float *wo = c->w + (size_t)o * kdim;
+                if (mt == 1u) y16[0] = c->m->tier->dot_f32(wo, pptrs[0], kdim);
+                else ampk_dot_f32_mt(wo, pptrs, mt, kdim, y16);
+            }
+            for (uint32_t ri = 0u; ri < nr; ri++) {
+                for (uint32_t pk = 0u; pk < mt; pk++) {
+                    float y = y16[ri * mt + pk];
+                    if (c->bias) y = y + c->bias[o + ri];
+                    if (!ampk_is_finite(y)) return AMPK_ERR_NONFINITE;
+                    outs[pk][o + ri] = y;
+                }
+            }
+            o += nr;
         }
     }
     return AMPK_OK;

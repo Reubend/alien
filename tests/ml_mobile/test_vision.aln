@@ -858,8 +858,8 @@
 
 ;; 16-digit hex XXH64 of bytes (vision_harness.c ampk_xxh64).
 (def- xxh-hex ((b str)) -> str
-  (let* ((d (bytes-xxh64 b 0 (len b) 0)) (lo (mod d 4294967296)))
-    (cat (hexn (/ (- d lo) 4294967296) 8 nil) (hexn lo 8 nil))))
+  (let* ((d (bytes-xxh64 b 0 (len b) 0)) (lo (mod d 4294967296)) (hi (mod (/ (- d lo) 4294967296) 4294967296)))
+    (cat (hexn hi 8 nil) (hexn lo 8 nil))))
 
 ;; 16-digit hex FNV-1a-style hash over u32 words (vision_harness.c fnv_bits): h = (h ^ w) * 1099511628211 mod 2^64,
 ;; computed on 32-bit halves (the prime is 2^40 + 435).

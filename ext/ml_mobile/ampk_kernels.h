@@ -235,6 +235,13 @@ void ampk_dot_q4_k_mt_a8_256_wasm_relaxed(const uint8_t *hdr, size_t h_stride, c
 void ampk_dot_q4_k_4r_a8_256_wasm_relaxed(const uint8_t *hdr, size_t h_stride, size_t h_row_stride,
                                           const uint8_t *qs, size_t q_stride, size_t q_row_stride, size_t n_rg,
                                           const uint8_t *const *a_ptrs, size_t m, size_t nb, float *out);
+float ampk_dot_q6_k_a8_256_wasm_relaxed(const uint8_t *w, const uint8_t *a, size_t nb);
+float ampk_dot_q6_k_l3_a8_256_wasm_relaxed(const uint8_t *wq, const uint8_t *wh, const uint8_t *a, size_t nb);
+void ampk_dot_q6_k_mt_a8_256_wasm_relaxed(const uint8_t *hdr, size_t h_stride, const uint8_t *qs, size_t q_stride,
+                                          const uint8_t *const *a_ptrs, size_t m, size_t nb, float *out);
+void ampk_dot_q6_k_4r_a8_256_wasm_relaxed(const uint8_t *hdr, size_t h_stride, size_t h_row_stride,
+                                          const uint8_t *qs, size_t q_stride, size_t q_row_stride, size_t n_rg,
+                                          const uint8_t *const *a_ptrs, size_t m, size_t nb, float *out);
 #endif
 #endif
 

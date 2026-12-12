@@ -41,7 +41,7 @@
       nil
       (let* ((d (bytes-xxh64 bs 0 (len bs) 0))
              (lo (mod d 4294967296))
-             (hi (/ (- d lo) 4294967296)))
+             (hi (mod (/ (- d lo) 4294967296) 4294967296)))
         (cat (hex8 hi 28 nil) (hex8 lo 28 nil))))))
 
 ;; Clear rt-last-error via a valid open/close, then verify rt-open rejects bad path with fresh -AMPK_ERR_ARG.
@@ -177,8 +177,9 @@
 (def- u32s-xxh64-hex ((ws (list i64))) -> str
   (let* ((bs (bytes-concat (map-u32-bytes ws nil)))
          (d (bytes-xxh64 bs 0 (len bs) 0))
-         (lo (mod d 4294967296)))
-    (cat (hex8 (/ (- d lo) 4294967296) 28 nil) (hex8 lo 28 nil))))
+         (lo (mod d 4294967296))
+         (hi (mod (/ (- d lo) 4294967296) 4294967296)))
+    (cat (hex8 hi 28 nil) (hex8 lo 28 nil))))
 
 ;; Little-endian 4-byte strings of a u32 list.
 (def- map-u32-bytes ((ws (list i64)) (acc (list str))) -> (list str)

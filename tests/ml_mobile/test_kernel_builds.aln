@@ -90,7 +90,7 @@
 ;; The flags Sections 5.1 and 7.1 require of the Makefile, as (condition name required words).
 (def- required-flags () -> (list (list any))
   (list (list "" "MLM_CFLAGS" (list "-std=c11" "-ffp-contract=off" "-fno-fast-math" "-fno-lto" "-Wall" "-Wextra" "-Werror"))
-        (list "" "MLM_COLD_FLAGS" (list "-Os"))
+        (list "" "MLM_COLD_FLAGS" (list "-Oz"))
         (list "aarch64" "MLM_ISA" (list "-march=armv8-a" "-mno-outline-atomics"))
         (list "aarch64" "MLM_ISA_DOTPROD" (list "-march=armv8.2-a+dotprod" "-mno-outline-atomics"))
         (list "aarch64" "MLM_ISA_I8MM" (list "-march=armv8.2-a+dotprod+i8mm" "-mno-outline-atomics"))
@@ -1932,7 +1932,7 @@
          (built (append (append (mk-unit-paths (mk-flags "" "MLM_UNITS")) (mk-unit-paths (mk-flags "" "MLM_COLD_UNITS")))
                         (list "ext/ml_mobile/ampk_tier_dotprod.c" "ext/ml_mobile/ampk_tier_i8mm.c" "ext/ml_mobile/ampk_fenv.c")))
          (fails (fx+ (missing-units (ext-c-files) audited built) (check-cold-units))))
-    (if (fx= fails 0) (print "[PASS] unit lists: every ext/ml_mobile/*.c is audited and built by the Makefile, the validation units cold at -Os") nil)
+    (if (fx= fails 0) (print "[PASS] unit lists: every ext/ml_mobile/*.c is audited and built by the Makefile, the cold units at -Oz") nil)
     fails))
 
 ;; True when two word lists share any element.
@@ -1945,14 +1945,14 @@
   (let ((cold (mk-flags "" "MLM_COLD_UNITS"))
         (hot (mk-flags "" "MLM_UNITS"))
         (mk (read-file "Makefile"))
-        (want (list "ampk_validate" "ampk_plan" "ampk_plan_ops" "ampk_run" "ampk_sample" "ampk_tok" "ampk_pool" "ampk_open" "ampk_ffi" "ampk_wasm" "ampk_wasi" "ampk_metal_meta" "ampk_whisper"))
-        (rule "$(CC) $(MLM_CFLAGS) $(MLM_COLD_FLAGS) $(MLM_ISA) -DAMPK_SPEECH_STRONG=1 -DAMPK_VISION_STRONG=1 -I$(MLM_DIR) -c $(MLM_DIR)/$$u.c")
+        (want (list "ampk_tier_scalar" "ampk_tiers" "ampk_cpu" "ampk_validate" "ampk_plan" "ampk_plan_ops" "ampk_run" "ampk_sample" "ampk_tok" "ampk_pool" "ampk_open" "ampk_ffi" "ampk_wasm" "ampk_wasi" "ampk_metal_meta" "ampk_whisper"))
+        (rule "COLD_F=\"$(MLM_COLD_FLAGS)\"; echo 'int x;' | $(CC) -x c $$COLD_F -c - -o /dev/null 2>/dev/null || COLD_F=-Os; for u in $(MLM_COLD_UNITS); do $(CC) $(MLM_CFLAGS) $$COLD_F $(MLM_ISA) -DAMPK_SPEECH_STRONG=1 -DAMPK_VISION_STRONG=1 -I$(MLM_DIR) -c $(MLM_DIR)/$$u.c")
         (dp-rule "$(CC) $(MLM_CFLAGS) $(MLM_ISA_DOTPROD) -I$(MLM_DIR) -c $(MLM_DIR)/ampk_tier_dotprod.c")
         (i8-rule "$(CC) $(MLM_CFLAGS) $(MLM_ISA_I8MM) -I$(MLM_DIR) -c $(MLM_DIR)/ampk_tier_i8mm.c"))
     (cond
       ((not (equal cold want))
        (print-err (cat "[FAIL] unit lists: MLM_COLD_UNITS is '" (cat (string-join cold " ") (cat "', want '" (cat (string-join want " ") "'"))))) 1)
-      ((not (s/contains mk (cat "for u in $(MLM_COLD_UNITS); do " rule))) (print-err "[FAIL] unit lists: the Makefile's cold rule is not the audited one") 1)
+      ((not (s/contains mk rule)) (print-err "[FAIL] unit lists: the Makefile's cold rule is not the audited one") 1)
       ((not (s/contains mk dp-rule)) (print-err "[FAIL] unit lists: Makefile lacks audited DotProd rule") 1)
       ((not (s/contains mk i8-rule)) (print-err "[FAIL] unit lists: Makefile lacks audited I8MM rule") 1)
       ((lists-overlap-p hot cold) (print-err "[FAIL] unit lists: MLM_UNITS and MLM_COLD_UNITS overlap") 1)
