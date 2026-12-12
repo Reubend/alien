@@ -522,7 +522,9 @@
   (if (or (fx> depth 64) (not (pairp pf)) (not (xan-proper-list-p pf))
           (not (numberp t1)) (not (numberp t2))
           (not (has terms t1)) (not (has terms t2))
-          (not (equal (xan-term-kind t1 terms) (xan-term-kind t2 terms))))
+          (let ((k1 (xan-term-kind t1 terms))
+                (k2 (xan-term-kind t2 terms)))
+            (not (or (equal k1 k2) (and (xan-int-k-p k1) (xan-int-k-p k2))))))
     nil
     (let ((tag (car pf)))
       (cond

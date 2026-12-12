@@ -175,7 +175,8 @@
                      (let ((inner (cadr (cadr cfld))))
                        (if (fx= (xan-proper-list-len cfld) 2)
                          inner
-                         (cons inner (cons 'nt-b (xan-t12-subst-pred-list (cddr cfld) (car cfld) 'nt-b nil)))))
+                         (let ((rr (xan-t12-refine-facts (vec (car cfld) (cddr cfld)) 'nt-b (cat "newtype " (str hdr)) nil)))
+                           (cons inner (cons 'nt-b (if (car rr) (cdr rr) (xan-t12-subst-pred-list (cddr cfld) (car cfld) 'nt-b nil)))))))
                      (nth 2 f)))
              (fld
                (cond
@@ -236,17 +237,16 @@
      (let ((s (string-downcase (str rb))))
        (cond
          ((or (has tp-set s) (equal s "any") (equal s "val")) (cons t t))
-         ((or (equal s "i64") (equal s "fixnum") (equal s "int") (equal s "integer")) (cons t (list 'numberp vsym)))
+         ((or (equal s "i64") (equal s "fixnum")) (cons t (list 'fixnump vsym)))
+         ((or (equal s "int") (equal s "integer")) (cons t (list 'numberp vsym)))
          ((or (equal s "f64") (equal s "float")) (cons t (list 'f64p vsym)))
          ((or (equal s "num") (equal s "number")) (cons t (list 'or (list 'numberp vsym) (list 'f64p vsym))))
          ((or (equal s "str") (equal s "string")) (cons t (list 'stringp vsym)))
          ((or (equal s "sym") (equal s "symbol")) (cons t (list 'symbolp vsym)))
-         ((or (equal s "bool") (equal s "boolean")) (cons t (list 'or (list 'null vsym) (list 'and (list 'symbolp vsym) (list 'eq vsym t)))))
-         ((or (equal s "null") (equal s "nil")) (cons t (list 'null vsym)))
+         ((or (equal s "bool") (equal s "boolean") (equal s "null") (equal s "nil") (equal s "pvec")) (cons t t))
          ((equal s "pair") (cons t (list 'pairp vsym)))
          ((equal s "list") (cons t (list 'or (list 'null vsym) (list 'pairp vsym))))
          ((or (equal s "vec") (equal s "vector")) (cons t (list 'vecp vsym)))
-         ((equal s "pvec") (cons t (list 'pvecp vsym)))
          ((equal s "map") (cons t (list 'mapp vsym)))
          ((or (equal s "fn") (equal s "function")) (cons t (list 'functionp vsym)))
          ((equal s "pid") (cons t (list 'pidp vsym)))
@@ -260,37 +260,25 @@
          ((has amap s) (xan-t21a-pred-expr (xan-t21a-unrefine (get amap s)) vsym tp-set sdmap amap (fx- depth 1)))
          (t (cons nil (cat "Unmodelled newtype predicate for base type " (str rb)))))))
     ((and (pairp rb) (xan-proper-list-p rb) (symbolp (car rb)) (not (null (car rb))))
-     (let ((h (string-downcase (str (car rb)))))
+     (let ((h (string-downcase (str (car rb))))
+           (n (xan-proper-list-len rb)))
        (cond
-         ((and (equal h "?") (fx= (xan-proper-list-len rb) 2))
-          (xan-let-ok ((ip (xan-t21a-pred-expr (cadr rb) vsym tp-set sdmap amap (fx- depth 1))))
-            (cons t (list 'or (list 'null vsym) ip))))
-         ((and (equal h "or") (fx>= (xan-proper-list-len rb) 2))
-          (xan-let-ok ((ps (xan-t21a-pred-or (cdr rb) vsym tp-set sdmap amap (fx- depth 1) nil)))
-            (cons t (cons 'or ps))))
-         ((or (equal h "vec") (equal h "vector") (equal h "tuple")) (cons t (list 'vecp vsym)))
-         ((equal h "pvec") (cons t (list 'pvecp vsym)))
+         ;; Mirror `xa-nt-rep-test` / `xa-mty-nt-test-all-p`: nullable, union, record, tuple, pvec, and
+         ;; length-indexed vectors carry no primitive guard and compile `<n>-p` to constant `t`.
+         ((or (equal h "?") (equal h "or") (equal h "record") (equal h "tuple") (equal h "pvec")) (cons t t))
+         ((or (equal h "vec") (equal h "vector"))
+          (if (fx= n 3) (cons t t) (cons t (list 'vecp vsym))))
          ((equal h "list") (cons t (list 'or (list 'null vsym) (list 'pairp vsym))))
          ((equal h "pair") (cons t (list 'pairp vsym)))
-         ((or (equal h "map") (equal h "record")) (cons t (list 'mapp vsym)))
+         ((equal h "map") (cons t (list 'mapp vsym)))
          ((or (equal h "fn") (equal h "function")) (cons t (list 'functionp vsym)))
          ((equal h "pid") (cons t (list 'pidp vsym)))
-         ((equal h "i64-vec") (cons t (list 'i64-vecp vsym)))
-         ((equal h "i32-vec") (cons t (list 'i32-vecp vsym)))
-         ((equal h "u8-vec") (cons t (list 'u8-vecp vsym)))
-         ((equal h "f32-vec") (cons t (list 'f32-vecp vsym)))
-         ((equal h "f64-vec") (cons t (list 'f64-vecp vsym)))
+         ((or (equal h "i64-vec") (equal h "i32-vec") (equal h "u8-vec") (equal h "f32-vec") (equal h "f64-vec"))
+          (if (fx= n 2) (cons t t) (cons t (list (sym (cat h "p")) vsym))))
          ((has sdmap h) (cons t (list (sym (cat (str (get sdmap h)) "-p")) vsym)))
          ((has amap h) (xan-t21a-pred-expr (xan-t21a-unrefine (get amap h)) vsym tp-set sdmap amap (fx- depth 1)))
          (t (cons nil (cat "Unmodelled newtype predicate for base type " (str rb)))))))
     (t (cons nil (cat "Unmodelled newtype predicate for base type " (str rb))))))
-
-;; Maps `xan-t21a-pred-expr` across arms of an `(or ...)` base type, failing closed on any unmodelled arm.
-(def- xan-t21a-pred-or (arms vsym tp-set sdmap amap (depth i64) acc) -> xan-ResPair
-  (if (null arms)
-    (cons t (reverse acc))
-    (xan-let-ok ((p (xan-t21a-pred-expr (car arms) vsym tp-set sdmap amap depth)))
-      (xan-t21a-pred-or (cdr arms) vsym tp-set sdmap amap depth (cons p acc)))))
 
 ;;; ---- Nominal struct/ADT predicate evaluation for alien-verify
 
@@ -423,30 +411,33 @@
          (new-s (xan-t21a-fresh-sym "nt-new" 0 (put avoid0 (str self-s) t)))
          (val-s (xan-t21a-fresh-sym "nt-v" 0 avoid0))
          (tp-set (xan-t21a-sym-set tparams (map)))
-         (mk-reqs (if is-ref (xan-t21a-req-clauses (xan-t12-subst-pred-list ref-ps ref-b fld nil) nil) nil))
-         (wi-reqs (if is-ref (xan-t21a-req-clauses (xan-t12-subst-pred-list ref-ps ref-b new-s nil) nil) nil))
-         (mk-body (if (and (symbolp rb) (or (equal (string-downcase (str rb)) "bool") (equal (string-downcase (str rb)) "boolean")))
-                    (list 'if fld t nil) fld))
-         (acc-body (if (and (symbolp rb) (or (equal (string-downcase (str rb)) "bool") (equal (string-downcase (str rb)) "boolean")))
-                     (list 'if self-s t nil) self-s))
-         (with-body (if (and (symbolp rb) (or (equal (string-downcase (str rb)) "bool") (equal (string-downcase (str rb)) "boolean")))
-                      (list 'if new-s t nil) new-s))
+         ;; Newtype helpers erase to identity at runtime (`__xa_ntwrap`/`__xa_ntunwrap`); never canonicalize `bool`.
+         ;; For `bool` / `(? bool)` bases, wrap the identity body in `__xan_nt_bool_id` so the helper itself
+         ;; passes without laundering `(utd . bool)` into validated `'bool` at call sites.
+         (is-bool-b (xan-t21a-bool-base-p rb))
+         (mk-body (if is-bool-b (list '__xan_nt_bool_id fld) fld))
+         (acc-body (if is-bool-b (list '__xan_nt_bool_id self-s) self-s))
+         (with-body (if is-bool-b (list '__xan_nt_bool_id new-s) new-s))
          (type-form (list 'type hdr base))
-         (mk-form (cons 'def (cons (xan-t21a-def-hdr (sym (cat "make-" nlow)) used-tps)
-                               (cons (list (list fld base-unr)) (cons '-> (cons nt-ty (xan-append-fast mk-reqs (list mk-body))))))))
-         (acc-form (list 'def (xan-t21a-def-hdr (sym (cat nlow "-" flow)) used-tps)
-                     (list (list self-s nt-ty)) '-> base-unr acc-body))
-         (with-form (cons 'def (cons (xan-t21a-def-hdr (sym (cat nlow "-with-" flow)) used-tps)
-                                 (cons (list (list self-s nt-ty) (list new-s base-unr))
-                                   (cons '-> (cons nt-ty (xan-append-fast wi-reqs (list with-body))))))))
          (is-aff (xan-t21a-direct-affine-p rb))
          (p-tvar (xan-t21a-fresh-sym "nt-t" 0 (put avoid0 (str val-s) t))))
-    (if is-aff
-      (cons t (list type-form mk-form acc-form with-form))
-      (xan-let-ok ((pexpr (xan-t21a-pred-expr rb val-s tp-set sdmap amap 32)))
-        (let ((pred-form (list 'def (list (sym (cat nlow "-p")) p-tvar)
-                           (list (list val-s p-tvar)) '-> 'bool pexpr)))
-          (cons t (list type-form mk-form acc-form with-form pred-form)))))))
+    (xan-let-ok ((mk-ps (if is-ref (xan-t12-refine-facts (vec ref-b ref-ps) fld (cat "newtype " nlow) nil) (cons t nil)))
+                 (wi-ps (if is-ref (xan-t12-refine-facts (vec ref-b ref-ps) new-s (cat "newtype " nlow) nil) (cons t nil))))
+      (let* ((mk-reqs (if is-ref (xan-t21a-req-clauses mk-ps nil) nil))
+             (wi-reqs (if is-ref (xan-t21a-req-clauses wi-ps nil) nil))
+             (mk-form (cons 'def (cons (xan-t21a-def-hdr (sym (cat "make-" nlow)) used-tps)
+                                   (cons (list (list fld base-unr)) (cons '-> (cons nt-ty (xan-append-fast mk-reqs (list mk-body))))))))
+             (acc-form (list 'def (xan-t21a-def-hdr (sym (cat nlow "-" flow)) used-tps)
+                         (list (list self-s nt-ty)) '-> base-unr acc-body))
+             (with-form (cons 'def (cons (xan-t21a-def-hdr (sym (cat nlow "-with-" flow)) used-tps)
+                                     (cons (list (list self-s nt-ty) (list new-s base-unr))
+                                       (cons '-> (cons nt-ty (xan-append-fast wi-reqs (list with-body)))))))))
+        (if is-aff
+          (cons t (list type-form mk-form acc-form with-form))
+          (xan-let-ok ((pexpr (xan-t21a-pred-expr rb val-s tp-set sdmap amap 32)))
+            (let ((pred-form (list 'def (list (sym (cat nlow "-p")) p-tvar)
+                               (list (list val-s p-tvar)) '-> 'bool pexpr)))
+              (cons t (list type-form mk-form acc-form with-form pred-form)))))))))
 
 ;;; ---- Erasing `&N` and `!N` annotations for declared newtypes
 
@@ -572,12 +563,33 @@
                  (rbmap (xan-t21a-check-cycles (at col 1) (at col 0) (map))))
       (xan-t21a-rewrite-scope forms aliases (at col 0) rbmap (car tenv) (cdr tenv) nil))))
 
+;; True when a resolved newtype base is `bool` or `(? bool)`, whose erased helpers perform no runtime validation.
+(def- xan-t21a-bool-base-p (rb) -> bool
+  (cond
+    ((and (symbolp rb) (not (null rb)))
+     (let ((s (string-downcase (str rb)))) (or (equal s "bool") (equal s "boolean"))))
+    ((and (pairp rb) (xan-proper-list-p rb) (fx= (xan-proper-list-len rb) 2)
+          (symbolp (car rb)) (equal (string-downcase (str (car rb))) "?")
+          (symbolp (cadr rb)) (not (null (cadr rb))))
+     (let ((s (string-downcase (str (cadr rb))))) (or (equal s "bool") (equal s "boolean"))))
+    (t nil)))
+
+;; True if any form in `stk` mentions the internal `__xan_nt_bool_id` marker (forbidden in user source).
+(def- xan-t21a-uses-bool-id-p (stk) -> bool
+  (cond
+    ((null stk) nil)
+    ((eq (car stk) '__xan_nt_bool_id) t)
+    ((pairp (car stk)) (xan-t21a-uses-bool-id-p (cons (car (car stk)) (cons (cdr (car stk)) (cdr stk)))))
+    (t (xan-t21a-uses-bool-id-p (cdr stk)))))
+
 ;; Top-level Wave-T21 Pillar A desugar pass for alien-verify: fast-paths when no newtype or carrier is present.
 (def xan-t21a-desugar (forms) -> xan-ResPair
-  (let ((aliases (xan-t21a-macro-aliases forms (map))))
-    (if (not (xan-t21a-present-p forms aliases))
-      (cons t forms)
-      (xan-t21a-desugar-scope forms aliases))))
+  (if (xan-t21a-uses-bool-id-p forms)
+    (cons nil "Reserved internal form __xan_nt_bool_id is not allowed in user code")
+    (let ((aliases (xan-t21a-macro-aliases forms (map))))
+      (if (not (xan-t21a-present-p forms aliases))
+        (cons t forms)
+        (xan-t21a-desugar-scope forms aliases)))))
 
 ;;; ---- Nominal trait receivers
 

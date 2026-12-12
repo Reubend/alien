@@ -579,14 +579,17 @@
     (and (pairp m) (equal (car m) "g") (equal (nth 1 m) base))))
 
 ;; Tests whether a union member could be the struct/ADT named `base`: an exact match (a newtype over `base`
-;; included, read through its erased base), an unknown runtime kind, or (for a BOXED struct only) an anonymous
-;; vector-shaped member. A boxed struct is a tagged vector, so a `(vec ...)` / `(tuple ...)` or `"__unk__"` member can
-;; carry the same length and tag slot and must survive the true-branch partition.
-(def xa-gtyp-sp-member-may-p (base m boxed st0)
-  (let ((k (xa-gtyp-member-kind-st m st0)))
-    (or (xa-gtyp-sp-member-must-p base (xa-mty-nt-rt-member m st0))
+;; included, read through its erased base), an unknown runtime kind, or (for a BOXED struct only) a vector/tuple
+;; member whose slot-0 header kind can actually hold `base`'s tag (`xa-mty-vec-sym-p`).
+(def xa-gtyp-sp-member-may-p (base m boxed subst st0)
+  (let ((k (xa-gtyp-member-kind-st m st0))
+        (rm (xa-mty-nt-rt-member m st0)))
+    (or (xa-gtyp-sp-member-must-p base rm)
       (null k)
-      (and (not (null boxed)) (or (equal k "vec") (equal k "tuple"))))))
+      (and (not (null boxed))
+           (or (equal k "vec") (equal k "tuple"))
+           (let ((cx (list subst st0)))
+             (xa-mty-vec-sym-p rm (xa-mty-hdr-kind base cx) cx))))))
 
 ;; Reports whether the struct/ADT named `base` is BOXED (a tagged vector) rather than an unboxed raw
 ;; all-`i64` / all-`f64` struct; unknown names stay boxed, the conservative answer.
@@ -602,13 +605,13 @@
 ;; True-branch partition of a union under a `<Struct>-p` / `<Data>-p` predicate. On an unboxed raw struct, which no
 ;; plain vector can spoof, an opaque `"__unk__"` member becomes the struct itself: the test proves its value is one,
 ;; but not that it is a value of a newtype member over the struct, so it must not merge into one.
-(def xa-gtyp-or-filter-sp-may (base ms boxed st0 acc)
+(def xa-gtyp-or-filter-sp-may (base ms boxed subst st0 acc)
   (if (null ms)
     (reverse acc)
-    (xa-gtyp-or-filter-sp-may base (cdr ms) boxed st0
+    (xa-gtyp-or-filter-sp-may base (cdr ms) boxed subst st0
       (cond
         ((and (null boxed) (equal (car ms) "__unk__")) (cons (cat "struct:" base) acc))
-        ((xa-gtyp-sp-member-may-p base (car ms) boxed st0) (cons (car ms) acc))
+        ((xa-gtyp-sp-member-may-p base (car ms) boxed subst st0) (cons (car ms) acc))
         (t acc)))))
 
 ;; False-branch partition of a union under a `<Struct>-p` / `<Data>-p` predicate.
@@ -620,9 +623,9 @@
 
 ;; Narrows a closed-union local through a compiler-generated struct/ADT predicate; `boxed` says whether
 ;; the struct is a tagged vector, which decides if anonymous vector-shaped members survive the true branch.
-(def xa-gtyp-narrow-or-sp (base ms isopt truth boxed st0)
+(def xa-gtyp-narrow-or-sp (base ms isopt truth boxed subst st0)
   (if truth
-    (let ((sel (xa-gtyp-or-filter-sp-may base ms boxed st0 nil)))
+    (let ((sel (xa-gtyp-or-filter-sp-may base ms boxed subst st0 nil)))
       (if (null sel) nil (cons t (xa-gtyp-mk-or sel))))
     (let ((sel (xa-gtyp-or-filter-sp-keep base ms nil)))
       (cond
@@ -640,14 +643,14 @@
          (inner0 (if isopt (nth 1 cur) cur))
          (inner (if (xa-gtyp-ea-p inner0) nil inner0)))
     (cond
-      ((xa-gtyp-or-p inner) (xa-gtyp-narrow-or-sp base (nth 1 inner) isopt truth boxed st0))
+      ((xa-gtyp-or-p inner) (xa-gtyp-narrow-or-sp base (nth 1 inner) isopt truth boxed subst st0))
       ((xa-gtyp-ja-p inner)
        (if (or (xa-gtyp-nom-claim-p (cat "struct:" base) subst) (xa-gtyp-nom-negclaim-p (cat "struct:" base) subst))
          nil
          (xa-gtyp-narrow-struct-type base nil truth strict boxed subst st0)))
       ((and (pairp inner) (equal (car inner) "u"))
        (let ((ms (xa-gtyp-u-members (list inner) nil)))
-         (if (xa-gtyp-u-unk-member-p ms) nil (xa-gtyp-narrow-or-sp base ms isopt truth boxed st0))))
+         (if (xa-gtyp-u-unk-member-p ms) nil (xa-gtyp-narrow-or-sp base ms isopt truth boxed subst st0))))
       (truth
        (cond
          ((xa-gtyp-sp-member-must-p base inner) (cons t inner))
@@ -1076,9 +1079,9 @@
                                (xa-gtyp-narrow-env-loop rem (xa-gtyp-env-put vnm (cdr sres) env) state dyn))))))))
                   ((and truth (vec-ref state 14))
                    (let ((pr (xa-gtyp-tag-eq-pair c env state)))
-                     (if (null pr)
-                       (xa-gtyp-narrow-env-loop rem env state dyn)
-                       (xa-gtyp-narrow-env-loop rem (xa-gtyp-refine-adt-var (car pr) (cdr pr) env state dyn) state dyn))))
+                     (if (not (null pr))
+                       (xa-gtyp-narrow-env-loop rem (xa-gtyp-refine-adt-var (car pr) (cdr pr) env state dyn) state dyn)
+                       (xa-gtyp-narrow-env-loop rem (xa-gtyp-narrow-struct-tag-env c mset env state dyn) state dyn))))
                   (t (xa-gtyp-narrow-env-loop rem env state dyn))))))))))))
 
 ;; Entry point refining `env` along the truthy branch of `condexpr`.
@@ -1845,25 +1848,7 @@
                 (_b (xa-gtyp-chk-vecn-idx hn (if (xa-gtyp-vn-inferred-p t0) nil idx) (nth 3 t0) state)))
            (cons (xa-gtyp-resolve-eval (nth 2 t0) (car dyn1) nil) dyn1))))
       ((and (pairp t0) (equal (car t0) "g") (equal (nth 1 t0) "tuple"))
-       (let* ((dyn1 (xa-gtyp-chk-arg-pairs hn (list (nth 1 arg_vals)) (list "i64") state dyn))
-              (ts (nth 2 t0))
-              (n (xa-list-len ts)))
-         (if (and (numberp idx) (not (f64p idx)))
-           (let ((ridx (if (< idx 0) (+ n idx) idx)))
-             (if (or (< ridx 0) (>= ridx n))
-               (error
-                 (cat "Type error in "
-                   (cat (vec-ref state 0)
-                     (cat ": tuple index "
-                       (cat (str idx)
-                         (cat " out of bounds for " (cat (str n) "-tuple")))))))
-               (cons (xa-gtyp-resolve-eval (nth ridx ts) (car dyn1) nil) dyn1)))
-           (let ((jr (xa-gtyp-join-list ts dyn1 (vec-ref state 10))))
-             (if (and (equal (car jr) "__het__")
-                      (or (vec-ref state 10) (xa-gtyp-type-has-eff-p ts)
-                          (xa-gtyp-any-neg-p ts (car (cdr jr))) (xa-gtyp-any-typed-pid-p ts (car (cdr jr)))))
-               (cons (xa-gtyp-mk-or (xa-gtyp-resolve-list ts (car (cdr jr)) nil)) (cdr jr))
-               (cons (if (equal (car jr) "__het__") (xa-gtyp-mk-ja (xa-gtyp-resolve-list ts (car (cdr jr)) nil)) (car jr)) (cdr jr)))))))
+       (xa-gtyp-eval-vecref-tuple hn idx (nth 2 t0) arg_vals state dyn))
       ((and (pairp t0)
          (equal (car t0) "g")
          (equal (xa-list-len (nth 2 t0)) 1)
@@ -1956,10 +1941,12 @@
              (cat ": argument to vec-ref expected vec, got "
                (xa-gtyp-fmt-eval t0 (car dyn) nil))))))
       ((and (numberp idx) (>= idx 1))
-       (xa-gtyp-eval-vecref-slot hn arg0 idx t0 arg_vals env st0 state dyn))
+       (xa-gtyp-eval-vecref-slot hn arg0 idx t0 args_orig arg_vals env st0 state dyn))
       (t
        (let ((dyn1 (xa-gtyp-chk-arg-pairs hn (list (nth 1 arg_vals)) (list "i64") state dyn)))
-         (xa-gtyp-vecref-nom-dyn hn t0 idx state dyn1))))))
+         (if (xa-gtyp-or-p t0)
+           (xa-gtyp-eval-vecref-or hn (nth 1 t0) t0 idx args_orig arg_vals env state dyn1)
+           (xa-gtyp-vecref-nom-dyn hn t0 idx state dyn1)))))))
 
 ;; Preserves a nominal struct only for a literal, in-bounds data slot and a value compatible with its field.
 ;; `vec any` carries no nominal type or field information, including for ADTs whose variant is unknown, and is also
@@ -2195,27 +2182,7 @@
                    (car dyn2) nil)
              dyn2))))
       ((and (pairp t0) (equal (car t0) "g") (equal (nth 1 t0) "tuple"))
-       (let* ((dyn1 (xa-gtyp-chk-arg-pairs hn (list t1) (list "i64") state dyn))
-              (ts (nth 2 t0))
-              (n (xa-list-len ts)))
-         (if (and (numberp idx) (not (f64p idx)))
-           (let ((ridx (if (< idx 0) (+ n idx) idx)))
-             (if (or (< ridx 0) (>= ridx n))
-               (error
-                 (cat "Type error in "
-                   (cat (vec-ref state 0)
-                     (cat ": tuple index "
-                       (cat (str idx)
-                         (cat " out of bounds for " (cat (str n) "-tuple")))))))
-               (let ((dyn2 (xa-gtyp-chk-arg-pairs hn (list tval) (list (xa-gtyp-bot-exp tval (nth ridx ts) (car dyn1))) state dyn1)))
-                 (cons (xa-gtyp-resolve-eval (list "g" "tuple" (xa-gtyp-bot-keep-slots ts tval ridx 0 (car dyn2) nil)) (car dyn2) nil)
-                   dyn2))))
-           (let ((fr (xa-gtyp-fits-all-slots ts tval dyn1)))
-             (if (car fr)
-               (cons (xa-gtyp-resolve-eval (list "g" "tuple" (xa-gtyp-bot-keep-slots ts tval nil 0 (car (cdr fr)) nil))
-                       (car (cdr fr)) nil)
-                 (cdr fr))
-               (xa-gtyp-vecset-tuple-dyn t0 ts tval state dyn1))))))
+       (xa-gtyp-eval-vecset-tuple hn t0 idx t1 tval state dyn))
       ((and (pairp t0)
          (equal (car t0) "g")
          (equal (xa-list-len (nth 2 t0)) 1)
@@ -2290,6 +2257,8 @@
                (cat hn
                  (cat (if (equal hn "put") " expected vec/map/packed-vec, got " " expected vec, got ")
                    (xa-gtyp-fmt-eval t0 (car dyn) nil))))))))
+      ((xa-gtyp-or-p t0)
+       (xa-gtyp-eval-vecset-or hn (nth 1 t0) args_orig arg_vals state dyn))
       ((xa-gtyp-packed-vec-str-p t0)
        (if (equal hn "put")
          (let* ((el (if (or (equal t0 "f64-vec") (equal t0 "f32-vec")) "f64" "i64"))

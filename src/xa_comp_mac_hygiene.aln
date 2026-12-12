@@ -1882,7 +1882,8 @@
     ((pairp (car stk)) (xa-mtp-pat-has-hole (cons (car (car stk)) (cons (cdr (car stk)) (cdr stk)))))
     (t (xa-mtp-pat-has-hole (cdr stk)))))
 
-;; variables an opaque (hole-carrying) pattern may bind: every symbol except list heads, quoted data, _ and t
+;; Variables an opaque (hole-carrying) pattern may bind: every binder symbol (including record pun `(:k)` and
+;; `(: pat T)` / `(:k :opt pat [dflt])`) except list heads, quoted data, `_`, `t`, and `nil`.
 (def xa-mtp-pat-syms (stk sc)
   (cond
     ((null stk) sc)
@@ -1892,11 +1893,29 @@
          (xa-mtp-pat-syms (cdr stk) sc)
          (xa-mtp-pat-syms (cdr stk) (xa-avl-put s t sc)))))
     ((pairp (car stk))
-     (let ((p (car stk)))
-       (if (and (symbolp (car p)) (or (equal (string-downcase (str (car p))) "quote")
-                                      (equal (string-downcase (str (car p))) "__xa_vec_lit")))
-         (xa-mtp-pat-syms (cdr stk) sc)
-         (xa-mtp-pat-syms (cons (if (symbolp (car p)) (cdr p) (car p)) (cons (if (symbolp (car p)) nil (cdr p)) (cdr stk))) sc))))
+     (let ((p (car stk))
+           (rem (cdr stk)))
+       (if (and (symbolp (car p)) (not (null (car p))))
+         (let ((hs (string-downcase (str (car p)))))
+           (cond
+             ((or (equal hs "quote") (equal hs "__xa_vec_lit"))
+              (xa-mtp-pat-syms rem sc))
+             ((and (equal hs ":") (pairp (cdr p)))
+              (xa-mtp-pat-syms (cons (car (cdr p)) rem) sc))
+             ((and (> (len hs) 1) (equal (at hs 0) 58))
+              (cond
+                ((null (cdr p))
+                 (let ((pun (sub hs 1 (len hs))))
+                   (if (or (equal pun "_") (equal pun "t") (equal pun "nil"))
+                     (xa-mtp-pat-syms rem sc)
+                     (xa-mtp-pat-syms rem (xa-avl-put pun t sc)))))
+                ((and (pairp (cdr p)) (symbolp (car (cdr p)))
+                      (equal (string-downcase (str (car (cdr p)))) ":opt")
+                      (pairp (cdr (cdr p))))
+                 (xa-mtp-pat-syms (cons (car (cdr (cdr p))) rem) sc))
+                (t (xa-mtp-pat-syms (cons (cdr p) rem) sc))))
+             (t (xa-mtp-pat-syms (cons (cdr p) rem) sc))))
+         (xa-mtp-pat-syms (cons (car p) (cons (cdr p) rem)) sc))))
     (t (xa-mtp-pat-syms (cdr stk) sc))))
 
 ;; Rewrites `match`/`recv-match` clauses in a macro template with pattern-bound variables shadowing module bindings.

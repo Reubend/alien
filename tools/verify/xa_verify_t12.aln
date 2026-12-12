@@ -793,13 +793,32 @@
         ((pairp e) (xan-t12-pred-mentions-loop (cons (car e) (cons (cdr e) rem)) s))
         (t (xan-t12-pred-mentions-loop rem s))))))
 
-;; Rewrite a refinement predicate's binder to the concrete subject, leaving quoted data untouched.
+;; Rewrite a refinement predicate's binder to the concrete subject, leaving quoted data and shadowed `let`/`let*` scopes untouched.
 (def xan-t12-subst-pred (p binder subj)
   (cond
     ((eq p binder) subj)
     ((and (pairp p) (xan-proper-list-p p) (eq (car p) 'quote)) p)
+    ((and (pairp p) (xan-proper-list-p p) (or (eq (car p) 'let) (eq (car p) 'let*))
+          (fx>= (xan-proper-list-len p) 3) (xan-proper-list-p (cadr p)))
+     (let* ((is-star (eq (car p) 'let*))
+            (br (xan-t12-subst-let-binds (cadr p) binder subj is-star nil nil)))
+       (cons (car p) (cons (car br) (if (cdr br) (cddr p) (xan-t12-subst-pred-list (cddr p) binder subj nil))))))
     ((pairp p) (cons (xan-t12-subst-pred (car p) binder subj) (xan-t12-subst-pred (cdr p) binder subj)))
     (t p)))
+
+;; Substitute `binder -> subj` across `let` / `let*` initializers while preserving binder names and stopping on `let*` shadowing.
+(def- xan-t12-subst-let-binds (bs binder subj is-star shad acc)
+  (if (null bs)
+    (cons (reverse acc) shad)
+    (let* ((b (car bs))
+           (nb (if (and (pairp b) (pairp (cdr b)) (not (and is-star shad)))
+                 (cons (car b) (cons (xan-t12-subst-pred (nth 1 b) binder subj) (cddr b)))
+                 b))
+           (bn (cond
+                 ((and (pairp b) (symbolp (car b))) (car b))
+                 ((and (pairp b) (pairp (car b)) (symbolp (car (car b)))) (car (car b)))
+                 (t nil))))
+      (xan-t12-subst-let-binds (cdr bs) binder subj is-star (or shad (eq bn binder)) (cons nb acc)))))
 
 ;; Instantiate every predicate of a refinement on a concrete subject. Substitution is capture-AVOIDING by
 ;; refusing to capture: when the subject name already occurs in the predicate the contract would silently change

@@ -1179,7 +1179,8 @@
        (t 'no)))
     ((eq op 'pidp) (if (xan-pid-kind-p k) 'yes 'no))
     ((eq op 'slicep) (if (eq k 'slice) 'yes 'no))
-    ((eq op 'mapp) (if (or (eq k 'map) (and (pairp k) (eq (car k) 'map))) 'yes 'no))
+    ((eq op 'mapp)
+     (if (or (eq k 'map) (and (pairp k) (eq (car k) 'map)) (xan-t15-rec-kind-p k)) 'yes 'no))
     ((eq op 'functionp)
      (if (or (eq k 'fn) (and (pairp k) (or (eq (car k) 'fn) (eq (car k) 'fn-eff)))) 'yes 'no))
     ((eq op 'i64-vecp) (if (eq k 'i64vec) 'yes 'no))
@@ -1193,9 +1194,10 @@
        ((or (xan-vec-kind-p k) (xan-tuple-kind-p k)) 'maybe)
        (t 'no)))
     ((eq op 'vecp)
-     (if (or (xan-vec-kind-p k) (xan-tuple-kind-p k)
-             (eq k 'pvec) (and (pairp k) (eq (car k) 'pvec))
-             (and (pairp k) (or (eq (car k) 'struct) (eq (car k) 'data))))
+     (if (and (not (xan-t15-rec-kind-p k))
+              (or (xan-vec-kind-p k) (xan-tuple-kind-p k)
+                  (eq k 'pvec) (and (pairp k) (eq (car k) 'pvec))
+                  (and (pairp k) (or (eq (car k) 'struct) (eq (car k) 'data)))))
        'yes
        'no))
     (t 'maybe)))
@@ -1243,7 +1245,7 @@
     ((eq k 'float) 4)
     ((xan-pid-kind-p k) 5)
     ((eq k 'slice) 6)
-    ((or (eq k 'map) (and (pairp k) (eq (car k) 'map))) 7)
+    ((or (eq k 'map) (and (pairp k) (eq (car k) 'map)) (xan-t15-rec-kind-p k)) 7)
     ((or (eq k 'fn) (and (pairp k) (or (eq (car k) 'fn) (eq (car k) 'fn-eff)))) 8)
     ((eq k 'i64vec) 9)
     ((eq k 'i32vec) 10)
@@ -1252,9 +1254,10 @@
     ((eq k 'f64vec) 13)
     ((or (eq k 'null) (eq k 'empty-list)) 14)
     ((or (eq k 'pair) (and (pairp k) (eq (car k) 'pair))) 15)
-    ((or (xan-vec-kind-p k) (xan-tuple-kind-p k)
-         (eq k 'pvec) (and (pairp k) (eq (car k) 'pvec))
-         (and (pairp k) (or (eq (car k) 'struct) (eq (car k) 'data)))) 16)
+    ((and (not (xan-t15-rec-kind-p k))
+          (or (xan-vec-kind-p k) (xan-tuple-kind-p k)
+              (eq k 'pvec) (and (pairp k) (eq (car k) 'pvec))
+              (and (pairp k) (or (eq (car k) 'struct) (eq (car k) 'data))))) 16)
     (t nil)))
 
 ;; Record val-tag(root-vid) = tag-num in both LIA and CC tables for kernel-certified predicate disjointness.
@@ -1297,10 +1300,15 @@
           ((null neg-k) (cons (list t-st) nil))
           (t (cons (list t-st) (list f-st))))))))
 
-;; Split `(fixnump x)` into true/false states. `fixnump` refines `numberp` rather than naming a
-;; disjoint runtime tag, so neither branch is ever pruned: the true state records the predicate term
-;; as non-false and the receiver as carrying the exact-integer tag, the false state only records the
-;; predicate term as false. Kind narrowing is the caller's job (`xan-vc-narrow-fixnum-in-ests`).
+;; True when semantic kind `k` is the Wave-T15 struct encoding of a structural record (a map at runtime).
+(def xan-t15-rec-kind-p (k) -> bool
+  (and (pairp k) (eq (car k) 'struct) (symbolp (cadr k))
+       (xan-str-contains-p (string-downcase (str (cadr k))) (xan-t15-rec-pfx))))
+
+;; Split `(fixnump x)` into true/false states. For a validated exact-integer operand (`'int` / `'exint`),
+;; `fixnump` is equivalent to `fx-min <= x <= fx-max`, so the true state asserts that range and the false
+;; state splits into `x < fx-min` and `x > fx-max`. For other kinds (`num`, `any`, `utd`, non-ints), the
+;; true state asserts `val-tag(root) = 1` (pruning provably non-integer kinds) and the false state keeps `pid = false`.
 (def xan-vc-cond-fixnump (brs tacc facc)
   (if (null brs)
     (xan-vc-prune-split tacc facc)
@@ -1314,9 +1322,17 @@
                (ar (xan-st-app st "pred:fixnump" (cons 'pred 'fixnump) (list root-vid) 'bool))
                (pid (car ar))
                (s1 (cdr ar))
-               (t-st (xan-st-assert-val-tag-eq (xan-st-add-tne s1 pid (xan-st-false-id)) root-vid 1))
-               (f-st (xan-st-add-teq s1 pid (xan-st-false-id))))
-          (xan-vc-cond-fixnump (cdr brs) (cons t-st tacc) (cons f-st facc)))))))
+               (t-base (xan-st-assert-val-tag-eq (xan-st-add-tne s1 pid (xan-st-false-id)) root-vid 1))
+               (f-base (xan-st-add-teq s1 pid (xan-st-false-id))))
+          (if (xan-int-k-p k)
+            (let* ((t-st (xan-st-assume-range t-base vid (xan-fx-min) (xan-fx-max)))
+                   (f-lo (xan-st-add-le f-base (xan-lin-add (xan-lin-var vid) (xan-lin-const (- 1 (xan-fx-min))))))
+                   (f-hi (xan-st-add-le f-base (xan-lin-add (xan-lin-var-c vid -1) (xan-lin-const (+ (xan-fx-max) 1))))))
+              (xan-vc-cond-fixnump (cdr brs) (cons t-st tacc) (cons f-lo (cons f-hi facc))))
+            (let ((dtag (if (xan-utd-p k) nil (xan-kind-disjoint-tag k))))
+              (if (and (not (null dtag)) (not (fx= dtag 1)))
+                (xan-vc-cond-fixnump (cdr brs) tacc (cons f-base facc))
+                (xan-vc-cond-fixnump (cdr brs) (cons t-base tacc) (cons f-base facc))))))))))
 
 ;; Split 1-arg type-predicate branches (stringp, numberp, symbolp, pidp, vecp, etc.) into true/false states;
 ;; unvalidated (utd) operands never prune branches as dead so unverified container elements cannot prove false VCs.

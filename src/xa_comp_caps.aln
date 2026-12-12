@@ -1114,7 +1114,8 @@
 (def xa-fncap-scan-call (hn args bnd rem funs st effctx)
   (let* ((abnd (if (or (null (xa-nth-safe 4 effctx)) (xa-fncap-ret-ctor-p hn bnd)) bnd (xa-fncap-noret bnd effctx)))
          (s1 (xa-fncap-push-exprs abnd rem args))
-         (st (xa-fncap-mark-uq-name st hn effctx)))
+         (st0 (xa-fncap-mark-uq-name st hn effctx))
+         (st (if (or (equal hn "vec-make") (equal hn "__xa_b_vec-make")) (xa-fncap-st-uniq-bit st0 16) st0)))
     (cond
       ((and (or (equal hn "__xa_b_xa-try")
                 (and (equal hn "xa-try") (null (xa-sb-has-p hn bnd)) (null (xa-sb-get-val hn funs))
