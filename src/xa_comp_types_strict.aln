@@ -878,7 +878,7 @@
 
 ;; Resolve a literal slot read `(vec-ref|at target idx)` (`idx >= 1`) against struct/ADT metadata or match-narrowed
 ;; variant field types, falling back to `xa-gtyp-eval-vecref-prim` for primitive containers.
-(def xa-gtyp-eval-vecref-slot (hn arg0 idx t0 arg_vals env st0 state dyn)
+(def xa-gtyp-eval-vecref-slot (hn arg0 idx t0 args_orig arg_vals env st0 state dyn)
   (let* ((dyn1 (xa-gtyp-chk-arg-pairs hn (list (nth 1 arg_vals)) (list "i64") state dyn))
          (vhit (if (and (symbolp arg0) (not (null (cdr env)))) (xa-avl-get (str arg0) (cdr env)) nil)))
     (cond
@@ -906,6 +906,8 @@
             (xa-gtyp-adt-const-slot (nth 2 tm) idx (xa-gtyp-tm-own-tmap tm) st0 state dyn1))
            ((and (not (null tm)) (vec-ref state 10)) (cons "__unk__" dyn1))
            (t (xa-gtyp-nom-at-type t0 idx tm st0 dyn1)))))
+      ((xa-gtyp-or-p t0)
+       (xa-gtyp-eval-vecref-or hn (nth 1 t0) t0 idx args_orig arg_vals env state dyn1))
       (t (xa-gtyp-vecref-neg-chk hn t0 idx state (xa-gtyp-eval-vecref-prim t0 dyn1))))))
 
 ;; Joins a non-empty list of element types via `xa-gtyp-join2-strict` so `append` over typed pids or rigid type
@@ -1536,3 +1538,110 @@
                  (xa-gtyp-any-typed-pid-p (cons tval lits) sub)))
       (xa-gtyp-vecset-tuple-dyn t0 lits tval state dyn2)
       (cons (xa-gtyp-vecset-widen t0 tval "vec" sub) dyn2))))
+
+;; Types `at`/`vec-ref` on a closed union by checking negative-obligation refusal first, then joining each member's element type.
+(def xa-gtyp-eval-vecref-or (hn ms t0 idx args_orig arg_vals env state dyn)
+  (let ((_nc (xa-gtyp-vecref-neg-chk hn t0 idx state (cons nil dyn))))
+    (xa-gtyp-eval-vecref-or-loop hn ms args_orig arg_vals env state dyn nil)))
+
+;; Worker of `xa-gtyp-eval-vecref-or`.
+(def xa-gtyp-eval-vecref-or-loop (hn ms args_orig arg_vals env state dyn acc)
+  (if (null ms)
+    (xa-mty-join-all (reverse acc) nil dyn)
+    (let ((r (xa-gtyp-eval-vecref hn args_orig (cons (car ms) (cdr arg_vals)) env state dyn)))
+      (xa-gtyp-eval-vecref-or-loop hn (cdr ms) args_orig arg_vals env state (cdr r) (cons (car r) acc)))))
+
+;; Types `vec-set`/`put` on a closed union by checking the index and value against every member and joining the results.
+(def xa-gtyp-eval-vecset-or (hn ms args_orig arg_vals state dyn)
+  (xa-gtyp-eval-vecset-or-loop hn ms args_orig arg_vals state dyn nil))
+
+;; Worker of `xa-gtyp-eval-vecset-or`.
+(def xa-gtyp-eval-vecset-or-loop (hn ms args_orig arg_vals state dyn acc)
+  (if (null ms)
+    (xa-mty-join-all (reverse acc) nil dyn)
+    (let ((r (xa-gtyp-eval-vecset hn args_orig (cons (car ms) (cdr arg_vals)) state dyn)))
+      (xa-gtyp-eval-vecset-or-loop hn (cdr ms) args_orig arg_vals state (cdr r) (cons (car r) acc)))))
+
+;; Types `at`/`vec-ref` on a tuple `("g" "tuple" ts)` with constant-index bounds checking or dynamic slot join.
+(def xa-gtyp-eval-vecref-tuple (hn idx ts arg_vals state dyn)
+  (let* ((dyn1 (xa-gtyp-chk-arg-pairs hn (list (nth 1 arg_vals)) (list "i64") state dyn))
+         (n (xa-list-len ts)))
+    (if (and (numberp idx) (not (f64p idx)))
+      (let ((ridx (if (< idx 0) (+ n idx) idx)))
+        (if (or (< ridx 0) (>= ridx n))
+          (error
+            (cat "Type error in "
+              (cat (vec-ref state 0)
+                (cat ": tuple index "
+                  (cat (str idx)
+                    (cat " out of bounds for " (cat (str n) "-tuple")))))))
+          (cons (xa-gtyp-resolve-eval (nth ridx ts) (car dyn1) nil) dyn1)))
+      (let ((jr (xa-gtyp-join-list ts dyn1 (vec-ref state 10))))
+        (if (and (equal (car jr) "__het__")
+                 (or (vec-ref state 10) (xa-gtyp-type-has-eff-p ts)
+                     (xa-gtyp-any-neg-p ts (car (cdr jr))) (xa-gtyp-any-typed-pid-p ts (car (cdr jr)))))
+          (cons (xa-gtyp-mk-or (xa-gtyp-resolve-list ts (car (cdr jr)) nil)) (cdr jr))
+          (cons (if (equal (car jr) "__het__") (xa-gtyp-mk-ja (xa-gtyp-resolve-list ts (car (cdr jr)) nil)) (car jr)) (cdr jr)))))))
+
+;; Types `vec-set`/`put` on a tuple `t0 = ("g" "tuple" ts)` with constant-index bounds checking or dynamic slot update.
+(def xa-gtyp-eval-vecset-tuple (hn t0 idx t1 tval state dyn)
+  (let* ((dyn1 (xa-gtyp-chk-arg-pairs hn (list t1) (list "i64") state dyn))
+         (ts (nth 2 t0))
+         (n (xa-list-len ts)))
+    (if (and (numberp idx) (not (f64p idx)))
+      (let ((ridx (if (< idx 0) (+ n idx) idx)))
+        (if (or (< ridx 0) (>= ridx n))
+          (error
+            (cat "Type error in "
+              (cat (vec-ref state 0)
+                (cat ": tuple index "
+                  (cat (str idx)
+                    (cat " out of bounds for " (cat (str n) "-tuple")))))))
+          (let ((dyn2 (xa-gtyp-chk-arg-pairs hn (list tval) (list (xa-gtyp-bot-exp tval (nth ridx ts) (car dyn1))) state dyn1)))
+            (cons (xa-gtyp-resolve-eval (list "g" "tuple" (xa-gtyp-bot-keep-slots ts tval ridx 0 (car dyn2) nil)) (car dyn2) nil)
+              dyn2))))
+      (let ((fr (xa-gtyp-fits-all-slots ts tval dyn1)))
+        (if (car fr)
+          (cons (xa-gtyp-resolve-eval (list "g" "tuple" (xa-gtyp-bot-keep-slots ts tval nil 0 (car (cdr fr)) nil))
+                  (car (cdr fr)) nil)
+            (cdr fr))
+          (xa-gtyp-vecset-tuple-dyn t0 ts tval state dyn1))))))
+
+;; Extracts the lowercase struct name from `(quote __struct_<name>)`, or nil.
+(def xa-gtyp-quoted-struct-tag (q)
+  (if (and (pairp q) (equal (car q) 'quote) (pairp (cdr q)) (null (cdr (cdr q))) (symbolp (nth 1 q)))
+    (let ((qs (string-downcase (str (nth 1 q)))))
+      (if (and (>= (len qs) 10) (equal (sub qs 0 9) "__struct_"))
+        (sub qs 9 (len qs))
+        nil))
+    nil))
+
+;; Narrows a closed-union local in `env` on an unshadowed boxed-struct tag test `(eq (vec-ref v 0) '__struct_<base>)`,
+;; dropping vector/tuple union members whose slot-0 element type cannot hold a symbol tag (`xa-mty-vec-sym-p`).
+(def xa-gtyp-narrow-struct-tag-env (c mset env state dyn)
+  (if (and (pairp c) (symbolp (car c)) (equal (xa-list-len (cdr c)) 2)
+           (let ((rhn (str (car c))))
+             (and (equal (xa-bi-name rhn) "eq") (xa-gtyp-unshadowed-bi-p rhn env state))))
+    (let* ((a (nth 1 c))
+           (b (nth 2 c))
+           (pr (cond
+                 ((and (pairp a) (symbolp (car a)) (equal (xa-bi-name (str (car a))) "vec-ref")
+                       (xa-gtyp-unshadowed-bi-p (str (car a)) env state)
+                       (equal (xa-list-len (cdr a)) 2) (symbolp (nth 1 a)) (equal (nth 2 a) 0))
+                  (let ((sn (xa-gtyp-quoted-struct-tag b))) (if (null sn) nil (cons (str (nth 1 a)) sn))))
+                 ((and (pairp b) (symbolp (car b)) (equal (xa-bi-name (str (car b))) "vec-ref")
+                       (xa-gtyp-unshadowed-bi-p (str (car b)) env state)
+                       (equal (xa-list-len (cdr b)) 2) (symbolp (nth 1 b)) (equal (nth 2 b) 0))
+                  (let ((sn (xa-gtyp-quoted-struct-tag a))) (if (null sn) nil (cons (str (nth 1 b)) sn))))
+                 (t nil))))
+      (if (or (null pr) (xa-sb-has-p (car pr) mset))
+        env
+        (let ((hit (xa-avl-get (car pr) (car env))))
+          (if (null hit)
+            env
+            (let ((cur (xa-gtyp-deref-raw (cdr hit) (car dyn))))
+              (if (null (xa-gtyp-or-p cur))
+                env
+                (let ((sres (xa-gtyp-narrow-struct-type (cdr pr) cur t t t (car dyn) (vec-ref state 3))))
+                  (if (null sres) env (xa-gtyp-env-put (car pr) (cdr sres) env)))))))))
+    env))

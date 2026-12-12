@@ -148,13 +148,9 @@
 (def- xan-t18-known-elem-kind (eid fallback-k st)
   (cond
     ((xan-t12-ev-utd-arg-p eid st) (xan-utd-kind fallback-k))
-    ((has (at st 1) eid)
-     (let ((d (get (at st 1) eid)))
-       (cond
-         ((fx>= (len d) 4) (at d 3))
-         ((fx>= (len d) 3) (at d 2))
-         (t fallback-k))))
-    (t fallback-k)))
+    (t
+     (let ((tk (xan-term-kind eid (at st 1))))
+       (if (null tk) fallback-k tk)))))
 
 ;; Prove `ref-k` on every term ID in a finite element list from a known container construction.
 (def- xan-t18-prove-known-elems (eids fallback-k ref-k st genv desc)

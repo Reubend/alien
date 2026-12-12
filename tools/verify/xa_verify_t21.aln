@@ -2021,14 +2021,19 @@
 (def xat21-pred-free-bad (preds binders) (xat21-pred-free-list preds (xat21-names-set binders (map))))
 (def xat21-names-set (xs acc) (if (null xs) acc (xat21-names-set (cdr xs) (xat21-env-bind-set acc (car xs)))))
 
-;; Substitute a symbol in value positions of an expression, preserving special-form heads, quotes, and let binders/types.
+;; Substitute a symbol in value positions of an expression, preserving special-form heads, quotes, and let/let* shadowing.
 (def xat21-subst-sym (e from to)
   (cond
     ((and (xat21-name-p e) (equal (xat21-lc e) (xat21-lc from))) to)
     ((not (and (pairp e) (xat21-plist-p e))) e)
     ((xat21-is (car e) "quote") e)
     ((and (or (xat21-is (car e) "let") (xat21-is (car e) "let*")) (fx>= (xat21-plen e) 3) (xat21-plist-p (cadr e)))
-     (cons (car e) (cons (xat21-subst-binds (cadr e) from to nil) (xat21-subst-list (cddr e) from to nil))))
+     (let* ((is-star (xat21-is (car e) "let*"))
+            (br (xat21-subst-binds (cadr e) from to is-star nil nil))
+            (nbs (car br))
+            (shad (cdr br))
+            (nbody (if shad (cddr e) (xat21-subst-list (cddr e) from to nil))))
+       (cons (car e) (cons nbs nbody))))
     ((xat21-is (car e) "cond") (cons (car e) (xat21-subst-cond (cdr e) from to nil)))
     ((and (xat21-name-p (car e)) (xat21-special-head-p (car e)))
      (cons (car e) (xat21-subst-list (cdr e) from to nil)))
@@ -2046,16 +2051,25 @@
 (def xat21-subst-list (xs from to acc)
   (if (null xs) (reverse acc) (xat21-subst-list (cdr xs) from to (cons (xat21-subst-sym (car xs) from to) acc))))
 
-;; Value-position substitution over `let` / `let*` binding initializers (binder names and types stay untouched).
-(def xat21-subst-binds (bs from to acc)
+;; Binder symbol name of a `let` / `let*` entry (`x` or `(x T)`), or nil.
+(def xat21-bind-lhs-name (lhs)
+  (cond
+    ((xat21-name-p lhs) lhs)
+    ((and (pairp lhs) (xat21-name-p (car lhs))) (car lhs))
+    (t nil)))
+
+;; Value-position substitution over `let` / `let*` binding initializers, stopping when `let*` shadows `from`.
+;; Returns `(cons rewritten-binds shadowed-p)`.
+(def xat21-subst-binds (bs from to is-star shad acc)
   (if (null bs)
-    (reverse acc)
-    (let ((b (car bs)))
-      (xat21-subst-binds (cdr bs) from to
-        (cons (if (and (pairp b) (pairp (cdr b)))
-                (cons (car b) (cons (xat21-subst-sym (nth 1 b) from to) (cddr b)))
-                b)
-              acc)))))
+    (cons (reverse acc) shad)
+    (let* ((b (car bs))
+           (nb (if (and (pairp b) (pairp (cdr b)) (not (and is-star shad)))
+                 (cons (car b) (cons (xat21-subst-sym (nth 1 b) from to) (cddr b)))
+                 b))
+           (bn (if (pairp b) (xat21-bind-lhs-name (car b)) nil))
+           (nshad (or shad (and (not (null bn)) (equal (xat21-lc bn) (xat21-lc from))))))
+      (xat21-subst-binds (cdr bs) from to is-star nshad (cons nb acc)))))
 
 ;; Rename, reduce and substitute an inline refinement's predicates into one conjunction: `(cons t (cons q rs))`.
 (def xat21-rf-conj (preds binder subj base rs (ctx str))

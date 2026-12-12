@@ -1452,10 +1452,10 @@
                    (vec-get-or mrec 5 (map)) (vec-get-or mrec 6 nil))))
         (values res gm2)))))
 
-;; Macro-expands a list of expressions left-to-right, threading the gensym counter and total expansion budget.
+;; Macro-expands a list of expressions left-to-right, preserving any improper tail for downstream validation.
 (def xae-mac-exp-list (xs mmap lex mid tot menv acc) (!io !fs !net !exec !actors !jit !try)
-  (if (null xs)
-    (values (reverse acc) mid tot)
+  (if (not (pairp xs))
+    (values (xae-rev-append-tail acc xs) mid tot)
     (bind (v m1 t1) (xae-mac-exp-expr (car xs) mmap lex 0 mid tot menv)
       (xae-mac-exp-list (cdr xs) mmap lex m1 t1 menv (cons v acc)))))
 
@@ -1494,10 +1494,10 @@
             (bind (d m2 t2) (xae-mac-exp-qq tl depth mmap lex m1 t1 menv)
               (values (cons a d) m2 t2)))))))))
 
-;; Macro-expands let/let*/par-let initializers while tracking sequential vs parallel lexical shadowing of macros.
+;; Macro-expands let/let*/par-let initializers while tracking shadowing and preserving any improper tail for validation.
 (def xae-mac-exp-let-bnds (bnds mmap lex blex is-star mid tot menv acc) (!io !fs !net !exec !actors !jit !try)
   (if (not (pairp bnds))
-    (values (reverse acc) blex mid tot)
+    (values (xae-rev-append-tail acc bnds) blex mid tot)
     (let ((b (car bnds)))
       (cond
         ((and (pairp b) (pairp (cdr b)) (null (cddr b)))
@@ -1511,20 +1511,20 @@
         (t
          (xae-mac-exp-let-bnds (cdr bnds) mmap lex blex is-star mid tot menv (cons b acc)))))))
 
-;; Macro-expands test and body forms across all clauses of a cond expression.
+;; Macro-expands test and body forms across all clauses of a cond expression, preserving any improper tail.
 (def xae-mac-exp-cond (cls mmap lex mid tot menv acc) (!io !fs !net !exec !actors !jit !try)
   (if (not (pairp cls))
-    (values (reverse acc) mid tot)
+    (values (xae-rev-append-tail acc cls) mid tot)
     (let ((cl (car cls)))
       (if (pairp cl)
         (bind (ncl m1 t1) (xae-mac-exp-list cl mmap lex mid tot menv nil)
           (xae-mac-exp-cond (cdr cls) mmap lex m1 t1 menv (cons ncl acc)))
         (xae-mac-exp-cond (cdr cls) mmap lex mid tot menv (cons cl acc))))))
 
-;; Macro-expands body expressions of case clauses while leaving datum keys unexpanded.
+;; Macro-expands body expressions of case clauses while leaving datum keys unexpanded and preserving improper tails.
 (def xae-mac-exp-case (cls mmap lex mid tot menv acc) (!io !fs !net !exec !actors !jit !try)
   (if (not (pairp cls))
-    (values (reverse acc) mid tot)
+    (values (xae-rev-append-tail acc cls) mid tot)
     (let ((cl (car cls)))
       (if (pairp cl)
         (bind (nb m1 t1) (xae-mac-exp-list (cdr cl) mmap lex mid tot menv nil)
@@ -1568,10 +1568,10 @@
     lex
     (xae-mac-pat-lex (list pat) lex)))
 
-;; Macro-expands match/recv-match guards, bodies, and :after timeouts under per-arm pattern-bound scopes.
+;; Macro-expands match/recv-match guards, bodies, and :after timeouts under per-arm scopes, preserving improper tails.
 (def xae-mac-exp-match (cls isrecv mmap lex mid tot menv acc) (!io !fs !net !exec !actors !jit !try)
   (if (not (pairp cls))
-    (values (reverse acc) mid tot)
+    (values (xae-rev-append-tail acc cls) mid tot)
     (let ((cl (car cls)))
       (if (not (and (pairp cl) (pairp (cdr cl))))
         (xae-mac-exp-match (cdr cls) isrecv mmap lex mid tot menv (cons cl acc))
@@ -1590,10 +1590,10 @@
                   (bind (nb m1 t1) (xae-mac-exp-list crem mmap nlex m0 t0 menv nil)
                     (xae-mac-exp-match (cdr cls) isrecv mmap lex m1 t1 menv (cons (cons npat nb) acc))))))))))))
 
-;; Macro-expands ->> pipeline steps: expands arguments for symbol-headed steps and head+arguments for compound-headed steps.
+;; Macro-expands ->> pipeline steps, preserving any improper tail for downstream validation.
 (def xae-mac-exp-tsteps (sts mmap lex mid tot menv acc) (!io !fs !net !exec !actors !jit !try)
   (if (not (pairp sts))
-    (values (reverse acc) mid tot)
+    (values (xae-rev-append-tail acc sts) mid tot)
     (let ((st (car sts)))
       (cond
         ((and (pairp st) (symbolp (car st)))

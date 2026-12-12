@@ -740,7 +740,12 @@
 ;; Validate one exit branch against an expected return kind (handling 1-arg/multi-arg values, (? i64), utd, and fix61).
 ;; `guarded-ret-p` is true only when AOT emits a runtime return guard (`def` non-`values` return or `lambda` with explicit
 ;; `-> RetType`); without it an unvalidated (utd) result is rejected instead of being promoted.
-(def xan-vc-check-ret-value (rid rk ret-k guarded-ret-p st nm)
+;; True when `body` is a synthesized erased bool-newtype identity helper `((__xan_nt_bool_id x))`.
+(def- xan-vc-bool-nt-id-body-p (body) -> bool
+  (and (pairp body) (null (cdr body)) (pairp (car body)) (eq (car (car body)) '__xan_nt_bool_id)))
+
+;; Check return-value compatibility, runtime return-guard trap events, and fix61 bounds against `ret-k`.
+(def xan-vc-check-ret-value-ex (rid rk ret-k guarded-ret-p allow-bool-id st nm)
   (let ((eff-ret (xan-unwrap-single-val ret-k))
         (eff-rk (xan-unwrap-single-val rk)))
     (cond
@@ -748,7 +753,7 @@
             (or (xan-utd-p eff-rk)
                 (and (xan-values-kind-p eff-rk) (xan-any-utd-p (cdr eff-rk)))))
        (cons nil (cat "Unvalidated value cannot be returned across unguarded return in " nm ": " (str rk))))
-      ((not (xan-kind-guard-compat-p eff-rk eff-ret nil))
+      ((not (xan-kind-guard-compat-p eff-rk eff-ret (and allow-bool-id (xan-bool-or-opt-bool-p eff-ret))))
        (cons nil (cat "Return type mismatch in " nm ": expected " (str ret-k) ", got " (str rk))))
       ((and (xan-values-kind-p eff-ret) (xan-values-kind-p eff-rk))
        (let ((rd (get (at st 1) rid)))
@@ -784,6 +789,10 @@
            (cons t (xan-st-assume-range se rid (xan-fx-min) (xan-fx-max))))
          (cons nil (cat "Unvalidated value cannot be returned across unguarded i64 return in " nm))))
       (t (xan-vc-prove-range st rid (xan-fx-min) (xan-fx-max) (cat "return i64 fix61 in " nm))))))
+
+;; Wrapper preserving the 6-argument `xan-vc-check-ret-value` signature with `allow-bool-id = nil`.
+(def xan-vc-check-ret-value (rid rk ret-k guarded-ret-p st nm)
+  (xan-vc-check-ret-value-ex rid rk ret-k guarded-ret-p nil st nm))
 
 ;; Verify all exit branches of a lambda body against an explicit or inferred return kind, utd soundness, and fix61 bounds.
 (def xan-vc-check-lambda-brs (brs ret-k has-ret inf-k vc-acc cert-acc)
@@ -1005,6 +1014,8 @@
      (cons nil (cat "Hygiene violation: cannot call local variable '" (str hd) "'")))
     ((eq hd '__xan_float)
      (cons nil "Unsupported float literal syntax in Alien"))
+    ((and (eq hd '__xan_nt_bool_id) (fx= alen 1))
+     (xan-vc-eval (car args) env st genv exp-k))
     ;; Wave-T12 feature #6: a raw positional write could install a field value that violates a declared field
     ;; invariant, so it is refused by name on any value whose static kind is a declared struct or ADT.
     ((and (or (eq hd 'vec-set) (eq hd 'pvec-set) (eq hd 'put)) (fx>= alen 1)
@@ -1821,7 +1832,11 @@
                ;; assume fix61, a tuple vec-len/len/vec-ref assume the length, or a guarded callee skip
                ;; xan-vc-contract-guard-check, all on a value no guard ever checked. (values ...) slots are wrapped
                ;; per slot by xan-vc-project-val-slots.
-               (out-k (if (and in-contract (not (xan-values-kind-p res-k))) (xan-utd-kind res-k) res-k)))
+               (bool-nt-id (and (has (xan-ge-fnmap genv) fname)
+                                (xan-vc-bool-nt-id-body-p (at (get (xan-ge-fnmap genv) fname) 9))))
+               (out-k (if (or (and in-contract (not (xan-values-kind-p res-k)))
+                              (and bool-nt-id (not (xan-values-kind-p res-k))))
+                        (xan-utd-kind res-k) res-k)))
           (xan-let-ok ((c-ar (xan-t18-check-container-args aids aks pkinds st0 g-call fname nil)))
             (let ((st0 (car c-ar))
                   (aks (cdr c-ar)))
@@ -1956,7 +1971,7 @@
             (xan-vc-check-values-ret-ranges (cdr aids) (cdr aks) (cdr rks) guarded-ret-p s1 nm))))))))
 
 ;; Check return type, fix61 return bounds and ensures on every exit branch; rejects ensures on multi-value returns.
-(def xan-vc-check-ensures-on-brs (brs ret-k ens base-env genv nm vc-acc cert-acc)
+(def xan-vc-check-ensures-on-brs (brs ret-k ens base-env genv nm allow-bool-id vc-acc cert-acc)
   (if (null brs)
     (cons t (cons vc-acc cert-acc))
     (let* ((b (car brs))
@@ -1967,10 +1982,10 @@
            (guarded-ret-p (not (xan-values-kind-p ret-k))))
       (xan-let-ok
         ((c-rr (xan-t18-check-container-ret rid rk ret-k st genv (str nm)))
-         (st-r (xan-vc-check-ret-value rid (cdr c-rr) ret-k guarded-ret-p (car c-rr) (str nm))))
+         (st-r (xan-vc-check-ret-value-ex rid (cdr c-rr) ret-k guarded-ret-p allow-bool-id (car c-rr) (str nm))))
         (cond
           ((null ens)
-           (xan-vc-check-ensures-on-brs (cdr brs) ret-k ens base-env genv nm
+           (xan-vc-check-ensures-on-brs (cdr brs) ret-k ens base-env genv nm allow-bool-id
              (fx+ vc-acc (at st-r 6)) (fx+ cert-acc (at st-r 7))))
           ((xan-multi-values-kind-p eff-ret)
            (cons nil (cat "Verification error in " (str nm) ": ensures is not supported on multi-value (values ...) return")))
@@ -1986,7 +2001,7 @@
                                (t eff-ret)))
                   (eenv (put base-env 'result (cons rid res-env-k))))
              (xan-let-ok ((sf (xan-vc-prove-preds-on-st ens eenv (xan-st-ev-off st-r) genv (cat "ensures in " (str nm)))))
-               (xan-vc-check-ensures-on-brs (cdr brs) ret-k ens base-env genv nm
+               (xan-vc-check-ensures-on-brs (cdr brs) ret-k ens base-env genv nm allow-bool-id
                  (fx+ vc-acc (at sf 6)) (fx+ cert-acc (at sf 7)))))))))))
 
 ;; Progressively assume requires predicates across (env . state) pairs while narrowing non-null (? T) vars.
@@ -2073,7 +2088,7 @@
                (g1 (vec (at g0 0) (at g0 1) (at g0 2) (at g0 3) (at g0 4) (at g0 5)
                         (at g0 6) (at g0 7) cur-decs (at g0 9) 0 (at g0 11) (at g0 12))))
           (xan-let-ok ((br (xan-vc-eval-progn (at d 9) env0 st-m g1 ret-k))
-                       (er (xan-vc-check-ensures-on-brs br ret-k ens env0 g-ct nm 0 0)))
+                       (er (xan-vc-check-ensures-on-brs br ret-k ens env0 g-ct nm (xan-vc-bool-nt-id-body-p (at d 9)) 0 0)))
             (xan-vc-verify-defun-on-req-sts d sig (cdr req-ests) g0 g-ct decs ens ret-k
               (fx+ vc-acc (car er)) (fx+ cert-acc (cdr er)))))))))
 

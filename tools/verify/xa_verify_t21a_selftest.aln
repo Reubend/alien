@@ -86,7 +86,18 @@
            " (def ok-c ((c CWrap)) -> bool (ensures (eq result t)) (cwrap-p c))"
            " (def ok-cs ((s str)) -> bool (ensures (not result)) (cwrap-p s))")
       (cat "(newtype Flag bool)"
-           " (def ok-fs ((s str)) -> bool (ensures (not result)) (flag-p s))"))))
+           " (def ok-fs ((s str)) -> bool (ensures (eq result t)) (flag-p s))"
+           " (def ok-ft ((x i64)) -> bool (ensures (eq result (> x 0))) (flag-val (make-flag (> x 0))))")
+      ;; i64 newtype predicate matches compiler `fixnump` (returns nil on BigInt outside fix61).
+      (cat "(newtype BigChk i64)"
+           " (def ok-big ((x int)) -> bool (requires (= x 2000000000000000000)) (ensures (not result)) (bigchk-p x))")
+      ;; Sequential shadowing in multi-binder `if-some` matches compiler `let*`.
+      "(def ok-some-shad ((a (? i64)) (b (? i64))) -> i64 (if-some ((x a) (x b)) x 0))"
+      ;; Refined container element DAG walk handles nonlinear `mul`/`fdiv` terms.
+      (cat "(type Pos (i64 x (> x 0)))"
+           " (def take-pos ((xs (list Pos))) -> i64 (len xs))"
+           " (def ok-mul-pos ((x i64) (y i64)) -> i64 (requires (and (>= x 1) (<= x 100) (>= y 1) (<= y 100)))"
+           "   (let ((xs (list (* x y)))) (take-pos xs)))"))))
 
 ;; Wave-T21A negative programs: `(source . expected-substring)`. Every case MUST be rejected.
 (def- xan-st-t21a-bad ()
@@ -151,9 +162,17 @@
       (cons (cat "(data Color Red Blue) (newtype CWrap Color)"
                  " (def f ((x (or CWrap str))) -> bool (ensures (eq result t)) (cwrap-p x))")
             "could not prove ensures in f")
+      ;; Bool newtype helpers erase to identity at runtime (no canonicalization of unvalidated `bool` params),
+      ;; and `i64` newtype predicates check `fixnump` (never returning `t` for a BigInt).
       (cons (cat "(newtype Flag bool)"
-                 " (def f ((x (or Flag str))) -> bool (ensures (eq result t)) (flag-p x))")
+                 " (def bad-flag ((b bool)) -> bool (ensures (or (eq result t) (eq result nil))) (flag-val (make-flag b)))")
+            "Return type mismatch in bad-flag")
+      (cons (cat "(newtype Flag bool)"
+                 " (def bad-flag-eq ((b bool)) -> i64 (ensures (= result 1)) (if (or (eq (flag-val (make-flag b)) t) (eq (flag-val (make-flag b)) nil)) 1 0))")
             "eq is unmodeled")
+      (cons (cat "(newtype BigChk i64)"
+                 " (def bad-big ((x int)) -> bool (requires (= x 2000000000000000000)) (ensures (eq result t)) (bigchk-p x))")
+            "could not prove ensures in bad-big")
       (cons "(newtype BadStrbuf strbuf) (def f ((x any)) -> bool (badstrbuf-p x))"
             "Unmodelled newtype predicate"))))
 

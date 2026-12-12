@@ -382,6 +382,93 @@
                   (check-ctr-fail-both alien eval-bin work 2 "r690 ctr: match record :opt default write-guard" s-ctr-dflt "failed refinement check"))))
     (fx+ fp (fx+ fn fc))))
 
+;; Positive R710 corpus exercising strict singleton symbol unions, module macro record-pun hygiene,
+;; compatible closed-union indexing/update, and non-narrowing `vec-push` on `(vec (? i64))`.
+(def- r710-pos-src () -> str
+  (cat
+    "(module m\n"
+    "  (export use-pun use-ifm y)\n"
+    "  (def y () -> i64 999)\n"
+    "  (defmacro use-pun (r v) `(match ,r ((record (:x ,v) (:y)) y) (_ 0)))\n"
+    "  (defmacro use-ifm (r v) `(if-match (record (:x ,v) (:y)) ,r y 0)))\n"
+    "(import m)\n"
+    "(def kind-id ((k (or 'list 'vec 'map))) -> i64 (case k (list 1) (vec 2) (map 3)))\n"
+    "(def same-at ((v (or (vec i64) (vec i64 2)))) -> i64 (+ (at v 0) (vec-ref (vec-set v 0 9) 0)))\n"
+    "(def push-opt ((v (vec (? i64)))) -> (vec (? i64)) (vec-push v 7))\n"
+    "(def main () -> i64 !io\n"
+    "  (let* ((a (kind-id 'vec))\n"
+    "         (b (m/use-pun (map ':x 1 ':y 42) 1))\n"
+    "         (c (m/use-ifm (map ':x 1 ':y 13) 1))\n"
+    "         (d (same-at (vec 5 6)))\n"
+    "         (e (len (push-opt (vec nil)))))\n"
+    "    (print (cat (str a) \" \" (str b) \" \" (str c) \" \" (str d) \" \" (str e)))\n"
+    "    0))\n"
+    "(main)\n"))
+
+;; Check that `--verify-native` (or standalone `alien-verify` when `standalone` is true) accepts or rejects `src`.
+(def- check-verify-case ((bin str) (work str) (idx i64) (label str) (src str) (want-ok bool) (needle str) (standalone bool)) -> i64 (!io !fs !exec)
+  (let* ((fp (jpath work (cat "r710_v_" (cat (str idx) ".aln"))))
+         (_w (write-file fp src))
+         (cmd (if standalone (list bin "--file" fp "--json") (list bin "--verify-native" "--file" fp "--json")))
+         (r (sh/exec-cmd cmd ""))
+         (out (cat (at r 1) (at r 2)))
+         (ok (if want-ok
+               (and (fx= (at r 0) 0) (has-sub out "\"ok\":true"))
+               (and (not (fx= (at r 0) 0)) (has-sub out needle)))))
+    (report ok label (cat "rc=" (cat (str (at r 0)) (cat " out=" (s/trunc out 200 "...")))))))
+
+;; Run R710 soundness regressions across `--verify-native`, uniqueness, `--strict-types`, and macro hygiene/eval parity.
+(def- check-r710-matrix ((alien str) (eval-bin str) (work str)) -> i64 (!io !fs !exec)
+  (let* ((psrc (jpath work "r710_pos.aln"))
+         (_w (write-file psrc (r710-pos-src)))
+         (want "2 42 13 14 2")
+         (ev (sh/exec-cmd (list eval-bin "--eval-file" psrc "--call" "main") ""))
+         (evg (if (fx= (at ev 0) 0) (first-line (at ev 1)) (cat "eval failed: " (at ev 2))))
+         (g2 (run-mode alien (list "--strict-types" "-O2" "--verify-ir" "--bin") psrc (jpath work "r710_o2") nil nil))
+         (fpos (fx+ (report (equal evg want) "r710 pos [alien-eval]" evg)
+                    (report (equal g2 want) "r710 pos [x86-64 --strict-types -O2 --verify-ir]" g2)))
+         (v-pos1 (cat "(type Pos (i64 x (> x 0)))\n(def take-pos ((xs (list Pos))) -> i64 (len xs))\n"
+                      "(def mk ((x i64) (y i64)) -> i64 (requires (and (>= x 1) (<= x 100) (>= y 1) (<= y 100)))\n"
+                      "  (let ((xs (list (* x y)))) (take-pos xs)))\n"))
+         (v-pos2 "(def dup-some ((a (? i64)) (b (? i64))) -> i64 (if-some ((x a) (x b)) x 0))\n")
+         (v-pos3 "(def big-fn ((x int)) -> bool (requires (= x 2000000000000000000)) (ensures (not result)) (fixnump x))\n")
+         (v-pos4 "(newtype Flag bool)\n(def ok-f ((x i64)) -> bool (ensures (eq result (> x 0))) (flag-val (make-flag (> x 0))))\n")
+         (v-neg1 "(newtype Flag bool)\n(def bad-f ((b bool)) -> bool (ensures (or (eq result t) (eq result nil))) (flag-val (make-flag b)))\n")
+         (v-neg2 "(newtype MyI64 i64)\n(def bad-big ((x int)) -> bool (requires (= x 2000000000000000000)) (ensures (eq result t)) (MyI64-p x))\n")
+         (fver (fx+ (check-verify-case alien work 1 "r710 verify pos: nonlinear mul elem kind" v-pos1 t "" nil)
+                 (fx+ (check-verify-case alien work 2 "r710 verify pos: if-some sequential shadowing" v-pos2 t "" nil)
+                   (fx+ (check-verify-case alien work 3 "r710 verify pos: exint BigInt fixnump kernel" v-pos3 t "" nil)
+                     (fx+ (check-verify-case alien work 4 "r710 verify pos: bool newtype validated call" v-pos4 t "" nil)
+                       (fx+ (check-verify-case alien work 5 "r710 verify neg: bool newtype utd launder" v-neg1 nil "Return type mismatch in bad-f" nil)
+                            (check-verify-case "build/alien-verify" work 6 "r710 verify neg: i64 newtype -p on BigInt" v-neg2 nil "could not prove ensures" t)))))))
+         (u-vmk "(def mk () -> (!vec i64) (vec 1 2))\n(def f () -> (vec (vec i64)) (vec-make 2 (mk)))\n(def main () -> i64 0)\n")
+         (t-push1 "(def boom ((v (vec (? i64)))) -> (vec i64) (vec-push v 1))\n(def main () -> i64 0)\n")
+         (t-push2 "(def bad ((x (or (vec str) (vec i64)))) -> (vec i64) (vec-push x 1))\n(def main () -> i64 0)\n")
+         (t-at1 "(def bad ((x (or (vec str) (vec i64)))) -> i64 (+ (at x 0) 1))\n(def main () -> i64 0)\n")
+         (t-vr1 "(def bad ((x (or (vec str) (vec i64)))) -> i64 (+ (vec-ref x 0) 1))\n(def main () -> i64 0)\n")
+         (t-nt1 "(newtype U i64)\n(newtype O i64)\n(def bad ((x (or (vec U) (vec O)))) -> O (at x 0))\n(def main () -> i64 0)\n")
+         (t-nt2 "(newtype U i64)\n(newtype O i64)\n(def bad ((x (or (tuple U i64) (tuple O i64)))) -> O (at x 0))\n(def main () -> i64 0)\n")
+         (t-pid "(def bad ((x (or (vec (pid str)) (vec (pid i64))))) -> i64 !actors (send (at x 0) 123) 0)\n(def main () -> i64 !actors 0)\n")
+         (t-sv "(def bad ((x (or (vec str) str))) -> i64 (+ (at x 0) 1))\n(def main () -> i64 0)\n")
+         (t-put "(def bad ((x (or (vec str) (vec i64)))) -> (or (vec str) (vec i64)) (put x 0 99))\n(def main () -> i64 0)\n")
+         (fneg (fx+ (check-reject alien work 20 "r710 uniq neg: vec-make -> !T fn call" '("-O2") u-vmk "vec-make cannot replicate unique value")
+                 (fx+ (check-reject alien work 21 "r710 strict neg: vec-push narrows (vec (? i64))" '("--strict-types" "-O2") t-push1 "return expected (vec i64), got (vec (? i64))")
+                   (fx+ (check-reject alien work 22 "r710 strict neg: vec-push narrows union vec" '("--strict-types" "-O2") t-push2 "return expected (vec i64), got (vec (or str i64))")
+                     (fx+ (check-reject alien work 23 "r710 strict neg: at on (or (vec str) (vec i64))" '("--strict-types" "-O2") t-at1 "expected numeric, got (or str i64)")
+                       (fx+ (check-reject alien work 24 "r710 strict neg: vec-ref on (or (vec str) (vec i64))" '("--strict-types" "-O2") t-vr1 "expected numeric, got (or str i64)")
+                         (fx+ (check-reject alien work 25 "r710 strict neg: at newtype forge on vec union" '("--strict-types" "-O2") t-nt1 "return expected o, got (or u o)")
+                           (fx+ (check-reject alien work 26 "r710 strict neg: at newtype forge on tuple union" '("--strict-types" "-O2") t-nt2 "return expected o, got (or u o)")
+                             (fx+ (check-reject alien work 27 "r710 strict neg: at pid protocol bypass on vec union" '("--strict-types" "-O2") t-pid "argument to send expected str, got i64")
+                               (fx+ (check-reject alien work 28 "r710 strict neg: at on (or (vec str) str)" '("--strict-types" "-O2") t-sv "expected numeric, got (or str i64)")
+                                    (check-reject alien work 29 "r710 strict neg: put poison on (or (vec str) (vec i64))" '("--strict-types" "-O2") t-put "argument to put expected str, got i64")))))))))))
+         (efp (jpath work "r710_dot_let.aln"))
+         (_wd (write-file efp "(defmacro idm (x) x)\n(def main () (let ((x 1) . 2) (idm x)))\n"))
+         (er (sh/exec-cmd (list eval-bin "--eval-file" efp "--call" "main") ""))
+         (em (cat (at er 1) (at er 2)))
+         (fev (report (and (not (fx= (at er 0) 0)) (has-sub em "Malformed let bindings list"))
+                "r710 eval neg: dotted let tail preserved across macro expansion" (s/trunc em 200 "..."))))
+    (fx+ fpos (fx+ fver (fx+ fneg fev)))))
+
 ;; Entry point: run positive multi-target parity matrix and negative rejection matrix in an isolated temp dir.
 (def xa-cli-main () -> i64 (!io !fs !exec !try)
   (sh/with-temp-dir "r434_fe_"
@@ -408,7 +495,8 @@
                        (report (equal uv2 uv-want) "x86-64 -O2 --verify-ir mod/number-to-string open-uv lambda inference" uv2)))
              (f2 (check-negative-matrix alien work))
              (f3 (check-r690-matrix alien eval-bin work))
-             (tot (fx+ f1 (fx+ f1b (fx+ f1c (fx+ f2 f3))))))
+             (f4 (check-r710-matrix alien eval-bin work))
+             (tot (fx+ f1 (fx+ f1b (fx+ f1c (fx+ f2 (fx+ f3 f4)))))))
         (if (fx= tot 0)
           (progn (print "ALL R434 FRONT-END SOUNDNESS & HYGIENE CHECKS PASSED") 0)
           (progn (print (cat "R434 FRONT-END CHECKS FAILED: " (str tot))) 1))))))

@@ -1658,7 +1658,7 @@
           (if (symbolp hd)
             (let ((hn (str hd)))
               (cond
-                ((equal hn "with-arena") t)
+                ((or (equal hn "with-arena") (equal hn "vec-make") (equal hn "__xa_b_vec-make")) t)
                 ((equal hn "__xa_uniq")
                  (if (and (pairp args) (not (null (car args))))
                    t

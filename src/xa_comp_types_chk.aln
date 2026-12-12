@@ -1930,16 +1930,20 @@
              (t (xa-strict-check-raw-type-loop rem st0 ctx what)))))
         ((and (pairp t0) (symbolp (car t0)))
          (let ((hs (string-downcase (str (car t0)))))
-           (if (equal hs "fn")
-             (let* ((args (cdr t0))
-                    (fps (if (pairp args) (car args) nil))
-                    (fret (if (and (pairp args) (pairp (cdr args))) (nth 1 args) nil))
-                    (s1 (if (xa-proper-list-p fps) (xa-rev-prepend fps rem) rem)))
-               (xa-strict-check-raw-type-loop (cons fret s1) st0 ctx what))
-             ;; A dotted tail (`(i64 . str)`, `(values . str)`) is no type list; type validation rejects it cleanly.
-             (xa-strict-check-raw-type-loop
-               (if (xa-proper-list-p (cdr t0)) (xa-rev-prepend (cdr t0) rem) (cons (cdr t0) rem))
-               st0 ctx what))))
+           (cond
+             ((equal hs "quote")
+              (xa-strict-check-raw-type-loop rem st0 ctx what))
+             ((equal hs "fn")
+              (let* ((args (cdr t0))
+                     (fps (if (pairp args) (car args) nil))
+                     (fret (if (and (pairp args) (pairp (cdr args))) (nth 1 args) nil))
+                     (s1 (if (xa-proper-list-p fps) (xa-rev-prepend fps rem) rem)))
+                (xa-strict-check-raw-type-loop (cons fret s1) st0 ctx what)))
+             (t
+              ;; A dotted tail (`(i64 . str)`, `(values . str)`) is no type list; type validation rejects it cleanly.
+              (xa-strict-check-raw-type-loop
+                (if (xa-proper-list-p (cdr t0)) (xa-rev-prepend (cdr t0) rem) (cons (cdr t0) rem))
+                st0 ctx what)))))
         ((pairp t0)
          (xa-strict-check-raw-type-loop (cons (car t0) (cons (cdr t0) rem)) st0 ctx what))
         (t (xa-strict-check-raw-type-loop rem st0 ctx what))))))

@@ -2534,7 +2534,7 @@
           (cons nil (cat "Purity violation in " ctx ": pure code cannot call effectful function " (str hd))))
          ((and (eq hd 'ffi-callback) (not (has bnd hd)))
           (cons nil (cat "Purity violation in " ctx ": ffi-callback is an opaque !ffi effect (static C callback address) and is not modeled in pure verification; annotate the function !ffi")))
-         ((or (xan-pure-special-p hd) (xan-pure-builtin-p hd) (has allowed hd))
+         ((or (eq hd '__xan_nt_bool_id) (xan-pure-special-p hd) (xan-pure-builtin-p hd) (has allowed hd))
           (xan-audit-expr-list (cdr expr) bnd ctx allowed effects dmap smap vmap tctx))
          (t
           (cons nil (cat "Purity/verification error in " ctx ": disallowed or unknown op (" (str hd) " ...)"))))))))

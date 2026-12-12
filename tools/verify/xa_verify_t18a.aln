@@ -133,9 +133,9 @@
 (def- xan-t18a-nest (gs dflt inner)
   (if (null gs) inner (list 'if (list 'null (car gs)) dflt (xan-t18a-nest (cdr gs) dflt inner))))
 
-;; `let` binding each user binder (exactly as written, typed or not) to its gensym.
+;; `let*` binding each user binder (exactly as written, typed or not) to its gensym, matching compiler `xa-mpat-if-some`.
 (def- xan-t18a-user-let (bs gs body)
-  (list 'let (xan-t18a-zip-binds bs gs nil) body))
+  (list 'let* (xan-t18a-zip-binds bs gs nil) body))
 
 ;; Pair binders with gensyms: `((lhs1 g1) ...)`.
 (def- xan-t18a-zip-binds (bs gs acc)

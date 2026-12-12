@@ -115,13 +115,9 @@
 (def xan-t15-subst-sym-list (xs from to)
   (if (not (pairp xs)) xs (cons (xan-t15-subst-sym (car xs) from to) (xan-t15-subst-sym-list (cdr xs) from to))))
 
-;; Substitute a symbol by a term in one form (quoted data untouched).
+;; Substitute a symbol by a term in one form, leaving quoted data and shadowed `let`/`let*` scopes untouched.
 (def xan-t15-subst-sym (e from to)
-  (cond
-    ((and (symbolp e) (eq e from)) to)
-    ((not (pairp e)) e)
-    ((eq (car e) 'quote) e)
-    (t (cons (xan-t15-subst-sym (car e) from to) (xan-t15-subst-sym-list (cdr e) from to)))))
+  (xan-t12-subst-pred e from to))
 
 ;; True when a type (through plain aliases) contains a record anywhere below a container head (a quoted singleton
 ;; symbol `'circle` is a literal, never a type reference, even when it case-folds to an alias name).

@@ -1115,10 +1115,11 @@
          (error (cat "Type error in " (cat (vec-ref state 0) ": argument to vec-push cannot erase effect obligation")))
          (cons nil dyn)))
       (t
-       (let ((ur (xa-gtyp-compat-one tx elem dyn)))
+       (let* ((exp (xa-gtyp-bot-exp tx elem (car dyn)))
+              (ur (xa-gtyp-compat-one tx exp dyn)))
          (if (car ur)
            (let ((dyn1 (cdr ur)))
-             (cons (xa-gtyp-resolve-eval (xa-gtyp-bot-keep elem tx (car dyn1)) (car dyn1) nil) dyn1))
+             (cons (xa-gtyp-resolve-eval (xa-gtyp-bot-keep tx elem (car dyn1)) (car dyn1) nil) dyn1))
            (error (cat "Type error in " (cat (vec-ref state 0)
              (cat ": argument to vec-push expected "
                (cat (xa-gtyp-fmt-eval elem (car dyn) nil) (cat ", got " (xa-gtyp-fmt-eval tx (car dyn) nil)))))))))))))
