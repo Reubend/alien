@@ -860,32 +860,46 @@
                        (if (fx< st3 0) (values nil -1 0 e3)
                          (p-dirs c st3 cnt3 d const (fx+ k 1) (cons (ast/make-gdir name args) acc)))))))))))))
 
-  ;; Parses a Type reference.
-  (def- p-type ((c FastPx) (st i64) (cnt i64) (d i64)) -> (values ast/GType i64 i64 str)
+  ;; Consumes optional trailing '!' on a parsed GraphQL Type, returning (values ty st cnt err).
+  (def- p-type-bang ((c FastPx) (ty ast/GType) (st i64) (cnt i64)) -> (values ast/GType i64 i64 str)
+    (if (fx= (g-peek c st) 33)
+      (bind ((st2 i64) (e2 str)) (g-adv c st (fx+ (g-pos st) 1))
+        (if (fx< st2 0) (values (no-type) -1 0 e2)
+          (let ((cnt2 (g-nodes+ c cnt 1)))
+            (if (fx< cnt2 0) (values (no-type) -1 0 (g-err-limit c (g-pos st) "max-nodes" (fastpx-nodes c)))
+              (values (ast/TNonNull ty) st2 cnt2 "")))))
+      (values ty st cnt "")))
+
+  ;; Closes opens nested list types (matching ']' and optional '!' at each level) in O(1) call stack.
+  (def- p-type-close ((c FastPx) (ty ast/GType) (st i64) (cnt i64) (opens i64)) -> (values ast/GType i64 i64 str)
+    (if (fx<= opens 0)
+      (values ty st cnt "")
+      (bind ((sb i64) (eb str)) (g-expect c st 93 "\"]\"")
+        (if (fx< sb 0) (values (no-type) -1 0 eb)
+          (bind ((ty2 ast/GType) (st2 i64) (cnt2 i64) (e2 str)) (p-type-bang c (ast/TList ty) sb cnt)
+            (if (fx< st2 0) (values (no-type) -1 0 e2)
+              (p-type-close c ty2 st2 cnt2 (fx- opens 1))))))))
+
+  ;; Opens leading '[' list type wrappers iteratively, parses inner TNamed, then closes in O(1) Wasm32 stack.
+  (def- p-type-open ((c FastPx) (st i64) (cnt i64) (d i64) (opens i64)) -> (values ast/GType i64 i64 str)
     (let ((pos (g-pos st)))
-      (bind ((ty ast/GType) (st1 i64) (cnt1 i64) (e1 str))
-        (if (fx= (g-peek c st) 91)
-          (bind ((so i64) (eo str)) (g-open c st 91 "\"[\"" d)
-            (if (fx< so 0) (values (no-type) -1 0 eo)
-              (let ((cnt0 (g-nodes+ c cnt 1)))
-                (if (fx< cnt0 0) (values (no-type) -1 0 (g-err-limit c pos "max-nodes" (fastpx-nodes c)))
-                  (bind ((inner ast/GType) (sa i64) (ca i64) (ei str)) (p-type c so cnt0 (fx+ d 1))
-                    (if (fx< sa 0) (values (no-type) -1 0 ei)
-                      (bind ((sb i64) (eb str)) (g-expect c sa 93 "\"]\"")
-                        (if (fx< sb 0) (values (no-type) -1 0 eb) (values (ast/TList inner) sb ca "")))))))))
-          (let ((cnt0 (g-nodes+ c cnt 1)))
-            (if (fx< cnt0 0) (values (no-type) -1 0 (g-err-limit c pos "max-nodes" (fastpx-nodes c)))
-              (bind ((name str) (sa i64) (ca i64) (en str)) (g-name c st cnt0)
-                (if (fx< sa 0) (values (no-type) -1 0 en) (values (ast/TNamed name) sa ca ""))))))
-        (cond
-          ((fx< st1 0) (values (no-type) -1 0 e1))
-          ((fx= (g-peek c st1) 33)
-           (bind ((st2 i64) (e2 str)) (g-adv c st1 (fx+ (g-pos st1) 1))
-             (if (fx< st2 0) (values (no-type) -1 0 e2)
-               (let ((cnt2 (g-nodes+ c cnt1 1)))
-                 (if (fx< cnt2 0) (values (no-type) -1 0 (g-err-limit c (g-pos st1) "max-nodes" (fastpx-nodes c)))
-                   (values (ast/TNonNull ty) st2 cnt2 ""))))))
-          (t (values ty st1 cnt1 ""))))))
+      (if (fx= (g-peek c st) 91)
+        (bind ((so i64) (eo str)) (g-open c st 91 "\"[\"" d)
+          (if (fx< so 0) (values (no-type) -1 0 eo)
+            (let ((cnt0 (g-nodes+ c cnt 1)))
+              (if (fx< cnt0 0) (values (no-type) -1 0 (g-err-limit c pos "max-nodes" (fastpx-nodes c)))
+                (p-type-open c so cnt0 (fx+ d 1) (fx+ opens 1))))))
+        (let ((cnt0 (g-nodes+ c cnt 1)))
+          (if (fx< cnt0 0) (values (no-type) -1 0 (g-err-limit c pos "max-nodes" (fastpx-nodes c)))
+            (bind ((name str) (sa i64) (ca i64) (en str)) (g-name c st cnt0)
+              (if (fx< sa 0) (values (no-type) -1 0 en)
+                (bind ((ty1 ast/GType) (st1 i64) (cnt1 i64) (e1 str)) (p-type-bang c (ast/TNamed name) sa ca)
+                  (if (fx< st1 0) (values (no-type) -1 0 e1)
+                    (p-type-close c ty1 st1 cnt1 opens))))))))))
+
+  ;; Parses a Type reference in O(1) call stack (prevents Wasm32 --wasm-compact overflow at depth 512).
+  (def- p-type ((c FastPx) (st i64) (cnt i64) (d i64)) -> (values ast/GType i64 i64 str)
+    (p-type-open c st cnt d 0))
 
   ;; Continuation frame for O(1)-stack iterative SelectionSet parsing (prevents Wasm32 overflow at depth 512).
   (data SelFrame

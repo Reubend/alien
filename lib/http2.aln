@@ -1241,19 +1241,27 @@
       (push-cont-frames sid block (fx+ p mx) n mx
                         (strbuf-push-str! sb (fr/h2-encode-continuation sid (sub block p (fx+ p mx)) nil)))))
 
+  ;; Exact wire byte count of splitting payload of length n into frames of at most mx payload octets.
+  (def- framed-wire-len ((n i64) (mx i64) (extra i64)) -> i64
+    (let ((nframes (if (fx= n 0) 1 (fx/ (fx+ n (fx- mx 1)) mx))))
+      (fx+ (fx+ n extra) (fx* 9 nframes))))
+
   ;; HEADERS frame(s) for an encoded block.
   (def- headers-frames ((sid i64) (block str) (es bool) (mx i64)) -> str
     (let ((n (len block)))
       (if (fx<= n mx)
         (fr/h2-encode-headers sid block es t -1 16 nil)
         (let* ((first (fr/h2-encode-headers sid (sub block 0 mx) es nil -1 16 nil))
-               (est (fx+ n (fx* 9 (fx+ 2 (fx/ n mx))))))
+               (est (framed-wire-len n mx 0)))
           (push-cont-frames sid block mx n mx (strbuf-push-str! (strbuf-new est) first))))))
 
-  ;; Encodes fields with the connection's HPACK encoder and frames them.
-  (def- emit-headers ((c H2Conn) (sid i64) (fs (list hp/HpackField)) (es bool)) -> (values H2Conn str)
+  ;; Encodes fields with the connection's HPACK encoder and frames them; returns Err if wire exceeds 64 MiB.
+  (def- emit-headers ((c H2Conn) (sid i64) (fs (list hp/HpackField)) (es bool)) -> (res/Result (pair H2Conn str) str)
     (bind ((enc hp/HpackEncoder) (block str)) (hp/hpack-encode (h2conn-enc c) fs)
-      (values (h2conn-with-enc c enc) (headers-frames sid block es (h2settings-max-frame-size (h2conn-remote c))))))
+      (let ((mx (h2settings-max-frame-size (h2conn-remote c))))
+        (if (fx> (framed-wire-len (len block) mx 0) 67108864)
+          (res/Err "http2: encoded HEADERS exceeds 64 MiB string limit")
+          (res/Ok (cons (h2conn-with-enc c enc) (headers-frames sid block es mx)))))))
 
   ;; Opens a new client stream with request fields (single pass validation + single H2Conn/H2Stream/H2Ids update).
   (def- send-open ((c H2Conn) (sid i64) (fs (list hp/HpackField)) (es bool)) -> (res/Result (pair H2Conn str) str)
@@ -1270,20 +1278,23 @@
            (if (not (equal err ""))
              (res/Err (cat "http2: invalid request fields: " err))
              (bind ((enc hp/HpackEncoder) (block str)) (hp/hpack-encode (h2conn-enc c) fs)
-               (let* ((wire (headers-frames sid block es (h2settings-max-frame-size (h2conn-remote c))))
-                      (st (make-h2stream (if es 4 3) (h2settings-initial-window-size (h2conn-remote c))
-                                         (h2settings-initial-window-size (h2conn-local c)) 0 -1 0
-                                         (equal meth "HEAD") t nil))
-                      (ids2 (make-h2ids (h2ids-last-peer ids) (fx+ sid 2) (h2ids-peer-open ids)
-                                        (fx+ (h2ids-local-open ids) 1) (h2ids-tombstones ids)
-                                        (h2ids-goaway-last ids) (h2ids-sent-goaway-last ids) (h2ids-pruned ids)
-                                        (h2ids-reserved ids) (h2ids-opened ids) (h2ids-resets ids)
-                                        (h2ids-empty ids) 0))
-                      (c2 (make-h2conn (h2conn-server c) (h2conn-phase c) (h2conn-buf c) (h2conn-local c)
-                                       (h2conn-acked c) (h2conn-pending c) (h2conn-remote c) (h2conn-limits c)
-                                       enc (h2conn-dec c) (put (h2conn-streams c) sid st) (h2conn-win c)
-                                       ids2 (h2conn-hb c) (h2conn-goaway c))))
-                 (res/Ok (cons c2 wire))))))))))
+               (let ((mx (h2settings-max-frame-size (h2conn-remote c))))
+                 (if (fx> (framed-wire-len (len block) mx 0) 67108864)
+                   (res/Err "http2: encoded HEADERS exceeds 64 MiB string limit")
+                   (let* ((wire (headers-frames sid block es mx))
+                          (st (make-h2stream (if es 4 3) (h2settings-initial-window-size (h2conn-remote c))
+                                             (h2settings-initial-window-size (h2conn-local c)) 0 -1 0
+                                             (equal meth "HEAD") t nil))
+                          (ids2 (make-h2ids (h2ids-last-peer ids) (fx+ sid 2) (h2ids-peer-open ids)
+                                            (fx+ (h2ids-local-open ids) 1) (h2ids-tombstones ids)
+                                            (h2ids-goaway-last ids) (h2ids-sent-goaway-last ids) (h2ids-pruned ids)
+                                            (h2ids-reserved ids) (h2ids-opened ids) (h2ids-resets ids)
+                                            (h2ids-empty ids) 0))
+                          (c2 (make-h2conn (h2conn-server c) (h2conn-phase c) (h2conn-buf c) (h2conn-local c)
+                                           (h2conn-acked c) (h2conn-pending c) (h2conn-remote c) (h2conn-limits c)
+                                           enc (h2conn-dec c) (put (h2conn-streams c) sid st) (h2conn-win c)
+                                           ids2 (h2conn-hb c) (h2conn-goaway c))))
+                     (res/Ok (cons c2 wire))))))))))))
 
   ;; HEADERS on a stream that is open for sending: a server response (1xx informational responses keep the stream
   ;; awaiting its final response), a promised stream's response, or trailers (END_STREAM required).
@@ -1293,26 +1304,30 @@
         (cond
           ((not (equal err "")) (res/Err (cat "http2: invalid fields: " err)))
           ((not es) (res/Err "http2: trailers must end the stream"))
-          (t (bind ((c1 H2Conn) (wire str)) (emit-headers c sid fs es)
-               (let* ((st0 (h2stream-state st))
-                      (st1 (if (fx= st0 1) 5 st0))
-                      (s2 (make-h2stream (after-local-end st1) (h2stream-send-window st) (h2stream-recv-window st)
-                                         (h2stream-recv-pending st) (h2stream-remaining st) (h2stream-phase st)
-                                         (h2stream-head st) t (h2stream-reset-local st))))
-                 (res/Ok (cons (set-stream c1 sid s2) wire)))))))
+          (t (match (emit-headers c sid fs es)
+               ((res/Err e) (res/Err e))
+               ((res/Ok p)
+                (let* ((st0 (h2stream-state st))
+                       (st1 (if (fx= st0 1) 5 st0))
+                       (s2 (make-h2stream (after-local-end st1) (h2stream-send-window st) (h2stream-recv-window st)
+                                          (h2stream-recv-pending st) (h2stream-remaining st) (h2stream-phase st)
+                                          (h2stream-head st) t (h2stream-reset-local st))))
+                  (res/Ok (cons (set-stream (car p) sid s2) (cdr p)))))))))
       (bind ((err str) (status i64) (_cl i64)) (fv/h2-validate-response fs)
         (let ((info (fx< status 200)))
           (cond
             ((not (equal err "")) (res/Err (cat "http2: invalid fields: " err)))
             ((and info es) (res/Err "http2: an informational response cannot end the stream"))
-            (t (bind ((c1 H2Conn) (wire str)) (emit-headers c sid fs es)
-                 (let* ((st0 (h2stream-state st))
-                        (st1 (if (fx= st0 1) 5 st0))
-                        (st2 (if es (after-local-end st1) st1))
-                        (s2 (make-h2stream st2 (h2stream-send-window st) (h2stream-recv-window st)
-                                           (h2stream-recv-pending st) (h2stream-remaining st) (h2stream-phase st)
-                                           (h2stream-head st) (not info) (h2stream-reset-local st))))
-                   (res/Ok (cons (set-stream c1 sid s2) wire))))))))))
+            (t (match (emit-headers c sid fs es)
+                 ((res/Err e) (res/Err e))
+                 ((res/Ok p)
+                  (let* ((st0 (h2stream-state st))
+                         (st1 (if (fx= st0 1) 5 st0))
+                         (st2 (if es (after-local-end st1) st1))
+                         (s2 (make-h2stream st2 (h2stream-send-window st) (h2stream-recv-window st)
+                                            (h2stream-recv-pending st) (h2stream-remaining st) (h2stream-phase st)
+                                            (h2stream-head st) (not info) (h2stream-reset-local st))))
+                    (res/Ok (cons (set-stream (car p) sid s2) (cdr p))))))))))))
 
   ;; A successful send result whose connection starts a new run of frames without progress (our own HEADERS or DATA
   ;; is progress the peer's WINDOW_UPDATE, PING and SETTINGS frames may follow).
@@ -1361,7 +1376,8 @@
   ;; h2-send-data without the progress mark.
   (def- send-data ((c H2Conn) (sid i64) (d str) (es bool)) -> (res/Result (pair H2Conn str) str)
     (let ((st (get (h2conn-streams c) sid))
-          (n (len d)))
+          (n (len d))
+          (mx (h2settings-max-frame-size (h2conn-remote c))))
       (cond
         ((fx= (h2conn-phase c) 3) (res/Err "http2: connection is closed"))
         ((or (null st) (not (or (fx= (h2stream-state st) 3) (fx= (h2stream-state st) 5))) (h2stream-reset-local st))
@@ -1369,14 +1385,15 @@
         ((not (h2stream-sent st)) (res/Err "http2: DATA before the final HEADERS"))
         ((fx> n (imax 0 (imin (h2win-send (h2conn-win c)) (h2stream-send-window st))))
          (res/Err "http2: DATA exceeds the flow-control window"))
+        ((fx> (framed-wire-len n mx 0) 67108864)
+         (res/Err "http2: encoded DATA exceeds 64 MiB string limit"))
         (t (let* ((w (h2conn-win c))
                   (w2 (make-h2win (fx- (h2win-send w) n) (h2win-recv w) (h2win-pending w)))
                   (st0 (h2stream-state st))
                   (st1 (if es (after-local-end st0) st0))
-                  (mx (h2settings-max-frame-size (h2conn-remote c)))
                   (wire (if (fx<= n mx)
                           (fr/h2-encode-data sid d es)
-                          (push-data-frames sid d 0 n mx es (strbuf-new (fx+ n (fx* 9 (fx+ 1 (fx/ n mx))))))))
+                          (push-data-frames sid d 0 n mx es (strbuf-new (framed-wire-len n mx 0)))))
                   (s1 (make-h2stream st1 (fx- (h2stream-send-window st) n) (h2stream-recv-window st)
                                      (h2stream-recv-pending st) (h2stream-remaining st) (h2stream-phase st)
                                      (h2stream-head st) (h2stream-sent st) (h2stream-reset-local st)))
@@ -1485,14 +1502,17 @@
           (t (bind ((enc hp/HpackEncoder) (block str)) (hp/hpack-encode (h2conn-enc c) fs)
                (let* ((mx (fx- (h2settings-max-frame-size (h2conn-remote c)) 4))
                       (blen (len block))
-                      (first (fr/h2-encode-push-promise sid promised (if (fx<= blen mx) block (sub block 0 mx)) (fx<= blen mx)))
-                      (wire (if (fx<= blen mx)
-                              first
-                              (let ((fmx (fx+ mx 4)))
-                                (push-cont-frames sid block mx blen fmx
-                                                  (strbuf-push-str! (strbuf-new (fx+ blen (fx* 9 (fx+ 2 (fx/ blen fmx))))) first)))))
-                      (c1 (h2conn-with-ids (h2conn-with-enc c enc) (h2ids-with-next-local ids (fx+ promised 2)))))
-                 (res/Ok (cons (set-stream c1 promised (h2stream-with-phase (new-stream c1 1) 2)) wire)))))))))
+                      (fmx (fx+ mx 4))
+                      (wlen (if (fx<= blen mx) (fx+ 13 blen) (framed-wire-len (fx- blen mx) fmx (fx+ 13 mx)))))
+                 (if (fx> wlen 67108864)
+                   (res/Err "http2: encoded PUSH_PROMISE exceeds 64 MiB string limit")
+                   (let* ((first (fr/h2-encode-push-promise sid promised (if (fx<= blen mx) block (sub block 0 mx)) (fx<= blen mx)))
+                          (wire (if (fx<= blen mx)
+                                  first
+                                  (push-cont-frames sid block mx blen fmx
+                                                    (strbuf-push-str! (strbuf-new wlen) first))))
+                          (c1 (h2conn-with-ids (h2conn-with-enc c enc) (h2ids-with-next-local ids (fx+ promised 2)))))
+                     (res/Ok (cons (set-stream c1 promised (h2stream-with-phase (new-stream c1 1) 2)) wire)))))))))))
 
   ;; ---------------------------------------------------------------------------
   ;; Re-exported codec entry points

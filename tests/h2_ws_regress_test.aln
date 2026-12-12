@@ -732,7 +732,20 @@
             (and (equal err "invalid content-length") (fx= cl -1))))
       (ck "control: 15-digit content-length accepted with exact value"
           (bind ((err str) (_m str) (cl i64)) (fv/h2-validate-request req15 nil)
-            (and (equal err "") (fx= cl 999999999999999)))))))
+            (and (equal err "") (fx= cl 999999999999999))))
+      ;; h2-send-data must fail cleanly with Err when DATA payload + 9-byte frame headers exceed 64 MiB string limit.
+      (ck "repro: h2-send-data rejects >64 MiB framed wire cleanly without panic"
+          (bind ((c0 h2/H2Conn) (_out str)) (h2/h2-conn-new nil (h2/h2-settings-default) (h2/h2-limits-default))
+            (let* ((sw (fr/h2-encode-settings (list (cons 4 100000000))))
+                   (wu (fr/h2-encode-window-update 0 100000000)))
+              (bind ((c1 h2/H2Conn) (_e1 (list h2/H2Event)) (_o1 str)) (feed c0 (cat sw wu))
+                (match (h2/h2-send-headers c1 1 (hp/hpack-pairs-to-fields (get-req)) nil)
+                  ((res/Ok p)
+                   (let ((big (rep "a" 67108856)))
+                     (match (h2/h2-send-data (car p) 1 big t)
+                       ((res/Err msg) (fx>= (string-find msg "64 MiB" 0) 0))
+                       ((res/Ok _) nil))))
+                  ((res/Err _) nil)))))))))
 
 ;; Runs every group and returns ALL_TESTS_PASSED with the check count, or raises with the failures.
 (def main () -> str

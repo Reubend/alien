@@ -539,10 +539,10 @@
   ;; Decomposition
   ;; ---------------------------------------------------------------------------
 
-  ;; Largest buffer the runtime allocates. A run of non-starters longer than this would encode to more than 64 MiB
-  ;; (every non-starter takes at least two UTF-8 bytes), so needing more is the string limit error.
+  ;; Largest entry buffer inside the 33,554,432-element runtime vector cap (3 header words + 33,554,429 entries).
+  ;; A run of non-starters longer than this encodes to ~64 MiB (each takes >= 2 UTF-8 bytes), so exceeding it returns limit-error.
   (def- max-entries () -> i64
-    33554432)
+    33554429)
 
   ;; Buffer size at which a dirty segment is processed in parts: before each starter appended past it, everything
   ;; already buffered is ordered, composed and written (NFC and NFKC keep a final starter with no marks after it).

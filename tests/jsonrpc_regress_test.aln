@@ -1009,4 +1009,10 @@
     (assert-throws "64 MiB ceiling on true result" (lambda () (rpc/try-encode-result big-id t)))
     (assert-throws "64 MiB ceiling on json-false result" (lambda () (rpc/try-encode-result big-id (json/json-false))))
     (assert-throws "64 MiB ceiling on clean str result" (lambda () (rpc/try-encode-result big-id "ok"))))
+  ;; Deep-nested canonical response (depth 120) must delegate out of fast-scan-val at depth >= 16 and pass try-encode-batch.
+  (let* ((open120 (sub (repeat-zeros 120 "") 0 0))
+         (mk (lambda (self n acc u) (if (fx<= n 0) acc (self self (fx- n 1) (cat acc u) u))))
+         (deep-res (cat "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":" (mk mk 120 "" "[") "1" (mk mk 120 "" "]") "}"))
+         (b-ok (rpc/try-encode-batch (list deep-res))))
+    (assert-true "deep-120 canonical response batch encode ok" (and (equal open120 "") (car b-ok))))
   "ALL_TRY_TESTS_PASSED")

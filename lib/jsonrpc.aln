@@ -436,11 +436,11 @@
         (102 (if (and (fx<= (fx+ i 5) n) (fx= (bytes-u32-at s i) 1936482662) (fx= (byte s (fx+ i 4)) 101)) (fx+ i 5) -1))
         (110 (if (and (fx<= (fx+ i 4) n) (fx= (bytes-u32-at s i) 1819047278)) (fx+ i 4) -1))
         (91 (cond
-              ((fx>= d 128) -1)
+              ((fx>= d 16) -1)
               ((and (fx< (fx+ i 1) n) (fx= (byte s (fx+ i 1)) 93)) (fx+ i 2))
               (t (fast-scan-arr s (fx+ i 1) n (fx+ d 1)))))
         (123 (cond
-               ((fx>= d 128) -1)
+               ((fx>= d 16) -1)
                ((and (fx< (fx+ i 1) n) (fx= (byte s (fx+ i 1)) 125)) (fx+ i 2))
                (t (fast-scan-obj s (fx+ i 1) n (fx+ d 1) nil 0 0))))
         (else -1))))
