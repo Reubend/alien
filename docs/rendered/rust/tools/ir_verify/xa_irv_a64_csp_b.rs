@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 125 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 126 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -451,10 +451,15 @@ fn xav_a64_csp_arg_ren(as_: Val, ps: Vec<Val>, acc: Vec<Val>, ax: Vec<Val>, uniq
             } } else { (if al_truthy(&(member(pty, vec!["i64", "i32", "i16", "i8", "b1"]))) { n } else { None }) });
             let tp = xav_a64_csp_root(al, head(head(ps)), 16);
             let sl = al_map_get_or(al_at(ax, 6), head(head(ps)), -1);
-            if ((!(sl == -1)) && al_truthy(&(fixnump(kw)))) {
-                cons(cons(sl, cons(cons(sym("k"), kw), cons(sym("v"), tp))), acc)
+            let a0 = if (al_truthy(&(uniq)) && al_truthy(&(fixnump(kw)))) {
+                cons(cons(cons(sym("k"), kw), cons(sym("w"), tp)), acc)
             } else {
                 acc
+            };
+            if ((!(sl == -1)) && al_truthy(&(fixnump(kw)))) {
+                cons(cons(sl, cons(cons(sym("k"), kw), cons(sym("v"), tp))), a0)
+            } else {
+                a0
             }
         } } else { acc }) }), ax, uniq)
     }
@@ -2722,7 +2727,7 @@ fn xav_a64_csp_tokens(prep: Vec<Val>, af: Val, v: Vec<Val>, cm: HashMap<Val, Val
         map_put(m, j, xav_a64_csp_call_fact(af, r))
     }), HashMap::new(), cm);
     let eqv = xav_a64_csp_eqv(af, al);
-    let gcs = xav_a64_csp_gc_names(eqv, af);
+    let gcs = xav_a64_csp_gc_names(eqv, af, al_at(prep, 7));
     let cdm0 = xav_a64_csp_canon_defs((if dm.contains_key(-2) { map_del(dm, -2) } else { dm }), eqv);
     let cdm = (if vecp(af) { xav_a64_csp_dup_val_defs(af, v, ov, eqv, cdm0, 0, n) } else { cdm0 });
     let cx0 = vec![
@@ -2867,12 +2872,27 @@ fn xav_a64_csp_state_at(v: Vec<Val>, cfg: Vec<Val>, ins: Vec<Val>, cx: Vec<Val>,
     }
 }
 
+/// Mark `call`/`call.u`/`call.rt` destination lanes `dsts[i]` whose lane `i < 8` is proven fixnum in `air-fix` / `rt-fix` as `tag0`.
+// local
+fn xav_a64_csp_call_tag0(eqv: HashMap<Val, Val>, dsts: Vec<Val>, i: i64, cm: i64, m: HashMap<Val, Val>) -> HashMap<Val, Val> {
+    if ((!pairp(dsts)) || (i >= 8) || (cm == 0)) {
+        m
+    } else {
+        let d = head(dsts);
+        let hit = (pairp(d) && (stringp(head(d)) && ((tail(d) == "val") && (!((cm & xav_bit(i)) == 0)))));
+        xav_a64_csp_call_tag0(eqv, tail(dsts), al_wrap((i + 1)), cm, if al_truthy(&(hit)) {
+            map_put(m, xav_a64_csp_root(eqv, head(d), 16), sym("tag0"))
+        } else {
+            m
+        })
+    }
+}
+
 /// GC-safe value names of xav-a64-csp-gc-safe-p: the `val` identity-class roots (xav-a64-csp-val-roots), every `b1`
 /// value (0, or 1: a tag-1 word into page 0, outside every heap; mapped to `b1`) and the root of every class holding an
-/// `l.fix.word` of a tag-0 word or a value declared a fixnum (xav-a64-csp-fix-names): no heap pointer, mapped to `b1`
-/// too (xav-a64-csp-fxk-p).
+/// `l.fix.word` of a tag-0 word, a verified-GFP fixnum call result (`air-fix`), or a declared fixnum (xav-a64-csp-fix-names).
 // local
-fn xav_a64_csp_gc_names(eqv: HashMap<Val, Val>, af: Val) -> HashMap<Val, Val> {
+fn xav_a64_csp_gc_names(eqv: HashMap<Val, Val>, af: Val, air_fix: HashMap<Val, Val>) -> HashMap<Val, Val> {
     if vecp(af) {
         xav_a64_csp_tag0_prop(
             af,
@@ -2886,11 +2906,24 @@ fn xav_a64_csp_gc_names(eqv: HashMap<Val, Val>, af: Val) -> HashMap<Val, Val> {
                     (|m: HashMap<Val, Val>, b| -> HashMap<Val, Val> {
                         xav_list_fold(
                             (|m2: HashMap<Val, Val>, pi: Vec<Val>| -> HashMap<Val, Val> {
-                                if (pairp(nth(0, pi)) &&
-                                    pairp(head(nth(0, pi))) &&
-                                    (((nth(1, pi) == "l.fix.word") && al_truthy(&(xav_air_clauses_has_attr_p(nth(3, pi), "tag0")))) ||
+                                let op = nth(1, pi);
+                                let dsts = nth(0, pi);
+                                if (pairp(dsts) &&
+                                    pairp(head(dsts)) &&
+                                    (((op == "l.fix.word") && al_truthy(&(xav_air_clauses_has_attr_p(nth(3, pi), "tag0")))) ||
                                         al_truthy(&(xav_a64_csp_air_tag0_p(pi))))) {
-                                    map_put(m2, xav_a64_csp_root(eqv, head(head(nth(0, pi))), 16), sym("tag0"))
+                                    map_put(m2, xav_a64_csp_root(eqv, head(head(dsts)), 16), sym("tag0"))
+                                } else if (pairp(dsts) && al_truthy(&(member(op, vec!["call", "call.u"])))) {
+                                    let cm = al_map_get_or(air_fix, xav_a64_csp_callee(nth(2, pi)), 0);
+                                    if (cm > 0) {
+                                        xav_a64_csp_call_tag0(eqv, dsts, 0, cm, m2)
+                                    } else {
+                                        m2
+                                    }
+                                } else if (pairp(dsts) &&
+                                    (op == "call.rt") &&
+                                    al_truthy(&(xav_a64_gc_rt_fix_ret_p(xav_a64_csp_callee(nth(2, pi)))))) {
+                                    xav_a64_csp_call_tag0(eqv, dsts, 0, 1, m2)
                                 } else {
                                     m2
                                 }

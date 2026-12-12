@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 151 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 156 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -4377,6 +4377,82 @@ pub fn xa_be_a64_par_merge_res(res_vec: Val, idx: Val, nchunks: Val, cmod: Val, 
             let cdata = xa_cmod_xcmdata(cm);
             xa_be_a64_par_merge_res(res_vec, al_wrap((idx + 1)), nchunks, xa_dws_merge_dbg_cm(cmod, cm), new_id, xa_rev_prepend(cirs, irs_rev), xa_be_a64_par_merge_intern(csymord, syms), xa_append_fast(csymord, symord), xa_be_a64_par_merge_intern(cstrord, strs), xa_append_fast(cstrord, strord), xa_be_a64_par_merge_intern(cbigord, bigs), xa_append_fast(cbigord, bigord), xa_append_fast(cquos, quos), xa_append_fast(cdata, data))
         }
+    }
+}
+
+/// True when `iv[j, lim)` reaches `(lbl tgt)` after at least one non-label instruction (`seen`).
+pub fn xa_be_a64_ev_has_body_lbl_p(iv: Val, j: Val, lim: Val, tgt: Val, seen: Val) -> Val {
+    if (j >= lim) {
+        None
+    } else if al_eq(head(al_at(iv, j)), sym("lbl")) {
+        if (nth(1, al_at(iv, j)) == tgt) {
+            seen
+        } else {
+            xa_be_a64_ev_has_body_lbl_p(iv, al_wrap((j + 1)), lim, tgt, seen)
+        }
+    } else {
+        xa_be_a64_ev_has_body_lbl_p(iv, al_wrap((j + 1)), lim, tgt, true)
+    }
+}
+
+/// Scan straight-line shrink-wrap prologue/restore instructions from `j` to `lim` for `(b blbl) (lbl lh) ... (lbl blbl)`.
+pub fn xa_be_a64_ev_sw_join_scan(iv: Val, j: Val, lim: Val, n: Val) -> Val {
+    if (j >= lim) {
+        None
+    } else {
+        let ins = al_at(iv, j);
+        let op = head(ins);
+        if al_eq(op, sym("b")) {
+            if (al_wrap((j + 1)) < n) {
+                if al_eq(head(al_at(iv, al_wrap((j + 1)))), sym("lbl")) {
+                    xa_be_a64_ev_has_body_lbl_p(iv, al_wrap((j + 2)), (if (al_wrap((j + 256)) < n) { al_wrap((j + 256)) } else { n }), nth(1, ins), None)
+                } else {
+                    None
+                }
+            } else {
+                None
+            }
+        } else if (al_truthy(&(member(op, vec![sym("bl"), sym("blr"), sym("brk"), sym("ret"), sym("lbl")]))) ||
+            al_truthy(&(xa_be_a64_ev_br_p(ins)))) {
+            None
+        } else {
+            xa_be_a64_ev_sw_join_scan(iv, al_wrap((j + 1)), lim, n)
+        }
+    }
+}
+
+/// True when frame push at `p` opens a `join-lbl` shrink-wrap prologue (`pfx-rw + pro + restores + (b blbl) + join-orig + (lbl blbl)`).
+pub fn xa_be_a64_ev_sw_join_p(iv: Val, p: Val, n: Val) -> Val {
+    if (p > 4) {
+        if (!(al_truthy(&(xa_be_a64_ev_stub_after_p(iv, al_wrap((p + 1)), n))))) {
+            xa_be_a64_ev_sw_join_scan(iv, al_wrap((p + 1)), (if (al_wrap((p + 100)) < n) { al_wrap((p + 100)) } else { n }), n)
+        } else {
+            None
+        }
+    } else {
+        None
+    }
+}
+
+/// Tail-recursive scan for the last non-move register write in duplicate run `v[s, hi)`, falling back to `fb`.
+pub fn xa_be_a64_ev_last_dup_loop(v: Val, s: Val, hi: Val, fb: Val) -> Val {
+    let j = xa_be_a64_ev_last_nonaddr(v, s, hi);
+    if (j < 0) {
+        fb
+    } else if al_truthy(&(member(head(al_at(v, j)), vec![sym("mov-rr"), sym("fmov-dd")]))) {
+        xa_be_a64_ev_last_dup_loop(v, s, j, (if (fb < 0) { j } else { fb }))
+    } else {
+        j
+    }
+}
+
+/// Collect the set of hot `main` block IDs present in owner vector `ov[j, n)`.
+pub fn xa_be_a64_ev_hot_blks(ov: Val, j: Val, n: Val, m: Val) -> Val {
+    if (j >= n) {
+        m
+    } else {
+        let k = xa_be_a64_ev_pos_key(al_at(ov, j));
+        xa_be_a64_ev_hot_blks(ov, al_wrap((j + 1)), n, (if pairp(k) { map_put(m, head(k), true) } else { m }))
     }
 }
 

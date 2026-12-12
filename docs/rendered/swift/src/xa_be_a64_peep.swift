@@ -2961,6 +2961,8 @@ func xaBeA64EvMono(_ os: Any?, _ pos: Any?, _ cur: Any?, _ hc: Any?, _ closed: A
                 return !vecp(cur)
             } else if o[2] != nil {
                 return (o[0] < 0 || o == cur || !(closed.index(forKey: xaBeA64EvKey(o, pos)) != nil))
+            } else if (vecp(cur) && cur[2] != nil) {
+                return nil
             } else if !vecp(hc) {
                 return !(closed.index(forKey: o[0]) != nil)
             } else if o[0] == hc[0] {
@@ -3001,10 +3003,7 @@ func xaBeA64EvMarkDups(_ ir: Any?, _ os: Any?) -> Any? {
 /// that no label precedes: the prefix falls into it), or -1 (a push at the entry, or only trap-stub pushes).
 func xaBeA64EvSwPush(_ iv: Any?) -> Any? {
     let p = xaBeA64EvPushAt(iv, 0, Int64(iv.count))
-    if (nil != nil &&
-        p > 4 &&
-        !((iv[p - 1]).0 == "lbl") &&
-        !((xaBeA64EvStubAfterP(iv, p + 1, Int64(iv.count))) != nil)) {
+    if (xaBeA64EvSwJoinP(iv, p, Int64(iv.count))) != nil {
         return p
     } else {
         return -1
@@ -3321,7 +3320,15 @@ func xaBeA64EvDupCheck(_ iv: Any?, _ ov: Any?, _ j: Any?, _ n: Any?, _ acc: Any?
         let e = xaBeA64EvSameRun(ov, j, n, d)
         let mf = xaBeA64EvOwnerAt(ov, [d[0], d[1], nil], 0, n)
         let ok = (mf >= 0 && (xaBeA64EvCopyLikeP(iv, j, e, (mf, xaBeA64EvSameRun(ov, mf, n, ov[mf])))) != nil)
-        let pv = (acc == nil ? "pro" : acc.0)
+        let pv = ({
+            if acc == nil {
+                return "pro"
+            } else if xaBeA64EvDupP(acc.0) != nil {
+                return [-1, -1, nil, 0]
+            } else {
+                return acc.0
+            }
+        }())
         return xaBeA64EvDupCheck(
             iv,
             ov,
@@ -3385,6 +3392,7 @@ func xaBeA64EvFinalOwners(_ v: Any?, _ ir: Any?, _ os: Any?, _ pos: Any?) -> Any
                                 0,
                                 pp,
                                 xaBeA64EvHotKeys(v, f1, re, n, [:]),
+                                xaBeA64EvHotBlks(body, 0, Int64(body.count), [:]),
                                 [:],
                                 nil
                             ),
@@ -3694,7 +3702,7 @@ func xaBeA64EvHotKeys(_ iv: Any?, _ ov: Any?, _ j: Any?, _ n: Any?, _ m: Any?) -
 /// of a position the body also holds (`ks`) is a duplicate of it when it is that position's twin (or a branch or label
 /// continuing such a copy), else code of no AIR owner (`(vec -1 -1 nil 0)`, glue a pass made); a position only the prefix
 /// runs keeps its owner unless it comes back after other code (`kd`: the ones met), then glue of the code before it.
-func xaBeA64EvPrefixDups(_ iv: Any?, _ ov: Any?, _ tv: Any?, _ j: Any?, _ e: Any?, _ ks: Any?, _ kd: Any?, _ acc: Any?) -> Any? {
+func xaBeA64EvPrefixDups(_ iv: Any?, _ ov: Any?, _ tv: Any?, _ j: Any?, _ e: Any?, _ ks: Any?, _ bks: Any?, _ kd: Any?, _ acc: Any?) -> Any? {
     if j >= e {
         return reverse(acc)
     } else {
@@ -3704,11 +3712,18 @@ func xaBeA64EvPrefixDups(_ iv: Any?, _ ov: Any?, _ tv: Any?, _ j: Any?, _ e: Any
         let glueP = (iv[j].0 == "lbl" ||
             xaBeA64EvBrP(iv[j]) != nil ||
             (member(iv[j].0, ["mov-rr", "fmov-dd"])) != nil)
+        let pvOk = (glueP != nil && vecp(pv) && !(xaBeA64EvDupP(pv) != nil && pv[3] == 0))
         let o1 = ({
             if (pairp(k) && (ks.index(forKey: k) != nil)) {
                 if tv[j] == o {
                     return [o[0], o[1], nil, 1]
-                } else if (glueP != nil && xaBeA64EvDupP(pv) != nil && pv[3] > 0) {
+                } else if pvOk != nil {
+                    return pv
+                } else {
+                    return [-1, -1, nil, 0]
+                }
+            } else if (pairp(k) && (bks.index(forKey: k.0) != nil)) {
+                if pvOk != nil {
                     return pv
                 } else {
                     return [-1, -1, nil, 0]
@@ -3726,6 +3741,7 @@ func xaBeA64EvPrefixDups(_ iv: Any?, _ ov: Any?, _ tv: Any?, _ j: Any?, _ e: Any
             j + 1,
             e,
             ks,
+            bks,
             ((pairp(k) && o1 == o) ? kd.merging([k: true]) { _, new in new } : kd),
             (o1, acc)
         )
@@ -4318,7 +4334,7 @@ func xaBeA64EvSpillDef(_ v: Any?, _ s: Any?, _ e: Any?) -> Any? {
     if j >= 0 {
         return j
     } else {
-        return xaBeA64EvLastNonaddr(v, s, e)
+        return xaBeA64EvLastDupLoop(v, s, e, -1)
     }
 }
 
@@ -4742,7 +4758,7 @@ func xaBeA64EvDupAnchors(_ v: Any?, _ own: Any?, _ afn: Any?, _ j: Any?, _ n: An
             let e = xaBeA64EvSameRun(own, j, n, o)
             let ins = xaBeA64EvAirIns(afn, o[0], o[1])
             let ds = ((ins == nil || (xaBeA64EvTermP(afn, o[0], o[1])) != nil || xaBeA64EvCopySrc(ins) != nil) ? nil : xaAirInstDsts(ins))
-            let ja = (pairp(ds) ? xaBeA64EvLastNonaddr(v, j, e) : -1)
+            let ja = (pairp(ds) ? xaBeA64EvLastDupLoop(v, j, e, -1) : -1)
             let r = (ja >= 0 ? xaBeA64EvAnchorReg(v[ja], "") : "")
             let k = (o[0], o[1])
             return xaBeA64EvDupAnchors(

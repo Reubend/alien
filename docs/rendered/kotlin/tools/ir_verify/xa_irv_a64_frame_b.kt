@@ -4156,16 +4156,25 @@ private fun xavA64GcMapFixretMir(fents: List<Any?>, airFix: XaiStrIntMap, acc: X
     }
 }
 
+// Compute pure GFP `air-fn-name -> 8-bit x0..x7 fixnum return mask` over all return paths of verified AIR-L `lmod`.
+fun xavA64GcAirGfpFixret(lmod: Any?): XaiStrIntMap {
+    if (!pairp(lmod)) {
+        return emptyMap()
+    } else {
+        val afns = xavT2LmodFuncs(lmod)
+        val c0 = xavA64GcAirFnMasks(afns, emptyMap())
+        return xavA64GcGfpFixretLoop(afns, c0, (c0.size * 8L) + 4L)
+    }
+}
+
 // Build map `mir-name -> 8-bit x0..x7 fixnum return mask` over `mir-fns` from verified AIR-L module `lmod`.
 private fun xavA64GcLocalFixret(mirFns: List<Any?>, lmod: Any?): XaiStrIntMap {
     if (!pairp(lmod)) {
         return emptyMap()
     } else {
         val afns = xavT2LmodFuncs(lmod)
-        val c0 = xavA64GcAirFnMasks(afns, emptyMap())
-        val gfp = xavA64GcGfpFixretLoop(afns, c0, (c0.size * 8L) + 4L)
-        val fcs = xavA64GcScanFixcallsFns(afns, emptyMap())
-        val af = xavA64GcMergeFixcalls(mapKeys(fcs), gfp)
+        val gfp = xavA64GcAirGfpFixret(lmod)
+        val af = xavA64GcMergeFixcalls(mapKeys(xavA64GcScanFixcallsFns(afns, emptyMap())), gfp)
         if (af.size == 0L) {
             return emptyMap()
         } else {
@@ -4270,14 +4279,6 @@ private fun xavA64GcConstTagP(v: Long): Boolean {
 // True when `(and-bm rd rn immr imms)` clears low 3 bits (`1 <= immr <= 61` and `imms < immr`, e.g. `-8` = 61/60).
 private fun xavA64GcAndbmFixP(immr: Long, imms: Long): Boolean {
     return (immr >= 1L && immr <= 61L && imms >= 0L && imms < immr)
-}
-
-// True when a 64-bit `N=0` repeating bitmask immediate `(immr, imms)` has low 3 bits `000` (32/16/8/4-bit elements).
-private fun xavA64GcBm0FixP(immr: Long, imms: Long): Boolean {
-    return ((immr >= 1L && immr <= 29L && imms >= 0L && imms < immr) ||
-        (immr >= 1L && immr <= 13L && imms >= 32L && (imms - 32L) < immr) ||
-        (immr >= 1L && immr <= 5L && imms >= 48L && (imms - 48L) < immr) ||
-        (immr == 1L && imms == 56L))
 }
 
 // True when `(ubfm rd rn immr imms)` is a `ubfiz`/`lsl` left-inserting by `64 - immr >= 3` bits (`1 <= immr <= 61`, `0 <= imms < immr`).
@@ -5006,7 +5007,12 @@ private fun xavA64GcOrrmKill(ks: List<Any?>, om: XaiIntIntMap, wm: Long): XaiInt
         val hit = run {
             when {
                 (k >= 600L && k < 631L) -> {
-                    !((wm and xavBit(k - 600L)) == 0L)
+                    (!((wm and xavBit(k - 600L)) == 0L) ||
+                        (v >= 10L && v <= 40L && !((wm and xavBit(v - 10L)) == 0L)) ||
+                        (v >= 50L && v <= 80L && !((wm and xavBit(v - 50L)) == 0L)))
+                }
+                k == 640L -> {
+                    (!((wm and xavBit(v shr 5L)) == 0L) || !((wm and xavBit(v and 31L)) == 0L))
                 }
                 (k >= 512L && k < 543L) -> {
                     !((wm and xavBit(k - 512L)) == 0L)
@@ -5114,6 +5120,81 @@ private fun xavA64GcUpdGpr(st: List<Any?>, rd: Long, isTag: Boolean, isNfx: Bool
     }
 }
 
+// Step `ldr-x`/`ldur-x` GPR load updates for AArch64 R1-R4 verification (FP slot, TCB extra-arg, and quote-fixvec tracking).
+private fun xavA64GcStepLdx(ins: List<Any?>, st0: List<Any?>): List<Any?> {
+    val rd = xavI1(ins)
+    val base = xavI2(ins)
+    val off = xavA64LoadOff(ins)
+    val om = st0[15]
+    if (!(fixnump(rd) != null && fixnump(base) != null)) {
+        return st0
+    } else {
+        val (isFp, boff) = xavA64GcFpBase(base, st0)
+        val w = boff + off
+        val sk = if (isFp != null && w < 16L) st0[8].getOrDefault(w, 2L) else 1L
+        val tagP = run {
+            when {
+                isFp != null -> {
+                    if (w >= 16L) {
+                        true
+                    } else {
+                        (sk == 1L || sk == 3L || sk == 4L)
+                    }
+                }
+                base == 28L -> {
+                    ((off >= 232L && off < 264L) || (off >= 512L && off < 8704L))
+                }
+                else -> {
+                    true
+                }
+            }
+        }
+        val pfP = ((isFp != null && w < 16L && sk == 3L) ||
+            (!(isFp != null) &&
+                !(base == 28L) &&
+                off == 11L &&
+                base >= 0L &&
+                base < 31L &&
+                om.getOrDefault(600L + base, 0L) == 3L) ||
+            (base == 28L &&
+                off >= 512L &&
+                off < 928L &&
+                (off and 7L) == 0L &&
+                run {
+                    val ek = (off - 512L) shr 3L
+                    val em = om.getOrDefault(128L, 0L)
+                    (ek < 52L && !((em and xavBit(ek)) == 0L))
+                }))
+        val s1 = xavA64GcUpdGpr(st0, rd, tagP, null, pfP, null, null, 0L, -2L)
+        val s2 = run {
+            when {
+                (isFp != null && w < 16L && sk == 4L && rd >= 0L && rd < 31L) -> {
+                    (s1 + (15L to (s1[15] + (600L + rd to 1L))))
+                }
+                (!(isFp != null) &&
+                    !(base == 28L) &&
+                    off == 3L &&
+                    base >= 0L &&
+                    base < 31L &&
+                    om.getOrDefault(600L + base, 0L) == 1L &&
+                    rd >= 0L &&
+                    rd < 31L &&
+                    !(rd == base)) -> {
+                    (s1 + (15L to (s1[15] + (600L + rd to 10L + base))))
+                }
+                else -> {
+                    s1
+                }
+            }
+        }
+        if (isFp != null && w <= -16L && (w and 7L) == 0L && rd >= 0L && rd < 31L) {
+            return (s2 + (15L to (s2[15] + (rd + 512L to w))))
+        } else {
+            return s2
+        }
+    }
+}
+
 // Step arithmetic/bitwise/load GPR updates for AArch64 R1-R4 verification (companion of `xav-a64-gc-step-gpr`).
 private fun xavA64GcStepGprAlu(ins: List<Any?>, st0: List<Any?>): List<Any?> {
     val op = ins.first
@@ -5209,7 +5290,7 @@ private fun xavA64GcStepGprAlu(ins: List<Any?>, st0: List<Any?>): List<Any?> {
                 }
             }
         }
-        (op == "orr-bm" || op == "eor-bm") -> {
+        (op == "orr-bm" || op == "eor-bm" || op == "orr-bm0" || op == "eor-bm0") -> {
             val rd = xavI1(ins)
             val rn = xavI2(ins)
             val ir = xavI3(ins)
@@ -5217,21 +5298,8 @@ private fun xavA64GcStepGprAlu(ins: List<Any?>, st0: List<Any?>): List<Any?> {
             if (!(fixnump(rd) != null && fixnump(rn) != null && fixnump(ir) != null && fixnump(`is`) != null)) {
                 return st0
             } else {
-                val m8 = xavA64GcAndbmFixP(ir, `is`)
+                val m8 = if (op == "orr-bm0" || op == "eor-bm0") xavA64GcBm0FixP(ir, `is`) else xavA64GcAndbmFixP(ir, `is`)
                 val isPf = (m8 != null && xavA64GcRegPfixP(rn, pfix))
-                return xavA64GcUpdGpr(st0, rd, isPf, null, isPf, null, null, 0L, -2L)
-            }
-        }
-        (op == "orr-bm0" || op == "eor-bm0" || op == "and-bm0") -> {
-            val rd = xavI1(ins)
-            val rn = xavI2(ins)
-            val ir = xavI3(ins)
-            val `is` = xavI4(ins)
-            if (!(fixnump(rd) != null && fixnump(rn) != null && fixnump(ir) != null && fixnump(`is`) != null)) {
-                return st0
-            } else {
-                val m8 = xavA64GcBm0FixP(ir, `is`)
-                val isPf = if (op == "and-bm0") (m8 != null || xavA64GcRegPfixP(rn, pfix)) else (m8 != null && xavA64GcRegPfixP(rn, pfix))
                 return xavA64GcUpdGpr(st0, rd, isPf, null, isPf, null, null, 0L, -2L)
             }
         }
@@ -5252,11 +5320,13 @@ private fun xavA64GcStepGprAlu(ins: List<Any?>, st0: List<Any?>): List<Any?> {
                 val onePf = (xavA64GcRegPfixP(r1, pfix) || xavA64GcRegPfixP(r2, pfix))
                 val bothPf = (xavA64GcRegPfixP(r1, pfix) && xavA64GcRegPfixP(r2, pfix))
                 val isPf = (zeroId != null || bothPf != null || ((op == "and-r" || op == "mul") && onePf != null))
+                val fxvAddr = (op == "add-r" && (xavA64GcFxvAddrP(om, r1, r2)) != null)
                 val s1 = xavA64GcUpdGpr(st0, rd, isPf, null, isPf, null, if (zeroId != null) 0L else null, 0L, -2L)
-                if ((op == "adds-r" || op == "subs-r") && s1[15].containsKey(131L)) {
-                    return (s1 + (15L to (s1[15] - 131L)))
+                val s2 = if (fxvAddr != null && rd >= 0L && rd < 31L) (s1 + (15L to (s1[15] + (600L + rd to 3L)))) else s1
+                if (op == "adds-r" || op == "subs-r") {
+                    return (s2 + (15L to ((s2[15] - 131L) - 640L)))
                 } else {
-                    return s1
+                    return s2
                 }
             }
         }
@@ -5271,50 +5341,7 @@ private fun xavA64GcStepGprAlu(ins: List<Any?>, st0: List<Any?>): List<Any?> {
             }
         }
         (op == "ldr-x" || op == "ldur-x") -> {
-            val rd = xavI1(ins)
-            val base = xavI2(ins)
-            val off = xavA64LoadOff(ins)
-            if (!(fixnump(rd) != null && fixnump(base) != null)) {
-                return st0
-            } else {
-                val (isFp, boff) = xavA64GcFpBase(base, st0)
-                val w = boff + off
-                val sk = if (isFp != null && w < 16L) st0[8].getOrDefault(w, 2L) else 1L
-                val tagP = run {
-                    when {
-                        isFp != null -> {
-                            if (w >= 16L) {
-                                true
-                            } else {
-                                (sk == 1L || sk == 3L || sk == 4L)
-                            }
-                        }
-                        base == 28L -> {
-                            ((off >= 232L && off < 264L) || (off >= 512L && off < 8704L))
-                        }
-                        else -> {
-                            true
-                        }
-                    }
-                }
-                val pfP = ((isFp != null && w < 16L && sk == 3L) ||
-                    (base == 28L &&
-                        off >= 512L &&
-                        off < 928L &&
-                        (off and 7L) == 0L &&
-                        run {
-                            val ek = (off - 512L) shr 3L
-                            val em = om.getOrDefault(128L, 0L)
-                            (ek < 52L && !((em and xavBit(ek)) == 0L))
-                        }))
-                val s1 = xavA64GcUpdGpr(st0, rd, tagP, null, pfP, null, null, 0L, -2L)
-                val s2 = if (isFp != null && w < 16L && sk == 4L && rd >= 0L && rd < 31L) (s1 + (15L to (s1[15] + (600L + rd to 1L)))) else s1
-                if (isFp != null && w <= -16L && (w and 7L) == 0L && rd >= 0L && rd < 31L) {
-                    return (s2 + (15L to (s2[15] + (rd + 512L to w))))
-                } else {
-                    return s2
-                }
-            }
+            return xavA64GcStepLdx(ins, st0)
         }
         op == "ldp-off" -> {
             val r0 = xavI1(ins)
@@ -5567,7 +5594,7 @@ private fun xavA64GcStepGpr(ins: List<Any?>, st0: List<Any?>): List<Any?> {
                     ncfxm,
                     ncinv
                 )
-                val s2 = if (rd >= 0L && rd < 31L && rs >= 0L && rs < 31L && om.containsKey(600L + rs)) (s1 + (15L to (s1[15] + (600L + rd to om[600L + rs])))) else s1
+                val s2 = if (rd >= 0L && rd < 31L && rs >= 0L && rs < 31L && s1[15].containsKey(600L + rs)) (s1 + (15L to (s1[15] + (600L + rd to s1[15][600L + rs])))) else s1
                 val (isFp, boff) = if (st0[1] != null && rd >= 0L && rd < 31L) xavA64GcFpBase(rs, st0) else Pair(null, 0L)
                 when {
                     isFp != null -> {
@@ -5639,7 +5666,7 @@ private fun xavA64GcStepGpr(ins: List<Any?>, st0: List<Any?>): List<Any?> {
                 return xavA64GcUpdGpr(st0, rd, ok, ok, null, null, null, 0L, -2L)
             }
         }
-        op == "and-bm" -> {
+        (op == "and-bm" || op == "and-bm0") -> {
             val rd = xavI1(ins)
             val rn = xavI2(ins)
             val ir = xavI3(ins)
@@ -5647,8 +5674,9 @@ private fun xavA64GcStepGpr(ins: List<Any?>, st0: List<Any?>): List<Any?> {
             if (!(fixnump(rd) != null && fixnump(rn) != null && fixnump(ir) != null && fixnump(`is`) != null)) {
                 return st0
             } else {
-                val isT7 = (ir == 0L && `is` == 2L)
-                val isFx = xavA64GcAndbmFixP(ir, `is`)
+                val isT7 = (op == "and-bm" && ir == 0L && `is` == 2L)
+                val isFx = ((if (op == "and-bm0") xavA64GcBm0FixP(ir, `is`) else xavA64GcAndbmFixP(ir, `is`)) != null ||
+                    (op == "and-bm0" && xavA64GcRegPfixP(rn, pfix)))
                 val fm = if (isT7 != null && rn >= 0L && rn < 31L && !(rd == rn)) xavBit(rn) or om.getOrDefault(rn, 0L) else 0L
                 return xavA64GcUpdGpr(st0, rd, isFx, null, isFx, null, null, fm, if (!(fm == 0L)) rd else -2L)
             }
@@ -5700,9 +5728,8 @@ private fun xavA64GcStepGpr(ins: List<Any?>, st0: List<Any?>): List<Any?> {
                         0L,
                         -2L
                     )
-                    if ((op == "adds-i" || op == "subs-i" || op == "adds-i12" || op == "subs-i12") &&
-                        s0[15].containsKey(131L)) {
-                        (s0 + (15L to (s0[15] - 131L)))
+                    if (op == "adds-i" || op == "subs-i" || op == "adds-i12" || op == "subs-i12") {
+                        (s0 + (15L to ((s0[15] - 131L) - 640L)))
                     } else {
                         s0
                     }
@@ -5795,118 +5822,6 @@ private fun xavA64GcMvFlagOm(ins: List<Any?>, om: XaiIntIntMap): XaiIntIntMap {
         }
         else -> {
             return om
-        }
-    }
-}
-
-// Evaluate AArch64 condition code `cc` against 4-bit NZCV flags (`N=8, Z=4, C=2, V=1`): 1=true, 0=false, -1=unknown.
-private fun xavA64NzcvCcEval(cc: String, nzcv: Long): Long {
-    val n = !((nzcv and 8L) == 0L)
-    val z = !((nzcv and 4L) == 0L)
-    val c = !((nzcv and 2L) == 0L)
-    val v = !((nzcv and 1L) == 0L)
-    val nv = n == v
-    when {
-        (cc == "eq" || cc == "e") -> {
-            if (z != null) {
-                return 1L
-            } else {
-                return 0L
-            }
-        }
-        cc == "ne" -> {
-            if (z != null) {
-                return 0L
-            } else {
-                return 1L
-            }
-        }
-        (cc == "cs" || cc == "hs" || cc == "ae") -> {
-            if (c != null) {
-                return 1L
-            } else {
-                return 0L
-            }
-        }
-        (cc == "cc" || cc == "lo" || cc == "b") -> {
-            if (c != null) {
-                return 0L
-            } else {
-                return 1L
-            }
-        }
-        cc == "mi" -> {
-            if (n != null) {
-                return 1L
-            } else {
-                return 0L
-            }
-        }
-        cc == "pl" -> {
-            if (n != null) {
-                return 0L
-            } else {
-                return 1L
-            }
-        }
-        cc == "vs" -> {
-            if (v != null) {
-                return 1L
-            } else {
-                return 0L
-            }
-        }
-        cc == "vc" -> {
-            if (v != null) {
-                return 0L
-            } else {
-                return 1L
-            }
-        }
-        (cc == "hi" || cc == "a") -> {
-            if (c != null && !(z != null)) {
-                return 1L
-            } else {
-                return 0L
-            }
-        }
-        (cc == "ls" || cc == "be") -> {
-            if (!(c != null) || z != null) {
-                return 1L
-            } else {
-                return 0L
-            }
-        }
-        cc == "ge" -> {
-            if (nv != null) {
-                return 1L
-            } else {
-                return 0L
-            }
-        }
-        (cc == "lt" || cc == "l") -> {
-            if (nv != null) {
-                return 0L
-            } else {
-                return 1L
-            }
-        }
-        (cc == "gt" || cc == "g") -> {
-            if (!(z != null) && nv != null) {
-                return 1L
-            } else {
-                return 0L
-            }
-        }
-        cc == "le" -> {
-            if (z != null || !(nv != null)) {
-                return 1L
-            } else {
-                return 0L
-            }
-        }
-        else -> {
-            return -1L
         }
     }
 }
@@ -6051,8 +5966,8 @@ private fun xavA64GcStepInst(ins: List<Any?>, st: List<Any?>, metaNgc: Long, sn:
                 cs,
                 st0[10],
                 st0[11],
-                0L,
-                -2L,
+                st0[12],
+                st0[13],
                 pf,
                 om
             ), "")
@@ -6071,8 +5986,8 @@ private fun xavA64GcStepInst(ins: List<Any?>, st: List<Any?>, metaNgc: Long, sn:
                 cs,
                 st0[10],
                 st0[11],
-                0L,
-                -2L,
+                st0[12],
+                st0[13],
                 pf,
                 om
             ), "")
@@ -6091,8 +6006,8 @@ private fun xavA64GcStepInst(ins: List<Any?>, st: List<Any?>, metaNgc: Long, sn:
                 cs,
                 st0[10],
                 st0[11],
-                0L,
-                -2L,
+                st0[12],
+                st0[13],
                 pf,
                 om
             ), "")
@@ -6111,8 +6026,8 @@ private fun xavA64GcStepInst(ins: List<Any?>, st: List<Any?>, metaNgc: Long, sn:
                 cs,
                 st0[10],
                 st0[11],
-                0L,
-                -2L,
+                st0[12],
+                st0[13],
                 pf,
                 om
             ), "")
@@ -6144,7 +6059,7 @@ private fun xavA64GcStepInst(ins: List<Any?>, st: List<Any?>, metaNgc: Long, sn:
         (op == "tst-bm" && fixnump(xavI1(ins)) != null && xavI2(ins) == 0L && xavI3(ins) == 2L) -> {
             val rn = xavI1(ins)
             val fm = if (rn >= 0L && rn < 31L) xavBit(rn) or om.getOrDefault(rn, 0L) else 0L
-            val om1 = if (om.containsKey(131L)) (om - 131L) else om
+            val om1 = ((om - 131L) - 640L)
             return Triple(true, xavA64GcMk(
                 st0[0],
                 st0[1],
@@ -6169,7 +6084,7 @@ private fun xavA64GcStepInst(ins: List<Any?>, st: List<Any?>, metaNgc: Long, sn:
             xavI2(ins) == 0L &&
             !(st0[12] == 0L) &&
             xavI1(ins) == st0[13]) -> {
-            val om1 = if (om.containsKey(131L)) (om - 131L) else om
+            val om1 = ((om - 131L) - 640L)
             return Triple(true, xavA64GcMk(
                 st0[0],
                 st0[1],
@@ -6201,7 +6116,7 @@ private fun xavA64GcStepInst(ins: List<Any?>, st: List<Any?>, metaNgc: Long, sn:
                 ((ci == -1L && (cc == "eq" || cc == "e")) ||
                     (ci <= -4L && ci >= -19L && xavA64NzcvCcEval(cc, -4L - ci) == 0L))
             }) -> {
-            val om1 = xavA64GcMvFlagOm(ins, om)
+            val om1 = ((xavA64GcMvFlagOm(ins, om)) - 640L)
             return Triple(true, xavA64GcMk(
                 st0[0],
                 st0[1],
@@ -6231,7 +6146,7 @@ private fun xavA64GcStepInst(ins: List<Any?>, st: List<Any?>, metaNgc: Long, sn:
                 }
             }
         }) != null -> {
-            val om1 = xavA64GcMvFlagOm(ins, om)
+            val om1 = xavA64GcFxvFlagOm(ins, xavA64GcMvFlagOm(ins, om), pf)
             return Triple(true, xavA64GcMk(
                 st0[0],
                 st0[1],
@@ -6543,50 +6458,58 @@ private fun xavA64GcWl(wl: List<Any?>, inM: Map<Any?, Any?>, bmap: List<Any?>, i
                     val eqP = (cc == "eq" || cc == "e")
                     val neP = cc == "ne"
                     val ccEv = if (top == "bcond" && cinv <= -4L && cinv >= -19L && !(cfxm == 0L)) xavA64NzcvCcEval(cc, -4L - cinv) else -1L
-                    val stT = run {
-                        when {
-                            (top == "bcond" && eqP != null && cinv == -1L && !(cfxm == 0L)) -> {
-                                xavA64GcRefineFx(st1, cfxm)
-                            }
-                            ccEv == 0L -> {
-                                xavA64GcRefineFx(st1, cfxm)
-                            }
-                            top == "cbz" -> {
-                                val br_2 = xavI1(lastIns)
-                                val s0 = if (fixnump(br_2) != null) xavA64GcRefineZero(st1, br_2) else st1
-                                if (fixnump(br_2) != null && cinv >= 0L && br_2 == cinv && !(cfxm == 0L)) {
-                                    xavA64GcRefineFx(s0, cfxm)
-                                } else {
-                                    s0
+                    val stT = xavA64GcFxvBcond(
+                        run {
+                            when {
+                                (top == "bcond" && eqP != null && cinv == -1L && !(cfxm == 0L)) -> {
+                                    xavA64GcRefineFx(st1, cfxm)
+                                }
+                                ccEv == 0L -> {
+                                    xavA64GcRefineFx(st1, cfxm)
+                                }
+                                top == "cbz" -> {
+                                    val br_2 = xavI1(lastIns)
+                                    val s0 = if (fixnump(br_2) != null) xavA64GcRefineZero(st1, br_2) else st1
+                                    if (fixnump(br_2) != null && cinv >= 0L && br_2 == cinv && !(cfxm == 0L)) {
+                                        xavA64GcRefineFx(s0, cfxm)
+                                    } else {
+                                        s0
+                                    }
+                                }
+                                else -> {
+                                    st1
                                 }
                             }
-                            else -> {
-                                st1
-                            }
-                        }
-                    }
-                    val stF = run {
-                        when {
-                            (top == "bcond" && neP != null && cinv == -1L && !(cfxm == 0L)) -> {
-                                xavA64GcRefineFx(st1, cfxm)
-                            }
-                            ccEv == 1L -> {
-                                xavA64GcRefineFx(st1, cfxm)
-                            }
-                            top == "cbnz" -> {
-                                val br_2 = xavI1(lastIns)
-                                val s0 = if (fixnump(br_2) != null) xavA64GcRefineZero(st1, br_2) else st1
-                                if (fixnump(br_2) != null && cinv >= 0L && br_2 == cinv && !(cfxm == 0L)) {
-                                    xavA64GcRefineFx(s0, cfxm)
-                                } else {
-                                    s0
+                        },
+                        cc,
+                        true
+                    )
+                    val stF = xavA64GcFxvBcond(
+                        run {
+                            when {
+                                (top == "bcond" && neP != null && cinv == -1L && !(cfxm == 0L)) -> {
+                                    xavA64GcRefineFx(st1, cfxm)
+                                }
+                                ccEv == 1L -> {
+                                    xavA64GcRefineFx(st1, cfxm)
+                                }
+                                top == "cbnz" -> {
+                                    val br_2 = xavI1(lastIns)
+                                    val s0 = if (fixnump(br_2) != null) xavA64GcRefineZero(st1, br_2) else st1
+                                    if (fixnump(br_2) != null && cinv >= 0L && br_2 == cinv && !(cfxm == 0L)) {
+                                        xavA64GcRefineFx(s0, cfxm)
+                                    } else {
+                                        s0
+                                    }
+                                }
+                                else -> {
+                                    st1
                                 }
                             }
-                            else -> {
-                                st1
-                            }
-                        }
-                    }
+                        },
+                        cc,
+                        null
+                    )
                     val (w1, m1) = if (ti >= 0L) xavA64GcPush(ti, stT, rest, inM) else Pair(rest, inM)
                     val (w2, m2) = if ((bi + 1L) < bmap.size) xavA64GcPush(bi + 1L, stF, w1, m1) else Pair(w1, m1)
                     return xavA64GcWl(w2, m2, bmap, imap, l2b, jtbls, metaNgc, sn, ln, lf, fnName, steps + 1L, lim)

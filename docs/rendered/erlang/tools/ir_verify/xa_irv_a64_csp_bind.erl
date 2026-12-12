@@ -1926,14 +1926,19 @@ xav_a64_csp_refine_const(St, R, K, Ax, Bid, EdgeP) ->
             end
     end.
 
-%% Refine a register (and both inputs of a preceding `orr-r`) on a proven zero-tag (`(r & 7) == 0`) edge.
+%% Refine a register (and both inputs of a preceding `orr-r`, skipping pure stores) on a proven zero-tag (`(r & 7) == 0`) edge.
 % local
 % -spec xav_a64_csp_refine_tag0_pair(list(), list(), integer(), integer(), integer(), map()) -> list().
 xav_a64_csp_refine_tag0_pair(St, V, Ps, Idx, R, Gcs) ->
     S1 = xav_a64_csp_refine_tag0(St, R, Gcs),
-    case (Idx > Ps) of
+    J0 = case ((Idx > al_wrap((Ps + 1))) andalso
+        al_truthy(member(al_car(al_at(V, al_wrap((Idx - 1)))), ['stur-x', 'str-x', 'stp-off']))) of
+        true -> al_wrap((Idx - 2));
+        false -> al_wrap((Idx - 1))
+    end,
+    case (J0 >= Ps) of
         true ->
-            P2 = al_at(V, al_wrap((Idx - 1))),
+            P2 = al_at(V, J0),
             case ((al_car(P2) =:= 'orr-r') andalso
                 (xav_i1(P2) =:= R) andalso
                 al_truthy(fixnump(xav_i2(P2))) andalso

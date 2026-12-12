@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 156 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 161 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -1384,7 +1384,8 @@ pub fn xav_a64_csp_prep(lmod: Val, mir_fns: Val, rt_tbls: Vec<Val>) -> Vec<Val> 
         xav_a64_csp_nhr_fix(cands),
         xav_a64_csp_legacy_p(rt_tbls),
         xav_a64_csp_labels(mir_fns, HashMap::new()),
-        nogc
+        nogc,
+        xav_a64_gc_air_gfp_fixret(lmod)
     ]
 }
 
@@ -2482,7 +2483,13 @@ fn xav_a64_csp_rename(st: Vec<Val>, pairs: Vec<Val>, gcs: HashMap<Val, Val>) -> 
                 if ((!al_truthy(&(fixnump(head(pr))))) &&
                     pairp(fr) &&
                     al_truthy(&(member(head(fr), vec![sym("e"), sym("k")])))) {
-                    vec![al_at(acc, 0), map_put(al_at(acc, 1), fr, to), al_at(acc, 2)]
+                    let tm = al_at(acc, 1);
+                    let t1 = if (tm.contains_key(fr) && pairp(to) && stringp(tail(to))) {
+                        xav_a64_csp_tok_add(tm.get(fr), tail(to))
+                    } else {
+                        to
+                    };
+                    vec![al_at(acc, 0), map_put(tm, fr, t1), al_at(acc, 2)]
                 } else if fn_.is_none() {
                     vec![
                         al_at(acc, 0),
@@ -3042,24 +3049,23 @@ fn xav_a64_csp_step_raw(st: Vec<Val>, ins: Vec<Val>, j: i64, cx: Vec<Val>) -> Ve
         }
     } else if __xar_case_k == sym("and-bm") || __xar_case_k == sym("orr-bm") || __xar_case_k == sym("eor-bm") {
         let c = xav_a64_csp_gtok(st, xav_i2(ins), None);
-        if (al_eq(op, sym("and-bm")) &&
+        let m8 = if al_truthy(&(fixnump(xav_i3(ins)))) {
+            if al_truthy(&(fixnump(xav_i4(ins)))) {
+                (
+                    (xav_i3(ins) > 0) &&
+                    ((xav_i3(ins) <= 61) && ((xav_i4(ins) >= 0) && (xav_i4(ins) < xav_i3(ins))))
+                )
+            } else {
+                None
+            }
+        } else {
+            None
+        };
+        if (al_truthy(&(m8)) &&
             (!al_truthy(&(xav_a64_csp_frame_tok_p(c)))) &&
             (!al_truthy(&(xav_a64_csp_tc_tok_p(c)))) &&
             (!(al_truthy(&(xav_a64_csp_ptr_src_p(c, al_at(cx, 2), al_at(cx, 6)))))) &&
-            al_truthy(&(fixnump(xav_i3(ins)))) &&
-            al_truthy(&(fixnump(xav_i4(ins)))) &&
-            (xav_i3(ins) > 0) &&
-            (xav_i3(ins) <= 61) &&
-            (xav_i4(ins) < xav_i3(ins))) {
-            xav_a64_csp_gset(st, d, sym("tag0"))
-        } else if (al_eq(op, sym("orr-bm")) &&
-            (xav_i2(ins) == 31) &&
-            al_truthy(&(fixnump(xav_i3(ins)))) &&
-            al_truthy(&(fixnump(xav_i4(ins)))) &&
-            (xav_i3(ins) > 0) &&
-            (xav_i3(ins) <= 61) &&
-            (xav_i4(ins) >= 0) &&
-            (xav_i4(ins) < xav_i3(ins))) {
+            (al_eq(op, sym("and-bm")) || al_truthy(&(xav_a64_csp_tag0_p(c, al_at(cx, 6)))))) {
             xav_a64_csp_gset(st, d, sym("tag0"))
         } else if (pairp(c) &&
             al_eq(head(c), sym("k")) &&
@@ -3081,6 +3087,19 @@ fn xav_a64_csp_step_raw(st: Vec<Val>, ins: Vec<Val>, j: i64, cx: Vec<Val>) -> Ve
                     }
                 }
             ))
+        } else {
+            xav_a64_csp_step_mem(st, ins, j, cx)
+        }
+    } else if __xar_case_k == sym("and-bm0") || __xar_case_k == sym("orr-bm0") || __xar_case_k == sym("eor-bm0") {
+        let c = xav_a64_csp_gtok(st, xav_i2(ins), None);
+        if (al_truthy(&(fixnump(xav_i3(ins)))) &&
+            al_truthy(&(fixnump(xav_i4(ins)))) &&
+            al_truthy(&(xav_a64_gc_bm0_fix_p(xav_i3(ins), xav_i4(ins)))) &&
+            (!al_truthy(&(xav_a64_csp_frame_tok_p(c)))) &&
+            (!al_truthy(&(xav_a64_csp_tc_tok_p(c)))) &&
+            (!(al_truthy(&(xav_a64_csp_ptr_src_p(c, al_at(cx, 2), al_at(cx, 6)))))) &&
+            (al_eq(op, sym("and-bm0")) || al_truthy(&(xav_a64_csp_tag0_p(c, al_at(cx, 6)))))) {
+            xav_a64_csp_gset(st, d, sym("tag0"))
         } else {
             xav_a64_csp_step_mem(st, ins, j, cx)
         }
@@ -4043,6 +4062,190 @@ pub fn xav_a64_sa_bc_str_read_p(imap: Vec<Val>, idx: i64, base: i64, didx: i64, 
                 xav_a64_bcs_find_chk(imap, al_wrap((idx - 1)), lim, didx, rfix, req, lm, None, -1, true)
             }
         }
+    }
+}
+
+/// True when an `N=0` AArch64 logical bitmask immediate `(immr, imms)` clears all low 3 bits `(w & 7) == 0`.
+pub fn xav_a64_gc_bm0_fix_p(immr: i64, imms: i64) -> bool {
+    if ((immr < 0) || (immr > 63) || (imms < 0) || (imms > 59)) {
+        None
+    } else {
+        let es = (if (imms < 32) { 32 } else { (if (imms < 48) { 16 } else { (if (imms < 56) { 8 } else { 4 }) }) });
+        let m = al_wrap((es - 1));
+        let r = (immr & m);
+        let s = (imms & m);
+        ((r >= 1) && ((r <= al_wrap((es - 3))) && (s < r)))
+    }
+}
+
+/// True when `(add-r rd r1 r2)` computes `v + 8*k` for verified all-fixnum quote vector `v` and bounds-checked byte offset `8*k`.
+pub fn xav_a64_gc_fxv_addr_p(om: XaiIntIntMap, r1: i64, r2: i64) -> bool {
+    (
+        (r1 >= 0) &&
+        (
+            (r1 < 31) &&
+            (
+                (r2 >= 0) &&
+                (
+                    (r2 < 31) &&
+                    (
+                        (
+                            (al_map_get_or(om, al_wrap((600 + r1)), 0) == 1) &&
+                            (al_map_get_or(om, al_wrap((600 + r2)), 0) == al_wrap((50 + r1)))
+                        ) ||
+                        (
+                            (al_map_get_or(om, al_wrap((600 + r2)), 0) == 1) &&
+                            (al_map_get_or(om, al_wrap((600 + r1)), 0) == al_wrap((50 + r2)))
+                        )
+                    )
+                )
+            )
+        )
+    )
+}
+
+/// Update pending verified-fixvec bounds check `om[640]` on a flag-setting instruction (`cmp-r-lsl ridx rlen 3` sets `ridx*32+rv`; others clear).
+pub fn xav_a64_gc_fxv_flag_om(ins: Vec<Val>, om: XaiIntIntMap, pfix: i64) -> XaiIntIntMap {
+    let om0 = (if om.contains_key(640) { map_del(om, 640) } else { om });
+    let op = head(ins);
+    if (al_eq(op, sym("cmp-r-lsl")) &&
+        (xav_i3(ins) == 3) &&
+        al_truthy(&(fixnump(xav_i1(ins)))) &&
+        al_truthy(&(fixnump(xav_i2(ins))))) {
+        let ri = xav_i1(ins);
+        let rl = xav_i2(ins);
+        let lv = (if ((rl >= 0) && (rl < 31)) { al_map_get_or(om0, al_wrap((600 + rl)), 0) } else { 0 });
+        if ((lv >= 10) &&
+            (lv <= 40) &&
+            (ri >= 0) &&
+            (ri < 31) &&
+            (!(ri == al_wrap((lv - 10)))) &&
+            (!((pfix & xav_bit(ri)) == 0))) {
+            map_put(om0, 640, (al_wrap((ri << 5)) | al_wrap((lv - 10))))
+        } else {
+            om0
+        }
+    } else {
+        om0
+    }
+}
+
+/// Refine `st` on `bcond cc` (`taken-p`: branch taken vs fallthrough) using pending `om[640]` (`ridx < len(rv)*8` unsigned).
+pub fn xav_a64_gc_fxv_bcond(st: Vec<Val>, cc: String, taken_p: bool) -> Vec<Val> {
+    let om = al_at(st, 15);
+    if (!om.contains_key(640)) {
+        st
+    } else {
+        let p = om.get(640);
+        let ri = (p >> 5);
+        let rv = (p & 31);
+        let om0 = map_del(om, 640);
+        let ok = if al_truthy(&(taken_p)) {
+            ((cc == "cc") || ((cc == "lo") || (cc == "b")))
+        } else {
+            ((cc == "cs") || ((cc == "hs") || (cc == "ae")))
+        };
+        map_put(st, 15, if (al_truthy(&(ok)) && (al_map_get_or(om0, al_wrap((600 + rv)), 0) == 1)) {
+            map_put(om0, al_wrap((600 + ri)), al_wrap((50 + rv)))
+        } else {
+            om0
+        })
+    }
+}
+
+/// Evaluate AArch64 condition code `cc` against 4-bit NZCV flags (`N=8, Z=4, C=2, V=1`): 1=true, 0=false, -1=unknown.
+pub fn xav_a64_nzcv_cc_eval(cc: String, nzcv: i64) -> i64 {
+    let n = (!((nzcv & 8) == 0));
+    let z = (!((nzcv & 4) == 0));
+    let c = (!((nzcv & 2) == 0));
+    let v = (!((nzcv & 1) == 0));
+    let nv = al_eq(n, v);
+    if ((cc == "eq") || (cc == "e")) {
+        if al_truthy(&(z)) {
+            1
+        } else {
+            0
+        }
+    } else if (cc == "ne") {
+        if al_truthy(&(z)) {
+            0
+        } else {
+            1
+        }
+    } else if ((cc == "cs") || (cc == "hs") || (cc == "ae")) {
+        if al_truthy(&(c)) {
+            1
+        } else {
+            0
+        }
+    } else if ((cc == "cc") || (cc == "lo") || (cc == "b")) {
+        if al_truthy(&(c)) {
+            0
+        } else {
+            1
+        }
+    } else if (cc == "mi") {
+        if al_truthy(&(n)) {
+            1
+        } else {
+            0
+        }
+    } else if (cc == "pl") {
+        if al_truthy(&(n)) {
+            0
+        } else {
+            1
+        }
+    } else if (cc == "vs") {
+        if al_truthy(&(v)) {
+            1
+        } else {
+            0
+        }
+    } else if (cc == "vc") {
+        if al_truthy(&(v)) {
+            0
+        } else {
+            1
+        }
+    } else if ((cc == "hi") || (cc == "a")) {
+        if (al_truthy(&(c)) && (!al_truthy(&(z)))) {
+            1
+        } else {
+            0
+        }
+    } else if ((cc == "ls") || (cc == "be")) {
+        if ((!al_truthy(&(c))) || al_truthy(&(z))) {
+            1
+        } else {
+            0
+        }
+    } else if (cc == "ge") {
+        if al_truthy(&(nv)) {
+            1
+        } else {
+            0
+        }
+    } else if ((cc == "lt") || (cc == "l")) {
+        if al_truthy(&(nv)) {
+            0
+        } else {
+            1
+        }
+    } else if ((cc == "gt") || (cc == "g")) {
+        if ((!al_truthy(&(z))) && al_truthy(&(nv))) {
+            1
+        } else {
+            0
+        }
+    } else if (cc == "le") {
+        if (al_truthy(&(z)) || (!al_truthy(&(nv)))) {
+            1
+        } else {
+            0
+        }
+    } else {
+        -1
     }
 }
 

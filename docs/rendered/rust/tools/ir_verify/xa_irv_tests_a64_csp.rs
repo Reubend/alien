@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 55 fns, 0 structs | 3 effectful]
+// [Alien pure view (rust) | 59 fns, 0 structs | 3 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -184,87 +184,742 @@ fn xav_a64_csp_f_call(fname: String, ins: Vec<Val>) -> Vec<Val> {
 /// Positive machine-only csp-v1 fixtures.
 // local
 fn xav_a64_csp_pos_cases() -> Vec<Val> {
+    append(
+        vec![
+            vec![
+                "a64-csp-pos-trap-user",
+                None,
+                xav_a64_csp_t_dump("xfn_csp3", 5, xav_a64_csp_f_trapu("xfn_csp3"))
+            ],
+            vec![
+                "a64-csp-pos-trap-user-far-scrub",
+                None,
+                xav_a64_csp_t_dump("xfn_csp3f", 5, xav_a64_csp_subst(xav_a64_csp_f_trapu("xfn_csp3f"), vec![sym("stur-x"), 16, 29, -40], vec![vec![sym("sub-i"), 17, 29, 40], vec![sym("str-x"), 16, 17, 0]]))
+            ],
+            vec![
+                "a64-pos-x27-dyn-bounded-aligned",
+                None,
+                xav_a64_csp_t_dump("xfn_x27_dyn_ok", 0, vec![
+                    vec![sym("lbl"), "xfn_x27_dyn_ok"],
+                    vec![sym("movz"), 16, 8192, 1],
+                    vec![sym("cmp-r"), 0, 16],
+                    vec![sym("bcond"), "hi", ".Lslow"],
+                    vec![sym("cmp-i"), 0, 0],
+                    vec![sym("bcond"), "gt", ".Lnz"],
+                    vec![sym("movz"), 0, 8, 0],
+                    vec![sym("lbl"), ".Lnz"],
+                    vec![sym("add-i"), 0, 0, 7],
+                    vec![sym("and-bm"), 0, 0, 61, 60],
+                    vec![sym("add-r"), 16, 27, 0],
+                    vec![sym("cmp-r"), 16, 26],
+                    vec![sym("bcond"), "hi", ".Lslow"],
+                    vec![sym("mov-rr"), 27, 16],
+                    vec![sym("movz"), 0, 0, 0],
+                    vec![sym("ret")],
+                    vec![sym("lbl"), ".Lslow"],
+                    vec![sym("movz"), 0, 0, 0],
+                    vec![sym("ret")]
+                ])
+            ],
+            vec!["a64-csp-pos-div-trap", None, xav_a64_csp_t_dump("xfn_csp4", 0, xav_a64_csp_f_div("xfn_csp4"))],
+            vec![
+                "a64-csp-pos-x16-across-lbl",
+                None,
+                xav_a64_csp_t_dump("xfn_csp7", 5, xav_a64_csp_f_body("xfn_csp7", vec![vec![sym("movz"), 16, 9, 0], vec![sym("lbl"), 98], vec![sym("mov-rr"), 3, 16]]))
+            ],
+            vec![
+                "a64-csp-pos-frame-store",
+                None,
+                xav_a64_csp_t_dump("xfn_csp6", 5, xav_a64_csp_f_body("xfn_csp6", vec![vec![sym("sub-i"), 8, 29, 24], vec![sym("stur-x"), 0, 8, 0]]))
+            ],
+            vec![
+                "a64-csp-pos-air-rt-b-error",
+                None,
+                xav_a64_csp_t_dump("xfn_csp5", 5, xav_a64_csp_f_call("xfn_csp5", None))
+            ],
+            vec![
+                "a64-r14-pos-counted-nil-root",
+                None,
+                xav_a64_csp_t_dump("xfn_r14p1", 3, vec![
+                    vec![sym("lbl"), "xfn_r14p1"],
+                    vec![sym("stp-pre"), 29, 30, 31, -2],
+                    vec![sym("mov-rr"), 29, 31],
+                    vec![sym("sub-i"), 31, 31, 48],
+                    vec![sym("movz"), 16, 3, 0],
+                    vec![sym("stp-off"), 19, 16, 29, -2],
+                    vec![sym("movz"), 16, 7, 0],
+                    vec![sym("stp-off"), 16, 16, 29, -4],
+                    vec![sym("tst-bm"), 0, 0, 2],
+                    vec![sym("bcond"), "ne", ".Lskip"],
+                    vec![sym("add-i"), 19, 0, 8],
+                    vec![sym("stur-x"), 19, 29, -24],
+                    vec![sym("bl"), "rt_b_cons"],
+                    vec![sym("lbl"), ".Lskip"],
+                    vec![sym("ldur-x"), 19, 29, -16],
+                    vec![sym("mov-rr"), 31, 29],
+                    vec![sym("ldp-post"), 29, 30, 31, 2],
+                    vec![sym("ret")]
+                ])
+            ],
+            vec![
+                "a64-r14-pos-fixnum-guard-mul",
+                None,
+                xav_a64_csp_t_dump("xfn_r14p2", 2, vec![
+                    vec![sym("lbl"), "xfn_r14p2"],
+                    vec![sym("stp-pre"), 29, 30, 31, -2],
+                    vec![sym("mov-rr"), 29, 31],
+                    vec![sym("sub-i"), 31, 31, 32],
+                    vec![sym("movz"), 16, 2, 0],
+                    vec![sym("stp-off"), 19, 16, 29, -2],
+                    vec![sym("movz"), 16, 7, 0],
+                    vec![sym("stur-x"), 16, 29, -24],
+                    vec![sym("tst-bm"), 0, 0, 2],
+                    vec![sym("bcond"), "ne", ".Lskip"],
+                    vec![sym("movz"), 11, 3, 0],
+                    vec![sym("mul"), 19, 0, 11],
+                    vec![sym("stur-x"), 19, 29, -24],
+                    vec![sym("bl"), "rt_b_cons"],
+                    vec![sym("lbl"), ".Lskip"],
+                    vec![sym("ldur-x"), 19, 29, -16],
+                    vec![sym("mov-rr"), 31, 29],
+                    vec![sym("ldp-post"), 29, 30, 31, 2],
+                    vec![sym("ret")]
+                ])
+            ],
+            vec![
+                "a64-r14-pos-neon-nil-fill",
+                None,
+                xav_a64_csp_t_dump("xfn_r14p3", 5, vec![
+                    vec![sym("lbl"), "xfn_r14p3"],
+                    vec![sym("stp-pre"), 29, 30, 31, -2],
+                    vec![sym("mov-rr"), 29, 31],
+                    vec![sym("sub-i"), 31, 31, 64],
+                    vec![sym("movz"), 16, 5, 0],
+                    vec![sym("stp-off"), 19, 16, 29, -2],
+                    vec![sym("movz"), 16, 7, 0],
+                    vec![sym("v-dup-gpr"), sym("d2"), 31, 16],
+                    vec![sym("stp-q-off"), 31, 31, 29, -3],
+                    vec![sym("bl"), "rt_b_cons"],
+                    vec![sym("ldur-x"), 19, 29, -16],
+                    vec![sym("mov-rr"), 31, 29],
+                    vec![sym("ldp-post"), 29, 30, 31, 2],
+                    vec![sym("ret")]
+                ])
+            ],
+            vec!["a64-csp-pos-lit-i64", None, xav_a64_csp_lit_i64_dump("xfn_liti64_ok", 40, true)],
+            vec!["a64-r14-pos-air-phi-fixret", None, xav_a64_r14_phi_dump("xfn_phip", sym("ok"))],
+            vec![
+                "a64-r14-pos-ubfiz-shift3",
+                None,
+                xav_a64_csp_t_dump("xfn_r525p1", 6, vec![
+                    vec![sym("lbl"), "xfn_r525p1"],
+                    vec![sym("stp-pre"), 29, 30, 31, -2],
+                    vec![sym("mov-rr"), 29, 31],
+                    vec![sym("sub-i"), 31, 31, 64],
+                    vec![sym("movz"), 16, 6, 0],
+                    vec![sym("stp-off"), 19, 16, 29, -2],
+                    vec![sym("movz"), 16, 7, 0],
+                    vec![sym("stp-off"), 16, 16, 29, -4],
+                    vec![sym("stp-off"), 16, 16, 29, -6],
+                    vec![sym("stur-x"), 16, 29, -56],
+                    vec![sym("movz"), 1, 5, 0],
+                    vec![sym("ubfm"), 1, 1, 61, 0],
+                    vec![sym("stur-x"), 1, 29, -56],
+                    vec![sym("bl"), "rt_fbip_i64_vec_ecc"],
+                    vec![sym("ldur-x"), 19, 29, -16],
+                    vec![sym("mov-rr"), 31, 29],
+                    vec![sym("ldp-post"), 29, 30, 31, 2],
+                    vec![sym("ret")]
+                ])
+            ],
+            vec![
+                "a64-r14-pos-sbfm-keeps-gpr-tag",
+                None,
+                xav_a64_csp_t_dump("xfn_r525p2", 2, vec![
+                    vec![sym("lbl"), "xfn_r525p2"],
+                    vec![sym("stp-pre"), 29, 30, 31, -2],
+                    vec![sym("mov-rr"), 29, 31],
+                    vec![sym("sub-i"), 31, 31, 32],
+                    vec![sym("movz"), 16, 2, 0],
+                    vec![sym("stp-off"), 19, 16, 29, -2],
+                    vec![sym("movz"), 16, 7, 0],
+                    vec![sym("stur-x"), 16, 29, -24],
+                    vec![sym("and-bm"), 10, 2, 0, 2],
+                    vec![sym("sbfm"), 11, 3, 3, 63],
+                    vec![sym("cbnz"), 10, ".Lskip"],
+                    vec![sym("add-i"), 19, 2, 8],
+                    vec![sym("bl"), "rt_b_cons"],
+                    vec![sym("lbl"), ".Lskip"],
+                    vec![sym("ldur-x"), 19, 29, -16],
+                    vec![sym("mov-rr"), 31, 29],
+                    vec![sym("ldp-post"), 29, 30, 31, 2],
+                    vec![sym("ret")]
+                ])
+            ],
+            vec![
+                "a64-r14-pos-popcnt-fixret",
+                None,
+                xav_a64_csp_t_dump("xfn_r525p3", 2, vec![
+                    vec![sym("lbl"), "xfn_r525p3"],
+                    vec![sym("stp-pre"), 29, 30, 31, -2],
+                    vec![sym("mov-rr"), 29, 31],
+                    vec![sym("sub-i"), 31, 31, 32],
+                    vec![sym("movz"), 16, 2, 0],
+                    vec![sym("stp-off"), 19, 16, 29, -2],
+                    vec![sym("movz"), 16, 7, 0],
+                    vec![sym("stur-x"), 16, 29, -24],
+                    vec![sym("bl"), "rt_b_i64_popcnt"],
+                    vec![sym("add-r"), 19, 0, 0],
+                    vec![sym("movz"), 1, 7, 0],
+                    vec![sym("bl"), "rt_b_cons"],
+                    vec![sym("ldur-x"), 19, 29, -16],
+                    vec![sym("mov-rr"), 31, 29],
+                    vec![sym("ldp-post"), 29, 30, 31, 2],
+                    vec![sym("ret")]
+                ])
+            ],
+            vec![
+                "a64-r14-pos-ccmp-fixnum-guard",
+                None,
+                xav_a64_csp_t_dump("xfn_r581p1", 3, vec![
+                    vec![sym("lbl"), "xfn_r581p1"],
+                    vec![sym("stp-pre"), 29, 30, 31, -2],
+                    vec![sym("mov-rr"), 29, 31],
+                    vec![sym("sub-i"), 31, 31, 48],
+                    vec![sym("movz"), 16, 3, 0],
+                    vec![sym("stp-off"), 19, 16, 29, -2],
+                    vec![sym("stp-off"), 21, 20, 29, -4],
+                    vec![sym("mov-rr"), 19, 0],
+                    vec![sym("tst-bm"), 19, 0, 2],
+                    vec![sym("ccmp-i"), 19, 0, 4, "eq"],
+                    vec![sym("bcond"), "le", ".Lskip"],
+                    vec![sym("sbfm"), 1, 19, 3, 63],
+                    vec![sym("mul"), 1, 1, 19],
+                    vec![sym("add-r-lsl"), 21, 1, 1, 1],
+                    vec![sym("bl"), "rt_b_cons"],
+                    vec![sym("lbl"), ".Lskip"],
+                    vec![sym("ldp-off"), 20, 19, 29, -3],
+                    vec![sym("ldur-x"), 21, 29, -32],
+                    vec![sym("mov-rr"), 31, 29],
+                    vec![sym("ldp-post"), 29, 30, 31, 2],
+                    vec![sym("ret")]
+                ])
+            ],
+            vec![
+                "a64-r14-pos-x25-copy-fixnum-guard",
+                None,
+                xav_a64_csp_t_dump("xfn_r581p2", 2, vec![
+                    vec![sym("lbl"), "xfn_r581p2"],
+                    vec![sym("stp-pre"), 29, 30, 31, -2],
+                    vec![sym("mov-rr"), 29, 31],
+                    vec![sym("sub-i"), 31, 31, 48],
+                    vec![sym("movz"), 16, 2, 0],
+                    vec![sym("stp-off"), 19, 16, 29, -2],
+                    vec![sym("movz"), 16, 7, 0],
+                    vec![sym("stur-x"), 16, 29, -24],
+                    vec![sym("stur-x"), 25, 29, -32],
+                    vec![sym("mov-rr"), 25, 2],
+                    vec![sym("tst-bm"), 2, 0, 2],
+                    vec![sym("bcond"), "ne", ".Lskip"],
+                    vec![sym("add-i"), 19, 25, 8],
+                    vec![sym("bl"), "rt_b_cons"],
+                    vec![sym("lbl"), ".Lskip"],
+                    vec![sym("ldur-x"), 19, 29, -16],
+                    vec![sym("ldur-x"), 25, 29, -32],
+                    vec![sym("mov-rr"), 31, 29],
+                    vec![sym("ldp-post"), 29, 30, 31, 2],
+                    vec![sym("ret")]
+                ])
+            ],
+            vec![
+                "a64-r672-pos-tcb-store-keeps-slot-alias",
+                None,
+                xav_a64_csp_t_dump("xfn_r672p1", 2, vec![
+                    vec![sym("lbl"), "xfn_r672p1"],
+                    vec![sym("stp-pre"), 29, 30, 31, -2],
+                    vec![sym("mov-rr"), 29, 31],
+                    vec![sym("sub-i"), 31, 31, 32],
+                    vec![sym("movz"), 16, 2, 0],
+                    vec![sym("stp-off"), 19, 16, 29, -2],
+                    vec![sym("movz"), 16, 7, 0],
+                    vec![sym("stur-x"), 16, 29, -24],
+                    vec![sym("stur-x"), 0, 29, -24],
+                    vec![sym("ldur-x"), 1, 29, -24],
+                    vec![sym("str-x"), 31, 28, 200],
+                    vec![sym("tst-bm"), 1, 0, 2],
+                    vec![sym("bcond"), "ne", ".Lskip"],
+                    vec![sym("ldur-x"), 2, 29, -24],
+                    vec![sym("add-i"), 19, 2, 8],
+                    vec![sym("bl"), "rt_b_cons"],
+                    vec![sym("lbl"), ".Lskip"],
+                    vec![sym("ldur-x"), 19, 29, -16],
+                    vec![sym("mov-rr"), 31, 29],
+                    vec![sym("ldp-post"), 29, 30, 31, 2],
+                    vec![sym("ret")]
+                ])
+            ],
+            vec![
+                "a64-r672-pos-movz-csel-pfix",
+                None,
+                xav_a64_csp_t_dump("xfn_r672p2", 2, vec![
+                    vec![sym("lbl"), "xfn_r672p2"],
+                    vec![sym("stp-pre"), 29, 30, 31, -2],
+                    vec![sym("mov-rr"), 29, 31],
+                    vec![sym("sub-i"), 31, 31, 32],
+                    vec![sym("movz"), 16, 2, 0],
+                    vec![sym("stp-off"), 19, 16, 29, -2],
+                    vec![sym("movz"), 16, 7, 0],
+                    vec![sym("stur-x"), 16, 29, -24],
+                    vec![sym("tst-bm"), 0, 0, 2],
+                    vec![sym("movz"), 2, 0, 0],
+                    vec![sym("csel"), 0, 0, 2, "eq"],
+                    vec![sym("add-i"), 19, 0, 8],
+                    vec![sym("bl"), "rt_b_cons"],
+                    vec![sym("ldur-x"), 19, 29, -16],
+                    vec![sym("mov-rr"), 31, 29],
+                    vec![sym("ldp-post"), 29, 30, 31, 2],
+                    vec![sym("ret")]
+                ])
+            ],
+            vec![
+                "a64-r672-pos-orrbm-tag0-gcslot",
+                None,
+                xav_a64_csp_t_dump("xfn_r672p3", 2, vec![
+                    vec![sym("lbl"), "xfn_r672p3"],
+                    vec![sym("stp-pre"), 29, 30, 31, -2],
+                    vec![sym("mov-rr"), 29, 31],
+                    vec![sym("sub-i"), 31, 31, 32],
+                    vec![sym("movz"), 16, 2, 0],
+                    vec![sym("stp-off"), 19, 16, 29, -2],
+                    vec![sym("movz"), 16, 7, 0],
+                    vec![sym("stur-x"), 16, 29, -24],
+                    vec![sym("orr-bm"), 16, 31, 61, 51],
+                    vec![sym("stur-x"), 16, 29, -24],
+                    vec![sym("bl"), "rt_b_cons"],
+                    vec![sym("ldur-x"), 19, 29, -16],
+                    vec![sym("mov-rr"), 31, 29],
+                    vec![sym("ldp-post"), 29, 30, 31, 2],
+                    vec![sym("ret")]
+                ])
+            ]
+        ],
+        xav_a64_pos_r703_cases()
+    )
+}
+
+/// Build an AIR-bound `-v2` dump with a verified all-fixnum quote vector `xq_r703` for R703 bounds-checked load fixtures.
+// local
+fn xav_a64_r703_fxv_dump(fname: String, tail_2: Vec<Val>) -> Vec<Val> {
+    let ins = append(
+        vec![
+            vec![sym("lbl"), fname],
+            vec![sym("stp-pre"), 29, 30, 31, -2],
+            vec![sym("mov-rr"), 29, 31],
+            vec![sym("sub-i"), 31, 31, 32],
+            vec![sym("movz"), 16, 2, 0],
+            vec![sym("stp-off"), 19, 16, 29, -2],
+            vec![sym("movz"), 16, 7, 0],
+            vec![sym("stur-x"), 16, 29, -24],
+            vec![sym("adr-ldr-x"), 0, "xq_r703"]
+        ],
+        tail_2,
+        vec![
+            vec![sym("lbl"), ".Lskip"],
+            vec![sym("ldur-x"), 19, 29, -16],
+            vec![sym("mov-rr"), 31, 29],
+            vec![sym("ldp-post"), 29, 30, 31, 2],
+            vec![sym("ret")]
+        ]
+    );
+    let ni = xav_list_len(ins);
+    let ci = xav_list_len(append(vec![0, 0, 0, 0, 0, 0, 0, 0, 0], tail_2));
+    vec![
+        sym("xa-air-a64-mir-dump-v2"),
+        "a64-r703fxv",
+        None,
+        vec![
+            sym("air-module"),
+            sym("m"),
+            vec![sym("data"), sym("v_r703"), sym("vec"), vec![8, 16, 24]],
+            vec![
+                sym("func"),
+                string_to_symbol(fname),
+                vec![vec![sym("a"), sym("val")], vec![sym("b"), sym("val")]],
+                sym("->"),
+                vec![sym("val")],
+                vec![sym("attrs"), sym("noguard")],
+                vec![
+                    sym("block"),
+                    sym("entry"),
+                    vec![vec![sym("a"), sym("val")], vec![sym("b"), sym("val")]],
+                    vec![sym("="), vec![sym("q"), sym("val")], vec![sym("h.const"), vec![sym("data"), sym("v_r703")]]],
+                    vec![
+                        sym("="),
+                        vec![sym("r"), sym("val")],
+                        vec![sym("call.rt"), vec![sym("sym"), sym("rt_b_cons")], sym("q"), sym("b")]
+                    ],
+                    vec![sym("ret"), sym("r")]
+                ]
+            ]
+        ],
+        vec![
+            vec![
+                fname,
+                2,
+                48,
+                true,
+                ins,
+                None,
+                vec![
+                    sym("ev"),
+                    1,
+                    vec![
+                        sym("csp-v1"),
+                        2,
+                        7,
+                        vec![
+                            sym("imap"),
+                            vec![sym("fn"), fname],
+                            vec![0, 0, sym("main"), 8, 9],
+                            vec![0, 1, sym("main"), 9, ci],
+                            vec![0, 2, sym("main"), ci, ni]
+                        ],
+                        vec![
+                            sym("def"),
+                            vec!["a", vec![vec![sym("main"), -2, 0]], "x0"],
+                            vec!["b", vec![vec![sym("main"), -2, 0]], "x1"],
+                            vec!["q", vec![vec![sym("main"), 8, 0]], "x0"],
+                            vec!["r", vec![vec![sym("main"), al_wrap((ci - 1)), 0]], "x0"]
+                        ],
+                        vec![sym("use")],
+                        vec![sym("calls"), vec![al_wrap((ci - 1)), vec![sym("air"), 0, 1, sym("main")], 1]]
+                    ],
+                    vec![sym("air-fn"), fname],
+                    vec![
+                        sym("tier2-v1"),
+                        vec![
+                            sym("sig"),
+                            vec![sym("params"), sym("val"), sym("val")],
+                            vec![sym("rets"), sym("val")],
+                            sym("legacy")
+                        ],
+                        vec![sym("layout"), vec![0, sym("val"), sym("gpr"), 0], vec![1, sym("val"), sym("gpr"), 1]],
+                        0,
+                        0,
+                        vec![sym("entry-copy"), 0, 0],
+                        vec![sym("calls")]
+                    ]
+                ]
+            ]
+        ]
+    ]
+}
+
+/// Build an AIR-bound 2-fn `-v2` dump testing GFP `raw-mv` fixnum return propagation into A-CSP (`x23` across safepoint).
+// local
+fn xav_a64_r703_rawmv_dump(fname: String, nonfix_p: bool) -> Vec<Val> {
+    let cnm = concat(fname, "_cal");
+    let cins = vec![
+        vec![sym("lbl"), cnm],
+        vec![sym("cbnz"), 1, ".Lb1"],
+        vec![sym("movz"), 0, 8, 0],
+        vec![sym("movz"), 1, 16, 0],
+        vec![sym("ret")],
+        vec![sym("lbl"), ".Lb1"],
+        vec![sym("movz"), 0, 8, 0],
+        (if al_truthy(&(nonfix_p)) { vec![sym("mov-rr"), 1, 0] } else { vec![sym("movz"), 1, 24, 0] }),
+        vec![sym("ret")]
+    ];
+    let minss = vec![
+        vec![sym("lbl"), fname],
+        vec![sym("stp-pre"), 29, 30, 31, -2],
+        vec![sym("mov-rr"), 29, 31],
+        vec![sym("sub-i"), 31, 31, 48],
+        vec![sym("movz"), 16, 2, 0],
+        vec![sym("stp-off"), 19, 16, 29, -2],
+        vec![sym("movz"), 16, 7, 0],
+        vec![sym("stur-x"), 16, 29, -24],
+        vec![sym("stur-x"), 23, 29, -40],
+        vec![sym("mov-rr"), 19, 0],
+        vec![sym("bl"), cnm],
+        vec![sym("stur-x"), 1, 29, -24],
+        vec![sym("mov-rr"), 23, 1],
+        vec![sym("mov-rr"), 0, 19],
+        vec![sym("mov-rr"), 1, 19],
+        vec![sym("bl"), "rt_b_cons"],
+        vec![sym("ldur-x"), 1, 29, -24],
+        vec![sym("mov-rr"), 0, 19],
+        vec![sym("bl"), "rt_b_cons"],
+        vec![sym("add-i"), 0, 23, 8],
+        vec![sym("ldur-x"), 19, 29, -16],
+        vec![sym("ldur-x"), 23, 29, -40],
+        vec![sym("mov-rr"), 31, 29],
+        vec![sym("ldp-post"), 29, 30, 31, 2],
+        vec![sym("ret")]
+    ];
+    vec![
+        sym("xa-air-a64-mir-dump-v2"),
+        "a64-r703mv",
+        None,
+        vec![
+            sym("air-module"),
+            sym("m"),
+            vec![
+                sym("func"),
+                string_to_symbol(cnm),
+                vec![vec![sym("p"), sym("val")], vec![sym("c"), sym("b1")]],
+                sym("->"),
+                vec![sym("val"), sym("val")],
+                vec![sym("attrs"), sym("raw-mv"), sym("noguard")],
+                vec![
+                    sym("block"),
+                    sym("entry"),
+                    vec![vec![sym("p"), sym("val")], vec![sym("c"), sym("b1")]],
+                    vec![sym("br"), sym("c"), sym("b1"), sym("b0")]
+                ],
+                vec![
+                    sym("block"),
+                    sym("b0"),
+                    None,
+                    vec![
+                        sym("="),
+                        vec![sym("a"), sym("val")],
+                        vec![sym("h.const"), vec![sym("i"), 1]],
+                        vec![sym("facts"), sym("fix")]
+                    ],
+                    vec![
+                        sym("="),
+                        vec![sym("b"), sym("val")],
+                        vec![sym("h.const"), vec![sym("i"), 2]],
+                        vec![sym("facts"), sym("fix")]
+                    ],
+                    vec![sym("ret"), sym("a"), sym("b")]
+                ],
+                if al_truthy(&(nonfix_p)) {
+                    vec![
+                        sym("block"),
+                        sym("b1"),
+                        None,
+                        vec![
+                            sym("="),
+                            vec![sym("a2"), sym("val")],
+                            vec![sym("h.const"), vec![sym("i"), 1]],
+                            vec![sym("facts"), sym("fix")]
+                        ],
+                        vec![sym("ret"), sym("a2"), sym("p")]
+                    ]
+                } else {
+                    vec![
+                        sym("block"),
+                        sym("b1"),
+                        None,
+                        vec![
+                            sym("="),
+                            vec![sym("a2"), sym("val")],
+                            vec![sym("h.const"), vec![sym("i"), 1]],
+                            vec![sym("facts"), sym("fix")]
+                        ],
+                        vec![
+                            sym("="),
+                            vec![sym("b2"), sym("val")],
+                            vec![sym("h.const"), vec![sym("i"), 3]],
+                            vec![sym("facts"), sym("fix")]
+                        ],
+                        vec![sym("ret"), sym("a2"), sym("b2")]
+                    ]
+                }
+            ],
+            vec![
+                sym("func"),
+                string_to_symbol(fname),
+                vec![vec![sym("x"), sym("val")], vec![sym("c"), sym("b1")]],
+                sym("->"),
+                vec![sym("val")],
+                vec![sym("attrs"), sym("noguard")],
+                vec![
+                    sym("block"),
+                    sym("entry"),
+                    vec![vec![sym("x"), sym("val")], vec![sym("c"), sym("b1")]],
+                    vec![
+                        sym("="),
+                        vec![vec![sym("r0"), sym("val")], vec![sym("r1"), sym("val")]],
+                        vec![sym("call"), vec![sym("sym"), string_to_symbol(cnm)], sym("x"), sym("c")],
+                        vec![sym("attr"), sym("mv-exact"), true],
+                        vec![
+                            sym("attr"),
+                            sym("abi"),
+                            vec![vec![sym("raw-mv")], vec![sym("params"), "val", "b1"], vec![sym("rets"), "val", "val"]]
+                        ]
+                    ],
+                    vec![sym("="), vec![sym("b1"), sym("i64")], vec![sym("l.val.bits"), sym("r1")]],
+                    vec![
+                        sym("="),
+                        vec![sym("k"), sym("val")],
+                        vec![sym("call.rt"), vec![sym("sym"), sym("rt_b_cons")], sym("x"), sym("x")]
+                    ],
+                    vec![
+                        sym("="),
+                        vec![sym("k2"), sym("val")],
+                        vec![sym("call.rt"), vec![sym("sym"), sym("rt_b_cons")], sym("x"), sym("r1")]
+                    ],
+                    vec![sym("="), vec![sym("b2"), sym("i64")], vec![sym("l.add"), sym("b1"), vec![sym("i"), 8]]],
+                    vec![
+                        sym("="),
+                        vec![sym("v"), sym("val")],
+                        vec![sym("l.fix.word"), sym("b2")],
+                        vec![sym("attr"), sym("tag0"), true]
+                    ],
+                    vec![sym("ret"), sym("v")]
+                ]
+            ]
+        ],
+        vec![
+            vec![
+                cnm,
+                0,
+                16,
+                true,
+                cins,
+                None,
+                vec![
+                    sym("ev"),
+                    1,
+                    vec![
+                        sym("csp-v1"),
+                        0,
+                        -1,
+                        append(
+                            vec![
+                                sym("imap"),
+                                vec![sym("fn"), cnm],
+                                vec![0, 0, sym("main"), 1, 2],
+                                vec![1, 0, sym("main"), 2, 3],
+                                vec![1, 1, sym("main"), 3, 4],
+                                vec![1, 2, sym("main"), 4, 5],
+                                vec![2, 0, sym("main"), 5, 7]
+                            ],
+                            if al_truthy(&(nonfix_p)) {
+                                vec![vec![2, 1, sym("main"), 7, 9]]
+                            } else {
+                                vec![vec![2, 1, sym("main"), 7, 8], vec![2, 2, sym("main"), 8, 9]]
+                            }
+                        ),
+                        if al_truthy(&(nonfix_p)) {
+                            vec![
+                                sym("def"),
+                                vec!["p", vec![vec![sym("main"), -2, 0]], "x0"],
+                                vec!["c", vec![vec![sym("main"), -2, 0]], "x1"],
+                                vec!["a", vec![vec![sym("main"), 2, 0]], "x0"],
+                                vec!["b", vec![vec![sym("main"), 3, 0]], "x1"],
+                                vec!["a2", vec![vec![sym("main"), 6, 0]], "x0"]
+                            ]
+                        } else {
+                            vec![
+                                sym("def"),
+                                vec!["p", vec![vec![sym("main"), -2, 0]], "x0"],
+                                vec!["c", vec![vec![sym("main"), -2, 0]], "x1"],
+                                vec!["a", vec![vec![sym("main"), 2, 0]], "x0"],
+                                vec!["b", vec![vec![sym("main"), 3, 0]], "x1"],
+                                vec!["a2", vec![vec![sym("main"), 6, 0]], "x0"],
+                                vec!["b2", vec![vec![sym("main"), 7, 0]], "x1"]
+                            ]
+                        },
+                        vec![sym("use")],
+                        vec![sym("calls")]
+                    ],
+                    vec![sym("air-fn"), cnm],
+                    vec![
+                        sym("tier2-v1"),
+                        vec![
+                            sym("sig"),
+                            vec![sym("params"), sym("val"), sym("b1")],
+                            vec![sym("rets"), sym("val"), sym("val")],
+                            vec![sym("raw-mv")]
+                        ],
+                        vec![sym("layout"), vec![0, sym("val"), sym("gpr"), 0], vec![1, sym("b1"), sym("gpr"), 1]],
+                        0,
+                        0,
+                        vec![sym("entry-copy"), 0, 0],
+                        vec![sym("calls")]
+                    ]
+                ]
+            ],
+            vec![
+                fname,
+                2,
+                64,
+                true,
+                minss,
+                None,
+                vec![
+                    sym("ev"),
+                    1,
+                    vec![
+                        sym("csp-v1"),
+                        2,
+                        7,
+                        vec![
+                            sym("imap"),
+                            vec![sym("fn"), fname],
+                            vec![0, 0, sym("main"), 9, 12],
+                            vec![0, 1, sym("main"), 12, 13],
+                            vec![0, 2, sym("main"), 13, 16],
+                            vec![0, 3, sym("main"), 16, 19],
+                            vec![0, 4, sym("main"), 19, 20],
+                            vec![0, 5, sym("main"), 20, 20],
+                            vec![0, 6, sym("main"), 20, 25]
+                        ],
+                        vec![
+                            sym("def"),
+                            vec!["x", vec![vec![sym("main"), -2, 0]], "x19"],
+                            vec!["c", vec![vec![sym("main"), -2, 0]], "x1"],
+                            vec!["r0", vec![vec![sym("main"), 10, 0]], "x0"],
+                            vec!["r1", vec![vec![sym("main"), 10, 1]], "x1"],
+                            vec!["b1", vec![vec![sym("main"), 12, 0]], "x23"],
+                            vec!["k", vec![vec![sym("main"), 15, 0]], "x0"],
+                            vec!["k2", vec![vec![sym("main"), 18, 0]], "x0"],
+                            vec!["b2", vec![vec![sym("main"), 19, 0]], "x0"],
+                            vec!["v", vec![vec![sym("main"), -1, 0]], "=b2"]
+                        ],
+                        vec![sym("use")],
+                        vec![
+                            sym("calls"),
+                            vec![10, vec![sym("air"), 0, 0, sym("main")], 0],
+                            vec![15, vec![sym("air"), 0, 2, sym("main")], 1],
+                            vec![18, vec![sym("air"), 0, 3, sym("main")], 1]
+                        ]
+                    ],
+                    vec![sym("air-fn"), fname],
+                    vec![
+                        sym("tier2-v1"),
+                        vec![
+                            sym("sig"),
+                            vec![sym("params"), sym("val"), sym("b1")],
+                            vec![sym("rets"), sym("val")],
+                            sym("legacy")
+                        ],
+                        vec![sym("layout"), vec![0, sym("val"), sym("gpr"), 0], vec![1, sym("b1"), sym("gpr"), 1]],
+                        0,
+                        0,
+                        vec![sym("entry-copy"), 0, 0],
+                        vec![sym("calls")]
+                    ]
+                ]
+            ]
+        ]
+    ]
+}
+
+/// R703 positive fixtures for `N=0` bitmask `orr-bm0`/`and-bm0`, `SP`-adj preserving tag-tests, store between `orr-r`
+/// and `tst-bm`, bounds-checked quote-fixvec indexed load, and GFP `raw-mv` fixnum return across safepoint.
+// local
+fn xav_a64_pos_r703_cases() -> Vec<Val> {
     vec![
         vec![
-            "a64-csp-pos-trap-user",
+            "a64-r703-pos-orrbm0-es32-gcslot",
             None,
-            xav_a64_csp_t_dump("xfn_csp3", 5, xav_a64_csp_f_trapu("xfn_csp3"))
-        ],
-        vec![
-            "a64-csp-pos-trap-user-far-scrub",
-            None,
-            xav_a64_csp_t_dump("xfn_csp3f", 5, xav_a64_csp_subst(xav_a64_csp_f_trapu("xfn_csp3f"), vec![sym("stur-x"), 16, 29, -40], vec![vec![sym("sub-i"), 17, 29, 40], vec![sym("str-x"), 16, 17, 0]]))
-        ],
-        vec![
-            "a64-pos-x27-dyn-bounded-aligned",
-            None,
-            xav_a64_csp_t_dump("xfn_x27_dyn_ok", 0, vec![
-                vec![sym("lbl"), "xfn_x27_dyn_ok"],
-                vec![sym("movz"), 16, 8192, 1],
-                vec![sym("cmp-r"), 0, 16],
-                vec![sym("bcond"), "hi", ".Lslow"],
-                vec![sym("cmp-i"), 0, 0],
-                vec![sym("bcond"), "gt", ".Lnz"],
-                vec![sym("movz"), 0, 8, 0],
-                vec![sym("lbl"), ".Lnz"],
-                vec![sym("add-i"), 0, 0, 7],
-                vec![sym("and-bm"), 0, 0, 61, 60],
-                vec![sym("add-r"), 16, 27, 0],
-                vec![sym("cmp-r"), 16, 26],
-                vec![sym("bcond"), "hi", ".Lslow"],
-                vec![sym("mov-rr"), 27, 16],
-                vec![sym("movz"), 0, 0, 0],
-                vec![sym("ret")],
-                vec![sym("lbl"), ".Lslow"],
-                vec![sym("movz"), 0, 0, 0],
-                vec![sym("ret")]
-            ])
-        ],
-        vec!["a64-csp-pos-div-trap", None, xav_a64_csp_t_dump("xfn_csp4", 0, xav_a64_csp_f_div("xfn_csp4"))],
-        vec![
-            "a64-csp-pos-x16-across-lbl",
-            None,
-            xav_a64_csp_t_dump("xfn_csp7", 5, xav_a64_csp_f_body("xfn_csp7", vec![vec![sym("movz"), 16, 9, 0], vec![sym("lbl"), 98], vec![sym("mov-rr"), 3, 16]]))
-        ],
-        vec![
-            "a64-csp-pos-frame-store",
-            None,
-            xav_a64_csp_t_dump("xfn_csp6", 5, xav_a64_csp_f_body("xfn_csp6", vec![vec![sym("sub-i"), 8, 29, 24], vec![sym("stur-x"), 0, 8, 0]]))
-        ],
-        vec![
-            "a64-csp-pos-air-rt-b-error",
-            None,
-            xav_a64_csp_t_dump("xfn_csp5", 5, xav_a64_csp_f_call("xfn_csp5", None))
-        ],
-        vec![
-            "a64-r14-pos-counted-nil-root",
-            None,
-            xav_a64_csp_t_dump("xfn_r14p1", 3, vec![
-                vec![sym("lbl"), "xfn_r14p1"],
-                vec![sym("stp-pre"), 29, 30, 31, -2],
-                vec![sym("mov-rr"), 29, 31],
-                vec![sym("sub-i"), 31, 31, 48],
-                vec![sym("movz"), 16, 3, 0],
-                vec![sym("stp-off"), 19, 16, 29, -2],
-                vec![sym("movz"), 16, 7, 0],
-                vec![sym("stp-off"), 16, 16, 29, -4],
-                vec![sym("tst-bm"), 0, 0, 2],
-                vec![sym("bcond"), "ne", ".Lskip"],
-                vec![sym("add-i"), 19, 0, 8],
-                vec![sym("stur-x"), 19, 29, -24],
-                vec![sym("bl"), "rt_b_cons"],
-                vec![sym("lbl"), ".Lskip"],
-                vec![sym("ldur-x"), 19, 29, -16],
-                vec![sym("mov-rr"), 31, 29],
-                vec![sym("ldp-post"), 29, 30, 31, 2],
-                vec![sym("ret")]
-            ])
-        ],
-        vec![
-            "a64-r14-pos-fixnum-guard-mul",
-            None,
-            xav_a64_csp_t_dump("xfn_r14p2", 2, vec![
-                vec![sym("lbl"), "xfn_r14p2"],
+            xav_a64_csp_t_dump("xfn_r703p1", 2, vec![
+                vec![sym("lbl"), "xfn_r703p1"],
                 vec![sym("stp-pre"), 29, 30, 31, -2],
                 vec![sym("mov-rr"), 29, 31],
                 vec![sym("sub-i"), 31, 31, 32],
@@ -272,32 +927,8 @@ fn xav_a64_csp_pos_cases() -> Vec<Val> {
                 vec![sym("stp-off"), 19, 16, 29, -2],
                 vec![sym("movz"), 16, 7, 0],
                 vec![sym("stur-x"), 16, 29, -24],
-                vec![sym("tst-bm"), 0, 0, 2],
-                vec![sym("bcond"), "ne", ".Lskip"],
-                vec![sym("movz"), 11, 3, 0],
-                vec![sym("mul"), 19, 0, 11],
-                vec![sym("stur-x"), 19, 29, -24],
-                vec![sym("bl"), "rt_b_cons"],
-                vec![sym("lbl"), ".Lskip"],
-                vec![sym("ldur-x"), 19, 29, -16],
-                vec![sym("mov-rr"), 31, 29],
-                vec![sym("ldp-post"), 29, 30, 31, 2],
-                vec![sym("ret")]
-            ])
-        ],
-        vec![
-            "a64-r14-pos-neon-nil-fill",
-            None,
-            xav_a64_csp_t_dump("xfn_r14p3", 5, vec![
-                vec![sym("lbl"), "xfn_r14p3"],
-                vec![sym("stp-pre"), 29, 30, 31, -2],
-                vec![sym("mov-rr"), 29, 31],
-                vec![sym("sub-i"), 31, 31, 64],
-                vec![sym("movz"), 16, 5, 0],
-                vec![sym("stp-off"), 19, 16, 29, -2],
-                vec![sym("movz"), 16, 7, 0],
-                vec![sym("v-dup-gpr"), sym("d2"), 31, 16],
-                vec![sym("stp-q-off"), 31, 31, 29, -3],
+                vec![sym("orr-bm0"), 16, 31, 29, 0],
+                vec![sym("stur-x"), 16, 29, -24],
                 vec![sym("bl"), "rt_b_cons"],
                 vec![sym("ldur-x"), 19, 29, -16],
                 vec![sym("mov-rr"), 31, 29],
@@ -305,37 +936,11 @@ fn xav_a64_csp_pos_cases() -> Vec<Val> {
                 vec![sym("ret")]
             ])
         ],
-        vec!["a64-csp-pos-lit-i64", None, xav_a64_csp_lit_i64_dump("xfn_liti64_ok", 40, true)],
-        vec!["a64-r14-pos-air-phi-fixret", None, xav_a64_r14_phi_dump("xfn_phip", sym("ok"))],
         vec![
-            "a64-r14-pos-ubfiz-shift3",
+            "a64-r703-pos-orrbm0-es4-gcslot",
             None,
-            xav_a64_csp_t_dump("xfn_r525p1", 6, vec![
-                vec![sym("lbl"), "xfn_r525p1"],
-                vec![sym("stp-pre"), 29, 30, 31, -2],
-                vec![sym("mov-rr"), 29, 31],
-                vec![sym("sub-i"), 31, 31, 64],
-                vec![sym("movz"), 16, 6, 0],
-                vec![sym("stp-off"), 19, 16, 29, -2],
-                vec![sym("movz"), 16, 7, 0],
-                vec![sym("stp-off"), 16, 16, 29, -4],
-                vec![sym("stp-off"), 16, 16, 29, -6],
-                vec![sym("stur-x"), 16, 29, -56],
-                vec![sym("movz"), 1, 5, 0],
-                vec![sym("ubfm"), 1, 1, 61, 0],
-                vec![sym("stur-x"), 1, 29, -56],
-                vec![sym("bl"), "rt_fbip_i64_vec_ecc"],
-                vec![sym("ldur-x"), 19, 29, -16],
-                vec![sym("mov-rr"), 31, 29],
-                vec![sym("ldp-post"), 29, 30, 31, 2],
-                vec![sym("ret")]
-            ])
-        ],
-        vec![
-            "a64-r14-pos-sbfm-keeps-gpr-tag",
-            None,
-            xav_a64_csp_t_dump("xfn_r525p2", 2, vec![
-                vec![sym("lbl"), "xfn_r525p2"],
+            xav_a64_csp_t_dump("xfn_r703p2", 2, vec![
+                vec![sym("lbl"), "xfn_r703p2"],
                 vec![sym("stp-pre"), 29, 30, 31, -2],
                 vec![sym("mov-rr"), 29, 31],
                 vec![sym("sub-i"), 31, 31, 32],
@@ -343,12 +948,9 @@ fn xav_a64_csp_pos_cases() -> Vec<Val> {
                 vec![sym("stp-off"), 19, 16, 29, -2],
                 vec![sym("movz"), 16, 7, 0],
                 vec![sym("stur-x"), 16, 29, -24],
-                vec![sym("and-bm"), 10, 2, 0, 2],
-                vec![sym("sbfm"), 11, 3, 3, 63],
-                vec![sym("cbnz"), 10, ".Lskip"],
-                vec![sym("add-i"), 19, 2, 8],
+                vec![sym("orr-bm0"), 16, 31, 1, 56],
+                vec![sym("stur-x"), 16, 29, -24],
                 vec![sym("bl"), "rt_b_cons"],
-                vec![sym("lbl"), ".Lskip"],
                 vec![sym("ldur-x"), 19, 29, -16],
                 vec![sym("mov-rr"), 31, 29],
                 vec![sym("ldp-post"), 29, 30, 31, 2],
@@ -356,10 +958,10 @@ fn xav_a64_csp_pos_cases() -> Vec<Val> {
             ])
         ],
         vec![
-            "a64-r14-pos-popcnt-fixret",
+            "a64-r703-pos-andbm0-es32-gcslot",
             None,
-            xav_a64_csp_t_dump("xfn_r525p3", 2, vec![
-                vec![sym("lbl"), "xfn_r525p3"],
+            xav_a64_csp_t_dump("xfn_r703p3", 2, vec![
+                vec![sym("lbl"), "xfn_r703p3"],
                 vec![sym("stp-pre"), 29, 30, 31, -2],
                 vec![sym("mov-rr"), 29, 31],
                 vec![sym("sub-i"), 31, 31, 32],
@@ -367,74 +969,20 @@ fn xav_a64_csp_pos_cases() -> Vec<Val> {
                 vec![sym("stp-off"), 19, 16, 29, -2],
                 vec![sym("movz"), 16, 7, 0],
                 vec![sym("stur-x"), 16, 29, -24],
-                vec![sym("bl"), "rt_b_i64_popcnt"],
-                vec![sym("add-r"), 19, 0, 0],
-                vec![sym("movz"), 1, 7, 0],
-                vec![sym("bl"), "rt_b_cons"],
-                vec![sym("ldur-x"), 19, 29, -16],
-                vec![sym("mov-rr"), 31, 29],
-                vec![sym("ldp-post"), 29, 30, 31, 2],
-                vec![sym("ret")]
-            ])
-        ],
-        vec![
-            "a64-r14-pos-ccmp-fixnum-guard",
-            None,
-            xav_a64_csp_t_dump("xfn_r581p1", 3, vec![
-                vec![sym("lbl"), "xfn_r581p1"],
-                vec![sym("stp-pre"), 29, 30, 31, -2],
-                vec![sym("mov-rr"), 29, 31],
-                vec![sym("sub-i"), 31, 31, 48],
-                vec![sym("movz"), 16, 3, 0],
-                vec![sym("stp-off"), 19, 16, 29, -2],
-                vec![sym("stp-off"), 21, 20, 29, -4],
-                vec![sym("mov-rr"), 19, 0],
-                vec![sym("tst-bm"), 19, 0, 2],
-                vec![sym("ccmp-i"), 19, 0, 4, "eq"],
-                vec![sym("bcond"), "le", ".Lskip"],
-                vec![sym("sbfm"), 1, 19, 3, 63],
-                vec![sym("mul"), 1, 1, 19],
-                vec![sym("add-r-lsl"), 21, 1, 1, 1],
-                vec![sym("bl"), "rt_b_cons"],
-                vec![sym("lbl"), ".Lskip"],
-                vec![sym("ldp-off"), 20, 19, 29, -3],
-                vec![sym("ldur-x"), 21, 29, -32],
-                vec![sym("mov-rr"), 31, 29],
-                vec![sym("ldp-post"), 29, 30, 31, 2],
-                vec![sym("ret")]
-            ])
-        ],
-        vec![
-            "a64-r14-pos-x25-copy-fixnum-guard",
-            None,
-            xav_a64_csp_t_dump("xfn_r581p2", 2, vec![
-                vec![sym("lbl"), "xfn_r581p2"],
-                vec![sym("stp-pre"), 29, 30, 31, -2],
-                vec![sym("mov-rr"), 29, 31],
-                vec![sym("sub-i"), 31, 31, 48],
-                vec![sym("movz"), 16, 2, 0],
-                vec![sym("stp-off"), 19, 16, 29, -2],
-                vec![sym("movz"), 16, 7, 0],
+                vec![sym("and-bm0"), 16, 0, 29, 0],
                 vec![sym("stur-x"), 16, 29, -24],
-                vec![sym("stur-x"), 25, 29, -32],
-                vec![sym("mov-rr"), 25, 2],
-                vec![sym("tst-bm"), 2, 0, 2],
-                vec![sym("bcond"), "ne", ".Lskip"],
-                vec![sym("add-i"), 19, 25, 8],
                 vec![sym("bl"), "rt_b_cons"],
-                vec![sym("lbl"), ".Lskip"],
                 vec![sym("ldur-x"), 19, 29, -16],
-                vec![sym("ldur-x"), 25, 29, -32],
                 vec![sym("mov-rr"), 31, 29],
                 vec![sym("ldp-post"), 29, 30, 31, 2],
                 vec![sym("ret")]
             ])
         ],
         vec![
-            "a64-r672-pos-tcb-store-keeps-slot-alias",
+            "a64-r703-pos-sp-adj-keeps-tagtest",
             None,
-            xav_a64_csp_t_dump("xfn_r672p1", 2, vec![
-                vec![sym("lbl"), "xfn_r672p1"],
+            xav_a64_csp_t_dump("xfn_r703p4", 2, vec![
+                vec![sym("lbl"), "xfn_r703p4"],
                 vec![sym("stp-pre"), 29, 30, 31, -2],
                 vec![sym("mov-rr"), 29, 31],
                 vec![sym("sub-i"), 31, 31, 32],
@@ -442,38 +990,15 @@ fn xav_a64_csp_pos_cases() -> Vec<Val> {
                 vec![sym("stp-off"), 19, 16, 29, -2],
                 vec![sym("movz"), 16, 7, 0],
                 vec![sym("stur-x"), 16, 29, -24],
-                vec![sym("stur-x"), 0, 29, -24],
-                vec![sym("ldur-x"), 1, 29, -24],
-                vec![sym("str-x"), 31, 28, 200],
-                vec![sym("tst-bm"), 1, 0, 2],
-                vec![sym("bcond"), "ne", ".Lskip"],
-                vec![sym("ldur-x"), 2, 29, -24],
-                vec![sym("add-i"), 19, 2, 8],
-                vec![sym("bl"), "rt_b_cons"],
-                vec![sym("lbl"), ".Lskip"],
-                vec![sym("ldur-x"), 19, 29, -16],
-                vec![sym("mov-rr"), 31, 29],
-                vec![sym("ldp-post"), 29, 30, 31, 2],
-                vec![sym("ret")]
-            ])
-        ],
-        vec![
-            "a64-r672-pos-movz-csel-pfix",
-            None,
-            xav_a64_csp_t_dump("xfn_r672p2", 2, vec![
-                vec![sym("lbl"), "xfn_r672p2"],
-                vec![sym("stp-pre"), 29, 30, 31, -2],
-                vec![sym("mov-rr"), 29, 31],
-                vec![sym("sub-i"), 31, 31, 32],
-                vec![sym("movz"), 16, 2, 0],
-                vec![sym("stp-off"), 19, 16, 29, -2],
-                vec![sym("movz"), 16, 7, 0],
-                vec![sym("stur-x"), 16, 29, -24],
-                vec![sym("tst-bm"), 0, 0, 2],
-                vec![sym("movz"), 2, 0, 0],
-                vec![sym("csel"), 0, 0, 2, "eq"],
+                vec![sym("and-bm"), 12, 0, 0, 2],
+                vec![sym("sub-i"), 31, 31, 16],
+                vec![sym("str-x"), 16, 31, 0],
+                vec![sym("ldr-x"), 16, 31, 0],
+                vec![sym("add-i"), 31, 31, 16],
+                vec![sym("cbnz"), 12, ".Lskip"],
                 vec![sym("add-i"), 19, 0, 8],
                 vec![sym("bl"), "rt_b_cons"],
+                vec![sym("lbl"), ".Lskip"],
                 vec![sym("ldur-x"), 19, 29, -16],
                 vec![sym("mov-rr"), 31, 29],
                 vec![sym("ldp-post"), 29, 30, 31, 2],
@@ -481,26 +1006,46 @@ fn xav_a64_csp_pos_cases() -> Vec<Val> {
             ])
         ],
         vec![
-            "a64-r672-pos-orrbm-tag0-gcslot",
+            "a64-r703-pos-orr-store-tstbm-mul",
             None,
-            xav_a64_csp_t_dump("xfn_r672p3", 2, vec![
-                vec![sym("lbl"), "xfn_r672p3"],
+            xav_a64_csp_t_dump("xfn_r703p5", 2, vec![
+                vec![sym("lbl"), "xfn_r703p5"],
                 vec![sym("stp-pre"), 29, 30, 31, -2],
                 vec![sym("mov-rr"), 29, 31],
-                vec![sym("sub-i"), 31, 31, 32],
+                vec![sym("sub-i"), 31, 31, 48],
                 vec![sym("movz"), 16, 2, 0],
                 vec![sym("stp-off"), 19, 16, 29, -2],
                 vec![sym("movz"), 16, 7, 0],
                 vec![sym("stur-x"), 16, 29, -24],
-                vec![sym("orr-bm"), 16, 31, 61, 51],
+                vec![sym("orr-r"), 16, 0, 1],
+                vec![sym("stur-x"), 16, 29, -40],
+                vec![sym("tst-bm"), 16, 0, 2],
+                vec![sym("bcond"), "ne", ".Lskip"],
+                vec![sym("mul"), 16, 0, 1],
                 vec![sym("stur-x"), 16, 29, -24],
                 vec![sym("bl"), "rt_b_cons"],
+                vec![sym("lbl"), ".Lskip"],
                 vec![sym("ldur-x"), 19, 29, -16],
                 vec![sym("mov-rr"), 31, 29],
                 vec![sym("ldp-post"), 29, 30, 31, 2],
                 vec![sym("ret")]
             ])
-        ]
+        ],
+        vec![
+            "a64-r703-pos-fxv-bchk-ldur11",
+            None,
+            xav_a64_r703_fxv_dump("xfn_r703p6", vec![
+                vec![sym("ldur-x"), 2, 0, 3],
+                vec![sym("movz"), 16, 0, 0],
+                vec![sym("cmp-r-lsl"), 16, 2, 3],
+                vec![sym("bcond"), "cs", ".Lskip"],
+                vec![sym("add-r"), 16, 0, 16],
+                vec![sym("ldur-x"), 0, 16, 11],
+                vec![sym("add-i"), 19, 0, 8],
+                vec![sym("bl"), "rt_b_cons"]
+            ])
+        ],
+        vec!["a64-r703-pos-rawmv-gfp-x23", None, xav_a64_r703_rawmv_dump("xfn_r703p7", None)]
     ]
 }
 
@@ -2948,6 +3493,220 @@ fn xav_a64_neg_gc_bm0_csel_cases() -> Vec<Val> {
     ]
 }
 
+/// R703 hostile negative soundness pins for N=0 bitmask masks, SP-adj tag-test clobber, store-skipping clobber,
+/// quote-fixvec bounds/offset/cc/clobber attacks, and non-fixnum `raw-mv` lane across safepoint.
+// local
+fn xav_a64_neg_r703_cases() -> Vec<Val> {
+    vec![
+        vec![
+            "a64-r703-neg-orrbm0-tag4-gcslot",
+            None,
+            xav_a64_r14_v1("xfn_r703n1", 2, vec![
+                vec![sym("lbl"), "xfn_r703n1"],
+                vec![sym("stp-pre"), 29, 30, 31, -2],
+                vec![sym("mov-rr"), 29, 31],
+                vec![sym("sub-i"), 31, 31, 32],
+                vec![sym("movz"), 16, 2, 0],
+                vec![sym("stp-off"), 19, 16, 29, -2],
+                vec![sym("movz"), 16, 7, 0],
+                vec![sym("stur-x"), 16, 29, -24],
+                vec![sym("orr-bm0"), 16, 31, 30, 0],
+                vec![sym("stur-x"), 16, 29, -24],
+                vec![sym("bl"), "rt_b_cons"],
+                vec![sym("ldur-x"), 19, 29, -16],
+                vec![sym("mov-rr"), 31, 29],
+                vec![sym("ldp-post"), 29, 30, 31, 2],
+                vec![sym("ret")]
+            ]),
+            "R1 violation: raw/uninit value live in GC-root slot"
+        ],
+        vec![
+            "a64-r703-neg-orrbm0-es4-s1-gcslot",
+            None,
+            xav_a64_r14_v1("xfn_r703n2", 2, vec![
+                vec![sym("lbl"), "xfn_r703n2"],
+                vec![sym("stp-pre"), 29, 30, 31, -2],
+                vec![sym("mov-rr"), 29, 31],
+                vec![sym("sub-i"), 31, 31, 32],
+                vec![sym("movz"), 16, 2, 0],
+                vec![sym("stp-off"), 19, 16, 29, -2],
+                vec![sym("movz"), 16, 7, 0],
+                vec![sym("stur-x"), 16, 29, -24],
+                vec![sym("orr-bm0"), 16, 31, 1, 57],
+                vec![sym("stur-x"), 16, 29, -24],
+                vec![sym("bl"), "rt_b_cons"],
+                vec![sym("ldur-x"), 19, 29, -16],
+                vec![sym("mov-rr"), 31, 29],
+                vec![sym("ldp-post"), 29, 30, 31, 2],
+                vec![sym("ret")]
+            ]),
+            "R1 violation: raw/uninit value live in GC-root slot"
+        ],
+        vec![
+            "a64-r703-neg-orrbm0-es2-gcslot",
+            None,
+            xav_a64_r14_v1("xfn_r703n3", 2, vec![
+                vec![sym("lbl"), "xfn_r703n3"],
+                vec![sym("stp-pre"), 29, 30, 31, -2],
+                vec![sym("mov-rr"), 29, 31],
+                vec![sym("sub-i"), 31, 31, 32],
+                vec![sym("movz"), 16, 2, 0],
+                vec![sym("stp-off"), 19, 16, 29, -2],
+                vec![sym("movz"), 16, 7, 0],
+                vec![sym("stur-x"), 16, 29, -24],
+                vec![sym("orr-bm0"), 16, 31, 1, 60],
+                vec![sym("stur-x"), 16, 29, -24],
+                vec![sym("bl"), "rt_b_cons"],
+                vec![sym("ldur-x"), 19, 29, -16],
+                vec![sym("mov-rr"), 31, 29],
+                vec![sym("ldp-post"), 29, 30, 31, 2],
+                vec![sym("ret")]
+            ]),
+            "R1 violation: raw/uninit value live in GC-root slot"
+        ],
+        vec![
+            "a64-r703-neg-orrbm0-nonfix-src",
+            None,
+            xav_a64_r14_v1("xfn_r703n4", 2, vec![
+                vec![sym("lbl"), "xfn_r703n4"],
+                vec![sym("stp-pre"), 29, 30, 31, -2],
+                vec![sym("mov-rr"), 29, 31],
+                vec![sym("sub-i"), 31, 31, 32],
+                vec![sym("movz"), 16, 2, 0],
+                vec![sym("stp-off"), 19, 16, 29, -2],
+                vec![sym("movz"), 16, 7, 0],
+                vec![sym("stur-x"), 16, 29, -24],
+                vec![sym("orr-bm0"), 16, 0, 29, 0],
+                vec![sym("stur-x"), 16, 29, -24],
+                vec![sym("bl"), "rt_b_cons"],
+                vec![sym("ldur-x"), 19, 29, -16],
+                vec![sym("mov-rr"), 31, 29],
+                vec![sym("ldp-post"), 29, 30, 31, 2],
+                vec![sym("ret")]
+            ]),
+            "R1 violation: raw/uninit value live in GC-root slot"
+        ],
+        vec![
+            "a64-r703-neg-sp-adj-clob-src",
+            None,
+            xav_a64_r14_v1("xfn_r703n5", 2, vec![
+                vec![sym("lbl"), "xfn_r703n5"],
+                vec![sym("stp-pre"), 29, 30, 31, -2],
+                vec![sym("mov-rr"), 29, 31],
+                vec![sym("sub-i"), 31, 31, 32],
+                vec![sym("movz"), 16, 2, 0],
+                vec![sym("stp-off"), 19, 16, 29, -2],
+                vec![sym("movz"), 16, 7, 0],
+                vec![sym("stur-x"), 16, 29, -24],
+                vec![sym("and-bm"), 12, 0, 0, 2],
+                vec![sym("sub-i"), 31, 31, 16],
+                vec![sym("movz"), 0, 5, 0],
+                vec![sym("add-i"), 31, 31, 16],
+                vec![sym("cbnz"), 12, ".Lskip"],
+                vec![sym("add-i"), 19, 0, 8],
+                vec![sym("bl"), "rt_b_cons"],
+                vec![sym("lbl"), ".Lskip"],
+                vec![sym("ldur-x"), 19, 29, -16],
+                vec![sym("mov-rr"), 31, 29],
+                vec![sym("ldp-post"), 29, 30, 31, 2],
+                vec![sym("ret")]
+            ]),
+            "R1 violation: raw unboxed value in callee-saved GC root reg x19"
+        ],
+        vec![
+            "a64-r703-neg-orr-movz-tstbm-mul",
+            None,
+            xav_a64_csp_t_dump("xfn_r703n6", 2, vec![
+                vec![sym("lbl"), "xfn_r703n6"],
+                vec![sym("stp-pre"), 29, 30, 31, -2],
+                vec![sym("mov-rr"), 29, 31],
+                vec![sym("sub-i"), 31, 31, 32],
+                vec![sym("movz"), 16, 2, 0],
+                vec![sym("stp-off"), 19, 16, 29, -2],
+                vec![sym("movz"), 16, 7, 0],
+                vec![sym("stur-x"), 16, 29, -24],
+                vec![sym("orr-r"), 16, 0, 1],
+                vec![sym("movz"), 1, 5, 0],
+                vec![sym("tst-bm"), 16, 0, 2],
+                vec![sym("bcond"), "ne", ".Lskip"],
+                vec![sym("mul"), 16, 0, 1],
+                vec![sym("stur-x"), 16, 29, -24],
+                vec![sym("bl"), "rt_b_cons"],
+                vec![sym("lbl"), ".Lskip"],
+                vec![sym("ldur-x"), 19, 29, -16],
+                vec![sym("mov-rr"), 31, 29],
+                vec![sym("ldp-post"), 29, 30, 31, 2],
+                vec![sym("ret")]
+            ]),
+            "R1 violation: raw/uninit value live in GC-root slot"
+        ],
+        vec![
+            "a64-r703-neg-fxv-unchecked-add",
+            None,
+            xav_a64_r703_fxv_dump("xfn_r703n7", vec![
+                vec![sym("movn"), 16, 7, 0],
+                vec![sym("add-r"), 16, 0, 16],
+                vec![sym("ldur-x"), 0, 16, 11],
+                vec![sym("add-i"), 19, 0, 8],
+                vec![sym("bl"), "rt_b_cons"]
+            ]),
+            "R1 violation: raw unboxed value in callee-saved GC root reg x19"
+        ],
+        vec![
+            "a64-r703-neg-fxv-wrong-cc",
+            None,
+            xav_a64_r703_fxv_dump("xfn_r703n8", vec![
+                vec![sym("ldur-x"), 2, 0, 3],
+                vec![sym("movn"), 16, 7, 0],
+                vec![sym("cmp-r-lsl"), 16, 2, 3],
+                vec![sym("bcond"), "cc", ".Lskip"],
+                vec![sym("add-r"), 16, 0, 16],
+                vec![sym("ldur-x"), 0, 16, 11],
+                vec![sym("add-i"), 19, 0, 8],
+                vec![sym("bl"), "rt_b_cons"]
+            ]),
+            "R1 violation: raw unboxed value in callee-saved GC root reg x19"
+        ],
+        vec![
+            "a64-r703-neg-fxv-wrong-off19",
+            None,
+            xav_a64_r703_fxv_dump("xfn_r703n9", vec![
+                vec![sym("ldur-x"), 2, 0, 3],
+                vec![sym("movz"), 16, 0, 0],
+                vec![sym("cmp-r-lsl"), 16, 2, 3],
+                vec![sym("bcond"), "cs", ".Lskip"],
+                vec![sym("add-r"), 16, 0, 16],
+                vec![sym("ldur-x"), 0, 16, 19],
+                vec![sym("add-i"), 19, 0, 8],
+                vec![sym("bl"), "rt_b_cons"]
+            ]),
+            "R1 violation: raw unboxed value in callee-saved GC root reg x19"
+        ],
+        vec![
+            "a64-r703-neg-fxv-movrr-kills-rv",
+            None,
+            xav_a64_r703_fxv_dump("xfn_r703n10", vec![
+                vec![sym("ldur-x"), 2, 0, 3],
+                vec![sym("mov-rr"), 0, 2],
+                vec![sym("movz"), 16, 0, 0],
+                vec![sym("cmp-r-lsl"), 16, 0, 3],
+                vec![sym("bcond"), "cs", ".Lskip"],
+                vec![sym("add-r"), 16, 0, 16],
+                vec![sym("ldur-x"), 0, 16, 11],
+                vec![sym("add-i"), 19, 0, 8],
+                vec![sym("bl"), "rt_b_cons"]
+            ]),
+            "R1 violation: raw unboxed value in callee-saved GC root reg x19"
+        ],
+        vec![
+            "a64-r703-neg-rawmv-nonfix-x23",
+            None,
+            xav_a64_r703_rawmv_dump("xfn_r703n11", true),
+            "x23 read after a safepoint left it stale"
+        ]
+    ]
+}
+
 /// All machine-only csp-v1, P9-2 R1-R4 GC-root, and L2-Opus AIR-bound negative fixtures.
 // local
 fn xav_a64_neg_csp_cases() -> Vec<Val> {
@@ -2965,7 +3724,10 @@ fn xav_a64_neg_csp_cases() -> Vec<Val> {
                             xav_a64_neg_gc_csop_cases(),
                             append(
                                 xav_a64_neg_r672_cases(),
-                                append(xav_a64_neg_gc_bm0_csel_cases(), append(xav_a64_neg_l2_cases(), xav_a64_neg_x27_pin_cases()))
+                                append(
+                                    xav_a64_neg_gc_bm0_csel_cases(),
+                                    append(xav_a64_neg_r703_cases(), append(xav_a64_neg_l2_cases(), xav_a64_neg_x27_pin_cases()))
+                                )
                             )
                         )
                     )

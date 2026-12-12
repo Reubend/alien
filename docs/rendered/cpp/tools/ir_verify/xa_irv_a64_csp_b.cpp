@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 125 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 126 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -581,7 +581,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
 [[nodiscard]] std::optional<std::string> xav_a64_csp_tokens(std::vector<AlVal> prep, auto af, std::vector<AlVal> v, AlMap cm, AlMap sm, auto b, AlMap bound, AlMap dm, int64_t nn, std::vector<AlVal> fent, std::vector<AlVal> sp, AlMap al);
 [[nodiscard]] AlMap xav_a64_csp_move_names(std::vector<AlVal> v, std::vector<AlVal> cfg, std::vector<AlVal> ins, std::vector<AlVal> cx, std::vector<AlVal> ax, AlMap bstart);
 [[nodiscard]] AlVal xav_a64_csp_state_at(std::vector<AlVal> v, std::vector<AlVal> cfg, std::vector<AlVal> ins, std::vector<AlVal> cx, std::vector<AlVal> ax, AlMap bstart, int64_t j);
-[[nodiscard]] AlMap xav_a64_csp_gc_names(AlMap eqv, auto af);
+[[nodiscard]] AlMap xav_a64_csp_gc_names(AlMap eqv, auto af, AlMap air_fix);
 [[nodiscard]] AlMap xav_a64_csp_val_roots(AlMap eqv, auto vt);
 [[nodiscard]] AlMap xav_a64_csp_eqv(auto af, AlMap al);
 [[nodiscard]] AlMap xav_a64_csp_canon_defs(AlMap dm, AlMap eqv);
@@ -1075,10 +1075,11 @@ template <typename C> inline auto al_reverse(const C& xs) {
           }();
           const auto tp = xav_a64_csp_root(al, al_head(al_head(ps)), int64_t{16});
           const auto sl = al_map_get_or(al_at_c<6>(ax), al_head(al_head(ps)), int64_t{-1});
+          const auto a0 = al_if((uniq && al_truthy(fixnump(kw))), [&]() { return al_cons(al_cons(al_cons(al_sym("k"), kw), al_cons(al_sym("w"), tp)), acc); }, [&]() { return acc; });
           if ((!(sl == int64_t{-1})) && al_truthy(fixnump(kw))) {
-            return al_cons(al_cons(sl, al_cons(al_cons(al_sym("k"), kw), al_cons(al_sym("v"), tp))), acc);
+            return al_cons(al_cons(sl, al_cons(al_cons(al_sym("k"), kw), al_cons(al_sym("v"), tp))), a0);
           } else {
-            return acc;
+            return a0;
           }
         } else {
           return acc;
@@ -3625,7 +3626,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
 
 /// The token abstract interpretation and its check pass (A-CSP-2..6) for one entry.
 // local
-[[nodiscard]] std::optional<std::string> xav_a64_csp_tokens([[maybe_unused]] std::vector<AlVal> prep, auto af, std::vector<AlVal> v, AlMap cm, [[maybe_unused]] AlMap sm, auto b, [[maybe_unused]] AlMap bound, AlMap dm, int64_t nn, std::vector<AlVal> fent, [[maybe_unused]] std::vector<AlVal> sp, AlMap al) {
+[[nodiscard]] std::optional<std::string> xav_a64_csp_tokens(std::vector<AlVal> prep, auto af, std::vector<AlVal> v, AlMap cm, [[maybe_unused]] AlMap sm, auto b, [[maybe_unused]] AlMap bound, AlMap dm, int64_t nn, std::vector<AlVal> fent, [[maybe_unused]] std::vector<AlVal> sp, AlMap al) {
   const auto n = al_len(v);
   const auto ov = al_if(al_is_vec(b), [&]() { return al_at_c<0>(b); }, [&]() { return al_vec_from_list(xav_a64_csp_nils(n, nullptr)); });
   const auto cfg = xav_a64_csp_cfg(
@@ -3637,7 +3638,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
     return al_put(m, j, xav_a64_csp_call_fact(af, al_narrow<std::vector<AlVal>>(r)));
   }, AlMap{}, cm);
   const auto eqv = xav_a64_csp_eqv(af, al);
-  const auto gcs = xav_a64_csp_gc_names(eqv, af);
+  const auto gcs = xav_a64_csp_gc_names(eqv, af, al_at_c<7>(prep));
   const auto cdm0 = xav_a64_csp_canon_defs(
     al_if(al_has(dm, int64_t{-2}), [&]() { return al_del(dm, int64_t{-2}); }, [&]() { return dm; }),
     eqv
@@ -3854,12 +3855,32 @@ template <typename C> inline auto al_reverse(const C& xs) {
   }
 }
 
+/// Mark `call`/`call.u`/`call.rt` destination lanes `dsts[i]` whose lane `i < 8` is proven fixnum in `air-fix` / `rt-fix` as `tag0`.
+// local
+[[nodiscard]] AlMap xav_a64_csp_call_tag0(AlMap eqv, std::vector<AlVal> dsts, int64_t i, int64_t cm, AlMap m) {
+  if ((!al_is_pair(dsts)) || (i >= int64_t{8}) || (cm == int64_t{0})) {
+    return m;
+  } else {
+    const auto d = al_head(dsts);
+    const auto hit = (al_is_pair(d) &&
+      al_is_str(al_head(d)) &&
+      al_equal(al_tail(d), "val") &&
+      (!((cm & xav_bit(i)) == int64_t{0})));
+    return xav_a64_csp_call_tag0(
+      eqv,
+      al_tail(dsts),
+      al_fx_add(i, int64_t{1}),
+      cm,
+      al_if(al_truthy(hit), [&]() { return al_put(m, xav_a64_csp_root(eqv, al_head(d), int64_t{16}), al_sym("tag0")); }, [&]() { return m; })
+    );
+  }
+}
+
 /// GC-safe value names of xav-a64-csp-gc-safe-p: the `val` identity-class roots (xav-a64-csp-val-roots), every `b1`
 /// value (0, or 1: a tag-1 word into page 0, outside every heap; mapped to `b1`) and the root of every class holding an
-/// `l.fix.word` of a tag-0 word or a value declared a fixnum (xav-a64-csp-fix-names): no heap pointer, mapped to `b1`
-/// too (xav-a64-csp-fxk-p).
+/// `l.fix.word` of a tag-0 word, a verified-GFP fixnum call result (`air-fix`), or a declared fixnum (xav-a64-csp-fix-names).
 // local
-[[nodiscard]] AlMap xav_a64_csp_gc_names(AlMap eqv, auto af) {
+[[nodiscard]] AlMap xav_a64_csp_gc_names(AlMap eqv, auto af, AlMap air_fix) {
   if (al_is_vec(af)) {
     return xav_a64_csp_tag0_prop(
       af,
@@ -3873,12 +3894,25 @@ template <typename C> inline auto al_reverse(const C& xs) {
           [=](AlMap m, auto b) -> AlMap {
             return xav_list_fold(
               [=](AlMap m2, std::vector<AlVal> pi) -> AlMap {
-                if (al_is_pair(al_nth(int64_t{0}, pi)) &&
-                  al_is_pair(al_head(al_nth(int64_t{0}, pi))) &&
-                  ((al_equal(al_nth(int64_t{1}, pi), "l.fix.word") &&
+                const auto op = al_nth(int64_t{1}, pi);
+                const auto dsts = al_nth(int64_t{0}, pi);
+                if (al_is_pair(dsts) &&
+                  al_is_pair(al_head(dsts)) &&
+                  ((al_equal(op, "l.fix.word") &&
                       al_truthy(xav_air_clauses_has_attr_p(al_nth(int64_t{3}, pi), "tag0"))) ||
                     al_truthy(xav_a64_csp_air_tag0_p(pi)))) {
-                  return al_put(m2, xav_a64_csp_root(eqv, al_head(al_head(al_nth(int64_t{0}, pi))), int64_t{16}), al_sym("tag0"));
+                  return al_put(m2, xav_a64_csp_root(eqv, al_head(al_head(dsts)), int64_t{16}), al_sym("tag0"));
+                } else if (al_is_pair(dsts) && al_truthy(al_member(op, sexp("call", "call.u")))) {
+                  const auto cm = al_map_get_or(air_fix, xav_a64_csp_callee(al_nth(int64_t{2}, pi)), int64_t{0});
+                  if (cm > int64_t{0}) {
+                    return xav_a64_csp_call_tag0(eqv, dsts, int64_t{0}, cm, m2);
+                  } else {
+                    return m2;
+                  }
+                } else if (al_is_pair(dsts) &&
+                  al_equal(op, "call.rt") &&
+                  al_truthy(xav_a64_gc_rt_fix_ret_p(xav_a64_csp_callee(al_nth(int64_t{2}, pi))))) {
+                  return xav_a64_csp_call_tag0(eqv, dsts, int64_t{0}, int64_t{1}, m2);
                 } else {
                   return m2;
                 }

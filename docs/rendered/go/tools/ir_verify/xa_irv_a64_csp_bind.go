@@ -2040,12 +2040,23 @@ func xavA64CspRefineConst(st []any, r int64, k int64, ax []any, bid int64, edgeP
 	}
 }
 
-// Refine a register (and both inputs of a preceding `orr-r`) on a proven zero-tag (`(r & 7) == 0`) edge.
+// Refine a register (and both inputs of a preceding `orr-r`, skipping pure stores) on a proven zero-tag (`(r & 7) == 0`) edge.
 // local
 func xavA64CspRefineTag0Pair(st []any, v []any, ps int64, idx int64, r int64, gcs map[any]any) []any {
 	s1 := xavA64CspRefineTag0(st, r, gcs)
-	if (idx > ps) {
-		p2 := alAt(v, alWrap((idx - 1)))
+	j0 := func() any {
+		if ((idx > alWrap((ps + 1))) &&
+			alTruthy(member(
+				alHead(alAt(v, alWrap((idx - 1)))),
+				[]any{alSym("stur-x"), alSym("str-x"), alSym("stp-off")},
+			))) {
+			return alWrap((idx - 2))
+		} else {
+			return alWrap((idx - 1))
+		}
+	}()
+	if (j0 >= ps) {
+		p2 := alAt(v, j0)
 		if (alEq(alHead(p2), alSym("orr-r")) &&
 			alEqual(xavI1(p2), r) &&
 			alTruthy(fixnump(xavI2(p2))) &&

@@ -1781,12 +1781,18 @@ fn xav_a64_csp_refine_const(st: Vec<Val>, r: i64, k: i64, ax: Vec<Val>, bid: i64
     }
 }
 
-/// Refine a register (and both inputs of a preceding `orr-r`) on a proven zero-tag (`(r & 7) == 0`) edge.
+/// Refine a register (and both inputs of a preceding `orr-r`, skipping pure stores) on a proven zero-tag (`(r & 7) == 0`) edge.
 // local
 fn xav_a64_csp_refine_tag0_pair(st: Vec<Val>, v: Vec<Val>, ps: i64, idx: i64, r: i64, gcs: HashMap<Val, Val>) -> Vec<Val> {
     let s1 = xav_a64_csp_refine_tag0(st, r, gcs);
-    if (idx > ps) {
-        let p2 = al_at(v, al_wrap((idx - 1)));
+    let j0 = if ((idx > al_wrap((ps + 1))) &&
+            al_truthy(&(member(head(al_at(v, al_wrap((idx - 1)))), vec![sym("stur-x"), sym("str-x"), sym("stp-off")])))) {
+        al_wrap((idx - 2))
+    } else {
+        al_wrap((idx - 1))
+    };
+    if (j0 >= ps) {
+        let p2 = al_at(v, j0);
         if (al_eq(head(p2), sym("orr-r")) &&
             (xav_i1(p2) == r) &&
             al_truthy(&(fixnump(xav_i2(p2)))) &&

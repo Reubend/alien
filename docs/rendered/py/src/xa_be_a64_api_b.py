@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 151 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 156 fns, 0 structs | 0 effectful]
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
     __slots__ = ("name",)
@@ -3849,4 +3849,69 @@ def xa_be_a64_par_merge_res(res_vec, idx, nchunks, cmod, new_id, irs_rev, syms, 
             cquos = xa_cmod_xcmquos(cm)
             cdata = xa_cmod_xcmdata(cm)
             return xa_be_a64_par_merge_res(res_vec, al_wrap((idx + 1)), nchunks, xa_dws_merge_dbg_cm(cmod, cm), new_id, xa_rev_prepend(cirs, irs_rev), xa_be_a64_par_merge_intern(csymord, syms), xa_append_fast(csymord, symord), xa_be_a64_par_merge_intern(cstrord, strs), xa_append_fast(cstrord, strord), xa_be_a64_par_merge_intern(cbigord, bigs), xa_append_fast(cbigord, bigord), xa_append_fast(cquos, quos), xa_append_fast(cdata, data))
+
+# True when `iv[j, lim)` reaches `(lbl tgt)` after at least one non-label instruction (`seen`).
+def xa_be_a64_ev_has_body_lbl_p(iv, j, lim, tgt, seen):
+    if (j >= lim):
+        return None
+    elif al_eq(head(al_at(iv, j)), sym("lbl")):
+        if al_equal(nth(1, al_at(iv, j)), tgt):
+            return seen
+        else:
+            return xa_be_a64_ev_has_body_lbl_p(iv, al_wrap((j + 1)), lim, tgt, seen)
+    else:
+        return xa_be_a64_ev_has_body_lbl_p(iv, al_wrap((j + 1)), lim, tgt, True)
+
+# Scan straight-line shrink-wrap prologue/restore instructions from `j` to `lim` for `(b blbl) (lbl lh) ... (lbl blbl)`.
+def xa_be_a64_ev_sw_join_scan(iv, j, lim, n):
+    if (j >= lim):
+        return None
+    else:
+        ins = al_at(iv, j)
+        op = head(ins)
+        if al_eq(op, sym("b")):
+            return (
+                (
+                    xa_be_a64_ev_has_body_lbl_p(iv, al_wrap((j + 2)), (al_wrap((j + 256)) if (al_wrap((j + 256)) < n) else n), nth(1, ins), None)
+                    if al_eq(head(al_at(iv, al_wrap((j + 1)))), sym("lbl"))
+                    else None
+                )
+                if (al_wrap((j + 1)) < n)
+                else None
+            )
+        elif (al_truthy(member(op, [sym("bl"), sym("blr"), sym("brk"), sym("ret"), sym("lbl")])) or
+            al_truthy(xa_be_a64_ev_br_p(ins))):
+            return None
+        else:
+            return xa_be_a64_ev_sw_join_scan(iv, al_wrap((j + 1)), lim, n)
+
+# True when frame push at `p` opens a `join-lbl` shrink-wrap prologue (`pfx-rw + pro + restores + (b blbl) + join-orig + (lbl blbl)`).
+def xa_be_a64_ev_sw_join_p(iv, p, n):
+    return (
+        (
+            xa_be_a64_ev_sw_join_scan(iv, al_wrap((p + 1)), (al_wrap((p + 100)) if (al_wrap((p + 100)) < n) else n), n)
+            if (not al_truthy(xa_be_a64_ev_stub_after_p(iv, al_wrap((p + 1)), n)))
+            else None
+        )
+        if (p > 4)
+        else None
+    )
+
+# Tail-recursive scan for the last non-move register write in duplicate run `v[s, hi)`, falling back to `fb`.
+def xa_be_a64_ev_last_dup_loop(v, s, hi, fb):
+    j = xa_be_a64_ev_last_nonaddr(v, s, hi)
+    if (j < 0):
+        return fb
+    elif al_truthy(member(head(al_at(v, j)), [sym("mov-rr"), sym("fmov-dd")])):
+        return xa_be_a64_ev_last_dup_loop(v, s, j, (j if (fb < 0) else fb))
+    else:
+        return j
+
+# Collect the set of hot `main` block IDs present in owner vector `ov[j, n)`.
+def xa_be_a64_ev_hot_blks(ov, j, n, m):
+    if (j >= n):
+        return m
+    else:
+        k = xa_be_a64_ev_pos_key(al_at(ov, j))
+        return xa_be_a64_ev_hot_blks(ov, al_wrap((j + 1)), n, (map_put(m, head(k), True) if pairp(k) else m))
 

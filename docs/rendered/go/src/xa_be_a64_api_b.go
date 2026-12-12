@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 151 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 156 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -5179,6 +5179,102 @@ func xaBeA64ParMergeRes(resVec any, idx any, nchunks any, cmod any, newId any, i
 				xaAppendFast(cdata, data),
 			)
 		}
+	}
+}
+
+// True when `iv[j, lim)` reaches `(lbl tgt)` after at least one non-label instruction (`seen`).
+func xaBeA64EvHasBodyLblP(iv any, j any, lim any, tgt any, seen any) any {
+	if (j >= lim) {
+		return nil
+	} else if alEq(alHead(alAt(iv, j)), alSym("lbl")) {
+		if alEqual(nth(1, alAt(iv, j)), tgt) {
+			return seen
+		} else {
+			return xaBeA64EvHasBodyLblP(iv, alWrap((j + 1)), lim, tgt, seen)
+		}
+	} else {
+		return xaBeA64EvHasBodyLblP(iv, alWrap((j + 1)), lim, tgt, true)
+	}
+}
+
+// Scan straight-line shrink-wrap prologue/restore instructions from `j` to `lim` for `(b blbl) (lbl lh) ... (lbl blbl)`.
+func xaBeA64EvSwJoinScan(iv any, j any, lim any, n any) any {
+	if (j >= lim) {
+		return nil
+	} else {
+		ins := alAt(iv, j)
+		op := alHead(ins)
+		if alEq(op, alSym("b")) {
+			return alAnd(
+				(alWrap((j + 1)) < n),
+				func() any {
+					return alAnd(
+						alEq(alHead(alAt(iv, alWrap((j + 1)))), alSym("lbl")),
+						func() any {
+							return xaBeA64EvHasBodyLblP(
+								iv,
+								alWrap((j + 2)),
+								func() any { if (alWrap((j + 256)) < n) { return alWrap((j + 256)) }; return n }(),
+								nth(1, ins),
+								nil,
+							)
+						},
+					)
+				},
+			)
+		} else if (alTruthy(member(op, []any{alSym("bl"), alSym("blr"), alSym("brk"), alSym("ret"), alSym("lbl")})) ||
+			alTruthy(xaBeA64EvBrP(ins))) {
+			return nil
+		} else {
+			return xaBeA64EvSwJoinScan(iv, alWrap((j + 1)), lim, n)
+		}
+	}
+}
+
+// True when frame push at `p` opens a `join-lbl` shrink-wrap prologue (`pfx-rw + pro + restores + (b blbl) + join-orig + (lbl blbl)`).
+func xaBeA64EvSwJoinP(iv any, p any, n any) any {
+	return alAnd(
+		(p > 4),
+		func() any {
+			return alAnd(
+				(!(alTruthy(xaBeA64EvStubAfterP(iv, alWrap((p + 1)), n)))),
+				func() any {
+					return xaBeA64EvSwJoinScan(
+						iv,
+						alWrap((p + 1)),
+						func() any { if (alWrap((p + 100)) < n) { return alWrap((p + 100)) }; return n }(),
+						n,
+					)
+				},
+			)
+		},
+	)
+}
+
+// Tail-recursive scan for the last non-move register write in duplicate run `v[s, hi)`, falling back to `fb`.
+func xaBeA64EvLastDupLoop(v any, s any, hi any, fb any) any {
+	j := xaBeA64EvLastNonaddr(v, s, hi)
+	if (j < 0) {
+		return fb
+	} else if alTruthy(member(alHead(alAt(v, j)), []any{alSym("mov-rr"), alSym("fmov-dd")})) {
+		return xaBeA64EvLastDupLoop(v, s, j, func() any { if (fb < 0) { return j }; return fb }())
+	} else {
+		return j
+	}
+}
+
+// Collect the set of hot `main` block IDs present in owner vector `ov[j, n)`.
+func xaBeA64EvHotBlks(ov any, j any, n any, m any) any {
+	if (j >= n) {
+		return m
+	} else {
+		k := xaBeA64EvPosKey(alAt(ov, j))
+		return xaBeA64EvHotBlks(
+			ov,
+			alWrap((j + 1)),
+			n,
+			func() any { if pairp(k) { return alPut(m, alHead(k), true) }; return m }(),
+		)
 	}
 }
 

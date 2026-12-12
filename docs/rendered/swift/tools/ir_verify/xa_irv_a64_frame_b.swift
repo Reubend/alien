@@ -3891,16 +3891,25 @@ private func xavA64GcMapFixretMir(_ fents: [Any], _ airFix: XaiStrIntMap, _ acc:
     }
 }
 
+/// Compute pure GFP `air-fn-name -> 8-bit x0..x7 fixnum return mask` over all return paths of verified AIR-L `lmod`.
+func xavA64GcAirGfpFixret(_ lmod: Any?) -> XaiStrIntMap {
+    if !pairp(lmod) {
+        return [:]
+    } else {
+        let afns = xavT2LmodFuncs(lmod)
+        let c0 = xavA64GcAirFnMasks(afns, [:])
+        return xavA64GcGfpFixretLoop(afns, c0, (Int64(c0.count) * 8) + 4)
+    }
+}
+
 /// Build map `mir-name -> 8-bit x0..x7 fixnum return mask` over `mir-fns` from verified AIR-L module `lmod`.
 private func xavA64GcLocalFixret(_ mirFns: [Any], _ lmod: Any?) -> XaiStrIntMap {
     if !pairp(lmod) {
         return [:]
     } else {
         let afns = xavT2LmodFuncs(lmod)
-        let c0 = xavA64GcAirFnMasks(afns, [:])
-        let gfp = xavA64GcGfpFixretLoop(afns, c0, (Int64(c0.count) * 8) + 4)
-        let fcs = xavA64GcScanFixcallsFns(afns, [:])
-        let af = xavA64GcMergeFixcalls(mapKeys(fcs), gfp)
+        let gfp = xavA64GcAirGfpFixret(lmod)
+        let af = xavA64GcMergeFixcalls(mapKeys(xavA64GcScanFixcallsFns(afns, [:])), gfp)
         if Int64(af.count) == 0 {
             return [:]
         } else {
@@ -3997,14 +4006,6 @@ private func xavA64GcConstTagP(_ v: Int64) -> Bool {
 /// True when `(and-bm rd rn immr imms)` clears low 3 bits (`1 <= immr <= 61` and `imms < immr`, e.g. `-8` = 61/60).
 private func xavA64GcAndbmFixP(_ immr: Int64, _ imms: Int64) -> Bool {
     return (immr >= 1 && immr <= 61 && imms >= 0 && imms < immr)
-}
-
-/// True when a 64-bit `N=0` repeating bitmask immediate `(immr, imms)` has low 3 bits `000` (32/16/8/4-bit elements).
-private func xavA64GcBm0FixP(_ immr: Int64, _ imms: Int64) -> Bool {
-    return ((immr >= 1 && immr <= 29 && imms >= 0 && imms < immr) ||
-        (immr >= 1 && immr <= 13 && imms >= 32 && (imms - 32) < immr) ||
-        (immr >= 1 && immr <= 5 && imms >= 48 && (imms - 48) < immr) ||
-        (immr == 1 && imms == 56))
 }
 
 /// True when `(ubfm rd rn immr imms)` is a `ubfiz`/`lsl` left-inserting by `64 - immr >= 3` bits (`1 <= immr <= 61`, `0 <= imms < immr`).
@@ -4632,7 +4633,11 @@ private func xavA64GcOrrmKill(_ ks: [Any], _ om: XaiIntIntMap, _ wm: Int64) -> X
         let v = om[k]
         let hit = ({
             if (k >= 600 && k < 631) {
-                return !((wm & xavBit(k - 600)) == 0)
+                return (!((wm & xavBit(k - 600)) == 0) ||
+                    (v >= 10 && v <= 40 && !((wm & xavBit(v - 10)) == 0)) ||
+                    (v >= 50 && v <= 80 && !((wm & xavBit(v - 50)) == 0)))
+            } else if k == 640 {
+                return (!((wm & xavBit(v >> 5)) == 0) || !((wm & xavBit(v & 31)) == 0))
             } else if (k >= 512 && k < 543) {
                 return !((wm & xavBit(k - 512)) == 0)
             } else if (k >= 256 && k < 287) {
@@ -4733,6 +4738,73 @@ private func xavA64GcUpdGpr(_ st: [Any], _ rd: Int64, _ isTag: Bool, _ isNfx: Bo
     }
 }
 
+/// Step `ldr-x`/`ldur-x` GPR load updates for AArch64 R1-R4 verification (FP slot, TCB extra-arg, and quote-fixvec tracking).
+private func xavA64GcStepLdx(_ ins: [Any], _ st0: [Any]) -> [Any] {
+    let rd = xavI1(ins)
+    let base = xavI2(ins)
+    let off = xavA64LoadOff(ins)
+    let om = st0[15]
+    if !(fixnump(rd) != nil && fixnump(base) != nil) {
+        return st0
+    } else {
+        let (isFp, boff) = xavA64GcFpBase(base, st0)
+        let w = boff + off
+        let sk = ((isFp != nil && w < 16) ? st0[8][w, default: 2] : 1)
+        let tagP = ({
+            if isFp != nil {
+                if w >= 16 {
+                    return true
+                } else {
+                    return (sk == 1 || sk == 3 || sk == 4)
+                }
+            } else if base == 28 {
+                return ((off >= 232 && off < 264) || (off >= 512 && off < 8704))
+            } else {
+                return true
+            }
+        }())
+        let pfP = ((isFp != nil && w < 16 && sk == 3) ||
+            (!(isFp != nil) &&
+                !(base == 28) &&
+                off == 11 &&
+                base >= 0 &&
+                base < 31 &&
+                om[600 + base, default: 0] == 3) ||
+            (base == 28 &&
+                off >= 512 &&
+                off < 928 &&
+                (off & 7) == 0 &&
+                ({
+                    let ek = (off - 512) >> 3
+                    let em = om[128, default: 0]
+                    return (ek < 52 && !((em & xavBit(ek)) == 0))
+                }())))
+        let s1 = xavA64GcUpdGpr(st0, rd, tagP, nil, pfP, nil, nil, 0, -2)
+        let s2 = ({
+            if (isFp != nil && w < 16 && sk == 4 && rd >= 0 && rd < 31) {
+                return s1.merging([15: s1[15].merging([600 + rd: 1]) { _, new in new }]) { _, new in new }
+            } else if (!(isFp != nil) &&
+                !(base == 28) &&
+                off == 3 &&
+                base >= 0 &&
+                base < 31 &&
+                om[600 + base, default: 0] == 1 &&
+                rd >= 0 &&
+                rd < 31 &&
+                !(rd == base)) {
+                return s1.merging([15: s1[15].merging([600 + rd: 10 + base]) { _, new in new }]) { _, new in new }
+            } else {
+                return s1
+            }
+        }())
+        if (isFp != nil && w <= -16 && (w & 7) == 0 && rd >= 0 && rd < 31) {
+            return s2.merging([15: s2[15].merging([rd + 512: w]) { _, new in new }]) { _, new in new }
+        } else {
+            return s2
+        }
+    }
+}
+
 /// Step arithmetic/bitwise/load GPR updates for AArch64 R1-R4 verification (companion of `xav-a64-gc-step-gpr`).
 private func xavA64GcStepGprAlu(_ ins: [Any], _ st0: [Any]) -> [Any] {
     let op = ins.0
@@ -4820,7 +4892,7 @@ private func xavA64GcStepGprAlu(_ ins: [Any], _ st0: [Any]) -> [Any] {
                 return s1
             }
         }
-    } else if (op == "orr-bm" || op == "eor-bm") {
+    } else if (op == "orr-bm" || op == "eor-bm" || op == "orr-bm0" || op == "eor-bm0") {
         let rd = xavI1(ins)
         let rn = xavI2(ins)
         let ir = xavI3(ins)
@@ -4828,20 +4900,8 @@ private func xavA64GcStepGprAlu(_ ins: [Any], _ st0: [Any]) -> [Any] {
         if !(fixnump(rd) != nil && fixnump(rn) != nil && fixnump(ir) != nil && fixnump(`is`) != nil) {
             return st0
         } else {
-            let m8 = xavA64GcAndbmFixP(ir, `is`)
+            let m8 = ((op == "orr-bm0" || op == "eor-bm0") ? xavA64GcBm0FixP(ir, `is`) : xavA64GcAndbmFixP(ir, `is`))
             let isPf = (m8 != nil && xavA64GcRegPfixP(rn, pfix))
-            return xavA64GcUpdGpr(st0, rd, isPf, nil, isPf, nil, nil, 0, -2)
-        }
-    } else if (op == "orr-bm0" || op == "eor-bm0" || op == "and-bm0") {
-        let rd = xavI1(ins)
-        let rn = xavI2(ins)
-        let ir = xavI3(ins)
-        let `is` = xavI4(ins)
-        if !(fixnump(rd) != nil && fixnump(rn) != nil && fixnump(ir) != nil && fixnump(`is`) != nil) {
-            return st0
-        } else {
-            let m8 = xavA64GcBm0FixP(ir, `is`)
-            let isPf = (op == "and-bm0" ? (m8 != nil || xavA64GcRegPfixP(rn, pfix)) : (m8 != nil && xavA64GcRegPfixP(rn, pfix)))
             return xavA64GcUpdGpr(st0, rd, isPf, nil, isPf, nil, nil, 0, -2)
         }
     } else if (op == "add-r" ||
@@ -4861,11 +4921,13 @@ private func xavA64GcStepGprAlu(_ ins: [Any], _ st0: [Any]) -> [Any] {
             let onePf = (xavA64GcRegPfixP(r1, pfix) || xavA64GcRegPfixP(r2, pfix))
             let bothPf = (xavA64GcRegPfixP(r1, pfix) && xavA64GcRegPfixP(r2, pfix))
             let isPf = (zeroId != nil || bothPf != nil || ((op == "and-r" || op == "mul") && onePf != nil))
+            let fxvAddr = (op == "add-r" && (xavA64GcFxvAddrP(om, r1, r2)) != nil)
             let s1 = xavA64GcUpdGpr(st0, rd, isPf, nil, isPf, nil, (zeroId != nil ? 0 : nil), 0, -2)
-            if ((op == "adds-r" || op == "subs-r") && (s1[15].index(forKey: 131) != nil)) {
-                return s1.merging([15: s1[15].filter { $0.key != 131 }]) { _, new in new }
+            let s2 = ((fxvAddr != nil && rd >= 0 && rd < 31) ? s1.merging([15: s1[15].merging([600 + rd: 3]) { _, new in new }]) { _, new in new } : s1)
+            if (op == "adds-r" || op == "subs-r") {
+                return s2.merging([15: (s2[15].filter { $0.key != 131 }).filter { $0.key != 640 }]) { _, new in new }
             } else {
-                return s1
+                return s2
             }
         }
     } else if op == "ldr-rx" {
@@ -4878,46 +4940,7 @@ private func xavA64GcStepGprAlu(_ ins: [Any], _ st0: [Any]) -> [Any] {
             return st0
         }
     } else if (op == "ldr-x" || op == "ldur-x") {
-        let rd = xavI1(ins)
-        let base = xavI2(ins)
-        let off = xavA64LoadOff(ins)
-        if !(fixnump(rd) != nil && fixnump(base) != nil) {
-            return st0
-        } else {
-            let (isFp, boff) = xavA64GcFpBase(base, st0)
-            let w = boff + off
-            let sk = ((isFp != nil && w < 16) ? st0[8][w, default: 2] : 1)
-            let tagP = ({
-                if isFp != nil {
-                    if w >= 16 {
-                        return true
-                    } else {
-                        return (sk == 1 || sk == 3 || sk == 4)
-                    }
-                } else if base == 28 {
-                    return ((off >= 232 && off < 264) || (off >= 512 && off < 8704))
-                } else {
-                    return true
-                }
-            }())
-            let pfP = ((isFp != nil && w < 16 && sk == 3) ||
-                (base == 28 &&
-                    off >= 512 &&
-                    off < 928 &&
-                    (off & 7) == 0 &&
-                    ({
-                        let ek = (off - 512) >> 3
-                        let em = om[128, default: 0]
-                        return (ek < 52 && !((em & xavBit(ek)) == 0))
-                    }())))
-            let s1 = xavA64GcUpdGpr(st0, rd, tagP, nil, pfP, nil, nil, 0, -2)
-            let s2 = ((isFp != nil && w < 16 && sk == 4 && rd >= 0 && rd < 31) ? s1.merging([15: s1[15].merging([600 + rd: 1]) { _, new in new }]) { _, new in new } : s1)
-            if (isFp != nil && w <= -16 && (w & 7) == 0 && rd >= 0 && rd < 31) {
-                return s2.merging([15: s2[15].merging([rd + 512: w]) { _, new in new }]) { _, new in new }
-            } else {
-                return s2
-            }
-        }
+        return xavA64GcStepLdx(ins, st0)
     } else if op == "ldp-off" {
         let r0 = xavI1(ins)
         let r1 = xavI2(ins)
@@ -5155,7 +5178,7 @@ private func xavA64GcStepGpr(_ ins: [Any], _ st0: [Any]) -> [Any] {
                 ncfxm,
                 ncinv
             )
-            let s2 = ((rd >= 0 && rd < 31 && rs >= 0 && rs < 31 && (om.index(forKey: 600 + rs) != nil)) ? s1.merging([15: s1[15].merging([600 + rd: om[600 + rs]]) { _, new in new }]) { _, new in new } : s1)
+            let s2 = ((rd >= 0 && rd < 31 && rs >= 0 && rs < 31 && (s1[15].index(forKey: 600 + rs) != nil)) ? s1.merging([15: s1[15].merging([600 + rd: s1[15][600 + rs]]) { _, new in new }]) { _, new in new } : s1)
             let (isFp, boff) = ((st0[1] != nil && rd >= 0 && rd < 31) ? xavA64GcFpBase(rs, st0) : (nil, 0))
             if isFp != nil {
                 return s2.merging([15: s2[15].merging([rd + 64: boff]) { _, new in new }]) { _, new in new }
@@ -5217,7 +5240,7 @@ private func xavA64GcStepGpr(_ ins: [Any], _ st0: [Any]) -> [Any] {
             let ok = (fixnump(off) != nil && off >= 1 && off <= 6)
             return xavA64GcUpdGpr(st0, rd, ok, ok, nil, nil, nil, 0, -2)
         }
-    } else if op == "and-bm" {
+    } else if (op == "and-bm" || op == "and-bm0") {
         let rd = xavI1(ins)
         let rn = xavI2(ins)
         let ir = xavI3(ins)
@@ -5225,8 +5248,9 @@ private func xavA64GcStepGpr(_ ins: [Any], _ st0: [Any]) -> [Any] {
         if !(fixnump(rd) != nil && fixnump(rn) != nil && fixnump(ir) != nil && fixnump(`is`) != nil) {
             return st0
         } else {
-            let isT7 = (ir == 0 && `is` == 2)
-            let isFx = xavA64GcAndbmFixP(ir, `is`)
+            let isT7 = (op == "and-bm" && ir == 0 && `is` == 2)
+            let isFx = ((op == "and-bm0" ? xavA64GcBm0FixP(ir, `is`) : xavA64GcAndbmFixP(ir, `is`)) != nil ||
+                (op == "and-bm0" && xavA64GcRegPfixP(rn, pfix)))
             let fm = ((isT7 != nil && rn >= 0 && rn < 31 && !(rd == rn)) ? xavBit(rn) | om[rn, default: 0] : 0)
             return xavA64GcUpdGpr(st0, rd, isFx, nil, isFx, nil, nil, fm, (!(fm == 0) ? rd : -2))
         }
@@ -5276,9 +5300,8 @@ private func xavA64GcStepGpr(_ ins: [Any], _ st0: [Any]) -> [Any] {
                     0,
                     -2
                 )
-                if ((op == "adds-i" || op == "subs-i" || op == "adds-i12" || op == "subs-i12") &&
-                    (s0[15].index(forKey: 131) != nil)) {
-                    return s0.merging([15: s0[15].filter { $0.key != 131 }]) { _, new in new }
+                if (op == "adds-i" || op == "subs-i" || op == "adds-i12" || op == "subs-i12") {
+                    return s0.merging([15: (s0[15].filter { $0.key != 131 }).filter { $0.key != 640 }]) { _, new in new }
                 } else {
                     return s0
                 }
@@ -5359,102 +5382,6 @@ private func xavA64GcMvFlagOm(_ ins: [Any], _ om: XaiIntIntMap) -> XaiIntIntMap 
         return om.filter { $0.key != 131 }
     } else {
         return om
-    }
-}
-
-/// Evaluate AArch64 condition code `cc` against 4-bit NZCV flags (`N=8, Z=4, C=2, V=1`): 1=true, 0=false, -1=unknown.
-private func xavA64NzcvCcEval(_ cc: String, _ nzcv: Int64) -> Int64 {
-    let n = !((nzcv & 8) == 0)
-    let z = !((nzcv & 4) == 0)
-    let c = !((nzcv & 2) == 0)
-    let v = !((nzcv & 1) == 0)
-    let nv = n == v
-    if (cc == "eq" || cc == "e") {
-        if z != nil {
-            return 1
-        } else {
-            return 0
-        }
-    } else if cc == "ne" {
-        if z != nil {
-            return 0
-        } else {
-            return 1
-        }
-    } else if (cc == "cs" || cc == "hs" || cc == "ae") {
-        if c != nil {
-            return 1
-        } else {
-            return 0
-        }
-    } else if (cc == "cc" || cc == "lo" || cc == "b") {
-        if c != nil {
-            return 0
-        } else {
-            return 1
-        }
-    } else if cc == "mi" {
-        if n != nil {
-            return 1
-        } else {
-            return 0
-        }
-    } else if cc == "pl" {
-        if n != nil {
-            return 0
-        } else {
-            return 1
-        }
-    } else if cc == "vs" {
-        if v != nil {
-            return 1
-        } else {
-            return 0
-        }
-    } else if cc == "vc" {
-        if v != nil {
-            return 0
-        } else {
-            return 1
-        }
-    } else if (cc == "hi" || cc == "a") {
-        if (c != nil && !(z != nil)) {
-            return 1
-        } else {
-            return 0
-        }
-    } else if (cc == "ls" || cc == "be") {
-        if (!(c != nil) || z != nil) {
-            return 1
-        } else {
-            return 0
-        }
-    } else if cc == "ge" {
-        if nv != nil {
-            return 1
-        } else {
-            return 0
-        }
-    } else if (cc == "lt" || cc == "l") {
-        if nv != nil {
-            return 0
-        } else {
-            return 1
-        }
-    } else if (cc == "gt" || cc == "g") {
-        if (!(z != nil) && nv != nil) {
-            return 1
-        } else {
-            return 0
-        }
-    } else if cc == "le" {
-        if (z != nil || !(nv != nil)) {
-            return 1
-        } else {
-            return 0
-        }
-    } else {
-        return -1
     }
 }
 
@@ -5591,8 +5518,8 @@ private func xavA64GcStepInst(_ ins: [Any], _ st: [Any], _ metaNgc: Int64, _ sn:
             cs,
             st0[10],
             st0[11],
-            0,
-            -2,
+            st0[12],
+            st0[13],
             pf,
             om
         ), "")
@@ -5610,8 +5537,8 @@ private func xavA64GcStepInst(_ ins: [Any], _ st: [Any], _ metaNgc: Int64, _ sn:
             cs,
             st0[10],
             st0[11],
-            0,
-            -2,
+            st0[12],
+            st0[13],
             pf,
             om
         ), "")
@@ -5629,8 +5556,8 @@ private func xavA64GcStepInst(_ ins: [Any], _ st: [Any], _ metaNgc: Int64, _ sn:
             cs,
             st0[10],
             st0[11],
-            0,
-            -2,
+            st0[12],
+            st0[13],
             pf,
             om
         ), "")
@@ -5648,8 +5575,8 @@ private func xavA64GcStepInst(_ ins: [Any], _ st: [Any], _ metaNgc: Int64, _ sn:
             cs,
             st0[10],
             st0[11],
-            0,
-            -2,
+            st0[12],
+            st0[13],
             pf,
             om
         ), "")
@@ -5679,7 +5606,7 @@ private func xavA64GcStepInst(_ ins: [Any], _ st: [Any], _ metaNgc: Int64, _ sn:
     } else if (op == "tst-bm" && fixnump(xavI1(ins)) != nil && xavI2(ins) == 0 && xavI3(ins) == 2) {
         let rn = xavI1(ins)
         let fm = ((rn >= 0 && rn < 31) ? xavBit(rn) | om[rn, default: 0] : 0)
-        let om1 = ((om.index(forKey: 131) != nil) ? om.filter { $0.key != 131 } : om)
+        let om1 = (om.filter { $0.key != 131 }).filter { $0.key != 640 }
         return (true, xavA64GcMk(
             st0[0],
             st0[1],
@@ -5703,7 +5630,7 @@ private func xavA64GcStepInst(_ ins: [Any], _ st: [Any], _ metaNgc: Int64, _ sn:
         xavI2(ins) == 0 &&
         !(st0[12] == 0) &&
         xavI1(ins) == st0[13]) {
-        let om1 = ((om.index(forKey: 131) != nil) ? om.filter { $0.key != 131 } : om)
+        let om1 = (om.filter { $0.key != 131 }).filter { $0.key != 640 }
         return (true, xavA64GcMk(
             st0[0],
             st0[1],
@@ -5734,7 +5661,7 @@ private func xavA64GcStepInst(_ ins: [Any], _ st: [Any], _ metaNgc: Int64, _ sn:
             return ((ci == -1 && (cc == "eq" || cc == "e")) ||
                 (ci <= -4 && ci >= -19 && xavA64NzcvCcEval(cc, -4 - ci) == 0))
         }())) {
-        let om1 = xavA64GcMvFlagOm(ins, om)
+        let om1 = (xavA64GcMvFlagOm(ins, om)).filter { $0.key != 640 }
         return (true, xavA64GcMk(
             st0[0],
             st0[1],
@@ -5761,7 +5688,7 @@ private func xavA64GcStepInst(_ ins: [Any], _ st: [Any], _ metaNgc: Int64, _ sn:
             return nil
         }
     }()) != nil {
-        let om1 = xavA64GcMvFlagOm(ins, om)
+        let om1 = xavA64GcFxvFlagOm(ins, xavA64GcMvFlagOm(ins, om), pf)
         return (true, xavA64GcMk(
             st0[0],
             st0[1],
@@ -6049,40 +5976,48 @@ private func xavA64GcWl(_ wl: [Any], _ inM: [AnyHashable: Any], _ bmap: [Any], _
             let eqP = (cc == "eq" || cc == "e")
             let neP = cc == "ne"
             let ccEv = ((top == "bcond" && cinv <= -4 && cinv >= -19 && !(cfxm == 0)) ? xavA64NzcvCcEval(cc, -4 - cinv) : -1)
-            let stT = ({
-                if (top == "bcond" && eqP != nil && cinv == -1 && !(cfxm == 0)) {
-                    return xavA64GcRefineFx(st1, cfxm)
-                } else if ccEv == 0 {
-                    return xavA64GcRefineFx(st1, cfxm)
-                } else if top == "cbz" {
-                    let br_2 = xavI1(lastIns)
-                    let s0 = (fixnump(br_2) != nil ? xavA64GcRefineZero(st1, br_2) : st1)
-                    if (fixnump(br_2) != nil && cinv >= 0 && br_2 == cinv && !(cfxm == 0)) {
-                        return xavA64GcRefineFx(s0, cfxm)
+            let stT = xavA64GcFxvBcond(
+                ({
+                    if (top == "bcond" && eqP != nil && cinv == -1 && !(cfxm == 0)) {
+                        return xavA64GcRefineFx(st1, cfxm)
+                    } else if ccEv == 0 {
+                        return xavA64GcRefineFx(st1, cfxm)
+                    } else if top == "cbz" {
+                        let br_2 = xavI1(lastIns)
+                        let s0 = (fixnump(br_2) != nil ? xavA64GcRefineZero(st1, br_2) : st1)
+                        if (fixnump(br_2) != nil && cinv >= 0 && br_2 == cinv && !(cfxm == 0)) {
+                            return xavA64GcRefineFx(s0, cfxm)
+                        } else {
+                            return s0
+                        }
                     } else {
-                        return s0
+                        return st1
                     }
-                } else {
-                    return st1
-                }
-            }())
-            let stF = ({
-                if (top == "bcond" && neP != nil && cinv == -1 && !(cfxm == 0)) {
-                    return xavA64GcRefineFx(st1, cfxm)
-                } else if ccEv == 1 {
-                    return xavA64GcRefineFx(st1, cfxm)
-                } else if top == "cbnz" {
-                    let br_2 = xavI1(lastIns)
-                    let s0 = (fixnump(br_2) != nil ? xavA64GcRefineZero(st1, br_2) : st1)
-                    if (fixnump(br_2) != nil && cinv >= 0 && br_2 == cinv && !(cfxm == 0)) {
-                        return xavA64GcRefineFx(s0, cfxm)
+                }()),
+                cc,
+                true
+            )
+            let stF = xavA64GcFxvBcond(
+                ({
+                    if (top == "bcond" && neP != nil && cinv == -1 && !(cfxm == 0)) {
+                        return xavA64GcRefineFx(st1, cfxm)
+                    } else if ccEv == 1 {
+                        return xavA64GcRefineFx(st1, cfxm)
+                    } else if top == "cbnz" {
+                        let br_2 = xavI1(lastIns)
+                        let s0 = (fixnump(br_2) != nil ? xavA64GcRefineZero(st1, br_2) : st1)
+                        if (fixnump(br_2) != nil && cinv >= 0 && br_2 == cinv && !(cfxm == 0)) {
+                            return xavA64GcRefineFx(s0, cfxm)
+                        } else {
+                            return s0
+                        }
                     } else {
-                        return s0
+                        return st1
                     }
-                } else {
-                    return st1
-                }
-            }())
+                }()),
+                cc,
+                nil
+            )
             let (w1, m1) = (ti >= 0 ? xavA64GcPush(ti, stT, rest, inM) : (rest, inM))
             let (w2, m2) = ((bi + 1) < Int64(bmap.count) ? xavA64GcPush(bi + 1, stF, w1, m1) : (w1, m1))
             return xavA64GcWl(w2, m2, bmap, imap, l2b, jtbls, metaNgc, sn, ln, lf, fnName, steps + 1, lim)

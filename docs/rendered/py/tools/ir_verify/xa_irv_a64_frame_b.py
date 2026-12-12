@@ -3308,6 +3308,15 @@ def xav_a64_gc_map_fixret_mir(fents: list[Any], air_fix: XaiStrIntMap, acc: XaiS
         m = (air_fix.get(anm) if (stringp(anm) and (anm in air_fix)) else (air_fix.get(mnm) if (stringp(mnm) and (mnm in air_fix)) else 0))
         return xav_a64_gc_map_fixret_mir(tail(fents), air_fix, (map_put(acc, mnm, m) if ((m > 0) and stringp(mnm)) else acc))
 
+# Compute pure GFP `air-fn-name -> 8-bit x0..x7 fixnum return mask` over all return paths of verified AIR-L `lmod`.
+def xav_a64_gc_air_gfp_fixret(lmod) -> XaiStrIntMap:
+    if (not pairp(lmod)):
+        return {}
+    else:
+        afns = xav_t2_lmod_funcs(lmod)
+        c0 = xav_a64_gc_air_fn_masks(afns, {})
+        return xav_a64_gc_gfp_fixret_loop(afns, c0, al_wrap((al_wrap((al_len(c0) * 8)) + 4)))
+
 # Build map `mir-name -> 8-bit x0..x7 fixnum return mask` over `mir-fns` from verified AIR-L module `lmod`.
 # local
 def xav_a64_gc_local_fixret(mir_fns: list[Any], lmod) -> XaiStrIntMap:
@@ -3315,10 +3324,8 @@ def xav_a64_gc_local_fixret(mir_fns: list[Any], lmod) -> XaiStrIntMap:
         return {}
     else:
         afns = xav_t2_lmod_funcs(lmod)
-        c0 = xav_a64_gc_air_fn_masks(afns, {})
-        gfp = xav_a64_gc_gfp_fixret_loop(afns, c0, al_wrap((al_wrap((al_len(c0) * 8)) + 4)))
-        fcs = xav_a64_gc_scan_fixcalls_fns(afns, {})
-        af = xav_a64_gc_merge_fixcalls(map_keys(fcs), gfp)
+        gfp = xav_a64_gc_air_gfp_fixret(lmod)
+        af = xav_a64_gc_merge_fixcalls(map_keys(xav_a64_gc_scan_fixcalls_fns(afns, {})), gfp)
         if al_num_eq(al_len(af), 0):
             return {}
         else:
@@ -3397,29 +3404,6 @@ def xav_a64_gc_andbm_fix_p(immr: int, imms: int) -> bool:
     return (
         al_bool((immr >= 1)) and
         (al_bool((immr <= 61)) and (al_bool((imms >= 0)) and al_bool((imms < immr))))
-    )
-
-# True when a 64-bit `N=0` repeating bitmask immediate `(immr, imms)` has low 3 bits `000` (32/16/8/4-bit elements).
-# local
-def xav_a64_gc_bm0_fix_p(immr: int, imms: int) -> bool:
-    return (
-        (
-            al_bool((immr >= 1)) and
-            (al_bool((immr <= 29)) and (al_bool((imms >= 0)) and al_bool((imms < immr))))
-        ) or
-        (
-            (
-                al_bool((immr >= 1)) and
-                (al_bool((immr <= 13)) and (al_bool((imms >= 32)) and al_bool((al_wrap((imms - 32)) < immr))))
-            ) or
-            (
-                (
-                    al_bool((immr >= 1)) and
-                    (al_bool((immr <= 5)) and (al_bool((imms >= 48)) and al_bool((al_wrap((imms - 48)) < immr))))
-                ) or
-                (al_bool(al_num_eq(immr, 1)) and al_bool(al_num_eq(imms, 56)))
-            )
-        )
     )
 
 # True when `(ubfm rd rn immr imms)` is a `ubfiz`/`lsl` left-inserting by `64 - immr >= 3` bits (`1 <= immr <= 61`, `0 <= imms < immr`).
@@ -3978,10 +3962,25 @@ def xav_a64_gc_orrm_kill(ks: list[Any], om: XaiIntIntMap, wm: int) -> XaiIntIntM
     else:
         k = head(ks)
         v = om.get(k)
-        hit = (al_bool((not al_num_eq((wm & xav_bit(al_wrap((k - 600)))), 0))) if ((k >= 600) and (k < 631)) else (al_bool((not al_num_eq((wm & xav_bit(al_wrap((k - 512)))), 0))) if ((k >= 512) and (k < 543)) else ((
+        hit = ((
+            al_bool((not al_num_eq((wm & xav_bit(al_wrap((k - 600)))), 0))) or
+            (
+                (
+                    al_bool((v >= 10)) and
+                    (al_bool((v <= 40)) and al_bool((not al_num_eq((wm & xav_bit(al_wrap((v - 10)))), 0))))
+                ) or
+                (
+                    al_bool((v >= 50)) and
+                    (al_bool((v <= 80)) and al_bool((not al_num_eq((wm & xav_bit(al_wrap((v - 50)))), 0))))
+                )
+            )
+        ) if ((k >= 600) and (k < 631)) else ((
+            al_bool((not al_num_eq((wm & xav_bit((v >> 5))), 0))) or
+            al_bool((not al_num_eq((wm & xav_bit((v & 31))), 0)))
+        ) if al_num_eq(k, 640) else (al_bool((not al_num_eq((wm & xav_bit(al_wrap((k - 512)))), 0))) if ((k >= 512) and (k < 543)) else ((
             al_bool((not al_num_eq((wm & xav_bit(al_wrap((k - 256)))), 0))) or
             al_bool((not al_num_eq((wm & xav_bit(v)), 0)))
-        ) if ((k >= 256) and (k < 287)) else (al_bool((not al_num_eq((wm & xav_bit(al_wrap((k - 64)))), 0))) if ((k >= 64) and (k < 95)) else (al_bool((not al_num_eq((wm & xav_bit(v)), 0))) if (al_num_eq(k, 130) or al_num_eq(k, 132)) else ((al_bool((not al_num_eq((wm & xav_bit(k)), 0))) or al_bool((not al_num_eq((wm & v), 0)))) if ((k >= 0) and (k < 31)) else None))))))
+        ) if ((k >= 256) and (k < 287)) else (al_bool((not al_num_eq((wm & xav_bit(al_wrap((k - 64)))), 0))) if ((k >= 64) and (k < 95)) else (al_bool((not al_num_eq((wm & xav_bit(v)), 0))) if (al_num_eq(k, 130) or al_num_eq(k, 132)) else ((al_bool((not al_num_eq((wm & xav_bit(k)), 0))) or al_bool((not al_num_eq((wm & v), 0)))) if ((k >= 0) and (k < 31)) else None)))))))
         return xav_a64_gc_orrm_kill(tail(ks), (map_del(om, k) if al_truthy(hit) else om), wm)
 
 # Invalidate ALL stack-slot copy aliases (`om[512..542]`) on any non-FP-tracked memory store (defense-in-depth).
@@ -4046,6 +4045,74 @@ def xav_a64_gc_upd_gpr(st: list[Any], rd: int, is_tag: bool, is_nfx: bool, is_pf
         ncfxm = (al_at(st, 12) if al_truthy(keep_gpr_ci) else cfxm)
         ncinv = (al_at(st, 13) if al_truthy(keep_gpr_ci) else cinv)
         return xav_a64_gc_mk(al_at(st, 0), al_at(st, 1), al_at(st, 2), al_at(st, 3), rr, nfx, am, al_at(st, 7), al_at(st, 8), cs, cd, al_at(st, 11), ncfxm, ncinv, pfix, om)
+
+# Step `ldr-x`/`ldur-x` GPR load updates for AArch64 R1-R4 verification (FP slot, TCB extra-arg, and quote-fixvec tracking).
+# local
+def xav_a64_gc_step_ldx(ins: list[Any], st0: list[Any]) -> list[Any]:
+    rd = xav_i1(ins)
+    base = xav_i2(ins)
+    off = xav_a64_load_off(ins)
+    om = al_at(st0, 15)
+    if (not (al_truthy(fixnump(rd)) and al_truthy(fixnump(base)))):
+        return st0
+    else:
+        is_fp, boff = xav_a64_gc_fp_base(base, st0)
+        w = al_wrap((boff + off))
+        sk = (al_map_get_or(al_at(st0, 8), w, 2) if (al_truthy(is_fp) and (w < 16)) else 1)
+        tag_p = ((
+            True
+            if (w >= 16)
+            else (al_bool(al_num_eq(sk, 1)) or (al_bool(al_num_eq(sk, 3)) or al_bool(al_num_eq(sk, 4))))
+        ) if al_truthy(is_fp) else ((
+            (al_bool((off >= 232)) and al_bool((off < 264))) or
+            (al_bool((off >= 512)) and al_bool((off < 8704)))
+        ) if al_num_eq(base, 28) else True))
+        pf_p = al_or(
+            ((al_bool((w < 16)) and al_bool(al_num_eq(sk, 3))) if al_truthy(is_fp) else None),
+            lambda: (
+                True
+                if ((not al_truthy(is_fp)) and
+                    (not al_num_eq(base, 28)) and
+                    al_num_eq(off, 11) and
+                    (base >= 0) and
+                    (base < 31) and
+                    al_num_eq(al_map_get_or(om, al_wrap((600 + base)), 0), 3))
+                else (
+                    (
+                        (
+                            (
+                                (
+                                    lambda ek, em:
+                                        (al_bool((ek < 52)) and al_bool((not al_num_eq((em & xav_bit(ek)), 0))))
+                                )((al_wrap((off - 512)) >> 3), al_map_get_or(om, 128, 0))
+                                if al_num_eq((off & 7), 0)
+                                else None
+                            )
+                            if (off < 928)
+                            else None
+                        )
+                        if (off >= 512)
+                        else None
+                    )
+                    if al_num_eq(base, 28)
+                    else None
+                )
+            )
+        )
+        s1 = xav_a64_gc_upd_gpr(st0, rd, tag_p, None, pf_p, None, None, 0, -2)
+        s2 = (map_put(s1, 15, map_put(al_at(s1, 15), al_wrap((600 + rd)), 1)) if (al_truthy(is_fp) and (w < 16) and al_num_eq(sk, 4) and (rd >= 0) and (rd < 31)) else (map_put(s1, 15, map_put(al_at(s1, 15), al_wrap((600 + rd)), al_wrap((10 + base)))) if ((not al_truthy(is_fp)) and
+            (not al_num_eq(base, 28)) and
+            al_num_eq(off, 3) and
+            (base >= 0) and
+            (base < 31) and
+            al_num_eq(al_map_get_or(om, al_wrap((600 + base)), 0), 1) and
+            (rd >= 0) and
+            (rd < 31) and
+            (not al_num_eq(rd, base))) else s1))
+        if (al_truthy(is_fp) and (w <= -16) and al_num_eq((w & 7), 0) and (rd >= 0) and (rd < 31)):
+            return map_put(s2, 15, map_put(al_at(s2, 15), al_wrap((rd + 512)), w))
+        else:
+            return s2
 
 # Step arithmetic/bitwise/load GPR updates for AArch64 R1-R4 verification (companion of `xav-a64-gc-step-gpr`).
 # local
@@ -4157,7 +4224,10 @@ def xav_a64_gc_step_gpr_alu(ins: list[Any], st0: list[Any]) -> list[Any]:
                 return map_put(s1, 15, map_put(al_at(s1, 15), rd, inm))
             else:
                 return s1
-    elif (al_eq(op, sym("orr-bm")) or al_eq(op, sym("eor-bm"))):
+    elif (al_eq(op, sym("orr-bm")) or
+        al_eq(op, sym("eor-bm")) or
+        al_eq(op, sym("orr-bm0")) or
+        al_eq(op, sym("eor-bm0"))):
         rd = xav_i1(ins)
         rn = xav_i2(ins)
         ir = xav_i3(ins)
@@ -4168,26 +4238,12 @@ def xav_a64_gc_step_gpr_alu(ins: list[Any], st0: list[Any]) -> list[Any]:
             al_truthy(fixnump(is_)))):
             return st0
         else:
-            m8 = xav_a64_gc_andbm_fix_p(ir, is_)
-            is_pf = (xav_a64_gc_reg_pfix_p(rn, pfix) if al_truthy(m8) else None)
-            return xav_a64_gc_upd_gpr(st0, rd, is_pf, None, is_pf, None, None, 0, -2)
-    elif (al_eq(op, sym("orr-bm0")) or al_eq(op, sym("eor-bm0")) or al_eq(op, sym("and-bm0"))):
-        rd = xav_i1(ins)
-        rn = xav_i2(ins)
-        ir = xav_i3(ins)
-        is_ = xav_i4(ins)
-        if (not (al_truthy(fixnump(rd)) and
-            al_truthy(fixnump(rn)) and
-            al_truthy(fixnump(ir)) and
-            al_truthy(fixnump(is_)))):
-            return st0
-        else:
-            m8 = xav_a64_gc_bm0_fix_p(ir, is_)
-            is_pf = (
-                (m8 if al_truthy(m8) else xav_a64_gc_reg_pfix_p(rn, pfix))
-                if al_eq(op, sym("and-bm0"))
-                else (xav_a64_gc_reg_pfix_p(rn, pfix) if al_truthy(m8) else None)
+            m8 = (
+                xav_a64_gc_bm0_fix_p(ir, is_)
+                if (al_eq(op, sym("orr-bm0")) or al_eq(op, sym("eor-bm0")))
+                else xav_a64_gc_andbm_fix_p(ir, is_)
             )
+            is_pf = (xav_a64_gc_reg_pfix_p(rn, pfix) if al_truthy(m8) else None)
             return xav_a64_gc_upd_gpr(st0, rd, is_pf, None, is_pf, None, None, 0, -2)
     elif (al_eq(op, sym("add-r")) or
         al_eq(op, sym("sub-r")) or
@@ -4214,11 +4270,17 @@ def xav_a64_gc_step_gpr_alu(ins: list[Any], st0: list[Any]) -> list[Any]:
                     else (one_pf if (al_eq(op, sym("and-r")) or al_eq(op, sym("mul"))) else None)
                 )
             )
+            fxv_addr = (xav_a64_gc_fxv_addr_p(om, r1, r2) if al_eq(op, sym("add-r")) else None)
             s1 = xav_a64_gc_upd_gpr(st0, rd, is_pf, None, is_pf, None, (0 if al_truthy(zero_id) else None), 0, -2)
-            if ((al_eq(op, sym("adds-r")) or al_eq(op, sym("subs-r"))) and (131 in al_at(s1, 15))):
-                return map_put(s1, 15, map_del(al_at(s1, 15), 131))
+            s2 = (
+                map_put(s1, 15, map_put(al_at(s1, 15), al_wrap((600 + rd)), 3))
+                if (al_truthy(fxv_addr) and (rd >= 0) and (rd < 31))
+                else s1
+            )
+            if (al_eq(op, sym("adds-r")) or al_eq(op, sym("subs-r"))):
+                return map_put(s2, 15, map_del(map_del(al_at(s2, 15), 131), 640))
             else:
-                return s1
+                return s2
     elif al_eq(op, sym("ldr-rx")):
         rd = xav_i1(ins)
         rb = xav_i2(ins)
@@ -4235,56 +4297,7 @@ def xav_a64_gc_step_gpr_alu(ins: list[Any], st0: list[Any]) -> list[Any]:
         else:
             return st0
     elif (al_eq(op, sym("ldr-x")) or al_eq(op, sym("ldur-x"))):
-        rd = xav_i1(ins)
-        base = xav_i2(ins)
-        off = xav_a64_load_off(ins)
-        if (not (al_truthy(fixnump(rd)) and al_truthy(fixnump(base)))):
-            return st0
-        else:
-            is_fp, boff = xav_a64_gc_fp_base(base, st0)
-            w = al_wrap((boff + off))
-            sk = (al_map_get_or(al_at(st0, 8), w, 2) if (al_truthy(is_fp) and (w < 16)) else 1)
-            tag_p = ((
-                True
-                if (w >= 16)
-                else (al_bool(al_num_eq(sk, 1)) or (al_bool(al_num_eq(sk, 3)) or al_bool(al_num_eq(sk, 4))))
-            ) if al_truthy(is_fp) else ((
-                (al_bool((off >= 232)) and al_bool((off < 264))) or
-                (al_bool((off >= 512)) and al_bool((off < 8704)))
-            ) if al_num_eq(base, 28) else True))
-            pf_p = al_or(
-                ((al_bool((w < 16)) and al_bool(al_num_eq(sk, 3))) if al_truthy(is_fp) else None),
-                lambda: (
-                    (
-                        (
-                            (
-                                (
-                                    lambda ek, em:
-                                        (al_bool((ek < 52)) and al_bool((not al_num_eq((em & xav_bit(ek)), 0))))
-                                )((al_wrap((off - 512)) >> 3), al_map_get_or(om, 128, 0))
-                                if al_num_eq((off & 7), 0)
-                                else None
-                            )
-                            if (off < 928)
-                            else None
-                        )
-                        if (off >= 512)
-                        else None
-                    )
-                    if al_num_eq(base, 28)
-                    else None
-                )
-            )
-            s1 = xav_a64_gc_upd_gpr(st0, rd, tag_p, None, pf_p, None, None, 0, -2)
-            s2 = (
-                map_put(s1, 15, map_put(al_at(s1, 15), al_wrap((600 + rd)), 1))
-                if (al_truthy(is_fp) and (w < 16) and al_num_eq(sk, 4) and (rd >= 0) and (rd < 31))
-                else s1
-            )
-            if (al_truthy(is_fp) and (w <= -16) and al_num_eq((w & 7), 0) and (rd >= 0) and (rd < 31)):
-                return map_put(s2, 15, map_put(al_at(s2, 15), al_wrap((rd + 512)), w))
-            else:
-                return s2
+        return xav_a64_gc_step_ldx(ins, st0)
     elif al_eq(op, sym("ldp-off")):
         r0 = xav_i1(ins)
         r1 = xav_i2(ins)
@@ -4489,8 +4502,8 @@ def xav_a64_gc_step_gpr(ins: list[Any], st0: list[Any]) -> list[Any]:
                 (al_bool((rs < 31)) and al_bool((not al_num_eq((am & xav_bit(rs)), 0))))
             ), (0 if al_num_eq(rs, 31) else (cs.get(rs) if (rs in cs) else None)), ncfxm, ncinv)
             s2 = (
-                map_put(s1, 15, map_put(al_at(s1, 15), al_wrap((600 + rd)), om.get(al_wrap((600 + rs)))))
-                if ((rd >= 0) and (rd < 31) and (rs >= 0) and (rs < 31) and (al_wrap((600 + rs)) in om))
+                map_put(s1, 15, map_put(al_at(s1, 15), al_wrap((600 + rd)), (al_at(s1, 15)).get(al_wrap((600 + rs)))))
+                if ((rd >= 0) and (rd < 31) and (rs >= 0) and (rs < 31) and (al_wrap((600 + rs)) in al_at(s1, 15)))
                 else s1
             )
             is_fp, boff = (
@@ -4608,7 +4621,7 @@ def xav_a64_gc_step_gpr(ins: list[Any], st0: list[Any]) -> list[Any]:
         else:
             ok = ((al_bool((off >= 1)) and al_bool((off <= 6))) if al_truthy(fixnump(off)) else None)
             return xav_a64_gc_upd_gpr(st0, rd, ok, ok, None, None, None, 0, -2)
-    elif al_eq(op, sym("and-bm")):
+    elif (al_eq(op, sym("and-bm")) or al_eq(op, sym("and-bm0"))):
         rd = xav_i1(ins)
         rn = xav_i2(ins)
         ir = xav_i3(ins)
@@ -4619,8 +4632,15 @@ def xav_a64_gc_step_gpr(ins: list[Any], st0: list[Any]) -> list[Any]:
             al_truthy(fixnump(is_)))):
             return st0
         else:
-            is_t7 = (al_bool(al_num_eq(ir, 0)) and al_bool(al_num_eq(is_, 2)))
-            is_fx = xav_a64_gc_andbm_fix_p(ir, is_)
+            is_t7 = (al_eq(op, sym("and-bm")) and (al_bool(al_num_eq(ir, 0)) and al_bool(al_num_eq(is_, 2))))
+            is_fx = al_or(
+                (
+                    xav_a64_gc_bm0_fix_p(ir, is_)
+                    if al_eq(op, sym("and-bm0"))
+                    else xav_a64_gc_andbm_fix_p(ir, is_)
+                ),
+                lambda: (xav_a64_gc_reg_pfix_p(rn, pfix) if al_eq(op, sym("and-bm0")) else None)
+            )
             fm = (
                 (xav_bit(rn) | al_map_get_or(om, rn, 0))
                 if (al_truthy(is_t7) and (rn >= 0) and (rn < 31) and (not al_num_eq(rd, rn)))
@@ -4686,12 +4706,11 @@ def xav_a64_gc_step_gpr(ins: list[Any], st0: list[Any]) -> list[Any]:
             s1 = (
                 lambda s0:
                     (
-                        map_put(s0, 15, map_del(al_at(s0, 15), 131))
-                        if ((al_eq(op, sym("adds-i")) or
-                                al_eq(op, sym("subs-i")) or
-                                al_eq(op, sym("adds-i12")) or
-                                al_eq(op, sym("subs-i12"))) and
-                            (131 in al_at(s0, 15)))
+                        map_put(s0, 15, map_del(map_del(al_at(s0, 15), 131), 640))
+                        if (al_eq(op, sym("adds-i")) or
+                            al_eq(op, sym("subs-i")) or
+                            al_eq(op, sym("adds-i12")) or
+                            al_eq(op, sym("subs-i12")))
                         else s0
                     )
             )(xav_a64_gc_upd_gpr(st0, rd, (is_tag_alloc if al_truthy(is_tag_alloc) else is_fx), (
@@ -4785,87 +4804,6 @@ def xav_a64_gc_mv_flag_om(ins: list[Any], om: XaiIntIntMap) -> XaiIntIntMap:
     else:
         return om
 
-# Evaluate AArch64 condition code `cc` against 4-bit NZCV flags (`N=8, Z=4, C=2, V=1`): 1=true, 0=false, -1=unknown.
-# local
-def xav_a64_nzcv_cc_eval(cc: str, nzcv: int) -> int:
-    n = al_bool((not al_num_eq((nzcv & 8), 0)))
-    z = al_bool((not al_num_eq((nzcv & 4), 0)))
-    c = al_bool((not al_num_eq((nzcv & 2), 0)))
-    v = al_bool((not al_num_eq((nzcv & 1), 0)))
-    nv = al_eq(n, v)
-    if (al_equal(cc, "eq") or al_equal(cc, "e")):
-        if al_truthy(z):
-            return 1
-        else:
-            return 0
-    elif al_equal(cc, "ne"):
-        if al_truthy(z):
-            return 0
-        else:
-            return 1
-    elif (al_equal(cc, "cs") or al_equal(cc, "hs") or al_equal(cc, "ae")):
-        if al_truthy(c):
-            return 1
-        else:
-            return 0
-    elif (al_equal(cc, "cc") or al_equal(cc, "lo") or al_equal(cc, "b")):
-        if al_truthy(c):
-            return 0
-        else:
-            return 1
-    elif al_equal(cc, "mi"):
-        if al_truthy(n):
-            return 1
-        else:
-            return 0
-    elif al_equal(cc, "pl"):
-        if al_truthy(n):
-            return 0
-        else:
-            return 1
-    elif al_equal(cc, "vs"):
-        if al_truthy(v):
-            return 1
-        else:
-            return 0
-    elif al_equal(cc, "vc"):
-        if al_truthy(v):
-            return 0
-        else:
-            return 1
-    elif (al_equal(cc, "hi") or al_equal(cc, "a")):
-        if (al_truthy(c) and (not al_truthy(z))):
-            return 1
-        else:
-            return 0
-    elif (al_equal(cc, "ls") or al_equal(cc, "be")):
-        if ((not al_truthy(c)) or al_truthy(z)):
-            return 1
-        else:
-            return 0
-    elif al_equal(cc, "ge"):
-        if al_truthy(nv):
-            return 1
-        else:
-            return 0
-    elif (al_equal(cc, "lt") or al_equal(cc, "l")):
-        if al_truthy(nv):
-            return 0
-        else:
-            return 1
-    elif (al_equal(cc, "gt") or al_equal(cc, "g")):
-        if ((not al_truthy(z)) and al_truthy(nv)):
-            return 1
-        else:
-            return 0
-    elif al_equal(cc, "le"):
-        if (al_truthy(z) or (not al_truthy(nv))):
-            return 1
-        else:
-            return 0
-    else:
-        return -1
-
 # Step one non-branch AArch64 instruction for R1-R4 GC-root value-kind tracking.
 # local
 def xav_a64_gc_step_inst(ins: list[Any], st: list[Any], meta_ngc: int, sn: XaiStrSet, ln: XaiStrSet, lf: XaiStrIntMap, fn_name: str, idx: int) -> tuple[bool, list[Any], str]:
@@ -4906,13 +4844,13 @@ def xav_a64_gc_step_inst(ins: list[Any], st: list[Any], meta_ngc: int, sn: XaiSt
     elif (al_eq(op, sym("mov-rr")) and al_equal(xav_i1(ins), 31) and al_equal(xav_i2(ins), 29)):
         return (True, xav_a64_gc_mk(al_at(st0, 2), al_at(st0, 1), al_at(st0, 2), al_at(st0, 3), rr, nfx, am, vn, al_at(st0, 8), cs, al_at(st0, 10), al_at(st0, 11), 0, -2, pf, om), "")
     elif (al_eq(op, sym("sub-i")) and al_equal(xav_i1(ins), 31) and al_equal(xav_i2(ins), 31)):
-        return (True, xav_a64_gc_mk(al_wrap((al_at(st0, 0) - xav_i3(ins))), al_at(st0, 1), al_at(st0, 2), al_at(st0, 3), rr, nfx, am, vn, al_at(st0, 8), cs, al_at(st0, 10), al_at(st0, 11), 0, -2, pf, om), "")
+        return (True, xav_a64_gc_mk(al_wrap((al_at(st0, 0) - xav_i3(ins))), al_at(st0, 1), al_at(st0, 2), al_at(st0, 3), rr, nfx, am, vn, al_at(st0, 8), cs, al_at(st0, 10), al_at(st0, 11), al_at(st0, 12), al_at(st0, 13), pf, om), "")
     elif (al_eq(op, sym("add-i")) and al_equal(xav_i1(ins), 31) and al_equal(xav_i2(ins), 31)):
-        return (True, xav_a64_gc_mk(al_wrap((al_at(st0, 0) + xav_i3(ins))), al_at(st0, 1), al_at(st0, 2), al_at(st0, 3), rr, nfx, am, vn, al_at(st0, 8), cs, al_at(st0, 10), al_at(st0, 11), 0, -2, pf, om), "")
+        return (True, xav_a64_gc_mk(al_wrap((al_at(st0, 0) + xav_i3(ins))), al_at(st0, 1), al_at(st0, 2), al_at(st0, 3), rr, nfx, am, vn, al_at(st0, 8), cs, al_at(st0, 10), al_at(st0, 11), al_at(st0, 12), al_at(st0, 13), pf, om), "")
     elif (al_eq(op, sym("sub-i12")) and al_equal(xav_i1(ins), 31) and al_equal(xav_i2(ins), 31)):
-        return (True, xav_a64_gc_mk(al_wrap((al_at(st0, 0) - al_wrap((xav_i3(ins) << 12)))), al_at(st0, 1), al_at(st0, 2), al_at(st0, 3), rr, nfx, am, vn, al_at(st0, 8), cs, al_at(st0, 10), al_at(st0, 11), 0, -2, pf, om), "")
+        return (True, xav_a64_gc_mk(al_wrap((al_at(st0, 0) - al_wrap((xav_i3(ins) << 12)))), al_at(st0, 1), al_at(st0, 2), al_at(st0, 3), rr, nfx, am, vn, al_at(st0, 8), cs, al_at(st0, 10), al_at(st0, 11), al_at(st0, 12), al_at(st0, 13), pf, om), "")
     elif (al_eq(op, sym("add-i12")) and al_equal(xav_i1(ins), 31) and al_equal(xav_i2(ins), 31)):
-        return (True, xav_a64_gc_mk(al_wrap((al_at(st0, 0) + al_wrap((xav_i3(ins) << 12)))), al_at(st0, 1), al_at(st0, 2), al_at(st0, 3), rr, nfx, am, vn, al_at(st0, 8), cs, al_at(st0, 10), al_at(st0, 11), 0, -2, pf, om), "")
+        return (True, xav_a64_gc_mk(al_wrap((al_at(st0, 0) + al_wrap((xav_i3(ins) << 12)))), al_at(st0, 1), al_at(st0, 2), al_at(st0, 3), rr, nfx, am, vn, al_at(st0, 8), cs, al_at(st0, 10), al_at(st0, 11), al_at(st0, 12), al_at(st0, 13), pf, om), "")
     elif (al_eq(op, sym("v-dup-gpr")) and
         al_eq(xav_i1(ins), sym("d2")) and
         al_truthy(fixnump(xav_i2(ins))) and
@@ -4925,14 +4863,14 @@ def xav_a64_gc_step_inst(ins: list[Any], st: list[Any], meta_ngc: int, sn: XaiSt
         al_equal(xav_i3(ins), 2)):
         rn = xav_i1(ins)
         fm = ((xav_bit(rn) | al_map_get_or(om, rn, 0)) if ((rn >= 0) and (rn < 31)) else 0)
-        om1 = (map_del(om, 131) if (131 in om) else om)
+        om1 = map_del(map_del(om, 131), 640)
         return (True, xav_a64_gc_mk(al_at(st0, 0), al_at(st0, 1), al_at(st0, 2), al_at(st0, 3), rr, nfx, am, vn, al_at(st0, 8), cs, al_at(st0, 10), al_at(st0, 11), fm, -1, pf, om1), "")
     elif (al_eq(op, sym("cmp-i")) and
         al_truthy(fixnump(xav_i1(ins))) and
         al_equal(xav_i2(ins), 0) and
         (not al_num_eq(al_at(st0, 12), 0)) and
         al_num_eq(xav_i1(ins), al_at(st0, 13))):
-        om1 = (map_del(om, 131) if (131 in om) else om)
+        om1 = map_del(map_del(om, 131), 640)
         return (True, xav_a64_gc_mk(al_at(st0, 0), al_at(st0, 1), al_at(st0, 2), al_at(st0, 3), rr, nfx, am, vn, al_at(st0, 8), cs, al_at(st0, 10), al_at(st0, 11), al_at(st0, 12), -1, pf, om1), "")
     elif (al_eq(op, sym("ccmp-i")) and
         (not al_num_eq(al_at(st0, 12), 0)) and
@@ -4950,10 +4888,10 @@ def xav_a64_gc_step_inst(ins: list[Any], st: list[Any], meta_ngc: int, sn: XaiSt
                     )
                 )
         )(al_at(st0, 13), xav_i4(ins)))):
-        om1 = xav_a64_gc_mv_flag_om(ins, om)
+        om1 = map_del(xav_a64_gc_mv_flag_om(ins, om), 640)
         return (True, xav_a64_gc_mk(al_at(st0, 0), al_at(st0, 1), al_at(st0, 2), al_at(st0, 3), rr, nfx, am, vn, al_at(st0, 8), cs, al_at(st0, 10), al_at(st0, 11), al_at(st0, 12), al_wrap((-4 - xav_i3(ins))), pf, om1), "")
     elif al_truthy((lambda __xar_k: (True if al_equal(__xar_k, sym("cmp-i")) or al_equal(__xar_k, sym("cmp-i12")) or al_equal(__xar_k, sym("cmp-r")) or al_equal(__xar_k, sym("cmp-sp")) or al_equal(__xar_k, sym("cmp-r-asr63")) or al_equal(__xar_k, sym("cmp-r-lsl")) or al_equal(__xar_k, sym("cmp-r-lsr")) or al_equal(__xar_k, sym("cmp-r-asr")) or al_equal(__xar_k, sym("cmn-i")) or al_equal(__xar_k, sym("cmn-i12")) or al_equal(__xar_k, sym("ccmp-i")) or al_equal(__xar_k, sym("tst-bm")) or al_equal(__xar_k, sym("tst-bm0")) or al_equal(__xar_k, sym("tst-r")) or al_equal(__xar_k, sym("tst-r-lsl")) or al_equal(__xar_k, sym("tst-r-lsr")) or al_equal(__xar_k, sym("tst-r-asr")) or al_equal(__xar_k, sym("fcmp-d")) or al_equal(__xar_k, sym("fcmp-s")) or al_equal(__xar_k, sym("fcmp-dd")) else None))(op)):
-        om1 = xav_a64_gc_mv_flag_om(ins, om)
+        om1 = xav_a64_gc_fxv_flag_om(ins, xav_a64_gc_mv_flag_om(ins, om), pf)
         return (True, xav_a64_gc_mk(al_at(st0, 0), al_at(st0, 1), al_at(st0, 2), al_at(st0, 3), rr, nfx, am, vn, al_at(st0, 8), cs, al_at(st0, 10), al_at(st0, 11), (al_at(st0, 12) if (al_at(st0, 13) >= 0) else 0), (al_at(st0, 13) if (al_at(st0, 13) >= 0) else -2), pf, om1), "")
     elif al_truthy(xav_a64_gc_store_p(ins)):
         _is_st, base, lo, hi = xav_a64_store_span(ins)
@@ -5181,40 +5119,48 @@ def xav_a64_gc_wl(wl: list[Any], in_m: dict[Any, Any], bmap: list[Any], imap: li
                 if (al_eq(top, sym("bcond")) and (cinv <= -4) and (cinv >= -19) and (not al_num_eq(cfxm, 0)))
                 else -1
             )
-            st_t = (xav_a64_gc_refine_fx(st1, cfxm) if (al_eq(top, sym("bcond")) and
-                al_truthy(eq_p) and
-                al_num_eq(cinv, -1) and
-                (not al_num_eq(cfxm, 0))) else (xav_a64_gc_refine_fx(st1, cfxm) if al_num_eq(cc_ev, 0) else ((
-                lambda br_2:
-                    (
-                        lambda s0:
-                            (
-                                xav_a64_gc_refine_fx(s0, cfxm)
-                                if (al_truthy(fixnump(br_2)) and
-                                    (cinv >= 0) and
-                                    al_num_eq(br_2, cinv) and
-                                    (not al_num_eq(cfxm, 0)))
-                                else s0
-                            )
-                    )((xav_a64_gc_refine_zero(st1, br_2) if al_truthy(fixnump(br_2)) else st1))
-            )(xav_i1(last_ins)) if al_eq(top, sym("cbz")) else st1)))
-            st_f = (xav_a64_gc_refine_fx(st1, cfxm) if (al_eq(top, sym("bcond")) and
-                al_truthy(ne_p) and
-                al_num_eq(cinv, -1) and
-                (not al_num_eq(cfxm, 0))) else (xav_a64_gc_refine_fx(st1, cfxm) if al_num_eq(cc_ev, 1) else ((
-                lambda br_2:
-                    (
-                        lambda s0:
-                            (
-                                xav_a64_gc_refine_fx(s0, cfxm)
-                                if (al_truthy(fixnump(br_2)) and
-                                    (cinv >= 0) and
-                                    al_num_eq(br_2, cinv) and
-                                    (not al_num_eq(cfxm, 0)))
-                                else s0
-                            )
-                    )((xav_a64_gc_refine_zero(st1, br_2) if al_truthy(fixnump(br_2)) else st1))
-            )(xav_i1(last_ins)) if al_eq(top, sym("cbnz")) else st1)))
+            st_t = xav_a64_gc_fxv_bcond(
+                (xav_a64_gc_refine_fx(st1, cfxm) if (al_eq(top, sym("bcond")) and
+                    al_truthy(eq_p) and
+                    al_num_eq(cinv, -1) and
+                    (not al_num_eq(cfxm, 0))) else (xav_a64_gc_refine_fx(st1, cfxm) if al_num_eq(cc_ev, 0) else ((
+                    lambda br_2:
+                        (
+                            lambda s0:
+                                (
+                                    xav_a64_gc_refine_fx(s0, cfxm)
+                                    if (al_truthy(fixnump(br_2)) and
+                                        (cinv >= 0) and
+                                        al_num_eq(br_2, cinv) and
+                                        (not al_num_eq(cfxm, 0)))
+                                    else s0
+                                )
+                        )((xav_a64_gc_refine_zero(st1, br_2) if al_truthy(fixnump(br_2)) else st1))
+                )(xav_i1(last_ins)) if al_eq(top, sym("cbz")) else st1))),
+                cc,
+                True
+            )
+            st_f = xav_a64_gc_fxv_bcond(
+                (xav_a64_gc_refine_fx(st1, cfxm) if (al_eq(top, sym("bcond")) and
+                    al_truthy(ne_p) and
+                    al_num_eq(cinv, -1) and
+                    (not al_num_eq(cfxm, 0))) else (xav_a64_gc_refine_fx(st1, cfxm) if al_num_eq(cc_ev, 1) else ((
+                    lambda br_2:
+                        (
+                            lambda s0:
+                                (
+                                    xav_a64_gc_refine_fx(s0, cfxm)
+                                    if (al_truthy(fixnump(br_2)) and
+                                        (cinv >= 0) and
+                                        al_num_eq(br_2, cinv) and
+                                        (not al_num_eq(cfxm, 0)))
+                                    else s0
+                                )
+                        )((xav_a64_gc_refine_zero(st1, br_2) if al_truthy(fixnump(br_2)) else st1))
+                )(xav_i1(last_ins)) if al_eq(top, sym("cbnz")) else st1))),
+                cc,
+                None
+            )
             w1, m1 = (xav_a64_gc_push(ti, st_t, rest, in_m) if (ti >= 0) else (rest, in_m))
             w2, m2 = (
     xav_a64_gc_push(al_wrap((bi + 1)), st_f, w1, m1)

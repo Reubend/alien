@@ -1867,12 +1867,18 @@ function xavA64CspRefineConst(st: readonly unknown[], r: bigint, k: bigint, ax: 
   }
 }
 
-/** Refine a register (and both inputs of a preceding `orr-r`) on a proven zero-tag (`(r & 7) == 0`) edge. */
+/** Refine a register (and both inputs of a preceding `orr-r`, skipping pure stores) on a proven zero-tag (`(r & 7) == 0`) edge. */
 // local
 function xavA64CspRefineTag0Pair(st: readonly unknown[], v: readonly unknown[], ps: bigint, idx: bigint, r: bigint, gcs: ReadonlyMap<unknown, unknown>): readonly unknown[] {
   const s1 = xavA64CspRefineTag0(st, r, gcs);
-  if ((idx > ps)) {
-    const p2 = al_at(v, al_wrap((idx - 1n)));
+  const j0 = (
+    ((idx > al_wrap((ps + 1n))) &&
+      al_truthy(member(head(al_at(v, al_wrap((idx - 1n)))), [sym("stur-x"), sym("str-x"), sym("stp-off")])))
+      ? al_wrap((idx - 2n))
+      : al_wrap((idx - 1n))
+  );
+  if ((j0 >= ps)) {
+    const p2 = al_at(v, j0);
     if ((al_eq(head(p2), sym("orr-r")) &&
       al_equal(xavI1(p2), r) &&
       al_truthy(fixnump(xavI2(p2))) &&

@@ -2436,12 +2436,20 @@ template <typename C> inline auto al_reverse(const C& xs) {
   }
 }
 
-/// Refine a register (and both inputs of a preceding `orr-r`) on a proven zero-tag (`(r & 7) == 0`) edge.
+/// Refine a register (and both inputs of a preceding `orr-r`, skipping pure stores) on a proven zero-tag (`(r & 7) == 0`) edge.
 // local
 [[nodiscard]] std::vector<AlVal> xav_a64_csp_refine_tag0_pair(std::vector<AlVal> st, std::vector<AlVal> v, int64_t ps, int64_t idx, int64_t r, AlMap gcs) {
   const auto s1 = xav_a64_csp_refine_tag0(st, r, gcs);
-  if (idx > ps) {
-    const auto p2 = al_at(v, al_fx_sub(idx, int64_t{1}));
+  const auto j0 = [&]() -> AlVal {
+    if ((idx > al_fx_add(ps, int64_t{1})) &&
+      al_truthy(al_member(al_head(al_at(v, al_fx_sub(idx, int64_t{1}))), sexp(al_sym("stur-x"), al_sym("str-x"), al_sym("stp-off"))))) {
+      return al_fx_sub(idx, int64_t{2});
+    } else {
+      return al_fx_sub(idx, int64_t{1});
+    }
+  }();
+  if (j0 >= ps) {
+    const auto p2 = al_at(v, j0);
     if (al_eq(al_head(p2), al_sym("orr-r")) &&
       al_equal(xav_i1(p2), r) &&
       al_truthy(fixnump(xav_i2(p2))) &&

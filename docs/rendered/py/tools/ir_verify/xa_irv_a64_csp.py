@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 156 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 161 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -1215,7 +1215,8 @@ def xav_a64_csp_prep(lmod, mir_fns, rt_tbls: list[Any]) -> list[Any]:
         xav_a64_csp_nhr_fix(cands),
         xav_a64_csp_legacy_p(rt_tbls),
         xav_a64_csp_labels(mir_fns, {}),
-        nogc
+        nogc,
+        xav_a64_gc_air_gfp_fixret(lmod)
     ]
 
 # Like xav-a64-csp-prep, recording whether `form` uses a historical `-v1` root under `--legacy-dump`.
@@ -2079,7 +2080,17 @@ def xav_a64_csp_rename(st: list[Any], pairs: list[Any], gcs: dict[Any, Any]) -> 
                         lambda to:
                             (
                                 lambda fn:
-                                    ([al_at(acc, 0), map_put(al_at(acc, 1), fr, to), al_at(acc, 2)] if ((not al_truthy(fixnump(head(pr)))) and
+                                    ((
+                                        lambda tm:
+                                            (
+                                                lambda t1:
+                                                    [al_at(acc, 0), map_put(tm, fr, t1), al_at(acc, 2)]
+                                            )((
+                                                    xav_a64_csp_tok_add(tm.get(fr), tail(to))
+                                                    if ((fr in tm) and pairp(to) and stringp(tail(to)))
+                                                    else to
+                                                ))
+                                    )(al_at(acc, 1)) if ((not al_truthy(fixnump(head(pr)))) and
                                         pairp(fr) and
                                         al_truthy(member(head(fr), [sym("e"), sym("k")]))) else ([
                                         al_at(acc, 0),
@@ -2544,24 +2555,26 @@ def xav_a64_csp_step_raw(st: list[Any], ins: list[Any], j: int, cx: list[Any]) -
             return xav_a64_csp_step_mem(st, ins, j, cx)
     elif al_equal(__xar_case_k, sym("and-bm")) or al_equal(__xar_case_k, sym("orr-bm")) or al_equal(__xar_case_k, sym("eor-bm")):
         c = xav_a64_csp_gtok(st, xav_i2(ins), None)
-        if (al_eq(op, sym("and-bm")) and
+        m8 = (
+            (
+                (
+                    al_bool((xav_i3(ins) > 0)) and
+                    (
+                        al_bool((xav_i3(ins) <= 61)) and
+                        (al_bool((xav_i4(ins) >= 0)) and al_bool((xav_i4(ins) < xav_i3(ins))))
+                    )
+                )
+                if al_truthy(fixnump(xav_i4(ins)))
+                else None
+            )
+            if al_truthy(fixnump(xav_i3(ins)))
+            else None
+        )
+        if (al_truthy(m8) and
             (not al_truthy(xav_a64_csp_frame_tok_p(c))) and
             (not al_truthy(xav_a64_csp_tc_tok_p(c))) and
             (not al_truthy(xav_a64_csp_ptr_src_p(c, al_at(cx, 2), al_at(cx, 6)))) and
-            al_truthy(fixnump(xav_i3(ins))) and
-            al_truthy(fixnump(xav_i4(ins))) and
-            (xav_i3(ins) > 0) and
-            (xav_i3(ins) <= 61) and
-            (xav_i4(ins) < xav_i3(ins))):
-            return xav_a64_csp_gset(st, d, sym("tag0"))
-        elif (al_eq(op, sym("orr-bm")) and
-            al_equal(xav_i2(ins), 31) and
-            al_truthy(fixnump(xav_i3(ins))) and
-            al_truthy(fixnump(xav_i4(ins))) and
-            (xav_i3(ins) > 0) and
-            (xav_i3(ins) <= 61) and
-            (xav_i4(ins) >= 0) and
-            (xav_i4(ins) < xav_i3(ins))):
+            (al_eq(op, sym("and-bm")) or al_truthy(xav_a64_csp_tag0_p(c, al_at(cx, 6))))):
             return xav_a64_csp_gset(st, d, sym("tag0"))
         elif (pairp(c) and
             al_eq(head(c), sym("k")) and
@@ -2574,6 +2587,18 @@ def xav_a64_csp_step_raw(st: list[Any], ins: list[Any], j: int, cx: list[Any]) -
                 sym("k"),
                 (lambda __xar_k: ((tail(c) & m) if al_equal(__xar_k, sym("and-bm")) else (((tail(c) & al_wrap((-1 - m))) | m) if al_equal(__xar_k, sym("orr-bm")) else (tail(c) ^ m))))(op)
             ))
+        else:
+            return xav_a64_csp_step_mem(st, ins, j, cx)
+    elif al_equal(__xar_case_k, sym("and-bm0")) or al_equal(__xar_case_k, sym("orr-bm0")) or al_equal(__xar_case_k, sym("eor-bm0")):
+        c = xav_a64_csp_gtok(st, xav_i2(ins), None)
+        if (al_truthy(fixnump(xav_i3(ins))) and
+            al_truthy(fixnump(xav_i4(ins))) and
+            al_truthy(xav_a64_gc_bm0_fix_p(xav_i3(ins), xav_i4(ins))) and
+            (not al_truthy(xav_a64_csp_frame_tok_p(c))) and
+            (not al_truthy(xav_a64_csp_tc_tok_p(c))) and
+            (not al_truthy(xav_a64_csp_ptr_src_p(c, al_at(cx, 2), al_at(cx, 6)))) and
+            (al_eq(op, sym("and-bm0")) or al_truthy(xav_a64_csp_tag0_p(c, al_at(cx, 6))))):
+            return xav_a64_csp_gset(st, d, sym("tag0"))
         else:
             return xav_a64_csp_step_mem(st, ins, j, cx)
     elif al_equal(__xar_case_k, sym("orr-r")) or al_equal(__xar_case_k, sym("eor-r")) or al_equal(__xar_case_k, sym("and-r")) or al_equal(__xar_case_k, sym("madd")) or al_equal(__xar_case_k, sym("msub")) or al_equal(__xar_case_k, sym("neg-r")) or al_equal(__xar_case_k, sym("lslv")):
@@ -3388,4 +3413,164 @@ def xav_a64_sa_bc_str_read_p(imap: list[Any], idx: int, base: int, didx: int, w:
                 lim = (al_wrap((idx - 16)) if (al_wrap((idx - 16)) > 0) else 0)
                 rfix = xav_a64_bcs_fix_src(imap, al_wrap((idx - 1)), (al_wrap((idx - 16)) if (al_wrap((idx - 16)) > 0) else 0), didx)
                 return xav_a64_bcs_find_chk(imap, al_wrap((idx - 1)), lim, didx, rfix, req, lm, None, -1, True)
+
+# True when an `N=0` AArch64 logical bitmask immediate `(immr, imms)` clears all low 3 bits `(w & 7) == 0`.
+def xav_a64_gc_bm0_fix_p(immr: int, imms: int) -> bool:
+    if ((immr < 0) or (immr > 63) or (imms < 0) or (imms > 59)):
+        return None
+    else:
+        es = (32 if (imms < 32) else (16 if (imms < 48) else (8 if (imms < 56) else 4)))
+        m = al_wrap((es - 1))
+        r = (immr & m)
+        s = (imms & m)
+        return (al_bool((r >= 1)) and (al_bool((r <= al_wrap((es - 3)))) and al_bool((s < r))))
+
+# True when `(add-r rd r1 r2)` computes `v + 8*k` for verified all-fixnum quote vector `v` and bounds-checked byte offset `8*k`.
+def xav_a64_gc_fxv_addr_p(om: XaiIntIntMap, r1: int, r2: int) -> bool:
+    return (
+        al_bool((r1 >= 0)) and
+        (
+            al_bool((r1 < 31)) and
+            (
+                al_bool((r2 >= 0)) and
+                (
+                    al_bool((r2 < 31)) and
+                    (
+                        (
+                            al_bool(al_num_eq(al_map_get_or(om, al_wrap((600 + r1)), 0), 1)) and
+                            al_bool(al_num_eq(al_map_get_or(om, al_wrap((600 + r2)), 0), al_wrap((50 + r1))))
+                        ) or
+                        (
+                            al_bool(al_num_eq(al_map_get_or(om, al_wrap((600 + r2)), 0), 1)) and
+                            al_bool(al_num_eq(al_map_get_or(om, al_wrap((600 + r1)), 0), al_wrap((50 + r2))))
+                        )
+                    )
+                )
+            )
+        )
+    )
+
+# Update pending verified-fixvec bounds check `om[640]` on a flag-setting instruction (`cmp-r-lsl ridx rlen 3` sets `ridx*32+rv`; others clear).
+def xav_a64_gc_fxv_flag_om(ins: list[Any], om: XaiIntIntMap, pfix: int) -> XaiIntIntMap:
+    om0 = (map_del(om, 640) if (640 in om) else om)
+    op = head(ins)
+    if (al_eq(op, sym("cmp-r-lsl")) and
+        al_equal(xav_i3(ins), 3) and
+        al_truthy(fixnump(xav_i1(ins))) and
+        al_truthy(fixnump(xav_i2(ins)))):
+        ri = xav_i1(ins)
+        rl = xav_i2(ins)
+        lv = (al_map_get_or(om0, al_wrap((600 + rl)), 0) if ((rl >= 0) and (rl < 31)) else 0)
+        if ((lv >= 10) and
+            (lv <= 40) and
+            (ri >= 0) and
+            (ri < 31) and
+            (not al_num_eq(ri, al_wrap((lv - 10)))) and
+            (not al_num_eq((pfix & xav_bit(ri)), 0))):
+            return map_put(om0, 640, (al_wrap((ri << 5)) | al_wrap((lv - 10))))
+        else:
+            return om0
+    else:
+        return om0
+
+# Refine `st` on `bcond cc` (`taken-p`: branch taken vs fallthrough) using pending `om[640]` (`ridx < len(rv)*8` unsigned).
+def xav_a64_gc_fxv_bcond(st: list[Any], cc: str, taken_p: bool) -> list[Any]:
+    om = al_at(st, 15)
+    if (not (640 in om)):
+        return st
+    else:
+        p = om.get(640)
+        ri = (p >> 5)
+        rv = (p & 31)
+        om0 = map_del(om, 640)
+        ok = (
+            (al_equal(cc, "cc") or (al_equal(cc, "lo") or al_equal(cc, "b")))
+            if al_truthy(taken_p)
+            else (al_equal(cc, "cs") or (al_equal(cc, "hs") or al_equal(cc, "ae")))
+        )
+        return map_put(st, 15, (
+            map_put(om0, al_wrap((600 + ri)), al_wrap((50 + rv)))
+            if (al_truthy(ok) and al_num_eq(al_map_get_or(om0, al_wrap((600 + rv)), 0), 1))
+            else om0
+        ))
+
+# Evaluate AArch64 condition code `cc` against 4-bit NZCV flags (`N=8, Z=4, C=2, V=1`): 1=true, 0=false, -1=unknown.
+def xav_a64_nzcv_cc_eval(cc: str, nzcv: int) -> int:
+    n = al_bool((not al_num_eq((nzcv & 8), 0)))
+    z = al_bool((not al_num_eq((nzcv & 4), 0)))
+    c = al_bool((not al_num_eq((nzcv & 2), 0)))
+    v = al_bool((not al_num_eq((nzcv & 1), 0)))
+    nv = al_eq(n, v)
+    if (al_equal(cc, "eq") or al_equal(cc, "e")):
+        if al_truthy(z):
+            return 1
+        else:
+            return 0
+    elif al_equal(cc, "ne"):
+        if al_truthy(z):
+            return 0
+        else:
+            return 1
+    elif (al_equal(cc, "cs") or al_equal(cc, "hs") or al_equal(cc, "ae")):
+        if al_truthy(c):
+            return 1
+        else:
+            return 0
+    elif (al_equal(cc, "cc") or al_equal(cc, "lo") or al_equal(cc, "b")):
+        if al_truthy(c):
+            return 0
+        else:
+            return 1
+    elif al_equal(cc, "mi"):
+        if al_truthy(n):
+            return 1
+        else:
+            return 0
+    elif al_equal(cc, "pl"):
+        if al_truthy(n):
+            return 0
+        else:
+            return 1
+    elif al_equal(cc, "vs"):
+        if al_truthy(v):
+            return 1
+        else:
+            return 0
+    elif al_equal(cc, "vc"):
+        if al_truthy(v):
+            return 0
+        else:
+            return 1
+    elif (al_equal(cc, "hi") or al_equal(cc, "a")):
+        if (al_truthy(c) and (not al_truthy(z))):
+            return 1
+        else:
+            return 0
+    elif (al_equal(cc, "ls") or al_equal(cc, "be")):
+        if ((not al_truthy(c)) or al_truthy(z)):
+            return 1
+        else:
+            return 0
+    elif al_equal(cc, "ge"):
+        if al_truthy(nv):
+            return 1
+        else:
+            return 0
+    elif (al_equal(cc, "lt") or al_equal(cc, "l")):
+        if al_truthy(nv):
+            return 0
+        else:
+            return 1
+    elif (al_equal(cc, "gt") or al_equal(cc, "g")):
+        if ((not al_truthy(z)) and al_truthy(nv)):
+            return 1
+        else:
+            return 0
+    elif al_equal(cc, "le"):
+        if (al_truthy(z) or (not al_truthy(nv))):
+            return 1
+        else:
+            return 0
+    else:
+        return -1
 

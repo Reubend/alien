@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 125 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 126 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -423,10 +423,17 @@ def xav_a64_csp_arg_ren(as_: Any, ps: list[Any], acc: list[Any], ax: list[Any], 
                                                 (
                                                     lambda sl:
                                                         (
-                                                            cons(cons(sl, cons(cons(sym("k"), kw), cons(sym("v"), tp))), acc)
-                                                            if ((not al_num_eq(sl, -1)) and al_truthy(fixnump(kw)))
-                                                            else acc
-                                                        )
+                                                            lambda a0:
+                                                                (
+                                                                    cons(cons(sl, cons(cons(sym("k"), kw), cons(sym("v"), tp))), a0)
+                                                                    if ((not al_num_eq(sl, -1)) and al_truthy(fixnump(kw)))
+                                                                    else a0
+                                                                )
+                                                        )((
+                                                                cons(cons(cons(sym("k"), kw), cons(sym("w"), tp)), acc)
+                                                                if (al_truthy(uniq) and al_truthy(fixnump(kw)))
+                                                                else acc
+                                                            ))
                                                 )(al_map_get_or(al_at(ax, 6), head(head(ps)), -1))
                                         )(xav_a64_csp_root(al, head(head(ps)), 16))
                                 )(((lambda s: (s if al_num_eq((s >> 3), n) else None))(al_wrap((n << 3))) if al_equal(pty, "val") else (n if al_truthy(member(pty, ["i64", "i32", "i16", "i8", "b1"])) else None)))
@@ -2279,7 +2286,7 @@ def xav_a64_csp_tokens(prep: list[Any], af, v: list[Any], cm: dict[Any, Any], sm
     nb = al_len(al_at(cfg, 0))
     facts = al_map_fold((lambda m, j, r: map_put(m, j, xav_a64_csp_call_fact(af, r))), {}, cm)
     eqv = xav_a64_csp_eqv(af, al)
-    gcs = xav_a64_csp_gc_names(eqv, af)
+    gcs = xav_a64_csp_gc_names(eqv, af, al_at(prep, 7))
     cdm0 = xav_a64_csp_canon_defs((map_del(dm, -2) if (-2 in dm) else dm), eqv)
     cdm = (xav_a64_csp_dup_val_defs(af, v, ov, eqv, cdm0, 0, n) if vecp(af) else cdm0)
     cx0 = [
@@ -2411,12 +2418,27 @@ def xav_a64_csp_state_at(v: list[Any], cfg: list[Any], ins: list[Any], cx: list[
     else:
         return xav_a64_csp_run_blk(v, al_at(al_at(cfg, 0), b), j, s0, cx, ax, bstart, al_at(al_at(cfg, 0), b))
 
+# Mark `call`/`call.u`/`call.rt` destination lanes `dsts[i]` whose lane `i < 8` is proven fixnum in `air-fix` / `rt-fix` as `tag0`.
+# local
+def xav_a64_csp_call_tag0(eqv: dict[Any, Any], dsts: list[Any], i: int, cm: int, m: dict[Any, Any]) -> dict[Any, Any]:
+    if ((not pairp(dsts)) or (i >= 8) or al_num_eq(cm, 0)):
+        return m
+    else:
+        d = head(dsts)
+        hit = (
+            pairp(d) and
+            (
+                stringp(head(d)) and
+                (al_equal(tail(d), "val") and al_bool((not al_num_eq((cm & xav_bit(i)), 0))))
+            )
+        )
+        return xav_a64_csp_call_tag0(eqv, tail(dsts), al_wrap((i + 1)), cm, (map_put(m, xav_a64_csp_root(eqv, head(d), 16), sym("tag0")) if al_truthy(hit) else m))
+
 # GC-safe value names of xav-a64-csp-gc-safe-p: the `val` identity-class roots (xav-a64-csp-val-roots), every `b1`
 # value (0, or 1: a tag-1 word into page 0, outside every heap; mapped to `b1`) and the root of every class holding an
-# `l.fix.word` of a tag-0 word or a value declared a fixnum (xav-a64-csp-fix-names): no heap pointer, mapped to `b1`
-# too (xav-a64-csp-fxk-p).
+# `l.fix.word` of a tag-0 word, a verified-GFP fixnum call result (`air-fix`), or a declared fixnum (xav-a64-csp-fix-names).
 # local
-def xav_a64_csp_gc_names(eqv: dict[Any, Any], af) -> dict[Any, Any]:
+def xav_a64_csp_gc_names(eqv: dict[Any, Any], af, air_fix: dict[Any, Any]) -> dict[Any, Any]:
     if vecp(af):
         return xav_a64_csp_tag0_prop(
             af,
@@ -2429,14 +2451,17 @@ def xav_a64_csp_gc_names(eqv: dict[Any, Any], af) -> dict[Any, Any]:
                 xav_list_fold(
                     (lambda m, b: xav_list_fold(
                         (lambda m2, pi: (
-                            map_put(m2, xav_a64_csp_root(eqv, head(head(nth(0, pi))), 16), sym("tag0"))
-                            if (pairp(nth(0, pi)) and
-                                pairp(head(nth(0, pi))) and
-                                ((al_equal(nth(1, pi), "l.fix.word") and
-                                        al_truthy(xav_air_clauses_has_attr_p(nth(3, pi), "tag0"))) or
-                                    al_truthy(xav_a64_csp_air_tag0_p(pi))))
-                            else m2
-                        )),
+                            lambda op, dsts:
+                                (map_put(m2, xav_a64_csp_root(eqv, head(head(dsts)), 16), sym("tag0")) if (pairp(dsts) and
+                                    pairp(head(dsts)) and
+                                    ((al_equal(op, "l.fix.word") and al_truthy(xav_air_clauses_has_attr_p(nth(3, pi), "tag0"))) or
+                                        al_truthy(xav_a64_csp_air_tag0_p(pi)))) else ((
+                                    lambda cm:
+                                        (xav_a64_csp_call_tag0(eqv, dsts, 0, cm, m2) if (cm > 0) else m2)
+                                )(al_map_get_or(air_fix, xav_a64_csp_callee(nth(2, pi)), 0)) if (pairp(dsts) and al_truthy(member(op, ["call", "call.u"]))) else (xav_a64_csp_call_tag0(eqv, dsts, 0, 1, m2) if (pairp(dsts) and
+                                    al_equal(op, "call.rt") and
+                                    al_truthy(xav_a64_gc_rt_fix_ret_p(xav_a64_csp_callee(nth(2, pi))))) else m2)))
+                        )(nth(1, pi), nth(0, pi))),
                         m,
                         al_at(b, 3)
                     )),

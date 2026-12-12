@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 55 fns, 0 structs | 3 effectful]
+# [Alien pure view (python) | 59 fns, 0 structs | 3 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -198,319 +198,821 @@ def xav_a64_csp_f_call(fname: str, ins: list[Any]) -> list[Any]:
 # Positive machine-only csp-v1 fixtures.
 # local
 def xav_a64_csp_pos_cases() -> list[Any]:
-    return [
-        ["a64-csp-pos-trap-user", None, xav_a64_csp_t_dump("xfn_csp3", 5, xav_a64_csp_f_trapu("xfn_csp3"))],
+    return append(
         [
-            "a64-csp-pos-trap-user-far-scrub",
-            None,
-            xav_a64_csp_t_dump("xfn_csp3f", 5, xav_a64_csp_subst(xav_a64_csp_f_trapu("xfn_csp3f"), [sym("stur-x"), 16, 29, -40], [[sym("sub-i"), 17, 29, 40], [sym("str-x"), 16, 17, 0]]))
+            ["a64-csp-pos-trap-user", None, xav_a64_csp_t_dump("xfn_csp3", 5, xav_a64_csp_f_trapu("xfn_csp3"))],
+            [
+                "a64-csp-pos-trap-user-far-scrub",
+                None,
+                xav_a64_csp_t_dump("xfn_csp3f", 5, xav_a64_csp_subst(xav_a64_csp_f_trapu("xfn_csp3f"), [sym("stur-x"), 16, 29, -40], [[sym("sub-i"), 17, 29, 40], [sym("str-x"), 16, 17, 0]]))
+            ],
+            [
+                "a64-pos-x27-dyn-bounded-aligned",
+                None,
+                xav_a64_csp_t_dump("xfn_x27_dyn_ok", 0, [
+                    [sym("lbl"), "xfn_x27_dyn_ok"],
+                    [sym("movz"), 16, 8192, 1],
+                    [sym("cmp-r"), 0, 16],
+                    [sym("bcond"), "hi", ".Lslow"],
+                    [sym("cmp-i"), 0, 0],
+                    [sym("bcond"), "gt", ".Lnz"],
+                    [sym("movz"), 0, 8, 0],
+                    [sym("lbl"), ".Lnz"],
+                    [sym("add-i"), 0, 0, 7],
+                    [sym("and-bm"), 0, 0, 61, 60],
+                    [sym("add-r"), 16, 27, 0],
+                    [sym("cmp-r"), 16, 26],
+                    [sym("bcond"), "hi", ".Lslow"],
+                    [sym("mov-rr"), 27, 16],
+                    [sym("movz"), 0, 0, 0],
+                    [sym("ret")],
+                    [sym("lbl"), ".Lslow"],
+                    [sym("movz"), 0, 0, 0],
+                    [sym("ret")]
+                ])
+            ],
+            ["a64-csp-pos-div-trap", None, xav_a64_csp_t_dump("xfn_csp4", 0, xav_a64_csp_f_div("xfn_csp4"))],
+            [
+                "a64-csp-pos-x16-across-lbl",
+                None,
+                xav_a64_csp_t_dump("xfn_csp7", 5, xav_a64_csp_f_body("xfn_csp7", [[sym("movz"), 16, 9, 0], [sym("lbl"), 98], [sym("mov-rr"), 3, 16]]))
+            ],
+            [
+                "a64-csp-pos-frame-store",
+                None,
+                xav_a64_csp_t_dump("xfn_csp6", 5, xav_a64_csp_f_body("xfn_csp6", [[sym("sub-i"), 8, 29, 24], [sym("stur-x"), 0, 8, 0]]))
+            ],
+            [
+                "a64-csp-pos-air-rt-b-error",
+                None,
+                xav_a64_csp_t_dump("xfn_csp5", 5, xav_a64_csp_f_call("xfn_csp5", None))
+            ],
+            [
+                "a64-r14-pos-counted-nil-root",
+                None,
+                xav_a64_csp_t_dump("xfn_r14p1", 3, [
+                    [sym("lbl"), "xfn_r14p1"],
+                    [sym("stp-pre"), 29, 30, 31, -2],
+                    [sym("mov-rr"), 29, 31],
+                    [sym("sub-i"), 31, 31, 48],
+                    [sym("movz"), 16, 3, 0],
+                    [sym("stp-off"), 19, 16, 29, -2],
+                    [sym("movz"), 16, 7, 0],
+                    [sym("stp-off"), 16, 16, 29, -4],
+                    [sym("tst-bm"), 0, 0, 2],
+                    [sym("bcond"), "ne", ".Lskip"],
+                    [sym("add-i"), 19, 0, 8],
+                    [sym("stur-x"), 19, 29, -24],
+                    [sym("bl"), "rt_b_cons"],
+                    [sym("lbl"), ".Lskip"],
+                    [sym("ldur-x"), 19, 29, -16],
+                    [sym("mov-rr"), 31, 29],
+                    [sym("ldp-post"), 29, 30, 31, 2],
+                    [sym("ret")]
+                ])
+            ],
+            [
+                "a64-r14-pos-fixnum-guard-mul",
+                None,
+                xav_a64_csp_t_dump("xfn_r14p2", 2, [
+                    [sym("lbl"), "xfn_r14p2"],
+                    [sym("stp-pre"), 29, 30, 31, -2],
+                    [sym("mov-rr"), 29, 31],
+                    [sym("sub-i"), 31, 31, 32],
+                    [sym("movz"), 16, 2, 0],
+                    [sym("stp-off"), 19, 16, 29, -2],
+                    [sym("movz"), 16, 7, 0],
+                    [sym("stur-x"), 16, 29, -24],
+                    [sym("tst-bm"), 0, 0, 2],
+                    [sym("bcond"), "ne", ".Lskip"],
+                    [sym("movz"), 11, 3, 0],
+                    [sym("mul"), 19, 0, 11],
+                    [sym("stur-x"), 19, 29, -24],
+                    [sym("bl"), "rt_b_cons"],
+                    [sym("lbl"), ".Lskip"],
+                    [sym("ldur-x"), 19, 29, -16],
+                    [sym("mov-rr"), 31, 29],
+                    [sym("ldp-post"), 29, 30, 31, 2],
+                    [sym("ret")]
+                ])
+            ],
+            [
+                "a64-r14-pos-neon-nil-fill",
+                None,
+                xav_a64_csp_t_dump("xfn_r14p3", 5, [
+                    [sym("lbl"), "xfn_r14p3"],
+                    [sym("stp-pre"), 29, 30, 31, -2],
+                    [sym("mov-rr"), 29, 31],
+                    [sym("sub-i"), 31, 31, 64],
+                    [sym("movz"), 16, 5, 0],
+                    [sym("stp-off"), 19, 16, 29, -2],
+                    [sym("movz"), 16, 7, 0],
+                    [sym("v-dup-gpr"), sym("d2"), 31, 16],
+                    [sym("stp-q-off"), 31, 31, 29, -3],
+                    [sym("bl"), "rt_b_cons"],
+                    [sym("ldur-x"), 19, 29, -16],
+                    [sym("mov-rr"), 31, 29],
+                    [sym("ldp-post"), 29, 30, 31, 2],
+                    [sym("ret")]
+                ])
+            ],
+            ["a64-csp-pos-lit-i64", None, xav_a64_csp_lit_i64_dump("xfn_liti64_ok", 40, True)],
+            ["a64-r14-pos-air-phi-fixret", None, xav_a64_r14_phi_dump("xfn_phip", sym("ok"))],
+            [
+                "a64-r14-pos-ubfiz-shift3",
+                None,
+                xav_a64_csp_t_dump("xfn_r525p1", 6, [
+                    [sym("lbl"), "xfn_r525p1"],
+                    [sym("stp-pre"), 29, 30, 31, -2],
+                    [sym("mov-rr"), 29, 31],
+                    [sym("sub-i"), 31, 31, 64],
+                    [sym("movz"), 16, 6, 0],
+                    [sym("stp-off"), 19, 16, 29, -2],
+                    [sym("movz"), 16, 7, 0],
+                    [sym("stp-off"), 16, 16, 29, -4],
+                    [sym("stp-off"), 16, 16, 29, -6],
+                    [sym("stur-x"), 16, 29, -56],
+                    [sym("movz"), 1, 5, 0],
+                    [sym("ubfm"), 1, 1, 61, 0],
+                    [sym("stur-x"), 1, 29, -56],
+                    [sym("bl"), "rt_fbip_i64_vec_ecc"],
+                    [sym("ldur-x"), 19, 29, -16],
+                    [sym("mov-rr"), 31, 29],
+                    [sym("ldp-post"), 29, 30, 31, 2],
+                    [sym("ret")]
+                ])
+            ],
+            [
+                "a64-r14-pos-sbfm-keeps-gpr-tag",
+                None,
+                xav_a64_csp_t_dump("xfn_r525p2", 2, [
+                    [sym("lbl"), "xfn_r525p2"],
+                    [sym("stp-pre"), 29, 30, 31, -2],
+                    [sym("mov-rr"), 29, 31],
+                    [sym("sub-i"), 31, 31, 32],
+                    [sym("movz"), 16, 2, 0],
+                    [sym("stp-off"), 19, 16, 29, -2],
+                    [sym("movz"), 16, 7, 0],
+                    [sym("stur-x"), 16, 29, -24],
+                    [sym("and-bm"), 10, 2, 0, 2],
+                    [sym("sbfm"), 11, 3, 3, 63],
+                    [sym("cbnz"), 10, ".Lskip"],
+                    [sym("add-i"), 19, 2, 8],
+                    [sym("bl"), "rt_b_cons"],
+                    [sym("lbl"), ".Lskip"],
+                    [sym("ldur-x"), 19, 29, -16],
+                    [sym("mov-rr"), 31, 29],
+                    [sym("ldp-post"), 29, 30, 31, 2],
+                    [sym("ret")]
+                ])
+            ],
+            [
+                "a64-r14-pos-popcnt-fixret",
+                None,
+                xav_a64_csp_t_dump("xfn_r525p3", 2, [
+                    [sym("lbl"), "xfn_r525p3"],
+                    [sym("stp-pre"), 29, 30, 31, -2],
+                    [sym("mov-rr"), 29, 31],
+                    [sym("sub-i"), 31, 31, 32],
+                    [sym("movz"), 16, 2, 0],
+                    [sym("stp-off"), 19, 16, 29, -2],
+                    [sym("movz"), 16, 7, 0],
+                    [sym("stur-x"), 16, 29, -24],
+                    [sym("bl"), "rt_b_i64_popcnt"],
+                    [sym("add-r"), 19, 0, 0],
+                    [sym("movz"), 1, 7, 0],
+                    [sym("bl"), "rt_b_cons"],
+                    [sym("ldur-x"), 19, 29, -16],
+                    [sym("mov-rr"), 31, 29],
+                    [sym("ldp-post"), 29, 30, 31, 2],
+                    [sym("ret")]
+                ])
+            ],
+            [
+                "a64-r14-pos-ccmp-fixnum-guard",
+                None,
+                xav_a64_csp_t_dump("xfn_r581p1", 3, [
+                    [sym("lbl"), "xfn_r581p1"],
+                    [sym("stp-pre"), 29, 30, 31, -2],
+                    [sym("mov-rr"), 29, 31],
+                    [sym("sub-i"), 31, 31, 48],
+                    [sym("movz"), 16, 3, 0],
+                    [sym("stp-off"), 19, 16, 29, -2],
+                    [sym("stp-off"), 21, 20, 29, -4],
+                    [sym("mov-rr"), 19, 0],
+                    [sym("tst-bm"), 19, 0, 2],
+                    [sym("ccmp-i"), 19, 0, 4, "eq"],
+                    [sym("bcond"), "le", ".Lskip"],
+                    [sym("sbfm"), 1, 19, 3, 63],
+                    [sym("mul"), 1, 1, 19],
+                    [sym("add-r-lsl"), 21, 1, 1, 1],
+                    [sym("bl"), "rt_b_cons"],
+                    [sym("lbl"), ".Lskip"],
+                    [sym("ldp-off"), 20, 19, 29, -3],
+                    [sym("ldur-x"), 21, 29, -32],
+                    [sym("mov-rr"), 31, 29],
+                    [sym("ldp-post"), 29, 30, 31, 2],
+                    [sym("ret")]
+                ])
+            ],
+            [
+                "a64-r14-pos-x25-copy-fixnum-guard",
+                None,
+                xav_a64_csp_t_dump("xfn_r581p2", 2, [
+                    [sym("lbl"), "xfn_r581p2"],
+                    [sym("stp-pre"), 29, 30, 31, -2],
+                    [sym("mov-rr"), 29, 31],
+                    [sym("sub-i"), 31, 31, 48],
+                    [sym("movz"), 16, 2, 0],
+                    [sym("stp-off"), 19, 16, 29, -2],
+                    [sym("movz"), 16, 7, 0],
+                    [sym("stur-x"), 16, 29, -24],
+                    [sym("stur-x"), 25, 29, -32],
+                    [sym("mov-rr"), 25, 2],
+                    [sym("tst-bm"), 2, 0, 2],
+                    [sym("bcond"), "ne", ".Lskip"],
+                    [sym("add-i"), 19, 25, 8],
+                    [sym("bl"), "rt_b_cons"],
+                    [sym("lbl"), ".Lskip"],
+                    [sym("ldur-x"), 19, 29, -16],
+                    [sym("ldur-x"), 25, 29, -32],
+                    [sym("mov-rr"), 31, 29],
+                    [sym("ldp-post"), 29, 30, 31, 2],
+                    [sym("ret")]
+                ])
+            ],
+            [
+                "a64-r672-pos-tcb-store-keeps-slot-alias",
+                None,
+                xav_a64_csp_t_dump("xfn_r672p1", 2, [
+                    [sym("lbl"), "xfn_r672p1"],
+                    [sym("stp-pre"), 29, 30, 31, -2],
+                    [sym("mov-rr"), 29, 31],
+                    [sym("sub-i"), 31, 31, 32],
+                    [sym("movz"), 16, 2, 0],
+                    [sym("stp-off"), 19, 16, 29, -2],
+                    [sym("movz"), 16, 7, 0],
+                    [sym("stur-x"), 16, 29, -24],
+                    [sym("stur-x"), 0, 29, -24],
+                    [sym("ldur-x"), 1, 29, -24],
+                    [sym("str-x"), 31, 28, 200],
+                    [sym("tst-bm"), 1, 0, 2],
+                    [sym("bcond"), "ne", ".Lskip"],
+                    [sym("ldur-x"), 2, 29, -24],
+                    [sym("add-i"), 19, 2, 8],
+                    [sym("bl"), "rt_b_cons"],
+                    [sym("lbl"), ".Lskip"],
+                    [sym("ldur-x"), 19, 29, -16],
+                    [sym("mov-rr"), 31, 29],
+                    [sym("ldp-post"), 29, 30, 31, 2],
+                    [sym("ret")]
+                ])
+            ],
+            [
+                "a64-r672-pos-movz-csel-pfix",
+                None,
+                xav_a64_csp_t_dump("xfn_r672p2", 2, [
+                    [sym("lbl"), "xfn_r672p2"],
+                    [sym("stp-pre"), 29, 30, 31, -2],
+                    [sym("mov-rr"), 29, 31],
+                    [sym("sub-i"), 31, 31, 32],
+                    [sym("movz"), 16, 2, 0],
+                    [sym("stp-off"), 19, 16, 29, -2],
+                    [sym("movz"), 16, 7, 0],
+                    [sym("stur-x"), 16, 29, -24],
+                    [sym("tst-bm"), 0, 0, 2],
+                    [sym("movz"), 2, 0, 0],
+                    [sym("csel"), 0, 0, 2, "eq"],
+                    [sym("add-i"), 19, 0, 8],
+                    [sym("bl"), "rt_b_cons"],
+                    [sym("ldur-x"), 19, 29, -16],
+                    [sym("mov-rr"), 31, 29],
+                    [sym("ldp-post"), 29, 30, 31, 2],
+                    [sym("ret")]
+                ])
+            ],
+            [
+                "a64-r672-pos-orrbm-tag0-gcslot",
+                None,
+                xav_a64_csp_t_dump("xfn_r672p3", 2, [
+                    [sym("lbl"), "xfn_r672p3"],
+                    [sym("stp-pre"), 29, 30, 31, -2],
+                    [sym("mov-rr"), 29, 31],
+                    [sym("sub-i"), 31, 31, 32],
+                    [sym("movz"), 16, 2, 0],
+                    [sym("stp-off"), 19, 16, 29, -2],
+                    [sym("movz"), 16, 7, 0],
+                    [sym("stur-x"), 16, 29, -24],
+                    [sym("orr-bm"), 16, 31, 61, 51],
+                    [sym("stur-x"), 16, 29, -24],
+                    [sym("bl"), "rt_b_cons"],
+                    [sym("ldur-x"), 19, 29, -16],
+                    [sym("mov-rr"), 31, 29],
+                    [sym("ldp-post"), 29, 30, 31, 2],
+                    [sym("ret")]
+                ])
+            ]
         ],
+        xav_a64_pos_r703_cases()
+    )
+
+# Build an AIR-bound `-v2` dump with a verified all-fixnum quote vector `xq_r703` for R703 bounds-checked load fixtures.
+# local
+def xav_a64_r703_fxv_dump(fname: str, tail_2: list[Any]) -> list[Any]:
+    ins = append(
         [
-            "a64-pos-x27-dyn-bounded-aligned",
-            None,
-            xav_a64_csp_t_dump("xfn_x27_dyn_ok", 0, [
-                [sym("lbl"), "xfn_x27_dyn_ok"],
-                [sym("movz"), 16, 8192, 1],
-                [sym("cmp-r"), 0, 16],
-                [sym("bcond"), "hi", ".Lslow"],
-                [sym("cmp-i"), 0, 0],
-                [sym("bcond"), "gt", ".Lnz"],
-                [sym("movz"), 0, 8, 0],
-                [sym("lbl"), ".Lnz"],
-                [sym("add-i"), 0, 0, 7],
-                [sym("and-bm"), 0, 0, 61, 60],
-                [sym("add-r"), 16, 27, 0],
-                [sym("cmp-r"), 16, 26],
-                [sym("bcond"), "hi", ".Lslow"],
-                [sym("mov-rr"), 27, 16],
-                [sym("movz"), 0, 0, 0],
-                [sym("ret")],
-                [sym("lbl"), ".Lslow"],
-                [sym("movz"), 0, 0, 0],
-                [sym("ret")]
-            ])
+            [sym("lbl"), fname],
+            [sym("stp-pre"), 29, 30, 31, -2],
+            [sym("mov-rr"), 29, 31],
+            [sym("sub-i"), 31, 31, 32],
+            [sym("movz"), 16, 2, 0],
+            [sym("stp-off"), 19, 16, 29, -2],
+            [sym("movz"), 16, 7, 0],
+            [sym("stur-x"), 16, 29, -24],
+            [sym("adr-ldr-x"), 0, "xq_r703"]
         ],
-        ["a64-csp-pos-div-trap", None, xav_a64_csp_t_dump("xfn_csp4", 0, xav_a64_csp_f_div("xfn_csp4"))],
+        tail_2,
         [
-            "a64-csp-pos-x16-across-lbl",
-            None,
-            xav_a64_csp_t_dump("xfn_csp7", 5, xav_a64_csp_f_body("xfn_csp7", [[sym("movz"), 16, 9, 0], [sym("lbl"), 98], [sym("mov-rr"), 3, 16]]))
-        ],
-        [
-            "a64-csp-pos-frame-store",
-            None,
-            xav_a64_csp_t_dump("xfn_csp6", 5, xav_a64_csp_f_body("xfn_csp6", [[sym("sub-i"), 8, 29, 24], [sym("stur-x"), 0, 8, 0]]))
-        ],
-        [
-            "a64-csp-pos-air-rt-b-error",
-            None,
-            xav_a64_csp_t_dump("xfn_csp5", 5, xav_a64_csp_f_call("xfn_csp5", None))
-        ],
-        [
-            "a64-r14-pos-counted-nil-root",
-            None,
-            xav_a64_csp_t_dump("xfn_r14p1", 3, [
-                [sym("lbl"), "xfn_r14p1"],
-                [sym("stp-pre"), 29, 30, 31, -2],
-                [sym("mov-rr"), 29, 31],
-                [sym("sub-i"), 31, 31, 48],
-                [sym("movz"), 16, 3, 0],
-                [sym("stp-off"), 19, 16, 29, -2],
-                [sym("movz"), 16, 7, 0],
-                [sym("stp-off"), 16, 16, 29, -4],
-                [sym("tst-bm"), 0, 0, 2],
-                [sym("bcond"), "ne", ".Lskip"],
-                [sym("add-i"), 19, 0, 8],
-                [sym("stur-x"), 19, 29, -24],
-                [sym("bl"), "rt_b_cons"],
-                [sym("lbl"), ".Lskip"],
-                [sym("ldur-x"), 19, 29, -16],
-                [sym("mov-rr"), 31, 29],
-                [sym("ldp-post"), 29, 30, 31, 2],
-                [sym("ret")]
-            ])
-        ],
-        [
-            "a64-r14-pos-fixnum-guard-mul",
-            None,
-            xav_a64_csp_t_dump("xfn_r14p2", 2, [
-                [sym("lbl"), "xfn_r14p2"],
-                [sym("stp-pre"), 29, 30, 31, -2],
-                [sym("mov-rr"), 29, 31],
-                [sym("sub-i"), 31, 31, 32],
-                [sym("movz"), 16, 2, 0],
-                [sym("stp-off"), 19, 16, 29, -2],
-                [sym("movz"), 16, 7, 0],
-                [sym("stur-x"), 16, 29, -24],
-                [sym("tst-bm"), 0, 0, 2],
-                [sym("bcond"), "ne", ".Lskip"],
-                [sym("movz"), 11, 3, 0],
-                [sym("mul"), 19, 0, 11],
-                [sym("stur-x"), 19, 29, -24],
-                [sym("bl"), "rt_b_cons"],
-                [sym("lbl"), ".Lskip"],
-                [sym("ldur-x"), 19, 29, -16],
-                [sym("mov-rr"), 31, 29],
-                [sym("ldp-post"), 29, 30, 31, 2],
-                [sym("ret")]
-            ])
-        ],
-        [
-            "a64-r14-pos-neon-nil-fill",
-            None,
-            xav_a64_csp_t_dump("xfn_r14p3", 5, [
-                [sym("lbl"), "xfn_r14p3"],
-                [sym("stp-pre"), 29, 30, 31, -2],
-                [sym("mov-rr"), 29, 31],
-                [sym("sub-i"), 31, 31, 64],
-                [sym("movz"), 16, 5, 0],
-                [sym("stp-off"), 19, 16, 29, -2],
-                [sym("movz"), 16, 7, 0],
-                [sym("v-dup-gpr"), sym("d2"), 31, 16],
-                [sym("stp-q-off"), 31, 31, 29, -3],
-                [sym("bl"), "rt_b_cons"],
-                [sym("ldur-x"), 19, 29, -16],
-                [sym("mov-rr"), 31, 29],
-                [sym("ldp-post"), 29, 30, 31, 2],
-                [sym("ret")]
-            ])
-        ],
-        ["a64-csp-pos-lit-i64", None, xav_a64_csp_lit_i64_dump("xfn_liti64_ok", 40, True)],
-        ["a64-r14-pos-air-phi-fixret", None, xav_a64_r14_phi_dump("xfn_phip", sym("ok"))],
-        [
-            "a64-r14-pos-ubfiz-shift3",
-            None,
-            xav_a64_csp_t_dump("xfn_r525p1", 6, [
-                [sym("lbl"), "xfn_r525p1"],
-                [sym("stp-pre"), 29, 30, 31, -2],
-                [sym("mov-rr"), 29, 31],
-                [sym("sub-i"), 31, 31, 64],
-                [sym("movz"), 16, 6, 0],
-                [sym("stp-off"), 19, 16, 29, -2],
-                [sym("movz"), 16, 7, 0],
-                [sym("stp-off"), 16, 16, 29, -4],
-                [sym("stp-off"), 16, 16, 29, -6],
-                [sym("stur-x"), 16, 29, -56],
-                [sym("movz"), 1, 5, 0],
-                [sym("ubfm"), 1, 1, 61, 0],
-                [sym("stur-x"), 1, 29, -56],
-                [sym("bl"), "rt_fbip_i64_vec_ecc"],
-                [sym("ldur-x"), 19, 29, -16],
-                [sym("mov-rr"), 31, 29],
-                [sym("ldp-post"), 29, 30, 31, 2],
-                [sym("ret")]
-            ])
-        ],
-        [
-            "a64-r14-pos-sbfm-keeps-gpr-tag",
-            None,
-            xav_a64_csp_t_dump("xfn_r525p2", 2, [
-                [sym("lbl"), "xfn_r525p2"],
-                [sym("stp-pre"), 29, 30, 31, -2],
-                [sym("mov-rr"), 29, 31],
-                [sym("sub-i"), 31, 31, 32],
-                [sym("movz"), 16, 2, 0],
-                [sym("stp-off"), 19, 16, 29, -2],
-                [sym("movz"), 16, 7, 0],
-                [sym("stur-x"), 16, 29, -24],
-                [sym("and-bm"), 10, 2, 0, 2],
-                [sym("sbfm"), 11, 3, 3, 63],
-                [sym("cbnz"), 10, ".Lskip"],
-                [sym("add-i"), 19, 2, 8],
-                [sym("bl"), "rt_b_cons"],
-                [sym("lbl"), ".Lskip"],
-                [sym("ldur-x"), 19, 29, -16],
-                [sym("mov-rr"), 31, 29],
-                [sym("ldp-post"), 29, 30, 31, 2],
-                [sym("ret")]
-            ])
-        ],
-        [
-            "a64-r14-pos-popcnt-fixret",
-            None,
-            xav_a64_csp_t_dump("xfn_r525p3", 2, [
-                [sym("lbl"), "xfn_r525p3"],
-                [sym("stp-pre"), 29, 30, 31, -2],
-                [sym("mov-rr"), 29, 31],
-                [sym("sub-i"), 31, 31, 32],
-                [sym("movz"), 16, 2, 0],
-                [sym("stp-off"), 19, 16, 29, -2],
-                [sym("movz"), 16, 7, 0],
-                [sym("stur-x"), 16, 29, -24],
-                [sym("bl"), "rt_b_i64_popcnt"],
-                [sym("add-r"), 19, 0, 0],
-                [sym("movz"), 1, 7, 0],
-                [sym("bl"), "rt_b_cons"],
-                [sym("ldur-x"), 19, 29, -16],
-                [sym("mov-rr"), 31, 29],
-                [sym("ldp-post"), 29, 30, 31, 2],
-                [sym("ret")]
-            ])
-        ],
-        [
-            "a64-r14-pos-ccmp-fixnum-guard",
-            None,
-            xav_a64_csp_t_dump("xfn_r581p1", 3, [
-                [sym("lbl"), "xfn_r581p1"],
-                [sym("stp-pre"), 29, 30, 31, -2],
-                [sym("mov-rr"), 29, 31],
-                [sym("sub-i"), 31, 31, 48],
-                [sym("movz"), 16, 3, 0],
-                [sym("stp-off"), 19, 16, 29, -2],
-                [sym("stp-off"), 21, 20, 29, -4],
-                [sym("mov-rr"), 19, 0],
-                [sym("tst-bm"), 19, 0, 2],
-                [sym("ccmp-i"), 19, 0, 4, "eq"],
-                [sym("bcond"), "le", ".Lskip"],
-                [sym("sbfm"), 1, 19, 3, 63],
-                [sym("mul"), 1, 1, 19],
-                [sym("add-r-lsl"), 21, 1, 1, 1],
-                [sym("bl"), "rt_b_cons"],
-                [sym("lbl"), ".Lskip"],
-                [sym("ldp-off"), 20, 19, 29, -3],
-                [sym("ldur-x"), 21, 29, -32],
-                [sym("mov-rr"), 31, 29],
-                [sym("ldp-post"), 29, 30, 31, 2],
-                [sym("ret")]
-            ])
-        ],
-        [
-            "a64-r14-pos-x25-copy-fixnum-guard",
-            None,
-            xav_a64_csp_t_dump("xfn_r581p2", 2, [
-                [sym("lbl"), "xfn_r581p2"],
-                [sym("stp-pre"), 29, 30, 31, -2],
-                [sym("mov-rr"), 29, 31],
-                [sym("sub-i"), 31, 31, 48],
-                [sym("movz"), 16, 2, 0],
-                [sym("stp-off"), 19, 16, 29, -2],
-                [sym("movz"), 16, 7, 0],
-                [sym("stur-x"), 16, 29, -24],
-                [sym("stur-x"), 25, 29, -32],
-                [sym("mov-rr"), 25, 2],
-                [sym("tst-bm"), 2, 0, 2],
-                [sym("bcond"), "ne", ".Lskip"],
-                [sym("add-i"), 19, 25, 8],
-                [sym("bl"), "rt_b_cons"],
-                [sym("lbl"), ".Lskip"],
-                [sym("ldur-x"), 19, 29, -16],
-                [sym("ldur-x"), 25, 29, -32],
-                [sym("mov-rr"), 31, 29],
-                [sym("ldp-post"), 29, 30, 31, 2],
-                [sym("ret")]
-            ])
-        ],
-        [
-            "a64-r672-pos-tcb-store-keeps-slot-alias",
-            None,
-            xav_a64_csp_t_dump("xfn_r672p1", 2, [
-                [sym("lbl"), "xfn_r672p1"],
-                [sym("stp-pre"), 29, 30, 31, -2],
-                [sym("mov-rr"), 29, 31],
-                [sym("sub-i"), 31, 31, 32],
-                [sym("movz"), 16, 2, 0],
-                [sym("stp-off"), 19, 16, 29, -2],
-                [sym("movz"), 16, 7, 0],
-                [sym("stur-x"), 16, 29, -24],
-                [sym("stur-x"), 0, 29, -24],
-                [sym("ldur-x"), 1, 29, -24],
-                [sym("str-x"), 31, 28, 200],
-                [sym("tst-bm"), 1, 0, 2],
-                [sym("bcond"), "ne", ".Lskip"],
-                [sym("ldur-x"), 2, 29, -24],
-                [sym("add-i"), 19, 2, 8],
-                [sym("bl"), "rt_b_cons"],
-                [sym("lbl"), ".Lskip"],
-                [sym("ldur-x"), 19, 29, -16],
-                [sym("mov-rr"), 31, 29],
-                [sym("ldp-post"), 29, 30, 31, 2],
-                [sym("ret")]
-            ])
-        ],
-        [
-            "a64-r672-pos-movz-csel-pfix",
-            None,
-            xav_a64_csp_t_dump("xfn_r672p2", 2, [
-                [sym("lbl"), "xfn_r672p2"],
-                [sym("stp-pre"), 29, 30, 31, -2],
-                [sym("mov-rr"), 29, 31],
-                [sym("sub-i"), 31, 31, 32],
-                [sym("movz"), 16, 2, 0],
-                [sym("stp-off"), 19, 16, 29, -2],
-                [sym("movz"), 16, 7, 0],
-                [sym("stur-x"), 16, 29, -24],
-                [sym("tst-bm"), 0, 0, 2],
-                [sym("movz"), 2, 0, 0],
-                [sym("csel"), 0, 0, 2, "eq"],
-                [sym("add-i"), 19, 0, 8],
-                [sym("bl"), "rt_b_cons"],
-                [sym("ldur-x"), 19, 29, -16],
-                [sym("mov-rr"), 31, 29],
-                [sym("ldp-post"), 29, 30, 31, 2],
-                [sym("ret")]
-            ])
-        ],
-        [
-            "a64-r672-pos-orrbm-tag0-gcslot",
-            None,
-            xav_a64_csp_t_dump("xfn_r672p3", 2, [
-                [sym("lbl"), "xfn_r672p3"],
-                [sym("stp-pre"), 29, 30, 31, -2],
-                [sym("mov-rr"), 29, 31],
-                [sym("sub-i"), 31, 31, 32],
-                [sym("movz"), 16, 2, 0],
-                [sym("stp-off"), 19, 16, 29, -2],
-                [sym("movz"), 16, 7, 0],
-                [sym("stur-x"), 16, 29, -24],
-                [sym("orr-bm"), 16, 31, 61, 51],
-                [sym("stur-x"), 16, 29, -24],
-                [sym("bl"), "rt_b_cons"],
-                [sym("ldur-x"), 19, 29, -16],
-                [sym("mov-rr"), 31, 29],
-                [sym("ldp-post"), 29, 30, 31, 2],
-                [sym("ret")]
-            ])
+            [sym("lbl"), ".Lskip"],
+            [sym("ldur-x"), 19, 29, -16],
+            [sym("mov-rr"), 31, 29],
+            [sym("ldp-post"), 29, 30, 31, 2],
+            [sym("ret")]
         ]
+    )
+    ni = xav_list_len(ins)
+    ci = xav_list_len(append([0, 0, 0, 0, 0, 0, 0, 0, 0], tail_2))
+    return [
+        sym("xa-air-a64-mir-dump-v2"),
+        "a64-r703fxv",
+        None,
+        [
+            sym("air-module"),
+            sym("m"),
+            [sym("data"), sym("v_r703"), sym("vec"), [8, 16, 24]],
+            [
+                sym("func"),
+                string_to_symbol(fname),
+                [[sym("a"), sym("val")], [sym("b"), sym("val")]],
+                sym("->"),
+                [sym("val")],
+                [sym("attrs"), sym("noguard")],
+                [
+                    sym("block"),
+                    sym("entry"),
+                    [[sym("a"), sym("val")], [sym("b"), sym("val")]],
+                    [sym("="), [sym("q"), sym("val")], [sym("h.const"), [sym("data"), sym("v_r703")]]],
+                    [
+                        sym("="),
+                        [sym("r"), sym("val")],
+                        [sym("call.rt"), [sym("sym"), sym("rt_b_cons")], sym("q"), sym("b")]
+                    ],
+                    [sym("ret"), sym("r")]
+                ]
+            ]
+        ],
+        [
+            [
+                fname,
+                2,
+                48,
+                True,
+                ins,
+                None,
+                [
+                    sym("ev"),
+                    1,
+                    [
+                        sym("csp-v1"),
+                        2,
+                        7,
+                        [
+                            sym("imap"),
+                            [sym("fn"), fname],
+                            [0, 0, sym("main"), 8, 9],
+                            [0, 1, sym("main"), 9, ci],
+                            [0, 2, sym("main"), ci, ni]
+                        ],
+                        [
+                            sym("def"),
+                            ["a", [[sym("main"), -2, 0]], "x0"],
+                            ["b", [[sym("main"), -2, 0]], "x1"],
+                            ["q", [[sym("main"), 8, 0]], "x0"],
+                            ["r", [[sym("main"), al_wrap((ci - 1)), 0]], "x0"]
+                        ],
+                        [sym("use")],
+                        [sym("calls"), [al_wrap((ci - 1)), [sym("air"), 0, 1, sym("main")], 1]]
+                    ],
+                    [sym("air-fn"), fname],
+                    [
+                        sym("tier2-v1"),
+                        [sym("sig"), [sym("params"), sym("val"), sym("val")], [sym("rets"), sym("val")], sym("legacy")],
+                        [sym("layout"), [0, sym("val"), sym("gpr"), 0], [1, sym("val"), sym("gpr"), 1]],
+                        0,
+                        0,
+                        [sym("entry-copy"), 0, 0],
+                        [sym("calls")]
+                    ]
+                ]
+            ]
+        ]
+    ]
+
+# Build an AIR-bound 2-fn `-v2` dump testing GFP `raw-mv` fixnum return propagation into A-CSP (`x23` across safepoint).
+# local
+def xav_a64_r703_rawmv_dump(fname: str, nonfix_p: bool) -> list[Any]:
+    cnm = (fname + "_cal")
+    cins = [
+        [sym("lbl"), cnm],
+        [sym("cbnz"), 1, ".Lb1"],
+        [sym("movz"), 0, 8, 0],
+        [sym("movz"), 1, 16, 0],
+        [sym("ret")],
+        [sym("lbl"), ".Lb1"],
+        [sym("movz"), 0, 8, 0],
+        ([sym("mov-rr"), 1, 0] if al_truthy(nonfix_p) else [sym("movz"), 1, 24, 0]),
+        [sym("ret")]
+    ]
+    minss = [
+        [sym("lbl"), fname],
+        [sym("stp-pre"), 29, 30, 31, -2],
+        [sym("mov-rr"), 29, 31],
+        [sym("sub-i"), 31, 31, 48],
+        [sym("movz"), 16, 2, 0],
+        [sym("stp-off"), 19, 16, 29, -2],
+        [sym("movz"), 16, 7, 0],
+        [sym("stur-x"), 16, 29, -24],
+        [sym("stur-x"), 23, 29, -40],
+        [sym("mov-rr"), 19, 0],
+        [sym("bl"), cnm],
+        [sym("stur-x"), 1, 29, -24],
+        [sym("mov-rr"), 23, 1],
+        [sym("mov-rr"), 0, 19],
+        [sym("mov-rr"), 1, 19],
+        [sym("bl"), "rt_b_cons"],
+        [sym("ldur-x"), 1, 29, -24],
+        [sym("mov-rr"), 0, 19],
+        [sym("bl"), "rt_b_cons"],
+        [sym("add-i"), 0, 23, 8],
+        [sym("ldur-x"), 19, 29, -16],
+        [sym("ldur-x"), 23, 29, -40],
+        [sym("mov-rr"), 31, 29],
+        [sym("ldp-post"), 29, 30, 31, 2],
+        [sym("ret")]
+    ]
+    return [
+        sym("xa-air-a64-mir-dump-v2"),
+        "a64-r703mv",
+        None,
+        [
+            sym("air-module"),
+            sym("m"),
+            [
+                sym("func"),
+                string_to_symbol(cnm),
+                [[sym("p"), sym("val")], [sym("c"), sym("b1")]],
+                sym("->"),
+                [sym("val"), sym("val")],
+                [sym("attrs"), sym("raw-mv"), sym("noguard")],
+                [
+                    sym("block"),
+                    sym("entry"),
+                    [[sym("p"), sym("val")], [sym("c"), sym("b1")]],
+                    [sym("br"), sym("c"), sym("b1"), sym("b0")]
+                ],
+                [
+                    sym("block"),
+                    sym("b0"),
+                    None,
+                    [sym("="), [sym("a"), sym("val")], [sym("h.const"), [sym("i"), 1]], [sym("facts"), sym("fix")]],
+                    [sym("="), [sym("b"), sym("val")], [sym("h.const"), [sym("i"), 2]], [sym("facts"), sym("fix")]],
+                    [sym("ret"), sym("a"), sym("b")]
+                ],
+                (
+                    [
+                        sym("block"),
+                        sym("b1"),
+                        None,
+                        [sym("="), [sym("a2"), sym("val")], [sym("h.const"), [sym("i"), 1]], [sym("facts"), sym("fix")]],
+                        [sym("ret"), sym("a2"), sym("p")]
+                    ]
+                    if al_truthy(nonfix_p)
+                    else [
+                        sym("block"),
+                        sym("b1"),
+                        None,
+                        [sym("="), [sym("a2"), sym("val")], [sym("h.const"), [sym("i"), 1]], [sym("facts"), sym("fix")]],
+                        [sym("="), [sym("b2"), sym("val")], [sym("h.const"), [sym("i"), 3]], [sym("facts"), sym("fix")]],
+                        [sym("ret"), sym("a2"), sym("b2")]
+                    ]
+                )
+            ],
+            [
+                sym("func"),
+                string_to_symbol(fname),
+                [[sym("x"), sym("val")], [sym("c"), sym("b1")]],
+                sym("->"),
+                [sym("val")],
+                [sym("attrs"), sym("noguard")],
+                [
+                    sym("block"),
+                    sym("entry"),
+                    [[sym("x"), sym("val")], [sym("c"), sym("b1")]],
+                    [
+                        sym("="),
+                        [[sym("r0"), sym("val")], [sym("r1"), sym("val")]],
+                        [sym("call"), [sym("sym"), string_to_symbol(cnm)], sym("x"), sym("c")],
+                        [sym("attr"), sym("mv-exact"), True],
+                        [
+                            sym("attr"),
+                            sym("abi"),
+                            [[sym("raw-mv")], [sym("params"), "val", "b1"], [sym("rets"), "val", "val"]]
+                        ]
+                    ],
+                    [sym("="), [sym("b1"), sym("i64")], [sym("l.val.bits"), sym("r1")]],
+                    [
+                        sym("="),
+                        [sym("k"), sym("val")],
+                        [sym("call.rt"), [sym("sym"), sym("rt_b_cons")], sym("x"), sym("x")]
+                    ],
+                    [
+                        sym("="),
+                        [sym("k2"), sym("val")],
+                        [sym("call.rt"), [sym("sym"), sym("rt_b_cons")], sym("x"), sym("r1")]
+                    ],
+                    [sym("="), [sym("b2"), sym("i64")], [sym("l.add"), sym("b1"), [sym("i"), 8]]],
+                    [sym("="), [sym("v"), sym("val")], [sym("l.fix.word"), sym("b2")], [sym("attr"), sym("tag0"), True]],
+                    [sym("ret"), sym("v")]
+                ]
+            ]
+        ],
+        [
+            [
+                cnm,
+                0,
+                16,
+                True,
+                cins,
+                None,
+                [
+                    sym("ev"),
+                    1,
+                    [
+                        sym("csp-v1"),
+                        0,
+                        -1,
+                        append(
+                            [
+                                sym("imap"),
+                                [sym("fn"), cnm],
+                                [0, 0, sym("main"), 1, 2],
+                                [1, 0, sym("main"), 2, 3],
+                                [1, 1, sym("main"), 3, 4],
+                                [1, 2, sym("main"), 4, 5],
+                                [2, 0, sym("main"), 5, 7]
+                            ],
+                            (
+                                [[2, 1, sym("main"), 7, 9]]
+                                if al_truthy(nonfix_p)
+                                else [[2, 1, sym("main"), 7, 8], [2, 2, sym("main"), 8, 9]]
+                            )
+                        ),
+                        (
+                            [
+                                sym("def"),
+                                ["p", [[sym("main"), -2, 0]], "x0"],
+                                ["c", [[sym("main"), -2, 0]], "x1"],
+                                ["a", [[sym("main"), 2, 0]], "x0"],
+                                ["b", [[sym("main"), 3, 0]], "x1"],
+                                ["a2", [[sym("main"), 6, 0]], "x0"]
+                            ]
+                            if al_truthy(nonfix_p)
+                            else [
+                                sym("def"),
+                                ["p", [[sym("main"), -2, 0]], "x0"],
+                                ["c", [[sym("main"), -2, 0]], "x1"],
+                                ["a", [[sym("main"), 2, 0]], "x0"],
+                                ["b", [[sym("main"), 3, 0]], "x1"],
+                                ["a2", [[sym("main"), 6, 0]], "x0"],
+                                ["b2", [[sym("main"), 7, 0]], "x1"]
+                            ]
+                        ),
+                        [sym("use")],
+                        [sym("calls")]
+                    ],
+                    [sym("air-fn"), cnm],
+                    [
+                        sym("tier2-v1"),
+                        [
+                            sym("sig"),
+                            [sym("params"), sym("val"), sym("b1")],
+                            [sym("rets"), sym("val"), sym("val")],
+                            [sym("raw-mv")]
+                        ],
+                        [sym("layout"), [0, sym("val"), sym("gpr"), 0], [1, sym("b1"), sym("gpr"), 1]],
+                        0,
+                        0,
+                        [sym("entry-copy"), 0, 0],
+                        [sym("calls")]
+                    ]
+                ]
+            ],
+            [
+                fname,
+                2,
+                64,
+                True,
+                minss,
+                None,
+                [
+                    sym("ev"),
+                    1,
+                    [
+                        sym("csp-v1"),
+                        2,
+                        7,
+                        [
+                            sym("imap"),
+                            [sym("fn"), fname],
+                            [0, 0, sym("main"), 9, 12],
+                            [0, 1, sym("main"), 12, 13],
+                            [0, 2, sym("main"), 13, 16],
+                            [0, 3, sym("main"), 16, 19],
+                            [0, 4, sym("main"), 19, 20],
+                            [0, 5, sym("main"), 20, 20],
+                            [0, 6, sym("main"), 20, 25]
+                        ],
+                        [
+                            sym("def"),
+                            ["x", [[sym("main"), -2, 0]], "x19"],
+                            ["c", [[sym("main"), -2, 0]], "x1"],
+                            ["r0", [[sym("main"), 10, 0]], "x0"],
+                            ["r1", [[sym("main"), 10, 1]], "x1"],
+                            ["b1", [[sym("main"), 12, 0]], "x23"],
+                            ["k", [[sym("main"), 15, 0]], "x0"],
+                            ["k2", [[sym("main"), 18, 0]], "x0"],
+                            ["b2", [[sym("main"), 19, 0]], "x0"],
+                            ["v", [[sym("main"), -1, 0]], "=b2"]
+                        ],
+                        [sym("use")],
+                        [
+                            sym("calls"),
+                            [10, [sym("air"), 0, 0, sym("main")], 0],
+                            [15, [sym("air"), 0, 2, sym("main")], 1],
+                            [18, [sym("air"), 0, 3, sym("main")], 1]
+                        ]
+                    ],
+                    [sym("air-fn"), fname],
+                    [
+                        sym("tier2-v1"),
+                        [sym("sig"), [sym("params"), sym("val"), sym("b1")], [sym("rets"), sym("val")], sym("legacy")],
+                        [sym("layout"), [0, sym("val"), sym("gpr"), 0], [1, sym("b1"), sym("gpr"), 1]],
+                        0,
+                        0,
+                        [sym("entry-copy"), 0, 0],
+                        [sym("calls")]
+                    ]
+                ]
+            ]
+        ]
+    ]
+
+# R703 positive fixtures for `N=0` bitmask `orr-bm0`/`and-bm0`, `SP`-adj preserving tag-tests, store between `orr-r`
+# and `tst-bm`, bounds-checked quote-fixvec indexed load, and GFP `raw-mv` fixnum return across safepoint.
+# local
+def xav_a64_pos_r703_cases() -> list[Any]:
+    return [
+        [
+            "a64-r703-pos-orrbm0-es32-gcslot",
+            None,
+            xav_a64_csp_t_dump("xfn_r703p1", 2, [
+                [sym("lbl"), "xfn_r703p1"],
+                [sym("stp-pre"), 29, 30, 31, -2],
+                [sym("mov-rr"), 29, 31],
+                [sym("sub-i"), 31, 31, 32],
+                [sym("movz"), 16, 2, 0],
+                [sym("stp-off"), 19, 16, 29, -2],
+                [sym("movz"), 16, 7, 0],
+                [sym("stur-x"), 16, 29, -24],
+                [sym("orr-bm0"), 16, 31, 29, 0],
+                [sym("stur-x"), 16, 29, -24],
+                [sym("bl"), "rt_b_cons"],
+                [sym("ldur-x"), 19, 29, -16],
+                [sym("mov-rr"), 31, 29],
+                [sym("ldp-post"), 29, 30, 31, 2],
+                [sym("ret")]
+            ])
+        ],
+        [
+            "a64-r703-pos-orrbm0-es4-gcslot",
+            None,
+            xav_a64_csp_t_dump("xfn_r703p2", 2, [
+                [sym("lbl"), "xfn_r703p2"],
+                [sym("stp-pre"), 29, 30, 31, -2],
+                [sym("mov-rr"), 29, 31],
+                [sym("sub-i"), 31, 31, 32],
+                [sym("movz"), 16, 2, 0],
+                [sym("stp-off"), 19, 16, 29, -2],
+                [sym("movz"), 16, 7, 0],
+                [sym("stur-x"), 16, 29, -24],
+                [sym("orr-bm0"), 16, 31, 1, 56],
+                [sym("stur-x"), 16, 29, -24],
+                [sym("bl"), "rt_b_cons"],
+                [sym("ldur-x"), 19, 29, -16],
+                [sym("mov-rr"), 31, 29],
+                [sym("ldp-post"), 29, 30, 31, 2],
+                [sym("ret")]
+            ])
+        ],
+        [
+            "a64-r703-pos-andbm0-es32-gcslot",
+            None,
+            xav_a64_csp_t_dump("xfn_r703p3", 2, [
+                [sym("lbl"), "xfn_r703p3"],
+                [sym("stp-pre"), 29, 30, 31, -2],
+                [sym("mov-rr"), 29, 31],
+                [sym("sub-i"), 31, 31, 32],
+                [sym("movz"), 16, 2, 0],
+                [sym("stp-off"), 19, 16, 29, -2],
+                [sym("movz"), 16, 7, 0],
+                [sym("stur-x"), 16, 29, -24],
+                [sym("and-bm0"), 16, 0, 29, 0],
+                [sym("stur-x"), 16, 29, -24],
+                [sym("bl"), "rt_b_cons"],
+                [sym("ldur-x"), 19, 29, -16],
+                [sym("mov-rr"), 31, 29],
+                [sym("ldp-post"), 29, 30, 31, 2],
+                [sym("ret")]
+            ])
+        ],
+        [
+            "a64-r703-pos-sp-adj-keeps-tagtest",
+            None,
+            xav_a64_csp_t_dump("xfn_r703p4", 2, [
+                [sym("lbl"), "xfn_r703p4"],
+                [sym("stp-pre"), 29, 30, 31, -2],
+                [sym("mov-rr"), 29, 31],
+                [sym("sub-i"), 31, 31, 32],
+                [sym("movz"), 16, 2, 0],
+                [sym("stp-off"), 19, 16, 29, -2],
+                [sym("movz"), 16, 7, 0],
+                [sym("stur-x"), 16, 29, -24],
+                [sym("and-bm"), 12, 0, 0, 2],
+                [sym("sub-i"), 31, 31, 16],
+                [sym("str-x"), 16, 31, 0],
+                [sym("ldr-x"), 16, 31, 0],
+                [sym("add-i"), 31, 31, 16],
+                [sym("cbnz"), 12, ".Lskip"],
+                [sym("add-i"), 19, 0, 8],
+                [sym("bl"), "rt_b_cons"],
+                [sym("lbl"), ".Lskip"],
+                [sym("ldur-x"), 19, 29, -16],
+                [sym("mov-rr"), 31, 29],
+                [sym("ldp-post"), 29, 30, 31, 2],
+                [sym("ret")]
+            ])
+        ],
+        [
+            "a64-r703-pos-orr-store-tstbm-mul",
+            None,
+            xav_a64_csp_t_dump("xfn_r703p5", 2, [
+                [sym("lbl"), "xfn_r703p5"],
+                [sym("stp-pre"), 29, 30, 31, -2],
+                [sym("mov-rr"), 29, 31],
+                [sym("sub-i"), 31, 31, 48],
+                [sym("movz"), 16, 2, 0],
+                [sym("stp-off"), 19, 16, 29, -2],
+                [sym("movz"), 16, 7, 0],
+                [sym("stur-x"), 16, 29, -24],
+                [sym("orr-r"), 16, 0, 1],
+                [sym("stur-x"), 16, 29, -40],
+                [sym("tst-bm"), 16, 0, 2],
+                [sym("bcond"), "ne", ".Lskip"],
+                [sym("mul"), 16, 0, 1],
+                [sym("stur-x"), 16, 29, -24],
+                [sym("bl"), "rt_b_cons"],
+                [sym("lbl"), ".Lskip"],
+                [sym("ldur-x"), 19, 29, -16],
+                [sym("mov-rr"), 31, 29],
+                [sym("ldp-post"), 29, 30, 31, 2],
+                [sym("ret")]
+            ])
+        ],
+        [
+            "a64-r703-pos-fxv-bchk-ldur11",
+            None,
+            xav_a64_r703_fxv_dump("xfn_r703p6", [
+                [sym("ldur-x"), 2, 0, 3],
+                [sym("movz"), 16, 0, 0],
+                [sym("cmp-r-lsl"), 16, 2, 3],
+                [sym("bcond"), "cs", ".Lskip"],
+                [sym("add-r"), 16, 0, 16],
+                [sym("ldur-x"), 0, 16, 11],
+                [sym("add-i"), 19, 0, 8],
+                [sym("bl"), "rt_b_cons"]
+            ])
+        ],
+        ["a64-r703-pos-rawmv-gfp-x23", None, xav_a64_r703_rawmv_dump("xfn_r703p7", None)]
     ]
 
 # Build an AIR-bound AArch64 MIR dump testing two-predecessor `(jump join b)` vs `(jump join (i 40))` with optional reload.
@@ -2822,6 +3324,219 @@ def xav_a64_neg_gc_bm0_csel_cases() -> list[Any]:
         ]
     ]
 
+# R703 hostile negative soundness pins for N=0 bitmask masks, SP-adj tag-test clobber, store-skipping clobber,
+# quote-fixvec bounds/offset/cc/clobber attacks, and non-fixnum `raw-mv` lane across safepoint.
+# local
+def xav_a64_neg_r703_cases() -> list[Any]:
+    return [
+        [
+            "a64-r703-neg-orrbm0-tag4-gcslot",
+            None,
+            xav_a64_r14_v1("xfn_r703n1", 2, [
+                [sym("lbl"), "xfn_r703n1"],
+                [sym("stp-pre"), 29, 30, 31, -2],
+                [sym("mov-rr"), 29, 31],
+                [sym("sub-i"), 31, 31, 32],
+                [sym("movz"), 16, 2, 0],
+                [sym("stp-off"), 19, 16, 29, -2],
+                [sym("movz"), 16, 7, 0],
+                [sym("stur-x"), 16, 29, -24],
+                [sym("orr-bm0"), 16, 31, 30, 0],
+                [sym("stur-x"), 16, 29, -24],
+                [sym("bl"), "rt_b_cons"],
+                [sym("ldur-x"), 19, 29, -16],
+                [sym("mov-rr"), 31, 29],
+                [sym("ldp-post"), 29, 30, 31, 2],
+                [sym("ret")]
+            ]),
+            "R1 violation: raw/uninit value live in GC-root slot"
+        ],
+        [
+            "a64-r703-neg-orrbm0-es4-s1-gcslot",
+            None,
+            xav_a64_r14_v1("xfn_r703n2", 2, [
+                [sym("lbl"), "xfn_r703n2"],
+                [sym("stp-pre"), 29, 30, 31, -2],
+                [sym("mov-rr"), 29, 31],
+                [sym("sub-i"), 31, 31, 32],
+                [sym("movz"), 16, 2, 0],
+                [sym("stp-off"), 19, 16, 29, -2],
+                [sym("movz"), 16, 7, 0],
+                [sym("stur-x"), 16, 29, -24],
+                [sym("orr-bm0"), 16, 31, 1, 57],
+                [sym("stur-x"), 16, 29, -24],
+                [sym("bl"), "rt_b_cons"],
+                [sym("ldur-x"), 19, 29, -16],
+                [sym("mov-rr"), 31, 29],
+                [sym("ldp-post"), 29, 30, 31, 2],
+                [sym("ret")]
+            ]),
+            "R1 violation: raw/uninit value live in GC-root slot"
+        ],
+        [
+            "a64-r703-neg-orrbm0-es2-gcslot",
+            None,
+            xav_a64_r14_v1("xfn_r703n3", 2, [
+                [sym("lbl"), "xfn_r703n3"],
+                [sym("stp-pre"), 29, 30, 31, -2],
+                [sym("mov-rr"), 29, 31],
+                [sym("sub-i"), 31, 31, 32],
+                [sym("movz"), 16, 2, 0],
+                [sym("stp-off"), 19, 16, 29, -2],
+                [sym("movz"), 16, 7, 0],
+                [sym("stur-x"), 16, 29, -24],
+                [sym("orr-bm0"), 16, 31, 1, 60],
+                [sym("stur-x"), 16, 29, -24],
+                [sym("bl"), "rt_b_cons"],
+                [sym("ldur-x"), 19, 29, -16],
+                [sym("mov-rr"), 31, 29],
+                [sym("ldp-post"), 29, 30, 31, 2],
+                [sym("ret")]
+            ]),
+            "R1 violation: raw/uninit value live in GC-root slot"
+        ],
+        [
+            "a64-r703-neg-orrbm0-nonfix-src",
+            None,
+            xav_a64_r14_v1("xfn_r703n4", 2, [
+                [sym("lbl"), "xfn_r703n4"],
+                [sym("stp-pre"), 29, 30, 31, -2],
+                [sym("mov-rr"), 29, 31],
+                [sym("sub-i"), 31, 31, 32],
+                [sym("movz"), 16, 2, 0],
+                [sym("stp-off"), 19, 16, 29, -2],
+                [sym("movz"), 16, 7, 0],
+                [sym("stur-x"), 16, 29, -24],
+                [sym("orr-bm0"), 16, 0, 29, 0],
+                [sym("stur-x"), 16, 29, -24],
+                [sym("bl"), "rt_b_cons"],
+                [sym("ldur-x"), 19, 29, -16],
+                [sym("mov-rr"), 31, 29],
+                [sym("ldp-post"), 29, 30, 31, 2],
+                [sym("ret")]
+            ]),
+            "R1 violation: raw/uninit value live in GC-root slot"
+        ],
+        [
+            "a64-r703-neg-sp-adj-clob-src",
+            None,
+            xav_a64_r14_v1("xfn_r703n5", 2, [
+                [sym("lbl"), "xfn_r703n5"],
+                [sym("stp-pre"), 29, 30, 31, -2],
+                [sym("mov-rr"), 29, 31],
+                [sym("sub-i"), 31, 31, 32],
+                [sym("movz"), 16, 2, 0],
+                [sym("stp-off"), 19, 16, 29, -2],
+                [sym("movz"), 16, 7, 0],
+                [sym("stur-x"), 16, 29, -24],
+                [sym("and-bm"), 12, 0, 0, 2],
+                [sym("sub-i"), 31, 31, 16],
+                [sym("movz"), 0, 5, 0],
+                [sym("add-i"), 31, 31, 16],
+                [sym("cbnz"), 12, ".Lskip"],
+                [sym("add-i"), 19, 0, 8],
+                [sym("bl"), "rt_b_cons"],
+                [sym("lbl"), ".Lskip"],
+                [sym("ldur-x"), 19, 29, -16],
+                [sym("mov-rr"), 31, 29],
+                [sym("ldp-post"), 29, 30, 31, 2],
+                [sym("ret")]
+            ]),
+            "R1 violation: raw unboxed value in callee-saved GC root reg x19"
+        ],
+        [
+            "a64-r703-neg-orr-movz-tstbm-mul",
+            None,
+            xav_a64_csp_t_dump("xfn_r703n6", 2, [
+                [sym("lbl"), "xfn_r703n6"],
+                [sym("stp-pre"), 29, 30, 31, -2],
+                [sym("mov-rr"), 29, 31],
+                [sym("sub-i"), 31, 31, 32],
+                [sym("movz"), 16, 2, 0],
+                [sym("stp-off"), 19, 16, 29, -2],
+                [sym("movz"), 16, 7, 0],
+                [sym("stur-x"), 16, 29, -24],
+                [sym("orr-r"), 16, 0, 1],
+                [sym("movz"), 1, 5, 0],
+                [sym("tst-bm"), 16, 0, 2],
+                [sym("bcond"), "ne", ".Lskip"],
+                [sym("mul"), 16, 0, 1],
+                [sym("stur-x"), 16, 29, -24],
+                [sym("bl"), "rt_b_cons"],
+                [sym("lbl"), ".Lskip"],
+                [sym("ldur-x"), 19, 29, -16],
+                [sym("mov-rr"), 31, 29],
+                [sym("ldp-post"), 29, 30, 31, 2],
+                [sym("ret")]
+            ]),
+            "R1 violation: raw/uninit value live in GC-root slot"
+        ],
+        [
+            "a64-r703-neg-fxv-unchecked-add",
+            None,
+            xav_a64_r703_fxv_dump("xfn_r703n7", [
+                [sym("movn"), 16, 7, 0],
+                [sym("add-r"), 16, 0, 16],
+                [sym("ldur-x"), 0, 16, 11],
+                [sym("add-i"), 19, 0, 8],
+                [sym("bl"), "rt_b_cons"]
+            ]),
+            "R1 violation: raw unboxed value in callee-saved GC root reg x19"
+        ],
+        [
+            "a64-r703-neg-fxv-wrong-cc",
+            None,
+            xav_a64_r703_fxv_dump("xfn_r703n8", [
+                [sym("ldur-x"), 2, 0, 3],
+                [sym("movn"), 16, 7, 0],
+                [sym("cmp-r-lsl"), 16, 2, 3],
+                [sym("bcond"), "cc", ".Lskip"],
+                [sym("add-r"), 16, 0, 16],
+                [sym("ldur-x"), 0, 16, 11],
+                [sym("add-i"), 19, 0, 8],
+                [sym("bl"), "rt_b_cons"]
+            ]),
+            "R1 violation: raw unboxed value in callee-saved GC root reg x19"
+        ],
+        [
+            "a64-r703-neg-fxv-wrong-off19",
+            None,
+            xav_a64_r703_fxv_dump("xfn_r703n9", [
+                [sym("ldur-x"), 2, 0, 3],
+                [sym("movz"), 16, 0, 0],
+                [sym("cmp-r-lsl"), 16, 2, 3],
+                [sym("bcond"), "cs", ".Lskip"],
+                [sym("add-r"), 16, 0, 16],
+                [sym("ldur-x"), 0, 16, 19],
+                [sym("add-i"), 19, 0, 8],
+                [sym("bl"), "rt_b_cons"]
+            ]),
+            "R1 violation: raw unboxed value in callee-saved GC root reg x19"
+        ],
+        [
+            "a64-r703-neg-fxv-movrr-kills-rv",
+            None,
+            xav_a64_r703_fxv_dump("xfn_r703n10", [
+                [sym("ldur-x"), 2, 0, 3],
+                [sym("mov-rr"), 0, 2],
+                [sym("movz"), 16, 0, 0],
+                [sym("cmp-r-lsl"), 16, 0, 3],
+                [sym("bcond"), "cs", ".Lskip"],
+                [sym("add-r"), 16, 0, 16],
+                [sym("ldur-x"), 0, 16, 11],
+                [sym("add-i"), 19, 0, 8],
+                [sym("bl"), "rt_b_cons"]
+            ]),
+            "R1 violation: raw unboxed value in callee-saved GC root reg x19"
+        ],
+        [
+            "a64-r703-neg-rawmv-nonfix-x23",
+            None,
+            xav_a64_r703_rawmv_dump("xfn_r703n11", True),
+            "x23 read after a safepoint left it stale"
+        ]
+    ]
+
 # All machine-only csp-v1, P9-2 R1-R4 GC-root, and L2-Opus AIR-bound negative fixtures.
 # local
 def xav_a64_neg_csp_cases() -> list[Any]:
@@ -2839,7 +3554,10 @@ def xav_a64_neg_csp_cases() -> list[Any]:
                             xav_a64_neg_gc_csop_cases(),
                             append(
                                 xav_a64_neg_r672_cases(),
-                                append(xav_a64_neg_gc_bm0_csel_cases(), append(xav_a64_neg_l2_cases(), xav_a64_neg_x27_pin_cases()))
+                                append(
+                                    xav_a64_neg_gc_bm0_csel_cases(),
+                                    append(xav_a64_neg_r703_cases(), append(xav_a64_neg_l2_cases(), xav_a64_neg_x27_pin_cases()))
+                                )
                             )
                         )
                     )

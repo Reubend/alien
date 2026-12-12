@@ -3528,6 +3528,9 @@ fun xaBeA64EvMono(os: Any?, pos: Any?, cur: Any?, hc: Any?, closed: Any?, acc: A
                     o[2] != null -> {
                         (o[0] < 0L || o == cur || !(closed.containsKey(xaBeA64EvKey(o, pos))))
                     }
+                    (vecp(cur) && cur[2] != null) -> {
+                        null
+                    }
                     !vecp(hc) -> {
                         !closed.containsKey(o[0])
                     }
@@ -3579,10 +3582,7 @@ fun xaBeA64EvMarkDups(ir: Any?, os: Any?): Any? {
 // that no label precedes: the prefix falls into it), or -1 (a push at the entry, or only trap-stub pushes).
 fun xaBeA64EvSwPush(iv: Any?): Any? {
     val p = xaBeA64EvPushAt(iv, 0L, iv.size)
-    if (null != null &&
-        p > 4L &&
-        !((iv[(p - 1L).toInt()]).first == "lbl") &&
-        !((xaBeA64EvStubAfterP(iv, p + 1L, iv.size)) != null)) {
+    if ((xaBeA64EvSwJoinP(iv, p, iv.size)) != null) {
         return p
     } else {
         return -1L
@@ -3967,7 +3967,19 @@ fun xaBeA64EvDupCheck(iv: Any?, ov: Any?, j: Any?, n: Any?, acc: Any?): Any? {
             val mf = xaBeA64EvOwnerAt(ov, listOf(d[0], d[1], null), 0L, n)
             val ok = (mf >= 0L &&
                 (xaBeA64EvCopyLikeP(iv, j, e, Pair(mf, xaBeA64EvSameRun(ov, mf, n, ov[mf.toInt()])))) != null)
-            val pv = if (acc == null) "pro" else acc.first
+            val pv = run {
+                when {
+                    acc == null -> {
+                        "pro"
+                    }
+                    xaBeA64EvDupP(acc.first) != null -> {
+                        listOf(-1L, -1L, null, 0L)
+                    }
+                    else -> {
+                        acc.first
+                    }
+                }
+            }
             return xaBeA64EvDupCheck(
                 iv,
                 ov,
@@ -4036,6 +4048,7 @@ fun xaBeA64EvFinalOwners(v: Any?, ir: Any?, os: Any?, pos: Any?): Any? {
                                 0L,
                                 pp,
                                 xaBeA64EvHotKeys(v, f1, re, n, emptyMap()),
+                                xaBeA64EvHotBlks(body, 0L, body.size, emptyMap()),
                                 emptyMap(),
                                 null
                             ),
@@ -4408,7 +4421,7 @@ fun xaBeA64EvHotKeys(iv: Any?, ov: Any?, j: Any?, n: Any?, m: Any?): Any? {
 // of a position the body also holds (`ks`) is a duplicate of it when it is that position's twin (or a branch or label
 // continuing such a copy), else code of no AIR owner (`(vec -1 -1 nil 0)`, glue a pass made); a position only the prefix
 // runs keeps its owner unless it comes back after other code (`kd`: the ones met), then glue of the code before it.
-fun xaBeA64EvPrefixDups(iv: Any?, ov: Any?, tv: Any?, j: Any?, e: Any?, ks: Any?, kd: Any?, acc: Any?): Any? {
+fun xaBeA64EvPrefixDups(iv: Any?, ov: Any?, tv: Any?, j: Any?, e: Any?, ks: Any?, bks: Any?, kd: Any?, acc: Any?): Any? {
     if (j >= e) {
         return reverse(acc)
     } else {
@@ -4418,6 +4431,7 @@ fun xaBeA64EvPrefixDups(iv: Any?, ov: Any?, tv: Any?, j: Any?, e: Any?, ks: Any?
         val glueP = (iv[j.toInt()].first == "lbl" ||
             xaBeA64EvBrP(iv[j.toInt()]) != null ||
             (member(iv[j.toInt()].first, listOf("mov-rr", "fmov-dd"))) != null)
+        val pvOk = (glueP != null && vecp(pv) && !(xaBeA64EvDupP(pv) != null && pv[3] == 0L))
         val o1 = run {
             when {
                 (pairp(k) && ks.containsKey(k)) -> {
@@ -4425,12 +4439,19 @@ fun xaBeA64EvPrefixDups(iv: Any?, ov: Any?, tv: Any?, j: Any?, e: Any?, ks: Any?
                         tv[j.toInt()] == o -> {
                             listOf(o[0], o[1], null, 1L)
                         }
-                        (glueP != null && xaBeA64EvDupP(pv) != null && pv[3] > 0L) -> {
+                        pvOk != null -> {
                             pv
                         }
                         else -> {
                             listOf(-1L, -1L, null, 0L)
                         }
+                    }
+                }
+                (pairp(k) && bks.containsKey(k.first)) -> {
+                    if (pvOk != null) {
+                        pv
+                    } else {
+                        listOf(-1L, -1L, null, 0L)
                     }
                 }
                 (vecp(pv) && (!vecp(o) || (pairp(k) && kd.containsKey(k) && !(o == pv)))) -> {
@@ -4448,6 +4469,7 @@ fun xaBeA64EvPrefixDups(iv: Any?, ov: Any?, tv: Any?, j: Any?, e: Any?, ks: Any?
             j + 1L,
             e,
             ks,
+            bks,
             if (pairp(k) && o1 == o) (kd + (k to true)) else kd,
             Pair(o1, acc)
         )
@@ -5122,7 +5144,7 @@ fun xaBeA64EvSpillDef(v: Any?, s: Any?, e: Any?): Any? {
     if (j >= 0L) {
         return j
     } else {
-        return xaBeA64EvLastNonaddr(v, s, e)
+        return xaBeA64EvLastDupLoop(v, s, e, -1L)
     }
 }
 
@@ -5566,7 +5588,7 @@ fun xaBeA64EvDupAnchors(v: Any?, own: Any?, afn: Any?, j: Any?, n: Any?, m: Any?
             val e = xaBeA64EvSameRun(own, j, n, o)
             val ins = xaBeA64EvAirIns(afn, o[0], o[1])
             val ds = if (ins == null || (xaBeA64EvTermP(afn, o[0], o[1])) != null || xaBeA64EvCopySrc(ins) != null) null else xaAirInstDsts(ins)
-            val ja = if (pairp(ds)) xaBeA64EvLastNonaddr(v, j, e) else -1L
+            val ja = if (pairp(ds)) xaBeA64EvLastDupLoop(v, j, e, -1L) else -1L
             val r = if (ja >= 0L) xaBeA64EvAnchorReg(v[ja.toInt()], "") else ""
             val k = Pair(o[0], o[1])
             return xaBeA64EvDupAnchors(

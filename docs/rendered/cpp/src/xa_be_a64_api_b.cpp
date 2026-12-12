@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 151 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 156 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -403,6 +403,12 @@ template <typename C, typename I, typename V> inline C al_vec_set(C c, const I& 
     }
   } else { (void)idx; (void)v; }
   return c;
+}
+template <typename X, typename C> inline bool al_member(const X& x, const C& xs) {
+  if constexpr (requires { xs.begin(); xs.end(); } && !std::is_same_v<std::decay_t<C>, std::string>) {
+    for (const auto& e : xs) { if (al_equal(x, e)) return true; }
+    return false;
+  } else { (void)x; (void)xs; return false; }
 }
 template <typename C> inline int64_t al_len(const C& c) {
   using D = std::decay_t<C>;
@@ -6553,6 +6559,107 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         xa_append_fast(cdata, data)
       );
     }
+  }
+}
+
+/// True when `iv[j, lim)` reaches `(lbl tgt)` after at least one non-label instruction (`seen`).
+[[nodiscard]] AlVal xa_be_a64_ev_has_body_lbl_p(auto iv, auto j, auto lim, auto tgt, auto seen) {
+  if (j >= lim) {
+    return nullptr;
+  } else if (al_eq(al_head(al_at(iv, j)), al_sym("lbl"))) {
+    if (al_equal(al_nth(int64_t{1}, al_at(iv, j)), tgt)) {
+      return seen;
+    } else {
+      return xa_be_a64_ev_has_body_lbl_p(iv, al_fx_add(j, int64_t{1}), lim, tgt, seen);
+    }
+  } else {
+    return xa_be_a64_ev_has_body_lbl_p(iv, al_fx_add(j, int64_t{1}), lim, tgt, true);
+  }
+}
+
+/// Scan straight-line shrink-wrap prologue/restore instructions from `j` to `lim` for `(b blbl) (lbl lh) ... (lbl blbl)`.
+[[nodiscard]] AlVal xa_be_a64_ev_sw_join_scan(auto iv, auto j, auto lim, auto n) {
+  if (j >= lim) {
+    return nullptr;
+  } else {
+    const auto ins = al_at(iv, j);
+    const auto op = al_head(ins);
+    if (al_eq(op, al_sym("b"))) {
+      return al_and(
+        (al_fx_add(j, int64_t{1}) < n),
+        [&]() -> AlVal {
+          return al_and(
+            al_eq(al_head(al_at(iv, al_fx_add(j, int64_t{1}))), al_sym("lbl")),
+            [&]() -> AlVal {
+              return xa_be_a64_ev_has_body_lbl_p(
+                iv,
+                al_fx_add(j, int64_t{2}),
+                al_if((al_fx_add(j, int64_t{256}) < n), [&]() { return al_fx_add(j, int64_t{256}); }, [&]() { return n; }),
+                al_nth(int64_t{1}, ins),
+                nullptr
+              );
+            }
+          );
+        }
+      );
+    } else if (al_truthy(al_member(op, sexp(al_sym("bl"), al_sym("blr"), al_sym("brk"), al_sym("ret"), al_sym("lbl")))) ||
+      al_truthy(xa_be_a64_ev_br_p(ins))) {
+      return nullptr;
+    } else {
+      return xa_be_a64_ev_sw_join_scan(iv, al_fx_add(j, int64_t{1}), lim, n);
+    }
+  }
+}
+
+/// True when frame push at `p` opens a `join-lbl` shrink-wrap prologue (`pfx-rw + pro + restores + (b blbl) + join-orig + (lbl blbl)`).
+[[nodiscard]] AlVal xa_be_a64_ev_sw_join_p(auto iv, auto p, auto n) {
+  return al_and(
+    (p > int64_t{4}),
+    [&]() -> AlVal {
+      return al_and(
+        (!(al_truthy(xa_be_a64_ev_stub_after_p(iv, al_fx_add(p, int64_t{1}), n)))),
+        [&]() -> AlVal {
+          return xa_be_a64_ev_sw_join_scan(
+            iv,
+            al_fx_add(p, int64_t{1}),
+            al_if((al_fx_add(p, int64_t{100}) < n), [&]() { return al_fx_add(p, int64_t{100}); }, [&]() { return n; }),
+            n
+          );
+        }
+      );
+    }
+  );
+}
+
+/// Tail-recursive scan for the last non-move register write in duplicate run `v[s, hi)`, falling back to `fb`.
+[[nodiscard]] AlVal xa_be_a64_ev_last_dup_loop(auto v, auto s, auto hi, auto fb) {
+  const auto j = xa_be_a64_ev_last_nonaddr(v, s, hi);
+  if (j < int64_t{0}) {
+    return fb;
+  } else if (al_truthy(al_member(al_head(al_at(v, j)), sexp(al_sym("mov-rr"), al_sym("fmov-dd"))))) {
+    return xa_be_a64_ev_last_dup_loop(
+      v,
+      s,
+      j,
+      al_if((fb < int64_t{0}), [&]() { return j; }, [&]() { return fb; })
+    );
+  } else {
+    return j;
+  }
+}
+
+/// Collect the set of hot `main` block IDs present in owner vector `ov[j, n)`.
+[[nodiscard]] AlVal xa_be_a64_ev_hot_blks(auto ov, auto j, auto n, auto m) {
+  if (j >= n) {
+    return m;
+  } else {
+    const auto k = xa_be_a64_ev_pos_key(al_at(ov, j));
+    return xa_be_a64_ev_hot_blks(
+      ov,
+      al_fx_add(j, int64_t{1}),
+      n,
+      al_if(al_is_pair(k), [&]() { return al_put(m, al_head(k), true); }, [&]() { return m; })
+    );
   }
 }
 

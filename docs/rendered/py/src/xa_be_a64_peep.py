@@ -2843,7 +2843,7 @@ def xa_be_a64_ev_mono(os, pos, cur, hc, closed, acc):
         ok = (al_bool((not vecp(cur))) if (not vecp(o)) else ((
             al_bool((al_at(o, 0) < 0)) or
             (al_equal(o, cur) or al_bool((not (xa_be_a64_ev_key(o, pos) in closed))))
-        ) if al_truthy(al_at(o, 2)) else (al_bool((not (al_at(o, 0) in closed))) if (not vecp(hc)) else (al_bool((al_at(o, 1) >= al_at(hc, 1))) if al_num_eq(al_at(o, 0), al_at(hc, 0)) else al_bool((not (al_at(o, 0) in closed)))))))
+        ) if al_truthy(al_at(o, 2)) else (None if (vecp(cur) and al_truthy(al_at(cur, 2))) else (al_bool((not (al_at(o, 0) in closed))) if (not vecp(hc)) else (al_bool((al_at(o, 1) >= al_at(hc, 1))) if al_num_eq(al_at(o, 0), al_at(hc, 0)) else al_bool((not (al_at(o, 0) in closed))))))))
         o1 = (o if al_truthy(ok) else cur)
         c1 = (
             map_put(closed, xa_be_a64_ev_key(cur, pos), True)
@@ -2882,10 +2882,7 @@ def xa_be_a64_ev_mark_dups(ir, os):
 # that no label precedes: the prefix falls into it), or -1 (a push at the entry, or only trap-stub pushes).
 def xa_be_a64_ev_sw_push(iv):
     p = xa_be_a64_ev_push_at(iv, 0, al_len(iv))
-    if (al_truthy(None) and
-        (p > 4) and
-        (not al_eq(head(al_at(iv, al_wrap((p - 1)))), sym("lbl"))) and
-        (not al_truthy(xa_be_a64_ev_stub_after_p(iv, al_wrap((p + 1)), al_len(iv))))):
+    if al_truthy(xa_be_a64_ev_sw_join_p(iv, p, al_len(iv))):
         return p
     else:
         return -1
@@ -3194,7 +3191,7 @@ def xa_be_a64_ev_dup_check(iv, ov, j, n, acc):
             if (mf >= 0)
             else None
         )
-        pv = (sym("pro") if (acc is None) else head(acc))
+        pv = (sym("pro") if (acc is None) else ([-1, -1, None, 0] if al_truthy(xa_be_a64_ev_dup_p(head(acc))) else head(acc)))
         return xa_be_a64_ev_dup_check(iv, ov, e, n, (
             xa_be_a64_ev_push_range(ov, j, e, acc)
             if al_truthy(ok)
@@ -3236,7 +3233,7 @@ def xa_be_a64_ev_final_owners(v, ir, os, pos):
         if (pp < 0)
         else xa_air_list_to_vec(
             xa_append_fast(
-                xa_be_a64_ev_mono(xa_be_a64_ev_prefix_dups(v, f1, xa_air_list_to_vec(os1), 0, pp, xa_be_a64_ev_hot_keys(v, f1, re, n, {}), {}, None), pos, sym("pro"), None, {}, None),
+                xa_be_a64_ev_mono(xa_be_a64_ev_prefix_dups(v, f1, xa_air_list_to_vec(os1), 0, pp, xa_be_a64_ev_hot_keys(v, f1, re, n, {}), xa_be_a64_ev_hot_blks(body, 0, al_len(body), {}), {}, None), pos, sym("pro"), None, {}, None),
                 xa_append_fast(
                     xa_be_a64_ev_reps(al_wrap((re - pp)), [-1, -1, None, 0], None),
                     reverse(xa_be_a64_ev_push_range(body, 0, al_len(body), None))
@@ -3576,7 +3573,7 @@ def xa_be_a64_ev_hot_keys(iv, ov, j, n, m):
 # of a position the body also holds (`ks`) is a duplicate of it when it is that position's twin (or a branch or label
 # continuing such a copy), else code of no AIR owner (`(vec -1 -1 nil 0)`, glue a pass made); a position only the prefix
 # runs keeps its owner unless it comes back after other code (`kd`: the ones met), then glue of the code before it.
-def xa_be_a64_ev_prefix_dups(iv, ov, tv, j, e, ks, kd, acc):
+def xa_be_a64_ev_prefix_dups(iv, ov, tv, j, e, ks, bks, kd, acc):
     if (j >= e):
         return reverse(acc)
     else:
@@ -3591,8 +3588,13 @@ def xa_be_a64_ev_prefix_dups(iv, ov, tv, j, e, ks, kd, acc):
                 lambda: member(head(al_at(iv, j)), [sym("mov-rr"), sym("fmov-dd")])
             )
         )
-        o1 = (([al_at(o, 0), al_at(o, 1), None, 1] if al_equal(al_at(tv, j), o) else (pv if (al_truthy(glue_p) and al_truthy(xa_be_a64_ev_dup_p(pv)) and (al_at(pv, 3) > 0)) else [-1, -1, None, 0])) if (pairp(k) and (k in ks)) else (pv if (vecp(pv) and ((not vecp(o)) or (pairp(k) and (k in kd) and (not al_equal(o, pv))))) else o))
-        return xa_be_a64_ev_prefix_dups(iv, ov, tv, al_wrap((j + 1)), e, ks, (map_put(kd, k, True) if (pairp(k) and al_equal(o1, o)) else kd), cons(o1, acc))
+        pv_ok = (
+            (vecp(pv) and al_bool((not (al_truthy(xa_be_a64_ev_dup_p(pv)) and al_num_eq(al_at(pv, 3), 0)))))
+            if al_truthy(glue_p)
+            else None
+        )
+        o1 = (([al_at(o, 0), al_at(o, 1), None, 1] if al_equal(al_at(tv, j), o) else (pv if al_truthy(pv_ok) else [-1, -1, None, 0])) if (pairp(k) and (k in ks)) else ((pv if al_truthy(pv_ok) else [-1, -1, None, 0]) if (pairp(k) and (head(k) in bks)) else (pv if (vecp(pv) and ((not vecp(o)) or (pairp(k) and (k in kd) and (not al_equal(o, pv))))) else o)))
+        return xa_be_a64_ev_prefix_dups(iv, ov, tv, al_wrap((j + 1)), e, ks, bks, (map_put(kd, k, True) if (pairp(k) and al_equal(o1, o)) else kd), cons(o1, acc))
 
 # End of the prologue region of the shrink-wrapped frame push at `pp` (the push, the stores and register moves after it
 # and the jump into the body; a label, call, conditional branch or other AIR-owned instruction of the pre-fill owners
@@ -4088,7 +4090,7 @@ def xa_be_a64_ev_spill_def(v, s, e):
     if (j >= 0):
         return j
     else:
-        return xa_be_a64_ev_last_nonaddr(v, s, e)
+        return xa_be_a64_ev_last_dup_loop(v, s, e, -1)
 
 # Index of the last non-nil-scrub 8-byte X or D store of v[s, e), or -1.
 def xa_be_a64_ev_last_store(v, s, e):
@@ -4445,7 +4447,7 @@ def xa_be_a64_ev_dup_anchors(v, own, afn, j, n, m):
                     (not (xa_be_a64_ev_copy_src(ins) is None)))
                 else xa_air_inst_dsts(ins)
             )
-            ja = (xa_be_a64_ev_last_nonaddr(v, j, e) if pairp(ds) else -1)
+            ja = (xa_be_a64_ev_last_dup_loop(v, j, e, -1) if pairp(ds) else -1)
             r = (xa_be_a64_ev_anchor_reg(al_at(v, ja), "") if (ja >= 0) else "")
             k = cons(al_at(o, 0), al_at(o, 1))
             return xa_be_a64_ev_dup_anchors(v, own, afn, e, n, (

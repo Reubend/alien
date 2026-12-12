@@ -525,7 +525,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 [[nodiscard]] AlVal xa_be_a64_ev_reown(auto ov, auto j, auto o, auto nw);
 [[nodiscard]] AlVal xa_be_a64_ev_dup_p(auto o);
 [[nodiscard]] AlVal xa_be_a64_ev_sw_push(auto iv);
-[[nodiscard]] AlVal xa_be_a64_ev_stub_after_p(auto iv, auto j, auto n);
 [[nodiscard]] AlVal xa_be_a64_ev_after_runs(auto runs, auto pp, auto dflt);
 [[nodiscard]] AlVal xa_be_a64_ev_runs_after(auto runs, auto pp, auto acc);
 [[nodiscard]] AlVal xa_be_a64_ev_pos_runs(auto iv, auto ov, auto j, auto n, auto cur, auto s, auto m);
@@ -555,7 +554,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 [[nodiscard]] AlVal xa_be_a64_ev_nils(auto k, auto acc);
 [[nodiscard]] AlVal xa_be_a64_ev_reps(auto k, auto x, auto acc);
 [[nodiscard]] AlVal xa_be_a64_ev_hot_keys(auto iv, auto ov, auto j, auto n, auto m);
-[[nodiscard]] AlVal xa_be_a64_ev_prefix_dups(auto iv, auto ov, auto tv, auto j, auto e, auto ks, auto kd, auto acc);
+[[nodiscard]] AlVal xa_be_a64_ev_prefix_dups(auto iv, auto ov, auto tv, auto j, auto e, auto ks, auto bks, auto kd, auto acc);
 [[nodiscard]] AlVal xa_be_a64_ev_region_end(auto iv, auto mv, auto j, auto n);
 [[nodiscard]] AlVal xa_be_a64_ev_same_run(auto dv, auto j, auto n, auto o);
 [[nodiscard]] AlVal xa_be_a64_ev_push_range(auto v, auto s, auto e, auto acc);
@@ -4747,6 +4746,8 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         return ((al_at_c<0>(o) < int64_t{0}) ||
           al_equal(o, cur) ||
           (!(al_has(closed, xa_be_a64_ev_key(o, pos)))));
+      } else if (al_is_vec(cur) && al_truthy(al_at_c<2>(cur))) {
+        return nullptr;
       } else if (!al_is_vec(hc)) {
         return (!(al_has(closed, al_at_c<0>(o))));
       } else if (al_at_c<0>(o) == al_at_c<0>(hc)) {
@@ -4804,10 +4805,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 /// that no label precedes: the prefix falls into it), or -1 (a push at the entry, or only trap-stub pushes).
 [[nodiscard]] AlVal xa_be_a64_ev_sw_push(auto iv) {
   const auto p = xa_be_a64_ev_push_at(iv, int64_t{0}, al_len(iv));
-  if (false &&
-    (p > int64_t{4}) &&
-    (!(al_eq(al_head(al_at(iv, al_fx_sub(p, int64_t{1}))), al_sym("lbl")))) &&
-    (!(al_truthy(xa_be_a64_ev_stub_after_p(iv, al_fx_add(p, int64_t{1}), al_len(iv)))))) {
+  if (al_truthy(xa_be_a64_ev_sw_join_p(iv, p, al_len(iv)))) {
     return p;
   } else {
     return int64_t{-1};
@@ -5279,7 +5277,15 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         );
       }
     );
-    const auto pv = al_if(al_is_null(acc), [&]() { return al_sym("pro"); }, [&]() { return al_head(acc); });
+    const auto pv = [&]() -> AlVal {
+      if (al_is_null(acc)) {
+        return al_sym("pro");
+      } else if (al_truthy(xa_be_a64_ev_dup_p(al_head(acc)))) {
+        return std::vector<AlVal>{int64_t{-1}, int64_t{-1}, nullptr, int64_t{0}};
+      } else {
+        return al_head(acc);
+      }
+    }();
     return xa_be_a64_ev_dup_check(
       iv,
       ov,
@@ -5354,6 +5360,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
                 int64_t{0},
                 pp,
                 xa_be_a64_ev_hot_keys(v, f1, re, n, AlMap{}),
+                xa_be_a64_ev_hot_blks(body, int64_t{0}, al_len(body), AlMap{}),
                 AlMap{},
                 nullptr
               ),
@@ -5835,7 +5842,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 /// of a position the body also holds (`ks`) is a duplicate of it when it is that position's twin (or a branch or label
 /// continuing such a copy), else code of no AIR owner (`(vec -1 -1 nil 0)`, glue a pass made); a position only the prefix
 /// runs keeps its owner unless it comes back after other code (`kd`: the ones met), then glue of the code before it.
-[[nodiscard]] AlVal xa_be_a64_ev_prefix_dups(auto iv, auto ov, auto tv, auto j, auto e, auto ks, auto kd, auto acc) {
+[[nodiscard]] AlVal xa_be_a64_ev_prefix_dups(auto iv, auto ov, auto tv, auto j, auto e, auto ks, auto bks, auto kd, auto acc) {
   if (j >= e) {
     return al_reverse(acc);
   } else {
@@ -5853,11 +5860,23 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         );
       }
     );
+    const auto pv_ok = al_and(
+      glue_p,
+      [&]() -> AlVal {
+        return (al_is_vec(pv) && (!(al_truthy(xa_be_a64_ev_dup_p(pv)) && (al_at_c<3>(pv) == int64_t{0}))));
+      }
+    );
     const auto o1 = [&]() -> AlVal {
       if (al_is_pair(k) && al_has(ks, k)) {
         if (al_equal(al_at(tv, j), o)) {
           return std::vector<AlVal>{al_at_c<0>(o), al_at_c<1>(o), nullptr, int64_t{1}};
-        } else if (al_truthy(glue_p) && al_truthy(xa_be_a64_ev_dup_p(pv)) && (al_at_c<3>(pv) > int64_t{0})) {
+        } else if (al_truthy(pv_ok)) {
+          return pv;
+        } else {
+          return std::vector<AlVal>{int64_t{-1}, int64_t{-1}, nullptr, int64_t{0}};
+        }
+      } else if (al_is_pair(k) && al_has(bks, al_head(k))) {
+        if (al_truthy(pv_ok)) {
           return pv;
         } else {
           return std::vector<AlVal>{int64_t{-1}, int64_t{-1}, nullptr, int64_t{0}};
@@ -5876,6 +5895,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       al_fx_add(j, int64_t{1}),
       e,
       ks,
+      bks,
       al_if((al_is_pair(k) && al_equal(o1, o)), [&]() { return al_put(kd, k, true); }, [&]() { return kd; }),
       al_cons(o1, acc)
     );
@@ -6584,7 +6604,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   if (j >= int64_t{0}) {
     return j;
   } else {
-    return xa_be_a64_ev_last_nonaddr(v, s, e);
+    return xa_be_a64_ev_last_dup_loop(v, s, e, int64_t{-1});
   }
 }
 
@@ -7074,7 +7094,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
           return xa_air_inst_dsts(ins);
         }
       }();
-      const auto ja = al_if(al_is_pair(ds), [&]() { return xa_be_a64_ev_last_nonaddr(v, j, e); }, [&]() { return int64_t{-1}; });
+      const auto ja = al_if(al_is_pair(ds), [&]() { return xa_be_a64_ev_last_dup_loop(v, j, e, int64_t{-1}); }, [&]() { return int64_t{-1}; });
       const auto r = al_if((ja >= int64_t{0}), [&]() { return xa_be_a64_ev_anchor_reg(al_at(v, ja), ""); }, [&]() { return ""; });
       const auto k = al_cons(al_at_c<0>(o), al_at_c<1>(o));
       return xa_be_a64_ev_dup_anchors(

@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 125 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 126 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -682,10 +682,11 @@ func xavA64CspArgRen(as any, ps []any, acc []any, ax []any, uniq bool) []any {
 					}()
 					tp := xavA64CspRoot(al, alHead(alHead(ps)), 16)
 					sl := alMapGetOr(alAt(ax, 6), alHead(alHead(ps)), -1)
+					a0 := func() any { if (alTruthy(uniq) && alTruthy(fixnump(kw))) { return alCons(alCons(alCons(alSym("k"), kw), alCons(alSym("w"), tp)), acc) }; return acc }()
 					if ((!(sl == -1)) && alTruthy(fixnump(kw))) {
-						return alCons(alCons(sl, alCons(alCons(alSym("k"), kw), alCons(alSym("v"), tp))), acc)
+						return alCons(alCons(sl, alCons(alCons(alSym("k"), kw), alCons(alSym("v"), tp))), a0)
 					} else {
-						return acc
+						return a0
 					}
 				} else {
 					return acc
@@ -3019,7 +3020,7 @@ func xavA64CspTokens(prep []any, af any, v []any, cm map[any]any, sm map[any]any
 		return alNarrow[map[any]any](alPut(m, j, xavA64CspCallFact(af, r)))
 	}, map[any]any{}, cm)
 	eqv := xavA64CspEqv(af, al)
-	gcs := xavA64CspGcNames(eqv, af)
+	gcs := xavA64CspGcNames(eqv, af, alAt(prep, 7))
 	cdm0 := xavA64CspCanonDefs(func() any { if alHas(dm, -2) { return alDel(dm, -2) }; return dm }(), eqv)
 	cdm := func() any { if vecp(af) { return xavA64CspDupValDefs(af, v, ov, eqv, cdm0, 0, n) }; return cdm0 }()
 	cx0 := []any{
@@ -3193,12 +3194,29 @@ func xavA64CspStateAt(v []any, cfg []any, ins []any, cx []any, ax []any, bstart 
 	}
 }
 
+// Mark `call`/`call.u`/`call.rt` destination lanes `dsts[i]` whose lane `i < 8` is proven fixnum in `air-fix` / `rt-fix` as `tag0`.
+// local
+func xavA64CspCallTag0(eqv map[any]any, dsts []any, i int64, cm int64, m map[any]any) map[any]any {
+	if ((!pairp(dsts)) || (i >= 8) || (cm == 0)) {
+		return m
+	} else {
+		d := alHead(dsts)
+		hit := (pairp(d) && stringp(alHead(d)) && alEqual(alTail(d), "val") && (!((cm & xavBit(i)) == 0)))
+		return xavA64CspCallTag0(
+			eqv,
+			alTail(dsts),
+			alWrap((i + 1)),
+			cm,
+			func() any { if alTruthy(hit) { return alPut(m, xavA64CspRoot(eqv, alHead(d), 16), alSym("tag0")) }; return m }(),
+		)
+	}
+}
+
 // GC-safe value names of xav-a64-csp-gc-safe-p: the `val` identity-class roots (xav-a64-csp-val-roots), every `b1`
 // value (0, or 1: a tag-1 word into page 0, outside every heap; mapped to `b1`) and the root of every class holding an
-// `l.fix.word` of a tag-0 word or a value declared a fixnum (xav-a64-csp-fix-names): no heap pointer, mapped to `b1`
-// too (xav-a64-csp-fxk-p).
+// `l.fix.word` of a tag-0 word, a verified-GFP fixnum call result (`air-fix`), or a declared fixnum (xav-a64-csp-fix-names).
 // local
-func xavA64CspGcNames(eqv map[any]any, af any) map[any]any {
+func xavA64CspGcNames(eqv map[any]any, af any, airFix map[any]any) map[any]any {
 	if vecp(af) {
 		return xavA64CspTag0Prop(
 			af,
@@ -3212,11 +3230,24 @@ func xavA64CspGcNames(eqv map[any]any, af any) map[any]any {
 					func(m map[any]any, b any) map[any]any {
 						return xavListFold(
 							func(m2 map[any]any, pi []any) map[any]any {
-								if (pairp(nth(0, pi)) &&
-									pairp(alHead(nth(0, pi))) &&
-									((alEqual(nth(1, pi), "l.fix.word") && alTruthy(xavAirClausesHasAttrP(nth(3, pi), "tag0"))) ||
+								op := nth(1, pi)
+								dsts := nth(0, pi)
+								if (pairp(dsts) &&
+									pairp(alHead(dsts)) &&
+									((alEqual(op, "l.fix.word") && alTruthy(xavAirClausesHasAttrP(nth(3, pi), "tag0"))) ||
 										alTruthy(xavA64CspAirTag0P(pi)))) {
-									return alNarrow[map[any]any](alPut(m2, xavA64CspRoot(eqv, alHead(alHead(nth(0, pi))), 16), alSym("tag0")))
+									return alNarrow[map[any]any](alPut(m2, xavA64CspRoot(eqv, alHead(alHead(dsts)), 16), alSym("tag0")))
+								} else if (pairp(dsts) && alTruthy(member(op, []any{"call", "call.u"}))) {
+									cm := alMapGetOr(airFix, xavA64CspCallee(nth(2, pi)), 0)
+									if (cm > 0) {
+										return xavA64CspCallTag0(eqv, dsts, 0, cm, m2)
+									} else {
+										return m2
+									}
+								} else if (pairp(dsts) &&
+									alEqual(op, "call.rt") &&
+									alTruthy(xavA64GcRtFixRetP(xavA64CspCallee(nth(2, pi))))) {
+									return xavA64CspCallTag0(eqv, dsts, 0, 1, m2)
 								} else {
 									return m2
 								}

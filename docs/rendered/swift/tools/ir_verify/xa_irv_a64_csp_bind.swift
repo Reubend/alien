@@ -1656,11 +1656,12 @@ private func xavA64CspRefineConst(_ st: [Any], _ r: Int64, _ k: Int64, _ ax: [An
     }
 }
 
-/// Refine a register (and both inputs of a preceding `orr-r`) on a proven zero-tag (`(r & 7) == 0`) edge.
+/// Refine a register (and both inputs of a preceding `orr-r`, skipping pure stores) on a proven zero-tag (`(r & 7) == 0`) edge.
 private func xavA64CspRefineTag0Pair(_ st: [Any], _ v: [Any], _ ps: Int64, _ idx: Int64, _ r: Int64, _ gcs: [AnyHashable: Any]) -> [Any] {
     let s1 = xavA64CspRefineTag0(st, r, gcs)
-    if idx > ps {
-        let p2 = v[idx - 1]
+    let j0 = ((idx > (ps + 1) && (member((v[idx - 1]).0, ["stur-x", "str-x", "stp-off"])) != nil) ? idx - 2 : idx - 1)
+    if j0 >= ps {
+        let p2 = v[j0]
         if (p2.0 == "orr-r" && xavI1(p2) == r && fixnump(xavI2(p2)) != nil && fixnump(xavI3(p2)) != nil) {
             return xavA64CspRefineTag0(xavA64CspRefineTag0(s1, xavI2(p2), gcs), xavI3(p2), gcs)
         } else {

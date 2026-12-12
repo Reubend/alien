@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 125 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 126 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -524,10 +524,15 @@ function xavA64CspArgRen(as, ps, acc, ax, uniq) {
       })() : (al_truthy(member(pty, ["i64", "i32", "i16", "i8", "b1"])) ? n : null));
       const tp = xavA64CspRoot(al, head(head(ps)), 16n);
       const sl = al_map_get_or(al_at(ax, 6n), head(head(ps)), -1n);
+      const a0 = (
+        (al_truthy(uniq) && al_truthy(fixnump(kw)))
+          ? cons(cons(cons(sym("k"), kw), cons(sym("w"), tp)), acc)
+          : acc
+      );
       if (((!(sl === -1n)) && al_truthy(fixnump(kw)))) {
-        return cons(cons(sl, cons(cons(sym("k"), kw), cons(sym("v"), tp))), acc);
+        return cons(cons(sl, cons(cons(sym("k"), kw), cons(sym("v"), tp))), a0);
       } else {
-        return acc;
+        return a0;
       }
     })() : acc)), ax, uniq);
   }
@@ -2936,7 +2941,7 @@ function xavA64CspTokens(prep, af, v, cm, sm, b, bound, dm, nn, fent, sp, al) {
     return mapPut(m, j, xavA64CspCallFact(af, r));
   }), new Map(), cm);
   const eqv = xavA64CspEqv(af, al);
-  const gcs = xavA64CspGcNames(eqv, af);
+  const gcs = xavA64CspGcNames(eqv, af, al_at(prep, 7n));
   const cdm0 = xavA64CspCanonDefs((dm.has(-2n) ? mapDel(dm, -2n) : dm), eqv);
   const cdm = (vecp(af) ? xavA64CspDupValDefs(af, v, ov, eqv, cdm0, 0n, n) : cdm0);
   const cx0 = [
@@ -3077,15 +3082,30 @@ function xavA64CspStateAt(v, cfg, ins, cx, ax, bstart, j) {
   }
 }
 
+/** Mark `call`/`call.u`/`call.rt` destination lanes `dsts[i]` whose lane `i < 8` is proven fixnum in `air-fix` / `rt-fix` as `tag0`. */
+// local
+/** @param {ReadonlyMap<unknown, unknown>} eqv @param {readonly unknown[]} dsts @param {bigint} i @param {bigint} cm @param {ReadonlyMap<unknown, unknown>} m @returns {ReadonlyMap<unknown, unknown>} */
+function xavA64CspCallTag0(eqv, dsts, i, cm, m) {
+  if (((!pairp(dsts)) || (i >= 8n) || (cm === 0n))) {
+    return m;
+  } else {
+    const d = head(dsts);
+    const hit = (
+      pairp(d) &&
+      (stringp(head(d)) && (al_equal(tail(d), "val") && al_bool((!((cm & xavBit(i)) === 0n)))))
+    );
+    return xavA64CspCallTag0(eqv, tail(dsts), al_wrap((i + 1n)), cm, (al_truthy(hit) ? mapPut(m, xavA64CspRoot(eqv, head(d), 16n), sym("tag0")) : m));
+  }
+}
+
 /**
  * GC-safe value names of xav-a64-csp-gc-safe-p: the `val` identity-class roots (xav-a64-csp-val-roots), every `b1`
  * value (0, or 1: a tag-1 word into page 0, outside every heap; mapped to `b1`) and the root of every class holding an
- * `l.fix.word` of a tag-0 word or a value declared a fixnum (xav-a64-csp-fix-names): no heap pointer, mapped to `b1`
- * too (xav-a64-csp-fxk-p).
+ * `l.fix.word` of a tag-0 word, a verified-GFP fixnum call result (`air-fix`), or a declared fixnum (xav-a64-csp-fix-names).
  */
 // local
-/** @param {ReadonlyMap<unknown, unknown>} eqv @returns {ReadonlyMap<unknown, unknown>} */
-function xavA64CspGcNames(eqv, af) {
+/** @param {ReadonlyMap<unknown, unknown>} eqv @param {ReadonlyMap<unknown, unknown>} airFix @returns {ReadonlyMap<unknown, unknown>} */
+function xavA64CspGcNames(eqv, af, airFix) {
   if (vecp(af)) {
     return xavA64CspTag0Prop(
       af,
@@ -3099,11 +3119,24 @@ function xavA64CspGcNames(eqv, af) {
           ((m, b) => {
             return xavListFold(
               ((m2, pi) => {
-                if ((pairp(nth(0n, pi)) &&
-                  pairp(head(nth(0n, pi))) &&
-                  ((al_equal(nth(1n, pi), "l.fix.word") && al_truthy(xavAirClausesHasAttrP(nth(3n, pi), "tag0"))) ||
+                const op = nth(1n, pi);
+                const dsts = nth(0n, pi);
+                if ((pairp(dsts) &&
+                  pairp(head(dsts)) &&
+                  ((al_equal(op, "l.fix.word") && al_truthy(xavAirClausesHasAttrP(nth(3n, pi), "tag0"))) ||
                     al_truthy(xavA64CspAirTag0P(pi))))) {
-                  return mapPut(m2, xavA64CspRoot(eqv, head(head(nth(0n, pi))), 16n), sym("tag0"));
+                  return mapPut(m2, xavA64CspRoot(eqv, head(head(dsts)), 16n), sym("tag0"));
+                } else if ((pairp(dsts) && al_truthy(member(op, ["call", "call.u"])))) {
+                  const cm = al_map_get_or(airFix, xavA64CspCallee(nth(2n, pi)), 0n);
+                  if ((cm > 0n)) {
+                    return xavA64CspCallTag0(eqv, dsts, 0n, cm, m2);
+                  } else {
+                    return m2;
+                  }
+                } else if ((pairp(dsts) &&
+                  al_equal(op, "call.rt") &&
+                  al_truthy(xavA64GcRtFixRetP(xavA64CspCallee(nth(2n, pi)))))) {
+                  return xavA64CspCallTag0(eqv, dsts, 0n, 1n, m2);
                 } else {
                   return m2;
                 }

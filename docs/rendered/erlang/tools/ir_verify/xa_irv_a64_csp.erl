@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 156 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 161 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xav_a64_csp_noreturn_p/1, xav_a64_csp_pro_p/4, xav_a64_csp_pro_end/5, xav_a64_csp_frame/1, xav_a64_csp_prep/3, xav_a64_csp_prep_form/4, xav_a64_csp_strict_tbls/1, xav_a64_csp_raw_lmod/1, xav_a64_csp_legacy_tbls/1, xav_a64_csp_legacy_p/1, xav_a64_csp_air_fn/1, xav_a64_csp_live_across/4, xav_a64_csp_air_sp/2, xav_a64_csp_eligible_p/4, xav_a64_gc_rt_fix_ret_p/1, xav_a64_gc_mv_call_fix/4, xav_a64_sa_str_len_ld_p/7, xav_a64_sa_str_pay_ld_p/6, xav_a64_sa_bc_str_read_p/5]).
+-export([xav_a64_csp_noreturn_p/1, xav_a64_csp_pro_p/4, xav_a64_csp_pro_end/5, xav_a64_csp_frame/1, xav_a64_csp_prep/3, xav_a64_csp_prep_form/4, xav_a64_csp_strict_tbls/1, xav_a64_csp_raw_lmod/1, xav_a64_csp_legacy_tbls/1, xav_a64_csp_legacy_p/1, xav_a64_csp_air_fn/1, xav_a64_csp_live_across/4, xav_a64_csp_air_sp/2, xav_a64_csp_eligible_p/4, xav_a64_gc_rt_fix_ret_p/1, xav_a64_gc_mv_call_fix/4, xav_a64_sa_str_len_ld_p/7, xav_a64_sa_str_pay_ld_p/6, xav_a64_sa_bc_str_read_p/5, xav_a64_gc_bm0_fix_p/2, xav_a64_gc_fxv_addr_p/3, xav_a64_gc_fxv_flag_om/3, xav_a64_gc_fxv_bcond/3, xav_a64_nzcv_cc_eval/2]).
 
 %% Symbol or string name of evidence head `x` ("" for anything else).
 % local
@@ -1392,7 +1392,8 @@ xav_a64_csp_prep(Lmod, MirFns, RtTbls) ->
         xav_a64_csp_nhr_fix(Cands),
         xav_a64_csp_legacy_p(RtTbls),
         xav_a64_csp_labels(MirFns, #{}),
-        Nogc
+        Nogc,
+        xav_a64_gc_air_gfp_fixret(Lmod)
     ]).
 
 %% Like xav-a64-csp-prep, recording whether `form` uses a historical `-v1` root under `--legacy-dump`.
@@ -2519,7 +2520,12 @@ xav_a64_csp_rename(St, Pairs, Gcs) ->
                     case ((not al_truthy(fixnump(al_car(Pr_2)))) andalso
                         (is_list(Fr_1) andalso Fr_1 =/= []) andalso
                         al_truthy(member(al_car(Fr_1), [e, k]))) of
-                        true -> al_vec([al_at(Acc, 0), al_put(al_at(Acc, 1), Fr_1, To), al_at(Acc, 2)]);
+                        true -> Tm = al_at(Acc, 1),
+                        T1 = case (maps:is_key(Fr_1, Tm) andalso (is_list(To) andalso To =/= []) andalso is_list(al_cdr(To))) of
+                            true -> xav_a64_csp_tok_add(maps:get(Fr_1, Tm, nil), al_cdr(To));
+                            false -> To
+                        end,
+                        al_vec([al_at(Acc, 0), al_put(Tm, Fr_1, T1), al_at(Acc, 2)]);
                         false -> case (Fn =:= nil orelse Fn =:= []) of
                             true -> al_vec([
                                 al_at(Acc, 0),
@@ -2543,7 +2549,7 @@ xav_a64_csp_rename(St, Pairs, Gcs) ->
                 Pairs
             ),
             Rn = fun(X_2) -> xav_a64_csp_ren_tok(X_2, al_at(Ent, 0), al_at(Ent, 1), al_at(Ent, 2), Gcs) end,
-            S1 = al_put(xav_a64_csp_st_map_regs(St, 0, Rn), 64, al_map_fold(fun(M_2, K_1, T1) -> al_put(M_2, K_1, Rn(T1)) end, #{}, al_at(St, 64))),
+            S1 = al_put(xav_a64_csp_st_map_regs(St, 0, Rn), 64, al_map_fold(fun(M_2, K_1, T1_1) -> al_put(M_2, K_1, Rn(T1_1)) end, #{}, al_at(St, 64))),
             al_map_fold(fun(S2, K_2, Nm) -> case (K_2 >= 0) of
         true -> al_put(S2, K_2, xav_a64_csp_tok_add(al_at(S2, K_2), Nm));
         false -> al_put(S2, 64, al_put(al_at(S2, 64), K_2, xav_a64_csp_tok_add(al_map_get_or(al_at(S2, 64), K_2, unk), Nm)))
@@ -3145,61 +3151,70 @@ xav_a64_csp_step_raw(St, Ins, J, Cx) ->
             false -> xav_a64_csp_step_mem(St, Ins, J, Cx)
         end;
         AlCase_5 when AlCase_5 =:= 'and-bm'; AlCase_5 =:= 'orr-bm'; AlCase_5 =:= 'eor-bm' -> C_1 = xav_a64_csp_gtok(St, xav_i2(Ins), nil),
-        case ((Op =:= 'and-bm') andalso
+        M8 = case al_truthy(fixnump(xav_i3(Ins))) of
+            true ->
+                case al_truthy(fixnump(xav_i4(Ins))) of
+                    true ->
+                        ((xav_i3(Ins) > 0) andalso
+                            (xav_i3(Ins) =< 61) andalso
+                            (xav_i4(Ins) >= 0) andalso
+                            (xav_i4(Ins) < xav_i3(Ins)));
+                    false -> nil
+                end;
+            false -> nil
+        end,
+        case (al_truthy(M8) andalso
             (not al_truthy(xav_a64_csp_frame_tok_p(C_1))) andalso
             (not al_truthy(xav_a64_csp_tc_tok_p(C_1))) andalso
             (not al_truthy(xav_a64_csp_ptr_src_p(C_1, al_at(Cx, 2), al_at(Cx, 6)))) andalso
-            al_truthy(fixnump(xav_i3(Ins))) andalso
-            al_truthy(fixnump(xav_i4(Ins))) andalso
-            (xav_i3(Ins) > 0) andalso
-            (xav_i3(Ins) =< 61) andalso
-            (xav_i4(Ins) < xav_i3(Ins))) of
+            ((Op =:= 'and-bm') orelse al_truthy(xav_a64_csp_tag0_p(C_1, al_at(Cx, 6))))) of
             true -> xav_a64_csp_gset(St, D, tag0);
-            false -> case ((Op =:= 'orr-bm') andalso
-                (xav_i2(Ins) =:= 31) andalso
-                al_truthy(fixnump(xav_i3(Ins))) andalso
+            false -> case ((is_list(C_1) andalso C_1 =/= []) andalso
+                (al_car(C_1) =:= k) andalso
+                (xav_i3(Ins) =:= 0) andalso
                 al_truthy(fixnump(xav_i4(Ins))) andalso
-                (xav_i3(Ins) > 0) andalso
-                (xav_i3(Ins) =< 61) andalso
                 (xav_i4(Ins) >= 0) andalso
-                (xav_i4(Ins) < xav_i3(Ins))) of
-                true -> xav_a64_csp_gset(St, D, tag0);
-                false -> case ((is_list(C_1) andalso C_1 =/= []) andalso
-                    (al_car(C_1) =:= k) andalso
-                    (xav_i3(Ins) =:= 0) andalso
-                    al_truthy(fixnump(xav_i4(Ins))) andalso
-                    (xav_i4(Ins) >= 0) andalso
-                    (xav_i4(Ins) < 60)) of
-                    true -> M = al_wrap((al_wrap((1 bsl (al_wrap((xav_i4(Ins) + 1)) band 63))) - 1)),
-                    xav_a64_csp_gset(
-                        St,
-                        D,
-                        al_cons(k, case Op of
-                            'and-bm' -> (al_cdr(C_1) band M);
-                            'orr-bm' -> ((al_cdr(C_1) band al_wrap((-1 - M))) bor M);
-                            _ -> (al_cdr(C_1) bxor M)
-                        end)
-                    );
-                    false -> xav_a64_csp_step_mem(St, Ins, J, Cx)
-                end
+                (xav_i4(Ins) < 60)) of
+                true -> M = al_wrap((al_wrap((1 bsl (al_wrap((xav_i4(Ins) + 1)) band 63))) - 1)),
+                xav_a64_csp_gset(
+                    St,
+                    D,
+                    al_cons(k, case Op of
+                        'and-bm' -> (al_cdr(C_1) band M);
+                        'orr-bm' -> ((al_cdr(C_1) band al_wrap((-1 - M))) bor M);
+                        _ -> (al_cdr(C_1) bxor M)
+                    end)
+                );
+                false -> xav_a64_csp_step_mem(St, Ins, J, Cx)
             end
         end;
-        AlCase_6 when AlCase_6 =:= 'orr-r'; AlCase_6 =:= 'eor-r'; AlCase_6 =:= 'and-r'; AlCase_6 =:= madd; AlCase_6 =:= msub; AlCase_6 =:= 'neg-r'; AlCase_6 =:= lslv -> S1 = xav_a64_csp_step_tag0(St, Ins, D, al_at(Cx, 2), al_at(Cx, 6)),
+        AlCase_6 when AlCase_6 =:= 'and-bm0'; AlCase_6 =:= 'orr-bm0'; AlCase_6 =:= 'eor-bm0' -> C_2 = xav_a64_csp_gtok(St, xav_i2(Ins), nil),
+        case (al_truthy(fixnump(xav_i3(Ins))) andalso
+            al_truthy(fixnump(xav_i4(Ins))) andalso
+            al_truthy(xav_a64_gc_bm0_fix_p(xav_i3(Ins), xav_i4(Ins))) andalso
+            (not al_truthy(xav_a64_csp_frame_tok_p(C_2))) andalso
+            (not al_truthy(xav_a64_csp_tc_tok_p(C_2))) andalso
+            (not al_truthy(xav_a64_csp_ptr_src_p(C_2, al_at(Cx, 2), al_at(Cx, 6)))) andalso
+            ((Op =:= 'and-bm0') orelse al_truthy(xav_a64_csp_tag0_p(C_2, al_at(Cx, 6))))) of
+            true -> xav_a64_csp_gset(St, D, tag0);
+            false -> xav_a64_csp_step_mem(St, Ins, J, Cx)
+        end;
+        AlCase_7 when AlCase_7 =:= 'orr-r'; AlCase_7 =:= 'eor-r'; AlCase_7 =:= 'and-r'; AlCase_7 =:= madd; AlCase_7 =:= msub; AlCase_7 =:= 'neg-r'; AlCase_7 =:= lslv -> S1 = xav_a64_csp_step_tag0(St, Ins, D, al_at(Cx, 2), al_at(Cx, 6)),
         case (S1 =:= nil orelse S1 =:= []) of
             true -> xav_a64_csp_step_mem(St, Ins, J, Cx);
             false -> S1
         end;
-        movk -> C_2 = xav_a64_csp_gtok(St, D, nil),
+        movk -> C_3 = xav_a64_csp_gtok(St, D, nil),
         xav_a64_csp_gset(
             St,
             D,
-            case ((is_list(C_2) andalso C_2 =/= []) andalso (al_car(C_2) =:= k)) of
-                true -> al_cons(k, (al_wrap((al_cdr(C_2) - (al_cdr(C_2) band al_wrap((65535 bsl (al_wrap((16 * xav_i3(Ins))) band 63)))))) bor al_wrap((xav_i2(Ins) bsl (al_wrap((16 * xav_i3(Ins))) band 63)))));
-                false -> case al_truthy(xav_a64_csp_frame_tok_p(C_2)) of
+            case ((is_list(C_3) andalso C_3 =/= []) andalso (al_car(C_3) =:= k)) of
+                true -> al_cons(k, (al_wrap((al_cdr(C_3) - (al_cdr(C_3) band al_wrap((65535 bsl (al_wrap((16 * xav_i3(Ins))) band 63)))))) bor al_wrap((xav_i2(Ins) bsl (al_wrap((16 * xav_i3(Ins))) band 63)))));
+                false -> case al_truthy(xav_a64_csp_frame_tok_p(C_3)) of
                     true -> fpu;
-                    false -> case al_truthy(xav_a64_csp_tc_tok_p(C_2)) of
+                    false -> case al_truthy(xav_a64_csp_tc_tok_p(C_3)) of
                         true -> tcu;
-                        false -> case al_truthy(xav_a64_csp_ptr_src_p(C_2, al_at(Cx, 2), al_at(Cx, 6))) of
+                        false -> case al_truthy(xav_a64_csp_ptr_src_p(C_3, al_at(Cx, 2), al_at(Cx, 6))) of
                             true -> al_cons(dp, al_cdr(Fr));
                             false -> Fr
                         end
@@ -3211,14 +3226,14 @@ xav_a64_csp_step_raw(St, Ins, J, Cx) ->
         'fmov-xd' -> xav_a64_csp_gset(St, D, al_at(St, al_wrap((32 + xav_i2(Ins)))));
         'fmov-dx' -> al_put(St, al_wrap((32 + D)), xav_a64_csp_gtok(St, xav_i2(Ins), nil));
         'v-dup-gpr' -> al_put(St, al_wrap((32 + xav_i2(Ins))), begin
-    C_3 = xav_a64_csp_gtok(St, xav_i3(Ins), nil),
-    case ((is_list(C_3) andalso C_3 =/= []) andalso (al_car(C_3) =:= k)) of
-        true -> C_3;
-        false -> case al_truthy(xav_a64_csp_frame_tok_p(C_3)) of
+    C_4 = xav_a64_csp_gtok(St, xav_i3(Ins), nil),
+    case ((is_list(C_4) andalso C_4 =/= []) andalso (al_car(C_4) =:= k)) of
+        true -> C_4;
+        false -> case al_truthy(xav_a64_csp_frame_tok_p(C_4)) of
             true -> fpu;
-            false -> case al_truthy(xav_a64_csp_tc_tok_p(C_3)) of
+            false -> case al_truthy(xav_a64_csp_tc_tok_p(C_4)) of
                 true -> tcu;
-                false -> case al_truthy(xav_a64_csp_ptr_src_p(C_3, al_at(Cx, 2), al_at(Cx, 6))) of
+                false -> case al_truthy(xav_a64_csp_ptr_src_p(C_4, al_at(Cx, 2), al_at(Cx, 6))) of
                     true -> al_cons(dp, al_cdr(Fr));
                     false -> Fr
                 end
@@ -3226,7 +3241,7 @@ xav_a64_csp_step_raw(St, Ins, J, Cx) ->
         end
     end
 end);
-        AlCase_7 when AlCase_7 =:= bl; AlCase_7 =:= blr -> Ci = al_map_get_or(al_at(Cx, 1), J, [8, 8, true]),
+        AlCase_8 when AlCase_8 =:= bl; AlCase_8 =:= blr -> Ci = al_map_get_or(al_at(Cx, 1), J, [8, 8, true]),
         S3 = xav_a64_csp_step_call(
             St,
             J,
@@ -3248,7 +3263,7 @@ end);
         end;
         'stp-pre' -> xav_a64_csp_step_stp_pre(St, Ins);
         'ldp-post' -> xav_a64_csp_step_ldp_post(St, Ins, J, Cx);
-        AlCase_8 when AlCase_8 =:= 'add-ext'; AlCase_8 =:= 'sub-ext' -> case (D =:= 31) of
+        AlCase_9 when AlCase_9 =:= 'add-ext'; AlCase_9 =:= 'sub-ext' -> case (D =:= 31) of
             true ->
                 al_put(St, 31, xav_a64_csp_tadd_r(
     xav_a64_csp_gtok(St, xav_i2(Ins), true),
@@ -4336,6 +4351,186 @@ xav_a64_sa_bc_str_read_p(Imap, Idx, Base, Didx, W) ->
                             xav_a64_bcs_find_chk(Imap, al_wrap((Idx - 1)), Lim, Didx, Rfix, Req, Lm, nil, -1, true)
                     end
             end
+    end.
+
+%% True when an `N=0` AArch64 logical bitmask immediate `(immr, imms)` clears all low 3 bits `(w & 7) == 0`.
+% -spec xav_a64_gc_bm0_fix_p(integer(), integer()) -> boolean().
+xav_a64_gc_bm0_fix_p(Immr, Imms) ->
+    case ((Immr < 0) orelse (Immr > 63) orelse (Imms < 0) orelse (Imms > 59)) of
+        true -> nil;
+        false ->
+            Es = case (Imms < 32) of
+                true -> 32;
+                false -> case (Imms < 48) of
+                    true -> 16;
+                    false -> case (Imms < 56) of
+                        true -> 8;
+                        false -> 4
+                    end
+                end
+            end,
+            M = al_wrap((Es - 1)),
+            R = (Immr band M),
+            S = (Imms band M),
+            ((R >= 1) andalso (R =< al_wrap((Es - 3))) andalso (S < R))
+    end.
+
+%% True when `(add-r rd r1 r2)` computes `v + 8*k` for verified all-fixnum quote vector `v` and bounds-checked byte offset `8*k`.
+% -spec xav_a64_gc_fxv_addr_p(xai_int_int_map(), integer(), integer()) -> boolean().
+xav_a64_gc_fxv_addr_p(Om, R1, R2) ->
+    ((R1 >= 0) andalso
+        (R1 < 31) andalso
+        (R2 >= 0) andalso
+        (R2 < 31) andalso
+        (((al_map_get_or(Om, al_wrap((600 + R1)), 0) =:= 1) andalso
+                (al_map_get_or(Om, al_wrap((600 + R2)), 0) =:= al_wrap((50 + R1)))) orelse
+            ((al_map_get_or(Om, al_wrap((600 + R2)), 0) =:= 1) andalso
+                (al_map_get_or(Om, al_wrap((600 + R1)), 0) =:= al_wrap((50 + R2)))))).
+
+%% Update pending verified-fixvec bounds check `om[640]` on a flag-setting instruction (`cmp-r-lsl ridx rlen 3` sets `ridx*32+rv`; others clear).
+% -spec xav_a64_gc_fxv_flag_om(list(), xai_int_int_map(), integer()) -> xai_int_int_map().
+xav_a64_gc_fxv_flag_om(Ins, Om, Pfix) ->
+    Om0 = case maps:is_key(640, Om) of
+        true -> maps:remove(640, Om);
+        false -> Om
+    end,
+    Op = al_car(Ins),
+    case ((Op =:= 'cmp-r-lsl') andalso
+        (xav_i3(Ins) =:= 3) andalso
+        al_truthy(fixnump(xav_i1(Ins))) andalso
+        al_truthy(fixnump(xav_i2(Ins)))) of
+        true ->
+            Ri = xav_i1(Ins),
+            Rl = xav_i2(Ins),
+            Lv = case ((Rl >= 0) andalso (Rl < 31)) of
+                true -> al_map_get_or(Om0, al_wrap((600 + Rl)), 0);
+                false -> 0
+            end,
+            case ((Lv >= 10) andalso
+                (Lv =< 40) andalso
+                (Ri >= 0) andalso
+                (Ri < 31) andalso
+                (not (Ri =:= al_wrap((Lv - 10)))) andalso
+                (not ((Pfix band xav_bit(Ri)) =:= 0))) of
+                true -> al_put(Om0, 640, (al_wrap((Ri bsl 5)) bor al_wrap((Lv - 10))));
+                false -> Om0
+            end;
+        false -> Om0
+    end.
+
+%% Refine `st` on `bcond cc` (`taken-p`: branch taken vs fallthrough) using pending `om[640]` (`ridx < len(rv)*8` unsigned).
+% -spec xav_a64_gc_fxv_bcond(list(), string(), boolean()) -> list().
+xav_a64_gc_fxv_bcond(St, Cc, TakenP) ->
+    Om = al_at(St, 15),
+    case (not maps:is_key(640, Om)) of
+        true -> St;
+        false ->
+            P = maps:get(640, Om, nil),
+            Ri = (P bsr 5),
+            Rv = (P band 31),
+            Om0 = maps:remove(640, Om),
+            Ok = case al_truthy(TakenP) of
+                true -> ((Cc =:= "cc") orelse (Cc =:= "lo") orelse (Cc =:= "b"));
+                false -> ((Cc =:= "cs") orelse (Cc =:= "hs") orelse (Cc =:= "ae"))
+            end,
+            al_put(St, 15, case (al_truthy(Ok) andalso (al_map_get_or(Om0, al_wrap((600 + Rv)), 0) =:= 1)) of
+    true -> al_put(Om0, al_wrap((600 + Ri)), al_wrap((50 + Rv)));
+    false -> Om0
+end)
+    end.
+
+%% Evaluate AArch64 condition code `cc` against 4-bit NZCV flags (`N=8, Z=4, C=2, V=1`): 1=true, 0=false, -1=unknown.
+% -spec xav_a64_nzcv_cc_eval(string(), integer()) -> integer().
+xav_a64_nzcv_cc_eval(Cc, Nzcv) ->
+    N = (not ((Nzcv band 8) =:= 0)),
+    Z = (not ((Nzcv band 4) =:= 0)),
+    C = (not ((Nzcv band 2) =:= 0)),
+    V = (not ((Nzcv band 1) =:= 0)),
+    Nv = (N =:= V),
+    case ((Cc =:= "eq") orelse (Cc =:= "e")) of
+        true -> case al_truthy(Z) of
+            true -> 1;
+            false -> 0
+        end;
+        false -> case (Cc =:= "ne") of
+            true -> case al_truthy(Z) of
+                true -> 0;
+                false -> 1
+            end;
+            false -> case ((Cc =:= "cs") orelse (Cc =:= "hs") orelse (Cc =:= "ae")) of
+                true -> case al_truthy(C) of
+                    true -> 1;
+                    false -> 0
+                end;
+                false -> case ((Cc =:= "cc") orelse (Cc =:= "lo") orelse (Cc =:= "b")) of
+                    true -> case al_truthy(C) of
+                        true -> 0;
+                        false -> 1
+                    end;
+                    false -> case (Cc =:= "mi") of
+                        true -> case al_truthy(N) of
+                            true -> 1;
+                            false -> 0
+                        end;
+                        false -> case (Cc =:= "pl") of
+                            true -> case al_truthy(N) of
+                                true -> 0;
+                                false -> 1
+                            end;
+                            false -> case (Cc =:= "vs") of
+                                true -> case al_truthy(V) of
+                                    true -> 1;
+                                    false -> 0
+                                end;
+                                false -> case (Cc =:= "vc") of
+                                    true -> case al_truthy(V) of
+                                        true -> 0;
+                                        false -> 1
+                                    end;
+                                    false -> case ((Cc =:= "hi") orelse (Cc =:= "a")) of
+                                        true -> case (al_truthy(C) andalso (not al_truthy(Z))) of
+                                            true -> 1;
+                                            false -> 0
+                                        end;
+                                        false -> case ((Cc =:= "ls") orelse (Cc =:= "be")) of
+                                            true -> case ((not al_truthy(C)) orelse al_truthy(Z)) of
+                                                true -> 1;
+                                                false -> 0
+                                            end;
+                                            false -> case (Cc =:= "ge") of
+                                                true -> case al_truthy(Nv) of
+                                                    true -> 1;
+                                                    false -> 0
+                                                end;
+                                                false -> case ((Cc =:= "lt") orelse (Cc =:= "l")) of
+                                                    true -> case al_truthy(Nv) of
+                                                        true -> 0;
+                                                        false -> 1
+                                                    end;
+                                                    false -> case ((Cc =:= "gt") orelse (Cc =:= "g")) of
+                                                        true -> case ((not al_truthy(Z)) andalso al_truthy(Nv)) of
+                                                            true -> 1;
+                                                            false -> 0
+                                                        end;
+                                                        false -> case (Cc =:= "le") of
+                                                            true -> case (al_truthy(Z) orelse (not al_truthy(Nv))) of
+                                                                true -> 1;
+                                                                false -> 0
+                                                            end;
+                                                            false -> -1
+                                                        end
+                                                    end
+                                                end
+                                            end
+                                        end
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+        end
     end.
 
 %% Alien semantics helpers

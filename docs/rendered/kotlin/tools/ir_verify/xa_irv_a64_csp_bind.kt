@@ -1871,11 +1871,19 @@ private fun xavA64CspRefineConst(st: List<Any?>, r: Long, k: Long, ax: List<Any?
     }
 }
 
-// Refine a register (and both inputs of a preceding `orr-r`) on a proven zero-tag (`(r & 7) == 0`) edge.
+// Refine a register (and both inputs of a preceding `orr-r`, skipping pure stores) on a proven zero-tag (`(r & 7) == 0`) edge.
 private fun xavA64CspRefineTag0Pair(st: List<Any?>, v: List<Any?>, ps: Long, idx: Long, r: Long, gcs: Map<Any?, Any?>): List<Any?> {
     val s1 = xavA64CspRefineTag0(st, r, gcs)
-    if (idx > ps) {
-        val p2 = v[(idx - 1L).toInt()]
+    val j0 = run {
+        if (idx > (ps + 1L) &&
+            (member((v[(idx - 1L).toInt()]).first, listOf("stur-x", "str-x", "stp-off"))) != null) {
+            idx - 2L
+        } else {
+            idx - 1L
+        }
+    }
+    if (j0 >= ps) {
+        val p2 = v[j0.toInt()]
         if (p2.first == "orr-r" &&
             xavI1(p2) == r &&
             fixnump(xavI2(p2)) != null &&

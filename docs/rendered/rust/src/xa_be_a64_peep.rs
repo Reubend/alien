@@ -3292,7 +3292,7 @@ pub fn xa_be_a64_ev_mono(os: Val, pos: Val, cur: Val, hc: Val, closed: Val, acc:
         xa_be_a64_ev_mono(tail(os), pos, cur, hc, closed, cons(head(os), acc))
     } else {
         let o = head(os);
-        let ok = (if (!vecp(o)) { (!vecp(cur)) } else { (if al_truthy(&(al_at(o, 2))) { ((al_at(o, 0) < 0) || ((o == cur) || (!(closed.contains_key(xa_be_a64_ev_key(o, pos)))))) } else { (if (!vecp(hc)) { (!(closed.contains_key(al_at(o, 0)))) } else { (if (al_at(o, 0) == al_at(hc, 0)) { (al_at(o, 1) >= al_at(hc, 1)) } else { (!(closed.contains_key(al_at(o, 0)))) }) }) }) });
+        let ok = (if (!vecp(o)) { (!vecp(cur)) } else { (if al_truthy(&(al_at(o, 2))) { ((al_at(o, 0) < 0) || ((o == cur) || (!(closed.contains_key(xa_be_a64_ev_key(o, pos)))))) } else { (if (vecp(cur) && al_truthy(&(al_at(cur, 2)))) { None } else { (if (!vecp(hc)) { (!(closed.contains_key(al_at(o, 0)))) } else { (if (al_at(o, 0) == al_at(hc, 0)) { (al_at(o, 1) >= al_at(hc, 1)) } else { (!(closed.contains_key(al_at(o, 0)))) }) }) }) }) });
         let o1 = (if al_truthy(&(ok)) { o } else { cur });
         let c1 = if (al_truthy(&(ok)) && vecp(cur) && al_truthy(&(al_at(cur, 2))) && (!(o == cur))) {
             map_put(closed, xa_be_a64_ev_key(cur, pos), true)
@@ -3337,10 +3337,7 @@ pub fn xa_be_a64_ev_mark_dups(ir: Val, os: Val) -> Val {
 /// that no label precedes: the prefix falls into it), or -1 (a push at the entry, or only trap-stub pushes).
 pub fn xa_be_a64_ev_sw_push(iv: Val) -> Val {
     let p = xa_be_a64_ev_push_at(iv, 0, iv.len());
-    if (al_truthy(&(None)) &&
-        (p > 4) &&
-        (!(al_eq(head(al_at(iv, al_wrap((p - 1)))), sym("lbl")))) &&
-        (!(al_truthy(&(xa_be_a64_ev_stub_after_p(iv, al_wrap((p + 1)), iv.len())))))) {
+    if al_truthy(&(xa_be_a64_ev_sw_join_p(iv, p, iv.len()))) {
         p
     } else {
         -1
@@ -3705,7 +3702,7 @@ pub fn xa_be_a64_ev_dup_check(iv: Val, ov: Val, j: Val, n: Val, acc: Val) -> Val
         } else {
             None
         };
-        let pv = (if acc.is_none() { sym("pro") } else { head(acc) });
+        let pv = (if acc.is_none() { sym("pro") } else { (if al_truthy(&(xa_be_a64_ev_dup_p(head(acc)))) { vec![-1, -1, None, 0] } else { head(acc) }) });
         xa_be_a64_ev_dup_check(iv, ov, e, n, if al_truthy(&(ok)) {
             xa_be_a64_ev_push_range(ov, j, e, acc)
         } else {
@@ -3751,7 +3748,7 @@ pub fn xa_be_a64_ev_final_owners(v: Val, ir: Val, os: Val, pos: Val) -> Val {
     } else {
         xa_air_list_to_vec(
             xa_append_fast(
-                xa_be_a64_ev_mono(xa_be_a64_ev_prefix_dups(v, f1, xa_air_list_to_vec(os1), 0, pp, xa_be_a64_ev_hot_keys(v, f1, re, n, HashMap::new()), HashMap::new(), None), pos, sym("pro"), None, HashMap::new(), None),
+                xa_be_a64_ev_mono(xa_be_a64_ev_prefix_dups(v, f1, xa_air_list_to_vec(os1), 0, pp, xa_be_a64_ev_hot_keys(v, f1, re, n, HashMap::new()), xa_be_a64_ev_hot_blks(body, 0, body.len(), HashMap::new()), HashMap::new(), None), pos, sym("pro"), None, HashMap::new(), None),
                 xa_append_fast(
                     xa_be_a64_ev_reps(al_wrap((re - pp)), vec![-1, -1, None, 0], None),
                     reverse(xa_be_a64_ev_push_range(body, 0, body.len(), None))
@@ -4125,7 +4122,7 @@ pub fn xa_be_a64_ev_hot_keys(iv: Val, ov: Val, j: Val, n: Val, m: Val) -> Val {
 /// of a position the body also holds (`ks`) is a duplicate of it when it is that position's twin (or a branch or label
 /// continuing such a copy), else code of no AIR owner (`(vec -1 -1 nil 0)`, glue a pass made); a position only the prefix
 /// runs keeps its owner unless it comes back after other code (`kd`: the ones met), then glue of the code before it.
-pub fn xa_be_a64_ev_prefix_dups(iv: Val, ov: Val, tv: Val, j: Val, e: Val, ks: Val, kd: Val, acc: Val) -> Val {
+pub fn xa_be_a64_ev_prefix_dups(iv: Val, ov: Val, tv: Val, j: Val, e: Val, ks: Val, bks: Val, kd: Val, acc: Val) -> Val {
     if (j >= e) {
         reverse(acc)
     } else {
@@ -4140,8 +4137,13 @@ pub fn xa_be_a64_ev_prefix_dups(iv: Val, ov: Val, tv: Val, j: Val, e: Val, ks: V
                 || member(head(al_at(iv, j)), vec![sym("mov-rr"), sym("fmov-dd")])
             )
         };
-        let o1 = (if (pairp(k) && ks.contains_key(k)) { (if (al_at(tv, j) == o) { vec![al_at(o, 0), al_at(o, 1), None, 1] } else { (if (al_truthy(&(glue_p)) && al_truthy(&(xa_be_a64_ev_dup_p(pv))) && (al_at(pv, 3) > 0)) { pv } else { vec![-1, -1, None, 0] }) }) } else { (if (vecp(pv) && ((!vecp(o)) || (pairp(k) && kd.contains_key(k) && (!(o == pv))))) { pv } else { o }) });
-        xa_be_a64_ev_prefix_dups(iv, ov, tv, al_wrap((j + 1)), e, ks, (if (pairp(k) && (o1 == o)) { map_put(kd, k, true) } else { kd }), cons(o1, acc))
+        let pv_ok = if al_truthy(&(glue_p)) {
+            (vecp(pv) && (!(al_truthy(&(xa_be_a64_ev_dup_p(pv))) && (al_at(pv, 3) == 0))))
+        } else {
+            None
+        };
+        let o1 = (if (pairp(k) && ks.contains_key(k)) { (if (al_at(tv, j) == o) { vec![al_at(o, 0), al_at(o, 1), None, 1] } else { (if al_truthy(&(pv_ok)) { pv } else { vec![-1, -1, None, 0] }) }) } else { (if (pairp(k) && bks.contains_key(head(k))) { (if al_truthy(&(pv_ok)) { pv } else { vec![-1, -1, None, 0] }) } else { (if (vecp(pv) && ((!vecp(o)) || (pairp(k) && kd.contains_key(k) && (!(o == pv))))) { pv } else { o }) }) });
+        xa_be_a64_ev_prefix_dups(iv, ov, tv, al_wrap((j + 1)), e, ks, bks, (if (pairp(k) && (o1 == o)) { map_put(kd, k, true) } else { kd }), cons(o1, acc))
     }
 }
 
@@ -4710,7 +4712,7 @@ pub fn xa_be_a64_ev_spill_def(v: Val, s: Val, e: Val) -> Val {
     if (j >= 0) {
         j
     } else {
-        xa_be_a64_ev_last_nonaddr(v, s, e)
+        xa_be_a64_ev_last_dup_loop(v, s, e, -1)
     }
 }
 
@@ -5127,7 +5129,7 @@ pub fn xa_be_a64_ev_dup_anchors(v: Val, own: Val, afn: Val, j: Val, n: Val, m: V
             } else {
                 xa_air_inst_dsts(ins)
             };
-            let ja = (if pairp(ds) { xa_be_a64_ev_last_nonaddr(v, j, e) } else { -1 });
+            let ja = (if pairp(ds) { xa_be_a64_ev_last_dup_loop(v, j, e, -1) } else { -1 });
             let r = (if (ja >= 0) { xa_be_a64_ev_anchor_reg(al_at(v, ja), "") } else { "" });
             let k = cons(al_at(o, 0), al_at(o, 1));
             xa_be_a64_ev_dup_anchors(v, own, afn, e, n, if ((ja < 0) || (r == "") || al_truthy(&(member(r, vec!["x16", "x17"])))) {

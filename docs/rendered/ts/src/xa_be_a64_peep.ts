@@ -3738,7 +3738,7 @@ export function xaBeA64EvMono(os: unknown, pos: unknown, cur: unknown, hc: unkno
     const ok = ((!vecp(o)) ? al_bool((!vecp(cur))) : (al_truthy(al_at(o, 2n)) ? (
       al_bool((al_at(o, 0n) < 0n)) ||
       (al_equal(o, cur) || al_bool((!(closed.has(xaBeA64EvKey(o, pos))))))
-    ) : ((!vecp(hc)) ? al_bool((!(closed.has(al_at(o, 0n))))) : ((al_at(o, 0n) === al_at(hc, 0n)) ? al_bool((al_at(o, 1n) >= al_at(hc, 1n))) : al_bool((!(closed.has(al_at(o, 0n)))))))));
+    ) : ((vecp(cur) && al_truthy(al_at(cur, 2n))) ? null : ((!vecp(hc)) ? al_bool((!(closed.has(al_at(o, 0n))))) : ((al_at(o, 0n) === al_at(hc, 0n)) ? al_bool((al_at(o, 1n) >= al_at(hc, 1n))) : al_bool((!(closed.has(al_at(o, 0n))))))))));
     const o1 = (al_truthy(ok) ? o : cur);
     const c1 = (
       (al_truthy(ok) && vecp(cur) && al_truthy(al_at(cur, 2n)) && (!(al_equal(o, cur))))
@@ -3787,10 +3787,7 @@ export function xaBeA64EvMarkDups(ir: unknown, os: unknown): unknown {
  */
 export function xaBeA64EvSwPush(iv: unknown): unknown {
   const p = xaBeA64EvPushAt(iv, 0n, al_len(iv));
-  if ((al_truthy(null) &&
-    (p > 4n) &&
-    (!(al_eq(head(al_at(iv, al_wrap((p - 1n)))), sym("lbl")))) &&
-    (!(al_truthy(xaBeA64EvStubAfterP(iv, al_wrap((p + 1n)), al_len(iv))))))) {
+  if (al_truthy(xaBeA64EvSwJoinP(iv, p, al_len(iv)))) {
     return p;
   } else {
     return -1n;
@@ -4160,7 +4157,7 @@ export function xaBeA64EvDupCheck(iv: unknown, ov: unknown, j: unknown, n: unkno
         ? xaBeA64EvCopyLikeP(iv, j, e, cons(mf, xaBeA64EvSameRun(ov, mf, n, al_at(ov, mf))))
         : null
     );
-    const pv = ((acc === null) ? sym("pro") : head(acc));
+    const pv = ((acc === null) ? sym("pro") : (al_truthy(xaBeA64EvDupP(head(acc))) ? [-1n, -1n, null, 0n] : head(acc)));
     return xaBeA64EvDupCheck(iv, ov, e, n, (al_truthy(ok) ? xaBeA64EvPushRange(ov, j, e, acc) : xaBeA64EvReps(al_wrap((e - j)), pv, acc)));
   }
 }
@@ -4204,7 +4201,7 @@ export function xaBeA64EvFinalOwners(v: unknown, ir: unknown, os: unknown, pos: 
       ? body
       : xaAirListToVec(
         xaAppendFast(
-          xaBeA64EvMono(xaBeA64EvPrefixDups(v, f1, xaAirListToVec(os1), 0n, pp, xaBeA64EvHotKeys(v, f1, re, n, new Map()), new Map(), null), pos, sym("pro"), null, new Map(), null),
+          xaBeA64EvMono(xaBeA64EvPrefixDups(v, f1, xaAirListToVec(os1), 0n, pp, xaBeA64EvHotKeys(v, f1, re, n, new Map()), xaBeA64EvHotBlks(body, 0n, al_len(body), new Map()), new Map(), null), pos, sym("pro"), null, new Map(), null),
           xaAppendFast(
             xaBeA64EvReps(al_wrap((re - pp)), [-1n, -1n, null, 0n], null),
             reverse(xaBeA64EvPushRange(body, 0n, al_len(body), null))
@@ -4577,7 +4574,7 @@ export function xaBeA64EvHotKeys(iv: unknown, ov: unknown, j: unknown, n: unknow
  * continuing such a copy), else code of no AIR owner (`(vec -1 -1 nil 0)`, glue a pass made); a position only the prefix
  * runs keeps its owner unless it comes back after other code (`kd`: the ones met), then glue of the code before it.
  */
-export function xaBeA64EvPrefixDups(iv: unknown, ov: unknown, tv: unknown, j: unknown, e: unknown, ks: unknown, kd: unknown, acc: unknown): unknown {
+export function xaBeA64EvPrefixDups(iv: unknown, ov: unknown, tv: unknown, j: unknown, e: unknown, ks: unknown, bks: unknown, kd: unknown, acc: unknown): unknown {
   if ((j >= e)) {
     return reverse(acc);
   } else {
@@ -4592,8 +4589,13 @@ export function xaBeA64EvPrefixDups(iv: unknown, ov: unknown, tv: unknown, j: un
           () => member(head(al_at(iv, j)), [sym("mov-rr"), sym("fmov-dd")])
         )
     );
-    const o1 = ((pairp(k) && ks.has(k)) ? (al_equal(al_at(tv, j), o) ? [al_at(o, 0n), al_at(o, 1n), null, 1n] : ((al_truthy(glueP) && al_truthy(xaBeA64EvDupP(pv)) && (al_at(pv, 3n) > 0n)) ? pv : [-1n, -1n, null, 0n])) : ((vecp(pv) && ((!vecp(o)) || (pairp(k) && kd.has(k) && (!(al_equal(o, pv)))))) ? pv : o));
-    return xaBeA64EvPrefixDups(iv, ov, tv, al_wrap((j + 1n)), e, ks, ((pairp(k) && al_equal(o1, o)) ? mapPut(kd, k, true) : kd), cons(o1, acc));
+    const pvOk = (
+      al_truthy(glueP)
+        ? (vecp(pv) && al_bool((!(al_truthy(xaBeA64EvDupP(pv)) && (al_at(pv, 3n) === 0n)))))
+        : null
+    );
+    const o1 = ((pairp(k) && ks.has(k)) ? (al_equal(al_at(tv, j), o) ? [al_at(o, 0n), al_at(o, 1n), null, 1n] : (al_truthy(pvOk) ? pv : [-1n, -1n, null, 0n])) : ((pairp(k) && bks.has(head(k))) ? (al_truthy(pvOk) ? pv : [-1n, -1n, null, 0n]) : ((vecp(pv) && ((!vecp(o)) || (pairp(k) && kd.has(k) && (!(al_equal(o, pv)))))) ? pv : o)));
+    return xaBeA64EvPrefixDups(iv, ov, tv, al_wrap((j + 1n)), e, ks, bks, ((pairp(k) && al_equal(o1, o)) ? mapPut(kd, k, true) : kd), cons(o1, acc));
   }
 }
 
@@ -5186,7 +5188,7 @@ export function xaBeA64EvSpillDef(v: unknown, s: unknown, e: unknown): unknown {
   if ((j >= 0n)) {
     return j;
   } else {
-    return xaBeA64EvLastNonaddr(v, s, e);
+    return xaBeA64EvLastDupLoop(v, s, e, -1n);
   }
 }
 
@@ -5613,7 +5615,7 @@ export function xaBeA64EvDupAnchors(v: unknown, own: unknown, afn: unknown, j: u
           ? null
           : xaAirInstDsts(ins)
       );
-      const ja = (pairp(ds) ? xaBeA64EvLastNonaddr(v, j, e) : -1n);
+      const ja = (pairp(ds) ? xaBeA64EvLastDupLoop(v, j, e, -1n) : -1n);
       const r = ((ja >= 0n) ? xaBeA64EvAnchorReg(al_at(v, ja), "") : "");
       const k = cons(al_at(o, 0n), al_at(o, 1n));
       return xaBeA64EvDupAnchors(v, own, afn, e, n, (

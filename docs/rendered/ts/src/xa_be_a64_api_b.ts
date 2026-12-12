@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 151 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 156 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -4878,6 +4878,82 @@ export function xaBeA64ParMergeRes(resVec: unknown, idx: unknown, nchunks: unkno
       const cdata = xaCmodXcmdata(cm);
       return xaBeA64ParMergeRes(resVec, al_wrap((idx + 1n)), nchunks, xaDwsMergeDbgCm(cmod, cm), newId, xaRevPrepend(cirs, irsRev), xaBeA64ParMergeIntern(csymord, syms), xaAppendFast(csymord, symord), xaBeA64ParMergeIntern(cstrord, strs), xaAppendFast(cstrord, strord), xaBeA64ParMergeIntern(cbigord, bigs), xaAppendFast(cbigord, bigord), xaAppendFast(cquos, quos), xaAppendFast(cdata, data));
     }
+  }
+}
+
+/** True when `iv[j, lim)` reaches `(lbl tgt)` after at least one non-label instruction (`seen`). */
+export function xaBeA64EvHasBodyLblP(iv: unknown, j: unknown, lim: unknown, tgt: unknown, seen: unknown): unknown {
+  if ((j >= lim)) {
+    return null;
+  } else if (al_eq(head(al_at(iv, j)), sym("lbl"))) {
+    if (al_equal(nth(1n, al_at(iv, j)), tgt)) {
+      return seen;
+    } else {
+      return xaBeA64EvHasBodyLblP(iv, al_wrap((j + 1n)), lim, tgt, seen);
+    }
+  } else {
+    return xaBeA64EvHasBodyLblP(iv, al_wrap((j + 1n)), lim, tgt, true);
+  }
+}
+
+/** Scan straight-line shrink-wrap prologue/restore instructions from `j` to `lim` for `(b blbl) (lbl lh) ... (lbl blbl)`. */
+export function xaBeA64EvSwJoinScan(iv: unknown, j: unknown, lim: unknown, n: unknown): unknown {
+  if ((j >= lim)) {
+    return null;
+  } else {
+    const ins = al_at(iv, j);
+    const op = head(ins);
+    if (al_eq(op, sym("b"))) {
+      return (
+        (al_wrap((j + 1n)) < n)
+          ? (
+            al_eq(head(al_at(iv, al_wrap((j + 1n)))), sym("lbl"))
+              ? xaBeA64EvHasBodyLblP(iv, al_wrap((j + 2n)), ((al_wrap((j + 256n)) < n) ? al_wrap((j + 256n)) : n), nth(1n, ins), null)
+              : null
+          )
+          : null
+      );
+    } else if ((al_truthy(member(op, [sym("bl"), sym("blr"), sym("brk"), sym("ret"), sym("lbl")])) ||
+      al_truthy(xaBeA64EvBrP(ins)))) {
+      return null;
+    } else {
+      return xaBeA64EvSwJoinScan(iv, al_wrap((j + 1n)), lim, n);
+    }
+  }
+}
+
+/** True when frame push at `p` opens a `join-lbl` shrink-wrap prologue (`pfx-rw + pro + restores + (b blbl) + join-orig + (lbl blbl)`). */
+export function xaBeA64EvSwJoinP(iv: unknown, p: unknown, n: unknown): unknown {
+  return (
+    (p > 4n)
+      ? (
+        (!(al_truthy(xaBeA64EvStubAfterP(iv, al_wrap((p + 1n)), n))))
+          ? xaBeA64EvSwJoinScan(iv, al_wrap((p + 1n)), ((al_wrap((p + 100n)) < n) ? al_wrap((p + 100n)) : n), n)
+          : null
+      )
+      : null
+  );
+}
+
+/** Tail-recursive scan for the last non-move register write in duplicate run `v[s, hi)`, falling back to `fb`. */
+export function xaBeA64EvLastDupLoop(v: unknown, s: unknown, hi: unknown, fb: unknown): unknown {
+  const j = xaBeA64EvLastNonaddr(v, s, hi);
+  if ((j < 0n)) {
+    return fb;
+  } else if (al_truthy(member(head(al_at(v, j)), [sym("mov-rr"), sym("fmov-dd")]))) {
+    return xaBeA64EvLastDupLoop(v, s, j, ((fb < 0n) ? j : fb));
+  } else {
+    return j;
+  }
+}
+
+/** Collect the set of hot `main` block IDs present in owner vector `ov[j, n)`. */
+export function xaBeA64EvHotBlks(ov: unknown, j: unknown, n: unknown, m: unknown): unknown {
+  if ((j >= n)) {
+    return m;
+  } else {
+    const k = xaBeA64EvPosKey(al_at(ov, j));
+    return xaBeA64EvHotBlks(ov, al_wrap((j + 1n)), n, (pairp(k) ? mapPut(m, head(k), true) : m));
   }
 }
 

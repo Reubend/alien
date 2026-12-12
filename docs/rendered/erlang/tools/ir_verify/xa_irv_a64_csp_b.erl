@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 125 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 126 fns, 0 structs | 0 effectful]
 -module(alien_mod).
 -export([xav_a64_csp_recognize/4, xav_a64_csp_check_ev/4, xav_a64_csp_check/4]).
 
@@ -447,9 +447,13 @@ xav_a64_csp_arg_ren(As, Ps, Acc, Ax, Uniq) ->
                         end,
                         Tp_1 = xav_a64_csp_root(Al_1, al_car(al_car(Ps)), 16),
                         Sl_1 = al_map_get_or(al_at(Ax, 6), al_car(al_car(Ps)), -1),
-                        case ((not (Sl_1 =:= -1)) andalso al_truthy(fixnump(Kw_1))) of
-                            true -> al_cons([Sl_1 | [al_cons(k, Kw_1) | al_cons(v, Tp_1)]], Acc);
+                        A0 = case (al_truthy(Uniq) andalso al_truthy(fixnump(Kw_1))) of
+                            true -> al_cons([al_cons(k, Kw_1) | al_cons(w, Tp_1)], Acc);
                             false -> Acc
+                        end,
+                        case ((not (Sl_1 =:= -1)) andalso al_truthy(fixnump(Kw_1))) of
+                            true -> al_cons([Sl_1 | [al_cons(k, Kw_1) | al_cons(v, Tp_1)]], A0);
+                            false -> A0
                         end;
                         false -> Acc
                     end
@@ -2938,7 +2942,7 @@ xav_a64_csp_tokens(Prep, Af, V, Cm, Sm, B, Bound, Dm, Nn, Fent, Sp, Al) ->
     Nb = al_len(al_at(Cfg, 0)),
     Facts = al_map_fold(fun(M, J, R) -> al_put(M, J, xav_a64_csp_call_fact(Af, R)) end, #{}, Cm),
     Eqv = xav_a64_csp_eqv(Af, Al),
-    Gcs = xav_a64_csp_gc_names(Eqv, Af),
+    Gcs = xav_a64_csp_gc_names(Eqv, Af, al_at(Prep, 7)),
     Cdm0 = xav_a64_csp_canon_defs(
         case maps:is_key(-2, Dm) of
             true -> maps:remove(-2, Dm);
@@ -3113,13 +3117,36 @@ xav_a64_csp_state_at(V, Cfg, Ins, Cx, Ax, Bstart, J) ->
         false -> xav_a64_csp_run_blk(V, al_at(al_at(Cfg, 0), B), J, S0, Cx, Ax, Bstart, al_at(al_at(Cfg, 0), B))
     end.
 
+%% Mark `call`/`call.u`/`call.rt` destination lanes `dsts[i]` whose lane `i < 8` is proven fixnum in `air-fix` / `rt-fix` as `tag0`.
+% local
+% -spec xav_a64_csp_call_tag0(map(), list(), integer(), integer(), map()) -> map().
+xav_a64_csp_call_tag0(Eqv, Dsts, I, Cm, M) ->
+    case ((not (is_list(Dsts) andalso Dsts =/= [])) orelse (I >= 8) orelse (Cm =:= 0)) of
+        true -> M;
+        false ->
+            D = al_car(Dsts),
+            Hit = ((is_list(D) andalso D =/= []) andalso
+                is_list(al_car(D)) andalso
+                (al_cdr(D) =:= "val") andalso
+                (not ((Cm band xav_bit(I)) =:= 0))),
+            xav_a64_csp_call_tag0(
+                Eqv,
+                al_cdr(Dsts),
+                al_wrap((I + 1)),
+                Cm,
+                case al_truthy(Hit) of
+                    true -> al_put(M, xav_a64_csp_root(Eqv, al_car(D), 16), tag0);
+                    false -> M
+                end
+            )
+    end.
+
 %% GC-safe value names of xav-a64-csp-gc-safe-p: the `val` identity-class roots (xav-a64-csp-val-roots), every `b1`
 %% value (0, or 1: a tag-1 word into page 0, outside every heap; mapped to `b1`) and the root of every class holding an
-%% `l.fix.word` of a tag-0 word or a value declared a fixnum (xav-a64-csp-fix-names): no heap pointer, mapped to `b1`
-%% too (xav-a64-csp-fxk-p).
+%% `l.fix.word` of a tag-0 word, a verified-GFP fixnum call result (`air-fix`), or a declared fixnum (xav-a64-csp-fix-names).
 % local
-% -spec xav_a64_csp_gc_names(map(), any()) -> map().
-xav_a64_csp_gc_names(Eqv, Af) ->
+% -spec xav_a64_csp_gc_names(map(), any(), map()) -> map().
+xav_a64_csp_gc_names(Eqv, Af, AirFix) ->
     case (is_tuple(Af) andalso element(1, Af) =:= al_vec) of
         true ->
             xav_a64_csp_tag0_prop(
@@ -3132,13 +3159,26 @@ xav_a64_csp_gc_names(Eqv, Af) ->
                     16,
                     xav_list_fold(
                         fun(M, B) -> xav_list_fold(
-                                fun(M2, Pi) -> case (al_pairp(al_nth(0, Pi)) andalso
-                                        al_pairp(al_car(al_nth(0, Pi))) andalso
-                                        (((al_nth(1, Pi) =:= "l.fix.word") andalso
-                                                al_truthy(xav_air_clauses_has_attr_p(al_nth(3, Pi), "tag0"))) orelse
+                                fun(M2, Pi) -> Op = al_nth(1, Pi),
+                                    Dsts = al_nth(0, Pi),
+                                    case ((is_list(Dsts) andalso Dsts =/= []) andalso
+                                        al_pairp(al_car(Dsts)) andalso
+                                        (((Op =:= "l.fix.word") andalso al_truthy(xav_air_clauses_has_attr_p(al_nth(3, Pi), "tag0"))) orelse
                                             al_truthy(xav_a64_csp_air_tag0_p(Pi)))) of
-                                        true -> al_put(M2, xav_a64_csp_root(Eqv, al_car(al_car(al_nth(0, Pi))), 16), tag0);
-                                        false -> M2
+                                        true -> al_put(M2, xav_a64_csp_root(Eqv, al_car(al_car(Dsts)), 16), tag0);
+                                        false -> case ((is_list(Dsts) andalso Dsts =/= []) andalso al_truthy(member(Op, ["call", "call.u"]))) of
+                                            true -> Cm = al_map_get_or(AirFix, xav_a64_csp_callee(al_nth(2, Pi)), 0),
+                                            case (Cm > 0) of
+                                                true -> xav_a64_csp_call_tag0(Eqv, Dsts, 0, Cm, M2);
+                                                false -> M2
+                                            end;
+                                            false -> case ((is_list(Dsts) andalso Dsts =/= []) andalso
+                                                (Op =:= "call.rt") andalso
+                                                al_truthy(xav_a64_gc_rt_fix_ret_p(xav_a64_csp_callee(al_nth(2, Pi))))) of
+                                                true -> xav_a64_csp_call_tag0(Eqv, Dsts, 0, 1, M2);
+                                                false -> M2
+                                            end
+                                        end
                                     end end,
                                 M,
                                 al_at(B, 3)

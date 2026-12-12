@@ -3851,6 +3851,8 @@ func xaBeA64EvMono(os any, pos any, cur any, hc any, closed any, acc any) any {
 				return (!vecp(cur))
 			} else if alTruthy(alAt(o, 2)) {
 				return ((alAt(o, 0) < 0) || alEqual(o, cur) || (!(alHas(closed, xaBeA64EvKey(o, pos)))))
+			} else if (vecp(cur) && alTruthy(alAt(cur, 2))) {
+				return nil
 			} else if (!vecp(hc)) {
 				return (!(alHas(closed, alAt(o, 0))))
 			} else if (alAt(o, 0) == alAt(hc, 0)) {
@@ -3908,10 +3910,7 @@ func xaBeA64EvMarkDups(ir any, os any) any {
 // that no label precedes: the prefix falls into it), or -1 (a push at the entry, or only trap-stub pushes).
 func xaBeA64EvSwPush(iv any) any {
 	p := xaBeA64EvPushAt(iv, 0, alLen(iv))
-	if (alTruthy(nil) &&
-		(p > 4) &&
-		(!(alEq(alHead(alAt(iv, alWrap((p - 1)))), alSym("lbl")))) &&
-		(!(alTruthy(xaBeA64EvStubAfterP(iv, alWrap((p + 1)), alLen(iv)))))) {
+	if alTruthy(xaBeA64EvSwJoinP(iv, p, alLen(iv))) {
 		return p
 	} else {
 		return -1
@@ -4311,7 +4310,15 @@ func xaBeA64EvDupCheck(iv any, ov any, j any, n any, acc any) any {
 				return xaBeA64EvCopyLikeP(iv, j, e, alCons(mf, xaBeA64EvSameRun(ov, mf, n, alAt(ov, mf))))
 			},
 		)
-		pv := func() any { if (acc == nil) { return alSym("pro") }; return alHead(acc) }()
+		pv := func() any {
+			if (acc == nil) {
+				return alSym("pro")
+			} else if alTruthy(xaBeA64EvDupP(alHead(acc))) {
+				return []any{-1, -1, nil, 0}
+			} else {
+				return alHead(acc)
+			}
+		}()
 		return xaBeA64EvDupCheck(
 			iv,
 			ov,
@@ -4375,6 +4382,7 @@ func xaBeA64EvFinalOwners(v any, ir any, os any, pos any) any {
 								0,
 								pp,
 								xaBeA64EvHotKeys(v, f1, re, n, map[any]any{}),
+								xaBeA64EvHotBlks(body, 0, alLen(body), map[any]any{}),
 								map[any]any{},
 								nil,
 							),
@@ -4790,7 +4798,7 @@ func xaBeA64EvHotKeys(iv any, ov any, j any, n any, m any) any {
 // of a position the body also holds (`ks`) is a duplicate of it when it is that position's twin (or a branch or label
 // continuing such a copy), else code of no AIR owner (`(vec -1 -1 nil 0)`, glue a pass made); a position only the prefix
 // runs keeps its owner unless it comes back after other code (`kd`: the ones met), then glue of the code before it.
-func xaBeA64EvPrefixDups(iv any, ov any, tv any, j any, e any, ks any, kd any, acc any) any {
+func xaBeA64EvPrefixDups(iv any, ov any, tv any, j any, e any, ks any, bks any, kd any, acc any) any {
 	if (j >= e) {
 		return reverse(acc)
 	} else {
@@ -4808,11 +4816,23 @@ func xaBeA64EvPrefixDups(iv any, ov any, tv any, j any, e any, ks any, kd any, a
 				)
 			},
 		)
+		pvOk := alAnd(
+			glueP,
+			func() any {
+				return (vecp(pv) && (!(alTruthy(xaBeA64EvDupP(pv)) && (alAt(pv, 3) == 0))))
+			},
+		)
 		o1 := func() any {
 			if (pairp(k) && alHas(ks, k)) {
 				if alEqual(alAt(tv, j), o) {
 					return []any{alAt(o, 0), alAt(o, 1), nil, 1}
-				} else if (alTruthy(glueP) && alTruthy(xaBeA64EvDupP(pv)) && (alAt(pv, 3) > 0)) {
+				} else if alTruthy(pvOk) {
+					return pv
+				} else {
+					return []any{-1, -1, nil, 0}
+				}
+			} else if (pairp(k) && alHas(bks, alHead(k))) {
+				if alTruthy(pvOk) {
 					return pv
 				} else {
 					return []any{-1, -1, nil, 0}
@@ -4830,6 +4850,7 @@ func xaBeA64EvPrefixDups(iv any, ov any, tv any, j any, e any, ks any, kd any, a
 			alWrap((j + 1)),
 			e,
 			ks,
+			bks,
 			func() any { if (pairp(k) && alEqual(o1, o)) { return alPut(kd, k, true) }; return kd }(),
 			alCons(o1, acc),
 		)
@@ -5472,7 +5493,7 @@ func xaBeA64EvSpillDef(v any, s any, e any) any {
 	if (j >= 0) {
 		return j
 	} else {
-		return xaBeA64EvLastNonaddr(v, s, e)
+		return xaBeA64EvLastDupLoop(v, s, e, -1)
 	}
 }
 
@@ -5933,7 +5954,7 @@ func xaBeA64EvDupAnchors(v any, own any, afn any, j any, n any, m any) any {
 					return xaAirInstDsts(ins)
 				}
 			}()
-			ja := func() any { if pairp(ds) { return xaBeA64EvLastNonaddr(v, j, e) }; return -1 }()
+			ja := func() any { if pairp(ds) { return xaBeA64EvLastDupLoop(v, j, e, -1) }; return -1 }()
 			r := func() any { if (ja >= 0) { return xaBeA64EvAnchorReg(alAt(v, ja), "") }; return "" }()
 			k := alCons(alAt(o, 0), alAt(o, 1))
 			return xaBeA64EvDupAnchors(

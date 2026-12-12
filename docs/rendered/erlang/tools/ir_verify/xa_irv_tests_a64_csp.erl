@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 55 fns, 0 structs | 3 effectful]
+% [Alien pure view (erlang) | 59 fns, 0 structs | 3 effectful]
 -module(alien_mod).
 -export([xav_a64_csp_t_ev/1, xav_a64_csp_real_cases/2]).
 
@@ -166,383 +166,859 @@ xav_a64_csp_f_call(Fname, Ins) ->
 % local
 % -spec xav_a64_csp_pos_cases() -> list().
 xav_a64_csp_pos_cases() ->
+    ([
+    ["a64-csp-pos-trap-user", nil, xav_a64_csp_t_dump("xfn_csp3", 5, xav_a64_csp_f_trapu("xfn_csp3"))],
     [
-        ["a64-csp-pos-trap-user", nil, xav_a64_csp_t_dump("xfn_csp3", 5, xav_a64_csp_f_trapu("xfn_csp3"))],
-        [
-            "a64-csp-pos-trap-user-far-scrub",
-            nil,
-            xav_a64_csp_t_dump(
-                "xfn_csp3f",
-                5,
-                xav_a64_csp_subst(
-                    xav_a64_csp_f_trapu("xfn_csp3f"),
-                    ['stur-x', 16, 29, -40],
-                    [['sub-i', 17, 29, 40], ['str-x', 16, 17, 0]]
-                )
+        "a64-csp-pos-trap-user-far-scrub",
+        nil,
+        xav_a64_csp_t_dump(
+            "xfn_csp3f",
+            5,
+            xav_a64_csp_subst(
+                xav_a64_csp_f_trapu("xfn_csp3f"),
+                ['stur-x', 16, 29, -40],
+                [['sub-i', 17, 29, 40], ['str-x', 16, 17, 0]]
             )
-        ],
+        )
+    ],
+    [
+        "a64-pos-x27-dyn-bounded-aligned",
+        nil,
+        xav_a64_csp_t_dump(
+            "xfn_x27_dyn_ok",
+            0,
+            [
+                [lbl, "xfn_x27_dyn_ok"],
+                [movz, 16, 8192, 1],
+                ['cmp-r', 0, 16],
+                [bcond, "hi", ".Lslow"],
+                ['cmp-i', 0, 0],
+                [bcond, "gt", ".Lnz"],
+                [movz, 0, 8, 0],
+                [lbl, ".Lnz"],
+                ['add-i', 0, 0, 7],
+                ['and-bm', 0, 0, 61, 60],
+                ['add-r', 16, 27, 0],
+                ['cmp-r', 16, 26],
+                [bcond, "hi", ".Lslow"],
+                ['mov-rr', 27, 16],
+                [movz, 0, 0, 0],
+                [ret],
+                [lbl, ".Lslow"],
+                [movz, 0, 0, 0],
+                [ret]
+            ]
+        )
+    ],
+    ["a64-csp-pos-div-trap", nil, xav_a64_csp_t_dump("xfn_csp4", 0, xav_a64_csp_f_div("xfn_csp4"))],
+    [
+        "a64-csp-pos-x16-across-lbl",
+        nil,
+        xav_a64_csp_t_dump(
+            "xfn_csp7",
+            5,
+            xav_a64_csp_f_body("xfn_csp7", [[movz, 16, 9, 0], [lbl, 98], ['mov-rr', 3, 16]])
+        )
+    ],
+    [
+        "a64-csp-pos-frame-store",
+        nil,
+        xav_a64_csp_t_dump(
+            "xfn_csp6",
+            5,
+            xav_a64_csp_f_body("xfn_csp6", [['sub-i', 8, 29, 24], ['stur-x', 0, 8, 0]])
+        )
+    ],
+    [
+        "a64-csp-pos-air-rt-b-error",
+        nil,
+        xav_a64_csp_t_dump("xfn_csp5", 5, xav_a64_csp_f_call("xfn_csp5", nil))
+    ],
+    [
+        "a64-r14-pos-counted-nil-root",
+        nil,
+        xav_a64_csp_t_dump(
+            "xfn_r14p1",
+            3,
+            [
+                [lbl, "xfn_r14p1"],
+                ['stp-pre', 29, 30, 31, -2],
+                ['mov-rr', 29, 31],
+                ['sub-i', 31, 31, 48],
+                [movz, 16, 3, 0],
+                ['stp-off', 19, 16, 29, -2],
+                [movz, 16, 7, 0],
+                ['stp-off', 16, 16, 29, -4],
+                ['tst-bm', 0, 0, 2],
+                [bcond, "ne", ".Lskip"],
+                ['add-i', 19, 0, 8],
+                ['stur-x', 19, 29, -24],
+                [bl, "rt_b_cons"],
+                [lbl, ".Lskip"],
+                ['ldur-x', 19, 29, -16],
+                ['mov-rr', 31, 29],
+                ['ldp-post', 29, 30, 31, 2],
+                [ret]
+            ]
+        )
+    ],
+    [
+        "a64-r14-pos-fixnum-guard-mul",
+        nil,
+        xav_a64_csp_t_dump(
+            "xfn_r14p2",
+            2,
+            [
+                [lbl, "xfn_r14p2"],
+                ['stp-pre', 29, 30, 31, -2],
+                ['mov-rr', 29, 31],
+                ['sub-i', 31, 31, 32],
+                [movz, 16, 2, 0],
+                ['stp-off', 19, 16, 29, -2],
+                [movz, 16, 7, 0],
+                ['stur-x', 16, 29, -24],
+                ['tst-bm', 0, 0, 2],
+                [bcond, "ne", ".Lskip"],
+                [movz, 11, 3, 0],
+                [mul, 19, 0, 11],
+                ['stur-x', 19, 29, -24],
+                [bl, "rt_b_cons"],
+                [lbl, ".Lskip"],
+                ['ldur-x', 19, 29, -16],
+                ['mov-rr', 31, 29],
+                ['ldp-post', 29, 30, 31, 2],
+                [ret]
+            ]
+        )
+    ],
+    [
+        "a64-r14-pos-neon-nil-fill",
+        nil,
+        xav_a64_csp_t_dump(
+            "xfn_r14p3",
+            5,
+            [
+                [lbl, "xfn_r14p3"],
+                ['stp-pre', 29, 30, 31, -2],
+                ['mov-rr', 29, 31],
+                ['sub-i', 31, 31, 64],
+                [movz, 16, 5, 0],
+                ['stp-off', 19, 16, 29, -2],
+                [movz, 16, 7, 0],
+                ['v-dup-gpr', d2, 31, 16],
+                ['stp-q-off', 31, 31, 29, -3],
+                [bl, "rt_b_cons"],
+                ['ldur-x', 19, 29, -16],
+                ['mov-rr', 31, 29],
+                ['ldp-post', 29, 30, 31, 2],
+                [ret]
+            ]
+        )
+    ],
+    ["a64-csp-pos-lit-i64", nil, xav_a64_csp_lit_i64_dump("xfn_liti64_ok", 40, true)],
+    ["a64-r14-pos-air-phi-fixret", nil, xav_a64_r14_phi_dump("xfn_phip", ok)],
+    [
+        "a64-r14-pos-ubfiz-shift3",
+        nil,
+        xav_a64_csp_t_dump(
+            "xfn_r525p1",
+            6,
+            [
+                [lbl, "xfn_r525p1"],
+                ['stp-pre', 29, 30, 31, -2],
+                ['mov-rr', 29, 31],
+                ['sub-i', 31, 31, 64],
+                [movz, 16, 6, 0],
+                ['stp-off', 19, 16, 29, -2],
+                [movz, 16, 7, 0],
+                ['stp-off', 16, 16, 29, -4],
+                ['stp-off', 16, 16, 29, -6],
+                ['stur-x', 16, 29, -56],
+                [movz, 1, 5, 0],
+                [ubfm, 1, 1, 61, 0],
+                ['stur-x', 1, 29, -56],
+                [bl, "rt_fbip_i64_vec_ecc"],
+                ['ldur-x', 19, 29, -16],
+                ['mov-rr', 31, 29],
+                ['ldp-post', 29, 30, 31, 2],
+                [ret]
+            ]
+        )
+    ],
+    [
+        "a64-r14-pos-sbfm-keeps-gpr-tag",
+        nil,
+        xav_a64_csp_t_dump(
+            "xfn_r525p2",
+            2,
+            [
+                [lbl, "xfn_r525p2"],
+                ['stp-pre', 29, 30, 31, -2],
+                ['mov-rr', 29, 31],
+                ['sub-i', 31, 31, 32],
+                [movz, 16, 2, 0],
+                ['stp-off', 19, 16, 29, -2],
+                [movz, 16, 7, 0],
+                ['stur-x', 16, 29, -24],
+                ['and-bm', 10, 2, 0, 2],
+                [sbfm, 11, 3, 3, 63],
+                [cbnz, 10, ".Lskip"],
+                ['add-i', 19, 2, 8],
+                [bl, "rt_b_cons"],
+                [lbl, ".Lskip"],
+                ['ldur-x', 19, 29, -16],
+                ['mov-rr', 31, 29],
+                ['ldp-post', 29, 30, 31, 2],
+                [ret]
+            ]
+        )
+    ],
+    [
+        "a64-r14-pos-popcnt-fixret",
+        nil,
+        xav_a64_csp_t_dump(
+            "xfn_r525p3",
+            2,
+            [
+                [lbl, "xfn_r525p3"],
+                ['stp-pre', 29, 30, 31, -2],
+                ['mov-rr', 29, 31],
+                ['sub-i', 31, 31, 32],
+                [movz, 16, 2, 0],
+                ['stp-off', 19, 16, 29, -2],
+                [movz, 16, 7, 0],
+                ['stur-x', 16, 29, -24],
+                [bl, "rt_b_i64_popcnt"],
+                ['add-r', 19, 0, 0],
+                [movz, 1, 7, 0],
+                [bl, "rt_b_cons"],
+                ['ldur-x', 19, 29, -16],
+                ['mov-rr', 31, 29],
+                ['ldp-post', 29, 30, 31, 2],
+                [ret]
+            ]
+        )
+    ],
+    [
+        "a64-r14-pos-ccmp-fixnum-guard",
+        nil,
+        xav_a64_csp_t_dump(
+            "xfn_r581p1",
+            3,
+            [
+                [lbl, "xfn_r581p1"],
+                ['stp-pre', 29, 30, 31, -2],
+                ['mov-rr', 29, 31],
+                ['sub-i', 31, 31, 48],
+                [movz, 16, 3, 0],
+                ['stp-off', 19, 16, 29, -2],
+                ['stp-off', 21, 20, 29, -4],
+                ['mov-rr', 19, 0],
+                ['tst-bm', 19, 0, 2],
+                ['ccmp-i', 19, 0, 4, "eq"],
+                [bcond, "le", ".Lskip"],
+                [sbfm, 1, 19, 3, 63],
+                [mul, 1, 1, 19],
+                ['add-r-lsl', 21, 1, 1, 1],
+                [bl, "rt_b_cons"],
+                [lbl, ".Lskip"],
+                ['ldp-off', 20, 19, 29, -3],
+                ['ldur-x', 21, 29, -32],
+                ['mov-rr', 31, 29],
+                ['ldp-post', 29, 30, 31, 2],
+                [ret]
+            ]
+        )
+    ],
+    [
+        "a64-r14-pos-x25-copy-fixnum-guard",
+        nil,
+        xav_a64_csp_t_dump(
+            "xfn_r581p2",
+            2,
+            [
+                [lbl, "xfn_r581p2"],
+                ['stp-pre', 29, 30, 31, -2],
+                ['mov-rr', 29, 31],
+                ['sub-i', 31, 31, 48],
+                [movz, 16, 2, 0],
+                ['stp-off', 19, 16, 29, -2],
+                [movz, 16, 7, 0],
+                ['stur-x', 16, 29, -24],
+                ['stur-x', 25, 29, -32],
+                ['mov-rr', 25, 2],
+                ['tst-bm', 2, 0, 2],
+                [bcond, "ne", ".Lskip"],
+                ['add-i', 19, 25, 8],
+                [bl, "rt_b_cons"],
+                [lbl, ".Lskip"],
+                ['ldur-x', 19, 29, -16],
+                ['ldur-x', 25, 29, -32],
+                ['mov-rr', 31, 29],
+                ['ldp-post', 29, 30, 31, 2],
+                [ret]
+            ]
+        )
+    ],
+    [
+        "a64-r672-pos-tcb-store-keeps-slot-alias",
+        nil,
+        xav_a64_csp_t_dump(
+            "xfn_r672p1",
+            2,
+            [
+                [lbl, "xfn_r672p1"],
+                ['stp-pre', 29, 30, 31, -2],
+                ['mov-rr', 29, 31],
+                ['sub-i', 31, 31, 32],
+                [movz, 16, 2, 0],
+                ['stp-off', 19, 16, 29, -2],
+                [movz, 16, 7, 0],
+                ['stur-x', 16, 29, -24],
+                ['stur-x', 0, 29, -24],
+                ['ldur-x', 1, 29, -24],
+                ['str-x', 31, 28, 200],
+                ['tst-bm', 1, 0, 2],
+                [bcond, "ne", ".Lskip"],
+                ['ldur-x', 2, 29, -24],
+                ['add-i', 19, 2, 8],
+                [bl, "rt_b_cons"],
+                [lbl, ".Lskip"],
+                ['ldur-x', 19, 29, -16],
+                ['mov-rr', 31, 29],
+                ['ldp-post', 29, 30, 31, 2],
+                [ret]
+            ]
+        )
+    ],
+    [
+        "a64-r672-pos-movz-csel-pfix",
+        nil,
+        xav_a64_csp_t_dump(
+            "xfn_r672p2",
+            2,
+            [
+                [lbl, "xfn_r672p2"],
+                ['stp-pre', 29, 30, 31, -2],
+                ['mov-rr', 29, 31],
+                ['sub-i', 31, 31, 32],
+                [movz, 16, 2, 0],
+                ['stp-off', 19, 16, 29, -2],
+                [movz, 16, 7, 0],
+                ['stur-x', 16, 29, -24],
+                ['tst-bm', 0, 0, 2],
+                [movz, 2, 0, 0],
+                [csel, 0, 0, 2, "eq"],
+                ['add-i', 19, 0, 8],
+                [bl, "rt_b_cons"],
+                ['ldur-x', 19, 29, -16],
+                ['mov-rr', 31, 29],
+                ['ldp-post', 29, 30, 31, 2],
+                [ret]
+            ]
+        )
+    ],
+    [
+        "a64-r672-pos-orrbm-tag0-gcslot",
+        nil,
+        xav_a64_csp_t_dump(
+            "xfn_r672p3",
+            2,
+            [
+                [lbl, "xfn_r672p3"],
+                ['stp-pre', 29, 30, 31, -2],
+                ['mov-rr', 29, 31],
+                ['sub-i', 31, 31, 32],
+                [movz, 16, 2, 0],
+                ['stp-off', 19, 16, 29, -2],
+                [movz, 16, 7, 0],
+                ['stur-x', 16, 29, -24],
+                ['orr-bm', 16, 31, 61, 51],
+                ['stur-x', 16, 29, -24],
+                [bl, "rt_b_cons"],
+                ['ldur-x', 19, 29, -16],
+                ['mov-rr', 31, 29],
+                ['ldp-post', 29, 30, 31, 2],
+                [ret]
+            ]
+        )
+    ]
+] ++ xav_a64_pos_r703_cases()).
+
+%% Build an AIR-bound `-v2` dump with a verified all-fixnum quote vector `xq_r703` for R703 bounds-checked load fixtures.
+% local
+% -spec xav_a64_r703_fxv_dump(string(), list()) -> list().
+xav_a64_r703_fxv_dump(Fname, Tail) ->
+    Ins = append(
         [
-            "a64-pos-x27-dyn-bounded-aligned",
-            nil,
-            xav_a64_csp_t_dump(
-                "xfn_x27_dyn_ok",
-                0,
+            [lbl, Fname],
+            ['stp-pre', 29, 30, 31, -2],
+            ['mov-rr', 29, 31],
+            ['sub-i', 31, 31, 32],
+            [movz, 16, 2, 0],
+            ['stp-off', 19, 16, 29, -2],
+            [movz, 16, 7, 0],
+            ['stur-x', 16, 29, -24],
+            ['adr-ldr-x', 0, "xq_r703"]
+        ],
+        Tail,
+        [[lbl, ".Lskip"], ['ldur-x', 19, 29, -16], ['mov-rr', 31, 29], ['ldp-post', 29, 30, 31, 2], [ret]]
+    ),
+    Ni = xav_list_len(Ins),
+    Ci = xav_list_len(([0, 0, 0, 0, 0, 0, 0, 0, 0] ++ Tail)),
+    [
+        'xa-air-a64-mir-dump-v2',
+        "a64-r703fxv",
+        nil,
+        [
+            'air-module',
+            m,
+            [data, v_r703, vec, al_vec([8, 16, 24])],
+            [
+                func,
+                al_sym(Fname),
+                [[a, val], [b, val]],
+                '->',
+                [val],
+                [attrs, noguard],
                 [
-                    [lbl, "xfn_x27_dyn_ok"],
-                    [movz, 16, 8192, 1],
-                    ['cmp-r', 0, 16],
-                    [bcond, "hi", ".Lslow"],
-                    ['cmp-i', 0, 0],
-                    [bcond, "gt", ".Lnz"],
-                    [movz, 0, 8, 0],
-                    [lbl, ".Lnz"],
-                    ['add-i', 0, 0, 7],
-                    ['and-bm', 0, 0, 61, 60],
-                    ['add-r', 16, 27, 0],
-                    ['cmp-r', 16, 26],
-                    [bcond, "hi", ".Lslow"],
-                    ['mov-rr', 27, 16],
-                    [movz, 0, 0, 0],
-                    [ret],
-                    [lbl, ".Lslow"],
-                    [movz, 0, 0, 0],
-                    [ret]
+                    block,
+                    entry,
+                    [[a, val], [b, val]],
+                    ['=', [q, val], ['h.const', [data, v_r703]]],
+                    ['=', [r, val], ['call.rt', [sym, rt_b_cons], q, b]],
+                    [ret, r]
                 ]
-            )
-        ],
-        ["a64-csp-pos-div-trap", nil, xav_a64_csp_t_dump("xfn_csp4", 0, xav_a64_csp_f_div("xfn_csp4"))],
-        [
-            "a64-csp-pos-x16-across-lbl",
-            nil,
-            xav_a64_csp_t_dump(
-                "xfn_csp7",
-                5,
-                xav_a64_csp_f_body("xfn_csp7", [[movz, 16, 9, 0], [lbl, 98], ['mov-rr', 3, 16]])
-            )
+            ]
         ],
         [
-            "a64-csp-pos-frame-store",
-            nil,
-            xav_a64_csp_t_dump(
-                "xfn_csp6",
-                5,
-                xav_a64_csp_f_body("xfn_csp6", [['sub-i', 8, 29, 24], ['stur-x', 0, 8, 0]])
-            )
-        ],
-        [
-            "a64-csp-pos-air-rt-b-error",
-            nil,
-            xav_a64_csp_t_dump("xfn_csp5", 5, xav_a64_csp_f_call("xfn_csp5", nil))
-        ],
-        [
-            "a64-r14-pos-counted-nil-root",
-            nil,
-            xav_a64_csp_t_dump(
-                "xfn_r14p1",
-                3,
-                [
-                    [lbl, "xfn_r14p1"],
-                    ['stp-pre', 29, 30, 31, -2],
-                    ['mov-rr', 29, 31],
-                    ['sub-i', 31, 31, 48],
-                    [movz, 16, 3, 0],
-                    ['stp-off', 19, 16, 29, -2],
-                    [movz, 16, 7, 0],
-                    ['stp-off', 16, 16, 29, -4],
-                    ['tst-bm', 0, 0, 2],
-                    [bcond, "ne", ".Lskip"],
-                    ['add-i', 19, 0, 8],
-                    ['stur-x', 19, 29, -24],
-                    [bl, "rt_b_cons"],
-                    [lbl, ".Lskip"],
-                    ['ldur-x', 19, 29, -16],
-                    ['mov-rr', 31, 29],
-                    ['ldp-post', 29, 30, 31, 2],
-                    [ret]
-                ]
-            )
-        ],
-        [
-            "a64-r14-pos-fixnum-guard-mul",
-            nil,
-            xav_a64_csp_t_dump(
-                "xfn_r14p2",
+            [
+                Fname,
                 2,
+                48,
+                true,
+                Ins,
+                nil,
                 [
-                    [lbl, "xfn_r14p2"],
-                    ['stp-pre', 29, 30, 31, -2],
-                    ['mov-rr', 29, 31],
-                    ['sub-i', 31, 31, 32],
-                    [movz, 16, 2, 0],
-                    ['stp-off', 19, 16, 29, -2],
-                    [movz, 16, 7, 0],
-                    ['stur-x', 16, 29, -24],
-                    ['tst-bm', 0, 0, 2],
-                    [bcond, "ne", ".Lskip"],
-                    [movz, 11, 3, 0],
-                    [mul, 19, 0, 11],
-                    ['stur-x', 19, 29, -24],
-                    [bl, "rt_b_cons"],
-                    [lbl, ".Lskip"],
-                    ['ldur-x', 19, 29, -16],
-                    ['mov-rr', 31, 29],
-                    ['ldp-post', 29, 30, 31, 2],
-                    [ret]
+                    ev,
+                    1,
+                    [
+                        'csp-v1',
+                        2,
+                        7,
+                        [imap, [fn, Fname], [0, 0, main, 8, 9], [0, 1, main, 9, Ci], [0, 2, main, Ci, Ni]],
+                        [
+                            def,
+                            ["a", [[main, -2, 0]], "x0"],
+                            ["b", [[main, -2, 0]], "x1"],
+                            ["q", [[main, 8, 0]], "x0"],
+                            ["r", [[main, al_wrap((Ci - 1)), 0]], "x0"]
+                        ],
+                        [use],
+                        [calls, [al_wrap((Ci - 1)), [air, 0, 1, main], 1]]
+                    ],
+                    ['air-fn', Fname],
+                    [
+                        'tier2-v1',
+                        [sig, [params, val, val], [rets, val], legacy],
+                        [layout, [0, val, gpr, 0], [1, val, gpr, 1]],
+                        0,
+                        0,
+                        ['entry-copy', 0, 0],
+                        [calls]
+                    ]
                 ]
-            )
-        ],
-        [
-            "a64-r14-pos-neon-nil-fill",
-            nil,
-            xav_a64_csp_t_dump(
-                "xfn_r14p3",
-                5,
-                [
-                    [lbl, "xfn_r14p3"],
-                    ['stp-pre', 29, 30, 31, -2],
-                    ['mov-rr', 29, 31],
-                    ['sub-i', 31, 31, 64],
-                    [movz, 16, 5, 0],
-                    ['stp-off', 19, 16, 29, -2],
-                    [movz, 16, 7, 0],
-                    ['v-dup-gpr', d2, 31, 16],
-                    ['stp-q-off', 31, 31, 29, -3],
-                    [bl, "rt_b_cons"],
-                    ['ldur-x', 19, 29, -16],
-                    ['mov-rr', 31, 29],
-                    ['ldp-post', 29, 30, 31, 2],
-                    [ret]
-                ]
-            )
-        ],
-        ["a64-csp-pos-lit-i64", nil, xav_a64_csp_lit_i64_dump("xfn_liti64_ok", 40, true)],
-        ["a64-r14-pos-air-phi-fixret", nil, xav_a64_r14_phi_dump("xfn_phip", ok)],
-        [
-            "a64-r14-pos-ubfiz-shift3",
-            nil,
-            xav_a64_csp_t_dump(
-                "xfn_r525p1",
-                6,
-                [
-                    [lbl, "xfn_r525p1"],
-                    ['stp-pre', 29, 30, 31, -2],
-                    ['mov-rr', 29, 31],
-                    ['sub-i', 31, 31, 64],
-                    [movz, 16, 6, 0],
-                    ['stp-off', 19, 16, 29, -2],
-                    [movz, 16, 7, 0],
-                    ['stp-off', 16, 16, 29, -4],
-                    ['stp-off', 16, 16, 29, -6],
-                    ['stur-x', 16, 29, -56],
-                    [movz, 1, 5, 0],
-                    [ubfm, 1, 1, 61, 0],
-                    ['stur-x', 1, 29, -56],
-                    [bl, "rt_fbip_i64_vec_ecc"],
-                    ['ldur-x', 19, 29, -16],
-                    ['mov-rr', 31, 29],
-                    ['ldp-post', 29, 30, 31, 2],
-                    [ret]
-                ]
-            )
-        ],
-        [
-            "a64-r14-pos-sbfm-keeps-gpr-tag",
-            nil,
-            xav_a64_csp_t_dump(
-                "xfn_r525p2",
-                2,
-                [
-                    [lbl, "xfn_r525p2"],
-                    ['stp-pre', 29, 30, 31, -2],
-                    ['mov-rr', 29, 31],
-                    ['sub-i', 31, 31, 32],
-                    [movz, 16, 2, 0],
-                    ['stp-off', 19, 16, 29, -2],
-                    [movz, 16, 7, 0],
-                    ['stur-x', 16, 29, -24],
-                    ['and-bm', 10, 2, 0, 2],
-                    [sbfm, 11, 3, 3, 63],
-                    [cbnz, 10, ".Lskip"],
-                    ['add-i', 19, 2, 8],
-                    [bl, "rt_b_cons"],
-                    [lbl, ".Lskip"],
-                    ['ldur-x', 19, 29, -16],
-                    ['mov-rr', 31, 29],
-                    ['ldp-post', 29, 30, 31, 2],
-                    [ret]
-                ]
-            )
-        ],
-        [
-            "a64-r14-pos-popcnt-fixret",
-            nil,
-            xav_a64_csp_t_dump(
-                "xfn_r525p3",
-                2,
-                [
-                    [lbl, "xfn_r525p3"],
-                    ['stp-pre', 29, 30, 31, -2],
-                    ['mov-rr', 29, 31],
-                    ['sub-i', 31, 31, 32],
-                    [movz, 16, 2, 0],
-                    ['stp-off', 19, 16, 29, -2],
-                    [movz, 16, 7, 0],
-                    ['stur-x', 16, 29, -24],
-                    [bl, "rt_b_i64_popcnt"],
-                    ['add-r', 19, 0, 0],
-                    [movz, 1, 7, 0],
-                    [bl, "rt_b_cons"],
-                    ['ldur-x', 19, 29, -16],
-                    ['mov-rr', 31, 29],
-                    ['ldp-post', 29, 30, 31, 2],
-                    [ret]
-                ]
-            )
-        ],
-        [
-            "a64-r14-pos-ccmp-fixnum-guard",
-            nil,
-            xav_a64_csp_t_dump(
-                "xfn_r581p1",
-                3,
-                [
-                    [lbl, "xfn_r581p1"],
-                    ['stp-pre', 29, 30, 31, -2],
-                    ['mov-rr', 29, 31],
-                    ['sub-i', 31, 31, 48],
-                    [movz, 16, 3, 0],
-                    ['stp-off', 19, 16, 29, -2],
-                    ['stp-off', 21, 20, 29, -4],
-                    ['mov-rr', 19, 0],
-                    ['tst-bm', 19, 0, 2],
-                    ['ccmp-i', 19, 0, 4, "eq"],
-                    [bcond, "le", ".Lskip"],
-                    [sbfm, 1, 19, 3, 63],
-                    [mul, 1, 1, 19],
-                    ['add-r-lsl', 21, 1, 1, 1],
-                    [bl, "rt_b_cons"],
-                    [lbl, ".Lskip"],
-                    ['ldp-off', 20, 19, 29, -3],
-                    ['ldur-x', 21, 29, -32],
-                    ['mov-rr', 31, 29],
-                    ['ldp-post', 29, 30, 31, 2],
-                    [ret]
-                ]
-            )
-        ],
-        [
-            "a64-r14-pos-x25-copy-fixnum-guard",
-            nil,
-            xav_a64_csp_t_dump(
-                "xfn_r581p2",
-                2,
-                [
-                    [lbl, "xfn_r581p2"],
-                    ['stp-pre', 29, 30, 31, -2],
-                    ['mov-rr', 29, 31],
-                    ['sub-i', 31, 31, 48],
-                    [movz, 16, 2, 0],
-                    ['stp-off', 19, 16, 29, -2],
-                    [movz, 16, 7, 0],
-                    ['stur-x', 16, 29, -24],
-                    ['stur-x', 25, 29, -32],
-                    ['mov-rr', 25, 2],
-                    ['tst-bm', 2, 0, 2],
-                    [bcond, "ne", ".Lskip"],
-                    ['add-i', 19, 25, 8],
-                    [bl, "rt_b_cons"],
-                    [lbl, ".Lskip"],
-                    ['ldur-x', 19, 29, -16],
-                    ['ldur-x', 25, 29, -32],
-                    ['mov-rr', 31, 29],
-                    ['ldp-post', 29, 30, 31, 2],
-                    [ret]
-                ]
-            )
-        ],
-        [
-            "a64-r672-pos-tcb-store-keeps-slot-alias",
-            nil,
-            xav_a64_csp_t_dump(
-                "xfn_r672p1",
-                2,
-                [
-                    [lbl, "xfn_r672p1"],
-                    ['stp-pre', 29, 30, 31, -2],
-                    ['mov-rr', 29, 31],
-                    ['sub-i', 31, 31, 32],
-                    [movz, 16, 2, 0],
-                    ['stp-off', 19, 16, 29, -2],
-                    [movz, 16, 7, 0],
-                    ['stur-x', 16, 29, -24],
-                    ['stur-x', 0, 29, -24],
-                    ['ldur-x', 1, 29, -24],
-                    ['str-x', 31, 28, 200],
-                    ['tst-bm', 1, 0, 2],
-                    [bcond, "ne", ".Lskip"],
-                    ['ldur-x', 2, 29, -24],
-                    ['add-i', 19, 2, 8],
-                    [bl, "rt_b_cons"],
-                    [lbl, ".Lskip"],
-                    ['ldur-x', 19, 29, -16],
-                    ['mov-rr', 31, 29],
-                    ['ldp-post', 29, 30, 31, 2],
-                    [ret]
-                ]
-            )
-        ],
-        [
-            "a64-r672-pos-movz-csel-pfix",
-            nil,
-            xav_a64_csp_t_dump(
-                "xfn_r672p2",
-                2,
-                [
-                    [lbl, "xfn_r672p2"],
-                    ['stp-pre', 29, 30, 31, -2],
-                    ['mov-rr', 29, 31],
-                    ['sub-i', 31, 31, 32],
-                    [movz, 16, 2, 0],
-                    ['stp-off', 19, 16, 29, -2],
-                    [movz, 16, 7, 0],
-                    ['stur-x', 16, 29, -24],
-                    ['tst-bm', 0, 0, 2],
-                    [movz, 2, 0, 0],
-                    [csel, 0, 0, 2, "eq"],
-                    ['add-i', 19, 0, 8],
-                    [bl, "rt_b_cons"],
-                    ['ldur-x', 19, 29, -16],
-                    ['mov-rr', 31, 29],
-                    ['ldp-post', 29, 30, 31, 2],
-                    [ret]
-                ]
-            )
-        ],
-        [
-            "a64-r672-pos-orrbm-tag0-gcslot",
-            nil,
-            xav_a64_csp_t_dump(
-                "xfn_r672p3",
-                2,
-                [
-                    [lbl, "xfn_r672p3"],
-                    ['stp-pre', 29, 30, 31, -2],
-                    ['mov-rr', 29, 31],
-                    ['sub-i', 31, 31, 32],
-                    [movz, 16, 2, 0],
-                    ['stp-off', 19, 16, 29, -2],
-                    [movz, 16, 7, 0],
-                    ['stur-x', 16, 29, -24],
-                    ['orr-bm', 16, 31, 61, 51],
-                    ['stur-x', 16, 29, -24],
-                    [bl, "rt_b_cons"],
-                    ['ldur-x', 19, 29, -16],
-                    ['mov-rr', 31, 29],
-                    ['ldp-post', 29, 30, 31, 2],
-                    [ret]
-                ]
-            )
+            ]
         ]
+    ].
+
+%% Build an AIR-bound 2-fn `-v2` dump testing GFP `raw-mv` fixnum return propagation into A-CSP (`x23` across safepoint).
+% local
+% -spec xav_a64_r703_rawmv_dump(string(), boolean()) -> list().
+xav_a64_r703_rawmv_dump(Fname, NonfixP) ->
+    Cnm = (Fname ++ "_cal"),
+    Cins = [
+        [lbl, Cnm],
+        [cbnz, 1, ".Lb1"],
+        [movz, 0, 8, 0],
+        [movz, 1, 16, 0],
+        [ret],
+        [lbl, ".Lb1"],
+        [movz, 0, 8, 0],
+        case al_truthy(NonfixP) of
+            true -> ['mov-rr', 1, 0];
+            false -> [movz, 1, 24, 0]
+        end,
+        [ret]
+    ],
+    Minss = [
+        [lbl, Fname],
+        ['stp-pre', 29, 30, 31, -2],
+        ['mov-rr', 29, 31],
+        ['sub-i', 31, 31, 48],
+        [movz, 16, 2, 0],
+        ['stp-off', 19, 16, 29, -2],
+        [movz, 16, 7, 0],
+        ['stur-x', 16, 29, -24],
+        ['stur-x', 23, 29, -40],
+        ['mov-rr', 19, 0],
+        [bl, Cnm],
+        ['stur-x', 1, 29, -24],
+        ['mov-rr', 23, 1],
+        ['mov-rr', 0, 19],
+        ['mov-rr', 1, 19],
+        [bl, "rt_b_cons"],
+        ['ldur-x', 1, 29, -24],
+        ['mov-rr', 0, 19],
+        [bl, "rt_b_cons"],
+        ['add-i', 0, 23, 8],
+        ['ldur-x', 19, 29, -16],
+        ['ldur-x', 23, 29, -40],
+        ['mov-rr', 31, 29],
+        ['ldp-post', 29, 30, 31, 2],
+        [ret]
+    ],
+    [
+        'xa-air-a64-mir-dump-v2',
+        "a64-r703mv",
+        nil,
+        [
+            'air-module',
+            m,
+            [
+                func,
+                al_sym(Cnm),
+                [[p, val], [c, b1]],
+                '->',
+                [val, val],
+                [attrs, 'raw-mv', noguard],
+                [block, entry, [[p, val], [c, b1]], [br, c, b1, b0]],
+                [
+                    block,
+                    b0,
+                    nil,
+                    ['=', [a, val], ['h.const', [i, 1]], [facts, fix]],
+                    ['=', [b, val], ['h.const', [i, 2]], [facts, fix]],
+                    [ret, a, b]
+                ],
+                case al_truthy(NonfixP) of
+                    true -> [block, b1, nil, ['=', [a2, val], ['h.const', [i, 1]], [facts, fix]], [ret, a2, p]];
+                    false ->
+                        [
+                            block,
+                            b1,
+                            nil,
+                            ['=', [a2, val], ['h.const', [i, 1]], [facts, fix]],
+                            ['=', [b2, val], ['h.const', [i, 3]], [facts, fix]],
+                            [ret, a2, b2]
+                        ]
+                end
+            ],
+            [
+                func,
+                al_sym(Fname),
+                [[x, val], [c, b1]],
+                '->',
+                [val],
+                [attrs, noguard],
+                [
+                    block,
+                    entry,
+                    [[x, val], [c, b1]],
+                    [
+                        '=',
+                        [[r0, val], [r1, val]],
+                        [call, [sym, al_sym(Cnm)], x, c],
+                        [attr, 'mv-exact', true],
+                        [attr, abi, [['raw-mv'], [params, "val", "b1"], [rets, "val", "val"]]]
+                    ],
+                    ['=', [b1, i64], ['l.val.bits', r1]],
+                    ['=', [k, val], ['call.rt', [sym, rt_b_cons], x, x]],
+                    ['=', [k2, val], ['call.rt', [sym, rt_b_cons], x, r1]],
+                    ['=', [b2, i64], ['l.add', b1, [i, 8]]],
+                    ['=', [v, val], ['l.fix.word', b2], [attr, tag0, true]],
+                    [ret, v]
+                ]
+            ]
+        ],
+        [
+            [
+                Cnm,
+                0,
+                16,
+                true,
+                Cins,
+                nil,
+                [
+                    ev,
+                    1,
+                    [
+                        'csp-v1',
+                        0,
+                        -1,
+                        ([
+                            imap,
+                            [fn, Cnm],
+                            [0, 0, main, 1, 2],
+                            [1, 0, main, 2, 3],
+                            [1, 1, main, 3, 4],
+                            [1, 2, main, 4, 5],
+                            [2, 0, main, 5, 7]
+                        ] ++ case al_truthy(NonfixP) of
+                            true -> [[2, 1, main, 7, 9]];
+                            false -> [[2, 1, main, 7, 8], [2, 2, main, 8, 9]]
+                        end),
+                        case al_truthy(NonfixP) of
+                            true ->
+                                [
+                                    def,
+                                    ["p", [[main, -2, 0]], "x0"],
+                                    ["c", [[main, -2, 0]], "x1"],
+                                    ["a", [[main, 2, 0]], "x0"],
+                                    ["b", [[main, 3, 0]], "x1"],
+                                    ["a2", [[main, 6, 0]], "x0"]
+                                ];
+                            false ->
+                                [
+                                    def,
+                                    ["p", [[main, -2, 0]], "x0"],
+                                    ["c", [[main, -2, 0]], "x1"],
+                                    ["a", [[main, 2, 0]], "x0"],
+                                    ["b", [[main, 3, 0]], "x1"],
+                                    ["a2", [[main, 6, 0]], "x0"],
+                                    ["b2", [[main, 7, 0]], "x1"]
+                                ]
+                        end,
+                        [use],
+                        [calls]
+                    ],
+                    ['air-fn', Cnm],
+                    [
+                        'tier2-v1',
+                        [sig, [params, val, b1], [rets, val, val], ['raw-mv']],
+                        [layout, [0, val, gpr, 0], [1, b1, gpr, 1]],
+                        0,
+                        0,
+                        ['entry-copy', 0, 0],
+                        [calls]
+                    ]
+                ]
+            ],
+            [
+                Fname,
+                2,
+                64,
+                true,
+                Minss,
+                nil,
+                [
+                    ev,
+                    1,
+                    [
+                        'csp-v1',
+                        2,
+                        7,
+                        [
+                            imap,
+                            [fn, Fname],
+                            [0, 0, main, 9, 12],
+                            [0, 1, main, 12, 13],
+                            [0, 2, main, 13, 16],
+                            [0, 3, main, 16, 19],
+                            [0, 4, main, 19, 20],
+                            [0, 5, main, 20, 20],
+                            [0, 6, main, 20, 25]
+                        ],
+                        [
+                            def,
+                            ["x", [[main, -2, 0]], "x19"],
+                            ["c", [[main, -2, 0]], "x1"],
+                            ["r0", [[main, 10, 0]], "x0"],
+                            ["r1", [[main, 10, 1]], "x1"],
+                            ["b1", [[main, 12, 0]], "x23"],
+                            ["k", [[main, 15, 0]], "x0"],
+                            ["k2", [[main, 18, 0]], "x0"],
+                            ["b2", [[main, 19, 0]], "x0"],
+                            ["v", [[main, -1, 0]], "=b2"]
+                        ],
+                        [use],
+                        [calls, [10, [air, 0, 0, main], 0], [15, [air, 0, 2, main], 1], [18, [air, 0, 3, main], 1]]
+                    ],
+                    ['air-fn', Fname],
+                    [
+                        'tier2-v1',
+                        [sig, [params, val, b1], [rets, val], legacy],
+                        [layout, [0, val, gpr, 0], [1, b1, gpr, 1]],
+                        0,
+                        0,
+                        ['entry-copy', 0, 0],
+                        [calls]
+                    ]
+                ]
+            ]
+        ]
+    ].
+
+%% R703 positive fixtures for `N=0` bitmask `orr-bm0`/`and-bm0`, `SP`-adj preserving tag-tests, store between `orr-r`
+%% and `tst-bm`, bounds-checked quote-fixvec indexed load, and GFP `raw-mv` fixnum return across safepoint.
+% local
+% -spec xav_a64_pos_r703_cases() -> list().
+xav_a64_pos_r703_cases() ->
+    [
+        [
+            "a64-r703-pos-orrbm0-es32-gcslot",
+            nil,
+            xav_a64_csp_t_dump(
+                "xfn_r703p1",
+                2,
+                [
+                    [lbl, "xfn_r703p1"],
+                    ['stp-pre', 29, 30, 31, -2],
+                    ['mov-rr', 29, 31],
+                    ['sub-i', 31, 31, 32],
+                    [movz, 16, 2, 0],
+                    ['stp-off', 19, 16, 29, -2],
+                    [movz, 16, 7, 0],
+                    ['stur-x', 16, 29, -24],
+                    ['orr-bm0', 16, 31, 29, 0],
+                    ['stur-x', 16, 29, -24],
+                    [bl, "rt_b_cons"],
+                    ['ldur-x', 19, 29, -16],
+                    ['mov-rr', 31, 29],
+                    ['ldp-post', 29, 30, 31, 2],
+                    [ret]
+                ]
+            )
+        ],
+        [
+            "a64-r703-pos-orrbm0-es4-gcslot",
+            nil,
+            xav_a64_csp_t_dump(
+                "xfn_r703p2",
+                2,
+                [
+                    [lbl, "xfn_r703p2"],
+                    ['stp-pre', 29, 30, 31, -2],
+                    ['mov-rr', 29, 31],
+                    ['sub-i', 31, 31, 32],
+                    [movz, 16, 2, 0],
+                    ['stp-off', 19, 16, 29, -2],
+                    [movz, 16, 7, 0],
+                    ['stur-x', 16, 29, -24],
+                    ['orr-bm0', 16, 31, 1, 56],
+                    ['stur-x', 16, 29, -24],
+                    [bl, "rt_b_cons"],
+                    ['ldur-x', 19, 29, -16],
+                    ['mov-rr', 31, 29],
+                    ['ldp-post', 29, 30, 31, 2],
+                    [ret]
+                ]
+            )
+        ],
+        [
+            "a64-r703-pos-andbm0-es32-gcslot",
+            nil,
+            xav_a64_csp_t_dump(
+                "xfn_r703p3",
+                2,
+                [
+                    [lbl, "xfn_r703p3"],
+                    ['stp-pre', 29, 30, 31, -2],
+                    ['mov-rr', 29, 31],
+                    ['sub-i', 31, 31, 32],
+                    [movz, 16, 2, 0],
+                    ['stp-off', 19, 16, 29, -2],
+                    [movz, 16, 7, 0],
+                    ['stur-x', 16, 29, -24],
+                    ['and-bm0', 16, 0, 29, 0],
+                    ['stur-x', 16, 29, -24],
+                    [bl, "rt_b_cons"],
+                    ['ldur-x', 19, 29, -16],
+                    ['mov-rr', 31, 29],
+                    ['ldp-post', 29, 30, 31, 2],
+                    [ret]
+                ]
+            )
+        ],
+        [
+            "a64-r703-pos-sp-adj-keeps-tagtest",
+            nil,
+            xav_a64_csp_t_dump(
+                "xfn_r703p4",
+                2,
+                [
+                    [lbl, "xfn_r703p4"],
+                    ['stp-pre', 29, 30, 31, -2],
+                    ['mov-rr', 29, 31],
+                    ['sub-i', 31, 31, 32],
+                    [movz, 16, 2, 0],
+                    ['stp-off', 19, 16, 29, -2],
+                    [movz, 16, 7, 0],
+                    ['stur-x', 16, 29, -24],
+                    ['and-bm', 12, 0, 0, 2],
+                    ['sub-i', 31, 31, 16],
+                    ['str-x', 16, 31, 0],
+                    ['ldr-x', 16, 31, 0],
+                    ['add-i', 31, 31, 16],
+                    [cbnz, 12, ".Lskip"],
+                    ['add-i', 19, 0, 8],
+                    [bl, "rt_b_cons"],
+                    [lbl, ".Lskip"],
+                    ['ldur-x', 19, 29, -16],
+                    ['mov-rr', 31, 29],
+                    ['ldp-post', 29, 30, 31, 2],
+                    [ret]
+                ]
+            )
+        ],
+        [
+            "a64-r703-pos-orr-store-tstbm-mul",
+            nil,
+            xav_a64_csp_t_dump(
+                "xfn_r703p5",
+                2,
+                [
+                    [lbl, "xfn_r703p5"],
+                    ['stp-pre', 29, 30, 31, -2],
+                    ['mov-rr', 29, 31],
+                    ['sub-i', 31, 31, 48],
+                    [movz, 16, 2, 0],
+                    ['stp-off', 19, 16, 29, -2],
+                    [movz, 16, 7, 0],
+                    ['stur-x', 16, 29, -24],
+                    ['orr-r', 16, 0, 1],
+                    ['stur-x', 16, 29, -40],
+                    ['tst-bm', 16, 0, 2],
+                    [bcond, "ne", ".Lskip"],
+                    [mul, 16, 0, 1],
+                    ['stur-x', 16, 29, -24],
+                    [bl, "rt_b_cons"],
+                    [lbl, ".Lskip"],
+                    ['ldur-x', 19, 29, -16],
+                    ['mov-rr', 31, 29],
+                    ['ldp-post', 29, 30, 31, 2],
+                    [ret]
+                ]
+            )
+        ],
+        [
+            "a64-r703-pos-fxv-bchk-ldur11",
+            nil,
+            xav_a64_r703_fxv_dump(
+                "xfn_r703p6",
+                [
+                    ['ldur-x', 2, 0, 3],
+                    [movz, 16, 0, 0],
+                    ['cmp-r-lsl', 16, 2, 3],
+                    [bcond, "cs", ".Lskip"],
+                    ['add-r', 16, 0, 16],
+                    ['ldur-x', 0, 16, 11],
+                    ['add-i', 19, 0, 8],
+                    [bl, "rt_b_cons"]
+                ]
+            )
+        ],
+        ["a64-r703-pos-rawmv-gfp-x23", nil, xav_a64_r703_rawmv_dump("xfn_r703p7", nil)]
     ].
 
 %% Build an AIR-bound AArch64 MIR dump testing two-predecessor `(jump join b)` vs `(jump join (i 40))` with optional reload.
@@ -3169,11 +3645,261 @@ xav_a64_neg_gc_bm0_csel_cases() ->
         ]
     ].
 
+%% R703 hostile negative soundness pins for N=0 bitmask masks, SP-adj tag-test clobber, store-skipping clobber,
+%% quote-fixvec bounds/offset/cc/clobber attacks, and non-fixnum `raw-mv` lane across safepoint.
+% local
+% -spec xav_a64_neg_r703_cases() -> list().
+xav_a64_neg_r703_cases() ->
+    [
+        [
+            "a64-r703-neg-orrbm0-tag4-gcslot",
+            nil,
+            xav_a64_r14_v1(
+                "xfn_r703n1",
+                2,
+                [
+                    [lbl, "xfn_r703n1"],
+                    ['stp-pre', 29, 30, 31, -2],
+                    ['mov-rr', 29, 31],
+                    ['sub-i', 31, 31, 32],
+                    [movz, 16, 2, 0],
+                    ['stp-off', 19, 16, 29, -2],
+                    [movz, 16, 7, 0],
+                    ['stur-x', 16, 29, -24],
+                    ['orr-bm0', 16, 31, 30, 0],
+                    ['stur-x', 16, 29, -24],
+                    [bl, "rt_b_cons"],
+                    ['ldur-x', 19, 29, -16],
+                    ['mov-rr', 31, 29],
+                    ['ldp-post', 29, 30, 31, 2],
+                    [ret]
+                ]
+            ),
+            "R1 violation: raw/uninit value live in GC-root slot"
+        ],
+        [
+            "a64-r703-neg-orrbm0-es4-s1-gcslot",
+            nil,
+            xav_a64_r14_v1(
+                "xfn_r703n2",
+                2,
+                [
+                    [lbl, "xfn_r703n2"],
+                    ['stp-pre', 29, 30, 31, -2],
+                    ['mov-rr', 29, 31],
+                    ['sub-i', 31, 31, 32],
+                    [movz, 16, 2, 0],
+                    ['stp-off', 19, 16, 29, -2],
+                    [movz, 16, 7, 0],
+                    ['stur-x', 16, 29, -24],
+                    ['orr-bm0', 16, 31, 1, 57],
+                    ['stur-x', 16, 29, -24],
+                    [bl, "rt_b_cons"],
+                    ['ldur-x', 19, 29, -16],
+                    ['mov-rr', 31, 29],
+                    ['ldp-post', 29, 30, 31, 2],
+                    [ret]
+                ]
+            ),
+            "R1 violation: raw/uninit value live in GC-root slot"
+        ],
+        [
+            "a64-r703-neg-orrbm0-es2-gcslot",
+            nil,
+            xav_a64_r14_v1(
+                "xfn_r703n3",
+                2,
+                [
+                    [lbl, "xfn_r703n3"],
+                    ['stp-pre', 29, 30, 31, -2],
+                    ['mov-rr', 29, 31],
+                    ['sub-i', 31, 31, 32],
+                    [movz, 16, 2, 0],
+                    ['stp-off', 19, 16, 29, -2],
+                    [movz, 16, 7, 0],
+                    ['stur-x', 16, 29, -24],
+                    ['orr-bm0', 16, 31, 1, 60],
+                    ['stur-x', 16, 29, -24],
+                    [bl, "rt_b_cons"],
+                    ['ldur-x', 19, 29, -16],
+                    ['mov-rr', 31, 29],
+                    ['ldp-post', 29, 30, 31, 2],
+                    [ret]
+                ]
+            ),
+            "R1 violation: raw/uninit value live in GC-root slot"
+        ],
+        [
+            "a64-r703-neg-orrbm0-nonfix-src",
+            nil,
+            xav_a64_r14_v1(
+                "xfn_r703n4",
+                2,
+                [
+                    [lbl, "xfn_r703n4"],
+                    ['stp-pre', 29, 30, 31, -2],
+                    ['mov-rr', 29, 31],
+                    ['sub-i', 31, 31, 32],
+                    [movz, 16, 2, 0],
+                    ['stp-off', 19, 16, 29, -2],
+                    [movz, 16, 7, 0],
+                    ['stur-x', 16, 29, -24],
+                    ['orr-bm0', 16, 0, 29, 0],
+                    ['stur-x', 16, 29, -24],
+                    [bl, "rt_b_cons"],
+                    ['ldur-x', 19, 29, -16],
+                    ['mov-rr', 31, 29],
+                    ['ldp-post', 29, 30, 31, 2],
+                    [ret]
+                ]
+            ),
+            "R1 violation: raw/uninit value live in GC-root slot"
+        ],
+        [
+            "a64-r703-neg-sp-adj-clob-src",
+            nil,
+            xav_a64_r14_v1(
+                "xfn_r703n5",
+                2,
+                [
+                    [lbl, "xfn_r703n5"],
+                    ['stp-pre', 29, 30, 31, -2],
+                    ['mov-rr', 29, 31],
+                    ['sub-i', 31, 31, 32],
+                    [movz, 16, 2, 0],
+                    ['stp-off', 19, 16, 29, -2],
+                    [movz, 16, 7, 0],
+                    ['stur-x', 16, 29, -24],
+                    ['and-bm', 12, 0, 0, 2],
+                    ['sub-i', 31, 31, 16],
+                    [movz, 0, 5, 0],
+                    ['add-i', 31, 31, 16],
+                    [cbnz, 12, ".Lskip"],
+                    ['add-i', 19, 0, 8],
+                    [bl, "rt_b_cons"],
+                    [lbl, ".Lskip"],
+                    ['ldur-x', 19, 29, -16],
+                    ['mov-rr', 31, 29],
+                    ['ldp-post', 29, 30, 31, 2],
+                    [ret]
+                ]
+            ),
+            "R1 violation: raw unboxed value in callee-saved GC root reg x19"
+        ],
+        [
+            "a64-r703-neg-orr-movz-tstbm-mul",
+            nil,
+            xav_a64_csp_t_dump(
+                "xfn_r703n6",
+                2,
+                [
+                    [lbl, "xfn_r703n6"],
+                    ['stp-pre', 29, 30, 31, -2],
+                    ['mov-rr', 29, 31],
+                    ['sub-i', 31, 31, 32],
+                    [movz, 16, 2, 0],
+                    ['stp-off', 19, 16, 29, -2],
+                    [movz, 16, 7, 0],
+                    ['stur-x', 16, 29, -24],
+                    ['orr-r', 16, 0, 1],
+                    [movz, 1, 5, 0],
+                    ['tst-bm', 16, 0, 2],
+                    [bcond, "ne", ".Lskip"],
+                    [mul, 16, 0, 1],
+                    ['stur-x', 16, 29, -24],
+                    [bl, "rt_b_cons"],
+                    [lbl, ".Lskip"],
+                    ['ldur-x', 19, 29, -16],
+                    ['mov-rr', 31, 29],
+                    ['ldp-post', 29, 30, 31, 2],
+                    [ret]
+                ]
+            ),
+            "R1 violation: raw/uninit value live in GC-root slot"
+        ],
+        [
+            "a64-r703-neg-fxv-unchecked-add",
+            nil,
+            xav_a64_r703_fxv_dump(
+                "xfn_r703n7",
+                [
+                    [movn, 16, 7, 0],
+                    ['add-r', 16, 0, 16],
+                    ['ldur-x', 0, 16, 11],
+                    ['add-i', 19, 0, 8],
+                    [bl, "rt_b_cons"]
+                ]
+            ),
+            "R1 violation: raw unboxed value in callee-saved GC root reg x19"
+        ],
+        [
+            "a64-r703-neg-fxv-wrong-cc",
+            nil,
+            xav_a64_r703_fxv_dump(
+                "xfn_r703n8",
+                [
+                    ['ldur-x', 2, 0, 3],
+                    [movn, 16, 7, 0],
+                    ['cmp-r-lsl', 16, 2, 3],
+                    [bcond, "cc", ".Lskip"],
+                    ['add-r', 16, 0, 16],
+                    ['ldur-x', 0, 16, 11],
+                    ['add-i', 19, 0, 8],
+                    [bl, "rt_b_cons"]
+                ]
+            ),
+            "R1 violation: raw unboxed value in callee-saved GC root reg x19"
+        ],
+        [
+            "a64-r703-neg-fxv-wrong-off19",
+            nil,
+            xav_a64_r703_fxv_dump(
+                "xfn_r703n9",
+                [
+                    ['ldur-x', 2, 0, 3],
+                    [movz, 16, 0, 0],
+                    ['cmp-r-lsl', 16, 2, 3],
+                    [bcond, "cs", ".Lskip"],
+                    ['add-r', 16, 0, 16],
+                    ['ldur-x', 0, 16, 19],
+                    ['add-i', 19, 0, 8],
+                    [bl, "rt_b_cons"]
+                ]
+            ),
+            "R1 violation: raw unboxed value in callee-saved GC root reg x19"
+        ],
+        [
+            "a64-r703-neg-fxv-movrr-kills-rv",
+            nil,
+            xav_a64_r703_fxv_dump(
+                "xfn_r703n10",
+                [
+                    ['ldur-x', 2, 0, 3],
+                    ['mov-rr', 0, 2],
+                    [movz, 16, 0, 0],
+                    ['cmp-r-lsl', 16, 0, 3],
+                    [bcond, "cs", ".Lskip"],
+                    ['add-r', 16, 0, 16],
+                    ['ldur-x', 0, 16, 11],
+                    ['add-i', 19, 0, 8],
+                    [bl, "rt_b_cons"]
+                ]
+            ),
+            "R1 violation: raw unboxed value in callee-saved GC root reg x19"
+        ],
+        [
+            "a64-r703-neg-rawmv-nonfix-x23",
+            nil,
+            xav_a64_r703_rawmv_dump("xfn_r703n11", true),
+            "x23 read after a safepoint left it stale"
+        ]
+    ].
+
 %% All machine-only csp-v1, P9-2 R1-R4 GC-root, and L2-Opus AIR-bound negative fixtures.
 % local
 % -spec xav_a64_neg_csp_cases() -> list().
 xav_a64_neg_csp_cases() ->
-    (xav_a64_neg_csp_cases_a() ++ (xav_a64_neg_csp_cases_b() ++ (xav_a64_neg_csp_cases_c() ++ (xav_a64_neg_gc_r14_cases() ++ (xav_a64_neg_gc_r14_cases_b() ++ (xav_a64_neg_gc_csop_cases() ++ (xav_a64_neg_r672_cases() ++ (xav_a64_neg_gc_bm0_csel_cases() ++ (xav_a64_neg_l2_cases() ++ xav_a64_neg_x27_pin_cases()))))))))).
+    (xav_a64_neg_csp_cases_a() ++ (xav_a64_neg_csp_cases_b() ++ (xav_a64_neg_csp_cases_c() ++ (xav_a64_neg_gc_r14_cases() ++ (xav_a64_neg_gc_r14_cases_b() ++ (xav_a64_neg_gc_csop_cases() ++ (xav_a64_neg_r672_cases() ++ (xav_a64_neg_gc_bm0_csel_cases() ++ (xav_a64_neg_r703_cases() ++ (xav_a64_neg_l2_cases() ++ xav_a64_neg_x27_pin_cases())))))))))).
 
 %% `xs` without its first `k` elements.
 % local
@@ -3911,6 +4637,8 @@ al_truthy(_) -> true.
 
 al_wrap(X) when is_integer(X) ->
     ((X + (1 bsl 60)) band ((1 bsl 61) - 1)) - (1 bsl 60).
+
+al_vec(Xs) -> {al_vec, Xs}.
 
 al_at(nil, _) -> nil;
 al_at({al_vec, L}, I) ->
