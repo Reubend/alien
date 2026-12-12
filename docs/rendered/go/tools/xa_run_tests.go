@@ -4306,6 +4306,18 @@ func xrtWave1CoreTailJobs(repo any, needCd any, envS any) any {
 		),
 		xrtMkJob(
 			alSym("temp-cmd"),
+			"o2-multi-latch-iv-bce",
+			"",
+			[]any{
+				repo,
+				needCd,
+				"o2mlivbce",
+				xrtAlnScript(repo, "tests/multi_target/o2_multi_latch_iv_bce_test.aln", nil),
+				envS,
+			},
+		),
+		xrtMkJob(
+			alSym("temp-cmd"),
 			"x64-uarch-codegen",
 			"",
 			[]any{

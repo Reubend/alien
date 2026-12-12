@@ -5617,7 +5617,7 @@ func xaAirOptLoopFn(fn any) any {
 	blocks := xaAirFnBlocks(fn)
 	nb := func() any { if vecp(blocks) { return alLen(blocks) }; return 0 }()
 	blkidx := xaAirFnBlkidx(fn)
-	if ((nb <= 1) || (nb > 400) || (blkidx == nil)) {
+	if ((nb <= 1) || (nb > 800) || (blkidx == nil)) {
 		return fn
 	} else if (!alTruthy(xaAirOptLoopEnabledP(fn))) {
 		return fn
@@ -5628,11 +5628,13 @@ func xaAirOptLoopFn(fn any) any {
 	} else if alTruthy(xaAirOptRpoHasHcaseP(xaAirOptLicmIota(0, nb, nil), blocks)) {
 		return fn
 	} else {
-		r := xaAirOptLoopPhases(fn)
-		if (nth(1, r) == 0) {
-			return fn
+		r := func() any { if (nb > 400) { return []any{fn, 0} }; return xaAirOptLoopPhases(fn) }()
+		f1 := func() any { if (nth(1, r) == 0) { return fn }; return xaWordLoopPostOpt(nth(0, r)) }()
+		f2 := xaAirOptR3MlLoopFn(f1)
+		if alEq(f2, f1) {
+			return f1
 		} else {
-			return xaWordLoopPostOpt(nth(0, r))
+			return xaWordLoopPostOpt(f2)
 		}
 	}
 }

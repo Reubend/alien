@@ -4676,7 +4676,7 @@ pub fn xa_air_opt_loop_fn(fn_: Val) -> Val {
     let blocks = xa_air_fn_blocks(fn_);
     let nb = (if vecp(blocks) { blocks.len() } else { 0 });
     let blkidx = xa_air_fn_blkidx(fn_);
-    if ((nb <= 1) || (nb > 400) || blkidx.is_none()) {
+    if ((nb <= 1) || (nb > 800) || blkidx.is_none()) {
         fn_
     } else if (!al_truthy(&(xa_air_opt_loop_enabled_p(fn_)))) {
         fn_
@@ -4687,11 +4687,13 @@ pub fn xa_air_opt_loop_fn(fn_: Val) -> Val {
     } else if al_truthy(&(xa_air_opt_rpo_has_hcase_p(xa_air_opt_licm_iota(0, nb, None), blocks))) {
         fn_
     } else {
-        let r = xa_air_opt_loop_phases(fn_);
-        if (nth(1, r) == 0) {
-            fn_
+        let r = (if (nb > 400) { vec![fn_, 0] } else { xa_air_opt_loop_phases(fn_) });
+        let f1 = (if (nth(1, r) == 0) { fn_ } else { xa_word_loop_post_opt(nth(0, r)) });
+        let f2 = xa_air_opt_r3_ml_loop_fn(f1);
+        if al_eq(f2, f1) {
+            f1
         } else {
-            xa_word_loop_post_opt(nth(0, r))
+            xa_word_loop_post_opt(f2)
         }
     }
 }

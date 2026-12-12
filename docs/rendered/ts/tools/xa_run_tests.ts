@@ -3227,6 +3227,13 @@ function xrtWave1CoreTailJobs(repo: unknown, needCd: unknown, envS: unknown): un
       xrtAlnScript(repo, "tests/multi_target/o2_raw_i64vec_unbox_test.aln", null),
       envS
     ]),
+    xrtMkJob(sym("temp-cmd"), "o2-multi-latch-iv-bce", "", [
+      repo,
+      needCd,
+      "o2mlivbce",
+      xrtAlnScript(repo, "tests/multi_target/o2_multi_latch_iv_bce_test.aln", null),
+      envS
+    ]),
     xrtMkJob(sym("temp-cmd"), "x64-uarch-codegen", "", [
       repo,
       needCd,

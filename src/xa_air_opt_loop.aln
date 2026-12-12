@@ -2885,16 +2885,16 @@
          (nb (if (vecp blocks) (vec-len blocks) 0))
          (blkidx (xa-air-fn-blkidx fn)))
     (cond
-      ((or (fx<= nb 1) (fx> nb 400) (null blkidx)) fn)
+      ((or (fx<= nb 1) (fx> nb 800) (null blkidx)) fn)
       ((not (xa-air-opt-loop-enabled-p fn)) fn)
       ((not (xa-air-opt-licm-has-retreat-p blocks 0 nb blkidx)) fn)
       ((xa-air-opt-has-handler-p blocks 0 nb) fn)
       ((xa-air-opt-rpo-has-hcase-p (xa-air-opt-licm-iota 0 nb nil) blocks) fn)
       (t
-       (let ((r (xa-air-opt-loop-phases fn)))
-         (if (fx= (nth 1 r) 0)
-           fn
-           (xa-word-loop-post-opt (nth 0 r))))))))
+       (let* ((r (if (fx> nb 400) (list fn 0) (xa-air-opt-loop-phases fn)))
+              (f1 (if (fx= (nth 1 r) 0) fn (xa-word-loop-post-opt (nth 0 r))))
+              (f2 (xa-air-opt-r3-ml-loop-fn f1)))
+         (if (eq f2 f1) f1 (xa-word-loop-post-opt f2)))))))
 
 ;; Applies xa-air-opt-loop-fn to every function of an AIR-L module record.
 (def xa-air-opt-loop-mod (lmod)

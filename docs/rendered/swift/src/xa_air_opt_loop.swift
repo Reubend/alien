@@ -4661,7 +4661,7 @@ func xaAirOptLoopFn(_ fn: Any?) -> Any? {
     let blocks = xaAirFnBlocks(fn)
     let nb = (vecp(blocks) ? Int64(blocks.count) : 0)
     let blkidx = xaAirFnBlkidx(fn)
-    if (nb <= 1 || nb > 400 || blkidx == nil) {
+    if (nb <= 1 || nb > 800 || blkidx == nil) {
         return fn
     } else if !(xaAirOptLoopEnabledP(fn) != nil) {
         return fn
@@ -4672,11 +4672,13 @@ func xaAirOptLoopFn(_ fn: Any?) -> Any? {
     } else if (xaAirOptRpoHasHcaseP(xaAirOptLicmIota(0, nb, nil), blocks)) != nil {
         return fn
     } else {
-        let r = xaAirOptLoopPhases(fn)
-        if nth(1, r) == 0 {
-            return fn
+        let r = (nb > 400 ? [fn, 0] : xaAirOptLoopPhases(fn))
+        let f1 = (nth(1, r) == 0 ? fn : xaWordLoopPostOpt(nth(0, r)))
+        let f2 = xaAirOptR3MlLoopFn(f1)
+        if f2 == f1 {
+            return f1
         } else {
-            return xaWordLoopPostOpt(nth(0, r))
+            return xaWordLoopPostOpt(f2)
         }
     }
 }

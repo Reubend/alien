@@ -3827,6 +3827,18 @@ private func xrtWave1CoreTailJobs(_ repo: Any?, _ needCd: Any?, _ envS: Any?) ->
         ),
         xrtMkJob(
             "temp-cmd",
+            "o2-multi-latch-iv-bce",
+            "",
+            [
+                repo,
+                needCd,
+                "o2mlivbce",
+                xrtAlnScript(repo, "tests/multi_target/o2_multi_latch_iv_bce_test.aln", nil),
+                envS
+            ]
+        ),
+        xrtMkJob(
+            "temp-cmd",
             "x64-uarch-codegen",
             "",
             [

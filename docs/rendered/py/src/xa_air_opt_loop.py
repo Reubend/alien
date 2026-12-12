@@ -4039,7 +4039,7 @@ def xa_air_opt_loop_fn(fn):
     blocks = xa_air_fn_blocks(fn)
     nb = (al_len(blocks) if vecp(blocks) else 0)
     blkidx = xa_air_fn_blkidx(fn)
-    if ((nb <= 1) or (nb > 400) or (blkidx is None)):
+    if ((nb <= 1) or (nb > 800) or (blkidx is None)):
         return fn
     elif (not al_truthy(xa_air_opt_loop_enabled_p(fn))):
         return fn
@@ -4050,11 +4050,13 @@ def xa_air_opt_loop_fn(fn):
     elif al_truthy(xa_air_opt_rpo_has_hcase_p(xa_air_opt_licm_iota(0, nb, None), blocks)):
         return fn
     else:
-        r = xa_air_opt_loop_phases(fn)
-        if al_num_eq(nth(1, r), 0):
-            return fn
+        r = ([fn, 0] if (nb > 400) else xa_air_opt_loop_phases(fn))
+        f1 = (fn if al_num_eq(nth(1, r), 0) else xa_word_loop_post_opt(nth(0, r)))
+        f2 = xa_air_opt_r3_ml_loop_fn(f1)
+        if al_eq(f2, f1):
+            return f1
         else:
-            return xa_word_loop_post_opt(nth(0, r))
+            return xa_word_loop_post_opt(f2)
 
 # Applies xa-air-opt-loop-fn to every function of an AIR-L module record.
 def xa_air_opt_loop_mod(lmod):

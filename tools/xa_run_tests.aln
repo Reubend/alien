@@ -2012,6 +2012,8 @@
       (vec repo need-cd "o2airrelbce" (xrt-aln-script repo "tests/multi_target/o2_air_rel_bce_uiv_test.aln" nil) env-s))
     (xrt-mk-job 'temp-cmd "o2-raw-i64vec-unbox" ""
       (vec repo need-cd "o2rawi64u" (xrt-aln-script repo "tests/multi_target/o2_raw_i64vec_unbox_test.aln" nil) env-s))
+    (xrt-mk-job 'temp-cmd "o2-multi-latch-iv-bce" ""
+      (vec repo need-cd "o2mlivbce" (xrt-aln-script repo "tests/multi_target/o2_multi_latch_iv_bce_test.aln" nil) env-s))
     (xrt-mk-job 'temp-cmd "x64-uarch-codegen" ""
       (vec repo need-cd "x64uarch" (xrt-aln-script repo "tests/multi_target/x64_uarch_codegen_test.aln" nil) env-s))
     (xrt-mk-job 'temp-cmd "zero-gap-codegen" ""

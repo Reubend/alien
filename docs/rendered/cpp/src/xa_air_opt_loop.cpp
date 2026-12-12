@@ -7094,7 +7094,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
   const auto blocks = xa_air_fn_blocks(fn);
   const auto nb = (al_is_vec(blocks) ? al_len(blocks) : int64_t{0});
   const auto blkidx = xa_air_fn_blkidx(fn);
-  if ((nb <= int64_t{1}) || (nb > int64_t{400}) || al_is_null(blkidx)) {
+  if ((nb <= int64_t{1}) || (nb > int64_t{800}) || al_is_null(blkidx)) {
     return fn;
   } else if (!al_truthy(xa_air_opt_loop_enabled_p(fn))) {
     return fn;
@@ -7105,11 +7105,13 @@ template <typename C> inline auto al_reverse(const C& xs) {
   } else if (al_truthy(xa_air_opt_rpo_has_hcase_p(xa_air_opt_licm_iota(int64_t{0}, nb, nullptr), blocks))) {
     return fn;
   } else {
-    const auto r = xa_air_opt_loop_phases(fn);
-    if (al_nth(int64_t{1}, r) == int64_t{0}) {
-      return fn;
+    const auto r = al_if((nb > int64_t{400}), [&]() { return al_list(fn, int64_t{0}); }, [&]() { return xa_air_opt_loop_phases(fn); });
+    const auto f1 = al_if((al_nth(int64_t{1}, r) == int64_t{0}), [&]() { return fn; }, [&]() { return xa_word_loop_post_opt(al_nth(int64_t{0}, r)); });
+    const auto f2 = xa_air_opt_r3_ml_loop_fn(f1);
+    if (al_eq(f2, f1)) {
+      return f1;
     } else {
-      return xa_word_loop_post_opt(al_nth(int64_t{0}, r));
+      return xa_word_loop_post_opt(f2);
     }
   }
 }

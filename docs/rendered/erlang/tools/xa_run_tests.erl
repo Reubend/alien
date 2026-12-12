@@ -4155,6 +4155,18 @@ xrt_wave1_core_tail_jobs(Repo, NeedCd, EnvS) ->
         ),
         xrt_mk_job(
             'temp-cmd',
+            "o2-multi-latch-iv-bce",
+            "",
+            al_vec([
+                Repo,
+                NeedCd,
+                "o2mlivbce",
+                xrt_aln_script(Repo, "tests/multi_target/o2_multi_latch_iv_bce_test.aln", nil),
+                EnvS
+            ])
+        ),
+        xrt_mk_job(
+            'temp-cmd',
             "x64-uarch-codegen",
             "",
             al_vec([

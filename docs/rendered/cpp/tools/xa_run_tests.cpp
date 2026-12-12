@@ -4960,6 +4960,18 @@ using XrtCfg = std::unordered_map<std::string, AlVal>;
     ),
     xrt_mk_job(
       al_sym("temp-cmd"),
+      "o2-multi-latch-iv-bce",
+      "",
+      std::vector<AlVal>{
+        repo,
+        need_cd,
+        "o2mlivbce",
+        xrt_aln_script(repo, "tests/multi_target/o2_multi_latch_iv_bce_test.aln", nullptr),
+        env_s,
+      }
+    ),
+    xrt_mk_job(
+      al_sym("temp-cmd"),
       "x64-uarch-codegen",
       "",
       std::vector<AlVal>{

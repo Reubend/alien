@@ -4808,7 +4808,7 @@ function xaAirOptLoopFn(fn) {
   const blocks = xaAirFnBlocks(fn);
   const nb = (vecp(blocks) ? al_len(blocks) : 0n);
   const blkidx = xaAirFnBlkidx(fn);
-  if (((nb <= 1n) || (nb > 400n) || (blkidx === null))) {
+  if (((nb <= 1n) || (nb > 800n) || (blkidx === null))) {
     return fn;
   } else if ((!al_truthy(xaAirOptLoopEnabledP(fn)))) {
     return fn;
@@ -4819,11 +4819,13 @@ function xaAirOptLoopFn(fn) {
   } else if (al_truthy(xaAirOptRpoHasHcaseP(xaAirOptLicmIota(0n, nb, null), blocks))) {
     return fn;
   } else {
-    const r = xaAirOptLoopPhases(fn);
-    if ((nth(1n, r) === 0n)) {
-      return fn;
+    const r = ((nb > 400n) ? [fn, 0n] : xaAirOptLoopPhases(fn));
+    const f1 = ((nth(1n, r) === 0n) ? fn : xaWordLoopPostOpt(nth(0n, r)));
+    const f2 = xaAirOptR3MlLoopFn(f1);
+    if (al_eq(f2, f1)) {
+      return f1;
     } else {
-      return xaWordLoopPostOpt(nth(0n, r));
+      return xaWordLoopPostOpt(f2);
     }
   }
 }

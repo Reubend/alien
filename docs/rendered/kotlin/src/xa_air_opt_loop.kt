@@ -5249,7 +5249,7 @@ fun xaAirOptLoopFn(fn: Any?): Any? {
     val nb = if (vecp(blocks)) blocks.size else 0L
     val blkidx = xaAirFnBlkidx(fn)
     when {
-        (nb <= 1L || nb > 400L || blkidx == null) -> {
+        (nb <= 1L || nb > 800L || blkidx == null) -> {
             return fn
         }
         !(xaAirOptLoopEnabledP(fn) != null) -> {
@@ -5265,11 +5265,13 @@ fun xaAirOptLoopFn(fn: Any?): Any? {
             return fn
         }
         else -> {
-            val r = xaAirOptLoopPhases(fn)
-            if (nth(1L, r) == 0L) {
-                return fn
+            val r = if (nb > 400L) listOf(fn, 0L) else xaAirOptLoopPhases(fn)
+            val f1 = if (nth(1L, r) == 0L) fn else xaWordLoopPostOpt(nth(0L, r))
+            val f2 = xaAirOptR3MlLoopFn(f1)
+            if (f2 == f1) {
+                return f1
             } else {
-                return xaWordLoopPostOpt(nth(0L, r))
+                return xaWordLoopPostOpt(f2)
             }
         }
     }

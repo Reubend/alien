@@ -5653,7 +5653,7 @@ xa_air_opt_loop_fn(Fn) ->
         false -> 0
     end,
     Blkidx = xa_air_fn_blkidx(Fn),
-    case ((Nb =< 1) orelse (Nb > 400) orelse (Blkidx =:= nil orelse Blkidx =:= [])) of
+    case ((Nb =< 1) orelse (Nb > 800) orelse (Blkidx =:= nil orelse Blkidx =:= [])) of
         true -> Fn;
         false -> case (not al_truthy(xa_air_opt_loop_enabled_p(Fn))) of
             true -> Fn;
@@ -5663,10 +5663,18 @@ xa_air_opt_loop_fn(Fn) ->
                     true -> Fn;
                     false -> case al_truthy(xa_air_opt_rpo_has_hcase_p(xa_air_opt_licm_iota(0, Nb, nil), Blocks)) of
                         true -> Fn;
-                        false -> R = xa_air_opt_loop_phases(Fn),
-                        case (al_nth(1, R) =:= 0) of
+                        false -> R = case (Nb > 400) of
+                            true -> [Fn, 0];
+                            false -> xa_air_opt_loop_phases(Fn)
+                        end,
+                        F1 = case (al_nth(1, R) =:= 0) of
                             true -> Fn;
                             false -> xa_word_loop_post_opt(al_nth(0, R))
+                        end,
+                        F2 = xa_air_opt_r3_ml_loop_fn(F1),
+                        case (F2 =:= F1) of
+                            true -> F1;
+                            false -> xa_word_loop_post_opt(F2)
                         end
                     end
                 end
