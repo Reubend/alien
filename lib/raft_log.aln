@@ -342,29 +342,48 @@
   (def raft-peers-valid-p ((peers (list i64)) (max-peers i64)) -> bool
     (peers-sorted-loop peers 0 0 max-peers))
 
-  ;; Insert id into an ascending unique list; returns nil on duplicate or non-positive id.
-  (def- peer-insert-unique ((ps (list i64)) (id i64)) -> (r/Result (list i64) str)
-    (cond
-      ((fx<= id 0) (r/Err "raft: invalid node id"))
-      ((null ps) (r/Ok (list id)))
-      ((fx= id (car ps)) (r/Err "raft: duplicate peer id"))
-      ((fx< id (car ps)) (r/Ok (cons id ps)))
-      (t (match (peer-insert-unique (cdr ps) id)
-           ((r/Err e) (r/Err e))
-           ((r/Ok rest) (r/Ok (cons (car ps) rest)))))))
+  ;; Reverse rev onto tail in O(1) stack.
+  (def- rev-prepend ((rev (list i64)) (tail (list i64))) -> (list i64)
+    (if (null rev) tail (rev-prepend (cdr rev) (cons (car rev) tail))))
 
-  ;; Sort and validate a peer list, rejecting duplicates, non-positive IDs, empty, or overflow.
-  (def- normalize-loop ((ps (list i64)) (acc (list i64)) (cnt i64) (lim i64)) -> (r/Result (list i64) str)
+  ;; Validate peer IDs (> 0) and count (<= lim), detecting already-sorted input while building singleton runs.
+  (def- peers-check-runs ((ps (list i64)) (prev i64) (sorted? bool) (cnt i64) (lim i64)
+                          (runs (list (list i64)))) -> (r/Result (pair bool (list (list i64))) str)
     (cond
-      ((null ps) (if (fx= cnt 0) (r/Err "raft: empty peer list") (r/Ok acc)))
+      ((null ps) (if (fx= cnt 0) (r/Err "raft: empty peer list") (r/Ok (cons sorted? runs))))
       ((fx>= cnt lim) (r/Err "raft: peer count exceeds limit"))
-      (t (match (peer-insert-unique acc (car ps))
-           ((r/Err e) (r/Err e))
-           ((r/Ok acc2) (normalize-loop (cdr ps) acc2 (fx+ cnt 1) lim))))))
+      (t (let ((id (car ps)))
+           (if (fx<= id 0) (r/Err "raft: invalid node id")
+             (peers-check-runs (cdr ps) id (and sorted? (fx> id prev)) (fx+ cnt 1) lim (cons (list id) runs)))))))
 
-  ;; Validate and canonically sort a cluster peer list under max-peers.
+  ;; Tail-recursively merge two strictly ascending peer lists, rejecting duplicates.
+  (def- merge-uniq ((a (list i64)) (b (list i64)) (acc (list i64))) -> (r/Result (list i64) str)
+    (cond
+      ((null a) (r/Ok (rev-prepend acc b)))
+      ((null b) (r/Ok (rev-prepend acc a)))
+      ((fx= (car a) (car b)) (r/Err "raft: duplicate peer id"))
+      ((fx< (car a) (car b)) (merge-uniq (cdr a) b (cons (car a) acc)))
+      (t (merge-uniq a (cdr b) (cons (car b) acc)))))
+
+  ;; Merge adjacent pairs of sorted runs in O(1) stack.
+  (def- merge-pairs ((rs (list (list i64))) (acc (list (list i64)))) -> (r/Result (list (list i64)) str)
+    (cond
+      ((null rs) (r/Ok acc))
+      ((null (cdr rs)) (r/Ok (cons (car rs) acc)))
+      (t (match (merge-uniq (car rs) (cadr rs) nil)
+           ((r/Err e) (r/Err e))
+           ((r/Ok m) (merge-pairs (cddr rs) (cons m acc)))))))
+
+  ;; Bottom-up O(N log N) O(1)-stack merge sort of singleton peer runs.
+  (def- merge-runs ((rs (list (list i64)))) -> (r/Result (list i64) str)
+    (if (null (cdr rs)) (r/Ok (car rs))
+      (match (merge-pairs rs nil) ((r/Err e) (r/Err e)) ((r/Ok rs2) (merge-runs rs2)))))
+
+  ;; Validate and canonically sort a cluster peer list under max-peers in O(N log N) time and O(1) stack.
   (def raft-peers-normalize ((peers (list i64)) (max-peers i64)) -> (r/Result (list i64) str)
-    (normalize-loop peers nil 0 (clamp-lim max-peers 65536)))
+    (match (peers-check-runs peers 0 t 0 (clamp-lim max-peers 65536) nil)
+      ((r/Err e) (r/Err e))
+      ((r/Ok pr) (if (car pr) (r/Ok peers) (merge-runs (cdr pr))))))
 
   ;; True when id appears in the sorted peer list.
   (def raft-peers-contains ((peers (list i64)) (id i64)) -> bool
@@ -374,21 +393,29 @@
       ((fx> (car peers) id) nil)
       (t (raft-peers-contains (cdr peers) id))))
 
-  ;; Insert id into a sorted peer list (no-op if already present).
-  (def raft-peers-add ((peers (list i64)) (id i64)) -> (list i64)
+  ;; Tail-recursive sorted peer insertion preserving orig when id is already present.
+  (def- peers-add-loop ((orig (list i64)) (ps (list i64)) (id i64) (acc (list i64))) -> (list i64)
     (cond
-      ((null peers) (list id))
-      ((fx= (car peers) id) peers)
-      ((fx< id (car peers)) (cons id peers))
-      (t (cons (car peers) (raft-peers-add (cdr peers) id)))))
+      ((null ps) (rev-prepend acc (list id)))
+      ((fx= (car ps) id) orig)
+      ((fx< id (car ps)) (rev-prepend acc (cons id ps)))
+      (t (peers-add-loop orig (cdr ps) id (cons (car ps) acc)))))
 
-  ;; Remove id from a sorted peer list (no-op if absent).
-  (def raft-peers-remove ((peers (list i64)) (id i64)) -> (list i64)
+  ;; Insert id into a sorted peer list in O(1) stack (no-op if already present).
+  (def raft-peers-add ((peers (list i64)) (id i64)) -> (list i64)
+    (peers-add-loop peers peers id nil))
+
+  ;; Tail-recursive sorted peer removal preserving orig when id is absent.
+  (def- peers-rem-loop ((orig (list i64)) (ps (list i64)) (id i64) (acc (list i64))) -> (list i64)
     (cond
-      ((null peers) nil)
-      ((fx= (car peers) id) (cdr peers))
-      ((fx> (car peers) id) peers)
-      (t (cons (car peers) (raft-peers-remove (cdr peers) id)))))
+      ((null ps) orig)
+      ((fx= (car ps) id) (rev-prepend acc (cdr ps)))
+      ((fx> (car ps) id) orig)
+      (t (peers-rem-loop orig (cdr ps) id (cons (car ps) acc)))))
+
+  ;; Remove id from a sorted peer list in O(1) stack (no-op if absent).
+  (def raft-peers-remove ((peers (list i64)) (id i64)) -> (list i64)
+    (peers-rem-loop peers peers id nil))
 
   ;; Apply a single-server ConfChange to peers, refusing invalid or empty configurations.
   (def raft-apply-conf-change ((peers (list i64)) (cc ConfChange) (max-peers i64)) -> (r/Result (list i64) str)
@@ -494,6 +521,12 @@
         (entry-kind-byte (logentry-kind (cond ((fx= ri 0) (car tl)) ((fx= ri 1) (cadr tl)) (t (nth ri tl))))))
       (chunk-kind (chunk-at-raw blocks cb (fxshr slot 5)) (fxand slot 31))))
 
+  ;; Term at 0-based slot of lg (callers keep slot in [0, count)); index-free for wrapped snapshot parity.
+  (def- log-slot-term ((lg RaftLog) (slot i64)) -> i64
+    (match lg
+      ((RLChunked _ _ cnt bc _ _ blks cb tl) (chunked-slot-term cnt bc blks cb tl slot))
+      ((RLRaw _ _ _ _ pv _) (logentry-term (pvec-ref pv slot)))))
+
   ;; LogEntry at 0-based slot of lg (callers keep slot in [0, count)); index-free, so a snapshot index whose
   ;; si + count wraps past 2^60 - 1 cannot trip raft-log-entry-at's range check (HEAD~1 pvec-ref parity).
   (def- log-slot-entry ((lg RaftLog) (slot i64) (idx i64)) -> LogEntry
@@ -550,40 +583,46 @@
   (def raft-log-term ((lg RaftLog) (idx i64)) -> i64
     (match lg
       ((RLChunked si sn cnt bc lt _ blks cb tl)
-       (cond
-         ((fx= idx si) (logsnap-term sn))
-         ((or (fx< idx si) (fx> (fx- idx si) cnt)) -1)
-         ((fx= (fx- idx si) cnt) lt)
-         (t (chunked-slot-term cnt bc blks cb tl (fx- (fx- idx si) 1)))))
+       (let ((d (fx- idx si)))
+         (cond
+           ((fx= idx si) (logsnap-term sn))
+           ((or (fx< idx si) (fx<= d 0) (fx> d cnt)) -1)
+           ((fx= d cnt) lt)
+           (t (chunked-slot-term cnt bc blks cb tl (fx- d 1))))))
       ((RLRaw si stm _ _ pv cnt)
-       (cond
-         ((fx= idx si) stm)
-         ((or (fx< idx si) (fx> (fx- idx si) cnt)) -1)
-         (t (logentry-term (pvec-ref pv (fx- (fx- idx si) 1))))))))
+       (let ((d (fx- idx si)))
+         (cond
+           ((fx= idx si) stm)
+           ((or (fx< idx si) (fx<= d 0) (fx> d cnt) (fx> d (pvec-len pv))) -1)
+           (t (logentry-term (pvec-ref pv (fx- d 1)))))))))
 
   ;; Direct bounds-checked LogEntry lookup at 1-based idx (errors if compacted or out of range).
   (def raft-log-entry-at ((lg RaftLog) (idx i64)) -> LogEntry
     (match lg
       ((RLChunked si _ cnt bc _ _ blks cb tl)
-       (if (or (fx<= idx si) (fx> (fx- idx si) cnt))
-         (error "raft_log: entry index out of range")
-         (chunked-slot-entry cnt bc blks cb tl (fx- (fx- idx si) 1) idx)))
+       (let ((d (fx- idx si)))
+         (if (or (fx<= idx si) (fx<= d 0) (fx> d cnt))
+           (error "raft_log: entry index out of range")
+           (chunked-slot-entry cnt bc blks cb tl (fx- d 1) idx))))
       ((RLRaw si _ _ _ pv cnt)
-       (if (or (fx<= idx si) (fx> (fx- idx si) cnt))
-         (error "raft_log: entry index out of range")
-         (pvec-ref pv (fx- (fx- idx si) 1))))))
+       (let ((d (fx- idx si)))
+         (if (or (fx<= idx si) (fx<= d 0) (fx> d cnt) (fx> d (pvec-len pv)))
+           (error "raft_log: entry index out of range")
+           (pvec-ref pv (fx- d 1)))))))
 
   ;; O(1) lookup of an uncompacted log entry, returning None if compacted or out of bounds.
   (def raft-log-entry ((lg RaftLog) (idx i64)) -> (r/Option LogEntry)
     (match lg
       ((RLChunked si _ cnt bc _ _ blks cb tl)
-       (if (or (fx<= idx si) (fx> (fx- idx si) cnt))
-         (r/None)
-         (r/Some (chunked-slot-entry cnt bc blks cb tl (fx- (fx- idx si) 1) idx))))
+       (let ((d (fx- idx si)))
+         (if (or (fx<= idx si) (fx<= d 0) (fx> d cnt))
+           (r/None)
+           (r/Some (chunked-slot-entry cnt bc blks cb tl (fx- d 1) idx)))))
       ((RLRaw si _ _ _ pv cnt)
-       (if (or (fx<= idx si) (fx> (fx- idx si) cnt))
-         (r/None)
-         (r/Some (pvec-ref pv (fx- (fx- idx si) 1)))))))
+       (let ((d (fx- idx si)))
+         (if (or (fx<= idx si) (fx<= d 0) (fx> d cnt) (fx> d (pvec-len pv)))
+           (r/None)
+           (r/Some (pvec-ref pv (fx- d 1))))))))
 
   ;; Single-pass reverse + contiguity check + columnar uniformity probe over 32 reversed entries.
   ;; Returns (values fwd total-bytes const-term uniform-len); total-bytes == -1 on non-contiguous index.
@@ -750,7 +789,7 @@
       (if (and (pairp es) (null (cdr es))
                (fx= (appendreq-term req) rterm)
                (fx= (appendreq-leader-id req) lid)
-               (fx> rterm 0) (fx> lid 0))
+               (fx> rterm 0) (fx> lid 0) (fx>= old-ci 0))
         (let* ((e (car es))
                (pli (appendreq-prev-log-index req))
                (plt (appendreq-prev-log-term req))
@@ -769,7 +808,7 @@
             (match lg
               ((RLChunked si sn cnt bc lt fu blks cb tl)
                (let ((last-i (fx+ si cnt)))
-                 (if (or (not (fx= pli last-i)) (not (fx= plt lt)))
+                 (if (or (fx< si 0) (not (fx= pli last-i)) (not (fx= plt lt)))
                    (try-append-miss lg)
                    (let* ((last-new (fx+ pli 1))
                           (cand-ci (if (fx< lc last-new) lc last-new))
@@ -798,21 +837,22 @@
   (def raft-log-commit-one ((lg RaftLog) (idx i64) (term i64)) -> (r/Option LogEntry)
     (match lg
       ((RLChunked si _ cnt bc lt _ blks cb tl)
-       (let ((last-i (fx+ si cnt)))
+       (let ((d (fx- idx si)))
          (cond
-           ((or (fx<= idx si) (fx> idx last-i)) (r/None))
-           ((fx= idx last-i)
+           ((or (fx<= idx si) (fx<= d 0) (fx> d cnt)) (r/None))
+           ((fx= d cnt)
             (if (not (fx= lt term))
               (r/None)
               (r/Some (if (pairp tl) (car tl) (chunk-entry (chunk-at-raw blks cb (fxshr (fx- cnt 1) 5)) (fxand (fx- cnt 1) 31) idx)))))
            (t
-            (let ((e (chunked-slot-entry cnt bc blks cb tl (fx- idx (fx+ si 1)) idx)))
+            (let ((e (chunked-slot-entry cnt bc blks cb tl (fx- d 1) idx)))
               (if (fx= (logentry-term e) term) (r/Some e) (r/None)))))))
       ((RLRaw si _ _ _ pv cnt)
-       (if (or (fx<= idx si) (fx> idx (fx+ si cnt)))
-         (r/None)
-         (let ((e (pvec-ref pv (fx- idx (fx+ si 1)))))
-           (if (fx= (logentry-term e) term) (r/Some e) (r/None)))))))
+       (let ((d (fx- idx si)))
+         (if (or (fx<= idx si) (fx<= d 0) (fx> d cnt) (fx> d (pvec-len pv)))
+           (r/None)
+           (let ((e (pvec-ref pv (fx- d 1))))
+             (if (fx= (logentry-term e) term) (r/Some e) (r/None))))))))
 
   ;; Append a list of entries in order, retaining the original log on empty input.
   (def raft-log-append-list ((lg RaftLog) (es (list LogEntry))) -> RaftLog
@@ -827,13 +867,14 @@
   ;; Return up to max-n uncompacted entries starting at from-idx.
   (def raft-log-slice ((lg RaftLog) (from-idx i64) (max-n i64)) -> (list LogEntry)
     (let ((si (raftlog-snap-index lg))
-          (cnt (raftlog-count lg)))
+          (cnt (match lg ((RLChunked _ _ c _ _ _ _ _ _) c) ((RLRaw _ _ _ _ pv c) (if (fx< c (pvec-len pv)) c (pvec-len pv))))))
       (if (or (fx<= max-n 0) (fx<= from-idx si))
         nil
-        (let ((start (fx- (fx- from-idx si) 1)))
-          (if (fx>= start cnt)
+        (let ((d (fx- from-idx si)))
+          (if (or (fx<= d 0) (fx> d cnt))
             nil
-            (let* ((avail (fx- cnt start))
+            (let* ((start (fx- d 1))
+                   (avail (fx- cnt start))
                    (take (if (fx< max-n avail) max-n avail)))
               (if (fx= take 1)
                 (list (log-slot-entry lg start from-idx))
@@ -853,13 +894,14 @@
   ;; always returning at least 1 entry when one exists at from-idx.
   (def raft-log-slice-bytes ((lg RaftLog) (from-idx i64) (max-n i64) (max-bytes i64)) -> (list LogEntry)
     (let ((si (raftlog-snap-index lg))
-          (cnt (raftlog-count lg)))
+          (cnt (match lg ((RLChunked _ _ c _ _ _ _ _ _) c) ((RLRaw _ _ _ _ pv c) (if (fx< c (pvec-len pv)) c (pvec-len pv))))))
       (if (or (fx<= max-n 0) (fx<= from-idx si))
         nil
-        (let ((start (fx- (fx- from-idx si) 1)))
-          (if (fx>= start cnt)
+        (let ((d (fx- from-idx si)))
+          (if (or (fx<= d 0) (fx> d cnt))
             nil
-            (let* ((avail (fx- cnt start))
+            (let* ((start (fx- d 1))
+                   (avail (fx- cnt start))
                    (take (if (fx< max-n avail) max-n avail)))
               (if (fx= take 1)
                 (list (log-slot-entry lg start from-idx))
@@ -911,24 +953,29 @@
   (def raft-log-truncate-from ((lg RaftLog) (from-idx i64)) -> RaftLog
     (match lg
       ((RLChunked si sn cnt bc _ _ blks cb tl)
-       (if (fx<= from-idx (fx+ si 1))
+       (if (fx<= from-idx si)
          (if (fx= cnt 0) lg (empty-chunked-at si sn))
-         (let ((keep (fx- from-idx (fx+ si 1))))
-           (if (fx>= keep cnt) lg (truncate-chunked si sn cnt bc blks cb tl keep)))))
+         (let ((d (fx- from-idx si)))
+           (cond
+             ((fx= d 1) (if (fx= cnt 0) lg (empty-chunked-at si sn)))
+             ((or (fx<= d 0) (fx> d cnt)) lg)
+             (t (truncate-chunked si sn cnt bc blks cb tl (fx- d 1)))))))
       ((RLRaw si stm sd sps pv cnt)
-       (if (fx<= from-idx (fx+ si 1))
+       (if (fx<= from-idx si)
          (if (fx= cnt 0) lg (make-raftlog si stm sd sps (pvec-empty) 0))
-         (let ((keep (fx- from-idx (fx+ si 1))))
-           (if (fx>= keep cnt)
-             lg
-             (let ((pv2 (if (fx> (fx- (pvec-len pv) keep) 256)
-                          (copy-pvec-range pv 0 keep (pvec-empty))
-                          pv)))
-               (RLRaw si stm sd sps pv2 keep))))))))
+         (let ((d (fx- from-idx si)))
+           (cond
+             ((fx= d 1) (if (fx= cnt 0) lg (make-raftlog si stm sd sps (pvec-empty) 0)))
+             ((or (fx<= d 0) (fx> d cnt)) lg)
+             (t (let* ((keep (fx- d 1))
+                       (pv2 (if (fx> (fx- (pvec-len pv) keep) 256)
+                              (copy-pvec-range pv 0 keep (pvec-empty))
+                              pv)))
+                  (RLRaw si stm sd sps pv2 keep)))))))))
 
   ;; Walk backward from slot i while entry term equals target-term to find earliest index.
   (def- first-term-loop ((lg RaftLog) (si i64) (i i64) (target-term i64)) -> i64
-    (if (or (fx<= i 0) (not (fx= (raft-log-term lg (fx+ si i)) target-term)))
+    (if (or (fx<= i 0) (not (fx= (log-slot-term lg (fx- i 1)) target-term)))
       (fx+ si (fx+ i 1))
       (first-term-loop lg si (fx- i 1) target-term)))
 
@@ -938,16 +985,16 @@
           (cnt (raftlog-count lg)))
       (if (fx<= from-idx si)
         (fx+ si 1)
-        (let ((slot (fx- from-idx (fx+ si 1))))
-          (if (fx>= slot cnt)
+        (let ((d (fx- from-idx si)))
+          (if (or (fx<= d 0) (fx> d cnt))
             (fx+ si 1)
-            (first-term-loop lg si slot target-term))))))
+            (first-term-loop lg si (fx- d 1) target-term))))))
 
   ;; Walk backward from slot i searching for target-term without allocating LogEntry records.
   (def- last-term-scan ((lg RaftLog) (si i64) (st i64) (i i64) (target-term i64)) -> i64
     (if (fx< i 0)
       (if (and (fx> si 0) (fx= st target-term)) si -1)
-      (let ((tm (raft-log-term lg (fx+ si (fx+ i 1)))))
+      (let ((tm (log-slot-term lg i)))
         (cond
           ((fx= tm target-term) (fx+ si (fx+ i 1)))
           ((fx< tm target-term) -1)
@@ -981,7 +1028,7 @@
            (end (if (fx<= up-to-idx si)
                   0
                   (let ((k (fx- up-to-idx si)))
-                    (if (fx> k cnt) cnt k)))))
+                    (if (or (fx<= k 0) (fx> k cnt)) cnt k)))))
       (replay-conf-loop lg (fx+ si 1) 0 end (raftlog-snap-peers lg) max-peers)))
 
   ;; Scan backward from slot i for the latest EntryConfChange index without allocating LogEntry records.
@@ -1007,14 +1054,13 @@
   (def raft-log-compact ((lg RaftLog) (snap-idx i64) (snap-term i64) (snap-data str) (snap-peers (list i64))) -> RaftLog
     (let* ((old-si (raftlog-snap-index lg))
            (cnt (raftlog-count lg))
-           (last-idx (fx+ old-si cnt))
            (fresh (empty-chunked-at snap-idx (make-logsnap snap-term snap-data snap-peers))))
-      (cond
-        ((fx<= snap-idx old-si) lg)
-        ((and (fx<= snap-idx last-idx) (fx= (raft-log-term lg snap-idx) snap-term))
-         (let ((drop (fx- snap-idx old-si)))
-           (if (fx< drop cnt) (compact-copy-loop lg (fx+ old-si 1) drop cnt fresh) fresh)))
-        (t fresh))))
+      (if (fx<= snap-idx old-si)
+        lg
+        (let ((drop (fx- snap-idx old-si)))
+          (if (and (fx> drop 0) (fx<= drop cnt) (fx= (raft-log-term lg snap-idx) snap-term))
+            (if (fx< drop cnt) (compact-copy-loop lg (fx+ old-si 1) drop cnt fresh) fresh)
+            fresh)))))
 
   ;; Validate contiguous slots [i..cnt) in RLChunked tail and chunks for raft-restart (zero LogEntry allocation).
   (def- valid-chunked-terms ((cnt i64) (bc i64) (blks (vec (vec LogChunk))) (cb (vec LogChunk))
@@ -1361,31 +1407,10 @@
              (match (log-wire-size lg (fx+ si 1) 0 cnt (fx+ si 1) stm term max-eb fixed max-sb)
                ((r/Err e) (r/Err e))
                ((r/Ok total)
-                (r/Ok (finish-crc-seeded
-                        (push-entries-log!
-                          (strbuf-push-u32!
-                            (push-peers!
-                              (strbuf-push-u32!
-                                (strbuf-push-str!
-                                  (strbuf-push-u32!
-                                    (strbuf-push-u64!
-                                      (strbuf-push-u64!
-                                        (strbuf-push-u64!
-                                          (strbuf-push-u64!
-                                            (strbuf-push-u64!
-                                              (strbuf-push-u64! (strbuf-new total) 5709710930)
-                                              nid)
-                                            term)
-                                          vf)
-                                        si)
-                                      stm)
-                                    (len sd))
-                                  sd)
-                                (len sps))
-                              sps)
-                            cnt)
-                          lg (fx+ si 1) 0 cnt)
-                        2865700774))))))))))
+                (let* (((sb1 !strbuf) (strbuf-push-u64! (strbuf-push-u64! (strbuf-push-u64! (strbuf-push-u64!
+                                        (strbuf-push-u64! (strbuf-push-u64! (strbuf-new total) 5709710930) nid) term) vf) si) stm))
+                       ((sb2 !strbuf) (strbuf-push-u32! (push-peers! (strbuf-push-u32! (strbuf-push-str! (strbuf-push-u32! sb1 (len sd)) sd) (len sps)) sps) cnt)))
+                  (r/Ok (finish-crc-seeded (push-entries-log! sb2 lg (fx+ si 1) 0 cnt) 2865700774)))))))))))
 
   ;; Decode the body of a CRC-verified "RFST" state frame after the 8-byte header.
   (def- decode-state-body ((raw str) (end i64) (lim RaftLimits)) -> (r/Result PersistentState str)
@@ -1621,27 +1646,9 @@
              (fx>= mi (raft-max-index)) (fx>= ci (raft-max-index)) (fx>= seq (raft-max-index)))
          (r/Err "raft: term or index exceeds limit"))
         (t
-         (let ((frame (strbuf-to-str
-                        (strbuf-push-u32!
-                          (strbuf-push-u64!
-                            (strbuf-push-u64!
-                              (strbuf-push-u64!
-                                (strbuf-push-u64!
-                                  (strbuf-push-byte!
-                                    (strbuf-push-u64!
-                                      (strbuf-push-u64!
-                                        (strbuf-push-u64!
-                                          (strbuf-push-u64! (strbuf-new 69) 6602712303186)
-                                          from)
-                                        to)
-                                      tm)
-                                    (if (appendresp-success resp) 1 0))
-                                  mi)
-                                ct)
-                              ci)
-                            seq)
-                          0))))
-           (r/Ok (bytes-patch-u32 frame 65 (crc32-ieee-str 2426279537 frame 8 57))))))))
+         (let* (((sb1 !strbuf) (strbuf-push-byte! (strbuf-push-u64! (rpc-hdr 6 from to 69) tm) (if (appendresp-success resp) 1 0)))
+                ((sb2 !strbuf) (strbuf-push-u64! (strbuf-push-u64! (strbuf-push-u64! (strbuf-push-u64! sb1 mi) ct) ci) seq)))
+           (r/Ok (finish-crc-seeded sb2 2426279537)))))))
 
   ;; Encode an AppendEntries response frame with zero-spill strbuf allocation and seeded 57-byte CRC-32.
   (def- encode-append-resp ((from i64) (to i64) (resp AppendResp) (max-rb i64)) -> (r/Result str str)
