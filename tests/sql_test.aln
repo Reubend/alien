@@ -427,6 +427,11 @@
       (ck "parameter IS NULL" "1" (qp "SELECT ?4 IS NULL" ps))
       (cke "parameter number zero" "variable number" (qp "SELECT ?0" ps))
       (cke "parameter number too large" "variable number" (qp "SELECT ?40000" ps))
+      (cke "bare ? past 32766 in one statement" "variable number" (qp "SELECT ?32766, ?" ps))
+      (cke "bare ? past 32766 across statements" "variable number" (qp "SELECT ?32766; SELECT ?" ps))
+      (ck "bare ? at 32766 boundary" "NULL, NULL" (qp "SELECT ?32765, ?" ps))
+      (ck "leading zeros in ?N" "7" (qp "SELECT ?000000001" ps))
+      (cke "all-zero padded ?N rejected" "variable number" (qp "SELECT ?00000000" ps))
       (cke "named parameters are rejected" "unrecognized token" (qp "SELECT $name" ps)))))
 
 ;; Division and remainder by zero are errors (SQL standard), for integers, reals and text operands.
