@@ -159,7 +159,10 @@
         (cond
           ((not (fx= (tok-kind t0) 7)) (number-params (cdr ts) mx (cons t0 acc)))
           ((fx= (tok-num t0) 0)
-           (number-params (cdr ts) (fx+ mx 1) (cons (make-tok 7 (tok-text t0) (tok-pos t0) (tok-end t0) (fx+ mx 1)) acc)))
+           (if (fx>= mx 32766)
+             (values (fail "variable number must be between ?1 and ?32766") mx)
+             (let ((nx (fx+ mx 1)))
+               (number-params (cdr ts) nx (cons (make-tok 7 (tok-text t0) (tok-pos t0) (tok-end t0) nx) acc)))))
           (t (number-params (cdr ts) (if (fx> (tok-num t0) mx) (tok-num t0) mx) (cons t0 acc)))))))
 
   ;; Scans digits from i accumulating integer value while length <= 15; returns (values end val) with val = -1 if > 15 digits.
@@ -245,15 +248,20 @@
                  (values (lex-fail s i n) has-p n)
                  (lex-loop s (fx+ j 1) n (cons (make-tok 2 (sub s (fx+ i 1) j) i (fx+ j 1) 0) acc) has-p stop-semi))))
             ((or (fx= c 63) (fx= c 36))
-             (let ((j (skip-digits s (fx+ i 1) n)))
+             (let* ((d0 (fx+ i 1))
+                    (j (skip-digits s d0 n)))
                (cond
-                 ((and (fx= c 36) (fx= j (fx+ i 1))) (values (lex-fail s i (skip-ident s (fx+ i 1) n)) has-p n))
+                 ((and (fx= c 36) (fx= j d0)) (values (lex-fail s i (skip-ident s d0 n)) has-p n))
                  ((and (fx< j n) (ident-char-p (byte s j))) (values (lex-fail s i (skip-ident s j n)) has-p n))
-                 ((fx> (fx- j i) 7) (values (fail "variable number must be between ?1 and ?32766") has-p n))
-                 (t (let ((num (if (fx= j (fx+ i 1)) 0 (int (sub s (fx+ i 1) j)))))
-                      (if (or (fx> num 32766) (and (fx= num 0) (fx> j (fx+ i 1))))
+                 ((fx= j d0) (lex-loop s j n (cons (make-tok 7 (sub s i j) i j 0) acc) t stop-semi))
+                 (t (let* ((z (skip-zeros s d0 j))
+                           (nd (fx- j z)))
+                      (if (or (fx= nd 0) (fx> nd 5))
                         (values (fail "variable number must be between ?1 and ?32766") has-p n)
-                        (lex-loop s j n (cons (make-tok 7 (sub s i j) i j num) acc) t stop-semi)))))))
+                        (let ((num (int (sub s z j))))
+                          (if (fx> num 32766)
+                            (values (fail "variable number must be between ?1 and ?32766") has-p n)
+                            (lex-loop s j n (cons (make-tok 7 (sub s i j) i j num) acc) t stop-semi)))))))))
             (t
              (let ((op (lex-op c c2 i)))
                (if op
