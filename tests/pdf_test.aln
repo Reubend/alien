@@ -378,7 +378,22 @@
              (let ((bomb (rep (cat (bytes-byte 129) "A") 524289)))
                (match (pf/runlength-decode bomb 500000000)
                  ((r/Err msg) (equal msg "pdf: decoded stream exceeds limit"))
-                 (_ nil))))))
+                 (_ nil))))
+        (chk "pdf_enc/utf8-next and pdf_obj parsers fail closed on negative/OOB bounds"
+             (and (bind ((cp i64) (j i64)) (pe/utf8-next "" 0) (and (fx= cp 65533) (fx= j 0)))
+                  (bind ((cp i64) (j i64)) (pe/utf8-next "abc" -1) (and (fx= cp 65533) (fx= j 0)))
+                  (fx= (po/obj-int (po/parse-number "" 0 0) -1) 0)
+                  (fx= (po/obj-int (po/parse-number "12" 5 6) -1) 0)
+                  (fx= (po/obj-int (po/parse-number "12" -1 2) -1) 0)
+                  (bind ((o po/Obj) (q i64)) (po/parse-value "123" -1 3 0 (po/default-limits)) (and (po/err? o) (fx= q 0)))
+                  (bind ((o po/Obj) (q i64)) (po/parse-value "123" 0 100 0 (po/default-limits)) (and (fx= (po/obj-int o -1) 123) (fx= q 3)))
+                  (bind ((o po/Obj) (q i64)) (po/parse-name-at "abc" -1 3) (and (equal (po/obj-name o) "") (fx= q 0)))
+                  (bind ((o po/Obj) (q i64)) (po/parse-literal-at "abc" -1 3) (and (po/err? o) (fx= q 0)))
+                  (bind ((o po/Obj) (q i64)) (po/parse-hex-at "ab" 5 10) (and (po/err? o) (fx= q 2)))
+                  (fx= (po/skip-ws "  x" -1 3) 0)
+                  (fx= (po/skip-ws "  x" 0 100) 2)
+                  (fx= (po/scan-regular "abc" -1 3) 0)
+                  (fx= (po/scan-regular "abc" 0 100) 3)))))
 
 ;; Entry point: every check must pass.
 (def main () -> str

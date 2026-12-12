@@ -118,9 +118,9 @@
   (def- ones ((w !f64-vec) (i i64) (n i64)) -> !f64-vec
     (if (fx>= i n) w (ones (f64-vec-set w i 1.0) (fx+ i 1) n)))
 
-  ;; The n-point Tukey window with taper fraction p clamped to [0, 1] (libFLAC's tukey(p) shape; empty when n <= 0).
+  ;; The n-point Tukey window with taper fraction p clamped to [0, 1] (libFLAC's tukey(p) shape; empty when n <= 0 or > 2^25).
   (def tukey ((n i64) (p f64)) -> f64-vec
-    (if (fx<= n 0)
+    (if (or (fx<= n 0) (fx> n 33554432))
       (f64-vec-make 0 0.0)
       (let* ((pc (cond ((or (not (f64= (f64- p p) 0.0)) (not (f64> p 0.0))) 0.0)
                        ((f64> p 1.0) 1.0)
@@ -223,22 +223,28 @@
     (cond ((fx= j (fx- i 1)) (reverse (cons k acc)))
           (t (lev-next a k i (fx+ j 1) (cons (f64- (f64-vec-ref a j) (f64* k (f64-vec-ref a (fx- (fx- i 2) j)))) acc)))))
 
-  ;; Levinson-Durbin recursion from order i to max on autocorrelation r with error err.
+  ;; Levinson-Durbin recursion from order i to max on autocorrelation r with error err (stops early on non-finite/non-positive error).
   (def- levinson ((r f64-vec) (a f64-vec) (err f64) (i i64) (max i64) (cs (list f64-vec)) (es (list f64))) -> LpcSet
-    (if (or (fx> i max) (not (f64> err 0.0)))
+    (if (or (fx> i max) (not (f64> err 0.0)) (not (f64= (f64- err err) 0.0)))
       (make-lpcset (apply vec (reverse cs)) (f64-vec-from-list (reverse es)) (fx- i 1))
-      (let* ((k (f64/ (f64- (f64-vec-ref r i) (lev-dot a r i 1 0.0)) err))
-             (a2 (f64-vec-from-list (lev-next a k i 0 nil)))
-             (e2 (f64* err (f64- 1.0 (f64* k k)))))
-        (levinson r a2 e2 (fx+ i 1) max (cons a2 cs) (cons e2 es)))))
+      (let ((k (f64/ (f64- (f64-vec-ref r i) (lev-dot a r i 1 0.0)) err)))
+        (if (not (f64= (f64- k k) 0.0))
+          (make-lpcset (apply vec (reverse cs)) (f64-vec-from-list (reverse es)) (fx- i 1))
+          (let ((a2 (f64-vec-from-list (lev-next a k i 0 nil)))
+                (e2 (f64* err (f64- 1.0 (f64* k k)))))
+            (levinson r a2 e2 (fx+ i 1) max (cons a2 cs) (cons e2 es)))))))
 
   ;; Windows x[off .. off+n), computes its autocorrelation via AVX2 lag-dot, and solves orders 1..maxorder
-  ;; (fewer when the error vanishes; order 0 when the windowed signal is silent).
+  ;; (fewer when the error vanishes; order 0 when bounds are invalid, signal is silent, or autocorrelation overflows).
   (def analyze ((x i64-vec) (off i64) (n i64) (w f64-vec) (maxorder i64)) -> LpcSet
-    (let ((r (autoc-fast x off n w maxorder)))
-      (if (not (f64> (f64-vec-ref r 0) 0.0))
+    (let ((mo (if (fx< maxorder (fx- n 1)) maxorder (fx- n 1))))
+      (if (or (fx< off 0) (fx<= n 1) (fx<= mo 0) (fx> off (len x)) (fx> n (fx- (len x) off)) (fx< (len w) n))
         (make-lpcset (vec) (f64-vec-from-list nil) 0)
-        (levinson r (f64-vec-from-list nil) (f64-vec-ref r 0) 1 maxorder nil nil))))
+        (let* ((r (autoc-fast x off n w mo))
+               (r0 (f64-vec-ref r 0)))
+          (if (or (not (f64> r0 0.0)) (not (f64= (f64- r0 r0) 0.0)))
+            (make-lpcset (vec) (f64-vec-from-list nil) 0)
+            (levinson r (f64-vec-from-list nil) r0 1 mo nil nil))))))
 
   ;; analyze with a precomputed Q15 window parameter kept for API compatibility (delegates to AVX2 autoc-fast).
   (def analyze-q15 ((x i64-vec) (off i64) (n i64) (w f64-vec) (wq i64-vec) (maxorder i64)) -> LpcSet

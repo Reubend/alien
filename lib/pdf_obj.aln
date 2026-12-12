@@ -83,8 +83,10 @@
   (def- skip-comment ((s str) (i i64) (n i64)) -> i64
     (cond ((fx>= i n) n) ((or (fx= (byte s i) 10) (fx= (byte s i) 13)) i) (t (skip-comment s (fx+ i 1) n))))
 
-  ;; Skips whitespace and comments; returns the next significant offset (n at end of input).
-  (def skip-ws ((s str) (i i64) (n i64)) -> i64 (skip-cls s i n (classes)))
+  ;; Skips whitespace and comments; returns the next significant offset (clamped to [0, len s]).
+  (def skip-ws ((s str) (i i64) (n i64)) -> i64
+    (let* ((slen (len s)) (lim-n (if (fx> n slen) slen n)))
+      (if (fx< i 0) 0 (skip-cls s i lim-n (classes)))))
 
   ;; Loop of skip-ws with the class table in hand.
   (def- skip-cls ((s str) (i i64) (n i64) (cls str)) -> i64
@@ -93,8 +95,10 @@
           ((fx= (byte s i) 37) (skip-cls s (skip-comment s (fx+ i 1) n) n cls))
           (t i)))
 
-  ;; End offset of the run of regular characters starting at i.
-  (def scan-regular ((s str) (i i64) (n i64)) -> i64 (scan-cls s i n (classes)))
+  ;; End offset of the run of regular characters starting at i (clamped to [0, len s]).
+  (def scan-regular ((s str) (i i64) (n i64)) -> i64
+    (let* ((slen (len s)) (lim-n (if (fx> n slen) slen n)))
+      (if (fx< i 0) 0 (scan-cls s i lim-n (classes)))))
 
   ;; Loop of scan-regular with the class table in hand.
   (def- scan-cls ((s str) (i i64) (n i64) (cls str)) -> i64
@@ -141,11 +145,13 @@
              (parse-num-loop s k (fx+ i 1) j neg nil digits (fx+ dots 1) val scale)))
           (t (if (fx= dots 0) (PInt 0) (PReal 0.0)))))))
 
-  ;; Parses a number token [i, j): PInt for integers, PReal for decimals. A malformed token (several signs or
-  ;; points, no digits) yields 0, as pypdf does, rather than an error. Reals keep at most 40 significant bytes.
+  ;; Parses a number token [i, j): PInt for integers, PReal for decimals. A malformed or out-of-bounds token (several
+  ;; signs or points, no digits) yields 0, as pypdf does, rather than an error. Reals keep at most 40 significant bytes.
   (def parse-number ((s str) (i i64) (j i64)) -> Obj
-    (let* ((c (byte s i)) (neg (fx= c 45)) (k (if (or (fx= c 43) (fx= c 45)) (fx+ i 1) i)))
-      (parse-num-loop s k k j neg (fx<= (fx- j k) 15) 0 0 0 0)))
+    (if (or (fx< i 0) (fx>= i j) (fx> j (len s)))
+      (PInt 0)
+      (let* ((c (byte s i)) (neg (fx= c 45)) (k (if (or (fx= c 43) (fx= c 45)) (fx+ i 1) i)))
+        (parse-num-loop s k k j neg (fx<= (fx- j k) 15) 0 0 0 0))))
 
   ;; Long tokens keep the existing 40-byte truncation and general decimal conversion.
   (def- long-real ((s str) (k i64) (j i64)) -> f64
@@ -170,12 +176,15 @@
                        (strbuf-push-byte! sb (fx+ (fx* 16 (hex-val (byte s (fx+ i 1)))) (hex-val (byte s (fx+ i 2))))))
           (name-decode s (fx+ i 1) j (strbuf-push-byte! sb c))))))
 
-  ;; Parses a name whose body starts at i (just after the slash).
+  ;; Parses a name whose body starts at i (just after the slash), clamping bounds to [0, len s].
   (def parse-name-at ((s str) (i i64) (n i64)) -> (values Obj i64)
-    (let ((j (scan-regular s i n)))
-      (if (fx< (bytes-find-byte-in s i j 35) 0)
-        (values (PName (sub s i j)) j)
-        (values (PName (name-decode s i j (strbuf-new (fx- j i)))) j))))
+    (let* ((slen (len s)) (lim-n (if (fx> n slen) slen n)))
+      (if (or (fx< i 0) (fx>= i lim-n))
+        (values (PName "") (if (fx< i 0) 0 lim-n))
+        (let ((j (scan-regular s i lim-n)))
+          (if (fx< (bytes-find-byte-in s i j 35) 0)
+            (values (PName (sub s i j)) j)
+            (values (PName (name-decode s i j (strbuf-new (fx- j i)))) j))))))
 
   ;; Octal escape: up to three digits starting at i; returns the byte value (low 8 bits) and the next offset.
   (def- octal-esc ((s str) (i i64) (n i64) (k i64) (acc i64)) -> (values i64 i64)
@@ -214,11 +223,14 @@
   ;; Parses a literal string whose body starts at i (just after the opening parenthesis). The common case, no
   ;; backslash, nested parenthesis or CR before the closing parenthesis, is a single substring copy.
   (def parse-literal-at ((s str) (i i64) (n i64)) -> (values Obj i64)
-    (let ((close (bytes-find-byte-in s i n 41)))
-      (if (and (fx>= close 0) (fx< (bytes-find-byte-in s i close 92) 0) (fx< (bytes-find-byte-in s i close 40) 0)
-               (fx< (bytes-find-byte-in s i close 13) 0))
-        (values (PStr (sub s i close)) (fx+ close 1))
-        (lit-slow s i n 0 (strbuf-new 64)))))
+    (let* ((slen (len s)) (lim-n (if (fx> n slen) slen n)))
+      (if (or (fx< i 0) (fx>= i lim-n))
+        (values (PErr "pdf: unterminated literal string") (if (fx< i 0) 0 lim-n))
+        (let ((close (bytes-find-byte-in s i lim-n 41)))
+          (if (and (fx>= close 0) (fx< (bytes-find-byte-in s i close 92) 0) (fx< (bytes-find-byte-in s i close 40) 0)
+                   (fx< (bytes-find-byte-in s i close 13) 0))
+            (values (PStr (sub s i close)) (fx+ close 1))
+            (lit-slow s i lim-n 0 (strbuf-new 64)))))))
 
   ;; Hex string body: whitespace skipped, an odd final digit padded with 0, any other byte is an error.
   (def- hex-loop ((s str) (i i64) (n i64) (hi i64) (sb !strbuf)) -> (values Obj i64)
@@ -234,8 +246,11 @@
   ;; Parses a hex string whose body starts at i (just after '<'). The buffer is presized from a '>' found within the
   ;; next 256 bytes only, so a parse that fails at its first bad digit never searches the rest of the input.
   (def parse-hex-at ((s str) (i i64) (n i64)) -> (values Obj i64)
-    (let ((close (bytes-find-byte-in s i (if (fx< (fx- n i) 256) n (fx+ i 256)) 62)))
-      (hex-loop s i n -1 (strbuf-new (if (fx> close i) (fx+ (fxshr (fx- close i) 1) 1) 128)))))
+    (let* ((slen (len s)) (lim-n (if (fx> n slen) slen n)))
+      (if (or (fx< i 0) (fx>= i lim-n))
+        (values (PErr "pdf: unterminated hex string") (if (fx< i 0) 0 lim-n))
+        (let ((close (bytes-find-byte-in s i (if (fx< (fx- lim-n i) 256) lim-n (fx+ i 256)) 62)))
+          (hex-loop s i lim-n -1 (strbuf-new (if (fx> close i) (fx+ (fxshr (fx- close i) 1) 1) 128)))))))
 
   ;; ---------------------------------------------------------------------------
   ;; Values
@@ -368,19 +383,22 @@
   (def parse-content-value ((s str) (i i64) (n i64) (depth i64) (lim Limits)) -> (values Obj i64)
     (parse-value-mode s i n depth lim nil))
 
-  ;; Shared top-level value parser parameterized by allow-ref.
+  ;; Shared top-level value parser parameterized by allow-ref (guards negative i and clamps n to len s).
   (def- parse-value-mode ((s str) (i i64) (n i64) (depth i64) (lim Limits) (allow-ref bool)) -> (values Obj i64)
-    (let ((p (skip-ws s i n)))
-      (if (fx>= p n) (values (PErr "pdf: unexpected end of data") n)
-        (case (byte s p)
-          ((47) (parse-name-at s (fx+ p 1) n))
-          ((40) (parse-literal-at s (fx+ p 1) n))
-          ((60) (if (and (fx< (fx+ p 1) n) (fx= (byte s (fx+ p 1)) 60))
-                  (parse-val-loop s p n depth (limits-max-depth lim) (elem-cap lim) nil 0 (PNull) allow-ref)
-                  (parse-hex-at s (fx+ p 1) n)))
-          ((91) (parse-val-loop s p n depth (limits-max-depth lim) (elem-cap lim) nil 0 (PNull) allow-ref))
-          ((41 62 93 123 125) (values (PErr "pdf: unexpected delimiter") p))
-          (else (parse-atom-mode s p n allow-ref))))))
+    (let* ((slen (len s)) (lim-n (if (fx> n slen) slen n)))
+      (if (fx< i 0)
+        (values (PErr "pdf: invalid offset") 0)
+        (let ((p (skip-ws s i lim-n)))
+          (if (fx>= p lim-n) (values (PErr "pdf: unexpected end of data") lim-n)
+            (case (byte s p)
+              ((47) (parse-name-at s (fx+ p 1) lim-n))
+              ((40) (parse-literal-at s (fx+ p 1) lim-n))
+              ((60) (if (and (fx< (fx+ p 1) lim-n) (fx= (byte s (fx+ p 1)) 60))
+                      (parse-val-loop s p lim-n depth (limits-max-depth lim) (elem-cap lim) nil 0 (PNull) allow-ref)
+                      (parse-hex-at s (fx+ p 1) lim-n)))
+              ((91) (parse-val-loop s p lim-n depth (limits-max-depth lim) (elem-cap lim) nil 0 (PNull) allow-ref))
+              ((41 62 93 123 125) (values (PErr "pdf: unexpected delimiter") p))
+              (else (parse-atom-mode s p lim-n allow-ref))))))))
 
   ;; Parses exactly one object from a whole string (trailing whitespace and comments allowed).
   (def parse-object ((s str)) -> (r/Result Obj str)

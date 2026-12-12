@@ -100,20 +100,22 @@
   (def- cont ((s str) (i i64)) -> i64
     (if (and (fx< i (len s)) (fx= (fxand (byte s i) 192) 128)) (fxand (byte s i) 63) -1))
 
-  ;; Decodes the UTF-8 sequence at i leniently: returns the code point and the next offset; an invalid byte yields
-  ;; U+FFFD and advances by one.
+  ;; Decodes the UTF-8 sequence at i leniently: returns the code point and the next offset; an invalid or out-of-bounds
+  ;; byte yields U+FFFD and advances safely within [0, len s].
   (def utf8-next ((s str) (i i64)) -> (values i64 i64)
-    (let ((b (byte s i)))
-      (cond
-        ((fx< b 128) (values b (fx+ i 1)))
-        ((and (fx>= b 194) (fx< b 224) (fx>= (cont s (fx+ i 1)) 0)) (values (fxor (fxshl (fxand b 31) 6) (cont s (fx+ i 1))) (fx+ i 2)))
-        ((and (fx>= b 224) (fx< b 240) (fx>= (cont s (fx+ i 1)) 0) (fx>= (cont s (fx+ i 2)) 0))
-         (let ((cp (fxor (fxor (fxshl (fxand b 15) 12) (fxshl (cont s (fx+ i 1)) 6)) (cont s (fx+ i 2)))))
-           (if (fx< cp 2048) (values 65533 (fx+ i 1)) (values cp (fx+ i 3)))))
-        ((and (fx>= b 240) (fx< b 245) (fx>= (cont s (fx+ i 1)) 0) (fx>= (cont s (fx+ i 2)) 0) (fx>= (cont s (fx+ i 3)) 0))
-         (let ((cp (fxor (fxor (fxshl (fxand b 7) 18) (fxshl (cont s (fx+ i 1)) 12)) (fxor (fxshl (cont s (fx+ i 2)) 6) (cont s (fx+ i 3))))))
-           (if (or (fx< cp 65536) (fx> cp 1114111)) (values 65533 (fx+ i 1)) (values cp (fx+ i 4)))))
-        (t (values 65533 (fx+ i 1))))))
+    (if (or (fx< i 0) (fx>= i (len s)))
+      (values 65533 (if (fx< i 0) 0 (len s)))
+      (let ((b (byte s i)))
+        (cond
+          ((fx< b 128) (values b (fx+ i 1)))
+          ((and (fx>= b 194) (fx< b 224) (fx>= (cont s (fx+ i 1)) 0)) (values (fxor (fxshl (fxand b 31) 6) (cont s (fx+ i 1))) (fx+ i 2)))
+          ((and (fx>= b 224) (fx< b 240) (fx>= (cont s (fx+ i 1)) 0) (fx>= (cont s (fx+ i 2)) 0))
+           (let ((cp (fxor (fxor (fxshl (fxand b 15) 12) (fxshl (cont s (fx+ i 1)) 6)) (cont s (fx+ i 2)))))
+             (if (fx< cp 2048) (values 65533 (fx+ i 1)) (values cp (fx+ i 3)))))
+          ((and (fx>= b 240) (fx< b 245) (fx>= (cont s (fx+ i 1)) 0) (fx>= (cont s (fx+ i 2)) 0) (fx>= (cont s (fx+ i 3)) 0))
+           (let ((cp (fxor (fxor (fxshl (fxand b 7) 18) (fxshl (cont s (fx+ i 1)) 12)) (fxor (fxshl (cont s (fx+ i 2)) 6) (cont s (fx+ i 3))))))
+             (if (or (fx< cp 65536) (fx> cp 1114111)) (values 65533 (fx+ i 1)) (values cp (fx+ i 4)))))
+          (t (values 65533 (fx+ i 1)))))))
 
   ;; The code points of a UTF-8 string, in order.
   (def utf8-cps ((s str)) -> (list i64) (reverse (cps-loop s 0 nil)))

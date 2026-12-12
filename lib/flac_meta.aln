@@ -82,10 +82,12 @@
   (def- u24be-at ((s str) (p i64)) -> i64
     (fxor (fxshl (bytes-u16be-at s p) 8) (byte s (fx+ p 2))))
 
-  ;; Big-endian u64 at p, or -1 when it does not fit below 2^60.
+  ;; Big-endian u64 at p, or -1 when out of bounds or it does not fit below 2^60.
   (def u64be-at ((s str) (p i64)) -> i64
-    (let ((hi (bytes-u32be-at s p)))
-      (if (fx>= hi 268435456) -1 (fxor (fxshl hi 32) (bytes-u32be-at s (fx+ p 4))))))
+    (if (or (fx< p 0) (fx> p (fx- (len s) 8)))
+      -1
+      (let ((hi (bytes-u32be-at s p)))
+        (if (fx>= hi 268435456) -1 (fxor (fxshl hi 32) (bytes-u32be-at s (fx+ p 4)))))))
 
   ;; True when s holds the fLaC marker at offset p.
   (def- marker-at ((s str) (p i64)) -> bool
