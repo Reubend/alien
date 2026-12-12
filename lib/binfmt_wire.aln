@@ -499,7 +499,9 @@
   (def- hex-big-loop ((n int) (min-d i64) (acc (list i64))) -> (list i64)
     (if (and (= n 0) (fx<= min-d 0))
       acc
-      (hex-big-loop (/ n 16) (fx- min-d 1) (cons (hex-digit (int (mod n 16))) acc))))
+      (let* ((r (mod n 16))
+             (d (if (fixnump r) (int r) (error "binfmt_wire: non-fixnum nibble"))))
+        (hex-big-loop (/ n 16) (fx- min-d 1) (cons (hex-digit d) acc)))))
 
   ;; Push a list of ASCII bytes into sb.
   (def- push-byte-list ((xs (list i64)) (sb !strbuf)) -> !strbuf

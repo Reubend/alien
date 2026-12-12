@@ -4914,6 +4914,15 @@ static bool handle_line(RtState *st, int fd, char *line) {
         if (st->is_cuda && st->cu.cuMemGetInfo_v2 && !st->cu.is_capturing) {
             (void)st->cu.cuMemGetInfo_v2(&vram_free, &vram_total);
         }
+        const char *cp_ac_env = getenv("ALIEN_ML_CP_AC");
+        int cp_ac_mode = (cp_ac_env && strcmp(cp_ac_env, "0") == 0) ? 0 :
+                         (cp_ac_env && strcmp(cp_ac_env, "1") == 0) ? 1 : -1;
+        unsigned int nccl_pg_mask = 0u;
+        for (int i = 0; i < RT_MAX_DIST_GROUPS && i < 31; ++i) {
+            if (rt_dist_group_live(i) && g_dist_groups[i].is_nccl && g_dist_groups[i].nccl_comm != NULL) {
+                nccl_pg_mask |= (1u << (unsigned int)i);
+            }
+        }
         int live_graphs = 0;
         for (int g = 1; g < RT_MAX_CGRAPHS; ++g) live_graphs += st->cgraphs[g].in_use ? 1 : 0;
         int dyn_tables = rt_dyn_emb_active_count();
@@ -4938,7 +4947,7 @@ static bool handle_line(RtState *st, int fd, char *line) {
                  "fa4_fwd_b256_launches=%" PRIu64 " fa4_fwd_cg2_launches=%" PRIu64 " "
                  "gqa16_tc_launches=%" PRIu64 " flash_bwd_v2_ready=%d flash_bwd_v2_launches=%" PRIu64 " "
                  "flash_det_bwd_launches=%" PRIu64 " xform_det_embed_launches=%" PRIu64 " "
-                 "vram_free=%zu vram_total=%zu capturing=%d live_graphs=%d deterministic=%d cublas_workspaces=%d "
+                 "vram_free=%zu vram_total=%zu cp_ac=%d nccl_pg_mask=%u capturing=%d live_graphs=%d deterministic=%d cublas_workspaces=%d "
                  "dist_colls=%" PRIu64 " dist_coll_ns=%" PRIu64 " dist_fx_inline=%" PRIu64 " dist_fx_hdr=%" PRIu64
                  " dist_fx_trusted=%" PRIu64 " dist_fx_audit_notes=%" PRIu64 " dist_fx_lane_audits=%" PRIu64
                  " dist_graph_colls=%" PRIu64 " dist_graph_replays=%" PRIu64
@@ -4979,7 +4988,7 @@ static bool handle_line(RtState *st, int fd, char *line) {
                  (st->cu.flash.bwd_v2_fn[0] != NULL && st->cu.flash.bwd_v2_fn[1] != NULL) ? 1 : 0,
                  st->cu.flash.bwd_v2_launches,
                  st->cu.flash.det_launches, st->cu.xform_det_launches,
-                 vram_free, vram_total, st->cu.is_capturing ? 1 : 0, live_graphs,
+                 vram_free, vram_total, cp_ac_mode, nccl_pg_mask, st->cu.is_capturing ? 1 : 0, live_graphs,
                  st->deterministic ? 1 : 0, st->cublas.n_ws,
                  g_fx.colls, g_fx.coll_ns, g_fx.n_inline, g_fx.n_hdr, g_fx.n_trusted, g_fx.n_audit_notes,
                  g_fx.n_lane_audits,

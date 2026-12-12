@@ -194,14 +194,26 @@ ncclResult_t ncclAllReduce(const void *sendbuff, void *recvbuff, size_t count,
     size_t nbytes = 0;
     if (es == 0 || __builtin_mul_overflow(count, es, &nbytes)) return ncclInvalidArgument;
     if (sendbuff && recvbuff && nbytes > 0) {
+        const char *sum_f32 = getenv("ALIEN_ML_MOCK_NCCL_SUM_F32");
         if ((datatype == 6 || datatype == 9) && (op == 0 || op == 4)) {
             mock_reduce_f16_bf16((const uint16_t *)sendbuff, (uint16_t *)recvbuff, count, datatype, op, nranks);
+        } else if (datatype == 7 && op == 0 && sum_f32 && strcmp(sum_f32, "1") == 0) {
+            const float *sf = (const float *)sendbuff;
+            float *rf = (float *)recvbuff;
+            for (size_t i = 0; i < count; ++i) rf[i] = sf[i] * (float)nranks;
         } else if (sendbuff != recvbuff) {
             memmove(recvbuff, sendbuff, nbytes);
         }
     }
-    char buf[128];
-    snprintf(buf, sizeof(buf), "ncclAllReduce count=%zu datatype=%d op=%d", count, datatype, op);
+    char buf[160];
+    const char *log_ptrs = getenv("ALIEN_ML_MOCK_NCCL_LOG_PTRS");
+    if (log_ptrs && strcmp(log_ptrs, "1") == 0) {
+        snprintf(buf, sizeof(buf), "ncclAllReduce count=%zu datatype=%d op=%d send=0x%llx recv=0x%llx",
+                 count, datatype, op,
+                 (unsigned long long)(uintptr_t)sendbuff, (unsigned long long)(uintptr_t)recvbuff);
+    } else {
+        snprintf(buf, sizeof(buf), "ncclAllReduce count=%zu datatype=%d op=%d", count, datatype, op);
+    }
     mock_log(buf);
     return ncclSuccess;
 }

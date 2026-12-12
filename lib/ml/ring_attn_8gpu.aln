@@ -26,7 +26,8 @@
           ringattncfg-d ringattncfg-bf16 ringattncfg-scale
           RingAttnState ringattnstate-p ringattnstate-sess ringattnstate-pg
           ringattnstate-rank ringattnstate-world ringattnstate-cfg
-          ring-attn-new! ring-attn-free!
+          ring-attn-new! ring-attn-new-tracked! ring-attn-free!
+          ring-free-quiesced! ring-free-events-rev-err!
           ring-attn-with-io ring-attn-split-zigzag! ring-attn-gather-zigzag!
           ring-attn-fwd! ring-attn-fwd-save! ring-attn-fwd-timed! ring-attn-bwd!
           ring-attn-o0 ring-attn-o1 ring-attn-lse0 ring-attn-lse1
@@ -218,130 +219,285 @@
                                                 (str done-eid) (str (len hs)))
                                           (handles-tokens hs nil)) " ")) "shm cp dkv get"))
 
+  ;; Synchronizes session comm and compute streams fail-closed (checking bounded comm streams first
+  ;; so busy shared or per-PG NCCL streams return retryable ERR_DIST_TIMEOUT without poisoning).
+  (def- ring-quiesce! ((sess rt/RtSession) (tag str)) -> any (!io !net !try)
+    (must (cs/nccl-comm-sync! sess) (cat tag " comm sync"))
+    (must (rt/rt-sync sess) (cat tag " sync")))
+
+  ;; Creates CUDA events for labels in order without eager pre-quiescence destruction.
+  ;; Returns (vec 'ok evs-fwd evs-lifo) on success or (vec 'err msg evs-lifo) on error.
+  (def- create-events-acc! ((sess rt/RtSession) (labels (list str)) (acc (list i64)))
+    -> any (!io !net !try)
+    (if (null labels)
+      (vec 'ok (reverse acc) acc)
+      (let ((r (xa-try (lambda () (must (cs/event-create-flags! sess 2) (car labels))))))
+        (if (eq (vec-ref r 0) 'ok)
+          (create-events-acc! sess (cdr labels) (cons (vec-ref r 1) acc))
+          (vec 'err (str (vec-ref r 1)) acc)))))
+
   ;; Allocates optional local step-0 dKV accumulators and events for Direct Host-SHM CP mode.
+  ;; Returns (vec 'ok scp-map evs-lifo) or (vec 'err msg evs-lifo) with zero eager event frees.
   (def- init-shm-cp-extra! ((sess rt/RtSession) (pg i64) (world i64) (nkv i64)
-                            (bf bool) (need-bwd bool)) -> any (!io !net !try)
+                            (bf bool) (need-bwd bool) (evs-rev (list i64))) -> any (!io !net !try)
     (let* ((kv-b (fx* 4 (fx* nkv (if bf 2 4))))
            (dkv-b (if need-bwd (fx* 4 (fx* nkv 4)) 4096))
-           (ready (if (fx> world 1) (shm-cp-prepare! sess pg kv-b dkv-b) nil))
-           (ev-kp (if ready (must (cs/event-create-flags! sess 2) "ev_kp") 0)))
-      (if (and ready need-bwd)
-        (map "shm-cp" t
-             "loc-dk0" (alloc! sess "f32" nkv "loc_dk0")
-             "loc-dv0" (alloc! sess "f32" nkv "loc_dv0")
-             "loc-dk1" (alloc! sess "f32" nkv "loc_dk1")
-             "loc-dv1" (alloc! sess "f32" nkv "loc_dv1")
-             "ev-kp" ev-kp
-             "ev-dg" (must (cs/event-create-flags! sess 2) "ev_dg"))
-        (map "shm-cp" ready "loc-dk0" 0 "loc-dv0" 0 "loc-dk1" 0 "loc-dv1" 0
-             "ev-kp" ev-kp "ev-dg" 0))))
+           (r0 (xa-try (lambda ()
+                         (let* ((ready (if (fx> world 1) (shm-cp-prepare! sess pg kv-b dkv-b) nil))
+                                (ev-kp (if ready (must (cs/event-create-flags! sess 2) "ev_kp") 0)))
+                           (cons ready ev-kp))))))
+      (if (not (eq (vec-ref r0 0) 'ok))
+        (vec 'err (str (vec-ref r0 1)) evs-rev)
+        (let* ((pair (vec-ref r0 1))
+               (ready (car pair))
+               (ev-kp (cdr pair))
+               (evs1 (if (fx> ev-kp 0) (cons ev-kp evs-rev) evs-rev)))
+          (if (and ready need-bwd)
+            (let ((r1 (xa-try
+                        (lambda ()
+                          (let* ((loc-dk0 (alloc! sess "f32" nkv "loc_dk0"))
+                                 (loc-dv0 (alloc! sess "f32" nkv "loc_dv0"))
+                                 (loc-dk1 (alloc! sess "f32" nkv "loc_dk1"))
+                                 (loc-dv1 (alloc! sess "f32" nkv "loc_dv1"))
+                                 (ev-dg (must (cs/event-create-flags! sess 2) "ev_dg")))
+                            (cons (map "shm-cp" t "loc-dk0" loc-dk0 "loc-dv0" loc-dv0
+                                       "loc-dk1" loc-dk1 "loc-dv1" loc-dv1
+                                       "ev-kp" ev-kp "ev-dg" ev-dg)
+                                  (cons ev-dg evs1)))))))
+              (if (eq (vec-ref r1 0) 'ok)
+                (vec 'ok (car (vec-ref r1 1)) (cdr (vec-ref r1 1)))
+                (vec 'err (str (vec-ref r1 1)) evs1)))
+            (vec 'ok (map "shm-cp" ready "loc-dk0" 0 "loc-dv0" 0 "loc-dk1" 0 "loc-dv1" 0
+                          "ev-kp" ev-kp "ev-dg" 0)
+                 evs1))))))
 
   ;; Returns true when the fused BF16 Tensor-Core training FA2 kernels apply (bf16, D in {64, 128}).
   (def- use-train-fa2-p ((cfg RingAttnCfg)) -> bool
     (let ((d (ringattncfg-d cfg)))
       (and (ringattncfg-bf16 cfg) (or (fx= d 64) (fx= d 128)))))
 
+  ;; Allocates backward ring buffers + SHM extra state inside ring epoch; caller owns rollback.
+  ;; Returns (vec 'ok RingAttnState evs-lifo) or (vec 'err msg evs-lifo).
+  (def- ring-attn-build-bwd! ((sess rt/RtSession) (pg i64) (rank i64) (world i64)
+                              (cfg RingAttnCfg) (need-bwd bool) (base any)
+                              (evs (list i64)) (evs-rev (list i64)))
+    -> any (!io !net !try)
+    (let* ((q-rows (get base "q-rows")) (nq (get base "nq")) (nkv (get base "nkv"))
+           (bf (ringattncfg-bf16 cfg))
+           (r-bwd (xa-try
+                    (lambda ()
+                      (map "norm0" (if need-bwd (alloc! sess "f32" (fx* 2 q-rows) "norm0") 0)
+                           "norm1" (if need-bwd (alloc! sess "f32" (fx* 2 q-rows) "norm1") 0)
+                           "delta0" (if need-bwd (alloc! sess "f32" q-rows "delta0") 0)
+                           "delta1" (if need-bwd (alloc! sess "f32" q-rows "delta1") 0)
+                           "dq0" (if need-bwd (alloc! sess "f32" nq "dq0") 0)
+                           "dq1" (if need-bwd (alloc! sess "f32" nq "dq1") 0)
+                           "dq-blk" (if need-bwd (alloc! sess "f32" nq "dq_blk") 0)
+                           "dk-blk" (if need-bwd (alloc! sess "f32" nkv "dk_blk") 0)
+                           "dv-blk" (if need-bwd (alloc! sess "f32" nkv "dv_blk") 0)
+                           "tdk0" (if need-bwd (alloc! sess "f32" nkv "tdk0") 0)
+                           "tdv0" (if need-bwd (alloc! sess "f32" nkv "tdv0") 0)
+                           "dk0a" (if need-bwd (alloc! sess "f32" nkv "dk0a") 0)
+                           "dk1a" (if need-bwd (alloc! sess "f32" nkv "dk1a") 0)
+                           "dv0a" (if need-bwd (alloc! sess "f32" nkv "dv0a") 0)
+                           "dv1a" (if need-bwd (alloc! sess "f32" nkv "dv1a") 0)
+                           "dk0b" (if need-bwd (alloc! sess "f32" nkv "dk0b") 0)
+                           "dk1b" (if need-bwd (alloc! sess "f32" nkv "dk1b") 0)
+                           "dv0b" (if need-bwd (alloc! sess "f32" nkv "dv0b") 0)
+                           "dv1b" (if need-bwd (alloc! sess "f32" nkv "dv1b") 0))))))
+      (if (not (eq (vec-ref r-bwd 0) 'ok))
+        (vec 'err (str (vec-ref r-bwd 1)) evs-rev)
+        (let ((r-scp (init-shm-cp-extra! sess pg world nkv bf need-bwd evs-rev)))
+          (if (not (eq (vec-ref r-scp 0) 'ok))
+            r-scp
+            (let* ((bw (vec-ref r-bwd 1))
+                   (scp (vec-ref r-scp 1))
+                   (st (map "c" (get base "c") "q-rows" q-rows "nq" nq "nkv" nkv "need-bwd" need-bwd
+                            "o0-acc" (get base "o0-acc") "o1-acc" (get base "o1-acc")
+                            "o0-out" (get base "o0-out") "o1-out" (get base "o1-out")
+                            "lse0" (get base "lse0") "lse1" (get base "lse1")
+                            "o-blk" (get base "o-blk") "lse-blk" (get base "lse-blk")
+                            "norm-blk" (get base "norm-blk") "ninf" (get base "ninf")
+                            "train-fa" (get base "train-fa")
+                            "shm-cp" (get scp "shm-cp") "ev-kp" (get scp "ev-kp") "ev-dg" (get scp "ev-dg")
+                            "loc-dk0" (get scp "loc-dk0") "loc-dv0" (get scp "loc-dv0")
+                            "loc-dk1" (get scp "loc-dk1") "loc-dv1" (get scp "loc-dv1")
+                            "k0a" (get base "k0a") "k1a" (get base "k1a")
+                            "v0a" (get base "v0a") "v1a" (get base "v1a")
+                            "k0b" (get base "k0b") "k1b" (get base "k1b")
+                            "v0b" (get base "v0b") "v1b" (get base "v1b")
+                            "ev-c0" (nth 0 evs) "ev-c1" (nth 1 evs)
+                            "ev-f0" (nth 2 evs) "ev-f1" (nth 3 evs)
+                            "ev-d0" (if need-bwd (nth 4 evs) 0) "ev-d1" (if need-bwd (nth 5 evs) 0)
+                            "ev-dc0" (if need-bwd (nth 6 evs) 0) "ev-dc1" (if need-bwd (nth 7 evs) 0)
+                            "norm0" (get bw "norm0") "norm1" (get bw "norm1")
+                            "delta0" (get bw "delta0") "delta1" (get bw "delta1")
+                            "dq0" (get bw "dq0") "dq1" (get bw "dq1")
+                            "dq-blk" (get bw "dq-blk") "dk-blk" (get bw "dk-blk") "dv-blk" (get bw "dv-blk")
+                            "tdk0" (get bw "tdk0") "tdv0" (get bw "tdv0")
+                            "dk0a" (get bw "dk0a") "dk1a" (get bw "dk1a")
+                            "dv0a" (get bw "dv0a") "dv1a" (get bw "dv1a")
+                            "dk0b" (get bw "dk0b") "dk1b" (get bw "dk1b")
+                            "dv0b" (get bw "dv0b") "dv1b" (get bw "dv1b")
+                            "bwd-final-buf" 0)))
+              (vec 'ok (make-ringattnstate sess pg rank world cfg st) (vec-ref r-scp 2))))))))
+
+  ;; Allocates forward ring buffers + CUDA events inside the ring epoch, delegating backward build.
+  ;; Returns (vec 'ok RingAttnState evs-lifo) or (vec 'err msg evs-lifo).
+  (def- ring-attn-build-body! ((sess rt/RtSession) (pg i64) (rank i64) (world i64)
+                               (cfg RingAttnCfg) (need-bwd bool)) -> any (!io !net !try)
+    (let ((r-fwd (xa-try
+                   (lambda ()
+                     (let* ((b (ringattncfg-b cfg)) (hq (ringattncfg-hq cfg)) (hkv (ringattncfg-hkv cfg))
+                            (s-tot (ringattncfg-seq cfg)) (d (ringattncfg-d cfg))
+                            (bf (ringattncfg-bf16 cfg)) (dt (if bf "bf16" "f32"))
+                            (train-fa (use-train-fa2-p cfg))
+                            (c (fx/ s-tot (fx* 2 world)))
+                            (q-rows (fx* b (fx* hq c)))
+                            (nq (fx* q-rows d))
+                            (nkv (fx* b (fx* hkv (fx* c d))))
+                            (o0-acc (alloc! sess "f32" nq "o0_acc"))
+                            (o1-acc (alloc! sess "f32" nq "o1_acc"))
+                            (o0-out (if bf (alloc! sess "bf16" nq "o0_out") o0-acc))
+                            (o1-out (if bf (alloc! sess "bf16" nq "o1_out") o1-acc))
+                            (lse0 (alloc! sess "f32" q-rows "lse0"))
+                            (lse1 (alloc! sess "f32" q-rows "lse1"))
+                            (o-blk (alloc! sess dt nq "o_blk"))
+                            (lse-blk (alloc! sess "f32" q-rows "lse_blk"))
+                            (norm-blk (if train-fa (alloc! sess "f32" (fx* 2 q-rows) "norm_blk") 0))
+                            (ninf-h (must (rt/rt-fill sess 'f32 q-rows -1e38) "ninf"))
+                            (k0a (alloc! sess dt nkv "k0a")) (k1a (alloc! sess dt nkv "k1a"))
+                            (v0a (alloc! sess dt nkv "v0a")) (v1a (alloc! sess dt nkv "v1a"))
+                            (k0b (alloc! sess dt nkv "k0b")) (k1b (alloc! sess dt nkv "k1b"))
+                            (v0b (alloc! sess dt nkv "v0b")) (v1b (alloc! sess dt nkv "v1b")))
+                       (map "c" c "q-rows" q-rows "nq" nq "nkv" nkv "train-fa" train-fa
+                            "o0-acc" o0-acc "o1-acc" o1-acc "o0-out" o0-out "o1-out" o1-out
+                            "lse0" lse0 "lse1" lse1 "o-blk" o-blk "lse-blk" lse-blk "norm-blk" norm-blk
+                            "ninf" ninf-h "k0a" k0a "k1a" k1a "v0a" v0a "v1a" v1a
+                            "k0b" k0b "k1b" k1b "v0b" v0b "v1b" v1b))))))
+      (if (not (eq (vec-ref r-fwd 0) 'ok))
+        (vec 'err (str (vec-ref r-fwd 1)) nil)
+        (let* ((ev-labels (if need-bwd
+                            (list "ev_c0" "ev_c1" "ev_f0" "ev_f1" "ev_d0" "ev_d1" "ev_dc0" "ev_dc1")
+                            (list "ev_c0" "ev_c1" "ev_f0" "ev_f1")))
+               (r-evs (create-events-acc! sess ev-labels nil)))
+          (if (not (eq (vec-ref r-evs 0) 'ok))
+            r-evs
+            (ring-attn-build-bwd! sess pg rank world cfg need-bwd (vec-ref r-fwd 1)
+                                  (vec-ref r-evs 1) (vec-ref r-evs 2)))))))
+
+  ;; Tracked Ring-Attention constructor returning (vec 'ok rs ep-pushed? evs-lifo) on success or
+  ;; (vec 'err msg ep-pushed? evs-lifo) on error. Performs ZERO eager event destroys or epoch pops
+  ;; so the caller establishes compute + comm quiescence ONCE before unwinding any GPU resource.
+  (def ring-attn-new-tracked! ((sess rt/RtSession) (pg i64) (rank i64) (world i64)
+                               (cfg RingAttnCfg) (need-bwd bool))
+    -> any (!io !net !try)
+    (let ((r-pre (xa-try
+                   (lambda ()
+                     (let* ((b (ringattncfg-b cfg)) (hq (ringattncfg-hq cfg)) (hkv (ringattncfg-hkv cfg))
+                            (s-tot (ringattncfg-seq cfg)) (d (ringattncfg-d cfg))
+                            (two-w (fx* 2 world)))
+                       (if (or (fx< world 1) (fx< rank 0) (fx>= rank world)
+                               (fx<= b 0) (fx<= hq 0) (fx<= hkv 0) (fx<= s-tot 0) (fx<= d 0)
+                               (not (fx= (fxmod hq hkv) 0)) (not (fx= (fxmod s-tot two-w) 0)))
+                         (error "ring-attn-new!: invalid rank/world/shape (seq must be >0 and divisible by 2*world, hq divisible by hkv)")
+                         nil)
+                       (must (scale8-prepare! sess) "scale8 prepare")
+                       (must (fa/flash-attn-prepare! sess) "fa prepare")
+                       (must (rt/rt-epoch-push sess) "ring epoch push"))))))
+      (if (not (eq (vec-ref r-pre 0) 'ok))
+        (vec 'err (str (vec-ref r-pre 1)) nil nil)
+        (let ((r-body (ring-attn-build-body! sess pg rank world cfg need-bwd)))
+          (if (eq (vec-ref r-body 0) 'ok)
+            (vec 'ok (vec-ref r-body 1) t (vec-ref r-body 2))
+            (vec 'err (vec-ref r-body 1) t (vec-ref r-body 2)))))))
+
+  ;; Joins two optional rollback/teardown error strings without discarding either.
+  (def- join-rb-err ((a any) (b any)) -> any
+    (cond
+      ((null a) b)
+      ((null b) a)
+      (t (cat (str a) "; " (str b)))))
+
   ;; Creates a reusable Ring-Attention workspace (need-bwd allocates backward gradient buffers).
+  ;; On error, establishes comm + compute quiescence ONCE fail-closed BEFORE destroying any CUDA
+  ;; events (exact LIFO order) or popping the ring epoch; surfaces ring-rollback-incomplete: if
+  ;; rollback quiescence, event destruction, or epoch pop fails so callers recreate the session.
   (def ring-attn-new! ((sess rt/RtSession) (pg i64) (rank i64) (world i64)
                        (cfg RingAttnCfg) (need-bwd bool)) -> RingAttnState (!io !net !try)
-    (let* ((b (ringattncfg-b cfg)) (hq (ringattncfg-hq cfg)) (hkv (ringattncfg-hkv cfg))
-           (s-tot (ringattncfg-seq cfg)) (d (ringattncfg-d cfg))
-           (bf (ringattncfg-bf16 cfg)) (dt (if bf "bf16" "f32"))
-           (train-fa (use-train-fa2-p cfg))
-           (two-w (fx* 2 world)))
-      (if (or (fx< world 1) (fx< rank 0) (fx>= rank world)
-              (fx<= b 0) (fx<= hq 0) (fx<= hkv 0) (fx<= s-tot 0) (fx<= d 0)
-              (not (fx= (fxmod hq hkv) 0)) (not (fx= (fxmod s-tot two-w) 0)))
-        (error "ring-attn-new!: invalid rank/world/shape (seq must be >0 and divisible by 2*world, hq divisible by hkv)")
-        nil)
-      (must (scale8-prepare! sess) "scale8 prepare")
-      (must (fa/flash-attn-prepare! sess) "fa prepare")
-      (must (rt/rt-epoch-push sess) "ring epoch push")
-      (let* ((c (fx/ s-tot two-w))
-             (q-rows (fx* b (fx* hq c)))
-             (nq (fx* q-rows d))
-             (nkv (fx* b (fx* hkv (fx* c d))))
-             (o0-acc (alloc! sess "f32" nq "o0_acc"))
-             (o1-acc (alloc! sess "f32" nq "o1_acc"))
-             (o0-out (if bf (alloc! sess "bf16" nq "o0_out") o0-acc))
-             (o1-out (if bf (alloc! sess "bf16" nq "o1_out") o1-acc))
-             (lse0 (alloc! sess "f32" q-rows "lse0"))
-             (lse1 (alloc! sess "f32" q-rows "lse1"))
-             (o-blk (alloc! sess dt nq "o_blk"))
-             (lse-blk (alloc! sess "f32" q-rows "lse_blk"))
-             (norm-blk (if train-fa (alloc! sess "f32" (fx* 2 q-rows) "norm_blk") 0))
-             (ninf-h (must (rt/rt-fill sess 'f32 q-rows -1e38) "ninf"))
-             (k0a (alloc! sess dt nkv "k0a")) (k1a (alloc! sess dt nkv "k1a"))
-             (v0a (alloc! sess dt nkv "v0a")) (v1a (alloc! sess dt nkv "v1a"))
-             (k0b (alloc! sess dt nkv "k0b")) (k1b (alloc! sess dt nkv "k1b"))
-             (v0b (alloc! sess dt nkv "v0b")) (v1b (alloc! sess dt nkv "v1b"))
-             (ev-c0 (must (cs/event-create-flags! sess 2) "ev_c0"))
-             (ev-c1 (must (cs/event-create-flags! sess 2) "ev_c1"))
-             (ev-f0 (must (cs/event-create-flags! sess 2) "ev_f0"))
-             (ev-f1 (must (cs/event-create-flags! sess 2) "ev_f1"))
-             (ev-d0 (if need-bwd (must (cs/event-create-flags! sess 2) "ev_d0") 0))
-             (ev-d1 (if need-bwd (must (cs/event-create-flags! sess 2) "ev_d1") 0))
-             (ev-dc0 (if need-bwd (must (cs/event-create-flags! sess 2) "ev_dc0") 0))
-             (ev-dc1 (if need-bwd (must (cs/event-create-flags! sess 2) "ev_dc1") 0))
-             (norm0 (if need-bwd (alloc! sess "f32" (fx* 2 q-rows) "norm0") 0))
-             (norm1 (if need-bwd (alloc! sess "f32" (fx* 2 q-rows) "norm1") 0))
-             (delta0 (if need-bwd (alloc! sess "f32" q-rows "delta0") 0))
-             (delta1 (if need-bwd (alloc! sess "f32" q-rows "delta1") 0))
-             (dq0 (if need-bwd (alloc! sess "f32" nq "dq0") 0))
-             (dq1 (if need-bwd (alloc! sess "f32" nq "dq1") 0))
-             (dq-blk (if need-bwd (alloc! sess "f32" nq "dq_blk") 0))
-             (dk-blk (if need-bwd (alloc! sess "f32" nkv "dk_blk") 0))
-             (dv-blk (if need-bwd (alloc! sess "f32" nkv "dv_blk") 0))
-             (tdk0 (if need-bwd (alloc! sess "f32" nkv "tdk0") 0))
-             (tdv0 (if need-bwd (alloc! sess "f32" nkv "tdv0") 0))
-             (dk0a (if need-bwd (alloc! sess "f32" nkv "dk0a") 0))
-             (dk1a (if need-bwd (alloc! sess "f32" nkv "dk1a") 0))
-             (dv0a (if need-bwd (alloc! sess "f32" nkv "dv0a") 0))
-             (dv1a (if need-bwd (alloc! sess "f32" nkv "dv1a") 0))
-             (dk0b (if need-bwd (alloc! sess "f32" nkv "dk0b") 0))
-             (dk1b (if need-bwd (alloc! sess "f32" nkv "dk1b") 0))
-             (dv0b (if need-bwd (alloc! sess "f32" nkv "dv0b") 0))
-             (dv1b (if need-bwd (alloc! sess "f32" nkv "dv1b") 0))
-             (scp (init-shm-cp-extra! sess pg world nkv bf need-bwd))
-             (st (map "c" c "q-rows" q-rows "nq" nq "nkv" nkv "need-bwd" need-bwd
-                      "o0-acc" o0-acc "o1-acc" o1-acc "o0-out" o0-out "o1-out" o1-out
-                      "lse0" lse0 "lse1" lse1 "o-blk" o-blk "lse-blk" lse-blk "norm-blk" norm-blk
-                      "ninf" ninf-h "train-fa" train-fa
-                      "shm-cp" (get scp "shm-cp") "ev-kp" (get scp "ev-kp") "ev-dg" (get scp "ev-dg")
-                      "loc-dk0" (get scp "loc-dk0") "loc-dv0" (get scp "loc-dv0")
-                      "loc-dk1" (get scp "loc-dk1") "loc-dv1" (get scp "loc-dv1")
-                      "k0a" k0a "k1a" k1a "v0a" v0a "v1a" v1a
-                      "k0b" k0b "k1b" k1b "v0b" v0b "v1b" v1b
-                      "ev-c0" ev-c0 "ev-c1" ev-c1 "ev-f0" ev-f0 "ev-f1" ev-f1
-                      "ev-d0" ev-d0 "ev-d1" ev-d1 "ev-dc0" ev-dc0 "ev-dc1" ev-dc1
-                      "norm0" norm0 "norm1" norm1 "delta0" delta0 "delta1" delta1
-                      "dq0" dq0 "dq1" dq1 "dq-blk" dq-blk "dk-blk" dk-blk "dv-blk" dv-blk
-                      "tdk0" tdk0 "tdv0" tdv0
-                      "dk0a" dk0a "dk1a" dk1a "dv0a" dv0a "dv1a" dv1a
-                      "dk0b" dk0b "dk1b" dk1b "dv0b" dv0b "dv1b" dv1b
-                      "bwd-final-buf" 0)))
-        (make-ringattnstate sess pg rank world cfg st))))
+    (let ((res (ring-attn-new-tracked! sess pg rank world cfg need-bwd)))
+      (if (eq (vec-ref res 0) 'ok)
+        (vec-ref res 1)
+        (let ((orig (str (vec-ref res 1)))
+              (ep-pushed (vec-ref res 2))
+              (evs-rev (vec-ref res 3)))
+          (if (or ep-pushed (not (null evs-rev)))
+            (let ((q (xa-try (lambda () (ring-quiesce! sess "ring rollback")))))
+              (if (not (eq (vec-ref q 0) 'ok))
+                (error (cat "ring-rollback-incomplete: " orig " | rollback: " (str (vec-ref q 1))))
+                (let* ((ev-err (free-events-rev-err! sess evs-rev nil))
+                       (pop-err (if ep-pushed
+                                  (let ((rp (xa-try (lambda () (must (rt/rt-epoch-pop sess nil) "ring rollback pop")))))
+                                    (if (eq (vec-ref rp 0) 'ok) nil (str (vec-ref rp 1))))
+                                  nil))
+                       (rb-err (join-rb-err ev-err pop-err)))
+                  (if rb-err
+                    (error (cat "ring-rollback-incomplete: " orig " | rollback: " (str rb-err)))
+                    nil))))
+            nil)
+          (error orig)))))
 
-  ;; Releases all CUDA events and pops the Ring-Attention device allocation epoch.
+  ;; Returns all created CUDA events for rs in exact reverse (LIFO) creation order:
+  ;; [ev-dg] -> [ev-kp] -> [ev-dc1 ev-dc0 ev-d1 ev-d0] -> [ev-f1 ev-f0 ev-c1 ev-c0].
+  (def- ring-events-rev ((rs RingAttnState)) -> (list i64)
+    (let* ((base (if (rg rs "need-bwd")
+                   (list (rg rs "ev-dc1") (rg rs "ev-dc0") (rg rs "ev-d1") (rg rs "ev-d0")
+                         (rg rs "ev-f1") (rg rs "ev-f0") (rg rs "ev-c1") (rg rs "ev-c0"))
+                   (list (rg rs "ev-f1") (rg rs "ev-f0") (rg rs "ev-c1") (rg rs "ev-c0"))))
+           (ev-kp (rg rs "ev-kp"))
+           (ev-dg (rg rs "ev-dg"))
+           (with-kp (if (fx> ev-kp 0) (cons ev-kp base) base)))
+      (if (fx> ev-dg 0) (cons ev-dg with-kp) with-kp)))
+
+  ;; Destroys CUDA event handles in exact given order without stopping on secondary errors,
+  ;; accumulating every non-nil error string encountered via join-rb-err.
+  (def- free-events-rev-err! ((sess rt/RtSession) (evs (list i64)) (err0 any)) -> any (!io !net !try)
+    (if (null evs)
+      err0
+      (let* ((ev (car evs))
+             (err1 (if (fx> ev 0)
+                     (let ((r (xa-try (lambda () (must (cs/event-free! sess ev) "ring free ev")))))
+                       (if (eq (vec-ref r 0) 'ok) err0 (join-rb-err err0 (str (vec-ref r 1)))))
+                     err0)))
+        (free-events-rev-err! sess (cdr evs) err1))))
+
+  ;; Exported post-quiescence LIFO event destroyer for outer tracked rollback callers.
+  (def ring-free-events-rev-err! ((sess rt/RtSession) (evs (list i64))) -> any (!io !net !try)
+    (free-events-rev-err! sess evs nil))
+
+  ;; Tears down a RingAttnState assuming the caller already established comm + compute quiescence
+  ;; (performs NO rt-sync or nccl-comm-sync!). Destroys all ring events in LIFO order, pops the
+  ;; ring epoch ONLY if pop-epoch is true, and returns (vec pop-ok? combined-err).
+  (def ring-free-quiesced! ((rs RingAttnState) (pop-epoch bool)) -> any (!io !net !try)
+    (let* ((sess (ringattnstate-sess rs))
+           (e2 (free-events-rev-err! sess (ring-events-rev rs) nil))
+           (r-pop (if pop-epoch
+                    (xa-try (lambda () (must (rt/rt-epoch-pop sess nil) "ring epoch pop")))
+                    (vec 'skip nil)))
+           (pop-ok (and pop-epoch (eq (vec-ref r-pop 0) 'ok)))
+           (pop-err (if (and pop-epoch (not pop-ok)) (str (vec-ref r-pop 1)) nil)))
+      (vec pop-ok (join-rb-err e2 pop-err))))
+
+  ;; Synchronizes compute and comm streams fail-closed ONCE BEFORE destroying any CUDA events or
+  ;; releasing device buffers (never returning in-flight buffers to the CUDA pool on sync or
+  ;; comm-sync timeout/error). Once quiescence is established, destroys all CUDA events in exact
+  ;; LIFO order and pops the ring epoch even if a secondary event-free error occurs, preserving
+  ;; and rethrowing all joined cleanup errors.
   (def ring-attn-free! ((rs RingAttnState)) -> any (!io !net !try)
-    (let ((sess (ringattnstate-sess rs)))
-      (must (rt/rt-sync sess) "ring free sync")
-      (if (fx> (ringattnstate-world rs) 1) (must (cs/nccl-comm-sync! sess) "ring free comm sync") nil)
-      (must (cs/event-free! sess (rg rs "ev-c0")) "free ev-c0")
-      (must (cs/event-free! sess (rg rs "ev-c1")) "free ev-c1")
-      (must (cs/event-free! sess (rg rs "ev-f0")) "free ev-f0")
-      (must (cs/event-free! sess (rg rs "ev-f1")) "free ev-f1")
-      (if (fx> (rg rs "ev-kp") 0) (must (cs/event-free! sess (rg rs "ev-kp")) "free ev-kp") nil)
-      (if (fx> (rg rs "ev-dg") 0) (must (cs/event-free! sess (rg rs "ev-dg")) "free ev-dg") nil)
-      (if (rg rs "need-bwd")
-        (progn
-          (must (cs/event-free! sess (rg rs "ev-d0")) "free ev-d0")
-          (must (cs/event-free! sess (rg rs "ev-d1")) "free ev-d1")
-          (must (cs/event-free! sess (rg rs "ev-dc0")) "free ev-dc0")
-          (must (cs/event-free! sess (rg rs "ev-dc1")) "free ev-dc1"))
-        nil)
-      (must (rt/rt-epoch-pop sess nil) "ring epoch pop")
-      t))
+    (ring-quiesce! (ringattnstate-sess rs) "ring free")
+    (let* ((res (ring-free-quiesced! rs t))
+           (err (vec-ref res 1)))
+      (if (not (null err)) (error (str err)) t)))
 
   ;; Output and gradient slot accessors.
   (def ring-attn-o0 ((rs RingAttnState)) -> i64 (rg rs "o0-out"))

@@ -120,10 +120,46 @@ struct CUstream_st {
 };
 
 struct CUevent_st {
+    int id;
     unsigned int flags;
     int recorded;
     struct timespec ts;
 };
+
+static int mock_fail_nth(const char *env_name, long *counter) {
+    const char *v = getenv(env_name);
+    if (!v || v[0] == '\0') return 0;
+    long target = strtol(v, NULL, 10);
+    if (target <= 0) return 0;
+    (*counter)++;
+    return (*counter == target) ? 1 : 0;
+}
+
+static void mock_log_event(const char *kind, int id) {
+    const char *path = getenv("ALIEN_ML_MOCK_CUDA_EVENT_LOG");
+    if (!path || path[0] == '\0') return;
+    int fd = open(path, O_WRONLY | O_CREAT | O_APPEND, 0600);
+    if (fd < 0) return;
+    char buf[64];
+    int pos = 0;
+    while (kind[pos] && pos < 32) {
+        buf[pos] = kind[pos];
+        pos++;
+    }
+    buf[pos++] = ' ';
+    char digits[16];
+    int nd = 0;
+    unsigned int u = (id < 0) ? 0u : (unsigned int)id;
+    do {
+        digits[nd++] = (char)('0' + (u % 10u));
+        u /= 10u;
+    } while (u > 0u && nd < 16);
+    while (nd > 0) buf[pos++] = digits[--nd];
+    buf[pos++] = '\n';
+    ssize_t wr = write(fd, buf, (size_t)pos);
+    (void)wr;
+    close(fd);
+}
 
 static struct CUctx_st g_primary_ctx = {0, 0};
 static CUstream g_stream;
@@ -1391,6 +1427,10 @@ CUresult cuMemAlloc_v2(CUdeviceptr *dptr, size_t bytesize) {
     /* Outside relaxed mode the driver forbids cuMemAlloc_v2 during stream capture;
      * enforce the same rule so a missed pool pre-warm is caught at test time. */
     if (mock_unsafe_call_conflict()) return mock_capture_violation(CUDA_ERROR_STREAM_CAPTURE_UNSUPPORTED);
+    static long alloc_nth = 0;
+    if (mock_fail_nth("ALIEN_ML_MOCK_CUDA_FAIL_ALLOC_NTH", &alloc_nth)) {
+        return CUDA_ERROR_OUT_OF_MEMORY;
+    }
     size_t sz = bytesize ? bytesize : 1;
     if (mock_fault("ALIEN_ML_MOCK_CUDA_LIMIT_ALLOC") && sz > 256) {
         return CUDA_ERROR_OUT_OF_MEMORY;
@@ -1945,11 +1985,18 @@ CUresult cuEventCreate(CUevent *phEvent, unsigned int Flags) {
     if (!phEvent) {
         return CUDA_ERROR_INVALID_VALUE;
     }
+    static long ev_create_nth = 0;
+    if (mock_fail_nth("ALIEN_ML_MOCK_CUDA_FAIL_EVENT_CREATE_NTH", &ev_create_nth)) {
+        return CUDA_ERROR_OUT_OF_MEMORY;
+    }
     struct CUevent_st *e = (struct CUevent_st *)calloc(1, sizeof(*e));
     if (!e) {
         return CUDA_ERROR_OUT_OF_MEMORY;
     }
+    static int next_ev_id = 0;
+    e->id = ++next_ev_id;
     e->flags = Flags;
+    mock_log_event("CREATE", e->id);
     *phEvent = e;
     return CUDA_SUCCESS;
 }
@@ -1992,7 +2039,13 @@ CUresult cuEventDestroy_v2(CUevent hEvent) {
     if (!hEvent) {
         return CUDA_ERROR_INVALID_VALUE;
     }
+    int eid = hEvent->id;
+    mock_log_event("DESTROY", eid);
     free(hEvent);
+    static long ev_destroy_nth = 0;
+    if (mock_fail_nth("ALIEN_ML_MOCK_CUDA_FAIL_EVENT_DESTROY_NTH", &ev_destroy_nth)) {
+        return CUDA_ERROR_INVALID_VALUE;
+    }
     return CUDA_SUCCESS;
 }
 
@@ -2010,6 +2063,10 @@ CUresult cuStreamQuery(CUstream hStream) {
     if ((hStream && !mock_stream_valid(hStream)) ||
         mock_fault("ALIEN_ML_MOCK_CUDA_FAIL_SYNC") || g_mock_ctx_fault) {
         return CUDA_ERROR_INVALID_VALUE;
+    }
+    const char *busy = getenv("ALIEN_ML_MOCK_CUDA_BUSY_FILE");
+    if (busy && busy[0] && hStream && access(busy, F_OK) == 0) {
+        return (CUresult)600;
     }
     return CUDA_SUCCESS;
 }

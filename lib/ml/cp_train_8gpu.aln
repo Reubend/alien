@@ -58,10 +58,21 @@
   (def- alloc! ((sess rt/RtSession) (dt str) (n i64) (ctx str)) -> i64 (!io !net !try)
     (must (cg/cg-alloc! sess dt n) ctx))
 
+  ;; Queries one integer key from runtime INFO, returning def if absent or unparseable.
+  (def- info-int-or ((sess rt/RtSession) (key str) (def i64)) -> i64 (!io !net !try)
+    (let ((info (must (rt/rt-info sess) "info")))
+      (if (has info key) (let ((v (s/parse-int-strict (get info key)))) (if (null v) def v)) def)))
+
   ;; Queries one integer key from runtime INFO (0 if absent).
   (def- info-int ((sess rt/RtSession) (key str)) -> i64 (!io !net !try)
-    (let ((info (must (rt/rt-info sess) "info")))
-      (if (has info key) (let ((v (s/parse-int-strict (get info key)))) (if (null v) 0 v)) 0)))
+    (info-int-or sess key 0))
+
+  ;; True when process group pg is active and backed by NCCL (from runtime INFO nccl_pg_mask).
+  (def- pg-is-nccl? ((sess rt/RtSession) (pg i64)) -> bool (!io !net !try)
+    (if (or (fx< pg 0) (fx>= pg 31))
+      nil
+      (let ((mask (info-int-or sess "nccl_pg_mask" 0)))
+        (not (fx= (fxand (fxshr mask pg) 1) 0)))))
 
   ;; Builds integer list [a, b).
   (def- range-go ((a i64) (b i64) (acc (list i64))) -> (list i64)
@@ -285,9 +296,9 @@
   (def- alloc-xs! ((sess rt/RtSession) (n-cnt i64) (numel i64) (acc (list i64))) -> (list i64) (!io !net !try)
     (if (fx<= n-cnt 0) (reverse acc) (alloc-xs! sess (fx- n-cnt 1) numel (cons (alloc! sess "f32" numel "cp x") acc))))
 
-  ;; Allocates shared single-layer recompute scratch and chunked Cross-Entropy workspace.
+  ;; Allocates shared single-layer recompute scratch (logits/nll attached after retain/ce-chunk decision).
   (def- alloc-scratch! ((sess rt/RtSession) (dm any) (opts pt/PtOpts) (adt str)
-                        (m-loc i64) (bm i64) (c i64) (nm i64) (ce-chunk i64)) -> any (!io !net !try)
+                        (m-loc i64) (bm i64) (c i64) (nm i64)) -> any (!io !net !try)
     (let* ((d (get dm "d")) (dh (get dm "dh")) (hl (get dm "hl")) (kvl (get dm "kvl")) (ffl (get dm "ffl"))
            (nq-c (fx* bm (fx* hl (fx* c dh)))) (nkv-c (fx* bm (fx* kvl (fx* c dh))))
            (bf (pt/ptopts-bf16 opts)) (dx (alloc! sess "f32" (fx* m-loc d) "cp dx")))
@@ -306,8 +317,6 @@
            "a2" (alloc! sess adt (fx* m-loc ffl) "cp a2")
            "xL" (alloc! sess "f32" (fx* m-loc d) "cp xL") "hf" (alloc! sess adt (fx* m-loc d) "cp hf")
            "invf" (alloc! sess "f32" m-loc "cp invf")
-           "logits" (alloc! sess adt (fx* ce-chunk (get dm "v")) "cp logits")
-           "nll" (alloc! sess "f32" ce-chunk "cp nll")
            "loss" (zeros! sess "f32" 1 "cp loss")
            "loss1" (zeros! sess "f32" 1 "cp loss1")
            "one" (must (rt/rt-fill sess 'f32 1 1.0) "cp one")
@@ -388,11 +397,74 @@
          "lses0" (alloc-slots! sess "f32" nlay q-rows "cp save lse0" nil)
          "lses1" (alloc-slots! sess "f32" nlay q-rows "cp save lse1" nil)))
 
+  ;; Allocates one layer's retained activation map (14 tensors needed by emit-layer-bwd! with zero recompute).
+  (def- alloc-layer-act! ((sess rt/RtSession) (dm any) (adt str) (m-loc i64) (nq-c i64) (nkv-c i64))
+    -> any (!io !net !try)
+    (let ((d (get dm "d")) (hdl (get dm "hdl")) (ffl (get dm "ffl")))
+      (map "h1" (alloc! sess adt (fx* m-loc d) "cp act h1")
+           "inv1" (alloc! sess "f32" m-loc "cp act inv1")
+           "q0" (alloc! sess adt nq-c "cp act q0") "q1" (alloc! sess adt nq-c "cp act q1")
+           "k0" (alloc! sess adt nkv-c "cp act k0") "k1" (alloc! sess adt nkv-c "cp act k1")
+           "v0" (alloc! sess adt nkv-c "cp act v0") "v1" (alloc! sess adt nkv-c "cp act v1")
+           "om" (alloc! sess adt (fx* m-loc hdl) "cp act om")
+           "x1" (alloc! sess "f32" (fx* m-loc d) "cp act x1")
+           "h2" (alloc! sess adt (fx* m-loc d) "cp act h2")
+           "inv2" (alloc! sess "f32" m-loc "cp act inv2")
+           "a1" (alloc! sess adt (fx* m-loc (get dm "w1rows")) "cp act a1")
+           "a2" (alloc! sess adt (fx* m-loc ffl) "cp act a2"))))
+
+  ;; Computes exact byte footprint of retaining all L layers' forward activations in HBM.
+  (def- retained-act-bytes ((dm any) (bf bool) (m-loc i64) (nq-c i64) (nkv-c i64)) -> i64
+    (let* ((eb (if bf 2 4)) (d (get dm "d"))
+           (act-el (fx+ (fx* 2 (fx* m-loc d))
+                        (fx+ (fx* 2 nq-c)
+                             (fx+ (fx* 4 nkv-c)
+                                  (fx+ (fx* m-loc (get dm "hdl"))
+                                       (fx+ (fx* m-loc (get dm "w1rows"))
+                                            (fx* m-loc (get dm "ffl"))))))))
+           (f32-el (fx+ (fx* m-loc d) (fx* 2 m-loc))))
+      (fx* (get dm "L") (fx+ (fx* act-el eb) (fx* f32-el 4)))))
+
+  ;; Decides local activation retention from ALIEN_ML_CP_AC (INFO cp_ac, default -1) and post-alloc vram_free.
+  (def- should-retain-acts? ((sess rt/RtSession) (need-bytes i64)) -> bool (!io !net !try)
+    (let ((mode (info-int-or sess "cp_ac" -1))
+          (vfree (info-int-or sess "vram_free" 0)))
+      (cond
+        ((fx= mode 1) nil)
+        ((fx= mode 0) t)
+        (t (and (fx> vfree 0) (fx<= need-bytes (fx/ vfree 2)))))))
+
+  ;; Reaches unanimous cross-rank consensus over world-pg on both retain and overlapped grad all-reduce.
+  (def- consensus-schedule! ((sess rt/RtSession) (mesh any) (retain-loc bool) (ov-ar-loc bool))
+    -> (list bool) (!io !fs !net !try)
+    (let ((world (get mesh "world")) (wpg (get mesh "world-pg")))
+      (if (fx<= world 1)
+        (list retain-loc ov-ar-loc)
+        (let* (((v0 !f32-vec) (f32-vec-make 2 0.0))
+               ((v1 !f32-vec) (put v0 0 (if retain-loc 1.0 0.0)))
+               ((v2 !f32-vec) (put v1 1 (if ov-ar-loc 1.0 0.0)))
+               (vote (must (rt/rt-upload-f32 sess v2) "cp schedule vote alloc")))
+          (must (rt/rt-dist-allreduce-into sess wpg 4999 "sum" vote vote) "cp schedule vote ar")
+          (must (rt/rt-sync sess) "cp schedule vote sync")
+          (let* ((vvec (must (rt/rt-download-f32 sess vote) "cp schedule vote dl"))
+                 (s0 (f32-vec-ref vvec 0))
+                 (s1 (f32-vec-ref vvec 1))
+                 (thr (f64- (f64 world) 0.5))
+                 (r-ok (and (f64= s0 s0) (not (f64< s0 thr))))
+                 (o-ok (and (f64= s1 s1) (not (f64< s1 thr)))))
+            (must (rt/rt-free sess vote) "cp schedule vote free")
+            (list r-ok o-ok))))))
+
+  ;; Returns layer l's activation handle map (retained per-layer slots when enabled, else shared scratch).
+  (def- layer-act ((e CpEngine) (l i64)) -> any
+    (if (eg e "retain") (nth l (eg e "acts")) (eg e "sc")))
+
   ;; Layer l forward with Zig-Zag RoPE + Zig-Zag Ring FlashAttention-2 + SwiGLU MLP.
-  ;; When need-mo is t, runs Ring FA2 and saves (o0, o1, lse0, lse1) for selective checkpointing;
-  ;; when need-mo is nil (backward recompute), reuses saved attention outputs and skips Ring FA2 forward.
+  ;; When need-mo is t, runs Ring FA2 and saves (o0, o1, lse0, lse1) plus per-layer activations when retain is t;
+  ;; when need-mo is nil (backward recompute under selective checkpointing), reuses saved attention outputs.
   (def- emit-layer-fwd! ((e CpEngine) (l i64) (need-mo bool)) -> any (!io !net !try)
     (let* ((sess (es e)) (b (buf-layer e l)) (w (cpbuf-w b)) (x-in (nth l (eg e "xs")))
+           (act (layer-act e l))
            (m-loc (eg e "m-loc")) (m-c (eg e "m-c")) (bm (eg e "bm")) (c (eg e "c"))
            (off0 (eg e "off0")) (off1 (eg e "off1"))
            (d (dv e "d")) (dh (dv e "dh")) (hl (dv e "hl")) (kvl (dv e "kvl"))
@@ -402,42 +474,43 @@
            (sa (eg e "sa")) (so0 (nth l (get sa "os0"))) (so1 (nth l (get sa "os1")))
            (sl0 (nth l (get sa "lses0"))) (sl1 (nth l (get sa "lses1")))
            (bf (pt/ptopts-bf16 (cpengine-opts e))) (q-rows (fx* bm (fx* hl c))))
-      (must (xf/xf-rmsnorm-fwd! sess x-in (at w 0) (sc e "h1") (sc e "inv1") m-loc d eps) "cp rms1")
-      (lin-fwd! e (sc e "h1") (at w (dv e "o-qkv")) qkv m-loc qkvl d)
+      (must (xf/xf-rmsnorm-fwd! sess x-in (at w 0) (get act "h1") (get act "inv1") m-loc d eps) "cp rms1")
+      (lin-fwd! e (get act "h1") (at w (dv e "o-qkv")) qkv m-loc qkvl d)
       ;; Zig-Zag RoPE chunk 0 (pos_off = off0) and chunk 1 (pos_off = off1)
-      (must (xf/xf-rope-fwd! sess (list qkv nil nil) (list (sc e "q0") nil nil)
+      (must (xf/xf-rope-fwd! sess (list qkv nil nil) (list (get act "q0") nil nil)
                              (eg e "cos") (eg e "sin") bm c hl dh 1 0 qkvl 1 0 nil off0) "cp rope q0")
       (must (xf/xf-rope-fwd! sess (list (at qkv hdl) (at qkv (fx+ hdl (fx* kvl dh))) nil)
-                             (list (sc e "k0") (sc e "v0") nil) (eg e "cos") (eg e "sin")
+                             (list (get act "k0") (get act "v0") nil) (eg e "cos") (eg e "sin")
                              bm c kvl dh 1 0 qkvl 1 0 nil off0) "cp rope kv0")
-      (must (xf/xf-rope-fwd! sess (list qkv1 nil nil) (list (sc e "q1") nil nil)
+      (must (xf/xf-rope-fwd! sess (list qkv1 nil nil) (list (get act "q1") nil nil)
                              (eg e "cos") (eg e "sin") bm c hl dh 1 0 qkvl 1 0 nil off1) "cp rope q1")
       (must (xf/xf-rope-fwd! sess (list (at qkv (fx+ (fx* m-c qkvl) hdl))
                                         (at qkv (fx+ (fx* m-c qkvl) (fx+ hdl (fx* kvl dh)))) nil)
-                             (list (sc e "k1") (sc e "v1") nil) (eg e "cos") (eg e "sin")
+                             (list (get act "k1") (get act "v1") nil) (eg e "cos") (eg e "sin")
                              bm c kvl dh 1 0 qkvl 1 0 nil off1) "cp rope kv1")
-      ;; Selective checkpointing: bind Ring FA directly to per-layer (so0, so1, sl0, sl1) with zero copies.
+      ;; Bind Ring FA directly to per-layer (so0, so1, sl0, sl1) with zero copies.
       (if need-mo
         (ra/ring-attn-fwd-save! (ra/ring-attn-with-io rs so0 so1 sl0 sl1)
-                                (sc e "q0") (sc e "q1") (sc e "k0") (sc e "k1") (sc e "v0") (sc e "v1") ov)
+                                (get act "q0") (get act "q1") (get act "k0") (get act "k1")
+                                (get act "v0") (get act "v1") ov)
         (progn
           (must (ra/ring-attn-lse-to-norm! sess sl0 (ra/ring-attn-norm0 rs) q-rows bf) "cp load norm0")
           (must (ra/ring-attn-lse-to-norm! sess sl1 (ra/ring-attn-norm1 rs) q-rows bf) "cp load norm1")))
-      (must (xf/xf-rope-fwd! sess (list so0 nil nil) (list (sc e "om") nil nil)
+      (must (xf/xf-rope-fwd! sess (list so0 nil nil) (list (get act "om") nil nil)
                              nil nil bm c hl dh 0 1 0 0 hdl nil 0) "cp merge o0")
-      (must (xf/xf-rope-fwd! sess (list so1 nil nil) (list (at (sc e "om") (fx* m-c hdl)) nil nil)
+      (must (xf/xf-rope-fwd! sess (list so1 nil nil) (list (at (get act "om") (fx* m-c hdl)) nil nil)
                              nil nil bm c hl dh 0 1 0 0 hdl nil 0) "cp merge o1")
-      (lin-fwd! e (sc e "om") (at w (dv e "o-o")) (sc e "ao") m-loc d hdl)
+      (lin-fwd! e (get act "om") (at w (dv e "o-o")) (sc e "ao") m-loc d hdl)
       (comm-tp-ar! e (sc e "ao"))
       (must (xf/xf-residual-rmsnorm-fwd! sess x-in (sc e "ao") nil (at w d)
-                                         (sc e "x1") (sc e "h2") (sc e "inv2") m-loc d eps) "cp rms2")
-      (lin-fwd! e (sc e "h2") (at w (dv e "o-w1")) (sc e "a1") m-loc (fx* 2 ffl) d)
-      (must (cs/cs-swiglu-fwd! sess (sc e "a1") (sc e "a2") m-loc ffl 0) "cp swiglu")
+                                         (get act "x1") (get act "h2") (get act "inv2") m-loc d eps) "cp rms2")
+      (lin-fwd! e (get act "h2") (at w (dv e "o-w1")) (get act "a1") m-loc (fx* 2 ffl) d)
+      (must (cs/cs-swiglu-fwd! sess (get act "a1") (get act "a2") m-loc ffl 0) "cp swiglu")
       (if need-mo
         (let ((dst (if (fx= (fx+ l 1) (dv e "L")) (sc e "xL") (nth (fx+ l 1) (eg e "xs")))))
-          (lin-fwd! e (sc e "a2") (at w (dv e "o-w2")) (sc e "mo") m-loc d ffl)
+          (lin-fwd! e (get act "a2") (at w (dv e "o-w2")) (sc e "mo") m-loc d ffl)
           (comm-tp-ar! e (sc e "mo"))
-          (add-resid-f32! e (sc e "x1") (sc e "mo") dst))
+          (add-resid-f32! e (get act "x1") (sc e "mo") dst))
         nil)))
 
   ;; Chunked Cross-Entropy loop over chunks [ci, n-ce) of size ce-chunk.
@@ -457,6 +530,11 @@
         (lin-dw! e logits hf-c (at gh (dv e "o-lm")) ce-chunk v d)
         (head-chunks-go! e (fx+ ci 1) n-ce ce-chunk ce-scale))))
 
+  ;; Launches async gradient AllReduce for buffer b when overlapped single-axis reduction is enabled.
+  (def- maybe-ov-ar! ((e CpEngine) (b CpBuf)) -> any (!io !net !try)
+    (let ((pg (eg e "ov-ar-pg")))
+      (if (fx>= pg 0) (comm-ar! e pg (cpbuf-g b) "mean") nil)))
+
   ;; Sequence-sharded chunked LM head forward + Cross-Entropy + backward.
   (def- emit-head-chunked! ((e CpEngine)) -> any (!io !net !try)
     (let* ((sess (es e)) (bf (pt/ptopts-bf16 (cpengine-opts e))) (m-loc (eg e "m-loc"))
@@ -467,37 +545,44 @@
                                 m-loc d (pt/ptmodel-eps (cpengine-model e))) "cp rmsf")
       (head-chunks-go! e 0 n-ce ce-chunk ce-scale)
       (norm-bwd! e (sc e "dh") (sc e "xL") (at wh 0) (sc e "invf") nil (ng-tok e (dv e "L") 0))
-      (if bf (must (xf/xf-cast! sess (ng-tok e (dv e "L") 0) (at gh 0) d) "cp cast ngf") nil)))
+      (if bf (must (xf/xf-cast! sess (ng-tok e (dv e "L") 0) (at gh 0) d) "cp cast ngf") nil)
+      (maybe-ov-ar! e hb)))
 
-  ;; Layer l backward (recomputes layer forward, runs Zig-Zag Ring FA2 backward + Zig-Zag RoPE bwd).
+  ;; Layer l backward (skips layer recompute when activations are retained, else selective-checkpoints).
   (def- emit-layer-bwd! ((e CpEngine) (l i64)) -> any (!io !net !try)
     (let* ((sess (es e)) (b (buf-layer e l)) (w (cpbuf-w b)) (gr (cpbuf-g b)) (x-in (nth l (eg e "xs")))
+           (act (layer-act e l))
            (m-loc (eg e "m-loc")) (m-c (eg e "m-c")) (bm (eg e "bm")) (c (eg e "c"))
            (off0 (eg e "off0")) (off1 (eg e "off1"))
            (d (dv e "d")) (dh (dv e "dh")) (hl (dv e "hl")) (kvl (dv e "kvl"))
            (qkvl (dv e "qkvl")) (hdl (dv e "hdl")) (ffl (dv e "ffl"))
-           (dxl (sc e "dxl")) (dqkv (sc e "dqkv")) (dqkv1 (at dqkv (fx* m-c qkvl))))
-      (emit-layer-fwd! e l nil)
+           (dxl (sc e "dxl")) (dqkv (sc e "dqkv")) (dqkv1 (at dqkv (fx* m-c qkvl)))
+           (sa (eg e "sa")) (rs (eg e "ring")) (bf (pt/ptopts-bf16 (cpengine-opts e)))
+           (q-rows (fx* bm (fx* hl c))))
+      (if (eg e "retain")
+        (progn
+          (must (ra/ring-attn-lse-to-norm! sess (nth l (get sa "lses0")) (ra/ring-attn-norm0 rs) q-rows bf) "cp load norm0")
+          (must (ra/ring-attn-lse-to-norm! sess (nth l (get sa "lses1")) (ra/ring-attn-norm1 rs) q-rows bf) "cp load norm1"))
+        (emit-layer-fwd! e l nil))
       (lin-dx! e dxl (at w (dv e "o-w2")) (sc e "da") m-loc d ffl)
-      (lin-dw! e dxl (sc e "a2") (at gr (dv e "o-w2")) m-loc d ffl)
-      (must (cs/cs-swiglu-bwd! sess (sc e "a1") (sc e "da") (sc e "dgu") m-loc ffl 0) "cp swiglu bwd")
+      (lin-dw! e dxl (get act "a2") (at gr (dv e "o-w2")) m-loc d ffl)
+      (must (cs/cs-swiglu-bwd! sess (get act "a1") (sc e "da") (sc e "dgu") m-loc ffl 0) "cp swiglu bwd")
       (lin-dx! e (sc e "dgu") (at w (dv e "o-w1")) (sc e "dh") m-loc (fx* 2 ffl) d)
-      (lin-dw! e (sc e "dgu") (sc e "h2") (at gr (dv e "o-w1")) m-loc (fx* 2 ffl) d)
+      (lin-dw! e (sc e "dgu") (get act "h2") (at gr (dv e "o-w1")) m-loc (fx* 2 ffl) d)
       (comm-tp-ar! e (sc e "dh"))
-      (norm-bwd! e (sc e "dh") (sc e "x1") (at w d) (sc e "inv2") (sc e "dx") (ng-tok e l d))
+      (norm-bwd! e (sc e "dh") (get act "x1") (at w d) (get act "inv2") (sc e "dx") (ng-tok e l d))
       (lin-dx! e dxl (at w (dv e "o-o")) (sc e "dom") m-loc d hdl)
-      (lin-dw! e dxl (sc e "om") (at gr (dv e "o-o")) m-loc d hdl)
+      (lin-dw! e dxl (get act "om") (at gr (dv e "o-o")) m-loc d hdl)
       (must (xf/xf-rope-fwd! sess (list (sc e "dom") nil nil) (list (sc e "do0") nil nil)
                              nil nil bm c hl dh 0 0 hdl 1 0 nil 0) "cp split do0")
       (must (xf/xf-rope-fwd! sess (list (at (sc e "dom") (fx* m-c hdl)) nil nil) (list (sc e "do1") nil nil)
                              nil nil bm c hl dh 0 0 hdl 1 0 nil 0) "cp split do1")
-      ;; Zig-Zag Ring FlashAttention-2 backward (reads per-layer saved so0/so1 directly with zero copy)
-      (let* ((sa (eg e "sa"))
-             (rs-b (ra/ring-attn-with-io (eg e "ring")
+      ;; Zig-Zag Ring FlashAttention-2 backward (reads per-layer saved so0/so1 & retained q/k/v directly)
+      (let* ((rs-b (ra/ring-attn-with-io rs
                                          (nth l (get sa "os0")) (nth l (get sa "os1"))
                                          (nth l (get sa "lses0")) (nth l (get sa "lses1"))))
-             (rs2 (ra/ring-attn-bwd! rs-b (sc e "q0") (sc e "q1") (sc e "k0") (sc e "k1")
-                                     (sc e "v0") (sc e "v1") (sc e "do0") (sc e "do1"))))
+             (rs2 (ra/ring-attn-bwd! rs-b (get act "q0") (get act "q1") (get act "k0") (get act "k1")
+                                     (get act "v0") (get act "v1") (sc e "do0") (sc e "do1"))))
         (must (xf/xf-rope-bwd! sess (list (ra/ring-attn-dq0 rs2) nil nil) (list dqkv nil nil)
                                (eg e "cos") (eg e "sin") bm c hl dh 1 1 0 0 qkvl nil off0) "cp rope bwd q0")
         (must (xf/xf-rope-bwd! sess (list (ra/ring-attn-dk0 rs2) (ra/ring-attn-dv0 rs2) nil)
@@ -510,12 +595,13 @@
                                      (at dqkv (fx+ (fx* m-c qkvl) (fx+ hdl (fx* kvl dh)))) nil)
                                (eg e "cos") (eg e "sin") bm c kvl dh 1 1 0 0 qkvl nil off1) "cp rope bwd kv1"))
       (lin-dx! e dqkv (at w (dv e "o-qkv")) (sc e "dh") m-loc qkvl d)
-      (lin-dw! e dqkv (sc e "h1") (at gr (dv e "o-qkv")) m-loc qkvl d)
+      (lin-dw! e dqkv (get act "h1") (at gr (dv e "o-qkv")) m-loc qkvl d)
       (comm-tp-ar! e (sc e "dh"))
-      (norm-bwd! e (sc e "dh") x-in (at w 0) (sc e "inv1") (sc e "dx") (ng-tok e l 0))
-      (if (pt/ptopts-bf16 (cpengine-opts e))
+      (norm-bwd! e (sc e "dh") x-in (at w 0) (get act "inv1") (sc e "dx") (ng-tok e l 0))
+      (if bf
         (must (xf/xf-cast! sess (ng-tok e l 0) (at gr 0) (fx* 2 d)) "cp cast ng")
-        nil)))
+        nil)
+      (maybe-ov-ar! e b)))
 
   ;; Forward loop over layers [l, L).
   (def- fwd-layers! ((e CpEngine) (l i64) (nlay i64)) -> any (!io !net !try)
@@ -537,7 +623,8 @@
       (emit-head-chunked! e)
       (bwd-layers! e (fx- (dv e "L") 1))
       (must (xf/xf-embed-bwd-v! sess (sc e "dx") (sc e "ids-mb") de m-loc d m-loc m-loc t (dv e "v")) "cp emb bwd")
-      (if bf (must (xf/xf-cast! sess de ge (dv e "n-emb")) "cp cast dE") nil)))
+      (if bf (must (xf/xf-cast! sess de ge (dv e "n-emb")) "cp cast dE") nil)
+      (maybe-ov-ar! e eb)))
 
   ;; ---------------------------------------------------------------------------
   ;; Global CP + DP + TP Gradient Reduction & Fused AdamW
@@ -565,8 +652,11 @@
   (def- sync-grads! ((e CpEngine)) -> any (!io !net !try)
     (let* ((sess (es e)) (mesh (eg e "mesh")) (cp (get mesh "cp")) (dp (get mesh "dp")) (tp (get mesh "tp"))
            (cp-pg (get mesh "cp-pg")) (dp-pg (get mesh "dp-pg")) (tp-pg (get mesh "tp-pg")) (d (dv e "d")))
-      (if (fx> cp 1) (ar-bufs-go! sess cp-pg (eg e "bufs") 5000) nil)
-      (if (fx> dp 1) (ar-bufs-go! sess dp-pg (eg e "bufs") 6000) nil)
+      (if (fx>= (eg e "ov-ar-pg") 0)
+        (comm-join! e)
+        (progn
+          (if (fx> cp 1) (ar-bufs-go! sess cp-pg (eg e "bufs") 5000) nil)
+          (if (fx> dp 1) (ar-bufs-go! sess dp-pg (eg e "bufs") 6000) nil)))
       (if (fx> tp 1)
         (progn
           (comm-ar! e tp-pg (cpbuf-g (buf-emb e)) "mean")
@@ -622,75 +712,386 @@
     (if bf (list (cpbuf-p b) (cpbuf-g b) (cpbuf-m b) (cpbuf-v b) (cpbuf-w b))
            (list (cpbuf-p b) (cpbuf-g b) (cpbuf-m b) (cpbuf-v b))))
 
+  ;; Pre-allocates commit-vote handles (v-ok, v-fail, pad) BEFORE the tail epoch so consensus-commit!
+  ;; can always release 1 slot + 32*world B (pad, with unused v-ok as fallback if pad free fails)
+  ;; right before seq=4998 even if tail filled the last slot.
+  ;; Lives in the ring epoch; outer quiescence-gated cp-rollback! frees partial slots on any error.
+  (def- alloc-commit-res! ((sess rt/RtSession) (world i64)) -> any (!io !fs !net !try)
+    (if (fx<= world 1)
+      nil
+      (let* (((v1 !f32-vec) (f32-vec-make 1 1.0))
+             (v-ok (must (rt/rt-upload-f32 sess v1) "cp commit ok alloc"))
+             ((v0 !f32-vec) (f32-vec-make 1 0.0))
+             (v-fail (must (rt/rt-upload-f32 sess v0) "cp commit fail alloc"))
+             (pad (alloc! sess "u8" (fx* 32 world) "cp commit pad")))
+        (list v-ok v-fail pad))))
+
+  ;; Joins two optional rollback/teardown error strings without discarding either.
+  (def- join-rb-err ((a any) (b any)) -> any
+    (cond
+      ((null a) b)
+      ((null b) a)
+      (t (cat (str a) "; " (str b)))))
+
+  ;; Extracts nil on (vec 'ok ...) or error string on (vec 'err msg).
+  (def- try-rb-err ((r any)) -> any
+    (if (eq (vec-ref r 0) 'ok) nil (str (vec-ref r 1))))
+
+  ;; Runs a 1-element unanimous f32 commit vote over world-pg using pre-allocated handles in the ring
+  ;; epoch. Frees pad BEFORE seq=4998 (falling back to freeing unused v-ok only if pad free fails so
+  ;; legacy NCCL dist_nccl_preflight still gets 1 free slot at the exact last-slot boundary) and folds
+  ;; any free error into the local vote (preserving e-free alongside any collective/readback error).
+  ;; Both v-ok and v-fail remain owned by the ring epoch (ZERO post-decision rt-free or redundant
+  ;; rt-sync RPCs once seq=4998 + 4-byte readback agree; DIST_ALLREDUCE and DOWNLOAD synchronize).
+  ;; When seq=4998 and readback succeed on all ranks, ranks agree deterministically; an asymmetric
+  ;; collective or readback failure surfaces cp-mesh-invalidated: (unwinding local resources to 0/0/0/0
+  ;; when rollback succeeds, or surfacing cp-rollback-incomplete: alongside cp-mesh-invalidated: if
+  ;; rollback quiescence/teardown fails, e.g. on a poisoned session).
+  ;; Returns (vec agreed? free-err).
+  (def- consensus-commit! ((sess rt/RtSession) (mesh any) (cres any) (local-ok bool))
+    -> any (!io !fs !net !try)
+    (let ((world (get mesh "world")) (wpg (get mesh "world-pg")))
+      (if (fx<= world 1)
+        (vec local-ok nil)
+        (let* ((v-ok (nth 0 cres)) (v-fail (nth 1 cres)) (pad (nth 2 cres))
+               (e-pad (try-rb-err (xa-try (lambda () (must (rt/rt-free sess pad) "cp commit pad free")))))
+               (e-vok (if (null e-pad)
+                        nil
+                        (try-rb-err (xa-try (lambda () (must (rt/rt-free sess v-ok) "cp commit vok free"))))))
+               (e-free (join-rb-err e-pad e-vok))
+               (ok-eff (and local-ok (null e-pad)))
+               (v-use (if ok-eff v-ok v-fail))
+               (rv (xa-try
+                     (lambda ()
+                       (must (rt/rt-dist-allreduce-into sess wpg 4998 "sum" v-use v-use) "cp commit vote ar")
+                       (let* ((vvec (must (rt/rt-download-f32 sess v-use) "cp commit vote dl"))
+                              (sv (f32-vec-ref vvec 0))
+                              (thr (f64- (f64 world) 0.5)))
+                         (and (f64= sv sv) (not (f64< sv thr))))))))
+          (if (eq (vec-ref rv 0) 'ok)
+            (vec (vec-ref rv 1) e-free)
+            (error (str (join-rb-err e-free (str (vec-ref rv 1))))))))))
+
+  ;; Synchronizes session comm and compute streams fail-closed (checking bounded comm streams first
+  ;; so busy shared or per-PG NCCL streams return retryable ERR_DIST_TIMEOUT without poisoning).
+  (def- cp-quiesce! ((sess rt/RtSession) (tag str)) -> any (!io !net !try)
+    (must (cst/nccl-comm-sync! sess) (cat tag " comm sync"))
+    (must (rt/rt-sync sess) (cat tag " sync")))
+
+  ;; Allocates logits/nll and optional retained activations inside a dedicated tail epoch tracked
+  ;; in immutable rollback map rb. Returns (vec 'ok (scr . acts) rb1) or (vec 'err msg rb1) with
+  ;; zero eager quiescence or epoch pops so outer cp-rollback! runs a single quiescence gate.
+  (def- alloc-tail-epoch! ((sess rt/RtSession) (base any) (dm any) (adt str) (ce-chunk i64)
+                           (retain bool) (m-loc i64) (nq-c i64) (nkv-c i64) (rb any)) -> any (!io !net !try)
+    (let ((rp (xa-try (lambda () (must (rt/rt-epoch-push sess) "cp tail epoch push")))))
+      (if (not (eq (vec-ref rp 0) 'ok))
+        (vec 'err (str (vec-ref rp 1)) rb)
+        (let* ((rb1 (put rb "tail-ep" t))
+               (r (xa-try
+                    (lambda ()
+                      (let* ((scr0 (get base "scr0"))
+                             (scr (put (put scr0 "logits" (alloc! sess adt (fx* ce-chunk (get dm "v")) "cp logits"))
+                                       "nll" (alloc! sess "f32" ce-chunk "cp nll")))
+                             (acts (if retain
+                                     (map-go! (range 0 (get dm "L"))
+                                              (lambda (_l) (alloc-layer-act! sess dm adt m-loc nq-c nkv-c)) nil)
+                                     nil)))
+                        (cons scr acts))))))
+          (if (eq (vec-ref r 0) 'ok)
+            (vec 'ok (vec-ref r 1) rb1)
+            (vec 'err (str (vec-ref r 1)) rb1))))))
+
+  ;; Builds tail-epoch logits/nll + optional retained activations after cross-rank schedule consensus,
+  ;; then runs a 2nd unanimous commit vote (with pre-allocated handles) so asymmetric tail OOM rolls
+  ;; back every peer cleanly even at the exact last handle slot or VRAM boundary.
+  ;; Returns (vec 'ok CpEngine rb1) or (vec 'err msg rb1).
+  (def- cp-engine-build-tail! ((sess rt/RtSession) (mesh any) (md pt/PtModel) (opts pt/PtOpts)
+                               (base any) (rb any)) -> any (!io !fs !net !try)
+    (let* ((dm (get base "dm"))
+           (bf (pt/ptopts-bf16 opts))
+           (adt (if bf "bf16" "f32"))
+           (m-loc (get base "m-loc"))
+           (nq-c (get base "nq-c"))
+           (nkv-c (get base "nkv-c"))
+           (cand-ov-pg (get base "cand-ov-pg"))
+           (ce-hi (pick-ce-chunk m-loc 4096))
+           (ce-hi-bytes (fx+ (fx* ce-hi (fx* (get dm "v") (if bf 2 4))) (fx* ce-hi 4)))
+           (need-bytes (fx+ (retained-act-bytes dm bf m-loc nq-c nkv-c) ce-hi-bytes))
+           (r-pre (xa-try
+                    (lambda ()
+                      (let* ((ov-ar-loc (and (fx>= cand-ov-pg 0) (pg-is-nccl? sess cand-ov-pg)))
+                             (cres (alloc-commit-res! sess (get mesh "world")))
+                             (sched (consensus-schedule! sess mesh (should-retain-acts? sess need-bytes) ov-ar-loc)))
+                        (cons cres sched))))))
+      (if (not (eq (vec-ref r-pre 0) 'ok))
+        (vec 'err (str (vec-ref r-pre 1)) rb)
+        (let* ((cres (car (vec-ref r-pre 1)))
+               (sched (cdr (vec-ref r-pre 1)))
+               (retain (nth 0 sched))
+               (ov-ar-pg (if (nth 1 sched) cand-ov-pg -1))
+               (ce-chunk (if retain ce-hi (pick-ce-chunk m-loc 2048)))
+               (loc-res (alloc-tail-epoch! sess base dm adt ce-chunk retain m-loc nq-c nkv-c rb))
+               (rb-t (vec-ref loc-res 2)))
+          (if (not (eq (vec-ref loc-res 0) 'ok))
+            (let* ((cm (xa-try (lambda () (consensus-commit! sess mesh cres nil))))
+                   (cm-ok (eq (vec-ref cm 0) 'ok))
+                   (cm-err (if cm-ok (vec-ref (vec-ref cm 1) 1) (str (vec-ref cm 1))))
+                   (orig (join-rb-err (str (vec-ref loc-res 1)) cm-err))
+                   (rb-f (if cm-ok (put rb-t "mesh-ok" t) rb-t)))
+              (vec 'err orig rb-f))
+            (let ((cm-res (xa-try (lambda () (consensus-commit! sess mesh cres t)))))
+              (cond
+                ((and (eq (vec-ref cm-res 0) 'ok) (vec-ref (vec-ref cm-res 1) 0))
+                 (let* ((pair (vec-ref loc-res 1))
+                        (st (map "dm" dm "mesh" mesh "bufs" (get base "bufs") "xs" (get base "xs")
+                                 "sa" (get base "sa") "sc" (car pair) "acts" (cdr pair) "retain" retain
+                                 "ov-ar-pg" ov-ar-pg "ring" (get base "ring")
+                                 "c" (get base "c") "m-c" (get base "m-c") "m-loc" m-loc
+                                 "bm" (get base "bm") "b-local" (get base "b-local")
+                                 "off0" (get base "off0") "off1" (get base "off1") "ce-chunk" ce-chunk
+                                 "cos" (get base "cos") "sin" (get base "sin")
+                                 "state" (get base "state") "olist" (get base "olist")
+                                 "z" (get base "z") "zlist" (get base "zlist")
+                                 "nbuf" (get base "nbuf") "nrep" (get base "nrep") "zero2" (get base "zero2")
+                                 "ev-ready" (get base "ev-ready") "ev-done" (get base "ev-done"))))
+                   (vec 'ok (make-cpengine sess (get mesh "rank") (get mesh "world") md opts st) rb-t)))
+                ((eq (vec-ref cm-res 0) 'ok)
+                 (let ((e-pad (vec-ref (vec-ref cm-res 1) 1)))
+                   (vec 'err (if e-pad (str e-pad) "cp-peer-alloc-err: peer rank failed constructor allocation")
+                        (put rb-t "mesh-ok" t))))
+                (t (vec 'err (str (vec-ref cm-res 1)) rb-t)))))))))
+
+  ;; Allocates RingAttnState + tail, recording ring state in rb (outer cp-rollback! owns cleanup).
+  (def- cp-engine-build-ring! ((sess rt/RtSession) (mesh any) (md pt/PtModel) (opts pt/PtOpts)
+                               (base any) (rb any)) -> any (!io !fs !net !try)
+    (let* ((dm (get base "dm"))
+           (rcfg (ra/make-ringattncfg (get base "bm") (get dm "hl") (get dm "kvl")
+                                      (pt/ptopts-seq opts) (get dm "dh") (pt/ptopts-bf16 opts)
+                                      (f64/ 1.0 (f64sqrt (f64 (get dm "dh"))))))
+           (rr (ra/ring-attn-new-tracked! sess (get mesh "cp-pg") (get mesh "cpr") (get mesh "cp") rcfg t)))
+      (if (not (eq (vec-ref rr 0) 'ok))
+        (vec 'err (vec-ref rr 1) (put (put rb "ring-ep" (vec-ref rr 2)) "ring-evs" (vec-ref rr 3)))
+        (let ((ring (vec-ref rr 1)))
+          (cp-engine-build-tail! sess mesh md opts (put base "ring" ring) (put rb "ring" ring))))))
+
+  ;; Allocates CUDA comm events tracked in rb, then delegates to ring + tail build.
+  (def- cp-engine-build-events! ((sess rt/RtSession) (mesh any) (md pt/PtModel) (opts pt/PtOpts)
+                                 (base any) (rb any)) -> any (!io !fs !net !try)
+    (let* ((world (get mesh "world"))
+           (r1 (xa-try (lambda () (if (fx> world 1) (must (cst/event-create-flags! sess 2) "cp ev-ready") 0)))))
+      (if (not (eq (vec-ref r1 0) 'ok))
+        (vec 'err (str (vec-ref r1 1)) rb)
+        (let* ((ev-ready (vec-ref r1 1))
+               (rb1 (put rb "ev-ready" ev-ready))
+               (r2 (xa-try (lambda () (if (fx> world 1) (must (cst/event-create-flags! sess 2) "cp ev-done") 0)))))
+          (if (not (eq (vec-ref r2 0) 'ok))
+            (vec 'err (str (vec-ref r2 1)) rb1)
+            (let ((ev-done (vec-ref r2 1)))
+              (cp-engine-build-ring! sess mesh md opts
+                                     (put (put base "ev-ready" ev-ready) "ev-done" ev-done)
+                                     (put rb1 "ev-done" ev-done))))))))
+
+  ;; Allocates mandatory buffers, optimizer lists (tracked in rb), events, ring, and tail.
+  (def- cp-engine-build-base! ((sess rt/RtSession) (mesh any) (md pt/PtModel) (opts pt/PtOpts)
+                               (b-local i64) (bm i64) (rb any)) -> any (!io !fs !net !try)
+    (let ((r0 (xa-try
+                (lambda ()
+                  (let* ((cp (get mesh "cp")) (cpr (get mesh "cpr")) (tp (get mesh "tp")) (tpr (get mesh "tpr"))
+                         (dp (get mesh "dp")) (s-tot (pt/ptopts-seq opts)) (nm (pt/ptopts-n-micro opts))
+                         (two-cp (fx* 2 cp)) (bf (pt/ptopts-bf16 opts)) (adt (if bf "bf16" "f32"))
+                         (dm (dims md tp)) (c (fx/ s-tot two-cp))
+                         (m-c (fx* bm c)) (m-loc (fx* 2 m-c))
+                         (off0 (fx* cpr c)) (off1 (fx* (fx- (fx- two-cp 1) cpr) c))
+                         (nq-c (fx* bm (fx* (get dm "hl") (fx* c (get dm "dh")))))
+                         (nkv-c (fx* bm (fx* (get dm "kvl") (fx* c (get dm "dh")))))
+                         (cand-ov-pg (cond
+                                       ((not (and (pt/ptopts-overlap opts) (fx= nm 1) (fx= tp 1))) -1)
+                                       ((and (fx> cp 1) (fx= dp 1)) (get mesh "cp-pg"))
+                                       ((and (fx> dp 1) (fx= cp 1)) (get mesh "dp-pg"))
+                                       (t -1)))
+                         (bufs (make-bufs! sess dm opts tpr))
+                         (xs (alloc-xs! sess (get dm "L") (fx* m-loc (get dm "d")) nil))
+                         (sa (alloc-saved-attn! sess (get dm "L") adt nq-c (fx* bm (fx* (get dm "hl") c))))
+                         (scr0 (alloc-scratch! sess dm opts adt m-loc bm c nm))
+                         (half (fx/ (get dm "dh") 2))
+                         (p-rope (if (fx> s-tot (get dm "smax")) s-tot (get dm "smax")))
+                         (cos (alloc! sess "f32" (fx* p-rope half) "cp cos"))
+                         (sin (alloc! sess "f32" (fx* p-rope half) "cp sin"))
+                         (_r (must (xf/xf-call! sess "PT_ROPE_TABLE"
+                                                (list (str cos) (str sin) (str p-rope)
+                                                      (str half) (str (pt/ptmodel-theta md)))) "cp rope"))
+                         (state (must (co/optim-state-new! sess 65536.0 2.0 0.5 2000) "cp optim state"))
+                         (tuples (map-go! bufs (lambda (b) (buf-tuple b bf)) nil))
+                         (olist (must (co/optim-pack-list! sess (if bf "AMP" "ADAM") tuples nil 0) "cp olist")))
+                    (map "dm" dm "c" c "m-c" m-c "m-loc" m-loc "bm" bm "b-local" b-local
+                         "off0" off0 "off1" off1 "nq-c" nq-c "nkv-c" nkv-c
+                         "cand-ov-pg" cand-ov-pg "bufs" bufs "xs" xs "sa" sa "scr0" scr0
+                         "cos" cos "sin" sin "state" state "olist" olist))))))
+      (if (not (eq (vec-ref r0 0) 'ok))
+        (vec 'err (str (vec-ref r0 1)) rb)
+        (let* ((base0 (vec-ref r0 1))
+               (rb1 (put rb "olist" (get base0 "olist")))
+               (tp (get mesh "tp"))
+               (r1 (xa-try
+                     (lambda ()
+                       (let* ((z (if (fx> tp 1) (zeros! sess "f32" 1 "cp z") 0))
+                              (zlist (if (fx> tp 1) (must (co/optim-pack-list! sess "G" (list (list z)) nil 0) "cp zlist") nil)))
+                         (cons z zlist))))))
+          (if (not (eq (vec-ref r1 0) 'ok))
+            (vec 'err (str (vec-ref r1 1)) rb1)
+            (let* ((z (car (vec-ref r1 1)))
+                   (zlist (cdr (vec-ref r1 1)))
+                   (rb2 (put rb1 "zlist" zlist))
+                   (r2 (xa-try
+                         (lambda ()
+                           (let* ((nbuf (if (fx> tp 1) (zeros! sess "f64" 2 "cp nbuf") 0))
+                                  (nrep (if (fx> tp 1) (zeros! sess "f64" 2 "cp nrep") 0))
+                                  (zero2 (if (fx> tp 1) (zeros! sess "f64" 2 "cp zero2") 0)))
+                             (put (put (put (put (put base0 "z" z) "zlist" zlist) "nbuf" nbuf) "nrep" nrep) "zero2" zero2))))))
+              (if (not (eq (vec-ref r2 0) 'ok))
+                (vec 'err (str (vec-ref r2 1)) rb2)
+                (cp-engine-build-events! sess mesh md opts (vec-ref r2 1) rb2))))))))
+
+  ;; Single fail-closed quiescence-gated LIFO rollback for cp-engine-new!.
+  ;; Returns nil iff quiescence and every pushed epoch pop, event free, and optimizer list free
+  ;; succeeded; otherwise returns the combined rollback error string so cp-engine-new! surfaces
+  ;; cp-rollback-incomplete: to callers (outer pops stay strictly gated on inner pop success).
+  (def- cp-rollback! ((sess rt/RtSession) (rb any)) -> any (!io !net !try)
+    (let ((q (xa-try (lambda () (cp-quiesce! sess "cp rollback")))))
+      (if (not (eq (vec-ref q 0) 'ok))
+        (str (vec-ref q 1))
+        (let* ((r1 (if (get rb "tail-ep")
+                     (xa-try (lambda () (must (rt/rt-epoch-pop sess nil) "cp tail pop")))
+                     (vec 'ok nil)))
+               (ok1 (eq (vec-ref r1 0) 'ok))
+               (e1 (try-rb-err r1))
+               (ring (get rb "ring"))
+               (r2 (if ring
+                     (ra/ring-free-quiesced! ring ok1)
+                     (let* ((re-err (ra/ring-free-events-rev-err! sess (get rb "ring-evs")))
+                            (rp-pair (if (and ok1 (get rb "ring-ep"))
+                                       (let ((rp (xa-try (lambda () (must (rt/rt-epoch-pop sess nil) "cp ring pop")))))
+                                         (if (eq (vec-ref rp 0) 'ok) (vec t nil) (vec nil (str (vec-ref rp 1)))))
+                                       (vec ok1 nil))))
+                       (vec (vec-ref rp-pair 0) (join-rb-err re-err (vec-ref rp-pair 1))))))
+               (ok2 (vec-ref r2 0))
+               (e2 (join-rb-err e1 (vec-ref r2 1)))
+               (ev-done (get rb "ev-done"))
+               (ev-ready (get rb "ev-ready"))
+               (zlist (get rb "zlist"))
+               (olist (get rb "olist"))
+               (e3 (join-rb-err e2
+                     (if (fx> ev-done 0)
+                       (try-rb-err (xa-try (lambda () (must (cst/event-free! sess ev-done) "cp rollback ev-done"))))
+                       nil)))
+               (e4 (join-rb-err e3
+                     (if (fx> ev-ready 0)
+                       (try-rb-err (xa-try (lambda () (must (cst/event-free! sess ev-ready) "cp rollback ev-ready"))))
+                       nil)))
+               (e5 (join-rb-err e4
+                     (if zlist
+                       (try-rb-err (xa-try (lambda () (must (co/optim-list-free! sess zlist) "cp rollback zlist"))))
+                       nil)))
+               (e6 (join-rb-err e5
+                     (if olist
+                       (try-rb-err (xa-try (lambda () (must (co/optim-list-free! sess olist) "cp rollback olist"))))
+                       nil))))
+          (if ok2
+            (join-rb-err e6 (try-rb-err (xa-try (lambda () (must (rt/rt-epoch-pop sess nil) "cp base pop")))))
+            e6)))))
+
   ;; Builds a ready-to-train Context-Parallel (CP x TP x DP) Llama Transformer engine.
+  ;; Partial construction threads one immutable rollback map and establishes comm + compute
+  ;; quiescence ONCE fail-closed before unwinding epochs, ring state (including mid-ring failures
+  ;; inside ring-attn-new-tracked!), CUDA events, and optimizer handle lists in exact LIFO order
+  ;; (active_handles == 0, events == 0, lists == 0, epoch_depth == 0); surfaces
+  ;; cp-rollback-incomplete: if rollback quiescence, any epoch pop, event destroy, or optimizer
+  ;; list free fails. On multi-GPU jobs, commit-vote and preflight handles are pre-allocated before
+  ;; the tail epoch so the post-tail unanimous commit vote over world-pg succeeds even at the exact
+  ;; last handle slot or VRAM byte, unwinding every peer cleanly with cp-peer-alloc-err while
+  ;; keeping the mesh reusable; any world > 1 operational failure before or during schedule/commit
+  ;; consensus (including pre-epoch prepare/push) unwinds local GPU state and surfaces
+  ;; cp-mesh-invalidated: so callers know the distributed mesh must be recreated.
   (def cp-engine-new! ((sess rt/RtSession) (mesh any) (md pt/PtModel) (opts pt/PtOpts))
     -> CpEngine (!io !fs !net !try)
-    (let* ((cp (get mesh "cp")) (cpr (get mesh "cpr")) (tp (get mesh "tp")) (tpr (get mesh "tpr"))
-           (dp (get mesh "dp")) (world (get mesh "world"))
+    (let* ((cp (get mesh "cp")) (tp (get mesh "tp")) (dp (get mesh "dp")) (world (get mesh "world"))
            (s-tot (pt/ptopts-seq opts)) (nm (pt/ptopts-n-micro opts)) (bg (pt/ptopts-b-global opts))
-           (two-cp (fx* 2 cp)) (bf (pt/ptopts-bf16 opts)) (adt (if bf "bf16" "f32")))
+           (two-cp (fx* 2 cp)))
       (if (or (fx< cp 1) (fx< tp 1) (fx< dp 1) (fx< nm 1) (fx<= s-tot 0) (fx<= bg 0)
               (not (fx= (fxmod s-tot two-cp) 0))
               (not (fx= (fxmod bg dp) 0))
               (not (fx= (fxmod (fx/ bg dp) nm) 0)))
         (error "cp-engine-new!: seq must be >0 and divisible by 2*CP and batch >0 divisible by DP*n_micro")
         nil)
-      (must (pt/pt-rt-prepare! sess) "cp pt prepare")
-      (must (fa/flash-attn-prepare! sess) "cp fa prepare")
-      (must (ra/scale8-prepare! sess) "cp scale8 prepare")
-      (must (rt/rt-epoch-push sess) "cp epoch push")
-      (let* ((b-local (fx/ bg dp)) (bm (fx/ b-local nm))
-             (dm (dims md tp)) (c (fx/ s-tot two-cp))
-             (m-c (fx* bm c)) (m-loc (fx* 2 m-c))
-             (off0 (fx* cpr c)) (off1 (fx* (fx- (fx- two-cp 1) cpr) c))
-             (ce-chunk (pick-ce-chunk m-loc 2048))
-             (bufs (make-bufs! sess dm opts tpr))
-             (xs (alloc-xs! sess (get dm "L") (fx* m-loc (get dm "d")) nil))
-             (sa (alloc-saved-attn! sess (get dm "L") adt
-                                    (fx* bm (fx* (get dm "hl") (fx* c (get dm "dh"))))
-                                    (fx* bm (fx* (get dm "hl") c))))
-             (scr (alloc-scratch! sess dm opts adt m-loc bm c nm ce-chunk))
-             (half (fx/ (get dm "dh") 2))
-             (p-rope (if (fx> s-tot (get dm "smax")) s-tot (get dm "smax")))
-             (cos (alloc! sess "f32" (fx* p-rope half) "cp cos"))
-             (sin (alloc! sess "f32" (fx* p-rope half) "cp sin"))
-             (_r (must (xf/xf-call! sess "PT_ROPE_TABLE"
-                                    (list (str cos) (str sin) (str p-rope)
-                                          (str half) (str (pt/ptmodel-theta md)))) "cp rope"))
-             (state (must (co/optim-state-new! sess 65536.0 2.0 0.5 2000) "cp optim state"))
-             (tuples (map-go! bufs (lambda (b) (buf-tuple b bf)) nil))
-             (olist (must (co/optim-pack-list! sess (if bf "AMP" "ADAM") tuples nil 0) "cp olist"))
-             (z (if (fx> tp 1) (zeros! sess "f32" 1 "cp z") 0))
-             (zlist (if (fx> tp 1) (must (co/optim-pack-list! sess "G" (list (list z)) nil 0) "cp zlist") nil))
-             (nbuf (if (fx> tp 1) (zeros! sess "f64" 2 "cp nbuf") 0))
-             (nrep (if (fx> tp 1) (zeros! sess "f64" 2 "cp nrep") 0))
-             (zero2 (if (fx> tp 1) (zeros! sess "f64" 2 "cp zero2") 0))
-             (ev-ready (if (fx> world 1) (must (cst/event-create-flags! sess 2) "cp ev-ready") 0))
-             (ev-done (if (fx> world 1) (must (cst/event-create-flags! sess 2) "cp ev-done") 0))
-             ;; Push RingAttnState epoch last (LIFO: ring-attn-free! pops inner epoch first)
-             (rcfg (ra/make-ringattncfg bm (get dm "hl") (get dm "kvl") s-tot (get dm "dh")
-                                        bf (f64/ 1.0 (f64sqrt (f64 (get dm "dh"))))))
-             (ring (ra/ring-attn-new! sess (get mesh "cp-pg") cpr cp rcfg t))
-             (st (map "dm" dm "mesh" mesh "bufs" bufs "xs" xs "sa" sa "sc" scr "ring" ring
-                      "c" c "m-c" m-c "m-loc" m-loc "bm" bm "b-local" b-local
-                      "off0" off0 "off1" off1 "ce-chunk" ce-chunk
-                      "cos" cos "sin" sin "state" state "olist" olist "z" z "zlist" zlist
-                      "nbuf" nbuf "nrep" nrep "zero2" zero2
-                      "ev-ready" ev-ready "ev-done" ev-done)))
-        (make-cpengine sess (get mesh "rank") world md opts st))))
+      (if (and (fx> world 1) (fx< (get mesh "world-pg") 0))
+        (error "cp-mesh-err: cp-engine-new!: world > 1 requires a valid world-pg")
+        nil)
+      (let ((r-prep (xa-try
+                      (lambda ()
+                        (must (pt/pt-rt-prepare! sess) "cp pt prepare")
+                        (must (fa/flash-attn-prepare! sess) "cp fa prepare")
+                        (must (ra/scale8-prepare! sess) "cp scale8 prepare")
+                        (must (rt/rt-epoch-push sess) "cp epoch push")))))
+        (if (not (eq (vec-ref r-prep 0) 'ok))
+          (let ((orig (str (vec-ref r-prep 1))))
+            (if (fx> world 1)
+              (error (cat "cp-mesh-invalidated: " orig))
+              (error orig)))
+          (let* ((b-local (fx/ bg dp)) (bm (fx/ b-local nm))
+                 (rb0 (map "olist" nil "zlist" nil "ev-ready" 0 "ev-done" 0 "ring" nil
+                           "ring-ep" nil "ring-evs" nil "tail-ep" nil "mesh-ok" nil))
+                 (res (cp-engine-build-base! sess mesh md opts b-local bm rb0)))
+            (if (eq (vec-ref res 0) 'ok)
+              (vec-ref res 1)
+              (let* ((orig (str (vec-ref res 1)))
+                     (rb-out (vec-ref res 2))
+                     (orig1 (if (and (fx> world 1) (not (get rb-out "mesh-ok")))
+                              (cat "cp-mesh-invalidated: " orig)
+                              orig))
+                     (rb-err (cp-rollback! sess rb-out)))
+                (if rb-err
+                  (error (cat "cp-rollback-incomplete: " orig1 " | rollback: " (str rb-err)))
+                  (error orig1)))))))))
 
-  ;; Frees RingAttnState, optimizer lists, CUDA events, and pops the engine allocation epoch.
+  ;; Accumulates every non-nil error across sequential cleanup steps via join-rb-err.
+  (def- keep-err ((err0 any) (res any)) -> any
+    (if (eq (vec-ref res 0) 'ok) err0 (join-rb-err err0 (str (vec-ref res 1)))))
+
+  ;; Synchronizes session comm and compute streams fail-closed ONCE BEFORE popping any epoch or
+  ;; destroying any CUDA events (preventing premature CUDA pool reuse while async NCCL collectives
+  ;; are in flight; retryable after sync/comm-sync failure). Once quiescence is established, tears
+  ;; down tail epoch, quiesced RingAttnState (no 2nd sync), CUDA events, optimizer lists, and base
+  ;; epoch in exact LIFO order, gating outer epoch pops strictly on inner pop success and rethrowing
+  ;; all accumulated cleanup errors if any step fails.
   (def cp-engine-free! ((e CpEngine)) -> any (!io !net !try)
     (let ((sess (es e)))
-      (must (rt/rt-sync sess) "cp free sync")
-      (if (fx> (cpengine-world e) 1) (must (cst/nccl-comm-sync! sess) "cp free comm sync") nil)
-      (ra/ring-attn-free! (eg e "ring"))
-      (must (co/optim-list-free! sess (eg e "olist")) "cp free olist")
-      (if (eg e "zlist") (must (co/optim-list-free! sess (eg e "zlist")) "cp free zlist") nil)
-      (if (fx> (eg e "ev-ready") 0) (must (cst/event-free! sess (eg e "ev-ready")) "cp free ev-ready") nil)
-      (if (fx> (eg e "ev-done") 0) (must (cst/event-free! sess (eg e "ev-done")) "cp free ev-done") nil)
-      (must (rt/rt-epoch-pop sess nil) "cp epoch pop")
-      t))
+      (cp-quiesce! sess "cp free")
+      (let* ((ev-done (eg e "ev-done"))
+             (ev-ready (eg e "ev-ready"))
+             (zlist (eg e "zlist"))
+             (r-tail (xa-try (lambda () (must (rt/rt-epoch-pop sess nil) "cp tail epoch pop"))))
+             (tail-ok (eq (vec-ref r-tail 0) 'ok))
+             (e3 (keep-err nil r-tail))
+             (r-ring (ra/ring-free-quiesced! (eg e "ring") tail-ok))
+             (ring-ok (vec-ref r-ring 0))
+             (e4 (join-rb-err e3 (vec-ref r-ring 1)))
+             (e5 (keep-err e4 (xa-try (lambda ()
+                                        (if (fx> ev-done 0)
+                                          (must (cst/event-free! sess ev-done) "cp free ev-done")
+                                          nil)))))
+             (e6 (keep-err e5 (xa-try (lambda ()
+                                        (if (fx> ev-ready 0)
+                                          (must (cst/event-free! sess ev-ready) "cp free ev-ready")
+                                          nil)))))
+             (e7 (keep-err e6 (xa-try (lambda ()
+                                        (if zlist
+                                          (must (co/optim-list-free! sess zlist) "cp free zlist")
+                                          nil)))))
+             (e8 (keep-err e7 (xa-try (lambda () (must (co/optim-list-free! sess (eg e "olist")) "cp free olist")))))
+             (e9 (if (and tail-ok ring-ok)
+                   (keep-err e8 (xa-try (lambda () (must (rt/rt-epoch-pop sess nil) "cp epoch pop"))))
+                   e8)))
+        (if e9 (error (str e9)) t))))
 
   ;; Uploads this rank's Zig-Zag sequence-sharded token batch for step.
   (def cp-set-batch! ((e CpEngine) (step i64)) -> any (!io !fs !net !try)
@@ -728,13 +1129,19 @@
       (must (rt/rt-sync (es e)) "cp sync steps")
       (progn (cp-step! e) (cp-run-steps! e (fx- n 1)))))
 
+  ;; Reduces a 1-element scalar slot across pg (uses async NCCL when backed by NCCL, else DIST_ALLREDUCE).
+  (def- reduce-scalar-mean! ((e CpEngine) (pg i64) (tmp i64) (seq i64)) -> any (!io !net !try)
+    (if (pg-is-nccl? (es e) pg)
+      (progn (comm-ar! e pg tmp "mean") (comm-join! e))
+      (must (rt/rt-dist-allreduce-into (es e) pg seq "mean" tmp tmp) "cp loss dist ar")))
+
   ;; Reads exact global mean loss across all CP and DP ranks.
   (def cp-read-loss! ((e CpEngine)) -> f64 (!io !fs-ro !net !try)
     (let* ((sess (es e)) (mesh (eg e "mesh")) (cp (get mesh "cp")) (dp (get mesh "dp"))
            (tmp (alloc! sess "f32" 1 "cp loss tmp")))
       (must (cg/cg-copy-into! sess (sc e "loss") tmp) "cp copy loss")
-      (if (fx> cp 1) (progn (comm-ar! e (get mesh "cp-pg") tmp "mean") (comm-join! e)) nil)
-      (if (fx> dp 1) (progn (comm-ar! e (get mesh "dp-pg") tmp "mean") (comm-join! e)) nil)
+      (if (fx> cp 1) (reduce-scalar-mean! e (get mesh "cp-pg") tmp 7000) nil)
+      (if (fx> dp 1) (reduce-scalar-mean! e (get mesh "dp-pg") tmp 7001) nil)
       (must (rt/rt-sync sess) "cp sync loss")
       (let ((v (must (rt/rt-download-f32 sess tmp) "cp dl loss")))
         (must (rt/rt-free sess tmp) "cp free loss tmp")
@@ -760,4 +1167,5 @@
     (let ((mesh (eg e "mesh")))
       (map "m-loc" (eg e "m-loc") "c" (eg e "c") "ce-chunk" (eg e "ce-chunk")
            "cp" (get mesh "cp") "tp" (get mesh "tp") "dp" (get mesh "dp")
+           "retain" (eg e "retain") "ov-ar-pg" (eg e "ov-ar-pg")
            "b-local" (eg e "b-local")))))

@@ -258,7 +258,8 @@
         (cons (+ addr (* op-adv mi)) 0)
         (let* ((tot (+ op-idx op-adv))
                (q (/ tot mo))
-               (rem (int (mod tot mo))))
+               (r (mod tot mo))
+               (rem (if (fixnump r) (int r) (error "dwarf_line: non-fixnum op-idx"))))
           (cons (+ addr (* q mi)) rem)))))
 
   ;; Read an offset field of 4 bytes (DWARF32) or 8 bytes (DWARF64).

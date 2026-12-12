@@ -1,0 +1,1994 @@
+#!/usr/bin/env alien-run
+;;; tests/ml/m15_cp_rollback_test.aln -- Host-runnable regression suite for atomic rollback in
+;;; ring_attn_8gpu.aln and cp_train_8gpu.aln (mock-CUDA fault injection + 2-rank last-slot boundary).
+;;;
+;;; Verifies on both CPU-only and GPU hosts (zero physical GPU required):
+;;;   1. Partial-ring construction rollback (24 cases via mock_libcuda.c fault injection):
+;;;      8 ring events, 7 mid-ring allocs, 4 SHM-CP extra points, G1-sync-fail, G1-pop-fail,
+;;;      G1-ev-free-fail, G1-multi-ev-pop-fail (accumulates all 3 event-destroy + epoch-pop errs),
+;;;      and G1-live-rb-inc (exact LIFO destroy, PT_RESOURCES=0, clean vs ring-rollback-incomplete:).
+;;;   2. Completed-ring teardown (ring-attn-free!) & tail-failure rollback under secondary errors (21):
+;;;      direct 8/10-event ring-attn-free! (retryable sync, exact LIFO, joined cleanup errors),
+;;;      cp-engine-new! tail rollback (sync, inner-to-outer epoch-pop gating, ev/opt-list free,
+;;;      live-object rollback), cp-engine-free! (world=1 and world=2 TP=2 mock-NCCL single-SYNC),
+;;;      and Group 2e pending-collective ERR_DIST_TIMEOUT zero-premature-reuse (shared + per-PG).
+;;;   3. 2-rank last-slot commit-vote boundary, mesh reuse & error contracts (daemon-tcp world=2):
+;;;      Cases 3a/3b (0-free-slot commit & -1-slot asymmetric tail OOM + reuse), 3c G3-early-oom &
+;;;      3d G3-pre-epoch-oom (cp-mesh-invalidated:), 3e G3-pad-free-fail + G3-no-post-commit-free +
+;;;      G3-no-post-commit-sync + post-4998 DOWNLOAD fail (0/0/0/0 + cp-mesh-invalidated:), and
+;;;      3f G3-tail-plus-pad-free-fail (preserves BOTH ERR_OOM and pad-free err + mesh reuse).
+;;;   4. Legacy NCCL dist_nccl_preflight exact last-slot boundary (mock_libcuda + mock_libnccl,
+;;;      ALIEN_ML_DIST_FAST_EXCHANGE=0, ALIEN_ML_MOCK_NCCL_SUM_F32=1, world=2):
+;;;      Cases 4a (0-free-slot via pad free), 4b (-1-slot tail OOM), 4c G4-pad-free-last-slot
+;;;      (pad-free fail falls back to v-ok -> 0 ncclCommAbort & reuse), and 4d G4-double-free-fail
+;;;      (both pad + v-ok free fail -> cp-mesh-invalidated: preserves all 3 errs + 0/0/0/0 unwind).
+
+(import str :as s)
+(import sh :as sh)
+(import testkit :as tk)
+(import ml.num :as num)
+(import ml.runtime :as rt)
+(import ml.cuda_graph :as cg)
+(import ml.cuda_streams :as cst)
+(import ml.llm_pretrain_4gpu :as pt)
+(import ml.ring_attn_8gpu :as ra)
+(import ml.cp_train_8gpu :as cp)
+
+;; ---------------------------------------------------------------------------
+;; Assertions & Resource Helpers
+
+;; Fails closed if cond is false.
+(def- check ((label str) (ok bool)) -> bool !try
+  (if ok t (error (cat "FAIL: " label))))
+
+;; Unwraps (ok . v) or throws a labeled error.
+(def- must ((label str) (res any)) -> any !try
+  (if (and (pairp res) (eq (car res) 'ok))
+    (cdr res)
+    (error (cat label ": " (str res)))))
+
+;; Resolves the repo alien-ml-rt daemon binary.
+(def- find-rt-bin () -> str (!fs-ro !exec !try)
+  (let ((env (sh/getenv "ALIEN_ML_RT_BIN")))
+    (cond
+      ((and (stringp env) (fx> (len env) 0) (sh/exec-p env)) env)
+      ((sh/exec-p "ext/ml/build/alien-ml-rt") "ext/ml/build/alien-ml-rt")
+      (t (error "ext/ml/build/alien-ml-rt not found; run make ml-runtime first")))))
+
+;; Asserts PT_RESOURCES slots/events/lists/epoch match exact expected values.
+(def- check-pt-res! ((sess rt/RtSession) (tag str) (exp-slots i64)) -> bool (!io !net !try)
+  (let ((res (pt/pt-resources sess)))
+    (check (cat tag " slots==" (str exp-slots) " got=" (str (get res "slots")))
+           (equal (get res "slots") (str exp-slots)))
+    (check (cat tag " events==0 got=" (str (get res "events")))
+           (equal (get res "events") "0"))
+    (check (cat tag " lists==0 got=" (str (get res "lists")))
+           (equal (get res "lists") "0"))
+    (check (cat tag " epoch==0 got=" (str (get res "epoch")))
+           (equal (get res "epoch") "0"))
+    t))
+
+;; Parses CREATE/DESTROY event log lines into (creates . destroys) lists in log order.
+(def- parse-ev-log-go ((lines (list str)) (cr (list i64)) (ds (list i64)))
+  -> (pair (list i64) (list i64))
+  (if (null lines)
+    (cons (reverse cr) (reverse ds))
+    (let* ((ln (s/trim (car lines)))
+           (toks (if (fx> (len ln) 0) (s/split-ws ln) nil)))
+      (cond
+        ((and (fx= (len toks) 2) (equal (nth 0 toks) "CREATE"))
+         (let ((v (s/parse-int-strict (nth 1 toks))))
+           (parse-ev-log-go (cdr lines) (if (null v) cr (cons v cr)) ds)))
+        ((and (fx= (len toks) 2) (equal (nth 0 toks) "DESTROY"))
+         (let ((v (s/parse-int-strict (nth 1 toks))))
+           (parse-ev-log-go (cdr lines) cr (if (null v) ds (cons v ds)))))
+        (t (parse-ev-log-go (cdr lines) cr ds))))))
+
+;; Asserts event log recorded exact exp-count CREATEs and matching DESTROYs in strict LIFO order.
+(def- check-ev-lifo! ((ev-log str) (tag str) (exp-count i64)) -> bool (!fs-ro !try)
+  (let* ((raw (sh/read-file-or ev-log ""))
+         (cd (parse-ev-log-go (s/split-lines raw) nil nil))
+         (cr (car cd))
+         (ds (cdr cd)))
+    (check (cat tag " create count==" (str exp-count) " got=" (str (len cr)))
+           (fx= (len cr) exp-count))
+    (check (cat tag " destroy LIFO==" (str (reverse cr)) " got=" (str ds))
+           (equal ds (reverse cr)))
+    t))
+
+;; Counts lines matching exact call name in ALIEN_ML_MOCK_CUDA_LOG.
+(def- count-call-lines ((lines (list str)) (target str) (acc i64)) -> i64
+  (if (null lines)
+    acc
+    (count-call-lines (cdr lines) target
+                      (if (equal (s/trim (car lines)) target) (fx+ acc 1) acc))))
+
+;; Counts how many times target appeared in call-log.
+(def- count-mock-calls ((call-log str) (target str)) -> i64 (!fs-ro !try)
+  (count-call-lines (s/split-lines (sh/read-file-or call-log "")) target 0))
+
+;; ---------------------------------------------------------------------------
+;; Mock CUDA / cuBLAS Build & Zero-Shell Env/SHM-CP Proxy Launcher
+
+;; Compiles mock_libcuda.so, mock_libcublas.so, and mock_libnccl.so with strict C11 -Wall -Wextra -Werror.
+(def- build-mock-libs! ((tmpdir str)) -> (list str) (!fs !fs-ro !exec !try)
+  (let* ((cc-opt (sh/which "cc"))
+         (cc (if (stringp cc-opt) cc-opt "cc"))
+         (cu-so (sh/path-join tmpdir "mock_libcuda.so"))
+         (cb-so (sh/path-join tmpdir "mock_libcublas.so"))
+         (nc-so (sh/path-join tmpdir "mock_libnccl.so"))
+         (r1 (sh/exec-cmd (list cc "-std=c11" "-O2" "-Wall" "-Wextra" "-Werror"
+                                "-fPIC" "-shared" "-Iext/ml" "-o" cu-so "ext/ml/mock_libcuda.c") ""))
+         (r2 (sh/exec-cmd (list cc "-std=c11" "-O2" "-Wall" "-Wextra" "-Werror"
+                                "-fPIC" "-shared" "-Iext/ml" "-o" cb-so "ext/ml/mock_libcublas.c") ""))
+         (r3 (sh/exec-cmd (list cc "-std=c11" "-O2" "-Wall" "-Wextra" "-Werror"
+                                "-fPIC" "-shared" "-Iext/ml" "-o" nc-so "ext/ml/mock_libnccl.c") "")))
+    (check (cat "build mock_libcuda.so: " (at r1 2)) (fx= (at r1 0) 0))
+    (check (cat "build mock_libcublas.so: " (at r2 2)) (fx= (at r2 0) 0))
+    (check (cat "build mock_libnccl.so: " (at r3 2)) (fx= (at r3 0) 0))
+    (list cu-so cb-so nc-so)))
+
+;; C helper part 1: env-file loader, ephemeral TCP port picker & AF_UNIX socket helpers.
+(def- launcher-c-head () -> str
+  (cat "#define _POSIX_C_SOURCE 200809L\n"
+       "#include <arpa/inet.h>\n#include <netinet/in.h>\n"
+       "#include <signal.h>\n#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n"
+       "#include <sys/socket.h>\n#include <sys/un.h>\n#include <sys/wait.h>\n#include <unistd.h>\n"
+       "static int g_fail_sync_nth = 0;\n"
+       "static int g_fail_pop_nth = 0;\n"
+       "static int g_fail_ev_free_nth = 0;\n"
+       "static int g_fail_ev_free_all = 0;\n"
+       "static int g_fail_opt_free_nth = 0;\n"
+       "static int g_fail_pt_prep_nth = 0;\n"
+       "static int g_fail_free_nth = 0, g_fail_free_cnt = 1, g_fail_free_after_4998 = 0, g_fail_sync_after_4998 = 0, g_fail_dl_after_4998 = 0;\n"
+       "static int load_env(const char *p) {\n"
+       "    int shm = 0; g_fail_sync_nth = 0; g_fail_pop_nth = 0; g_fail_ev_free_nth = 0; g_fail_ev_free_all = 0;\n"
+       "    g_fail_opt_free_nth = 0; g_fail_pt_prep_nth = 0; g_fail_free_nth = 0; g_fail_free_cnt = 1;\n"
+       "    g_fail_free_after_4998 = 0; g_fail_sync_after_4998 = 0; g_fail_dl_after_4998 = 0;\n"
+       "    FILE *f = fopen(p, \"r\"); if (!f) return 0;\n"
+       "    char ln[1024];\n"
+       "    while (fgets(ln, sizeof(ln), f)) {\n"
+       "        size_t n = strlen(ln); while (n && (ln[n-1]=='\\n'||ln[n-1]=='\\r')) ln[--n]=0;\n"
+       "        char *eq = strchr(ln, '='); if (!eq) continue; *eq = 0;\n"
+       "        if (strcmp(ln, \"MOCK_SHM_CP_READY\") == 0 && strcmp(eq+1, \"1\") == 0) shm = 1;\n"
+       "        else if (strcmp(ln, \"MOCK_FAIL_SYNC_NTH\") == 0) g_fail_sync_nth = (int)strtol(eq+1, NULL, 10);\n"
+       "        else if (strcmp(ln, \"MOCK_FAIL_EPOCH_POP_NTH\") == 0) g_fail_pop_nth = (int)strtol(eq+1, NULL, 10);\n"
+       "        else if (strcmp(ln, \"MOCK_FAIL_EVENT_DESTROY_NTH\") == 0) g_fail_ev_free_nth = (int)strtol(eq+1, NULL, 10);\n"
+       "        else if (strcmp(ln, \"MOCK_FAIL_EVENT_DESTROY_ALL\") == 0) g_fail_ev_free_all = (int)strtol(eq+1, NULL, 10);\n"
+       "        else if (strcmp(ln, \"MOCK_FAIL_OPTIM_LIST_FREE_NTH\") == 0) g_fail_opt_free_nth = (int)strtol(eq+1, NULL, 10);\n"
+       "        else if (strcmp(ln, \"MOCK_FAIL_PT_PREPARE_NTH\") == 0) g_fail_pt_prep_nth = (int)strtol(eq+1, NULL, 10);\n"
+       "        else if (strcmp(ln, \"MOCK_FAIL_FREE_NTH\") == 0) g_fail_free_nth = (int)strtol(eq+1, NULL, 10);\n"
+       "        else if (strcmp(ln, \"MOCK_FAIL_FREE_COUNT\") == 0) g_fail_free_cnt = (int)strtol(eq+1, NULL, 10);\n"
+       "        else if (strcmp(ln, \"MOCK_FAIL_FREE_AFTER_4998\") == 0) g_fail_free_after_4998 = (int)strtol(eq+1, NULL, 10);\n"
+       "        else if (strcmp(ln, \"MOCK_FAIL_SYNC_AFTER_4998\") == 0) g_fail_sync_after_4998 = (int)strtol(eq+1, NULL, 10);\n"
+       "        else if (strcmp(ln, \"MOCK_FAIL_DL_AFTER_4998\") == 0) g_fail_dl_after_4998 = (int)strtol(eq+1, NULL, 10);\n"
+       "        else setenv(ln, eq+1, 1);\n"
+       "    }\n"
+       "    fclose(f); return shm;\n}\n"
+       "static int print_free_port(void) {\n"
+       "    int fd = socket(AF_INET, SOCK_STREAM, 0); if (fd < 0) return 1;\n"
+       "    struct sockaddr_in sa; memset(&sa, 0, sizeof(sa)); sa.sin_family = AF_INET;\n"
+       "    sa.sin_addr.s_addr = htonl(INADDR_LOOPBACK); sa.sin_port = 0;\n"
+       "    socklen_t sl = sizeof(sa);\n"
+       "    if (bind(fd, (struct sockaddr *)&sa, sl) < 0 || getsockname(fd, (struct sockaddr *)&sa, &sl) < 0) { close(fd); return 1; }\n"
+       "    printf(\"%u\\n\", (unsigned)ntohs(sa.sin_port)); close(fd); return 0;\n}\n"
+       "static int mk_un(const char *path, int listen_mode) {\n"
+       "    int fd = socket(AF_UNIX, SOCK_STREAM, 0); if (fd < 0) return -1;\n"
+       "    struct sockaddr_un sa; memset(&sa, 0, sizeof(sa)); sa.sun_family = AF_UNIX;\n"
+       "    snprintf(sa.sun_path, sizeof(sa.sun_path), \"%s\", path);\n"
+       "    if (listen_mode) {\n"
+       "        unlink(path);\n"
+       "        if (bind(fd, (struct sockaddr *)&sa, sizeof(sa)) < 0 || listen(fd, 1) < 0) { close(fd); return -1; }\n"
+       "    } else if (connect(fd, (struct sockaddr *)&sa, sizeof(sa)) < 0) { close(fd); return -1; }\n"
+       "    return fd;\n}\n"))
+
+;; C helper part 2: AF_UNIX V1 proxy forwarding every RPC to alien-ml-rt (emulating FLASH_ATTN_* / SHM_CP_PREPARE).
+(def- launcher-c-src ((rt-bin str) (cu-so str) (cb-so str) (nc-so str) (env-file str)) -> str
+  (cat (launcher-c-head)
+       "static int run_proxy(const char *rt, char **argv, int shm) {\n"
+       "    int p_out[2]; if (pipe(p_out) < 0) return 127;\n"
+       "    pid_t pid = fork(); if (pid < 0) return 127;\n"
+       "    if (pid == 0) {\n"
+       "        dup2(p_out[1], 1); close(p_out[0]); close(p_out[1]);\n"
+       "        argv[0] = (char *)rt; execv(rt, argv); _exit(127);\n"
+       "    }\n"
+       "    close(p_out[1]); FILE *rd = fdopen(p_out[0], \"r\");\n"
+       "    char rline[1024], rsock[512], sdir[512], be[64], psock[560];\n"
+       "    if (!rd || !fgets(rline, sizeof(rline), rd) || sscanf(rline, \"READY %511s %511s %63s\", rsock, sdir, be) != 3) return 126;\n"
+       "    snprintf(psock, sizeof(psock), \"%s/proxy.sock\", sdir);\n"
+       "    int lfd = mk_un(psock, 1); if (lfd < 0) return 125;\n"
+       "    fprintf(stdout, \"READY %s %s %s\\n\", psock, sdir, be); fflush(stdout);\n"
+       "    int cfd = accept(lfd, NULL, NULL); close(lfd);\n"
+       "    int bfd = (cfd >= 0) ? mk_un(rsock, 0) : -1;\n"
+       "    int got_sd = 0, sync_seen = 0, pop_seen = 0, evf_seen = 0, optf_seen = 0, ptp_seen = 0, free_seen = 0, seen_4998 = 0, dl_4998 = 0;\n"
+       "    if (cfd >= 0 && bfd >= 0) {\n"
+       "        FILE *cr = fdopen(cfd, \"r\"), *cw = fdopen(dup(cfd), \"w\");\n"
+       "        FILE *br = fdopen(bfd, \"r\"), *bw = fdopen(dup(bfd), \"w\");\n"
+       "        static char buf[262144];\n"
+       "        while (fgets(buf, sizeof(buf), cr)) {\n"
+       "            unsigned long id = 0; char verb[64];\n"
+       "            if (sscanf(buf, \"V1 %lu %63s\", &id, verb) == 2) {\n"
+       "                if (strcmp(verb, \"SHUTDOWN\") == 0) got_sd = 1;\n"
+       "                if (strcmp(verb, \"SHM_INIT\") == 0) { fprintf(cw, \"ERR %lu 0 ERR_UNSUPPORTED proxy\\n\", id); fflush(cw); continue; }\n"
+       "                if (strncmp(verb, \"FLASH_ATTN_\", 11) == 0 || strcmp(verb, \"PT_LT_GEMM\") == 0) { fprintf(cw, \"OK %lu\\n\", id); fflush(cw); continue; }\n"
+       "                if (strcmp(verb, \"SHM_CP_PREPARE\") == 0) { fprintf(cw, \"OK %lu %d\\n\", id, shm); fflush(cw); continue; }\n"
+       "                if (strcmp(verb, \"DIST_ALLREDUCE\") == 0 && strstr(buf, \" 4998 \")) seen_4998 = 1;\n"
+       "                if (strcmp(verb, \"NCCL_COMM_SYNC\") == 0) seen_4998 = 0;\n"
+       "                if (strcmp(verb, \"SYNC\") == 0) {\n"
+       "                    if (g_fail_sync_after_4998 > 0 && seen_4998) {\n"
+       "                        fprintf(cw, \"ERR %lu 0 ERR_CUDA forbidden post-commit sync\\n\", id); fflush(cw); continue;\n"
+       "                    }\n"
+       "                    if (g_fail_sync_nth > 0 && ++sync_seen == g_fail_sync_nth) {\n"
+       "                        fprintf(cw, \"ERR %lu 0 ERR_CUDA mock sync err\\n\", id); fflush(cw); continue;\n"
+       "                    }\n"
+       "                }\n"
+       "                if (strncmp(verb, \"DOWNLOAD\", 8) == 0 && seen_4998) {\n"
+       "                    if (g_fail_dl_after_4998 > 0 && ++dl_4998 == g_fail_dl_after_4998) {\n"
+       "                        fprintf(cw, \"ERR %lu 0 ERR_CUDA mock post-4998 dl err\\n\", id); fflush(cw); continue;\n"
+       "                    }\n"
+       "                }\n"
+       "                if (strcmp(verb, \"EPOCH_POP\") == 0) {\n"
+       "                    seen_4998 = 0;\n"
+       "                    if (g_fail_pop_nth > 0 && ++pop_seen == g_fail_pop_nth) {\n"
+       "                        fprintf(cw, \"ERR %lu 0 ERR_CUDA mock epoch pop err\\n\", id); fflush(cw); continue;\n"
+       "                    }\n"
+       "                }\n"
+       "                if (strcmp(verb, \"EVENT_FREE\") == 0) {\n"
+       "                    ++evf_seen;\n"
+       "                    if (g_fail_ev_free_all > 0 || (g_fail_ev_free_nth > 0 && evf_seen == g_fail_ev_free_nth)) {\n"
+       "                        fprintf(cw, \"ERR %lu 0 ERR_CUDA mock event destroy err #%d\\n\", id, evf_seen); fflush(cw); continue;\n"
+       "                    }\n"
+       "                }\n"
+       "                if (strcmp(verb, \"OPTIM_LIST_FREE\") == 0 && g_fail_opt_free_nth > 0 && ++optf_seen == g_fail_opt_free_nth) {\n"
+       "                    fprintf(cw, \"ERR %lu 0 ERR_CUDA mock optim list free err\\n\", id); fflush(cw); continue;\n"
+       "                }\n"
+       "                if (strcmp(verb, \"PT_PREPARE\") == 0 && g_fail_pt_prep_nth > 0 && ++ptp_seen == g_fail_pt_prep_nth) {\n"
+       "                    fprintf(cw, \"ERR %lu 0 ERR_OOM mock pt prepare err\\n\", id); fflush(cw); continue;\n"
+       "                }\n"
+       "                if (strcmp(verb, \"FREE\") == 0) {\n"
+       "                    if (g_fail_free_after_4998 > 0 && seen_4998) {\n"
+       "                        fprintf(cw, \"ERR %lu 0 ERR_CUDA forbidden post-commit free\\n\", id); fflush(cw); continue;\n"
+       "                    }\n"
+       "                    ++free_seen;\n"
+       "                    if (g_fail_free_nth > 0 && free_seen >= g_fail_free_nth && free_seen < g_fail_free_nth + g_fail_free_cnt) {\n"
+       "                        fprintf(cw, \"ERR %lu 0 ERR_CUDA mock free err\\n\", id); fflush(cw); continue;\n"
+       "                    }\n"
+       "                }\n"
+       "            }\n"
+       "            fputs(buf, bw); fflush(bw);\n"
+       "            if (!fgets(buf, sizeof(buf), br)) break;\n"
+       "            fputs(buf, cw); fflush(cw);\n"
+       "            if (got_sd) break;\n"
+       "        }\n"
+       "        fclose(cr); fclose(cw); fclose(br); fclose(bw);\n"
+       "    } else { if (cfd >= 0) close(cfd); if (bfd >= 0) close(bfd); }\n"
+       "    if (!got_sd) kill(pid, SIGTERM);\n"
+       "    unlink(psock); fclose(rd); int ws = 0; waitpid(pid, &ws, 0);\n"
+       "    return WIFEXITED(ws) ? WEXITSTATUS(ws) : 1;\n}\n"
+       "int main(int argc, char **argv) {\n"
+       "    if (argc == 2 && strcmp(argv[1], \"--free-port\") == 0) return print_free_port();\n"
+       "    setenv(\"ALIEN_ML_SHM\", \"0\", 1);\n"
+       "    setenv(\"ALIEN_ML_ALLOW_MOCK\", \"1\", 1);\n"
+       "    setenv(\"ALIEN_ML_CUDA_LIB\", \"" cu-so "\", 1);\n"
+       "    setenv(\"ALIEN_ML_CUBLAS_LIB\", \"" cb-so "\", 1);\n"
+       "    setenv(\"ALIEN_ML_NCCL_LIB\", \"" nc-so "\", 1);\n"
+       "    int shm = load_env(\"" env-file "\");\n"
+       "    const char *es = getenv(\"MOCK_FAIL_SYNC_NTH\");\n"
+       "    if (es && es[0] != 0) g_fail_sync_nth = (int)strtol(es, NULL, 10);\n"
+       "    const char *ep = getenv(\"MOCK_FAIL_EPOCH_POP_NTH\");\n"
+       "    if (ep && ep[0] != 0) g_fail_pop_nth = (int)strtol(ep, NULL, 10);\n"
+       "    const char *ef = getenv(\"MOCK_FAIL_EVENT_DESTROY_NTH\");\n"
+       "    if (ef && ef[0] != 0) g_fail_ev_free_nth = (int)strtol(ef, NULL, 10);\n"
+       "    const char *ea = getenv(\"MOCK_FAIL_EVENT_DESTROY_ALL\");\n"
+       "    if (ea && ea[0] != 0) g_fail_ev_free_all = (int)strtol(ea, NULL, 10);\n"
+       "    const char *eo = getenv(\"MOCK_FAIL_OPTIM_LIST_FREE_NTH\");\n"
+       "    if (eo && eo[0] != 0) g_fail_opt_free_nth = (int)strtol(eo, NULL, 10);\n"
+       "    const char *pt = getenv(\"MOCK_FAIL_PT_PREPARE_NTH\");\n"
+       "    if (pt && pt[0] != 0) g_fail_pt_prep_nth = (int)strtol(pt, NULL, 10);\n"
+       "    const char *fr = getenv(\"MOCK_FAIL_FREE_NTH\");\n"
+       "    if (fr && fr[0] != 0) g_fail_free_nth = (int)strtol(fr, NULL, 10);\n"
+       "    const char *fc = getenv(\"MOCK_FAIL_FREE_COUNT\");\n"
+       "    if (fc && fc[0] != 0) g_fail_free_cnt = (int)strtol(fc, NULL, 10);\n"
+       "    const char *fa = getenv(\"MOCK_FAIL_FREE_AFTER_4998\");\n"
+       "    if (fa && fa[0] != 0) g_fail_free_after_4998 = (int)strtol(fa, NULL, 10);\n"
+       "    const char *sa = getenv(\"MOCK_FAIL_SYNC_AFTER_4998\");\n"
+       "    if (sa && sa[0] != 0) g_fail_sync_after_4998 = (int)strtol(sa, NULL, 10);\n"
+       "    const char *da = getenv(\"MOCK_FAIL_DL_AFTER_4998\");\n"
+       "    if (da && da[0] != 0) g_fail_dl_after_4998 = (int)strtol(da, NULL, 10);\n"
+       "    return run_proxy(\"" rt-bin "\", argv, shm);\n}\n"))
+
+;; Allocates an ephemeral free loopback TCP port via bind(127.0.0.1:0) + getsockname.
+(def- pick-free-port! ((launcher str)) -> i64 (!exec !try)
+  (let* ((r (sh/exec-cmd (list launcher "--free-port") ""))
+         (p (if (fx= (at r 0) 0) (s/parse-int-strict (s/trim (at r 1))) nil)))
+    (check (cat "pick-free-port! rc=" (str (at r 0)) " out=" (at r 1))
+           (and (not (null p)) (fx> p 0)))
+    p))
+
+;; Compiles the reusable mock-CUDA/cuBLAS/NCCL launcher binary once into tmpdir.
+(def- build-mock-launcher! ((tmpdir str) (rt-bin str) (cu-so str) (cb-so str) (nc-so str) (env-file str))
+  -> str (!fs !fs-ro !exec !try)
+  (let* ((cc-opt (sh/which "cc"))
+         (cc (if (stringp cc-opt) cc-opt "cc"))
+         (c-path (sh/path-join tmpdir "mock_launcher.c"))
+         (bin (sh/path-join tmpdir "mock_launcher"))
+         (_w (sh/write-atomic c-path (launcher-c-src rt-bin cu-so cb-so nc-so env-file) 384))
+         (r (sh/exec-cmd (list cc "-std=c11" "-O2" "-Wall" "-Wextra" "-Werror" "-o" bin c-path) "")))
+    (check (cat "build mock_launcher: " (at r 2)) (fx= (at r 0) 0))
+    bin))
+
+;; Small RingAttnCfg and CP model/opts used across mock-CUDA tests.
+(def- small-ring-cfg () -> ra/RingAttnCfg
+  (ra/make-ringattncfg 1 2 2 16 16 nil 0.25))
+
+;; Small 2-layer Llama PtModel for rollback & last-slot tests.
+(def- small-cp-model () -> pt/PtModel
+  (pt/make-ptmodel 'llama 32 16 2 2 2 32 16 10000.0 0.00001))
+
+;; Small PtOpts for CP tests (bf16=nil so mock-CUDA f32 paths stay minimal and fast).
+(def- small-cp-opts ((b-global i64)) -> pt/PtOpts
+  (pt/make-ptopts 'single nil b-global 16 1 1 t t t t nil
+                  0.001 0.9 0.95 0.00000001 0.1 1.0 1234))
+
+;; Starts a mock-CUDA session with env-lines written to env-file, truncating ev-log after daemon startup
+;; so ev-log captures ONLY user ring/cp CREATE & DESTROY events (zero daemon-startup noise).
+(def- start-mock-sess! ((launcher str) (env-file str) (ev-log str) (call-log str) (extra (list str)))
+  -> rt/RtSession (!io !fs !fs-ro !net !exec !try)
+  (sh/rm-rf ev-log)
+  (sh/rm-rf call-log)
+  (let* ((body (string-join (append (list (cat "ALIEN_ML_MOCK_CUDA_EVENT_LOG=" ev-log)
+                                          (cat "ALIEN_ML_MOCK_CUDA_LOG=" call-log))
+                                    extra) "\n"))
+         (_w (sh/write-atomic env-file (cat body "\n") 384))
+         (sess (must "start mock sess" (rt/rt-start-device launcher "cuda" 0))))
+    (sh/write-atomic ev-log "" 384)
+    sess))
+
+;; Cleanly stops a mock session and asserts exit 0.
+(def- stop-mock-sess! ((sess rt/RtSession) (tag str)) -> bool (!io !net !exec !try)
+  (let ((st (rt/rt-stop sess)))
+    (check (cat tag " clean stop") (and (eq (car st) 'ok) (fx= (cdr st) 0)))))
+
+;; ---------------------------------------------------------------------------
+;; Group 1: 24 Partial-Ring Construction Rollback Cases (partial-init LIFO + rollback-incomplete)
+
+;; Runs one partial-ring fault-injection case: verifies clean error (no rollback-incomplete prefix),
+;; LIFO event destroy, 0 leaks, and clean retry.
+(def- run-partial-ring-case! ((launcher str) (env-file str) (tmpdir str) (tag str)
+                              (world i64) (exp-err str) (exp-ev-before i64) (extra (list str)))
+  -> bool (!io !fs !fs-ro !net !exec !try)
+  (let* ((ev-log (sh/path-join tmpdir "ev.log"))
+         (call-log (sh/path-join tmpdir "calls.log"))
+         (sess (start-mock-sess! launcher env-file ev-log call-log extra))
+         (cfg (small-ring-cfg))
+         (r (xa-try (lambda () (ra/ring-attn-new! sess 0 0 world cfg t)))))
+    (check (cat tag " fails") (eq (vec-ref r 0) 'err))
+    (check (cat tag " err contains " exp-err " got=" (str (vec-ref r 1)))
+           (s/contains (str (vec-ref r 1)) exp-err))
+    (check (cat tag " clean rollback omits rollback-incomplete prefix got=" (str (vec-ref r 1)))
+           (not (s/contains (str (vec-ref r 1)) "rollback-incomplete:")))
+    (check-pt-res! sess (cat tag " post-fail") 0)
+    (check-ev-lifo! ev-log (cat tag " post-fail") exp-ev-before)
+    ;; Retry in the exact same live session must succeed and tear down cleanly with LIFO order.
+    (sh/rm-rf ev-log)
+    (let* ((rs (ra/ring-attn-new! sess 0 0 world cfg t))
+           (exp-ok (if (fx> world 1) 10 8)))
+      (ra/ring-attn-free! rs)
+      (check-pt-res! sess (cat tag " post-retry") 0)
+      (check-ev-lifo! ev-log (cat tag " post-retry") exp-ok)
+      (stop-mock-sess! sess tag))))
+
+;; Probes exact cuMemAlloc_v2 & cuEventCreate counts before and during ring-attn-new! (world=1 and SHM world=2).
+(def- probe-ring-alloc-counts! ((launcher str) (env-file str) (tmpdir str))
+  -> (list i64) (!io !fs !fs-ro !net !exec !try)
+  (let* ((ev-log (sh/path-join tmpdir "probe_ev.log"))
+         (call-log (sh/path-join tmpdir "probe_calls.log"))
+         (sess (start-mock-sess! launcher env-file ev-log call-log nil))
+         (cfg (small-ring-cfg))
+         (a0 (count-mock-calls call-log "cuMemAlloc_v2"))
+         (e0 (count-mock-calls call-log "cuEventCreate"))
+         (rs (ra/ring-attn-new! sess 0 0 1 cfg t))
+         (a1 (count-mock-calls call-log "cuMemAlloc_v2"))
+         (s1 (count-mock-calls call-log "cuStreamSynchronize")))
+    (ra/ring-attn-free! rs)
+    (check-pt-res! sess "probe-ring1" 0)
+    (stop-mock-sess! sess "probe-ring1")
+    (let* ((sess2 (start-mock-sess! launcher env-file ev-log call-log (list "MOCK_SHM_CP_READY=1")))
+           (b0 (count-mock-calls call-log "cuMemAlloc_v2"))
+           (rs2 (ra/ring-attn-new! sess2 0 0 2 cfg t))
+           (b1 (count-mock-calls call-log "cuMemAlloc_v2"))
+           (s2 (count-mock-calls call-log "cuStreamSynchronize")))
+      (ra/ring-attn-free! rs2)
+      (check-pt-res! sess2 "probe-ring2" 0)
+      (stop-mock-sess! sess2 "probe-ring2")
+      ;; Returns (a0 a1 b0 b1 e0 s1 s2).
+      (list a0 a1 b0 b1 e0 s1 s2))))
+
+;; Runs all 8 ring event creation failure cases (ev_c0..ev_dc1) recursively.
+(def- run-ev-cases! ((launcher str) (env-file str) (tmpdir str) (names (list str)) (e0 i64) (idx i64))
+  -> any (!io !fs !fs-ro !net !exec !try)
+  (if (null names)
+    nil
+    (progn
+      (run-partial-ring-case! launcher env-file tmpdir (cat "G1-ev-" (car names))
+        1 (car names) idx
+        (list (cat "ALIEN_ML_MOCK_CUDA_FAIL_EVENT_CREATE_NTH=" (str (fx+ e0 (fx+ idx 1))))))
+      (run-ev-cases! launcher env-file tmpdir (cdr names) e0 (fx+ idx 1)))))
+
+;; Runs mid-ring allocation failure cases recursively.
+(def- run-mid-cases! ((launcher str) (env-file str) (tmpdir str) (cases (list any)))
+  -> any (!io !fs !fs-ro !net !exec !try)
+  (if (null cases)
+    nil
+    (let ((c (car cases)))
+      (run-partial-ring-case! launcher env-file tmpdir (nth 0 c) 1 (nth 2 c) (nth 3 c)
+        (list (cat "ALIEN_ML_MOCK_CUDA_FAIL_ALLOC_NTH=" (str (nth 1 c)))))
+      (run-mid-cases! launcher env-file tmpdir (cdr cases)))))
+
+;; Tests ring-attn-new! when ALL rollback EVENT_FREE calls AND EPOCH_POP fail (Sol M1):
+;; verifies free-events-rev-err! accumulates #1, #2, #3 + pop error without dropping any error.
+(def- run-g1-multi-ev-pop-fail-case! ((launcher str) (env-file str) (tmpdir str) (e0 i64))
+  -> bool (!io !fs !fs-ro !net !exec !try)
+  (let* ((ev-log (sh/path-join tmpdir "ev_g1_mev.log"))
+         (call-log (sh/path-join tmpdir "calls_g1_mev.log"))
+         (sess (start-mock-sess! launcher env-file ev-log call-log
+                                 (list (cat "ALIEN_ML_MOCK_CUDA_FAIL_EVENT_CREATE_NTH=" (str (fx+ e0 4)))
+                                       "MOCK_FAIL_EVENT_DESTROY_ALL=1" "MOCK_FAIL_EPOCH_POP_NTH=1")))
+         (r (xa-try (lambda () (ra/ring-attn-new! sess 0 0 1 (small-ring-cfg) t))))
+         (rm (pt/pt-resources sess))
+         (msg (if (eq (vec-ref r 0) 'err) (str (vec-ref r 1)) "")))
+    (check "G1-multi-ev-pop-fail throws" (eq (vec-ref r 0) 'err))
+    (check (cat "G1-multi-ev-pop-fail accumulates #1, #2, #3 + pop err got=" msg)
+           (and (s/contains msg "ring-rollback-incomplete:")
+                (s/contains msg "ev_f1")
+                (s/contains msg "mock event destroy err #1")
+                (s/contains msg "mock event destroy err #2")
+                (s/contains msg "mock event destroy err #3")
+                (s/contains msg "mock epoch pop err")))
+    (check (cat "G1-multi-ev-pop-fail events==3 got=" (str (get rm "events"))) (equal (get rm "events") "3"))
+    (check (cat "G1-multi-ev-pop-fail epoch==1 got=" (str (get rm "epoch"))) (equal (get rm "epoch") "1"))
+    (stop-mock-sess! sess "G1-multi-ev-pop-fail")))
+
+;; Tests ring-attn-new! when rollback EVENT_FREE fails after quiescence (Sol M2):
+;; still pops epoch (epoch==0), leaves the failed event live (events==1), and surfaces ring-rollback-incomplete:.
+(def- run-g1-ev-free-fail-case! ((launcher str) (env-file str) (tmpdir str) (e0 i64))
+  -> bool (!io !fs !fs-ro !net !exec !try)
+  (let* ((ev-log (sh/path-join tmpdir "ev_g1_evf.log"))
+         (call-log (sh/path-join tmpdir "calls_g1_evf.log"))
+         (sess (start-mock-sess! launcher env-file ev-log call-log
+                                 (list (cat "ALIEN_ML_MOCK_CUDA_FAIL_EVENT_CREATE_NTH=" (str (fx+ e0 4)))
+                                       "MOCK_FAIL_EVENT_DESTROY_NTH=1")))
+         (r (xa-try (lambda () (ra/ring-attn-new! sess 0 0 1 (small-ring-cfg) t))))
+         (rm (pt/pt-resources sess)))
+    (check "G1-ev-free-fail throws" (eq (vec-ref r 0) 'err))
+    (check (cat "G1-ev-free-fail carries ring-rollback-incomplete + ev_f1 + ev err got=" (str (vec-ref r 1)))
+           (and (s/contains (str (vec-ref r 1)) "ring-rollback-incomplete:")
+                (s/contains (str (vec-ref r 1)) "ev_f1")
+                (s/contains (str (vec-ref r 1)) "mock event destroy err")))
+    (check (cat "G1-ev-free-fail events==1 got=" (str (get rm "events"))) (equal (get rm "events") "1"))
+    (check (cat "G1-ev-free-fail epoch==0 got=" (str (get rm "epoch"))) (equal (get rm "epoch") "0"))
+    (stop-mock-sess! sess "G1-ev-free-fail")))
+
+;; Tests ring-attn-new! when rollback EPOCH_POP fails after quiescence (Opus L2):
+;; destroys all 3 created events LIFO, keeps epoch==1, and surfaces ring-rollback-incomplete:.
+(def- run-g1-pop-fail-case! ((launcher str) (env-file str) (tmpdir str) (e0 i64))
+  -> bool (!io !fs !fs-ro !net !exec !try)
+  (let* ((ev-log (sh/path-join tmpdir "ev_g1_pop.log"))
+         (call-log (sh/path-join tmpdir "calls_g1_pop.log"))
+         (sess (start-mock-sess! launcher env-file ev-log call-log
+                                 (list (cat "ALIEN_ML_MOCK_CUDA_FAIL_EVENT_CREATE_NTH=" (str (fx+ e0 4)))
+                                       "MOCK_FAIL_EPOCH_POP_NTH=1")))
+         (r (xa-try (lambda () (ra/ring-attn-new! sess 0 0 1 (small-ring-cfg) t))))
+         (rm (pt/pt-resources sess)))
+    (check "G1-pop-fail throws" (eq (vec-ref r 0) 'err))
+    (check (cat "G1-pop-fail carries ring-rollback-incomplete + ev_f1 + pop err got=" (str (vec-ref r 1)))
+           (and (s/contains (str (vec-ref r 1)) "ring-rollback-incomplete:")
+                (s/contains (str (vec-ref r 1)) "ev_f1")
+                (s/contains (str (vec-ref r 1)) "mock epoch pop err")))
+    (check-ev-lifo! ev-log "G1-pop-fail" 3)
+    (check (cat "G1-pop-fail events==0 got=" (str (get rm "events"))) (equal (get rm "events") "0"))
+    (check (cat "G1-pop-fail epoch==1 intact got=" (str (get rm "epoch"))) (equal (get rm "epoch") "1"))
+    (stop-mock-sess! sess "G1-pop-fail")))
+
+;; Tests 4th ring-event creation failure + 1st rollback SYNC failure.
+;; Verifies ring-rollback-incomplete: prefix, ZERO event DESTROY calls, and intact PT_RESOURCES.
+(def- run-g1-sync-fail-case! ((launcher str) (env-file str) (tmpdir str) (e0 i64))
+  -> bool (!io !fs !fs-ro !net !exec !try)
+  (let* ((ev-log (sh/path-join tmpdir "ev_g1_sf.log"))
+         (call-log (sh/path-join tmpdir "calls_g1_sf.log"))
+         (sess (start-mock-sess! launcher env-file ev-log call-log
+                                 (list (cat "ALIEN_ML_MOCK_CUDA_FAIL_EVENT_CREATE_NTH=" (str (fx+ e0 4)))
+                                       "MOCK_FAIL_SYNC_NTH=1")))
+         (r (xa-try (lambda () (ra/ring-attn-new! sess 0 0 1 (small-ring-cfg) t))))
+         (rm (pt/pt-resources sess))
+         (sl (s/parse-int-strict (get rm "slots"))))
+    (check "G1-sync-fail fails" (eq (vec-ref r 0) 'err))
+    (check (cat "G1-sync-fail err carries ring-rollback-incomplete + ev_f1 + rollback sync got="
+                (str (vec-ref r 1)))
+           (and (s/contains (str (vec-ref r 1)) "ring-rollback-incomplete:")
+                (s/contains (str (vec-ref r 1)) "ev_f1")
+                (s/contains (str (vec-ref r 1)) "ring rollback sync")))
+    (check "G1-sync-fail ZERO DESTROY before quiescence"
+           (not (s/contains (sh/read-file-or ev-log "") "DESTROY")))
+    (check (cat "G1-sync-fail events==3 intact got=" (str (get rm "events")))
+           (equal (get rm "events") "3"))
+    (check (cat "G1-sync-fail epoch==1 intact got=" (str (get rm "epoch")))
+           (equal (get rm "epoch") "1"))
+    (check (cat "G1-sync-fail slots>0 intact got=" (str sl))
+           (and (not (null sl)) (fx> sl 0)))
+    (stop-mock-sess! sess "G1-sync-fail")))
+
+;; Live-object + 2nd-constructor regression for ring-attn-new!: constructs live ring #1 (epoch==1,
+;; events==8), then fails a 2nd ring-attn-new! at ev_f1 cleanly (no prefix -> freeing ring #1 yields
+;; 0 leaks) vs blocked rollback (carries ring-rollback-incomplete: so caller recreates session).
+(def- run-g1-live-rb-inc-case! ((launcher str) (env-file str) (tmpdir str) (e0 i64))
+  -> bool (!io !fs !fs-ro !net !exec !try)
+  (let* ((nth2 (str (fx+ e0 12)))
+         (ev1 (sh/path-join tmpdir "ev_g1_l1.log"))
+         (cl1 (sh/path-join tmpdir "cl_g1_l1.log"))
+         (s1 (start-mock-sess! launcher env-file ev1 cl1
+                               (list (cat "ALIEN_ML_MOCK_CUDA_FAIL_EVENT_CREATE_NTH=" nth2))))
+         (rs1 (ra/ring-attn-new! s1 0 0 1 (small-ring-cfg) t))
+         (r-clean (xa-try (lambda () (ra/ring-attn-new! s1 0 0 1 (small-ring-cfg) t)))))
+    (check "G1-live-rb-inc clean 2nd ring fails" (eq (vec-ref r-clean 0) 'err))
+    (check (cat "G1-live-rb-inc clean omits rollback-incomplete got=" (str (vec-ref r-clean 1)))
+           (and (s/contains (str (vec-ref r-clean 1)) "ev_f1")
+                (not (s/contains (str (vec-ref r-clean 1)) "ring-rollback-incomplete:"))))
+    (ra/ring-attn-free! rs1)
+    (check-pt-res! s1 "G1-live-rb-inc clean free ring #1" 0)
+    (stop-mock-sess! s1 "G1-live-rb-inc-clean")
+    (let* ((ev2 (sh/path-join tmpdir "ev_g1_l2.log"))
+           (cl2 (sh/path-join tmpdir "cl_g1_l2.log"))
+           (s2 (start-mock-sess! launcher env-file ev2 cl2
+                                 (list (cat "ALIEN_ML_MOCK_CUDA_FAIL_EVENT_CREATE_NTH=" nth2)
+                                       "MOCK_FAIL_SYNC_NTH=1")))
+           (rs2 (ra/ring-attn-new! s2 0 0 1 (small-ring-cfg) t))
+           (r-blk (xa-try (lambda () (ra/ring-attn-new! s2 0 0 1 (small-ring-cfg) t))))
+           (rm2 (pt/pt-resources s2)))
+      (check "G1-live-rb-inc blocked 2nd ring fails" (eq (vec-ref r-blk 0) 'err))
+      (check (cat "G1-live-rb-inc blocked carries ring-rollback-incomplete + ev_f1 + sync got="
+                  (str (vec-ref r-blk 1)))
+             (and (s/contains (str (vec-ref r-blk 1)) "ring-rollback-incomplete:")
+                  (s/contains (str (vec-ref r-blk 1)) "ev_f1")
+                  (s/contains (str (vec-ref r-blk 1)) "ring rollback sync")))
+      (check (cat "G1-live-rb-inc blocked epoch==2 intact got=" (str (get rm2 "epoch")))
+             (equal (get rm2 "epoch") "2"))
+      (check (cat "G1-live-rb-inc blocked events==11 intact got=" (str (get rm2 "events")))
+             (equal (get rm2 "events") "11"))
+      (check "G1-live-rb-inc ring #1 still tracked" (fx> (ra/ring-attn-o0 rs2) 0))
+      (stop-mock-sess! s2 "G1-live-rb-inc-blocked"))))
+
+;; Runs all 24 partial-ring construction rollback cases (8 events, 7 mid-ring, 4 SHM-CP, sync/pop/ev/multi-fail, live).
+(def- run-group1-partial-ring! ((launcher str) (env-file str) (tmpdir str))
+  -> bool (!io !fs !fs-ro !net !exec !try)
+  (let* ((counts (probe-ring-alloc-counts! launcher env-file tmpdir))
+         (a0 (nth 0 counts)) (a1 (nth 1 counts))
+         (b0 (nth 2 counts)) (b1 (nth 3 counts)) (e0 (nth 4 counts))
+         (n-nonshm (fx- a1 a0))
+         (n-shm (fx- b1 b0))
+         (ev-names (list "ev_c0" "ev_c1" "ev_f0" "ev_f1" "ev_d0" "ev_d1" "ev_dc0" "ev_dc1"))
+         (mid-cases (list (list "G1-alloc-o0" (fx+ a0 1) "o0_acc" 0)
+                          (list "G1-alloc-v1b" (fx+ a0 15) "v1b" 0)
+                          (list "G1-alloc-norm0" (fx+ a0 16) "norm0" 8)
+                          (list "G1-alloc-dq0" (fx+ a0 20) "dq0" 8)
+                          (list "G1-alloc-dkblk" (fx+ a0 23) "dk_blk" 8)
+                          (list "G1-alloc-dk0a" (fx+ a0 27) "dk0a" 8)
+                          (list "G1-alloc-dv1b" a1 "dv1b" 8))))
+    (check (cat "probe SHM adds 4 loc_dkv allocs got=" (str (fx- n-shm n-nonshm)))
+           (fx= (fx- n-shm n-nonshm) 4))
+    (run-ev-cases! launcher env-file tmpdir ev-names e0 0)
+    (run-mid-cases! launcher env-file tmpdir mid-cases)
+    ;; 4 SHM-CP init-shm-cp-extra! failures: ev_kp (9th ev), loc_dk0, loc_dv1, ev_dg (10th ev).
+    (run-partial-ring-case! launcher env-file tmpdir "G1-shm-ev-kp" 2 "ev_kp" 8
+      (list "MOCK_SHM_CP_READY=1" (cat "ALIEN_ML_MOCK_CUDA_FAIL_EVENT_CREATE_NTH=" (str (fx+ e0 9)))))
+    (run-partial-ring-case! launcher env-file tmpdir "G1-shm-loc-dk0" 2 "loc_dk0" 9
+      (list "MOCK_SHM_CP_READY=1" (cat "ALIEN_ML_MOCK_CUDA_FAIL_ALLOC_NTH=" (str (fx+ (fx+ b0 n-nonshm) 1)))))
+    (run-partial-ring-case! launcher env-file tmpdir "G1-shm-loc-dv1" 2 "loc_dv1" 9
+      (list "MOCK_SHM_CP_READY=1" (cat "ALIEN_ML_MOCK_CUDA_FAIL_ALLOC_NTH=" (str b1))))
+    (run-partial-ring-case! launcher env-file tmpdir "G1-shm-ev-dg" 2 "ev_dg" 9
+      (list "MOCK_SHM_CP_READY=1" (cat "ALIEN_ML_MOCK_CUDA_FAIL_EVENT_CREATE_NTH=" (str (fx+ e0 10)))))
+    (run-g1-sync-fail-case! launcher env-file tmpdir e0)
+    (run-g1-pop-fail-case! launcher env-file tmpdir e0)
+    (run-g1-ev-free-fail-case! launcher env-file tmpdir e0)
+    (run-g1-multi-ev-pop-fail-case! launcher env-file tmpdir e0)
+    (run-g1-live-rb-inc-case! launcher env-file tmpdir e0)
+    (print "  [PASS] Group 1: 24/24 partial ring-attn-new! & init-shm-cp-extra! rollback cases (incl. sync/pop/ev/multi + live) OK")
+    t))
+
+;; ---------------------------------------------------------------------------
+;; Group 2: Completed-Ring Teardown, Tail-Rollback & cp-engine-free! Under Secondary Errors
+
+;; Tests direct ring-attn-free! under post-quiescence event-destroy error (world=1 8-ev or world=2 10-ev).
+(def- run-direct-ring-free-case! ((launcher str) (env-file str) (tmpdir str) (tag str)
+                                  (world i64) (exp-err str) (extra (list str)))
+  -> bool (!io !fs !fs-ro !net !exec !try)
+  (let* ((ev-log (sh/path-join tmpdir "ev_g2.log"))
+         (call-log (sh/path-join tmpdir "calls_g2.log"))
+         (sess (start-mock-sess! launcher env-file ev-log call-log extra))
+         (rs (ra/ring-attn-new! sess 0 0 world (small-ring-cfg) t))
+         (exp-evs (if (fx> world 1) 10 8))
+         (r (xa-try (lambda () (ra/ring-attn-free! rs)))))
+    (check (cat tag " ring-attn-free! throws") (eq (vec-ref r 0) 'err))
+    (check (cat tag " preserves first err " exp-err " got=" (str (vec-ref r 1)))
+           (s/contains (str (vec-ref r 1)) exp-err))
+    (check-pt-res! sess (cat tag " post-free") 0)
+    (check-ev-lifo! ev-log (cat tag " post-free") exp-evs)
+    (stop-mock-sess! sess tag)))
+
+;; Tests fail-closed quiescence on direct ring-attn-free! when SYNC fails: refuses to release
+;; buffers/events until sync succeeds, then retrying ring-attn-free! cleans up in exact LIFO order.
+(def- run-direct-ring-free-sync-case! ((launcher str) (env-file str) (tmpdir str) (tag str)
+                                       (world i64) (extra (list str)))
+  -> bool (!io !fs !fs-ro !net !exec !try)
+  (let* ((ev-log (sh/path-join tmpdir "ev_g2s.log"))
+         (call-log (sh/path-join tmpdir "calls_g2s.log"))
+         (sess (start-mock-sess! launcher env-file ev-log call-log extra))
+         (rs (ra/ring-attn-new! sess 0 0 world (small-ring-cfg) t))
+         (exp-evs (if (fx> world 1) 10 8))
+         (r (xa-try (lambda () (ra/ring-attn-free! rs))))
+         (res-mid (pt/pt-resources sess)))
+    (check (cat tag " sync fail throws") (eq (vec-ref r 0) 'err))
+    (check (cat tag " err has ring free sync got=" (str (vec-ref r 1)))
+           (s/contains (str (vec-ref r 1)) "ring free sync"))
+    ;; Fail-closed: epoch and events stay intact until quiescence succeeds!
+    (check (cat tag " epoch intact got=" (str (get res-mid "epoch"))) (equal (get res-mid "epoch") "1"))
+    (check (cat tag " events intact got=" (str (get res-mid "events")))
+           (equal (get res-mid "events") (str exp-evs)))
+    (check (cat tag " zero DESTROY while sync failed")
+           (not (s/contains (sh/read-file-or ev-log "") "DESTROY")))
+    ;; Retry after transient sync error clears -> clean LIFO teardown to 0.
+    (ra/ring-attn-free! rs)
+    (check-pt-res! sess (cat tag " post-retry") 0)
+    (check-ev-lifo! ev-log (cat tag " post-retry") exp-evs)
+    (stop-mock-sess! sess tag)))
+
+;; Probes exact cuMemAlloc_v2 & cuStreamSynchronize counts right before tail cp logits in cp-engine-new!.
+(def- probe-cp-tail-counts! ((launcher str) (env-file str) (tmpdir str) (shm-p bool))
+  -> (list i64) (!io !fs !fs-ro !net !exec !try)
+  (let* ((ev-log (sh/path-join tmpdir "cp_probe_ev.log"))
+         (call-log (sh/path-join tmpdir "cp_probe_calls.log"))
+         (extra (if shm-p (list "MOCK_SHM_CP_READY=1" "ALIEN_ML_CP_AC=1") (list "ALIEN_ML_CP_AC=1")))
+         (sess (start-mock-sess! launcher env-file ev-log call-log extra))
+         (mesh (if shm-p
+                 (let ((pg (must "pg0" (rt/rt-dist-init sess 0 0 1 "tcp" "127.0.0.1"
+                                                        (pick-free-port! launcher) "m15_rb_probe" 15000))))
+                   (map "world-pg" pg "tp-pg" -1 "cp-pg" pg "dp-pg" -1 "split-pgs" nil
+                        "world" 1 "rank" 0 "cp" 1 "cpr" 0 "tp" 1 "tpr" 0 "dp" 1 "dpr" 0))
+                 (cp/cp-init-mesh! sess 0 1 1 1 1 (pick-free-port! launcher) "m15_rb_probe1")))
+         (eng (cp/cp-engine-new! sess mesh (small-cp-model) (small-cp-opts 1)))
+         (a-tot (count-mock-calls call-log "cuMemAlloc_v2"))
+         (s-tot (count-mock-calls call-log "cuStreamSynchronize")))
+    (cp/cp-engine-free! eng)
+    (cp/cp-destroy-mesh! sess mesh)
+    (check-pt-res! sess "probe-cp" 0)
+    (stop-mock-sess! sess "probe-cp")
+    ;; With ALIEN_ML_CP_AC=1, tail allocates exactly 2 buffers (cp logits, cp nll), so cp logits is a-tot - 1.
+    (list (fx- a-tot 1) s-tot)))
+
+;; Tests cp-engine-new! tail-failure rollback unwinding a completed ring under secondary sync or event-destroy errors.
+(def- run-tail-rollback-sec-case! ((launcher str) (env-file str) (tmpdir str) (tag str)
+                                   (logits-nth i64) (exp-evs i64) (can-retry bool) (extra (list str)))
+  -> bool (!io !fs !fs-ro !net !exec !try)
+  (let* ((ev-log (sh/path-join tmpdir "ev_g2t.log"))
+         (call-log (sh/path-join tmpdir "calls_g2t.log"))
+         (full-extra (append (list "ALIEN_ML_CP_AC=1"
+                                   (cat "ALIEN_ML_MOCK_CUDA_FAIL_ALLOC_NTH=" (str logits-nth)))
+                             extra))
+         (sess (start-mock-sess! launcher env-file ev-log call-log full-extra))
+         (mesh (cp/cp-init-mesh! sess 0 1 1 1 1 (pick-free-port! launcher) "m15_rb_tail"))
+         (r (xa-try (lambda () (cp/cp-engine-new! sess mesh (small-cp-model) (small-cp-opts 1))))))
+    (check (cat tag " cp-engine-new! throws") (eq (vec-ref r 0) 'err))
+    (check (cat tag " carries cp-rollback-incomplete + cp logits + ring free ev got=" (str (vec-ref r 1)))
+           (and (s/contains (str (vec-ref r 1)) "cp-rollback-incomplete:")
+                (s/contains (str (vec-ref r 1)) "cp logits")
+                (s/contains (str (vec-ref r 1)) "ERR_OOM")
+                (s/contains (str (vec-ref r 1)) "ring free ev")))
+    ;; BOTH ring epoch AND outer base epoch must be popped, with ALL events destroyed in LIFO order.
+    (check-pt-res! sess (cat tag " post-tail-rollback") 0)
+    (check-ev-lifo! ev-log (cat tag " post-tail-rollback") exp-evs)
+    (if can-retry
+      (progn
+        (sh/rm-rf ev-log)
+        (let ((eng (cp/cp-engine-new! sess mesh (small-cp-model) (small-cp-opts 1))))
+          (cp/cp-engine-free! eng)
+          (check-pt-res! sess (cat tag " post-retry") 0)
+          (check-ev-lifo! ev-log (cat tag " post-retry") exp-evs)))
+      nil)
+    (cp/cp-destroy-mesh! sess mesh)
+    (stop-mock-sess! sess tag)))
+
+;; Tests direct cp-engine-free! (world=1, 8 ring events) under post-quiescence event-destroy error.
+(def- run-cp-free-w1-case! ((launcher str) (env-file str) (tmpdir str) (tag str)
+                            (exp-err str) (extra (list str)))
+  -> bool (!io !fs !fs-ro !net !exec !try)
+  (let* ((ev-log (sh/path-join tmpdir "ev_g2d1.log"))
+         (call-log (sh/path-join tmpdir "calls_g2d1.log"))
+         (sess (start-mock-sess! launcher env-file ev-log call-log (cons "ALIEN_ML_CP_AC=1" extra)))
+         (mesh (cp/cp-init-mesh! sess 0 1 1 1 1 (pick-free-port! launcher) "m15_rb_cpfree"))
+         (eng (cp/cp-engine-new! sess mesh (small-cp-model) (small-cp-opts 1)))
+         (r (xa-try (lambda () (cp/cp-engine-free! eng)))))
+    (check (cat tag " cp-engine-free! throws") (eq (vec-ref r 0) 'err))
+    (check (cat tag " preserves first err " exp-err " got=" (str (vec-ref r 1)))
+           (s/contains (str (vec-ref r 1)) exp-err))
+    (check-pt-res! sess (cat tag " post-free") 0)
+    (check-ev-lifo! ev-log (cat tag " post-free") 8)
+    (cp/cp-destroy-mesh! sess mesh)
+    (stop-mock-sess! sess tag)))
+
+;; Tests fail-closed quiescence on direct cp-engine-free! (world=1) when SYNC fails: refuses to pop
+;; epochs or destroy events until sync succeeds, then retry cleans up to 0 in exact LIFO order.
+(def- run-cp-free-w1-sync-case! ((launcher str) (env-file str) (tmpdir str) (tag str))
+  -> bool (!io !fs !fs-ro !net !exec !try)
+  (let* ((ev-log (sh/path-join tmpdir "ev_g2d1s.log"))
+         (call-log (sh/path-join tmpdir "calls_g2d1s.log"))
+         (sess (start-mock-sess! launcher env-file ev-log call-log
+                                 (list "ALIEN_ML_CP_AC=1" "MOCK_FAIL_SYNC_NTH=1")))
+         (mesh (cp/cp-init-mesh! sess 0 1 1 1 1 (pick-free-port! launcher) "m15_rb_cpfree_s"))
+         (eng (cp/cp-engine-new! sess mesh (small-cp-model) (small-cp-opts 1)))
+         (r (xa-try (lambda () (cp/cp-engine-free! eng))))
+         (res-mid (pt/pt-resources sess)))
+    (check (cat tag " sync fail throws") (eq (vec-ref r 0) 'err))
+    (check (cat tag " err has cp free sync got=" (str (vec-ref r 1)))
+           (s/contains (str (vec-ref r 1)) "cp free sync"))
+    (check (cat tag " epoch==3 intact got=" (str (get res-mid "epoch"))) (equal (get res-mid "epoch") "3"))
+    (check (cat tag " events==8 intact got=" (str (get res-mid "events"))) (equal (get res-mid "events") "8"))
+    (check (cat tag " lists==1 intact got=" (str (get res-mid "lists"))) (equal (get res-mid "lists") "1"))
+    (check (cat tag " zero DESTROY while sync failed")
+           (not (s/contains (sh/read-file-or ev-log "") "DESTROY")))
+    (cp/cp-engine-free! eng)
+    (check-pt-res! sess (cat tag " post-retry") 0)
+    (check-ev-lifo! ev-log (cat tag " post-retry") 8)
+    (cp/cp-destroy-mesh! sess mesh)
+    (stop-mock-sess! sess tag)))
+
+;; Tests cp-engine-new! tail failure when rollback SYNC fails (fail-closed quiescence: preserves
+;; original tail ERR_OOM, destroys ZERO events/lists, and pops ZERO epochs).
+(def- run-tail-rollback-sync-fail-case! ((launcher str) (env-file str) (tmpdir str) (logits-nth i64))
+  -> bool (!io !fs !fs-ro !net !exec !try)
+  (let* ((ev-log (sh/path-join tmpdir "ev_g2ts.log"))
+         (call-log (sh/path-join tmpdir "calls_g2ts.log"))
+         (sess (start-mock-sess! launcher env-file ev-log call-log
+                                 (list "ALIEN_ML_CP_AC=1"
+                                       (cat "ALIEN_ML_MOCK_CUDA_FAIL_ALLOC_NTH=" (str logits-nth))
+                                       "MOCK_FAIL_SYNC_NTH=1")))
+         (mesh (cp/cp-init-mesh! sess 0 1 1 1 1 (pick-free-port! launcher) "m15_rb_tail_s"))
+         (r (xa-try (lambda () (cp/cp-engine-new! sess mesh (small-cp-model) (small-cp-opts 1)))))
+         (res-mid (pt/pt-resources sess))
+         (sl (s/parse-int-strict (get res-mid "slots"))))
+    (check "G2-tail-sync throws" (eq (vec-ref r 0) 'err))
+    (check (cat "G2-tail-sync carries cp-rollback-incomplete + cp logits + ERR_OOM + rollback sync got="
+                (str (vec-ref r 1)))
+           (and (s/contains (str (vec-ref r 1)) "cp-rollback-incomplete:")
+                (s/contains (str (vec-ref r 1)) "cp logits")
+                (s/contains (str (vec-ref r 1)) "ERR_OOM")
+                (s/contains (str (vec-ref r 1)) "cp rollback sync")))
+    ;; Fail-closed single quiescence gate: ZERO DESTROY calls and all 3 epochs / 8 events / 1 list intact!
+    (check "G2-tail-sync ZERO DESTROY before quiescence"
+           (not (s/contains (sh/read-file-or ev-log "") "DESTROY")))
+    (check (cat "G2-tail-sync epoch==3 intact got=" (str (get res-mid "epoch")))
+           (equal (get res-mid "epoch") "3"))
+    (check (cat "G2-tail-sync events==8 intact got=" (str (get res-mid "events")))
+           (equal (get res-mid "events") "8"))
+    (check (cat "G2-tail-sync lists==1 intact got=" (str (get res-mid "lists")))
+           (equal (get res-mid "lists") "1"))
+    (check (cat "G2-tail-sync slots>0 intact got=" (str sl))
+           (and (not (null sl)) (fx> sl 0)))
+    (cp/cp-destroy-mesh! sess mesh)
+    (stop-mock-sess! sess "G2-tail-sync")))
+
+;; Tests cp-engine-new! tail failure when rollback OPTIM_LIST_FREE fails (Sol M2):
+;; pops all epochs (slots==0, events==0, epoch==0), leaves the failed list live (lists==1),
+;; and surfaces cp-rollback-incomplete: + cp logits + mock optim list free err.
+(def- run-tail-rollback-opt-fail-case! ((launcher str) (env-file str) (tmpdir str) (logits-nth i64))
+  -> bool (!io !fs !fs-ro !net !exec !try)
+  (let* ((ev-log (sh/path-join tmpdir "ev_g2to.log"))
+         (call-log (sh/path-join tmpdir "calls_g2to.log"))
+         (sess (start-mock-sess! launcher env-file ev-log call-log
+                                 (list "ALIEN_ML_CP_AC=1"
+                                       (cat "ALIEN_ML_MOCK_CUDA_FAIL_ALLOC_NTH=" (str logits-nth))
+                                       "MOCK_FAIL_OPTIM_LIST_FREE_NTH=1")))
+         (mesh (cp/cp-init-mesh! sess 0 1 1 1 1 (pick-free-port! launcher) "m15_rb_tail_opt"))
+         (r (xa-try (lambda () (cp/cp-engine-new! sess mesh (small-cp-model) (small-cp-opts 1)))))
+         (rm (pt/pt-resources sess)))
+    (check "G2-opt-free-fail throws" (eq (vec-ref r 0) 'err))
+    (check (cat "G2-opt-free-fail carries cp-rollback-incomplete + cp logits + opt err got=" (str (vec-ref r 1)))
+           (and (s/contains (str (vec-ref r 1)) "cp-rollback-incomplete:")
+                (s/contains (str (vec-ref r 1)) "cp logits")
+                (s/contains (str (vec-ref r 1)) "mock optim list free err")))
+    (check (cat "G2-opt-free-fail slots==0 got=" (str (get rm "slots"))) (equal (get rm "slots") "0"))
+    (check (cat "G2-opt-free-fail events==0 got=" (str (get rm "events"))) (equal (get rm "events") "0"))
+    (check (cat "G2-opt-free-fail lists==1 got=" (str (get rm "lists"))) (equal (get rm "lists") "1"))
+    (check (cat "G2-opt-free-fail epoch==0 got=" (str (get rm "epoch"))) (equal (get rm "epoch") "0"))
+    (cp/cp-destroy-mesh! sess mesh)
+    (stop-mock-sess! sess "G2-opt-free-fail")))
+
+;; Tests cp-engine-new! tail failure when rollback EVENT_FREE fails before runtime (Sol M2):
+;; frees remaining events/lists & pops epochs (lists==0, epoch==0), leaves failed event live (events==1),
+;; and surfaces cp-rollback-incomplete: + cp logits + mock event destroy err.
+(def- run-tail-rollback-ev-fail-case! ((launcher str) (env-file str) (tmpdir str) (logits-nth i64))
+  -> bool (!io !fs !fs-ro !net !exec !try)
+  (let* ((ev-log (sh/path-join tmpdir "ev_g2tev.log"))
+         (call-log (sh/path-join tmpdir "calls_g2tev.log"))
+         (sess (start-mock-sess! launcher env-file ev-log call-log
+                                 (list "ALIEN_ML_CP_AC=1"
+                                       (cat "ALIEN_ML_MOCK_CUDA_FAIL_ALLOC_NTH=" (str logits-nth))
+                                       "MOCK_FAIL_EVENT_DESTROY_NTH=1")))
+         (mesh (cp/cp-init-mesh! sess 0 1 1 1 1 (pick-free-port! launcher) "m15_rb_tail_evf"))
+         (r (xa-try (lambda () (cp/cp-engine-new! sess mesh (small-cp-model) (small-cp-opts 1)))))
+         (rm (pt/pt-resources sess)))
+    (check "G2-ev-free-fail throws" (eq (vec-ref r 0) 'err))
+    (check (cat "G2-ev-free-fail carries cp-rollback-incomplete + cp logits + ev err got=" (str (vec-ref r 1)))
+           (and (s/contains (str (vec-ref r 1)) "cp-rollback-incomplete:")
+                (s/contains (str (vec-ref r 1)) "cp logits")
+                (s/contains (str (vec-ref r 1)) "mock event destroy err")))
+    (check (cat "G2-ev-free-fail events==1 got=" (str (get rm "events"))) (equal (get rm "events") "1"))
+    (check (cat "G2-ev-free-fail lists==0 got=" (str (get rm "lists"))) (equal (get rm "lists") "0"))
+    (check (cat "G2-ev-free-fail epoch==0 got=" (str (get rm "epoch"))) (equal (get rm "epoch") "0"))
+    (cp/cp-destroy-mesh! sess mesh)
+    (stop-mock-sess! sess "G2-ev-free-fail")))
+
+;; Tests cp-engine-new! tail failure when rollback tail EPOCH_POP fails (Opus L2):
+;; destroys all 8 ring events LIFO and frees optimizer list, strictly skips outer ring + base pops
+;; via ok1/ok2 gating (epoch==3 intact), and surfaces cp-rollback-incomplete: + cp logits + pop err.
+(def- run-tail-rollback-pop-fail-case! ((launcher str) (env-file str) (tmpdir str) (logits-nth i64))
+  -> bool (!io !fs !fs-ro !net !exec !try)
+  (let* ((ev-log (sh/path-join tmpdir "ev_g2tp.log"))
+         (call-log (sh/path-join tmpdir "calls_g2tp.log"))
+         (sess (start-mock-sess! launcher env-file ev-log call-log
+                                 (list "ALIEN_ML_CP_AC=1"
+                                       (cat "ALIEN_ML_MOCK_CUDA_FAIL_ALLOC_NTH=" (str logits-nth))
+                                       "MOCK_FAIL_EPOCH_POP_NTH=1")))
+         (mesh (cp/cp-init-mesh! sess 0 1 1 1 1 (pick-free-port! launcher) "m15_rb_tail_pop"))
+         (r (xa-try (lambda () (cp/cp-engine-new! sess mesh (small-cp-model) (small-cp-opts 1)))))
+         (rm (pt/pt-resources sess)))
+    (check "G2-pop-fail throws" (eq (vec-ref r 0) 'err))
+    (check (cat "G2-pop-fail carries cp-rollback-incomplete + cp logits + pop err got=" (str (vec-ref r 1)))
+           (and (s/contains (str (vec-ref r 1)) "cp-rollback-incomplete:")
+                (s/contains (str (vec-ref r 1)) "cp logits")
+                (s/contains (str (vec-ref r 1)) "mock epoch pop err")))
+    ;; Inner tail pop failed -> outer ring & base pops strictly skipped (epoch==3), while events/lists freed.
+    (check-ev-lifo! ev-log "G2-pop-fail" 8)
+    (check (cat "G2-pop-fail epoch==3 (outer pops skipped) got=" (str (get rm "epoch")))
+           (equal (get rm "epoch") "3"))
+    (check (cat "G2-pop-fail events==0 got=" (str (get rm "events"))) (equal (get rm "events") "0"))
+    (check (cat "G2-pop-fail lists==0 got=" (str (get rm "lists"))) (equal (get rm "lists") "0"))
+    (cp/cp-destroy-mesh! sess mesh)
+    (stop-mock-sess! sess "G2-pop-fail")))
+
+;; Tests single quiescence gate in cp-engine-free! (world=1): with MOCK_FAIL_SYNC_NTH=2,
+;; cp-engine-free! MUST send exactly ONE SYNC RPC (NO redundant 2nd SYNC inside ring teardown):
+;; cp-engine-free! succeeds on the first call to 0 leaks, and the very next rt-sync hits NTH=2!
+(def- run-cp-free-w1-single-sync-case! ((launcher str) (env-file str) (tmpdir str) (tag str))
+  -> bool (!io !fs !fs-ro !net !exec !try)
+  (let* ((ev-log (sh/path-join tmpdir "ev_g2d1_s2.log"))
+         (call-log (sh/path-join tmpdir "calls_g2d1_s2.log"))
+         (sess (start-mock-sess! launcher env-file ev-log call-log
+                                 (list "ALIEN_ML_CP_AC=1" "MOCK_FAIL_SYNC_NTH=2")))
+         (mesh (cp/cp-init-mesh! sess 0 1 1 1 1 (pick-free-port! launcher) "m15_rb_cpfree_s2"))
+         (eng (cp/cp-engine-new! sess mesh (small-cp-model) (small-cp-opts 1))))
+    (cp/cp-engine-free! eng)
+    (let ((r-next (rt/rt-sync sess)))
+      (check (cat tag " next SYNC hits NTH=2 (proves cp-engine-free! sent exact 1 SYNC) got=" (str r-next))
+             (and (pairp r-next) (eq (car r-next) 'err)))
+      (check-pt-res! sess (cat tag " post-free") 0)
+      (check-ev-lifo! ev-log (cat tag " post-free") 8)
+      (cp/cp-destroy-mesh! sess mesh)
+      (stop-mock-sess! sess tag))))
+
+;; Live-object + 2nd-constructor regression for cp-engine-new!: builds live CpEngine #1, then fails
+;; a 2nd cp-engine-new! at cp logits cleanly (no prefix -> freeing eng #1 yields 0 leaks) vs blocked
+;; rollback (carries cp-rollback-incomplete: so caller recreates session instead of freeing eng #1).
+(def- run-g2-live-rb-inc-case! ((launcher str) (env-file str) (tmpdir str))
+  -> bool (!io !fs !fs-ro !net !exec !try)
+  (let* ((ev0 (sh/path-join tmpdir "ev_g2_lp.log"))
+         (cl0 (sh/path-join tmpdir "cl_g2_lp.log"))
+         (sp (start-mock-sess! launcher env-file ev0 cl0 (list "ALIEN_ML_CP_AC=1")))
+         (mp (cp/cp-init-mesh! sp 0 1 1 1 1 (pick-free-port! launcher) "m15_rb_live_p"))
+         (e1p (cp/cp-engine-new! sp mp (small-cp-model) (small-cp-opts 1)))
+         (e2p (cp/cp-engine-new! sp mp (small-cp-model) (small-cp-opts 1)))
+         (logits2-nth (fx- (count-mock-calls cl0 "cuMemAlloc_v2") 1)))
+    (cp/cp-engine-free! e2p)
+    (cp/cp-engine-free! e1p)
+    (cp/cp-destroy-mesh! sp mp)
+    (stop-mock-sess! sp "G2-live-rb-inc-probe")
+    ;; Part 1: clean 2nd-constructor tail OOM (omits cp-rollback-incomplete:; freeing eng #1 -> 0 leaks).
+    (let* ((ev1 (sh/path-join tmpdir "ev_g2_l1.log"))
+           (cl1 (sh/path-join tmpdir "cl_g2_l1.log"))
+           (s1 (start-mock-sess! launcher env-file ev1 cl1
+                                 (list "ALIEN_ML_CP_AC=1"
+                                       (cat "ALIEN_ML_MOCK_CUDA_FAIL_ALLOC_NTH=" (str logits2-nth)))))
+           (m1 (cp/cp-init-mesh! s1 0 1 1 1 1 (pick-free-port! launcher) "m15_rb_live_1"))
+           (eng1 (cp/cp-engine-new! s1 m1 (small-cp-model) (small-cp-opts 1)))
+           (r-clean (xa-try (lambda () (cp/cp-engine-new! s1 m1 (small-cp-model) (small-cp-opts 1))))))
+      (check "G2-live-rb-inc clean 2nd engine fails" (eq (vec-ref r-clean 0) 'err))
+      (check (cat "G2-live-rb-inc clean omits cp-rollback-incomplete got=" (str (vec-ref r-clean 1)))
+             (and (s/contains (str (vec-ref r-clean 1)) "cp logits")
+                  (not (s/contains (str (vec-ref r-clean 1)) "cp-rollback-incomplete:"))))
+      (cp/cp-engine-free! eng1)
+      (check-pt-res! s1 "G2-live-rb-inc clean free eng #1" 0)
+      (cp/cp-destroy-mesh! s1 m1)
+      (stop-mock-sess! s1 "G2-live-rb-inc-clean"))
+    ;; Part 2: blocked 2nd-constructor rollback (carries cp-rollback-incomplete:; all 6 epochs intact).
+    (let* ((ev2 (sh/path-join tmpdir "ev_g2_l2.log"))
+           (cl2 (sh/path-join tmpdir "cl_g2_l2.log"))
+           (s2 (start-mock-sess! launcher env-file ev2 cl2
+                                 (list "ALIEN_ML_CP_AC=1"
+                                       (cat "ALIEN_ML_MOCK_CUDA_FAIL_ALLOC_NTH=" (str logits2-nth))
+                                       "MOCK_FAIL_SYNC_NTH=1")))
+           (m2 (cp/cp-init-mesh! s2 0 1 1 1 1 (pick-free-port! launcher) "m15_rb_live_2"))
+           (eng2 (cp/cp-engine-new! s2 m2 (small-cp-model) (small-cp-opts 1)))
+           (r-blk (xa-try (lambda () (cp/cp-engine-new! s2 m2 (small-cp-model) (small-cp-opts 1)))))
+           (rm2 (pt/pt-resources s2)))
+      (check "G2-live-rb-inc blocked 2nd engine fails" (eq (vec-ref r-blk 0) 'err))
+      (check (cat "G2-live-rb-inc blocked carries cp-rollback-incomplete + cp logits + sync got="
+                  (str (vec-ref r-blk 1)))
+             (and (s/contains (str (vec-ref r-blk 1)) "cp-rollback-incomplete:")
+                  (s/contains (str (vec-ref r-blk 1)) "cp logits")
+                  (s/contains (str (vec-ref r-blk 1)) "cp rollback sync")))
+      (check (cat "G2-live-rb-inc blocked epoch==6 intact got=" (str (get rm2 "epoch")))
+             (equal (get rm2 "epoch") "6"))
+      (check (cat "G2-live-rb-inc blocked events==16 intact got=" (str (get rm2 "events")))
+             (equal (get rm2 "events") "16"))
+      (check (cat "G2-live-rb-inc blocked lists==2 intact got=" (str (get rm2 "lists")))
+             (equal (get rm2 "lists") "2"))
+      (check "G2-live-rb-inc eng #1 info intact" (not (null (cp/cp-engine-info eng2))))
+      (cp/cp-destroy-mesh! s2 m2)
+      (stop-mock-sess! s2 "G2-live-rb-inc-blocked"))))
+
+;; Runs all Group 2 completed-ring, tail-rollback & cp-engine-free! (world=1) cases.
+(def- run-group2-completed-ring! ((launcher str) (env-file str) (tmpdir str))
+  -> bool (!io !fs !fs-ro !net !exec !try)
+  (let* ((rc (probe-ring-alloc-counts! launcher env-file tmpdir))
+         (s1 (nth 5 rc)))
+    ;; Direct ring-attn-free! (8-event non-SHM): fail-closed SYNC + post-quiescence destroy fail (1st/5th/8th).
+    (run-direct-ring-free-sync-case! launcher env-file tmpdir "G2-dir8-sync" 1
+      (list "MOCK_FAIL_SYNC_NTH=1"))
+    (run-direct-ring-free-case! launcher env-file tmpdir "G2-dir8-d1" 1 "ring free ev"
+      (list "ALIEN_ML_MOCK_CUDA_FAIL_EVENT_DESTROY_NTH=1"))
+    (run-direct-ring-free-case! launcher env-file tmpdir "G2-dir8-d5" 1 "ring free ev"
+      (list "ALIEN_ML_MOCK_CUDA_FAIL_EVENT_DESTROY_NTH=5"))
+    (run-direct-ring-free-case! launcher env-file tmpdir "G2-dir8-d8" 1 "ring free ev"
+      (list "ALIEN_ML_MOCK_CUDA_FAIL_EVENT_DESTROY_NTH=8"))
+    ;; Direct ring-attn-free! (10-event SHM-CP): fail-closed SYNC + post-quiescence destroy fail (1st/5th/10th).
+    (run-direct-ring-free-sync-case! launcher env-file tmpdir "G2-dir10-sync" 2
+      (list "MOCK_SHM_CP_READY=1" "MOCK_FAIL_SYNC_NTH=1"))
+    (run-direct-ring-free-case! launcher env-file tmpdir "G2-dir10-d1" 2 "ring free ev"
+      (list "MOCK_SHM_CP_READY=1" "ALIEN_ML_MOCK_CUDA_FAIL_EVENT_DESTROY_NTH=1"))
+    (run-direct-ring-free-case! launcher env-file tmpdir "G2-dir10-d5" 2 "ring free ev"
+      (list "MOCK_SHM_CP_READY=1" "ALIEN_ML_MOCK_CUDA_FAIL_EVENT_DESTROY_NTH=5"))
+    (run-direct-ring-free-case! launcher env-file tmpdir "G2-dir10-d10" 2 "ring free ev"
+      (list "MOCK_SHM_CP_READY=1" "ALIEN_ML_MOCK_CUDA_FAIL_EVENT_DESTROY_NTH=10"))
+    ;; Real cuStreamSynchronize poison via ALIEN_ML_MOCK_CUDA_FAIL_SYNC_AFTER: fail-closed & clean shutdown.
+    (let* ((ev-p (sh/path-join tmpdir "ev_g2p.log"))
+           (cl-p (sh/path-join tmpdir "calls_g2p.log"))
+           (sp (start-mock-sess! launcher env-file ev-p cl-p
+                                 (list (cat "ALIEN_ML_MOCK_CUDA_FAIL_SYNC_AFTER=" (str s1)))))
+           (rsp (ra/ring-attn-new! sp 0 0 1 (small-ring-cfg) t))
+           (rp (xa-try (lambda () (ra/ring-attn-free! rsp)))))
+      (check "G2-poison-sync throws" (eq (vec-ref rp 0) 'err))
+      (check (cat "G2-poison-sync preserves ring free sync got=" (str (vec-ref rp 1)))
+             (s/contains (str (vec-ref rp 1)) "ring free sync"))
+      (check "G2-poison-sync zero DESTROY after sync poison"
+             (not (s/contains (sh/read-file-or ev-p "") "DESTROY")))
+      (stop-mock-sess! sp "G2-poison-sync"))
+    ;; cp-engine-new! tail-failure rollback: fail-closed SYNC, epoch-pop fail + post-quiescence destroy cases.
+    (let* ((pc (probe-cp-tail-counts! launcher env-file tmpdir nil))
+           (logits-nth (nth 0 pc)))
+      (run-tail-rollback-sync-fail-case! launcher env-file tmpdir logits-nth)
+      (run-tail-rollback-pop-fail-case! launcher env-file tmpdir logits-nth)
+      (run-tail-rollback-opt-fail-case! launcher env-file tmpdir logits-nth)
+      (run-tail-rollback-ev-fail-case! launcher env-file tmpdir logits-nth)
+      (run-tail-rollback-sec-case! launcher env-file tmpdir "G2-tail-d1" logits-nth 8 t
+        (list "ALIEN_ML_MOCK_CUDA_FAIL_EVENT_DESTROY_NTH=1"))
+      (run-tail-rollback-sec-case! launcher env-file tmpdir "G2-tail-d5" logits-nth 8 t
+        (list "ALIEN_ML_MOCK_CUDA_FAIL_EVENT_DESTROY_NTH=5"))
+      (run-tail-rollback-sec-case! launcher env-file tmpdir "G2-tail-d8" logits-nth 8 t
+        (list "ALIEN_ML_MOCK_CUDA_FAIL_EVENT_DESTROY_NTH=8")))
+    ;; Group 2d (world=1): fail-closed SYNC, single-SYNC gate (nth=2), + post-quiescence destroy cases.
+    (run-cp-free-w1-sync-case! launcher env-file tmpdir "G2d-w1-sync")
+    (run-cp-free-w1-single-sync-case! launcher env-file tmpdir "G2d-w1-sync-nth2")
+    (run-cp-free-w1-case! launcher env-file tmpdir "G2d-w1-d1" "ring free ev"
+      (list "ALIEN_ML_MOCK_CUDA_FAIL_EVENT_DESTROY_NTH=1"))
+    (run-cp-free-w1-case! launcher env-file tmpdir "G2d-w1-d8" "ring free ev"
+      (list "ALIEN_ML_MOCK_CUDA_FAIL_EVENT_DESTROY_NTH=8"))
+    (run-g2-live-rb-inc-case! launcher env-file tmpdir))
+  (print "  [PASS] Group 2: 21/21 quiescence-gated, single-SYNC, epoch-pop, ev/opt-free & live-object rollback cases OK")
+  t)
+
+;; ---------------------------------------------------------------------------
+;; Group 3: 2-Rank Last-Slot Commit-Vote Boundary & Live Mesh Reuse
+
+;; Allocates n tiny u8 filler handles to consume exact handle-table slots.
+(def- alloc-slot-fillers! ((sess rt/RtSession) (n i64) (acc (list i64))) -> (list i64) (!io !net !try)
+  (if (fx<= n 0)
+    acc
+    (alloc-slot-fillers! sess (fx- n 1) (cons (must "fill-slot" (cg/cg-alloc! sess "u8" 1)) acc))))
+
+;; Frees a list of filler handles.
+(def- free-handles! ((sess rt/RtSession) (hs (list i64))) -> any (!io !net !try)
+  (if (null hs) nil (progn (must "free-slot" (rt/rt-free sess (car hs))) (free-handles! sess (cdr hs)))))
+
+;; Dynamically probes exact usable slot table capacity (RT_MAX_SLOTS - 1) using an isolated epoch.
+(def- probe-max-usable-slots! ((sess rt/RtSession)) -> i64 (!io !net !try)
+  (must "probe-ep-push" (rt/rt-epoch-push sess))
+  (let ((n (probe-slots-loop! sess 0)))
+    (must "probe-ep-pop" (rt/rt-epoch-pop sess nil))
+    (check-pt-res! sess "probe-max-slots cleanup" 0)
+    n))
+
+;; Loops allocating 1-byte u8 slots until ERR_OOM slot table full, returning exact count allocated.
+(def- probe-slots-loop! ((sess rt/RtSession) (n i64)) -> i64 (!io !net !try)
+  (let ((r (cg/cg-alloc! sess "u8" 1)))
+    (if (and (pairp r) (eq (car r) 'ok))
+      (probe-slots-loop! sess (fx+ n 1))
+      (progn
+        (check (cat "slot probe ended with slot table full got=" (str r))
+               (s/contains (str r) "slot table full"))
+        n))))
+
+;; Creates a 2-rank daemon-tcp DP=2 mesh on port.
+(def- init-tcp-dp2-mesh! ((sess rt/RtSession) (rank i64) (port i64) (tag str)) -> any (!io !net !try)
+  (let ((pg (must "tcp-dp2" (rt/rt-dist-init sess 0 rank 2 "tcp" "127.0.0.1" port tag 30000))))
+    (map "world-pg" pg "tp-pg" -1 "cp-pg" -1 "dp-pg" pg "split-pgs" nil
+         "world" 2 "rank" rank "cp" 1 "cpr" 0 "tp" 1 "tpr" 0 "dp" 2 "dpr" rank)))
+
+;; Worker for Group 3 (2-rank last-slot boundary success + last-slot - 1 asymmetric OOM + live mesh reuse).
+(def- run-last-slot-worker! ((launcher str) (rank i64) (port i64) (pdir str)) -> i64 (!io !fs !fs-ro !net !exec !try)
+  (let* ((sess (must "ls-start" (rt/rt-start-device launcher "cuda" 0)))
+         (max-slots (if (fx= rank 1) (probe-max-usable-slots! sess) 0))
+         (mesh (init-tcp-dp2-mesh! sess rank port "m15_cp_last_slot"))
+         (md (small-cp-model))
+         (opts (small-cp-opts 2))
+         ;; Step 1: measure exact live slot count after cp-engine-new! (with ALIEN_ML_CP_AC=0, retain=t).
+         ;; v-ok/v-fail stay in the ring epoch; only pad (1 slot) is freed before seq=4998 -> peak = post + 1.
+         (eng0 (cp/cp-engine-new! sess mesh md opts))
+         (post-slots (s/parse-int-strict (get (pt/pt-resources sess) "slots")))
+         (peak-slots (fx+ (if (null post-slots) 0 post-slots) 1)))
+    (check (cat "G3 baseline retain=t rank=" (str rank)) (get (cp/cp-engine-info eng0) "retain"))
+    (cp/cp-engine-free! eng0)
+    (check-pt-res! sess (cat "G3 baseline rank=" (str rank)) 0)
+    ;; Step 2 (Case 3a): Rank 1 fills to exact last-slot boundary (0 free slots when tail finishes!).
+    (let* ((n-fill-a (if (fx= rank 1) (fx- max-slots peak-slots) 0))
+           (fill-a (alloc-slot-fillers! sess n-fill-a nil))
+           (eng-a (cp/cp-engine-new! sess mesh md opts)))
+      (if (fx= rank 1)
+        (check (cat "G3a rank 1 exact peak-1 slots after pad free got=" (str (get (pt/pt-resources sess) "slots")))
+               (equal (get (pt/pt-resources sess) "slots") (str (fx- max-slots 1))))
+        nil)
+      (free-handles! sess fill-a)
+      (cp/cp-set-batch! eng-a 0)
+      (cp/cp-step! eng-a)
+      (let ((la (cp/cp-read-loss! eng-a)))
+        (check (cat "G3a last-slot loss finite rank=" (str rank)) (num/f64-finite-p la))
+        (cp/cp-engine-free! eng-a)
+        (check-pt-res! sess (cat "G3a post-free rank=" (str rank)) 0)))
+    ;; Step 3 (Case 3b): Rank 1 fills 1 more slot -> last tail alloc hits ERR_OOM slot table full!
+    ;; Rank 1 votes 0.0 via pre-allocated cres (without popping tail early), then outer cp-rollback!
+    ;; quiesces once and unwinds tail -> ring -> events -> lists -> base; Rank 0 receives
+    ;; cp-peer-alloc-err and unwinds to 0; both ranks reuse the exact same live mesh!
+    (let* ((n-fill-b (if (fx= rank 1) (fx+ (fx- max-slots peak-slots) 1) 0))
+           (fill-b (alloc-slot-fillers! sess n-fill-b nil))
+           (r-b (xa-try (lambda () (cp/cp-engine-new! sess mesh md opts)))))
+      (check (cat "G3b cp-engine-new! fails rank=" (str rank)) (eq (vec-ref r-b 0) 'err))
+      (if (fx= rank 1)
+        (progn
+          (check (cat "G3b rank 1 ERR_OOM slot table full (no mesh-invalidated) got=" (str (vec-ref r-b 1)))
+                 (and (s/contains (str (vec-ref r-b 1)) "ERR_OOM")
+                      (s/contains (str (vec-ref r-b 1)) "slot table full")
+                      (not (s/contains (str (vec-ref r-b 1)) "cp-mesh-invalidated:"))))
+          (check-pt-res! sess "G3b rank 1 rollback" n-fill-b)
+          (free-handles! sess fill-b)
+          (check-pt-res! sess "G3b rank 1 post-fill-free" 0))
+        (progn
+          (check (cat "G3b rank 0 cp-peer-alloc-err (no mesh-invalidated) got=" (str (vec-ref r-b 1)))
+                 (and (s/contains (str (vec-ref r-b 1)) "cp-peer-alloc-err")
+                      (not (s/contains (str (vec-ref r-b 1)) "cp-mesh-invalidated:"))))
+          (check-pt-res! sess "G3b rank 0 rollback" 0)))
+      ;; Immediate reuse of the exact same live 2-rank mesh!
+      (let ((eng-c (cp/cp-engine-new! sess mesh md opts)))
+        (cp/cp-set-batch! eng-c 0)
+        (cp/cp-step! eng-c)
+        (let ((lc (cp/cp-read-loss! eng-c)))
+          (check (cat "G3b reuse loss finite rank=" (str rank)) (num/f64-finite-p lc))
+          (sh/write-atomic (sh/path-join pdir (cat "r" (str rank) ".ok")) (str lc) 384)
+          (cp/cp-engine-free! eng-c)
+          (cp/cp-destroy-mesh! sess mesh)
+          (check-pt-res! sess (cat "G3b final rank=" (str rank)) 0)
+          (stop-mock-sess! sess (cat "G3b rank=" (str rank)))
+          0)))))
+
+;; Worker for Case 3c (Sol M1): asymmetric pre-consensus OOM (Rank 1 OOMs at cp commit pad before
+;; consensus-schedule!, Rank 0 times out in consensus-schedule! seq=4999). Proves both ranks unwind
+;; local GPU state cleanly to baseline and explicitly surface cp-mesh-invalidated:.
+(def- run-g3-early-oom-worker! ((launcher str) (rank i64) (port i64) (pdir str))
+  -> i64 (!io !fs !fs-ro !net !exec !try)
+  (let* ((sess (must "g3c-start" (rt/rt-start-device launcher "cuda" 0)))
+         (max-slots (if (fx= rank 1) (probe-max-usable-slots! sess) 0))
+         (pg (must "g3c-tcp" (rt/rt-dist-init sess 0 rank 2 "tcp" "127.0.0.1" port "m15_g3c_early" 5000)))
+         (mesh (map "world-pg" pg "tp-pg" -1 "cp-pg" -1 "dp-pg" pg "split-pgs" nil
+                    "world" 2 "rank" rank "cp" 1 "cpr" 0 "tp" 1 "tpr" 0 "dp" 2 "dpr" rank))
+         (md (small-cp-model))
+         (opts (small-cp-opts 2))
+         ;; With ALIEN_ML_CP_AC=1, v-ok/v-fail stay in the ring epoch and tail allocates 2 slots (logits+nll),
+         ;; so post_slots == pre_tail + 4, and right before cp commit pad live slots == post_slots - 2.
+         (eng0 (cp/cp-engine-new! sess mesh md opts))
+         (post-slots (s/parse-int-strict (get (pt/pt-resources sess) "slots")))
+         (ps (if (null post-slots) 0 post-slots)))
+    (cp/cp-engine-free! eng0)
+    (check-pt-res! sess (cat "G3c baseline rank=" (str rank)) 0)
+    (let* ((n-fill-c (if (fx= rank 1) (fx- max-slots (fx- ps 2)) 0))
+           (fill-c (alloc-slot-fillers! sess n-fill-c nil))
+           (r-c (xa-try (lambda () (cp/cp-engine-new! sess mesh md opts))))
+           (msg (if (eq (vec-ref r-c 0) 'err) (str (vec-ref r-c 1)) "")))
+      (check (cat "G3c fails rank=" (str rank)) (eq (vec-ref r-c 0) 'err))
+      (check (cat "G3c rank=" (str rank) " carries cp-mesh-invalidated: got=" msg)
+             (s/contains msg "cp-mesh-invalidated:"))
+      (check (cat "G3c rank=" (str rank) " omits cp-rollback-incomplete: got=" msg)
+             (not (s/contains msg "cp-rollback-incomplete:")))
+      (if (fx= rank 1)
+        (progn
+          (check (cat "G3c rank 1 cp commit pad ERR_OOM got=" msg)
+                 (and (s/contains msg "cp commit pad") (s/contains msg "ERR_OOM")))
+          (check-pt-res! sess "G3c rank 1 rollback" n-fill-c)
+          (free-handles! sess fill-c)
+          (check-pt-res! sess "G3c rank 1 post-fill-free" 0))
+        (progn
+          (check (cat "G3c rank 0 cp schedule vote ar dist err got=" msg)
+                 (and (s/contains msg "cp schedule vote ar")
+                      (or (s/contains msg "ERR_DIST_TIMEOUT")
+                          (s/contains msg "ERR_DIST_GROUP_ABORTED")
+                          (s/contains msg "ERR_DIST_PEER_CLOSED"))))
+          (check-pt-res! sess "G3c rank 0 rollback" 0)))
+      (sh/write-atomic (sh/path-join pdir (cat "g3c_r" (str rank) ".ok")) "ok" 384)
+      (cp/cp-destroy-mesh! sess mesh)
+      (stop-mock-sess! sess (cat "G3c rank=" (str rank)))
+      0)))
+
+;; Worker for Case 3d (Sol M1 + Opus L1): pre-epoch operational failure (Rank 1 fails PT_PREPARE
+;; BEFORE EPOCH_PUSH, Rank 0 fails in consensus-schedule! seq=4999). Proves both ranks stay at
+;; exact baseline (epoch==0, zero over-pop) and both surface cp-mesh-invalidated:.
+(def- run-g3-pre-epoch-worker! ((launcher str) (rank i64) (port i64) (pdir str))
+  -> i64 (!io !fs !fs-ro !net !exec !try)
+  (let* ((sess (must "g3d-start" (rt/rt-start-device launcher "cuda" 0)))
+         (pg (must "g3d-tcp" (rt/rt-dist-init sess 0 rank 2 "tcp" "127.0.0.1" port "m15_g3d_prep" 5000)))
+         (mesh (map "world-pg" pg "tp-pg" -1 "cp-pg" -1 "dp-pg" pg "split-pgs" nil
+                    "world" 2 "rank" rank "cp" 1 "cpr" 0 "tp" 1 "tpr" 0 "dp" 2 "dpr" rank))
+         (r-d (xa-try (lambda () (cp/cp-engine-new! sess mesh (small-cp-model) (small-cp-opts 2)))))
+         (msg (if (eq (vec-ref r-d 0) 'err) (str (vec-ref r-d 1)) "")))
+    (check (cat "G3d fails rank=" (str rank)) (eq (vec-ref r-d 0) 'err))
+    (check (cat "G3d rank=" (str rank) " carries cp-mesh-invalidated: got=" msg)
+           (s/contains msg "cp-mesh-invalidated:"))
+    (check (cat "G3d rank=" (str rank) " omits cp-rollback-incomplete: got=" msg)
+           (not (s/contains msg "cp-rollback-incomplete:")))
+    (if (fx= rank 1)
+      (check (cat "G3d rank 1 cp pt prepare ERR_OOM got=" msg)
+             (and (s/contains msg "cp pt prepare") (s/contains msg "ERR_OOM")))
+      (check (cat "G3d rank 0 cp schedule vote ar dist err got=" msg)
+             (and (s/contains msg "cp schedule vote ar")
+                  (or (s/contains msg "ERR_DIST_TIMEOUT")
+                      (s/contains msg "ERR_DIST_GROUP_ABORTED")
+                      (s/contains msg "ERR_DIST_PEER_CLOSED")))))
+    (check-pt-res! sess (cat "G3d baseline rank=" (str rank)) 0)
+    (sh/write-atomic (sh/path-join pdir (cat "g3d_r" (str rank) ".ok")) "ok" 384)
+    (cp/cp-destroy-mesh! sess mesh)
+    (stop-mock-sess! sess (cat "G3d rank=" (str rank)))
+    0))
+
+;; Helper to build an /usr/bin/env argv prefix for spawning a self-worker process.
+(def- mk-worker-cmd ((self-bin str) (env-vars (list str))) -> (list str)
+  (if (s/ends-with self-bin ".aln")
+    (append (cons "/usr/bin/env" env-vars) (list "build/alien-run" "--lib-dir" "lib" self-bin "--"))
+    (append (cons "/usr/bin/env" env-vars) (list self-bin))))
+
+;; Spawns a 2-rank worker pair on an ephemeral loopback TCP port and asserts both exit 0.
+(def- run-worker-pair! ((tag str) (self-bin str) (launcher str) (wmode str)
+                        (env0 (list str)) (env1 (list str)) (extra (list str))) -> bool (!io !exec !try)
+  (let* ((pt (str (pick-free-port! launcher)))
+         (p0 (proc-spawn (append (mk-worker-cmd self-bin env0)
+                                 (append (list "--worker" wmode "--launcher" launcher "--rank" "0" "--port" pt) extra))))
+         (p1 (proc-spawn (append (mk-worker-cmd self-bin env1)
+                                 (append (list "--worker" wmode "--launcher" launcher "--rank" "1" "--port" pt) extra))))
+         (w0 (proc-wait p0))
+         (w1 (proc-wait p1)))
+    (check (cat tag " rank 0/1 exit 0 got=" (str w0) "/" (str w1)) (and (fx= w0 0) (fx= w1 0)))
+    t))
+
+;; Worker for Case 3e (Sol H1 + Sol M2): Rank 1 fails FREE of pad before seq=4998 (MOCK_FAIL_FREE_NTH=2),
+;; forbids any FREE or SYNC after seq=4998, and fails the 3rd post-4998 DOWNLOAD_INLINE (Two-Generals
+;; boundary). Proves pad-free fail folds into vote 0.0 (no cp-mesh-invalidated:), mesh reuse commits
+;; with ZERO post-commit FREE/SYNC and identical live slots, and asymmetric post-4998 DOWNLOAD failure
+;; unwinds cleanly to 0/0/0/0 while surfacing cp-mesh-invalidated:.
+(def- run-g3-pad-free-worker! ((launcher str) (rank i64) (port i64) (pdir str))
+  -> i64 (!io !fs !fs-ro !net !exec !try)
+  (let* ((sess (must "g3e-start" (rt/rt-start-device launcher "cuda" 0)))
+         (pg (must "g3e-tcp" (rt/rt-dist-init sess 0 rank 2 "tcp" "127.0.0.1" port "m15_g3e_pad" 5000)))
+         (mesh (map "world-pg" pg "tp-pg" -1 "cp-pg" -1 "dp-pg" pg "split-pgs" nil
+                    "world" 2 "rank" rank "cp" 1 "cpr" 0 "tp" 1 "tpr" 0 "dp" 2 "dpr" rank))
+         (md (small-cp-model))
+         (opts (small-cp-opts 2))
+         (r1 (xa-try (lambda () (cp/cp-engine-new! sess mesh md opts))))
+         (msg (if (eq (vec-ref r1 0) 'err) (str (vec-ref r1 1)) "")))
+    (check (cat "G3e pad-free fails rank=" (str rank)) (eq (vec-ref r1 0) 'err))
+    (check (cat "G3e omits cp-mesh-invalidated rank=" (str rank) " got=" msg)
+           (and (not (s/contains msg "cp-mesh-invalidated:"))
+                (not (s/contains msg "cp-rollback-incomplete:"))))
+    (if (fx= rank 1)
+      (check (cat "G3e rank 1 surfaces pad free err got=" msg)
+             (and (s/contains msg "cp commit pad free") (s/contains msg "mock free err")))
+      (check (cat "G3e rank 0 surfaces cp-peer-alloc-err got=" msg)
+             (s/contains msg "cp-peer-alloc-err")))
+    (check-pt-res! sess (cat "G3e post-pad-fail rank=" (str rank)) 0)
+    ;; Reuse under MOCK_FAIL_FREE_AFTER_4998=1 + MOCK_FAIL_SYNC_AFTER_4998=1 -> ZERO post-commit FREE/SYNC!
+    (let* ((eng (cp/cp-engine-new! sess mesh md opts))
+           (live-sl (get (pt/pt-resources sess) "slots")))
+      (sh/write-atomic (sh/path-join pdir (cat "g3e_s" (str rank) ".txt")) (str live-sl) 384)
+      (cp/cp-engine-free! eng)
+      (check-pt-res! sess (cat "G3e post-reuse-free rank=" (str rank)) 0))
+    ;; Step 3 (Sol H1): Rank 1 fails 3rd post-4998 DOWNLOAD_INLINE -> 0/0/0/0 + cp-mesh-invalidated:.
+    (let ((r3 (xa-try (lambda () (cp/cp-engine-new! sess mesh md opts)))))
+      (if (fx= rank 1)
+        (let ((m3 (if (eq (vec-ref r3 0) 'err) (str (vec-ref r3 1)) "")))
+          (check "G3e-dl rank 1 fails on post-4998 DOWNLOAD" (eq (vec-ref r3 0) 'err))
+          (check (cat "G3e-dl rank 1 surfaces cp-mesh-invalidated + vote dl got=" m3)
+                 (and (s/contains m3 "cp-mesh-invalidated:")
+                      (s/contains m3 "cp commit vote dl")
+                      (not (s/contains m3 "cp-rollback-incomplete:"))))
+          (check-pt-res! sess "G3e-dl rank 1 unwinds to 0/0/0/0" 0))
+        (progn
+          (check "G3e-dl rank 0 observed healthy 1.0 commit" (eq (vec-ref r3 0) 'ok))
+          (cp/cp-engine-free! (vec-ref r3 1))
+          (check-pt-res! sess "G3e-dl rank 0 post-free" 0))))
+    (cp/cp-destroy-mesh! sess mesh)
+    (stop-mock-sess! sess (cat "G3e rank=" (str rank)))
+    0))
+
+;; Worker for Case 3f (Sol M3 + Opus L3): injects BOTH tail OOM (-1 slot) AND pad-free failure
+;; (MOCK_FAIL_FREE_NTH=4) on Rank 1. Asserts Rank 1 surfaces BOTH ERR_OOM and cp commit pad free
+;; (no cp-mesh-invalidated:), Rank 0 surfaces cp-peer-alloc-err, both unwind cleanly & reuse mesh.
+(def- run-g3-tail-pad-worker! ((launcher str) (rank i64) (port i64) (pdir str))
+  -> i64 (!io !fs !fs-ro !net !exec !try)
+  (let* ((sess (must "g3f-start" (rt/rt-start-device launcher "cuda" 0)))
+         (max-slots (if (fx= rank 1) (probe-max-usable-slots! sess) 0))
+         (mesh (init-tcp-dp2-mesh! sess rank port "m15_g3f_tail_pad"))
+         (md (small-cp-model))
+         (opts (small-cp-opts 2))
+         (eng0 (cp/cp-engine-new! sess mesh md opts))
+         (ps (s/parse-int-strict (get (pt/pt-resources sess) "slots")))
+         (peak (fx+ (if (null ps) 0 ps) 1)))
+    (cp/cp-engine-free! eng0)
+    (check-pt-res! sess (cat "G3f baseline rank=" (str rank)) 0)
+    (let ((n-fill (if (fx= rank 1) (fx+ (fx- max-slots peak) 1) 0)))
+      (if (fx= rank 1)
+        (progn (must "g3f-ep" (rt/rt-epoch-push sess)) (alloc-slot-fillers! sess n-fill nil))
+        nil)
+      (let* ((r (xa-try (lambda () (cp/cp-engine-new! sess mesh md opts))))
+             (msg (if (eq (vec-ref r 0) 'err) (str (vec-ref r 1)) "")))
+        (check (cat "G3f fails rank=" (str rank)) (eq (vec-ref r 0) 'err))
+        (check (cat "G3f omits cp-mesh-invalidated rank=" (str rank) " got=" msg)
+               (and (not (s/contains msg "cp-mesh-invalidated:"))
+                    (not (s/contains msg "cp-rollback-incomplete:"))))
+        (if (fx= rank 1)
+          (progn
+            (check (cat "G3f rank 1 preserves BOTH ERR_OOM and pad-free err got=" msg)
+                   (and (s/contains msg "ERR_OOM") (s/contains msg "cp commit pad free")))
+            (must "g3f-pop" (rt/rt-epoch-pop sess nil))
+            (check-pt-res! sess "G3f rank 1 post-pop" 0))
+          (progn
+            (check (cat "G3f rank 0 cp-peer-alloc-err got=" msg) (s/contains msg "cp-peer-alloc-err"))
+            (check-pt-res! sess "G3f rank 0 rollback" 0))))
+      (let ((eng2 (cp/cp-engine-new! sess mesh md opts)))
+        (cp/cp-engine-free! eng2)
+        (check-pt-res! sess (cat "G3f reuse post-free rank=" (str rank)) 0)
+        (sh/write-atomic (sh/path-join pdir (cat "g3f_r" (str rank) ".ok")) "ok" 384)
+        (cp/cp-destroy-mesh! sess mesh)
+        (stop-mock-sess! sess (cat "G3f rank=" (str rank)))
+        0))))
+
+;; Spawns the 2-rank last-slot + early/pre-epoch/pad-free/tail+pad/post-4998-dl regression workers.
+(def- run-group3-last-slot! ((self-bin str) (launcher str) (env-file str) (tmpdir str))
+  -> bool (!io !fs !fs-ro !exec !try)
+  (sh/write-atomic env-file "ALIEN_ML_CP_AC=0\n" 384)
+  (let* ((pdir (sh/path-join tmpdir "g3"))
+         (_mk (sh/mkdir-p pdir))
+         (ac0 (list "ALIEN_ML_CP_AC=0"))
+         (ac1 (list "ALIEN_ML_CP_AC=1"))
+         (dx (list "--dir" pdir)))
+    (run-worker-pair! "G3" self-bin launcher "last-slot" ac0 ac0 dx)
+    (check "G3 result files written" (and (sh/file-p (sh/path-join pdir "r0.ok"))
+                                          (sh/file-p (sh/path-join pdir "r1.ok"))))
+    (sh/write-atomic env-file "ALIEN_ML_CP_AC=1\n" 384)
+    (run-worker-pair! "G3c" self-bin launcher "g3-early-oom" ac1 ac1 dx)
+    (check "G3c result files written" (and (sh/file-p (sh/path-join pdir "g3c_r0.ok"))
+                                           (sh/file-p (sh/path-join pdir "g3c_r1.ok"))))
+    (sh/write-atomic env-file "" 384)
+    (run-worker-pair! "G3d" self-bin launcher "g3-pre-epoch" ac1
+                      (list "ALIEN_ML_CP_AC=1" "MOCK_FAIL_PT_PREPARE_NTH=1") dx)
+    (check "G3d result files written" (and (sh/file-p (sh/path-join pdir "g3d_r0.ok"))
+                                           (sh/file-p (sh/path-join pdir "g3d_r1.ok"))))
+    (run-worker-pair! "G3e" self-bin launcher "g3-pad-free" ac1
+                      (list "ALIEN_ML_CP_AC=1" "MOCK_FAIL_FREE_NTH=2" "MOCK_FAIL_FREE_AFTER_4998=1"
+                            "MOCK_FAIL_SYNC_AFTER_4998=1" "MOCK_FAIL_DL_AFTER_4998=3") dx)
+    (let ((s0 (s/trim (sh/read-file-or (sh/path-join pdir "g3e_s0.txt") "")))
+          (s1 (s/trim (sh/read-file-or (sh/path-join pdir "g3e_s1.txt") ""))))
+      (check (cat "G3e identical live slots r0=" s0 " r1=" s1) (and (fx> (len s0) 0) (equal s0 s1))))
+    (run-worker-pair! "G3f" self-bin launcher "g3-tail-pad" ac1
+                      (list "ALIEN_ML_CP_AC=1" "MOCK_FAIL_FREE_NTH=4") dx)
+    (check "G3f result files written" (and (sh/file-p (sh/path-join pdir "g3f_r0.ok"))
+                                           (sh/file-p (sh/path-join pdir "g3f_r1.ok"))))
+    (print "  [PASS] Group 3: 2-rank last-slot + G3-early/pre-epoch/pad-free/no-post-commit-free+sync/dl-fail/tail+pad OK")
+    t))
+
+;; ---------------------------------------------------------------------------
+;; Group 2d (world=2 TP=2 mock-NCCL) & Group 4 (Legacy NCCL dist_nccl_preflight Last-Slot Boundary)
+
+;; Initializes a world=2 mock-NCCL process group via real 2-rank TCP bootstrap + ncclCommInitRank.
+(def- init-mock-nccl-mesh! ((sess rt/RtSession) (rank i64) (port i64) (tag str) (tp-mode bool))
+  -> any (!io !net !try)
+  (let ((pg (must "mock-nccl-init" (rt/rt-dist-init sess 0 rank 2 "nccl" "127.0.0.1" port tag 30000))))
+    (if tp-mode
+      (map "world-pg" pg "tp-pg" pg "cp-pg" -1 "dp-pg" -1 "split-pgs" nil
+           "world" 2 "rank" rank "cp" 1 "cpr" 0 "tp" 2 "tpr" rank "dp" 1 "dpr" 0)
+      (map "world-pg" pg "tp-pg" -1 "cp-pg" -1 "dp-pg" pg "split-pgs" nil
+           "world" 2 "rank" rank "cp" 1 "cpr" 0 "tp" 1 "tpr" 0 "dp" 2 "dpr" rank))))
+
+;; Worker for Group 2d (world=2 TP=2 mock-NCCL cp-engine-free! LIFO + single-SYNC gate).
+;; When exp-err is "", verifies cp-engine-free! succeeds cleanly with a single SYNC gate (zero 2nd SYNC).
+;; Otherwise asserts error preservation + exact 10-event LIFO + 0 leaks under injected destroy error.
+(def- run-g2d-nccl-worker! ((launcher str) (rank i64) (port i64) (ev-log str) (exp-err str))
+  -> i64 (!io !fs !fs-ro !net !exec !try)
+  (let* ((sess (must "g2d-start" (rt/rt-start-device launcher "cuda" 0)))
+         (mesh (init-mock-nccl-mesh! sess rank port "m15_g2d_nccl" t)))
+    (if (fx= rank 0)
+      (progn (cp/cp-destroy-mesh! sess mesh) (stop-mock-sess! sess "g2d-r0") 0)
+      (progn
+        (sh/write-atomic ev-log "" 384)
+        (let* ((eng (cp/cp-engine-new! sess mesh (small-cp-model) (small-cp-opts 1)))
+               (r (xa-try (lambda () (cp/cp-engine-free! eng)))))
+          (if (fx= (len exp-err) 0)
+            (check (cat "G2d-nccl single-SYNC succeeds got=" (str r)) (eq (vec-ref r 0) 'ok))
+            (progn
+              (check "G2d-nccl cp-engine-free! throws" (eq (vec-ref r 0) 'err))
+              (check (cat "G2d-nccl preserves err " exp-err " got=" (str (vec-ref r 1)))
+                     (s/contains (str (vec-ref r 1)) exp-err))))
+          (check-pt-res! sess "G2d-nccl post-free" 0)
+          (check-ev-lifo! ev-log "G2d-nccl post-free" 10)
+          (cp/cp-destroy-mesh! sess mesh)
+          (stop-mock-sess! sess "g2d-r1")
+          0)))))
+
+;; Runs one Group 2d world=2 TP=2 mock-NCCL cp-engine-free! case (destroy fault or single-SYNC gate).
+(def- run-g2d-nccl-case! ((self-bin str) (launcher str) (tmpdir str) (tag str)
+                          (port i64) (extra-r1 (list str)) (exp-err str))
+  -> bool (!io !fs !fs-ro !exec !try)
+  (let* ((ev-log (sh/path-join tmpdir (cat tag "_ev.log")))
+         (is-aln (s/ends-with self-bin ".aln"))
+         (base-r0 (if is-aln
+                    (list "/usr/bin/env" "ALIEN_ML_CP_AC=1" "ALIEN_ML_DIST_FAST_EXCHANGE=0"
+                          "ALIEN_ML_MOCK_NCCL_SUM_F32=1" "build/alien-run" "--lib-dir" "lib" self-bin "--")
+                    (list "/usr/bin/env" "ALIEN_ML_CP_AC=1" "ALIEN_ML_DIST_FAST_EXCHANGE=0"
+                          "ALIEN_ML_MOCK_NCCL_SUM_F32=1" self-bin)))
+         (env-r1 (append (list "/usr/bin/env" "ALIEN_ML_CP_AC=1" "ALIEN_ML_DIST_FAST_EXCHANGE=0"
+                               "ALIEN_ML_MOCK_NCCL_SUM_F32=1"
+                               (cat "ALIEN_ML_MOCK_CUDA_EVENT_LOG=" ev-log))
+                         extra-r1))
+         (base-r1 (if is-aln
+                    (append env-r1 (list "build/alien-run" "--lib-dir" "lib" self-bin "--"))
+                    (append env-r1 (list self-bin))))
+         (p0 (proc-spawn (append base-r0 (list "--worker" "g2d-nccl" "--launcher" launcher
+                                               "--rank" "0" "--port" (str port) "--ev-log" ev-log "--exp-err" exp-err))))
+         (p1 (proc-spawn (append base-r1 (list "--worker" "g2d-nccl" "--launcher" launcher
+                                               "--rank" "1" "--port" (str port) "--ev-log" ev-log "--exp-err" exp-err))))
+         (w0 (proc-wait p0))
+         (w1 (proc-wait p1)))
+    (check (cat tag " rank 0 exit 0 got=" (str w0)) (fx= w0 0))
+    (check (cat tag " rank 1 exit 0 got=" (str w1)) (fx= w1 0))
+    t))
+
+;; Worker for Group 4: legacy NCCL dist_nccl_preflight exact last-slot boundary (Cases 4a and 4b).
+(def- run-g4-nccl-preflight-worker! ((launcher str) (rank i64) (port i64) (nccl-log str) (pdir str))
+  -> i64 (!io !fs !fs-ro !net !exec !try)
+  (let* ((sess (must "g4-start" (rt/rt-start-device launcher "cuda" 0)))
+         (max-slots (if (fx= rank 1) (probe-max-usable-slots! sess) 0))
+         (mesh (init-mock-nccl-mesh! sess rank port "m15_g4_nccl_pf" nil)))
+    (if (fx= rank 0)
+      (progn (cp/cp-destroy-mesh! sess mesh) (stop-mock-sess! sess "g4-r0") 0)
+      (let* ((md (small-cp-model))
+             (opts (small-cp-opts 2))
+             ;; Baseline probe: measure exact post-build live slots; only pad (1 slot) is freed -> peak = post + 1.
+             (eng0 (cp/cp-engine-new! sess mesh md opts))
+             (post-slots (s/parse-int-strict (get (pt/pt-resources sess) "slots")))
+             (peak-slots (fx+ (if (null post-slots) 0 post-slots) 1)))
+        (check "G4 baseline retain=t" (get (cp/cp-engine-info eng0) "retain"))
+        (cp/cp-engine-free! eng0)
+        (check-pt-res! sess "G4 baseline" 0)
+        ;; Case 4a: Exact 0-free-slot boundary before consensus-commit! (dist_nccl_preflight allocates 64B DT_U8).
+        (sh/write-atomic nccl-log "" 384)
+        (let* ((n-fill-a (fx- max-slots peak-slots))
+               (fill-a (alloc-slot-fillers! sess n-fill-a nil))
+               (eng-a (cp/cp-engine-new! sess mesh md opts))
+               (log-a (sh/read-file-or nccl-log "")))
+          (check "G4a nccl_log has dist_nccl_preflight AllGather 32B u8"
+                 (s/contains log-a "ncclAllGather sendcount=32 datatype=1"))
+          (check "G4a nccl_log has commit-vote AllReduce 1 f32 sum"
+                 (s/contains log-a "ncclAllReduce count=1 datatype=7 op=0"))
+          (check "G4a zero ncclCommAbort" (not (s/contains log-a "ncclCommAbort")))
+          (cp/cp-engine-free! eng-a)
+          (check-pt-res! sess "G4a post-free" n-fill-a)
+          (free-handles! sess fill-a)
+          (check-pt-res! sess "G4a post-fill-free" 0))
+        ;; Case 4b: Exact -1-slot tail OOM -> frees pre-allocated pad (+ v-ok fallback) so
+        ;; dist_nccl_preflight + seq=4998 succeed without popping tail early or aborting NCCL.
+        (sh/write-atomic nccl-log "" 384)
+        (let* ((n-fill-b (fx+ (fx- max-slots peak-slots) 1))
+               (fill-b (alloc-slot-fillers! sess n-fill-b nil))
+               (r-b (xa-try (lambda () (cp/cp-engine-new! sess mesh md opts))))
+               (log-b (sh/read-file-or nccl-log "")))
+          (check "G4b fails with ERR_OOM slot table full"
+                 (and (eq (vec-ref r-b 0) 'err)
+                      (s/contains (str (vec-ref r-b 1)) "ERR_OOM")
+                      (s/contains (str (vec-ref r-b 1)) "slot table full")))
+          (check "G4b post-OOM commit vote ran dist_nccl_preflight"
+                 (s/contains log-b "ncclAllGather sendcount=32 datatype=1"))
+          (check "G4b post-OOM commit vote ran AllReduce 1 f32 sum"
+                 (s/contains log-b "ncclAllReduce count=1 datatype=7 op=0"))
+          (check "G4b zero ncclCommAbort on live communicator"
+                 (not (s/contains log-b "ncclCommAbort")))
+          (check-pt-res! sess "G4b post-rollback" n-fill-b)
+          (free-handles! sess fill-b)
+          (check-pt-res! sess "G4b post-fill-free" 0)
+          ;; Immediate reuse of the exact same live world=2 NCCL communicator!
+          (let ((eng-c (cp/cp-engine-new! sess mesh md opts)))
+            (cp/cp-engine-free! eng-c)
+            (check-pt-res! sess "G4b reuse post-free" 0)
+            (sh/write-atomic (sh/path-join pdir "g4.ok") "ok" 384)
+            (cp/cp-destroy-mesh! sess mesh)
+            (stop-mock-sess! sess "g4-r1")
+            0))))))
+
+;; Worker for Cases 4c & 4d (Sol M1/M2): legacy mock-NCCL at exact last slot (32,767 / 32,767).
+;; mode=="pad" (Case 4c, MOCK_FAIL_FREE_NTH=4): pad free fails -> v-ok fallback frees 1 slot so
+;;   dist_nccl_preflight succeeds (0 ncclCommAbort), unwinds cleanly & reuses live communicator.
+;; mode=="double" (Case 4d, MOCK_FAIL_FREE_NTH=4 MOCK_FAIL_FREE_COUNT=2): BOTH pad and v-ok fail ->
+;;   cp-mesh-invalidated: preserves pad free + vok free + vote ar errors and unwinds to baseline.
+(def- run-g4-pad-free-worker! ((launcher str) (rank i64) (port i64) (nccl-log str) (pdir str) (mode str))
+  -> i64 (!io !fs !fs-ro !net !exec !try)
+  (let* ((sess (must "g4c-start" (rt/rt-start-device launcher "cuda" 0)))
+         (max-slots (if (fx= rank 1) (probe-max-usable-slots! sess) 0))
+         (mesh (init-mock-nccl-mesh! sess rank port (cat "m15_g4_" mode) nil)))
+    (if (fx= rank 0)
+      (progn (cp/cp-destroy-mesh! sess mesh) (stop-mock-sess! sess "g4c-r0") 0)
+      (let* ((md (small-cp-model))
+             (opts (small-cp-opts 2))
+             (eng0 (cp/cp-engine-new! sess mesh md opts))
+             (ps (s/parse-int-strict (get (pt/pt-resources sess) "slots")))
+             (peak (fx+ (if (null ps) 0 ps) 1)))
+        (cp/cp-engine-free! eng0)
+        (check-pt-res! sess "G4c baseline" 0)
+        (sh/write-atomic nccl-log "" 384)
+        (let* ((n-fill (fx- max-slots peak))
+               (fill (alloc-slot-fillers! sess n-fill nil))
+               (r (xa-try (lambda () (cp/cp-engine-new! sess mesh md opts))))
+               (msg (if (eq (vec-ref r 0) 'err) (str (vec-ref r 1)) ""))
+               (nlog (sh/read-file-or nccl-log "")))
+          (check (cat "G4-" mode " fails at exact last slot") (eq (vec-ref r 0) 'err))
+          (if (equal mode "double")
+            (check (cat "G4d preserves pad + vok + vote ar inside cp-mesh-invalidated got=" msg)
+                   (and (s/contains msg "cp-mesh-invalidated:")
+                        (s/contains msg "cp commit pad free")
+                        (s/contains msg "cp commit vok free")
+                        (s/contains msg "cp commit vote ar")
+                        (not (s/contains msg "cp-rollback-incomplete:"))))
+            (progn
+              (check (cat "G4c surfaces pad-free err without cp-mesh-invalidated got=" msg)
+                     (and (s/contains msg "cp commit pad free")
+                          (not (s/contains msg "cp-mesh-invalidated:"))
+                          (not (s/contains msg "cp-rollback-incomplete:"))))
+              (check "G4c dist_nccl_preflight + commit AllReduce ok (0 ncclCommAbort)"
+                     (and (s/contains nlog "ncclAllGather sendcount=32 datatype=1")
+                          (s/contains nlog "ncclAllReduce count=1 datatype=7 op=0")
+                          (not (s/contains nlog "ncclCommAbort"))))))
+          (check-pt-res! sess (cat "G4-" mode " post-rollback") n-fill)
+          (free-handles! sess fill)
+          (check-pt-res! sess (cat "G4-" mode " post-fill-free") 0)
+          (if (equal mode "pad")
+            (let ((eng2 (cp/cp-engine-new! sess mesh md opts)))
+              (cp/cp-engine-free! eng2)
+              (check-pt-res! sess "G4c reuse post-free" 0))
+            nil)
+          (sh/write-atomic (sh/path-join pdir (cat "g4_" mode ".ok")) "ok" 384)
+          (cp/cp-destroy-mesh! sess mesh)
+          (stop-mock-sess! sess "g4c-r1")
+          0)))))
+
+;; Extracts the last send=0x... pointer token from ALIEN_ML_MOCK_NCCL_LOG.
+(def- find-send-tok-in-words ((ws (list str)) (cur str)) -> str
+  (if (null ws)
+    cur
+    (let ((w (car ws)))
+      (find-send-tok-in-words (cdr ws) (if (s/starts-with w "send=") (s/replace-all w "send=" "") cur)))))
+
+;; Scans log lines returning the final send= pointer logged by mock_libnccl.so.
+(def- extract-last-send-ptr-go ((lines (list str)) (cur str)) -> str
+  (if (null lines)
+    cur
+    (extract-last-send-ptr-go (cdr lines) (find-send-tok-in-words (s/split-ws (car lines)) cur))))
+
+;; Reads nccl-log and returns the last send=0x... device pointer recorded.
+(def- extract-last-send-ptr ((nccl-log str)) -> str (!fs-ro !try)
+  (extract-last-send-ptr-go (s/split-lines (sh/read-file-or nccl-log "")) ""))
+
+;; Case 2e-w1-mixed: standalone world=1 ring (pg=-1, world=1) sharing a session with a world=2
+;; mock-NCCL communicator while an async collective on ring o0 (f32[256]) is pending under BUSY_FILE.
+;; Proves unconditional session-wide quiescence blocks premature CUDA pool reuse (ptr2 != ptr1) and
+;; unwinds cleanly to 0 leaks on retry once BUSY_FILE clears.
+(def- run-g2e-w1-mixed-case! ((sess rt/RtSession) (wpg i64) (busy-file str) (nccl-log str))
+  -> bool (!io !fs !fs-ro !net !exec !try)
+  (let* ((rs (ra/ring-attn-new! sess -1 0 1 (small-ring-cfg) t))
+         (rh1 (ra/ring-attn-o0 rs)))
+    (sh/write-atomic busy-file "1" 384)
+    (sh/write-atomic nccl-log "" 384)
+    (must "g2e-w1-ar1" (cst/nccl-allreduce-async! sess wpg rh1 rh1 "sum" 0 0))
+    (let* ((ptr1 (extract-last-send-ptr nccl-log))
+           (rr (xa-try (lambda () (ra/ring-attn-free! rs))))
+           (rm (pt/pt-resources sess))
+           (sl (s/parse-int-strict (get rm "slots"))))
+      (check (cat "G2e-w1-mixed ptr1 hex got=" ptr1) (s/starts-with ptr1 "0x"))
+      (check "G2e-w1-mixed ring-attn-free! throws" (eq (vec-ref rr 0) 'err))
+      (check (cat "G2e-w1-mixed err ring free comm sync + ERR_DIST_TIMEOUT got=" (str (vec-ref rr 1)))
+             (and (s/contains (str (vec-ref rr 1)) "ring free comm sync")
+                  (s/contains (str (vec-ref rr 1)) "ERR_DIST_TIMEOUT")))
+      (check (cat "G2e-w1-mixed epoch==1 intact got=" (str (get rm "epoch"))) (equal (get rm "epoch") "1"))
+      (check (cat "G2e-w1-mixed events==8 intact got=" (str (get rm "events"))) (equal (get rm "events") "8"))
+      (check (cat "G2e-w1-mixed slots>0 intact got=" (str sl)) (and (not (null sl)) (fx> sl 0)))
+      ;; While still busy, allocate a same-sized f32[256] tensor (exact world=1 o0 size) -> ptr2 != ptr1!
+      (let ((rh2 (must "g2e-w1-h2" (cg/cg-alloc! sess "f32" 256))))
+        (sh/write-atomic nccl-log "" 384)
+        (must "g2e-w1-ar2" (cst/nccl-allreduce-async! sess wpg rh2 rh2 "sum" 0 0))
+        (let ((ptr2 (extract-last-send-ptr nccl-log)))
+          (check (cat "G2e-w1-mixed ptr2 hex got=" ptr2) (s/starts-with ptr2 "0x"))
+          (check (cat "G2e-w1-mixed ZERO premature pool reuse ptr1=" ptr1 " ptr2=" ptr2)
+                 (not (equal ptr1 ptr2)))
+          (must "g2e-w1-free-h2" (rt/rt-free sess rh2))
+          (sh/rm-rf busy-file)
+          (ra/ring-attn-free! rs)
+          (check-pt-res! sess "G2e-w1-mixed post-retry" 0)
+          t)))))
+
+;; Worker for Group 2e: verifies fail-closed ERR_DIST_TIMEOUT quiescence & zero premature CUDA pool
+;; address reuse for cp-engine-free!, world=2 ring-attn-free!, and world=1 mixed-session ring-attn-free!.
+(def- run-g2e-pending-worker! ((launcher str) (rank i64) (port i64) (busy-file str) (nccl-log str) (pdir str))
+  -> i64 (!io !fs !fs-ro !net !exec !try)
+  (let* ((sess (must "g2e-start" (rt/rt-start-device launcher "cuda" 0)))
+         (mesh (init-mock-nccl-mesh! sess rank port "m15_g2e_pending" t))
+         (wpg (get mesh "world-pg")))
+    (if (fx= rank 0)
+      (progn (cp/cp-destroy-mesh! sess mesh) (stop-mock-sess! sess "g2e-r0") 0)
+      (progn
+        ;; Case 2e-a: cp-engine-free! while async NCCL all-reduce on a tail-epoch handle is busy.
+        (let* ((eng (cp/cp-engine-new! sess mesh (small-cp-model) (small-cp-opts 1)))
+               (h1 (must "g2e-cp-h1" (cg/cg-alloc! sess "f32" 4096))))
+          (sh/write-atomic busy-file "1" 384)
+          (sh/write-atomic nccl-log "" 384)
+          (must "g2e-cp-ar1" (cst/nccl-allreduce-async! sess wpg h1 h1 "sum" 0 0))
+          (let* ((ptr1 (extract-last-send-ptr nccl-log))
+                 (rf (xa-try (lambda () (cp/cp-engine-free! eng))))
+                 (rm (pt/pt-resources sess)))
+            (check (cat "G2e-cp ptr1 hex got=" ptr1) (s/starts-with ptr1 "0x"))
+            (check "G2e-cp cp-engine-free! throws" (eq (vec-ref rf 0) 'err))
+            (check (cat "G2e-cp err cp free comm sync + ERR_DIST_TIMEOUT got=" (str (vec-ref rf 1)))
+                   (and (s/contains (str (vec-ref rf 1)) "cp free comm sync")
+                        (s/contains (str (vec-ref rf 1)) "ERR_DIST_TIMEOUT")))
+            (check (cat "G2e-cp epoch==3 intact got=" (str (get rm "epoch"))) (equal (get rm "epoch") "3"))
+            (check (cat "G2e-cp events==10 intact got=" (str (get rm "events"))) (equal (get rm "events") "10"))
+            (check (cat "G2e-cp lists==2 intact got=" (str (get rm "lists"))) (equal (get rm "lists") "2"))
+            ;; While still busy, allocate a same-sized f32[4096] tensor -> MUST NOT reuse ptr1!
+            (let ((h2 (must "g2e-cp-h2" (cg/cg-alloc! sess "f32" 4096))))
+              (sh/write-atomic nccl-log "" 384)
+              (must "g2e-cp-ar2" (cst/nccl-allreduce-async! sess wpg h2 h2 "sum" 0 0))
+              (let ((ptr2 (extract-last-send-ptr nccl-log)))
+                (check (cat "G2e-cp ptr2 hex got=" ptr2) (s/starts-with ptr2 "0x"))
+                (check (cat "G2e-cp ZERO premature pool reuse ptr1=" ptr1 " ptr2=" ptr2)
+                       (not (equal ptr1 ptr2)))
+                (must "g2e-cp-free-h2" (rt/rt-free sess h2))
+                (sh/rm-rf busy-file)
+                (cp/cp-engine-free! eng)
+                (check-pt-res! sess "G2e-cp post-retry" 0)))))
+        ;; Case 2e-b: world=2 ring-attn-free! while async NCCL all-reduce on ring-epoch o0 buffer is busy.
+        (let* ((rs (ra/ring-attn-new! sess wpg 1 2 (small-ring-cfg) t))
+               (rh1 (ra/ring-attn-o0 rs)))
+          (sh/write-atomic busy-file "1" 384)
+          (sh/write-atomic nccl-log "" 384)
+          (must "g2e-ra-ar1" (cst/nccl-allreduce-async! sess wpg rh1 rh1 "sum" 0 0))
+          (let* ((rptr1 (extract-last-send-ptr nccl-log))
+                 (rr (xa-try (lambda () (ra/ring-attn-free! rs))))
+                 (rrm (pt/pt-resources sess)))
+            (check (cat "G2e-ra rptr1 hex got=" rptr1) (s/starts-with rptr1 "0x"))
+            (check "G2e-ra ring-attn-free! throws" (eq (vec-ref rr 0) 'err))
+            (check (cat "G2e-ra err ring free comm sync + ERR_DIST_TIMEOUT got=" (str (vec-ref rr 1)))
+                   (and (s/contains (str (vec-ref rr 1)) "ring free comm sync")
+                        (s/contains (str (vec-ref rr 1)) "ERR_DIST_TIMEOUT")))
+            (check (cat "G2e-ra epoch==1 intact got=" (str (get rrm "epoch"))) (equal (get rrm "epoch") "1"))
+            (check (cat "G2e-ra events==8 intact got=" (str (get rrm "events"))) (equal (get rrm "events") "8"))
+            ;; While still busy, allocate a same-sized f32[128] tensor -> MUST NOT reuse rptr1!
+            (let ((rh2 (must "g2e-ra-h2" (cg/cg-alloc! sess "f32" 128))))
+              (sh/write-atomic nccl-log "" 384)
+              (must "g2e-ra-ar2" (cst/nccl-allreduce-async! sess wpg rh2 rh2 "sum" 0 0))
+              (let ((rptr2 (extract-last-send-ptr nccl-log)))
+                (check (cat "G2e-ra rptr2 hex got=" rptr2) (s/starts-with rptr2 "0x"))
+                (check (cat "G2e-ra ZERO premature pool reuse rptr1=" rptr1 " rptr2=" rptr2)
+                       (not (equal rptr1 rptr2)))
+                (must "g2e-ra-free-h2" (rt/rt-free sess rh2))
+                (sh/rm-rf busy-file)
+                (ra/ring-attn-free! rs)
+                (check-pt-res! sess "G2e-ra post-retry" 0)))))
+        ;; Case 2e-w1-mixed: world=1 ring sharing session with active world=2 NCCL communicator.
+        (run-g2e-w1-mixed-case! sess wpg busy-file nccl-log)
+        (sh/write-atomic (sh/path-join pdir "g2e.ok") "ok" 384)
+        (cp/cp-destroy-mesh! sess mesh)
+        (stop-mock-sess! sess "g2e-r1")
+        0))))
+
+;; Worker for Case 2e-c (CP=1, TP=2, world=2 mid-ring ev_f1 fail + BUSY_FILE nccl-comm-sync! timeout)
+;; and Case 2e-d (world=2 TP=2 tail-epoch ERR_OOM + literal single-gate rollback SYNC fail).
+;; mode=="probe": measures baseline cuEventCreate count on world=2 TP=2.
+;; mode=="cp1-w2-busy": fails 4th ring event (ev_f1) with BUSY_FILE set so nccl-comm-sync! (checked
+;;   first in cp-quiesce!) times out with ERR_DIST_TIMEOUT (proving session-wide comm quiescence:
+;;   ZERO DESTROY, epoch==2, events==5, lists==2, slots>1 on a live unpoisoned session, with both
+;;   cp-rollback-incomplete: and cp-mesh-invalidated: surfaced).
+;; mode=="fail": fills handle table to exact -1-slot tail OOM with ALIEN_ML_CP_AC=0 + MOCK_FAIL_SYNC_NTH=4
+;;   (SYNC #1..2 baseline build+free, #3 schedule, #4 single cp-rollback! gate; zero post-vote SYNC).
+;;   Asserts consensus-commit! ran dist_nccl_preflight + AllReduce without popping tail, exact SYNC #4
+;;   was consumed by cp-rollback!, ZERO DESTROY, intact epoch==3, events==10, lists==2, slots>n-fill.
+(def- run-g2e-w2-logits-worker! ((launcher str) (rank i64) (port i64) (ev-log str)
+                                 (call-log str) (busy-file str) (pdir str) (mode str))
+  -> i64 (!io !fs !fs-ro !net !exec !try)
+  (let* ((sess (must "g2ed-start" (rt/rt-start-device launcher "cuda" 0)))
+         (max-slots (if (and (fx= rank 1) (equal mode "fail")) (probe-max-usable-slots! sess) 0))
+         (mesh (init-mock-nccl-mesh! sess rank port "m15_g2ed_w2" t))
+         (md-w2 (small-cp-model)))
+    (cond
+      ((fx= rank 0)
+       (progn (cp/cp-destroy-mesh! sess mesh) (stop-mock-sess! sess "g2ed-r0") 0))
+      ((equal mode "probe")
+       (let* ((e0 (count-mock-calls call-log "cuEventCreate"))
+              (eng (cp/cp-engine-new! sess mesh md-w2 (small-cp-opts 1))))
+         ;; CP events (ev-ready, ev-done) are e0+1, e0+2; 4th ring event (ev_f1) is e0+6.
+         (sh/write-atomic (sh/path-join pdir "w2_evf1_nth.txt") (str (fx+ e0 6)) 384)
+         (cp/cp-engine-free! eng)
+         (cp/cp-destroy-mesh! sess mesh)
+         (stop-mock-sess! sess "g2ed-probe")
+         0))
+      ((equal mode "cp1-w2-busy")
+       (let ((h0 (must "g2ec-h0" (cg/cg-alloc! sess "f32" 16))))
+         (sh/write-atomic busy-file "1" 384)
+         ;; Enqueue a real async NCCL op on comm_stream so nccl-comm-sync! polls cuStreamQuery.
+         (must "g2ec-ar" (cst/nccl-allreduce-async! sess (get mesh "world-pg") h0 h0 "sum" 0 0))
+         (sh/write-atomic ev-log "" 384)
+         (let* ((r (xa-try (lambda () (cp/cp-engine-new! sess mesh md-w2 (small-cp-opts 1)))))
+                (rm (pt/pt-resources sess))
+                (sl (s/parse-int-strict (get rm "slots"))))
+           (sh/rm-rf busy-file)
+           (check "G2e-cp1-w2 throws" (eq (vec-ref r 0) 'err))
+           (check (cat "G2e-cp1-w2 carries cp-rollback-incomplete + cp-mesh-invalidated + ev_f1 + comm sync got="
+                       (str (vec-ref r 1)))
+                  (and (s/contains (str (vec-ref r 1)) "cp-rollback-incomplete:")
+                       (s/contains (str (vec-ref r 1)) "cp-mesh-invalidated:")
+                       (s/contains (str (vec-ref r 1)) "ev_f1")
+                       (s/contains (str (vec-ref r 1)) "cp rollback comm sync")))
+           (check "G2e-cp1-w2 ZERO DESTROY when nccl-comm-sync! times out"
+                  (not (s/contains (sh/read-file-or ev-log "") "DESTROY")))
+           (check (cat "G2e-cp1-w2 epoch==2 intact got=" (str (get rm "epoch")))
+                  (equal (get rm "epoch") "2"))
+           (check (cat "G2e-cp1-w2 events==5 intact got=" (str (get rm "events")))
+                  (equal (get rm "events") "5"))
+           (check (cat "G2e-cp1-w2 lists==2 intact got=" (str (get rm "lists")))
+                  (equal (get rm "lists") "2"))
+           (check (cat "G2e-cp1-w2 slots>1 intact got=" (str sl))
+                  (and (not (null sl)) (fx> sl 1)))
+           (must "g2ec-free-h0" (rt/rt-free sess h0))
+           (sh/write-atomic (sh/path-join pdir "g2ec.ok") "ok" 384)
+           (cp/cp-destroy-mesh! sess mesh)
+           (stop-mock-sess! sess "g2ec-busy")
+           0)))
+      (t
+       ;; Baseline build+free uses SYNC #1 (schedule), #2 (free); zero commit SYNC.
+       (let* ((nccl-log (sh/path-join pdir "g2ed_nccl.log"))
+              (eng0 (cp/cp-engine-new! sess mesh md-w2 (small-cp-opts 1)))
+              (post-slots (s/parse-int-strict (get (pt/pt-resources sess) "slots")))
+              (peak-slots (fx+ (if (null post-slots) 0 post-slots) 1)))
+         (cp/cp-engine-free! eng0)
+         (check-pt-res! sess "G2e-w2-tail baseline" 0)
+         ;; Fill to exact -1-slot tail OOM: next build uses SYNC #3 (schedule), OOMs in alloc-tail-epoch!
+         ;; (ZERO pre-vote SYNC), runs consensus-commit! nil (ZERO commit SYNC), and hits MOCK_FAIL_SYNC_NTH=4
+         ;; in cp-rollback!'s single quiescence gate.
+         (sh/write-atomic ev-log "" 384)
+         (sh/write-atomic nccl-log "" 384)
+         (let* ((n-fill (fx+ (fx- max-slots peak-slots) 1))
+                (fill (alloc-slot-fillers! sess n-fill nil))
+                (r (xa-try (lambda () (cp/cp-engine-new! sess mesh md-w2 (small-cp-opts 1)))))
+                (rm (pt/pt-resources sess))
+                (sl (s/parse-int-strict (get rm "slots")))
+                (nlog (sh/read-file-or nccl-log ""))
+                (post-sync (rt/rt-sync sess)))
+           (check "G2e-w2-tail throws" (eq (vec-ref r 0) 'err))
+           (check (cat "G2e-w2-tail carries cp-rollback-incomplete + ERR_OOM + rollback sync got="
+                       (str (vec-ref r 1)))
+                  (and (s/contains (str (vec-ref r 1)) "cp-rollback-incomplete:")
+                       (s/contains (str (vec-ref r 1)) "ERR_OOM")
+                       (s/contains (str (vec-ref r 1)) "slot table full")
+                       (s/contains (str (vec-ref r 1)) "cp rollback sync")))
+           (check "G2e-w2-tail consensus-commit! ran dist_nccl_preflight + AllReduce without tail pop"
+                  (and (s/contains nlog "ncclAllGather sendcount=32 datatype=1")
+                       (s/contains nlog "ncclAllReduce count=1 datatype=7 op=0")
+                       (not (s/contains nlog "ncclCommAbort"))))
+           (check "G2e-w2-tail exact single rollback SYNC #4 consumed (next rt-sync ok)"
+                  (eq (car post-sync) 'ok))
+           (check "G2e-w2-tail ZERO DESTROY before quiescence"
+                  (not (s/contains (sh/read-file-or ev-log "") "DESTROY")))
+           (check (cat "G2e-w2-tail epoch==3 intact got=" (str (get rm "epoch")))
+                  (equal (get rm "epoch") "3"))
+           (check (cat "G2e-w2-tail events==10 intact got=" (str (get rm "events")))
+                  (equal (get rm "events") "10"))
+           (check (cat "G2e-w2-tail lists==2 intact got=" (str (get rm "lists")))
+                  (equal (get rm "lists") "2"))
+           (check (cat "G2e-w2-tail slots>n-fill intact got=" (str sl))
+                  (and (not (null sl)) (fx> sl n-fill)))
+           (free-handles! sess fill)
+           (sh/write-atomic (sh/path-join pdir "g2ed.ok") "ok" 384)
+           (cp/cp-destroy-mesh! sess mesh)
+           (stop-mock-sess! sess "g2ed-fail")
+           0))))))
+
+;; Spawns Cases 2e-c (CP=1 world=2 BUSY_FILE rollback) & 2e-d (world=2 TP=2 tail OOM + SYNC fail).
+(def- run-g2e-w2-logits-sync-fail! ((self-bin str) (launcher str) (tmpdir str))
+  -> bool (!io !fs !fs-ro !exec !try)
+  (let* ((pdir (sh/path-join tmpdir "g2ed"))
+         (_mk (sh/mkdir-p pdir))
+         (ev-log (sh/path-join pdir "ev.log"))
+         (ev-c-log (sh/path-join pdir "ev_c.log"))
+         (call-log (sh/path-join pdir "calls.log"))
+         (busy-file (sh/path-join pdir "busy_c.flag"))
+         (is-aln (s/ends-with self-bin ".aln"))
+         (mk-cmd (lambda (envs)
+                   (if is-aln
+                     (append envs (list "build/alien-run" "--lib-dir" "lib" self-bin "--"))
+                     (append envs (list self-bin)))))
+         (e0 (list "/usr/bin/env" "ALIEN_ML_CP_AC=1" "ALIEN_ML_DIST_FAST_EXCHANGE=0"
+                   "ALIEN_ML_MOCK_NCCL_SUM_F32=1"))
+         (e0-ac0 (list "/usr/bin/env" "ALIEN_ML_CP_AC=0" "ALIEN_ML_DIST_FAST_EXCHANGE=0"
+                       "ALIEN_ML_MOCK_NCCL_SUM_F32=1"))
+         (ep (append e0 (list (cat "ALIEN_ML_MOCK_CUDA_LOG=" call-log))))
+         (port-p (str (pick-free-port! launcher)))
+         (p0 (proc-spawn (append (mk-cmd e0) (list "--worker" "g2e-w2-logits" "--launcher" launcher
+                                                   "--rank" "0" "--port" port-p "--ev-log" ev-log
+                                                   "--call-log" call-log "--busy-file" busy-file
+                                                   "--dir" pdir "--mode" "probe"))))
+         (p1 (proc-spawn (append (mk-cmd ep) (list "--worker" "g2e-w2-logits" "--launcher" launcher
+                                                   "--rank" "1" "--port" port-p "--ev-log" ev-log
+                                                   "--call-log" call-log "--busy-file" busy-file
+                                                   "--dir" pdir "--mode" "probe"))))
+         (w0 (proc-wait p0))
+         (w1 (proc-wait p1))
+         (evf1-str (s/trim (sh/read-file-or (sh/path-join pdir "w2_evf1_nth.txt") "0"))))
+    (check (cat "G2e-w2 probe r0/r1 ok got=" (str w0) "/" (str w1)) (and (fx= w0 0) (fx= w1 0)))
+    (let* ((port-c (str (pick-free-port! launcher)))
+           (ec (append e0 (list "ALIEN_ML_NCCL_TIMEOUT_MS=10"
+                                (cat "ALIEN_ML_MOCK_CUDA_BUSY_FILE=" busy-file)
+                                (cat "ALIEN_ML_MOCK_CUDA_EVENT_LOG=" ev-c-log)
+                                (cat "ALIEN_ML_MOCK_CUDA_FAIL_EVENT_CREATE_NTH=" evf1-str))))
+           (c0 (proc-spawn (append (mk-cmd e0) (list "--worker" "g2e-w2-logits" "--launcher" launcher
+                                                     "--rank" "0" "--port" port-c "--ev-log" ev-c-log
+                                                     "--call-log" call-log "--busy-file" busy-file
+                                                     "--dir" pdir "--mode" "cp1-w2-busy"))))
+           (c1 (proc-spawn (append (mk-cmd ec) (list "--worker" "g2e-w2-logits" "--launcher" launcher
+                                                     "--rank" "1" "--port" port-c "--ev-log" ev-c-log
+                                                     "--call-log" call-log "--busy-file" busy-file
+                                                     "--dir" pdir "--mode" "cp1-w2-busy"))))
+           (cw0 (proc-wait c0))
+           (cw1 (proc-wait c1)))
+      (sh/rm-rf busy-file)
+      (check (cat "G2e-cp1-w2 r0/r1 ok got=" (str cw0) "/" (str cw1)) (and (fx= cw0 0) (fx= cw1 0)))
+      (check "G2e-cp1-w2 marker written" (sh/file-p (sh/path-join pdir "g2ec.ok"))))
+    (let* ((port-f (str (pick-free-port! launcher)))
+           (ef (append e0-ac0 (list (cat "ALIEN_ML_MOCK_CUDA_EVENT_LOG=" ev-log)
+                                    (cat "ALIEN_ML_MOCK_NCCL_LOG=" (sh/path-join pdir "g2ed_nccl.log"))
+                                    "MOCK_FAIL_SYNC_NTH=4")))
+           (q0 (proc-spawn (append (mk-cmd e0-ac0) (list "--worker" "g2e-w2-logits" "--launcher" launcher
+                                                         "--rank" "0" "--port" port-f "--ev-log" ev-log
+                                                         "--call-log" call-log "--busy-file" busy-file
+                                                         "--dir" pdir "--mode" "fail"))))
+           (q1 (proc-spawn (append (mk-cmd ef) (list "--worker" "g2e-w2-logits" "--launcher" launcher
+                                                     "--rank" "1" "--port" port-f "--ev-log" ev-log
+                                                     "--call-log" call-log "--busy-file" busy-file
+                                                     "--dir" pdir "--mode" "fail"))))
+           (u0 (proc-wait q0))
+           (u1 (proc-wait q1)))
+      (check (cat "G2e-w2-tail fail r0/r1 ok got=" (str u0) "/" (str u1)) (and (fx= u0 0) (fx= u1 0)))
+      (check "G2e-w2-tail marker written" (sh/file-p (sh/path-join pdir "g2ed.ok"))))))
+
+;; Worker for Case G2e-pg-comm-stream (Opus L1): fresh world=2 mock-NCCL session that NEVER creates
+;; shared ss->comm_stream (never calls nccl-allreduce-async!). Enqueues DIST_ALLREDUCE_ASYNC on
+;; per-group pg->nccl_comm_stream over a standalone world=1 ring's o0 buffer with BUSY_FILE set,
+;; proving NCCL_COMM_SYNC delegates to rt_streams_wait_comm and blocks premature pool reuse.
+(def- run-g2e-pg-comm-worker! ((launcher str) (rank i64) (port i64) (busy-file str) (nccl-log str) (pdir str))
+  -> i64 (!io !fs !fs-ro !net !exec !try)
+  (let* ((sess (must "g2epg-start" (rt/rt-start-device launcher "cuda" 0)))
+         (mesh (init-mock-nccl-mesh! sess rank port "m15_g2e_pg_comm" t))
+         (wpg (get mesh "world-pg")))
+    (if (fx= rank 0)
+      (progn (cp/cp-destroy-mesh! sess mesh) (stop-mock-sess! sess "g2epg-r0") 0)
+      (let* ((rs (ra/ring-attn-new! sess -1 0 1 (small-ring-cfg) t))
+             (rh1 (ra/ring-attn-o0 rs)))
+        (sh/write-atomic busy-file "1" 384)
+        (sh/write-atomic nccl-log "" 384)
+        (must "g2epg-ar1"
+              (rt/rt-rpc sess (cat "DIST_ALLREDUCE_ASYNC " (str wpg) " sum " (str rh1) " " (str rh1))))
+        (let* ((ptr1 (extract-last-send-ptr nccl-log))
+               (rc-dir (cst/nccl-comm-sync! sess))
+               (rr (xa-try (lambda () (ra/ring-attn-free! rs))))
+               (rm (pt/pt-resources sess))
+               (sl (s/parse-int-strict (get rm "slots"))))
+          (check (cat "G2e-pg-comm ptr1 hex got=" ptr1) (s/starts-with ptr1 "0x"))
+          (check (cat "G2e-pg-comm direct NCCL_COMM_SYNC detects pg->nccl_comm_stream ERR_DIST_TIMEOUT got="
+                      (str rc-dir))
+                 (and (pairp rc-dir) (eq (car rc-dir) 'err)
+                      (s/contains (str (cdr rc-dir)) "ERR_DIST_TIMEOUT")))
+          (check "G2e-pg-comm ring-attn-free! throws" (eq (vec-ref rr 0) 'err))
+          (check (cat "G2e-pg-comm err ring free comm sync + ERR_DIST_TIMEOUT got=" (str (vec-ref rr 1)))
+                 (and (s/contains (str (vec-ref rr 1)) "ring free comm sync")
+                      (s/contains (str (vec-ref rr 1)) "ERR_DIST_TIMEOUT")))
+          (check (cat "G2e-pg-comm epoch==1 intact got=" (str (get rm "epoch"))) (equal (get rm "epoch") "1"))
+          (check (cat "G2e-pg-comm events==8 intact got=" (str (get rm "events"))) (equal (get rm "events") "8"))
+          (check (cat "G2e-pg-comm slots>0 intact got=" (str sl)) (and (not (null sl)) (fx> sl 0)))
+          (let ((rh2 (must "g2epg-h2" (cg/cg-alloc! sess "f32" 256))))
+            (sh/write-atomic nccl-log "" 384)
+            (must "g2epg-ar2"
+                  (rt/rt-rpc sess (cat "DIST_ALLREDUCE_ASYNC " (str wpg) " sum " (str rh2) " " (str rh2) " f32 1")))
+            (let ((ptr2 (extract-last-send-ptr nccl-log)))
+              (check (cat "G2e-pg-comm ptr2 hex got=" ptr2) (s/starts-with ptr2 "0x"))
+              (check (cat "G2e-pg-comm ZERO premature pool reuse ptr1=" ptr1 " ptr2=" ptr2)
+                     (not (equal ptr1 ptr2)))
+              (must "g2epg-free-h2" (rt/rt-free sess rh2))
+              (sh/rm-rf busy-file)
+              (ra/ring-attn-free! rs)
+              (check-pt-res! sess "G2e-pg-comm post-retry" 0)
+              (sh/write-atomic (sh/path-join pdir "g2epg.ok") "ok" 384)
+              (cp/cp-destroy-mesh! sess mesh)
+              (stop-mock-sess! sess "g2epg-r1")
+              0)))))))
+
+;; Spawns Group 2e pending-collective zero-premature-reuse suite (cp-engine-free!, ring-attn-free!,
+;; world=1 mixed, per-PG nccl_comm_stream, CP=1 world=2 BUSY_FILE, and world=2 TP=2 tail OOM).
+(def- run-group2e-pending! ((self-bin str) (launcher str) (env-file str) (tmpdir str))
+  -> bool (!io !fs !fs-ro !exec !try)
+  (sh/write-atomic env-file "" 384)
+  (let* ((pdir (sh/path-join tmpdir "g2e"))
+         (_mk (sh/mkdir-p pdir))
+         (busy-file (sh/path-join tmpdir "g2e_busy.flag"))
+         (nccl-log (sh/path-join tmpdir "g2e_nccl.log"))
+         (ev-c-log (sh/path-join pdir "g2e_c_ev.log"))
+         (e0 (list "ALIEN_ML_CP_AC=1" "ALIEN_ML_DIST_FAST_EXCHANGE=0" "ALIEN_ML_MOCK_NCCL_SUM_F32=1"))
+         (e1 (append e0 (list "ALIEN_ML_NCCL_TIMEOUT_MS=10" (cat "ALIEN_ML_MOCK_CUDA_BUSY_FILE=" busy-file)
+                              (cat "ALIEN_ML_MOCK_CUDA_EVENT_LOG=" ev-c-log)
+                              (cat "ALIEN_ML_MOCK_NCCL_LOG=" nccl-log) "ALIEN_ML_MOCK_NCCL_LOG_PTRS=1")))
+         (ex (list "--busy-file" busy-file "--nccl-log" nccl-log "--dir" pdir)))
+    (run-worker-pair! "G2e" self-bin launcher "g2e-pending" e0 e1 ex)
+    (sh/rm-rf busy-file)
+    (check "G2e result marker written" (sh/file-p (sh/path-join pdir "g2e.ok")))
+    (run-worker-pair! "G2e-pg-comm" self-bin launcher "g2e-pg-comm" e0 e1 ex)
+    (sh/rm-rf busy-file)
+    (check "G2e-pg-comm result marker written" (sh/file-p (sh/path-join pdir "g2epg.ok")))
+    (run-g2e-w2-logits-sync-fail! self-bin launcher tmpdir)
+    (print "  [PASS] Group 2e: Pending-collective (shared + per-PG comm_stream) zero-reuse & world=2 rollback OK")
+    t))
+
+;; Spawns Group 2d (world=2 TP=2 mock-NCCL cp-engine-free!), Group 2e (pending-collective), and Group 4.
+(def- run-group4-nccl-suites! ((self-bin str) (launcher str) (env-file str) (tmpdir str))
+  -> bool (!io !fs !fs-ro !exec !try)
+  (sh/write-atomic env-file "" 384)
+  (run-g2d-nccl-case! self-bin launcher tmpdir "G2d-nccl-d1" (pick-free-port! launcher)
+    (list "ALIEN_ML_MOCK_CUDA_FAIL_EVENT_DESTROY_NTH=1") "ring free ev")
+  (run-g2d-nccl-case! self-bin launcher tmpdir "G2d-nccl-d9" (pick-free-port! launcher)
+    (list "ALIEN_ML_MOCK_CUDA_FAIL_EVENT_DESTROY_NTH=9") "cp free ev-done")
+  (run-g2d-nccl-case! self-bin launcher tmpdir "G2d-nccl-d10" (pick-free-port! launcher)
+    (list "ALIEN_ML_MOCK_CUDA_FAIL_EVENT_DESTROY_NTH=10") "cp free ev-ready")
+  (run-g2d-nccl-case! self-bin launcher tmpdir "G2d-nccl-sync-nth3" (pick-free-port! launcher)
+    (list "MOCK_FAIL_SYNC_NTH=3") "")
+  (print "  [PASS] Group 2d: 4/4 world=2 TP=2 mock-NCCL cp-engine-free! cases (10-ev LIFO + single-SYNC + 0 leaks) OK")
+  (run-group2e-pending! self-bin launcher env-file tmpdir)
+  ;; Group 4: Legacy NCCL dist_nccl_preflight exact last-slot boundary (Cases 4a, 4b, and 4c pad-free).
+  (sh/write-atomic env-file "" 384)
+  (let* ((pdir (sh/path-join tmpdir "g4"))
+         (_mk (sh/mkdir-p pdir))
+         (nccl-log (sh/path-join tmpdir "g4_nccl.log"))
+         (e0 (list "ALIEN_ML_CP_AC=0" "ALIEN_ML_DIST_FAST_EXCHANGE=0" "ALIEN_ML_MOCK_NCCL_SUM_F32=1"))
+         (e1 (append e0 (list (cat "ALIEN_ML_MOCK_NCCL_LOG=" nccl-log))))
+         (ex (list "--nccl-log" nccl-log "--dir" pdir)))
+    (run-worker-pair! "G4" self-bin launcher "g4-nccl" e0 e1 ex)
+    (check "G4 result marker written" (sh/file-p (sh/path-join pdir "g4.ok")))
+    (run-worker-pair! "G4c" self-bin launcher "g4-pad-free" e0 (append e1 (list "MOCK_FAIL_FREE_NTH=4"))
+                      (append ex (list "--mode" "pad")))
+    (check "G4c result marker written" (sh/file-p (sh/path-join pdir "g4_pad.ok")))
+    (run-worker-pair! "G4d" self-bin launcher "g4-pad-free" e0
+                      (append e1 (list "MOCK_FAIL_FREE_NTH=4" "MOCK_FAIL_FREE_COUNT=2"))
+                      (append ex (list "--mode" "double")))
+    (check "G4d result marker written" (sh/file-p (sh/path-join pdir "g4_double.ok")))
+    (print "  [PASS] Group 4: Legacy NCCL dist_nccl_preflight last-slot (0-free, -1-slot, pad-free, double-free) OK")
+    t))
+
+;; ---------------------------------------------------------------------------
+;; CLI Entrypoint
+
+;; Looks up --key value in argv list, returning default if absent.
+(def- arg-get ((args (list str)) (key str) (def str)) -> str
+  (cond
+    ((or (null args) (null (cdr args))) def)
+    ((equal (car args) key) (cadr args))
+    (t (arg-get (cdr args) key def))))
+
+;; Entrypoint: runs worker mode or full 4-group rollback & last-slot regression suite.
+(def xa-cli-main () -> i64 (!io !fs !fs-ro !net !exec !try)
+  (let* ((args (sys-argv))
+         (wmode (arg-get args "--worker" ""))
+         (launcher (arg-get args "--launcher" ""))
+         (rk-opt (s/parse-int-strict (arg-get args "--rank" "0")))
+         (rk (if (null rk-opt) 0 rk-opt))
+         (pt-opt (s/parse-int-strict (arg-get args "--port" "0")))
+         (pt-num (if (null pt-opt) 0 pt-opt))
+         (pdir (arg-get args "--dir" "")))
+    (cond
+      ((equal wmode "last-slot") (run-last-slot-worker! launcher rk pt-num pdir))
+      ((equal wmode "g3-early-oom") (run-g3-early-oom-worker! launcher rk pt-num pdir))
+      ((equal wmode "g3-pre-epoch") (run-g3-pre-epoch-worker! launcher rk pt-num pdir))
+      ((equal wmode "g3-pad-free") (run-g3-pad-free-worker! launcher rk pt-num pdir))
+      ((equal wmode "g3-tail-pad") (run-g3-tail-pad-worker! launcher rk pt-num pdir))
+      ((equal wmode "g2d-nccl")
+       (run-g2d-nccl-worker! launcher rk pt-num (arg-get args "--ev-log" "") (arg-get args "--exp-err" "")))
+      ((equal wmode "g2e-pending")
+       (run-g2e-pending-worker! launcher rk pt-num (arg-get args "--busy-file" "")
+                                (arg-get args "--nccl-log" "") pdir))
+      ((equal wmode "g2e-pg-comm")
+       (run-g2e-pg-comm-worker! launcher rk pt-num (arg-get args "--busy-file" "")
+                                (arg-get args "--nccl-log" "") pdir))
+      ((equal wmode "g2e-w2-logits")
+       (run-g2e-w2-logits-worker! launcher rk pt-num (arg-get args "--ev-log" "")
+                                  (arg-get args "--call-log" "") (arg-get args "--busy-file" "")
+                                  pdir (arg-get args "--mode" "probe")))
+      ((equal wmode "g4-nccl")
+       (run-g4-nccl-preflight-worker! launcher rk pt-num (arg-get args "--nccl-log" "") pdir))
+      ((equal wmode "g4-pad-free")
+       (run-g4-pad-free-worker! launcher rk pt-num (arg-get args "--nccl-log" "") pdir (arg-get args "--mode" "pad")))
+      ((null (sh/which "cc"))
+       (progn
+         (tk/skip-suite! "m15_cp_rollback_test" "cc not found (needed for mock CUDA/cuBLAS/NCCL drivers)")
+         0))
+      (t
+       (let* ((self-env (sh/getenv "ALIEN_SCRIPT_PATH"))
+              (arg0 (if (and (not (null args)) (fx> (len (car args)) 0)) (car args) ""))
+              (self-bin
+                (cond
+                  ((and (fx> (len arg0) 0) (not (s/ends-with arg0 ".aln")) (sh/exec-p arg0)) arg0)
+                  ((and (stringp self-env) (fx> (len self-env) 0)) self-env)
+                  ((fx> (len arg0) 0) arg0)
+                  (t "tests/ml/m15_cp_rollback_test.aln")))
+              (rt-bin (find-rt-bin))
+              (tmpdir (sh/mktemp-dir "m15-cp-rollback"))
+              (res (xa-try
+                     (lambda ()
+                       (let* ((libs (build-mock-libs! tmpdir))
+                              (env-file (sh/path-join tmpdir "mock_env.txt"))
+                              (launcher (build-mock-launcher! tmpdir rt-bin
+                                                              (nth 0 libs) (nth 1 libs) (nth 2 libs) env-file)))
+                         (run-group1-partial-ring! launcher env-file tmpdir)
+                         (run-group2-completed-ring! launcher env-file tmpdir)
+                         (run-group3-last-slot! self-bin launcher env-file tmpdir)
+                         (run-group4-nccl-suites! self-bin launcher env-file tmpdir)
+                         (print "PASS m15_cp_rollback_test")
+                         0)))))
+         (sh/rm-rf tmpdir)
+         (if (eq (vec-ref res 0) 'ok)
+           (vec-ref res 1)
+           (error (str (vec-ref res 1)))))))))
+
+;; Direct main entrypoint.
+(def main () -> i64 (!io !fs !fs-ro !net !exec !try) (xa-cli-main))

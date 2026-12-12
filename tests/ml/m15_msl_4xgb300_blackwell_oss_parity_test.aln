@@ -2,6 +2,11 @@
 ;;; tests/ml/m15_msl_4xgb300_blackwell_oss_parity_test.aln -- Fail-closed parity & schema gate
 ;;; for MSL-15 (4x NVIDIA B300 288GB HBM3e sm_103 + Grace aarch64 Native Alien-ML Suite).
 ;;;
+;;; Usage (note the `--` separator required by build/alien-run before script options):
+;;;   ./build/alien-run --lib-dir lib tests/ml/m15_msl_4xgb300_blackwell_oss_parity_test.aln
+;;;   ./build/alien-run --lib-dir lib tests/ml/m15_msl_4xgb300_blackwell_oss_parity_test.aln -- \
+;;;     --results-json bench/ml/results_msl_4xgb300_blackwell_oss.json --skip-live 1
+;;;
 ;;; Verifies:
 ;;;   1. Pure-host f64 math & layout invariants (ALWAYS runs on CPU-only hosts):
 ;;;      - Blackwell cuBLASLt 128x4 scale-factor swizzle bijection over 512-byte tiles
@@ -9,7 +14,7 @@
 ;;;      - Zero-shuffle FP8 FlashAttention 16-key bijection on [0..15]
 ;;;      - Llama-3.3-70B (1-GPU & TP4), Llama-3.1-405B (1-GPU NVFP4 & TP4 BF16), and CP=4 sharding
 ;;;   2. Fail-closed verification of bench/ml/results_msl_4xgb300_blackwell_oss.json:
-;;;      - Exact 3/3 script_sha256 covering bench .aln, bench .py, and this test .aln
+;;;      - Exact 4/4 script_sha256 covering bench .aln, bench .py, train .py, and this test .aln
 ;;;      - Exact 3-trial medians and speedups across all 39 benchmark cells
 ;;;      - Strict shared-weight parity gates (NVFP4, MXFP4 wide-exp, GEMV, FA BF16/FP8, GQA-8/16,
 ;;;        wide RMSNorm D=16384/65536, 70B E2E + greedy match, and 2-layer CP=4 training parity)
@@ -33,6 +38,8 @@
 (import ml.runtime :as rt)
 (import ml.cuda_graph :as cg)
 (import ml.cuda_xform_ops :as xf)
+(import ml.llm_pretrain_4gpu :as pt)
+(import ml.cp_train_8gpu :as cp)
 
 ;; ---------------------------------------------------------------------------
 ;; Helpers
@@ -1741,17 +1748,193 @@
     (free-all! sess (list q1 k1 v1 do1 o1 l1 nm1 dl1 dq1 dk1 dv1))
     (free-all! sref (list q0 k0 v0 do0 o0 l0 nm0 dl0 dq0 dk0 dv0))))
 
-;; Live Check G3: FA4 sm_100 BF16 Bwd elementwise A/B parity (M1 +inf V, L-F1 NaN prop, B=2, odd S=137, poisoned CG).
-(def- live-check-fa4-bf16-bwd! ((sess rt/RtSession) (sref rt/RtSession)) -> bool (!io !fs !fs-ro !net !try)
+;; G3b: rectangular Sq!=Sk (521x640, c=0, BHSD/BSHD) + in-place accum dQ parity vs FA4=0.
+(def- live-check-fa4-bwd-rect-accum! ((sess rt/RtSession) (sref rt/RtSession) (bshd bool) (seed i64))
+  -> bool (!io !fs !fs-ro !net !try)
+  (let* ((bsz 2) (hq 4) (hkv 2) (sq 521) (sk 640)
+         (nq (fx* (fx* bsz hq) (fx* sq 128))) (nkv (fx* (fx* bsz hkv) (fx* sk 128))) (nr (fx* (fx* bsz hq) sq))
+         (q1 (rand-bf16! sess nq seed "0.8")) (k1 (rand-bf16! sess nkv (fx+ seed 1) "0.8"))
+         (v1 (rand-bf16! sess nkv (fx+ seed 2) "0.8")) (do1 (rand-bf16! sess nq (fx+ seed 3) "0.8"))
+         (o1 (must "ro1" (rt/rt-fill sess "bf16" nq 0.0))) (l1 (must "rl1" (rt/rt-fill sess "f32" nr 0.0)))
+         (nm1 (must "rnm1" (rt/rt-fill sess "f32" (fx* nr 2) 0.0))) (dl1 (must "rdl1" (rt/rt-fill sess "f32" nr 0.0)))
+         (dq1 (must "rdq1" (rt/rt-fill sess "f32" nq 0.0))) (dk1 (must "rdk1" (rt/rt-fill sess "f32" nkv 0.0)))
+         (dv1 (must "rdv1" (rt/rt-fill sess "f32" nkv 0.0)))
+         (q0 (rand-bf16! sref nq seed "0.8")) (k0 (rand-bf16! sref nkv (fx+ seed 1) "0.8"))
+         (v0 (rand-bf16! sref nkv (fx+ seed 2) "0.8")) (do0 (rand-bf16! sref nq (fx+ seed 3) "0.8"))
+         (o0 (must "ro0" (rt/rt-fill sref "bf16" nq 0.0))) (l0 (must "rl0" (rt/rt-fill sref "f32" nr 0.0)))
+         (nm0 (must "rnm0" (rt/rt-fill sref "f32" (fx* nr 2) 0.0))) (dl0 (must "rdl0" (rt/rt-fill sref "f32" nr 0.0)))
+         (dq0 (must "rdq0" (rt/rt-fill sref "f32" nq 0.0))) (dk0 (must "rdk0" (rt/rt-fill sref "f32" nkv 0.0)))
+         (dv0 (must "rdv0" (rt/rt-fill sref "f32" nkv 0.0)))
+         (suf (if bshd " bshd" ""))
+         (suf-acc (if bshd " bshd_accum" " accum"))
+         (sh-base " 2 4 2 521 640 128 0.08838834764831845 0")
+         (sh (cat sh-base suf))
+         (sh-acc (cat sh-base suf-acc))
+         (f1 (cat "FLASH_ATTN_TRAIN_FWD " (str q1) " " (str k1) " " (str v1) " " (str o1) " " (str l1) " " (str nm1) sh))
+         (b1 (cat "FLASH_ATTN_TRAIN_BWD " (str q1) " " (str k1) " " (str v1) " " (str o1) " " (str do1) " "
+                  (str nm1) " " (str dl1) " " (str dq1) " " (str dk1) " " (str dv1) sh))
+         (b1a (cat "FLASH_ATTN_TRAIN_BWD " (str q1) " " (str k1) " " (str v1) " " (str o1) " " (str do1) " "
+                   (str nm1) " " (str dl1) " " (str dq1) " " (str dk1) " " (str dv1) sh-acc))
+         (f0 (cat "FLASH_ATTN_TRAIN_FWD " (str q0) " " (str k0) " " (str v0) " " (str o0) " " (str l0) " " (str nm0) sh))
+         (b0 (cat "FLASH_ATTN_TRAIN_BWD " (str q0) " " (str k0) " " (str v0) " " (str o0) " " (str do0) " "
+                  (str nm0) " " (str dl0) " " (str dq0) " " (str dk0) " " (str dv0) sh))
+         (b0a (cat "FLASH_ATTN_TRAIN_BWD " (str q0) " " (str k0) " " (str v0) " " (str o0) " " (str do0) " "
+                   (str nm0) " " (str dl0) " " (str dq0) " " (str dk0) " " (str dv0) sh-acc))
+         (bl0 (info-i64! sess "fa4_bwd_bf16_launches"))
+         (_rf1 (must "rf1" (rt/rt-rpc sess f1))) (_rb1 (must "rb1" (rt/rt-rpc sess b1)))
+         (_ra1 (must "ra1" (rt/rt-rpc sess b1a)))
+         (bl1 (info-i64! sess "fa4_bwd_bf16_launches"))
+         (_rf0 (must "rf0" (rt/rt-rpc sref f0))) (_rb0 (must "rb0" (rt/rt-rpc sref b0)))
+         (_ra0 (must "ra0" (rt/rt-rpc sref b0a)))
+         (_s1 (must "rs1" (rt/rt-sync sess))) (_s0 (must "rs0" (rt/rt-sync sref)))
+         (vdq1 (must "rddq1" (rt/rt-download-f32 sess dq1))) (vdk1 (must "rddk1" (rt/rt-download-f32 sess dk1)))
+         (vdv1 (must "rddv1" (rt/rt-download-f32 sess dv1)))
+         (vdq0 (must "rddq0" (rt/rt-download-f32 sref dq0))) (vdk0 (must "rddk0" (rt/rt-download-f32 sref dk0)))
+         (vdv0 (must "rddv0" (rt/rt-download-f32 sref dv0)))
+         (tag (cat "G3b FA4 Bwd 521x640 accum bshd=" (if bshd "1" "0"))))
+    (check (cat tag " fa4_bwd_bf16_launches +2") (fx= bl1 (fx+ bl0 2)))
+    (check-f32-rel-close (cat tag " dQ (2x accum) vs FA4=0") vdq1 vdq0 nq 0.24 0.05 0.015)
+    (check-f32-rel-close (cat tag " dK vs FA4=0") vdk1 vdk0 nkv 0.12 0.05 0.015)
+    (check-f32-rel-close (cat tag " dV vs FA4=0") vdv1 vdv0 nkv 0.12 0.05 0.015)
+    (free-all! sess (list q1 k1 v1 do1 o1 l1 nm1 dl1 dq1 dk1 dv1))
+    (free-all! sref (list q0 k0 v0 do0 o0 l0 nm0 dl0 dq0 dk0 dv0))))
+
+;; G3b: rectangular Sq < Sk (256x640 c=0 MHA & GQA with pre-poisoned dQ/dK/dV) + causal Sq!=Sk rejection check vs FA4=0.
+(def- live-check-fa4-bwd-rect-and-causal-reject! ((sess rt/RtSession) (sref rt/RtSession) (hq i64) (hkv i64) (seed i64))
+  -> bool (!io !fs !fs-ro !net !try)
+  (let* ((bsz 2) (sq 256) (sk 640)
+         (nq (fx* (fx* bsz hq) (fx* sq 128))) (nkv (fx* (fx* bsz hkv) (fx* sk 128))) (nr (fx* (fx* bsz hq) sq))
+         (q1 (rand-bf16! sess nq seed "0.8")) (k1 (rand-bf16! sess nkv (fx+ seed 1) "0.8"))
+         (v1 (rand-bf16! sess nkv (fx+ seed 2) "0.8")) (do1 (rand-bf16! sess nq (fx+ seed 3) "0.8"))
+         (o1 (must "co1" (rt/rt-fill sess "bf16" nq 0.0))) (l1 (must "cl1" (rt/rt-fill sess "f32" nr 0.0)))
+         (nm1 (must "cnm1" (rt/rt-fill sess "f32" (fx* nr 2) 0.0))) (dl1 (must "cdl1" (rt/rt-fill sess "f32" nr 0.0)))
+         (dq1 (must "cdq1" (rt/rt-fill sess "f32" nq 7.5)))
+         (dk1 (must "cdk1" (rt/rt-fill sess "f32" nkv 7.5)))
+         (dv1 (must "cdv1" (rt/rt-fill sess "f32" nkv 7.5)))
+         (q0 (rand-bf16! sref nq seed "0.8")) (k0 (rand-bf16! sref nkv (fx+ seed 1) "0.8"))
+         (v0 (rand-bf16! sref nkv (fx+ seed 2) "0.8")) (do0 (rand-bf16! sref nq (fx+ seed 3) "0.8"))
+         (o0 (must "co0" (rt/rt-fill sref "bf16" nq 0.0))) (l0 (must "cl0" (rt/rt-fill sref "f32" nr 0.0)))
+         (nm0 (must "cnm0" (rt/rt-fill sref "f32" (fx* nr 2) 0.0))) (dl0 (must "cdl0" (rt/rt-fill sref "f32" nr 0.0)))
+         (dq0 (must "cdq0" (rt/rt-fill sref "f32" nq 7.5)))
+         (dk0 (must "cdk0" (rt/rt-fill sref "f32" nkv 7.5)))
+         (dv0 (must "cdv0" (rt/rt-fill sref "f32" nkv 7.5)))
+         (sh-bad (cat " 2 " (str hq) " " (str hkv) " 256 640 128 0.08838834764831845 1"))
+         (sh (cat " 2 " (str hq) " " (str hkv) " 256 640 128 0.08838834764831845 0"))
+         ;; Verify FLASH_ATTN_TRAIN_BWD enforces Sq == Sk when causal.
+         (rb-bad (rt/rt-rpc sess (cat "FLASH_ATTN_TRAIN_BWD " (str q1) " " (str k1) " " (str v1) " " (str o1) " " (str do1) " " (str nm1) " " (str dl1) " " (str dq1) " " (str dk1) " " (str dv1) sh-bad)))
+         (bl0 (info-i64! sess "fa4_bwd_bf16_launches"))
+         (_f1 (must "cf1" (rt/rt-rpc sess (cat "FLASH_ATTN_TRAIN_FWD " (str q1) " " (str k1) " " (str v1) " " (str o1) " " (str l1) " " (str nm1) sh))))
+         (_b1 (must "cb1" (rt/rt-rpc sess (cat "FLASH_ATTN_TRAIN_BWD " (str q1) " " (str k1) " " (str v1) " " (str o1) " " (str do1) " " (str nm1) " " (str dl1) " " (str dq1) " " (str dk1) " " (str dv1) sh))))
+         (bl1 (info-i64! sess "fa4_bwd_bf16_launches"))
+         (_f0 (must "cf0" (rt/rt-rpc sref (cat "FLASH_ATTN_TRAIN_FWD " (str q0) " " (str k0) " " (str v0) " " (str o0) " " (str l0) " " (str nm0) sh))))
+         (_b0 (must "cb0" (rt/rt-rpc sref (cat "FLASH_ATTN_TRAIN_BWD " (str q0) " " (str k0) " " (str v0) " " (str o0) " " (str do0) " " (str nm0) " " (str dl0) " " (str dq0) " " (str dk0) " " (str dv0) sh))))
+         (_s1 (must "cs1" (rt/rt-sync sess))) (_s0 (must "cs0" (rt/rt-sync sref)))
+         (vdq1 (must "cddq1" (rt/rt-download-f32 sess dq1))) (vdk1 (must "cddk1" (rt/rt-download-f32 sess dk1)))
+         (vdv1 (must "cddv1" (rt/rt-download-f32 sess dv1)))
+         (vdq0 (must "cddq0" (rt/rt-download-f32 sref dq0))) (vdk0 (must "cddk0" (rt/rt-download-f32 sref dk0)))
+         (vdv0 (must "cddv0" (rt/rt-download-f32 sref dv0)))
+         (tag (cat "G3b FA4 Bwd rect 256x640 hq=" (str hq) " hkv=" (str hkv))))
+    (check (cat tag " causal Sq!=Sk rejected") (eq (car rb-bad) 'err))
+    (check (cat tag " fa4_bwd_bf16_launches +1") (fx= bl1 (fx+ bl0 1)))
+    (check-f32-rel-close (cat tag " dQ vs FA4=0") vdq1 vdq0 nq 0.12 0.05 0.015)
+    (check-f32-rel-close (cat tag " dK vs FA4=0") vdk1 vdk0 nkv 0.12 0.05 0.015)
+    (check-f32-rel-close (cat tag " dV vs FA4=0") vdv1 vdv0 nkv 0.12 0.05 0.015)
+    (free-all! sess (list q1 k1 v1 do1 o1 l1 nm1 dl1 dq1 dk1 dv1))
+    (free-all! sref (list q0 k0 v0 do0 o0 l0 nm0 dl0 dq0 dk0 dv0))))
+
+;; G3b: full-tile non-causal P->0, dP->+inf NaN guard (fa4_mul_zero_safe prevents 0*inf=NaN in BHSD & BSHD).
+(def- live-check-fa4-bwd-zero-inf! ((sess rt/RtSession) (bshd bool)) -> bool (!io !fs !fs-ro !net !try)
+  (let* ((sl 256) (h 2) (n (fx* h (fx* sl 128))) (nr (fx* h sl))
+         (row-p16 (repeat-pat (bf16-bytes 128 65) 128))
+         (row-m16 (repeat-pat (bf16-bytes 128 193) 128))
+         (row-v0  (repeat-pat (bf16-bytes 128 62) 128))
+         (row-vhi (repeat-pat (bf16-bytes 128 113) 128))
+         (row-do  (repeat-pat (bf16-bytes 128 83) 128))
+         (q-b  (repeat-pat row-p16 (fx* h sl)))
+         (do-b (repeat-pat row-do  (fx* h sl)))
+         (k-b  (if bshd
+                 (cat row-p16 row-p16 (repeat-pat (cat row-m16 row-m16) 255))
+                 (let ((hk (cat row-p16 (repeat-pat row-m16 255)))) (cat hk hk))))
+         (v-b  (if bshd
+                 (cat row-v0 row-v0 (repeat-pat (cat row-vhi row-vhi) 255))
+                 (let ((hv (cat row-v0 (repeat-pat row-vhi 255)))) (cat hv hv))))
+         (q (must "zq" (rt/rt-upload-bytes sess "bf16" n q-b)))
+         (k (must "zk" (rt/rt-upload-bytes sess "bf16" n k-b)))
+         (v (must "zv" (rt/rt-upload-bytes sess "bf16" n v-b)))
+         (do-t (must "zdo" (rt/rt-upload-bytes sess "bf16" n do-b)))
+         (o (must "zo" (rt/rt-fill sess "bf16" n 0.0))) (l (must "zl" (rt/rt-fill sess "f32" nr 0.0)))
+         (nm (must "znm" (rt/rt-fill sess "f32" (fx* nr 2) 0.0))) (dl (must "zdl" (rt/rt-fill sess "f32" nr 0.0)))
+         (dq (must "zdq" (rt/rt-fill sess "f32" n 0.0))) (dk (must "zdk" (rt/rt-fill sess "f32" n 0.0)))
+         (dv (must "zdv" (rt/rt-fill sess "f32" n 0.0)))
+         (sh (cat " 1 2 2 256 256 128 0.08838834764831845 0" (if bshd " bshd" "")))
+         (bl0 (info-i64! sess "fa4_bwd_bf16_launches"))
+         (_f (must "zf" (rt/rt-rpc sess (cat "FLASH_ATTN_TRAIN_FWD " (str q) " " (str k) " " (str v) " " (str o) " " (str l) " " (str nm) sh))))
+         (_b (must "zb" (rt/rt-rpc sess (cat "FLASH_ATTN_TRAIN_BWD " (str q) " " (str k) " " (str v) " " (str o) " " (str do-t) " " (str nm) " " (str dl) " " (str dq) " " (str dk) " " (str dv) sh))))
+         (bl1 (info-i64! sess "fa4_bwd_bf16_launches"))
+         (_sy (must "zsy" (rt/rt-sync sess)))
+         (vdq (must "zddq" (rt/rt-download-f32 sess dq)))
+         (vdk (must "zddk" (rt/rt-download-f32 sess dk)))
+         (vdv (must "zddv" (rt/rt-download-f32 sess dv)))
+         (tag (cat "G3b FA4 Bwd full-tile P=0 dP=inf bshd=" (if bshd "1" "0"))))
+    (check (cat tag " fa4_bwd_bf16_launches +1") (fx= bl1 (fx+ bl0 1)))
+    (check (cat tag " dQ finite & zero") (f64= (f32-sumsq-finite (cat tag " dQ") vdq 0 n 0.0) 0.0))
+    (check (cat tag " dK finite & zero") (f64= (f32-sumsq-finite (cat tag " dK") vdk 0 n 0.0) 0.0))
+    (check (cat tag " dV finite & positive") (f64> (f32-sumsq-finite (cat tag " dV") vdv 0 n 0.0) 1.0))
+    (free-all! sess (list q k v do-t o l nm dl dq dk dv))))
+
+;; G3b: verifies ALIEN_ML_FA4_BWD=0 isolates backward fallback while FA4 forward remains active.
+(def- live-check-fa4-bwd-off! ((rt-bin str)) -> bool (!io !fs !fs-ro !net !exec !try)
+  (let* ((tdir (sh/mktemp-dir "m15-fa4-bwdoff"))
+         (wrap (cat tdir "/rt_bwd0.sh"))
+         (_wr (write-file wrap (cat "#!/bin/sh\nALIEN_ML_FA4_BWD=0 exec \"" rt-bin "\" \"$@\"\n")))
+         (_ch (sh/exec-cmd (list "chmod" "+x" wrap) ""))
+         (res (xa-try
+                (lambda ()
+                  (let* ((s0 (must "sb0" (rt/rt-start-device wrap "cuda" 0)))
+                         (_fp (must "fp" (rt/rt-rpc s0 "FLASH_ATTN_PREPARE")))
+                         (nq (fx* 4 (fx* 137 128))) (nr (fx* 4 137))
+                         (q (rand-bf16! s0 nq 9601 "0.8")) (k (rand-bf16! s0 nq 9602 "0.8"))
+                         (v (rand-bf16! s0 nq 9603 "0.8")) (do (rand-bf16! s0 nq 9604 "0.8"))
+                         (o (must "bo" (rt/rt-fill s0 "bf16" nq 0.0))) (l (must "bl" (rt/rt-fill s0 "f32" nr 0.0)))
+                         (nm (must "bnm" (rt/rt-fill s0 "f32" (fx* nr 2) 0.0))) (dl (must "bdl" (rt/rt-fill s0 "f32" nr 0.0)))
+                         (dq (must "bdq" (rt/rt-fill s0 "f32" nq 0.0))) (dk (must "bdk" (rt/rt-fill s0 "f32" nq 0.0)))
+                         (dv (must "bdv" (rt/rt-fill s0 "f32" nq 0.0)))
+                         (sh " 1 4 4 137 137 128 0.08838834764831845 1")
+                         (_f (must "bf" (rt/rt-rpc s0 (cat "FLASH_ATTN_TRAIN_FWD " (str q) " " (str k) " " (str v) " " (str o) " " (str l) " " (str nm) sh))))
+                         (_b (must "bb" (rt/rt-rpc s0 (cat "FLASH_ATTN_TRAIN_BWD " (str q) " " (str k) " " (str v) " " (str o) " " (str do) " " (str nm) " " (str dl) " " (str dq) " " (str dk) " " (str dv) sh))))
+                         (_sy (must "bsy" (rt/rt-sync s0)))
+                         (fl-f (info-i64! s0 "fa4_fwd_bf16_launches"))
+                         (fl-b (info-i64! s0 "fa4_bwd_bf16_launches"))
+                         (vdq (must "bdlq" (rt/rt-download-f32 s0 dq))))
+                    (check "G3b FA4_BWD=0 fwd still uses FA4" (fx> fl-f 0))
+                    (check "G3b FA4_BWD=0 bwd_launches == 0" (fx= fl-b 0))
+                    (check "G3b FA4_BWD=0 dQ finite non-zero" (f64> (f32-sumsq-finite "bwdoff dQ" vdq 0 nq 0.0) 1.0))
+                    (free-all! s0 (list q k v do o l nm dl dq dk dv))
+                    (let ((ah (info-i64! s0 "active_handles")) (st0 (rt/rt-stop s0)))
+                      (check "G3b FA4_BWD=0 clean stop" (and (eq (car st0) 'ok) (fx= (cdr st0) 0) (fx= ah 0)))
+                      t))))))
+    (sh/rm-rf tdir)
+    (if (eq (at res 0) 'ok) t (error (str (at res 1))))))
+
+;; Live Check G3: FA4 sm_100 BF16 Bwd elementwise A/B parity (M1 +inf V, L-F1 NaN, 521x640 accum, FA4_BWD=0).
+(def- live-check-fa4-bf16-bwd! ((sess rt/RtSession) (sref rt/RtSession) (rt-bin str)) -> bool (!io !fs !fs-ro !net !exec !try)
   (live-check-fa4-bf16-bwd-one! sess sref nil t   2 4 2 137 8700)
   (live-check-fa4-bf16-bwd-one! sess sref nil nil 2 4 2 137 8800)
   (live-check-fa4-bf16-bwd-one! sess sref nil t   2 2 2 256 8900)
+  (live-check-fa4-bf16-bwd-one! sess sref nil t   1 4 4 521 8950)
   (live-check-fa4-bf16-bwd-one! sess sref t   t   2 4 2 137 9000)
   (live-check-fa4-bf16-bwd-one! sess sref t   nil 2 4 2 137 9100)
+  (live-check-fa4-bwd-rect-accum! sess sref nil 9200)
+  (live-check-fa4-bwd-rect-accum! sess sref t   9300)
+  (live-check-fa4-bwd-rect-and-causal-reject! sess sref 2 2 9350)
+  (live-check-fa4-bwd-rect-and-causal-reject! sess sref 4 2 9370)
+  (live-check-fa4-bwd-zero-inf! sess nil)
+  (live-check-fa4-bwd-zero-inf! sess t)
   (live-check-fa4-bwd-inf-v! sess nil)
   (live-check-fa4-bwd-inf-v! sess t)
   (live-check-fa4-bwd-nan-p! sess sref)
-  (print "  [PASS] Live Check G3: FA4 sm_100 BF16 Bwd (B=2, GQA/MHA, odd S=137, A/B vs FA4=0, poisoned CG, M1 +inf V, L-F1 NaN) OK")
+  (live-check-fa4-bwd-off! rt-bin)
+  (print "  [PASS] Live Check G3: FA4 sm_100 BF16 Bwd (B=2, GQA/MHA, S=137/521, 521x640 accum, 256x640 rect+causal-reject, P=0*dP=inf, FA4_BWD=0, CG, +inf V, L-F1 NaN) OK")
   t)
 
 ;; Runs Live Check G (G1/G2/G3) using an independent ALIEN_ML_FA4_SM100=0 reference daemon on GPU 0.
@@ -1772,7 +1955,7 @@
                     (live-check-h1-uaf! sref)
                     (live-check-fa4-bf16-fwd! sess sref rt-bin)
                     (live-check-fa4-fp8-fwd! sess sref)
-                    (live-check-fa4-bf16-bwd! sess sref)
+                    (live-check-fa4-bf16-bwd! sess sref rt-bin)
                     (let ((ah0 (info-i64! sref "active_handles"))
                           (st0 (rt/rt-stop sref)))
                       (check (cat "G FA4=0 ref clean shutdown got=" (str st0)) (and (eq (car st0) 'ok) (fx= (cdr st0) 0)))
@@ -1781,6 +1964,279 @@
                       t))))))
     (sh/rm-rf tdir)
     (if (eq (at res 0) 'ok) t (error (str (at res 1))))))
+
+;; ---------------------------------------------------------------------------
+;; 4B. Live Check H: 2-GPU cp_train_8gpu Consensus, Retain Parity & TCP Fallback
+;; ---------------------------------------------------------------------------
+
+;; Tiny 2-layer Llama model for fast 2-GPU TP=2 / TCP DP=2 regression checks.
+(def- cp2-model () -> pt/PtModel
+  (pt/make-ptmodel 'llama 256 128 2 4 2 256 256 10000.0 0.00001))
+
+;; BF16 training options (B=2, S=256, n_micro=1) with configurable overlap for 2-GPU regression checks.
+(def- cp2-opts ((ov bool)) -> pt/PtOpts
+  (pt/make-ptopts 'single t 2 256 1 1 ov t t t nil
+                  0.001 0.9 0.95 0.00000001 0.1 1.0 7777))
+
+;; Builds argv to spawn one worker subprocess (works for compiled ELF or alien-run).
+(def- cp2-spawn-argv ((self-bin str) (rt-bin str) (mode str) (rank i64) (port i64) (pdir str) (ac-env str))
+  -> (list str)
+  (let* ((base (if (s/ends-with self-bin ".aln")
+                 (list "build/alien-run" self-bin "--" "--rt-bin" rt-bin
+                       "--mm-worker" (str rank) "--mm-mode" mode
+                       "--mm-port" (str port) "--mm-pid-dir" pdir)
+                 (list self-bin "--call" "main" "--" "--rt-bin" rt-bin
+                       "--mm-worker" (str rank) "--mm-mode" mode
+                       "--mm-port" (str port) "--mm-pid-dir" pdir))))
+    (if (fx> (len ac-env) 0)
+      (cons "/usr/bin/env" (cons (cat "ALIEN_ML_CP_AC=" ac-env) base))
+      base)))
+
+;; Spawns 2 worker processes for one cp_train_8gpu 2-GPU regression wave.
+(def- spawn-cp2! ((self-bin str) (rt-bin str) (mode str) (port i64) (pdir str))
+  -> (list any) (!io !exec !try)
+  (let* ((env0 (cond ((equal mode "cp-tp2-div") "0") ((equal mode "cp-tp2-ac0") "0")
+                     ((equal mode "cp-tp2-ac1") "1") ((equal mode "cp-dp2-asym-oom") "0") (t "")))
+         (env1 (cond ((equal mode "cp-tp2-div") "1") ((equal mode "cp-tp2-ac0") "0")
+                     ((equal mode "cp-tp2-ac1") "1") ((equal mode "cp-dp2-asym-oom") "0") (t "")))
+         (p0 (proc-spawn (cp2-spawn-argv self-bin rt-bin mode 0 port pdir env0)))
+         (p1 (proc-spawn (cp2-spawn-argv self-bin rt-bin mode 1 port pdir env1))))
+    (list p0 p1)))
+
+;; Asserts PT_RESOURCES slots/events/lists/epoch match exact expected counts after rollback or teardown.
+(def- check-pt-res! ((sess rt/RtSession) (tag str) (exp-slots i64)) -> bool (!io !net !try)
+  (let ((res (pt/pt-resources sess)))
+    (check (cat tag " PT_RESOURCES slots==" (str exp-slots) " got=" (str (get res "slots")))
+           (equal (get res "slots") (str exp-slots)))
+    (check (cat tag " PT_RESOURCES events==0 got=" (str (get res "events")))
+           (equal (get res "events") "0"))
+    (check (cat tag " PT_RESOURCES lists==0 got=" (str (get res "lists")))
+           (equal (get res "lists") "0"))
+    (check (cat tag " PT_RESOURCES epoch==0 got=" (str (get res "epoch")))
+           (equal (get res "epoch") "0"))
+    t))
+
+;; H-neg1, H-neg2 & H-neg-ring single-GPU worker: missing world-pg, late tail OOM, and mid-ring OOM rollback + retry.
+(def- run-cp-neg-worker! ((rt-bin str) (pdir str)) -> i64 (!io !fs !fs-ro !net !exec !try)
+  (record-worker-pid! pdir 0)
+  (let* ((sess (must "cpneg-st" (rt/rt-start-device rt-bin "cuda" 0)))
+         ;; H-neg1: world=2 with world-pg=-1 must fail closed with cp-mesh-err before any allocation.
+         (bad-mesh (map "world-pg" -1 "tp-pg" -1 "cp-pg" -1 "dp-pg" -1 "split-pgs" nil
+                        "world" 2 "rank" 0 "cp" 1 "cpr" 0 "tp" 1 "tpr" 0 "dp" 2 "dpr" 0))
+         (r-mesh (xa-try (lambda () (cp/cp-engine-new! sess bad-mesh (cp2-model) (cp2-opts t))))))
+    (check "H-neg1 missing world-pg throws" (eq (at r-mesh 0) 'err))
+    (check (cat "H-neg1 err mentions cp-mesh-err got=" (str (at r-mesh 1)))
+           (s/contains (str (at r-mesh 1)) "cp-mesh-err"))
+    (check-pt-res! sess "H-neg1" 0)
+    ;; H-neg2: ALIEN_ML_CP_AC=0 with ~31 GiB mandatory & ~388 GiB retained acts forces late tail ERR_OOM on A100/B300.
+    (let* ((mesh1 (cp/cp-init-mesh! sess 0 1 1 1 1 29790 "m15_cp_neg"))
+           (big-md (pt/make-ptmodel 'llama 256 128 32 2 2 16384 131072 10000.0 0.00001))
+           (big-opts (pt/make-ptopts 'single t 1 131072 1 1 t t t t nil
+                                     0.001 0.9 0.95 0.00000001 0.1 1.0 7777))
+           (r-oom (xa-try (lambda () (cp/cp-engine-new! sess mesh1 big-md big-opts)))))
+      (check "H-neg2 huge retained acts throws" (eq (at r-oom 0) 'err))
+      (check (cat "H-neg2 err mentions ERR_OOM got=" (str (at r-oom 1)))
+             (s/contains (str (at r-oom 1)) "ERR_OOM"))
+      (check-pt-res! sess "H-neg2 rollback" 0)
+      ;; H-neg-ring: flush pool so vram_free reflects real free VRAM, then size L=1 d=4096 h=kv=32 tiny ff=256
+      ;; so mandatory base fits (~71% vram_free, even under initcheck) while ring-attn-new! hits real ERR_OOM (~125%).
+      (must "neg-trim1" (rt/rt-rpc sess "CU_POOL_TRIM"))
+      (let* ((vfree (info-i64! sess "vram_free"))
+             (seq-raw (fx* (fx/ (fx/ vfree (fx* 84 4096)) 1024) 1024))
+             (ring-seq (if (fx< seq-raw 2048) 2048 seq-raw))
+             (ring-md (pt/make-ptmodel 'llama 256 4096 1 32 32 256 ring-seq 10000.0 0.00001))
+             (ring-opts (pt/make-ptopts 'single t 1 ring-seq 1 1 t t t t nil
+                                        0.001 0.9 0.95 0.00000001 0.1 1.0 7777))
+             (r-ring (xa-try (lambda () (cp/cp-engine-new! sess mesh1 ring-md ring-opts)))))
+        (check "H-neg-ring ring OOM throws" (eq (at r-ring 0) 'err))
+        (check (cat "H-neg-ring err mentions ring_attn_8gpu got=" (str (at r-ring 1)))
+               (s/contains (str (at r-ring 1)) "ring_attn_8gpu"))
+        (check (cat "H-neg-ring err mentions ERR_OOM got=" (str (at r-ring 1)))
+               (s/contains (str (at r-ring 1)) "ERR_OOM"))
+        (check-pt-res! sess "H-neg-ring rollback" 0)
+        (must "neg-trim2" (rt/rt-rpc sess "CU_POOL_TRIM"))
+        ;; Verify session recovered cleanly by constructing and stepping a valid small engine.
+        (let* ((eng (cp/cp-engine-new! sess mesh1 (cp2-model) (cp2-opts t))))
+          (cp/cp-set-batch! eng 0)
+          (cp/cp-step! eng)
+          (let ((l0 (cp/cp-read-loss! eng)))
+            (check "H-neg post-rollback retry loss finite > 0" (and (num/f64-finite-p l0) (f64> l0 0.0)))
+            (cp/cp-engine-free! eng)
+            (cp/cp-destroy-mesh! sess mesh1)
+            (check-pt-res! sess "H-neg final" 0)
+            (let ((st0 (rt/rt-stop sess)))
+              (check "H-neg clean stop" (and (eq (car st0) 'ok) (fx= (cdr st0) 0)))
+              0)))))))
+
+;; Allocates n-chunks filler u8 buffers of chunk-bytes each (stays well under per-buffer ALLOC cap).
+(def- alloc-filler-chunks! ((sess rt/RtSession) (n-chunks i64) (chunk-bytes i64) (acc (list i64)))
+  -> (list i64) (!io !net !try)
+  (if (fx<= n-chunks 0)
+    acc
+    (alloc-filler-chunks! sess (fx- n-chunks 1) chunk-bytes
+                          (cons (must "asym-fill" (cg/cg-alloc! sess "u8" chunk-bytes)) acc))))
+
+;; H-neg4 2-GPU worker: asymmetric tail OOM on rank 1 (via VRAM filler) with rank 1 staying alive;
+;; verifies 2nd commit vote unwinds rank 0 with cp-peer-alloc-err, both reach active_handles==0 & epoch_depth==0,
+;; and both immediately reuse the live NCCL mesh to construct and step a valid small engine.
+(def- run-cp2-asym-oom-worker! ((rt-bin str) (rank i64) (port i64) (pdir str))
+  -> i64 (!io !fs !fs-ro !net !exec !try)
+  (record-worker-pid! pdir rank)
+  (let* ((sess (must "asym-st" (rt/rt-start-device rt-bin "cuda" rank)))
+         (mesh (cp/cp-init-mesh! sess rank 2 1 1 2 port "m15_cp_dp2_asym_oom"))
+         ;; 16L d=256 ff=4096 seq=16384 dp=2: ~2.1 GiB mandatory+ring, ~6.6 GiB retained acts (total ~8.7 GiB).
+         (md-big (pt/make-ptmodel 'llama 256 256 16 4 2 4096 16384 10000.0 0.00001))
+         (op-big (pt/make-ptopts 'single t 2 16384 1 1 t t t t nil
+                                 0.001 0.9 0.95 0.00000001 0.1 1.0 7777))
+         (vfree (info-i64! sess "vram_free"))
+         (chunk-b (fx* 2 (fx* 1024 (fx* 1024 1024))))
+         (keep-bytes (fx* 5 (fx* 1024 (fx* 1024 1024))))
+         (n-fill (if (and (fx= rank 1) (fx> vfree keep-bytes)) (fx/ (fx- vfree keep-bytes) chunk-b) 0))
+         (fillers (alloc-filler-chunks! sess n-fill chunk-b nil))
+         (r-new (xa-try (lambda () (cp/cp-engine-new! sess mesh md-big op-big)))))
+    (check (cat "H-neg4 cp-engine-new! fails rank=" (str rank)) (eq (at r-new 0) 'err))
+    (if (fx= rank 1)
+      (progn
+        (check (cat "H-neg4 rank 1 err mentions ERR_OOM got=" (str (at r-new 1)))
+               (s/contains (str (at r-new 1)) "ERR_OOM"))
+        (check-pt-res! sess "H-neg4 rank 1 rollback" (len fillers))
+        (free-all! sess fillers)
+        (must "asym-trim" (rt/rt-rpc sess "CU_POOL_TRIM"))
+        (check-pt-res! sess "H-neg4 rank 1 after filler free" 0))
+      (progn
+        (check (cat "H-neg4 rank 0 err mentions cp-peer-alloc-err got=" (str (at r-new 1)))
+               (s/contains (str (at r-new 1)) "cp-peer-alloc-err"))
+        (check-pt-res! sess "H-neg4 rank 0 rollback" 0)))
+    ;; Immediately reuse the same live NCCL mesh to construct, step, and free a valid small engine.
+    (let ((eng (cp/cp-engine-new! sess mesh (cp2-model) (cp2-opts t))))
+      (cp/cp-set-batch! eng 0)
+      (cp/cp-step! eng)
+      (let ((l0 (cp/cp-read-loss! eng))
+            (gn (cp/cp-grad-norm! eng)))
+        (check (cat "H-neg4 retry l0 finite > 0 rank=" (str rank)) (and (num/f64-finite-p l0) (f64> l0 0.0)))
+        (check (cat "H-neg4 retry gn finite > 0 rank=" (str rank)) (and (num/f64-finite-p gn) (f64> gn 0.0)))
+        (write-file (cat pdir "/res_r" (str rank) ".txt")
+                    (cat (str l0) "\n" (str l0) "\n" (str gn) "\n"))
+        (cp/cp-engine-free! eng)
+        (cp/cp-destroy-mesh! sess mesh)
+        (check-pt-res! sess (cat "H-neg4 final rank=" (str rank)) 0)
+        (let ((st0 (rt/rt-stop sess)))
+          (check (cat "H-neg4 clean stop rank=" (str rank)) (and (eq (car st0) 'ok) (fx= (cdr st0) 0)))
+          0)))))
+
+;; Worker running 2 steps of cp_train_8gpu under TP=2, DP=2 overlap divergence, or TCP DP=2 and writing metrics.
+(def- run-cp2-worker! ((rt-bin str) (mode str) (rank i64) (port i64) (pdir str))
+  -> i64 (!io !fs !fs-ro !net !exec !try)
+  (record-worker-pid! pdir rank)
+  (let* ((sess (must "cp2-st" (rt/rt-start-device rt-bin "cuda" rank)))
+         (is-tcp (equal mode "cp-tcp-dp2"))
+         (is-ovdiv (equal mode "cp-dp2-ov-div"))
+         (mesh (cond
+                 (is-tcp
+                  (let ((pg (must "cp2-tcp" (rt/rt-dist-init sess 0 rank 2 "tcp" "127.0.0.1" port "m15_cp_tcp_dp2" 60000))))
+                    (map "world-pg" pg "tp-pg" -1 "cp-pg" -1 "dp-pg" pg "split-pgs" nil
+                         "world" 2 "rank" rank "cp" 1 "cpr" 0 "tp" 1 "tpr" 0 "dp" 2 "dpr" rank)))
+                 (is-ovdiv (cp/cp-init-mesh! sess rank 2 1 1 2 port (cat "m15_" mode)))
+                 (t (cp/cp-init-mesh! sess rank 2 1 2 1 port (cat "m15_" mode)))))
+         (ov (if is-ovdiv (fx= rank 0) t))
+         (eng (cp/cp-engine-new! sess mesh (cp2-model) (cp2-opts ov)))
+         (ei (cp/cp-engine-info eng)))
+    (cond
+      ((equal mode "cp-tp2-div")
+       (check (cat "H1 tp2 divergence consensus forces retain=nil rank=" (str rank)) (not (get ei "retain"))))
+      ((equal mode "cp-tp2-ac0")
+       (check (cat "H2 tp2 AC=0 retain=t rank=" (str rank)) (get ei "retain")))
+      ((equal mode "cp-tp2-ac1")
+       (check (cat "H2 tp2 AC=1 retain=nil rank=" (str rank)) (not (get ei "retain"))))
+      (is-ovdiv
+       (check (cat "H-neg3 dp2 overlap divergence consensus forces ov-ar-pg==-1 rank=" (str rank))
+              (fx= (get ei "ov-ar-pg") -1)))
+      (is-tcp
+       (progn
+         (check (cat "H3 tcp dp2 nccl_pg_mask==0 rank=" (str rank)) (fx= (info-i64! sess "nccl_pg_mask") 0))
+         (check (cat "H3 tcp dp2 ov-ar-pg==-1 rank=" (str rank)) (fx= (get ei "ov-ar-pg") -1))))
+      (t nil))
+    (cp/cp-set-batch! eng 0)
+    (cp/cp-step! eng)
+    (let ((l0 (cp/cp-read-loss! eng)))
+      (cp/cp-set-batch! eng 1)
+      (cp/cp-step! eng)
+      (let ((l1 (cp/cp-read-loss! eng))
+            (gn (cp/cp-grad-norm! eng)))
+        (check (cat mode " l0 finite > 0") (and (num/f64-finite-p l0) (f64> l0 0.0)))
+        (check (cat mode " l1 finite > 0") (and (num/f64-finite-p l1) (f64> l1 0.0)))
+        (check (cat mode " gn finite > 0") (and (num/f64-finite-p gn) (f64> gn 0.0)))
+        (write-file (cat pdir "/res_r" (str rank) ".txt")
+                    (cat (str l0) "\n" (str l1) "\n" (str gn) "\n"))
+        (cp/cp-engine-free! eng)
+        (cp/cp-destroy-mesh! sess mesh)
+        (check-pt-res! sess (cat mode " final rank=" (str rank)) 0)
+        (let ((st0 (rt/rt-stop sess)))
+          (check (cat mode " clean stop rank=" (str rank)) (and (eq (car st0) 'ok) (fx= (cdr st0) 0)))
+          0)))))
+
+;; Runs H-neg1 + H-neg2 in a fresh ALIEN_ML_CP_AC=0 worker subprocess.
+(def- run-cp-neg-wave! ((self-bin str) (rt-bin str)) -> bool (!io !fs !fs-ro !exec !try)
+  (let* ((pdir (sh/mktemp-dir "m15-cp-neg"))
+         (res (xa-try
+                (lambda ()
+                  (let ((p0 (proc-spawn (cp2-spawn-argv self-bin rt-bin "cp-neg" 0 29790 pdir "0"))))
+                    (wait-procs! (list p0) pdir)
+                    t)))))
+    (sh/rm-rf pdir)
+    (if (eq (at res 0) 'ok) t (error (str (at res 1))))))
+
+;; Reads 3-line (l0 l1 gn) f64 triple written by a cp2 worker.
+(def- read-cp2-res ((path str)) -> (list f64) (!fs-ro !try)
+  (let* ((ls (s/split-lines (s/trim (sh/read-file-or path "")))))
+    (list (f64 (nth 0 ls)) (f64 (nth 1 ls)) (f64 (nth 2 ls)))))
+
+;; Runs one 2-GPU cp_train_8gpu wave and returns rank-0 and rank-1 (l0 l1 gn) triples.
+(def- run-cp2-wave! ((self-bin str) (rt-bin str) (mode str) (port i64))
+  -> (pair (list f64) (list f64)) (!io !fs !fs-ro !exec !try)
+  (let* ((pdir (sh/mktemp-dir (cat "m15-" mode)))
+         (res (xa-try
+                (lambda ()
+                  (wait-procs! (spawn-cp2! self-bin rt-bin mode port pdir) pdir)
+                  (cons (read-cp2-res (cat pdir "/res_r0.txt"))
+                        (read-cp2-res (cat pdir "/res_r1.txt")))))))
+    (sh/rm-rf pdir)
+    (if (eq (at res 0) 'ok) (at res 1) (error (str (at res 1))))))
+
+;; Live Check H: cp_train_8gpu negative rollback/mesh guards + 2-GPU consensus (retain & overlap), parity, & TCP DP=2.
+(def- test-live-2gpu-cp-train! ((self-bin str) (rt-bin str)) -> bool (!io !fs !fs-ro !exec !try)
+  (let ((cvd (sh/getenv "CUDA_VISIBLE_DEVICES")))
+    (cond
+      ((null (sys-stat "/dev/nvidia1"))
+       (print "[SKIP] Live Check H (cp_train_8gpu rollback, consensus & TCP fallback): /dev/nvidia1 not found (<2 GPUs)")
+       t)
+      ((and (stringp cvd) (fx> (len cvd) 0) (fx< (len (s/split-char cvd 44)) 2))
+       (print (cat "[SKIP] Live Check H (cp_train_8gpu): CUDA_VISIBLE_DEVICES=" cvd " exposes <2 GPUs"))
+       t)
+      (t
+       (run-cp-neg-wave! self-bin rt-bin)
+       (run-cp2-wave! self-bin rt-bin "cp-tp2-div" 29740)
+       (let* ((r-ac0 (car (run-cp2-wave! self-bin rt-bin "cp-tp2-ac0" 29750)))
+              (r-ac1 (car (run-cp2-wave! self-bin rt-bin "cp-tp2-ac1" 29760)))
+              (r-tcp (run-cp2-wave! self-bin rt-bin "cp-tcp-dp2" 29770))
+              (r-ovd (run-cp2-wave! self-bin rt-bin "cp-dp2-ov-div" 29780))
+              (r-asy (run-cp2-wave! self-bin rt-bin "cp-dp2-asym-oom" 29785))
+              (t0 (car r-tcp)) (t1 (cdr r-tcp))
+              (o0 (car r-ovd)) (o1 (cdr r-ovd))
+              (a0 (car r-asy)) (a1 (cdr r-asy)))
+         (check "H2 tp2 retain vs AC=1 l0 parity" (approx (nth 0 r-ac0) (nth 0 r-ac1) 0.0005))
+         (check "H2 tp2 retain vs AC=1 l1 parity" (approx (nth 1 r-ac0) (nth 1 r-ac1) 0.0005))
+         (check "H2 tp2 retain vs AC=1 gn parity" (approx (nth 2 r-ac0) (nth 2 r-ac1) 0.005))
+         (check "H3 tcp dp2 r0==r1 l0 parity" (approx (nth 0 t0) (nth 0 t1) 0.0001))
+         (check "H3 tcp dp2 r0==r1 l1 parity" (approx (nth 1 t0) (nth 1 t1) 0.0001))
+         (check "H3 tcp dp2 r0==r1 gn parity" (approx (nth 2 t0) (nth 2 t1) 0.001))
+         (check "H-neg3 dp2 overlap-div r0==r1 l0 parity" (approx (nth 0 o0) (nth 0 o1) 0.0001))
+         (check "H-neg3 dp2 overlap-div r0==r1 l1 parity" (approx (nth 1 o0) (nth 1 o1) 0.0001))
+         (check "H-neg3 dp2 overlap-div r0==r1 gn parity" (approx (nth 2 o0) (nth 2 o1) 0.001))
+         (check "H-neg4 dp2 asym-oom retry r0==r1 l0 parity" (approx (nth 0 a0) (nth 0 a1) 0.0001))
+         (check "H-neg4 dp2 asym-oom retry r0==r1 gn parity" (approx (nth 2 a0) (nth 2 a1) 0.001))
+         (print "  [PASS] Live Check H: cp_train_8gpu (H-neg1 world-pg, H-neg2 tail OOM rollback, H-neg-ring ring OOM rollback, H-neg3 DP=2 overlap consensus, H-neg4 asymmetric tail OOM peer unwind+retry, TP=2 retain consensus/parity, TCP DP=2, active_handles=0) OK")
+         t)))))
 
 ;; Runs full live SM103 parity + H1/M1/M2/M3/M4/FA4 regression suite, or skips cleanly on CPU / non-Blackwell.
 (def- test-live-sm103! ((self-bin str) (rt-override str)) -> bool (!io !fs !fs-ro !net !exec !try)
@@ -1798,6 +2254,7 @@
           (if (not (or (s/starts-with arch "sm_10") (s/starts-with arch "sm_12")))
             (progn
               (rt/rt-stop sess)
+              (test-live-2gpu-cp-train! self-bin rt-bin)
               (print (cat "[SKIP] m15_msl_4xgb300_blackwell_oss live sm_103 check: non-Blackwell GPU (" arch ")"))
               t)
             (progn
@@ -1819,16 +2276,18 @@
                        (and (eq (car st-m) 'ok) (fx= (cdr st-m) 0)))
                 (check "live sm_103 active_handles == 0" (and (not (null ah)) (fx= ah 0)))
                 (test-live-4gpu-multimem! self-bin rt-bin)
+                (test-live-2gpu-cp-train! self-bin rt-bin)
                 (print (cat "  [PASS] Live Blackwell " arch " full parity & safety suite + active_handles=0 OK"))
                 t))))))))
 
-;; CLI entrypoint supporting --results-json, --rt-bin, --skip-json, --self-bin, --mm-worker, and --mm-pid-dir.
+;; CLI entrypoint supporting --results-json, --rt-bin, --skip-json, --skip-live, --self-bin, --mm-worker, and --mm-pid-dir.
 (def xa-cli-main () -> i64 (!io !fs !fs-ro !net !exec !try)
   (let* ((args (cli-args))
          (jp (opt args "--results-json" "bench/ml/results_msl_4xgb300_blackwell_oss.json"))
          (rt-bin (opt args "--rt-bin" ""))
          (self-bin (opt args "--self-bin" (car (sys-argv))))
          (skip-json (equal (opt args "--skip-json" "0") "1"))
+         (skip-live (equal (opt args "--skip-live" "0") "1"))
          (mm-rk (parse-i64 (opt args "--mm-worker" "-1") -1))
          (mm-mode (opt args "--mm-mode" "multimem"))
          (mm-port (parse-i64 (opt args "--mm-port" "29710") 29710))
@@ -1838,11 +2297,19 @@
         ((equal mm-mode "multimem") (run-mm-parity-worker! rt-bin mm-rk mm-port mm-pdir))
         ((equal mm-mode "fallback") (run-mm-fallback-worker! rt-bin mm-rk mm-port mm-pdir))
         ((equal mm-mode "p2p-env") (run-mm-p2p-env-worker! rt-bin mm-rk mm-port mm-pdir))
+        ((equal mm-mode "cp-neg") (run-cp-neg-worker! rt-bin mm-pdir))
+        ((equal mm-mode "cp-dp2-asym-oom") (run-cp2-asym-oom-worker! rt-bin mm-rk mm-port mm-pdir))
+        ((or (equal mm-mode "cp-tp2-div") (equal mm-mode "cp-tp2-ac0")
+             (equal mm-mode "cp-tp2-ac1") (equal mm-mode "cp-tcp-dp2")
+             (equal mm-mode "cp-dp2-ov-div"))
+         (run-cp2-worker! rt-bin mm-mode mm-rk mm-port mm-pdir))
         (t (error (cat "unknown --mm-mode: " mm-mode))))
       (progn
         (test-host-math)
         (if skip-json nil (test-json jp))
-        (test-live-sm103! self-bin rt-bin)
+        (if skip-live
+          (print "[SKIP] m15_msl_4xgb300_blackwell_oss live sm_103 check: --skip-live 1")
+          (test-live-sm103! self-bin rt-bin))
         (print "PASS m15_msl_4xgb300_blackwell_oss_parity_test")
         0))))
 

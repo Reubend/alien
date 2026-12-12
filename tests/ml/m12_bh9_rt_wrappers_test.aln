@@ -104,7 +104,7 @@
                       (_w (unix-write-bounded cfd resp 5000)))
                  (mock-serve-loop cfd)))
               ((or (equal verb "SCALE8_PREPARE") (equal verb "FLASH_ATTN_PREPARE")
-                   (equal verb "EVENT_FREE") (equal verb "SYNC"))
+                   (equal verb "EVENT_FREE") (equal verb "SYNC") (equal verb "NCCL_COMM_SYNC"))
                (let ((_w (unix-write-bounded cfd (cat "OK " rid "\n") 5000)))
                  (mock-serve-loop cfd)))
               ((or (equal verb "EPOCH_PUSH") (equal verb "EPOCH_POP")

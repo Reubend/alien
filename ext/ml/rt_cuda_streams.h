@@ -336,15 +336,43 @@ static bool rt_streams_resolve(RtState *st, RtCudaStreamsState *ss, int sid,
     }
     if (sid == -1) {
         if (!rt_streams_ensure_comm(st, ss, errcode, errbuf, errsz)) return false;
-        if (!st->cu.is_capturing && ss->cuStreamWaitEvent && st->cu.cuEventRecord) {
+        if (!st->cu.is_capturing) {
             for (int i = 0; i < RT_MAX_DIST_GROUPS; ++i) {
                 if (ss->lanes[i].stream && ss->lanes[i].stream != ss->comm_stream) {
-                    if (!ss->lane_join_ev[i] && st->cu.cuEventCreate) {
-                        (void)st->cu.cuEventCreate(&ss->lane_join_ev[i], 2u);
+                    if (!ss->cuStreamWaitEvent || !st->cu.cuEventRecord ||
+                        (!ss->lane_join_ev[i] && !st->cu.cuEventCreate)) {
+                        if (errcode) strcpy(errcode, "ERR_CUDA_OP");
+                        if (errbuf && errsz > 0) {
+                            snprintf(errbuf, errsz, "comm lane %d join unavailable: missing CUDA event/wait symbol", i);
+                        }
+                        return false;
                     }
-                    if (ss->lane_join_ev[i]) {
-                        (void)st->cu.cuEventRecord(ss->lane_join_ev[i], ss->lanes[i].stream);
-                        (void)ss->cuStreamWaitEvent(ss->comm_stream, ss->lane_join_ev[i], 0);
+                    if (!ss->lane_join_ev[i]) {
+                        CUresult r = st->cu.cuEventCreate(&ss->lane_join_ev[i], 2u);
+                        if (r != CUDA_SUCCESS) {
+                            ss->lane_join_ev[i] = NULL;
+                            if (errcode) strcpy(errcode, "ERR_CUDA_OP");
+                            if (errbuf && errsz > 0) {
+                                snprintf(errbuf, errsz, "cuEventCreate(lane_join_ev[%d]) failed: %d", i, (int)r);
+                            }
+                            return false;
+                        }
+                    }
+                    CUresult r = st->cu.cuEventRecord(ss->lane_join_ev[i], ss->lanes[i].stream);
+                    if (r != CUDA_SUCCESS) {
+                        if (errcode) strcpy(errcode, "ERR_CUDA_OP");
+                        if (errbuf && errsz > 0) {
+                            snprintf(errbuf, errsz, "cuEventRecord(lane_join_ev[%d]) failed: %d", i, (int)r);
+                        }
+                        return false;
+                    }
+                    r = ss->cuStreamWaitEvent(ss->comm_stream, ss->lane_join_ev[i], 0);
+                    if (r != CUDA_SUCCESS) {
+                        if (errcode) strcpy(errcode, "ERR_CUDA_OP");
+                        if (errbuf && errsz > 0) {
+                            snprintf(errbuf, errsz, "cuStreamWaitEvent(comm, lane_join_ev[%d]) failed: %d", i, (int)r);
+                        }
+                        return false;
                     }
                 }
             }
@@ -2175,14 +2203,21 @@ static int rt_cuda_streams_try_dispatch(RtState *st, const char *verb, char **to
             snprintf(errbuf, errsz, "NCCL_COMM_SYNC takes no args");
             return -1;
         }
-        RtCudaStreamsState *ss = rt_streams_ensure(st, errcode, errbuf, errsz);
-        if (!ss) return -1;
+        if (!st->is_cuda || !st->cu.loaded) {
+            strcpy(errcode, "ERR_NO_CUDA");
+            snprintf(errbuf, errsz, "NCCL_COMM_SYNC requires a CUDA backend");
+            return -1;
+        }
+        if (st->poisoned) {
+            strcpy(errcode, "ERR_SESSION_POISONED");
+            snprintf(errbuf, errsz, "NCCL_COMM_SYNC: session poisoned after prior CUDA error");
+            return -1;
+        }
         if (!rt_dma_sync_all(st)) {
             strcpy(errcode, st->poisoned ? "ERR_SESSION_POISONED" : "ERR_DIST_TIMEOUT");
             snprintf(errbuf, errsz, "NCCL_COMM_SYNC: SHM DMA sync failed or timed out");
             return -1;
         }
-        if (!ss->has_comm_stream || !ss->comm_stream) return 1;
         if (!rt_streams_wait_comm(st, false)) {
             strcpy(errcode, st->poisoned ? "ERR_SESSION_POISONED" : "ERR_DIST_TIMEOUT");
             snprintf(errbuf, errsz, "NCCL_COMM_SYNC failed or timed out");

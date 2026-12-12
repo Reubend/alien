@@ -21,7 +21,7 @@
       "bench/ml/bench_msl_4xgb300_blackwell_oss.py": "9dd1ab28c23845c21e8ff369b2ad084173d7049ece6d7745811d841746ebcd6b",
       "bench/ml/bench_msl_4xgb300_blackwell_oss.aln": "71be00ed286f67567ed2180d8a5629f00af1fee632f58a416ab717d54566ce5f",
       "bench/ml/bench_msl_4xgb300_blackwell_train.py": "18dcf1274ed0c9ca4a4ec9ab7375ba5ef890fa36a538fbe89cc1d71b9b046985",
-      "tests/ml/m15_msl_4xgb300_blackwell_oss_parity_test.aln": "76331bcbd34d135260032bcae118074bc37353d2c0d8709b8118db1897426f22"
+      "tests/ml/m15_msl_4xgb300_blackwell_oss_parity_test.aln": "efa4c3265b987b4e11f84778141ef09f5703121478f8d48555f5bc5d5f82f6ac"
     },
     "protocol": {
       "trials": 3,
@@ -45,7 +45,7 @@
         "loss0": 7.0258,
         "gnorm0": 2.5018,
         "loss1": 7.0397,
-        "gnorm1": 2.5166,
+        "gnorm1": 2.5177,
         "active_handles": 0
       },
       "pytorch": {
@@ -66,359 +66,359 @@
   "results": {
     "bf16_gemm_4096": {
       "alien_ml": {
-        "ms_per_step": 0.0759,
+        "ms_per_step": 0.0782,
         "reps_ms": [
-          0.0759,
-          0.076,
-          0.0758
+          0.0782,
+          0.0781,
+          0.0786
         ],
-        "tflops": 1810.3057,
+        "tflops": 1757.2039,
         "vram_peak_gib": 0.0938,
         "vram_delta_gib": 0.0938
       },
       "pytorch": {
-        "ms_per_step": 0.07499792263843119,
+        "ms_per_step": 0.07746740011498332,
         "reps_ms": [
-          0.07499792263843119,
-          0.07517950143665075,
-          0.07499472121708095
+          0.07746740011498332,
+          0.07755617261864245,
+          0.07737459964118898
         ],
         "vram_peak_gib": 0.1016855239868164,
         "vram_delta_gib": 0.1016855239868164,
-        "tflops": 1832.5701384370366,
+        "tflops": 1774.1521371312592,
         "precision": "bf16"
       },
-      "speedup_vs_pt": 0.9881149227724795
+      "speedup_vs_pt": 0.9906317150253621
     },
     "bf16_gemm_8192": {
       "alien_ml": {
-        "ms_per_step": 0.5547,
+        "ms_per_step": 0.5702,
         "reps_ms": [
-          0.5547,
-          0.5504,
-          0.5718
+          0.5702,
+          0.568,
+          0.5843
         ],
-        "tflops": 1982.1898,
+        "tflops": 1928.2854,
         "vram_peak_gib": 0.375,
         "vram_delta_gib": 0.375
       },
       "pytorch": {
-        "ms_per_step": 0.5529981199651957,
+        "ms_per_step": 0.582064799964428,
         "reps_ms": [
-          0.5504842009395361,
-          0.5529981199651957,
-          0.5854437220841646
+          0.582064799964428,
+          0.5792385526001453,
+          0.5921025574207306
         ],
         "vram_peak_gib": 0.3908700942993164,
         "vram_delta_gib": 0.3829355239868164,
-        "tflops": 1988.2737175403067,
+        "tflops": 1888.9849168738517,
         "precision": "bf16"
       },
-      "speedup_vs_pt": 0.9969318910495686
+      "speedup_vs_pt": 1.0208081374332303
     },
     "bf16_gemm_8192x28672": {
       "alien_ml": {
-        "ms_per_step": 2.0928,
+        "ms_per_step": 2.1366,
         "reps_ms": [
-          1.9262,
-          2.0928,
-          2.1494
+          2.0146,
+          2.1366,
+          2.1944
         ],
-        "tflops": 1838.8294,
+        "tflops": 1801.1423,
         "vram_peak_gib": 1.0,
         "vram_delta_gib": 1.0
       },
       "pytorch": {
-        "ms_per_step": 2.1291288547217846,
+        "ms_per_step": 2.2244876716285944,
         "reps_ms": [
-          1.973510067909956,
-          2.1291288547217846,
-          2.1971824734161296
+          2.0360135938972235,
+          2.2244876716285944,
+          2.259798673912883
         ],
         "vram_peak_gib": 1.0238046646118164,
         "vram_delta_gib": 1.0079355239868164,
-        "tflops": 1807.4484729665926,
+        "tflops": 1729.9671948276455,
         "precision": "bf16"
       },
-      "speedup_vs_pt": 1.01735897110177
+      "speedup_vs_pt": 1.0411343590885493
     },
     "fp8_gemm_4096": {
       "alien_ml": {
-        "ms_per_step": 0.0412,
+        "ms_per_step": 0.0428,
         "reps_ms": [
-          0.0413,
-          0.0412,
-          0.041
+          0.0427,
+          0.0429,
+          0.0428
         ],
-        "tflops": 3339.5136,
+        "tflops": 3209.9351,
         "vram_peak_gib": 0.0625,
         "vram_delta_gib": 0.0625
       },
       "pytorch": {
-        "ms_per_step": 0.0410062400624156,
+        "ms_per_step": 0.04137929994612932,
         "reps_ms": [
-          0.04103631712496281,
-          0.04092114046216011,
-          0.0410062400624156
+          0.041484260000288486,
+          0.04137929994612932,
+          0.04136268049478531
         ],
         "vram_peak_gib": 0.09521627426147461,
         "vram_delta_gib": 0.07141256332397461,
-        "tflops": 3351.659485551569,
+        "tflops": 3321.442210257988,
         "precision": "fp8"
       },
-      "speedup_vs_pt": 0.9952970888935825
+      "speedup_vs_pt": 0.9668060735076945
     },
     "fp8_gemm_8192": {
       "alien_ml": {
-        "ms_per_step": 0.2833,
+        "ms_per_step": 0.2951,
         "reps_ms": [
-          0.2848,
-          0.2833,
-          0.2821
+          0.2983,
+          0.2951,
+          0.2951
         ],
-        "tflops": 3880.8471,
+        "tflops": 3725.6872,
         "vram_peak_gib": 0.25,
         "vram_delta_gib": 0.25
       },
       "pytorch": {
-        "ms_per_step": 0.2810795946667592,
+        "ms_per_step": 0.2964263316243887,
         "reps_ms": [
-          0.2830347667137782,
-          0.28101449521879357,
-          0.2810795946667592
+          0.2966268686577678,
+          0.2964263316243887,
+          0.29521673762549955
         ],
         "vram_peak_gib": 0.2916274070739746,
         "vram_delta_gib": 0.2589120864868164,
-        "tflops": 3911.744746464264,
+        "tflops": 3709.223879507528,
         "precision": "fp8"
       },
-      "speedup_vs_pt": 0.9921623532183522
+      "speedup_vs_pt": 1.004494515840016
     },
     "fp8_gemm_8192x28672": {
       "alien_ml": {
-        "ms_per_step": 1.0152,
+        "ms_per_step": 1.0638,
         "reps_ms": [
-          0.9949,
-          1.0152,
-          1.112
+          1.035,
+          1.0638,
+          1.13
         ],
-        "tflops": 3790.7044,
+        "tflops": 3617.3277,
         "vram_peak_gib": 0.7188,
         "vram_delta_gib": 0.7188
       },
       "pytorch": {
-        "ms_per_step": 1.0140234022401273,
+        "ms_per_step": 1.057908241637051,
         "reps_ms": [
-          0.9903593570925295,
-          1.0140234022401273,
-          1.106555003207177
+          1.0343769565224648,
+          1.057908241637051,
+          1.1542060528881848
         ],
         "vram_peak_gib": 0.7692885398864746,
         "vram_delta_gib": 0.7276620864868164,
-        "tflops": 3795.0708915736636,
+        "tflops": 3637.6412866025084,
         "precision": "fp8"
       },
-      "speedup_vs_pt": 0.9988410187550505
+      "speedup_vs_pt": 0.9944615920634058
     },
     "nvfp4_gemm_4096": {
       "alien_ml": {
-        "ms_per_step": 0.027,
+        "ms_per_step": 0.0272,
         "reps_ms": [
           0.0273,
-          0.0269,
+          0.0272,
           0.027
         ],
-        "tflops": 5098.1644,
+        "tflops": 5053.2867,
         "vram_peak_gib": 0.0488,
         "vram_delta_gib": 0.0488
       },
       "pytorch": {
-        "ms_per_step": 0.028097718798865873,
+        "ms_per_step": 0.028761666423330706,
         "reps_ms": [
-          0.02837878419086337,
-          0.02808384985352556,
-          0.028097718798865873
+          0.02876219805330038,
+          0.028761666423330706,
+          0.028681685216724873
         ],
         "vram_peak_gib": 0.10827779769897461,
         "vram_delta_gib": 0.057740211486816406,
-        "tflops": 4891.46305633707,
+        "tflops": 4778.546258380674,
         "precision": "nvfp4"
       },
-      "speedup_vs_pt": 1.0406562518098472
+      "speedup_vs_pt": 1.0574142067400996
     },
     "nvfp4_gemm_8192": {
       "alien_ml": {
-        "ms_per_step": 0.1473,
+        "ms_per_step": 0.1489,
         "reps_ms": [
-          0.1474,
-          0.1471,
-          0.1473
+          0.1489,
+          0.1491,
+          0.1488
         ],
-        "tflops": 7462.3808,
+        "tflops": 7384.091,
         "vram_peak_gib": 0.1953,
         "vram_delta_gib": 0.1953
       },
       "pytorch": {
-        "ms_per_step": 0.14752462157048285,
+        "ms_per_step": 0.15040197758935392,
         "reps_ms": [
-          0.14752462157048285,
-          0.14752859715372324,
-          0.14735422446392477
+          0.15040197758935392,
+          0.15094277332536876,
+          0.15033557428978384
         ],
         "vram_peak_gib": 0.2636733055114746,
         "vram_delta_gib": 0.2032480239868164,
-        "tflops": 7453.072009750496,
+        "tflops": 7310.486506886384,
         "precision": "nvfp4"
       },
-      "speedup_vs_pt": 1.00152492580097
+      "speedup_vs_pt": 1.0100871564093614
     },
     "nvfp4_gemm_8192x28672": {
       "alien_ml": {
-        "ms_per_step": 0.4812,
+        "ms_per_step": 0.4912,
         "reps_ms": [
-          0.4812,
-          0.4809,
-          0.4881
+          0.4912,
+          0.4896,
+          0.4939
         ],
-        "tflops": 7997.5118,
+        "tflops": 7834.5919,
         "vram_peak_gib": 0.5957,
         "vram_delta_gib": 0.5957
       },
       "pytorch": {
-        "ms_per_step": 0.488126203417778,
+        "ms_per_step": 0.5012645944952965,
         "reps_ms": [
-          0.488126203417778,
-          0.4883450735360384,
-          0.4877652321010828
+          0.5022117961198092,
+          0.5012645944952965,
+          0.5000921152532101
         ],
         "vram_peak_gib": 0.6729750633239746,
         "vram_delta_gib": 0.6007089614868164,
-        "tflops": 7883.802734356223,
+        "tflops": 7677.164394765786,
         "precision": "nvfp4"
       },
-      "speedup_vs_pt": 1.0143936064376102
+      "speedup_vs_pt": 1.0204898096402615
     },
     "mxfp4_ue8m0_to_nvfp4_8192": {
       "alien_ml": {
-        "ms_per_step": 0.1502,
+        "ms_per_step": 0.1532,
         "reps_ms": [
-          0.15,
-          0.1502,
-          0.1503
+          0.1532,
+          0.1532,
+          0.1527
         ],
-        "tflops": 7321.4957,
+        "tflops": 7177.851,
         "vram_peak_gib": 0.1953,
         "vram_delta_gib": 0.1953
       },
       "pytorch": {
-        "ms_per_step": 0.15065502957440913,
+        "ms_per_step": 0.15501800226047635,
         "reps_ms": [
-          0.1508022251073271,
-          0.15036382246762514,
-          0.15065502957440913
+          0.15508997603319585,
+          0.15501800226047635,
+          0.15412437496706843
         ],
         "vram_peak_gib": 0.2951674461364746,
         "vram_delta_gib": 0.2042245864868164,
-        "tflops": 7298.207241285276,
+        "tflops": 7092.799621611001,
         "precision": "nvfp4",
         "comparison": "Identical E2M1 values and VEC32 powers of two encoded as E4M3 VEC16 pairs"
       },
-      "speedup_vs_pt": 1.0030294911744948
+      "speedup_vs_pt": 1.011866855486138
     },
     "mxfp4_ue8m0_to_nvfp4_8192x28672": {
       "alien_ml": {
-        "ms_per_step": 0.4945,
+        "ms_per_step": 0.5082,
         "reps_ms": [
-          0.4946,
-          0.4945,
-          0.4921
+          0.5082,
+          0.5051,
+          0.5161
         ],
-        "tflops": 7782.9415,
+        "tflops": 7572.7429,
         "vram_peak_gib": 0.5957,
         "vram_delta_gib": 0.5957
       },
       "pytorch": {
-        "ms_per_step": 0.5023022368550301,
+        "ms_per_step": 0.5198886431753635,
         "reps_ms": [
-          0.5016994010657072,
-          0.5023022368550301,
-          0.5206293612718582
+          0.5198886431753635,
+          0.5166848003864288,
+          0.5199999921023846
         ],
         "vram_peak_gib": 0.7044692039489746,
         "vram_delta_gib": 0.6007089614868164,
-        "tflops": 7661.305116438609,
+        "tflops": 7402.144185553854,
         "precision": "nvfp4",
         "comparison": "Identical E2M1 values and VEC32 powers of two encoded as E4M3 VEC16 pairs"
       },
-      "speedup_vs_pt": 1.0157780320627503
+      "speedup_vs_pt": 1.0230000849574252
     },
     "nvfp4_gemv_m1_28672": {
       "alien_ml": {
-        "ms_per_step": 0.0323,
+        "ms_per_step": 0.0329,
         "reps_ms": [
-          0.0323,
-          0.0323,
-          0.0322
+          0.0329,
+          0.0329,
+          0.0328
         ],
-        "tb_per_s": 4.0963,
+        "tb_per_s": 4.0233,
         "vram_peak_gib": 0.124,
         "vram_delta_gib": 0.124
       },
       "pytorch": {
-        "ms_per_step": 0.040959049947559834,
+        "ms_per_step": 0.04110809997655451,
         "reps_ms": [
-          0.040959049947559834,
-          0.040968171088024974,
-          0.04094161558896303
+          0.04117002012208104,
+          0.04109402536414564,
+          0.04110809997655451
         ],
         "vram_peak_gib": 0.3589634895324707,
         "vram_delta_gib": 0.2365264892578125,
-        "tb_per_s": 3.2274748601163683,
+        "tb_per_s": 3.2157726597774006,
         "precision": "nvfp4",
         "padded_m": 16
       },
-      "speedup_vs_pt": 1.2680820417201186
+      "speedup_vs_pt": 1.2494863214758212
     },
     "flash_attn_bf16_s2048": {
       "alien_ml": {
-        "ms_per_step": 0.1281,
+        "ms_per_step": 0.1283,
         "reps_ms": [
-          0.1281,
-          0.1281,
-          0.1282
+          0.1283,
+          0.1282,
+          0.1285
         ],
-        "tflops": 1072.7449,
+        "tflops": 1070.8609,
         "vram_peak_gib": 0.1572,
         "vram_delta_gib": 0.1572
       },
       "pytorch": {
-        "ms_per_step": 0.12725970009341836,
+        "ms_per_step": 0.12812510831281543,
         "reps_ms": [
-          0.12633174192160368,
-          0.12725970009341836,
-          0.12738134246319532
+          0.12812510831281543,
+          0.12828034814447165,
+          0.12751870090141892
         ],
         "vram_peak_gib": 0.287600040435791,
         "vram_delta_gib": 0.1562519073486328,
-        "tflops": 1079.988035262611,
+        "tflops": 1072.6933641799933,
         "precision": "bf16",
         "sdpa_backend": "CUDNN_ATTENTION",
         "sdpa_fastest_explicit": "CUDNN_ATTENTION",
         "sdpa_backend_probe": {
           "DEFAULT": {
             "supported": true,
-            "probe_ms": 0.433,
-            "probe_tflops": 317.42
+            "probe_ms": 0.4343,
+            "probe_tflops": 316.48
           },
           "CUDNN_ATTENTION": {
             "supported": true,
-            "probe_ms": 0.1917,
-            "probe_tflops": 716.9
+            "probe_ms": 0.1898,
+            "probe_tflops": 724.16
           },
           "FLASH_ATTENTION": {
             "supported": true,
-            "probe_ms": 0.4551,
-            "probe_tflops": 301.97
+            "probe_ms": 0.4563,
+            "probe_tflops": 301.21
           },
           "EFFICIENT_ATTENTION": {
             "supported": false,
@@ -426,48 +426,48 @@
           }
         }
       },
-      "speedup_vs_pt": 0.9934402817597062
+      "speedup_vs_pt": 0.9986368535683198
     },
     "flash_attn_bf16_s8192": {
       "alien_ml": {
-        "ms_per_step": 0.71,
+        "ms_per_step": 0.7108,
         "reps_ms": [
-          0.7084,
-          0.71,
-          0.7105
+          0.7087,
+          0.7108,
+          0.7423
         ],
-        "tflops": 1548.6991,
+        "tflops": 1546.9168,
         "vram_peak_gib": 0.3145,
         "vram_delta_gib": 0.3145
       },
       "pytorch": {
-        "ms_per_step": 0.7117821834981441,
+        "ms_per_step": 0.7231666008010507,
         "reps_ms": [
-          0.7049372885376215,
-          0.7134814048185945,
-          0.7117821834981441
+          0.7244786014780402,
+          0.7231666008010507,
+          0.7189714116975665
         ],
         "vram_peak_gib": 0.443850040435791,
         "vram_delta_gib": 0.3125019073486328,
-        "tflops": 1544.7304712971463,
+        "tflops": 1520.412622151068,
         "precision": "bf16",
         "sdpa_backend": "CUDNN_ATTENTION",
         "sdpa_fastest_explicit": "CUDNN_ATTENTION",
         "sdpa_backend_probe": {
           "DEFAULT": {
             "supported": true,
-            "probe_ms": 2.7594,
-            "probe_tflops": 398.46
+            "probe_ms": 2.7755,
+            "probe_tflops": 396.16
           },
           "CUDNN_ATTENTION": {
             "supported": true,
-            "probe_ms": 0.7758,
-            "probe_tflops": 1417.25
+            "probe_ms": 0.7775,
+            "probe_tflops": 1414.21
           },
           "FLASH_ATTENTION": {
             "supported": true,
-            "probe_ms": 2.7834,
-            "probe_tflops": 395.03
+            "probe_ms": 2.7888,
+            "probe_tflops": 394.26
           },
           "EFFICIENT_ATTENTION": {
             "supported": false,
@@ -475,48 +475,48 @@
           }
         }
       },
-      "speedup_vs_pt": 1.00251011760302
+      "speedup_vs_pt": 1.0173981440645057
     },
     "flash_attn_bf16_s32768": {
       "alien_ml": {
-        "ms_per_step": 5.2018,
+        "ms_per_step": 5.3585,
         "reps_ms": [
-          5.1222,
-          5.2018,
-          5.489
+          5.1503,
+          5.3585,
+          5.5448
         ],
-        "tflops": 1690.9812,
+        "tflops": 1641.5304,
         "vram_peak_gib": 0.6289,
         "vram_delta_gib": 0.6289
       },
       "pytorch": {
-        "ms_per_step": 5.332892620936036,
+        "ms_per_step": 5.434797611087561,
         "reps_ms": [
-          5.079413205385208,
-          5.332892620936036,
-          5.439299391582608
+          5.199507204815745,
+          5.434797611087561,
+          5.452333390712738
         ],
         "vram_peak_gib": 0.756350040435791,
         "vram_delta_gib": 0.6250019073486328,
-        "tflops": 1649.4037377906363,
+        "tflops": 1618.4766483784128,
         "precision": "bf16",
         "sdpa_backend": "CUDNN_ATTENTION",
         "sdpa_fastest_explicit": "CUDNN_ATTENTION",
         "sdpa_backend_probe": {
           "DEFAULT": {
             "supported": true,
-            "probe_ms": 20.5246,
-            "probe_tflops": 428.56
+            "probe_ms": 20.5206,
+            "probe_tflops": 428.65
           },
           "CUDNN_ATTENTION": {
             "supported": true,
-            "probe_ms": 5.0641,
-            "probe_tflops": 1736.96
+            "probe_ms": 5.1758,
+            "probe_tflops": 1699.45
           },
           "FLASH_ATTENTION": {
             "supported": true,
-            "probe_ms": 20.5859,
-            "probe_tflops": 427.29
+            "probe_ms": 20.5674,
+            "probe_tflops": 427.67
           },
           "EFFICIENT_ATTENTION": {
             "supported": false,
@@ -524,48 +524,48 @@
           }
         }
       },
-      "speedup_vs_pt": 1.0252013958506738
+      "speedup_vs_pt": 1.014238613620894
     },
     "flash_attn_fp8_s8192": {
       "alien_ml": {
         "ms_per_step": 0.742,
         "reps_ms": [
-          0.742,
-          0.7424,
-          0.7419
+          0.7657,
+          0.7413,
+          0.742
         ],
-        "tflops": 1481.8156,
+        "tflops": 1481.805,
         "vram_peak_gib": 0.2207,
         "vram_delta_gib": 0.2207
       },
       "pytorch": {
-        "ms_per_step": 0.6918140919879079,
+        "ms_per_step": 0.6975633092224598,
         "reps_ms": [
-          0.6918140919879079,
-          0.6948316935449839,
-          0.6907100090757012
+          0.6960049038752913,
+          0.6975633092224598,
+          0.6982865044847131
         ],
         "vram_peak_gib": 0.443850040435791,
         "vram_delta_gib": 0.3125019073486328,
-        "tflops": 1589.3166105023752,
+        "tflops": 1576.217689834594,
         "precision": "bf16",
         "sdpa_backend": "CUDNN_ATTENTION",
         "sdpa_fastest_explicit": "CUDNN_ATTENTION",
         "sdpa_backend_probe": {
           "DEFAULT": {
             "supported": true,
-            "probe_ms": 2.7667,
-            "probe_tflops": 397.41
+            "probe_ms": 2.902,
+            "probe_tflops": 378.88
           },
           "CUDNN_ATTENTION": {
             "supported": true,
-            "probe_ms": 0.7523,
-            "probe_tflops": 1461.49
+            "probe_ms": 0.7797,
+            "probe_tflops": 1410.09
           },
           "FLASH_ATTENTION": {
             "supported": true,
-            "probe_ms": 2.7712,
-            "probe_tflops": 396.76
+            "probe_ms": 2.7668,
+            "probe_tflops": 397.39
           },
           "EFFICIENT_ATTENTION": {
             "supported": false,
@@ -574,559 +574,559 @@
         },
         "comparison": "BF16 SDPA on FP8-rounded inputs; no native FP8 SDPA timing"
       },
-      "speedup_vs_pt": 0.9323640053745389
+      "speedup_vs_pt": 0.9401122765801345
     },
     "llama3_70b_1gpu_bf16_decode_b1": {
       "alien_ml": {
-        "ms_per_step": 23.275,
+        "ms_per_step": 23.2718,
         "reps_ms": [
+          23.2718,
           23.2754,
-          23.2743,
-          23.275
+          23.27
         ],
-        "tok_per_s": 42.9646,
+        "tok_per_s": 42.9704,
         "vram_peak_gib": 132.0443,
         "vram_delta_gib": 0.6258
       },
       "pytorch": {
-        "ms_per_step": 31.000685738399625,
+        "ms_per_step": 30.915645665178697,
         "reps_ms": [
-          31.00269753485918,
-          31.000685738399625,
-          30.998106611271698
+          30.915645665178697,
+          30.912157660350204,
+          30.91638592692713
         ],
         "vram_peak_gib": 132.15641355514526,
         "vram_delta_gib": 0.6339373588562012,
-        "tok_per_s": 32.25735096437979,
+        "tok_per_s": 32.34608168401712,
         "layers": 80,
         "context_tokens": 2048
       },
-      "speedup_vs_pt": 1.3319306439699088
+      "speedup_vs_pt": 1.3284595804870571
     },
     "llama3_70b_1gpu_bf16_decode_b8": {
       "alien_ml": {
-        "ms_per_step": 23.086,
+        "ms_per_step": 23.1246,
         "reps_ms": [
-          23.086,
-          23.0874,
-          23.0855
+          23.1215,
+          23.1247,
+          23.1246
         ],
-        "tok_per_s": 346.531,
+        "tok_per_s": 345.9524,
         "vram_peak_gib": 136.4249,
         "vram_delta_gib": 5.0064
       },
       "pytorch": {
-        "ms_per_step": 32.625887756391116,
+        "ms_per_step": 32.67008892726153,
         "reps_ms": [
-          32.627039744208254,
-          32.625887756391116,
-          32.62194634104768
+          32.67008892726153,
+          32.66764366223166,
+          32.67122758552432
         ],
         "vram_peak_gib": 136.54472494125366,
         "vram_delta_gib": 5.014313697814941,
-        "tok_per_s": 245.20405574045637,
+        "tok_per_s": 244.87230560686984,
         "layers": 80,
         "context_tokens": 2048
       },
-      "speedup_vs_pt": 1.4132325979550862
+      "speedup_vs_pt": 1.4127850396228057
     },
     "llama3_70b_1gpu_bf16_decode_b32": {
       "alien_ml": {
-        "ms_per_step": 25.9393,
+        "ms_per_step": 26.0401,
         "reps_ms": [
-          25.9393,
-          25.9406,
-          25.9352
+          26.0485,
+          26.0388,
+          26.0401
         ],
-        "tok_per_s": 1233.6496,
+        "tok_per_s": 1228.8738,
         "vram_peak_gib": 151.4441,
         "vram_delta_gib": 20.0256
       },
       "pytorch": {
-        "ms_per_step": 39.76426788140088,
+        "ms_per_step": 39.865762810222805,
         "reps_ms": [
-          39.76099418941885,
-          39.76426788140088,
-          39.76453980430961
+          39.865762810222805,
+          39.86983960494399,
+          39.86100759357214
         ],
         "vram_peak_gib": 151.57179403305054,
         "vram_delta_gib": 20.033448219299316,
-        "tok_per_s": 804.7425919029054,
+        "tok_per_s": 802.6937839452107,
         "layers": 80,
         "context_tokens": 2048
       },
-      "speedup_vs_pt": 1.5329738227863081
+      "speedup_vs_pt": 1.530937393106125
     },
     "llama3_70b_1gpu_bf16_prefill_s512": {
       "alien_ml": {
-        "ms_per_step": 49.1752,
+        "ms_per_step": 49.7566,
         "reps_ms": [
-          48.8318,
-          49.4027,
-          49.1752
+          49.4724,
+          50.0067,
+          49.7566
         ],
-        "tok_per_s": 10411.7572,
+        "tok_per_s": 10290.0857,
         "vram_peak_gib": 131.5516,
         "vram_delta_gib": 0.1332
       },
       "pytorch": {
-        "ms_per_step": 63.483228121185675,
+        "ms_per_step": 65.12676939019002,
         "reps_ms": [
-          63.483228121185675,
-          63.67454887367785,
-          63.42836387921125
+          65.01913710962981,
+          65.12676939019002,
+          65.69484673673287
         ],
         "vram_peak_gib": 131.79835987091064,
         "vram_delta_gib": 0.25207948684692383,
-        "tok_per_s": 8065.122318963092,
+        "tok_per_s": 7861.590629998638,
         "layers": 80,
         "compiled_region": "RoPE and causal GQA per layer, Inductor fullgraph"
       },
-      "speedup_vs_pt": 1.2909602425854023
+      "speedup_vs_pt": 1.3089071477992873
     },
     "llama3_70b_1gpu_nvfp4_decode_b1": {
       "alien_ml": {
-        "ms_per_step": 11.5533,
+        "ms_per_step": 11.6029,
         "reps_ms": [
-          11.5533,
-          11.5545,
-          11.5529
+          11.6022,
+          11.6034,
+          11.6029
         ],
-        "tok_per_s": 86.5557,
+        "tok_per_s": 86.1855,
         "vram_peak_gib": 40.4067,
         "vram_delta_gib": 0.6289
       },
       "pytorch": {
-        "ms_per_step": 19.81287393718958,
+        "ms_per_step": 19.540667068213224,
         "reps_ms": [
-          19.825981138274074,
-          19.81287393718958,
-          19.803777259464066
+          19.54002712542812,
+          19.540667068213224,
+          19.543583334113162
         ],
         "vram_peak_gib": 40.69239091873169,
         "vram_delta_gib": 0.764153003692627,
-        "tok_per_s": 50.47223351696388,
+        "tok_per_s": 51.175325617552666,
         "layers": 80,
         "context_tokens": 2048,
         "padded_m": 16,
         "activation_quantizer": "PyTorch activation NVFP4 quantization is the Inductor-compiled pack_nvfp4 reference, not a fused vendor kernel"
       },
-      "speedup_vs_pt": 1.7149103664917884
+      "speedup_vs_pt": 1.684119234692467
     },
     "llama3_70b_1gpu_nvfp4_prefill_s512": {
       "alien_ml": {
-        "ms_per_step": 19.9589,
+        "ms_per_step": 20.0615,
         "reps_ms": [
-          19.9508,
-          19.9589,
-          19.9589
+          20.0543,
+          20.0622,
+          20.0615
         ],
-        "tok_per_s": 25652.7298,
+        "tok_per_s": 25521.5426,
         "vram_peak_gib": 39.8936,
         "vram_delta_gib": 0.1157
       },
       "pytorch": {
-        "ms_per_step": 55.9233910869807,
+        "ms_per_step": 56.02110519539565,
         "reps_ms": [
-          55.91964388731867,
-          55.925803794525564,
-          55.9233910869807
+          56.017623585648835,
+          56.02497411891818,
+          56.02110519539565
         ],
         "vram_peak_gib": 40.190205574035645,
         "vram_delta_gib": 0.25305604934692383,
-        "tok_per_s": 9155.38185450268,
+        "tok_per_s": 9139.412694808474,
         "layers": 80,
         "compiled_region": "RoPE and causal GQA per layer, Inductor fullgraph",
         "activation_quantizer": "PyTorch activation NVFP4 quantization is the Inductor-compiled pack_nvfp4 reference, not a fused vendor kernel"
       },
-      "speedup_vs_pt": 2.801927515393168
+      "speedup_vs_pt": 2.7924684193801883
     },
     "llama3_405b_1gpu_nvfp4_decode_b1": {
       "alien_ml": {
-        "ms_per_step": 43.4037,
+        "ms_per_step": 43.4132,
         "reps_ms": [
-          43.4057,
-          43.4037,
-          43.4027
+          43.4132,
+          43.4149,
+          43.4108
         ],
-        "tok_per_s": 23.0395,
+        "tok_per_s": 23.0345,
         "vram_peak_gib": 219.2393,
         "vram_delta_gib": 0.9914
       },
       "pytorch": {
-        "ms_per_step": 55.461523588746786,
+        "ms_per_step": 55.24487609509379,
         "reps_ms": [
-          55.461523588746786,
-          55.46243868302554,
-          55.45033949892968
+          55.2429016912356,
+          55.24498810991645,
+          55.24487609509379
         ],
         "vram_peak_gib": 219.513756275177,
         "vram_delta_gib": 1.112236499786377,
-        "tok_per_s": 18.03051801128127,
+        "tok_per_s": 18.10122622555413,
         "layers": 126,
         "context_tokens": 2048,
         "padded_m": 16,
         "activation_quantizer": "PyTorch activation NVFP4 quantization is the Inductor-compiled pack_nvfp4 reference, not a fused vendor kernel"
       },
-      "speedup_vs_pt": 1.2778063526553447
+      "speedup_vs_pt": 1.2725363736166369
     },
     "llama3_405b_1gpu_nvfp4_decode_b8": {
       "alien_ml": {
-        "ms_per_step": 44.2561,
+        "ms_per_step": 44.277,
         "reps_ms": [
-          44.2598,
-          44.2561,
-          44.253
+          44.281,
+          44.277,
+          44.2653
         ],
-        "tok_per_s": 180.7662,
+        "tok_per_s": 180.6807,
         "vram_peak_gib": 226.1354,
         "vram_delta_gib": 7.8875
       },
       "pytorch": {
-        "ms_per_step": 59.561275877058506,
+        "ms_per_step": 59.467279381351545,
         "reps_ms": [
-          59.56276773940772,
-          59.554439736530185,
-          59.561275877058506
+          59.46113937534392,
+          59.468791383551434,
+          59.467279381351545
         ],
         "vram_peak_gib": 226.4318242073059,
         "vram_delta_gib": 8.021392822265625,
-        "tok_per_s": 134.31545718585585,
+        "tok_per_s": 134.52776187552874,
         "layers": 126,
         "context_tokens": 2048,
         "padded_m": 16,
         "activation_quantizer": "PyTorch activation NVFP4 quantization is the Inductor-compiled pack_nvfp4 reference, not a fused vendor kernel"
       },
-      "speedup_vs_pt": 1.3458320068207208
+      "speedup_vs_pt": 1.3430738166847696
     },
     "llama3_405b_1gpu_nvfp4_prefill_s512": {
       "alien_ml": {
-        "ms_per_step": 85.963,
+        "ms_per_step": 87.71,
         "reps_ms": [
-          85.7061,
-          85.963,
-          86.3148
+          87.6632,
+          87.7842,
+          87.71
         ],
-        "tok_per_s": 5956.0477,
+        "tok_per_s": 5837.4213,
         "vram_peak_gib": 218.4663,
         "vram_delta_gib": 0.2184
       },
       "pytorch": {
-        "ms_per_step": 185.83197833504528,
+        "ms_per_step": 186.33019516710192,
         "reps_ms": [
-          185.79823970018575,
-          185.83197833504528,
-          185.8591413280616
+          186.29923501672843,
+          186.33019516710192,
+          186.36230181436986
         ],
         "vram_peak_gib": 218.8833360671997,
         "vram_delta_gib": 0.46399354934692383,
-        "tok_per_s": 2755.1770399650536,
+        "tok_per_s": 2747.8101417799494,
         "layers": 126,
         "compiled_region": "RoPE and causal GQA per layer, Inductor fullgraph",
         "activation_quantizer": "PyTorch activation NVFP4 quantization is the Inductor-compiled pack_nvfp4 reference, not a fused vendor kernel"
       },
-      "speedup_vs_pt": 2.161767019939338
+      "speedup_vs_pt": 2.124389410182441
     },
     "nvlink5_ar_16k": {
       "alien_ml": {
-        "ms_per_step": 0.0149,
+        "ms_per_step": 0.0151,
         "reps_ms": [
-          0.0148,
-          0.0149,
-          0.0149
+          0.0151,
+          0.0151,
+          0.0151
         ],
-        "busbw_gb_per_s": 1.6544,
+        "busbw_gb_per_s": 1.6259,
         "vram_peak_gib": 0.0,
         "vram_delta_gib": 0.0
       },
       "pytorch": {
-        "ms_per_step": 0.021518010180443525,
+        "ms_per_step": 0.03517624922096729,
         "reps_ms": [
-          0.021518010180443525,
-          0.021375130163505673,
-          0.028152760351076722
+          0.03517624922096729,
+          0.03577481023967266,
+          0.034754484659060836
         ],
         "vram_peak_gib": 3.24249267578125e-05,
         "vram_delta_gib": 3.24249267578125e-05,
-        "busbw_gb_per_s": 1.1421130389805143,
+        "busbw_gb_per_s": 0.6986532260907207,
         "operation": "out-of-place"
       },
-      "speedup_vs_pt": 1.4441617570767467
+      "speedup_vs_pt": 2.3295529285408803
     },
     "nvlink5_ar_64k": {
       "alien_ml": {
         "ms_per_step": 0.016,
         "reps_ms": [
           0.016,
-          0.0153,
-          0.0169
+          0.0161,
+          0.0159
         ],
-        "busbw_gb_per_s": 6.1282,
+        "busbw_gb_per_s": 6.1493,
         "vram_peak_gib": 0.0001,
         "vram_delta_gib": 0.0001
       },
       "pytorch": {
-        "ms_per_step": 0.03203677595593035,
+        "ms_per_step": 0.035681528970599174,
         "reps_ms": [
-          0.03177837003022432,
-          0.03216653014533222,
-          0.03203677595593035
+          0.035531610483303666,
+          0.036714490270242095,
+          0.035681528970599174
         ],
         "vram_peak_gib": 0.0001239776611328125,
         "vram_delta_gib": 0.00010824203491210938,
-        "busbw_gb_per_s": 3.0684735609858667,
+        "busbw_gb_per_s": 2.7550388908782586,
         "operation": "out-of-place"
       },
-      "speedup_vs_pt": 2.002298497245647
+      "speedup_vs_pt": 2.2300955606624484
     },
     "nvlink5_ar_256k": {
       "alien_ml": {
-        "ms_per_step": 0.017,
+        "ms_per_step": 0.0174,
         "reps_ms": [
-          0.017,
-          0.0171,
-          0.017
+          0.0173,
+          0.0175,
+          0.0174
         ],
-        "busbw_gb_per_s": 23.0799,
+        "busbw_gb_per_s": 22.6231,
         "vram_peak_gib": 0.0005,
         "vram_delta_gib": 0.0005
       },
       "pytorch": {
-        "ms_per_step": 0.0331364618614316,
+        "ms_per_step": 0.03659529145807028,
         "reps_ms": [
-          0.03269932931289077,
-          0.03333484986796975,
-          0.0331364618614316
+          0.03659529145807028,
+          0.035426008980721235,
+          0.03763400949537754
         ],
         "vram_peak_gib": 0.0004901885986328125,
         "vram_delta_gib": 0.0004286766052246094,
-        "busbw_gb_per_s": 11.866565647362444,
+        "busbw_gb_per_s": 10.744988886084823,
         "operation": "out-of-place"
       },
-      "speedup_vs_pt": 1.949203638907741
+      "speedup_vs_pt": 2.103177670004039
     },
     "nvlink5_ar_512k": {
       "alien_ml": {
-        "ms_per_step": 0.019,
+        "ms_per_step": 0.0188,
         "reps_ms": [
-          0.019,
-          0.019,
-          0.019
+          0.0188,
+          0.0187,
+          0.0188
         ],
-        "busbw_gb_per_s": 41.4643,
+        "busbw_gb_per_s": 41.8863,
         "vram_peak_gib": 0.001,
         "vram_delta_gib": 0.001
       },
       "pytorch": {
-        "ms_per_step": 0.0328820594586432,
+        "ms_per_step": 0.035198170226067305,
         "reps_ms": [
-          0.03382893977686763,
-          0.03281292971223593,
-          0.0328820594586432
+          0.035198170226067305,
+          0.03589128842577338,
+          0.035173201467841864
         ],
         "vram_peak_gib": 0.0009784698486328125,
         "vram_delta_gib": 0.0007338523864746094,
-        "busbw_gb_per_s": 23.916750135103925,
+        "busbw_gb_per_s": 22.342979619366087,
         "operation": "out-of-place"
       },
-      "speedup_vs_pt": 1.730634708349642
+      "speedup_vs_pt": 1.8722430971312396
     },
     "llama3_70b_tp4_bf16_decode_b1": {
       "alien_ml": {
-        "ms_per_step": 9.2087,
+        "ms_per_step": 9.2191,
         "reps_ms": [
-          9.2048,
-          9.2096,
-          9.2087
+          9.2179,
+          9.2191,
+          9.2193
         ],
-        "tok_per_s": 108.5931,
+        "tok_per_s": 108.4699,
         "vram_peak_gib": 33.0144,
         "vram_delta_gib": 0.1565
       },
       "pytorch": {
-        "ms_per_step": 18.022391743337113,
+        "ms_per_step": 17.967952803398173,
         "reps_ms": [
-          18.022391743337113,
-          18.02061260677874,
-          18.028284128134448
+          17.968530921886366,
+          17.967952803398173,
+          17.966192805518705
         ],
         "vram_peak_gib": 33.03012180328369,
         "vram_delta_gib": 0.1702432632446289,
-        "tok_per_s": 55.48653110204979,
+        "tok_per_s": 55.65464307157329,
         "layers": 80,
         "context_tokens": 2048
       },
-      "speedup_vs_pt": 1.9571048837878433
+      "speedup_vs_pt": 1.9489920711781166
     },
     "llama3_70b_tp4_bf16_decode_b8": {
       "alien_ml": {
-        "ms_per_step": 9.8809,
+        "ms_per_step": 9.7909,
         "reps_ms": [
-          9.8813,
-          9.8809,
-          9.8752
+          9.7923,
+          9.7909,
+          9.7858
         ],
-        "tok_per_s": 809.6457,
+        "tok_per_s": 817.0889,
         "vram_peak_gib": 34.1098,
         "vram_delta_gib": 1.2519
       },
       "pytorch": {
-        "ms_per_step": 19.26268815683822,
+        "ms_per_step": 19.242687655302387,
         "reps_ms": [
-          19.26268815683822,
-          19.26641616349419,
-          19.262042847306777
+          19.240669013621908,
+          19.243658345658332,
+          19.242687655302387
         ],
         "vram_peak_gib": 34.12784194946289,
         "vram_delta_gib": 1.2600278854370117,
-        "tok_per_s": 415.31067392377497,
+        "tok_per_s": 415.7423403271618,
         "layers": 80,
         "context_tokens": 2048
       },
-      "speedup_vs_pt": 1.949487208335093
+      "speedup_vs_pt": 1.9653645380202418
     },
     "llama3_70b_tp4_bf16_decode_b32": {
       "alien_ml": {
-        "ms_per_step": 10.1205,
+        "ms_per_step": 10.1928,
         "reps_ms": [
-          10.1223,
-          10.1134,
-          10.1205
+          10.1997,
+          10.1928,
+          10.1869
         ],
-        "tok_per_s": 3161.8862,
+        "tok_per_s": 3139.4819,
         "vram_peak_gib": 37.8654,
         "vram_delta_gib": 5.0075
       },
       "pytorch": {
-        "ms_per_step": 20.56100082118064,
+        "ms_per_step": 20.530271716415882,
         "reps_ms": [
-          20.573647203855217,
-          20.56100082118064,
-          20.555717614479363
+          20.52979809232056,
+          20.5347963841632,
+          20.530271716415882
         ],
         "vram_peak_gib": 37.89116096496582,
         "vram_delta_gib": 5.015412330627441,
-        "tok_per_s": 1556.3444736131535,
+        "tok_per_s": 1558.6739640865537,
         "layers": 80,
         "context_tokens": 2048
       },
-      "speedup_vs_pt": 2.0316190722968868
+      "speedup_vs_pt": 2.0141935205650934
     },
     "llama3_70b_tp4_bf16_prefill_s512": {
       "alien_ml": {
-        "ms_per_step": 22.9724,
+        "ms_per_step": 23.0086,
         "reps_ms": [
-          23.0001,
-          22.9724,
-          22.9688
+          23.0499,
+          23.0086,
+          22.991
         ],
-        "tok_per_s": 22287.5997,
+        "tok_per_s": 22252.5094,
         "vram_peak_gib": 32.9088,
         "vram_delta_gib": 0.0509
       },
       "pytorch": {
-        "ms_per_step": 33.70493624242954,
+        "ms_per_step": 33.84297186858021,
         "reps_ms": [
-          33.704816130921245,
-          33.709372248267755,
-          33.70493624242954
+          33.835639886092395,
+          33.84297186858021,
+          33.861303876619786
         ],
         "vram_peak_gib": 33.032734394073486,
         "vram_delta_gib": 0.14905118942260742,
-        "tok_per_s": 15190.653271596093,
+        "tok_per_s": 15128.695020880848,
         "layers": 80,
         "compiled_region": "RoPE and causal GQA per layer, Inductor fullgraph"
       },
-      "speedup_vs_pt": 1.4671926417104673
+      "speedup_vs_pt": 1.4708835769486281
     },
     "llama3_405b_tp4_bf16_decode_b1": {
       "alien_ml": {
-        "ms_per_step": 37.9853,
+        "ms_per_step": 37.9716,
         "reps_ms": [
-          37.9851,
-          37.9853,
-          37.9927
+          37.9653,
+          37.9716,
+          37.9774
         ],
-        "tok_per_s": 26.326,
+        "tok_per_s": 26.3355,
         "vram_peak_gib": 189.2444,
         "vram_delta_gib": 0.2465
       },
       "pytorch": {
-        "ms_per_step": 52.22909729927778,
+        "ms_per_step": 52.181636495515704,
         "reps_ms": [
-          52.24533099681139,
-          52.22909729927778,
-          52.19473880715668
+          52.20207821112126,
+          52.181636495515704,
+          52.16484928969294
         ],
         "vram_peak_gib": 189.25625896453857,
         "vram_delta_gib": 0.2583036422729492,
-        "tok_per_s": 19.146415536724735,
+        "tok_per_s": 19.16382979069536,
         "layers": 126,
         "context_tokens": 2048
       },
-      "speedup_vs_pt": 1.3749818297940988
+      "speedup_vs_pt": 1.3742280150300672
     },
     "llama3_405b_tp4_bf16_decode_b8": {
       "alien_ml": {
-        "ms_per_step": 40.2499,
+        "ms_per_step": 40.2065,
         "reps_ms": [
-          40.2499,
-          40.2573,
-          40.2425
+          40.2065,
+          40.2047,
+          40.2136
         ],
-        "tok_per_s": 198.7585,
+        "tok_per_s": 198.973,
         "vram_peak_gib": 190.9697,
         "vram_delta_gib": 1.9717
       },
       "pytorch": {
-        "ms_per_step": 54.951452621025965,
+        "ms_per_step": 54.96790824690834,
         "reps_ms": [
-          54.9436726141721,
-          54.951452621025965,
-          54.95332460850477
+          54.96990424580872,
+          54.96705209952779,
+          54.96790824690834
         ],
         "vram_peak_gib": 190.9864625930786,
         "vram_delta_gib": 1.9805717468261719,
-        "tok_per_s": 145.5830486442678,
+        "tok_per_s": 145.5394657563663,
         "layers": 126,
         "context_tokens": 2048
       },
-      "speedup_vs_pt": 1.3652568732102681
+      "speedup_vs_pt": 1.3671398467140472
     },
     "llama3_8b_32l_dp4_bf16_train": {
       "alien_ml": {
-        "ms_per_step": 186.4685,
+        "ms_per_step": 149.899,
         "reps_ms": [
-          186.0203,
-          186.6741,
-          186.4685
+          149.899,
+          149.5972,
+          150.005
         ],
-        "tok_per_s": 43932.3523,
+        "tok_per_s": 54650.1357,
         "layers": 32,
         "seq_len": 2048,
         "cp": 1,
         "dp": 4,
-        "loss0": 11.1878,
-        "loss1": 11.184,
-        "grad_norm": 16.9436,
-        "vram_peak_gib": 110.9504,
-        "vram_delta_gib": 110.9504
+        "loss0": 11.1883,
+        "loss1": 11.182,
+        "grad_norm": 16.944,
+        "vram_peak_gib": 119.4509,
+        "vram_delta_gib": 119.4509
       },
       "pytorch": {
-        "ms_per_step": 275.7987,
+        "ms_per_step": 274.8756,
         "reps_ms": [
-          274.6356,
-          275.7987,
-          276.222
+          275.1867,
+          274.8418,
+          274.8756
         ],
-        "tok_per_s": 29702.8266,
+        "tok_per_s": 29802.5691,
         "layers": 32,
         "seq_len": 2048,
         "cp": 1,
         "dp": 4,
-        "loss0": 11.1875,
-        "loss1": 11.1775,
-        "grad_norm": 16.9263,
+        "loss0": 11.1874,
+        "loss1": 11.1842,
+        "grad_norm": 16.9231,
         "vram_peak_gib": 175.3719,
         "vram_delta_gib": 175.3719,
         "compile_mode": "regional_torch_compile_block_fullgraph",
@@ -1135,54 +1135,54 @@
         "timed_loop": "no per-step host sync, loss and grad norm read once per trial",
         "adamw_impl": "foreach",
         "adamw_impl_probe": {
-          "fused_ms_per_step": 11.7909,
-          "foreach_ms_per_step": 3.8601,
+          "fused_ms_per_step": 11.7868,
+          "foreach_ms_per_step": 3.8611,
           "params_b": 0.252
         },
         "phase_ms_probe": {
-          "forward": 31.7533,
-          "backward": 118.9494,
-          "grad_sync": 0.0022,
-          "clip": 19.3932,
-          "adamw": 109.6164
+          "forward": 32.7159,
+          "backward": 113.2252,
+          "grad_sync": 0.0027,
+          "clip": 19.4377,
+          "adamw": 109.6184
         }
       },
-      "speedup_vs_pt": 1.4790632197931552
+      "speedup_vs_pt": 1.8337387174030515
     },
     "llama3_8b_16l_cp4_s32k_bf16_train": {
       "alien_ml": {
-        "ms_per_step": 368.7869,
+        "ms_per_step": 290.2378,
         "reps_ms": [
-          368.7869,
-          368.7906,
-          368.3566
+          290.0222,
+          290.2378,
+          290.6248
         ],
-        "tok_per_s": 88853.4842,
+        "tok_per_s": 112900.5306,
         "layers": 16,
         "seq_len": 32768,
         "cp": 4,
         "dp": 1,
-        "loss0": 11.1905,
-        "loss1": 10.8858,
-        "grad_norm": 1.0935,
-        "vram_peak_gib": 62.9854,
-        "vram_delta_gib": 62.9854
+        "loss0": 11.1902,
+        "loss1": 10.8912,
+        "grad_norm": 1.1143,
+        "vram_peak_gib": 80.1084,
+        "vram_delta_gib": 80.1084
       },
       "pytorch": {
-        "ms_per_step": 368.6652,
+        "ms_per_step": 372.5725,
         "reps_ms": [
-          369.9778,
-          368.6652,
-          368.4306
+          373.3988,
+          372.5725,
+          372.2848
         ],
-        "tok_per_s": 88882.8122,
+        "tok_per_s": 87950.6706,
         "layers": 16,
         "seq_len": 32768,
         "cp": 4,
         "dp": 1,
-        "loss0": 11.1897,
-        "loss1": 10.8901,
-        "grad_norm": 1.1221,
+        "loss0": 11.1899,
+        "loss1": 10.8833,
+        "grad_norm": 1.0904,
         "vram_peak_gib": 69.9052,
         "vram_delta_gib": 69.8894,
         "compile_mode": "regional_torch_compile_subblock",
@@ -1191,54 +1191,54 @@
         "timed_loop": "no per-step host sync, loss and grad norm read once per trial",
         "adamw_impl": "foreach",
         "adamw_impl_probe": {
-          "fused_ms_per_step": 11.7909,
-          "foreach_ms_per_step": 3.8601,
+          "fused_ms_per_step": 11.7868,
+          "foreach_ms_per_step": 3.8611,
           "params_b": 0.252
         },
         "phase_ms_probe": {
-          "forward": 76.8294,
-          "backward": 188.0017,
-          "grad_sync": 34.5728,
-          "clip": 10.1033,
-          "adamw": 56.9524
+          "forward": 77.815,
+          "backward": 189.7605,
+          "grad_sync": 35.1631,
+          "clip": 10.1506,
+          "adamw": 56.9634
         }
       },
-      "speedup_vs_pt": 0.9996699991241556
+      "speedup_vs_pt": 1.2836801409051475
     },
     "llama3_8b_16l_cp4_s64k_bf16_train": {
       "alien_ml": {
-        "ms_per_step": 923.4673,
+        "ms_per_step": 710.097,
         "reps_ms": [
-          923.714,
-          923.4673,
-          923.1782
+          710.097,
+          710.1469,
+          707.6706
         ],
-        "tok_per_s": 70967.3208,
+        "tok_per_s": 92291.6218,
         "layers": 16,
         "seq_len": 65536,
         "cp": 4,
         "dp": 1,
-        "loss0": 11.1932,
-        "loss1": 10.8962,
-        "grad_norm": 1.0443,
-        "vram_peak_gib": 69.3823,
-        "vram_delta_gib": 69.3823
+        "loss0": 11.1933,
+        "loss1": 10.8924,
+        "grad_norm": 1.0239,
+        "vram_peak_gib": 103.5064,
+        "vram_delta_gib": 103.5064
       },
       "pytorch": {
-        "ms_per_step": 783.1979,
+        "ms_per_step": 791.4628,
         "reps_ms": [
-          783.1979,
-          783.5746,
-          781.193
+          791.4628,
+          791.6066,
+          788.6253
         ],
-        "tok_per_s": 83677.4513,
+        "tok_per_s": 82803.6383,
         "layers": 16,
         "seq_len": 65536,
         "cp": 4,
         "dp": 1,
-        "loss0": 11.1934,
-        "loss1": 10.8797,
-        "grad_norm": 0.9731,
+        "loss0": 11.1935,
+        "loss1": 10.8811,
+        "grad_norm": 0.9799,
         "vram_peak_gib": 88.8195,
         "vram_delta_gib": 88.8036,
         "compile_mode": "regional_torch_compile_subblock",
@@ -1247,54 +1247,54 @@
         "timed_loop": "no per-step host sync, loss and grad norm read once per trial",
         "adamw_impl": "foreach",
         "adamw_impl_probe": {
-          "fused_ms_per_step": 11.7909,
-          "foreach_ms_per_step": 3.8601,
+          "fused_ms_per_step": 11.7868,
+          "foreach_ms_per_step": 3.8611,
           "params_b": 0.252
         },
         "phase_ms_probe": {
-          "forward": 183.7448,
-          "backward": 489.2305,
-          "grad_sync": 35.1363,
-          "clip": 10.082,
-          "adamw": 56.9633
+          "forward": 187.3325,
+          "backward": 493.0632,
+          "grad_sync": 36.1708,
+          "clip": 10.1372,
+          "adamw": 56.99
         }
       },
-      "speedup_vs_pt": 0.8481057206898392
+      "speedup_vs_pt": 1.1145840638673308
     },
     "llama3_8b_8l_cp4_s128k_bf16_train": {
       "alien_ml": {
-        "ms_per_step": 1368.6171,
+        "ms_per_step": 1066.4206,
         "reps_ms": [
-          1374.6878,
-          1368.6171,
-          1355.922
+          1071.4393,
+          1066.4206,
+          1058.8644
         ],
-        "tok_per_s": 95769.6662,
+        "tok_per_s": 122908.3508,
         "layers": 8,
         "seq_len": 131072,
         "cp": 4,
         "dp": 1,
-        "loss0": 11.1947,
-        "loss1": 10.5567,
-        "grad_norm": 0.3118,
-        "vram_peak_gib": 50.1406,
-        "vram_delta_gib": 50.1406
+        "loss0": 11.1944,
+        "loss1": 10.557,
+        "grad_norm": 0.3121,
+        "vram_peak_gib": 84.2646,
+        "vram_delta_gib": 84.2646
       },
       "pytorch": {
-        "ms_per_step": 1073.4417,
+        "ms_per_step": 1090.2462,
         "reps_ms": [
-          1076.3493,
-          1073.4417,
-          1062.0083
+          1093.812,
+          1090.2462,
+          1079.6561
         ],
-        "tok_per_s": 122104.4479,
+        "tok_per_s": 120222.3888,
         "layers": 8,
         "seq_len": 131072,
         "cp": 4,
         "dp": 1,
         "loss0": 11.1945,
-        "loss1": 10.557,
-        "grad_norm": 0.3121,
+        "loss1": 10.5572,
+        "grad_norm": 0.3123,
         "vram_peak_gib": 66.5933,
         "vram_delta_gib": 66.5775,
         "compile_mode": "regional_torch_compile_subblock",
@@ -1303,25 +1303,25 @@
         "timed_loop": "no per-step host sync, loss and grad norm read once per trial",
         "adamw_impl": "foreach",
         "adamw_impl_probe": {
-          "fused_ms_per_step": 11.7909,
-          "foreach_ms_per_step": 3.8601,
+          "fused_ms_per_step": 11.7868,
+          "foreach_ms_per_step": 3.8611,
           "params_b": 0.252
         },
         "phase_ms_probe": {
-          "forward": 274.2885,
-          "backward": 728.1736,
-          "grad_sync": 19.4089,
-          "clip": 5.571,
-          "adamw": 30.4953
+          "forward": 281.1222,
+          "backward": 736.4803,
+          "grad_sync": 19.5276,
+          "clip": 5.4914,
+          "adamw": 30.4069
         }
       },
-      "speedup_vs_pt": 0.7843257986474085
+      "speedup_vs_pt": 1.0223416539402934
     }
   },
   "summary": {
     "cells_total": 39,
     "cells_scored": 38,
-    "alien_wins": 29,
-    "geomean_speedup": 1.2956028933882384
+    "alien_wins": 34,
+    "geomean_speedup": 1.3575908124062874
   }
 }

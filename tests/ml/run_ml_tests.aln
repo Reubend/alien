@@ -1849,6 +1849,9 @@
       (run-marker-check repo-dir "MSL-15 4x B300 Blackwell Ultra sm_103 + Grace aarch64 parity & schema gate (GPU / CPU-SKIP)"
         (list "build/alien-run" "--lib-dir" "lib" "tests/ml/m15_msl_4xgb300_blackwell_oss_parity_test.aln") nil
         "PASS m15_msl_4xgb300_blackwell_oss_parity_test")
+      (run-marker-check repo-dir "MSL-15 CP/Ring atomic LIFO rollback & 2-rank last-slot commit-vote regression (CPU mock-CUDA / GPU)"
+        (list "build/alien-run" "--lib-dir" "lib" "tests/ml/m15_cp_rollback_test.aln") nil
+        "PASS m15_cp_rollback_test")
       (run-marker-check repo-dir "m13_ffi_inproc_rt_test (runtime_ffi --link-exe drivers, C ABI self-tests)"
         (list "build/alien-run" "--lib-dir" "lib" "tests/ml/m13_ffi_inproc_rt_test.aln") nil
         "[PASS] m13_ffi_inproc_rt_test")

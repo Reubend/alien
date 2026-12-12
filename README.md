@@ -303,12 +303,20 @@ export function debitSafe(balance: bigint, spend: bigint): bigint {
     - **665 TFLOP/s** BF16 FlashAttention-3 (**1.06x-1.07x** PyTorch SDPA at `S=16384`; PyTorch leads `S=2048` at `0.96x-0.97x`)
     - **751 TFLOP/s** FP8 FlashAttention-3 (**1.19x-1.26x** PyTorch SDPA at `S=16384`)
   - **4xB300 Blackwell (`sm_103` + Grace, vs PyTorch `2.9` Inductor + cuDNN `9.12` · [results](bench/ml/results_msl_4xgb300_blackwell_oss.json)):**
-    - **1.95x-2.03x** faster TP4 70B `BF16` decode (**3,162 tok/s** `B=32`) and **1.37x-1.38x** faster TP4 405B `BF16` decode
-    - **1.71x-2.80x** faster 70B and **1.28x-2.16x** faster 405B single-GPU NVFP4 serving (**1.30x** geomean across 38 cells; up to **7,998 TFLOP/s** NVFP4 and **7,783 TFLOP/s** MXFP4 GEMM, **1.002x-1.04x** cuBLASLt)
-    - **1.28x-1.46x** faster NVLink-5 `16-512 KiB` `multimem` all-reduce (**14.9-19.0 us** vs `21.7-24.3 us` NCCL)
-    - **1.00x-1.03x** native 2-CTA `BF16` FlashAttention-4 vs cuDNN `9.12` at long context (**1,691 TFLOP/s** at `S=32768`, **1,549 TFLOP/s** at `S=8192`)
-    - **1.48x** faster 8B DP4 training (**186.5** vs `275.8 ms`, `111` vs `175 GiB` VRAM) and **1.00x** parity on 32K ring-CP4 training
-    - *Active WIP (optimization in progress):* `64K`/`128K` ring-CP4 training (`0.85x`/`0.78x`, using `16.4-19.4 GiB` less VRAM) trails PyTorch cuDNN `9.12` backward, alongside near-parity `0.988x` `BF16` `4096^3` and `0.993x` FA4 `S=2048` ([full scorecard](docs/benchmarks.md#55-multi-gpu-70b-live-serving-rl-speculative-decoding-sparse-moe-ep4ep8--multimodal-scorecards))
+    - **1.36x** raw geomean (`1.3576x`; **1.30x** / `1.2962x` vs fast `21.7-24.3 us` NCCL) over **38** scored cells (**34/38** median wins, **29/38** separated wins, **7/38** parity `0.994x-1.041x`, **2/38** separated PyTorch leads: `BF16` `4096^3` `0.991x` / `0.73 us`, `FP8` `4096^3` `0.967x` / `1.42 us`).
+    - **0** step-time/throughput Active WIP across all scored serving (`15/15`), collective (`4/4`), and default training (`4/4`) cells.
+    - Active WIP remains on microkernel tuning (`2` separated `4096^3` leads, `2` overlapping median deficits `0.994x-0.999x`, unscored FP8 attention, chunk-weighted CP4 FA4 bwd estimates) and default-retain CP4 VRAM (`+10.2/+14.7/+17.7 GiB` vs PyTorch).
+    - **1.95x-2.01x** faster TP4 70B `BF16` decode (**3,139 tok/s** `B=32`) and **1.37x** faster TP4 405B `BF16` decode.
+    - **1.87x-2.33x** faster NVLink-5 `16-512 KiB` `multimem` all-reduce (**15.1-18.8 us** vs `35.2-36.6 us` NCCL `2.27.7` in this snapshot; **1.29x-1.44x** vs fast `21.7-24.3 us` NCCL runs on the same stack, **4/4** separated wins).
+    - Overlapping parity for native 2-CTA `cta_group::2` `BF16` FlashAttention-4 across `S=2048/8192/32768` (`1,071` vs `1,073 TF` `0.999x`, **1,547** vs `1,520 TF` `1.017x`, **1,642** vs `1,619 TF` `1.014x`).
+    - **4/4** separated 8B training wins (zero-stall SS-dK FA4 bwd + post-alloc retention w/ cross-rank consensus + overlapped async AR; CP4 SVG `±3%` tie band shows `2W / 1T / 0L` while 3-trial intervals separate `4/4`):
+      - **1.83x** DP4 (**149.9** vs `274.9 ms`, **54,650 tok/s**, `119.5` vs `175.4 GiB`, `-55.9 GiB` VRAM).
+      - **1.28x** `32K` ring-CP4 (**290.2** vs `372.6 ms`, **112,901 tok/s**, `80.1` vs `69.9 GiB`).
+      - **1.11x** `64K` ring-CP4 (**710.1** vs `791.5 ms`, **92,292 tok/s**, `103.5` vs `88.8 GiB`).
+      - **1.022x** `128K` ring-CP4 (**1,066.4** vs `1,090.2 ms`, **122,908 tok/s**, `84.3` vs `66.6 GiB`).
+      - Explicit `ALIEN_ML_CP_AC=1` selective checkpointing (single-trial verification vs 3-trial PyTorch median) cuts VRAM below PyTorch (`111.0/63.0/69.4/50.1 GiB`) at `1.65x` DP4, `1.16x` `32K`, `1.03x` `64K`, and `0.967x` `128K`.
+    - **1.68x-2.79x** faster 70B and **1.27x-2.12x** faster 405B single-GPU NVFP4 serving (`405B` resident on one GPU).
+    - **6/6** separated NVFP4/MXFP4 GEMM & GEMV wins up to **7,835 TFLOP/s** NVFP4 and **7,573 TFLOP/s** MXFP4 ([full scorecard](docs/benchmarks.md#55-multi-gpu-70b-live-serving-rl-speculative-decoding-sparse-moe-ep4ep8--multimodal-scorecards)).
   - **4xA100 live HTTP/SSE serving vs vLLM & SGLang ([70B AWQ](bench/ml/results_msl_4gpu_live_serving_oss.json) · [235B MoE](bench/ml/results_msl_4gpu_235b_live_serving_oss.json)):**
     - **4.52x-6.03x** faster 70B cold start (**20.6 s**, `49.3 GiB/GPU` vs `70.3-71.4 GiB`)
     - **3.95x-4.62x** faster 235B MoE cold start (**41.2 s**, `38.1 GiB/GPU` vs `71.0-71.3 GiB`)
