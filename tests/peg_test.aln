@@ -92,19 +92,32 @@
     acc
     (parse-dec s (fx+ i 1) n (fx+ (fx* acc 10) (fx- (byte s i) 48)))))
 
+;; Iterative O(1)-stack arithmetic AST evaluator (safe on Wasm32 --wasm-compact for deep left-associative chains).
+(def- eval-arith-wl ((stk (list (pair i64 peg/PegNode))) (vs (list i64))) -> i64
+  (if (null stk)
+    (if (pairp vs) (car vs) -999999)
+    (let* ((it (car stk)) (tag (car it)) (nd (cdr it)) (rest (cdr stk)))
+      (cond
+        ((fx= tag 0)
+         (let ((r (peg/pegnode-rule nd)) (ch (peg/pegnode-children nd)))
+           (cond
+             ((equal r "Expr") (eval-arith-wl (cons (cons 0 (vec-ref ch 0)) rest) vs))
+             ((equal r "num") (eval-arith-wl rest (cons (parse-dec (peg/pegnode-text nd) 0 (len (peg/pegnode-text nd)) 0) vs)))
+             ((equal r "neg") (eval-arith-wl (cons (cons 0 (vec-ref ch 0)) (cons (cons 1 nd) rest)) vs))
+             ((equal r "add") (eval-arith-wl (cons (cons 0 (vec-ref ch 0)) (cons (cons 0 (vec-ref ch 1)) (cons (cons 2 nd) rest))) vs))
+             ((equal r "sub") (eval-arith-wl (cons (cons 0 (vec-ref ch 0)) (cons (cons 0 (vec-ref ch 1)) (cons (cons 3 nd) rest))) vs))
+             ((equal r "mul") (eval-arith-wl (cons (cons 0 (vec-ref ch 0)) (cons (cons 0 (vec-ref ch 1)) (cons (cons 4 nd) rest))) vs))
+             ((equal r "div") (eval-arith-wl (cons (cons 0 (vec-ref ch 0)) (cons (cons 0 (vec-ref ch 1)) (cons (cons 5 nd) rest))) vs))
+             (t -999999))))
+        ((fx= tag 1) (eval-arith-wl rest (cons (fx- 0 (car vs)) (cdr vs))))
+        (t
+         (let* ((b (car vs)) (a (cadr vs)) (vr (cddr vs))
+                (res (case tag (2 (fx+ a b)) (3 (fx- a b)) (4 (fx* a b)) (else (fx/ a b)))))
+           (eval-arith-wl rest (cons res vr))))))))
+
 ;; Evaluates an arithmetic AST produced by peg-compile-arith (proving left-associativity and precedence).
 (def- eval-arith ((nd peg/PegNode)) -> i64
-  (let ((r (peg/pegnode-rule nd))
-        (ch (peg/pegnode-children nd)))
-    (cond
-      ((equal r "Expr") (eval-arith (vec-ref ch 0)))
-      ((equal r "num") (parse-dec (peg/pegnode-text nd) 0 (len (peg/pegnode-text nd)) 0))
-      ((equal r "neg") (fx- 0 (eval-arith (vec-ref ch 0))))
-      ((equal r "add") (fx+ (eval-arith (vec-ref ch 0)) (eval-arith (vec-ref ch 1))))
-      ((equal r "sub") (fx- (eval-arith (vec-ref ch 0)) (eval-arith (vec-ref ch 1))))
-      ((equal r "mul") (fx* (eval-arith (vec-ref ch 0)) (eval-arith (vec-ref ch 1))))
-      ((equal r "div") (fx/ (eval-arith (vec-ref ch 0)) (eval-arith (vec-ref ch 1))))
-      (t -999999))))
+  (eval-arith-wl (list (cons 0 nd)) nil))
 
 ;; Checks that parsing expr with arith-g produces exact integer value want.
 (def- arith-eq? ((g peg/PegGrammar) (expr str) (want i64)) -> bool
@@ -885,10 +898,27 @@
          (_ nil))))
     (_ nil)))
 
-;; Review regressions: a last-arm cut must not hide a re-invoking loop from memo-elision, long shared prefixes
-;; left-factor in linear time, and a memoized multi-use scanning rule is never duplicated into many arms.
+;; Builds an n-rule capture chain "R0 <- R1 'a' ... Rn <- <z: 'z'>" for bounded codegen-inlining regression.
+(def- build-cap-chain ((i i64) (n i64) (sb !strbuf)) -> str
+  (if (fx>= i n)
+    (strbuf-to-str (strbuf-push-str! sb (cat "R" (str n) " <- <z: 'z'>\n")))
+    (build-cap-chain (fx+ i 1) n (strbuf-push-str! sb (cat "R" (str i) " <- R" (str (fx+ i 1)) " 'a'\n")))))
+
+;; Wraps e in k programmatic p-opt layers for O(1)-stack FastPlan fallback regression.
+(def- nest-opt-expr ((e peg/PegExpr) (k i64)) -> peg/PegExpr
+  (if (fx<= k 0) e (nest-opt-expr (peg/p-opt e) (fx- k 1))))
+
+;; Wraps e in k programmatic p-cap layers for O(1)-stack FastPlan fallback and peg_syntax regression.
+(def- nest-cap-expr ((e peg/PegExpr) (k i64)) -> peg/PegExpr
+  (if (fx<= k 0) e (nest-cap-expr (peg/p-cap "c" e) (fx- k 1))))
+
+;; Review regressions: a last-arm cut must not hide a re-invoking loop from memo-elision, switch remainder cuts stay
+;; scoped to their inner choice, long shared prefixes left-factor in linear time, multi-use scanning rules are not
+;; duplicated, and deep rule chains & ASTs compile safely in bounded stack on Wasm32 --wasm-compact.
 (def- test-fastplan-review-regressions () -> bool
-  (let* ((nest (cat (rep-str "a(" 24) "q()" (rep-str ")" 24)))
+  (let* ((co (peg/default-compile-opts))
+         (po (peg/default-parse-opts))
+         (nest (cat (rep-str "a(" 24) "q()" (rep-str ")" 24)))
          (ok-star (ok-under-steps? "S <- ('q' / 'a' ^ ('(' S ')' ',')*) '(' S? ')'\n" nest 20000))
          (ok-opt (ok-under-steps? "S <- ('q' / 'a' ^ ('(' S ')' ',')?) '(' S? ')'\n" nest 20000))
          (ok-deep (ok-under-steps? "S <- ('q' / 'a' ^ 'b' ('(' S ')' ',')*) '(' S? ')'\n"
@@ -900,8 +930,29 @@
                    (_ nil)))
          (kv (cat "L <- K '=' V / K ':' V / K '[' V ']' / K '(' V ')' / K '{' V '}' / K '<' V '>' / K '~' V / K '!' V\n"
                   "K <- <key: [A-Za-z0-9_]+>\nV <- <val: [^\\n]*>\n"))
-         (ok-scan (ok-under-steps? kv (cat (rep-str "K" 200000) "!v") 1000000)))
-    (and ok-star ok-opt ok-deep ok-fac ok-scan)))
+         (ok-scan (ok-under-steps? kv (cat (rep-str "K" 200000) "!v") 1000000))
+         (sw-cut1 "S <- ('a' / 'b' / 'c' / 'd' ^ 'e') / 'd' 'f'\n")
+         (sw-cut2 "S <- ('a' / 'b' / 'c' / ('d' ^ 'e')) / 'd' 'f'\n")
+         (sw-cut3 "S <- ('a' / 'b' / 'c' / 'd' ^ 'e') 'x' / 'd' 'f'\n")
+         (ok-sw-cut (and (diff-opt-pair? sw-cut1 "df" co po)
+                         (diff-opt-pair? sw-cut1 "de" co po)
+                         (diff-opt-pair? sw-cut1 "dg" co po)
+                         (diff-opt-pair? sw-cut2 "df" co po)
+                         (diff-opt-pair? sw-cut3 "df" co po)
+                         (match (peg/peg-compile sw-cut1) ((r/Ok g) (peg/peg-match? g "df")) (_ nil))))
+         (ok-chain (let ((src (build-cap-chain 0 600 (strbuf-new 12288)))
+                         (inp (cat "z" (rep-str "a" 600))))
+                     (and (diff-opt-pair? src inp co po)
+                          (match (peg/peg-compile src) ((r/Ok g) (peg/peg-match? g inp)) (_ nil)))))
+         (ok-deep-ast
+           (and (diff-opt-pair? (cat "S <- 'a'" (rep-str "?" 120) "\n") "a" co po)
+                (match (peg/peg-compile-rules (list (peg/p-rule "S" (nest-opt-expr (peg/p-lit "a") 250))) co)
+                  ((r/Ok g) (and (peg/peg-match? g "a") (peg/peg-match? g "")))
+                  (_ nil))
+                (match (peg/peg-compile-rules (list (peg/p-rule "S" (nest-cap-expr (peg/p-lit "a") 250))) co)
+                  ((r/Ok g) (peg/peg-match? g "a"))
+                  (_ nil)))))
+    (and ok-star ok-opt ok-deep ok-fac ok-scan ok-sw-cut ok-chain ok-deep-ast)))
 
 ;; Main entrypoint verifying every suite and pinning a deterministic golden digest across all modes & targets.
 (def main () -> str
