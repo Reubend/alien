@@ -1431,7 +1431,7 @@ xac_expand_macros_conflict_err(Opts) ->
         false -> ("--expand-macros cannot be combined with " ++ xac_flag_for_key(Opts, Badk))
     end.
 
-%% Guard --out for --expand-macros/--emit-air against control chars, symlinks, input aliasing, and directories.
+%% Guard --out for --expand-macros/--emit-air against control chars, symlinks, input aliasing, directories, and FIFOs/sockets.
 % !caps: (!fs-ro !exec !try)
 % -spec xac_validate_expand_out(xac_opts(), any(), string()) -> any().
 xac_validate_expand_out(Opts, OutP, Compiler) ->
@@ -1449,7 +1449,14 @@ xac_validate_expand_out(Opts, OutP, Compiler) ->
                         case al_truthy(St) of true -> al_nth(3, St); false -> nil end
                     end) of
                         true -> ("--out path is a directory: " ++ OutP);
-                        false -> nil
+                        false -> case ((not (OutP =:= "/dev/null")) andalso
+                            al_truthy(begin
+                                Lst = xac_try_lstat(OutP),
+                                case al_truthy(Lst) of true -> (not ((al_nth(2, Lst) band 61440) =:= 32768)); false -> nil end
+                            end)) of
+                            true -> ("Security error: refusing non-regular --out path: " ++ OutP);
+                            false -> nil
+                        end
                     end
                 end
             end
@@ -3235,7 +3242,15 @@ xac_resolve_entry_deps_info_mc(Opts, EntryPath, LibOk, PreMc) ->
                                                         begin
                                                             Pairs = xac_dep_source_pairs(mods, nil),
                                                             case (al_truthy(xac_module_output_alias_p(maps:get("bin", Opts, nil), Pairs)) orelse
-                                                                (al_truthy(maps:get("expand-macros", Opts, nil)) andalso
+                                                                al_truthy(xac_module_output_alias_p(maps:get("out-obj", Opts, nil), Pairs)) orelse
+                                                                al_truthy(xac_module_output_alias_p(maps:get("link-exe", Opts, nil), Pairs)) orelse
+                                                                al_truthy(xac_module_output_alias_p(maps:get("link-shared", Opts, nil), Pairs)) orelse
+                                                                al_truthy(xac_module_output_alias_p(maps:get("link-staticlib", Opts, nil), Pairs)) orelse
+                                                                al_truthy(xac_module_output_alias_p(maps:get("emit-header", Opts, nil), Pairs)) orelse
+                                                                al_truthy(xac_module_output_alias_p(maps:get("emit-modulemap", Opts, nil), Pairs)) orelse
+                                                                ((al_truthy(maps:get("expand-macros", Opts, nil)) orelse
+                                                                        al_truthy(maps:get("emit-air", Opts, nil)) orelse
+                                                                        al_truthy(maps:get("emit-air-l", Opts, nil))) andalso
                                                                     al_truthy(xac_module_output_alias_p(maps:get("lean-out", Opts, nil), Pairs)))) of
                                                                 true -> al_cons(err, "output aliases an imported source");
                                                                 false -> al_cons(mods, (mods ++ [al_vec([al_cons(EntryPath, src), nil, nil, nil, al_vec_get_or(info, 3, nil)])]))

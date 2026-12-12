@@ -1111,6 +1111,11 @@ pub fn xa_macho_build_strtab(syms: Val, cur_off: Val, str_acc: Val, nlist_acc: V
     } else {
         let s = head(syms);
         let nm = nth(0, s);
+        let _nchk = if al_truthy(&(xa_obj_sym_name_valid_p(nm))) {
+            true
+        } else {
+            panic!("{}", "xa-obj-macho-emit: symbol name must be non-empty and contain no NUL bytes")
+        };
         let nty = nth(1, s);
         let nsec = nth(2, s);
         let ndesc = nth(3, s);
@@ -1261,14 +1266,17 @@ pub fn xa_obj_macho_emit(bundle0: Val) -> Val {
     let data_str = xa_macho_bytes_str(xa_obj_b_data(bundle));
     let text_sz = text_str.len();
     let data_sz = data_str.len();
-    let bss_sz = {
-        let b = xa_obj_b_bss(bundle);
-        if (numberp(b) && (b > 0)) {
-            b
-        } else {
-            0
-        }
+    let bss_raw = xa_obj_b_bss(bundle);
+    let _schk = if ((!numberp(bss_raw)) ||
+            (bss_raw < 0) ||
+            (text_sz > 2147483647) ||
+            (data_sz > 2147483647) ||
+            (bss_raw > 2147483647)) {
+        panic!("{}", "xa-obj-macho-emit: section size out of 32-bit Mach-O range")
+    } else {
+        true
     };
+    let bss_sz = bss_raw;
     let fileoff = 480;
     let data_addr = xa_macho_align_up(text_sz, 16);
     let text_pad = al_wrap((data_addr - text_sz));
@@ -1329,6 +1337,14 @@ pub fn xa_obj_macho_emit(bundle0: Val) -> Val {
     let str_off = al_wrap((sym_off + al_wrap((nsyms * 16))));
     let st_res = xa_macho_build_strtab(all_syms, 1, vec![bytes_byte(0)], None);
     let str_sz = nth(0, st_res);
+    let _ochk = if ((nsyms > 16777215) ||
+            (sym_off > 4294967295) ||
+            (str_off > 4294967295) ||
+            (str_sz > 4294967295)) {
+        panic!("{}", "xa-obj-macho-emit: Mach-O symbol/string table exceeds 24/32-bit limits")
+    } else {
+        true
+    };
     let str_bytes = nth(1, st_res);
     let nlists = nth(2, st_res);
     let hdr_str = xa_macho_build_header(plat, minos, sdk, text_sz, data_addr, data_sz, data_off, bss_addr, bss_sz, vmsize, filesize, trel_off, n_trel, drel_off, n_drel, sym_off, nsyms, str_off, str_sz, n_loc, n_extdef, after_glob, n_undef);

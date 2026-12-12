@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 171 fns, 0 structs | 19 effectful]
+// [Alien pure view (go) | 173 fns, 0 structs | 19 effectful]
 // effects: sys-exec=1
 package alien
 
@@ -3538,6 +3538,40 @@ func xaModcacheWrite(mcDir any, path any, key any, payload any) any {
 	}
 }
 
+// Scan a vector's elements onto the explicit non-finite `f64` check worklist.
+// local
+func xaMcPushVec(v any, i any, n any, stk any) any {
+	if (i >= n) {
+		return stk
+	} else {
+		return xaMcPushVec(v, alWrap((i + 1)), n, alCons(alVecRef(v, i), stk))
+	}
+}
+
+// Return true if `stk` contains any non-finite `f64` (`+Inf`, `-Inf`, `NaN`) that `xa-std-format-sexp` cannot round-trip.
+// local
+func xaMcNonfiniteF64P(stk any) any {
+	if (stk == nil) {
+		return nil
+	} else {
+		x := alHead(stk)
+		rem := alTail(stk)
+		if f64p(x) {
+			if ((x - x) == f64_2(0)) {
+				return xaMcNonfiniteF64P(rem)
+			} else {
+				return true
+			}
+		} else if pairp(x) {
+			return xaMcNonfiniteF64P(alCons(alHead(x), alCons(alTail(x), rem)))
+		} else if vecp(x) {
+			return xaMcNonfiniteF64P(xaMcPushVec(x, 0, alLen(x), rem))
+		} else {
+			return xaMcNonfiniteF64P(rem)
+		}
+	}
+}
+
 // Read parsed forms for one file `fpath`, using the SHA-256 content-addressed cache under `mc-dir`.
 // !caps: (!fs !exec !try)
 func xaModcacheReadFormsFile(mcDir any, compFp any, fpath any) any {
@@ -3550,7 +3584,9 @@ func xaModcacheReadFormsFile(mcDir any, compFp any, fpath any) any {
 		return alTail(hit)
 	} else {
 		forms := xaStdParseLisp(raw)
-		xaModcacheWrite(mcDir, cpath, key, xaStdFormatSexp(forms))
+		if (xaMcNonfiniteF64P([]any{forms}) == nil) {
+			xaModcacheWrite(mcDir, cpath, key, xaStdFormatSexp(forms))
+		}
 		return forms
 	}
 }

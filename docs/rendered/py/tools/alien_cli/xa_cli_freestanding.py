@@ -412,6 +412,11 @@ def xac_fs_check_out_paths(specs: list[list[Any]]) -> Any:
                 return ("Security error: refusing symlinked " + flag + " path: " + shit)
             elif al_truthy((lambda st: (nth(3, st) if al_truthy(st) else None))(xac_try_stat(out_p))):
                 return (flag + " path is a directory: " + out_p)
+            elif al_truthy((
+                lambda lst:
+                    (al_bool((not al_num_eq((nth(2, lst) & 61440), 32768))) if al_truthy(lst) else None)
+            )(xac_try_lstat(out_p))):
+                return ("Security error: refusing non-regular " + flag + " path: " + out_p)
             else:
                 return xac_fs_check_out_paths(tail(specs))
 

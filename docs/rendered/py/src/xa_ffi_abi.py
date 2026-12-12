@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 208 fns, 0 structs | 1 effectful]
+# [Alien pure view (python) | 210 fns, 0 structs | 1 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -1946,6 +1946,8 @@ def xa_ffi_c_keyword_p(s):
         "wchar_t",
         "xor",
         "xor_eq",
+        "typeof",
+        "typeof_unqual",
         "NULL",
         "offsetof",
         "max_align_t",
@@ -1968,40 +1970,46 @@ def xa_ffi_c_stdint_name_p(s):
         else None
     )
 
-# Reject implementation-reserved names and standard header macros that could change a declaration.
+# Reject implementation-reserved names, header typedefs/macros (`ExtBytesRegistry`, `EXT_BYTES_*`), and standard macros.
 def xa_ffi_c_header_reserved_p(s):
     return (
         True
         if al_num_eq(al_at(s, 0), 95)
-        else al_or(
-            xa_ffi_c_keyword_p(s),
-            lambda: al_or(
-                xa_ffi_c_stdint_name_p(s),
-                lambda: xa_ffi_internal_sym_prefix(s, [
-                    "ALIEN_FFI_",
-                    "INT8_",
-                    "INT16_",
-                    "INT32_",
-                    "INT64_",
-                    "UINT8_",
-                    "UINT16_",
-                    "UINT32_",
-                    "UINT64_",
-                    "INT_LEAST",
-                    "UINT_LEAST",
-                    "INT_FAST",
-                    "UINT_FAST",
-                    "INTPTR_",
-                    "UINTPTR_",
-                    "INTMAX_",
-                    "UINTMAX_",
-                    "PTRDIFF_",
-                    "SIG_ATOMIC_",
-                    "SIZE_",
-                    "RSIZE_",
-                    "WCHAR_",
-                    "WINT_"
-                ])
+        else (
+            True
+            if al_equal(s, "ExtBytesRegistry")
+            else al_or(
+                xa_ffi_c_keyword_p(s),
+                lambda: al_or(
+                    xa_ffi_c_stdint_name_p(s),
+                    lambda: xa_ffi_internal_sym_prefix(s, [
+                        "ALIEN_FFI_",
+                        "ALIEN_EXT_BYTES_",
+                        "EXT_BYTES_",
+                        "INT8_",
+                        "INT16_",
+                        "INT32_",
+                        "INT64_",
+                        "UINT8_",
+                        "UINT16_",
+                        "UINT32_",
+                        "UINT64_",
+                        "INT_LEAST",
+                        "UINT_LEAST",
+                        "INT_FAST",
+                        "UINT_FAST",
+                        "INTPTR_",
+                        "UINTPTR_",
+                        "INTMAX_",
+                        "UINTMAX_",
+                        "PTRDIFF_",
+                        "SIG_ATOMIC_",
+                        "SIZE_",
+                        "RSIZE_",
+                        "WCHAR_",
+                        "WINT_"
+                    ])
+                )
             )
         )
     )
@@ -2066,6 +2074,22 @@ def xa_ffi_type_to_c99_with_cb(ty, cb_map):
     else:
         return xa_ffi_type_to_c99(ty)
 
+# Collect all callback typedef names recorded in `cb-map` into a set so parameter names never shadow typedefs.
+# local
+def xa_ffi_cb_typedef_set_loop(ks, cb_map, acc):
+    if (ks is None):
+        return acc
+    else:
+        return xa_ffi_cb_typedef_set_loop(tail(ks), cb_map, map_put(acc, cb_map.get(head(ks)), True))
+
+# Build a lookup set of emitted callback typedef names from `cb-map` (empty map when `cb-map` is nil).
+# local
+def xa_ffi_cb_typedef_set(cb_map):
+    if (cb_map is None):
+        return {}
+    else:
+        return xa_ffi_cb_typedef_set_loop(map_keys(cb_map), cb_map, {})
+
 # Format a typed FFI parameter list into a C99 parameter list string (emitting `"void"` when empty), resolving `c-fn` via `cb-map`.
 def xa_ffi_c99_params_loop_cb(ps, idx, seen, cb_map, acc):
     if (ps is None):
@@ -2075,11 +2099,18 @@ def xa_ffi_c99_params_loop_cb(ps, idx, seen, cb_map, acc):
             return acc
     else:
         p = head(ps)
-        pnm0 = xa_ffi_c_param_name(head(p), idx)
+        cb_set = xa_ffi_cb_typedef_set(cb_map)
+        pnm_raw = xa_ffi_c_param_name(head(p), idx)
+        pnm0 = (("p_" + pnm_raw) if (pnm_raw in cb_set) else pnm_raw)
         pnm = xa_ffi_c99_dedup_param(pnm0, idx, seen)
         nseen0 = map_put(seen, pnm, True)
         is_cb = al_equal(tail(p), "c-bytes")
-        lnm = (xa_ffi_c99_dedup_param((pnm + "_len"), idx, nseen0) if al_truthy(is_cb) else "")
+        lnm0 = ((pnm + "_len") if al_truthy(is_cb) else "")
+        lnm = (
+            xa_ffi_c99_dedup_param((("p_" + lnm0) if (lnm0 in cb_set) else lnm0), idx, nseen0)
+            if al_truthy(is_cb)
+            else ""
+        )
         nseen = (map_put(nseen0, lnm, True) if al_truthy(is_cb) else nseen0)
         cty = xa_ffi_type_to_c99_with_cb(tail(p), cb_map)
         decl = (
@@ -2117,15 +2148,16 @@ def xa_ffi_collect_cb_typedefs_params(ps, pfx, cb_map, idx, lines_rev, exports):
             else:
                 td = xa_ffi_next_cb_typedef(pfx, idx, exports)
                 td_name = head(td)
+                cb_map1 = map_put(cb_map, key, td_name)
                 ret_c = xa_ffi_type_to_c99(crty)
-                ps_c = xa_ffi_c99_params_loop(cps, 0, {}, "")
+                ps_c = xa_ffi_c99_params_loop_cb(cps, 0, {}, cb_map1, "")
                 sep = (
                     ""
                     if ((al_len(ret_c) > 0) and al_num_eq(al_at(ret_c, al_wrap((al_len(ret_c) - 1))), 42))
                     else " "
                 )
                 line = ("typedef " + (ret_c + (sep + ("(*" + (td_name + (")(" + (ps_c + ");\n")))))))
-                return xa_ffi_collect_cb_typedefs_params(tail(ps), pfx, map_put(cb_map, key, td_name), tail(td), cons(line, lines_rev), exports)
+                return xa_ffi_collect_cb_typedefs_params(tail(ps), pfx, cb_map1, tail(td), cons(line, lines_rev), exports)
         else:
             return xa_ffi_collect_cb_typedefs_params(tail(ps), pfx, cb_map, idx, lines_rev, exports)
 

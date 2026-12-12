@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 171 fns, 0 structs | 19 effectful]
+// [Alien pure view (rust) | 173 fns, 0 structs | 19 effectful]
 // effects: sys-exec=1
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
@@ -3137,6 +3137,40 @@ pub fn xa_modcache_write(mc_dir: Val, path: Val, key: Val, payload: Val) -> Val 
     }
 }
 
+/// Scan a vector's elements onto the explicit non-finite `f64` check worklist.
+// local
+fn xa_mc_push_vec(v: Val, i: Val, n: Val, stk: Val) -> Val {
+    if (i >= n) {
+        stk
+    } else {
+        xa_mc_push_vec(v, al_wrap((i + 1)), n, cons(al_vec_ref(v, i), stk))
+    }
+}
+
+/// Return true if `stk` contains any non-finite `f64` (`+Inf`, `-Inf`, `NaN`) that `xa-std-format-sexp` cannot round-trip.
+// local
+fn xa_mc_nonfinite_f64_p(stk: Val) -> Val {
+    if stk.is_none() {
+        None
+    } else {
+        let x = head(stk);
+        let rem = tail(stk);
+        if f64p(x) {
+            if ((x - x) == f64(0)) {
+                xa_mc_nonfinite_f64_p(rem)
+            } else {
+                true
+            }
+        } else if pairp(x) {
+            xa_mc_nonfinite_f64_p(cons(head(x), cons(tail(x), rem)))
+        } else if vecp(x) {
+            xa_mc_nonfinite_f64_p(xa_mc_push_vec(x, 0, x.len(), rem))
+        } else {
+            xa_mc_nonfinite_f64_p(rem)
+        }
+    }
+}
+
 /// Read parsed forms for one file `fpath`, using the SHA-256 content-addressed cache under `mc-dir`.
 // !caps: (!fs !exec !try)
 pub fn xa_modcache_read_forms_file(mc_dir: Val, comp_fp: Val, fpath: Val) -> Val {
@@ -3149,7 +3183,9 @@ pub fn xa_modcache_read_forms_file(mc_dir: Val, comp_fp: Val, fpath: Val) -> Val
         tail(hit)
     } else {
         let forms = xa_std_parse_lisp(raw);
-        xa_modcache_write(mc_dir, cpath, key, xa_std_format_sexp(forms));
+        if xa_mc_nonfinite_f64_p(vec![forms]).is_none() {
+            xa_modcache_write(mc_dir, cpath, key, xa_std_format_sexp(forms));
+        }
         forms
     }
 }

@@ -401,7 +401,13 @@ xac_fs_check_out_paths(Specs) ->
                                 case al_truthy(St) of true -> al_nth(3, St); false -> nil end
                             end) of
                                 true -> (Flag ++ " path is a directory: " ++ OutP);
-                                false -> xac_fs_check_out_paths(al_cdr(Specs))
+                                false -> case al_truthy(begin
+                                    Lst = xac_try_lstat(OutP),
+                                    case al_truthy(Lst) of true -> (not ((al_nth(2, Lst) band 61440) =:= 32768)); false -> nil end
+                                end) of
+                                    true -> ("Security error: refusing non-regular " ++ Flag ++ " path: " ++ OutP);
+                                    false -> xac_fs_check_out_paths(al_cdr(Specs))
+                                end
                             end
                         end
                     end

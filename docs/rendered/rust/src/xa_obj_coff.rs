@@ -98,6 +98,11 @@ pub fn xa_obj_coff_intern_str(name: Val, str_rev: Val, str_off: Val) -> Val {
 
 /// Push one 18-byte COFF symbol table entry onto reversed byte accumulator.
 pub fn xa_obj_coff_push_sym(name: Val, val: Val, sec_num: Val, sym_type: Val, sclass: Val, naux: Val, str_rev: Val, str_off: Val, acc: Val) -> Val {
+    let _nchk = if al_truthy(&(xa_obj_sym_name_valid_p(name))) {
+        true
+    } else {
+        panic!("{}", "xa-obj-coff-emit: symbol name must be non-empty and contain no NUL bytes")
+    };
     let ir = xa_obj_coff_intern_str(name, str_rev, str_off);
     let inline_p = nth(0, ir);
     let soff = nth(1, ir);
@@ -582,6 +587,15 @@ fn xa_obj_coff_emit_with_dsecs(bundle: Val, dsecs: Val) -> Val {
     let data_payload = xa_obj_b_data(bundle);
     let data_sz = xa_obj_coff_payload_len(data_payload);
     let bss_sz = xa_obj_b_bss(bundle);
+    let _schk = if ((!numberp(bss_sz)) ||
+            (bss_sz < 0) ||
+            (text_sz > 2147483647) ||
+            (data_sz > 2147483647) ||
+            (bss_sz > 2147483647)) {
+        panic!("{}", "xa-obj-coff-emit: section size out of 32-bit COFF range")
+    } else {
+        true
+    };
     let trelocs_in = xa_obj_b_trelocs(bundle);
     let drelocs_in = xa_obj_b_drelocs(bundle);
     let locals_in = xa_obj_b_locals(bundle);
@@ -655,6 +669,11 @@ fn xa_obj_coff_emit_with_dsecs(bundle: Val, dsecs: Val) -> Val {
     let after_prel = al_wrap((after_pdata + xa_obj_coff_reloc_tbl_sz(np_rels)));
     let dw_lay_res = xa_obj_coff_layout_dw(dsecs, after_prel, None);
     let sym_ptr = head(dw_lay_res);
+    let _ochk = if ((sym_ptr > 4294967295) || (str_sz > 4294967295) || (nsyms > 4294967295)) {
+        panic!("{}", "xa-obj-coff-emit: COFF symbol/string table offset exceeds 32-bit limit")
+    } else {
+        true
+    };
     let dw_lays = tail(dw_lay_res);
     let out_rev = {
         let __th_1 = None;

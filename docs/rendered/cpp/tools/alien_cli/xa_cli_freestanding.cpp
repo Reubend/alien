@@ -789,6 +789,16 @@ inline int64_t al_sys_time_ns() { return 0; }
         return al_and(st, [&]() -> AlVal { return al_nth(int64_t{3}, st); });
       }())) {
         return al_cat(flag, " path is a directory: ", out_p);
+      } else if (al_truthy([&]() -> AlVal {
+        const auto lst = xac_try_lstat(out_p);
+        return al_and(
+          lst,
+          [&]() -> AlVal {
+            return (!((al_nth(int64_t{2}, lst) & int64_t{61440}) == int64_t{32768}));
+          }
+        );
+      }())) {
+        return al_cat("Security error: refusing non-regular ", flag, " path: ", out_p);
       } else {
         return xac_fs_check_out_paths(al_tail(specs));
       }

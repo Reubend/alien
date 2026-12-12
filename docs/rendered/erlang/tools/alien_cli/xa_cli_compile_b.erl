@@ -1148,7 +1148,7 @@ xac_run_shadowed_p(Path, Fn) ->
             end
     end.
 
-%% Guard a writable output path against empty strings, control chars, symlinks, input aliasing, and directories.
+%% Guard a writable output path against empty strings, control chars, symlinks, input aliasing, directories, and special files.
 % !caps: (!fs-ro !exec !try)
 % -spec xac_validate_out_path(xac_opts(), string(), any(), string()) -> any().
 xac_validate_out_path(Opts, Flag, OutP, Compiler) ->
@@ -1166,7 +1166,13 @@ xac_validate_out_path(Opts, Flag, OutP, Compiler) ->
                         case al_truthy(St) of true -> al_nth(3, St); false -> nil end
                     end) of
                         true -> (Flag ++ " path is a directory: " ++ OutP);
-                        false -> nil
+                        false -> case al_truthy(begin
+                            Lst = xac_try_lstat(OutP),
+                            case al_truthy(Lst) of true -> (not ((al_nth(2, Lst) band 61440) =:= 32768)); false -> nil end
+                        end) of
+                            true -> ("Security error: refusing non-regular " ++ Flag ++ " path: " ++ OutP);
+                            false -> nil
+                        end
                     end
                 end
             end

@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 208 fns, 0 structs | 1 effectful]
+// [Alien pure view (cpp) | 210 fns, 0 structs | 1 effectful]
 
 #include <any>
 #include <cstddef>
@@ -445,6 +445,14 @@ template <typename M, typename K> inline bool al_has(const M& m, const K& k) {
     if (const auto* mp = m.template try_as<std::unordered_map<AlVal, AlVal>>()) return al_has(*mp, k);
     return false;
   } else { (void)m; (void)k; return false; }
+}
+template <typename M> inline auto al_map_keys(const M& m) {
+  using DM = std::decay_t<M>;
+  if constexpr (requires { typename DM::key_type; }) {
+    std::vector<typename DM::key_type> out; out.reserve(m.size());
+    for (const auto& kv : m) out.push_back(kv.first);
+    return out;
+  } else { (void)m; return std::vector<AlVal>{}; }
 }
 [[noreturn]] inline AlVal al_big_int(const char* s) { throw std::overflow_error(std::string("Alien integer literal ") + s + " exceeds the C++20 view's 64-bit range"); }
 template <typename C> inline auto al_reverse(const C& xs) {
@@ -2902,6 +2910,8 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
       "wchar_t",
       "xor",
       "xor_eq",
+      "typeof",
+      "typeof_unqual",
       "NULL",
       "offsetof",
       "max_align_t",
@@ -2931,44 +2941,51 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
   );
 }
 
-/// Reject implementation-reserved names and standard header macros that could change a declaration.
+/// Reject implementation-reserved names, header typedefs/macros (`ExtBytesRegistry`, `EXT_BYTES_*`), and standard macros.
 [[nodiscard]] AlVal xa_ffi_c_header_reserved_p(auto s) {
   return al_or(
     (al_at_c<0>(s) == int64_t{95}),
     [&]() -> AlVal {
       return al_or(
-        xa_ffi_c_keyword_p(s),
+        al_equal(s, "ExtBytesRegistry"),
         [&]() -> AlVal {
           return al_or(
-            xa_ffi_c_stdint_name_p(s),
+            xa_ffi_c_keyword_p(s),
             [&]() -> AlVal {
-              return xa_ffi_internal_sym_prefix(
-                s,
-                al_list(
-                  "ALIEN_FFI_",
-                  "INT8_",
-                  "INT16_",
-                  "INT32_",
-                  "INT64_",
-                  "UINT8_",
-                  "UINT16_",
-                  "UINT32_",
-                  "UINT64_",
-                  "INT_LEAST",
-                  "UINT_LEAST",
-                  "INT_FAST",
-                  "UINT_FAST",
-                  "INTPTR_",
-                  "UINTPTR_",
-                  "INTMAX_",
-                  "UINTMAX_",
-                  "PTRDIFF_",
-                  "SIG_ATOMIC_",
-                  "SIZE_",
-                  "RSIZE_",
-                  "WCHAR_",
-                  "WINT_"
-                )
+              return al_or(
+                xa_ffi_c_stdint_name_p(s),
+                [&]() -> AlVal {
+                  return xa_ffi_internal_sym_prefix(
+                    s,
+                    al_list(
+                      "ALIEN_FFI_",
+                      "ALIEN_EXT_BYTES_",
+                      "EXT_BYTES_",
+                      "INT8_",
+                      "INT16_",
+                      "INT32_",
+                      "INT64_",
+                      "UINT8_",
+                      "UINT16_",
+                      "UINT32_",
+                      "UINT64_",
+                      "INT_LEAST",
+                      "UINT_LEAST",
+                      "INT_FAST",
+                      "UINT_FAST",
+                      "INTPTR_",
+                      "UINTPTR_",
+                      "INTMAX_",
+                      "UINTMAX_",
+                      "PTRDIFF_",
+                      "SIG_ATOMIC_",
+                      "SIZE_",
+                      "RSIZE_",
+                      "WCHAR_",
+                      "WINT_"
+                    )
+                  );
+                }
               );
             }
           );
@@ -3048,6 +3065,30 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
   }
 }
 
+/// Collect all callback typedef names recorded in `cb-map` into a set so parameter names never shadow typedefs.
+// local
+[[nodiscard]] AlVal xa_ffi_cb_typedef_set_loop(auto ks, auto cb_map, auto acc) {
+  if (al_is_null(ks)) {
+    return acc;
+  } else {
+    return xa_ffi_cb_typedef_set_loop(
+      al_tail(ks),
+      cb_map,
+      al_put(acc, al_get(cb_map, al_head(ks)), true)
+    );
+  }
+}
+
+/// Build a lookup set of emitted callback typedef names from `cb-map` (empty map when `cb-map` is nil).
+// local
+[[nodiscard]] AlVal xa_ffi_cb_typedef_set(auto cb_map) {
+  if (al_is_null(cb_map)) {
+    return AlMap{};
+  } else {
+    return xa_ffi_cb_typedef_set_loop(al_map_keys(cb_map), cb_map, AlMap{});
+  }
+}
+
 /// Format a typed FFI parameter list into a C99 parameter list string (emitting `"void"` when empty), resolving `c-fn` via `cb-map`.
 [[nodiscard]] AlVal xa_ffi_c99_params_loop_cb(auto ps, auto idx, auto seen, auto cb_map, auto acc) {
   if (al_is_null(ps)) {
@@ -3058,11 +3099,24 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
     }
   } else {
     const auto p = al_head(ps);
-    const auto pnm0 = xa_ffi_c_param_name(al_head(p), idx);
+    const auto cb_set = xa_ffi_cb_typedef_set(cb_map);
+    const auto pnm_raw = xa_ffi_c_param_name(al_head(p), idx);
+    const auto pnm0 = al_if(al_has(cb_set, pnm_raw), [&]() { return al_cat("p_", pnm_raw); }, [&]() { return pnm_raw; });
     const auto pnm = xa_ffi_c99_dedup_param(pnm0, idx, seen);
     const auto nseen0 = al_put(seen, pnm, true);
     const auto is_cb = al_equal(al_tail(p), "c-bytes");
-    const auto lnm = al_if(al_truthy(is_cb), [&]() { return xa_ffi_c99_dedup_param(al_cat(pnm, "_len"), idx, nseen0); }, [&]() { return ""; });
+    const auto lnm0 = al_if(al_truthy(is_cb), [&]() { return al_cat(pnm, "_len"); }, [&]() { return ""; });
+    const auto lnm = [&]() -> AlVal {
+      if (al_truthy(is_cb)) {
+        return xa_ffi_c99_dedup_param(
+          al_if(al_has(cb_set, lnm0), [&]() { return al_cat("p_", lnm0); }, [&]() { return lnm0; }),
+          idx,
+          nseen0
+        );
+      } else {
+        return "";
+      }
+    }();
     const auto nseen = al_if(al_truthy(is_cb), [&]() { return al_put(nseen0, lnm, true); }, [&]() { return nseen0; });
     const auto cty = xa_ffi_type_to_c99_with_cb(al_tail(p), cb_map);
     const auto decl = al_if(al_truthy(is_cb), [&]() { return al_cat(xa_ffi_c99_decl("const uint8_t *", pnm), al_cat(", ", xa_ffi_c99_decl("size_t", lnm))); }, [&]() { return xa_ffi_c99_decl(cty, pnm); });
@@ -3101,8 +3155,9 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
       } else {
         const auto td = xa_ffi_next_cb_typedef(pfx, idx, exports);
         const auto td_name = al_head(td);
+        const auto cb_map1 = al_put(cb_map, key, td_name);
         const auto ret_c = xa_ffi_type_to_c99(crty);
-        const auto ps_c = xa_ffi_c99_params_loop(cps, int64_t{0}, AlMap{}, "");
+        const auto ps_c = xa_ffi_c99_params_loop_cb(cps, int64_t{0}, AlMap{}, cb_map1, "");
         const auto sep = [&]() -> AlVal {
           if ((al_len(ret_c) > int64_t{0}) &&
             (al_at(ret_c, al_fx_sub(al_len(ret_c), int64_t{1})) == int64_t{42})) {
@@ -3115,7 +3170,7 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
         return xa_ffi_collect_cb_typedefs_params(
           al_tail(ps),
           pfx,
-          al_put(cb_map, key, td_name),
+          cb_map1,
           al_tail(td),
           al_cons(line, lines_rev),
           exports

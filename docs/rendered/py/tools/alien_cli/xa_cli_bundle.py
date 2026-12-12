@@ -1190,7 +1190,7 @@ def xac_expand_macros_conflict_err(opts: XacOpts) -> Any:
     else:
         return ("--expand-macros cannot be combined with " + xac_flag_for_key(opts, badk))
 
-# Guard --out for --expand-macros/--emit-air against control chars, symlinks, input aliasing, and directories.
+# Guard --out for --expand-macros/--emit-air against control chars, symlinks, input aliasing, directories, and FIFOs/sockets.
 # !caps: (!fs-ro !exec !try)
 def xac_validate_expand_out(opts: XacOpts, out_p: Any, compiler: str) -> Any:
     if (out_p is None):
@@ -1205,6 +1205,12 @@ def xac_validate_expand_out(opts: XacOpts, out_p: Any, compiler: str) -> Any:
             return "output aliases a compiler input"
         elif al_truthy((lambda st: (nth(3, st) if al_truthy(st) else None))(xac_try_stat(out_p))):
             return ("--out path is a directory: " + out_p)
+        elif ((not al_equal(out_p, "/dev/null")) and
+            al_truthy((
+                lambda lst:
+                    (al_bool((not al_num_eq((nth(2, lst) & 61440), 32768))) if al_truthy(lst) else None)
+            )(xac_try_lstat(out_p)))):
+            return ("Security error: refusing non-regular --out path: " + out_p)
         else:
             return None
 
@@ -2673,7 +2679,15 @@ def xac_resolve_entry_deps_info_mc(opts: XacOpts, entry_path: str, lib_ok: bool,
                                                                                                                 (
                                                                                                                     cons(sym("err"), "output aliases an imported source")
                                                                                                                     if (al_truthy(xac_module_output_alias_p(opts.get("bin"), pairs)) or
-                                                                                                                        (al_truthy(opts.get("expand-macros")) and
+                                                                                                                        al_truthy(xac_module_output_alias_p(opts.get("out-obj"), pairs)) or
+                                                                                                                        al_truthy(xac_module_output_alias_p(opts.get("link-exe"), pairs)) or
+                                                                                                                        al_truthy(xac_module_output_alias_p(opts.get("link-shared"), pairs)) or
+                                                                                                                        al_truthy(xac_module_output_alias_p(opts.get("link-staticlib"), pairs)) or
+                                                                                                                        al_truthy(xac_module_output_alias_p(opts.get("emit-header"), pairs)) or
+                                                                                                                        al_truthy(xac_module_output_alias_p(opts.get("emit-modulemap"), pairs)) or
+                                                                                                                        ((al_truthy(opts.get("expand-macros")) or
+                                                                                                                                al_truthy(opts.get("emit-air")) or
+                                                                                                                                al_truthy(opts.get("emit-air-l"))) and
                                                                                                                             al_truthy(xac_module_output_alias_p(opts.get("lean-out"), pairs))))
                                                                                                                     else cons(
                                                                                                                         sym("mods"),

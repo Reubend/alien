@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 207 fns, 0 structs | 22 effectful]
+// [Alien pure view (rust) | 208 fns, 0 structs | 23 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -3207,6 +3207,24 @@ pub fn xa_compile_air_obj_opts_ir(forms: Val, tgt_desc: Val, out_obj_path: Val, 
     xa_compile_air_obj_opts_ir_fpc(forms, tgt_desc, out_obj_path, lib_p, lib_pfx, hdr_path, modmap_path, minos, sdk, caps_str, shk, o2, contracts, tc_mode, nursery_bytes, allow_stash, check_p, None)
 }
 
+/// Fail closed when an object, header, or modulemap output path already exists as a symlink, FIFO, directory, or device.
+// local
+// !caps: (!fs-ro !try)
+fn xa_obj_check_out_path_safe(path: Val, label: Val) -> Val {
+    let r = xa_try(
+        (|| {
+            sys_lstat(path)
+        })
+    );
+    if (al_eq(al_at(r, 0), sym("ok")) &&
+        pairp(al_at(r, 1)) &&
+        (!((nth(2, al_at(r, 1)) & 61440) == 32768))) {
+        panic!("{}", concat("Security error: refusing symlink or non-regular ", concat(label, concat(" path: ", path))));
+    } else {
+        true
+    }
+}
+
 /// `xa-compile-air-obj-opts-ir` threading explicit `--fp-contract` override (`"fast"`, `"off"`, or `nil`).
 // !caps: (!io !fs !exec !try !jit)
 pub fn xa_compile_air_obj_opts_ir_fpc(forms: Val, tgt_desc: Val, out_obj_path: Val, lib_p: Val, lib_pfx: Val, hdr_path: Val, modmap_path: Val, minos: Val, sdk: Val, caps_str: Val, shk: Val, o2: Val, contracts: Val, tc_mode: Val, nursery_bytes: Val, allow_stash: Val, check_p: Val, fp_contract: Val) -> Val {
@@ -3233,6 +3251,17 @@ pub fn xa_compile_air_obj_opts_ir_fpc(forms: Val, tgt_desc: Val, out_obj_path: V
     let ffi = (if al_truthy(&(has_hdr)) { cons(nth(5, prep), nth(6, prep)) } else { None });
     let _verify = (if al_truthy(&(check_p)) { xa_air_m4b_verify_user(nth(1, prep)) } else { true });
     let obj_bytes = xa_obj_finish_isa(prep, td, lib_p, pfx, minos, sdk, nursery_bytes, check_p, shk);
+    if al_truthy(&(has_hdr)) {
+        xa_obj_check_out_path_safe(hdr_path, "--emit-header");
+    } else {
+        true;
+    }
+    if al_truthy(&(has_mm)) {
+        xa_obj_check_out_path_safe(modmap_path, "--emit-modulemap");
+    } else {
+        true;
+    }
+    xa_obj_check_out_path_safe(out_obj_path, "--out-obj");
     if al_truthy(&(has_hdr)) {
         write_file(hdr_path, xa_ffi_emit_header_for_tgt(head(ffi), tail(ffi), pfx, td));
     }

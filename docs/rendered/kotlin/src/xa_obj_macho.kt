@@ -1352,6 +1352,7 @@ fun xaMachoBuildStrtab(syms: Any?, curOff: Any?, strAcc: Any?, nlistAcc: Any?): 
     } else {
         val s = syms.first
         val nm = nth(0L, s)
+        val _nchk = if (xaObjSymNameValidP(nm) != null) true else error("xa-obj-macho-emit: symbol name must be non-empty and contain no NUL bytes")
         val nty = nth(1L, s)
         val nsec = nth(2L, s)
         val ndesc = nth(3L, s)
@@ -1509,14 +1510,19 @@ fun xaObjMachoEmit(bundle0: Any?): Any? {
     val dataStr = xaMachoBytesStr(xaObjBData(bundle))
     val textSz = textStr.size
     val dataSz = dataStr.size
-    val bssSz = run {
-        val b = xaObjBBss(bundle)
-        if (numberp(b) && b > 0L) {
-            b
+    val bssRaw = xaObjBBss(bundle)
+    val _schk = run {
+        if (!numberp(bssRaw) ||
+            bssRaw < 0L ||
+            textSz > 2147483647L ||
+            dataSz > 2147483647L ||
+            bssRaw > 2147483647L) {
+            error("xa-obj-macho-emit: section size out of 32-bit Mach-O range")
         } else {
-            0L
+            true
         }
     }
+    val bssSz = bssRaw
     val fileoff = 480L
     val dataAddr = xaMachoAlignUp(textSz, 16L)
     val textPad = dataAddr - textSz
@@ -1633,6 +1639,7 @@ fun xaObjMachoEmit(bundle0: Any?): Any? {
     val strOff = symOff + (nsyms * 16L)
     val stRes = xaMachoBuildStrtab(allSyms, 1L, listOf(bytesByte(0L)), null)
     val strSz = nth(0L, stRes)
+    val _ochk = if (nsyms > 16777215L || symOff > 4294967295L || strOff > 4294967295L || strSz > 4294967295L) error("xa-obj-macho-emit: Mach-O symbol/string table exceeds 24/32-bit limits") else true
     val strBytes = nth(1L, stRes)
     val nlists = nth(2L, stRes)
     val hdrStr = xaMachoBuildHeader(

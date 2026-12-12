@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 208 fns, 0 structs | 1 effectful]
+// [Alien pure view (go) | 210 fns, 0 structs | 1 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -2385,6 +2385,8 @@ func xaFfiCKeywordP(s any) any {
 			"wchar_t",
 			"xor",
 			"xor_eq",
+			"typeof",
+			"typeof_unqual",
 			"NULL",
 			"offsetof",
 			"max_align_t",
@@ -2414,43 +2416,50 @@ func xaFfiCStdintNameP(s any) any {
 	)
 }
 
-// Reject implementation-reserved names and standard header macros that could change a declaration.
+// Reject implementation-reserved names, header typedefs/macros (`ExtBytesRegistry`, `EXT_BYTES_*`), and standard macros.
 func xaFfiCHeaderReservedP(s any) any {
 	return alOr(
 		(alAt(s, 0) == 95),
 		func() any {
 			return alOr(
-				xaFfiCKeywordP(s),
+				alEqual(s, "ExtBytesRegistry"),
 				func() any {
 					return alOr(
-						xaFfiCStdintNameP(s),
+						xaFfiCKeywordP(s),
 						func() any {
-							return xaFfiInternalSymPrefix(
-								s,
-								[]any{
-									"ALIEN_FFI_",
-									"INT8_",
-									"INT16_",
-									"INT32_",
-									"INT64_",
-									"UINT8_",
-									"UINT16_",
-									"UINT32_",
-									"UINT64_",
-									"INT_LEAST",
-									"UINT_LEAST",
-									"INT_FAST",
-									"UINT_FAST",
-									"INTPTR_",
-									"UINTPTR_",
-									"INTMAX_",
-									"UINTMAX_",
-									"PTRDIFF_",
-									"SIG_ATOMIC_",
-									"SIZE_",
-									"RSIZE_",
-									"WCHAR_",
-									"WINT_",
+							return alOr(
+								xaFfiCStdintNameP(s),
+								func() any {
+									return xaFfiInternalSymPrefix(
+										s,
+										[]any{
+											"ALIEN_FFI_",
+											"ALIEN_EXT_BYTES_",
+											"EXT_BYTES_",
+											"INT8_",
+											"INT16_",
+											"INT32_",
+											"INT64_",
+											"UINT8_",
+											"UINT16_",
+											"UINT32_",
+											"UINT64_",
+											"INT_LEAST",
+											"UINT_LEAST",
+											"INT_FAST",
+											"UINT_FAST",
+											"INTPTR_",
+											"UINTPTR_",
+											"INTMAX_",
+											"UINTMAX_",
+											"PTRDIFF_",
+											"SIG_ATOMIC_",
+											"SIZE_",
+											"RSIZE_",
+											"WCHAR_",
+											"WINT_",
+										},
+									)
 								},
 							)
 						},
@@ -2531,6 +2540,26 @@ func xaFfiTypeToC99WithCb(ty any, cbMap any) any {
 	}
 }
 
+// Collect all callback typedef names recorded in `cb-map` into a set so parameter names never shadow typedefs.
+// local
+func xaFfiCbTypedefSetLoop(ks any, cbMap any, acc any) any {
+	if (ks == nil) {
+		return acc
+	} else {
+		return xaFfiCbTypedefSetLoop(alTail(ks), cbMap, alPut(acc, alGet(cbMap, alHead(ks)), true))
+	}
+}
+
+// Build a lookup set of emitted callback typedef names from `cb-map` (empty map when `cb-map` is nil).
+// local
+func xaFfiCbTypedefSet(cbMap any) any {
+	if (cbMap == nil) {
+		return map[any]any{}
+	} else {
+		return xaFfiCbTypedefSetLoop(mapKeys(cbMap), cbMap, map[any]any{})
+	}
+}
+
 // Format a typed FFI parameter list into a C99 parameter list string (emitting `"void"` when empty), resolving `c-fn` via `cb-map`.
 func xaFfiC99ParamsLoopCb(ps any, idx any, seen any, cbMap any, acc any) any {
 	if (ps == nil) {
@@ -2541,11 +2570,24 @@ func xaFfiC99ParamsLoopCb(ps any, idx any, seen any, cbMap any, acc any) any {
 		}
 	} else {
 		p := alHead(ps)
-		pnm0 := xaFfiCParamName(alHead(p), idx)
+		cbSet := xaFfiCbTypedefSet(cbMap)
+		pnmRaw := xaFfiCParamName(alHead(p), idx)
+		pnm0 := func() any { if alHas(cbSet, pnmRaw) { return alCat("p_", pnmRaw) }; return pnmRaw }()
 		pnm := xaFfiC99DedupParam(pnm0, idx, seen)
 		nseen0 := alPut(seen, pnm, true)
 		isCb := alEqual(alTail(p), "c-bytes")
-		lnm := func() any { if alTruthy(isCb) { return xaFfiC99DedupParam(alCat(pnm, "_len"), idx, nseen0) }; return "" }()
+		lnm0 := func() any { if alTruthy(isCb) { return alCat(pnm, "_len") }; return "" }()
+		lnm := func() any {
+			if alTruthy(isCb) {
+				return xaFfiC99DedupParam(
+					func() any { if alHas(cbSet, lnm0) { return alCat("p_", lnm0) }; return lnm0 }(),
+					idx,
+					nseen0,
+				)
+			} else {
+				return ""
+			}
+		}()
 		nseen := func() any { if alTruthy(isCb) { return alPut(nseen0, lnm, true) }; return nseen0 }()
 		cty := xaFfiTypeToC99WithCb(alTail(p), cbMap)
 		decl := func() any { if alTruthy(isCb) { return alCat(xaFfiC99Decl("const uint8_t *", pnm), alCat(", ", xaFfiC99Decl("size_t", lnm))) }; return xaFfiC99Decl(cty, pnm) }()
@@ -2584,14 +2626,15 @@ func xaFfiCollectCbTypedefsParams(ps any, pfx any, cbMap any, idx any, linesRev 
 			} else {
 				td := xaFfiNextCbTypedef(pfx, idx, exports)
 				tdName := alHead(td)
+				cbMap1 := alPut(cbMap, key, tdName)
 				retC := xaFfiTypeToC99(crty)
-				psC := xaFfiC99ParamsLoop(cps, 0, map[any]any{}, "")
+				psC := xaFfiC99ParamsLoopCb(cps, 0, map[any]any{}, cbMap1, "")
 				sep := func() any { if ((alLen(retC) > 0) && (alAt(retC, alWrap((alLen(retC) - 1))) == 42)) { return "" }; return " " }()
 				line := alCat("typedef ", alCat(retC, alCat(sep, alCat("(*", alCat(tdName, alCat(")(", alCat(psC, ");\n")))))))
 				return xaFfiCollectCbTypedefsParams(
 					alTail(ps),
 					pfx,
-					alPut(cbMap, key, tdName),
+					cbMap1,
 					alTail(td),
 					alCons(line, linesRev),
 					exports,

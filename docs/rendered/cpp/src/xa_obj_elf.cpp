@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 162 fns, 0 structs | 1 effectful]
+// [Alien pure view (cpp) | 164 fns, 0 structs | 1 effectful]
 
 #include <any>
 #include <cstddef>
@@ -1165,10 +1165,39 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
   }
 }
 
-/// Verify no external symbol collides with a defined global symbol.
+/// Scan bytes [i..n) of string `s` to verify no embedded NUL byte appears in an object symbol name.
+// local
+[[nodiscard]] AlVal xa_obj_sym_no_nul_loop(auto s, auto i, auto n) {
+  if (i >= n) {
+    return true;
+  } else if (al_at(s, i) == int64_t{0}) {
+    return nullptr;
+  } else {
+    return xa_obj_sym_no_nul_loop(s, al_fx_add(i, int64_t{1}), n);
+  }
+}
+
+/// Return true when `nm` is a non-empty string free of embedded NUL bytes (valid for ELF/COFF/Mach-O string tables).
+[[nodiscard]] AlVal xa_obj_sym_name_valid_p(auto nm) {
+  return al_and(
+    al_is_str(nm),
+    [&]() -> AlVal {
+      return al_and(
+        (al_len(nm) > int64_t{0}),
+        [&]() -> AlVal {
+          return xa_obj_sym_no_nul_loop(nm, int64_t{0}, al_len(nm));
+        }
+      );
+    }
+  );
+}
+
+/// Verify no external symbol collides with a defined global symbol or carries an invalid name.
 [[nodiscard]] AlVal xa_obj_elf_check_exts(auto exts, auto gseen) {
   if (al_is_null(exts)) {
     return true;
+  } else if (al_is_null(xa_obj_sym_name_valid_p(al_head(exts)))) {
+    throw std::runtime_error(al_str("xa-obj-elf-emit: external symbol name must be non-empty and contain no NUL bytes"));
   } else if (al_has(gseen, al_head(exts))) {
     throw std::runtime_error(al_str(al_cat("xa-obj-elf-emit: external symbol collides with global definition: ", al_head(exts))));
   } else {
@@ -2153,13 +2182,14 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
         return bss_sz;
       }
     }();
-    if ((off < int64_t{0}) || (off > lim) || (sz < int64_t{0}) || ((off + sz) > lim)) {
+    if (al_is_null(xa_obj_sym_name_valid_p(nm))) {
+      throw std::runtime_error(al_str("xa-obj-elf-emit: local symbol name must be non-empty and contain no NUL bytes"));
+    } else if ((off < int64_t{0}) || (off > lim) || (sz < int64_t{0}) || ((off + sz) > lim)) {
       throw std::runtime_error(al_str(al_cat("xa-obj-elf-emit: local symbol out of section bounds: ", nm)));
     } else {
       const auto foffs1 = [&]() -> AlVal {
         if ((shndx == int64_t{1}) &&
           (xa_obj_elf_sym_type(kind) == int64_t{2}) &&
-          al_is_str(nm) &&
           (!((al_len(nm) >= int64_t{1}) && (al_at_c<0>(nm) == int64_t{46})))) {
           return al_cons(off, foffs);
         } else {
@@ -2203,7 +2233,9 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
         return bss_sz;
       }
     }();
-    if (al_has(seen, nm)) {
+    if (al_is_null(xa_obj_sym_name_valid_p(nm))) {
+      throw std::runtime_error(al_str("xa-obj-elf-emit: global symbol name must be non-empty and contain no NUL bytes"));
+    } else if (al_has(seen, nm)) {
       throw std::runtime_error(al_str(al_cat("xa-obj-elf-emit: duplicate global symbol: ", nm)));
     } else if ((off < int64_t{0}) || (off > lim) || (sz < int64_t{0}) || ((off + sz) > lim)) {
       throw std::runtime_error(al_str(al_cat("xa-obj-elf-emit: global symbol out of section bounds: ", nm)));
@@ -2211,7 +2243,6 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
       const auto foffs1 = [&]() -> AlVal {
         if ((shndx == int64_t{1}) &&
           (xa_obj_elf_sym_type(kind) == int64_t{2}) &&
-          al_is_str(nm) &&
           (!((al_len(nm) >= int64_t{1}) && (al_at_c<0>(nm) == int64_t{46})))) {
           return al_cons(off, foffs);
         } else {
@@ -2731,11 +2762,22 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
   const auto shs = xa_obj_elf_build_shstr(text_sec_name);
   const auto shstr_str = al_nth(int64_t{0}, shs);
   const auto shstr_sz = al_len(shstr_str);
+  [[maybe_unused]] const auto _uchk = [&]() -> AlVal {
+    if ((first_global > int64_t{4294967295LL}) ||
+      (ext_start > int64_t{4294967295LL}) ||
+      (str_sz > int64_t{4294967295LL})) {
+      throw std::runtime_error(al_str("xa-obj-elf-emit: symbol/string table exceeds 32-bit ELF limit"));
+    } else {
+      return true;
+    }
+  }();
   [[maybe_unused]] const auto _achk = [&]() -> AlVal {
-    if ((text_align & al_fx_sub(text_align, int64_t{1})) == int64_t{0}) {
+    if (al_is_int(text_align) &&
+      (text_align > int64_t{0}) &&
+      ((text_align & al_fx_sub(text_align, int64_t{1})) == int64_t{0})) {
       return true;
     } else {
-      throw std::runtime_error(al_str(al_cat("xa-obj-elf-emit: text section alignment must be a power of two: ", al_str(text_align))));
+      throw std::runtime_error(al_str(al_cat("xa-obj-elf-emit: text section alignment must be a positive power of two: ", al_str(text_align))));
     }
   }();
   const auto text_off = xa_obj_elf_align(int64_t{64}, text_align);

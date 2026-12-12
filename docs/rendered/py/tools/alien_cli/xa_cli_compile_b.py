@@ -853,7 +853,7 @@ def xac_run_shadowed_p(path: str, fn: Any) -> bool:
                     else None
                 )
 
-# Guard a writable output path against empty strings, control chars, symlinks, input aliasing, and directories.
+# Guard a writable output path against empty strings, control chars, symlinks, input aliasing, directories, and special files.
 # !caps: (!fs-ro !exec !try)
 def xac_validate_out_path(opts: XacOpts, flag: str, out_p: Any, compiler: str) -> Any:
     if (out_p is None):
@@ -868,6 +868,11 @@ def xac_validate_out_path(opts: XacOpts, flag: str, out_p: Any, compiler: str) -
             return (flag + " aliases a compiler input")
         elif al_truthy((lambda st: (nth(3, st) if al_truthy(st) else None))(xac_try_stat(out_p))):
             return (flag + " path is a directory: " + out_p)
+        elif al_truthy((
+            lambda lst:
+                (al_bool((not al_num_eq((nth(2, lst) & 61440), 32768))) if al_truthy(lst) else None)
+        )(xac_try_lstat(out_p))):
+            return ("Security error: refusing non-regular " + flag + " path: " + out_p)
         else:
             return None
 

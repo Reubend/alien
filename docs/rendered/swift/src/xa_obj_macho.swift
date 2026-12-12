@@ -1209,6 +1209,7 @@ func xaMachoBuildStrtab(_ syms: Any?, _ curOff: Any?, _ strAcc: Any?, _ nlistAcc
     } else {
         let s = syms.0
         let nm = nth(0, s)
+        let _nchk = (xaObjSymNameValidP(nm) != nil ? true : fatalError("xa-obj-macho-emit: symbol name must be non-empty and contain no NUL bytes"))
         let nty = nth(1, s)
         let nsec = nth(2, s)
         let ndesc = nth(3, s)
@@ -1353,14 +1354,19 @@ func xaObjMachoEmit(_ bundle0: Any?) -> Any? {
     let dataStr = xaMachoBytesStr(xaObjBData(bundle))
     let textSz = Int64(textStr.count)
     let dataSz = Int64(dataStr.count)
-    let bssSz = ({
-        let b = xaObjBBss(bundle)
-        if (numberp(b) && b > 0) {
-            return b
+    let bssRaw = xaObjBBss(bundle)
+    let _schk = ({
+        if (!numberp(bssRaw) ||
+            bssRaw < 0 ||
+            textSz > 2147483647 ||
+            dataSz > 2147483647 ||
+            bssRaw > 2147483647) {
+            fatalError("xa-obj-macho-emit: section size out of 32-bit Mach-O range")
         } else {
-            return 0
+            return true
         }
     }())
+    let bssSz = bssRaw
     let fileoff = 480
     let dataAddr = xaMachoAlignUp(textSz, 16)
     let textPad = dataAddr - textSz
@@ -1477,6 +1483,7 @@ func xaObjMachoEmit(_ bundle0: Any?) -> Any? {
     let strOff = symOff + (nsyms * 16)
     let stRes = xaMachoBuildStrtab(allSyms, 1, [bytesByte(0)], nil)
     let strSz = nth(0, stRes)
+    let _ochk = ((nsyms > 16777215 || symOff > 4294967295 || strOff > 4294967295 || strSz > 4294967295) ? fatalError("xa-obj-macho-emit: Mach-O symbol/string table exceeds 24/32-bit limits") : true)
     let strBytes = nth(1, stRes)
     let nlists = nth(2, stRes)
     let hdrStr = xaMachoBuildHeader(

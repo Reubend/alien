@@ -1596,7 +1596,7 @@ func xacExpandMacrosConflictErr(opts XacOpts) any {
 	}
 }
 
-// Guard --out for --expand-macros/--emit-air against control chars, symlinks, input aliasing, and directories.
+// Guard --out for --expand-macros/--emit-air against control chars, symlinks, input aliasing, directories, and FIFOs/sockets.
 // !caps: (!fs-ro !exec !try)
 func xacValidateExpandOut(opts XacOpts, outP any, compiler string) any {
 	if (outP == nil) {
@@ -1614,6 +1614,12 @@ func xacValidateExpandOut(opts XacOpts, outP any, compiler string) any {
 			return alAnd(st, func() any { return nth(3, st) })
 		}()) {
 			return alCat("--out path is a directory: ", outP)
+		} else if ((!(alEqual(outP, "/dev/null"))) &&
+			alTruthy(func() any {
+				lst := xacTryLstat(outP)
+				return alAnd(lst, func() any { return (!((nth(2, lst) & 61440) == 32768)) })
+			}())) {
+			return alCat("Security error: refusing non-regular --out path: ", outP)
 		} else {
 			return nil
 		}
@@ -3289,7 +3295,15 @@ func xacResolveEntryDepsInfoMc(opts XacOpts, entryPath string, libOk bool, preMc
 										func() any {
 											pairs := xacDepSourcePairs(mods, nil)
 											if (alTruthy(xacModuleOutputAliasP(alGet(opts, "bin"), pairs)) ||
-												(alTruthy(alGet(opts, "expand-macros")) &&
+												alTruthy(xacModuleOutputAliasP(alGet(opts, "out-obj"), pairs)) ||
+												alTruthy(xacModuleOutputAliasP(alGet(opts, "link-exe"), pairs)) ||
+												alTruthy(xacModuleOutputAliasP(alGet(opts, "link-shared"), pairs)) ||
+												alTruthy(xacModuleOutputAliasP(alGet(opts, "link-staticlib"), pairs)) ||
+												alTruthy(xacModuleOutputAliasP(alGet(opts, "emit-header"), pairs)) ||
+												alTruthy(xacModuleOutputAliasP(alGet(opts, "emit-modulemap"), pairs)) ||
+												((alTruthy(alGet(opts, "expand-macros")) ||
+														alTruthy(alGet(opts, "emit-air")) ||
+														alTruthy(alGet(opts, "emit-air-l"))) &&
 													alTruthy(xacModuleOutputAliasP(alGet(opts, "lean-out"), pairs)))) {
 												return alCons(alSym("err"), "output aliases an imported source")
 											} else {

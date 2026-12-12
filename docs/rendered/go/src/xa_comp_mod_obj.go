@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 207 fns, 0 structs | 22 effectful]
+// [Alien pure view (go) | 208 fns, 0 structs | 23 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -3713,6 +3713,24 @@ func xaCompileAirObjOptsIr(forms any, tgtDesc any, outObjPath any, libP any, lib
 	)
 }
 
+// Fail closed when an object, header, or modulemap output path already exists as a symlink, FIFO, directory, or device.
+// local
+// !caps: (!fs-ro !try)
+func xaObjCheckOutPathSafe(path any, label any) any {
+	r := xaTry(
+		func() any {
+			return sysLstat(path)
+		},
+	)
+	if (alEq(alAt(r, 0), alSym("ok")) &&
+		pairp(alAt(r, 1)) &&
+		(!((nth(2, alAt(r, 1)) & 61440) == 32768))) {
+		panic(alCat("Security error: refusing symlink or non-regular ", alCat(label, alCat(" path: ", path))))
+	} else {
+		return true
+	}
+}
+
 // `xa-compile-air-obj-opts-ir` threading explicit `--fp-contract` override (`"fast"`, `"off"`, or `nil`).
 // !caps: (!io !fs !exec !try !jit)
 func xaCompileAirObjOptsIrFpc(forms any, tgtDesc any, outObjPath any, libP any, libPfx any, hdrPath any, modmapPath any, minos any, sdk any, capsStr any, shk any, o2 any, contracts any, tcMode any, nurseryBytes any, allowStash any, checkP any, fpContract any) any {
@@ -3741,6 +3759,17 @@ func xaCompileAirObjOptsIrFpc(forms any, tgtDesc any, outObjPath any, libP any, 
 	ffi := func() any { if alTruthy(hasHdr) { return alCons(nth(5, prep), nth(6, prep)) }; return nil }()
 	_verify := func() any { if alTruthy(checkP) { return xaAirM4bVerifyUser(nth(1, prep)) }; return true }()
 	objBytes := xaObjFinishIsa(prep, td, libP, pfx, minos, sdk, nurseryBytes, checkP, shk)
+	if alTruthy(hasHdr) {
+		xaObjCheckOutPathSafe(hdrPath, "--emit-header")
+	} else {
+		_ = true
+	}
+	if alTruthy(hasMm) {
+		xaObjCheckOutPathSafe(modmapPath, "--emit-modulemap")
+	} else {
+		_ = true
+	}
+	xaObjCheckOutPathSafe(outObjPath, "--out-obj")
 	if alTruthy(hasHdr) {
 		writeFile(hdrPath, xaFfiEmitHeaderForTgt(alHead(ffi), alTail(ffi), pfx, td))
 	}

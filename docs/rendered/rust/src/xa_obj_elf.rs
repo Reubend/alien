@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 162 fns, 0 structs | 1 effectful]
+// [Alien pure view (rust) | 164 fns, 0 structs | 1 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -642,10 +642,33 @@ pub fn xa_obj_elf_check_globals(defs: Val, text_sz: Val, data_sz: Val, bss_sz: V
     }
 }
 
-/// Verify no external symbol collides with a defined global symbol.
+/// Scan bytes [i..n) of string `s` to verify no embedded NUL byte appears in an object symbol name.
+// local
+fn xa_obj_sym_no_nul_loop(s: Val, i: Val, n: Val) -> Val {
+    if (i >= n) {
+        true
+    } else if (al_at(s, i) == 0) {
+        None
+    } else {
+        xa_obj_sym_no_nul_loop(s, al_wrap((i + 1)), n)
+    }
+}
+
+/// Return true when `nm` is a non-empty string free of embedded NUL bytes (valid for ELF/COFF/Mach-O string tables).
+pub fn xa_obj_sym_name_valid_p(nm: Val) -> Val {
+    if stringp(nm) {
+        (if (nm.len() > 0) { xa_obj_sym_no_nul_loop(nm, 0, nm.len()) } else { None })
+    } else {
+        None
+    }
+}
+
+/// Verify no external symbol collides with a defined global symbol or carries an invalid name.
 pub fn xa_obj_elf_check_exts(exts: Val, gseen: Val) -> Val {
     if exts.is_none() {
         true
+    } else if xa_obj_sym_name_valid_p(head(exts)).is_none() {
+        panic!("{}", "xa-obj-elf-emit: external symbol name must be non-empty and contain no NUL bytes");
     } else if gseen.contains_key(head(exts)) {
         panic!("{}", concat("xa-obj-elf-emit: external symbol collides with global definition: ", head(exts)));
     } else {
@@ -1523,12 +1546,13 @@ fn xa_obj_elf_index_locals_fast(defs: Val, text_sz: Val, data_sz: Val, bss_sz: V
         let kind = head(tail(r3));
         let shndx = xa_obj_elf_sec_shndx(sec);
         let lim = (if (shndx == 1) { text_sz } else { (if (shndx == 2) { data_sz } else { bss_sz }) });
-        if ((off < 0) || (off > lim) || (sz < 0) || ((off + sz) > lim)) {
+        if xa_obj_sym_name_valid_p(nm).is_none() {
+            panic!("{}", "xa-obj-elf-emit: local symbol name must be non-empty and contain no NUL bytes");
+        } else if ((off < 0) || (off > lim) || (sz < 0) || ((off + sz) > lim)) {
             panic!("{}", concat("xa-obj-elf-emit: local symbol out of section bounds: ", nm));
         } else {
             let foffs1 = if ((shndx == 1) &&
                     (xa_obj_elf_sym_type(kind) == 2) &&
-                    stringp(nm) &&
                     (!((nm.len() >= 1) && (al_at(nm, 0) == 46)))) {
                 cons(off, foffs)
             } else {
@@ -1556,14 +1580,15 @@ fn xa_obj_elf_check_globals_fast(defs: Val, text_sz: Val, data_sz: Val, bss_sz: 
         let kind = head(tail(r3));
         let shndx = xa_obj_elf_sec_shndx(sec);
         let lim = (if (shndx == 1) { text_sz } else { (if (shndx == 2) { data_sz } else { bss_sz }) });
-        if seen.contains_key(nm) {
+        if xa_obj_sym_name_valid_p(nm).is_none() {
+            panic!("{}", "xa-obj-elf-emit: global symbol name must be non-empty and contain no NUL bytes");
+        } else if seen.contains_key(nm) {
             panic!("{}", concat("xa-obj-elf-emit: duplicate global symbol: ", nm));
         } else if ((off < 0) || (off > lim) || (sz < 0) || ((off + sz) > lim)) {
             panic!("{}", concat("xa-obj-elf-emit: global symbol out of section bounds: ", nm));
         } else {
             let foffs1 = if ((shndx == 1) &&
                     (xa_obj_elf_sym_type(kind) == 2) &&
-                    stringp(nm) &&
                     (!((nm.len() >= 1) && (al_at(nm, 0) == 46)))) {
                 cons(off, foffs)
             } else {
@@ -1879,10 +1904,15 @@ pub fn xa_obj_elf_emit(bundle0: Val) -> Val {
     let shs = xa_obj_elf_build_shstr(text_sec_name);
     let shstr_str = nth(0, shs);
     let shstr_sz = shstr_str.len();
-    let _achk = if ((text_align & al_wrap((text_align - 1))) == 0) {
+    let _uchk = if ((first_global > 4294967295) || (ext_start > 4294967295) || (str_sz > 4294967295)) {
+        panic!("{}", "xa-obj-elf-emit: symbol/string table exceeds 32-bit ELF limit")
+    } else {
+        true
+    };
+    let _achk = if (numberp(text_align) && (text_align > 0) && ((text_align & al_wrap((text_align - 1))) == 0)) {
         true
     } else {
-        panic!("{}", concat("xa-obj-elf-emit: text section alignment must be a power of two: ", text_align.to_string()))
+        panic!("{}", concat("xa-obj-elf-emit: text section alignment must be a positive power of two: ", text_align.to_string()))
     };
     let text_off = xa_obj_elf_align(64, text_align);
     let pad_ehdr = al_wrap((text_off - 64));

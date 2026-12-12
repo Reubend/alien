@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 171 fns, 0 structs | 19 effectful]
+// [Alien pure view (ts) | 173 fns, 0 structs | 19 effectful]
 // effects: sys-exec=1
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
@@ -3143,6 +3143,40 @@ export function xaModcacheWrite(mcDir: unknown, path: unknown, key: unknown, pay
   }
 }
 
+/** Scan a vector's elements onto the explicit non-finite `f64` check worklist. */
+// local
+function xaMcPushVec(v: unknown, i: unknown, n: unknown, stk: unknown): unknown {
+  if ((i >= n)) {
+    return stk;
+  } else {
+    return xaMcPushVec(v, al_wrap((i + 1n)), n, cons(al_vec_ref(v, i), stk));
+  }
+}
+
+/** Return true if `stk` contains any non-finite `f64` (`+Inf`, `-Inf`, `NaN`) that `xa-std-format-sexp` cannot round-trip. */
+// local
+function xaMcNonfiniteF64P(stk: unknown): unknown {
+  if ((stk === null)) {
+    return null;
+  } else {
+    const x = head(stk);
+    const rem = tail(stk);
+    if (f64p(x)) {
+      if (((x - x) === f64_2(0n))) {
+        return xaMcNonfiniteF64P(rem);
+      } else {
+        return true;
+      }
+    } else if (pairp(x)) {
+      return xaMcNonfiniteF64P(cons(head(x), cons(tail(x), rem)));
+    } else if (vecp(x)) {
+      return xaMcNonfiniteF64P(xaMcPushVec(x, 0n, al_len(x), rem));
+    } else {
+      return xaMcNonfiniteF64P(rem);
+    }
+  }
+}
+
 /** Read parsed forms for one file `fpath`, using the SHA-256 content-addressed cache under `mc-dir`. */
 /** @caps (!fs !exec !try) */
 export function xaModcacheReadFormsFile(mcDir: unknown, compFp: unknown, fpath: unknown): unknown {
@@ -3155,7 +3189,9 @@ export function xaModcacheReadFormsFile(mcDir: unknown, compFp: unknown, fpath: 
     return tail(hit);
   } else {
     const forms = xaStdParseLisp(raw);
-    xaModcacheWrite(mcDir, cpath, key, xaStdFormatSexp(forms));
+    if ((xaMcNonfiniteF64P([forms]) === null)) {
+      xaModcacheWrite(mcDir, cpath, key, xaStdFormatSexp(forms));
+    }
     return forms;
   }
 }

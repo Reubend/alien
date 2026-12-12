@@ -2538,14 +2538,11 @@ def xa_uxd_join_path(dir: str, rel: str) -> str:
     else:
         return (dir + ("/" + rel))
 
-# Check via `sys-stat` whether a path exists and is a regular non-directory file.
+# Check via `sys-stat` whether a path exists and is a regular file (rejects directories, FIFOs, sockets, and devices).
 # !caps: !fs-ro
 def xa_uxd_regfile_p(p):
     st = sys_stat(p)
-    if (st is None):
-        return None
-    else:
-        return al_bool((nth(3, st) is None))
+    return (pairp(st) and al_bool(al_num_eq((nth(2, st) & 61440), 32768)))
 
 # Parse a newline-delimited manifest file (ignoring comments/blanks) and parse all referenced `.aln` source files.
 # !caps: !fs-ro
@@ -2642,6 +2639,11 @@ def xa_uxd_read_compile_req(req, fingerprint):
             (xa_uxd_absolute_path_p(out_path) is None) or
             (xa_uxd_absolute_path_p(nth(12, req)) is None)):
             return cons(None, "bad compile paths")
+        elif al_truthy((
+            lambda st:
+                (pairp(st) and al_bool((not al_num_eq((nth(2, st) & 61440), 32768))))
+        )(sys_lstat(out_path))):
+            return cons(None, "refusing symlink or non-regular output path")
         elif al_truthy(is_man):
             return xa_uxd_read_manifest(src_path, nth(12, req))
         elif (xa_uxd_regfile_p(src_path) is None):

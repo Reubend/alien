@@ -1275,6 +1275,10 @@ xa_macho_build_strtab(Syms, CurOff, StrAcc, NlistAcc) ->
         false ->
             S = al_car(Syms),
             Nm = al_nth(0, S),
+            _Nchk = case al_truthy(xa_obj_sym_name_valid_p(Nm)) of
+                true -> true;
+                false -> error("xa-obj-macho-emit: symbol name must be non-empty and contain no NUL bytes")
+            end,
             Nty = al_nth(1, S),
             Nsec = al_nth(2, S),
             Ndesc = al_nth(3, S),
@@ -1428,13 +1432,16 @@ xa_obj_macho_emit(Bundle0) ->
     DataStr = xa_macho_bytes_str(xa_obj_b_data(Bundle)),
     TextSz = al_len(TextStr),
     DataSz = al_len(DataStr),
-    BssSz = begin
-        B = xa_obj_b_bss(Bundle),
-        case (is_number(B) andalso (B > 0)) of
-            true -> B;
-            false -> 0
-        end
+    BssRaw = xa_obj_b_bss(Bundle),
+    _Schk = case ((not is_number(BssRaw)) orelse
+        (BssRaw < 0) orelse
+        (TextSz > 2147483647) orelse
+        (DataSz > 2147483647) orelse
+        (BssRaw > 2147483647)) of
+        true -> error("xa-obj-macho-emit: section size out of 32-bit Mach-O range");
+        false -> true
     end,
+    BssSz = BssRaw,
     Fileoff = 480,
     DataAddr = xa_macho_align_up(TextSz, 16),
     TextPad = al_wrap((DataAddr - TextSz)),
@@ -1555,6 +1562,13 @@ xa_obj_macho_emit(Bundle0) ->
     StrOff = al_wrap((SymOff + al_wrap((Nsyms * 16)))),
     StRes = xa_macho_build_strtab(AllSyms, 1, [bytes_byte(0)], nil),
     StrSz = al_nth(0, StRes),
+    _Ochk = case ((Nsyms > 16777215) orelse
+        (SymOff > 4294967295) orelse
+        (StrOff > 4294967295) orelse
+        (StrSz > 4294967295)) of
+        true -> error("xa-obj-macho-emit: Mach-O symbol/string table exceeds 24/32-bit limits");
+        false -> true
+    end,
     StrBytes = al_nth(1, StRes),
     Nlists = al_nth(2, StRes),
     HdrStr = xa_macho_build_header(

@@ -1183,7 +1183,7 @@ func xacRunShadowedP(path string, fn any) bool {
 	}
 }
 
-// Guard a writable output path against empty strings, control chars, symlinks, input aliasing, and directories.
+// Guard a writable output path against empty strings, control chars, symlinks, input aliasing, directories, and special files.
 // !caps: (!fs-ro !exec !try)
 func xacValidateOutPath(opts XacOpts, flag string, outP any, compiler string) any {
 	if (outP == nil) {
@@ -1201,6 +1201,11 @@ func xacValidateOutPath(opts XacOpts, flag string, outP any, compiler string) an
 			return alAnd(st, func() any { return nth(3, st) })
 		}()) {
 			return alCat(flag, " path is a directory: ", outP)
+		} else if alTruthy(func() any {
+			lst := xacTryLstat(outP)
+			return alAnd(lst, func() any { return (!((nth(2, lst) & 61440) == 32768)) })
+		}()) {
+			return alCat("Security error: refusing non-regular ", flag, " path: ", outP)
 		} else {
 			return nil
 		}

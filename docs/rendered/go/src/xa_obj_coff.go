@@ -242,6 +242,7 @@ func xaObjCoffInternStr(name any, strRev any, strOff any) any {
 
 // Push one 18-byte COFF symbol table entry onto reversed byte accumulator.
 func xaObjCoffPushSym(name any, val any, secNum any, symType any, sclass any, naux any, strRev any, strOff any, acc any) any {
+	_nchk := func() any { if alTruthy(xaObjSymNameValidP(name)) { return true }; return func() any { panic("xa-obj-coff-emit: symbol name must be non-empty and contain no NUL bytes") }() }()
 	ir := xaObjCoffInternStr(name, strRev, strOff)
 	inlineP := nth(0, ir)
 	soff := nth(1, ir)
@@ -768,6 +769,17 @@ func xaObjCoffEmitWithDsecs(bundle any, dsecs any) any {
 	dataPayload := xaObjBData(bundle)
 	dataSz := xaObjCoffPayloadLen(dataPayload)
 	bssSz := xaObjBBss(bundle)
+	_schk := func() any {
+		if ((!numberp(bssSz)) ||
+			(bssSz < 0) ||
+			(textSz > 2147483647) ||
+			(dataSz > 2147483647) ||
+			(bssSz > 2147483647)) {
+			panic("xa-obj-coff-emit: section size out of 32-bit COFF range")
+		} else {
+			return true
+		}
+	}()
 	trelocsIn := xaObjBTrelocs(bundle)
 	drelocsIn := xaObjBDrelocs(bundle)
 	localsIn := xaObjBLocals(bundle)
@@ -848,6 +860,7 @@ func xaObjCoffEmitWithDsecs(bundle any, dsecs any) any {
 	afterPrel := alWrap((afterPdata + xaObjCoffRelocTblSz(npRels)))
 	dwLayRes := xaObjCoffLayoutDw(dsecs, afterPrel, nil)
 	symPtr := alHead(dwLayRes)
+	_ochk := func() any { if ((symPtr > 4294967295) || (strSz > 4294967295) || (nsyms > 4294967295)) { return func() any { panic("xa-obj-coff-emit: COFF symbol/string table offset exceeds 32-bit limit") }() }; return true }()
 	dwLays := alTail(dwLayRes)
 	outRev := func() any {
 		__th_1 := nil

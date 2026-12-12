@@ -1445,6 +1445,7 @@ func xaMachoBuildStrtab(syms any, curOff any, strAcc any, nlistAcc any) any {
 	} else {
 		s := alHead(syms)
 		nm := nth(0, s)
+		_nchk := func() any { if alTruthy(xaObjSymNameValidP(nm)) { return true }; return func() any { panic("xa-obj-macho-emit: symbol name must be non-empty and contain no NUL bytes") }() }()
 		nty := nth(1, s)
 		nsec := nth(2, s)
 		ndesc := nth(3, s)
@@ -1594,14 +1595,19 @@ func xaObjMachoEmit(bundle0 any) any {
 	dataStr := xaMachoBytesStr(xaObjBData(bundle))
 	textSz := alLen(textStr)
 	dataSz := alLen(dataStr)
-	bssSz := func() any {
-		b := xaObjBBss(bundle)
-		if (numberp(b) && (b > 0)) {
-			return b
+	bssRaw := xaObjBBss(bundle)
+	_schk := func() any {
+		if ((!numberp(bssRaw)) ||
+			(bssRaw < 0) ||
+			(textSz > 2147483647) ||
+			(dataSz > 2147483647) ||
+			(bssRaw > 2147483647)) {
+			panic("xa-obj-macho-emit: section size out of 32-bit Mach-O range")
 		} else {
-			return 0
+			return true
 		}
 	}()
+	bssSz := bssRaw
 	fileoff := 480
 	dataAddr := xaMachoAlignUp(textSz, 16)
 	textPad := alWrap((dataAddr - textSz))
@@ -1718,6 +1724,7 @@ func xaObjMachoEmit(bundle0 any) any {
 	strOff := alWrap((symOff + alWrap((nsyms * 16))))
 	stRes := xaMachoBuildStrtab(allSyms, 1, []any{bytesByte(0)}, nil)
 	strSz := nth(0, stRes)
+	_ochk := func() any { if ((nsyms > 16777215) || (symOff > 4294967295) || (strOff > 4294967295) || (strSz > 4294967295)) { return func() any { panic("xa-obj-macho-emit: Mach-O symbol/string table exceeds 24/32-bit limits") }() }; return true }()
 	strBytes := nth(1, stRes)
 	nlists := nth(2, stRes)
 	hdrStr := xaMachoBuildHeader(

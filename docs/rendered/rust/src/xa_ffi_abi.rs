@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 208 fns, 0 structs | 1 effectful]
+// [Alien pure view (rust) | 210 fns, 0 structs | 1 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -2183,6 +2183,8 @@ pub fn xa_ffi_c_keyword_p(s: Val) -> Val {
         "wchar_t",
         "xor",
         "xor_eq",
+        "typeof",
+        "typeof_unqual",
         "NULL",
         "offsetof",
         "max_align_t",
@@ -2207,42 +2209,48 @@ pub fn xa_ffi_c_stdint_name_p(s: Val) -> Val {
     }
 }
 
-/// Reject implementation-reserved names and standard header macros that could change a declaration.
+/// Reject implementation-reserved names, header typedefs/macros (`ExtBytesRegistry`, `EXT_BYTES_*`), and standard macros.
 pub fn xa_ffi_c_header_reserved_p(s: Val) -> Val {
     if (al_at(s, 0) == 95) {
         true
     } else {
-        al_or(
-            xa_ffi_c_keyword_p(s),
-            || al_or(
-                xa_ffi_c_stdint_name_p(s),
-                || xa_ffi_internal_sym_prefix(s, vec![
-                    "ALIEN_FFI_",
-                    "INT8_",
-                    "INT16_",
-                    "INT32_",
-                    "INT64_",
-                    "UINT8_",
-                    "UINT16_",
-                    "UINT32_",
-                    "UINT64_",
-                    "INT_LEAST",
-                    "UINT_LEAST",
-                    "INT_FAST",
-                    "UINT_FAST",
-                    "INTPTR_",
-                    "UINTPTR_",
-                    "INTMAX_",
-                    "UINTMAX_",
-                    "PTRDIFF_",
-                    "SIG_ATOMIC_",
-                    "SIZE_",
-                    "RSIZE_",
-                    "WCHAR_",
-                    "WINT_"
-                ])
+        if (s == "ExtBytesRegistry") {
+            true
+        } else {
+            al_or(
+                xa_ffi_c_keyword_p(s),
+                || al_or(
+                    xa_ffi_c_stdint_name_p(s),
+                    || xa_ffi_internal_sym_prefix(s, vec![
+                        "ALIEN_FFI_",
+                        "ALIEN_EXT_BYTES_",
+                        "EXT_BYTES_",
+                        "INT8_",
+                        "INT16_",
+                        "INT32_",
+                        "INT64_",
+                        "UINT8_",
+                        "UINT16_",
+                        "UINT32_",
+                        "UINT64_",
+                        "INT_LEAST",
+                        "UINT_LEAST",
+                        "INT_FAST",
+                        "UINT_FAST",
+                        "INTPTR_",
+                        "UINTPTR_",
+                        "INTMAX_",
+                        "UINTMAX_",
+                        "PTRDIFF_",
+                        "SIG_ATOMIC_",
+                        "SIZE_",
+                        "RSIZE_",
+                        "WCHAR_",
+                        "WINT_"
+                    ])
+                )
             )
-        )
+        }
     }
 }
 
@@ -2324,6 +2332,26 @@ pub fn xa_ffi_type_to_c99_with_cb(ty: Val, cb_map: Val) -> Val {
     }
 }
 
+/// Collect all callback typedef names recorded in `cb-map` into a set so parameter names never shadow typedefs.
+// local
+fn xa_ffi_cb_typedef_set_loop(ks: Val, cb_map: Val, acc: Val) -> Val {
+    if ks.is_none() {
+        acc
+    } else {
+        xa_ffi_cb_typedef_set_loop(tail(ks), cb_map, map_put(acc, cb_map.get(head(ks)), true))
+    }
+}
+
+/// Build a lookup set of emitted callback typedef names from `cb-map` (empty map when `cb-map` is nil).
+// local
+fn xa_ffi_cb_typedef_set(cb_map: Val) -> Val {
+    if cb_map.is_none() {
+        HashMap::new()
+    } else {
+        xa_ffi_cb_typedef_set_loop(map_keys(cb_map), cb_map, HashMap::new())
+    }
+}
+
 /// Format a typed FFI parameter list into a C99 parameter list string (emitting `"void"` when empty), resolving `c-fn` via `cb-map`.
 pub fn xa_ffi_c99_params_loop_cb(ps: Val, idx: Val, seen: Val, cb_map: Val, acc: Val) -> Val {
     if ps.is_none() {
@@ -2334,12 +2362,15 @@ pub fn xa_ffi_c99_params_loop_cb(ps: Val, idx: Val, seen: Val, cb_map: Val, acc:
         }
     } else {
         let p = head(ps);
-        let pnm0 = xa_ffi_c_param_name(head(p), idx);
+        let cb_set = xa_ffi_cb_typedef_set(cb_map);
+        let pnm_raw = xa_ffi_c_param_name(head(p), idx);
+        let pnm0 = (if cb_set.contains_key(pnm_raw) { concat("p_", pnm_raw) } else { pnm_raw });
         let pnm = xa_ffi_c99_dedup_param(pnm0, idx, seen);
         let nseen0 = map_put(seen, pnm, true);
         let is_cb = (tail(p) == "c-bytes");
+        let lnm0 = (if al_truthy(&(is_cb)) { concat(pnm, "_len") } else { "" });
         let lnm = if al_truthy(&(is_cb)) {
-            xa_ffi_c99_dedup_param(concat(pnm, "_len"), idx, nseen0)
+            xa_ffi_c99_dedup_param((if cb_set.contains_key(lnm0) { concat("p_", lnm0) } else { lnm0 }), idx, nseen0)
         } else {
             ""
         };
@@ -2385,11 +2416,12 @@ pub fn xa_ffi_collect_cb_typedefs_params(ps: Val, pfx: Val, cb_map: Val, idx: Va
             } else {
                 let td = xa_ffi_next_cb_typedef(pfx, idx, exports);
                 let td_name = head(td);
+                let cb_map1 = map_put(cb_map, key, td_name);
                 let ret_c = xa_ffi_type_to_c99(crty);
-                let ps_c = xa_ffi_c99_params_loop(cps, 0, HashMap::new(), "");
+                let ps_c = xa_ffi_c99_params_loop_cb(cps, 0, HashMap::new(), cb_map1, "");
                 let sep = (if ((ret_c.len() > 0) && (al_at(ret_c, al_wrap((ret_c.len() - 1))) == 42)) { "" } else { " " });
                 let line = concat("typedef ", concat(ret_c, concat(sep, concat("(*", concat(td_name, concat(")(", concat(ps_c, ");\n")))))));
-                xa_ffi_collect_cb_typedefs_params(tail(ps), pfx, map_put(cb_map, key, td_name), tail(td), cons(line, lines_rev), exports)
+                xa_ffi_collect_cb_typedefs_params(tail(ps), pfx, cb_map1, tail(td), cons(line, lines_rev), exports)
             }
         } else {
             xa_ffi_collect_cb_typedefs_params(tail(ps), pfx, cb_map, idx, lines_rev, exports)

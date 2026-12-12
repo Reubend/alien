@@ -3290,14 +3290,11 @@ xa_uxd_join_path(Dir, Rel) ->
         end
     end.
 
-%% Check via `sys-stat` whether a path exists and is a regular non-directory file.
+%% Check via `sys-stat` whether a path exists and is a regular file (rejects directories, FIFOs, sockets, and devices).
 % !caps: !fs-ro
 xa_uxd_regfile_p(P) ->
     St = sys_stat(P),
-    case (St =:= nil orelse St =:= []) of
-        true -> nil;
-        false -> al_null(al_nth(3, St))
-    end.
+    ((is_list(St) andalso St =/= []) andalso ((al_nth(2, St) band 61440) =:= 32768)).
 
 %% Parse a newline-delimited manifest file (ignoring comments/blanks) and parse all referenced `.aln` source files.
 % !caps: !fs-ro
@@ -3416,11 +3413,17 @@ xa_uxd_read_compile_req(Req, Fingerprint) ->
             al_null(xa_uxd_absolute_path_p(OutPath)) orelse
             al_null(xa_uxd_absolute_path_p(al_nth(12, Req)))) of
             true -> al_cons(nil, "bad compile paths");
-            false -> case al_truthy(IsMan) of
-                true -> xa_uxd_read_manifest(SrcPath, al_nth(12, Req));
-                false -> case al_null(xa_uxd_regfile_p(SrcPath)) of
-                    true -> al_cons(nil, "file not found");
-                    false -> al_cons(true, xa_std_parse_lisp(read_file(SrcPath)))
+            false -> case al_truthy(begin
+                St = sys_lstat(OutPath),
+                ((is_list(St) andalso St =/= []) andalso (not ((al_nth(2, St) band 61440) =:= 32768)))
+            end) of
+                true -> al_cons(nil, "refusing symlink or non-regular output path");
+                false -> case al_truthy(IsMan) of
+                    true -> xa_uxd_read_manifest(SrcPath, al_nth(12, Req));
+                    false -> case al_null(xa_uxd_regfile_p(SrcPath)) of
+                        true -> al_cons(nil, "file not found");
+                        false -> al_cons(true, xa_std_parse_lisp(read_file(SrcPath)))
+                    end
                 end
             end
         end

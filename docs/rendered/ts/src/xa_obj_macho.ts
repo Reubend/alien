@@ -1164,6 +1164,11 @@ export function xaMachoBuildStrtab(syms: unknown, curOff: unknown, strAcc: unkno
   } else {
     const s = head(syms);
     const nm = nth(0n, s);
+    const _nchk = (
+      al_truthy(xaObjSymNameValidP(nm))
+        ? true
+        : (() => { throw new Error("xa-obj-macho-emit: symbol name must be non-empty and contain no NUL bytes"); })()
+    );
     const nty = nth(1n, s);
     const nsec = nth(2n, s);
     const ndesc = nth(3n, s);
@@ -1316,14 +1321,17 @@ export function xaObjMachoEmit(bundle0: unknown): unknown {
   const dataStr = xaMachoBytesStr(xaObjBData(bundle));
   const textSz = al_len(textStr);
   const dataSz = al_len(dataStr);
-  const bssSz = (() => {
-    const b = xaObjBBss(bundle);
-    if ((numberp(b) && (b > 0n))) {
-      return b;
-    } else {
-      return 0n;
-    }
-  })();
+  const bssRaw = xaObjBBss(bundle);
+  const _schk = (
+    ((!numberp(bssRaw)) ||
+      (bssRaw < 0n) ||
+      (textSz > 2147483647n) ||
+      (dataSz > 2147483647n) ||
+      (bssRaw > 2147483647n))
+      ? (() => { throw new Error("xa-obj-macho-emit: section size out of 32-bit Mach-O range"); })()
+      : true
+  );
+  const bssSz = bssRaw;
   const fileoff = 480n;
   const dataAddr = xaMachoAlignUp(textSz, 16n);
   const textPad = al_wrap((dataAddr - textSz));
@@ -1384,6 +1392,14 @@ export function xaObjMachoEmit(bundle0: unknown): unknown {
   const strOff = al_wrap((symOff + al_wrap((nsyms * 16n))));
   const stRes = xaMachoBuildStrtab(allSyms, 1n, [bytesByte(0n)], null);
   const strSz = nth(0n, stRes);
+  const _ochk = (
+    ((nsyms > 16777215n) ||
+      (symOff > 4294967295n) ||
+      (strOff > 4294967295n) ||
+      (strSz > 4294967295n))
+      ? (() => { throw new Error("xa-obj-macho-emit: Mach-O symbol/string table exceeds 24/32-bit limits"); })()
+      : true
+  );
   const strBytes = nth(1n, stRes);
   const nlists = nth(2n, stRes);
   const hdrStr = xaMachoBuildHeader(plat, minos, sdk, textSz, dataAddr, dataSz, dataOff, bssAddr, bssSz, vmsize, filesize, trelOff, nTrel, drelOff, nDrel, symOff, nsyms, strOff, strSz, nLoc, nExtdef, afterGlob, nUndef);

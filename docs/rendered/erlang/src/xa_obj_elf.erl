@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 162 fns, 0 structs | 1 effectful]
+% [Alien pure view (erlang) | 164 fns, 0 structs | 1 effectful]
 -module(alien_mod).
--export([xa_obj_mk_bundle/15, xa_obj_b_arch/1, xa_obj_b_os/1, xa_obj_b_fmt/1, xa_obj_b_lib_p/1, xa_obj_b_lib_pfx/1, xa_obj_b_minos/1, xa_obj_b_sdk/1, xa_obj_b_text/1, xa_obj_b_data/1, xa_obj_b_bss/1, xa_obj_b_trelocs/1, xa_obj_b_drelocs/1, xa_obj_b_locals/1, xa_obj_b_globals/1, xa_obj_b_exts/1, xa_obj_mk_treloc/6, xa_obj_tr_off/1, xa_obj_tr_kind/1, xa_obj_tr_skind/1, xa_obj_tr_sname/1, xa_obj_tr_addend/1, xa_obj_tr_nextoff/1, xa_obj_mk_dreloc/4, xa_obj_dr_off/1, xa_obj_dr_skind/1, xa_obj_dr_sname/1, xa_obj_dr_addend/1, xa_obj_mk_sym/5, xa_obj_sym_name/1, xa_obj_sym_sec/1, xa_obj_sym_off/1, xa_obj_sym_size/1, xa_obj_sym_kind/1, xa_obj_sym_display_name/1, xa_obj_lbl_name/1, xa_obj_lbl_off/2, xa_obj_num_lbl_def/5, xa_obj_map_num_trelocs/6, xa_obj_map_num_drelocs/6, xa_obj_elf_push_u16/2, xa_obj_elf_push_u32/2, xa_obj_elf_push_u64/2, xa_obj_elf_push_zeros/2, xa_obj_elf_push_str_loop/4, xa_obj_elf_push_cstr/2, xa_obj_elf_close_blk/2, xa_obj_elf_join_done/1, xa_obj_elf_u64_str/1, xa_obj_elf_blist_str_loop/4, xa_obj_elf_vec_str_loop/6, xa_obj_elf_payload_str/1, xa_obj_elf_zeros_str/1, xa_obj_elf_push_bytes_list/2, xa_obj_elf_push_vec_loop/4, xa_obj_elf_payload_len/1, xa_obj_elf_push_payload/2, xa_obj_elf_align/2, xa_obj_elf_sec_shndx/1, xa_obj_elf_sec_size/4, xa_obj_elf_sym_type/1, xa_obj_elf_insert_sorted/3, xa_obj_elf_sort_unique_strs/2, xa_obj_elf_index_locals/5, xa_obj_elf_check_globals/5, xa_obj_elf_check_exts/2, xa_obj_elf_strtab_add/2, xa_obj_elf_strtab_add_blk/2, xa_obj_elf_strtab_finish/1, xa_obj_elf_blk_finish/1, xa_obj_elf_push_sym/7, xa_obj_elf_symblk_push/7, xa_obj_elf_emit_def_syms_blk/4, xa_obj_elf_emit_ext_syms_blk/5, xa_obj_elf_emit_def_syms/4, xa_obj_elf_emit_ext_syms/5, xa_obj_elf_push_rela/5, xa_obj_elf_relablk_push/5, xa_obj_elf_chk_pic_addend/2, xa_obj_elf_resolve_local/3, xa_obj_elf_resolve_ext/2, xa_obj_elf_decode_x64_treloc/4, xa_obj_elf_emit_x64_treloc/5, xa_obj_elf_decode_a64_treloc/4, xa_obj_elf_emit_a64_treloc/5, xa_obj_elf_emit_trelocs/6, xa_obj_elf_emit_trelocs_str/6, xa_obj_elf_emit_drelocs/6, xa_obj_elf_emit_drelocs_str/6, xa_obj_elf_push_ehdr/5, xa_obj_elf_push_shdr/11, xa_obj_elf_private_lbl_p/1, xa_obj_elf_filter_locals/3, xa_obj_elf_entry_func_p/1, xa_obj_elf_func_offs/2, xa_obj_elf_merge_ints/3, xa_obj_elf_merge_runs/2, xa_obj_elf_sort_runs/1, xa_obj_elf_sort_ints/1, xa_obj_elf_singletons/2, xa_obj_elf_next_map/3, xa_obj_elf_size_funcs_ex/4, xa_obj_elf_size_funcs/3, xa_obj_prune_bss_bundle/1, xa_obj_elf_emit/1, xa_obj_bytes_to_strs/2, xa_obj_write_file/2, xa_ffi_cstr_clone_one/7]).
+-export([xa_obj_mk_bundle/15, xa_obj_b_arch/1, xa_obj_b_os/1, xa_obj_b_fmt/1, xa_obj_b_lib_p/1, xa_obj_b_lib_pfx/1, xa_obj_b_minos/1, xa_obj_b_sdk/1, xa_obj_b_text/1, xa_obj_b_data/1, xa_obj_b_bss/1, xa_obj_b_trelocs/1, xa_obj_b_drelocs/1, xa_obj_b_locals/1, xa_obj_b_globals/1, xa_obj_b_exts/1, xa_obj_mk_treloc/6, xa_obj_tr_off/1, xa_obj_tr_kind/1, xa_obj_tr_skind/1, xa_obj_tr_sname/1, xa_obj_tr_addend/1, xa_obj_tr_nextoff/1, xa_obj_mk_dreloc/4, xa_obj_dr_off/1, xa_obj_dr_skind/1, xa_obj_dr_sname/1, xa_obj_dr_addend/1, xa_obj_mk_sym/5, xa_obj_sym_name/1, xa_obj_sym_sec/1, xa_obj_sym_off/1, xa_obj_sym_size/1, xa_obj_sym_kind/1, xa_obj_sym_display_name/1, xa_obj_lbl_name/1, xa_obj_lbl_off/2, xa_obj_num_lbl_def/5, xa_obj_map_num_trelocs/6, xa_obj_map_num_drelocs/6, xa_obj_elf_push_u16/2, xa_obj_elf_push_u32/2, xa_obj_elf_push_u64/2, xa_obj_elf_push_zeros/2, xa_obj_elf_push_str_loop/4, xa_obj_elf_push_cstr/2, xa_obj_elf_close_blk/2, xa_obj_elf_join_done/1, xa_obj_elf_u64_str/1, xa_obj_elf_blist_str_loop/4, xa_obj_elf_vec_str_loop/6, xa_obj_elf_payload_str/1, xa_obj_elf_zeros_str/1, xa_obj_elf_push_bytes_list/2, xa_obj_elf_push_vec_loop/4, xa_obj_elf_payload_len/1, xa_obj_elf_push_payload/2, xa_obj_elf_align/2, xa_obj_elf_sec_shndx/1, xa_obj_elf_sec_size/4, xa_obj_elf_sym_type/1, xa_obj_elf_insert_sorted/3, xa_obj_elf_sort_unique_strs/2, xa_obj_elf_index_locals/5, xa_obj_elf_check_globals/5, xa_obj_sym_name_valid_p/1, xa_obj_elf_check_exts/2, xa_obj_elf_strtab_add/2, xa_obj_elf_strtab_add_blk/2, xa_obj_elf_strtab_finish/1, xa_obj_elf_blk_finish/1, xa_obj_elf_push_sym/7, xa_obj_elf_symblk_push/7, xa_obj_elf_emit_def_syms_blk/4, xa_obj_elf_emit_ext_syms_blk/5, xa_obj_elf_emit_def_syms/4, xa_obj_elf_emit_ext_syms/5, xa_obj_elf_push_rela/5, xa_obj_elf_relablk_push/5, xa_obj_elf_chk_pic_addend/2, xa_obj_elf_resolve_local/3, xa_obj_elf_resolve_ext/2, xa_obj_elf_decode_x64_treloc/4, xa_obj_elf_emit_x64_treloc/5, xa_obj_elf_decode_a64_treloc/4, xa_obj_elf_emit_a64_treloc/5, xa_obj_elf_emit_trelocs/6, xa_obj_elf_emit_trelocs_str/6, xa_obj_elf_emit_drelocs/6, xa_obj_elf_emit_drelocs_str/6, xa_obj_elf_push_ehdr/5, xa_obj_elf_push_shdr/11, xa_obj_elf_private_lbl_p/1, xa_obj_elf_filter_locals/3, xa_obj_elf_entry_func_p/1, xa_obj_elf_func_offs/2, xa_obj_elf_merge_ints/3, xa_obj_elf_merge_runs/2, xa_obj_elf_sort_runs/1, xa_obj_elf_sort_ints/1, xa_obj_elf_singletons/2, xa_obj_elf_next_map/3, xa_obj_elf_size_funcs_ex/4, xa_obj_elf_size_funcs/3, xa_obj_prune_bss_bundle/1, xa_obj_elf_emit/1, xa_obj_bytes_to_strs/2, xa_obj_write_file/2, xa_ffi_cstr_clone_one/7]).
 
 %% Construct a unified relocatable object bundle consumed by ELF64 and Mach-O emitters.
 xa_obj_mk_bundle(Arch, Os, ObjFmt, LibP, LibPfx, Minos, Sdk, TextBytes, DataBytes, BssSize, TextRelocs, DataRelocs, LocalDefs, GlobalDefs, ExtSyms) ->
@@ -600,13 +600,35 @@ xa_obj_elf_check_globals(Defs, TextSz, DataSz, BssSz, Seen) ->
             end
     end.
 
-%% Verify no external symbol collides with a defined global symbol.
+%% Scan bytes [i..n) of string `s` to verify no embedded NUL byte appears in an object symbol name.
+% local
+xa_obj_sym_no_nul_loop(S, I, N) ->
+    case (I >= N) of
+        true -> true;
+        false -> case (al_at(S, I) =:= 0) of
+            true -> nil;
+            false -> xa_obj_sym_no_nul_loop(S, al_wrap((I + 1)), N)
+        end
+    end.
+
+%% Return true when `nm` is a non-empty string free of embedded NUL bytes (valid for ELF/COFF/Mach-O string tables).
+xa_obj_sym_name_valid_p(Nm) ->
+    case is_list(Nm) of
+        true ->
+            case (al_len(Nm) > 0) of true -> xa_obj_sym_no_nul_loop(Nm, 0, al_len(Nm)); false -> nil end;
+        false -> nil
+    end.
+
+%% Verify no external symbol collides with a defined global symbol or carries an invalid name.
 xa_obj_elf_check_exts(Exts, Gseen) ->
     case (Exts =:= nil orelse Exts =:= []) of
         true -> true;
-        false -> case maps:is_key(al_car(Exts), Gseen) of
-            true -> error(("xa-obj-elf-emit: external symbol collides with global definition: " ++ al_car(Exts)));
-            false -> xa_obj_elf_check_exts(al_cdr(Exts), Gseen)
+        false -> case al_null(xa_obj_sym_name_valid_p(al_car(Exts))) of
+            true -> error("xa-obj-elf-emit: external symbol name must be non-empty and contain no NUL bytes");
+            false -> case maps:is_key(al_car(Exts), Gseen) of
+                true -> error(("xa-obj-elf-emit: external symbol collides with global definition: " ++ al_car(Exts)));
+                false -> xa_obj_elf_check_exts(al_cdr(Exts), Gseen)
+            end
         end
     end.
 
@@ -1513,12 +1535,12 @@ xa_obj_elf_index_locals_fast(Defs, TextSz, DataSz, BssSz, M, Foffs) ->
                     false -> BssSz
                 end
             end,
-            case ((Off < 0) orelse (Off > Lim) orelse (Sz < 0) orelse ((Off + Sz) > Lim)) of
-                true -> error(("xa-obj-elf-emit: local symbol out of section bounds: " ++ Nm));
-                false ->
-                    Foffs1 = case ((Shndx =:= 1) andalso
+            case al_null(xa_obj_sym_name_valid_p(Nm)) of
+                true -> error("xa-obj-elf-emit: local symbol name must be non-empty and contain no NUL bytes");
+                false -> case ((Off < 0) orelse (Off > Lim) orelse (Sz < 0) orelse ((Off + Sz) > Lim)) of
+                    true -> error(("xa-obj-elf-emit: local symbol out of section bounds: " ++ Nm));
+                    false -> Foffs1 = case ((Shndx =:= 1) andalso
                         (xa_obj_elf_sym_type(Kind) =:= 2) andalso
-                        is_list(Nm) andalso
                         (not ((al_len(Nm) >= 1) andalso (al_at(Nm, 0) =:= 46)))) of
                         true -> al_cons(Off, Foffs);
                         false -> Foffs
@@ -1531,6 +1553,7 @@ xa_obj_elf_index_locals_fast(Defs, TextSz, DataSz, BssSz, M, Foffs) ->
                         al_put(M, Nm, al_cons(Shndx, Off)),
                         Foffs1
                     )
+                end
             end
     end.
 
@@ -1557,18 +1580,20 @@ xa_obj_elf_check_globals_fast(Defs, TextSz, DataSz, BssSz, Seen, Foffs) ->
                     false -> BssSz
                 end
             end,
-            case maps:is_key(Nm, Seen) of
-                true -> error(("xa-obj-elf-emit: duplicate global symbol: " ++ Nm));
-                false -> case ((Off < 0) orelse (Off > Lim) orelse (Sz < 0) orelse ((Off + Sz) > Lim)) of
-                    true -> error(("xa-obj-elf-emit: global symbol out of section bounds: " ++ Nm));
-                    false -> Foffs1 = case ((Shndx =:= 1) andalso
-                        (xa_obj_elf_sym_type(Kind) =:= 2) andalso
-                        is_list(Nm) andalso
-                        (not ((al_len(Nm) >= 1) andalso (al_at(Nm, 0) =:= 46)))) of
-                        true -> al_cons(Off, Foffs);
-                        false -> Foffs
-                    end,
-                    xa_obj_elf_check_globals_fast(al_cdr(Defs), TextSz, DataSz, BssSz, al_put(Seen, Nm, true), Foffs1)
+            case al_null(xa_obj_sym_name_valid_p(Nm)) of
+                true -> error("xa-obj-elf-emit: global symbol name must be non-empty and contain no NUL bytes");
+                false -> case maps:is_key(Nm, Seen) of
+                    true -> error(("xa-obj-elf-emit: duplicate global symbol: " ++ Nm));
+                    false -> case ((Off < 0) orelse (Off > Lim) orelse (Sz < 0) orelse ((Off + Sz) > Lim)) of
+                        true -> error(("xa-obj-elf-emit: global symbol out of section bounds: " ++ Nm));
+                        false -> Foffs1 = case ((Shndx =:= 1) andalso
+                            (xa_obj_elf_sym_type(Kind) =:= 2) andalso
+                            (not ((al_len(Nm) >= 1) andalso (al_at(Nm, 0) =:= 46)))) of
+                            true -> al_cons(Off, Foffs);
+                            false -> Foffs
+                        end,
+                        xa_obj_elf_check_globals_fast(al_cdr(Defs), TextSz, DataSz, BssSz, al_put(Seen, Nm, true), Foffs1)
+                    end
                 end
             end
     end.
@@ -2169,9 +2194,15 @@ xa_obj_elf_emit(Bundle0) ->
     Shs = xa_obj_elf_build_shstr(TextSecName),
     ShstrStr = al_nth(0, Shs),
     ShstrSz = al_len(ShstrStr),
-    _Achk = case ((TextAlign band al_wrap((TextAlign - 1))) =:= 0) of
+    _Uchk = case ((FirstGlobal > 4294967295) orelse (ExtStart > 4294967295) orelse (StrSz > 4294967295)) of
+        true -> error("xa-obj-elf-emit: symbol/string table exceeds 32-bit ELF limit");
+        false -> true
+    end,
+    _Achk = case (is_number(TextAlign) andalso
+        (TextAlign > 0) andalso
+        ((TextAlign band al_wrap((TextAlign - 1))) =:= 0)) of
         true -> true;
-        false -> error(("xa-obj-elf-emit: text section alignment must be a power of two: " ++ al_str(TextAlign)))
+        false -> error(("xa-obj-elf-emit: text section alignment must be a positive power of two: " ++ al_str(TextAlign)))
     end,
     TextOff = xa_obj_elf_align(64, TextAlign),
     PadEhdr = al_wrap((TextOff - 64)),

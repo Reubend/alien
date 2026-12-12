@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 207 fns, 0 structs | 22 effectful]
+// [Alien pure view (ts) | 208 fns, 0 structs | 23 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -3068,6 +3068,24 @@ export function xaCompileAirObjOptsIr(forms: unknown, tgtDesc: unknown, outObjPa
   return xaCompileAirObjOptsIrFpc(forms, tgtDesc, outObjPath, libP, libPfx, hdrPath, modmapPath, minos, sdk, capsStr, shk, o2, contracts, tcMode, nurseryBytes, allowStash, checkP, null);
 }
 
+/** Fail closed when an object, header, or modulemap output path already exists as a symlink, FIFO, directory, or device. */
+// local
+/** @caps (!fs-ro !try) */
+function xaObjCheckOutPathSafe(path: unknown, label: unknown): unknown {
+  const r = xaTry(
+    (() => {
+      return sysLstat(path);
+    })
+  );
+  if ((al_eq(al_at(r, 0n), sym("ok")) &&
+    pairp(al_at(r, 1n)) &&
+    (!((nth(2n, al_at(r, 1n)) & 61440n) === 32768n)))) {
+    throw new Error(("Security error: refusing symlink or non-regular " + (label + (" path: " + path))));
+  } else {
+    return true;
+  }
+}
+
 /** `xa-compile-air-obj-opts-ir` threading explicit `--fp-contract` override (`"fast"`, `"off"`, or `nil`). */
 /** @caps (!io !fs !exec !try !jit) */
 export function xaCompileAirObjOptsIrFpc(forms: unknown, tgtDesc: unknown, outObjPath: unknown, libP: unknown, libPfx: unknown, hdrPath: unknown, modmapPath: unknown, minos: unknown, sdk: unknown, capsStr: unknown, shk: unknown, o2: unknown, contracts: unknown, tcMode: unknown, nurseryBytes: unknown, allowStash: unknown, checkP: unknown, fpContract: unknown): unknown {
@@ -3094,6 +3112,17 @@ export function xaCompileAirObjOptsIrFpc(forms: unknown, tgtDesc: unknown, outOb
   const ffi = (al_truthy(hasHdr) ? cons(nth(5n, prep), nth(6n, prep)) : null);
   const _verify = (al_truthy(checkP) ? xaAirM4bVerifyUser(nth(1n, prep)) : true);
   const objBytes = xaObjFinishIsa(prep, td, libP, pfx, minos, sdk, nurseryBytes, checkP, shk);
+  if (al_truthy(hasHdr)) {
+    xaObjCheckOutPathSafe(hdrPath, "--emit-header");
+  } else {
+    true;
+  }
+  if (al_truthy(hasMm)) {
+    xaObjCheckOutPathSafe(modmapPath, "--emit-modulemap");
+  } else {
+    true;
+  }
+  xaObjCheckOutPathSafe(outObjPath, "--out-obj");
   if (al_truthy(hasHdr)) {
     writeFile(hdrPath, xaFfiEmitHeaderForTgt(head(ffi), tail(ffi), pfx, td));
   }

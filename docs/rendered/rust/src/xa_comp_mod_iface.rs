@@ -2909,15 +2909,11 @@ pub fn xa_uxd_join_path(dir: String, rel: String) -> String {
     }
 }
 
-/// Check via `sys-stat` whether a path exists and is a regular non-directory file.
+/// Check via `sys-stat` whether a path exists and is a regular file (rejects directories, FIFOs, sockets, and devices).
 // !caps: !fs-ro
 pub fn xa_uxd_regfile_p(p: Val) -> Val {
     let st = sys_stat(p);
-    if st.is_none() {
-        None
-    } else {
-        (nth(3, st)).is_none()
-    }
+    (pairp(st) && ((nth(2, st) & 61440) == 32768))
 }
 
 /// Parse a newline-delimited manifest file (ignoring comments/blanks) and parse all referenced `.aln` source files.
@@ -3035,6 +3031,11 @@ pub fn xa_uxd_read_compile_req(req: Val, fingerprint: Val) -> Val {
             xa_uxd_absolute_path_p(out_path).is_none() ||
             (xa_uxd_absolute_path_p(nth(12, req))).is_none()) {
             cons(None, "bad compile paths")
+        } else if al_truthy(&({
+            let st = sys_lstat(out_path);
+            (pairp(st) && (!((nth(2, st) & 61440) == 32768)))
+        })) {
+            cons(None, "refusing symlink or non-regular output path")
         } else if al_truthy(&(is_man)) {
             xa_uxd_read_manifest(src_path, nth(12, req))
         } else if xa_uxd_regfile_p(src_path).is_none() {

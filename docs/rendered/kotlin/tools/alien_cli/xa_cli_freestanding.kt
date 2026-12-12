@@ -403,6 +403,12 @@ private fun xacFsCheckOutPaths(specs: List<List<Any?>>): Any? {
                     }) != null -> {
                         return flag + " path is a directory: " + outP
                     }
+                    (run {
+                        val lst = xacTryLstat(outP)
+                        (lst != null && !((nth(2L, lst) and 61440L) == 32768L))
+                    }) != null -> {
+                        return "Security error: refusing non-regular " + flag + " path: " + outP
+                    }
                     else -> {
                         return xacFsCheckOutPaths(specs.second)
                     }

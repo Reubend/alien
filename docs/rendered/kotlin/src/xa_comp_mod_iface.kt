@@ -3021,15 +3021,11 @@ fun xaUxdJoinPath(dir: String, rel: String): String {
     }
 }
 
-// Check via `sys-stat` whether a path exists and is a regular non-directory file.
+// Check via `sys-stat` whether a path exists and is a regular file (rejects directories, FIFOs, sockets, and devices).
 // !caps: !fs-ro
 fun xaUxdRegfileP(p: Any?): Any? {
     val st = sysStat(p)
-    if (st == null) {
-        return null
-    } else {
-        return (nth(3L, st)) == null
-    }
+    return (pairp(st) && (nth(2L, st) and 61440L) == 32768L)
 }
 
 // Parse a newline-delimited manifest file (ignoring comments/blanks) and parse all referenced `.aln` source files.
@@ -3154,6 +3150,12 @@ fun xaUxdReadCompileReq(req: Any?, fingerprint: Any?): Any? {
                     xaUxdAbsolutePathP(outPath) == null ||
                     (xaUxdAbsolutePathP(nth(12L, req))) == null) -> {
                     return Pair(null, "bad compile paths")
+                }
+                run {
+                    val st = sysLstat(outPath)
+                    (pairp(st) && !((nth(2L, st) and 61440L) == 32768L))
+                } -> {
+                    return Pair(null, "refusing symlink or non-regular output path")
                 }
                 isMan != null -> {
                     return xaUxdReadManifest(srcPath, nth(12L, req))

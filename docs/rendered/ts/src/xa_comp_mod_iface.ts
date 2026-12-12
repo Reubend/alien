@@ -2909,15 +2909,11 @@ export function xaUxdJoinPath(dir: string, rel: string): string {
   }
 }
 
-/** Check via `sys-stat` whether a path exists and is a regular non-directory file. */
+/** Check via `sys-stat` whether a path exists and is a regular file (rejects directories, FIFOs, sockets, and devices). */
 /** @caps !fs-ro */
 export function xaUxdRegfileP(p: unknown): unknown {
   const st = sysStat(p);
-  if ((st === null)) {
-    return null;
-  } else {
-    return al_bool((nth(3n, st) === null));
-  }
+  return (pairp(st) && al_bool(((nth(2n, st) & 61440n) === 32768n)));
 }
 
 /** Parse a newline-delimited manifest file (ignoring comments/blanks) and parse all referenced `.aln` source files. */
@@ -3034,6 +3030,11 @@ export function xaUxdReadCompileReq(req: unknown, fingerprint: unknown): unknown
       (xaUxdAbsolutePathP(outPath) === null) ||
       (xaUxdAbsolutePathP(nth(12n, req)) === null))) {
       return cons(null, "bad compile paths");
+    } else if (al_truthy((() => {
+      const st = sysLstat(outPath);
+      return (pairp(st) && al_bool((!((nth(2n, st) & 61440n) === 32768n))));
+    })())) {
+      return cons(null, "refusing symlink or non-regular output path");
     } else if (al_truthy(isMan)) {
       return xaUxdReadManifest(srcPath, nth(12n, req));
     } else if ((xaUxdRegfileP(srcPath) === null)) {

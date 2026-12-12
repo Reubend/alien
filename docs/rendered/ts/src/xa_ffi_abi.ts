@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 208 fns, 0 structs | 1 effectful]
+// [Alien pure view (ts) | 210 fns, 0 structs | 1 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -2233,6 +2233,8 @@ export function xaFfiCKeywordP(s: unknown): unknown {
     "wchar_t",
     "xor",
     "xor_eq",
+    "typeof",
+    "typeof_unqual",
     "NULL",
     "offsetof",
     "max_align_t",
@@ -2257,41 +2259,47 @@ export function xaFfiCStdintNameP(s: unknown): unknown {
   );
 }
 
-/** Reject implementation-reserved names and standard header macros that could change a declaration. */
+/** Reject implementation-reserved names, header typedefs/macros (`ExtBytesRegistry`, `EXT_BYTES_*`), and standard macros. */
 export function xaFfiCHeaderReservedP(s: unknown): unknown {
   return (
     (al_at(s, 0n) === 95n)
       ? true
-      : al_or(
-        xaFfiCKeywordP(s),
-        () => al_or(
-          xaFfiCStdintNameP(s),
-          () => xaFfiInternalSymPrefix(s, [
-            "ALIEN_FFI_",
-            "INT8_",
-            "INT16_",
-            "INT32_",
-            "INT64_",
-            "UINT8_",
-            "UINT16_",
-            "UINT32_",
-            "UINT64_",
-            "INT_LEAST",
-            "UINT_LEAST",
-            "INT_FAST",
-            "UINT_FAST",
-            "INTPTR_",
-            "UINTPTR_",
-            "INTMAX_",
-            "UINTMAX_",
-            "PTRDIFF_",
-            "SIG_ATOMIC_",
-            "SIZE_",
-            "RSIZE_",
-            "WCHAR_",
-            "WINT_"
-          ])
-        )
+      : (
+        al_equal(s, "ExtBytesRegistry")
+          ? true
+          : al_or(
+            xaFfiCKeywordP(s),
+            () => al_or(
+              xaFfiCStdintNameP(s),
+              () => xaFfiInternalSymPrefix(s, [
+                "ALIEN_FFI_",
+                "ALIEN_EXT_BYTES_",
+                "EXT_BYTES_",
+                "INT8_",
+                "INT16_",
+                "INT32_",
+                "INT64_",
+                "UINT8_",
+                "UINT16_",
+                "UINT32_",
+                "UINT64_",
+                "INT_LEAST",
+                "UINT_LEAST",
+                "INT_FAST",
+                "UINT_FAST",
+                "INTPTR_",
+                "UINTPTR_",
+                "INTMAX_",
+                "UINTMAX_",
+                "PTRDIFF_",
+                "SIG_ATOMIC_",
+                "SIZE_",
+                "RSIZE_",
+                "WCHAR_",
+                "WINT_"
+              ])
+            )
+          )
       )
   );
 }
@@ -2370,6 +2378,26 @@ export function xaFfiTypeToC99WithCb(ty: unknown, cbMap: unknown): unknown {
   }
 }
 
+/** Collect all callback typedef names recorded in `cb-map` into a set so parameter names never shadow typedefs. */
+// local
+function xaFfiCbTypedefSetLoop(ks: unknown, cbMap: unknown, acc: unknown): unknown {
+  if ((ks === null)) {
+    return acc;
+  } else {
+    return xaFfiCbTypedefSetLoop(tail(ks), cbMap, mapPut(acc, (cbMap.get(head(ks)) ?? null), true));
+  }
+}
+
+/** Build a lookup set of emitted callback typedef names from `cb-map` (empty map when `cb-map` is nil). */
+// local
+function xaFfiCbTypedefSet(cbMap: unknown): unknown {
+  if ((cbMap === null)) {
+    return new Map();
+  } else {
+    return xaFfiCbTypedefSetLoop(mapKeys(cbMap), cbMap, new Map());
+  }
+}
+
 /** Format a typed FFI parameter list into a C99 parameter list string (emitting `"void"` when empty), resolving `c-fn` via `cb-map`. */
 export function xaFfiC99ParamsLoopCb(ps: unknown, idx: unknown, seen: unknown, cbMap: unknown, acc: unknown): unknown {
   if ((ps === null)) {
@@ -2380,11 +2408,18 @@ export function xaFfiC99ParamsLoopCb(ps: unknown, idx: unknown, seen: unknown, c
     }
   } else {
     const p = head(ps);
-    const pnm0 = xaFfiCParamName(head(p), idx);
+    const cbSet = xaFfiCbTypedefSet(cbMap);
+    const pnmRaw = xaFfiCParamName(head(p), idx);
+    const pnm0 = (cbSet.has(pnmRaw) ? ("p_" + pnmRaw) : pnmRaw);
     const pnm = xaFfiC99DedupParam(pnm0, idx, seen);
     const nseen0 = mapPut(seen, pnm, true);
     const isCb = al_equal(tail(p), "c-bytes");
-    const lnm = (al_truthy(isCb) ? xaFfiC99DedupParam((pnm + "_len"), idx, nseen0) : "");
+    const lnm0 = (al_truthy(isCb) ? (pnm + "_len") : "");
+    const lnm = (
+      al_truthy(isCb)
+        ? xaFfiC99DedupParam((cbSet.has(lnm0) ? ("p_" + lnm0) : lnm0), idx, nseen0)
+        : ""
+    );
     const nseen = (al_truthy(isCb) ? mapPut(nseen0, lnm, true) : nseen0);
     const cty = xaFfiTypeToC99WithCb(tail(p), cbMap);
     const decl = (
@@ -2427,11 +2462,12 @@ export function xaFfiCollectCbTypedefsParams(ps: unknown, pfx: unknown, cbMap: u
       } else {
         const td = xaFfiNextCbTypedef(pfx, idx, exports);
         const tdName = head(td);
+        const cbMap1 = mapPut(cbMap, key, tdName);
         const retC = xaFfiTypeToC99(crty);
-        const psC = xaFfiC99ParamsLoop(cps, 0n, new Map(), "");
+        const psC = xaFfiC99ParamsLoopCb(cps, 0n, new Map(), cbMap1, "");
         const sep = (((al_len(retC) > 0n) && (al_at(retC, al_wrap((al_len(retC) - 1n))) === 42n)) ? "" : " ");
         const line = ("typedef " + (retC + (sep + ("(*" + (tdName + (")(" + (psC + ");\n")))))));
-        return xaFfiCollectCbTypedefsParams(tail(ps), pfx, mapPut(cbMap, key, tdName), tail(td), cons(line, linesRev), exports);
+        return xaFfiCollectCbTypedefsParams(tail(ps), pfx, cbMap1, tail(td), cons(line, linesRev), exports);
       }
     } else {
       return xaFfiCollectCbTypedefsParams(tail(ps), pfx, cbMap, idx, linesRev, exports);

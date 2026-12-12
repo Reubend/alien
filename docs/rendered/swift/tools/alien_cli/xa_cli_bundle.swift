@@ -1211,7 +1211,7 @@ func xacExpandMacrosConflictErr(_ opts: XacOpts) -> Any {
     }
 }
 
-/// Guard --out for --expand-macros/--emit-air against control chars, symlinks, input aliasing, and directories.
+/// Guard --out for --expand-macros/--emit-air against control chars, symlinks, input aliasing, directories, and FIFOs/sockets.
 // !caps: (!fs-ro !exec !try)
 func xacValidateExpandOut(_ opts: XacOpts, _ outP: Any, _ compiler: String) -> Any {
     if outP == nil {
@@ -1229,6 +1229,12 @@ func xacValidateExpandOut(_ opts: XacOpts, _ outP: Any, _ compiler: String) -> A
             return (st != nil && (nth(3, st)) != nil)
         }()) != nil {
             return "--out path is a directory: " + outP
+        } else if (!(outP == "/dev/null") &&
+            ({
+                let lst = xacTryLstat(outP)
+                return (lst != nil && !((nth(2, lst) & 61440) == 32768))
+            }()) != nil) {
+            return "Security error: refusing non-regular --out path: " + outP
         } else {
             return nil
         }
@@ -2767,7 +2773,14 @@ private func xacResolveEntryDepsInfoMc(_ opts: XacOpts, _ entryPath: String, _ l
                                         ({
                                             let pairs = xacDepSourcePairs(mods, nil)
                                             if (xacModuleOutputAliasP(opts["bin"], pairs) ||
-                                                (opts["expand-macros"] != nil && xacModuleOutputAliasP(opts["lean-out"], pairs))) {
+                                                xacModuleOutputAliasP(opts["out-obj"], pairs) ||
+                                                xacModuleOutputAliasP(opts["link-exe"], pairs) ||
+                                                xacModuleOutputAliasP(opts["link-shared"], pairs) ||
+                                                xacModuleOutputAliasP(opts["link-staticlib"], pairs) ||
+                                                xacModuleOutputAliasP(opts["emit-header"], pairs) ||
+                                                xacModuleOutputAliasP(opts["emit-modulemap"], pairs) ||
+                                                ((opts["expand-macros"] != nil || opts["emit-air"] != nil || opts["emit-air-l"] != nil) &&
+                                                    xacModuleOutputAliasP(opts["lean-out"], pairs))) {
                                                 return ("err", "output aliases an imported source")
                                             } else {
                                                 return ("mods", append(mods, [[(entryPath, src), nil, nil, nil, vecGetOr(info, 3, nil)]]))

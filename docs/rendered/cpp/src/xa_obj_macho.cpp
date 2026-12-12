@@ -1837,6 +1837,13 @@ inline std::string al_bytes_u64(int64_t) { return std::string(8, '\0'); }
   } else {
     const auto s = al_head(syms);
     const auto nm = al_nth(int64_t{0}, s);
+    [[maybe_unused]] const auto _nchk = [&]() -> AlVal {
+      if (al_truthy(xa_obj_sym_name_valid_p(nm))) {
+        return true;
+      } else {
+        throw std::runtime_error(al_str("xa-obj-macho-emit: symbol name must be non-empty and contain no NUL bytes"));
+      }
+    }();
     const auto nty = al_nth(int64_t{1}, s);
     const auto nsec = al_nth(int64_t{2}, s);
     const auto ndesc = al_nth(int64_t{3}, s);
@@ -2030,14 +2037,19 @@ inline std::string al_bytes_u64(int64_t) { return std::string(8, '\0'); }
   const auto data_str = xa_macho_bytes_str(xa_obj_b_data(bundle));
   const auto text_sz = al_len(text_str);
   const auto data_sz = al_len(data_str);
-  const auto bss_sz = [&]() -> AlVal {
-    const auto b = xa_obj_b_bss(bundle);
-    if (al_is_int(b) && (b > int64_t{0})) {
-      return b;
+  const auto bss_raw = xa_obj_b_bss(bundle);
+  [[maybe_unused]] const auto _schk = [&]() -> AlVal {
+    if ((!al_is_int(bss_raw)) ||
+      (bss_raw < int64_t{0}) ||
+      (text_sz > int64_t{2147483647}) ||
+      (data_sz > int64_t{2147483647}) ||
+      (bss_raw > int64_t{2147483647})) {
+      throw std::runtime_error(al_str("xa-obj-macho-emit: section size out of 32-bit Mach-O range"));
     } else {
-      return int64_t{0};
+      return true;
     }
   }();
+  const auto bss_sz = bss_raw;
   const auto fileoff = int64_t{480};
   const auto data_addr = xa_macho_align_up(text_sz, int64_t{16});
   const auto text_pad = al_fx_sub(data_addr, text_sz);
@@ -2171,6 +2183,16 @@ inline std::string al_bytes_u64(int64_t) { return std::string(8, '\0'); }
   const auto str_off = al_fx_add(sym_off, al_fx_mul(nsyms, int64_t{16}));
   const auto st_res = xa_macho_build_strtab(all_syms, int64_t{1}, al_list(al_bytes_byte(int64_t{0})), nullptr);
   const auto str_sz = al_nth(int64_t{0}, st_res);
+  [[maybe_unused]] const auto _ochk = [&]() -> AlVal {
+    if ((nsyms > int64_t{16777215}) ||
+      (sym_off > int64_t{4294967295LL}) ||
+      (str_off > int64_t{4294967295LL}) ||
+      (str_sz > int64_t{4294967295LL})) {
+      throw std::runtime_error(al_str("xa-obj-macho-emit: Mach-O symbol/string table exceeds 24/32-bit limits"));
+    } else {
+      return true;
+    }
+  }();
   const auto str_bytes = al_nth(int64_t{1}, st_res);
   const auto nlists = al_nth(int64_t{2}, st_res);
   const auto hdr_str = xa_macho_build_header(

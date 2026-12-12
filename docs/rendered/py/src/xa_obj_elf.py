@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 162 fns, 0 structs | 1 effectful]
+# [Alien pure view (python) | 164 fns, 0 structs | 1 effectful]
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
     __slots__ = ("name",)
@@ -560,10 +560,30 @@ def xa_obj_elf_check_globals(defs, text_sz, data_sz, bss_sz, seen):
         else:
             return xa_obj_elf_check_globals(tail(defs), text_sz, data_sz, bss_sz, map_put(seen, nm, True))
 
-# Verify no external symbol collides with a defined global symbol.
+# Scan bytes [i..n) of string `s` to verify no embedded NUL byte appears in an object symbol name.
+# local
+def xa_obj_sym_no_nul_loop(s, i, n):
+    if (i >= n):
+        return True
+    elif al_num_eq(al_at(s, i), 0):
+        return None
+    else:
+        return xa_obj_sym_no_nul_loop(s, al_wrap((i + 1)), n)
+
+# Return true when `nm` is a non-empty string free of embedded NUL bytes (valid for ELF/COFF/Mach-O string tables).
+def xa_obj_sym_name_valid_p(nm):
+    return (
+        (xa_obj_sym_no_nul_loop(nm, 0, al_len(nm)) if (al_len(nm) > 0) else None)
+        if stringp(nm)
+        else None
+    )
+
+# Verify no external symbol collides with a defined global symbol or carries an invalid name.
 def xa_obj_elf_check_exts(exts, gseen):
     if (exts is None):
         return True
+    elif (xa_obj_sym_name_valid_p(head(exts)) is None):
+        raise RuntimeError("xa-obj-elf-emit: external symbol name must be non-empty and contain no NUL bytes")
     elif (head(exts) in gseen):
         raise RuntimeError(("xa-obj-elf-emit: external symbol collides with global definition: " + head(exts)))
     else:
@@ -1347,14 +1367,15 @@ def xa_obj_elf_index_locals_fast(defs, text_sz, data_sz, bss_sz, m, foffs):
         kind = head(tail(r3))
         shndx = xa_obj_elf_sec_shndx(sec)
         lim = (text_sz if al_num_eq(shndx, 1) else (data_sz if al_num_eq(shndx, 2) else bss_sz))
-        if ((off < 0) or (off > lim) or (sz < 0) or ((off + sz) > lim)):
+        if (xa_obj_sym_name_valid_p(nm) is None):
+            raise RuntimeError("xa-obj-elf-emit: local symbol name must be non-empty and contain no NUL bytes")
+        elif ((off < 0) or (off > lim) or (sz < 0) or ((off + sz) > lim)):
             raise RuntimeError(("xa-obj-elf-emit: local symbol out of section bounds: " + nm))
         else:
             foffs1 = (
                 cons(off, foffs)
                 if (al_num_eq(shndx, 1) and
                     al_num_eq(xa_obj_elf_sym_type(kind), 2) and
-                    stringp(nm) and
                     (not ((al_len(nm) >= 1) and al_num_eq(al_at(nm, 0), 46))))
                 else foffs
             )
@@ -1377,7 +1398,9 @@ def xa_obj_elf_check_globals_fast(defs, text_sz, data_sz, bss_sz, seen, foffs):
         kind = head(tail(r3))
         shndx = xa_obj_elf_sec_shndx(sec)
         lim = (text_sz if al_num_eq(shndx, 1) else (data_sz if al_num_eq(shndx, 2) else bss_sz))
-        if (nm in seen):
+        if (xa_obj_sym_name_valid_p(nm) is None):
+            raise RuntimeError("xa-obj-elf-emit: global symbol name must be non-empty and contain no NUL bytes")
+        elif (nm in seen):
             raise RuntimeError(("xa-obj-elf-emit: duplicate global symbol: " + nm))
         elif ((off < 0) or (off > lim) or (sz < 0) or ((off + sz) > lim)):
             raise RuntimeError(("xa-obj-elf-emit: global symbol out of section bounds: " + nm))
@@ -1386,7 +1409,6 @@ def xa_obj_elf_check_globals_fast(defs, text_sz, data_sz, bss_sz, seen, foffs):
                 cons(off, foffs)
                 if (al_num_eq(shndx, 1) and
                     al_num_eq(xa_obj_elf_sym_type(kind), 2) and
-                    stringp(nm) and
                     (not ((al_len(nm) >= 1) and al_num_eq(al_at(nm, 0), 46))))
                 else foffs
             )
@@ -1673,10 +1695,17 @@ def xa_obj_elf_emit(bundle0):
     shs = xa_obj_elf_build_shstr(text_sec_name)
     shstr_str = nth(0, shs)
     shstr_sz = al_len(shstr_str)
+    _uchk = (
+        raise_err("xa-obj-elf-emit: symbol/string table exceeds 32-bit ELF limit")
+        if ((first_global > 4294967295) or (ext_start > 4294967295) or (str_sz > 4294967295))
+        else True
+    )
     _achk = (
         True
-        if al_num_eq((text_align & al_wrap((text_align - 1))), 0)
-        else raise_err(("xa-obj-elf-emit: text section alignment must be a power of two: " + str(text_align)))
+        if (numberp(text_align) and
+            (text_align > 0) and
+            al_num_eq((text_align & al_wrap((text_align - 1))), 0))
+        else raise_err(("xa-obj-elf-emit: text section alignment must be a positive power of two: " + str(text_align)))
     )
     text_off = xa_obj_elf_align(64, text_align)
     pad_ehdr = al_wrap((text_off - 64))

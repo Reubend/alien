@@ -477,6 +477,11 @@ function xacFsCheckOutPaths(specs) {
         return (al_truthy(st) ? nth(3n, st) : null);
       })())) {
         return (flag + " path is a directory: " + outP);
+      } else if (al_truthy((() => {
+        const lst = xacTryLstat(outP);
+        return (al_truthy(lst) ? al_bool((!((nth(2n, lst) & 61440n) === 32768n))) : null);
+      })())) {
+        return ("Security error: refusing non-regular " + flag + " path: " + outP);
       } else {
         return xacFsCheckOutPaths(tail(specs));
       }

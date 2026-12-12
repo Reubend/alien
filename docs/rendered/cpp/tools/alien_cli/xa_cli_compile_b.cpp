@@ -1541,7 +1541,7 @@ inline int64_t al_sys_unlink(const std::string&) { return 0; }
   }
 }
 
-/// Guard a writable output path against empty strings, control chars, symlinks, input aliasing, and directories.
+/// Guard a writable output path against empty strings, control chars, symlinks, input aliasing, directories, and special files.
 // effects: (!fs-ro !exec !try)
 [[nodiscard]] AlVal xac_validate_out_path(XacOpts opts, std::string flag, AlVal out_p, std::string compiler) {
   if (al_is_null(out_p)) {
@@ -1559,6 +1559,16 @@ inline int64_t al_sys_unlink(const std::string&) { return 0; }
       return al_and(st, [&]() -> AlVal { return al_nth(int64_t{3}, st); });
     }())) {
       return al_cat(flag, " path is a directory: ", out_p);
+    } else if (al_truthy([&]() -> AlVal {
+      const auto lst = xac_try_lstat(out_p);
+      return al_and(
+        lst,
+        [&]() -> AlVal {
+          return (!((al_nth(int64_t{2}, lst) & int64_t{61440}) == int64_t{32768}));
+        }
+      );
+    }())) {
+      return al_cat("Security error: refusing non-regular ", flag, " path: ", out_p);
     } else {
       return nullptr;
     }

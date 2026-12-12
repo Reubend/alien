@@ -348,6 +348,11 @@ private func xacFsCheckOutPaths(_ specs: [[Any]]) -> Any {
                 return (st != nil && (nth(3, st)) != nil)
             }()) != nil {
                 return flag + " path is a directory: " + outP
+            } else if ({
+                let lst = xacTryLstat(outP)
+                return (lst != nil && !((nth(2, lst) & 61440) == 32768))
+            }()) != nil {
+                return "Security error: refusing non-regular " + flag + " path: " + outP
             } else {
                 return xacFsCheckOutPaths(specs.1)
             }

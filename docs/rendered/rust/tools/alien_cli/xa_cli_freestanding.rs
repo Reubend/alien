@@ -424,6 +424,11 @@ fn xac_fs_check_out_paths(specs: Vec<Vec<Val>>) -> Val {
                 (if al_truthy(&(st)) { nth(3, st) } else { None })
             })) {
                 concat(flag, " path is a directory: ", out_p)
+            } else if al_truthy(&({
+                let lst = xac_try_lstat(out_p);
+                (if al_truthy(&(lst)) { (!((nth(2, lst) & 61440) == 32768)) } else { None })
+            })) {
+                concat("Security error: refusing non-regular ", flag, " path: ", out_p)
             } else {
                 xac_fs_check_out_paths(tail(specs))
             }

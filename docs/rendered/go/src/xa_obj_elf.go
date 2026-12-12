@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 162 fns, 0 structs | 1 effectful]
+// [Alien pure view (go) | 164 fns, 0 structs | 1 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -821,10 +821,34 @@ func xaObjElfCheckGlobals(defs any, textSz any, dataSz any, bssSz any, seen any)
 	}
 }
 
-// Verify no external symbol collides with a defined global symbol.
+// Scan bytes [i..n) of string `s` to verify no embedded NUL byte appears in an object symbol name.
+// local
+func xaObjSymNoNulLoop(s any, i any, n any) any {
+	if (i >= n) {
+		return true
+	} else if (alAt(s, i) == 0) {
+		return nil
+	} else {
+		return xaObjSymNoNulLoop(s, alWrap((i + 1)), n)
+	}
+}
+
+// Return true when `nm` is a non-empty string free of embedded NUL bytes (valid for ELF/COFF/Mach-O string tables).
+func xaObjSymNameValidP(nm any) any {
+	return alAnd(
+		stringp(nm),
+		func() any {
+			return alAnd((alLen(nm) > 0), func() any { return xaObjSymNoNulLoop(nm, 0, alLen(nm)) })
+		},
+	)
+}
+
+// Verify no external symbol collides with a defined global symbol or carries an invalid name.
 func xaObjElfCheckExts(exts any, gseen any) any {
 	if (exts == nil) {
 		return true
+	} else if (xaObjSymNameValidP(alHead(exts)) == nil) {
+		panic("xa-obj-elf-emit: external symbol name must be non-empty and contain no NUL bytes")
 	} else if alHas(gseen, alHead(exts)) {
 		panic(alCat("xa-obj-elf-emit: external symbol collides with global definition: ", alHead(exts)))
 	} else {
@@ -1704,19 +1728,12 @@ func xaObjElfIndexLocalsFast(defs any, textSz any, dataSz any, bssSz any, m any,
 				return bssSz
 			}
 		}()
-		if ((off < 0) || (off > lim) || (sz < 0) || ((off + sz) > lim)) {
+		if (xaObjSymNameValidP(nm) == nil) {
+			panic("xa-obj-elf-emit: local symbol name must be non-empty and contain no NUL bytes")
+		} else if ((off < 0) || (off > lim) || (sz < 0) || ((off + sz) > lim)) {
 			panic(alCat("xa-obj-elf-emit: local symbol out of section bounds: ", nm))
 		} else {
-			foffs1 := func() any {
-				if ((shndx == 1) &&
-					(xaObjElfSymType(kind) == 2) &&
-					stringp(nm) &&
-					(!((alLen(nm) >= 1) && (alAt(nm, 0) == 46)))) {
-					return alCons(off, foffs)
-				} else {
-					return foffs
-				}
-			}()
+			foffs1 := func() any { if ((shndx == 1) && (xaObjElfSymType(kind) == 2) && (!((alLen(nm) >= 1) && (alAt(nm, 0) == 46)))) { return alCons(off, foffs) }; return foffs }()
 			return xaObjElfIndexLocalsFast(
 				alTail(defs),
 				textSz,
@@ -1754,21 +1771,14 @@ func xaObjElfCheckGlobalsFast(defs any, textSz any, dataSz any, bssSz any, seen 
 				return bssSz
 			}
 		}()
-		if alHas(seen, nm) {
+		if (xaObjSymNameValidP(nm) == nil) {
+			panic("xa-obj-elf-emit: global symbol name must be non-empty and contain no NUL bytes")
+		} else if alHas(seen, nm) {
 			panic(alCat("xa-obj-elf-emit: duplicate global symbol: ", nm))
 		} else if ((off < 0) || (off > lim) || (sz < 0) || ((off + sz) > lim)) {
 			panic(alCat("xa-obj-elf-emit: global symbol out of section bounds: ", nm))
 		} else {
-			foffs1 := func() any {
-				if ((shndx == 1) &&
-					(xaObjElfSymType(kind) == 2) &&
-					stringp(nm) &&
-					(!((alLen(nm) >= 1) && (alAt(nm, 0) == 46)))) {
-					return alCons(off, foffs)
-				} else {
-					return foffs
-				}
-			}()
+			foffs1 := func() any { if ((shndx == 1) && (xaObjElfSymType(kind) == 2) && (!((alLen(nm) >= 1) && (alAt(nm, 0) == 46)))) { return alCons(off, foffs) }; return foffs }()
 			return xaObjElfCheckGlobalsFast(alTail(defs), textSz, dataSz, bssSz, alPut(seen, nm, true), foffs1)
 		}
 	}
@@ -2230,7 +2240,8 @@ func xaObjElfEmit(bundle0 any) any {
 	shs := xaObjElfBuildShstr(textSecName)
 	shstrStr := nth(0, shs)
 	shstrSz := alLen(shstrStr)
-	_achk := func() any { if ((textAlign & alWrap((textAlign - 1))) == 0) { return true }; return func() any { panic(alCat("xa-obj-elf-emit: text section alignment must be a power of two: ", alStr(textAlign))) }() }()
+	_uchk := func() any { if ((firstGlobal > 4294967295) || (extStart > 4294967295) || (strSz > 4294967295)) { return func() any { panic("xa-obj-elf-emit: symbol/string table exceeds 32-bit ELF limit") }() }; return true }()
+	_achk := func() any { if (numberp(textAlign) && (textAlign > 0) && ((textAlign & alWrap((textAlign - 1))) == 0)) { return true }; return func() any { panic(alCat("xa-obj-elf-emit: text section alignment must be a positive power of two: ", alStr(textAlign))) }() }()
 	textOff := xaObjElfAlign(64, textAlign)
 	padEhdr := alWrap((textOff - 64))
 	dataOff := xaObjElfAlign(alWrap((textOff + textSz)), 16)

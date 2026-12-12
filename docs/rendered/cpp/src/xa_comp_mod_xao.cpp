@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 171 fns, 0 structs | 19 effectful]
+// [Alien pure view (cpp) | 173 fns, 0 structs | 19 effectful]
 // effects: sys-exec=1
 
 #include <any>
@@ -365,6 +365,13 @@ template <typename T> inline int64_t al_int(const T& x) {
   else if constexpr (std::is_same_v<D, AlVal>) return x.is_str() ? (x.sv.empty() ? int64_t{0} : static_cast<int64_t>(std::stoll(x.sv))) : static_cast<int64_t>(x);
   else if constexpr (requires { x.has_value(); *x; }) return x.has_value() ? al_int(*x) : 0;
   else { (void)x; return 0; }
+}
+template <typename T> inline double al_f64(const T& x) {
+  using D = std::decay_t<T>;
+  if constexpr (std::is_arithmetic_v<D> && !std::is_same_v<D, bool>) return static_cast<double>(x);
+  else if constexpr (std::is_same_v<D, AlVal>) return static_cast<double>(x);
+  else if constexpr (requires { x.has_value(); *x; }) return x.has_value() ? al_f64(*x) : 0.0;
+  else { (void)x; return 0.0; }
 }
 template <typename T> inline std::string al_str(const T& x) {
   using D = std::decay_t<T>;
@@ -4449,6 +4456,40 @@ template <typename Tk = AlVal, typename Tv = AlVal>
   }
 }
 
+/// Scan a vector's elements onto the explicit non-finite `f64` check worklist.
+// local
+[[nodiscard]] AlVal xa_mc_push_vec(auto v, auto i, auto n, auto stk) {
+  if (i >= n) {
+    return stk;
+  } else {
+    return xa_mc_push_vec(v, al_fx_add(i, int64_t{1}), n, al_cons(al_vec_ref(v, i), stk));
+  }
+}
+
+/// Return true if `stk` contains any non-finite `f64` (`+Inf`, `-Inf`, `NaN`) that `xa-std-format-sexp` cannot round-trip.
+// local
+[[nodiscard]] AlVal xa_mc_nonfinite_f64_p(auto stk) {
+  if (al_is_null(stk)) {
+    return nullptr;
+  } else {
+    const auto x = al_head(stk);
+    const auto rem = al_tail(stk);
+    if (al_is_f64(x)) {
+      if ((x - x) == al_f64(int64_t{0})) {
+        return xa_mc_nonfinite_f64_p(rem);
+      } else {
+        return true;
+      }
+    } else if (al_is_pair(x)) {
+      return xa_mc_nonfinite_f64_p(al_cons(al_head(x), al_cons(al_tail(x), rem)));
+    } else if (al_is_vec(x)) {
+      return xa_mc_nonfinite_f64_p(xa_mc_push_vec(x, int64_t{0}, al_len(x), rem));
+    } else {
+      return xa_mc_nonfinite_f64_p(rem);
+    }
+  }
+}
+
 /// Read parsed forms for one file `fpath`, using the SHA-256 content-addressed cache under `mc-dir`.
 // effects: (!fs !exec !try)
 [[nodiscard]] AlVal xa_modcache_read_forms_file(auto mc_dir, auto comp_fp, auto fpath) {
@@ -4461,7 +4502,9 @@ template <typename Tk = AlVal, typename Tv = AlVal>
     return al_tail(hit);
   } else {
     const auto forms = xa_std_parse_lisp(raw);
-    (void)(xa_modcache_write(mc_dir, cpath, key, xa_std_format_sexp(forms)));
+    if (al_is_null(xa_mc_nonfinite_f64_p(al_list(forms)))) {
+      (void)(xa_modcache_write(mc_dir, cpath, key, xa_std_format_sexp(forms)));
+    }
     return forms;
   }
 }

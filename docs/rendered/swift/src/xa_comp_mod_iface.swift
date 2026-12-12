@@ -2726,15 +2726,11 @@ func xaUxdJoinPath(_ dir: String, _ rel: String) -> String {
     }
 }
 
-/// Check via `sys-stat` whether a path exists and is a regular non-directory file.
+/// Check via `sys-stat` whether a path exists and is a regular file (rejects directories, FIFOs, sockets, and devices).
 // !caps: !fs-ro
 func xaUxdRegfileP(_ p: Any?) -> Any? {
     let st = sysStat(p)
-    if st == nil {
-        return nil
-    } else {
-        return (nth(3, st)) == nil
-    }
+    return (pairp(st) && (nth(2, st) & 61440) == 32768)
 }
 
 /// Parse a newline-delimited manifest file (ignoring comments/blanks) and parse all referenced `.aln` source files.
@@ -2848,6 +2844,11 @@ func xaUxdReadCompileReq(_ req: Any?, _ fingerprint: Any?) -> Any? {
             xaUxdAbsolutePathP(outPath) == nil ||
             (xaUxdAbsolutePathP(nth(12, req))) == nil) {
             return (nil, "bad compile paths")
+        } else if ({
+            let st = sysLstat(outPath)
+            return (pairp(st) && !((nth(2, st) & 61440) == 32768))
+        }()) {
+            return (nil, "refusing symlink or non-regular output path")
         } else if isMan != nil {
             return xaUxdReadManifest(srcPath, nth(12, req))
         } else if xaUxdRegfileP(srcPath) == nil {

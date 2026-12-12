@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 162 fns, 0 structs | 1 effectful]
+// [Alien pure view (js) | 164 fns, 0 structs | 1 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -676,10 +676,29 @@ function xaObjElfCheckGlobals(defs, textSz, dataSz, bssSz, seen) {
   }
 }
 
-/** Verify no external symbol collides with a defined global symbol. */
+/** Scan bytes [i..n) of string `s` to verify no embedded NUL byte appears in an object symbol name. */
+// local
+function xaObjSymNoNulLoop(s, i, n) {
+  if ((i >= n)) {
+    return true;
+  } else if ((al_at(s, i) === 0n)) {
+    return null;
+  } else {
+    return xaObjSymNoNulLoop(s, al_wrap((i + 1n)), n);
+  }
+}
+
+/** Return true when `nm` is a non-empty string free of embedded NUL bytes (valid for ELF/COFF/Mach-O string tables). */
+function xaObjSymNameValidP(nm) {
+  return (stringp(nm) ? ((al_len(nm) > 0n) ? xaObjSymNoNulLoop(nm, 0n, al_len(nm)) : null) : null);
+}
+
+/** Verify no external symbol collides with a defined global symbol or carries an invalid name. */
 function xaObjElfCheckExts(exts, gseen) {
   if ((exts === null)) {
     return true;
+  } else if ((xaObjSymNameValidP(head(exts)) === null)) {
+    throw new Error("xa-obj-elf-emit: external symbol name must be non-empty and contain no NUL bytes");
   } else if (gseen.has(head(exts))) {
     throw new Error(("xa-obj-elf-emit: external symbol collides with global definition: " + head(exts)));
   } else {
@@ -1549,13 +1568,14 @@ function xaObjElfIndexLocalsFast(defs, textSz, dataSz, bssSz, m, foffs) {
     const kind = head(tail(r3));
     const shndx = xaObjElfSecShndx(sec);
     const lim = ((shndx === 1n) ? textSz : ((shndx === 2n) ? dataSz : bssSz));
-    if (((off < 0n) || (off > lim) || (sz < 0n) || ((off + sz) > lim))) {
+    if ((xaObjSymNameValidP(nm) === null)) {
+      throw new Error("xa-obj-elf-emit: local symbol name must be non-empty and contain no NUL bytes");
+    } else if (((off < 0n) || (off > lim) || (sz < 0n) || ((off + sz) > lim))) {
       throw new Error(("xa-obj-elf-emit: local symbol out of section bounds: " + nm));
     } else {
       const foffs1 = (
         ((shndx === 1n) &&
           (xaObjElfSymType(kind) === 2n) &&
-          stringp(nm) &&
           (!((al_len(nm) >= 1n) && (al_at(nm, 0n) === 46n))))
           ? cons(off, foffs)
           : foffs
@@ -1582,7 +1602,9 @@ function xaObjElfCheckGlobalsFast(defs, textSz, dataSz, bssSz, seen, foffs) {
     const kind = head(tail(r3));
     const shndx = xaObjElfSecShndx(sec);
     const lim = ((shndx === 1n) ? textSz : ((shndx === 2n) ? dataSz : bssSz));
-    if (seen.has(nm)) {
+    if ((xaObjSymNameValidP(nm) === null)) {
+      throw new Error("xa-obj-elf-emit: global symbol name must be non-empty and contain no NUL bytes");
+    } else if (seen.has(nm)) {
       throw new Error(("xa-obj-elf-emit: duplicate global symbol: " + nm));
     } else if (((off < 0n) || (off > lim) || (sz < 0n) || ((off + sz) > lim))) {
       throw new Error(("xa-obj-elf-emit: global symbol out of section bounds: " + nm));
@@ -1590,7 +1612,6 @@ function xaObjElfCheckGlobalsFast(defs, textSz, dataSz, bssSz, seen, foffs) {
       const foffs1 = (
         ((shndx === 1n) &&
           (xaObjElfSymType(kind) === 2n) &&
-          stringp(nm) &&
           (!((al_len(nm) >= 1n) && (al_at(nm, 0n) === 46n))))
           ? cons(off, foffs)
           : foffs
@@ -1904,10 +1925,15 @@ function xaObjElfEmit(bundle0) {
   const shs = xaObjElfBuildShstr(textSecName);
   const shstrStr = nth(0n, shs);
   const shstrSz = al_len(shstrStr);
+  const _uchk = (
+    ((firstGlobal > 4294967295n) || (extStart > 4294967295n) || (strSz > 4294967295n))
+      ? (() => { throw new Error("xa-obj-elf-emit: symbol/string table exceeds 32-bit ELF limit"); })()
+      : true
+  );
   const _achk = (
-    ((textAlign & al_wrap((textAlign - 1n))) === 0n)
+    (numberp(textAlign) && (textAlign > 0n) && ((textAlign & al_wrap((textAlign - 1n))) === 0n))
       ? true
-      : (() => { throw new Error(("xa-obj-elf-emit: text section alignment must be a power of two: " + al_str(textAlign))); })()
+      : (() => { throw new Error(("xa-obj-elf-emit: text section alignment must be a positive power of two: " + al_str(textAlign))); })()
   );
   const textOff = xaObjElfAlign(64n, textAlign);
   const padEhdr = al_wrap((textOff - 64n));

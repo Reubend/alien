@@ -968,6 +968,11 @@ def xa_macho_build_strtab(syms, cur_off, str_acc, nlist_acc):
     else:
         s = head(syms)
         nm = nth(0, s)
+        _nchk = (
+            True
+            if al_truthy(xa_obj_sym_name_valid_p(nm))
+            else raise_err("xa-obj-macho-emit: symbol name must be non-empty and contain no NUL bytes")
+        )
         nty = nth(1, s)
         nsec = nth(2, s)
         ndesc = nth(3, s)
@@ -1169,7 +1174,17 @@ def xa_obj_macho_emit(bundle0):
     data_str = xa_macho_bytes_str(xa_obj_b_data(bundle))
     text_sz = al_len(text_str)
     data_sz = al_len(data_str)
-    bss_sz = (lambda b: (b if (numberp(b) and (b > 0)) else 0))(xa_obj_b_bss(bundle))
+    bss_raw = xa_obj_b_bss(bundle)
+    _schk = (
+        raise_err("xa-obj-macho-emit: section size out of 32-bit Mach-O range")
+        if ((not numberp(bss_raw)) or
+            (bss_raw < 0) or
+            (text_sz > 2147483647) or
+            (data_sz > 2147483647) or
+            (bss_raw > 2147483647))
+        else True
+    )
+    bss_sz = bss_raw
     fileoff = 480
     data_addr = xa_macho_align_up(text_sz, 16)
     text_pad = al_wrap((data_addr - text_sz))
@@ -1230,6 +1245,14 @@ def xa_obj_macho_emit(bundle0):
     str_off = al_wrap((sym_off + al_wrap((nsyms * 16))))
     st_res = xa_macho_build_strtab(all_syms, 1, [bytes_byte(0)], None)
     str_sz = nth(0, st_res)
+    _ochk = (
+        raise_err("xa-obj-macho-emit: Mach-O symbol/string table exceeds 24/32-bit limits")
+        if ((nsyms > 16777215) or
+            (sym_off > 4294967295) or
+            (str_off > 4294967295) or
+            (str_sz > 4294967295))
+        else True
+    )
     str_bytes = nth(1, st_res)
     nlists = nth(2, st_res)
     hdr_str = xa_macho_build_header(plat, minos, sdk, text_sz, data_addr, data_sz, data_off, bss_addr, bss_sz, vmsize, filesize, trel_off, n_trel, drel_off, n_drel, sym_off, nsyms, str_off, str_sz, n_loc, n_extdef, after_glob, n_undef)

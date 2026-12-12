@@ -84,6 +84,10 @@ xa_obj_coff_intern_str(Name, StrRev, StrOff) ->
 
 %% Push one 18-byte COFF symbol table entry onto reversed byte accumulator.
 xa_obj_coff_push_sym(Name, Val, SecNum, SymType, Sclass, Naux, StrRev, StrOff, Acc) ->
+    _Nchk = case al_truthy(xa_obj_sym_name_valid_p(Name)) of
+        true -> true;
+        false -> error("xa-obj-coff-emit: symbol name must be non-empty and contain no NUL bytes")
+    end,
     Ir = xa_obj_coff_intern_str(Name, StrRev, StrOff),
     InlineP = al_nth(0, Ir),
     Soff = al_nth(1, Ir),
@@ -635,6 +639,14 @@ xa_obj_coff_emit_with_dsecs(Bundle, Dsecs) ->
     DataPayload = xa_obj_b_data(Bundle),
     DataSz = xa_obj_coff_payload_len(DataPayload),
     BssSz = xa_obj_b_bss(Bundle),
+    _Schk = case ((not is_number(BssSz)) orelse
+        (BssSz < 0) orelse
+        (TextSz > 2147483647) orelse
+        (DataSz > 2147483647) orelse
+        (BssSz > 2147483647)) of
+        true -> error("xa-obj-coff-emit: section size out of 32-bit COFF range");
+        false -> true
+    end,
     TrelocsIn = xa_obj_b_trelocs(Bundle),
     DrelocsIn = xa_obj_b_drelocs(Bundle),
     LocalsIn = xa_obj_b_locals(Bundle),
@@ -739,6 +751,10 @@ xa_obj_coff_emit_with_dsecs(Bundle, Dsecs) ->
     AfterPrel = al_wrap((AfterPdata + xa_obj_coff_reloc_tbl_sz(NpRels))),
     DwLayRes = xa_obj_coff_layout_dw(Dsecs, AfterPrel, nil),
     SymPtr = al_car(DwLayRes),
+    _Ochk = case ((SymPtr > 4294967295) orelse (StrSz > 4294967295) orelse (Nsyms > 4294967295)) of
+        true -> error("xa-obj-coff-emit: COFF symbol/string table offset exceeds 32-bit limit");
+        false -> true
+    end,
     DwLays = al_cdr(DwLayRes),
     OutRev = begin
         _Th1 = nil,

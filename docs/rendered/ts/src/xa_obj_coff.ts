@@ -139,6 +139,11 @@ export function xaObjCoffInternStr(name: unknown, strRev: unknown, strOff: unkno
 
 /** Push one 18-byte COFF symbol table entry onto reversed byte accumulator. */
 export function xaObjCoffPushSym(name: unknown, val: unknown, secNum: unknown, symType: unknown, sclass: unknown, naux: unknown, strRev: unknown, strOff: unknown, acc: unknown): unknown {
+  const _nchk = (
+    al_truthy(xaObjSymNameValidP(name))
+      ? true
+      : (() => { throw new Error("xa-obj-coff-emit: symbol name must be non-empty and contain no NUL bytes"); })()
+  );
   const ir = xaObjCoffInternStr(name, strRev, strOff);
   const inlineP = nth(0n, ir);
   const soff = nth(1n, ir);
@@ -633,6 +638,15 @@ function xaObjCoffEmitWithDsecs(bundle: unknown, dsecs: unknown): unknown {
   const dataPayload = xaObjBData(bundle);
   const dataSz = xaObjCoffPayloadLen(dataPayload);
   const bssSz = xaObjBBss(bundle);
+  const _schk = (
+    ((!numberp(bssSz)) ||
+      (bssSz < 0n) ||
+      (textSz > 2147483647n) ||
+      (dataSz > 2147483647n) ||
+      (bssSz > 2147483647n))
+      ? (() => { throw new Error("xa-obj-coff-emit: section size out of 32-bit COFF range"); })()
+      : true
+  );
   const trelocsIn = xaObjBTrelocs(bundle);
   const drelocsIn = xaObjBDrelocs(bundle);
   const localsIn = xaObjBLocals(bundle);
@@ -706,6 +720,11 @@ function xaObjCoffEmitWithDsecs(bundle: unknown, dsecs: unknown): unknown {
   const afterPrel = al_wrap((afterPdata + xaObjCoffRelocTblSz(npRels)));
   const dwLayRes = xaObjCoffLayoutDw(dsecs, afterPrel, null);
   const symPtr = head(dwLayRes);
+  const _ochk = (
+    ((symPtr > 4294967295n) || (strSz > 4294967295n) || (nsyms > 4294967295n))
+      ? (() => { throw new Error("xa-obj-coff-emit: COFF symbol/string table offset exceeds 32-bit limit"); })()
+      : true
+  );
   const dwLays = tail(dwLayRes);
   const outRev = (() => {
     const __th_1 = null;

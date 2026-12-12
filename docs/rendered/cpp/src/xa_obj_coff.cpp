@@ -582,6 +582,13 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
 
 /// Push one 18-byte COFF symbol table entry onto reversed byte accumulator.
 [[nodiscard]] AlVal xa_obj_coff_push_sym(auto name, auto val, auto sec_num, auto sym_type, auto sclass, auto naux, auto str_rev, auto str_off, auto acc) {
+  [[maybe_unused]] const auto _nchk = [&]() -> AlVal {
+    if (al_truthy(xa_obj_sym_name_valid_p(name))) {
+      return true;
+    } else {
+      throw std::runtime_error(al_str("xa-obj-coff-emit: symbol name must be non-empty and contain no NUL bytes"));
+    }
+  }();
   const auto ir = xa_obj_coff_intern_str(name, str_rev, str_off);
   const auto inline_p = al_nth(int64_t{0}, ir);
   const auto soff = al_nth(int64_t{1}, ir);
@@ -1147,6 +1154,17 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
   const auto data_payload = xa_obj_b_data(bundle);
   const auto data_sz = xa_obj_coff_payload_len(data_payload);
   const auto bss_sz = xa_obj_b_bss(bundle);
+  [[maybe_unused]] const auto _schk = [&]() -> AlVal {
+    if ((!al_is_int(bss_sz)) ||
+      (bss_sz < int64_t{0}) ||
+      (text_sz > int64_t{2147483647}) ||
+      (data_sz > int64_t{2147483647}) ||
+      (bss_sz > int64_t{2147483647})) {
+      throw std::runtime_error(al_str("xa-obj-coff-emit: section size out of 32-bit COFF range"));
+    } else {
+      return true;
+    }
+  }();
   const auto trelocs_in = xa_obj_b_trelocs(bundle);
   const auto drelocs_in = xa_obj_b_drelocs(bundle);
   const auto locals_in = xa_obj_b_locals(bundle);
@@ -1318,6 +1336,15 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
   const auto after_prel = al_fx_add(after_pdata, xa_obj_coff_reloc_tbl_sz(np_rels));
   const auto dw_lay_res = xa_obj_coff_layout_dw(dsecs, after_prel, nullptr);
   const auto sym_ptr = al_head(dw_lay_res);
+  [[maybe_unused]] const auto _ochk = [&]() -> AlVal {
+    if ((sym_ptr > int64_t{4294967295LL}) ||
+      (str_sz > int64_t{4294967295LL}) ||
+      (nsyms > int64_t{4294967295LL})) {
+      throw std::runtime_error(al_str("xa-obj-coff-emit: COFF symbol/string table offset exceeds 32-bit limit"));
+    } else {
+      return true;
+    }
+  }();
   const auto dw_lays = al_tail(dw_lay_res);
   const auto out_rev = [&]() -> AlVal {
     [[maybe_unused]] const auto _x_th_1 = nullptr;

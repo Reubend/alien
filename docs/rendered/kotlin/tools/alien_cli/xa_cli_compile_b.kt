@@ -853,7 +853,7 @@ fun xacRunShadowedP(path: String, fn: Any?): Boolean {
     }
 }
 
-// Guard a writable output path against empty strings, control chars, symlinks, input aliasing, and directories.
+// Guard a writable output path against empty strings, control chars, symlinks, input aliasing, directories, and special files.
 // !caps: (!fs-ro !exec !try)
 fun xacValidateOutPath(opts: XacOpts, flag: String, outP: Any?, compiler: String): Any? {
     when {
@@ -877,6 +877,12 @@ fun xacValidateOutPath(opts: XacOpts, flag: String, outP: Any?, compiler: String
                     (st != null && (nth(3L, st)) != null)
                 }) != null -> {
                     return flag + " path is a directory: " + outP
+                }
+                (run {
+                    val lst = xacTryLstat(outP)
+                    (lst != null && !((nth(2L, lst) and 61440L) == 32768L))
+                }) != null -> {
+                    return "Security error: refusing non-regular " + flag + " path: " + outP
                 }
                 else -> {
                     return null

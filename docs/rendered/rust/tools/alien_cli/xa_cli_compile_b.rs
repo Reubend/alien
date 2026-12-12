@@ -992,7 +992,7 @@ pub fn xac_run_shadowed_p(path: String, fn_: Val) -> bool {
     }
 }
 
-/// Guard a writable output path against empty strings, control chars, symlinks, input aliasing, and directories.
+/// Guard a writable output path against empty strings, control chars, symlinks, input aliasing, directories, and special files.
 // !caps: (!fs-ro !exec !try)
 pub fn xac_validate_out_path(opts: XacOpts, flag: String, out_p: Val, compiler: String) -> Val {
     if out_p.is_none() {
@@ -1010,6 +1010,11 @@ pub fn xac_validate_out_path(opts: XacOpts, flag: String, out_p: Val, compiler: 
             (if al_truthy(&(st)) { nth(3, st) } else { None })
         })) {
             concat(flag, " path is a directory: ", out_p)
+        } else if al_truthy(&({
+            let lst = xac_try_lstat(out_p);
+            (if al_truthy(&(lst)) { (!((nth(2, lst) & 61440) == 32768)) } else { None })
+        })) {
+            concat("Security error: refusing non-regular ", flag, " path: ", out_p)
         } else {
             None
         }

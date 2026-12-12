@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 207 fns, 0 structs | 22 effectful]
+# [Alien pure view (python) | 208 fns, 0 structs | 23 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -2908,6 +2908,18 @@ def xa_compile_air_obj_opts_stash(forms, tgt_desc, out_obj_path, lib_p, lib_pfx,
 def xa_compile_air_obj_opts_ir(forms, tgt_desc, out_obj_path, lib_p, lib_pfx, hdr_path, modmap_path, minos, sdk, caps_str, shk, o2, contracts, tc_mode, nursery_bytes, allow_stash, check_p):
     return xa_compile_air_obj_opts_ir_fpc(forms, tgt_desc, out_obj_path, lib_p, lib_pfx, hdr_path, modmap_path, minos, sdk, caps_str, shk, o2, contracts, tc_mode, nursery_bytes, allow_stash, check_p, None)
 
+# Fail closed when an object, header, or modulemap output path already exists as a symlink, FIFO, directory, or device.
+# local
+# !caps: (!fs-ro !try)
+def xa_obj_check_out_path_safe(path, label):
+    r = xa_try((lambda : sys_lstat(path)))
+    if (al_eq(al_at(r, 0), sym("ok")) and
+        pairp(al_at(r, 1)) and
+        (not al_num_eq((nth(2, al_at(r, 1)) & 61440), 32768))):
+        raise RuntimeError(("Security error: refusing symlink or non-regular " + (label + (" path: " + path))))
+    else:
+        return True
+
 # `xa-compile-air-obj-opts-ir` threading explicit `--fp-contract` override (`"fast"`, `"off"`, or `nil`).
 # !caps: (!io !fs !exec !try !jit)
 def xa_compile_air_obj_opts_ir_fpc(forms, tgt_desc, out_obj_path, lib_p, lib_pfx, hdr_path, modmap_path, minos, sdk, caps_str, shk, o2, contracts, tc_mode, nursery_bytes, allow_stash, check_p, fp_contract):
@@ -2930,6 +2942,15 @@ def xa_compile_air_obj_opts_ir_fpc(forms, tgt_desc, out_obj_path, lib_p, lib_pfx
     ffi = (cons(nth(5, prep), nth(6, prep)) if al_truthy(has_hdr) else None)
     _verify = (xa_air_m4b_verify_user(nth(1, prep)) if al_truthy(check_p) else True)
     obj_bytes = xa_obj_finish_isa(prep, td, lib_p, pfx, minos, sdk, nursery_bytes, check_p, shk)
+    if al_truthy(has_hdr):
+        xa_obj_check_out_path_safe(hdr_path, "--emit-header")
+    else:
+        True
+    if al_truthy(has_mm):
+        xa_obj_check_out_path_safe(modmap_path, "--emit-modulemap")
+    else:
+        True
+    xa_obj_check_out_path_safe(out_obj_path, "--out-obj")
     if al_truthy(has_hdr):
         write_file(hdr_path, xa_ffi_emit_header_for_tgt(head(ffi), tail(ffi), pfx, td))
     if al_truthy(has_mm):

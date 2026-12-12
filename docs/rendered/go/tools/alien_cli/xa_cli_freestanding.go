@@ -517,6 +517,11 @@ func xacFsCheckOutPaths(specs [][]any) any {
 				return alAnd(st, func() any { return nth(3, st) })
 			}()) {
 				return alCat(flag, " path is a directory: ", outP)
+			} else if alTruthy(func() any {
+				lst := xacTryLstat(outP)
+				return alAnd(lst, func() any { return (!((nth(2, lst) & 61440) == 32768)) })
+			}()) {
+				return alCat("Security error: refusing non-regular ", flag, " path: ", outP)
 			} else {
 				return xacFsCheckOutPaths(alTail(specs))
 			}

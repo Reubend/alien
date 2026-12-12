@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 171 fns, 0 structs | 19 effectful]
+# [Alien pure view (python) | 173 fns, 0 structs | 19 effectful]
 # effects: sys-exec=1
 from __future__ import annotations
 # Alien semantics helpers used below
@@ -2713,6 +2713,34 @@ def xa_modcache_write(mc_dir, path, key, payload):
             xa_try((lambda : sys_unlink(tmp)))
             return None
 
+# Scan a vector's elements onto the explicit non-finite `f64` check worklist.
+# local
+def xa_mc_push_vec(v, i, n, stk):
+    if (i >= n):
+        return stk
+    else:
+        return xa_mc_push_vec(v, al_wrap((i + 1)), n, cons(al_vec_ref(v, i), stk))
+
+# Return true if `stk` contains any non-finite `f64` (`+Inf`, `-Inf`, `NaN`) that `xa-std-format-sexp` cannot round-trip.
+# local
+def xa_mc_nonfinite_f64_p(stk):
+    if (stk is None):
+        return None
+    else:
+        x = head(stk)
+        rem = tail(stk)
+        if f64p(x):
+            if al_num_eq((x - x), f64(0)):
+                return xa_mc_nonfinite_f64_p(rem)
+            else:
+                return True
+        elif pairp(x):
+            return xa_mc_nonfinite_f64_p(cons(head(x), cons(tail(x), rem)))
+        elif vecp(x):
+            return xa_mc_nonfinite_f64_p(xa_mc_push_vec(x, 0, al_len(x), rem))
+        else:
+            return xa_mc_nonfinite_f64_p(rem)
+
 # Read parsed forms for one file `fpath`, using the SHA-256 content-addressed cache under `mc-dir`.
 # !caps: (!fs !exec !try)
 def xa_modcache_read_forms_file(mc_dir, comp_fp, fpath):
@@ -2725,7 +2753,8 @@ def xa_modcache_read_forms_file(mc_dir, comp_fp, fpath):
         return tail(hit)
     else:
         forms = xa_std_parse_lisp(raw)
-        xa_modcache_write(mc_dir, cpath, key, xa_std_format_sexp(forms))
+        if (xa_mc_nonfinite_f64_p([forms]) is None):
+            xa_modcache_write(mc_dir, cpath, key, xa_std_format_sexp(forms))
         return forms
 
 # Read and concatenate parsed forms across `paths`, using the content-addressed `mc-dir` cache per file.

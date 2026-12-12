@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 207 fns, 0 structs | 22 effectful]
+// [Alien pure view (cpp) | 208 fns, 0 structs | 23 effectful]
 
 #include <any>
 #include <cstddef>
@@ -4645,6 +4645,22 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   );
 }
 
+/// Fail closed when an object, header, or modulemap output path already exists as a symlink, FIFO, directory, or device.
+// local
+// effects: (!fs-ro !try)
+[[nodiscard]] AlVal xa_obj_check_out_path_safe(auto path, auto label) {
+  const auto r = al_try([=]() -> AlVal {
+    return sys_lstat(path);
+  });
+  if (al_eq(al_at_c<0>(r), al_sym("ok")) &&
+    al_is_pair(al_at_c<1>(r)) &&
+    (!((al_nth(int64_t{2}, al_at_c<1>(r)) & int64_t{61440}) == int64_t{32768}))) {
+    throw std::runtime_error(al_str(al_cat("Security error: refusing symlink or non-regular ", al_cat(label, al_cat(" path: ", path)))));
+  } else {
+    return true;
+  }
+}
+
 /// `xa-compile-air-obj-opts-ir` threading explicit `--fp-contract` override (`"fast"`, `"off"`, or `nil`).
 // effects: (!io !fs !exec !try !jit)
 [[nodiscard]] AlVal xa_compile_air_obj_opts_ir_fpc(auto forms, auto tgt_desc, auto out_obj_path, auto lib_p, auto lib_pfx, auto hdr_path, auto modmap_path, auto minos, auto sdk, auto caps_str, auto shk, auto o2, auto contracts, auto tc_mode, auto nursery_bytes, auto allow_stash, auto check_p, auto fp_contract) {
@@ -4691,6 +4707,17 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   const auto ffi = al_if(al_truthy(has_hdr), [&]() { return al_cons(al_nth(int64_t{5}, prep), al_nth(int64_t{6}, prep)); }, [&]() { return nullptr; });
   [[maybe_unused]] const auto _verify = al_if(al_truthy(check_p), [&]() { return xa_air_m4b_verify_user(al_nth(int64_t{1}, prep)); }, [&]() { return true; });
   const auto obj_bytes = xa_obj_finish_isa(prep, td, lib_p, pfx, minos, sdk, nursery_bytes, check_p, shk);
+  if (al_truthy(has_hdr)) {
+    (void)(xa_obj_check_out_path_safe(hdr_path, "--emit-header"));
+  } else {
+    (void)(true);
+  }
+  if (al_truthy(has_mm)) {
+    (void)(xa_obj_check_out_path_safe(modmap_path, "--emit-modulemap"));
+  } else {
+    (void)(true);
+  }
+  (void)(xa_obj_check_out_path_safe(out_obj_path, "--out-obj"));
   if (al_truthy(has_hdr)) {
     (void)(al_write_file(hdr_path, xa_ffi_emit_header_for_tgt(al_head(ffi), al_tail(ffi), pfx, td)));
   }

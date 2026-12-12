@@ -78,6 +78,7 @@ fun xaObjCoffInternStr(name: Any?, strRev: Any?, strOff: Any?): Any? {
 
 // Push one 18-byte COFF symbol table entry onto reversed byte accumulator.
 fun xaObjCoffPushSym(name: Any?, `val`: Any?, secNum: Any?, symType: Any?, sclass: Any?, naux: Any?, strRev: Any?, strOff: Any?, acc: Any?): Any? {
+    val _nchk = if (xaObjSymNameValidP(name) != null) true else error("xa-obj-coff-emit: symbol name must be non-empty and contain no NUL bytes")
     val ir = xaObjCoffInternStr(name, strRev, strOff)
     val inlineP = nth(0L, ir)
     val soff = nth(1L, ir)
@@ -640,6 +641,17 @@ private fun xaObjCoffEmitWithDsecs(bundle: Any?, dsecs: Any?): Any? {
     val dataPayload = xaObjBData(bundle)
     val dataSz = xaObjCoffPayloadLen(dataPayload)
     val bssSz = xaObjBBss(bundle)
+    val _schk = run {
+        if (!numberp(bssSz) ||
+            bssSz < 0L ||
+            textSz > 2147483647L ||
+            dataSz > 2147483647L ||
+            bssSz > 2147483647L) {
+            error("xa-obj-coff-emit: section size out of 32-bit COFF range")
+        } else {
+            true
+        }
+    }
     val trelocsIn = xaObjBTrelocs(bundle)
     val drelocsIn = xaObjBDrelocs(bundle)
     val localsIn = xaObjBLocals(bundle)
@@ -713,6 +725,7 @@ private fun xaObjCoffEmitWithDsecs(bundle: Any?, dsecs: Any?): Any? {
     val afterPrel = afterPdata + xaObjCoffRelocTblSz(npRels)
     val dwLayRes = xaObjCoffLayoutDw(dsecs, afterPrel, null)
     val symPtr = dwLayRes.first
+    val _ochk = if (symPtr > 4294967295L || strSz > 4294967295L || nsyms > 4294967295L) error("xa-obj-coff-emit: COFF symbol/string table offset exceeds 32-bit limit") else true
     val dwLays = dwLayRes.second
     val outRev = run {
         val __th_1 = null

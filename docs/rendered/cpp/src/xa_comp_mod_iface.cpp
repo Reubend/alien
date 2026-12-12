@@ -4025,15 +4025,11 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   }
 }
 
-/// Check via `sys-stat` whether a path exists and is a regular non-directory file.
+/// Check via `sys-stat` whether a path exists and is a regular file (rejects directories, FIFOs, sockets, and devices).
 // effects: !fs-ro
 [[nodiscard]] AlVal xa_uxd_regfile_p(auto p) {
   const auto st = al_sys_stat(p);
-  if (al_is_null(st)) {
-    return nullptr;
-  } else {
-    return al_is_null(al_nth(int64_t{3}, st));
-  }
+  return (al_is_pair(st) && ((al_nth(int64_t{2}, st) & int64_t{61440}) == int64_t{32768}));
 }
 
 /// Parse a newline-delimited manifest file (ignoring comments/blanks) and parse all referenced `.aln` source files.
@@ -4148,6 +4144,11 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       al_is_null(xa_uxd_absolute_path_p(out_path)) ||
       al_is_null(xa_uxd_absolute_path_p(al_nth(int64_t{12}, req)))) {
       return al_cons(nullptr, "bad compile paths");
+    } else if (al_truthy([&]() -> AlVal {
+      const auto st = sys_lstat(out_path);
+      return (al_is_pair(st) && (!((al_nth(int64_t{2}, st) & int64_t{61440}) == int64_t{32768})));
+    }())) {
+      return al_cons(nullptr, "refusing symlink or non-regular output path");
     } else if (al_truthy(is_man)) {
       return xa_uxd_read_manifest(src_path, al_nth(int64_t{12}, req));
     } else if (al_is_null(xa_uxd_regfile_p(src_path))) {

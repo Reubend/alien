@@ -1457,7 +1457,7 @@ function xacExpandMacrosConflictErr(opts) {
   }
 }
 
-/** Guard --out for --expand-macros/--emit-air against control chars, symlinks, input aliasing, and directories. */
+/** Guard --out for --expand-macros/--emit-air against control chars, symlinks, input aliasing, directories, and FIFOs/sockets. */
 /** @param {XacOpts} opts @param {unknown} outP @param {string} compiler @caps (!fs-ro !exec !try) @returns {unknown} */
 function xacValidateExpandOut(opts, outP, compiler) {
   if ((outP === null)) {
@@ -1475,6 +1475,12 @@ function xacValidateExpandOut(opts, outP, compiler) {
       return (al_truthy(st) ? nth(3n, st) : null);
     })())) {
       return ("--out path is a directory: " + outP);
+    } else if (((!(al_equal(outP, "/dev/null"))) &&
+      al_truthy((() => {
+        const lst = xacTryLstat(outP);
+        return (al_truthy(lst) ? al_bool((!((nth(2n, lst) & 61440n) === 32768n))) : null);
+      })()))) {
+      return ("Security error: refusing non-regular --out path: " + outP);
     } else {
       return null;
     }
@@ -3162,7 +3168,15 @@ function xacResolveEntryDepsInfoMc(opts, entryPath, libOk, preMc) {
                     (() => {
                       const pairs = xacDepSourcePairs(mods, null);
                       if ((al_truthy(xacModuleOutputAliasP((opts.get("bin") ?? null), pairs)) ||
-                        (al_truthy((opts.get("expand-macros") ?? null)) &&
+                        al_truthy(xacModuleOutputAliasP((opts.get("out-obj") ?? null), pairs)) ||
+                        al_truthy(xacModuleOutputAliasP((opts.get("link-exe") ?? null), pairs)) ||
+                        al_truthy(xacModuleOutputAliasP((opts.get("link-shared") ?? null), pairs)) ||
+                        al_truthy(xacModuleOutputAliasP((opts.get("link-staticlib") ?? null), pairs)) ||
+                        al_truthy(xacModuleOutputAliasP((opts.get("emit-header") ?? null), pairs)) ||
+                        al_truthy(xacModuleOutputAliasP((opts.get("emit-modulemap") ?? null), pairs)) ||
+                        ((al_truthy((opts.get("expand-macros") ?? null)) ||
+                            al_truthy((opts.get("emit-air") ?? null)) ||
+                            al_truthy((opts.get("emit-air-l") ?? null))) &&
                           al_truthy(xacModuleOutputAliasP((opts.get("lean-out") ?? null), pairs))))) {
                         return cons(sym("err"), "output aliases an imported source");
                       } else {

@@ -6333,10 +6333,23 @@
          (error (cat "xa-obj-elf-emit: global symbol out of section bounds: " nm)))
         (t (xa-obj-elf-check-globals (cdr defs) text-sz data-sz bss-sz (put seen nm t)))))))
 
-;; Verify no external symbol collides with a defined global symbol.
+;; Scan bytes [i..n) of string `s` to verify no embedded NUL byte appears in an object symbol name.
+(def- xa-obj-sym-no-nul-loop (s i n)
+  (cond
+    ((fx>= i n) t)
+    ((fx= (char-code-at s i) 0) nil)
+    (t (xa-obj-sym-no-nul-loop s (fx+ i 1) n))))
+
+;; Return true when `nm` is a non-empty string free of embedded NUL bytes (valid for ELF/COFF/Mach-O string tables).
+(def xa-obj-sym-name-valid-p (nm)
+  (and (stringp nm) (fx> (len nm) 0) (xa-obj-sym-no-nul-loop nm 0 (len nm))))
+
+;; Verify no external symbol collides with a defined global symbol or carries an invalid name.
 (def xa-obj-elf-check-exts (exts gseen)
   (cond
     ((null exts) t)
+    ((null (xa-obj-sym-name-valid-p (car exts)))
+     (error "xa-obj-elf-emit: external symbol name must be non-empty and contain no NUL bytes"))
     ((has gseen (car exts))
      (error (cat "xa-obj-elf-emit: external symbol collides with global definition: " (car exts))))
     (t (xa-obj-elf-check-exts (cdr exts) gseen))))
@@ -6944,13 +6957,17 @@
            (kind (car (cdr r3)))
            (shndx (xa-obj-elf-sec-shndx sec))
            (lim (cond ((fx= shndx 1) text-sz) ((fx= shndx 2) data-sz) (t bss-sz))))
-      (if (or (< off 0) (> off lim) (< sz 0) (> (+ off sz) lim))
-        (error (cat "xa-obj-elf-emit: local symbol out of section bounds: " nm))
-        (let ((foffs1 (if (and (fx= shndx 1) (fx= (xa-obj-elf-sym-type kind) 2)
-                               (stringp nm) (not (and (fx>= (len nm) 1) (fx= (char-code-at nm 0) 46))))
-                        (cons off foffs)
-                        foffs)))
-          (xa-obj-elf-index-locals-fast (cdr defs) text-sz data-sz bss-sz (put m nm (cons shndx off)) foffs1))))))
+      (cond
+        ((null (xa-obj-sym-name-valid-p nm))
+         (error "xa-obj-elf-emit: local symbol name must be non-empty and contain no NUL bytes"))
+        ((or (< off 0) (> off lim) (< sz 0) (> (+ off sz) lim))
+         (error (cat "xa-obj-elf-emit: local symbol out of section bounds: " nm)))
+        (t
+         (let ((foffs1 (if (and (fx= shndx 1) (fx= (xa-obj-elf-sym-type kind) 2)
+                                (not (and (fx>= (len nm) 1) (fx= (char-code-at nm 0) 46))))
+                         (cons off foffs)
+                         foffs)))
+           (xa-obj-elf-index-locals-fast (cdr defs) text-sz data-sz bss-sz (put m nm (cons shndx off)) foffs1)))))))
 
 ;; Single-pass global symbol validator: checks duplicates/bounds and collects code-entry func offsets into `foffs`.
 (def- xa-obj-elf-check-globals-fast (defs text-sz data-sz bss-sz seen foffs)
@@ -6968,12 +6985,14 @@
            (shndx (xa-obj-elf-sec-shndx sec))
            (lim (cond ((fx= shndx 1) text-sz) ((fx= shndx 2) data-sz) (t bss-sz))))
       (cond
+        ((null (xa-obj-sym-name-valid-p nm))
+         (error "xa-obj-elf-emit: global symbol name must be non-empty and contain no NUL bytes"))
         ((has seen nm) (error (cat "xa-obj-elf-emit: duplicate global symbol: " nm)))
         ((or (< off 0) (> off lim) (< sz 0) (> (+ off sz) lim))
          (error (cat "xa-obj-elf-emit: global symbol out of section bounds: " nm)))
         (t
          (let ((foffs1 (if (and (fx= shndx 1) (fx= (xa-obj-elf-sym-type kind) 2)
-                                (stringp nm) (not (and (fx>= (len nm) 1) (fx= (char-code-at nm 0) 46))))
+                                (not (and (fx>= (len nm) 1) (fx= (char-code-at nm 0) 46))))
                          (cons off foffs)
                          foffs)))
            (xa-obj-elf-check-globals-fast (cdr defs) text-sz data-sz bss-sz (put seen nm t) foffs1)))))))
@@ -7244,10 +7263,13 @@
          (shs (xa-obj-elf-build-shstr text-sec-name))
          (shstr-str (nth 0 shs))
          (shstr-sz (len shstr-str))
+         (_uchk (if (or (> first-global 4294967295) (> ext-start 4294967295) (> str-sz 4294967295))
+                  (error "xa-obj-elf-emit: symbol/string table exceeds 32-bit ELF limit")
+                  t))
          ;; Compute exact file offsets
-         (_achk (if (fx= (fxand text-align (fx- text-align 1)) 0)
+         (_achk (if (and (numberp text-align) (fx> text-align 0) (fx= (fxand text-align (fx- text-align 1)) 0))
                   t
-                  (error (cat "xa-obj-elf-emit: text section alignment must be a power of two: " (str text-align)))))
+                  (error (cat "xa-obj-elf-emit: text section alignment must be a positive power of two: " (str text-align)))))
          (text-off (xa-obj-elf-align 64 text-align))
          (pad-ehdr (fx- text-off 64))
          (data-off (xa-obj-elf-align (fx+ text-off text-sz) 16))
@@ -8660,6 +8682,9 @@
       (list (fx+ cur-off pad) (bytes-concat (reverse str-acc2)) (reverse nlist-acc)))
     (let* ((s (car syms))
            (nm (nth 0 s))
+           (_nchk (if (xa-obj-sym-name-valid-p nm)
+                    t
+                    (error "xa-obj-macho-emit: symbol name must be non-empty and contain no NUL bytes")))
            (nty (nth 1 s))
            (nsec (nth 2 s))
            (ndesc (nth 3 s))
@@ -8783,7 +8808,12 @@
          (data-str (xa-macho-bytes-str (xa-obj-b-data bundle)))
          (text-sz (len text-str))
          (data-sz (len data-str))
-         (bss-sz (let ((b (xa-obj-b-bss bundle))) (if (and (numberp b) (fx> b 0)) b 0)))
+         (bss-raw (xa-obj-b-bss bundle))
+         (_schk (if (or (not (numberp bss-raw)) (< bss-raw 0)
+                        (> text-sz 2147483647) (> data-sz 2147483647) (> bss-raw 2147483647))
+                  (error "xa-obj-macho-emit: section size out of 32-bit Mach-O range")
+                  t))
+         (bss-sz bss-raw)
          ;; Layout offsets: header(32) + cmds(440) = 472 -> pad 8B -> 480
          (fileoff 480)
          (data-addr (xa-macho-align-up text-sz 16))
@@ -8851,6 +8881,9 @@
          ;; Build string table (starts with leading NUL byte) & nlist_64 entries
          (st-res (xa-macho-build-strtab all-syms 1 (list (bytes-byte 0)) nil))
          (str-sz (nth 0 st-res))
+         (_ochk (if (or (> nsyms 16777215) (> sym-off 4294967295) (> str-off 4294967295) (> str-sz 4294967295))
+                  (error "xa-obj-macho-emit: Mach-O symbol/string table exceeds 24/32-bit limits")
+                  t))
          (str-bytes (nth 1 st-res))
          (nlists (nth 2 st-res))
          (hdr-str (xa-macho-build-header plat minos sdk text-sz data-addr data-sz data-off bss-addr bss-sz
@@ -8928,7 +8961,10 @@
 
 ;; Push one 18-byte COFF symbol table entry onto reversed byte accumulator.
 (def xa-obj-coff-push-sym (name val sec-num sym-type sclass naux str-rev str-off acc)
-  (let* ((ir (xa-obj-coff-intern-str name str-rev str-off))
+  (let* ((_nchk (if (xa-obj-sym-name-valid-p name)
+                  t
+                  (error "xa-obj-coff-emit: symbol name must be non-empty and contain no NUL bytes")))
+         (ir (xa-obj-coff-intern-str name str-rev str-off))
          (inline-p (nth 0 ir))
          (soff (nth 1 ir))
          (nstr-rev (nth 2 ir))
@@ -9308,6 +9344,10 @@
          (data-payload (xa-obj-b-data bundle))
          (data-sz (xa-obj-coff-payload-len data-payload))
          (bss-sz (xa-obj-b-bss bundle))
+         (_schk (if (or (not (numberp bss-sz)) (< bss-sz 0)
+                        (> text-sz 2147483647) (> data-sz 2147483647) (> bss-sz 2147483647))
+                  (error "xa-obj-coff-emit: section size out of 32-bit COFF range")
+                  t))
          (trelocs-in (xa-obj-b-trelocs bundle))
          (drelocs-in (xa-obj-b-drelocs bundle))
          (locals-in (xa-obj-b-locals bundle))
@@ -9383,6 +9423,9 @@
          (after-prel (fx+ after-pdata (xa-obj-coff-reloc-tbl-sz np-rels)))
          (dw-lay-res (xa-obj-coff-layout-dw dsecs after-prel nil))
          (sym-ptr (car dw-lay-res))
+         (_ochk (if (or (> sym-ptr 4294967295) (> str-sz 4294967295) (> nsyms 4294967295))
+                  (error "xa-obj-coff-emit: COFF symbol/string table offset exceeds 32-bit limit")
+                  t))
          (dw-lays (cdr dw-lay-res))
          (out-rev (->> nil
                     (xa-obj-coff-push-fhdr nsec sym-ptr nsyms)
@@ -56533,7 +56576,8 @@
           "compl" "concept" "consteval" "constexpr" "constinit" "const_cast" "co_await" "co_return" "co_yield"
           "decltype" "dynamic_cast" "explicit" "export" "friend" "mutable" "noexcept" "not" "not_eq" "or"
           "or_eq" "reinterpret_cast" "requires" "static_assert" "static_cast" "thread_local" "typeid"
-          "wchar_t" "xor" "xor_eq" "NULL" "offsetof" "max_align_t" "ptrdiff_t" "size_t" "nullptr_t"
+          "wchar_t" "xor" "xor_eq" "typeof" "typeof_unqual"
+          "NULL" "offsetof" "max_align_t" "ptrdiff_t" "size_t" "nullptr_t"
           "intptr_t" "uintptr_t" "intmax_t" "uintmax_t" "rsize_t")))
 
 ;; Recognize stdint typedef families without blocking unrelated private identifiers ending in `_t`.
@@ -56541,13 +56585,15 @@
   (let ((p (xa-ffi-internal-sym-prefix s (list "uint_fast" "int_fast" "uint_least" "int_least" "uint" "int"))))
     (and p (xa-ffi-str-in-p (sub s (len p) (len s)) (list "8_t" "16_t" "32_t" "64_t")))))
 
-;; Reject implementation-reserved names and standard header macros that could change a declaration.
+;; Reject implementation-reserved names, header typedefs/macros (`ExtBytesRegistry`, `EXT_BYTES_*`), and standard macros.
 (def xa-ffi-c-header-reserved-p (s)
   (or (fx= (at s 0) 95)
+      (equal s "ExtBytesRegistry")
       (xa-ffi-c-keyword-p s)
       (xa-ffi-c-stdint-name-p s)
       (xa-ffi-internal-sym-prefix s
-        (list "ALIEN_FFI_" "INT8_" "INT16_" "INT32_" "INT64_" "UINT8_" "UINT16_" "UINT32_" "UINT64_"
+        (list "ALIEN_FFI_" "ALIEN_EXT_BYTES_" "EXT_BYTES_"
+              "INT8_" "INT16_" "INT32_" "INT64_" "UINT8_" "UINT16_" "UINT32_" "UINT64_"
               "INT_LEAST" "UINT_LEAST" "INT_FAST" "UINT_FAST" "INTPTR_" "UINTPTR_" "INTMAX_" "UINTMAX_"
               "PTRDIFF_" "SIG_ATOMIC_" "SIZE_" "RSIZE_" "WCHAR_" "WINT_"))))
 
@@ -56599,16 +56645,29 @@
         "void *"))
     (xa-ffi-type-to-c99 ty)))
 
+;; Collect all callback typedef names recorded in `cb-map` into a set so parameter names never shadow typedefs.
+(def- xa-ffi-cb-typedef-set-loop (ks cb-map acc)
+  (if (null ks)
+    acc
+    (xa-ffi-cb-typedef-set-loop (cdr ks) cb-map (put acc (get cb-map (car ks)) t))))
+
+;; Build a lookup set of emitted callback typedef names from `cb-map` (empty map when `cb-map` is nil).
+(def- xa-ffi-cb-typedef-set (cb-map)
+  (if (null cb-map) (map) (xa-ffi-cb-typedef-set-loop (map-keys cb-map) cb-map (map))))
+
 ;; Format a typed FFI parameter list into a C99 parameter list string (emitting `"void"` when empty), resolving `c-fn` via `cb-map`.
 (def xa-ffi-c99-params-loop-cb (ps idx seen cb-map acc)
   (if (null ps)
     (if (fx= idx 0) "void" acc)
     (let* ((p (car ps))
-           (pnm0 (xa-ffi-c-param-name (car p) idx))
+           (cb-set (xa-ffi-cb-typedef-set cb-map))
+           (pnm-raw (xa-ffi-c-param-name (car p) idx))
+           (pnm0 (if (has cb-set pnm-raw) (cat "p_" pnm-raw) pnm-raw))
            (pnm (xa-ffi-c99-dedup-param pnm0 idx seen))
            (nseen0 (put seen pnm t))
            (is-cb (equal (cdr p) "c-bytes"))
-           (lnm (if is-cb (xa-ffi-c99-dedup-param (cat pnm "_len") idx nseen0) ""))
+           (lnm0 (if is-cb (cat pnm "_len") ""))
+           (lnm (if is-cb (xa-ffi-c99-dedup-param (if (has cb-set lnm0) (cat "p_" lnm0) lnm0) idx nseen0) ""))
            (nseen (if is-cb (put nseen0 lnm t) nseen0))
            (cty (xa-ffi-type-to-c99-with-cb (cdr p) cb-map))
            (decl (if is-cb
@@ -56641,11 +56700,12 @@
             (xa-ffi-collect-cb-typedefs-params (cdr ps) pfx cb-map idx lines-rev exports)
             (let* ((td (xa-ffi-next-cb-typedef pfx idx exports))
                    (td-name (car td))
+                   (cb-map1 (put cb-map key td-name))
                    (ret-c (xa-ffi-type-to-c99 crty))
-                   (ps-c (xa-ffi-c99-params-loop cps 0 (map) ""))
+                   (ps-c (xa-ffi-c99-params-loop-cb cps 0 (map) cb-map1 ""))
                    (sep (if (and (fx> (len ret-c) 0) (fx= (at ret-c (fx- (len ret-c) 1)) 42)) "" " "))
                    (line (cat "typedef " (cat ret-c (cat sep (cat "(*" (cat td-name (cat ")(" (cat ps-c ");\n")))))))))
-              (xa-ffi-collect-cb-typedefs-params (cdr ps) pfx (put cb-map key td-name) (cdr td) (cons line lines-rev) exports))))
+              (xa-ffi-collect-cb-typedefs-params (cdr ps) pfx cb-map1 (cdr td) (cons line lines-rev) exports))))
         (xa-ffi-collect-cb-typedefs-params (cdr ps) pfx cb-map idx lines-rev exports)))))
 
 ;; Collect structurally deduplicated C99 callback `typedef`s across a list of `extern-c` or `export-c` declarations.
@@ -417632,6 +417692,22 @@ RH U2 ^ !RH0 xA8w
           t
           (progn (xa-try (lambda () (sys-unlink tmp))) nil))))))
 
+;; Scan a vector's elements onto the explicit non-finite `f64` check worklist.
+(def- xa-mc-push-vec (v i n stk)
+  (if (fx>= i n) stk (xa-mc-push-vec v (fx+ i 1) n (cons (vec-ref v i) stk))))
+
+;; Return true if `stk` contains any non-finite `f64` (`+Inf`, `-Inf`, `NaN`) that `xa-std-format-sexp` cannot round-trip.
+(def- xa-mc-nonfinite-f64-p (stk)
+  (if (null stk)
+    nil
+    (let ((x (car stk))
+          (rem (cdr stk)))
+      (cond
+        ((f64p x) (if (f64= (f64- x x) (f64 0)) (xa-mc-nonfinite-f64-p rem) t))
+        ((pairp x) (xa-mc-nonfinite-f64-p (cons (car x) (cons (cdr x) rem))))
+        ((vecp x) (xa-mc-nonfinite-f64-p (xa-mc-push-vec x 0 (vec-len x) rem)))
+        (t (xa-mc-nonfinite-f64-p rem))))))
+
 ;; Read parsed forms for one file `fpath`, using the SHA-256 content-addressed cache under `mc-dir`.
 (def xa-modcache-read-forms-file (mc-dir comp-fp fpath) (!fs !exec !try)
   (let* ((raw (read-file fpath))
@@ -417642,7 +417718,9 @@ RH U2 ^ !RH0 xA8w
     (if (and (pairp hit) (eq (car hit) 'hit))
       (cdr hit)
       (let ((forms (xa-std-parse-lisp raw)))
-        (xa-modcache-write mc-dir cpath key (xa-std-format-sexp forms))
+        (if (null (xa-mc-nonfinite-f64-p (list forms)))
+          (xa-modcache-write mc-dir cpath key (xa-std-format-sexp forms))
+          nil)
         forms))))
 
 ;; Read and concatenate parsed forms across `paths`, using the content-addressed `mc-dir` cache per file.
@@ -419517,10 +419595,10 @@ RH U2 ^ !RH0 xA8w
     ((equal dir "/") (cat "/" rel))
     (t (cat dir (cat "/" rel)))))
 
-;; Check via `sys-stat` whether a path exists and is a regular non-directory file.
+;; Check via `sys-stat` whether a path exists and is a regular file (rejects directories, FIFOs, sockets, and devices).
 (def xa-uxd-regfile-p (p) !fs-ro
   (let ((st (sys-stat p)))
-    (if (null st) nil (null (nth 3 st)))))
+    (and (pairp st) (fx= (fxand (nth 2 st) 61440) 32768))))
 
 ;; Parse a newline-delimited manifest file (ignoring comments/blanks) and parse all referenced `.aln` source files.
 (def xa-uxd-man-loop (text pos n mdir acc) !fs-ro
@@ -419607,6 +419685,9 @@ RH U2 ^ !RH0 xA8w
               (null (xa-uxd-absolute-path-p out-path))
               (null (xa-uxd-absolute-path-p (nth 12 req))))
             (cons nil "bad compile paths"))
+           ((let ((st (sys-lstat out-path)))
+              (and (pairp st) (not (fx= (fxand (nth 2 st) 61440) 32768))))
+            (cons nil "refusing symlink or non-regular output path"))
            (is-man (xa-uxd-read-manifest src-path (nth 12 req)))
            ((null (xa-uxd-regfile-p src-path))
             (cons nil "file not found"))
@@ -439832,6 +439913,14 @@ RH U2 ^ !RH0 xA8w
   (xa-compile-air-obj-opts-ir-fpc forms tgt-desc out-obj-path lib-p lib-pfx hdr-path modmap-path minos sdk
     caps-str shk o2 contracts tc-mode nursery-bytes allow-stash check-p nil))
 
+;; Fail closed when an object, header, or modulemap output path already exists as a symlink, FIFO, directory, or device.
+(def- xa-obj-check-out-path-safe (path label) (!fs-ro !try)
+  (let ((r (xa-try (lambda () (sys-lstat path)))))
+    (if (and (eq (at r 0) 'ok) (pairp (at r 1))
+             (not (fx= (fxand (nth 2 (at r 1)) 61440) 32768)))
+      (error (cat "Security error: refusing symlink or non-regular " (cat label (cat " path: " path))))
+      t)))
+
 ;; `xa-compile-air-obj-opts-ir` threading explicit `--fp-contract` override (`"fast"`, `"off"`, or `nil`).
 (def xa-compile-air-obj-opts-ir-fpc (forms tgt-desc out-obj-path lib-p lib-pfx hdr-path modmap-path minos sdk caps-str shk o2 contracts tc-mode nursery-bytes allow-stash check-p fp-contract) (!io !fs !exec !try !jit)
   (let* ((td (if (stringp tgt-desc) (xa-tgt-lookup tgt-desc) tgt-desc))
@@ -439849,6 +439938,9 @@ RH U2 ^ !RH0 xA8w
          (ffi (if has-hdr (cons (nth 5 prep) (nth 6 prep)) nil))
          (_verify (if check-p (xa-air-m4b-verify-user (nth 1 prep)) t))
          (obj-bytes (xa-obj-finish-isa prep td lib-p pfx minos sdk nursery-bytes check-p shk)))
+    (if has-hdr (xa-obj-check-out-path-safe hdr-path "--emit-header") t)
+    (if has-mm (xa-obj-check-out-path-safe modmap-path "--emit-modulemap") t)
+    (xa-obj-check-out-path-safe out-obj-path "--out-obj")
     (if has-hdr (write-file hdr-path (xa-ffi-emit-header-for-tgt (car ffi) (cdr ffi) pfx td)) nil)
     (if has-mm
       (write-file modmap-path (xa-ffi-emit-modulemap (xa-obj-modmap-name pfx hdr-path)

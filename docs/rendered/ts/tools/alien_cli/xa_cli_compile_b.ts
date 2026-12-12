@@ -999,7 +999,7 @@ export function xacRunShadowedP(path: string, fn: unknown): boolean {
   }
 }
 
-/** Guard a writable output path against empty strings, control chars, symlinks, input aliasing, and directories. */
+/** Guard a writable output path against empty strings, control chars, symlinks, input aliasing, directories, and special files. */
 /** @caps (!fs-ro !exec !try) */
 export function xacValidateOutPath(opts: XacOpts, flag: string, outP: unknown, compiler: string): unknown {
   if ((outP === null)) {
@@ -1017,6 +1017,11 @@ export function xacValidateOutPath(opts: XacOpts, flag: string, outP: unknown, c
       return (al_truthy(st) ? nth(3n, st) : null);
     })())) {
       return (flag + " path is a directory: " + outP);
+    } else if (al_truthy((() => {
+      const lst = xacTryLstat(outP);
+      return (al_truthy(lst) ? al_bool((!((nth(2n, lst) & 61440n) === 32768n))) : null);
+    })())) {
+      return ("Security error: refusing non-regular " + flag + " path: " + outP);
     } else {
       return null;
     }
