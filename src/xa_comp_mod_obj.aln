@@ -1905,6 +1905,14 @@
   (xa-compile-air-obj-opts-ir-fpc forms tgt-desc out-obj-path lib-p lib-pfx hdr-path modmap-path minos sdk
     caps-str shk o2 contracts tc-mode nursery-bytes allow-stash check-p nil))
 
+;; Fail closed when an object, header, or modulemap output path already exists as a symlink, FIFO, directory, or device.
+(def- xa-obj-check-out-path-safe (path label) (!fs-ro !try)
+  (let ((r (xa-try (lambda () (sys-lstat path)))))
+    (if (and (eq (at r 0) 'ok) (pairp (at r 1))
+             (not (fx= (fxand (nth 2 (at r 1)) 61440) 32768)))
+      (error (cat "Security error: refusing symlink or non-regular " (cat label (cat " path: " path))))
+      t)))
+
 ;; `xa-compile-air-obj-opts-ir` threading explicit `--fp-contract` override (`"fast"`, `"off"`, or `nil`).
 (def xa-compile-air-obj-opts-ir-fpc (forms tgt-desc out-obj-path lib-p lib-pfx hdr-path modmap-path minos sdk caps-str shk o2 contracts tc-mode nursery-bytes allow-stash check-p fp-contract) (!io !fs !exec !try !jit)
   (let* ((td (if (stringp tgt-desc) (xa-tgt-lookup tgt-desc) tgt-desc))
@@ -1922,6 +1930,9 @@
          (ffi (if has-hdr (cons (nth 5 prep) (nth 6 prep)) nil))
          (_verify (if check-p (xa-air-m4b-verify-user (nth 1 prep)) t))
          (obj-bytes (xa-obj-finish-isa prep td lib-p pfx minos sdk nursery-bytes check-p shk)))
+    (if has-hdr (xa-obj-check-out-path-safe hdr-path "--emit-header") t)
+    (if has-mm (xa-obj-check-out-path-safe modmap-path "--emit-modulemap") t)
+    (xa-obj-check-out-path-safe out-obj-path "--out-obj")
     (if has-hdr (write-file hdr-path (xa-ffi-emit-header-for-tgt (car ffi) (cdr ffi) pfx td)) nil)
     (if has-mm
       (write-file modmap-path (xa-ffi-emit-modulemap (xa-obj-modmap-name pfx hdr-path)

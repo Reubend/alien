@@ -364,10 +364,23 @@
          (error (cat "xa-obj-elf-emit: global symbol out of section bounds: " nm)))
         (t (xa-obj-elf-check-globals (cdr defs) text-sz data-sz bss-sz (put seen nm t)))))))
 
-;; Verify no external symbol collides with a defined global symbol.
+;; Scan bytes [i..n) of string `s` to verify no embedded NUL byte appears in an object symbol name.
+(def- xa-obj-sym-no-nul-loop (s i n)
+  (cond
+    ((fx>= i n) t)
+    ((fx= (char-code-at s i) 0) nil)
+    (t (xa-obj-sym-no-nul-loop s (fx+ i 1) n))))
+
+;; Return true when `nm` is a non-empty string free of embedded NUL bytes (valid for ELF/COFF/Mach-O string tables).
+(def xa-obj-sym-name-valid-p (nm)
+  (and (stringp nm) (fx> (len nm) 0) (xa-obj-sym-no-nul-loop nm 0 (len nm))))
+
+;; Verify no external symbol collides with a defined global symbol or carries an invalid name.
 (def xa-obj-elf-check-exts (exts gseen)
   (cond
     ((null exts) t)
+    ((null (xa-obj-sym-name-valid-p (car exts)))
+     (error "xa-obj-elf-emit: external symbol name must be non-empty and contain no NUL bytes"))
     ((has gseen (car exts))
      (error (cat "xa-obj-elf-emit: external symbol collides with global definition: " (car exts))))
     (t (xa-obj-elf-check-exts (cdr exts) gseen))))
@@ -975,13 +988,17 @@
            (kind (car (cdr r3)))
            (shndx (xa-obj-elf-sec-shndx sec))
            (lim (cond ((fx= shndx 1) text-sz) ((fx= shndx 2) data-sz) (t bss-sz))))
-      (if (or (< off 0) (> off lim) (< sz 0) (> (+ off sz) lim))
-        (error (cat "xa-obj-elf-emit: local symbol out of section bounds: " nm))
-        (let ((foffs1 (if (and (fx= shndx 1) (fx= (xa-obj-elf-sym-type kind) 2)
-                               (stringp nm) (not (and (fx>= (len nm) 1) (fx= (char-code-at nm 0) 46))))
-                        (cons off foffs)
-                        foffs)))
-          (xa-obj-elf-index-locals-fast (cdr defs) text-sz data-sz bss-sz (put m nm (cons shndx off)) foffs1))))))
+      (cond
+        ((null (xa-obj-sym-name-valid-p nm))
+         (error "xa-obj-elf-emit: local symbol name must be non-empty and contain no NUL bytes"))
+        ((or (< off 0) (> off lim) (< sz 0) (> (+ off sz) lim))
+         (error (cat "xa-obj-elf-emit: local symbol out of section bounds: " nm)))
+        (t
+         (let ((foffs1 (if (and (fx= shndx 1) (fx= (xa-obj-elf-sym-type kind) 2)
+                                (not (and (fx>= (len nm) 1) (fx= (char-code-at nm 0) 46))))
+                         (cons off foffs)
+                         foffs)))
+           (xa-obj-elf-index-locals-fast (cdr defs) text-sz data-sz bss-sz (put m nm (cons shndx off)) foffs1)))))))
 
 ;; Single-pass global symbol validator: checks duplicates/bounds and collects code-entry func offsets into `foffs`.
 (def- xa-obj-elf-check-globals-fast (defs text-sz data-sz bss-sz seen foffs)
@@ -999,12 +1016,14 @@
            (shndx (xa-obj-elf-sec-shndx sec))
            (lim (cond ((fx= shndx 1) text-sz) ((fx= shndx 2) data-sz) (t bss-sz))))
       (cond
+        ((null (xa-obj-sym-name-valid-p nm))
+         (error "xa-obj-elf-emit: global symbol name must be non-empty and contain no NUL bytes"))
         ((has seen nm) (error (cat "xa-obj-elf-emit: duplicate global symbol: " nm)))
         ((or (< off 0) (> off lim) (< sz 0) (> (+ off sz) lim))
          (error (cat "xa-obj-elf-emit: global symbol out of section bounds: " nm)))
         (t
          (let ((foffs1 (if (and (fx= shndx 1) (fx= (xa-obj-elf-sym-type kind) 2)
-                                (stringp nm) (not (and (fx>= (len nm) 1) (fx= (char-code-at nm 0) 46))))
+                                (not (and (fx>= (len nm) 1) (fx= (char-code-at nm 0) 46))))
                          (cons off foffs)
                          foffs)))
            (xa-obj-elf-check-globals-fast (cdr defs) text-sz data-sz bss-sz (put seen nm t) foffs1)))))))
@@ -1275,10 +1294,13 @@
          (shs (xa-obj-elf-build-shstr text-sec-name))
          (shstr-str (nth 0 shs))
          (shstr-sz (len shstr-str))
+         (_uchk (if (or (> first-global 4294967295) (> ext-start 4294967295) (> str-sz 4294967295))
+                  (error "xa-obj-elf-emit: symbol/string table exceeds 32-bit ELF limit")
+                  t))
          ;; Compute exact file offsets
-         (_achk (if (fx= (fxand text-align (fx- text-align 1)) 0)
+         (_achk (if (and (numberp text-align) (fx> text-align 0) (fx= (fxand text-align (fx- text-align 1)) 0))
                   t
-                  (error (cat "xa-obj-elf-emit: text section alignment must be a power of two: " (str text-align)))))
+                  (error (cat "xa-obj-elf-emit: text section alignment must be a positive power of two: " (str text-align)))))
          (text-off (xa-obj-elf-align 64 text-align))
          (pad-ehdr (fx- text-off 64))
          (data-off (xa-obj-elf-align (fx+ text-off text-sz) 16))

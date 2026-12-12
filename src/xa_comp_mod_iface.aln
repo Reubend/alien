@@ -1863,10 +1863,10 @@
     ((equal dir "/") (cat "/" rel))
     (t (cat dir (cat "/" rel)))))
 
-;; Check via `sys-stat` whether a path exists and is a regular non-directory file.
+;; Check via `sys-stat` whether a path exists and is a regular file (rejects directories, FIFOs, sockets, and devices).
 (def xa-uxd-regfile-p (p) !fs-ro
   (let ((st (sys-stat p)))
-    (if (null st) nil (null (nth 3 st)))))
+    (and (pairp st) (fx= (fxand (nth 2 st) 61440) 32768))))
 
 ;; Parse a newline-delimited manifest file (ignoring comments/blanks) and parse all referenced `.aln` source files.
 (def xa-uxd-man-loop (text pos n mdir acc) !fs-ro
@@ -1953,6 +1953,9 @@
               (null (xa-uxd-absolute-path-p out-path))
               (null (xa-uxd-absolute-path-p (nth 12 req))))
             (cons nil "bad compile paths"))
+           ((let ((st (sys-lstat out-path)))
+              (and (pairp st) (not (fx= (fxand (nth 2 st) 61440) 32768))))
+            (cons nil "refusing symlink or non-regular output path"))
            (is-man (xa-uxd-read-manifest src-path (nth 12 req)))
            ((null (xa-uxd-regfile-p src-path))
             (cons nil "file not found"))

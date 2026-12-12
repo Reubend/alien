@@ -792,6 +792,9 @@
       (list (fx+ cur-off pad) (bytes-concat (reverse str-acc2)) (reverse nlist-acc)))
     (let* ((s (car syms))
            (nm (nth 0 s))
+           (_nchk (if (xa-obj-sym-name-valid-p nm)
+                    t
+                    (error "xa-obj-macho-emit: symbol name must be non-empty and contain no NUL bytes")))
            (nty (nth 1 s))
            (nsec (nth 2 s))
            (ndesc (nth 3 s))
@@ -915,7 +918,12 @@
          (data-str (xa-macho-bytes-str (xa-obj-b-data bundle)))
          (text-sz (len text-str))
          (data-sz (len data-str))
-         (bss-sz (let ((b (xa-obj-b-bss bundle))) (if (and (numberp b) (fx> b 0)) b 0)))
+         (bss-raw (xa-obj-b-bss bundle))
+         (_schk (if (or (not (numberp bss-raw)) (< bss-raw 0)
+                        (> text-sz 2147483647) (> data-sz 2147483647) (> bss-raw 2147483647))
+                  (error "xa-obj-macho-emit: section size out of 32-bit Mach-O range")
+                  t))
+         (bss-sz bss-raw)
          ;; Layout offsets: header(32) + cmds(440) = 472 -> pad 8B -> 480
          (fileoff 480)
          (data-addr (xa-macho-align-up text-sz 16))
@@ -983,6 +991,9 @@
          ;; Build string table (starts with leading NUL byte) & nlist_64 entries
          (st-res (xa-macho-build-strtab all-syms 1 (list (bytes-byte 0)) nil))
          (str-sz (nth 0 st-res))
+         (_ochk (if (or (> nsyms 16777215) (> sym-off 4294967295) (> str-off 4294967295) (> str-sz 4294967295))
+                  (error "xa-obj-macho-emit: Mach-O symbol/string table exceeds 24/32-bit limits")
+                  t))
          (str-bytes (nth 1 st-res))
          (nlists (nth 2 st-res))
          (hdr-str (xa-macho-build-header plat minos sdk text-sz data-addr data-sz data-off bss-addr bss-sz

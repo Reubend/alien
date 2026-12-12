@@ -131,6 +131,32 @@
           (list (xa-obj-mk-dreloc 0 'data "foo" 0))
           (list (xa-obj-mk-sym "foo" 'text 0 1 'func))
           (list (xa-obj-mk-sym "foo" 'text 0 1 'func)) nil))))
+  ;; 10. COFF and Mach-O reject negative or >2 GiB section sizes, and ELF/COFF/Mach-O reject empty or NUL-bearing symbol names
+  (ws3-assert-err "coff-neg-bss" "32-bit COFF range"
+    (lambda () (xa-obj-coff-emit (xa-obj-mk-bundle "x86-64" "windows" "coff" nil "" 0 0 '(195) nil -100 nil nil nil nil nil))))
+  (ws3-assert-err "coff-huge-bss" "32-bit COFF range"
+    (lambda () (xa-obj-coff-emit (xa-obj-mk-bundle "x86-64" "windows" "coff" nil "" 0 0 '(195) nil 5000000000 nil nil nil nil nil))))
+  (ws3-assert-err "macho-neg-bss" "32-bit Mach-O range"
+    (lambda () (xa-obj-macho-emit (xa-obj-mk-bundle "aarch64" "darwin" "macho" nil "" 0 0 '(195 0 0 0) nil -100 nil nil nil nil nil))))
+  (ws3-assert-err "macho-huge-bss" "32-bit Mach-O range"
+    (lambda () (xa-obj-macho-emit (xa-obj-mk-bundle "aarch64" "darwin" "macho" nil "" 0 0 '(195 0 0 0) nil 5000000000 nil nil nil nil nil))))
+  (let ((nul-sym (cat "a" (bytes-byte 0) "b")))
+    (ws3-assert-err "elf-empty-sym" "non-empty"
+      (lambda ()
+        (xa-obj-elf-emit (xa-obj-mk-bundle "x86-64" "linux" "elf64" nil "" 0 0 '(195) nil 0 nil nil nil
+                           (list (xa-obj-mk-sym "" 'text 0 1 'func)) nil))))
+    (ws3-assert-err "elf-nul-sym" "NUL"
+      (lambda ()
+        (xa-obj-elf-emit (xa-obj-mk-bundle "x86-64" "linux" "elf64" nil "" 0 0 '(195) nil 0 nil nil nil
+                           (list (xa-obj-mk-sym nul-sym 'text 0 1 'func)) nil))))
+    (ws3-assert-err "coff-nul-sym" "NUL"
+      (lambda ()
+        (xa-obj-coff-emit (xa-obj-mk-bundle "x86-64" "windows" "coff" nil "" 0 0 '(195) nil 0 nil nil nil
+                            (list (xa-obj-mk-sym nul-sym 'text 0 1 'func)) nil))))
+    (ws3-assert-err "macho-nul-sym" "NUL"
+      (lambda ()
+        (xa-obj-macho-emit (xa-obj-mk-bundle "aarch64" "darwin" "macho" nil "" 0 0 '(195 0 0 0) nil 0 nil nil nil
+                             (list (xa-obj-mk-sym nul-sym 'text 0 1 'func)) nil)))))
   t)
 
 ;; Regression tests for DWARF align-prefixed peephole, Mach-O param loc relocs, RA trap-in-catch spill safety, and Win64 FP args.

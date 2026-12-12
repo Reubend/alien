@@ -318,7 +318,7 @@ for Apple Silicon ARM64 Mach-O 64), so object code generation is untouched as we
     the temporary object's path), section symbols for the five referenced debug sections follow the
     `.text`/`.data`/`.bss` ones, every existing relocation is renumbered to match, and local `xfn_*` function symbols
     are renamed to their source names so profilers that read `.symtab` show `c-level` rather than `xfn_3`.
-  - **Symbol sizes**: the object writer ([`xa-obj-elf-size-funcs`](../src/xa_obj_elf.aln#L806)) gives every code
+  - **Symbol sizes**: the object writer ([`xa-obj-elf-size-funcs`](../src/xa_obj_elf.aln#L819)) gives every code
     `STT_FUNC` symbol the backend left unsized (all AArch64 ones, on Linux and Android, with or without `-g`) the
     extent up to the next code symbol or the end of `.text`, the same extent as its `DW_AT_high_pc`, so `nm -S`, `perf`
     and `objdump` see real function sizes; x86-64 symbols already carry exact sizes and `.L*` block labels stay unsized.

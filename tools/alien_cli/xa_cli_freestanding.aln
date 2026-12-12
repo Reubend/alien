@@ -233,6 +233,9 @@
            (cond
              ((not (null shit)) (cat "Security error: refusing symlinked " flag " path: " shit))
              ((let ((st (xac-try-stat out-p))) (and st (nth 3 st))) (cat flag " path is a directory: " out-p))
+             ((let ((lst (xac-try-lstat out-p)))
+                (and lst (not (fx= (fxand (nth 2 lst) 61440) 32768))))
+              (cat "Security error: refusing non-regular " flag " path: " out-p))
              (t (xac-fs-check-out-paths (cdr specs))))))))))
 
 ;; Compare one (flag . path) entry against every later entry for path aliasing.

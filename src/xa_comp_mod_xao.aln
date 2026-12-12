@@ -2117,6 +2117,22 @@
           t
           (progn (xa-try (lambda () (sys-unlink tmp))) nil))))))
 
+;; Scan a vector's elements onto the explicit non-finite `f64` check worklist.
+(def- xa-mc-push-vec (v i n stk)
+  (if (fx>= i n) stk (xa-mc-push-vec v (fx+ i 1) n (cons (vec-ref v i) stk))))
+
+;; Return true if `stk` contains any non-finite `f64` (`+Inf`, `-Inf`, `NaN`) that `xa-std-format-sexp` cannot round-trip.
+(def- xa-mc-nonfinite-f64-p (stk)
+  (if (null stk)
+    nil
+    (let ((x (car stk))
+          (rem (cdr stk)))
+      (cond
+        ((f64p x) (if (f64= (f64- x x) (f64 0)) (xa-mc-nonfinite-f64-p rem) t))
+        ((pairp x) (xa-mc-nonfinite-f64-p (cons (car x) (cons (cdr x) rem))))
+        ((vecp x) (xa-mc-nonfinite-f64-p (xa-mc-push-vec x 0 (vec-len x) rem)))
+        (t (xa-mc-nonfinite-f64-p rem))))))
+
 ;; Read parsed forms for one file `fpath`, using the SHA-256 content-addressed cache under `mc-dir`.
 (def xa-modcache-read-forms-file (mc-dir comp-fp fpath) (!fs !exec !try)
   (let* ((raw (read-file fpath))
@@ -2127,7 +2143,9 @@
     (if (and (pairp hit) (eq (car hit) 'hit))
       (cdr hit)
       (let ((forms (xa-std-parse-lisp raw)))
-        (xa-modcache-write mc-dir cpath key (xa-std-format-sexp forms))
+        (if (null (xa-mc-nonfinite-f64-p (list forms)))
+          (xa-modcache-write mc-dir cpath key (xa-std-format-sexp forms))
+          nil)
         forms))))
 
 ;; Read and concatenate parsed forms across `paths`, using the content-addressed `mc-dir` cache per file.

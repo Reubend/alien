@@ -1446,7 +1446,8 @@
           "compl" "concept" "consteval" "constexpr" "constinit" "const_cast" "co_await" "co_return" "co_yield"
           "decltype" "dynamic_cast" "explicit" "export" "friend" "mutable" "noexcept" "not" "not_eq" "or"
           "or_eq" "reinterpret_cast" "requires" "static_assert" "static_cast" "thread_local" "typeid"
-          "wchar_t" "xor" "xor_eq" "NULL" "offsetof" "max_align_t" "ptrdiff_t" "size_t" "nullptr_t"
+          "wchar_t" "xor" "xor_eq" "typeof" "typeof_unqual"
+          "NULL" "offsetof" "max_align_t" "ptrdiff_t" "size_t" "nullptr_t"
           "intptr_t" "uintptr_t" "intmax_t" "uintmax_t" "rsize_t")))
 
 ;; Recognize stdint typedef families without blocking unrelated private identifiers ending in `_t`.
@@ -1454,13 +1455,15 @@
   (let ((p (xa-ffi-internal-sym-prefix s (list "uint_fast" "int_fast" "uint_least" "int_least" "uint" "int"))))
     (and p (xa-ffi-str-in-p (sub s (len p) (len s)) (list "8_t" "16_t" "32_t" "64_t")))))
 
-;; Reject implementation-reserved names and standard header macros that could change a declaration.
+;; Reject implementation-reserved names, header typedefs/macros (`ExtBytesRegistry`, `EXT_BYTES_*`), and standard macros.
 (def xa-ffi-c-header-reserved-p (s)
   (or (fx= (at s 0) 95)
+      (equal s "ExtBytesRegistry")
       (xa-ffi-c-keyword-p s)
       (xa-ffi-c-stdint-name-p s)
       (xa-ffi-internal-sym-prefix s
-        (list "ALIEN_FFI_" "INT8_" "INT16_" "INT32_" "INT64_" "UINT8_" "UINT16_" "UINT32_" "UINT64_"
+        (list "ALIEN_FFI_" "ALIEN_EXT_BYTES_" "EXT_BYTES_"
+              "INT8_" "INT16_" "INT32_" "INT64_" "UINT8_" "UINT16_" "UINT32_" "UINT64_"
               "INT_LEAST" "UINT_LEAST" "INT_FAST" "UINT_FAST" "INTPTR_" "UINTPTR_" "INTMAX_" "UINTMAX_"
               "PTRDIFF_" "SIG_ATOMIC_" "SIZE_" "RSIZE_" "WCHAR_" "WINT_"))))
 
@@ -1512,16 +1515,29 @@
         "void *"))
     (xa-ffi-type-to-c99 ty)))
 
+;; Collect all callback typedef names recorded in `cb-map` into a set so parameter names never shadow typedefs.
+(def- xa-ffi-cb-typedef-set-loop (ks cb-map acc)
+  (if (null ks)
+    acc
+    (xa-ffi-cb-typedef-set-loop (cdr ks) cb-map (put acc (get cb-map (car ks)) t))))
+
+;; Build a lookup set of emitted callback typedef names from `cb-map` (empty map when `cb-map` is nil).
+(def- xa-ffi-cb-typedef-set (cb-map)
+  (if (null cb-map) (map) (xa-ffi-cb-typedef-set-loop (map-keys cb-map) cb-map (map))))
+
 ;; Format a typed FFI parameter list into a C99 parameter list string (emitting `"void"` when empty), resolving `c-fn` via `cb-map`.
 (def xa-ffi-c99-params-loop-cb (ps idx seen cb-map acc)
   (if (null ps)
     (if (fx= idx 0) "void" acc)
     (let* ((p (car ps))
-           (pnm0 (xa-ffi-c-param-name (car p) idx))
+           (cb-set (xa-ffi-cb-typedef-set cb-map))
+           (pnm-raw (xa-ffi-c-param-name (car p) idx))
+           (pnm0 (if (has cb-set pnm-raw) (cat "p_" pnm-raw) pnm-raw))
            (pnm (xa-ffi-c99-dedup-param pnm0 idx seen))
            (nseen0 (put seen pnm t))
            (is-cb (equal (cdr p) "c-bytes"))
-           (lnm (if is-cb (xa-ffi-c99-dedup-param (cat pnm "_len") idx nseen0) ""))
+           (lnm0 (if is-cb (cat pnm "_len") ""))
+           (lnm (if is-cb (xa-ffi-c99-dedup-param (if (has cb-set lnm0) (cat "p_" lnm0) lnm0) idx nseen0) ""))
            (nseen (if is-cb (put nseen0 lnm t) nseen0))
            (cty (xa-ffi-type-to-c99-with-cb (cdr p) cb-map))
            (decl (if is-cb
@@ -1554,11 +1570,12 @@
             (xa-ffi-collect-cb-typedefs-params (cdr ps) pfx cb-map idx lines-rev exports)
             (let* ((td (xa-ffi-next-cb-typedef pfx idx exports))
                    (td-name (car td))
+                   (cb-map1 (put cb-map key td-name))
                    (ret-c (xa-ffi-type-to-c99 crty))
-                   (ps-c (xa-ffi-c99-params-loop cps 0 (map) ""))
+                   (ps-c (xa-ffi-c99-params-loop-cb cps 0 (map) cb-map1 ""))
                    (sep (if (and (fx> (len ret-c) 0) (fx= (at ret-c (fx- (len ret-c) 1)) 42)) "" " "))
                    (line (cat "typedef " (cat ret-c (cat sep (cat "(*" (cat td-name (cat ")(" (cat ps-c ");\n")))))))))
-              (xa-ffi-collect-cb-typedefs-params (cdr ps) pfx (put cb-map key td-name) (cdr td) (cons line lines-rev) exports))))
+              (xa-ffi-collect-cb-typedefs-params (cdr ps) pfx cb-map1 (cdr td) (cons line lines-rev) exports))))
         (xa-ffi-collect-cb-typedefs-params (cdr ps) pfx cb-map idx lines-rev exports)))))
 
 ;; Collect structurally deduplicated C99 callback `typedef`s across a list of `extern-c` or `export-c` declarations.

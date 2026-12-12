@@ -440,9 +440,31 @@
          (s6 (fv2-expect-err s5 "reject a double quote in a modulemap header path"
                (lambda () (xa-ffi-emit-modulemap "Valid" "x\"y.h")) "modulemap header path"))
          (s7 (fv2-expect-err s6 "reject a backslash in a modulemap header path"
-               (lambda () (xa-ffi-emit-modulemap "Valid" "x\\y.h")) "modulemap header path")))
-    (fv2-expect-err s7 "reject control bytes in a modulemap header path"
-      (lambda () (xa-ffi-emit-modulemap "Valid" "x\ny.h")) "modulemap header path")))
+               (lambda () (xa-ffi-emit-modulemap "Valid" "x\\y.h")) "modulemap header path"))
+         (s8 (fv2-expect-err s7 "reject control bytes in a modulemap header path"
+               (lambda () (xa-ffi-emit-modulemap "Valid" "x\ny.h")) "modulemap header path"))
+         (s9 (fv2-expect-err s8 "reject ExtBytesRegistry typedef collision as export name"
+               (lambda () (xa-ffi-emit-header (cdr (xa-ffi-collect-decls (parse-lisp "(export-c \"ExtBytesRegistry\" f () -> i64)"))) ""))
+               "reserved C/C++ export name"))
+         (s10 (fv2-expect-err s9 "reject EXT_BYTES_OK macro collision as export name"
+                (lambda () (xa-ffi-emit-header (cdr (xa-ffi-collect-decls (parse-lisp "(export-c \"EXT_BYTES_OK\" f () -> i64)"))) ""))
+                "reserved C/C++ export name"))
+         (s11 (fv2-expect-err s10 "reject ALIEN_EXT_BYTES_* macro collision as export name"
+                (lambda () (xa-ffi-emit-header (cdr (xa-ffi-collect-decls (parse-lisp "(export-c \"ALIEN_EXT_BYTES_REGISTRY_MAGIC\" f () -> i64)"))) ""))
+                "reserved C/C++ export name"))
+         (ds2 (xa-ffi-collect-decls (parse-lisp
+                (cat "(extern-c c-apply \"c_apply\" ((f (c-fn ((cb_0_t i64)) -> i64))) -> i64)\n"
+                     "(export-c \"my_fn\" foo ((cb_0_t i64) (typeof i64)) -> i64)"))))
+         (h2 (xa-ffi-emit-header-ext (cdr ds2) (car ds2) ""))
+         (hp2 (cat tmp "/fv2_cb_param_shadow.h"))
+         (_w2 (write-file hp2 h2))
+         (s12 (fv2-ok s11 "escape callback typedef name and C23 typeof in parameter lists"
+                (and (fv2-has h2 "typedef int64_t (*cb_0_t)(int64_t p_cb_0_t);")
+                     (fv2-has h2 "int64_t my_fn(int64_t p_cb_0_t, int64_t p_typeof);")) h2))
+         (s13 (fv2-tool-check s12 "cb-param-escaped header compiles as C11" "/usr/bin/gcc"
+                (list "/usr/bin/gcc" "-std=c11" "-Wall" "-Wextra" "-Werror" "-x" "c" "-fsyntax-only" hp2))))
+    (fv2-tool-check s13 "cb-param-escaped header compiles as C++17 with -Wshadow" "/usr/bin/g++"
+      (list "/usr/bin/g++" "-std=c++17" "-Wall" "-Wextra" "-Werror" "-Wshadow" "-x" "c++" "-fsyntax-only" hp2))))
 
 ;; Group 6: alien-fmt round-trips c-fn types and ffi-callback forms byte-for-byte (idempotent).
 (def fv2-test-fmt (st tmp) (!io !fs !exec)

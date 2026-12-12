@@ -58,7 +58,10 @@
 
 ;; Push one 18-byte COFF symbol table entry onto reversed byte accumulator.
 (def xa-obj-coff-push-sym (name val sec-num sym-type sclass naux str-rev str-off acc)
-  (let* ((ir (xa-obj-coff-intern-str name str-rev str-off))
+  (let* ((_nchk (if (xa-obj-sym-name-valid-p name)
+                  t
+                  (error "xa-obj-coff-emit: symbol name must be non-empty and contain no NUL bytes")))
+         (ir (xa-obj-coff-intern-str name str-rev str-off))
          (inline-p (nth 0 ir))
          (soff (nth 1 ir))
          (nstr-rev (nth 2 ir))
@@ -438,6 +441,10 @@
          (data-payload (xa-obj-b-data bundle))
          (data-sz (xa-obj-coff-payload-len data-payload))
          (bss-sz (xa-obj-b-bss bundle))
+         (_schk (if (or (not (numberp bss-sz)) (< bss-sz 0)
+                        (> text-sz 2147483647) (> data-sz 2147483647) (> bss-sz 2147483647))
+                  (error "xa-obj-coff-emit: section size out of 32-bit COFF range")
+                  t))
          (trelocs-in (xa-obj-b-trelocs bundle))
          (drelocs-in (xa-obj-b-drelocs bundle))
          (locals-in (xa-obj-b-locals bundle))
@@ -513,6 +520,9 @@
          (after-prel (fx+ after-pdata (xa-obj-coff-reloc-tbl-sz np-rels)))
          (dw-lay-res (xa-obj-coff-layout-dw dsecs after-prel nil))
          (sym-ptr (car dw-lay-res))
+         (_ochk (if (or (> sym-ptr 4294967295) (> str-sz 4294967295) (> nsyms 4294967295))
+                  (error "xa-obj-coff-emit: COFF symbol/string table offset exceeds 32-bit limit")
+                  t))
          (dw-lays (cdr dw-lay-res))
          (out-rev (->> nil
                     (xa-obj-coff-push-fhdr nsec sym-ptr nsyms)

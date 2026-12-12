@@ -749,7 +749,7 @@
          nil
          (cat "--expand-macros cannot be combined with " (xac-flag-for-key opts badk)))))))
 
-;; Guard --out for --expand-macros/--emit-air against control chars, symlinks, input aliasing, and directories.
+;; Guard --out for --expand-macros/--emit-air against control chars, symlinks, input aliasing, directories, and FIFOs/sockets.
 (def xac-validate-expand-out ((opts xac-Opts) (out-p any) (compiler str)) -> any (!fs-ro !exec !try)
   (cond
     ((null out-p) nil)
@@ -764,6 +764,10 @@
           "output aliases a compiler input")
          ((let ((st (xac-try-stat out-p))) (and st (nth 3 st)))
           (cat "--out path is a directory: " out-p))
+         ((and (not (equal out-p "/dev/null"))
+               (let ((lst (xac-try-lstat out-p)))
+                 (and lst (not (fx= (fxand (nth 2 lst) 61440) 32768)))))
+          (cat "Security error: refusing non-regular --out path: " out-p))
          (t nil))))))
 
 ;; Handle --expand-macros: bundle imports, run xa-expand-program-source in the compiler, and emit to stdout or --out.
@@ -1773,7 +1777,13 @@
                           ((mods (xac-resolve-dfs-prepped init-st (map) nil (map) 0 nil entry-dir lib-dir entry-r lib-r mc-ctx)))
                           (let ((pairs (xac-dep-source-pairs mods nil)))
                             (if (or (xac-module-output-alias-p (get opts "bin") pairs)
-                                    (and (get opts "expand-macros")
+                                    (xac-module-output-alias-p (get opts "out-obj") pairs)
+                                    (xac-module-output-alias-p (get opts "link-exe") pairs)
+                                    (xac-module-output-alias-p (get opts "link-shared") pairs)
+                                    (xac-module-output-alias-p (get opts "link-staticlib") pairs)
+                                    (xac-module-output-alias-p (get opts "emit-header") pairs)
+                                    (xac-module-output-alias-p (get opts "emit-modulemap") pairs)
+                                    (and (or (get opts "expand-macros") (get opts "emit-air") (get opts "emit-air-l"))
                                          (xac-module-output-alias-p (get opts "lean-out") pairs)))
                               (cons 'err "output aliases an imported source")
                               (cons 'mods (append mods (list (vec (cons entry-path src) nil nil nil (vec-get-or info 3 nil))))))))))))))))))))

@@ -507,7 +507,7 @@
             (let ((acc (xac-run-shadow-scan (at pr 1) (string-downcase fn) (vec nil nil nil nil))))
               (and (at acc 0) (at acc 1) (or (not (at acc 2)) (at acc 3))))))))))
 
-;; Guard a writable output path against empty strings, control chars, symlinks, input aliasing, and directories.
+;; Guard a writable output path against empty strings, control chars, symlinks, input aliasing, directories, and special files.
 (def xac-validate-out-path ((opts xac-Opts) (flag str) (out-p any) (compiler str)) -> any (!fs-ro !exec !try)
   (cond
     ((null out-p) nil)
@@ -522,6 +522,9 @@
           (cat flag " aliases a compiler input"))
          ((let ((st (xac-try-stat out-p))) (and st (nth 3 st)))
           (cat flag " path is a directory: " out-p))
+         ((let ((lst (xac-try-lstat out-p)))
+            (and lst (not (fx= (fxand (nth 2 lst) 61440) 32768))))
+          (cat "Security error: refusing non-regular " flag " path: " out-p))
          (t nil))))))
 
 ;; Validate all active object/link/header output paths and check for output-to-header aliasing.
