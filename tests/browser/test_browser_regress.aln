@@ -2881,6 +2881,120 @@
                    "r730-flex-bidi-amlvm-v18grad-seals" p)))
     p))
 
+(def- has-box-txt? ((bs (vec we/WebBox)) (i i64) (n i64) (needle str)) -> bool
+  (cond
+    ((fx>= i n) nil)
+    ((fx>= (string-find (we/webbox-text (at bs i)) needle 0) 0) t)
+    (t (has-box-txt? bs (fx+ i 1) n needle))))
+
+(def- find-box-x ((bs (vec we/WebBox)) (i i64) (n i64) (needle str)) -> i64
+  (cond
+    ((fx>= i n) -1)
+    ((fx>= (string-find (we/webbox-text (at bs i)) needle 0) 0)
+     (we/webbox-x (at bs i)))
+    (t (find-box-x bs (fx+ i 1) n needle))))
+
+(def- find-box-bg ((bs (vec we/WebBox)) (i i64) (n i64) (want-bg i64)) -> bool
+  (cond
+    ((fx>= i n) nil)
+    ((fx= (we/webbox-bg-rgba (at bs i)) want-bg) t)
+    (t (find-box-bg bs (fx+ i 1) n want-bg))))
+
+(def- find-box-op ((bs (vec we/WebBox)) (i i64) (n i64) (needle str)) -> i64
+  (cond
+    ((fx>= i n) -1)
+    ((fx>= (string-find (we/webbox-text (at bs i)) needle 0) 0) (we/webbox-opacity (at bs i)))
+    (t (find-box-op bs (fx+ i 1) n needle))))
+
+;; Global WebKit visual-parity swarm regressions (R1..R4): @media MQ4/rem/print/contrast, CSS nesting,
+;; display:table fallback without <tr>, display:inline-block boxes & nested flex, float:left/right runs,
+;; CSS Grid single-quote areas + min-content tracks + cascade precedence, <picture>/data-src/width:100% imgs,
+;; sr-only vs 16:9 aspect-ratio wrappers, CSS \XXXX content escapes & PUA stripping, numeric font-weight,
+;; CJK line breaking without spaces, and Arabic contextual shaping + Lam-Alef ligatures.
+(def test-webkit-parity-swarm ((p0 i64)) -> i64 !io
+  (let* ((lims (lim/browser-default-limits))
+         ;; 1. @media MQ4 decimals, rem/em, calc, print/hover/contrast/scripting + CSS nesting.
+         (mq-ok (and (not (wsel/v16-media-query-matches-wh? "print" 1280 720 0))
+                     (wsel/v16-media-query-matches-wh? "(min-width: 37.5rem)" 1280 720 0)
+                     (not (wsel/v16-media-query-matches-wh? "(max-width: 47.99em)" 1280 720 0))
+                     (wsel/v16-media-query-matches-wh? "(min-width: calc(640px - 1px))" 1280 720 0)
+                     (not (wsel/v16-media-query-matches-wh? "(prefers-contrast: more)" 1280 720 0))
+                     (wsel/v16-media-query-matches-wh? "(any-hover: hover) and (any-pointer: fine)" 1280 720 0)
+                     (wsel/v16-supports-matches? "(grid-template-areas: 'a b') and (float: left)")))
+         (nest-sh (css/css-parse-stylesheet-forgiving ".nav { color: #111; & .item { display: flex; } a { color: #00f; } }" 1280 nil lims))
+         (p (check (and mq-ok (fx>= (len (css/csssheet-rules nest-sh)) 3)) "swarm-media-mq4-and-css-nesting" p0))
+         ;; 2. display:table without <tr> falls back to block flow (German Wikipedia .hauptseite-box).
+         (pg-tbl (we/web-render-page-nojs "https://ex.test/" "<div style='display:table'><p>VisibleTableBody</p></div>" "" (map) (map) "" 800 600 nil nil nil nil nil nil nil lims nil (map) nil 0 nil 1))
+         (p (check (has-box-txt? (we/webpage-boxes pg-tbl) 0 (len (we/webpage-boxes pg-tbl)) "VisibleTableBody") "swarm-display-table-fallback" p))
+         ;; 3. display:inline-block preserves background & nested flex nav (Rust button & BBC nav).
+         (pg-ib (we/web-render-page-nojs "https://ex.test/"
+                  "<style>.btn{display:inline-block;background:#ffc832;padding:12px}.wrap{display:inline-block}.nav{display:flex}</style><a class='btn'>GO</a><nav class='wrap'><ul class='nav'><li>One</li><li>Two</li></ul></nav>"
+                  "" (map) (map) "" 1000 600 nil nil nil nil nil nil nil lims nil (map) nil 0 nil 1))
+         (bs-ib (we/webpage-boxes pg-ib))
+         (p (check (and (find-box-bg bs-ib 0 (len bs-ib) 4291310335)
+                        (fx> (find-box-x bs-ib 0 (len bs-ib) "Two") (find-box-x bs-ib 0 (len bs-ib) "One")))
+                   "swarm-inline-block-box-and-nested-flex" p))
+         ;; 4. float:left horizontal sibling runs (Python.org 6-col top nav).
+         (pg-flt (we/web-render-page-nojs "https://ex.test/"
+                   "<style>li{float:left;width:25%}</style><ul><li>ColA</li><li>ColB</li></ul>"
+                   "" (map) (map) "" 800 600 nil nil nil nil nil nil nil lims nil (map) nil 0 nil 1))
+         (bs-flt (we/webpage-boxes pg-flt))
+         (p (check (fx> (find-box-x bs-flt 0 (len bs-flt) "ColB") (fx+ (find-box-x bs-flt 0 (len bs-flt) "ColA") 100))
+                   "swarm-float-left-horizontal-run" p))
+         ;; 5. CSS Grid single-quote grid-template-areas + min-content empty sidebar track + cascade precedence (all 11 Wikipedias).
+         (pg-gr (we/web-render-page-nojs "https://ex.test/"
+                  "<style>.g{display:grid;grid-template-columns:minmax(0,1fr) min-content;grid-template-areas:'main side'}.m{grid-area:main}</style><div class='g'><div class='m'>MainArticle</div></div>"
+                  "" (map) (map) "" 1000 600 nil nil nil nil nil nil nil lims nil (map) nil 0 nil 1))
+         (bs-gr (we/webpage-boxes pg-gr))
+         (p (check (and (has-box-txt? bs-gr 0 (len bs-gr) "MainArticle")
+                        (fx< (find-box-x bs-gr 0 (len bs-gr) "MainArticle") 40))
+                   "swarm-grid-single-quote-areas-and-min-content" p))
+         ;; 6. <picture> un-ignored + data-src fallback + width:100% img sizing + 16:9 wrapper NOT hidden by sr-only.
+         (bm2 (bt/make-bitmapasset 0 "web" 0 40 20 (u8-vec-make 3200 255)))
+         (imap (put (map) "hero.png" bm2))
+         (pg-pic (we/web-render-page-nojs "https://ex.test/"
+                   "<style>.sr{position:absolute;width:1px;height:1px;overflow:hidden}.wrap{position:relative;height:0;padding-bottom:56.25%;overflow:hidden}.hero{width:100%}</style><span class='sr'>SkipHidden</span><div class='wrap'><picture><source srcset='x.webp'><img class='hero' data-src='hero.png' height='20'></picture></div>"
+                   "" imap (map) "" 800 600 nil nil nil nil nil nil nil lims nil (map) nil 0 nil 1))
+         (bs-pic (we/webpage-boxes pg-pic))
+         (im-pic (we/webpage-imgs pg-pic))
+         (p (check (and (not (has-box-txt? bs-pic 0 (len bs-pic) "SkipHidden"))
+                        (fx= (len im-pic) 1)
+                        (fx>= (we/webimgbox-w (at im-pic 0)) 600))
+                   "swarm-picture-datasrc-pct-width-and-sronly" p))
+         ;; 7. CSS content: "\25b3" hex escape decoded & PUA "\e613" suppressed; numeric font-weight:700 sets bold.
+         (pr-b (w13/v13-collect-pseudo-rules ".u::before{content:\"\\25b3\"} .i::before{content:\"\\e613\"}" "before"))
+         (p (check (and (fx= (len pr-b) 1)
+                        (equal (cdr (car pr-b)) (cat (bytes-byte 226) (bytes-byte 150) (bytes-byte 179))))
+                   "swarm-css-content-hex-escape-and-pua" p))
+         ;; 8. Arabic contextual shaping + Lam-Alef ligature (U+0644 U+0627 -> U+FEFB).
+         (lam-alef (cat (bytes-byte 217) (bytes-byte 132) (bytes-byte 216) (bytes-byte 167)))
+         (sh-la (bd18/v18-shape-arabic lam-alef))
+         (p (check (and (bd18/v18-has-arabic? lam-alef)
+                        (equal sh-la (cat (bytes-byte 239) (bytes-byte 187) (bytes-byte 187)))
+                        (equal (bd18/v18-shape-arabic "ASCII ok") "ASCII ok"))
+                   "swarm-arabic-contextual-shaping-lam-alef" p))
+         ;; 9. Seal fixes: exponential CSS nesting `&` bomb capped <= 512B, nested calc() depth cap, vw 61-bit overflow,
+         ;; and visibility:visible CANNOT defeat ancestor opacity:0 (while visibility:hidden + child visibility:visible works).
+         (amps (rep-str "& " 50 (strbuf-new 120)))
+         (nest-bomb (cat ".a{" amps "{" amps "{" amps "{" amps "{color:red}}}}}"))
+         (sh-bomb (css/css-parse-stylesheet-forgiving nest-bomb 1280 nil lims))
+         (calc-deep "(min-width: calc(calc(calc(calc(calc(calc(10px)))))))")
+         (pg-op0 (we/web-render-page-nojs "https://ex.test/"
+                   "<div style='opacity:0'><p style='visibility:visible'>SecretOp0</p><span style='visibility:visible'>SecretInl</span></div><div style='visibility:hidden'><p style='visibility:visible'>ShownVis</p></div>"
+                   "" (map) (map) "" 800 600 nil nil nil nil nil nil nil lims nil (map) nil 0 nil 1))
+         (bs-op0 (we/webpage-boxes pg-op0))
+         (secret-op (find-box-op bs-op0 0 (len bs-op0) "SecretOp0"))
+         (secret-inl (find-box-op bs-op0 0 (len bs-op0) "SecretInl"))
+         (shown-op (find-box-op bs-op0 0 (len bs-op0) "ShownVis"))
+         (p (check (and (fx<= (len (css/csssheet-rules sh-bomb)) 4)
+                        (not (wsel/v16-media-query-matches-wh? calc-deep 1280 720 0))
+                        (not (wsel/v16-media-query-matches-wh? "(min-width: 999999999999vw)" 1280 720 0))
+                        (fx= secret-op 0)
+                        (fx= secret-inl 0)
+                        (fx= shown-op 255))
+                   "swarm-seal-nesting-bomb-mq-overflow-and-vis-op0" p)))
+    p))
+
 ;; main.
 (def main () -> i64 (!io !try)
   (let* ((p1 (test-css 0))
@@ -2903,7 +3017,7 @@
          (p20 (test-blit2d-overflow-and-bounds p19))
          (p21 (test-v9-media-forms-find-hardening p20))
          (p22 (test-v13-r218d-seals (test-v12-r218b-seals (test-v12-audit-regressions p21))))
-         (p23 (test-r730-browser-seals (test-r677-browser-seals (test-r627-browser-seals (test-r493-wasm-stack-and-v18-seals (test-r536-wasm-stack-seals (test-r504-audit-seals (test-r444-audit-seals (test-core-audit-seals (test-sec-hardening-seals (test-v17-audit-seals (test-v16-fx-dom-canvas (test-v16-legacy-grid-media p22))))))))))))))
+         (p23 (test-webkit-parity-swarm (test-r730-browser-seals (test-r677-browser-seals (test-r627-browser-seals (test-r493-wasm-stack-and-v18-seals (test-r536-wasm-stack-seals (test-r504-audit-seals (test-r444-audit-seals (test-core-audit-seals (test-sec-hardening-seals (test-v17-audit-seals (test-v16-fx-dom-canvas (test-v16-legacy-grid-media p22)))))))))))))))
     (if (< p23 0)
       (error "FAIL: test_browser_regress failed")
       (progn (print (cat "[PASS] test_browser_regress: " (str p23) "/" (str p23) " regression checks PASSED\n")) 0))))

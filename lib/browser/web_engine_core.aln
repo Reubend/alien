@@ -253,13 +253,13 @@
                         (lh1 (if (null sp) (linestate-lh ls) (ws/imax (linestate-lh ls) (atom-h sp))))
                         (ls1 (make-linestate r1 lw1 lh1 nil (linestate-y ls) (linestate-acc ls))))
                    (stream-words-go f txt e n st slot px slh spw up x w align op a e ww ls1)))))
-            ((fx> (fx+ (linestate-lw ls) (fx+ cw (fx+ spw ww))) w)
+            ((fx> (fx+ (linestate-lw ls) (fx+ cw (fx+ (if (fx> a ce) spw 0) ww))) w)
              (let* ((ch (make-chunk-atom txt ca ce cw st slot px slh up))
                     (ls1 (make-linestate (cons ch (linestate-runs ls)) (fx+ (linestate-lw ls) cw)
                                          (ws/imax (linestate-lh ls) slh) nil (linestate-y ls) (linestate-acc ls)))
                     (fl (stream-flush ls1 x w align op)))
                (stream-words-go f txt e n st slot px slh spw up x w align op a e ww fl)))
-            (t (stream-words-go f txt e n st slot px slh spw up x w align op ca e (fx+ cw (fx+ spw ww)) ls)))))))
+            (t (stream-words-go f txt e n st slot px slh spw up x w align op ca e (fx+ cw (fx+ (if (fx> a ce) spw 0) ww)) ls)))))))
   ;; Stream preformatted lines (preserving newlines, expanding tabs to 4 spaces) into LineState.
   (def- stream-pre ((env Env) (txt str) (i i64) (n i64) (st ws/Sty) (x i64) (w i64) (align i64) (op i64) (ls LineState)) -> LineState
     (if (fx>= i n)
@@ -306,15 +306,11 @@
                 (make-linestate (linestate-runs ls1) (linestate-lw ls1) (linestate-lh ls1) (space-atom env st)
                                 (linestate-y ls1) (linestate-acc ls1))
                 ls1)))))))
-  ;; Look up a pre-decoded `<img>` bitmap from `env-imgs` (already capped by `vs/sec-subresource-img-ok`).
-  (def- decode-img-bitmap ((env Env) (raw-src str)) -> (? pt/BitmapAsset)
-    (let ((src (ws/trim raw-src)) (m (env-imgs env)))
-      (cond
-        ((fx= (len src) 0) nil)
-        ((has m src) (get m src))
-        (t
-         (let ((resolved (resolve-href env src)))
-           (if (and (fx> (len resolved) 0) (has m resolved)) (get m resolved) nil))))))
+  ;; First pre-decoded `<img>` bitmap in `env-imgs` among source candidates cs (raw then resolved URL each).
+  (def- decode-img-bitmap ((env Env) (cs (list str))) -> (? pt/BitmapAsset)
+    (if (null cs) nil
+      (let* ((src (car cs)) (m (env-imgs env)) (r (if (has m src) src (resolve-href env src))))
+        (if (and (fx> (len r) 0) (has m r)) (get m r) (decode-img-bitmap env (cdr cs))))))
   ;; Look up a pre-decoded inline `<svg>` bitmap from `env-imgs` (checks `"inline-svg:"` then `"svg:"` + dom-id).
   (def- decode-svg-bitmap ((env Env) (nd lh/LegacyNode)) -> (? pt/BitmapAsset)
     (let* ((id-s (lim/lim-i64->str (lh/legacynode-dom-id nd)))
@@ -325,13 +321,12 @@
   ;; Build an image or inline SVG atom, falling back to a styled `[img: alt]` chip when unloaded.
   (def- media-atom ((env Env) (nd lh/LegacyNode) (st ws/Sty) (avail i64)) -> (? Atom)
     (let* ((tg (lh/legacynode-tag nd)) (attrs (lh/legacynode-attrs nd))
-           (rw (ws/imax (ws/sg st "w" -1) (ws/len-px (get-or attrs "width" "") 16 0)))
-           (rh (ws/imax (ws/sg st "h" -1) (ws/len-px (get-or attrs "height" "") 16 0)))
+           (rwh (wgt/img-req-wh st attrs avail)) (rw (car rwh)) (rh (cdr rwh))
            (href (ws/sty-href st)) (click (ws/sty-click st))
            (bm (cond ((equal tg "svg") (decode-svg-bitmap env nd))
                      ((equal tg "canvas")
                       (let* ((m (env-imgs env)) (k0 (cat (bytes-byte 0) "cbmp:" (lim/lim-i64->str (lh/legacynode-dom-id nd))))) (if (has m k0) (get m k0) nil)))
-                     (t (decode-img-bitmap env (get-or attrs "src" ""))))))
+                     (t (decode-img-bitmap env (wgt/img-cands attrs))))))
       (cond
         ((not (null bm))
          (let ((dm (wp/img-fit-dims rw rh (pt/bitmapasset-w bm) (pt/bitmapasset-h bm) avail)))
@@ -548,10 +543,10 @@
                      (wp/measure-slice f slot px txt a e))))
           (cond
             ((fx< la 0) (wrap-plain-go f txt e n st slot px lh spw x y w a e ww acc))
-            ((fx> (fx+ lw (fx+ spw ww)) w)
+            ((fx> (fx+ lw (fx+ (if (fx> a le) spw 0) ww)) w)
              (let ((a1 (emit-plain-line txt la le lw st x y w lh acc)))
                (wrap-plain-go f txt e n st slot px lh spw x (fx+ y lh) w a e ww a1)))
-            (t (wrap-plain-go f txt e n st slot px lh spw x y w la e (fx+ lw (fx+ spw ww)) acc)))))))
+            (t (wrap-plain-go f txt e n st slot px lh spw x y w la e (fx+ lw (fx+ (if (fx> a le) spw 0) ww)) acc)))))))
   ;; Lay out an inline run (items share the block's formatting context) at y within width w: (acc . bottom y).
   ;; Fast-paths a single plain `#text` node directly to WebBoxes, and streams mixed inline runs chunk-by-chunk.
   (def- lay-inline ((env Env) (items (list (pair lh/LegacyNode ws/Sty))) (st ws/Sty) (x i64) (y i64) (w i64) (acc Acc)) -> (pair Acc i64)
@@ -587,9 +582,9 @@
                   (cst0 (elem-style env nd st key))
                   (cst (if (equal tg "li") (ws/sp cst0 "liidx" li2) cst0)))
              (child-items env (cdr cs) st (if (fx= (ws/sty-disp cst) 2) acc (cons (cons nd cst) acc)) li2)))))))
-  ;; True for items that flow inline (text, inline and inline-block elements).
+  ;; True for items that flow inline (text, inline and unboxed inline-block elements; floats and boxed inline-blocks never).
   (def- inline-item? ((it (pair lh/LegacyNode ws/Sty))) -> bool
-    (or (equal (lh/legacynode-tag (car it)) "#text") (fx= (ws/sty-disp (cdr it)) 1) (fx= (ws/sty-disp (cdr it)) 5)))
+    (and (not (wgt/hitem? it)) (or (equal (lh/legacynode-tag (car it)) "#text") (fx= (ws/sty-disp (cdr it)) 1) (fx= (ws/sty-disp (cdr it)) 5))))
   ;; True when an inline run has visible content (not only collapsible whitespace; zero allocation).
   (def- run-visible? ((run (list (pair lh/LegacyNode ws/Sty)))) -> bool
     (cond
@@ -598,24 +593,28 @@
       ((let ((t0 (lh/legacynode-text (car (car run))))) (fx< (ws/trim-l t0 0 (len t0)) (len t0))) t)
       ((not (fx= (fxand (ws/sty-flags (cdr (car run))) 8) 0)) t)
       (t (run-visible? (cdr run)))))
-  ;; Block formatting context over items: inline runs become line boxes, blocks stack with collapsed vertical
-  ;; margins (the larger of adjacent bottom/top margins). Returns (acc . bottom y including the last margin).
+  ;; Non-recursive horizontal-run step kept out of `lay-flow` so `lay-flow` stays self-tail-recursive with minimal Wasm32 stack.
+  (def- lay-hrun ((env Env) (items (list (pair lh/LegacyNode ws/Sty))) (st ws/Sty) (x i64) (y i64) (w i64) (acc Acc) (pmb i64))
+      -> (pair (list (pair lh/LegacyNode ws/Sty)) (pair Acc i64))
+    (let* ((sp (wgt/hrun-split items st)) (hr (flex-wrap env (car sp) (prefs-of env (car sp) w nil) (wgt/hrun-sty st (car sp)) x (fx+ y pmb) w acc)))
+      (cons (cdr sp) hr)))
+  ;; Block formatting context over items: inline runs become line boxes, blocks stack with collapsed vertical margins.
   (def- lay-flow ((env Env) (items (list (pair lh/LegacyNode ws/Sty))) (st ws/Sty) (x i64) (y i64) (w i64) (acc Acc)
                   (run (list (pair lh/LegacyNode ws/Sty))) (pmb i64)) -> (pair Acc i64)
     (cond
       ((and (null items) (not (run-visible? run))) (cons acc (fx+ y pmb)))
       ((null items) (lay-inline env (reverse run) st x (fx+ y pmb) w acc))
-      ((inline-item? (car items)) (lay-flow env (cdr items) st x y w acc (cons (car items) run) pmb))
+      ((and (inline-item? (car items)) (not (wgt/hstart? items))) (lay-flow env (cdr items) st x y w acc (cons (car items) run) pmb))
       ((run-visible? run)
        (let ((ri (lay-inline env (reverse run) st x (fx+ y pmb) w acc)))
          (lay-flow env items st x (cdr ri) w (car ri) nil 0)))
+      ((wgt/hstart? items)
+       (let ((hr (lay-hrun env items st x y w acc pmb)))
+         (lay-flow env (car hr) st x (cdr (cdr hr)) w (car (cdr hr)) nil 0)))
       (t
        (let* ((it (car items)) (cst (cdr it))
-              (mt (ws/sg cst "mt" 0)) (mt1 (if (fx= mt (ws/AUTO)) 0 mt))
-              (top (fx+ y (if (and (fx>= mt1 0) (fx>= pmb 0)) (ws/imax pmb mt1) (fx+ pmb mt1))))
-              (bl (lay-block env (car it) cst x top w acc))
-              (mb (ws/sg cst "mb" 0)))
-         (lay-flow env (cdr items) st x (cdr bl) w (car bl) nil (if (fx= mb (ws/AUTO)) 0 mb))))))
+              (bl (lay-block env (car it) cst x (wgt/margin-y y pmb cst) w acc)))
+         (lay-flow env (cdr items) st x (cdr bl) w (car bl) nil (wgt/margin-bot cst))))))
   ;; Shift sticky box ranges starting at or after n0 by k when decoration boxes are inserted under children.
   (def- shift-stickies ((ss (list WebSticky)) (n0 i64) (k i64) (acc (list WebSticky))) -> (list WebSticky)
     (if (null ss) (reverse acc)
@@ -647,10 +646,10 @@
                         ((has ov det-k10) (equal (get ov det-k10) "1"))
                         (t (has attrs "open"))))
            (fs (ws/sty-fs st)) (lh (ws/imax 24 (fx+ (ws/line-h st) 4)))
-           (clk (cat det-id (bytes-byte 1) (w12/details-toggle-val open?)))
-           (ctl (make-webcontrol det-id "summary" "" "" -1 "" (if open? "open" "closed") ix iy cw lh))
-           (a1 (push-ctl (push-box acc 3 ix iy cw lh (ws/c-code (env-dark env)) (ws/sty-fg st) (ws/c-bdr (env-dark env))
-                                   1 4 1 fs (w12/details-summary-text nd open?) "" clk nil nil (ws/sty-op st))
+           (clk (cat det-id (bytes-byte 1) (w12/details-toggle-val open?))) (stx (w12/details-summary-text nd open?))
+           (bw (ws/imin cw (fx+ (wp/measure (env-fonts env) (ws/slot-of st) fs stx) 24)))
+           (ctl (make-webcontrol det-id "summary" "" "" -1 "" (if open? "open" "closed") ix iy bw lh))
+           (a1 (push-ctl (push-box acc 3 ix iy bw lh (ws/c-code (env-dark env)) (ws/sty-fg st) (ws/c-bdr (env-dark env)) 1 4 1 fs stx "" clk nil nil (ws/sty-op st))
                          ctl ix iy))
            (y1 (fx+ (fx+ iy lh) 4)) (body-kids (w12/details-body-children nd open?)))
       (if (null body-kids) (cons a1 y1) (lay-flow env (child-items env body-kids st nil 0) st ix y1 cw a1 nil 0))))
@@ -699,7 +698,7 @@
                     (cw i64) (boxw i64) (x0 i64) (y0 i64) (ix i64) (iy i64) (pb i64) (bw i64))
 
   ;; Compute block box-model geometry and form context before recursing into children.
-  (def- lay-block-prep ((env Env) (nd lh/LegacyNode) (st0 ws/Sty) (x i64) (y i64) (avail i64)) -> BlockGeom
+  (def- lay-block-prep ((env Env) (nd lh/LegacyNode) (st0 ws/Sty) (x i64) (y i64) (avail i64)) -> (? BlockGeom)
     (let* ((vx (wgt/v11-apply-extra-style st0 nd (env-vw env))) (st (car vx)) (ex (cdr vx))
            (tg (lh/legacynode-tag nd)) (hb (ws/sty-has-box st)) (disp (ws/sty-disp st)) (pos (ws/sg st "pos" 0))
            (avail1 (if (and (fx= pos 2) (not (fx= (ws/sg st "left" -9999) -9999)) (not (fx= (ws/sg st "right" -9999) -9999)))
@@ -717,7 +716,7 @@
            (arect (if (fx= pos 3) (w13/v13-anchor-abs-rect x y avail 0 (not (fx= atop -9999)) atop (not (fx= fr -9999)) fr
                                                          (not (fx= abot -9999)) abot (not (fx= fl -9999)) fl boxw 0) (vec x y boxw 0)))
            (x0 (cond ((fx= pos 3) (at arect 0))
-                     ((and (fx= pos 2) (not (fx= fl -9999))) (ws/clampi fl 0 (env-vw env)))
+                     ((and (fx= pos 2) (not (fx= fl -9999))) (ws/imin fl (env-vw env)))
                      ((and (fx= pos 2) (not (fx= fr -9999))) (ws/imax 0 (fx- (fx- (env-vw env) boxw) fr)))
                      ((not hb) x)
                      ((and (fx= ml (ws/AUTO)) (fx= mr (ws/AUTO))) (fx+ x (ws/imax 0 (fx/ (fx- avail boxw) 2))))
@@ -731,45 +730,51 @@
                           (act (cond ((and (fx> (len meth) 0) (not (equal meth "get"))) "")
                                      ((fx= (len a0) 0) (env-base-nofrag env)) (t (resolve-href env a0)))))
                      (env-with-form env act (lh/legacynode-dom-id nd))) env)))
-      (make-blockgeom st ex env1 tg hb disp pos cw boxw x0 y0 ix iy pb bw)))
+      (if (wgt/off-canvas? st ex pos x0 boxw (env-vw env)) nil (make-blockgeom st ex env1 tg hb disp pos cw boxw x0 y0 ix iy pb bw))))
 
   ;; Finalize block decorations, overflow clipping, paint-only transforms, and sticky/fixed overlay tracking.
-  (def- lay-block-finish ((env Env) (g BlockGeom) (cr (pair Acc i64)) (n0 i64) (acc Acc) (y i64)) -> (pair Acc i64)
+  (def- lay-block-finish ((env Env) (g BlockGeom) (cr (pair Acc i64)) (n0 i64) (maxy0 i64) (y i64)) -> (pair Acc i64)
     (let* ((st (blockgeom-st g)) (ex (blockgeom-ex g)) (tg (blockgeom-tg g)) (hb (blockgeom-hb g))
            (disp (blockgeom-disp g)) (pos (blockgeom-pos g)) (boxw (blockgeom-boxw g))
            (x0 (blockgeom-x0 g)) (y0 (blockgeom-y0 g)) (ix (blockgeom-ix g)) (iy (blockgeom-iy g))
            (pb (blockgeom-pb g)) (bw (blockgeom-bw g))
            (h0 (fx+ (fx+ (fx- (cdr cr) y0) pb) bw)) (hexp (if hb (ws/sg st "h" -1) -1)) (ovfy (if hb (ws/sg st "ovfy" 0) 0))
-           (h (cond ((and (fx> ovfy 0) (fx>= hexp 0)) (ws/imax hexp (ws/sg st "minh" -1))) (hb (ws/imax h0 (ws/imax hexp (ws/sg st "minh" -1)))) (t h0)))
+           (h (wgt/aspect-ratio-h st boxw (cond ((and (fx> ovfy 0) (fx>= hexp 0)) (ws/imax hexp (ws/sg st "minh" -1))) (hb (ws/imax h0 (ws/imax hexp (ws/sg st "minh" -1)))) (t h0))))
            (deco (if (and (not hb) (not (equal tg "hr")) (not (fx= disp 6)) (fx= (fxand (ws/sty-flags st) 64) 0))
                    (empty-acc) (block-deco env tg st x0 y0 boxw h ix iy)))
            (acc0 (insert-under (car cr) n0 deco))
            (acc1 (if (fx> ovfy 0)
-                   (make-acc (acc-boxes acc0) (acc-n acc0) (ws/imax (acc-maxy acc) (fx+ y0 h))
+                   (make-acc (acc-boxes acc0) (acc-n acc0) (ws/imax maxy0 (fx+ y0 h))
                              (acc-ignored acc0) (acc-imgs acc0) (acc-ctls acc0) (acc-stickies acc0) (acc-fixeds acc0) (acc-clips acc0) (acc-abs-layers acc0))
                    acc0))
            (acc2 (apply-block-transform acc1 n0 boxw h st)))
       (cons (maybe-sticky-or-fixed acc2 st ex n0 x0 y0 boxw h h0 (acc-n deco)) (if (or (fx= pos 2) (fx= pos 3)) y (fx+ y (if (equal tg "hr") 1 h))))))
 
-  ;; Lay out one block element at (x, y) within avail: applies V11 var()/calc()/z-index/grid extras, then lays out
-  ;; box model, flex/grid/table/flow children, decorations, paint-only V14 transform, and sticky/fixed overlay tracking.
+  ;; Special block layouts kept out of `lay-block` so normal block recursion keeps a tiny Wasm32 `--wasm-no-tail-call` frame.
+  (def- lay-block-special ((g BlockGeom) (nd lh/LegacyNode) (acc Acc)) -> (pair Acc i64)
+    (let ((env1 (blockgeom-env1 g)) (st (blockgeom-st g)) (tg (blockgeom-tg g))
+          (disp (blockgeom-disp g)) (cw (blockgeom-cw g)) (ix (blockgeom-ix g)) (iy (blockgeom-iy g)))
+      (cond
+        ((equal tg "hr") (cons acc iy))
+        ((equal tg "details") (lay-details env1 nd st ix iy cw acc))
+        ((ws/tag-in? "|img|svg|canvas|select|progress|meter|" tg)
+         (let ((wa (widget-atom env1 nd st cw)))
+           (if (null wa) (cons acc iy) (cons (emit-widget wa ix iy (ws/sty-op st) acc) (fx+ iy (atom-h wa))))))
+        ((and (fx= disp 3) (fx= (ws/sg st "fdir" 0) 0)) (lay-flex env1 nd st ix iy cw acc))
+        ((fx= disp 4) (lay-grid env1 nd st (wgt/v11extra-grid-tpl (blockgeom-ex g)) ix iy cw acc))
+        (t (lay-table env1 nd st ix iy cw acc)))))
+
+  ;; Lay out one block element at (x, y) within avail; minimal live locals/SSA values for 64+ deep Wasm32 stack safety.
   (def- lay-block ((env Env) (nd lh/LegacyNode) (st0 ws/Sty) (x i64) (y i64) (avail i64) (acc Acc)) -> (pair Acc i64)
-    (let* ((g (lay-block-prep env nd st0 x y avail))
-           (st (blockgeom-st g)) (env1 (blockgeom-env1 g)) (tg (blockgeom-tg g))
-           (disp (blockgeom-disp g)) (cw (blockgeom-cw g)) (ix (blockgeom-ix g)) (iy (blockgeom-iy g))
-           (n0 (acc-n acc))
-           (cr (cond ((equal tg "hr") (cons acc iy))
-                     ((equal tg "details") (lay-details env1 nd st ix iy cw acc))
-                     ((ws/tag-in? "|img|svg|canvas|select|progress|meter|" tg)
-                      (let ((wa (widget-atom env1 nd st cw)))
-                        (if (null wa) (cons acc iy) (cons (emit-widget wa ix iy (ws/sty-op st) acc) (fx+ iy (atom-h wa))))))
-                     ((and (fx= disp 3) (fx= (ws/sg st "fdir" 0) 0)) (lay-flex env1 nd st ix iy cw acc))
-                     ((fx= disp 4) (lay-grid env1 nd st (wgt/v11extra-grid-tpl (blockgeom-ex g)) ix iy cw acc))
-                     ((fx= disp 7) (lay-table env1 nd st ix iy cw acc))
-                     (t (lay-flow env1 (child-items env1 (wrap-pseudo-kids env1 nd) st nil 0) st ix iy cw acc nil 0)))))
-      (lay-block-finish env g cr n0 acc y)))
-  ;; Decoration boxes of a block painted under its content: shadowed/rounded background card or border, left
-  ;; accent bar, bottom/top rules, horizontal rule and list marker.
+    (let ((g (lay-block-prep env nd st0 x y avail)))
+      (if (null g)
+        (cons acc y)
+        (let* ((n0 (acc-n acc)) (my0 (acc-maxy acc)) (st (blockgeom-st g)) (env1 (blockgeom-env1 g))
+               (cr (if (wgt/special-block? (blockgeom-tg g) (blockgeom-disp g) st)
+                     (lay-block-special g nd acc)
+                     (lay-flow env1 (child-items env1 (wrap-pseudo-kids env1 nd) st nil 0) st (blockgeom-ix g) (blockgeom-iy g) (blockgeom-cw g) acc nil 0))))
+          (lay-block-finish env g cr n0 my0 y)))))
+  ;; Block decorations (card/border/accent/rule/list marker) painted under children.
   (def- block-deco ((env Env) (tg str) (st ws/Sty) (x0 i64) (y i64) (w i64) (h i64) (ix i64) (iy i64)) -> Acc
     (let* ((d (env-dark env))
            (bg (if (or (equal tg "html") (equal tg "body")) 0 (ws/sg st "bg" 0)))
@@ -819,18 +824,22 @@
       ((inline-item? (car its))
        (anon-wrap (cdr its) st (cons (cons (lh/make-legacynode "#anon" (map) "" (list (car (car its))) -1) (ws/sp (ws/inherit st) "disp" 0)) acc)))
       (t (anon-wrap (cdr its) st (cons (car its) acc)))))
-  ;; Max-content width estimate of an item: explicit width wins, nested block containers and long text take cap
-  ;; immediately (O(1)), and short inline items measure their text directly (zero redundant child-items/CSS pass).
+  ;; Max-content width estimate of an item (O(1) for nested blocks/long text; checks decoded img/svg width).
   (def- intrinsic ((env Env) (it (pair lh/LegacyNode ws/Sty)) (cap i64)) -> i64
-    (let* ((nd (car it)) (st (cdr it)) (hb (ws/sty-has-box st))
+    (let* ((nd0 (car it)) (st (cdr it)) (hb (ws/sty-has-box st)) (k0 (lh/legacynode-children nd0))
+           (nd (if (wgt/has-complex-child? k0) (wgt/vis-node nd0 (child-items env k0 st nil 0)) nd0))
            (padh (if hb (fx+ (fx+ (ws/sg st "pl" 0) (ws/sg st "pr" 0)) (fx* 2 (ws/sg st "bw" 0))) 0))
            (mh (if hb (fx+ (ws/imax 0 (ws/sg st "ml" 0)) (ws/imax 0 (ws/sg st "mr" 0))) 0))
-           (w (if hb (ws/sg st "w" -1) -1)) (kids (lh/legacynode-children nd)))
+           (kids (lh/legacynode-children nd)) (w0 (wgt/explicit-w st nd cap padh))
+           (mnd (if (and (equal (lh/legacynode-tag nd) "#anon") (not (null kids)) (null (cdr kids))) (car kids) nd))
+           (mtg (lh/legacynode-tag mnd))
+           (w (if (and (fx< w0 0) (or (equal mtg "img") (equal mtg "svg")))
+                (let ((bm (if (equal mtg "svg") (decode-svg-bitmap env mnd) (decode-img-bitmap env (wgt/img-cands (lh/legacynode-attrs mnd))))))
+                  (if (null bm) w0 (ws/imin cap (pt/bitmapasset-w bm)))) w0)))
       (ws/imin cap (fx+ (fx+ mh padh) (cond ((fx>= w 0) w)
-                                    ((wgt/has-complex-child? kids) cap)
-                                    ((fx> (ws/text-len-cap kids 0 120) 100) cap)
+                                    ((wgt/intr-full? nd) cap)
                                     (t (let ((tx (ws/text-of-cap nd 120)))
-                                         (if (fx= (len tx) 0) 0 (fx+ 4 (wp/measure (env-fonts env) (ws/slot-of st) (ws/sty-fs st) tx))))))))))
+                                         (if (fx= (len tx) 0) 0 (fx+ (if (wgt/has-complex-child? kids) 24 4) (wp/measure (env-fonts env) (ws/slot-of st) (ws/sty-fs st) tx))))))))))
   ;; Height of an item laid out in width w (scratch layout, boxes discarded), margins included.
   (def- item-h ((env Env) (it (pair lh/LegacyNode ws/Sty)) (w i64)) -> i64
     (let ((st (cdr it)))
@@ -861,16 +870,16 @@
       (cond
         ((and (fx>= free 0) (fx> sg0 0)) (wgt/flex-grow-go prefs grows free sg0 nil))
         ((fx>= free 0) prefs)
-        (t (wgt/flex-shrink-go prefs room (ws/imax 1 sp0) nil)))))
+        (t (wgt/flex-shrink-fx its prefs room)))))
   ;; Preferred (max-content) widths of items.
   (def- prefs-of ((env Env) (its (list (pair lh/LegacyNode ws/Sty))) (cw i64) (acc (list i64))) -> (list i64)
     (if (null its) (reverse acc) (prefs-of env (cdr its) cw (cons (ws/imax 16 (intrinsic env (car its) cw)) acc))))
   ;; One flex line: justify-content offsets/spacing and align-items / align-self vertical placement.
   (def- flex-line ((env Env) (its (list (pair lh/LegacyNode ws/Sty))) (prefs (list i64)) (st ws/Sty) (x i64) (y i64) (cw i64) (acc Acc))
       -> (pair Acc i64)
-    (let* ((n (len its)) (gap (ws/sg st "gap" 0)) (ws0 (flex-widths its prefs cw gap))
+    (let* ((n (len its)) (gap (ws/sg st "gap" 0)) (ws0 (flex-widths its prefs cw gap)) (rtl (wgt/flex-rtl? st))
            (free (ws/imax 0 (fx- cw (fx+ (ws/sum-i ws0 0) (fx* gap (fx- n 1))))))
-           (jc (ws/sg st "jc" 0)) (ai (ws/sg st "ai" 0))
+           (jc (wgt/flex-jc st rtl)) (ai (ws/sg st "ai" 0))
            (xs (cond ((fx= jc 1) (fx/ free 2)) ((fx= jc 3) free)
                      ((and (fx= jc 4) (fx> n 0)) (fx/ free (fx* n 2)))
                      ((and (fx= jc 5) (fx> n 0)) (fx/ free (fx+ n 1)))
@@ -880,7 +889,7 @@
                      ((and (fx= jc 5) (fx> n 0)) (fx+ gap (fx/ free (fx+ n 1))))
                      (t gap)))
            (rh (if (and (wgt/flex-needs-rowh? ai its) (fx< (ws/sg st "cdepth" 0) 3)) (row-heights env its ws0 nil 0) (cons nil 0))))
-      (flex-place env its ws0 (car rh) (fx+ x xs) y g2 ai (cdr rh) acc y)))
+      (flex-place env (if rtl (reverse its) its) (if rtl (reverse ws0) ws0) (if rtl (reverse (car rh)) (car rh)) (fx+ x xs) y g2 ai (cdr rh) acc y)))
   ;; Wrapped flex lines stacked with row-gap.
   (def- flex-wrap ((env Env) (its (list (pair lh/LegacyNode ws/Sty))) (prefs (list i64)) (st ws/Sty) (x i64) (y i64) (cw i64) (acc Acc))
       -> (pair Acc i64)
@@ -890,8 +899,7 @@
              (r1 (flex-line env (wgt/take-node-sty its k nil) (ws/take-i prefs k nil) st x y cw acc))
              (rem (wgt/drop-node-sty its k)))
         (flex-wrap env rem (ws/drop-i prefs k) st x (if (null rem) (cdr r1) (fx+ (cdr r1) (ws/sg st "rgap" 0))) cw (car r1)))))
-  ;; Flex row container (`display: flex`): items keep their max-content widths when they fit (justify-content and
-  ;; flex-grow distribute the rest), wrap with `flex-wrap: wrap`, and shrink proportionally otherwise.
+  ;; Flex row container: keeps max-content widths when fitting, wraps with `flex-wrap`/anti-crush, shrinks otherwise.
   (def- lay-flex ((env Env) (nd lh/LegacyNode) (st0 ws/Sty) (ix i64) (iy i64) (cw i64) (acc Acc)) -> (pair Acc i64)
     (let* ((its0 (box-items env nd st0))
            (st (if (wgt/flex-needs-rowh? (ws/sg st0 "ai" 0) its0) (ws/sp st0 "cdepth" (fx+ 1 (ws/sg st0 "cdepth" 0))) st0))
@@ -900,33 +908,36 @@
            (total (fx+ (ws/sum-i prefs 0) (fx* (ws/sg st "gap" 0) (ws/imax 0 (fx- (len its) 1))))))
       (cond
         ((null its) (cons acc iy))
-        ((and (fx> total cw) (ws/sflag st "wrap")) (flex-wrap env its prefs st ix iy cw acc))
+        ((and (fx> total cw) (or (ws/sflag st "wrap") (wgt/flex-crush? prefs cw))) (flex-wrap env its prefs st ix iy cw acc))
         (t (flex-line env its prefs st ix iy cw acc)))))
-  ;; Grid container: supports `grid-template-columns` with `repeat(N, 1fr)` / mixed `px`+`fr` via `web_grid_table`,
-  ;; falling back to equal columns from `cols`/`cmin` (capped 1..64 columns).
+  ;; Grid container (`grid-template-columns`/areas via `web_grid_table`, capped 1..64 columns).
   (def- lay-grid ((env Env) (nd lh/LegacyNode) (st ws/Sty) (grid-tpl str) (ix i64) (iy i64) (cw i64) (acc Acc)) -> (pair Acc i64)
-    (let* ((its (box-items env nd st)) (gap (ws/sg st "gap" 0)) (rgap (ws/sg st "rgap" gap))
-           (tracks (if (fx> (len grid-tpl) 0) (wgt/grid-parse-template grid-tpl (ws/sty-vars st) (ws/sty-fs st) cw) nil))
+    (let* ((its (box-items env nd st))
+           (gap (ws/sg st "gap" 0))
+           (rgap (ws/sg st "rgap" gap))
+           (gt (wgt/grid-tpl-cols st grid-tpl))
+           (tracks (if (fx> (len gt) 0) (wgt/grid-parse-template gt (ws/sty-vars st) (ws/sty-fs st) cw) nil))
            (col-ws (if (not (null tracks))
-                     (wgt/grid-resolve-tracks tracks cw gap)
+                     (wgt/grid-resolve-tracks-ext tracks cw gap its st)
                      (let* ((cmin (ws/sg st "cmin" 0)) (c0 (ws/sg st "cols" 0))
                             (cols (ws/clampi (cond ((fx> c0 0) c0) ((fx> cmin 0) (fx/ (fx+ cw gap) (fx+ cmin gap))) (t 1)) 1 64))
                             (colw (ws/imax 1 (fx/ (fx- cw (fx* gap (fx- cols 1))) cols))))
-                       (vec-make cols colw)))))
-      (grid-place env its col-ws (len col-ws) gap rgap ix iy 0 iy acc)))
+                       (vec-make cols colw))))
+           (pl (wgt/grid-plan its st (len col-ws))))
+      (grid-place env (car pl) (cdr pl) col-ws (len col-ws) gap rgap ix iy 0 iy acc)))
   ;; Row-major grid placement loop using concrete track widths in `col-ws`.
-  (def- grid-place ((env Env) (its (list (pair lh/LegacyNode ws/Sty))) (col-ws (vec i64)) (cols i64) (gap i64) (rgap i64)
+  (def- grid-place ((env Env) (its (list (pair lh/LegacyNode ws/Sty))) (plan (list (tuple i64 i64 i64))) (col-ws (vec i64)) (cols i64) (gap i64) (rgap i64)
                     (ix i64) (rowy i64) (c i64) (bot i64) (acc Acc)) -> (pair Acc i64)
     (if (null its)
       (cons acc bot)
-      (let* ((it (car its)) (st (cdr it)) (span (ws/imin cols (ws/imax 1 (ws/sg st "span" 1))))
-             (wrap? (and (fx> c 0) (fx> (fx+ c span) cols)))
-             (ry (if wrap? (fx+ bot rgap) rowy)) (c1 (if wrap? 0 c))
+      (let* ((it (car its)) (st (cdr it)) (gs (wgt/grid-slot plan c cols (ws/sg st "span" 1))) (span (at gs 2))
+             (wrap? (fx= (at gs 0) 1))
+             (ry (if wrap? (fx+ bot rgap) rowy)) (c1 (at gs 1))
              (cx (fx+ ix (wgt/grid-span-x col-ws c1 gap)))
              (spw (wgt/grid-span-w col-ws c1 span gap))
              (r1 (lay-block env (car it) st cx (fx+ ry (ws/imax 0 (ws/sg st "mt" 0))) spw acc))
              (b (fx+ (cdr r1) (ws/imax 0 (ws/sg st "mb" 0)))))
-        (grid-place env (cdr its) col-ws cols gap rgap ix ry (fx+ c1 span) (if wrap? b (ws/imax bot b)) (car r1)))))
+        (grid-place env (cdr its) (if (null plan) nil (cdr plan)) col-ws cols gap rgap ix ry (fx+ c1 span) (if wrap? b (ws/imax bot b)) (car r1)))))
   ;; Table rows (tr items) accumulated in reverse in O(N), descending through thead / tbody / tfoot.
   (def- table-rows-rev ((env Env) (its (list (pair lh/LegacyNode ws/Sty))) (acc (list (pair lh/LegacyNode ws/Sty)))) -> (list (pair lh/LegacyNode ws/Sty))
     (if (null its)
@@ -966,7 +977,7 @@
            (tm (table-measure-rows env rows (map) cw 0 nil nil))
            (nc (at tm 2)))
       (if (fx= nc 0)
-        (cons acc iy)
+        (lay-flow env (child-items env (wrap-pseudo-kids env nd) st nil 0) st ix iy cw acc nil 0)
         (let* ((stretch? (or (fx>= (ws/sg st "w" -1) 0) (fx> (ws/sg st "wp" 0) 0)))
                (col-ws (wgt/table-compute-col-widths (at tm 1) nc cw stretch?))
                (tw (ws/imin cw (wgt/table-span-w col-ws 0 nc))))
@@ -1410,21 +1421,13 @@
   (def web-paint-page! ((buf !u8-vec) (w i64) (h i64) (dpr-q4 i64) (scroll-y i64) (pg WebPage) (f0 (? ttf/TtfFont)) (a0 (? ga/GlyphAtlas)) (f1 (? ttf/TtfFont)) (a1 (? ga/GlyphAtlas)) (f2 (? ttf/TtfFont)) (a2 (? ga/GlyphAtlas))) -> !u8-vec
     (web-paint-page-clip! buf w h dpr-q4 scroll-y pg f0 a0 f1 a1 f2 a2 (r/make-cliprect 0 0 w h)))
 
-  ;; Overlap-safe reverse row shift (dst-y > src-y) for upward scroll-shift pixel reuse.
-  (def- shift-rows-down! ((buf !u8-vec) (stride i64) (sy i64) (dy i64) (rem i64)) -> !u8-vec
-    (if (fx<= rem 0) buf
-      (let* ((k (fx- rem 1))
-             ((b1 !u8-vec) (u8-vec-blit-2d buf (fx* (fx+ dy k) stride) stride buf (fx* (fx+ sy k) stride) stride stride 1)))
-        (shift-rows-down! b1 stride sy dy k))))
-
   ;; Check whether any box carries a shadow/gradient emitter with non-zero blur reach (forces full repaint on scroll).
   (def- boxes-have-fx-reach? ((bs (vec WebBox)) (i i64) (n i64)) -> bool
     (cond ((fx>= i n) nil)
           ((or (fx= (webbox-kind (at bs i)) 10) (webbox-shadow (at bs i))) t)
           (t (boxes-have-fx-reach? bs (fx+ i 1) n))))
 
-  ;; Scroll-accelerated backing paint backed by `web_v18_paint/v18-scroll-shift-plan`:
-  ;; validates backing framebuffer dimensions/length before shifting intact rows via `u8-vec-blit-2d`.
+  ;; Scroll-accelerated backing paint via `v18-scroll-shift-plan` + `u8-vec-blit-2d`.
   (def web-paint-page-scroll! ((buf !u8-vec) (w i64) (h i64) (dpr-q4 i64) (old-sy i64) (new-sy i64) (same-env bool)
                                (pg WebPage) (f0 (? ttf/TtfFont)) (a0 (? ga/GlyphAtlas)) (f1 (? ttf/TtfFont)) (a1 (? ga/GlyphAtlas))
                                (f2 (? ttf/TtfFont)) (a2 (? ga/GlyphAtlas))) -> !u8-vec
@@ -1441,6 +1444,6 @@
                  (ch (p18/scrollplanv18-copy-h plan))
                  ((b1 !u8-vec) (if (fx<= dy0 sy0)
                                  (u8-vec-blit-2d buf (fx* dy0 stride) stride buf (fx* sy0 stride) stride stride ch)
-                                 (shift-rows-down! buf stride sy0 dy0 ch))))
+                                 (p18/v18-shift-rows-down! buf stride sy0 dy0 ch))))
             (web-paint-page-clip! b1 w h dpr-q4 new-sy pg f0 a0 f1 a1 f2 a2
               (r/make-cliprect 0 (p18/scrollplanv18-dirty-y0 plan) w (p18/scrollplanv18-dirty-y1 plan)))))))))

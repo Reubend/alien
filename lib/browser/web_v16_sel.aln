@@ -564,24 +564,75 @@
           (make-scrollstepres t nsx nsy rx1 ry1 ax1 ay1)
           (make-scrollstepres nil sx sy rem-x rem-y agg-x agg-y)))))
 
-  (def- parse-px-or-pct ((tok str) (avail i64)) -> i64
-    (let* ((s (bytes-ascii-downcase (trim tok))) (n (len s)))
-      (cond
-        ((and (fx> n 2) (equal (sub s (fx- n 2) n) "px")) (imax 0 (parse-sint (sub s 0 (fx- n 2)) 0)))
-        ((and (fx> n 1) (fx= (byte s (fx- n 1)) 37)) (imax 0 (fx/ (fx* avail (parse-sint (sub s 0 (fx- n 1)) 0)) 100)))
-        (t -1))))
-
   ;; --- 4. Complete MQ4 3-Valued Kleene @media & @supports Evaluators (fail-closed unknown features) ---
 
-  (def- parse-mq-px ((val str) (dim i64)) -> i64
-    (let* ((s (trim val)) (n (len s)))
+  ;; Scan unsigned decimal digits of s[i..n) into thousandths; frac counts consumed fraction digits (-1 = none yet).
+  (def- dec-milli-go ((s str) (i i64) (n i64) (acc i64) (frac i64) (nd i64)) -> i64
+    (if (fx>= i n)
       (cond
-        ((fx= n 0) -1)
+        ((fx= nd 0) -1)
+        ((fx<= frac 0) (fx* acc 1000))
+        ((fx= frac 1) (fx* acc 100))
+        ((fx= frac 2) (fx* acc 10))
+        (t acc))
+      (let ((b (byte s i)))
+        (cond
+          ((and (fx= b 46) (fx< frac 0)) (dec-milli-go s (fx+ i 1) n acc 0 nd))
+          ((or (fx< b 48) (fx> b 57) (fx> acc 1000000)) -1)
+          ((fx>= frac 3) (dec-milli-go s (fx+ i 1) n acc frac (fx+ nd 1)))
+          (t (dec-milli-go s (fx+ i 1) n (fx+ (fx* acc 10) (fx- b 48)) (if (fx>= frac 0) (fx+ frac 1) frac) (fx+ nd 1)))))))
+
+  ;; Parse a non-negative decimal number (`37.5`, `.5`, `2`) into thousandths; -1 when malformed or empty.
+  (def- parse-dec-milli ((raw str)) -> i64
+    (let* ((s (trim raw)) (n (len s)) (st (if (and (fx> n 0) (fx= (byte s 0) 43)) 1 0)))
+      (dec-milli-go s st n 0 -1 0)))
+
+  ;; Convert `<number><unit>` (unit suffix length ul) to px via px = milli * mul / div; -1 when malformed.
+  (def- mq-unit-px ((s str) (n i64) (ul i64) (mul i64) (dv i64)) -> i64
+    (let ((m (parse-dec-milli (sub s 0 (fx- n ul)))))
+      (if (or (fx< m 0) (fx< mul 0) (fx> mul 1000000)) -1 (fx/ (fx* m mul) dv))))
+
+  ;; Evaluate `calc(a + b)` / `calc(a - b)` (depth-bounded <= 4, single top-level operator) to px; -1 otherwise.
+  (def- mq-calc-px ((inner str) (vw i64) (vh i64) (dep i64)) -> i64
+    (if (fx> dep 4)
+      -1
+      (let* ((s (trim inner)) (n (len s)) (pp (find-kw-top s 0 n " + " 0)) (mp (find-kw-top s 0 n " - " 0))
+             (op (cond ((fx>= pp 0) pp) (t mp))))
+        (if (fx< op 0) (parse-mq-px-go s vw vh (fx+ dep 1))
+          (let ((a (parse-mq-px-go (sub s 0 op) vw vh (fx+ dep 1)))
+                (b (parse-mq-px-go (sub s (fx+ op 3) n) vw vh (fx+ dep 1))))
+            (cond ((or (fx< a 0) (fx< b 0)) -1) ((fx>= pp 0) (fx+ a b)) ((fx< a b) -1) (t (fx- a b))))))))
+
+  ;; Resolve a media-feature length (px, em/rem at 16px, vw/vh, decimal values, depth-bounded calc) to whole px; -1 unknown.
+  (def- parse-mq-px-go ((val str) (vw i64) (vh i64) (dep i64)) -> i64
+    (let* ((s (bytes-ascii-downcase (trim val))) (n (len s)))
+      (cond
+        ((or (fx= n 0) (fx> dep 4)) -1)
         ((equal s "0") 0)
-        ((and (fx> n 2) (equal (sub s (fx- n 2) n) "px")) (parse-px-or-pct s dim))
-        ((and (fx> n 3) (equal (sub s (fx- n 3) n) "rem")) (let ((v (parse-sint (sub s 0 (fx- n 3)) -1))) (if (fx< v 0) -1 (fx* v 16))))
-        ((and (fx> n 2) (equal (sub s (fx- n 2) n) "em")) (let ((v (parse-sint (sub s 0 (fx- n 2)) -1))) (if (fx< v 0) -1 (fx* v 16))))
+        ((and (fx> n 6) (equal (sub s 0 5) "calc(") (fx= (byte s (fx- n 1)) 41)) (mq-calc-px (sub s 5 (fx- n 1)) vw vh (fx+ dep 1)))
+        ((and (fx> n 2) (equal (sub s (fx- n 2) n) "px")) (mq-unit-px s n 2 1 1000))
+        ((and (fx> n 3) (equal (sub s (fx- n 3) n) "rem")) (mq-unit-px s n 3 16 1000))
+        ((and (fx> n 2) (equal (sub s (fx- n 2) n) "em")) (mq-unit-px s n 2 16 1000))
+        ((and (fx> n 2) (equal (sub s (fx- n 2) n) "vw")) (mq-unit-px s n 2 vw 100000))
+        ((and (fx> n 2) (equal (sub s (fx- n 2) n) "vh")) (mq-unit-px s n 2 vh 100000))
         (t -1))))
+
+  (def- parse-mq-px ((val str) (vw i64) (vh i64)) -> i64 (parse-mq-px-go val vw vh 0))
+
+  ;; Resolution value in thousandths of dppx (`2dppx`, `2x`, `192dpi`, bare `1.5` ratio); -1 when malformed.
+  (def- mq-res-milli ((v str)) -> i64
+    (let ((n (len v)))
+      (cond
+        ((and (fx> n 4) (equal (sub v (fx- n 4) n) "dppx")) (parse-dec-milli (sub v 0 (fx- n 4))))
+        ((and (fx> n 3) (equal (sub v (fx- n 3) n) "dpi"))
+         (let ((m (parse-dec-milli (sub v 0 (fx- n 3))))) (if (fx< m 0) -1 (fx/ m 96))))
+        ((and (fx> n 1) (fx= (byte v (fx- n 1)) 120)) (parse-dec-milli (sub v 0 (fx- n 1))))
+        (t (parse-dec-milli v)))))
+
+  ;; Match min/max resolution against a 1dppx device (min: 1 when value <= 1; max: 1 when value >= 1).
+  (def- mq-res-cmp ((v str) (min? bool)) -> i64
+    (let ((m (mq-res-milli v)))
+      (cond ((fx< m 0) -1) (min? (if (fx<= m 1000) 1 0)) (t (if (fx>= m 1000) 1 0)))))
 
   (def- eval-mq-range ((s str) (vw i64) (vh i64)) -> i64
     (let* ((n (len s)) (lt (find-b s 0 n 60)) (gt (find-b s 0 n 62))
@@ -592,7 +643,7 @@
                (prop (trim (sub s 0 op-i))) (val (trim (sub s (fx+ op-i (if eq? 2 1)) n)))
                (dim (cond ((equal prop "width") vw) ((equal prop "height") vh) (t -1))))
           (if (fx< dim 0) -1
-            (let ((px (parse-mq-px val dim)))
+            (let ((px (parse-mq-px val vw vh)))
               (cond
                 ((fx< px 0) -1)
                 ((and (fx= op-b 60) eq?) (if (fx<= dim px) 1 0))
@@ -615,8 +666,8 @@
            (if (fx<= e a) nil
              (let ((w (sub s a e))) (scan-mq-terms s e n (if (equal w "and") acc (cons w acc))))))))))
 
-  (def- mq-dim-cmp ((v str) (dim i64) (min? bool)) -> i64
-    (let ((px (parse-mq-px v dim))) (cond ((fx< px 0) -1) ((if min? (fx>= dim px) (fx<= dim px)) 1) (t 0))))
+  (def- mq-dim-cmp ((v str) (dim i64) (min? bool) (vw i64) (vh i64)) -> i64
+    (let ((px (parse-mq-px v vw vh))) (cond ((fx< px 0) -1) ((if min? (fx>= dim px) (fx<= dim px)) 1) (t 0))))
 
   (def- eval-mq-feat ((inner str) (vw i64) (vh i64) (df i64) (nd i64)) -> i64
     (let* ((s (trim inner)) (n (len s))
@@ -631,15 +682,25 @@
             (cond ((equal s "monochrome") 0) ((equal s "color") 1) (t (eval-mq-range s vw vh)))
             (let ((k (trim (sub s 0 col))) (v (trim (sub s (fx+ col 1) n))))
               (cond
-                ((equal k "min-width") (mq-dim-cmp v vw t))
-                ((equal k "max-width") (mq-dim-cmp v vw nil))
-                ((equal k "min-height") (mq-dim-cmp v vh t))
-                ((equal k "max-height") (mq-dim-cmp v vh nil))
+                ((equal k "min-width") (mq-dim-cmp v vw t vw vh))
+                ((equal k "max-width") (mq-dim-cmp v vw nil vw vh))
+                ((equal k "min-height") (mq-dim-cmp v vh t vw vh))
+                ((equal k "max-height") (mq-dim-cmp v vh nil vw vh))
                 ((equal k "prefers-color-scheme") (cond ((equal v "dark") (if dark? 1 0)) ((equal v "light") (if dark? 0 1)) (t -1)))
                 ((equal k "prefers-reduced-motion") (cond ((equal v "reduce") (if redm? 1 0)) ((equal v "no-preference") (if redm? 0 1)) (t -1)))
                 ((equal k "orientation") (cond ((equal v "portrait") (if (fx>= vh vw) 1 0)) ((equal v "landscape") (if (fx> vw vh) 1 0)) (t -1)))
                 ((equal k "hover") (cond ((equal v "hover") 1) ((equal v "none") 0) (t -1)))
                 ((equal k "pointer") (cond ((equal v "fine") 1) ((or (equal v "coarse") (equal v "none")) 0) (t -1)))
+                ((equal k "any-hover") (cond ((equal v "hover") 1) ((equal v "none") 0) (t -1)))
+                ((equal k "any-pointer") (cond ((equal v "fine") 1) ((or (equal v "coarse") (equal v "none")) 0) (t -1)))
+                ((equal k "prefers-contrast")
+                 (cond ((equal v "no-preference") 1)
+                       ((or (equal v "more") (equal v "high") (equal v "forced") (equal v "less")) 0)
+                       (t -1)))
+                ((equal k "forced-colors") (cond ((equal v "none") 1) ((equal v "active") 0) (t -1)))
+                ((equal k "scripting") (cond ((equal v "none") 1) ((or (equal v "enabled") (equal v "initial-only")) 0) (t -1)))
+                ((or (equal k "min-resolution") (equal k "-webkit-min-device-pixel-ratio")) (mq-res-cmp v t))
+                ((or (equal k "max-resolution") (equal k "-webkit-max-device-pixel-ratio")) (mq-res-cmp v nil))
                 (t -1))))))))
 
   ;; True when ASCII byte b is a CSS <ident-token> start character (`a`-`z` or `_`, after ASCII downcasing).
@@ -706,15 +767,16 @@
           (t (media-or-go s (fx+ cm 1) n vw vh df (fx+ arms 1)))))))
 
   (def v16-media-query-matches-wh? ((query str) (vw i64) (vh i64) (dark-flags i64)) -> bool
-    (let ((s (bytes-ascii-downcase (trim query))))
-      (if (fx= (len s) 0) t (media-or-go s 0 (len s) vw vh dark-flags 0))))
+    (if (fx> (len query) 4096) nil
+      (let ((s (bytes-ascii-downcase (trim query))))
+        (if (fx= (len s) 0) t (media-or-go s 0 (len s) vw vh dark-flags 0)))))
 
   ;; Evaluate CSS @media query list (`dark-flags`: bit0=dark, bit1=reduced-motion; MQ4 Kleene 3-valued fail-closed).
   (def v16-media-query-matches? ((query str) (vw i64) (dark-flags i64)) -> bool
     (v16-media-query-matches-wh? query vw 720 dark-flags))
 
   (def- supported-css-prop? ((p str)) -> bool
-    (let ((tab ";display;position;top;right;bottom;left;width;height;min-width;max-width;min-height;max-height;margin;padding;border;border-radius;color;background;background-color;background-image;box-shadow;opacity;transform;filter;overflow;overflow-x;overflow-y;z-index;flex;flex-direction;flex-wrap;justify-content;align-items;gap;row-gap;column-gap;grid-template-columns;grid-template-rows;grid-column;grid-row;aspect-ratio;object-fit;font-size;font-weight;font-family;line-height;text-align;content;"))
+    (let ((tab ";display;position;top;right;bottom;left;width;height;min-width;max-width;min-height;max-height;margin;padding;border;border-radius;color;background;background-color;background-image;box-shadow;opacity;transform;filter;overflow;overflow-x;overflow-y;z-index;flex;flex-direction;flex-wrap;justify-content;align-items;gap;row-gap;column-gap;grid-template-columns;grid-template-rows;grid-column;grid-row;aspect-ratio;object-fit;font-size;font-weight;font-family;line-height;text-align;content;float;clear;flex-basis;flex-shrink;flex-grow;grid-template;grid-template-areas;grid-area;white-space;visibility;clip;clip-path;direction;"))
       (str-contains-at? tab (cat ";" p ";") 0 (len tab) (fx+ (len p) 2))))
 
   ;; Evaluate CSS @supports condition (`(prop: val)`, `not (...)`, `and`, `or`; depth <= 4).

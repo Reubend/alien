@@ -1,6 +1,6 @@
 ;;; lib/browser/web_imgdec_core.aln -- Pure zero-HTML5 image & data:image/* decoder core
 ;;; for AlienBrowser's dedicated 64 MiB `alien_browser_imgdec.wasm` sandbox and `browser.web_media`.
-;;; Supports bounded PNG, JPEG, GIF, lossless WebP, BMP, sanitized SVG, and `data:image/*` URIs
+;;; Supports bounded PNG, JPEG, GIF, WebP (VP8/VP8L/VP8X), BMP, sanitized SVG, and `data:image/*` URIs
 ;;; with ZERO `html5*`, ZERO `browser.paint`, and ZERO `browser.legacy_html` imports.
 ;;; 100% pure (--caps none --strict-types), zero !dyn, Wasm32-clean.
 
@@ -17,7 +17,7 @@
   (import jpeg :as jpg)
   (import png :as png)
   (import gif :as gif)
-  (import webp_lossless :as webp)
+  (import webp :as webp)
   (import bmp :as bmp)
   (import svg :as svg)
   (import browser.limits :as lim)
@@ -68,7 +68,7 @@
          "png")
         ((and (fx>= n 3) (fx= (byte raw 0) 255) (fx= (byte raw 1) 216) (fx= (byte raw 2) 255)) "jpeg")
         ((and (fx>= n 6) (or (equal (sub raw 0 6) "GIF87a") (equal (sub raw 0 6) "GIF89a"))) "gif")
-        ((and (fx>= n 16) (equal (sub raw 0 4) "RIFF") (equal (sub raw 8 16) "WEBPVP8L")) "webp")
+        ((and (fx>= n 12) (equal (sub raw 0 4) "RIFF") (equal (sub raw 8 12) "WEBP")) "webp")
         ((and (fx>= n 2) (fx= (byte raw 0) 66) (fx= (byte raw 1) 77)) "bmp")
         (t
          (let ((i (skip-ws raw 0 n)))
@@ -107,7 +107,7 @@
             (res/Err "ERR_LIMIT: chunked image exceeds single-bitmap budget")
             (mk-bitmap (img/image-width rgba) (img/image-height rgba) (img/image-bytes rgba) md l)))))))
 
-  ;; Decode JPEG, PNG, GIF, lossless WebP, BMP, or sanitized SVG bytes (bounded to [1, max-dim] & 4M pixels).
+  ;; Decode JPEG, PNG, GIF, WebP (lossy/lossless/extended), BMP, or sanitized SVG bytes (bounded to [1, max-dim] & 4M pixels).
   (def web-decode-image-entry ((raw-bytes str) (max-dim i64) (limits lim/BrowserLimits)) -> (res/Result pt/BitmapAsset str)
     (let* ((l (lim/browser-clamp-limits limits))
            (md (clampi max-dim 1 4096))
@@ -134,7 +134,7 @@
                ((res/Err e) (res/Err (cat "ERR_DECODE_GIF: " e)))
                ((res/Ok im) (register-img im md l))))
             ((equal fmt "webp")
-             (match (webp/webp-lossless-decode-opts raw-bytes clim)
+             (match (webp/webp-decode-opts raw-bytes clim)
                ((res/Err e) (res/Err (cat "ERR_DECODE_WEBP: " e)))
                ((res/Ok im) (register-img im md l))))
             ((equal fmt "bmp")

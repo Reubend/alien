@@ -65,9 +65,35 @@
           ((and (fx= slot 2) (not (null (paintfonts-mono f)))) (paintfonts-amono f))
           (t (paintfonts-asans f))))
 
-  ;; True when the atlas holds the glyph of txt's first byte (an ASCII probe) at px.
+  ;; True when the atlas holds the glyph of txt's first full UTF-8 code point at px.
   (def atlas-has? ((at0 ga/GlyphAtlas) (font ttf/TtfFont) (px i64) (txt str)) -> bool
-    (and (fx> (len txt) 0) (not (null (ga/glyph-atlas-lookup at0 (ttf/ttf-glyph-id font (byte txt 0)) px)))))
+    (and (fx> (len txt) 0)
+         (not (null (ga/glyph-atlas-lookup at0 (ttf/ttf-glyph-id font (car (ws/cp-next txt 0 (len txt)))) px)))))
+
+  ;; True when s[i, n) holds a UTF-8 lead that may start a Private Use Area code point (U+E000..U+F8FF).
+  (def- has-pua-lead? ((s str) (i i64) (n i64)) -> bool
+    (cond ((fx>= i n) nil)
+          ((fx= (byte s i) 238) t)
+          ((and (fx= (byte s i) 239) (fx< (fx+ i 1) n) (fx< (byte s (fx+ i 1)) 164)) t)
+          (t (has-pua-lead? s (fx+ i 1) n))))
+
+  ;; Copies s[i, n) into sb, dropping PUA code points that font cannot map (missing icon-font glyphs).
+  (def- strip-pua-go ((font ttf/TtfFont) (s str) (i i64) (n i64) (run i64) (sb !strbuf)) -> str
+    (if (fx>= i n)
+      (strbuf-to-str (strbuf-push-slice! sb s run n))
+      (let* ((p (ws/cp-next s i n)) (cp (car p)))
+        (if (and (fx>= cp 57344) (fx<= cp 63743) (fx= (ttf/ttf-glyph-id font cp) 0))
+          (strip-pua-go font s (cdr p) n (cdr p) (strbuf-push-slice! sb s run i))
+          (strip-pua-go font s (cdr p) n run sb)))))
+
+  ;; txt without unmapped Private Use Area code points, so absent icon fonts render no tofu boxes.
+  (def- strip-pua ((font ttf/TtfFont) (txt str)) -> str
+    (if (has-pua-lead? txt 0 (len txt)) (strip-pua-go font txt 0 (len txt) 0 (strbuf-new (len txt))) txt))
+
+  ;; txt with Arabic contextual shaping (Presentation Forms-B) when it holds Arabic and font maps U+FE8E,
+  ;; so measured widths match drawn glyphs (Lam-Alef ligatures merge 2 letters into 1) and fonts lacking forms get no tofu.
+  (def- shape-ar ((font ttf/TtfFont) (txt str)) -> str
+    (if (and (bd18/v18-has-arabic? txt) (fx> (ttf/ttf-glyph-id font 65166) 0)) (bd18/v18-shape-arabic txt) txt))
 
   ;; Build a 128-entry ASCII advance table (scaled at 1000px) once per loaded TrueType face.
   (def- fill-adv-go ((fp ttf/TtfFont) (c i64) (v !i64-vec)) -> i64-vec
@@ -106,7 +132,8 @@
         (let ((sum (measure-adv-go adv s a e 0)))
           (if (fx>= sum 0)
             (fx/ (fx+ (fx* sum px) 500) 1000)
-            (let ((fp (font-of f slot)) (ap (atlas-of f slot)) (txt (sub s a e)))
+            (let* ((fp (font-of f slot)) (ap (atlas-of f slot)) (txt0 (sub s a e))
+                   (txt (if (null fp) txt0 (strip-pua fp (shape-ar fp txt0)))))
               (cond
                 ((null fp) (fx/ (fx* (fx* (ws/utf8-len txt 0 (len txt) 0) px) (if (fx= slot 2) 60 55)) 100))
                 ((and (not (null ap)) (atlas-has? ap fp px txt)) (fx/ (fx+ (ga/glyph-atlas-measure-q4 ap fp px txt) 8) 16))
@@ -368,8 +395,8 @@
           (atlas-has-all? at0 font px txt (cdr p) n)))))
 
   ;; PaintFonts with one slot atlas warmed for txt at px.
-  (def warm-slot ((f PaintFonts) (slot i64) (px i64) (txt str)) -> PaintFonts
-    (let* ((fp (font-of f slot)) (ap0 (atlas-of f slot)) (ap (if (null ap0) (ga/glyph-atlas-new) ap0))
+  (def warm-slot ((f PaintFonts) (slot i64) (px i64) (txt0 str)) -> PaintFonts
+    (let* ((fp (font-of f slot)) (txt (if (null fp) txt0 (shape-ar fp txt0))) (ap0 (atlas-of f slot)) (ap (if (null ap0) (ga/glyph-atlas-new) ap0))
            (eslot (cond ((and (fx= slot 1) (not (null (paintfonts-bold f)))) 1)
                         ((and (fx= slot 2) (not (null (paintfonts-mono f)))) 2) (t 0))))
       (if (or (null fp) (and (not (null ap0)) (atlas-has-all? ap fp (pick-px ap fp px txt) txt 0 (len txt))))
@@ -383,19 +410,20 @@
   ;; Draw text at physical (x, top) inside a line box of physical height lh (with live bounded UAX #9 BiDi reordering).
   (def draw-text! ((buf !u8-vec) (w i64) (h i64) (f PaintFonts) (slot i64) (px0 i64) (txt0 str) (x i64) (top i64) (lh i64)
                    (rgba i64) (clip r/ClipRect)) -> !u8-vec
-    (let ((txt (bd18/v18-bidi-visual-text txt0 nil))
-          (fp (font-of f slot)) (ap (atlas-of f slot)))
+    (let* ((fp (font-of f slot)) (ap (atlas-of f slot))
+           (txt (bd18/v18-bidi-visual-text (if (null fp) txt0 (shape-ar fp txt0)) nil)))
       (if (or (null fp) (null ap))
         (let ((sc (ws/imax 1 (fx/ px0 7))))
           (ga/draw-text-fast-buf! buf w h clip (ga/make-glyph3x5-lut) txt x (fx+ top (fx/ (fx- lh (fx* 5 sc)) 2)) sc rgba))
-        (let* ((px (pick-px ap fp px0 (probe txt))) (base (fx+ top (fx+ (fx/ (fx- lh px) 2) (fx/ (fx* px 4) 5)))))
+        (let* ((txt (strip-pua fp txt)) (px (pick-px ap fp px0 (probe txt))) (base (fx+ top (fx+ (fx/ (fx- lh px) 2) (fx/ (fx* px 4) 5)))))
           (ga/glyph-atlas-draw-text! buf w h clip ap fp px txt (fx* x 16) (fx* base 16) rgba)))))
 
   ;; Physical width of txt as drawn (atlas advances when cached, TrueType metrics otherwise).
   (def phys-w ((f PaintFonts) (slot i64) (px i64) (txt str)) -> i64
     (let ((fp (font-of f slot)) (ap (atlas-of f slot)))
       (if (or (null fp) (null ap)) (fx* (len txt) (fx* 4 (ws/imax 1 (fx/ px 7))))
-        (fx/ (fx+ (ga/glyph-atlas-measure-q4 ap fp (pick-px ap fp px (probe txt)) txt) 8) 16))))
+        (let ((t1 (strip-pua fp (shape-ar fp txt))))
+          (fx/ (fx+ (ga/glyph-atlas-measure-q4 ap fp (pick-px ap fp px (probe t1)) t1) 8) 16)))))
 
   ;; Blend only the outer halo ring of a drop-shadow layer outside the opaque card interior, strictly clipped to `clip`.
   (def- shadow-ring-clip! ((buf !u8-vec) (w i64) (h i64) (ax0 i64) (ay0 i64) (ax1 i64) (ay1 i64)
@@ -554,7 +582,13 @@
                       (if (fx= (fxand bg 255) 0)
                         buf
                         (fill-rrect-clip! buf w h (fx- x0 (fx* 2 s)) y0 (fx+ x1 (fx* 2 s)) y1 rad bg clip)))
-                    ((b2 !u8-vec) (draw-text! b1 w h f slot px txt x0 y0 (fx- y1 y0) fg clip)))
+                    ;; Bound text horizontally to its own box (plus glyph-overhang slack) so shrunk flex/nav items
+                    ;; never bleed into siblings; skipped for the 3x5 fallback font and min-px clamped text whose
+                    ;; painted metrics differ from layout.
+                    (slk (ws/imax (fx* 2 s) (fx/ px 3)))
+                    (tclip (if (or (null (font-of f slot)) (null (atlas-of f slot)) (fx< (fx/ (fx+ (fx* fpx q) 8) 16) 10)) clip
+                             (clip-inter clip (fx- x0 slk) (r/cliprect-y0 clip) (fx+ x1 slk) (r/cliprect-y1 clip))))
+                    ((b2 !u8-vec) (draw-text! b1 w h f slot px txt x0 y0 (fx- y1 y0) fg tclip)))
                (if ul
                  (let ((uy (fx+ y0 (fx+ (fx/ (fx- (fx- y1 y0) px) 2) (fx+ (fx/ (fx* px 4) 5) (ws/imax 1 (fx/ px 12)))))))
                    (fill-rect-clip! b2 w h x0 uy (ws/imin x1 (fx+ x0 (phys-w f slot px txt))) (fx+ uy (ws/imax 1 (fx/ px 16))) fg clip))

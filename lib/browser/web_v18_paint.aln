@@ -28,6 +28,7 @@
           v18-tile-hit?
           v18-tile-store
           v18-tile-collect-deps
+          v18-shift-rows-down!
           v18-viewport-input-rect
           v18-scroll-shift-plan
           v18-fill-span-rgba!
@@ -322,4 +323,11 @@
                 ((and (fx> tr 0) (fx> lx (fx- rw tr)) (fx< ly tr)) (in-corner-q16? (fx- lx (fx- rw tr)) (fx- tr ly) tr))
                 ((and (fx> br 0) (fx> lx (fx- rw br)) (fx> ly (fx- rh br))) (in-corner-q16? (fx- lx (fx- rw br)) (fx- ly (fx- rh br)) br))
                 ((and (fx> bl 0) (fx< lx bl) (fx> ly (fx- rh bl))) (in-corner-q16? (fx- bl lx) (fx- ly (fx- rh bl)) bl))
-                (t t)))))))))
+                (t t))))))))
+
+  ;; Overlap-safe reverse row shift (dst-y > src-y) for upward scroll-shift pixel reuse.
+  (def v18-shift-rows-down! ((buf !u8-vec) (stride i64) (sy i64) (dy i64) (rem i64)) -> !u8-vec
+    (if (fx<= rem 0) buf
+      (let* ((k (fx- rem 1))
+             ((b1 !u8-vec) (u8-vec-blit-2d buf (fx* (fx+ dy k) stride) stride buf (fx* (fx+ sy k) stride) stride stride 1)))
+        (v18-shift-rows-down! b1 stride sy dy k)))))

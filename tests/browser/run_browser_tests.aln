@@ -33,7 +33,7 @@
 ;; Assertion total test_browser_security.aln prints on success. Gate 4 fails when the suite's total moves
 ;; without this count, so the copies in README.md, docs/ALIEN-BROWSER-GUIDE.md and bench/browser/README.md
 ;; are updated with it instead of drifting.
-(def- TSEC-ASSERTIONS () -> i64 1346)
+(def- TSEC-ASSERTIONS () -> i64 1349)
 (def- TSEC-V18-ASSERTIONS () -> i64 334)
 
 ;; Print any [SKIP] lines from child output so skipped sub-checks are never silently hidden; returns true iff any skip line was found.
@@ -628,7 +628,7 @@
                "PATH=\"$HOME/.local/bin:$PATH\" out=$(./build/alien-run bench/verify/run_verify.aln --verify-acr-file lib/browser/verify_sec_theorems.lean) && printf '%s\\n' \"$out\" && n=$(printf '%s\\n' \"$out\" | sed -n 's/.*: \\([0-9][0-9]*\\) public theorem.*/\\1/p') && test -n \"$n\" && test \"$n\" -ge 760"
                require-lean))
          (r3 (run-cmd (cat "4. Adversarial security V1..V18 suite (" (str (fx+ (TSEC-ASSERTIONS) (TSEC-V18-ASSERTIONS)))
-                           " assertions = 1,346 V1..V17 + 334 V18/R1, -O2 + -O1 --check-contracts) + regression guards")
+                           " assertions = 1,349 V1..V17 + 334 V18/R1, -O2 + -O1 --check-contracts) + regression guards")
                (cat "./build/alien --lib-dir lib -O2 --file tests/browser/test_browser_security.aln --bin " tmp "/tsec && "
                     (run-bin-zero (cat tmp "/tsec") "--call main") " && printf '%s\\n' \"$out\" | grep -qF '"
                     (str (TSEC-ASSERTIONS)) "/" (str (TSEC-ASSERTIONS)) " security assertions PASSED' && "

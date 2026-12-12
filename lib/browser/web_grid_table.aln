@@ -9,7 +9,7 @@
           empty-v11extra
           css-vars-extract css-var-resolve css-calc-eval css-resolve-len-v11
           GridTrack make-gridtrack gridtrack-p gridtrack-kind gridtrack-val
-          grid-parse-template grid-resolve-tracks grid-span-x grid-span-w
+          grid-parse-template grid-resolve-tracks grid-resolve-tracks-ext img-req-wh grid-span-x grid-span-w
           table-cell-colspan table-cell-rowspan table-assign-row-slots
           table-compute-col-widths table-span-x table-span-w
           v11-apply-extra-style
@@ -21,7 +21,11 @@
           merge-ui-keys ui-toggle-key?
           override-node-raw table-cells-go table-row-spans
           take-node-sty drop-node-sty map-flex-grow
-          diff-attrs-map merge-state-map walk-dom-keys-nojs keys-to-clk state-click-keys)
+          diff-attrs-map merge-state-map walk-dom-keys-nojs keys-to-clk state-click-keys
+          img-cands off-canvas?
+          ib-box? hitem? hrun-split hrun-sty explicit-w intr-full? flex-shrink-fx flex-crush? flex-rtl? flex-jc
+          grid-parse-areas grid-tpl-cols grid-plan grid-slot hstart? vis-node aspect-ratio-h
+          margin-y margin-bot special-block?)
 
   (import result :as res)
   (import html5 :as h5)
@@ -44,7 +48,8 @@
   (def empty-v11extra () -> V11Extra
     (make-v11extra 0 "" -9999 -9999 -9999))
 
-  ;; One parsed CSS Grid column track: kind 0 = fixed px, kind 1 = milli-fr (1fr = 1000).
+  ;; One parsed CSS Grid column track: kind 0 = fixed px, kind 1 = milli-fr (1fr = 1000), kind 2 = intrinsic
+  ;; (`auto` / `min-content` / `max-content`, resolved against the fr tracks and column occupancy).
   (struct GridTrack
     (kind i64)
     (val i64))
@@ -165,7 +170,7 @@
   (def- parse-one-track ((tok0 str) (vars (map str str)) (fs i64) (cw i64) (dep i64)) -> GridTrack
     (let* ((tok (ws/trim tok0)) (lo (bytes-ascii-downcase tok)) (n (len lo)))
       (cond
-        ((or (fx= n 0) (equal lo "auto") (equal lo "min-content") (equal lo "max-content")) (make-gridtrack 1 1000))
+        ((or (fx= n 0) (equal lo "auto") (equal lo "min-content") (equal lo "max-content") (equal lo "fit-content")) (make-gridtrack 2 0))
         ((and (fx< dep 4) (fx>= n 8) (equal (sub lo 0 7) "minmax(") (fx= (byte tok (fx- n 1)) 41))
          (let ((cm (find-top-comma tok 7 (fx- n 1) 0)))
            (if (fx< cm 0)
@@ -241,6 +246,7 @@
              (rem (ws/imax 0 (fx- avail fpx)))
              (w
                (cond
+                 ((and (fx= (gridtrack-kind tk) 0) (fx= (gridtrack-val tk) 0)) 0)
                  ((fx= (gridtrack-kind tk) 0)
                   (if (and (fx> fpx avail) (fx> fpx 0))
                     (ws/imax 1 (fx/ (fx* (gridtrack-val tk) avail) fpx))
@@ -250,8 +256,56 @@
                  (t 1))))
         (resolve-tracks-go (cdr ts) avail fpx frs (cons w acc)))))
 
-  ;; Resolve a list of GridTracks into a vector of concrete column widths in CSS px.
+  ;; Resolve a list of GridTracks into a vector of concrete column widths in CSS px (intrinsic tracks act as `1fr`).
   (def grid-resolve-tracks ((tracks (list GridTrack)) (cw i64) (gap i64)) -> (vec i64)
+    (resolve-tracks0 (intr-tracks tracks 0 0 (map) 0 nil) cw gap))
+
+  ;; Sum of milli-fr weights of the kind-1 tracks.
+  (def- fr-sum ((ts (list GridTrack)) (acc i64)) -> i64
+    (if (null ts) acc (fr-sum (cdr ts) (if (fx= (gridtrack-kind (car ts)) 1) (fx+ acc (gridtrack-val (car ts))) acc))))
+
+  ;; Map intrinsic (kind 2) tracks: `1fr` when no fr track exists, else 0 px when empty and `cpx` px when occupied.
+  (def- intr-tracks ((ts (list GridTrack)) (i i64) (frs i64) (occ (map i64 i64)) (cpx i64) (acc (list GridTrack))) -> (list GridTrack)
+    (if (null ts)
+      (reverse acc)
+      (let* ((tk (car ts))
+             (nt (cond ((not (fx= (gridtrack-kind tk) 2)) tk)
+                       ((fx= frs 0) (make-gridtrack 1 1000))
+                       ((has occ i) (make-gridtrack 0 cpx))
+                       (t (make-gridtrack 0 0)))))
+        (intr-tracks (cdr ts) (fx+ i 1) frs occ cpx (cons nt acc)))))
+
+  ;; Mark n columns starting at c as occupied.
+  (def- occ-mark ((occ (map i64 i64)) (c i64) (n i64)) -> (map i64 i64)
+    (if (fx<= n 0) occ (occ-mark (put occ c 1) (fx+ c 1) (fx- n 1))))
+
+  ;; Columns occupied by grid items, walking placement exactly like the engine's grid placement loop.
+  (def- grid-occ-go ((its (list (pair lh/LegacyNode ws/Sty))) (plan (list (tuple i64 i64 i64))) (c i64) (cols i64)
+                     (occ (map i64 i64))) -> (map i64 i64)
+    (if (or (null its) (fx>= (len occ) cols))
+      occ
+      (let* ((gs (grid-slot plan c cols (ws/sg (cdr (car its)) "span" 1))) (c1 (at gs 1)) (sp (at gs 2)))
+        (grid-occ-go (cdr its) (if (null plan) nil (cdr plan)) (fx+ c1 sp) cols (occ-mark occ c1 sp)))))
+
+  ;; Count of trailing zero-width fixed tracks (their gaps are handed back to the remaining tracks).
+  (def- trailing-zero ((rts (list GridTrack)) (acc i64)) -> i64
+    (if (or (null rts) (not (fx= (gridtrack-kind (car rts)) 0)) (not (fx= (gridtrack-val (car rts)) 0)))
+      acc
+      (trailing-zero (cdr rts) (fx+ acc 1))))
+
+  ;; Occupancy-aware track resolution: empty intrinsic columns next to fr tracks collapse to 0 px (and give back
+  ;; their trailing gaps), occupied ones get a compact width instead of an equal fr share.
+  (def grid-resolve-tracks-ext ((tracks (list GridTrack)) (cw i64) (gap i64) (its (list (pair lh/LegacyNode ws/Sty))) (st ws/Sty)) -> (vec i64)
+    (if (null tracks)
+      (vec (ws/imax 1 cw))
+      (let* ((n (len tracks)) (frs (fr-sum tracks 0)) (pl (grid-plan its st n))
+             (occ (if (fx= frs 0) (map) (grid-occ-go (car pl) (cdr pl) 0 n (map))))
+             (ts (intr-tracks tracks 0 frs occ (ws/clampi 220 60 (ws/imin 260 (fx/ cw 4))) nil))
+             (tz (ws/imin (fx- n 1) (trailing-zero (reverse ts) 0))))
+        (resolve-tracks0 ts (fx+ cw (fx* gap tz)) gap))))
+
+  ;; Resolve already-mapped (kind 0/1) tracks into concrete column widths.
+  (def- resolve-tracks0 ((tracks (list GridTrack)) (cw i64) (gap i64)) -> (vec i64)
     (if (null tracks)
       (vec (ws/imax 1 cw))
       (let* ((n (len tracks))
@@ -504,9 +558,11 @@
           ((fx= eff 3) (ws/imax 0 (fx- rowh ih)))
           (t 0)))))
 
-  ;; Apply `align-self: stretch` (or container `align-items: stretch`) by setting min-height when height is auto.
-  (def flex-stretch-style ((st ws/Sty) (ai i64) (aself i64) (rowh i64)) -> ws/Sty
-    (let ((stretch? (or (fx= aself 4) (and (fx= aself 0) (fx= ai 3)))))
+  ;; Apply `align-self: stretch` (or container `align-items: stretch`) by setting min-height when height is auto;
+  ;; a percentage width is dropped because the slot width already resolved it against the container.
+  (def flex-stretch-style ((st0 ws/Sty) (ai i64) (aself i64) (rowh i64)) -> ws/Sty
+    (let ((stretch? (or (fx= aself 4) (and (fx= aself 0) (fx= ai 3))))
+          (st (if (fx> (ws/sg st0 "wp" 0) 0) (ws/sp st0 "wp" 0) st0)))
       (if (and stretch? (fx> rowh 0) (fx< (ws/sg st "h" -1) 0))
         (let ((inner-h (ws/imax 0 (fx- rowh (fx+ (ws/imax 0 (ws/sg st "mt" 0)) (ws/imax 0 (ws/sg st "mb" 0)))))))
           (ws/sp st "minh" (ws/imax (ws/sg st "minh" 0) inner-h)))
@@ -655,8 +711,352 @@
   (def keys-to-clk ((ks (list str)) (acc (map str bool))) -> (map str bool)
     (if (null ks) acc (keys-to-clk (cdr ks) (put acc (car ks) t))))
 
+  ;; First URL token of a `srcset` value (trailing comma stripped), or "".
+  (def- srcset-first ((ss0 str)) -> str
+    (let* ((ss (ws/trim ss0)) (sp (bytes-find-byte ss 0 32)) (t0 (if (fx< sp 0) ss (sub ss 0 sp))) (n (len t0)))
+      (if (and (fx> n 0) (fx= (byte t0 (fx- n 1)) 44)) (sub t0 0 (fx- n 1)) t0)))
+
+  ;; Non-empty strings of xs, order preserved.
+  (def- non-empty ((xs (list str)) (acc (list str))) -> (list str)
+    (cond ((null xs) (reverse acc)) ((fx> (len (car xs)) 0) (non-empty (cdr xs) (cons (car xs) acc))) (t (non-empty (cdr xs) acc))))
+
+  ;; Ordered `<img>` source candidates: `src` (dropped when it is a data:svg/gif lazy placeholder and a lazy source
+  ;; exists), then `data-src`/`data-original`/`data-lazy-src`, then the first `srcset`/`data-srcset` URL.
+  (def img-cands ((attrs (map str str))) -> (list str)
+    (let* ((src (ws/trim (get-or attrs "src" "")))
+           (lz (non-empty (list (ws/trim (get-or attrs "data-src" "")) (ws/trim (get-or attrs "data-original" ""))
+                                (ws/trim (get-or attrs "data-lazy-src" ""))
+                                (srcset-first (get-or attrs "srcset" "")) (srcset-first (get-or attrs "data-srcset" "")))
+                          nil))
+           (ph (and (fx>= (len src) 14) (or (string-eq-at src 0 "data:image/svg") (string-eq-at src 0 "data:image/gif")))))
+      (if (or (fx= (len src) 0) (and ph (not (null lz)))) lz (cons src lz))))
+
+  ;; True when a fixed/absolute box lies entirely off-canvas (left/right of the viewport or parked at left/top < -999).
+  (def off-canvas? ((st ws/Sty) (ex V11Extra) (pos i64) (x0 i64) (boxw i64) (vw i64)) -> bool
+    (let* ((fl0 (v11extra-fixed-left ex)) (fl (if (not (fx= fl0 -9999)) fl0 (ws/sg st "left" -9999))))
+      (and (or (fx= pos 2) (fx= pos 3))
+           (or (and (fx< x0 0) (fx<= (fx+ x0 boxw) 0)) (fx>= x0 vw)
+               (and (fx< fl -999) (not (fx= fl -9999))) (and (fx< (ws/sg st "top" -9999) -999) (not (fx= (ws/sg st "top" -9999) -9999)))))))
+
   ;; Collect registered JS click keys (`c:<key>`) stored in page state.
   (def state-click-keys ((ks (list str)) (acc (list str))) -> (list str)
     (if (null ks) acc
       (let ((k (car ks)))
-        (state-click-keys (cdr ks) (if (and (fx> (len k) 2) (equal (sub k 0 2) "c:")) (cons (sub k 2 (len k)) acc) acc))))))
+        (state-click-keys (cdr ks) (if (and (fx> (len k) 2) (equal (sub k 0 2) "c:")) (cons (sub k 2 (len k)) acc) acc)))))
+
+  ;; --- Float / inline-block horizontal runs, flex item sizing, and RTL flex helpers ---
+
+  ;; Margin-collapsed block top y and normalized bottom margin (kept out of `lay-flow` for compact Wasm32 frames).
+  (def margin-y ((y i64) (pmb i64) (st ws/Sty)) -> i64
+    (let* ((mt0 (ws/sg st "mt" 0)) (mt (if (fx= mt0 (ws/AUTO)) 0 mt0)))
+      (fx+ y (if (and (fx>= mt 0) (fx>= pmb 0)) (ws/imax pmb mt) (fx+ pmb mt)))))
+
+  (def margin-bot ((st ws/Sty)) -> i64
+    (let ((mb (ws/sg st "mb" 0))) (if (fx= mb (ws/AUTO)) 0 mb)))
+
+  ;; True when a block node takes one of `lay-block-special`'s non-flow paths (hr/details/widget/flex-row/grid/table).
+  (def special-block? ((tg str) (disp i64) (st ws/Sty)) -> bool
+    (or (equal tg "hr") (equal tg "details") (ws/tag-in? "|img|svg|canvas|select|progress|meter|" tg)
+        (and (fx= disp 3) (fx= (ws/sg st "fdir" 0) 0)) (fx= disp 4) (fx= disp 7)))
+
+  ;; True for whitespace-only `#text` items (skipped between horizontal-run members).
+  (def- ws-text? ((it (pair lh/LegacyNode ws/Sty))) -> bool
+    (and (equal (lh/legacynode-tag (car it)) "#text") (fx= (len (ws/trim (lh/legacynode-text (car it)))) 0)))
+
+  ;; Drop leading whitespace-only `#text` items.
+  (def- skip-ws-items ((xs (list (pair lh/LegacyNode ws/Sty)))) -> (list (pair lh/LegacyNode ws/Sty))
+    (if (and (not (null xs)) (ws-text? (car xs))) (skip-ws-items (cdr xs)) xs))
+
+  ;; True when any child node is an element (not `#text`).
+  (def- has-elem-child? ((ns (list lh/LegacyNode))) -> bool
+    (cond ((null ns) nil) ((not (equal (lh/legacynode-tag (car ns)) "#text")) t) (t (has-elem-child? (cdr ns)))))
+
+  ;; True for an `inline-block` with its own box (background, border incl. side borders, padding, width), block-level
+  ;; children, or an `li` / `div` wrapping element children (nav tabs).
+  (def ib-box? ((it (pair lh/LegacyNode ws/Sty))) -> bool
+    (let* ((st (cdr it)) (tg (lh/legacynode-tag (car it))) (kids (lh/legacynode-children (car it))))
+      (and (fx= (ws/sty-disp st) 5) (not (ws/tag-in? "|img|svg|canvas|" tg))
+           (or (not (fx= (ws/sg st "bg" 0) 0)) (fx> (ws/sg st "bw" 0) 0) (fx> (ws/sg st "bl" 0) 0) (fx> (ws/sg st "br" 0) 0)
+               (fx> (fx+ (ws/sg st "pl" 0) (ws/sg st "pr" 0)) 0)
+               (fx>= (ws/sg st "w" -1) 0) (fx> (ws/sg st "wp" 0) 0) (has-complex-child? kids)
+               (and (ws/tag-in? "|li|div|" tg) (has-elem-child? kids))))))
+
+  ;; True for an in-flow `inline-block` element eligible to join a horizontal run (never text, widgets or media).
+  (def- ib-elem? ((it (pair lh/LegacyNode ws/Sty))) -> bool
+    (let* ((st (cdr it)) (pos (ws/sg st "pos" 0)))
+      (and (fx= (ws/sty-disp st) 5) (not (fx= pos 2)) (not (fx= pos 3))
+           (not (ws/tag-in? "|#text|br|img|svg|canvas|button|input|textarea|select|progress|meter|" (lh/legacynode-tag (car it)))))))
+
+  ;; True for items laid out as box-level horizontal runs: in-flow floats and boxed inline-blocks (never text,
+  ;; absolute, or fixed boxes).
+  (def hitem? ((it (pair lh/LegacyNode ws/Sty))) -> bool
+    (let* ((st (cdr it)) (pos (ws/sg st "pos" 0)))
+      (and (not (fx= pos 2)) (not (fx= pos 3)) (or (fx> (ws/sg st "flt" 0) 0) (ib-box? it))
+           (not (ws/tag-in? "|#text|button|input|textarea|select|progress|meter|" (lh/legacynode-tag (car it)))))))
+
+  ;; Left items in DOM order, then (when both sides exist) a flex-grow spacer, then right floats rightmost-first.
+  (def- hrun-join ((ls (list (pair lh/LegacyNode ws/Sty))) (rs (list (pair lh/LegacyNode ws/Sty))) (st ws/Sty))
+      -> (list (pair lh/LegacyNode ws/Sty))
+    (if (or (null ls) (null rs))
+      (append ls rs)
+      (append ls (cons (cons (lh/make-legacynode "#anon" (map) "" nil -1) (ws/sp (ws/inherit st) "grow" 1)) rs))))
+
+  ;; Gather consecutive run members (skipping whitespace text, stopping at non-members and `clear`ed items).
+  (def- hrun-go ((xs (list (pair lh/LegacyNode ws/Sty))) (it (pair lh/LegacyNode ws/Sty)) (st ws/Sty)
+                 (ls (list (pair lh/LegacyNode ws/Sty))) (rs (list (pair lh/LegacyNode ws/Sty))))
+      -> (pair (list (pair lh/LegacyNode ws/Sty)) (list (pair lh/LegacyNode ws/Sty)))
+    (let* ((right? (fx= (ws/sg (cdr it) "flt" 0) 2))
+           (ls1 (if right? ls (cons it ls))) (rs1 (if right? (cons it rs) rs))
+           (nx (skip-ws-items xs)))
+      (if (and (not (null nx)) (or (hitem? (car nx)) (and (ib-elem? it) (ib-elem? (car nx)))) (fx= (ws/sg (cdr (car nx)) "clr" 0) 0))
+        (hrun-go (cdr nx) (car nx) st ls1 rs1)
+        (cons (hrun-join (reverse ls1) rs1 st) nx))))
+
+  ;; Split a horizontal float / inline-block run off the front of non-empty items: (ordered-run . rest).
+  (def hrun-split ((items (list (pair lh/LegacyNode ws/Sty))) (st ws/Sty))
+      -> (pair (list (pair lh/LegacyNode ws/Sty)) (list (pair lh/LegacyNode ws/Sty)))
+    (hrun-go (cdr items) (car items) st nil nil))
+
+  ;; True when items start a horizontal run: a float / boxed inline-block, or an inline-block whose next
+  ;; non-whitespace sibling is also an inline-block (an isolated bare inline-block stays inline).
+  (def hstart? ((items (list (pair lh/LegacyNode ws/Sty)))) -> bool
+    (and (not (null items))
+         (or (hitem? (car items))
+             (and (ib-elem? (car items))
+                  (let ((nx (skip-ws-items (cdr items)))) (and (not (null nx)) (ib-elem? (car nx))))))))
+
+  ;; Copy of nd whose children are the visible (styled, non-`display:none`) item nodes, for intrinsic sizing.
+  (def vis-node ((nd lh/LegacyNode) (its (list (pair lh/LegacyNode ws/Sty)))) -> lh/LegacyNode
+    (lh/make-legacynode (lh/legacynode-tag nd) (lh/legacynode-attrs nd) (lh/legacynode-text nd)
+                        (reverse (vis-nodes-go its nil)) (lh/legacynode-dom-id nd)))
+
+  ;; In-flow visible nodes of items, reversed: skips `position: fixed/absolute` and `opacity: 0` children
+  ;; (dropdown sub-navs must not inflate the intrinsic width of their nav item).
+  (def- vis-nodes-go ((its (list (pair lh/LegacyNode ws/Sty))) (acc (list lh/LegacyNode))) -> (list lh/LegacyNode)
+    (if (null its)
+      acc
+      (let* ((cst (cdr (car its))) (pos (ws/sg cst "pos" 0))
+             (skip (and (not (equal (lh/legacynode-tag (car (car its))) "#text")) (or (fx= pos 2) (fx= pos 3) (fx= (ws/sg cst "op" 255) 0)))))
+        (vis-nodes-go (cdr its) (if skip acc (cons (car (car its)) acc))))))
+
+  ;; Requested `<img>` (width . height) in CSS px (-1 = unset): CSS `width: N%` of avail wins (dropping a bare
+  ;; HTML `height` attribute so the aspect ratio is preserved), then CSS `width`/`height`, then HTML attributes.
+  (def img-req-wh ((st ws/Sty) (attrs (map str str)) (avail i64)) -> (pair i64 i64)
+    (let* ((wp (ws/sg st "wp" 0)) (h (ws/sg st "h" -1)) (ah (ws/len-px (get-or attrs "height" "") 16 0)))
+      (if (fx> wp 0)
+        (cons (ws/imax 1 (fx/ (fx* avail (ws/imin wp 100)) 100)) h)
+        (cons (ws/imax (ws/sg st "w" -1) (ws/len-px (get-or attrs "width" "") 16 0)) (ws/imax h ah)))))
+
+  ;; CSS `aspect-ratio` (`16 / 9`, `4/3`, `1.777`, `auto 16/9`) height for an empty / collapsed box (h <= 4, boxw > 16),
+  ;; clamped to 16..900 px; otherwise h unchanged.
+  (def aspect-ratio-h ((st ws/Sty) (boxw i64) (h i64)) -> i64
+    (let ((ar0 (ws/trim (get-or (ws/sty-vars st) " __v17_ar" ""))))
+      (if (or (fx> h 4) (fx<= boxw 16) (fx= (len ar0) 0))
+        h
+        (let* ((ar (if (and (fx>= (len ar0) 4) (equal (bytes-ascii-downcase (sub ar0 0 4)) "auto")) (ws/trim (sub ar0 4 (len ar0))) ar0))
+               (num (css/css-milli (slash-l ar)))
+               (den (if (fx< (string-find ar "/" 0) 0) 1000 (css/css-milli (slash-r ar)))))
+          (if (or (fx<= num 0) (fx<= den 0)) h (ws/clampi (fx/ (fx* boxw den) num) 16 900))))))
+
+  ;; Synthetic wrapping flex-container style for a run: zero gaps, top-aligned, right-aligned when all floats are right.
+  (def hrun-sty ((st ws/Sty) (run (list (pair lh/LegacyNode ws/Sty)))) -> ws/Sty
+    (let ((jc (if (and (not (null run)) (fx= (ws/sg (cdr (car run)) "flt" 0) 2)) 3 0)))
+      (ws/sp (ws/sp (ws/sp (ws/sp (ws/sp st "gap" 0) "rgap" 0) "ai" 0) "hrun" 1) "jc" jc)))
+
+  ;; Digits of s[i, n) as a non-negative integer, or -1 when empty or not all digits.
+  (def- digits-go ((s str) (i i64) (n i64) (acc i64)) -> i64
+    (cond ((fx>= i n) (if (fx= n 0) -1 acc))
+          ((and (fx>= (byte s i) 48) (fx<= (byte s i) 57) (fx< acc 100000))
+           (digits-go s (fx+ i 1) n (fx+ (fx* acc 10) (fx- (byte s i) 48))))
+          (t -1)))
+
+  ;; Signed integer token (`3`, `-1`), or 0 when tok is not a plain integer (grid line 0 is invalid in CSS).
+  (def- line-int ((tok str)) -> i64
+    (let* ((n (len tok)) (neg (and (fx> n 1) (fx= (byte tok 0) 45))) (v (digits-go tok (if neg 1 0) n 0)))
+      (cond ((fx< v 0) 0) (neg (fx- 0 v)) (t v))))
+
+  ;; Bounded (64-node) DFS for a tag of tab: -2 none, -1 found without a `width` attribute, else its width px.
+  (def- media-scan ((ns (list lh/LegacyNode)) (tab str) (k i64)) -> i64
+    (if (or (null ns) (fx>= k 64))
+      -2
+      (let* ((nd (car ns)) (tg (lh/legacynode-tag nd)))
+        (if (ws/tag-in? tab tg)
+          (let ((w (line-int (ws/trim (get-or (lh/legacynode-attrs nd) "width" ""))))) (if (fx> w 0) w -1))
+          (media-scan (append (lh/legacynode-children nd) (cdr ns)) tab (fx+ k 1))))))
+
+  ;; Explicit content width of an item: `width`, `width: N%`, flex-basis px/% against cap, else a text-free item's
+  ;; image `width` attribute, else -1.
+  (def explicit-w ((st ws/Sty) (nd lh/LegacyNode) (cap i64) (padh i64)) -> i64
+    (let ((w (ws/sg st "w" -1)) (wp (ws/sg st "wp" 0)) (fb (ws/sg st "fb" -1)) (fbp (ws/sg st "fbp" 0)))
+      (cond ((fx>= w 0) w)
+            ((fx> wp 0) (ws/imax 0 (fx- (fx/ (fx* cap wp) 100) padh)))
+            ((fx>= fb 0) fb)
+            ((fx> fbp 0) (ws/imax 0 (fx- (fx/ (fx* cap fbp) 100) padh)))
+            ((fx> (len (ws/text-of-cap nd 8)) 0) -1)
+            (t (let ((m (media-scan (list nd) "|img|video|canvas|" 0))) (if (fx>= m 0) (ws/imin m cap) -1))))))
+
+  ;; True when an item needs the full available width: a text-free media box without a width, a block-container
+  ;; item with long text (> 40 chars) or form widgets, or a plain item with long text.
+  (def intr-full? ((nd lh/LegacyNode)) -> bool
+    (let* ((kids (lh/legacynode-children nd)) (tx (ws/text-of-cap nd 60)))
+      (cond ((and (fx= (len tx) 0) (fx> (media-scan kids "|img|svg|video|iframe|canvas|" 0) -2)) t)
+            ((has-complex-child? kids)
+             (or (fx> (len tx) 40) (fx> (media-scan kids "|img|svg|video|iframe|canvas|input|select|textarea|table|" 0) -2)))
+            (t (fx> (ws/text-len-cap kids 0 120) 100)))))
+
+  ;; Sum of preferred widths of `flex-shrink: 0` items.
+  (def- fixed-sum ((its (list (pair lh/LegacyNode ws/Sty))) (ps (list i64)) (acc i64)) -> i64
+    (if (or (null its) (null ps)) acc
+      (fixed-sum (cdr its) (cdr ps) (if (fx= (ws/sg (cdr (car its)) "fsh" 1) 0) (fx+ acc (car ps)) acc))))
+
+  ;; Shrink shrinkable prefs into room2 (>= 24 px each) keeping `flex-shrink: 0` items at their preferred width.
+  (def- shrink-fx-go ((its (list (pair lh/LegacyNode ws/Sty))) (ps (list i64)) (room2 i64) (tot i64) (acc (list i64))) -> (list i64)
+    (if (or (null its) (null ps)) (reverse acc)
+      (shrink-fx-go (cdr its) (cdr ps) room2 tot
+                    (cons (if (fx= (ws/sg (cdr (car its)) "fsh" 1) 0) (car ps) (ws/imax 24 (fx/ (fx* (car ps) room2) tot))) acc))))
+
+  ;; Overflowing flex row widths: proportional shrink honoring `flex-shrink: 0`.
+  (def flex-shrink-fx ((its (list (pair lh/LegacyNode ws/Sty))) (prefs (list i64)) (room i64)) -> (list i64)
+    (let* ((fix (fixed-sum its prefs 0)) (tot (ws/imax 1 (fx- (ws/sum-i prefs 0) fix))))
+      (if (fx= fix 0)
+        (flex-shrink-go prefs room tot nil)
+        (shrink-fx-go its prefs (ws/imax 0 (fx- room fix)) tot nil))))
+
+  ;; Anti-crush guard: 4+ wide items (average > 140 px) squeezed below 110 px each wrap instead of shrinking.
+  (def flex-crush? ((prefs (list i64)) (cw i64)) -> bool
+    (let ((n (len prefs)))
+      (and (fx>= n 4) (fx< (fx/ cw n) 110) (fx> (fx/ (ws/sum-i prefs 0) n) 140))))
+
+  ;; True when a flex container is right-to-left (`direction: rtl`), excluding synthetic float/inline-block runs.
+  (def flex-rtl? ((st ws/Sty)) -> bool
+    (and (fx= (ws/sg st "hrun" 0) 0) (equal (get-or (ws/sty-vars st) " __v18_dir" "") "rtl")))
+
+  ;; justify-content with flex-start/flex-end swapped when the row is mirrored for RTL.
+  (def flex-jc ((st ws/Sty) (rtl bool)) -> i64
+    (let ((jc (ws/sg st "jc" 0))) (cond ((not rtl) jc) ((fx= jc 0) 3) ((fx= jc 3) 0) (t jc))))
+
+  ;; --- CSS Grid named areas (`grid-template-areas`), `grid-area`, `grid-column` and `grid-template` placement ---
+
+  ;; Quoted row strings of a `grid-template-areas` / `grid-template` value, in order.
+  (def- quoted-strs ((s str) (i i64) (n i64) (acc (list str))) -> (list str)
+    (if (fx>= i n)
+      (reverse acc)
+      (let ((c (byte s i)))
+        (if (or (fx= c 34) (fx= c 39))
+          (let* ((e0 (bytes-find-byte s (fx+ i 1) c)) (e (if (fx< e0 0) n e0)))
+            (quoted-strs s (fx+ e 1) n (cons (sub s (fx+ i 1) e) acc)))
+          (quoted-strs s (fx+ i 1) n acc)))))
+
+  ;; Record each named cell of one area row as (first-col last-col first-row); `.` cells stay empty.
+  (def- area-row ((ws0 (list str)) (r i64) (c i64) (m (map str (tuple i64 i64 i64)))) -> (map str (tuple i64 i64 i64))
+    (if (or (null ws0) (fx>= c 64))
+      m
+      (let ((nm (bytes-ascii-downcase (car ws0))))
+        (area-row (cdr ws0) r (fx+ c 1)
+                  (cond ((fx= (byte nm 0) 46) m)
+                        ((has m nm) (let ((o (get m nm))) (put m nm (vec (ws/imin (at o 0) c) (ws/imax (at o 1) c) (at o 2)))))
+                        (t (put m nm (vec c c r))))))))
+
+  ;; Fold area rows (capped at 64) into the area map.
+  (def- areas-go ((rows (list str)) (r i64) (m (map str (tuple i64 i64 i64)))) -> (map str (tuple i64 i64 i64))
+    (if (or (null rows) (fx>= r 64))
+      m
+      (areas-go (cdr rows) (fx+ r 1) (area-row (split-grid-toks (car rows) 0 (len (car rows)) nil) r 0 m))))
+
+  ;; Parse `grid-template-areas` rows (`"a b" 'a c'`) into downcased area-name -> (col0 last-col row0), 0-indexed.
+  (def grid-parse-areas ((s str)) -> (map str (tuple i64 i64 i64))
+    (areas-go (quoted-strs s 0 (len s) nil) 0 (map)))
+
+  ;; Area template source: `grid-template-areas`, else the quoted rows of the `grid-template` shorthand.
+  (def- areas-src ((st ws/Sty)) -> str
+    (let ((gta (get-or (ws/sty-vars st) " __v19_gta" "")))
+      (if (fx> (len gta) 0) gta (get-or (ws/sty-vars st) " __v19_gt" ""))))
+
+  ;; Column track string: cascade-winning `grid-template-columns`, else the `grid-template` part after `/`, else the
+  ;; inline extra template, else one `1fr` track per named-area column, else "".
+  (def grid-tpl-cols ((st ws/Sty) (tpl str)) -> str
+    (let* ((gtc (ws/trim (get-or (ws/sty-vars st) " __v19_gtc" "")))
+           (gt (get-or (ws/sty-vars st) " __v19_gt" "")) (sl (string-find gt "/" 0))
+           (rows (quoted-strs (areas-src st) 0 (len (areas-src st)) nil))
+           (nc (if (null rows) 0 (len (split-grid-toks (car rows) 0 (len (car rows)) nil)))))
+      (cond ((fx> (len gtc) 0) gtc)
+            ((fx>= sl 0) (ws/trim (sub gt (fx+ sl 1) (len gt))))
+            ((fx> (len tpl) 0) tpl)
+            ((fx> nc 0) (cat "repeat(" (lim/lim-i64->str (ws/imin nc 64)) ", 1fr)"))
+            (t ""))))
+
+  ;; Trimmed text before / after the first `/` of s ("" after when absent).
+  (def- slash-l ((s str)) -> str (let ((i (string-find s "/" 0))) (ws/trim (if (fx< i 0) s (sub s 0 i)))))
+  (def- slash-r ((s str)) -> str (let ((i (string-find s "/" 0))) (if (fx< i 0) "" (ws/trim (sub s (fx+ i 1) (len s))))))
+
+  ;; `span N` count of a grid line token, or 0 when tok is not a span.
+  (def- span-n ((tok str)) -> i64
+    (if (and (fx>= (len tok) 5) (equal (sub tok 0 4) "span")) (ws/clampi (line-int (ws/trim (sub tok 4 (len tok)))) 0 64) 0))
+
+  ;; Columns of `grid-column: S / E` (lines 1-based, negative from the end, `span N`): (col0 . span), col0 -1 = auto.
+  (def- col-span ((s str) (e str) (cols i64)) -> (pair i64 i64)
+    (let* ((si (line-int s)) (c0 (cond ((fx> si 0) (ws/imin (fx- si 1) (fx- cols 1))) ((fx< si 0) (ws/clampi (fx+ cols si) 0 (fx- cols 1))) (t -1)))
+           (ei (line-int e)) (en (span-n e))
+           (sp (cond ((fx> en 0) en) ((fx< c0 0) (span-n s)) ((fx> ei 0) (fx- (fx- ei 1) c0)) ((fx< ei 0) (fx- (fx+ (fx+ cols 1) ei) c0)) (t 0))))
+      (cons c0 (if (and (fx>= c0 0) (fx<= sp 0) (not (fx= ei 0))) 1 sp))))
+
+  ;; Placement of one item: (col0 span row0); col0 / row0 -1 = auto, span 0 = the item's own `span`.
+  (def- grid-item-place ((st ws/Sty) (areas (map str (tuple i64 i64 i64))) (cols i64)) -> (tuple i64 i64 i64)
+    (let* ((vs (ws/sty-vars st)) (ga (ws/trim (get-or vs " __v19_ga" ""))) (gc (ws/trim (get-or vs " __v19_gc" "")))
+           (gal (bytes-ascii-downcase ga)) (ak (if (has areas gal) gal (bytes-ascii-downcase gc))))
+      (cond ((and (fx> (len ak) 0) (has areas ak))
+             (let ((a (get areas ak))) (vec (at a 0) (fx+ (fx- (at a 1) (at a 0)) 1) (if (equal ak gal) (at a 2) -1))))
+            ((fx> (len ga) 0)
+             (let* ((r (line-int (slash-l ga))) (rest (slash-r ga)) (cs (col-span (slash-l rest) (slash-r (slash-r rest)) cols)))
+               (vec (car cs) (cdr cs) (if (fx> r 0) (fx- r 1) -1))))
+            ((fx> (len gc) 0) (let ((cs (col-span (slash-l gc) (slash-r gc) cols))) (vec (car cs) (cdr cs) -1)))
+            (t (vec -1 0 -1)))))
+
+  ;; One grid item with its sort key and placement.
+  (struct GItem (key i64) (it (pair lh/LegacyNode ws/Sty)) (pl (tuple i64 i64 i64)))
+
+  ;; Items with placements and (row, col) keys; auto items inherit the previous key so they keep DOM order.
+  (def- gitems-go ((its (list (pair lh/LegacyNode ws/Sty))) (areas (map str (tuple i64 i64 i64))) (cols i64) (pk i64) (ex bool)
+                   (acc (list GItem))) -> (pair (list GItem) bool)
+    (if (null its)
+      (cons (reverse acc) ex)
+      (let* ((p (grid-item-place (cdr (car its)) areas cols))
+             (k (if (fx>= (at p 2) 0) (fx+ (fx* (ws/imin (at p 2) 4096) 256) (ws/clampi (at p 0) 0 255)) pk)))
+        (gitems-go (cdr its) areas cols k (or ex (fx>= (at p 0) 0) (fx>= (at p 2) 0)) (cons (make-gitem k (car its) p) acc)))))
+
+  ;; Stable insertion of g into key-sorted xs.
+  (def- gins ((g GItem) (xs (list GItem)) (pre (list GItem))) -> (list GItem)
+    (if (or (null xs) (fx> (gitem-key (car xs)) (gitem-key g)))
+      (append (reverse pre) (cons g xs))
+      (gins g (cdr xs) (cons (car xs) pre))))
+
+  ;; Stable insertion sort of grid items by (row, col) key.
+  (def- gsort ((xs (list GItem)) (acc (list GItem))) -> (list GItem)
+    (if (null xs) acc (gsort (cdr xs) (gins (car xs) acc nil))))
+
+  ;; Unzip sorted grid items into items and (col0 span new-row) plan entries (new-row = 1 when the explicit row grows).
+  (def- gplan-go ((xs (list GItem)) (pr i64) (its (list (pair lh/LegacyNode ws/Sty))) (pl (list (tuple i64 i64 i64))))
+      -> (pair (list (pair lh/LegacyNode ws/Sty)) (list (tuple i64 i64 i64)))
+    (if (null xs)
+      (cons (reverse its) (reverse pl))
+      (let* ((p (gitem-pl (car xs))) (r (at p 2)))
+        (gplan-go (cdr xs) (if (fx>= r 0) r pr) (cons (gitem-it (car xs)) its)
+                  (cons (vec (at p 0) (at p 1) (if (and (fx>= r 0) (fx>= pr 0) (fx> r pr)) 1 0)) pl)))))
+
+  ;; Grid placement plan: (items sorted by explicit row/col . per-item (col0 span new-row)); nil plan = auto flow.
+  (def grid-plan ((its (list (pair lh/LegacyNode ws/Sty))) (st ws/Sty) (cols i64))
+      -> (pair (list (pair lh/LegacyNode ws/Sty)) (list (tuple i64 i64 i64)))
+    (let* ((areas (grid-parse-areas (areas-src st))) (gi (gitems-go its areas cols 0 nil nil)))
+      (cond ((not (cdr gi)) (cons its nil))
+            ((fx> (len its) 256) (gplan-go (car gi) -1 nil nil))
+            (t (gplan-go (gsort (car gi) nil) -1 nil nil)))))
+
+  ;; Resolve one grid slot from the plan head and cursor c: (wrap 0/1, col0, span).
+  (def grid-slot ((plan (list (tuple i64 i64 i64))) (c i64) (cols i64) (span0 i64)) -> (tuple i64 i64 i64)
+    (let* ((p (if (null plan) (vec -1 0 0) (car plan))) (pc (at p 0)) (sp0 (if (fx> (at p 1) 0) (at p 1) span0))
+           (nr (and (fx= (at p 2) 1) (fx> c 0))))
+      (if (fx>= pc 0)
+        (let* ((c1 (ws/imin pc (fx- cols 1))) (sp (ws/clampi sp0 1 (fx- cols c1))))
+          (vec (if (or (fx> c c1) nr) 1 0) c1 sp))
+        (let* ((sp (ws/imin cols (ws/imax 1 sp0))) (w (or nr (and (fx> c 0) (fx> (fx+ c sp) cols)))))
+          (vec (if w 1 0) (if w 0 c) sp))))))

@@ -561,29 +561,171 @@
       ((fx= (byte s i) 125) (if (fx= depth 1) i (find-matching-brace s (fx+ i 1) n (fx- depth 1))))
       (t (find-matching-brace s (atom-end s i n) n depth))))
 
-  ;; Evaluate simple @media condition: (min-width: Npx), (max-width: Npx), (prefers-color-scheme: dark).
+  ;; Media Queries 4 evaluator for a 1x-DPR, 720px-tall, fine-pointer screen with scripting off: a comma list matches
+  ;; when any query matches; unknown features, types and malformed clauses fail closed (Kleene `not unknown` is false).
   (def- eval-media-cond ((cond-s str) (vw-px i64) (dark bool)) -> bool
-    (let* ((lo (bytes-ascii-downcase (trim cond-s))) (n (len lo)))
+    (let ((lo (fast-lo (trim cond-s))))
+      (if (fx= (len lo) 0) t (media-any (split-top lo 44 32) vw-px dark))))
+
+  ;; True when any query of a comma-separated media query list matches.
+  (def- media-any ((qs (list str)) (vw-px i64) (dark bool)) -> bool
+    (cond ((null qs) nil) ((media-query (car qs) vw-px dark) t) (t (media-any (cdr qs) vw-px dark))))
+
+  ;; True when q starts with keyword kw followed by whitespace or `(`.
+  (def- media-kw? ((q str) (kw str)) -> bool
+    (let ((k (len kw)))
+      (and (fx> (len q) k) (equal (sub q 0 k) kw) (or (css-ws? (byte q k)) (fx= (byte q k) 40)))))
+
+  ;; One media query: a leading `only` is ignored and a leading `not` negates the whole query (unknown stays false).
+  (def- media-query ((q0 str) (vw-px i64) (dark bool)) -> bool
+    (let* ((q1 (trim q0))
+           (q (if (media-kw? q1 "only") (trim (sub q1 4 (len q1))) q1))
+           (neg (media-kw? q "not"))
+           (v (media-terms q (if neg 3 0) (len q) t 1 0 nil vw-px dark 0)))
+      (if neg (fx= v 0) (fx= v 1))))
+
+  ;; Kleene connectives over tri-state media values (1 true, 0 false, -1 unknown).
+  (def- media-and ((a i64) (b i64)) -> i64 (cond ((or (fx= a 0) (fx= b 0)) 0) ((or (fx< a 0) (fx< b 0)) -1) (t 1)))
+  (def- media-or ((a i64) (b i64)) -> i64 (cond ((or (fx= a 1) (fx= b 1)) 1) ((or (fx< a 0) (fx< b 0)) -1) (t 0)))
+  (def- media-not ((a i64)) -> i64 (if (fx< a 0) a (fx- 1 a)))
+  (def- b3 ((b bool)) -> i64 (if b 1 0))
+
+  ;; End of a bare media word (type or connective) starting at i.
+  (def- media-word-end ((q str) (i i64) (n i64)) -> i64
+    (if (and (fx< i n) (not (css-ws? (byte q i))) (not (fx= (byte q i) 40)) (not (fx= (byte q i) 41)))
+      (media-word-end q (fx+ i 1) n)
+      i))
+
+  ;; Tri-state value of a sequence of media type / `( ... )` terms joined by `and` (or by `or` inside groups).
+  (def- media-terms ((q str) (i0 i64) (n i64) (first bool) (ac i64) (oc i64) (saw-or bool) (vw-px i64) (dark bool)
+                     (dep i64)) -> i64
+    (let ((i (trim-l q i0 n)))
       (cond
-        ((fx>= (find-sub lo "prefers-color-scheme" 0 n 20) 0)
-         (if (fx>= (find-sub lo "dark" 0 n 4) 0) dark (not dark)))
-        ((fx>= (find-sub lo "min-width" 0 n 9) 0)
-         (let ((px (extract-first-px lo 0 n))) (if (fx< px 0) t (fx>= vw-px px))))
-        ((fx>= (find-sub lo "max-width" 0 n 9) 0)
-         (let ((px (extract-first-px lo 0 n))) (if (fx< px 0) t (fx<= vw-px px))))
-        (t t))))
+        ((fx>= i n) (cond (first -1) (saw-or oc) (t ac)))
+        ((fx= (byte q i) 40)
+         (let ((cp (find-close-p q i n 0)))
+           (if (fx< cp 0)
+             -1
+             (let ((v (media-clause (trim (sub q (fx+ i 1) cp)) vw-px dark dep)))
+               (media-terms q (fx+ cp 1) n nil (media-and ac v) (media-or oc v) saw-or vw-px dark dep)))))
+        (t
+         (let* ((e (media-word-end q i n)) (w (sub q i e)))
+           (cond
+             ((fx= e i) -1)
+             ((equal w "and") (media-terms q e n first ac oc saw-or vw-px dark dep))
+             ((equal w "or") (media-terms q e n first ac oc t vw-px dark dep))
+             ((or (not first) (fx> dep 0)) -1)
+             (t (let ((v (b3 (or (equal w "all") (equal w "screen")))))
+                  (media-terms q e n nil (media-and ac v) (media-or oc v) saw-or vw-px dark dep)))))))))
 
-  (def- find-sub-at? ((h str) (nd str) (hi i64) (ni i64) (nl i64)) -> bool
-    (cond
-      ((fx>= ni nl) t)
-      ((fx= (byte h (fx+ hi ni)) (byte nd ni)) (find-sub-at? h nd hi (fx+ ni 1) nl))
-      (t nil)))
+  ;; Tri-state value of one parenthesized clause body: nested group, `not`, `name: value`, range or boolean feature.
+  (def- media-clause ((c str) (vw-px i64) (dark bool) (dep i64)) -> i64
+    (let* ((n (len c)) (col (find-b-loop c 0 n 58)) (op (media-op-pos c 0 n)))
+      (cond
+        ((or (fx= n 0) (fx> dep 8)) -1)
+        ((fx= (byte c 0) 40) (media-terms c 0 n nil 1 0 nil vw-px dark (fx+ dep 1)))
+        ((media-kw? c "not") (media-not (media-clause (trim (sub c 3 n)) vw-px dark (fx+ dep 1))))
+        ((fx>= col 0) (media-feat (trim (sub c 0 col)) (trim (sub c (fx+ col 1) n)) vw-px dark))
+        ((fx>= op 0) (media-range c op vw-px))
+        ((or (equal c "color") (equal c "hover") (equal c "any-hover") (equal c "pointer") (equal c "any-pointer")
+             (equal c "width") (equal c "height") (equal c "orientation") (equal c "prefers-color-scheme")) 1)
+        ((or (equal c "monochrome") (equal c "grid") (equal c "scripting") (equal c "prefers-reduced-motion")
+             (equal c "prefers-contrast") (equal c "forced-colors")) 0)
+        (t -1))))
 
-  (def- find-sub ((h str) (nd str) (i i64) (hl i64) (nl i64)) -> i64
+  ;; Pixel value of a media-query length (`37.5rem` -> 600, `47.99em` -> 767), or -1 when unparsable or negative.
+  (def- media-len-px ((v str) (vw-px i64)) -> i64
+    (let* ((n (len v)) (nm (num-milli v 0 n)) (m (car nm)) (u (sub v (cdr nm) n)))
+      (cond
+        ((or (fx= (cdr nm) 0) (fx< m 0)) -1)
+        ((equal u "px") (fx/ m 1000))
+        ((or (equal u "em") (equal u "rem")) (fx/ (fx* m 16) 1000))
+        ((equal u "vw") (fx/ (fx* m vw-px) 100000))
+        ((equal u "vh") (fx/ (fx* m 720) 100000))
+        ((and (fx= (len u) 0) (fx= m 0)) 0)
+        (t -1))))
+
+  ;; Device-pixel-ratio thousandths of a resolution value (`2dppx` -> 2000, `96dpi` -> 1000), or -1.
+  (def- media-dppx ((v str)) -> i64
+    (let* ((n (len v)) (nm (num-milli v 0 n)) (m (car nm)) (u (sub v (cdr nm) n)))
+      (cond
+        ((or (fx= (cdr nm) 0) (fx< m 0)) -1)
+        ((or (equal u "dppx") (equal u "x") (fx= (len u) 0)) m)
+        ((equal u "dpi") (fx/ m 96))
+        ((equal u "dpcm") (fx/ (fx* m 254) 9600))
+        (t -1))))
+
+  ;; 1 / 0 when v is the matching / non-matching keyword, else -1.
+  (def- media-pick ((v str) (yes str) (no str)) -> i64 (cond ((equal v yes) 1) ((equal v no) 0) (t -1)))
+
+  ;; Tri-state value of a `name: value` media feature against the fixed render environment.
+  (def- media-feat ((nm str) (v str) (vw-px i64) (dark bool)) -> i64
+    (let ((px (media-len-px v vw-px)) (dp (media-dppx v)))
+      (cond
+        ((equal nm "min-width") (if (fx< px 0) -1 (b3 (fx>= vw-px px))))
+        ((equal nm "max-width") (if (fx< px 0) -1 (b3 (fx<= vw-px px))))
+        ((equal nm "width") (if (fx< px 0) -1 (b3 (fx= vw-px px))))
+        ((equal nm "min-height") (if (fx< px 0) -1 (b3 (fx>= 720 px))))
+        ((equal nm "max-height") (if (fx< px 0) -1 (b3 (fx<= 720 px))))
+        ((equal nm "prefers-color-scheme") (cond ((equal v "dark") (b3 dark)) ((equal v "light") (b3 (not dark))) (t -1)))
+        ((or (equal nm "hover") (equal nm "any-hover")) (media-pick v "hover" "none"))
+        ((or (equal nm "pointer") (equal nm "any-pointer")) (if (equal v "coarse") 0 (media-pick v "fine" "none")))
+        ((equal nm "orientation")
+         (cond ((equal v "landscape") (b3 (fx>= vw-px 720))) ((equal v "portrait") (b3 (fx< vw-px 720))) (t -1)))
+        ((equal nm "prefers-reduced-motion") (media-pick v "no-preference" "reduce"))
+        ((equal nm "prefers-contrast") (b3 (equal v "no-preference")))
+        ((equal nm "forced-colors") (media-pick v "none" "active"))
+        ((equal nm "scripting") (if (equal v "initial-only") 0 (media-pick v "none" "enabled")))
+        ((or (equal nm "min-resolution") (equal nm "-webkit-min-device-pixel-ratio")) (if (fx< dp 0) -1 (b3 (fx<= dp 1000))))
+        ((or (equal nm "max-resolution") (equal nm "-webkit-max-device-pixel-ratio")) (if (fx< dp 0) -1 (b3 (fx>= dp 1000))))
+        ((or (equal nm "resolution") (equal nm "-webkit-device-pixel-ratio")) (if (fx< dp 0) -1 (b3 (fx= dp 1000))))
+        ((or (equal nm "color") (equal nm "min-color")) 1)
+        ((equal nm "monochrome") (b3 (equal v "0")))
+        (t -1))))
+
+  ;; First range operator byte (`<`, `>`, `=`) in c[i, n), or -1.
+  (def- media-op-pos ((c str) (i i64) (n i64)) -> i64
     (cond
-      ((fx> (fx+ i nl) hl) -1)
-      ((find-sub-at? h nd i 0 nl) i)
-      (t (find-sub h nd (fx+ i 1) hl nl))))
+      ((fx>= i n) -1)
+      ((or (fx= (byte c i) 60) (fx= (byte c i) 62) (fx= (byte c i) 61)) i)
+      (t (media-op-pos c (fx+ i 1) n))))
+
+  ;; Range operator code at p: 1 `<`, 2 `<=`, 3 `>`, 4 `>=`, 5 `=`.
+  (def- media-op-code ((c str) (p i64) (n i64)) -> i64
+    (let ((eq (and (fx< (fx+ p 1) n) (fx= (byte c (fx+ p 1)) 61))))
+      (cond ((fx= (byte c p) 60) (if eq 2 1)) ((fx= (byte c p) 62) (if eq 4 3)) (t 5))))
+
+  ;; Byte length of range operator code op.
+  (def- media-op-len ((op i64)) -> i64 (if (or (fx= op 2) (fx= op 4)) 2 1))
+
+  ;; Tri-state comparison a op b over non-negative pixel values (-1 when either side is unparsable).
+  (def- media-cmp ((a i64) (op i64) (b i64)) -> i64
+    (cond
+      ((or (fx< a 0) (fx< b 0)) -1)
+      ((fx= op 1) (b3 (fx< a b)))
+      ((fx= op 2) (b3 (fx<= a b)))
+      ((fx= op 3) (b3 (fx> a b)))
+      ((fx= op 4) (b3 (fx>= a b)))
+      (t (b3 (fx= a b)))))
+
+  ;; Pixel value of a range operand: `width` / `height` read the viewport, anything else is a length.
+  (def- media-rv ((tok str) (vw-px i64)) -> i64
+    (cond ((equal tok "width") vw-px) ((equal tok "height") 720) (t (media-len-px tok vw-px))))
+
+  ;; True for the range-capable dimension features.
+  (def- media-dim? ((tok str)) -> bool (or (equal tok "width") (equal tok "height")))
+
+  ;; Media Queries 4 range clause `(width >= 768px)` or `(768px <= width < 1024px)` with first operator at p1.
+  (def- media-range ((c str) (p1 i64) (vw-px i64)) -> i64
+    (let* ((n (len c)) (op1 (media-op-code c p1 n)) (e1 (fx+ p1 (media-op-len op1)))
+           (a (trim (sub c 0 p1))) (p2 (media-op-pos c e1 n)))
+      (if (fx< p2 0)
+        (let ((b (trim (sub c e1 n))))
+          (if (or (media-dim? a) (media-dim? b)) (media-cmp (media-rv a vw-px) op1 (media-rv b vw-px)) -1))
+        (let* ((op2 (media-op-code c p2 n)) (b (trim (sub c e1 p2))) (d (trim (sub c (fx+ p2 (media-op-len op2)) n))))
+          (if (media-dim? b)
+            (media-and (media-cmp (media-rv a vw-px) op1 (media-rv b vw-px)) (media-cmp (media-rv b vw-px) op2 (media-rv d vw-px)))
+            -1)))))
 
   (def- extract-first-px ((s str) (i i64) (n i64)) -> i64
     (if (fx>= i n)
@@ -601,10 +743,90 @@
           (if (fx> acc 1000000) acc (read-dec-px s (fx+ i 1) n (fx+ (fx* acc 10) (fx- b 48))))
           acc))))
 
+  ;; Top-level declaration text of a nested ruleset body s[i, end) with its nested `hdr { ... }` blocks removed.
+  (def- nest-decl-text ((s str) (i i64) (end i64) (sb !strbuf)) -> str
+    (let ((p (find-unquoted s i end 59 123)))
+      (cond
+        ((fx< p 0) (strbuf-to-str (strbuf-push-slice! sb s i end)))
+        ((fx= (byte s p) 59) (nest-decl-text s (fx+ p 1) end (strbuf-push-slice! sb s i (fx+ p 1))))
+        (t (let ((rb (find-matching-brace s (fx+ p 1) end 1)))
+             (if (fx< rb 0) (strbuf-to-str sb) (nest-decl-text s (fx+ rb 1) end sb)))))))
+
+  ;; Child selector c resolved against parent p (CSS Nesting): every `&` becomes p, capped at 512 B to block exponential `&` blowup.
+  (def- nest-amp ((c str) (p str) (i i64) (n i64) (sb !strbuf)) -> str
+    (if (fx> (strbuf-len sb) 512)
+      ""
+      (let ((j (find-b-loop c i n 38)))
+        (if (fx< j 0)
+          (let ((tot (fx+ (strbuf-len sb) (fx- n i))))
+            (if (fx> tot 512) "" (strbuf-to-str (strbuf-push-slice! sb c i n))))
+          (let ((tot (fx+ (fx+ (strbuf-len sb) (fx- j i)) (len p))))
+            (if (fx> tot 512)
+              ""
+              (nest-amp c p (fx+ j 1) n (strbuf-push-slice! (strbuf-push-slice! sb c i j) p 0 (len p)))))))))
+
+  ;; Parent x child selector combinations in child-major order; EVERY attempt (success or drop) consumes cap (blocks O(N) alloc DoS).
+  (def- nest-comb ((pall (list str)) (ps (list str)) (cs (list str)) (acc (list str)) (cap i64)) -> (list str)
+    (cond
+      ((or (null cs) (fx<= cap 0)) (reverse acc))
+      ((null ps) (nest-comb pall pall (cdr cs) acc cap))
+      (t (let ((c (trim (car cs))) (p (trim (car ps))))
+           (if (or (fx= (len c) 0) (fx= (len p) 0) (fx> (len c) 512) (fx> (len p) 512))
+             (nest-comb pall (cdr ps) cs acc (fx- cap 1))
+             (let ((amp? (fx>= (find-b-loop c 0 (len c) 38) 0)))
+               (if (and (not amp?) (fx> (fx+ (fx+ (len p) (len c)) 1) 512))
+                 (nest-comb pall (cdr ps) cs acc (fx- cap 1))
+                 (let* ((c2 (if amp? c (strbuf-to-str (strbuf-push-slice! (strbuf-push-slice! (strbuf-new (fx+ (len c) 2)) "& " 0 2) c 0 (len c)))))
+                        (cap0 (let ((sz (fx+ (len c2) (len p)))) (if (fx< sz 512) sz 512)))
+                        (out (nest-amp c2 p 0 (len c2) (strbuf-new cap0))))
+                   (nest-comb pall (cdr ps) cs (if (fx= (len out) 0) acc (cons out acc)) (fx- cap 1))))))))))
+
+  ;; Declarations (with URLs unless forgiving) of s[a, b).
+  (def- nest-decls ((s str) (a i64) (b i64) (forg bool)) -> (pair (list CssDecl) (list str))
+    (if forg (cons (parse-decls-fast s a b nil) nil) (parse-decls-slice s a b nil nil)))
+
+  ;; Rules of one (possibly nested) ruleset body s[a, b) under selectors sels: its own declarations first, then the
+  ;; nested blocks in source order up to depth 8; returns (rules . (urls . ord)), ord > max-rules on overflow.
+  (def- nest-rule ((s str) (a i64) (b i64) (sels (list str)) (vw-px i64) (dark bool) (ord i64) (max-rules i64)
+                   (rules (list CssRule)) (urls (list str)) (depth i64) (forg bool)) -> (pair (list CssRule) (pair (list str) i64))
+    (let* ((nested (and (fx< depth 8) (fx>= (find-b s a b 123) 0)))
+           (dt (if nested (nest-decl-text s a b (strbuf-new (fx- b a))) ""))
+           (dp (if nested (nest-decls dt 0 (len dt) forg) (nest-decls s a b forg)))
+           (ar (if (and nested (null (car dp))) (cons rules ord) (add-sel-rules sels (car dp) ord max-rules rules)))
+           (u2 (if (null (cdr dp)) urls (append (reverse (cdr dp)) urls))))
+      (if (or (not nested) (fx> (cdr ar) max-rules))
+        (cons (car ar) (cons u2 (cdr ar)))
+        (nest-blocks s a b sels vw-px dark (cdr ar) max-rules (car ar) u2 depth forg))))
+
+  ;; Expands the nested `hdr { ... }` blocks of s[i, end): `@media` re-applies the parent selectors when it matches,
+  ;; `@supports` / `@layer` are transparent when forgiving, other @-blocks are skipped, selectors combine with sels.
+  (def- nest-blocks ((s str) (i i64) (end i64) (sels (list str)) (vw-px i64) (dark bool) (ord i64) (max-rules i64)
+                     (rules (list CssRule)) (urls (list str)) (depth i64) (forg bool)) -> (pair (list CssRule) (pair (list str) i64))
+    (let ((p (find-unquoted s i end 59 123)))
+      (cond
+        ((or (fx< p 0) (fx> ord max-rules)) (cons rules (cons urls ord)))
+        ((fx= (byte s p) 59) (nest-blocks s (fx+ p 1) end sels vw-px dark ord max-rules rules urls depth forg))
+        (t
+         (let* ((rb0 (find-matching-brace s (fx+ p 1) end 1))
+                (rb (if (fx< rb0 0) end rb0))
+                (hdr (fast-lo (trim (sub s i p))))
+                (hn (len hdr))
+                (cs (cond
+                      ((and (fx>= hn 6) (equal (sub hdr 0 6) "@media")) (if (eval-media-cond (sub hdr 6 hn) vw-px dark) sels nil))
+                      ((and forg (or (and (fx>= hn 9) (equal (sub hdr 0 9) "@supports")) (and (fx>= hn 6) (equal (sub hdr 0 6) "@layer")))) sels)
+                      ((or (fx= hn 0) (fx= (byte hdr 0) 64)) nil)
+                      (t (nest-comb sels sels (split-top (trim (sub s i p)) 44 16) nil 16))))
+                (r (if (null cs) (cons rules (cons urls ord))
+                     (nest-rule s (fx+ p 1) rb cs vw-px dark ord max-rules rules urls (fx+ depth 1) forg))))
+           (nest-blocks s (fx+ rb 1) end sels vw-px dark (cdr (cdr r)) max-rules (car r) (car (cdr r)) depth forg))))))
+
   ;; Build a CssSheet with its fast bucketed rule index populated once at parse time.
   (def- finish-sheet ((rules-rev (list CssRule)) (urls-rev (list str))) -> CssSheet
     (let ((rs (reverse rules-rev)))
       (make-csssheet rs (reverse urls-rev) (css-index-rules rs))))
+
+  ;; URLs of a CSS slice for mediation; the forgiving cold path skips the scan.
+  (def- sheet-urls ((s str) (forg bool)) -> (list str) (if forg nil (extract-all-urls s)))
 
   ;; Main stylesheet parser loop with work/rule caps and @media/@import handling.
   ;; forg t (forgiving mode) truncates at the nesting and rule caps, closes unterminated blocks at the end of the
@@ -624,9 +846,9 @@
          ;; (`@import url(x)` with no `;`) still reports its URLs.
          (let ((lb (find-unquoted s i n 123 59)))
            (cond
-             ((fx< lb 0) (res/Ok (finish-sheet rules (append (reverse (extract-all-urls (sub s i n))) urls))))
+             ((fx< lb 0) (res/Ok (finish-sheet rules (append (reverse (sheet-urls (sub s i n) forg)) urls))))
              ((fx= (byte s lb) 59)
-              (let ((us (extract-all-urls (sub s i lb))))
+              (let ((us (sheet-urls (sub s i lb) forg)))
                 (parse-sheet-loop s (fx+ lb 1) n vw-px dark ord max-rules rules (append (reverse us) urls) depth forg)))
              (t
               (let ((rb0 (find-matching-brace s (fx+ lb 1) n 1)))
@@ -649,7 +871,7 @@
                                                max-rules (append (reverse sub-rs) rules) (append (reverse sub-us) urls) depth forg))))
                         (parse-sheet-loop s (fx+ rb 1) n vw-px dark ord max-rules rules urls depth forg))
                       ;; @font-face or other @-block: collect ALL url(...) for security mediation and skip
-                      (let ((us (extract-all-urls body)))
+                      (let ((us (sheet-urls body forg)))
                         (parse-sheet-loop s (fx+ rb 1) n vw-px dark ord max-rules rules (append (reverse us) urls) depth forg))))))))))
         (t
          (let ((lb (find-unquoted s i n 123 123)))
@@ -660,70 +882,14 @@
                  (res/Err "ERR_CSS: unclosed ruleset block")
                  (let* ((rb (if (fx< rb0 0) n rb0))
                         (sel-raw (trim (sub s i lb)))
-                        (dp (parse-decls-slice s (fx+ lb 1) rb nil nil))
-                        (ar (add-sel-rules (split-top sel-raw 44 (fx+ (fx- max-rules ord) 2)) (car dp) ord max-rules rules))
-                        (u2 (if (null (cdr dp)) urls (append (reverse (cdr dp)) urls))))
+                        (cap0 (fx+ (fx- max-rules ord) 2))
+                        (cap-sel (if (and forg (fx> cap0 256)) 256 cap0))
+                        (r (nest-rule s (fx+ lb 1) rb (split-top sel-raw 44 cap-sel) vw-px dark ord max-rules rules urls depth forg))
+                        (ar (cons (car r) (cdr (cdr r))))
+                        (u2 (car (cdr r))))
                    (if (fx> (cdr ar) max-rules)
                      (if forg (res/Ok (finish-sheet (car ar) u2)) (res/Err "ERR_LIMIT: CSS rules exceed max_styles"))
                      (parse-sheet-loop s (fx+ rb 1) n vw-px dark (cdr ar) max-rules (car ar) u2 depth forg)))))))))))
-
-  (def- parse-sheet-forg ((s str) (i0 i64) (n i64) (vw-px i64) (dark bool) (ord i64) (max-rules i64)
-                           (rules (list CssRule)) (urls (list str)) (depth i64) (forg bool)) -> (res/Result CssSheet str)
-    (let ((i (trim-l s i0 n)))
-      (cond
-        ((fx>= i n) (res/Ok (finish-sheet rules urls)))
-        ((or (fx> depth 8) (fx>= ord max-rules))
-         (if forg
-           (res/Ok (finish-sheet rules urls))
-           (res/Err (if (fx> depth 8) "ERR_LIMIT: @media nesting exceeds depth 8" "ERR_LIMIT: CSS rules exceed max_styles"))))
-        ((fx= (byte s i) 64)
-         ;; @-rule (@media, @import, @font-face): a statement ends at its first `;` and a block rule opens at its first
-         ;; `{`, found in one scan so a sheet of many @-rules stays linear; a statement cut off by the end of the sheet
-         ;; (`@import url(x)` with no `;`) still reports its URLs.
-         (let ((lb (find-unquoted s i n 123 59)))
-           (cond
-             ((fx< lb 0) (res/Ok (finish-sheet rules nil)))
-             ((fx= (byte s lb) 59)
-              (let ((us nil))
-                (parse-sheet-forg s (fx+ lb 1) n vw-px dark ord max-rules rules (append (reverse us) urls) depth forg)))
-             (t
-              (let ((rb0 (find-matching-brace s (fx+ lb 1) n 1)))
-                (if (and (fx< rb0 0) (not forg))
-                  (res/Err "ERR_CSS: unclosed @-rule block")
-                  (let* ((rb (if (fx< rb0 0) n rb0))
-                         (hdr (bytes-ascii-downcase (trim (sub s i lb))))
-                         (body (sub s (fx+ lb 1) rb))
-                         (transparent (and forg (or (and (fx>= (len hdr) 6) (equal (sub hdr 0 6) "@layer"))
-                                                    (and (fx>= (len hdr) 9) (equal (sub hdr 0 9) "@supports"))))))
-                    (if (or transparent (and (fx>= (len hdr) 6) (equal (sub hdr 0 6) "@media")))
-                      (if (or transparent (eval-media-cond (sub hdr 6 (len hdr)) vw-px dark))
-                        ;; M1 FIX: pass nil for sub-rules/sub-urls so prior rules are never double-counted!
-                        (match (parse-sheet-forg body 0 (len body) vw-px dark ord max-rules nil nil (fx+ depth 1) forg)
-                          ((res/Err e) (res/Err e))
-                          ((res/Ok sub-sh)
-                           (let ((sub-rs (csssheet-rules sub-sh))
-                                 (sub-us (csssheet-urls-found sub-sh)))
-                             (parse-sheet-forg s (fx+ rb 1) n vw-px dark (fx+ ord (len sub-rs))
-                                               max-rules (append (reverse sub-rs) rules) (append (reverse sub-us) urls) depth forg))))
-                        (parse-sheet-forg s (fx+ rb 1) n vw-px dark ord max-rules rules urls depth forg))
-                      ;; @font-face or other @-block: collect ALL url(...) for security mediation and skip
-                      (let ((us nil))
-                        (parse-sheet-forg s (fx+ rb 1) n vw-px dark ord max-rules rules (append (reverse us) urls) depth forg))))))))))
-        (t
-         (let ((lb (find-unquoted s i n 123 123)))
-           (if (fx< lb 0)
-             (res/Ok (finish-sheet rules urls))
-             (let ((rb0 (find-matching-brace s (fx+ lb 1) n 1)))
-               (if (and (fx< rb0 0) (not forg))
-                 (res/Err "ERR_CSS: unclosed ruleset block")
-                 (let* ((rb (if (fx< rb0 0) n rb0))
-                        (sel-raw (trim (sub s i lb)))
-                        (dp (cons (parse-decls-fast s (fx+ lb 1) rb nil) nil))
-                        (ar (add-sel-rules (split-top sel-raw 44 (fx+ (fx- max-rules ord) 2)) (car dp) ord max-rules rules))
-                        (u2 (if (null (cdr dp)) urls (append (reverse (cdr dp)) urls))))
-                   (if (fx> (cdr ar) max-rules)
-                     (if forg (res/Ok (finish-sheet (car ar) u2)) (res/Err "ERR_LIMIT: CSS rules exceed max_styles"))
-                     (parse-sheet-forg s (fx+ rb 1) n vw-px dark (cdr ar) max-rules (car ar) u2 depth forg)))))))))))
 
   ;; Parse a CSS stylesheet string with BrowserLimits and viewport/theme env.
   (def css-parse-stylesheet ((raw str) (vw-px i64) (dark bool) (limits lim/BrowserLimits))
@@ -743,7 +909,7 @@
            (mx (lim/browserlimits-max-doc-bytes l))
            (raw (if (fx> (len raw0) mx) (sub raw0 0 mx) raw0))
            (clean (strip-css-comments raw)))
-      (match (parse-sheet-forg clean 0 (len clean) vw-px dark 0 (fx* (lim/browserlimits-max-styles l) 4) nil nil 0 t)
+      (match (parse-sheet-loop clean 0 (len clean) vw-px dark 0 (fx* (lim/browserlimits-max-styles l) 12) nil nil 0 t)
         ((res/Ok sh) sh)
         ((res/Err _) (make-csssheet nil nil (map))))))
 

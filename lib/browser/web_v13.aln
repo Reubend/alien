@@ -142,6 +142,47 @@
           ((fx= b q) (fx+ i 1))
           (t (skip-quoted s (fx+ i 1) n q))))))
 
+  ;; Hex digit value of byte `b`, or -1 when `b` is not `[0-9A-Fa-f]`.
+  (def- css-hex-val ((b i64)) -> i64
+    (cond
+      ((and (fx>= b 48) (fx<= b 57)) (fx- b 48))
+      ((and (fx>= b 65) (fx<= b 70)) (fx- b 55))
+      ((and (fx>= b 97) (fx<= b 102)) (fx- b 87))
+      (t -1)))
+
+  ;; Scan up to 6 hex digits from `i` (bounded by `e`); returns `(codepoint . end-index)`.
+  (def- css-hex-scan ((s str) (i i64) (e i64) (k i64) (cp i64)) -> (pair i64 i64)
+    (let ((h (if (and (fx< i e) (fx< k 6)) (css-hex-val (byte s i)) -1)))
+      (if (fx< h 0) (cons cp i) (css-hex-scan s (fx+ i 1) e (fx+ k 1) (fxor (fxshl cp 4) h)))))
+
+  ;; Append codepoint `cp` as UTF-8; drops controls, surrogates, out-of-range and PUA icon-font glyphs.
+  (def- push-css-cp! ((sb !strbuf) (cp i64)) -> !strbuf
+    (cond
+      ((or (fx< cp 32) (fx> cp 1114111) (and (fx>= cp 55296) (fx<= cp 57343))
+           (and (fx>= cp 57344) (fx<= cp 63743)) (fx>= cp 983040))
+       sb)
+      ((fx< cp 128) (strbuf-push-byte! sb cp))
+      ((fx< cp 2048)
+       (strbuf-push-byte! (strbuf-push-byte! sb (fxor 192 (fxshr cp 6))) (fxor 128 (fxand cp 63))))
+      ((fx< cp 65536)
+       (strbuf-push-byte! (strbuf-push-byte! (strbuf-push-byte! sb (fxor 224 (fxshr cp 12)))
+                                             (fxor 128 (fxand (fxshr cp 6) 63)))
+                          (fxor 128 (fxand cp 63))))
+      (t
+       (strbuf-push-byte! (strbuf-push-byte! (strbuf-push-byte! (strbuf-push-byte! sb (fxor 240 (fxshr cp 18)))
+                                                                (fxor 128 (fxand (fxshr cp 12) 63)))
+                                             (fxor 128 (fxand (fxshr cp 6) 63)))
+                          (fxor 128 (fxand cp 63))))))
+
+  ;; Decode one CSS hex escape whose digits start at `i`, then continue the unescape walk.
+  (def- unescape-hex ((s str) (i i64) (e i64) (q i64) (sb !strbuf) (out i64)) -> (pair bool str)
+    (let* ((r (css-hex-scan s i e 0 0))
+           (j (cdr r))
+           (j2 (if (and (fx< j e) (ws? (byte s j))) (fx+ j 1) j))
+           (cp (car r)))
+      (unescape-content-go s j2 e q (push-css-cp! sb cp) (fx+ out 4))))
+
+  ;; Walk a quoted CSS string body, decoding `\X` and `\H{1,6}` escapes; fails closed on an unescaped quote.
   (def- unescape-content-go ((s str) (i i64) (e i64) (q i64) (sb !strbuf) (out i64)) -> (pair bool str)
     (cond
       ((fx>= i e) (cons t (strbuf-to-str sb)))
@@ -152,9 +193,12 @@
            ((fx= b 92)
             (if (fx< (fx+ i 1) e)
               (let ((nb (byte s (fx+ i 1))))
-                (unescape-content-go s (fx+ i 2) e q
-                  (strbuf-push-byte! sb (if (or (fx= nb 110) (fx= nb 78)) 10 nb))
-                  (fx+ out 1)))
+                (cond
+                  ((fx>= (css-hex-val nb) 0) (unescape-hex s (fx+ i 1) e q sb out))
+                  ((or (fx= nb 10) (fx= nb 13) (fx= nb 12)) (unescape-content-go s (fx+ i 2) e q sb out))
+                  (t (unescape-content-go s (fx+ i 2) e q
+                       (strbuf-push-byte! sb (if (or (fx= nb 110) (fx= nb 78)) 32 nb))
+                       (fx+ out 1)))))
               (cons nil "")))
            ((fx= b q) (cons nil ""))
            (t (unescape-content-go s (fx+ i 1) e q (strbuf-push-byte! sb b) (fx+ out 1))))))))
@@ -165,7 +209,7 @@
       (cond
         ((fx= n 0) (cons nil ""))
         ((has-sub-ci? v "url(") (cons nil ""))
-        ((or (equal (bytes-ascii-downcase v) "none") (equal (bytes-ascii-downcase v) "normal")) (cons t ""))
+        ((not (or (fx= (byte v 0) 34) (fx= (byte v 0) 39))) (cons t ""))
         ((and (fx>= n 2) (or (fx= (byte v 0) 34) (fx= (byte v 0) 39)) (fx= (byte v (fx- n 1)) (byte v 0)))
          (unescape-content-go v 1 (fx- n 1) (byte v 0) (strbuf-new (if (fx< n 256) n 256)) 0))
         (t (cons nil "")))))

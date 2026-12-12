@@ -28,7 +28,9 @@
           v18-bidi-close-scope
           v18-bidi-resolve-levels
           v18-bidi-reorder-runs
-          v18-bidi-visual-text)
+          v18-bidi-visual-text
+          v18-has-arabic?
+          v18-shape-arabic)
 
   (import browser.verify_sec_v18 :as vs18)
 
@@ -373,10 +375,14 @@
           ((fx>= (byte s i) 128) t)
           (t (has-non-ascii? s (fx+ i 1) n))))
 
-  ;; Encode one Unicode scalar value into UTF-8 bytes on `!strbuf`.
+  ;; Encode one Unicode scalar value into UTF-8 bytes on `!strbuf`, dropping `Bidi_Control` code points.
   (def- push-utf8-cp! ((sb !strbuf) (cp i64)) -> !strbuf
+    (if (v18-bidi-control-cp? cp) sb (push-utf8-raw! sb cp)))
+
+  ;; Encode one Unicode scalar value into UTF-8 bytes on `!strbuf` (negative or > U+10FFFF dropped).
+  (def- push-utf8-raw! ((sb !strbuf) (cp i64)) -> !strbuf
     (cond
-      ((or (fx< cp 0) (v18-bidi-control-cp? cp)) sb)
+      ((fx< cp 0) sb)
       ((fx< cp 128) (strbuf-push-byte! sb cp))
       ((fx< cp 2048)
        (strbuf-push-byte! (strbuf-push-byte! sb (fxor 192 (fxshr cp 6)))
@@ -425,4 +431,78 @@
             (let* ((rtl? (or base-rtl (first-strong-rtl-go cps 0 (len cps) 0 nil)))
                    (lvs (resolve-go cps 0 (len cps) (v18-bidi-stack-new rtl?) nil))
                    (runs (v18-bidi-reorder-runs lvs)))
-              (emit-runs! cps runs (strbuf-new n)))))))))
+              (emit-runs! cps runs (strbuf-new n))))))))
+
+  ;; --- Arabic Contextual Shaping (logical order, before BiDi visual reordering) ---
+
+  ;; Zero-alloc O(n) check: true when `s` holds a UTF-8 lead byte 0xD8/0xD9 (U+0600..U+067F).
+  (def v18-has-arabic? ((s str)) -> bool
+    (has-arabic-go s 0 (len s)))
+
+  (def- has-arabic-go ((s str) (i i64) (n i64)) -> bool
+    (cond ((fx>= i n) nil)
+          ((or (fx= (byte s i) 216) (fx= (byte s i) 217)) t)
+          (t (has-arabic-go s (fx+ i 1) n))))
+
+  ;; Shaping table for U+0621..U+064A: `(base - U+FE80) * 8 + joining type`
+  ;; (1 = non-joining, 2 = right-joining, 3 = dual-joining, 4 = join-causing tatweel; offset 0 on D/C = no forms).
+  (def- ar-table () -> (vec i64)
+    (vec 1 10 26 42 58 75 106 123 154 171 203 235 267 299 330 346 362 378 395 427 459 491 523 555 587 619
+         3 3 3 3 3 4 651 683 715 747 779 811 843 874 891 907))
+
+  ;; Joining type of `cp` (5 = transparent harakat / superscript alef; non-Arabic = 1 non-joining).
+  (def- ar-jt ((tb (vec i64)) (cp i64)) -> i64
+    (cond ((and (fx>= cp 1569) (fx<= cp 1610)) (fxand (at tb (fx- cp 1569)) 7))
+          ((or (and (fx>= cp 1611) (fx<= cp 1631)) (fx= cp 1648)) 5)
+          (t 1)))
+
+  ;; Index of the nearest non-transparent code point stepping by `d` from `i` (`-1` or `n` when none).
+  (def- ar-skip-t ((tb (vec i64)) (cps (vec i64)) (i i64) (n i64) (d i64)) -> i64
+    (cond ((or (fx< i 0) (fx>= i n)) i)
+          ((fx= (ar-jt tb (at cps i)) 5) (ar-skip-t tb cps (fx+ i d) n d))
+          (t i)))
+
+  (def- ar-jt-at ((tb (vec i64)) (cps (vec i64)) (i i64) (n i64)) -> i64
+    (if (or (fx< i 0) (fx>= i n)) 1 (ar-jt tb (at cps i))))
+
+  ;; Presentation form of letter `cp` (form 0 isolated, 1 final, 2 initial, 3 medial).
+  (def- ar-form ((tb (vec i64)) (cp i64) (form i64)) -> i64
+    (let* ((e (at tb (fx- cp 1569))) (off (fxshr e 3)) (jt (fxand e 7)))
+      (cond ((and (fx= off 0) (not (fx= jt 1))) cp)
+            ((and (fx= cp 1609) (fx>= form 2)) (fx+ 64486 form))
+            (t (fx+ (fx+ 65152 off) form)))))
+
+  (def- shape-go ((tb (vec i64)) (cps (vec i64)) (i i64) (n i64) (skip i64) (sb !strbuf)) -> str
+    (if (fx>= i n)
+      (strbuf-to-str sb)
+      (let* ((cp (at cps i)) (jt (ar-jt tb cp)))
+        (cond
+          ((fx= i skip) (shape-go tb cps (fx+ i 1) n -1 sb))
+          ((or (fx= jt 1) (fx= jt 4) (fx= jt 5))
+           (if (and (fx= jt 1) (fx= cp 1569))
+             (shape-go tb cps (fx+ i 1) n skip (push-utf8-raw! sb 65152))
+             (shape-go tb cps (fx+ i 1) n skip (push-utf8-raw! sb cp))))
+          (t
+           (let* ((pj (ar-jt-at tb cps (ar-skip-t tb cps (fx- i 1) n -1) n))
+                  (prev? (or (fx= pj 3) (fx= pj 4)))
+                  (ni (ar-skip-t tb cps (fx+ i 1) n 1))
+                  (nj (ar-jt-at tb cps ni n))
+                  (ncp (if (fx< ni n) (at cps ni) 0))
+                  (lig (cond ((not (fx= cp 1604)) 0) ((fx= ncp 1570) 65269) ((fx= ncp 1571) 65271)
+                             ((fx= ncp 1573) 65273) ((fx= ncp 1575) 65275) (t 0))))
+             (cond
+               ((fx> lig 0) (shape-go tb cps (fx+ i 1) n ni (push-utf8-raw! sb (if prev? (fx+ lig 1) lig))))
+               ((fx= jt 2) (shape-go tb cps (fx+ i 1) n skip (push-utf8-raw! sb (ar-form tb cp (if prev? 1 0)))))
+               (t
+                (let* ((next? (or (fx= nj 2) (fx= nj 3) (fx= nj 4)))
+                       (form (cond ((and prev? next?) 3) (prev? 1) (next? 2) (t 0))))
+                  (shape-go tb cps (fx+ i 1) n skip (push-utf8-raw! sb (ar-form tb cp form))))))))))))
+
+  ;; Arabic contextual shaping: maps U+0621..U+064A to Presentation Forms-B (isolated/final/initial/medial)
+  ;; from logical joining neighbors (harakat transparent, tatweel join-causing) and forms the 4 Lam-Alef
+  ;; ligatures; returns `s` unchanged with zero allocation when it holds no Arabic lead byte.
+  (def v18-shape-arabic ((s str)) -> str
+    (if (not (v18-has-arabic? s))
+      s
+      (let* ((dp (decode-cps-pair s 0 (len s) 0 nil)) (cps (car dp)))
+        (if (cdr dp) s (shape-go (ar-table) cps 0 (len cps) -1 (strbuf-new (fx+ (len s) 8))))))))
