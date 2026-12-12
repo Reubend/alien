@@ -816,83 +816,59 @@
        (let ((idx (map-get-or rmap nm -1)))
          (if (fx>= idx 0) (rule-first-slice fsets idx 0 (bset-empty)) (bset-empty))))))
 
-  ;; True iff any expression in xs satisfies predicate pred.
-  (def- any-expr? ((xs (list PegExpr)) (pred (fn (PegExpr) bool))) -> bool
-    (cond
-      ((null xs) nil)
-      ((pred (car xs)) t)
-      (t (any-expr? (cdr xs) pred))))
+  ;; Prepends elements of xs onto worklist wl (order does not affect size or tag-presence scans).
+  (def- push-exprs-wl ((xs (list PegExpr)) (wl (list PegExpr))) -> (list PegExpr)
+    (if (null xs) wl (push-exprs-wl (cdr xs) (cons (car xs) wl))))
+
+  ;; Iterative O(1)-stack worklist check for node kind tag (0=PCut, 1=PRef, 2=PCap, 3=PChoice).
+  (def- expr-has-tag-wl? ((wl (list PegExpr)) (tag i64)) -> bool
+    (if (null wl)
+      nil
+      (let ((rest (cdr wl)))
+        (match (car wl)
+          ((PCut) (if (fx= tag 0) t (expr-has-tag-wl? rest tag)))
+          ((PRef _) (if (fx= tag 1) t (expr-has-tag-wl? rest tag)))
+          ((PCap _ x) (if (fx= tag 2) t (expr-has-tag-wl? (cons x rest) tag)))
+          ((PChoice xs) (if (fx= tag 3) t (expr-has-tag-wl? (push-exprs-wl xs rest) tag)))
+          ((PSeq xs) (expr-has-tag-wl? (push-exprs-wl xs rest) tag))
+          ((PStar x) (expr-has-tag-wl? (cons x rest) tag))
+          ((PPlus x) (expr-has-tag-wl? (cons x rest) tag))
+          ((POpt x) (expr-has-tag-wl? (cons x rest) tag))
+          ((PAnd x) (expr-has-tag-wl? (cons x rest) tag))
+          ((PNot x) (expr-has-tag-wl? (cons x rest) tag))
+          (_ (expr-has-tag-wl? rest tag))))))
 
   ;; True iff e contains a Cut (`^`) operator.
-  (def expr-has-cut? ((e PegExpr)) -> bool
-    (match e
-      ((PCut) t)
-      ((PSeq xs) (any-expr? xs expr-has-cut?))
-      ((PChoice xs) (any-expr? xs expr-has-cut?))
-      ((PStar x) (expr-has-cut? x))
-      ((PPlus x) (expr-has-cut? x))
-      ((POpt x) (expr-has-cut? x))
-      ((PAnd x) (expr-has-cut? x))
-      ((PNot x) (expr-has-cut? x))
-      ((PCap _ x) (expr-has-cut? x))
-      (_ nil)))
+  (def expr-has-cut? ((e PegExpr)) -> bool (expr-has-tag-wl? (list e) 0))
 
   ;; True iff e contains any rule reference (PRef).
-  (def expr-has-ref? ((e PegExpr)) -> bool
-    (match e
-      ((PRef _) t)
-      ((PSeq xs) (any-expr? xs expr-has-ref?))
-      ((PChoice xs) (any-expr? xs expr-has-ref?))
-      ((PStar x) (expr-has-ref? x))
-      ((PPlus x) (expr-has-ref? x))
-      ((POpt x) (expr-has-ref? x))
-      ((PAnd x) (expr-has-ref? x))
-      ((PNot x) (expr-has-ref? x))
-      ((PCap _ x) (expr-has-ref? x))
-      (_ nil)))
+  (def expr-has-ref? ((e PegExpr)) -> bool (expr-has-tag-wl? (list e) 1))
 
   ;; True iff e contains any explicit capture (PCap).
-  (def expr-has-cap? ((e PegExpr)) -> bool
-    (match e
-      ((PCap _ _) t)
-      ((PSeq xs) (any-expr? xs expr-has-cap?))
-      ((PChoice xs) (any-expr? xs expr-has-cap?))
-      ((PStar x) (expr-has-cap? x))
-      ((PPlus x) (expr-has-cap? x))
-      ((POpt x) (expr-has-cap? x))
-      ((PAnd x) (expr-has-cap? x))
-      ((PNot x) (expr-has-cap? x))
-      (_ nil)))
+  (def expr-has-cap? ((e PegExpr)) -> bool (expr-has-tag-wl? (list e) 2))
 
   ;; True iff e contains an ordered Choice node.
-  (def expr-has-choice? ((e PegExpr)) -> bool
-    (match e
-      ((PChoice _) t)
-      ((PSeq xs) (any-expr? xs expr-has-choice?))
-      ((PStar x) (expr-has-choice? x))
-      ((PPlus x) (expr-has-choice? x))
-      ((POpt x) (expr-has-choice? x))
-      ((PAnd x) (expr-has-choice? x))
-      ((PNot x) (expr-has-choice? x))
-      ((PCap _ x) (expr-has-choice? x))
-      (_ nil)))
+  (def expr-has-choice? ((e PegExpr)) -> bool (expr-has-tag-wl? (list e) 3))
 
-  ;; Sums AST node counts over a list of child expressions.
-  (def- expr-list-size ((xs (list PegExpr)) (acc i64)) -> i64
-    (if (null xs) acc (expr-list-size (cdr xs) (fx+ acc (expr-size (car xs))))))
+  ;; Iterative O(1)-stack node counter over PegExpr worklist wl.
+  (def- expr-size-wl ((wl (list PegExpr)) (acc i64)) -> i64
+    (if (null wl)
+      acc
+      (let ((rest (cdr wl)) (a1 (fx+ acc 1)))
+        (match (car wl)
+          ((PSeq xs) (expr-size-wl (push-exprs-wl xs rest) a1))
+          ((PChoice xs) (expr-size-wl (push-exprs-wl xs rest) a1))
+          ((PStar x) (expr-size-wl (cons x rest) a1))
+          ((PPlus x) (expr-size-wl (cons x rest) a1))
+          ((POpt x) (expr-size-wl (cons x rest) a1))
+          ((PAnd x) (expr-size-wl (cons x rest) a1))
+          ((PNot x) (expr-size-wl (cons x rest) a1))
+          ((PCap _ x) (expr-size-wl (cons x rest) a1))
+          (_ (expr-size-wl rest a1))))))
 
-  ;; Total number of PegExpr nodes in expression tree e.
+  ;; Total number of PegExpr nodes in expression tree e (O(1) stack on Wasm32 --wasm-no-tail-call).
   (def expr-size ((e PegExpr)) -> i64
-    (match e
-      ((PSeq xs) (fx+ 1 (expr-list-size xs 0)))
-      ((PChoice xs) (fx+ 1 (expr-list-size xs 0)))
-      ((PStar x) (fx+ 1 (expr-size x)))
-      ((PPlus x) (fx+ 1 (expr-size x)))
-      ((POpt x) (fx+ 1 (expr-size x)))
-      ((PAnd x) (fx+ 1 (expr-size x)))
-      ((PNot x) (fx+ 1 (expr-size x)))
-      ((PCap _ x) (fx+ 1 (expr-size x)))
-      (_ 1)))
+    (expr-size-wl (list e) 0))
 
   ;; ---------------------------------------------------------------------------
   ;; Static grammar validation, nullable loops, LR detection, and FIRST analysis
