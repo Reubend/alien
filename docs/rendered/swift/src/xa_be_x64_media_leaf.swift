@@ -5920,97 +5920,22 @@ private func xaR5vPred4x4Onto(_ acc: Any?) -> Any? {
         ret(),
         label("Lr5pf_avgs"),
         movdquXm(0, 4, 0),
-        movdquXm(1, 4, 1)
+        movdqaXx(1, 0),
+        movdqaXx(2, 0),
+        movdqaXx(3, 0)
     )
     let a4 = xaAsm(
-        xaR4xRaw(a3, [102, 15, 224, 193]),
-        movdquMx(4, 16, 0),
-        pxorXx(4, 4),
-        movRi(1, 131074),
-        movqXr(5, 1),
-        pshufdXxi(5, 5, 0),
-        movdquXm(0, 4, 0),
-        movdquXm(1, 4, 1),
-        movdquXm(2, 4, 2),
-        movdqaXx(3, 0),
-        movdqaXx(6, 1),
-        movdqaXx(7, 2)
+        xaR4xRaw(a3, [102, 15, 115, 217, 1, 102, 15, 115, 218, 2, 102, 15, 224, 217]),
+        movdquMx(4, 16, 3),
+        movRi(1, 16843009),
+        movqXr(4, 1),
+        pshufdXxi(4, 4, 0),
+        movdqaXx(5, 0)
     )
     let a5 = xaAsm(
         xaR4xRaw(
             a4,
-            [
-                102,
-                15,
-                96,
-                196,
-                102,
-                15,
-                96,
-                204,
-                102,
-                15,
-                96,
-                212,
-                102,
-                15,
-                253,
-                193,
-                102,
-                15,
-                253,
-                193,
-                102,
-                15,
-                253,
-                194,
-                102,
-                15,
-                253,
-                197,
-                102,
-                15,
-                113,
-                208,
-                2,
-                102,
-                15,
-                104,
-                220,
-                102,
-                15,
-                104,
-                244,
-                102,
-                15,
-                104,
-                252,
-                102,
-                15,
-                253,
-                222,
-                102,
-                15,
-                253,
-                222,
-                102,
-                15,
-                253,
-                223,
-                102,
-                15,
-                253,
-                221,
-                102,
-                15,
-                113,
-                211,
-                2,
-                102,
-                15,
-                103,
-                195
-            ]
+            [102, 15, 239, 234, 102, 15, 219, 236, 102, 15, 224, 194, 102, 15, 248, 197, 102, 15, 224, 193]
         ),
         movdquMx(4, 33, 0),
         movRm(0, 4, 56),
@@ -6700,12 +6625,12 @@ func xaR5xJpegProgSafeOnto(_ acc: Any?) -> Any? {
     )
 }
 
-/// Single-block token decoder for Lr5v_vp8_row_res: r14>=21 (max 52b fits Alien 61b fixnum!).
+/// Single-block token decoder for Lr5v_vp8_row_res: r14>=22 (max 53b fits Alien 61b fixnum; covers EOB+ZERO+ONE+SIGN!).
 private func xaR5vRowDecBlkOnto(_ acc: Any?) -> Any? {
     let refill = { (a, lbl) in
         return xaAsm(
             a,
-            cmpRi(14, 21),
+            cmpRi(14, 22),
             jcc("ge", lbl),
             movRm(0, 4, 48),
             cmpRr(3, 0),
@@ -6795,7 +6720,7 @@ private func xaR5vRowDecBlkOnto(_ acc: Any?) -> Any? {
         label("Lr5vr_cbone"),
         movRi(11, 1),
         movRi(9, 11),
-        jmp("Lr5vr_cbsign"),
+        jmp("Lr5vr_rfd"),
         label("Lr5vr_cbgea")
     )
     let a6 = xaAsm(xaR5vBoolVal(a5, ""), cmpRi(2, 0), jcc("ne", "Lr5vr_cbgeb"), movzxRm8(0, 7, 4))

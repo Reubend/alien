@@ -5971,32 +5971,27 @@ private fun xaR5vPred4x4Onto(acc: Any?): Any? {
         ret(),
         label("Lr5pf_avgs"),
         movdquXm(0L, 4L, 0L),
-        movdquXm(1L, 4L, 1L)
+        movdqaXx(1L, 0L),
+        movdqaXx(2L, 0L),
+        movdqaXx(3L, 0L)
     )
     val a4 = xaAsm(
-        xaR4xRaw(a3, listOf(102L, 15L, 224L, 193L)),
-        movdquMx(4L, 16L, 0L),
-        pxorXx(4L, 4L),
-        movRi(1L, 131074L),
-        movqXr(5L, 1L),
-        pshufdXxi(5L, 5L, 0L),
-        movdquXm(0L, 4L, 0L),
-        movdquXm(1L, 4L, 1L),
-        movdquXm(2L, 4L, 2L),
-        movdqaXx(3L, 0L),
-        movdqaXx(6L, 1L),
-        movdqaXx(7L, 2L)
+        xaR4xRaw(
+            a3,
+            listOf(102L, 15L, 115L, 217L, 1L, 102L, 15L, 115L, 218L, 2L, 102L, 15L, 224L, 217L)
+        ),
+        movdquMx(4L, 16L, 3L),
+        movRi(1L, 16843009L),
+        movqXr(4L, 1L),
+        pshufdXxi(4L, 4L, 0L),
+        movdqaXx(5L, 0L)
     )
     val a5 = xaAsm(
         xaR4xRaw(
             a4,
             listOf(
-                102L, 15L, 96L, 196L, 102L, 15L, 96L, 204L, 102L, 15L, 96L, 212L, 102L, 15L,
-                253L, 193L, 102L, 15L, 253L, 193L, 102L, 15L, 253L, 194L, 102L, 15L, 253L,
-                197L, 102L, 15L, 113L, 208L, 2L, 102L, 15L, 104L, 220L, 102L, 15L, 104L,
-                244L, 102L, 15L, 104L, 252L, 102L, 15L, 253L, 222L, 102L, 15L, 253L, 222L,
-                102L, 15L, 253L, 223L, 102L, 15L, 253L, 221L, 102L, 15L, 113L, 211L, 2L,
-                102L, 15L, 103L, 195L
+                102L, 15L, 239L, 234L, 102L, 15L, 219L, 236L, 102L, 15L, 224L, 194L, 102L,
+                15L, 248L, 197L, 102L, 15L, 224L, 193L
             )
         ),
         movdquMx(4L, 33L, 0L),
@@ -6694,12 +6689,12 @@ fun xaR5xJpegProgSafeOnto(acc: Any?): Any? {
     )
 }
 
-// Single-block token decoder for Lr5v_vp8_row_res: r14>=21 (max 52b fits Alien 61b fixnum!).
+// Single-block token decoder for Lr5v_vp8_row_res: r14>=22 (max 53b fits Alien 61b fixnum; covers EOB+ZERO+ONE+SIGN!).
 private fun xaR5vRowDecBlkOnto(acc: Any?): Any? {
     val refill = { a, lbl ->
         xaAsm(
             a,
-            cmpRi(14L, 21L),
+            cmpRi(14L, 22L),
             jcc("ge", lbl),
             movRm(0L, 4L, 48L),
             cmpRr(3L, 0L),
@@ -6789,7 +6784,7 @@ private fun xaR5vRowDecBlkOnto(acc: Any?): Any? {
         label("Lr5vr_cbone"),
         movRi(11L, 1L),
         movRi(9L, 11L),
-        jmp("Lr5vr_cbsign"),
+        jmp("Lr5vr_rfd"),
         label("Lr5vr_cbgea")
     )
     val a6 = xaAsm(xaR5vBoolVal(a5, ""), cmpRi(2L, 0L), jcc("ne", "Lr5vr_cbgeb"), movzxRm8(0L, 7L, 4L))

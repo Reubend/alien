@@ -2372,17 +2372,12 @@
                (movq-rx 0 0) (mov-mr32 3 0 0) (add-rr 3 15) (sub-ri 6 1) (jcc "ne" "Lr5pf_tml")
                (add-ri 4 64) (ret)
                (label "Lr5pf_avgs")
-               (movdqu-xm 0 4 0) (movdqu-xm 1 4 1)))
-         (a4 (xa-asm (xa-r4x-raw a3 '(102 15 224 193))
-               (movdqu-mx 4 16 0)
-               (pxor-xx 4 4) (mov-ri 1 131074) (movq-xr 5 1) (pshufd-xxi 5 5 0)
-               (movdqu-xm 0 4 0) (movdqu-xm 1 4 1) (movdqu-xm 2 4 2)
-               (movdqa-xx 3 0) (movdqa-xx 6 1) (movdqa-xx 7 2)))
-         (a5 (xa-asm (xa-r4x-raw a4 '(102 15 96 196 102 15 96 204 102 15 96 212
-                                      102 15 253 193 102 15 253 193 102 15 253 194 102 15 253 197 102 15 113 208 2
-                                      102 15 104 220 102 15 104 244 102 15 104 252
-                                      102 15 253 222 102 15 253 222 102 15 253 223 102 15 253 221 102 15 113 211 2
-                                      102 15 103 195))
+               ;; Single aligned load + psrldq $1/$2 (zero 1(%rsp)/2(%rsp) store-forwarding stalls!) + exact 6-op pavgb avg3!
+               (movdqu-xm 0 4 0) (movdqa-xx 1 0) (movdqa-xx 2 0) (movdqa-xx 3 0)))
+         (a4 (xa-asm (xa-r4x-raw a3 '(102 15 115 217 1 102 15 115 218 2 102 15 224 217))
+               (movdqu-mx 4 16 3)
+               (mov-ri 1 16843009) (movq-xr 4 1) (pshufd-xxi 4 4 0) (movdqa-xx 5 0)))
+         (a5 (xa-asm (xa-r4x-raw a4 '(102 15 239 234 102 15 219 236 102 15 224 194 102 15 248 197 102 15 224 193))
                (movdqu-mx 4 33 0)
                (mov-rm 0 4 56) (mov-rr 3 7)
                (cmp-ri 0 2) (jcc "ne" "Lr5pf_mc")
@@ -2563,11 +2558,11 @@
       (label "Lr5jps_ok")
       (mov-mr8 6 0 1) (vzeroupper) (mov-ri 0 1) (jmp 29))))
 
-;; Single-block token decoder for Lr5v_vp8_row_res: r14>=21 (max 52b fits Alien 61b fixnum!).
+;; Single-block token decoder for Lr5v_vp8_row_res: r14>=22 (max 53b fits Alien 61b fixnum; covers EOB+ZERO+ONE+SIGN!).
 (def- xa-r5v-row-dec-blk-onto (acc)
   (let* ((refill (lambda (a lbl)
                    (xa-asm a
-                     (cmp-ri 14 21) (jcc "ge" lbl)
+                     (cmp-ri 14 22) (jcc "ge" lbl)
                      (mov-rm 0 4 48) (cmp-rr 3 0) (jcc "a" "Lr5vr_eof")
                      (mov-rm32 0 3 0) (bswap32 0)
                      (mov-ri 1 24) (sub-rr 1 14) (shl-rcl 0) (or-rr 12 0)
@@ -2605,7 +2600,7 @@
          (a5 (xa-asm (xa-r5v-bit-rm1-j0 a4 "Lr5vr_cbone" "Lr5vr_pzc")
                (mov-ri 9 22) (movzx-rm8 0 7 3) (jmp "Lr5vr_cbgea")
                (label "Lr5vr_cbz") (xor-rr 9 9) (add-ri 8 1) (jmp "Lr5vr_noeob")
-               (label "Lr5vr_cbone") (mov-ri 11 1) (mov-ri 9 11) (jmp "Lr5vr_cbsign")
+               (label "Lr5vr_cbone") (mov-ri 11 1) (mov-ri 9 11) (jmp "Lr5vr_rfd")
                (label "Lr5vr_cbgea")))
          (a6 (xa-asm (xa-r5v-bool-val a5 "") (cmp-ri 2 0) (jcc "ne" "Lr5vr_cbgeb") (movzx-rm8 0 7 4)))
          (a7 (xa-asm (xa-r5v-bool-val a6 "") (cmp-ri 2 0) (jcc "ne" "Lr5vr_cbtf") (mov-ri 11 2) (jmp "Lr5vr_cbsign")

@@ -3240,7 +3240,7 @@ func xaR5xInflateOnto(acc any) any {
 		orRi(9, 56),
 	)
 	a1 := xaR5xInflateLitStep(xaR5xInflateLitStep(xaR5xInflateLitStep(a0)))
-	a4 := xaAsm(
+	a5a := xaAsm(
 		a1,
 		jmp("Lr5p_inf_lp"),
 		label("Lr5p_inf_m"),
@@ -3314,9 +3314,9 @@ func xaR5xInflateOnto(acc any) any {
 		shrRcl(11),
 		movRr(7, 1),
 		addRr(7, 6),
-		shlRi(6, 1),
-		addRr(6, 4),
-		movzxRm16(6, 6, 16),
+	)
+	a5b := xaAsm(
+		xaR5xRaw(a5a, []any{15, 183, 116, 116, 16}),
 		andRr(11, 6),
 		shrRi(2, 13),
 		andRi(2, 511),
@@ -3330,9 +3330,9 @@ func xaR5xInflateOnto(acc any) any {
 		shrRcl(10),
 		movRr(6, 10),
 		andRi(6, 1023),
-		shlRi(6, 2),
-		addRr(6, 15),
-		movRm32(6, 6, 12288),
+	)
+	a5c := xaAsm(
+		xaR5xRaw(a5b, []any{65, 139, 180, 183, 0, 48, 0, 0}),
 		cmpRi(6, 1),
 		jcc("b", "Lr5p_inf_done"),
 		cmpRi(6, 268435456),
@@ -3350,9 +3350,9 @@ func xaR5xInflateOnto(acc any) any {
 		addRr(7, 10),
 		cmpRr(7, 9),
 		jcc("a", "Lr5p_inf_done"),
-		shlRi(10, 1),
-		addRr(10, 4),
-		movzxRm16(10, 10, 16),
+	)
+	a5d := xaAsm(
+		xaR5xRaw(a5c, []any{70, 15, 183, 84, 84, 16}),
 		andRr(11, 10),
 		shrRi(6, 9),
 		andRi(6, 32767),
@@ -3373,17 +3373,22 @@ func xaR5xInflateOnto(acc any) any {
 		subRr(10, 6),
 		cmpRi(6, 16),
 		jcc("b", "Lr5p_inf_csmall"),
-		label("Lr5p_inf_csixteen"),
 		movdquXm(0, 10, 0),
 		movdquMx(7, 0, 0),
+		cmpRi(2, 16),
+		jcc("le", "Lr5p_inf_lp"),
+		label("Lr5p_inf_csixteen"),
 		addRi(10, 16),
 		addRi(7, 16),
 		subRi(2, 16),
+		movdquXm(0, 10, 0),
+		movdquMx(7, 0, 0),
+		cmpRi(2, 16),
 		jcc("g", "Lr5p_inf_csixteen"),
 		jmp("Lr5p_inf_lp"),
 		label("Lr5p_inf_csmall"),
 		cmpRi(6, 1),
-		jcc("ne", "Lr5p_inf_cd34"),
+		jcc("ne", "Lr5p_inf_cd2"),
 		movzxRm8(11, 10, 0),
 		movRr(1, 11),
 		shlRi(1, 8),
@@ -3400,6 +3405,17 @@ func xaR5xInflateOnto(acc any) any {
 		subRi(2, 8),
 		jcc("g", "Lr5p_inf_rle"),
 		jmp("Lr5p_inf_lp"),
+		label("Lr5p_inf_cd2"),
+		cmpRi(6, 2),
+		jcc("ne", "Lr5p_inf_cd34"),
+		movzxRm16(11, 10, 0),
+		movRr(1, 11),
+		shlRi(1, 16),
+		orRr(11, 1),
+		movRr(1, 11),
+		shlRi(1, 32),
+		orRr(11, 1),
+		jmp("Lr5p_inf_rle"),
 		label("Lr5p_inf_cd34"),
 		cmpRi(6, 4),
 		jcc("ne", "Lr5p_inf_cd3"),
@@ -3460,7 +3476,7 @@ func xaR5xInflateOnto(acc any) any {
 		movRi(0, 1),
 		jmp(29),
 	)
-	return a4
+	return a5d
 }
 
 // Emit 15-diagonal pure-VEX in-register 8x8 i16 Zigzag from xmm0..xmm7 (rows 0..7) -> [rsp+0..127]
@@ -3821,18 +3837,16 @@ func xaR5xZz16Store(acc any, revOff any) any {
 	)
 }
 
-// Emit inline 64-bit JPEG bit-buffer append (`rax=bits`, `rcx=nb 1..26`): 85% fast path is 5 instrs, 15% flushes 8B via SWAR!
+// Emit inline 64-bit bit-buffer append (`rax=bits, rcx=nb, r12=bb, r13=bc-64 in [-64..-1], r14=out`).
+// Calls Lr5j_fl64_sub when bc+nb >= 64 (r13 >= 0, SF=0). Fast path is 4 instructions (zero r11/cmp-64!).
 // local
 func xaR5xJpegPut64(acc any, lblOk any, lblFl any) any {
 	return xaAsm(
 		acc,
-		movRr(11, 13),
-		addRr(11, 1),
-		cmpRi(11, 64),
-		jcc("ae", lblFl),
+		addRr(13, 1),
+		jcc("ns", lblFl),
 		shlRcl(12),
 		orRr(12, 0),
-		movRr(13, 11),
 		jmp(lblOk),
 		label(lblFl),
 		call("Lr5j_fl64_sub"),
@@ -3840,19 +3854,18 @@ func xaR5xJpegPut64(acc any, lblOk any, lblFl any) any {
 	)
 }
 
-// Shared callable 64-bit flush + 8-byte SWAR 0xFF check subroutine (`rax=bits, r11=bc+nb (>=64), r12=bb, r13=bc, r14=out`).
+// Shared callable 64-bit flush + 8-byte SWAR 0xFF check subroutine (`rax=bits, rcx=nb, r12=bb, r13=rem>=0, r14=out`).
+// On entry: r13 = old_bc + nb - 64 = rem in [0..26], so 64 - old_bc = rcx - r13! On exit: r13 = rem - 64 in [-64..-38].
 // Note: `call` pushes 8B, so caller's [rsp+624]/[rsp+632] sit at [rsp+632]/[rsp+640]!
 // local
 func xaR5xJpegFl64SubOnto(acc any) any {
 	a0 := xaAsm(
 		acc,
 		label("Lr5j_fl64_sub"),
-		subRi(11, 64),
-		movRi(1, 64),
 		subRr(1, 13),
 		shlRcl(12),
 		movRr(2, 0),
-		movRr(1, 11),
+		movRr(1, 13),
 		shrRcl(2),
 		orRr(12, 2),
 		movRr(6, 12),
@@ -3870,7 +3883,7 @@ func xaR5xJpegFl64SubOnto(acc any) any {
 		movMr(14, 0, 12),
 		addRi(14, 8),
 		movRr(12, 0),
-		movRr(13, 11),
+		subRi(13, 64),
 		ret(),
 		label("Lr5j_fl64_ff"),
 		movRi(1, 56),
@@ -3889,7 +3902,7 @@ func xaR5xJpegFl64SubOnto(acc any) any {
 		subRi(1, 8),
 		jcc("ge", "Lr5j_fl64_lp"),
 		movRr(12, 0),
-		movRr(13, 11),
+		subRi(13, 64),
 		ret(),
 	)
 	return a1
@@ -6209,21 +6222,11 @@ func xaR5xQ16Reg(acc any, ra any, rb any, c any, dreg any) any {
 	return xaR5xVex(a2, 2, 0, 1, 13, 9, dreg, 12, -1)
 }
 
-// Load 1 row of 8 u8 from [r2] -> i16 - 128 (in xmm14) into xmm `dst` (`xmm15` = 0), advance r2 += r1.
+// Load 1 row of 8 u8 from [r2] -> i16 - 128 (in xmm14) into xmm `dst` via 1-op vpmovzxbw (`0F 38 30`), advance r2 += r1.
 // local
 func xaR5xLdU8Row(acc any, dst any) any {
 	return xaAsm(
-		xaR5xVex(
-			xaR5xVex(xaR5xVmem(acc, 1, 0, 2, 126, dst, 2, 0), 1, 0, 0, dst, 96, dst, 15, -1),
-			1,
-			0,
-			0,
-			dst,
-			249,
-			dst,
-			14,
-			-1,
-		),
+		xaR5xVex(xaR5xVmem(acc, 2, 0, 1, 48, dst, 2, 0), 1, 0, 0, dst, 249, dst, 14, -1),
 		addRr(2, 1),
 	)
 }
@@ -6232,25 +6235,15 @@ func xaR5xLdU8Row(acc any, dst any) any {
 // local
 func xaR5xJpegEncFdctQ(acc any) any {
 	a0 := xaR5xVex(
-		xaR5xVex(
-			xaR5xVex(xaAsm(acc, movRi(0, 8388736)), 1, 0, 0, 0, 110, 14, 0, -1),
-			1,
-			0,
-			0,
-			0,
-			112,
-			14,
-			14,
-			0,
-		),
+		xaR5xVex(xaAsm(acc, movRi(0, 8388736)), 1, 0, 0, 0, 110, 14, 0, -1),
 		1,
 		0,
 		0,
-		15,
-		239,
-		15,
-		15,
-		-1,
+		0,
+		112,
+		14,
+		14,
+		0,
 	)
 	a1 := xaR5xLdU8Row(
 		xaR5xLdU8Row(
@@ -6393,127 +6386,60 @@ func xaR5xJpegEncFdctQ(acc any) any {
 		3,
 		11,
 	)
-	a3d := xaAsm(
+	a3d := xaR5xVex(
 		xaR5xVex(
 			xaR5xVex(
 				xaR5xVex(
 					xaR5xVex(
-						xaR5xVex(
-							xaR5xVex(
-								xaR5xVex(
-									xaR5xVex(
-										xaR5xVex(
-											xaR5xVex(xaR5xVex(a3q, 2, 0, 1, 0, 29, 0, 8, -1), 2, 0, 1, 0, 29, 2, 9, -1),
-											2,
-											0,
-											1,
-											0,
-											29,
-											1,
-											10,
-											-1,
-										),
-										1,
-										0,
-										1,
-										2,
-										238,
-										2,
-										1,
-										-1,
-									),
-									2,
-									0,
-									1,
-									0,
-									29,
-									1,
-									11,
-									-1,
-								),
-								1,
-								0,
-								1,
-								2,
-								238,
-								2,
-								1,
-								-1,
-							),
-							1,
-							0,
-							1,
-							7,
-							239,
-							7,
-							7,
-							-1,
-						),
-						1,
+						xaR5xVex(xaR5xVex(a3q, 2, 0, 1, 0, 29, 0, 8, -1), 2, 0, 1, 0, 29, 2, 9, -1),
+						2,
 						0,
 						1,
-						2,
-						117,
-						3,
-						7,
+						0,
+						29,
+						1,
+						10,
 						-1,
 					),
 					1,
 					0,
 					1,
-					0,
-					215,
-					0,
-					3,
+					2,
+					238,
+					2,
+					1,
 					-1,
 				),
-				1,
+				2,
 				0,
 				1,
 				0,
-				117,
+				29,
 				1,
-				7,
+				11,
 				-1,
 			),
 			1,
 			0,
 			1,
-			0,
-			238,
-			3,
 			2,
+			238,
+			2,
+			1,
 			-1,
 		),
-		movsxRr(32, 0, 0),
-		cmpRi(0, -1),
-		jcc("ne", "Lr5j_full_zz"),
-	)
-	a3e := xaAsm(
-		xaR5xVex(a3d, 1, 0, 1, 0, 215, 0, 1, -1),
-		orRi(0, 3),
-		movsxRr(32, 0, 0),
-		cmpRi(0, -1),
-		jcc("ne", "Lr5j_full_zz"),
-	)
-	a3f := xaAsm(
-		xaR5xVex(a3e, 1, 0, 0, 0, 126, 8, 0, -1),
-		movsxRr(16, 0, 0),
-		movMr16(4, 0, 0),
-		movRr(6, 0),
-		addRi(6, 2047),
-		cmpRi(6, 4094),
-		jcc("a", "Lr5j_enc_err"),
-		xorRr(5, 5),
-		cmpRi(0, 0),
-		jcc("e", "Lr5j_zz_dn"),
-		movRi(5, 1),
-		jmp("Lr5j_zz_dn"),
-		label("Lr5j_full_zz"),
+		1,
+		0,
+		1,
+		0,
+		238,
+		3,
+		2,
+		-1,
 	)
 	a4 := xaAsm(
 		xaR5xVex(
-			xaR5xVex(xaR5xVbcastRsp(a3f, 1, 596), 1, 0, 1, 3, 101, 4, 1, -1),
+			xaR5xVex(xaR5xVbcastRsp(a3d, 1, 596), 1, 0, 1, 3, 101, 4, 1, -1),
 			1,
 			0,
 			1,
@@ -6856,9 +6782,9 @@ func xaR5xJpegEncHuffBlk(acc any) any {
 		addRi(7, 10240),
 		shrRi(5, 1),
 		xorRr(3, 3),
-		label("Lr5j_ac_lp"),
 		cmpRi(5, 0),
 		jcc("e", "Lr5j_ac_end"),
+		label("Lr5j_ac_lp"),
 	)
 	a2b := xaAsm(
 		xaR5xRaw(a2, []any{76, 15, 188, 197}),
@@ -6872,29 +6798,50 @@ func xaR5xJpegEncHuffBlk(acc any) any {
 	)
 	a2c := xaAsm(
 		xaR5xRaw(a2b, []any{74, 15, 191, 68, 68, 2}),
-		label("Lr5j_zrl_lp"),
 		cmpRi(9, 16),
-		jcc("b", "Lr5j_ac_sym"),
-		subRi(9, 16),
-		movMr(4, 504, 0),
-		movRm32(0, 10, 1920),
-		movRm32(1, 10, 1924),
+		jcc("ae", "Lr5j_zrl_lp"),
+		label("Lr5j_ac_sym"),
 	)
-	a3 := xaR5xJpegPut64(a2c, "Lr5j_zr_nf", "Lr5j_zr_fl")
-	a4a := xaAsm(a3, movRm(0, 4, 504), jmp("Lr5j_zrl_lp"), label("Lr5j_ac_sym"))
-	a4b := xaAsm(xaR5xRaw(a4a, []any{15, 183, 20, 135, 15, 183, 76, 135, 2}), shlRi(9, 4), orRr(9, 1))
-	a4 := xaAsm(xaR5xRaw(a4b, []any{67, 139, 4, 202, 67, 139, 76, 202, 4}), orRr(0, 2))
-	a5 := xaR5xJpegPut64(a4, "Lr5j_ac_nf", "Lr5j_ac_fl")
-	a6 := xaAsm(
-		a5,
-		jmp("Lr5j_ac_lp"),
+	a4b := xaAsm(xaR5xRaw(a2c, []any{15, 183, 20, 135, 15, 183, 76, 135, 2}), shlRi(9, 4), orRr(9, 1))
+	a5 := xaAsm(
+		xaR5xRaw(a4b, []any{67, 139, 4, 202, 67, 139, 76, 202, 4}),
+		orRr(0, 2),
+		addRr(13, 1),
+		jcc("ns", "Lr5j_ac_fl"),
+		shlRcl(12),
+		orRr(12, 0),
+		label("Lr5j_ac_nf"),
+		cmpRi(5, 0),
+		jcc("ne", "Lr5j_ac_lp"),
 		label("Lr5j_ac_end"),
 		cmpRi(3, 63),
 		jcc("ge", "Lr5j_blk_done"),
 		movRm32(0, 10, 0),
 		movRm32(1, 10, 4),
 	)
-	a7 := xaR5xJpegPut64(a6, "Lr5j_eb_nf", "Lr5j_eb_fl")
+	a6 := xaR5xJpegPut64(a5, "Lr5j_eb_nf", "Lr5j_eb_fl")
+	a7 := xaAsm(
+		xaR5xJpegPut64(
+			xaAsm(
+				a6,
+				jmp("Lr5j_blk_done"),
+				label("Lr5j_ac_fl"),
+				call("Lr5j_fl64_sub"),
+				jmp("Lr5j_ac_nf"),
+				label("Lr5j_zrl_lp"),
+				subRi(9, 16),
+				movMr(4, 504, 0),
+				movRm32(0, 10, 1920),
+				movRm32(1, 10, 1924),
+			),
+			"Lr5j_zr_nf",
+			"Lr5j_zr_fl",
+		),
+		movRm(0, 4, 504),
+		cmpRi(9, 16),
+		jcc("ae", "Lr5j_zrl_lp"),
+		jmp("Lr5j_ac_sym"),
+	)
 	return a7
 }
 
@@ -7013,6 +6960,7 @@ func xaR5xJpegEncRowOnto(acc any) any {
 		movMr(4, 424, 0),
 		movRm(12, 6, 12),
 		movRm32(13, 6, 20),
+		subRi(13, 64),
 		movRm32(0, 6, 28),
 		subRi(0, 2048),
 		movMr(4, 464, 0),
@@ -7133,6 +7081,7 @@ func xaR5xJpegEncRowOnto(acc any) any {
 				movRi(0, 2),
 				movMr32(6, 24, 0),
 				label("Lr5j_enc_done"),
+				addRi(13, 64),
 				movRm(6, 4, 416),
 				andRi(6, 4),
 				cmpRi(6, 0),

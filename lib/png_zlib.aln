@@ -1050,27 +1050,30 @@
              (stream-unfilt-rows win (fx+ (fx+ rpos 1) rb) d1 (fx+ y 1) y-end rb bpp ptab)))))))
 
   ;; Streaming window context immutable fields (keeps loop argument count compact and spill-free).
-  (struct StreamSpec (src str) (end i64) (expected i64) (h i64) (rb i64) (bpp i64) (ptab u8-vec))
+  ;; win-cap is 131072 for small pal8 (fits 2 MiB L3-hot soft nursery alongside dst) or 262144 for large RGB/RGBA.
+  (struct StreamSpec (src str) (end i64) (expected i64) (h i64) (rb i64) (bpp i64) (ptab u8-vec) (win-cap i64))
 
-  ;; Active Huffman block tables for 256 KiB streaming inflate (passed across flushes in stream-block).
+  ;; Active Huffman block tables for streaming inflate (passed across flushes in stream-block).
   (struct StreamHuff (lv i64-vec) (nlen i64) (ndist i64) (tab u8-vec) (fin bool))
 
-  ;; Strictly self-tail-recursive 256 KiB window R5 flt=13 + EOB/tail loop (O(1) stack on Wasm32 --wasm-no-tail-call).
-  ;; Returns win with [pos, bb, bc, olen, st] at win[262144..262184) (st: 0=fallback, 1=EOB, 3=flush window into dst).
+  ;; Strictly self-tail-recursive streaming window R5 flt=13 + EOB/tail loop (O(1) stack on Wasm32 --wasm-no-tail-call).
+  ;; Returns win with [pos, bb, bc, olen, st] at win[wcap..wcap+40) (st: 0=fallback, 1=EOB, 3=flush window into dst).
   (def- stream-huff-run ((sp StreamSpec) (pos i64) (bb i64) (bc i64) (win !u8-vec)
                          (olen i64) (adpos i64) (tot i64) (sh StreamHuff)
                          (lt i64-vec) (dt i64-vec)) -> !u8-vec
     (let* ((end (streamspec-end sp))
            (src (streamspec-src sp))
+           (wcap (streamspec-win-cap sp))
+           (flim (fx- wcap 544))
            (rem-exp (fx- (streamspec-expected sp) (fx+ tot (fx- olen adpos)))))
       (cond
-        ((fx< rem-exp 0) (r5-save-st! win 262144 0 0 0 0 0))
-        ((fx>= olen 261600) (r5-save-st! win 262144 pos bb bc olen 3))
+        ((fx< rem-exp 0) (r5-save-st! win wcap 0 0 0 0 0))
+        ((fx>= olen flim) (r5-save-st! win wcap pos bb bc olen 3))
         (t
          (let* ((wlim0 (fx+ olen rem-exp))
-                (wlim (if (fx< wlim0 262144) wlim0 262144))
+                (wlim (if (fx< wlim0 wcap) wlim0 wcap))
                 (ol0 (fx- wlim 288))
-                (ol (if (fx< ol0 261600) ol0 261600))
+                (ol (if (fx< ol0 flim) ol0 flim))
                 (bp (fx- (fxshl pos 3) bc))
                 (lb (fxshl (fx- end 8) 3))
                 (tab (streamhuff-tab sh))
@@ -1078,33 +1081,33 @@
                 (try-hw (and (fx>= end 8) (fx>= bp 0) (fx<= bp lb) (fx<= olen ol)))
                 ((w0 !u8-vec)
                  (if try-hw
-                   (let* (((w1 !u8-vec) (put-i64-le! win 262144 bp))
-                          ((w2 !u8-vec) (put-i64-le! w1 262152 olen))
-                          ((w3 !u8-vec) (put-i64-le! w2 262160 lb))
-                          ((w4 !u8-vec) (put-i64-le! w3 262168 ol)))
-                     (u8-vec-png-unfilter-row 13 0 w4 262144 src end tab 0 0))
+                   (let* (((w1 !u8-vec) (put-i64-le! win wcap bp))
+                          ((w2 !u8-vec) (put-i64-le! w1 (fx+ wcap 8) olen))
+                          ((w3 !u8-vec) (put-i64-le! w2 (fx+ wcap 16) lb))
+                          ((w4 !u8-vec) (put-i64-le! w3 (fx+ wcap 24) ol)))
+                     (u8-vec-png-unfilter-row 13 0 w4 wcap src end tab 0 0))
                    win)))
-           (if (and try-hw (fx= (get-i64-le w0 262176) 0))
+           (if (and try-hw (fx= (get-i64-le w0 (fx+ wcap 32)) 0))
              w0
-             (let* ((bp1 (if try-hw (get-i64-le w0 262144) 0))
-                    (ol1 (if try-hw (get-i64-le w0 262152) olen))
+             (let* ((bp1 (if try-hw (get-i64-le w0 wcap) 0))
+                    (ol1 (if try-hw (get-i64-le w0 (fx+ wcap 8)) olen))
                     (hp (fxshr bp1 3)) (hsh (fxand bp1 7))
                     (pos1 (if try-hw (if (fx= hsh 0) hp (fx+ hp 1)) pos))
                     (bb1 (if try-hw (if (fx= hsh 0) 0 (fxshr (byte src hp) hsh)) bb))
                     (bc1 (if try-hw (if (fx= hsh 0) 0 (fx- 8 hsh)) bc))
                     (rem1 (fx- (streamspec-expected sp) (fx+ tot (fx- ol1 adpos))))
                     (wl10 (fx+ ol1 rem1))
-                    (wl1 (if (fx< wl10 262144) wl10 262144)))
+                    (wl1 (if (fx< wl10 wcap) wl10 wcap)))
                (cond
-                 ((fx< rem1 0) (r5-save-st! w0 262144 0 0 0 0 0))
-                 ((fx>= ol1 261600) (r5-save-st! w0 262144 pos1 bb1 bc1 ol1 3))
+                 ((fx< rem1 0) (r5-save-st! w0 wcap 0 0 0 0 0))
+                 ((fx>= ol1 flim) (r5-save-st! w0 wcap pos1 bb1 bc1 ol1 3))
                  (t
                   (bind ((p1 i64) (b1 i64) (c1 i64)) (r5-refill src end pos1 bb1 bc1)
                     (let* ((e0 (get-s32-le tab (fxand b1 2047)))
                            (eob-l (i64-vec-ref lv 256)))
                       (cond
                         ((and (fx= e0 67112960) (fx<= eob-l c1))
-                         (r5-save-st! w0 262144 p1 (fxshr b1 eob-l) (fx- c1 eob-l) ol1 1))
+                         (r5-save-st! w0 wcap p1 (fxshr b1 eob-l) (fx- c1 eob-l) ol1 1))
                         ((and (fx>= e0 33554432) (fx< e0 50331648) (fx<= (fxand e0 15) c1) (fx<= (fx+ ol1 2) wl1))
                          (let* ((l (fxand e0 15)) (s0 (fxand (fxshr e0 8) 255)) (s1 (fxand (fxshr e0 16) 255))
                                 ((w1 !u8-vec) (u8-vec-set (u8-vec-set w0 ol1 s0) (fx+ ol1 1) s1)))
@@ -1117,25 +1120,26 @@
                          (bind (lt1 dt1 ok)
                                (r5-lazy-tables lv (streamhuff-nlen sh) (streamhuff-ndist sh) lt dt)
                            (if (not ok)
-                             (r5-save-st! w0 262144 0 0 0 0 0)
-                             (let* (((w1 !u8-vec) (r5-slow-one src end p1 b1 c1 w0 ol1 wl1 262144 lt1 dt1))
-                                    (st (get-i64-le w1 262176)))
+                             (r5-save-st! w0 wcap 0 0 0 0 0)
+                             (let* (((w1 !u8-vec) (r5-slow-one src end p1 b1 c1 w0 ol1 wl1 wcap lt1 dt1))
+                                    (st (get-i64-le w1 (fx+ wcap 32))))
                                (if (fx= st 2)
-                                 (let ((pn (get-i64-le w1 262144)) (bn (get-i64-le w1 262152))
-                                       (cn (get-i64-le w1 262160)) (on (get-i64-le w1 262168)))
+                                 (let ((pn (get-i64-le w1 wcap)) (bn (get-i64-le w1 (fx+ wcap 8)))
+                                       (cn (get-i64-le w1 (fx+ wcap 16))) (on (get-i64-le w1 (fx+ wcap 24))))
                                    (stream-huff-run sp pn bn cn w1 on adpos tot sh lt1 dt1))
                                  w1)))))))))))))))))
 
-  ;; Strictly self-tail-recursive DEFLATE block and window-flush driver for 256 KiB streaming inflate+unfilter.
+  ;; Strictly self-tail-recursive DEFLATE block and window-flush driver for streaming inflate+unfilter.
   (def- stream-block ((sp StreamSpec) (pos i64) (bb i64) (bc i64) (win !u8-vec) (dst !u8-vec)
                       (olen i64) (adpos i64) (rpos i64) (y i64) (tot i64) (adler i64)
                       (in-huff bool) (sh StreamHuff)) -> R5InfRes
+    (let ((wcap (streamspec-win-cap sp)))
     (if in-huff
       (let* ((emp (i64-vec-make 0 0))
              ((w1 !u8-vec) (stream-huff-run sp pos bb bc win olen adpos tot sh emp emp))
-             (st (get-i64-le w1 262176))
-             (p1 (get-i64-le w1 262144)) (b1 (get-i64-le w1 262152))
-             (c1 (get-i64-le w1 262160)) (ol1 (get-i64-le w1 262168)))
+             (st (get-i64-le w1 (fx+ wcap 32)))
+             (p1 (get-i64-le w1 wcap)) (b1 (get-i64-le w1 (fx+ wcap 8)))
+             (c1 (get-i64-le w1 (fx+ wcap 16))) (ol1 (get-i64-le w1 (fx+ wcap 24))))
         (cond
           ((fx= st 0) (R5InfFallback))
           ((fx= st 1)
@@ -1182,7 +1186,7 @@
                          ((or (not (fx= (fxand (fx+ ln nln) 65535) 65535))
                               (fx> (fx+ d ln) end) (fx> (fx+ tot1 ln) (streamspec-expected sp)))
                           (R5InfFallback))
-                         ((fx> (fx+ olen ln) 262144)
+                         ((fx> (fx+ olen ln) wcap)
                           (let* ((ad1 (if (fx> nw 0) (adler32-update adler win adpos nw) adler))
                                  (rb (streamspec-rb sp)) (rstep (fx+ rb 1))
                                  (av (fx/ (fx- olen rpos) rstep)) (rh (fx- (streamspec-h sp) y))
@@ -1190,7 +1194,7 @@
                                  (y1 (fx+ y nr)) (rp1 (fx+ rpos (fx* nr rstep)))
                                  (rem (fx- olen rp1)) (keep (if (fx< olen 32768) olen 32768))
                                  ((d1 !u8-vec) (stream-unfilt-rows win rpos dst y y1 rb (streamspec-bpp sp) (streamspec-ptab sp))))
-                            (if (or (fx= (u8-vec-len d1) 0) (fx> rem keep) (fx> (fx+ keep ln) 262144))
+                            (if (or (fx= (u8-vec-len d1) 0) (fx> rem keep) (fx> (fx+ keep ln) wcap))
                               (R5InfFallback)
                               (let* (((w1 !u8-vec) (if (fx> keep 0) (u8-vec-copy win 0 win (fx- olen keep) keep) win))
                                      ((w2 !u8-vec) (if (fx= ln 0) w1 (u8-vec-copy-str w1 keep (sub src d (fx+ d ln))))))
@@ -1222,7 +1226,7 @@
                              (R5InfFallback)
                              (stream-block sp p3 b4 c4 win dst olen adpos rpos y tot adler t
                                            (make-streamhuff lv nlen ndist tab fin)))))))))
-                (t (R5InfFallback)))))))))
+                (t (R5InfFallback))))))))))
 
   ;; Finalizes streaming inflate+unfilter: flushes final rows, verifies exact length, Adler-32, and zero trailing bytes.
   (def- stream-finish ((sp StreamSpec) (pos i64) (bb i64) (bc i64) (win !u8-vec) (dst !u8-vec)
@@ -1278,12 +1282,15 @@
                          (if (or (not (fx= (fxand cmf 15) 8)) (not (fx= (fxshr cmf 4) 7))
                                  (not (fx= (fxmod (fx+ (fx* cmf 256) flg) 31) 0))
                                  (fx= (fxand flg 32) 32)
-                                 (and (not (fx= ty0 0)) (not (r5-hw-inflate-ok?))))
+                                 (and (not (fx= ty0 0)) (fx> out-bytes 4194304) (not (r5-hw-inflate-ok?))))
                            (res/Err "")
-                           (let ((sp (make-streamspec s1 en expected h rb bpp ptab))
-                                 (init-sh (make-streamhuff (i64-vec-make 0 0) 0 0 (u8-vec-make 0 0) nil)))
-                             (match (stream-block sp (fx+ st 2) 0 0 (u8-vec-make 262184 0)
-                                                  (u8-vec-make out-bytes 0) 0 0 0 0 0 1 nil init-sh)
+                           (let* ((wcap (if (and (fx= (u8-vec-len ptab) 1024) (fx<= rstep 4096)) 131072 262144))
+                                  (sp (make-streamspec s1 en expected h rb bpp ptab wcap))
+                                  (init-sh (make-streamhuff (i64-vec-make 0 0) 0 0 (u8-vec-make 0 0) nil))
+                                  ;; Allocate dst BEFORE win so win (128 KiB for pal8) fits L3-hot 2 MiB nursery alongside dst!
+                                  ((dst0 !u8-vec) (u8-vec-make out-bytes 0))
+                                  ((win0 !u8-vec) (u8-vec-make (fx+ wcap 40) 0)))
+                             (match (stream-block sp (fx+ st 2) 0 0 win0 dst0 0 0 0 0 0 1 nil init-sh)
                                ((R5InfOk pix) (res/Ok pix))
                                ((R5InfFallback) (res/Err "")))))))))))))))))
 
