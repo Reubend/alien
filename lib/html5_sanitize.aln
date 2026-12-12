@@ -8,6 +8,8 @@
     html-sanitize-opts html-sanitize-doc html-url-safe?)
   (import result :as res)
   (import html5_tags :as tg)
+  (import html5_tok :as tok)
+  (import html5_ent :as ent)
   (import html5_dom :as d)
   (import html5 :as h)
 
@@ -288,7 +290,11 @@
                    ((and (fx= cls 2) (fx>= f 0)) (first-out z stop f))
                    (t (first-out z stop (after m stop cur))))))
           ((fx= k 2)
-           (let ((r (text-lead z (d/nd-get m cur x)))) (if (fx= r 0) (first-out z stop (after m stop cur)) r)))
+           (let ((r (if (fx= (fxand (at m cur) 64) 64)
+                      (let ((a (d/nd-get m cur x)) (b (d/nd-get m cur y)))
+                        (cond ((fx>= a b) 0) ((fx= (byte (src-of z (d/nd-tag m cur)) a) 10) 1) (t 2)))
+                      (text-lead z (d/nd-get m cur x)))))
+             (if (fx= r 0) (first-out z stop (after m stop cur)) r)))
           ((and (fx= k 3) (sanitizeopts-comments (san-o z))
                 (comment-safe? (d/ref-str (san-s z) (san-strs z) (d/nd-get m cur x) (d/nd-get m cur y) (d/nd-get m cur z))))
            2)
@@ -324,12 +330,14 @@
              (if (and (fx= cls 5) (lead-lf? z n)) (strbuf-push-byte! sb1 10) sb1))
            sb))
         ((fx= k 2)
-         (let ((p (d/nd-get m n x)))
-           (if (fx< p 0) sb
-             (let ((nx (at m (fx+ p 3))))
-               (if (fx< nx 0)
-                 (push-esc sb (src-of z (at m p)) (at m (fx+ p 1)) (at m (fx+ p 2)) nil cap)
-                 (push-pieces sb z p cap))))))
+         (if (fx= (fxand (at m n) 64) 64)
+           (push-esc sb (src-of z (d/nd-tag m n)) (d/nd-get m n x) (d/nd-get m n y) nil cap)
+           (let ((p (d/nd-get m n x)))
+             (if (fx< p 0) sb
+               (let ((nx (at m (fx+ p 3))))
+                 (if (fx< nx 0)
+                   (push-esc sb (src-of z (at m p)) (at m (fx+ p 1)) (at m (fx+ p 2)) nil cap)
+                   (push-pieces sb z p cap)))))))
         ((and (fx= k 3) (sanitizeopts-comments (san-o z)))
          (let ((v (d/ref-str (san-s z) (san-strs z) (d/nd-get m n x) (d/nd-get m n y) (d/nd-get m n z))))
            (if (not (comment-safe? v)) sb
@@ -403,16 +411,414 @@
       (if (fx> (strbuf-len sb) cap) (res/Err "html5: sanitized output exceeds max-output bytes")
         (res/Ok (strbuf-to-str sb)))))
 
-  ;; Sanitizes markup once via the unindexed HtmlRawFrag parser (cannot reach selector APIs).
-  (def- sanitize-once ((src str) (o SanitizeOpts) (bkt (vec (list (pair str i64)))) (cls i64-vec)) -> (res/Result str str)
+  ;; Expands to an integer `case` over word expr matching ASCII literals to their html5_tags IDs at expansion time.
+  (defmacro st-word-case (expr pairs)
+    (let* ((u-lit (lambda (w)
+                    (let ((go (lambda (me k acc) (if (< k 0) acc (me me (- k 1) (+ (* acc 256) (byte w k)))))))
+                      (go go (- (len w) 1) 0))))
+           (go (lambda (me xs acc)
+                 (if (null xs) (append (list 'case expr) (append (reverse acc) (list (list 'else 0))))
+                   (let ((nm (car (car xs))) (sym (cdr (car xs))))
+                     (me me (cdr xs) (cons (list (list (u-lit nm)) (list 'tg/tag sym)) acc)))))))
+      (go go pairs nil)))
+
+  ;; Scans a lowercase tag name [a-z0-9-]* from i up to space or `>` within [i..lim], returning end offset or -1.
+  (def- st-tag-end-tail ((s str) (i i64) (lim i64)) -> i64
+    (if (fx>= i lim) -1
+      (let ((c (byte s i)))
+        (cond
+          ((or (fx= c 32) (fx= c 62)) i)
+          ((or (and (fx>= c 97) (fx<= c 122)) (and (fx>= c 48) (fx<= c 57)) (fx= c 45))
+           (st-tag-end-tail s (fx+ i 1) lim))
+          (t -1)))))
+
+  ;; Fast tag-name scanner + known-ID resolver at p1 (just after `<`): handles 1-4 byte common tags in one u56 load.
+  ;; Returns (values tag-id end-offset) with tag-id 0 to bail out.
+  (def- st-scan-tag ((s str) (p1 i64) (ngt i64) (n i64)) -> (values i64 i64)
+    (if (fx<= (fx+ p1 7) n)
+      (let* ((w (bytes-u56-at s p1))
+             (b1 (fxand (fxshr w 8) 255)))
+        (if (or (fx= b1 32) (fx= b1 62))
+          (values (st-word-case (fxand w 255)
+                    (("a" . a) ("p" . p) ("b" . b) ("i" . i) ("q" . q) ("s" . s) ("u" . u)))
+                  (fx+ p1 1))
+          (let ((b2 (fxand (fxshr w 16) 255)))
+            (if (or (fx= b2 32) (fx= b2 62))
+              (values (st-word-case (fxand w 65535)
+                        (("li" . li) ("td" . td) ("ul" . ul) ("h3" . h3) ("em" . em) ("tr" . tr)
+                         ("h2" . h2) ("th" . th) ("br" . br) ("h1" . h1) ("h4" . h4) ("h5" . h5)
+                         ("h6" . h6) ("hr" . hr) ("ol" . ol) ("dl" . dl)))
+                      (fx+ p1 2))
+              (let ((b3 (fxand (fxshr w 24) 255)))
+                (if (or (fx= b3 32) (fx= b3 62))
+                  (values (st-word-case (fxand w 16777215)
+                            (("div" . div) ("img" . img) ("nav" . nav) ("sub" . sub) ("sup" . sup)
+                             ("del" . del) ("ins" . ins) ("kbd" . kbd) ("var" . var) ("bdi" . bdi)
+                             ("bdo" . bdo) ("big" . big) ("dfn" . dfn) ("dir" . dir) ("map" . map) ("wbr" . wbr)))
+                          (fx+ p1 3))
+                  (let ((b4 (fxand (fxshr w 32) 255)))
+                    (if (or (fx= b4 32) (fx= b4 62))
+                      (values (st-word-case (fxand w 4294967295)
+                                (("span" . span) ("time" . time) ("code" . code) ("form" . form)
+                                 ("main" . main) ("body" . body) ("head" . head) ("html" . html)
+                                 ("meta" . meta) ("link" . link) ("cite" . cite) ("data" . data)
+                                 ("mark" . mark) ("samp" . samp) ("base" . base) ("area" . area)))
+                              (fx+ p1 4))
+                      (let ((e (st-tag-end-tail s (fx+ p1 1) (fx+ ngt 1))))
+                        (if (fx> e 0) (values (tg/html-tag-id-i64 s p1 e) e) (values 0 -1)))))))))))
+      (let ((e (st-tag-end-tail s (fx+ p1 1) (fx+ ngt 1))))
+        (if (fx> e 0) (values (tg/html-tag-id-i64 s p1 e) e) (values 0 -1)))))
+
+  ;; True when all bytes of s[i..b) are HTML ASCII whitespace.
+  (def- st-ws-only? ((s str) (i i64) (b i64)) -> bool
+    (if (fx>= i b) t
+      (let ((c (byte s i)))
+        (and (fx<= c 32) (or (fx= c 32) (fx= c 10) (fx= c 9) (fx= c 12) (fx= c 13))
+             (st-ws-only? s (fx+ i 1) b)))))
+
+  ;; Scans a clean lowercase attribute name [a-z0-9_-]* ending at `=` within [i..ngt), returning offset or -1.
+  (def- st-attr-name-end ((s str) (i i64) (ngt i64)) -> i64
+    (if (fx>= i ngt) -1
+      (let ((c (byte s i)))
+        (cond
+          ((fx= c 61) i)
+          ((or (and (fx>= c 97) (fx<= c 122)) (fx= c 45) (and (fx>= c 48) (fx<= c 57)) (fx= c 95))
+           (st-attr-name-end s (fx+ i 1) ngt))
+          (t -1)))))
+
+  ;; Compares k bytes of s at a0 with s at na.
+  (def- st-bytes-eq? ((s str) (a0 i64) (na i64) (k i64)) -> bool
+    (or (fx<= k 0) (and (fx= (byte s a0) (byte s na)) (st-bytes-eq? s (fx+ a0 1) (fx+ na 1) (fx- k 1)))))
+
+  ;; True when s[na..na+ln) matches packed attribute descriptor p = (a0 << 12) | ln0 (0 means empty slot).
+  (def- st-slot-eq? ((s str) (p i64) (na i64) (ln i64) (b0 i64)) -> bool
+    (and (fx> p 0) (fx= (fxand p 4095) ln)
+         (let ((a0 (fxshr p 12)))
+           (and (fx= (byte s a0) b0) (st-bytes-eq? s a0 na ln)))))
+
+  ;; True when s[na..na+ln) duplicates any of the up-to-6 packed previous attribute slots p0..p5.
+  (def- st-dup6? ((s str) (na i64) (ln i64) (b0 i64) (p0 i64) (p1 i64) (p2 i64) (p3 i64) (p4 i64) (p5 i64)) -> bool
+    (or (st-slot-eq? s p0 na ln b0) (st-slot-eq? s p1 na ln b0) (st-slot-eq? s p2 na ln b0)
+        (st-slot-eq? s p3 na ln b0) (st-slot-eq? s p4 na ln b0) (st-slot-eq? s p5 na ln b0)))
+
+  ;; Finds closing `"` in s[va..ngt) using 4-byte unrolled fast path then bounded memchr; returns offset or -1.
+  (def- st-find-quote ((s str) (va i64) (ngt i64)) -> i64
+    (if (fx<= (fx+ va 4) ngt)
+      (cond
+        ((fx= (byte s va) 34) va)
+        ((fx= (byte s (fx+ va 1)) 34) (fx+ va 1))
+        ((fx= (byte s (fx+ va 2)) 34) (fx+ va 2))
+        ((fx= (byte s (fx+ va 3)) 34) (fx+ va 3))
+        (t (bytes-find-byte-in s (fx+ va 4) ngt 34)))
+      (bytes-find-byte-in s va ngt 34)))
+
+  ;; Validates clean ` name="val"` attributes in s[i..ngt) without emitting (for unwrapped/ignored/raw-drop tags).
+  (def- st-attrs-check ((s str) (i i64) (ngt i64) (cnt i64) (lim-attrs i64)
+                        (p0 i64) (p1 i64) (p2 i64) (p3 i64) (p4 i64) (p5 i64)) -> bool
+    (cond
+      ((fx= i ngt) t)
+      ((or (fx> i ngt) (not (fx= (byte s i) 32))) nil)
+      ((fx= (fx+ i 1) ngt) t)
+      (t (let* ((j (fx+ i 1)) (c1 (byte s j)))
+           (if (not (and (fx>= c1 97) (fx<= c1 122) (fx< cnt 7) (fx< cnt lim-attrs)))
+             nil
+             (let ((k (st-attr-name-end s (fx+ j 1) ngt)))
+               (if (not (and (fx> k 0) (fx< (fx+ k 1) ngt) (fx= (byte s (fx+ k 1)) 34)))
+                 nil
+                 (let* ((va (fx+ k 2)) (vb (st-find-quote s va ngt)) (ln (fx- k j)))
+                   (cond
+                     ((or (fx< vb 0) (fx>= ln 4096)) nil)
+                     ((and (fx> cnt 0) (st-dup6? s j ln c1 p0 p1 p2 p3 p4 p5)) nil)
+                     (t (let ((pk (fxor (fxshl j 12) ln)))
+                          (st-attrs-check s (fx+ vb 1) ngt (fx+ cnt 1) lim-attrs
+                            (if (fx= cnt 0) pk p0) (if (fx= cnt 1) pk p1) (if (fx= cnt 2) pk p2)
+                            (if (fx= cnt 3) pk p3) (if (fx= cnt 4) pk p4) (if (fx= cnt 5) pk p5)))))))))))))
+
+  ;; Emits one surviving clean attribute ` name="val"` into sb (with URL check when uk > 0, decoding if has-amp?),
+  ;; returning an empty strbuf on output-cap overflow so st-attrs-emit bails cleanly.
+  (def- st-emit-one-attr ((sb !strbuf) (z San) (s str) (na i64) (nb i64) (va i64) (vb i64)
+                          (uk i64) (has-amp? bool) (cap i64)) -> !strbuf
+    (if (fx= uk 0)
+      (if (not has-amp?)
+        (if (fx> (fx- (fx+ vb 1) (fx- na 1)) (fx- cap (strbuf-len sb))) (strbuf-new 0)
+          (strbuf-push-slice! sb s (fx- na 1) (fx+ vb 1)))
+        (let (((sb1 !strbuf) (if (fx> (fx- va (fx- na 1)) (fx- cap (strbuf-len sb))) (strbuf-new 0)
+                               (strbuf-push-slice! sb s (fx- na 1) va))))
+          (if (fx= (strbuf-len sb1) 0) sb1
+            (strbuf-push-byte! (ent/html-decode-esc-into-buf sb1 s va vb -1 t 0 cap) 34))))
+      (let ((sch (sanitizeopts-schemes (san-o z)))
+            (smask (san-smask z)))
+        (if (not has-amp?)
+          (let ((ok (if (fx= uk 1) (url-safe-fast? s va vb sch smask) (urls-safe? s va vb sch smask))))
+            (cond
+              ((not ok) sb)
+              ((fx> (fx- (fx+ vb 1) (fx- na 1)) (fx- cap (strbuf-len sb)))
+               (strbuf-new 0))
+              (t (strbuf-push-slice! sb s (fx- na 1) (fx+ vb 1)))))
+          (let* ((dv (strbuf-to-str (ent/html-decode-into-buf (strbuf-new (fx+ (fx- vb va) 8)) s va vb -1 t)))
+                 (dlen (len dv))
+                 (ok (if (fx= uk 1) (url-safe-fast? dv 0 dlen sch smask) (urls-safe? dv 0 dlen sch smask))))
+            (if (not ok) sb
+              (let (((sb1 !strbuf) (if (fx> (fx- va (fx- na 1)) (fx- cap (strbuf-len sb))) (strbuf-new 0)
+                                     (strbuf-push-slice! sb s (fx- na 1) va))))
+                (if (fx= (strbuf-len sb1) 0) sb1
+                  (strbuf-push-byte! (push-esc sb1 dv 0 dlen t cap) 34)))))))))
+
+  ;; Scans clean ` name="val"` attributes in s[i..ngt), emitting kept ones and closing `>` into non-empty sb;
+  ;; returns an empty strbuf (strbuf-len == 0) on bailout (malformed/non-clean/dup/cnt>=7/over-lim/over-cap).
+  (def- st-attrs-emit ((sb !strbuf) (z San) (s str) (i i64) (ngt i64) (namp i64)
+                       (cnt i64) (lim-attrs i64) (cap i64)
+                       (p0 i64) (p1 i64) (p2 i64) (p3 i64) (p4 i64) (p5 i64)) -> !strbuf
+    (cond
+      ((fx= i ngt) (if (fx>= (strbuf-len sb) cap) (strbuf-new 0) (strbuf-push-byte! sb 62)))
+      ((or (fx> i ngt) (fx> (strbuf-len sb) cap) (not (fx= (byte s i) 32))) (strbuf-new 0))
+      ((fx= (fx+ i 1) ngt) (if (fx>= (strbuf-len sb) cap) (strbuf-new 0) (strbuf-push-byte! sb 62)))
+      (t (let* ((j (fx+ i 1)) (c1 (byte s j)))
+           (if (not (and (fx>= c1 97) (fx<= c1 122) (fx< cnt 7) (fx< cnt lim-attrs)))
+             (strbuf-new 0)
+             (let ((k (st-attr-name-end s (fx+ j 1) ngt)))
+               (if (not (and (fx> k 0) (fx< (fx+ k 1) ngt) (fx= (byte s (fx+ k 1)) 34)))
+                 (strbuf-new 0)
+                 (let* ((va (fx+ k 2)) (vb (st-find-quote s va ngt)) (ln (fx- k j)))
+                   (cond
+                     ((or (fx< vb 0) (fx>= ln 4096)) (strbuf-new 0))
+                     ((and (fx> cnt 0) (st-dup6? s j ln c1 p0 p1 p2 p3 p4 p5)) (strbuf-new 0))
+                     (t (let* ((na2 (if (fx< namp va) (let ((a (bytes-find-byte-in s va ngt 38))) (if (fx< a 0) ngt a)) namp))
+                               (has-amp? (fx< na2 vb))
+                               (uk (attr-kind (san-buckets z) s j k))
+                               ((sb1 !strbuf) (if (fx< uk 0) sb (st-emit-one-attr sb z s j k va vb uk has-amp? cap))))
+                          (if (fx= (strbuf-len sb1) 0) sb1
+                            (let ((pk (fxor (fxshl j 12) ln)))
+                              (st-attrs-emit sb1 z s (fx+ vb 1) ngt na2 (fx+ cnt 1) lim-attrs cap
+                                (if (fx= cnt 0) pk p0) (if (fx= cnt 1) pk p1) (if (fx= cnt 2) pk p2)
+                                (if (fx= cnt 3) pk p3) (if (fx= cnt 4) pk p4) (if (fx= cnt 5) pk p5)))))))))))))))
+
+  ;; Skips a dropped raw-text/RCDATA container (cat 15 iframe, 17 title, 18 style, 19 script) from content start i
+  ;; through its closing `</tag>`, returning the offset after `>` or -1 to bail out.
+  (def- st-skip-raw ((s str) (i i64) (n i64) (tid i64) (cat i64)) -> i64
+    (bind (te as) (if (fx= cat 19) (tok/tok-script-end s i n) (tok/tok-raw-end s i n (tg/html-tag-name tid)))
+      (if (and (fx>= as 0) (fx< as n) (fx= (byte s as) 62)) (fx+ as 1) -1)))
+
+  ;; Matches closing tag `</name>` at pos..ngt against cur-tag using the packed closing-word table (O(1) for len<=7).
+  (def- st-match-close? ((s str) (pos i64) (ngt i64) (cur-tag i64) (clens str) (cwords str)) -> bool
+    (let ((clen (byte clens cur-tag)))
+      (and (fx> clen 0) (fx= (fx+ (fx+ pos 2) clen) ngt)
+           (cond
+             ((and (fx<= clen 6) (fx<= (fx+ pos 9) (len s)))
+              (let ((mask (fx- (fxshl 1 (fxshl (fx+ clen 1) 3)) 1)))
+                (fx= (fxand (bytes-u56-at s (fx+ pos 2)) mask) (bytes-u56-at cwords (fx* cur-tag 7)))))
+             ((and (fx= clen 7) (fx<= (fx+ pos 9) (len s)))
+              (fx= (bytes-u56-at s (fx+ pos 2)) (bytes-u56-at cwords (fx* cur-tag 7))))
+             (t (string-eq-at s (fx+ pos 2) (tg/html-tag-name cur-tag)))))))
+
+  ;; True when s[pos..ngt+1) is an ignored body-fragment boilerplate end tag (`</head>`, `</body>`, `</html>`).
+  (def- st-ignored-end? ((s str) (pos i64) (ngt i64)) -> bool
+    (and (fx= (fx- ngt pos) 6)
+         (let ((w (bytes-u32-at s (fx+ pos 2))))
+           (or (fx= w 1684104552) (fx= w 2036625250) (fx= w 1819112552)))))
+
+  ;; Validates and computes next (mode, flags, kind) for a start tag in streaming body/table sanitization.
+  ;; Returns packed (kind << 24) | (new-mode << 16) | new-flags, where kind: 0 bail, 1 push, 2 void, 3 ignore, 4 raw-drop.
+  (def- st-start-plan ((mode i64) (flags i64) (cat i64) (tcls i64) (cur-cat i64)) -> i64
+    (let ((p-op (fxand flags 2)) (li-op (fxand flags 4)) (a-op (fxand flags 8))
+          (btn-op (fxand flags 16)) (fm-op (fxand flags 32)) (fdepth (fxand (fxshr flags 6) 3)))
+      (cond
+        ((or (fx= cat 0) (fx= tcls 5)) 0)
+        ((or (fx= mode 6) (fx= mode 14))
+         (cond
+           ((or (fx= cat 20) (fx= cat 21) (fx= cat 22)) (if (fx= mode 6) (fxor (fxshl 3 24) (fxor (fxshl mode 16) flags)) 0))
+           ((fx= cat 16) (if (fx= tcls 0) (fxor (fxshl 2 24) (fxor (fxshl mode 16) flags)) 0))
+           ((or (fx= cat 17) (fx= cat 18) (fx= cat 19))
+            (if (fx= tcls 0) (fxor (fxshl 4 24) (fxor (fxshl mode 16) flags)) 0))
+           ((fx= cat 15)
+            (if (fx= tcls 0) (fxor (fxshl 4 24) (fxor (fxshl mode 16) (fxand flags -2))) 0))
+           ((fx= tcls 0) 0)
+           ((fx= cat 1) (fxor (fxshl 1 24) (fxor (fxshl mode 16) flags)))
+           ((fx= cat 2) (if (fx= p-op 0) (fxor (fxshl 1 24) (fxor (fxshl mode 16) flags)) 0))
+           ((fx= cat 3) (if (fx= p-op 0) (fxor (fxshl 1 24) (fxor (fxshl mode 16) (fxor flags 2))) 0))
+           ((fx= cat 4) (if (and (fx= p-op 0) (not (fx= cur-cat 4))) (fxor (fxshl 1 24) (fxor (fxshl mode 16) flags)) 0))
+           ((fx= cat 5) (if (and (fx= p-op 0) (fx= li-op 0)) (fxor (fxshl 1 24) (fxor (fxshl mode 16) (fxor (fxand flags -2) 4))) 0))
+           ((fx= cat 6) (if (fx< fdepth 3) (fxor (fxshl 1 24) (fxor (fxshl mode 16) (fx+ flags 64))) 0))
+           ((fx= cat 7) (if (and (fx= a-op 0) (fx< fdepth 3)) (fxor (fxshl 1 24) (fxor (fxshl mode 16) (fx+ (fxor flags 8) 64))) 0))
+           ((fx= cat 8) (fxor (fxshl 2 24) (fxor (fxshl mode 16) (fxand flags -2))))
+           ((fx= cat 9) (if (fx= p-op 0) (fxor (fxshl 2 24) (fxor (fxshl mode 16) (fxand flags -2))) 0))
+           ((fx= cat 10) (if (fx= (fxand flags 1) 0) (fxor (fxshl 2 24) (fxor (fxshl mode 16) flags)) 0))
+           ((fx= cat 11) (fxor (fxshl 2 24) (fxor (fxshl mode 16) flags)))
+           ((fx= cat 12) (if (and (fx= p-op 0) (fx= fm-op 0)) (fxor (fxshl 1 24) (fxor (fxshl mode 16) (fxor flags 32))) 0))
+           ((fx= cat 13) (if (fx= btn-op 0) (fxor (fxshl 1 24) (fxor (fxshl mode 16) (fxor (fxand flags -2) 16))) 0))
+           ((fx= cat 14)
+            (if (and (fx= mode 6) (fx= p-op 0))
+              (let ((nf (fxor (fxshl (fxand flags 222) 8) (fxand flags 32))))
+                (fxor (fxshl 1 24) (fxor (fxshl 8 16) nf)))
+              0))
+           (t 0)))
+        ((fx= tcls 0) 0)
+        ((and (fx= mode 8) (fx= cat 23)) (fxor (fxshl 1 24) (fxor (fxshl 12 16) flags)))
+        ((and (fx= mode 12) (fx= cat 24)) (fxor (fxshl 1 24) (fxor (fxshl 13 16) flags)))
+        ((and (fx= mode 13) (fx= cat 25)) (fxor (fxshl 1 24) (fxor (fxshl 14 16) (fxand flags 65313))))
+        (t 0))))
+
+  ;; Computes next (new-mode << 16) | new-flags on matching end tag of category cat, or -1 to bail out.
+  (def- st-end-plan ((mode i64) (flags i64) (cat i64)) -> i64
+    (cond
+      ((and (fx= mode 14) (fx= cat 25)) (fxor (fxshl 13 16) (fxand flags 65313)))
+      ((and (fx= mode 13) (fx= cat 24)) (fxor (fxshl 12 16) flags))
+      ((and (fx= mode 12) (fx= cat 23)) (fxor (fxshl 8 16) flags))
+      ((and (fx= mode 8) (fx= cat 14))
+       (fxor (fxshl 6 16) (fxor (fxand flags 33) (fxand (fxshr flags 8) 222))))
+      ((or (fx= mode 6) (fx= mode 14))
+       (case cat
+         ((1 2 4) (fxor (fxshl mode 16) flags))
+         ((3) (fxor (fxshl mode 16) (fxand flags -3)))
+         ((5) (fxor (fxshl mode 16) (fxand flags -5)))
+         ((6) (fxor (fxshl mode 16) (fx- flags 64)))
+         ((7) (fxor (fxshl mode 16) (fx- (fxand flags -9) 64)))
+         ((12) (fxor (fxshl mode 16) (fxand flags -33)))
+         ((13) (fxor (fxshl mode 16) (fxand flags -17)))
+         (else -1)))
+      (t -1)))
+
+  ;; Direct self-tail-recursive single-pass streaming sanitizer loop (O(1) stack on Wasm32 --wasm-no-tail-call).
+  ;; Returns (res/Some sanitized-str) on clean completion, or (res/None) to fall back to the full DOM sanitizer.
+  (def- st-loop ((s str) (n i64) (z San) (cats str) (clens str) (cwords str)
+                 (stk !i64-vec) (sb !strbuf)
+                 (pos i64) (nlt i64) (ngt i64) (namp i64)
+                 (sp i64) (cur-tag i64) (mode i64) (flags i64)
+                 (nodes i64) (lim-nodes i64) (lim-depth i64) (lim-attrs i64) (cap i64)) -> (res/Option str)
+    (cond
+      ((fx> (strbuf-len sb) cap) (res/None))
+      ((fx>= pos n) (if (and (fx= sp 0) (fx= mode 6) (fx< (fx+ nodes 4) lim-nodes)) (res/Some (strbuf-to-str sb)) (res/None)))
+      ((fx< pos nlt)
+       (let* ((ngt1 (if (fx< ngt pos) (let ((g (bytes-find-byte s pos 62))) (if (fx< g 0) n g)) ngt))
+              (na1 (if (fx< namp pos) (let ((a (bytes-find-byte s pos 38))) (if (fx< a 0) n a)) namp))
+              (room (fx- cap (strbuf-len sb))))
+         (cond
+           ((or (fx= mode 8) (fx= mode 12) (fx= mode 13))
+            (if (and (fx>= na1 nlt) (fx<= (fx- nlt pos) room) (st-ws-only? s pos nlt))
+              (st-loop s n z cats clens cwords stk (strbuf-push-slice! sb s pos nlt)
+                       nlt nlt ngt1 na1 sp cur-tag mode flags (fx+ nodes 1) lim-nodes lim-depth lim-attrs cap)
+              (res/None)))
+           ((or (fx>= (fx+ nodes 4) lim-nodes) (and (fx>= na1 nlt) (fx> ngt1 nlt) (fx> (fx- nlt pos) room)))
+            (res/None))
+           (t
+            (let* ((fl1 (if (and (fx= (fxand flags 1) 1) (or (fx< na1 nlt) (not (st-ws-only? s pos nlt))))
+                          (fxand flags -2) flags))
+                   ((sb1 !strbuf)
+                    (cond
+                      ((and (fx>= na1 nlt) (fx> ngt1 nlt)) (strbuf-push-slice! sb s pos nlt))
+                      ((fx>= na1 nlt) (ent/html-decode-esc-into-buf sb s pos nlt nlt nil 1 cap))
+                      (t (ent/html-decode-esc-into-buf sb s pos nlt na1 nil (if (fx> ngt1 nlt) 0 1) cap)))))
+              (st-loop s n z cats clens cwords stk sb1 nlt nlt ngt1 na1 sp cur-tag mode fl1
+                       (fx+ nodes 1) lim-nodes lim-depth lim-attrs cap))))))
+      (t
+       (let* ((p1 (fx+ pos 1))
+              (ngt1 (if (fx<= ngt pos) (let ((g (bytes-find-byte s p1 62))) (if (fx< g 0) n g)) ngt)))
+         (if (fx>= ngt1 n) (res/None)
+           (let ((c1 (byte s p1))
+                 (nlt2 (let ((l (bytes-find-byte s p1 60))) (if (fx< l 0) n l))))
+             (cond
+               ((fx= c1 47)
+                (cond
+                  ((and (fx> sp 0) (st-match-close? s pos ngt1 cur-tag clens cwords))
+                   (let ((ep (st-end-plan mode flags (byte cats cur-tag))))
+                     (if (fx< ep 0) (res/None)
+                       (let* ((sp1 (fx- sp 1))
+                              (ct1 (if (fx> sp1 0) (at stk (fx- sp1 1)) 0))
+                              (keep? (fx= (at (san-cls z) cur-tag) 1))
+                              ((sb1 !strbuf) (if keep? (strbuf-push-slice! sb s pos (fx+ ngt1 1)) sb)))
+                         (st-loop s n z cats clens cwords stk sb1 (fx+ ngt1 1) nlt2 ngt1 namp
+                                  sp1 ct1 (fxshr ep 16) (fxand ep 65535) nodes lim-nodes lim-depth lim-attrs cap)))))
+                  ((and (fx= mode 6) (st-ignored-end? s pos ngt1))
+                   (st-loop s n z cats clens cwords stk sb (fx+ ngt1 1) nlt2 ngt1 namp
+                            sp cur-tag mode flags nodes lim-nodes lim-depth lim-attrs cap))
+                  (t (res/None))))
+               ((fx= c1 33)
+                (cond
+                  ((and (fx>= ngt1 (fx+ pos 6)) (fx= (bytes-u16-at s (fx+ pos 2)) 11565)
+                        (fx= (bytes-u16-at s (fx- ngt1 2)) 11565))
+                   (let* ((nx (fx+ ngt1 1))
+                          (nl (if (fx<= nlt2 ngt1) (let ((l (bytes-find-byte s nx 60))) (if (fx< l 0) n l)) nlt2)))
+                     (st-loop s n z cats clens cwords stk sb nx nl ngt1 namp
+                              sp cur-tag mode flags (fx+ nodes 1) lim-nodes lim-depth lim-attrs cap)))
+                  ((tok/tok-ci-at? s (fx+ pos 2) ngt1 "doctype")
+                   (let* ((nx (fx+ ngt1 1))
+                          (nl (if (fx<= nlt2 ngt1) (let ((l (bytes-find-byte s nx 60))) (if (fx< l 0) n l)) nlt2)))
+                     (st-loop s n z cats clens cwords stk sb nx nl ngt1 namp
+                              sp cur-tag mode flags nodes lim-nodes lim-depth lim-attrs cap)))
+                  (t (res/None))))
+               ((and (fx>= c1 97) (fx<= c1 122) (fx< ngt1 nlt2))
+                (bind (tid fb) (st-scan-tag s p1 ngt1 n)
+                  (if (fx<= tid 0) (res/None)
+                    (let* ((cat (byte cats tid))
+                           (tcls (at (san-cls z) tid))
+                           (pl (st-start-plan mode flags cat tcls (byte cats cur-tag)))
+                           (kind (fxshr pl 24)))
+                      (if (or (fx= kind 0) (fx>= (fx+ nodes 4) lim-nodes) (and (fx= kind 1) (fx>= (fx+ sp 2) lim-depth)))
+                        (res/None)
+                        (let* ((nm (fxand (fxshr pl 16) 255))
+                               (nf (fxand pl 65535))
+                               (emit? (and (or (fx= kind 1) (fx= kind 2)) (fx= (fxand tcls 1) 1)))
+                               (ok-a (or emit? (fx= fb ngt1) (st-attrs-check s fb ngt1 0 lim-attrs 0 0 0 0 0 0))))
+                          (if (not ok-a) (res/None)
+                            (let* (((sb1 !strbuf)
+                                    (cond
+                                      ((not emit?) sb)
+                                      ((fx= fb ngt1) (strbuf-push-slice! sb s pos (fx+ ngt1 1)))
+                                      (t (st-attrs-emit (strbuf-push-slice! sb s pos fb) z s fb ngt1 namp 0 lim-attrs cap 0 0 0 0 0 0)))))
+                              (if (and emit? (fx= (strbuf-len sb1) 0)) (res/None)
+                                (let ((nx (if (fx= kind 4) (st-skip-raw s (fx+ ngt1 1) n tid cat) (fx+ ngt1 1))))
+                                  (if (fx< nx 0) (res/None)
+                                    (let* ((nl (if (fx= kind 4) (let ((l (bytes-find-byte s nx 60))) (if (fx< l 0) n l)) nlt2))
+                                           ((stk1 !i64-vec) (if (fx= kind 1) (put stk sp tid) stk))
+                                           (sp1 (if (fx= kind 1) (fx+ sp 1) sp))
+                                           (ct1 (if (fx= kind 1) tid cur-tag))
+                                           (nd1 (cond ((fx= kind 3) nodes) ((fx= kind 4) (fx+ nodes 2)) (t (fx+ nodes 1)))))
+                                      (st-loop s n z cats clens cwords stk1 sb1 nx nl ngt1 namp
+                                               sp1 ct1 nm nf nd1 lim-nodes lim-depth lim-attrs cap)))))))))))))
+               (t (res/None)))))))))
+
+  ;; Single-pass streaming sanitizer fast path; falls back to full DOM parse on any tricky construct or edge case.
+  (def- stream-sanitize ((src str) (o SanitizeOpts) (bkt (vec (list (pair str i64)))) (cls i64-vec)) -> (res/Option str)
+    (let ((lim (sanitizeopts-limits o)))
+      (if (or (sanitizeopts-comments o) (fx> (len src) (h/htmllimits-bytes lim))
+              (fx< (h/htmllimits-nodes lim) 64) (fx< (h/htmllimits-depth lim) 8))
+        (res/None)
+        (let* ((s (tok/tok-normalize src)) (n (len s)))
+          (if (or (fx>= (bytes-find-byte s 0 0) 0) (fx>= (bytes-find-byte s 0 194) 0))
+            (res/None)
+            (let* ((cap (h/htmllimits-output lim))
+                   (est (fx+ n 1024))
+                   (cap-hi (if (fx< cap 67108848) (fx+ cap 16) 67108864))
+                   (init-cap (if (fx< est cap-hi) est cap-hi))
+                   (sch (sanitizeopts-schemes o))
+                   (smask (fxor (if (has sch "http") 1 0) (if (has sch "https") 2 0)))
+                   (z (make-san (i64-vec-make 0 0) s (pvec-empty) o smask bkt cls))
+                   (dlim (h/htmllimits-depth lim))
+                   (stk-cap (if (fx< dlim 512) (fx+ dlim 4) 516))
+                   (nlt0 (let ((l (bytes-find-byte s 0 60))) (if (fx< l 0) n l)))
+                   (ngt0 (let ((g (bytes-find-byte s 0 62))) (if (fx< g 0) n g)))
+                   (na0 (let ((a (bytes-find-byte s 0 38))) (if (fx< a 0) n a))))
+              (st-loop s n z (tg/html-fast-cat-table) (tg/html-close-len-table) (tg/html-close-words-table)
+                       (i64-vec-make stk-cap 0) (strbuf-new init-cap)
+                       0 nlt0 ngt0 na0 0 0 6 1 3 (h/htmllimits-nodes lim) (if (fx< dlim 512) dlim 512)
+                       (h/htmllimits-attrs lim) cap)))))))
+
+  ;; Full WHATWG DOM-parse and sanitize pass (used as stream-sanitize fallback and for every verify=t fixpoint round).
+  (def- sanitize-dom-once ((src str) (o SanitizeOpts) (bkt (vec (list (pair str i64)))) (cls i64-vec)) -> (res/Result str str)
     (match (h/html-parse-fragment-raw src "body" (sanitizeopts-limits o))
       ((res/Err e) (res/Err e))
       ((res/Ok rf) (sanitize-arena-once (h/htmlrawfrag-mem rf) (h/htmlrawfrag-src rf) (h/htmlrawfrag-strs rf)
                      (h/htmlrawfrag-root rf) o bkt cls))))
 
-  ;; Re-sanitizes out until it is a fixpoint, at most k more rounds.
+  ;; Sanitizes markup once via streaming fast path, falling back to full WHATWG DOM sanitize on any bailout.
+  (def- sanitize-once ((src str) (o SanitizeOpts) (bkt (vec (list (pair str i64)))) (cls i64-vec)) -> (res/Result str str)
+    (match (stream-sanitize src o bkt cls)
+      ((res/Some out) (res/Ok out))
+      ((res/None) (sanitize-dom-once src o bkt cls))))
+
+  ;; Re-sanitizes out with the full WHATWG DOM parser until it is a proven fixpoint, at most k more rounds.
   (def- converge ((out str) (o SanitizeOpts) (bkt (vec (list (pair str i64)))) (cls i64-vec) (k i64)) -> (res/Result str str)
-    (match (sanitize-once out o bkt cls)
+    (match (sanitize-dom-once out o bkt cls)
       ((res/Err e) (res/Err e))
       ((res/Ok again)
        (cond ((equal again out) (res/Ok out))

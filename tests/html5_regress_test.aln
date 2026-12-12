@@ -379,8 +379,218 @@
                  (sp32 (match (css/css-specificity sel32) ((res/Ok xs) (equal xs (list (list 0 0 1)))) (_ nil))))
             (and (fx= q32 1) (fx= qd64 1) sp32)))))))
 
+;; Helper: builds n nested `<div class="d">...</div>` layers around inner without deep recursion.
+(def- wrap-divs ((n i64) (inner str) (pre !strbuf) (suf !strbuf)) -> str
+  (if (fx<= n 0) (cat (strbuf-to-str pre) inner (strbuf-to-str suf))
+    (wrap-divs (fx- n 1) inner (strbuf-push-str! pre "<div class=\"d\">") (strbuf-push-str! suf "</div>"))))
+
+;; Helper: compares fast-path streaming sanitize (verify=nil) against double-pass verify=t and expected string.
+(def- san-par? ((src str) (want str)) -> bool
+  (let* ((o0 (sz/sanitize-default-opts))
+         (o1 (sz/sanitize-opts-with-verify o0 nil))
+         (a (out-of (sz/html-sanitize-opts src o1)))
+         (b (out-of (sz/html-sanitize-opts src o0))))
+    (and (equal a b) (or (equal want "") (equal a want)))))
+
+;; Fast-path parser coverage: inline single-piece text nodes + promote-text after bailout, 256-slot class-bloom cache
+;; boundaries (len 0,1,6,7,13,14,24 + multi-token + whitespace + entity bail), leaf fusion, duplicate attrs, deep nesting.
+(def- fp-parser-regress ((fails (list str))) -> (list str) !try
+  (let* ((d-cls (doc-of (h/html-parse
+                          (cat "<!DOCTYPE html><html><head><title>A &amp; B</title><style>a > b</style>"
+                               "<script>var x = 1 < 2 && \"</div>\";</script></head><body>"
+                               "<p class=\"\">0</p><p class=\"a\">1</p><p class=\"abcdef\">6</p>"
+                               "<p class=\"abcdefg\">7</p><p class=\"abcdefghijklm\">13</p>"
+                               "<p class=\"abcdefghijklmn\">14</p><p class=\"a b c\">multi</p>"
+                               "<p class=\"  x\ty\nz  \">ws</p><p class=\"a&amp;b\">ent</p>"
+                               "<p class=\"dup1\" class=\"dup2\" id=\"id1\" id=\"id2\">dups</p>"
+                               "<div id=\"box\">lead<span>mid</span>tail</div>"
+                               "<table><thead><tr><th class=\"h\">H</th></tr></thead>"
+                               "<tbody><tr><td class=\"n\">42</td><td></td></tr></tbody></table>"
+                               "<button class=\"btn\">Go</button>"
+                               "<p>alpha<!-- c -->beta</p>"
+                               "</body></html>"))))
+         (box (match (css/css-query-one d-cls "#box") ((res/Ok e) e) (_ -1)))
+         (d-mixed (doc-of (h/html-parse "<!DOCTYPE html><HTML><HEAD></HEAD><BODY><DIV CLASS=\"Mix\" data-x=1 title='a\"b'><P>hi</DIV><BR/></BODY></HTML>")))
+         (d-bail (doc-of (h/html-parse "<!DOCTYPE html><html><head></head><body><p class=\"k\">one</div><p>two</p></body></html>")))
+         (d-deep (doc-of (h/html-parse (cat "<!DOCTYPE html><html><head></head><body>" (wrap-divs 160 "<span class=\"leaf\">ok</span>" (strbuf-new 2048) (strbuf-new 1024)) "</body></html>")))))
+    (->> fails
+      (probe "FP class cache boundaries 0/1/6/7/13/14/multi/ws/ent + css queries"
+        (lambda () -> bool
+          (and (fx= (length (ids (css/css-query-all d-cls ".a"))) 2)
+               (fx= (length (ids (css/css-query-all d-cls ".abcdef"))) 1)
+               (fx= (length (ids (css/css-query-all d-cls ".abcdefg"))) 1)
+               (fx= (length (ids (css/css-query-all d-cls ".abcdefghijklm"))) 1)
+               (fx= (length (ids (css/css-query-all d-cls ".abcdefghijklmn"))) 1)
+               (fx= (length (ids (css/css-query-all d-cls ".x.y.z"))) 1)
+               (equal (h/html-attr d-cls (car (ids (css/css-query-all d-cls "p[class=\"a&b\"]"))) "class") (res/Some "a&b"))
+               (fx= (length (ids (css/css-query-all d-cls ".dup1#id1"))) 1)
+               (fx= (length (ids (css/css-query-all d-cls ".dup2"))) 0)
+               (fx= (length (ids (css/css-query-all d-cls "#id2"))) 0))))
+      (probe "FP inline text node html-text, html-text-content, css-select-within, table/button leaves"
+        (lambda () -> bool
+          (and (equal (h/html-text-content d-cls box) "leadmidtail")
+               (fx= (length (ids (css/css-select-within d-cls box (match (css/css-compile "span") ((res/Ok s) s) ((res/Err e) (error e)))))) 1)
+               (fx= (length (ids (css/css-query-all d-cls "th.h, td.n, button.btn"))) 3)
+               (equal (h/html-text-content d-cls (car (ids (css/css-query-all d-cls "td.n")))) "42")
+               (equal (h/html-text-content d-cls (car (ids (css/css-query-all d-cls "title")))) "A & B"))))
+      (probe "FP bailout on mixed-case tags, unquoted/single-quoted attrs, mismatched close tag, promote-text"
+        (lambda () -> bool
+          (and (fx= (length (ids (css/css-query-all d-mixed "div.Mix"))) 1)
+               (equal (h/html-attr d-mixed (car (ids (css/css-query-all d-mixed "div.Mix"))) "title") (res/Some "a\"b"))
+               (equal (ok-str (h/html-serialize d-bail))
+                      "<!DOCTYPE html><html><head></head><body><p class=\"k\">one</p><p>two</p></body></html>"))))
+      (probe "FP deep 160-level nesting (O(1) stack on Wasm32 --wasm-no-tail-call)"
+        (lambda () -> bool
+          (and (fx= (length (ids (css/css-query-all d-deep "span.leaf"))) 1)
+               (equal (h/html-text-content d-deep (car (ids (css/css-query-all d-deep "span.leaf")))) "ok"))))
+      (probe "FP M1 mid-document bailout resets Document nelem so html:first-child and :root:only-child match"
+        (lambda () -> bool
+          (let ((d (doc-of (h/html-parse "<!DOCTYPE html><html><head></head><body><p>x</p><x-y>z</x-y></body></html>"))))
+            (and (fx= (length (ids (css/css-query-all d "html:first-child"))) 1)
+                 (fx= (length (ids (css/css-query-all d ":root:only-child"))) 1)
+                 (fx= (length (ids (css/css-query-all d "html:nth-child(1)"))) 1)
+                 (fx= (length (ids (css/css-query-all d ":first-child"))) 3)))))
+      (probe "FP M2 4-window interior '<' skew bomb stays tightly bounded (no sampling blowup)"
+        (lambda () -> bool
+          (let* ((a1k (rep (rep "a" 32) 32)) (a64k (rep a1k 64)) (a256k (rep a64k 4)) (a512k (cat a256k a256k))
+                 (lt1k (rep (rep "<" 32) 32))
+                 (bomb (cat a256k lt1k a512k lt1k a512k lt1k a512k lt1k a256k))
+                 (d (doc-of (h/html-parse bomb))))
+            (fx<= (len (h/html-doc-mem d)) 524288))))
+      (probe "FP L1 promote-text preserves exact text length z after bailout merge and 11-word text bailout stays in bounds"
+        (lambda () -> bool
+          (let* ((d (doc-of (h/html-parse "<!DOCTYPE html><html><head></head><body><p>hello<x-y/>world</p></body></html>")))
+                 (p (car (ids (css/css-query-all d "p"))))
+                 (d2 (doc-of (h/html-parse "<!DOCTYPE html><html><head><title>T</title><style>p{}</stml><html><head><title>T</title><style>p{}</style>\n</head><body><p class=a>x<b>y<i>z<body></html>"))))
+            (and (equal (h/html-text-content d p) "helloworld")
+                 (fx= (length (ids (css/css-query-all d2 "p.a"))) 1))))))))
+
+;; Fast entity decoder and UTF-8 validation edge coverage: jump-table entities, gap lengths 0..8, legacy semicolon-less
+;; attr vs text rules, numeric decimal/hex edge cases, valid 2/3/4-byte UTF-8 runs and malformed UTF-8 U+FFFD repair.
+(def- ent-utf8-regress ((fails (list str))) -> (list str) !try
+  (let ((fffd (cat (bytes-byte 239) (bytes-byte 191) (bytes-byte 189))))
+    (->> fails
+      (probe "ENT jump-table named entities, adjacent refs, and gap lengths 0..8"
+        (lambda () -> bool
+          (let ((s "&lt;&gt;&amp;a&apos;bc&quot;def&nbsp;ghij&mdash;klmno&ndash;pqrstu&ldquo;&rdquo;&lsquo;&rsquo;&hellip;&copy;&"))
+            (and (equal (ent/html-decode-refs s 0 (len s) nil)
+                        (cat "<>&a'bc\"def" (bytes-byte 194) (bytes-byte 160) "ghij"
+                             (bytes-byte 226) (bytes-byte 128) (bytes-byte 148) "klmno"
+                             (bytes-byte 226) (bytes-byte 128) (bytes-byte 147) "pqrstu"
+                             (bytes-byte 226) (bytes-byte 128) (bytes-byte 156)
+                             (bytes-byte 226) (bytes-byte 128) (bytes-byte 157)
+                             (bytes-byte 226) (bytes-byte 128) (bytes-byte 152)
+                             (bytes-byte 226) (bytes-byte 128) (bytes-byte 153)
+                             (bytes-byte 226) (bytes-byte 128) (bytes-byte 166)
+                             (bytes-byte 194) (bytes-byte 169) "&"))
+                 (equal (ent/html-decode-refs "x=1&copy=2" 0 10 t) "x=1&copy=2")
+                 (equal (ent/html-decode-refs "x=1&copy=2" 0 10 nil) (cat "x=1" (bytes-byte 194) (bytes-byte 169) "=2"))))))
+      (probe "ENT numeric decimal/hex refs including Win-1252, NUL, surrogate, overflow, 4-byte emoji"
+        (lambda () -> bool
+          (and (equal (ent/html-decode-refs "&#39;&#8217;&#128;&#0;&#55296;&#99999999;&#x27;&#X1F600;&#xD800;" 0 64 nil)
+                      (cat "'" (bytes-byte 226) (bytes-byte 128) (bytes-byte 153)
+                           (bytes-byte 226) (bytes-byte 130) (bytes-byte 172)
+                           fffd fffd fffd "'"
+                           (bytes-byte 240) (bytes-byte 159) (bytes-byte 152) (bytes-byte 128) fffd)))))
+      (probe "UTF-8 valid 2/3/4-byte runs, adjacent runs, and invalid overlong/surrogate/truncated repair"
+        (lambda () -> bool
+          (let* ((good "<!DOCTYPE html><html><head></head><body><p>café café über 日本語 😀</p></body></html>")
+                 (bad (cat "<!DOCTYPE html><html><head></head><body><p>"
+                           (bytes-byte 192) (bytes-byte 175)
+                           (bytes-byte 237) (bytes-byte 160) (bytes-byte 128)
+                           (bytes-byte 244) (bytes-byte 144) (bytes-byte 128) (bytes-byte 128)
+                           "</p></body></html>"))
+                 (trunc (cat "<p>" (bytes-byte 226) (bytes-byte 128))))
+            (and (equal (ok-str (h/html-serialize (doc-of (h/html-parse good)))) good)
+                 (equal (h/html-text-content (doc-of (h/html-parse bad))
+                                             (car (ids (css/css-query-all (doc-of (h/html-parse bad)) "p"))))
+                        (cat fffd fffd fffd fffd fffd fffd fffd fffd fffd))
+                 (equal (h/html-text-content (doc-of (h/html-parse trunc))
+                                             (car (ids (css/css-query-all (doc-of (h/html-parse trunc)) "p"))))
+                        fffd)))))
+      (probe "ENT H1 2000 non-fast named entities (&eacute;) and bare amps (a&b ) decode cleanly without recursion growth"
+        (lambda () -> bool
+          (let* ((ec (rep (rep "&eacute;" 50) 40)) (ab (rep (rep "a&b " 50) 40))
+                 (d1 (doc-of (h/html-parse (cat "<!DOCTYPE html><html><head></head><body><p>" ec "</p><p>" ab "</p></body></html>"))))
+                 (ps (ids (css/css-query-all d1 "p"))))
+            (and (fx= (length ps) 2)
+                 (fx= (len (h/html-text-content d1 (car ps))) 4000)
+                 (fx= (len (h/html-text-content d1 (nth 1 ps))) 8000))))))))
+
+;; Streaming sanitizer parity (verify=nil == verify=t) and adversarial XSS bypass vectors.
+(def- stream-san-regress ((fails (list str))) -> (list str) !try
+  (let ((nbsp (cat (bytes-byte 194) (bytes-byte 160))))
+    (->> fails
+      (probe "SAN streaming vs double-pass parity on clean doc with entities, comments, tables, links"
+        (lambda () -> bool
+          (san-par?
+            (cat "<!DOCTYPE html><html><head><title>T</title><script>alert(1)</script><style>a{}</style></head><body>"
+                 "<h2 class=\"t\">Hi &amp; &mdash; &#8217;s</h2><p>a &lt; b &gt; c &quot;q&quot; &nbsp; ok</p>"
+                 "<a href=\"https://example.com/a?x=1&amp;y=2\" onclick=\"evil()\" rel=\"nofollow\">go</a>"
+                 "<img src=\"https://example.com/i.png\" alt=\"p\" onerror=\"evil()\" width=\"10\">"
+                 "<!-- secret --><table><tbody><tr><td>1</td></tr></tbody></table></body></html>")
+            (cat "<h2 class=\"t\">Hi &amp; " (bytes-byte 226) (bytes-byte 128) (bytes-byte 148) " "
+                 (bytes-byte 226) (bytes-byte 128) (bytes-byte 153) "s</h2>"
+                 "<p>a &lt; b &gt; c \"q\" &nbsp; ok</p>"
+                 "<a href=\"https://example.com/a?x=1&amp;y=2\" rel=\"nofollow\">go</a>"
+                 "<img src=\"https://example.com/i.png\" alt=\"p\" width=\"10\">"
+                 "<table><tbody><tr><td>1</td></tr></tbody></table>"))))
+      (probe "SAN XSS vectors: entity/tab/case-obfuscated javascript:, vbscript:, data:, svg, iframe, raw NBSP"
+        (lambda () -> bool
+          (and (san-par? "<a href=\"javascript:alert(1)\">x</a>" "<a>x</a>")
+               (san-par? "<a href=\"JaVaScRiPt:alert(1)\">x</a>" "<a>x</a>")
+               (san-par? "<a href=\"&#106;avascript:alert(1)\">x</a>" "<a>x</a>")
+               (san-par? "<a href=\"&#x6a;avascript:alert(1)\">x</a>" "<a>x</a>")
+               (san-par? "<a href=\"java&#x09;script:alert(1)\">x</a>" "<a>x</a>")
+               (san-par? "<a href=\" \t\njavascript:alert(1)\">x</a>" "<a>x</a>")
+               (san-par? "<a href=\"vbscript:msgbox(1)\">x</a>" "<a>x</a>")
+               (san-par? "<a href=\"data:text/html,<script>alert(1)</script>\">x</a>" "<a>x</a>")
+               (san-par? "<iframe src=\"https://evil.example\">no</iframe><svg onload=alert(1)><script>1</script></svg>" "")
+               (san-par? (cat "<p>a" nbsp "b</p>") "<p>a&nbsp;b</p>")
+               (san-par? "<custom-el>keep</custom-el><a href=\"mailto:u@example.com\">m</a>"
+                         "keep<a href=\"mailto:u@example.com\">m</a>")))))))
+
+;; swing113 review: fast-path table whitespace stays pending until the next token, max-depth on voids and raw text at
+;; the boundary, and streaming-sanitizer max-nodes on comment and table-whitespace runs (each fails on d501503).
+(def- swing113-review-regress ((fails (list str))) -> (list str) !try
+  (let* ((dt "<!DOCTYPE html><html><head></head><body>")
+         (ser (lambda ((src str)) -> str (ok-str (h/html-serialize (doc-of (h/html-parse src))))))
+         (lim12 (h/html-limits 67108864 12 2000000 256 67108864))
+         (deep10 (lambda ((inner str)) -> str (cat dt (rep "<div>" 10) inner (rep "</div>" 10) "</body></html>")))
+         (nodes-opts (lambda ((n i64) (v bool)) -> sz/SanitizeOpts
+                       (sz/sanitize-opts-with-limits (sz/sanitize-opts-with-verify (sz/sanitize-default-opts) v)
+                                                     (h/html-limits 67108864 512 n 256 67108864)))))
+    (->> fails
+      (probe "R1 fast-path table whitespace before a `<` character token is foster-parented with it"
+        (lambda () -> bool
+          (and (equal (funcall ser (cat dt "<table> <3</table></body></html>"))
+                      (cat dt " &lt;3<table></table></body></html>"))
+               (equal (funcall ser (cat dt "<table><tbody><tr>\n< x</tr></tbody></table></body></html>"))
+                      (cat dt "\n&lt; x<table><tbody><tr></tr></tbody></table></body></html>"))
+               (equal (funcall ser (cat dt "<table>\n</> x</table></body></html>"))
+                      (cat dt "\n x<table></table></body></html>"))
+               (equal (funcall ser (cat dt "<table>\t<")) (cat dt "\t&lt;<table></table></body></html>"))
+               (equal (funcall ser (cat dt "<table> <!-- c --> <tr></table></body></html>"))
+                      (cat dt "<table> <!-- c --> <tbody><tr></tr></tbody></table></body></html>")))))
+      (probe "R2 fast path enforces max-depth for void and raw-text elements at the depth boundary"
+        (lambda () -> bool
+          (and (is-err? (h/html-parse-opts (funcall deep10 "<br>") lim12))
+               (is-err? (h/html-parse-opts (funcall deep10 "<img>") lim12))
+               (is-err? (h/html-parse-opts (funcall deep10 "<script>1</script>") lim12))
+               (not (is-err? (h/html-parse-opts (funcall deep10 "x") lim12))))))
+      (probe "R3 streaming sanitizer enforces max-nodes on comment and table-whitespace runs"
+        (lambda () -> bool
+          (and (is-err? (sz/html-sanitize-opts (rep "<!---->" 70) (funcall nodes-opts 64 nil)))
+               (is-err? (sz/html-sanitize-opts (rep "<!---->" 70) (funcall nodes-opts 64 t)))
+               (is-err? (sz/html-sanitize-opts (cat "<p>x</p>" (rep "<!---->" 70)) (funcall nodes-opts 64 nil)))
+               (is-err? (sz/html-sanitize-opts (cat "<table><tbody>" (rep " <!---->" 40) "</tbody></table>")
+                                               (funcall nodes-opts 80 nil)))
+               (equal (out-of (sz/html-sanitize-opts (rep "<!---->" 58) (funcall nodes-opts 64 nil))) "")))))))
+
 ;; Runs every finding's checks and reports the failures by id.
 (def main () -> str !try
-  (let ((fails (reverse (->> nil (h1) (h2) (h3) (h4) (m1) (m2) (m3) (m4) (r361) (m5) (stack-safety) (custom-tag-scans) (fastpath-regress) (long-run-regress)))))
+  (let ((fails (reverse (->> nil (h1) (h2) (h3) (h4) (m1) (m2) (m3) (m4) (r361) (m5) (stack-safety)
+                             (custom-tag-scans) (fastpath-regress) (long-run-regress)
+                             (fp-parser-regress) (ent-utf8-regress) (stream-san-regress) (swing113-review-regress)))))
     (if (null fails) "REGRESS_OK H1-H4 M1-M4 ALL_TESTS_PASSED"
       (error (cat "REGRESSIONS FAILED (" (str (length fails)) "): " (string-join fails "; "))))))

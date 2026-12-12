@@ -124,7 +124,7 @@
     (let* ((sc (fx+ lim-depth 8))
            (stack 64)
            (afl (fx+ stack sc))
-           (tms (fx+ afl (afl-cap)))
+           (tms (fx+ afl 1024))
            (tattr (fx+ tms sc))
            (heap0 (fx+ tattr (fx* 6 lim-attrs)))
            (want (fx+ heap0 (fx+ n 4096)))
@@ -836,8 +836,18 @@
            ((m2 !i64-vec) (if (fx< lst 0) (nd-set m1 par first node) (nd-set m1 lst next node))))
       (nd-set m2 par last node)))
 
+  ;; Promotes an inline single-piece text node (header bit 64 set: tag=src, x=a, y=b) to a 4-word piece list before appending,
+  ;; restoring exact total byte length in word z (`tx + 9`).
+  (def- promote-text ((m !i64-vec) (tx i64)) -> !i64-vec
+    (if (fx= (fxand (at m tx) 64) 0) m
+      (let* ((osrc (at m (fx+ tx 1))) (oa (at m (fx+ tx 7))) (ob (at m (fx+ tx 8)))
+             ((m1 !i64-vec) (text-ref-new m osrc oa ob))
+             (p0 (reg m1 tmp0)))
+        (put (put (put (put (put m1 tx (fx+ (node-magic) 2)) (fx+ tx 1) 0) (fx+ tx 7) p0) (fx+ tx 8) p0) (fx+ tx 9) (fx- ob oa)))))
+
   ;; Fast-path character insertion when foster==0 and the current open element is a non-document HTML element.
-  ;; Allocates text node + first piece in a single bump check when starting a new text node; delegates edge cases to insert-chars.
+  ;; Allocates a standard 14-word text node plus 4-word piece (preserving slow-path arena sizing); promotes any
+  ;; inline fast-path text node (header bit 64) via insert-chars on adjacent piece merge.
   (def insert-chars-fast ((m !i64-vec) (src i64) (a i64) (b i64)) -> !i64-vec
     (if (fx>= a b) m
       (let* ((par (stack-top m)) (h (reg m heap)) (cap (len m)))
@@ -845,34 +855,41 @@
           (insert-chars m src a b)
           (let ((before (nd-get m par last)))
             (if (and (fx>= before 0) (fx= (nd-kind m before) 2))
-              (let* (((m1 !i64-vec) (put (put (put (put (set-reg m heap (fx+ h 4)) h src) (fx+ h 1) a) (fx+ h 2) b) (fx+ h 3) -1))
-                     (lp (nd-get m1 before y)) (tl (nd-get m1 before z))
-                     ((m2 !i64-vec) (if (fx< lp 0) (nd-set m1 before x h) (put m1 (fx+ lp 3) h))))
-                (nd-set (nd-set m2 before y h) before z (fx+ tl (fx- b a))))
+              (if (fx= (fxand (at m before) 64) 64)
+                (insert-chars m src a b)
+                (let* (((m1 !i64-vec) (put (put (put (put (set-reg m heap (fx+ h 4)) h src) (fx+ h 1) a) (fx+ h 2) b) (fx+ h 3) -1))
+                       (lp (nd-get m1 before y)) (tl (nd-get m1 before z))
+                       ((m2 !i64-vec) (if (fx< lp 0) (nd-set m1 before x h) (put m1 (fx+ lp 3) h))))
+                  (nd-set (nd-set m2 before y h) before z (fx+ tl (fx- b a)))))
               (let ((cnt (reg m nodes)))
                 (if (fx>= cnt (reg m lim-nodes))
                   (insert-chars m src a b)
-                  (let* ((p h) (tx (fx+ h 4))
-                         ((m1 !i64-vec) (put (put (put (put (set-reg m heap (fx+ h 18)) p src) (fx+ p 1) a) (fx+ p 2) b) (fx+ p 3) -1))
-                         ((m2 !i64-vec) (put (put (put (put (put m1 tx (fx+ (node-magic) 2)) (fx+ tx 1) 0) (fx+ tx 7) p) (fx+ tx 8) p) (fx+ tx 9) (fx- b a)))
-                         ((m3 !i64-vec) (set-reg (put (put (put (put m2 (fx+ tx 10) 0) (fx+ tx 11) 0) (fx+ tx 12) 0) (fx+ tx 13) 0) nodes (fx+ cnt 1))))
-                    (append-fresh m3 par tx))))))))))
+                  (let* ((tx h) (p (fx+ h 14))
+                         ((m1 !i64-vec) (put (put (put (put (put (set-reg m heap (fx+ h 18)) tx (fx+ (node-magic) 2)) (fx+ tx 1) 0)
+                                                       (fx+ tx 7) p) (fx+ tx 8) p) (fx+ tx 9) (fx- b a)))
+                         ((m2 !i64-vec) (put (put (put (put (put (put (put (put m1 (fx+ tx 10) 0) (fx+ tx 11) 0) (fx+ tx 12) 0) (fx+ tx 13) 0)
+                                                                 p src) (fx+ p 1) a) (fx+ p 2) b) (fx+ p 3) -1)))
+                    (append-fresh (set-reg m2 nodes (fx+ cnt 1)) par tx))))))))))
 
-  ;; Inserts character data (13.2.6.1 "insert a character"), merging into an adjacent preceding text node and dropping
-  ;; text whose location is the Document.
+  ;; Inserts character data (13.2.6.1 "insert a character"), merging into an adjacent preceding text node (promoting
+  ;; any inline fast-path text node first) and dropping text whose location is the Document.
   (def insert-chars ((m !i64-vec) (src i64) (a i64) (b i64)) -> !i64-vec
     (if (fx>= a b) m
       (let* (((m1 !i64-vec) (insert-loc m -1))
              (par (reg m1 tmp0)) (ref (reg m1 tmp1)))
         (if (fx= (nd-kind m1 par) 0) m1
-          (let* ((before (if (fx< ref 0) (nd-get m1 par last) (nd-get m1 ref prev)))
-                 ((m2 !i64-vec) (text-ref-new m1 src a b))
-                 (p (reg m2 tmp0)))
-            (if (and (fx>= before 0) (fx= (nd-kind m2 before) 2))
-              (text-append-piece m2 before p (fx- b a))
-              (let* (((m3 !i64-vec) (node-new m2 2 0 0)) (tx (reg m3 tmp0))
-                     ((m4 !i64-vec) (text-append-piece m3 tx p (fx- b a))))
-                (if (fx< ref 0) (append-fresh m4 par tx) (insert-before m4 par tx ref)))))))))
+          (let ((before (if (fx< ref 0) (nd-get m1 par last) (nd-get m1 ref prev))))
+            (if (and (fx>= before 0) (fx= (nd-kind m1 before) 2))
+              (let* (((m2 !i64-vec) (promote-text m1 before))
+                     ((m3 !i64-vec) (text-ref-new m2 src a b))
+                     (p (reg m3 tmp0)))
+                (text-append-piece m3 before p (fx- b a)))
+              (let* (((m2 !i64-vec) (node-new m1 2 0 0)) (tx (reg m2 tmp0)))
+                (if (fx= tx (trash)) m2
+                  (let* (((m3 !i64-vec) (text-ref-new m2 src a b))
+                         (p (reg m3 tmp0))
+                         ((m4 !i64-vec) (text-append-piece m3 tx p (fx- b a))))
+                    (if (fx< ref 0) (append-fresh m4 par tx) (insert-before m4 par tx ref)))))))))))
 
   ;; Inserts a comment carrying a string reference under par (or at the appropriate place when par is -1).
   (def insert-comment ((m !i64-vec) (src i64) (a i64) (b i64) (par0 i64)) -> !i64-vec

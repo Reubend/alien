@@ -73,11 +73,71 @@
                  ((not (cont? s (fx+ i 3) n 128 191)) -3) (t 4))))
         (t -1))))
 
-  ;; True when s[i..n) is well-formed UTF-8, jumping between non-ASCII bytes with the SIMD scanner.
+  ;; Validates consecutive non-ASCII UTF-8 sequences starting at i using single u32 loads for common 2/3-byte scalars
+  ;; (U+0080..U+07FF and U+1000..U+CFFF) before returning to SIMD bytes-find-non-ascii; returns next offset or -1.
+  (def- utf8-non-ascii-run ((s str) (i i64) (n i64)) -> i64
+    (cond
+      ((fx>= i n) i)
+      ((fx<= (fx+ i 4) n)
+       (let* ((w (bytes-u32-at s i))
+              (b (fxand w 255)))
+         (cond
+           ((fx< b 128)
+            (cond
+              ((fx= (fxand w 2155905152) 0)
+               (let ((j (fx+ i 4)))
+                 (if (and (fx<= (fx+ j 7) n) (not (fx= (fxand (bytes-u56-at s j) 36170086419038336) 0)))
+                   (utf8-non-ascii-run s j n) j)))
+              ((fx>= (fxand (fxshr w 8) 255) 128)
+               (utf8-non-ascii-run s (fx+ i 1) n))
+              ((fx>= (fxand (fxshr w 16) 255) 128)
+               (utf8-non-ascii-run s (fx+ i 2) n))
+              (t (utf8-non-ascii-run s (fx+ i 3) n))))
+           ((and (fx>= b 194) (fx<= b 223))
+            (if (fx= (fxand w 49152) 32768)
+              (if (fx= (fxand w 2155872256) 0)
+                (let ((j (fx+ i 4)))
+                  (if (and (fx<= (fx+ j 7) n) (not (fx= (fxand (bytes-u56-at s j) 36170086419038336) 0)))
+                    (utf8-non-ascii-run s j n) j))
+                (utf8-non-ascii-run s (fx+ i 2) n))
+              -1))
+           ((and (fx>= b 225) (fx<= b 236))
+            (if (fx= (fxand w 12632064) 8421376)
+              (if (fx< (fxshr w 24) 128) (fx+ i 4) (utf8-non-ascii-run s (fx+ i 3) n))
+              -1))
+           ((or (fx= b 224) (fx= b 237) (fx= b 238) (fx= b 239))
+            (let ((lo (if (fx= b 224) 160 128)) (hi (if (fx= b 237) 159 191))
+                  (c1 (fxand (fxshr w 8) 255)) (c2 (fxand (fxshr w 16) 255)))
+              (if (and (fx>= c1 lo) (fx<= c1 hi) (fx>= c2 128) (fx<= c2 191))
+                (if (fx< (fxshr w 24) 128) (fx+ i 4) (utf8-non-ascii-run s (fx+ i 3) n))
+                -1)))
+           ((and (fx>= b 240) (fx<= b 244))
+            (let ((lo (if (fx= b 240) 144 128)) (hi (if (fx= b 244) 143 191))
+                  (c1 (fxand (fxshr w 8) 255)) (c2 (fxand (fxshr w 16) 255)) (c3 (fxshr w 24)))
+              (if (and (fx>= c1 lo) (fx<= c1 hi) (fx>= c2 128) (fx<= c2 191) (fx>= c3 128) (fx<= c3 191))
+                (utf8-non-ascii-run s (fx+ i 4) n) -1)))
+           (t -1))))
+      (t
+       (let ((b (byte s i)))
+         (cond
+           ((fx< b 128) (fx+ i 1))
+           ((and (fx>= b 194) (fx<= b 223))
+            (if (and (fx< (fx+ i 1) n) (let ((c1 (byte s (fx+ i 1)))) (and (fx>= c1 128) (fx<= c1 191))))
+              (utf8-non-ascii-run s (fx+ i 2) n) -1))
+           ((and (fx>= b 224) (fx<= b 239))
+            (let ((lo (if (fx= b 224) 160 128)) (hi (if (fx= b 237) 159 191)))
+              (if (and (fx< (fx+ i 2) n)
+                       (let ((c1 (byte s (fx+ i 1)))) (and (fx>= c1 lo) (fx<= c1 hi)))
+                       (let ((c2 (byte s (fx+ i 2)))) (and (fx>= c2 128) (fx<= c2 191))))
+                (utf8-non-ascii-run s (fx+ i 3) n) -1)))
+           (t -1))))))
+
+  ;; True when s[i..n) is well-formed UTF-8, jumping between ASCII runs with SIMD and validating adjacent UTF-8 inline.
   (def- utf8-valid? ((s str) (i i64) (n i64)) -> bool
     (let ((j (bytes-find-non-ascii s i)))
       (or (fx>= j n)
-          (let ((k (utf8-seq s j n))) (and (fx> k 0) (utf8-valid? s (fx+ j k) n))))))
+          (let ((nx (utf8-non-ascii-run s j n)))
+            (and (fx>= nx 0) (utf8-valid? s nx n))))))
 
   ;; Copies s[i..n) normalizing CR and CRLF to LF and replacing ill-formed UTF-8 with U+FFFD; run is the start of
   ;; the pending verbatim run and cr the cached next CR (or n).

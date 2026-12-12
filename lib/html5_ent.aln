@@ -3,7 +3,7 @@
 ;;; records searched without allocation.
 (module html5_ent
   (export html-entity-match html-numeric-ref html-push-utf8 html-decode-refs html-ref-needs-decode?
-          html-decode-refs-i64 html-ref-needs-decode-i64?)
+          html-decode-refs-i64 html-ref-needs-decode-i64? html-decode-into-buf html-decode-esc-into-buf)
 
   ;; First half of the packed named-reference table (names AElig through the midpoint, sorted by bytes).
   (def- ent-src-1 () -> str
@@ -434,22 +434,19 @@ zscr:1D4CF zwj:200D zwnj:200C")
     (let ((v (if (fixnump cp) cp -1)))
       (push-utf8 sb (if (or (fx< v 0) (fx> v 1114111) (and (fx>= v 55296) (fx<= v 57343))) 65533 v))))
 
-  ;; UTF-8 encoder for a scalar value.
+  ;; UTF-8 encoder for a scalar value using packed u16/u32 strbuf appends.
   (def- push-utf8 ((sb !strbuf) (cp i64)) -> !strbuf
     (cond
       ((fx< cp 128) (strbuf-push-byte! sb cp))
       ((fx< cp 2048)
-       (let (((sb1 !strbuf) (strbuf-push-byte! sb (fxor 192 (fxshr cp 6)))))
-         (strbuf-push-byte! sb1 (fxor 128 (fxand cp 63)))))
+       (strbuf-push-u16! sb (fxor (fxor 192 (fxshr cp 6)) (fxshl (fxor 128 (fxand cp 63)) 8))))
       ((fx< cp 65536)
-       (let* (((sb1 !strbuf) (strbuf-push-byte! sb (fxor 224 (fxshr cp 12))))
-              ((sb2 !strbuf) (strbuf-push-byte! sb1 (fxor 128 (fxand (fxshr cp 6) 63)))))
-         (strbuf-push-byte! sb2 (fxor 128 (fxand cp 63)))))
+       (let ((w16 (fxor (fxor 224 (fxshr cp 12)) (fxshl (fxor 128 (fxand (fxshr cp 6) 63)) 8))))
+         (strbuf-push-byte! (strbuf-push-u16! sb w16) (fxor 128 (fxand cp 63)))))
       (t
-       (let* (((sb1 !strbuf) (strbuf-push-byte! sb (fxor 240 (fxshr cp 18))))
-              ((sb2 !strbuf) (strbuf-push-byte! sb1 (fxor 128 (fxand (fxshr cp 12) 63))))
-              ((sb3 !strbuf) (strbuf-push-byte! sb2 (fxor 128 (fxand (fxshr cp 6) 63)))))
-         (strbuf-push-byte! sb3 (fxor 128 (fxand cp 63)))))))
+       (strbuf-push-u32! sb
+         (fxor (fxor (fxor 240 (fxshr cp 18)) (fxshl (fxor 128 (fxand (fxshr cp 12) 63)) 8))
+               (fxor (fxshl (fxor 128 (fxand (fxshr cp 6) 63)) 16) (fxshl (fxor 128 (fxand cp 63)) 24)))))))
 
   ;; Scalar tail scan for `&` (38) or NUL (0) in s[i..b), returning offset or b.
   (def- special-tail ((s str) (i i64) (b i64)) -> i64
@@ -536,4 +533,308 @@ zscr:1D4CF zwj:200D zwnj:200C")
   ;; range is clamped to s.
   (def html-decode-refs ((s str) (a int) (b int) (attr bool)) -> str
     (let* ((a1 (clamp-int a 0 (len s))) (b1 (clamp-int b a1 (len s))))
-      (strbuf-to-str (decode-loop s a1 b1 attr (strbuf-new (fx+ (fx- b1 a1) 8)))))))
+      (strbuf-to-str (decode-loop s a1 b1 attr (strbuf-new (fx+ (fx- b1 a1) 8))))))
+
+  ;; Expands a short ASCII literal into its little-endian integer word at macro-expansion time.
+  (defmacro lit-le (w)
+    (let ((go (lambda (me k acc) (if (< k 0) acc (me me (- k 1) (+ (* acc 256) (byte w k)))))))
+      (go go (- (len w) 1) 0)))
+
+  ;; Fast single-word decoder for the 14 most frequent semicolon-terminated entities at j (just at `&`),
+  ;; returning packed (consumed << 24) | cp, or 0 to fall back to ref-end.
+  (def- fast-ent-pack ((s str) (j i64) (b i64)) -> i64
+    (let ((p (fx+ j 1))
+          (rem (fx- b (fx+ j 1))))
+      (cond
+        ((fx>= rem 7)
+         (let* ((w (bytes-u56-at s p))
+                (w3 (fxand w 16777215))
+                (w4 (fxand w 4294967295))
+                (w5 (fxand w 1099511627775))
+                (w6 (fxand w 281474976710655)))
+           (cond
+             ((fx= w3 (lit-le "lt;")) (fxor (fxshl 4 24) 60))
+             ((fx= w3 (lit-le "gt;")) (fxor (fxshl 4 24) 62))
+             ((fx= w4 (lit-le "amp;")) (fxor (fxshl 5 24) 38))
+             ((fx= w5 (lit-le "quot;")) (fxor (fxshl 6 24) 34))
+             ((fx= w5 (lit-le "nbsp;")) (fxor (fxshl 6 24) 160))
+             ((fx= w5 (lit-le "copy;")) (fxor (fxshl 6 24) 169))
+             ((fx= w5 (lit-le "apos;")) (fxor (fxshl 6 24) 39))
+             ((fx= w6 (lit-le "mdash;")) (fxor (fxshl 7 24) 8212))
+             ((fx= w6 (lit-le "ndash;")) (fxor (fxshl 7 24) 8211))
+             ((fx= w6 (lit-le "ldquo;")) (fxor (fxshl 7 24) 8220))
+             ((fx= w6 (lit-le "rdquo;")) (fxor (fxshl 7 24) 8221))
+             ((fx= w6 (lit-le "lsquo;")) (fxor (fxshl 7 24) 8216))
+             ((fx= w6 (lit-le "rsquo;")) (fxor (fxshl 7 24) 8217))
+             ((fx= w (lit-le "hellip;")) (fxor (fxshl 8 24) 8230))
+             (t 0))))
+        ((and (fx>= rem 3) (fx= (byte s (fx+ p 2)) 59))
+         (let ((w2 (bytes-u16-at s p)))
+           (cond ((fx= w2 (lit-le "lt")) (fxor (fxshl 4 24) 60))
+                 ((fx= w2 (lit-le "gt")) (fxor (fxshl 4 24) 62))
+                 (t 0))))
+        ((and (fx>= rem 4) (fx= (bytes-u32-at s p) (lit-le "amp;"))) (fxor (fxshl 5 24) 38))
+        ((and (fx>= rem 5) (fx= (byte s (fx+ p 4)) 59))
+         (let ((w4 (bytes-u32-at s p)))
+           (cond ((fx= w4 (lit-le "quot")) (fxor (fxshl 6 24) 34))
+                 ((fx= w4 (lit-le "nbsp")) (fxor (fxshl 6 24) 160))
+                 ((fx= w4 (lit-le "copy")) (fxor (fxshl 6 24) 169))
+                 ((fx= w4 (lit-le "apos")) (fxor (fxshl 6 24) 39))
+                 (t 0))))
+        ((and (fx>= rem 6) (fx= (byte s (fx+ p 5)) 59))
+         (let ((w4 (bytes-u32-at s p)) (c4 (byte s (fx+ p 4))))
+           (cond ((and (fx= w4 (lit-le "mdas")) (fx= c4 104)) (fxor (fxshl 7 24) 8212))
+                 ((and (fx= w4 (lit-le "ndas")) (fx= c4 104)) (fxor (fxshl 7 24) 8211))
+                 ((and (fx= w4 (lit-le "ldqu")) (fx= c4 111)) (fxor (fxshl 7 24) 8220))
+                 ((and (fx= w4 (lit-le "rdqu")) (fx= c4 111)) (fxor (fxshl 7 24) 8221))
+                 ((and (fx= w4 (lit-le "lsqu")) (fx= c4 111)) (fxor (fxshl 7 24) 8216))
+                 ((and (fx= w4 (lit-le "rsqu")) (fx= c4 111)) (fxor (fxshl 7 24) 8217))
+                 (t 0))))
+        (t 0))))
+
+  ;; Inline UTF-8 append macro for hot entity decode loops (zero function call per scalar).
+  (defmacro push-utf8! (sb cp)
+    `(let ((u--cp ,cp))
+       (cond
+         ((fx< u--cp 128) (strbuf-push-byte! ,sb u--cp))
+         ((fx< u--cp 2048)
+          (strbuf-push-u16! ,sb (fxor (fxor 192 (fxshr u--cp 6)) (fxshl (fxor 128 (fxand u--cp 63)) 8))))
+         ((fx< u--cp 65536)
+          (let ((w16 (fxor (fxor 224 (fxshr u--cp 12)) (fxshl (fxor 128 (fxand (fxshr u--cp 6) 63)) 8))))
+            (strbuf-push-byte! (strbuf-push-u16! ,sb w16) (fxor 128 (fxand u--cp 63)))))
+         (t
+          (strbuf-push-u32! ,sb
+            (fxor (fxor (fxor 240 (fxshr u--cp 18)) (fxshl (fxor 128 (fxand (fxshr u--cp 12) 63)) 8))
+                  (fxor (fxshl (fxor 128 (fxand (fxshr u--cp 6) 63)) 16) (fxshl (fxor 128 (fxand u--cp 63)) 24))))))))
+
+  ;; Scalar next-`&` finder for short entity-bearing tails (< 16 bytes), avoiding bytes-find-byte-in call overhead.
+  (def- find-amp-short ((s str) (i i64) (b i64)) -> i64
+    (cond
+      ((fx>= i b) b)
+      ((fx= (byte s i) 38) i)
+      (t (find-amp-short s (fx+ i 1) b))))
+
+  ;; Fast next-`&` finder inside s[i..b): 7-byte SWAR + inline 1..4 byte tail checks before bounded memchr.
+  (defmacro find-amp-in (s i b)
+    `(let ((fa--rem (fx- ,b ,i)))
+       (if (fx>= fa--rem 7)
+         (let* ((fa--w (fxxor (bytes-u56-at ,s ,i) (lit-le "&&&&&&&")))
+                (fa--h (fxand (fxand (fx- fa--w 282578800148737) (fxxor -1 fa--w)) 36170086419038336)))
+           (if (fx= fa--h 0)
+             (let ((fa--k (bytes-find-byte-in ,s (fx+ ,i 7) ,b 38))) (if (fx< fa--k 0) ,b fa--k))
+             (fx+ ,i (fxshr (i64-ctz fa--h) 3))))
+         (cond
+           ((fx<= fa--rem 0) ,b)
+           ((fx= (byte ,s ,i) 38) ,i)
+           ((and (fx>= fa--rem 2) (fx= (byte ,s (fx+ ,i 1)) 38)) (fx+ ,i 1))
+           ((and (fx>= fa--rem 3) (fx= (byte ,s (fx+ ,i 2)) 38)) (fx+ ,i 2))
+           ((and (fx>= fa--rem 4) (fx= (byte ,s (fx+ ,i 3)) 38)) (fx+ ,i 3))
+           (t (find-amp-short ,s (fx+ ,i 4) ,b))))))
+
+  ;; Inline macro version of fast-ent-pack for zero-call hot decoding of the 14 most frequent entities.
+  (defmacro fast-ent-pack! (s j b)
+    `(let ((fe--p (fx+ ,j 1)) (fe--rem (fx- ,b (fx+ ,j 1))))
+       (if (fx>= fe--rem 7)
+         (let* ((fe--w (bytes-u56-at ,s fe--p))
+                (fe--w3 (fxand fe--w 16777215))
+                (fe--w4 (fxand fe--w 4294967295))
+                (fe--w5 (fxand fe--w 1099511627775))
+                (fe--w6 (fxand fe--w 281474976710655)))
+           (cond
+             ((fx= fe--w3 (lit-le "lt;")) (fxor (fxshl 4 24) 60))
+             ((fx= fe--w3 (lit-le "gt;")) (fxor (fxshl 4 24) 62))
+             ((fx= fe--w4 (lit-le "amp;")) (fxor (fxshl 5 24) 38))
+             ((fx= fe--w5 (lit-le "quot;")) (fxor (fxshl 6 24) 34))
+             ((fx= fe--w5 (lit-le "nbsp;")) (fxor (fxshl 6 24) 160))
+             ((fx= fe--w5 (lit-le "copy;")) (fxor (fxshl 6 24) 169))
+             ((fx= fe--w5 (lit-le "apos;")) (fxor (fxshl 6 24) 39))
+             ((fx= fe--w6 (lit-le "mdash;")) (fxor (fxshl 7 24) 8212))
+             ((fx= fe--w6 (lit-le "ndash;")) (fxor (fxshl 7 24) 8211))
+             ((fx= fe--w6 (lit-le "ldquo;")) (fxor (fxshl 7 24) 8220))
+             ((fx= fe--w6 (lit-le "rdquo;")) (fxor (fxshl 7 24) 8221))
+             ((fx= fe--w6 (lit-le "lsquo;")) (fxor (fxshl 7 24) 8216))
+             ((fx= fe--w6 (lit-le "rsquo;")) (fxor (fxshl 7 24) 8217))
+             ((fx= fe--w (lit-le "hellip;")) (fxor (fxshl 8 24) 8230))
+             (t 0)))
+         (fast-ent-pack ,s ,j ,b))))
+
+  ;; Compile-time packer for fast-named-utf8: (advance << 24) | b0 | (b1 << 8) | (b2 << 16).
+  (defmacro ent-pk (adv b0 b1 b2)
+    (+ (* adv 16777216) b0 (* b1 256) (* b2 65536)))
+
+  ;; Matches the 14 hottest HTML5 named entities at s[p..p+rem), returning (advance << 24) | utf8_le_bytes, or 0.
+  (def- fast-named-utf8 ((s str) (p i64) (rem i64)) -> i64
+    (case (byte s p)
+      ((108)
+       (cond
+         ((and (fx>= rem 3) (fx= (byte s (fx+ p 1)) 116) (fx= (byte s (fx+ p 2)) 59)) (ent-pk 4 60 0 0))
+         ((and (fx>= rem 6) (fx= (bytes-u32-at s (fx+ p 1)) (lit-le "dquo")) (fx= (byte s (fx+ p 5)) 59)) (ent-pk 7 226 128 156))
+         ((and (fx>= rem 6) (fx= (bytes-u32-at s (fx+ p 1)) (lit-le "squo")) (fx= (byte s (fx+ p 5)) 59)) (ent-pk 7 226 128 152))
+         (t 0)))
+      ((103) (if (and (fx>= rem 3) (fx= (byte s (fx+ p 1)) 116) (fx= (byte s (fx+ p 2)) 59)) (ent-pk 4 62 0 0) 0))
+      ((97)
+       (cond
+         ((and (fx>= rem 4) (fx= (bytes-u32-at s p) (lit-le "amp;"))) (ent-pk 5 38 0 0))
+         ((and (fx>= rem 5) (fx= (bytes-u32-at s (fx+ p 1)) (lit-le "pos;"))) (ent-pk 6 39 0 0))
+         (t 0)))
+      ((113) (if (and (fx>= rem 5) (fx= (bytes-u32-at s (fx+ p 1)) (lit-le "uot;"))) (ent-pk 6 34 0 0) 0))
+      ((110)
+       (cond
+         ((and (fx>= rem 5) (fx= (bytes-u32-at s (fx+ p 1)) (lit-le "bsp;"))) (ent-pk 6 194 160 0))
+         ((and (fx>= rem 6) (fx= (bytes-u32-at s (fx+ p 1)) (lit-le "dash")) (fx= (byte s (fx+ p 5)) 59)) (ent-pk 7 226 128 147))
+         (t 0)))
+      ((109) (if (and (fx>= rem 6) (fx= (bytes-u32-at s (fx+ p 1)) (lit-le "dash")) (fx= (byte s (fx+ p 5)) 59)) (ent-pk 7 226 128 148) 0))
+      ((104) (if (and (fx>= rem 7) (fx= (bytes-u56-at s p) (lit-le "hellip;"))) (ent-pk 8 226 128 166) 0))
+      ((99) (if (and (fx>= rem 5) (fx= (bytes-u32-at s (fx+ p 1)) (lit-le "opy;"))) (ent-pk 6 194 169 0) 0))
+      ((114)
+       (cond
+         ((and (fx>= rem 6) (fx= (bytes-u32-at s (fx+ p 1)) (lit-le "dquo")) (fx= (byte s (fx+ p 5)) 59)) (ent-pk 7 226 128 157))
+         ((and (fx>= rem 6) (fx= (bytes-u32-at s (fx+ p 1)) (lit-le "squo")) (fx= (byte s (fx+ p 5)) 59)) (ent-pk 7 226 128 153))
+         (t 0)))
+      (else 0)))
+
+  ;; Fast decimal digits loop returning packed (next-pos << 24) | val for `;`-terminated valid scalar (else -1).
+  (def- fast-dec-ref ((s str) (i i64) (b i64) (acc i64)) -> i64
+    (if (fx>= i b) -1
+      (let ((c (byte s i)))
+        (cond
+          ((and (fx>= c 48) (fx<= c 57))
+           (let ((v (fx+ (fx* acc 10) (fx- c 48))))
+             (if (fx> v 1114111) -1 (fast-dec-ref s (fx+ i 1) b v))))
+          ((and (fx= c 59) (fx> acc 0) (or (fx< acc 128) (and (fx>= acc 160) (or (fx< acc 55296) (fx> acc 57343)))))
+           (fxor (fxshl (fx+ i 1) 24) acc))
+          (t -1)))))
+
+  ;; Fast hex digits loop returning packed (next-pos << 24) | val for `;`-terminated valid scalar (else -1).
+  (def- fast-hex-ref ((s str) (i i64) (b i64) (acc i64)) -> i64
+    (if (fx>= i b) -1
+      (let ((c (byte s i)))
+        (cond
+          ((and (fx>= c 48) (fx<= c 57))
+           (let ((v (fxor (fxshl acc 4) (fx- c 48))))
+             (if (fx> v 1114111) -1 (fast-hex-ref s (fx+ i 1) b v))))
+          ((and (fx>= c 65) (fx<= c 70))
+           (let ((v (fxor (fxshl acc 4) (fx- c 55))))
+             (if (fx> v 1114111) -1 (fast-hex-ref s (fx+ i 1) b v))))
+          ((and (fx>= c 97) (fx<= c 102))
+           (let ((v (fxor (fxshl acc 4) (fx- c 87))))
+             (if (fx> v 1114111) -1 (fast-hex-ref s (fx+ i 1) b v))))
+          ((and (fx= c 59) (fx> acc 0) (or (fx< acc 128) (and (fx>= acc 160) (or (fx< acc 55296) (fx> acc 57343)))))
+           (fxor (fxshl (fx+ i 1) 24) acc))
+          (t -1)))))
+
+  ;; Decodes NUL-free s[i..b) directly into sb with first `&` at j0 using strict direct self-tail recursion
+  ;; (O(1) stack on Wasm32 --wasm-no-tail-call), fast-named-utf8 jump table, and 14-byte SWAR find-amp-in.
+  (def html-decode-into-buf ((sb !strbuf) (s str) (i i64) (b i64) (j0 i64) (attr bool)) -> !strbuf
+    (if (fx>= i b)
+      sb
+      (let* ((j (if (fx>= j0 0) j0 (find-amp-in s i b)))
+             (d (fx- j i))
+             ((sb1 !strbuf)
+              (case d
+                ((0) sb)
+                ((1) (strbuf-push-byte! sb (byte s i)))
+                ((2) (strbuf-push-u16! sb (bytes-u16-at s i)))
+                ((3) (strbuf-push-byte! (strbuf-push-u16! sb (bytes-u16-at s i)) (byte s (fx+ i 2))))
+                ((4) (strbuf-push-u32! sb (bytes-u32-at s i)))
+                (else (if (fx< d 0) sb (strbuf-push-slice! sb s i j))))))
+        (if (fx>= j b)
+          sb1
+          (let ((p (fx+ j 1))
+                (rem (fx- b (fx+ j 1))))
+            (cond
+              ((fx<= rem 0) (strbuf-push-byte! sb1 38))
+              ((fx= (byte s p) 35)
+               (let* ((p2 (fx+ j 2))
+                      (pk (if (fx< p2 b)
+                            (let ((c2 (byte s p2)))
+                              (cond ((or (fx= c2 120) (fx= c2 88)) (fast-hex-ref s (fx+ p2 1) b 0))
+                                    ((and (fx>= c2 48) (fx<= c2 57)) (fast-dec-ref s p2 b 0))
+                                    (t -1)))
+                            -1)))
+                 (if (fx>= pk 0)
+                   (html-decode-into-buf (push-utf8! sb1 (fxand pk 16777215)) s (fxshr pk 24) b -1 attr)
+                   (bind (cp used) (numeric-ref s p2 b)
+                     (if (fx= used 0)
+                       (html-decode-into-buf (strbuf-push-byte! sb1 38) s p b -1 attr)
+                       (html-decode-into-buf (push-utf8! sb1 cp) s (fx+ p2 used) b -1 attr))))))
+              (t
+               (let ((pk (fast-named-utf8 s p rem)))
+                 (if (not (fx= pk 0))
+                   (let* ((u (fxand pk 16777215))
+                          ((sb2 !strbuf)
+                           (cond ((fx< u 256) (strbuf-push-byte! sb1 u))
+                                 ((fx< u 65536) (strbuf-push-u16! sb1 u))
+                                 (t (strbuf-push-byte! (strbuf-push-u16! sb1 (fxand u 65535)) (fxshr u 16))))))
+                     (html-decode-into-buf sb2 s (fx+ j (fxshr pk 24)) b -1 attr))
+                   (bind (cp1 cp2 nx) (ref-end s j b attr)
+                     (if (fx< cp1 0) (html-decode-into-buf (strbuf-push-byte! sb1 38) s nx b -1 attr)
+                       (html-decode-into-buf (push-pair sb1 cp1 cp2) s nx b -1 attr))))))))))))
+
+  ;; Inline sanitizer-escape append for one decoded Unicode scalar cp into sb.
+  (defmacro push-esc-cp! (sb cp attr?)
+    `(let ((ec--cp ,cp))
+       (cond
+         ((fx= ec--cp 38) (strbuf-push-str! ,sb "&amp;"))
+         ((fx= ec--cp 60) (strbuf-push-str! ,sb "&lt;"))
+         ((fx= ec--cp 62) (strbuf-push-str! ,sb "&gt;"))
+         ((and ,attr? (fx= ec--cp 34)) (strbuf-push-str! ,sb "&quot;"))
+         ((fx= ec--cp 13) (strbuf-push-str! ,sb "&#13;"))
+         ((fx= ec--cp 160) (strbuf-push-str! ,sb "&nbsp;"))
+         (t (push-utf8! ,sb ec--cp)))))
+
+  ;; Appends NUL/CR/0xC2-free slice s[i..e) according to esc-mode (0 verbatim, 1 escape `>`, 2 escape `>`/`<`/`"`), bounded by cap.
+  (def- push-plain-esc ((sb !strbuf) (s str) (i i64) (e i64) (esc-mode i64) (cap i64)) -> !strbuf
+    (cond
+      ((or (fx>= i e) (fx> (strbuf-len sb) cap)) sb)
+      ((fx= esc-mode 0)
+       (let ((room (fx- cap (strbuf-len sb))) (run (fx- e i)))
+         (if (fx> run room) (strbuf-push-slice! sb s i (fx+ i (fx+ room 1))) (strbuf-push-slice! sb s i e))))
+      (t
+       (let* ((kgt (bytes-find-byte-in s i e 62))
+              (e1 (if (fx< kgt 0) e kgt))
+              (klt (if (fx= esc-mode 2) (bytes-find-byte-in s i e1 60) -1))
+              (e2 (if (fx< klt 0) e1 klt))
+              (kqt (if (fx= esc-mode 2) (bytes-find-byte-in s i e2 34) -1))
+              (j (if (fx< kqt 0) e2 kqt))
+              (room (fx- cap (strbuf-len sb)))
+              (run (fx- j i)))
+         (if (fx> run room)
+           (strbuf-push-slice! sb s i (fx+ i (fx+ room 1)))
+           (let (((sb1 !strbuf) (if (fx> run 0) (strbuf-push-slice! sb s i j) sb)))
+             (if (fx>= j e) sb1
+               (let ((c (byte s j)))
+                 (push-plain-esc
+                   (cond ((fx= c 62) (strbuf-push-str! sb1 "&gt;"))
+                         ((fx= c 60) (strbuf-push-str! sb1 "&lt;"))
+                         (t (strbuf-push-str! sb1 "&quot;")))
+                   s (fx+ j 1) e esc-mode cap)))))))))
+
+  ;; Single-pass decode + sanitizer-escape of NUL/CR/0xC2-free s[i..b) directly into sb (first `&` at j0),
+  ;; bounded by cap; esc-mode controls plain-span checks (0 none, 1 `>` only, 2 `>`/`<`/`"`).
+  (def html-decode-esc-into-buf ((sb !strbuf) (s str) (i i64) (b i64) (j0 i64) (attr? bool) (esc-mode i64) (cap i64))
+    -> !strbuf
+    (if (or (fx>= i b) (fx> (strbuf-len sb) cap)) sb
+      (let* ((j (if (fx>= j0 0) j0 (find-amp-in s i b)))
+             ((sb1 !strbuf)
+              (cond
+                ((fx<= j i) sb)
+                ((fx= esc-mode 0)
+                 (let ((room (fx- cap (strbuf-len sb))) (run (fx- j i)))
+                   (if (fx> run room) (strbuf-push-slice! sb s i (fx+ i (fx+ room 1))) (strbuf-push-slice! sb s i j))))
+                (t (push-plain-esc sb s i j esc-mode cap)))))
+        (if (or (fx>= j b) (fx> (strbuf-len sb1) cap)) sb1
+          (let ((c1 (if (fx< (fx+ j 1) b) (byte s (fx+ j 1)) -1)))
+            (if (fx= c1 35)
+              (bind (cp used) (numeric-ref s (fx+ j 2) b)
+                (if (fx= used 0)
+                  (html-decode-esc-into-buf (strbuf-push-str! sb1 "&amp;") s (fx+ j 1) b -1 attr? esc-mode cap)
+                  (html-decode-esc-into-buf (push-esc-cp! sb1 cp attr?) s (fx+ (fx+ j 2) used) b -1 attr? esc-mode cap)))
+              (let ((pk (fast-ent-pack! s j b)))
+                (if (fx> pk 0)
+                  (html-decode-esc-into-buf (push-esc-cp! sb1 (fxand pk 16777215) attr?) s (fx+ j (fxshr pk 24)) b -1 attr? esc-mode cap)
+                  (bind (cp1 cp2 nx) (ref-end s j b attr?)
+                    (if (fx< cp1 0)
+                      (html-decode-esc-into-buf (strbuf-push-str! sb1 "&amp;") s nx b -1 attr? esc-mode cap)
+                      (let (((sb2 !strbuf) (push-esc-cp! sb1 cp1 attr?)))
+                        (html-decode-esc-into-buf (if (fx= cp2 0) sb2 (push-esc-cp! sb2 cp2 attr?)) s nx b -1 attr? esc-mode cap)))))))))))))

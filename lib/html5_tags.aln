@@ -2,7 +2,10 @@
 ;;; SVG/MathML case adjustments the HTML serializer applies to foreign elements and attributes.
 (module html5_tags
   (export tag tag-case pbit tag-unknown-base tag-count html-tag-id html-tag-id-i64 html-tag-name
-          html-tag-props html-tag-props-i64 html-svg-tag-case html-foreign-attr-case)
+          html-tag-props html-tag-props-i64 html-svg-tag-case html-foreign-attr-case
+          html-tag-fast-cat html-tag-close-len html-tag-close-word
+          html-fast-cat-table html-close-len-table html-close-words-table
+          html-fp-start-plan html-fp-end-plan)
 
   ;; Lists every element name the tree builder, serializer, sanitizer or selector engine names directly; ids are the
   ;; 1-based positions in this list and 0 means an unknown (interned) name.
@@ -205,6 +208,95 @@
   (def html-tag-id ((s str) (a int) (b int)) -> i64
     (html-tag-id-i64 s (if (fixnump a) a -1) (if (fixnump b) b -1)))
 
+  ;; Maps a known tag symbol to its fast-path category code (0 bailout, 1 pure inline, 2 block, 3 p, 4 heading, 5 li,
+  ;; 6 formatting, 7 a, 8 void-fsok0, 9 hr, 10 input, 11 void-keep, 12 form, 13 button, 14 table, 15 iframe,
+  ;; 16 head-void, 17 title, 18 style, 19 script, 20 html, 21 head, 22 body, 23 tbody-sec, 24 tr, 25 cell).
+  (def- fast-cat-of ((name sym)) -> i64
+    (cond
+      ((member name '(abbr acronym audio bdi bdo canvas cite data datalist del dfn ins kbd label legend map mark
+                      meter output picture progress q samp slot span sub sup time var video)) 1)
+      ((member name '(address article aside blockquote center details dialog dir div dl fieldset figcaption figure
+                      footer header hgroup main menu nav ol search section summary ul)) 2)
+      ((eq name 'p) 3)
+      ((member name '(h1 h2 h3 h4 h5 h6)) 4)
+      ((eq name 'li) 5)
+      ((member name '(b big code em font i s small strike strong tt u)) 6)
+      ((eq name 'a) 7)
+      ((member name '(area br embed img keygen wbr)) 8)
+      ((eq name 'hr) 9)
+      ((eq name 'input) 10)
+      ((member name '(param source track)) 11)
+      ((eq name 'form) 12)
+      ((eq name 'button) 13)
+      ((eq name 'table) 14)
+      ((eq name 'iframe) 15)
+      ((member name '(base link meta)) 16)
+      ((eq name 'title) 17)
+      ((eq name 'style) 18)
+      ((eq name 'script) 19)
+      ((eq name 'html) 20)
+      ((eq name 'head) 21)
+      ((eq name 'body) 22)
+      ((member name '(tbody tfoot thead)) 23)
+      ((eq name 'tr) 24)
+      ((member name '(td th)) 25)
+      (t 0)))
+
+  ;; Builds the static 1-byte-per-tag fast-path category table at expansion time.
+  (defmacro make-fast-cats ()
+    (let ((go (lambda (self xs acc)
+                (if (null xs) (bytes-concat (reverse acc))
+                  (self self (cdr xs) (cons (bytes-byte (fast-cat-of (car xs))) acc))))))
+      (go go (tag-list) (list (bytes-byte 0)))))
+
+  ;; Returns the static fast-path category table.
+  (def html-fast-cat-table () -> str
+    (make-fast-cats))
+
+  ;; Returns the fast-path category code of known tag id i (0 for unknown or bailout tags).
+  (def html-tag-fast-cat ((i i64)) -> i64
+    (if (and (fx> i 0) (fx< i (len (html-fast-cat-table)))) (byte (html-fast-cat-table) i) 0))
+
+  ;; Builds the static 1-byte-per-tag name-length table at expansion time.
+  (defmacro make-close-lens ()
+    (let ((go (lambda (self xs acc)
+                (if (null xs) (bytes-concat (reverse acc))
+                  (self self (cdr xs) (cons (bytes-byte (len (symbol-to-string (car xs)))) acc))))))
+      (go go (tag-list) (list (bytes-byte 0)))))
+
+  ;; Returns the static tag name-length table.
+  (def html-close-len-table () -> str
+    (make-close-lens))
+
+  ;; Returns the byte length of known tag id i, or 0 for unknown ids.
+  (def html-tag-close-len ((i i64)) -> i64
+    (if (and (fx> i 0) (fx< i (len (html-close-len-table)))) (byte (html-close-len-table) i) 0))
+
+  ;; Builds the static 7-byte-per-tag closing-match table: "<name>>" padded with NUL for len<=6, or first 7 bytes of name for len==7.
+  (defmacro make-close-words ()
+    (let* ((pad7 (lambda (s)
+                   (let ((go (lambda (me k acc) (if (>= k 7) (bytes-concat (reverse acc))
+                                                  (me me (+ k 1) (cons (bytes-byte (if (< k (len s)) (byte s k) 0)) acc))))))
+                     (go go 0 nil))))
+           (entry (lambda (nm)
+                    (let ((n (len nm)))
+                      (cond ((<= n 6) (pad7 (cat nm ">")))
+                            ((= n 7) nm)
+                            (t (pad7 ""))))))
+           (go (lambda (self xs acc)
+                 (if (null xs) (bytes-concat (reverse acc))
+                   (self self (cdr xs) (cons (entry (symbol-to-string (car xs))) acc))))))
+      (go go (tag-list) (list (pad7 "")))))
+
+  ;; Returns the static 7-byte packed closing-tag match table.
+  (def html-close-words-table () -> str
+    (make-close-words))
+
+  ;; Returns the packed 56-bit closing-tag match word for known tag id i (0 for len > 7 or unknown).
+  (def html-tag-close-word ((i i64)) -> i64
+    (let ((off (fx* i 7)))
+      (if (and (fx> i 0) (fx<= (fx+ off 7) (len (html-close-words-table)))) (bytes-u56-at (html-close-words-table) off) 0)))
+
   ;; Finds name in an (lower . adjusted) table, returning the adjusted spelling or name itself.
   (def- adjust ((name str) (tbl (list (pair str str)))) -> str
     (cond ((null tbl) name) ((equal (car (car tbl)) name) (cdr (car tbl))) (t (adjust name (cdr tbl)))))
@@ -252,4 +344,64 @@
           ("tablevalues" . "tableValues") ("targetx" . "targetX") ("targety" . "targetY")
           ("textlength" . "textLength") ("viewbox" . "viewBox") ("viewtarget" . "viewTarget")
           ("xchannelselector" . "xChannelSelector") ("ychannelselector" . "yChannelSelector")
-          ("zoomandpan" . "zoomAndPan"))))))
+          ("zoomandpan" . "zoomAndPan")))))
+
+  ;; Validates and plans a start tag in full-document fast-path; returns packed (kind << 24) | (new-mode << 16) | new-flags
+  ;; where kind: 0 bail, 1 push, 2 void, 4 raw/rcdata, 5 head-push, 6 form-push.
+  (def html-fp-start-plan ((mode i64) (flags i64) (cat i64) (cur-cat i64)) -> i64
+    (let ((p-op (fxand flags 2)) (li-op (fxand flags 4)) (a-op (fxand flags 8))
+          (btn-op (fxand flags 16)) (fm-op (fxand flags 32)) (fdepth (fxand (fxshr flags 6) 3)))
+      (cond
+        ((fx= cat 0) 0)
+        ((or (fx= mode 6) (fx= mode 14))
+         (cond
+           ((fx= cat 1) (fxor (fxshl 1 24) (fxor (fxshl mode 16) flags)))
+           ((fx= cat 2) (if (fx= p-op 0) (fxor (fxshl 1 24) (fxor (fxshl mode 16) flags)) 0))
+           ((fx= cat 3) (if (fx= p-op 0) (fxor (fxshl 1 24) (fxor (fxshl mode 16) (fxor flags 2))) 0))
+           ((fx= cat 4) (if (and (fx= p-op 0) (not (fx= cur-cat 4))) (fxor (fxshl 1 24) (fxor (fxshl mode 16) flags)) 0))
+           ((fx= cat 5) (if (and (fx= p-op 0) (fx= li-op 0)) (fxor (fxshl 1 24) (fxor (fxshl mode 16) (fxor (fxand flags -2) 4))) 0))
+           ((fx= cat 6) (if (fx< fdepth 3) (fxor (fxshl 1 24) (fxor (fxshl mode 16) (fx+ flags 64))) 0))
+           ((fx= cat 7) (if (and (fx= a-op 0) (fx< fdepth 3)) (fxor (fxshl 1 24) (fxor (fxshl mode 16) (fx+ (fxor flags 8) 64))) 0))
+           ((fx= cat 8) (fxor (fxshl 2 24) (fxor (fxshl mode 16) (fxand flags -2))))
+           ((fx= cat 9) (if (fx= p-op 0) (fxor (fxshl 2 24) (fxor (fxshl mode 16) (fxand flags -2))) 0))
+           ((fx= cat 10) (if (fx= (fxand flags 1) 0) (fxor (fxshl 2 24) (fxor (fxshl mode 16) flags)) 0))
+           ((fx= cat 11) (fxor (fxshl 2 24) (fxor (fxshl mode 16) flags)))
+           ((fx= cat 12) (if (and (fx= p-op 0) (fx= fm-op 0)) (fxor (fxshl 6 24) (fxor (fxshl mode 16) (fxor flags 32))) 0))
+           ((fx= cat 13) (if (fx= btn-op 0) (fxor (fxshl 1 24) (fxor (fxshl mode 16) (fxor (fxand flags -2) 16))) 0))
+           ((fx= cat 14)
+            (if (and (fx= mode 6) (fx= p-op 0))
+              (fxor (fxshl 1 24) (fxor (fxshl 8 16) (fxor (fxshl (fxand flags 222) 8) (fxand flags 32)))) 0))
+           ((fx= cat 15) (fxor (fxshl 4 24) (fxor (fxshl mode 16) (fxand flags -2))))
+           ((fx= cat 16) (fxor (fxshl 2 24) (fxor (fxshl mode 16) flags)))
+           ((or (fx= cat 17) (fx= cat 18) (fx= cat 19)) (fxor (fxshl 4 24) (fxor (fxshl mode 16) flags)))
+           (t 0)))
+        ((and (fx= mode 8) (fx= cat 23)) (fxor (fxshl 1 24) (fxor (fxshl 12 16) flags)))
+        ((and (fx= mode 12) (fx= cat 24)) (fxor (fxshl 1 24) (fxor (fxshl 13 16) flags)))
+        ((and (fx= mode 13) (fx= cat 25)) (fxor (fxshl 1 24) (fxor (fxshl 14 16) (fxand flags 65313))))
+        ((and (fx= mode 1) (fx= cat 20)) (fxor (fxshl 1 24) (fxor (fxshl 2 16) flags)))
+        ((and (fx= mode 2) (fx= cat 21)) (fxor (fxshl 5 24) (fxor (fxshl 3 16) flags)))
+        ((and (fx= mode 3) (fx= cat 16)) (fxor (fxshl 2 24) (fxor (fxshl 3 16) flags)))
+        ((and (fx= mode 3) (or (fx= cat 17) (fx= cat 18) (fx= cat 19))) (fxor (fxshl 4 24) (fxor (fxshl 3 16) flags)))
+        ((and (fx= mode 5) (fx= cat 22)) (fxor (fxshl 1 24) (fxor (fxshl 6 16) (fxand flags -2))))
+        (t 0))))
+
+  ;; Computes next (new-mode << 16) | new-flags on matching end tag of category cat, or -1 to bail out.
+  (def html-fp-end-plan ((mode i64) (flags i64) (cat i64)) -> i64
+    (cond
+      ((and (fx= mode 14) (fx= cat 25)) (fxor (fxshl 13 16) (fxand flags 65313)))
+      ((and (fx= mode 13) (fx= cat 24)) (fxor (fxshl 12 16) flags))
+      ((and (fx= mode 12) (fx= cat 23)) (fxor (fxshl 8 16) flags))
+      ((and (fx= mode 8) (fx= cat 14))
+       (fxor (fxshl 6 16) (fxor (fxand flags 33) (fxand (fxshr flags 8) 222))))
+      ((and (fx= mode 3) (fx= cat 21)) (fxor (fxshl 5 16) flags))
+      ((or (fx= mode 6) (fx= mode 14))
+       (case cat
+         ((1 2 4) (fxor (fxshl mode 16) flags))
+         ((3) (fxor (fxshl mode 16) (fxand flags -3)))
+         ((5) (fxor (fxshl mode 16) (fxand flags -5)))
+         ((6) (fxor (fxshl mode 16) (fx- flags 64)))
+         ((7) (fxor (fxshl mode 16) (fx- (fxand flags -9) 64)))
+         ((12) (fxor (fxshl mode 16) (fxand flags -33)))
+         ((13) (fxor (fxshl mode 16) (fxand flags -17)))
+         (else -1)))
+      (t -1))))
