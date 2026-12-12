@@ -35,7 +35,7 @@
   (def- min2 ((a i64) (b i64)) -> i64 (if (fx< a b) a b))
 
   (def soa-seed-pair ((n i64) (seed i64) (w f64) (h f64)) -> (tuple f64-vec f64-vec)
-    (let ((cnt (if (fx<= n 0) 0 n)))
+    (let ((cnt (clamp-n n 1048576)))
       (vec (seed-x-loop (f64-vec-make cnt 0.0) 0 cnt seed w)
            (seed-y-loop (f64-vec-make cnt 0.0) 0 cnt seed h))))
 
@@ -79,10 +79,12 @@
 
   (def soa-chase-hits! ((ex !f64-vec) (ey !f64-vec) (px f64) (py f64) (hit-r f64) (n i64))
       -> (tuple f64-vec f64-vec i64)
-    (let* ((lx (len ex))
-           (ly (len ey))
-           (cnt (clamp-n n (min2 lx ly))))
-      (respawn-hits-loop ex ey px py (f64* hit-r hit-r) 0 cnt 0)))
+    (if (not (and (f64= (f64- hit-r hit-r) 0.0) (f64> hit-r 0.0)))
+      (vec ex ey 0)
+      (let* ((lx (len ex))
+             (ly (len ey))
+             (cnt (clamp-n n (min2 lx ly))))
+        (respawn-hits-loop ex ey px py (f64* hit-r hit-r) 0 cnt 0))))
 
   ;; G2A: 200-circle settling & pairwise separation!
   ;; Step 1: Integrate positions & wall bounces, then tail-call pairs-outer (100% unique FBIP, zero tuple realloc).
@@ -161,13 +163,16 @@
   (def soa-collide-step! ((cx !f64-vec) (cy !f64-vec) (vx !f64-vec) (vy !f64-vec)
                           (dt f64) (grav f64) (rad f64) (n i64))
       -> (tuple f64-vec f64-vec f64-vec f64-vec i64)
-    (let* ((lcx (len cx))
-           (lcy (len cy))
-           (lvx (len vx))
-           (lvy (len vy))
-           (cap (min2 (min2 lcx lcy) (min2 lvx lvy)))
-           (cnt (clamp-n n cap)))
-      (c-int-loop cx cy vx vy dt (f64* grav dt) rad (f64- 640.0 rad) 0 cnt)))
+    (if (not (and (f64= (f64- dt dt) 0.0) (f64= (f64- grav grav) 0.0) (f64= (f64- rad rad) 0.0)))
+      (vec cx cy vx vy 0)
+      (let* ((lcx (len cx))
+             (lcy (len cy))
+             (lvx (len vx))
+             (lvy (len vy))
+             (cap (min2 (min2 lcx lcy) (min2 lvx lvy)))
+             (cnt (clamp-n n cap))
+             (r-safe (if (f64> rad 0.0) rad 0.0)))
+        (c-int-loop cx cy vx vy dt (f64* grav dt) r-safe (f64- 640.0 r-safe) 0 cnt))))
 
   (def soa-checksum-pair ((xs f64-vec) (ys f64-vec)) -> f64
     (f64+ (f64-vec-sum xs) (f64-vec-sum ys))))

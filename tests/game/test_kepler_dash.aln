@@ -125,6 +125,11 @@
               ((not (and (fx= bx 2) (fx= by 2))) 29)
               ((not (and (fx= cx 2) (fx= cy 2))) 30)
               ((not (and (fx= dx 7) (fx= dy 13))) 31)
+              ;; Regression: procgen-find-open avoids 61-bit fixnum wraparound when ax/ay is min/max fixnum.
+              ((mv-let (sc0 sr0) (gproc/procgen-sector 42 1)
+                 (mv-let (ex ey _) (gproc/procgen-find-open sc0 sr0 -1152921504606846976 8)
+                   (mv-let (fx0 fy0 _) (gproc/procgen-find-open sc0 sr0 576460752303423488 576460752303423488)
+                     (not (and (fx= ex fx0) (fx= ey fy0) (gproc/procgen-tile-open? sc0 ex ey)))))) 32)
               (t 0))))))))
 
 ;; Regression checks for huge finite AGIN/AGOV coords, procgen OOB/short-vec, and blocked-center fallback.
