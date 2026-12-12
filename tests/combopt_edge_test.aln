@@ -164,9 +164,46 @@
     (check (flow-is? (f/flow-max-flow n (at uvc 0) (at uvc 1) (at uvc 2) 0 (fx- n 1) nil lim) 1)
       "6000-vertex Dinic chain O(1) stack")))
 
+;; Alternating +B/-B integer matrix stressing maximal dual swings across i32 and i64 kernels.
+(def- alt-i64 ((r i64) (c i64) (b i64) (i i64) (out !i64-vec)) -> i64-vec
+  (if (fx>= i (fx* r c)) out
+    (let* ((ri (fx/ i c)) (ci (fxmod i c)) (v (if (fx<= ci ri) (fx- 0 b) b)))
+      (alt-i64 r c b (fx+ i 1) (i64-vec-set out i v)))))
+
+;; Alternating +/-(1 + 2^-52) f64 matrix routing through pack-i64-opt into the i64 fast path.
+(def- alt-f64 ((n i64) (i i64) (out !f64-vec)) -> f64-vec
+  (if (fx>= i (fx* n n)) out
+    (let* ((ri (fx/ i n)) (ci (fxmod i n)) (v (if (fx<= ci ri) -1.0000000000000002 1.0000000000000002)))
+      (alt-f64 n (fx+ i 1) (f64-vec-set out i v)))))
+
+;; Sums an exact integer dual vector for strong-duality verification.
+(def- sum-ints ((v (vec int)) (i i64) (acc int)) -> int
+  (if (fx>= i (len v)) acc (sum-ints v (fx+ i 1) (+ acc (at v i)))))
+
+;; Verifies W7-C packed i32/i64 and float-lifted assignment fast paths on boundary magnitudes, ties, and shapes.
+(def- assignment-w7c-fastpaths () -> bool
+  (let* ((l (lim/opt-limits))
+         (b16 (fx/ 1073741820 (fx+ (fx* 16 16) 2)))
+         (b56 72057594037927936)
+         (ok-dual (lambda ((r (res/Result a/Assignment str))) -> bool
+                    (match r
+                      ((res/Err _) nil)
+                      ((res/Ok z)
+                       (= (a/assignment-exact-value z)
+                          (+ (sum-ints (a/assignment-exact-row-duals z) 0 0)
+                             (sum-ints (a/assignment-exact-column-duals z) 0 0))))))))
+    (and (check (funcall ok-dual (a/assign-linear-sum (alt-i64 16 16 b16 0 (i64-vec-make 256 0)) 16 16 'min l)) "i32 bound min")
+         (check (funcall ok-dual (a/assign-linear-sum (alt-i64 16 16 (fx+ b16 1) 0 (i64-vec-make 256 0)) 16 16 'max l)) "i64 fallback max")
+         (check (funcall ok-dual (a/assign-linear-sum (alt-i64 16 16 b56 0 (i64-vec-make 256 0)) 16 16 'min l)) "i64 2^56 bound")
+         (check (funcall ok-dual (a/assign-linear-sum (i64-vec-make 64 b56) 8 8 'min l)) "all-equal 2^56")
+         (check (funcall ok-dual (a/assign-linear-sum (alt-i64 1 100 b16 0 (i64-vec-make 100 0)) 1 100 'min l)) "1x100 packed")
+         (check (funcall ok-dual (a/assign-linear-sum (alt-i64 100 1 b16 0 (i64-vec-make 100 0)) 100 1 'max l)) "100x1 transpose")
+         (check (funcall ok-dual (a/assign-linear-sum (alt-f64 32 0 (f64-vec-make 1024 0.0)) 32 32 'min l)) "f64 pack-i64-opt min")
+         (check (funcall ok-dual (a/assign-linear-sum (alt-f64 32 0 (f64-vec-make 1024 0.0)) 32 32 'max l)) "f64 pack-i64-opt max"))))
+
 ;; Throws only for a test assertion. Any solver raise also exits the test with a failure.
 (def main () -> str
-  (if (and (flow-boundaries) (cycles) (assignment-boundaries) (dyadic-certificate) (milp-statuses) (tiny-row)
-           (flow-deep-chain-stack) (fuzz 0 43 (lim/opt-limits)))
+  (if (and (flow-boundaries) (cycles) (assignment-boundaries) (assignment-w7c-fastpaths) (dyadic-certificate)
+           (milp-statuses) (tiny-row) (flow-deep-chain-stack) (fuzz 0 43 (lim/opt-limits)))
     "COMBOPT_EDGE_OK trials=60000 raises=0 ALL_TESTS_PASSED"
     (error "combopt edge verification failed")))

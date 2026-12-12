@@ -217,7 +217,7 @@
         (let* (((vf f64-vec) v) (ph (make-Phase next vf lp g))
                (w (f64+ (f64- lp (orbit-logp o)) (f64- (orbit-kinetic o) (f64* 0.5 kin)))))
           (if (not (fin? w)) (invalid-leaf ph)
-            (let ((a (cond ((ge? w 0.0) 1.0) ((f64< w -745.0) 0.0) (t (m/exp w)))))
+            (let ((a (cond ((ge? w 0.0) 1.0) ((f64< w -746.0) 0.0) (t (m/exp w)))))
               (make-Tree ph ph ph vf w 1.0 a 1 (f64< w -1000.0) (ge? w -1000.0))))))
       (let* ((a (f64-vec-ref v i)) (b (f64-vec-ref g i)) (w (f64+ a (f64* h b))))
         (leaf-kk-go! x o next g metric (f64-vec-set v i w) (fx+ i 1) n h lp
