@@ -1012,7 +1012,7 @@
                  nil)))
     (if (not (null coal))
       (let* ((r (cadr (car r1)))
-             (acc0 (if (and (pairp acc) (fx= (car (car acc)) 163) (fx= (cadr (car acc)) d) (fx= (nth 2 (car acc)) d))
+             (acc0 (if (and (not (fx= d s)) (pairp acc) (fx= (car (car acc)) 163) (fx= (cadr (car acc)) d) (fx= (nth 2 (car acc)) d))
                      (cdr acc) acc))
              (acc1 (if (fx= r s) acc0 (cons (list 163 r r) acc0)))
              (cm1 (if (null copy-m) nil (xa-be-x64-peep-al-del-copy r (xa-be-x64-peep-al-del-copy d copy-m nil) nil)))

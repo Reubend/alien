@@ -540,6 +540,19 @@
                            "dedup-traps off when stp-off covers catch-top [x28 + 208] (and exactly when any store width meets it)"
                            (cat (cat "store-width mismatches:" m10) (cat " | " (vec-ref g10 1)))))))))))))))
 
+;; Verify `xa-be-a64-peep-run-r6` invalidates `qslot-m` for 3-arg numeric `(v-eor vd vn vm)` while preserving 4-arg `(v-eor b16 vd vn vm)`.
+(def- check-v-eor-qslot-guard ((comp str)) -> i64 (!io !exec)
+  (let* ((a1 "(((stur-q 0 29 -32) (v-eor 0 1 2) (ldur-q 0 29 -32) (ret)) #(() () () () () nil () nil) -64 nil 0 nil nil nil nil nil (nil) nil nil () nil)")
+         (a2 "(((stur-q 0 29 -32) (v-eor b16 3 0 2) (ldur-q 0 29 -32) (ret)) #(() () () () () nil () nil) -64 nil 0 nil nil nil nil nil (nil) nil nil () nil)")
+         (r1 (sh/exec-cmd (list comp "--call" "xa-be-a64-peep-run-r6" "--args" a1) ""))
+         (r2 (sh/exec-cmd (list comp "--call" "xa-be-a64-peep-run-r6" "--args" a2) ""))
+         (o1 (s/trim (vec-ref r1 1)))
+         (o2 (s/trim (vec-ref r2 1))))
+    (fx+ (ck (and (fx= (vec-ref r1 0) 0) (equal o1 "((stur-q 0 29 -32) (v-eor 0 1 2) (ldur-q 0 29 -32) (ret))"))
+           "peep-run-r6 keeps ldur-q reload after 3-arg (v-eor vd vn vm)" o1)
+         (ck (and (fx= (vec-ref r2 0) 0) (equal o2 "((stur-q 0 29 -32) (v-eor b16 3 0 2) (ret))"))
+           "peep-run-r6 still elides redundant ldur-q after 4-arg (v-eor b16 vd vn vm)" o2))))
+
 ;; Verify compiler-level ldp guards (xA==xBase, xA==xB, out-of-range >504) and exact +/-32 KiB tbz & +/-1 MiB cbz layout boundaries.
 (def- check-compiler-guards ((comp str)) -> i64 (!io !exec)
   (let* ((r1 (sh/exec-cmd (list comp "--call" "xa-be-a64-selftest") ""))
@@ -553,7 +566,7 @@
          (r9 (sh/exec-cmd (list comp "--call" "xa-be-a64-peep-pair-ldst" "--args" "(((ldr-x 30 29 8) (str-x 30 29 16) (ldr-x 29 29 0) (ret)) nil)") ""))
          (r10 (sh/exec-cmd (list comp "--call" "xa-be-a64-peep-pair-ldst" "--args" "(((stp-off 16 16 29 -4) (ldr-x 29 29 0) (stur-x 0 29 -32) (ret)) nil)") ""))
          (r11 (sh/exec-cmd (list comp "--call" "xa-be-a64-peep-pair-ldst" "--args" "(((stp-off 16 16 29 -4) (str-x 5 29 -28) (stur-x 0 29 -32) (ret)) nil)") "")))
-    (fx+ (check-compiler-guards-ext comp)
+    (fx+ (fx+ (check-compiler-guards-ext comp) (check-v-eor-qslot-guard comp))
       (fx+ (ck (and (fx= (vec-ref r1 0) 0) (equal (s/trim (vec-ref r1 1)) "t"))
              "xa-be-a64-selftest (incl. +/-32 KiB tbz, +/-1 MiB cbz, scalar peepholes)" (cat (vec-ref r1 1) (vec-ref r1 2)))
         (fx+ (ck (and (fx= (vec-ref r2 0) 0) (equal (s/trim (vec-ref r2 1)) "((ldr-x 0 0 0) (ldr-x 1 0 8) (ret))"))

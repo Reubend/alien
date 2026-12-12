@@ -736,7 +736,69 @@
       "xa-air-opt-r2-selftest (SROA l.shr + R1-H load2-win + pinned h.refine guards)"
       (cat out " " (at r 2)))))
 
-;; Entry point: verify headroom splits and run all 20 differential -O1/-O2/GC64K + --verify-ir fuzz suites.
+;; Differential stress suite covering high GPR+FP pressure, MV `i64-ctz` returns, and near-FIXMAX dense `case`.
+(def- suite-ra-peep-ctz-src () -> str
+  (cat
+    "(def- mv-ctz-4 ((x i64) (y i64))\n"
+    "  (values (i64-ctz x) (i64-ctz y) (i64-ctz (fx+ x y)) (i64-ctz (fxxor x y))))\n"
+    "(def- ctz-zero ((k i64)) -> i64\n"
+    "  (let ((v (if (fx= (fxand k 1) 0) 0 k))) (i64-ctz v)))\n"
+    "(def- case-hi (x)\n"
+    "  (case x (1152921504606846970 10) (1152921504606846971 11) (1152921504606846972 12)\n"
+    "    (1152921504606846973 13) (1152921504606846974 14) (1152921504606846975 15) (else -1)))\n"
+    "(def- ra-rot ((n i64) (a0 i64) (a1 i64) (a2 i64) (a3 i64) (a4 i64) (a5 i64)\n"
+    "              (a6 i64) (a7 i64) (f0 f64) (f1 f64) (f2 f64) (f3 f64)) -> i64\n"
+    "  (if (fx<= n 0)\n"
+    "    (fx+ (fx+ (fx+ a0 a1) (fx+ a2 a3)) (fx+ (fx+ a4 a5) (fx+ (fx+ a6 a7) (int (f64+ (f64+ f0 f1) (f64+ f2 f3))))))\n"
+    "    (let ((p (cons a0 a7)))\n"
+    "      (bind (m0 m1 m2 m3) (mv-ctz-4 a0 (fx+ a1 n))\n"
+    "        (ra-rot (fx- n 1) a1 a2 a3 a4 a5 a6 a7\n"
+    "          (fxand (fx+ (fx+ (car p) (cdr p)) (fx+ (fx+ m0 m1) (fx+ m2 m3))) 65535)\n"
+    "          f1 f2 f3 (f64+ f0 0.5))))))\n"
+    "(def xa-cli-main () -> i64 !io\n"
+    "  (let ((r1 (ra-rot 18 0 1 2 3 4 5 6 7 1.0 2.0 3.0 4.0))\n"
+    "        (r2 (fx+ (ctz-zero 0) (fx+ (ctz-zero 12) (ctz-zero 13))))\n"
+    "        (r3 (fx+ (case-hi 1152921504606846970) (fx+ (case-hi 1152921504606846975) (case-hi 0)))))\n"
+    "    (bind (c0 c1 c2 c3) (mv-ctz-4 0 24)\n"
+    "      (print (cat \"RACTZ:\" (str r1) \":\" (str r2) \":\" (str r3) \":\" (str c0) \":\" (str c1) \":\" (str c2) \":\" (str c3)))\n"
+    "      0)))\n"))
+
+;; Invoke `build/alien-compiler --call fn --args args` and return its result vector.
+(def- call-comp ((comp str) (fn str) (args str)) -> any (!fs-ro !exec)
+  (if (sh/exec-p comp)
+    (sh/exec-cmd (list comp "--call" fn "--args" args) "")
+    (vec -1 "" "missing build/alien-compiler")))
+
+;; Direct compiler-pass checks for x86-64 `tzcnt` self-zero/MV-ret coalescing, `'fold` clean-base, and `sp-post-polish` live-r guards.
+(def- check-x64-peep-soundness () -> i64 (!io !fs-ro !exec)
+  (let* ((comp "./build/alien-compiler")
+         (fr "#(x64-fr t 0 0 0 -128 -128 0 nil nil nil nil 0 0 nil 0 0 0 0 0 0 0 0 0 0)")
+         (r1 (call-comp comp "xa-be-x64-peephole" (cat "(((163 9 9) (189 9 9) (1 0 9) (21)) " fr " nil nil)")))
+         (r2 (call-comp comp "xa-be-x64-post-peep-raw-opts" "(((163 1 1) (189 1 1) (1 0 1) (21)) nil t)"))
+         (r3 (call-comp comp "xa-be-x64-post-peep-raw-opts" "(((189 1 7) (1 0 1) (21)) nil nil)"))
+         (r4 (call-comp comp "xa-be-x64-post-peep-raw-opts" "(((189 2 7) (1 0 2) (21)) nil nil)"))
+         (r5 (call-comp comp "xa-be-x64-post-peep-raw-opts" "(((189 8 7) (1 0 8) (21)) nil nil)"))
+         (r6 (call-comp comp "xa-be-x64-framed-raw-opt"
+               "(((0 \"f\") (18 5) (1 5 4) (20 1515870720) (12 4 48) (3 5 -16 12) (5 \"e\" \".Lstore\") (0 \".Lredef\") (2 12 7 0) (7 \".Lload\") (0 \".Lstore\") (14 10 6 8) (3 5 -24 10) (4 10 0) (11 7 8) (5 \"ne\" \".Lredef\") (0 \".Lload\") (2 8 5 -24) (23 8 12) (22 0 0) (23 0 8) (2 9 5 -24) (23 9 12) (22 0 0) (23 0 9) (2 12 5 -16) (1 4 5) (19 5) (21)) t)"))
+         (r7 (call-comp comp "xa-be-x64-framed-raw-opt"
+               "(((0 \"f\") (18 5) (1 5 4) (20 1515870720) (12 4 48) (148 8 7 12 0 16) (142 8 0 0) (11 12 32) (163 9 9) (148 8 12 7 0 0) (136 8 0 9) (1 0 8) (4 12 0) (22 0 0) (1 4 5) (19 5) (21)) t)"))
+         (o1 (s/trim (at r1 1))) (o2 (s/trim (at r2 1)))
+         (o3 (s/trim (at r3 1))) (o4 (s/trim (at r4 1))) (o5 (s/trim (at r5 1)))
+         (o6 (s/trim (at r6 1))) (o7 (s/trim (at r7 1))))
+    (fx+ (report (and (fx= (at r1 0) 0) (equal o1 "((163 9 9) (189 0 9) (21))"))
+           "xa-be-x64-peep-arm-189 keeps (163 d d) when d == s" o1)
+      (fx+ (report (and (fx= (at r2 0) 0) (equal o2 "((163 1 1) (163 0 0) (189 0 1) (21))"))
+             "xa-be-x64-pp-raw-loop keeps (163 d d) when d == s" o2)
+        (fx+ (report (and (fx= (at r3 0) 0) (equal o3 "((189 1 7) (1 0 1) (21))")
+                          (fx= (at r4 0) 0) (equal o4 "((189 2 7) (1 0 2) (21))")
+                          (fx= (at r5 0) 0) (equal o5 "((189 8 7) (1 0 8) (21))"))
+               "xa-be-x64-pp-tzcnt-coal preserves MV ret regs rcx/rdx/r8 when single-ret-p=nil" (cat o3 " | " o4 " | " o5))
+          (fx+ (report (and (fx= (at r6 0) 0) (fx>= (string-find o6 "(14 10 6 8)" 0) 0) (fx>= (string-find o6 "(23 8 12)" 0) 0))
+                 "xa-be-x64-remat-add-spills refuses 'fold when base-r is redefined after store" o6)
+               (report (and (fx= (at r7 0) 0) (fx>= (string-find o7 "(148 8 12 7 0 0)" 0) 0) (fx>= (string-find o7 "(136 8 0 9)" 0) 0))
+                 "xa-be-x64-sp-post-polish refuses clause (a) when r is live after store" o7)))))))
+
+;; Entry point: verify headroom splits and run all 21 differential -O1/-O2/GC64K + --verify-ir fuzz suites.
 (def xa-cli-main () -> i64 (!io !fs !exec !try)
   (let ((alien "./build/alien"))
     (if (not (sh/exec-p alien))
@@ -745,6 +807,7 @@
              (e1 (check-caps (m8-split-shards) 3000 nil))
              (f0 (report (equal e1 "") "30 split compiler/verifier/linker shards exist and stay <= 3,000 LOC" e1))
              (fr2 (check-r2-selftest))
+             (fpeep (check-x64-peep-soundness))
              (qemu (sh/which "qemu-aarch64"))
              (node (sh/which "node"))
              (fa (run-diff-suite alien tdir "arith_ovf" (suite-arith-src) "ARITH:11999764:35493015" t qemu node))
@@ -770,8 +833,10 @@
                     "R3REF:142898:142862:0:2864:6:32" t qemu node))
              (fp20 (run-diff-suite alien tdir "pin_refine_cs_uiv2_pwf" (suite-pin-refine-cs-uiv2-pwf-src)
                      "PIN20:35:5:10:4:23:97" t qemu node))
-             (fails (fx+ (fx+ (fx+ f0 fr2) (fx+ fa (fx+ fb (fx+ fc fd))))
-                         (fx+ (fx+ fe ff) (fx+ fg (fx+ fh (fx+ fi (fx+ fj (fx+ fk (fx+ fw (fx+ fu (fx+ fc2 (fx+ fr (fx+ fs (fx+ fgc (fx+ fedge (fx+ fr3 fp20)))))))))))))))))
+             (fractz (run-diff-suite alien tdir "ra_peep_ctz" (suite-ra-peep-ctz-src)
+                       "RACTZ:6032:128:24:64:3:3:3" t qemu node))
+             (fails (fx+ (fx+ (fx+ f0 (fx+ fr2 fpeep)) (fx+ fa (fx+ fb (fx+ fc fd))))
+                         (fx+ (fx+ fe ff) (fx+ fg (fx+ fh (fx+ fi (fx+ fj (fx+ fk (fx+ fw (fx+ fu (fx+ fc2 (fx+ fr (fx+ fs (fx+ fgc (fx+ fedge (fx+ fr3 (fx+ fp20 fractz))))))))))))))))))
         (if (fx= fails 0) (sh/rm-rf tdir) (print (cat "[INFO] kept failing artifacts in " tdir)))
         (print (cat "=== m8_opt_diff_fuzz_test: " (if (fx= fails 0) "PASS" "FAIL")
                     " (" (str fails) " failures) ==="))
