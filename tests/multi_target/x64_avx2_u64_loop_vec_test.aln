@@ -482,7 +482,7 @@
          (a-copy-scr (sh/exec-cmd (list comp "--call" "xa-be-x64-avx-analyze" "--args"
                        (cat "((jl-r 3 8 7 " (cat body " 6) 69)"))) ""))
          (m-copy-post (sh/exec-cmd (list comp "--call" "xa-be-x64-avx-match-latch" "--args"
-                        "(((22 3 7) (27 0 1) (1 1 3) (11 3 8) (27 0 1) (27 1 2) (35 1 13) (1 1 2) (11 2 7)) (5 "l" 9))") ""))
+                        "(((22 3 7) (27 0 1) (1 1 3) (11 3 8) (27 0 1) (27 1 2) (35 1 13) (1 1 2) (11 2 7)) (5 \"l\" 9))") ""))
          (a-sub-neg (sh/exec-cmd (list comp "--call" "xa-be-x64-avx-analyze" "--args"
                       "((js 3 8 nil ((11 2 7) (1 6 2) (35 6 13) (24 0 6)) -1) 5)") ""))
          (a-ror-neg (sh/exec-cmd (list comp "--call" "xa-be-x64-avx-analyze" "--args"
