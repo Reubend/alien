@@ -155,13 +155,14 @@
   (def ets-shard-idx-i64 ((key i64) (n-shards i64)) -> i64
     (ets-shard-idx-i64-seeded key n-shards 0))
 
-  ;; Round n up to a power of two within [16, max-cap].
+  ;; Round n up to a power of two within [16, max-cap], capping at 2^59 so left-shift never wraps 61-bit fixnums.
   (def- pow2-loop ((n i64) (p i64) (max-cap i64)) -> i64
-    (if (or (fx>= p n) (fx>= p max-cap)) p (pow2-loop n (fxshl p 1) max-cap)))
+    (if (or (fx>= p n) (fx>= p max-cap) (fx>= p 576460752303423488)) p (pow2-loop n (fxshl p 1) max-cap)))
 
-  ;; Compute a valid power-of-two table capacity in [16, max-cap].
+  ;; Compute a valid power-of-two table capacity in [16, min(max-cap, 2^59)].
   (def ets-pow2-cap ((n i64) (max-cap i64)) -> i64
-    (pow2-loop (if (fx< n 16) 16 n) 16 max-cap))
+    (let ((hi (cond ((fx< max-cap 16) 16) ((fx> max-cap 576460752303423488) 576460752303423488) (t max-cap))))
+      (pow2-loop (if (fx< n 16) 16 n) 16 hi)))
 
   ;; Round non-negative byte size n up to a 64-byte cache-line multiple.
   (def- align64 ((n i64)) -> i64

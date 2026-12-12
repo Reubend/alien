@@ -622,6 +622,11 @@
     (check (closed-bool (s/bounded-chan-send ch 2) 'closed) "cap=1 send after close")
     (check (closed-bool (s/bounded-chan-close ch) 'closed) "cap=1 close after send after close")
     (check (null (recv-timeout 0)) "zero stale DOWN after cap=1 send-after-close"))
+  ;; 2b. Capacity = 2^60 - 1 must compute ceil(cap/2) without 61-bit fixnum wrap.
+  (let ((ch (s/bounded-chan-new 1152921504606846975 drain-chan)))
+    (check (eq (s/bounded-chan-send ch 7) t) "cap=FIXMAX send succeeds")
+    (check (eq (s/bounded-chan-close ch) t) "cap=FIXMAX close succeeds")
+    (check (null (recv-timeout 0)) "zero stale DOWN after cap=FIXMAX close"))
   ;; 3. Zero PID burn across 1,000 sends + close + 100 repeated post-close sends and closes.
   (let* ((p-before (spawn (lambda () t) nil))
          (ch (s/bounded-chan-new 4 drain-chan)))

@@ -232,14 +232,15 @@
   ;; Deterministic staggered election timeout in ticks (6..6+2(n-1) in-memory, 10..10+4(n-1) persistent), rotated by term.
   ;; so replicas rarely split votes.
   (def- election-ticks ((st RaftNodeState) (n i64) (has-store bool)) -> i64
-    (let ((slots (if (fx> n 0) n 1)))
+    (let* ((slots (if (fx> n 0) n 1))
+           (r0 (fxmod (fxand (raftnodestate-id st) 1152921504606846975) slots))
+           (r1 (fxmod (fxand (raftnodestate-term st) 1152921504606846975) slots)))
       (fx+ (rw/min-election-ticks-for has-store)
-           (fx* (rw/election-stagger-for has-store)
-                (fxmod (fx+ (raftnodestate-id st) (fx* 3 (raftnodestate-term st))) slots)))))
+           (fx* (rw/election-stagger-for has-store) (fxmod (fx+ r0 (fx* 3 r1)) slots)))))
 
-  ;; Return true when votes form a strict majority of total replicas.
+  ;; Return true when votes form a strict majority of total replicas without 61-bit multiply overflow.
   (def raft-majority ((votes i64) (total i64)) -> bool
-    (and (fx> total 0) (fx> (fx* votes 2) total)))
+    (and (fx> total 0) (fx> votes (fx/ total 2))))
 
   ;; Compare candidate and voter log tails using Raft's term-first ordering.
   (def raft-log-up-to-date ((candidate-term i64) (candidate-index i64)

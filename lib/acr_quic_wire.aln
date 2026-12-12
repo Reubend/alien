@@ -6,7 +6,8 @@
 
 (module acr_quic_wire
   (export
-    b1 be32 rd24 rd32 be-int zeros xor-bytes ct-eq imin imax hex-loop unhex hexc vlq-ceiling vlq-encode vlq
+    b1 be32 rd24 rd32 be-int zeros xor-bytes ct-eq imin imax fx-sat-add fx-sat-sub fx-sat-mul-pos
+    hex-loop unhex hexc vlq-ceiling vlq-encode vlq
     vlq-size-at vlq-ok vlq-at vlq-decode vlqs pn-bytes enc-ack max-stream-count zero-run stream-count-at
     dec-ack-ranges dec-lenbytes pn-nonce hp-mask pad-min pad-short-1200 reserved-set QSent make-qsent qsent-pn qsent-time
     qsent-size qsent-frames ChunkTree CkTip SentTree SnTip QStream make-qstream qstream-id qstream-tx-head qstream-tx-pos
@@ -130,6 +131,27 @@
 
   ;; Larger of two fixnums.
   (def imax ((a i64) (b i64)) -> i64 (if (fx> a b) a b))
+
+  ;; Saturating 61-bit signed fixnum addition (clamps at +/-2^60 boundaries instead of wrapping).
+  (def fx-sat-add ((a i64) (b i64)) -> i64
+    (cond
+      ((and (fx> b 0) (fx> a (fx- 1152921504606846975 b))) 1152921504606846975)
+      ((and (fx< b 0) (fx< a (fx- -1152921504606846976 b))) -1152921504606846976)
+      (t (fx+ a b))))
+
+  ;; Saturating 61-bit signed fixnum subtraction (clamps at +/-2^60 boundaries instead of wrapping).
+  (def fx-sat-sub ((a i64) (b i64)) -> i64
+    (cond
+      ((and (fx< b 0) (fx> a (fx+ 1152921504606846975 b))) 1152921504606846975)
+      ((and (fx> b 0) (fx< a (fx+ -1152921504606846976 b))) -1152921504606846976)
+      (t (fx- a b))))
+
+  ;; Saturating 61-bit multiplication for non-negative fixnums (returns 0 when either operand <= 0).
+  (def fx-sat-mul-pos ((a i64) (b i64)) -> i64
+    (cond
+      ((or (fx<= a 0) (fx<= b 0)) 0)
+      ((fx> a (fx/ 1152921504606846975 b)) 1152921504606846975)
+      (t (fx* a b))))
 
   ;; Lowercase hex digit for a nibble.
   (def- hex-nib ((v i64)) -> str (bytes-byte (if (fx< v 10) (fx+ 48 v) (fx+ 87 v))))
@@ -837,14 +859,15 @@
       ((SnNode l q r _ _ _) (sn-all r (cons q (sn-all l acc))))
       (_ acc)))
 
-  ;; Time-threshold loss delay: 9/8 of the larger RTT estimate without 61-bit multiply wrap, at least 1 ms.
+  ;; Time-threshold loss delay: 9/8 of the larger RTT estimate without 61-bit multiply or add wrap, at least 1 ms.
   (def loss-delay ((cc QCong)) -> i64
-    (let ((r (imax (qcong-srtt cc) (qcong-latest cc))))
-      (imax 1000000 (fx+ r (fx/ r 8)))))
+    (let ((r (imax 0 (imax (qcong-srtt cc) (qcong-latest cc)))))
+      (imax 1000000 (fx-sat-add r (fx/ r 8)))))
 
-  ;; Probe timeout period for space i, before exponential backoff.
+  ;; Probe timeout period for space i, before exponential backoff (saturating 61-bit ns math).
   (def pto-period ((cc QCong) (i i64)) -> i64
-    (fx+ (qcong-srtt cc) (fx+ (imax (fx* 4 (qcong-rttvar cc)) 1000000) (if (fx= i 2) 5000000 0))))
+    (fx-sat-add (imax 0 (qcong-srtt cc))
+      (fx-sat-add (imax (fx-sat-mul-pos 4 (imax 0 (qcong-rttvar cc))) 1000000) (if (fx= i 2) 5000000 0))))
 
   ;; Fold an RTT sample into the smoothed estimates (RFC 9002 Section 5.3) without 61-bit multiply wrap.
   (def rtt-update ((cc QCong) (sample i64)) -> QCong
@@ -861,11 +884,17 @@
 
   ;; NewReno growth for one acknowledged packet: slow start below ssthresh, else congestion avoidance.
   (def (cc-on-ack f) ((cc QCong) (p (QSent f))) -> QCong
-    (let ((bif (qcong-with-bif cc (imax 0 (fx- (qcong-bif cc) (qsent-size p))))))
+    (let* ((sz (imax 0 (qsent-size p)))
+           (cw (imax 1 (qcong-cwnd cc)))
+           (bif (qcong-with-bif cc (imax 0 (fx-sat-sub (qcong-bif cc) sz)))))
       (cond
         ((fx<= (qsent-time p) (qcong-recovery cc)) bif)
-        ((fx< (qcong-cwnd cc) (qcong-ssthresh cc)) (qcong-with-cwnd bif (fx+ (qcong-cwnd cc) (qsent-size p))))
-        (t (qcong-with-cwnd bif (fx+ (qcong-cwnd cc) (imax 1 (fx/ (fx* 1200 (qsent-size p)) (qcong-cwnd cc)))))))))
+        ((fx< (qcong-cwnd cc) (qcong-ssthresh cc)) (qcong-with-cwnd bif (fx-sat-add cw sz)))
+        (t
+         (let ((inc (if (fx<= sz (fx/ 1152921504606846975 1200))
+                      (fx/ (fx* 1200 sz) cw)
+                      (fx-sat-mul-pos 1200 (fx/ sz cw)))))
+           (qcong-with-cwnd bif (fx-sat-add cw (imax 1 inc))))))))
 
   ;; NewReno congestion event: halve the window once per recovery period.
   (def cc-on-loss ((cc QCong) (sent-time i64) (now i64)) -> QCong
@@ -912,10 +941,10 @@
         (lost-packets (cdr ps) la cutoff
           (if (or (fx>= (fx- la (qsent-pn p)) 3) (fx<= (qsent-time p) cutoff)) (cons p acc) acc)))))
 
-  ;; Earliest non-negative deadline of ps (send time plus delay), else best.
+  ;; Earliest non-negative deadline of ps (send time plus delay, saturating), else best.
   (def (loss-deadline-loop f) ((ps (list (QSent f))) (delay i64) (best i64)) -> i64
     (if (null ps) best
-      (let ((dl (fx+ (qsent-time (car ps)) delay)))
+      (let ((dl (fx-sat-add (qsent-time (car ps)) (imax 0 delay))))
         (loss-deadline-loop (cdr ps) delay (if (and (fx>= dl 0) (or (fx< best 0) (fx< dl best))) dl best)))))
 
   ;; Minimum of two deadlines where -1 means none.
@@ -957,8 +986,8 @@
   ;; the anti-amplification check conservative.
   (def max-pkt () -> i64 1300)
 
-  ;; Absolute deadline tmo milliseconds after now.
-  (def deadline-after ((now i64) (tmo i64)) -> i64 (fx+ now (fx* (imax 0 tmo) 1000000)))
+  ;; Absolute deadline tmo milliseconds after now (saturates at 2^60 - 1 instead of wrapping).
+  (def deadline-after ((now i64) (tmo i64)) -> i64 (fx-sat-add now (fx-sat-mul-pos (imax 0 tmo) 1000000)))
 
   ;; Most concurrently live server connections per listener.
   (def max-server-conns () -> i64 512)
@@ -986,7 +1015,7 @@
 
   ;; Bytes needed to encode pn so the peer can recover it given our largest acknowledged packet.
   (def pn-encode-len ((pn i64) (largest-acked i64)) -> i64
-    (let ((num (if (fx< largest-acked 0) (fx+ pn 1) (fx- pn largest-acked))))
+    (let ((num (if (fx< largest-acked 0) (fx-sat-add (imax 0 pn) 1) (imax 0 (fx-sat-sub pn largest-acked)))))
       (cond ((fx< num 128) 1) ((fx< num 32768) 2) ((fx< num 8388608) 3) (t 4))))
 
   ;; Recover a full packet number from its truncated nbits encoding (RFC 9000 Appendix A.3).
@@ -1128,7 +1157,8 @@
 
   ;; Receive limit consumed + w, capped at the varint ceiling 2^60-1 instead of wrapping past it.
   (def window-end ((consumed i64) (w i64)) -> i64
-    (if (fx> w (fx- (vlq-ceiling) consumed)) (vlq-ceiling) (fx+ consumed w)))
+    (let ((c (imax 0 consumed)) (win (imax 0 w)))
+      (if (fx> win (fx- (vlq-ceiling) c)) (vlq-ceiling) (fx+ c win))))
 
   ;; Encode standard RFC 9000 Section 18 transport parameters (active_connection_id_limit = 4, optional 0x0c).
   (def encode-tp-raw ((client bool) (odcid str) (scid str) (idle-ms i64) (max-data i64) (msd i64) (ms i64)
@@ -1238,13 +1268,14 @@
 
   ;; Advance stream and connection receive windows after consuming n bytes, returning updated state and new limits.
   (def flow-consume-credit ((st QStream) (fl QFlow) (w i64) (cw i64) (n i64)) -> CreditRes
-    (let* ((read (fx+ (qstream-rx-read st) n))
+    (let* ((dn (imax 0 n))
+           (read (fx-sat-add (imax 0 (qstream-rx-read st)) dn))
            (smax (window-end read w))
-           (bump (and (fx< (qstream-rx-fin st) 0) (fx< (fx- (qstream-rx-max st) read) (imax 1 (fx/ w 2)))
+           (bump (and (fx< (qstream-rx-fin st) 0) (fx< (fx-sat-sub (qstream-rx-max st) read) (imax 1 (fx/ (imax 0 w) 2)))
                       (fx> smax (qstream-rx-max st))))
            (st2 (qstream-with-rx-max (qstream-with-rx-read st read) (if bump smax (qstream-rx-max st))))
-           (tot (fx+ (qflow-rx-read fl) n))
+           (tot (fx-sat-add (imax 0 (qflow-rx-read fl)) dn))
            (cmax (window-end tot cw))
-           (cbump (and (fx< (fx- (qflow-rx-max-data fl) tot) (imax 1 (fx/ cw 2))) (fx> cmax (qflow-rx-max-data fl))))
+           (cbump (and (fx< (fx-sat-sub (qflow-rx-max-data fl) tot) (imax 1 (fx/ (imax 0 cw) 2))) (fx> cmax (qflow-rx-max-data fl))))
            (fl2 (qflow-with-rx-max-data (qflow-with-rx-read fl tot) (if cbump cmax (qflow-rx-max-data fl)))))
       (make-creditres st2 fl2 (if bump smax 0) (if cbump cmax 0)))))

@@ -635,15 +635,18 @@
 
   ;; Pull up to max-b bytes from reversed ready queue rq (total length rlen), preserving chunk order.
   (def pull-rx-chunks ((rq (list str)) (rlen i64) (fin-all bool) (max-b i64)) -> RxPull
-    (if (fx<= rlen max-b)
-      (let ((data (if (null (cdr rq)) (car rq) (bytes-concat (reverse rq)))))
-        (make-rxpull data nil 0 fin-all))
-      (let* ((fwd (reverse rq))
-             (tk (take-rx-chunks fwd max-b 0 nil))
-             (taken (car tk))
-             (rem (cdr tk))
-             (data (if (null (cdr taken)) (car taken) (bytes-concat taken))))
-        (make-rxpull data (reverse rem) (fx- rlen (len data)) (and fin-all (null rem))))))
+    (cond
+      ((null rq) (make-rxpull "" nil 0 fin-all))
+      ((fx<= rlen max-b)
+       (let ((data (if (null (cdr rq)) (car rq) (bytes-concat (reverse rq)))))
+         (make-rxpull data nil 0 fin-all)))
+      (t
+       (let* ((fwd (reverse rq))
+              (tk (take-rx-chunks fwd max-b 0 nil))
+              (taken (car tk))
+              (rem (cdr tk))
+              (data (if (null (cdr taken)) (car taken) (bytes-concat taken))))
+         (make-rxpull data (reverse rem) (fx- rlen (len data)) (and fin-all (null rem)))))))
 
   ;; ==========================================================================
   ;; 5. O(1) chunked stream send queue
@@ -731,14 +734,15 @@
       (let ((e (w/imin n (fx+ pos csz))))
         (split-chunks-loop s e n csz (cons (sub s pos e) acc)))))
 
-  ;; Split s into <= csz byte slices (zero-copy single-element list when (len s) <= csz).
+  ;; Split s into <= csz byte slices (zero-copy single-element list when csz <= 0 or (len s) <= csz).
   (def split-send-chunks ((s str) (csz i64)) -> (list str)
-    (if (fx<= (len s) csz) (list s) (split-chunks-loop s 0 (len s) csz nil)))
+    (if (or (fx<= csz 0) (fx<= (len s) csz)) (list s) (split-chunks-loop s 0 (len s) csz nil)))
 
   ;; Compute PTO deadline for space i given latest in-flight send time ls and congestion state cc, or -1.
   (def pto-deadline-val ((ls i64) (has-tx bool) (cc w/QCong) (i i64)) -> i64
     (if (or (fx< ls 0) (not has-tx)) -1
-      (fx+ ls (fx* (w/pto-period cc i) (fxshl 1 (w/imin 10 (w/qcong-pto-count cc)))))))
+      (w/fx-sat-add ls
+        (w/fx-sat-mul-pos (w/pto-period cc i) (fxshl 1 (w/imin 10 (w/imax 0 (w/qcong-pto-count cc))))))))
 
   ;; Partition a batch of UDP datagrams into <= 3400 B sublists so every actor message hits the 4 KiB slab cache.
   (def- chunk-dgrams-loop ((ds (list (pair str (pair str (list i64))))) (bytes i64)
@@ -799,8 +803,8 @@
                          (hs-tmo i64) (last-rx i64) (idle-ms i64) (pto i64) (l0 i64) (l1 i64) (l2 i64)) -> i64
     (if (fx>= state 2) (w/dl-min calls linger)
       (w/dl-min (w/dl-min calls crd)
-        (w/dl-min (if (or client (not (fx= state 0))) -1 (fx+ born hs-tmo))
-          (w/dl-min (fx+ last-rx (idle-timeout-ns idle-ms))
+        (w/dl-min (if (or client (not (fx= state 0))) -1 (w/fx-sat-add born (w/imax 0 hs-tmo)))
+          (w/dl-min (w/fx-sat-add last-rx (idle-timeout-ns idle-ms))
             (w/dl-min pto (w/dl-min l0 (w/dl-min l1 l2))))))))
 
   ;; Highest space with send keys, preferring 1-RTT for application closes.

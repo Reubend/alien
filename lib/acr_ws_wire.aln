@@ -327,15 +327,20 @@
   ;; RFC 6455 XOR masking/unmasking of the n bytes data[base..base+n) with a 4-byte key, as a wire-order chunk
   ;; list (masking is relative to the payload start, so base only selects where the payload lies).
   (def ws-xor-mask-chunks ((data str) (base i64) (n i64) (mask-u32 i64)) -> (list str)
-    (let ((aligned (fxand n -8)))
-      (xor-mask-words data base aligned mask-u32
-        (xor-mask-tail data base n aligned mask-u32 nil))))
+    (let ((dlen (len data)))
+      (if (or (fx<= n 0) (fx< base 0) (fx> base dlen) (fx> n (fx- dlen base)))
+        nil
+        (let ((aligned (fxand n -8)))
+          (xor-mask-words data base aligned mask-u32
+            (xor-mask-tail data base n aligned mask-u32 nil))))))
 
   ;; Unmask the payload directly from its enclosing buffer, with the key at mask-off.
   (def ws-unmask ((buf str) (base i64) (n i64) (mask-off i64)) -> str
-    (if (fx= n 0)
-      ""
-      (bytes-concat (ws-xor-mask-chunks buf base n (bytes-u32-at buf mask-off)))))
+    (let ((blen (len buf)))
+      (if (or (fx<= n 0) (fx< base 0) (fx> base blen) (fx> n (fx- blen base))
+              (fx< mask-off 0) (fx> mask-off (fx- blen 4)))
+        ""
+        (bytes-concat (ws-xor-mask-chunks buf base n (bytes-u32-at buf mask-off))))))
 
   ;; Encode the RFC 6455 payload-length field (7-bit, 16-bit or 64-bit form) with the mask bit mbit.
   (def- ws-len-hdr ((plen i64) (mbit i64)) -> str
@@ -355,10 +360,11 @@
     (let* ((b0 (fxor (if fin 128 0) (fxand opcode 15)))
            (plen (len payload)))
       (if masked-p
-        (bytes-concat
-          (cons (bytes-byte b0)
-            (cons (ws-len-hdr plen 128)
-              (cons mask4 (ws-xor-mask-chunks payload 0 plen (bytes-u32-at mask4 0))))))
+        (let ((m4 (cond ((fx= (len mask4) 4) mask4) ((fx> (len mask4) 4) (sub mask4 0 4)) (t (bytes-u32 0)))))
+          (bytes-concat
+            (cons (bytes-byte b0)
+              (cons (ws-len-hdr plen 128)
+                (cons m4 (ws-xor-mask-chunks payload 0 plen (bytes-u32-at m4 0)))))))
         (cat (bytes-byte b0) (ws-len-hdr plen 0) payload))))
 
   ;; Return t if byte b is a valid RFC 3629 UTF-8 continuation byte (0x80..0xBF).

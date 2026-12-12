@@ -447,7 +447,7 @@
     (if (fx<= capacity 0)
       (error "bounded-chan-new: capacity must be positive")
       (let* (((owner (pid ChanReply)) (self))
-             (batch (fx/ (fx+ capacity 1) 2))
+             (batch (fx+ (fx/ capacity 2) (fxand capacity 1)))
              ((ctrl (pid (ChanCtrlMsg a)))
               (spawn (lambda ()
                        (monitor owner)
