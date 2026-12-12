@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 386 670" width="390" height="670" role="img" aria-label="PNG decode (ms)">
   <title>PNG decode (ms)</title>
-  <desc>PNG decode (ms): 8 scored rows · lower is better. exploratory: load 23/23, CV 21/23. Alien 0.53x-0.94x the libpng time</desc>
+  <desc>PNG decode (ms): 8 scored rows · lower is better. exploratory: load 23/23, CV 20/23. Alien 0.53x-0.90x the libpng time</desc>
   <style>text { font-family: system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif; }</style>
   <rect x="2.0" y="2.0" width="382.0" height="666.0" rx="10" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1"/>
   <text x="16.0" y="29.0" font-size="16.5" font-weight="700" fill="#1f2328">PNG decode (ms)</text>
@@ -11,71 +11,71 @@
   <text x="131.1" y="68.0" font-size="13.0" font-weight="600" fill="#57606a">libpng 1.6.59</text>
   <rect x="247.7" y="59.0" width="10.0" height="10.0" rx="2.5" fill="#0284c7"/>
   <text x="261.7" y="68.0" font-size="13.0" font-weight="600" fill="#57606a">Wuffs 0.4</text>
-  <text x="16.0" y="88.0" font-size="13.5" fill="#57606a">exploratory: load 23/23, CV 21/23</text>
+  <text x="16.0" y="88.0" font-size="13.5" fill="#57606a">exploratory: load 23/23, CV 20/23</text>
   <text x="16.0" y="110.0" font-size="14.5" font-weight="700" fill="#1f2328">photo1080_rgb8</text>
-  <text x="16.0" y="128.0" font-size="14.5" font-weight="500" fill="#57606a"><tspan font-weight="700" fill="#0f766e">34.5 ms</tspan> vs <tspan font-weight="600" fill="#475569">37.6 ms</tspan> / <tspan font-weight="600" fill="#0284c7">36.6 ms</tspan></text>
+  <text x="16.0" y="128.0" font-size="14.5" font-weight="500" fill="#57606a"><tspan font-weight="700" fill="#0f766e">32.5 ms</tspan> vs <tspan font-weight="600" fill="#475569">37.0 ms</tspan> / <tspan font-weight="600" fill="#0284c7">34.2 ms</tspan></text>
   <rect x="16.0" y="134.5" width="354.0" height="7.0" rx="3" fill="#eaeef2"/>
-  <rect x="16.0" y="134.5" width="324.9" height="7.0" rx="3" fill="#0f766e"/>
+  <rect x="16.0" y="134.5" width="310.9" height="7.0" rx="3" fill="#0f766e"/>
   <rect x="16.0" y="143.5" width="354.0" height="7.0" rx="3" fill="#eaeef2"/>
   <rect x="16.0" y="143.5" width="354.0" height="7.0" rx="3" fill="#475569"/>
   <rect x="16.0" y="152.5" width="354.0" height="7.0" rx="3" fill="#eaeef2"/>
-  <rect x="16.0" y="152.5" width="345.1" height="7.0" rx="3" fill="#0284c7"/>
+  <rect x="16.0" y="152.5" width="326.6" height="7.0" rx="3" fill="#0284c7"/>
   <text x="16.0" y="173.0" font-size="14.5" font-weight="700" fill="#1f2328">photo1080_rgb8_adam7</text>
-  <text x="16.0" y="191.0" font-size="14.5" font-weight="500" fill="#57606a"><tspan font-weight="700" fill="#0f766e">45.7 ms</tspan> vs <tspan font-weight="600" fill="#475569">60.1 ms</tspan> / <tspan font-weight="600" fill="#0284c7">52.7 ms</tspan></text>
+  <text x="16.0" y="191.0" font-size="14.5" font-weight="500" fill="#57606a"><tspan font-weight="700" fill="#0f766e">42.9 ms</tspan> vs <tspan font-weight="600" fill="#475569">57.7 ms</tspan> / <tspan font-weight="600" fill="#0284c7">50.2 ms</tspan></text>
   <rect x="16.0" y="197.5" width="354.0" height="7.0" rx="3" fill="#eaeef2"/>
-  <rect x="16.0" y="197.5" width="268.9" height="7.0" rx="3" fill="#0f766e"/>
+  <rect x="16.0" y="197.5" width="263.1" height="7.0" rx="3" fill="#0f766e"/>
   <rect x="16.0" y="206.5" width="354.0" height="7.0" rx="3" fill="#eaeef2"/>
   <rect x="16.0" y="206.5" width="354.0" height="7.0" rx="3" fill="#475569"/>
   <rect x="16.0" y="215.5" width="354.0" height="7.0" rx="3" fill="#eaeef2"/>
-  <rect x="16.0" y="215.5" width="310.4" height="7.0" rx="3" fill="#0284c7"/>
+  <rect x="16.0" y="215.5" width="307.9" height="7.0" rx="3" fill="#0284c7"/>
   <text x="16.0" y="236.0" font-size="14.5" font-weight="700" fill="#1f2328">photo12mp_rgb8</text>
-  <text x="16.0" y="254.0" font-size="14.5" font-weight="500" fill="#57606a"><tspan font-weight="700" fill="#0f766e">219.2 ms</tspan> vs <tspan font-weight="600" fill="#475569">232.4 ms</tspan> / <tspan font-weight="600" fill="#0284c7">214.0 ms</tspan></text>
+  <text x="16.0" y="254.0" font-size="14.5" font-weight="500" fill="#57606a"><tspan font-weight="700" fill="#0f766e">206.9 ms</tspan> vs <tspan font-weight="600" fill="#475569">229.0 ms</tspan> / <tspan font-weight="600" fill="#0284c7">208.7 ms</tspan></text>
   <rect x="16.0" y="260.5" width="354.0" height="7.0" rx="3" fill="#eaeef2"/>
-  <rect x="16.0" y="260.5" width="333.9" height="7.0" rx="3" fill="#0f766e"/>
+  <rect x="16.0" y="260.5" width="319.7" height="7.0" rx="3" fill="#0f766e"/>
   <rect x="16.0" y="269.5" width="354.0" height="7.0" rx="3" fill="#eaeef2"/>
   <rect x="16.0" y="269.5" width="354.0" height="7.0" rx="3" fill="#475569"/>
   <rect x="16.0" y="278.5" width="354.0" height="7.0" rx="3" fill="#eaeef2"/>
-  <rect x="16.0" y="278.5" width="325.9" height="7.0" rx="3" fill="#0284c7"/>
+  <rect x="16.0" y="278.5" width="322.6" height="7.0" rx="3" fill="#0284c7"/>
   <text x="16.0" y="299.0" font-size="14.5" font-weight="700" fill="#1f2328">gray1080_g8</text>
-  <text x="16.0" y="317.0" font-size="14.5" font-weight="500" fill="#57606a"><tspan font-weight="700" fill="#0f766e">17.4 ms</tspan> vs <tspan font-weight="600" fill="#475569">21.4 ms</tspan> / <tspan font-weight="600" fill="#0284c7">23.5 ms</tspan></text>
+  <text x="16.0" y="317.0" font-size="14.5" font-weight="500" fill="#57606a"><tspan font-weight="700" fill="#0f766e">16.4 ms</tspan> vs <tspan font-weight="600" fill="#475569">21.4 ms</tspan> / <tspan font-weight="600" fill="#0284c7">23.3 ms</tspan></text>
   <rect x="16.0" y="323.5" width="354.0" height="7.0" rx="3" fill="#eaeef2"/>
-  <rect x="16.0" y="323.5" width="262.4" height="7.0" rx="3" fill="#0f766e"/>
+  <rect x="16.0" y="323.5" width="249.1" height="7.0" rx="3" fill="#0f766e"/>
   <rect x="16.0" y="332.5" width="354.0" height="7.0" rx="3" fill="#eaeef2"/>
-  <rect x="16.0" y="332.5" width="323.6" height="7.0" rx="3" fill="#475569"/>
+  <rect x="16.0" y="332.5" width="324.6" height="7.0" rx="3" fill="#475569"/>
   <rect x="16.0" y="341.5" width="354.0" height="7.0" rx="3" fill="#eaeef2"/>
   <rect x="16.0" y="341.5" width="354.0" height="7.0" rx="3" fill="#0284c7"/>
   <text x="16.0" y="362.0" font-size="14.5" font-weight="700" fill="#1f2328">sticker1024_rgba8</text>
-  <text x="16.0" y="380.0" font-size="14.5" font-weight="500" fill="#57606a"><tspan font-weight="700" fill="#0f766e">18.3 ms</tspan> vs <tspan font-weight="600" fill="#475569">22.0 ms</tspan> / <tspan font-weight="600" fill="#0284c7">20.4 ms</tspan></text>
+  <text x="16.0" y="380.0" font-size="14.5" font-weight="500" fill="#57606a"><tspan font-weight="700" fill="#0f766e">17.7 ms</tspan> vs <tspan font-weight="600" fill="#475569">21.8 ms</tspan> / <tspan font-weight="600" fill="#0284c7">19.8 ms</tspan></text>
   <rect x="16.0" y="386.5" width="354.0" height="7.0" rx="3" fill="#eaeef2"/>
-  <rect x="16.0" y="386.5" width="295.7" height="7.0" rx="3" fill="#0f766e"/>
+  <rect x="16.0" y="386.5" width="287.9" height="7.0" rx="3" fill="#0f766e"/>
   <rect x="16.0" y="395.5" width="354.0" height="7.0" rx="3" fill="#eaeef2"/>
   <rect x="16.0" y="395.5" width="354.0" height="7.0" rx="3" fill="#475569"/>
   <rect x="16.0" y="404.5" width="354.0" height="7.0" rx="3" fill="#eaeef2"/>
-  <rect x="16.0" y="404.5" width="328.8" height="7.0" rx="3" fill="#0284c7"/>
+  <rect x="16.0" y="404.5" width="322.2" height="7.0" rx="3" fill="#0284c7"/>
   <text x="16.0" y="425.0" font-size="14.5" font-weight="700" fill="#1f2328">ui840_rgba8</text>
-  <text x="16.0" y="443.0" font-size="14.5" font-weight="500" fill="#57606a"><tspan font-weight="700" fill="#0f766e">3.3 ms</tspan> vs <tspan font-weight="600" fill="#475569">6.3 ms</tspan> / <tspan font-weight="600" fill="#0284c7">4.8 ms</tspan></text>
+  <text x="16.0" y="443.0" font-size="14.5" font-weight="500" fill="#57606a"><tspan font-weight="700" fill="#0f766e">3.3 ms</tspan> vs <tspan font-weight="600" fill="#475569">6.2 ms</tspan> / <tspan font-weight="600" fill="#0284c7">4.3 ms</tspan></text>
   <rect x="16.0" y="449.5" width="354.0" height="7.0" rx="3" fill="#eaeef2"/>
-  <rect x="16.0" y="449.5" width="187.1" height="7.0" rx="3" fill="#0f766e"/>
+  <rect x="16.0" y="449.5" width="186.8" height="7.0" rx="3" fill="#0f766e"/>
   <rect x="16.0" y="458.5" width="354.0" height="7.0" rx="3" fill="#eaeef2"/>
   <rect x="16.0" y="458.5" width="354.0" height="7.0" rx="3" fill="#475569"/>
   <rect x="16.0" y="467.5" width="354.0" height="7.0" rx="3" fill="#eaeef2"/>
-  <rect x="16.0" y="467.5" width="270.2" height="7.0" rx="3" fill="#0284c7"/>
+  <rect x="16.0" y="467.5" width="247.3" height="7.0" rx="3" fill="#0284c7"/>
   <text x="16.0" y="488.0" font-size="14.5" font-weight="700" fill="#1f2328">ui840_rgb8</text>
-  <text x="16.0" y="506.0" font-size="14.5" font-weight="500" fill="#57606a"><tspan font-weight="700" fill="#0f766e">3.9 ms</tspan> vs <tspan font-weight="600" fill="#475569">5.2 ms</tspan> / <tspan font-weight="600" fill="#0284c7">4.3 ms</tspan></text>
+  <text x="16.0" y="506.0" font-size="14.5" font-weight="500" fill="#57606a"><tspan font-weight="700" fill="#0f766e">3.8 ms</tspan> vs <tspan font-weight="600" fill="#475569">5.1 ms</tspan> / <tspan font-weight="600" fill="#0284c7">3.9 ms</tspan></text>
   <rect x="16.0" y="512.5" width="354.0" height="7.0" rx="3" fill="#eaeef2"/>
-  <rect x="16.0" y="512.5" width="263.5" height="7.0" rx="3" fill="#0f766e"/>
+  <rect x="16.0" y="512.5" width="260.6" height="7.0" rx="3" fill="#0f766e"/>
   <rect x="16.0" y="521.5" width="354.0" height="7.0" rx="3" fill="#eaeef2"/>
   <rect x="16.0" y="521.5" width="354.0" height="7.0" rx="3" fill="#475569"/>
   <rect x="16.0" y="530.5" width="354.0" height="7.0" rx="3" fill="#eaeef2"/>
-  <rect x="16.0" y="530.5" width="289.5" height="7.0" rx="3" fill="#0284c7"/>
+  <rect x="16.0" y="530.5" width="272.6" height="7.0" rx="3" fill="#0284c7"/>
   <text x="16.0" y="551.0" font-size="14.5" font-weight="700" fill="#1f2328">ui840_pal8</text>
   <text x="16.0" y="569.0" font-size="14.5" font-weight="500" fill="#57606a"><tspan font-weight="700" fill="#0f766e">1.6 ms</tspan> vs <tspan font-weight="600" fill="#475569">2.2 ms</tspan> / <tspan font-weight="600" fill="#0284c7">0.9 ms</tspan></text>
   <rect x="16.0" y="575.5" width="354.0" height="7.0" rx="3" fill="#eaeef2"/>
-  <rect x="16.0" y="575.5" width="254.6" height="7.0" rx="3" fill="#0f766e"/>
+  <rect x="16.0" y="575.5" width="252.2" height="7.0" rx="3" fill="#0f766e"/>
   <rect x="16.0" y="584.5" width="354.0" height="7.0" rx="3" fill="#eaeef2"/>
   <rect x="16.0" y="584.5" width="354.0" height="7.0" rx="3" fill="#475569"/>
   <rect x="16.0" y="593.5" width="354.0" height="7.0" rx="3" fill="#eaeef2"/>
-  <rect x="16.0" y="593.5" width="142.7" height="7.0" rx="3" fill="#0284c7"/>
+  <rect x="16.0" y="593.5" width="145.3" height="7.0" rx="3" fill="#0284c7"/>
   <rect x="16.0" y="618.0" width="354.0" height="36.0" rx="6" fill="#f1f5f9" stroke="#cbd5e1" stroke-width="0.9"/>
-  <text x="193.0" y="641.0" text-anchor="middle" font-size="13.5" font-weight="700" fill="#334155">Alien 0.53x-0.94x the libpng time</text>
+  <text x="193.0" y="641.0" text-anchor="middle" font-size="13.5" font-weight="700" fill="#334155">Alien 0.53x-0.90x the libpng time</text>
 </svg>
