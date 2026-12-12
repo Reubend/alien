@@ -456,9 +456,10 @@
         ((fx= m 0) n)
         ((fx= max-d 0) (if (tok/eq-str-slice? a 0 n b bo (fx+ bo m)) 0 1))
         (t
-         (let (((r0 !i32-vec) (init-dp-row (i32-vec-make (fx+ m 1) (fx+ max-d 1)) 0 m))
-               ((r1 !i32-vec) (i32-vec-make (fx+ m 1) (fx+ max-d 1))))
-           (lev-loop a b bo 1 0 0 0 max-d r0 r1 0 n m))))))
+         (let* ((md (lim/min-i64 max-d (lim/max-i64 n m)))
+                ((r0 !i32-vec) (init-dp-row (i32-vec-make (fx+ m 1) (fx+ md 1)) 0 m))
+                ((r1 !i32-vec) (i32-vec-make (fx+ m 1) (fx+ md 1))))
+           (lev-loop a b bo 1 0 0 0 md r0 r1 0 n m))))))
 
   ;; Exact bounded Levenshtein edit distance between strings a and b (returns max-d + 1 if distance > max-d).
   (def edit-distance-bounded ((a str) (b str) (max-d i64)) -> i64

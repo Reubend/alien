@@ -886,6 +886,26 @@
                    (_ nil))))
     (and z-ok r-ok b-ok lev-ok qt-ok inf-ok)))
 
+;; Regressions for 61-bit fixnum / i32 overflow on large k and max-d boundaries.
+(def- test-fixmax-regressions? () -> bool
+  (let* ((fixmax 1152921504606846975)
+         (ed-ok (and (fx= (bm25/edit-distance-bounded "kitten" "sitting" 2147483647) 3)
+                     (fx= (bm25/edit-distance-bounded "kitten" "sitting" fixmax) 3)
+                     (fx= (bm25/edit-distance-bounded "abc" "def" fixmax) 3)
+                     (fx= (bm25/edit-distance-bounded "" "abc" fixmax) 3)))
+         (docs (vec-make 70 "alpha beta"))
+         (vecs (vec-make 70 (f32-vec-make 4 1.0)))
+         (hq-ok (match (srch/hybrid-build docs vecs)
+                  ((res/Err _) nil)
+                  ((res/Ok hidx)
+                   (and (match (srch/hybrid-query hidx "alpha" (f32-vec-make 4 1.0) fixmax)
+                          ((res/Ok hs) (fx= (len hs) 70))
+                          (_ nil))
+                        (match (srch/hybrid-query hidx "alpha" (f32-vec-make 4 1.0) 288230376151711744)
+                          ((res/Ok hs) (fx= (len hs) 70))
+                          (_ nil)))))))
+    (and ed-ok hq-ok)))
+
 ;; Main entry point verifying BM25 oracle, 220-query BMW parity, BM25 features, HNSW core + bit-exact digest, and Hybrid search.
 (def main () -> str
   (cond
@@ -896,6 +916,7 @@
     ((not (test-search-zscore-and-stack?)) "FAIL: zscore underflow / large rrf stack regression")
     ((not (test-review-regressions?)) "FAIL: adversarial review regressions (C1/M5/M6/L1/L3/L4)")
     ((not (test-bm25-audit-regressions?)) "FAIL: bm25 256-term and exact blk-max-score regressions")
+    ((not (test-fixmax-regressions?)) "FAIL: fixmax edit-distance / hybrid-query candidate-k regressions")
     (t
      (match (test-hnsw-core?)
        ((res/Err e) (cat "FAIL: hnsw core: " e))
