@@ -142,37 +142,38 @@ fun xaBeX64EdgeHasConstP(argOps: Any?): Any? {
     }
 }
 
-// Check whether branching to a block reference requires emitting any variable or constant edge copies.
+// Check whether branching to a block reference requires emitting any variable/constant edge copies or loop-header GC scrubs.
 fun xaBeX64BrefHasCopiesP(bref: Any?, airFn: Any?, ctx: Any?): Any? {
     val bargs = xaAirVOpArg2(bref)
-    return (bargs != null &&
-        (xaBeX64EdgeHasConstP(bargs) != null || pairp(xaBeX64BrefEdgeMovs(bref, airFn, ctx))))
+    return ((bargs != null &&
+            (xaBeX64EdgeHasConstP(bargs) != null || pairp(xaBeX64BrefEdgeMovs(bref, airFn, ctx)))) ||
+        pairp(xaBeX64BackedgeScrubLocs(bref, airFn, ctx)))
 }
 
-// Emit pre-resolved variable parcopy moves followed by constant argument materializations for an edge.
+// Emit pre-resolved variable parcopy moves, constant argument materializations, and loop-header dead GC-slot scrubs.
 fun xaBeX64EmitEdgeCopiesMovs(movs: Any?, bref: Any?, airFn: Any?, ctx: Any?, st: Any?): Any? {
     val bargs = xaAirVOpArg2(bref)
-    if (movs == null && bargs == null) {
-        return st
-    } else {
-        val fr = ctx[4]
-        val st1 = if (movs == null) st else xaBeX64EmitParcopyMovs(movs, fr, st)
+    val slocs = xaBeX64BackedgeScrubLocs(bref, airFn, ctx)
+    val fr = ctx[4]
+    val st1 = if (movs == null) st else xaBeX64EmitParcopyMovs(movs, fr, st)
+    val st2 = run {
         if (bargs == null) {
-            return st1
+            st1
         } else {
             val dblk = xaAirVBlkAt(xaAirFnBlocks(airFn), ctx[7][xaAirVOpArg1(bref)])
-            return xaBeX64ConstEdgeArgs(xaAirBlkParams(dblk), bargs, ctx[2], ctx[3], fr, ctx[1], st1)
+            xaBeX64ConstEdgeArgs(xaAirBlkParams(dblk), bargs, ctx[2], ctx[3], fr, ctx[1], st1)
         }
+    }
+    if (slocs == null) {
+        return st2
+    } else {
+        return xaBeX64EmitScrubList(slocs, fr, st2)
     }
 }
 
-// Resolve and emit all variable and constant SSA block-argument transfers for one CFG edge.
+// Resolve and emit all variable/constant SSA block-argument transfers and loop-header GC scrubs for one CFG edge.
 fun xaBeX64EmitEdgeCopies(srcBid: Any?, bref: Any?, airFn: Any?, ctx: Any?, st: Any?): Any? {
-    if (xaAirVOpArg2(bref) == null) {
-        return st
-    } else {
-        return xaBeX64EmitEdgeCopiesMovs(xaBeX64BrefEdgeMovs(bref, airFn, ctx), bref, airFn, ctx, st)
-    }
+    return xaBeX64EmitEdgeCopiesMovs(xaBeX64BrefEdgeMovs(bref, airFn, ctx), bref, airFn, ctx, st)
 }
 
 // Emit edge copies for a block reference and jump to its label unless it falls through to next-bid.
@@ -1269,8 +1270,12 @@ fun xaBeX64EmitCcBr(cc: Any?, bid: Any?, tbref0: Any?, fbref0: Any?, nextBid: An
     val flbl = xaBeX64BlockLabel(blkLblMap, fbid)
     val tmovs = xaBeX64BrefEdgeMovs(tbref, airFn, ctx)
     val fmovs = xaBeX64BrefEdgeMovs(fbref, airFn, ctx)
-    val tecP = (xaBeX64EdgeHasConstP(xaAirVOpArg2(tbref)) != null || pairp(tmovs))
-    val fecP = (xaBeX64EdgeHasConstP(xaAirVOpArg2(fbref)) != null || pairp(fmovs))
+    val tecP = (xaBeX64EdgeHasConstP(xaAirVOpArg2(tbref)) != null ||
+        pairp(tmovs) ||
+        pairp(xaBeX64BackedgeScrubLocs(tbref, airFn, ctx)))
+    val fecP = (xaBeX64EdgeHasConstP(xaAirVOpArg2(fbref)) != null ||
+        pairp(fmovs) ||
+        pairp(xaBeX64BackedgeScrubLocs(fbref, airFn, ctx)))
     val tLh = (tbid == bid || (xaBeX64BlkLhP(airFn, tbid)) != null)
     val fLh = (fbid == bid || (xaBeX64BlkLhP(airFn, fbid)) != null)
     val invCc = xaBeX64InvertCc(cc)
@@ -1361,8 +1366,12 @@ fun xaBeX64EmitFcmp2Br(pred: Any?, bid: Any?, tbref0: Any?, fbref0: Any?, nextBi
     val flbl = xaBeX64BlockLabel(blkLblMap, fbid)
     val tmovs = xaBeX64BrefEdgeMovs(tbref, airFn, ctx)
     val fmovs = xaBeX64BrefEdgeMovs(fbref, airFn, ctx)
-    val tecP = (xaBeX64EdgeHasConstP(xaAirVOpArg2(tbref)) != null || pairp(tmovs))
-    val fecP = (xaBeX64EdgeHasConstP(xaAirVOpArg2(fbref)) != null || pairp(fmovs))
+    val tecP = (xaBeX64EdgeHasConstP(xaAirVOpArg2(tbref)) != null ||
+        pairp(tmovs) ||
+        pairp(xaBeX64BackedgeScrubLocs(tbref, airFn, ctx)))
+    val fecP = (xaBeX64EdgeHasConstP(xaAirVOpArg2(fbref)) != null ||
+        pairp(fmovs) ||
+        pairp(xaBeX64BackedgeScrubLocs(fbref, airFn, ctx)))
     val trR = if (tecP != null) xaBeX64NewLbl(".Lft_", st) else Pair(tlbl, st)
     val tEdge = trR.first
     val frR = if (fecP != null) xaBeX64NewLbl(".Lff_", trR.second) else Pair(flbl, trR.second)
@@ -2125,8 +2134,12 @@ fun xaBeX64LowerFusedWrBr(bid: Any?, prevIns: Any?, lastIns: Any?, term: Any?, n
     val nlbl = xaBeX64BlockLabel(ctx[6], nbid)
     val wmovs = xaBeX64BrefEdgeMovs(wbref, airFn, ctx)
     val nmovs = xaBeX64BrefEdgeMovs(nbref, airFn, ctx)
-    val wecP = (xaBeX64EdgeHasConstP(xaAirVOpArg2(wbref)) != null || pairp(wmovs))
-    val necP = (xaBeX64EdgeHasConstP(xaAirVOpArg2(nbref)) != null || pairp(nmovs))
+    val wecP = (xaBeX64EdgeHasConstP(xaAirVOpArg2(wbref)) != null ||
+        pairp(wmovs) ||
+        pairp(xaBeX64BackedgeScrubLocs(wbref, airFn, ctx)))
+    val necP = (xaBeX64EdgeHasConstP(xaAirVOpArg2(nbref)) != null ||
+        pairp(nmovs) ||
+        pairp(xaBeX64BackedgeScrubLocs(nbref, airFn, ctx)))
     val nr = if (necP != null) xaBeX64NewLbl(".Lvwn_", st) else Pair(nlbl, st)
     val st1 = if (necP != null) xaBeX64EmitColdEdgeStub(nr.first, nmovs, nbref, nlbl, airFn, ctx, nr.second) else nr.second
     val wr = if (wecP != null) xaBeX64NewLbl(".Lvww_", st1) else Pair(wlbl, st1)
@@ -2585,9 +2598,6 @@ fun xaBeX64LowerTermCatchRet(args: Any?, locMap: Any?, vmap: Any?, fr: Any?, dat
 fun xaBeX64LowerTermTrap(args: Any?, airFn: Any?, locMap: Any?, vmap: Any?, fr: Any?, dataMap: Any?, st: Any?): Any? {
     val kind = xaAirVOpArg1(args.first).toString()
     when {
-        kind == "leaf_bail" -> {
-            return xaBeX64LeafBailLower(dataMap, st)
-        }
         kind == "user" -> {
             val targs = args.second
             val argc = xaListLen(targs)

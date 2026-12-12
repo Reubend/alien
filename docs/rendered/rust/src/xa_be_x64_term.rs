@@ -141,40 +141,43 @@ pub fn xa_be_x64_edge_has_const_p(arg_ops: Val) -> Val {
     }
 }
 
-/// Check whether branching to a block reference requires emitting any variable or constant edge copies.
+/// Check whether branching to a block reference requires emitting any variable/constant edge copies or loop-header GC scrubs.
 pub fn xa_be_x64_bref_has_copies_p(bref: Val, air_fn: Val, ctx: Val) -> Val {
     let bargs = xa_air_v_op_arg2(bref);
-    if (!bargs.is_none()) {
-        al_or(xa_be_x64_edge_has_const_p(bargs), || pairp(xa_be_x64_bref_edge_movs(bref, air_fn, ctx)))
-    } else {
-        None
-    }
+    al_or(
+        if (!bargs.is_none()) {
+            al_or(xa_be_x64_edge_has_const_p(bargs), || pairp(xa_be_x64_bref_edge_movs(bref, air_fn, ctx)))
+        } else {
+            None
+        },
+        || pairp(xa_be_x64_backedge_scrub_locs(bref, air_fn, ctx))
+    )
 }
 
-/// Emit pre-resolved variable parcopy moves followed by constant argument materializations for an edge.
+/// Emit pre-resolved variable parcopy moves, constant argument materializations, and loop-header dead GC-slot scrubs.
 pub fn xa_be_x64_emit_edge_copies_movs(movs: Val, bref: Val, air_fn: Val, ctx: Val, st: Val) -> Val {
     let bargs = xa_air_v_op_arg2(bref);
-    if (movs.is_none() && bargs.is_none()) {
-        st
+    let slocs = xa_be_x64_backedge_scrub_locs(bref, air_fn, ctx);
+    let fr = al_at(ctx, 4);
+    let st1 = (if movs.is_none() { st } else { xa_be_x64_emit_parcopy_movs(movs, fr, st) });
+    let st2 = if bargs.is_none() {
+        st1
     } else {
-        let fr = al_at(ctx, 4);
-        let st1 = (if movs.is_none() { st } else { xa_be_x64_emit_parcopy_movs(movs, fr, st) });
-        if bargs.is_none() {
-            st1
-        } else {
+        {
             let dblk = xa_air_v_blk_at(xa_air_fn_blocks(air_fn), (al_at(ctx, 7)).get(xa_air_v_op_arg1(bref)));
             xa_be_x64_const_edge_args(xa_air_blk_params(dblk), bargs, al_at(ctx, 2), al_at(ctx, 3), fr, al_at(ctx, 1), st1)
         }
+    };
+    if slocs.is_none() {
+        st2
+    } else {
+        xa_be_x64_emit_scrub_list(slocs, fr, st2)
     }
 }
 
-/// Resolve and emit all variable and constant SSA block-argument transfers for one CFG edge.
+/// Resolve and emit all variable/constant SSA block-argument transfers and loop-header GC scrubs for one CFG edge.
 pub fn xa_be_x64_emit_edge_copies(src_bid: Val, bref: Val, air_fn: Val, ctx: Val, st: Val) -> Val {
-    if xa_air_v_op_arg2(bref).is_none() {
-        st
-    } else {
-        xa_be_x64_emit_edge_copies_movs(xa_be_x64_bref_edge_movs(bref, air_fn, ctx), bref, air_fn, ctx, st)
-    }
+    xa_be_x64_emit_edge_copies_movs(xa_be_x64_bref_edge_movs(bref, air_fn, ctx), bref, air_fn, ctx, st)
 }
 
 /// Emit edge copies for a block reference and jump to its label unless it falls through to next-bid.
@@ -1102,8 +1105,14 @@ pub fn xa_be_x64_emit_cc_br(cc: Val, bid: Val, tbref0: Val, fbref0: Val, next_bi
     let flbl = xa_be_x64_block_label(blk_lbl_map, fbid);
     let tmovs = xa_be_x64_bref_edge_movs(tbref, air_fn, ctx);
     let fmovs = xa_be_x64_bref_edge_movs(fbref, air_fn, ctx);
-    let tec_p = al_or(xa_be_x64_edge_has_const_p(xa_air_v_op_arg2(tbref)), || pairp(tmovs));
-    let fec_p = al_or(xa_be_x64_edge_has_const_p(xa_air_v_op_arg2(fbref)), || pairp(fmovs));
+    let tec_p = al_or(
+        xa_be_x64_edge_has_const_p(xa_air_v_op_arg2(tbref)),
+        || (pairp(tmovs) || pairp(xa_be_x64_backedge_scrub_locs(tbref, air_fn, ctx)))
+    );
+    let fec_p = al_or(
+        xa_be_x64_edge_has_const_p(xa_air_v_op_arg2(fbref)),
+        || (pairp(fmovs) || pairp(xa_be_x64_backedge_scrub_locs(fbref, air_fn, ctx)))
+    );
     let t_lh = (if (tbid == bid) { true } else { xa_be_x64_blk_lh_p(air_fn, tbid) });
     let f_lh = (if (fbid == bid) { true } else { xa_be_x64_blk_lh_p(air_fn, fbid) });
     let inv_cc = xa_be_x64_invert_cc(cc);
@@ -1191,8 +1200,14 @@ pub fn xa_be_x64_emit_fcmp2_br(pred: Val, bid: Val, tbref0: Val, fbref0: Val, ne
     let flbl = xa_be_x64_block_label(blk_lbl_map, fbid);
     let tmovs = xa_be_x64_bref_edge_movs(tbref, air_fn, ctx);
     let fmovs = xa_be_x64_bref_edge_movs(fbref, air_fn, ctx);
-    let tec_p = al_or(xa_be_x64_edge_has_const_p(xa_air_v_op_arg2(tbref)), || pairp(tmovs));
-    let fec_p = al_or(xa_be_x64_edge_has_const_p(xa_air_v_op_arg2(fbref)), || pairp(fmovs));
+    let tec_p = al_or(
+        xa_be_x64_edge_has_const_p(xa_air_v_op_arg2(tbref)),
+        || (pairp(tmovs) || pairp(xa_be_x64_backedge_scrub_locs(tbref, air_fn, ctx)))
+    );
+    let fec_p = al_or(
+        xa_be_x64_edge_has_const_p(xa_air_v_op_arg2(fbref)),
+        || (pairp(fmovs) || pairp(xa_be_x64_backedge_scrub_locs(fbref, air_fn, ctx)))
+    );
     let tr_r = (if al_truthy(&(tec_p)) { xa_be_x64_new_lbl(".Lft_", st) } else { cons(tlbl, st) });
     let t_edge = head(tr_r);
     let fr_r = if al_truthy(&(fec_p)) {
@@ -1898,8 +1913,14 @@ pub fn xa_be_x64_lower_fused_wr_br(bid: Val, prev_ins: Val, last_ins: Val, term:
     let nlbl = xa_be_x64_block_label(al_at(ctx, 6), nbid);
     let wmovs = xa_be_x64_bref_edge_movs(wbref, air_fn, ctx);
     let nmovs = xa_be_x64_bref_edge_movs(nbref, air_fn, ctx);
-    let wec_p = al_or(xa_be_x64_edge_has_const_p(xa_air_v_op_arg2(wbref)), || pairp(wmovs));
-    let nec_p = al_or(xa_be_x64_edge_has_const_p(xa_air_v_op_arg2(nbref)), || pairp(nmovs));
+    let wec_p = al_or(
+        xa_be_x64_edge_has_const_p(xa_air_v_op_arg2(wbref)),
+        || (pairp(wmovs) || pairp(xa_be_x64_backedge_scrub_locs(wbref, air_fn, ctx)))
+    );
+    let nec_p = al_or(
+        xa_be_x64_edge_has_const_p(xa_air_v_op_arg2(nbref)),
+        || (pairp(nmovs) || pairp(xa_be_x64_backedge_scrub_locs(nbref, air_fn, ctx)))
+    );
     let nr = (if al_truthy(&(nec_p)) { xa_be_x64_new_lbl(".Lvwn_", st) } else { cons(nlbl, st) });
     let st1 = if al_truthy(&(nec_p)) {
         xa_be_x64_emit_cold_edge_stub(head(nr), nmovs, nbref, nlbl, air_fn, ctx, tail(nr))
@@ -2345,9 +2366,7 @@ pub fn xa_be_x64_lower_term_catch_ret(args: Val, loc_map: Val, vmap: Val, fr: Va
 /// Lower a `trap` terminator (user `error` w/ argv, typed `i64`-guard trap w/ bad value, or unary rt_err_* trap).
 pub fn xa_be_x64_lower_term_trap(args: Val, air_fn: Val, loc_map: Val, vmap: Val, fr: Val, data_map: Val, st: Val) -> Val {
     let kind = xa_air_v_op_arg1(head(args)).to_string();
-    if (kind == "leaf_bail") {
-        xa_be_x64_leaf_bail_lower(data_map, st)
-    } else if (kind == "user") {
+    if (kind == "user") {
         let targs = tail(args);
         let argc = xa_list_len(targs);
         let st1 = xa_be_x64_stage_argv_loop(targs, 0, argc, fr, loc_map, vmap, data_map, st);

@@ -64,24 +64,24 @@
 (def xa-be-x64-edge-has-const-p (arg-ops)
   (cond ((null arg-ops) nil) ((not (eq (xa-air-v-op-tag (car arg-ops)) 'var)) t) (t (xa-be-x64-edge-has-const-p (cdr arg-ops)))))
 
-;; Check whether branching to a block reference requires emitting any variable or constant edge copies.
+;; Check whether branching to a block reference requires emitting any variable/constant edge copies or loop-header GC scrubs.
 (def xa-be-x64-bref-has-copies-p (bref air-fn ctx)
   (let ((bargs (xa-air-v-op-arg2 bref)))
-    (and (not (null bargs)) (or (xa-be-x64-edge-has-const-p bargs) (pairp (xa-be-x64-bref-edge-movs bref air-fn ctx))))))
+    (or (and (not (null bargs)) (or (xa-be-x64-edge-has-const-p bargs) (pairp (xa-be-x64-bref-edge-movs bref air-fn ctx))))
+        (pairp (xa-be-x64-backedge-scrub-locs bref air-fn ctx)))))
 
-;; Emit pre-resolved variable parcopy moves followed by constant argument materializations for an edge.
+;; Emit pre-resolved variable parcopy moves, constant argument materializations, and loop-header dead GC-slot scrubs.
 (def xa-be-x64-emit-edge-copies-movs (movs bref air-fn ctx st)
-  (let ((bargs (xa-air-v-op-arg2 bref)))
-    (if (and (null movs) (null bargs)) st
-      (let* ((fr (at ctx 4)) (st1 (if (null movs) st (xa-be-x64-emit-parcopy-movs movs fr st))))
-        (if (null bargs) st1
-          (let ((dblk (xa-air-v-blk-at (xa-air-fn-blocks air-fn) (get (at ctx 7) (xa-air-v-op-arg1 bref)))))
-            (xa-be-x64-const-edge-args (xa-air-blk-params dblk) bargs (at ctx 2) (at ctx 3) fr (at ctx 1) st1)))))))
+  (let* ((bargs (xa-air-v-op-arg2 bref)) (slocs (xa-be-x64-backedge-scrub-locs bref air-fn ctx))
+         (fr (at ctx 4)) (st1 (if (null movs) st (xa-be-x64-emit-parcopy-movs movs fr st)))
+         (st2 (if (null bargs) st1
+                (let ((dblk (xa-air-v-blk-at (xa-air-fn-blocks air-fn) (get (at ctx 7) (xa-air-v-op-arg1 bref)))))
+                  (xa-be-x64-const-edge-args (xa-air-blk-params dblk) bargs (at ctx 2) (at ctx 3) fr (at ctx 1) st1)))))
+    (if (null slocs) st2 (xa-be-x64-emit-scrub-list slocs fr st2))))
 
-;; Resolve and emit all variable and constant SSA block-argument transfers for one CFG edge.
+;; Resolve and emit all variable/constant SSA block-argument transfers and loop-header GC scrubs for one CFG edge.
 (def xa-be-x64-emit-edge-copies (src-bid bref air-fn ctx st)
-  (if (null (xa-air-v-op-arg2 bref)) st
-    (xa-be-x64-emit-edge-copies-movs (xa-be-x64-bref-edge-movs bref air-fn ctx) bref air-fn ctx st)))
+  (xa-be-x64-emit-edge-copies-movs (xa-be-x64-bref-edge-movs bref air-fn ctx) bref air-fn ctx st))
 
 ;; Emit edge copies for a block reference and jump to its label unless it falls through to next-bid.
 (def xa-be-x64-emit-jump-to-bref (src-bid bref0 next-bid air-fn ctx st)
@@ -713,8 +713,8 @@
          (flbl (xa-be-x64-block-label blk-lbl-map fbid))
          (tmovs (xa-be-x64-bref-edge-movs tbref air-fn ctx))
          (fmovs (xa-be-x64-bref-edge-movs fbref air-fn ctx))
-         (tec-p (or (xa-be-x64-edge-has-const-p (xa-air-v-op-arg2 tbref)) (pairp tmovs)))
-         (fec-p (or (xa-be-x64-edge-has-const-p (xa-air-v-op-arg2 fbref)) (pairp fmovs)))
+         (tec-p (or (xa-be-x64-edge-has-const-p (xa-air-v-op-arg2 tbref)) (pairp tmovs) (pairp (xa-be-x64-backedge-scrub-locs tbref air-fn ctx))))
+         (fec-p (or (xa-be-x64-edge-has-const-p (xa-air-v-op-arg2 fbref)) (pairp fmovs) (pairp (xa-be-x64-backedge-scrub-locs fbref air-fn ctx))))
          (t-lh (or (fx= tbid bid) (xa-be-x64-blk-lh-p air-fn tbid)))
          (f-lh (or (fx= fbid bid) (xa-be-x64-blk-lh-p air-fn fbid)))
          (inv-cc (xa-be-x64-invert-cc cc)))
@@ -779,8 +779,8 @@
          (flbl (xa-be-x64-block-label blk-lbl-map fbid))
          (tmovs (xa-be-x64-bref-edge-movs tbref air-fn ctx))
          (fmovs (xa-be-x64-bref-edge-movs fbref air-fn ctx))
-         (tec-p (or (xa-be-x64-edge-has-const-p (xa-air-v-op-arg2 tbref)) (pairp tmovs)))
-         (fec-p (or (xa-be-x64-edge-has-const-p (xa-air-v-op-arg2 fbref)) (pairp fmovs)))
+         (tec-p (or (xa-be-x64-edge-has-const-p (xa-air-v-op-arg2 tbref)) (pairp tmovs) (pairp (xa-be-x64-backedge-scrub-locs tbref air-fn ctx))))
+         (fec-p (or (xa-be-x64-edge-has-const-p (xa-air-v-op-arg2 fbref)) (pairp fmovs) (pairp (xa-be-x64-backedge-scrub-locs fbref air-fn ctx))))
          (tr-r (if tec-p (xa-be-x64-new-lbl ".Lft_" st) (cons tlbl st)))
          (t-edge (car tr-r))
          (fr-r (if fec-p (xa-be-x64-new-lbl ".Lff_" (cdr tr-r)) (cons flbl (cdr tr-r))))
@@ -1289,8 +1289,8 @@
          (nlbl (xa-be-x64-block-label (at ctx 6) nbid))
          (wmovs (xa-be-x64-bref-edge-movs wbref air-fn ctx))
          (nmovs (xa-be-x64-bref-edge-movs nbref air-fn ctx))
-         (wec-p (or (xa-be-x64-edge-has-const-p (xa-air-v-op-arg2 wbref)) (pairp wmovs)))
-         (nec-p (or (xa-be-x64-edge-has-const-p (xa-air-v-op-arg2 nbref)) (pairp nmovs)))
+         (wec-p (or (xa-be-x64-edge-has-const-p (xa-air-v-op-arg2 wbref)) (pairp wmovs) (pairp (xa-be-x64-backedge-scrub-locs wbref air-fn ctx))))
+         (nec-p (or (xa-be-x64-edge-has-const-p (xa-air-v-op-arg2 nbref)) (pairp nmovs) (pairp (xa-be-x64-backedge-scrub-locs nbref air-fn ctx))))
          (nr (if nec-p (xa-be-x64-new-lbl ".Lvwn_" st) (cons nlbl st)))
          (st1 (if nec-p (xa-be-x64-emit-cold-edge-stub (car nr) nmovs nbref nlbl air-fn ctx (cdr nr)) (cdr nr)))
          (wr (if wec-p (xa-be-x64-new-lbl ".Lvww_" st1) (cons wlbl st1)))

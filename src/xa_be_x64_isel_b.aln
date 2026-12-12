@@ -17,6 +17,60 @@
     ((fx= (nth 0 (car plan)) ae-pos) (nth 1 (car plan)))
     (t (xa-be-x64-find-scrub-locs ae-pos (cdr plan)))))
 
+;; Mark every GC slot index whose interval spans linear position `t-pos` into `live-m`.
+(def- xa-be-x64-live-gc-at-ivs (ivs t-pos loc-map live-m)
+  (if (null ivs)
+    live-m
+    (let* ((iv (car ivs))
+           (s (vec-ref iv 2))
+           (e (vec-ref iv 3)))
+      (if (and (fx<= s t-pos) (fx>= e t-pos))
+        (let ((loc (get loc-map (vec-ref iv 0))))
+          (if (xa-air-ra-gc-slot-p loc)
+            (xa-be-x64-live-gc-at-ivs (cdr ivs) t-pos loc-map (put live-m (nth 1 loc) t))
+            (xa-be-x64-live-gc-at-ivs (cdr ivs) t-pos loc-map live-m)))
+        (xa-be-x64-live-gc-at-ivs (cdr ivs) t-pos loc-map live-m)))))
+
+;; Mark every GC slot index assigned to a target block parameter of `dblk` into `live-m`.
+(def- xa-be-x64-live-gc-bparams (bparams vmap loc-map live-m)
+  (if (null bparams)
+    live-m
+    (let* ((vid (xa-air-ra-vmap-get vmap (xa-air-v-param-name (car bparams))))
+           (loc (if (null vid) nil (get loc-map vid))))
+      (if (xa-air-ra-gc-slot-p loc)
+        (xa-be-x64-live-gc-bparams (cdr bparams) vmap loc-map (put live-m (nth 1 loc) t))
+        (xa-be-x64-live-gc-bparams (cdr bparams) vmap loc-map live-m)))))
+
+;; Collect dead `(gc-slot k)` locations for `k` in `[k-lo, k-hi)` absent from `live-m`.
+(def- xa-be-x64-collect-dead-gc (k k-hi live-m acc)
+  (if (fx>= k k-hi)
+    (reverse acc)
+    (xa-be-x64-collect-dead-gc (fx+ k 1) k-hi live-m
+      (if (has live-m k) acc (cons (list 'gc-slot k) acc)))))
+
+;; Return dead `(gc-slot k)` locations (excluding callee-saved root slots) to scrub on an edge into a `"loop-header"` block,
+;; preventing self-tail-recursive and iterative loops from retaining the previous iteration's dead heap objects across GC.
+(def xa-be-x64-backedge-scrub-locs (bref air-fn ctx)
+  (let* ((fr (at ctx 4))
+         (n-gc (xa-be-x64-fr-n-gc-ra fr))
+         (k-roots (xa-list-len (xa-be-x64-fr-saved-roots fr))))
+    (if (or (not (xa-be-x64-fr-counted-p fr)) (fx<= n-gc k-roots))
+      nil
+      (let* ((dst-bid (get (at ctx 7) (xa-air-v-op-arg1 bref)))
+             (dblk (xa-air-v-blk-at (xa-air-fn-blocks air-fn) dst-bid))
+             (battrs (xa-air-blk-attrs dblk)))
+        (if (not (and (pairp battrs) (xa-air-v-has-attr-p battrs "loop-header")))
+          nil
+          (let* ((ivinfo (xa-air-ra-res-ivinfo (at ctx 5)))
+                 (sp (if (null ivinfo) nil (get (xa-air-ra-ivinfo-blk-spans ivinfo) dst-bid))))
+            (if (null sp)
+              nil
+              (let* ((t-pos (car sp))
+                     (loc-map (at ctx 2))
+                     (live0 (xa-be-x64-live-gc-at-ivs (xa-air-ra-ivinfo-ivs ivinfo) t-pos loc-map (map)))
+                     (live1 (xa-be-x64-live-gc-bparams (xa-air-blk-params dblk) (at ctx 3) loc-map live0)))
+                (xa-be-x64-collect-dead-gc k-roots n-gc live1 nil)))))))))
+
 ;; Copy evacuated multi-value results out of GC staging slots into h.arena.exit destinations.
 (def xa-be-x64-move-stage-to-dsts (dsts idx argc fr loc-map vmap st)
   (if (null dsts)

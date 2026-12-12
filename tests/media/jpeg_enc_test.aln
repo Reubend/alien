@@ -1079,6 +1079,35 @@
   (test-r5-tight-max-output-one 'y420 3)
   (test-r5-tight-max-output-one 'gray 1))
 
+;; Unwraps an Ok string result or aborts the test.
+(def- unwrap-str ((r (res/Result str str))) -> str
+  (match r ((res/Ok s) s) ((res/Err e) (error e))))
+
+;; Verifies zero-copy jpeg-encode-fast-raw & jpeg-encode-raw match jpeg-encode-fast / jpeg-encode byte-for-byte.
+(def- test-raw-str-one ((w i64) (h i64) (ch i64) (q i64)) -> i64
+  (let* ((im (make-grad-img w h ch))
+         (raw (bytes-from-tvec (img/image-bytes im) 0 (u8-vec-len (img/image-bytes im))))
+         (ef (unwrap-str (je/jpeg-encode-fast im q)))
+         (rf (unwrap-str (je/jpeg-encode-fast-raw raw w h ch q)))
+         (eo (unwrap-str (je/jpeg-encode im q)))
+         (ro (unwrap-str (je/jpeg-encode-raw raw w h ch q))))
+    (chk (equal rf ef) "jpeg-encode-fast-raw must be byte-exact with jpeg-encode-fast")
+    (chk (equal ro eo) "jpeg-encode-raw must be byte-exact with jpeg-encode")))
+
+;; Tests zero-copy raw-str API on aligned, partial-bottom-row, odd-dim, gray8, and invalid-input cases.
+(def- test-raw-str-parity () -> i64
+  (test-raw-str-one 32 32 3 75)
+  (test-raw-str-one 32 24 3 75)
+  (test-raw-str-one 32 24 1 75)
+  (test-raw-str-one 17 13 3 80)
+  (test-raw-str-one 17 13 1 80)
+  (chk (match (je/jpeg-encode-fast-raw "abc" 2 2 1 75) ((res/Err _) t) ((res/Ok _) nil))
+       "jpeg-encode-fast-raw must reject mismatched length")
+  (chk (match (je/jpeg-encode-fast-raw "abcd" 2 2 1 0) ((res/Err _) t) ((res/Ok _) nil))
+       "jpeg-encode-fast-raw must reject quality=0")
+  (chk (match (je/jpeg-encode-fast-raw "abcd" 1 1 4 75) ((res/Err _) t) ((res/Ok _) nil))
+       "jpeg-encode-fast-raw must reject ch=4"))
+
 ;; Main entrypoint: runs all JPEG encoder tests and prints MEDIA_JPEG_ENC_OK.
 (def main () -> str
   (test-opts-api)
@@ -1094,6 +1123,7 @@
   (test-r4-edge-guards)
   (test-y420-bottom-luma-padding)
   (test-r5-tight-max-output)
+  (test-raw-str-parity)
   (test-boundary-dims (list (cons 1 1) (cons 7 5) (cons 8 8) (cons 9 7) (cons 15 15) (cons 16 16)
                             (cons 17 13) (cons 31 19) (cons 63 65) (cons 64 64) (cons 65 63) (cons 127 95)))
   "MEDIA_JPEG_ENC_OK")

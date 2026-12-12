@@ -9,7 +9,8 @@
           rgb-to-y rgb-to-cb rgb-to-cr
           replicate-edge! copy-row-padded! rgb-row-to-ycc! rgb-pair-to-y420! h2v2-downsample-row!
           fdct-load-block! fdct-islow! fdct-quantize-zz!
-          build-q-recip build-qpack fdct-block-quant-zz! pack-r5-enc-extra!)
+          build-q-recip build-qpack fdct-block-quant-zz! pack-r5-enc-extra! build-r5-enc-tab-u8 build-cat-lut make-strip-buf
+          hex->i64 std-luma-hex std-chroma-hex)
 
   ;; Inline 8-element row store into affine ws[base .. base+7].
   (defmacro store-row8-m (ws base v0 v1 v2 v3 v4 v5 v6 v7)
@@ -443,6 +444,118 @@
         (pack-ac-ehuf64! hu8 hbase off (fx+ sym 1)
                          (u8-vec-set-u32 (u8-vec-set-u32 tab o (fxshl hc nb)) (fx+ o 4) (fx+ hl nb))))))
 
-  ;; Populates R5 flt=15 fast extra tables: nb_val[6144..14336) and pre-shifted ehuf_ac64[14336..18432), returning frozen u8-vec.
+  ;; Writes LE u16 v into affine !u8-vec tab at byte offset off.
+  (def- put-u16-enc! ((tab !u8-vec) (off i64) (v i64)) -> !u8-vec
+    (u8-vec-set (u8-vec-set tab off (fxand v 255)) (fx+ off 1) (fxand (fxshr v 8) 255)))
+
+  ;; Computes exact 2-op vpmulhuw (m16, sh_mul) for divisor d = 4*q (q in [1..255]): picks largest sh in 1..9 with m <= 65535.
+  (def- qms-params ((d i64) (sh i64) (bm i64) (bs i64)) -> (values i64 i64)
+    (if (fx> sh 9)
+      (values bm bs)
+      (let ((m (fx/ (fx+ (fxshl 65536 sh) (fx- d 1)) d)))
+        (if (fx<= m 65535)
+          (qms-params d (fx+ sh 1) m (fxshl 1 (fx- 16 sh)))
+          (values bm bs)))))
+
+  ;; Writes 64x (q4, m16, sh_mul) u16 tables at off+0, off+128, off+256 for 16-wide 2-op vpmulhuw quantization.
+  (def- pack-qms-u16! ((qp i64-vec) (i i64) (off i64) (tab !u8-vec)) -> !u8-vec
+    (if (fx>= i 64)
+      tab
+      (let* ((q (i64-vec-ref qp (fx+ 64 i)))
+             (q4 (fxshl q 2))
+             (o2 (fxshl i 1)))
+        (bind ((m i64) (s i64)) (qms-params q4 1 32768 32768)
+          (let* (((t1 !u8-vec) (put-u16-enc! tab (fx+ off o2) q4))
+                 ((t2 !u8-vec) (put-u16-enc! t1 (fx+ (fx+ off 128) o2) m)))
+            (pack-qms-u16! qp (fx+ i 1) off (put-u16-enc! t2 (fx+ (fx+ off 256) o2) s)))))))
+
+  ;; Writes 64-byte zigzag-to-natural table at [1536..1600) and its inverse natural-to-zigzag at [1600..1664).
+  (def- pack-zz-u8! ((zz i64-vec) (i i64) (tab !u8-vec)) -> !u8-vec
+    (if (fx>= i 64)
+      tab
+      (let* ((nat (i64-vec-ref zz i))
+             ((t1 !u8-vec) (u8-vec-set tab (fx+ 1536 i) nat)))
+        (pack-zz-u8! zz (fx+ i 1) (u8-vec-set t1 (fx+ 1600 nat) i)))))
+
+  ;; Populates 16 pre-shifted 64-bit DC Huffman entries at tab[off..off+128): lo32=(code<<nb), hi32=(hl+nb).
+  (def- pack-dc-ehuf64! ((hu8 u8-vec) (hbase i64) (off i64) (nb i64) (tab !u8-vec)) -> !u8-vec
+    (if (fx>= nb 16)
+      tab
+      (let* ((eh (u8-vec-u32-at hu8 (fx+ hbase (fxshl nb 2))))
+             (hl (fxshr eh 16)) (hc (fxand eh 65535))
+             (sh (if (fx<= nb 11) nb 0))
+             (o (fx+ off (fxshl nb 3))))
+        (pack-dc-ehuf64! hu8 hbase off (fx+ nb 1)
+                         (u8-vec-set-u32 (u8-vec-set-u32 tab o (fxshl hc sh)) (fx+ o 4) (fx+ hl sh))))))
+
+  ;; Populates R5 flt=15 fast extra tables: ehuf_dc64[1792..2048), nb_val[6144..14336), ehuf_ac64[14336..18432).
   (def pack-r5-enc-extra! ((hu8 u8-vec) (tab !u8-vec)) -> u8-vec
-    (pack-ac-ehuf64! hu8 3072 16384 0 (pack-ac-ehuf64! hu8 2048 14336 0 (pack-ac-nbv! -1023 tab)))))
+    (pack-dc-ehuf64! hu8 1024 1920 0
+      (pack-dc-ehuf64! hu8 0 1792 0
+        (pack-ac-ehuf64! hu8 3072 16384 0 (pack-ac-ehuf64! hu8 2048 14336 0 (pack-ac-nbv! -1023 tab))))))
+
+  ;; Builds 18432-byte R5 flt=15 encoder table [qms_y/c | zz/nzz | htab(4096B) | nb_val(8192B) | ehuf_ac64(4096B)].
+  (def build-r5-enc-tab-u8 ((qp0 i64-vec) (qp1 i64-vec) (ncomp i64) (zz i64-vec) (hu8 u8-vec)) -> u8-vec
+    (let* (((t0 !u8-vec) (pack-qms-u16! qp0 0 0 (u8-vec-make 18432 0)))
+           ((t1 !u8-vec) (pack-qms-u16! (if (fx= ncomp 3) qp1 qp0) 0 384 t0))
+           ((t2 !u8-vec) (pack-zz-u8! zz 0 t1)))
+      (if (fx= (u8-vec-len hu8) 4096)
+        (pack-r5-enc-extra! hu8 (u8-vec-copy t2 2048 hu8 0 4096))
+        t2)))
+
+  ;; Computes bit-length category (0..11) for non-negative magnitude v in 0..2047.
+  (def- mag-cat ((v i64) (c i64)) -> i64
+    (if (fx= v 0) c (mag-cat (fxshr v 1) (fx+ c 1))))
+
+  ;; Populates cat-lut[2048..4095] with packed (cat<<16)|(cat<<12)|amp for signed v = i - 1024 in [-1023, 1023].
+  (def- build-ac-tok-lut-loop ((dst !i32-vec) (i i64)) -> i32-vec
+    (if (fx>= i 2048)
+      dst
+      (let* ((v (fx- i 1024))
+             (av (if (fx< v 0) (fx- 0 v) v))
+             (cat (mag-cat av 0))
+             (amp (if (fx< v 0) (fx+ v (fx- (fxshl 1 cat) 1)) v))
+             (pk (fxor (fxshl cat 16) (fxor (fxshl cat 12) amp))))
+        (build-ac-tok-lut-loop (i32-vec-set dst (fx+ 2048 i) pk) (fx+ i 1)))))
+
+  ;; Builds a 4096-entry i32-vec LUT (16 KiB L1-hot): [0..2047]=mag-cat, [2048..4095]=AC tokens.
+  (def- build-cat-lut-loop ((dst !i32-vec) (i i64)) -> i32-vec
+    (if (fx>= i 2048)
+      (build-ac-tok-lut-loop dst 0)
+      (build-cat-lut-loop (i32-vec-set dst i (mag-cat i 0)) (fx+ i 1))))
+
+  ;; Builds the 4096-entry JPEG magnitude/category/AC-token lookup table.
+  (def build-cat-lut () -> i32-vec
+    (build-cat-lut-loop (i32-vec-make 4096 0) 0))
+
+  ;; Allocates the single-MCU-row strip scratch buffer for subsampling mode sub.
+  (def make-strip-buf ((sub sym) (pw i64)) -> !u8-vec
+    (cond
+      ((eq sub 'gray) (u8-vec-make (fx* 8 pw) 0))
+      ((eq sub 'y444) (u8-vec-make (fx* 24 pw) 0))
+      (t (u8-vec-make (fx* 28 pw) 0))))
+
+  ;; Decodes one lowercase hex nibble byte ('0'..'9', 'a'..'f') into 0..15.
+  (def- hex-nib ((c i64)) -> i64
+    (if (fx<= c 57) (fx- c 48) (fx- c 87)))
+
+  ;; Decodes a compact 2*n-char lowercase hex string into a packed i64-vec (zero xa_init_program bloat).
+  (def- hex->i64-go ((hx str) (dst !i64-vec) (i i64) (n i64)) -> i64-vec
+    (if (fx>= i n)
+      dst
+      (let ((p (fxshl i 1)))
+        (hex->i64-go hx (i64-vec-set dst i (fxor (fxshl (hex-nib (byte hx p)) 4) (hex-nib (byte hx (fx+ p 1)))))
+                     (fx+ i 1) n))))
+
+  ;; Allocates and fills an i64-vec from a lowercase hex string of byte entries.
+  (def hex->i64 ((hx str)) -> i64-vec
+    (let ((n (fxshr (len hx) 1)))
+      (hex->i64-go hx (i64-vec-make n 0) 0 n)))
+
+  ;; Annex K.1 standard luminance quantization table (natural 8x8 row-major order, 64 bytes hex).
+  (def std-luma-hex () -> str
+    "100b0a101828333d0c0c0e131a3a3c370e0d1018283945380e11161d3357503e12162538446d674d182337405168715c31404e5767797865485c5f6270646763")
+
+  ;; Annex K.1 standard chrominance quantization table (natural 8x8 row-major order, 64 bytes hex).
+  (def std-chroma-hex () -> str
+    "1112182f6363636312151a4263636363181a3863636363632f426363636363636363636363636363636363636363636363636363636363636363636363636363"))

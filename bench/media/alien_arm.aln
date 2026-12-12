@@ -123,7 +123,7 @@
   (if (fx= reps 0)
     (cons acc sz)
     (let* ((t0 (sys-time-ns))
-           (o (ok (if opt (jenc/jpeg-encode (adapt raw w h ch) 75) (jenc/jpeg-encode-fast (adapt raw w h ch) 75))))
+           (o (ok (if opt (jenc/jpeg-encode-raw raw w h ch 75) (jenc/jpeg-encode-fast-raw raw w h ch 75))))
            (t1 (sys-time-ns)))
       (t-enc-jpeg raw w h ch opt (fx- reps 1) (cons (fx- t1 t0) acc) (len o)))))
 
@@ -598,7 +598,7 @@
        (let* ((opt (equal mode "enc-jpeg"))
               (w (num a)) (h (num b)) (ch (num cc))
               (raw (raw-file file w h ch))
-              (o (ok (if opt (jenc/jpeg-encode (adapt raw w h ch) 75) (jenc/jpeg-encode-fast (adapt raw w h ch) 75)))))
+              (o (ok (if opt (jenc/jpeg-encode-raw raw w h ch 75) (jenc/jpeg-encode-fast-raw raw w h ch 75)))))
          (if (not (equal dd "0")) (write-file dd o) nil)
          (let ((r (t-enc-jpeg raw w h ch opt reps nil 0))) (report (car r) (cdr r)))))
       ((equal mode "enc-webp")

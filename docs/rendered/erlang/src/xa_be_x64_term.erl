@@ -149,10 +149,10 @@ xa_be_x64_edge_has_const_p(ArgOps) ->
         end
     end.
 
-%% Check whether branching to a block reference requires emitting any variable or constant edge copies.
+%% Check whether branching to a block reference requires emitting any variable/constant edge copies or loop-header GC scrubs.
 xa_be_x64_bref_has_copies_p(Bref, AirFn, Ctx) ->
     Bargs = xa_air_v_op_arg2(Bref),
-    case (not (Bargs =:= nil orelse Bargs =:= [])) of
+    case case (not (Bargs =:= nil orelse Bargs =:= [])) of
         true ->
             case xa_be_x64_edge_has_const_p(Bargs) of
                 AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
@@ -160,41 +160,43 @@ xa_be_x64_bref_has_copies_p(Bref, AirFn, Ctx) ->
                     al_pairp(xa_be_x64_bref_edge_movs(Bref, AirFn, Ctx))
             end;
         false -> nil
+    end of
+        AlOr_2 when AlOr_2 =/= nil, AlOr_2 =/= false -> AlOr_2;
+        _ ->
+            al_pairp(xa_be_x64_backedge_scrub_locs(Bref, AirFn, Ctx))
     end.
 
-%% Emit pre-resolved variable parcopy moves followed by constant argument materializations for an edge.
+%% Emit pre-resolved variable parcopy moves, constant argument materializations, and loop-header dead GC-slot scrubs.
 xa_be_x64_emit_edge_copies_movs(Movs, Bref, AirFn, Ctx, St) ->
     Bargs = xa_air_v_op_arg2(Bref),
-    case ((Movs =:= nil orelse Movs =:= []) andalso (Bargs =:= nil orelse Bargs =:= [])) of
+    Slocs = xa_be_x64_backedge_scrub_locs(Bref, AirFn, Ctx),
+    Fr = al_at(Ctx, 4),
+    St1 = case (Movs =:= nil orelse Movs =:= []) of
         true -> St;
+        false -> xa_be_x64_emit_parcopy_movs(Movs, Fr, St)
+    end,
+    St2 = case (Bargs =:= nil orelse Bargs =:= []) of
+        true -> St1;
         false ->
-            Fr = al_at(Ctx, 4),
-            St1 = case (Movs =:= nil orelse Movs =:= []) of
-                true -> St;
-                false -> xa_be_x64_emit_parcopy_movs(Movs, Fr, St)
-            end,
-            case (Bargs =:= nil orelse Bargs =:= []) of
-                true -> St1;
-                false ->
-                    Dblk = xa_air_v_blk_at(xa_air_fn_blocks(AirFn), maps:get(xa_air_v_op_arg1(Bref), al_at(Ctx, 7), nil)),
-                    xa_be_x64_const_edge_args(
-                        xa_air_blk_params(Dblk),
-                        Bargs,
-                        al_at(Ctx, 2),
-                        al_at(Ctx, 3),
-                        Fr,
-                        al_at(Ctx, 1),
-                        St1
-                    )
-            end
+            Dblk = xa_air_v_blk_at(xa_air_fn_blocks(AirFn), maps:get(xa_air_v_op_arg1(Bref), al_at(Ctx, 7), nil)),
+            xa_be_x64_const_edge_args(
+                xa_air_blk_params(Dblk),
+                Bargs,
+                al_at(Ctx, 2),
+                al_at(Ctx, 3),
+                Fr,
+                al_at(Ctx, 1),
+                St1
+            )
+    end,
+    case (Slocs =:= nil orelse Slocs =:= []) of
+        true -> St2;
+        false -> xa_be_x64_emit_scrub_list(Slocs, Fr, St2)
     end.
 
-%% Resolve and emit all variable and constant SSA block-argument transfers for one CFG edge.
+%% Resolve and emit all variable/constant SSA block-argument transfers and loop-header GC scrubs for one CFG edge.
 xa_be_x64_emit_edge_copies(SrcBid, Bref, AirFn, Ctx, St) ->
-    case al_null(xa_air_v_op_arg2(Bref)) of
-        true -> St;
-        false -> xa_be_x64_emit_edge_copies_movs(xa_be_x64_bref_edge_movs(Bref, AirFn, Ctx), Bref, AirFn, Ctx, St)
-    end.
+    xa_be_x64_emit_edge_copies_movs(xa_be_x64_bref_edge_movs(Bref, AirFn, Ctx), Bref, AirFn, Ctx, St).
 
 %% Emit edge copies for a block reference and jump to its label unless it falls through to next-bid.
 xa_be_x64_emit_jump_to_bref(SrcBid, Bref0, NextBid, AirFn, Ctx, St) ->
@@ -1294,12 +1296,14 @@ xa_be_x64_emit_cc_br(Cc, Bid, Tbref0, Fbref0, NextBid, AirFn, Ctx, St) ->
     TecP = case xa_be_x64_edge_has_const_p(xa_air_v_op_arg2(Tbref)) of
         AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
         _ ->
-            (is_list(Tmovs) andalso Tmovs =/= [])
+            ((is_list(Tmovs) andalso Tmovs =/= []) orelse
+                al_pairp(xa_be_x64_backedge_scrub_locs(Tbref, AirFn, Ctx)))
     end,
     FecP = case xa_be_x64_edge_has_const_p(xa_air_v_op_arg2(Fbref)) of
         AlOr_2 when AlOr_2 =/= nil, AlOr_2 =/= false -> AlOr_2;
         _ ->
-            (is_list(Fmovs) andalso Fmovs =/= [])
+            ((is_list(Fmovs) andalso Fmovs =/= []) orelse
+                al_pairp(xa_be_x64_backedge_scrub_locs(Fbref, AirFn, Ctx)))
     end,
     TLh = case (Tbid =:= Bid) of
         AlOr_3 when AlOr_3 =/= nil, AlOr_3 =/= false -> AlOr_3;
@@ -1404,12 +1408,14 @@ xa_be_x64_emit_fcmp2_br(Pred, Bid, Tbref0, Fbref0, NextBid, AirFn, Ctx, St) ->
     TecP = case xa_be_x64_edge_has_const_p(xa_air_v_op_arg2(Tbref)) of
         AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
         _ ->
-            (is_list(Tmovs) andalso Tmovs =/= [])
+            ((is_list(Tmovs) andalso Tmovs =/= []) orelse
+                al_pairp(xa_be_x64_backedge_scrub_locs(Tbref, AirFn, Ctx)))
     end,
     FecP = case xa_be_x64_edge_has_const_p(xa_air_v_op_arg2(Fbref)) of
         AlOr_2 when AlOr_2 =/= nil, AlOr_2 =/= false -> AlOr_2;
         _ ->
-            (is_list(Fmovs) andalso Fmovs =/= [])
+            ((is_list(Fmovs) andalso Fmovs =/= []) orelse
+                al_pairp(xa_be_x64_backedge_scrub_locs(Fbref, AirFn, Ctx)))
     end,
     TrR = case al_truthy(TecP) of
         true -> xa_be_x64_new_lbl(".Lft_", St);
@@ -2266,12 +2272,14 @@ xa_be_x64_lower_fused_wr_br(Bid, PrevIns, LastIns, Term, NextBid, AirFn, Ctx, St
     WecP = case xa_be_x64_edge_has_const_p(xa_air_v_op_arg2(Wbref)) of
         AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
         _ ->
-            (is_list(Wmovs) andalso Wmovs =/= [])
+            ((is_list(Wmovs) andalso Wmovs =/= []) orelse
+                al_pairp(xa_be_x64_backedge_scrub_locs(Wbref, AirFn, Ctx)))
     end,
     NecP = case xa_be_x64_edge_has_const_p(xa_air_v_op_arg2(Nbref)) of
         AlOr_2 when AlOr_2 =/= nil, AlOr_2 =/= false -> AlOr_2;
         _ ->
-            (is_list(Nmovs) andalso Nmovs =/= [])
+            ((is_list(Nmovs) andalso Nmovs =/= []) orelse
+                al_pairp(xa_be_x64_backedge_scrub_locs(Nbref, AirFn, Ctx)))
     end,
     Nr = case al_truthy(NecP) of
         true -> xa_be_x64_new_lbl(".Lvwn_", St);
@@ -2726,45 +2734,42 @@ xa_be_x64_lower_term_catch_ret(Args, LocMap, Vmap, Fr, DataMap, St) ->
 %% Lower a `trap` terminator (user `error` w/ argv, typed `i64`-guard trap w/ bad value, or unary rt_err_* trap).
 xa_be_x64_lower_term_trap(Args, AirFn, LocMap, Vmap, Fr, DataMap, St) ->
     Kind = al_str(xa_air_v_op_arg1(al_car(Args))),
-    case (Kind =:= "leaf_bail") of
-        true -> xa_be_x64_leaf_bail_lower(DataMap, St);
-        false -> case (Kind =:= "user") of
-            true -> Targs = al_cdr(Args),
-            Argc = xa_list_len(Targs),
-            St1 = xa_be_x64_stage_argv_loop(Targs, 0, Argc, Fr, LocMap, Vmap, DataMap, St),
-            St2 = case ((Argc > 0) andalso
-                al_truthy(xa_be_x64_fr_counted_p(Fr)) andalso
-                al_truthy(xa_cmod_o2_p(al_nth(2, St1))) andalso
-                (xa_be_x64_fr_n_tot(Fr) =< 50) andalso
-                al_truthy(begin
-                    Fblks = xa_air_fn_blocks(AirFn),
-                    (not al_truthy(xa_be_x64_fn_has_handler_p(Fblks, 0, xa_air_v_nblks(Fblks))))
-                end)) of
-                true ->
-                    xa_be_x64_emit_nil_gc_range(
-                        xa_list_len(xa_be_x64_fr_saved_roots(Fr)),
-                        xa_be_x64_fr_stage_start(Fr),
-                        St1
-                    );
-                false -> St1
+    case (Kind =:= "user") of
+        true -> Targs = al_cdr(Args),
+        Argc = xa_list_len(Targs),
+        St1 = xa_be_x64_stage_argv_loop(Targs, 0, Argc, Fr, LocMap, Vmap, DataMap, St),
+        St2 = case ((Argc > 0) andalso
+            al_truthy(xa_be_x64_fr_counted_p(Fr)) andalso
+            al_truthy(xa_cmod_o2_p(al_nth(2, St1))) andalso
+            (xa_be_x64_fr_n_tot(Fr) =< 50) andalso
+            al_truthy(begin
+                Fblks = xa_air_fn_blocks(AirFn),
+                (not al_truthy(xa_be_x64_fn_has_handler_p(Fblks, 0, xa_air_v_nblks(Fblks))))
+            end)) of
+            true ->
+                xa_be_x64_emit_nil_gc_range(
+                    xa_list_len(xa_be_x64_fr_saved_roots(Fr)),
+                    xa_be_x64_fr_stage_start(Fr),
+                    St1
+                );
+            false -> St1
+        end,
+        _Th1 = St2,
+        _Th2 = xa_be_x64_emit([4, 7, Argc], _Th1),
+        _Th3 = xa_be_x64_emit(
+            case (Argc =:= 0) of
+                true -> [4, 6, 0];
+                false -> [14, 6, 5, xa_be_x64_stage_argv_off(Fr, Argc)]
             end,
-            _Th1 = St2,
-            _Th2 = xa_be_x64_emit([4, 7, Argc], _Th1),
-            _Th3 = xa_be_x64_emit(
-                case (Argc =:= 0) of
-                    true -> [4, 6, 0];
-                    false -> [14, 6, 5, xa_be_x64_stage_argv_off(Fr, Argc)]
-                end,
-                _Th2
-            ),
-            xa_be_x64_emit_trap_call("rt_b_error", Fr, _Th3);
-            false -> case ((Kind =:= "i64") andalso al_pairp(al_cdr(Args))) of
-                true -> _Th1_1 = St,
-                _Th2_1 = xa_be_x64_load_op_gpr(al_nth(1, Args), 7, LocMap, Vmap, Fr, nil, DataMap, _Th1_1),
-                _Th3_1 = xa_be_x64_emit([1, 6, 7], _Th2_1),
-                xa_be_x64_emit_trap_call(xa_be_x64_trap_label(Kind), Fr, _Th3_1);
-                false -> xa_be_x64_emit_trap_call(xa_be_x64_trap_label(Kind), Fr, St)
-            end
+            _Th2
+        ),
+        xa_be_x64_emit_trap_call("rt_b_error", Fr, _Th3);
+        false -> case ((Kind =:= "i64") andalso al_pairp(al_cdr(Args))) of
+            true -> _Th1_1 = St,
+            _Th2_1 = xa_be_x64_load_op_gpr(al_nth(1, Args), 7, LocMap, Vmap, Fr, nil, DataMap, _Th1_1),
+            _Th3_1 = xa_be_x64_emit([1, 6, 7], _Th2_1),
+            xa_be_x64_emit_trap_call(xa_be_x64_trap_label(Kind), Fr, _Th3_1);
+            false -> xa_be_x64_emit_trap_call(xa_be_x64_trap_label(Kind), Fr, St)
         end
     end.
 

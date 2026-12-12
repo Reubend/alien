@@ -10532,19 +10532,14 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
     xor_rr(int64_t{11}, int64_t{11}),
     cmp_ri(int64_t{7}, int64_t{0}),
     jcc("e", "Lr5j_dc_b0"),
-    mov_ri(int64_t{11}, int64_t{256}),
+    mov_ri(int64_t{11}, int64_t{16}),
     label("Lr5j_dc_b0"),
     add_rr(int64_t{11}, int64_t{1}),
-    shl_ri(int64_t{11}, int64_t{2}),
+    shl_ri(int64_t{11}, int64_t{3}),
     add_rr(int64_t{11}, int64_t{15}),
-    mov_rm32(int64_t{0}, int64_t{11}, int64_t{2048}),
-    mov_rr(int64_t{6}, int64_t{0}),
-    shr_ri(int64_t{6}, int64_t{16}),
-    and_ri(int64_t{0}, int64_t{65535}),
-    shl_rcl(int64_t{0}),
-    or_rr(int64_t{0}, int64_t{2}),
-    add_rr(int64_t{6}, int64_t{1}),
-    mov_rr(int64_t{1}, int64_t{6})
+    mov_rm32(int64_t{0}, int64_t{11}, int64_t{1792}),
+    mov_rm32(int64_t{1}, int64_t{11}, int64_t{1796}),
+    or_rr(int64_t{0}, int64_t{2})
   );
   const auto a1 = xa_r5x_jpeg_put64(a0b, "Lr5j_dc_nf", "Lr5j_dc_fl");
   const auto a2 = xa_asm(
@@ -10558,7 +10553,7 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
     mov_rr(int64_t{7}, int64_t{15}),
     add_ri(int64_t{7}, int64_t{10240}),
     shr_ri(int64_t{5}, int64_t{1}),
-    mov_ri(int64_t{3}, int64_t{-1}),
+    xor_rr(int64_t{3}, int64_t{3}),
     label("Lr5j_ac_lp"),
     cmp_ri(int64_t{5}, int64_t{0}),
     jcc("e", "Lr5j_ac_end")
@@ -10570,15 +10565,14 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
     and_rr(int64_t{5}, int64_t{11}),
     mov_rr(int64_t{9}, int64_t{8}),
     sub_rr(int64_t{9}, int64_t{3}),
-    sub_ri(int64_t{9}, int64_t{1}),
     mov_rr(int64_t{3}, int64_t{8}),
-    mov_rr(int64_t{11}, int64_t{8}),
-    shl_ri(int64_t{11}, int64_t{1}),
-    add_ri(int64_t{11}, int64_t{2}),
-    add_rr(int64_t{11}, int64_t{4})
+    add_ri(int64_t{3}, int64_t{1})
   );
   const auto a2c = xa_asm(
-    xa_r5x_raw(a2b, sexp(int64_t{73}, int64_t{15}, int64_t{191}, int64_t{3})),
+    xa_r5x_raw(
+      a2b,
+      sexp(int64_t{74}, int64_t{15}, int64_t{191}, int64_t{68}, int64_t{68}, int64_t{2})
+    ),
     label("Lr5j_zrl_lp"),
     cmp_ri(int64_t{9}, int64_t{16}),
     jcc("b", "Lr5j_ac_sym"),
@@ -10588,23 +10582,45 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
     mov_rm32(int64_t{1}, int64_t{10}, int64_t{1924})
   );
   const auto a3 = xa_r5x_jpeg_put64(a2c, "Lr5j_zr_nf", "Lr5j_zr_fl");
-  const auto a4 = xa_asm(
+  const auto a4a = xa_asm(
     a3,
     mov_rm(int64_t{0}, int64_t{4}, int64_t{504}),
     jmp("Lr5j_zrl_lp"),
-    label("Lr5j_ac_sym"),
-    shl_ri(int64_t{0}, int64_t{2}),
-    add_rr(int64_t{0}, int64_t{7}),
-    mov_rm32(int64_t{2}, int64_t{0}, int64_t{0}),
-    mov_rr(int64_t{1}, int64_t{2}),
-    shr_ri(int64_t{1}, int64_t{16}),
-    and_ri(int64_t{2}, int64_t{65535}),
+    label("Lr5j_ac_sym")
+  );
+  const auto a4b = xa_asm(
+    xa_r5x_raw(
+      a4a,
+      sexp(
+        int64_t{15},
+        int64_t{183},
+        int64_t{20},
+        int64_t{135},
+        int64_t{15},
+        int64_t{183},
+        int64_t{76},
+        int64_t{135},
+        int64_t{2}
+      )
+    ),
     shl_ri(int64_t{9}, int64_t{4}),
-    or_rr(int64_t{9}, int64_t{1}),
-    shl_ri(int64_t{9}, int64_t{3}),
-    add_rr(int64_t{9}, int64_t{10}),
-    mov_rm32(int64_t{0}, int64_t{9}, int64_t{0}),
-    mov_rm32(int64_t{1}, int64_t{9}, int64_t{4}),
+    or_rr(int64_t{9}, int64_t{1})
+  );
+  const auto a4 = xa_asm(
+    xa_r5x_raw(
+      a4b,
+      sexp(
+        int64_t{67},
+        int64_t{139},
+        int64_t{4},
+        int64_t{202},
+        int64_t{67},
+        int64_t{139},
+        int64_t{76},
+        int64_t{202},
+        int64_t{4}
+      )
+    ),
     or_rr(int64_t{0}, int64_t{2})
   );
   const auto a5 = xa_r5x_jpeg_put64(a4, "Lr5j_ac_nf", "Lr5j_ac_fl");
@@ -10612,7 +10628,7 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
     a5,
     jmp("Lr5j_ac_lp"),
     label("Lr5j_ac_end"),
-    cmp_ri(int64_t{3}, int64_t{62}),
+    cmp_ri(int64_t{3}, int64_t{63}),
     jcc("ge", "Lr5j_blk_done"),
     mov_rm32(int64_t{0}, int64_t{10}, int64_t{0}),
     mov_rm32(int64_t{1}, int64_t{10}, int64_t{4})

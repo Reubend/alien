@@ -18,7 +18,7 @@
           jpegencopts-with-quality jpegencopts-with-subsampling
           jpegencopts-with-optimize-huffman jpegencopts-with-restart-interval
           jpegencopts-with-max-output-bytes
-          jpeg-encode jpeg-encode-fast jpeg-encode-opts
+          jpeg-encode jpeg-encode-fast jpeg-encode-opts jpeg-encode-raw jpeg-encode-fast-raw
           HuffTbl hufftbl-p hufftbl-bits hufftbl-huffval hufftbl-codes hufftbl-lens
           jpeg-enc-build-dqt jpeg-enc-validate-dht)
 
@@ -56,6 +56,7 @@
   ;; Internal immutable encoding configuration derived from validated image and options.
   (struct EncCfg
     (im img/Image)
+    (raw-src str)
     (w i64)
     (h i64)
     (ncomp i64)
@@ -115,31 +116,6 @@
   ;; Annex K tables, category LUT, and DQT construction
   ;; ---------------------------------------------------------------------------
 
-  ;; Decodes one lowercase hex nibble byte ('0'..'9', 'a'..'f') into 0..15.
-  (def- hex-nib ((c i64)) -> i64
-    (if (fx<= c 57) (fx- c 48) (fx- c 87)))
-
-  ;; Decodes a compact 2*n-char lowercase hex string into a packed i64-vec (zero xa_init_program bloat).
-  (def- hex->i64-go ((hx str) (dst !i64-vec) (i i64) (n i64)) -> i64-vec
-    (if (fx>= i n)
-      dst
-      (let ((p (fxshl i 1)))
-        (hex->i64-go hx (i64-vec-set dst i (fxor (fxshl (hex-nib (byte hx p)) 4) (hex-nib (byte hx (fx+ p 1)))))
-                     (fx+ i 1) n))))
-
-  ;; Allocates and fills an i64-vec from a lowercase hex string of byte entries.
-  (def- hex->i64 ((hx str)) -> i64-vec
-    (let ((n (fxshr (len hx) 1)))
-      (hex->i64-go hx (i64-vec-make n 0) 0 n)))
-
-  ;; Annex K.1 standard luminance quantization table (natural 8x8 row-major order, 64 bytes hex).
-  (def- std-luma-hex () -> str
-    "100b0a101828333d0c0c0e131a3a3c370e0d1018283945380e11161d3357503e12162538446d674d182337405168715c31404e5767797865485c5f6270646763")
-
-  ;; Annex K.1 standard chrominance quantization table (natural 8x8 row-major order, 64 bytes hex).
-  (def- std-chroma-hex () -> str
-    "1112182f6363636312151a4263636363181a3863636363632f426363636363636363636363636363636363636363636363636363636363636363636363636363")
-
   ;; Builds a 64-entry zigzag-ordered scaled DQT table from a natural-order i64-vec base table and quality.
   (def- build-dqt-i64 ((base i64-vec) (zz-nat i64-vec) (q i64) (dst !i64-vec) (k i64)) -> i64-vec
     (if (fx>= k 64)
@@ -157,27 +133,6 @@
   ;; Builds a 64-entry Figure A.6 zigzag-ordered scaled quantization table from natural-order base and quality.
   (def jpeg-enc-build-dqt ((base (vec i64)) (q i64)) -> i64-vec
     (build-dqt-loop base (fdct/zz-to-nat-vec) q (i64-vec-make 64 0) 0))
-
-  ;; Computes bit-length category (0..11) for non-negative magnitude v in 0..2047.
-  (def- mag-cat ((v i64) (c i64)) -> i64
-    (if (fx= v 0) c (mag-cat (fxshr v 1) (fx+ c 1))))
-
-  ;; Populates cat-lut[2048..4095] with packed (cat<<16)|(cat<<12)|amp for signed v = i - 1024 in [-1023, 1023].
-  (def- build-ac-tok-lut-loop ((dst !i32-vec) (i i64)) -> i32-vec
-    (if (fx>= i 2048)
-      dst
-      (let* ((v (fx- i 1024))
-             (av (if (fx< v 0) (fx- 0 v) v))
-             (cat (mag-cat av 0))
-             (amp (if (fx< v 0) (fx+ v (fx- (fxshl 1 cat) 1)) v))
-             (pk (fxor (fxshl cat 16) (fxor (fxshl cat 12) amp))))
-        (build-ac-tok-lut-loop (i32-vec-set dst (fx+ 2048 i) pk) (fx+ i 1)))))
-
-  ;; Builds a 4096-entry i32-vec LUT (16 KiB L1-hot, zero i64 overflow checks): [0..2047]=mag-cat, [2048..4095]=AC tokens.
-  (def- build-cat-lut-loop ((dst !i32-vec) (i i64)) -> i32-vec
-    (if (fx>= i 2048)
-      (build-ac-tok-lut-loop dst 0)
-      (build-cat-lut-loop (i32-vec-set dst i (mag-cat i 0)) (fx+ i 1))))
 
   ;; ---------------------------------------------------------------------------
   ;; Canonical Huffman validation, standard Annex K tables, and Annex K.2 optimizer
@@ -245,7 +200,7 @@
 
   ;; Builds a validated standard Annex K Huffman table from compact lowercase hex BITS and HUFFVAL strings.
   (def- build-std-huff ((bhx str) (vhx str) (is-ac bool)) -> (res/Result HuffTbl str)
-    (jpeg-enc-validate-dht (hex->i64 bhx) (hex->i64 vhx) is-ac))
+    (jpeg-enc-validate-dht (fdct/hex->i64 bhx) (fdct/hex->i64 vhx) is-ac))
 
   ;; Standard Annex K.3 luminance DC Huffman table.
   (def- std-dc-luma () -> (res/Result HuffTbl str)
@@ -496,7 +451,7 @@
 
   ;; Emits APP0 JFIF 1.01 header (18 bytes).
   (def- emit-app0! ((out !u8-vec)) -> !u8-vec
-    (put-i64-bytes! out (hex->i64 "ffe000104a46494600010100000100010000") 0 18))
+    (put-i64-bytes! out (fdct/hex->i64 "ffe000104a46494600010100000100010000") 0 18))
 
   ;; Emits one 8-bit precision DQT segment (table id tq, 64 zigzag entries).
   (def- emit-dqt! ((out !u8-vec) (tq i64) (qtab i64-vec)) -> !u8-vec
@@ -928,13 +883,6 @@
         (and (fx> cr 0) (fx> (vec-len chs) 0) (check-chunks chs 0 (vec-len chs) h cr row-b)))
       (fx= (u8-vec-len (img/image-bytes im)) (fx* h row-b))))
 
-  ;; Allocates the single-MCU-row strip scratch buffer for subsampling mode sub.
-  (def- make-strip-buf ((sub sym) (pw i64)) -> !u8-vec
-    (cond
-      ((eq sub 'gray) (u8-vec-make (fx* 8 pw) 0))
-      ((eq sub 'y444) (u8-vec-make (fx* 24 pw) 0))
-      (t (u8-vec-make (fx* 28 pw) 0))))
-
   ;; Resolves standard Annex K Huffman tables for cfg (1-pass fast path).
   (def- resolve-std-huff ((cfg EncCfg)) -> (res/Result HuffSet str)
     (match (std-dc-luma)
@@ -1224,7 +1172,7 @@
            (need-patch (if (and (fx> my0 0) (or (fx<= dri 0) (not (fx= (fxmod mcu0 dri) 0)))) 1 0))
            (est (fx* (fx* (fx- my1 my0) mc) (if (eq (enccfg-sub cfg) 'y420) 48 24)))
            (max-toks (fx+ 16 (fxshl (enccfg-max-out cfg) 3)))
-           ((strip !u8-vec) (make-strip-buf (enccfg-sub cfg) (enccfg-pad-w cfg)))
+           ((strip !u8-vec) (fdct/make-strip-buf (enccfg-sub cfg) (enccfg-pad-w cfg)))
            ((tb !i32-vec) (tok-band-rows! cfg my0 my1 mcu0 strip (make-tok-buf est rrem tot need-patch max-toks)))
            (ftoks (freeze-i32-enc tb))
            (hist (if (and opt (fx= (i32-vec-ref ftoks 2) 0))
@@ -1377,63 +1325,34 @@
       (emit-all-bands-r5! bands patches (fx+ b 1) nb ncomp htab hu8
                           (emit-band-toks-r5! (bandres-toks (vec-ref bands b)) patches b ncomp htab hu8 out))))
 
-  ;; Writes LE u16 v into affine !u8-vec tab at byte offset off.
-  (def- put-u16-enc! ((tab !u8-vec) (off i64) (v i64)) -> !u8-vec
-    (u8-vec-set (u8-vec-set tab off (fxand v 255)) (fx+ off 1) (fxand (fxshr v 8) 255)))
-
-  ;; Computes exact 2-op vpmulhuw (m16, sh_mul) for divisor d = 4*q (q in [1..255]): picks largest sh in 1..9 with m <= 65535.
-  (def- qms-params ((d i64) (sh i64) (bm i64) (bs i64)) -> (values i64 i64)
-    (if (fx> sh 9)
-      (values bm bs)
-      (let ((m (fx/ (fx+ (fxshl 65536 sh) (fx- d 1)) d)))
-        (if (fx<= m 65535)
-          (qms-params d (fx+ sh 1) m (fxshl 1 (fx- 16 sh)))
-          (values bm bs)))))
-
-  ;; Writes 64x (q4, m16, sh_mul) u16 tables at off+0, off+128, off+256 for 16-wide 2-op vpmulhuw quantization.
-  (def- pack-qms-u16! ((qp i64-vec) (i i64) (off i64) (tab !u8-vec)) -> !u8-vec
-    (if (fx>= i 64)
-      tab
-      (let* ((q (i64-vec-ref qp (fx+ 64 i)))
-             (q4 (fxshl q 2))
-             (o2 (fxshl i 1)))
-        (bind ((m i64) (s i64)) (qms-params q4 1 32768 32768)
-          (let* (((t1 !u8-vec) (put-u16-enc! tab (fx+ off o2) q4))
-                 ((t2 !u8-vec) (put-u16-enc! t1 (fx+ (fx+ off 128) o2) m)))
-            (pack-qms-u16! qp (fx+ i 1) off (put-u16-enc! t2 (fx+ (fx+ off 256) o2) s)))))))
-
-  ;; Writes 64-byte zigzag-to-natural table at [1536..1600) and its inverse natural-to-zigzag at [1600..1664).
-  (def- pack-zz-u8! ((zz i64-vec) (i i64) (tab !u8-vec)) -> !u8-vec
-    (if (fx>= i 64)
-      tab
-      (let* ((nat (i64-vec-ref zz i))
-             ((t1 !u8-vec) (u8-vec-set tab (fx+ 1536 i) nat)))
-        (pack-zz-u8! zz (fx+ i 1) (u8-vec-set t1 (fx+ 1600 nat) i)))))
-
   ;; Builds 18432-byte R5 flt=15 encoder table [qms_y/c | zz/nzz | htab(4096B) | nb_val(8192B) | ehuf_ac64(4096B)].
   (def- build-r5-enc-tab ((cfg EncCfg) (hu8 u8-vec)) -> u8-vec
-    (let* (((t0 !u8-vec) (pack-qms-u16! (enccfg-qp0 cfg) 0 0 (u8-vec-make 18432 0)))
-           ((t1 !u8-vec) (pack-qms-u16! (if (fx= (enccfg-ncomp cfg) 3) (enccfg-qp1 cfg) (enccfg-qp0 cfg)) 0 384 t0))
-           ((t2 !u8-vec) (pack-zz-u8! (enccfg-zz-nat cfg) 0 t1)))
-      (if (fx= (u8-vec-len hu8) 4096)
-        (fdct/pack-r5-enc-extra! hu8 (u8-vec-copy t2 2048 hu8 0 4096))
-        (freeze-u8-enc t2))))
+    (fdct/build-r5-enc-tab-u8 (enccfg-qp0 cfg) (enccfg-qp1 cfg) (enccfg-ncomp cfg) (enccfg-zz-nat cfg) hu8))
 
   ;; Fallback encoder for partial edge or headroom-stopped MCU rows starting at start-mx, preserving DC predictors in out.
   (def- encode-row-fallback! ((cfg EncCfg) (strip &u8-vec) (my i64) (start-mx i64) (htab i32-vec) (hu8 u8-vec)
                               (out !u8-vec)) -> !u8-vec
-    (let* ((mc (enccfg-mcu-cols cfg))
+    (let* ((cfg1 (if (fx> (i32-vec-len (enccfg-cat-lut cfg)) 0)
+                   cfg
+                   (make-enccfg (enccfg-im cfg) (enccfg-raw-src cfg) (enccfg-w cfg) (enccfg-h cfg)
+                                (enccfg-ncomp cfg) (enccfg-sub cfg) (enccfg-row-b cfg)
+                                (enccfg-mcu-w cfg) (enccfg-mcu-h cfg) (enccfg-mcu-cols cfg)
+                                (enccfg-mcu-rows cfg) (enccfg-pad-w cfg) (enccfg-dri cfg)
+                                (enccfg-max-out cfg) (enccfg-zz-nat cfg) (fdct/build-cat-lut)
+                                (enccfg-q0 cfg) (enccfg-r0 cfg) (enccfg-q1 cfg) (enccfg-r1 cfg)
+                                (enccfg-qp0 cfg) (enccfg-qp1 cfg))))
+           (mc (enccfg-mcu-cols cfg1))
            (rem-mc (fx- mc start-mx))
            (est (if (fx> rem-mc 0) (fx* rem-mc 64) 64))
            (gidx (fx+ (fx* my mc) start-mx))
-           (max-toks (fx+ 16 (fxshl (enccfg-max-out cfg) 3)))
-           ((tb0 !i32-vec) (make-tok-buf est 0 (fx* mc (enccfg-mcu-rows cfg)) 0 max-toks))
+           (max-toks (fx+ 16 (fxshl (enccfg-max-out cfg1) 3)))
+           ((tb0 !i32-vec) (make-tok-buf est 0 (fx* mc (enccfg-mcu-rows cfg1)) 0 max-toks))
            ((tb1 !i32-vec) (i32-vec-set (i32-vec-set (i32-vec-set tb0 3 (fx- (u8-vec-u32-at out 28) 2048))
                                                      4 (fx- (u8-vec-u32-at out 32) 2048))
                                         5 (fx- (u8-vec-u32-at out 36) 2048)))
-           ((tb2 !i32-vec) (if (eq (enccfg-sub cfg) 'y420)
-                             (tok-row-y420! cfg strip my start-mx gidx (i64-vec-make 128 0) tb1)
-                             (tok-row-1x1! cfg strip start-mx gidx (i64-vec-make 128 0) tb1)))
+           ((tb2 !i32-vec) (if (eq (enccfg-sub cfg1) 'y420)
+                             (tok-row-y420! cfg1 strip my start-mx gidx (i64-vec-make 128 0) tb1)
+                             (tok-row-1x1! cfg1 strip start-mx gidx (i64-vec-make 128 0) tb1)))
            (ft (freeze-i32-enc tb2))
            (err (i32-vec-ref ft 2)))
       (if (not (fx= err 0))
@@ -1443,9 +1362,36 @@
                                              36 (fx+ (i32-vec-ref ft 5) 2048))))
           (emit-tok-range-r5! ft 16 (i32-vec-ref ft 0) htab hu8 o1)))))
 
-  ;; Borrow-safe wrapper around R5 flt=15 supporting whole-image multi-row batching (poff=nrows >= 1, or 0 for 1 row).
+  ;; Borrow-safe wrapper around R5 flt=15 supporting whole-image multi-row batching (u8-vec source).
   (def- call-r5-enc-rows ((mode i64) (out !u8-vec) (pw i64) (s1 &u8-vec) (roff i64) (etab u8-vec) (nrows i64) (mc i64)) -> !u8-vec
     (u8-vec-png-unfilter-row 15 mode out pw s1 roff etab nrows mc))
+
+  ;; Zero-copy R5 flt=15 wrapper reading directly from immutable packed raster string raw-src (zero 6 MiB u8-vec copy!).
+  (def- call-r5-enc-rows-str ((mode i64) (out !u8-vec) (pw i64) (raw-src str) (roff i64) (etab u8-vec) (nrows i64) (mc i64)) -> !u8-vec
+    (u8-vec-png-unfilter-row 15 mode out pw raw-src roff etab nrows mc))
+
+  ;; Prepares one MCU strip at row y0 (handling both img/Image and zero-copy raw-src by slicing only the <= 16 rows).
+  (def- prep-strip-any! ((cfg EncCfg) (mode i64) (y0 i64) (strip !u8-vec)) -> !u8-vec
+    (let ((rs (enccfg-raw-src cfg)))
+      (if (fx= (len rs) 0)
+        (if (fx= mode 0) (prep-gray-strip! cfg y0 0 strip) (prep-y420-strip! cfg y0 0 strip))
+        (let* ((mh (if (fx= mode 0) 8 16))
+               (rem (fx- (enccfg-h cfg) y0))
+               (nr (if (fx< rem mh) rem mh))
+               (rb (enccfg-row-b cfg))
+               (nb (fx* nr rb))
+               (off (fx* y0 rb))
+               (uv (freeze-u8-enc (u8-vec-copy-str (u8-vec-make nb 0) 0 (sub rs off (fx+ off nb))))))
+          (match (img/image-make (enccfg-w cfg) nr (enccfg-ncomp cfg) 8 uv)
+            ((res/Err _) strip)
+            ((res/Ok imt)
+             (let ((cfgt (make-enccfg imt "" (enccfg-w cfg) nr (enccfg-ncomp cfg) (enccfg-sub cfg) rb
+                                      (enccfg-mcu-w cfg) (enccfg-mcu-h cfg) (enccfg-mcu-cols cfg) 1
+                                      (enccfg-pad-w cfg) (enccfg-dri cfg) (enccfg-max-out cfg)
+                                      (enccfg-zz-nat cfg) (enccfg-cat-lut cfg)
+                                      (enccfg-q0 cfg) (enccfg-r0 cfg) (enccfg-q1 cfg) (enccfg-r1 cfg)
+                                      (enccfg-qp0 cfg) (enccfg-qp1 cfg))))
+               (if (fx= mode 0) (prep-gray-strip! cfgt 0 0 strip) (prep-y420-strip! cfgt 0 0 strip)))))))))
 
   ;; Direct 1-pass MCU-row loop calling R5 flt=15 (1-call whole-image batch for contiguous Gray8 / RGB24!).
   (def- encode-fast-rows-r5! ((cfg EncCfg) (my i64) (mrows i64) (mode i64) (etab u8-vec)
@@ -1462,19 +1408,24 @@
         (if (not (fx= (u8-vec-u32-at o1 24) 0))
           o1
           (let* ((im (enccfg-im cfg))
+                 (rs (enccfg-raw-src cfg))
+                 (has-rs (fx> (len rs) 0))
                  (y0 (fxshl my (if (fx= mode 0) 3 4)))
                  (row-b (enccfg-row-b cfg))
-                 (gray-zc (and (fx= mode 0) (fx= (img/image-chunk-rows im) 0)
+                 (contig (or has-rs (fx= (img/image-chunk-rows im) 0)))
+                 (gray-zc (and (fx= mode 0) contig
                                (fx= (enccfg-w cfg) pw) (fx<= (fx+ y0 8) (enccfg-h cfg))
                                (fx>= (fx- (u8-vec-u32-at o1 4) (u8-vec-u32-at o1 0)) 3072)))
-                 (rgb-zc (and (fx= mode 1) (fx= (img/image-chunk-rows im) 0)
+                 (rgb-zc (and (fx= mode 1) contig
                               (fx= (enccfg-w cfg) pw) (fx<= (fx+ y0 16) (enccfg-h cfg))
                               (fx>= (fx- (u8-vec-u32-at o1 4) (u8-vec-u32-at o1 0)) 3072))))
             (cond
               (gray-zc
                (let* ((nfull (let ((r (fxshr (fx- (enccfg-h cfg) y0) 3)) (rem (fx- mrows my)))
                                (let ((n1 (if (fx< r rem) r rem))) (if (fx> n1 4096) 4096 n1))))
-                      ((o2 !u8-vec) (call-r5-enc-rows 0 o1 pw (img/image-bytes im) (fx* y0 pw) etab nfull mc))
+                      ((o2 !u8-vec) (if has-rs
+                                      (call-r5-enc-rows-str 0 o1 pw rs (fx* y0 pw) etab nfull mc)
+                                      (call-r5-enc-rows 0 o1 pw (img/image-bytes im) (fx* y0 pw) etab nfull mc)))
                       (rdone (u8-vec-u32-at o2 60))
                       (done (u8-vec-u32-at o2 56))
                       (e2 (u8-vec-u32-at o2 24)))
@@ -1485,14 +1436,16 @@
                     (encode-fast-rows-r5! cfg (fx+ my rdone) mrows mode etab htab hu8 strip o2))
                    (t
                     (let* ((my1 (fx+ my rdone))
-                           ((sb0 !u8-vec) (if (fx= (u8-vec-len strip) 0) (make-strip-buf (enccfg-sub cfg) pw) strip))
-                           ((s1 !u8-vec) (prep-gray-strip! cfg (fxshl my1 3) 0 sb0))
+                           ((sb0 !u8-vec) (if (fx= (u8-vec-len strip) 0) (fdct/make-strip-buf (enccfg-sub cfg) pw) strip))
+                           ((s1 !u8-vec) (prep-strip-any! cfg 0 (fxshl my1 3) sb0))
                            ((o3 !u8-vec) (encode-row-fallback! cfg s1 my1 done htab hu8 o2)))
                       (encode-fast-rows-r5! cfg (fx+ my1 1) mrows mode etab htab hu8 s1 o3))))))
               (rgb-zc
                (let* ((nfull (let ((r (fxshr (fx- (enccfg-h cfg) y0) 4)) (rem (fx- mrows my)))
                                (let ((n1 (if (fx< r rem) r rem))) (if (fx> n1 4096) 4096 n1))))
-                      ((o2 !u8-vec) (call-r5-enc-rows 11 o1 row-b (img/image-bytes im) (fx* y0 row-b) etab nfull mc))
+                      ((o2 !u8-vec) (if has-rs
+                                      (call-r5-enc-rows-str 11 o1 row-b rs (fx* y0 row-b) etab nfull mc)
+                                      (call-r5-enc-rows 11 o1 row-b (img/image-bytes im) (fx* y0 row-b) etab nfull mc)))
                       (rdone (u8-vec-u32-at o2 60))
                       (done (u8-vec-u32-at o2 56))
                       (e2 (u8-vec-u32-at o2 24)))
@@ -1503,15 +1456,13 @@
                     (encode-fast-rows-r5! cfg (fx+ my rdone) mrows mode etab htab hu8 strip o2))
                    (t
                     (let* ((my1 (fx+ my rdone))
-                           ((sb0 !u8-vec) (if (fx= (u8-vec-len strip) 0) (make-strip-buf (enccfg-sub cfg) pw) strip))
-                           ((s1 !u8-vec) (prep-y420-strip! cfg (fxshl my1 4) 0 sb0))
+                           ((sb0 !u8-vec) (if (fx= (u8-vec-len strip) 0) (fdct/make-strip-buf (enccfg-sub cfg) pw) strip))
+                           ((s1 !u8-vec) (prep-strip-any! cfg 1 (fxshl my1 4) sb0))
                            ((o3 !u8-vec) (encode-row-fallback! cfg s1 my1 done htab hu8 o2)))
                       (encode-fast-rows-r5! cfg (fx+ my1 1) mrows mode etab htab hu8 s1 o3))))))
               (t
-               (let* (((sb0 !u8-vec) (if (fx= (u8-vec-len strip) 0) (make-strip-buf (enccfg-sub cfg) pw) strip))
-                      ((s1 !u8-vec) (if (fx= mode 0)
-                                      (prep-gray-strip! cfg y0 0 sb0)
-                                      (prep-y420-strip! cfg y0 0 sb0)))
+               (let* (((sb0 !u8-vec) (if (fx= (u8-vec-len strip) 0) (fdct/make-strip-buf (enccfg-sub cfg) pw) strip))
+                      ((s1 !u8-vec) (prep-strip-any! cfg mode y0 sb0))
                       (full-row (and (or (fx= mode 0) (fx< (fx+ y0 8) (enccfg-h cfg)))
                                      (fx>= (fx- (u8-vec-u32-at o1 4) (u8-vec-u32-at o1 0)) 3072))))
                  (if full-row
@@ -1540,7 +1491,7 @@
               (max-out (enccfg-max-out cfg))
               (est (fxshr (fx* (enccfg-h cfg) (enccfg-row-b cfg)) 2))
               (cap1 (if (fx< est 8192) 8192 est))
-              (cap2 (if (fx> cap1 393216) 393216 cap1))
+              (cap2 (if (fx> cap1 524288) 524288 cap1))
               (init-cap (if (fx> cap2 max-out) max-out cap2))
               (mrows (enccfg-mcu-rows cfg))
               (tot (fx* (enccfg-mcu-cols cfg) mrows))
@@ -1815,7 +1766,7 @@
                ((tb0 !u8-vec) (u8-vec-make ic 0))
                ((tb1 !u8-vec) (u8-vec-set-u32 (u8-vec-set-u32 tb0 0 4160) 4 ic))
                ((tb2 !u8-vec) (u8-vec-set-u32 (u8-vec-set-u32 (u8-vec-set-u32 tb1 28 2048) 32 2048) 36 2048))
-               ((strip0 !u8-vec) (make-strip-buf (enccfg-sub cfg) (enccfg-pad-w cfg)))
+               ((strip0 !u8-vec) (fdct/make-strip-buf (enccfg-sub cfg) (enccfg-pad-w cfg)))
                ((tbf !u8-vec) (encode-opt-rows-r5! cfg 0 mrows mode etab strip0 tb2))
                (err (u8-vec-u32-at tbf 24)))
           (cond
@@ -1949,14 +1900,14 @@
                       (mcols (fx/ (fx+ w (fx- mw 1)) mw))
                       (mrows (fx/ (fx+ h (fx- mh 1)) mh))
                       (zz (fdct/zz-to-nat-vec))
-                      (q0 (build-dqt-i64 (hex->i64 (std-luma-hex)) zz q (i64-vec-make 64 0) 0))
+                      (q0 (build-dqt-i64 (fdct/hex->i64 (fdct/std-luma-hex)) zz q (i64-vec-make 64 0) 0))
                       (r0 (fdct/build-q-recip q0))
                       (qp0 (fdct/build-qpack q0 zz))
-                      (q1 (if (fx= ch 3) (build-dqt-i64 (hex->i64 (std-chroma-hex)) zz q (i64-vec-make 64 0) 0) q0))
+                      (q1 (if (fx= ch 3) (build-dqt-i64 (fdct/hex->i64 (fdct/std-chroma-hex)) zz q (i64-vec-make 64 0) 0) q0))
                       (r1 (if (fx= ch 3) (fdct/build-q-recip q1) r0))
                       (qp1 (if (fx= ch 3) (fdct/build-qpack q1 zz) qp0)))
-                 (res/Ok (make-enccfg im w h ch sub (fx* w ch) mw mh mcols mrows (fx* mcols mw)
-                                      dri max-out zz (build-cat-lut-loop (i32-vec-make 4096 0) 0)
+                 (res/Ok (make-enccfg im "" w h ch sub (fx* w ch) mw mh mcols mrows (fx* mcols mw)
+                                      dri max-out zz (fdct/build-cat-lut)
                                       q0 r0 q1 r1 qp0 qp1)))))))))
 
   ;; Encodes an 8-bit Gray8 or RGB8 Image into a Baseline DCT JPEG bitstream with explicit JpegEncOpts.
@@ -1976,7 +1927,7 @@
                    (fx>= (enccfg-max-out cfg) 65536)
                    (fx<= worst-tok-bytes 33554432))
             (encode-parallel-bands cfg (jpegencopts-optimize-huffman opts))
-            (let (((strip !u8-vec) (make-strip-buf sub (enccfg-pad-w cfg))))
+            (let (((strip !u8-vec) (fdct/make-strip-buf sub (enccfg-pad-w cfg))))
               (if (not (jpegencopts-optimize-huffman opts))
                 (match (resolve-std-huff cfg)
                   ((res/Err e) (res/Err e))
@@ -1992,4 +1943,37 @@
   ;; Encodes an 8-bit Gray8 or RGB8 Image using quality (1..100), 'auto subsampling, and 1-pass Annex K Huffman tables.
   (def jpeg-encode-fast ((im img/Image) (quality i64)) -> (res/Result str str)
     (jpeg-encode-opts im (jpegencopts-with-optimize-huffman
-                           (jpegencopts-with-quality (jpeg-enc-default-opts) quality) nil))))
+                           (jpegencopts-with-quality (jpeg-enc-default-opts) quality) nil)))
+
+  ;; Encodes a packed 8-bit Gray8 (ch=1) or RGB8 (ch=3) byte string directly (zero full-frame copy on fast path!).
+  (def jpeg-encode-fast-raw ((raw str) (w i64) (h i64) (ch i64) (quality i64)) -> (res/Result str str)
+    (cond
+      ((or (fx< quality 1) (fx> quality 100)) (res/Err "jpeg: quality out of range (1..100)"))
+      ((not (or (fx= ch 1) (fx= ch 3))) (res/Err "jpeg: unsupported colorspace or channel count"))
+      ((not (eg/jpeg-enc-dims-ok w h)) (res/Err "jpeg: image dimensions out of range"))
+      ((not (fx= (len raw) (fx* w (fx* h ch)))) (res/Err "jpeg: image buffer length does not match dimensions"))
+      (t (let* ((sub (if (fx= ch 1) 'gray 'y420))
+                (mw (if (fx= ch 3) 16 8))
+                (mcols (fx/ (fx+ w (fx- mw 1)) mw))
+                (mrows (fx/ (fx+ h (fx- mw 1)) mw))
+                (pw (fx* mcols mw)))
+           (if (and (fx= w pw) (fx>= h mw) (fx<= (fx* mcols mrows) 65536))
+             (match (img/image-make 1 1 ch 8 (u8-vec-make ch 0))
+               ((res/Err e) (res/Err e))
+               ((res/Ok dum)
+                (let* ((zz (fdct/zz-to-nat-vec))
+                       (q0 (build-dqt-i64 (fdct/hex->i64 (fdct/std-luma-hex)) zz quality (i64-vec-make 64 0) 0))
+                       (r0 (fdct/build-q-recip q0)) (qp0 (fdct/build-qpack q0 zz))
+                       (q1 (if (fx= ch 3) (build-dqt-i64 (fdct/hex->i64 (fdct/std-chroma-hex)) zz quality (i64-vec-make 64 0) 0) q0))
+                       (r1 (if (fx= ch 3) (fdct/build-q-recip q1) r0)) (qp1 (if (fx= ch 3) (fdct/build-qpack q1 zz) qp0)))
+                  (encode-fast-direct (make-enccfg dum raw w h ch sub (fx* w ch) mw mw mcols mrows pw 0 67108864
+                                                   zz (i32-vec-make 0 0) q0 r0 q1 r1 qp0 qp1)))))
+             (match (img/image-make w h ch 8 (freeze-u8-enc (u8-vec-copy-str (u8-vec-make (len raw) 0) 0 raw)))
+               ((res/Err e) (res/Err e))
+               ((res/Ok im) (jpeg-encode-fast im quality))))))))
+
+  ;; Encodes a packed 8-bit Gray8 (ch=1) or RGB8 (ch=3) byte string with 2-pass Huffman optimization.
+  (def jpeg-encode-raw ((raw str) (w i64) (h i64) (ch i64) (quality i64)) -> (res/Result str str)
+    (match (img/image-make w h ch 8 (freeze-u8-enc (u8-vec-copy-str (u8-vec-make (len raw) 0) 0 raw)))
+      ((res/Err e) (res/Err e))
+      ((res/Ok im) (jpeg-encode im quality)))))

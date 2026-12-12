@@ -1493,11 +1493,11 @@
                 (cmp-ri 0 -2047) (jcc "l" "Lr5j_enc_err") (cmp-ri 0 2047) (jcc "g" "Lr5j_enc_err")
                 (mov-ri 1 11) (mov-rr 6 0) (sar-ri 6 63) (mov-rr 2 0) (add-rr 2 6) (and-ri 2 2047)
                 (label "Lr5j_dc_emit")
-                (xor-rr 11 11) (cmp-ri 7 0) (jcc "e" "Lr5j_dc_b0") (mov-ri 11 256)
+                ;; Pre-shifted 64-bit ehuf_dc64 at etab[1792..2048): zero shl %cl, zero shr 16, zero and 65535!
+                (xor-rr 11 11) (cmp-ri 7 0) (jcc "e" "Lr5j_dc_b0") (mov-ri 11 16)
                 (label "Lr5j_dc_b0")
-                (add-rr 11 1) (shl-ri 11 2) (add-rr 11 15) (mov-rm32 0 11 2048)
-                (mov-rr 6 0) (shr-ri 6 16) (and-ri 0 65535)
-                (shl-rcl 0) (or-rr 0 2) (add-rr 6 1) (mov-rr 1 6)))
+                (add-rr 11 1) (shl-ri 11 3) (add-rr 11 15)
+                (mov-rm32 0 11 1792) (mov-rm32 1 11 1796) (or-rr 0 2)))
          (a1 (xa-r5x-jpeg-put64 a0b "Lr5j_dc_nf" "Lr5j_dc_fl"))
          (a2 (xa-asm a1
                ;; Hoist pre-shifted 64-bit ehuf_ac64 base into r10 (r15+14336/16384) and nb_val base into r7 (r15+10240)!
@@ -1506,14 +1506,15 @@
                (add-ri 10 2048)
                (label "Lr5j_ac_b0")
                (mov-rr 7 15) (add-ri 7 10240)
-               (shr-ri 5 1) (mov-ri 3 -1)
+               ;; rbx = prev_k + 1 (0 initially -> run = r8 - rbx, zero sub-ri 9 1!).
+               (shr-ri 5 1) (xor-rr 3 3)
                (label "Lr5j_ac_lp")
                (cmp-ri 5 0) (jcc "e" "Lr5j_ac_end")))
+         ;; bsf r8, rbp; blsr-equiv; run = r8 - rbx; rbx = r8 + 1; movswq rax, [rsp + r8*2 + 2] (1 instr vs 5!)
          (a2b (xa-asm (xa-r5x-raw a2 '(76 15 188 197))
                 (mov-rr 11 5) (sub-ri 11 1) (and-rr 5 11)
-                (mov-rr 9 8) (sub-rr 9 3) (sub-ri 9 1) (mov-rr 3 8)
-                (mov-rr 11 8) (shl-ri 11 1) (add-ri 11 2) (add-rr 11 4)))
-         (a2c (xa-asm (xa-r5x-raw a2b '(73 15 191 3))
+                (mov-rr 9 8) (sub-rr 9 3) (mov-rr 3 8) (add-ri 3 1)))
+         (a2c (xa-asm (xa-r5x-raw a2b '(74 15 191 68 68 2))
                 (label "Lr5j_zrl_lp")
                 (cmp-ri 9 16) (jcc "b" "Lr5j_ac_sym")
                 (sub-ri 9 16)
@@ -1521,19 +1522,19 @@
                 ;; ZRL (sym=240, nb=0) from ehuf_ac64[240] via 2x mov-rm32 (zero shr 32 / shl 32!).
                 (mov-rm32 0 10 1920) (mov-rm32 1 10 1924)))
          (a3 (xa-r5x-jpeg-put64 a2c "Lr5j_zr_nf" "Lr5j_zr_fl"))
-         (a4 (xa-asm a3
-               (mov-rm 0 4 504) (jmp "Lr5j_zrl_lp")
-               (label "Lr5j_ac_sym")
-               ;; 100% BRANCHLESS 1-load nb_val[c] + 2x zero-extending mov-rm32 ehuf_ac64 -> ZERO shl %cl, ZERO shr 32!
-               (shl-ri 0 2) (add-rr 0 7) (mov-rm32 2 0 0)
-               (mov-rr 1 2) (shr-ri 1 16) (and-ri 2 65535)
-               (shl-ri 9 4) (or-rr 9 1)
-               (shl-ri 9 3) (add-rr 9 10) (mov-rm32 0 9 0) (mov-rm32 1 9 4) (or-rr 0 2)))
+         (a4a (xa-asm a3
+                (mov-rm 0 4 504) (jmp "Lr5j_zrl_lp")
+                (label "Lr5j_ac_sym")))
+         ;; 100% BRANCHLESS parallel movzwl nb_val loads (zero mov/shr16/and65535!) + SIB ehuf_ac64 loads!
+         (a4b (xa-asm (xa-r5x-raw a4a '(15 183 20 135 15 183 76 135 2))
+                (shl-ri 9 4) (or-rr 9 1)))
+         (a4 (xa-asm (xa-r5x-raw a4b '(67 139 4 202 67 139 76 202 4))
+               (or-rr 0 2)))
          (a5 (xa-r5x-jpeg-put64 a4 "Lr5j_ac_nf" "Lr5j_ac_fl"))
          (a6 (xa-asm a5
                (jmp "Lr5j_ac_lp")
                (label "Lr5j_ac_end")
-               (cmp-ri 3 62) (jcc "ge" "Lr5j_blk_done")
+               (cmp-ri 3 63) (jcc "ge" "Lr5j_blk_done")
                (mov-rm32 0 10 0) (mov-rm32 1 10 4)))
          (a7 (xa-r5x-jpeg-put64 a6 "Lr5j_eb_nf" "Lr5j_eb_fl")))
     a7))

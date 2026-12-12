@@ -2408,19 +2408,14 @@ fn xa_r5x_jpeg_enc_huff_blk(acc: Val) -> Val {
         xor_rr(11, 11),
         cmp_ri(7, 0),
         jcc("e", "Lr5j_dc_b0"),
-        mov_ri(11, 256),
+        mov_ri(11, 16),
         label("Lr5j_dc_b0"),
         add_rr(11, 1),
-        shl_ri(11, 2),
+        shl_ri(11, 3),
         add_rr(11, 15),
-        mov_rm32(0, 11, 2048),
-        mov_rr(6, 0),
-        shr_ri(6, 16),
-        and_ri(0, 65535),
-        shl_rcl(0),
-        or_rr(0, 2),
-        add_rr(6, 1),
-        mov_rr(1, 6)
+        mov_rm32(0, 11, 1792),
+        mov_rm32(1, 11, 1796),
+        or_rr(0, 2)
     );
     let a1 = xa_r5x_jpeg_put64(a0b, "Lr5j_dc_nf", "Lr5j_dc_fl");
     let a2 = xa_asm(
@@ -2434,7 +2429,7 @@ fn xa_r5x_jpeg_enc_huff_blk(acc: Val) -> Val {
         mov_rr(7, 15),
         add_ri(7, 10240),
         shr_ri(5, 1),
-        mov_ri(3, -1),
+        xor_rr(3, 3),
         label("Lr5j_ac_lp"),
         cmp_ri(5, 0),
         jcc("e", "Lr5j_ac_end")
@@ -2446,15 +2441,11 @@ fn xa_r5x_jpeg_enc_huff_blk(acc: Val) -> Val {
         and_rr(5, 11),
         mov_rr(9, 8),
         sub_rr(9, 3),
-        sub_ri(9, 1),
         mov_rr(3, 8),
-        mov_rr(11, 8),
-        shl_ri(11, 1),
-        add_ri(11, 2),
-        add_rr(11, 4)
+        add_ri(3, 1)
     );
     let a2c = xa_asm(
-        xa_r5x_raw(a2b, vec![73, 15, 191, 3]),
+        xa_r5x_raw(a2b, vec![74, 15, 191, 68, 68, 2]),
         label("Lr5j_zrl_lp"),
         cmp_ri(9, 16),
         jcc("b", "Lr5j_ac_sym"),
@@ -2464,31 +2455,15 @@ fn xa_r5x_jpeg_enc_huff_blk(acc: Val) -> Val {
         mov_rm32(1, 10, 1924)
     );
     let a3 = xa_r5x_jpeg_put64(a2c, "Lr5j_zr_nf", "Lr5j_zr_fl");
-    let a4 = xa_asm(
-        a3,
-        mov_rm(0, 4, 504),
-        jmp("Lr5j_zrl_lp"),
-        label("Lr5j_ac_sym"),
-        shl_ri(0, 2),
-        add_rr(0, 7),
-        mov_rm32(2, 0, 0),
-        mov_rr(1, 2),
-        shr_ri(1, 16),
-        and_ri(2, 65535),
-        shl_ri(9, 4),
-        or_rr(9, 1),
-        shl_ri(9, 3),
-        add_rr(9, 10),
-        mov_rm32(0, 9, 0),
-        mov_rm32(1, 9, 4),
-        or_rr(0, 2)
-    );
+    let a4a = xa_asm(a3, mov_rm(0, 4, 504), jmp("Lr5j_zrl_lp"), label("Lr5j_ac_sym"));
+    let a4b = xa_asm(xa_r5x_raw(a4a, vec![15, 183, 20, 135, 15, 183, 76, 135, 2]), shl_ri(9, 4), or_rr(9, 1));
+    let a4 = xa_asm(xa_r5x_raw(a4b, vec![67, 139, 4, 202, 67, 139, 76, 202, 4]), or_rr(0, 2));
     let a5 = xa_r5x_jpeg_put64(a4, "Lr5j_ac_nf", "Lr5j_ac_fl");
     let a6 = xa_asm(
         a5,
         jmp("Lr5j_ac_lp"),
         label("Lr5j_ac_end"),
-        cmp_ri(3, 62),
+        cmp_ri(3, 63),
         jcc("ge", "Lr5j_blk_done"),
         mov_rm32(0, 10, 0),
         mov_rm32(1, 10, 4)

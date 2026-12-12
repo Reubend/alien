@@ -879,29 +879,29 @@
       (u8-vec-png-unfilter-row 10 11 dst (fx* y0 (fx* w 3)) cur-s roff prev-seam cw w)))
 
   ;; Renders rows r = 0..rend-1 of cur-s (inside MCU row my) into dst via single-call direct-strip AVX2 flt=10 bpp=11!
-  ;; prev-seam holds [Y_row15(pw) | Cb_row7(cw) | Cr_row7(cw)] from MCU row my-1 (ZERO cpack copies!).
+  ;; prev-seam holds [Y_row15(pw) | Cb_row7(cw) | Cr_row7(cw)] from MCU row my-1; cpack is pre-packed for row 0 when hprev==1.
   (def- render-420-cur-rows! ((dst !u8-vec) (prev-seam &u8-vec) (cur-s &u8-vec) (my i64) (r i64) (rend i64)
-                              (w i64) (h i64) (pw i64) (cw i64) (ch i64) (cpack !u8-vec)) -> !u8-vec
+                              (w i64) (h i64) (pw i64) (cw i64) (ch i64) (cpack &u8-vec)) -> !u8-vec
     (if (fx>= r rend)
       dst
       (let* ((y0 (fx+ (fxshl my 4) r))
              (hprev (if (and (fx= r 0) (fx> my 0)) 1 0)))
         (if (and (fx= hprev 1) (fx> rend 1))
-          ;; Row 0 uses prev-seam (1 fast flt=10 bpp=3 call) + rows 1..rend-1 run in ONE direct-strip call!
-          (let* ((cb-base (fxshl pw 4))
-                 (cr-base (fx+ cb-base (fxshl cw 3)))
-                 ((cp1 !u8-vec) (pack-420-cpack! cpack cw cur-s cb-base prev-seam pw cur-s cr-base prev-seam (fx+ pw cw)))
-                 ((d1 !u8-vec) (apply-flt10-row! dst y0 w cur-s 0 cp1)))
+          (let (((d1 !u8-vec) (apply-flt10-row! dst y0 w cur-s 0 cpack)))
             (apply-flt10-strip! d1 (fx+ y0 1) w cur-s 1 rend 0 pw prev-seam cw))
           (apply-flt10-strip! dst y0 w cur-s r rend hprev pw prev-seam cw)))))
 
-  ;; Renders deferred seam row 15 of MCU row my-1 using prev-seam [Y15(pw) | Cb7(cw) | Cr7(cw)] + cur-s row 0 chroma.
-  (def- render-420-seam-row! ((dst !u8-vec) (y-seam i64) (w i64) (pw i64) (cw i64)
-                              (prev-seam &u8-vec) (cur-s &u8-vec) (cpack !u8-vec)) -> !u8-vec
+  ;; Packs deferred seam row 15 chroma into reusable affine cpack (zero per-row allocation!).
+  (def- pack-seam-cpack! ((cpack !u8-vec) (pw i64) (cw i64) (prev-seam &u8-vec) (cur-s &u8-vec)) -> !u8-vec
     (let* ((cb-base (fxshl pw 4))
-           (cr-base (fx+ cb-base (fxshl cw 3)))
-           ((cp1 !u8-vec) (pack-420-cpack! cpack cw prev-seam pw cur-s cb-base prev-seam (fx+ pw cw) cur-s cr-base)))
-      (apply-flt10-row! dst y-seam w prev-seam 0 cp1)))
+           (cr-base (fx+ cb-base (fxshl cw 3))))
+      (pack-420-cpack! cpack cw prev-seam pw cur-s cb-base prev-seam (fx+ pw cw) cur-s cr-base)))
+
+  ;; Packs row 0 (with prev-seam) chroma into reusable affine cpack (zero per-row allocation!).
+  (def- pack-cur0-cpack! ((cpack !u8-vec) (pw i64) (cw i64) (prev-seam &u8-vec) (cur-s &u8-vec)) -> !u8-vec
+    (let* ((cb-base (fxshl pw 4))
+           (cr-base (fx+ cb-base (fxshl cw 3))))
+      (pack-420-cpack! cpack cw cur-s cb-base prev-seam pw cur-s cr-base prev-seam (fx+ pw cw))))
 
   ;; Copies row 15 of Y and row 7 of Cb/Cr from cur-s into reusable prev-seam [Y15(pw) | Cb7(cw) | Cr7(cw)].
   (def- save-420-seam! ((prev-seam !u8-vec) (cur-s &u8-vec) (pw i64) (cw i64)) -> !u8-vec
@@ -928,10 +928,10 @@
       nil
       (check-eoi-skip data end (fx+ p 1))))
 
-  ;; Zero-alloc streaming MCU-row loop: reuses ONE 46 KiB cur-s + ONE 3.8 KiB prev-seam across all rows.
+  ;; Zero-alloc streaming MCU-row loop: reuses ONE 46 KiB cur-s + ONE 3.8 KiB prev-seam + ONE 3.8 KiB cpack across all rows.
   (def- jdec-420-r5-rows ((cfg JdecR5Cfg) (my i64) (pos i64) (bb i64) (bc i64)
                           (dc0 i64) (dc1 i64) (dc2 i64)
-                          (prev-seam !u8-vec) (cur-s !u8-vec) (dst !u8-vec)) -> (res/Result u8-vec str)
+                          (prev-seam !u8-vec) (cur-s !u8-vec) (cpack !u8-vec) (dst !u8-vec)) -> (res/Result u8-vec str)
     (let ((mrows (jdecr5cfg-mrows cfg)))
       (if (fx>= my mrows)
         (let* ((data (jdecr5cfg-data cfg))
@@ -966,15 +966,14 @@
                    (dc11 (get-s64-le s6 (fx+ st-off 32)))
                    (dc21 (get-s64-le s6 (fx+ st-off 40)))
                    ((d0 !u8-vec) (if (fx= my 0) (u8-vec-make (fx* (fx* w h) 3) 0) dst))
-                   ((d1 !u8-vec)
-                    (if (fx> my 0)
-                      (render-420-seam-row! d0 (fx- (fxshl my 4) 1) w pw cw prev-seam s6 (u8-vec-make (fxshl cw 2) 0))
-                      d0))
+                   ((cp1 !u8-vec) (if (fx> my 0) (pack-seam-cpack! cpack pw cw prev-seam s6) cpack))
+                   ((d1 !u8-vec) (if (fx> my 0) (apply-flt10-row! d0 (fx- (fxshl my 4) 1) w prev-seam 0 cp1) d0))
                    (rem-y (fx- h (fxshl my 4)))
                    (rend (if (fx< (fx+ my 1) mrows) (imin 15 rem-y) (imin 16 rem-y)))
-                   ((d2 !u8-vec) (render-420-cur-rows! d1 prev-seam s6 my 0 rend w h pw cw ch (u8-vec-make (fxshl cw 2) 0)))
+                   ((cp2 !u8-vec) (if (and (fx> my 0) (fx> rend 1)) (pack-cur0-cpack! cp1 pw cw prev-seam s6) cp1))
+                   ((d2 !u8-vec) (render-420-cur-rows! d1 prev-seam s6 my 0 rend w h pw cw ch cp2))
                    ((ps1 !u8-vec) (if (fx< (fx+ my 1) mrows) (save-420-seam! prev-seam s6 pw cw) prev-seam)))
-              (jdec-420-r5-rows cfg (fx+ my 1) pos1 bb1 bc1 dc01 dc11 dc21 ps1 s6 d2)))))))
+              (jdec-420-r5-rows cfg (fx+ my 1) pos1 bb1 bc1 dc01 dc11 dc21 ps1 s6 cp2 d2)))))))
 
   ;; Returns true when all 64 quantizers fit signed 16-bit (1 <= q <= 32767; excludes 16-bit DQT >= 32768).
   (def- qtab-s16-ok? ((qt i64-vec) (i i64)) -> bool
@@ -1009,6 +1008,7 @@
             (jdec-420-r5-rows cfg 0 pos 0 0 0 0 0
                               (u8-vec-make (fx+ pw (fxshl cw 1)) 0)
                               (u8-vec-make (fx+ st-off 64) 0)
+                              (u8-vec-make (fxshl cw 2) 0)
                               (u8-vec-make 0 0)))))))
 
   ;; ---------------------------------------------------------------------------
@@ -1099,7 +1099,7 @@
   (def- prog-render-420-direct! ((dst !u8-vec) (w i64) (h i64) (c0 u8-vec) (c1 u8-vec) (c2 u8-vec)
                                  (q0 u8-vec) (q1 u8-vec) (q2 u8-vec)
                                  (bw0 i64) (bh0 i64) (bw1 i64) (bh1 i64) (my i64) (mrows i64)
-                                 (prev-seam !u8-vec) (cur-s !u8-vec)) -> !u8-vec
+                                 (prev-seam !u8-vec) (cur-s !u8-vec) (cpack !u8-vec)) -> !u8-vec
     (if (fx>= my mrows)
       dst
       (let* ((pw (fxshl bw0 3)) (cw (fxshl bw1 3)) (ch (fxshr (fx+ h 1) 1))
@@ -1108,15 +1108,14 @@
              ((s1 !u8-vec) (u8-vec-png-unfilter-row 19 2 cur-s bw0 c0 yby0 q0 0 ny))
              ((s2 !u8-vec) (u8-vec-png-unfilter-row 19 2 s1 bw1 c1 my q1 cb-base 1))
              ((s3 !u8-vec) (u8-vec-png-unfilter-row 19 2 s2 bw1 c2 my q2 cr-base 1))
-             ((d1 !u8-vec)
-              (if (fx> my 0)
-                (render-420-seam-row! dst (fx- (fxshl my 4) 1) w pw cw prev-seam s3 (u8-vec-make (fxshl cw 2) 0))
-                dst))
+             ((cp1 !u8-vec) (if (fx> my 0) (pack-seam-cpack! cpack pw cw prev-seam s3) cpack))
+             ((d1 !u8-vec) (if (fx> my 0) (apply-flt10-row! dst (fx- (fxshl my 4) 1) w prev-seam 0 cp1) dst))
              (rem-y (fx- h (fxshl my 4)))
              (rend (if (fx< (fx+ my 1) mrows) (imin 15 rem-y) (imin 16 rem-y)))
-             ((d2 !u8-vec) (render-420-cur-rows! d1 prev-seam s3 my 0 rend w h pw cw ch (u8-vec-make (fxshl cw 2) 0)))
+             ((cp2 !u8-vec) (if (and (fx> my 0) (fx> rend 1)) (pack-cur0-cpack! cp1 pw cw prev-seam s3) cp1))
+             ((d2 !u8-vec) (render-420-cur-rows! d1 prev-seam s3 my 0 rend w h pw cw ch cp2))
              ((ps1 !u8-vec) (if (fx< (fx+ my 1) mrows) (save-420-seam! prev-seam s3 pw cw) prev-seam)))
-        (prog-render-420-direct! d2 w h c0 c1 c2 q0 q1 q2 bw0 bh0 bw1 bh1 (fx+ my 1) mrows ps1 s3))))
+        (prog-render-420-direct! d2 w h c0 c1 c2 q0 q1 q2 bw0 bh0 bw1 bh1 (fx+ my 1) mrows ps1 s3 cp2))))
 
   ;; Renders full 4:2:0 progressive YCbCr image directly into caller-provided !u8-vec dst via L2-resident 96 KiB streaming!
   ;; Returns frozen u8-vec on success, or empty (len 0) u8-vec on fallback.
@@ -1131,8 +1130,9 @@
              (pw (fxshl bw0 3)) (cw (fxshl bw1 3))
              (mrows (fxshr (fx+ h 15) 4))
              ((ps !u8-vec) (u8-vec-make (fx+ pw (fxshl cw 1)) 0))
-             ((cs !u8-vec) (u8-vec-make (fx+ (fxshl pw 4) (fxshl cw 4)) 0)))
-        (ops/freeze-u8-local (prog-render-420-direct! dst w h c0 c1 c2 q0 q1 q2 bw0 bh0 bw1 bh1 0 mrows ps cs)))))
+             ((cs !u8-vec) (u8-vec-make (fx+ (fxshl pw 4) (fxshl cw 4)) 0))
+             ((cp !u8-vec) (u8-vec-make (fxshl cw 2) 0)))
+        (ops/freeze-u8-local (prog-render-420-direct! dst w h c0 c1 c2 q0 q1 q2 bw0 bh0 bw1 bh1 0 mrows ps cs cp)))))
 
   ;; Probes whether R5 flt=19 mode=2 AVX2 batched IDCT is active on this host (returns nil on Wasm32/AArch64/non-AVX2).
   ;; Uses the exact production call shape of prog-render-420-strip (bw=1, ny=1, 64B dst, 128B coef, 192B qzz).

@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 72 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 76 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_be_x64_emit_scrub_list/3, xa_be_x64_find_scrub_locs/2, xa_be_x64_move_stage_to_dsts/7, xa_be_x64_emit_arena_exit/9, xa_be_x64_emit_catch_enter/4, xa_be_x64_emit_clz_clean/7, xa_be_x64_load_op_xmm_typed/8, xa_be_x64_emit_xmm_binop_ex/12, xa_be_x64_emit_fcmp_flags/7, xa_be_x64_emit_fcmp/8, xa_be_x64_emit_cpuid_bit/8, xa_be_x64_emit_cpu_has/4, xa_be_x64_emit_tc_load/8, xa_be_x64_emit_tc_store_direct/7, xa_be_x64_emit_tc_store/6, xa_be_x64_sub64_mask/1, xa_be_x64_emit_sub64_atomic/9, xa_be_x64_vec_info/1, xa_be_x64_emit_v_load/8, xa_be_x64_emit_v_store/7, xa_be_x64_const_bcast_rep64/2, xa_be_x64_emit_v_broadcast/8, xa_be_x64_simd_lane_step/9, xa_be_x64_simd_lane_loop/11, xa_be_x64_emit_v_lane_op/11, xa_be_x64_emit_v_binop/9, xa_be_x64_op_xmm_reg/4, xa_be_x64_emit_f16/7, xa_be_x64_emit_hw_fma_ex/12, xa_be_x64_emit_v_fma/9, xa_be_x64_pack_movemask_loop/6, xa_be_x64_emit_v_movemask/8, xa_be_x64_simd_red_float_step/6, xa_be_x64_simd_red_float_loop/9, xa_be_x64_simd_red_int_loop/8, xa_be_x64_emit_v_reduce/8, xa_be_x64_cmp_op_p/1, xa_be_x64_cmp_op_cc/1, xa_be_x64_sel_op_gpr/4, xa_be_x64_sel_arm_ok_p/4, xa_be_x64_const_flags_safe_p/1, xa_be_x64_emit_sel_load_gpr/5, xa_be_x64_emit_sel_cmov/7, xa_be_x64_emit_sel_branch/9, xa_be_x64_emit_select/9, xa_be_x64_emit_memcpy_imm_qwords/3, xa_be_x64_emit_memcpy_imm_bytes/3, xa_be_x64_emit_memcpy_imm/3, xa_be_x64_v_op_xid/4, xa_be_x64_v_bytes/1, xa_be_x64_v_binop_opc/3, xa_be_x64_v_fast_binop/9, xa_be_x64_v_float_p/1, xa_be_x64_v_fast_fma/7, xa_be_x64_v_fast_broadcast/7, xa_be_x64_emit_v_fast/9, xa_be_x64_v_fast_extract/9, xa_be_x64_v_wide_inst_p/4, xa_be_x64_emit_v_extract_mem/10, xa_be_x64_emit_v_widen_mem/8, xa_be_x64_emit_v_widen_lanes/7]).
+-export([xa_be_x64_emit_scrub_list/3, xa_be_x64_find_scrub_locs/2, xa_be_x64_backedge_scrub_locs/3, xa_be_x64_move_stage_to_dsts/7, xa_be_x64_emit_arena_exit/9, xa_be_x64_emit_catch_enter/4, xa_be_x64_emit_clz_clean/7, xa_be_x64_load_op_xmm_typed/8, xa_be_x64_emit_xmm_binop_ex/12, xa_be_x64_emit_fcmp_flags/7, xa_be_x64_emit_fcmp/8, xa_be_x64_emit_cpuid_bit/8, xa_be_x64_emit_cpu_has/4, xa_be_x64_emit_tc_load/8, xa_be_x64_emit_tc_store_direct/7, xa_be_x64_emit_tc_store/6, xa_be_x64_sub64_mask/1, xa_be_x64_emit_sub64_atomic/9, xa_be_x64_vec_info/1, xa_be_x64_emit_v_load/8, xa_be_x64_emit_v_store/7, xa_be_x64_const_bcast_rep64/2, xa_be_x64_emit_v_broadcast/8, xa_be_x64_simd_lane_step/9, xa_be_x64_simd_lane_loop/11, xa_be_x64_emit_v_lane_op/11, xa_be_x64_emit_v_binop/9, xa_be_x64_op_xmm_reg/4, xa_be_x64_emit_f16/7, xa_be_x64_emit_hw_fma_ex/12, xa_be_x64_emit_v_fma/9, xa_be_x64_pack_movemask_loop/6, xa_be_x64_emit_v_movemask/8, xa_be_x64_simd_red_float_step/6, xa_be_x64_simd_red_float_loop/9, xa_be_x64_simd_red_int_loop/8, xa_be_x64_emit_v_reduce/8, xa_be_x64_cmp_op_p/1, xa_be_x64_cmp_op_cc/1, xa_be_x64_sel_op_gpr/4, xa_be_x64_sel_arm_ok_p/4, xa_be_x64_const_flags_safe_p/1, xa_be_x64_emit_sel_load_gpr/5, xa_be_x64_emit_sel_cmov/7, xa_be_x64_emit_sel_branch/9, xa_be_x64_emit_select/9, xa_be_x64_emit_memcpy_imm_qwords/3, xa_be_x64_emit_memcpy_imm_bytes/3, xa_be_x64_emit_memcpy_imm/3, xa_be_x64_v_op_xid/4, xa_be_x64_v_bytes/1, xa_be_x64_v_binop_opc/3, xa_be_x64_v_fast_binop/9, xa_be_x64_v_float_p/1, xa_be_x64_v_fast_fma/7, xa_be_x64_v_fast_broadcast/7, xa_be_x64_emit_v_fast/9, xa_be_x64_v_fast_extract/9, xa_be_x64_v_wide_inst_p/4, xa_be_x64_emit_v_extract_mem/10, xa_be_x64_emit_v_widen_mem/8, xa_be_x64_emit_v_widen_lanes/7]).
 
 %% Write tagged nil into RA-scheduled dead GC slots before arena exit so stale arena pointers are not evacuated.
 xa_be_x64_emit_scrub_list(Locs, Fr, St) ->
@@ -23,6 +23,93 @@ xa_be_x64_find_scrub_locs(AePos, Plan) ->
             true -> al_nth(1, al_car(Plan));
             false -> xa_be_x64_find_scrub_locs(AePos, al_cdr(Plan))
         end
+    end.
+
+%% Mark every GC slot index whose interval spans linear position `t-pos` into `live-m`.
+% local
+xa_be_x64_live_gc_at_ivs(Ivs, TPos, LocMap, LiveM) ->
+    case (Ivs =:= nil orelse Ivs =:= []) of
+        true -> LiveM;
+        false ->
+            Iv = al_car(Ivs),
+            S = al_at(Iv, 2),
+            E = al_at(Iv, 3),
+            case ((S =< TPos) andalso (E >= TPos)) of
+                true ->
+                    Loc = maps:get(al_at(Iv, 0), LocMap, nil),
+                    case al_truthy(xa_air_ra_gc_slot_p(Loc)) of
+                        true -> xa_be_x64_live_gc_at_ivs(al_cdr(Ivs), TPos, LocMap, al_put(LiveM, al_nth(1, Loc), true));
+                        false -> xa_be_x64_live_gc_at_ivs(al_cdr(Ivs), TPos, LocMap, LiveM)
+                    end;
+                false -> xa_be_x64_live_gc_at_ivs(al_cdr(Ivs), TPos, LocMap, LiveM)
+            end
+    end.
+
+%% Mark every GC slot index assigned to a target block parameter of `dblk` into `live-m`.
+% local
+xa_be_x64_live_gc_bparams(Bparams, Vmap, LocMap, LiveM) ->
+    case (Bparams =:= nil orelse Bparams =:= []) of
+        true -> LiveM;
+        false ->
+            Vid = xa_air_ra_vmap_get(Vmap, xa_air_v_param_name(al_car(Bparams))),
+            Loc = case (Vid =:= nil orelse Vid =:= []) of
+                true -> nil;
+                false -> maps:get(Vid, LocMap, nil)
+            end,
+            case al_truthy(xa_air_ra_gc_slot_p(Loc)) of
+                true -> xa_be_x64_live_gc_bparams(al_cdr(Bparams), Vmap, LocMap, al_put(LiveM, al_nth(1, Loc), true));
+                false -> xa_be_x64_live_gc_bparams(al_cdr(Bparams), Vmap, LocMap, LiveM)
+            end
+    end.
+
+%% Collect dead `(gc-slot k)` locations for `k` in `[k-lo, k-hi)` absent from `live-m`.
+% local
+xa_be_x64_collect_dead_gc(K, KHi, LiveM, Acc) ->
+    case (K >= KHi) of
+        true -> lists:reverse(Acc);
+        false ->
+            xa_be_x64_collect_dead_gc(
+                al_wrap((K + 1)),
+                KHi,
+                LiveM,
+                case maps:is_key(K, LiveM) of
+                    true -> Acc;
+                    false -> al_cons(['gc-slot', K], Acc)
+                end
+            )
+    end.
+
+%% Return dead `(gc-slot k)` locations (excluding callee-saved root slots) to scrub on an edge into a `"loop-header"` block,
+%% preventing self-tail-recursive and iterative loops from retaining the previous iteration's dead heap objects across GC.
+xa_be_x64_backedge_scrub_locs(Bref, AirFn, Ctx) ->
+    Fr = al_at(Ctx, 4),
+    NGc = xa_be_x64_fr_n_gc_ra(Fr),
+    KRoots = xa_list_len(xa_be_x64_fr_saved_roots(Fr)),
+    case ((not al_truthy(xa_be_x64_fr_counted_p(Fr))) orelse (NGc =< KRoots)) of
+        true -> nil;
+        false ->
+            DstBid = maps:get(xa_air_v_op_arg1(Bref), al_at(Ctx, 7), nil),
+            Dblk = xa_air_v_blk_at(xa_air_fn_blocks(AirFn), DstBid),
+            Battrs = xa_air_blk_attrs(Dblk),
+            case (not ((is_list(Battrs) andalso Battrs =/= []) andalso
+                al_truthy(xa_air_v_has_attr_p(Battrs, "loop-header")))) of
+                true -> nil;
+                false ->
+                    Ivinfo = xa_air_ra_res_ivinfo(al_at(Ctx, 5)),
+                    Sp = case (Ivinfo =:= nil orelse Ivinfo =:= []) of
+                        true -> nil;
+                        false -> maps:get(DstBid, xa_air_ra_ivinfo_blk_spans(Ivinfo), nil)
+                    end,
+                    case (Sp =:= nil orelse Sp =:= []) of
+                        true -> nil;
+                        false ->
+                            TPos = al_car(Sp),
+                            LocMap = al_at(Ctx, 2),
+                            Live0 = xa_be_x64_live_gc_at_ivs(xa_air_ra_ivinfo_ivs(Ivinfo), TPos, LocMap, #{}),
+                            Live1 = xa_be_x64_live_gc_bparams(xa_air_blk_params(Dblk), al_at(Ctx, 3), LocMap, Live0),
+                            xa_be_x64_collect_dead_gc(KRoots, NGc, Live1, nil)
+                    end
+            end
     end.
 
 %% Copy evacuated multi-value results out of GC staging slots into h.arena.exit destinations.
@@ -289,7 +376,6 @@ xa_be_x64_emit_xmm_binop_ex(XxOp, DstXloc, OpA, OpB, LocMap, Vmap, Fr, DataMap, 
         true -> Dx;
         false ->
             xa_be_x64_pick_xmm_temp(
-                Fr,
                 case (Bx >= 0) of
                     true -> [Bx];
                     false -> nil
@@ -304,7 +390,6 @@ xa_be_x64_emit_xmm_binop_ex(XxOp, DstXloc, OpA, OpB, LocMap, Vmap, Fr, DataMap, 
         al_truthy(ImmBF32) orelse
         ((Bx >= 0) andalso (Bx =:= RD) andalso (not (AXloc =:= BXloc)))) of
         true -> T1 = xa_be_x64_pick_xmm_temp(
-            Fr,
             [
                 RD,
                 case (Ax >= 0) of
@@ -345,7 +430,7 @@ xa_be_x64_emit_xmm_binop_ex(XxOp, DstXloc, OpA, OpB, LocMap, Vmap, Fr, DataMap, 
         St2 = case (Bx >= 0) of
             true -> xa_be_x64_emit([XxOp, RD, Bx], St1);
             false ->
-                T1_1 = xa_be_x64_pick_xmm_temp(Fr, [RD]),
+                T1_1 = xa_be_x64_pick_xmm_temp([RD]),
                 _Th1_3 = St1,
                 _Th2_3 = xa_be_x64_emit_xmm_tmp_save_op(Fr, StOp, Tmp1, T1_1, _Th1_3),
                 _Th3_2 = xa_be_x64_load_op_xmm_typed(OpB, Ety, T1_1, LocMap, Vmap, Fr, DataMap, _Th2_3),
@@ -427,7 +512,6 @@ xa_be_x64_emit_fcmp_flags(Args, Valtbl, LocMap, Vmap, Fr, DataMap, St) ->
         true -> Lx;
         false ->
             xa_be_x64_pick_xmm_temp(
-                Fr,
                 case (Rx >= 0) of
                     true -> [Rx];
                     false -> nil
@@ -438,7 +522,6 @@ xa_be_x64_emit_fcmp_flags(Args, Valtbl, LocMap, Vmap, Fr, DataMap, St) ->
         true -> Rx;
         false ->
             xa_be_x64_pick_xmm_temp(
-                Fr,
                 [
                     Tl,
                     case (Lx >= 0) of
@@ -1109,7 +1192,7 @@ xa_be_x64_emit_v_load(D0Xloc, D0Ty, Rem, LocMap, Vmap, Fr, DataMap, St) ->
     Dx = xa_be_x64_op_xmm_id(D0Xloc),
     Tx = case (Dx >= 0) of
         true -> Dx;
-        false -> xa_be_x64_pick_xmm_temp(Fr, nil)
+        false -> xa_be_x64_pick_xmm_temp(nil)
     end,
     Areg = xa_be_x64_pick_gpr_temp(nil),
     Tmp0 = xa_be_x64_fr_tmp0(Fr),
@@ -1145,7 +1228,7 @@ xa_be_x64_emit_v_load(D0Xloc, D0Ty, Rem, LocMap, Vmap, Fr, DataMap, St) ->
 xa_be_x64_emit_v_store(Vty, Rem, LocMap, Vmap, Fr, DataMap, St) ->
     Vi = xa_be_x64_vec_info(Vty),
     Tb = al_nth(3, Vi),
-    Tx = xa_be_x64_pick_xmm_temp(Fr, nil),
+    Tx = xa_be_x64_pick_xmm_temp(nil),
     Areg = xa_be_x64_pick_gpr_temp(nil),
     Tmp0 = xa_be_x64_fr_tmp0(Fr),
     Tmp1 = xa_be_x64_fr_tmp1(Fr),
@@ -1214,7 +1297,7 @@ xa_be_x64_emit_v_broadcast(D0Xloc, D0Ty, SrcOp, LocMap, Vmap, Fr, DataMap, St) -
     Dx = xa_be_x64_op_xmm_id(D0Xloc),
     Tx = case (Dx >= 0) of
         true -> Dx;
-        false -> xa_be_x64_pick_xmm_temp(Fr, nil)
+        false -> xa_be_x64_pick_xmm_temp(nil)
     end,
     Tmp0 = xa_be_x64_fr_tmp0(Fr),
     Tmp1 = xa_be_x64_fr_tmp1(Fr),
@@ -1513,8 +1596,8 @@ xa_be_x64_emit_v_lane_op(Opstr, D0Xloc, Vty, OpA, OpB, OpC, LocMap, Vmap, Fr, Da
         true -> xa_be_x64_op_xmm_id(xa_be_x64_vreg_loc(xa_air_v_op_arg1(OpC), LocMap, Vmap, Fr));
         false -> -1
     end,
-    Tx = xa_be_x64_pick_xmm_temp(Fr, [Bx, Cx]),
-    T2 = xa_be_x64_pick_xmm_temp(Fr, [Tx, Bx, Cx]),
+    Tx = xa_be_x64_pick_xmm_temp([Bx, Cx]),
+    T2 = xa_be_x64_pick_xmm_temp([Tx, Bx, Cx]),
     IsFl = ((Ety =:= "f64") orelse (Ety =:= "f32")),
     S0 = begin
         _Th1 = St,
@@ -1628,7 +1711,7 @@ xa_be_x64_f16_widen(VecP, Dst, A, Hi, Lm, Vm, Fr, Dm, St) ->
     Dx = xa_be_x64_op_xmm_id(Dst),
     R = case (Dx >= 0) of
         true -> Dx;
-        false -> xa_be_x64_pick_xmm_temp(Fr, nil)
+        false -> xa_be_x64_pick_xmm_temp(nil)
     end,
     Saved = case ((Dx < 0) andalso (not al_truthy(xa_be_x64_xmm_free_p(Fr, R)))) of
         true -> [R];
@@ -1672,7 +1755,7 @@ xa_be_x64_f16_widen(VecP, Dst, A, Hi, Lm, Vm, Fr, Dm, St) ->
 %% Narrow one lane and canonicalize every half NaN in the integer domain, ignoring the converted NaN's sign/payload.
 % local
 xa_be_x64_f16_narrow_s(Dst, X, Lm, Vm, Fr, Dm, St) ->
-    R = xa_be_x64_pick_xmm_temp(Fr, nil),
+    R = xa_be_x64_pick_xmm_temp(nil),
     Saved = case al_truthy(xa_be_x64_xmm_free_p(Fr, R)) of
         true -> nil;
         false -> [R]
@@ -1772,12 +1855,12 @@ xa_be_x64_emit_hw_fma_ex(PackedP, SubP, Ety, Dst, OpA, OpB, OpC, LocMap, Vmap, F
     Cx = xa_be_x64_op_xmm_reg(OpC, LocMap, Vmap, Fr),
     Rd = case (Dx >= 0) of
         true -> Dx;
-        false -> xa_be_x64_pick_xmm_temp(Fr, [Ax, Bx, Cx])
+        false -> xa_be_x64_pick_xmm_temp([Ax, Bx, Cx])
     end,
     Forbid = [Rd, Ax, Bx, Cx],
     SaveA = ((Ax < 0) orelse ((Ax =:= Rd) andalso (not (Cx =:= Rd)))),
     Ra = case al_truthy(SaveA) of
-        true -> xa_be_x64_pick_xmm_temp(Fr, Forbid);
+        true -> xa_be_x64_pick_xmm_temp(Forbid);
         false -> Ax
     end,
     SameAb = case al_truthy(SaveA) of true -> (OpA =:= OpB); false -> nil end,
@@ -1785,7 +1868,7 @@ xa_be_x64_emit_hw_fma_ex(PackedP, SubP, Ety, Dst, OpA, OpB, OpC, LocMap, Vmap, F
     Rb = case al_truthy(SameAb) of
         true -> Ra;
         false -> case al_truthy(SaveB) of
-            true -> xa_be_x64_pick_xmm_temp(Fr, al_cons(Ra, Forbid));
+            true -> xa_be_x64_pick_xmm_temp(al_cons(Ra, Forbid));
             false -> Bx
         end
     end,
@@ -1916,7 +1999,7 @@ xa_be_x64_emit_v_movemask(D0Xloc, SrcOp, Valtbl, LocMap, Vmap, Fr, DataMap, St) 
         true -> Dg;
         false -> xa_be_x64_pick_gpr_temp(nil)
     end,
-    Tx = xa_be_x64_pick_xmm_temp(Fr, nil),
+    Tx = xa_be_x64_pick_xmm_temp(nil),
     Tmp0 = xa_be_x64_fr_tmp0(Fr),
     Tmp1 = xa_be_x64_fr_tmp1(Fr),
     S0 = case (Dg < 0) of
@@ -2093,12 +2176,12 @@ xa_be_x64_emit_v_reduce(D0Xloc, Args, Valtbl, LocMap, Vmap, Fr, DataMap, St) ->
     Tmp1 = xa_be_x64_fr_tmp1(Fr),
     Tx = case (xa_be_x64_op_xmm_id(D0Xloc) >= 0) of
         true -> xa_be_x64_op_xmm_id(D0Xloc);
-        false -> xa_be_x64_pick_xmm_temp(Fr, nil)
+        false -> xa_be_x64_pick_xmm_temp(nil)
     end,
     case al_truthy(IsFl) of
         true ->
             Dx = xa_be_x64_op_xmm_id(D0Xloc),
-            T2 = xa_be_x64_pick_xmm_temp(Fr, [Tx]),
+            T2 = xa_be_x64_pick_xmm_temp([Tx]),
             S0 = case (Dx < 0) of
                 true -> xa_be_x64_emit([98, 5, Tmp1, Tx], St);
                 false -> St
@@ -3146,7 +3229,6 @@ xa_be_x64_emit_v_extract_mem(SrcOp, K, D0Xloc, D0Ty, Valtbl, LocMap, Vmap, Fr, D
     Off = al_wrap((Tmp0 + al_wrap((K * Db)))),
     Dx = xa_be_x64_op_xmm_id(D0Xloc),
     Tx = xa_be_x64_pick_xmm_temp(
-        Fr,
         case (Dx >= 0) of
             true -> [Dx];
             false -> nil
@@ -3201,7 +3283,6 @@ xa_be_x64_emit_v_widen_mem(SrcOp, D0Xloc, D0Ty, LocMap, Vmap, Fr, DataMap, St) -
     Tmp1 = xa_be_x64_fr_tmp1(Fr),
     Dx = xa_be_x64_op_xmm_id(D0Xloc),
     Tx = xa_be_x64_pick_xmm_temp(
-        Fr,
         case (Dx >= 0) of
             true -> [Dx];
             false -> nil
@@ -3273,6 +3354,13 @@ al_at(L, I) when is_list(L) ->
     Len = length(L),
     K = case I < 0 of true -> Len + I; false -> I end,
     lists:nth(K + 1, L).
+
+al_put(M, K, V) when is_map(M) -> maps:put(K, V, M);
+al_put({al_vec, L}, I, V) ->
+    Len = length(L),
+    K = case I < 0 of true -> Len + I; false -> I end,
+    {Prefix, [_ | Suffix]} = lists:split(K, L),
+    {al_vec, Prefix ++ [V | Suffix]}.
 
 al_len(nil) -> 0;
 al_len({al_vec, L}) -> length(L);

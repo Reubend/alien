@@ -167,40 +167,43 @@ function xaBeX64EdgeHasConstP(argOps) {
   }
 }
 
-/** Check whether branching to a block reference requires emitting any variable or constant edge copies. */
+/** Check whether branching to a block reference requires emitting any variable/constant edge copies or loop-header GC scrubs. */
 function xaBeX64BrefHasCopiesP(bref, airFn, ctx) {
   const bargs = xaAirVOpArg2(bref);
-  return (
-    (!(bargs === null))
-      ? al_or(xaBeX64EdgeHasConstP(bargs), () => pairp(xaBeX64BrefEdgeMovs(bref, airFn, ctx)))
-      : null
+  return al_or(
+    (
+      (!(bargs === null))
+        ? al_or(xaBeX64EdgeHasConstP(bargs), () => pairp(xaBeX64BrefEdgeMovs(bref, airFn, ctx)))
+        : null
+    ),
+    () => pairp(xaBeX64BackedgeScrubLocs(bref, airFn, ctx))
   );
 }
 
-/** Emit pre-resolved variable parcopy moves followed by constant argument materializations for an edge. */
+/** Emit pre-resolved variable parcopy moves, constant argument materializations, and loop-header dead GC-slot scrubs. */
 function xaBeX64EmitEdgeCopiesMovs(movs, bref, airFn, ctx, st) {
   const bargs = xaAirVOpArg2(bref);
-  if (((movs === null) && (bargs === null))) {
-    return st;
+  const slocs = xaBeX64BackedgeScrubLocs(bref, airFn, ctx);
+  const fr = al_at(ctx, 4n);
+  const st1 = ((movs === null) ? st : xaBeX64EmitParcopyMovs(movs, fr, st));
+  const st2 = (
+    (bargs === null)
+      ? st1
+      : (() => {
+        const dblk = xaAirVBlkAt(xaAirFnBlocks(airFn), ((al_at(ctx, 7n)).get(xaAirVOpArg1(bref)) ?? null));
+        return xaBeX64ConstEdgeArgs(xaAirBlkParams(dblk), bargs, al_at(ctx, 2n), al_at(ctx, 3n), fr, al_at(ctx, 1n), st1);
+      })()
+  );
+  if ((slocs === null)) {
+    return st2;
   } else {
-    const fr = al_at(ctx, 4n);
-    const st1 = ((movs === null) ? st : xaBeX64EmitParcopyMovs(movs, fr, st));
-    if ((bargs === null)) {
-      return st1;
-    } else {
-      const dblk = xaAirVBlkAt(xaAirFnBlocks(airFn), ((al_at(ctx, 7n)).get(xaAirVOpArg1(bref)) ?? null));
-      return xaBeX64ConstEdgeArgs(xaAirBlkParams(dblk), bargs, al_at(ctx, 2n), al_at(ctx, 3n), fr, al_at(ctx, 1n), st1);
-    }
+    return xaBeX64EmitScrubList(slocs, fr, st2);
   }
 }
 
-/** Resolve and emit all variable and constant SSA block-argument transfers for one CFG edge. */
+/** Resolve and emit all variable/constant SSA block-argument transfers and loop-header GC scrubs for one CFG edge. */
 function xaBeX64EmitEdgeCopies(srcBid, bref, airFn, ctx, st) {
-  if ((xaAirVOpArg2(bref) === null)) {
-    return st;
-  } else {
-    return xaBeX64EmitEdgeCopiesMovs(xaBeX64BrefEdgeMovs(bref, airFn, ctx), bref, airFn, ctx, st);
-  }
+  return xaBeX64EmitEdgeCopiesMovs(xaBeX64BrefEdgeMovs(bref, airFn, ctx), bref, airFn, ctx, st);
 }
 
 /** Emit edge copies for a block reference and jump to its label unless it falls through to next-bid. */
@@ -1175,8 +1178,14 @@ function xaBeX64EmitCcBr(cc, bid, tbref0, fbref0, nextBid, airFn, ctx, st) {
   const flbl = xaBeX64BlockLabel(blkLblMap, fbid);
   const tmovs = xaBeX64BrefEdgeMovs(tbref, airFn, ctx);
   const fmovs = xaBeX64BrefEdgeMovs(fbref, airFn, ctx);
-  const tecP = al_or(xaBeX64EdgeHasConstP(xaAirVOpArg2(tbref)), () => pairp(tmovs));
-  const fecP = al_or(xaBeX64EdgeHasConstP(xaAirVOpArg2(fbref)), () => pairp(fmovs));
+  const tecP = al_or(
+    xaBeX64EdgeHasConstP(xaAirVOpArg2(tbref)),
+    () => (pairp(tmovs) || pairp(xaBeX64BackedgeScrubLocs(tbref, airFn, ctx)))
+  );
+  const fecP = al_or(
+    xaBeX64EdgeHasConstP(xaAirVOpArg2(fbref)),
+    () => (pairp(fmovs) || pairp(xaBeX64BackedgeScrubLocs(fbref, airFn, ctx)))
+  );
   const tLh = ((tbid === bid) ? true : xaBeX64BlkLhP(airFn, tbid));
   const fLh = ((fbid === bid) ? true : xaBeX64BlkLhP(airFn, fbid));
   const invCc = xaBeX64InvertCc(cc);
@@ -1264,8 +1273,14 @@ function xaBeX64EmitFcmp2Br(pred, bid, tbref0, fbref0, nextBid, airFn, ctx, st) 
   const flbl = xaBeX64BlockLabel(blkLblMap, fbid);
   const tmovs = xaBeX64BrefEdgeMovs(tbref, airFn, ctx);
   const fmovs = xaBeX64BrefEdgeMovs(fbref, airFn, ctx);
-  const tecP = al_or(xaBeX64EdgeHasConstP(xaAirVOpArg2(tbref)), () => pairp(tmovs));
-  const fecP = al_or(xaBeX64EdgeHasConstP(xaAirVOpArg2(fbref)), () => pairp(fmovs));
+  const tecP = al_or(
+    xaBeX64EdgeHasConstP(xaAirVOpArg2(tbref)),
+    () => (pairp(tmovs) || pairp(xaBeX64BackedgeScrubLocs(tbref, airFn, ctx)))
+  );
+  const fecP = al_or(
+    xaBeX64EdgeHasConstP(xaAirVOpArg2(fbref)),
+    () => (pairp(fmovs) || pairp(xaBeX64BackedgeScrubLocs(fbref, airFn, ctx)))
+  );
   const trR = (al_truthy(tecP) ? xaBeX64NewLbl(".Lft_", st) : cons(tlbl, st));
   const tEdge = head(trR);
   const frR = (al_truthy(fecP) ? xaBeX64NewLbl(".Lff_", tail(trR)) : cons(flbl, tail(trR)));
@@ -1980,8 +1995,14 @@ function xaBeX64LowerFusedWrBr(bid, prevIns, lastIns, term, nextBid, airFn, ctx,
   const nlbl = xaBeX64BlockLabel(al_at(ctx, 6n), nbid);
   const wmovs = xaBeX64BrefEdgeMovs(wbref, airFn, ctx);
   const nmovs = xaBeX64BrefEdgeMovs(nbref, airFn, ctx);
-  const wecP = al_or(xaBeX64EdgeHasConstP(xaAirVOpArg2(wbref)), () => pairp(wmovs));
-  const necP = al_or(xaBeX64EdgeHasConstP(xaAirVOpArg2(nbref)), () => pairp(nmovs));
+  const wecP = al_or(
+    xaBeX64EdgeHasConstP(xaAirVOpArg2(wbref)),
+    () => (pairp(wmovs) || pairp(xaBeX64BackedgeScrubLocs(wbref, airFn, ctx)))
+  );
+  const necP = al_or(
+    xaBeX64EdgeHasConstP(xaAirVOpArg2(nbref)),
+    () => (pairp(nmovs) || pairp(xaBeX64BackedgeScrubLocs(nbref, airFn, ctx)))
+  );
   const nr = (al_truthy(necP) ? xaBeX64NewLbl(".Lvwn_", st) : cons(nlbl, st));
   const st1 = (
     al_truthy(necP)
@@ -2413,9 +2434,7 @@ function xaBeX64LowerTermCatchRet(args, locMap, vmap, fr, dataMap, st) {
 /** Lower a `trap` terminator (user `error` w/ argv, typed `i64`-guard trap w/ bad value, or unary rt_err_* trap). */
 function xaBeX64LowerTermTrap(args, airFn, locMap, vmap, fr, dataMap, st) {
   const kind = al_str(xaAirVOpArg1(head(args)));
-  if (al_equal(kind, "leaf_bail")) {
-    return xaBeX64LeafBailLower(dataMap, st);
-  } else if (al_equal(kind, "user")) {
+  if (al_equal(kind, "user")) {
     const targs = tail(args);
     const argc = xaListLen(targs);
     const st1 = xaBeX64StageArgvLoop(targs, 0n, argc, fr, locMap, vmap, dataMap, st);

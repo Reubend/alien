@@ -655,30 +655,34 @@ template <typename C> inline auto al_reverse(const C& xs) {
   }
 }
 
-/// Check whether branching to a block reference requires emitting any variable or constant edge copies.
+/// Check whether branching to a block reference requires emitting any variable/constant edge copies or loop-header GC scrubs.
 [[nodiscard]] AlVal xa_be_x64_bref_has_copies_p(auto bref, auto air_fn, auto ctx) {
   const auto bargs = xa_air_v_op_arg2(bref);
-  return al_and(
-    (!al_is_null(bargs)),
+  return al_or(
+    al_and(
+      (!al_is_null(bargs)),
+      [&]() -> AlVal {
+        return al_or(
+          xa_be_x64_edge_has_const_p(bargs),
+          [&]() -> AlVal {
+            return al_is_pair(xa_be_x64_bref_edge_movs(bref, air_fn, ctx));
+          }
+        );
+      }
+    ),
     [&]() -> AlVal {
-      return al_or(
-        xa_be_x64_edge_has_const_p(bargs),
-        [&]() -> AlVal {
-          return al_is_pair(xa_be_x64_bref_edge_movs(bref, air_fn, ctx));
-        }
-      );
+      return al_is_pair(xa_be_x64_backedge_scrub_locs(bref, air_fn, ctx));
     }
   );
 }
 
-/// Emit pre-resolved variable parcopy moves followed by constant argument materializations for an edge.
+/// Emit pre-resolved variable parcopy moves, constant argument materializations, and loop-header dead GC-slot scrubs.
 [[nodiscard]] AlVal xa_be_x64_emit_edge_copies_movs(auto movs, auto bref, auto air_fn, auto ctx, auto st) {
   const auto bargs = xa_air_v_op_arg2(bref);
-  if (al_is_null(movs) && al_is_null(bargs)) {
-    return st;
-  } else {
-    const auto fr = al_at_c<4>(ctx);
-    const auto st1 = al_if(al_is_null(movs), [&]() { return st; }, [&]() { return xa_be_x64_emit_parcopy_movs(movs, fr, st); });
+  const auto slocs = xa_be_x64_backedge_scrub_locs(bref, air_fn, ctx);
+  const auto fr = al_at_c<4>(ctx);
+  const auto st1 = al_if(al_is_null(movs), [&]() { return st; }, [&]() { return xa_be_x64_emit_parcopy_movs(movs, fr, st); });
+  const auto st2 = [&]() -> AlVal {
     if (al_is_null(bargs)) {
       return st1;
     } else {
@@ -696,22 +700,23 @@ template <typename C> inline auto al_reverse(const C& xs) {
         st1
       );
     }
+  }();
+  if (al_is_null(slocs)) {
+    return st2;
+  } else {
+    return xa_be_x64_emit_scrub_list(slocs, fr, st2);
   }
 }
 
-/// Resolve and emit all variable and constant SSA block-argument transfers for one CFG edge.
+/// Resolve and emit all variable/constant SSA block-argument transfers and loop-header GC scrubs for one CFG edge.
 [[nodiscard]] AlVal xa_be_x64_emit_edge_copies([[maybe_unused]] auto src_bid, auto bref, auto air_fn, auto ctx, auto st) {
-  if (al_is_null(xa_air_v_op_arg2(bref))) {
-    return st;
-  } else {
-    return xa_be_x64_emit_edge_copies_movs(
-      xa_be_x64_bref_edge_movs(bref, air_fn, ctx),
-      bref,
-      air_fn,
-      ctx,
-      st
-    );
-  }
+  return xa_be_x64_emit_edge_copies_movs(
+    xa_be_x64_bref_edge_movs(bref, air_fn, ctx),
+    bref,
+    air_fn,
+    ctx,
+    st
+  );
 }
 
 /// Emit edge copies for a block reference and jump to its label unless it falls through to next-bid.
@@ -1948,13 +1953,13 @@ template <typename C> inline auto al_reverse(const C& xs) {
   const auto tec_p = al_or(
     xa_be_x64_edge_has_const_p(xa_air_v_op_arg2(tbref)),
     [&]() -> AlVal {
-      return al_is_pair(tmovs);
+      return (al_is_pair(tmovs) || al_is_pair(xa_be_x64_backedge_scrub_locs(tbref, air_fn, ctx)));
     }
   );
   const auto fec_p = al_or(
     xa_be_x64_edge_has_const_p(xa_air_v_op_arg2(fbref)),
     [&]() -> AlVal {
-      return al_is_pair(fmovs);
+      return (al_is_pair(fmovs) || al_is_pair(xa_be_x64_backedge_scrub_locs(fbref, air_fn, ctx)));
     }
   );
   const auto t_lh = al_or((tbid == bid), [&]() -> AlVal { return xa_be_x64_blk_lh_p(air_fn, tbid); });
@@ -2047,13 +2052,13 @@ template <typename C> inline auto al_reverse(const C& xs) {
   const auto tec_p = al_or(
     xa_be_x64_edge_has_const_p(xa_air_v_op_arg2(tbref)),
     [&]() -> AlVal {
-      return al_is_pair(tmovs);
+      return (al_is_pair(tmovs) || al_is_pair(xa_be_x64_backedge_scrub_locs(tbref, air_fn, ctx)));
     }
   );
   const auto fec_p = al_or(
     xa_be_x64_edge_has_const_p(xa_air_v_op_arg2(fbref)),
     [&]() -> AlVal {
-      return al_is_pair(fmovs);
+      return (al_is_pair(fmovs) || al_is_pair(xa_be_x64_backedge_scrub_locs(fbref, air_fn, ctx)));
     }
   );
   const auto tr_r = al_if(al_truthy(tec_p), [&]() { return xa_be_x64_new_lbl(".Lft_", st); }, [&]() { return al_cons(tlbl, st); });
@@ -2897,13 +2902,13 @@ template <typename C> inline auto al_reverse(const C& xs) {
   const auto wec_p = al_or(
     xa_be_x64_edge_has_const_p(xa_air_v_op_arg2(wbref)),
     [&]() -> AlVal {
-      return al_is_pair(wmovs);
+      return (al_is_pair(wmovs) || al_is_pair(xa_be_x64_backedge_scrub_locs(wbref, air_fn, ctx)));
     }
   );
   const auto nec_p = al_or(
     xa_be_x64_edge_has_const_p(xa_air_v_op_arg2(nbref)),
     [&]() -> AlVal {
-      return al_is_pair(nmovs);
+      return (al_is_pair(nmovs) || al_is_pair(xa_be_x64_backedge_scrub_locs(nbref, air_fn, ctx)));
     }
   );
   const auto nr = al_if(al_truthy(nec_p), [&]() { return xa_be_x64_new_lbl(".Lvwn_", st); }, [&]() { return al_cons(nlbl, st); });
@@ -3438,9 +3443,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
 /// Lower a `trap` terminator (user `error` w/ argv, typed `i64`-guard trap w/ bad value, or unary rt_err_* trap).
 [[nodiscard]] AlVal xa_be_x64_lower_term_trap(auto args, auto air_fn, auto loc_map, auto vmap, auto fr, auto data_map, auto st) {
   const auto kind = al_str(xa_air_v_op_arg1(al_head(args)));
-  if (al_equal(kind, "leaf_bail")) {
-    return xa_be_x64_leaf_bail_lower(data_map, st);
-  } else if (al_equal(kind, "user")) {
+  if (al_equal(kind, "user")) {
     const auto targs = al_tail(args);
     const auto argc = xa_list_len(targs);
     const auto st1 = xa_be_x64_stage_argv_loop(targs, int64_t{0}, argc, fr, loc_map, vmap, data_map, st);

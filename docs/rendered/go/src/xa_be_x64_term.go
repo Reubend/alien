@@ -297,30 +297,34 @@ func xaBeX64EdgeHasConstP(argOps any) any {
 	}
 }
 
-// Check whether branching to a block reference requires emitting any variable or constant edge copies.
+// Check whether branching to a block reference requires emitting any variable/constant edge copies or loop-header GC scrubs.
 func xaBeX64BrefHasCopiesP(bref any, airFn any, ctx any) any {
 	bargs := xaAirVOpArg2(bref)
-	return alAnd(
-		(!(bargs == nil)),
+	return alOr(
+		alAnd(
+			(!(bargs == nil)),
+			func() any {
+				return alOr(
+					xaBeX64EdgeHasConstP(bargs),
+					func() any {
+						return pairp(xaBeX64BrefEdgeMovs(bref, airFn, ctx))
+					},
+				)
+			},
+		),
 		func() any {
-			return alOr(
-				xaBeX64EdgeHasConstP(bargs),
-				func() any {
-					return pairp(xaBeX64BrefEdgeMovs(bref, airFn, ctx))
-				},
-			)
+			return pairp(xaBeX64BackedgeScrubLocs(bref, airFn, ctx))
 		},
 	)
 }
 
-// Emit pre-resolved variable parcopy moves followed by constant argument materializations for an edge.
+// Emit pre-resolved variable parcopy moves, constant argument materializations, and loop-header dead GC-slot scrubs.
 func xaBeX64EmitEdgeCopiesMovs(movs any, bref any, airFn any, ctx any, st any) any {
 	bargs := xaAirVOpArg2(bref)
-	if ((movs == nil) && (bargs == nil)) {
-		return st
-	} else {
-		fr := alAt(ctx, 4)
-		st1 := func() any { if (movs == nil) { return st }; return xaBeX64EmitParcopyMovs(movs, fr, st) }()
+	slocs := xaBeX64BackedgeScrubLocs(bref, airFn, ctx)
+	fr := alAt(ctx, 4)
+	st1 := func() any { if (movs == nil) { return st }; return xaBeX64EmitParcopyMovs(movs, fr, st) }()
+	st2 := func() any {
 		if (bargs == nil) {
 			return st1
 		} else {
@@ -335,16 +339,17 @@ func xaBeX64EmitEdgeCopiesMovs(movs any, bref any, airFn any, ctx any, st any) a
 				st1,
 			)
 		}
+	}()
+	if (slocs == nil) {
+		return st2
+	} else {
+		return xaBeX64EmitScrubList(slocs, fr, st2)
 	}
 }
 
-// Resolve and emit all variable and constant SSA block-argument transfers for one CFG edge.
+// Resolve and emit all variable/constant SSA block-argument transfers and loop-header GC scrubs for one CFG edge.
 func xaBeX64EmitEdgeCopies(srcBid any, bref any, airFn any, ctx any, st any) any {
-	if (xaAirVOpArg2(bref) == nil) {
-		return st
-	} else {
-		return xaBeX64EmitEdgeCopiesMovs(xaBeX64BrefEdgeMovs(bref, airFn, ctx), bref, airFn, ctx, st)
-	}
+	return xaBeX64EmitEdgeCopiesMovs(xaBeX64BrefEdgeMovs(bref, airFn, ctx), bref, airFn, ctx, st)
 }
 
 // Emit edge copies for a block reference and jump to its label unless it falls through to next-bid.
@@ -1385,8 +1390,18 @@ func xaBeX64EmitCcBr(cc any, bid any, tbref0 any, fbref0 any, nextBid any, airFn
 	flbl := xaBeX64BlockLabel(blkLblMap, fbid)
 	tmovs := xaBeX64BrefEdgeMovs(tbref, airFn, ctx)
 	fmovs := xaBeX64BrefEdgeMovs(fbref, airFn, ctx)
-	tecP := alOr(xaBeX64EdgeHasConstP(xaAirVOpArg2(tbref)), func() any { return pairp(tmovs) })
-	fecP := alOr(xaBeX64EdgeHasConstP(xaAirVOpArg2(fbref)), func() any { return pairp(fmovs) })
+	tecP := alOr(
+		xaBeX64EdgeHasConstP(xaAirVOpArg2(tbref)),
+		func() any {
+			return (pairp(tmovs) || pairp(xaBeX64BackedgeScrubLocs(tbref, airFn, ctx)))
+		},
+	)
+	fecP := alOr(
+		xaBeX64EdgeHasConstP(xaAirVOpArg2(fbref)),
+		func() any {
+			return (pairp(fmovs) || pairp(xaBeX64BackedgeScrubLocs(fbref, airFn, ctx)))
+		},
+	)
 	tLh := alOr((tbid == bid), func() any { return xaBeX64BlkLhP(airFn, tbid) })
 	fLh := alOr((fbid == bid), func() any { return xaBeX64BlkLhP(airFn, fbid) })
 	invCc := xaBeX64InvertCc(cc)
@@ -1474,8 +1489,18 @@ func xaBeX64EmitFcmp2Br(pred any, bid any, tbref0 any, fbref0 any, nextBid any, 
 	flbl := xaBeX64BlockLabel(blkLblMap, fbid)
 	tmovs := xaBeX64BrefEdgeMovs(tbref, airFn, ctx)
 	fmovs := xaBeX64BrefEdgeMovs(fbref, airFn, ctx)
-	tecP := alOr(xaBeX64EdgeHasConstP(xaAirVOpArg2(tbref)), func() any { return pairp(tmovs) })
-	fecP := alOr(xaBeX64EdgeHasConstP(xaAirVOpArg2(fbref)), func() any { return pairp(fmovs) })
+	tecP := alOr(
+		xaBeX64EdgeHasConstP(xaAirVOpArg2(tbref)),
+		func() any {
+			return (pairp(tmovs) || pairp(xaBeX64BackedgeScrubLocs(tbref, airFn, ctx)))
+		},
+	)
+	fecP := alOr(
+		xaBeX64EdgeHasConstP(xaAirVOpArg2(fbref)),
+		func() any {
+			return (pairp(fmovs) || pairp(xaBeX64BackedgeScrubLocs(fbref, airFn, ctx)))
+		},
+	)
 	trR := func() any { if alTruthy(tecP) { return xaBeX64NewLbl(".Lft_", st) }; return alCons(tlbl, st) }()
 	tEdge := alHead(trR)
 	frR := func() any { if alTruthy(fecP) { return xaBeX64NewLbl(".Lff_", alTail(trR)) }; return alCons(flbl, alTail(trR)) }()
@@ -2246,8 +2271,18 @@ func xaBeX64LowerFusedWrBr(bid any, prevIns any, lastIns any, term any, nextBid 
 	nlbl := xaBeX64BlockLabel(alAt(ctx, 6), nbid)
 	wmovs := xaBeX64BrefEdgeMovs(wbref, airFn, ctx)
 	nmovs := xaBeX64BrefEdgeMovs(nbref, airFn, ctx)
-	wecP := alOr(xaBeX64EdgeHasConstP(xaAirVOpArg2(wbref)), func() any { return pairp(wmovs) })
-	necP := alOr(xaBeX64EdgeHasConstP(xaAirVOpArg2(nbref)), func() any { return pairp(nmovs) })
+	wecP := alOr(
+		xaBeX64EdgeHasConstP(xaAirVOpArg2(wbref)),
+		func() any {
+			return (pairp(wmovs) || pairp(xaBeX64BackedgeScrubLocs(wbref, airFn, ctx)))
+		},
+	)
+	necP := alOr(
+		xaBeX64EdgeHasConstP(xaAirVOpArg2(nbref)),
+		func() any {
+			return (pairp(nmovs) || pairp(xaBeX64BackedgeScrubLocs(nbref, airFn, ctx)))
+		},
+	)
 	nr := func() any { if alTruthy(necP) { return xaBeX64NewLbl(".Lvwn_", st) }; return alCons(nlbl, st) }()
 	st1 := func() any { if alTruthy(necP) { return xaBeX64EmitColdEdgeStub(alHead(nr), nmovs, nbref, nlbl, airFn, ctx, alTail(nr)) }; return alTail(nr) }()
 	wr := func() any { if alTruthy(wecP) { return xaBeX64NewLbl(".Lvww_", st1) }; return alCons(wlbl, st1) }()
@@ -2668,9 +2703,7 @@ func xaBeX64LowerTermCatchRet(args any, locMap any, vmap any, fr any, dataMap an
 // Lower a `trap` terminator (user `error` w/ argv, typed `i64`-guard trap w/ bad value, or unary rt_err_* trap).
 func xaBeX64LowerTermTrap(args any, airFn any, locMap any, vmap any, fr any, dataMap any, st any) any {
 	kind := alStr(xaAirVOpArg1(alHead(args)))
-	if alEqual(kind, "leaf_bail") {
-		return xaBeX64LeafBailLower(dataMap, st)
-	} else if alEqual(kind, "user") {
+	if alEqual(kind, "user") {
 		targs := alTail(args)
 		argc := xaListLen(targs)
 		st1 := xaBeX64StageArgvLoop(targs, 0, argc, fr, locMap, vmap, dataMap, st)

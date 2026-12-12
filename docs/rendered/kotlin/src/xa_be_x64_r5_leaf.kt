@@ -7004,19 +7004,14 @@ private fun xaR5xJpegEncHuffBlk(acc: Any?): Any? {
         xorRr(11L, 11L),
         cmpRi(7L, 0L),
         jcc("e", "Lr5j_dc_b0"),
-        movRi(11L, 256L),
+        movRi(11L, 16L),
         label("Lr5j_dc_b0"),
         addRr(11L, 1L),
-        shlRi(11L, 2L),
+        shlRi(11L, 3L),
         addRr(11L, 15L),
-        movRm32(0L, 11L, 2048L),
-        movRr(6L, 0L),
-        shrRi(6L, 16L),
-        andRi(0L, 65535L),
-        shlRcl(0L),
-        orRr(0L, 2L),
-        addRr(6L, 1L),
-        movRr(1L, 6L)
+        movRm32(0L, 11L, 1792L),
+        movRm32(1L, 11L, 1796L),
+        orRr(0L, 2L)
     )
     val a1 = xaR5xJpegPut64(a0b, "Lr5j_dc_nf", "Lr5j_dc_fl")
     val a2 = xaAsm(
@@ -7030,7 +7025,7 @@ private fun xaR5xJpegEncHuffBlk(acc: Any?): Any? {
         movRr(7L, 15L),
         addRi(7L, 10240L),
         shrRi(5L, 1L),
-        movRi(3L, -1L),
+        xorRr(3L, 3L),
         label("Lr5j_ac_lp"),
         cmpRi(5L, 0L),
         jcc("e", "Lr5j_ac_end")
@@ -7042,15 +7037,11 @@ private fun xaR5xJpegEncHuffBlk(acc: Any?): Any? {
         andRr(5L, 11L),
         movRr(9L, 8L),
         subRr(9L, 3L),
-        subRi(9L, 1L),
         movRr(3L, 8L),
-        movRr(11L, 8L),
-        shlRi(11L, 1L),
-        addRi(11L, 2L),
-        addRr(11L, 4L)
+        addRi(3L, 1L)
     )
     val a2c = xaAsm(
-        xaR5xRaw(a2b, listOf(73L, 15L, 191L, 3L)),
+        xaR5xRaw(a2b, listOf(74L, 15L, 191L, 68L, 68L, 2L)),
         label("Lr5j_zrl_lp"),
         cmpRi(9L, 16L),
         jcc("b", "Lr5j_ac_sym"),
@@ -7060,31 +7051,19 @@ private fun xaR5xJpegEncHuffBlk(acc: Any?): Any? {
         movRm32(1L, 10L, 1924L)
     )
     val a3 = xaR5xJpegPut64(a2c, "Lr5j_zr_nf", "Lr5j_zr_fl")
-    val a4 = xaAsm(
-        a3,
-        movRm(0L, 4L, 504L),
-        jmp("Lr5j_zrl_lp"),
-        label("Lr5j_ac_sym"),
-        shlRi(0L, 2L),
-        addRr(0L, 7L),
-        movRm32(2L, 0L, 0L),
-        movRr(1L, 2L),
-        shrRi(1L, 16L),
-        andRi(2L, 65535L),
+    val a4a = xaAsm(a3, movRm(0L, 4L, 504L), jmp("Lr5j_zrl_lp"), label("Lr5j_ac_sym"))
+    val a4b = xaAsm(
+        xaR5xRaw(a4a, listOf(15L, 183L, 20L, 135L, 15L, 183L, 76L, 135L, 2L)),
         shlRi(9L, 4L),
-        orRr(9L, 1L),
-        shlRi(9L, 3L),
-        addRr(9L, 10L),
-        movRm32(0L, 9L, 0L),
-        movRm32(1L, 9L, 4L),
-        orRr(0L, 2L)
+        orRr(9L, 1L)
     )
+    val a4 = xaAsm(xaR5xRaw(a4b, listOf(67L, 139L, 4L, 202L, 67L, 139L, 76L, 202L, 4L)), orRr(0L, 2L))
     val a5 = xaR5xJpegPut64(a4, "Lr5j_ac_nf", "Lr5j_ac_fl")
     val a6 = xaAsm(
         a5,
         jmp("Lr5j_ac_lp"),
         label("Lr5j_ac_end"),
-        cmpRi(3L, 62L),
+        cmpRi(3L, 63L),
         jcc("ge", "Lr5j_blk_done"),
         movRm32(0L, 10L, 0L),
         movRm32(1L, 10L, 4L)

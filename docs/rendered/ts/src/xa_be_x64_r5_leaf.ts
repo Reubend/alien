@@ -2439,19 +2439,14 @@ function xaR5xJpegEncHuffBlk(acc: unknown): unknown {
     xorRr(11n, 11n),
     cmpRi(7n, 0n),
     jcc("e", "Lr5j_dc_b0"),
-    movRi(11n, 256n),
+    movRi(11n, 16n),
     label("Lr5j_dc_b0"),
     addRr(11n, 1n),
-    shlRi(11n, 2n),
+    shlRi(11n, 3n),
     addRr(11n, 15n),
-    movRm32(0n, 11n, 2048n),
-    movRr(6n, 0n),
-    shrRi(6n, 16n),
-    andRi(0n, 65535n),
-    shlRcl(0n),
-    orRr(0n, 2n),
-    addRr(6n, 1n),
-    movRr(1n, 6n)
+    movRm32(0n, 11n, 1792n),
+    movRm32(1n, 11n, 1796n),
+    orRr(0n, 2n)
   );
   const a1 = xaR5xJpegPut64(a0b, "Lr5j_dc_nf", "Lr5j_dc_fl");
   const a2 = xaAsm(
@@ -2465,7 +2460,7 @@ function xaR5xJpegEncHuffBlk(acc: unknown): unknown {
     movRr(7n, 15n),
     addRi(7n, 10240n),
     shrRi(5n, 1n),
-    movRi(3n, -1n),
+    xorRr(3n, 3n),
     label("Lr5j_ac_lp"),
     cmpRi(5n, 0n),
     jcc("e", "Lr5j_ac_end")
@@ -2477,15 +2472,11 @@ function xaR5xJpegEncHuffBlk(acc: unknown): unknown {
     andRr(5n, 11n),
     movRr(9n, 8n),
     subRr(9n, 3n),
-    subRi(9n, 1n),
     movRr(3n, 8n),
-    movRr(11n, 8n),
-    shlRi(11n, 1n),
-    addRi(11n, 2n),
-    addRr(11n, 4n)
+    addRi(3n, 1n)
   );
   const a2c = xaAsm(
-    xaR5xRaw(a2b, [73n, 15n, 191n, 3n]),
+    xaR5xRaw(a2b, [74n, 15n, 191n, 68n, 68n, 2n]),
     label("Lr5j_zrl_lp"),
     cmpRi(9n, 16n),
     jcc("b", "Lr5j_ac_sym"),
@@ -2495,31 +2486,15 @@ function xaR5xJpegEncHuffBlk(acc: unknown): unknown {
     movRm32(1n, 10n, 1924n)
   );
   const a3 = xaR5xJpegPut64(a2c, "Lr5j_zr_nf", "Lr5j_zr_fl");
-  const a4 = xaAsm(
-    a3,
-    movRm(0n, 4n, 504n),
-    jmp("Lr5j_zrl_lp"),
-    label("Lr5j_ac_sym"),
-    shlRi(0n, 2n),
-    addRr(0n, 7n),
-    movRm32(2n, 0n, 0n),
-    movRr(1n, 2n),
-    shrRi(1n, 16n),
-    andRi(2n, 65535n),
-    shlRi(9n, 4n),
-    orRr(9n, 1n),
-    shlRi(9n, 3n),
-    addRr(9n, 10n),
-    movRm32(0n, 9n, 0n),
-    movRm32(1n, 9n, 4n),
-    orRr(0n, 2n)
-  );
+  const a4a = xaAsm(a3, movRm(0n, 4n, 504n), jmp("Lr5j_zrl_lp"), label("Lr5j_ac_sym"));
+  const a4b = xaAsm(xaR5xRaw(a4a, [15n, 183n, 20n, 135n, 15n, 183n, 76n, 135n, 2n]), shlRi(9n, 4n), orRr(9n, 1n));
+  const a4 = xaAsm(xaR5xRaw(a4b, [67n, 139n, 4n, 202n, 67n, 139n, 76n, 202n, 4n]), orRr(0n, 2n));
   const a5 = xaR5xJpegPut64(a4, "Lr5j_ac_nf", "Lr5j_ac_fl");
   const a6 = xaAsm(
     a5,
     jmp("Lr5j_ac_lp"),
     label("Lr5j_ac_end"),
-    cmpRi(3n, 62n),
+    cmpRi(3n, 63n),
     jcc("ge", "Lr5j_blk_done"),
     movRm32(0n, 10n, 0n),
     movRm32(1n, 10n, 4n)

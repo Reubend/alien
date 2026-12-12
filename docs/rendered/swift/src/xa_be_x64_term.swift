@@ -130,37 +130,38 @@ func xaBeX64EdgeHasConstP(_ argOps: Any?) -> Any? {
     }
 }
 
-/// Check whether branching to a block reference requires emitting any variable or constant edge copies.
+/// Check whether branching to a block reference requires emitting any variable/constant edge copies or loop-header GC scrubs.
 func xaBeX64BrefHasCopiesP(_ bref: Any?, _ airFn: Any?, _ ctx: Any?) -> Any? {
     let bargs = xaAirVOpArg2(bref)
-    return (bargs != nil &&
-        (xaBeX64EdgeHasConstP(bargs) != nil || pairp(xaBeX64BrefEdgeMovs(bref, airFn, ctx))))
+    return ((bargs != nil &&
+            (xaBeX64EdgeHasConstP(bargs) != nil || pairp(xaBeX64BrefEdgeMovs(bref, airFn, ctx)))) ||
+        pairp(xaBeX64BackedgeScrubLocs(bref, airFn, ctx)))
 }
 
-/// Emit pre-resolved variable parcopy moves followed by constant argument materializations for an edge.
+/// Emit pre-resolved variable parcopy moves, constant argument materializations, and loop-header dead GC-slot scrubs.
 func xaBeX64EmitEdgeCopiesMovs(_ movs: Any?, _ bref: Any?, _ airFn: Any?, _ ctx: Any?, _ st: Any?) -> Any? {
     let bargs = xaAirVOpArg2(bref)
-    if (movs == nil && bargs == nil) {
-        return st
-    } else {
-        let fr = ctx[4]
-        let st1 = (movs == nil ? st : xaBeX64EmitParcopyMovs(movs, fr, st))
+    let slocs = xaBeX64BackedgeScrubLocs(bref, airFn, ctx)
+    let fr = ctx[4]
+    let st1 = (movs == nil ? st : xaBeX64EmitParcopyMovs(movs, fr, st))
+    let st2 = ({
         if bargs == nil {
             return st1
         } else {
             let dblk = xaAirVBlkAt(xaAirFnBlocks(airFn), ctx[7][xaAirVOpArg1(bref)])
             return xaBeX64ConstEdgeArgs(xaAirBlkParams(dblk), bargs, ctx[2], ctx[3], fr, ctx[1], st1)
         }
+    }())
+    if slocs == nil {
+        return st2
+    } else {
+        return xaBeX64EmitScrubList(slocs, fr, st2)
     }
 }
 
-/// Resolve and emit all variable and constant SSA block-argument transfers for one CFG edge.
+/// Resolve and emit all variable/constant SSA block-argument transfers and loop-header GC scrubs for one CFG edge.
 func xaBeX64EmitEdgeCopies(_ srcBid: Any?, _ bref: Any?, _ airFn: Any?, _ ctx: Any?, _ st: Any?) -> Any? {
-    if xaAirVOpArg2(bref) == nil {
-        return st
-    } else {
-        return xaBeX64EmitEdgeCopiesMovs(xaBeX64BrefEdgeMovs(bref, airFn, ctx), bref, airFn, ctx, st)
-    }
+    return xaBeX64EmitEdgeCopiesMovs(xaBeX64BrefEdgeMovs(bref, airFn, ctx), bref, airFn, ctx, st)
 }
 
 /// Emit edge copies for a block reference and jump to its label unless it falls through to next-bid.
@@ -1129,8 +1130,12 @@ func xaBeX64EmitCcBr(_ cc: Any?, _ bid: Any?, _ tbref0: Any?, _ fbref0: Any?, _ 
     let flbl = xaBeX64BlockLabel(blkLblMap, fbid)
     let tmovs = xaBeX64BrefEdgeMovs(tbref, airFn, ctx)
     let fmovs = xaBeX64BrefEdgeMovs(fbref, airFn, ctx)
-    let tecP = (xaBeX64EdgeHasConstP(xaAirVOpArg2(tbref)) != nil || pairp(tmovs))
-    let fecP = (xaBeX64EdgeHasConstP(xaAirVOpArg2(fbref)) != nil || pairp(fmovs))
+    let tecP = (xaBeX64EdgeHasConstP(xaAirVOpArg2(tbref)) != nil ||
+        pairp(tmovs) ||
+        pairp(xaBeX64BackedgeScrubLocs(tbref, airFn, ctx)))
+    let fecP = (xaBeX64EdgeHasConstP(xaAirVOpArg2(fbref)) != nil ||
+        pairp(fmovs) ||
+        pairp(xaBeX64BackedgeScrubLocs(fbref, airFn, ctx)))
     let tLh = (tbid == bid || (xaBeX64BlkLhP(airFn, tbid)) != nil)
     let fLh = (fbid == bid || (xaBeX64BlkLhP(airFn, fbid)) != nil)
     let invCc = xaBeX64InvertCc(cc)
@@ -1212,8 +1217,12 @@ func xaBeX64EmitFcmp2Br(_ pred: Any?, _ bid: Any?, _ tbref0: Any?, _ fbref0: Any
     let flbl = xaBeX64BlockLabel(blkLblMap, fbid)
     let tmovs = xaBeX64BrefEdgeMovs(tbref, airFn, ctx)
     let fmovs = xaBeX64BrefEdgeMovs(fbref, airFn, ctx)
-    let tecP = (xaBeX64EdgeHasConstP(xaAirVOpArg2(tbref)) != nil || pairp(tmovs))
-    let fecP = (xaBeX64EdgeHasConstP(xaAirVOpArg2(fbref)) != nil || pairp(fmovs))
+    let tecP = (xaBeX64EdgeHasConstP(xaAirVOpArg2(tbref)) != nil ||
+        pairp(tmovs) ||
+        pairp(xaBeX64BackedgeScrubLocs(tbref, airFn, ctx)))
+    let fecP = (xaBeX64EdgeHasConstP(xaAirVOpArg2(fbref)) != nil ||
+        pairp(fmovs) ||
+        pairp(xaBeX64BackedgeScrubLocs(fbref, airFn, ctx)))
     let trR = (tecP != nil ? xaBeX64NewLbl(".Lft_", st) : (tlbl, st))
     let tEdge = trR.0
     let frR = (fecP != nil ? xaBeX64NewLbl(".Lff_", trR.1) : (flbl, trR.1))
@@ -1900,8 +1909,12 @@ func xaBeX64LowerFusedWrBr(_ bid: Any?, _ prevIns: Any?, _ lastIns: Any?, _ term
     let nlbl = xaBeX64BlockLabel(ctx[6], nbid)
     let wmovs = xaBeX64BrefEdgeMovs(wbref, airFn, ctx)
     let nmovs = xaBeX64BrefEdgeMovs(nbref, airFn, ctx)
-    let wecP = (xaBeX64EdgeHasConstP(xaAirVOpArg2(wbref)) != nil || pairp(wmovs))
-    let necP = (xaBeX64EdgeHasConstP(xaAirVOpArg2(nbref)) != nil || pairp(nmovs))
+    let wecP = (xaBeX64EdgeHasConstP(xaAirVOpArg2(wbref)) != nil ||
+        pairp(wmovs) ||
+        pairp(xaBeX64BackedgeScrubLocs(wbref, airFn, ctx)))
+    let necP = (xaBeX64EdgeHasConstP(xaAirVOpArg2(nbref)) != nil ||
+        pairp(nmovs) ||
+        pairp(xaBeX64BackedgeScrubLocs(nbref, airFn, ctx)))
     let nr = (necP != nil ? xaBeX64NewLbl(".Lvwn_", st) : (nlbl, st))
     let st1 = (necP != nil ? xaBeX64EmitColdEdgeStub(nr.0, nmovs, nbref, nlbl, airFn, ctx, nr.1) : nr.1)
     let wr = (wecP != nil ? xaBeX64NewLbl(".Lvww_", st1) : (wlbl, st1))
@@ -2295,9 +2308,7 @@ func xaBeX64LowerTermCatchRet(_ args: Any?, _ locMap: Any?, _ vmap: Any?, _ fr: 
 /// Lower a `trap` terminator (user `error` w/ argv, typed `i64`-guard trap w/ bad value, or unary rt_err_* trap).
 func xaBeX64LowerTermTrap(_ args: Any?, _ airFn: Any?, _ locMap: Any?, _ vmap: Any?, _ fr: Any?, _ dataMap: Any?, _ st: Any?) -> Any? {
     let kind = String(xaAirVOpArg1(args.0))
-    if kind == "leaf_bail" {
-        return xaBeX64LeafBailLower(dataMap, st)
-    } else if kind == "user" {
+    if kind == "user" {
         let targs = args.1
         let argc = xaListLen(targs)
         let st1 = xaBeX64StageArgvLoop(targs, 0, argc, fr, locMap, vmap, dataMap, st)

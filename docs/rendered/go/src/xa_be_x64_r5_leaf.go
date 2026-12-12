@@ -6834,19 +6834,14 @@ func xaR5xJpegEncHuffBlk(acc any) any {
 		xorRr(11, 11),
 		cmpRi(7, 0),
 		jcc("e", "Lr5j_dc_b0"),
-		movRi(11, 256),
+		movRi(11, 16),
 		label("Lr5j_dc_b0"),
 		addRr(11, 1),
-		shlRi(11, 2),
+		shlRi(11, 3),
 		addRr(11, 15),
-		movRm32(0, 11, 2048),
-		movRr(6, 0),
-		shrRi(6, 16),
-		andRi(0, 65535),
-		shlRcl(0),
+		movRm32(0, 11, 1792),
+		movRm32(1, 11, 1796),
 		orRr(0, 2),
-		addRr(6, 1),
-		movRr(1, 6),
 	)
 	a1 := xaR5xJpegPut64(a0b, "Lr5j_dc_nf", "Lr5j_dc_fl")
 	a2 := xaAsm(
@@ -6860,7 +6855,7 @@ func xaR5xJpegEncHuffBlk(acc any) any {
 		movRr(7, 15),
 		addRi(7, 10240),
 		shrRi(5, 1),
-		movRi(3, -1),
+		xorRr(3, 3),
 		label("Lr5j_ac_lp"),
 		cmpRi(5, 0),
 		jcc("e", "Lr5j_ac_end"),
@@ -6872,15 +6867,11 @@ func xaR5xJpegEncHuffBlk(acc any) any {
 		andRr(5, 11),
 		movRr(9, 8),
 		subRr(9, 3),
-		subRi(9, 1),
 		movRr(3, 8),
-		movRr(11, 8),
-		shlRi(11, 1),
-		addRi(11, 2),
-		addRr(11, 4),
+		addRi(3, 1),
 	)
 	a2c := xaAsm(
-		xaR5xRaw(a2b, []any{73, 15, 191, 3}),
+		xaR5xRaw(a2b, []any{74, 15, 191, 68, 68, 2}),
 		label("Lr5j_zrl_lp"),
 		cmpRi(9, 16),
 		jcc("b", "Lr5j_ac_sym"),
@@ -6890,31 +6881,15 @@ func xaR5xJpegEncHuffBlk(acc any) any {
 		movRm32(1, 10, 1924),
 	)
 	a3 := xaR5xJpegPut64(a2c, "Lr5j_zr_nf", "Lr5j_zr_fl")
-	a4 := xaAsm(
-		a3,
-		movRm(0, 4, 504),
-		jmp("Lr5j_zrl_lp"),
-		label("Lr5j_ac_sym"),
-		shlRi(0, 2),
-		addRr(0, 7),
-		movRm32(2, 0, 0),
-		movRr(1, 2),
-		shrRi(1, 16),
-		andRi(2, 65535),
-		shlRi(9, 4),
-		orRr(9, 1),
-		shlRi(9, 3),
-		addRr(9, 10),
-		movRm32(0, 9, 0),
-		movRm32(1, 9, 4),
-		orRr(0, 2),
-	)
+	a4a := xaAsm(a3, movRm(0, 4, 504), jmp("Lr5j_zrl_lp"), label("Lr5j_ac_sym"))
+	a4b := xaAsm(xaR5xRaw(a4a, []any{15, 183, 20, 135, 15, 183, 76, 135, 2}), shlRi(9, 4), orRr(9, 1))
+	a4 := xaAsm(xaR5xRaw(a4b, []any{67, 139, 4, 202, 67, 139, 76, 202, 4}), orRr(0, 2))
 	a5 := xaR5xJpegPut64(a4, "Lr5j_ac_nf", "Lr5j_ac_fl")
 	a6 := xaAsm(
 		a5,
 		jmp("Lr5j_ac_lp"),
 		label("Lr5j_ac_end"),
-		cmpRi(3, 62),
+		cmpRi(3, 63),
 		jcc("ge", "Lr5j_blk_done"),
 		movRm32(0, 10, 0),
 		movRm32(1, 10, 4),

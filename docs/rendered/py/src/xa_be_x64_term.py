@@ -145,38 +145,43 @@ def xa_be_x64_edge_has_const_p(arg_ops):
     else:
         return xa_be_x64_edge_has_const_p(tail(arg_ops))
 
-# Check whether branching to a block reference requires emitting any variable or constant edge copies.
+# Check whether branching to a block reference requires emitting any variable/constant edge copies or loop-header GC scrubs.
 def xa_be_x64_bref_has_copies_p(bref, air_fn, ctx):
     bargs = xa_air_v_op_arg2(bref)
-    return (
-        al_or(
-            xa_be_x64_edge_has_const_p(bargs),
-            lambda: pairp(xa_be_x64_bref_edge_movs(bref, air_fn, ctx))
-        )
-        if (not (bargs is None))
-        else None
+    return al_or(
+        (
+            al_or(
+                xa_be_x64_edge_has_const_p(bargs),
+                lambda: pairp(xa_be_x64_bref_edge_movs(bref, air_fn, ctx))
+            )
+            if (not (bargs is None))
+            else None
+        ),
+        lambda: pairp(xa_be_x64_backedge_scrub_locs(bref, air_fn, ctx))
     )
 
-# Emit pre-resolved variable parcopy moves followed by constant argument materializations for an edge.
+# Emit pre-resolved variable parcopy moves, constant argument materializations, and loop-header dead GC-slot scrubs.
 def xa_be_x64_emit_edge_copies_movs(movs, bref, air_fn, ctx, st):
     bargs = xa_air_v_op_arg2(bref)
-    if ((movs is None) and (bargs is None)):
-        return st
+    slocs = xa_be_x64_backedge_scrub_locs(bref, air_fn, ctx)
+    fr = al_at(ctx, 4)
+    st1 = (st if (movs is None) else xa_be_x64_emit_parcopy_movs(movs, fr, st))
+    st2 = (
+        st1
+        if (bargs is None)
+        else (
+            lambda dblk:
+                xa_be_x64_const_edge_args(xa_air_blk_params(dblk), bargs, al_at(ctx, 2), al_at(ctx, 3), fr, al_at(ctx, 1), st1)
+        )(xa_air_v_blk_at(xa_air_fn_blocks(air_fn), (al_at(ctx, 7)).get(xa_air_v_op_arg1(bref))))
+    )
+    if (slocs is None):
+        return st2
     else:
-        fr = al_at(ctx, 4)
-        st1 = (st if (movs is None) else xa_be_x64_emit_parcopy_movs(movs, fr, st))
-        if (bargs is None):
-            return st1
-        else:
-            dblk = xa_air_v_blk_at(xa_air_fn_blocks(air_fn), (al_at(ctx, 7)).get(xa_air_v_op_arg1(bref)))
-            return xa_be_x64_const_edge_args(xa_air_blk_params(dblk), bargs, al_at(ctx, 2), al_at(ctx, 3), fr, al_at(ctx, 1), st1)
+        return xa_be_x64_emit_scrub_list(slocs, fr, st2)
 
-# Resolve and emit all variable and constant SSA block-argument transfers for one CFG edge.
+# Resolve and emit all variable/constant SSA block-argument transfers and loop-header GC scrubs for one CFG edge.
 def xa_be_x64_emit_edge_copies(src_bid, bref, air_fn, ctx, st):
-    if (xa_air_v_op_arg2(bref) is None):
-        return st
-    else:
-        return xa_be_x64_emit_edge_copies_movs(xa_be_x64_bref_edge_movs(bref, air_fn, ctx), bref, air_fn, ctx, st)
+    return xa_be_x64_emit_edge_copies_movs(xa_be_x64_bref_edge_movs(bref, air_fn, ctx), bref, air_fn, ctx, st)
 
 # Emit edge copies for a block reference and jump to its label unless it falls through to next-bid.
 def xa_be_x64_emit_jump_to_bref(src_bid, bref0, next_bid, air_fn, ctx, st):
@@ -1057,8 +1062,14 @@ def xa_be_x64_emit_cc_br(cc, bid, tbref0, fbref0, next_bid, air_fn, ctx, st):
     flbl = xa_be_x64_block_label(blk_lbl_map, fbid)
     tmovs = xa_be_x64_bref_edge_movs(tbref, air_fn, ctx)
     fmovs = xa_be_x64_bref_edge_movs(fbref, air_fn, ctx)
-    tec_p = al_or(xa_be_x64_edge_has_const_p(xa_air_v_op_arg2(tbref)), lambda: pairp(tmovs))
-    fec_p = al_or(xa_be_x64_edge_has_const_p(xa_air_v_op_arg2(fbref)), lambda: pairp(fmovs))
+    tec_p = al_or(
+        xa_be_x64_edge_has_const_p(xa_air_v_op_arg2(tbref)),
+        lambda: (pairp(tmovs) or pairp(xa_be_x64_backedge_scrub_locs(tbref, air_fn, ctx)))
+    )
+    fec_p = al_or(
+        xa_be_x64_edge_has_const_p(xa_air_v_op_arg2(fbref)),
+        lambda: (pairp(fmovs) or pairp(xa_be_x64_backedge_scrub_locs(fbref, air_fn, ctx)))
+    )
     t_lh = (True if al_num_eq(tbid, bid) else xa_be_x64_blk_lh_p(air_fn, tbid))
     f_lh = (True if al_num_eq(fbid, bid) else xa_be_x64_blk_lh_p(air_fn, fbid))
     inv_cc = xa_be_x64_invert_cc(cc)
@@ -1150,8 +1161,14 @@ def xa_be_x64_emit_fcmp2_br(pred, bid, tbref0, fbref0, next_bid, air_fn, ctx, st
     flbl = xa_be_x64_block_label(blk_lbl_map, fbid)
     tmovs = xa_be_x64_bref_edge_movs(tbref, air_fn, ctx)
     fmovs = xa_be_x64_bref_edge_movs(fbref, air_fn, ctx)
-    tec_p = al_or(xa_be_x64_edge_has_const_p(xa_air_v_op_arg2(tbref)), lambda: pairp(tmovs))
-    fec_p = al_or(xa_be_x64_edge_has_const_p(xa_air_v_op_arg2(fbref)), lambda: pairp(fmovs))
+    tec_p = al_or(
+        xa_be_x64_edge_has_const_p(xa_air_v_op_arg2(tbref)),
+        lambda: (pairp(tmovs) or pairp(xa_be_x64_backedge_scrub_locs(tbref, air_fn, ctx)))
+    )
+    fec_p = al_or(
+        xa_be_x64_edge_has_const_p(xa_air_v_op_arg2(fbref)),
+        lambda: (pairp(fmovs) or pairp(xa_be_x64_backedge_scrub_locs(fbref, air_fn, ctx)))
+    )
     tr_r = (xa_be_x64_new_lbl(".Lft_", st) if al_truthy(tec_p) else cons(tlbl, st))
     t_edge = head(tr_r)
     fr_r = (xa_be_x64_new_lbl(".Lff_", tail(tr_r)) if al_truthy(fec_p) else cons(flbl, tail(tr_r)))
@@ -1825,8 +1842,14 @@ def xa_be_x64_lower_fused_wr_br(bid, prev_ins, last_ins, term, next_bid, air_fn,
     nlbl = xa_be_x64_block_label(al_at(ctx, 6), nbid)
     wmovs = xa_be_x64_bref_edge_movs(wbref, air_fn, ctx)
     nmovs = xa_be_x64_bref_edge_movs(nbref, air_fn, ctx)
-    wec_p = al_or(xa_be_x64_edge_has_const_p(xa_air_v_op_arg2(wbref)), lambda: pairp(wmovs))
-    nec_p = al_or(xa_be_x64_edge_has_const_p(xa_air_v_op_arg2(nbref)), lambda: pairp(nmovs))
+    wec_p = al_or(
+        xa_be_x64_edge_has_const_p(xa_air_v_op_arg2(wbref)),
+        lambda: (pairp(wmovs) or pairp(xa_be_x64_backedge_scrub_locs(wbref, air_fn, ctx)))
+    )
+    nec_p = al_or(
+        xa_be_x64_edge_has_const_p(xa_air_v_op_arg2(nbref)),
+        lambda: (pairp(nmovs) or pairp(xa_be_x64_backedge_scrub_locs(nbref, air_fn, ctx)))
+    )
     nr = (xa_be_x64_new_lbl(".Lvwn_", st) if al_truthy(nec_p) else cons(nlbl, st))
     st1 = (
         xa_be_x64_emit_cold_edge_stub(head(nr), nmovs, nbref, nlbl, air_fn, ctx, tail(nr))
@@ -2246,9 +2269,7 @@ def xa_be_x64_lower_term_catch_ret(args, loc_map, vmap, fr, data_map, st):
 # Lower a `trap` terminator (user `error` w/ argv, typed `i64`-guard trap w/ bad value, or unary rt_err_* trap).
 def xa_be_x64_lower_term_trap(args, air_fn, loc_map, vmap, fr, data_map, st):
     kind = str(xa_air_v_op_arg1(head(args)))
-    if al_equal(kind, "leaf_bail"):
-        return xa_be_x64_leaf_bail_lower(data_map, st)
-    elif al_equal(kind, "user"):
+    if al_equal(kind, "user"):
         targs = tail(args)
         argc = xa_list_len(targs)
         st1 = xa_be_x64_stage_argv_loop(targs, 0, argc, fr, loc_map, vmap, data_map, st)
