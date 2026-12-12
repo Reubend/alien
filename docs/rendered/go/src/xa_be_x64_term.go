@@ -2703,7 +2703,9 @@ func xaBeX64LowerTermCatchRet(args any, locMap any, vmap any, fr any, dataMap an
 // Lower a `trap` terminator (user `error` w/ argv, typed `i64`-guard trap w/ bad value, or unary rt_err_* trap).
 func xaBeX64LowerTermTrap(args any, airFn any, locMap any, vmap any, fr any, dataMap any, st any) any {
 	kind := alStr(xaAirVOpArg1(alHead(args)))
-	if alEqual(kind, "user") {
+	if alEqual(kind, "leaf_bail") {
+		return xaBeX64LeafBailLower(dataMap, st)
+	} else if alEqual(kind, "user") {
 		targs := alTail(args)
 		argc := xaListLen(targs)
 		st1 := xaBeX64StageArgvLoop(targs, 0, argc, fr, locMap, vmap, dataMap, st)

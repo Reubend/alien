@@ -3443,7 +3443,9 @@ template <typename C> inline auto al_reverse(const C& xs) {
 /// Lower a `trap` terminator (user `error` w/ argv, typed `i64`-guard trap w/ bad value, or unary rt_err_* trap).
 [[nodiscard]] AlVal xa_be_x64_lower_term_trap(auto args, auto air_fn, auto loc_map, auto vmap, auto fr, auto data_map, auto st) {
   const auto kind = al_str(xa_air_v_op_arg1(al_head(args)));
-  if (al_equal(kind, "user")) {
+  if (al_equal(kind, "leaf_bail")) {
+    return xa_be_x64_leaf_bail_lower(data_map, st);
+  } else if (al_equal(kind, "user")) {
     const auto targs = al_tail(args);
     const auto argc = xa_list_len(targs);
     const auto st1 = xa_be_x64_stage_argv_loop(targs, int64_t{0}, argc, fr, loc_map, vmap, data_map, st);

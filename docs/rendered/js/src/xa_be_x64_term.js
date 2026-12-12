@@ -2434,7 +2434,9 @@ function xaBeX64LowerTermCatchRet(args, locMap, vmap, fr, dataMap, st) {
 /** Lower a `trap` terminator (user `error` w/ argv, typed `i64`-guard trap w/ bad value, or unary rt_err_* trap). */
 function xaBeX64LowerTermTrap(args, airFn, locMap, vmap, fr, dataMap, st) {
   const kind = al_str(xaAirVOpArg1(head(args)));
-  if (al_equal(kind, "user")) {
+  if (al_equal(kind, "leaf_bail")) {
+    return xaBeX64LeafBailLower(dataMap, st);
+  } else if (al_equal(kind, "user")) {
     const targs = tail(args);
     const argc = xaListLen(targs);
     const st1 = xaBeX64StageArgvLoop(targs, 0n, argc, fr, locMap, vmap, dataMap, st);

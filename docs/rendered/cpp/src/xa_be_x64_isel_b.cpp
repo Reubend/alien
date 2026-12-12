@@ -835,12 +835,22 @@ inline std::string al_string_downcase(std::string s) {
   const auto ld_op = ((al_truthy(simd16_p) || al_truthy(xa_be_x64_fr_has_simd(fr))) ? int64_t{97} : int64_t{95});
   const auto st_op = ((al_truthy(simd16_p) || al_truthy(xa_be_x64_fr_has_simd(fr))) ? int64_t{98} : int64_t{96});
   const auto imm_b_f32 = (al_equal(ety, "f32") && (!al_truthy(b_var_p)));
-  const auto r_d = al_if((dx >= int64_t{0}), [&]() { return dx; }, [&]() { return xa_be_x64_pick_xmm_temp(al_if((bx >= int64_t{0}), [&]() { return al_list(bx); }, [&]() { return nullptr; })); });
+  const auto r_d = [&]() -> AlVal {
+    if (dx >= int64_t{0}) {
+      return dx;
+    } else {
+      return xa_be_x64_pick_xmm_temp(
+        fr,
+        al_if((bx >= int64_t{0}), [&]() { return al_list(bx); }, [&]() { return nullptr; })
+      );
+    }
+  }();
   const auto st0 = al_if((dx < int64_t{0}), [&]() { return xa_be_x64_emit_xmm_tmp_save_op(fr, st_op, tmp0, r_d, st); }, [&]() { return st; });
   if (al_truthy(f32_cvt_p) ||
     al_truthy(imm_b_f32) ||
     ((bx >= int64_t{0}) && (bx == r_d) && (!(al_equal(a_xloc, b_xloc))))) {
     const auto t1 = xa_be_x64_pick_xmm_temp(
+      fr,
       al_list(
         r_d,
         al_if((ax >= int64_t{0}), [&]() { return ax; }, [&]() { return int64_t{-1}; }),
@@ -880,7 +890,7 @@ inline std::string al_string_downcase(std::string s) {
       if (bx >= int64_t{0}) {
         return xa_be_x64_emit(al_list(xx_op, r_d, bx), st1);
       } else {
-        const auto t1 = xa_be_x64_pick_xmm_temp(al_list(r_d));
+        const auto t1 = xa_be_x64_pick_xmm_temp(fr, al_list(r_d));
         [[maybe_unused]] const auto _x_th_1 = st1;
         [[maybe_unused]] const auto _x_th_2 = xa_be_x64_emit_xmm_tmp_save_op(fr, st_op, tmp1, t1, _x_th_1);
         [[maybe_unused]] const auto _x_th_3 = xa_be_x64_load_op_xmm_typed(op_b, ety, t1, loc_map, vmap, fr, data_map, _x_th_2);
@@ -942,12 +952,22 @@ inline std::string al_string_downcase(std::string s) {
   const auto tmp1 = xa_be_x64_fr_tmp1(fr);
   const auto need_tl = al_or(f32_p, [&]() -> AlVal { return (lx < int64_t{0}); });
   const auto need_tr = al_or(f32_p, [&]() -> AlVal { return (rx < int64_t{0}); });
-  const auto tl = al_if((!al_truthy(need_tl)), [&]() { return lx; }, [&]() { return xa_be_x64_pick_xmm_temp(al_if((rx >= int64_t{0}), [&]() { return al_list(rx); }, [&]() { return nullptr; })); });
+  const auto tl = [&]() -> AlVal {
+    if (!al_truthy(need_tl)) {
+      return lx;
+    } else {
+      return xa_be_x64_pick_xmm_temp(
+        fr,
+        al_if((rx >= int64_t{0}), [&]() { return al_list(rx); }, [&]() { return nullptr; })
+      );
+    }
+  }();
   const auto tr = [&]() -> AlVal {
     if (!al_truthy(need_tr)) {
       return rx;
     } else {
       return xa_be_x64_pick_xmm_temp(
+        fr,
         al_list(
           tl,
           al_if((lx >= int64_t{0}), [&]() { return lx; }, [&]() { return int64_t{-1}; })
@@ -1650,7 +1670,7 @@ inline std::string al_string_downcase(std::string s) {
   const auto vi = xa_be_x64_vec_info(d0_ty);
   const auto tb = al_nth(int64_t{3}, vi);
   const auto dx = xa_be_x64_op_xmm_id(d0_xloc);
-  const auto tx = al_if((dx >= int64_t{0}), [&]() { return dx; }, [&]() { return xa_be_x64_pick_xmm_temp(nullptr); });
+  const auto tx = al_if((dx >= int64_t{0}), [&]() { return dx; }, [&]() { return xa_be_x64_pick_xmm_temp(fr, nullptr); });
   const auto areg = xa_be_x64_pick_gpr_temp(nullptr);
   const auto tmp0 = xa_be_x64_fr_tmp0(fr);
   const auto tmp1 = xa_be_x64_fr_tmp1(fr);
@@ -1695,7 +1715,7 @@ inline std::string al_string_downcase(std::string s) {
 [[nodiscard]] AlVal xa_be_x64_emit_v_store(auto vty, auto rem, auto loc_map, auto vmap, auto fr, auto data_map, auto st) {
   const auto vi = xa_be_x64_vec_info(vty);
   const auto tb = al_nth(int64_t{3}, vi);
-  const auto tx = xa_be_x64_pick_xmm_temp(nullptr);
+  const auto tx = xa_be_x64_pick_xmm_temp(fr, nullptr);
   const auto areg = xa_be_x64_pick_gpr_temp(nullptr);
   const auto tmp0 = xa_be_x64_fr_tmp0(fr);
   const auto tmp1 = xa_be_x64_fr_tmp1(fr);
@@ -1778,7 +1798,7 @@ inline std::string al_string_downcase(std::string s) {
   const auto vi = xa_be_x64_vec_info(d0_ty);
   const auto ety = al_nth(int64_t{0}, vi);
   const auto dx = xa_be_x64_op_xmm_id(d0_xloc);
-  const auto tx = al_if((dx >= int64_t{0}), [&]() { return dx; }, [&]() { return xa_be_x64_pick_xmm_temp(nullptr); });
+  const auto tx = al_if((dx >= int64_t{0}), [&]() { return dx; }, [&]() { return xa_be_x64_pick_xmm_temp(fr, nullptr); });
   const auto tmp0 = xa_be_x64_fr_tmp0(fr);
   const auto tmp1 = xa_be_x64_fr_tmp1(fr);
   const auto const_rep = al_if(al_eq(xa_air_v_op_tag(src_op), al_sym("imm-i")), [&]() { return xa_be_x64_const_bcast_rep64(ety, xa_air_v_op_arg1(src_op)); }, [&]() { return nullptr; });
@@ -2126,8 +2146,8 @@ inline std::string al_string_downcase(std::string s) {
   const auto tmp2 = xa_be_x64_fr_tmp2(fr);
   const auto bx = al_if(((!al_is_null(op_b)) && al_eq(xa_air_v_op_tag(op_b), al_sym("var"))), [&]() { return xa_be_x64_op_xmm_id(xa_be_x64_vreg_loc(xa_air_v_op_arg1(op_b), loc_map, vmap, fr)); }, [&]() { return int64_t{-1}; });
   const auto cx = al_if(((!al_is_null(op_c)) && al_eq(xa_air_v_op_tag(op_c), al_sym("var"))), [&]() { return xa_be_x64_op_xmm_id(xa_be_x64_vreg_loc(xa_air_v_op_arg1(op_c), loc_map, vmap, fr)); }, [&]() { return int64_t{-1}; });
-  const auto tx = xa_be_x64_pick_xmm_temp(al_list(bx, cx));
-  const auto t2 = xa_be_x64_pick_xmm_temp(al_list(tx, bx, cx));
+  const auto tx = xa_be_x64_pick_xmm_temp(fr, al_list(bx, cx));
+  const auto t2 = xa_be_x64_pick_xmm_temp(fr, al_list(tx, bx, cx));
   const auto is_fl = (al_equal(ety, "f64") || al_equal(ety, "f32"));
   const auto s0 = [&]() -> AlVal {
     [[maybe_unused]] const auto _x_th_1 = st;
@@ -2259,7 +2279,7 @@ inline std::string al_string_downcase(std::string s) {
 // local
 [[nodiscard]] AlVal xa_be_x64_f16_widen(auto vec_p, auto dst, auto a, auto hi, auto lm, auto vm, auto fr, auto dm, auto st) {
   const auto dx = xa_be_x64_op_xmm_id(dst);
-  const auto r = al_if((dx >= int64_t{0}), [&]() { return dx; }, [&]() { return xa_be_x64_pick_xmm_temp(nullptr); });
+  const auto r = al_if((dx >= int64_t{0}), [&]() { return dx; }, [&]() { return xa_be_x64_pick_xmm_temp(fr, nullptr); });
   const auto saved = al_if(((dx < int64_t{0}) && (!(al_truthy(xa_be_x64_xmm_free_p(fr, r))))), [&]() { return al_list(r); }, [&]() { return nullptr; });
   const auto nb = (al_truthy(xa_be_x64_fr_has_simd(fr)) ? int64_t{32} : int64_t{16});
   const auto s = [&]() -> AlVal {
@@ -2298,7 +2318,7 @@ inline std::string al_string_downcase(std::string s) {
 /// Narrow one lane and canonicalize every half NaN in the integer domain, ignoring the converted NaN's sign/payload.
 // local
 [[nodiscard]] AlVal xa_be_x64_f16_narrow_s(auto dst, auto x, auto lm, auto vm, auto fr, auto dm, auto st) {
-  const auto r = xa_be_x64_pick_xmm_temp(nullptr);
+  const auto r = xa_be_x64_pick_xmm_temp(fr, nullptr);
   const auto saved = al_if(al_truthy(xa_be_x64_xmm_free_p(fr, r)), [&]() { return nullptr; }, [&]() { return al_list(r); });
   const auto nb = (al_truthy(xa_be_x64_fr_has_simd(fr)) ? int64_t{32} : int64_t{16});
   const auto nan = xa_be_x64_new_lbl(".Lf16nan_", st);
@@ -2411,17 +2431,17 @@ inline std::string al_string_downcase(std::string s) {
   const auto ax = xa_be_x64_op_xmm_reg(op_a, loc_map, vmap, fr);
   const auto bx = xa_be_x64_op_xmm_reg(op_b, loc_map, vmap, fr);
   const auto cx = xa_be_x64_op_xmm_reg(op_c, loc_map, vmap, fr);
-  const auto rd = al_if((dx >= int64_t{0}), [&]() { return dx; }, [&]() { return xa_be_x64_pick_xmm_temp(al_list(ax, bx, cx)); });
+  const auto rd = al_if((dx >= int64_t{0}), [&]() { return dx; }, [&]() { return xa_be_x64_pick_xmm_temp(fr, al_list(ax, bx, cx)); });
   const auto forbid = al_list(rd, ax, bx, cx);
   const auto save_a = ((ax < int64_t{0}) || ((ax == rd) && (!(cx == rd))));
-  const auto ra = al_if(al_truthy(save_a), [&]() { return xa_be_x64_pick_xmm_temp(forbid); }, [&]() { return ax; });
+  const auto ra = al_if(al_truthy(save_a), [&]() { return xa_be_x64_pick_xmm_temp(fr, forbid); }, [&]() { return ax; });
   const auto same_ab = al_and(save_a, [&]() -> AlVal { return al_equal(op_a, op_b); });
   const auto save_b = ((!al_truthy(same_ab)) && ((bx < int64_t{0}) || ((bx == rd) && (!(cx == rd)))));
   const auto rb = [&]() -> AlVal {
     if (al_truthy(same_ab)) {
       return ra;
     } else if (al_truthy(save_b)) {
-      return xa_be_x64_pick_xmm_temp(al_cons(ra, forbid));
+      return xa_be_x64_pick_xmm_temp(fr, al_cons(ra, forbid));
     } else {
       return bx;
     }
@@ -2572,7 +2592,7 @@ inline std::string al_string_downcase(std::string s) {
   const auto eb = al_nth(int64_t{2}, vi);
   const auto dg = xa_be_x64_op_gpr_id(d0_xloc);
   const auto t0 = al_if((dg >= int64_t{0}), [&]() { return dg; }, [&]() { return xa_be_x64_pick_gpr_temp(nullptr); });
-  const auto tx = xa_be_x64_pick_xmm_temp(nullptr);
+  const auto tx = xa_be_x64_pick_xmm_temp(fr, nullptr);
   const auto tmp0 = xa_be_x64_fr_tmp0(fr);
   const auto tmp1 = xa_be_x64_fr_tmp1(fr);
   const auto s0 = al_if((dg < int64_t{0}), [&]() { return xa_be_x64_emit(al_list(int64_t{3}, int64_t{5}, tmp1, t0), st); }, [&]() { return st; });
@@ -2755,10 +2775,10 @@ inline std::string al_string_downcase(std::string s) {
   const auto is_fl = (al_equal(ety, "f64") || al_equal(ety, "f32"));
   const auto tmp0 = xa_be_x64_fr_tmp0(fr);
   const auto tmp1 = xa_be_x64_fr_tmp1(fr);
-  const auto tx = al_if((xa_be_x64_op_xmm_id(d0_xloc) >= int64_t{0}), [&]() { return xa_be_x64_op_xmm_id(d0_xloc); }, [&]() { return xa_be_x64_pick_xmm_temp(nullptr); });
+  const auto tx = al_if((xa_be_x64_op_xmm_id(d0_xloc) >= int64_t{0}), [&]() { return xa_be_x64_op_xmm_id(d0_xloc); }, [&]() { return xa_be_x64_pick_xmm_temp(fr, nullptr); });
   if (al_truthy(is_fl)) {
     const auto dx = xa_be_x64_op_xmm_id(d0_xloc);
-    const auto t2 = xa_be_x64_pick_xmm_temp(al_list(tx));
+    const auto t2 = xa_be_x64_pick_xmm_temp(fr, al_list(tx));
     const auto s0 = al_if((dx < int64_t{0}), [&]() { return xa_be_x64_emit(al_list(int64_t{98}, int64_t{5}, tmp1, tx), st); }, [&]() { return st; });
     const auto s1 = [&]() -> AlVal {
       [[maybe_unused]] const auto _x_th_1 = s0;
@@ -3773,7 +3793,10 @@ inline std::string al_string_downcase(std::string s) {
   const auto tmp0 = xa_be_x64_fr_tmp0(fr);
   const auto off = al_fx_add(tmp0, al_fx_mul(k, db));
   const auto dx = xa_be_x64_op_xmm_id(d0_xloc);
-  const auto tx = xa_be_x64_pick_xmm_temp(al_if((dx >= int64_t{0}), [&]() { return al_list(dx); }, [&]() { return nullptr; }));
+  const auto tx = xa_be_x64_pick_xmm_temp(
+    fr,
+    al_if((dx >= int64_t{0}), [&]() { return al_list(dx); }, [&]() { return nullptr; })
+  );
   const auto s0 = [&]() -> AlVal {
     [[maybe_unused]] const auto _x_th_1 = st;
     [[maybe_unused]] const auto _x_th_2 = xa_be_x64_emit(al_list(int64_t{12}, int64_t{4}, int64_t{16}), _x_th_1);
@@ -3827,7 +3850,10 @@ inline std::string al_string_downcase(std::string s) {
   const auto tmp0 = xa_be_x64_fr_tmp0(fr);
   const auto tmp1 = xa_be_x64_fr_tmp1(fr);
   const auto dx = xa_be_x64_op_xmm_id(d0_xloc);
-  const auto tx = xa_be_x64_pick_xmm_temp(al_if((dx >= int64_t{0}), [&]() { return al_list(dx); }, [&]() { return nullptr; }));
+  const auto tx = xa_be_x64_pick_xmm_temp(
+    fr,
+    al_if((dx >= int64_t{0}), [&]() { return al_list(dx); }, [&]() { return nullptr; })
+  );
   [[maybe_unused]] const auto _x_th_1 = [&]() -> AlVal {
     [[maybe_unused]] const auto _x_th_1 = st;
     [[maybe_unused]] const auto _x_th_2 = xa_be_x64_emit(al_list(int64_t{12}, int64_t{4}, int64_t{16}), _x_th_1);

@@ -2598,6 +2598,9 @@ fun xaBeX64LowerTermCatchRet(args: Any?, locMap: Any?, vmap: Any?, fr: Any?, dat
 fun xaBeX64LowerTermTrap(args: Any?, airFn: Any?, locMap: Any?, vmap: Any?, fr: Any?, dataMap: Any?, st: Any?): Any? {
     val kind = xaAirVOpArg1(args.first).toString()
     when {
+        kind == "leaf_bail" -> {
+            return xaBeX64LeafBailLower(dataMap, st)
+        }
         kind == "user" -> {
             val targs = args.second
             val argc = xaListLen(targs)

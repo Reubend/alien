@@ -2734,42 +2734,45 @@ xa_be_x64_lower_term_catch_ret(Args, LocMap, Vmap, Fr, DataMap, St) ->
 %% Lower a `trap` terminator (user `error` w/ argv, typed `i64`-guard trap w/ bad value, or unary rt_err_* trap).
 xa_be_x64_lower_term_trap(Args, AirFn, LocMap, Vmap, Fr, DataMap, St) ->
     Kind = al_str(xa_air_v_op_arg1(al_car(Args))),
-    case (Kind =:= "user") of
-        true -> Targs = al_cdr(Args),
-        Argc = xa_list_len(Targs),
-        St1 = xa_be_x64_stage_argv_loop(Targs, 0, Argc, Fr, LocMap, Vmap, DataMap, St),
-        St2 = case ((Argc > 0) andalso
-            al_truthy(xa_be_x64_fr_counted_p(Fr)) andalso
-            al_truthy(xa_cmod_o2_p(al_nth(2, St1))) andalso
-            (xa_be_x64_fr_n_tot(Fr) =< 50) andalso
-            al_truthy(begin
-                Fblks = xa_air_fn_blocks(AirFn),
-                (not al_truthy(xa_be_x64_fn_has_handler_p(Fblks, 0, xa_air_v_nblks(Fblks))))
-            end)) of
-            true ->
-                xa_be_x64_emit_nil_gc_range(
-                    xa_list_len(xa_be_x64_fr_saved_roots(Fr)),
-                    xa_be_x64_fr_stage_start(Fr),
-                    St1
-                );
-            false -> St1
-        end,
-        _Th1 = St2,
-        _Th2 = xa_be_x64_emit([4, 7, Argc], _Th1),
-        _Th3 = xa_be_x64_emit(
-            case (Argc =:= 0) of
-                true -> [4, 6, 0];
-                false -> [14, 6, 5, xa_be_x64_stage_argv_off(Fr, Argc)]
+    case (Kind =:= "leaf_bail") of
+        true -> xa_be_x64_leaf_bail_lower(DataMap, St);
+        false -> case (Kind =:= "user") of
+            true -> Targs = al_cdr(Args),
+            Argc = xa_list_len(Targs),
+            St1 = xa_be_x64_stage_argv_loop(Targs, 0, Argc, Fr, LocMap, Vmap, DataMap, St),
+            St2 = case ((Argc > 0) andalso
+                al_truthy(xa_be_x64_fr_counted_p(Fr)) andalso
+                al_truthy(xa_cmod_o2_p(al_nth(2, St1))) andalso
+                (xa_be_x64_fr_n_tot(Fr) =< 50) andalso
+                al_truthy(begin
+                    Fblks = xa_air_fn_blocks(AirFn),
+                    (not al_truthy(xa_be_x64_fn_has_handler_p(Fblks, 0, xa_air_v_nblks(Fblks))))
+                end)) of
+                true ->
+                    xa_be_x64_emit_nil_gc_range(
+                        xa_list_len(xa_be_x64_fr_saved_roots(Fr)),
+                        xa_be_x64_fr_stage_start(Fr),
+                        St1
+                    );
+                false -> St1
             end,
-            _Th2
-        ),
-        xa_be_x64_emit_trap_call("rt_b_error", Fr, _Th3);
-        false -> case ((Kind =:= "i64") andalso al_pairp(al_cdr(Args))) of
-            true -> _Th1_1 = St,
-            _Th2_1 = xa_be_x64_load_op_gpr(al_nth(1, Args), 7, LocMap, Vmap, Fr, nil, DataMap, _Th1_1),
-            _Th3_1 = xa_be_x64_emit([1, 6, 7], _Th2_1),
-            xa_be_x64_emit_trap_call(xa_be_x64_trap_label(Kind), Fr, _Th3_1);
-            false -> xa_be_x64_emit_trap_call(xa_be_x64_trap_label(Kind), Fr, St)
+            _Th1 = St2,
+            _Th2 = xa_be_x64_emit([4, 7, Argc], _Th1),
+            _Th3 = xa_be_x64_emit(
+                case (Argc =:= 0) of
+                    true -> [4, 6, 0];
+                    false -> [14, 6, 5, xa_be_x64_stage_argv_off(Fr, Argc)]
+                end,
+                _Th2
+            ),
+            xa_be_x64_emit_trap_call("rt_b_error", Fr, _Th3);
+            false -> case ((Kind =:= "i64") andalso al_pairp(al_cdr(Args))) of
+                true -> _Th1_1 = St,
+                _Th2_1 = xa_be_x64_load_op_gpr(al_nth(1, Args), 7, LocMap, Vmap, Fr, nil, DataMap, _Th1_1),
+                _Th3_1 = xa_be_x64_emit([1, 6, 7], _Th2_1),
+                xa_be_x64_emit_trap_call(xa_be_x64_trap_label(Kind), Fr, _Th3_1);
+                false -> xa_be_x64_emit_trap_call(xa_be_x64_trap_label(Kind), Fr, St)
+            end
         end
     end.
 

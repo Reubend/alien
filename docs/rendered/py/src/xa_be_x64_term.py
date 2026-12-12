@@ -2269,7 +2269,9 @@ def xa_be_x64_lower_term_catch_ret(args, loc_map, vmap, fr, data_map, st):
 # Lower a `trap` terminator (user `error` w/ argv, typed `i64`-guard trap w/ bad value, or unary rt_err_* trap).
 def xa_be_x64_lower_term_trap(args, air_fn, loc_map, vmap, fr, data_map, st):
     kind = str(xa_air_v_op_arg1(head(args)))
-    if al_equal(kind, "user"):
+    if al_equal(kind, "leaf_bail"):
+        return xa_be_x64_leaf_bail_lower(data_map, st)
+    elif al_equal(kind, "user"):
         targs = tail(args)
         argc = xa_list_len(targs)
         st1 = xa_be_x64_stage_argv_loop(targs, 0, argc, fr, loc_map, vmap, data_map, st)
