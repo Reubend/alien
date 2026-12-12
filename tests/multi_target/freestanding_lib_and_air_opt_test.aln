@@ -771,6 +771,117 @@
       (progn (print (cat "[PASS] AWFY R3 soundness: mbe-iv, win-guard+dom-sar3+wrap(-5), bounce-ule+dead-storex, i32-bit+pred-st-fwd, fake__pwf, OOB+ovf traps, pp-r2 14b/19 (" (s/trim (at x2 1)) ")")) 0)
       (progn (print-err (cat "[FAIL] AWFY R3 soundness: x1=" (at x1 1) " x2=" (at x2 1) " oob=" (str (at xoob 0)) " ovf=" (str (at xovf 0)) " u19a=" (at u19a 1) " u19b=" (at u19b 1) " u14b=" (at u14b 1))) 1))))
 
+(def- run-awfy-r4-soundness-tests ((work str)) -> i64 (!io !fs !fs-ro !exec)
+  (let* ((f-aln (cat work "/r4_snd.aln"))
+         (f-o1 (cat work "/r4_snd_o1"))
+         (f-o2 (cat work "/r4_snd_o2"))
+         (src (cat
+                ;; 1. R4-1B/4A/4B/8/9: 7-arg raw-mv 3-pile list transfer (valid permutations + out-of-domain fallback `(0,0)` & `(3,1)`!)
+                "(def- mv1 ((p0 (list i64)) (p1 (list i64)) (p2 (list i64)) (fr i64) (to i64) (m i64)) -> (values (list i64) (list i64) (list i64) i64)\n"
+                "  (let* ((d (cond ((fx= fr 0) (car p0)) ((fx= fr 1) (car p1)) (t (car p2))))\n"
+                "         (q0 (if (fx= fr 0) (cdr p0) p0)) (q1 (if (fx= fr 1) (cdr p1) p1)) (q2 (if (fx= fr 2) (cdr p2) p2))\n"
+                "         (r0 (if (fx= to 0) (cons d q0) q0)) (r1 (if (fx= to 1) (cons d q1) q1)) (r2 (if (fx= to 2) (cons d q2) q2)))\n"
+                "    (values r0 r1 r2 (fx+ m 1))))\n"
+                "(def- mv-n ((n i64) (fr i64) (to i64) (p0 (list i64)) (p1 (list i64)) (p2 (list i64)) (m i64)) -> (values (list i64) (list i64) (list i64) i64)\n"
+                "  (if (fx= n 1) (mv1 p0 p1 p2 fr to m)\n"
+                "    (let ((oth (fx- 3 (fx+ fr to))))\n"
+                "      (bind (a0 a1 a2 m1) (mv-n (fx- n 1) fr oth p0 p1 p2 m)\n"
+                "        (bind (b0 b1 b2 m2) (mv1 a0 a1 a2 fr to m1)\n"
+                "          (mv-n (fx- n 1) oth to b0 b1 b2 m2))))))\n"
+                ;; 2. R4-2 & R4-3: disjoint loop-slot promotion (idx 0..39 vs slot 40) + aliasing negative test (slot 4 inside 0..39!)
+                "(def- step-disj (b i)\n"
+                "  (if (fx>= i 40) b\n"
+                "    (let* ((x (fx+ (i32-vec-ref b i) (i32-vec-ref b (fx+ i 2))))\n"
+                "           (y (fx+ (i32-vec-ref b (fx+ i 1)) (i32-vec-ref b (fx+ i 3)))))\n"
+                "      (if (and (fx>= x 0) (fx<= x 100) (fx>= y 0) (fx<= y 100))\n"
+                "        (step-disj (i32-vec-set (i32-vec-set b i x) (fx+ i 1) y) (fx+ i 4))\n"
+                "        (let* ((nx (cond ((fx> x 100) 100) ((fx< x 0) 0) (t x)))\n"
+                "               (nvx (let ((vx (i32-vec-ref b (fx+ i 2))))\n"
+                "                      (cond ((fx> x 100) (fx- 0 (if (fx< vx 0) (fx- 0 vx) vx)))\n"
+                "                            ((fx< x 0) (if (fx< vx 0) (fx- 0 vx) vx)) (t vx))))\n"
+                "               (b1 (i32-vec-set (i32-vec-set (i32-vec-set b i nx) (fx+ i 1) y) (fx+ i 2) nvx))\n"
+                "               (b2 (i32-vec-set b1 40 (fx+ (i32-vec-ref b1 40) 1))))\n"
+                "          (step-disj b2 (fx+ i 4)))))))\n"
+                "(def- step-alias (b i)\n"
+                "  (if (fx>= i 8) b\n"
+                "    (let* ((b1 (i32-vec-set b i (fx+ (i32-vec-ref b i) 3)))\n"
+                "           (b2 (i32-vec-set b1 4 (fx+ (i32-vec-ref b1 4) 1))))\n"
+                "      (step-alias b2 (fx+ i 1)))))\n"
+                ;; 3. R4-1A / R4-10 / R4-12: PTW twin with dead param `dead` + unboxed ranged fixnum `c` + address-taken negative test!
+                "(def- rec-u (v c dead)\n"
+                "  (if (fx>= c 5) (i32-vec-set v 7 (fx+ (i32-vec-ref v 0) (i32-vec-ref v 7)))\n"
+                "    (if (fx= (i32-vec-ref v c) 0)\n"
+                "      (rec-u (i32-vec-set v c (fx+ c 1)) (fx+ c 1) 0)\n"
+                "      (rec-u v (fx+ c 1) 0))))\n"
+                "(def- addr-fn ((x i64) (dead i64)) -> i64 (fx+ x 11))\n"
+                "(def- call-ind ((f (fn (i64 i64) i64)) (x i64)) -> i64 (f x 99))\n"
+                ;; 4. R4-5: i32 shift-sar3 exactness on INT32_MIN/INT32_MAX, INT32_MIN/-1 + non-i32 60-bit negative test!
+                "(def- s3-edge ((v i32-vec)) -> i64\n"
+                "  (let* ((a (i32-vec-ref v 0)) (b (i32-vec-ref v 1))\n"
+                "         (q (fx/ (fx- a b) 3))\n"
+                "         (m (fx/ a -1)))\n"
+                "    (fx+ (fx+ q (i32-vec-ref v 2)) (fxshr m 16))))\n"
+                "(def- big-no-fold ((x i64)) -> i64 (fxshr (fxshl x 3) 3))\n"
+                ;; 5. R4-8: sroa-cons dead vs escaping pair (passed to call)
+                "(def- pair-sroa ((x i64) (y i64)) -> (list i64)\n"
+                "  (let* ((tmp (cons (fx+ x 1) (cons (fx+ y 2) nil)))\n"
+                "         (a (car tmp)) (b (car (cdr tmp))))\n"
+                "    (cons (fx+ a b) (cons y nil))))\n"
+                "(def- read-pair ((p (list i64))) -> i64 (fx+ (car p) (car (cdr p))))\n"
+                "(def- esc-pair ((x i64) (y i64)) -> i64\n"
+                "  (let ((p (cons x (cons y nil)))) (fx+ (read-pair p) (car p))))\n"
+                "(let* ((p0 (list 1 2 3 4)) (p1 (list)) (p2 (list)))\n"
+                "  (bind (r0 r1 r2 m) (mv-n 4 0 1 p0 p1 p2 0)\n"
+                "    (bind (f0 f1 f2 fm) (mv-n 2 0 0 (list 5 6) (list 7) (list 8) 0)\n"
+                "      (let* ((b0 (i32-vec-make 41 0))\n"
+                "             (b1 (i32-vec-set (i32-vec-set (i32-vec-set (i32-vec-set b0 0 98) 1 50) 2 5) 3 1))\n"
+                "             (b2 (i32-vec-set (i32-vec-set (i32-vec-set (i32-vec-set b1 4 2) 5 10) 6 -7) 7 2))\n"
+                "             (bd (step-disj b2 0))\n"
+                "             (ba (step-alias (i32-vec-make 8 0) 0))\n"
+                "             (rv (rec-u (i32-vec-make 8 0) 0 0))\n"
+                "             (sv (i32-vec-set (i32-vec-set (i32-vec-set (i32-vec-make 3 0) 0 -2147483648) 1 2147483647) 2 7))\n"
+                "             (ps (pair-sroa 10 20)))\n"
+                "        (print (cat (str m) \",\" (str (len r1)) \",\" (str fm) \",\" (str (car f0)) \",\"\n"
+                "                    (str (i32-vec-ref bd 40)) \",\" (str (i32-vec-ref bd 0)) \",\" (str (i32-vec-ref bd 2)) \",\"\n"
+                "                    (str (i32-vec-ref ba 4)) \",\" (str (i32-vec-ref rv 7)) \",\" (str (i32-vec-ref rv 4)) \",\"\n"
+                "                    (str (call-ind addr-fn 31)) \",\" (str (s3-edge sv)) \",\" (str (big-no-fold 1152921504606846975)) \",\"\n"
+                "                    (str (car ps)) \",\" (str (car (cdr ps))) \",\" (str (esc-pair 13 29))))))))\n"))
+         (_ (write-file f-aln src))
+         (r1 (sh/exec-cmd (list "build/alien" "-O1" "--file" f-aln "--out-elf" f-o1) ""))
+         (r2 (sh/exec-cmd (list "build/alien" "-O2" "--verify-ir" "--file" f-aln "--out-elf" f-o2) ""))
+         (x1 (if (fx= (at r1 0) 0) (sh/exec-cmd (list f-o1) "") r1))
+         (x2 (if (fx= (at r2 0) 0) (sh/exec-cmd (list f-o2) "") r2))
+         ;; x64 peephole R4 unit checks:
+         ;; (a) unref-label `je + jmp-s` collapse fires with `unref-ok-p=t` and refuses with `op 47` or legacy `unref-ok-p=nil`!
+         (uj (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-pp-r2-pass-ex3" "--args"
+                                "(((5 \"e\" \".L1\") (0 \".Ldead\") (8 \".L2\") (0 \".L1\") (21) (0 \".L2\") (21)) nil t)") ""))
+         (ujt (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-pp-r2-pass-ex3" "--args"
+                                 "(((47 0) (5 \"e\" \".L1\") (0 \".Ldead\") (8 \".L2\") (0 \".L1\") (21) (0 \".L2\") (21)) nil t)") ""))
+         (ujd (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-pp-r2-pass" "--args"
+                                 "(((5 \"e\" \".L1\") (0 \".Ldead\") (8 \".L2\") (0 \".L1\") (21) (0 \".L2\") (21)))") ""))
+         ;; (b) try-drop-sext32: drops movslq before `and-ri` & `cmp-ri + je` when flags dead, refuses when flags live (`l`)!
+         (usx1 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-pp-r2-pass-ex" "--args"
+                                  "(((135 0 7 11) (145 32 0 0) (31 0 3) (21)) t)") ""))
+         (usx2 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-pp-r2-pass-ex" "--args"
+                                  "(((135 1 0 195) (145 32 1 1) (10 1 1) (5 \"e\" \".Lret\") (27 1 1) (21) (0 \".Lret\") (19 5) (21)) t)") ""))
+         (usx3 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-pp-r2-pass-ex" "--args"
+                                  "(((135 1 0 195) (145 32 1 1) (10 1 1) (5 \"e\" \".Lret\") (5 \"l\" \".Llt\") (27 1 1) (21) (0 \".Lret\") (21) (0 \".Llt\") (21)) t)") ""))
+         ;; (c) `rdx` (reg 2) stays conservatively live at `ret` even with `single-ret-p = t` (never drops sext32 on rdx -> ret)!
+         (usx4 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-pp-r2-pass-ex" "--args"
+                                  "(((135 2 0 195) (145 32 2 2) (10 2 1) (5 \"e\" \".Lret\") (21) (0 \".Lret\") (21)) t)") ""))
+         (ok (and (fx= (at r1 0) 0) (fx= (at r2 0) 0) (fx= (at x1 0) 0) (fx= (at x2 0) 0)
+                  (equal (at x1 1) (at x2 1))
+                  (fx= (at uj 0) 0) (fx>= (string-find (at uj 1) "(5 \"ne\" \".L2\")" 0) 0)
+                  (fx= (at ujt 0) 0) (fx< (string-find (at ujt 1) "(5 \"ne\" \".L2\")" 0) 0)
+                  (fx= (at ujd 0) 0) (fx< (string-find (at ujd 1) "(5 \"ne\" \".L2\")" 0) 0)
+                  (fx= (at usx1 0) 0) (fx< (string-find (at usx1 1) "(145 " 0) 0)
+                  (fx= (at usx2 0) 0) (fx< (string-find (at usx2 1) "(145 " 0) 0)
+                  (fx= (at usx3 0) 0) (fx>= (string-find (at usx3 1) "(145 32 1 1)" 0) 0)
+                  (fx= (at usx4 0) 0) (fx>= (string-find (at usx4 1) "(145 32 2 2)" 0) 0))))
+    (if ok
+      (progn (print (cat "[PASS] AWFY R4 soundness: d2/d3+enum+fallback, sroa-cons+esc, slot-promo+alias, dead-param+unbox-fix+ind, i32-sar3+min, pp-r2 unref/jtbl/sext32 (" (s/trim (at x2 1)) ")")) 0)
+      (progn (print-err (cat "[FAIL] AWFY R4 soundness: r1=" (str (at r1 0)) " r2=" (str (at r2 0)) " x1=" (at x1 1) " x2=" (at x2 1) " e2=" (at r2 2) " uj=" (at uj 1) " ujt=" (at ujt 1) " usx=" (at usx1 1) "/" (at usx2 1) "/" (at usx3 1) "/" (at usx4 1))) 1))))
+
 (def xa-cli-main () -> i64 (!io !fs-ro !fs !exec)
   (let* ((work (sh/mktemp-dir "alien-fs-c3-"))
          (x1 (check-fs-obj "x86-64-linux" "dsp_signal" "examples/wasm_embedded/dsp_signal.aln" (cat work "/dsp_signal_x64.o") 1500))
@@ -791,7 +902,8 @@
          (raw3 (run-awfy-r2-edge-tests work))
          (raw4 (run-awfy-r2-r600-tests work))
          (raw5 (run-awfy-r3-soundness-tests work))
+         (raw6 (run-awfy-r4-soundness-tests work))
          (_ (sh/rm-rf work)))
-    (if (fx= (fx+ (fx+ (fx+ x1 x2) (fx+ x3 x4)) (fx+ (fx+ (fx+ a1 a2) (fx+ a3 a4)) (fx+ (fx+ rx ra) (fx+ (fx+ rn rc4) (fx+ (fx+ raw rru) (fx+ (fx+ raw2 raw3) (fx+ raw4 raw5))))))) 0)
+    (if (fx= (fx+ (fx+ (fx+ x1 x2) (fx+ x3 x4)) (fx+ (fx+ (fx+ a1 a2) (fx+ a3 a4)) (fx+ (fx+ rx ra) (fx+ (fx+ rn rc4) (fx+ (fx+ raw rru) (fx+ (fx+ raw2 raw3) (fx+ raw4 (fx+ raw5 raw6)))))))) 0)
       (progn (print "[OK] freestanding_lib_and_air_opt_test: ALL PASSED") 0)
       1)))

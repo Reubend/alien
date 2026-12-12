@@ -1650,8 +1650,8 @@
 (def xa-be-x64-tc-ovf-lbl-tails (ir)
   (xa-be-x64-lbl-tail-map ir (map)))
 
-;; Reorder `emit-ord` so any hot tiny (<= 4 insts, 0-param, pred-cnt <= 2, non-cold) loop-latch target `F` of a
-;; hot `br` block `b` falls straight through after `b` (eliminates a taken jump on every fast-skip loop iteration).
+;; Reorder `emit-ord` so any hot tiny (<= 5 insts, 0-param, pred-cnt <= 2, non-cold) loop-latch target `F` of a
+;; hot `br` block `b` (or a 2-hop chain `b -> g -> F` where `g` is a 1-inst pure guard) falls straight through after `b`.
 (def- xa-be-x64-r3-latch-insts-ok ((iv vec) (i i64) (n i64))
   (if (fx>= i n) t
     (let ((op (str (xa-air-inst-op (vec-ref iv i)))))
@@ -1661,7 +1661,7 @@
 
 (def- xa-be-x64-r3-tiny-latch-p (blk blks blkidx)
   (let ((tm (xa-air-blk-term blk)) (at (xa-air-blk-attrs blk)) (iv (xa-air-blk-insts blk)))
-    (and (null (xa-air-blk-params blk)) (fx<= (vec-len iv) 4)
+    (and (null (xa-air-blk-params blk)) (fx<= (vec-len iv) 5)
          (xa-be-x64-r3-latch-insts-ok iv 0 (vec-len iv))
          (not (xa-air-v-has-attr-p at "cold"))
          (not (xa-air-v-has-attr-p at "handler")) (not (xa-air-v-has-attr-p at "loop-header"))
@@ -1670,6 +1670,33 @@
                 (tid (if (and (pairp as) (eq (xa-air-v-op-tag (car as)) 'blk-ref))
                        (get blkidx (str (xa-air-v-op-arg1 (car as)))) nil)))
            (and (not (null tid)) (xa-air-v-has-attr-p (xa-air-blk-attrs (vec-ref blks tid)) "loop-header"))))))
+
+(def- xa-be-x64-r4-guard-cmp-p ((op str))
+  (or (equal op "l.ule") (equal op "l.ult") (equal op "l.uge") (equal op "l.ugt")
+      (equal op "l.le") (equal op "l.lt") (equal op "l.ge") (equal op "l.gt")
+      (equal op "l.eq") (equal op "l.ne")))
+
+;; If non-cold 0-param single-pred block `gid` holds <= 1 pure cmp inst ending in `br` to a tiny latch `L`, return `L` else nil.
+(def- xa-be-x64-r4-fast-guard-latch ((gid i64) (b i64) blks blkidx pred-cnt)
+  (if (or (fx<= gid 0) (fx= gid b) (not (equal (get pred-cnt gid) 1))) nil
+    (let* ((gblk (vec-ref blks gid)) (gt (xa-air-blk-term gblk)) (gat (xa-air-blk-attrs gblk)) (giv (xa-air-blk-insts gblk)))
+      (if (or (pairp (xa-air-blk-params gblk)) (fx> (vec-len giv) 1)
+              (and (fx= (vec-len giv) 1) (not (xa-be-x64-r4-guard-cmp-p (str (xa-air-inst-op (vec-ref giv 0))))))
+              (xa-air-v-has-attr-p gat "cold") (xa-air-v-has-attr-p gat "handler") (xa-air-v-has-attr-p gat "loop-header")
+              (null gt) (not (equal (str (xa-air-term-op gt)) "br")))
+        nil
+        (let* ((tas (xa-air-term-args gt))
+               (t2 (if (and (fx>= (xa-list-len tas) 3) (eq (xa-air-v-op-tag (nth 1 tas)) 'blk-ref))
+                     (get blkidx (str (xa-air-v-op-arg1 (nth 1 tas)))) nil))
+               (f2 (if (and (fx>= (xa-list-len tas) 3) (eq (xa-air-v-op-tag (nth 2 tas)) 'blk-ref))
+                     (get blkidx (str (xa-air-v-op-arg1 (nth 2 tas)))) nil))
+               (t2-ok (and (not (null t2)) (fx> t2 0) (not (fx= t2 b)) (not (fx= t2 gid))
+                           (let ((pc (get pred-cnt t2))) (and (not (null pc)) (fx<= pc 2)))
+                           (xa-be-x64-r3-tiny-latch-p (vec-ref blks t2) blks blkidx)))
+               (f2-ok (and (not (null f2)) (fx> f2 0) (not (fx= f2 b)) (not (fx= f2 gid))
+                           (let ((pc (get pred-cnt f2))) (and (not (null pc)) (fx<= pc 2)))
+                           (xa-be-x64-r3-tiny-latch-p (vec-ref blks f2) blks blkidx))))
+          (cond ((and t2-ok (not f2-ok)) t2) ((and f2-ok (not t2-ok)) f2) (t nil)))))))
 
 (def- xa-be-x64-r3-drop-id (ord (mv i64) acc)
   (cond ((null ord) (reverse acc))
@@ -1695,15 +1722,85 @@
                (ft (and (not (null fid)) (fx> fid 0) (not (fx= fid nx)) (let ((pc (get pred-cnt fid))) (and (not (null pc)) (fx<= pc 2)))
                         (xa-be-x64-r3-tiny-latch-p (vec-ref blks fid) blks blkidx)))
                (tt (and (not (null tid)) (fx> tid 0) (not (fx= tid nx)) (let ((pc (get pred-cnt tid))) (and (not (null pc)) (fx<= pc 2)))
-                        (xa-be-x64-r3-tiny-latch-p (vec-ref blks tid) blks blkidx))))
+                        (xa-be-x64-r3-tiny-latch-p (vec-ref blks tid) blks blkidx)))
+               (tg (if (or ft tt (null tid)) nil (xa-be-x64-r4-fast-guard-latch tid b blks blkidx pred-cnt)))
+               (fg (if (or ft tt (not (null tg)) (null fid)) nil (xa-be-x64-r4-fast-guard-latch fid b blks blkidx pred-cnt))))
           (cond
-            ((and ft (not tt)) (cons b fid))
-            ((and tt (not ft)) (cons b tid))
+            ((and ft (not tt)) (list b fid))
+            ((and tt (not ft)) (list b tid))
+            ((not (null tg)) (list b tid tg))
+            ((not (null fg)) (list b fid fg))
             (t (xa-be-x64-r3-latch-find (cdr ord) blks blkidx pred-cnt))))))))
+
+;; Returns `'yes` if reachable subgraph calls `fname`, `'no` if exhausted without calling `fname`, `'unk` on fuel limit.
+(def- xa-be-x64-r4-has-self-call-p (wl blks bi fname seen (fuel i64))
+  (cond
+    ((null wl) 'no)
+    ((fx<= fuel 0) 'unk)
+    ((has seen (car wl)) (xa-be-x64-r4-has-self-call-p (cdr wl) blks bi fname seen fuel))
+    (t (let* ((b (car wl)) (blk (vec-ref blks b)) (iv (xa-air-blk-insts blk)) (tm (xa-air-blk-term blk)))
+         (if (xa-be-x64-r4-iv-calls-fn iv 0 (vec-len iv) fname) 'yes
+           (let ((tgs (if (null tm) nil (xa-air-r2eq-targs (xa-air-term-args tm) bi nil))))
+             (xa-be-x64-r4-has-self-call-p (xa-rev-prepend tgs (cdr wl)) blks bi fname (put seen b t) (fx- fuel 1))))))))
+
+(def- xa-be-x64-r4-iv-calls-fn ((iv vec) (i i64) (n i64) fname)
+  (if (fx>= i n) nil
+    (let* ((ins (vec-ref iv i)) (as (xa-air-inst-args ins)))
+      (if (and (equal (str (xa-air-inst-op ins)) "call") (pairp as)
+               (eq (xa-air-v-op-tag (car as)) 'imm-sym) (equal (str (xa-air-v-op-arg1 (car as))) fname))
+        t (xa-be-x64-r4-iv-calls-fn iv (fx+ i 1) n fname)))))
+
+(def- xa-be-x64-r4-reach-blks (wl blks bi seen (fuel i64))
+  (cond
+    ((or (null wl) (fx<= fuel 0)) seen)
+    ((has seen (car wl)) (xa-be-x64-r4-reach-blks (cdr wl) blks bi seen fuel))
+    (t (let* ((b (car wl)) (tm (xa-air-blk-term (vec-ref blks b)))
+              (tgs (if (null tm) nil (xa-air-r2eq-targs (xa-air-term-args tm) bi nil))))
+         (xa-be-x64-r4-reach-blks (xa-rev-prepend tgs (cdr wl)) blks bi (put seen b t) (fx- fuel 1))))))
+
+(def- xa-be-x64-r4-part-ord (ord lset keep-a tail-a)
+  (if (null ord) (xa-append-fast (reverse keep-a) (reverse tail-a))
+    (let ((b (car ord)))
+      (if (has lset b)
+        (xa-be-x64-r4-part-ord (cdr ord) lset keep-a (cons b tail-a))
+        (xa-be-x64-r4-part-ord (cdr ord) lset (cons b keep-a) tail-a)))))
+
+(def- xa-be-x64-r4-set-diff (ks rset acc)
+  (if (null ks) acc
+    (xa-be-x64-r4-set-diff (cdr ks) rset (if (has rset (car ks)) acc (put acc (car ks) t)))))
+
+(def- xa-be-x64-r4-entry-rec-fallthrough (ord blks air-fn bi)
+  (if (or (null ord) (null (cdr ord)) (not (fx= (car ord) 0))) ord
+    (let* ((b0 (vec-ref blks 0)) (tm (xa-air-blk-term b0)) (nx (cadr ord)))
+      (if (or (null tm) (not (equal (str (xa-air-term-op tm)) "br"))) ord
+        (let* ((tas (xa-air-term-args tm))
+               (tid (if (and (fx>= (xa-list-len tas) 3) (eq (xa-air-v-op-tag (nth 1 tas)) 'blk-ref))
+                      (get bi (str (xa-air-v-op-arg1 (nth 1 tas)))) nil))
+               (fid (if (and (fx>= (xa-list-len tas) 3) (eq (xa-air-v-op-tag (nth 2 tas)) 'blk-ref))
+                      (get bi (str (xa-air-v-op-arg1 (nth 2 tas)))) nil))
+               (fnm (str (xa-air-fn-name air-fn))))
+          (cond
+            ((and (not (null tid)) (not (null fid)) (fx= tid nx) (not (fx= fid nx)) (fx> fid 0)
+                  (eq (xa-be-x64-r4-has-self-call-p (list tid) blks bi fnm (map) 128) 'no)
+                  (eq (xa-be-x64-r4-has-self-call-p (list fid) blks bi fnm (map) 128) 'yes))
+             ;; Move the ENTIRE cold leaf subgraph (`reach(tid) \ reach(fid)`) to the end of `ord` so `b0` falls
+             ;; straight through into `fid` and all hot recursive blocks stay contiguous!
+             (let* ((l0 (xa-be-x64-r4-reach-blks (list tid) blks bi (map) 256))
+                    (r0 (xa-be-x64-r4-reach-blks (list fid) blks bi (map) 256))
+                    (lonly (del (xa-be-x64-r4-set-diff (map-keys l0) r0 (map)) 0)))
+               (if (has lonly fid) ord (xa-be-x64-r4-part-ord ord lonly nil nil))))
+            (t ord)))))))
 
 (def- xa-be-x64-r3-latch-fallthrough (ord blks air-fn)
   (let* ((bi (xa-air-fn-blkidx air-fn)) (nb (vec-len blks))
+         (ord0 (xa-be-x64-r4-entry-rec-fallthrough ord blks air-fn bi))
          (pc (if (fx< nb 4) nil (xa-air-opt-l-dp-pred-counts blks 0 nb bi (map))))
-         (hit (if (null pc) nil (xa-be-x64-r3-latch-find ord blks bi pc))))
-    (if (null hit) ord
-      (xa-be-x64-r3-ins-after (xa-be-x64-r3-drop-id ord (cdr hit) nil) (car hit) (cdr hit) nil))))
+         (hit (if (null pc) nil (xa-be-x64-r3-latch-find ord0 blks bi pc))))
+    (cond
+      ((null hit) ord0)
+      ((fx= (xa-list-len hit) 2)
+       (xa-be-x64-r3-ins-after (xa-be-x64-r3-drop-id ord0 (nth 1 hit) nil) (nth 0 hit) (nth 1 hit) nil))
+      (t
+       (let* ((b (nth 0 hit)) (g (nth 1 hit)) (l (nth 2 hit))
+              (o1 (xa-be-x64-r3-ins-after (xa-be-x64-r3-drop-id ord0 g nil) b g nil)))
+         (xa-be-x64-r3-ins-after (xa-be-x64-r3-drop-id o1 l nil) g l nil))))))
