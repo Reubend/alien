@@ -39,6 +39,7 @@
 (import ml_mobile.ampk_format :as af)
 (import ml_mobile.ref_numerics :as rn)
 (import ml_mobile.ref_speech :as rs)
+(import ml_mobile.gguf_stream :as gs)
 (import ml_mobile.ggml_stream :as gm)
 (import ml_mobile.pack_io_common :as pic)
 (import ml_mobile.whisper_pack_io :as wio)
@@ -1203,6 +1204,19 @@
       (t (print (cat "[PASS] speech streaming packer: Q8_0 L1 & F16 L0 parity, file/param guards + 0 leaks, non-zero 76 MiB F16 ("
                      (cat (str (cdr big-v)) (cat " B) + 1280-dim turbo (" (cat (str (cdr tbo-v)) " B) XXH64 + payload verified"))))) 0))))
 
+;; Hostile-input regression checks for ref_speech attention/KV/logit-rules and gguf-tensor-bytes zero dims.
+(def- check-speech-hostile () -> i64 !io
+  (let* ((bad-wm (rs/make-whispermeta 1 nil 0 0 0 0 0 0 0 0 nil 0 nil nil 0 nil nil))
+         (ok (and (fx= (car (rs/ref-full-attn (list (list 1.0)) (list (list 1.0)) (list (list 1.0)) 2 2 4 0.5)) 1)
+                  (fx= (car (rs/ref-cross-kv (list (list 1.0)) (list (list 1.0)) 2 4 1)) 1)
+                  (fx= (car (rs/ref-cross-kv (list (list 1.0 2.0 3.0 4.0)) (list (list 1.0 2.0 3.0 4.0)) 1 4 8)) 1)
+                  (fx= (car (rs/ref-cross-attn (list (list 1.0)) (list (list (list 0 0 0 0)))
+                                               (list (list (list 0 0 0 0))) 1 1 4 1 0.5)) 1)
+                  (fx= (car (rs/ref-logit-rules (list 0.0) nil bad-wm)) 1)
+                  (fx= (gs/gguf-tensor-bytes 0 (list 0 4)) -1)
+                  (fx= (gs/gguf-tensor-bytes 0 (list 4 0)) -1))))
+    (if ok 0 (progn (print-err "[FAIL] speech/gguf hostile pure guards") 1))))
+
 ;; Verify pack_io_common bounds, 61-bit fixnum overflow, bad-fd/neg-offset, and symlinked-parent-dir aliasing guards.
 (def- check-pack-io-common-guards ((dir str)) -> i64 (!io !fs !fs-ro !exec)
   (let* ((st0 (pic/xxh-init))
@@ -1934,7 +1948,8 @@
                           (fx+ (fx+ (check-whisper-frontend) (check-std-vocab-ids))
                                (fx+ (fx+ (check-whisper-official-shapes) (check-vad-official-format))
                                     (fx+ (check-meta-tail-mirror dir)
-                                         (fx+ (check-whisper-stream-file dir) (check-pack-io-common-guards dir)))))))
+                                         (fx+ (check-speech-hostile)
+                                              (fx+ (check-whisper-stream-file dir) (check-pack-io-common-guards dir))))))))
              (is-linux (equal (car (tc/host-os-arch)) "Linux"))
              (cl-opt (or (sh/sys-which "clang") (sh/sys-which "cc")))
              (gcc-raw (sh/sys-which "gcc"))

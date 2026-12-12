@@ -1,6 +1,7 @@
 ;;; Deterministic hostile-shape, wide-integer, forged-record and finite-output corpus for every NLP entry point.
 (import result :as r)
 (import nlp_core :as c)
+(import nlp_linalg :as la)
 (import nlp_sqp :as sqp)
 (import nlp_ipm :as ipm)
 (import nlp_qp :as qp)
@@ -244,12 +245,60 @@
                       ((r/Err _) nil))))))
     (and (run-n 128) (run-n 256))))
 
+;; Builds an n x n alternating symmetric indefinite tridiagonal matrix for O(1)-stack LDL^T regression.
+(def- ldl-tridiag ((n i64) (i i64) (a !f64-vec)) -> f64-vec
+  (if (fx>= i n) a
+    (let* (((a1 !f64-vec) (f64-vec-set a (fx+ (fx* i n) i) (if (fx= (fxand i 1) 0) 2.0 -2.0)))
+           ((a2 !f64-vec) (if (fx< (fx+ i 1) n)
+                            (f64-vec-set (f64-vec-set a1 (fx+ (fx* (fx+ i 1) n) i) 0.5) (fx+ (fx* i n) (fx+ i 1)) 0.5)
+                            a1)))
+      (ldl-tridiag n (fx+ i 1) a2))))
+
+;; Objective sum_i (x_i - 1.5)^2 for the O(1)-stack IPM regression.
+(def- ipm-sq-obj ((x f64-vec) (i i64) (n i64) (acc f64)) -> f64
+  (if (fx>= i n) acc
+    (let ((d (f64- (f64-vec-ref x i) 1.5)))
+      (ipm-sq-obj x (fx+ i 1) n (f64+ acc (f64* d d))))))
+
+;; Gradient 2 * (x_i - 1.5) for the O(1)-stack IPM regression.
+(def- ipm-sq-grad ((x f64-vec) (i i64) (n i64) (out !f64-vec)) -> f64-vec
+  (if (fx>= i n) out
+    (ipm-sq-grad x (fx+ i 1) n (f64-vec-set out i (f64* 2.0 (f64- (f64-vec-ref x i) 1.5))))))
+
+;; Verifies Bunch-Kaufman LDL^T (n=200) and workspace IPM (n=64) run in O(1) stack on Wasm32 --wasm-compact --wasm-no-tail-call.
+(def- ldl-and-ipm-deep-stack-ok? () -> bool
+  (let* ((ldl-ok
+          (match (la/ldl-factor (ldl-tridiag 200 0 (f64-vec-make 40000 0.0)) 200 1.0e-12)
+            ((r/Err _) nil)
+            ((r/Ok fac)
+             (let ((in (la/ldl-inertia fac)))
+               (and (fx= (at in 0) 100) (fx= (at in 1) 100) (fx= (at in 2) 0))))))
+         (ipm-ok
+          (let ((n 64))
+            (match (c/nlp-problem-exact n 0 0
+                     (lambda ((x f64-vec)) -> f64 (ipm-sq-obj x 0 n 0.0))
+                     (lambda ((x f64-vec)) -> f64-vec (ipm-sq-grad x 0 n (f64-vec-make n 0.0)))
+                     (lambda ((_x f64-vec)) -> f64-vec (f64-vec-make 0 0.0))
+                     (lambda ((_x f64-vec)) -> f64-vec (f64-vec-make 0 0.0))
+                     (lambda ((_x f64-vec)) -> f64-vec (f64-vec-make 0 0.0))
+                     (lambda ((_x f64-vec)) -> f64-vec (f64-vec-make 0 0.0))
+                     (f64-vec-make n 0.0) (f64-vec-make n 1.0))
+              ((r/Err _) nil)
+              ((r/Ok prob)
+               (match (c/nlp-options 1.0e-8 200)
+                 ((r/Err _) nil)
+                 ((r/Ok opts)
+                  (match (ipm/nlp-solve-ipm prob (f64-vec-make n 0.5) opts (c/nlp-default-limits))
+                    ((r/Err _) nil)
+                    ((r/Ok res) (f64< (absf (f64- (c/nlp-result-f res) 16.0)) 1.0e-4))))))))))
+    (and ldl-ok ipm-ok)))
+
 ;; Strict zero-capability corpus: any raise or missing marker is a failure.
 (def main () -> str
   (match (c/nlp-options 1.0e-8 40)
     ((r/Err e) e)
     ((r/Ok o)
      (let ((lim (c/nlp-default-limits)))
-       (if (and (cert-and-fd-regressions? lim) (qp-deep-stack-ok?))
+       (if (and (cert-and-fd-regressions? lim) (qp-deep-stack-ok?) (ldl-and-ipm-deep-stack-ok?))
          (fuzz 0 5381 lim o)
          "FAIL cert-and-fd-regressions")))))

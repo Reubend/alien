@@ -1560,9 +1560,24 @@
 
 ;; ---- Entry point ----
 
+;; Hostile-input regression checks for ref_vision pure helpers (zero div0/OOB crashes).
+(def- check-vision-hostile () -> i64 !io
+  (let ((ok (and (fx= (rv/vis-kmax 0) 5)
+                 (fx= (rv/vis-kmax -4) 5)
+                 (equal (rv/vis-geometry 8 224 100 0) (list 0 0 0 0))
+                 (equal (rv/vis-geometry 8 224 0 100) (list 0 0 0 0))
+                 (null (cdr (rv/vis-axis-coefs 10 0 0 5)))
+                 (null (cdr (rv/vis-axis-coefs 0 10 0 5)))
+                 (null (rv/ref-resize 7 0 "abc" 2 2 6))
+                 (null (rv/ref-resize 7 4 "abc" 2 2 6))
+                 (fx= (car (rv/ref-patch-embed (list 0.0) 4 0 1 nil nil)) 1)
+                 (fx= (car (rv/ref-patch-embed (list 0.0) 2 4 1 nil nil)) 1)
+                 (fx= (car (rv/ref-patch-embed (list 0.0) 4 4 1 (list (list 0.0)) nil)) 1))))
+    (if ok 0 (progn (print-err "[FAIL] vision hostile pure ref_vision guards") 1))))
+
 ;; Run every pure check: failures.
 (def- run-pure-checks ((pk (list (pair str str)))) -> i64 (!io !fs-ro)
-  (fx+ (fx+ (check-safetensors) (fx+ (check-q8-golden) (check-pillow)))
+  (fx+ (fx+ (check-vision-hostile) (fx+ (check-safetensors) (fx+ (check-q8-golden) (check-pillow))))
        (fx+ (fx+ (check-resize) (check-real-inventory))
             (check-packer (pkg-of pk "src_sig") (pkg-of pk "src_clip") (pkg-of pk "sig_f16") (pkg-of pk "sig_q8l0")
                           (pkg-of pk "clip_f16") (pkg-of pk "clip_q8l0")))))

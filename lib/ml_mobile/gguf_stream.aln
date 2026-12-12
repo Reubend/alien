@@ -88,12 +88,12 @@
   (def gguf-tensor-bytes ((dt i64) (dims (list i64))) -> i64
     (let ((g (gguf-block-geom dt)))
       (cond
-        ((or (null dims) (fx= (car g) 0)) -1)
+        ((or (null dims) (fx= (car g) 0) (fx<= (car dims) 0)) -1)
         ((not (fx= (fxmod (car dims) (car g)) 0)) -1)
         (t (let* ((nb (fx/ (car dims) (car g)))
                   (row-b (ad/mul48 nb (cdr g)))
                   (rows (prod-dims (cdr dims) 1)))
-             (if (or (fx< row-b 0) (fx< rows 0)) -1 (ad/mul48 row-b rows)))))))
+             (if (or (fx<= row-b 0) (fx<= rows 0)) -1 (ad/mul48 row-b rows)))))))
 
   ;; Exact BF16 -> F32 widening; returns (t . f32-bytes) or (nil . error) when input length is odd.
   (def bf16-to-f32-bytes ((bf16 str)) -> (pair bool str)

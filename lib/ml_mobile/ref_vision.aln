@@ -31,14 +31,17 @@
   ;; ---- AMPK-RS1 fixed-point resize ----
 
   ;; Largest tap count of one output sample for image_size s (ampk_vis_kmax).
-  (def vis-kmax ((s i64)) -> i64 (let ((k (fx+ (fx/ 16384 s) 1))) (if (fx< k 5) 5 k)))
+  (def vis-kmax ((s i64)) -> i64
+    (if (fx<= s 0) 5 (let ((k (fx+ (fx/ 16384 s) 1))) (if (fx< k 5) 5 k))))
 
   ;; Full resize target and crop origin (W H x0 y0) of a w x h image (ampk_vis_geometry).
   (def vis-geometry ((arch i64) (s i64) (w i64) (h i64)) -> (list i64)
-    (let* ((clip (fx= arch 8))
-           (fw (if (and clip (fx> w h)) (fx/ (fx* s w) h) s))
-           (fh (if (and clip (fx<= w h)) (fx/ (fx* s h) w) s)))
-      (list fw fh (fx/ (fx- fw s) 2) (fx/ (fx- fh s) 2))))
+    (if (or (fx<= s 0) (fx<= w 0) (fx<= h 0))
+      (list 0 0 0 0)
+      (let* ((clip (fx= arch 8))
+             (fw (if (and clip (fx> w h)) (fx/ (fx* s w) h) s))
+             (fh (if (and clip (fx<= w h)) (fx/ (fx* s h) w) s)))
+        (list fw fh (fx/ (fx- fw s) 2) (fx/ (fx- fh s) 2)))))
 
   ;; Round num / 2^33 half away from zero.
   (def- round33 ((num i64)) -> i64
@@ -74,15 +77,17 @@
   ;; (xmin . Q22 coefficients) of absolute output index o of an n -> bn axis; empty coefficients when the
   ;; tap bound kmax is violated (the executor then fails with AMPK_ERR_BACKEND).
   (def vis-axis-coefs ((n i64) (bn i64) (o i64) (kmax i64)) -> (pair i64 (list i64))
-    (let* ((sn (if (fx> n bn) n bn))
-           (c2 (fx* (fx+ (fx* 2 o) 1) n))
-           (lo (fx+ (fx- c2 (fx* 4 sn)) bn))
-           (xmin (if (fx<= lo 0) 0 (fx/ lo (fx* 2 bn))))
-           (xmax0 (fx/ (fx+ (fx+ c2 (fx* 4 sn)) bn) (fx* 2 bn)))
-           (xmax (if (fx> xmax0 n) n xmax0)))
-      (if (or (fx<= xmax xmin) (fx> (fx- xmax xmin) kmax))
-        (cons 0 nil)
-        (let ((ws (raw-weights xmin xmax bn c2 sn nil))) (cons xmin (norm-weights ws (sum-i ws 0) nil))))))
+    (if (or (fx<= n 0) (fx<= bn 0) (fx< o 0) (fx>= o bn) (fx<= kmax 0))
+      (cons 0 nil)
+      (let* ((sn (if (fx> n bn) n bn))
+             (c2 (fx* (fx+ (fx* 2 o) 1) n))
+             (lo (fx+ (fx- c2 (fx* 4 sn)) bn))
+             (xmin (if (fx<= lo 0) 0 (fx/ lo (fx* 2 bn))))
+             (xmax0 (fx/ (fx+ (fx+ c2 (fx* 4 sn)) bn) (fx* 2 bn)))
+             (xmax (if (fx> xmax0 n) n xmax0)))
+        (if (or (fx<= xmax xmin) (fx> (fx- xmax xmin) kmax))
+          (cons 0 nil)
+          (let ((ws (raw-weights xmin xmax bn c2 sn nil))) (cons xmin (norm-weights ws (sum-i ws 0) nil)))))))
 
   ;; PIL clip8 of a Q22 accumulator.
   (def- clip8 ((v i64)) -> i64 (if (fx<= v 0) 0 (let ((q (fxshr v 22))) (if (fx> q 255) 255 q))))
@@ -145,13 +150,18 @@
             (resize-rows (fx+ r 1) s h fh y0 km rgb stride cs (cdr g) (cons (vrow-out (car g) (cdr yc) 0 (fx* 3 s) nil) acc)))))))
 
   ;; AMPK-RS1 resize and crop of a w x h RGB8 image (rows stride bytes apart) for architecture arch and image_size
-  ;; s: the 3 s s bytes of RGB_IN (HWC), or nil when a tap bound is violated.
+  ;; s: the 3 s s bytes of RGB_IN (HWC), or nil when inputs are invalid, truncated, or a tap bound is violated.
   (def ref-resize ((arch i64) (s i64) (rgb str) (w i64) (h i64) (stride i64)) -> (? str)
-    (let* ((g (vis-geometry arch s w h)) (km (vis-kmax s))
-           (cs (col-coefs w (car g) (car (cdr (cdr g))) 0 s km nil)))
-      (if (any-empty-p cs)
+    (let* ((row-b (ad/mul48 3 w))
+           (prev-b (if (fx> h 0) (ad/mul48 (fx- h 1) stride) -1)))
+      (if (or (fx<= s 0) (fx<= w 0) (fx<= h 0) (fx< row-b 0) (fx< stride row-b)
+              (fx< prev-b 0) (fx< (len rgb) (fx+ prev-b row-b)))
         nil
-        (resize-rows 0 s h (cadr g) (car (cdr (cdr (cdr g)))) km rgb stride cs (map) nil))))
+        (let* ((g (vis-geometry arch s w h)) (km (vis-kmax s))
+               (cs (col-coefs w (car g) (car (cdr (cdr g))) 0 s km nil)))
+          (if (any-empty-p cs)
+            nil
+            (resize-rows 0 s h (cadr g) (car (cdr (cdr (cdr g)))) km rgb stride cs (map) nil))))))
 
   ;; ---- Vision ops ----
 
@@ -199,7 +209,14 @@
   ;; PATCH_EMBED: n patch rows projected by weight rows ws ([3 ps ps] each) plus optional bias.
   (def ref-patch-embed ((img (list f64)) (s i64) (ps i64) (n i64) (ws (list (list f64))) (bs (? (list f64))))
     -> (pair i64 (list (list f64)))
-    (patch-rows (push-all (pvec-empty) img) s ps 0 n ws bs nil))
+    (let* ((side (if (and (fx> s 0) (fx> ps 0)) (fx/ s ps) 0))
+           (grid (ad/mul48 side side))
+           (need-img (ad/mul48 3 (ad/mul48 s s))))
+      (if (or (fx<= s 0) (fx<= ps 0) (fx<= side 0) (fx< n 0) (fx< grid 0) (fx> n grid)
+              (fx< need-img 0) (fx< (len img) need-img)
+              (and (not (null bs)) (fx< (len bs) (len ws))))
+        (cons (rn/err-arg) nil)
+        (patch-rows (push-all (pvec-empty) img) s ps 0 n ws bs nil))))
 
   ;; CLS_PREPEND: the class token followed by the input rows.
   (def ref-cls-prepend ((rows (list (list f64))) (cls (list f64))) -> (list (list f64)) (cons cls rows))

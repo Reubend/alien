@@ -814,13 +814,36 @@
           (cons (rn/err-nonfinite) nil)
           (full-attn-rows qv kv vv (fx+ r 1) n-q t-src heads qpk hd scale (cons (cdr hr) acc))))))
 
+  ;; True when every row in a 2D float matrix has length >= want.
+  (def- mat-rows-min-len? ((rows (list (list f64))) (want i64)) -> bool
+    (cond ((null rows) t)
+          ((fx< (len (car rows)) want) nil)
+          (t (mat-rows-min-len? (cdr rows) want))))
+
+  ;; True when every byte row of one KV head has length >= want.
+  (def- kv-head-rows-ok? ((rows (list (list i64))) (want i64)) -> bool
+    (cond ((null rows) t)
+          ((fx< (len (car rows)) want) nil)
+          (t (kv-head-rows-ok? (cdr rows) want))))
+
+  ;; True when every KV head in cache has exact length tsrc and every row has length >= want-bytes.
+  (def- kv-cache-ok? ((cache (list (list (list i64)))) (tsrc i64) (want-bytes i64)) -> bool
+    (cond ((null cache) t)
+          ((not (fx= (len (car cache)) tsrc)) nil)
+          ((not (kv-head-rows-ok? (car cache) want-bytes)) nil)
+          (t (kv-cache-ok? (cdr cache) tsrc want-bytes))))
+
   ;; Bit-exact full-mode bidirectional 64-position tiled attention (AMPK_OP_ATTN full mode).
   (def ref-full-attn ((q (list (list f64))) (k (list (list f64))) (v (list (list f64)))
                       (heads i64) (kvh i64) (hd i64) (scale f64)) -> (pair i64 (list (list f64)))
     (let ((nq (len q)) (tsrc (len k)) (sc (rn/r32 scale)))
       (cond
         ((or (fx< nq 1) (fx< tsrc 1) (not (fx= (len v) tsrc)) (fx< heads 1) (fx< kvh 1)
-             (not (fx= (fxmod heads kvh) 0)) (fx< hd 1) (not (finite32-p sc)) (not (f64> sc 0.0)))
+             (not (fx= (fxmod heads kvh) 0)) (fx< hd 1) (fx> heads (fx/ 281474976710655 hd))
+             (not (finite32-p sc)) (not (f64> sc 0.0))
+             (not (mat-rows-min-len? q (fx* heads hd)))
+             (not (mat-rows-min-len? k (fx* kvh hd)))
+             (not (mat-rows-min-len? v (fx* kvh hd))))
          (cons (rn/err-arg) nil))
         (t (full-attn-rows (mat->pvec q (pvec-empty)) (mat->pvec k (pvec-empty)) (mat->pvec v (pvec-empty))
                            0 nq tsrc heads (fx/ heads kvh) hd sc nil)))))
@@ -888,7 +911,11 @@
     (let ((tsrc (len k)))
       (cond
         ((or (fx< tsrc 1) (not (fx= (len v) tsrc)) (fx< kvh 1) (fx< hd 1)
-             (and (not (fx= kv-fmt 1)) (not (fx= kv-fmt 8))))
+             (fx> kvh (fx/ 281474976710655 hd))
+             (and (not (fx= kv-fmt 1)) (not (fx= kv-fmt 8)))
+             (and (fx= kv-fmt 8) (not (fx= (fxmod hd 32) 0)))
+             (not (mat-rows-min-len? k (fx* kvh hd)))
+             (not (mat-rows-min-len? v (fx* kvh hd))))
          (cons (rn/err-arg) (cons nil nil)))
         (t (let ((kr (encode-kv-side (mat->pvec k (pvec-empty)) 0 kvh hd kv-fmt tsrc nil)))
              (if (not (fx= (car kr) (rn/err-ok)))
@@ -1017,10 +1044,15 @@
       (cond
         ((or (fx< nq 1) (not (fx= (len k-cache) kvh)) (not (fx= (len v-cache) kvh)) (null k-cache)
              (fx< heads 1) (fx< kvh 1) (not (fx= (fxmod heads kvh) 0)) (fx< hd 1)
-             (and (not (fx= kv-fmt 1)) (not (fx= kv-fmt 8))) (not (finite32-p sc)) (not (f64> sc 0.0)))
+             (fx> heads (fx/ 281474976710655 hd))
+             (and (not (fx= kv-fmt 1)) (not (fx= kv-fmt 8)))
+             (and (fx= kv-fmt 8) (not (fx= (fxmod hd 32) 0)))
+             (not (finite32-p sc)) (not (f64> sc 0.0))
+             (not (mat-rows-min-len? q (fx* heads hd))))
          (cons (rn/err-arg) nil))
-        (t (let ((tsrc (len (car k-cache))))
-             (if (fx< tsrc 1)
+        (t (let ((tsrc (len (car k-cache)))
+                 (row-b (if (fx= kv-fmt 1) (fx* 2 hd) (fx* 34 (fx/ hd 32)))))
+             (if (or (fx< tsrc 1) (not (kv-cache-ok? k-cache tsrc row-b)) (not (kv-cache-ok? v-cache tsrc row-b)))
                (cons (rn/err-arg) nil)
                (cross-attn-rows (mat->pvec q (pvec-empty)) (cache->pvec k-cache (pvec-empty))
                                 (cache->pvec v-cache (pvec-empty)) 0 nq tsrc heads (fx/ heads kvh) hd kv-fmt sc nil)))))))
@@ -1180,10 +1212,14 @@
   ;; non-speech suppression is unsupported in v1, so a meta with suppress-nst set fails AMPK_ERR_FORMAT (2).
   (def ref-logit-rules ((logits (list f64)) (history (list i64)) (wm WhisperMeta)) -> (pair i64 (list i64))
     (let* ((vocab (whispermeta-vocab wm))
+           (eot (whispermeta-eot wm))
+           (fts (whispermeta-first-ts wm))
            (nbytes (fx/ (fx+ vocab 7) 8)))
       (cond
         ((whispermeta-suppress-nst wm) (cons 2 nil))
-        ((not (fx= (len logits) vocab)) (cons (rn/err-arg) nil))
+        ((or (fx< vocab 1) (fx< eot 0) (fx>= eot vocab) (fx< fts 0) (fx> fts vocab)
+             (fx> (fx+ eot 1) fts) (not (fx= (len logits) vocab)))
+         (cons (rn/err-arg) nil))
         ((not (all-finite-list logits)) (cons (rn/err-nonfinite) nil))
         (t (let ((gs (ref-whisper-grammar-check history wm)))
              (if (or (not (grammarstate-ok gs))
