@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 76 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 80 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -113,19 +113,94 @@ function xaBeX64LiveGcBparams(bparams: unknown, vmap: unknown, locMap: unknown, 
   }
 }
 
-/** Collect dead `(gc-slot k)` locations for `k` in `[k-lo, k-hi)` absent from `live-m`. */
+/** Collect dead `(gc-slot k)` locations for `k` in `[k-lo, k-hi)` that were written in the loop (`written-m`) and dead at entry (`live-m`). */
 // local
-function xaBeX64CollectDeadGc(k: unknown, kHi: unknown, liveM: unknown, acc: unknown): unknown {
+function xaBeX64CollectDeadGc(k: unknown, kHi: unknown, liveM: unknown, writtenM: unknown, acc: unknown): unknown {
   if ((k >= kHi)) {
     return reverse(acc);
   } else {
-    return xaBeX64CollectDeadGc(al_wrap((k + 1n)), kHi, liveM, (liveM.has(k) ? acc : cons([sym("gc-slot"), k], acc)));
+    return xaBeX64CollectDeadGc(al_wrap((k + 1n)), kHi, liveM, writtenM, ((writtenM.has(k) && (!liveM.has(k))) ? cons([sym("gc-slot"), k], acc) : acc));
+  }
+}
+
+/** Return true when any block-reference operand (or switch case arm, resolved through `bjoin-m`) targets `tgt-name`. */
+// local
+function xaBeX64ArgsHitBlkP(args: unknown, tgtName: unknown, bjoinM: unknown): unknown {
+  if ((!pairp(args))) {
+    return null;
+  } else {
+    const a = head(args);
+    const tg = ((pairp(a) || vecp(a)) ? xaAirVOpTag(a) : null);
+    const br0 = (al_eq(tg, sym("blk-ref")) ? a : ((al_eq(tg, sym("case")) &&
+      (pairp(xaAirVOpArg2(a)) || vecp(xaAirVOpArg2(a))) &&
+      al_eq(xaAirVOpTag(xaAirVOpArg2(a)), sym("blk-ref"))) ? xaAirVOpArg2(a) : null));
+    const br1 = (((br0 === null) || (bjoinM === null)) ? br0 : xaBeX64ResolveBref(br0, bjoinM, 6n));
+    if (((!(br1 === null)) && al_equal(xaAirVOpArg1(br1), tgtName))) {
+      return true;
+    } else {
+      return xaBeX64ArgsHitBlkP(tail(args), tgtName, bjoinM);
+    }
+  }
+}
+
+/** Find the maximum linear end position among backedge source blocks (`start >= t-pos`) branching to `tgt-name`. */
+// local
+function xaBeX64LoopMaxEnd(blks: unknown, idx: unknown, nblks: unknown, tgtName: unknown, tPos: unknown, blkSpans: unknown, bjoinM: unknown, best: unknown): unknown {
+  if ((idx >= nblks)) {
+    return best;
+  } else {
+    const blk = xaAirVBlkAt(blks, idx);
+    const sp = (blkSpans.get(idx) ?? null);
+    const tm = xaAirBlkTerm(blk);
+    const best1 = (
+      (pairp(sp) &&
+        (!(tm === null)) &&
+        (head(sp) >= tPos) &&
+        (tail(sp) > best) &&
+        al_truthy(xaBeX64ArgsHitBlkP(xaAirTermArgs(tm), tgtName, bjoinM)))
+        ? tail(sp)
+        : best
+    );
+    return xaBeX64LoopMaxEnd(blks, al_wrap((idx + 1n)), nblks, tgtName, tPos, blkSpans, bjoinM, best1);
+  }
+}
+
+/** Return true when any GC safepoint position in `sps` falls within `[lo, hi]`. */
+// local
+function xaBeX64HasSpInRangeP(sps: unknown, lo: unknown, hi: unknown): unknown {
+  if ((!pairp(sps))) {
+    return null;
+  } else if (((head(sps) >= lo) && (head(sps) <= hi))) {
+    return true;
+  } else {
+    return xaBeX64HasSpInRangeP(tail(sps), lo, hi);
+  }
+}
+
+/** Mark every GC slot index whose interval starts strictly inside `(lo, hi]` into `wr-m`. */
+// local
+function xaBeX64WrittenGcInLoop(ivs: unknown, lo: unknown, hi: unknown, locMap: unknown, wrM: unknown): unknown {
+  if ((ivs === null)) {
+    return wrM;
+  } else {
+    const iv = head(ivs);
+    const s = al_vec_ref(iv, 2n);
+    if (((s > lo) && (s <= hi))) {
+      const loc = (locMap.get(al_vec_ref(iv, 0n)) ?? null);
+      if (al_truthy(xaAirRaGcSlotP(loc))) {
+        return xaBeX64WrittenGcInLoop(tail(ivs), lo, hi, locMap, mapPut(wrM, nth(1n, loc), true));
+      } else {
+        return xaBeX64WrittenGcInLoop(tail(ivs), lo, hi, locMap, wrM);
+      }
+    } else {
+      return xaBeX64WrittenGcInLoop(tail(ivs), lo, hi, locMap, wrM);
+    }
   }
 }
 
 /**
  * Return dead `(gc-slot k)` locations (excluding callee-saved root slots) to scrub on an edge into a `"loop-header"` block,
- * preventing self-tail-recursive and iterative loops from retaining the previous iteration's dead heap objects across GC.
+ * ONLY when the loop body `[t-pos, loop-end]` contains a GC safepoint AND writes to that GC slot (zero impact on pure numeric loops).
  */
 export function xaBeX64BackedgeScrubLocs(bref: unknown, airFn: unknown, ctx: unknown): unknown {
   const fr = al_at(ctx, 4n);
@@ -134,22 +209,37 @@ export function xaBeX64BackedgeScrubLocs(bref: unknown, airFn: unknown, ctx: unk
   if (((!al_truthy(xaBeX64FrCountedP(fr))) || (nGc <= kRoots))) {
     return null;
   } else {
-    const dstBid = ((al_at(ctx, 7n)).get(xaAirVOpArg1(bref)) ?? null);
-    const dblk = xaAirVBlkAt(xaAirFnBlocks(airFn), dstBid);
+    const tgtName = xaAirVOpArg1(bref);
+    const dstBid = ((al_at(ctx, 7n)).get(tgtName) ?? null);
+    const blks = xaAirFnBlocks(airFn);
+    const dblk = xaAirVBlkAt(blks, dstBid);
     const battrs = xaAirBlkAttrs(dblk);
     if ((!(pairp(battrs) && al_truthy(xaAirVHasAttrP(battrs, "loop-header"))))) {
       return null;
     } else {
       const ivinfo = xaAirRaResIvinfo(al_at(ctx, 5n));
-      const sp = ((ivinfo === null) ? null : (xaAirRaIvinfoBlkSpans(ivinfo).get(dstBid) ?? null));
+      const blkSpans = ((ivinfo === null) ? null : xaAirRaIvinfoBlkSpans(ivinfo));
+      const sp = ((blkSpans === null) ? null : (blkSpans.get(dstBid) ?? null));
       if ((sp === null)) {
         return null;
       } else {
         const tPos = head(sp);
-        const locMap = al_at(ctx, 2n);
-        const live0 = xaBeX64LiveGcAtIvs(xaAirRaIvinfoIvs(ivinfo), tPos, locMap, new Map());
-        const live1 = xaBeX64LiveGcBparams(xaAirBlkParams(dblk), al_at(ctx, 3n), locMap, live0);
-        return xaBeX64CollectDeadGc(kRoots, nGc, live1, null);
+        const bjoinM = ((al_len(ctx) > 9n) ? al_at(ctx, 9n) : null);
+        const loopEnd = xaBeX64LoopMaxEnd(blks, 0n, xaAirVNblks(blks), tgtName, tPos, blkSpans, bjoinM, tail(sp));
+        if ((!(al_truthy(xaBeX64HasSpInRangeP(xaAirRaIvinfoSafepoints(ivinfo), tPos, loopEnd))))) {
+          return null;
+        } else {
+          const ivs = xaAirRaIvinfoIvs(ivinfo);
+          const locMap = al_at(ctx, 2n);
+          const wrM = xaBeX64WrittenGcInLoop(ivs, tPos, loopEnd, locMap, new Map());
+          if ((al_len(wrM) === 0n)) {
+            return null;
+          } else {
+            const live0 = xaBeX64LiveGcAtIvs(ivs, tPos, locMap, new Map());
+            const live1 = xaBeX64LiveGcBparams(xaAirBlkParams(dblk), al_at(ctx, 3n), locMap, live0);
+            return xaBeX64CollectDeadGc(kRoots, nGc, live1, wrM, null);
+          }
+        }
       }
     }
   }

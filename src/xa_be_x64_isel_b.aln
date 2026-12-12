@@ -41,35 +41,96 @@
         (xa-be-x64-live-gc-bparams (cdr bparams) vmap loc-map (put live-m (nth 1 loc) t))
         (xa-be-x64-live-gc-bparams (cdr bparams) vmap loc-map live-m)))))
 
-;; Collect dead `(gc-slot k)` locations for `k` in `[k-lo, k-hi)` absent from `live-m`.
-(def- xa-be-x64-collect-dead-gc (k k-hi live-m acc)
+;; Collect dead `(gc-slot k)` locations for `k` in `[k-lo, k-hi)` that were written in the loop (`written-m`) and dead at entry (`live-m`).
+(def- xa-be-x64-collect-dead-gc (k k-hi live-m written-m acc)
   (if (fx>= k k-hi)
     (reverse acc)
-    (xa-be-x64-collect-dead-gc (fx+ k 1) k-hi live-m
-      (if (has live-m k) acc (cons (list 'gc-slot k) acc)))))
+    (xa-be-x64-collect-dead-gc (fx+ k 1) k-hi live-m written-m
+      (if (and (has written-m k) (not (has live-m k))) (cons (list 'gc-slot k) acc) acc))))
+
+;; Return true when any block-reference operand (or switch case arm, resolved through `bjoin-m`) targets `tgt-name`.
+(def- xa-be-x64-args-hit-blk-p (args tgt-name bjoin-m)
+  (if (not (pairp args))
+    nil
+    (let* ((a (car args))
+           (tg (if (or (pairp a) (vecp a)) (xa-air-v-op-tag a) nil))
+           (br0 (cond
+                  ((eq tg 'blk-ref) a)
+                  ((and (eq tg 'case) (or (pairp (xa-air-v-op-arg2 a)) (vecp (xa-air-v-op-arg2 a)))
+                        (eq (xa-air-v-op-tag (xa-air-v-op-arg2 a)) 'blk-ref))
+                   (xa-air-v-op-arg2 a))
+                  (t nil)))
+           (br1 (if (or (null br0) (null bjoin-m)) br0 (xa-be-x64-resolve-bref br0 bjoin-m 6))))
+      (if (and (not (null br1)) (equal (xa-air-v-op-arg1 br1) tgt-name))
+        t
+        (xa-be-x64-args-hit-blk-p (cdr args) tgt-name bjoin-m)))))
+
+;; Find the maximum linear end position among backedge source blocks (`start >= t-pos`) branching to `tgt-name`.
+(def- xa-be-x64-loop-max-end (blks idx nblks tgt-name t-pos blk-spans bjoin-m best)
+  (if (fx>= idx nblks)
+    best
+    (let* ((blk (xa-air-v-blk-at blks idx))
+           (sp (get blk-spans idx))
+           (tm (xa-air-blk-term blk))
+           (best1 (if (and (pairp sp) (not (null tm)) (fx>= (car sp) t-pos) (fx> (cdr sp) best)
+                           (xa-be-x64-args-hit-blk-p (xa-air-term-args tm) tgt-name bjoin-m))
+                    (cdr sp)
+                    best)))
+      (xa-be-x64-loop-max-end blks (fx+ idx 1) nblks tgt-name t-pos blk-spans bjoin-m best1))))
+
+;; Return true when any GC safepoint position in `sps` falls within `[lo, hi]`.
+(def- xa-be-x64-has-sp-in-range-p (sps lo hi)
+  (cond
+    ((not (pairp sps)) nil)
+    ((and (fx>= (car sps) lo) (fx<= (car sps) hi)) t)
+    (t (xa-be-x64-has-sp-in-range-p (cdr sps) lo hi))))
+
+;; Mark every GC slot index whose interval starts strictly inside `(lo, hi]` into `wr-m`.
+(def- xa-be-x64-written-gc-in-loop (ivs lo hi loc-map wr-m)
+  (if (null ivs)
+    wr-m
+    (let* ((iv (car ivs))
+           (s (vec-ref iv 2)))
+      (if (and (fx> s lo) (fx<= s hi))
+        (let ((loc (get loc-map (vec-ref iv 0))))
+          (if (xa-air-ra-gc-slot-p loc)
+            (xa-be-x64-written-gc-in-loop (cdr ivs) lo hi loc-map (put wr-m (nth 1 loc) t))
+            (xa-be-x64-written-gc-in-loop (cdr ivs) lo hi loc-map wr-m)))
+        (xa-be-x64-written-gc-in-loop (cdr ivs) lo hi loc-map wr-m)))))
 
 ;; Return dead `(gc-slot k)` locations (excluding callee-saved root slots) to scrub on an edge into a `"loop-header"` block,
-;; preventing self-tail-recursive and iterative loops from retaining the previous iteration's dead heap objects across GC.
+;; ONLY when the loop body `[t-pos, loop-end]` contains a GC safepoint AND writes to that GC slot (zero impact on pure numeric loops).
 (def xa-be-x64-backedge-scrub-locs (bref air-fn ctx)
   (let* ((fr (at ctx 4))
          (n-gc (xa-be-x64-fr-n-gc-ra fr))
          (k-roots (xa-list-len (xa-be-x64-fr-saved-roots fr))))
     (if (or (not (xa-be-x64-fr-counted-p fr)) (fx<= n-gc k-roots))
       nil
-      (let* ((dst-bid (get (at ctx 7) (xa-air-v-op-arg1 bref)))
-             (dblk (xa-air-v-blk-at (xa-air-fn-blocks air-fn) dst-bid))
+      (let* ((tgt-name (xa-air-v-op-arg1 bref))
+             (dst-bid (get (at ctx 7) tgt-name))
+             (blks (xa-air-fn-blocks air-fn))
+             (dblk (xa-air-v-blk-at blks dst-bid))
              (battrs (xa-air-blk-attrs dblk)))
         (if (not (and (pairp battrs) (xa-air-v-has-attr-p battrs "loop-header")))
           nil
           (let* ((ivinfo (xa-air-ra-res-ivinfo (at ctx 5)))
-                 (sp (if (null ivinfo) nil (get (xa-air-ra-ivinfo-blk-spans ivinfo) dst-bid))))
+                 (blk-spans (if (null ivinfo) nil (xa-air-ra-ivinfo-blk-spans ivinfo)))
+                 (sp (if (null blk-spans) nil (get blk-spans dst-bid))))
             (if (null sp)
               nil
               (let* ((t-pos (car sp))
-                     (loc-map (at ctx 2))
-                     (live0 (xa-be-x64-live-gc-at-ivs (xa-air-ra-ivinfo-ivs ivinfo) t-pos loc-map (map)))
-                     (live1 (xa-be-x64-live-gc-bparams (xa-air-blk-params dblk) (at ctx 3) loc-map live0)))
-                (xa-be-x64-collect-dead-gc k-roots n-gc live1 nil)))))))))
+                     (bjoin-m (if (fx> (vec-len ctx) 9) (at ctx 9) nil))
+                     (loop-end (xa-be-x64-loop-max-end blks 0 (xa-air-v-nblks blks) tgt-name t-pos blk-spans bjoin-m (cdr sp))))
+                (if (not (xa-be-x64-has-sp-in-range-p (xa-air-ra-ivinfo-safepoints ivinfo) t-pos loop-end))
+                  nil
+                  (let* ((ivs (xa-air-ra-ivinfo-ivs ivinfo))
+                         (loc-map (at ctx 2))
+                         (wr-m (xa-be-x64-written-gc-in-loop ivs t-pos loop-end loc-map (map))))
+                    (if (fx= (map-len wr-m) 0)
+                      nil
+                      (let* ((live0 (xa-be-x64-live-gc-at-ivs ivs t-pos loc-map (map)))
+                             (live1 (xa-be-x64-live-gc-bparams (xa-air-blk-params dblk) (at ctx 3) loc-map live0)))
+                        (xa-be-x64-collect-dead-gc k-roots n-gc live1 wr-m nil)))))))))))))
 
 ;; Copy evacuated multi-value results out of GC staging slots into h.arena.exit destinations.
 (def xa-be-x64-move-stage-to-dsts (dsts idx argc fr loc-map vmap st)

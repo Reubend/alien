@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 76 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 80 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -76,18 +76,101 @@ fn xa_be_x64_live_gc_bparams(bparams: Val, vmap: Val, loc_map: Val, live_m: Val)
     }
 }
 
-/// Collect dead `(gc-slot k)` locations for `k` in `[k-lo, k-hi)` absent from `live-m`.
+/// Collect dead `(gc-slot k)` locations for `k` in `[k-lo, k-hi)` that were written in the loop (`written-m`) and dead at entry (`live-m`).
 // local
-fn xa_be_x64_collect_dead_gc(k: Val, k_hi: Val, live_m: Val, acc: Val) -> Val {
+fn xa_be_x64_collect_dead_gc(k: Val, k_hi: Val, live_m: Val, written_m: Val, acc: Val) -> Val {
     if (k >= k_hi) {
         reverse(acc)
     } else {
-        xa_be_x64_collect_dead_gc(al_wrap((k + 1)), k_hi, live_m, (if live_m.contains_key(k) { acc } else { cons(vec![sym("gc-slot"), k], acc) }))
+        xa_be_x64_collect_dead_gc(al_wrap((k + 1)), k_hi, live_m, written_m, if (written_m.contains_key(k) && (!live_m.contains_key(k))) {
+            cons(vec![sym("gc-slot"), k], acc)
+        } else {
+            acc
+        })
+    }
+}
+
+/// Return true when any block-reference operand (or switch case arm, resolved through `bjoin-m`) targets `tgt-name`.
+// local
+fn xa_be_x64_args_hit_blk_p(args: Val, tgt_name: Val, bjoin_m: Val) -> Val {
+    if (!pairp(args)) {
+        None
+    } else {
+        let a = head(args);
+        let tg = (if (pairp(a) || vecp(a)) { xa_air_v_op_tag(a) } else { None });
+        let br0 = (if al_eq(tg, sym("blk-ref")) { a } else { (if (al_eq(tg, sym("case")) &&
+            (pairp(xa_air_v_op_arg2(a)) || vecp(xa_air_v_op_arg2(a))) &&
+            al_eq(xa_air_v_op_tag(xa_air_v_op_arg2(a)), sym("blk-ref"))) { xa_air_v_op_arg2(a) } else { None }) });
+        let br1 = if (br0.is_none() || bjoin_m.is_none()) {
+            br0
+        } else {
+            xa_be_x64_resolve_bref(br0, bjoin_m, 6)
+        };
+        if ((!br1.is_none()) && (xa_air_v_op_arg1(br1) == tgt_name)) {
+            true
+        } else {
+            xa_be_x64_args_hit_blk_p(tail(args), tgt_name, bjoin_m)
+        }
+    }
+}
+
+/// Find the maximum linear end position among backedge source blocks (`start >= t-pos`) branching to `tgt-name`.
+// local
+fn xa_be_x64_loop_max_end(blks: Val, idx: Val, nblks: Val, tgt_name: Val, t_pos: Val, blk_spans: Val, bjoin_m: Val, best: Val) -> Val {
+    if (idx >= nblks) {
+        best
+    } else {
+        let blk = xa_air_v_blk_at(blks, idx);
+        let sp = blk_spans.get(idx);
+        let tm = xa_air_blk_term(blk);
+        let best1 = if (pairp(sp) &&
+                (!tm.is_none()) &&
+                (head(sp) >= t_pos) &&
+                (tail(sp) > best) &&
+                al_truthy(&(xa_be_x64_args_hit_blk_p(xa_air_term_args(tm), tgt_name, bjoin_m)))) {
+            tail(sp)
+        } else {
+            best
+        };
+        xa_be_x64_loop_max_end(blks, al_wrap((idx + 1)), nblks, tgt_name, t_pos, blk_spans, bjoin_m, best1)
+    }
+}
+
+/// Return true when any GC safepoint position in `sps` falls within `[lo, hi]`.
+// local
+fn xa_be_x64_has_sp_in_range_p(sps: Val, lo: Val, hi: Val) -> Val {
+    if (!pairp(sps)) {
+        None
+    } else if ((head(sps) >= lo) && (head(sps) <= hi)) {
+        true
+    } else {
+        xa_be_x64_has_sp_in_range_p(tail(sps), lo, hi)
+    }
+}
+
+/// Mark every GC slot index whose interval starts strictly inside `(lo, hi]` into `wr-m`.
+// local
+fn xa_be_x64_written_gc_in_loop(ivs: Val, lo: Val, hi: Val, loc_map: Val, wr_m: Val) -> Val {
+    if ivs.is_none() {
+        wr_m
+    } else {
+        let iv = head(ivs);
+        let s = iv[2];
+        if ((s > lo) && (s <= hi)) {
+            let loc = loc_map.get(iv[0]);
+            if al_truthy(&(xa_air_ra_gc_slot_p(loc))) {
+                xa_be_x64_written_gc_in_loop(tail(ivs), lo, hi, loc_map, map_put(wr_m, nth(1, loc), true))
+            } else {
+                xa_be_x64_written_gc_in_loop(tail(ivs), lo, hi, loc_map, wr_m)
+            }
+        } else {
+            xa_be_x64_written_gc_in_loop(tail(ivs), lo, hi, loc_map, wr_m)
+        }
     }
 }
 
 /// Return dead `(gc-slot k)` locations (excluding callee-saved root slots) to scrub on an edge into a `"loop-header"` block,
-/// preventing self-tail-recursive and iterative loops from retaining the previous iteration's dead heap objects across GC.
+/// ONLY when the loop body `[t-pos, loop-end]` contains a GC safepoint AND writes to that GC slot (zero impact on pure numeric loops).
 pub fn xa_be_x64_backedge_scrub_locs(bref: Val, air_fn: Val, ctx: Val) -> Val {
     let fr = al_at(ctx, 4);
     let n_gc = xa_be_x64_fr_n_gc_ra(fr);
@@ -95,22 +178,37 @@ pub fn xa_be_x64_backedge_scrub_locs(bref: Val, air_fn: Val, ctx: Val) -> Val {
     if ((!al_truthy(&(xa_be_x64_fr_counted_p(fr)))) || (n_gc <= k_roots)) {
         None
     } else {
-        let dst_bid = (al_at(ctx, 7)).get(xa_air_v_op_arg1(bref));
-        let dblk = xa_air_v_blk_at(xa_air_fn_blocks(air_fn), dst_bid);
+        let tgt_name = xa_air_v_op_arg1(bref);
+        let dst_bid = (al_at(ctx, 7)).get(tgt_name);
+        let blks = xa_air_fn_blocks(air_fn);
+        let dblk = xa_air_v_blk_at(blks, dst_bid);
         let battrs = xa_air_blk_attrs(dblk);
         if (!(pairp(battrs) && al_truthy(&(xa_air_v_has_attr_p(battrs, "loop-header"))))) {
             None
         } else {
             let ivinfo = xa_air_ra_res_ivinfo(al_at(ctx, 5));
-            let sp = (if ivinfo.is_none() { None } else { xa_air_ra_ivinfo_blk_spans(ivinfo).get(dst_bid) });
+            let blk_spans = (if ivinfo.is_none() { None } else { xa_air_ra_ivinfo_blk_spans(ivinfo) });
+            let sp = (if blk_spans.is_none() { None } else { blk_spans.get(dst_bid) });
             if sp.is_none() {
                 None
             } else {
                 let t_pos = head(sp);
-                let loc_map = al_at(ctx, 2);
-                let live0 = xa_be_x64_live_gc_at_ivs(xa_air_ra_ivinfo_ivs(ivinfo), t_pos, loc_map, HashMap::new());
-                let live1 = xa_be_x64_live_gc_bparams(xa_air_blk_params(dblk), al_at(ctx, 3), loc_map, live0);
-                xa_be_x64_collect_dead_gc(k_roots, n_gc, live1, None)
+                let bjoin_m = (if (ctx.len() > 9) { al_at(ctx, 9) } else { None });
+                let loop_end = xa_be_x64_loop_max_end(blks, 0, xa_air_v_nblks(blks), tgt_name, t_pos, blk_spans, bjoin_m, tail(sp));
+                if (!(al_truthy(&(xa_be_x64_has_sp_in_range_p(xa_air_ra_ivinfo_safepoints(ivinfo), t_pos, loop_end))))) {
+                    None
+                } else {
+                    let ivs = xa_air_ra_ivinfo_ivs(ivinfo);
+                    let loc_map = al_at(ctx, 2);
+                    let wr_m = xa_be_x64_written_gc_in_loop(ivs, t_pos, loop_end, loc_map, HashMap::new());
+                    if (wr_m.len() == 0) {
+                        None
+                    } else {
+                        let live0 = xa_be_x64_live_gc_at_ivs(ivs, t_pos, loc_map, HashMap::new());
+                        let live1 = xa_be_x64_live_gc_bparams(xa_air_blk_params(dblk), al_at(ctx, 3), loc_map, live0);
+                        xa_be_x64_collect_dead_gc(k_roots, n_gc, live1, wr_m, None)
+                    }
+                }
             }
         }
     }

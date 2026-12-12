@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 76 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 80 fns, 0 structs | 0 effectful]
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
     __slots__ = ("name",)
@@ -85,16 +85,80 @@ def xa_be_x64_live_gc_bparams(bparams, vmap, loc_map, live_m):
         else:
             return xa_be_x64_live_gc_bparams(tail(bparams), vmap, loc_map, live_m)
 
-# Collect dead `(gc-slot k)` locations for `k` in `[k-lo, k-hi)` absent from `live-m`.
+# Collect dead `(gc-slot k)` locations for `k` in `[k-lo, k-hi)` that were written in the loop (`written-m`) and dead at entry (`live-m`).
 # local
-def xa_be_x64_collect_dead_gc(k, k_hi, live_m, acc):
+def xa_be_x64_collect_dead_gc(k, k_hi, live_m, written_m, acc):
     if (k >= k_hi):
         return reverse(acc)
     else:
-        return xa_be_x64_collect_dead_gc(al_wrap((k + 1)), k_hi, live_m, (acc if (k in live_m) else cons([sym("gc-slot"), k], acc)))
+        return xa_be_x64_collect_dead_gc(al_wrap((k + 1)), k_hi, live_m, written_m, (cons([sym("gc-slot"), k], acc) if ((k in written_m) and (not (k in live_m))) else acc))
+
+# Return true when any block-reference operand (or switch case arm, resolved through `bjoin-m`) targets `tgt-name`.
+# local
+def xa_be_x64_args_hit_blk_p(args, tgt_name, bjoin_m):
+    if (not pairp(args)):
+        return None
+    else:
+        a = head(args)
+        tg = (xa_air_v_op_tag(a) if (pairp(a) or vecp(a)) else None)
+        br0 = (a if al_eq(tg, sym("blk-ref")) else (xa_air_v_op_arg2(a) if (al_eq(tg, sym("case")) and
+            (pairp(xa_air_v_op_arg2(a)) or vecp(xa_air_v_op_arg2(a))) and
+            al_eq(xa_air_v_op_tag(xa_air_v_op_arg2(a)), sym("blk-ref"))) else None))
+        br1 = (br0 if ((br0 is None) or (bjoin_m is None)) else xa_be_x64_resolve_bref(br0, bjoin_m, 6))
+        if ((not (br1 is None)) and al_equal(xa_air_v_op_arg1(br1), tgt_name)):
+            return True
+        else:
+            return xa_be_x64_args_hit_blk_p(tail(args), tgt_name, bjoin_m)
+
+# Find the maximum linear end position among backedge source blocks (`start >= t-pos`) branching to `tgt-name`.
+# local
+def xa_be_x64_loop_max_end(blks, idx, nblks, tgt_name, t_pos, blk_spans, bjoin_m, best):
+    if (idx >= nblks):
+        return best
+    else:
+        blk = xa_air_v_blk_at(blks, idx)
+        sp = blk_spans.get(idx)
+        tm = xa_air_blk_term(blk)
+        best1 = (
+            tail(sp)
+            if (pairp(sp) and
+                (not (tm is None)) and
+                (head(sp) >= t_pos) and
+                (tail(sp) > best) and
+                al_truthy(xa_be_x64_args_hit_blk_p(xa_air_term_args(tm), tgt_name, bjoin_m)))
+            else best
+        )
+        return xa_be_x64_loop_max_end(blks, al_wrap((idx + 1)), nblks, tgt_name, t_pos, blk_spans, bjoin_m, best1)
+
+# Return true when any GC safepoint position in `sps` falls within `[lo, hi]`.
+# local
+def xa_be_x64_has_sp_in_range_p(sps, lo, hi):
+    if (not pairp(sps)):
+        return None
+    elif ((head(sps) >= lo) and (head(sps) <= hi)):
+        return True
+    else:
+        return xa_be_x64_has_sp_in_range_p(tail(sps), lo, hi)
+
+# Mark every GC slot index whose interval starts strictly inside `(lo, hi]` into `wr-m`.
+# local
+def xa_be_x64_written_gc_in_loop(ivs, lo, hi, loc_map, wr_m):
+    if (ivs is None):
+        return wr_m
+    else:
+        iv = head(ivs)
+        s = iv[2]
+        if ((s > lo) and (s <= hi)):
+            loc = loc_map.get(iv[0])
+            if al_truthy(xa_air_ra_gc_slot_p(loc)):
+                return xa_be_x64_written_gc_in_loop(tail(ivs), lo, hi, loc_map, map_put(wr_m, nth(1, loc), True))
+            else:
+                return xa_be_x64_written_gc_in_loop(tail(ivs), lo, hi, loc_map, wr_m)
+        else:
+            return xa_be_x64_written_gc_in_loop(tail(ivs), lo, hi, loc_map, wr_m)
 
 # Return dead `(gc-slot k)` locations (excluding callee-saved root slots) to scrub on an edge into a `"loop-header"` block,
-# preventing self-tail-recursive and iterative loops from retaining the previous iteration's dead heap objects across GC.
+# ONLY when the loop body `[t-pos, loop-end]` contains a GC safepoint AND writes to that GC slot (zero impact on pure numeric loops).
 def xa_be_x64_backedge_scrub_locs(bref, air_fn, ctx):
     fr = al_at(ctx, 4)
     n_gc = xa_be_x64_fr_n_gc_ra(fr)
@@ -102,22 +166,35 @@ def xa_be_x64_backedge_scrub_locs(bref, air_fn, ctx):
     if ((not al_truthy(xa_be_x64_fr_counted_p(fr))) or (n_gc <= k_roots)):
         return None
     else:
-        dst_bid = (al_at(ctx, 7)).get(xa_air_v_op_arg1(bref))
-        dblk = xa_air_v_blk_at(xa_air_fn_blocks(air_fn), dst_bid)
+        tgt_name = xa_air_v_op_arg1(bref)
+        dst_bid = (al_at(ctx, 7)).get(tgt_name)
+        blks = xa_air_fn_blocks(air_fn)
+        dblk = xa_air_v_blk_at(blks, dst_bid)
         battrs = xa_air_blk_attrs(dblk)
         if (not (pairp(battrs) and al_truthy(xa_air_v_has_attr_p(battrs, "loop-header")))):
             return None
         else:
             ivinfo = xa_air_ra_res_ivinfo(al_at(ctx, 5))
-            sp = (None if (ivinfo is None) else xa_air_ra_ivinfo_blk_spans(ivinfo).get(dst_bid))
+            blk_spans = (None if (ivinfo is None) else xa_air_ra_ivinfo_blk_spans(ivinfo))
+            sp = (None if (blk_spans is None) else blk_spans.get(dst_bid))
             if (sp is None):
                 return None
             else:
                 t_pos = head(sp)
-                loc_map = al_at(ctx, 2)
-                live0 = xa_be_x64_live_gc_at_ivs(xa_air_ra_ivinfo_ivs(ivinfo), t_pos, loc_map, {})
-                live1 = xa_be_x64_live_gc_bparams(xa_air_blk_params(dblk), al_at(ctx, 3), loc_map, live0)
-                return xa_be_x64_collect_dead_gc(k_roots, n_gc, live1, None)
+                bjoin_m = (al_at(ctx, 9) if (al_len(ctx) > 9) else None)
+                loop_end = xa_be_x64_loop_max_end(blks, 0, xa_air_v_nblks(blks), tgt_name, t_pos, blk_spans, bjoin_m, tail(sp))
+                if (not al_truthy(xa_be_x64_has_sp_in_range_p(xa_air_ra_ivinfo_safepoints(ivinfo), t_pos, loop_end))):
+                    return None
+                else:
+                    ivs = xa_air_ra_ivinfo_ivs(ivinfo)
+                    loc_map = al_at(ctx, 2)
+                    wr_m = xa_be_x64_written_gc_in_loop(ivs, t_pos, loop_end, loc_map, {})
+                    if al_num_eq(al_len(wr_m), 0):
+                        return None
+                    else:
+                        live0 = xa_be_x64_live_gc_at_ivs(ivs, t_pos, loc_map, {})
+                        live1 = xa_be_x64_live_gc_bparams(xa_air_blk_params(dblk), al_at(ctx, 3), loc_map, live0)
+                        return xa_be_x64_collect_dead_gc(k_roots, n_gc, live1, wr_m, None)
 
 # Copy evacuated multi-value results out of GC staging slots into h.arena.exit destinations.
 def xa_be_x64_move_stage_to_dsts(dsts, idx, argc, fr, loc_map, vmap, st):

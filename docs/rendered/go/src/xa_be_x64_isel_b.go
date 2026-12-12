@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 76 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 80 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -226,9 +226,9 @@ func xaBeX64LiveGcBparams(bparams any, vmap any, locMap any, liveM any) any {
 	}
 }
 
-// Collect dead `(gc-slot k)` locations for `k` in `[k-lo, k-hi)` absent from `live-m`.
+// Collect dead `(gc-slot k)` locations for `k` in `[k-lo, k-hi)` that were written in the loop (`written-m`) and dead at entry (`live-m`).
 // local
-func xaBeX64CollectDeadGc(k any, kHi any, liveM any, acc any) any {
+func xaBeX64CollectDeadGc(k any, kHi any, liveM any, writtenM any, acc any) any {
 	if (k >= kHi) {
 		return reverse(acc)
 	} else {
@@ -236,13 +236,99 @@ func xaBeX64CollectDeadGc(k any, kHi any, liveM any, acc any) any {
 			alWrap((k + 1)),
 			kHi,
 			liveM,
-			func() any { if alHas(liveM, k) { return acc }; return alCons([]any{alSym("gc-slot"), k}, acc) }(),
+			writtenM,
+			func() any { if (alHas(writtenM, k) && (!(alHas(liveM, k)))) { return alCons([]any{alSym("gc-slot"), k}, acc) }; return acc }(),
 		)
 	}
 }
 
+// Return true when any block-reference operand (or switch case arm, resolved through `bjoin-m`) targets `tgt-name`.
+// local
+func xaBeX64ArgsHitBlkP(args any, tgtName any, bjoinM any) any {
+	if (!pairp(args)) {
+		return nil
+	} else {
+		a := alHead(args)
+		tg := func() any { if (pairp(a) || vecp(a)) { return xaAirVOpTag(a) }; return nil }()
+		br0 := func() any {
+			if alEq(tg, alSym("blk-ref")) {
+				return a
+			} else if (alEq(tg, alSym("case")) &&
+				(pairp(xaAirVOpArg2(a)) || vecp(xaAirVOpArg2(a))) &&
+				alEq(xaAirVOpTag(xaAirVOpArg2(a)), alSym("blk-ref"))) {
+				return xaAirVOpArg2(a)
+			} else {
+				return nil
+			}
+		}()
+		br1 := func() any { if ((br0 == nil) || (bjoinM == nil)) { return br0 }; return xaBeX64ResolveBref(br0, bjoinM, 6) }()
+		if ((!(br1 == nil)) && alEqual(xaAirVOpArg1(br1), tgtName)) {
+			return true
+		} else {
+			return xaBeX64ArgsHitBlkP(alTail(args), tgtName, bjoinM)
+		}
+	}
+}
+
+// Find the maximum linear end position among backedge source blocks (`start >= t-pos`) branching to `tgt-name`.
+// local
+func xaBeX64LoopMaxEnd(blks any, idx any, nblks any, tgtName any, tPos any, blkSpans any, bjoinM any, best any) any {
+	if (idx >= nblks) {
+		return best
+	} else {
+		blk := xaAirVBlkAt(blks, idx)
+		sp := alGet(blkSpans, idx)
+		tm := xaAirBlkTerm(blk)
+		best1 := func() any {
+			if (pairp(sp) &&
+				(!(tm == nil)) &&
+				(alHead(sp) >= tPos) &&
+				(alTail(sp) > best) &&
+				alTruthy(xaBeX64ArgsHitBlkP(xaAirTermArgs(tm), tgtName, bjoinM))) {
+				return alTail(sp)
+			} else {
+				return best
+			}
+		}()
+		return xaBeX64LoopMaxEnd(blks, alWrap((idx + 1)), nblks, tgtName, tPos, blkSpans, bjoinM, best1)
+	}
+}
+
+// Return true when any GC safepoint position in `sps` falls within `[lo, hi]`.
+// local
+func xaBeX64HasSpInRangeP(sps any, lo any, hi any) any {
+	if (!pairp(sps)) {
+		return nil
+	} else if ((alHead(sps) >= lo) && (alHead(sps) <= hi)) {
+		return true
+	} else {
+		return xaBeX64HasSpInRangeP(alTail(sps), lo, hi)
+	}
+}
+
+// Mark every GC slot index whose interval starts strictly inside `(lo, hi]` into `wr-m`.
+// local
+func xaBeX64WrittenGcInLoop(ivs any, lo any, hi any, locMap any, wrM any) any {
+	if (ivs == nil) {
+		return wrM
+	} else {
+		iv := alHead(ivs)
+		s := alVecRef(iv, 2)
+		if ((s > lo) && (s <= hi)) {
+			loc := alGet(locMap, alVecRef(iv, 0))
+			if alTruthy(xaAirRaGcSlotP(loc)) {
+				return xaBeX64WrittenGcInLoop(alTail(ivs), lo, hi, locMap, alPut(wrM, nth(1, loc), true))
+			} else {
+				return xaBeX64WrittenGcInLoop(alTail(ivs), lo, hi, locMap, wrM)
+			}
+		} else {
+			return xaBeX64WrittenGcInLoop(alTail(ivs), lo, hi, locMap, wrM)
+		}
+	}
+}
+
 // Return dead `(gc-slot k)` locations (excluding callee-saved root slots) to scrub on an edge into a `"loop-header"` block,
-// preventing self-tail-recursive and iterative loops from retaining the previous iteration's dead heap objects across GC.
+// ONLY when the loop body `[t-pos, loop-end]` contains a GC safepoint AND writes to that GC slot (zero impact on pure numeric loops).
 func xaBeX64BackedgeScrubLocs(bref any, airFn any, ctx any) any {
 	fr := alAt(ctx, 4)
 	nGc := xaBeX64FrNGcRa(fr)
@@ -250,22 +336,37 @@ func xaBeX64BackedgeScrubLocs(bref any, airFn any, ctx any) any {
 	if ((!alTruthy(xaBeX64FrCountedP(fr))) || (nGc <= kRoots)) {
 		return nil
 	} else {
-		dstBid := alGet(alAt(ctx, 7), xaAirVOpArg1(bref))
-		dblk := xaAirVBlkAt(xaAirFnBlocks(airFn), dstBid)
+		tgtName := xaAirVOpArg1(bref)
+		dstBid := alGet(alAt(ctx, 7), tgtName)
+		blks := xaAirFnBlocks(airFn)
+		dblk := xaAirVBlkAt(blks, dstBid)
 		battrs := xaAirBlkAttrs(dblk)
 		if (!(pairp(battrs) && alTruthy(xaAirVHasAttrP(battrs, "loop-header")))) {
 			return nil
 		} else {
 			ivinfo := xaAirRaResIvinfo(alAt(ctx, 5))
-			sp := func() any { if (ivinfo == nil) { return nil }; return alGet(xaAirRaIvinfoBlkSpans(ivinfo), dstBid) }()
+			blkSpans := func() any { if (ivinfo == nil) { return nil }; return xaAirRaIvinfoBlkSpans(ivinfo) }()
+			sp := func() any { if (blkSpans == nil) { return nil }; return alGet(blkSpans, dstBid) }()
 			if (sp == nil) {
 				return nil
 			} else {
 				tPos := alHead(sp)
-				locMap := alAt(ctx, 2)
-				live0 := xaBeX64LiveGcAtIvs(xaAirRaIvinfoIvs(ivinfo), tPos, locMap, map[any]any{})
-				live1 := xaBeX64LiveGcBparams(xaAirBlkParams(dblk), alAt(ctx, 3), locMap, live0)
-				return xaBeX64CollectDeadGc(kRoots, nGc, live1, nil)
+				bjoinM := func() any { if (alLen(ctx) > 9) { return alAt(ctx, 9) }; return nil }()
+				loopEnd := xaBeX64LoopMaxEnd(blks, 0, xaAirVNblks(blks), tgtName, tPos, blkSpans, bjoinM, alTail(sp))
+				if (!(alTruthy(xaBeX64HasSpInRangeP(xaAirRaIvinfoSafepoints(ivinfo), tPos, loopEnd)))) {
+					return nil
+				} else {
+					ivs := xaAirRaIvinfoIvs(ivinfo)
+					locMap := alAt(ctx, 2)
+					wrM := xaBeX64WrittenGcInLoop(ivs, tPos, loopEnd, locMap, map[any]any{})
+					if (alLen(wrM) == 0) {
+						return nil
+					} else {
+						live0 := xaBeX64LiveGcAtIvs(ivs, tPos, locMap, map[any]any{})
+						live1 := xaBeX64LiveGcBparams(xaAirBlkParams(dblk), alAt(ctx, 3), locMap, live0)
+						return xaBeX64CollectDeadGc(kRoots, nGc, live1, wrM, nil)
+					}
+				}
 			}
 		}
 	}
