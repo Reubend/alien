@@ -375,6 +375,211 @@
            (_4 (assert! (and (pf/roadpath-found p300) (f64> (pf/roadpath-cost p300) 1.99e-300)) "f64-1e-300 cost")))
       t))))
 
+;; Verifies every step of a grid path is in-bounds, walkable, adjacent, and respects strict corner cutting.
+(def- check-grid-path-ok ((g pf/GridMap) (p pf/GridPath) (sx i64) (sy i64) (gx i64) (gy i64)) -> bool
+  (let ((xs (pf/gridpath-xs p)) (ys (pf/gridpath-ys p)) (k (len (pf/gridpath-xs p))))
+    (and (pf/gridpath-found p) (fx>= k 1)
+         (fx= (i32-vec-ref xs 0) sx) (fx= (i32-vec-ref ys 0) sy)
+         (fx= (i32-vec-ref xs (fx- k 1)) gx) (fx= (i32-vec-ref ys (fx- k 1)) gy)
+         (pf/grid-walkable? g sx sy) (pf/grid-walkable? g gx gy)
+         (r/ok-p (pf/grid-path-cost g p t nil)))))
+
+;; Builds a deterministic obstacle grid of size w x h with obstacles near 64-bit word boundaries.
+(def- build-word-grid ((w i64) (h i64) (x i64) (y i64) (seed i64) (cells !u8-vec)) -> u8-vec
+  (cond
+    ((fx>= y h) cells)
+    ((fx>= x w) (build-word-grid w h 0 (fx+ y 1) seed cells))
+    (t
+     (let* ((s1 (rng seed))
+            (blk (if (and (not (and (fx= x 0) (fx= y 0)))
+                          (not (and (fx= x (fx- w 1)) (fx= y (fx- h 1))))
+                          (fx< (rmod s1 10) 2)) 1 0)))
+       (build-word-grid w h (fx+ x 1) y s1 (u8-vec-set cells (fx+ (fx* y w) x) blk))))))
+
+;; Checks whether two f64 grid costs agree within 1e-9.
+(def- cost-near? ((a f64) (b f64)) -> bool
+  (let ((d (f64- a b))) (and (f64< d 1.0e-9) (f64> d -1.0e-9))))
+
+;; Checks JPS bit-scan batch and A* batch parity against oracle grid-astar for one (w x h) grid.
+(def- check-grid-dim-case ((w i64) (h i64) (seed i64)) -> bool
+  (let* ((cells (build-word-grid w h 0 0 seed (u8-vec-make (fx* w h) 0)))
+         (g0 (unwrap (pf/grid-from-u8-vec w h cells) "wgrid"))
+         (gx (fx- w 1)) (gy (fx- h 1)) (opts (pf/default-grid-opts))
+         (sxv (i32-vec-from-list (list 0 gx 0))) (syv (i32-vec-from-list (list 0 gy (fxshr gy 1))))
+         (gxv (i32-vec-from-list (list gx 0 gx))) (gyv (i32-vec-from-list (list gy 0 (fxshr gy 1))))
+         (ab (unwrap (pf/grid-astar-batch g0 sxv syv gxv gyv opts) "ab"))
+         (jb (unwrap (pf/grid-jps-batch g0 sxv syv gxv gyv opts) "jb"))
+         (o0 (unwrap (pf/grid-astar g0 0 0 gx gy) "o0"))
+         (o1 (unwrap (pf/grid-astar g0 gx gy 0 0) "o1"))
+         (o2 (unwrap (pf/grid-astar g0 0 (fxshr gy 1) gx (fxshr gy 1)) "o2"))
+         (a0 (at ab 0)) (a1 (at ab 1)) (a2 (at ab 2))
+         (j0 (at jb 0)) (j1 (at jb 1)) (j2 (at jb 2))
+         (_1 (assert! (and (equal (pf/gridpath-found a0) (pf/gridpath-found o0))
+                           (equal (pf/gridpath-found j0) (pf/gridpath-found o0))) "dim found0"))
+         (_2 (assert! (and (equal (pf/gridpath-found a1) (pf/gridpath-found o1))
+                           (equal (pf/gridpath-found j1) (pf/gridpath-found o1))) "dim found1"))
+         (_3 (assert! (and (equal (pf/gridpath-found a2) (pf/gridpath-found o2))
+                           (equal (pf/gridpath-found j2) (pf/gridpath-found o2))) "dim found2"))
+         (_4 (assert! (or (not (pf/gridpath-found o0))
+                          (and (cost-near? (pf/gridpath-cost a0) (pf/gridpath-cost o0))
+                               (cost-near? (pf/gridpath-cost j0) (pf/gridpath-cost o0))
+                               (check-grid-path-ok g0 a0 0 0 gx gy)
+                               (check-grid-path-ok g0 j0 0 0 gx gy))) "dim cost0"))
+         (_5 (assert! (or (not (pf/gridpath-found o1))
+                          (and (cost-near? (pf/gridpath-cost a1) (pf/gridpath-cost o1))
+                               (cost-near? (pf/gridpath-cost j1) (pf/gridpath-cost o1)))) "dim cost1"))
+         (_6 (assert! (or (not (pf/gridpath-found o2))
+                          (and (cost-near? (pf/gridpath-cost a2) (pf/gridpath-cost o2))
+                               (cost-near? (pf/gridpath-cost j2) (pf/gridpath-cost o2)))) "dim cost2")))
+    t))
+
+;; Tests JPS 64-bit bit-scan widths (1, 63, 64, 65, 128), transposed column scans, corner cutting,
+;; grid-set-blocked bitset updates, and unreachable goals.
+(def- crafted-jps-bitscan-cases () -> i64 (!io !try)
+  (did-raise (lambda () -> bool
+    (let* ((_w1 (check-grid-dim-case 1 1 11))
+           (_w1b (check-grid-dim-case 1 65 13))
+           (_w63 (check-grid-dim-case 63 17 17))
+           (_w64 (check-grid-dim-case 64 19 19))
+           (_w65 (check-grid-dim-case 65 21 23))
+           (_w128 (check-grid-dim-case 128 15 29))
+           (_h64 (check-grid-dim-case 13 64 31))
+           (_h128 (check-grid-dim-case 11 128 37))
+           ;; Diagonal corner-cutting wall right across 64-bit word boundary (x = 63, 64).
+           (g0 (unwrap (pf/grid-from-u8-vec 70 6 (u8-vec-make 420 0)) "cc70"))
+           (g1 (unwrap (pf/grid-set-blocked (unwrap (pf/grid-set-blocked g0 63 2 t) "sb1") 64 3 t) "sb2"))
+           (g2 (unwrap (pf/grid-set-blocked (unwrap (pf/grid-set-blocked g1 63 0 t) "sb3") 63 1 t) "sb4"))
+           (g3 (unwrap (pf/grid-set-blocked (unwrap (pf/grid-set-blocked g2 64 4 t) "sb5") 64 5 t) "sb6"))
+           (pj (unwrap (pf/grid-jps g3 60 2 67 3) "cc-jps"))
+           (pa (unwrap (pf/grid-astar g3 60 2 67 3) "cc-astar"))
+           (_cc (assert! (and (not (pf/gridpath-found pj)) (not (pf/gridpath-found pa))) "no corner cut across word"))
+           ;; Unblock (64, 3) via grid-set-blocked and confirm bitset updates immediately.
+           (g4 (unwrap (pf/grid-set-blocked g3 64 3 nil) "sb7"))
+           (pj2 (unwrap (pf/grid-jps g4 60 2 67 3) "cc-open-jps"))
+           (pa2 (unwrap (pf/grid-astar g4 60 2 67 3) "cc-open-astar"))
+           (_op (assert! (and (pf/gridpath-found pj2)
+                              (cost-near? (pf/gridpath-cost pj2) (pf/gridpath-cost pa2))
+                              (check-grid-path-ok g4 pj2 60 2 67 3)) "bitset unblock parity"))
+           ;; Tall narrow grid y >= 65536 regression for 20-bit A* batch coordinate packing.
+           (ta0 (unwrap (pf/grid-make 5 65544) "ta0"))
+           (ta1 (unwrap (pf/grid-set-blocked (unwrap (pf/grid-set-blocked ta0 1 65539 t) "ta1") 1 65540 t) "ta2"))
+           (ta2 (unwrap (pf/grid-set-blocked ta1 2 65537 t) "ta3"))
+           (tao (unwrap (pf/grid-astar ta2 1 65537 1 65541) "ta-ora"))
+           (tab (at (unwrap (pf/grid-astar-batch ta2 (i32-vec-make 1 1) (i32-vec-make 1 65537)
+                              (i32-vec-make 1 1) (i32-vec-make 1 65541) (pf/default-grid-opts)) "ta-b") 0))
+           (_ta (assert! (and (pf/gridpath-found tab)
+                              (cost-near? (pf/gridpath-cost tab) (pf/gridpath-cost tao))
+                              (check-grid-path-ok ta2 tab 1 65537 1 65541)) "tall astar-batch y>=65536 parity"))
+           ;; Tall narrow grid y >= 1048576 regression for 22-bit JPS coordinate packing.
+           (tj0 (unwrap (pf/grid-make 1 1048578) "tj0"))
+           (tj1 (unwrap (pf/grid-set-blocked tj0 0 2 t) "tj1"))
+           (tjo (unwrap (pf/grid-astar tj1 0 1048575 0 1048577) "tj-ora"))
+           (tjs (unwrap (pf/grid-jps tj1 0 1048575 0 1048577) "tj-jps"))
+           (tjb (at (unwrap (pf/grid-jps-batch tj1 (i32-vec-make 1 0) (i32-vec-make 1 1048575)
+                              (i32-vec-make 1 0) (i32-vec-make 1 1048577) (pf/default-grid-opts)) "tj-b") 0))
+           (_tj (assert! (and (pf/gridpath-found tjs) (pf/gridpath-found tjb)
+                              (cost-near? (pf/gridpath-cost tjs) (pf/gridpath-cost tjo))
+                              (cost-near? (pf/gridpath-cost tjb) (pf/gridpath-cost tjo))
+                              (check-grid-path-ok tj1 tjs 0 1048575 0 1048577)) "tall jps y>=1048576 parity")))
+      t))))
+
+;; Validates a directed road path's endpoints and exact summed integer edge weight.
+(def- verify-road-path-sum ((g pf/RoadGraph) (nodes &i32-vec) (i i64) (k i64) (acc i64)) -> i64
+  (if (fx>= i k) acc
+    (let ((w (pf/road-edge-weight g (i32-vec-ref nodes (fx- i 1)) (i32-vec-ref nodes i))))
+      (if (fx< w 0) -1 (verify-road-path-sum g nodes (fx+ i 1) k (fx+ acc w))))))
+
+;; Checks Bidir-Batch and CH-Batch exact parity against road-dijkstra across one batch of queries.
+(def- check-road-batch-parity ((g pf/RoadGraph) (ch pf/ContractionHierarchy)
+                               (srcs i32-vec) (dsts i32-vec) (bb (vec pf/RoadPath)) (cb (vec pf/RoadPath))
+                               (qi i64) (q i64)) -> bool
+  (if (fx>= qi q) t
+    (let* ((s (i32-vec-ref srcs qi)) (t-n (i32-vec-ref dsts qi))
+           (pd (unwrap (pf/road-dijkstra g s t-n) "par-dijk"))
+           (pb (at bb qi)) (pc (at cb qi))
+           (_1 (assert! (and (equal (pf/roadpath-found pb) (pf/roadpath-found pd))
+                             (equal (pf/roadpath-found pc) (pf/roadpath-found pd))) "batch found parity"))
+           (_2 (if (pf/roadpath-found pd)
+                 (let ((bn (pf/roadpath-nodes pb)) (cn (pf/roadpath-nodes pc)) (dc (pf/roadpath-cost-i64 pd)))
+                   (assert! (and (fx= (pf/roadpath-cost-i64 pb) dc)
+                                 (fx= (pf/roadpath-cost-i64 pc) dc)
+                                 (fx= (i32-vec-ref bn 0) s) (fx= (i32-vec-ref bn (fx- (len bn) 1)) t-n)
+                                 (fx= (i32-vec-ref cn 0) s) (fx= (i32-vec-ref cn (fx- (len cn) 1)) t-n)
+                                 (fx= (verify-road-path-sum g bn 1 (len bn) 0) dc)
+                                 (fx= (verify-road-path-sum g cn 1 (len cn) 0) dc)) "batch cost+path parity"))
+                 t)))
+      (check-road-batch-parity g ch srcs dsts bb cb (fx+ qi 1) q))))
+
+;; Builds deterministic random edge weights in [0, wmax] for randomized parity testing.
+(def- fill-rand-w ((m i64) (wmax i64) (i i64) (seed i64) (ws !i64-vec)) -> i64-vec
+  (if (fx>= i m) ws
+    (let* ((s1 (rng seed)) (w (if (fx= wmax 0) 0 (rmod s1 (fx+ wmax 1)))))
+      (fill-rand-w m wmax (fx+ i 1) s1 (i64-vec-set ws i w)))))
+
+;; Runs randomized road-graph parity trials comparing Dijkstra, Bidir-Batch (Dial + fallback), and CH-Batch.
+(def- rand-road-parity-loop ((ti i64) (ntrials i64) (seed i64)) -> bool
+  (if (fx>= ti ntrials) t
+    (let* ((s1 (rng seed)) (s2 (rng s1)) (s3 (rng s2))
+           (n (fx+ 12 (rmod s1 36))) (m (fx+ n (rmod s2 (fx* n 4))))
+           (wmax (cond ((fx= (fxand ti 3) 0) 0) ((fx= (fxand ti 3) 1) 255) ((fx= (fxand ti 3) 2) 500) (t 5000)))
+           (us (fuzz-i32 s3 0 m n 0 (i32-vec-make m 0)))
+           (vs (fuzz-i32 (rng s3) 0 m n 0 (i32-vec-make m 0)))
+           (ws (fill-rand-w m wmax 0 (rng (rng s3)) (i64-vec-make m 0)))
+           (g (unwrap (pf/road-build n us vs ws) "rand-road"))
+           (ch (unwrap (pf/ch-build g) "rand-ch"))
+           (q 16)
+           (srcs (fuzz-i32 (rng s3) 0 q n 0 (i32-vec-make q 0)))
+           (dsts (fuzz-i32 (rng (rng s3)) 0 q n 0 (i32-vec-make q 0)))
+           (bb (unwrap (pf/road-bidir-batch g srcs dsts (pf/default-path-limits)) "rand-bb"))
+           (cb (unwrap (pf/ch-query-batch ch srcs dsts (pf/default-path-limits)) "rand-cb"))
+           (_ok (check-road-batch-parity g ch srcs dsts bb cb 0 q)))
+      (rand-road-parity-loop (fx+ ti 1) ntrials (rng (rng (rng s3)))))))
+
+;; Tests huge >2^37 edge weights, CH upward-sum >2^30 fallback, Dial w=255 vs w=256 boundary, negative/zero
+;; weights, disconnected graphs, and randomized CH vs Bidir vs Dijkstra batch parity.
+(def- crafted-road-parity-and-fallbacks () -> i64 (!io !try)
+  (did-raise (lambda () -> bool
+    (let* (;; Huge edge weights > 2^37 (200_000_000_000 > 137_438_953_472).
+           (hu (i32-vec-from-list (list 0 1 2 0 3)))
+           (hv (i32-vec-from-list (list 1 2 3 2 1)))
+           (hw (i64-vec-from-list (list 200000000000 200000000000 200000000000 500000000000 100000000000)))
+           (gh (unwrap (pf/road-build 4 hu hv hw) "huge-g"))
+           (chh (unwrap (pf/ch-build gh) "huge-ch"))
+           (hs (i32-vec-from-list (list 0 3 2))) (hd (i32-vec-from-list (list 3 2 0)))
+           (hbb (unwrap (pf/road-bidir-batch gh hs hd (pf/default-path-limits)) "huge-bb"))
+           (hcb (unwrap (pf/ch-query-batch chh hs hd (pf/default-path-limits)) "huge-cb"))
+           (_h1 (check-road-batch-parity gh chh hs hd hbb hcb 0 3))
+           (_h2 (assert! (fx= (pf/roadpath-cost-i64 (at hbb 0)) 600000000000) "huge >2^37 exact cost"))
+           (_h3 (assert! (not (pf/roadpath-found (at hcb 2))) "huge directed unreachable"))
+           ;; CH upward sum > 2^30 while individual edge weights < 2^30 (forces calc-max-up safe fallback).
+           (ou (i32-vec-from-list (list 0 1 2 3)))
+           (ov (i32-vec-from-list (list 1 2 3 4)))
+           (ow (i64-vec-from-list (list 500000000 500000000 500000000 500000000)))
+           (go (unwrap (pf/road-build 5 ou ov ow) "ovf-g"))
+           (cho (unwrap (pf/ch-build go) "ovf-ch"))
+           (os (i32-vec-from-list (list 0 4))) (od (i32-vec-from-list (list 4 0)))
+           (obb (unwrap (pf/road-bidir-batch go os od (pf/default-path-limits)) "ovf-bb"))
+           (ocb (unwrap (pf/ch-query-batch cho os od (pf/default-path-limits)) "ovf-cb"))
+           (_o1 (check-road-batch-parity go cho os od obb ocb 0 2))
+           (_o2 (assert! (fx= (pf/roadpath-cost-i64 (at ocb 0)) 2000000000) "CH >2^30 sum fallback exact"))
+           ;; Zero-weight cycle + disconnected components + negative weight rejection.
+           (zu (i32-vec-from-list (list 0 1 2 3 4)))
+           (zv (i32-vec-from-list (list 1 2 0 4 3)))
+           (zw (i64-vec-from-list (list 0 0 0 255 255)))
+           (gz (unwrap (pf/road-build 6 zu zv zw) "zero-g"))
+           (chz (unwrap (pf/ch-build gz) "zero-ch"))
+           (zs (i32-vec-from-list (list 0 3 0 5 3))) (zd (i32-vec-from-list (list 2 4 4 5 5)))
+           (zbb (unwrap (pf/road-bidir-batch gz zs zd (pf/default-path-limits)) "zero-bb"))
+           (zcb (unwrap (pf/ch-query-batch chz zs zd (pf/default-path-limits)) "zero-cb"))
+           (_z1 (check-road-batch-parity gz chz zs zd zbb zcb 0 5))
+           (_z2 (assert! (and (pf/roadpath-found (at zbb 0)) (fx= (pf/roadpath-cost-i64 (at zbb 0)) 0)) "zero cycle"))
+           (_z3 (assert! (and (not (pf/roadpath-found (at zbb 2))) (not (pf/roadpath-found (at zcb 2)))) "disconnected"))
+           (_z4 (assert! (r/err-p (pf/road-build 2 (i32-vec-from-list (list 0)) (i32-vec-from-list (list 1)) (i64-vec-from-list (list -1)))) "neg i64"))
+           (_z5 (assert! (r/err-p (pf/road-build-f64 2 (i32-vec-from-list (list 0)) (i32-vec-from-list (list 1)) (f64-vec-from-list (list -0.5)))) "neg f64"))
+           ;; Randomized parity across 20 graphs (zero weights, Dial<=255, fallback>255).
+           (_rp (rand-road-parity-loop 0 20 20261212)))
+      t))))
+
 ;; Runs all crafted hostile cases plus 60,000 randomized/malformed grid and road fuzz trials (0 raises required).
 (def main () -> str (!io !try)
   (let* ((n-trials 60000)
@@ -382,7 +587,9 @@
          (r-road (crafted-road-cases))
          (r-clique (crafted-ch-dense-cap))
          (r-hypot (crafted-coord-hypot-and-f64-scale))
+         (r-jps (crafted-jps-bitscan-cases))
+         (r-par (crafted-road-parity-and-fallbacks))
          (r-fuzz (fuzz-loop 0 n-trials 987654321 0))
-         (total (fx+ (fx+ (fx+ (fx+ r-grid r-road) r-clique) r-hypot) r-fuzz))
+         (total (fx+ (fx+ (fx+ (fx+ (fx+ (fx+ r-grid r-road) r-clique) r-hypot) r-jps) r-par) r-fuzz))
          (_ok (assert! (fx= total 0) (cat "unexpected raises: " (str total)))))
     (cat "TRIALS=" (str n-trials) " RAISES=0 PATHFIND_HOSTILE_OK ALL_TESTS_PASSED")))

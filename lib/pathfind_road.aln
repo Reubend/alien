@@ -17,8 +17,8 @@
   (import result :as res)
   (import pathfind_limits :as lim)
 
-  ;; Deduplicated directed weighted graph in forward and reverse CSR layout with optional consistent coords
-  ;; and optional exact original f64 edge weights (non-empty only when constructed via road-build-f64*).
+  ;; Deduplicated directed weighted graph in forward and reverse CSR layout with optional consistent coords,
+  ;; compact interleaved (to, w) i32-vec CSRs when weights fit in i32, and optional exact original f64 weights.
   (struct RoadGraph
     (n i64)
     (m i64)
@@ -33,7 +33,10 @@
     (fwd-wf64 f64-vec)
     (rev-off i32-vec)
     (rev-to i32-vec)
-    (rev-w i64-vec))
+    (rev-w i64-vec)
+    (max-w i64)
+    (fwd-tw i32-vec)
+    (rev-tw i32-vec))
 
   ;; Shortest-path outcome: exact integer cost (quantized for road-build-f64) and true unrounded f64 path sum.
   (struct RoadPath
@@ -43,7 +46,8 @@
     (nodes i32-vec)
     (expanded i64))
 
-  ;; Preprocessed Contraction Hierarchy storing strictly upward forward and backward CSR shortcut graphs.
+  ;; Preprocessed Contraction Hierarchy storing strictly upward forward/backward CSRs plus descending-rank
+  ;; cache-hot interleaved (to, w) CSRs and O(1) precomputed shortcut unpack tables when weights fit in i32.
   (struct ContractionHierarchy
     (n i64)
     (scale f64)
@@ -60,7 +64,14 @@
     (rev-mid i32-vec)
     (orig-off i32-vec)
     (orig-to i32-vec)
-    (orig-wf64 f64-vec))
+    (orig-wf64 f64-vec)
+    (fast-ok bool)
+    (rf-off i32-vec)
+    (rf-tw i32-vec)
+    (rf-unp i32-vec)
+    (rr-off i32-vec)
+    (rr-tw i32-vec)
+    (rr-unp i32-vec))
 
   ;; Immutable batch query context reused across zero-alloc Bidirectional Dijkstra and CH batches.
   (struct RoadBatchCtx
@@ -106,124 +117,54 @@
     (max-tot i64)
     (max-work i64))
 
-  ;; Tight 4-GPR leaf 4-ary sift-up inside single-buffer heap at offset h0 (zero spills, full pwfc).
-  (def- pheap-up-at ((buf !i64-vec) (h0 i64) (idx i64) (kv i64)) -> !i64-vec
-    (if (fx<= idx 0) (i64-vec-set buf (fx+ h0 1) kv)
-      (let* ((par (fxshr (fx- idx 1) 2)) (pkv (i64-vec-ref buf (fx+ h0 (fx+ par 1)))))
-        (if (fx< kv pkv)
-          (pheap-up-at (i64-vec-set buf (fx+ h0 (fx+ idx 1)) pkv) h0 par kv)
-          (i64-vec-set buf (fx+ h0 (fx+ idx 1)) kv)))))
+  ;; Bijective 60-bit monotonic encoding of ((dist << 21) | node) into a positive normal f64 (+ 2^52).
+  (defmacro rkv-enc (d v) `(bits->f64 (u64+ (fxor (fxshl ,d 21) ,v) 4503599627370496)))
+  ;; Extracts low 21-bit node id from a bijectively f64-encoded road heap entry.
+  (defmacro rkv-node (fv) `(let ((x# (u64-and (f64->bits ,fv) 2097151))) (if (fixnump x#) x# 0)))
+  ;; Extracts high 39-bit distance key from a bijectively f64-encoded road heap entry.
+  (defmacro rkv-dist (fv) `(let ((x# (u64-shr (u64- (f64->bits ,fv) 4503599627370496) 21))) (if (fixnump x#) x# 0)))
 
-  ;; Zero-spill 4-ary sift-down: splits full-4 interior fast path (c0+3 < sz, zero per-child bounds branches)
-  ;; from cold partial-leaf tail (inline comparisons preserve -O1 == -O2 exact parity).
-  (def- pheap-dn-at ((buf !i64-vec) (h0 i64) (idx i64) (sz i64) (kv i64)) -> !i64-vec
+  ;; Pure-XMM 4-ary sift-up inside !f64-vec heap at offset h0 (zero i64-vec imul/jo, full pwfc).
+  (def- rpheap-up ((buf !f64-vec) (h0 i64) (idx i64) (kv f64)) -> !f64-vec
+    (if (fx<= idx 0) (f64-vec-set buf (fx+ h0 1) kv)
+      (let* ((par (fxshr (fx- idx 1) 2)) (pkv (f64-vec-ref buf (fx+ h0 (fx+ par 1)))))
+        (if (f64< kv pkv)
+          (rpheap-up (f64-vec-set buf (fx+ h0 (fx+ idx 1)) pkv) h0 par kv)
+          (f64-vec-set buf (fx+ h0 (fx+ idx 1)) kv)))))
+
+  ;; Leaf-append fast path + 4-ary sift-up for bijectively f64-encoded road heap (4 params, full pwfc).
+  (def- rpheap-push ((buf !f64-vec) (h0 i64) (sz i64) (kv f64)) -> !f64-vec
+    (if (and (fx> sz 0) (f64< kv (f64-vec-ref buf (fx+ h0 (fx+ (fxshr (fx- sz 1) 2) 1)))))
+      (rpheap-up buf h0 sz kv)
+      (f64-vec-set buf (fx+ h0 (fx+ sz 1)) kv)))
+
+  ;; Cold partial-leaf tail (1..3 children) so rpheap-dn stays compact.
+  (def- rpheap-dn-tail ((buf !f64-vec) (h0 i64) (idx i64) (c0 i64) (sz i64) (kv f64)) -> !f64-vec
+    (let* ((b0 (fx+ h0 (fx+ c0 1))) (k0 (f64-vec-ref buf b0))
+           (c1 (fx+ c0 1)) (k1 (if (fx< c1 sz) (f64-vec-ref buf (fx+ b0 1)) k0))
+           (m1 (if (f64< k1 k0) k1 k0)) (i1 (if (f64< k1 k0) c1 c0))
+           (c2 (fx+ c0 2)) (k2 (if (fx< c2 sz) (f64-vec-ref buf (fx+ b0 2)) m1))
+           (bk (if (f64< k2 m1) k2 m1)) (bc (if (f64< k2 m1) c2 i1)))
+      (if (f64< bk kv)
+        (f64-vec-set (f64-vec-set buf (fx+ h0 (fx+ idx 1)) bk) (fx+ h0 (fx+ bc 1)) kv)
+        (f64-vec-set buf (fx+ h0 (fx+ idx 1)) kv))))
+
+  ;; Pure-XMM 4-ary sift-down on bijectively f64-encoded road heap (movsd + minsd + ucomisd, zero imul/jo).
+  (def- rpheap-dn ((buf !f64-vec) (h0 i64) (idx i64) (sz i64) (kv f64)) -> !f64-vec
     (let ((c0 (fx+ (fxshl idx 2) 1)))
       (cond
         ((fx< (fx+ c0 3) sz)
          (let* ((b0 (fx+ h0 (fx+ c0 1)))
-                (k0 (i64-vec-ref buf b0)) (k1 (i64-vec-ref buf (fx+ b0 1)))
-                (m1 (if (fx< k1 k0) k1 k0)) (i1 (if (fx< k1 k0) (fx+ c0 1) c0))
-                (k2 (i64-vec-ref buf (fx+ b0 2)))
-                (m2 (if (fx< k2 m1) k2 m1)) (i2 (if (fx< k2 m1) (fx+ c0 2) i1))
-                (k3 (i64-vec-ref buf (fx+ b0 3)))
-                (bk (if (fx< k3 m2) k3 m2)) (bc (if (fx< k3 m2) (fx+ c0 3) i2)))
-           (if (fx< bk kv)
-             (pheap-dn-at (i64-vec-set buf (fx+ h0 (fx+ idx 1)) bk) h0 bc sz kv)
-             (i64-vec-set buf (fx+ h0 (fx+ idx 1)) kv))))
-        ((fx>= c0 sz) (i64-vec-set buf (fx+ h0 (fx+ idx 1)) kv))
-        (t
-         (let* ((b0 (fx+ h0 (fx+ c0 1))) (k0 (i64-vec-ref buf b0))
-                (c1 (fx+ c0 1)) (k1 (if (fx< c1 sz) (i64-vec-ref buf (fx+ b0 1)) k0))
-                (m1 (if (fx< k1 k0) k1 k0)) (i1 (if (fx< k1 k0) c1 c0))
-                (c2 (fx+ c0 2)) (k2 (if (fx< c2 sz) (i64-vec-ref buf (fx+ b0 2)) m1))
-                (bk (if (fx< k2 m1) k2 m1)) (bc (if (fx< k2 m1) c2 i1)))
-           (if (fx< bk kv)
-             (pheap-dn-at (i64-vec-set buf (fx+ h0 (fx+ idx 1)) bk) h0 bc sz kv)
-             (i64-vec-set buf (fx+ h0 (fx+ idx 1)) kv)))))))
-
-  ;; Local closed-world 4-ary min-heap helpers for zero cross-module overhead in road hot loops.
-  (def- rheap-copy ((src &i64-vec) (dst !i64-vec) (i i64) (n i64)) -> !i64-vec
-    (if (fx>= i n) dst (rheap-copy src (i64-vec-set dst i (i64-vec-ref src i)) (fx+ i 1) n)))
-
-  ;; Doubles local road heap capacity up to vec-cap when full.
-  (def- rheap-grow ((h !i64-vec) (need i64)) -> !i64-vec
-    (let* ((cur (len h))
-           (dbl (fxshl cur 1))
-           (next (if (fx> dbl need) dbl need))
-           (cap (if (fx> next 33554432) 33554432 next))
-           (used (fx+ (fxshl (i64-vec-ref h 0) 1) 1)))
-      (rheap-copy h (i64-vec-make cap 0) 0 used)))
-
-  ;; Hole-sifting 4-ary sift-up on local road heap.
-  (def- rheap-sift-up ((h !i64-vec) (idx i64) (key i64) (val i64)) -> !i64-vec
-    (if (fx= idx 0)
-      (i64-vec-set (i64-vec-set h 1 key) 2 val)
-      (let* ((par (fxshr (fx- idx 1) 2))
-             (po (fx+ (fxshl par 1) 1))
-             (pk (i64-vec-ref h po)))
-        (if (fx< key pk)
-          (let ((io (fx+ (fxshl idx 1) 1)) (pv (i64-vec-ref h (fx+ po 1))))
-            (rheap-sift-up (i64-vec-set (i64-vec-set h io pk) (fx+ io 1) pv) par key val))
-          (let ((io (fx+ (fxshl idx 1) 1)))
-            (i64-vec-set (i64-vec-set h io key) (fx+ io 1) val))))))
-
-  ;; Pushes (key, val) into the local 4-ary min-heap in place.
-  (def- rheap-push ((h !i64-vec) (key i64) (val i64)) -> !i64-vec
-    (let* ((sz (i64-vec-ref h 0))
-           (need (fx+ (fxshl (fx+ sz 1) 1) 1))
-           ((h2 !i64-vec) (i64-vec-set (if (fx<= need (len h)) h (rheap-grow h need)) 0 (fx+ sz 1))))
-      (rheap-sift-up h2 sz key val)))
-
-  ;; Hole-sifting 4-ary sift-down on local road heap with 4-load tournament fast path.
-  (def- rheap-sift-down ((h !i64-vec) (idx i64) (sz i64) (key i64) (val i64)) -> !i64-vec
-    (let ((c0 (fx+ (fxshl idx 2) 1)))
-      (cond
-        ((fx>= c0 sz)
-         (let ((io (fx+ (fxshl idx 1) 1)))
-           (i64-vec-set (i64-vec-set h io key) (fx+ io 1) val)))
-        ((fx< (fx+ c0 3) sz)
-         (let* ((o0 (fx+ (fxshl c0 1) 1))
-                (k0 (i64-vec-ref h o0)) (k1 (i64-vec-ref h (fx+ o0 2)))
-                (m1 (if (fx< k1 k0) k1 k0)) (b1 (if (fx< k1 k0) (fx+ o0 2) o0))
-                (k2 (i64-vec-ref h (fx+ o0 4)))
-                (m2 (if (fx< k2 m1) k2 m1)) (b2 (if (fx< k2 m1) (fx+ o0 4) b1))
-                (k3 (i64-vec-ref h (fx+ o0 6)))
-                (bk (if (fx< k3 m2) k3 m2)) (bo (if (fx< k3 m2) (fx+ o0 6) b2)))
-           (if (fx< bk key)
-             (let ((io (fx+ (fxshl idx 1) 1)) (bv (i64-vec-ref h (fx+ bo 1))))
-               (rheap-sift-down (i64-vec-set (i64-vec-set h io bk) (fx+ io 1) bv) (fxshr (fx- bo 1) 1) sz key val))
-             (let ((io (fx+ (fxshl idx 1) 1)))
-               (i64-vec-set (i64-vec-set h io key) (fx+ io 1) val)))))
-        (t
-         (let* ((o0 (fx+ (fxshl c0 1) 1))
-                (k0 (i64-vec-ref h o0))
-                (c1 (fx+ c0 1))
-                (k1 (if (fx< c1 sz) (i64-vec-ref h (fx+ o0 2)) k0))
-                (bo1 (if (and (fx< c1 sz) (fx< k1 k0)) (fx+ o0 2) o0))
-                (bk1 (if (and (fx< c1 sz) (fx< k1 k0)) k1 k0))
-                (c2 (fx+ c0 2))
-                (k2 (if (fx< c2 sz) (i64-vec-ref h (fx+ o0 4)) bk1))
-                (bo (if (and (fx< c2 sz) (fx< k2 bk1)) (fx+ o0 4) bo1))
-                (bk (if (and (fx< c2 sz) (fx< k2 bk1)) k2 bk1)))
-           (if (fx< bk key)
-             (let ((io (fx+ (fxshl idx 1) 1)) (bv (i64-vec-ref h (fx+ bo 1))))
-               (rheap-sift-down (i64-vec-set (i64-vec-set h io bk) (fx+ io 1) bv) (fxshr (fx- bo 1) 1) sz key val))
-             (let ((io (fx+ (fxshl idx 1) 1)))
-               (i64-vec-set (i64-vec-set h io key) (fx+ io 1) val))))))))
-
-  ;; Pops minimum entry from the local 4-ary min-heap in place.
-  (def- rheap-pop ((h !i64-vec)) -> !i64-vec
-    (let ((sz (i64-vec-ref h 0)))
-      (cond
-        ((fx<= sz 0) h)
-        ((fx= sz 1) (i64-vec-set h 0 0))
-        (t
-         (let* ((nsz (fx- sz 1))
-                (lo (fx+ (fxshl nsz 1) 1))
-                (lk (i64-vec-ref h lo))
-                (lv (i64-vec-ref h (fx+ lo 1)))
-                ((h1 !i64-vec) (i64-vec-set h 0 nsz)))
-           (rheap-sift-down h1 0 nsz lk lv))))))
+                (k0 (f64-vec-ref buf b0)) (k1 (f64-vec-ref buf (fx+ b0 1)))
+                (k2 (f64-vec-ref buf (fx+ b0 2))) (k3 (f64-vec-ref buf (fx+ b0 3)))
+                (m01 (if (f64< k1 k0) k1 k0)) (i01 (if (f64< k1 k0) (fx+ c0 1) c0))
+                (m23 (if (f64< k3 k2) k3 k2)) (i23 (if (f64< k3 k2) (fx+ c0 3) (fx+ c0 2)))
+                (bk (if (f64< m23 m01) m23 m01)) (bc (if (f64< m23 m01) i23 i01)))
+           (if (f64< bk kv)
+             (rpheap-dn (f64-vec-set buf (fx+ h0 (fx+ idx 1)) bk) h0 bc sz kv)
+             (f64-vec-set buf (fx+ h0 (fx+ idx 1)) kv))))
+        ((fx>= c0 sz) (f64-vec-set buf (fx+ h0 (fx+ idx 1)) kv))
+        (t (rpheap-dn-tail buf h0 idx c0 sz kv)))))
 
   ;; Number of vertices in the road graph.
   (def road-node-count ((g RoadGraph)) -> i64
@@ -300,23 +241,13 @@
   (def- trivial-road-path ((s i64)) -> RoadPath
     (make-roadpath t 0.0 0 (i32-vec-make 1 s) 0))
 
-  ;; Binary searches a sorted CSR row [lo, hi) for target vertex v, returning edge index or -1.
-  (def- csr-bsearch ((to &i32-vec) (lo i64) (hi i64) (v i64)) -> i64
-    (if (fx>= lo hi) -1
-      (let* ((mid (fxshr (fx+ lo hi) 1))
-             (tv (i32-vec-ref to mid)))
-        (cond
-          ((fx= tv v) mid)
-          ((fx< tv v) (csr-bsearch to (fx+ mid 1) hi v))
-          (t (csr-bsearch to lo mid v))))))
-
   ;; Looks up the exact integer weight of directed edge (u -> v), or -1 if absent or OOB.
   (def road-edge-weight ((g RoadGraph) (u int) (v int)) -> i64
     (if (and (fixnump u) (fixnump v))
       (let ((ui (int u)) (vi (int v)) (n (roadgraph-n g)))
         (if (and (fx>= ui 0) (fx< ui n) (fx>= vi 0) (fx< vi n))
           (let* ((off (roadgraph-fwd-off g))
-                 (eid (csr-bsearch (roadgraph-fwd-to g) (i32-vec-ref off ui) (i32-vec-ref off (fx+ ui 1)) vi)))
+                 (eid (lim/csr-bsearch (roadgraph-fwd-to g) (i32-vec-ref off ui) (i32-vec-ref off (fx+ ui 1)) vi)))
             (if (fx>= eid 0) (i64-vec-ref (roadgraph-fwd-w g) eid) -1))
           -1))
       -1))
@@ -327,7 +258,7 @@
       (let ((ui (int u)) (vi (int v)) (n (roadgraph-n g)))
         (if (and (fx>= ui 0) (fx< ui n) (fx>= vi 0) (fx< vi n))
           (let* ((off (roadgraph-fwd-off g))
-                 (eid (csr-bsearch (roadgraph-fwd-to g) (i32-vec-ref off ui) (i32-vec-ref off (fx+ ui 1)) vi)))
+                 (eid (lim/csr-bsearch (roadgraph-fwd-to g) (i32-vec-ref off ui) (i32-vec-ref off (fx+ ui 1)) vi)))
             (if (fx>= eid 0)
               (let ((wf (roadgraph-fwd-wf64 g)))
                 (if (fx> (len wf) 0) (f64-vec-ref wf eid)
@@ -342,7 +273,7 @@
     (if (fx>= i k) acc
       (let* ((u (i32-vec-ref nodes (fx- i 1)))
              (v (i32-vec-ref nodes i))
-             (eid (csr-bsearch to (i32-vec-ref off u) (i32-vec-ref off (fx+ u 1)) v))
+             (eid (lim/csr-bsearch to (i32-vec-ref off u) (i32-vec-ref off (fx+ u 1)) v))
              (w (if (fx>= eid 0) (f64-vec-ref wf64 eid) 0.0)))
         (sum-true-f64-path off to wf64 nodes (fx+ i 1) k (f64+ acc w)))))
 
@@ -369,15 +300,6 @@
           ((fx= u v) (validate-count-i64 n max-w us vs ws (fx+ i 1) m deg))
           (t (validate-count-i64 n max-w us vs ws (fx+ i 1) m
                (i32-vec-set deg u (fx+ (i32-vec-ref deg u) 1))))))))
-
-  ;; Prefix sum converting per-vertex degrees into CSR offset array of length n + 1.
-  (def- prefix-sum-off ((deg &i32-vec) (i i64) (n i64) (acc i64) (off !i32-vec)) -> !i32-vec
-    (if (fx>= i n) (i32-vec-set off n acc)
-      (prefix-sum-off deg (fx+ i 1) n (fx+ acc (i32-vec-ref deg i)) (i32-vec-set off i acc))))
-
-  ;; Copies an i32-vec into a fresh mutable !i32-vec of the same length.
-  (def- clone-i32 ((src &i32-vec) (dst !i32-vec) (i i64) (n i64)) -> !i32-vec
-    (if (fx>= i n) dst (clone-i32 src (i32-vec-set dst i (i32-vec-ref src i)) (fx+ i 1) n)))
 
   ;; Scatters non-self-loop edge targets into CSR target array using mutable row cursors.
   (def- scatter-to ((us &i32-vec) (vs &i32-vec) (i i64) (m i64) (cur !i32-vec) (dst !i32-vec)) -> !i32-vec
@@ -406,106 +328,6 @@
           (let ((p (i32-vec-ref cur u)))
             (scatter-wf64 us vs ws (fx+ i 1) m (i32-vec-set cur u (fx+ p 1))
               (f64-vec-set dst p (f64-vec-ref ws i))))))))
-
-  ;; Sorts one CSR row [lo, hi) by (target asc, weight asc, exact f64 asc) using local heapsort.
-  (def- row-key-lt ((to &i32-vec) (w &i64-vec) (wf64 &f64-vec) (a i64) (b i64)) -> bool
-    (let ((ta (i32-vec-ref to a)) (tb (i32-vec-ref to b)))
-      (cond
-        ((fx< ta tb) t)
-        ((fx> ta tb) nil)
-        (t
-         (let ((wa (i64-vec-ref w a)) (wb (i64-vec-ref w b)))
-           (or (fx< wa wb)
-               (and (fx= wa wb) (fx> (len wf64) 0) (f64< (f64-vec-ref wf64 a) (f64-vec-ref wf64 b)))))))))
-
-  ;; Sifts down a permutation array idx[0..sz) indexing into immutable (to, w, wf64) arrays (max-heap).
-  (def- perm-sift ((to &i32-vec) (w &i64-vec) (wf64 &f64-vec) (perm !i32-vec) (sz i64) (i i64) (val i64)) -> !i32-vec
-    (let ((c (fx+ (fxshl i 1) 1)))
-      (if (fx>= c sz) (i32-vec-set perm i val)
-        (let* ((c2 (fx+ c 1))
-               (p1 (i32-vec-ref perm c))
-               (bc (if (and (fx< c2 sz) (row-key-lt to w wf64 p1 (i32-vec-ref perm c2))) c2 c))
-               (pb (i32-vec-ref perm bc)))
-          (if (row-key-lt to w wf64 val pb)
-            (perm-sift to w wf64 (i32-vec-set perm i pb) sz bc val)
-            (i32-vec-set perm i val))))))
-
-  ;; Heapifies perm[0..sz) bottom-up in O(sz).
-  (def- perm-heapify ((to &i32-vec) (w &i64-vec) (wf64 &f64-vec) (perm !i32-vec) (sz i64) (i i64)) -> !i32-vec
-    (if (fx< i 0) perm
-      (let ((v (i32-vec-ref perm i)))
-        (perm-heapify to w wf64 (perm-sift to w wf64 perm sz i v) sz (fx- i 1)))))
-
-  ;; Extracts sorted order from max-heap perm[0..rem) in O(sz log sz).
-  (def- perm-drain ((to &i32-vec) (w &i64-vec) (wf64 &f64-vec) (perm !i32-vec) (rem i64)) -> !i32-vec
-    (if (fx<= rem 1) perm
-      (let* ((last-i (fx- rem 1))
-             (top (i32-vec-ref perm 0))
-             (lv (i32-vec-ref perm last-i))
-             ((p1 !i32-vec) (i32-vec-set perm last-i top)))
-        (perm-drain to w wf64 (perm-sift to w wf64 p1 last-i 0 lv) last-i))))
-
-  ;; Initializes perm[0..d) with lo..lo+d-1.
-  (def- perm-iota ((perm !i32-vec) (lo i64) (i i64) (d i64)) -> !i32-vec
-    (if (fx>= i d) perm (perm-iota (i32-vec-set perm i (fx+ lo i)) lo (fx+ i 1) d)))
-
-  ;; Sorts one CSR row [lo, hi) returning a sorted edge-index vector of length (hi - lo).
-  (def- sort-row-perm ((to &i32-vec) (w &i64-vec) (wf64 &f64-vec) (lo i64) (hi i64)) -> i32-vec
-    (let ((d (fx- hi lo)))
-      (if (fx<= d 1) (perm-iota (i32-vec-make d 0) lo 0 d)
-        (let* (((p0 !i32-vec) (perm-iota (i32-vec-make d 0) lo 0 d))
-               ((p1 !i32-vec) (perm-heapify to w wf64 p0 d (fx- (fxshr d 1) 1))))
-          (perm-drain to w wf64 p1 d)))))
-
-  ;; Sorts and deduplicates every CSR row 0..n-1, producing new offsets and kept original edge indices.
-  (def- dedup-all-rows ((off &i32-vec) (to &i32-vec) (w &i64-vec) (wf64 &f64-vec) (u i64) (n i64) (out-n i64)
-                        (new-off !i32-vec) (keep !i32-vec)) -> (tuple i32-vec i32-vec i64)
-    (if (fx>= u n)
-      (vec (i32-vec-set new-off n out-n) keep out-n)
-      (let* ((lo (i32-vec-ref off u)) (hi (i32-vec-ref off (fx+ u 1)))
-             (d (fx- hi lo))
-             ((no1 !i32-vec) (i32-vec-set new-off u out-n)))
-        (cond
-          ((fx= d 0) (dedup-all-rows off to w wf64 (fx+ u 1) n out-n no1 keep))
-          ((fx= d 1)
-           (dedup-all-rows off to w wf64 (fx+ u 1) n (fx+ out-n 1) no1 (i32-vec-set keep out-n lo)))
-          (t
-           (let* ((perm (sort-row-perm to w wf64 lo hi))
-                  ((k2 !i32-vec) (dedup-row-inplace to perm 0 d -1 keep out-n))
-                  (next-n (dedup-row-count to perm 0 d -1 out-n)))
-             (dedup-all-rows off to w wf64 (fx+ u 1) n next-n no1 k2)))))))
-
-  ;; Writes kept edge indices for one sorted row into keep in place (returns unique !i32-vec).
-  (def- dedup-row-inplace ((to &i32-vec) (perm &i32-vec) (i i64) (d i64) (prev-v i64)
-                           (keep !i32-vec) (out-n i64)) -> !i32-vec
-    (if (fx>= i d) keep
-      (let* ((eid (i32-vec-ref perm i)) (v (i32-vec-ref to eid)))
-        (if (fx= v prev-v)
-          (dedup-row-inplace to perm (fx+ i 1) d prev-v keep out-n)
-          (dedup-row-inplace to perm (fx+ i 1) d v (i32-vec-set keep out-n eid) (fx+ out-n 1))))))
-
-  ;; Counts kept unique targets in one sorted row (matches dedup-row-inplace exactly).
-  (def- dedup-row-count ((to &i32-vec) (perm &i32-vec) (i i64) (d i64) (prev-v i64) (out-n i64)) -> i64
-    (if (fx>= i d) out-n
-      (let ((v (i32-vec-ref to (i32-vec-ref perm i))))
-        (if (fx= v prev-v)
-          (dedup-row-count to perm (fx+ i 1) d prev-v out-n)
-          (dedup-row-count to perm (fx+ i 1) d v (fx+ out-n 1))))))
-
-  ;; Gathers an i32-vec through keep[0..m).
-  (def- gather-i32 ((src &i32-vec) (keep &i32-vec) (i i64) (m i64) (dst !i32-vec)) -> !i32-vec
-    (if (fx>= i m) dst
-      (gather-i32 src keep (fx+ i 1) m (i32-vec-set dst i (i32-vec-ref src (i32-vec-ref keep i))))))
-
-  ;; Gathers an i64-vec through keep[0..m).
-  (def- gather-i64 ((src &i64-vec) (keep &i32-vec) (i i64) (m i64) (dst !i64-vec)) -> !i64-vec
-    (if (fx>= i m) dst
-      (gather-i64 src keep (fx+ i 1) m (i64-vec-set dst i (i64-vec-ref src (i32-vec-ref keep i))))))
-
-  ;; Gathers an f64-vec through keep[0..m).
-  (def- gather-f64 ((src &f64-vec) (keep &i32-vec) (i i64) (m i64) (dst !f64-vec)) -> !f64-vec
-    (if (fx>= i m) dst
-      (gather-f64 src keep (fx+ i 1) m (f64-vec-set dst i (f64-vec-ref src (i32-vec-ref keep i))))))
 
   ;; Counts reverse in-degrees across all deduplicated forward targets.
   (def- count-rev-deg ((fwd-to &i32-vec) (i i64) (m i64) (deg !i32-vec)) -> !i32-vec
@@ -538,32 +360,36 @@
   (def- finish-road-csr ((n i64) (m-raw i64) (scale f64) (deg &i32-vec)
                          (us &i32-vec) (vs &i32-vec) (ws &i64-vec) (ws-f64 &f64-vec)) -> RoadGraph
     (let* ((has-f (fx> (len ws-f64) 0))
-           (raw-off (prefix-sum-off deg 0 n 0 (i32-vec-make (fx+ n 1) 0)))
+           (raw-off (lim/prefix-sum-off deg 0 n 0 (i32-vec-make (fx+ n 1) 0)))
            (m-ns (i32-vec-ref raw-off n))
-           (raw-to (scatter-to us vs 0 m-raw (clone-i32 raw-off (i32-vec-make (fx+ n 1) 0) 0 (fx+ n 1))
+           (raw-to (scatter-to us vs 0 m-raw (lim/copy-i32-n raw-off (i32-vec-make (fx+ n 1) 0) 0 (fx+ n 1))
                      (i32-vec-make m-ns 0)))
-           (raw-w (scatter-w us vs ws 0 m-raw (clone-i32 raw-off (i32-vec-make (fx+ n 1) 0) 0 (fx+ n 1))
+           (raw-w (scatter-w us vs ws 0 m-raw (lim/copy-i32-n raw-off (i32-vec-make (fx+ n 1) 0) 0 (fx+ n 1))
                     (i64-vec-make m-ns 0)))
            (raw-wf (if has-f
-                     (scatter-wf64 us vs ws-f64 0 m-raw (clone-i32 raw-off (i32-vec-make (fx+ n 1) 0) 0 (fx+ n 1))
+                     (scatter-wf64 us vs ws-f64 0 m-raw (lim/copy-i32-n raw-off (i32-vec-make (fx+ n 1) 0) 0 (fx+ n 1))
                        (f64-vec-make m-ns 0.0))
                      (f64-vec-make 0 0.0)))
-           (dd (dedup-all-rows raw-off raw-to raw-w raw-wf 0 n 0 (i32-vec-make (fx+ n 1) 0) (i32-vec-make m-ns 0)))
+           (dd (lim/dedup-all-rows raw-off raw-to raw-w raw-wf 0 n 0 (i32-vec-make (fx+ n 1) 0) (i32-vec-make m-ns 0)))
            (fwd-off (at dd 0))
            (keep (at dd 1))
            (m (at dd 2))
-           (fwd-to (gather-i32 raw-to keep 0 m (i32-vec-make m 0)))
-           (fwd-w (gather-i64 raw-w keep 0 m (i64-vec-make m 0)))
-           (fwd-wf (if has-f (gather-f64 raw-wf keep 0 m (f64-vec-make m 0.0)) (f64-vec-make 0 0.0)))
+           (fwd-to (lim/gather-i32 raw-to keep 0 m (i32-vec-make m 0)))
+           (fwd-w (lim/gather-i64 raw-w keep 0 m (i64-vec-make m 0)))
+           (fwd-wf (if has-f (lim/gather-f64 raw-wf keep 0 m (f64-vec-make m 0.0)) (f64-vec-make 0 0.0)))
            (rdeg (count-rev-deg fwd-to 0 m (i32-vec-make n 0)))
-           (rev-off (prefix-sum-off rdeg 0 n 0 (i32-vec-make (fx+ n 1) 0)))
+           (rev-off (lim/prefix-sum-off rdeg 0 n 0 (i32-vec-make (fx+ n 1) 0)))
            (rev-to (if (fx= n 0) (i32-vec-make 0 0)
                      (scatter-rev-to fwd-off fwd-to 0 n (i32-vec-ref fwd-off 0) (i32-vec-ref fwd-off 1)
-                       (clone-i32 rev-off (i32-vec-make (fx+ n 1) 0) 0 (fx+ n 1)) (i32-vec-make m 0))))
+                       (lim/copy-i32-n rev-off (i32-vec-make (fx+ n 1) 0) 0 (fx+ n 1)) (i32-vec-make m 0))))
            (rev-w (scatter-rev-w fwd-to fwd-w 0 m
-                    (clone-i32 rev-off (i32-vec-make (fx+ n 1) 0) 0 (fx+ n 1)) (i64-vec-make m 0))))
+                    (lim/copy-i32-n rev-off (i32-vec-make (fx+ n 1) 0) 0 (fx+ n 1)) (i64-vec-make m 0)))
+           (max-w (lim/max-i64-vec fwd-w 0 m 0))
+           (ok-tw (and (fx<= max-w 1073741823) (fx<= (fxshl m 1) 33554432)))
+           (fwd-tw (if ok-tw (lim/pack-tw fwd-to fwd-w 0 m (i32-vec-make (fxshl m 1) 0)) (i32-vec-make 0 0)))
+           (rev-tw (if ok-tw (lim/pack-tw rev-to rev-w 0 m (i32-vec-make (fxshl m 1) 0)) (i32-vec-make 0 0))))
       (make-roadgraph n m scale nil 0.0 (f64-vec-make 0 0.0) (f64-vec-make 0 0.0)
-        fwd-off fwd-to fwd-w fwd-wf rev-off rev-to rev-w)))
+        fwd-off fwd-to fwd-w fwd-wf rev-off rev-to rev-w max-w fwd-tw rev-tw)))
 
   ;; Builds a directed RoadGraph with exact nonnegative i64 edge weights under explicit limits.
   (def road-build-limits ((n int) (us i32-vec) (vs i32-vec) (ws i64-vec)
@@ -582,7 +408,8 @@
            (if (fx= m 0)
              (res/Ok (make-roadgraph 0 0 1.0 nil 0.0 (f64-vec-make 0 0.0) (f64-vec-make 0 0.0)
                        (i32-vec-make 1 0) (i32-vec-make 0 0) (i64-vec-make 0 0) (f64-vec-make 0 0.0)
-                       (i32-vec-make 1 0) (i32-vec-make 0 0) (i64-vec-make 0 0)))
+                       (i32-vec-make 1 0) (i32-vec-make 0 0) (i64-vec-make 0 0)
+                       0 (i32-vec-make 0 0) (i32-vec-make 0 0)))
              (res/Err "pathfind: edges present in empty graph")))
           (t
            (match (validate-count-i64 ni (safe-max-w ni) us vs ws 0 m (i32-vec-make ni 0))
@@ -592,44 +419,6 @@
   ;; Builds a directed RoadGraph with exact nonnegative i64 edge weights under default limits.
   (def road-build ((n int) (us i32-vec) (vs i32-vec) (ws i64-vec)) -> (res/Result RoadGraph str)
     (road-build-limits n us vs ws (lim/default-path-limits)))
-
-  ;; Validates f64 weights (finite, >= 0, <= 1e15) and returns maximum weight or Err.
-  (def- scan-f64-weights ((n i64) (us &i32-vec) (vs &i32-vec) (ws &f64-vec)
-                          (i i64) (m i64) (max-w f64)) -> (res/Result f64 str)
-    (if (fx>= i m) (res/Ok max-w)
-      (let ((u (i32-vec-ref us i)) (v (i32-vec-ref vs i)) (w (f64-vec-ref ws i)))
-        (cond
-          ((or (fx< u 0) (fx>= u n) (fx< v 0) (fx>= v n))
-           (res/Err "pathfind: edge endpoint out of bounds"))
-          ((or (not (lim/nonneg-finite? w)) (f64> w 1e15))
-           (res/Err "pathfind: edge weight must be finite, nonnegative, and <= 1e15"))
-          (t (scan-f64-weights n us vs ws (fx+ i 1) m (if (f64> w max-w) w max-w)))))))
-
-  ;; Picks a power-of-2 integer scale S across the full binary64 range keeping max-w * S <= cap.
-  (def- pick-f64-scale ((cap f64) (s f64) (steps i64)) -> f64
-    (cond
-      ((fx>= steps 1100) s)
-      ((and (f64< s 4.5e307) (f64< (f64* s 2.0) cap)) (pick-f64-scale cap (f64* s 2.0) (fx+ steps 1)))
-      ((and (f64> s cap) (f64> s 1e-300)) (pick-f64-scale cap (f64* s 0.5) (fx+ steps 1)))
-      (t s)))
-
-  ;; Quantizes validated finite nonnegative f64 weights into i64-vec using scale S, rejecting any positive
-  ;; weight that underflows to 0 or exceeds 1e-6 relative quantization error.
-  (def- scale-f64-weights ((ws &f64-vec) (s f64) (i i64) (m i64) (out !i64-vec)) -> (res/Result i64-vec str)
-    (if (fx>= i m) (res/Ok out)
-      (let ((w (f64-vec-ref ws i)))
-        (if (f64= w 0.0)
-          (scale-f64-weights ws s (fx+ i 1) m (i64-vec-set out i 0))
-          (let* ((scaled (f64* w s))
-                 (q (f64->int (f64+ scaled 0.5)))
-                 (diff (f64- (f64 q) scaled))
-                 (adiff (if (f64< diff 0.0) (f64- 0.0 diff) diff)))
-            (cond
-              ((fx<= q 0)
-               (res/Err "pathfind: positive f64 weight underflows integer quantization (weight ratio too wide)"))
-              ((f64> adiff (f64* scaled 1e-6))
-               (res/Err "pathfind: f64 weight quantization error exceeds 1e-6 relative tolerance"))
-              (t (scale-f64-weights ws s (fx+ i 1) m (i64-vec-set out i q)))))))))
 
   ;; Builds a directed RoadGraph from finite nonnegative f64 weights under explicit limits.
   ;; Quantizes weights by a power-of-2 scale within 1e-6 relative error (rejecting underflow or wider ratios)
@@ -650,16 +439,17 @@
            (if (fx= m 0)
              (res/Ok (make-roadgraph 0 0 1.0 nil 0.0 (f64-vec-make 0 0.0) (f64-vec-make 0 0.0)
                        (i32-vec-make 1 0) (i32-vec-make 0 0) (i64-vec-make 0 0) (f64-vec-make 0 0.0)
-                       (i32-vec-make 1 0) (i32-vec-make 0 0) (i64-vec-make 0 0)))
+                       (i32-vec-make 1 0) (i32-vec-make 0 0) (i64-vec-make 0 0)
+                       0 (i32-vec-make 0 0) (i32-vec-make 0 0)))
              (res/Err "pathfind: edges present in empty graph")))
           (t
-           (match (scan-f64-weights ni us vs ws 0 m 0.0)
+           (match (lim/scan-f64-weights ni us vs ws 0 m 0.0)
              ((res/Err e) (res/Err e))
              ((res/Ok max-w)
               (let ((scale (if (f64> max-w 0.0)
-                             (pick-f64-scale (f64/ (f64* 0.5 (f64 (safe-max-w ni))) max-w) 1.0 0)
+                             (lim/pick-f64-scale (f64/ (f64* 0.5 (f64 (safe-max-w ni))) max-w) 1.0 0)
                              1.0)))
-                (match (scale-f64-weights ws scale 0 m (i64-vec-make m 0))
+                (match (lim/scale-f64-weights ws scale 0 m (i64-vec-make m 0))
                   ((res/Err e) (res/Err e))
                   ((res/Ok wi)
                    (match (validate-count-i64 ni (safe-max-w ni) us vs wi 0 m (i32-vec-make ni 0))
@@ -669,30 +459,6 @@
   ;; Builds a directed RoadGraph from finite nonnegative f64 weights under default limits (quantized <= 1e-6 rel err).
   (def road-build-f64 ((n int) (us i32-vec) (vs i32-vec) (ws f64-vec)) -> (res/Result RoadGraph str)
     (road-build-f64-limits n us vs ws (lim/default-path-limits)))
-
-  ;; Verifies all coordinate pairs are finite IEEE-754 doubles within safe difference magnitude.
-  (def- check-coords-finite ((xs &f64-vec) (ys &f64-vec) (i i64) (n i64)) -> bool
-    (if (fx>= i n) t
-      (let ((x (f64-vec-ref xs i)) (y (f64-vec-ref ys i)))
-        (and (lim/finite? x) (lim/finite? y)
-             (not (f64> x 1e100)) (not (f64< x -1e100))
-             (not (f64> y 1e100)) (not (f64< y -1e100))
-             (check-coords-finite xs ys (fx+ i 1) n)))))
-
-  ;; Max-component scaled Euclidean norm sqrt(dx^2 + dy^2) for sub-1e-145 deltas whose squares underflow.
-  (def- f64-hypot-scaled ((dx f64) (dy f64)) -> f64
-    (let* ((ax (if (f64< dx 0.0) (f64- 0.0 dx) dx))
-           (ay (if (f64< dy 0.0) (f64- 0.0 dy) dy))
-           (hi (if (f64> ax ay) ax ay))
-           (lo (if (f64> ax ay) ay ax)))
-      (if (not (f64> hi 0.0)) 0.0
-        (let ((r (f64/ lo hi)))
-          (f64* hi (f64sqrt (f64+ 1.0 (f64* r r))))))))
-
-  ;; Overflow- and underflow-safe Euclidean norm sqrt(dx^2 + dy^2) with direct sqrt fast path above 1e-290.
-  (def- f64-hypot ((dx f64) (dy f64)) -> f64
-    (let ((s2 (f64+ (f64* dx dx) (f64* dy dy))))
-      (if (f64> s2 1.0e-290) (f64sqrt s2) (f64-hypot-scaled dx dy))))
 
   ;; Computes the largest provably consistent inverse-speed bound so integer truncated potentials never overestimate.
   (def- calc-inv-speed ((g RoadGraph) (xs &f64-vec) (ys &f64-vec)
@@ -710,23 +476,13 @@
               (w (i64-vec-ref (roadgraph-fwd-w g) ei))
               (dx (f64- (f64-vec-ref xs v) (f64-vec-ref xs u)))
               (dy (f64- (f64-vec-ref ys v) (f64-vec-ref ys u)))
-              (d (f64-hypot dx dy)))
+              (d (lim/f64-hypot dx dy)))
          (cond
            ((not (f64> d 0.0)) (calc-inv-speed g xs ys u (fx+ ei 1) hi best))
            ((fx<= w 1) 0.0)
            (t
             (let ((cand (f64/ (f64 (fx- w 1)) d)))
               (calc-inv-speed g xs ys u (fx+ ei 1) hi (if (f64< cand best) cand best)))))))))
-
-  ;; Computes L1 bounding-box diameter across all vertices to guarantee bidir-pot stays safely in fixnum range.
-  (def- coords-diam ((xs &f64-vec) (ys &f64-vec) (i i64) (n i64)
-                     (mnx f64) (mxx f64) (mny f64) (mxy f64)) -> f64
-    (if (fx>= i n)
-      (f64+ (f64- mxx mnx) (f64- mxy mny))
-      (let ((x (f64-vec-ref xs i)) (y (f64-vec-ref ys i)))
-        (coords-diam xs ys (fx+ i 1) n
-          (if (f64< x mnx) x mnx) (if (f64> x mxx) x mxx)
-          (if (f64< y mny) y mny) (if (f64> y mxy) y mxy)))))
 
   ;; Builds a RoadGraph with finite vertex coordinates for consistent Bidirectional A* potentials.
   (def road-build-coords-limits ((n int) (us i32-vec) (vs i32-vec) (ws i64-vec)
@@ -738,20 +494,21 @@
          (cond
            ((not (and (fx= (len xs) ni) (fx= (len ys) ni)))
             (res/Err "pathfind: coordinate vector length mismatch"))
-           ((not (check-coords-finite xs ys 0 ni))
+           ((not (lim/check-coords-finite xs ys 0 ni))
             (res/Err "pathfind: non-finite vertex coordinate"))
            (t
             (let* ((raw-inv (if (fx= ni 0) 0.0
                               (calc-inv-speed g xs ys 0 (i32-vec-ref (roadgraph-fwd-off g) 0)
                                 (i32-vec-ref (roadgraph-fwd-off g) 1) 1e300)))
                    (diam (if (fx= ni 0) 0.0
-                           (coords-diam xs ys 1 ni (f64-vec-ref xs 0) (f64-vec-ref xs 0)
+                           (lim/coords-diam xs ys 1 ni (f64-vec-ref xs 0) (f64-vec-ref xs 0)
                              (f64-vec-ref ys 0) (f64-vec-ref ys 0))))
                    (safe (and (f64> raw-inv 0.0) (lim/finite? diam) (not (f64> (f64* diam raw-inv) 1e14))))
                    (inv-s (if safe raw-inv 0.0)))
               (res/Ok (make-roadgraph ni (roadgraph-m g) (roadgraph-scale g) safe inv-s xs ys
                         (roadgraph-fwd-off g) (roadgraph-fwd-to g) (roadgraph-fwd-w g) (roadgraph-fwd-wf64 g)
-                        (roadgraph-rev-off g) (roadgraph-rev-to g) (roadgraph-rev-w g))))))))))
+                        (roadgraph-rev-off g) (roadgraph-rev-to g) (roadgraph-rev-w g)
+                        (roadgraph-max-w g) (roadgraph-fwd-tw g) (roadgraph-rev-tw g))))))))))
 
   ;; Builds a RoadGraph with coordinates under default limits.
   (def road-build-coords ((n int) (us i32-vec) (vs i32-vec) (ws i64-vec)
@@ -805,12 +562,12 @@
            (t
             (let* (((ws2 !i64-vec) (i64-vec-set (i64-vec-set ws vo nd) (fx+ vo 1)
                                      (fxor (fxshl 1 24) (fx+ u 1))))
-                   ((h2 !i64-vec) (rheap-push heap nd v)))
+                   ((h2 !i64-vec) (lim/heap-push heap nd v)))
               (dijkstra-loop g target u du (fx+ ei 1) hi exp max-exp ws2 h2))))))
       ((fx<= (i64-vec-ref heap 0) 0) (res/Ok (no-road-path exp)))
       (t
        (let* ((nu (i64-vec-ref heap 2))
-              ((h1 !i64-vec) (rheap-pop heap))
+              ((h1 !i64-vec) (lim/heap-pop heap))
               (uo (fxshl nu 1))
               (meta (i64-vec-ref ws (fx+ uo 1)))
               (st (fxshr meta 24)))
@@ -855,8 +612,8 @@
   (def- bidir-pot-scaled ((g RoadGraph) (v i64) (s i64) (t-node i64) (inv f64)) -> i64
     (let* ((xs (roadgraph-xs g)) (ys (roadgraph-ys g))
            (vx (f64-vec-ref xs v)) (vy (f64-vec-ref ys v))
-           (ht (f64-hypot (f64- vx (f64-vec-ref xs t-node)) (f64- vy (f64-vec-ref ys t-node))))
-           (hs (f64-hypot (f64- vx (f64-vec-ref xs s)) (f64- vy (f64-vec-ref ys s)))))
+           (ht (lim/f64-hypot (f64- vx (f64-vec-ref xs t-node)) (f64- vy (f64-vec-ref ys t-node))))
+           (hs (lim/f64-hypot (f64- vx (f64-vec-ref xs s)) (f64- vy (f64-vec-ref ys s)))))
       (f64->int (f64* 0.5 (f64* inv (f64- ht hs))))))
 
   ;; Consistent balanced potential pf(v) = floor(0.5 * inv-speed * (euc(v, t) - euc(v, s))), or 0 without coords.
@@ -948,8 +705,8 @@
                       ((ws1 !i64-vec) (i64-vec-set (i64-vec-set ws so 0) (fx+ so 1) (fxshl stamp 24)))
                       ((ws2 !i64-vec) (i64-vec-set (i64-vec-set ws1 (fx+ to 2) 0) (fx+ to 3) (fxshl stamp 24)))
                       ((ws3 !i64-vec) (i64-vec-set (i64-vec-set ws2 ms -1) (fx+ ms 1) 0))
-                      ((hf1 !i64-vec) (rheap-push (lim/heap-reset hf) ps s))
-                      ((hb1 !i64-vec) (rheap-push (lim/heap-reset hb) pt t-node)))
+                      ((hf1 !i64-vec) (lim/heap-push (lim/heap-reset hf) ps s))
+                      ((hb1 !i64-vec) (lim/heap-push (lim/heap-reset hb) pt t-node)))
                  (bidir-loop (build-bidir-cfg g s t-node (bidircfg-max-exp cfg) bctx qi)
                    1 0 0 0 0 (lim/inf-i64) stamp ws3 hf1 hb1 out)))))))
       ((fx= mode 2)
@@ -972,7 +729,7 @@
               (let* ((key (if (bidircfg-has-coords cfg)
                             (fx+ nd (bidir-pot (bidircfg-g cfg) v (bidircfg-s cfg) (bidircfg-t-node cfg))) nd))
                      ((ws2 !i64-vec) (i64-vec-set (i64-vec-set ws0 vo nd) (fx+ vo 1) (fxor (fxshl stamp 24) (fx+ u 1))))
-                     ((hf2 !i64-vec) (rheap-push hf key v)))
+                     ((hf2 !i64-vec) (lim/heap-push hf key v)))
                 (bidir-loop cfg 2 u du (fx+ ei 1) hi mu2 stamp ws2 hf2 hb out)))))))
       ((fx= mode 3)
        (if (fx>= ei hi)
@@ -994,7 +751,7 @@
               (let* ((key (if (bidircfg-has-coords cfg)
                             (fx- nd (bidir-pot (bidircfg-g cfg) nu (bidircfg-s cfg) (bidircfg-t-node cfg))) nd))
                      ((ws2 !i64-vec) (i64-vec-set (i64-vec-set ws0 (fx+ uo 2) nd) (fx+ uo 3) (fxor (fxshl stamp 24) (fx+ u 1))))
-                     ((hb2 !i64-vec) (rheap-push hb key nu)))
+                     ((hb2 !i64-vec) (lim/heap-push hb key nu)))
                 (bidir-loop cfg 3 u du (fx+ ei 1) hi mu2 stamp ws2 hf hb2 out)))))))
       (t
        (let ((ms (bidircfg-m-slot cfg)))
@@ -1009,7 +766,7 @@
                  0 0 0 0 0 (lim/inf-i64) (fx+ stamp 2) ws hf hb out2)))
            (let ((closed (fx+ stamp 1)))
              (if (fx<= (i64-vec-ref hf 1) (i64-vec-ref hb 1))
-               (let* ((nu (i64-vec-ref hf 2)) ((hf1 !i64-vec) (rheap-pop hf))
+               (let* ((nu (i64-vec-ref hf 2)) ((hf1 !i64-vec) (lim/heap-pop hf))
                       (uo (fxshl nu 2)) (meta (i64-vec-ref ws (fx+ uo 1))))
                  (if (fx= (fxshr meta 24) closed)
                    (bidir-loop cfg 1 0 0 0 0 mu stamp ws hf1 hb out)
@@ -1024,7 +781,7 @@
                               ((ws2 !i64-vec) (if hit (i64-vec-set ws1 ms (fxor (fxshl nu 24) nu)) ws1))
                               (off (bidircfg-fwd-off cfg)))
                          (bidir-loop cfg 2 nu ndu (i32-vec-ref off nu) (i32-vec-ref off (fx+ nu 1)) mu2 stamp ws2 hf1 hb out))))))
-               (let* ((nv (i64-vec-ref hb 2)) ((hb1 !i64-vec) (rheap-pop hb))
+               (let* ((nv (i64-vec-ref hb 2)) ((hb1 !i64-vec) (lim/heap-pop hb))
                       (vo (fxshl nv 2)) (meta (i64-vec-ref ws (fx+ vo 3))))
                  (if (fx= (fxshr meta 24) closed)
                    (bidir-loop cfg 1 0 0 0 0 mu stamp ws hf hb1 out)
@@ -1058,8 +815,8 @@
                   ((ws0 !i64-vec) (i64-vec-set (i64-vec-set (i64-vec-make (fx+ ms 2) 0) so 0) (fx+ so 1) (fxshl 2 24)))
                   ((ws1 !i64-vec) (i64-vec-set (i64-vec-set ws0 (fx+ to 2) 0) (fx+ to 3) (fxshl 2 24)))
                   ((ws !i64-vec) (i64-vec-set (i64-vec-set ws1 ms -1) (fx+ ms 1) 0))
-                  ((hf !i64-vec) (rheap-push (lim/heap-new 256) ps si))
-                  ((hb !i64-vec) (rheap-push (lim/heap-new 256) pt ti)))
+                  ((hf !i64-vec) (lim/heap-push (lim/heap-new 256) ps si))
+                  ((hb !i64-vec) (lim/heap-push (lim/heap-new 256) pt ti)))
              (match (bidir-loop (build-bidir-cfg g si ti (lim/pathlimits-max-expansions limits) nil 0)
                       1 0 0 0 0 (lim/inf-i64) 2 ws hf hb (vec-make 1 (no-road-path 0)))
                ((res/Err e) (res/Err e))
@@ -1077,141 +834,205 @@
           (check-road-batch n srcs dsts (fx+ i 1) q)
           (res/Err "pathfind: batch vertex id out of bounds")))))
 
-  ;; Pops any stale closed vertices from the top of forward (off-st=1) or backward (off-st=3) heap in buf.
-  (def- bidir-trim-heap ((buf !i64-vec) (h0 i64) (closed i64) (off-st i64)) -> !i64-vec
-    (let ((sz (i64-vec-ref buf h0)))
-      (if (fx<= sz 0) buf
-        (let ((v (fxand (i64-vec-ref buf (fx+ h0 1)) 2097151)))
-          (if (not (fx= (fxshr (i64-vec-ref buf (fx+ (fxshl v 2) off-st)) 24) closed)) buf
-            (let ((nsz (fx- sz 1)))
-              (if (fx<= nsz 0) (i64-vec-set buf h0 0)
-                (let ((last (i64-vec-ref buf (fx+ h0 sz))))
-                  (bidir-trim-heap (pheap-dn-at (i64-vec-set buf h0 nsz) h0 0 nsz last) h0 closed off-st)))))))))
+  ;; O(1) 2-level bitmask scan (16 words x 16 bits = 256 circular Dial buckets) returning distance delta to next non-empty bucket.
+  (def- dial-next-delta ((buf &i32-vec) (bm0 i64) (cur-d i64) (summary i64)) -> i64
+    (let* ((pos (fxand cur-d 255)) (w (fxshr pos 4)) (bit (fxand pos 15))
+           (rem (fxshr (i32-vec-ref buf (fx+ bm0 w)) bit)))
+      (if (not (fx= rem 0))
+        (i64-ctz rem)
+        (let* ((w1 (fx+ w 1))
+               (rot (fxor (fxshr summary w1) (fxshl (fxand summary (fx- (fxshl 1 w1) 1)) (fx- 15 w))))
+               (dw (i64-ctz rot))
+               (nw (fxand (fx+ w1 dw) 15))
+               (nb (i64-ctz (i32-vec-ref buf (fx+ bm0 nw)))))
+          (fx+ (fx- 16 bit) (fx+ (fxshl dw 4) nb))))))
 
-  ;; Tight forward-edge relaxation loop for Bidirectional Dijkstra (zero mode dispatch, updates mu in buf[ms+2]).
-  (def- bidir-relax-f ((fto i32-vec) (fw i64-vec) (t-node i64) (ms i64) (hf0 i64) (hcap i64)
-                       (stamp i64) (u i64) (du i64) (ei i64) (hi i64) (mu i64) (buf !i64-vec)) -> !i64-vec
-    (if (fx>= ei hi) (i64-vec-set buf (fx+ ms 2) mu)
-      (let* ((v (i32-vec-ref fto ei)) (nd (fx+ du (i64-vec-ref fw ei)))
-             (vo (fxshl v 2)) (closed (fx+ stamp 1))
-             (stb (fxshr (i64-vec-ref buf (fx+ vo 3)) 24))
-             (hit (and (or (fx= stb closed) (fx= v t-node)) (fx< (fx+ nd (i64-vec-ref buf (fx+ vo 2))) mu)))
-             (mu2 (if hit (fx+ nd (i64-vec-ref buf (fx+ vo 2))) mu))
-             ((b0 !i64-vec) (if hit (i64-vec-set buf ms (fxor (fxshl u 24) v)) buf))
-             (stf (fxshr (i64-vec-ref b0 (fx+ vo 1)) 24)))
-        (cond
-          ((or (fx= stf closed) (and (fx= stf stamp) (fx>= nd (i64-vec-ref b0 vo))))
-           (bidir-relax-f fto fw t-node ms hf0 hcap stamp u du (fx+ ei 1) hi mu2 b0))
-          ((fx>= (i64-vec-ref b0 hf0) hcap) (i64-vec-set b0 (fx+ ms 3) 2))
-          (t (let* ((sz (i64-vec-ref b0 hf0)) (kv (fxor (fxshl nd 21) v))
-                    ((b1 !i64-vec) (i64-vec-set (i64-vec-set (i64-vec-set b0 vo nd) (fx+ vo 1) (fxor (fxshl stamp 24) (fx+ u 1))) hf0 (fx+ sz 1)))
-                    ((b2 !i64-vec) (if (and (fx> sz 0) (fx< kv (i64-vec-ref b1 (fx+ hf0 (fx+ (fxshr (fx- sz 1) 2) 1)))))
-                                     (pheap-up-at b1 hf0 sz kv) (i64-vec-set b1 (fx+ hf0 (fx+ sz 1)) kv))))
-               (bidir-relax-f fto fw t-node ms hf0 hcap stamp u du (fx+ ei 1) hi mu2 b2)))))))
+  ;; Resets every active bucket head indicated by 16-bit mask m in word w back to -1.
+  (def- dial-clear-word ((buf !i32-vec) (h0 i64) (base i64) (m i64)) -> !i32-vec
+    (if (fx= m 0) buf
+      (let ((b (i64-ctz m)))
+        (dial-clear-word (i32-vec-set buf (fx+ h0 (fx+ base b)) -1) h0 base (fxand m (fx- m 1))))))
 
-  ;; Tight backward-edge relaxation loop for Bidirectional Dijkstra (zero mode dispatch, updates mu in buf[ms+2]).
-  (def- bidir-relax-b ((rto i32-vec) (rw i64-vec) (s i64) (ms i64) (hb0 i64) (hcap i64)
-                       (stamp i64) (u i64) (du i64) (ei i64) (hi i64) (mu i64) (buf !i64-vec)) -> !i64-vec
-    (if (fx>= ei hi) (i64-vec-set buf (fx+ ms 2) mu)
-      (let* ((nu (i32-vec-ref rto ei)) (nd (fx+ du (i64-vec-ref rw ei)))
-             (uo (fxshl nu 2)) (closed (fx+ stamp 1))
-             (stf (fxshr (i64-vec-ref buf (fx+ uo 1)) 24))
-             (hit (and (or (fx= stf closed) (fx= nu s)) (fx< (fx+ (i64-vec-ref buf uo) nd) mu)))
-             (mu2 (if hit (fx+ (i64-vec-ref buf uo) nd) mu))
-             ((b0 !i64-vec) (if hit (i64-vec-set buf ms (fxor (fxshl nu 24) u)) buf))
-             (stb (fxshr (i64-vec-ref b0 (fx+ uo 3)) 24)))
-        (cond
-          ((or (fx= stb closed) (and (fx= stb stamp) (fx>= nd (i64-vec-ref b0 (fx+ uo 2)))))
-           (bidir-relax-b rto rw s ms hb0 hcap stamp u du (fx+ ei 1) hi mu2 b0))
-          ((fx>= (i64-vec-ref b0 hb0) hcap) (i64-vec-set b0 (fx+ ms 3) 2))
-          (t (let* ((sz (i64-vec-ref b0 hb0)) (kv (fxor (fxshl nd 21) nu))
-                    ((b1 !i64-vec) (i64-vec-set (i64-vec-set (i64-vec-set b0 (fx+ uo 2) nd) (fx+ uo 3) (fxor (fxshl stamp 24) (fx+ u 1))) hb0 (fx+ sz 1)))
-                    ((b2 !i64-vec) (if (and (fx> sz 0) (fx< kv (i64-vec-ref b1 (fx+ hb0 (fx+ (fxshr (fx- sz 1) 2) 1)))))
-                                     (pheap-up-at b1 hb0 sz kv) (i64-vec-set b1 (fx+ hb0 (fx+ sz 1)) kv))))
-               (bidir-relax-b rto rw s ms hb0 hcap stamp u du (fx+ ei 1) hi mu2 b2)))))))
+  ;; Clears only the non-empty Dial buckets using the 16-bit summary mask (O(active buckets), zero O(N) memset).
+  (def- dial-clear-heads ((buf !i32-vec) (h0 i64) (bm0 i64) (sum i64)) -> !i32-vec
+    (if (fx= sum 0) buf
+      (let* ((w (i64-ctz sum))
+             (m (i32-vec-ref buf (fx+ bm0 w)))
+             ((b1 !i32-vec) (dial-clear-word (i32-vec-set buf (fx+ bm0 w) 0) h0 (fxshl w 4) m)))
+        (dial-clear-heads b1 h0 bm0 (fxand sum (fx- sum 1))))))
 
-  ;; Clean single-buffer Bidirectional Dijkstra driver matching C's exact stale-top trimming (zero mode dispatch).
-  (def- bidir-one ((foff i32-vec) (fto i32-vec) (fw i64-vec) (roff i32-vec) (rto i32-vec) (rw i64-vec)
-                   (s i64) (t-node i64) (ms i64) (hf0 i64) (hb0 i64) (hcap i64) (max-exp i64) (stamp i64)
-                   (mu i64) (exp i64) (buf !i64-vec)) -> !i64-vec
-    (let* ((closed (fx+ stamp 1))
-           (fs0 (i64-vec-ref buf hf0))
-           ((ba !i64-vec) (if (and (fx> fs0 0) (fx= (fxshr (i64-vec-ref buf (fx+ (fxshl (fxand (i64-vec-ref buf (fx+ hf0 1)) 2097151) 2) 1)) 24) closed))
-                            (bidir-trim-heap buf hf0 closed 1) buf))
-           (bs0 (i64-vec-ref ba hb0))
-           ((b0 !i64-vec) (if (and (fx> bs0 0) (fx= (fxshr (i64-vec-ref ba (fx+ (fxshl (fxand (i64-vec-ref ba (fx+ hb0 1)) 2097151) 2) 3)) 24) closed))
-                            (bidir-trim-heap ba hb0 closed 3) ba))
-           (fsz (i64-vec-ref b0 hf0))
-           (bsz (i64-vec-ref b0 hb0)))
-      (cond
-        ((or (fx<= fsz 0) (fx<= bsz 0)
-             (fx>= (fx+ (fxshr (i64-vec-ref b0 (fx+ hf0 1)) 21) (fxshr (i64-vec-ref b0 (fx+ hb0 1)) 21)) mu))
-         (i64-vec-set (i64-vec-set (i64-vec-set b0 (fx+ ms 1) exp) (fx+ ms 2) mu) (fx+ ms 3) 0))
-        ((fx>= exp max-exp) (i64-vec-set b0 (fx+ ms 3) 1))
-        (t
-         (let ((fk (fxshr (i64-vec-ref b0 (fx+ hf0 1)) 21)) (bk (fxshr (i64-vec-ref b0 (fx+ hb0 1)) 21)))
-           (if (fx<= fk bk)
-             (let* ((nu (fxand (i64-vec-ref b0 (fx+ hf0 1)) 2097151)) (nsz (fx- fsz 1))
-                    (last (i64-vec-ref b0 (fx+ hf0 fsz)))
-                    ((b1 !i64-vec) (if (fx<= nsz 0) (i64-vec-set b0 hf0 0) (pheap-dn-at (i64-vec-set b0 hf0 nsz) hf0 0 nsz last)))
-                    (uo (fxshl nu 2)) (meta (i64-vec-ref b1 (fx+ uo 1))) (ndu (i64-vec-ref b1 uo))
-                    (stb (fxshr (i64-vec-ref b1 (fx+ uo 3)) 24))
-                    (hit (and (fx= stb closed) (fx< (fx+ ndu (i64-vec-ref b1 (fx+ uo 2))) mu)))
-                    (mu2 (if hit (fx+ ndu (i64-vec-ref b1 (fx+ uo 2))) mu))
-                    ((b2 !i64-vec) (i64-vec-set b1 (fx+ uo 1) (fxor (fxshl closed 24) (fxand meta 16777215))))
-                    ((b3 !i64-vec) (if hit (i64-vec-set b2 ms (fxor (fxshl nu 24) nu)) b2))
-                    ((b4 !i64-vec) (bidir-relax-f fto fw t-node ms hf0 hcap stamp nu ndu
-                                     (i32-vec-ref foff nu) (i32-vec-ref foff (fx+ nu 1)) mu2 b3)))
-               (if (fx> (i64-vec-ref b4 (fx+ ms 3)) 0) b4
-                 (bidir-one foff fto fw roff rto rw s t-node ms hf0 hb0 hcap max-exp stamp
-                   (i64-vec-ref b4 (fx+ ms 2)) (fx+ exp 1) b4)))
-             (let* ((nv (fxand (i64-vec-ref b0 (fx+ hb0 1)) 2097151)) (nsz (fx- bsz 1))
-                    (last (i64-vec-ref b0 (fx+ hb0 bsz)))
-                    ((b1 !i64-vec) (if (fx<= nsz 0) (i64-vec-set b0 hb0 0) (pheap-dn-at (i64-vec-set b0 hb0 nsz) hb0 0 nsz last)))
-                    (vo (fxshl nv 2)) (meta (i64-vec-ref b1 (fx+ vo 3))) (ndv (i64-vec-ref b1 (fx+ vo 2)))
-                    (stf (fxshr (i64-vec-ref b1 (fx+ vo 1)) 24))
-                    (hit (and (fx= stf closed) (fx< (fx+ (i64-vec-ref b1 vo) ndv) mu)))
-                    (mu2 (if hit (fx+ (i64-vec-ref b1 vo) ndv) mu))
-                    ((b2 !i64-vec) (i64-vec-set b1 (fx+ vo 3) (fxor (fxshl closed 24) (fxand meta 16777215))))
-                    ((b3 !i64-vec) (if hit (i64-vec-set b2 ms (fxor (fxshl nv 24) nv)) b2))
-                    ((b4 !i64-vec) (bidir-relax-b rto rw s ms hb0 hcap stamp nv ndv
-                                     (i32-vec-ref roff nv) (i32-vec-ref roff (fx+ nv 1)) mu2 b3)))
-               (if (fx> (i64-vec-ref b4 (fx+ ms 3)) 0) b4
-                 (bidir-one foff fto fw roff rto rw s t-node ms hf0 hb0 hcap max-exp stamp
-                   (i64-vec-ref b4 (fx+ ms 2)) (fx+ exp 1) b4)))))))))
+  ;; Counts vertices along forward (side=1) or backward (side=3) parent chain packed in ws[4*cur + side] low 18 bits.
+  (def- dial-chain-len ((buf &i32-vec) (side i64) (cur i64) (steps i64) (max-n i64)) -> i64
+    (let ((par (fx- (fxand (i32-vec-ref buf (fx+ (fxshl cur 2) side)) 262143) 1)))
+      (if (or (fx< par 0) (fx>= steps max-n)) (if (fx= side 1) (fx+ steps 1) steps)
+        (dial-chain-len buf side par (fx+ steps 1) max-n))))
 
-  ;; Outer batch driver for single-buffer Bidirectional Dijkstra (O(1) stack: 1 driver frame + 1 kernel frame).
-  (def- bidir-fast-batch ((g RoadGraph) (foff i32-vec) (fto i32-vec) (fw i64-vec)
-                           (roff i32-vec) (rto i32-vec) (rw i64-vec) (srcs i32-vec) (dsts i32-vec)
-                           (qcount i64) (qi i64) (max-exp i64) (ms i64) (hf0 i64) (hb0 i64) (hcap i64)
-                           (stamp i64) (buf !i64-vec) (out (!vec RoadPath))) -> (res/Result (vec RoadPath) str)
+  ;; Fills forward half [0..flen-1] from meet-u back to s borrowing packed Dial buf.
+  (def- dial-fill-f ((buf &i32-vec) (cur i64) (idx i64) (nodes !i32-vec)) -> !i32-vec
+    (let* (((n1 !i32-vec) (i32-vec-set nodes idx cur))
+           (par (fx- (fxand (i32-vec-ref buf (fx+ (fxshl cur 2) 1)) 262143) 1)))
+      (if (or (fx< par 0) (fx<= idx 0)) n1 (dial-fill-f buf par (fx- idx 1) n1))))
+
+  ;; Fills backward half [flen..total-1] from start-b forward to t borrowing packed Dial buf.
+  (def- dial-fill-b ((buf &i32-vec) (cur i64) (idx i64) (total i64) (nodes !i32-vec)) -> !i32-vec
+    (if (or (fx< cur 0) (fx>= idx total)) nodes
+      (let ((par (fx- (fxand (i32-vec-ref buf (fx+ (fxshl cur 2) 3)) 262143) 1)))
+        (dial-fill-b buf par (fx+ idx 1) total (i32-vec-set nodes idx cur)))))
+
+  ;; Reconstructs the full s -> meet -> t Bidirectional RoadPath from packed Dial !i32-vec buf (1 cache line/node).
+  (def- dial-recon-path ((g RoadGraph) (buf &i32-vec) (mu i64) (mu-u i64) (mu-v i64) (exp i64)) -> RoadPath
+    (let* ((max-n (roadgraph-n g))
+           (flen (dial-chain-len buf 1 mu-u 0 max-n))
+           (bsteps (dial-chain-len buf 3 mu-v 0 max-n))
+           (total (fx+ flen (if (fx= mu-u mu-v) bsteps (fx+ bsteps 1))))
+           (start-b (if (fx= mu-u mu-v) (fx- (fxand (i32-vec-ref buf (fx+ (fxshl mu-v 2) 3)) 262143) 1) mu-v))
+           ((n1 !i32-vec) (dial-fill-f buf mu-u (fx- flen 1) (i32-vec-make total 0)))
+           (nodes (dial-fill-b buf start-b flen total n1)))
+      (make-bidir-roadpath g mu nodes exp)))
+
+  ;; 6-GPR zero-TLS-spill forward edge relaxation for Dial Bidirectional Dijkstra (1 cache line/vertex: meta=(stamp<<18)|(par+1)).
+  ;; n4 = 4*n (offset of hf0; hb0=n4+256, bmf=n4+512, bmb=n4+528, ms=n4+544, pf0=n4+560), udu = (du<<18)|u, lo = stamp<<18.
+  (def- bidir-dial-relax-f ((ftw i32-vec) (buf !i32-vec) (n4lo i64) (udu i64) (ei i64) (hi i64)) -> !i32-vec
+    (if (fx>= ei hi) buf
+      (let* ((n4 (fxand n4lo 1048575)) (lo (fxand (fxshr n4lo 20) 2147483647)) (hi-st (fx+ lo 262144))
+             (v (i32-vec-ref ftw ei)) (nd (fx+ (fxshr udu 18) (i32-vec-ref ftw (fx+ ei 1))))
+             (vo (fxshl v 2)) (mf (i32-vec-ref buf (fx+ vo 1))))
+        (if (or (fx>= mf hi-st) (and (fx>= mf lo) (fx>= nd (i32-vec-ref buf vo))))
+          (bidir-dial-relax-f ftw buf n4lo udu (fx+ ei 2) hi)
+          (let* ((ms (fx+ n4 544)) (u (fxand udu 262143)) (mu (i32-vec-ref buf (fx+ ms 3)))
+                 (mb (i32-vec-ref buf (fx+ vo 3)))
+                 (cand-mu (if (fx>= mb lo) (fx+ nd (i32-vec-ref buf (fx+ vo 2))) mu))
+                 ((b0 !i32-vec)
+                  (if (fx< cand-mu mu) (i32-vec-set (i32-vec-set (i32-vec-set buf ms u) (fx+ ms 1) v) (fx+ ms 3) cand-mu) buf))
+                 (b (fxand nd 255)) (ho (fx+ n4 b)) (oldh (i32-vec-ref b0 ho))
+                 (tf (i32-vec-ref b0 (fx+ ms 5))) (po (fx+ (fx+ n4 560) (fxshl tf 1)))
+                 ((b1 !i32-vec) (i32-vec-set (i32-vec-set b0 vo nd) (fx+ vo 1) (fxor lo (fx+ u 1))))
+                 ((b2 !i32-vec) (i32-vec-set (i32-vec-set (i32-vec-set (i32-vec-set b1 po v) (fx+ po 1) oldh) ho tf) (fx+ ms 5) (fx+ tf 1))))
+            (if (fx>= oldh 0)
+              (bidir-dial-relax-f ftw b2 n4lo udu (fx+ ei 2) hi)
+              (let* ((bw (fxshr b 4)) (bmo (fx+ (fx+ n4 512) bw))
+                     (nbm (fxor (i32-vec-ref b2 bmo) (fxshl 1 (fxand b 15))))
+                     (nsf (fxor (i32-vec-ref b2 (fx+ ms 7)) (fxshl 1 bw))))
+                (bidir-dial-relax-f ftw (i32-vec-set (i32-vec-set b2 bmo nbm) (fx+ ms 7) nsf) n4lo udu (fx+ ei 2) hi))))))))
+
+  ;; 6-GPR zero-TLS-spill backward edge relaxation for Dial Bidirectional Dijkstra (1 cache line/vertex, zero separate par array).
+  (def- bidir-dial-relax-b ((rtw i32-vec) (buf !i32-vec) (n4lo i64) (udu i64) (ei i64) (hi i64)) -> !i32-vec
+    (if (fx>= ei hi) buf
+      (let* ((n4 (fxand n4lo 1048575)) (lo (fxand (fxshr n4lo 20) 2147483647)) (hi-st (fx+ lo 262144))
+             (nu (i32-vec-ref rtw ei)) (nd (fx+ (fxshr udu 18) (i32-vec-ref rtw (fx+ ei 1))))
+             (uo (fxshl nu 2)) (mb (i32-vec-ref buf (fx+ uo 3))))
+        (if (or (fx>= mb hi-st) (and (fx>= mb lo) (fx>= nd (i32-vec-ref buf (fx+ uo 2)))))
+          (bidir-dial-relax-b rtw buf n4lo udu (fx+ ei 2) hi)
+          (let* ((ms (fx+ n4 544)) (u (fxand udu 262143)) (mu (i32-vec-ref buf (fx+ ms 3)))
+                 (mf (i32-vec-ref buf (fx+ uo 1)))
+                 (cand-mu (if (fx>= mf lo) (fx+ (i32-vec-ref buf uo) nd) mu))
+                 ((b0 !i32-vec)
+                  (if (fx< cand-mu mu) (i32-vec-set (i32-vec-set (i32-vec-set buf ms nu) (fx+ ms 1) u) (fx+ ms 3) cand-mu) buf))
+                 (b (fxand nd 255)) (ho (fx+ (fx+ n4 256) b)) (oldh (i32-vec-ref b0 ho))
+                 (tb (i32-vec-ref b0 (fx+ ms 6))) (po (fx+ (i32-vec-ref b0 (fx+ ms 9)) (fxshl tb 1)))
+                 ((b1 !i32-vec) (i32-vec-set (i32-vec-set b0 (fx+ uo 2) nd) (fx+ uo 3) (fxor lo (fx+ u 1))))
+                 ((b2 !i32-vec) (i32-vec-set (i32-vec-set (i32-vec-set (i32-vec-set b1 po nu) (fx+ po 1) oldh) ho tb) (fx+ ms 6) (fx+ tb 1))))
+            (if (fx>= oldh 0)
+              (bidir-dial-relax-b rtw b2 n4lo udu (fx+ ei 2) hi)
+              (let* ((bw (fxshr b 4)) (bmo (fx+ (fx+ n4 528) bw))
+                     (nbm (fxor (i32-vec-ref b2 bmo) (fxshl 1 (fxand b 15))))
+                     (nsb (fxor (i32-vec-ref b2 (fx+ ms 8)) (fxshl 1 bw))))
+                (bidir-dial-relax-b rtw (i32-vec-set (i32-vec-set b2 bmo nbm) (fx+ ms 8) nsb) n4lo udu (fx+ ei 2) hi))))))))
+
+  ;; 9-param Dial Bidirectional Dijkstra pop driver: 1-cache-line ws [df,mf,db,mb], 32-vertex block alternation,
+  ;; lazy single-side bucket advance while mu == INF, and 6-GPR edge relaxation helpers.
+  (def- bidir-dial-one ((foff i32-vec) (ftw i32-vec) (roff i32-vec) (rtw i32-vec)
+                        (n4lo i64) (exp i64) (cdf i64) (cdb i64) (buf !i32-vec)) -> !i32-vec
+    (let* ((n4 (fxand n4lo 1048575)) (lo (fxand (fxshr n4lo 20) 2147483647)) (hi-st (fx+ lo 262144))
+           (ms (fx+ n4 544))
+           (sf (i32-vec-ref buf (fx+ ms 7))) (sb (i32-vec-ref buf (fx+ ms 8)))
+           (mu (i32-vec-ref buf (fx+ ms 3))))
+      (if (or (fx= sf 0) (fx= sb 0))
+        (i32-vec-set (i32-vec-set buf (fx+ ms 2) exp) (fx+ ms 4) 0)
+        (let* ((go-f (fx= (fxand exp 32) 0)) (has-mu (fx< mu 536870911))
+               (cdf1 (if (and (or go-f has-mu) (fx< (i32-vec-ref buf (fx+ n4 (fxand cdf 255))) 0))
+                       (fx+ cdf (dial-next-delta buf (fx+ n4 512) cdf sf)) cdf))
+               (cdb1 (if (and (or (not go-f) has-mu) (fx< (i32-vec-ref buf (fx+ (fx+ n4 256) (fxand cdb 255))) 0))
+                       (fx+ cdb (dial-next-delta buf (fx+ n4 528) cdb sb)) cdb)))
+          (cond
+            ((and has-mu (fx>= (fx+ cdf1 cdb1) mu))
+             (i32-vec-set (i32-vec-set buf (fx+ ms 2) exp) (fx+ ms 4) 0))
+            (go-f
+             (let* ((b (fxand cdf1 255)) (ho (fx+ n4 b)) (slot (i32-vec-ref buf ho))
+                    (po (fx+ (fx+ n4 560) (fxshl slot 1)))
+                    (nu (i32-vec-ref buf po)) (nxt (i32-vec-ref buf (fx+ po 1)))
+                    ((b1 !i32-vec) (i32-vec-set buf ho nxt))
+                    ((b2 !i32-vec)
+                     (if (fx>= nxt 0) b1
+                       (let* ((bw (fxshr b 4)) (bmo (fx+ (fx+ n4 512) bw))
+                              (nw (fxand (i32-vec-ref b1 bmo) (fxxor 65535 (fxshl 1 (fxand b 15)))))
+                              ((bt !i32-vec) (i32-vec-set b1 bmo nw)))
+                         (if (fx= nw 0) (i32-vec-set bt (fx+ ms 7) (fxand sf (fxxor 65535 (fxshl 1 bw)))) bt))))
+                    (uo (fxshl nu 2)) (mf (i32-vec-ref b2 (fx+ uo 1))))
+               (cond
+                 ((fx>= mf hi-st)
+                  (bidir-dial-one foff ftw roff rtw n4lo exp cdf1 cdb1 b2))
+                 ((fx>= exp (i32-vec-ref b2 (fx+ ms 10))) (i32-vec-set b2 (fx+ ms 4) 1))
+                 (t
+                  (let* ((du (i32-vec-ref b2 uo))
+                         ((b3 !i32-vec) (bidir-dial-relax-f ftw (i32-vec-set b2 (fx+ uo 1) (fx+ mf 262144)) n4lo
+                                          (fxor (fxshl du 18) nu) (fxshl (i32-vec-ref foff nu) 1)
+                                          (fxshl (i32-vec-ref foff (fx+ nu 1)) 1))))
+                    (bidir-dial-one foff ftw roff rtw n4lo (fx+ exp 1) cdf1 cdb1 b3))))))
+            (t
+             (let* ((b (fxand cdb1 255)) (ho (fx+ (fx+ n4 256) b)) (slot (i32-vec-ref buf ho))
+                    (po (fx+ (i32-vec-ref buf (fx+ ms 9)) (fxshl slot 1)))
+                    (nv (i32-vec-ref buf po)) (nxt (i32-vec-ref buf (fx+ po 1)))
+                    ((b1 !i32-vec) (i32-vec-set buf ho nxt))
+                    ((b2 !i32-vec)
+                     (if (fx>= nxt 0) b1
+                       (let* ((bw (fxshr b 4)) (bmo (fx+ (fx+ n4 528) bw))
+                              (nw (fxand (i32-vec-ref b1 bmo) (fxxor 65535 (fxshl 1 (fxand b 15)))))
+                              ((bt !i32-vec) (i32-vec-set b1 bmo nw)))
+                         (if (fx= nw 0) (i32-vec-set bt (fx+ ms 8) (fxand sb (fxxor 65535 (fxshl 1 bw)))) bt))))
+                    (vo (fxshl nv 2)) (mb (i32-vec-ref b2 (fx+ vo 3))))
+               (cond
+                 ((fx>= mb hi-st)
+                  (bidir-dial-one foff ftw roff rtw n4lo exp cdf1 cdb1 b2))
+                 ((fx>= exp (i32-vec-ref b2 (fx+ ms 10))) (i32-vec-set b2 (fx+ ms 4) 1))
+                 (t
+                  (let* ((dv (i32-vec-ref b2 (fx+ vo 2)))
+                         ((b3 !i32-vec) (bidir-dial-relax-b rtw (i32-vec-set b2 (fx+ vo 3) (fx+ mb 262144)) n4lo
+                                          (fxor (fxshl dv 18) nv) (fxshl (i32-vec-ref roff nv) 1)
+                                          (fxshl (i32-vec-ref roff (fx+ nv 1)) 1))))
+                    (bidir-dial-one foff ftw roff rtw n4lo (fx+ exp 1) cdf1 cdb1 b3)))))))))))
+
+  ;; Outer batch driver for packed 1-cache-line Dial Bidirectional Dijkstra (zero per-query allocs, O(1) stack).
+  (def- bidir-dial-batch ((g RoadGraph) (foff i32-vec) (ftw i32-vec) (roff i32-vec) (rtw i32-vec)
+                           (srcs i32-vec) (dsts i32-vec) (qcount i64) (qi i64) (max-exp i64)
+                           (n4 i64) (pb0 i64) (stamp i64)
+                           (buf !i32-vec) (out (!vec RoadPath))) -> (res/Result (vec RoadPath) str)
     (if (fx>= qi qcount) (res/Ok out)
       (let ((ns (i32-vec-ref srcs qi)) (nt (i32-vec-ref dsts qi)))
-        (if (fx= ns nt)
-          (bidir-fast-batch g foff fto fw roff rto rw srcs dsts qcount (fx+ qi 1) max-exp ms hf0 hb0 hcap stamp buf
-            (vec-set out qi (trivial-road-path ns)))
-          (let* ((so (fxshl ns 2)) (to (fxshl nt 2))
-                 ((b1 !i64-vec) (i64-vec-set (i64-vec-set buf so 0) (fx+ so 1) (fxshl stamp 24)))
-                 ((b2 !i64-vec) (i64-vec-set (i64-vec-set b1 (fx+ to 2) 0) (fx+ to 3) (fxshl stamp 24)))
-                 ((b3 !i64-vec) (i64-vec-set (i64-vec-set (i64-vec-set b2 ms -1) (fx+ ms 1) 0) (fx+ ms 3) 0))
-                 ((b4 !i64-vec) (i64-vec-set (i64-vec-set (i64-vec-set (i64-vec-set b3 hf0 1) (fx+ hf0 1) ns) hb0 1) (fx+ hb0 1) nt))
-                 ((b5 !i64-vec) (bidir-one foff fto fw roff rto rw ns nt ms hf0 hb0 hcap max-exp stamp (lim/inf-i64) 0 b4))
-                 (err (i64-vec-ref b5 (fx+ ms 3))))
-            (cond
-              ((fx= err 1) (res/Err "pathfind: max-expansions limit exceeded"))
-              ((fx= err 2)
-               (bidir-loop (build-bidir-cfg g 0 0 max-exp (make-roadbatchctx srcs dsts qcount) qi)
-                 0 0 0 0 0 (lim/inf-i64) (fx+ stamp 2) (i64-vec-make (fx+ ms 2) 0)
-                 (lim/heap-new 256) (lim/heap-new 256) out))
-              (t (let* ((meet (i64-vec-ref b5 ms)) (exp (i64-vec-ref b5 (fx+ ms 1))) (mu (i64-vec-ref b5 (fx+ ms 2)))
-                        (path (if (fx< meet 0) (no-road-path exp)
-                                (bidir-recon-path (build-bidir-cfg g ns nt max-exp nil qi) mu meet exp b5))))
-                   (bidir-fast-batch g foff fto fw roff rto rw srcs dsts qcount (fx+ qi 1) max-exp ms hf0 hb0 hcap
-                     (fx+ stamp 2) b5 (vec-set out qi path))))))))))
-
-  ;; True iff every edge weight in fw[0..m) satisfies n * max_w < 2^39 (safe for 1-word packed heap).
-  (def- weights-fit-packed? ((fw i64-vec) (n i64) (i i64) (m i64) (lim-w i64)) -> bool
-    (or (fx>= i m) (and (fx<= (i64-vec-ref fw i) lim-w) (weights-fit-packed? fw n (fx+ i 1) m lim-w))))
+        (cond
+          ((fx= ns nt)
+           (bidir-dial-batch g foff ftw roff rtw srcs dsts qcount (fx+ qi 1) max-exp n4 pb0 stamp buf
+             (vec-set out qi (trivial-road-path ns))))
+          ((fx>= stamp 8190)
+           (bidir-dial-batch g foff ftw roff rtw srcs dsts qcount qi max-exp n4 pb0 2 (lim/fill-i32-neg1 buf 0 n4) out))
+          (t
+           (let* ((ms (fx+ n4 544)) (pf0 (fx+ n4 560)) (lo (fxshl stamp 18))
+                  (so (fxshl ns 2)) (to (fxshl nt 2))
+                  ((b1 !i32-vec) (i32-vec-set (i32-vec-set buf so 0) (fx+ so 1) lo))
+                  ((b2 !i32-vec) (i32-vec-set (i32-vec-set b1 (fx+ to 2) 0) (fx+ to 3) lo))
+                  ((b3 !i32-vec) (i32-vec-set (i32-vec-set (i32-vec-set (i32-vec-set (i32-vec-set (i32-vec-set b2 ms -1) (fx+ ms 1) -1) (fx+ ms 3) 536870911) (fx+ ms 4) 0) (fx+ ms 5) 1) (fx+ ms 6) 1))
+                  ((b4 !i32-vec) (i32-vec-set (i32-vec-set (i32-vec-set (i32-vec-set (i32-vec-set (i32-vec-set b3 (fx+ ms 7) 1) (fx+ ms 8) 1) pf0 ns) (fx+ pf0 1) -1) pb0 nt) (fx+ pb0 1) -1))
+                  ((b5 !i32-vec) (i32-vec-set (i32-vec-set (i32-vec-set (i32-vec-set b4 n4 0) (fx+ n4 256) 0) (fx+ n4 512) 1) (fx+ n4 528) 1))
+                  ((b6 !i32-vec) (bidir-dial-one foff ftw roff rtw (fxor (fxshl lo 20) n4) 0 0 0 b5))
+                  (err (i32-vec-ref b6 (fx+ ms 4)))
+                  (sf-rem (i32-vec-ref b6 (fx+ ms 7))) (sb-rem (i32-vec-ref b6 (fx+ ms 8))))
+             (if (fx= err 1) (res/Err "pathfind: max-expansions limit exceeded")
+               (let* ((mu-u (i32-vec-ref b6 ms)) (mu-v (i32-vec-ref b6 (fx+ ms 1)))
+                      (exp (i32-vec-ref b6 (fx+ ms 2))) (mu (i32-vec-ref b6 (fx+ ms 3)))
+                      (path (if (fx< mu-u 0) (no-road-path exp) (dial-recon-path g b6 mu mu-u mu-v exp)))
+                      ((b7 !i32-vec) (dial-clear-heads (dial-clear-heads b6 n4 (fx+ n4 512) sf-rem) (fx+ n4 256) (fx+ n4 528) sb-rem)))
+                 (bidir-dial-batch g foff ftw roff rtw srcs dsts qcount (fx+ qi 1) max-exp n4 pb0 (fx+ stamp 2)
+                   b7 (vec-set out qi path))))))))))
 
   ;; Runs a batch of Bidirectional Dijkstra/A* queries reusing workspaces with zero per-query allocations.
   (def road-bidir-batch ((g RoadGraph) (srcs i32-vec) (dsts i32-vec)
@@ -1226,17 +1047,20 @@
          (match (check-road-batch n srcs dsts 0 q)
            ((res/Err e) (res/Err e))
            ((res/Ok _)
-            (let* ((fw (roadgraph-fwd-w g)) (ms (fxshl n 2)) (hcap (lim/i64-max 4096 (fxshl n 1)))
-                   (hf0 (fx+ ms 4)) (hb0 (fx+ hf0 (fx+ hcap 1))) (tot (fx+ hb0 (fx+ hcap 1))))
-              (if (and (not (roadgraph-has-coords g)) (fx< n 2097152) (fx> n 0) (fx<= tot 33554432)
-                       (weights-fit-packed? fw n 0 (len fw) (fx/ 549755813887 n)))
-                (bidir-fast-batch g (roadgraph-fwd-off g) (roadgraph-fwd-to g) fw
-                  (roadgraph-rev-off g) (roadgraph-rev-to g) (roadgraph-rev-w g)
-                  srcs dsts q 0 (lim/pathlimits-max-expansions limits) ms hf0 hb0 hcap 2
-                  (i64-vec-make tot 0) (vec-make q (no-road-path 0)))
-                (bidir-loop (build-bidir-cfg g 0 0 (lim/pathlimits-max-expansions limits) (make-roadbatchctx srcs dsts q) 0)
+            (let* ((m (roadgraph-m g)) (max-w (roadgraph-max-w g)) (max-exp (lim/pathlimits-max-expansions limits))
+                   (n4 (fxshl n 2)) (ms (fx+ n4 544)) (pcap (fx+ m 4))
+                   (pf0 (fx+ n4 560)) (pb0 (fx+ pf0 (fxshl pcap 1))) (tot (fx+ pb0 (fxshl pcap 1))))
+              (if (and (not (roadgraph-has-coords g)) (fx> n 0) (fx< n 262143) (fx> (len (roadgraph-fwd-tw g)) 0)
+                       (fx< (fxshl m 1) 8388608) (fx<= max-w 255) (fx<= max-w (fx/ 536870910 n))
+                       (fx< max-exp 33554432) (fx<= tot 33554432))
+                (let* (((b0 !i32-vec) (lim/fill-i32-neg1 (i32-vec-make tot 0) n4 (fx+ n4 512)))
+                       ((buf !i32-vec) (i32-vec-set (i32-vec-set b0 (fx+ ms 9) pb0) (fx+ ms 10) max-exp)))
+                  (bidir-dial-batch g (roadgraph-fwd-off g) (roadgraph-fwd-tw g)
+                    (roadgraph-rev-off g) (roadgraph-rev-tw g) srcs dsts q 0 max-exp n4 pb0 2
+                    buf (vec-make q (no-road-path 0))))
+                (bidir-loop (build-bidir-cfg g 0 0 max-exp (make-roadbatchctx srcs dsts q) 0)
                   0 0 0 0 0 (lim/inf-i64) 2
-                  (i64-vec-make (fx+ ms 2) 0)
+                  (i64-vec-make (fx+ n4 2) 0)
                   (lim/heap-new 256) (lim/heap-new 256)
                   (vec-make q (no-road-path 0)))))))))))
 
@@ -1245,14 +1069,6 @@
   ;; Overlay edge pool: ep-i32 stride 5 = (u, v, mid, next-out, next-in), ep-w = weight.
   ;; Node state: nstate stride 6 = (head-out, head-in, deg-out, deg-in, rank, (lvl << 16) | cn).
   ;; ---------------------------------------------------------------------------
-
-  ;; Copies the first n lanes of an i32-vec into a larger mutable !i32-vec for edge-pool growth.
-  (def- copy-i32-n ((src &i32-vec) (dst !i32-vec) (i i64) (n i64)) -> !i32-vec
-    (if (fx>= i n) dst (copy-i32-n src (i32-vec-set dst i (i32-vec-ref src i)) (fx+ i 1) n)))
-
-  ;; Copies the first n lanes of an i64-vec into a larger mutable !i64-vec for edge-pool growth.
-  (def- copy-i64-n ((src &i64-vec) (dst !i64-vec) (i i64) (n i64)) -> !i64-vec
-    (if (fx>= i n) dst (copy-i64-n src (i64-vec-set dst i (i64-vec-ref src i)) (fx+ i 1) n)))
 
   ;; Initializes nstate with -1 heads/ranks and zero degrees/levels.
   (def- init-nstate ((ns !i32-vec) (v i64) (n i64)) -> !i32-vec
@@ -1300,7 +1116,7 @@
                (do (i32-vec-ref ns (fx+ vo 2)))
                (di (i32-vec-ref ns (fx+ vo 3)))
                (prio (fx* 10 (fx- (fx* di do) (fx+ di do)))))
-          (ch-seed-pq cfg ec (fx+ v 1) ep-i32 ep-w ns (rheap-push pq prio v))))))
+          (ch-seed-pq cfg ec (fx+ v 1) ep-i32 ep-w ns (lim/heap-push pq prio v))))))
 
   ;; Updates active out-neighbors of newly contracted v in place, returning updated !ns.
   (def- ch-mark-out ((ep-i32 &i32-vec) (ns !i32-vec) (vlvl i64) (ei i64)) -> !i32-vec
@@ -1365,7 +1181,7 @@
        (let ((n (chbcfg-n cfg)))
          (if (or (fx>= rstep n) (fx<= (i64-vec-ref pq 0) 0))
            (res/Ok (ch-finalize (chbcfg-g cfg) n ec ep-i32 ep-w ns))
-           (let* ((nv (i64-vec-ref pq 2)) ((pq1 !i64-vec) (rheap-pop pq)) (vo (fx* nv 6)))
+           (let* ((nv (i64-vec-ref pq 2)) ((pq1 !i64-vec) (lim/heap-pop pq)) (vo (fx* nv 6)))
              (cond
                ((fx>= (i32-vec-ref ns (fx+ vo 4)) 0)
                 (ch-build-loop cfg 0 ec rstep rechecks wstamp 0 t -1 0 0 -1 0 0 0 0 0 -1 0 0 -1 -1 ep-i32 ep-w ns pq1 wws wheap))
@@ -1384,7 +1200,7 @@
            (let ((prio (ch-node-prio ns v sc-cnt)))
              (if (and (fx> (i64-vec-ref pq 0) 0) (fx> prio (i64-vec-ref pq 1)) (fx< rechecks 64))
                (ch-build-loop cfg 0 ec rstep (fx+ rechecks 1) wstamp 0 t -1 0 0 -1 0 0 0 0 0 -1 0 0 -1 -1
-                 ep-i32 ep-w ns (rheap-push pq prio v) wws wheap)
+                 ep-i32 ep-w ns (lim/heap-push pq prio v) wws wheap)
                (let* ((vo (fx* v 6)) (lvl (fxshr (i32-vec-ref ns (fx+ vo 5)) 16))
                       (ho (i32-vec-ref ns vo)) (hin (i32-vec-ref ns (fx+ vo 1)))
                       ((ns1 !i32-vec) (i32-vec-set ns (fx+ vo 4) rstep))
@@ -1405,7 +1221,7 @@
                   (ch-build-loop cfg 1 ec rstep rechecks wstamp v sim nxt-in 0 0 -1 sc-cnt 0 0 0 0 -1 0 0 -1 e-in ep-i32 ep-w ns pq wws wheap)
                   (let* ((ws-next (fx+ wstamp 1)) (uo (fxshl nu 1))
                          ((wws1 !i64-vec) (i64-vec-set (i64-vec-set wws uo 0) (fx+ uo 1) (fxshl ws-next 8)))
-                         ((wh1 !i64-vec) (rheap-push (lim/heap-reset wheap) 0 nu)))
+                         ((wh1 !i64-vec) (lim/heap-push (lim/heap-reset wheap) 0 nu)))
                     (ch-build-loop cfg 2 ec rstep rechecks ws-next v sim e-in nu nwuv mv sc-cnt
                       0 (if sim 16 48) (if sim 3 5) (i64-vec-ref wws1 (fxshl (chbcfg-n cfg) 1)) -1 0 0 -1 -1
                       ep-i32 ep-w ns pq wws1 wh1)))))))))
@@ -1428,13 +1244,13 @@
                          (fx>= (i64-vec-ref wheap 0) 16777214))
                    (ch-build-loop cfg 2 ec rstep rechecks wstamp v sim e-in u w-uv max-via sc-cnt settled budget max-hops rem x dx nhops nxt ei ep-i32 ep-w ns pq wws wheap)
                    (let* (((wws1 !i64-vec) (i64-vec-set (i64-vec-set wws yo nd) (fx+ yo 1) (fxor (fxshl wstamp 8) nhops)))
-                          ((wh1 !i64-vec) (rheap-push wheap nd y)))
+                          ((wh1 !i64-vec) (lim/heap-push wheap nd y)))
                      (ch-build-loop cfg 2 ec rstep rechecks wstamp v sim e-in u w-uv max-via sc-cnt settled budget max-hops rem x dx nhops nxt ei ep-i32 ep-w ns pq wws1 wh1))))))))
          ((or (fx<= (i64-vec-ref wheap 0) 0) (fx>= settled budget) (fx> (i64-vec-ref wheap 1) max-via))
           (ch-build-loop cfg 3 ec rstep rechecks wstamp v sim e-in u w-uv max-via sc-cnt 0 0 0 0 -1 0 0 (i32-vec-ref ns (fx* v 6)) -1
             ep-i32 ep-w ns pq (i64-vec-set wws (fxshl (chbcfg-n cfg) 1) wrem) wheap))
          (t
-          (let* ((dk (i64-vec-ref wheap 1)) (node (i64-vec-ref wheap 2)) ((wh1 !i64-vec) (rheap-pop wheap))
+          (let* ((dk (i64-vec-ref wheap 1)) (node (i64-vec-ref wheap 2)) ((wh1 !i64-vec) (lim/heap-pop wheap))
                  (xo (fxshl node 1)) (hops (fxand (i64-vec-ref wws (fx+ xo 1)) 255)) (dist (i64-vec-ref wws xo)))
             (if (or (fx> dk dist) (fx>= hops max-hops))
               (ch-build-loop cfg 2 ec rstep rechecks wstamp v sim e-in u w-uv max-via sc-cnt settled budget max-hops wrem x dx nhops -1 -1 ep-i32 ep-w ns pq wws wh1)
@@ -1470,9 +1286,9 @@
                                (ncap (if grow (lim/i64-min max-tot (lim/i64-max (fxshl cap 1) (fx+ ec 16))) cap))
                                (uo (fx* u 6)) (wo6 (fx* w 6)) (ho (i32-vec-ref ns uo)) (hin (i32-vec-ref ns (fx+ wo6 1)))
                                (du (i32-vec-ref ns (fx+ uo 2))) (dw (i32-vec-ref ns (fx+ wo6 3))) (neo (fx* ec 5))
-                               ((ep0 !i32-vec) (i32-vec-set (if grow (copy-i32-n ep-i32 (i32-vec-make (fx* ncap 5) 0) 0 neo) ep-i32) neo u))
+                               ((ep0 !i32-vec) (i32-vec-set (if grow (lim/copy-i32-n ep-i32 (i32-vec-make (fx* ncap 5) 0) 0 neo) ep-i32) neo u))
                                ((ep1 !i32-vec) (i32-vec-set (i32-vec-set (i32-vec-set (i32-vec-set ep0 (fx+ neo 1) w) (fx+ neo 2) v) (fx+ neo 3) ho) (fx+ neo 4) hin))
-                               ((ew1 !i64-vec) (i64-vec-set (if grow (copy-i64-n ep-w (i64-vec-make ncap 0) 0 ec) ep-w) ec via))
+                               ((ew1 !i64-vec) (i64-vec-set (if grow (lim/copy-i64-n ep-w (i64-vec-make ncap 0) 0 ec) ep-w) ec via))
                                ((ns1 !i32-vec) (i32-vec-set (i32-vec-set ns uo ec) (fx+ uo 2) (fx+ du 1)))
                                ((ns2 !i32-vec) (i32-vec-set (i32-vec-set ns1 (fx+ wo6 1) ec) (fx+ wo6 3) (fx+ dw 1))))
                           (ch-build-loop cfg 3 (fx+ ec 1) rstep 0 wstamp v nil e-in u w-uv max-via (fx+ sc-cnt 1) 0 0 0 0 -1 0 0 nxt-out ei ep1 ew1 ns2 pq wws wheap)))))))))))))))
@@ -1547,24 +1363,19 @@
   (def- build-ch-half ((n i64) (ec i64) (ep-i32 &i32-vec) (ep-w &i64-vec)
                        (rank &i32-vec) (want-rev bool)) -> (tuple i32-vec i32-vec i64-vec i32-vec)
     (let* ((deg (count-ch-dir ep-i32 rank ec want-rev 0 (i32-vec-make n 0)))
-           (roff (prefix-sum-off deg 0 n 0 (i32-vec-make (fx+ n 1) 0)))
+           (roff (lim/prefix-sum-off deg 0 n 0 (i32-vec-make (fx+ n 1) 0)))
            (rm (i32-vec-ref roff n))
            (rto (scatter-ch-to ep-i32 rank ec want-rev 0
-                  (clone-i32 roff (i32-vec-make (fx+ n 1) 0) 0 (fx+ n 1)) (i32-vec-make rm 0)))
+                  (lim/copy-i32-n roff (i32-vec-make (fx+ n 1) 0) 0 (fx+ n 1)) (i32-vec-make rm 0)))
            (rw (scatter-ch-w ep-i32 ep-w rank ec want-rev 0
-                 (clone-i32 roff (i32-vec-make (fx+ n 1) 0) 0 (fx+ n 1)) (i64-vec-make rm 0)))
+                 (lim/copy-i32-n roff (i32-vec-make (fx+ n 1) 0) 0 (fx+ n 1)) (i64-vec-make rm 0)))
            (rmid (scatter-ch-mid ep-i32 rank ec want-rev 0
-                   (clone-i32 roff (i32-vec-make (fx+ n 1) 0) 0 (fx+ n 1)) (i32-vec-make rm 0)))
-           (dd (dedup-all-rows roff rto rw (f64-vec-make 0 0.0) 0 n 0 (i32-vec-make (fx+ n 1) 0) (i32-vec-make rm 0)))
+                   (lim/copy-i32-n roff (i32-vec-make (fx+ n 1) 0) 0 (fx+ n 1)) (i32-vec-make rm 0)))
+           (dd (lim/dedup-all-rows roff rto rw (f64-vec-make 0 0.0) 0 n 0 (i32-vec-make (fx+ n 1) 0) (i32-vec-make rm 0)))
            (off (at dd 0)) (keep (at dd 1)) (m (at dd 2)))
-      (vec off (gather-i32 rto keep 0 m (i32-vec-make m 0))
-           (gather-i64 rw keep 0 m (i64-vec-make m 0))
-           (gather-i32 rmid keep 0 m (i32-vec-make m 0)))))
-
-  ;; Counts shortcut entries (mid >= 0) in a finalized CH half.
-  (def- count-shortcuts ((mids &i32-vec) (i i64) (n i64) (acc i64)) -> i64
-    (if (fx>= i n) acc
-      (count-shortcuts mids (fx+ i 1) n (if (fx>= (i32-vec-ref mids i) 0) (fx+ acc 1) acc))))
+      (vec off (lim/gather-i32 rto keep 0 m (i32-vec-make m 0))
+           (lim/gather-i64 rw keep 0 m (i64-vec-make m 0))
+           (lim/gather-i32 rmid keep 0 m (i32-vec-make m 0)))))
 
   ;; Converts the completed contraction edge pool into an immutable ContractionHierarchy.
   (def- ch-finalize ((g RoadGraph) (n i64) (ec i64)
@@ -1572,15 +1383,36 @@
     (let* ((rank (extract-ranks ns 0 n (i32-vec-make n 0)))
            (fh (build-ch-half n ec ep-i32 ep-w rank nil))
            (rh (build-ch-half n ec ep-i32 ep-w rank t))
-           (fmid (at fh 3)) (rmid (at rh 3))
-           (sc (fx+ (count-shortcuts fmid 0 (len fmid) 0) (count-shortcuts rmid 0 (len rmid) 0)))
-           (has-f (fx> (len (roadgraph-fwd-wf64 g)) 0)))
+           (foff (at fh 0)) (fto (at fh 1)) (fw (at fh 2)) (fmid (at fh 3))
+           (roff (at rh 0)) (rto (at rh 1)) (rw (at rh 2)) (rmid (at rh 3))
+           (fm (len fto)) (rm (len rto))
+           (sc (fx+ (lim/count-shortcuts fmid 0 fm 0) (lim/count-shortcuts rmid 0 rm 0)))
+           (has-f (fx> (len (roadgraph-fwd-wf64 g)) 0))
+           (mw (lim/i64-max (lim/max-i64-vec fw 0 fm 0) (lim/max-i64-vec rw 0 rm 0)))
+           (can-pack (and (fx> n 0) (fx< n 262143) (fx<= mw 1073741823)
+                          (fx<= (fx* fm 3) 33554432) (fx<= (fx* rm 3) 33554432)))
+           (empty (i32-vec-make 0 0))
+           (orig-of (if can-pack (lim/build-orig-of rank 0 n (i32-vec-make n 0)) empty))
+           (rf-off (if can-pack (lim/build-rank-off orig-of foff 0 n 0 (i32-vec-make (fx+ n 1) 0)) empty))
+           (rr-off (if can-pack (lim/build-rank-off orig-of roff 0 n 0 (i32-vec-make (fx+ n 1) 0)) empty))
+           (fpmap (if can-pack (lim/build-wrow-map orig-of foff fw 0 n fm 0 (i32-vec-make (fx* fm 3) 0)) empty))
+           (rpmap (if can-pack (lim/build-wrow-map orig-of roff rw 0 n rm 0 (i32-vec-make (fx* rm 3) 0)) empty))
+           (rf-tw (if can-pack (lim/fill-wsorted-tw rank fto fw fpmap n fm 0 (i32-vec-make (fxshl fm 1) 0)) empty))
+           (rr-tw (if can-pack (lim/fill-wsorted-tw rank rto rw rpmap n rm 0 (i32-vec-make (fxshl rm 1) 0)) empty))
+           (max-up (if can-pack
+                     (fx+ (lim/calc-max-up rf-off rf-tw 0 n 0 (i32-vec-make n 0))
+                          (lim/calc-max-up rr-off rr-tw 0 n 0 (i32-vec-make n 0)))
+                     1073741824))
+           (fok (and can-pack (fx< max-up 1073741824)))
+           (rf-unp (if fok (lim/fill-wsorted-unp foff fto roff rto fmid fpmap rpmap nil fm 0 (i32-vec-make (fxshl fm 1) 0)) empty))
+           (rr-unp (if fok (lim/fill-wsorted-unp foff fto roff rto rmid fpmap rpmap t rm 0 (i32-vec-make (fxshl rm 1) 0)) empty)))
       (make-contractionhierarchy n (roadgraph-scale g) (roadgraph-m g) sc rank
-        (at fh 0) (at fh 1) (at fh 2) fmid
-        (at rh 0) (at rh 1) (at rh 2) rmid
-        (if has-f (roadgraph-fwd-off g) (i32-vec-make 0 0))
-        (if has-f (roadgraph-fwd-to g) (i32-vec-make 0 0))
-        (if has-f (roadgraph-fwd-wf64 g) (f64-vec-make 0 0.0)))))
+        foff fto fw fmid roff rto rw rmid
+        (if has-f (roadgraph-fwd-off g) empty)
+        (if has-f (roadgraph-fwd-to g) empty)
+        (if has-f (roadgraph-fwd-wf64 g) (f64-vec-make 0 0.0))
+        fok (if fok rf-off empty) (if fok rf-tw empty) rf-unp
+        (if fok rr-off empty) (if fok rr-tw empty) rr-unp)))
 
   ;; Builds a ContractionHierarchy over a RoadGraph under explicit resource limits (including witness work cap).
   (def ch-build-limits ((g RoadGraph) (limits lim/PathLimits)) -> (res/Result ContractionHierarchy str)
@@ -1591,10 +1423,11 @@
         ((fx> m (lim/pathlimits-max-edges limits))
          (res/Err "pathfind: graph exceeds max-edges limit"))
         ((fx= n 0)
-         (res/Ok (make-contractionhierarchy 0 (roadgraph-scale g) 0 0 (i32-vec-make 0 0)
-                   (i32-vec-make 1 0) (i32-vec-make 0 0) (i64-vec-make 0 0) (i32-vec-make 0 0)
-                   (i32-vec-make 1 0) (i32-vec-make 0 0) (i64-vec-make 0 0) (i32-vec-make 0 0)
-                   (i32-vec-make 0 0) (i32-vec-make 0 0) (f64-vec-make 0 0.0))))
+         (let ((e0 (i32-vec-make 0 0)))
+           (res/Ok (make-contractionhierarchy 0 (roadgraph-scale g) 0 0 e0
+                     (i32-vec-make 1 0) e0 (i64-vec-make 0 0) e0
+                     (i32-vec-make 1 0) e0 (i64-vec-make 0 0) e0
+                     e0 e0 (f64-vec-make 0 0.0) nil e0 e0 e0 e0 e0 e0))))
         (t
          (let* ((max-tot (lim/i64-min 6710886 (fx+ m (lim/pathlimits-max-ch-shortcuts limits))))
                 (by-n (lim/i64-max 2000000 (fx* n 8192)))
@@ -1635,13 +1468,13 @@
           (let ((ocap (len out)))
             (ch-unpack-loop ch stk nsp
               (i32-vec-set (if (fx< olen ocap) out
-                             (copy-i32-n out (i32-vec-make (lim/i64-min max-len (fxshl ocap 1)) 0) 0 olen))
+                             (lim/copy-i32-n out (i32-vec-make (lim/i64-min max-len (fxshl ocap 1)) 0) 0 olen))
                 olen b)
               (fx+ olen 1) max-len))
           (let* ((roff (contractionhierarchy-rev-off ch))
                  (foff (contractionhierarchy-fwd-off ch))
-                 (e1 (csr-bsearch (contractionhierarchy-rev-to ch) (i32-vec-ref roff mid) (i32-vec-ref roff (fx+ mid 1)) a))
-                 (e2 (csr-bsearch (contractionhierarchy-fwd-to ch) (i32-vec-ref foff mid) (i32-vec-ref foff (fx+ mid 1)) b)))
+                 (e1 (lim/csr-bsearch (contractionhierarchy-rev-to ch) (i32-vec-ref roff mid) (i32-vec-ref roff (fx+ mid 1)) a))
+                 (e2 (lim/csr-bsearch (contractionhierarchy-fwd-to ch) (i32-vec-ref foff mid) (i32-vec-ref foff (fx+ mid 1)) b)))
             (if (or (fx< e1 0) (fx< e2 0))
               (cons out olen)
               (let* ((p1 (fxshl nsp 1))
@@ -1655,11 +1488,11 @@
   ;; Returns buf when need lanes fit, else a copy of its first used lanes in a doubled buffer (capped at 2^25 lanes).
   (def- ensure-i64-cap ((buf !i64-vec) (need i64) (used i64)) -> !i64-vec
     (if (fx<= need (len buf)) buf
-      (copy-i64-n buf (i64-vec-make (lim/i64-min 33554432 (fxshl (len buf) 1)) 0) 0 used)))
+      (lim/copy-i64-n buf (i64-vec-make (lim/i64-min 33554432 (fxshl (len buf) 1)) 0) 0 used)))
 
   ;; Truncates unpacked vertex buffer to exact length olen.
   (def- shrink-i32 ((src i32-vec) (olen i64)) -> i32-vec
-    (if (fx= (len src) olen) src (copy-i32-n src (i32-vec-make olen 0) 0 olen)))
+    (if (fx= (len src) olen) src (lim/copy-i32-n src (i32-vec-make olen 0) 0 olen)))
 
   ;; Pushes reversed backward CH edges onto stk[sp..] so meet->...->t unpacks in forward order.
   (def- push-rev-tmp ((tmp &i64-vec) (ti i64) (stk !i64-vec) (sp i64)) -> !i64-vec
@@ -1757,8 +1590,8 @@
                (let* ((so (fx* s 6)) (to (fx* t-node 6))
                       ((ws1 !i64-vec) (i64-vec-set (i64-vec-set (i64-vec-set ws so 0) (fx+ so 1) stamp) (fx+ so 2) 0))
                       ((ws2 !i64-vec) (i64-vec-set (i64-vec-set (i64-vec-set ws1 (fx+ to 3) 0) (fx+ to 4) stamp) (fx+ to 5) 0))
-                      ((hf1 !i64-vec) (rheap-push (lim/heap-reset hf) 0 s))
-                      ((hb1 !i64-vec) (rheap-push (lim/heap-reset hb) 0 t-node)))
+                      ((hf1 !i64-vec) (lim/heap-push (lim/heap-reset hf) 0 s))
+                      ((hb1 !i64-vec) (lim/heap-push (lim/heap-reset hb) 0 t-node)))
                  (ch-loop (build-chq-cfg ch s (chqcfg-max-exp cfg) bctx qi)
                    1 0 0 0 0 (lim/inf-i64) -1 t stamp 0 ws2 hf1 hb1 out)))))))
       ((fx= mode 2)
@@ -1774,7 +1607,7 @@
              (t
               (let* (((ws2 !i64-vec) (i64-vec-set (i64-vec-set (i64-vec-set ws vo nd) (fx+ vo 1) stamp)
                                        (fx+ vo 2) (fxor (fxshl (fx+ u 1) 25) (fx+ ei 1))))
-                     ((hf2 !i64-vec) (rheap-push hf nd v)))
+                     ((hf2 !i64-vec) (lim/heap-push hf nd v)))
                 (ch-loop cfg 2 u du (fx+ ei 1) hi mu meet turn stamp exp ws2 hf2 hb out)))))))
       ((fx= mode 3)
        (if (fx>= ei hi)
@@ -1789,7 +1622,7 @@
              (t
               (let* (((ws2 !i64-vec) (i64-vec-set (i64-vec-set (i64-vec-set ws (fx+ uo 3) nd) (fx+ uo 4) stamp)
                                        (fx+ uo 5) (fxor (fxshl (fx+ u 1) 25) (fx+ ei 1))))
-                     ((hb2 !i64-vec) (rheap-push hb nd nu)))
+                     ((hb2 !i64-vec) (lim/heap-push hb nd nu)))
                 (ch-loop cfg 3 u du (fx+ ei 1) hi mu meet turn stamp exp ws2 hf hb2 out)))))))
       (t
        (let ((f-ok (and (fx> (i64-vec-ref hf 0) 0) (fx< (i64-vec-ref hf 1) mu)))
@@ -1804,7 +1637,7 @@
                   0 0 0 0 0 (lim/inf-i64) -1 t (fx+ stamp 2) 0 ws hf hb out2))))
            ((fx>= exp (chqcfg-max-exp cfg)) (res/Err "pathfind: max-expansions limit exceeded"))
            ((and f-ok (or (not b-ok) turn))
-            (let* ((nu (i64-vec-ref hf 2)) ((hf1 !i64-vec) (rheap-pop hf))
+            (let* ((nu (i64-vec-ref hf 2)) ((hf1 !i64-vec) (lim/heap-pop hf))
                    (uo (fx* nu 6)) (st (i64-vec-ref ws (fx+ uo 1))))
               (if (fx= st (fx+ stamp 1))
                 (ch-loop cfg 1 0 0 0 0 mu meet (not turn) stamp exp ws hf1 hb out)
@@ -1820,7 +1653,7 @@
                       (ch-loop cfg 2 nu ndu (i32-vec-ref foff nu) (i32-vec-ref foff (fx+ nu 1))
                         mu2 meet2 turn stamp (fx+ exp 1) ws1 hf1 hb out)))))))
            (t
-            (let* ((nv (i64-vec-ref hb 2)) ((hb1 !i64-vec) (rheap-pop hb))
+            (let* ((nv (i64-vec-ref hb 2)) ((hb1 !i64-vec) (lim/heap-pop hb))
                    (vo (fx* nv 6)) (st (i64-vec-ref ws (fx+ vo 4))))
               (if (fx= st (fx+ stamp 1))
                 (ch-loop cfg 1 0 0 0 0 mu meet (not turn) stamp exp ws hf hb1 out)
@@ -1852,8 +1685,8 @@
            (let* ((so (fx* si 6)) (to (fx* ti 6))
                   ((ws0 !i64-vec) (i64-vec-set (i64-vec-set (i64-vec-set (i64-vec-make (fx* n 6) 0) so 0) (fx+ so 1) 2) (fx+ so 2) 0))
                   ((ws !i64-vec) (i64-vec-set (i64-vec-set (i64-vec-set ws0 (fx+ to 3) 0) (fx+ to 4) 2) (fx+ to 5) 0))
-                  ((hf !i64-vec) (rheap-push (lim/heap-new 128) 0 si))
-                  ((hb !i64-vec) (rheap-push (lim/heap-new 128) 0 ti)))
+                  ((hf !i64-vec) (lim/heap-push (lim/heap-new 128) 0 si))
+                  ((hb !i64-vec) (lim/heap-push (lim/heap-new 128) 0 ti)))
              (match (ch-loop (build-chq-cfg ch si (lim/pathlimits-max-expansions limits) nil 0)
                       1 0 0 0 0 (lim/inf-i64) -1 t 2 0 ws hf hb (vec-make 1 (no-road-path 0)))
                ((res/Err e) (res/Err e))
@@ -1863,121 +1696,236 @@
   (def ch-query ((ch ContractionHierarchy) (s int) (t-node int)) -> (res/Result RoadPath str)
     (ch-query-limits ch s t-node (lim/default-path-limits)))
 
-  ;; Unpacked Stall-on-Demand predicate on forward upward vertex u (zero ChQCfg struct derefs).
-  (def- ch-stalled-fwd-u? ((rto i32-vec) (rw i64-vec) (ws &i64-vec) (du i64) (ei i64) (hi i64) (stamp i64)) -> bool
+  ;; 6-GPR Stall-on-Demand predicate on descending-rank forward vertex u with weight-sorted w >= du early break.
+  (def- ch-stalled-f32? ((rtw &i32-vec) (ws &i32-vec) (du i64) (ei i64) (hi i64) (lo i64)) -> bool
     (if (fx>= ei hi) nil
-      (let* ((x (i32-vec-ref rto ei)) (xo (fx* x 6)))
-        (if (and (fx>= (i64-vec-ref ws (fx+ xo 1)) stamp) (fx< (fx+ (i64-vec-ref ws xo) (i64-vec-ref rw ei)) du))
-          t (ch-stalled-fwd-u? rto rw ws du (fx+ ei 1) hi stamp)))))
+      (let ((w (i32-vec-ref rtw (fx+ ei 1))))
+        (if (fx>= w du) nil
+          (let* ((x (i32-vec-ref rtw ei)) (xo (fxshl x 2)))
+            (if (and (fx>= (i32-vec-ref ws (fx+ xo 1)) lo)
+                     (fx< (fx+ (i32-vec-ref ws xo) w) du))
+              t (ch-stalled-f32? rtw ws du (fx+ ei 2) hi lo)))))))
 
-  ;; Unpacked Stall-on-Demand predicate on backward upward vertex v (zero ChQCfg struct derefs).
-  (def- ch-stalled-bwd-u? ((fto i32-vec) (fw i64-vec) (ws &i64-vec) (dv i64) (ei i64) (hi i64) (stamp i64)) -> bool
+  ;; 6-GPR Stall-on-Demand predicate on descending-rank backward vertex v with weight-sorted w >= dv early break.
+  (def- ch-stalled-b32? ((ftw &i32-vec) (ws &i32-vec) (dv i64) (ei i64) (hi i64) (lo i64)) -> bool
     (if (fx>= ei hi) nil
-      (let* ((y (i32-vec-ref fto ei)) (yo (fx* y 6)))
-        (if (and (fx>= (i64-vec-ref ws (fx+ yo 4)) stamp) (fx< (fx+ (i64-vec-ref ws (fx+ yo 3)) (i64-vec-ref fw ei)) dv))
-          t (ch-stalled-bwd-u? fto fw ws dv (fx+ ei 1) hi stamp)))))
+      (let ((w (i32-vec-ref ftw (fx+ ei 1))))
+        (if (fx>= w dv) nil
+          (let* ((y (i32-vec-ref ftw ei)) (yo (fxshl y 2)))
+            (if (and (fx>= (i32-vec-ref ws (fx+ yo 3)) lo)
+                     (fx< (fx+ (i32-vec-ref ws (fx+ yo 2)) w) dv))
+              t (ch-stalled-b32? ftw ws dv (fx+ ei 2) hi lo)))))))
 
-  ;; Tight forward-edge relaxation loop for single-buffer CH upward search (zero mode dispatch).
-  (def- ch-relax-f ((fto i32-vec) (fw i64-vec) (ms i64) (hf0 i64) (hcap i64)
-                    (stamp i64) (u i64) (du i64) (ei i64) (hi i64) (mu i64) (buf !i64-vec)) -> !i64-vec
-    (if (fx>= ei hi) buf
-      (let* ((v (i32-vec-ref fto ei)) (nd (fx+ du (i64-vec-ref fw ei)))
-             (vo (fx* v 6)) (st (i64-vec-ref buf (fx+ vo 1))))
+  ;; Collects backward CH edge tags meet->...->t from packed ws/pe into ws[out0..out0+tcnt).
+  (def- ch-fast-collect-bwd ((ws !i32-vec) (pe0 i64) (out0 i64) (cur i64) (tcnt i64) (max-n i64)) -> !i32-vec
+    (let* ((par (fx- (fxand (i32-vec-ref ws (fx+ (fxshl cur 2) 3)) 262143) 1))
+           (eid (i32-vec-ref ws (fx+ pe0 (fx+ (fxshl cur 1) 1)))))
+      (if (or (fx< par 0) (fx< eid 0) (fx>= tcnt max-n))
+        (i32-vec-set ws (fx- out0 1) tcnt)
+        (ch-fast-collect-bwd (i32-vec-set ws (fx+ out0 tcnt) (fxor eid 1)) pe0 out0 par (fx+ tcnt 1) max-n))))
+
+  ;; Reverses collected backward edge tags from ws[out0..out0+tcnt) into ws[stk0..stk0+tcnt).
+  (def- ch-fast-rev-bwd ((ws !i32-vec) (out0 i64) (stk0 i64) (ti i64) (sp i64)) -> !i32-vec
+    (if (fx< ti 0) ws
+      (let ((tag (i32-vec-ref ws (fx+ out0 ti))))
+        (ch-fast-rev-bwd (i32-vec-set ws (fx+ stk0 sp) tag) out0 stk0 (fx- ti 1) (fx+ sp 1)))))
+
+  ;; Pushes forward CH edge tags meet->...->s from packed ws/pe onto ws[stk0+sp..], recording final sp at ws[out0 - 1].
+  (def- ch-fast-collect-fwd ((ws !i32-vec) (pe0 i64) (out0 i64) (stk0 i64) (cur i64) (sp i64) (max-n i64)) -> !i32-vec
+    (let* ((par (fx- (fxand (i32-vec-ref ws (fx+ (fxshl cur 2) 1)) 262143) 1))
+           (eid (i32-vec-ref ws (fx+ pe0 (fxshl cur 1)))))
+      (if (or (fx< par 0) (fx< eid 0) (fx>= sp max-n))
+        (i32-vec-set ws (fx- out0 1) sp)
+        (ch-fast-collect-fwd (i32-vec-set ws (fx+ stk0 sp) eid) pe0 out0 stk0 par (fx+ sp 1) max-n))))
+
+  ;; O(1) precomputed shortcut unpacker reusing ws[stk0..] and ws[out0..] (zero csr-bsearch, zero per-query allocs).
+  (def- ch-fast-unpack ((rf-unp &i32-vec) (rr-unp &i32-vec) (stk0 i64) (out0 i64) (sp i64)
+                        (olen i64) (max-len i64) (ws !i32-vec)) -> !i32-vec
+    (if (or (fx<= sp 0) (fx>= olen max-len))
+      (i32-vec-set ws (fx- out0 1) olen)
+      (let* ((nsp (fx- sp 1)) (er (i32-vec-ref ws (fx+ stk0 nsp)))
+             (uoff (fxshl (fxshr er 1) 1))
+             (unp (if (fx= (fxand er 1) 1) rr-unp rf-unp))
+             (e1 (i32-vec-ref unp uoff)) (e2 (i32-vec-ref unp (fx+ uoff 1))))
         (cond
-          ((or (fx>= nd mu) (fx= st (fx+ stamp 1)) (and (fx= st stamp) (fx>= nd (i64-vec-ref buf vo))))
-           (ch-relax-f fto fw ms hf0 hcap stamp u du (fx+ ei 1) hi mu buf))
-          ((fx>= (i64-vec-ref buf hf0) hcap) (i64-vec-set buf (fx+ ms 3) 2))
-          (t (let* ((sz (i64-vec-ref buf hf0)) (kv (fxor (fxshl nd 21) v))
-                    ((b1 !i64-vec) (i64-vec-set (i64-vec-set (i64-vec-set (i64-vec-set buf vo nd) (fx+ vo 1) stamp)
-                                     (fx+ vo 2) (fxor (fxshl (fx+ u 1) 25) (fx+ ei 1))) hf0 (fx+ sz 1)))
-                    ((b2 !i64-vec) (if (and (fx> sz 0) (fx< kv (i64-vec-ref b1 (fx+ hf0 (fx+ (fxshr (fx- sz 1) 2) 1)))))
-                                     (pheap-up-at b1 hf0 sz kv) (i64-vec-set b1 (fx+ hf0 (fx+ sz 1)) kv))))
-               (ch-relax-f fto fw ms hf0 hcap stamp u du (fx+ ei 1) hi mu b2)))))))
+          ((fx= e1 -1)
+           (ch-fast-unpack rf-unp rr-unp stk0 out0 nsp (fx+ olen 1) max-len (i32-vec-set ws (fx+ out0 olen) e2)))
+          ((or (fx< e1 -1) (fx>= (fx+ nsp 2) max-len))
+           (i32-vec-set ws (fx- out0 1) olen))
+          (t
+           (ch-fast-unpack rf-unp rr-unp stk0 out0 (fx+ nsp 2) olen max-len
+             (i32-vec-set (i32-vec-set ws (fx+ stk0 nsp) e2) (fx+ stk0 (fx+ nsp 1)) e1)))))))
 
-  ;; Tight backward-edge relaxation loop for single-buffer CH upward search (zero mode dispatch).
-  (def- ch-relax-b ((rto i32-vec) (rw i64-vec) (ms i64) (hb0 i64) (hcap i64)
-                    (stamp i64) (u i64) (du i64) (ei i64) (hi i64) (mu i64) (buf !i64-vec)) -> !i64-vec
-    (if (fx>= ei hi) buf
-      (let* ((nu (i32-vec-ref rto ei)) (nd (fx+ du (i64-vec-ref rw ei)))
-             (uo (fx* nu 6)) (st (i64-vec-ref buf (fx+ uo 4))))
-        (cond
-          ((or (fx>= nd mu) (fx= st (fx+ stamp 1)) (and (fx= st stamp) (fx>= nd (i64-vec-ref buf (fx+ uo 3)))))
-           (ch-relax-b rto rw ms hb0 hcap stamp u du (fx+ ei 1) hi mu buf))
-          ((fx>= (i64-vec-ref buf hb0) hcap) (i64-vec-set buf (fx+ ms 3) 2))
-          (t (let* ((sz (i64-vec-ref buf hb0)) (kv (fxor (fxshl nd 21) nu))
-                    ((b1 !i64-vec) (i64-vec-set (i64-vec-set (i64-vec-set (i64-vec-set buf (fx+ uo 3) nd) (fx+ uo 4) stamp)
-                                     (fx+ uo 5) (fxor (fxshl (fx+ u 1) 25) (fx+ ei 1))) hb0 (fx+ sz 1)))
-                    ((b2 !i64-vec) (if (and (fx> sz 0) (fx< kv (i64-vec-ref b1 (fx+ hb0 (fx+ (fxshr (fx- sz 1) 2) 1)))))
-                                     (pheap-up-at b1 hb0 sz kv) (i64-vec-set b1 (fx+ hb0 (fx+ sz 1)) kv))))
-               (ch-relax-b rto rw ms hb0 hcap stamp u du (fx+ ei 1) hi mu b2)))))))
+  ;; Finalizes an unpacked RoadPath from ws[out0..out0+olen) while borrowing ws.
+  (def- ch-fast-finish-path ((ch ContractionHierarchy) (ws &i32-vec) (out0 i64) (mu i64) (exp i64)) -> RoadPath
+    (let* ((olen (i32-vec-ref ws (fx- out0 1)))
+           (nodes (lim/copy-i32-slice ws out0 (i32-vec-make olen 0) 0 olen))
+           (wf (contractionhierarchy-orig-wf64 ch))
+           (cost (if (fx> (len wf) 0)
+                   (sum-true-f64-path (contractionhierarchy-orig-off ch) (contractionhierarchy-orig-to ch) wf nodes 1 olen 0.0)
+                   (f64/ (f64 mu) (contractionhierarchy-scale ch)))))
+      (make-roadpath t cost mu nodes exp)))
 
-  ;; Clean single-buffer CH upward search kernel (zero mode dispatch, zero struct tag checks, 1-word 4-ary heaps).
-  (def- ch-one ((foff i32-vec) (fto i32-vec) (fw i64-vec) (roff i32-vec) (rto i32-vec) (rw i64-vec)
-                (ms i64) (hf0 i64) (hb0 i64) (hcap i64) (max-exp i64) (stamp i64)
-                (mu i64) (meet i64) (turn bool) (exp i64) (buf !i64-vec)) -> !i64-vec
-    (let* ((fsz (i64-vec-ref buf hf0)) (bsz (i64-vec-ref buf hb0))
-           (f-ok (and (fx> fsz 0) (fx< (fxshr (i64-vec-ref buf (fx+ hf0 1)) 21) mu)))
-           (b-ok (and (fx> bsz 0) (fx< (fxshr (i64-vec-ref buf (fx+ hb0 1)) 21) mu))))
-      (cond
-        ((and (not f-ok) (not b-ok))
-         (i64-vec-set (i64-vec-set (i64-vec-set (i64-vec-set buf ms meet) (fx+ ms 1) exp) (fx+ ms 2) mu) (fx+ ms 3) 0))
-        ((fx>= exp max-exp) (i64-vec-set buf (fx+ ms 3) 1))
-        ((and f-ok (or (not b-ok) turn))
-         (let* ((nu (fxand (i64-vec-ref buf (fx+ hf0 1)) 2097151)) (nsz (fx- fsz 1))
-                (last (i64-vec-ref buf (fx+ hf0 fsz)))
-                ((b1 !i64-vec) (if (fx<= nsz 0) (i64-vec-set buf hf0 0) (pheap-dn-at (i64-vec-set buf hf0 nsz) hf0 0 nsz last)))
-                (uo (fx* nu 6)))
-           (if (fx= (i64-vec-ref b1 (fx+ uo 1)) (fx+ stamp 1))
-             (ch-one foff fto fw roff rto rw ms hf0 hb0 hcap max-exp stamp mu meet (not turn) exp b1)
-             (let* ((ndu (i64-vec-ref b1 uo))
-                    ((b2 !i64-vec) (i64-vec-set b1 (fx+ uo 1) (fx+ stamp 1)))
-                    (hit (and (fx>= (i64-vec-ref b2 (fx+ uo 4)) stamp) (fx< (fx+ ndu (i64-vec-ref b2 (fx+ uo 3))) mu)))
-                    (mu2 (if hit (fx+ ndu (i64-vec-ref b2 (fx+ uo 3))) mu)) (meet2 (if hit nu meet)))
-               (if (ch-stalled-fwd-u? rto rw b2 ndu (i32-vec-ref roff nu) (i32-vec-ref roff (fx+ nu 1)) stamp)
-                 (ch-one foff fto fw roff rto rw ms hf0 hb0 hcap max-exp stamp mu2 meet2 (not turn) (fx+ exp 1) b2)
-                 (let (((b3 !i64-vec) (ch-relax-f fto fw ms hf0 hcap stamp nu ndu (i32-vec-ref foff nu) (i32-vec-ref foff (fx+ nu 1)) mu2 b2)))
-                   (if (fx> (i64-vec-ref b3 (fx+ ms 3)) 0) b3
-                     (ch-one foff fto fw roff rto rw ms hf0 hb0 hcap max-exp stamp mu2 meet2 (not turn) (fx+ exp 1) b3))))))))
-        (t
-         (let* ((nv (fxand (i64-vec-ref buf (fx+ hb0 1)) 2097151)) (nsz (fx- bsz 1))
-                (last (i64-vec-ref buf (fx+ hb0 bsz)))
-                ((b1 !i64-vec) (if (fx<= nsz 0) (i64-vec-set buf hb0 0) (pheap-dn-at (i64-vec-set buf hb0 nsz) hb0 0 nsz last)))
-                (vo (fx* nv 6)))
-           (if (fx= (i64-vec-ref b1 (fx+ vo 4)) (fx+ stamp 1))
-             (ch-one foff fto fw roff rto rw ms hf0 hb0 hcap max-exp stamp mu meet (not turn) exp b1)
-             (let* ((ndv (i64-vec-ref b1 (fx+ vo 3)))
-                    ((b2 !i64-vec) (i64-vec-set b1 (fx+ vo 4) (fx+ stamp 1)))
-                    (hit (and (fx>= (i64-vec-ref b2 (fx+ vo 1)) stamp) (fx< (fx+ (i64-vec-ref b2 vo) ndv) mu)))
-                    (mu2 (if hit (fx+ (i64-vec-ref b2 vo) ndv) mu)) (meet2 (if hit nv meet)))
-               (if (ch-stalled-bwd-u? fto fw b2 ndv (i32-vec-ref foff nv) (i32-vec-ref foff (fx+ nv 1)) stamp)
-                 (ch-one foff fto fw roff rto rw ms hf0 hb0 hcap max-exp stamp mu2 meet2 (not turn) (fx+ exp 1) b2)
-                 (let (((b3 !i64-vec) (ch-relax-b rto rw ms hb0 hcap stamp nv ndv (i32-vec-ref roff nv) (i32-vec-ref roff (fx+ nv 1)) mu2 b2)))
-                   (if (fx> (i64-vec-ref b3 (fx+ ms 3)) 0) b3
-                     (ch-one foff fto fw roff rto rw ms hf0 hb0 hcap max-exp stamp mu2 meet2 (not turn) (fx+ exp 1) b3)))))))))))
+  ;; 6-GPR zero-TLS-spill forward CH relax loop: packed meta=(stamp<<18)|(par+1), compact 2*n edge-id array pe,
+  ;; weight-sorted (du + w >= mu) early break, and early mu tightening.
+  (def- ch-relax-f32 ((ftw i32-vec) (ws !i32-vec) (nlo i64) (udu i64) (ei i64) (hi i64)) -> !i32-vec
+    (if (fx>= ei hi) ws
+      (let* ((n (fxand nlo 262143)) (ms (fx+ (fxshl n 2) (fxshl n 1))) (mu (i32-vec-ref ws (fx+ ms 2)))
+             (nd (fx+ (fxshr udu 18) (i32-vec-ref ftw (fx+ ei 1)))))
+        (if (fx>= nd mu) ws
+          (let* ((lo (fxand (fxshr nlo 18) 2147483647)) (v (i32-vec-ref ftw ei)) (vo (fxshl v 2))
+                 (mf (i32-vec-ref ws (fx+ vo 1))))
+            (if (or (fx>= mf (fx+ lo 262144)) (and (fx>= mf lo) (fx>= nd (i32-vec-ref ws vo))))
+              (ch-relax-f32 ftw ws nlo udu (fx+ ei 2) hi)
+              (let* ((cand-mu (if (fx>= (i32-vec-ref ws (fx+ vo 3)) lo) (fx+ nd (i32-vec-ref ws (fx+ vo 2))) mu))
+                     ((w0 !i32-vec)
+                      (if (fx< cand-mu mu) (i32-vec-set (i32-vec-set ws ms v) (fx+ ms 2) cand-mu) ws))
+                     (pe0 (fxshl n 2)) (pc (i32-vec-ref w0 (fx+ ms 3))) (po (fx+ (fx+ ms 8) (fxshl pc 1)))
+                     (u (fxand udu 262143))
+                     ((w1 !i32-vec) (i32-vec-set (i32-vec-set (i32-vec-set w0 vo nd) (fx+ vo 1) (fxor lo (fx+ u 1)))
+                                      (fx+ pe0 (fxshl v 1)) ei))
+                     ((w2 !i32-vec) (i32-vec-set (i32-vec-set (i32-vec-set w1 po nd) (fx+ po 1) v) (fx+ ms 3) (fx+ pc 1))))
+                (ch-relax-f32 ftw w2 nlo udu (fx+ ei 2) hi))))))))
 
-  ;; Outer batch driver for single-buffer CH upward search (O(1) stack).
-  (def- ch-fast-batch ((ch ContractionHierarchy) (foff i32-vec) (fto i32-vec) (fw i64-vec)
-                       (roff i32-vec) (rto i32-vec) (rw i64-vec) (srcs i32-vec) (dsts i32-vec)
-                       (qcount i64) (qi i64) (max-exp i64) (ms i64) (hf0 i64) (hb0 i64) (hcap i64)
-                       (stamp i64) (buf !i64-vec) (out (!vec RoadPath))) -> (res/Result (vec RoadPath) str)
-    (if (fx>= qi qcount) (res/Ok out)
-      (let ((ns (i32-vec-ref srcs qi)) (nt (i32-vec-ref dsts qi)))
-        (if (fx= ns nt)
-          (ch-fast-batch ch foff fto fw roff rto rw srcs dsts qcount (fx+ qi 1) max-exp ms hf0 hb0 hcap stamp buf (vec-set out qi (trivial-road-path ns)))
-          (let* ((so (fx* ns 6)) (to (fx* nt 6))
-                 ((b1 !i64-vec) (i64-vec-set (i64-vec-set (i64-vec-set buf so 0) (fx+ so 1) stamp) (fx+ so 2) 0))
-                 ((b2 !i64-vec) (i64-vec-set (i64-vec-set (i64-vec-set b1 (fx+ to 3) 0) (fx+ to 4) stamp) (fx+ to 5) 0))
-                 ((b3 !i64-vec) (i64-vec-set (i64-vec-set (i64-vec-set (i64-vec-set (i64-vec-set b2 (fx+ ms 3) 0) hf0 1) (fx+ hf0 1) ns) hb0 1) (fx+ hb0 1) nt))
-                 ((b4 !i64-vec) (ch-one foff fto fw roff rto rw ms hf0 hb0 hcap max-exp stamp (lim/inf-i64) -1 t 0 b3))
-                 (err (i64-vec-ref b4 (fx+ ms 3))))
+  ;; 6-GPR zero-TLS-spill backward CH relax loop: packed meta=(stamp<<18)|(par+1), compact 2*n edge-id array pe,
+  ;; weight-sorted (dv + w >= mu) early break, and early mu tightening.
+  (def- ch-relax-b32 ((rtw i32-vec) (ws !i32-vec) (nlo i64) (udu i64) (ei i64) (hi i64)) -> !i32-vec
+    (if (fx>= ei hi) ws
+      (let* ((n (fxand nlo 262143)) (ms (fx+ (fxshl n 2) (fxshl n 1))) (mu (i32-vec-ref ws (fx+ ms 2)))
+             (nd (fx+ (fxshr udu 18) (i32-vec-ref rtw (fx+ ei 1)))))
+        (if (fx>= nd mu) ws
+          (let* ((lo (fxand (fxshr nlo 18) 2147483647)) (nu (i32-vec-ref rtw ei)) (uo (fxshl nu 2))
+                 (mb (i32-vec-ref ws (fx+ uo 3))))
+            (if (or (fx>= mb (fx+ lo 262144)) (and (fx>= mb lo) (fx>= nd (i32-vec-ref ws (fx+ uo 2)))))
+              (ch-relax-b32 rtw ws nlo udu (fx+ ei 2) hi)
+              (let* ((cand-mu (if (fx>= (i32-vec-ref ws (fx+ uo 1)) lo) (fx+ (i32-vec-ref ws uo) nd) mu))
+                     ((w0 !i32-vec)
+                      (if (fx< cand-mu mu) (i32-vec-set (i32-vec-set ws ms nu) (fx+ ms 2) cand-mu) ws))
+                     (pe0 (fxshl n 2)) (pc (i32-vec-ref w0 (fx+ ms 3))) (po (fx+ (fx+ ms 8) (fxshl pc 1)))
+                     (u (fxand udu 262143))
+                     ((w1 !i32-vec) (i32-vec-set (i32-vec-set (i32-vec-set w0 (fx+ uo 2) nd) (fx+ uo 3) (fxor lo (fx+ u 1)))
+                                      (fx+ pe0 (fx+ (fxshl nu 1) 1)) ei))
+                     ((w2 !i32-vec) (i32-vec-set (i32-vec-set (i32-vec-set w1 po nd) (fx+ po 1) nu) (fx+ ms 3) (fx+ pc 1))))
+                (ch-relax-b32 rtw w2 nlo udu (fx+ ei 2) hi))))))))
+
+  ;; 6-GPR pwfc-specialized flush of buffered (nd, v) pairs from ws[i..end) into L1-pinned !f64-vec heap at h0.
+  (def- ch-flush-heap ((hbuf !f64-vec) (ws &i32-vec) (h0 i64) (i i64) (end i64) (sz i64)) -> !f64-vec
+    (if (fx>= i end) hbuf
+      (let ((nd (i32-vec-ref ws i)) (v (i32-vec-ref ws (fx+ i 1))))
+        (ch-flush-heap (rpheap-push hbuf h0 sz (rkv-enc nd v)) ws h0 (fx+ i 2) end (fx+ sz 1)))))
+
+  ;; Self-tail-recursive CH batch engine: packed meta [df,mf,db,mb] + 2*n pe [edf,edb], 6-GPR weight-sorted relax,
+  ;; 6-GPR Stall-on-Demand with degree-0 skip, L1-pinned !f64-vec bijective 4-ary heaps, and O(1) unpacking.
+  (def- ch-fast-loop ((ch ContractionHierarchy) (foff i32-vec) (ftw i32-vec) (roff i32-vec) (rtw i32-vec)
+                      (srcs i32-vec) (dsts i32-vec) (qcount i64) (max-exp i64) (n i64) (hb0 i64) (hcap i64)
+                      (seed-p bool) (qi i64) (s-orig i64) (stamp i64)
+                      (mu i64) (turn i64) (exp i64) (fsz i64) (bsz i64)
+                      (ws !i32-vec) (hbuf !f64-vec) (out (!vec RoadPath))) -> (res/Result (vec RoadPath) str)
+    (let* ((pe0 (fxshl n 2))
+           (ms (fx+ pe0 (fxshl n 1)))
+           (lo (fxshl stamp 18))
+           (hi-st (fx+ lo 262144)))
+      (if seed-p
+        (if (fx>= qi qcount) (res/Ok out)
+          (let ((ns (i32-vec-ref srcs qi)) (nt (i32-vec-ref dsts qi)))
             (cond
-              ((fx= err 1) (res/Err "pathfind: max-expansions limit exceeded"))
-              ((fx= err 2) (ch-loop (build-chq-cfg ch 0 max-exp (make-roadbatchctx srcs dsts qcount) qi) 0 0 0 0 0 (lim/inf-i64) -1 t (fx+ stamp 2) 0 (i64-vec-make ms 0) (lim/heap-new 128) (lim/heap-new 128) out))
-              (t (let* ((meet (i64-vec-ref b4 ms)) (exp (i64-vec-ref b4 (fx+ ms 1))) (mu (i64-vec-ref b4 (fx+ ms 2)))
-                        (path (if (fx< meet 0) (no-road-path exp) (ch-build-path (build-chq-cfg ch ns max-exp nil qi) b4 mu meet exp))))
-                   (ch-fast-batch ch foff fto fw roff rto rw srcs dsts qcount (fx+ qi 1) max-exp ms hf0 hb0 hcap (fx+ stamp 2) b4 (vec-set out qi path))))))))))
+              ((fx= ns nt)
+               (ch-fast-loop ch foff ftw roff rtw srcs dsts qcount max-exp n hb0 hcap t (fx+ qi 1) 0 stamp 1073741824 1 0 0 0 ws hbuf (vec-set out qi (trivial-road-path ns))))
+              ((fx>= stamp 8190)
+               (ch-fast-loop ch foff ftw roff rtw srcs dsts qcount max-exp n hb0 hcap t qi 0 2 1073741824 1 0 0 0
+                 (lim/fill-i32-neg1 ws 0 (fxshl n 2)) hbuf out))
+              (t
+               (let* ((rk (contractionhierarchy-rank ch))
+                      (sr (fx- (fx- n 1) (i32-vec-ref rk ns))) (tr (fx- (fx- n 1) (i32-vec-ref rk nt)))
+                      (so (fxshl sr 2)) (to (fxshl tr 2))
+                      ((w1 !i32-vec) (i32-vec-set (i32-vec-set (i32-vec-set ws so 0) (fx+ so 1) lo) (fx+ pe0 (fxshl sr 1)) -1))
+                      ((w2 !i32-vec) (i32-vec-set (i32-vec-set (i32-vec-set w1 (fx+ to 2) 0) (fx+ to 3) lo) (fx+ pe0 (fx+ (fxshl tr 1) 1)) -1))
+                      ((w3 !i32-vec) (i32-vec-set (i32-vec-set (i32-vec-set w2 ms -1) (fx+ ms 2) 1073741824) (fx+ ms 3) 0))
+                      ((h1 !f64-vec) (f64-vec-set (f64-vec-set hbuf 1 (rkv-enc 0 sr)) (fx+ hb0 1) (rkv-enc 0 tr))))
+                 (ch-fast-loop ch foff ftw roff rtw srcs dsts qcount max-exp n hb0 hcap nil qi ns stamp 1073741824 1 0 1 1 w3 h1 out))))))
+        (let ((f-ok (and (fx> fsz 0) (fx< (rkv-dist (f64-vec-ref hbuf 1)) mu)))
+              (b-ok (and (fx> bsz 0) (fx< (rkv-dist (f64-vec-ref hbuf (fx+ hb0 1))) mu))))
+          (cond
+            ((and (not f-ok) (not b-ok))
+             (let ((meet (i32-vec-ref ws ms)))
+               (if (fx< meet 0)
+                 (ch-fast-loop ch foff ftw roff rtw srcs dsts qcount max-exp n hb0 hcap t (fx+ qi 1) 0 (fx+ stamp 2) 1073741824 1 0 0 0 ws hbuf (vec-set out qi (no-road-path exp)))
+                 (let* ((out0 (fx+ ms 9)) (stk0 (fx+ out0 (fx+ n 16)))
+                        ((w1 !i32-vec) (ch-fast-collect-bwd ws pe0 out0 meet 0 n))
+                        (tcnt (i32-vec-ref w1 (fx- out0 1)))
+                        ((w2 !i32-vec) (ch-fast-rev-bwd w1 out0 stk0 (fx- tcnt 1) 0))
+                        ((w3 !i32-vec) (ch-fast-collect-fwd w2 pe0 out0 stk0 meet tcnt n))
+                        (sp0 (i32-vec-ref w3 (fx- out0 1)))
+                        ((w4 !i32-vec) (ch-fast-unpack (contractionhierarchy-rf-unp ch) (contractionhierarchy-rr-unp ch)
+                                         stk0 out0 sp0 1 (fx+ n 1) (i32-vec-set w3 out0 s-orig)))
+                        (path (ch-fast-finish-path ch w4 out0 mu exp)))
+                   (ch-fast-loop ch foff ftw roff rtw srcs dsts qcount max-exp n hb0 hcap t (fx+ qi 1) 0 (fx+ stamp 2) 1073741824 1 0 0 0 w4 hbuf (vec-set out qi path))))))
+            ((fx>= exp max-exp) (res/Err "pathfind: max-expansions limit exceeded"))
+            ((and f-ok (or (not b-ok) (fx= turn 1)))
+             (let* ((nu (rkv-node (f64-vec-ref hbuf 1)))
+                    (nsz (fx- fsz 1))
+                    (last (if (fx<= nsz 0) 0.0 (f64-vec-ref hbuf fsz)))
+                    ((h1 !f64-vec) (if (fx<= nsz 0) hbuf (rpheap-dn hbuf 0 0 nsz last)))
+                    (uo (fxshl nu 2))
+                    (mf (i32-vec-ref ws (fx+ uo 1))))
+               (if (fx>= mf hi-st)
+                 (ch-fast-loop ch foff ftw roff rtw srcs dsts qcount max-exp n hb0 hcap nil qi s-orig stamp mu (fxxor turn 1) exp nsz bsz ws h1 out)
+                 (let* ((ndu (i32-vec-ref ws uo))
+                        (cand-mu (if (fx>= (i32-vec-ref ws (fx+ uo 3)) lo) (fx+ ndu (i32-vec-ref ws (fx+ uo 2))) mu))
+                        (hit (fx< cand-mu mu))
+                        (mu2 (if hit cand-mu mu))
+                        ((w1 !i32-vec)
+                         (if hit (i32-vec-set (i32-vec-set (i32-vec-set ws (fx+ uo 1) (fx+ mf 262144)) ms nu) (fx+ ms 2) mu2)
+                           (i32-vec-set ws (fx+ uo 1) (fx+ mf 262144))))
+                        (f-lo (i32-vec-ref foff nu))
+                        (f-hi (i32-vec-ref foff (fx+ nu 1))))
+                   (if (or (fx>= f-lo f-hi)
+                           (ch-stalled-f32? rtw w1 ndu (i32-vec-ref roff nu) (i32-vec-ref roff (fx+ nu 1)) lo))
+                     (ch-fast-loop ch foff ftw roff rtw srcs dsts qcount max-exp n hb0 hcap nil qi s-orig stamp mu2 (fxxor turn 1) (fx+ exp 1) nsz bsz w1 h1 out)
+                     (let* (((w2 !i32-vec) (ch-relax-f32 ftw w1 (fxor (fxshl lo 18) n) (fxor (fxshl ndu 18) nu) f-lo f-hi))
+                            (pcnt (i32-vec-ref w2 (fx+ ms 3))))
+                       (cond
+                         ((fx= pcnt 0)
+                          (ch-fast-loop ch foff ftw roff rtw srcs dsts qcount max-exp n hb0 hcap nil qi s-orig stamp (i32-vec-ref w2 (fx+ ms 2)) (fxxor turn 1) (fx+ exp 1) nsz bsz w2 h1 out))
+                         ((fx> (fx+ nsz pcnt) hcap)
+                          (ch-loop (build-chq-cfg ch 0 max-exp (make-roadbatchctx srcs dsts qcount) qi) 0 0 0 0 0 (lim/inf-i64) -1 t 2 0 (i64-vec-make (fx* n 6) 0) (lim/heap-new 128) (lim/heap-new 128) out))
+                         (t
+                          (let* ((pb (fx+ ms 8))
+                                 ((h2 !f64-vec) (if (fx= pcnt 1) (rpheap-push h1 0 nsz (rkv-enc (i32-vec-ref w2 pb) (i32-vec-ref w2 (fx+ pb 1)))) (ch-flush-heap h1 w2 0 pb (fx+ pb (fxshl pcnt 1)) nsz)))
+                                 ((w3 !i32-vec) (i32-vec-set w2 (fx+ ms 3) 0)))
+                            (ch-fast-loop ch foff ftw roff rtw srcs dsts qcount max-exp n hb0 hcap nil qi s-orig stamp (i32-vec-ref w3 (fx+ ms 2)) (fxxor turn 1) (fx+ exp 1) (fx+ nsz pcnt) bsz w3 h2 out))))))))))
+            (t
+             (let* ((nv (rkv-node (f64-vec-ref hbuf (fx+ hb0 1))))
+                    (nsz (fx- bsz 1))
+                    (last (if (fx<= nsz 0) 0.0 (f64-vec-ref hbuf (fx+ hb0 bsz))))
+                    ((h1 !f64-vec) (if (fx<= nsz 0) hbuf (rpheap-dn hbuf hb0 0 nsz last)))
+                    (vo (fxshl nv 2))
+                    (mb (i32-vec-ref ws (fx+ vo 3))))
+               (if (fx>= mb hi-st)
+                 (ch-fast-loop ch foff ftw roff rtw srcs dsts qcount max-exp n hb0 hcap nil qi s-orig stamp mu (fxxor turn 1) exp fsz nsz ws h1 out)
+                 (let* ((ndv (i32-vec-ref ws (fx+ vo 2)))
+                        (cand-mu (if (fx>= (i32-vec-ref ws (fx+ vo 1)) lo) (fx+ (i32-vec-ref ws vo) ndv) mu))
+                        (hit (fx< cand-mu mu))
+                        (mu2 (if hit cand-mu mu))
+                        ((w1 !i32-vec) (if hit (i32-vec-set (i32-vec-set (i32-vec-set ws (fx+ vo 3) (fx+ mb 262144)) ms nv) (fx+ ms 2) mu2) (i32-vec-set ws (fx+ vo 3) (fx+ mb 262144))))
+                        (r-lo (i32-vec-ref roff nv))
+                        (r-hi (i32-vec-ref roff (fx+ nv 1))))
+                   (if (or (fx>= r-lo r-hi) (ch-stalled-b32? ftw w1 ndv (i32-vec-ref foff nv) (i32-vec-ref foff (fx+ nv 1)) lo))
+                     (ch-fast-loop ch foff ftw roff rtw srcs dsts qcount max-exp n hb0 hcap nil qi s-orig stamp mu2 (fxxor turn 1) (fx+ exp 1) fsz nsz w1 h1 out)
+                     (let* (((w2 !i32-vec) (ch-relax-b32 rtw w1 (fxor (fxshl lo 18) n) (fxor (fxshl ndv 18) nv) r-lo r-hi))
+                            (pcnt (i32-vec-ref w2 (fx+ ms 3))))
+                       (cond
+                         ((fx= pcnt 0)
+                          (ch-fast-loop ch foff ftw roff rtw srcs dsts qcount max-exp n hb0 hcap nil qi s-orig stamp (i32-vec-ref w2 (fx+ ms 2)) (fxxor turn 1) (fx+ exp 1) fsz nsz w2 h1 out))
+                         ((fx> (fx+ nsz pcnt) hcap)
+                          (ch-loop (build-chq-cfg ch 0 max-exp (make-roadbatchctx srcs dsts qcount) qi) 0 0 0 0 0 (lim/inf-i64) -1 t 2 0 (i64-vec-make (fx* n 6) 0) (lim/heap-new 128) (lim/heap-new 128) out))
+                         (t
+                          (let* ((pb (fx+ ms 8))
+                                 ((h2 !f64-vec) (if (fx= pcnt 1) (rpheap-push h1 hb0 nsz (rkv-enc (i32-vec-ref w2 pb) (i32-vec-ref w2 (fx+ pb 1)))) (ch-flush-heap h1 w2 hb0 pb (fx+ pb (fxshl pcnt 1)) nsz)))
+                                 ((w3 !i32-vec) (i32-vec-set w2 (fx+ ms 3) 0)))
+                            (ch-fast-loop ch foff ftw roff rtw srcs dsts qcount max-exp n hb0 hcap nil qi s-orig stamp (i32-vec-ref w3 (fx+ ms 2)) (fxxor turn 1) (fx+ exp 1) fsz (fx+ nsz pcnt) w3 h2 out)))))))))))))))
 
-  ;; Runs a batch of CH queries reusing fused single-buffer ws + 1-word 4-ary heaps.
+  ;; Runs a batch of CH queries reusing weight-sorted rank-reordered !i32-vec workspace, O(1) unpack, and !f64-vec heaps.
   (def ch-query-batch ((ch ContractionHierarchy) (srcs i32-vec) (dsts i32-vec)
                        (limits lim/PathLimits)) -> (res/Result (vec RoadPath) str)
     (let ((q (len srcs)) (n (contractionhierarchy-n ch)))
@@ -1989,11 +1937,15 @@
          (match (check-road-batch n srcs dsts 0 q)
            ((res/Err e) (res/Err e))
            ((res/Ok _)
-            (let* ((fw (contractionhierarchy-fwd-w ch)) (rw (contractionhierarchy-rev-w ch))
-                   (ms (fx* n 6)) (hcap (lim/i64-max 2048 (fxshr n 2)))
-                   (hf0 (fx+ ms 4)) (hb0 (fx+ hf0 (fx+ hcap 1))) (tot (fx+ hb0 (fx+ hcap 1))))
-              (if (and (fx< n 2097152) (fx> n 0) (fx<= tot 33554432)
-                       (weights-fit-packed? fw n 0 (len fw) (fx/ 549755813887 n))
-                       (weights-fit-packed? rw n 0 (len rw) (fx/ 549755813887 n)))
-                (ch-fast-batch ch (contractionhierarchy-fwd-off ch) (contractionhierarchy-fwd-to ch) fw (contractionhierarchy-rev-off ch) (contractionhierarchy-rev-to ch) rw srcs dsts q 0 (lim/pathlimits-max-expansions limits) ms hf0 hb0 hcap 2 (i64-vec-make tot 0) (vec-make q (no-road-path 0)))
-                (ch-loop (build-chq-cfg ch 0 (lim/pathlimits-max-expansions limits) (make-roadbatchctx srcs dsts q) 0) 0 0 0 0 0 (lim/inf-i64) -1 t 2 0 (i64-vec-make ms 0) (lim/heap-new 128) (lim/heap-new 128) (vec-make q (no-road-path 0))))))))))))
+            (let* ((wtot (fx+ (fx* n 8) 44))
+                   (hcap (lim/i64-max 2048 (fxshr n 2)))
+                   (hb0 (fx+ hcap 1)) (htot (fxshl hb0 1)))
+              (if (and (contractionhierarchy-fast-ok ch) (fx< n 262143) (fx<= wtot 33554432) (fx<= htot 33554432))
+                (ch-fast-loop ch (contractionhierarchy-rf-off ch) (contractionhierarchy-rf-tw ch)
+                  (contractionhierarchy-rr-off ch) (contractionhierarchy-rr-tw ch)
+                  srcs dsts q (lim/pathlimits-max-expansions limits) n hb0 hcap
+                  t 0 0 2 1073741824 1 0 0 0
+                  (i32-vec-make wtot 0) (f64-vec-make htot 0.0) (vec-make q (no-road-path 0)))
+                (ch-loop (build-chq-cfg ch 0 (lim/pathlimits-max-expansions limits) (make-roadbatchctx srcs dsts q) 0)
+                  0 0 0 0 0 (lim/inf-i64) -1 t 2 0 (i64-vec-make (fx* n 6) 0)
+                  (lim/heap-new 128) (lim/heap-new 128) (vec-make q (no-road-path 0))))))))))))

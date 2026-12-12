@@ -8,7 +8,13 @@
           vec-cap inf-i64 max-edge-weight-cap
           grid-card-cost grid-diag-cost grid-diag-diff
           finite? nonneg-finite? i64-abs i64-min i64-max i64-sign
-          heap-new heap-reset heap-size heap-full? heap-top-key heap-top-val heap-push heap-pop)
+          heap-new heap-reset heap-size heap-full? heap-top-key heap-top-val heap-push heap-pop
+          copy-i32-n copy-i64-n copy-i32-slice fill-i32-neg1 max-i64-vec pack-tw
+          prefix-sum-off gather-i32 gather-i64 gather-f64 dedup-all-rows sort-row-by-w
+          scan-f64-weights pick-f64-scale scale-f64-weights
+          check-coords-finite f64-hypot coords-diam
+          build-orig-of build-rank-off build-wrow-map fill-wsorted-tw
+          csr-bsearch count-shortcuts max-up-row calc-max-up fill-wsorted-unp)
   (import result :as res)
 
   ;; Hard ceilings checked before allocation so every packed vector stays within Alien's 33,554,432-lane cap.
@@ -154,28 +160,42 @@
            ((h2 !i64-vec) (i64-vec-set h1 0 (fx+ sz 1))))
       (heap-sift-up h2 sz key val)))
 
-  ;; Hole-sifting 4-ary sift-down: promotes the smallest child until key fits, writing (key, val) once.
+  ;; Hole-sifting 4-ary sift-down with 4-load tournament fast path: promotes smallest child until key fits.
   (def- heap-sift-down ((h !i64-vec) (idx i64) (sz i64) (key i64) (val i64)) -> !i64-vec
     (let ((c0 (fx+ (fxshl idx 2) 1)))
-      (if (fx>= c0 sz)
-        (let ((io (fx+ (fxshl idx 1) 1)))
-          (i64-vec-set (i64-vec-set h io key) (fx+ io 1) val))
-        (let* ((k0 (i64-vec-ref h (fx+ (fxshl c0 1) 1)))
-               (c1 (fx+ c0 1))
-               (b1 (if (and (fx< c1 sz) (fx< (i64-vec-ref h (fx+ (fxshl c1 1) 1)) k0)) c1 c0))
-               (bk1 (i64-vec-ref h (fx+ (fxshl b1 1) 1)))
-               (c2 (fx+ c0 2))
-               (b2 (if (and (fx< c2 sz) (fx< (i64-vec-ref h (fx+ (fxshl c2 1) 1)) bk1)) c2 b1))
-               (bk2 (i64-vec-ref h (fx+ (fxshl b2 1) 1)))
-               (c3 (fx+ c0 3))
-               (bi (if (and (fx< c3 sz) (fx< (i64-vec-ref h (fx+ (fxshl c3 1) 1)) bk2)) c3 b2))
-               (bo (fx+ (fxshl bi 1) 1))
-               (bk (i64-vec-ref h bo)))
-          (if (fx< bk key)
-            (let ((io (fx+ (fxshl idx 1) 1)) (bv (i64-vec-ref h (fx+ bo 1))))
-              (heap-sift-down (i64-vec-set (i64-vec-set h io bk) (fx+ io 1) bv) bi sz key val))
-            (let ((io (fx+ (fxshl idx 1) 1)))
-              (i64-vec-set (i64-vec-set h io key) (fx+ io 1) val)))))))
+      (cond
+        ((fx>= c0 sz)
+         (let ((io (fx+ (fxshl idx 1) 1)))
+           (i64-vec-set (i64-vec-set h io key) (fx+ io 1) val)))
+        ((fx< (fx+ c0 3) sz)
+         (let* ((o0 (fx+ (fxshl c0 1) 1))
+                (k0 (i64-vec-ref h o0)) (k1 (i64-vec-ref h (fx+ o0 2)))
+                (m1 (if (fx< k1 k0) k1 k0)) (b1 (if (fx< k1 k0) (fx+ o0 2) o0))
+                (k2 (i64-vec-ref h (fx+ o0 4)))
+                (m2 (if (fx< k2 m1) k2 m1)) (b2 (if (fx< k2 m1) (fx+ o0 4) b1))
+                (k3 (i64-vec-ref h (fx+ o0 6)))
+                (bk (if (fx< k3 m2) k3 m2)) (bo (if (fx< k3 m2) (fx+ o0 6) b2)))
+           (if (fx< bk key)
+             (let ((io (fx+ (fxshl idx 1) 1)) (bv (i64-vec-ref h (fx+ bo 1))))
+               (heap-sift-down (i64-vec-set (i64-vec-set h io bk) (fx+ io 1) bv) (fxshr (fx- bo 1) 1) sz key val))
+             (let ((io (fx+ (fxshl idx 1) 1)))
+               (i64-vec-set (i64-vec-set h io key) (fx+ io 1) val)))))
+        (t
+         (let* ((o0 (fx+ (fxshl c0 1) 1))
+                (k0 (i64-vec-ref h o0))
+                (c1 (fx+ c0 1))
+                (k1 (if (fx< c1 sz) (i64-vec-ref h (fx+ o0 2)) k0))
+                (bo1 (if (and (fx< c1 sz) (fx< k1 k0)) (fx+ o0 2) o0))
+                (bk1 (if (and (fx< c1 sz) (fx< k1 k0)) k1 k0))
+                (c2 (fx+ c0 2))
+                (k2 (if (fx< c2 sz) (i64-vec-ref h (fx+ o0 4)) bk1))
+                (bo (if (and (fx< c2 sz) (fx< k2 bk1)) (fx+ o0 4) bo1))
+                (bk (if (and (fx< c2 sz) (fx< k2 bk1)) k2 bk1)))
+           (if (fx< bk key)
+             (let ((io (fx+ (fxshl idx 1) 1)) (bv (i64-vec-ref h (fx+ bo 1))))
+               (heap-sift-down (i64-vec-set (i64-vec-set h io bk) (fx+ io 1) bv) (fxshr (fx- bo 1) 1) sz key val))
+             (let ((io (fx+ (fxshl idx 1) 1)))
+               (i64-vec-set (i64-vec-set h io key) (fx+ io 1) val))))))))
 
   ;; Removes the minimum entry from a non-empty 4-ary min-heap in place (no-op if empty).
   (def heap-pop ((h !i64-vec)) -> !i64-vec
@@ -189,4 +209,329 @@
                 (lk (i64-vec-ref h lo))
                 (lv (i64-vec-ref h (fx+ lo 1)))
                 ((h1 !i64-vec) (i64-vec-set h 0 nsz)))
-           (heap-sift-down h1 0 nsz lk lv)))))))
+           (heap-sift-down h1 0 nsz lk lv))))))
+
+  ;; ---------------------------------------------------------------------------
+  ;; Shared CSR construction, sorting, deduplication, and vector copy helpers
+  ;; ---------------------------------------------------------------------------
+
+  ;; Copies the first n lanes of src into dst in place.
+  (def copy-i32-n ((src &i32-vec) (dst !i32-vec) (i i64) (n i64)) -> !i32-vec
+    (if (fx>= i n) dst (copy-i32-n src (i32-vec-set dst i (i32-vec-ref src i)) (fx+ i 1) n)))
+
+  ;; Copies the first n lanes of src into dst in place.
+  (def copy-i64-n ((src &i64-vec) (dst !i64-vec) (i i64) (n i64)) -> !i64-vec
+    (if (fx>= i n) dst (copy-i64-n src (i64-vec-set dst i (i64-vec-ref src i)) (fx+ i 1) n)))
+
+  ;; Copies n lanes of src starting at soff into dst[0..n).
+  (def copy-i32-slice ((src &i32-vec) (soff i64) (dst !i32-vec) (i i64) (n i64)) -> !i32-vec
+    (if (fx>= i n) dst (copy-i32-slice src soff (i32-vec-set dst i (i32-vec-ref src (fx+ soff i))) (fx+ i 1) n)))
+
+  ;; Fills buf[off..end) with -1 in place.
+  (def fill-i32-neg1 ((buf !i32-vec) (off i64) (end i64)) -> !i32-vec
+    (if (fx>= off end) buf (fill-i32-neg1 (i32-vec-set buf off -1) (fx+ off 1) end)))
+
+  ;; Returns the maximum lane value in an i64-vec (0 when empty).
+  (def max-i64-vec ((v &i64-vec) (i i64) (m i64) (acc i64)) -> i64
+    (if (fx>= i m) acc
+      (let ((x (i64-vec-ref v i))) (max-i64-vec v (fx+ i 1) m (if (fx> x acc) x acc)))))
+
+  ;; Packs parallel (to, w) CSR vectors into one interleaved [to0, w0, ...] !i32-vec.
+  (def pack-tw ((to &i32-vec) (w &i64-vec) (i i64) (m i64) (out !i32-vec)) -> !i32-vec
+    (if (fx>= i m) out
+      (let ((o (fxshl i 1)))
+        (pack-tw to w (fx+ i 1) m (i32-vec-set (i32-vec-set out o (i32-vec-ref to i)) (fx+ o 1) (i64-vec-ref w i))))))
+
+  ;; Prefix sum converting per-vertex degrees into a CSR offset array of length n + 1.
+  (def prefix-sum-off ((deg &i32-vec) (i i64) (n i64) (acc i64) (off !i32-vec)) -> !i32-vec
+    (if (fx>= i n) (i32-vec-set off n acc)
+      (prefix-sum-off deg (fx+ i 1) n (fx+ acc (i32-vec-ref deg i)) (i32-vec-set off i acc))))
+
+  ;; Gathers an i32-vec through keep[0..m).
+  (def gather-i32 ((src &i32-vec) (keep &i32-vec) (i i64) (m i64) (dst !i32-vec)) -> !i32-vec
+    (if (fx>= i m) dst
+      (gather-i32 src keep (fx+ i 1) m (i32-vec-set dst i (i32-vec-ref src (i32-vec-ref keep i))))))
+
+  ;; Gathers an i64-vec through keep[0..m).
+  (def gather-i64 ((src &i64-vec) (keep &i32-vec) (i i64) (m i64) (dst !i64-vec)) -> !i64-vec
+    (if (fx>= i m) dst
+      (gather-i64 src keep (fx+ i 1) m (i64-vec-set dst i (i64-vec-ref src (i32-vec-ref keep i))))))
+
+  ;; Gathers an f64-vec through keep[0..m).
+  (def gather-f64 ((src &f64-vec) (keep &i32-vec) (i i64) (m i64) (dst !f64-vec)) -> !f64-vec
+    (if (fx>= i m) dst
+      (gather-f64 src keep (fx+ i 1) m (f64-vec-set dst i (f64-vec-ref src (i32-vec-ref keep i))))))
+
+  ;; Comparator ordering CSR edges by (target asc, weight asc, exact f64 asc).
+  (def- row-key-lt ((to &i32-vec) (w &i64-vec) (wf64 &f64-vec) (a i64) (b i64)) -> bool
+    (let ((ta (i32-vec-ref to a)) (tb (i32-vec-ref to b)))
+      (cond
+        ((fx< ta tb) t)
+        ((fx> ta tb) nil)
+        (t
+         (let ((wa (i64-vec-ref w a)) (wb (i64-vec-ref w b)))
+           (or (fx< wa wb)
+               (and (fx= wa wb) (fx> (len wf64) 0) (f64< (f64-vec-ref wf64 a) (f64-vec-ref wf64 b)))))))))
+
+  ;; Max-heap sift-down over permutation array perm[0..sz) indexing (to, w, wf64).
+  (def- perm-sift ((to &i32-vec) (w &i64-vec) (wf64 &f64-vec) (perm !i32-vec) (sz i64) (i i64) (val i64)) -> !i32-vec
+    (let ((c (fx+ (fxshl i 1) 1)))
+      (if (fx>= c sz) (i32-vec-set perm i val)
+        (let* ((c2 (fx+ c 1))
+               (p1 (i32-vec-ref perm c))
+               (bc (if (and (fx< c2 sz) (row-key-lt to w wf64 p1 (i32-vec-ref perm c2))) c2 c))
+               (pb (i32-vec-ref perm bc)))
+          (if (row-key-lt to w wf64 val pb)
+            (perm-sift to w wf64 (i32-vec-set perm i pb) sz bc val)
+            (i32-vec-set perm i val))))))
+
+  ;; Heapifies perm[0..sz) bottom-up in O(sz).
+  (def- perm-heapify ((to &i32-vec) (w &i64-vec) (wf64 &f64-vec) (perm !i32-vec) (sz i64) (i i64)) -> !i32-vec
+    (if (fx< i 0) perm
+      (let ((v (i32-vec-ref perm i)))
+        (perm-heapify to w wf64 (perm-sift to w wf64 perm sz i v) sz (fx- i 1)))))
+
+  ;; Extracts ascending sorted order from max-heap perm[0..rem) in O(sz log sz).
+  (def- perm-drain ((to &i32-vec) (w &i64-vec) (wf64 &f64-vec) (perm !i32-vec) (rem i64)) -> !i32-vec
+    (if (fx<= rem 1) perm
+      (let* ((last-i (fx- rem 1))
+             (top (i32-vec-ref perm 0))
+             (lv (i32-vec-ref perm last-i))
+             ((p1 !i32-vec) (i32-vec-set perm last-i top)))
+        (perm-drain to w wf64 (perm-sift to w wf64 p1 last-i 0 lv) last-i))))
+
+  ;; Initializes perm[0..d) with lo..lo+d-1.
+  (def- perm-iota ((perm !i32-vec) (lo i64) (i i64) (d i64)) -> !i32-vec
+    (if (fx>= i d) perm (perm-iota (i32-vec-set perm i (fx+ lo i)) lo (fx+ i 1) d)))
+
+  ;; Sorts one CSR row [lo, hi) returning a sorted edge-index vector of length (hi - lo).
+  (def- sort-row-perm ((to &i32-vec) (w &i64-vec) (wf64 &f64-vec) (lo i64) (hi i64)) -> i32-vec
+    (let ((d (fx- hi lo)))
+      (if (fx<= d 1) (perm-iota (i32-vec-make d 0) lo 0 d)
+        (let* (((p0 !i32-vec) (perm-iota (i32-vec-make d 0) lo 0 d))
+               ((p1 !i32-vec) (perm-heapify to w wf64 p0 d (fx- (fxshr d 1) 1))))
+          (perm-drain to w wf64 p1 d)))))
+
+  ;; Writes kept unique-target edge indices for one sorted row into keep in place.
+  (def- dedup-row-inplace ((to &i32-vec) (perm &i32-vec) (i i64) (d i64) (prev-v i64)
+                           (keep !i32-vec) (out-n i64)) -> !i32-vec
+    (if (fx>= i d) keep
+      (let* ((eid (i32-vec-ref perm i)) (v (i32-vec-ref to eid)))
+        (if (fx= v prev-v)
+          (dedup-row-inplace to perm (fx+ i 1) d prev-v keep out-n)
+          (dedup-row-inplace to perm (fx+ i 1) d v (i32-vec-set keep out-n eid) (fx+ out-n 1))))))
+
+  ;; Counts kept unique targets in one sorted row (matches dedup-row-inplace exactly).
+  (def- dedup-row-count ((to &i32-vec) (perm &i32-vec) (i i64) (d i64) (prev-v i64) (out-n i64)) -> i64
+    (if (fx>= i d) out-n
+      (let ((v (i32-vec-ref to (i32-vec-ref perm i))))
+        (if (fx= v prev-v)
+          (dedup-row-count to perm (fx+ i 1) d prev-v out-n)
+          (dedup-row-count to perm (fx+ i 1) d v (fx+ out-n 1))))))
+
+  ;; Sorts and deduplicates every CSR row 0..n-1, returning #(new-off keep out-n).
+  (def dedup-all-rows ((off &i32-vec) (to &i32-vec) (w &i64-vec) (wf64 &f64-vec) (u i64) (n i64) (out-n i64)
+                       (new-off !i32-vec) (keep !i32-vec)) -> (tuple i32-vec i32-vec i64)
+    (if (fx>= u n)
+      (vec (i32-vec-set new-off n out-n) keep out-n)
+      (let* ((lo (i32-vec-ref off u)) (hi (i32-vec-ref off (fx+ u 1)))
+             (d (fx- hi lo))
+             ((no1 !i32-vec) (i32-vec-set new-off u out-n)))
+        (cond
+          ((fx= d 0) (dedup-all-rows off to w wf64 (fx+ u 1) n out-n no1 keep))
+          ((fx= d 1)
+           (dedup-all-rows off to w wf64 (fx+ u 1) n (fx+ out-n 1) no1 (i32-vec-set keep out-n lo)))
+          (t
+           (let* ((perm (sort-row-perm to w wf64 lo hi))
+                  ((k2 !i32-vec) (dedup-row-inplace to perm 0 d -1 keep out-n))
+                  (next-n (dedup-row-count to perm 0 d -1 out-n)))
+             (dedup-all-rows off to w wf64 (fx+ u 1) n next-n no1 k2)))))))
+
+  ;; Max-heap sift-down over perm[0..sz) ordered by edge weight w[e] ascending.
+  (def- wperm-sift ((w &i64-vec) (perm !i32-vec) (sz i64) (i i64) (val i64)) -> !i32-vec
+    (let ((c (fx+ (fxshl i 1) 1)))
+      (if (fx>= c sz) (i32-vec-set perm i val)
+        (let* ((c2 (fx+ c 1)) (p1 (i32-vec-ref perm c))
+               (bc (if (and (fx< c2 sz) (fx< (i64-vec-ref w p1) (i64-vec-ref w (i32-vec-ref perm c2)))) c2 c))
+               (pb (i32-vec-ref perm bc)))
+          (if (fx< (i64-vec-ref w val) (i64-vec-ref w pb))
+            (wperm-sift w (i32-vec-set perm i pb) sz bc val)
+            (i32-vec-set perm i val))))))
+
+  ;; Heapifies perm[0..sz) by w[e] bottom-up in O(sz).
+  (def- wperm-heapify ((w &i64-vec) (perm !i32-vec) (sz i64) (i i64)) -> !i32-vec
+    (if (fx< i 0) perm
+      (let ((v (i32-vec-ref perm i))) (wperm-heapify w (wperm-sift w perm sz i v) sz (fx- i 1)))))
+
+  ;; Extracts weight-ascending edge indices from max-heap perm[0..rem) in O(sz log sz).
+  (def- wperm-drain ((w &i64-vec) (perm !i32-vec) (rem i64)) -> !i32-vec
+    (if (fx<= rem 1) perm
+      (let* ((last-i (fx- rem 1)) (top (i32-vec-ref perm 0)) (lv (i32-vec-ref perm last-i)))
+        (wperm-drain w (wperm-sift w (i32-vec-set perm last-i top) last-i 0 lv) last-i))))
+
+  ;; Sorts CSR row edge indices [lo, hi) by ascending integer edge weight w[e] in O(d log d).
+  (def sort-row-by-w ((w &i64-vec) (lo i64) (hi i64)) -> i32-vec
+    (let ((d (fx- hi lo)))
+      (if (fx<= d 1) (perm-iota (i32-vec-make d 0) lo 0 d)
+        (let* (((p0 !i32-vec) (perm-iota (i32-vec-make d 0) lo 0 d))
+               ((p1 !i32-vec) (wperm-heapify w p0 d (fx- (fxshr d 1) 1))))
+          (wperm-drain w p1 d)))))
+
+  ;; Validates f64 weights (finite, >= 0, <= 1e15) and returns maximum weight or Err.
+  (def scan-f64-weights ((n i64) (us &i32-vec) (vs &i32-vec) (ws &f64-vec)
+                         (i i64) (m i64) (max-w f64)) -> (res/Result f64 str)
+    (if (fx>= i m) (res/Ok max-w)
+      (let ((u (i32-vec-ref us i)) (v (i32-vec-ref vs i)) (w (f64-vec-ref ws i)))
+        (cond
+          ((or (fx< u 0) (fx>= u n) (fx< v 0) (fx>= v n))
+           (res/Err "pathfind: edge endpoint out of bounds"))
+          ((or (not (nonneg-finite? w)) (f64> w 1e15))
+           (res/Err "pathfind: edge weight must be finite, nonnegative, and <= 1e15"))
+          (t (scan-f64-weights n us vs ws (fx+ i 1) m (if (f64> w max-w) w max-w)))))))
+
+  ;; Picks a power-of-2 integer scale S across the full binary64 range keeping max-w * S <= cap.
+  (def pick-f64-scale ((cap f64) (s f64) (steps i64)) -> f64
+    (cond
+      ((fx>= steps 1100) s)
+      ((and (f64< s 4.5e307) (f64< (f64* s 2.0) cap)) (pick-f64-scale cap (f64* s 2.0) (fx+ steps 1)))
+      ((and (f64> s cap) (f64> s 1e-300)) (pick-f64-scale cap (f64* s 0.5) (fx+ steps 1)))
+      (t s)))
+
+  ;; Quantizes validated finite nonnegative f64 weights into i64-vec using scale S within 1e-6 relative error.
+  (def scale-f64-weights ((ws &f64-vec) (s f64) (i i64) (m i64) (out !i64-vec)) -> (res/Result i64-vec str)
+    (if (fx>= i m) (res/Ok out)
+      (let ((w (f64-vec-ref ws i)))
+        (if (f64= w 0.0)
+          (scale-f64-weights ws s (fx+ i 1) m (i64-vec-set out i 0))
+          (let* ((scaled (f64* w s))
+                 (q (f64->int (f64+ scaled 0.5)))
+                 (diff (f64- (f64 q) scaled))
+                 (adiff (if (f64< diff 0.0) (f64- 0.0 diff) diff)))
+            (cond
+              ((fx<= q 0)
+               (res/Err "pathfind: positive f64 weight underflows integer quantization (weight ratio too wide)"))
+              ((f64> adiff (f64* scaled 1e-6))
+               (res/Err "pathfind: f64 weight quantization error exceeds 1e-6 relative tolerance"))
+              (t (scale-f64-weights ws s (fx+ i 1) m (i64-vec-set out i q)))))))))
+
+  ;; Verifies all coordinate pairs are finite IEEE-754 doubles within safe difference magnitude.
+  (def check-coords-finite ((xs &f64-vec) (ys &f64-vec) (i i64) (n i64)) -> bool
+    (if (fx>= i n) t
+      (let ((x (f64-vec-ref xs i)) (y (f64-vec-ref ys i)))
+        (and (finite? x) (finite? y)
+             (not (f64> x 1e100)) (not (f64< x -1e100))
+             (not (f64> y 1e100)) (not (f64< y -1e100))
+             (check-coords-finite xs ys (fx+ i 1) n)))))
+
+  ;; Max-component scaled Euclidean norm sqrt(dx^2 + dy^2) for sub-1e-145 deltas whose squares underflow.
+  (def- f64-hypot-scaled ((dx f64) (dy f64)) -> f64
+    (let* ((ax (if (f64< dx 0.0) (f64- 0.0 dx) dx))
+           (ay (if (f64< dy 0.0) (f64- 0.0 dy) dy))
+           (hi (if (f64> ax ay) ax ay))
+           (lo (if (f64> ax ay) ay ax)))
+      (if (not (f64> hi 0.0)) 0.0
+        (let ((r (f64/ lo hi))) (f64* hi (f64sqrt (f64+ 1.0 (f64* r r))))))))
+
+  ;; Overflow- and underflow-safe Euclidean norm sqrt(dx^2 + dy^2) with direct sqrt fast path above 1e-290.
+  (def f64-hypot ((dx f64) (dy f64)) -> f64
+    (let ((s2 (f64+ (f64* dx dx) (f64* dy dy))))
+      (if (f64> s2 1.0e-290) (f64sqrt s2) (f64-hypot-scaled dx dy))))
+
+  ;; Computes L1 bounding-box diameter across all vertices to keep bidir-pot safely in fixnum range.
+  (def coords-diam ((xs &f64-vec) (ys &f64-vec) (i i64) (n i64)
+                    (mnx f64) (mxx f64) (mny f64) (mxy f64)) -> f64
+    (if (fx>= i n) (f64+ (f64- mxx mnx) (f64- mxy mny))
+      (let ((x (f64-vec-ref xs i)) (y (f64-vec-ref ys i)))
+        (coords-diam xs ys (fx+ i 1) n
+          (if (f64< x mnx) x mnx) (if (f64> x mxx) x mxx)
+          (if (f64< y mny) y mny) (if (f64> y mxy) y mxy)))))
+
+  ;; Builds inverse rank map orig-of[n - 1 - rank[u]] = u (descending rank: highest-rank core at 0, 1, 2...).
+  (def build-orig-of ((rank &i32-vec) (u i64) (n i64) (out !i32-vec)) -> !i32-vec
+    (if (fx>= u n) out
+      (build-orig-of rank (fx+ u 1) n (i32-vec-set out (fx- (fx- n 1) (i32-vec-ref rank u)) u))))
+
+  ;; Builds doubled CSR offsets in descending-rank order so each edge index directly addresses interleaved [to, w] pairs.
+  (def build-rank-off ((orig-of &i32-vec) (off &i32-vec) (r i64) (n i64) (acc i64) (out !i32-vec)) -> !i32-vec
+    (if (fx>= r n) (i32-vec-set out n acc)
+      (let* ((u (i32-vec-ref orig-of r))
+             (deg (fx- (i32-vec-ref off (fx+ u 1)) (i32-vec-ref off u))))
+        (build-rank-off orig-of off (fx+ r 1) n (fx+ acc (fxshl deg 1)) (i32-vec-set out r acc)))))
+
+  ;; Scatters one weight-sorted row perm[0..d) into packed-map (old2new at [0..m), new2old at [m..2m), new2row at [2m..3m)).
+  (def- scatter-wrow-map ((perm &i32-vec) (u i64) (m i64) (base i64) (k i64) (d i64) (pmap !i32-vec)) -> !i32-vec
+    (if (fx>= k d) pmap
+      (let ((oe (i32-vec-ref perm k)) (ne (fx+ base k)))
+        (scatter-wrow-map perm u m base (fx+ k 1) d
+          (i32-vec-set (i32-vec-set (i32-vec-set pmap oe (fxshl ne 1)) (fx+ m ne) oe) (fx+ (fxshl m 1) ne) u)))))
+
+  ;; Sorts every descending-rank CH row by ascending edge weight in O(M log deg), returning packed map [old2new|new2old|new2row].
+  (def build-wrow-map ((orig-of &i32-vec) (off &i32-vec) (w &i64-vec) (r i64) (n i64) (m i64) (base i64)
+                       (pmap !i32-vec)) -> !i32-vec
+    (if (fx>= r n) pmap
+      (let* ((u (i32-vec-ref orig-of r)) (lo (i32-vec-ref off u)) (hi (i32-vec-ref off (fx+ u 1))) (d (fx- hi lo)))
+        (if (fx= d 0)
+          (build-wrow-map orig-of off w (fx+ r 1) n m base pmap)
+          (let ((perm (sort-row-by-w w lo hi)))
+            (build-wrow-map orig-of off w (fx+ r 1) n m (fx+ base d)
+              (scatter-wrow-map perm u m base 0 d pmap)))))))
+
+  ;; Fills weight-sorted interleaved [target_r, weight] CSR from new2old = pmap[m..2m).
+  (def fill-wsorted-tw ((rank &i32-vec) (to &i32-vec) (w &i64-vec) (pmap &i32-vec)
+                        (n i64) (m i64) (k i64) (out !i32-vec)) -> !i32-vec
+    (if (fx>= k m) out
+      (let* ((oe (i32-vec-ref pmap (fx+ m k)))
+             (tr (fx- (fx- n 1) (i32-vec-ref rank (i32-vec-ref to oe))))
+             (pos (fxshl k 1)))
+        (fill-wsorted-tw rank to w pmap n m (fx+ k 1)
+          (i32-vec-set (i32-vec-set out pos tr) (fx+ pos 1) (i64-vec-ref w oe))))))
+
+  ;; Binary-searches sorted CSR row [lo, hi) for target vertex tgt; returns edge index or -1.
+  (def csr-bsearch ((to &i32-vec) (lo i64) (hi i64) (tgt i64)) -> i64
+    (if (fx>= lo hi) -1
+      (let* ((mid (fx+ lo (fxshr (fx- hi lo) 1))) (mv (i32-vec-ref to mid)))
+        (cond
+          ((fx= mv tgt) mid)
+          ((fx< mv tgt) (csr-bsearch to (fx+ mid 1) hi tgt))
+          (t (csr-bsearch to lo mid tgt))))))
+
+  ;; Counts shortcut edges (mid >= 0) across mids[i..m).
+  (def count-shortcuts ((mids &i32-vec) (i i64) (m i64) (acc i64)) -> i64
+    (if (fx>= i m) acc
+      (count-shortcuts mids (fx+ i 1) m (if (fx>= (i32-vec-ref mids i) 0) (fx+ acc 1) acc))))
+
+  ;; Computes exact maximum upward path weight over one descending-rank CSR row (tr < r).
+  (def max-up-row ((tw &i32-vec) (dp &i32-vec) (ei i64) (hi i64) (best i64)) -> i64
+    (if (fx>= ei hi) best
+      (let ((cand (fx+ (i32-vec-ref tw (fx+ ei 1)) (i32-vec-ref dp (i32-vec-ref tw ei)))))
+        (max-up-row tw dp (fx+ ei 2) hi (if (fx> cand best) cand best)))))
+
+  ;; Bottom-up DP over descending rank r = 0..n-1 returning global max upward path weight (capped at 1073741824).
+  (def calc-max-up ((off &i32-vec) (tw &i32-vec) (r i64) (n i64) (best i64) (dp !i32-vec)) -> i64
+    (if (or (fx>= r n) (fx>= best 1073741824)) best
+      (let* ((d (max-up-row tw dp (i32-vec-ref off r) (i32-vec-ref off (fx+ r 1)) 0))
+             (dc (if (fx>= d 1073741824) 1073741824 d)))
+        (calc-max-up off tw (fx+ r 1) n (if (fx> dc best) dc best) (i32-vec-set dp r dc)))))
+
+  ;; Precomputes O(1) shortcut unpack pairs [e1_tag, e2_tag] (or [-1, orig_dst]) for weight-sorted CH edges.
+  (def fill-wsorted-unp ((foff &i32-vec) (fto &i32-vec) (roff &i32-vec) (rto &i32-vec) (mids &i32-vec)
+                         (fpmap &i32-vec) (rpmap &i32-vec) (want-rev bool) (m i64) (k i64) (out !i32-vec)) -> !i32-vec
+    (if (fx>= k m) out
+      (let* ((pm (if want-rev rpmap fpmap))
+             (oe (i32-vec-ref pm (fx+ m k)))
+             (row-v (i32-vec-ref pm (fx+ (fxshl m 1) k)))
+             (tv (i32-vec-ref (if want-rev rto fto) oe))
+             (mid (i32-vec-ref mids oe))
+             (a (if want-rev tv row-v)) (b (if want-rev row-v tv))
+             (pos (fxshl k 1)))
+        (if (fx< mid 0)
+          (fill-wsorted-unp foff fto roff rto mids fpmap rpmap want-rev m (fx+ k 1)
+            (i32-vec-set (i32-vec-set out pos -1) (fx+ pos 1) b))
+          (let ((oe1 (csr-bsearch rto (i32-vec-ref roff mid) (i32-vec-ref roff (fx+ mid 1)) a))
+                (oe2 (csr-bsearch fto (i32-vec-ref foff mid) (i32-vec-ref foff (fx+ mid 1)) b)))
+            (if (or (fx< oe1 0) (fx< oe2 0))
+              (fill-wsorted-unp foff fto roff rto mids fpmap rpmap want-rev m (fx+ k 1)
+                (i32-vec-set (i32-vec-set out pos -2) (fx+ pos 1) -1))
+              (fill-wsorted-unp foff fto roff rto mids fpmap rpmap want-rev m (fx+ k 1)
+                (i32-vec-set (i32-vec-set out pos (fxor (i32-vec-ref rpmap oe1) 1))
+                  (fx+ pos 1) (i32-vec-ref fpmap oe2))))))))))
