@@ -676,6 +676,19 @@
       (list "r2-cap-validator-accepts-96"
         (if (pairp c96) (xa-be-leaf-ub-verify-fn (xa-be-leaf-st-fn (xa-be-leaf-st-chain-src 96 0) "") (nth 1 c96) '(("x" . "i64")) "i64" (nth 2 c96)) 'no-clone) t))))
 
+;; Self-compare rf-map 'bot normalization (l.lt x x on [0, 1]) and R6 post-effect block rejection.
+(def xa-be-leaf-st-r735-cases ()
+  (let* ((sc-src "(air-module m (func f ((x val)) -> (val) (block entry ((x val)) (= (w i64) (l.val.bits x)) (= (y i64) (l.and w (i 1))) (= (c b1) (l.lt y y)) (br c bad ok)) (block bad () (ret x)) (block ok () (= (r val) (h.const (i 1))) (ret r))))")
+         (sc-fn (xa-be-leaf-st-fn sc-src ""))
+         (sc-an (xa-be-leaf-iv-analyze sc-fn (put (map) "x" (xa-be-leaf-iv-seed "tagged-61-signed"))))
+         (sc-bi (if (eq sc-an 'fail) nil (xa-be-leaf-iv-br-info sc-an 0)))
+         (r6-src "(air-module m (func f ((p val) (x val)) -> (val) (attrs (effects write) (caps ffi)) (block entry ((p val) (x val)) (= (wp i64) (l.val.bits p)) (= (b i64) (l.shr wp (i 3))) (= (q ptr) (l.i64.to.ptr b) (cap ffi)) (l.store (type i32) q (i 0) wp) (ret x))))")
+         (r6-ref (xa-be-leaf-rw-of-fn (xa-be-leaf-st-fn r6-src "") '(("p" . "c-ptr") ("x" . "i64")) "u32")))
+    (list
+      (list "rf-map-same-key-bot-normalized" (and (pairp sc-bi) (eq (nth 1 sc-bi) 'bot)) t)
+      (list "rf-map-same-key-proves-false" (and (pairp sc-bi) (eq (nth 0 sc-bi) 'false)) t)
+      (list "r6-rejects-chk-bail-after-own-block-store" (xa-be-leaf-rw-r6 r6-ref "entry") 'fail))))
+
 ;; Round-2 rewrite / replay / admission cases.
 (def xa-be-leaf-st-r2-rw-cases ()
   (let ((p4 (xa-be-leaf-st-unify (xa-be-leaf-st-p4-src) '(("p" . "c-ptr") ("o" . "i32")) "int"))
@@ -691,7 +704,7 @@
         (list "r2-unknown-op-effectful" (xa-be-leaf-rw-effect-op-p "l.future.op") t)
         (list "r2-fp-op-effectful" (xa-be-leaf-rw-effect-op-p "l.fadd") t))
       (xa-append-fast (xa-be-leaf-st-eff-cases (xa-be-leaf-st-eff-insts) nil)
-        (xa-append-fast (xa-be-leaf-st-r8-cases) (xa-be-leaf-st-size-cases))))))
+        (xa-append-fast (xa-be-leaf-st-r8-cases) (xa-append-fast (xa-be-leaf-st-size-cases) (xa-be-leaf-st-r735-cases)))))))
 
 ;; All Part A and Part B self-tests: "OK <n>" or raises.
 (def xa-be-leaf-selftest-all ()

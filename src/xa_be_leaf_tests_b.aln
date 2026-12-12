@@ -531,7 +531,15 @@
       (list "final-ok-good" (xa-be-x64-leaf-final-ok-p good d 1 "k") t)
       (list "final-ok-wrong-pop-order" (xa-be-x64-leaf-final-ok-p bad d 1 "k") nil)
       (list "final-ok-instr-after-pop" (xa-be-x64-leaf-final-ok-p (xa-append-fast (xa-be-leaf-st-take good 9) '((1 0 7) (19 5) (21))) d 1 "k") nil)
-      (list "final-ok-tier2-without-stub" (xa-be-x64-leaf-final-ok-p good d 2 "k") nil))))
+      (list "final-ok-tier2-without-stub" (xa-be-x64-leaf-final-ok-p good d 2 "k") nil)
+      (list "md-decode-trunc-28" (xa-be-leaf-md-decode (bytes-concat (list (bytes-u32 1) (bytes-u32 1) (xa-dw-zeros 28)))) nil)
+      (list "md-decode-trunc-29" (xa-be-leaf-md-decode (bytes-concat (list (bytes-u32 1) (bytes-u32 1) (xa-dw-zeros 29)))) nil)
+      (list "md-decode-trunc-name" (xa-be-leaf-md-decode (bytes-concat (list (bytes-u32 1) (bytes-u32 1) (xa-dw-zeros 28) (bytes-byte 50) (bytes-byte 0)))) nil)
+      (list "md-decode-trunc-epi-hdr" (xa-be-leaf-md-decode (bytes-concat (list (bytes-u32 1) (bytes-u32 1) (xa-dw-zeros 27) (bytes-byte 1) (bytes-byte 0) (bytes-byte 0)))) nil)
+      (list "md-decode-trunc-epi-ends"
+        (xa-be-leaf-md-decode (bytes-concat (list (bytes-u32 1) (bytes-u32 1) (xa-dw-zeros 27) (bytes-byte 1) (bytes-byte 0) (bytes-byte 0)
+                                                 (bytes-byte 0) (bytes-byte 4) (bytes-byte 0) (bytes-byte 0))))
+        nil))))
 
 ;; The first n elements of xs.
 (def xa-be-leaf-st-take (xs n) (xa-be-leaf-st-take-acc xs n nil))

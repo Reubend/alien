@@ -402,7 +402,8 @@
              (t nil))))
     (cond
       ((null plan) 'fail)
-      ((and (fx>= (len (str (car plan))) 3) (equal (sub (str (car plan)) 0 3) "chk") (has (xa-be-leaf-rw-touched ref1) bn)) 'fail)
+      ((and (fx>= (len (str (car plan))) 3) (equal (sub (str (car plan)) 0 3) "chk")
+            (or (has (xa-be-leaf-rw-touched ref1) bn) (xa-be-leaf-rw-nonpre-blk-p b))) 'fail)
       (t (xa-be-leaf-rw-dirty
            (xa-be-leaf-rw-log
              (xa-be-leaf-rw-conv-add (xa-be-leaf-rw-r6-apply ref1 bn b v plan) bn)
