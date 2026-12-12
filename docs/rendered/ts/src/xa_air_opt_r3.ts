@@ -1570,7 +1570,8 @@ export function xaAirOptR2PostFn(fn: unknown): unknown {
     const f4 = xaAirOptR2Unroll2StridedFn(f3u);
     const f4s = (al_eq(f4, f3u) ? f4 : xaAirOptR1Sar3FnEx(f4, true));
     const f5 = xaAirOptR3MlLoopFn(f4s);
-    const f6 = xaAirOptR3OrderLatchFn(f5);
+    const f5b = xaAirOptR4PostFn(f5);
+    const f6 = xaAirOptR3OrderLatchFn(f5b);
     if (al_eq(f6, fn)) {
       return fn;
     } else {
@@ -1582,7 +1583,7 @@ export function xaAirOptR2PostFn(fn: unknown): unknown {
 export function xaAirOptR2PostMod(fns: unknown): unknown {
   const f1 = xaAirOptR3InlPwfFns(fns);
   const f2 = xaAirOptR3PropLenRetFns(xaAirOptR3IpaI32PwfFns(f1));
-  return xaAirOptR2PostModLoop(f2, null);
+  return xaAirOptR4PostMod(xaAirOptR2PostModLoop(f2, null));
 }
 
 // local

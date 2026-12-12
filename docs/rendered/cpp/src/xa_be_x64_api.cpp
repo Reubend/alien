@@ -3715,7 +3715,23 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         al_string_eq_at(fn_lbl, int64_t{0}, "rt_"))) {
       return ir_clean0;
     } else {
-      return xa_be_x64_pp_r2_pass(ir_clean0);
+      return xa_be_x64_pp_r2_pass_ex3(
+        ir_clean0,
+        al_and(
+          (!al_truthy(mv_ret_p)),
+          [&]() -> AlVal {
+            return al_and(
+              (xa_list_len(xa_air_fn_rets(air_l_fn)) <= int64_t{1}),
+              [&]() -> AlVal {
+                return xa_air_v_has_attr_p(xa_air_fn_attrs(air_l_fn), "sv-nomv");
+              }
+            );
+          }
+        ),
+        ((!al_truthy(has_sw)) &&
+          al_is_null(dbg_m) &&
+          (!(al_truthy(xa_be_x64_fn_has_handler_p(blks, int64_t{0}, xa_air_v_nblks(blks))))))
+      );
     }
   }();
   return xa_dws_x64_finish_fn(

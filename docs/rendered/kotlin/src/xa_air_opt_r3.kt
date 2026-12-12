@@ -1563,7 +1563,8 @@ fun xaAirOptR2PostFn(fn: Any?): Any? {
         val f4 = xaAirOptR2Unroll2StridedFn(f3u)
         val f4s = if (f4 == f3u) f4 else xaAirOptR1Sar3FnEx(f4, true)
         val f5 = xaAirOptR3MlLoopFn(f4s)
-        val f6 = xaAirOptR3OrderLatchFn(f5)
+        val f5b = xaAirOptR4PostFn(f5)
+        val f6 = xaAirOptR3OrderLatchFn(f5b)
         if (f6 == fn) {
             return fn
         } else {
@@ -1575,7 +1576,7 @@ fun xaAirOptR2PostFn(fn: Any?): Any? {
 fun xaAirOptR2PostMod(fns: Any?): Any? {
     val f1 = xaAirOptR3InlPwfFns(fns)
     val f2 = xaAirOptR3PropLenRetFns(xaAirOptR3IpaI32PwfFns(f1))
-    return xaAirOptR2PostModLoop(f2, null)
+    return xaAirOptR4PostMod(xaAirOptR2PostModLoop(f2, null))
 }
 
 private fun xaAirOptR2PostModLoop(fns: Any?, acc: Any?): Any? {

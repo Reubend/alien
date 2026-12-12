@@ -1950,7 +1950,8 @@ func xaAirOptR2PostFn(fn any) any {
 		f4 := xaAirOptR2Unroll2StridedFn(f3u)
 		f4s := func() any { if alEq(f4, f3u) { return f4 }; return xaAirOptR1Sar3FnEx(f4, true) }()
 		f5 := xaAirOptR3MlLoopFn(f4s)
-		f6 := xaAirOptR3OrderLatchFn(f5)
+		f5b := xaAirOptR4PostFn(f5)
+		f6 := xaAirOptR3OrderLatchFn(f5b)
 		if alEq(f6, fn) {
 			return fn
 		} else {
@@ -1962,7 +1963,7 @@ func xaAirOptR2PostFn(fn any) any {
 func xaAirOptR2PostMod(fns any) any {
 	f1 := xaAirOptR3InlPwfFns(fns)
 	f2 := xaAirOptR3PropLenRetFns(xaAirOptR3IpaI32PwfFns(f1))
-	return xaAirOptR2PostModLoop(f2, nil)
+	return xaAirOptR4PostMod(xaAirOptR2PostModLoop(f2, nil))
 }
 
 // local

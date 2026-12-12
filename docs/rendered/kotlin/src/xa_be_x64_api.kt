@@ -2585,7 +2585,15 @@ fun xaBeX64EmitFnBodySvTd(airLFn: Any?, raRes: Any?, locMap: Any?, vmap: Any?, f
             (stringp(fnLbl) && fnLbl.size >= 3L && (stringEqAt(fnLbl, 0L, "rt_")) != null)) {
             irClean0
         } else {
-            xaBeX64PpR2Pass(irClean0)
+            xaBeX64PpR2PassEx3(
+                irClean0,
+                (!(mvRetP != null) &&
+                    xaListLen(xaAirFnRets(airLFn)) <= 1L &&
+                    (xaAirVHasAttrP(xaAirFnAttrs(airLFn), "sv-nomv")) != null),
+                (!(hasSw != null) &&
+                    dbgM == null &&
+                    !((xaBeX64FnHasHandlerP(blks, 0L, xaAirVNblks(blks))) != null))
+            )
         }
     }
     return xaDwsX64FinishFn(

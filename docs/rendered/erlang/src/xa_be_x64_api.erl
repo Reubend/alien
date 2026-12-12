@@ -2626,7 +2626,22 @@ end, al_nth(1, ColdFirst), true);
         al_truthy(xa_air_v_has_attr_p(xa_air_fn_attrs(AirLFn), "ffi-export")) orelse
         (is_list(FnLbl) andalso (al_len(FnLbl) >= 3) andalso al_truthy(string_eq_at(FnLbl, 0, "rt_")))) of
         true -> IrClean0;
-        false -> xa_be_x64_pp_r2_pass(IrClean0)
+        false ->
+            xa_be_x64_pp_r2_pass_ex3(
+                IrClean0,
+                case (not al_truthy(MvRetP)) of
+                    true ->
+                        case (xa_list_len(xa_air_fn_rets(AirLFn)) =< 1) of
+                            true ->
+                                xa_air_v_has_attr_p(xa_air_fn_attrs(AirLFn), "sv-nomv");
+                            false -> nil
+                        end;
+                    false -> nil
+                end,
+                ((not al_truthy(HasSw)) andalso
+                    (DbgM =:= nil orelse DbgM =:= []) andalso
+                    (not al_truthy(xa_be_x64_fn_has_handler_p(Blks, 0, xa_air_v_nblks(Blks)))))
+            )
     end,
     xa_dws_x64_finish_fn(
         xa_be_x64_guard_sink(IrClean, al_cdr(FxRes)),

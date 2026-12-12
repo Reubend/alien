@@ -1856,7 +1856,8 @@ xa_air_opt_r2_post_fn(Fn) ->
                 false -> xa_air_opt_r1_sar3_fn_ex(F4, true)
             end,
             F5 = xa_air_opt_r3_ml_loop_fn(F4s),
-            F6 = xa_air_opt_r3_order_latch_fn(F5),
+            F5b = xa_air_opt_r4_post_fn(F5),
+            F6 = xa_air_opt_r3_order_latch_fn(F5b),
             case (F6 =:= Fn) of
                 true -> Fn;
                 false -> xa_air_opt_l_cse_imm64_fn(xa_air_opt_l_hoist_imm64_fn(F6))
@@ -1866,7 +1867,7 @@ xa_air_opt_r2_post_fn(Fn) ->
 xa_air_opt_r2_post_mod(Fns) ->
     F1 = xa_air_opt_r3_inl_pwf_fns(Fns),
     F2 = xa_air_opt_r3_prop_len_ret_fns(xa_air_opt_r3_ipa_i32_pwf_fns(F1)),
-    xa_air_opt_r2_post_mod_loop(F2, nil).
+    xa_air_opt_r4_post_mod(xa_air_opt_r2_post_mod_loop(F2, nil)).
 
 % local
 xa_air_opt_r2_post_mod_loop(Fns, Acc) ->

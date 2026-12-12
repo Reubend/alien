@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 150 fns, 0 structs | 4 effectful]
+# [Alien pure view (python) | 158 fns, 0 structs | 4 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -2239,8 +2239,8 @@ def xa_be_x64_r11_dead_cfg_p(xs, lbl_m, defs):
 def xa_be_x64_tc_ovf_lbl_tails(ir):
     return xa_be_x64_lbl_tail_map(ir, {})
 
-# Reorder `emit-ord` so any hot tiny (<= 4 insts, 0-param, pred-cnt <= 2, non-cold) loop-latch target `F` of a
-# hot `br` block `b` falls straight through after `b` (eliminates a taken jump on every fast-skip loop iteration).
+# Reorder `emit-ord` so any hot tiny (<= 5 insts, 0-param, pred-cnt <= 2, non-cold) loop-latch target `F` of a
+# hot `br` block `b` (or a 2-hop chain `b -> g -> F` where `g` is a 1-inst pure guard) falls straight through after `b`.
 # local
 def xa_be_x64_r3_latch_insts_ok(iv: list[Any], i: int, n: int):
     if (i >= n):
@@ -2306,12 +2306,118 @@ def xa_be_x64_r3_tiny_latch_p(blk, blks, blkidx):
                 if al_truthy(xa_be_x64_r3_latch_insts_ok(iv, 0, al_len(iv)))
                 else None
             )
-            if (al_len(iv) <= 4)
+            if (al_len(iv) <= 5)
             else None
         )
         if (xa_air_blk_params(blk) is None)
         else None
     )
+
+# local
+def xa_be_x64_r4_guard_cmp_p(op: str):
+    return (
+        al_equal(op, "l.ule") or
+        (
+            al_equal(op, "l.ult") or
+            (
+                al_equal(op, "l.uge") or
+                (
+                    al_equal(op, "l.ugt") or
+                    (
+                        al_equal(op, "l.le") or
+                        (
+                            al_equal(op, "l.lt") or
+                            (
+                                al_equal(op, "l.ge") or
+                                (al_equal(op, "l.gt") or (al_equal(op, "l.eq") or al_equal(op, "l.ne")))
+                            )
+                        )
+                    )
+                )
+            )
+        )
+    )
+
+# If non-cold 0-param single-pred block `gid` holds <= 1 pure cmp inst ending in `br` to a tiny latch `L`, return `L` else nil.
+# local
+def xa_be_x64_r4_fast_guard_latch(gid: int, b: int, blks, blkidx, pred_cnt):
+    if ((gid <= 0) or al_num_eq(gid, b) or (not al_equal(pred_cnt.get(gid), 1))):
+        return None
+    else:
+        gblk = al_vec_ref(blks, gid)
+        gt = xa_air_blk_term(gblk)
+        gat = xa_air_blk_attrs(gblk)
+        giv = xa_air_blk_insts(gblk)
+        if (pairp(xa_air_blk_params(gblk)) or
+            (al_len(giv) > 1) or
+            (al_num_eq(al_len(giv), 1) and
+                (not al_truthy(xa_be_x64_r4_guard_cmp_p(str(xa_air_inst_op(giv[0])))))) or
+            al_truthy(xa_air_v_has_attr_p(gat, "cold")) or
+            al_truthy(xa_air_v_has_attr_p(gat, "handler")) or
+            al_truthy(xa_air_v_has_attr_p(gat, "loop-header")) or
+            (gt is None) or
+            (not al_equal(str(xa_air_term_op(gt)), "br"))):
+            return None
+        else:
+            tas = xa_air_term_args(gt)
+            t2 = (
+                blkidx.get(str(xa_air_v_op_arg1(nth(1, tas))))
+                if ((xa_list_len(tas) >= 3) and al_eq(xa_air_v_op_tag(nth(1, tas)), sym("blk-ref")))
+                else None
+            )
+            f2 = (
+                blkidx.get(str(xa_air_v_op_arg1(nth(2, tas))))
+                if ((xa_list_len(tas) >= 3) and al_eq(xa_air_v_op_tag(nth(2, tas)), sym("blk-ref")))
+                else None
+            )
+            t2_ok = (
+                (
+                    (
+                        (
+                            (
+                                xa_be_x64_r3_tiny_latch_p(al_vec_ref(blks, t2), blks, blkidx)
+                                if al_truthy((lambda pc: (al_bool((not (pc is None))) and al_bool((pc <= 2))))(pred_cnt.get(t2)))
+                                else None
+                            )
+                            if (not al_num_eq(t2, gid))
+                            else None
+                        )
+                        if (not al_num_eq(t2, b))
+                        else None
+                    )
+                    if (t2 > 0)
+                    else None
+                )
+                if (not (t2 is None))
+                else None
+            )
+            f2_ok = (
+                (
+                    (
+                        (
+                            (
+                                xa_be_x64_r3_tiny_latch_p(al_vec_ref(blks, f2), blks, blkidx)
+                                if al_truthy((lambda pc: (al_bool((not (pc is None))) and al_bool((pc <= 2))))(pred_cnt.get(f2)))
+                                else None
+                            )
+                            if (not al_num_eq(f2, gid))
+                            else None
+                        )
+                        if (not al_num_eq(f2, b))
+                        else None
+                    )
+                    if (f2 > 0)
+                    else None
+                )
+                if (not (f2 is None))
+                else None
+            )
+            if (al_truthy(t2_ok) and (not al_truthy(f2_ok))):
+                return t2
+            elif (al_truthy(f2_ok) and (not al_truthy(t2_ok))):
+                return f2
+            else:
+                return None
 
 # local
 def xa_be_x64_r3_drop_id(ord, mv: int, acc):
@@ -2390,21 +2496,147 @@ def xa_be_x64_r3_latch_find(ord, blks, blkidx, pred_cnt):
                 if (not (tid is None))
                 else None
             )
+            tg = (
+                None
+                if (al_truthy(ft) or al_truthy(tt) or (tid is None))
+                else xa_be_x64_r4_fast_guard_latch(tid, b, blks, blkidx, pred_cnt)
+            )
+            fg = (
+                None
+                if (al_truthy(ft) or al_truthy(tt) or (not (tg is None)) or (fid is None))
+                else xa_be_x64_r4_fast_guard_latch(fid, b, blks, blkidx, pred_cnt)
+            )
             if (al_truthy(ft) and (not al_truthy(tt))):
-                return cons(b, fid)
+                return [b, fid]
             elif (al_truthy(tt) and (not al_truthy(ft))):
-                return cons(b, tid)
+                return [b, tid]
+            elif (not (tg is None)):
+                return [b, tid, tg]
+            elif (not (fg is None)):
+                return [b, fid, fg]
             else:
                 return xa_be_x64_r3_latch_find(tail(ord), blks, blkidx, pred_cnt)
+
+# Returns `'yes` if reachable subgraph calls `fname`, `'no` if exhausted without calling `fname`, `'unk` on fuel limit.
+# local
+def xa_be_x64_r4_has_self_call_p(wl, blks, bi, fname, seen, fuel: int):
+    if (wl is None):
+        return sym("no")
+    elif (fuel <= 0):
+        return sym("unk")
+    elif (head(wl) in seen):
+        return xa_be_x64_r4_has_self_call_p(tail(wl), blks, bi, fname, seen, fuel)
+    else:
+        b = head(wl)
+        blk = al_vec_ref(blks, b)
+        iv = xa_air_blk_insts(blk)
+        tm = xa_air_blk_term(blk)
+        if al_truthy(xa_be_x64_r4_iv_calls_fn(iv, 0, al_len(iv), fname)):
+            return sym("yes")
+        else:
+            tgs = (None if (tm is None) else xa_air_r2eq_targs(xa_air_term_args(tm), bi, None))
+            return xa_be_x64_r4_has_self_call_p(xa_rev_prepend(tgs, tail(wl)), blks, bi, fname, map_put(seen, b, True), al_wrap((fuel - 1)))
+
+# local
+def xa_be_x64_r4_iv_calls_fn(iv: list[Any], i: int, n: int, fname):
+    if (i >= n):
+        return None
+    else:
+        ins = al_vec_ref(iv, i)
+        as_ = xa_air_inst_args(ins)
+        if (al_equal(str(xa_air_inst_op(ins)), "call") and
+            pairp(as_) and
+            al_eq(xa_air_v_op_tag(head(as_)), sym("imm-sym")) and
+            al_equal(str(xa_air_v_op_arg1(head(as_))), fname)):
+            return True
+        else:
+            return xa_be_x64_r4_iv_calls_fn(iv, al_wrap((i + 1)), n, fname)
+
+# local
+def xa_be_x64_r4_reach_blks(wl, blks, bi, seen, fuel: int):
+    if ((wl is None) or (fuel <= 0)):
+        return seen
+    elif (head(wl) in seen):
+        return xa_be_x64_r4_reach_blks(tail(wl), blks, bi, seen, fuel)
+    else:
+        b = head(wl)
+        tm = xa_air_blk_term(al_vec_ref(blks, b))
+        tgs = (None if (tm is None) else xa_air_r2eq_targs(xa_air_term_args(tm), bi, None))
+        return xa_be_x64_r4_reach_blks(xa_rev_prepend(tgs, tail(wl)), blks, bi, map_put(seen, b, True), al_wrap((fuel - 1)))
+
+# local
+def xa_be_x64_r4_part_ord(ord, lset, keep_a, tail_a):
+    if (ord is None):
+        return xa_append_fast(reverse(keep_a), reverse(tail_a))
+    else:
+        b = head(ord)
+        if (b in lset):
+            return xa_be_x64_r4_part_ord(tail(ord), lset, keep_a, cons(b, tail_a))
+        else:
+            return xa_be_x64_r4_part_ord(tail(ord), lset, cons(b, keep_a), tail_a)
+
+# local
+def xa_be_x64_r4_set_diff(ks, rset, acc):
+    if (ks is None):
+        return acc
+    else:
+        return xa_be_x64_r4_set_diff(tail(ks), rset, (acc if (head(ks) in rset) else map_put(acc, head(ks), True)))
+
+# local
+def xa_be_x64_r4_entry_rec_fallthrough(ord, blks, air_fn, bi):
+    if ((ord is None) or (tail(ord) is None) or (not al_num_eq(head(ord), 0))):
+        return ord
+    else:
+        b0 = blks[0]
+        tm = xa_air_blk_term(b0)
+        nx = head(tail(ord))
+        if ((tm is None) or (not al_equal(str(xa_air_term_op(tm)), "br"))):
+            return ord
+        else:
+            tas = xa_air_term_args(tm)
+            tid = (
+                bi.get(str(xa_air_v_op_arg1(nth(1, tas))))
+                if ((xa_list_len(tas) >= 3) and al_eq(xa_air_v_op_tag(nth(1, tas)), sym("blk-ref")))
+                else None
+            )
+            fid = (
+                bi.get(str(xa_air_v_op_arg1(nth(2, tas))))
+                if ((xa_list_len(tas) >= 3) and al_eq(xa_air_v_op_tag(nth(2, tas)), sym("blk-ref")))
+                else None
+            )
+            fnm = str(xa_air_fn_name(air_fn))
+            if ((not (tid is None)) and
+                (not (fid is None)) and
+                al_num_eq(tid, nx) and
+                (not al_num_eq(fid, nx)) and
+                (fid > 0) and
+                al_eq(xa_be_x64_r4_has_self_call_p([tid], blks, bi, fnm, {}, 128), sym("no")) and
+                al_eq(xa_be_x64_r4_has_self_call_p([fid], blks, bi, fnm, {}, 128), sym("yes"))):
+                l0 = xa_be_x64_r4_reach_blks([tid], blks, bi, {}, 256)
+                r0 = xa_be_x64_r4_reach_blks([fid], blks, bi, {}, 256)
+                lonly = map_del(xa_be_x64_r4_set_diff(map_keys(l0), r0, {}), 0)
+                if (fid in lonly):
+                    return ord
+                else:
+                    return xa_be_x64_r4_part_ord(ord, lonly, None, None)
+            else:
+                return ord
 
 # local
 def xa_be_x64_r3_latch_fallthrough(ord, blks, air_fn):
     bi = xa_air_fn_blkidx(air_fn)
     nb = al_len(blks)
+    ord0 = xa_be_x64_r4_entry_rec_fallthrough(ord, blks, air_fn, bi)
     pc = (None if (nb < 4) else xa_air_opt_l_dp_pred_counts(blks, 0, nb, bi, {}))
-    hit = (None if (pc is None) else xa_be_x64_r3_latch_find(ord, blks, bi, pc))
+    hit = (None if (pc is None) else xa_be_x64_r3_latch_find(ord0, blks, bi, pc))
     if (hit is None):
-        return ord
+        return ord0
+    elif al_num_eq(xa_list_len(hit), 2):
+        return xa_be_x64_r3_ins_after(xa_be_x64_r3_drop_id(ord0, nth(1, hit), None), nth(0, hit), nth(1, hit), None)
     else:
-        return xa_be_x64_r3_ins_after(xa_be_x64_r3_drop_id(ord, tail(hit), None), head(hit), tail(hit), None)
+        b = nth(0, hit)
+        g = nth(1, hit)
+        l = nth(2, hit)
+        o1 = xa_be_x64_r3_ins_after(xa_be_x64_r3_drop_id(ord0, g, None), b, g, None)
+        return xa_be_x64_r3_ins_after(xa_be_x64_r3_drop_id(o1, l, None), g, l, None)
 

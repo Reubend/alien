@@ -1428,7 +1428,8 @@ func xaAirOptR2PostFn(_ fn: Any?) -> Any? {
         let f4 = xaAirOptR2Unroll2StridedFn(f3u)
         let f4s = (f4 == f3u ? f4 : xaAirOptR1Sar3FnEx(f4, true))
         let f5 = xaAirOptR3MlLoopFn(f4s)
-        let f6 = xaAirOptR3OrderLatchFn(f5)
+        let f5b = xaAirOptR4PostFn(f5)
+        let f6 = xaAirOptR3OrderLatchFn(f5b)
         if f6 == fn {
             return fn
         } else {
@@ -1440,7 +1441,7 @@ func xaAirOptR2PostFn(_ fn: Any?) -> Any? {
 func xaAirOptR2PostMod(_ fns: Any?) -> Any? {
     let f1 = xaAirOptR3InlPwfFns(fns)
     let f2 = xaAirOptR3PropLenRetFns(xaAirOptR3IpaI32PwfFns(f1))
-    return xaAirOptR2PostModLoop(f2, nil)
+    return xaAirOptR4PostMod(xaAirOptR2PostModLoop(f2, nil))
 }
 
 private func xaAirOptR2PostModLoop(_ fns: Any?, _ acc: Any?) -> Any? {

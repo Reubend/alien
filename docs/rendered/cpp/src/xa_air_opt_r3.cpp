@@ -2683,7 +2683,8 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     const auto f4 = xa_air_opt_r2_unroll2_strided_fn(f3u);
     const auto f4s = al_if(al_eq(f4, f3u), [&]() { return f4; }, [&]() { return xa_air_opt_r1_sar3_fn_ex(f4, true); });
     const auto f5 = xa_air_opt_r3_ml_loop_fn(f4s);
-    const auto f6 = xa_air_opt_r3_order_latch_fn(f5);
+    const auto f5b = xa_air_opt_r4_post_fn(f5);
+    const auto f6 = xa_air_opt_r3_order_latch_fn(f5b);
     if (al_eq(f6, fn)) {
       return fn;
     } else {
@@ -2695,7 +2696,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 [[nodiscard]] AlVal xa_air_opt_r2_post_mod(auto fns) {
   const auto f1 = xa_air_opt_r3_inl_pwf_fns(fns);
   const auto f2 = xa_air_opt_r3_prop_len_ret_fns(xa_air_opt_r3_ipa_i32_pwf_fns(f1));
-  return xa_air_opt_r2_post_mod_loop(f2, nullptr);
+  return xa_air_opt_r4_post_mod(xa_air_opt_r2_post_mod_loop(f2, nullptr));
 }
 
 // local

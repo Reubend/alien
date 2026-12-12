@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 150 fns, 0 structs | 4 effectful]
+% [Alien pure view (erlang) | 158 fns, 0 structs | 4 effectful]
 -module(alien_mod).
 -export([xa_be_x64_sv_scan_blks/5, xa_be_x64_sv_init_loop/4, xa_be_x64_sv_deps_ok_p/2, xa_be_x64_sv_prune_pass/4, xa_be_x64_sv_fixpoint/2, xa_be_x64_compute_sv_lbls/2, xa_be_x64_compute_nogc_fns/1, xa_be_x64_rt_nhr_p/1, xa_be_x64_leaf_fns/2, xa_be_x64_leaf_call_p/4, xa_be_x64_compute_nhr_fns/1, xa_be_x64_mk_nhr_ctx/2, xa_be_x64_fn_local_nhr_p/1, xa_be_x64_ipra_init/2, xa_be_x64_ipra_callees/3, xa_be_x64_ipra_callees_blks/5, xa_be_x64_ipra_callees_insts/5, xa_cmod_map_p/1, xa_be_x64_ipra_leaf_set/3, xa_be_x64_ipra_int_ty_p/1, xa_be_x64_ipra_int_tys_p/1, xa_be_x64_ipra_int_params_p/1, xa_be_x64_ipra_int_args_p/2, xa_be_x64_ipra_int_dsts_p/1, xa_be_x64_ipra_record/3, xa_be_x64_ipra_own_lbls/2, xa_be_x64_ipra_put_lbls/3, xa_be_x64_ipra_tgt_mask/3, xa_be_x64_ipra_ins_mask/3, xa_be_x64_ipra_ir_mask/4, xa_be_x64_ipra_gpr_name/1, xa_be_x64_ipra_mask_names/3, xa_be_x64_ipra_arg_mask/1, xa_be_x64_ipra_apply/3, xa_be_x64_ipra_apply_blks/6, xa_be_x64_ipra_apply_insts/6, xa_be_x64_ipra_site_mask/4, xa_be_x64_compile_fn_with_facts_nhr/10, xa_be_x64_compile_fn_with_facts_ipra/11, xa_be_x64_compile_fn_with_tgt/7, xa_be_x64_map_or_nil/1, xa_be_x64_ra_remat/5, xa_be_x64_ra_remat_ipra/6, xa_be_x64_r1w_fix_params/2, xa_be_x64_r1w_del_all/2, xa_be_x64_r1w_entry_chk/6, xa_be_x64_r1w_pneed_insts/4, xa_be_x64_r1w_pneed_p/4, xa_be_x64_r1w_pt_insts/5, xa_be_x64_r1w_pt_params/4, xa_be_x64_r1w_pt_edges/4, xa_be_x64_r1w_pt_blks/6, xa_be_x64_r1w_pt_fix/5, xa_be_x64_r1w_param_fn/1, xa_be_x64_ra_remat_core/6, xa_be_x64_compile_fn_ra_sv_td_nhr/11, xa_be_x64_fpx_label_map/1, xa_be_x64_compile_fn_ra_sv_td_ipra/12, xa_be_x64_compile_fn_legalized/12, xa_be_x64_final_ir_err/3, xa_be_x64_compile_fn_ra_sv_td/10, xa_be_x64_compile_fn_ra_sv/8, xa_be_x64_compile_fn_ra/7, xa_be_x64_compile_fn_opts/6, xa_be_x64_compile_fn/5, xa_be_x64_build_data_map_loop/2, xa_be_x64_data_quote/4, xa_be_x64_ipra_align/3, xa_be_x64_compile_mod_loop_tgt_sv/9, xa_be_x64_compile_mod_loop_tgt/8, xa_be_x64_compile_mod_loop_opts/7, xa_be_x64_compile_mod_loop/6, xa_be_x64_compile_mod_full_opts_ex/8, xa_be_x64_compile_mod_full_opts/7, xa_be_x64_compile_mod_opts/5, xa_be_x64_compile_mod/4, xa_be_x64_nogc_fixture_cli/0, xa_be_x64_emit_air_raw_elf/1, xa_be_x64_jit_ext_tbl/2, xa_be_x64_jit_seed_tbl/3, xa_be_x64_jit_lookup_ext/2, xa_be_x64_jit_rel32_safe_p/2, xa_be_x64_jit_collect_lbls/2, xa_be_x64_jit_collect_irs_lbls/2, xa_be_x64_jit_need_lbls/3, xa_be_x64_jit_need_irs/3, xa_be_x64_jit_ext_need/3, xa_be_x64_jit_norm_irs/2, xa_be_x64_jit_ext_target/2, xa_be_x64_cmod_reset_code/1, xa_be_x64_cmod_reset_hot/1, xa_be_x64_cmod_set_pure_o2/2, xa_be_x64_jit_free_ven_id/3, xa_be_x64_jit_add_veneer/5, xa_be_x64_jit_rw_branch/8, xa_be_x64_jit_rw_ins/6, xa_be_x64_jit_rw_loop/6, xa_be_x64_jit_rewrite_data/4, xa_be_x64_jit_stream_irs/6, xa_be_x64_emit_jit/6, xa_be_x64_jit_init_program_ir/3, xa_be_x64_jit_compile_irs_seq/11, xa_be_x64_jit_par_span/0, xa_be_x64_jit_par_cmod/2, xa_be_x64_jit_par_chunk/1, xa_be_x64_jit_par_tasks/12, xa_be_x64_jit_fn_weight_loop/4, xa_be_x64_jit_fn_weights/2, xa_be_x64_jit_par_next_j/4, xa_be_x64_jit_par_split/8, xa_be_x64_jit_sum/2, xa_be_x64_jit_par_merge_ord/6, xa_be_x64_jit_par_ren_lbl/2, xa_be_x64_jit_par_ren_hit_p/2, xa_be_x64_jit_par_ren_insts/3, xa_be_x64_jit_par_ren_irs/3, xa_be_x64_jit_par_merge/13, xa_be_x64_jit_par_compile_irs/8, xa_be_x64_jit_par_nchunks/1, xa_be_x64_jit_compile_irs/9, xa_be_x64_compile_jit_from_cmod/3, xa_be_x64_jit_frontend/1, xa_be_x64_compile_jit/3, xa_be_x64_compile_jit_sandbox/4, xa_be_x64_dedup_lea_r11/1, xa_be_x64_r11_dead_cfg_p/3, xa_be_x64_tc_ovf_lbl_tails/1]).
 
@@ -3023,8 +3023,8 @@ xa_be_x64_r11_dead_cfg_p(Xs, LblM, Defs) ->
 xa_be_x64_tc_ovf_lbl_tails(Ir) ->
     xa_be_x64_lbl_tail_map(Ir, #{}).
 
-%% Reorder `emit-ord` so any hot tiny (<= 4 insts, 0-param, pred-cnt <= 2, non-cold) loop-latch target `F` of a
-%% hot `br` block `b` falls straight through after `b` (eliminates a taken jump on every fast-skip loop iteration).
+%% Reorder `emit-ord` so any hot tiny (<= 5 insts, 0-param, pred-cnt <= 2, non-cold) loop-latch target `F` of a
+%% hot `br` block `b` (or a 2-hop chain `b -> g -> F` where `g` is a 1-inst pure guard) falls straight through after `b`.
 % local
 % -spec xa_be_x64_r3_latch_insts_ok(list(), integer(), integer()) -> any().
 xa_be_x64_r3_latch_insts_ok(Iv, I, N) ->
@@ -3053,7 +3053,7 @@ xa_be_x64_r3_tiny_latch_p(Blk, Blks, Blkidx) ->
     Iv = xa_air_blk_insts(Blk),
     case al_null(xa_air_blk_params(Blk)) of
         true ->
-            case (al_len(Iv) =< 4) of
+            case (al_len(Iv) =< 5) of
                 true ->
                     case al_truthy(xa_be_x64_r3_latch_insts_ok(Iv, 0, al_len(Iv))) of
                         true ->
@@ -3094,6 +3094,109 @@ xa_be_x64_r3_tiny_latch_p(Blk, Blks, Blkidx) ->
                 false -> nil
             end;
         false -> nil
+    end.
+
+% local
+% -spec xa_be_x64_r4_guard_cmp_p(string()) -> any().
+xa_be_x64_r4_guard_cmp_p(Op) ->
+    ((Op =:= "l.ule") orelse
+        (Op =:= "l.ult") orelse
+        (Op =:= "l.uge") orelse
+        (Op =:= "l.ugt") orelse
+        (Op =:= "l.le") orelse
+        (Op =:= "l.lt") orelse
+        (Op =:= "l.ge") orelse
+        (Op =:= "l.gt") orelse
+        (Op =:= "l.eq") orelse
+        (Op =:= "l.ne")).
+
+%% If non-cold 0-param single-pred block `gid` holds <= 1 pure cmp inst ending in `br` to a tiny latch `L`, return `L` else nil.
+% local
+% -spec xa_be_x64_r4_fast_guard_latch(integer(), integer(), any(), any(), any()) -> any().
+xa_be_x64_r4_fast_guard_latch(Gid, B, Blks, Blkidx, PredCnt) ->
+    case ((Gid =< 0) orelse (Gid =:= B) orelse (not (maps:get(Gid, PredCnt, nil) =:= 1))) of
+        true -> nil;
+        false ->
+            Gblk = al_at(Blks, Gid),
+            Gt = xa_air_blk_term(Gblk),
+            Gat = xa_air_blk_attrs(Gblk),
+            Giv = xa_air_blk_insts(Gblk),
+            case (al_pairp(xa_air_blk_params(Gblk)) orelse
+                (al_len(Giv) > 1) orelse
+                ((al_len(Giv) =:= 1) andalso
+                    (not al_truthy(xa_be_x64_r4_guard_cmp_p(al_str(xa_air_inst_op(al_at(Giv, 0))))))) orelse
+                al_truthy(xa_air_v_has_attr_p(Gat, "cold")) orelse
+                al_truthy(xa_air_v_has_attr_p(Gat, "handler")) orelse
+                al_truthy(xa_air_v_has_attr_p(Gat, "loop-header")) orelse
+                (Gt =:= nil orelse Gt =:= []) orelse
+                (not (al_str(xa_air_term_op(Gt)) =:= "br"))) of
+                true -> nil;
+                false ->
+                    Tas = xa_air_term_args(Gt),
+                    T2 = case ((xa_list_len(Tas) >= 3) andalso (xa_air_v_op_tag(al_nth(1, Tas)) =:= 'blk-ref')) of
+                        true -> maps:get(al_str(xa_air_v_op_arg1(al_nth(1, Tas))), Blkidx, nil);
+                        false -> nil
+                    end,
+                    F2 = case ((xa_list_len(Tas) >= 3) andalso (xa_air_v_op_tag(al_nth(2, Tas)) =:= 'blk-ref')) of
+                        true -> maps:get(al_str(xa_air_v_op_arg1(al_nth(2, Tas))), Blkidx, nil);
+                        false -> nil
+                    end,
+                    T2Ok = case (not (T2 =:= nil orelse T2 =:= [])) of
+                        true ->
+                            case (T2 > 0) of
+                                true ->
+                                    case (not (T2 =:= B)) of
+                                        true ->
+                                            case (not (T2 =:= Gid)) of
+                                                true ->
+                                                    case al_truthy(begin
+                                                        Pc = maps:get(T2, PredCnt, nil),
+                                                        ((not (Pc =:= nil orelse Pc =:= [])) andalso (Pc =< 2))
+                                                    end) of
+                                                        true ->
+                                                            xa_be_x64_r3_tiny_latch_p(al_at(Blks, T2), Blks, Blkidx);
+                                                        false -> nil
+                                                    end;
+                                                false -> nil
+                                            end;
+                                        false -> nil
+                                    end;
+                                false -> nil
+                            end;
+                        false -> nil
+                    end,
+                    F2Ok = case (not (F2 =:= nil orelse F2 =:= [])) of
+                        true ->
+                            case (F2 > 0) of
+                                true ->
+                                    case (not (F2 =:= B)) of
+                                        true ->
+                                            case (not (F2 =:= Gid)) of
+                                                true ->
+                                                    case al_truthy(begin
+                                                        Pc_1 = maps:get(F2, PredCnt, nil),
+                                                        ((not (Pc_1 =:= nil orelse Pc_1 =:= [])) andalso (Pc_1 =< 2))
+                                                    end) of
+                                                        true ->
+                                                            xa_be_x64_r3_tiny_latch_p(al_at(Blks, F2), Blks, Blkidx);
+                                                        false -> nil
+                                                    end;
+                                                false -> nil
+                                            end;
+                                        false -> nil
+                                    end;
+                                false -> nil
+                            end;
+                        false -> nil
+                    end,
+                    case (al_truthy(T2Ok) andalso (not al_truthy(F2Ok))) of
+                        true -> T2;
+                        false -> case (al_truthy(F2Ok) andalso (not al_truthy(T2Ok))) of
+                            true -> F2;
+                            false -> nil
+                        end
+                    end
+            end
     end.
 
 % local
@@ -3181,12 +3284,170 @@ xa_be_x64_r3_latch_find(Ord, Blks, Blkidx, PredCnt) ->
                             end;
                         false -> nil
                     end,
+                    Tg = case (al_truthy(Ft) orelse al_truthy(Tt) orelse (Tid =:= nil orelse Tid =:= [])) of
+                        true -> nil;
+                        false -> xa_be_x64_r4_fast_guard_latch(Tid, B, Blks, Blkidx, PredCnt)
+                    end,
+                    Fg = case (al_truthy(Ft) orelse
+                        al_truthy(Tt) orelse
+                        (not (Tg =:= nil orelse Tg =:= [])) orelse
+                        (Fid =:= nil orelse Fid =:= [])) of
+                        true -> nil;
+                        false -> xa_be_x64_r4_fast_guard_latch(Fid, B, Blks, Blkidx, PredCnt)
+                    end,
                     case (al_truthy(Ft) andalso (not al_truthy(Tt))) of
-                        true -> al_cons(B, Fid);
+                        true -> [B, Fid];
                         false -> case (al_truthy(Tt) andalso (not al_truthy(Ft))) of
-                            true -> al_cons(B, Tid);
-                            false -> xa_be_x64_r3_latch_find(al_cdr(Ord), Blks, Blkidx, PredCnt)
+                            true -> [B, Tid];
+                            false -> case (not (Tg =:= nil orelse Tg =:= [])) of
+                                true -> [B, Tid, Tg];
+                                false -> case (not (Fg =:= nil orelse Fg =:= [])) of
+                                    true -> [B, Fid, Fg];
+                                    false -> xa_be_x64_r3_latch_find(al_cdr(Ord), Blks, Blkidx, PredCnt)
+                                end
+                            end
                         end
+                    end
+            end
+    end.
+
+%% Returns `'yes` if reachable subgraph calls `fname`, `'no` if exhausted without calling `fname`, `'unk` on fuel limit.
+% local
+% -spec xa_be_x64_r4_has_self_call_p(any(), any(), any(), any(), any(), integer()) -> any().
+xa_be_x64_r4_has_self_call_p(Wl, Blks, Bi, Fname, Seen, Fuel) ->
+    case (Wl =:= nil orelse Wl =:= []) of
+        true -> no;
+        false -> case (Fuel =< 0) of
+            true -> unk;
+            false -> case maps:is_key(al_car(Wl), Seen) of
+                true -> xa_be_x64_r4_has_self_call_p(al_cdr(Wl), Blks, Bi, Fname, Seen, Fuel);
+                false -> B = al_car(Wl),
+                Blk = al_at(Blks, B),
+                Iv = xa_air_blk_insts(Blk),
+                Tm = xa_air_blk_term(Blk),
+                case al_truthy(xa_be_x64_r4_iv_calls_fn(Iv, 0, al_len(Iv), Fname)) of
+                    true -> yes;
+                    false ->
+                        Tgs = case (Tm =:= nil orelse Tm =:= []) of
+                            true -> nil;
+                            false -> xa_air_r2eq_targs(xa_air_term_args(Tm), Bi, nil)
+                        end,
+                        xa_be_x64_r4_has_self_call_p(
+                            xa_rev_prepend(Tgs, al_cdr(Wl)),
+                            Blks,
+                            Bi,
+                            Fname,
+                            al_put(Seen, B, true),
+                            al_wrap((Fuel - 1))
+                        )
+                end
+            end
+        end
+    end.
+
+% local
+% -spec xa_be_x64_r4_iv_calls_fn(list(), integer(), integer(), any()) -> any().
+xa_be_x64_r4_iv_calls_fn(Iv, I, N, Fname) ->
+    case (I >= N) of
+        true -> nil;
+        false ->
+            Ins = al_at(Iv, I),
+            As = xa_air_inst_args(Ins),
+            case ((al_str(xa_air_inst_op(Ins)) =:= "call") andalso
+                (is_list(As) andalso As =/= []) andalso
+                (xa_air_v_op_tag(al_car(As)) =:= 'imm-sym') andalso
+                (al_str(xa_air_v_op_arg1(al_car(As))) =:= Fname)) of
+                true -> true;
+                false -> xa_be_x64_r4_iv_calls_fn(Iv, al_wrap((I + 1)), N, Fname)
+            end
+    end.
+
+% local
+% -spec xa_be_x64_r4_reach_blks(any(), any(), any(), any(), integer()) -> any().
+xa_be_x64_r4_reach_blks(Wl, Blks, Bi, Seen, Fuel) ->
+    case ((Wl =:= nil orelse Wl =:= []) orelse (Fuel =< 0)) of
+        true -> Seen;
+        false -> case maps:is_key(al_car(Wl), Seen) of
+            true -> xa_be_x64_r4_reach_blks(al_cdr(Wl), Blks, Bi, Seen, Fuel);
+            false -> B = al_car(Wl),
+            Tm = xa_air_blk_term(al_at(Blks, B)),
+            Tgs = case (Tm =:= nil orelse Tm =:= []) of
+                true -> nil;
+                false -> xa_air_r2eq_targs(xa_air_term_args(Tm), Bi, nil)
+            end,
+            xa_be_x64_r4_reach_blks(
+                xa_rev_prepend(Tgs, al_cdr(Wl)),
+                Blks,
+                Bi,
+                al_put(Seen, B, true),
+                al_wrap((Fuel - 1))
+            )
+        end
+    end.
+
+% local
+xa_be_x64_r4_part_ord(Ord, Lset, KeepA, TailA) ->
+    case (Ord =:= nil orelse Ord =:= []) of
+        true -> xa_append_fast(lists:reverse(KeepA), lists:reverse(TailA));
+        false ->
+            B = al_car(Ord),
+            case maps:is_key(B, Lset) of
+                true -> xa_be_x64_r4_part_ord(al_cdr(Ord), Lset, KeepA, al_cons(B, TailA));
+                false -> xa_be_x64_r4_part_ord(al_cdr(Ord), Lset, al_cons(B, KeepA), TailA)
+            end
+    end.
+
+% local
+xa_be_x64_r4_set_diff(Ks, Rset, Acc) ->
+    case (Ks =:= nil orelse Ks =:= []) of
+        true -> Acc;
+        false ->
+            xa_be_x64_r4_set_diff(
+                al_cdr(Ks),
+                Rset,
+                case maps:is_key(al_car(Ks), Rset) of
+                    true -> Acc;
+                    false -> al_put(Acc, al_car(Ks), true)
+                end
+            )
+    end.
+
+% local
+xa_be_x64_r4_entry_rec_fallthrough(Ord, Blks, AirFn, Bi) ->
+    case ((Ord =:= nil orelse Ord =:= []) orelse al_null(al_cdr(Ord)) orelse (not (al_car(Ord) =:= 0))) of
+        true -> Ord;
+        false ->
+            B0 = al_at(Blks, 0),
+            Tm = xa_air_blk_term(B0),
+            Nx = al_car(al_cdr(Ord)),
+            case ((Tm =:= nil orelse Tm =:= []) orelse (not (al_str(xa_air_term_op(Tm)) =:= "br"))) of
+                true -> Ord;
+                false ->
+                    Tas = xa_air_term_args(Tm),
+                    Tid = case ((xa_list_len(Tas) >= 3) andalso (xa_air_v_op_tag(al_nth(1, Tas)) =:= 'blk-ref')) of
+                        true -> maps:get(al_str(xa_air_v_op_arg1(al_nth(1, Tas))), Bi, nil);
+                        false -> nil
+                    end,
+                    Fid = case ((xa_list_len(Tas) >= 3) andalso (xa_air_v_op_tag(al_nth(2, Tas)) =:= 'blk-ref')) of
+                        true -> maps:get(al_str(xa_air_v_op_arg1(al_nth(2, Tas))), Bi, nil);
+                        false -> nil
+                    end,
+                    Fnm = al_str(xa_air_fn_name(AirFn)),
+                    case ((not (Tid =:= nil orelse Tid =:= [])) andalso
+                        (not (Fid =:= nil orelse Fid =:= [])) andalso
+                        (Tid =:= Nx) andalso
+                        (not (Fid =:= Nx)) andalso
+                        (Fid > 0) andalso
+                        (xa_be_x64_r4_has_self_call_p([Tid], Blks, Bi, Fnm, #{}, 128) =:= no) andalso
+                        (xa_be_x64_r4_has_self_call_p([Fid], Blks, Bi, Fnm, #{}, 128) =:= yes)) of
+                        true -> L0 = xa_be_x64_r4_reach_blks([Tid], Blks, Bi, #{}, 256),
+                        R0 = xa_be_x64_r4_reach_blks([Fid], Blks, Bi, #{}, 256),
+                        Lonly = maps:remove(0, xa_be_x64_r4_set_diff(maps:keys(L0), R0, #{})),
+                        case maps:is_key(Fid, Lonly) of
+                            true -> Ord;
+                            false -> xa_be_x64_r4_part_ord(Ord, Lonly, nil, nil)
+                        end;
+                        false -> Ord
                     end
             end
     end.
@@ -3195,17 +3456,30 @@ xa_be_x64_r3_latch_find(Ord, Blks, Blkidx, PredCnt) ->
 xa_be_x64_r3_latch_fallthrough(Ord, Blks, AirFn) ->
     Bi = xa_air_fn_blkidx(AirFn),
     Nb = al_len(Blks),
+    Ord0 = xa_be_x64_r4_entry_rec_fallthrough(Ord, Blks, AirFn, Bi),
     Pc = case (Nb < 4) of
         true -> nil;
         false -> xa_air_opt_l_dp_pred_counts(Blks, 0, Nb, Bi, #{})
     end,
     Hit = case (Pc =:= nil orelse Pc =:= []) of
         true -> nil;
-        false -> xa_be_x64_r3_latch_find(Ord, Blks, Bi, Pc)
+        false -> xa_be_x64_r3_latch_find(Ord0, Blks, Bi, Pc)
     end,
     case (Hit =:= nil orelse Hit =:= []) of
-        true -> Ord;
-        false -> xa_be_x64_r3_ins_after(xa_be_x64_r3_drop_id(Ord, al_cdr(Hit), nil), al_car(Hit), al_cdr(Hit), nil)
+        true -> Ord0;
+        false -> case (xa_list_len(Hit) =:= 2) of
+            true -> xa_be_x64_r3_ins_after(
+                xa_be_x64_r3_drop_id(Ord0, al_nth(1, Hit), nil),
+                al_nth(0, Hit),
+                al_nth(1, Hit),
+                nil
+            );
+            false -> B = al_nth(0, Hit),
+            G = al_nth(1, Hit),
+            L = al_nth(2, Hit),
+            O1 = xa_be_x64_r3_ins_after(xa_be_x64_r3_drop_id(Ord0, G, nil), B, G, nil),
+            xa_be_x64_r3_ins_after(xa_be_x64_r3_drop_id(O1, L, nil), G, L, nil)
+        end
     end.
 
 %% Alien semantics helpers

@@ -2293,7 +2293,13 @@ func xaBeX64EmitFnBodySvTd(_ airLFn: Any?, _ raRes: Any?, _ locMap: Any?, _ vmap
             (stringp(fnLbl) && Int64(fnLbl.count) >= 3 && (stringEqAt(fnLbl, 0, "rt_")) != nil)) {
             return irClean0
         } else {
-            return xaBeX64PpR2Pass(irClean0)
+            return xaBeX64PpR2PassEx3(
+                irClean0,
+                (!(mvRetP != nil) &&
+                    xaListLen(xaAirFnRets(airLFn)) <= 1 &&
+                    (xaAirVHasAttrP(xaAirFnAttrs(airLFn), "sv-nomv")) != nil),
+                (!(hasSw != nil) && dbgM == nil && !((xaBeX64FnHasHandlerP(blks, 0, xaAirVNblks(blks))) != nil))
+            )
         }
     }())
     return xaDwsX64FinishFn(

@@ -1417,7 +1417,8 @@ def xa_air_opt_r2_post_fn(fn):
         f4 = xa_air_opt_r2_unroll2_strided_fn(f3u)
         f4s = (f4 if al_eq(f4, f3u) else xa_air_opt_r1_sar3_fn_ex(f4, True))
         f5 = xa_air_opt_r3_ml_loop_fn(f4s)
-        f6 = xa_air_opt_r3_order_latch_fn(f5)
+        f5b = xa_air_opt_r4_post_fn(f5)
+        f6 = xa_air_opt_r3_order_latch_fn(f5b)
         if al_eq(f6, fn):
             return fn
         else:
@@ -1426,7 +1427,7 @@ def xa_air_opt_r2_post_fn(fn):
 def xa_air_opt_r2_post_mod(fns):
     f1 = xa_air_opt_r3_inl_pwf_fns(fns)
     f2 = xa_air_opt_r3_prop_len_ret_fns(xa_air_opt_r3_ipa_i32_pwf_fns(f1))
-    return xa_air_opt_r2_post_mod_loop(f2, None)
+    return xa_air_opt_r4_post_mod(xa_air_opt_r2_post_mod_loop(f2, None))
 
 # local
 def xa_air_opt_r2_post_mod_loop(fns, acc):

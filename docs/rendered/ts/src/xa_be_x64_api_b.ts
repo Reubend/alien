@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 150 fns, 0 structs | 4 effectful]
+// [Alien pure view (ts) | 158 fns, 0 structs | 4 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -2720,8 +2720,8 @@ export function xaBeX64TcOvfLblTails(ir: unknown): unknown {
 }
 
 /**
- * Reorder `emit-ord` so any hot tiny (<= 4 insts, 0-param, pred-cnt <= 2, non-cold) loop-latch target `F` of a
- * hot `br` block `b` falls straight through after `b` (eliminates a taken jump on every fast-skip loop iteration).
+ * Reorder `emit-ord` so any hot tiny (<= 5 insts, 0-param, pred-cnt <= 2, non-cold) loop-latch target `F` of a
+ * hot `br` block `b` (or a 2-hop chain `b -> g -> F` where `g` is a 1-inst pure guard) falls straight through after `b`.
  */
 // local
 function xaBeX64R3LatchInstsOk(iv: readonly unknown[], i: bigint, n: bigint): unknown {
@@ -2753,7 +2753,7 @@ function xaBeX64R3TinyLatchP(blk: unknown, blks: unknown, blkidx: unknown): unkn
   return (
     (xaAirBlkParams(blk) === null)
       ? (
-        (al_len(iv) <= 4n)
+        (al_len(iv) <= 5n)
           ? (
             al_truthy(xaBeX64R3LatchInstsOk(iv, 0n, al_len(iv)))
               ? (
@@ -2791,6 +2791,123 @@ function xaBeX64R3TinyLatchP(blk: unknown, blks: unknown, blkidx: unknown): unkn
       )
       : null
   );
+}
+
+// local
+function xaBeX64R4GuardCmpP(op: string): unknown {
+  return (
+    al_equal(op, "l.ule") ||
+    (
+      al_equal(op, "l.ult") ||
+      (
+        al_equal(op, "l.uge") ||
+        (
+          al_equal(op, "l.ugt") ||
+          (
+            al_equal(op, "l.le") ||
+            (
+              al_equal(op, "l.lt") ||
+              (
+                al_equal(op, "l.ge") ||
+                (al_equal(op, "l.gt") || (al_equal(op, "l.eq") || al_equal(op, "l.ne")))
+              )
+            )
+          )
+        )
+      )
+    )
+  );
+}
+
+/** If non-cold 0-param single-pred block `gid` holds <= 1 pure cmp inst ending in `br` to a tiny latch `L`, return `L` else nil. */
+// local
+function xaBeX64R4FastGuardLatch(gid: bigint, b: bigint, blks: unknown, blkidx: unknown, predCnt: unknown): unknown {
+  if (((gid <= 0n) || (gid === b) || (!(al_equal((predCnt.get(gid) ?? null), 1n))))) {
+    return null;
+  } else {
+    const gblk = al_vec_ref(blks, gid);
+    const gt = xaAirBlkTerm(gblk);
+    const gat = xaAirBlkAttrs(gblk);
+    const giv = xaAirBlkInsts(gblk);
+    if ((pairp(xaAirBlkParams(gblk)) ||
+      (al_len(giv) > 1n) ||
+      ((al_len(giv) === 1n) &&
+        (!(al_truthy(xaBeX64R4GuardCmpP(al_str(xaAirInstOp(al_vec_ref(giv, 0n)))))))) ||
+      al_truthy(xaAirVHasAttrP(gat, "cold")) ||
+      al_truthy(xaAirVHasAttrP(gat, "handler")) ||
+      al_truthy(xaAirVHasAttrP(gat, "loop-header")) ||
+      (gt === null) ||
+      (!(al_equal(al_str(xaAirTermOp(gt)), "br"))))) {
+      return null;
+    } else {
+      const tas = xaAirTermArgs(gt);
+      const t2 = (
+        ((xaListLen(tas) >= 3n) && al_eq(xaAirVOpTag(nth(1n, tas)), sym("blk-ref")))
+          ? (blkidx.get(al_str(xaAirVOpArg1(nth(1n, tas)))) ?? null)
+          : null
+      );
+      const f2 = (
+        ((xaListLen(tas) >= 3n) && al_eq(xaAirVOpTag(nth(2n, tas)), sym("blk-ref")))
+          ? (blkidx.get(al_str(xaAirVOpArg1(nth(2n, tas)))) ?? null)
+          : null
+      );
+      const t2Ok = (
+        (!(t2 === null))
+          ? (
+            (t2 > 0n)
+              ? (
+                (!(t2 === b))
+                  ? (
+                    (!(t2 === gid))
+                      ? (
+                        al_truthy((() => {
+                          const pc = (predCnt.get(t2) ?? null);
+                          return (al_bool((!(pc === null))) && al_bool((pc <= 2n)));
+                        })())
+                          ? xaBeX64R3TinyLatchP(al_vec_ref(blks, t2), blks, blkidx)
+                          : null
+                      )
+                      : null
+                  )
+                  : null
+              )
+              : null
+          )
+          : null
+      );
+      const f2Ok = (
+        (!(f2 === null))
+          ? (
+            (f2 > 0n)
+              ? (
+                (!(f2 === b))
+                  ? (
+                    (!(f2 === gid))
+                      ? (
+                        al_truthy((() => {
+                          const pc = (predCnt.get(f2) ?? null);
+                          return (al_bool((!(pc === null))) && al_bool((pc <= 2n)));
+                        })())
+                          ? xaBeX64R3TinyLatchP(al_vec_ref(blks, f2), blks, blkidx)
+                          : null
+                      )
+                      : null
+                  )
+                  : null
+              )
+              : null
+          )
+          : null
+      );
+      if ((al_truthy(t2Ok) && (!al_truthy(f2Ok)))) {
+        return t2;
+      } else if ((al_truthy(f2Ok) && (!al_truthy(t2Ok)))) {
+        return f2;
+      } else {
+        return null;
+      }
+    }
+  }
 }
 
 // local
@@ -2880,12 +2997,149 @@ function xaBeX64R3LatchFind(ord: unknown, blks: unknown, blkidx: unknown, predCn
           )
           : null
       );
+      const tg = (
+        (al_truthy(ft) || al_truthy(tt) || (tid === null))
+          ? null
+          : xaBeX64R4FastGuardLatch(tid, b, blks, blkidx, predCnt)
+      );
+      const fg = (
+        (al_truthy(ft) || al_truthy(tt) || (!(tg === null)) || (fid === null))
+          ? null
+          : xaBeX64R4FastGuardLatch(fid, b, blks, blkidx, predCnt)
+      );
       if ((al_truthy(ft) && (!al_truthy(tt)))) {
-        return cons(b, fid);
+        return [b, fid];
       } else if ((al_truthy(tt) && (!al_truthy(ft)))) {
-        return cons(b, tid);
+        return [b, tid];
+      } else if ((!(tg === null))) {
+        return [b, tid, tg];
+      } else if ((!(fg === null))) {
+        return [b, fid, fg];
       } else {
         return xaBeX64R3LatchFind(tail(ord), blks, blkidx, predCnt);
+      }
+    }
+  }
+}
+
+/** Returns `'yes` if reachable subgraph calls `fname`, `'no` if exhausted without calling `fname`, `'unk` on fuel limit. */
+// local
+function xaBeX64R4HasSelfCallP(wl: unknown, blks: unknown, bi: unknown, fname: unknown, seen: unknown, fuel: bigint): unknown {
+  if ((wl === null)) {
+    return sym("no");
+  } else if ((fuel <= 0n)) {
+    return sym("unk");
+  } else if (seen.has(head(wl))) {
+    return xaBeX64R4HasSelfCallP(tail(wl), blks, bi, fname, seen, fuel);
+  } else {
+    const b = head(wl);
+    const blk = al_vec_ref(blks, b);
+    const iv = xaAirBlkInsts(blk);
+    const tm = xaAirBlkTerm(blk);
+    if (al_truthy(xaBeX64R4IvCallsFn(iv, 0n, al_len(iv), fname))) {
+      return sym("yes");
+    } else {
+      const tgs = ((tm === null) ? null : xaAirR2eqTargs(xaAirTermArgs(tm), bi, null));
+      return xaBeX64R4HasSelfCallP(xaRevPrepend(tgs, tail(wl)), blks, bi, fname, mapPut(seen, b, true), al_wrap((fuel - 1n)));
+    }
+  }
+}
+
+// local
+function xaBeX64R4IvCallsFn(iv: readonly unknown[], i: bigint, n: bigint, fname: unknown): unknown {
+  if ((i >= n)) {
+    return null;
+  } else {
+    const ins = al_vec_ref(iv, i);
+    const as = xaAirInstArgs(ins);
+    if ((al_equal(al_str(xaAirInstOp(ins)), "call") &&
+      pairp(as) &&
+      al_eq(xaAirVOpTag(head(as)), sym("imm-sym")) &&
+      al_equal(al_str(xaAirVOpArg1(head(as))), fname))) {
+      return true;
+    } else {
+      return xaBeX64R4IvCallsFn(iv, al_wrap((i + 1n)), n, fname);
+    }
+  }
+}
+
+// local
+function xaBeX64R4ReachBlks(wl: unknown, blks: unknown, bi: unknown, seen: unknown, fuel: bigint): unknown {
+  if (((wl === null) || (fuel <= 0n))) {
+    return seen;
+  } else if (seen.has(head(wl))) {
+    return xaBeX64R4ReachBlks(tail(wl), blks, bi, seen, fuel);
+  } else {
+    const b = head(wl);
+    const tm = xaAirBlkTerm(al_vec_ref(blks, b));
+    const tgs = ((tm === null) ? null : xaAirR2eqTargs(xaAirTermArgs(tm), bi, null));
+    return xaBeX64R4ReachBlks(xaRevPrepend(tgs, tail(wl)), blks, bi, mapPut(seen, b, true), al_wrap((fuel - 1n)));
+  }
+}
+
+// local
+function xaBeX64R4PartOrd(ord: unknown, lset: unknown, keepA: unknown, tailA: unknown): unknown {
+  if ((ord === null)) {
+    return xaAppendFast(reverse(keepA), reverse(tailA));
+  } else {
+    const b = head(ord);
+    if (lset.has(b)) {
+      return xaBeX64R4PartOrd(tail(ord), lset, keepA, cons(b, tailA));
+    } else {
+      return xaBeX64R4PartOrd(tail(ord), lset, cons(b, keepA), tailA);
+    }
+  }
+}
+
+// local
+function xaBeX64R4SetDiff(ks: unknown, rset: unknown, acc: unknown): unknown {
+  if ((ks === null)) {
+    return acc;
+  } else {
+    return xaBeX64R4SetDiff(tail(ks), rset, (rset.has(head(ks)) ? acc : mapPut(acc, head(ks), true)));
+  }
+}
+
+// local
+function xaBeX64R4EntryRecFallthrough(ord: unknown, blks: unknown, airFn: unknown, bi: unknown): unknown {
+  if (((ord === null) || (tail(ord) === null) || (!(head(ord) === 0n)))) {
+    return ord;
+  } else {
+    const b0 = al_vec_ref(blks, 0n);
+    const tm = xaAirBlkTerm(b0);
+    const nx = head(tail(ord));
+    if (((tm === null) || (!(al_equal(al_str(xaAirTermOp(tm)), "br"))))) {
+      return ord;
+    } else {
+      const tas = xaAirTermArgs(tm);
+      const tid = (
+        ((xaListLen(tas) >= 3n) && al_eq(xaAirVOpTag(nth(1n, tas)), sym("blk-ref")))
+          ? (bi.get(al_str(xaAirVOpArg1(nth(1n, tas)))) ?? null)
+          : null
+      );
+      const fid = (
+        ((xaListLen(tas) >= 3n) && al_eq(xaAirVOpTag(nth(2n, tas)), sym("blk-ref")))
+          ? (bi.get(al_str(xaAirVOpArg1(nth(2n, tas)))) ?? null)
+          : null
+      );
+      const fnm = al_str(xaAirFnName(airFn));
+      if (((!(tid === null)) &&
+        (!(fid === null)) &&
+        (tid === nx) &&
+        (!(fid === nx)) &&
+        (fid > 0n) &&
+        al_eq(xaBeX64R4HasSelfCallP([tid], blks, bi, fnm, new Map(), 128n), sym("no")) &&
+        al_eq(xaBeX64R4HasSelfCallP([fid], blks, bi, fnm, new Map(), 128n), sym("yes")))) {
+        const l0 = xaBeX64R4ReachBlks([tid], blks, bi, new Map(), 256n);
+        const r0 = xaBeX64R4ReachBlks([fid], blks, bi, new Map(), 256n);
+        const lonly = mapDel(xaBeX64R4SetDiff(mapKeys(l0), r0, new Map()), 0n);
+        if (lonly.has(fid)) {
+          return ord;
+        } else {
+          return xaBeX64R4PartOrd(ord, lonly, null, null);
+        }
+      } else {
+        return ord;
       }
     }
   }
@@ -2895,12 +3149,19 @@ function xaBeX64R3LatchFind(ord: unknown, blks: unknown, blkidx: unknown, predCn
 function xaBeX64R3LatchFallthrough(ord: unknown, blks: unknown, airFn: unknown): unknown {
   const bi = xaAirFnBlkidx(airFn);
   const nb = al_len(blks);
+  const ord0 = xaBeX64R4EntryRecFallthrough(ord, blks, airFn, bi);
   const pc = ((nb < 4n) ? null : xaAirOptLDpPredCounts(blks, 0n, nb, bi, new Map()));
-  const hit = ((pc === null) ? null : xaBeX64R3LatchFind(ord, blks, bi, pc));
+  const hit = ((pc === null) ? null : xaBeX64R3LatchFind(ord0, blks, bi, pc));
   if ((hit === null)) {
-    return ord;
+    return ord0;
+  } else if ((xaListLen(hit) === 2n)) {
+    return xaBeX64R3InsAfter(xaBeX64R3DropId(ord0, nth(1n, hit), null), nth(0n, hit), nth(1n, hit), null);
   } else {
-    return xaBeX64R3InsAfter(xaBeX64R3DropId(ord, tail(hit), null), head(hit), tail(hit), null);
+    const b = nth(0n, hit);
+    const g = nth(1n, hit);
+    const l = nth(2n, hit);
+    const o1 = xaBeX64R3InsAfter(xaBeX64R3DropId(ord0, g, null), b, g, null);
+    return xaBeX64R3InsAfter(xaBeX64R3DropId(o1, l, null), g, l, null);
   }
 }
 
