@@ -227,6 +227,20 @@
         ((res/Err _) nil)
         ((res/Ok out) (fx= (len out) 5000000))))))
 
+;; Prefilled 64 MiB strbuf finish paths must return Err instead of panicking on the runtime 64 MiB string ceiling.
+(def- hard-finish-caps ((o csv/CsvOpts)) -> bool
+  (let ((big (repeat-csv-fixture "A" 67108860)))
+    (and (match (csv/csv-parse-records "a,b\n1,2\n")
+           ((res/Err _) nil)
+           ((res/Ok tbl)
+            (let (((sb !strbuf) (strbuf-push-str! (strbuf-new 67108864) big)))
+              (err-has (csv/csv-format-table-finish tbl o sb) "max-bytes"))))
+         (match (csv/csv-parse-flat-opts "a,b\n1,2\n" o)
+           ((res/Err _) nil)
+           ((res/Ok ft)
+            (let (((sb !strbuf) (strbuf-push-str! (strbuf-new 67108864) big)))
+              (err-has (csv/csv-flat-format-finish ft o sb) "max-bytes")))))))
+
 ;; Exercise real allocation ceilings separately from the small cross-target fixtures.
 (def main-caps () -> str
   (let* ((o (csv/csvopts-with-crlf (csv/default-csv-opts) nil))
@@ -238,6 +252,7 @@
       ((not (hard-byte-limit o)) "FAIL: hard byte cap")
       ((not (hard-count-limits o)) "FAIL: hard row/cell caps")
       ((not (err-has (csv/csv-parse-opts (repeat-csv-fixture "x" 1048577) o) "max-field-bytes")) "FAIL: hard field cap")
+      ((not (hard-finish-caps o)) "FAIL: hard finish strbuf 64 MiB cap")
       (t "CSV_CAPS_OK"))))
 
 ;; Covers direct strbuf table serialization preserving any caller prefix.
@@ -427,6 +442,21 @@
               ((res/Err _) nil)
               ((res/Ok ragged)
                (res/err-p (csv/csv-flat-format-finish ragged (csv/csvopts-with-strict-cols lf-o t) (strbuf-new 32)))))
+            ;; Single-row quote expansion and BOM cell 0 must honor exact max-bytes without overshooting.
+            (match (csv/csv-parse-flat-opts "\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\"\",tail\n" lf-o)
+              ((res/Err _) nil)
+              ((res/Ok qrow)
+               (and (res/ok-p (csv/csv-flat-format-finish qrow (csv/csvopts-with-max-bytes lf-o 28) (strbuf-new 32)))
+                    (err-has (csv/csv-flat-format-finish qrow (csv/csvopts-with-max-bytes lf-o 27) (strbuf-new 32)) "max-bytes")
+                    (err-has (csv/csv-flat-format-finish qrow (csv/csvopts-with-max-bytes lf-o 0) (strbuf-new 32)) "max-bytes"))))
+            (let ((bom-src (cat (bytes-byte 239) (bytes-byte 187) (bytes-byte 191) "a,b\n")))
+              (match (csv/csv-parse-flat-opts bom-src (csv/csvopts-with-strip-bom lf-o nil))
+                ((res/Err _) nil)
+                ((res/Ok bft)
+                 (and (ok-is (csv/csv-flat-format-finish bft (csv/csvopts-with-max-bytes lf-o 9) (strbuf-new 16))
+                             (cat "\"" (bytes-byte 239) (bytes-byte 187) (bytes-byte 191) "a\",b\n"))
+                      (err-has (csv/csv-flat-format-finish bft (csv/csvopts-with-max-bytes lf-o 8) (strbuf-new 16)) "max-bytes")
+                      (err-has (csv/csv-flat-format-finish bft (csv/csvopts-with-max-bytes lf-o 0) (strbuf-new 16)) "max-bytes")))))
             (res/err-p (csv/csv-flat-format-finish ft o (strbuf-new 64))))))))
 
 ;; Identify the failing class without requiring I/O or a throwing assertion.
