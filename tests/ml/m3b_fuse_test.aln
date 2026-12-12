@@ -773,6 +773,33 @@
     (assert-true "wall-clock speedup >= 1.3x" (num/f64-ge speedup 1.3))
     (print "  [OK] Gate 3 passed")))
 
+;; Builds a chain of n pointwise-plus-slice steps for testing deep iterative topological sort.
+(def build-deep-slice-chain ((cur ten/Tensor) (b ten/Tensor) (i i64) (n i64) (acc (list ten/Tensor))) -> (list ten/Tensor)
+  (if (fx>= i n)
+    acc
+    (let* ((u (ops/t-relu (ops/t-add cur b)))
+           (sl (ten/t-slice u 0 0 1)))
+      (build-deep-slice-chain sl b (fx+ i 1) n (cons u acc)))))
+
+;; Maps t-neg over a list of tensors preserving list order.
+(def map-neg-tensors ((us (list ten/Tensor)) (acc (list ten/Tensor))) -> (list ten/Tensor)
+  (if (null us)
+    (reverse acc)
+    (map-neg-tensors (cdr us) (cons (ops/t-neg (car us)) acc))))
+
+;; Verifies iterative topological sort handles 300 reversed-anchor fused clusters without deep recursion.
+(def test-deep-topo-sort! () -> bool !io
+  (let* ((cg (assert-ok "deep-topo capture"
+               (gr/ml-capture "deep_topo_slices" 1
+                 (lambda ((ins any)) -> (list ten/Tensor)
+                   (map-neg-tensors (build-deep-slice-chain (car ins) (cadr ins) 0 300 nil) nil))
+                 (list (list "x" 'f32 '(1 2)) (list "b" 'f32 '(2 2)))
+                 nil)))
+         (plan (assert-ok "deep-topo fuse-graph-cuda" (fu/fuse-graph-cuda cg nil))))
+    (assert-eq "deep-topo step count" 302 (length (fu/fusedplan-steps plan)))
+    (print "  [OK] Deep reversed-anchor topological sort (300 fused clusters)")
+    t))
+
 ;; ---------------------------------------------------------------------------
 ;; Entry point
 ;; ---------------------------------------------------------------------------
@@ -785,6 +812,7 @@
          (tmpdir (sh/mktemp-dir "m3b-ptxas"))
          (tr (xa-try (lambda ()
                        (test-gate1-capture-and-opt! sess)
+                       (test-deep-topo-sort!)
                        (test-gate2-fused-kernels! sess ptxas-bin tmpdir)
                        (test-gate3-speedup! sess)
                        (let ((active (get-active-handles! sess)))

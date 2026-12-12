@@ -272,15 +272,21 @@
            ((fx= total-steps 1) max-lr)
            ((fx= total-steps 2) (if (fx= step 0) max-lr final-lr))
            (t
-            (let* ((raw-p1 (f64->int (num/f64-floor (f64* pct-start (f64 total-steps)))))
+            (let* ((max-p1 (fx- total-steps 2))
+                   (raw-f (num/f64-floor (f64* pct-start (f64 total-steps))))
                    (p1 (cond
-                         ((fx< raw-p1 1) 1)
-                         ((fx> raw-p1 (fx- total-steps 2)) (fx- total-steps 2))
-                         (t raw-p1)))
-                   (sym-end (fx* 2 p1))
-                   (p2-end (if (fx< sym-end total-steps)
-                             sym-end
-                             (let ((mid (fx/ (fx+ p1 total-steps) 2)))
+                         ((f64< raw-f 1.0) 1)
+                         ((num/f64-ge raw-f (f64 max-p1)) max-p1)
+                         ((num/f64-ge raw-f 1152921504606846975.0) max-p1)
+                         (t (let ((raw-p1 (f64->int raw-f)))
+                              (cond
+                                ((fx< raw-p1 1) 1)
+                                ((fx> raw-p1 max-p1) max-p1)
+                                (t raw-p1))))))
+                   (rem-steps (fx- total-steps p1))
+                   (p2-end (if (fx< p1 rem-steps)
+                             (fx* 2 p1)
+                             (let ((mid (fx+ p1 (fxshr rem-steps 1))))
                                (if (fx<= mid p1) (fx+ p1 1) mid)))))
               (cond
                 ((fx< step p1)

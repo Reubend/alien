@@ -592,7 +592,7 @@
       cb
       (let* (((sub0 !f32-vec) (f32-vec-make (fx* n ds) 0.0))
              (sub (subvec-loop res 0 n d m ds sub0))
-             (cm (ann-kmeans sub n ds 256 iters (fx+ seed (fx+ 1 m)) 'l2)))
+             (cm (ann-kmeans sub n ds 256 iters (fxand (fx+ seed (fx+ 1 m)) 1152921504606846975) 'l2)))
         (pq-train-loop res n d pm ds (fx+ m 1) iters seed (copy-f32-loop cm 0 cb (fx* m (fx* 256 ds)) 0 (fx* 256 ds))))))
 
   ;; Trains residual PQ codebooks (pm x 256 x ds) on the residuals of x w.r.t. trained coarse centroids.

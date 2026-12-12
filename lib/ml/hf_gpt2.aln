@@ -62,10 +62,12 @@
         ((fx<= v 0) (error "hf_gpt2: vocab-size must be positive"))
         ((fx<= np 0) (error "hf_gpt2: n-positions must be positive"))
         ((fx<= d 0) (error "hf_gpt2: n-embd must be positive"))
+        ((fx> d 288230376151711743) (error "hf_gpt2: n-embd overflows 4*n-embd"))
         ((fx< nl 0) (error "hf_gpt2: n-layer must be non-negative"))
         ((fx<= nh 0) (error "hf_gpt2: n-head must be positive"))
         ((not (fx= (fxmod d nh) 0)) (error "hf_gpt2: n-embd must be divisible by n-head"))
-        ((not (f64> eps 0.0)) (error "hf_gpt2: eps must be positive"))
+        ((or (not (f64> eps 0.0)) (not (f64= (f64- eps eps) 0.0)))
+         (error "hf_gpt2: eps must be finite and positive"))
         (t t))))
 
   ;; Returns t iff two i64 shape lists are elementwise equal.

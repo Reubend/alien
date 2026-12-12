@@ -164,7 +164,7 @@
 ;; ---------------------------------------------------------------------------
 
 ;; Verifies HF v5 default RoPE parameters preserve theta and unsupported or ambiguous forms fail closed.
-(def- test-hf-rope-parameters () -> bool !io
+(def- test-hf-rope-parameters () -> bool (!io !try)
   (let* ((base (cat "{\"model_type\":\"llama\",\"hidden_size\":8,\"num_attention_heads\":2,"
                     "\"num_hidden_layers\":1,\"intermediate_size\":16,\"vocab_size\":32"))
          (suffix ",\"rope_parameters\":{\"rope_type\":\"default\",\"rope_theta\":500000}}")
@@ -188,6 +188,20 @@
     (assert-eq "null RoPE parameters leave legacy theta in effect" 500000.0
       (mdl/infermodelconfig-rope-theta (cdr (assert-ok "null RoPE parameters"
         (mdl/infer-parse-hf-config (cat base ",\"rope_theta\":500000,\"rope_parameters\":null}"))))))
+    (assert-eq "negative num_hidden_layers rejected" 'err
+      (car (mdl/infer-parse-hf-config
+             "{\"model_type\":\"llama\",\"hidden_size\":8,\"num_attention_heads\":2,\"num_hidden_layers\":-1,\"intermediate_size\":16,\"vocab_size\":32}")))
+    (assert-eq "non-positive rms_norm_eps rejected" 'err
+      (car (mdl/infer-parse-hf-config (cat base ",\"rms_norm_eps\":-1.0}"))))
+    (assert-eq "GPT-2 huge n_embd wrapping 4*n_embd rejected" 'err
+      (car (mdl/infer-parse-hf-config
+             "{\"model_type\":\"gpt2\",\"n_head\":1,\"n_embd\":500000000000000000,\"n_layer\":1,\"vocab_size\":32}")))
+    (assert-eq "GPT-2 non-positive layer_norm_epsilon rejected" 'err
+      (car (mdl/infer-parse-hf-config
+             "{\"model_type\":\"gpt2\",\"n_head\":2,\"n_embd\":8,\"n_layer\":1,\"vocab_size\":32,\"layer_norm_epsilon\":0.0}")))
+    (assert-eq "infer-config-from-llama rejects zero n_heads cleanly" 'err
+      (at (xa-try (lambda () (mdl/infer-config-from-llama
+                               (llama/make-llamaconfig 32 8 16 1 0 1 64 1e-5 10000.0 nil)))) 0))
     (print "  [PASS] HF v5 default RoPE preserves theta; scaled, malformed and conflicting values are rejected")
     t))
 

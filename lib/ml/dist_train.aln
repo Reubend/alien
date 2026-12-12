@@ -79,43 +79,74 @@
                             acc
                             (fx+ acc 1))))))
 
-  ;; Rebuilds a vector PyTree in index order matching ag/tree-leaves traversal.
-  (def- rebuild-vec-step ((v any) (i i64) (n i64) (leaves (list ten/Tensor))
-                          (acc (list any))) -> (pair any (list ten/Tensor))
-    (if (fx>= i n)
-      (cons (apply vec (reverse acc)) leaves)
-      (let ((r (rebuild-tree-step (at v i) leaves)))
-        (rebuild-vec-step v (fx+ i 1) n (cdr r) (cons (car r) acc)))))
+  ;; Pushes vector elements [0..i] onto the rebuild worklist in reverse so leaves consume in index order.
+  (def- rebuild-push-vec ((v any) (i i64) (stk (list any))) -> (list any)
+    (if (fx< i 0)
+      stk
+      (rebuild-push-vec v (fx- i 1) (cons (cons 'visit (at v i)) stk))))
 
-  ;; Rebuilds a map PyTree in canonical pytree-map-entries key order matching ag/tree-leaves.
-  (def- rebuild-map-entries-step ((m any) (entries (list (pair str any))) (leaves (list ten/Tensor))
-                                  (acc any)) -> (pair any (list ten/Tensor))
-    (if (null entries)
-      (cons acc leaves)
-      (let* ((k (cdr (car entries)))
-             (r (rebuild-tree-step (get m k) leaves)))
-        (rebuild-map-entries-step m (cdr entries) (cdr r) (put acc k (car r))))))
+  ;; Pushes reversed canonical map entries onto the rebuild worklist and collects reversed keys.
+  (def- rebuild-push-map ((m any) (rev-entries (list (pair str any))) (stk (list any)) (ks (list any)))
+    -> (pair (list any) (list any))
+    (if (null rev-entries)
+      (cons stk ks)
+      (let ((k (cdr (car rev-entries))))
+        (rebuild-push-map m (cdr rev-entries) (cons (cons 'visit (get m k)) stk) (cons k ks)))))
 
-  ;; Rebuilds a PyTree structure replacing leaves in canonical order from rt-leaves.
-  (def- rebuild-tree-step ((tree any) (leaves (list ten/Tensor))) -> (pair any (list ten/Tensor))
-    (cond
-      ((ten/tensor-p tree)
-       (cons (car leaves) (cdr leaves)))
-      ((null tree)
-       (cons nil leaves))
-      ((vecp tree)
-       (rebuild-vec-step tree 0 (len tree) leaves nil))
-      ((pairp tree)
-       (let* ((ra (rebuild-tree-step (car tree) leaves))
-              (rb (rebuild-tree-step (cdr tree) (cdr ra))))
-         (cons (cons (car ra) (car rb)) (cdr rb))))
-      ((mapp tree)
-       (rebuild-map-entries-step tree (keys/pytree-map-entries tree) leaves (map)))
-      (t (cons tree leaves))))
+  ;; Pops n rebuilt values from vals into left-to-right order, returning (cons elems rest-vals).
+  (def- rebuild-pop-n ((vals (list any)) (n i64) (acc (list any))) -> (pair (list any) (list any))
+    (if (fx<= n 0)
+      (cons acc vals)
+      (rebuild-pop-n (cdr vals) (fx- n 1) (cons (car vals) acc))))
+
+  ;; Pops map values for reversed keys rev-ks from vals into map acc, returning (cons map rest-vals).
+  (def- rebuild-pop-map ((rev-ks (list any)) (vals (list any)) (acc any)) -> (pair any (list any))
+    (if (null rev-ks)
+      (cons acc vals)
+      (rebuild-pop-map (cdr rev-ks) (cdr vals) (put acc (car rev-ks) (car vals)))))
+
+  ;; Iterative explicit-stack PyTree rebuilder (O(1) stack, Wasm32 --wasm-compact safe).
+  (def- rebuild-tree-walk ((stk (list any)) (vals (list any)) (leaves (list ten/Tensor))) -> any
+    (if (null stk)
+      (car vals)
+      (let* ((fr (car stk))
+             (rest (cdr stk))
+             (tag (car fr)))
+        (cond
+          ((eq tag 'fin-vec)
+           (let ((popped (rebuild-pop-n vals (cdr fr) nil)))
+             (rebuild-tree-walk rest (cons (apply vec (car popped)) (cdr popped)) leaves)))
+          ((eq tag 'fin-pair)
+           (rebuild-tree-walk rest (cons (cons (cadr vals) (car vals)) (cddr vals)) leaves))
+          ((eq tag 'fin-map)
+           (let ((popped (rebuild-pop-map (cdr fr) vals (map))))
+             (rebuild-tree-walk rest (cons (car popped) (cdr popped)) leaves)))
+          (t
+           (let ((tree (cdr fr)))
+             (cond
+               ((ten/tensor-p tree)
+                (rebuild-tree-walk rest (cons (car leaves) vals) (cdr leaves)))
+               ((null tree)
+                (rebuild-tree-walk rest (cons nil vals) leaves))
+               ((vecp tree)
+                (let* ((n (len tree))
+                       (stk1 (rebuild-push-vec tree (fx- n 1) (cons (cons 'fin-vec n) rest))))
+                  (rebuild-tree-walk stk1 vals leaves)))
+               ((pairp tree)
+                (let ((stk1 (cons (cons 'visit (car tree))
+                                  (cons (cons 'visit (cdr tree)) (cons (cons 'fin-pair nil) rest)))))
+                  (rebuild-tree-walk stk1 vals leaves)))
+               ((mapp tree)
+                (let* ((rev-entries (reverse (keys/pytree-map-entries tree)))
+                       (pushed (rebuild-push-map tree rev-entries nil nil))
+                       ;; rev-entries is reversed canonical order, so (cdr pushed) is canonical order; reverse for popping.
+                       (stk1 (append (car pushed) (cons (cons 'fin-map (reverse (cdr pushed))) rest))))
+                  (rebuild-tree-walk stk1 vals leaves)))
+               (t (rebuild-tree-walk rest (cons tree vals) leaves)))))))))
 
   ;; Rebuilds a PyTree from a flat list of replacement leaves.
   (def rebuild-tree-from-leaves ((tree any) (leaves (list ten/Tensor))) -> any
-    (car (rebuild-tree-step tree leaves)))
+    (rebuild-tree-walk (list (cons 'visit tree)) nil leaves))
 
   ;; Returns element byte size for a tensor dtype symbol.
   (def- dtype-elem-bytes ((dt sym)) -> i64
@@ -149,7 +180,7 @@
         (cond
           ((null cur-keys)
            (ddp-bucket-plan-loop (cdr ks) local-grads cap-bytes (list k) kb kdt acc))
-          ((and (eq kdt cur-dt) (fx<= (fx+ cur-bytes kb) cap-bytes))
+          ((and (eq kdt cur-dt) (fx<= cur-bytes cap-bytes) (fx<= kb (fx- cap-bytes cur-bytes)))
            (ddp-bucket-plan-loop (cdr ks) local-grads cap-bytes
                                  (cons k cur-keys) (fx+ cur-bytes kb) cur-dt acc))
           (t

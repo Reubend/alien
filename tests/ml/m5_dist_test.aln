@@ -12,6 +12,7 @@
 (import ml.runtime :as rt)
 (import ml.exec_rt :as xrt)
 (import ml.dist :as dist)
+(import ml.dist_train :as dtr)
 
 ;; Asserts that res is (ok . val) and returns val, raising an error otherwise.
 (def assert-ok (name res)
@@ -869,9 +870,26 @@
             (if (null parsed) fallback parsed))
           fallback)))))
 
+;; Builds a list of k copies of tensor t0 tail-recursively.
+(def mk-dist-tensor-list ((t0 ten/Tensor) (k i64) (acc (list ten/Tensor))) -> (list ten/Tensor)
+  (if (fx<= k 0) acc (mk-dist-tensor-list t0 (fx- k 1) (cons t0 acc))))
+
+;; Verifies iterative rebuild-tree-from-leaves on a 400-tensor list and overflow-safe DDP bucketing.
+(def test-dist-train-pure () -> bool !io
+  (let* ((t0 (ten/tensor-zeros '(2) 'f32))
+         (xs (mk-dist-tensor-list t0 400 nil))
+         (rb (dtr/rebuild-tree-from-leaves xs xs))
+         (gmap (put (put (map) "a" t0) "b" t0))
+         (bks (dtr/ddp-bucket-plan-loop '("a" "b") gmap 1152921504606846975 nil 0 'f32 nil)))
+    (assert-eq "rebuild-tree-from-leaves len" 400 (length rb))
+    (assert-eq "ddp-bucket-plan-loop near-FIXMAX cap" (list (list "a" "b")) bks)
+    (print "  [OK] Iterative rebuild-tree-from-leaves (400 leaves) and overflow-safe DDP bucketing")
+    t))
+
 ;; Pre-builds runtime, mock_libnccl.so, and worker binary once, then runs all M5a & M5b gates.
 (def main () -> i64 (!io !fs !fs-ro !net !exec !try !dyn)
-  (let* ((tmpdir (sh/mktemp-dir "m5-dist-test"))
+  (let* ((_tp (test-dist-train-pure))
+         (tmpdir (sh/mktemp-dir "m5-dist-test"))
          (tr (xa-try
                (lambda ()
                  (let* ((rt-bin (assert-ok "rt-build-daemon" (rt/rt-build-daemon "." nil)))

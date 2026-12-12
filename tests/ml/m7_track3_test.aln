@@ -721,6 +721,25 @@
     (assert-eq "unflatten rejects missing pair children" 'err
       (car (pu/pytree-unflatten (pu/make-pytreedef 'pair nil nil 0) nil)))))
 
+;; Builds a depth-k nested improper pair around leaf x for iterative PyTree stack testing.
+(def mk-deep-pytree-pair (x k)
+  (if (fx<= k 0) x (mk-deep-pytree-pair (cons x 1) (fx- k 1))))
+
+;; Verifies iterative pytree_uniq on depth-400 trees and hf_gpt2 validation of +Inf eps / huge n-embd.
+(def test-deep-pytree-and-gpt2-cfg () (!io !try)
+  (let* ((t0 (ten/tensor-zeros '(2) 'f32))
+         (deep (mk-deep-pytree-pair t0 400))
+         (fl (pu/pytree-flatten deep))
+         (td (cdr fl))
+         (rb (pu/pytree-unflatten td (car fl))))
+    (assert-true "deep pytree treedef-eq-p holds" (pu/pytree-treedef-eq-p td td))
+    (assert-eq "deep pytree unflatten ok" 'ok (car rb))
+    (assert-eq "deep pytree round-trip equal" deep (cdr rb))
+    (assert-trapped "gpt2 rejects +Inf eps" "finite and positive"
+      (xa-try (lambda () (gpt/gpt2-init-params (gpt/make-gpt2config 8 8 4 1 1 (f64/ 1.0 0.0) nil) 42))))
+    (assert-trapped "gpt2 rejects huge n-embd" "overflows 4*n-embd"
+      (xa-try (lambda () (gpt/gpt2-init-params (gpt/make-gpt2config 8 8 500000000000000000 1 1 1e-5 nil) 42))))))
+
 ;; Runs M7 Track 3 and model/tokenizer regressions; prints the marker only on success.
 (def main () (!io !fs !fs-ro !net !exec !try)
   (let* ((ptxas-bin (find-ptxas))
@@ -735,6 +754,7 @@
                  (test-lora-update-validation)
                  (test-lora-disabled)
                  (test-pytree-structural-edges)
+                 (test-deep-pytree-and-gpt2-cfg)
                  (test-track1-defkernel! ptxas-bin tmpdir)
                  (test-track2-air-ptx! ptxas-bin tmpdir)
                  (test-track3-pytree-uniq! tmpdir)

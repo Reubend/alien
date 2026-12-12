@@ -712,33 +712,68 @@
                 (p2 (ops/t-sub p1 delta)))
            (cons (cast-if-needed p2 (ten/tensor-dtype p)) (cast-if-needed s1 (ten/tensor-dtype s))))))))
 
-  ;; Recursively updates parallel (params, grads, sums) PyTrees returning (new-params . new-sums).
-  (def- rwa-step-map-loop ((ks (list any)) (pm any) (gm any) (sm any)
-                           (lr f64) (clr f64) (wd f64) (eps f64) (np any) (ns any)) -> (pair any any)
-    (if (null ks)
-      (cons np ns)
-      (let* ((k (car ks)))
+  ;; Pushes reversed map keys onto the RowWiseAdagrad worklist, validating matching grad/state keys.
+  (def- rwa-push-map ((rev-ks (list any)) (pm any) (gm any) (sm any) (stk (list any))) -> (list any)
+    (if (null rev-ks)
+      stk
+      (let ((k (car rev-ks)))
         (if (or (not (has gm k)) (not (has sm k)))
           (error (cat "rowwise-adagrad-step: missing grad or state key: " (str k)))
-          (let ((res (rwa-step-tree (get pm k) (get gm k) (get sm k) lr clr wd eps)))
-            (rwa-step-map-loop (cdr ks) pm gm sm lr clr wd eps (put np k (car res)) (put ns k (cdr res))))))))
+          (rwa-push-map (cdr rev-ks) pm gm sm
+                        (cons (list 'visit (get pm k) (get gm k) (get sm k)) stk))))))
+
+  ;; Pops map entries in reverse key order from (pvals, svals) into (list np ns rest-pvals rest-svals).
+  (def- rwa-pop-map ((rev-ks (list any)) (pvals (list any)) (svals (list any)) (np any) (ns any)) -> (list any)
+    (if (null rev-ks)
+      (list np ns pvals svals)
+      (let ((k (car rev-ks)))
+        (rwa-pop-map (cdr rev-ks) (cdr pvals) (cdr svals) (put np k (car pvals)) (put ns k (car svals))))))
+
+  ;; Iterative explicit-stack PyTree walker for fused RowWiseAdagrad (O(1) stack, Wasm32 --wasm-compact safe).
+  (def- rwa-step-walk ((stk (list any)) (pvals (list any)) (svals (list any))
+                       (lr f64) (clr f64) (wd f64) (eps f64)) -> (pair any any)
+    (if (null stk)
+      (cons (car pvals) (car svals))
+      (let* ((fr (car stk))
+             (rest (cdr stk))
+             (tag (car fr)))
+        (cond
+          ((eq tag 'fin-map)
+           (let ((res (rwa-pop-map (nth 1 fr) pvals svals (map) (map))))
+             (rwa-step-walk rest (cons (nth 0 res) (nth 2 res)) (cons (nth 1 res) (nth 3 res)) lr clr wd eps)))
+          ((eq tag 'fin-pair)
+           (rwa-step-walk rest
+                          (cons (cons (cadr pvals) (car pvals)) (cddr pvals))
+                          (cons (cons (cadr svals) (car svals)) (cddr svals))
+                          lr clr wd eps))
+          (t
+           (let ((p (nth 1 fr))
+                 (g (nth 2 fr))
+                 (s (nth 3 fr)))
+             (cond
+               ((ten/tensor-p p)
+                (let ((res (rwa-step-leaf p g s lr clr wd eps)))
+                  (rwa-step-walk rest (cons (car res) pvals) (cons (cdr res) svals) lr clr wd eps)))
+               ((mapp p)
+                (if (or (not (mapp g)) (not (mapp s)))
+                  (error "rowwise-adagrad-step: PyTree structure mismatch (expected map)")
+                  (let* ((rev-ks (reverse (map-keys p)))
+                         (stk1 (rwa-push-map rev-ks p g s (cons (list 'fin-map rev-ks) rest))))
+                    (rwa-step-walk stk1 pvals svals lr clr wd eps))))
+               ((pairp p)
+                (if (or (not (pairp g)) (not (pairp s)))
+                  (error "rowwise-adagrad-step: PyTree structure mismatch (expected pair/list)")
+                  (let ((stk1 (cons (list 'visit (car p) (car g) (car s))
+                                    (cons (list 'visit (cdr p) (cdr g) (cdr s))
+                                          (cons (list 'fin-pair) rest)))))
+                    (rwa-step-walk stk1 pvals svals lr clr wd eps))))
+               ((null p)
+                (rwa-step-walk rest (cons nil pvals) (cons nil svals) lr clr wd eps))
+               (t (error "rowwise-adagrad-step: unsupported PyTree node")))))))))
 
   ;; Dispatches PyTree leaves/maps/pairs for fused RowWiseAdagrad.
   (def- rwa-step-tree ((p any) (g any) (s any) (lr f64) (clr f64) (wd f64) (eps f64)) -> (pair any any)
-    (cond
-      ((ten/tensor-p p) (rwa-step-leaf p g s lr clr wd eps))
-      ((mapp p)
-       (if (or (not (mapp g)) (not (mapp s)))
-         (error "rowwise-adagrad-step: PyTree structure mismatch (expected map)")
-         (rwa-step-map-loop (map-keys p) p g s lr clr wd eps (map) (map))))
-      ((pairp p)
-       (if (or (not (pairp g)) (not (pairp s)))
-         (error "rowwise-adagrad-step: PyTree structure mismatch (expected pair/list)")
-         (let ((a (rwa-step-tree (car p) (car g) (car s) lr clr wd eps))
-               (b (rwa-step-tree (cdr p) (cdr g) (cdr s) lr clr wd eps)))
-           (cons (cons (car a) (car b)) (cons (cdr a) (cdr b))))))
-      ((null p) (cons nil nil))
-      (t (error "rowwise-adagrad-step: unsupported PyTree node"))))
+    (rwa-step-walk (list (list 'visit p g s)) nil nil lr clr wd eps))
 
   ;; Performs one RowWiseAdagrad step (per-row mean squared gradient accumulator, fused AVX-512F on 2D tables).
   ;; Weight decay is coupled and dense (torch.optim.Adagrad style), so it also decays rows absent from the batch.
