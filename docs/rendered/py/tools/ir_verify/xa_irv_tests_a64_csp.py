@@ -529,7 +529,7 @@ def xav_a64_csp_lit_i64_dump(fname: str, w: int, reload_p: bool) -> list[Any]:
                 [[sym("a"), sym("val")], [sym("b"), sym("i64")], [sym("c"), sym("b1")]],
                 sym("->"),
                 [sym("val")],
-                [sym("attrs"), sym("noguard")],
+                [sym("attrs")],
                 [
                     sym("block"),
                     sym("entry"),
@@ -656,7 +656,7 @@ def xav_a64_r14_phi_dump(prefix: str, mode: str) -> list[Any]:
         [[sym("x"), sym("val")], [sym("c"), sym("b1")]],
         sym("->"),
         [sym("val")],
-        [sym("attrs"), sym("noguard")],
+        [sym("attrs")],
         [
             sym("block"),
             sym("entry"),
@@ -676,7 +676,7 @@ def xav_a64_r14_phi_dump(prefix: str, mode: str) -> list[Any]:
         ],
         sym("->"),
         [sym("val")],
-        [sym("attrs"), sym("noguard")],
+        [sym("attrs")],
         [
             sym("block"),
             sym("entry"),
@@ -710,7 +710,7 @@ def xav_a64_r14_phi_dump(prefix: str, mode: str) -> list[Any]:
         ),
         sym("->"),
         [sym("val")],
-        [sym("attrs"), sym("noguard")],
+        [sym("attrs")],
         [
             sym("block"),
             sym("entry"),
@@ -735,7 +735,7 @@ def xav_a64_r14_phi_dump(prefix: str, mode: str) -> list[Any]:
         [[sym("x"), sym("val")], [sym("c"), sym("b1")]],
         sym("->"),
         [sym("val")],
-        [sym("attrs"), sym("noguard")],
+        [sym("attrs")],
         [
             sym("block"),
             sym("entry"),
@@ -754,7 +754,7 @@ def xav_a64_r14_phi_dump(prefix: str, mode: str) -> list[Any]:
         ],
         sym("->"),
         [sym("val")],
-        [sym("attrs"), sym("noguard")],
+        [sym("attrs")],
         [
             sym("block"),
             sym("entry"),
@@ -777,7 +777,7 @@ def xav_a64_r14_phi_dump(prefix: str, mode: str) -> list[Any]:
         [[sym("x"), sym("val"), [sym("fix")]], [sym("y"), sym("val")], [sym("c"), sym("b1")]],
         sym("->"),
         [sym("val")],
-        [sym("attrs"), sym("noguard")],
+        [sym("attrs")],
         [
             sym("block"),
             sym("entry"),
@@ -1004,7 +1004,7 @@ def xav_a64_l2_air_dump(fname: str, insts: list[Any]) -> list[Any]:
                 [[sym("a"), sym("val")]],
                 sym("->"),
                 [sym("val")],
-                [sym("attrs"), sym("noguard")],
+                [sym("attrs")],
                 [sym("block"), sym("b0"), [[sym("a"), sym("val")]], [sym("ret"), sym("a")]]
             ]
         ],

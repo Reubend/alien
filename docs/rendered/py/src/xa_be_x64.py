@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 191 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 193 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -2550,9 +2550,25 @@ def xa_be_x64_pick_temp_loop(cands: XaBeX64I64List, forbid: XaBeX64I64List) -> i
 def xa_be_x64_pick_gpr_temp(forbid: XaBeX64I64List) -> int:
     return xa_be_x64_pick_temp_loop([0, 1, 2, 6, 7, 8, 9, 10], forbid)
 
-# Pick a temporary XMM register outside the forbidden list (preferring xmm15/xmm14 first).
-def xa_be_x64_pick_xmm_temp(forbid: XaBeX64I64List) -> int:
-    return xa_be_x64_pick_temp_loop([15, 14, 0, 1, 2, 3], forbid)
+# Pick a temporary XMM register outside the forbidden list from frame fr's candidate list: `(15 14 0 1 2 3)` for every
+# frame except a Win64 leaf frame, whose list `(5 4 3 2 1 0)` (frame slot 29) keeps every pick volatile, so no Win64 leaf
+# lowering ever names xmm6..xmm15 (docs/ALIEN-LEAF-CABI-DESIGN.md Section 3.6).
+def xa_be_x64_pick_xmm_temp(fr, forbid: XaBeX64I64List) -> int:
+    return xa_be_x64_pick_temp_loop(xa_be_x64_fr_xmm_cands(fr), forbid)
+
+# XMM temporary candidate list of frame fr (slot 29 when present, else the shared `(15 14 0 1 2 3)`).
+def xa_be_x64_fr_xmm_cands(fr) -> XaBeX64I64List:
+    if (vecp(fr) and (al_len(fr) > 29) and pairp(fr[29])):
+        return fr[29]
+    else:
+        return [15, 14, 0, 1, 2, 3]
+
+# Frame fr with slot 29 set to the XMM temporary candidate list cands (fr unchanged when cands is nil).
+def xa_be_x64_fr_with_xmm_cands(fr, cands):
+    if ((cands is None) or (not al_num_eq(al_len(fr), 29))):
+        return fr
+    else:
+        return xa_air_list_to_vec(append(xa_be_x64_vec_to_list(fr), [cands]))
 
 # Emit a move loading a resolved GPR, any rbp-relative slot (8 bytes), or XMM operand into a target GPR; a dead
 # (nil) location is a no-op and any other location fails closed.

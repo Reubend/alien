@@ -5039,18 +5039,8 @@ func xaObjX64CollectUnwind(_ insts: Any?, _ pos: Any?, _ tcR15P: Any?, _ fn: Any
                         acc
                     )
                 } else {
-                    return xaObjX64CollectUnwind(
-                        insts.1,
-                        npos,
-                        tcR15P,
-                        fn,
-                        start,
-                        "done",
-                        pro,
-                        xaObjX64UnwFpClose(fn, ops, pro, nk),
-                        0,
-                        acc
-                    )
+                    let lc = xaObjX64LeafUnwClose(fn, ins, ops, pro, rel, nk)
+                    return xaObjX64CollectUnwind(insts.1, npos, tcR15P, fn, start, "done", lc.0, lc.1, 0, acc)
                 }
             } else {
                 if op == 18 {

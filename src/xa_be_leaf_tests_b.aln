@@ -1,0 +1,574 @@
+;;; src/xa_be_leaf_tests_b.aln -- Wave 4A-1 Part B self-tests (docs/ALIEN-LEAF-CABI-DESIGN.md Sections 3.3-3.6, 5.1):
+;;; clone-context `leaf_bail` lowering, x86-64 and AArch64 unified clone tiers on the real -O2 kernel fixtures, the
+;;; checked frame descriptor and canonical templates, MIR allowlist negatives, the fail-closed may-write flag
+;;; classifiers, replayable-prefix classification, per-division identity / W1 / W2 / low3-zero / operand-binding
+;;; witness positives and negatives (Sol R2-H1 probes on both ISAs), the Win64
+;;; `xa_lf_fast_` unwind close, the register-count `l.shl` Z rule, and the leaf metadata / CFI encoders.
+
+;;; ============================================================================
+;;; Helpers
+;;; ============================================================================
+
+;; True when instruction ins occurs in the list xs.
+(def xa-be-leaf-st-has-ins-p (xs ins)
+  (cond ((null xs) nil) ((equal (car xs) ins) t) (t (xa-be-leaf-st-has-ins-p (cdr xs) ins))))
+
+;; Unify fixture src and run the x86-64 clone with every independent check, volatile target (Win64 when win64-p):
+;; the tier (1 or 2), or 0 when declined.
+(def xa-be-leaf-st-x64-tier (src cps cret win64-p)
+  (let ((u (xa-be-leaf-unify (xa-be-leaf-st-fn src "") cps cret)))
+    (if (null u)
+      -1
+      (let* ((tags (nth 3 u)) (tl (xa-be-leaf-ub-tag-list (xa-air-fn-params (xa-be-leaf-st-fn src "")) tags))
+             (ir (xa-be-x64-leaf-u-compile (nth 0 u) "f" "t" (if win64-p (xa-be-x64-leaf-ra-tgt-win64) (xa-be-x64-leaf-ra-tgt-sysv)) nil))
+             (fixr (xa-be-x64-leaf-fix-regs-tags (xa-be-leaf-entry-params cps tl) (if win64-p '(1 2 8 9) '(7 6 2 1 8 9)) 0 nil))
+             (r (xa-be-x64-leaf-u-clone-checked ir "f" "t" fixr win64-p nil (xa-be-leaf-mem-ok-p (nth 0 u) tl) nil (nth 4 u))))
+        (if (null r) 0 (vec-ref r 1))))))
+
+;; Same on AArch64: the tier, 0 when declined, -1 when the unified pipeline declined.
+(def xa-be-leaf-st-a64-tier (src cps cret)
+  (let ((u (xa-be-leaf-unify (xa-be-leaf-st-fn src "") cps cret)))
+    (if (null u)
+      -1
+      (let* ((tl (xa-be-leaf-ub-tag-list (xa-air-fn-params (xa-be-leaf-st-fn src "")) (nth 3 u)))
+             (rc (xa-be-leaf-count-regs cps 0 0))
+             (ir (xa-be-a64-leaf-u-compile (nth 0 u) "f" "t" (xa-be-a64-leaf-ra-tgt)))
+             (r (xa-be-a64-leaf-u-clone-checked ir "f" "t" (xa-be-a64-leaf-fix-regs (xa-be-leaf-entry-params cps tl) 0 nil) (car rc) (cdr rc)
+                  (xa-be-leaf-clone-ret-ty (nth 0 u)) nil (xa-be-leaf-mem-ok-p (nth 0 u) tl) (nth 4 u))))
+        (if (null r) 0 (vec-ref r 1))))))
+
+;; Compile the unified clone of fixture src for AArch64: the raw MIR list or nil (debug helper).
+(def xa-be-leaf-st-a64-mir (src cps cret)
+  (let ((u (xa-be-leaf-unify (xa-be-leaf-st-fn src "") cps cret)))
+    (if (null u) nil (xa-be-a64-leaf-u-compile (nth 0 u) "f" "t" (xa-be-a64-leaf-ra-tgt)))))
+
+;; Debug entry: unify function fname of the AIR-L module text in file path (C params cps, C return cret) and compile
+;; its clone for x86-64 (win64-p, cs-p select the RA target): `(lfn-ok mir clone)`.
+(def xa-be-leaf-st-dbg-x64 (path fname cps cret win64-p cs-p) (!fs-ro)
+  (let* ((f (xa-be-leaf-st-fn (read-file path) fname))
+         (u (xa-be-leaf-unify f cps cret)))
+    (if (null u)
+      (list nil nil nil)
+      (let ((ir
+              (xa-be-x64-leaf-u-compile (nth 0 u)
+                "f"
+                "t"
+                (cond
+                  (cs-p (xa-be-x64-leaf-ra-tgt-cs win64-p))
+                  (win64-p (xa-be-x64-leaf-ra-tgt-win64))
+                  (t (xa-be-x64-leaf-ra-tgt-sysv)))
+                nil)))
+        (list t ir (if (null ir) nil (xa-be-x64-leaf-clone-u ir "f" "t" nil win64-p cs-p nil t)))))))
+
+;;; ============================================================================
+;;; A. Clone context and `(trap "leaf_bail")` lowering
+;;; ============================================================================
+
+(def xa-be-leaf-st-ctx-cases ()
+  (let* ((f (xa-be-leaf-st-bail-fn))
+         (fm (put (map) (xa-air-fn-name f) (list "f" "")))
+         (x (xa-be-x64-compile-fn-ra-sv-td-nhr f fm (xa-be-leaf-ctx-data-map "t" nil) (xa-cmod-new) nil t (xa-be-x64-leaf-ra-tgt-sysv) (map) nil nil nil))
+         (a (xa-be-a64-compile-fn-with-tgt-sv-nhr f fm (xa-be-leaf-ctx-data-map "t" nil) (xa-cmod-new) nil t (xa-be-a64-leaf-ra-tgt) (map) nil)))
+    (list
+      (list "x64-ctx-lowers-to-jmp-bail" (xa-be-leaf-st-has-ins-p (nth 0 (cdr x)) (list 7 ".Lleaf_bail_t")) t)
+      (list "a64-ctx-lowers-to-b-bail" (xa-be-leaf-st-has-ins-p (nth 0 (cdr a)) (list 'b ".Lleaf_bail_t")) t)
+      (list "ctx-of-plain-map" (xa-be-leaf-ctx-of (map)) nil)
+      (list "ctx-of-string-key" (xa-be-leaf-ctx-of (put (map) "xa-leaf-clone-ctx" (vec 'leaf-ctx "t" ".Lleaf_bail_t" nil))) nil)
+      (list "ctx-of-forged-shape" (xa-be-leaf-ctx-of (put (map) 'xa-leaf-clone-ctx (vec 'leaf-ctx "t"))) nil)
+      (list "ctx-of-forged-tag" (xa-be-leaf-ctx-of (put (map) 'xa-leaf-clone-ctx (vec 'other "t" ".L" nil))) nil)
+      (list "ctx-of-valid" (vec-ref (xa-be-leaf-ctx-of (xa-be-leaf-ctx-data-map "k" nil)) 2) ".Lleaf_bail_k")
+      (list "three-symbol-names" (list (xa-be-leaf-fast-lbl "k") (xa-be-leaf-slow-lbl "k") (xa-be-leaf-bail-lbl "k"))
+        '("xa_lf_fast_k" "xa_lf_slow_k" ".Lleaf_bail_k")))))
+
+;;; ============================================================================
+;;; B. Final-MIR tiers of the real -O2 kernels on both ISAs (unreachable-MIR sweep before the tier choice)
+;;; ============================================================================
+
+(def xa-be-leaf-st-tier-cases ()
+  (list
+    (list "x64-pkt-parse-tier1" (xa-be-leaf-st-x64-tier (xa-be-leaf-fx-pkt) (xa-be-leaf-st-pp) "int" nil) 1)
+    (list "x64-add1-tier2" (xa-be-leaf-st-x64-tier (xa-be-leaf-fx-add1) '(("x" . "i64")) "i64" nil) 2)
+    (list "x64-read-u8-tier1" (xa-be-leaf-st-x64-tier (xa-be-leaf-fx-readu8) '(("p" . "c-ptr")) "i64" nil) 1)
+    (list "x64-write-i32-tier2" (xa-be-leaf-st-x64-tier (xa-be-leaf-fx-writei32) '(("p" . "c-ptr") ("v" . "i64")) "i64" nil) 2)
+    (list "x64-u64-mix-tier1" (xa-be-leaf-st-x64-tier (xa-be-leaf-fx-u64mix) (xa-be-leaf-st-uu) "u64" nil) 1)
+    (list "x64-win64-pkt-parse-tier1" (xa-be-leaf-st-x64-tier (xa-be-leaf-fx-pkt) (xa-be-leaf-st-pp) "int" t) 1)
+    (list "x64-f64add-tier1" (xa-be-leaf-st-x64-tier (xa-be-leaf-fx-f64add) (xa-be-leaf-st-ff) "f64" nil) 1)
+    (list "x64-noop-alloc-declined" (xa-be-leaf-st-x64-tier (xa-be-leaf-fx-noop) '(("x" . "i64")) "i64" nil) -1)
+    (list "a64-pkt-parse-tier1" (xa-be-leaf-st-a64-tier (xa-be-leaf-fx-pkt) (xa-be-leaf-st-pp) "int") 1)
+    (list "a64-add1-tier2" (xa-be-leaf-st-a64-tier (xa-be-leaf-fx-add1) '(("x" . "i64")) "i64") 2)
+    (list "a64-read-u8-tier1" (xa-be-leaf-st-a64-tier (xa-be-leaf-fx-readu8) '(("p" . "c-ptr")) "i64") 1)
+    (list "a64-write-i32-tier2" (xa-be-leaf-st-a64-tier (xa-be-leaf-fx-writei32) '(("p" . "c-ptr") ("v" . "i64")) "i64") 2)
+    (list "a64-u64-mix-tier1" (xa-be-leaf-st-a64-tier (xa-be-leaf-fx-u64mix) (xa-be-leaf-st-uu) "u64") 1)
+    (list "a64-f64add-tier1" (xa-be-leaf-st-a64-tier (xa-be-leaf-fx-f64add) (xa-be-leaf-st-ff) "f64") 1)))
+
+;;; ============================================================================
+;;; C. Frame descriptor and canonical templates
+;;; ============================================================================
+
+(def xa-be-leaf-st-desc-cases ()
+  (let* ((d2 (xa-be-x64-leaf-mk-desc "sysv" '(3 12) t '((g . 7) (g . 6)) 0))
+         (d3 (xa-be-x64-leaf-mk-desc "sysv" '(3 12 13) nil nil 16))
+         (a3 (xa-be-a64-leaf-mk-desc '(19 20 21) t '((g . 0) (f . 0))))
+         (bad (xa-be-leaf-st-frameless-cs-bad)))
+    (list
+      (list "x64-desc-k2-raw-ok" (xa-be-leaf-desc-ok-p d2 2) t)
+      (list "x64-desc-k2-raw-n16" (xa-be-leaf-desc-n d2) 16)
+      (list "x64-desc-k3-spill-align" (fxand (fx+ (fx* 8 3) (xa-be-leaf-desc-n d3)) 15) 0)
+      (list "x64-desc-k3-ok" (xa-be-leaf-desc-ok-p d3 1) t)
+      (list "a64-desc-odd-cs-ok" (xa-be-leaf-desc-ok-p a3 2) t)
+      (list "a64-desc-odd-cs-n" (xa-be-leaf-desc-n a3) 48)
+      (list "x64-desc-rejects-rbp-cs" (xa-be-leaf-desc-ok-p (xa-be-leaf-mk-desc "x86-64" "sysv" t nil '(5) 8 nil) 1) nil)
+      (list "x64-desc-rejects-r11-cs" (xa-be-leaf-desc-ok-p (xa-be-leaf-mk-desc "x86-64" "sysv" t nil '(11) 8 nil) 1) nil)
+      (list "x64-desc-rejects-dup-cs" (xa-be-leaf-desc-ok-p (xa-be-leaf-mk-desc "x86-64" "sysv" t nil '(3 3) 0 nil) 1) nil)
+      (list "x64-desc-rejects-misaligned" (xa-be-leaf-desc-ok-p (xa-be-leaf-mk-desc "x86-64" "sysv" t nil '(3) 0 nil) 1) nil)
+      (list "x64-desc-rejects-save-outside" (xa-be-leaf-desc-ok-p (xa-be-leaf-mk-desc "x86-64" "sysv" t t nil 16 '((g 7 -24))) 2) nil)
+      (list "x64-desc-rejects-overlap" (xa-be-leaf-desc-ok-p (xa-be-leaf-mk-desc "x86-64" "sysv" t t nil 16 '((g 7 -8) (g 6 -8))) 2) nil)
+      (list "x64-desc-win64-tier2-cap" (xa-be-leaf-desc-ok-p (xa-be-leaf-mk-desc "x86-64" "win64" t nil nil 4000 nil) 2) nil)
+      (list "x64-desc-win64-tier1-4000" (xa-be-leaf-desc-ok-p (xa-be-leaf-mk-desc "x86-64" "win64" t nil nil 4000 nil) 1) t)
+      (list "x64-desc-rejects-4097" (xa-be-leaf-desc-ok-p (xa-be-leaf-mk-desc "x86-64" "sysv" t nil nil 4112 nil) 1) nil)
+      (list "a64-desc-rejects-x18" (xa-be-leaf-desc-ok-p (xa-be-leaf-mk-desc "aarch64" "aapcs64" t nil '(18) 16 nil) 1) nil)
+      (list "a64-desc-rejects-x28" (xa-be-leaf-desc-ok-p (xa-be-leaf-mk-desc "aarch64" "aapcs64" t nil '(28) 16 nil) 1) nil)
+      (list "frameless-desc-ok" (xa-be-leaf-desc-ok-p (xa-be-leaf-frameless-desc "x86-64" "sysv") 1) t)
+      (list "frameless-desc-with-cs-bad" bad nil)
+      (list "x64-prologue" (xa-be-x64-leaf-prologue d2) '((18 5) (1 5 4) (18 3) (18 12) (12 4 16) (3 5 -24 7) (3 5 -32 6)))
+      (list "x64-epilogue-reverse-pops" (xa-be-x64-leaf-epilogue d2 '(21)) '((11 4 16) (19 12) (19 3) (19 5) (21)))
+      (list "x64-bail-stub" (xa-be-x64-leaf-bail-stub d2 "k")
+        '((0 ".Lleaf_bail_k") (2 7 5 -24) (2 6 5 -32) (11 4 16) (19 12) (19 3) (19 5) (7 "xa_lf_slow_k")))
+      (list "a64-prologue-xzr-pair" (xa-be-a64-leaf-prologue a3)
+        '((stp-pre 29 30 31 -2) (mov-rr 29 31) (sub-i 31 31 48) (stp-off 19 20 29 -2) (stp-off 21 31 29 -4)
+          (stur-x 0 29 -40) (stur-d 0 29 -48)))
+      (list "a64-epilogue" (xa-be-a64-leaf-epilogue a3 '(ret))
+        '((ldp-off 19 20 29 -2) (ldp-off 21 31 29 -4) (mov-rr 31 29) (ldp-post 29 30 31 2) (ret))))))
+
+;; A frameless descriptor that nevertheless names a callee-saved register (must be rejected).
+(def xa-be-leaf-st-frameless-cs-bad ()
+  (xa-be-leaf-desc-ok-p (xa-be-leaf-mk-desc "x86-64" "sysv" nil nil '(3) 0 nil) 1))
+
+;;; ============================================================================
+;;; D. MIR allowlists (x86-64 register masks and foreign-memory catalogue; AArch64 split masks)
+;;; ============================================================================
+
+(def xa-be-leaf-st-mir-cases ()
+  (let* ((lm (put (map) ".Lx" t)) (sys (xa-be-x64-leaf-rmask nil nil)) (sys-cs (xa-be-x64-leaf-rmask nil t))
+         (w64 (xa-be-x64-leaf-rmask t nil))
+         (s0 (vec 3 0 0)) (s-cs (vec 524291 0 0)))
+    (list
+      (list "x64-load-base-rdi-mem" (fx> (xa-be-x64-leaf-mir-regs '(2 0 7 8) lm sys nil t) 0) t)
+      (list "x64-load-without-mem-p" (xa-be-x64-leaf-mir-regs '(2 0 7 8) lm sys nil nil) -1)
+      (list "x64-gs-load" (xa-be-x64-leaf-mir-regs '(70 0 504) lm sys nil t) -1)
+      (list "x64-rsp-base" (xa-be-x64-leaf-mir-regs '(2 0 4 8) lm sys nil t) -1)
+      (list "x64-rbp-base-no-spill" (xa-be-x64-leaf-mir-regs '(2 0 5 -8) lm sys nil t) -1)
+      (list "x64-rbp-spill-slot" (fx> (xa-be-x64-leaf-mir-regs '(2 0 5 -16) lm sys nil (vec t -24 -8)) 0) t)
+      (list "x64-rbp-spill-out-of-range" (xa-be-x64-leaf-mir-regs '(2 0 5 -32) lm sys nil (vec t -24 -8)) -1)
+      (list "x64-win64-xmm6" (xa-be-x64-leaf-mir-regs '(95 6 7 0) lm w64 t t) -1)
+      (list "x64-win64-rdi-forbidden" (xa-be-x64-leaf-mir-regs '(1 0 7) lm w64 t nil) -1)
+      (list "x64-div-r32-forbidden" (xa-be-x64-leaf-mir-regs '(238 11) lm sys nil t) -1)
+      (list "x64-index-rsp-forbidden" (xa-be-x64-leaf-mir-regs '(44 0 7 4) lm sys nil t) -1)
+      (list "x64-index-r12-forbidden" (xa-be-x64-leaf-mir-regs '(44 0 7 12) lm sys-cs nil t) -1)
+      (list "x64-disp-over-int32" (xa-be-x64-leaf-mir-regs '(2 0 7 4294967296) lm sys nil t) -1)
+      (list "x64-call-forbidden" (xa-be-x64-leaf-mir-regs '(9 "rt_div_zero") lm sys nil t) -1)
+      (list "x64-rbx-needs-cs" (xa-be-x64-leaf-mir-regs '(1 3 0) lm sys nil nil) -1)
+      (list "x64-rbx-with-cs" (fx> (xa-be-x64-leaf-mir-regs '(1 3 0) lm sys-cs nil nil) 0) t)
+      (list "x64-branch-outside" (xa-be-x64-leaf-mir-regs '(7 ".Lnope") lm sys nil nil) -1)
+      (list "x64-div-r" (xa-be-x64-leaf-mir-regs '(65 11) lm sys nil nil) 2055)
+      (list "a64-x18-write" (xa-be-a64-leaf-u-mins '(movz 18 0 0) s0 (xa-be-a64-leaf-gmask nil) nil) 'fail)
+      (list "a64-x28-read" (xa-be-a64-leaf-u-mins '(mov-rr 0 28) s0 (xa-be-a64-leaf-gmask t) nil) 'fail)
+      (list "a64-d8-write" (xa-be-a64-leaf-u-mins '(fmov-dx 8 0) s0 (xa-be-a64-leaf-gmask nil) nil) 'fail)
+      (list "a64-ldr-sp-base" (xa-be-a64-leaf-u-mins '(ldr-x 0 31 0) s0 (xa-be-a64-leaf-gmask nil) t) 'fail)
+      (list "a64-ldr-x29-base" (xa-be-a64-leaf-u-mins '(ldr-x 0 29 0) s0 (xa-be-a64-leaf-gmask nil) t) 'fail)
+      (list "a64-ldr-misaligned" (xa-be-a64-leaf-u-mins '(ldr-x 0 1 4) s0 (xa-be-a64-leaf-gmask nil) t) 'fail)
+      (list "a64-ldr-ok" (vecp (xa-be-a64-leaf-u-mins '(ldr-x 2 1 8) s0 (xa-be-a64-leaf-gmask nil) t)) t)
+      (list "a64-ldr-without-mem-p" (xa-be-a64-leaf-u-mins '(ldr-x 2 1 8) s0 (xa-be-a64-leaf-gmask nil) nil) 'fail)
+      (list "a64-x19-needs-cs" (xa-be-a64-leaf-u-mins '(mov-rr 19 0) s0 (xa-be-a64-leaf-gmask nil) nil) 'fail)
+      (list "a64-x19-with-cs-split-masks" (vec-ref (xa-be-a64-leaf-u-mins '(add-r 0 19 1) s-cs (xa-be-a64-leaf-gmask t) nil) 2) 0)
+      (list "a64-udiv32-forbidden" (xa-be-a64-leaf-u-mins '(udiv32 0 0 1) s0 (xa-be-a64-leaf-gmask nil) t) 'fail)
+      (list "a64-bl-forbidden" (xa-be-a64-leaf-u-mins '(bl "rt_div_zero") s0 (xa-be-a64-leaf-gmask nil) t) 'fail))))
+
+;;; ============================================================================
+;;; E. Fail-closed may-write flag classifiers
+;;; ============================================================================
+
+(def xa-be-leaf-st-flag-cases ()
+  (list
+    (list "x64-mov-no-write" (xa-be-x64-leaf-flags-may-write-p '(1 0 1)) nil)
+    (list "x64-cqo-no-write" (xa-be-x64-leaf-flags-may-write-p '(52)) nil)
+    (list "x64-setcc-no-write" (xa-be-x64-leaf-flags-may-write-p '(140 "e" 0)) nil)
+    (list "x64-shl-cl-writes" (xa-be-x64-leaf-flags-may-write-p '(57 0)) t)
+    (list "x64-shr-cl-writes" (xa-be-x64-leaf-flags-may-write-p '(58 0)) t)
+    (list "x64-sar-cl-writes" (xa-be-x64-leaf-flags-may-write-p '(67 0)) t)
+    (list "x64-shl-imm-writes" (xa-be-x64-leaf-flags-may-write-p '(34 0 3)) t)
+    (list "x64-ror-writes" (xa-be-x64-leaf-flags-may-write-p '(183 0 5)) t)
+    (list "x64-imul-writes" (xa-be-x64-leaf-flags-may-write-p '(37 0 1)) t)
+    (list "x64-div-writes" (xa-be-x64-leaf-flags-may-write-p '(65 11)) t)
+    (list "x64-unknown-writes" (xa-be-x64-leaf-flags-may-write-p '(999 0)) t)
+    (list "a64-csel-no-write" (xa-be-a64-leaf-nzcv-may-write-p '(csel 0 1 2 "eq")) nil)
+    (list "a64-and-bm-no-write" (xa-be-a64-leaf-nzcv-may-write-p '(and-bm 0 1 1 0 7)) nil)
+    (list "a64-tst-bm-writes" (xa-be-a64-leaf-nzcv-may-write-p '(tst-bm 0 0 7)) t)
+    (list "a64-tst-bm0-writes" (xa-be-a64-leaf-nzcv-may-write-p '(tst-bm0 0 0 7)) t)
+    (list "a64-adds-writes" (xa-be-a64-leaf-nzcv-may-write-p '(adds-r 0 1 2)) t)
+    (list "a64-cmp-writes" (xa-be-a64-leaf-nzcv-may-write-p '(cmp-i 0 0)) t)
+    (list "a64-udiv-writes" (xa-be-a64-leaf-nzcv-may-write-p '(udiv 0 1 2)) t)
+    (list "a64-unknown-writes" (xa-be-a64-leaf-nzcv-may-write-p '(frob 0)) t)))
+
+;;; ============================================================================
+;;; F. Replayable-prefix MIR classification (no NON_PRE instruction before a reachable bailout cut)
+;;; ============================================================================
+
+(def xa-be-leaf-st-prefix-ok (xs isa) (xa-be-leaf-prefix-ok-p (xa-air-list-to-vec xs) isa ".Lb"))
+
+(def xa-be-leaf-st-prefix-cases ()
+  (list
+    (list "x64-pre-test-then-bail" (xa-be-leaf-st-prefix-ok '((0 ".L0") (28 7 7) (5 "e" ".Lb") (2 0 7 0) (21)) "x86-64") t)
+    (list "x64-load-before-bail" (xa-be-leaf-st-prefix-ok '((0 ".L0") (2 0 7 0) (28 0 0) (5 "e" ".Lb") (21)) "x86-64") nil)
+    (list "x64-store-before-bail" (xa-be-leaf-st-prefix-ok '((0 ".L0") (3 7 0 6) (7 ".Lb")) "x86-64") nil)
+    (list "x64-fp-before-bail" (xa-be-leaf-st-prefix-ok '((0 ".L0") (86 0 1) (7 ".Lb")) "x86-64") nil)
+    (list "x64-div-before-bail" (xa-be-leaf-st-prefix-ok '((0 ".L0") (163 2 2) (65 11) (7 ".Lb")) "x86-64") nil)
+    (list "x64-popcnt-before-bail" (xa-be-leaf-st-prefix-ok '((0 ".L0") (69 0 1) (7 ".Lb")) "x86-64") nil)
+    (list "x64-join-one-touched-path"
+      (xa-be-leaf-st-prefix-ok '((0 ".L0") (28 7 7) (5 "e" ".L2") (2 0 7 0) (0 ".L2") (7 ".Lb")) "x86-64") nil)
+    (list "x64-loop-back-touched"
+      (xa-be-leaf-st-prefix-ok '((0 ".L0") (28 7 7) (5 "e" ".Lb") (3 7 0 6) (7 ".L0")) "x86-64") nil)
+    (list "x64-spill-move-is-pre" (xa-be-leaf-st-prefix-ok '((0 ".L0") (3 5 -16 7) (2 7 5 -16) (7 ".Lb")) "x86-64") t)
+    (list "a64-load-before-bail" (xa-be-leaf-st-prefix-ok '((lbl ".L0") (ldr-x 0 1 0) (b ".Lb")) "aarch64") nil)
+    (list "a64-fadd-before-bail" (xa-be-leaf-st-prefix-ok '((lbl ".L0") (fadd-d 0 0 1) (cbz 0 ".Lb") (ret)) "aarch64") nil)
+    (list "a64-alu-then-bail" (xa-be-leaf-st-prefix-ok '((lbl ".L0") (adds-r 0 0 1) (bcond "vs" ".Lb") (ldr-x 0 1 0) (ret)) "aarch64") t)))
+
+;;; ============================================================================
+;;; G. Division reaching-definition / reaching-flag witnesses (Section 3.4 (a)-(d)) on synthetic final MIR
+;;; ============================================================================
+
+;; Synthetic MIR divisions carry the identity tag the selector attaches in a clone context: `(xa-div name aloc bloc)`
+;; with the AIR division's SSA name and its dividend / divisor locations. The default fixture names AIR division "q",
+;; its dividend in rax (x86-64) / x0 (AArch64) and its divisor in rsi / x1, under one W2 record; rsi, rdi / x0, x1 are
+;; the tagged entry registers (zin).
+(def xa-be-leaf-st-sdiv-body (extra)
+  (xa-append-fast
+    (list '(0 ".L0") '(28 6 6) '(5 "e" ".Lb") '(1 11 6) '(1 0 7) '(10 11 -1) '(5 "ne" ".Lok")
+          '(4 2 -9223372036854775808) '(22 0 2) '(5 "ne" ".Lok") '(4 0 -9223372036854775808) '(7 ".Ldn"))
+    (xa-append-fast extra (list '(0 ".Lok") '(52) '(66 11 (xa-div "q" (gpr . 7) (gpr . 6))) '(0 ".Ldn") '(21)))))
+(def xa-be-leaf-st-x64-div (body) (xa-be-x64-leaf-div-ok-p body '(("q" w2)) '(6 7)))
+(def xa-be-leaf-st-a64-div (body) (xa-be-a64-leaf-div-ok-p body '(("q" w2)) '(0 1)))
+(def xa-be-leaf-st-x64-w1 (body u) (xa-be-x64-leaf-div-ok-p body (list (cons "q" (cons 'w1 u))) '(6 7)))
+(def xa-be-leaf-st-a64-w1 (body u) (xa-be-a64-leaf-div-ok-p body (list (cons "q" (cons 'w1 u))) '(0 1)))
+
+;; Neon R1 HIGH-1 / Sol R1 B1 live probes: a `sar 3` / `asr #3` link is stepped only under the division's own `Z` witness,
+;; a W1 chain is evaluated to its exact 64-bit word, and an exact W1 identity pins the materialized word.
+(def xa-be-leaf-st-div-r2-cases ()
+  (let ((nx '((0 ".Lleaf_t") (28 1 1) (5 "e" ".Lleaf_bail_t") (36 1 3) (163 2 2) (65 1 (xa-div "q" (gpr . 0) (gpr . 1))) (21)))
+        (na '((lbl ".Lleaf_a64_t") (cbz 1 ".Lleaf_bail_t") (sbfm 1 1 3 63) (udiv 0 0 1 (xa-div "q" (gpr . 0) (gpr . 1))) (ret))))
+    (list
+      (list "r2-x64-sar3-without-z-witness-rejected" (xa-be-x64-leaf-div-ok-p nx '(("q" w2)) '(1)) nil)
+      (list "r2-x64-sar3-with-z-witness-accepted" (xa-be-x64-leaf-div-ok-p nx '(("q" w2 . t)) '(1)) t)
+      (list "r2-x64-copy-sar3-without-z-rejected"
+        (xa-be-x64-leaf-div-ok-p '((0 ".L0") (28 1 1) (5 "e" ".Lb") (1 3 1) (36 3 3) (163 2 2) (65 3 (xa-div "q" (gpr . 0) (gpr . 3))) (21))
+          '(("q" w2)) '(1)) nil)
+      (list "r2-x64-sar3-no-witnesses-rejected" (xa-be-x64-leaf-div-ok-p nx nil '(1)) nil)
+      (list "r2-x64-w1-identity-mismatch-rejected" (xa-be-leaf-st-x64-w1 '((0 ".L0") (4 11 7) (163 2 2) (65 11 (xa-div "q" (gpr . 0) (imm . 7))) (21)) 9) nil)
+      (list "r2-x64-w1-identity-exact-accepted" (xa-be-leaf-st-x64-w1 '((0 ".L0") (4 11 7) (163 2 2) (65 11 (xa-div "q" (gpr . 0) (imm . 7))) (21)) 7) t)
+      (list "r2-a64-asr3-without-z-witness-rejected" (xa-be-a64-leaf-div-ok-p na '(("q" w2)) '(1)) nil)
+      (list "r2-a64-asr3-with-z-witness-accepted" (xa-be-a64-leaf-div-ok-p na '(("q" w2 . t)) '(1)) t)
+      (list "r2-a64-copy-asr3-without-z-rejected"
+        (xa-be-a64-leaf-div-ok-p '((lbl ".L0") (cbz 1 ".Lb") (sbfm 2 1 3 63) (udiv 0 0 2 (xa-div "q" (gpr . 0) (gpr . 2))) (ret)) '(("q" w2)) '(1)) nil)
+      (list "r2-a64-movz1-movk0-zero-word-rejected"
+        (xa-be-leaf-st-a64-w1 '((lbl ".L0") (movz 2 1 0) (movk 2 0 0) (udiv 0 0 2 (xa-div "q" (gpr . 0) (imm . 1))) (ret)) 1) nil)
+      (list "r2-a64-movz1-movk0-zero-word-rejected-w2"
+        (xa-be-leaf-st-a64-div '((lbl ".L0") (movz 2 1 0) (movk 2 0 0) (udiv 0 0 2 (xa-div "q" (gpr . 0) (imm . 0))) (ret))) nil)
+      (list "r2-a64-movn-movk-chain-zero-rejected"
+        (xa-be-leaf-st-a64-w1 '((lbl ".L0") (movn 2 0 0) (movk 2 0 0) (movk 2 0 1) (movk 2 0 2) (movk 2 0 3) (udiv 0 0 2 (xa-div "q" (gpr . 0) (imm . 0))) (ret)) 1) nil)
+      (list "r2-a64-movz-movk-chain-exact-word"
+        (xa-be-leaf-st-a64-w1 '((lbl ".L0") (movz 2 26505 0) (movk 2 9029 1) (movk 2 1 2) (udiv 0 0 2 (xa-div "q" (gpr . 0) (imm . 4886718345))) (ret)) 4886718345) t)
+      (list "r2-a64-movk-chain-identity-mismatch"
+        (xa-be-leaf-st-a64-w1 '((lbl ".L0") (movz 2 26505 0) (movk 2 9029 1) (udiv 0 0 2 (xa-div "q" (gpr . 0) (imm . 591751049))) (ret)) 4886718345) nil)
+      (list "r2-a64-movn-word" (xa-be-a64-leaf-imm-word (xa-air-list-to-vec '((movn 2 4660 0))) 0 2 nil) 18446744073709546955)
+      (list "r2-a64-bitmask-decode" (xa-be-a64-leaf-bm-word 0 0 39) 71777214294589695)
+      (list "r2-a64-orr-bitmask-exact"
+        (xa-be-leaf-st-a64-w1 '((lbl ".L0") (orr-bm0 2 31 0 39) (udiv 0 0 2 (xa-div "q" (gpr . 0) (imm . 71777214294589695))) (ret)) 71777214294589695) t))))
+
+;; Sol R2-H1: every MIR division is matched by its identity tag to its OWN AIR witness record (never a body-wide
+;; authorization), `'none` and untagged / unknown / repeated identities fail, W1 is never satisfied by a zero test, the
+;; `sar 3` / `asr #3` link needs a MIR low3-zero proof of its input from the tagged entry registers, and the dividend and
+;; divisor registers are bound to the AIR operand locations of the tag. Each probe runs on both ISAs.
+(def xa-be-leaf-st-div-r3-cases ()
+  (let ((x2 '((0 ".L0") (4 11 11) (163 2 2) (65 11 (xa-div "q1" (gpr . 0) (imm . 11))) (4 11 13) (163 2 2) (65 11 (xa-div "q2" (gpr . 0) (imm . 13))) (21)))
+        (a2 '((lbl ".L0") (movz 2 11 0) (udiv 0 0 2 (xa-div "q1" (gpr . 0) (imm . 11))) (movz 3 13 0) (udiv 0 0 3 (xa-div "q2" (gpr . 0) (imm . 13))) (ret)))
+        (xz '((0 ".L0") (28 6 6) (5 "e" ".Lb") (1 1 6) (36 1 3) (1 11 1) (163 2 2) (65 11 (xa-div "q" (gpr . 0) (gpr . 1))) (21)))
+        (az '((lbl ".L0") (cbz 1 ".Lb") (sbfm 2 1 3 63) (udiv 0 0 2 (xa-div "q" (gpr . 0) (gpr . 2))) (ret))))
+    (list
+      (list "r3-x64-multi-w1-mismatch-rejected" (xa-be-x64-leaf-div-ok-p x2 '(("q1" w1 . 3) ("q2" w1 . 5)) nil) nil)
+      (list "r3-x64-multi-w1-exact-accepted" (xa-be-x64-leaf-div-ok-p x2 '(("q1" w1 . 11) ("q2" w1 . 13)) nil) t)
+      (list "r3-x64-multi-w1-swapped-identity-rejected" (xa-be-x64-leaf-div-ok-p x2 '(("q1" w1 . 13) ("q2" w1 . 11)) nil) nil)
+      (list "r3-a64-multi-w1-mismatch-rejected" (xa-be-a64-leaf-div-ok-p a2 '(("q1" w1 . 3) ("q2" w1 . 5)) nil) nil)
+      (list "r3-a64-multi-w1-exact-accepted" (xa-be-a64-leaf-div-ok-p a2 '(("q1" w1 . 11) ("q2" w1 . 13)) nil) t)
+      (list "r3-a64-multi-w1-swapped-identity-rejected" (xa-be-a64-leaf-div-ok-p a2 '(("q1" w1 . 13) ("q2" w1 . 11)) nil) nil)
+      (list "r3-x64-none-witness-rejected"
+        (xa-be-x64-leaf-div-ok-p '((0 ".L0") (4 11 7) (163 2 2) (65 11 (xa-div "q" (gpr . 0) (imm . 7))) (21)) '(("q" none)) nil) nil)
+      (list "r3-x64-none-witness-zero-test-rejected"
+        (xa-be-x64-leaf-div-ok-p '((0 ".L0") (28 6 6) (5 "e" ".Lb") (1 11 6) (163 2 2) (65 11 (xa-div "q" (gpr . 0) (gpr . 6))) (21)) '(("q" none)) '(6)) nil)
+      (list "r3-a64-none-witness-rejected"
+        (xa-be-a64-leaf-div-ok-p '((lbl ".L0") (movz 1 7 0) (udiv 0 0 1 (xa-div "q" (gpr . 0) (imm . 7))) (ret)) '(("q" none)) nil) nil)
+      (list "r3-a64-none-witness-zero-test-rejected"
+        (xa-be-a64-leaf-div-ok-p '((lbl ".L0") (cbz 1 ".Lb") (udiv 0 0 1 (xa-div "q" (gpr . 0) (gpr . 1))) (ret)) '(("q" none)) '(1)) nil)
+      (list "r3-x64-w1-bypass-by-je-zero-test-rejected"
+        (xa-be-leaf-st-x64-w1 '((0 ".L0") (28 6 6) (5 "e" ".Lb") (1 11 6) (163 2 2) (65 11 (xa-div "q" (gpr . 0) (gpr . 6))) (21)) 7) nil)
+      (list "r3-x64-w1-bypass-by-jne-zero-test-rejected"
+        (xa-be-leaf-st-x64-w1 '((0 ".L0") (28 6 6) (5 "ne" ".L1") (7 ".Lb") (0 ".L1") (1 11 6) (163 2 2) (65 11 (xa-div "q" (gpr . 0) (gpr . 6))) (21)) 7) nil)
+      (list "r3-a64-w1-bypass-by-cbz-rejected"
+        (xa-be-leaf-st-a64-w1 '((lbl ".L0") (cbz 1 ".Lb") (udiv 0 0 1 (xa-div "q" (gpr . 0) (gpr . 1))) (ret)) 7) nil)
+      (list "r3-a64-w1-bypass-by-cbnz-rejected"
+        (xa-be-leaf-st-a64-w1 '((lbl ".L0") (cbnz 1 ".L1") (b ".Lb") (lbl ".L1") (udiv 0 0 1 (xa-div "q" (gpr . 0) (gpr . 1))) (ret)) 7) nil)
+      (list "r3-x64-w2z-tagged-source-accepted" (xa-be-x64-leaf-div-ok-p xz '(("q" w2 . t)) '(6)) t)
+      (list "r3-x64-w2z-unconstrained-source-rejected" (xa-be-x64-leaf-div-ok-p xz '(("q" w2 . t)) '(7)) nil)
+      (list "r3-x64-w2z-test-on-other-register-rejected"
+        (xa-be-x64-leaf-div-ok-p '((0 ".L0") (28 7 7) (5 "e" ".Lb") (1 1 6) (36 1 3) (1 11 1) (163 2 2) (65 11 (xa-div "q" (gpr . 0) (gpr . 1))) (21))
+          '(("q" w2 . t)) '(6 7)) nil)
+      (list "r3-x64-w2z-source-clobbered-rejected"
+        (xa-be-x64-leaf-div-ok-p '((0 ".L0") (11 6 1) (28 6 6) (5 "e" ".Lb") (1 1 6) (36 1 3) (1 11 1) (163 2 2) (65 11 (xa-div "q" (gpr . 0) (gpr . 1))) (21))
+          '(("q" w2 . t)) '(6)) nil)
+      (list "r3-x64-w2z-other-division-witness-rejected" (xa-be-x64-leaf-div-ok-p xz '(("q" w2) ("p" w2 . t)) '(6)) nil)
+      (list "r3-a64-w2z-tagged-source-accepted" (xa-be-a64-leaf-div-ok-p az '(("q" w2 . t)) '(1)) t)
+      (list "r3-a64-w2z-unconstrained-source-rejected" (xa-be-a64-leaf-div-ok-p az '(("q" w2 . t)) '(0)) nil)
+      (list "r3-a64-w2z-test-on-other-register-rejected"
+        (xa-be-a64-leaf-div-ok-p '((lbl ".L0") (cbz 0 ".Lb") (sbfm 2 1 3 63) (udiv 3 0 2 (xa-div "q" (gpr . 0) (gpr . 2))) (ret)) '(("q" w2 . t)) '(0 1)) nil)
+      (list "r3-a64-w2z-source-clobbered-rejected"
+        (xa-be-a64-leaf-div-ok-p '((lbl ".L0") (add-i 1 1 1) (cbz 1 ".Lb") (sbfm 2 1 3 63) (udiv 0 0 2 (xa-div "q" (gpr . 0) (gpr . 2))) (ret)) '(("q" w2 . t)) '(1)) nil)
+      (list "r3-a64-w2z-other-division-witness-rejected" (xa-be-a64-leaf-div-ok-p az '(("q" w2) ("p" w2 . t)) '(1)) nil)
+      (list "r3-x64-untagged-division-rejected" (xa-be-leaf-st-x64-w1 '((0 ".L0") (4 11 7) (163 2 2) (65 11) (21)) 7) nil)
+      (list "r3-x64-repeated-identity-rejected"
+        (xa-be-leaf-st-x64-w1 '((0 ".L0") (4 11 7) (163 2 2) (65 11 (xa-div "q" (gpr . 0) (imm . 7))) (4 11 7) (163 2 2) (65 11 (xa-div "q" (gpr . 0) (imm . 7))) (21)) 7) nil)
+      (list "r3-a64-untagged-division-rejected" (xa-be-leaf-st-a64-w1 '((lbl ".L0") (movz 1 7 0) (udiv 0 0 1) (ret)) 7) nil)
+      (list "r3-a64-repeated-identity-rejected"
+        (xa-be-leaf-st-a64-w1 '((lbl ".L0") (movz 1 7 0) (udiv 0 0 1 (xa-div "q" (gpr . 0) (imm . 7))) (udiv 0 0 1 (xa-div "q" (gpr . 0) (imm . 7))) (ret)) 7) nil)
+      (list "r3-x64-two-divs-own-witnesses-accepted"
+        (xa-be-x64-leaf-div-ok-p '((0 ".L0") (28 6 6) (5 "e" ".Lb") (1 1 6) (36 1 3) (1 11 1) (163 2 2) (65 11 (xa-div "a" (gpr . 0) (gpr . 1)))
+                                   (4 11 7) (163 2 2) (65 11 (xa-div "b" (gpr . 0) (imm . 7))) (21))
+          '(("a" w2 . t) ("b" w1 . 7)) '(6)) t)
+      (list "r3-x64-two-divs-crossed-witnesses-rejected"
+        (xa-be-x64-leaf-div-ok-p '((0 ".L0") (28 6 6) (5 "e" ".Lb") (1 1 6) (36 1 3) (1 11 1) (163 2 2) (65 11 (xa-div "a" (gpr . 0) (gpr . 1)))
+                                   (4 11 7) (163 2 2) (65 11 (xa-div "b" (gpr . 0) (imm . 7))) (21))
+          '(("a" w1 . 7) ("b" w2 . t)) '(6)) nil)
+      (list "r3-x64-unsigned-dividend-bound" (xa-be-leaf-st-x64-div '((0 ".L0") (28 6 6) (5 "e" ".Lb") (1 11 6) (1 0 7) (163 2 2) (65 11 (xa-div "q" (gpr . 7) (gpr . 6))) (21))) t)
+      (list "r3-x64-unsigned-rax-not-the-air-dividend-rejected"
+        (xa-be-leaf-st-x64-div '((0 ".L0") (28 6 6) (5 "e" ".Lb") (1 11 6) (1 0 1) (163 2 2) (65 11 (xa-div "q" (gpr . 7) (gpr . 6))) (21))) nil)
+      (list "r3-x64-dividend-location-rewritten-rejected"
+        (xa-be-leaf-st-x64-div '((0 ".L0") (28 6 6) (5 "e" ".Lb") (1 11 6) (1 0 7) (4 7 5) (163 2 2) (65 11 (xa-div "q" (gpr . 7) (gpr . 6))) (21))) nil)
+      (list "r3-x64-dividend-in-rdx-read-before-clobber"
+        (xa-be-leaf-st-x64-div '((0 ".L0") (28 6 6) (5 "e" ".Lb") (1 11 6) (1 0 2) (163 2 2) (65 11 (xa-div "q" (gpr . 2) (gpr . 6))) (21))) t)
+      (list "r3-x64-divisor-not-the-air-divisor-rejected"
+        (xa-be-leaf-st-x64-div '((0 ".L0") (28 6 6) (5 "e" ".Lb") (1 11 6) (163 2 2) (65 11 (xa-div "q" (gpr . 0) (gpr . 8))) (21))) nil)
+      (list "r3-x64-signed-guard-bound-to-air-operands" (xa-be-leaf-st-x64-div (xa-be-leaf-st-sdiv-body nil)) t)
+      (list "r3-x64-signed-guard-other-air-dividend-rejected"
+        (xa-be-x64-leaf-div-ok-p (xa-be-leaf-st-subst-tag (xa-be-leaf-st-sdiv-body nil) '(xa-div "q" (gpr . 1) (gpr . 6))) '(("q" w2)) '(6 7)) nil)
+      (list "r3-x64-const-dividend-bound" (xa-be-leaf-st-x64-w1 '((0 ".L0") (4 11 7) (4 0 5) (52) (66 11 (xa-div "q" (imm . 5) (imm . 7))) (21)) 7) t)
+      (list "r3-x64-const-dividend-mismatch-rejected" (xa-be-leaf-st-x64-w1 '((0 ".L0") (4 11 7) (4 0 5) (52) (66 11 (xa-div "q" (imm . 6) (imm . 7))) (21)) 7) nil)
+      (list "r3-a64-dividend-not-the-air-dividend-rejected"
+        (xa-be-leaf-st-a64-div '((lbl ".L0") (cbz 1 ".Lb") (udiv 0 2 1 (xa-div "q" (gpr . 0) (gpr . 1))) (ret))) nil)
+      (list "r3-a64-dividend-copy-bound" (xa-be-leaf-st-a64-div '((lbl ".L0") (cbz 1 ".Lb") (mov-rr 2 0) (udiv 3 2 1 (xa-div "q" (gpr . 0) (gpr . 1))) (ret))) t)
+      (list "r3-a64-dividend-location-rewritten-rejected"
+        (xa-be-leaf-st-a64-div '((lbl ".L0") (cbz 1 ".Lb") (mov-rr 2 0) (movz 0 5 0) (udiv 3 2 1 (xa-div "q" (gpr . 0) (gpr . 1))) (ret))) nil)
+      (list "r3-a64-divisor-not-the-air-divisor-rejected" (xa-be-leaf-st-a64-div '((lbl ".L0") (cbz 1 ".Lb") (udiv 0 0 1 (xa-div "q" (gpr . 0) (gpr . 4))) (ret))) nil)
+      (list "r3-x64-divisor-location-copied-from-chain-bound"
+        (xa-be-leaf-st-x64-div '((0 ".L0") (28 6 6) (5 "e" ".Lb") (1 1 6) (1 11 6) (163 2 2) (65 11 (xa-div "q" (gpr . 0) (gpr . 1))) (21))) t)
+      (list "r3-a64-divisor-location-copied-from-chain-bound"
+        (xa-be-leaf-st-a64-div '((lbl ".L0") (cbz 1 ".Lb") (mov-rr 2 1) (udiv 0 0 1 (xa-div "q" (gpr . 0) (gpr . 2))) (ret))) t)
+      (list "r3-a64-divisor-location-copied-then-rewritten-rejected"
+        (xa-be-leaf-st-a64-div '((lbl ".L0") (cbz 1 ".Lb") (mov-rr 2 1) (movz 2 5 0) (udiv 0 0 1 (xa-div "q" (gpr . 0) (gpr . 2))) (ret))) nil)
+      (list "r3-a64-copy-prop-keeps-identity"
+        (xa-be-leaf-keep-div-tag '(sdiv 0 2 1 (xa-div "q" (gpr . 2) (gpr . 1))) '(sdiv 0 3 1)) '(sdiv 0 3 1 (xa-div "q" (gpr . 2) (gpr . 1))))
+      (list "r3-strip-div-tags"
+        (xa-be-leaf-strip-div-tags '((65 11 (xa-div "q" (gpr . 0) (imm . 7))) (udiv 0 0 1 (xa-div "q" (gpr . 0) (gpr . 1))) (1 0 7)) nil)
+        '((65 11) (udiv 0 0 1) (1 0 7)))
+      (list "r4-x64-sol-r3-h1-unrelated-rdx-min-before-xor-rejected-by-driver" (xa-be-leaf-st-x64-drv (xa-be-leaf-st-r4-udiv '((4 2 -9223372036854775808))) '(("q" w2))) 0)
+      (list "r4-x64-sol-r3-h1-unrelated-rdx-123-before-xor-rejected-by-driver" (xa-be-leaf-st-x64-drv (xa-be-leaf-st-r4-udiv '((4 2 123))) '(("q" w2))) 0)
+      (list "r4-x64-unsigned-dividend-in-rdx-read-before-xor-accepted-by-driver" (xa-be-leaf-st-x64-drv (xa-be-leaf-st-r4-udiv nil) '(("q" w2))) 2)
+      (list "r4-x64-unsigned-dividend-read-after-own-xor-rejected"
+        (xa-be-leaf-st-x64-drv '((0 "f") (28 6 6) (5 "e" ".Lleaf_bail_t") (1 11 6) (163 2 2) (1 0 2) (65 11 (xa-div "q" (gpr . 2) (gpr . 6))) (21)) '(("q" w2))) 0)
+      (list "r4-x64-unsigned-divisor-in-rdx-read-after-own-xor-rejected"
+        (xa-be-leaf-st-x64-drv '((0 "f") (28 2 2) (5 "e" ".Lleaf_bail_t") (1 0 7) (163 2 2) (1 11 2) (65 11 (xa-div "q" (gpr . 7) (gpr . 2))) (21)) '(("q" w2))) 0)
+      (list "r4-x64-unsigned-branch-inside-xor-shadow-rejected"
+        (xa-be-leaf-st-x64-w1 '((0 ".L0") (4 11 7) (163 2 2) (28 11 11) (5 "e" ".Lb") (65 11 (xa-div "q" (gpr . 0) (imm . 7))) (21)) 7) nil)
+      (list "r4-x64-signed-guard-dividend-in-rdx-accepted-by-driver" (xa-be-leaf-st-x64-drv (xa-be-leaf-st-r4-sdiv nil nil) '(("q" w2))) 2)
+      (list "r4-x64-signed-guard-dividend-in-rdx-accepted" (xa-be-leaf-st-x64-div (xa-be-leaf-st-r4-sdiv nil nil)) t)
+      (list "r4-x64-signed-dividend-read-after-guard-min-rejected"
+        (xa-be-leaf-st-x64-drv (xa-be-leaf-st-r4-sdiv nil '((1 0 2))) '(("q" w2))) 0)
+      (list "r4-x64-signed-unrelated-rdx-min-before-guard-rejected"
+        (xa-be-leaf-st-x64-drv (xa-be-leaf-st-r4-sdiv '((4 2 -9223372036854775808)) nil) '(("q" w2))) 0)
+      (list "r5-x64-neon-r4-h1-probe-a-guard-min-first-rejected-by-driver" (xa-be-leaf-st-x64-drv (xa-be-leaf-st-r5-a nil) '(("q" w2))) 0)
+      (list "r5-x64-neon-r4-h1-probe-b-jne-fallthrough-loops-back-rejected-by-driver"
+        (xa-be-leaf-st-x64-drv
+          '((0 "f") (28 2 2) (5 "e" ".Lleaf_bail_t") (0 ".Ltop") (1 0 7) (1 11 2) (10 11 -1) (5 "ne" ".Lok") (4 2 -9223372036854775808)
+            (22 0 2) (5 "ne" ".Lok") (28 2 2) (5 "e" ".Lleaf_bail_t") (7 ".Ltop") (0 ".Lok") (52) (66 11 (xa-div "q" (gpr . 7) (gpr . 2))) (21))
+          '(("q" w2))) 0)
+      (list "r5-x64-rdx-min-kept-by-add-after-guard-rejected-by-driver" (xa-be-leaf-st-x64-drv (xa-be-leaf-st-r5-a '((11 2 0))) '(("q" w2))) 0)
+      (list "r5-x64-rdx-min-kept-by-cmov-after-guard-rejected-by-driver" (xa-be-leaf-st-x64-drv (xa-be-leaf-st-r5-a '((76 "ne" 2 1))) '(("q" w2))) 0)
+      (list "r5-x64-signed-guard-divisor-in-rdx-accepted-by-driver"
+        (xa-be-leaf-st-x64-drv
+          '((0 "f") (28 2 2) (5 "e" ".Lleaf_bail_t") (1 11 2) (1 0 7) (10 11 -1) (5 "ne" ".Lok") (4 2 -9223372036854775808) (22 0 2)
+            (5 "ne" ".Lok") (4 0 -9223372036854775808) (7 ".Ldn") (0 ".Lok") (52) (66 11 (xa-div "q" (gpr . 7) (gpr . 2))) (0 ".Ldn") (21))
+          '(("q" w2))) 2)
+      (list "r5-x64-loop-rdx-redefined-before-read-accepted-by-driver" (xa-be-leaf-st-x64-drv (xa-be-leaf-st-r5-loop '(1 2 6)) '(("q" w2))) 2)
+      (list "r5-x64-loop-rdx-kept-by-add-rejected-by-driver" (xa-be-leaf-st-x64-drv (xa-be-leaf-st-r5-loop '(11 2 0)) '(("q" w2))) 0)
+      (list "r5-x64-min-shadow-follows-jne-fallthrough-stops-at-cqo"
+        (let* ((v (xa-air-list-to-vec (xa-be-leaf-st-r5-a nil))) (m (xa-be-x64-leaf-min-reach v (xa-be-leaf-mir-labels v 0 0 (map)) 5 17)))
+          (list (has m 5) (has m 7) (has m 8) (has m 10) (has m 15) (has m 16) (has m 17)))
+        '(t t t t t nil nil)))))
+
+;; Neon R4-H1 fixtures (synthetic final MIR for the full checked driver): Neon's probe A, the AIR divisor in rdx, its
+;; guard's INT64_MIN compare and `jne ok` first, `mid` on the `jne` fallthrough, then a zero test of rdx and its copy into
+;; r11 ahead of the `cmp r11, -1; jne ok` half; and a loop whose overflow path jumps back to a top `redef` of rdx ahead
+;; of the same copy.
+(def xa-be-leaf-st-r5-a (mid)
+  (xa-append-fast
+    (list '(0 "f") '(1 0 7) '(1 11 2) '(28 11 11) '(5 "e" ".Lleaf_bail_t") '(4 2 -9223372036854775808) '(22 0 2) '(5 "ne" ".Lok"))
+    (xa-append-fast mid
+      (list '(28 2 2) '(5 "e" ".Lleaf_bail_t") '(1 11 2) '(10 11 -1) '(5 "ne" ".Lok") '(4 0 -9223372036854775808) '(7 ".Ldn")
+            '(0 ".Lok") '(52) '(66 11 (xa-div "q" (gpr . 7) (gpr . 2))) '(0 ".Ldn") '(21)))))
+(def xa-be-leaf-st-r5-loop (redef)
+  (list '(0 "f") '(0 ".Ltop") redef '(28 2 2) '(5 "e" ".Lleaf_bail_t") '(1 0 7) '(1 11 2) '(10 11 -1) '(5 "ne" ".Lok")
+        '(4 2 -9223372036854775808) '(22 0 2) '(5 "ne" ".Lok") '(4 0 -9223372036854775808) '(7 ".Ltop") '(0 ".Lok") '(52)
+        '(66 11 (xa-div "q" (gpr . 7) (gpr . 2))) '(21)))
+
+;; Sol R3-H1 fixtures (synthetic final MIR for the full checked driver; entry label "f", c-sym "t"): the AIR dividend in
+;; rdx and the divisor in rsi, zero-tested, copied into r11 and rax, then `pre` before the division's own `xor edx, edx`
+;; and the unsigned `div r11`; resp. the selector's signed INT64_MIN / -1 guard with `pre` before it and `mid` right after
+;; its `mov rdx, INT64_MIN`.
+(def xa-be-leaf-st-r4-udiv (pre)
+  (xa-append-fast (list '(0 "f") '(28 6 6) '(5 "e" ".Lleaf_bail_t") '(1 11 6) '(1 0 2))
+    (xa-append-fast pre (list '(163 2 2) '(65 11 (xa-div "q" (gpr . 2) (gpr . 6))) '(21)))))
+(def xa-be-leaf-st-r4-sdiv (pre mid)
+  (xa-append-fast (list '(0 "f") '(28 6 6) '(5 "e" ".Lleaf_bail_t") '(1 11 6) '(1 0 2))
+    (xa-append-fast pre
+      (xa-append-fast (list '(10 11 -1) '(5 "ne" ".Lok") '(4 2 -9223372036854775808))
+        (xa-append-fast mid
+          (list '(22 0 2) '(5 "ne" ".Lok") '(4 0 -9223372036854775808) '(7 ".Ldn") '(0 ".Lok") '(52)
+                '(66 11 (xa-div "q" (gpr . 2) (gpr . 6))) '(0 ".Ldn") '(21)))))))
+
+;; Tier of the full checked x86-64 clone driver on synthetic final MIR ir (register-only volatile SysV target, tagged
+;; entry registers rsi and rdi) under the per-division witness table wits: 1 or 2 when accepted with every division tag
+;; stripped, 0 when declined, -1 when a tag survives.
+(def xa-be-leaf-st-x64-drv (ir wits)
+  (let ((r (xa-be-x64-leaf-u-clone-checked ir "f" "t" '(6 7) nil nil nil nil wits)))
+    (cond ((null r) 0) ((xa-be-leaf-st-tagged-p (vec-ref r 0)) -1) (t (vec-ref r 1)))))
+(def xa-be-leaf-st-tagged-p (xs)
+  (cond ((null xs) nil) ((and (pairp (car xs)) (xa-be-leaf-div-tag-p (xa-be-leaf-last (car xs)))) t) (t (xa-be-leaf-st-tagged-p (cdr xs)))))
+
+;; Body xs with every division identity tag (and every `tq` placeholder) replaced by tag.
+(def xa-be-leaf-st-subst-tag (xs tag) (xa-be-leaf-st-subst-tag-acc xs tag nil))
+(def xa-be-leaf-st-subst-tag-acc (xs tag acc)
+  (cond
+    ((null xs) (reverse acc))
+    ((and (pairp (car xs)) (let ((z (xa-be-leaf-last (car xs)))) (or (eq z 'tq) (xa-be-leaf-div-tag-p z))))
+     (xa-be-leaf-st-subst-tag-acc (cdr xs) tag (cons (xa-append-fast (xa-be-leaf-butlast (car xs)) (list tag)) acc)))
+    (t (xa-be-leaf-st-subst-tag-acc (cdr xs) tag (cons (car xs) acc)))))
+
+(def xa-be-leaf-st-div-cases ()
+  (let ((tq '(xa-div "q" (gpr . 0) (gpr . 6))))
+    (list
+      (list "x64-w2-unsigned-ok" (xa-be-leaf-st-x64-div '((0 ".L0") (28 6 6) (5 "e" ".Lb") (1 11 6) (163 2 2) (65 11 (xa-div "q" (gpr . 0) (gpr . 6))) (21))) t)
+      (list "x64-w2-zf-producer-sar" (xa-be-leaf-st-x64-div '((0 ".L0") (36 6 3) (5 "e" ".Lb") (1 11 6) (163 2 2) (65 11 (xa-div "q" (gpr . 0) (gpr . 6))) (21))) t)
+      (list "x64-w2-sar-link-ok"
+        (xa-be-x64-leaf-div-ok-p '((0 ".L0") (28 6 6) (5 "e" ".Lb") (1 1 6) (36 1 3) (1 11 1) (163 2 2) (65 11 (xa-div "q" (gpr . 0) (gpr . 1))) (21)) '(("q" w2 . t)) '(6)) t)
+      (list "x64-divisor-rewritten" (xa-be-leaf-st-x64-div (xa-be-leaf-st-subst-tag '((0 ".L0") (28 6 6) (5 "e" ".Lb") (11 6 1) (1 11 6) (163 2 2) (65 11 tq) (21)) tq)) nil)
+      (list "x64-flag-clobber-add" (xa-be-leaf-st-x64-div (xa-be-leaf-st-subst-tag '((0 ".L0") (28 6 6) (23 8 9) (5 "e" ".Lb") (1 11 6) (163 2 2) (65 11 tq) (21)) tq)) nil)
+      (list "x64-flag-clobber-shl-cl" (xa-be-leaf-st-x64-div (xa-be-leaf-st-subst-tag '((0 ".L0") (28 6 6) (57 8) (5 "e" ".Lb") (1 11 6) (163 2 2) (65 11 tq) (21)) tq)) nil)
+      (list "x64-flag-clobber-unknown" (xa-be-leaf-st-x64-div (xa-be-leaf-st-subst-tag '((0 ".L0") (28 6 6) (999 8) (5 "e" ".Lb") (1 11 6) (163 2 2) (65 11 tq) (21)) tq)) nil)
+      (list "x64-label-between-test-and-je"
+        (xa-be-leaf-st-x64-div (xa-be-leaf-st-subst-tag '((0 ".L0") (28 6 6) (0 ".Lm") (5 "e" ".Lb") (1 11 6) (163 2 2) (65 11 tq) (21) (0 ".Lz") (10 6 1) (7 ".Lm")) tq)) nil)
+      (list "x64-zf-producer-imul" (xa-be-leaf-st-x64-div (xa-be-leaf-st-subst-tag '((0 ".L0") (37 6 6) (5 "e" ".Lb") (1 11 6) (163 2 2) (65 11 tq) (21)) tq)) nil)
+      (list "x64-zf-producer-shift-0" (xa-be-leaf-st-x64-div (xa-be-leaf-st-subst-tag '((0 ".L0") (34 6 64) (5 "e" ".Lb") (1 11 6) (163 2 2) (65 11 tq) (21)) tq)) nil)
+      (list "x64-test-other-reg" (xa-be-leaf-st-x64-div (xa-be-leaf-st-subst-tag '((0 ".L0") (28 7 7) (5 "e" ".Lb") (1 11 6) (163 2 2) (65 11 tq) (21)) tq)) nil)
+      (list "x64-jne-polarity" (xa-be-leaf-st-x64-div (xa-be-leaf-st-subst-tag '((0 ".L0") (28 6 6) (5 "ne" ".Lb") (1 11 6) (163 2 2) (65 11 tq) (21)) tq)) nil)
+      (list "x64-w1-nonzero" (xa-be-leaf-st-x64-w1 '((0 ".L0") (4 11 7) (163 2 2) (65 11 (xa-div "q" (gpr . 0) (imm . 7))) (21)) 7) t)
+      (list "x64-w1-zero" (xa-be-leaf-st-x64-w1 '((0 ".L0") (4 11 0) (163 2 2) (65 11 (xa-div "q" (gpr . 0) (imm . 0))) (21)) 0) nil)
+      (list "x64-w1-2^64-normalizes-to-0" (xa-be-leaf-st-x64-w1 '((0 ".L0") (4 11 18446744073709551616) (163 2 2) (65 11 (xa-div "q" (gpr . 0) (imm . 0))) (21)) 7) nil)
+      (list "x64-w2-constant-divisor-rejected" (xa-be-leaf-st-x64-div '((0 ".L0") (4 11 7) (163 2 2) (65 11 (xa-div "q" (gpr . 0) (imm . 7))) (21))) nil)
+      (list "x64-unsigned-no-rdx-zero" (xa-be-leaf-st-x64-w1 '((0 ".L0") (4 11 7) (65 11 (xa-div "q" (gpr . 0) (imm . 7))) (21)) 7) nil)
+      (list "x64-unsigned-rdx-rewritten" (xa-be-leaf-st-x64-w1 '((0 ".L0") (4 11 7) (163 2 2) (4 2 5) (65 11 (xa-div "q" (gpr . 0) (imm . 7))) (21)) 7) nil)
+      (list "x64-div-r32-rejected" (xa-be-leaf-st-x64-w1 '((0 ".L0") (4 11 7) (163 2 2) (238 11 (xa-div "q" (gpr . 0) (imm . 7))) (21)) 7) nil)
+      (list "x64-signed-guard-ok" (xa-be-leaf-st-x64-div (xa-be-leaf-st-sdiv-body nil)) t)
+      (list "x64-signed-write-after-cqo" (xa-be-leaf-st-x64-w1 '((0 ".L0") (4 11 7) (4 0 5) (52) (4 2 0) (66 11 (xa-div "q" (imm . 5) (imm . 7))) (21)) 7) nil)
+      (list "x64-signed-const-dividend" (xa-be-leaf-st-x64-w1 '((0 ".L0") (4 11 7) (4 0 5) (52) (66 11 (xa-div "q" (imm . 5) (imm . 7))) (21)) 7) t)
+      (list "x64-signed-const-int64-min"
+        (xa-be-leaf-st-x64-w1 '((0 ".L0") (4 11 7) (4 0 -9223372036854775808) (52) (66 11 (xa-div "q" (imm . 9223372036854775808) (imm . 7))) (21)) 7) nil)
+      (list "x64-signed-extra-jump-into-ok"
+        (xa-be-leaf-st-x64-div (cons '(0 ".Lpre") (cons '(28 6 6) (cons '(5 "e" ".Lb") (cons '(5 "s" ".Lok") (cdr (xa-be-leaf-st-sdiv-body nil))))))) nil)
+      (list "x64-signed-guard-other-divisor"
+        (xa-be-leaf-st-x64-div '((0 ".L0") (28 6 6) (5 "e" ".Lb") (1 11 6) (1 0 7) (10 1 -1) (5 "ne" ".Lok") (4 2 -9223372036854775808)
+                                   (22 0 2) (5 "ne" ".Lok") (4 0 -9223372036854775808) (7 ".Ldn") (0 ".Lok") (52) (66 11 (xa-div "q" (gpr . 7) (gpr . 6))) (0 ".Ldn") (21))) nil)
+      (list "x64-signed-rmin-rewritten"
+        (xa-be-leaf-st-x64-div '((0 ".L0") (28 6 6) (5 "e" ".Lb") (1 11 6) (1 0 7) (10 11 -1) (5 "ne" ".Lok") (4 2 -9223372036854775808)
+                                   (11 2 1) (22 0 2) (5 "ne" ".Lok") (4 0 -9223372036854775808) (7 ".Ldn") (0 ".Lok") (52) (66 11 (xa-div "q" (gpr . 7) (gpr . 6))) (0 ".Ldn") (21))) nil)
+      (list "a64-cbz-witness" (xa-be-leaf-st-a64-div '((lbl ".L0") (cbz 1 ".Lb") (sdiv 0 0 1 (xa-div "q" (gpr . 0) (gpr . 1))) (ret))) t)
+      (list "a64-cmp-beq-witness" (xa-be-leaf-st-a64-div '((lbl ".L0") (cmp-i 1 0) (bcond "eq" ".Lb") (udiv 0 0 1 (xa-div "q" (gpr . 0) (gpr . 1))) (ret))) t)
+      (list "a64-cbnz-taken-witness" (xa-be-leaf-st-a64-div '((lbl ".L0") (cbnz 1 ".L1") (b ".Lb") (lbl ".L1") (sdiv 0 0 1 (xa-div "q" (gpr . 0) (gpr . 1))) (ret))) t)
+      (list "a64-cbnz-fallthrough" (xa-be-leaf-st-a64-div '((lbl ".L0") (cbnz 1 ".Lb") (sdiv 0 0 1 (xa-div "q" (gpr . 0) (gpr . 1))) (ret))) nil)
+      (list "a64-divisor-rewritten-after-cbz" (xa-be-leaf-st-a64-div '((lbl ".L0") (cbz 1 ".Lb") (add-i 1 1 1) (sdiv 0 0 1 (xa-div "q" (gpr . 0) (gpr . 1))) (ret))) nil)
+      (list "a64-flag-clobber-adds" (xa-be-leaf-st-a64-div '((lbl ".L0") (cmp-i 1 0) (adds-r 2 2 3) (bcond "eq" ".Lb") (udiv 0 0 1 (xa-div "q" (gpr . 0) (gpr . 1))) (ret))) nil)
+      (list "a64-flag-clobber-tst-bm" (xa-be-leaf-st-a64-div '((lbl ".L0") (cmp-i 1 0) (tst-bm 2 0 7) (bcond "eq" ".Lb") (udiv 0 0 1 (xa-div "q" (gpr . 0) (gpr . 1))) (ret))) nil)
+      (list "a64-w1-movz" (xa-be-leaf-st-a64-w1 '((lbl ".L0") (movz 1 7 0) (udiv 0 0 1 (xa-div "q" (gpr . 0) (imm . 7))) (ret)) 7) t)
+      (list "a64-w1-movz-zero" (xa-be-leaf-st-a64-w1 '((lbl ".L0") (movz 1 0 0) (udiv 0 0 1 (xa-div "q" (gpr . 0) (imm . 0))) (ret)) 7) nil)
+      (list "a64-w2-constant-divisor-rejected" (xa-be-leaf-st-a64-div '((lbl ".L0") (movz 1 7 0) (udiv 0 0 1 (xa-div "q" (gpr . 0) (imm . 7))) (ret))) nil)
+      (list "a64-no-witness" (xa-be-leaf-st-a64-div '((lbl ".L0") (udiv 0 0 1 (xa-div "q" (gpr . 0) (gpr . 1))) (ret))) nil))))
+
+;;; ============================================================================
+;;; H. Win64 SEH close, I. register-count `l.shl` Z, J. final-stream structural negatives
+;;; ============================================================================
+
+(def xa-be-leaf-st-misc-cases ()
+  (let* ((ops '((push-nonvol 2 3) (push-nonvol 1 5)))
+         (d (xa-be-x64-leaf-mk-desc "sysv" '(3 12) nil nil 16))
+         (good (xa-be-x64-leaf-fast-body "k" '((0 ".Lleaf_k") (1 0 7) (21)) d 1 nil))
+         (bad (xa-append-fast (xa-be-leaf-st-take good 6) '((1 0 7) (11 4 16) (19 3) (19 12) (19 5) (21))))
+         (ta (xa-be-leaf-iv-top)) (za (xa-be-leaf-iv-norm 0 800 0 800 t)))
+    (list
+      (list "seh-leaf-alloc-no-fpreg" (xa-obj-x64-leaf-unw-close "xa_lf_fast_k" '(12 4 24) ops 2 6 1) (cons 6 (cons '(alloc 6 24) ops)))
+      (list "seh-non-leaf-fpreg" (car (car (cdr (xa-obj-x64-leaf-unw-close "f" '(12 4 24) ops 2 6 1)))) 'set-fpreg)
+      (list "seh-leaf-with-push-imm-fpreg" (car (car (cdr (xa-obj-x64-leaf-unw-close "xa_lf_fast_k" '(12 4 24) (cons '(alloc 3 8) ops) 3 7 2)))) 'set-fpreg)
+      (list "seh-leaf-n0-fpreg" (car (car (cdr (xa-obj-x64-leaf-unw-close "xa_lf_fast_k" '(1 0 7) ops 2 5 1)))) 'set-fpreg)
+      (list "shl-var-count-keeps-z" (xa-be-leaf-iv-z (xa-be-leaf-iv-shift "l.shl" za '(var "n"))) t)
+      (list "shl-var-count-non-z-top" (xa-be-leaf-iv-top-p (xa-be-leaf-iv-shift "l.shl" ta '(var "n"))) t)
+      (list "shl-imm-1-keeps-z" (xa-be-leaf-iv-z (xa-be-leaf-iv-shift "l.shl" za '(imm-i 1))) t)
+      (list "shl-imm-64-no-z" (xa-be-leaf-iv-z (xa-be-leaf-iv-shift "l.shl" za '(imm-i 64))) nil)
+      (list "final-ok-good" (xa-be-x64-leaf-final-ok-p good d 1 "k") t)
+      (list "final-ok-wrong-pop-order" (xa-be-x64-leaf-final-ok-p bad d 1 "k") nil)
+      (list "final-ok-instr-after-pop" (xa-be-x64-leaf-final-ok-p (xa-append-fast (xa-be-leaf-st-take good 9) '((1 0 7) (19 5) (21))) d 1 "k") nil)
+      (list "final-ok-tier2-without-stub" (xa-be-x64-leaf-final-ok-p good d 2 "k") nil))))
+
+;; The first n elements of xs.
+(def xa-be-leaf-st-take (xs n) (xa-be-leaf-st-take-acc xs n nil))
+(def xa-be-leaf-st-take-acc (xs n acc) (if (or (null xs) (fx<= n 0)) (reverse acc) (xa-be-leaf-st-take-acc (cdr xs) (fx- n 1) (cons (car xs) acc))))
+
+;; Sol R1 C4: the complete fast body after frame expansion holds at most 2048 MIR instructions (labels excluded), on
+;; x86-64 and AArch64 alike: a frameless Tier-1 body of exactly 2048 instructions passes, one of 2049 declines.
+(def xa-be-leaf-st-rep (x n acc) (if (fx<= n 0) acc (xa-be-leaf-st-rep x (fx- n 1) (cons x acc))))
+(def xa-be-leaf-st-cap-cases ()
+  (let ((dx (xa-be-leaf-frameless-desc "x86-64" "sysv")) (da (xa-be-leaf-frameless-desc "aarch64" "aapcs64")))
+    (list
+      (list "r2-x64-mir-cap-2048-accepted"
+        (xa-be-x64-leaf-final-ok-p (cons '(0 "xa_lf_fast_f") (xa-be-leaf-st-rep '(1 0 0) 2047 (list '(21)))) dx 1 "f") t)
+      (list "r2-x64-mir-cap-2049-declines"
+        (xa-be-x64-leaf-final-ok-p (cons '(0 "xa_lf_fast_f") (xa-be-leaf-st-rep '(1 0 0) 2048 (list '(21)))) dx 1 "f") nil)
+      (list "r2-a64-mir-cap-2048-accepted"
+        (xa-be-a64-leaf-final-ok-p (cons '(lbl "xa_lf_fast_f") (xa-be-leaf-st-rep '(mov-rr 0 0) 2047 (list '(ret)))) da 1 "f") t)
+      (list "r2-a64-mir-cap-2049-declines"
+        (xa-be-a64-leaf-final-ok-p (cons '(lbl "xa_lf_fast_f") (xa-be-leaf-st-rep '(mov-rr 0 0) 2048 (list '(ret)))) da 1 "f") nil)
+      (list "r2-mir-cap-labels-excluded"
+        (xa-be-leaf-mir-cap-ok-p (cons '(0 "a") (cons '(0 "b") (xa-be-leaf-st-rep '(1 0 0) 2048 nil))) 0) t))))
+
+;;; ============================================================================
+;;; Entries
+;;; ============================================================================
+
+;; Part B backend self-test entry: "OK <n>" or raises.
+(def xa-be-leaf-backend-selftest ()
+  (let ((n (xa-be-leaf-st-loop "xa-be-leaf-backend-selftest"
+             (xa-append-fast (xa-be-leaf-st-ctx-cases)
+               (xa-append-fast (xa-be-leaf-st-tier-cases)
+                 (xa-append-fast (xa-be-leaf-st-desc-cases)
+                   (xa-append-fast (xa-be-leaf-st-mir-cases)
+                     (xa-append-fast (xa-be-leaf-st-flag-cases)
+                       (xa-append-fast (xa-be-leaf-st-prefix-cases)
+                         (xa-append-fast (xa-be-leaf-st-div-cases)
+                           (xa-append-fast (xa-be-leaf-st-div-r2-cases)
+                             (xa-append-fast (xa-be-leaf-st-div-r3-cases) (xa-append-fast (xa-be-leaf-st-cap-cases) (xa-be-leaf-st-misc-cases)))))))))))
+             0)))
+    (cat "OK " (str n))))

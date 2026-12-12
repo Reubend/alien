@@ -7188,7 +7188,7 @@ function xavA64R191gV2XstrDump(fname, insts, adrIdx) {
         [[sym("a"), sym("val")], [sym("b"), sym("val")]],
         sym("->"),
         [sym("val")],
-        [sym("attrs"), sym("noguard")],
+        [sym("attrs")],
         [
           sym("block"),
           sym("b0"),
@@ -7983,7 +7983,7 @@ function xavA64NegR191gCasesB() {
             [[sym("a"), sym("val")]],
             sym("->"),
             [sym("val")],
-            [sym("attrs"), sym("noguard")],
+            [sym("attrs")],
             [
               sym("block"),
               sym("b0"),
@@ -7998,7 +7998,7 @@ function xavA64NegR191gCasesB() {
             [[sym("a"), sym("val")]],
             sym("->"),
             [sym("val")],
-            [sym("attrs"), sym("noguard")],
+            [sym("attrs")],
             [
               sym("block"),
               sym("b0"),
@@ -8297,7 +8297,7 @@ function xavA64R191hV2StrDump(fname, s, insts) {
         [[sym("a"), sym("val")], [sym("b"), sym("val")]],
         sym("->"),
         [sym("val")],
-        [sym("attrs"), sym("noguard")],
+        [sym("attrs")],
         [
           sym("block"),
           sym("b0"),
@@ -8411,7 +8411,7 @@ function xavA64NegR191hCasesB() {
             [[sym("a"), sym("val")], [sym("b"), sym("val")]],
             sym("->"),
             [sym("val")],
-            [sym("attrs"), sym("noguard")],
+            [sym("attrs")],
             [
               sym("block"),
               sym("b0"),
@@ -8431,7 +8431,7 @@ function xavA64NegR191hCasesB() {
             [[sym("a"), sym("val")], [sym("b"), sym("val")]],
             sym("->"),
             [sym("val")],
-            [sym("attrs"), sym("noguard")],
+            [sym("attrs")],
             [
               sym("block"),
               sym("b0"),

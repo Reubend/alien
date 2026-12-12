@@ -2090,7 +2090,7 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
 
 /// Build `.shstrtab` bytes and section-name offset table for executable section `text-sec-name` (default `".text"`).
 // local
-[[nodiscard]] AlVal xa_obj_elf_build_shstr(auto text_sec_name) {
+[[nodiscard]] AlVal xa_obj_elf_build_shstr(auto text_sec_name, auto leaf_p) {
   const auto rt_name = al_cat(".rela", text_sec_name);
   const auto o_text = int64_t{1};
   const auto o_data = al_fx_add(o_text, al_fx_add(al_len(text_sec_name), int64_t{1}));
@@ -2113,8 +2113,26 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
     [[maybe_unused]] const auto _x_th_9 = xa_obj_elf_push_cstr(".shstrtab", _x_th_8);
     return xa_obj_elf_push_cstr(".note.GNU-stack", _x_th_9);
   }();
-  const auto shstr_str = xa_obj_elf_blist_str_loop(al_reverse(shstr_rev), nullptr, int64_t{0}, nullptr);
-  return al_list(shstr_str, o_text, o_data, o_bss, o_rt, o_rd, o_sym, o_str, o_shstr, o_gnu);
+  const auto o_leaf = al_fx_add(o_gnu, int64_t{16});
+  const auto shstr_str = xa_obj_elf_blist_str_loop(
+    al_reverse(al_if(al_truthy(leaf_p), [&]() { return xa_obj_elf_push_cstr(".note.alien.leaf", shstr_rev); }, [&]() { return shstr_rev; })),
+    nullptr,
+    int64_t{0},
+    nullptr
+  );
+  return al_list(
+    shstr_str,
+    o_text,
+    o_data,
+    o_bss,
+    o_rt,
+    o_rd,
+    o_sym,
+    o_str,
+    o_shstr,
+    o_gnu,
+    o_leaf
+  );
 }
 
 /// Extract optional tail metadata slot `(text-sec-name text-align explicit-sizes-map)` from `bundle`, defaulting to `(".text" 32 nil)`.
@@ -2759,7 +2777,15 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
   );
   const auto rt_sz = al_len(rt_str);
   const auto rd_sz = al_len(rd_str);
-  const auto shs = xa_obj_elf_build_shstr(text_sec_name);
+  const auto leaf_note = [&]() -> AlVal {
+    const auto m = xa_obj_b_leaf_meta(bundle);
+    if (al_is_null(m)) {
+      return nullptr;
+    } else {
+      return xa_obj_leaf_elf_note(m);
+    }
+  }();
+  const auto shs = xa_obj_elf_build_shstr(text_sec_name, (!al_is_null(leaf_note)));
   const auto shstr_str = al_nth(int64_t{0}, shs);
   const auto shstr_sz = al_len(shstr_str);
   [[maybe_unused]] const auto _uchk = [&]() -> AlVal {
@@ -2793,10 +2819,18 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
   const auto str_off = al_fx_add(sym_off, sym_sz);
   const auto shstr_off = al_fx_add(str_off, str_sz);
   const auto gnustack_off = al_fx_add(shstr_off, shstr_sz);
-  const auto shdr_off = xa_obj_elf_align(gnustack_off, int64_t{8});
-  const auto pad_shdr = al_fx_sub(shdr_off, gnustack_off);
+  const auto leaf_off = xa_obj_elf_align(gnustack_off, int64_t{4});
+  const auto leaf_end = al_if(al_is_null(leaf_note), [&]() { return gnustack_off; }, [&]() { return al_fx_add(leaf_off, al_len(leaf_note)); });
+  const auto shdr_off = xa_obj_elf_align(leaf_end, int64_t{8});
+  const auto pad_shdr = al_fx_sub(shdr_off, leaf_end);
   const auto ehdr_str = xa_obj_elf_blist_str_loop(
-    al_reverse(xa_obj_elf_push_ehdr(e_machine, shdr_off, int64_t{10}, int64_t{8}, nullptr)),
+    al_reverse(xa_obj_elf_push_ehdr(
+      e_machine,
+      shdr_off,
+      (al_is_null(leaf_note) ? int64_t{10} : int64_t{11}),
+      int64_t{8},
+      nullptr
+    )),
     nullptr,
     int64_t{0},
     nullptr
@@ -2920,7 +2954,7 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
       int64_t{0},
       _x_th_9
     );
-    return xa_obj_elf_push_shdr(
+    [[maybe_unused]] const auto _x_th_11 = xa_obj_elf_push_shdr(
       al_nth(int64_t{9}, shs),
       int64_t{1},
       int64_t{0},
@@ -2933,6 +2967,7 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
       int64_t{0},
       _x_th_10
     );
+    return xa_be_leaf_elf_note_shdr(leaf_note, al_nth(int64_t{10}, shs), leaf_off, _x_th_11);
   }();
   const auto shdr_str = xa_obj_elf_blist_str_loop(al_reverse(shdr_rev), nullptr, int64_t{0}, nullptr);
   return al_bytes_concat(al_list(
@@ -2947,6 +2982,8 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
     sym_str,
     str_str,
     shstr_str,
+    al_if(al_is_null(leaf_note), [&]() { return ""; }, [&]() { return xa_obj_elf_zeros_str(al_fx_sub(leaf_off, gnustack_off)); }),
+    al_if(al_is_null(leaf_note), [&]() { return ""; }, [&]() { return leaf_note; }),
     xa_obj_elf_zeros_str(pad_shdr),
     shdr_str
   ));

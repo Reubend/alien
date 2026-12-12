@@ -2133,9 +2133,21 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
         nullptr
       );
       const auto emit_ord = xa_be_x64_r3_latch_fallthrough(emit_ord0, blks, air_l_fn);
-      const auto fr0 = xa_be_x64_fr_with_scratch(
-        xa_be_x64_build_frame_opts(air_l_fn, mfn, ra_res, vrep_m, al_sym("try-frameless")),
-        target
+      const auto xcands = [&]() -> AlVal {
+        if ((!al_is_null(td)) &&
+          al_truthy(xa_tgt_win64_abi_p(td)) &&
+          (!al_is_null(xa_be_leaf_ctx_of(data_map)))) {
+          return sexp(int64_t{5}, int64_t{4}, int64_t{3}, int64_t{2}, int64_t{1}, int64_t{0});
+        } else {
+          return nullptr;
+        }
+      }();
+      const auto fr0 = xa_be_x64_fr_with_xmm_cands(
+        xa_be_x64_fr_with_scratch(
+          xa_be_x64_build_frame_opts(air_l_fn, mfn, ra_res, vrep_m, al_sym("try-frameless")),
+          target
+        ),
+        xcands
       );
       const auto res0 = xa_be_x64_emit_fn_body_sv_td(
         air_l_fn,
@@ -2167,9 +2179,12 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       );
       const auto fr = [&]() -> AlVal {
         if (al_truthy(need_retry)) {
-          return xa_be_x64_fr_with_scratch(
-            xa_be_x64_build_frame_opts(air_l_fn, mfn, ra_res, vrep_m, al_sym("force-frame")),
-            target
+          return xa_be_x64_fr_with_xmm_cands(
+            xa_be_x64_fr_with_scratch(
+              xa_be_x64_build_frame_opts(air_l_fn, mfn, ra_res, vrep_m, al_sym("force-frame")),
+              target
+            ),
+            xcands
           );
         } else {
           return fr0;

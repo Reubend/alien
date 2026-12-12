@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 124 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 122 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -3709,122 +3709,6 @@ func xaAirVCheckInstTypesCallExtHook(opstr any, args any, dsts any, valtbl any, 
 	}
 }
 
-// Verifies ret operand count and types against the function's return signature (honoring var-results).
-func xaAirVCheckRetTypes(targs any, rets any, varResults any, idx any, fnName any, blkName any, src any, valtbl any, errs any) any {
-	if ((targs == nil) && (alTruthy(varResults) || (rets == nil))) {
-		return errs
-	} else if ((targs == nil) || (rets == nil)) {
-		return xaAirVPushErr(
-			errs,
-			fnName,
-			blkName,
-			src,
-			"Return operand count does not match function signature",
-		)
-	} else {
-		aty := xaAirVOpType(alHead(targs), valtbl)
-		rty := alHead(rets)
-		e1 := func() any {
-			if ((aty == nil) ||
-				(rty == nil) ||
-				(!alTruthy(xaAirTypeValidP(rty))) ||
-				alTruthy(xaAirTypeEqP(aty, rty))) {
-				if ((aty == nil) && (!(alEq(xaAirVOpTag(alHead(targs)), alSym("var"))))) {
-					return xaAirVPushErr(
-						errs,
-						fnName,
-						blkName,
-						src,
-						xaCat4("Invalid ret operand #", alStr(idx), " for expected type ", formatSexp(rty)),
-					)
-				} else {
-					return errs
-				}
-			} else {
-				return xaAirVPushErr(
-					errs,
-					fnName,
-					blkName,
-					src,
-					xaCat4(
-						"Return type mismatch at #",
-						alStr(idx),
-						": expected ",
-						xaCat3(formatSexp(rty), ", got ", formatSexp(aty)),
-					),
-				)
-			}
-		}()
-		return xaAirVCheckRetTypes(
-			alTail(targs),
-			alTail(rets),
-			varResults,
-			alWrap((idx + 1)),
-			fnName,
-			blkName,
-			src,
-			valtbl,
-			e1,
-		)
-	}
-}
-
-// Verifies that a trap terminator supplies a recognized AIR runtime trap kind.
-func xaAirVCheckTrapTerm(targs any, fnName any, blkName any, src any, errs any) any {
-	if (targs == nil) {
-		return xaAirVPushErr(errs, fnName, blkName, src, "trap terminator missing kind operand")
-	} else {
-		a0 := alHead(targs)
-		tag := xaAirVOpTag(a0)
-		k := func() any {
-			if (alEq(tag, alSym("imm-kind")) || alEq(tag, alSym("imm-sym")) || alEq(tag, alSym("imm-str"))) {
-				return xaAirVOpArg1(a0)
-			} else if (stringp(a0) || symbolp(a0)) {
-				return alStr(a0)
-			} else {
-				return nil
-			}
-		}()
-		if ((k == nil) || (xaAirTrapValidP(k) == nil)) {
-			return xaAirVPushErr(errs, fnName, blkName, src, alCat("Invalid trap kind ", formatSexp(a0)))
-		} else {
-			return errs
-		}
-	}
-}
-
-// Verifies that a switch terminator has unique arm keys and ends with a default blk-ref.
-func xaAirVCheckSwitchArms(rest any, seenKeys any, fnName any, blkName any, src any, errs any) any {
-	if (rest == nil) {
-		return xaAirVPushErr(errs, fnName, blkName, src, "switch missing default blk-ref")
-	} else if (alTail(rest) == nil) {
-		if alEq(xaAirVOpTag(alHead(rest)), alSym("blk-ref")) {
-			return errs
-		} else {
-			return xaAirVPushErr(errs, fnName, blkName, src, "switch final arg must be default blk-ref")
-		}
-	} else {
-		a := alHead(rest)
-		if (!(alEq(xaAirVOpTag(a), alSym("sw-arm")))) {
-			return xaAirVPushErr(errs, fnName, blkName, src, "switch arm must be sw-arm")
-		} else {
-			k := xaAirVOpArg1(a)
-			if alTruthy(xaSbHasP(k, seenKeys)) {
-				return xaAirVCheckSwitchArms(
-					alTail(rest),
-					seenKeys,
-					fnName,
-					blkName,
-					src,
-					xaAirVPushErr(errs, fnName, blkName, src, alCat("Duplicate switch arm key ", formatSexp(k))),
-				)
-			} else {
-				return xaAirVCheckSwitchArms(alTail(rest), xaSbPut(k, true, seenKeys), fnName, blkName, src, errs)
-			}
-		}
-	}
-}
-
 // Computes a feature bitmask (ptr, young, unique) over a parameter list to gate optional verifier passes.
 func xaAirVParamsFeatMask(params any, valtbl any, mask any) any {
 	if (params == nil) {
@@ -4435,7 +4319,7 @@ func xaAirVCheckTailcallTerm(term any, opstr any, args any, valtbl any, fnMap an
 }
 
 // Verifies a block's terminator opcode, arity, operands, ret/catch-ret ABI limits, br/switch/trap, and tailcall sigs.
-func xaAirVCheckTermStruct(term any, blocks any, blkidx any, valtbl any, dataMap any, fnMap any, fnRets any, fnName any, blkName any, errs any) any {
+func xaAirVCheckTermStruct(term any, blocks any, blkidx any, valtbl any, dataMap any, fnMap any, fnRets any, fnName any, blkName any, allowLeafBailP any, errs any) any {
 	if (term == nil) {
 		return xaAirVPushErr(errs, fnName, blkName, nil, "Block is missing a terminator")
 	} else {
@@ -4580,7 +4464,7 @@ func xaAirVCheckTermStruct(term any, blocks any, blkidx any, valtbl any, dataMap
 					return e2
 				}
 			} else if alEqual(opstr, "trap") {
-				return xaAirVCheckTrapTerm(args, fnName, blkName, src, e2)
+				return xaAirVCheckTrapTerm(args, fnName, blkName, src, allowLeafBailP, e2)
 			} else if alTruthy(xaAirVTailcallOpP(opstr)) {
 				return xaAirVCheckTailcallTerm(term, opstr, args, valtbl, fnMap, fnRets, fnName, blkName, src, e2)
 			} else {
@@ -4592,7 +4476,8 @@ func xaAirVCheckTermStruct(term any, blocks any, blkidx any, valtbl any, dataMap
 }
 
 // Iterates over all basic blocks to verify blkidx consistency, block params, instructions, and terminators.
-func xaAirVCheckBlksStruct(blocks any, b any, nb any, blkidx any, valtbl any, dataMap any, fnMap any, fnRets any, seenDefs any, fmask any, fnName any, privP any, errs any) any {
+// `allow-leaf-bail-p` is carried unchanged into every terminator check (xa-air-v-check-trap-term).
+func xaAirVCheckBlksStruct(blocks any, b any, nb any, blkidx any, valtbl any, dataMap any, fnMap any, fnRets any, seenDefs any, fmask any, fnName any, privP any, allowLeafBailP any, errs any) any {
 	if (b >= nb) {
 		return []any{seenDefs, errs, fmask}
 	} else {
@@ -4637,6 +4522,7 @@ func xaAirVCheckBlksStruct(blocks any, b any, nb any, blkidx any, valtbl any, da
 			fnRets,
 			fnName,
 			bname,
+			allowLeafBailP,
 			__th_2,
 		)
 		return xaAirVCheckBlksStruct(
@@ -4652,6 +4538,7 @@ func xaAirVCheckBlksStruct(blocks any, b any, nb any, blkidx any, valtbl any, da
 			fm2,
 			fnName,
 			privP,
+			allowLeafBailP,
 			__th_3,
 		)
 	}
@@ -5246,7 +5133,14 @@ func xaAirVCheckCapsAndEffects(fn any, modAttrs any, allowPrivP any, fnMap any, 
 }
 
 // Runs the full target-neutral AIR verifier pipeline on one function (structure, SSA, dom, regions, P1, alloc, reuse, caps).
+// Unchanged 5-argument entry: delegates with `allow-leaf-bail-p = nil`, so any `"leaf_bail"` trap is rejected.
 func xaAirVVerifyFnOpts(fn any, modAttrs any, fnMap any, dataMap any, allowPrivP any) any {
+	return xaAirVVerifyFnOpts2(fn, modAttrs, fnMap, dataMap, allowPrivP, nil)
+}
+
+// Internal entry (docs/ALIEN-LEAF-CABI-DESIGN.md Section 5.1): leaf clones call it with `allow-priv-p = nil` and
+// `allow-leaf-bail-p = t`; unprivileged `"noguard"` and `"no-tc"` are each rejected regardless of the flag.
+func xaAirVVerifyFnOpts2(fn any, modAttrs any, fnMap any, dataMap any, allowPrivP any, allowLeafBailP any) any {
 	fnName := xaAirFnName(fn)
 	blocks := xaAirFnBlocks(fn)
 	nb := xaAirVNblks(blocks)
@@ -5267,7 +5161,8 @@ func xaAirVVerifyFnOpts(fn any, modAttrs any, fnMap any, dataMap any, allowPrivP
 		e0,
 	)
 	e0a := func() any { if ((privP == nil) && alTruthy(xaAirVHasAttrP(fattrs, "noguard"))) { return xaAirVPushErr(e0p, fnName, nil, nil, "Function attr noguard requires privileged module") }; return e0p }()
-	e0b := func() any { if ((privP == nil) && alTruthy(xaAirVHasAttrP(fattrs, "entry"))) { return xaAirVPushErr(e0a, fnName, nil, nil, "Function attr entry requires privileged module") }; return e0a }()
+	e0t := func() any { if ((privP == nil) && alTruthy(xaAirVHasAttrP(fattrs, "no-tc"))) { return xaAirVPushErr(e0a, fnName, nil, nil, "Function attr no-tc requires privileged module") }; return e0a }()
+	e0b := func() any { if ((privP == nil) && alTruthy(xaAirVHasAttrP(fattrs, "entry"))) { return xaAirVPushErr(e0t, fnName, nil, nil, "Function attr entry requires privileged module") }; return e0t }()
 	e0c := func() any {
 		if ((privP == nil) &&
 			(alTruthy(xaAirVHasAttrP(fattrs, "hw-sha1")) || alTruthy(xaAirVHasAttrP(fattrs, "a64-aead-hw")))) {
@@ -5327,6 +5222,7 @@ func xaAirVVerifyFnOpts(fn any, modAttrs any, fnMap any, dataMap any, allowPrivP
 			featMask0,
 			fnName,
 			privP,
+			allowLeafBailP,
 			e2,
 		)
 		seenDefs := nth(0, sres)

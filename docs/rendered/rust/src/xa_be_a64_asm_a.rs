@@ -1069,12 +1069,15 @@ pub fn xa_be_a64_peep_fold_mov_op(d: Val, s: Val, ins1: Val) -> Val {
         }
     } else if __xar_case_k == sym("add-r") || __xar_case_k == sym("sub-r") || __xar_case_k == sym("adds-r") || __xar_case_k == sym("subs-r") || __xar_case_k == sym("and-r") || __xar_case_k == sym("bic-r") || __xar_case_k == sym("orr-r") || __xar_case_k == sym("eor-r") || __xar_case_k == sym("orn-r") || __xar_case_k == sym("mul") || __xar_case_k == sym("smulh") || __xar_case_k == sym("umulh") || __xar_case_k == sym("sdiv") || __xar_case_k == sym("udiv") || __xar_case_k == sym("udiv32") || __xar_case_k == sym("lslv") || __xar_case_k == sym("lsrv") || __xar_case_k == sym("asrv") || __xar_case_k == sym("rorv") || __xar_case_k == sym("rorv32") {
         if ((nth(1, ins1) == d) && ((nth(2, ins1) == d) || (nth(3, ins1) == d))) {
-            vec![
-                op1,
-                d,
-                (if (nth(2, ins1) == d) { s } else { nth(2, ins1) }),
-                (if (nth(3, ins1) == d) { s } else { nth(3, ins1) })
-            ]
+            xa_be_leaf_keep_div_tag(
+                ins1,
+                vec![
+                    op1,
+                    d,
+                    (if (nth(2, ins1) == d) { s } else { nth(2, ins1) }),
+                    (if (nth(3, ins1) == d) { s } else { nth(3, ins1) })
+                ]
+            )
         } else {
             None
         }
@@ -1700,7 +1703,7 @@ pub fn xa_be_a64_peep_copy_prop_fpd(ins: Val, copy_m: Val, fpd: Val) -> Val {
             if ((na == a) && (nb == b)) {
                 ins
             } else {
-                vec![op, nth(1, ins), na, nb]
+                xa_be_leaf_keep_div_tag(ins, vec![op, nth(1, ins), na, nb])
             }
         } else if __xar_case_k == sym("add-r-lsl") || __xar_case_k == sym("add-r-lsr") || __xar_case_k == sym("add-r-asr") || __xar_case_k == sym("sub-r-lsl") || __xar_case_k == sym("sub-r-lsr") || __xar_case_k == sym("sub-r-asr") || __xar_case_k == sym("and-r-lsl") || __xar_case_k == sym("and-r-lsr") || __xar_case_k == sym("and-r-asr") || __xar_case_k == sym("orr-r-lsl") || __xar_case_k == sym("orr-r-lsr") || __xar_case_k == sym("orr-r-asr") || __xar_case_k == sym("eor-r-lsl") || __xar_case_k == sym("eor-r-lsr") || __xar_case_k == sym("eor-r-asr") || __xar_case_k == sym("csel") || __xar_case_k == sym("csinc") || __xar_case_k == sym("csinv") || __xar_case_k == sym("csneg") || __xar_case_k == sym("ldr-rx") || __xar_case_k == sym("ldr-rw") || __xar_case_k == sym("ldrsw-rx") || __xar_case_k == sym("ldr-rh") || __xar_case_k == sym("ldrsh-rx") || __xar_case_k == sym("ldr-rb") || __xar_case_k == sym("ldrsb-rx") || __xar_case_k == sym("ldr-rd") || __xar_case_k == sym("ldr-rs") || __xar_case_k == sym("ldr-rq") || __xar_case_k == sym("str-rd") || __xar_case_k == sym("str-rs") || __xar_case_k == sym("str-rq") {
             let a = nth(2, ins);

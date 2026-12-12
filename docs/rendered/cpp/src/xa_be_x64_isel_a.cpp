@@ -980,7 +980,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
           [[maybe_unused]] const auto _x_th_2 = xa_be_x64_emit(al_list(int64_t{70}, int64_t{11}, int64_t{0}), _x_th_1);
           return xa_be_x64_emit(al_list(int64_t{97}, al_tail(xloc), int64_t{11}, off), _x_th_2);
         } else {
-          const auto tx = xa_be_x64_pick_xmm_temp(nullptr);
+          const auto tx = xa_be_x64_pick_xmm_temp(fr, nullptr);
           const auto tmp0 = xa_be_x64_fr_tmp0(fr);
           [[maybe_unused]] const auto _x_th_1 = st;
           [[maybe_unused]] const auto _x_th_2 = xa_be_x64_emit(al_list(int64_t{98}, int64_t{5}, tmp0, tx), _x_th_1);
@@ -2167,7 +2167,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
       if (vx >= int64_t{0}) {
         return xa_be_x64_emit(al_list(int64_t{96}, base_reg, disp, vx), st);
       } else {
-        const auto t0 = xa_be_x64_pick_xmm_temp(nullptr);
+        const auto t0 = xa_be_x64_pick_xmm_temp(fr, nullptr);
         const auto tmp1 = xa_be_x64_fr_tmp1(fr);
         [[maybe_unused]] const auto _x_th_1 = st;
         [[maybe_unused]] const auto _x_th_2 = xa_be_x64_emit_xmm_tmp_save(fr, int64_t{5}, tmp1, t0, _x_th_1);
@@ -2180,7 +2180,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
       if ((vx >= int64_t{0}) && (!al_truthy(need_cvt))) {
         return xa_be_x64_emit(al_list(int64_t{115}, base_reg, disp, vx), st);
       } else {
-        const auto t0 = xa_be_x64_pick_xmm_temp(nullptr);
+        const auto t0 = xa_be_x64_pick_xmm_temp(fr, nullptr);
         const auto tmp1 = xa_be_x64_fr_tmp1(fr);
         const auto s0 = xa_be_x64_emit_xmm_tmp_save(fr, int64_t{5}, tmp1, t0, st);
         const auto s1 = xa_be_x64_load_op_xmm(op_val, t0, loc_map, vmap, fr, data_map, s0);

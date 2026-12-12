@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 168 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 171 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -4945,6 +4945,47 @@ template <typename K = AlVal, typename A = AlVal, typename V = AlVal>
   }
 }
 
+/// Normalize one trap-kind operand over every accepted spelling (bare string or symbol, `(sym k)`, `(kind k)`,
+/// `(str "k")`), returning the lower-case kind string or nil.
+[[nodiscard]] std::optional<std::string> xav_air_trap_kind_norm(auto a) {
+  if (al_is_str(a) || al_is_sym(a)) {
+    return xav_air_id(a);
+  } else if (al_is_pair(a) &&
+    al_is_pair(al_tail(a)) &&
+    al_truthy(al_member(xav_air_id(al_head(a)), sexp("sym", "kind", "str")))) {
+    const auto k = al_nth(int64_t{1}, a);
+    if (al_is_str(k) || al_is_sym(k)) {
+      return xav_air_id(k);
+    } else {
+      return std::nullopt;
+    }
+  } else {
+    return std::nullopt;
+  }
+}
+
+/// alien-ir-verify never accepts the compiler-internal leaf-clone bailout trap kind `leaf_bail` (in any spelling):
+/// it is legal only inside a verified backend leaf clone, never in user/module AIR (ALIEN-LEAF-CABI-DESIGN 5.1).
+[[nodiscard]] std::optional<std::string> xav_air_leaf_bail_err(AlVal args) {
+  if (al_is_pair(args) && al_equal(xav_air_trap_kind_norm(al_head(args)), "leaf_bail")) {
+    return "trap kind leaf_bail is reserved for compiler leaf clones";
+  } else {
+    return std::nullopt;
+  }
+}
+
+/// Function attributes reserved for privileged runtime modules: alien-ir-verify checks unprivileged modules only, so
+/// `noguard` and `no-tc` are each rejected unconditionally (ALIEN-LEAF-CABI-DESIGN Section 5.1).
+[[nodiscard]] std::optional<std::string> xav_air_fn_priv_attr_err(std::string fn_name, auto fn_attrs) {
+  if (xav_air_list_has_id_p(fn_attrs, "noguard")) {
+    return al_cat(fn_name, ": function attr noguard requires a privileged module");
+  } else if (xav_air_list_has_id_p(fn_attrs, "no-tc")) {
+    return al_cat(fn_name, ": function attr no-tc requires a privileged module");
+  } else {
+    return std::nullopt;
+  }
+}
+
 /// Check a terminator (xa-air-v-check-term-struct): a known terminator op of the right arity, a b1 br condition, a val
 /// or raw-integer switch scrutinee, val-only h.catch-ret values (the unwinder delivers them as vals), returns against
 /// the function results (a var-results function may return fewer), tail-call typing, no raw ptr outside a typed
@@ -4991,6 +5032,8 @@ template <typename K = AlVal, typename A = AlVal, typename V = AlVal>
       return xav_air_tailcall_types_err(op, args, al_nth(int64_t{3}, term), env);
     } else if (al_equal(op, "jump")) {
       return nullptr;
+    } else if (al_equal(op, "trap") && (!al_is_null(xav_air_leaf_bail_err(args)))) {
+      return xav_air_leaf_bail_err(args);
     } else {
       return xav_air_ptr_opnds_err(op, args, args, val_ty, int64_t{0});
     }
@@ -5288,12 +5331,17 @@ template <typename K = AlVal, typename A = AlVal, typename V = AlVal>
                 const auto ty_err = [&]() -> AlVal {
                   if (al_is_null(dom_err)) {
                     return al_or(
-                      xav_air_fn_sig_err(fn_name, xav_air_pair_tys(fparams, nullptr), frets, al_truthy(vr_p)),
+                      xav_air_fn_priv_attr_err(fn_name, fn_attrs),
                       [&]() -> AlVal {
                         return al_or(
-                          xav_air_blk_params_valid_err(blks, fn_name),
+                          xav_air_fn_sig_err(fn_name, xav_air_pair_tys(fparams, nullptr), frets, al_truthy(vr_p)),
                           [&]() -> AlVal {
-                            return xav_air_check_blks_types(blks, tenv, fn_name);
+                            return al_or(
+                              xav_air_blk_params_valid_err(blks, fn_name),
+                              [&]() -> AlVal {
+                                return xav_air_check_blks_types(blks, tenv, fn_name);
+                              }
+                            );
                           }
                         );
                       }

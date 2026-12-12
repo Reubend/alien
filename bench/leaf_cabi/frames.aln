@@ -1,0 +1,16 @@
+;;; bench/leaf_cabi/frames.aln -- Win64 framed Tier-1 leaf fixtures for the qualify.aln `.pdata` positives and the
+;;; Test #11 XMM preservation arm: f64_wide spills under the Win64 leaf frame and draws its XMM temporaries from
+;;; `(5 4 3 2 1 0)`; press needs callee-saved GPRs (framed, PUSH_NONVOL + ALLOC).
+
+(def f64-wide ((a f64) (b f64) (c f64) (d f64)) -> f64
+  (let* ((e (f64* a b)) (f (f64* c d)) (g (f64+ a c)) (h (f64+ b d)) (i (f64- e f)) (j (f64- g h)) (k (f64* i j)) (l (f64+ e g)))
+    (f64+ (f64+ (f64* k l) (f64* e h)) (f64+ (f64* f g) (f64- i (f64* j l))))))
+(export-c "f64_wide" f64-wide ((a f64) (b f64) (c f64) (d f64)) -> f64)
+
+(def press ((a i64) (b i64) (c i64) (d i64)) -> i64
+  (let* ((e (fxxor a (fxshl b 1))) (f (fxxor b (fxshl c 2))) (g (fxxor c (fxshl d 3))) (h (fxxor d (fxshl a 4)))
+         (i (fxand e f)) (j (fxand g h)) (k (fxor e g)) (l (fxor f h)) (m (fxxor i k)) (n (fxxor j l))
+         (o (fx+ e (fx+ f (fx+ g h)))) (p (fx- i (fx- j (fx- k l)))))
+    (fxxor (fxxor (fxxor (fxxor a b) (fxxor c d)) (fxxor (fxxor e f) (fxxor g h)))
+           (fxxor (fxxor (fxxor i j) (fxxor k l)) (fxxor (fxxor m n) (fxxor (fxxor o p) (fx+ (fx+ m o) (fx+ n p))))))))
+(export-c "press" press ((a i32) (b i32) (c i32) (d i32)) -> i64)

@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 77 fns, 0 structs | 6 effectful]
+// [Alien pure view (go) | 79 fns, 0 structs | 6 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -56,6 +56,7 @@ func alEqual(a, b any) bool { // structural equality
 		return alEq(a, b)
 	}
 }
+func alDiv(a, b int64) int64 { q := a / b; if a%b != 0 && (a < 0) != (b < 0) { return q - 1 }; return q } // floored
 func alWrap(x int64) int64 { return (x << 3) >> 3 } // 61-bit fixnum wrap
 func alShr(a, b int64) int64 { return a >> (uint(b) & 63) }
 func alAt(v any, i int64) any {
@@ -239,7 +240,7 @@ func xaDwoSecNames(b any, hs any, stroff any, acc any) any {
 }
 
 // True when the object has exactly the ten-section layout the Alien object writer emits for x86-64 (EM_X86_64) and
-// AArch64 (EM_AARCH64).
+// AArch64 (EM_AARCH64), optionally followed by the Wave 4A-1 `.note.alien.leaf` leaf metadata section.
 func xaDwoLayoutOkP(b any, names any) any {
 	return alAnd(
 		(alLen(b) >= 64),
@@ -247,20 +248,31 @@ func xaDwoLayoutOkP(b any, names any) any {
 			return alAnd(
 				stringEqAt(b, 0, alCat(bytesByte(127), "ELF")),
 				func() any {
-					return ((xaDwoRd(b, 16, 2) == 1) &&
-						((xaDwoRd(b, 18, 2) == 62) || (xaDwoRd(b, 18, 2) == 183)) &&
-						alEqual(names, []any{
-							"",
-							".text",
-							".data",
-							".bss",
-							".rela.text",
-							".rela.data",
-							".symtab",
-							".strtab",
-							".shstrtab",
-							".note.GNU-stack",
-						}))
+					return alAnd(
+						(xaDwoRd(b, 16, 2) == 1),
+						func() any {
+							return alAnd(
+								((xaDwoRd(b, 18, 2) == 62) || (xaDwoRd(b, 18, 2) == 183)),
+								func() any {
+									return func() any {
+										base := []any{
+											"",
+											".text",
+											".data",
+											".bss",
+											".rela.text",
+											".rela.data",
+											".symtab",
+											".strtab",
+											".shstrtab",
+											".note.GNU-stack",
+										}
+										return (alEqual(names, base) || alEqual(names, xaAppendFast(base, []any{".note.alien.leaf"})))
+									}()
+								},
+							)
+						},
+					)
 				},
 			)
 		},
@@ -1022,44 +1034,48 @@ func xaDwoSections(b any, hs any, names any, dw any, frames any, frel any, eh an
 	d := func(i any) any {
 		return xaDwoSecData(b, nth(i, hs))
 	}
-	return []any{
-		xaDwSec("", 0, 0, 0, 0, 0, 0, 0, 0, 0, nil),
-		xaDwoKeep(h(1), ".text", d(1)),
-		xaDwoKeep(h(2), ".data", d(2)),
-		xaDwoKeep(h(3), ".bss", nil),
-		xaDwoKeep(h(4), ".rela.text", xaDwoShiftRela(d(4), 0, nil)),
-		xaDwoKeep(h(5), ".rela.data", xaDwoShiftRela(d(5), 0, nil)),
-		xaDwSec(".symtab", 2, 0, 0, 0, 0, 7, alWrap((alAt(h(6), 7) + 8)), 8, 24, alHead(symtab)),
-		xaDwSec(".strtab", 3, 0, 0, 0, 0, 0, 0, 1, 0, alTail(symtab)),
-		xaDwSec(".shstrtab", 3, 0, 0, 0, 0, 0, 0, 1, 0, ""),
-		xaDwoKeep(h(9), ".note.GNU-stack", ""),
-		xaDwSec(".debug_abbrev", 1, 0, 0, 0, 0, 0, 0, 1, 0, xaDwAbbrev()),
-		xaDwSec(".debug_info", 1, 0, 0, 0, 0, 0, 0, 1, 0, alAt(dw, 0)),
-		xaDwSec(".rela.debug_info", 4, 64, 0, 0, 0, 6, 11, 8, 24, xaDwoRela(alAt(dw, 1), nil, a64)),
-		xaDwSec(".debug_line", 1, 0, 0, 0, 0, 0, 0, 1, 0, alAt(dw, 2)),
-		xaDwSec(".rela.debug_line", 4, 64, 0, 0, 0, 6, 13, 8, 24, xaDwoRela(alAt(dw, 3), nil, a64)),
-		xaDwSec(".debug_ranges", 1, 0, 0, 0, 0, 0, 0, 1, 0, alAt(dw, 4)),
-		xaDwSec(".debug_aranges", 1, 0, 0, 0, 0, 0, 0, 1, 0, alAt(dw, 5)),
-		xaDwSec(".rela.debug_aranges", 4, 64, 0, 0, 0, 6, 16, 8, 24, xaDwoRela(alAt(dw, 6), nil, a64)),
-		xaDwSec(".debug_frame", 1, 0, 0, 0, 0, 0, 0, 8, 0, frames),
-		xaDwSec(".rela.debug_frame", 4, 64, 0, 0, 0, 6, 18, 8, 24, xaDwoRela(frel, nil, a64)),
-		xaDwSec(".debug_loc", 1, 0, 0, 0, 0, 0, 0, 1, 0, alAt(dw, 7)),
-		xaDwSec(".debug_str", 1, 48, 0, 0, 0, 0, 0, 1, 1, alAt(dw, 8)),
-		xaDwSec(
-			".eh_frame",
-			func() any { if alTruthy(a64) { return 1 }; return 1879048193 }(),
-			2,
-			0,
-			0,
-			0,
-			0,
-			0,
-			8,
-			0,
-			eh,
-		),
-		xaDwSec(".rela.eh_frame", 4, 64, 0, 0, 0, 6, 22, 8, 24, xaDwoRela(ehrel, nil, a64)),
-	}
+	return xaBeLeafDropNils(
+		[]any{
+			xaDwSec("", 0, 0, 0, 0, 0, 0, 0, 0, 0, nil),
+			xaDwoKeep(h(1), ".text", d(1)),
+			xaDwoKeep(h(2), ".data", d(2)),
+			xaDwoKeep(h(3), ".bss", nil),
+			xaDwoKeep(h(4), ".rela.text", xaDwoShiftRela(d(4), 0, nil)),
+			xaDwoKeep(h(5), ".rela.data", xaDwoShiftRela(d(5), 0, nil)),
+			xaDwSec(".symtab", 2, 0, 0, 0, 0, 7, alWrap((alAt(h(6), 7) + 8)), 8, 24, alHead(symtab)),
+			xaDwSec(".strtab", 3, 0, 0, 0, 0, 0, 0, 1, 0, alTail(symtab)),
+			xaDwSec(".shstrtab", 3, 0, 0, 0, 0, 0, 0, 1, 0, ""),
+			xaDwoKeep(h(9), ".note.GNU-stack", ""),
+			xaDwSec(".debug_abbrev", 1, 0, 0, 0, 0, 0, 0, 1, 0, xaDwAbbrev()),
+			xaDwSec(".debug_info", 1, 0, 0, 0, 0, 0, 0, 1, 0, alAt(dw, 0)),
+			xaDwSec(".rela.debug_info", 4, 64, 0, 0, 0, 6, 11, 8, 24, xaDwoRela(alAt(dw, 1), nil, a64)),
+			xaDwSec(".debug_line", 1, 0, 0, 0, 0, 0, 0, 1, 0, alAt(dw, 2)),
+			xaDwSec(".rela.debug_line", 4, 64, 0, 0, 0, 6, 13, 8, 24, xaDwoRela(alAt(dw, 3), nil, a64)),
+			xaDwSec(".debug_ranges", 1, 0, 0, 0, 0, 0, 0, 1, 0, alAt(dw, 4)),
+			xaDwSec(".debug_aranges", 1, 0, 0, 0, 0, 0, 0, 1, 0, alAt(dw, 5)),
+			xaDwSec(".rela.debug_aranges", 4, 64, 0, 0, 0, 6, 16, 8, 24, xaDwoRela(alAt(dw, 6), nil, a64)),
+			xaDwSec(".debug_frame", 1, 0, 0, 0, 0, 0, 0, 8, 0, frames),
+			xaDwSec(".rela.debug_frame", 4, 64, 0, 0, 0, 6, 18, 8, 24, xaDwoRela(frel, nil, a64)),
+			xaDwSec(".debug_loc", 1, 0, 0, 0, 0, 0, 0, 1, 0, alAt(dw, 7)),
+			xaDwSec(".debug_str", 1, 48, 0, 0, 0, 0, 0, 1, 1, alAt(dw, 8)),
+			xaDwSec(
+				".eh_frame",
+				func() any { if alTruthy(a64) { return 1 }; return 1879048193 }(),
+				2,
+				0,
+				0,
+				0,
+				0,
+				0,
+				8,
+				0,
+				eh,
+			),
+			xaDwSec(".rela.eh_frame", 4, 64, 0, 0, 0, 6, 22, 8, 24, xaDwoRela(ehrel, nil, a64)),
+			func() any { if (xaListLen(hs) == 11) { return xaDwoKeep(h(10), ".note.alien.leaf", d(10)) }; return nil }(),
+		},
+		nil,
+	)
 }
 
 // Lay the sections out after the original ELF header `ehdr`, put `.bss` right after `.data`, append the section
@@ -1211,7 +1227,8 @@ func xaDwoAddChecked(b any, hs any, dbg any, a64 any, extra any) any {
 		alWrap((alLen(rsrcs) + 1)),
 	}
 	fs := xaDwFillLines(xaDwFnRecords(xaDwcIsort(mapKeys(lmap)), alLen(text), ctx, nil), alAt(sc, 2))
-	cf := xaDwCfiFuncs(fs, 0, nil)
+	recs := xaBeLeafExtraRecs(extra)
+	cf := xaBeLeafCfiFuncs(xaDwCfiFuncs(fs, 0, nil), recs, nil)
 	fr := xaDwDebugFrame(text, 0, cf, a64)
 	frel := xaDwoFrameRel(alAt(fr, 3), nil)
 	eh := xaDwEhFrame(text, cf, a64)
@@ -1251,20 +1268,42 @@ func xaDwoAddChecked(b any, hs any, dbg any, a64 any, extra any) any {
 	)
 }
 
-// True when `b` has the exact 4-command, 3-section ARM64 `MH_OBJECT` layout of `xa-obj-macho-emit`.
+// True when `b` has the exact 4-command ARM64 `MH_OBJECT` layout of `xa-obj-macho-emit`: 3 sections, or 4 when
+// the Wave 4A-1 `__ALIEN,__leaf` metadata section follows `__bss` (`xa-dwo-m-leaf-d` gives the command shift).
 func xaDwoMLayoutOkP(b any) any {
-	return ((alLen(b) >= 480) &&
+	d := xaDwoMLeafD(b)
+	return ((alLen(b) >= alWrap((480 + d))) &&
 		(xaDwoRd(b, 0, 4) == 4277009103) &&
 		(xaDwoRd(b, 4, 4) == 16777228) &&
 		(xaDwoRd(b, 12, 4) == 1) &&
 		(xaDwoRd(b, 16, 4) == 4) &&
-		(xaDwoRd(b, 20, 4) == 440) &&
+		(xaDwoRd(b, 20, 4) == alWrap((440 + d))) &&
 		(xaDwoRd(b, 32, 4) == 25) &&
-		(xaDwoRd(b, 36, 4) == 312) &&
-		(xaDwoRd(b, 96, 4) == 3) &&
-		(xaDwoRd(b, 344, 4) == 50) &&
-		(xaDwoRd(b, 368, 4) == 2) &&
-		(xaDwoRd(b, 392, 4) == 11))
+		(xaDwoRd(b, 36, 4) == alWrap((312 + d))) &&
+		(xaDwoRd(b, 96, 4) == func() any { if (d == 0) { return 3 }; return 4 }()) &&
+		(xaDwoRd(b, alWrap((344 + d)), 4) == 50) &&
+		(xaDwoRd(b, alWrap((368 + d)), 4) == 2) &&
+		(xaDwoRd(b, alWrap((392 + d)), 4) == 11))
+}
+
+// Load-command shift of a writer object: 80 when its segment holds the fourth section `__ALIEN,__leaf` (no
+// relocations, `S_ATTR_DEBUG`), else 0.
+func xaDwoMLeafD(b any) any {
+	if ((alLen(b) >= 560) &&
+		(xaDwoRd(b, 96, 4) == 4) &&
+		alEqual(alSub(b, 344, 360), xaDwoMName16("__leaf")) &&
+		alEqual(alSub(b, 360, 376), xaDwoMName16("__ALIEN")) &&
+		(xaDwoRd(b, 404, 4) == 0) &&
+		(xaDwoRd(b, 408, 4) == 33554432)) {
+		return 80
+	} else {
+		return 0
+	}
+}
+
+// 16-byte NUL-padded Mach-O section or segment name field of s.
+func xaDwoMName16(s any) any {
+	return xaMachoBlistStrLoop(reverse(xaMachoPushFixedStr(s, 16, nil)), nil, 0, nil)
 }
 
 // Parse `n` `nlist_64` records starting at `off` in `b`, resolving names through `strtab`, into a list of
@@ -1633,9 +1672,9 @@ func xaDwoMEncRel(rels any) any {
 	return alCons(xaListLen(sorted), xaMachoRelocsStrLoop(sorted, nil, 0, nil))
 }
 
-// Emit the 1120-byte Mach-O 64 header and load commands (`LC_SEGMENT_64` with 11 sections, `LC_BUILD_VERSION`,
-// `LC_SYMTAB`, `LC_DYSYMTAB`, 8-byte pad).
-func xaDwoMHeader(mhFlags any, lcBver any, lcDysym any, vmsize any, filesize any, sects any, symOff any, nsyms any, strOff any, strSz any) any {
+// Emit the Mach-O 64 header and load commands (`LC_SEGMENT_64` with 11 sections, or 12 with `__ALIEN,__leaf`,
+// `LC_BUILD_VERSION`, `LC_SYMTAB`, `LC_DYSYMTAB`, 8-byte pad): `hsz` bytes, 1120 or 1200.
+func xaDwoMHeader(mhFlags any, lcBver any, lcDysym any, vmsize any, filesize any, sects any, symOff any, nsyms any, strOff any, strSz any, hsz any) any {
 	a0 := func() any {
 		__th_1 := nil
 		__th_2 := xaMachoPushU32(4277009103, __th_1)
@@ -1643,22 +1682,22 @@ func xaDwoMHeader(mhFlags any, lcBver any, lcDysym any, vmsize any, filesize any
 		__th_4 := xaMachoPushU32(0, __th_3)
 		__th_5 := xaMachoPushU32(1, __th_4)
 		__th_6 := xaMachoPushU32(4, __th_5)
-		__th_7 := xaMachoPushU32(1080, __th_6)
+		__th_7 := xaMachoPushU32(alWrap((hsz - 40)), __th_6)
 		__th_8 := xaMachoPushU32(mhFlags, __th_7)
 		return xaMachoPushU32(0, __th_8)
 	}()
 	a1 := func() any {
 		__th_1 := a0
 		__th_2 := xaMachoPushU32(25, __th_1)
-		__th_3 := xaMachoPushU32(952, __th_2)
+		__th_3 := xaMachoPushU32(alWrap((hsz - 168)), __th_2)
 		__th_4 := xaMachoPushFixedStr("", 16, __th_3)
 		__th_5 := xaMachoPushU64(0, __th_4)
 		__th_6 := xaMachoPushU64(vmsize, __th_5)
-		__th_7 := xaMachoPushU64(1120, __th_6)
+		__th_7 := xaMachoPushU64(hsz, __th_6)
 		__th_8 := xaMachoPushU64(filesize, __th_7)
 		__th_9 := xaMachoPushU32(7, __th_8)
 		__th_10 := xaMachoPushU32(7, __th_9)
-		__th_11 := xaMachoPushU32(11, __th_10)
+		__th_11 := xaMachoPushU32(alDiv(alWrap((hsz - 240)), 80), __th_10)
 		return xaMachoPushU32(0, __th_11)
 	}()
 	a2 := xaDwoMPushSects(sects, a1)
@@ -1682,7 +1721,7 @@ func xaDwoMHeader(mhFlags any, lcBver any, lcDysym any, vmsize any, filesize any
 	return bytesConcat([]any{head, lcBver, symcmd, lcDysym, xaDwZeros(8)})
 }
 
-// Push a list of 11 section descriptors `#(sect seg addr sz off align reloff nreloc flags)` onto byte accumulator `acc`.
+// Push a list of 11 (or 12) section descriptors `#(sect seg addr sz off align reloff nreloc flags)` onto byte accumulator `acc`.
 func xaDwoMPushSects(sects any, acc any) any {
 	if (sects == nil) {
 		return acc
@@ -1708,16 +1747,20 @@ func xaDwoMPushSects(sects any, acc any) any {
 
 // Assemble the rewritten Mach-O 64 object with untouched `__text`/`__data` bytes, 8 `__DWARF` sections (including
 // `__debug_str`), relocations, renamed `LC_SYMTAB` and `strtab`. `orig` carries `#(mh-flags lc-bver lc-dysym text
-// data bss-addr bss-sz text-pad data-addr trel-n trel-bytes drel-n drel-bytes)` and `dw` carries the 8 DWARF blobs
-// + 6 encoded reloc pairs.
+// data bss-addr bss-sz text-pad data-addr trel-n trel-bytes drel-n drel-bytes leaf)` and `dw` carries the 8 DWARF
+// blobs + 6 encoded reloc pairs. A non-nil `leaf` (the `__ALIEN,__leaf` payload) is copied verbatim as the fourth
+// section, its bytes after `__debug_str`, with `__bss` (zerofill) still last in the address space.
 func xaDwoMAssemble(orig any, dw any, symList any) any {
+	leaf := alAt(orig, 13)
+	hsz := func() any { if (leaf == nil) { return 1120 }; return 1200 }()
+	lsz := func() any { if (leaf == nil) { return 0 }; return alLen(leaf) }()
 	text := alAt(orig, 3)
 	data := alAt(orig, 4)
 	textSz := alLen(text)
 	dataSz := alLen(data)
 	dataAddr := alAt(orig, 8)
 	textPad := alAt(orig, 7)
-	dataOff := alWrap((1120 + dataAddr))
+	dataOff := alWrap((hsz + dataAddr))
 	bssAddr := alAt(orig, 5)
 	bssSz := alAt(orig, 6)
 	ab := alAt(dw, 0)
@@ -1731,7 +1774,7 @@ func xaDwoMAssemble(orig any, dw any, symList any) any {
 	afterData := alWrap((dataOff + dataSz))
 	d0Off := xaMachoAlignUp(afterData, 8)
 	d0Pad := alWrap((d0Off - afterData))
-	d0Addr := alWrap((d0Off - 1120))
+	d0Addr := alWrap((d0Off - hsz))
 	abOff := d0Off
 	abAddr := d0Addr
 	inOff := alWrap((abOff + alLen(ab)))
@@ -1751,10 +1794,14 @@ func xaDwoMAssemble(orig any, dw any, symList any) any {
 	lcAddr := alWrap((frAddr + alLen(fr)))
 	dsOff := alWrap((lcOff + alLen(lc)))
 	dsAddr := alWrap((lcAddr + alLen(lc)))
-	dsEndOff := alWrap((dsOff + alLen(dstr)))
-	newBssAddr := xaMachoAlignUp(alWrap((dsAddr + alLen(dstr))), 16)
+	dsEnd0 := alWrap((dsOff + alLen(dstr)))
+	lfOff := xaMachoAlignUp(dsEnd0, 4)
+	lfPad := func() any { if (leaf == nil) { return 0 }; return alWrap((lfOff - dsEnd0)) }()
+	lfAddr := alWrap((lfOff - hsz))
+	dsEndOff := alWrap((alWrap((dsEnd0 + lfPad)) + lsz))
+	newBssAddr := xaMachoAlignUp(alWrap((dsEndOff - hsz)), 16)
 	vmsize := alWrap((newBssAddr + bssSz))
-	filesize := alWrap((dsEndOff - 1120))
+	filesize := alWrap((dsEndOff - hsz))
 	rel0 := xaMachoAlignUp(dsEndOff, 8)
 	rel0Pad := alWrap((rel0 - dsEndOff))
 	tn := alAt(orig, 9)
@@ -1790,9 +1837,10 @@ func xaDwoMAssemble(orig any, dw any, symList any) any {
 	strOff := alWrap((symOff + alWrap((nsyms * 16))))
 	stRes := xaMachoBuildStrtab(symList2, 1, []any{bytesByte(0)}, nil)
 	sects := []any{
-		[]any{"__text", "__TEXT", 0, textSz, 1120, 4, trelOff, tn, 2147484672},
+		[]any{"__text", "__TEXT", 0, textSz, hsz, 4, trelOff, tn, 2147484672},
 		[]any{"__data", "__DATA", dataAddr, dataSz, dataOff, 4, drelOff, dn, 0},
 		[]any{"__bss", "__DATA", newBssAddr, bssSz, 0, 4, 0, 0, 1},
+		func() any { if (leaf == nil) { return nil }; return []any{"__leaf", "__ALIEN", lfAddr, lsz, lfOff, 2, 0, 0, 33554432} }(),
 		[]any{"__debug_abbrev", "__DWARF", abAddr, alLen(ab), abOff, 0, 0, 0, 33554432},
 		[]any{"__debug_info", "__DWARF", inAddr, alLen(inf), inOff, 0, irelOff, alHead(inR), 33554432},
 		[]any{"__debug_line", "__DWARF", lnAddr, alLen(ln), lnOff, 0, lrelOff, alHead(lnR), 33554432},
@@ -1808,11 +1856,12 @@ func xaDwoMAssemble(orig any, dw any, symList any) any {
 		alAt(orig, 2),
 		vmsize,
 		filesize,
-		sects,
+		xaBeLeafDropNils(sects, nil),
 		symOff,
 		nsyms,
 		strOff,
 		nth(0, stRes),
+		hsz,
 	)
 	return bytesConcat(
 		[]any{
@@ -1830,6 +1879,8 @@ func xaDwoMAssemble(orig any, dw any, symList any) any {
 			fr,
 			lc,
 			dstr,
+			xaDwZeros(lfPad),
+			func() any { if (leaf == nil) { return "" }; return leaf }(),
 			xaDwZeros(rel0Pad),
 			tb,
 			db,
@@ -1850,9 +1901,12 @@ func xaDwoMAssemble(orig any, dw any, symList any) any {
 // relocations to the Mach-O 64 `MH_OBJECT` byte string `b`, with optional `sym-info` and in-memory `extra`.
 // !caps: (!fs-ro !try)
 func xaDwarfObjMachoAddExt(b any, dbg any, symInfo any, extra any) any {
-	if (!alTruthy(xaDwoMLayoutOkP(b))) {
+	if alTruthy(xaObjLeafTwinBytesP(b)) {
+		return b
+	} else if (!alTruthy(xaDwoMLayoutOkP(b))) {
 		panic("-g: debug info supports the ARM64 Mach-O 64 objects of the Alien object writer only")
 	} else {
+		d := xaDwoMLeafD(b)
 		textSz := xaDwoRd(b, 144, 8)
 		textOff := xaDwoRd(b, 152, 4)
 		trelOff := xaDwoRd(b, 160, 4)
@@ -1864,11 +1918,12 @@ func xaDwarfObjMachoAddExt(b any, dbg any, symInfo any, extra any) any {
 		nDrel := xaDwoRd(b, 244, 4)
 		bssAddr := xaDwoRd(b, 296, 8)
 		bssSz := xaDwoRd(b, 304, 8)
-		symOff := xaDwoRd(b, 376, 4)
-		nsyms := xaDwoRd(b, 380, 4)
-		strOff := xaDwoRd(b, 384, 4)
-		strSz := xaDwoRd(b, 388, 4)
-		nLoc := xaDwoRd(b, 404, 4)
+		symOff := xaDwoRd(b, alWrap((376 + d)), 4)
+		nsyms := xaDwoRd(b, alWrap((380 + d)), 4)
+		strOff := xaDwoRd(b, alWrap((384 + d)), 4)
+		strSz := xaDwoRd(b, alWrap((388 + d)), 4)
+		nLoc := xaDwoRd(b, alWrap((404 + d)), 4)
+		leaf := func() any { if (d == 0) { return nil }; return alSub(b, xaDwoRd(b, 392, 4), alWrap((xaDwoRd(b, 392, 4) + xaDwoRd(b, 384, 8)))) }()
 		text := alSub(b, textOff, alWrap((textOff + textSz)))
 		data := alSub(b, dataOff, alWrap((dataOff + dataSz)))
 		strtab := alSub(b, strOff, alWrap((strOff + strSz)))
@@ -1901,7 +1956,12 @@ func xaDwarfObjMachoAddExt(b any, dbg any, symInfo any, extra any) any {
 			alWrap((alLen(rsrcs) + 1)),
 		}
 		fs := xaDwFillLines(xaDwFnRecords(xaDwcIsort(mapKeys(lmap)), textSz, ctx, nil), alAt(sc, 2))
-		fr0 := xaDwDebugFrame(text, 0, xaDwCfiFuncs(fs, 0, nil), true)
+		fr0 := xaDwDebugFrame(
+			text,
+			0,
+			xaBeLeafCfiFuncs(xaDwCfiFuncs(fs, 0, nil), xaBeLeafExtraRecs(extra), nil),
+			true,
+		)
 		frels := xaDwoMFrameRels(alAt(fr0, 3), rel1, nil)
 		disp := xaDwDisplay(dbg)
 		ufs := xaDwFilterUser(fs, true, nil)
@@ -1936,8 +1996,8 @@ func xaDwarfObjMachoAddExt(b any, dbg any, symInfo any, extra any) any {
 		symList := xaDwoMSymsToList(syms, 0, rmap, nil)
 		orig := []any{
 			xaDwoRd(b, 24, 4),
-			alSub(b, 344, 368),
-			alSub(b, 392, 472),
+			alSub(b, alWrap((344 + d)), alWrap((368 + d))),
+			alSub(b, alWrap((392 + d)), alWrap((472 + d))),
 			text,
 			data,
 			bssAddr,
@@ -1948,6 +2008,7 @@ func xaDwarfObjMachoAddExt(b any, dbg any, symInfo any, extra any) any {
 			func() any { if (nTrel > 0) { return alSub(b, trelOff, alWrap((trelOff + alWrap((nTrel * 8))))) }; return "" }(),
 			nDrel,
 			func() any { if (nDrel > 0) { return alSub(b, drelOff, alWrap((drelOff + alWrap((nDrel * 8))))) }; return "" }(),
+			leaf,
 		}
 		dw := []any{
 			xaDwAbbrev(),
@@ -1992,10 +2053,15 @@ func xaDwoAppleTargetP(tgt any) any {
 }
 
 // Options of `xa-compile-air-obj-cli` beyond its own table: the `-g` source description (`--debug-comp-dir <dir>`,
-// repeated `--debug-src <path>`, `--debug-rt <path>` and `--debug-map OLD=NEW`, and `--debug-rt-root <dir>`);
-// anything else is the unknown-option error.
+// repeated `--debug-src <path>`, `--debug-rt <path>` and `--debug-map OLD=NEW`, and `--debug-rt-root <dir>`), and the
+// Apple qualification twin flags `--leaf-twin-elf` / `--leaf-twin-manifest` (`src/xa_be_leaf_meta.aln`); anything
+// else is the unknown-option error.
 func xaDwarfObjCliOpt(a any, rest any, opts any) any {
-	if (rest == nil) {
+	if alEqual(a, "--leaf-twin-elf") {
+		return xaObjCliParse(rest, alPut(opts, "leaf-twin", alSym("elf")))
+	} else if alEqual(a, "--leaf-twin-manifest") {
+		return xaObjCliParse(rest, alPut(opts, "leaf-twin", alSym("manifest")))
+	} else if (rest == nil) {
 		panic(alCat("xa-compile-air-obj-cli: unknown option: ", alStr(a)))
 	} else if alEqual(a, "--debug-comp-dir") {
 		return xaObjCliParse(alTail(rest), alPut(opts, "debug-comp-dir", alHead(rest)))

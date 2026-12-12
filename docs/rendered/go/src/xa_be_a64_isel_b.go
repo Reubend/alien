@@ -3609,18 +3609,28 @@ func xaBeA64LowerInstOpLow(ins any, ipos any, ctx any, st any, opstr any, args a
 				st,
 			)
 		} else if (alEqual(opstr, "l.sdiv") || alEqual(opstr, "l.srem")) {
-			return xaBeA64EmitDivrem(
-				opstr,
-				d0Ty,
-				d0Xloc,
+			return xaBeA64LeafTagDiv(
+				dataMap,
+				d0,
 				nth(0, args),
 				nth(1, args),
-				xaAirInstAttrs(ins),
 				locMap,
 				vmap,
 				fr,
-				dataMap,
 				st,
+				xaBeA64EmitDivrem(
+					opstr,
+					d0Ty,
+					d0Xloc,
+					nth(0, args),
+					nth(1, args),
+					xaAirInstAttrs(ins),
+					locMap,
+					vmap,
+					fr,
+					dataMap,
+					st,
+				),
 			)
 		} else if alEqual(opstr, "l.sext") {
 			hasTy := (pairp(args) && alEq(xaAirVOpTag(alHead(args)), alSym("imm-type")))
@@ -3905,18 +3915,28 @@ func xaBeA64LowerInstOpG2(ins any, ipos any, ctx any, st any, opstr any, args an
 		} else if alEqual(opstr, "l.uge") {
 			return xaBeA64EmitCmpB1("cs", d0Xloc, nth(0, args), nth(1, args), locMap, vmap, fr, dataMap, st)
 		} else if (alEqual(opstr, "l.udiv") || alEqual(opstr, "l.urem")) {
-			return xaBeA64EmitDivrem(
-				opstr,
-				d0Ty,
-				d0Xloc,
+			return xaBeA64LeafTagDiv(
+				dataMap,
+				d0,
 				nth(0, args),
 				nth(1, args),
-				xaAirInstAttrs(ins),
 				locMap,
 				vmap,
 				fr,
-				dataMap,
 				st,
+				xaBeA64EmitDivrem(
+					opstr,
+					d0Ty,
+					d0Xloc,
+					nth(0, args),
+					nth(1, args),
+					xaAirInstAttrs(ins),
+					locMap,
+					vmap,
+					fr,
+					dataMap,
+					st,
+				),
 			)
 		} else if alEqual(opstr, "l.umulh") {
 			opA := nth(0, args)

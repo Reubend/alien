@@ -175,7 +175,7 @@
 (def- xav-a64-csp-lit-i64-dump ((fname str) (w i64) (reload-p bool)) -> list
   (list 'xa-air-a64-mir-dump-v2 "a64-liti64" nil
     (list 'air-module 'm
-      (list 'func (string-to-symbol fname) '((a val) (b i64) (c b1)) '-> '(val) '(attrs noguard)
+      (list 'func (string-to-symbol fname) '((a val) (b i64) (c b1)) '-> '(val) '(attrs)
         '(block entry ((a val) (b i64) (c b1)) (br c b1 b2))
         '(block b1 () (jump join b))
         '(block b2 () (jump join (i 40)))
@@ -214,18 +214,18 @@
          (h-air
            (cond
              ((eq mode 'entry)
-              (list 'func hsym '((x val) (c b1)) '-> '(val) '(attrs noguard)
+              (list 'func hsym '((x val) (c b1)) '-> '(val) '(attrs)
                 '(block entry ((x val) (c b1)) (= (z val) (h.const (i 0))) (br c (done) (entry z c)))
                 '(block done () (ret x))))
              ((eq mode 'switch)
-              (list 'func hsym '((x val (fix)) (y val) (k i64) (c b1)) '-> '(val) '(attrs noguard)
+              (list 'func hsym '((x val (fix)) (y val) (k i64) (c b1)) '-> '(val) '(attrs)
                 '(block entry ((x val (fix)) (y val) (k i64) (c b1)) (br c (join x) swb))
                 '(block swb () (switch k (((i 1) (join y))) (default (join x))))
                 '(block join ((p val)) (ret p))))
              (t
               (list 'func hsym
                 (if (eq mode 'nonfix) '((x val (fix)) (y val) (c b1)) '((x val (fix)) (y val (fix)) (c b1)))
-                '-> '(val) '(attrs noguard)
+                '-> '(val) '(attrs)
                 '(block entry ((x val) (y val) (c b1)) (br c (join x) (join y)))
                 (if (eq mode 'handler)
                   '(block join ((p val)) (attrs handler) (ret p))
@@ -233,14 +233,14 @@
          (c-air
            (cond
              ((eq mode 'entry)
-              (list 'func (string-to-symbol cnm) '((x val) (c b1)) '-> '(val) '(attrs noguard)
+              (list 'func (string-to-symbol cnm) '((x val) (c b1)) '-> '(val) '(attrs)
                 (list 'block 'entry '((x val) (c b1)) (list '= '(r val) (list 'call (list 'sym hsym) 'x 'c)) '(ret r))))
              ((eq mode 'switch)
-              (list 'func (string-to-symbol cnm) '((x val (fix)) (y val) (k i64) (c b1)) '-> '(val) '(attrs noguard)
+              (list 'func (string-to-symbol cnm) '((x val (fix)) (y val) (k i64) (c b1)) '-> '(val) '(attrs)
                 (list 'block 'entry '((x val (fix)) (y val) (k i64) (c b1))
                   (list '= '(r val) (list 'call (list 'sym hsym) 'x 'y 'k 'c)) '(ret r))))
              (t
-              (list 'func (string-to-symbol cnm) '((x val (fix)) (y val) (c b1)) '-> '(val) '(attrs noguard)
+              (list 'func (string-to-symbol cnm) '((x val (fix)) (y val) (c b1)) '-> '(val) '(attrs)
                 (list 'block 'entry '((x val (fix)) (y val) (c b1))
                   (list '= '(r val) (list 'call (list 'sym hsym) 'x 'y 'c)) '(ret r)))))))
     (list 'xa-air-a64-mir-dump "a64-r14-phi" nil (list 'air-module 'm h-air c-air)
@@ -352,7 +352,7 @@
 ;; Build an unprivileged AIR-bound AArch64 MIR dump with one function `fname` and instruction list `insts`.
 (def- xav-a64-l2-air-dump ((fname str) (insts list)) -> list
   (list 'xa-air-a64-mir-dump-v2 "l2-neg" nil
-    (list 'air-module 'm (list 'func (string-to-symbol fname) '((a val)) '-> '(val) '(attrs noguard)
+    (list 'air-module 'm (list 'func (string-to-symbol fname) '((a val)) '-> '(val) '(attrs)
                                '(block b0 ((a val)) (ret a))))
     (list (list fname 0 16 t insts nil '(ev 1)))))
 

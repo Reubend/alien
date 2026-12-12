@@ -983,7 +983,7 @@ xa_be_x64_store_extra_call_args_loop(Extras, T0, Tmp0, LocMap, Vmap, Fr, DataMap
             Op = al_nth(2, It),
             Off = al_wrap((512 + al_wrap((8 * Eidx)))),
             St1 = case (Rk =:= simd) of
-                true -> Tx = xa_be_x64_pick_xmm_temp(nil),
+                true -> Tx = xa_be_x64_pick_xmm_temp(Fr, nil),
                 Tmp1 = xa_be_x64_fr_tmp1(Fr),
                 _Th1 = St,
                 _Th2 = xa_be_x64_emit([98, 5, Tmp1, Tx], _Th1),

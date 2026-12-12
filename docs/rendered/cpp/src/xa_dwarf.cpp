@@ -4254,9 +4254,12 @@ inline std::string al_read_file(const std::string&) { return {}; }
   }
 }
 
-/// Reversed CFI instructions for one function, using FFI C callee-saved CFI for `export-c` / `ffi-callback` wrappers.
+/// Reversed CFI instructions for one function, using FFI C callee-saved CFI for `export-c` / `ffi-callback` wrappers;
+/// a precomputed op list in the seed slot (a Wave 4A-1 leaf fast body's descriptor-driven CFI) is used as is.
 [[nodiscard]] AlVal xa_dw_fn_ops(auto s, auto off, auto fnlen, auto seed_kind, auto a64) {
-  if ((seed_kind == int64_t{0}) && (fnlen > int64_t{0})) {
+  if (al_is_pair(seed_kind)) {
+    return seed_kind;
+  } else if ((seed_kind == int64_t{0}) && (fnlen > int64_t{0})) {
     const auto ffi = al_if(al_truthy(a64), [&]() { return xa_dwa_ffi_fn_ops(s, off, fnlen); }, [&]() { return xa_dw_x64_ffi_fn_ops(s, off, fnlen); });
     if (!al_is_null(ffi)) {
       return ffi;

@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 156 fns, 0 structs | 9 effectful]
+# [Alien pure view (python) | 158 fns, 0 structs | 9 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -2680,7 +2680,18 @@ def xa_be_a64_emit_c_tramp_core_lse_err_opt(c_sym, alien_fn, params, ret_ty, lib
                                                                                                                                                                                             )(cons([sym("add-i12"), 10, 28, 2], __th_23))
                                                                                                                                                                                     )(cons([sym("lbl"), cb_zero], __th_22))
                                                                                                                                                                             )(cons([sym("b"), cb_push], __th_21))
-                                                                                                                                                                    )(cons([sym("bcond"), "cs", "rt_err_catch_depth"], __th_20))
+                                                                                                                                                                    )(cons(
+                                                                                                                                                                            [
+                                                                                                                                                                                (
+                                                                                                                                                                                    sym("bcond-far")
+                                                                                                                                                                                    if (al_truthy(lib_p) and (not al_truthy(xa_obj_leaf_short_catch_p(tgt_desc))))
+                                                                                                                                                                                    else sym("bcond")
+                                                                                                                                                                                ),
+                                                                                                                                                                                "cs",
+                                                                                                                                                                                "rt_err_catch_depth"
+                                                                                                                                                                            ],
+                                                                                                                                                                            __th_20
+                                                                                                                                                                        ))
                                                                                                                                                             )(cons([sym("cmp-r"), 10, 11], __th_19))
                                                                                                                                                     )(cons([sym("add-i12"), 11, 28, 17], __th_18))
                                                                                                                                             )(cons([sym("lbl"), cb_nj], __th_17))
@@ -2884,7 +2895,7 @@ def xa_be_a64_leaf_fix_regs(params, i, acc):
         fty = xa_be_x64_param_fty(head(params))
         if al_equal(fty, "f64"):
             return xa_be_a64_leaf_fix_regs(tail(params), i, acc)
-        elif al_truthy(xa_be_x64_leaf_int_fty_p(fty)):
+        elif al_truthy(xa_be_leaf_tagged_fty_p(fty)):
             return xa_be_a64_leaf_fix_regs(tail(params), al_wrap((i + 1)), cons(i, acc))
         else:
             return xa_be_a64_leaf_fix_regs(tail(params), al_wrap((i + 1)), acc)
@@ -3257,7 +3268,10 @@ def xa_be_a64_leaf_check_args(ps, i, slow, acc):
         if al_equal(fty, "f64"):
             return xa_be_a64_leaf_check_args(tail(ps), i, slow, acc)
         else:
-            a = (cons([sym("bcond"), "ne", slow], cons([sym("cmp-r"), i, 9], cons([sym("sbfm"), 9, i, 0, 60], acc))) if (al_equal(fty, "i64") or al_equal(fty, "int")) else (cons([sym("cbnz"), 9, slow], cons([sym("ubfm"), 9, i, 60, 63], acc)) if (al_equal(fty, "u64") or al_equal(fty, "c-ptr")) else acc))
+            a = (cons([sym("bcond"), "ne", slow], cons([sym("cmp-r"), i, 9], cons([sym("sbfm"), 9, i, 0, 60], acc))) if (al_equal(fty, "i64") or al_equal(fty, "int")) else (cons(
+                [sym("cbnz"), 9, slow],
+                cons([sym("ubfm"), 9, i, (56 if al_equal(fty, "leaf-ptr56") else 60), 63], acc)
+            ) if (al_equal(fty, "u64") or al_equal(fty, "c-ptr") or al_equal(fty, "leaf-ptr56")) else acc))
             return xa_be_a64_leaf_check_args(tail(ps), al_wrap((i + 1)), slow, a)
 
 # Tag the integer/bool scalars after the last possible fallback (`f64` params stay raw in `d0..d7`).
@@ -3281,14 +3295,19 @@ def xa_be_a64_leaf_tag_args(ps, i, acc):
                                     )(cons([sym("tst-bm"), i, 0, 7], __th_3))
                             )(cons([sym("movz"), 10, 7, 0], __th_2))
                     )(cons([sym("adr-ldr-x"), 9, "rt_val_t"], __th_1))
-            )(acc) if al_equal(fty, "bool") else (cons([sym("ubfm"), i, i, 61, 60], cons([sym("sbfm"), i, i, 0, 31], acc)) if al_equal(fty, "i32") else (cons([sym("ubfm"), i, i, 61, 31], acc) if al_equal(fty, "u32") else cons([sym("ubfm"), i, i, 61, 60], acc))))
+            )(acc) if al_equal(fty, "bool") else (cons([sym("ubfm"), i, i, 61, 60], cons([sym("sbfm"), i, i, 0, 31], acc)) if al_equal(fty, "i32") else (cons([sym("ubfm"), i, i, 61, 31], acc) if al_equal(fty, "u32") else (acc if al_equal(fty, "leaf-raw64") else (cons([sym("cset"), i, "ne"], cons([sym("tst-bm"), i, 0, 7], acc)) if al_equal(fty, "leaf-rawbool") else cons([sym("ubfm"), i, i, 61, 60], acc))))))
             return xa_be_a64_leaf_tag_args(tail(ps), al_wrap((i + 1)), a)
 
 # Acquire publication of the lifecycle state before observing library globals.
 # All fallback branches precede argument changes; the original C ABI frame and
 # argument registers are untouched. Use direct page relocations to local data.
 def xa_be_a64_leaf_entry(c_sym, params, clone, general):
-    slow = (".Ltramp_slow_a64_" + c_sym)
+    return xa_be_a64_leaf_entry_tags(c_sym, params, clone, general, None)
+
+# Tag-aware AArch64 leaf entry: representation tags (nil for the int-only paths) pick each argument's check/packing.
+def xa_be_a64_leaf_entry_tags(c_sym, params0, clone, general, tags):
+    params = xa_be_leaf_entry_params(params0, tags)
+    slow = xa_be_leaf_slow_lbl(c_sym)
     guards = (
         lambda __th_1:
             (
@@ -3318,7 +3337,13 @@ def xa_be_a64_leaf_entry(c_sym, params, clone, general):
             )(cons([sym("adr-lbl"), 9, "rt_lib_init_state"], __th_1))
     )([[sym("lbl"), c_sym]])
     entry = xa_be_a64_leaf_tag_args(params, 0, xa_be_a64_leaf_check_args(params, 0, slow, guards))
-    return xa_rev_prepend(entry, xa_append_fast(clone, cons([sym("lbl"), slow], tail(general))))
+    return xa_rev_prepend(
+        entry,
+        cons(
+            [sym("lbl"), xa_be_leaf_fast_lbl(c_sym)],
+            xa_append_fast(clone, cons([sym("lbl"), slow], tail(general)))
+        )
+    )
 
 # Pair each AIR function with its emitted AArch64 body, keyed by the backend
 # entry label so the C declaration cannot pick a different implementation.
@@ -3335,8 +3360,10 @@ def xa_be_a64_leaf_index(funcs, irs, idx):
             else idx
         ))
 
-# Build the verified AArch64 register-only leaf body clone of export d (target label flbl) from idx, or nil.
-def xa_be_a64_leaf_clone_try(d, flbl, idx):
+# Build the verified AArch64 register-only leaf body clone of export d (target label flbl) from idx as
+# `(clone . tags)` (tags nil for the int-only path), or nil. Unified clones holding a `(trap "leaf_bail")` decline:
+# lowering it needs the explicit internal clone context of the framed Tier-2 codegen (Section 3.5).
+def xa_be_a64_leaf_clone_try_tags(d, flbl, idx):
     hit = (None if (idx is None) else idx.get(flbl))
     c_sym = xa_ffi_exp_c_sym(d)
     ps = xa_ffi_exp_params(d)
@@ -3354,27 +3381,36 @@ def xa_be_a64_leaf_clone_try(d, flbl, idx):
     if (not al_truthy(ok_hdr)):
         return None
     elif al_truthy(has_f64):
-        lfn = xa_be_leaf_unbox_air(head(hit), ps, rt)
-        if (lfn is None):
+        u = xa_be_leaf_unbox_air_tags(head(hit), ps, rt)
+        cl = (
+            None
+            if ((u is None) or al_truthy(xa_be_leaf_fn_has_bail_p(head(u))))
+            else xa_be_a64_leaf_compile_clone_tags(head(u), flbl, c_sym, ps, tail(u))
+        )
+        if (cl is None):
             return None
         else:
-            return xa_be_a64_leaf_compile_clone(lfn, flbl, c_sym, ps, rt)
+            return cons(cl, tail(u))
     elif al_truthy(xa_be_x64_leaf_air_ok_p(head(hit), ps, rt)):
-        return xa_be_a64_leaf_clone(tail(hit), flbl, c_sym, xa_be_a64_leaf_fix_regs(ps, 0, None), xa_list_len(ps), rt)
+        cl = xa_be_a64_leaf_clone(tail(hit), flbl, c_sym, xa_be_a64_leaf_fix_regs(ps, 0, None), xa_list_len(ps), rt)
+        if (cl is None):
+            return None
+        else:
+            return cons(cl, None)
+    else:
+        return None
+
+# Legacy clone entry for the shared freestanding trampoline (packs arguments without representation tags).
+def xa_be_a64_leaf_clone_try(d, flbl, idx):
+    r = xa_be_a64_leaf_clone_try_tags(d, flbl, idx)
+    if (pairp(r) and al_truthy(xa_be_leaf_legacy_tags_p(tail(r)))):
+        return head(r)
     else:
         return None
 
 # Keep the ordinary trampoline unless both independent proofs pass.
 def xa_be_a64_leaf_tramp(d, flbl, idx, general):
-    clone = (
-        xa_be_a64_leaf_clone_try(d, flbl, idx)
-        if (pairp(general) and al_equal(head(general), [sym("lbl"), xa_ffi_exp_c_sym(d)]))
-        else None
-    )
-    if (clone is None):
-        return general
-    else:
-        return xa_be_a64_leaf_entry(xa_ffi_exp_c_sym(d), xa_ffi_exp_params(d), clone, general)
+    return xa_be_a64_leaf_tramp3_try(d, flbl, idx, general)
 
 # Common entry shape for MIR mutation cases, with a genuinely dead failure block.
 def xa_be_a64_leaf_st_ir(mid):

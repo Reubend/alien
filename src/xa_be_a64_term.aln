@@ -1494,6 +1494,7 @@
     ((equal opstr "trap")
      (let ((kind (xa-be-a64-op-str (xa-air-v-op-arg1 (car args)))))
        (cond
+         ((equal kind "leaf_bail") (xa-be-a64-leaf-bail-lower data-map st))
          ((equal kind "user")
           (let* ((targs (cdr args))
                  (argc (xa-list-len targs)))

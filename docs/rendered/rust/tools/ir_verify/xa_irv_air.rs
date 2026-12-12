@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 168 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 171 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -4137,6 +4137,47 @@ pub fn xav_air_tailcall_types_err(op: String, args: Val, cls: Val, env: Vec<Val>
     }
 }
 
+/// Normalize one trap-kind operand over every accepted spelling (bare string or symbol, `(sym k)`, `(kind k)`,
+/// `(str "k")`), returning the lower-case kind string or nil.
+pub fn xav_air_trap_kind_norm(a: Val) -> Option<String> {
+    if (stringp(a) || symbolp(a)) {
+        xav_air_id(a)
+    } else if (pairp(a) &&
+        pairp(tail(a)) &&
+        al_truthy(&(member(xav_air_id(head(a)), vec!["sym", "kind", "str"])))) {
+        let k = nth(1, a);
+        if (stringp(k) || symbolp(k)) {
+            xav_air_id(k)
+        } else {
+            None
+        }
+    } else {
+        None
+    }
+}
+
+/// alien-ir-verify never accepts the compiler-internal leaf-clone bailout trap kind `leaf_bail` (in any spelling):
+/// it is legal only inside a verified backend leaf clone, never in user/module AIR (ALIEN-LEAF-CABI-DESIGN 5.1).
+pub fn xav_air_leaf_bail_err(args: Val) -> Option<String> {
+    if (pairp(args) && (xav_air_trap_kind_norm(head(args)) == "leaf_bail")) {
+        "trap kind leaf_bail is reserved for compiler leaf clones"
+    } else {
+        None
+    }
+}
+
+/// Function attributes reserved for privileged runtime modules: alien-ir-verify checks unprivileged modules only, so
+/// `noguard` and `no-tc` are each rejected unconditionally (ALIEN-LEAF-CABI-DESIGN Section 5.1).
+pub fn xav_air_fn_priv_attr_err(fn_name: String, fn_attrs: Val) -> Option<String> {
+    if al_truthy(&(xav_air_list_has_id_p(fn_attrs, "noguard"))) {
+        concat(fn_name, ": function attr noguard requires a privileged module")
+    } else if al_truthy(&(xav_air_list_has_id_p(fn_attrs, "no-tc"))) {
+        concat(fn_name, ": function attr no-tc requires a privileged module")
+    } else {
+        None
+    }
+}
+
 /// Check a terminator (xa-air-v-check-term-struct): a known terminator op of the right arity, a b1 br condition, a val
 /// or raw-integer switch scrutinee, val-only h.catch-ret values (the unwinder delivers them as vals), returns against
 /// the function results (a var-results function may return fewer), tail-call typing, no raw ptr outside a typed
@@ -4147,7 +4188,7 @@ pub fn xav_air_check_term_types(term: Val, env: Vec<Val>, pfx: String) -> Option
     let val_ty = al_at(env, 2);
     let info = al_map_get_or(al_at(env, 0), op, None);
     let nargs = xav_list_len(args);
-    let e = (if info.is_none() { concat("unknown AIR terminator '", op, "'") } else { (if (pairp(nth(3, term)) && pairp(xav_air_order_clauses(nth(3, term), None))) { "ordering attributes are not valid on terminators" } else { (if ((nargs < al_at(info, 0)) || ((al_at(info, 1) >= 0) && (nargs > al_at(info, 1)))) { concat("AIR terminator '", op, "' arity mismatch (got ", nargs.to_string(), " operands)") } else { (if (op == "br") { xav_air_opnd_in_err(xav_air_nth_opnd(args, 0), "b1", val_ty, "br condition") } else { (if (op == "switch") { xav_air_opnd_in_err(xav_air_nth_opnd(args, 0), "val-or-raw-int", val_ty, "switch scrutinee") } else { (if (op == "h.catch-ret") { xav_air_opnds_in_err(args, "val", val_ty, op, 0) } else { (if (op == "ret") { xav_air_opnds_match_err(args, al_at(env, 4), val_ty, "ret", 0, al_at(env, 5)) } else { (if ((op == "tailcall") || (op == "tailcall.u") || (op == "tailcall.clo") || (op == "tailcall.rt")) { xav_air_tailcall_types_err(op, args, nth(3, term), env) } else { (if (op == "jump") { None } else { xav_air_ptr_opnds_err(op, args, args, val_ty, 0) }) }) }) }) }) }) }) }) });
+    let e = (if info.is_none() { concat("unknown AIR terminator '", op, "'") } else { (if (pairp(nth(3, term)) && pairp(xav_air_order_clauses(nth(3, term), None))) { "ordering attributes are not valid on terminators" } else { (if ((nargs < al_at(info, 0)) || ((al_at(info, 1) >= 0) && (nargs > al_at(info, 1)))) { concat("AIR terminator '", op, "' arity mismatch (got ", nargs.to_string(), " operands)") } else { (if (op == "br") { xav_air_opnd_in_err(xav_air_nth_opnd(args, 0), "b1", val_ty, "br condition") } else { (if (op == "switch") { xav_air_opnd_in_err(xav_air_nth_opnd(args, 0), "val-or-raw-int", val_ty, "switch scrutinee") } else { (if (op == "h.catch-ret") { xav_air_opnds_in_err(args, "val", val_ty, op, 0) } else { (if (op == "ret") { xav_air_opnds_match_err(args, al_at(env, 4), val_ty, "ret", 0, al_at(env, 5)) } else { (if ((op == "tailcall") || (op == "tailcall.u") || (op == "tailcall.clo") || (op == "tailcall.rt")) { xav_air_tailcall_types_err(op, args, nth(3, term), env) } else { (if (op == "jump") { None } else { (if ((op == "trap") && (!xav_air_leaf_bail_err(args).is_none())) { xav_air_leaf_bail_err(args) } else { xav_air_ptr_opnds_err(op, args, args, val_ty, 0) }) }) }) }) }) }) }) }) }) });
     if (!e.is_none()) {
         concat(pfx, e)
     } else {
@@ -4397,10 +4438,13 @@ pub fn xav_air_verify_fn_form(fform: Val, fn_eff_map: XaiStrSet, menv: Vec<Val>)
                                 ];
                                 let ty_err = if dom_err.is_none() {
                                     al_or(
-                                        xav_air_fn_sig_err(fn_name, xav_air_pair_tys(fparams, None), frets, vr_p),
+                                        xav_air_fn_priv_attr_err(fn_name, fn_attrs),
                                         || al_or(
-                                            xav_air_blk_params_valid_err(blks, fn_name),
-                                            || xav_air_check_blks_types(blks, tenv, fn_name)
+                                            xav_air_fn_sig_err(fn_name, xav_air_pair_tys(fparams, None), frets, vr_p),
+                                            || al_or(
+                                                xav_air_blk_params_valid_err(blks, fn_name),
+                                                || xav_air_check_blks_types(blks, tenv, fn_name)
+                                            )
                                         )
                                     )
                                 } else {

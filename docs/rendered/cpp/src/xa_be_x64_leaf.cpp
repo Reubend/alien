@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 222 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 220 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -1971,75 +1971,6 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
   }
 }
 
-/// Build the verified register-only leaf body clone of export d (target label flbl) from idx for td, or nil.
-[[nodiscard]] AlVal xa_be_x64_leaf_clone_try(auto d, auto flbl, auto idx, auto td) {
-  const auto params = xa_ffi_exp_params(d);
-  const auto ret_ty = al_str(xa_ffi_exp_ret(d));
-  const auto c_sym = xa_ffi_exp_c_sym(d);
-  const auto win64_p = al_and((!al_is_null(td)), [&]() -> AlVal { return xa_tgt_win64_abi_p(td); });
-  const auto hit = al_get(idx, flbl);
-  const auto has_f64 = al_or(al_equal(ret_ty, "f64"), [&]() -> AlVal { return xa_be_leaf_has_f64_p(params); });
-  const auto name_ok = al_and(
-    al_is_pair(hit),
-    [&]() -> AlVal {
-      return al_and(
-        xa_be_x64_leaf_sig_ok_td_p(params, ret_ty, win64_p, int64_t{0}, int64_t{0}),
-        [&]() -> AlVal {
-          return al_equal(al_string_downcase(al_str(xa_air_fn_name(al_head(hit)))), al_string_downcase(al_str(xa_ffi_exp_alien_fn(d))));
-        }
-      );
-    }
-  );
-  if (!al_truthy(name_ok)) {
-    return nullptr;
-  } else if (al_truthy(has_f64) || al_truthy(win64_p)) {
-    const auto lfn = [&]() -> AlVal {
-      if (al_truthy(has_f64)) {
-        return xa_be_leaf_unbox_air(al_head(hit), params, ret_ty);
-      } else if (al_truthy(xa_be_x64_leaf_air_ok_p(al_head(hit), params, ret_ty))) {
-        return al_head(hit);
-      } else {
-        return nullptr;
-      }
-    }();
-    if (al_is_null(lfn)) {
-      return nullptr;
-    } else {
-      return xa_be_x64_leaf_compile_clone(lfn, flbl, c_sym, params, ret_ty, win64_p, td);
-    }
-  } else if (al_truthy(xa_be_x64_leaf_air_ok_p(al_head(hit), params, ret_ty))) {
-    return xa_be_x64_leaf_clone_ir_opts(
-      al_tail(hit),
-      flbl,
-      al_cat(".Lleaf_", c_sym),
-      al_cat(".Llf_", al_cat(c_sym, "_")),
-      xa_be_x64_leaf_fix_regs(params, int64_t{0}, nullptr),
-      ret_ty,
-      nullptr
-    );
-  } else {
-    return nullptr;
-  }
-}
-
-/// Build the leaf-entry trampoline of export d (target label flbl) from idx for target td, or nil when proofs decline.
-[[nodiscard]] AlVal xa_be_x64_leaf_tramp_try(auto d, auto flbl, auto idx, auto td) {
-  const auto clone = xa_be_x64_leaf_clone_try(d, flbl, idx, td);
-  if (al_is_null(clone)) {
-    return nullptr;
-  } else {
-    return xa_be_x64_leaf_emit_tramp_td(
-      xa_ffi_exp_c_sym(d),
-      flbl,
-      xa_ffi_exp_params(d),
-      al_str(xa_ffi_exp_ret(d)),
-      xa_ffi_exp_on_error(d),
-      clone,
-      td
-    );
-  }
-}
-
 /// Tail-recursively emit each export's trampoline (with shared cold TC/gs helper outlining when `out-p`).
 [[nodiscard]] AlVal xa_be_x64_emit_export_c_tramps_loop_opt(auto exps, auto lib_pfx, auto td, auto fn_lbl_map, auto idx, auto out_p, auto acc) {
   if (al_is_null(exps)) {
@@ -3682,7 +3613,7 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
 /// register (a spilled destination borrows a saved XMM temporary), `sqrtpd` runs in place and the result is stored.
 [[nodiscard]] AlVal xa_be_x64_emit_v_sqrt_mem(auto d0_xloc, auto src_op, auto loc_map, auto vmap, auto fr, auto data_map, auto st) {
   const auto dx = xa_be_x64_op_xmm_id(d0_xloc);
-  const auto tx = al_if((dx >= int64_t{0}), [&]() { return dx; }, [&]() { return xa_be_x64_pick_xmm_temp(nullptr); });
+  const auto tx = al_if((dx >= int64_t{0}), [&]() { return dx; }, [&]() { return xa_be_x64_pick_xmm_temp(fr, nullptr); });
   const auto tmp0 = xa_be_x64_fr_tmp0(fr);
   const auto s0 = al_if((dx < int64_t{0}), [&]() { return xa_be_x64_emit_xmm_tmp_save_op(fr, int64_t{98}, tmp0, tx, st); }, [&]() { return st; });
   const auto s1 = [&]() -> AlVal {
@@ -4102,8 +4033,8 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
 /// Uses `dx` as the second working register when `dx` aliases neither input, so only `xmm15` (free scratch) is needed.
 [[nodiscard]] AlVal xa_be_x64_v_fast_i32_mul(auto dx, auto ax, auto bx, auto fr, auto st) {
   const auto reuse_dx = ((!(dx == ax)) && (!(dx == bx)));
-  const auto t0 = xa_be_x64_pick_xmm_temp(al_list(dx, ax, bx));
-  const auto t1 = al_if(al_truthy(reuse_dx), [&]() { return dx; }, [&]() { return xa_be_x64_pick_xmm_temp(al_list(dx, ax, bx, t0)); });
+  const auto t0 = xa_be_x64_pick_xmm_temp(fr, al_list(dx, ax, bx));
+  const auto t1 = al_if(al_truthy(reuse_dx), [&]() { return dx; }, [&]() { return xa_be_x64_pick_xmm_temp(fr, al_list(dx, ax, bx, t0)); });
   const auto tmp0 = xa_be_x64_fr_tmp0(fr);
   const auto tmp1 = xa_be_x64_fr_tmp1(fr);
   const auto s0 = xa_be_x64_emit_xmm_tmp_save(fr, int64_t{5}, tmp0, t0, st);
@@ -4143,7 +4074,7 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
   } else {
     const auto a = al_if((dx == bx), [&]() { return bx; }, [&]() { return ax; });
     const auto b = al_if((dx == bx), [&]() { return ax; }, [&]() { return bx; });
-    const auto t0 = xa_be_x64_pick_xmm_temp(al_list(dx, a, b));
+    const auto t0 = xa_be_x64_pick_xmm_temp(fr, al_list(dx, a, b));
     const auto tmp0 = xa_be_x64_fr_tmp0(fr);
     const auto s0 = xa_be_x64_emit_xmm_tmp_save(fr, int64_t{5}, tmp0, t0, st);
     const auto s1 = [&]() -> AlVal {

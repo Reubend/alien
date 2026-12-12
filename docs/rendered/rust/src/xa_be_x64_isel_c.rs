@@ -668,7 +668,7 @@ pub fn xa_be_x64_lower_inst_op_lb(ins: Val, ipos: Val, air_fn: Val, ctx: Val, st
             xa_be_x64_emit_f64_bits_xmm(bits, xa_be_x64_op_xmm_id(d0_xloc), st)
         } else if ((dty == "f32") && al_eq(xa_air_v_op_tag(src_op), sym("imm-f"))) {
             let dx = xa_be_x64_op_xmm_id(d0_xloc);
-            let tx = (if (dx >= 0) { dx } else { xa_be_x64_pick_xmm_temp(None) });
+            let tx = (if (dx >= 0) { dx } else { xa_be_x64_pick_xmm_temp(fr, None) });
             let tmp0 = xa_be_x64_fr_tmp0(fr);
             let s0 = (if (dx < 0) { xa_be_x64_emit_xmm_tmp_save(fr, 5, tmp0, tx, st) } else { st });
             let s1 = {
@@ -782,7 +782,7 @@ pub fn xa_be_x64_lower_inst_op_lc(ins: Val, ipos: Val, air_fn: Val, ctx: Val, st
         let dx = xa_be_x64_op_gpr_id(d0_xloc);
         let r_d = (if (dx >= 0) { dx } else { 11 });
         let sx = xa_be_x64_v_op_xid(head(args), loc_map, vmap, fr);
-        let tx = xa_be_x64_pick_xmm_temp(None);
+        let tx = xa_be_x64_pick_xmm_temp(fr, None);
         let tmp0 = xa_be_x64_fr_tmp0(fr);
         let s0 = if (sx >= 0) {
             xa_be_x64_emit(vec![93, r_d, sx], st)
@@ -798,7 +798,7 @@ pub fn xa_be_x64_lower_inst_op_lc(ins: Val, ipos: Val, air_fn: Val, ctx: Val, st
         xa_be_x64_store_gpr(d0_xloc, r_d, s0)
     } else if (opstr == "l.cvt.f64.i64") {
         let dx = xa_be_x64_op_xmm_id(d0_xloc);
-        let tx = (if (dx >= 0) { dx } else { xa_be_x64_pick_xmm_temp(None) });
+        let tx = (if (dx >= 0) { dx } else { xa_be_x64_pick_xmm_temp(fr, None) });
         let tmp0 = xa_be_x64_fr_tmp0(fr);
         let s0 = (if (dx < 0) { xa_be_x64_emit_xmm_tmp_save(fr, 5, tmp0, tx, st) } else { st });
         let s1 = {
@@ -814,7 +814,7 @@ pub fn xa_be_x64_lower_inst_op_lc(ins: Val, ipos: Val, air_fn: Val, ctx: Val, st
         }
     } else if (opstr == "l.cvt.f32.f64") {
         let dx = xa_be_x64_op_xmm_id(d0_xloc);
-        let tx = (if (dx >= 0) { dx } else { xa_be_x64_pick_xmm_temp(None) });
+        let tx = (if (dx >= 0) { dx } else { xa_be_x64_pick_xmm_temp(fr, None) });
         let tmp0 = xa_be_x64_fr_tmp0(fr);
         let s0 = (if (dx < 0) { xa_be_x64_emit_xmm_tmp_save(fr, 5, tmp0, tx, st) } else { st });
         let s1 = {
@@ -830,7 +830,7 @@ pub fn xa_be_x64_lower_inst_op_lc(ins: Val, ipos: Val, air_fn: Val, ctx: Val, st
         }
     } else if (opstr == "l.cvt.f64.f32") {
         let dx = xa_be_x64_op_xmm_id(d0_xloc);
-        let tx = (if (dx >= 0) { dx } else { xa_be_x64_pick_xmm_temp(None) });
+        let tx = (if (dx >= 0) { dx } else { xa_be_x64_pick_xmm_temp(fr, None) });
         let tmp0 = xa_be_x64_fr_tmp0(fr);
         let s0 = (if (dx < 0) { xa_be_x64_emit_xmm_tmp_save(fr, 5, tmp0, tx, st) } else { st });
         let s1 = {
@@ -973,7 +973,7 @@ pub fn xa_be_x64_lower_inst_op_lf(ins: Val, ipos: Val, air_fn: Val, ctx: Val, st
         let f32_p = (d0_ty.to_string() == "f32");
         let ety = (if al_truthy(&(f32_p)) { "f32" } else { "f64" });
         let dx = xa_be_x64_op_xmm_id(d0_xloc);
-        let tx = (if (dx >= 0) { dx } else { xa_be_x64_pick_xmm_temp(None) });
+        let tx = (if (dx >= 0) { dx } else { xa_be_x64_pick_xmm_temp(fr, None) });
         let tmp0 = xa_be_x64_fr_tmp0(fr);
         let s0 = (if (dx < 0) { xa_be_x64_emit_xmm_tmp_save(fr, 5, tmp0, tx, st) } else { st });
         let s1 = xa_be_x64_load_op_xmm_typed(head(args), ety, tx, loc_map, vmap, fr, data_map, s0);
@@ -1252,18 +1252,28 @@ pub fn xa_be_x64_lower_inst_op_lu(ins: Val, ipos: Val, air_fn: Val, ctx: Val, st
     } else if (opstr == "l.uge") {
         xa_be_x64_emit_cmp_b1("ae", d0_xloc, nth(0, args), nth(1, args), loc_map, vmap, fr, data_map, st)
     } else if ((opstr == "l.udiv") || (opstr == "l.urem")) {
-        xa_be_x64_emit_divrem(
-            opstr,
-            d0_ty,
-            d0_xloc,
+        xa_be_x64_leaf_tag_div(
+            data_map,
+            d0,
             nth(0, args),
             nth(1, args),
-            xa_air_inst_attrs(ins),
             loc_map,
             vmap,
             fr,
-            data_map,
-            st
+            st,
+            xa_be_x64_emit_divrem(
+                opstr,
+                d0_ty,
+                d0_xloc,
+                nth(0, args),
+                nth(1, args),
+                xa_air_inst_attrs(ins),
+                loc_map,
+                vmap,
+                fr,
+                data_map,
+                st
+            )
         )
     } else if (opstr == "l.umulh") {
         xa_be_x64_emit_mul_wide(
@@ -1574,18 +1584,28 @@ pub fn xa_be_x64_lower_inst_op_ls(ins: Val, ipos: Val, air_fn: Val, ctx: Val, st
             st
         )
     } else if ((opstr == "l.sdiv") || (opstr == "l.srem")) {
-        xa_be_x64_emit_divrem(
-            opstr,
-            d0_ty,
-            d0_xloc,
+        xa_be_x64_leaf_tag_div(
+            data_map,
+            d0,
             nth(0, args),
             nth(1, args),
-            xa_air_inst_attrs(ins),
             loc_map,
             vmap,
             fr,
-            data_map,
-            st
+            st,
+            xa_be_x64_emit_divrem(
+                opstr,
+                d0_ty,
+                d0_xloc,
+                nth(0, args),
+                nth(1, args),
+                xa_air_inst_attrs(ins),
+                loc_map,
+                vmap,
+                fr,
+                data_map,
+                st
+            )
         )
     } else if ((opstr == "l.store.rel") || (opstr == "l.store.sc")) {
         let has_ty = (pairp(args) && al_eq(xa_air_v_op_tag(head(args)), sym("imm-type")));

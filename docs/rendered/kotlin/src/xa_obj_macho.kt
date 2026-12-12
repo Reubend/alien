@@ -1428,8 +1428,11 @@ fun xaMachoNlistsStrLoop(nlists: Any?, blk: Any?, nblk: Any?, done: Any?): Any? 
     }
 }
 
-// Emit the 480-byte Mach-O 64-bit header, load commands (with MH_SUBSECTIONS_VIA_SYMBOLS), and 8-byte pad.
-fun xaMachoBuildHeader(plat: Any?, minos: Any?, sdk: Any?, textSz: Any?, dataAddr: Any?, dataSz: Any?, dataOff: Any?, bssAddr: Any?, bssSz: Any?, vmsize: Any?, filesize: Any?, trelOff: Any?, nTrel: Any?, drelOff: Any?, nDrel: Any?, symOff: Any?, nsyms: Any?, strOff: Any?, strSz: Any?, nLoc: Any?, nExtdef: Any?, afterGlob: Any?, nUndef: Any?): Any? {
+// Emit the Mach-O 64-bit header, load commands (with MH_SUBSECTIONS_VIA_SYMBOLS), and 8-byte pad: 480 bytes, or 560
+// when `leaf` is `#(addr size off)` of the Wave 4A-1 `__ALIEN,__leaf` metadata section (a fourth `section_64` after
+// `__bss`, `S_REGULAR | S_ATTR_DEBUG`, alignment 2^2, no relocations; Section 6.3).
+fun xaMachoBuildHeader(plat: Any?, minos: Any?, sdk: Any?, textSz: Any?, dataAddr: Any?, dataSz: Any?, dataOff: Any?, bssAddr: Any?, bssSz: Any?, vmsize: Any?, filesize: Any?, trelOff: Any?, nTrel: Any?, drelOff: Any?, nDrel: Any?, symOff: Any?, nsyms: Any?, strOff: Any?, strSz: Any?, nLoc: Any?, nExtdef: Any?, afterGlob: Any?, nUndef: Any?, leaf: Any?): Any? {
+    val fo = if (leaf == null) 480L else 560L
     val a0 = run {
         val __th_1 = null
         val __th_2 = xaMachoPushU32(4277009103L, __th_1)
@@ -1437,30 +1440,31 @@ fun xaMachoBuildHeader(plat: Any?, minos: Any?, sdk: Any?, textSz: Any?, dataAdd
         val __th_4 = xaMachoPushU32(0L, __th_3)
         val __th_5 = xaMachoPushU32(1L, __th_4)
         val __th_6 = xaMachoPushU32(4L, __th_5)
-        val __th_7 = xaMachoPushU32(440L, __th_6)
+        val __th_7 = xaMachoPushU32(fo - 40L, __th_6)
         val __th_8 = xaMachoPushU32(8192L, __th_7)
         xaMachoPushU32(0L, __th_8)
     }
     val a1 = run {
         val __th_1 = a0
         val __th_2 = xaMachoPushU32(25L, __th_1)
-        val __th_3 = xaMachoPushU32(312L, __th_2)
+        val __th_3 = xaMachoPushU32(fo - 168L, __th_2)
         val __th_4 = xaMachoPushFixedStr("", 16L, __th_3)
         val __th_5 = xaMachoPushU64(0L, __th_4)
         val __th_6 = xaMachoPushU64(vmsize, __th_5)
-        val __th_7 = xaMachoPushU64(480L, __th_6)
+        val __th_7 = xaMachoPushU64(fo, __th_6)
         val __th_8 = xaMachoPushU64(filesize, __th_7)
         val __th_9 = xaMachoPushU32(7L, __th_8)
         val __th_10 = xaMachoPushU32(7L, __th_9)
-        val __th_11 = xaMachoPushU32(3L, __th_10)
+        val __th_11 = xaMachoPushU32(if (leaf == null) 3L else 4L, __th_10)
         xaMachoPushU32(0L, __th_11)
     }
-    val a2 = run {
+    val a2b = run {
         val __th_1 = a1
-        val __th_2 = xaMachoPushSect64("__text", "__TEXT", 0L, textSz, 480L, 4L, trelOff, nTrel, 2147484672L, __th_1)
+        val __th_2 = xaMachoPushSect64("__text", "__TEXT", 0L, textSz, fo, 4L, trelOff, nTrel, 2147484672L, __th_1)
         val __th_3 = xaMachoPushSect64("__data", "__DATA", dataAddr, dataSz, dataOff, 4L, drelOff, nDrel, 0L, __th_2)
         xaMachoPushSect64("__bss", "__DATA", bssAddr, bssSz, 0L, 4L, 0L, 0L, 1L, __th_3)
     }
+    val a2 = if (leaf == null) a2b else xaMachoPushSect64("__leaf", "__ALIEN", leaf[0], leaf[1], leaf[2], 2L, 0L, 0L, 33554432L, a2b)
     val a3 = run {
         val __th_1 = a2
         val __th_2 = xaMachoPushU32(50L, __th_1)
@@ -1511,25 +1515,30 @@ fun xaObjMachoEmit(bundle0: Any?): Any? {
     val textSz = textStr.size
     val dataSz = dataStr.size
     val bssRaw = xaObjBBss(bundle)
+    val leafStr = xaObjBLeafMeta(bundle)
+    val leafSz = if (leafStr == null) 0L else leafStr.length
     val _schk = run {
         if (!numberp(bssRaw) ||
             bssRaw < 0L ||
             textSz > 2147483647L ||
             dataSz > 2147483647L ||
-            bssRaw > 2147483647L) {
+            bssRaw > 2147483647L ||
+            leafSz > 2147483647L) {
             error("xa-obj-macho-emit: section size out of 32-bit Mach-O range")
         } else {
             true
         }
     }
     val bssSz = bssRaw
-    val fileoff = 480L
+    val fileoff = if (leafStr == null) 480L else 560L
     val dataAddr = xaMachoAlignUp(textSz, 16L)
     val textPad = dataAddr - textSz
     val dataOff = fileoff + dataAddr
-    val bssAddr = xaMachoAlignUp(dataAddr + dataSz, 16L)
+    val leafAddr = xaMachoAlignUp(dataAddr + dataSz, 4L)
+    val leafPad = if (leafStr == null) 0L else leafAddr - (dataAddr + dataSz)
+    val bssAddr = xaMachoAlignUp((if (leafStr == null) dataAddr + dataSz else leafAddr) + leafSz, 16L)
     val vmsize = bssAddr + bssSz
-    val filesize = (dataOff + dataSz) - fileoff
+    val filesize = ((dataOff + dataSz) + (leafPad + leafSz)) - fileoff
     val localsIn = xaObjBLocals(bundle)
     val globalsIn = xaObjBGlobals(bundle)
     val trelocsIn = xaObjBTrelocs(bundle)
@@ -1629,7 +1638,7 @@ fun xaObjMachoEmit(bundle0: Any?): Any? {
     val dataPats = drelRes.first
     val drelEnc = drelRes.second
     val nDrel = xaListLen(drelEnc)
-    val afterData = dataOff + dataSz
+    val afterData = (dataOff + dataSz) + (leafPad + leafSz)
     val relBase = xaMachoAlignUp(afterData, 8L)
     val relPad = relBase - afterData
     val trelOff = if (nTrel > 0L) relBase else 0L
@@ -1643,9 +1652,30 @@ fun xaObjMachoEmit(bundle0: Any?): Any? {
     val strBytes = nth(1L, stRes)
     val nlists = nth(2L, stRes)
     val hdrStr = xaMachoBuildHeader(
-        plat, minos, sdk, textSz, dataAddr, dataSz, dataOff, bssAddr, bssSz, vmsize,
-        filesize, trelOff, nTrel, drelOff, nDrel, symOff, nsyms, strOff, strSz,
-        nLoc, nExtdef, afterGlob, nUndef
+        plat,
+        minos,
+        sdk,
+        textSz,
+        dataAddr,
+        dataSz,
+        dataOff,
+        bssAddr,
+        bssSz,
+        vmsize,
+        filesize,
+        trelOff,
+        nTrel,
+        drelOff,
+        nDrel,
+        symOff,
+        nsyms,
+        strOff,
+        strSz,
+        nLoc,
+        nExtdef,
+        afterGlob,
+        nUndef,
+        if (leafStr == null) null else listOf(leafAddr, leafSz, fileoff + leafAddr)
     )
     return bytesConcat(
         listOf(
@@ -1653,6 +1683,8 @@ fun xaObjMachoEmit(bundle0: Any?): Any? {
             textStr2,
             xaMachoZerosStr(textPad),
             xaMachoPatchDataStr(dataStr, 0L, dataPats, null),
+            xaMachoZerosStr(leafPad),
+            if (leafStr == null) "" else leafStr,
             xaMachoZerosStr(relPad),
             trelStr,
             xaMachoRelocsStrLoop(drelEnc, null, 0L, null),

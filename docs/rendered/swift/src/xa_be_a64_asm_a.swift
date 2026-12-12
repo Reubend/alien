@@ -1043,7 +1043,10 @@ func xaBeA64PeepFoldMovOp(_ d: Any?, _ s: Any?, _ ins1: Any?) -> Any? {
         }
     case "add-r", "sub-r", "adds-r", "subs-r", "and-r", "bic-r", "orr-r", "eor-r", "orn-r", "mul", "smulh", "umulh", "sdiv", "udiv", "udiv32", "lslv", "lsrv", "asrv", "rorv", "rorv32":
         if (nth(1, ins1) == d && (nth(2, ins1) == d || nth(3, ins1) == d)) {
-            return [op1, d, (nth(2, ins1) == d ? s : nth(2, ins1)), (nth(3, ins1) == d ? s : nth(3, ins1))]
+            return xaBeLeafKeepDivTag(
+                ins1,
+                [op1, d, (nth(2, ins1) == d ? s : nth(2, ins1)), (nth(3, ins1) == d ? s : nth(3, ins1))]
+            )
         } else {
             return nil
         }
@@ -1656,7 +1659,7 @@ func xaBeA64PeepCopyPropFpd(_ ins: Any?, _ copyM: Any?, _ fpd: Any?) -> Any? {
             if (na == a && nb == b) {
                 return ins
             } else {
-                return [op, nth(1, ins), na, nb]
+                return xaBeLeafKeepDivTag(ins, [op, nth(1, ins), na, nb])
             }
         case "add-r-lsl", "add-r-lsr", "add-r-asr", "sub-r-lsl", "sub-r-lsr", "sub-r-asr", "and-r-lsl", "and-r-lsr", "and-r-asr", "orr-r-lsl", "orr-r-lsr", "orr-r-asr", "eor-r-lsl", "eor-r-lsr", "eor-r-asr", "csel", "csinc", "csinv", "csneg", "ldr-rx", "ldr-rw", "ldrsw-rx", "ldr-rh", "ldrsh-rx", "ldr-rb", "ldrsb-rx", "ldr-rd", "ldr-rs", "ldr-rq", "str-rd", "str-rs", "str-rq":
             let a = nth(2, ins)

@@ -1450,7 +1450,7 @@ xa_obj_prune_bss_bundle(Bundle) ->
 
 %% Build `.shstrtab` bytes and section-name offset table for executable section `text-sec-name` (default `".text"`).
 % local
-xa_obj_elf_build_shstr(TextSecName) ->
+xa_obj_elf_build_shstr(TextSecName, LeafP) ->
     RtName = (".rela" ++ TextSecName),
     OText = 1,
     OData = al_wrap((OText + al_wrap((al_len(TextSecName) + 1)))),
@@ -1473,8 +1473,17 @@ xa_obj_elf_build_shstr(TextSecName) ->
         _Th9 = xa_obj_elf_push_cstr(".shstrtab", _Th8),
         xa_obj_elf_push_cstr(".note.GNU-stack", _Th9)
     end,
-    ShstrStr = xa_obj_elf_blist_str_loop(lists:reverse(ShstrRev), nil, 0, nil),
-    [ShstrStr, OText, OData, OBss, ORt, ORd, OSym, OStr, OShstr, OGnu].
+    OLeaf = al_wrap((OGnu + 16)),
+    ShstrStr = xa_obj_elf_blist_str_loop(
+        lists:reverse(case al_truthy(LeafP) of
+            true -> xa_obj_elf_push_cstr(".note.alien.leaf", ShstrRev);
+            false -> ShstrRev
+        end),
+        nil,
+        0,
+        nil
+    ),
+    [ShstrStr, OText, OData, OBss, ORt, ORd, OSym, OStr, OShstr, OGnu, OLeaf].
 
 %% Extract optional tail metadata slot `(text-sec-name text-align explicit-sizes-map)` from `bundle`, defaulting to `(".text" 32 nil)`.
 % local
@@ -2191,7 +2200,14 @@ xa_obj_elf_emit(Bundle0) ->
     ),
     RtSz = al_len(RtStr),
     RdSz = al_len(RdStr),
-    Shs = xa_obj_elf_build_shstr(TextSecName),
+    LeafNote = begin
+        M = xa_obj_b_leaf_meta(Bundle),
+        case (M =:= nil orelse M =:= []) of
+            true -> nil;
+            false -> xa_obj_leaf_elf_note(M)
+        end
+    end,
+    Shs = xa_obj_elf_build_shstr(TextSecName, (not (LeafNote =:= nil orelse LeafNote =:= []))),
     ShstrStr = al_nth(0, Shs),
     ShstrSz = al_len(ShstrStr),
     _Uchk = case ((FirstGlobal > 4294967295) orelse (ExtStart > 4294967295) orelse (StrSz > 4294967295)) of
@@ -2217,10 +2233,24 @@ xa_obj_elf_emit(Bundle0) ->
     StrOff = al_wrap((SymOff + SymSz)),
     ShstrOff = al_wrap((StrOff + StrSz)),
     GnustackOff = al_wrap((ShstrOff + ShstrSz)),
-    ShdrOff = xa_obj_elf_align(GnustackOff, 8),
-    PadShdr = al_wrap((ShdrOff - GnustackOff)),
+    LeafOff = xa_obj_elf_align(GnustackOff, 4),
+    LeafEnd = case (LeafNote =:= nil orelse LeafNote =:= []) of
+        true -> GnustackOff;
+        false -> al_wrap((LeafOff + al_len(LeafNote)))
+    end,
+    ShdrOff = xa_obj_elf_align(LeafEnd, 8),
+    PadShdr = al_wrap((ShdrOff - LeafEnd)),
     EhdrStr = xa_obj_elf_blist_str_loop(
-        lists:reverse(xa_obj_elf_push_ehdr(EMachine, ShdrOff, 10, 8, nil)),
+        lists:reverse(xa_obj_elf_push_ehdr(
+            EMachine,
+            ShdrOff,
+            case (LeafNote =:= nil orelse LeafNote =:= []) of
+                true -> 10;
+                false -> 11
+            end,
+            8,
+            nil
+        )),
         nil,
         0,
         nil
@@ -2236,7 +2266,8 @@ xa_obj_elf_emit(Bundle0) ->
         _Th8 = xa_obj_elf_push_shdr(al_nth(6, Shs), 2, 0, 0, SymOff, SymSz, 7, FirstGlobal, 8, 24, _Th7),
         _Th9 = xa_obj_elf_push_shdr(al_nth(7, Shs), 3, 0, 0, StrOff, StrSz, 0, 0, 1, 0, _Th8),
         _Th10 = xa_obj_elf_push_shdr(al_nth(8, Shs), 3, 0, 0, ShstrOff, ShstrSz, 0, 0, 1, 0, _Th9),
-        xa_obj_elf_push_shdr(al_nth(9, Shs), 1, 0, 0, GnustackOff, 0, 0, 0, 1, 0, _Th10)
+        _Th11 = xa_obj_elf_push_shdr(al_nth(9, Shs), 1, 0, 0, GnustackOff, 0, 0, 0, 1, 0, _Th10),
+        xa_be_leaf_elf_note_shdr(LeafNote, al_nth(10, Shs), LeafOff, _Th11)
     end,
     ShdrStr = xa_obj_elf_blist_str_loop(lists:reverse(ShdrRev), nil, 0, nil),
     bytes_concat(
@@ -2252,6 +2283,14 @@ xa_obj_elf_emit(Bundle0) ->
             SymStr,
             StrStr,
             ShstrStr,
+            case (LeafNote =:= nil orelse LeafNote =:= []) of
+                true -> "";
+                false -> xa_obj_elf_zeros_str(al_wrap((LeafOff - GnustackOff)))
+            end,
+            case (LeafNote =:= nil orelse LeafNote =:= []) of
+                true -> "";
+                false -> LeafNote
+            end,
             xa_obj_elf_zeros_str(PadShdr),
             ShdrStr
         ]

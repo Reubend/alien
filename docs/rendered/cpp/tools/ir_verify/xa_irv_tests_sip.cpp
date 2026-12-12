@@ -7848,7 +7848,7 @@ inline std::vector<AlVal> al_sys_exec(const AlVal&, const std::string&) { return
         sexp(sexp(al_sym("a"), al_sym("val")), sexp(al_sym("b"), al_sym("val"))),
         al_sym("->"),
         sexp(al_sym("val")),
-        sexp(al_sym("attrs"), al_sym("noguard")),
+        sexp(al_sym("attrs")),
         sexp(
           al_sym("block"),
           al_sym("b0"),
@@ -8678,7 +8678,7 @@ inline std::vector<AlVal> al_sys_exec(const AlVal&, const std::string&) { return
             sexp(sexp(al_sym("a"), al_sym("val"))),
             al_sym("->"),
             sexp(al_sym("val")),
-            sexp(al_sym("attrs"), al_sym("noguard")),
+            sexp(al_sym("attrs")),
             sexp(
               al_sym("block"),
               al_sym("b0"),
@@ -8697,7 +8697,7 @@ inline std::vector<AlVal> al_sys_exec(const AlVal&, const std::string&) { return
             sexp(sexp(al_sym("a"), al_sym("val"))),
             al_sym("->"),
             sexp(al_sym("val")),
-            sexp(al_sym("attrs"), al_sym("noguard")),
+            sexp(al_sym("attrs")),
             sexp(
               al_sym("block"),
               al_sym("b0"),
@@ -9038,7 +9038,7 @@ inline std::vector<AlVal> al_sys_exec(const AlVal&, const std::string&) { return
         sexp(sexp(al_sym("a"), al_sym("val")), sexp(al_sym("b"), al_sym("val"))),
         al_sym("->"),
         sexp(al_sym("val")),
-        sexp(al_sym("attrs"), al_sym("noguard")),
+        sexp(al_sym("attrs")),
         sexp(
           al_sym("block"),
           al_sym("b0"),
@@ -9215,7 +9215,7 @@ inline std::vector<AlVal> al_sys_exec(const AlVal&, const std::string&) { return
             sexp(sexp(al_sym("a"), al_sym("val")), sexp(al_sym("b"), al_sym("val"))),
             al_sym("->"),
             sexp(al_sym("val")),
-            sexp(al_sym("attrs"), al_sym("noguard")),
+            sexp(al_sym("attrs")),
             sexp(
               al_sym("block"),
               al_sym("b0"),
@@ -9244,7 +9244,7 @@ inline std::vector<AlVal> al_sys_exec(const AlVal&, const std::string&) { return
             sexp(sexp(al_sym("a"), al_sym("val")), sexp(al_sym("b"), al_sym("val"))),
             al_sym("->"),
             sexp(al_sym("val")),
-            sexp(al_sym("attrs"), al_sym("noguard")),
+            sexp(al_sym("attrs")),
             sexp(
               al_sym("block"),
               al_sym("b0"),

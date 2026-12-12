@@ -762,7 +762,7 @@ func xavA64CspLitI64Dump(fname string, w int64, reloadP bool) []any {
 				},
 				alSym("->"),
 				[]any{alSym("val")},
-				[]any{alSym("attrs"), alSym("noguard")},
+				[]any{alSym("attrs")},
 				[]any{
 					alSym("block"),
 					alSym("entry"),
@@ -906,7 +906,7 @@ func xavA64R14PhiDump(prefix string, mode AlSym) []any {
 				[]any{[]any{alSym("x"), alSym("val")}, []any{alSym("c"), alSym("b1")}},
 				alSym("->"),
 				[]any{alSym("val")},
-				[]any{alSym("attrs"), alSym("noguard")},
+				[]any{alSym("attrs")},
 				[]any{
 					alSym("block"),
 					alSym("entry"),
@@ -937,7 +937,7 @@ func xavA64R14PhiDump(prefix string, mode AlSym) []any {
 				},
 				alSym("->"),
 				[]any{alSym("val")},
-				[]any{alSym("attrs"), alSym("noguard")},
+				[]any{alSym("attrs")},
 				[]any{
 					alSym("block"),
 					alSym("entry"),
@@ -988,7 +988,7 @@ func xavA64R14PhiDump(prefix string, mode AlSym) []any {
 				}(),
 				alSym("->"),
 				[]any{alSym("val")},
-				[]any{alSym("attrs"), alSym("noguard")},
+				[]any{alSym("attrs")},
 				[]any{
 					alSym("block"),
 					alSym("entry"),
@@ -1033,7 +1033,7 @@ func xavA64R14PhiDump(prefix string, mode AlSym) []any {
 				[]any{[]any{alSym("x"), alSym("val")}, []any{alSym("c"), alSym("b1")}},
 				alSym("->"),
 				[]any{alSym("val")},
-				[]any{alSym("attrs"), alSym("noguard")},
+				[]any{alSym("attrs")},
 				[]any{
 					alSym("block"),
 					alSym("entry"),
@@ -1058,7 +1058,7 @@ func xavA64R14PhiDump(prefix string, mode AlSym) []any {
 				},
 				alSym("->"),
 				[]any{alSym("val")},
-				[]any{alSym("attrs"), alSym("noguard")},
+				[]any{alSym("attrs")},
 				[]any{
 					alSym("block"),
 					alSym("entry"),
@@ -1087,7 +1087,7 @@ func xavA64R14PhiDump(prefix string, mode AlSym) []any {
 				},
 				alSym("->"),
 				[]any{alSym("val")},
-				[]any{alSym("attrs"), alSym("noguard")},
+				[]any{alSym("attrs")},
 				[]any{
 					alSym("block"),
 					alSym("entry"),
@@ -1582,7 +1582,7 @@ func xavA64L2AirDump(fname string, insts []any) []any {
 				[]any{[]any{alSym("a"), alSym("val")}},
 				alSym("->"),
 				[]any{alSym("val")},
-				[]any{alSym("attrs"), alSym("noguard")},
+				[]any{alSym("attrs")},
 				[]any{
 					alSym("block"),
 					alSym("b0"),

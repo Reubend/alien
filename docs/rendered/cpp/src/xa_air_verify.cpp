@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 124 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 122 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -440,6 +440,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 }
 
 [[nodiscard]] AlVal xa_air_v_check_inst_types_call_ext_hook(auto opstr, auto args, auto dsts, auto valtbl, auto fn_name, auto blk_name, auto src, auto errs);
+[[nodiscard]] AlVal xa_air_v_verify_fn_opts2(auto fn, auto mod_attrs, auto fn_map, auto data_map, auto allow_priv_p, auto allow_leaf_bail_p);
 [[nodiscard]] AlVal xa_air_verify_mod_ext_opts(auto mod, auto allow_priv_p, auto ext_sigs);
 
 /// Validates every refinement fact in a list against xa-air-fact-valid-p, recording verifier errors.
@@ -4909,154 +4910,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   }
 }
 
-/// Verifies ret operand count and types against the function's return signature (honoring var-results).
-[[nodiscard]] AlVal xa_air_v_check_ret_types(auto targs, auto rets, auto var_results, auto idx, auto fn_name, auto blk_name, auto src, auto valtbl, auto errs) {
-  if (al_is_null(targs) && (al_truthy(var_results) || al_is_null(rets))) {
-    return errs;
-  } else if (al_is_null(targs) || al_is_null(rets)) {
-    return xa_air_v_push_err(
-      errs,
-      fn_name,
-      blk_name,
-      src,
-      "Return operand count does not match function signature"
-    );
-  } else {
-    const auto aty = xa_air_v_op_type(al_head(targs), valtbl);
-    const auto rty = al_head(rets);
-    const auto e1 = [&]() -> AlVal {
-      if (al_is_null(aty) ||
-        al_is_null(rty) ||
-        (!al_truthy(xa_air_type_valid_p(rty))) ||
-        al_truthy(xa_air_type_eq_p(aty, rty))) {
-        if (al_is_null(aty) && (!(al_eq(xa_air_v_op_tag(al_head(targs)), al_sym("var"))))) {
-          return xa_air_v_push_err(
-            errs,
-            fn_name,
-            blk_name,
-            src,
-            xa_cat4(
-              "Invalid ret operand #",
-              al_str(idx),
-              " for expected type ",
-              al_format_sexp(rty)
-            )
-          );
-        } else {
-          return errs;
-        }
-      } else {
-        return xa_air_v_push_err(
-          errs,
-          fn_name,
-          blk_name,
-          src,
-          xa_cat4(
-            "Return type mismatch at #",
-            al_str(idx),
-            ": expected ",
-            xa_cat3(al_format_sexp(rty), ", got ", al_format_sexp(aty))
-          )
-        );
-      }
-    }();
-    return xa_air_v_check_ret_types(
-      al_tail(targs),
-      al_tail(rets),
-      var_results,
-      al_fx_add(idx, int64_t{1}),
-      fn_name,
-      blk_name,
-      src,
-      valtbl,
-      e1
-    );
-  }
-}
-
-/// Verifies that a trap terminator supplies a recognized AIR runtime trap kind.
-[[nodiscard]] AlVal xa_air_v_check_trap_term(auto targs, auto fn_name, auto blk_name, auto src, auto errs) {
-  if (al_is_null(targs)) {
-    return xa_air_v_push_err(errs, fn_name, blk_name, src, "trap terminator missing kind operand");
-  } else {
-    const auto a0 = al_head(targs);
-    const auto tag = xa_air_v_op_tag(a0);
-    const auto k = [&]() -> AlVal {
-      if (al_eq(tag, al_sym("imm-kind")) ||
-        al_eq(tag, al_sym("imm-sym")) ||
-        al_eq(tag, al_sym("imm-str"))) {
-        return xa_air_v_op_arg1(a0);
-      } else if (al_is_str(a0) || al_is_sym(a0)) {
-        return al_str(a0);
-      } else {
-        return nullptr;
-      }
-    }();
-    if (al_is_null(k) || al_is_null(xa_air_trap_valid_p(k))) {
-      return xa_air_v_push_err(
-        errs,
-        fn_name,
-        blk_name,
-        src,
-        al_cat("Invalid trap kind ", al_format_sexp(a0))
-      );
-    } else {
-      return errs;
-    }
-  }
-}
-
-/// Verifies that a switch terminator has unique arm keys and ends with a default blk-ref.
-[[nodiscard]] AlVal xa_air_v_check_switch_arms(auto rest, auto seen_keys, auto fn_name, auto blk_name, auto src, auto errs) {
-  if (al_is_null(rest)) {
-    return xa_air_v_push_err(errs, fn_name, blk_name, src, "switch missing default blk-ref");
-  } else if (al_is_null(al_tail(rest))) {
-    if (al_eq(xa_air_v_op_tag(al_head(rest)), al_sym("blk-ref"))) {
-      return errs;
-    } else {
-      return xa_air_v_push_err(
-        errs,
-        fn_name,
-        blk_name,
-        src,
-        "switch final arg must be default blk-ref"
-      );
-    }
-  } else {
-    const auto a = al_head(rest);
-    if (!(al_eq(xa_air_v_op_tag(a), al_sym("sw-arm")))) {
-      return xa_air_v_push_err(errs, fn_name, blk_name, src, "switch arm must be sw-arm");
-    } else {
-      const auto k = xa_air_v_op_arg1(a);
-      if (al_truthy(xa_sb_has_p(k, seen_keys))) {
-        return xa_air_v_check_switch_arms(
-          al_tail(rest),
-          seen_keys,
-          fn_name,
-          blk_name,
-          src,
-          xa_air_v_push_err(
-            errs,
-            fn_name,
-            blk_name,
-            src,
-            al_cat("Duplicate switch arm key ", al_format_sexp(k))
-          )
-        );
-      } else {
-        return xa_air_v_check_switch_arms(
-          al_tail(rest),
-          xa_sb_put(k, true, seen_keys),
-          fn_name,
-          blk_name,
-          src,
-          errs
-        );
-      }
-    }
-  }
-}
-
 /// Computes a feature bitmask (ptr, young, unique) over a parameter list to gate optional verifier passes.
 [[nodiscard]] AlVal xa_air_v_params_feat_mask(auto params, auto valtbl, auto mask) {
   if (al_is_null(params)) {
@@ -5885,7 +5738,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 }
 
 /// Verifies a block's terminator opcode, arity, operands, ret/catch-ret ABI limits, br/switch/trap, and tailcall sigs.
-[[nodiscard]] AlVal xa_air_v_check_term_struct(auto term, auto blocks, auto blkidx, auto valtbl, auto data_map, auto fn_map, auto fn_rets, auto fn_name, auto blk_name, auto errs) {
+[[nodiscard]] AlVal xa_air_v_check_term_struct(auto term, auto blocks, auto blkidx, auto valtbl, auto data_map, auto fn_map, auto fn_rets, auto fn_name, auto blk_name, auto allow_leaf_bail_p, auto errs) {
   if (al_is_null(term)) {
     return xa_air_v_push_err(errs, fn_name, blk_name, nullptr, "Block is missing a terminator");
   } else {
@@ -6068,7 +5921,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
           return e2;
         }
       } else if (al_equal(opstr, "trap")) {
-        return xa_air_v_check_trap_term(args, fn_name, blk_name, src, e2);
+        return xa_air_v_check_trap_term(args, fn_name, blk_name, src, allow_leaf_bail_p, e2);
       } else if (al_truthy(xa_air_v_tailcall_op_p(opstr))) {
         return xa_air_v_check_tailcall_term(
           term,
@@ -6091,7 +5944,8 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 }
 
 /// Iterates over all basic blocks to verify blkidx consistency, block params, instructions, and terminators.
-[[nodiscard]] AlVal xa_air_v_check_blks_struct(auto blocks, auto b, auto nb, auto blkidx, auto valtbl, auto data_map, auto fn_map, auto fn_rets, auto seen_defs, auto fmask, auto fn_name, auto priv_p, auto errs) {
+/// `allow-leaf-bail-p` is carried unchanged into every terminator check (xa-air-v-check-trap-term).
+[[nodiscard]] AlVal xa_air_v_check_blks_struct(auto blocks, auto b, auto nb, auto blkidx, auto valtbl, auto data_map, auto fn_map, auto fn_rets, auto seen_defs, auto fmask, auto fn_name, auto priv_p, auto allow_leaf_bail_p, auto errs) {
   if (b >= nb) {
     return al_list(seen_defs, errs, fmask);
   } else {
@@ -6145,6 +5999,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       fn_rets,
       fn_name,
       bname,
+      allow_leaf_bail_p,
       _x_th_2
     );
     return xa_air_v_check_blks_struct(
@@ -6160,6 +6015,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       fm2,
       fn_name,
       priv_p,
+      allow_leaf_bail_p,
       _x_th_3
     );
   }
@@ -6837,7 +6693,14 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 }
 
 /// Runs the full target-neutral AIR verifier pipeline on one function (structure, SSA, dom, regions, P1, alloc, reuse, caps).
+/// Unchanged 5-argument entry: delegates with `allow-leaf-bail-p = nil`, so any `"leaf_bail"` trap is rejected.
 [[nodiscard]] AlVal xa_air_v_verify_fn_opts(auto fn, auto mod_attrs, auto fn_map, auto data_map, auto allow_priv_p) {
+  return xa_air_v_verify_fn_opts2(fn, mod_attrs, fn_map, data_map, allow_priv_p, nullptr);
+}
+
+/// Internal entry (docs/ALIEN-LEAF-CABI-DESIGN.md Section 5.1): leaf clones call it with `allow-priv-p = nil` and
+/// `allow-leaf-bail-p = t`; unprivileged `"noguard"` and `"no-tc"` are each rejected regardless of the flag.
+[[nodiscard]] AlVal xa_air_v_verify_fn_opts2(auto fn, auto mod_attrs, auto fn_map, auto data_map, auto allow_priv_p, auto allow_leaf_bail_p) {
   const auto fn_name = xa_air_fn_name(fn);
   const auto blocks = xa_air_fn_blocks(fn);
   const auto nb = xa_air_v_nblks(blocks);
@@ -6875,17 +6738,30 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       return e0p;
     }
   }();
+  const auto e0t = [&]() -> AlVal {
+    if (al_is_null(priv_p) && al_truthy(xa_air_v_has_attr_p(fattrs, "no-tc"))) {
+      return xa_air_v_push_err(
+        e0a,
+        fn_name,
+        nullptr,
+        nullptr,
+        "Function attr no-tc requires privileged module"
+      );
+    } else {
+      return e0a;
+    }
+  }();
   const auto e0b = [&]() -> AlVal {
     if (al_is_null(priv_p) && al_truthy(xa_air_v_has_attr_p(fattrs, "entry"))) {
       return xa_air_v_push_err(
-        e0a,
+        e0t,
         fn_name,
         nullptr,
         nullptr,
         "Function attr entry requires privileged module"
       );
     } else {
-      return e0a;
+      return e0t;
     }
   }();
   const auto e0c = [&]() -> AlVal {
@@ -6955,6 +6831,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       feat_mask0,
       fn_name,
       priv_p,
+      allow_leaf_bail_p,
       e2
     );
     const auto seen_defs = al_nth(int64_t{0}, sres);

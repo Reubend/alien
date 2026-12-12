@@ -2115,7 +2115,7 @@
       (xav-air-neg-expected-group-10) (xav-air-neg-expected-group-11) (xav-air-neg-expected-group-12)
       (xav-air-neg-expected-group-13) (xav-air-neg-expected-group-14) (xav-air-neg-expected-group-15)
       (xav-air-neg-expected-group-16) (xav-air-neg-expected-group-17) (xav-air-neg-expected-group-18)
-      (xav-air-neg-expected-soundness)) nil))
+      (xav-air-neg-expected-soundness) (xav-air-neg-expected-leaf)) nil))
 
 ;; Look up the value paired with string key K in a (str . str) alist, or nil.
 (def xav-alist-str-get ((xs xai-str-pair-list) (k str))

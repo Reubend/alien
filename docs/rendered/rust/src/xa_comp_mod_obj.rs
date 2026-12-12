@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 208 fns, 0 structs | 23 effectful]
+// [Alien pure view (rust) | 210 fns, 0 structs | 24 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -1770,7 +1770,8 @@ fn xa_obj_emit_elf_with_dbg(bundle: Val, cmod: Val, td: Val) -> Val {
             tail(sp),
             xa_cmod_xcmdbg(cmod),
             xa_cmod_xcmfuns(cmod),
-            (if pairp(tt) { head(tt) } else { None })
+            (if pairp(tt) { head(tt) } else { None }),
+            xa_obj_b_leaf_unw(head(sp))
         ];
         xa_dwarf_obj_add_ext(obj, dbg, extra)
     }
@@ -1902,7 +1903,12 @@ fn xa_obj_finish_x64_tmpl(cmod0: Val, top_fn: Val, lib_p: Val, lib_pfx: Val, exp
         cons(sym("rt-bss-labels"), rt_bss_labels),
         cons(sym("target"), tgt_desc)
     ];
-    let bundle = xa_obj_x64_emit_bundle_with_tmpl(ncode, ndata, head(tail(rt_split)), gdefs, ext_syms, bopts, rt_pos, rt_sdefs, rt_cacc);
+    let bundle = xa_obj_leaf_attach(
+        xa_obj_x64_emit_bundle_with_tmpl(ncode, ndata, head(tail(rt_split)), gdefs, ext_syms, bopts, rt_pos, rt_sdefs, rt_cacc),
+        ncode,
+        "x86-64",
+        (if al_truthy(&(lib_p)) { exp_csyms } else { None })
+    );
     xa_obj_emit_elf_with_dbg(bundle, modf, tgt_desc)
 }
 
@@ -2169,7 +2175,12 @@ pub fn xa_obj_finish_x64(cmod0: Val, lmod: Val, top_fn: Val, fn_lbl_map: Val, da
                 cons(sym("win64"), win64_p),
                 cons(sym("target"), tgt_desc)
             ];
-            let bundle = xa_emit_x64_obj_bundle_opts(ncode, ndata, head(tail(rt_split)), gdefs, ext_syms, bopts);
+            let bundle = xa_obj_leaf_attach(
+                xa_emit_x64_obj_bundle_opts(ncode, ndata, head(tail(rt_split)), gdefs, ext_syms, bopts),
+                ncode,
+                "x86-64",
+                (if al_truthy(&(lib_p)) { exp_csyms } else { None })
+            );
             if ((!tgt_desc.is_none()) && al_truthy(&(xa_tgt_coff_p(tgt_desc)))) {
                 let dbg = (if (xa_list_len(tgt_desc) > 8) { nth(8, tgt_desc) } else { None });
                 if dbg.is_none() {
@@ -2598,7 +2609,12 @@ pub fn xa_obj_a64_build_bundle(ir: Val, lib_p: Val, lib_pfx: Val, minos: Val, sd
         cons(sym("sdk"), xa_obj_parse_ver(sdk)),
         cons(sym("bss-lbls"), nth(4, ir))
     ];
-    let bundle = xa_be_a64_emit_obj_bundle(nth(0, ir), nth(1, ir), nth(2, ir), nth(3, ir), None, tgt_desc, opts);
+    let bundle = xa_obj_leaf_attach(
+        xa_be_a64_emit_obj_bundle(nth(0, ir), nth(1, ir), nth(2, ir), nth(3, ir), None, tgt_desc, opts),
+        nth(0, ir),
+        "aarch64",
+        xa_be_leaf_gm_exports(nth(3, ir), lib_p, lib_pfx)
+    );
     let _xchk = xa_obj_check_exts(xa_obj_b_exts(bundle), xa_obj_allowed_exts_td(exts, tgt_desc));
     bundle
 }
@@ -2617,12 +2633,18 @@ pub fn xa_obj_finish_a64(cmod0: Val, lmod: Val, top_fn: Val, fn_lbl_map: Val, da
     if al_truthy(&(xa_tgt_apple_p(tgt_desc))) {
         let sp = (if dbg.is_none() { cons(bundle, None) } else { xa_dwo_split_xdbg_bundle(bundle) });
         let pb = xa_obj_prune_bss_bundle(head(sp));
-        let obj = xa_obj_macho_emit(pb);
+        let obj = xa_obj_leaf_apple_emit(pb, tgt_desc);
         if dbg.is_none() {
             obj
         } else {
             let tt = xa_cmod_typtbl(cmod0);
-            let extra = vec![tail(sp), dctx, xa_cmod_xcmfuns(cmod0), (if pairp(tt) { head(tt) } else { None })];
+            let extra = vec![
+                tail(sp),
+                dctx,
+                xa_cmod_xcmfuns(cmod0),
+                (if pairp(tt) { head(tt) } else { None }),
+                xa_obj_b_leaf_unw(pb)
+            ];
             xa_dwarf_obj_macho_add_ext(obj, dbg, cons(xa_obj_b_locals(pb), xa_obj_b_globals(pb)), extra)
         }
     } else if dbg.is_none() {
@@ -2631,7 +2653,13 @@ pub fn xa_obj_finish_a64(cmod0: Val, lmod: Val, top_fn: Val, fn_lbl_map: Val, da
         let sp = xa_dwo_split_xdbg_bundle(bundle);
         let obj = xa_obj_elf_emit(head(sp));
         let tt = xa_cmod_typtbl(cmod0);
-        let extra = vec![tail(sp), dctx, xa_cmod_xcmfuns(cmod0), (if pairp(tt) { head(tt) } else { None })];
+        let extra = vec![
+            tail(sp),
+            dctx,
+            xa_cmod_xcmfuns(cmod0),
+            (if pairp(tt) { head(tt) } else { None }),
+            xa_obj_b_leaf_unw(head(sp))
+        ];
         xa_dwarf_obj_add_ext(obj, dbg, extra)
     }
 }
@@ -3558,8 +3586,16 @@ pub fn xa_compile_air_obj_cli() -> Val {
 // local
 // !caps: (!io !fs !exec !try !jit)
 fn xa_compile_air_obj_cli_hosted(av: Val) -> Val {
-    let defaults = map_put(map_put(map_put(map_put(HashMap::new(), "target", "x86-64-linux"), "caps", "all"), "shake", true), "lib-prefix", "");
-    let opts = xa_obj_cli_parse(av, defaults);
+    xa_compile_air_obj_cli_opts(xa_obj_cli_parse(av, xa_obj_cli_hosted_defaults()))
+}
+
+pub fn xa_obj_cli_hosted_defaults() -> Val {
+    map_put(map_put(map_put(map_put(HashMap::new(), "target", "x86-64-linux"), "caps", "all"), "shake", true), "lib-prefix", "")
+}
+
+/// Hosted object CLI over a parsed options map (also run by the harness-only Test #12 Apple negative control).
+// !caps: (!io !fs !exec !try !jit)
+pub fn xa_compile_air_obj_cli_opts(opts: Val) -> Val {
     let out_obj = opts.get("out-obj");
     let _ochk = if (stringp(out_obj) && (out_obj.len() > 0)) {
         true
@@ -3620,7 +3656,7 @@ fn xa_compile_air_obj_cli_hosted(av: Val) -> Val {
     } else {
         map_put((if wo.is_none() { HashMap::new() } else { wo }), "dbg", wdbg)
     };
-    let td = (if (!wo1.is_none()) { xa_append_fast(td0, vec![wo1]) } else { (if (!adbg.is_none()) { xa_append_fast(td0, vec![adbg]) } else { td0 }) });
+    let td = (if (!wo1.is_none()) { xa_append_fast(td0, vec![wo1]) } else { (if (!adbg.is_none()) { xa_obj_leaf_twin_td(xa_append_fast(td0, vec![adbg]), opts) } else { xa_obj_leaf_twin_td(td0, opts) }) });
     let lib_p = (!opts.get("lib").is_none());
     let fs_p = (!opts.get("freestanding").is_none());
     let _fchk = if ((!al_truthy(&(fs_p))) ||

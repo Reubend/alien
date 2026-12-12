@@ -1279,9 +1279,19 @@ pub fn xa_be_x64_compile_fn_legalized(air_l_fn0: Val, fn_lbl_map: Val, data_map:
             let bjoin_m = xa_be_x64_map_or_nil(xa_be_x64_build_bool_joins(blks, 0, nblks, use_cnt_m, HashMap::new()));
             let emit_ord0 = xa_be_x64_partition_cold_order_ex(xa_air_ra_res_order(ra_res), blks, bjoin_m, None, None);
             let emit_ord = xa_be_x64_r3_latch_fallthrough(emit_ord0, blks, air_l_fn);
-            let fr0 = xa_be_x64_fr_with_scratch(
-                xa_be_x64_build_frame_opts(air_l_fn, mfn, ra_res, vrep_m, sym("try-frameless")),
-                target
+            let xcands = if ((!td.is_none()) &&
+                    al_truthy(&(xa_tgt_win64_abi_p(td))) &&
+                    (!xa_be_leaf_ctx_of(data_map).is_none())) {
+                vec![5, 4, 3, 2, 1, 0]
+            } else {
+                None
+            };
+            let fr0 = xa_be_x64_fr_with_xmm_cands(
+                xa_be_x64_fr_with_scratch(
+                    xa_be_x64_build_frame_opts(air_l_fn, mfn, ra_res, vrep_m, sym("try-frameless")),
+                    target
+                ),
+                xcands
             );
             let res0 = xa_be_x64_emit_fn_body_sv_td(
                 air_l_fn,
@@ -1311,9 +1321,12 @@ pub fn xa_be_x64_compile_fn_legalized(air_l_fn0: Val, fn_lbl_map: Val, data_map:
                 None
             };
             let fr = if al_truthy(&(need_retry)) {
-                xa_be_x64_fr_with_scratch(
-                    xa_be_x64_build_frame_opts(air_l_fn, mfn, ra_res, vrep_m, sym("force-frame")),
-                    target
+                xa_be_x64_fr_with_xmm_cands(
+                    xa_be_x64_fr_with_scratch(
+                        xa_be_x64_build_frame_opts(air_l_fn, mfn, ra_res, vrep_m, sym("force-frame")),
+                        target
+                    ),
+                    xcands
                 )
             } else {
                 fr0

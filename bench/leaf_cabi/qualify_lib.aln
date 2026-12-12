@@ -1,0 +1,1607 @@
+;;; bench/leaf_cabi/qualify_lib.aln -- core of the Section 6.3 qualification gate of docs/ALIEN-LEAF-CABI-DESIGN.md
+;;; (bench/leaf_cabi/qualify.aln): counters and byte helpers, the ELF64 / COFF x86-64 / Mach-O 64 ARM64 object readers,
+;;; the metadata payload decoder and the metadata SECTION contract, symbol, disassembly and canonical relocation
+;;; helpers, the per-record control-flow checks, the COFF `.pdata` rule, and the Mach-O relocation, inventory, twin and
+;;; atom-role checks. Imported unqualified by qualify.aln, which owns the object gate, the target matrix, the entry
+;;; point and the per-format gate self-tests.
+
+(module qualify_lib
+  (import sh :as sh)
+  (import str :as s)
+  (export q-chk q-run q-tool q-tool-scan q-u q-u-loop q-sx q-cstr q-nul q-bytes q-bytes-loop q-le q-le-list q-patch
+          q-insert q-hex q-hex-loop q-x q-x-loop q-in q-nth-or q-up q-o-fmt q-o-isa q-o-bytes q-o-toff q-o-tsz
+          q-o-syms q-o-meta q-o-rels q-o-extra q-o-text q-s-name q-s-bind q-s-sec q-s-off q-s-size q-s-type q-s-ndesc
+          q-s-ntype q-s-idx q-read q-elf-shdrs q-elf-sh-loop q-elf-sh-names q-sec-idx q-sec-count q-elf
+          q-elf-note-desc q-zero-p q-elf-seckind q-elf-syms q-elf-rels q-coff q-coff-secs q-coff-name q-coff-syms
+          q-coff-rels q-macho q-macho-cmds q-macho-find q-macho-secs q-macho-syms q-macho-rels q-r-name q-r-tier
+          q-r-coff q-r-clen q-r-foff q-r-flen q-r-soff q-r-slen q-meta-decode q-meta-recs q-meta-shape q-records
+          q-meta-sec-bad q-elf-meta-sec-bad q-coff-meta-sec-bad q-macho-meta-sec-bad q-sym-by-idx
+          q-cname q-globals q-filter-syms q-gval q-gval-loop q-tsym q-tsym-loop q-dot-p q-owner-offs q-owner-loop
+          q-sort-uniq q-sort q-ins q-uniq q-next-after q-any-inside q-disasm q-dis-rows q-dis-row q-join q-drop
+          q-hexs-len q-strip-comment q-a64-imm-p q-dis-target q-bytes-ok-p q-x64-bytes-eq q-class q-rels-in
+          q-rels-in-loop q-sym-at q-sym-at-loop q-canon q-rel-target q-a64-elf-field-ok-p q-pos q-ldst-size
+          q-macho-rel-target q-nops q-nop-tbl q-fill-p q-nopw-p q-tile q-ctl-target q-last-nonaddend q-toff
+          q-in-any-range q-data-refs-bad q-tc-use-p q-succ q-reach q-insts-map q-range-end q-reach-loop q-split-loop
+          q-append q-all-seen q-count-class q-names-at q-names-at-loop q-tname q-call-targets q-tail-ok-p q-outs-bad
+          q-check-record q-check-selected q-only-in q-jcc-not-to q-count-to q-any-tc q-data-refs-bad-slow
+          q-end-owner-ok-p q-ref-outside-p q-rec-at q-glob-at q-noncall-ref-p q-check-elf-syms q-elf-sym-ok-p
+          q-check-declined q-map-tname q-calls-clean-p q-check-noop q-noop-body-p q-ops-mention-p q-orphans
+          q-orphan-loop q-rec-owns q-coff-sec q-coff-sec-loop q-pdata q-pdata-loop q-pd-rel q-pd-rel-ok-p q-xdata
+          q-xdata-loop q-codes q-predict-unw q-code-off q-flatten-codes q-pro-codes q-alloc-code q-reg-num
+          q-check-pdata q-pdata-recs q-pdata-ranges q-pd-hits q-pd-one-ok q-manifest q-mf-loc q-mf-glob q-mf-ext
+          q-mf-rel q-macho-stream-bad q-macho-ntype-bad q-a64-term-p q-a64-tgt q-roots q-any-unaligned q-spans q-min
+          q-max q-roots-loop q-covered q-floor q-predict-macho q-text-offs q-relo-map q-gpos q-ord q-anchors q-sec-has
+          q-anc-prim q-anc-offsym q-slot-of q-root-p q-pred-locals q-pred-globals q-pred-exts q-uniq-strs q-sort-strs
+          q-ssort q-sins q-str-cmp q-str-cmp-rev q-pred-b26 q-g-renames q-dw-subprograms q-paren-hex q-quoted
+          q-proj-names q-gl-spell q-loc-spell q-g-ren-loop q-sub-at q-check-macho q-all-macho-fields-ok
+          q-twin-text-bad q-rel-by-off q-twin-words q-unrel-target q-field-mask q-macho-inv-bad q-macho-rels-bad
+          q-first-diff q-sort-rel-keys q-mf-kind-type q-mf-slot q-mf-slot-loop q-mf-rel-keys q-mf-rel-keys-loop
+          q-b26-keys q-macho-rel-keys q-rel-key q-twin-inv-bad q-mf-names q-fixed4-ok-p q-secsym-p q-elf-private-p
+          q-twin-locals q-twin-globals q-kind-type q-twin-exts q-twin-ext-loop q-twin-pred-cmp q-twin-rels-bad
+          q-twin-type q-twin-want-keys q-mf-def q-mf-def-loop q-twin-have-keys q-roles36-ok-p q-desc-at q-desc-at-loop
+          q-macho-pred-syms)
+
+  ;; ===============================================================================================================
+  ;; 1. Counters, processes, bytes
+  ;; ===============================================================================================================
+
+  ;; Record one check into (pass fail [quiet]) counters and print it unless quiet.
+  ;; A quiet state `(pass fail quiet name ...)` prints nothing and collects the names of its failed checks.
+  (def q-chk (st name ok) !io
+    (let ((quiet (pairp (cddr st))))
+      (if ok
+        (progn (if quiet nil (print (cat "  [PASS] " name))) (cons (fx+ (nth 0 st) 1) (cdr st)))
+        (progn (if quiet nil (print (cat "  [FAIL] " name)))
+               (cons (nth 0 st) (cons (fx+ (nth 1 st) 1) (if quiet (cons (car (cddr st)) (cons name (cdr (cddr st)))) (cddr st))))))))
+
+  ;; Run argv under a 300 s limit: #(rc stdout stderr).
+  (def q-run (argv) (!fs-ro !exec) (sh/exec-timeout 300 nil argv ""))
+
+  ;; Locate a tool: env override, PATH, then the fallback paths.
+  (def q-tool (env names fbs) (!fs-ro !exec)
+    (let ((v (sh/getenv env)))
+      (if (and (stringp v) (sh/file-p v)) v (q-tool-scan names fbs))))
+  (def q-tool-scan (names fbs) (!fs-ro !exec)
+    (cond
+      ((pairp names) (let ((w (sh/which (car names)))) (if (stringp w) w (q-tool-scan (cdr names) fbs))))
+      ((null fbs) nil)
+      ((sh/file-p (car fbs)) (car fbs))
+      (t (q-tool-scan nil (cdr fbs)))))
+
+  ;; Little-endian unsigned n-byte value of string b at off.
+  (def q-u (b off n) (q-u-loop b off (fx- n 1) 0))
+  (def q-u-loop (b off i acc)
+    (if (fx< i 0) acc (q-u-loop b off (fx- i 1) (fxor (fxshl acc 8) (byte b (fx+ off i))))))
+
+  ;; Sign-extend an n-bit value.
+  (def q-sx (v bits) (if (or (fx>= bits 64) (fx< v (fxshl 1 (fx- bits 1)))) v (fx- v (fxshl 1 bits))))
+
+  ;; NUL-terminated string of b at off (stopping at the end).
+  (def q-cstr (b off) (let ((e (q-nul b off))) (sub b off e)))
+  (def q-nul (b p) (cond ((fx>= p (len b)) p) ((fx= (byte b p) 0) p) (t (q-nul b (fx+ p 1)))))
+
+  ;; Bytes of the list of byte values xs as a string.
+  (def q-bytes (xs) (q-bytes-loop xs nil))
+  (def q-bytes-loop (xs acc) (if (null xs) (bytes-concat (reverse acc)) (q-bytes-loop (cdr xs) (cons (bytes-byte (car xs)) acc))))
+
+  ;; n little-endian bytes of v as a string.
+  (def q-le (v n) (q-bytes (q-le-list v n nil)))
+  (def q-le-list (v n acc) (if (fx<= n 0) (reverse acc) (q-le-list (fxshr v 8) (fx- n 1) (cons (fxand v 255) acc))))
+
+  ;; b with the n bytes at off replaced by the little-endian v.
+  (def q-patch (b off v n) (bytes-concat (list (sub b 0 off) (q-le v n) (sub b (fx+ off n) (len b)))))
+
+  ;; b with s inserted at off.
+  (def q-insert (b off s) (bytes-concat (list (sub b 0 off) s (sub b off (len b)))))
+
+  ;; Parse a hex digit string (optional `0x`), or -1.
+  (def q-hex (h)
+    (let ((t0 (if (s/starts-with h "0x") (sub h 2 (len h)) h)))
+      (if (fx= (len t0) 0) -1 (q-hex-loop t0 0 0))))
+  (def q-hex-loop (h i acc)
+    (if (fx>= i (len h))
+      acc
+      (let* ((c (byte h i))
+             (d (cond ((and (fx>= c 48) (fx<= c 57)) (fx- c 48)) ((and (fx>= c 97) (fx<= c 102)) (fx- c 87)) (t -1))))
+        (if (fx< d 0) -1 (q-hex-loop h (fx+ i 1) (fx+ (fx* acc 16) d))))))
+
+  ;; Lowercase `0x` hex of a non-negative integer.
+  (def q-x (n) (if (fx= n 0) "0x0" (cat "0x" (q-x-loop n ""))))
+  (def q-x-loop (n acc) (if (fx= n 0) acc (q-x-loop (fxshr n 4) (cat (sub "0123456789abcdef" (fxand n 15) (fx+ (fxand n 15) 1)) acc))))
+
+  ;; True when x is in list xs (equal).
+  (def q-in (x xs) (cond ((null xs) nil) ((equal x (car xs)) t) (t (q-in x (cdr xs)))))
+
+  ;; First element of xs satisfying pred-name dispatch helpers below, or nil.
+  (def q-nth-or (xs i d) (if (fx< i (len xs)) (nth i xs) d))
+
+  ;; Round p up to a multiple of a.
+  (def q-up (p a) (fx* (/ (fx+ p (fx- a 1)) a) a))
+
+  ;; ===============================================================================================================
+  ;; 2. Object readers (ELF64, COFF x86-64, Mach-O 64 ARM64)
+  ;; ===============================================================================================================
+  ;; An object is #(fmt isa bytes text-off text-size syms meta relocs extra):
+  ;;   syms   list of #(name bind sec off size type ndesc ntype idx) (Mach-O size: the raw n_value), bind 'local / 'global / 'undef, sec 'text /
+  ;;          'data / 'bss / 'other / nil, off section-relative, type ELF st_info type (-1 elsewhere), ndesc / ntype
+  ;;          Mach-O raw fields (-1 elsewhere), idx the symbol-table index;
+  ;;   meta   the metadata payload string, nil when absent, or 'dup when the section appears twice;
+  ;;   relocs text relocations #(off type symidx addend raw), raw the Mach-O r_word1 or COFF type (addend: ELF r_addend,
+  ;;          COFF the inline field, Mach-O the preceding ARM64_RELOC_ADDEND payload or 0, and -1 for ADDEND itself);
+  ;;   extra  format details (ELF: section list; COFF: #(sections symtab-off nsyms); Mach-O: #(flags sections
+  ;;          symoff nsyms stroff text-reloff text-nreloc)).
+
+  (def q-o-fmt (o) (vec-ref o 0))
+  (def q-o-isa (o) (vec-ref o 1))
+  (def q-o-bytes (o) (vec-ref o 2))
+  (def q-o-toff (o) (vec-ref o 3))
+  (def q-o-tsz (o) (vec-ref o 4))
+  (def q-o-syms (o) (vec-ref o 5))
+  (def q-o-meta (o) (vec-ref o 6))
+  (def q-o-rels (o) (vec-ref o 7))
+  (def q-o-extra (o) (vec-ref o 8))
+  (def q-o-text (o) (sub (q-o-bytes o) (q-o-toff o) (fx+ (q-o-toff o) (q-o-tsz o))))
+
+  (def q-s-name (y) (vec-ref y 0))
+  (def q-s-bind (y) (vec-ref y 1))
+  (def q-s-sec (y) (vec-ref y 2))
+  (def q-s-off (y) (vec-ref y 3))
+  (def q-s-size (y) (vec-ref y 4))
+  (def q-s-type (y) (vec-ref y 5))
+  (def q-s-ndesc (y) (vec-ref y 6))
+  (def q-s-ntype (y) (vec-ref y 7))
+  (def q-s-idx (y) (vec-ref y 8))
+
+  ;; Read an object file (nil when the format is unknown or malformed).
+  (def q-read (path) (!fs-ro)
+    (let ((b (read-file path)))
+      (cond
+        ((fx< (len b) 64) nil)
+        ((fx= (q-u b 0 4) 1179403647) (q-elf b))
+        ((fx= (q-u b 0 4) 4277009103) (q-macho b))
+        ((fx= (q-u b 0 2) 34404) (q-coff b))
+        (t nil))))
+
+  ;; ---- ELF64 ----
+
+  ;; Section headers: list of #(name type off size link info entsize flags addr addralign).
+  (def q-elf-shdrs (b)
+    (let* ((shoff (q-u b 40 8)) (shn (q-u b 60 2)) (stri (q-u b 62 2))
+           (raw (q-elf-sh-loop b shoff shn 0 nil))
+           (stroff (vec-ref (nth stri raw) 2)))
+      (q-elf-sh-names b raw stroff nil)))
+  (def q-elf-sh-loop (b shoff n i acc)
+    (if (fx>= i n)
+      (reverse acc)
+      (let ((p (fx+ shoff (fx* i 64))))
+        (q-elf-sh-loop b shoff n (fx+ i 1)
+          (cons (vec (q-u b p 4) (q-u b (fx+ p 4) 4) (q-u b (fx+ p 24) 8) (q-u b (fx+ p 32) 8) (q-u b (fx+ p 40) 4)
+                  (q-u b (fx+ p 44) 4) (q-u b (fx+ p 56) 8) (q-u b (fx+ p 8) 8) (q-u b (fx+ p 16) 8) (q-u b (fx+ p 48) 8))
+                acc)))))
+  (def q-elf-sh-names (b raw stroff acc)
+    (if (null raw)
+      (reverse acc)
+      (let ((h (car raw)))
+        (q-elf-sh-names b (cdr raw) stroff
+          (cons (vec (q-cstr b (fx+ stroff (vec-ref h 0))) (vec-ref h 1) (vec-ref h 2) (vec-ref h 3) (vec-ref h 4) (vec-ref h 5) (vec-ref h 6)
+                  (vec-ref h 7) (vec-ref h 8) (vec-ref h 9))
+                acc)))))
+
+  ;; Index of the first section named nm, or -1; count of sections named nm.
+  (def q-sec-idx (shs nm i) (cond ((null shs) -1) ((equal (vec-ref (car shs) 0) nm) i) (t (q-sec-idx (cdr shs) nm (fx+ i 1)))))
+  (def q-sec-count (shs nm n) (if (null shs) n (q-sec-count (cdr shs) nm (if (equal (vec-ref (car shs) 0) nm) (fx+ n 1) n))))
+
+  (def q-elf (b)
+    (let* ((shs (q-elf-shdrs b))
+           (ti (q-sec-idx shs ".text" 0)) (si (q-sec-idx shs ".symtab" 0)) (ri (q-sec-idx shs ".rela.text" 0))
+           (ni (q-sec-idx shs ".note.alien.leaf" 0)))
+      (if (or (fx< ti 0) (fx< si 0))
+        nil
+        (let* ((th (nth ti shs)) (sh (nth si shs)) (strh (nth (vec-ref sh 4) shs))
+               (syms (q-elf-syms b (vec-ref sh 2) (/ (vec-ref sh 3) 24) (vec-ref strh 2) ti shs 0 nil))
+               (rels (if (fx< ri 0) nil (q-elf-rels b (vec-ref (nth ri shs) 2) (/ (vec-ref (nth ri shs) 3) 24) 0 nil)))
+               (meta (cond ((fx> (q-sec-count shs ".note.alien.leaf" 0) 1) 'dup)
+                           ((fx< ni 0) nil)
+                           (t (q-elf-note-desc b (nth ni shs))))))
+          (vec 'elf (if (fx= (q-u b 18 2) 62) "x86-64" "aarch64") b (vec-ref th 2) (vec-ref th 3) syms meta rels shs)))))
+
+  ;; The descriptor of the leaf note (namesz 6, name "Alien\0" padded to 8, type 1, zero padding), or 'bad.
+  (def q-elf-note-desc (b h)
+    (let* ((off (vec-ref h 2)) (sz (vec-ref h 3)))
+      (if (fx< sz 20)
+        'bad
+        (let* ((nsz (q-u b off 4)) (dsz (q-u b (fx+ off 4) 4)) (ty (q-u b (fx+ off 8) 4)) (padded (q-up dsz 4)))
+          (if (and (fx= nsz 6) (fx= ty 1) (equal (sub b (fx+ off 12) (fx+ off 20)) (q-bytes '(65 108 105 101 110 0 0 0)))
+                   (fx= sz (fx+ 20 padded)) (q-zero-p b (fx+ (fx+ off 20) dsz) (fx+ (fx+ off 20) padded)))
+            (sub b (fx+ off 20) (fx+ (fx+ off 20) dsz))
+            'bad)))))
+  (def q-zero-p (b p e) (cond ((fx>= p e) t) ((fx= (byte b p) 0) (q-zero-p b (fx+ p 1) e)) (t nil)))
+
+  ;; ELF section kind of section index i.
+  (def q-elf-seckind (shs i ti)
+    (cond
+      ((fx= i 0) nil)
+      ((fx= i ti) 'text)
+      ((fx>= i (len shs)) 'other)
+      ((equal (vec-ref (nth i shs) 0) ".data") 'data)
+      ((equal (vec-ref (nth i shs) 0) ".bss") 'bss)
+      (t 'other)))
+  (def q-elf-syms (b off n stroff ti shs i acc)
+    (if (fx>= i n)
+      (reverse acc)
+      (let* ((p (fx+ off (fx* i 24))) (info (byte b (fx+ p 4))) (shn (q-u b (fx+ p 6) 2)) (bind (fxshr info 4)))
+        (q-elf-syms b off n stroff ti shs (fx+ i 1)
+          (cons (vec (q-cstr b (fx+ stroff (q-u b p 4))) (cond ((fx= shn 0) 'undef) ((fx= bind 0) 'local) (t 'global))
+                  (q-elf-seckind shs shn ti) (q-u b (fx+ p 8) 8) (q-u b (fx+ p 16) 8) (fxand info 15) -1 -1 i)
+                acc)))))
+  (def q-elf-rels (b off n i acc)
+    (if (fx>= i n)
+      (reverse acc)
+      (let ((p (fx+ off (fx* i 24))))
+        (q-elf-rels b off n (fx+ i 1)
+          (cons (vec (q-u b p 8) (fxand (q-u b (fx+ p 8) 8) 4294967295) (q-u b (fx+ p 12) 4) (q-u b (fx+ p 16) 8) 0) acc)))))
+
+  ;; ---- COFF ----
+
+  (def q-coff (b)
+    (let* ((nsec (q-u b 2 2)) (symoff (q-u b 8 4)) (nsym (q-u b 12 4)) (opt (q-u b 16 2))
+           (secs (q-coff-secs b (fx+ 20 opt) nsec 0 nil))
+           (strtab (fx+ symoff (fx* 18 nsym)))
+           (syms (q-coff-syms b symoff nsym strtab secs 0 nil))
+           (ti (q-sec-idx secs ".text" 0)) (mi (q-sec-idx secs ".alienlf" 0)))
+      (if (fx< ti 0)
+        nil
+        (let* ((th (nth ti secs)) (mh (if (fx< mi 0) nil (nth mi secs))))
+          (vec 'coff "x86-64" b (vec-ref th 2) (vec-ref th 3) syms
+            (cond ((fx> (q-sec-count secs ".alienlf" 0) 1) 'dup) ((null mh) nil) (t (sub b (vec-ref mh 2) (fx+ (vec-ref mh 2) (vec-ref mh 3)))))
+            (q-coff-rels b (vec-ref th 4) (vec-ref th 5) (vec-ref th 2) 0 nil)
+            (vec secs symoff nsym))))))
+
+  ;; Sections: #(name chars rawoff size reloff nrel index vsize vaddr lnoff nln).
+  (def q-coff-secs (b p n i acc)
+    (if (fx>= i n)
+      (reverse acc)
+      (let ((q (fx+ p (fx* i 40))))
+        (q-coff-secs b p n (fx+ i 1)
+          (cons (vec (q-cstr (sub b q (fx+ q 8)) 0) (q-u b (fx+ q 36) 4) (q-u b (fx+ q 20) 4) (q-u b (fx+ q 16) 4) (q-u b (fx+ q 24) 4)
+                  (q-u b (fx+ q 32) 2) (fx+ i 1) (q-u b (fx+ q 8) 4) (q-u b (fx+ q 12) 4) (q-u b (fx+ q 28) 4) (q-u b (fx+ q 34) 2))
+                acc)))))
+  (def q-coff-name (b q strtab)
+    (if (fx= (q-u b q 4) 0) (q-cstr b (fx+ strtab (q-u b (fx+ q 4) 4))) (q-cstr (sub b q (fx+ q 8)) 0)))
+  (def q-coff-syms (b off n strtab secs i acc)
+    (if (fx>= i n)
+      (reverse acc)
+      (let* ((q (fx+ off (fx* i 18))) (secn (q-sx (q-u b (fx+ q 12) 2) 16)) (cls (byte b (fx+ q 16))) (naux (byte b (fx+ q 17)))
+             (sname (if (and (fx> secn 0) (fx<= secn (len secs))) (vec-ref (nth (fx- secn 1) secs) 0) ""))
+             (sec (cond ((fx<= secn 0) nil) ((equal sname ".text") 'text) ((equal sname ".data") 'data) ((equal sname ".bss") 'bss) (t 'other))))
+        (q-coff-syms b off n strtab secs (fx+ (fx+ i 1) naux)
+          (cons (vec (q-coff-name b q strtab) (cond ((fx= secn 0) 'undef) ((fx= cls 2) 'global) (t 'local)) sec (q-u b (fx+ q 8) 4) 0
+                  (if (fx= cls 3) -2 (q-u b (fx+ q 14) 2)) secn cls i (q-u b (fx+ q 14) 2) naux
+                  (if (and (fx> naux 0) (fx<= (fx+ q 36) (len b))) (sub b (fx+ q 18) (fx+ q 36)) nil))
+                acc)))))
+  ;; COFF-only symbol fields: the raw 16-bit Type, NumberOfAuxSymbols, and the first 18-byte auxiliary record (or nil).
+  (def q-s-rtype (y) (vec-ref y 9))
+  (def q-s-naux (y) (vec-ref y 10))
+  (def q-s-aux (y) (vec-ref y 11))
+  ;; Relocations: #(off type symidx inline-addend type).
+  (def q-coff-rels (b roff n toff i acc)
+    (if (fx>= i n)
+      (reverse acc)
+      (let* ((q (fx+ roff (fx* i 10))) (off (q-u b q 4)) (ty (q-u b (fx+ q 8) 2)))
+        (q-coff-rels b roff n toff (fx+ i 1)
+          (cons (vec off ty (q-u b (fx+ q 4) 4) (if (and (fx>= ty 4) (fx<= ty 9)) (q-sx (q-u b (fx+ toff off) 4) 32) 0) ty) acc)))))
+
+  ;; ---- Mach-O ----
+
+  (def q-macho (b)
+    (let* ((ncmds (q-u b 16 4)) (flags (q-u b 24 4)) (cmds (q-macho-cmds b 32 ncmds 0 nil))
+           (seg (q-macho-find cmds 25)) (st (q-macho-find cmds 2)))
+      (if (or (null seg) (null st))
+        nil
+        (let* ((secs (q-macho-secs b (fx+ (car seg) 72) (q-u b (fx+ (car seg) 64) 4) 0 nil))
+               (ti (q-sec-idx secs "__TEXT,__text" 0)) (li (q-sec-idx secs "__ALIEN,__leaf" 0))
+               (p (car st)) (symoff (q-u b (fx+ p 8) 4)) (nsym (q-u b (fx+ p 12) 4)) (stroff (q-u b (fx+ p 16) 4))
+               (th (nth ti secs))
+               (syms (q-macho-syms b symoff nsym stroff secs 0 nil)))
+          (vec 'macho "aarch64" b (vec-ref th 3) (vec-ref th 2) syms
+            (cond ((fx> (q-sec-count secs "__ALIEN,__leaf" 0) 1) 'dup) ((fx< li 0) nil) (t (sub b (vec-ref (nth li secs) 3) (fx+ (vec-ref (nth li secs) 3) (vec-ref (nth li secs) 2)))))
+            (q-macho-rels b (vec-ref th 5) (vec-ref th 6) 0 0 nil)
+            (vec flags secs symoff nsym stroff (vec-ref th 5) (vec-ref th 6)))))))
+  (def q-macho-cmds (b p n i acc)
+    (if (fx>= i n) (reverse acc) (q-macho-cmds b (fx+ p (q-u b (fx+ p 4) 4)) n (fx+ i 1) (cons (cons p (q-u b p 4)) acc))))
+  (def q-macho-find (cmds c) (cond ((null cmds) nil) ((fx= (cdr (car cmds)) c) (car cmds)) (t (q-macho-find (cdr cmds) c))))
+  ;; Sections: #("SEG,sect" addr size off align reloff nreloc flags reserved1 reserved2 reserved3).
+  (def q-macho-secs (b p n i acc)
+    (if (fx>= i n)
+      (reverse acc)
+      (let ((q (fx+ p (fx* i 80))))
+        (q-macho-secs b p n (fx+ i 1)
+          (cons (vec (cat (q-cstr (sub b (fx+ q 16) (fx+ q 32)) 0) "," (q-cstr (sub b q (fx+ q 16)) 0)) (q-u b (fx+ q 32) 8) (q-u b (fx+ q 40) 8)
+                  (q-u b (fx+ q 48) 4) (q-u b (fx+ q 52) 4) (q-u b (fx+ q 56) 4) (q-u b (fx+ q 60) 4) (q-u b (fx+ q 64) 4)
+                  (q-u b (fx+ q 68) 4) (q-u b (fx+ q 72) 4) (q-u b (fx+ q 76) 4))
+                acc)))))
+  (def q-macho-syms (b off n stroff secs i acc)
+    (if (fx>= i n)
+      (reverse acc)
+      (let* ((q (fx+ off (fx* i 16))) (ty (byte b (fx+ q 4))) (sect (byte b (fx+ q 5))) (val (q-u b (fx+ q 8) 8))
+             (sh (if (and (fx> sect 0) (fx<= sect (len secs))) (nth (fx- sect 1) secs) nil))
+             (sn (if (null sh) "" (vec-ref sh 0))))
+        (q-macho-syms b off n stroff secs (fx+ i 1)
+          (cons (vec (q-cstr b (fx+ stroff (q-u b q 4))) (cond ((fx= (fxand ty 14) 0) 'undef) ((fx= (fxand ty 1) 1) 'global) (t 'local))
+                  (cond ((null sh) nil) ((equal sn "__TEXT,__text") 'text) ((equal sn "__DATA,__data") 'data) ((equal sn "__DATA,__bss") 'bss) (t 'other))
+                  (if (null sh) val (fx- val (vec-ref sh 1))) val -1 (q-u b (fx+ q 6) 2) ty i)
+                acc)))))
+  ;; Relocations: #(r_address type symnum addend word1), ADDEND payloads folded into the following PAGE21/PAGEOFF12.
+  (def q-macho-rels (b off n i pend acc)
+    (if (fx>= i n)
+      (reverse acc)
+      (let* ((q (fx+ off (fx* i 8))) (ra (q-u b q 4)) (w (q-u b (fx+ q 4) 4)) (ty (fxshr w 28)) (sym (fxand w 16777215)))
+        (q-macho-rels b off n (fx+ i 1) (if (fx= ty 10) (q-sx sym 24) 0)
+          (cons (vec ra ty sym (if (fx= ty 10) -1 pend) w) acc)))))
+
+  ;; ===============================================================================================================
+  ;; 3. Metadata payload (Section 6.3 fixed schema)
+  ;; ===============================================================================================================
+  ;; A record is #(name tier sec c-off c-len fast-off fast-len slow-off slow-len).
+
+  (def q-r-name (r) (vec-ref r 0))
+  (def q-r-tier (r) (vec-ref r 1))
+  (def q-r-coff (r) (vec-ref r 3))
+  (def q-r-clen (r) (vec-ref r 4))
+  (def q-r-foff (r) (vec-ref r 5))
+  (def q-r-flen (r) (vec-ref r 6))
+  (def q-r-soff (r) (vec-ref r 7))
+  (def q-r-slen (r) (vec-ref r 8))
+
+  ;; Decode and shape-check a payload within a text section of size tsz: `(records . nil)` or `(nil . reason)`. The string
+  ;; table must be EXACTLY the writer's packing (Sol R2-M2): the records' names in record order, each NUL-terminated, record
+  ;; i's name_off the running offset, zero gaps, zero slack, and no unowned or trailing byte in [strtab, payload end).
+  (def q-meta-decode (m tsz)
+    (cond
+      ((null m) (cons nil "missing metadata section"))
+      ((eq m 'dup) (cons nil "two metadata sections"))
+      ((eq m 'bad) (cons nil "malformed ELF note header, name, type, or padding"))
+      ((or (fx< (len m) 16) (not (equal (sub m 0 8) "ALNLEAF1"))) (cons nil "bad magic"))
+      ((not (fx= (q-u m 8 4) 1)) (cons nil "bad version"))
+      (t
+       (let* ((n (q-u m 12 4)) (sb (fx+ 16 (fx* 40 n))))
+         (cond
+           ((fx> sb (len m)) (cons nil "record table past the end"))
+           ((and (fx> n 0) (or (fx= sb (len m)) (not (fx= (byte m (fx- (len m) 1)) 0)))) (cons nil "string table not NUL-terminated (exact size)"))
+           ((and (fx= n 0) (not (fx= sb (len m)))) (cons nil "trailing bytes"))
+           ((not (q-meta-strtab-exact-p m 16 n sb 0)) (cons nil "string table is not exactly the packed record names (gap, slack, or unowned byte)"))
+           (t (q-meta-recs m 16 n sb tsz nil)))))))
+  ;; True when the k records from offset p own the string table at sb exactly: each name_off is the running offset off,
+  ;; each name nonempty and NUL-terminated inside the payload, and the last NUL is the payload's last byte.
+  (def q-meta-strtab-exact-p (m p k sb off)
+    (if (fx<= k 0)
+      (fx= (fx+ sb off) (len m))
+      (let* ((no (q-u m p 4)) (e (q-nul m (fx+ sb off))))
+        (and (fx= no off) (fx> e (fx+ sb off)) (fx< e (len m)) (q-meta-strtab-exact-p m (fx+ p 40) (fx- k 1) sb (fx+ (fx- e sb) 1))))))
+  (def q-meta-recs (m p k sb tsz acc)
+    (if (fx<= k 0)
+      (let ((rs (reverse acc)) (why (q-meta-shape (reverse acc) -1 nil tsz)))
+        (if (null why) (cons rs nil) (cons nil why)))
+      (let* ((no (q-u m p 4)) (nm (if (fx< (fx+ sb no) (len m)) (q-cstr m (fx+ sb no)) "")))
+        (cond
+          ((or (fx= (len nm) 0) (fx>= (fx+ (fx+ sb no) (len nm)) (len m))) (cons nil "name out of range or unterminated"))
+          ((not (fx= (q-u m (fx+ p 8) 4) 1)) (cons nil "text_sec_idx != 1"))
+          ((not (fx= (q-u m (fx+ p 12) 4) 0)) (cons nil "reserved field != 0"))
+          (t (q-meta-recs m (fx+ p 40) (fx- k 1) sb tsz
+               (cons (vec nm (q-u m (fx+ p 4) 4) 1 (q-u m (fx+ p 16) 4) (q-u m (fx+ p 20) 4) (q-u m (fx+ p 24) 4) (q-u m (fx+ p 28) 4)
+                       (q-u m (fx+ p 32) 4) (q-u m (fx+ p 36) 4))
+                     acc)))))))
+  ;; nil when the records obey the tier / zero-field rules, are sorted by c_off with disjoint ranges inside the text
+  ;; section, and have unique names; else the reason.
+  (def q-meta-shape (rs prev names tsz)
+    (if (null rs)
+      nil
+      (let* ((r (car rs)) (tier (q-r-tier r)) (c0 (q-r-coff r)) (cl (q-r-clen r)) (f0 (q-r-foff r)) (fl (q-r-flen r)) (s0 (q-r-soff r))
+             (sl (q-r-slen r)) (end (if (fx= tier 0) (fx+ c0 cl) (fx+ s0 sl))))
+        (cond
+          ((q-in (q-r-name r) names) (cat "duplicate record " (q-r-name r)))
+          ((not (or (fx= tier 0) (fx= tier 1) (fx= tier 2))) (cat "bad tier in " (q-r-name r)))
+          ((and (fx= tier 0) (not (and (fx> cl 0) (fx= f0 0) (fx= fl 0) (fx= s0 0) (fx= sl 0)))) (cat "tier 0 with fast/slow fields in " (q-r-name r)))
+          ((and (fx> tier 0) (not (and (fx> cl 0) (fx> fl 0) (fx> sl 0) (fx<= (fx+ c0 cl) f0) (fx<= (fx+ f0 fl) s0)))) (cat "bad selected extents in " (q-r-name r)))
+          ((fx< c0 prev) (cat "unsorted or overlapping record " (q-r-name r)))
+          ((fx> end tsz) (cat "range past the text section in " (q-r-name r)))
+          (t (q-meta-shape (cdr rs) end (cons (q-r-name r) names) tsz))))))
+
+  ;; Records of an object (nil on any shape failure).
+  (def q-records (o) (car (q-meta-decode (q-o-meta o) (q-o-tsz o))))
+
+  ;; ---- metadata SECTION contract (Section 6.3; Sol R1 B3) ----
+  ;; The section holding the payload must be exactly the read-only, never-loaded metadata section the writers emit: ELF
+  ;; `.note.alien.leaf` SHT_NOTE with flags 0 (no SHF_ALLOC), address 0, alignment 4, link / info / entsize 0; COFF
+  ;; `.alienlf` the LAST section with Characteristics exactly 0x42300840 (initialized data, LNK_REMOVE, ALIGN_4BYTES,
+  ;; discardable, read), no relocations or line numbers, virtual size / address 0; Mach-O `__ALIEN,__leaf` with flags
+  ;; exactly S_REGULAR | S_ATTR_DEBUG (0x02000000), alignment 2^2, no relocations, reserved fields 0. On every format
+  ;; the text section is ordinal 1 (the records' text_sec_idx), the section lies inside the file, no symbol other than
+  ;; COFF's own STATIC section symbol is defined in it, and no relocation applies to it or targets it. Reason or nil.
+  (def q-meta-sec-bad (o)
+    (cond
+      ((eq (q-o-fmt o) 'elf) (q-elf-meta-sec-bad o))
+      ((eq (q-o-fmt o) 'coff) (q-coff-meta-sec-bad o))
+      (t (q-macho-meta-sec-bad o))))
+  (def q-elf-meta-sec-bad (o)
+    (let* ((b (q-o-bytes o)) (shs (q-o-extra o)) (ni (q-sec-idx shs ".note.alien.leaf" 0)) (h (if (fx< ni 0) nil (nth ni shs))))
+      (cond
+        ((null h) "no .note.alien.leaf section")
+        ((not (fx= (q-sec-idx shs ".text" 0) 1)) ".text is not section 1")
+        ((not (fx= (vec-ref h 1) 7)) "note section type is not SHT_NOTE")
+        ((not (fx= (vec-ref h 7) 0)) "note section flags != 0 (SHF_ALLOC or another flag set)")
+        ((not (and (fx= (vec-ref h 8) 0) (fx= (vec-ref h 9) 4))) "note section address != 0 or alignment != 4")
+        ((not (and (fx= (vec-ref h 4) 0) (fx= (vec-ref h 5) 0) (fx= (vec-ref h 6) 0))) "note section link / info / entsize != 0")
+        ((fx> (fx+ (vec-ref h 2) (vec-ref h 3)) (len b)) "note section past the end of the file")
+        ((q-elf-shndx-used-p b shs ni) "a symbol is defined in the note section")
+        ((q-elf-rel-into-p shs ni) "a relocation section applies to the note section")
+        ((q-elf-rel-targets-p b shs ni) "a relocation targets the note section")
+        (t nil))))
+  ;; True when some .symtab entry has st_shndx ni.
+  (def q-elf-shndx-used-p (b shs ni)
+    (let ((si (q-sec-idx shs ".symtab" 0)))
+      (and (fx>= si 0) (q-elf-shndx-loop b (vec-ref (nth si shs) 2) (/ (vec-ref (nth si shs) 3) 24) ni 0))))
+  (def q-elf-shndx-loop (b off n ni i)
+    (cond ((fx>= i n) nil) ((fx= (q-u b (fx+ (fx+ off (fx* 24 i)) 6) 2) ni) t) (t (q-elf-shndx-loop b off n ni (fx+ i 1)))))
+  ;; True when a SHT_RELA / SHT_REL section's sh_info names section ni.
+  (def q-elf-rel-into-p (shs ni)
+    (cond ((null shs) nil) ((and (q-in (vec-ref (car shs) 1) '(4 9)) (fx= (vec-ref (car shs) 5) ni)) t) (t (q-elf-rel-into-p (cdr shs) ni))))
+  ;; True when a relocation of any SHT_RELA section names a symbol whose st_shndx is ni.
+  (def q-elf-rel-targets-p (b shs ni)
+    (let ((si (q-sec-idx shs ".symtab" 0)))
+      (and (fx>= si 0) (q-elf-relt-secs b shs (vec-ref (nth si shs) 2) ni))))
+  (def q-elf-relt-secs (b shs symoff ni)
+    (cond
+      ((null shs) nil)
+      ((and (fx= (vec-ref (car shs) 1) 4) (q-elf-relt-loop b (vec-ref (car shs) 2) (/ (vec-ref (car shs) 3) 24) symoff ni 0)) t)
+      (t (q-elf-relt-secs b (cdr shs) symoff ni))))
+  (def q-elf-relt-loop (b off n symoff ni i)
+    (cond
+      ((fx>= i n) nil)
+      ((fx= (q-u b (fx+ (fx+ symoff (fx* 24 (q-u b (fx+ (fx+ off (fx* 24 i)) 12) 4))) 6) 2) ni) t)
+      (t (q-elf-relt-loop b off n symoff ni (fx+ i 1)))))
+  (def q-coff-meta-sec-bad (o)
+    (let* ((b (q-o-bytes o)) (ex (q-o-extra o)) (secs (vec-ref ex 0)) (mi (q-sec-idx secs ".alienlf" 0)) (h (if (fx< mi 0) nil (nth mi secs))))
+      (cond
+        ((null h) "no .alienlf section")
+        ((not (fx= (q-sec-idx secs ".text" 0) 0)) ".text is not section 1")
+        ((not (fx= mi (fx- (len secs) 1))) ".alienlf is not the last section")
+        ((not (fx= (vec-ref h 1) 1110444096)) ".alienlf Characteristics != 0x42300840")
+        ((not (and (fx= (vec-ref h 4) 0) (fx= (vec-ref h 5) 0) (fx= (vec-ref h 9) 0) (fx= (vec-ref h 10) 0))) ".alienlf has relocations or line numbers")
+        ((not (and (fx= (vec-ref h 7) 0) (fx= (vec-ref h 8) 0))) ".alienlf virtual size / address != 0")
+        ((fx> (fx+ (vec-ref h 2) (vec-ref h 3)) (len b)) ".alienlf past the end of the file")
+        ((q-coff-meta-syms-bad (q-o-syms o) (vec-ref h 6) (vec-ref h 3) 0)
+         "a symbol other than the exact STATIC section symbol (Type 0, one section-definition auxiliary record) is defined in .alienlf")
+        ((q-coff-rel-targets-p b secs (q-o-syms o) (vec-ref h 6)) "a relocation targets .alienlf")
+        (t nil))))
+  ;; True unless exactly one symbol has section number k and it is the exact `.alienlf` section symbol the writer emits
+  ;; (Sol R2-M2), judged on the RAW primary and auxiliary records: Name `.alienlf`, Value 0, SectionNumber k, Type 0 (never
+  ;; 0x20, a function), StorageClass IMAGE_SYM_CLASS_STATIC (3), NumberOfAuxSymbols 1, and that auxiliary record a section
+  ;; definition with Length == SizeOfRawData sz, NumberOfRelocations 0, NumberOfLinenumbers 0, CheckSum 0, Number k and
+  ;; zero Selection / padding bytes.
+  (def q-coff-meta-syms-bad (ys k sz n)
+    (cond
+      ((null ys) (not (fx= n 1)))
+      ((not (fx= (q-s-ndesc (car ys)) k)) (q-coff-meta-syms-bad (cdr ys) k sz n))
+      ((q-coff-secsym-exact-p (car ys) k sz) (q-coff-meta-syms-bad (cdr ys) k sz (fx+ n 1)))
+      (t t)))
+  (def q-coff-secsym-exact-p (y k sz)
+    (let ((a (q-s-aux y)))
+      (and (equal (q-s-name y) ".alienlf") (fx= (q-s-off y) 0) (fx= (q-s-ndesc y) k) (fx= (q-s-rtype y) 0) (fx= (q-s-ntype y) 3)
+           (fx= (q-s-naux y) 1) (not (null a)) (fx= (len a) 18) (fx= (q-u a 0 4) sz) (fx= (q-u a 4 2) 0) (fx= (q-u a 6 2) 0)
+           (fx= (q-u a 8 4) 0) (fx= (q-u a 12 2) k) (fx= (q-u a 14 4) 0))))
+  ;; True when a relocation of any section names a symbol (by raw table index) defined in section k.
+  (def q-coff-rel-targets-p (b secs ys k)
+    (cond
+      ((null secs) nil)
+      ((q-coff-relt-loop b (vec-ref (car secs) 4) (vec-ref (car secs) 5) ys k 0) t)
+      (t (q-coff-rel-targets-p b (cdr secs) ys k))))
+  (def q-coff-relt-loop (b off n ys k i)
+    (cond
+      ((fx>= i n) nil)
+      ((let ((y (q-sym-by-idx ys (q-u b (fx+ (fx+ off (fx* 10 i)) 4) 4)))) (and y (fx= (q-s-ndesc y) k))) t)
+      (t (q-coff-relt-loop b off n ys k (fx+ i 1)))))
+  (def q-sym-by-idx (ys i) (cond ((null ys) nil) ((fx= (q-s-idx (car ys)) i) (car ys)) (t (q-sym-by-idx (cdr ys) i))))
+  (def q-macho-meta-sec-bad (o)
+    (let* ((b (q-o-bytes o)) (ex (q-o-extra o)) (secs (vec-ref ex 1)) (li (q-sec-idx secs "__ALIEN,__leaf" 0)) (h (if (fx< li 0) nil (nth li secs))))
+      (cond
+        ((null h) "no __ALIEN,__leaf section")
+        ((not (fx= (q-sec-idx secs "__TEXT,__text" 0) 0)) "__TEXT,__text is not section 1")
+        ((not (fx= (vec-ref h 7) 33554432)) "__ALIEN,__leaf flags != S_REGULAR | S_ATTR_DEBUG")
+        ((not (fx= (vec-ref h 4) 2)) "__ALIEN,__leaf alignment != 2^2")
+        ((not (and (fx= (vec-ref h 5) 0) (fx= (vec-ref h 6) 0))) "__ALIEN,__leaf has relocations")
+        ((not (and (fx= (vec-ref h 8) 0) (fx= (vec-ref h 9) 0) (fx= (vec-ref h 10) 0))) "__ALIEN,__leaf reserved fields != 0")
+        ((fx> (fx+ (vec-ref h 3) (vec-ref h 2)) (len b)) "__ALIEN,__leaf past the end of the file")
+        ((q-macho-nsect-used-p b (vec-ref ex 2) (vec-ref ex 3) (fx+ li 1) 0) "a symbol is defined in __ALIEN,__leaf")
+        ((q-macho-rel-targets-p b secs (vec-ref ex 2) (fx+ li 1)) "a relocation targets __ALIEN,__leaf")
+        (t nil))))
+  ;; True when some nlist_64 entry has n_sect k.
+  (def q-macho-nsect-used-p (b symoff n k i)
+    (cond ((fx>= i n) nil) ((fx= (byte b (fx+ (fx+ symoff (fx* 16 i)) 5)) k) t) (t (q-macho-nsect-used-p b symoff n k (fx+ i 1)))))
+  ;; True when a relocation of any section targets section ordinal k (non-extern) or a symbol of section k (extern).
+  (def q-macho-rel-targets-p (b secs symoff k)
+    (cond
+      ((null secs) nil)
+      ((q-macho-relt-loop b (vec-ref (car secs) 5) (vec-ref (car secs) 6) symoff k 0) t)
+      (t (q-macho-rel-targets-p b (cdr secs) symoff k))))
+  (def q-macho-relt-loop (b off n symoff k i)
+    (if (fx>= i n)
+      nil
+      (let* ((w (q-u b (fx+ (fx+ off (fx* 8 i)) 4) 4)) (sym (fxand w 16777215)) (ext (fx= (fxand (fxshr w 27) 1) 1)) (ty (fxshr w 28)))
+        (cond
+          ((fx= ty 10) (q-macho-relt-loop b off n symoff k (fx+ i 1)))
+          ((and (not ext) (fx= sym k)) t)
+          ((and ext (fx= (byte b (fx+ (fx+ symoff (fx* 16 sym)) 5)) k)) t)
+          (t (q-macho-relt-loop b off n symoff k (fx+ i 1)))))))
+
+  ;; ===============================================================================================================
+  ;; 4. Symbols
+  ;; ===============================================================================================================
+
+  ;; Exported C name of a symbol (Mach-O drops its leading underscore).
+  (def q-cname (o y) (if (and (eq (q-o-fmt o) 'macho) (s/starts-with (q-s-name y) "_")) (sub (q-s-name y) 1 (len (q-s-name y))) (q-s-name y)))
+
+  ;; Defined global text symbols.
+  (def q-globals (o) (q-filter-syms (q-o-syms o) 'global 'text nil))
+  (def q-filter-syms (ys bind sec acc)
+    (cond
+      ((null ys) (reverse acc))
+      ((and (eq (q-s-bind (car ys)) bind) (eq (q-s-sec (car ys)) sec)) (q-filter-syms (cdr ys) bind sec (cons (car ys) acc)))
+      (t (q-filter-syms (cdr ys) bind sec acc))))
+
+  ;; Value of the global text symbol whose C name is nm, or -1.
+  (def q-gval (o nm) (q-gval-loop o (q-globals o) nm))
+  (def q-gval-loop (o ys nm) (cond ((null ys) -1) ((equal (q-cname o (car ys)) nm) (q-s-off (car ys))) (t (q-gval-loop o (cdr ys) nm))))
+
+  ;; Text symbol named nm (exact), or nil.
+  (def q-tsym (o nm) (q-tsym-loop (q-o-syms o) nm))
+  (def q-tsym-loop (ys nm) (cond ((null ys) nil) ((and (eq (q-s-sec (car ys)) 'text) (equal (q-s-name (car ys)) nm)) (car ys)) (t (q-tsym-loop (cdr ys) nm))))
+
+  ;; True when a text symbol name is a dot label (never an owner). On Mach-O every local is `l_xa_<n>`; the twin
+  ;; supplies names there, so this predicate is applied to ELF and COFF names and to twin names.
+  (def q-dot-p (nm) (s/starts-with nm "."))
+
+  ;; Offsets of the non-dot text symbols of syms (any binding), ascending, deduplicated.
+  (def q-owner-offs (ys) (q-sort-uniq (q-owner-loop ys nil)))
+  (def q-owner-loop (ys acc)
+    (cond
+      ((null ys) acc)
+      ((and (eq (q-s-sec (car ys)) 'text) (not (eq (q-s-bind (car ys)) 'undef)) (not (q-dot-p (q-s-name (car ys)))) (not (fx= (q-s-type (car ys)) 3)))
+       (q-owner-loop (cdr ys) (cons (q-s-off (car ys)) acc)))
+      (t (q-owner-loop (cdr ys) acc))))
+  (def q-sort-uniq (xs) (q-uniq (q-sort xs nil) nil))
+  (def q-sort (xs acc) (if (null xs) acc (q-sort (cdr xs) (q-ins (car xs) acc))))
+  (def q-ins (x xs) (cond ((null xs) (list x)) ((fx<= x (car xs)) (cons x xs)) (t (cons (car xs) (q-ins x (cdr xs))))))
+  (def q-uniq (xs acc) (cond ((null xs) (reverse acc)) ((and (pairp acc) (fx= (car xs) (car acc))) (q-uniq (cdr xs) acc)) (t (q-uniq (cdr xs) (cons (car xs) acc)))))
+
+  ;; Smallest element of sorted xs that is > p (or >= p when ge), else lim.
+  (def q-next-after (xs p lim ge) (cond ((null xs) lim) ((if ge (fx>= (car xs) p) (fx> (car xs) p)) (car xs)) (t (q-next-after (cdr xs) p lim ge))))
+
+  ;; True when some element of xs lies strictly inside (lo, hi).
+  (def q-any-inside (xs lo hi) (cond ((null xs) nil) ((and (fx> (car xs) lo) (fx< (car xs) hi)) t) (t (q-any-inside (cdr xs) lo hi))))
+
+  ;; ===============================================================================================================
+  ;; 5. Decoding (llvm-objdump) and canonical relocation targets
+  ;; ===============================================================================================================
+  ;; An instruction is #(addr len mnem ops target) with ops the operand text without comments and target the printed
+  ;; direct branch / address target (-1 when none). Instruction bytes are re-checked against the gate's own text bytes.
+
+  ;; Disassemble the whole text section of path: map addr -> instruction (nil when llvm-objdump fails).
+  (def q-disasm (od path) (!fs-ro !exec)
+    (let ((r (q-run (list od "-d" path))))
+      (if (not (fx= (at r 0) 0)) nil (q-dis-rows (s/split-lines (at r 1)) (map)))))
+  (def q-dis-rows (rows m)
+    (if (null rows)
+      m
+      (let ((i (q-dis-row (car rows))))
+        (q-dis-rows (cdr rows) (if (null i) m (put m (vec-ref i 0) i))))))
+
+  ;; Parse one instruction row, or nil for headers, blanks, and relocation rows.
+  (def q-dis-row (row)
+    (let ((parts (s/split-str row "\t")))
+      (if (or (fx< (len parts) 2) (s/starts-with row "\t"))
+        nil
+        (let* ((head (s/trim (car parts))) (ci (string-find head ":" 0)))
+          (if (fx<= ci 0)
+            nil
+            (let* ((addr (q-hex (sub head 0 ci))) (hexs (s/split-ws (s/trim (sub head (fx+ ci 1) (len head)))))
+                   (blen (q-hexs-len hexs 0)) (mn (s/trim (nth 1 parts)))
+                   (ops0 (if (fx> (len parts) 2) (q-join (q-drop parts 2) "\t") ""))
+                   (ops (q-strip-comment ops0)))
+              (if (or (fx< addr 0) (fx<= blen 0))
+                nil
+                (vec addr blen mn ops (q-dis-target ops) hexs))))))))
+  ;; Join strings with sep.
+  (def q-join (xs sep)
+    (cond
+      ((null xs) "")
+      ((null (cdr xs)) (car xs))
+      (t (cat (car xs) sep (q-join (cdr xs) sep)))))
+  (def q-drop (xs k) (if (or (null xs) (fx<= k 0)) xs (q-drop (cdr xs) (fx- k 1))))
+  (def q-hexs-len (hs n) (cond ((null hs) n) ((fx< (q-hex (car hs)) 0) -1) (t (q-hexs-len (cdr hs) (fx+ n (/ (len (car hs)) 2))))))
+  (def q-strip-comment (ops)
+    (let* ((a (string-find ops "//" 0)) (o1 (if (fx>= a 0) (sub ops 0 a) ops)) (b (string-find o1 "#" 0))
+           (o2 (if (and (fx>= b 0) (or (fx= b 0) (fx= (byte o1 (fx- b 1)) 32) (fx= (byte o1 (fx- b 1)) 9)) (not (q-a64-imm-p o1 b))) (sub o1 0 b) o1)))
+      (s/trim o2)))
+  ;; True when the `#` at b starts an AArch64 immediate (`#0x3`, `#-16`, `#3`) rather than an x86 comment.
+  (def q-a64-imm-p (o b)
+    (and (fx< (fx+ b 1) (len o)) (let ((c (byte o (fx+ b 1)))) (or (fx= c 45) (and (fx>= c 48) (fx<= c 57))))
+         (fx>= b 2) (fx= (byte o (fx- b 1)) 32) (fx= (byte o (fx- b 2)) 44)))
+  ;; The hex token right before ` <` in ops, or -1.
+  (def q-dis-target (ops)
+    (let ((lt (string-find ops " <" 0)))
+      (if (fx< lt 0)
+        -1
+        (let ((ts (s/split-ws (s/replace-all (sub ops 0 lt) "," " "))))
+          (if (null ts) -1 (let ((tk (nth (fx- (len ts) 1) ts))) (if (s/starts-with tk "0x") (q-hex tk) -1)))))))
+
+  ;; True when the instruction bytes printed by llvm-objdump equal the text bytes at its address.
+  (def q-bytes-ok-p (text isa i)
+    (let ((a (vec-ref i 0)) (hs (vec-ref i 5)))
+      (and (fx<= (fx+ a (vec-ref i 1)) (len text))
+           (if (equal isa "x86-64") (q-x64-bytes-eq text a hs) (and (fx= (len hs) 1) (fx= (q-u text a 4) (q-hex (car hs))))))))
+  (def q-x64-bytes-eq (text a hs) (cond ((null hs) t) ((fx= (byte text a) (q-hex (car hs))) (q-x64-bytes-eq text (fx+ a 1) (cdr hs))) (t nil)))
+
+  ;; Control class of an instruction: 'ret 'jmp 'jcc 'call 'trap 'ijmp 'icall or 'plain.
+  (def q-class (isa i)
+    (let ((m (vec-ref i 2))
+          (ops (vec-ref i 3)))
+      (cond
+        ((equal isa "x86-64")
+         (cond
+           ((or (equal m "ret") (equal m "retq")) 'ret)
+           ((or (equal m "jmp") (equal m "jmpq")) (if (s/starts-with ops "*") 'ijmp 'jmp))
+           ((or (equal m "call") (equal m "callq")) (if (s/starts-with ops "*") 'icall 'call))
+           ((and (s/starts-with m "j") (fx> (len m) 1)) 'jcc)
+           ((q-in m '("int3" "ud2" "hlt" "ud1")) 'trap)
+           (t 'plain)))
+        ((equal m "ret") 'ret)
+        ((equal m "b") 'jmp)
+        ((s/starts-with m "b.") 'jcc)
+        ((q-in m '("cbz" "cbnz" "tbz" "tbnz")) 'jcc)
+        ((equal m "bl") 'call)
+        ((q-in m '("blr" "blraa" "blrab")) 'icall)
+        ((q-in m '("br" "braa" "brab")) 'ijmp)
+        ((q-in m '("brk" "udf" "hlt")) 'trap)
+        (t 'plain))))
+
+  ;; Relocations of o whose patched field lies inside [a, e).
+  (def q-rels-in (o a e) (q-rels-in-loop (q-o-rels o) a e nil))
+  (def q-rels-in-loop (rs a e acc)
+    (cond
+      ((null rs) (reverse acc))
+      ((and (fx>= (vec-ref (car rs) 0) a) (fx< (vec-ref (car rs) 0) e)) (q-rels-in-loop (cdr rs) a e (cons (car rs) acc)))
+      (t (q-rels-in-loop (cdr rs) a e acc))))
+
+  ;; Symbol of o with table index k, or nil.
+  (def q-sym-at (o k) (q-sym-at-loop (q-o-syms o) k))
+  (def q-sym-at-loop (ys k) (cond ((null ys) nil) ((fx= (q-s-idx (car ys)) k) (car ys)) (t (q-sym-at-loop (cdr ys) k))))
+
+  ;; Canonical target string of symbol y plus displacement d: `text+N`, `data+N`, `bss+N`, or `ext:<name>+N`.
+  (def q-canon (o y d)
+    (cond
+      ((null y) "bad")
+      ((eq (q-s-bind y) 'undef) (cat "ext:" (q-cname o y) "+" (str d)))
+      ((null (q-s-sec y)) "bad")
+      (t (cat (str (q-s-sec y)) "+" (str (fx+ (q-s-off y) d))))))
+
+  ;; Canonical target and validity of relocation r on instruction i: `(target . ok)`, with the format-exact field rules
+  ;; (x86-64 field inside the instruction ending at or before next_pc; COFF `next_pc - P == 4 + k`; Mach-O fields).
+  (def q-rel-target (o text i r)
+    (let* ((fmt (q-o-fmt o)) (a (vec-ref i 0)) (nx (fx+ a (vec-ref i 1))) (p (vec-ref r 0)) (ty (vec-ref r 1)) (y (q-sym-at o (vec-ref r 2))))
+      (cond
+        ((eq fmt 'elf)
+         (if (equal (q-o-isa o) "x86-64")
+           (cons (q-canon o y (fx+ (q-sx (vec-ref r 3) 64) (fx- nx p))) (and (q-in ty '(2 4)) (fx> p a) (fx<= (fx+ p 4) nx)))
+           (cons (q-canon o y (q-sx (vec-ref r 3) 64)) (and (fx= p a) (q-a64-elf-field-ok-p ty (q-u text a 4))))))
+        ((eq fmt 'coff)
+         (cons (q-canon o y (vec-ref r 3)) (and (fx>= ty 4) (fx<= ty 9) (fx= (fx- nx p) (fx+ 4 (fx- ty 4))) (fx> p a))))
+        (t (q-macho-rel-target o text i r y)))))
+
+  ;; ELF AArch64 relocation type ty on word w: CALL26 on `bl`, JUMP26 on `b`, ADR_PREL_PG_HI21 on `adrp`, ADD_ABS_LO12 on
+  ;; the 64-bit unshifted `add` immediate, LDST{8,16,32,64}_ABS_LO12 on the unsigned-offset load/store of that size.
+  (def q-a64-elf-field-ok-p (ty w)
+    (cond
+      ((fx= ty 283) (fx= (fxand w 4227858432) 2483027968))
+      ((fx= ty 282) (fx= (fxand w 4227858432) 335544320))
+      ((fx= ty 275) (fx= (fxand w 2667577344) 2415919104))
+      ((fx= ty 277) (fx= (fxand w 4290772992) 2432696320))
+      ((q-in ty '(278 284 285 286)) (and (fx= (fxand w 989855744) 956301312) (fx= (q-ldst-size w) (nth (q-pos ty '(278 284 285 286) 0) '(1 2 4 8)))))
+      (t nil)))
+  (def q-pos (x xs i) (cond ((null xs) -1) ((equal x (car xs)) i) (t (q-pos x (cdr xs) (fx+ i 1)))))
+  ;; Access size of an unsigned-offset load/store word (integer forms).
+  (def q-ldst-size (w) (fxshl 1 (fxshr w 30)))
+
+  ;; Mach-O relocation fields (Section 6.3 (c)): BRANCH26 pcrel 1 len 2 extern 1 on `b`/`bl` with zero imm26; PAGE21
+  ;; 1 2 1 on `adrp` with zero imm; PAGEOFF12 0 2 1 on the unshifted 64-bit `add` or an unsigned-offset load/store with
+  ;; zero imm12 and an aligned target; ADDEND handled by the stream check. Target `n_value(S) + 4 * imm26` or + addend.
+  (def q-macho-rel-target (o text i r y)
+    (let* ((w1 (vec-ref r 4))
+           (ty (vec-ref r 1))
+           (pcrel (fxand (fxshr w1 24) 1))
+           (rl (fxand (fxshr w1 25) 3))
+           (ext (fxand (fxshr w1 27) 1))
+           (p (vec-ref r 0))
+           (w (q-u text p 4))
+           (ad (vec-ref r 3)))
+      (cond
+        ((fx= ty 2)
+         (cons (q-canon o y (fx* 4 (q-sx (fxand w 67108863) 26)))
+           (and (fx= pcrel 1) (fx= rl 2) (fx= ext 1) (fx= (fxand w 67108863) 0) (or (fx= (fxand w 4227858432) 2483027968) (fx= (fxand w 4227858432) 335544320)))))
+        ((fx= ty 3)
+         (cons (q-canon o y ad) (and (fx= pcrel 1) (fx= rl 2) (fx= ext 1) (fx= (fxand w 2667577344) 2415919104) (fx= (fxand w 1627389920) 0))))
+        ((fx= ty 4)
+         (let* ((addp (fx= (fxand w 4290772992) 2432696320))
+                (ldst (fx= (fxand w 989855744) 956301312))
+                (sz (if addp 1 (q-ldst-size w)))
+                (tgt
+                  (cond
+                    ((null y) -1)
+                    ((eq (q-s-bind y) 'undef) ad)
+                    (t (fx+ (q-s-off y) ad)))))
+           (cons (q-canon o y ad)
+             (and (fx= pcrel 0) (fx= rl 2) (fx= ext 1) (or addp ldst) (fx= (fxand w 4193280) 0) (fx>= tgt 0) (fx= (fxand tgt (fx- sz 1)) 0)))))
+        (t (cons "bad" nil)))))
+
+  ;; ===============================================================================================================
+  ;; 6. Fill, tiling, and control flow per record
+  ;; ===============================================================================================================
+
+  ;; x86-64 `xa-push-nops-raw` fill of length n (k ten-byte NOPs, then one NOP of the remainder).
+  (def q-nops (n) (if (fx>= n 10) (cat (q-bytes '(102 46 15 31 132 0 0 0 0 0)) (q-nops (fx- n 10))) (q-bytes (nth n (q-nop-tbl)))))
+  (def q-nop-tbl ()
+    '(() (144) (102 144) (15 31 0) (15 31 64 0) (15 31 68 0 0) (102 15 31 68 0 0) (15 31 128 0 0 0 0) (15 31 132 0 0 0 0 0) (102 15 31 132 0 0 0 0 0)))
+
+  ;; True when text bytes [p, e) are exactly an alignment fill for position p (nop-only when nop-only). x86-64:
+  ;; `align16` / `align32` NOPs or `align8` zero bytes; AArch64: `align32` `nop` words or `align8` / `align16` zeros.
+  (def q-fill-p (text isa p e nop-only)
+    (cond
+      ((fx= p e) t)
+      ((fx> p e) nil)
+      ((equal isa "x86-64")
+       (or (and (or (fx= (q-up p 16) e) (fx= (q-up p 32) e)) (equal (sub text p e) (q-nops (fx- e p))))
+           (and (not nop-only) (fx= (q-up p 8) e) (q-zero-p text p e))))
+      (t
+       (or (and (fx= (q-up p 32) e) (q-nopw-p text p e))
+           (and (not nop-only) (or (fx= (q-up p 8) e) (fx= (q-up p 16) e)) (q-zero-p text p e))))))
+  (def q-nopw-p (text p e) (cond ((fx>= p e) t) ((fx= (q-u text p 4) 3573751839) (q-nopw-p text (fx+ p 4) e)) (t nil)))
+
+  ;; Instructions tiling [a, e) exactly (each decoded, bytes re-checked), or the failure reason string.
+  (def q-tile (dis text isa a e acc)
+    (cond
+      ((fx= a e) (reverse acc))
+      ((fx> a e) (cat "instruction crosses the range end " (q-x e)))
+      (t
+       (let ((i (get dis a)))
+         (cond
+           ((null i) (cat "no decoded instruction starts at " (q-x a)))
+           ((q-in (vec-ref i 2) '("<unknown>" "(bad)" ".byte" ".word" ".long")) (cat "undecodable bytes at " (q-x a)))
+           ((not (q-bytes-ok-p text isa i)) (cat "decoded bytes differ from the text at " (q-x a)))
+           (t (q-tile dis text isa (fx+ a (vec-ref i 1)) e (cons i acc))))))))
+
+  ;; Canonical control target of instruction i ("text+N", "ext:..+N", or "bad"), or nil when it has no direct target.
+  (def q-ctl-target (o text i)
+    (let ((rs (q-rels-in o (vec-ref i 0) (fx+ (vec-ref i 0) (vec-ref i 1)))))
+      (cond
+        ((pairp rs) (let ((t0 (q-rel-target o text i (q-last-nonaddend rs)))) (if (cdr t0) (car t0) "bad")))
+        ((fx>= (vec-ref i 4) 0) (cat "text+" (str (vec-ref i 4))))
+        (t "bad"))))
+  (def q-last-nonaddend (rs) (cond ((null (cdr rs)) (car rs)) ((fx= (vec-ref (car rs) 1) 10) (q-last-nonaddend (cdr rs))) (t (car rs))))
+
+  ;; Offset of a canonical "text+N" target, or -1.
+  (def q-toff (tg) (if (and (stringp tg) (s/starts-with tg "text+")) (string-to-number (sub tg 5 (len tg))) -1))
+
+  ;; True when offset x lies in some range of some record.
+  (def q-in-any-range (recs x)
+    (cond
+      ((null recs) nil)
+      ((let ((r (car recs)))
+         (or (and (fx>= x (q-r-coff r)) (fx< x (fx+ (q-r-coff r) (q-r-clen r))))
+             (and (fx> (q-r-tier r) 0) (fx>= x (q-r-foff r)) (fx< x (fx+ (q-r-foff r) (q-r-flen r))))
+             (and (fx> (q-r-tier r) 0) (fx>= x (q-r-soff r)) (fx< x (fx+ (q-r-soff r) (q-r-slen r))))))
+       t)
+      (t (q-in-any-range (cdr recs) x))))
+
+  ;; Data-reference violations of insts (relocated or RIP-/page-relative fields): targets inside a recorded range, an
+  ;; invalid field, or an unrelocated AArch64 `adrp`. Returns the first reason or nil.
+  (def q-data-refs-bad (o text insts recs)
+    (if (null insts)
+      nil
+      (let* ((i (car insts)) (cl (q-class (q-o-isa o) i)) (rs (q-rels-in o (vec-ref i 0) (fx+ (vec-ref i 0) (vec-ref i 1)))))
+        (cond
+          ((and (equal (vec-ref i 2) "adrp") (null rs)) (cat "unrelocated adrp at " (q-x (vec-ref i 0))))
+          ((and (eq cl 'plain) (pairp rs))
+           (let ((t0 (q-rel-target o text i (q-last-nonaddend rs))))
+             (cond
+               ((not (cdr t0)) (cat "invalid relocation field at " (q-x (vec-ref i 0))))
+               ((and (fx>= (q-toff (car t0)) 0) (q-in-any-range recs (q-toff (car t0)))) (cat "data reference into a recorded range at " (q-x (vec-ref i 0))))
+               (t (q-data-refs-bad o text (cdr insts) recs)))))
+          (t (q-data-refs-bad o text (cdr insts) recs))))))
+
+  ;; True when the instruction text names the TC base (`%gs`) or AArch64 x28.
+  (def q-tc-use-p (isa i)
+    (if (equal isa "x86-64") (s/contains (vec-ref i 3) "%gs")
+      (let ((ts (s/split-ws (s/replace-all (s/replace-all (s/replace-all (vec-ref i 3) "," " ") "[" " ") "]" " "))))
+        (or (q-in "x28" ts) (q-in "w28" ts)))))
+
+  ;; Successor offsets of instruction i inside a range walk: `(targets . falls-through)`; targets canonical strings.
+  (def q-succ (o text i)
+    (let ((cl (q-class (q-o-isa o) i)))
+      (cond
+        ((q-in cl '(ret trap ijmp)) (cons nil nil))
+        ((eq cl 'jmp) (cons (list (q-ctl-target o text i)) nil))
+        ((eq cl 'jcc) (cons (list (q-ctl-target o text i)) t))
+        (t (cons nil t)))))
+
+  ;; Reachability over insts (a list) from entry: the set (map addr -> t) of reached addresses plus the list of
+  ;; canonical targets leaving the range and whether control falls off its end.
+  (def q-reach (o text insts entry)
+    (let ((m (q-insts-map insts (map))))
+      (q-reach-loop o text m (list entry) (map) nil nil (q-range-end insts))))
+  (def q-insts-map (xs m) (if (null xs) m (q-insts-map (cdr xs) (put m (vec-ref (car xs) 0) (car xs)))))
+  (def q-range-end (xs) (if (null xs) 0 (let ((l (nth (fx- (len xs) 1) xs))) (fx+ (vec-ref l 0) (vec-ref l 1)))))
+  (def q-reach-loop (o text m work seen outs falls end)
+    (cond
+      ((null work) (vec seen outs falls))
+      ((has seen (car work)) (q-reach-loop o text m (cdr work) seen outs falls end))
+      (t
+       (let ((i (get m (car work))))
+         (if (null i)
+           (q-reach-loop o text m (cdr work) seen (cons (cat "text+" (str (car work))) outs) falls end)
+           (let* ((sc (q-succ o text i)) (nx (fx+ (vec-ref i 0) (vec-ref i 1))) (sp (q-split-loop m (car sc) nil nil)))
+             (q-reach-loop o text m (q-append (car sp) (if (and (cdr sc) (has m nx)) (cons nx (cdr work)) (cdr work)))
+               (put seen (car work) t) (q-append (cdr sp) outs) (or falls (and (cdr sc) (fx= nx end))) end)))))))
+  ;; Split canonical targets into `(in-range-offsets . outside-targets)`.
+  (def q-split-loop (m ts ins outs)
+    (cond
+      ((null ts) (cons ins outs))
+      ((and (fx>= (q-toff (car ts)) 0) (has m (q-toff (car ts)))) (q-split-loop m (cdr ts) (cons (q-toff (car ts)) ins) outs))
+      (t (q-split-loop m (cdr ts) ins (cons (car ts) outs)))))
+  (def q-append (a b) (if (null a) b (cons (car a) (q-append (cdr a) b))))
+
+  ;; True when every instruction of insts is in seen.
+  (def q-all-seen (insts seen) (cond ((null insts) t) ((has seen (vec-ref (car insts) 0)) (q-all-seen (cdr insts) seen)) (t nil)))
+
+  ;; Count of instructions of insts with class in cls.
+  (def q-count-class (o insts cls n) (if (null insts) n (q-count-class o (cdr insts) cls (if (q-in (q-class (q-o-isa o) (car insts)) cls) (fx+ n 1) n))))
+
+  ;; ===============================================================================================================
+  ;; 7. The per-record rules (Section 6.3 (a)-(c))
+  ;; ===============================================================================================================
+  ;; `nm` is the naming object: o itself on ELF and COFF, the ELF twin on Mach-O (same text layout, literal names).
+
+  ;; Text symbols of nm at offset x (names).
+  (def q-names-at (nm x) (q-names-at-loop (q-o-syms nm) x nil))
+  (def q-names-at-loop (ys x acc)
+    (cond
+      ((null ys) acc)
+      ((and (eq (q-s-sec (car ys)) 'text) (not (eq (q-s-bind (car ys)) 'undef)) (fx= (q-s-off (car ys)) x) (not (fx= (q-s-type (car ys)) 3)))
+       (q-names-at-loop (cdr ys) x (cons (q-s-name (car ys)) acc)))
+      (t (q-names-at-loop (cdr ys) x acc))))
+
+  ;; The name a canonical control target resolves to: an external name, or the first text symbol at its offset.
+  (def q-tname (nm tg)
+    (cond
+      ((s/starts-with tg "ext:") (let ((pl (string-find tg "+" 4))) (sub tg 4 (if (fx< pl 0) (len tg) pl))))
+      ((fx>= (q-toff tg) 0) (let ((ns (q-names-at nm (q-toff tg)))) (if (null ns) "" (car ns))))
+      (t "")))
+
+  ;; Canonical targets of every call in insts.
+  (def q-call-targets (o text insts acc)
+    (cond
+      ((null insts) (reverse acc))
+      ((eq (q-class (q-o-isa o) (car insts)) 'call) (q-call-targets o text (cdr insts) (cons (q-ctl-target o text (car insts)) acc)))
+      (t (q-call-targets o text (cdr insts) acc))))
+
+  ;; True when tg is an allowed tail-jump target from a slow or declined range: an external, or the start of an owner
+  ;; symbol outside the export's ranges (lo..hi are the export's overall bounds).
+  (def q-tail-ok-p (owners tg lo hi)
+    (or (s/starts-with tg "ext:") (let ((x (q-toff tg))) (and (fx>= x 0) (q-in x owners) (or (fx< x lo) (fx>= x hi))))))
+
+  ;; First failure among the outside targets of a slow / declined range, or nil.
+  (def q-outs-bad (owners outs lo hi)
+    (cond ((null outs) nil) ((q-tail-ok-p owners (car outs) lo hi) (q-outs-bad owners (cdr outs) lo hi)) (t (cat "branch leaves the range to " (car outs)))))
+
+  ;; Check one record r of object o. Returns the updated counters.
+  (def q-check-record (st tag o nm text dis recs owners globals r) (!io)
+    (let* ((name (q-r-name r)) (isa (q-o-isa o)) (tier (q-r-tier r)) (c0 (q-r-coff r)) (ce (fx+ c0 (q-r-clen r)))
+           (lbl (cat tag " " name " tier " (str tier)))
+           (s1 (q-chk st (cat lbl ": c_off equals the global symbol") (and (fx>= c0 0) (fx= (q-gval o name) c0))))
+           (g (q-tile dis text isa c0 ce nil)))
+      (cond
+        ((stringp g) (q-chk s1 (cat lbl ": c-sym range decodes exactly (" g ")") nil))
+        ((fx= tier 0) (q-check-declined s1 lbl o nm text dis recs owners globals r g))
+        (t (q-check-selected s1 lbl o nm text dis recs owners globals r g)))))
+
+  ;; Selected record (tier 1 or 2).
+  (def q-check-selected (st lbl o nm text dis recs owners globals r g) (!io)
+    (let* ((isa (q-o-isa o)) (name (q-r-name r)) (tier (q-r-tier r)) (c0 (q-r-coff r)) (ce (fx+ c0 (q-r-clen r)))
+           (f0 (q-r-foff r)) (fe (fx+ f0 (q-r-flen r))) (s0 (q-r-soff r)) (se (fx+ s0 (q-r-slen r)))
+           (f (q-tile dis text isa f0 fe nil)) (sl (q-tile dis text isa s0 se nil))
+           (nxt (q-next-after owners se (len text) t))
+           (s1 (q-chk st (cat lbl ": fast and slow ranges decode exactly")
+                 (and (pairp f) (pairp sl))))
+           (s2 (q-chk s1 (cat lbl ": gaps are exact alignment fill and no owner symbol starts inside a range")
+                 (and (q-fill-p text isa ce f0 nil) (q-fill-p text isa fe s0 nil) (q-fill-p text isa se nxt nil)
+                      (not (q-any-inside owners c0 ce)) (not (q-any-inside owners f0 fe)) (not (q-any-inside owners s0 se))))))
+      (if (or (not (pairp f)) (not (pairp sl)))
+        s2
+        (let* ((gr (q-reach o text g c0)) (fr (q-reach o text f f0)) (sr (q-reach o text sl s0))
+               (fast-t (cat "text+" (str f0))) (slow-t (cat "text+" (str s0)))
+               (g-outs (vec-ref gr 1)) (g-falls (vec-ref gr 2))
+               (g-ok (and (q-all-seen g (vec-ref gr 0)) (q-only-in g-outs (list fast-t slow-t))
+                          (or (q-in fast-t g-outs) (and g-falls (q-fill-p text isa ce f0 t)))
+                          (or (not g-falls) (q-fill-p text isa ce f0 t))))
+               (f-last (nth (fx- (len f) 1) f)) (f-outs (vec-ref fr 1))
+               (f-ok (and (q-all-seen f (vec-ref fr 0)) (not (vec-ref fr 2)) (q-in (q-class isa f-last) '(ret jmp))
+                          (q-only-in f-outs (if (fx= tier 2) (list slow-t) nil))
+                          (q-jcc-not-to o text f slow-t)))
+               (bails (q-count-to o text f (vec-ref fr 0) slow-t 0))
+               (s3 (q-chk s2 (cat lbl ": c-sym and fast ranges make zero calls and never touch the TC base")
+                     (and (fx= (q-count-class o (q-append g f) '(call icall ijmp trap) 0) 0) (not (q-any-tc isa (q-append g f))))))
+               (s4 (q-chk s3 (cat lbl ": c-sym reaches every instruction and leaves only to fast_off (reached) or slow_off") g-ok))
+               (s5 (q-chk s4 (cat lbl ": fast range is closed, ends in ret/jmp, and branches only inside (or, Tier 2, to slow_off)") f-ok))
+               (s6 (q-chk s5 (cat lbl ": tier from the decoded branch targets (bailout jumps to slow_off: " (str bails) ")")
+                     (if (fx= tier 1) (fx= bails 0) (fx> bails 0))))
+               (s7 (q-chk s6 (cat lbl ": data references of c-sym and fast never target a recorded range")
+                     (null (q-data-refs-bad o text (q-append g f) recs))))
+               (sl-last (nth (fx- (len sl) 1) sl))
+               (s8 (q-chk s7 (cat lbl ": slow range starts at xa_lf_slow_" name ", ends in ret/jmp, branches stay inside or tail-jump")
+                     (and (q-in (cat "xa_lf_slow_" name) (q-names-at nm s0)) (q-in (cat "xa_lf_fast_" name) (q-names-at nm f0))
+                          (q-in (q-class isa sl-last) '(ret jmp ijmp)) (null (q-outs-bad owners (vec-ref sr 1) c0 se))
+                          (null (q-data-refs-bad-slow o text sl)))))
+               (s9 (q-chk s8 (cat lbl ": slow-range end is owned by an independent entry")
+                     (q-end-owner-ok-p o nm text dis recs globals (q-append g (q-append f sl)) nxt (len text) c0 se))))
+          (q-check-elf-syms s9 lbl o nm r text)))))
+
+  ;; True when every element of xs is in allowed.
+  (def q-only-in (xs allowed) (cond ((null xs) t) ((q-in (car xs) allowed) (q-only-in (cdr xs) allowed)) (t nil)))
+  ;; True when no conditional branch of insts targets tg (a bailout is an unconditional jump).
+  (def q-jcc-not-to (o text insts tg)
+    (cond ((null insts) t) ((and (eq (q-class (q-o-isa o) (car insts)) 'jcc) (equal (q-ctl-target o text (car insts)) tg)) nil) (t (q-jcc-not-to o text (cdr insts) tg))))
+  ;; Count of reached unconditional jumps in insts targeting tg.
+  (def q-count-to (o text insts seen tg n)
+    (if (null insts) n
+      (q-count-to o text (cdr insts) seen tg
+        (if (and (has seen (vec-ref (car insts) 0)) (eq (q-class (q-o-isa o) (car insts)) 'jmp) (equal (q-ctl-target o text (car insts)) tg)) (fx+ n 1) n))))
+  (def q-any-tc (isa insts) (cond ((null insts) nil) ((q-tc-use-p isa (car insts)) t) (t (q-any-tc isa (cdr insts)))))
+  ;; Slow-range relocated fields must be valid (any target allowed).
+  (def q-data-refs-bad-slow (o text insts)
+    (if (null insts) nil
+      (let* ((i (car insts)) (rs (q-rels-in o (vec-ref i 0) (fx+ (vec-ref i 0) (vec-ref i 1)))))
+        (if (and (pairp rs) (not (cdr (q-rel-target o text i (q-last-nonaddend rs)))))
+          (cat "invalid relocation field at " (q-x (vec-ref i 0)))
+          (q-data-refs-bad-slow o text (cdr insts))))))
+
+  ;; Ownership of the first owner symbol at or after the export's end: the section end, another record's c_off, a
+  ;; global, or a symbol this export reaches never by a branch, fallthrough, or reference that is either a callee
+  ;; of the export or referenced from outside the export's ranges [lo, hi).
+  (def q-end-owner-ok-p (o nm text dis recs globals insts nxt tsz lo hi)
+    (or (fx>= nxt tsz)
+        (q-rec-at recs nxt)
+        (q-glob-at o globals nxt)
+        (let ((tg (cat "text+" (str nxt))))
+          (and (not (q-noncall-ref-p o text insts tg))
+               (or (q-in tg (q-call-targets o text insts nil)) (q-ref-outside-p o text dis (map-keys dis) nxt lo hi))))))
+  ;; True when an instruction outside [lo, hi) branches to, calls, or references text offset x.
+  (def q-ref-outside-p (o text dis ks x lo hi)
+    (cond
+      ((null ks) nil)
+      ((and (or (fx< (car ks) lo) (fx>= (car ks) hi))
+            (let ((i (get dis (car ks))))
+              (or (fx= (vec-ref i 4) x)
+                  (let ((rs (q-rels-in o (vec-ref i 0) (fx+ (vec-ref i 0) (vec-ref i 1)))))
+                    (and (pairp rs) (equal (car (q-rel-target o text i (q-last-nonaddend rs))) (cat "text+" (str x))))))))
+       t)
+      (t (q-ref-outside-p o text dis (cdr ks) x lo hi))))
+  (def q-rec-at (recs x) (cond ((null recs) nil) ((fx= (q-r-coff (car recs)) x) t) (t (q-rec-at (cdr recs) x))))
+  (def q-glob-at (o ys x) (cond ((null ys) nil) ((fx= (q-s-off (car ys)) x) t) (t (q-glob-at o (cdr ys) x))))
+  (def q-noncall-ref-p (o text insts tg)
+    (cond
+      ((null insts) nil)
+      ((let* ((i (car insts)) (cl (q-class (q-o-isa o) i)))
+         (and (not (eq cl 'call))
+              (or (and (q-in cl '(jmp jcc)) (equal (q-ctl-target o text i) tg))
+                  (let ((rs (q-rels-in o (vec-ref i 0) (fx+ (vec-ref i 0) (vec-ref i 1)))))
+                    (and (pairp rs) (equal (car (q-rel-target o text i (q-last-nonaddend rs))) tg))))))
+       t)
+      (t (q-noncall-ref-p o text (cdr insts) tg))))
+
+  ;; ELF cross-checks: `st_value` of c-sym, `xa_lf_fast_<c-sym>`, `xa_lf_slow_<c-sym>` equal the offsets, each is
+  ;; `STT_FUNC`, and each `st_size` covers its recorded length with only fill in the excess. COFF and Mach-O skip.
+  (def q-check-elf-syms (st lbl o nm r text) (!io)
+    (if (not (eq (q-o-fmt nm) 'elf))
+      st
+      (let ((ok (and (q-elf-sym-ok-p nm text (q-r-name r) (q-r-coff r) (q-r-clen r) (q-o-isa o))
+                     (q-elf-sym-ok-p nm text (cat "xa_lf_fast_" (q-r-name r)) (q-r-foff r) (q-r-flen r) (q-o-isa o))
+                     (q-elf-sym-ok-p nm text (cat "xa_lf_slow_" (q-r-name r)) (q-r-soff r) (q-r-slen r) (q-o-isa o)))))
+        (q-chk st (cat lbl ": ELF st_value / STT_FUNC / st_size of the three symbols") ok))))
+  (def q-elf-sym-ok-p (nm text name off ln isa)
+    (let ((y (q-tsym nm name)))
+      (and (not (null y)) (fx= (q-s-off y) off) (fx= (q-s-type y) 2) (fx>= (q-s-size y) ln)
+           (q-fill-p text isa (fx+ off ln) (fx+ off (q-s-size y)) nil))))
+
+  ;; Declined record (tier 0): the general trampoline calls `rt_lib_enter` (x86-64) or `rt_lib_attach_tc` (AArch64),
+  ;; reaches no private body, and no `xa_lf_*` symbol of its name exists; `noop_alloc`'s target body must allocate.
+  (def q-check-declined (st lbl o nm text dis recs owners globals r g) (!io)
+    (let* ((isa (q-o-isa o)) (name (q-r-name r)) (c0 (q-r-coff r)) (ce (fx+ c0 (q-r-clen r)))
+           (nxt (q-next-after owners ce (len text) t))
+           (calls (q-call-targets o text g nil)) (cnames (q-map-tname nm calls nil))
+           (gr (q-reach o text g c0))
+           (s1 (q-chk st (cat lbl ": trailing gap is fill and no owner symbol starts inside the trampoline")
+                 (and (q-fill-p text isa ce nxt nil) (not (q-any-inside owners c0 ce)))))
+           (s2 (q-chk s1 (cat lbl ": general trampoline calls " (if (equal isa "x86-64") "rt_lib_enter" "rt_lib_attach_tc"))
+                 (q-in (if (equal isa "x86-64") "rt_lib_enter" "rt_lib_attach_tc") cnames)))
+           (s3 (q-chk s2 (cat lbl ": no private body reachable (calls never target a recorded range or an xa_lf_ symbol)")
+                 (and (null (q-outs-bad owners (vec-ref gr 1) c0 ce)) (q-calls-clean-p recs calls cnames))))
+           (s4 (q-chk s3 (cat lbl ": no xa_lf_fast_ / xa_lf_slow_ symbol of a declined export")
+                 (and (null (q-tsym nm (cat "xa_lf_fast_" name))) (null (q-tsym nm (cat "xa_lf_slow_" name)))))))
+      (if (equal name "noop_alloc") (q-check-noop s4 lbl o nm text dis owners calls cnames) s4)))
+  (def q-map-tname (nm ts acc) (if (null ts) (reverse acc) (q-map-tname nm (cdr ts) (cons (q-tname nm (car ts)) acc))))
+  (def q-calls-clean-p (recs calls cnames)
+    (cond
+      ((null calls) t)
+      ((or (s/starts-with (car cnames) "xa_lf_") (and (fx>= (q-toff (car calls)) 0) (q-in-any-range recs (q-toff (car calls))))) nil)
+      (t (q-calls-clean-p recs (cdr calls) (cdr cnames)))))
+
+  ;; `noop_alloc` negative: some call of its trampoline reaches a body (up to the next owner) that calls `rt_b_len` and
+  ;; carries the 24-byte object header `0x1808`.
+  (def q-check-noop (st lbl o nm text dis owners calls cnames) (!io)
+    (q-chk st (cat lbl ": noop_alloc target body allocates (header 0x1808) and calls rt_b_len")
+      (q-noop-body-p o nm text dis owners calls)))
+  (def q-noop-body-p (o nm text dis owners calls)
+    (cond
+      ((null calls) nil)
+      ((let ((x (q-toff (car calls))))
+         (and (fx>= x 0)
+              (let ((b (q-tile dis text (q-o-isa o) x (q-next-after owners x (len text) nil) nil)))
+                (and (pairp b) (q-in "rt_b_len" (q-map-tname nm (q-call-targets o text b nil) nil)) (q-ops-mention-p b "0x1808")))))
+       t)
+      (t (q-noop-body-p o nm text dis owners (cdr calls)))))
+  (def q-ops-mention-p (insts needle) (cond ((null insts) nil) ((s/contains (vec-ref (car insts) 3) needle) t) (t (q-ops-mention-p (cdr insts) needle))))
+
+  ;; No orphan leaf body: every `xa_lf_fast_*` / `xa_lf_slow_*` text symbol of nm is the fast_off / slow_off of a
+  ;; selected record of that name.
+  (def q-orphans (nm recs) (q-orphan-loop (q-o-syms nm) recs nil))
+  (def q-orphan-loop (ys recs acc)
+    (if (null ys)
+      (reverse acc)
+      (let* ((y (car ys)) (n (q-s-name y))
+             (bad (and (eq (q-s-sec y) 'text)
+                       (or (and (s/starts-with n "xa_lf_fast_") (not (q-rec-owns recs (sub n 11 (len n)) (q-s-off y) t)))
+                           (and (s/starts-with n "xa_lf_slow_") (not (q-rec-owns recs (sub n 11 (len n)) (q-s-off y) nil)))))))
+        (q-orphan-loop (cdr ys) recs (if bad (cons n acc) acc)))))
+  (def q-rec-owns (recs nm off fast)
+    (cond
+      ((null recs) nil)
+      ((and (equal (q-r-name (car recs)) nm) (fx> (q-r-tier (car recs)) 0) (fx= off (if fast (q-r-foff (car recs)) (q-r-soff (car recs))))) t)
+      (t (q-rec-owns (cdr recs) nm off fast))))
+
+  ;; ===============================================================================================================
+  ;; 8. COFF `.pdata` coverage (Section 6.3)
+  ;; ===============================================================================================================
+
+  ;; Section record of a COFF object by name, or nil.
+  (def q-coff-sec (o nm) (let ((ss (vec-ref (q-o-extra o) 0))) (q-coff-sec-loop ss nm)))
+  (def q-coff-sec-loop (ss nm) (cond ((null ss) nil) ((equal (vec-ref (car ss) 0) nm) (car ss)) (t (q-coff-sec-loop (cdr ss) nm))))
+
+  ;; `.pdata` records `#(begin end unw)` after validating the three `ADDR32NB` relocations of each (begin and end
+  ;; against the `.text` section symbol, UnwindData against `.xdata`), or a reason string.
+  (def q-pdata (o)
+    (let* ((b (q-o-bytes o)) (pd (q-coff-sec o ".pdata")) (xd (q-coff-sec o ".xdata")))
+      (if (or (null pd) (null xd))
+        "missing .pdata or .xdata"
+        (let* ((n (/ (vec-ref pd 3) 12)) (rels (q-coff-rels b (vec-ref pd 4) (vec-ref pd 5) (vec-ref pd 2) 0 nil)))
+          (if (or (not (fx= (fx* n 12) (vec-ref pd 3))) (not (fx= (len rels) (fx* 3 n))))
+            "bad .pdata size or relocation count"
+            (q-pdata-loop o b (vec-ref pd 2) rels 0 n nil))))))
+  (def q-pdata-loop (o b off rels i n acc)
+    (if (fx>= i n)
+      (reverse acc)
+      (let* ((p (fx+ off (fx* 12 i))) (rb (q-pd-rel rels (fx* 12 i))) (re (q-pd-rel rels (fx+ (fx* 12 i) 4))) (ru (q-pd-rel rels (fx+ (fx* 12 i) 8))))
+        (if (and (q-pd-rel-ok-p o rb ".text") (q-pd-rel-ok-p o re ".text") (q-pd-rel-ok-p o ru ".xdata"))
+          (q-pdata-loop o b off rels (fx+ i 1) n (cons (vec (q-u b p 4) (q-u b (fx+ p 4) 4) (q-u b (fx+ p 8) 4)) acc))
+          (cat "bad .pdata relocation in record " (str i))))))
+  (def q-pd-rel (rels off) (cond ((null rels) nil) ((fx= (vec-ref (car rels) 0) off) (car rels)) (t (q-pd-rel (cdr rels) off))))
+  (def q-pd-rel-ok-p (o r secnm)
+    (and (not (null r)) (fx= (vec-ref r 1) 3) (let ((y (q-sym-at o (vec-ref r 2)))) (and (not (null y)) (equal (q-s-name y) secnm) (fx= (q-s-type y) -2)))))
+
+  ;; Parse `.xdata` as whole `UNWIND_INFO` records from offset 0: map start -> #(ver flags prolog codes fr fo), or nil.
+  (def q-xdata (o)
+    (let* ((xd (q-coff-sec o ".xdata")) (b (q-o-bytes o)))
+      (if (null xd) nil (q-xdata-loop b (vec-ref xd 2) 0 (vec-ref xd 3) (map)))))
+  (def q-xdata-loop (b base p sz m)
+    (cond
+      ((fx= p sz) m)
+      ((fx> (fx+ p 4) sz) nil)
+      (t
+       (let* ((q (fx+ base p)) (n (byte b (fx+ q 2))) (np (fx+ (fx+ p 4) (fx* 2 (q-up n 2)))))
+         (if (fx> np sz)
+           nil
+           (q-xdata-loop b base np sz
+             (put m p (vec (fxand (byte b q) 7) (fxshr (byte b q) 3) (byte b (fx+ q 1)) (q-codes b (fx+ q 4) n nil) (fxand (byte b (fx+ q 3)) 15) (fxshr (byte b (fx+ q 3)) 4)))))))))
+  (def q-codes (b q n acc) (if (fx<= n 0) (reverse acc) (q-codes b (fx+ q 2) (fx- n 1) (cons (q-u b q 2) acc))))
+
+  ;; Predicted `UNWIND_INFO` of a framed range from its decoded prologue (collector rules of Section 6.3): `#(prolog
+  ;; codes fr fo)`, codes as raw u16 slots newest first. fp-leaf is true for an `xa_lf_fast_` body (mode `fppush`).
+  (def q-predict-unw (isa insts fp-leaf)
+    (let* ((cs (q-pro-codes insts fp-leaf nil nil 0 nil (if (null insts) 0 (vec-ref (car insts) 0)))) (codes (car cs)) (setfp (cdr cs)))
+      (vec (if (null codes) 0 (q-code-off (car codes))) (q-flatten-codes codes nil)
+        (if (and (not (null setfp)) (eq (car setfp) 'last)) 5 0) (if (and (not (null setfp)) (eq (car setfp) 'last)) (cdr setfp) 0))))
+  (def q-code-off (c) (fxand (car c) 255))
+  (def q-flatten-codes (cs acc) (if (null cs) (reverse acc) (q-flatten-codes (cdr cs) (q-append (reverse (car cs)) acc))))
+  ;; Walk prologue instructions: returns `(codes-newest-first . setfp)`, setfp `('last . scaled)` when SET_FPREG is the
+  ;; newest frame code (header FrameRegister rbp), `('buried . 0)` when a later code follows it, nil without one.
+  (def q-pro-codes (insts fp-leaf codes setfp nk mov-seen e0)
+    (if (null insts)
+      (cons codes setfp)
+      (let* ((i (car insts)) (m (vec-ref i 2)) (ops (vec-ref i 3)) (e (fx+ (vec-ref i 0) (vec-ref i 1))))
+        (cond
+          ((and (q-in m '("pushq" "push")) (s/starts-with ops "%"))
+           (let* ((r (q-reg-num (sub ops 1 (len ops)))) (vol (q-in r '(0 1 2 8 9 10 11)))
+                  (c (if vol (list (fxor (fx- e e0) (fxshl 2 8))) (list (fxor (fx- e e0) (fxshl (fxor 0 (fxshl r 4)) 8))))))
+             (q-pro-codes (cdr insts) fp-leaf (cons c codes) (if (null setfp) nil (cons 'buried 0)) (if mov-seen (fx+ nk 1) nk) mov-seen e0)))
+          ((and (q-in m '("subq" "sub")) (s/ends-with ops ", %rsp") (s/starts-with ops "$"))
+           (let ((n (q-hex (sub ops 1 (string-find ops "," 0)))))
+             (q-pro-codes (cdr insts) fp-leaf (cons (q-alloc-code (fx- e e0) n) codes) (if (null setfp) nil (cons 'buried 0)) nk mov-seen e0)))
+          ((and (q-in m '("movdqu" "movdqa" "movaps" "movups")) (s/starts-with ops "%xmm") (s/ends-with ops "(%rsp)"))
+           (let* ((cm (string-find ops "," 0)) (xr (string-to-number (sub ops 4 cm))) (dtxt (s/trim (sub ops (fx+ cm 1) (fx- (len ops) 6))))
+                  (d (if (fx= (len dtxt) 0) 0 (q-hex dtxt))))
+             (q-pro-codes (cdr insts) fp-leaf (cons (list (fxor (fx- e e0) (fxshl (fxor 8 (fxshl xr 4)) 8)) (/ d 16)) codes)
+               (if (null setfp) nil (cons 'buried 0)) nk mov-seen e0)))
+          ((and (q-in m '("leaq" "lea")) (s/ends-with ops "(%rsp), %rbp"))
+           (let* ((dtxt (sub ops 0 (string-find ops "(" 0))) (d (if (fx= (len dtxt) 0) 0 (q-hex dtxt))))
+             (q-pro-codes (cdr insts) fp-leaf (cons (list (fxor (fx- e e0) (fxshl 3 8))) codes) (cons 'last (/ d 16)) nk mov-seen e0)))
+          ((and (q-in m '("movq" "mov")) (equal ops "%rsp, %rbp"))
+           (if fp-leaf
+             (q-pro-codes (cdr insts) fp-leaf codes setfp nk t e0)
+             (q-pro-codes (cdr insts) fp-leaf (cons (list (fxor (fx- e e0) (fxshl 3 8))) codes) (cons 'last 0) nk mov-seen e0)))
+          (t (cons codes setfp))))))
+  (def q-alloc-code (off n)
+    (cond
+      ((fx<= n 128) (list (fxor off (fxshl (fxor 2 (fxshl (fx- (/ n 8) 1) 4)) 8))))
+      ((fx< n 524288) (list (fxor off (fxshl 1 8)) (/ n 8)))
+      (t (list (fxor off (fxshl (fxor 1 16) 8)) (fxand n 65535) (fxshr n 16)))))
+  (def q-reg-num (r) (q-pos r '("rax" "rcx" "rdx" "rbx" "rsp" "rbp" "rsi" "rdi" "r8" "r9" "r10" "r11" "r12" "r13" "r14" "r15") 0))
+
+  ;; COFF `.pdata` rule over every record's ranges. Framed: a Tier-2 fast body, a Tier-1 fast body starting `push rbp`,
+  ;; and every general trampoline (slow ranges, declined c-sym ranges); exactly one record each, begin at the range
+  ;; start, end covering it with only fill up to the next owner, and an `UNWIND_INFO` equal to the prediction.
+  ;; Frameless guard and fast ranges carry no record.
+  (def q-check-pdata (st tag o text dis recs owners) (!io)
+    (let ((pd (q-pdata o)) (xd (q-xdata o)))
+      (if (or (stringp pd) (null xd))
+        (q-chk st (cat tag ": .pdata / .xdata parse (" (if (stringp pd) pd "xdata not whole UNWIND_INFO records") ")") nil)
+        (q-pdata-recs st tag o text dis recs owners pd xd recs))))
+  (def q-pdata-recs (st tag o text dis recs owners pd xd todo) (!io)
+    (if (null todo)
+      st
+      (let* ((r (car todo)) (isa (q-o-isa o)) (tier (q-r-tier r)) (c0 (q-r-coff r)) (ce (fx+ c0 (q-r-clen r)))
+             (rngs (if (fx= tier 0) (list (list c0 ce 'tramp))
+                     (list (list c0 ce 'guard) (list (q-r-foff r) (fx+ (q-r-foff r) (q-r-flen r)) 'fast) (list (q-r-soff r) (fx+ (q-r-soff r) (q-r-slen r)) 'tramp))))
+             (why (q-pdata-ranges o text dis owners pd xd rngs tier)))
+        (q-pdata-recs (q-chk st (cat tag " " (q-r-name r) ": .pdata coverage and UNWIND_INFO of every range" (if (null why) "" (cat " (" why ")"))) (null why))
+          tag o text dis recs owners pd xd (cdr todo)))))
+  (def q-pdata-ranges (o text dis owners pd xd rngs tier)
+    (if (null rngs)
+      nil
+      (let* ((rg (car rngs)) (a (nth 0 rg)) (e (nth 1 rg)) (kind (nth 2 rg))
+             (insts (q-tile dis text "x86-64" a e nil))
+             (framed (or (eq kind 'tramp) (and (eq kind 'fast) (or (fx= tier 2) (and (pairp insts) (equal (vec-ref (car insts) 2) "pushq") (equal (vec-ref (car insts) 3) "%rbp"))))))
+             (hits (q-pd-hits pd a e nil))
+             (why (cond
+                    ((stringp insts) insts)
+                    ((not framed) (if (null hits) nil "a record intersects a frameless range"))
+                    ((not (fx= (len hits) 1)) (cat "framed range at " (q-x a) " has " (str (len hits)) " records"))
+                    (t (q-pd-one-ok o text owners xd (car hits) a e insts (eq kind 'fast))))))
+        (if (null why) (q-pdata-ranges o text dis owners pd xd (cdr rngs) tier) why))))
+  (def q-pd-hits (pd a e acc)
+    (cond ((null pd) acc) ((and (fx< (vec-ref (car pd) 0) e) (fx> (vec-ref (car pd) 1) a)) (q-pd-hits (cdr pd) a e (cons (car pd) acc))) (t (q-pd-hits (cdr pd) a e acc))))
+  (def q-pd-one-ok (o text owners xd rf a e insts fp-leaf)
+    (let* ((nxt (q-next-after owners e (len text) t)) (u (get xd (vec-ref rf 2))) (pr (q-predict-unw "x86-64" insts fp-leaf)))
+      (cond
+        ((not (fx= (vec-ref rf 0) a)) "BeginAddress is not the range start")
+        ((or (fx< (vec-ref rf 1) e) (fx> (vec-ref rf 1) nxt) (not (q-fill-p text "x86-64" e (vec-ref rf 1) nil))) "EndAddress does not cover the range with only fill")
+        ((null u) "UnwindData is not the start of an UNWIND_INFO")
+        ((not (and (fx= (vec-ref u 0) 1) (fx= (vec-ref u 1) 0))) "UNWIND_INFO version / flags")
+        ((not (equal (vec-ref u 3) (vec-ref pr 1))) (cat "unwind codes differ from the prologue prediction at " (q-x a)))
+        ((not (fx= (vec-ref u 2) (vec-ref pr 0))) "SizeOfProlog")
+        ((not (and (fx= (vec-ref u 4) (vec-ref pr 2)) (fx= (vec-ref u 5) (vec-ref pr 3)))) "FrameRegister / FrameOffset")
+        (t nil))))
+
+  ;; ===============================================================================================================
+  ;; 9. Mach-O: relocation stream, raw symbol fields, twin, manifest, inventory, atom roles
+  ;; ===============================================================================================================
+
+  ;; Manifest `#(locals globals exts trelocs)` parsed from the `--leaf-twin-manifest` output, or nil.
+  (def q-manifest (path) (!fs-ro)
+    (let ((f (car (parse-lisp (read-file path)))))
+      (if (and (pairp f) (equal (str (car f)) "alien-leaf-manifest") (equal (nth 1 f) 1))
+        (vec (cdr (nth 2 f)) (cdr (nth 3 f)) (cdr (nth 4 f)) (cdr (nth 5 f)))
+        nil)))
+  (def q-mf-loc (mf) (vec-ref mf 0))
+  (def q-mf-glob (mf) (vec-ref mf 1))
+  (def q-mf-ext (mf) (vec-ref mf 2))
+  (def q-mf-rel (mf) (vec-ref mf 3))
+
+  ;; Relocation stream rules: every r_address 4-aligned inside `__text`, at most one non-ADDEND relocation per address,
+  ;; and each ADDEND nonzero and directly before a PAGE21 / PAGEOFF12 at its address. Reason or nil.
+  (def q-macho-stream-bad (rels tsz prev seen)
+    (if (null rels)
+      (if (and (not (null prev)) (fx= (vec-ref prev 1) 10)) "ADDEND with no partner" nil)
+      (let* ((r (car rels)) (a (vec-ref r 0)) (ty (vec-ref r 1)))
+        (cond
+          ((or (not (fx= (fxand a 3) 0)) (fx>= a tsz)) "r_address outside __text or unaligned")
+          ((and (not (null prev)) (fx= (vec-ref prev 1) 10) (or (not (q-in ty '(3 4))) (not (fx= a (vec-ref prev 0))))) "ADDEND not directly before a PAGE21 / PAGEOFF12 at its address")
+          ((and (fx= ty 10) (fx= (vec-ref (car rels) 2) 0)) "zero ADDEND")
+          ((and (fx= ty 10) (not (fx= (fxand (fxshr (vec-ref r 4) 24) 15) 4))) "ADDEND fields (pcrel 0, length 2, extern 0)")
+          ((and (not (fx= ty 10)) (has seen a)) "two relocations at one address")
+          ((not (q-in ty '(2 3 4 10))) "unexpected relocation type")
+          (t (q-macho-stream-bad (cdr rels) tsz r (if (fx= ty 10) seen (put seen a t))))))))
+
+  ;; Raw symbol fields: defined `n_type` exactly 0x0e (local / anchor) or 0x0f (global); undefined entries exactly
+  ;; `(1, 0, 0, 0)`. Reason or nil.
+  (def q-macho-ntype-bad (ys)
+    (cond
+      ((null ys) nil)
+      ((let* ((y (car ys)) (ty (q-s-ntype y)))
+         (cond
+           ((eq (q-s-bind y) 'undef) (not (and (fx= ty 1) (fx= (q-s-ndesc y) 0) (fx= (q-s-off y) 0) (null (q-s-sec y)))))
+           ((eq (q-s-bind y) 'global) (not (fx= ty 15)))
+           (t (not (fx= ty 14)))))
+       (cat "raw n_type / undefined entry of " (q-s-name (car ys))))
+      (t (q-macho-ntype-bad (cdr ys)))))
+
+  ;; ---- atom-role predictor (an exact twin of the writer, Section 6.3) ----
+
+  (def q-a64-term-p (w)
+    (or (fx= w 0) (fx= (fxand w 4294966303) 3596550144) (fx= (fxand w 4227858432) 335544320) (fx= (fxand w 4294966303) 3592355840)
+        (fx= (fxand w 4292870175) 3558866944)))
+  ;; Branch-like target of word w at pc: `(kind . target)`, kind 'b (b/bl), 'c (b.cond, cbz/cbnz, ldr literal, tbz/tbnz,
+  ;; adr), or nil.
+  (def q-a64-tgt (w pc)
+    (let ((op6 (fxand w 4227858432)))
+      (cond
+        ((or (fx= op6 335544320) (fx= op6 2483027968)) (cons 'b (fx+ pc (fx* 4 (q-sx (fxand w 67108863) 26)))))
+        ((or (fx= (fxand w 4278190080) 1409286144) (fx= (fxand w 2113929216) 872415232) (fx= (fxand w 989855744) 402653184))
+         (cons 'c (fx+ pc (fx* 4 (q-sx (fxand (fxshr w 5) 524287) 19)))))
+        ((fx= (fxand w 2113929216) 905969664) (cons 'c (fx+ pc (fx* 4 (q-sx (fxand (fxshr w 5) 16383) 14)))))
+        ((fx= (fxand w 2667577344) 268435456) (cons 'c (fx+ pc (q-sx (fxor (fxshl (fxand (fxshr w 5) 524287) 2) (fxand (fxshr w 29) 3)) 21))))
+        (t nil))))
+
+  ;; Roots of the twin text: `#(roots cands)` (sorted lists). Fail-closed alignment: only root 0.
+  (def q-roots (text cands relo)
+    (let ((tsz (len text)))
+      (if (or (not (fx= (fxand tsz 3) 0)) (q-any-unaligned cands))
+        (vec (list 0) cands)
+        (let ((spans (q-spans text 0 tsz cands relo nil)))
+          (vec (q-roots-loop cands spans nil) cands)))))
+  (def q-any-unaligned (xs) (cond ((null xs) nil) ((not (fx= (fxand (car xs) 3) 0)) t) (t (q-any-unaligned (cdr xs)))))
+  (def q-spans (text pc tsz cands relo acc)
+    (if (fx> (fx+ pc 4) tsz)
+      acc
+      (let* ((w (q-u text pc 4))
+             (a1 (if (and (fx> pc 0) (q-in pc cands) (not (q-a64-term-p (q-u text (fx- pc 4) 4)))) (cons (cons (fx- pc 4) pc) acc) acc))
+             (bt (if (has relo pc) nil (q-a64-tgt w pc)))
+             (a2 (cond
+                   ((null bt) a1)
+                   ((or (fx< (cdr bt) 0) (fx>= (cdr bt) tsz)) a1)
+                   ((and (eq (car bt) 'b) (q-in (cdr bt) cands)) a1)
+                   (t (cons (cons (q-min pc (cdr bt)) (q-max pc (cdr bt))) a1)))))
+        (q-spans text (fx+ pc 4) tsz cands relo a2))))
+  (def q-min (a b) (if (fx< a b) a b))
+  (def q-max (a b) (if (fx> a b) a b))
+  (def q-roots-loop (cands spans acc)
+    (cond ((null cands) (reverse acc)) ((or (fx= (car cands) 0) (not (q-covered spans (car cands)))) (q-roots-loop (cdr cands) spans (cons (car cands) acc))) (t (q-roots-loop (cdr cands) spans acc))))
+  (def q-covered (spans c) (cond ((null spans) nil) ((and (fx< (car (car spans)) c) (fx<= c (cdr (car spans)))) t) (t (q-covered (cdr spans) c))))
+  (def q-floor (xs x best) (cond ((null xs) best) ((fx<= (car xs) x) (q-floor (cdr xs) x (car xs))) (t best)))
+
+  ;; Predicted Mach-O symbol table of a manifest: list of `#(spelling ntype sect ndesc value manifest-name kind)`
+  ;; in slot order, plus the predicted synthesized BRANCH26 relocations `(pc . slot)`. secsz = (text data bss) sizes,
+  ;; bases = (0 data-addr bss-addr); renames = map slot -> `_<N>` spelling for a `-g` object (else empty).
+  (def q-predict-macho (mf text secsz bases renames)
+    (let* ((locs (q-mf-loc mf)) (globs (q-mf-glob mf))
+           (cands (q-sort-uniq (q-append (list 0) (q-text-offs (q-append locs globs) (len text) nil))))
+           (relo (q-relo-map (q-mf-rel mf) (map)))
+           (rr (q-roots text cands relo)) (roots (vec-ref rr 0))
+           (need-b26 (fx> (len roots) 1))
+           (gpos (q-gpos globs (map)))
+           (anc (q-anchors 1 secsz bases (q-append locs globs) 0 nil))
+           (n-anc (len anc))
+           (st0 (vec (q-anc-prim anc (map)) (q-anc-offsym anc need-b26 (map))))
+           (lr (q-pred-locals locs n-anc bases roots secsz gpos st0 renames nil))
+           (gr (q-pred-globals globs (fx+ n-anc (len locs)) bases roots secsz (car lr) nil))
+           (exts (q-sort-strs (q-uniq-strs (q-mf-ext mf) nil)))
+           (er (q-pred-exts exts (fx+ (fx+ n-anc (len locs)) (len globs)) nil))
+           (syms (q-append anc (q-append (cdr lr) (q-append (cdr gr) er))))
+           (offsym (vec-ref (car gr) 1)))
+      (vec syms (if need-b26 (q-pred-b26 text 0 (len text) relo roots cands offsym nil) nil) roots)))
+  (def q-text-offs (ss tsz acc)
+    (cond ((null ss) acc) ((and (equal (str (nth 1 (car ss))) "text") (fx>= (nth 2 (car ss)) 0) (fx< (nth 2 (car ss)) tsz)) (q-text-offs (cdr ss) tsz (cons (nth 2 (car ss)) acc))) (t (q-text-offs (cdr ss) tsz acc))))
+  (def q-relo-map (rs m) (if (null rs) m (q-relo-map (cdr rs) (put m (nth 0 (car rs)) t))))
+  (def q-gpos (gs m) (if (null gs) m (q-gpos (cdr gs) (put m (cat (str (nth 1 (car gs))) ":" (str (nth 2 (car gs)))) t))))
+  (def q-ord (sec) (cond ((equal (str sec) "text") 1) ((equal (str sec) "data") 2) (t 3)))
+  ;; Anchors: an offset-0 local per non-empty section whose symbols all lie above offset 0.
+  (def q-anchors (ord secsz bases ss idx acc)
+    (cond
+      ((fx> ord 3) (reverse acc))
+      ((and (fx> (nth (fx- ord 1) secsz) 0) (q-sec-has ss ord nil) (not (q-sec-has ss ord t)))
+       (q-anchors (fx+ ord 1) secsz bases ss (fx+ idx 1) (cons (vec (cat "l_xa_" (str idx)) 14 ord 0 (nth (fx- ord 1) bases) "" "anchor" 0) acc)))
+      (t (q-anchors (fx+ ord 1) secsz bases ss idx acc))))
+  (def q-sec-has (ss ord zero) (cond ((null ss) nil) ((and (fx= (q-ord (nth 1 (car ss))) ord) (or (not zero) (fx= (nth 2 (car ss)) 0))) t) (t (q-sec-has (cdr ss) ord zero))))
+  (def q-anc-prim (anc m) (if (null anc) m (q-anc-prim (cdr anc) (put m (cat (str (vec-ref (car anc) 2)) ":0") t))))
+  (def q-anc-offsym (anc need m)
+    (cond ((null anc) m) ((and need (fx= (vec-ref (car anc) 2) 1)) (put m 0 (q-slot-of (vec-ref (car anc) 0)))) (t (q-anc-offsym (cdr anc) need m))))
+  (def q-slot-of (sp) (string-to-number (sub sp 5 (len sp))))
+  (def q-root-p (ord off roots tsz) (if (fx= ord 1) (if (fx= tsz 0) (fx= off 0) (q-in off roots)) (fx= off 0)))
+  ;; Locals: state #(prim-used offsym); entries `#(spelling 14 ord ndesc value name kind slot)`.
+  (def q-pred-locals (ls idx bases roots secsz gpos st renames acc)
+    (if (null ls)
+      (cons st (reverse acc))
+      (let* ((l (car ls)) (ord (q-ord (nth 1 l))) (off (nth 2 l)) (pk (cat (str ord) ":" (str off)))
+             (prim (and (q-root-p ord off roots (nth 0 secsz)) (not (has gpos (cat (str (nth 1 l)) ":" (str off)))) (not (has (vec-ref st 0) pk))))
+             (os (vec-ref st 1))
+             (os1 (if (and (fx= ord 1) (not (has os off))) (put os off idx) os))
+             (sp (if (has renames idx) (get renames idx) (cat "l_xa_" (str idx)))))
+        (q-pred-locals (cdr ls) (fx+ idx 1) bases roots secsz gpos (vec (if prim (put (vec-ref st 0) pk t) (vec-ref st 0)) os1) renames
+          (cons (vec sp 14 ord (if prim 0 512) (fx+ (nth (fx- ord 1) bases) off) (nth 0 l) (str (nth 3 l)) idx) acc)))))
+  (def q-pred-globals (gs idx bases roots secsz st acc)
+    (if (null gs)
+      (cons st (reverse acc))
+      (let* ((g (car gs)) (ord (q-ord (nth 1 g))) (off (nth 2 g)) (pk (cat (str ord) ":" (str off)))
+             (prim (and (q-root-p ord off roots (nth 0 secsz)) (not (has (vec-ref st 0) pk))))
+             (os (vec-ref st 1)) (os1 (if (and (fx= ord 1) (or prim (not (has os off)))) (put os off idx) os)))
+        (q-pred-globals (cdr gs) (fx+ idx 1) bases roots secsz (vec (if prim (put (vec-ref st 0) pk t) (vec-ref st 0)) os1)
+          (cons (vec (cat "_" (nth 0 g)) 15 ord (if prim 0 512) (fx+ (nth (fx- ord 1) bases) off) (nth 0 g) (str (nth 3 g)) idx) acc)))))
+  (def q-pred-exts (es idx acc) (if (null es) (reverse acc) (q-pred-exts (cdr es) (fx+ idx 1) (cons (vec (cat "_" (car es)) 1 0 0 0 (car es) "ext" idx) acc))))
+  (def q-uniq-strs (xs acc) (cond ((null xs) (reverse acc)) ((q-in (car xs) acc) (q-uniq-strs (cdr xs) acc)) (t (q-uniq-strs (cdr xs) (cons (car xs) acc)))))
+  ;; The writers' string order (`xa-str-cmp`): shorter first, equal lengths compared from the last byte down.
+  (def q-sort-strs (xs) (q-ssort xs nil))
+  (def q-ssort (xs acc) (if (null xs) acc (q-ssort (cdr xs) (q-sins (car xs) acc))))
+  (def q-sins (x xs) (cond ((null xs) (list x)) ((fx<= (q-str-cmp x (car xs)) 0) (cons x xs)) (t (cons (car xs) (q-sins x (cdr xs))))))
+  (def q-str-cmp (a b)
+    (cond ((equal a b) 0) ((fx< (len a) (len b)) -1) ((fx> (len a) (len b)) 1) (t (q-str-cmp-rev a b (fx- (len a) 1)))))
+  (def q-str-cmp-rev (a b i)
+    (cond ((fx< i 0) 0) ((fx< (byte a i) (byte b i)) -1) ((fx> (byte a i) (byte b i)) 1) (t (q-str-cmp-rev a b (fx- i 1)))))
+  ;; Synthesized BRANCH26: every unrelocated b/bl to a candidate in another atom, `(pc . slot)` ascending.
+  (def q-pred-b26 (text pc tsz relo roots cands offsym acc)
+    (if (fx> (fx+ pc 4) tsz)
+      (reverse acc)
+      (let* ((w (q-u text pc 4)) (bt (if (has relo pc) nil (q-a64-tgt w pc)))
+             (hit (and (not (null bt)) (eq (car bt) 'b) (fx>= (cdr bt) 0) (fx< (cdr bt) tsz) (q-in (cdr bt) cands)
+                       (not (fx= (q-floor roots pc -1) (q-floor roots (cdr bt) -1))))))
+        (q-pred-b26 text (fx+ pc 4) tsz relo roots cands offsym (if hit (cons (cons pc (get offsym (cdr bt))) acc) acc)))))
+
+  ;; The `-g` rename map (slot -> `_<N>`) of a Mach-O `-g` object: a text local named `xfn*` at offset x whose user
+  ;; DWARF `DW_TAG_subprogram` has `DW_AT_low_pc` x and `DW_AT_name` N, when `_<N>` collides with no projected spelling
+  ;; and no earlier rename.
+  (def q-g-renames (dd path mf n-anc) (!fs-ro !exec)
+    (let* ((r (q-run (list dd "--debug-info" path))) (subs (q-dw-subprograms (s/split-lines (at r 1)) nil nil -1 nil))
+           (taken (q-proj-names mf n-anc)))
+      (q-g-ren-loop (q-mf-loc mf) n-anc subs taken (map))))
+  ;; `(low_pc . name)` of every DW_TAG_subprogram.
+  (def q-dw-subprograms (rows acc in-sub lo nm)
+    (cond
+      ((null rows) (if (and in-sub (fx>= lo 0) (stringp nm)) (cons (cons lo nm) acc) acc))
+      ((s/contains (car rows) "DW_TAG_") (q-dw-subprograms (cdr rows) (if (and in-sub (fx>= lo 0) (stringp nm)) (cons (cons lo nm) acc) acc) (s/contains (car rows) "DW_TAG_subprogram") -1 nil))
+      ((and in-sub (s/contains (car rows) "DW_AT_low_pc")) (q-dw-subprograms (cdr rows) acc in-sub (q-paren-hex (car rows)) nm))
+      ((and in-sub (s/contains (car rows) "DW_AT_name")) (q-dw-subprograms (cdr rows) acc in-sub lo (q-quoted (car rows))))
+      (t (q-dw-subprograms (cdr rows) acc in-sub lo nm))))
+  (def q-paren-hex (row) (let* ((a (string-find row "(0x" 0)) (b (if (fx< a 0) -1 (string-find row ")" a)))) (if (fx< b 0) -1 (q-hex (sub row (fx+ a 1) b)))))
+  (def q-quoted (row) (let* ((a (string-find row "\"" 0)) (b (if (fx< a 0) -1 (string-find row "\"" (fx+ a 1))))) (if (fx< b 0) nil (sub row (fx+ a 1) b))))
+  (def q-proj-names (mf n-anc)
+    (q-append (q-gl-spell (q-mf-glob mf) nil) (q-append (q-gl-spell (q-mf-ext mf) nil) (q-loc-spell n-anc (fx+ n-anc (len (q-mf-loc mf))) nil))))
+  (def q-gl-spell (gs acc) (if (null gs) acc (q-gl-spell (cdr gs) (cons (cat "_" (if (stringp (car gs)) (car gs) (nth 0 (car gs)))) acc))))
+  (def q-loc-spell (i n acc) (if (fx>= i n) acc (q-loc-spell (fx+ i 1) n (cons (cat "l_xa_" (str i)) acc))))
+  (def q-g-ren-loop (ls idx subs taken m)
+    (if (null ls)
+      m
+      (let* ((l (car ls)) (nm (nth 0 l)) (hit (q-sub-at subs (nth 2 l))) (sp (if (null hit) "" (cat "_" hit))))
+        (if (and (equal (str (nth 1 l)) "text") (s/starts-with nm "xfn") (not (null hit)) (not (q-in sp taken)))
+          (q-g-ren-loop (cdr ls) (fx+ idx 1) subs (cons sp taken) (put m idx sp))
+          (q-g-ren-loop (cdr ls) (fx+ idx 1) subs taken m)))))
+  (def q-sub-at (subs x) (cond ((null subs) nil) ((fx= (car (car subs)) x) (cdr (car subs))) (t (q-sub-at (cdr subs) x))))
+
+  ;; The atom-role predictor's symbol slots `#(name n_type n_sect n_desc value ...)` for a non `-g` Mach-O object o with its
+  ;; twin tw and manifest mf (the same prediction `q-check-macho` compares the written symbol table against).
+  (def q-macho-pred-syms (o tw mf)
+    (let* ((secs (vec-ref (q-o-extra o) 1)) (dsec (nth (q-sec-idx secs "__DATA,__data" 0) secs)) (bsec (nth (q-sec-idx secs "__DATA,__bss" 0) secs)))
+      (vec-ref (q-predict-macho mf (q-o-text tw) (list (q-o-tsz o) (vec-ref dsec 2) (vec-ref bsec 2)) (list 0 (vec-ref dsec 1) (vec-ref bsec 1)) (map)) 0)))
+
+  ;; Mach-O object checks against its twin and manifest. Returns the counters.
+  (def q-check-macho (st tag o tw mf dd path recs) (!io !fs-ro !exec)
+    (let* ((b (q-o-bytes o)) (ex (q-o-extra o)) (secs (vec-ref ex 1))
+           (dsec (nth (q-sec-idx secs "__DATA,__data" 0) secs)) (bsec (nth (q-sec-idx secs "__DATA,__bss" 0) secs))
+           (secsz (list (q-o-tsz o) (vec-ref dsec 2) (vec-ref bsec 2))) (bases (list 0 (vec-ref dsec 1) (vec-ref bsec 1)))
+           (g-p (fx>= (q-sec-idx secs "__DWARF,__debug_info" 0) 0))
+           (n-anc (len (q-anchors 1 secsz bases (q-append (q-mf-loc mf) (q-mf-glob mf)) 0 nil)))
+           (ren (if g-p (q-g-renames dd path mf n-anc) (map)))
+           (pr (q-predict-macho mf (q-o-text tw) secsz bases ren)) (psyms (vec-ref pr 0)) (pb26 (vec-ref pr 1))
+           (s1 (q-chk st (cat tag ": Mach-O header flags exactly MH_SUBSECTIONS_VIA_SYMBOLS (0x2000)") (fx= (vec-ref ex 0) 8192)))
+           (sb (q-macho-stream-bad (q-o-rels o) (q-o-tsz o) nil (map)))
+           (s2 (q-chk s1 (cat tag ": relocation stream (alignment, one per address, nonzero paired ADDEND)" (if (null sb) "" (cat " (" sb ")"))) (null sb)))
+           (s3 (q-chk s2 (cat tag ": every text relocation passes the format field rules") (q-all-macho-fields-ok o (q-o-rels o))))
+           (nb (q-macho-ntype-bad (q-o-syms o)))
+           (s4 (q-chk s3 (cat tag ": raw defined n_type 0x0e / 0x0f and undefined (1, 0, 0, 0)" (if (null nb) "" (cat " (" nb ")"))) (null nb)))
+           (s5 (q-chk s4 (cat tag ": twin .note.alien.leaf descriptor equals the __ALIEN,__leaf payload") (and (stringp (q-o-meta tw)) (equal (q-o-meta tw) (q-o-meta o)))))
+           (tx (q-twin-text-bad o tw))
+           (s6 (q-chk s5 (cat tag ": twin .text equals __text outside validated relocated fields, same canonical targets and use classes" (if (null tx) "" (cat " (" tx ")"))) (null tx)))
+           (inv (q-macho-inv-bad (q-o-syms o) psyms))
+           (s7 (q-chk s6 (cat tag ": Mach-O symbol table equals the manifest projection slot by slot (spelling, n_type, n_sect, n_desc role, value)" (if (null inv) "" (cat " (" inv ")"))) (null inv)))
+           (rb (q-macho-rels-bad o mf psyms pb26))
+           (s8 (q-chk s7 (cat tag ": text relocations are exactly the manifest's explicit ones plus the predicted BRANCH26" (if (null rb) "" (cat " (" rb ")"))) (null rb)))
+           (tb (q-twin-inv-bad tw mf))
+           (s9 (q-chk s8 (cat tag ": twin .symtab: four fixed entries, then the manifest under the ELF filter (literal names, STT types)" (if (null tb) "" (cat " (" tb ")"))) (null tb)))
+           (trb (q-twin-rels-bad tw mf))
+           (s10 (q-chk s9 (cat tag ": twin relocations project the manifest relocations one to one" (if (null trb) "" (cat " (" trb ")"))) (null trb))))
+      (q-chk s10 (cat tag ": Section 3.6 roles: _<c-sym> primary, its local alias and every symbol at fast_off / slow_off N_ALT_ENTRY")
+        (q-roles36-ok-p (q-o-syms o) recs))))
+
+  (def q-all-macho-fields-ok (o rels)
+    (cond
+      ((null rels) t)
+      ((fx= (vec-ref (car rels) 1) 10) (q-all-macho-fields-ok o (cdr rels)))
+      ((let ((r (car rels))) (cdr (q-macho-rel-target o (q-o-text o) (vec (vec-ref r 0) 4 "" "" -1 nil) r (q-sym-at o (vec-ref r 2)))))
+       (q-all-macho-fields-ok o (cdr rels)))
+      (t nil)))
+
+  ;; Twin text comparison: words equal outside relocated fields (both formats' relocations, masked only after field
+  ;; validation), and at each relocated field the same canonical target and use class. Reason or nil.
+  (def q-twin-text-bad (o tw)
+    (let ((a (q-o-text o)) (b (q-o-text tw)))
+      (if (not (fx= (len a) (len b)))
+        "text sizes differ"
+        (q-twin-words o tw a b 0 (q-rel-by-off (q-o-rels o) (map) t) (q-rel-by-off (q-o-rels tw) (map) nil)))))
+  (def q-rel-by-off (rs m skip-addend) (cond ((null rs) m) ((and skip-addend (fx= (vec-ref (car rs) 1) 10)) (q-rel-by-off (cdr rs) m skip-addend)) (t (q-rel-by-off (cdr rs) (put m (vec-ref (car rs) 0) (car rs)) skip-addend))))
+  (def q-twin-words (o tw a b pc mrel trel)
+    (if (fx>= pc (len a))
+      nil
+      (let* ((wa (q-u a pc 4)) (wb (q-u b pc 4)) (ra (get mrel pc)) (rb (get trel pc)) (i (vec pc 4 "" "" -1 nil)))
+        (cond
+          ((and (null ra) (null rb)) (if (fx= wa wb) (q-twin-words o tw a b (fx+ pc 4) mrel trel) (cat "word differs at " (q-x pc))))
+          (t
+           (let* ((ta (if (null ra) (q-unrel-target a pc) (q-rel-target o a i ra)))
+                  (tb (if (null rb) (q-unrel-target b pc) (q-rel-target tw b i rb)))
+                  (mask (q-field-mask (if (null ra) wa wa))))
+             (cond
+               ((or (not (cdr ta)) (not (cdr tb))) (cat "invalid relocated field at " (q-x pc)))
+               ((not (equal (car ta) (car tb))) (cat "canonical targets differ at " (q-x pc) ": " (car ta) " vs " (car tb)))
+               ((not (fx= (fxxor wa (fxand wa mask)) (fxxor wb (fxand wb mask)))) (cat "bits outside the relocated field differ at " (q-x pc)))
+               (t (q-twin-words o tw a b (fx+ pc 4) mrel trel)))))))))
+  ;; Canonical target of an unrelocated b/bl at pc (the twin side of a synthesized BRANCH26).
+  (def q-unrel-target (t0 pc)
+    (let ((bt (q-a64-tgt (q-u t0 pc 4) pc))) (if (and (not (null bt)) (eq (car bt) 'b)) (cons (cat "text+" (str (cdr bt))) t) (cons "bad" nil))))
+  ;; Relocated-field mask of word w: imm26 for b/bl, immhi:immlo for adrp, imm12 for add / load / store.
+  (def q-field-mask (w)
+    (cond
+      ((or (fx= (fxand w 4227858432) 2483027968) (fx= (fxand w 4227858432) 335544320)) 67108863)
+      ((fx= (fxand w 2667577344) 2415919104) 1627389920)
+      (t 4193280)))
+
+  ;; Mach-O symbol inventory against the prediction (exact count, order, spelling, n_type, n_sect, n_desc, value).
+  (def q-macho-inv-bad (ys ps)
+    (cond
+      ((and (null ys) (null ps)) nil)
+      ((or (null ys) (null ps)) "symbol counts differ")
+      ((let ((y (car ys)) (p (car ps)))
+         (not (and (equal (q-s-name y) (vec-ref p 0)) (fx= (q-s-ntype y) (vec-ref p 1)) (fx= (q-s-ndesc y) (vec-ref p 3))
+                   (fx= (q-s-size y) (vec-ref p 4)))))
+       (cat "slot " (str (q-s-idx (car ys))) " " (q-s-name (car ys)) " n_desc " (str (q-s-ndesc (car ys))) " vs predicted " (vec-ref (car ps) 0)
+            " n_desc " (str (vec-ref (car ps) 3))))
+      (t (q-macho-inv-bad (cdr ys) (cdr ps)))))
+
+  ;; Mach-O text relocations: the manifest's explicit relocations (kind projected, r_symbolnum the slot of the same
+  ;; manifest symbol, ADDEND iff nonzero) plus exactly the predicted BRANCH26 `(pc . slot)`. Reason or nil.
+  (def q-macho-rels-bad (o mf psyms pb26)
+    (let* ((want (q-sort-rel-keys (q-append (q-mf-rel-keys mf psyms nil) (q-b26-keys pb26 nil))))
+           (have (q-sort-rel-keys (q-macho-rel-keys (q-o-rels o) nil))))
+      (if (equal want have) nil (q-first-diff want have))))
+  (def q-first-diff (a b) (cond ((null a) (cat "extra " (car b))) ((null b) (cat "missing " (car a))) ((equal (car a) (car b)) (q-first-diff (cdr a) (cdr b))) (t (cat (car a) " vs " (car b)))))
+  (def q-sort-rel-keys (ks) (s/sort-strings ks))
+  (def q-mf-kind-type (k)
+    (let ((ks (str k))) (cond ((q-in ks '("a64-call26" "a64-jump26")) 2) ((equal ks "a64-adrp") 3) ((s/contains ks "lo12") 4) (t -1))))
+  (def q-mf-slot (mf psyms skind sname)
+    (q-mf-slot-loop psyms (if (equal (str skind) "ext") "ext" "def") sname))
+  (def q-mf-slot-loop (ps kind nm)
+    (cond
+      ((null ps) -1)
+      ((and (equal (vec-ref (car ps) 5) nm) (if (equal kind "ext") (equal (vec-ref (car ps) 6) "ext") (fx= (vec-ref (car ps) 1) 14))) (vec-ref (car ps) 7))
+      (t (q-mf-slot-loop (cdr ps) kind nm))))
+  (def q-mf-rel-keys (mf psyms acc)
+    (q-mf-rel-keys-loop mf psyms (q-mf-rel mf) acc))
+  (def q-mf-rel-keys-loop (mf psyms rs acc)
+    (if (null rs)
+      acc
+      (let* ((r (car rs)) (off (nth 0 r)) (ty (q-mf-kind-type (nth 1 r))) (slot (q-mf-slot mf psyms (nth 2 r) (nth 3 r))) (ad (nth 4 r)))
+        (q-mf-rel-keys-loop mf psyms (cdr rs)
+          (cons (q-rel-key off ty slot (if (fx= ty 2) 0 ad)) acc)))))
+  (def q-b26-keys (bs acc) (if (null bs) acc (q-b26-keys (cdr bs) (cons (q-rel-key (car (car bs)) 2 (cdr (car bs)) 0) acc))))
+  (def q-macho-rel-keys (rs acc)
+    (cond
+      ((null rs) acc)
+      ((fx= (vec-ref (car rs) 1) 10) (q-macho-rel-keys (cdr rs) acc))
+      (t (q-macho-rel-keys (cdr rs) (cons (q-rel-key (vec-ref (car rs) 0) (vec-ref (car rs) 1) (vec-ref (car rs) 2) (vec-ref (car rs) 3)) acc)))))
+  (def q-rel-key (off ty slot ad) (cat (s/pad-left (str off) 10 "0") ":" (str ty) ":" (str slot) ":" (str ad)))
+
+  ;; Twin `.symtab`: index 0 null, 1..3 the STT_SECTION symbols of .text/.data/.bss, then exactly the manifest's
+  ;; locals under the ELF writer filter (private `.L*` labels other than `.Lxa_blk_*` and locals that duplicate a
+  ;; global dropped), globals, and externals, with literal names, binding, section, offset, and STT type.
+  (def q-twin-inv-bad (tw mf)
+    (let* ((ys (q-o-syms tw)) (gnames (q-mf-names (q-mf-glob mf) nil)))
+      (cond
+        ((fx< (len ys) 4) "fewer than four fixed entries")
+        ((not (q-fixed4-ok-p ys)) "fixed entries 0..3")
+        (t (q-twin-pred-cmp (q-drop ys 4) (q-append (q-twin-locals (q-mf-loc mf) gnames nil) (q-append (q-twin-globals (q-mf-glob mf) nil) (q-twin-exts mf))))))))
+  (def q-mf-names (ss acc) (if (null ss) acc (q-mf-names (cdr ss) (cons (nth 0 (car ss)) acc))))
+  (def q-fixed4-ok-p (ys)
+    (let ((y0 (nth 0 ys)) (y1 (nth 1 ys)) (y2 (nth 2 ys)) (y3 (nth 3 ys)))
+      (and (equal (q-s-name y0) "") (fx= (q-s-off y0) 0) (q-secsym-p y1 'text) (q-secsym-p y2 'data) (q-secsym-p y3 'bss))))
+  (def q-secsym-p (y sec) (and (equal (q-s-name y) "") (eq (q-s-bind y) 'local) (fx= (q-s-type y) 3) (eq (q-s-sec y) sec) (fx= (q-s-off y) 0)))
+  (def q-elf-private-p (nm) (and (s/starts-with nm ".L") (not (s/starts-with nm ".Lxa_blk_"))))
+  (def q-twin-locals (ls gnames acc)
+    (cond
+      ((null ls) (reverse acc))
+      ((or (q-elf-private-p (nth 0 (car ls))) (q-in (nth 0 (car ls)) gnames)) (q-twin-locals (cdr ls) gnames acc))
+      (t (q-twin-locals (cdr ls) gnames (cons (list (nth 0 (car ls)) 'local (nth 1 (car ls)) (nth 2 (car ls)) (q-kind-type (nth 3 (car ls)))) acc)))))
+  (def q-twin-globals (gs acc) (if (null gs) (reverse acc) (q-twin-globals (cdr gs) (cons (list (nth 0 (car gs)) 'global (nth 1 (car gs)) (nth 2 (car gs)) (q-kind-type (nth 3 (car gs)))) acc))))
+  (def q-kind-type (k) (cond ((equal (str k) "func") 2) ((equal (str k) "obj") 1) (t 0)))
+  ;; Externals: the manifest's external names, sorted and deduplicated (the ELF writer's order).
+  (def q-twin-exts (mf) (q-twin-ext-loop (q-sort-strs (q-uniq-strs (q-mf-ext mf) nil)) nil))
+  (def q-twin-ext-loop (es acc) (if (null es) (reverse acc) (q-twin-ext-loop (cdr es) (cons (list (car es) 'undef nil 0 0) acc))))
+  (def q-twin-pred-cmp (ys ps)
+    (cond
+      ((and (null ys) (null ps)) nil)
+      ((or (null ys) (null ps)) "symbol counts differ")
+      ((let ((y (car ys)) (p (car ps)))
+         (and (equal (q-s-name y) (nth 0 p)) (eq (q-s-bind y) (nth 1 p))
+              (or (eq (nth 1 p) 'undef) (and (equal (str (q-s-sec y)) (str (nth 2 p))) (fx= (q-s-off y) (nth 3 p)) (fx= (q-s-type y) (nth 4 p))))))
+       (q-twin-pred-cmp (cdr ys) (cdr ps)))
+      (t (cat "twin symbol " (q-s-name (car ys)) " vs manifest " (str (nth 0 (car ps)))))))
+
+  ;; Twin relocations: one per manifest relocation at its offset, type by kind (CALL26 283, JUMP26 282, ADR 275,
+  ;; ADD 277, LDST 278 / 284 / 285 / 286), a defined target folded to its section symbol with r_addend = offset +
+  ;; addend, an external target its undefined symbol with the addend.
+  (def q-twin-rels-bad (tw mf)
+    (let ((want (s/sort-strings (q-twin-want-keys mf (q-mf-rel mf) nil))) (have (s/sort-strings (q-twin-have-keys tw (q-o-rels tw) nil))))
+      (if (equal want have) nil (q-first-diff want have))))
+  (def q-twin-type (k)
+    (let ((ks (str k)))
+      (cond ((equal ks "a64-call26") 283) ((equal ks "a64-jump26") 282) ((equal ks "a64-adrp") 275) ((equal ks "a64-add-lo12") 277)
+            ((equal ks "a64-ldst8-lo12") 278) ((equal ks "a64-ldst16-lo12") 284) ((equal ks "a64-ldst32-lo12") 285) ((equal ks "a64-ldst64-lo12") 286) (t -1))))
+  (def q-twin-want-keys (mf rs acc)
+    (if (null rs)
+      acc
+      (let* ((r (car rs)) (sk (str (nth 2 r))) (def (q-mf-def mf (nth 3 r))))
+        (q-twin-want-keys mf (cdr rs)
+          (cons (cat (s/pad-left (str (nth 0 r)) 10 "0") ":" (str (q-twin-type (nth 1 r))) ":"
+                  (if (equal sk "ext") (cat "ext:" (nth 3 r) "+" (str (nth 4 r))) (cat sk "+" (str (fx+ (if (null def) -999999 (nth 2 def)) (nth 4 r))))))
+                acc)))))
+  (def q-mf-def (mf nm) (q-mf-def-loop (q-append (q-mf-loc mf) (q-mf-glob mf)) nm))
+  (def q-mf-def-loop (ss nm) (cond ((null ss) nil) ((equal (nth 0 (car ss)) nm) (car ss)) (t (q-mf-def-loop (cdr ss) nm))))
+  (def q-twin-have-keys (tw rs acc)
+    (if (null rs)
+      acc
+      (let* ((r (car rs)) (y (q-sym-at tw (vec-ref r 2))))
+        (q-twin-have-keys tw (cdr rs)
+          (cons (cat (s/pad-left (str (vec-ref r 0)) 10 "0") ":" (str (vec-ref r 1)) ":"
+                  (cond ((null y) "bad") ((eq (q-s-bind y) 'undef) (cat "ext:" (q-s-name y) "+" (str (q-sx (vec-ref r 3) 64))))
+                        ((fx= (q-s-type y) 3) (cat (str (q-s-sec y)) "+" (str (q-sx (vec-ref r 3) 64))))
+                        (t "not-a-section-symbol")))
+                acc)))))
+
+  ;; Section 3.6 roles per record: the global `_<c-sym>` at c_off primary (every record), its co-located local alias
+  ;; N_ALT_ENTRY, and every defined symbol at fast_off and slow_off N_ALT_ENTRY.
+  (def q-roles36-ok-p (ys recs)
+    (or (null recs)
+        (let* ((r (car recs)) (c0 (q-r-coff r)))
+          (and (q-desc-at ys c0 'global 0) (q-desc-at ys c0 'local 512)
+               (or (fx= (q-r-tier r) 0) (and (q-desc-at ys (q-r-foff r) 'local 512) (q-desc-at ys (q-r-soff r) 'local 512)))
+               (q-roles36-ok-p ys (cdr recs))))))
+  ;; True when some defined text symbol of binding bind sits at x and every such symbol has n_desc d.
+  (def q-desc-at (ys x bind d) (q-desc-at-loop ys x bind d nil))
+  (def q-desc-at-loop (ys x bind d seen)
+    (cond
+      ((null ys) seen)
+      ((and (eq (q-s-sec (car ys)) 'text) (eq (q-s-bind (car ys)) bind) (fx= (q-s-off (car ys)) x))
+       (if (fx= (q-s-ndesc (car ys)) d) (q-desc-at-loop (cdr ys) x bind d t) nil))
+      (t (q-desc-at-loop (cdr ys) x bind d seen)))))

@@ -1,0 +1,10 @@
+;;; bench/leaf_cabi/arms.aln -- Section 6.3 negative / fallback arm exports for the bench/leaf_cabi/ timing runner
+;;; (docs/ALIEN-LEAF-CABI-DESIGN.md). Appended to kernels.aln by run_bench.aln: the non-dereferencing pointer add of arm
+;;; (1), timed with p = 2^56 so the 56-bit entry check fails (its C comparator uses checked uintptr_t arithmetic), and
+;;; the arm (3) driver: `nest_run(n)` calls the harness's C function `bench_nest(n)`, which makes n export calls from
+;;; inside that Alien -> C call (the nested reentrant entry: an outer Alien frame live on the same thread).
+(def ptr-add ((p int) (o int)) -> int (!ffi) (ffi-ptr-add p o))
+(export-c "ptr_add" ptr-add ((p c-ptr) (o i64)) -> u64 :on-error 9)
+(extern-c bench-nest "bench_nest" ((n i64)) -> i64)
+(def nest-run ((n int)) -> int (!ffi) (bench-nest n))
+(export-c "nest_run" nest-run ((n i64)) -> i64 :on-error -1)

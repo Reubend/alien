@@ -1383,7 +1383,15 @@ export function xaBeX64CompileFnLegalized(airLFn0: unknown, fnLblMap: unknown, d
       const bjoinM = xaBeX64MapOrNil(xaBeX64BuildBoolJoins(blks, 0n, nblks, useCntM, new Map()));
       const emitOrd0 = xaBeX64PartitionColdOrderEx(xaAirRaResOrder(raRes), blks, bjoinM, null, null);
       const emitOrd = xaBeX64R3LatchFallthrough(emitOrd0, blks, airLFn);
-      const fr0 = xaBeX64FrWithScratch(xaBeX64BuildFrameOpts(airLFn, mfn, raRes, vrepM, sym("try-frameless")), target);
+      const xcands = (
+        ((!(td === null)) && al_truthy(xaTgtWin64AbiP(td)) && (!(xaBeLeafCtxOf(dataMap) === null)))
+          ? [5n, 4n, 3n, 2n, 1n, 0n]
+          : null
+      );
+      const fr0 = xaBeX64FrWithXmmCands(
+        xaBeX64FrWithScratch(xaBeX64BuildFrameOpts(airLFn, mfn, raRes, vrepM, sym("try-frameless")), target),
+        xcands
+      );
       const res0 = xaBeX64EmitFnBodySvTd(
         airLFn,
         raRes,
@@ -1409,7 +1417,10 @@ export function xaBeX64CompileFnLegalized(airLFn0: unknown, fnLblMap: unknown, d
       const needRetry = (al_truthy(xaBeX64FrFramelessP(fr0)) ? xaBeX64IrUsesNegRbpP(head(res0)) : null);
       const fr = (
         al_truthy(needRetry)
-          ? xaBeX64FrWithScratch(xaBeX64BuildFrameOpts(airLFn, mfn, raRes, vrepM, sym("force-frame")), target)
+          ? xaBeX64FrWithXmmCands(
+            xaBeX64FrWithScratch(xaBeX64BuildFrameOpts(airLFn, mfn, raRes, vrepM, sym("force-frame")), target),
+            xcands
+          )
           : fr0
       );
       const res1 = (

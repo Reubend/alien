@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 156 fns, 0 structs | 9 effectful]
+// [Alien pure view (js) | 158 fns, 0 structs | 9 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -2658,7 +2658,18 @@ function xaBeA64EmitCTrampCoreLseErrOpt(cSym, alienFn, params, retTy, libP, tgtD
     const __th_18 = cons([sym("lbl"), cbNj], __th_17);
     const __th_19 = cons([sym("add-i12"), 11n, 28n, 17n], __th_18);
     const __th_20 = cons([sym("cmp-r"), 10n, 11n], __th_19);
-    const __th_21 = cons([sym("bcond"), "cs", "rt_err_catch_depth"], __th_20);
+    const __th_21 = cons(
+      [
+        (
+          (al_truthy(libP) && (!al_truthy(xaObjLeafShortCatchP(tgtDesc))))
+            ? sym("bcond-far")
+            : sym("bcond")
+        ),
+        "cs",
+        "rt_err_catch_depth"
+      ],
+      __th_20
+    );
     const __th_22 = cons([sym("b"), cbPush], __th_21);
     const __th_23 = cons([sym("lbl"), cbZero], __th_22);
     const __th_24 = cons([sym("add-i12"), 10n, 28n, 2n], __th_23);
@@ -2783,7 +2794,7 @@ function xaBeA64LeafFixRegs(params, i, acc) {
     const fty = xaBeX64ParamFty(head(params));
     if (al_equal(fty, "f64")) {
       return xaBeA64LeafFixRegs(tail(params), i, acc);
-    } else if (al_truthy(xaBeX64LeafIntFtyP(fty))) {
+    } else if (al_truthy(xaBeLeafTaggedFtyP(fty))) {
       return xaBeA64LeafFixRegs(tail(params), al_wrap((i + 1n)), cons(i, acc));
     } else {
       return xaBeA64LeafFixRegs(tail(params), al_wrap((i + 1n)), acc);
@@ -3403,7 +3414,10 @@ function xaBeA64LeafCheckArgs(ps, i, slow, acc) {
       const a = ((al_equal(fty, "i64") || al_equal(fty, "int")) ? cons(
         [sym("bcond"), "ne", slow],
         cons([sym("cmp-r"), i, 9n], cons([sym("sbfm"), 9n, i, 0n, 60n], acc))
-      ) : ((al_equal(fty, "u64") || al_equal(fty, "c-ptr")) ? cons([sym("cbnz"), 9n, slow], cons([sym("ubfm"), 9n, i, 60n, 63n], acc)) : acc));
+      ) : ((al_equal(fty, "u64") || al_equal(fty, "c-ptr") || al_equal(fty, "leaf-ptr56")) ? cons(
+        [sym("cbnz"), 9n, slow],
+        cons([sym("ubfm"), 9n, i, (al_equal(fty, "leaf-ptr56") ? 56n : 60n), 63n], acc)
+      ) : acc));
       return xaBeA64LeafCheckArgs(tail(ps), al_wrap((i + 1n)), slow, a);
     }
   }
@@ -3424,7 +3438,7 @@ function xaBeA64LeafTagArgs(ps, i, acc) {
         const __th_3 = cons([sym("movz"), 10n, 7n, 0n], __th_2);
         const __th_4 = cons([sym("tst-bm"), i, 0n, 7n], __th_3);
         return cons([sym("csel"), i, 9n, 10n, "ne"], __th_4);
-      })() : (al_equal(fty, "i32") ? cons([sym("ubfm"), i, i, 61n, 60n], cons([sym("sbfm"), i, i, 0n, 31n], acc)) : (al_equal(fty, "u32") ? cons([sym("ubfm"), i, i, 61n, 31n], acc) : cons([sym("ubfm"), i, i, 61n, 60n], acc))));
+      })() : (al_equal(fty, "i32") ? cons([sym("ubfm"), i, i, 61n, 60n], cons([sym("sbfm"), i, i, 0n, 31n], acc)) : (al_equal(fty, "u32") ? cons([sym("ubfm"), i, i, 61n, 31n], acc) : (al_equal(fty, "leaf-raw64") ? acc : (al_equal(fty, "leaf-rawbool") ? cons([sym("cset"), i, "ne"], cons([sym("tst-bm"), i, 0n, 7n], acc)) : cons([sym("ubfm"), i, i, 61n, 60n], acc))))));
       return xaBeA64LeafTagArgs(tail(ps), al_wrap((i + 1n)), a);
     }
   }
@@ -3436,7 +3450,13 @@ function xaBeA64LeafTagArgs(ps, i, acc) {
  * argument registers are untouched. Use direct page relocations to local data.
  */
 function xaBeA64LeafEntry(cSym, params, clone, general) {
-  const slow = (".Ltramp_slow_a64_" + cSym);
+  return xaBeA64LeafEntryTags(cSym, params, clone, general, null);
+}
+
+/** Tag-aware AArch64 leaf entry: representation tags (nil for the int-only paths) pick each argument's check/packing. */
+function xaBeA64LeafEntryTags(cSym, params0, clone, general, tags) {
+  const params = xaBeLeafEntryParams(params0, tags);
+  const slow = xaBeLeafSlowLbl(cSym);
   const guards = (() => {
     const __th_1 = [[sym("lbl"), cSym]];
     const __th_2 = cons([sym("adr-lbl"), 9n, "rt_lib_init_state"], __th_1);
@@ -3451,7 +3471,13 @@ function xaBeA64LeafEntry(cSym, params, clone, general) {
     return cons([sym("cbnz"), 9n, slow], __th_10);
   })();
   const entry = xaBeA64LeafTagArgs(params, 0n, xaBeA64LeafCheckArgs(params, 0n, slow, guards));
-  return xaRevPrepend(entry, xaAppendFast(clone, cons([sym("lbl"), slow], tail(general))));
+  return xaRevPrepend(
+    entry,
+    cons(
+      [sym("lbl"), xaBeLeafFastLbl(cSym)],
+      xaAppendFast(clone, cons([sym("lbl"), slow], tail(general)))
+    )
+  );
 }
 
 /**
@@ -3473,8 +3499,12 @@ function xaBeA64LeafIndex(funcs, irs, idx) {
   }
 }
 
-/** Build the verified AArch64 register-only leaf body clone of export d (target label flbl) from idx, or nil. */
-function xaBeA64LeafCloneTry(d, flbl, idx) {
+/**
+ * Build the verified AArch64 register-only leaf body clone of export d (target label flbl) from idx as
+ * `(clone . tags)` (tags nil for the int-only path), or nil. Unified clones holding a `(trap "leaf_bail")` decline:
+ * lowering it needs the explicit internal clone context of the framed Tier-2 codegen (Section 3.5).
+ */
+function xaBeA64LeafCloneTryTags(d, flbl, idx) {
   const hit = ((idx === null) ? null : (idx.get(flbl) ?? null));
   const cSym = xaFfiExpCSym(d);
   const ps = xaFfiExpParams(d);
@@ -3492,14 +3522,34 @@ function xaBeA64LeafCloneTry(d, flbl, idx) {
   if ((!al_truthy(okHdr))) {
     return null;
   } else if (al_truthy(hasF64)) {
-    const lfn = xaBeLeafUnboxAir(head(hit), ps, rt);
-    if ((lfn === null)) {
+    const u = xaBeLeafUnboxAirTags(head(hit), ps, rt);
+    const cl = (
+      ((u === null) || al_truthy(xaBeLeafFnHasBailP(head(u))))
+        ? null
+        : xaBeA64LeafCompileCloneTags(head(u), flbl, cSym, ps, tail(u))
+    );
+    if ((cl === null)) {
       return null;
     } else {
-      return xaBeA64LeafCompileClone(lfn, flbl, cSym, ps, rt);
+      return cons(cl, tail(u));
     }
   } else if (al_truthy(xaBeX64LeafAirOkP(head(hit), ps, rt))) {
-    return xaBeA64LeafClone(tail(hit), flbl, cSym, xaBeA64LeafFixRegs(ps, 0n, null), xaListLen(ps), rt);
+    const cl = xaBeA64LeafClone(tail(hit), flbl, cSym, xaBeA64LeafFixRegs(ps, 0n, null), xaListLen(ps), rt);
+    if ((cl === null)) {
+      return null;
+    } else {
+      return cons(cl, null);
+    }
+  } else {
+    return null;
+  }
+}
+
+/** Legacy clone entry for the shared freestanding trampoline (packs arguments without representation tags). */
+function xaBeA64LeafCloneTry(d, flbl, idx) {
+  const r = xaBeA64LeafCloneTryTags(d, flbl, idx);
+  if ((pairp(r) && al_truthy(xaBeLeafLegacyTagsP(tail(r))))) {
+    return head(r);
   } else {
     return null;
   }
@@ -3507,16 +3557,7 @@ function xaBeA64LeafCloneTry(d, flbl, idx) {
 
 /** Keep the ordinary trampoline unless both independent proofs pass. */
 function xaBeA64LeafTramp(d, flbl, idx, general) {
-  const clone = (
-    (pairp(general) && al_equal(head(general), [sym("lbl"), xaFfiExpCSym(d)]))
-      ? xaBeA64LeafCloneTry(d, flbl, idx)
-      : null
-  );
-  if ((clone === null)) {
-    return general;
-  } else {
-    return xaBeA64LeafEntry(xaFfiExpCSym(d), xaFfiExpParams(d), clone, general);
-  }
+  return xaBeA64LeafTramp3Try(d, flbl, idx, general);
 }
 
 /** Common entry shape for MIR mutation cases, with a genuinely dead failure block. */

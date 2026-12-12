@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 156 fns, 0 structs | 9 effectful]
+// [Alien pure view (cpp) | 158 fns, 0 structs | 9 effectful]
 
 #include <any>
 #include <cstddef>
@@ -504,6 +504,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
 [[nodiscard]] AlVal xa_be_a64_build_elf_from_cmod(auto cmod, auto prof);
 [[nodiscard]] AlVal xa_be_a64_cmod_with_tgt(auto cmod);
 [[nodiscard]] AlVal xa_be_a64_build_elf_from_cmod_tgt(auto cmod0, auto prof);
+[[nodiscard]] AlVal xa_be_a64_leaf_entry_tags(auto c_sym, auto params0, auto clone, auto general, auto tags);
 
 /// Concatenate all hand-written AArch64 startup, GC, closure, thread, try/catch, and sandbox trampolines.
 [[nodiscard]] AlVal xa_be_a64_trampoline_ir() {
@@ -4481,7 +4482,11 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     [[maybe_unused]] const auto _x_th_18 = al_cons(al_list(al_sym("lbl"), cb_nj), _x_th_17);
     [[maybe_unused]] const auto _x_th_19 = al_cons(al_list(al_sym("add-i12"), int64_t{11}, int64_t{28}, int64_t{17}), _x_th_18);
     [[maybe_unused]] const auto _x_th_20 = al_cons(al_list(al_sym("cmp-r"), int64_t{10}, int64_t{11}), _x_th_19);
-    [[maybe_unused]] const auto _x_th_21 = al_cons(al_list(al_sym("bcond"), "cs", "rt_err_catch_depth"), _x_th_20);
+    [[maybe_unused]] const auto _x_th_21 = al_cons(al_list(
+      ((al_truthy(lib_p) && (!al_truthy(xa_obj_leaf_short_catch_p(tgt_desc)))) ? al_sym("bcond-far") : al_sym("bcond")),
+      "cs",
+      "rt_err_catch_depth"
+    ), _x_th_20);
     [[maybe_unused]] const auto _x_th_22 = al_cons(al_list(al_sym("b"), cb_push), _x_th_21);
     [[maybe_unused]] const auto _x_th_23 = al_cons(al_list(al_sym("lbl"), cb_zero), _x_th_22);
     [[maybe_unused]] const auto _x_th_24 = al_cons(al_list(al_sym("add-i12"), int64_t{10}, int64_t{28}, int64_t{2}), _x_th_23);
@@ -4771,7 +4776,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     const auto fty = xa_be_x64_param_fty(al_head(params));
     if (al_equal(fty, "f64")) {
       return xa_be_a64_leaf_fix_regs(al_tail(params), i, acc);
-    } else if (al_truthy(xa_be_x64_leaf_int_fty_p(fty))) {
+    } else if (al_truthy(xa_be_leaf_tagged_fty_p(fty))) {
       return xa_be_a64_leaf_fix_regs(al_tail(params), al_fx_add(i, int64_t{1}), al_cons(i, acc));
     } else {
       return xa_be_a64_leaf_fix_regs(al_tail(params), al_fx_add(i, int64_t{1}), acc);
@@ -5548,8 +5553,14 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       const auto a = [&]() -> AlVal {
         if (al_equal(fty, "i64") || al_equal(fty, "int")) {
           return al_cons(al_list(al_sym("bcond"), "ne", slow), al_cons(al_list(al_sym("cmp-r"), i, int64_t{9}), al_cons(al_list(al_sym("sbfm"), int64_t{9}, i, int64_t{0}, int64_t{60}), acc)));
-        } else if (al_equal(fty, "u64") || al_equal(fty, "c-ptr")) {
-          return al_cons(al_list(al_sym("cbnz"), int64_t{9}, slow), al_cons(al_list(al_sym("ubfm"), int64_t{9}, i, int64_t{60}, int64_t{63}), acc));
+        } else if (al_equal(fty, "u64") || al_equal(fty, "c-ptr") || al_equal(fty, "leaf-ptr56")) {
+          return al_cons(al_list(al_sym("cbnz"), int64_t{9}, slow), al_cons(al_list(
+            al_sym("ubfm"),
+            int64_t{9},
+            i,
+            (al_equal(fty, "leaf-ptr56") ? int64_t{56} : int64_t{60}),
+            int64_t{63}
+          ), acc));
         } else {
           return acc;
         }
@@ -5579,6 +5590,10 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
           return al_cons(al_list(al_sym("ubfm"), i, i, int64_t{61}, int64_t{60}), al_cons(al_list(al_sym("sbfm"), i, i, int64_t{0}, int64_t{31}), acc));
         } else if (al_equal(fty, "u32")) {
           return al_cons(al_list(al_sym("ubfm"), i, i, int64_t{61}, int64_t{31}), acc);
+        } else if (al_equal(fty, "leaf-raw64")) {
+          return acc;
+        } else if (al_equal(fty, "leaf-rawbool")) {
+          return al_cons(al_list(al_sym("cset"), i, "ne"), al_cons(al_list(al_sym("tst-bm"), i, int64_t{0}, int64_t{7}), acc));
         } else {
           return al_cons(al_list(al_sym("ubfm"), i, i, int64_t{61}, int64_t{60}), acc);
         }
@@ -5592,7 +5607,13 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
 /// All fallback branches precede argument changes; the original C ABI frame and
 /// argument registers are untouched. Use direct page relocations to local data.
 [[nodiscard]] AlVal xa_be_a64_leaf_entry(auto c_sym, auto params, auto clone, auto general) {
-  const auto slow = al_cat(".Ltramp_slow_a64_", c_sym);
+  return xa_be_a64_leaf_entry_tags(c_sym, params, clone, general, nullptr);
+}
+
+/// Tag-aware AArch64 leaf entry: representation tags (nil for the int-only paths) pick each argument's check/packing.
+[[nodiscard]] AlVal xa_be_a64_leaf_entry_tags(auto c_sym, auto params0, auto clone, auto general, auto tags) {
+  const auto params = xa_be_leaf_entry_params(params0, tags);
+  const auto slow = xa_be_leaf_slow_lbl(c_sym);
   const auto guards = [&]() -> AlVal {
     [[maybe_unused]] const auto _x_th_1 = al_list(al_list(al_sym("lbl"), c_sym));
     [[maybe_unused]] const auto _x_th_2 = al_cons(sexp(al_sym("adr-lbl"), int64_t{9}, "rt_lib_init_state"), _x_th_1);
@@ -5613,7 +5634,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   );
   return xa_rev_prepend(
     entry,
-    xa_append_fast(clone, al_cons(al_list(al_sym("lbl"), slow), al_tail(general)))
+    al_cons(al_list(al_sym("lbl"), xa_be_leaf_fast_lbl(c_sym)), xa_append_fast(clone, al_cons(al_list(al_sym("lbl"), slow), al_tail(general))))
   );
 }
 
@@ -5634,8 +5655,10 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   }
 }
 
-/// Build the verified AArch64 register-only leaf body clone of export d (target label flbl) from idx, or nil.
-[[nodiscard]] AlVal xa_be_a64_leaf_clone_try(auto d, auto flbl, auto idx) {
+/// Build the verified AArch64 register-only leaf body clone of export d (target label flbl) from idx as
+/// `(clone . tags)` (tags nil for the int-only path), or nil. Unified clones holding a `(trap "leaf_bail")` decline:
+/// lowering it needs the explicit internal clone context of the framed Tier-2 codegen (Section 3.5).
+[[nodiscard]] AlVal xa_be_a64_leaf_clone_try_tags(auto d, auto flbl, auto idx) {
   const auto hit = al_if(al_is_null(idx), [&]() { return nullptr; }, [&]() { return al_get(idx, flbl); });
   const auto c_sym = xa_ffi_exp_c_sym(d);
   const auto ps = xa_ffi_exp_params(d);
@@ -5655,14 +5678,15 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   if (!al_truthy(ok_hdr)) {
     return nullptr;
   } else if (al_truthy(has_f64)) {
-    const auto lfn = xa_be_leaf_unbox_air(al_head(hit), ps, rt);
-    if (al_is_null(lfn)) {
+    const auto u = xa_be_leaf_unbox_air_tags(al_head(hit), ps, rt);
+    const auto cl = al_if((al_is_null(u) || al_truthy(xa_be_leaf_fn_has_bail_p(al_head(u)))), [&]() { return nullptr; }, [&]() { return xa_be_a64_leaf_compile_clone_tags(al_head(u), flbl, c_sym, ps, al_tail(u)); });
+    if (al_is_null(cl)) {
       return nullptr;
     } else {
-      return xa_be_a64_leaf_compile_clone(lfn, flbl, c_sym, ps, rt);
+      return al_cons(cl, al_tail(u));
     }
   } else if (al_truthy(xa_be_x64_leaf_air_ok_p(al_head(hit), ps, rt))) {
-    return xa_be_a64_leaf_clone(
+    const auto cl = xa_be_a64_leaf_clone(
       al_tail(hit),
       flbl,
       c_sym,
@@ -5670,6 +5694,21 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       xa_list_len(ps),
       rt
     );
+    if (al_is_null(cl)) {
+      return nullptr;
+    } else {
+      return al_cons(cl, nullptr);
+    }
+  } else {
+    return nullptr;
+  }
+}
+
+/// Legacy clone entry for the shared freestanding trampoline (packs arguments without representation tags).
+[[nodiscard]] AlVal xa_be_a64_leaf_clone_try(auto d, auto flbl, auto idx) {
+  const auto r = xa_be_a64_leaf_clone_try_tags(d, flbl, idx);
+  if (al_is_pair(r) && al_truthy(xa_be_leaf_legacy_tags_p(al_tail(r)))) {
+    return al_head(r);
   } else {
     return nullptr;
   }
@@ -5677,19 +5716,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
 
 /// Keep the ordinary trampoline unless both independent proofs pass.
 [[nodiscard]] AlVal xa_be_a64_leaf_tramp(auto d, auto flbl, auto idx, auto general) {
-  const auto clone = [&]() -> AlVal {
-    if (al_is_pair(general) &&
-      al_equal(al_head(general), al_list(al_sym("lbl"), xa_ffi_exp_c_sym(d)))) {
-      return xa_be_a64_leaf_clone_try(d, flbl, idx);
-    } else {
-      return nullptr;
-    }
-  }();
-  if (al_is_null(clone)) {
-    return general;
-  } else {
-    return xa_be_a64_leaf_entry(xa_ffi_exp_c_sym(d), xa_ffi_exp_params(d), clone, general);
-  }
+  return xa_be_a64_leaf_tramp3_try(d, flbl, idx, general);
 }
 
 /// Common entry shape for MIR mutation cases, with a genuinely dead failure block.

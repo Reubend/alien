@@ -2065,7 +2065,9 @@ fn xa_be_a64_lower_term_g2(st: Val, opstr: Val, args: Val, data_map: Val, loc_ma
         }
     } else if (opstr == "trap") {
         let kind = xa_be_a64_op_str(xa_air_v_op_arg1(head(args)));
-        if (kind == "user") {
+        if (kind == "leaf_bail") {
+            xa_be_a64_leaf_bail_lower(data_map, st)
+        } else if (kind == "user") {
             let targs = tail(args);
             let argc = xa_list_len(targs);
             let __th_1 = st;

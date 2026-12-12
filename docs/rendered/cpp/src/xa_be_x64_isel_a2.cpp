@@ -1542,7 +1542,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
     const auto off = al_fx_add(int64_t{512}, al_fx_mul(int64_t{8}, eidx));
     const auto st1 = [&]() -> AlVal {
       if (al_eq(rk, al_sym("simd"))) {
-        const auto tx = xa_be_x64_pick_xmm_temp(nullptr);
+        const auto tx = xa_be_x64_pick_xmm_temp(fr, nullptr);
         const auto tmp1 = xa_be_x64_fr_tmp1(fr);
         [[maybe_unused]] const auto _x_th_1 = st;
         [[maybe_unused]] const auto _x_th_2 = xa_be_x64_emit(al_list(int64_t{98}, int64_t{5}, tmp1, tx), _x_th_1);

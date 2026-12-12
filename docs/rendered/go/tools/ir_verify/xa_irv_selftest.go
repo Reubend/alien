@@ -5088,6 +5088,7 @@ func xavAirNegExpected() XaiStrPairList {
 			xavAirNegExpectedGroup17(),
 			xavAirNegExpectedGroup18(),
 			xavAirNegExpectedSoundness(),
+			xavAirNegExpectedLeaf(),
 		},
 		nil,
 	)

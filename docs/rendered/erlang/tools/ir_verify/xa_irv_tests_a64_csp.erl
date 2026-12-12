@@ -562,7 +562,7 @@ xav_a64_csp_lit_i64_dump(Fname, W, ReloadP) ->
                 [[a, val], [b, i64], [c, b1]],
                 '->',
                 [val],
-                [attrs, noguard],
+                [attrs],
                 [block, entry, [[a, val], [b, i64], [c, b1]], [br, c, b1, b2]],
                 [block, b1, nil, [jump, join, b]],
                 [block, b2, nil, [jump, join, [i, 40]]],
@@ -675,7 +675,7 @@ xav_a64_r14_phi_dump(Prefix, Mode) ->
             [[x, val], [c, b1]],
             '->',
             [val],
-            [attrs, noguard],
+            [attrs],
             [
                 block,
                 entry,
@@ -692,7 +692,7 @@ xav_a64_r14_phi_dump(Prefix, Mode) ->
                 [[x, val, [fix]], [y, val], [k, i64], [c, b1]],
                 '->',
                 [val],
-                [attrs, noguard],
+                [attrs],
                 [block, entry, [[x, val, [fix]], [y, val], [k, i64], [c, b1]], [br, c, [join, x], swb]],
                 [block, swb, nil, [switch, k, [[[i, 1], [join, y]]], [default, [join, x]]]],
                 [block, join, [[p, val]], [ret, p]]
@@ -706,7 +706,7 @@ xav_a64_r14_phi_dump(Prefix, Mode) ->
                 end,
                 '->',
                 [val],
-                [attrs, noguard],
+                [attrs],
                 [block, entry, [[x, val], [y, val], [c, b1]], [br, c, [join, x], [join, y]]],
                 case (Mode =:= handler) of
                     true -> [block, join, [[p, val]], [attrs, handler], [ret, p]];
@@ -722,7 +722,7 @@ xav_a64_r14_phi_dump(Prefix, Mode) ->
             [[x, val], [c, b1]],
             '->',
             [val],
-            [attrs, noguard],
+            [attrs],
             [block, entry, [[x, val], [c, b1]], ['=', [r, val], [call, [sym, Hsym], x, c]], [ret, r]]
         ];
         false -> case (Mode =:= switch) of
@@ -732,7 +732,7 @@ xav_a64_r14_phi_dump(Prefix, Mode) ->
                 [[x, val, [fix]], [y, val], [k, i64], [c, b1]],
                 '->',
                 [val],
-                [attrs, noguard],
+                [attrs],
                 [
                     block,
                     entry,
@@ -747,7 +747,7 @@ xav_a64_r14_phi_dump(Prefix, Mode) ->
                 [[x, val, [fix]], [y, val], [c, b1]],
                 '->',
                 [val],
-                [attrs, noguard],
+                [attrs],
                 [
                     block,
                     entry,
@@ -1130,7 +1130,7 @@ xav_a64_l2_air_dump(Fname, Insts) ->
         [
             'air-module',
             m,
-            [func, al_sym(Fname), [[a, val]], '->', [val], [attrs, noguard], [block, b0, [[a, val]], [ret, a]]]
+            [func, al_sym(Fname), [[a, val]], '->', [val], [attrs], [block, b0, [[a, val]], [ret, a]]]
         ],
         [[Fname, 0, 16, true, Insts, nil, [ev, 1]]]
     ].

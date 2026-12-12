@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 124 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 122 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_air_v_check_facts_list/6, xa_air_v_check_fn_params/4, xa_air_v_check_fn_rets/4, xa_air_v_fact_set_eq_loop/2, xa_air_v_facts_eq_p/2, xa_air_v_check_entry_params_loop/6, xa_air_v_check_valtbl_entries/5, xa_air_v_check_edge_args/11, xa_air_v_all_val_params_p/1, xa_air_v_check_blkref/10, xa_air_v_check_op_list/10, xa_air_v_unique_alloc_op_p/1, xa_air_v_unique_alloc_rt_p/1, xa_air_v_fbip_rt_p/1, xa_air_v_reuse_attr_p/1, xa_air_v_unique_alloc_inst_p/3, xa_air_v_unique_def_ok_p/2, xa_air_v_check_unique_const_valtbl_blks/5, xa_air_v_check_unique_const_valtbl/4, xa_air_v_mem_op_p/1, xa_air_v_mem_operands/1, xa_air_v_offset_window/3, xa_air_v_check_const_offset/8, xa_air_v_tc_slot_name/1, xa_air_v_check_tc_idx/10, xa_air_v_ptr_mem_load_op_p/1, xa_air_v_ptr_mem_store_op_p/1, xa_air_v_last_arg/1, xa_air_v_any_ptr_dst_p/1, xa_air_v_check_ptr_mem/9, xa_air_v_check_tc_op/9, xa_air_v_atomic_ord_bad_p/2, xa_air_v_atomic_off_op/2, xa_air_v_atomic_needs_ord_p/1, xa_air_v_val_tag_num/3, xa_air_v_explicit_ord/3, xa_air_v_io_fence_ord/2, xa_air_v_ord_attr_count/1, xa_air_v_check_atomic/10, xa_air_v_check_all_args_type/8, xa_air_v_check_all_args_raw_int/7, xa_air_v_check_all_args_int_or_ptr/7, xa_air_v_check_call_sig_args/10, xa_air_v_check_call_sig_rets/9, xa_air_v_check_type_lists_match/9, xa_air_v_check_all_args_i64_or_ptr/7, xa_air_v_known_sys_p/1, xa_air_v_op_immutable_p/3, xa_air_v_typing_mem_op_p/1, xa_air_v_check_inst_typing_mem/9, xa_air_v_typing_conv_op_p/1, xa_air_v_check_inst_typing_conv/9, xa_air_v_typing_cmp_op_p/1, xa_air_v_check_inst_typing_cmp/9, xa_air_v_typing_h_op_p/1, xa_air_v_check_inst_typing_h/9, xa_air_v_typing_vec_a_op_p/1, xa_air_v_check_inst_typing_vec_a/9, xa_air_v_typing_vec_b_op_p/1, xa_air_v_check_inst_typing_vec_b/9, xa_air_v_typing_misc_op_p/1, xa_air_v_check_inst_typing_misc/9, xa_air_v_typing_sys_op_p/1, xa_air_v_check_inst_typing_sys/9, xa_air_v_uniform_dsts_p/2, xa_air_v_operands_typed_p/4, xa_air_v_boxed_clo_target_p/2, xa_air_v_struct_field_type/1, xa_air_v_struct_typing_p/5, xa_air_v_extra_typing_p/6, xa_air_v_extra_typing_op_p/1, xa_air_v_check_inst_typing/9, xa_air_v_check_ext_args/9, xa_air_v_check_ext_call/8, xa_air_v_check_inst_types_call_ext_hook/8, xa_air_v_check_ret_types/9, xa_air_v_check_trap_term/5, xa_air_v_check_switch_arms/6, xa_air_v_params_feat_mask/3, xa_air_v_reg_check_blk_params/8, xa_air_v_reg_check_dsts/10, xa_air_v_check_unique_const_dsts/6, xa_air_v_check_unique_nonalloc_dsts/7, xa_air_v_check_insts_struct/16, xa_air_v_all_val_types_p/1, xa_air_v_ret_guard_kind_valid_p/1, xa_air_v_rt_returns_val_p/2, xa_air_v_check_tailcall_rg/8, xa_air_v_check_tailcall_rets/8, xa_air_v_check_tailcall_direct/11, xa_air_v_rt_tagged_val_name_p/1, xa_air_v_tailcall_val_ret_msg/2, xa_air_v_check_tailcall_term/10, xa_air_v_check_term_struct/10, xa_air_v_check_blks_struct/13, xa_air_v_caps_to_mask/6, xa_air_v_check_req_cap_list/7, xa_air_v_check_cap_allowed/7, xa_air_v_check_attr_caps/8, xa_air_v_eff_add/5, xa_air_v_eff_insts/5, xa_air_v_eff_blks/5, xa_air_v_check_op_caps_eff/11, xa_air_v_caps_eff_insts/10, xa_air_v_caps_eff_blks/9, xa_air_v_has_back_edge_succs/3, xa_air_v_has_back_edge_p/3, xa_air_v_check_caps_and_effects/8, xa_air_v_verify_fn_opts/5, xa_air_verify_fn/3, xa_air_v_build_data_map_opts/4, xa_air_v_build_data_map/3, xa_air_v_build_fn_map/3, xa_air_v_reserved_entry_lbl_p/1, xa_air_v_check_entry_names_loop/5, xa_air_v_check_fn_entry_aliases/5, xa_air_v_check_all_entry_aliases/4, xa_air_v_verify_funcs_loop/6, xa_air_verify_mod_opts/2, xa_air_verify_mod_ext_opts/3, xa_air_verify_mod/1, xa_air_verify_str/1, xa_air_verify_str_priv/1]).
+-export([xa_air_v_check_facts_list/6, xa_air_v_check_fn_params/4, xa_air_v_check_fn_rets/4, xa_air_v_fact_set_eq_loop/2, xa_air_v_facts_eq_p/2, xa_air_v_check_entry_params_loop/6, xa_air_v_check_valtbl_entries/5, xa_air_v_check_edge_args/11, xa_air_v_all_val_params_p/1, xa_air_v_check_blkref/10, xa_air_v_check_op_list/10, xa_air_v_unique_alloc_op_p/1, xa_air_v_unique_alloc_rt_p/1, xa_air_v_fbip_rt_p/1, xa_air_v_reuse_attr_p/1, xa_air_v_unique_alloc_inst_p/3, xa_air_v_unique_def_ok_p/2, xa_air_v_check_unique_const_valtbl_blks/5, xa_air_v_check_unique_const_valtbl/4, xa_air_v_mem_op_p/1, xa_air_v_mem_operands/1, xa_air_v_offset_window/3, xa_air_v_check_const_offset/8, xa_air_v_tc_slot_name/1, xa_air_v_check_tc_idx/10, xa_air_v_ptr_mem_load_op_p/1, xa_air_v_ptr_mem_store_op_p/1, xa_air_v_last_arg/1, xa_air_v_any_ptr_dst_p/1, xa_air_v_check_ptr_mem/9, xa_air_v_check_tc_op/9, xa_air_v_atomic_ord_bad_p/2, xa_air_v_atomic_off_op/2, xa_air_v_atomic_needs_ord_p/1, xa_air_v_val_tag_num/3, xa_air_v_explicit_ord/3, xa_air_v_io_fence_ord/2, xa_air_v_ord_attr_count/1, xa_air_v_check_atomic/10, xa_air_v_check_all_args_type/8, xa_air_v_check_all_args_raw_int/7, xa_air_v_check_all_args_int_or_ptr/7, xa_air_v_check_call_sig_args/10, xa_air_v_check_call_sig_rets/9, xa_air_v_check_type_lists_match/9, xa_air_v_check_all_args_i64_or_ptr/7, xa_air_v_known_sys_p/1, xa_air_v_op_immutable_p/3, xa_air_v_typing_mem_op_p/1, xa_air_v_check_inst_typing_mem/9, xa_air_v_typing_conv_op_p/1, xa_air_v_check_inst_typing_conv/9, xa_air_v_typing_cmp_op_p/1, xa_air_v_check_inst_typing_cmp/9, xa_air_v_typing_h_op_p/1, xa_air_v_check_inst_typing_h/9, xa_air_v_typing_vec_a_op_p/1, xa_air_v_check_inst_typing_vec_a/9, xa_air_v_typing_vec_b_op_p/1, xa_air_v_check_inst_typing_vec_b/9, xa_air_v_typing_misc_op_p/1, xa_air_v_check_inst_typing_misc/9, xa_air_v_typing_sys_op_p/1, xa_air_v_check_inst_typing_sys/9, xa_air_v_uniform_dsts_p/2, xa_air_v_operands_typed_p/4, xa_air_v_boxed_clo_target_p/2, xa_air_v_struct_field_type/1, xa_air_v_struct_typing_p/5, xa_air_v_extra_typing_p/6, xa_air_v_extra_typing_op_p/1, xa_air_v_check_inst_typing/9, xa_air_v_check_ext_args/9, xa_air_v_check_ext_call/8, xa_air_v_check_inst_types_call_ext_hook/8, xa_air_v_params_feat_mask/3, xa_air_v_reg_check_blk_params/8, xa_air_v_reg_check_dsts/10, xa_air_v_check_unique_const_dsts/6, xa_air_v_check_unique_nonalloc_dsts/7, xa_air_v_check_insts_struct/16, xa_air_v_all_val_types_p/1, xa_air_v_ret_guard_kind_valid_p/1, xa_air_v_rt_returns_val_p/2, xa_air_v_check_tailcall_rg/8, xa_air_v_check_tailcall_rets/8, xa_air_v_check_tailcall_direct/11, xa_air_v_rt_tagged_val_name_p/1, xa_air_v_tailcall_val_ret_msg/2, xa_air_v_check_tailcall_term/10, xa_air_v_check_term_struct/11, xa_air_v_check_blks_struct/14, xa_air_v_caps_to_mask/6, xa_air_v_check_req_cap_list/7, xa_air_v_check_cap_allowed/7, xa_air_v_check_attr_caps/8, xa_air_v_eff_add/5, xa_air_v_eff_insts/5, xa_air_v_eff_blks/5, xa_air_v_check_op_caps_eff/11, xa_air_v_caps_eff_insts/10, xa_air_v_caps_eff_blks/9, xa_air_v_has_back_edge_succs/3, xa_air_v_has_back_edge_p/3, xa_air_v_check_caps_and_effects/8, xa_air_v_verify_fn_opts/5, xa_air_v_verify_fn_opts2/6, xa_air_verify_fn/3, xa_air_v_build_data_map_opts/4, xa_air_v_build_data_map/3, xa_air_v_build_fn_map/3, xa_air_v_reserved_entry_lbl_p/1, xa_air_v_check_entry_names_loop/5, xa_air_v_check_fn_entry_aliases/5, xa_air_v_check_all_entry_aliases/4, xa_air_v_verify_funcs_loop/6, xa_air_verify_mod_opts/2, xa_air_verify_mod_ext_opts/3, xa_air_verify_mod/1, xa_air_verify_str/1, xa_air_verify_str_priv/1]).
 
 %% Validates every refinement fact in a list against xa-air-fact-valid-p, recording verifier errors.
 xa_air_v_check_facts_list(Facts, FnName, BlkName, Src, Ctx, Errs) ->
@@ -4259,115 +4259,6 @@ xa_air_v_check_inst_types_call_ext_hook(Opstr, Args, Dsts, Valtbl, FnName, BlkNa
         false -> Errs
     end.
 
-%% Verifies ret operand count and types against the function's return signature (honoring var-results).
-xa_air_v_check_ret_types(Targs, Rets, VarResults, Idx, FnName, BlkName, Src, Valtbl, Errs) ->
-    case ((Targs =:= nil orelse Targs =:= []) andalso
-        (al_truthy(VarResults) orelse (Rets =:= nil orelse Rets =:= []))) of
-        true -> Errs;
-        false -> case ((Targs =:= nil orelse Targs =:= []) orelse (Rets =:= nil orelse Rets =:= [])) of
-            true -> xa_air_v_push_err(
-                Errs,
-                FnName,
-                BlkName,
-                Src,
-                "Return operand count does not match function signature"
-            );
-            false -> Aty = xa_air_v_op_type(al_car(Targs), Valtbl),
-            Rty = al_car(Rets),
-            E1 = case ((Aty =:= nil orelse Aty =:= []) orelse
-                (Rty =:= nil orelse Rty =:= []) orelse
-                (not al_truthy(xa_air_type_valid_p(Rty))) orelse
-                al_truthy(xa_air_type_eq_p(Aty, Rty))) of
-                true ->
-                    case ((Aty =:= nil orelse Aty =:= []) andalso (not (xa_air_v_op_tag(al_car(Targs)) =:= var))) of
-                        true ->
-                            xa_air_v_push_err(
-                                Errs,
-                                FnName,
-                                BlkName,
-                                Src,
-                                xa_cat4("Invalid ret operand #", al_str(Idx), " for expected type ", format_sexp(Rty))
-                            );
-                        false -> Errs
-                    end;
-                false ->
-                    xa_air_v_push_err(
-                        Errs,
-                        FnName,
-                        BlkName,
-                        Src,
-                        xa_cat4(
-                            "Return type mismatch at #",
-                            al_str(Idx),
-                            ": expected ",
-                            xa_cat3(format_sexp(Rty), ", got ", format_sexp(Aty))
-                        )
-                    )
-            end,
-            xa_air_v_check_ret_types(
-                al_cdr(Targs),
-                al_cdr(Rets),
-                VarResults,
-                al_wrap((Idx + 1)),
-                FnName,
-                BlkName,
-                Src,
-                Valtbl,
-                E1
-            )
-        end
-    end.
-
-%% Verifies that a trap terminator supplies a recognized AIR runtime trap kind.
-xa_air_v_check_trap_term(Targs, FnName, BlkName, Src, Errs) ->
-    case (Targs =:= nil orelse Targs =:= []) of
-        true -> xa_air_v_push_err(Errs, FnName, BlkName, Src, "trap terminator missing kind operand");
-        false ->
-            A0 = al_car(Targs),
-            Tag = xa_air_v_op_tag(A0),
-            K = case ((Tag =:= 'imm-kind') orelse (Tag =:= 'imm-sym') orelse (Tag =:= 'imm-str')) of
-                true -> xa_air_v_op_arg1(A0);
-                false -> case (is_list(A0) orelse is_atom(A0)) of
-                    true -> al_str(A0);
-                    false -> nil
-                end
-            end,
-            case ((K =:= nil orelse K =:= []) orelse al_null(xa_air_trap_valid_p(K))) of
-                true -> xa_air_v_push_err(Errs, FnName, BlkName, Src, ("Invalid trap kind " ++ format_sexp(A0)));
-                false -> Errs
-            end
-    end.
-
-%% Verifies that a switch terminator has unique arm keys and ends with a default blk-ref.
-xa_air_v_check_switch_arms(Rest, SeenKeys, FnName, BlkName, Src, Errs) ->
-    case (Rest =:= nil orelse Rest =:= []) of
-        true -> xa_air_v_push_err(Errs, FnName, BlkName, Src, "switch missing default blk-ref");
-        false -> case al_null(al_cdr(Rest)) of
-            true -> case (xa_air_v_op_tag(al_car(Rest)) =:= 'blk-ref') of
-                true -> Errs;
-                false -> xa_air_v_push_err(Errs, FnName, BlkName, Src, "switch final arg must be default blk-ref")
-            end;
-            false -> A = al_car(Rest),
-            case (not (xa_air_v_op_tag(A) =:= 'sw-arm')) of
-                true -> xa_air_v_push_err(Errs, FnName, BlkName, Src, "switch arm must be sw-arm");
-                false ->
-                    K = xa_air_v_op_arg1(A),
-                    case al_truthy(xa_sb_has_p(K, SeenKeys)) of
-                        true ->
-                            xa_air_v_check_switch_arms(
-                                al_cdr(Rest),
-                                SeenKeys,
-                                FnName,
-                                BlkName,
-                                Src,
-                                xa_air_v_push_err(Errs, FnName, BlkName, Src, ("Duplicate switch arm key " ++ format_sexp(K)))
-                            );
-                        false -> xa_air_v_check_switch_arms(al_cdr(Rest), xa_sb_put(K, true, SeenKeys), FnName, BlkName, Src, Errs)
-                    end
-            end
-        end
-    end.
-
 %% Computes a feature bitmask (ptr, young, unique) over a parameter list to gate optional verifier passes.
 xa_air_v_params_feat_mask(Params, Valtbl, Mask) ->
     case (Params =:= nil orelse Params =:= []) of
@@ -5010,7 +4901,7 @@ xa_air_v_check_tailcall_term(Term, Opstr, Args, Valtbl, FnMap, FnRets, FnName, B
     end.
 
 %% Verifies a block's terminator opcode, arity, operands, ret/catch-ret ABI limits, br/switch/trap, and tailcall sigs.
-xa_air_v_check_term_struct(Term, Blocks, Blkidx, Valtbl, DataMap, FnMap, FnRets, FnName, BlkName, Errs) ->
+xa_air_v_check_term_struct(Term, Blocks, Blkidx, Valtbl, DataMap, FnMap, FnRets, FnName, BlkName, AllowLeafBailP, Errs) ->
     case (Term =:= nil orelse Term =:= []) of
         true -> xa_air_v_push_err(Errs, FnName, BlkName, nil, "Block is missing a terminator");
         false ->
@@ -5144,7 +5035,7 @@ xa_air_v_check_term_struct(Term, Blocks, Blkidx, Valtbl, DataMap, FnMap, FnRets,
                                     false -> E2
                                 end;
                                 false -> case (Opstr =:= "trap") of
-                                    true -> xa_air_v_check_trap_term(Args, FnName, BlkName, Src, E2);
+                                    true -> xa_air_v_check_trap_term(Args, FnName, BlkName, Src, AllowLeafBailP, E2);
                                     false -> case al_truthy(xa_air_v_tailcall_op_p(Opstr)) of
                                         true -> xa_air_v_check_tailcall_term(Term, Opstr, Args, Valtbl, FnMap, FnRets, FnName, BlkName, Src, E2);
                                         false -> E2
@@ -5159,7 +5050,8 @@ xa_air_v_check_term_struct(Term, Blocks, Blkidx, Valtbl, DataMap, FnMap, FnRets,
     end.
 
 %% Iterates over all basic blocks to verify blkidx consistency, block params, instructions, and terminators.
-xa_air_v_check_blks_struct(Blocks, B, Nb, Blkidx, Valtbl, DataMap, FnMap, FnRets, SeenDefs, Fmask, FnName, PrivP, Errs) ->
+%% `allow-leaf-bail-p` is carried unchanged into every terminator check (xa-air-v-check-trap-term).
+xa_air_v_check_blks_struct(Blocks, B, Nb, Blkidx, Valtbl, DataMap, FnMap, FnRets, SeenDefs, Fmask, FnName, PrivP, AllowLeafBailP, Errs) ->
     case (B >= Nb) of
         true -> [SeenDefs, Errs, Fmask];
         false ->
@@ -5207,6 +5099,7 @@ xa_air_v_check_blks_struct(Blocks, B, Nb, Blkidx, Valtbl, DataMap, FnMap, FnRets
                 FnRets,
                 FnName,
                 Bname,
+                AllowLeafBailP,
                 _Th2
             ),
             xa_air_v_check_blks_struct(
@@ -5222,6 +5115,7 @@ xa_air_v_check_blks_struct(Blocks, B, Nb, Blkidx, Valtbl, DataMap, FnMap, FnRets
                 Fm2,
                 FnName,
                 PrivP,
+                AllowLeafBailP,
                 _Th3
             )
     end.
@@ -5833,7 +5727,13 @@ xa_air_v_check_caps_and_effects(Fn, ModAttrs, AllowPrivP, FnMap, Rpo, SuccsM, Rp
     end.
 
 %% Runs the full target-neutral AIR verifier pipeline on one function (structure, SSA, dom, regions, P1, alloc, reuse, caps).
+%% Unchanged 5-argument entry: delegates with `allow-leaf-bail-p = nil`, so any `"leaf_bail"` trap is rejected.
 xa_air_v_verify_fn_opts(Fn, ModAttrs, FnMap, DataMap, AllowPrivP) ->
+    xa_air_v_verify_fn_opts2(Fn, ModAttrs, FnMap, DataMap, AllowPrivP, nil).
+
+%% Internal entry (docs/ALIEN-LEAF-CABI-DESIGN.md Section 5.1): leaf clones call it with `allow-priv-p = nil` and
+%% `allow-leaf-bail-p = t`; unprivileged `"noguard"` and `"no-tc"` are each rejected regardless of the flag.
+xa_air_v_verify_fn_opts2(Fn, ModAttrs, FnMap, DataMap, AllowPrivP, AllowLeafBailP) ->
     FnName = xa_air_fn_name(Fn),
     Blocks = xa_air_fn_blocks(Fn),
     Nb = xa_air_v_nblks(Blocks),
@@ -5861,9 +5761,13 @@ xa_air_v_verify_fn_opts(Fn, ModAttrs, FnMap, DataMap, AllowPrivP) ->
         true -> xa_air_v_push_err(E0p, FnName, nil, nil, "Function attr noguard requires privileged module");
         false -> E0p
     end,
-    E0b = case ((PrivP =:= nil orelse PrivP =:= []) andalso al_truthy(xa_air_v_has_attr_p(Fattrs, "entry"))) of
-        true -> xa_air_v_push_err(E0a, FnName, nil, nil, "Function attr entry requires privileged module");
+    E0t = case ((PrivP =:= nil orelse PrivP =:= []) andalso al_truthy(xa_air_v_has_attr_p(Fattrs, "no-tc"))) of
+        true -> xa_air_v_push_err(E0a, FnName, nil, nil, "Function attr no-tc requires privileged module");
         false -> E0a
+    end,
+    E0b = case ((PrivP =:= nil orelse PrivP =:= []) andalso al_truthy(xa_air_v_has_attr_p(Fattrs, "entry"))) of
+        true -> xa_air_v_push_err(E0t, FnName, nil, nil, "Function attr entry requires privileged module");
+        false -> E0t
     end,
     E0c = case ((PrivP =:= nil orelse PrivP =:= []) andalso
         (al_truthy(xa_air_v_has_attr_p(Fattrs, "hw-sha1")) orelse
@@ -5929,6 +5833,7 @@ xa_air_v_verify_fn_opts(Fn, ModAttrs, FnMap, DataMap, AllowPrivP) ->
                 FeatMask0,
                 FnName,
                 PrivP,
+                AllowLeafBailP,
                 E2
             ),
             SeenDefs = al_nth(0, Sres),

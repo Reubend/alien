@@ -6167,7 +6167,8 @@ pub fn xav_air_negative_tests() -> Val {
             xav_air_neg_group_50(),
             xav_air_neg_group_51(),
             xav_air_neg_u64_cases(),
-            xav_air_neg_soundness_cases()
+            xav_air_neg_soundness_cases(),
+            xav_air_neg_leaf_cases()
         ],
         None
     )

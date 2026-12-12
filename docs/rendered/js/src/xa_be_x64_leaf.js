@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 222 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 220 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -1254,57 +1254,6 @@ function xaBeX64LeafIndex(funcs, irs, m) {
   }
 }
 
-/** Build the verified register-only leaf body clone of export d (target label flbl) from idx for td, or nil. */
-function xaBeX64LeafCloneTry(d, flbl, idx, td) {
-  const params = xaFfiExpParams(d);
-  const retTy = al_str(xaFfiExpRet(d));
-  const cSym = xaFfiExpCSym(d);
-  const win64P = ((!(td === null)) ? xaTgtWin64AbiP(td) : null);
-  const hit = (idx.get(flbl) ?? null);
-  const hasF64 = (al_equal(retTy, "f64") ? true : xaBeLeafHasF64P(params));
-  const nameOk = (
-    pairp(hit)
-      ? (
-        al_truthy(xaBeX64LeafSigOkTdP(params, retTy, win64P, 0n, 0n))
-          ? al_equal(stringDowncase(al_str(xaAirFnName(head(hit)))), stringDowncase(al_str(xaFfiExpAlienFn(d))))
-          : null
-      )
-      : null
-  );
-  if ((!al_truthy(nameOk))) {
-    return null;
-  } else if ((al_truthy(hasF64) || al_truthy(win64P))) {
-    const lfn = (al_truthy(hasF64) ? xaBeLeafUnboxAir(head(hit), params, retTy) : (al_truthy(xaBeX64LeafAirOkP(head(hit), params, retTy)) ? head(hit) : null));
-    if ((lfn === null)) {
-      return null;
-    } else {
-      return xaBeX64LeafCompileClone(lfn, flbl, cSym, params, retTy, win64P, td);
-    }
-  } else if (al_truthy(xaBeX64LeafAirOkP(head(hit), params, retTy))) {
-    return xaBeX64LeafCloneIrOpts(tail(hit), flbl, (".Lleaf_" + cSym), (".Llf_" + (cSym + "_")), xaBeX64LeafFixRegs(params, 0n, null), retTy, null);
-  } else {
-    return null;
-  }
-}
-
-/** Build the leaf-entry trampoline of export d (target label flbl) from idx for target td, or nil when proofs decline. */
-function xaBeX64LeafTrampTry(d, flbl, idx, td) {
-  const clone = xaBeX64LeafCloneTry(d, flbl, idx, td);
-  if ((clone === null)) {
-    return null;
-  } else {
-    return xaBeX64LeafEmitTrampTd(
-      xaFfiExpCSym(d),
-      flbl,
-      xaFfiExpParams(d),
-      al_str(xaFfiExpRet(d)),
-      xaFfiExpOnError(d),
-      clone,
-      td
-    );
-  }
-}
-
 /** Tail-recursively emit each export's trampoline (with shared cold TC/gs helper outlining when `out-p`). */
 function xaBeX64EmitExportCTrampsLoopOpt(exps, libPfx, td, fnLblMap, idx, outP, acc) {
   if ((exps === null)) {
@@ -2351,7 +2300,7 @@ function xaBeX64VFastSqrt(srcOp, d0Xloc, d0Ty, locMap, vmap, fr, st) {
  */
 function xaBeX64EmitVSqrtMem(d0Xloc, srcOp, locMap, vmap, fr, dataMap, st) {
   const dx = xaBeX64OpXmmId(d0Xloc);
-  const tx = ((dx >= 0n) ? dx : xaBeX64PickXmmTemp(null));
+  const tx = ((dx >= 0n) ? dx : xaBeX64PickXmmTemp(fr, null));
   const tmp0 = xaBeX64FrTmp0(fr);
   const s0 = ((dx < 0n) ? xaBeX64EmitXmmTmpSaveOp(fr, 98n, tmp0, tx, st) : st);
   const s1 = (() => {
@@ -2709,8 +2658,8 @@ function xaBeX64VAddr(opBase, opOff, ext, locMap, vmap, fr, st) {
  */
 function xaBeX64VFastI32Mul(dx, ax, bx, fr, st) {
   const reuseDx = (al_bool((!(dx === ax))) && al_bool((!(dx === bx))));
-  const t0 = xaBeX64PickXmmTemp([dx, ax, bx]);
-  const t1 = (al_truthy(reuseDx) ? dx : xaBeX64PickXmmTemp([dx, ax, bx, t0]));
+  const t0 = xaBeX64PickXmmTemp(fr, [dx, ax, bx]);
+  const t1 = (al_truthy(reuseDx) ? dx : xaBeX64PickXmmTemp(fr, [dx, ax, bx, t0]));
   const tmp0 = xaBeX64FrTmp0(fr);
   const tmp1 = xaBeX64FrTmp1(fr);
   const s0 = xaBeX64EmitXmmTmpSave(fr, 5n, tmp0, t0, st);
@@ -2752,7 +2701,7 @@ function xaBeX64VFastI32Minmax(minP, dx, ax, bx, fr, st) {
   } else {
     const a = ((dx === bx) ? bx : ax);
     const b = ((dx === bx) ? ax : bx);
-    const t0 = xaBeX64PickXmmTemp([dx, a, b]);
+    const t0 = xaBeX64PickXmmTemp(fr, [dx, a, b]);
     const tmp0 = xaBeX64FrTmp0(fr);
     const s0 = xaBeX64EmitXmmTmpSave(fr, 5n, tmp0, t0, st);
     const s1 = (

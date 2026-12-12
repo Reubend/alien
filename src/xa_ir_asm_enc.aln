@@ -2886,9 +2886,8 @@
                ((fx= op 20)
                 (xa-obj-x64-collect-unwind (cdr insts) npos tc-r15-p fn start 'fppush rel
                   (cons (list 'alloc rel 8) ops) (fx+ nk 1) acc))
-               (t
-                (xa-obj-x64-collect-unwind (cdr insts) npos tc-r15-p fn start 'done pro
-                  (xa-obj-x64-unw-fp-close fn ops pro nk) 0 acc))))
+               (t (let ((lc (xa-obj-x64-leaf-unw-close fn ins ops pro rel nk)))
+                    (xa-obj-x64-collect-unwind (cdr insts) npos tc-r15-p fn start 'done (car lc) (cdr lc) 0 acc)))))
             (t
              (cond
                ((fx= op 18)

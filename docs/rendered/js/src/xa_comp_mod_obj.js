@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 208 fns, 0 structs | 23 effectful]
+// [Alien pure view (js) | 210 fns, 0 structs | 24 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -1724,7 +1724,13 @@ function xaObjEmitElfWithDbg(bundle, cmod, td) {
     const sp = xaDwoSplitXdbgBundle(bundle);
     const obj = xaObjElfEmit(head(sp));
     const tt = xaCmodTyptbl(cmod);
-    const extra = [tail(sp), xaCmodXcmdbg(cmod), xaCmodXcmfuns(cmod), (pairp(tt) ? head(tt) : null)];
+    const extra = [
+      tail(sp),
+      xaCmodXcmdbg(cmod),
+      xaCmodXcmfuns(cmod),
+      (pairp(tt) ? head(tt) : null),
+      xaObjBLeafUnw(head(sp))
+    ];
     return xaDwarfObjAddExt(obj, dbg, extra);
   }
 }
@@ -1853,7 +1859,12 @@ function xaObjFinishX64Tmpl(cmod0, topFn, libP, libPfx, exps, exts, tgtDesc, raT
     cons(sym("rt-bss-labels"), rtBssLabels),
     cons(sym("target"), tgtDesc)
   ];
-  const bundle = xaObjX64EmitBundleWithTmpl(ncode, ndata, head(tail(rtSplit)), gdefs, extSyms, bopts, rtPos, rtSdefs, rtCacc);
+  const bundle = xaObjLeafAttach(
+    xaObjX64EmitBundleWithTmpl(ncode, ndata, head(tail(rtSplit)), gdefs, extSyms, bopts, rtPos, rtSdefs, rtCacc),
+    ncode,
+    "x86-64",
+    (al_truthy(libP) ? expCsyms : null)
+  );
   return xaObjEmitElfWithDbg(bundle, modf, tgtDesc);
 }
 
@@ -2075,7 +2086,12 @@ function xaObjFinishX64(cmod0, lmod, topFn, fnLblMap, dataMap, libP, libPfx, exp
         cons(sym("win64"), win64P),
         cons(sym("target"), tgtDesc)
       ];
-      const bundle = xaEmitX64ObjBundleOpts(ncode, ndata, head(tail(rtSplit)), gdefs, extSyms, bopts);
+      const bundle = xaObjLeafAttach(
+        xaEmitX64ObjBundleOpts(ncode, ndata, head(tail(rtSplit)), gdefs, extSyms, bopts),
+        ncode,
+        "x86-64",
+        (al_truthy(libP) ? expCsyms : null)
+      );
       if (((!(tgtDesc === null)) && al_truthy(xaTgtCoffP(tgtDesc)))) {
         const dbg = ((xaListLen(tgtDesc) > 8n) ? nth(8n, tgtDesc) : null);
         if ((dbg === null)) {
@@ -2461,7 +2477,12 @@ function xaObjA64BuildBundle(ir, libP, libPfx, minos, sdk, exts, tgtDesc) {
     cons(sym("sdk"), xaObjParseVer(sdk)),
     cons(sym("bss-lbls"), nth(4n, ir))
   ];
-  const bundle = xaBeA64EmitObjBundle(nth(0n, ir), nth(1n, ir), nth(2n, ir), nth(3n, ir), null, tgtDesc, opts);
+  const bundle = xaObjLeafAttach(
+    xaBeA64EmitObjBundle(nth(0n, ir), nth(1n, ir), nth(2n, ir), nth(3n, ir), null, tgtDesc, opts),
+    nth(0n, ir),
+    "aarch64",
+    xaBeLeafGmExports(nth(3n, ir), libP, libPfx)
+  );
   const _xchk = xaObjCheckExts(xaObjBExts(bundle), xaObjAllowedExtsTd(exts, tgtDesc));
   return bundle;
 }
@@ -2476,12 +2497,12 @@ function xaObjFinishA64(cmod0, lmod, topFn, fnLblMap, dataMap, libP, libPfx, min
   if (al_truthy(xaTgtAppleP(tgtDesc))) {
     const sp = ((dbg === null) ? cons(bundle, null) : xaDwoSplitXdbgBundle(bundle));
     const pb = xaObjPruneBssBundle(head(sp));
-    const obj = xaObjMachoEmit(pb);
+    const obj = xaObjLeafAppleEmit(pb, tgtDesc);
     if ((dbg === null)) {
       return obj;
     } else {
       const tt = xaCmodTyptbl(cmod0);
-      const extra = [tail(sp), dctx, xaCmodXcmfuns(cmod0), (pairp(tt) ? head(tt) : null)];
+      const extra = [tail(sp), dctx, xaCmodXcmfuns(cmod0), (pairp(tt) ? head(tt) : null), xaObjBLeafUnw(pb)];
       return xaDwarfObjMachoAddExt(obj, dbg, cons(xaObjBLocals(pb), xaObjBGlobals(pb)), extra);
     }
   } else if ((dbg === null)) {
@@ -2490,7 +2511,7 @@ function xaObjFinishA64(cmod0, lmod, topFn, fnLblMap, dataMap, libP, libPfx, min
     const sp = xaDwoSplitXdbgBundle(bundle);
     const obj = xaObjElfEmit(head(sp));
     const tt = xaCmodTyptbl(cmod0);
-    const extra = [tail(sp), dctx, xaCmodXcmfuns(cmod0), (pairp(tt) ? head(tt) : null)];
+    const extra = [tail(sp), dctx, xaCmodXcmfuns(cmod0), (pairp(tt) ? head(tt) : null), xaObjBLeafUnw(head(sp))];
     return xaDwarfObjAddExt(obj, dbg, extra);
   }
 }
@@ -3427,8 +3448,16 @@ function xaCompileAirObjCli() {
 // local
 /** @caps (!io !fs !exec !try !jit) */
 function xaCompileAirObjCliHosted(av) {
-  const defaults = mapPut(mapPut(mapPut(mapPut(new Map(), "target", "x86-64-linux"), "caps", "all"), "shake", true), "lib-prefix", "");
-  const opts = xaObjCliParse(av, defaults);
+  return xaCompileAirObjCliOpts(xaObjCliParse(av, xaObjCliHostedDefaults()));
+}
+
+function xaObjCliHostedDefaults() {
+  return mapPut(mapPut(mapPut(mapPut(new Map(), "target", "x86-64-linux"), "caps", "all"), "shake", true), "lib-prefix", "");
+}
+
+/** Hosted object CLI over a parsed options map (also run by the harness-only Test #12 Apple negative control). */
+/** @caps (!io !fs !exec !try !jit) */
+function xaCompileAirObjCliOpts(opts) {
   const outObj = (opts.get("out-obj") ?? null);
   const _ochk = (
     (stringp(outObj) && (al_len(outObj) > 0n))
@@ -3485,7 +3514,7 @@ function xaCompileAirObjCliHosted(av) {
       : null
   );
   const wo1 = ((wdbg === null) ? wo : mapPut(((wo === null) ? new Map() : wo), "dbg", wdbg));
-  const td = ((!(wo1 === null)) ? xaAppendFast(td0, [wo1]) : ((!(adbg === null)) ? xaAppendFast(td0, [adbg]) : td0));
+  const td = ((!(wo1 === null)) ? xaAppendFast(td0, [wo1]) : ((!(adbg === null)) ? xaObjLeafTwinTd(xaAppendFast(td0, [adbg]), opts) : xaObjLeafTwinTd(td0, opts)));
   const libP = al_bool((!((opts.get("lib") ?? null) === null)));
   const fsP = al_bool((!((opts.get("freestanding") ?? null) === null)));
   const _fchk = (

@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 222 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 220 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -1006,52 +1006,6 @@ def xa_be_x64_leaf_index(funcs, irs, m):
         lbl = (nth(1, i0) if (pairp(i0) and al_equal(head(i0), 0)) else None)
         return xa_be_x64_leaf_index(tail(funcs), tail(irs), (map_put(m, lbl, cons(head(funcs), ir)) if stringp(lbl) else m))
 
-# Build the verified register-only leaf body clone of export d (target label flbl) from idx for td, or nil.
-def xa_be_x64_leaf_clone_try(d, flbl, idx, td):
-    params = xa_ffi_exp_params(d)
-    ret_ty = str(xa_ffi_exp_ret(d))
-    c_sym = xa_ffi_exp_c_sym(d)
-    win64_p = (xa_tgt_win64_abi_p(td) if (not (td is None)) else None)
-    hit = idx.get(flbl)
-    has_f64 = (True if al_equal(ret_ty, "f64") else xa_be_leaf_has_f64_p(params))
-    name_ok = (
-        (
-            al_equal(string_downcase(str(xa_air_fn_name(head(hit)))), string_downcase(str(xa_ffi_exp_alien_fn(d))))
-            if al_truthy(xa_be_x64_leaf_sig_ok_td_p(params, ret_ty, win64_p, 0, 0))
-            else None
-        )
-        if pairp(hit)
-        else None
-    )
-    if (not al_truthy(name_ok)):
-        return None
-    elif (al_truthy(has_f64) or al_truthy(win64_p)):
-        lfn = (xa_be_leaf_unbox_air(head(hit), params, ret_ty) if al_truthy(has_f64) else (head(hit) if al_truthy(xa_be_x64_leaf_air_ok_p(head(hit), params, ret_ty)) else None))
-        if (lfn is None):
-            return None
-        else:
-            return xa_be_x64_leaf_compile_clone(lfn, flbl, c_sym, params, ret_ty, win64_p, td)
-    elif al_truthy(xa_be_x64_leaf_air_ok_p(head(hit), params, ret_ty)):
-        return xa_be_x64_leaf_clone_ir_opts(tail(hit), flbl, (".Lleaf_" + c_sym), (".Llf_" + (c_sym + "_")), xa_be_x64_leaf_fix_regs(params, 0, None), ret_ty, None)
-    else:
-        return None
-
-# Build the leaf-entry trampoline of export d (target label flbl) from idx for target td, or nil when proofs decline.
-def xa_be_x64_leaf_tramp_try(d, flbl, idx, td):
-    clone = xa_be_x64_leaf_clone_try(d, flbl, idx, td)
-    if (clone is None):
-        return None
-    else:
-        return xa_be_x64_leaf_emit_tramp_td(
-            xa_ffi_exp_c_sym(d),
-            flbl,
-            xa_ffi_exp_params(d),
-            str(xa_ffi_exp_ret(d)),
-            xa_ffi_exp_on_error(d),
-            clone,
-            td
-        )
-
 # Tail-recursively emit each export's trampoline (with shared cold TC/gs helper outlining when `out-p`).
 def xa_be_x64_emit_export_c_tramps_loop_opt(exps, lib_pfx, td, fn_lbl_map, idx, out_p, acc):
     if (exps is None):
@@ -2023,7 +1977,7 @@ def xa_be_x64_v_fast_sqrt(src_op, d0_xloc, d0_ty, loc_map, vmap, fr, st):
 # register (a spilled destination borrows a saved XMM temporary), `sqrtpd` runs in place and the result is stored.
 def xa_be_x64_emit_v_sqrt_mem(d0_xloc, src_op, loc_map, vmap, fr, data_map, st):
     dx = xa_be_x64_op_xmm_id(d0_xloc)
-    tx = (dx if (dx >= 0) else xa_be_x64_pick_xmm_temp(None))
+    tx = (dx if (dx >= 0) else xa_be_x64_pick_xmm_temp(fr, None))
     tmp0 = xa_be_x64_fr_tmp0(fr)
     s0 = (xa_be_x64_emit_xmm_tmp_save_op(fr, 98, tmp0, tx, st) if (dx < 0) else st)
     s1 = (
@@ -2323,8 +2277,8 @@ def xa_be_x64_v_addr(op_base, op_off, ext, loc_map, vmap, fr, st):
 # Uses `dx` as the second working register when `dx` aliases neither input, so only `xmm15` (free scratch) is needed.
 def xa_be_x64_v_fast_i32_mul(dx, ax, bx, fr, st):
     reuse_dx = (al_bool((not al_num_eq(dx, ax))) and al_bool((not al_num_eq(dx, bx))))
-    t0 = xa_be_x64_pick_xmm_temp([dx, ax, bx])
-    t1 = (dx if al_truthy(reuse_dx) else xa_be_x64_pick_xmm_temp([dx, ax, bx, t0]))
+    t0 = xa_be_x64_pick_xmm_temp(fr, [dx, ax, bx])
+    t1 = (dx if al_truthy(reuse_dx) else xa_be_x64_pick_xmm_temp(fr, [dx, ax, bx, t0]))
     tmp0 = xa_be_x64_fr_tmp0(fr)
     tmp1 = xa_be_x64_fr_tmp1(fr)
     s0 = xa_be_x64_emit_xmm_tmp_save(fr, 5, tmp0, t0, st)
@@ -2375,7 +2329,7 @@ def xa_be_x64_v_fast_i32_minmax(min_p, dx, ax, bx, fr, st):
     else:
         a = (bx if al_num_eq(dx, bx) else ax)
         b = (ax if al_num_eq(dx, bx) else bx)
-        t0 = xa_be_x64_pick_xmm_temp([dx, a, b])
+        t0 = xa_be_x64_pick_xmm_temp(fr, [dx, a, b])
         tmp0 = xa_be_x64_fr_tmp0(fr)
         s0 = xa_be_x64_emit_xmm_tmp_save(fr, 5, tmp0, t0, st)
         s1 = (

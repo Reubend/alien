@@ -1954,62 +1954,6 @@
     (xa-air-v-check-ext-call args dsts valtbl fn-name blk-name src opstr errs)
     errs))
 
-;; Verifies ret operand count and types against the function's return signature (honoring var-results).
-(def xa-air-v-check-ret-types (targs rets var-results idx fn-name blk-name src valtbl errs)
-  (cond
-    ((and (null targs) (or var-results (null rets))) errs)
-    ((or (null targs) (null rets))
-     (xa-air-v-push-err errs fn-name blk-name src
-       "Return operand count does not match function signature"))
-    (t
-     (let* ((aty (xa-air-v-op-type (car targs) valtbl))
-            (rty (car rets))
-            (e1 (if (or (null aty) (null rty) (not (xa-air-type-valid-p rty)) (xa-air-type-eq-p aty rty))
-                  (if (and (null aty) (not (eq (xa-air-v-op-tag (car targs)) 'var)))
-                    (xa-air-v-push-err errs fn-name blk-name src
-                      (xa-cat4 "Invalid ret operand #" (str idx) " for expected type " (format-sexp rty)))
-                    errs)
-                  (xa-air-v-push-err errs fn-name blk-name src
-                    (xa-cat4 "Return type mismatch at #" (str idx) ": expected "
-                      (xa-cat3 (format-sexp rty) ", got " (format-sexp aty)))))))
-       (xa-air-v-check-ret-types (cdr targs) (cdr rets) var-results (fx+ idx 1) fn-name blk-name src valtbl e1)))))
-
-;; Verifies that a trap terminator supplies a recognized AIR runtime trap kind.
-(def xa-air-v-check-trap-term (targs fn-name blk-name src errs)
-  (if (null targs)
-    (xa-air-v-push-err errs fn-name blk-name src "trap terminator missing kind operand")
-    (let* ((a0 (car targs))
-           (tag (xa-air-v-op-tag a0))
-           (k (cond
-                ((or (eq tag 'imm-kind) (eq tag 'imm-sym) (eq tag 'imm-str))
-                 (xa-air-v-op-arg1 a0))
-                ((or (stringp a0) (symbolp a0)) (str a0))
-                (t nil))))
-      (if (or (null k) (null (xa-air-trap-valid-p k)))
-        (xa-air-v-push-err errs fn-name blk-name src
-          (cat "Invalid trap kind " (format-sexp a0)))
-        errs))))
-
-;; Verifies that a switch terminator has unique arm keys and ends with a default blk-ref.
-(def xa-air-v-check-switch-arms (rest seen-keys fn-name blk-name src errs)
-  (cond
-    ((null rest)
-     (xa-air-v-push-err errs fn-name blk-name src "switch missing default blk-ref"))
-    ((null (cdr rest))
-     (if (eq (xa-air-v-op-tag (car rest)) 'blk-ref)
-       errs
-       (xa-air-v-push-err errs fn-name blk-name src "switch final arg must be default blk-ref")))
-    (t
-     (let ((a (car rest)))
-       (if (not (eq (xa-air-v-op-tag a) 'sw-arm))
-         (xa-air-v-push-err errs fn-name blk-name src "switch arm must be sw-arm")
-         (let ((k (xa-air-v-op-arg1 a)))
-           (if (xa-sb-has-p k seen-keys)
-             (xa-air-v-check-switch-arms (cdr rest) seen-keys fn-name blk-name src
-               (xa-air-v-push-err errs fn-name blk-name src
-                 (cat "Duplicate switch arm key " (format-sexp k))))
-             (xa-air-v-check-switch-arms (cdr rest) (xa-sb-put k t seen-keys) fn-name blk-name src errs))))))))
-
 ;; Computes a feature bitmask (ptr, young, unique) over a parameter list to gate optional verifier passes.
 (def xa-air-v-params-feat-mask (params valtbl mask)
   (if (null params)
@@ -2359,7 +2303,7 @@
       (t ea))))
 
 ;; Verifies a block's terminator opcode, arity, operands, ret/catch-ret ABI limits, br/switch/trap, and tailcall sigs.
-(def xa-air-v-check-term-struct (term blocks blkidx valtbl data-map fn-map fn-rets fn-name blk-name errs)
+(def xa-air-v-check-term-struct (term blocks blkidx valtbl data-map fn-map fn-rets fn-name blk-name allow-leaf-bail-p errs)
   (if (null term)
     (xa-air-v-push-err errs fn-name blk-name nil "Block is missing a terminator")
     (let* ((op (xa-air-term-op term))
@@ -2437,14 +2381,15 @@
                       (xa-air-v-check-switch-arms (cdr args) (map) fn-name blk-name src ea))
                     e2))
                  ((equal opstr "trap")
-                  (xa-air-v-check-trap-term args fn-name blk-name src e2))
+                  (xa-air-v-check-trap-term args fn-name blk-name src allow-leaf-bail-p e2))
                  ((xa-air-v-tailcall-op-p opstr)
                   (xa-air-v-check-tailcall-term term opstr args valtbl fn-map fn-rets fn-name blk-name src e2))
                  (t e2))))
       e3)))
 
 ;; Iterates over all basic blocks to verify blkidx consistency, block params, instructions, and terminators.
-(def xa-air-v-check-blks-struct (blocks b nb blkidx valtbl data-map fn-map fn-rets seen-defs fmask fn-name priv-p errs)
+;; `allow-leaf-bail-p` is carried unchanged into every terminator check (xa-air-v-check-trap-term).
+(def xa-air-v-check-blks-struct (blocks b nb blkidx valtbl data-map fn-map fn-rets seen-defs fmask fn-name priv-p allow-leaf-bail-p errs)
   (if (fx>= b nb)
     (list seen-defs errs fmask)
     (let* ((blk (xa-air-v-blk-at blocks b))
@@ -2471,7 +2416,8 @@
           fn-map
           fn-rets
           fn-name
-          bname)
+          bname
+          allow-leaf-bail-p)
         (xa-air-v-check-blks-struct blocks
           (fx+ b 1)
           nb
@@ -2483,7 +2429,8 @@
           ns2
           fm2
           fn-name
-          priv-p)))))
+          priv-p
+          allow-leaf-bail-p)))))
 
 ;;; ============================================================================
 ;;; Section 9: Capabilities, Effects Summary & Public Entry Points
@@ -2768,7 +2715,13 @@
             " does not cover used effects " (cat (str used-eff) (cat " (missing bits " (cat (str missing) ")")))))))))
 
 ;; Runs the full target-neutral AIR verifier pipeline on one function (structure, SSA, dom, regions, P1, alloc, reuse, caps).
+;; Unchanged 5-argument entry: delegates with `allow-leaf-bail-p = nil`, so any `"leaf_bail"` trap is rejected.
 (def xa-air-v-verify-fn-opts (fn mod-attrs fn-map data-map allow-priv-p)
+  (xa-air-v-verify-fn-opts2 fn mod-attrs fn-map data-map allow-priv-p nil))
+
+;; Internal entry (docs/ALIEN-LEAF-CABI-DESIGN.md Section 5.1): leaf clones call it with `allow-priv-p = nil` and
+;; `allow-leaf-bail-p = t`; unprivileged `"noguard"` and `"no-tc"` are each rejected regardless of the flag.
+(def xa-air-v-verify-fn-opts2 (fn mod-attrs fn-map data-map allow-priv-p allow-leaf-bail-p)
   (let* ((fn-name (xa-air-fn-name fn))
          (blocks (xa-air-fn-blocks fn))
          (nb (xa-air-v-nblks blocks))
@@ -2784,9 +2737,12 @@
          (e0a (if (and (null priv-p) (xa-air-v-has-attr-p fattrs "noguard"))
                 (xa-air-v-push-err e0p fn-name nil nil "Function attr noguard requires privileged module")
                 e0p))
-         (e0b (if (and (null priv-p) (xa-air-v-has-attr-p fattrs "entry"))
-                (xa-air-v-push-err e0a fn-name nil nil "Function attr entry requires privileged module")
+         (e0t (if (and (null priv-p) (xa-air-v-has-attr-p fattrs "no-tc"))
+                (xa-air-v-push-err e0a fn-name nil nil "Function attr no-tc requires privileged module")
                 e0a))
+         (e0b (if (and (null priv-p) (xa-air-v-has-attr-p fattrs "entry"))
+                (xa-air-v-push-err e0t fn-name nil nil "Function attr entry requires privileged module")
+                e0t))
          (e0c (if (and (null priv-p)
                        (or (xa-air-v-has-attr-p fattrs "hw-sha1") (xa-air-v-has-attr-p fattrs "a64-aead-hw")))
                 (xa-air-v-push-err e0b fn-name nil nil "Function attr hw-sha1/a64-aead-hw requires privileged module")
@@ -2804,7 +2760,8 @@
       (let* ((blk0 (xa-air-v-blk-at blocks 0))
              (e2 (xa-air-v-check-entry-params-loop fparams (xa-air-blk-params blk0) 0 fn-name (xa-air-blk-name blk0) e1))
              (feat-mask0 (xa-air-v-params-feat-mask fparams valtbl 0))
-             (sres (xa-air-v-check-blks-struct blocks 0 nb blkidx valtbl data-map fn-map frets (map) feat-mask0 fn-name priv-p e2))
+             (sres (xa-air-v-check-blks-struct blocks 0 nb blkidx valtbl data-map fn-map frets (map) feat-mask0 fn-name priv-p
+                    allow-leaf-bail-p e2))
              (seen-defs (nth 0 sres))
              (e3 (nth 1 sres))
              (feat-mask (nth 2 sres))

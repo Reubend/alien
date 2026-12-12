@@ -1038,18 +1038,21 @@ xa_be_a64_peep_fold_mov_op(D, S, Ins1) ->
         end;
         AlCase_4 when AlCase_4 =:= 'add-r'; AlCase_4 =:= 'sub-r'; AlCase_4 =:= 'adds-r'; AlCase_4 =:= 'subs-r'; AlCase_4 =:= 'and-r'; AlCase_4 =:= 'bic-r'; AlCase_4 =:= 'orr-r'; AlCase_4 =:= 'eor-r'; AlCase_4 =:= 'orn-r'; AlCase_4 =:= mul; AlCase_4 =:= smulh; AlCase_4 =:= umulh; AlCase_4 =:= sdiv; AlCase_4 =:= udiv; AlCase_4 =:= udiv32; AlCase_4 =:= lslv; AlCase_4 =:= lsrv; AlCase_4 =:= asrv; AlCase_4 =:= rorv; AlCase_4 =:= rorv32 -> case ((al_nth(1, Ins1) =:= D) andalso ((al_nth(2, Ins1) =:= D) orelse (al_nth(3, Ins1) =:= D))) of
             true ->
-                [
-                    Op1,
-                    D,
-                    case (al_nth(2, Ins1) =:= D) of
-                        true -> S;
-                        false -> al_nth(2, Ins1)
-                    end,
-                    case (al_nth(3, Ins1) =:= D) of
-                        true -> S;
-                        false -> al_nth(3, Ins1)
-                    end
-                ];
+                xa_be_leaf_keep_div_tag(
+                    Ins1,
+                    [
+                        Op1,
+                        D,
+                        case (al_nth(2, Ins1) =:= D) of
+                            true -> S;
+                            false -> al_nth(2, Ins1)
+                        end,
+                        case (al_nth(3, Ins1) =:= D) of
+                            true -> S;
+                            false -> al_nth(3, Ins1)
+                        end
+                    ]
+                );
             false -> nil
         end;
         AlCase_5 when AlCase_5 =:= 'add-r-lsl'; AlCase_5 =:= 'add-r-lsr'; AlCase_5 =:= 'add-r-asr'; AlCase_5 =:= 'sub-r-lsl'; AlCase_5 =:= 'sub-r-lsr'; AlCase_5 =:= 'sub-r-asr'; AlCase_5 =:= 'and-r-lsl'; AlCase_5 =:= 'and-r-lsr'; AlCase_5 =:= 'and-r-asr'; AlCase_5 =:= 'orr-r-lsl'; AlCase_5 =:= 'orr-r-lsr'; AlCase_5 =:= 'orr-r-asr'; AlCase_5 =:= 'eor-r-lsl'; AlCase_5 =:= 'eor-r-lsr'; AlCase_5 =:= 'eor-r-asr'; AlCase_5 =:= csel; AlCase_5 =:= csinc; AlCase_5 =:= csinv; AlCase_5 =:= csneg; AlCase_5 =:= 'ldr-rx'; AlCase_5 =:= 'ldr-rw'; AlCase_5 =:= 'ldrsw-rx'; AlCase_5 =:= 'ldr-rh'; AlCase_5 =:= 'ldrsh-rx'; AlCase_5 =:= 'ldr-rb'; AlCase_5 =:= 'ldrsb-rx' -> case ((al_nth(1, Ins1) =:= D) andalso ((al_nth(2, Ins1) =:= D) orelse (al_nth(3, Ins1) =:= D))) of
@@ -1621,7 +1624,7 @@ xa_be_a64_peep_copy_prop_fpd(Ins, CopyM, Fpd) ->
                 Nb_3 = xa_be_a64_peep_cp_reg(B_3, CopyM),
                 case ((Na_8 =:= A_8) andalso (Nb_3 =:= B_3)) of
                     true -> Ins;
-                    false -> [Op, al_nth(1, Ins), Na_8, Nb_3]
+                    false -> xa_be_leaf_keep_div_tag(Ins, [Op, al_nth(1, Ins), Na_8, Nb_3])
                 end;
                 AlCase_9 when AlCase_9 =:= 'add-r-lsl'; AlCase_9 =:= 'add-r-lsr'; AlCase_9 =:= 'add-r-asr'; AlCase_9 =:= 'sub-r-lsl'; AlCase_9 =:= 'sub-r-lsr'; AlCase_9 =:= 'sub-r-asr'; AlCase_9 =:= 'and-r-lsl'; AlCase_9 =:= 'and-r-lsr'; AlCase_9 =:= 'and-r-asr'; AlCase_9 =:= 'orr-r-lsl'; AlCase_9 =:= 'orr-r-lsr'; AlCase_9 =:= 'orr-r-asr'; AlCase_9 =:= 'eor-r-lsl'; AlCase_9 =:= 'eor-r-lsr'; AlCase_9 =:= 'eor-r-asr'; AlCase_9 =:= csel; AlCase_9 =:= csinc; AlCase_9 =:= csinv; AlCase_9 =:= csneg; AlCase_9 =:= 'ldr-rx'; AlCase_9 =:= 'ldr-rw'; AlCase_9 =:= 'ldrsw-rx'; AlCase_9 =:= 'ldr-rh'; AlCase_9 =:= 'ldrsh-rx'; AlCase_9 =:= 'ldr-rb'; AlCase_9 =:= 'ldrsb-rx'; AlCase_9 =:= 'ldr-rd'; AlCase_9 =:= 'ldr-rs'; AlCase_9 =:= 'ldr-rq'; AlCase_9 =:= 'str-rd'; AlCase_9 =:= 'str-rs'; AlCase_9 =:= 'str-rq' -> A_9 = al_nth(2, Ins),
                 B_4 = al_nth(3, Ins),

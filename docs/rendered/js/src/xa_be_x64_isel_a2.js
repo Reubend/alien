@@ -838,7 +838,7 @@ function xaBeX64StoreExtraCallArgsLoop(extras, t0, tmp0, locMap, vmap, fr, dataM
     const op = nth(2n, it);
     const off = al_wrap((512n + al_wrap((8n * eidx))));
     const st1 = (al_eq(rk, sym("simd")) ? (() => {
-      const tx = xaBeX64PickXmmTemp(null);
+      const tx = xaBeX64PickXmmTemp(fr, null);
       const tmp1 = xaBeX64FrTmp1(fr);
       const __th_1 = st;
       const __th_2 = xaBeX64Emit([98n, 5n, tmp1, tx], __th_1);

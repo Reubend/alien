@@ -492,7 +492,7 @@ fun xaBeX64LoadExtraParamsLoop(extras: Any?, fr: Any?, st: Any?): Any? {
                         val __th_2 = xaBeX64Emit(listOf(70L, 11L, 0L), __th_1)
                         xaBeX64Emit(listOf(97L, xloc.second, 11L, off), __th_2)
                     } else {
-                        val tx = xaBeX64PickXmmTemp(null)
+                        val tx = xaBeX64PickXmmTemp(fr, null)
                         val tmp0 = xaBeX64FrTmp0(fr)
                         val __th_1 = st
                         val __th_2 = xaBeX64Emit(listOf(98L, 5L, tmp0, tx), __th_1)
@@ -1639,7 +1639,7 @@ fun xaBeX64StoreToMem(ty: Any?, baseReg: Any?, disp: Any?, opVal: Any?, scP: Any
                 if (vx >= 0L) {
                     xaBeX64Emit(listOf(96L, baseReg, disp, vx), st)
                 } else {
-                    val t0 = xaBeX64PickXmmTemp(null)
+                    val t0 = xaBeX64PickXmmTemp(fr, null)
                     val tmp1 = xaBeX64FrTmp1(fr)
                     val __th_1 = st
                     val __th_2 = xaBeX64EmitXmmTmpSave(fr, 5L, tmp1, t0, __th_1)
@@ -1653,7 +1653,7 @@ fun xaBeX64StoreToMem(ty: Any?, baseReg: Any?, disp: Any?, opVal: Any?, scP: Any
                 if (vx >= 0L && !(needCvt != null)) {
                     xaBeX64Emit(listOf(115L, baseReg, disp, vx), st)
                 } else {
-                    val t0 = xaBeX64PickXmmTemp(null)
+                    val t0 = xaBeX64PickXmmTemp(fr, null)
                     val tmp1 = xaBeX64FrTmp1(fr)
                     val s0 = xaBeX64EmitXmmTmpSave(fr, 5L, tmp1, t0, st)
                     val s1 = xaBeX64LoadOpXmm(opVal, t0, locMap, vmap, fr, dataMap, s0)

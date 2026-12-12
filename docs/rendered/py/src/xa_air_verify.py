@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 124 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 122 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -3977,85 +3977,6 @@ def xa_air_v_check_inst_types_call_ext_hook(opstr, args, dsts, valtbl, fn_name, 
     else:
         return errs
 
-# Verifies ret operand count and types against the function's return signature (honoring var-results).
-def xa_air_v_check_ret_types(targs, rets, var_results, idx, fn_name, blk_name, src, valtbl, errs):
-    if ((targs is None) and (al_truthy(var_results) or (rets is None))):
-        return errs
-    elif ((targs is None) or (rets is None)):
-        return xa_air_v_push_err(
-            errs,
-            fn_name,
-            blk_name,
-            src,
-            "Return operand count does not match function signature"
-        )
-    else:
-        aty = xa_air_v_op_type(head(targs), valtbl)
-        rty = head(rets)
-        e1 = (
-            (
-                xa_air_v_push_err(
-                    errs,
-                    fn_name,
-                    blk_name,
-                    src,
-                    xa_cat4("Invalid ret operand #", str(idx), " for expected type ", format_sexp(rty))
-                )
-                if ((aty is None) and (not al_eq(xa_air_v_op_tag(head(targs)), sym("var"))))
-                else errs
-            )
-            if ((aty is None) or
-                (rty is None) or
-                (not al_truthy(xa_air_type_valid_p(rty))) or
-                al_truthy(xa_air_type_eq_p(aty, rty)))
-            else xa_air_v_push_err(
-                errs,
-                fn_name,
-                blk_name,
-                src,
-                xa_cat4(
-                    "Return type mismatch at #",
-                    str(idx),
-                    ": expected ",
-                    xa_cat3(format_sexp(rty), ", got ", format_sexp(aty))
-                )
-            )
-        )
-        return xa_air_v_check_ret_types(tail(targs), tail(rets), var_results, al_wrap((idx + 1)), fn_name, blk_name, src, valtbl, e1)
-
-# Verifies that a trap terminator supplies a recognized AIR runtime trap kind.
-def xa_air_v_check_trap_term(targs, fn_name, blk_name, src, errs):
-    if (targs is None):
-        return xa_air_v_push_err(errs, fn_name, blk_name, src, "trap terminator missing kind operand")
-    else:
-        a0 = head(targs)
-        tag = xa_air_v_op_tag(a0)
-        k = (xa_air_v_op_arg1(a0) if (al_eq(tag, sym("imm-kind")) or al_eq(tag, sym("imm-sym")) or al_eq(tag, sym("imm-str"))) else (str(a0) if (stringp(a0) or symbolp(a0)) else None))
-        if ((k is None) or (xa_air_trap_valid_p(k) is None)):
-            return xa_air_v_push_err(errs, fn_name, blk_name, src, ("Invalid trap kind " + format_sexp(a0)))
-        else:
-            return errs
-
-# Verifies that a switch terminator has unique arm keys and ends with a default blk-ref.
-def xa_air_v_check_switch_arms(rest, seen_keys, fn_name, blk_name, src, errs):
-    if (rest is None):
-        return xa_air_v_push_err(errs, fn_name, blk_name, src, "switch missing default blk-ref")
-    elif (tail(rest) is None):
-        if al_eq(xa_air_v_op_tag(head(rest)), sym("blk-ref")):
-            return errs
-        else:
-            return xa_air_v_push_err(errs, fn_name, blk_name, src, "switch final arg must be default blk-ref")
-    else:
-        a = head(rest)
-        if (not al_eq(xa_air_v_op_tag(a), sym("sw-arm"))):
-            return xa_air_v_push_err(errs, fn_name, blk_name, src, "switch arm must be sw-arm")
-        else:
-            k = xa_air_v_op_arg1(a)
-            if al_truthy(xa_sb_has_p(k, seen_keys)):
-                return xa_air_v_check_switch_arms(tail(rest), seen_keys, fn_name, blk_name, src, xa_air_v_push_err(errs, fn_name, blk_name, src, ("Duplicate switch arm key " + format_sexp(k))))
-            else:
-                return xa_air_v_check_switch_arms(tail(rest), xa_sb_put(k, True, seen_keys), fn_name, blk_name, src, errs)
-
 # Computes a feature bitmask (ptr, young, unique) over a parameter list to gate optional verifier passes.
 def xa_air_v_params_feat_mask(params, valtbl, mask):
     if (params is None):
@@ -4631,7 +4552,7 @@ def xa_air_v_check_tailcall_term(term, opstr, args, valtbl, fn_map, fn_rets, fn_
         return ea
 
 # Verifies a block's terminator opcode, arity, operands, ret/catch-ret ABI limits, br/switch/trap, and tailcall sigs.
-def xa_air_v_check_term_struct(term, blocks, blkidx, valtbl, data_map, fn_map, fn_rets, fn_name, blk_name, errs):
+def xa_air_v_check_term_struct(term, blocks, blkidx, valtbl, data_map, fn_map, fn_rets, fn_name, blk_name, allow_leaf_bail_p, errs):
     if (term is None):
         return xa_air_v_push_err(errs, fn_name, blk_name, None, "Block is missing a terminator")
     else:
@@ -4710,7 +4631,17 @@ def xa_air_v_check_term_struct(term, blocks, blkidx, valtbl, data_map, fn_map, f
             lambda mvc:
                 (
                     lambda ea:
-                        xa_air_v_check_ret_types(args, fn_rets, xa_air_v_has_attr_p(xa_air_fn_attrs(xa_sb_get_val(fn_name, fn_map)), "var-results"), 0, fn_name, blk_name, src, valtbl, ea)
+                        xa_air_v_check_ret_types(
+                            args,
+                            fn_rets,
+                            xa_air_v_has_attr_p(xa_air_fn_attrs(xa_sb_get_val(fn_name, fn_map)), "var-results"),
+                            0,
+                            fn_name,
+                            blk_name,
+                            src,
+                            valtbl,
+                            ea
+                        )
                 )(xa_air_v_check_mv_counts(head(mvc), tail(mvc), "ret", fn_name, blk_name, src, e2))
         )(xa_air_v_count_mv_ops(args, valtbl, 0, 0)) if al_equal(opstr, "ret") else ((
             lambda mvc:
@@ -4773,11 +4704,12 @@ def xa_air_v_check_term_struct(term, blocks, blkidx, valtbl, data_map, fn_map, f
             )(xa_air_v_op_type(head(args), valtbl))
             if pairp(args)
             else e2
-        ) if al_equal(opstr, "switch") else (xa_air_v_check_trap_term(args, fn_name, blk_name, src, e2) if al_equal(opstr, "trap") else (xa_air_v_check_tailcall_term(term, opstr, args, valtbl, fn_map, fn_rets, fn_name, blk_name, src, e2) if al_truthy(xa_air_v_tailcall_op_p(opstr)) else e2)))))))
+        ) if al_equal(opstr, "switch") else (xa_air_v_check_trap_term(args, fn_name, blk_name, src, allow_leaf_bail_p, e2) if al_equal(opstr, "trap") else (xa_air_v_check_tailcall_term(term, opstr, args, valtbl, fn_map, fn_rets, fn_name, blk_name, src, e2) if al_truthy(xa_air_v_tailcall_op_p(opstr)) else e2)))))))
         return e3
 
 # Iterates over all basic blocks to verify blkidx consistency, block params, instructions, and terminators.
-def xa_air_v_check_blks_struct(blocks, b, nb, blkidx, valtbl, data_map, fn_map, fn_rets, seen_defs, fmask, fn_name, priv_p, errs):
+# `allow-leaf-bail-p` is carried unchanged into every terminator check (xa-air-v-check-trap-term).
+def xa_air_v_check_blks_struct(blocks, b, nb, blkidx, valtbl, data_map, fn_map, fn_rets, seen_defs, fmask, fn_name, priv_p, allow_leaf_bail_p, errs):
     if (b >= nb):
         return [seen_defs, errs, fmask]
     else:
@@ -4799,8 +4731,8 @@ def xa_air_v_check_blks_struct(blocks, b, nb, blkidx, valtbl, data_map, fn_map, 
         fm2 = nth(2, ires)
         __th_1 = ires
         __th_2 = nth(1, __th_1)
-        __th_3 = xa_air_v_check_term_struct(xa_air_blk_term(blk), blocks, blkidx, valtbl, data_map, fn_map, fn_rets, fn_name, bname, __th_2)
-        return xa_air_v_check_blks_struct(blocks, al_wrap((b + 1)), nb, blkidx, valtbl, data_map, fn_map, fn_rets, ns2, fm2, fn_name, priv_p, __th_3)
+        __th_3 = xa_air_v_check_term_struct(xa_air_blk_term(blk), blocks, blkidx, valtbl, data_map, fn_map, fn_rets, fn_name, bname, allow_leaf_bail_p, __th_2)
+        return xa_air_v_check_blks_struct(blocks, al_wrap((b + 1)), nb, blkidx, valtbl, data_map, fn_map, fn_rets, ns2, fm2, fn_name, priv_p, allow_leaf_bail_p, __th_3)
 
 # Converts a list of capability names or bitmasks into a combined mask, reporting unknown capabilities.
 def xa_air_v_caps_to_mask(caps, acc, fn_name, blk_name, src, errs):
@@ -5210,7 +5142,13 @@ def xa_air_v_check_caps_and_effects(fn, mod_attrs, allow_priv_p, fn_map, rpo, su
         )
 
 # Runs the full target-neutral AIR verifier pipeline on one function (structure, SSA, dom, regions, P1, alloc, reuse, caps).
+# Unchanged 5-argument entry: delegates with `allow-leaf-bail-p = nil`, so any `"leaf_bail"` trap is rejected.
 def xa_air_v_verify_fn_opts(fn, mod_attrs, fn_map, data_map, allow_priv_p):
+    return xa_air_v_verify_fn_opts2(fn, mod_attrs, fn_map, data_map, allow_priv_p, None)
+
+# Internal entry (docs/ALIEN-LEAF-CABI-DESIGN.md Section 5.1): leaf clones call it with `allow-priv-p = nil` and
+# `allow-leaf-bail-p = t`; unprivileged `"noguard"` and `"no-tc"` are each rejected regardless of the flag.
+def xa_air_v_verify_fn_opts2(fn, mod_attrs, fn_map, data_map, allow_priv_p, allow_leaf_bail_p):
     fn_name = xa_air_fn_name(fn)
     blocks = xa_air_fn_blocks(fn)
     nb = xa_air_v_nblks(blocks)
@@ -5235,10 +5173,15 @@ def xa_air_v_verify_fn_opts(fn, mod_attrs, fn_map, data_map, allow_priv_p):
         if ((priv_p is None) and al_truthy(xa_air_v_has_attr_p(fattrs, "noguard")))
         else e0p
     )
-    e0b = (
-        xa_air_v_push_err(e0a, fn_name, None, None, "Function attr entry requires privileged module")
-        if ((priv_p is None) and al_truthy(xa_air_v_has_attr_p(fattrs, "entry")))
+    e0t = (
+        xa_air_v_push_err(e0a, fn_name, None, None, "Function attr no-tc requires privileged module")
+        if ((priv_p is None) and al_truthy(xa_air_v_has_attr_p(fattrs, "no-tc")))
         else e0a
+    )
+    e0b = (
+        xa_air_v_push_err(e0t, fn_name, None, None, "Function attr entry requires privileged module")
+        if ((priv_p is None) and al_truthy(xa_air_v_has_attr_p(fattrs, "entry")))
+        else e0t
     )
     e0c = (
         xa_air_v_push_err(
@@ -5283,7 +5226,7 @@ def xa_air_v_verify_fn_opts(fn, mod_attrs, fn_map, data_map, allow_priv_p):
         blk0 = xa_air_v_blk_at(blocks, 0)
         e2 = xa_air_v_check_entry_params_loop(fparams, xa_air_blk_params(blk0), 0, fn_name, xa_air_blk_name(blk0), e1)
         feat_mask0 = xa_air_v_params_feat_mask(fparams, valtbl, 0)
-        sres = xa_air_v_check_blks_struct(blocks, 0, nb, blkidx, valtbl, data_map, fn_map, frets, {}, feat_mask0, fn_name, priv_p, e2)
+        sres = xa_air_v_check_blks_struct(blocks, 0, nb, blkidx, valtbl, data_map, fn_map, frets, {}, feat_mask0, fn_name, priv_p, allow_leaf_bail_p, e2)
         seen_defs = nth(0, sres)
         e3 = nth(1, sres)
         feat_mask = nth(2, sres)

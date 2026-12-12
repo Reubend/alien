@@ -1,0 +1,731 @@
+#!/usr/bin/env alien-run
+;;; bench/leaf_cabi/qualify.aln -- Section 6.3 positive qualification gate of docs/ALIEN-LEAF-CABI-DESIGN.md.
+;;;
+;;; Usage:
+;;;   alien-run bench/leaf_cabi/qualify.aln               every target, every Section 6.1 kernel, then the self-tests
+;;;   alien-run bench/leaf_cabi/qualify.aln --self-test   only the per-format gate self-tests (Test #12)
+;;;   alien-run bench/leaf_cabi/qualify.aln --records <obj>   print the decoded metadata records of one object
+;;   alien-run bench/leaf_cabi/qualify.aln --obj <obj> <name=tier,...>   gate one ELF or COFF object
+;;;
+;;; The gate trusts no metadata field. It reads the leaf metadata section by name (ELF `.note.alien.leaf`, COFF
+;;; `.alienlf`, Mach-O `__ALIEN,__leaf`), checks the payload shape (magic, version, exact size, names, sorted disjoint
+;;; ranges, tier and zero-field rules, `text_sec_idx`) and the section contract (exact type, flags, alignment, the text
+;;; section ordinal, no symbol defined in it, no relocation applying to or targeting it, bounds), then per record: (a) export coverage both ways and `c_off` against the
+;;; global symbol; (b) decoded boundaries (each range tiles exactly into instructions decoded by llvm-objdump, every
+;;; length re-checked against the raw bytes) and fill-only gaps (the exact emitter fill, re-derived from the text bytes
+;;; read by the gate itself), no non-dot symbol inside a range; (c) control flow over canonical, format-exact
+;;; relocation targets with control / data use classes, `c-sym -> fast` reachability, fast-range closure, Tier 1 /
+;;; Tier 2 from the decoded branch targets, callee-aware slow-end ownership, the declined and orphan rules, and the
+;;; `noop_alloc` negative (its trampoline's target body must allocate and call `rt_b_len`). COFF adds the exact
+;;; `.pdata` coverage rule; Mach-O adds relocation-field validation, the raw `n_type` / undefined-entry / header-flag
+;;; rules, and the two-way inventory, explicit relocation identity, and exact atom-role prediction through the ELF
+;;; twin and bundle symbol manifest that the compiler writes for the same Apple build (`--leaf-twin-elf`,
+;;; `--leaf-twin-manifest`). `-O2` and `-O2 -g` builds must agree on executable bytes, canonical relocation tuples,
+;;; metadata bytes, manifest relocation identities, and atom partitions. Expected declines are explicit per target.
+;;; Exit 0 only when every check passes (any missing tool is a failure, never a skip). The readers and per-record checks
+;;; live in bench/leaf_cabi/qualify_lib.aln (imported unqualified); this file owns the object gate, the target matrix,
+;;; the entry point, and the per-format gate self-tests.
+
+(import sh :as sh)
+(import str :as s)
+(import qualify_lib)
+
+;; ===============================================================================================================
+;; 10. Object-level gate, builds, and the per-target matrix
+;; ===============================================================================================================
+
+;; Gate one object against the expected `(name tier)` list. tw / mf: Mach-O twin object and manifest (nil elsewhere).
+(def- q-gate-obj (st tag od dd path want tw mf) (!io !fs-ro !exec)
+  (let ((o (q-read path)))
+    (if (null o)
+      (q-chk st (cat tag ": object parses") nil)
+      (let* ((dm (q-meta-decode (q-o-meta o) (q-o-tsz o))) (recs (car dm))
+             (s0 (q-chk st (cat tag ": metadata payload shape (magic, version, exact size, names, sorted ranges, tier rules)"
+                             (if (null (cdr dm)) "" (cat " (" (cdr dm) ")")))
+                   (null (cdr dm))))
+             (why (if (null (cdr dm)) (q-meta-sec-bad o) nil))
+             (s1 (if (not (null (cdr dm))) s0
+                   (q-chk s0 (cat tag ": metadata section contract (type, flags, alignment, text ordinal, no symbols or relocations, bounds)"
+                               (if (null why) "" (cat " (" why ")")))
+                     (null why)))))
+        (if (or (not (null (cdr dm))) (not (null why)))
+          s1
+          (let* ((nm (if (eq (q-o-fmt o) 'macho) tw o))
+                 (text (q-o-text o)) (dis (q-disasm od path))
+                 (owners (if (null nm) nil (q-owner-offs (q-o-syms nm))))
+                 (s2 (q-chk s1 (cat tag ": export coverage both ways and expected tiers " (q-tiers-str recs))
+                       (and (not (null nm)) (q-cover-ok-p recs want))))
+                 (s3 (q-chk s2 (cat tag ": no orphan xa_lf_fast_ / xa_lf_slow_ symbol" (if (null nm) " (no naming object)" ""))
+                       (and (not (null nm)) (null (q-orphans nm recs)))))
+                 (s4 (if (or (null dis) (null nm)) (q-chk s3 (cat tag ": disassembly available") nil)
+                       (q-check-records s3 tag o nm text dis recs owners (q-globals o) recs)))
+                 (s5 (if (and (eq (q-o-fmt o) 'coff) (not (null dis))) (q-check-pdata s4 tag o text dis recs owners) s4)))
+            (if (eq (q-o-fmt o) 'macho)
+              (if (or (null tw) (null mf)) (q-chk s5 (cat tag ": Mach-O twin and manifest available") nil) (q-check-macho s5 tag o tw mf dd path recs))
+              s5)))))))
+(def- q-check-records (st tag o nm text dis recs owners globals todo) (!io)
+  (if (null todo) st (q-check-records (q-check-record st tag o nm text dis recs owners globals (car todo)) tag o nm text dis recs owners globals (cdr todo))))
+(def- q-tiers-str (recs) (if (null recs) "" (cat (q-r-name (car recs)) "=" (str (q-r-tier (car recs))) " " (q-tiers-str (cdr recs)))))
+;; Records and expectations match one to one by name with equal tiers.
+(def- q-cover-ok-p (recs want)
+  (and (fx= (len recs) (len want)) (q-cover-loop recs want)))
+(def- q-cover-loop (recs want)
+  (or (null want) (and (q-rec-tier-is recs (nth 0 (car want)) (nth 1 (car want))) (q-cover-loop recs (cdr want)))))
+(def- q-rec-tier-is (recs nm tier) (cond ((null recs) nil) ((equal (q-r-name (car recs)) nm) (fx= (q-r-tier (car recs)) tier)) (t (q-rec-tier-is (cdr recs) nm tier))))
+
+;; Wave 4A-1 expected tiers of the Section 6.1 kernels. Win64 declines Tier 2 until its live RtlVirtualUnwind gate;
+;; the two Wave 4A-2 splice kernels are expected declines in Wave 4A-1.
+(def- q-want (target)
+  (let ((w64 (equal target "x86-64-pc-windows-msvc")))
+    (list (list "pkt_parse" 1) (list "u64_hash_16" 0) (list "buf_diff_32" 0) (list "add1_int_pure" (if w64 0 2)) (list "read_u8" 1)
+          (list "write_i32" (if w64 0 2)) (list "u64_mix" 1) (list "noop_alloc" 0))))
+(def- q-targets ()
+  '("x86-64-linux" "x86-64-linux-android" "x86-64-pc-windows-msvc" "aarch64-linux" "aarch64-linux-android"
+    "aarch64-apple-darwin" "aarch64-apple-ios" "aarch64-apple-ios-sim"))
+(def- q-apple-p (target) (s/contains target "-apple-"))
+
+;; Build src for target through the object CLI with the Section 6.1 flags plus extra: true on success.
+(def- q-build (comp src target out extra) (!fs-ro !exec) (q-build-via comp "xa-compile-air-obj-cli" src target out extra))
+;; The same build through the compiler entry entry (the hosted object CLI, or a harness-only twin of it).
+(def- q-build-via (comp entry src target out extra) (!fs-ro !exec)
+  (fx= (at (q-run (q-append (list comp "--call" entry "--" "--target" target "--out-obj" out "--lib" "-O2"
+                                  "--caps" "ffi" "--strict-types" "--shake" "--strict-c-abi")
+                    (q-append extra (list "--file" src))))
+          0)
+       0))
+;; `-g` flags of the object CLI for src.
+(def- q-gflags (dir src) (list "--debug-comp-dir" dir "--debug-src" src))
+
+;; Gate one target: the `-O2` object, the `-O2 -g` object, and (Apple) their twins and manifests, then the cross-build
+;; invariance checks.
+(def- q-gate-target (st comp od dd dir src target want) (!io !fs !fs-ro !exec)
+  (let* ((o2 (cat dir "/q_" target ".o"))
+         (og (cat dir "/q_" target "_g.o"))
+         (ok (and (q-build comp src target o2 nil) (q-build comp src target og (q-gflags dir src))))
+         (s1 (q-chk st (cat target ": -O2 and -O2 -g objects build") ok)))
+    (cond
+      ((not ok) s1)
+      ((q-apple-p target)
+       (let* ((t2 (cat o2 ".twin.o")) (m2 (cat o2 ".manifest")) (tg (cat og ".twin.o")) (mg (cat og ".manifest"))
+              (tok (and (q-build comp src target t2 (list "--leaf-twin-elf")) (q-build comp src target m2 (list "--leaf-twin-manifest"))
+                        (q-build comp src target tg (q-append (q-gflags dir src) (list "--leaf-twin-elf")))
+                        (q-build comp src target mg (q-append (q-gflags dir src) (list "--leaf-twin-manifest")))))
+              (s2 (q-chk s1 (cat target ": twin ELF and manifest build for -O2 and -O2 -g") tok)))
+         (if (not tok)
+           s2
+           (let* ((tw2 (q-read t2)) (mf2 (q-manifest m2)) (twg (q-read tg)) (mfg (q-manifest mg))
+                  (s3 (q-gate-obj s2 (cat target " -O2") od dd o2 want tw2 mf2))
+                  (s4 (q-gate-obj s3 (cat target " -O2 -g") od dd og want twg mfg)))
+             (q-cross s4 target o2 og tw2 twg mf2 mfg)))))
+      (t
+       (let* ((s2 (q-gate-obj s1 (cat target " -O2") od dd o2 want nil nil))
+              (s3 (q-gate-obj s2 (cat target " -O2 -g") od dd og want nil nil)))
+         (q-cross s3 target o2 og nil nil nil nil))))))
+
+;; Cross-build `-g` invariance: identical executable bytes, metadata bytes, and canonical relocation tuples; on Apple
+;; also identical manifest relocation identities, predicted BRANCH26 targets, and atom partitions.
+(def- q-cross (st target p2 pg tw2 twg mf2 mfg) (!io !fs-ro)
+  (let* ((a (q-read p2)) (b (q-read pg))
+         (s1 (q-chk st (cat target ": -O2 vs -O2 -g executable bytes and metadata bytes identical")
+               (and (not (null a)) (not (null b)) (equal (q-o-text a) (q-o-text b)) (equal (q-o-meta a) (q-o-meta b)))))
+         (s2 (q-chk s1 (cat target ": -O2 vs -O2 -g canonical relocation tuples (offset, use class, target) identical")
+               (and (not (null a)) (not (null b)) (equal (q-tuples a) (q-tuples b))))))
+    (if (null mf2)
+      s2
+      (q-chk s2 (cat target ": -O2 vs -O2 -g manifest relocation identities and atom partitions identical")
+        (and (equal (q-mf-rel mf2) (q-mf-rel mfg)) (equal (q-partition mf2 (q-o-text tw2)) (q-partition mfg (q-o-text twg))))))))
+;; Canonical relocation tuples of an object: sorted `off:class:target` strings (BRANCH26 / CALL26 / JUMP26 / PC32 on a
+;; control instruction are control edges; everything else data).
+(def- q-tuples (o) (s/sort-strings (q-tuples-loop o (q-o-text o) (q-o-rels o) nil)))
+(def- q-tuples-loop (o text rs acc)
+  (cond
+    ((null rs) acc)
+    ((and (eq (q-o-fmt o) 'macho) (fx= (vec-ref (car rs) 1) 10)) (q-tuples-loop o text (cdr rs) acc))
+    (t
+     (let* ((r (car rs)) (i (q-inst-at-field o text (vec-ref r 0))) (t0 (q-rel-target o text i r)))
+       (q-tuples-loop o text (cdr rs) (cons (cat (str (vec-ref r 0)) ":" (car t0)) acc))))))
+;; A stand-in instruction for a relocation field at p (x86-64: the field ends 4 bytes later, AArch64: the word).
+(def- q-inst-at-field (o text p) (if (equal (q-o-isa o) "x86-64") (vec (fx- p 1) 5 "" "" -1 nil) (vec p 4 "" "" -1 nil)))
+;; Atom partition of a manifest: each defined text symbol's `(offset owning-root role name)`.
+(def- q-partition (mf text)
+  (let* ((cands (q-sort-uniq (q-append (list 0) (q-text-offs (q-append (q-mf-loc mf) (q-mf-glob mf)) (len text) nil))))
+         (roots (vec-ref (q-roots text cands (q-relo-map (q-mf-rel mf) (map))) 0)))
+    (q-part-loop (q-append (q-mf-loc mf) (q-mf-glob mf)) roots nil)))
+(def- q-part-loop (ss roots acc)
+  (cond
+    ((null ss) (reverse acc))
+    ((equal (str (nth 1 (car ss))) "text")
+     (q-part-loop (cdr ss) roots (cons (list (nth 2 (car ss)) (q-floor roots (nth 2 (car ss)) -1) (q-in (nth 2 (car ss)) roots) (nth 0 (car ss))) acc)))
+    (t (q-part-loop (cdr ss) roots acc))))
+
+;; ===============================================================================================================
+;; 11. Entry point
+;; ===============================================================================================================
+
+;; Print the decoded records of one object.
+(def- q-print-records (path) (!io !fs-ro)
+  (let ((o (q-read path)))
+    (if (null o)
+      (progn (print "unreadable object") 1)
+      (let ((dm (q-meta-decode (q-o-meta o) (q-o-tsz o))))
+        (if (null (car dm))
+          (progn (print (cat "malformed: " (str (cdr dm)))) 1)
+          (progn (q-print-recs (car dm)) 0))))))
+(def- q-print-recs (rs) !io
+  (if (null rs) nil
+    (let ((r (car rs)))
+      (print (cat "(\"" (q-r-name r) "\" " (str (q-r-tier r)) " " (str (q-r-coff r)) " " (str (q-r-clen r)) " " (str (q-r-foff r)) " "
+                  (str (q-r-flen r)) " " (str (q-r-soff r)) " " (str (q-r-slen r)) ")"))
+      (q-print-recs (cdr rs)))))
+
+(def xa-cli-main () -> i64 (!io !fs !fs-ro !exec !try)
+  (let* ((args (cdr (sys-argv)))
+         (env-build (sh/getenv "BUILD"))
+         (build (if (and (stringp env-build) (fx> (len env-build) 0)) env-build "build"))
+         (comp (cat (sh/abs-path build) "/alien-compiler"))
+         (od (q-tool "LLVM_OBJDUMP" '("llvm-objdump") '("/opt/llvm/bin/llvm-objdump" "/usr/bin/llvm-objdump")))
+         (dd (q-tool "LLVM_DWARFDUMP" '("llvm-dwarfdump") '("/opt/llvm/bin/llvm-dwarfdump" "/usr/bin/llvm-dwarfdump"))))
+    (cond
+      ((and (pairp args) (equal (car args) "--records") (pairp (cdr args))) (q-print-records (nth 1 args)))
+      ((and (pairp args) (equal (car args) "--obj") (fx>= (len args) 3) (not (null od)) (not (null dd)))
+       (let ((st (q-gate-obj (list 0 0) (nth 1 args) od dd (nth 1 args) (q-parse-want (nth 2 args)) nil nil)))
+         (progn (print (cat "=== qualify --obj: PASS=" (str (nth 0 st)) " FAIL=" (str (nth 1 st)) " ===")) (if (fx= (nth 1 st) 0) 0 1))))
+      ((or (null od) (null dd) (not (sh/file-p comp)))
+       (progn (print "[FAIL] qualify.aln needs build/alien-compiler, llvm-objdump, and llvm-dwarfdump") 1))
+      (t
+       (let* ((self-only (and (pairp args) (equal (car args) "--self-test")))
+              (dir (sh/mktemp-dir "leaf-qualify"))
+              (src (sh/abs-path (cat (sh/dirname (q-script-path)) "/kernels.aln")))
+              (st0 (list 0 0))
+              (st1 (if self-only st0 (q-matrix st0 comp od dd dir src (q-targets))))
+              (st2 (q-self-tests st1 comp od dd dir src)))
+         (sh/rm-rf dir)
+         (print (cat "=== qualify: PASS=" (str (nth 0 st2)) " FAIL=" (str (nth 1 st2)) " ==="))
+         (if (fx= (nth 1 st2) 0) 0 1))))))
+
+;; Parse `name=tier,name=tier` into `((name tier) ...)`.
+(def- q-parse-want (w) (q-parse-want-loop (s/split-char w ",") nil))
+(def- q-parse-want-loop (xs acc)
+  (if (null xs)
+    (reverse acc)
+    (let ((e (string-find (car xs) "=" 0)))
+      (q-parse-want-loop (cdr xs) (if (fx< e 0) acc (cons (list (sub (car xs) 0 e) (string-to-number (sub (car xs) (fx+ e 1) (len (car xs))))) acc))))))
+
+;; Path of this script (alien-run passes it as argv[0] of the script or via ALIEN_SCRIPT); falls back to the repo path.
+(def- q-script-path () (!fs-ro !exec)
+  (let ((e (sh/getenv "LEAF_QUALIFY_DIR")))
+    (if (and (stringp e) (fx> (len e) 0)) (cat e "/qualify.aln") "bench/leaf_cabi/qualify.aln")))
+
+(def- q-matrix (st comp od dd dir src ts) (!io !fs !fs-ro !exec)
+  (if (null ts)
+    st
+    (progn
+      (print (cat "=== " (car ts) " ==="))
+      (q-matrix (q-gate-target st comp od dd dir src (car ts) (q-want (car ts))) comp od dd dir src (cdr ts)))))
+
+;; ===============================================================================================================
+;; 12. Gate self-tests per format (Test #12): doctored objects MUST fail, undoctored positive controls MUST pass
+;; ===============================================================================================================
+
+;; Failures of a quiet gate run of path (bytes b written there first).
+(def- q-quiet-fails (dir name b od dd want tw mf) (!io !fs !fs-ro !exec)
+  (let ((p (cat dir "/st_" (q-slug name) ".o")))
+    (progn (write-file p b) (nth 1 (q-gate-obj (list 0 0 'quiet) name od dd p want tw mf)))))
+
+;; One negative: the doctored bytes must fail the gate.
+(def- q-neg (st dir fmt name b od dd want tw mf) (!io !fs !fs-ro !exec)
+  (q-chk st (cat "self-test " fmt ": gate rejects " name) (fx> (q-quiet-fails dir (cat fmt "_" name) b od dd want tw mf) 0)))
+;; One positive control: the bytes must pass with zero failures.
+(def- q-good (st dir fmt name b od dd want tw mf) (!io !fs !fs-ro !exec)
+  (q-chk st (cat "self-test " fmt ": gate accepts " name) (fx= (q-quiet-fails dir (cat fmt "_" name) b od dd want tw mf) 0)))
+
+;; File offset of the metadata payload of o.
+(def- q-meta-off (o)
+  (let ((b (q-o-bytes o)) (m (q-o-meta o)))
+    (cond
+      ((eq (q-o-fmt o) 'elf) (let ((h (nth (q-sec-idx (q-o-extra o) ".note.alien.leaf" 0) (q-o-extra o)))) (fx+ (vec-ref h 2) 20)))
+      ((eq (q-o-fmt o) 'coff) (vec-ref (q-coff-sec o ".alienlf") 2))
+      (t (let ((ss (vec-ref (q-o-extra o) 1))) (vec-ref (nth (q-sec-idx ss "__ALIEN,__leaf" 0) ss) 3))))))
+;; File offset of field j of record named nm.
+(def- q-fld (o nm j) (fx+ (fx+ (q-meta-off o) 16) (fx+ (fx* 40 (q-rec-index (q-records o) nm 0)) (fx* 4 j))))
+(def- q-rec-index (rs nm i) (cond ((null rs) -1) ((equal (q-r-name (car rs)) nm) i) (t (q-rec-index (cdr rs) nm (fx+ i 1)))))
+(def- q-rec (o nm) (nth (q-rec-index (q-records o) nm 0) (q-records o)))
+;; Bytes of o with field j of record nm set to v.
+(def- q-setf (o nm j v) (q-patch (q-o-bytes o) (q-fld o nm j) v 4))
+;; Length of the last instruction of [a, e).
+(def- q-last-len (dis text isa a e) (let ((xs (q-tile dis text isa a e nil))) (if (stringp xs) 4 (vec-ref (nth (fx- (len xs) 1) xs) 1))))
+;; Address of the last instruction of [a, e).
+(def- q-last-addr (dis text isa a e) (let ((xs (q-tile dis text isa a e nil))) (if (stringp xs) a (vec-ref (nth (fx- (len xs) 1) xs) 0))))
+
+;; The metadata negatives shared by every format, on Tier-2 record t2 and Tier-1 record t1 (Section 6.3 list).
+(def- q-meta-negs (st dir fmt o dis od dd want tw mf t2 t1) (!io !fs !fs-ro !exec)
+  (let* ((text (q-o-text o)) (isa (q-o-isa o)) (r2 (q-rec o t2)) (r1 (q-rec o t1)) (b (q-o-bytes o)) (mo (q-meta-off o))
+         (fl (q-r-flen r2)) (sl (q-r-slen r2)) (cl (q-r-clen r2))
+         (lf (q-last-len dis text isa (q-r-foff r2) (fx+ (q-r-foff r2) fl)))
+         (ls (q-last-len dis text isa (q-r-soff r2) (fx+ (q-r-soff r2) sl)))
+         (lc (q-last-len dis text isa (q-r-coff r2) (fx+ (q-r-coff r2) cl)))
+         (s1 (q-good st dir fmt "the undoctored object" b od dd want tw mf))
+         (s2 (q-neg s1 dir fmt "a truncated fast_len hiding the last instruction (bailout jump) in the gap" (q-setf o t2 6 (fx- fl lf)) od dd want tw mf))
+         (s3 (q-neg s2 dir fmt "a truncated slow_len hiding an instruction in the gap" (q-setf o t2 8 (fx- sl ls)) od dd want tw mf))
+         (s4 (q-neg s3 dir fmt "a truncated c_len hiding the guard's last instruction in the gap" (q-setf o t2 4 (fx- cl lc)) od dd want tw mf))
+         (s5 (q-neg s4 dir fmt "an end splitting an instruction (fast_len - 1)" (q-setf o t2 6 (fx- fl 1)) od dd want tw mf))
+         (s6 (q-neg s5 dir fmt "an end splitting an instruction (slow_len + 1)" (q-setf o t2 8 (fx+ sl 1)) od dd want tw mf))
+         (s7 (q-neg s6 dir fmt "an interior offset substituted as the fast end (first instruction only)"
+               (q-setf o t2 6 (vec-ref (car (q-tile dis text isa (q-r-foff r2) (fx+ (q-r-foff r2) fl) nil)) 1)) od dd want tw mf))
+         (s8 (q-neg s7 dir fmt "a private body on a declined record (tier 0, zero fast/slow fields)"
+               (q-patch (q-patch (q-patch (q-patch (q-patch (q-setf o t1 1 0) (q-fld o t1 5) 0 4) (q-fld o t1 6) 0 4) (q-fld o t1 7) 0 4) (q-fld o t1 8) 0 4)
+                 (q-fld o t1 4) (q-r-clen r1) 4)
+               od dd want tw mf))
+         (s9 (q-neg s8 dir fmt "an orphan record (a name that is no export) and a missing record"
+               (q-patch b (fx+ (fx+ mo 16) (fx+ (fx* 40 (q-u b (fx+ mo 12) 4)) (q-u b (fx+ mo 16) 4))) 122 1) od dd want tw mf))
+         (s10 (q-neg s9 dir fmt "two records with the same name" (q-setf o t1 0 (q-u b (q-fld o t2 0) 4)) od dd want tw mf))
+         (s11 (q-neg s10 dir fmt "a record whose c_off differs from the global symbol"
+                (q-patch (q-setf o t2 3 (fx+ (q-r-coff r2) 4)) (q-fld o t2 4) (fx- cl 4) 4) od dd want tw mf))
+         (s12 (q-neg s11 dir fmt "a malformed header (magic)" (q-patch b mo 66 1) od dd want tw mf))
+         (s13 (q-neg s12 dir fmt "a malformed header (version 2)" (q-patch b (fx+ mo 8) 2 4) od dd want tw mf))
+         (s14 (q-neg s13 dir fmt "a malformed header (count + 1, size mismatch)" (q-patch b (fx+ mo 12) (fx+ (q-u b (fx+ mo 12) 4) 1) 4) od dd want tw mf))
+         (s15 (q-neg s14 dir fmt "a bad text_sec_idx" (q-setf o t1 2 2) od dd want tw mf))
+         (s16 (q-neg s15 dir fmt "a nonzero reserved field" (q-setf o t1 3 7) od dd want tw mf))
+         (s17 (q-neg s16 dir fmt "a declined record whose tier claims 1" (q-setf o "noop_alloc" 1 1) od dd want tw mf)))
+    s17))
+
+;; Header-only metadata SECTION negatives per format (Sol R1 B3, Sol R2-M2): every payload and text byte unchanged, only
+;; a section header, a symbol's section field, a relocation section's target index, the ELF note descsz (one former
+;; padding byte becomes an unowned string-table byte), or the COFF `.alienlf` section symbol's raw Type / auxiliary record
+;; doctored; plus an unterminated payload string table. Each MUST fail the gate.
+(def- q-sec-negs (st dir fmt o od dd want tw mf) (!io !fs !fs-ro !exec)
+  (let ((b (q-o-bytes o)) (last (fx- (fx+ (q-meta-off o) (len (q-o-meta o))) 1)))
+    (cond
+      ((eq (q-o-fmt o) 'elf)
+       (let* ((shs (q-o-extra o)) (shoff (q-u b 40 8)) (ni (q-sec-idx shs ".note.alien.leaf" 0)) (h (fx+ shoff (fx* 64 ni)))
+              (si (q-sec-idx shs ".symtab" 0)) (ri (q-sec-idx shs ".rela.text" 0)) (y4 (fx+ (fx+ (vec-ref (nth si shs) 2) (fx* 24 4)) 6))
+              (s1 (q-neg st dir fmt "SHF_ALLOC set on .note.alien.leaf" (q-patch b (fx+ h 8) 2 8) od dd want tw mf))
+              (s2 (q-neg s1 dir fmt ".note.alien.leaf retyped SHT_PROGBITS" (q-patch b (fx+ h 4) 1 4) od dd want tw mf))
+              (s3 (q-neg s2 dir fmt ".note.alien.leaf alignment 8" (q-patch b (fx+ h 48) 8 8) od dd want tw mf))
+              (s4 (q-neg s3 dir fmt "a symbol defined in .note.alien.leaf" (q-patch b y4 ni 2) od dd want tw mf))
+              (s5 (q-neg s4 dir fmt ".rela.text retargeted onto .note.alien.leaf (sh_info)" (q-patch b (fx+ (fx+ shoff (fx* 64 ri)) 44) ni 4) od dd want tw mf))
+              (no (vec-ref (nth ni shs) 2)) (dsz (q-u b (fx+ no 4) 4))
+              (s6 (q-chk s5 (cat "self-test " fmt ": the note descsz (" (str dsz) ") is not 4-aligned, so descsz + 1 stays inside the zero padding")
+                    (not (fx= (fxand dsz 3) 0))))
+              (s7 (q-neg s6 dir fmt "the note descsz grown by one (a former padding byte becomes an unowned trailing string-table byte)"
+                    (q-patch b (fx+ no 4) (fx+ dsz 1) 4) od dd want tw mf)))
+         (q-neg s7 dir fmt "an unterminated payload string table" (q-patch b last 65 1) od dd want tw mf)))
+      ((eq (q-o-fmt o) 'coff)
+       (let* ((secs (vec-ref (q-o-extra o) 0)) (mi (q-sec-idx secs ".alienlf" 0)) (h (fx+ (fx+ 20 (q-u b 16 2)) (fx* 40 mi)))
+              (th (q-coff-sec o ".text")) (yg (q-sym-with o (q-r-coff (car (q-records o))) 'global))
+              (ys (fx+ (fx+ (vec-ref (q-o-extra o) 1) (fx* 18 (q-s-idx yg))) 12))
+              (s1 (q-neg st dir fmt ".alienlf Characteristics with IMAGE_SCN_MEM_WRITE" (q-patch b (fx+ h 36) 3258976320 4) od dd want tw mf))
+              (s2 (q-neg s1 dir fmt ".alienlf Characteristics without IMAGE_SCN_LNK_REMOVE" (q-patch b (fx+ h 36) 1110442048 4) od dd want tw mf))
+              (s3 (q-neg s2 dir fmt ".alienlf aligned to 8 bytes" (q-patch b (fx+ h 36) 1111492672 4) od dd want tw mf))
+              (s4 (q-neg s3 dir fmt ".alienlf given a relocation table"
+                    (q-patch (q-patch b (fx+ h 24) (vec-ref th 4) 4) (fx+ h 32) 1 2) od dd want tw mf))
+              (s5 (q-neg s4 dir fmt "an export symbol moved into .alienlf" (q-patch b ys (fx+ mi 1) 2) od dd want tw mf))
+              (ym (q-sym-named (q-o-syms o) ".alienlf")) (yq (fx+ (vec-ref (q-o-extra o) 1) (fx* 18 (q-s-idx ym))))
+              (s6 (q-neg s5 dir fmt "the .alienlf section symbol's raw Type changed from 0 to 0x20 (function)" (q-patch b (fx+ yq 14) 32 2) od dd want tw mf))
+              (s7 (q-neg s6 dir fmt "the .alienlf section-definition auxiliary Length off by one" (q-patch b (fx+ yq 18) (fx+ (q-u b (fx+ yq 18) 4) 1) 4) od dd want tw mf))
+              (s8 (q-neg s7 dir fmt "the .alienlf section-definition auxiliary NumberOfRelocations set to 1" (q-patch b (fx+ yq 22) 1 2) od dd want tw mf)))
+         (q-neg s8 dir fmt "an unterminated payload string table" (q-patch b last 65 1) od dd want tw mf)))
+      (t
+       (let* ((secs (vec-ref (q-o-extra o) 1)) (li (q-sec-idx secs "__ALIEN,__leaf" 0))
+              (seg (car (q-macho-find (q-macho-cmds b 32 (q-u b 16 4) 0 nil) 25))) (h (fx+ (fx+ seg 72) (fx* 80 li)))
+              (yl (q-sym-with o (q-r-foff (car (q-selected-recs (q-records o)))) 'local))
+              (ys (fx+ (fx+ (vec-ref (q-o-extra o) 2) (fx* 16 (q-s-idx yl))) 5))
+              (s1 (q-neg st dir fmt "__ALIEN,__leaf flags without S_ATTR_DEBUG" (q-patch b (fx+ h 64) 0 4) od dd want tw mf))
+              (s2 (q-neg s1 dir fmt "__ALIEN,__leaf flags with S_ATTR_SOME_INSTRUCTIONS" (q-patch b (fx+ h 64) 33555456 4) od dd want tw mf))
+              (s3 (q-neg s2 dir fmt "__ALIEN,__leaf alignment 2^3" (q-patch b (fx+ h 52) 3 4) od dd want tw mf))
+              (s4 (q-neg s3 dir fmt "__ALIEN,__leaf given relocations"
+                    (q-patch (q-patch b (fx+ h 56) (vec-ref (q-o-extra o) 5) 4) (fx+ h 60) 1 4) od dd want tw mf))
+              (s5 (q-neg s4 dir fmt "a local symbol moved into __ALIEN,__leaf (n_sect)" (q-patch b ys (fx+ li 1) 1) od dd want tw mf)))
+         (q-neg s5 dir fmt "an unterminated payload string table" (q-patch b last 65 1) od dd want tw mf))))))
+(def- q-selected-recs (rs) (cond ((null rs) nil) ((fx> (q-r-tier (car rs)) 0) (cons (car rs) (q-selected-recs (cdr rs)))) (t (q-selected-recs (cdr rs)))))
+(def- q-sym-named (ys nm) (cond ((null ys) nil) ((equal (q-s-name (car ys)) nm) (car ys)) (t (q-sym-named (cdr ys) nm))))
+
+;; Bytes of o with the text byte at text offset x set to v (count bytes).
+(def- q-text-patch (o x v n) (q-patch (q-o-bytes o) (fx+ (q-o-toff o) x) v n))
+
+;; x86-64 / AArch64 code negatives: a disconnected fast body (the guard's last conditional branch to slow made
+;; unconditional), non-fill bytes in the fill after the export's last range, a hidden ret in the guard of a Tier-1
+;; record, and a call planted in a fast range.
+(def- q-code-negs (st dir fmt o dis od dd want tw mf t2 t1) (!io !fs !fs-ro !exec)
+  (let* ((text (q-o-text o))
+         (isa (q-o-isa o))
+         (r2 (q-rec o t2))
+         (r1 (q-rec o t1))
+         (la (q-last-addr dis text isa (q-r-coff r2) (fx+ (q-r-coff r2) (q-r-clen r2))))
+         (w (q-u text la 4))
+         (disc
+           (cond
+             ((equal isa "x86-64")
+              (if (and (fx>= (byte text la) 112) (fx<= (byte text la) 127)) (q-text-patch o la 235 1) nil))
+             ((fx= (fxand w 4278190096) 1409286144)
+              (q-text-patch o la (fxor 335544320 (fxand (fxshr w 5) 524287)) 4))
+             (t nil)))
+         (s1 (if (null disc) (q-chk st (cat "self-test " fmt ": guard ends in a short conditional branch") nil)
+               (q-neg st dir fmt "a disconnected fast body (the guard always jumps to slow_off)" disc od dd want tw mf)))
+         (fi (q-r-foff r1))
+         (s2 (q-neg s1 dir fmt "a trap planted in a Tier-1 fast range"
+               (q-text-patch o fi (if (equal isa "x86-64") 204 3558866944) (if (equal isa "x86-64") 1 4)) od dd want tw mf))
+         (s3 (q-neg s2 dir fmt "a ret planted at the start of a Tier-1 guard"
+               (q-text-patch o (q-r-coff r1) (if (equal isa "x86-64") 195 3596551104) (if (equal isa "x86-64") 1 4)) od dd want tw mf)))
+    s3))
+
+;; COFF negatives: a guard REL32 relocation's type moved by one, a `.pdata` BeginAddress advanced by one, a
+;; `.pdata` record retargeted onto the previous one (the range loses its record), and an UNWIND_CODE offset moved.
+(def- q-coff-negs (st dir o dis od dd want t1) (!io !fs !fs-ro !exec)
+  (let* ((b (q-o-bytes o)) (r1 (q-rec o t1)) (th (q-coff-sec o ".text")) (pd (q-coff-sec o ".pdata")) (xd (q-coff-sec o ".xdata"))
+         (ri (q-first-rel-in o (q-r-coff r1) (fx+ (q-r-coff r1) (q-r-clen r1)) 0))
+         (roff (fx+ (vec-ref th 4) (fx* 10 ri)))
+         (ty (q-u b (fx+ roff 8) 2))
+         (s1 (q-neg st dir "coff" "a guard REL32 relocation type moved by one" (q-patch b (fx+ roff 8) (if (fx= ty 4) 5 4) 2) od dd want nil nil))
+         (pdi (q-pd-index (q-pdata o) (q-r-soff r1) 0))
+         (pp (fx+ (vec-ref pd 2) (fx* 12 pdi)))
+         (s2 (q-neg s1 dir "coff" "a .pdata BeginAddress advanced by one byte" (q-patch b pp (fx+ (q-u b pp 4) 1) 4) od dd want nil nil))
+         (s3 (q-neg s2 dir "coff" "a slow range's RUNTIME_FUNCTION removed (record retargeted onto the previous one)"
+               (q-patch (q-patch (q-patch b pp (q-u b (fx- pp 12) 4) 4) (fx+ pp 4) (q-u b (fx- pp 8) 4) 4) (fx+ pp 8) (q-u b (fx- pp 4) 4) 4) od dd want nil nil))
+         (ux (fx+ (vec-ref xd 2) (q-u b (fx+ pp 8) 4)))
+         (s4 (q-neg s3 dir "coff" "an UNWIND_CODE offset moved by one" (q-patch b (fx+ ux 4) (fx+ (byte b (fx+ ux 4)) 1) 1) od dd want nil nil)))
+    s4))
+(def- q-first-rel-in (o a e i) (let ((rs (q-o-rels o))) (q-first-rel-loop rs a e 0)))
+(def- q-first-rel-loop (rs a e i) (cond ((null rs) -1) ((and (fx>= (vec-ref (car rs) 0) a) (fx< (vec-ref (car rs) 0) e)) i) (t (q-first-rel-loop (cdr rs) a e (fx+ i 1)))))
+(def- q-pd-index (pd a i) (cond ((null pd) -1) ((fx= (vec-ref (car pd) 0) a) i) (t (q-pd-index (cdr pd) a (fx+ i 1)))))
+
+;; Mach-O negatives (every `__text` byte and relocation unchanged unless stated): N_ALT_ENTRY cleared on the symbol
+;; at fast_off, N_ALT_ENTRY set on the global `_<c-sym>`, N_PEXT on a global, N_WEAK_REF on an undefined entry,
+;; the header flag cleared, `r_pcrel` flipped on a guard PAGE21, a redundant zero ADDEND inserted before a guard
+;; PAGE21, the guard ADD's `sh` bit set in both the object and the twin, the twin's `xa_lf_fast_<c-sym>` renamed,
+;; and the twin's `xa_lf_slow_<c-sym>` retyped STT_NOTYPE.
+(def- q-macho-negs (st dir o tp tw mf dis od dd want t1) (!io !fs !fs-ro !exec)
+  (let* ((b (q-o-bytes o)) (ex (q-o-extra o)) (r1 (q-rec o t1)) (symoff (vec-ref ex 2))
+         (yf (q-sym-with o (q-r-foff r1) 'local)) (yg (q-sym-with o (q-r-coff r1) 'global)) (yu (q-first-undef (q-o-syms o)))
+         (nl (lambda (y k) (fx+ (fx+ symoff (fx* 16 (q-s-idx y))) k)))
+         (s1 (q-neg st dir "macho" "N_ALT_ENTRY cleared on the symbol at fast_off" (q-patch b (funcall nl yf 6) 0 2) od dd want tw mf))
+         (s2 (q-neg s1 dir "macho" "N_ALT_ENTRY set on the global _<c-sym>" (q-patch b (funcall nl yg 6) 512 2) od dd want tw mf))
+         (s3 (q-neg s2 dir "macho" "N_PEXT set on a global (n_type 0x1f)" (q-patch b (funcall nl yg 4) 31 1) od dd want tw mf))
+         (s4 (q-neg s3 dir "macho" "N_WEAK_REF set on an undefined entry" (q-patch b (funcall nl yu 6) 64 2) od dd want tw mf))
+         (s5 (q-neg s4 dir "macho" "MH_SUBSECTIONS_VIA_SYMBOLS cleared" (q-patch b 24 0 4) od dd want tw mf))
+         (gi (q-first-rel-type o (q-r-coff r1) 3))
+         (rp (fx+ (vec-ref ex 5) (fx* 8 gi)))
+         (s6 (q-neg s5 dir "macho" "r_pcrel flipped on a guard PAGE21" (q-patch b (fx+ rp 4) (fxxor (q-u b (fx+ rp 4) 4) 16777216) 4) od dd want tw mf))
+         (s7 (q-neg s6 dir "macho" "a redundant zero ADDEND before a guard PAGE21" (q-macho-insert-rel o gi (q-u b rp 4) (fxor (fxshl 10 28) (fxshl 2 25))) od dd want tw mf))
+         (s8 (q-neg s7 dir "macho" "a nonzero ADDEND inserted before a guard PAGE21" (q-macho-insert-rel o gi (q-u b rp 4) (fxor 8 (fxor (fxshl 10 28) (fxshl 2 25)))) od dd want tw mf))
+         (ga (fx+ (q-u b rp 4) 4))
+         (tb (q-o-bytes tw)) (sh (fx+ (q-o-toff o) ga)) (tsh (fx+ (q-o-toff tw) ga))
+         (s9 (q-neg-pair s8 dir "the guard ADD's sh bit set in both the object and the twin"
+               (q-patch b sh (fxor (q-u b sh 4) 4194304) 4) (q-patch tb tsh (fxor (q-u tb tsh 4) 4194304) 4) tp od dd want mf))
+         (yt (q-tsym tw (cat "xa_lf_fast_" t1))) (ys (q-tsym tw (cat "xa_lf_slow_" t1)))
+         (tsyms (nth (q-sec-idx (q-o-extra tw) ".symtab" 0) (q-o-extra tw))) (tstr (nth (q-sec-idx (q-o-extra tw) ".strtab" 0) (q-o-extra tw)))
+         (ne (fx+ (vec-ref tsyms 2) (fx* 24 (q-s-idx yt)))) (no (fx+ (vec-ref tstr 2) (q-u tb ne 4)))
+         (s10 (q-neg-pair s9 dir "the twin's xa_lf_fast_<c-sym> renamed in .strtab" b (q-patch tb (fx+ no 3) 88 1) tp od dd want mf))
+         (se (fx+ (vec-ref tsyms 2) (fx* 24 (q-s-idx ys))))
+         (s11 (q-neg-pair s10 dir "the twin's xa_lf_slow_<c-sym> retyped STT_NOTYPE" b (q-patch tb (fx+ se 4) (fxand (byte tb (fx+ se 4)) 240) 1) tp od dd want mf)))
+    s11))
+(def- q-sym-with (o x bind) (q-sym-with-loop (q-o-syms o) x bind))
+(def- q-sym-with-loop (ys x bind) (cond ((null ys) nil) ((and (eq (q-s-sec (car ys)) 'text) (eq (q-s-bind (car ys)) bind) (fx= (q-s-off (car ys)) x)) (car ys)) (t (q-sym-with-loop (cdr ys) x bind))))
+(def- q-first-undef (ys) (cond ((null ys) nil) ((eq (q-s-bind (car ys)) 'undef) (car ys)) (t (q-first-undef (cdr ys)))))
+;; Index of the first text relocation of type ty at or after text offset a.
+(def- q-first-rel-type (o a ty) (q-frt-loop (q-o-rels o) a ty 0 -1 -1))
+(def- q-frt-loop (rs a ty i best bo)
+  (cond
+    ((null rs) best)
+    ((and (fx= (vec-ref (car rs) 1) ty) (fx>= (vec-ref (car rs) 0) a) (or (fx< best 0) (fx< (vec-ref (car rs) 0) bo))) (q-frt-loop (cdr rs) a ty (fx+ i 1) i (vec-ref (car rs) 0)))
+    (t (q-frt-loop (cdr rs) a ty (fx+ i 1) best bo))))
+;; Insert a relocation entry (r_address ra, word1 w1) before text relocation index gi; the symbol and string tables
+;; (and any later relocation table) shift by 8 bytes.
+(def- q-macho-insert-rel (o gi ra w1)
+  (let* ((b (q-o-bytes o)) (ex (q-o-extra o)) (rp (fx+ (vec-ref ex 5) (fx* 8 gi))) (b1 (q-insert b rp (bytes-concat (list (q-le ra 4) (q-le w1 4)))))
+         (cmds (q-macho-cmds b1 32 (q-u b1 16 4) 0 nil)) (seg (car (q-macho-find cmds 25))) (st (car (q-macho-find cmds 2)))
+         (tsec (fx+ seg 72)) (dsec (fx+ seg 152))
+         (b2 (q-patch b1 (fx+ tsec 60) (fx+ (q-u b1 (fx+ tsec 60) 4) 1) 4))
+         (b3 (if (fx> (q-u b2 (fx+ dsec 56) 4) rp) (q-patch b2 (fx+ dsec 56) (fx+ (q-u b2 (fx+ dsec 56) 4) 8) 4) b2))
+         (b4 (q-patch b3 (fx+ st 8) (fx+ (q-u b3 (fx+ st 8) 4) 8) 4)))
+    (q-patch b4 (fx+ st 16) (fx+ (q-u b4 (fx+ st 16) 4) 8) 4)))
+;; A negative whose twin bytes are doctored too (the doctored twin is re-read from its own file).
+(def- q-neg-pair (st dir name b tb tp od dd want mf) (!io !fs !fs-ro !exec)
+  (let ((tpath (cat dir "/st_twin_" (q-slug name) ".o")))
+    (progn (write-file tpath tb)
+           (q-neg st dir "macho" name b od dd want (q-read tpath) mf))))
+;; A short file-name slug of s (letters and digits kept, everything else `_`, at most 32 bytes).
+(def- q-slug (s) (q-slug-loop s 0 (if (fx> (len s) 32) 32 (len s)) nil))
+(def- q-slug-loop (s i n acc)
+  (if (fx>= i n)
+    (q-bytes (reverse acc))
+    (let ((c (byte s i)))
+      (q-slug-loop s (fx+ i 1) n (cons (if (or (and (fx>= c 48) (fx<= c 57)) (and (fx>= c 97) (fx<= c 122)) (and (fx>= c 65) (fx<= c 90))) c 95) acc)))))
+
+;; Run every self-test. Objects are built from kernels.aln; the Win64 framed-leaf positives use frames.aln.
+(def- q-self-tests (st comp od dd dir src) (!io !fs !fs-ro !exec)
+  (let* ((_h (print "=== gate self-tests (Test #12) ==="))
+         (pe (cat dir "/st_elf.o")) (pa (cat dir "/st_a64.o")) (pc (cat dir "/st_coff.o")) (pm (cat dir "/st_macho.o"))
+         (tp (cat dir "/st_macho.twin.o")) (mp (cat dir "/st_macho.manifest"))
+         (ok (and (q-build comp src "x86-64-linux" pe nil) (q-build comp src "aarch64-linux" pa nil) (q-build comp src "x86-64-pc-windows-msvc" pc nil)
+                  (q-build comp src "aarch64-apple-darwin" pm nil) (q-build comp src "aarch64-apple-darwin" tp (list "--leaf-twin-elf"))
+                  (q-build comp src "aarch64-apple-darwin" mp (list "--leaf-twin-manifest"))))
+         (s0 (q-chk st "self-test objects build" ok)))
+    (if (not ok)
+      s0
+      (let* ((oe (q-read pe)) (oa (q-read pa)) (oc (q-read pc)) (om (q-read pm)) (tw (q-read tp)) (mf (q-manifest mp))
+             (de (q-disasm od pe)) (da (q-disasm od pa)) (dc (q-disasm od pc)) (dm (q-disasm od pm))
+             (wl (q-want "x86-64-linux")) (ww (q-want "x86-64-pc-windows-msvc"))
+             (s1 (q-meta-negs s0 dir "elf-x64" oe de od dd wl nil nil "add1_int_pure" "read_u8"))
+             (s2 (q-code-negs s1 dir "elf-x64" oe de od dd wl nil nil "add1_int_pure" "read_u8"))
+             (s3 (q-meta-negs s2 dir "elf-a64" oa da od dd wl nil nil "write_i32" "pkt_parse"))
+             (s4 (q-code-negs s3 dir "elf-a64" oa da od dd wl nil nil "write_i32" "pkt_parse"))
+             (s5 (q-meta-negs s4 dir "coff" oc dc od dd ww nil nil "pkt_parse" "read_u8"))
+             (s6 (q-coff-negs s5 dir oc dc od dd ww "read_u8"))
+             (s7 (q-meta-negs s6 dir "macho" om dm od dd wl tw mf "add1_int_pure" "read_u8"))
+             (s8 (q-code-negs s7 dir "macho" om dm od dd wl tw mf "add1_int_pure" "read_u8"))
+             (s9 (q-macho-negs s8 dir om tp tw mf dm od dd wl "read_u8"))
+             (s10 (q-sec-negs s9 dir "elf-x64" oe od dd wl nil nil))
+             (s11 (q-sec-negs s10 dir "elf-a64" oa od dd wl nil nil))
+             (s12 (q-sec-negs s11 dir "coff" oc od dd ww nil nil))
+             (s13 (q-sec-negs s12 dir "macho" om od dd wl tw mf))
+             (s14 (q-rebind-neg s13 dir om tw mf od dd wl))
+             (s15 (q-hb-tests s14 comp dd dir))
+             (s16 (q-coff-g-positive s15 comp dd dir src))
+             (s17 (q-apple-short-catch s16 comp od dd dir)))
+        (q-frames-positives s17 comp od dd dir src)))))
+
+;; ---- Two-export Apple negative control re-emitted from the alternate catch-depth branch (Test #12, Sol R9-1, R2-M4) ----
+
+;; The same two-export source (E1 = add1_int_pure emitted before E2 = read_u8) built by the hosted object CLI and by the
+;; harness-only `xa-be-leaf-st-obj-cli-short-catch` entry, which leaves E1's `--lib` catch-depth check as the short
+;; `b.hs rt_err_catch_depth`; each build writes its own Mach-O object, ELF twin, manifest and metadata afresh (nothing is
+;; patched). The normal build passes the complete gate with both globals primary; in the re-emitted build the writer AND
+;; the role predictor give `_read_u8` N_ALT_ENTRY (0x200), and the gate fails on exactly the rule that every record's
+;; global at c_off is primary.
+(def- q-apple-short-catch (st comp od dd dir) (!io !fs !fs-ro !exec)
+  (let* ((src (cat dir "/two_export.aln"))
+         (_w (write-file src (cat "(def add1-int-pure ((x int)) -> int (+ x 1))\n(export-c \"add1_int_pure\" add1-int-pure ((x i64)) -> i64)\n"
+                                  "(def read-u8 ((p int)) -> int (!ffi) (if (> p 0) (ffi-read-u8 p 0) -1))\n(export-c \"read_u8\" read-u8 ((p c-ptr)) -> i64)\n")))
+         (want (list (list "add1_int_pure" 2) (list "read_u8" 1)))
+         (g (cat dir "/two_good.o")) (b (cat dir "/two_short.o"))
+         (ok (and (q-build3 comp "xa-compile-air-obj-cli" src g) (q-build3 comp "xa-be-leaf-st-obj-cli-short-catch" src b)))
+         (s1 (q-chk st "self-test macho two-export: normal and re-emitted short catch-depth builds (Mach-O, ELF twin, manifest)" ok)))
+    (if (not ok)
+      s1
+      (let* ((og (q-read g)) (ob (q-read b)) (tb (q-read (cat b ".twin.o"))) (mb (q-manifest (cat b ".manifest")))
+             (gf (q-quiet-names "two-export normal" g od dd want))
+             (bf (q-quiet-names "two-export short" b od dd want))
+             (s2 (q-chk s1 "self-test macho two-export: the normal build (b.lo .+8; b rt_err_catch_depth) passes the complete gate, _add1_int_pure and _read_u8 primary"
+                   (and (null gf) (q-ndesc-alt-p og "_add1_int_pure" nil) (q-ndesc-alt-p og "_read_u8" nil) (not (q-short-catch-p od (cat g ".twin.o"))))))
+             (s3 (q-chk s2 "self-test macho two-export: the re-emitted build's E1 slow range holds the short b.hs to rt_err_catch_depth (no b.lo .+8 form)"
+                   (q-short-catch-p od (cat b ".twin.o"))))
+             (s4 (q-chk s3 "self-test macho two-export: in the re-emitted build the writer and the role predictor both give _read_u8 N_ALT_ENTRY"
+                   (and (q-ndesc-alt-p ob "_read_u8" t) (q-pred-alt-p (q-macho-pred-syms ob tb mb) "_read_u8")))))
+        (q-chk s4 (cat "self-test macho two-export: the gate rejects the re-emitted build on exactly the rule that every record's global at c_off is primary ("
+                       (str (len bf)) " failed check)")
+          (and (pairp bf) (q-all-roles-p bf)))))))
+;; Object, twin (`<out>.twin.o`) and manifest (`<out>.manifest`) of the two-export source through compiler entry entry.
+(def- q-build3 (comp entry src out) (!fs-ro !exec)
+  (and (q-build-via comp entry src "aarch64-apple-darwin" out nil) (q-build-via comp entry src "aarch64-apple-darwin" (cat out ".twin.o") (list "--leaf-twin-elf"))
+       (q-build-via comp entry src "aarch64-apple-darwin" (cat out ".manifest") (list "--leaf-twin-manifest"))))
+;; Names of the failed checks of a quiet gate run of the Mach-O object at path (with its twin and manifest).
+(def- q-quiet-names (tag path od dd want) (!io !fs-ro !exec)
+  (cdr (cddr (q-gate-obj (list 0 0 'quiet) tag od dd path want (q-read (cat path ".twin.o")) (q-manifest (cat path ".manifest"))))))
+;; True when the written symbol named nm has N_ALT_ENTRY (0x200) in n_desc exactly when alt.
+(def- q-ndesc-alt-p (o nm alt)
+  (let ((y (q-sym-named (q-o-syms o) nm))) (and (not (null y)) (equal (not (fx= (fxand (q-s-ndesc y) 512) 0)) alt))))
+;; True when the predictor gives the symbol named nm N_ALT_ENTRY.
+(def- q-pred-alt-p (ps nm)
+  (cond ((null ps) nil) ((equal (vec-ref (car ps) 0) nm) (not (fx= (fxand (vec-ref (car ps) 3) 512) 0))) (t (q-pred-alt-p (cdr ps) nm))))
+;; True when every failed-check name is the Section 3.6 roles rule.
+(def- q-all-roles-p (ns) (or (null ns) (and (s/contains (car ns) ": Section 3.6 roles:") (q-all-roles-p (cdr ns)))))
+;; True when the twin branches to rt_err_catch_depth at least once and every such branch is the short `b.hs` (never the
+;; far form's unconditional `b` after `b.lo .+8`).
+(def- q-short-catch-p (od twin) (!fs-ro !exec)
+  (let ((rows (q-catch-rows (s/split-lines (at (q-run (list od "-d" "--no-show-raw-insn" twin)) 1)) nil)))
+    (and (pairp rows) (q-all-bhs-p rows))))
+(def- q-catch-rows (rows acc)
+  (cond
+    ((null rows) acc)
+    ((and (s/contains (car rows) "<rt_err_catch_depth>") (not (s/ends-with (s/trim (car rows)) ">:"))) (q-catch-rows (cdr rows) (cons (car rows) acc)))
+    (t (q-catch-rows (cdr rows) acc))))
+(def- q-all-bhs-p (rows) (or (null rows) (and (s/contains (car rows) "b.hs") (q-all-bhs-p (cdr rows)))))
+
+;; ---- Hand-built Mach-O bundles (Test #12 role-predictor, BRANCH26, PAGEOFF12 positives; cross-build negatives) ----
+
+;; The three gate inputs of hand-built bundle kind written by the compiler (`xa-be-leaf-st-write-bundle`): #(o tw mf
+;; path) or nil.
+(def- q-hb (comp dir kind) (!fs !fs-ro !exec)
+  (let* ((p (cat dir "/hb_" kind ".o")) (r (q-run (list comp "--call" "xa-be-leaf-st-write-bundle" "--args" (cat "(\"" kind "\" \"" p "\")")))))
+    (if (fx= (at r 0) 0)
+      (let ((o (q-read p)) (tw (q-read (cat p ".twin.o"))) (mf (q-manifest (cat p ".manifest"))))
+        (if (and o tw mf) (vec o tw mf p) nil))
+      nil)))
+;; Failures of the gate's complete Mach-O checks (header, stream, fields, raw n_type, twin text, inventory, explicit and
+;; predicted relocations, twin inventory and relocations, roles) on a hand-built bundle, run quietly.
+(def- q-hb-fails (h dd) (!io !fs-ro !exec)
+  (nth 1 (q-check-macho (list 0 0 'quiet) "hb" (vec-ref h 0) (vec-ref h 1) (vec-ref h 2) dd (vec-ref h 3) nil)))
+;; The gate predictor's text roots of a hand-built bundle.
+(def- q-hb-roots (h)
+  (let* ((mf (vec-ref h 2)) (text (q-o-text (vec-ref h 1)))
+         (cands (q-sort-uniq (q-append (list 0) (q-text-offs (q-append (q-mf-loc mf) (q-mf-glob mf)) (len text) nil)))))
+    (vec-ref (q-roots text cands (q-relo-map (q-mf-rel mf) (map))) 0)))
+;; n_desc of the Mach-O symbol at (sec, off) with binding bind, or -1.
+(def- q-hb-desc (o sec off bind) (q-hb-desc-loop (q-o-syms o) sec off bind))
+(def- q-hb-desc-loop (ys sec off bind)
+  (cond ((null ys) -1)
+        ((and (eq (q-s-sec (car ys)) sec) (fx= (q-s-off (car ys)) off) (eq (q-s-bind (car ys)) bind)) (q-s-ndesc (car ys)))
+        (t (q-hb-desc-loop (cdr ys) sec off bind))))
+;; The BRANCH26 relocations of o as `(r_address . symbol name)`.
+(def- q-hb-b26 (o) (q-hb-b26-loop o (q-o-rels o) nil))
+(def- q-hb-b26-loop (o rs acc)
+  (cond ((null rs) (reverse acc))
+        ((fx= (vec-ref (car rs) 1) 2) (q-hb-b26-loop o (cdr rs) (cons (cons (vec-ref (car rs) 0) (q-s-name (q-sym-at o (vec-ref (car rs) 2)))) acc)))
+        (t (q-hb-b26-loop o (cdr rs) acc))))
+;; The r_addresses of BRANCH26 pairs (the Mach-O spelling of a local is its slot index, so identity is the canonical tuple).
+(def- q-hb-b26-addrs (bs) (if (null bs) nil (cons (car (car bs)) (q-hb-b26-addrs (cdr bs)))))
+;; True when o holds an ARM64_RELOC_ADDEND with payload a.
+(def- q-hb-has-addend (o a) (q-hb-addend-loop (q-o-rels o) a))
+(def- q-hb-addend-loop (rs a) (cond ((null rs) nil) ((and (fx= (vec-ref (car rs) 1) 10) (fx= (q-sx (vec-ref (car rs) 2) 24) a)) t) (t (q-hb-addend-loop (cdr rs) a))))
+;; Failures of the cross-build `-g` comparison of the bundle pair (a as the -O2 build, b as the -O2 -g build), quiet.
+(def- q-hb-cross-fails (a b) (!io !fs-ro)
+  (nth 1 (q-cross (list 0 0 'quiet) "hb" (vec-ref a 3) (vec-ref b 3) (vec-ref a 1) (vec-ref b 1) (vec-ref a 2) (vec-ref b 2))))
+;; Text and canonical relocation tuples of the pair are identical (the cross-build negatives change neither).
+(def- q-hb-same-code (a b) (and (equal (q-o-text (vec-ref a 0)) (q-o-text (vec-ref b 0))) (equal (q-tuples (vec-ref a 0)) (q-tuples (vec-ref b 0)))))
+
+(def- q-hb-tests (st comp dd dir) (!io !fs !fs-ro !exec)
+  (let* ((w (q-hb comp dir "ws4")) (bs (q-hb comp dir "backspan")) (go (q-hb comp dir "globalonly")) (pf (q-hb comp dir "pageoff1"))
+         (xa (q-hb comp dir "xid-a")) (xb (q-hb comp dir "xid-b")) (pa (q-hb comp dir "xpart-a")) (pb (q-hb comp dir "xpart-b"))
+         (all (and w bs go pf xa xb pa pb))
+         (s0 (q-chk st "self-test macho: hand-built bundles written as Mach-O, ELF twin, and manifest" all)))
+    (if (not all)
+      s0
+      (let* ((s1 (q-chk s0 "self-test macho: ws4 subsections bundle passes every Mach-O check (roles, BRANCH26, inventory, twin)" (fx= (q-hb-fails w dd) 0)))
+             (s2 (q-chk s1 "self-test macho: ws4 predictor roots 0, 16, 20" (equal (q-hb-roots w) '(0 16 20))))
+             (s3 (q-chk s2 "self-test macho: ws4 bl at 4 to the candidate at 16 left unmerged, one BRANCH26 at r_address 4 against _fn_helper"
+                   (equal (q-hb-b26 (vec-ref w 0)) (list (cons 4 "_fn_helper")))))
+             (s4 (q-chk s3 "self-test macho: ws4 N_ALT_ENTRY on L_intra and d_off8, __data anchor n_desc 0"
+                   (and (fx= (q-hb-desc (vec-ref w 0) 'text 8 'local) 512) (fx= (q-hb-desc (vec-ref w 0) 'data 8 'local) 512)
+                        (fx= (q-hb-desc (vec-ref w 0) 'data 0 'local) 0))))
+             (s5 (q-chk s4 "self-test macho: backward-span bundle passes every Mach-O check" (fx= (q-hb-fails bs dd) 0)))
+             (s6 (q-chk s5 "self-test macho: backward b.eq 12 -> 0 merges the candidate at 8 (roots 0, 20; L_mid N_ALT_ENTRY)"
+                   (and (equal (q-hb-roots bs) '(0 20)) (fx= (q-hb-desc (vec-ref bs 0) 'text 8 'local) 512))))
+             (s7 (q-chk s6 "self-test macho: global-only BRANCH26 bundle passes every Mach-O check" (fx= (q-hb-fails go dd) 0)))
+             (s8 (q-chk s7 "self-test macho: span-merged global _g is N_ALT_ENTRY and the writer's BRANCH26 at 0 names _g"
+                   (and (equal (q-hb-roots go) '(0 8)) (fx= (q-hb-desc (vec-ref go 0) 'text 16 'global) 512) (equal (q-hb-b26 (vec-ref go 0)) (list (cons 0 "_g"))))))
+             (s9 (q-chk s8 "self-test macho: one-byte PAGEOFF12 bundle (ldrb at addend 1, 8-byte load at addend 16) passes field, alignment, identity rules"
+                   (and (fx= (q-hb-fails pf dd) 0) (q-hb-has-addend (vec-ref pf 0) 1) (q-hb-has-addend (vec-ref pf 0) 16))))
+             (s10 (q-chk s9 "self-test macho: cross-build identity pair passes both per-build checks with identical text and canonical tuples"
+                    (and (fx= (q-hb-fails xa dd) 0) (fx= (q-hb-fails xb dd) 0) (q-hb-same-code xa xb))))
+             (s11 (q-chk s10 "self-test macho: cross-build -g comparison rejects the re-emitted manifest target symbol (same effective target)"
+                    (fx> (q-hb-cross-fails xa xb) 0)))
+             (s12 (q-chk s11 "self-test macho: cross-build atom-partition pair passes both per-build checks with identical text and canonical tuples"
+                    (and (fx= (q-hb-fails pa dd) 0) (fx= (q-hb-fails pb dd) 0) (q-hb-same-code pa pb)
+                         (equal (q-hb-b26-addrs (q-hb-b26 (vec-ref pa 0))) (q-hb-b26-addrs (q-hb-b26 (vec-ref pb 0)))))))
+             (s13 (q-chk s12 "self-test macho: cross-build -g comparison rejects the moved atom (T N_ALT_ENTRY in another root)"
+                    (fx> (q-hb-cross-fails pa pb) 0))))
+        (q-chk s13 "self-test macho: the identity pair's own cross-build comparison accepts identical builds" (fx= (q-hb-cross-fails xa xa) 0))))))
+
+;; Relocation-target rebinding negative (Sol R1-19): both Mach-O page relocations of a slow wrapper's adr-lbl of a text
+;; label are rebased onto the local of a symbol in another atom (the previous export's c_off alias) with compensating
+;; ADDENDs, so the effective target and use class are unchanged, the twin and manifest untouched; the gate MUST fail.
+;; The writer emits the relocation stream from the highest r_address down, so the PAGEOFF12 (at A + 4) precedes its
+;; PAGE21 (at A), and each ADDEND goes directly before its partner at the same r_address.
+(def- q-rebind-neg (st dir o tw mf od dd want) (!io !fs !fs-ro !exec)
+  (let* ((pk (q-rebind-find o (q-records o) nil)) (gi (if pk (car pk) -1)) (y (if pk (cdr pk) nil)))
+    (if (null pk)
+      (q-chk st "self-test macho: a slow-range adr-lbl page pair against a text local exists" nil)
+      (let* ((r0 (nth gi (q-o-rels o))) (old (q-sym-at o (vec-ref r0 2))) (delta (fx- (q-s-off old) (q-s-off y)))
+             (aw (fxor (fxand delta 16777215) (fxor (fxshl 10 28) (fxshl 2 25))))
+             (b2 (q-rebind-sym (q-rebind-sym (q-o-bytes o) o gi (q-s-idx y)) o (fx+ gi 1) (q-s-idx y)))
+             (p2 (cat dir "/st_rebind_tmp.o")) (_w (write-file p2 b2))
+             (b3 (q-macho-insert-rel (q-read p2) gi (vec-ref r0 0) aw))
+             (p3 (cat dir "/st_rebind_tmp3.o")) (_w3 (write-file p3 b3))
+             (b4 (q-macho-insert-rel (q-read p3) (fx+ gi 2) (fx- (vec-ref r0 0) 4) aw)))
+        (q-neg st dir "macho" "a slow-range page pair rebased onto another atom's local with compensating ADDENDs (target unchanged)" b4 od dd want tw mf)))))
+;; `(gi . y)`: the first selected record (after the first record) with a rebindable page pair in its slow range, and the
+;; local of the previous record's c_off, or nil.
+(def- q-rebind-find (o rs prev)
+  (cond
+    ((null rs) nil)
+    ((and prev (fx> (q-r-tier (car rs)) 0))
+     (let ((gi (q-rebind-pick o (q-o-rels o) (q-r-soff (car rs)) (fx+ (q-r-soff (car rs)) (q-r-slen (car rs))) 0))
+           (y (q-sym-with o (q-r-coff prev) 'local)))
+       (if (and (fx>= gi 0) y) (cons gi y) (q-rebind-find o (cdr rs) (car rs)))))
+    (t (q-rebind-find o (cdr rs) (car rs)))))
+;; Index of the first PAGEOFF12 at A + 4 in [a, e) directly followed by its PAGE21 at A, both against the same local text
+;; symbol and neither with an ADDEND, or -1.
+(def- q-rebind-pick (o rs a e i)
+  (cond
+    ((or (null rs) (null (cdr rs))) -1)
+    ((let* ((r (car rs)) (n (car (cdr rs))) (y (q-sym-at o (vec-ref r 2))))
+       (and (fx= (vec-ref r 1) 4) (fx>= (vec-ref r 0) a) (fx< (vec-ref r 0) e) (fx= (vec-ref r 3) 0) y (eq (q-s-sec y) 'text) (eq (q-s-bind y) 'local)
+            (fx= (vec-ref n 1) 3) (fx= (vec-ref n 0) (fx- (vec-ref r 0) 4)) (fx= (vec-ref n 2) (vec-ref r 2)) (fx= (vec-ref n 3) 0)))
+     i)
+    (t (q-rebind-pick o (cdr rs) a e (fx+ i 1)))))
+;; Bytes b with the r_symbolnum of text relocation index gi of o set to k.
+(def- q-rebind-sym (b o gi k)
+  (let ((p (fx+ (fx+ (vec-ref (q-o-extra o) 5) (fx* 8 gi)) 4))) (q-patch b p (fxor (fxand (q-u b p 4) 4278190080) k) 4)))
+
+;; COFF `-g` section-number / SECREL positive (Test #12): on the Win64 `-O2 -g --lib` kernels object `.alienlf` is the LAST
+;; section (15), sections 7..14 are `.debug_abbrev`..`.debug_str` in the writer's order with section symbols 12..26,
+;; every SECREL names the section symbol of an intended target (`.debug_info`: the CU abbrev offset names `.debug_abbrev`,
+;; the rest `.debug_line` / `.debug_str` / `.debug_ranges` / `.debug_loc`; `.debug_aranges` names `.debug_info`;
+;; `.debug_frame` names `.debug_frame`), every ADDR64 names `.text` (symbol 0), and llvm-dwarfdump --verify is clean.
+(def- q-coff-g-positive (st comp dd dir src) (!io !fs !fs-ro !exec)
+  (let* ((p (cat dir "/st_coff_g.o")) (ok (q-build comp src "x86-64-pc-windows-msvc" p (q-gflags dir src))) (o (if ok (q-read p) nil)))
+    (if (null o)
+      (q-chk st "self-test coff -g: the Win64 -O2 -g kernels object builds" nil)
+      (let* ((secs (vec-ref (q-o-extra o) 0)) (ys (q-o-syms o))
+             (dw '(".debug_abbrev" ".debug_info" ".debug_line" ".debug_ranges" ".debug_aranges" ".debug_frame" ".debug_loc" ".debug_str"))
+             (s1 (q-chk st "self-test coff -g: .alienlf is the last section (15) and sections 7..14 are .debug_abbrev .. .debug_str in order"
+                   (and (fx= (len secs) 15) (equal (vec-ref (nth 14 secs) 0) ".alienlf") (equal (q-coff-names o (q-drop secs 6) 8) dw))))
+             (s2 (q-chk s1 "self-test coff -g: the DWARF section symbols are symbol indices 12..26 and symbol 0 is .text"
+                   (and (q-coff-secsyms-ok ys dw 7 12) (equal (q-s-name (q-sym-by-idx ys 0)) ".text"))))
+             (b (q-o-bytes o)) (dv (q-dwarf-verify dd p))
+             (s3 (q-chk s2 "self-test coff -g: .debug_info CU abbrev offset names .debug_abbrev; every .debug_info SECREL names line / str / ranges / loc / abbrev"
+                   (and (equal (q-coff-relname b o ".debug_info" 6) ".debug_abbrev")
+                        (q-coff-secrels-in b o ".debug_info" '(".debug_abbrev" ".debug_line" ".debug_str" ".debug_ranges" ".debug_loc"))
+                        (q-coff-secrel-some b o ".debug_info" ".debug_str") (q-coff-secrel-some b o ".debug_info" ".debug_line"))))
+             (s4 (q-chk s3 "self-test coff -g: .debug_aranges SECRELs name .debug_info and .debug_frame SECRELs name .debug_frame"
+                   (and (q-coff-secrels-in b o ".debug_aranges" '(".debug_info")) (q-coff-secrel-some b o ".debug_aranges" ".debug_info")
+                        (q-coff-secrels-in b o ".debug_frame" '(".debug_frame")))))
+             (s5 (q-chk s4 "self-test coff -g: every IMAGE_REL_AMD64_ADDR64 in the DWARF sections names .text (symbol 0)" (q-coff-addr64-text b o dw))))
+        (q-chk s5 "self-test coff -g: llvm-dwarfdump --verify reports no errors" dv)))))
+(def- q-coff-names (o secs n) (if (or (null secs) (fx<= n 0)) nil (cons (q-coff-long-name o (vec-ref (car secs) 0)) (q-coff-names o (cdr secs) (fx- n 1)))))
+;; A COFF section name with a `/<decimal>` long-name reference resolved through the string table.
+(def- q-coff-long-name (o nm)
+  (if (and (fx> (len nm) 1) (s/starts-with nm "/"))
+    (let ((k (string-to-number (sub nm 1 (len nm)))) (ex (q-o-extra o)))
+      (if (numberp k) (q-cstr (q-o-bytes o) (fx+ (fx+ (vec-ref ex 1) (fx* 18 (vec-ref ex 2))) k)) nm))
+    nm))
+;; The section header of the section whose (long) name is nm, or nil.
+(def- q-coff-lsec (o nm) (q-coff-lsec-loop o (vec-ref (q-o-extra o) 0) nm))
+(def- q-coff-lsec-loop (o ss nm) (cond ((null ss) nil) ((equal (q-coff-long-name o (vec-ref (car ss) 0)) nm) (car ss)) (t (q-coff-lsec-loop o (cdr ss) nm))))
+;; Section symbol of section number k (class 3, value 0, named like the section) at raw index i, for each name of ns.
+(def- q-coff-secsyms-ok (ys ns k i)
+  (or (null ns)
+      (let ((y (q-sym-by-idx ys i)))
+        (and y (equal (q-s-name y) (car ns)) (fx= (q-s-ndesc y) k) (fx= (q-s-ntype y) 3) (fx= (q-s-off y) 0) (q-coff-secsyms-ok ys (cdr ns) (fx+ k 1) (fx+ i 2))))))
+;; Relocations `(off type symbol-name)` of COFF section nm.
+(def- q-coff-sec-rels (b o nm)
+  (let ((h (q-coff-lsec o nm))) (if (null h) nil (q-coff-srel-loop b (vec-ref h 4) (vec-ref h 5) (q-o-syms o) 0 nil))))
+(def- q-coff-srel-loop (b off n ys i acc)
+  (if (fx>= i n)
+    (reverse acc)
+    (let* ((q (fx+ off (fx* 10 i))) (y (q-sym-by-idx ys (q-u b (fx+ q 4) 4))))
+      (q-coff-srel-loop b off n ys (fx+ i 1) (cons (list (q-u b q 4) (q-u b (fx+ q 8) 2) (if y (q-s-name y) "")) acc)))))
+(def- q-coff-relname (b o nm off) (q-coff-relname-loop (q-coff-sec-rels b o nm) off))
+(def- q-coff-relname-loop (rs off) (cond ((null rs) nil) ((fx= (nth 0 (car rs)) off) (nth 2 (car rs))) (t (q-coff-relname-loop (cdr rs) off))))
+;; True when every SECREL (type 11) of section nm names one of ns.
+(def- q-coff-secrels-in (b o nm ns) (q-coff-secrels-in-loop (q-coff-sec-rels b o nm) ns))
+(def- q-coff-secrels-in-loop (rs ns) (cond ((null rs) t) ((and (fx= (nth 1 (car rs)) 11) (not (q-in (nth 2 (car rs)) ns))) nil) (t (q-coff-secrels-in-loop (cdr rs) ns))))
+(def- q-coff-secrel-some (b o nm tgt) (q-coff-secrel-some-loop (q-coff-sec-rels b o nm) tgt))
+(def- q-coff-secrel-some-loop (rs tgt) (cond ((null rs) nil) ((and (fx= (nth 1 (car rs)) 11) (equal (nth 2 (car rs)) tgt)) t) (t (q-coff-secrel-some-loop (cdr rs) tgt))))
+;; True when every ADDR64 (type 1) relocation of the sections ns names .text.
+(def- q-coff-addr64-text (b o ns)
+  (or (null ns) (and (q-coff-addr64-loop (q-coff-sec-rels b o (car ns))) (q-coff-addr64-text b o (cdr ns)))))
+(def- q-coff-addr64-loop (rs) (cond ((null rs) t) ((and (fx= (nth 1 (car rs)) 1) (not (equal (nth 2 (car rs)) ".text"))) nil) (t (q-coff-addr64-loop (cdr rs)))))
+;; llvm-dwarfdump --verify passes on path.
+(def- q-dwarf-verify (dd p) (!fs-ro !exec)
+  (let ((r (q-run (list dd "--verify" p)))) (and (fx= (at r 0) 0) (s/contains (at r 1) "No errors."))))
+
+;; Win64 framed Tier-1 positives: a spilling f64 leaf whose XMM temporaries come from `(5 4 3 2 1 0)` (N > 0) and a
+;; callee-saved GPR leaf, each with exactly the predicted `PUSH_NONVOL rbp`, `PUSH_NONVOL <cs>`, `ALLOC N` record.
+(def- q-frames-positives (st comp od dd dir src) (!io !fs !fs-ro !exec)
+  (let* ((fs (sh/abs-path (cat (sh/dirname src) "/frames.aln"))) (pw (cat dir "/st_frames_w64.o"))
+         (ok (q-build comp fs "x86-64-pc-windows-msvc" pw nil))
+         (s1 (q-chk st "self-test coff: frames.aln builds for Win64" ok)))
+    (if (not ok) s1 (q-good s1 dir "coff" "Win64 framed Tier-1 leaves (spilling f64 with frame-local (5 4 3 2 1 0) XMM temporaries, callee-saved GPR leaf)"
+                      (q-o-bytes (q-read pw)) od dd (list (list "f64_wide" 1) (list "press" 1)) nil nil))))

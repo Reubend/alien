@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 156 fns, 0 structs | 2 effectful]
+# [Alien pure view (python) | 124 fns, 0 structs | 2 effectful]
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
     __slots__ = ("name",)
@@ -11,7 +11,6 @@ def raise_err(message): raise AlienError(message)
 def al_truthy(x): return x is not None and x is not False  # only nil is false (0, "", [] are true)
 def al_bool(x): return True if x else None  # Alien predicates return True or None (nil)
 def al_num_eq(a, b): return type(a) is type(b) and type(a) in (int, float) and a == b  # =: strict numeric equality (bool != int, int != float)
-def al_or(a, b): return a if al_truthy(a) else b()  # Alien `or`: first non-nil operand
 def al_eq(a, b):  # eq: identity (integers by value; bool != int, int != float); returns True or None
     if a is b: return True
     if (a is None or a is False) and (b is None or b is False): return True
@@ -702,7 +701,8 @@ def xa_obj_coff_emit_with_dsecs(bundle, dsecs):
 
 # Emit a complete PE/COFF AMD64 .obj byte list from an x86-64 ObjBundle (with optional 16th unwind field).
 def xa_obj_coff_emit(bundle0):
-    return xa_obj_coff_emit_with_dsecs(xa_obj_prune_bss_bundle(bundle0), None)
+    b = xa_obj_prune_bss_bundle(bundle0)
+    return xa_obj_coff_emit_with_dsecs(b, xa_obj_leaf_coff_dsecs(b, None))
 
 # Win64-safe `xa_qs_chk` / `xa_qs_slow` / `xa_qs_fix` routines (forward IR): pure user-space x86-64 with
 # `lock cmpxchg` + `pause` spinwait, zero `gs:` TLS accesses, zero Linux syscalls, preserving RFLAGS and every
@@ -1013,7 +1013,7 @@ def xa_obj_coff_push_dw_bodies(dsecs, lays, acc):
 def xa_obj_coff_emit_dbg(bundle0, dbg, extra):
     bundle = xa_obj_prune_bss_bundle(bundle0)
     dsecs = xa_obj_coff_build_dwarf(xa_obj_coff_as_str(xa_obj_b_text(bundle)), xa_obj_coff_as_str(xa_obj_b_data(bundle)), xa_obj_b_locals(bundle), xa_obj_b_globals(bundle), dbg, extra)
-    return xa_obj_coff_emit_with_dsecs(bundle, dsecs)
+    return xa_obj_coff_emit_with_dsecs(bundle, xa_obj_leaf_coff_dsecs(bundle, dsecs))
 
 # True when any FFI parameter descriptor in `params` has C type `"f64"`.
 def xa_be_leaf_has_f64_p(params):
@@ -1044,1063 +1044,6 @@ def xa_be_leaf_op_immi_p(o, v):
 # True when AIR operand `o` is `(imm-type ty)`.
 def xa_be_leaf_op_ty_p(o, ty):
     return (pairp(o) and (al_eq(head(o), sym("imm-type")) and al_equal(str(nth(1, o)), ty)))
-
-# Chase `f64-subst` replacement chains with a bounded step count.
-def xa_be_leaf_ub_resolve(nm, subst, fuel):
-    if ((fuel <= 0) or (not (nm in subst))):
-        return nm
-    else:
-        return xa_be_leaf_ub_resolve(subst.get(nm), subst, al_wrap((fuel - 1)))
-
-# Pure scalar AIR-L opcode allowlist for unboxed `f64` and integer/bool leaf clones.
-def xa_be_leaf_ub_op_ok_p(op):
-    return al_or(
-        xa_be_x64_leaf_air_op_ok_p(op),
-        lambda: xa_be_x64_leaf_in_p(
-            op,
-            [
-                "l.fadd",
-                "l.fsub",
-                "l.fmul",
-                "l.fdiv",
-                "l.fsqrt",
-                "l.fmin",
-                "l.fmax",
-                "l.fcmp",
-                "l.cvt.f64.i64",
-                "l.bitcast"
-            ]
-        )
-    )
-
-# Check all blocks for unique block names and unique SSA definitions, building `name -> blk-index` or `'fail`.
-def xa_be_leaf_ub_chk_ssa(blks, b, nb, entry, defs, bidx):
-    if (b >= nb):
-        return cons(defs, bidx)
-    else:
-        blk = xa_air_v_blk_at(blks, b)
-        bnm = xa_air_blk_name(blk)
-        dup = (al_bool((b > 0)) and (al_bool((bnm in bidx)) or al_equal(bnm, entry)))
-        bps = (None if al_num_eq(b, 0) else xa_air_blk_params(blk))
-        d1 = (sym("fail") if al_truthy(dup) else xa_be_x64_leaf_add_defs(bps, defs))
-        insts = xa_air_blk_insts(blk)
-        d2 = (
-            sym("fail")
-            if al_eq(d1, sym("fail"))
-            else xa_be_leaf_ub_chk_insts(insts, 0, xa_air_v_ninsts(insts), d1)
-        )
-        if al_eq(d2, sym("fail")):
-            return sym("fail")
-        else:
-            return xa_be_leaf_ub_chk_ssa(blks, al_wrap((b + 1)), nb, entry, d2, map_put(bidx, bnm, b))
-
-# Add all instruction destination SSA names of `insts[i..n)` into `defs`, failing on duplicates.
-def xa_be_leaf_ub_chk_insts(insts, i, n, defs):
-    if (i >= n):
-        return defs
-    else:
-        d1 = xa_be_x64_leaf_add_defs(xa_air_inst_dsts(xa_air_v_inst_at(insts, i)), defs)
-        if al_eq(d1, sym("fail")):
-            return sym("fail")
-        else:
-            return xa_be_leaf_ub_chk_insts(insts, al_wrap((i + 1)), n, d1)
-
-# Seed initial `(f64-val fix-val f64-params)` maps from AIR params `fps` and FFI params `params`.
-def xa_be_leaf_ub_seed(fps, params, fv, fxv, fp):
-    if ((fps is None) or (params is None)):
-        return [fv, fxv, fp]
-    else:
-        pn = xa_air_v_param_name(head(fps))
-        fty = xa_be_x64_param_fty(head(params))
-        if al_equal(fty, "f64"):
-            return xa_be_leaf_ub_seed(tail(fps), tail(params), map_put(fv, pn, pn), fxv, map_put(fp, pn, True))
-        elif al_truthy(xa_be_x64_leaf_int_fty_p(fty)):
-            return xa_be_leaf_ub_seed(tail(fps), tail(params), fv, map_put(fxv, pn, True), fp)
-        else:
-            return xa_be_leaf_ub_seed(tail(fps), tail(params), fv, fxv, fp)
-
-# Match a binary op comparing `(var x)` with `(imm-i c)` in either operand order, returning `(x . c)` or nil.
-def xa_be_leaf_ub_var_imm(a0, a1):
-    if (al_truthy(xa_be_leaf_op_var_p(a0)) and
-        pairp(a1) and
-        al_eq(head(a1), sym("imm-i")) and
-        numberp(nth(1, a1))):
-        return cons(nth(1, a0), nth(1, a1))
-    elif (al_truthy(xa_be_leaf_op_var_p(a1)) and
-        pairp(a0) and
-        al_eq(head(a0), sym("imm-i")) and
-        numberp(nth(1, a0))):
-        return cons(nth(1, a1), nth(1, a0))
-    else:
-        return None
-
-# Analyze one AIR-L instruction `ins` in block `bid`, updating unboxing state vector `st` (11 slots) or `'fail`.
-# Slots: 0=f64-val 1=fix-val 2=k-tag 3=k-hdr 4=k-const 5=k-b1 6=f64-subst 7=drop-defs 8=opt-drop 9=allocs 10=sel-f64.
-def xa_be_leaf_ub_scan_inst(ins, bid, st):
-    op = str(xa_air_inst_op(ins))
-    args = xa_air_inst_args(ins)
-    dsts = xa_air_inst_dsts(ins)
-    d0 = (xa_air_v_dst_name(head(dsts)) if (pairp(dsts) and (tail(dsts) is None)) else None)
-    a0 = (head(args) if pairp(args) else None)
-    a1 = (nth(1, args) if (pairp(args) and pairp(tail(args))) else None)
-    fv = al_at(st, 0)
-    fxv = al_at(st, 1)
-    kt = al_at(st, 2)
-    kh = al_at(st, 3)
-    kc = al_at(st, 4)
-    kb = al_at(st, 5)
-    fs = al_at(st, 6)
-    dd = al_at(st, 7)
-    od = al_at(st, 8)
-    al = al_at(st, 9)
-    sf = al_at(st, 10)
-    if (al_equal(op, "h.refine") and al_truthy(d0) and al_truthy(xa_be_leaf_op_var_p(a0))):
-        v = nth(1, a0)
-        if (v in fv):
-            return [map_put(fv, d0, fv.get(v)), fxv, kt, kh, kc, kb, fs, map_put(dd, d0, True), od, al, sf]
-        elif (v in fxv):
-            return [fv, map_put(fxv, d0, True), kt, kh, kc, kb, fs, dd, od, al, sf]
-        else:
-            return st
-    elif (al_equal(op, "l.val.bits") and al_truthy(d0) and al_truthy(xa_be_leaf_op_var_p(a0))):
-        v = nth(1, a0)
-        if (v in fv):
-            return [fv, fxv, map_put(kt, d0, 5), kh, kc, kb, fs, map_put(dd, d0, True), od, al, sf]
-        elif (v in fxv):
-            return [fv, fxv, map_put(kt, d0, 0), kh, kc, kb, fs, dd, od, al, sf]
-        else:
-            return st
-    elif (al_equal(op, "l.or") and
-        al_truthy(d0) and
-        al_truthy(xa_be_leaf_op_var_p(a0)) and
-        al_truthy(xa_be_leaf_op_var_p(a1))):
-        if (al_equal(kt.get(nth(1, a0)), 0) and al_equal(kt.get(nth(1, a1)), 0)):
-            return [fv, fxv, map_put(kt, d0, 0), kh, kc, kb, fs, dd, od, al, sf]
-        else:
-            return st
-    elif al_equal(op, "l.load"):
-        a2 = (nth(2, args) if (xa_list_len(args) >= 3) else None)
-        if (al_truthy(d0) and
-            al_truthy(xa_be_leaf_op_ty_p(a0, "i64")) and
-            al_truthy(xa_be_leaf_op_var_p(a1)) and
-            (nth(1, a1) in fv) and
-            al_truthy(xa_be_leaf_op_immi_p(a2, -5))):
-            return [fv, fxv, kt, map_put(kh, d0, True), kc, kb, fs, map_put(dd, d0, True), od, al, sf]
-        elif (al_truthy(d0) and
-            al_truthy(xa_be_leaf_op_ty_p(a0, "f64")) and
-            al_truthy(xa_be_leaf_op_var_p(a1)) and
-            (nth(1, a1) in fv) and
-            al_truthy(xa_be_leaf_op_immi_p(a2, 3))):
-            return [
-                fv,
-                fxv,
-                kt,
-                kh,
-                kc,
-                kb,
-                map_put(fs, d0, xa_be_leaf_ub_resolve(fv.get(nth(1, a1)), fs, 32)),
-                map_put(dd, d0, True),
-                od,
-                al,
-                sf
-            ]
-        else:
-            return sym("fail")
-    elif (al_equal(op, "l.and") and al_truthy(d0)):
-        vi = xa_be_leaf_ub_var_imm(a0, a1)
-        if (vi is None):
-            return st
-        elif (al_equal(tail(vi), 7) and al_equal(kt.get(head(vi)), 5)):
-            return [fv, fxv, kt, kh, map_put(kc, d0, 5), kb, fs, map_put(dd, d0, True), od, al, sf]
-        elif (al_equal(tail(vi), 7) and al_equal(kt.get(head(vi)), 0)):
-            return [fv, fxv, kt, kh, map_put(kc, d0, 0), kb, fs, dd, map_put(od, d0, True), al, sf]
-        elif (al_equal(tail(vi), 248) and (head(vi) in kh)):
-            return [fv, fxv, kt, kh, map_put(kc, d0, 216), kb, fs, map_put(dd, d0, True), od, al, sf]
-        else:
-            return st
-    elif ((al_equal(op, "l.eq") or al_equal(op, "l.ne")) and al_truthy(d0)):
-        vi = xa_be_leaf_ub_var_imm(a0, a1)
-        if (al_truthy(vi) and (head(vi) in kc)):
-            eqp = al_equal(kc.get(head(vi)), tail(vi))
-            bv = (eqp if al_equal(op, "l.eq") else al_bool((not al_truthy(eqp))))
-            kb1 = map_put(kb, d0, (sym("true") if al_truthy(bv) else sym("false")))
-            if (head(vi) in dd):
-                return [fv, fxv, kt, kh, kc, kb1, fs, map_put(dd, d0, True), od, al, sf]
-            else:
-                return [fv, fxv, kt, kh, kc, kb1, fs, dd, map_put(od, d0, True), al, sf]
-        else:
-            return st
-    elif (al_equal(op, "l.alloc") and
-        al_truthy(d0) and
-        al_truthy(xa_be_leaf_op_immi_p(a0, 16)) and
-        al_truthy(xa_be_leaf_op_immi_p(a1, 4312))):
-        return [
-            fv,
-            fxv,
-            kt,
-            kh,
-            kc,
-            kb,
-            fs,
-            map_put(dd, d0, True),
-            od,
-            map_put(al, d0, [sym("alloc"), bid, None]),
-            sf
-        ]
-    elif al_equal(op, "l.store"):
-        a2 = (nth(2, args) if (xa_list_len(args) >= 4) else None)
-        a3 = (nth(3, args) if (xa_list_len(args) >= 4) else None)
-        p = (nth(1, a1) if al_truthy(xa_be_leaf_op_var_p(a1)) else None)
-        ae = (al.get(p) if (al_truthy(p) and (p in al)) else None)
-        if ((dsts is None) and
-            al_truthy(xa_be_leaf_op_ty_p(a0, "f64")) and
-            al_truthy(ae) and
-            al_eq(nth(0, ae), sym("alloc")) and
-            al_equal(nth(1, ae), bid) and
-            al_truthy(xa_be_leaf_op_immi_p(a2, 8)) and
-            al_truthy(xa_be_leaf_op_var_p(a3))):
-            return [
-                fv,
-                fxv,
-                kt,
-                kh,
-                kc,
-                kb,
-                fs,
-                dd,
-                od,
-                map_put(al, p, [sym("stored"), bid, xa_be_leaf_ub_resolve(nth(1, a3), fs, 32)]),
-                sf
-            ]
-        else:
-            return sym("fail")
-    elif al_equal(op, "l.tag"):
-        p = (nth(1, a0) if al_truthy(xa_be_leaf_op_var_p(a0)) else None)
-        ae = (al.get(p) if (al_truthy(p) and (p in al)) else None)
-        if (al_truthy(d0) and
-            al_truthy(ae) and
-            al_eq(nth(0, ae), sym("stored")) and
-            al_equal(nth(1, ae), bid) and
-            al_truthy(xa_be_leaf_op_immi_p(a1, 5))):
-            return [
-                map_put(fv, d0, nth(2, ae)),
-                fxv,
-                kt,
-                kh,
-                kc,
-                kb,
-                fs,
-                map_put(dd, d0, True),
-                od,
-                map_put(al, p, [sym("tagged"), bid, nth(2, ae)]),
-                sf
-            ]
-        else:
-            return sym("fail")
-    elif al_equal(op, "call.rt"):
-        if (al_truthy(d0) and
-            al_num_eq(xa_list_len(args), 2) and
-            pairp(a0) and
-            al_eq(head(a0), sym("imm-sym")) and
-            al_equal(str(nth(1, a0)), "rt_f64_box") and
-            al_truthy(xa_be_leaf_op_var_p(a1))):
-            return [
-                map_put(fv, d0, xa_be_leaf_ub_resolve(nth(1, a1), fs, 32)),
-                fxv,
-                kt,
-                kh,
-                kc,
-                kb,
-                fs,
-                map_put(dd, d0, True),
-                od,
-                al,
-                sf
-            ]
-        else:
-            return sym("fail")
-    elif (al_equal(op, "l.select") and
-        al_truthy(d0) and
-        al_num_eq(xa_list_len(args), 3) and
-        al_truthy(xa_be_leaf_op_var_p(a1)) and
-        al_truthy(xa_be_leaf_op_var_p(nth(2, args))) and
-        (nth(1, a1) in fv) and
-        (nth(1, nth(2, args)) in fv)):
-        fa = xa_be_leaf_ub_resolve(fv.get(nth(1, a1)), fs, 32)
-        fb = xa_be_leaf_ub_resolve(fv.get(nth(1, nth(2, args))), fs, 32)
-        return [map_put(fv, d0, d0), fxv, kt, kh, kc, kb, fs, dd, od, al, map_put(sf, d0, [a0, fa, fb])]
-    elif al_truthy(xa_be_leaf_ub_op_ok_p(op)):
-        return st
-    else:
-        return sym("fail")
-
-# Scan all instructions `insts[i..n)` of block `bid`, threading unboxing state `st`.
-def xa_be_leaf_ub_scan_insts(insts, i, n, bid, st):
-    if (al_eq(st, sym("fail")) or (i >= n)):
-        return st
-    else:
-        return xa_be_leaf_ub_scan_insts(insts, al_wrap((i + 1)), n, bid, xa_be_leaf_ub_scan_inst(xa_air_v_inst_at(insts, i), bid, st))
-
-# BFS over reachable blocks starting from worklist `wl`, folding proven-constant `br` terminators to `jump`.
-# Returns `(vis folded st)` or `'fail` when a reachable block traps, jumps to entry, or fails instruction checks.
-def xa_be_leaf_ub_scan_blks(blks, bidx, entry, wl, vis, folded, st):
-    if (wl is None):
-        return [vis, folded, st]
-    else:
-        bi = head(wl)
-        if (bi in vis):
-            return xa_be_leaf_ub_scan_blks(blks, bidx, entry, tail(wl), vis, folded, st)
-        else:
-            blk = xa_air_v_blk_at(blks, bi)
-            insts = xa_air_blk_insts(blk)
-            st1 = xa_be_leaf_ub_scan_insts(insts, 0, xa_air_v_ninsts(insts), bi, st)
-            if al_eq(st1, sym("fail")):
-                return sym("fail")
-            else:
-                tm = xa_air_blk_term(blk)
-                top = str(xa_air_term_op(tm))
-                targs = xa_air_term_args(tm)
-                vis1 = map_put(vis, bi, True)
-                if (al_equal(top, "ret") and al_num_eq(xa_list_len(targs), 1)):
-                    return xa_be_leaf_ub_scan_blks(blks, bidx, entry, tail(wl), vis1, folded, st1)
-                elif (al_equal(top, "jump") and
-                    al_num_eq(xa_list_len(targs), 1) and
-                    al_truthy(xa_be_x64_leaf_bref_p(head(targs))) and
-                    (not al_equal(nth(1, head(targs)), entry)) and
-                    (nth(1, head(targs)) in bidx)):
-                    return xa_be_leaf_ub_scan_blks(blks, bidx, entry, cons(bidx.get(nth(1, head(targs))), tail(wl)), vis1, folded, st1)
-                elif (al_equal(top, "br") and
-                    al_num_eq(xa_list_len(targs), 3) and
-                    al_truthy(xa_be_leaf_op_var_p(head(targs))) and
-                    al_truthy(xa_be_x64_leaf_bref_p(nth(1, targs))) and
-                    al_truthy(xa_be_x64_leaf_bref_p(nth(2, targs)))):
-                    cv = (al_at(st1, 5)).get(nth(1, head(targs)))
-                    rt = nth(1, targs)
-                    rf = nth(2, targs)
-                    if al_eq(cv, sym("true")):
-                        if (al_equal(nth(1, rt), entry) or (not (nth(1, rt) in bidx))):
-                            return sym("fail")
-                        else:
-                            return xa_be_leaf_ub_scan_blks(blks, bidx, entry, cons(bidx.get(nth(1, rt)), tail(wl)), vis1, map_put(folded, bi, xa_air_mk_term("jump", [rt], xa_air_term_src(tm), xa_air_term_attrs(tm))), st1)
-                    elif al_eq(cv, sym("false")):
-                        if (al_equal(nth(1, rf), entry) or (not (nth(1, rf) in bidx))):
-                            return sym("fail")
-                        else:
-                            return xa_be_leaf_ub_scan_blks(blks, bidx, entry, cons(bidx.get(nth(1, rf)), tail(wl)), vis1, map_put(folded, bi, xa_air_mk_term("jump", [rf], xa_air_term_src(tm), xa_air_term_attrs(tm))), st1)
-                    elif (al_equal(nth(1, rt), entry) or
-                        al_equal(nth(1, rf), entry) or
-                        (not (nth(1, rt) in bidx)) or
-                        (not (nth(1, rf) in bidx))):
-                        return sym("fail")
-                    else:
-                        return xa_be_leaf_ub_scan_blks(blks, bidx, entry, cons(bidx.get(nth(1, rt)), cons(bidx.get(nth(1, rf)), tail(wl))), vis1, folded, st1)
-                else:
-                    return sym("fail")
-
-# Verify that every recognized `l.alloc` candidate in `al` reached its `'tagged` state.
-def xa_be_leaf_ub_allocs_ok_p(ks, al):
-    if (ks is None):
-        return True
-    elif al_eq(nth(0, al.get(head(ks))), sym("tagged")):
-        return xa_be_leaf_ub_allocs_ok_p(tail(ks), al)
-    else:
-        return None
-
-# Collect non-entry reachable block parameters and incoming edges `(target . args)` from folded terminators.
-def xa_be_leaf_ub_edges(blks, b, nb, vis, folded, edges, bpm, pns):
-    if (b >= nb):
-        return [edges, bpm, pns]
-    elif (not (b in vis)):
-        return xa_be_leaf_ub_edges(blks, al_wrap((b + 1)), nb, vis, folded, edges, bpm, pns)
-    else:
-        blk = xa_air_v_blk_at(blks, b)
-        bps = (None if al_num_eq(b, 0) else xa_air_blk_params(blk))
-        bnames = xa_be_x64_leaf_names(bps, None)
-        bpm1 = (bpm if al_num_eq(b, 0) else map_put(bpm, xa_air_blk_name(blk), bnames))
-        pns1 = xa_rev_prepend(bnames, pns)
-        tm = (folded.get(b) if (b in folded) else xa_air_blk_term(blk))
-        top = str(xa_air_term_op(tm))
-        ta = xa_air_term_args(tm)
-        e1 = (cons(cons(nth(1, head(ta)), nth(2, head(ta))), edges) if al_equal(top, "jump") else (cons(
-            cons(nth(1, nth(1, ta)), nth(2, nth(1, ta))),
-            cons(cons(nth(1, nth(2, ta)), nth(2, nth(2, ta))), edges)
-        ) if al_equal(top, "br") else edges))
-        return xa_be_leaf_ub_edges(blks, al_wrap((b + 1)), nb, vis, folded, e1, bpm1, pns1)
-
-# Promote non-entry reachable `val` block parameters whose every incoming edge passes an `f64-val`, returning
-# `(f64-val-updated . f64-bparams-map)` or `'fail` on edge mismatch.
-def xa_be_leaf_ub_bparams(blks, nb, vis, folded, fv0):
-    er = xa_be_leaf_ub_edges(blks, 0, nb, vis, folded, None, {}, None)
-    srcs = xa_be_x64_leaf_edge_srcs(nth(0, er), nth(1, er), {})
-    if al_eq(srcs, sym("fail")):
-        return sym("fail")
-    else:
-        rules = xa_be_x64_leaf_bparam_rules(nth(2, er), srcs, None)
-        seed = xa_be_x64_leaf_fm_init(rules, fv0)
-        fm = xa_be_x64_leaf_fm_fix(rules, seed, al_wrap((xa_list_len(rules) + 1)))
-        if al_eq(fm, sym("fail")):
-            return sym("fail")
-        else:
-            return xa_be_leaf_ub_bparam_collect(nth(2, er), fm, fv0, {})
-
-# Add surviving promoted `f64` block parameters from `pns` into `(fv . fbp)`.
-def xa_be_leaf_ub_bparam_collect(pns, fm, fv, fbp):
-    if (pns is None):
-        return cons(fv, fbp)
-    else:
-        p = head(pns)
-        if ((not (fm.get(p) is None)) and (not (p in fv))):
-            return xa_be_leaf_ub_bparam_collect(tail(pns), fm, map_put(fv, p, p), map_put(fbp, p, True))
-        else:
-            return xa_be_leaf_ub_bparam_collect(tail(pns), fm, fv, fbp)
-
-# Rewrite a single AIR operand, substituting `(var v)` through `fs` (and `fv` when `unbox-p` is true).
-def xa_be_leaf_ub_rw_op(o, fv, fs, unbox_p):
-    if al_truthy(xa_be_leaf_op_var_p(o)):
-        v = nth(1, o)
-        v1 = (fv.get(v) if (al_truthy(unbox_p) and (v in fv)) else v)
-        return [sym("var"), xa_be_leaf_ub_resolve(v1, fs, 32)]
-    else:
-        return o
-
-# Rewrite an instruction's operand list through `fs`.
-def xa_be_leaf_ub_rw_ops(os, fv, fs, acc):
-    if (os is None):
-        return reverse(acc)
-    else:
-        return xa_be_leaf_ub_rw_ops(tail(os), fv, fs, cons(xa_be_leaf_ub_rw_op(head(os), fv, fs, None), acc))
-
-# Rewrite edge argument operands against target block parameter names `pns`, unboxing promoted `f64` params.
-def xa_be_leaf_ub_rw_eargs(pns, args, fv, fs, fbp, acc):
-    if ((pns is None) or (args is None)):
-        return reverse(acc)
-    else:
-        return xa_be_leaf_ub_rw_eargs(tail(pns), tail(args), fv, fs, fbp, cons(xa_be_leaf_ub_rw_op(head(args), fv, fs, al_bool((head(pns) in fbp))), acc))
-
-# Rewrite a block reference `(blk-ref name args)`.
-def xa_be_leaf_ub_rw_bref(br, bpm, fv, fs, fbp):
-    bn = nth(1, br)
-    return [sym("blk-ref"), bn, xa_be_leaf_ub_rw_eargs(bpm.get(bn), nth(2, br), fv, fs, fbp, None)]
-
-# Rewrite one block's terminator, unboxing `ret` operands when `ret-f64-p` is set.
-def xa_be_leaf_ub_rw_term(tm, bpm, fv, fs, fbp, ret_f64_p):
-    top = str(xa_air_term_op(tm))
-    ta = xa_air_term_args(tm)
-    if al_equal(top, "ret"):
-        return xa_air_mk_term(
-            "ret",
-            [xa_be_leaf_ub_rw_op(head(ta), fv, fs, ret_f64_p)],
-            xa_air_term_src(tm),
-            xa_air_term_attrs(tm)
-        )
-    elif al_equal(top, "jump"):
-        return xa_air_mk_term(
-            "jump",
-            [xa_be_leaf_ub_rw_bref(head(ta), bpm, fv, fs, fbp)],
-            xa_air_term_src(tm),
-            xa_air_term_attrs(tm)
-        )
-    elif al_equal(top, "br"):
-        return xa_air_mk_term(
-            "br",
-            [
-                xa_be_leaf_ub_rw_op(head(ta), fv, fs, None),
-                xa_be_leaf_ub_rw_bref(nth(1, ta), bpm, fv, fs, fbp),
-                xa_be_leaf_ub_rw_bref(nth(2, ta), bpm, fv, fs, fbp)
-            ],
-            xa_air_term_src(tm),
-            xa_air_term_attrs(tm)
-        )
-    else:
-        return tm
-
-# Rewrite parameter list `ps`, changing parameter types to `"f64"` for every name in `fmap`.
-def xa_be_leaf_ub_rw_params(ps, fmap, acc):
-    if (ps is None):
-        return reverse(acc)
-    else:
-        p = head(ps)
-        pn = xa_air_v_param_name(p)
-        return xa_be_leaf_ub_rw_params(tail(ps), fmap, cons(([pn, "f64", None] if (pn in fmap) else [pn, xa_air_v_param_type(p), None]), acc))
-
-# Rewrite block instructions `insts[i..n)`, dropping unboxed/boxed/guard defs and rewriting `select-f64`.
-def xa_be_leaf_ub_rw_insts(insts, i, n, dd, sf, fv, fs, al, acc):
-    if (i >= n):
-        return xa_air_list_to_vec(reverse(acc))
-    else:
-        ins = xa_air_v_inst_at(insts, i)
-        op = str(xa_air_inst_op(ins))
-        dsts = xa_air_inst_dsts(ins)
-        d0 = (xa_air_v_dst_name(head(dsts)) if (pairp(dsts) and (tail(dsts) is None)) else None)
-        args = xa_air_inst_args(ins)
-        if (al_truthy(d0) and (d0 in dd)):
-            return xa_be_leaf_ub_rw_insts(insts, al_wrap((i + 1)), n, dd, sf, fv, fs, al, acc)
-        elif (al_equal(op, "l.store") and
-            (xa_list_len(args) >= 4) and
-            al_truthy(xa_be_leaf_op_var_p(nth(1, args))) and
-            (nth(1, nth(1, args)) in al)):
-            return xa_be_leaf_ub_rw_insts(insts, al_wrap((i + 1)), n, dd, sf, fv, fs, al, acc)
-        elif (al_truthy(d0) and (d0 in sf)):
-            se = sf.get(d0)
-            return xa_be_leaf_ub_rw_insts(insts, al_wrap((i + 1)), n, dd, sf, fv, fs, al, cons(
-                xa_air_mk_inst(
-                    [[d0, "f64"]],
-                    "l.select",
-                    [
-                        xa_be_leaf_ub_rw_op(nth(0, se), fv, fs, None),
-                        [sym("var"), xa_be_leaf_ub_resolve(nth(1, se), fs, 32)],
-                        [sym("var"), xa_be_leaf_ub_resolve(nth(2, se), fs, 32)]
-                    ],
-                    None,
-                    xa_air_inst_src(ins),
-                    None
-                ),
-                acc
-            ))
-        else:
-            return xa_be_leaf_ub_rw_insts(insts, al_wrap((i + 1)), n, dd, sf, fv, fs, al, cons(
-                xa_air_mk_inst(
-                    dsts,
-                    op,
-                    xa_be_leaf_ub_rw_ops(args, fv, fs, None),
-                    xa_air_inst_facts(ins),
-                    xa_air_inst_src(ins),
-                    xa_air_inst_attrs(ins)
-                ),
-                acc
-            ))
-
-# Rewrite all reachable blocks `b..nb-1` into a list of clean AIR-L blocks.
-def xa_be_leaf_ub_rw_blks(blks, b, nb, vis, folded, bpm, fp, fbp, fv, fs, dd, sf, al, ret_f64_p, acc):
-    if (b >= nb):
-        return xa_air_list_to_vec(reverse(acc))
-    elif (not (b in vis)):
-        return xa_be_leaf_ub_rw_blks(blks, al_wrap((b + 1)), nb, vis, folded, bpm, fp, fbp, fv, fs, dd, sf, al, ret_f64_p, acc)
-    else:
-        blk = xa_air_v_blk_at(blks, b)
-        tm0 = (folded.get(b) if (b in folded) else xa_air_blk_term(blk))
-        bps = xa_be_leaf_ub_rw_params(xa_air_blk_params(blk), (fp if al_num_eq(b, 0) else fbp), None)
-        insts = xa_be_leaf_ub_rw_insts(xa_air_blk_insts(blk), 0, xa_air_v_ninsts(xa_air_blk_insts(blk)), dd, sf, fv, fs, al, None)
-        tm = xa_be_leaf_ub_rw_term(tm0, bpm, fv, fs, fbp, ret_f64_p)
-        return xa_be_leaf_ub_rw_blks(blks, al_wrap((b + 1)), nb, vis, folded, bpm, fp, fbp, fv, fs, dd, sf, al, ret_f64_p, cons(xa_air_mk_blk(-1, xa_air_blk_name(blk), bps, insts, tm, None), acc))
-
-# Check that two AIR parameter lists match in length, SSA names, and declared types.
-def xa_be_leaf_ub_params_match_p(ps1, ps2):
-    if ((ps1 is None) and (ps2 is None)):
-        return True
-    elif ((ps1 is None) or (ps2 is None)):
-        return None
-    elif (al_equal(xa_air_v_param_name(head(ps1)), xa_air_v_param_name(head(ps2))) and
-        al_equal(str(xa_air_v_param_type(head(ps1))), str(xa_air_v_param_type(head(ps2))))):
-        return xa_be_leaf_ub_params_match_p(tail(ps1), tail(ps2))
-    else:
-        return None
-
-# Check that rewritten entry AIR params `fps` match FFI `params` (`"f64"` iff FFI `"f64"`, else `"val"`).
-def xa_be_leaf_ub_params_ffi_ok_p(fps, params):
-    if ((fps is None) and (params is None)):
-        return True
-    elif ((fps is None) or (params is None)):
-        return None
-    elif al_truthy((
-        lambda want:
-            al_equal(str(xa_air_v_param_type(head(fps))), want)
-    )(("f64" if al_equal(xa_be_x64_param_fty(head(params)), "f64") else "val"))):
-        return xa_be_leaf_ub_params_ffi_ok_p(tail(fps), tail(params))
-    else:
-        return None
-
-# Add block parameter or instruction destination SSA names to `vt` (`name -> 'f64 | 'non-f64`), rejecting dupes/`f32`.
-def xa_be_leaf_ub_add_vtype(ps, vt):
-    if (ps is None):
-        return vt
-    else:
-        nm = xa_air_v_dst_name(head(ps))
-        ty = str(xa_air_v_dst_type(head(ps)))
-        if ((nm is None) or (nm in vt) or al_equal(ty, "f32")):
-            return sym("fail")
-        else:
-            return xa_be_leaf_ub_add_vtype(tail(ps), map_put(vt, nm, (sym("f64") if al_equal(ty, "f64") else sym("non-f64"))))
-
-# Collect `'f64 | 'non-f64` kinds for block parameter list `ps` in order.
-def xa_be_leaf_ub_param_kinds(ps, acc):
-    if (ps is None):
-        return reverse(acc)
-    else:
-        return xa_be_leaf_ub_param_kinds(tail(ps), cons((sym("f64") if al_equal(str(xa_air_v_param_type(head(ps))), "f64") else sym("non-f64")), acc))
-
-# Collect exact AIR type strings for block parameter list `ps` in order.
-def xa_be_leaf_ub_param_tys(ps, acc):
-    if (ps is None):
-        return reverse(acc)
-    else:
-        return xa_be_leaf_ub_param_tys(tail(ps), cons(str(xa_air_v_param_type(head(ps))), acc))
-
-# Record all single-dst instruction outputs of `insts[i..n)` into `vt`, failing on multi-dst/0-dst/duplicates.
-def xa_be_leaf_ub_vt_insts(insts, i, n, vt):
-    if (i >= n):
-        return vt
-    else:
-        dsts = xa_air_inst_dsts(xa_air_v_inst_at(insts, i))
-        vt1 = (xa_be_leaf_ub_add_vtype(dsts, vt) if (pairp(dsts) and (tail(dsts) is None)) else sym("fail"))
-        if al_eq(vt1, sym("fail")):
-            return sym("fail")
-        else:
-            return xa_be_leaf_ub_vt_insts(insts, al_wrap((i + 1)), n, vt1)
-
-# Build `(vtype bpt bpty)` from every block param and instruction dst of rewritten `lfn`, or `'fail`.
-def xa_be_leaf_ub_build_vt(blks, b, nb, entry, vt, bpt, bpty):
-    if (b >= nb):
-        return [vt, bpt, bpty]
-    else:
-        blk = xa_air_v_blk_at(blks, b)
-        bnm = xa_air_blk_name(blk)
-        bps = xa_air_blk_params(blk)
-        dup = (al_bool((b > 0)) and (al_bool((bnm in bpt)) or al_equal(bnm, entry)))
-        vt1 = (sym("fail") if al_truthy(dup) else xa_be_leaf_ub_add_vtype(bps, vt))
-        insts = xa_air_blk_insts(blk)
-        vt2 = (
-            sym("fail")
-            if al_eq(vt1, sym("fail"))
-            else xa_be_leaf_ub_vt_insts(insts, 0, xa_air_v_ninsts(insts), vt1)
-        )
-        if al_eq(vt2, sym("fail")):
-            return sym("fail")
-        else:
-            return xa_be_leaf_ub_build_vt(blks, al_wrap((b + 1)), nb, entry, vt2, (bpt if al_num_eq(b, 0) else map_put(bpt, bnm, xa_be_leaf_ub_param_kinds(bps, None))), (bpty if al_num_eq(b, 0) else map_put(bpty, bnm, xa_be_leaf_ub_param_tys(bps, None))))
-
-# Classify AIR operand `o` via `vt` as `'f64`, `'non-f64`, `'meta`, or `'bad` (undefined var or disallowed literal).
-def xa_be_leaf_ub_op_kind(o, vt):
-    if (not pairp(o)):
-        return sym("bad")
-    else:
-        tag = head(o)
-        if al_eq(tag, sym("var")):
-            if (pairp(tail(o)) and stringp(nth(1, o)) and (nth(1, o) in vt)):
-                return vt.get(nth(1, o))
-            else:
-                return sym("bad")
-        elif al_eq(tag, sym("imm-f")):
-            return sym("f64")
-        elif (al_eq(tag, sym("imm-i")) or al_eq(tag, sym("imm-nil")) or al_eq(tag, sym("imm-t"))):
-            return sym("non-f64")
-        elif (al_eq(tag, sym("imm-type")) or al_eq(tag, sym("imm-sym")) or al_eq(tag, sym("imm-fact"))):
-            return sym("meta")
-        else:
-            return sym("bad")
-
-# Return the exact AIR type string of operand `o` from `valtbl`, or `""` when unknown.
-def xa_be_leaf_ub_op_ty_str(o, valtbl):
-    ty = xa_air_v_op_type(o, valtbl)
-    if (ty is None):
-        return ""
-    else:
-        return str(ty)
-
-# Verify that every operand in `os` is `'non-f64` with a raw integer (or optionally `ptr`) AIR type.
-def xa_be_leaf_ub_all_raw_int_p(os, vt, valtbl, allow_ptr_p):
-    if (os is None):
-        return True
-    elif (al_eq(xa_be_leaf_ub_op_kind(head(os), vt), sym("non-f64")) and
-        al_truthy((
-            lambda ty:
-                al_or(
-                    xa_air_v_raw_int_type_p(ty),
-                    lambda: (al_equal(ty, "ptr") if al_truthy(allow_ptr_p) else None)
-                )
-        )(xa_be_leaf_ub_op_ty_str(head(os), valtbl)))):
-        return xa_be_leaf_ub_all_raw_int_p(tail(os), vt, valtbl, allow_ptr_p)
-    else:
-        return None
-
-# Verify exact arity and `'f64`/exact-type parity of edge arguments `args` against target param kinds `ks` and `tys`.
-def xa_be_leaf_ub_eargs_ok_p(args, ks, tys, vt, valtbl):
-    if ((args is None) and (ks is None) and (tys is None)):
-        return True
-    elif ((args is None) or (ks is None) or (tys is None)):
-        return None
-    elif (al_eq(xa_be_leaf_ub_op_kind(head(args), vt), head(ks)) and
-        al_equal(xa_be_leaf_ub_op_ty_str(head(args), valtbl), head(tys))):
-        return xa_be_leaf_ub_eargs_ok_p(tail(args), tail(ks), tail(tys), vt, valtbl)
-    else:
-        return None
-
-# Verify one block-ref terminator edge `(blk-ref tgt args)` against target block parameter signatures.
-def xa_be_leaf_ub_edge_ok_p(br, entry, bpt, bpty, vt, valtbl):
-    return (
-        (
-            lambda tgt:
-                (
-                    (
-                        xa_be_leaf_ub_eargs_ok_p(nth(2, br), bpt.get(tgt), bpty.get(tgt), vt, valtbl)
-                        if (tgt in bpt)
-                        else None
-                    )
-                    if (not al_equal(tgt, entry))
-                    else None
-                )
-        )(nth(1, br))
-        if al_truthy(xa_be_x64_leaf_bref_p(br))
-        else None
-    )
-
-# Strictly type-check one rewritten leaf instruction (destination + every operand) against `vt` and `valtbl`.
-def xa_be_leaf_ub_v_inst_p(ins, vt, valtbl):
-    op = str(xa_air_inst_op(ins))
-    args = xa_air_inst_args(ins)
-    nargs = xa_list_len(args)
-    dsts = xa_air_inst_dsts(ins)
-    dty = (str(xa_air_v_dst_type(head(dsts))) if (pairp(dsts) and (tail(dsts) is None)) else "")
-    a0 = (head(args) if pairp(args) else None)
-    a1 = (nth(1, args) if (nargs >= 2) else None)
-    return (
-        (
-            ((
-                al_equal(dty, "val") and
-                (
-                    al_bool(al_num_eq(nargs, 1)) and
-                    (
-                        pairp(a0) and
-                        (
-                            al_eq(head(a0), sym("imm-i")) or
-                            (al_eq(head(a0), sym("imm-nil")) or al_eq(head(a0), sym("imm-t")))
-                        )
-                    )
-                )
-            ) if al_equal(op, "h.const") else ((
-                al_equal(dty, "val") and
-                (
-                    al_bool(al_num_eq(nargs, 2)) and
-                    (
-                        al_eq(xa_be_leaf_ub_op_kind(a0, vt), sym("non-f64")) and
-                        (
-                            al_equal(xa_be_leaf_ub_op_ty_str(a0, valtbl), "val") and
-                            (pairp(a1) and al_eq(head(a1), sym("imm-fact")))
-                        )
-                    )
-                )
-            ) if al_equal(op, "h.refine") else ((
-                al_equal(dty, "i64") and
-                (
-                    al_bool(al_num_eq(nargs, 1)) and
-                    (
-                        al_eq(xa_be_leaf_ub_op_kind(a0, vt), sym("non-f64")) and
-                        al_equal(xa_be_leaf_ub_op_ty_str(a0, valtbl), "val")
-                    )
-                )
-            ) if al_equal(op, "l.val.bits") else ((
-                al_equal(dty, "val") and
-                (
-                    al_bool(al_num_eq(nargs, 1)) and
-                    (
-                        al_eq(xa_be_leaf_ub_op_kind(a0, vt), sym("non-f64")) and
-                        al_equal(xa_be_leaf_ub_op_ty_str(a0, valtbl), "i64")
-                    )
-                )
-            ) if al_equal(op, "l.fix.word") else ((
-                (
-                    (
-                        (
-                            (
-                                lambda a2, wk:
-                                    (
-                                        al_eq(xa_be_leaf_ub_op_kind(a1, vt), wk) and
-                                        (
-                                            al_eq(xa_be_leaf_ub_op_kind(a2, vt), wk) and
-                                            (
-                                                al_equal(xa_be_leaf_ub_op_ty_str(a1, valtbl), dty) and
-                                                al_equal(xa_be_leaf_ub_op_ty_str(a2, valtbl), dty)
-                                            )
-                                        )
-                                    )
-                            )(nth(2, args), (sym("f64") if al_equal(dty, "f64") else sym("non-f64")))
-                            if al_equal(xa_be_leaf_ub_op_ty_str(a0, valtbl), "b1")
-                            else None
-                        )
-                        if al_eq(xa_be_leaf_ub_op_kind(a0, vt), sym("non-f64"))
-                        else None
-                    )
-                    if (not al_equal(dty, "f32"))
-                    else None
-                )
-                if al_num_eq(nargs, 3)
-                else None
-            ) if al_equal(op, "l.select") else ((
-                al_equal(dty, "f64") and
-                (
-                    al_bool(al_num_eq(nargs, 2)) and
-                    (
-                        al_eq(xa_be_leaf_ub_op_kind(a0, vt), sym("f64")) and
-                        (
-                            al_eq(xa_be_leaf_ub_op_kind(a1, vt), sym("f64")) and
-                            (
-                                al_equal(xa_be_leaf_ub_op_ty_str(a0, valtbl), "f64") and
-                                al_equal(xa_be_leaf_ub_op_ty_str(a1, valtbl), "f64")
-                            )
-                        )
-                    )
-                )
-            ) if al_truthy(xa_be_x64_leaf_in_p(op, ["l.fadd", "l.fsub", "l.fmul", "l.fdiv", "l.fmin", "l.fmax"])) else ((
-                al_equal(dty, "f64") and
-                (
-                    al_bool(al_num_eq(nargs, 1)) and
-                    (
-                        al_eq(xa_be_leaf_ub_op_kind(a0, vt), sym("f64")) and
-                        al_equal(xa_be_leaf_ub_op_ty_str(a0, valtbl), "f64")
-                    )
-                )
-            ) if al_equal(op, "l.fsqrt") else ((
-                lambda rem:
-                    (
-                        al_equal(dty, "b1") and
-                        (
-                            al_bool(al_num_eq(xa_list_len(rem), 2)) and
-                            (
-                                al_eq(xa_be_leaf_ub_op_kind(nth(0, rem), vt), sym("f64")) and
-                                (
-                                    al_eq(xa_be_leaf_ub_op_kind(nth(1, rem), vt), sym("f64")) and
-                                    (
-                                        al_equal(xa_be_leaf_ub_op_ty_str(nth(0, rem), valtbl), "f64") and
-                                        al_equal(xa_be_leaf_ub_op_ty_str(nth(1, rem), valtbl), "f64")
-                                    )
-                                )
-                            )
-                        )
-                    )
-            )((tail(args) if (pairp(args) and al_eq(xa_air_v_op_tag(a0), sym("imm-sym"))) else args)) if al_equal(op, "l.fcmp") else ((
-                al_equal(dty, "f64") and
-                (
-                    al_bool(al_num_eq(nargs, 1)) and
-                    (
-                        al_eq(xa_be_leaf_ub_op_kind(a0, vt), sym("non-f64")) and
-                        al_equal(xa_be_leaf_ub_op_ty_str(a0, valtbl), "i64")
-                    )
-                )
-            ) if al_equal(op, "l.cvt.f64.i64") else ((
-                (
-                    (
-                        (
-                            lambda k1, t1:
-                                (
-                                    (al_eq(k1, sym("f64")) or al_eq(k1, sym("non-f64"))) and
-                                    (al_equal(t1, "f64") or al_equal(t1, "i64"))
-                                )
-                        )(xa_be_leaf_ub_op_kind(a1, vt), xa_be_leaf_ub_op_ty_str(a1, valtbl))
-                        if al_truthy(xa_be_leaf_op_ty_p(a0, dty))
-                        else None
-                    )
-                    if al_num_eq(nargs, 2)
-                    else None
-                )
-                if (al_equal(dty, "f64") or al_equal(dty, "i64"))
-                else None
-            ) if al_equal(op, "l.bitcast") else ((
-                lambda has_ty:
-                    (
-                        lambda src:
-                            (
-                                lambda st:
-                                    (
-                                        (
-                                            (
-                                                al_or(xa_air_v_raw_int_type_p(st), lambda: (al_equal(op, "l.zext") and al_equal(st, "b1")))
-                                                if al_eq(xa_be_leaf_ub_op_kind(src, vt), sym("non-f64"))
-                                                else None
-                                            )
-                                            if al_truthy((
-                                                (xa_be_leaf_op_ty_p(a0, dty) if al_num_eq(nargs, 2) else None)
-                                                if al_truthy(has_ty)
-                                                else al_bool(al_num_eq(nargs, 1))
-                                            ))
-                                            else None
-                                        )
-                                        if al_truthy(xa_air_v_raw_int_type_p(dty))
-                                        else None
-                                    )
-                            )(xa_be_leaf_ub_op_ty_str(src, valtbl))
-                    )((a1 if al_truthy(has_ty) else a0))
-            )((pairp(args) and al_eq(xa_air_v_op_tag(a0), sym("imm-type")))) if al_truthy(xa_be_x64_leaf_in_p(op, ["l.zext", "l.sext", "l.trunc"])) else ((
-                (xa_be_leaf_ub_all_raw_int_p(args, vt, valtbl, True) if al_num_eq(nargs, 2) else None)
-                if al_equal(dty, "b1")
-                else None
-            ) if al_truthy(xa_be_x64_leaf_in_p(
-                op,
-                ["l.eq", "l.ne", "l.lt", "l.le", "l.gt", "l.ge", "l.ult", "l.ule", "l.ugt", "l.uge"]
-            )) else (
-                (xa_be_leaf_ub_all_raw_int_p(args, vt, valtbl, None) if (nargs >= 1) else None)
-                if al_truthy(xa_air_v_raw_int_type_p(dty))
-                else None
-            )))))))))))))
-            if (al_len(dty) > 0)
-            else None
-        )
-        if al_truthy(xa_be_leaf_ub_op_ok_p(op))
-        else None
-    )
-
-# Verify all instructions `i..n-1` of one rewritten leaf block, also collecting fixnum rules onto `rules`.
-def xa_be_leaf_ub_v_insts(insts, i, n, vt, valtbl, rules):
-    if (i >= n):
-        return rules
-    else:
-        ins = xa_air_v_inst_at(insts, i)
-        dsts = xa_air_inst_dsts(ins)
-        d0 = (xa_air_v_dst_name(head(dsts)) if (pairp(dsts) and (tail(dsts) is None)) else None)
-        if (not al_truthy(xa_be_leaf_ub_v_inst_p(ins, vt, valtbl))):
-            return sym("fail")
-        else:
-            return xa_be_leaf_ub_v_insts(insts, al_wrap((i + 1)), n, vt, valtbl, xa_be_x64_leaf_inst_rule(str(xa_air_inst_op(ins)), xa_air_inst_args(ins), d0, rules))
-
-# Independently verify every block, instruction, terminator, and edge of rewritten `lfn` against `vt`/`bpt`/`bpty`.
-def xa_be_leaf_ub_verify_blks(blks, b, nb, entry, vt, bpt, bpty, valtbl, ret_air_ty, rules, edges, rets, bpm, pns):
-    if (b >= nb):
-        return [rules, edges, rets, bpm, pns]
-    else:
-        blk = xa_air_v_blk_at(blks, b)
-        bps = (None if al_num_eq(b, 0) else xa_air_blk_params(blk))
-        bnames = xa_be_x64_leaf_names(bps, None)
-        bpm1 = (bpm if al_num_eq(b, 0) else map_put(bpm, xa_air_blk_name(blk), bnames))
-        pns1 = xa_rev_prepend(bnames, pns)
-        insts = xa_air_blk_insts(blk)
-        r1 = xa_be_leaf_ub_v_insts(insts, 0, xa_air_v_ninsts(insts), vt, valtbl, rules)
-        tm = xa_air_blk_term(blk)
-        top = str(xa_air_term_op(tm))
-        ta = xa_air_term_args(tm)
-        ret_k = (sym("f64") if al_equal(ret_air_ty, "f64") else sym("non-f64"))
-        if al_eq(r1, sym("fail")):
-            return sym("fail")
-        elif (al_equal(top, "ret") and
-            al_num_eq(xa_list_len(ta), 1) and
-            (al_truthy(xa_be_leaf_op_var_p(head(ta))) or
-                (al_equal(ret_air_ty, "f64") and pairp(head(ta)) and al_eq(head(head(ta)), sym("imm-f")))) and
-            al_eq(xa_be_leaf_ub_op_kind(head(ta), vt), ret_k) and
-            al_equal(xa_be_leaf_ub_op_ty_str(head(ta), valtbl), ret_air_ty)):
-            return xa_be_leaf_ub_verify_blks(blks, al_wrap((b + 1)), nb, entry, vt, bpt, bpty, valtbl, ret_air_ty, r1, edges, cons(head(ta), rets), bpm1, pns1)
-        elif (al_equal(top, "jump") and
-            al_num_eq(xa_list_len(ta), 1) and
-            al_truthy(xa_be_leaf_ub_edge_ok_p(head(ta), entry, bpt, bpty, vt, valtbl))):
-            return xa_be_leaf_ub_verify_blks(blks, al_wrap((b + 1)), nb, entry, vt, bpt, bpty, valtbl, ret_air_ty, r1, cons(cons(nth(1, head(ta)), nth(2, head(ta))), edges), rets, bpm1, pns1)
-        elif (al_equal(top, "br") and
-            al_num_eq(xa_list_len(ta), 3) and
-            al_eq(xa_be_leaf_ub_op_kind(head(ta), vt), sym("non-f64")) and
-            al_equal(xa_be_leaf_ub_op_ty_str(head(ta), valtbl), "b1") and
-            al_truthy(xa_be_leaf_ub_edge_ok_p(nth(1, ta), entry, bpt, bpty, vt, valtbl)) and
-            al_truthy(xa_be_leaf_ub_edge_ok_p(nth(2, ta), entry, bpt, bpty, vt, valtbl))):
-            return xa_be_leaf_ub_verify_blks(blks, al_wrap((b + 1)), nb, entry, vt, bpt, bpty, valtbl, ret_air_ty, r1, cons(
-                cons(nth(1, nth(1, ta)), nth(2, nth(1, ta))),
-                cons(cons(nth(1, nth(2, ta)), nth(2, nth(2, ta))), edges)
-            ), rets, bpm1, pns1)
-        else:
-            return sym("fail")
-
-# Independently verify rewritten leaf AIR-L function `lfn` against FFI `params` and `ret-ty` (fail-closed on any type mismatch).
-def xa_be_leaf_ub_verify_fn(lfn, params, ret_ty, ret_air_ty):
-    blks = xa_air_fn_blocks(lfn)
-    nb = xa_air_v_nblks(blks)
-    valtbl = xa_air_fn_valtbl(lfn)
-    fps = xa_air_fn_params(lfn)
-    b0 = (xa_air_v_blk_at(blks, 0) if (nb > 0) else None)
-    vtr = (
-        sym("fail")
-        if ((b0 is None) or
-            (not al_truthy(xa_be_leaf_ub_params_match_p(fps, xa_air_blk_params(b0)))) or
-            (not al_truthy(xa_be_leaf_ub_params_ffi_ok_p(fps, params))))
-        else xa_be_leaf_ub_build_vt(blks, 0, nb, xa_air_blk_name(b0), {}, {}, {})
-    )
-    vr = (
-        sym("fail")
-        if al_eq(vtr, sym("fail"))
-        else xa_be_leaf_ub_verify_blks(blks, 0, nb, xa_air_blk_name(b0), nth(0, vtr), nth(1, vtr), nth(2, vtr), valtbl, ret_air_ty, xa_be_x64_leaf_param_rules(fps, params, None), None, None, {}, None)
-    )
-    if (al_eq(vr, sym("fail")) or (nth(2, vr) is None)):
-        return None
-    else:
-        srcs = xa_be_x64_leaf_edge_srcs(nth(1, vr), nth(3, vr), {})
-        if al_eq(srcs, sym("fail")):
-            return None
-        elif (al_equal(ret_ty, "i64") or al_equal(ret_ty, "int")):
-            rules = xa_be_x64_leaf_bparam_rules(nth(4, vr), srcs, nth(0, vr))
-            fm = xa_be_x64_leaf_fm_fix(rules, xa_be_x64_leaf_fm_init(rules, {}), al_wrap((xa_list_len(rules) + 1)))
-            return (xa_be_x64_leaf_all_fix_p(nth(2, vr), fm) if (not al_eq(fm, sym("fail"))) else None)
-        else:
-            return True
-
-# Check whether `ret` values across reachable blocks `vis` are all unboxed `f64` (for `void` returning `f64`).
-def xa_be_leaf_ub_rets_f64_p(blks, b, nb, vis, fv):
-    if (b >= nb):
-        return True
-    elif (not (b in vis)):
-        return xa_be_leaf_ub_rets_f64_p(blks, al_wrap((b + 1)), nb, vis, fv)
-    else:
-        tm = xa_air_blk_term(xa_air_v_blk_at(blks, b))
-        if al_equal(str(xa_air_term_op(tm)), "ret"):
-            a0 = head(xa_air_term_args(tm))
-            return (
-                (xa_be_leaf_ub_rets_f64_p(blks, al_wrap((b + 1)), nb, vis, fv) if (nth(1, a0) in fv) else None)
-                if al_truthy(xa_be_leaf_op_var_p(a0))
-                else None
-            )
-        else:
-            return xa_be_leaf_ub_rets_f64_p(blks, al_wrap((b + 1)), nb, vis, fv)
-
-# Unbox an `export-c` AIR-L function `fn` with scalar `f64`/int/bool FFI signature `(params, ret-ty)` into a pure
-# register-only AIR-L leaf function (unboxed `f64` params/returns, dead entry guards folded, `f64` boxes eliminated),
-# returning the rebuilt verified AIR-L function or `nil` when any proof obligation fails.
-def xa_be_leaf_unbox_air(fn, params, ret_ty):
-    fps = xa_air_fn_params(fn)
-    rets = xa_air_fn_rets(fn)
-    blks = xa_air_fn_blocks(fn)
-    nb = xa_air_v_nblks(blks)
-    b0 = (xa_air_v_blk_at(blks, 0) if (nb > 0) else None)
-    defs0 = xa_be_x64_leaf_add_defs(fps, {})
-    ssa = (
-        sym("fail")
-        if ((b0 is None) or
-            al_eq(defs0, sym("fail")) or
-            (not al_truthy(xa_be_x64_leaf_all_val_p(fps))) or
-            (not (pairp(rets) and (tail(rets) is None) and al_truthy(xa_air_v_type_is_p(head(rets), "val")))) or
-            (not al_num_eq(xa_list_len(fps), xa_list_len(params))) or
-            (not al_equal(xa_be_x64_leaf_names(xa_air_blk_params(b0), None), xa_be_x64_leaf_names(fps, None))))
-        else xa_be_leaf_ub_chk_ssa(blks, 0, nb, xa_air_blk_name(b0), defs0, {})
-    )
-    if al_eq(ssa, sym("fail")):
-        return None
-    else:
-        sd = xa_be_leaf_ub_seed(fps, params, {}, {}, {})
-        st0 = [nth(0, sd), nth(1, sd), {}, {}, {}, {}, {}, {}, {}, {}, {}]
-        sc = xa_be_leaf_ub_scan_blks(blks, tail(ssa), xa_air_blk_name(b0), [0], {}, {}, st0)
-        if al_eq(sc, sym("fail")):
-            return None
-        else:
-            vis = nth(0, sc)
-            folded = nth(1, sc)
-            st1 = nth(2, sc)
-            al = al_at(st1, 9)
-            bp = (
-                xa_be_leaf_ub_bparams(blks, nb, vis, folded, al_at(st1, 0))
-                if al_truthy(xa_be_leaf_ub_allocs_ok_p(map_keys(al), al))
-                else sym("fail")
-            )
-            if al_eq(bp, sym("fail")):
-                return None
-            else:
-                fv = head(bp)
-                fbp = tail(bp)
-                er = xa_be_leaf_ub_edges(blks, 0, nb, vis, folded, None, {}, None)
-                ret_f64_p = (
-                    True
-                    if al_equal(ret_ty, "f64")
-                    else (xa_be_leaf_ub_rets_f64_p(blks, 0, nb, vis, fv) if al_equal(ret_ty, "void") else None)
-                )
-                ret_air_ty = ("f64" if al_truthy(ret_f64_p) else "val")
-                nfps = xa_be_leaf_ub_rw_params(fps, nth(2, sd), None)
-                nblks = xa_be_leaf_ub_rw_blks(blks, 0, nb, vis, folded, nth(1, er), nth(2, sd), fbp, fv, al_at(st1, 6), al_at(st1, 7), al_at(st1, 10), al, ret_f64_p, None)
-                fn0 = xa_air_mk_fn(xa_air_fn_name(fn), nfps, [ret_air_ty], 0, 0, nblks, None, None, None, ["noguard"])
-                lfn = xa_air_opt_rebuild_fn(fn0, nblks)
-                if al_truthy(xa_be_leaf_ub_verify_fn(lfn, params, ret_ty, ret_air_ty)):
-                    return lfn
-                else:
-                    return None
 
 # SysV x86-64 volatile-only RA target for compiling register-only leaf clones (zero callee-saved registers).
 def xa_be_x64_leaf_ra_tgt_sysv():
@@ -2215,10 +1158,10 @@ def xa_be_x64_leaf_chk_loop_td(params, pos, gi, win64_p, use_bias, acc):
                 __th_5 = cons([27, 0, reg], __th_4)
                 __th_6 = cons([25, 11, 0], __th_5)
                 return xa_be_x64_leaf_chk_loop_td(tail(params), al_wrap((pos + 1)), al_wrap((gi + 1)), win64_p, use_bias, __th_6)
-            elif (al_equal(fty, "u64") or al_equal(fty, "c-ptr")):
+            elif (al_equal(fty, "u64") or al_equal(fty, "c-ptr") or al_equal(fty, "leaf-ptr56")):
                 __th_1 = acc
                 __th_2 = cons([1, 0, reg], __th_1)
-                __th_3 = cons([35, 0, 60], __th_2)
+                __th_3 = cons([35, 0, (56 if al_equal(fty, "leaf-ptr56") else 60)], __th_2)
                 __th_4 = cons([25, 11, 0], __th_3)
                 return xa_be_x64_leaf_chk_loop_td(tail(params), al_wrap((pos + 1)), al_wrap((gi + 1)), win64_p, use_bias, __th_4)
             else:
@@ -2254,8 +1197,11 @@ def xa_be_x64_leaf_chk_i64_or_loop(params, gi, seen_i64, acc):
                     else cons([148, 0, reg, 10, 0, 0], acc)
                 )
                 return xa_be_x64_leaf_chk_i64_or_loop(tail(params), al_wrap((gi + 1)), True, a1)
-            elif (al_equal(fty, "u64") or al_equal(fty, "c-ptr")):
-                a1 = cons([25, 11, 9], cons([35, 9, 60], cons([1, 9, reg], acc)))
+            elif (al_equal(fty, "u64") or al_equal(fty, "c-ptr") or al_equal(fty, "leaf-ptr56")):
+                a1 = cons(
+                    [25, 11, 9],
+                    cons([35, 9, (56 if al_equal(fty, "leaf-ptr56") else 60)], cons([1, 9, reg], acc))
+                )
                 return xa_be_x64_leaf_chk_i64_or_loop(tail(params), al_wrap((gi + 1)), seen_i64, a1)
             else:
                 return xa_be_x64_leaf_chk_i64_or_loop(tail(params), al_wrap((gi + 1)), seen_i64, acc)
@@ -2284,7 +1230,20 @@ def xa_be_x64_leaf_tag_args_td(params, pos, gi, fi, win64_p, acc):
             src = (nth(pos, [1, 2, 8, 9]) if al_truthy(win64_p) else nth(gi, [7, 6, 2, 1, 8, 9]))
             reg = (nth(gi, [1, 2, 8, 9]) if al_truthy(win64_p) else src)
             a0 = (cons([1, reg, src], acc) if (not al_num_eq(reg, src)) else acc)
-            a1 = (cons([34, reg, 3], a0) if (al_equal(fty, "i64") or al_equal(fty, "int") or al_equal(fty, "u64") or al_equal(fty, "c-ptr")) else (cons([34, reg, 3], cons([145, 32, reg, reg], a0)) if al_equal(fty, "i32") else (cons([34, reg, 3], cons([56, reg, reg], a0)) if al_equal(fty, "u32") else ((
+            a1 = (cons([34, reg, 3], a0) if (al_equal(fty, "i64") or
+                al_equal(fty, "int") or
+                al_equal(fty, "u64") or
+                al_equal(fty, "c-ptr") or
+                al_equal(fty, "leaf-ptr56")) else (a0 if al_equal(fty, "leaf-raw64") else ((
+                lambda __th_1:
+                    (
+                        lambda __th_2:
+                            (
+                                lambda __th_3:
+                                    (lambda __th_4: cons([141, reg], __th_4))(cons([140, "ne", reg], __th_3))
+                            )(cons([28, reg, reg], __th_2))
+                    )(cons([141, reg], __th_1))
+            )(a0) if al_equal(fty, "leaf-rawbool") else (cons([34, reg, 3], cons([145, 32, reg, reg], a0)) if al_equal(fty, "i32") else (cons([34, reg, 3], cons([56, reg, reg], a0)) if al_equal(fty, "u32") else ((
                 lambda __th_1:
                     (
                         lambda __th_2:
@@ -2299,17 +1258,23 @@ def xa_be_x64_leaf_tag_args_td(params, pos, gi, fi, win64_p, acc):
                                     )(cons([4, 11, 7], __th_3))
                             )(cons([28, reg, reg], __th_2))
                     )(cons([141, reg], __th_1))
-            )(a0) if al_equal(fty, "bool") else raise_err(("xa-be-x64-leaf-tag-args-td: unsupported type: " + fty))))))
+            )(a0) if al_equal(fty, "bool") else raise_err(("xa-be-x64-leaf-tag-args-td: unsupported type: " + fty))))))))
             return xa_be_x64_leaf_tag_args_td(tail(params), al_wrap((pos + 1)), al_wrap((gi + 1)), fi, win64_p, a1)
 
-# Emit a target-aware x86-64 `--lib` leaf-entry trampoline (Linux SysV, Android `tc-r15`, or Win64 COFF).
-# On Win64, the slow trampoline begins at non-dot local label `xa_lf_slow_<c-sym>` so `xa-obj-x64-collect-unwind`
-# emits exact `.pdata`/`.xdata` SEH unwind info for the framed slow path while `c-sym` remains a frameless leaf.
+# Emit a target-aware x86-64 `--lib` leaf-entry trampoline (Linux SysV, Android `tc-r15`, or Win64 COFF) in the
+# three-symbol layout: frameless `c-sym`, then `xa_lf_fast_<c-sym>` and `xa_lf_slow_<c-sym>` (local non-dot labels;
+# on Win64 `xa-obj-x64-collect-unwind` gives the framed slow path exact `.pdata`/`.xdata`).
 # The SysV v2 slow arm (`gs:` or `tc-r15`) already clears ffi-last-err with balanced rt_lib_err_active accounting.
+# Representation tags (nil for the int-only paths) pick each argument's entry check and packing.
 def xa_be_x64_leaf_emit_tramp_td(c_sym, alien_fn, params, ret_ty, on_err, clone, td):
+    return xa_be_x64_leaf_emit_tramp_tags(c_sym, alien_fn, params, ret_ty, on_err, clone, td, None)
+
+# Tag-aware x86-64 `--lib` leaf-entry trampoline (see `xa-be-x64-leaf-emit-tramp-td`).
+def xa_be_x64_leaf_emit_tramp_tags(c_sym, alien_fn, params, ret_ty, on_err, clone, td, tags):
+    eps = xa_be_leaf_entry_params(params, tags)
     win64_p = (xa_tgt_win64_abi_p(td) if (not (td is None)) else None)
     tc_r15_p = (xa_tgt_tc_r15_p(td) if (not (td is None)) else None)
-    l_slow = (("xa_lf_slow_" if al_truthy(win64_p) else ".Ltramp_slow_") + c_sym)
+    l_slow = xa_be_leaf_slow_lbl(c_sym)
     slow0 = (
         xa_be_x64_emit_export_c_tramp_win64_err(c_sym, alien_fn, params, ret_ty, on_err)
         if al_truthy(win64_p)
@@ -2334,12 +1299,143 @@ def xa_be_x64_leaf_emit_tramp_td(c_sym, alien_fn, params, ret_ty, on_err, clone,
                     )(cons([33, 11, 1], __th_2))
             )(cons([16, 11, "rt_lib_init_state"], __th_1))
     )([[0, c_sym]])
-    g1 = cons([5, "ne", l_slow], xa_be_x64_leaf_chk_args_td(params, win64_p, g0))
-    g2 = xa_be_x64_leaf_tag_args_td(params, 0, 0, 0, win64_p, g1)
+    g1 = cons([5, "ne", l_slow], xa_be_x64_leaf_chk_args_td(eps, win64_p, g0))
+    g2 = xa_be_x64_leaf_tag_args_td(eps, 0, 0, 0, win64_p, g1)
     if al_equal(head(slow0), [0, c_sym]):
-        return xa_rev_prepend(g2, xa_append_fast(clone, cons([0, l_slow], tail(slow0))))
+        return xa_rev_prepend(
+            g2,
+            cons([0, xa_be_leaf_fast_lbl(c_sym)], xa_append_fast(clone, cons([0, l_slow], tail(slow0))))
+        )
     else:
         raise RuntimeError(("xa-be-x64-leaf-emit-tramp-td: general trampoline must start at its C symbol: " + c_sym))
+
+# Build the verified register-only leaf body clone of export d (target label flbl) from idx for td as
+# `(clone . tags)` (tags nil for the int-only paths, the representation tags of a unified AIR-L clone otherwise), or
+# nil. Unified clones holding a `(trap "leaf_bail")` decline here: lowering it needs the explicit internal clone
+# context of the framed Tier-2 codegen (Section 3.5), never the `no-tc` attribute alone.
+def xa_be_x64_leaf_clone_try_tags(d, flbl, idx, td):
+    params = xa_ffi_exp_params(d)
+    ret_ty = str(xa_ffi_exp_ret(d))
+    c_sym = xa_ffi_exp_c_sym(d)
+    win64_p = (xa_tgt_win64_abi_p(td) if (not (td is None)) else None)
+    hit = idx.get(flbl)
+    has_f64 = (True if al_equal(ret_ty, "f64") else xa_be_leaf_has_f64_p(params))
+    name_ok = (
+        (
+            al_equal(string_downcase(str(xa_air_fn_name(head(hit)))), string_downcase(str(xa_ffi_exp_alien_fn(d))))
+            if al_truthy(xa_be_x64_leaf_sig_ok_td_p(params, ret_ty, win64_p, 0, 0))
+            else None
+        )
+        if pairp(hit)
+        else None
+    )
+    if (not al_truthy(name_ok)):
+        return None
+    elif al_truthy(has_f64):
+        u = xa_be_leaf_unbox_air_tags(head(hit), params, ret_ty)
+        cl = (
+            None
+            if ((u is None) or al_truthy(xa_be_leaf_fn_has_bail_p(head(u))))
+            else xa_be_x64_leaf_compile_clone_tags(head(u), flbl, c_sym, params, tail(u), win64_p, td)
+        )
+        if (cl is None):
+            return None
+        else:
+            return cons(cl, tail(u))
+    elif (al_truthy(win64_p) and al_truthy(xa_be_x64_leaf_air_ok_p(head(hit), params, ret_ty))):
+        cl = xa_be_x64_leaf_compile_clone(head(hit), flbl, c_sym, params, ret_ty, win64_p, td)
+        if (cl is None):
+            return None
+        else:
+            return cons(cl, None)
+    elif ((not al_truthy(win64_p)) and al_truthy(xa_be_x64_leaf_air_ok_p(head(hit), params, ret_ty))):
+        cl = xa_be_x64_leaf_clone_ir_opts(
+            tail(hit),
+            flbl,
+            (".Lleaf_" + c_sym),
+            (".Llf_" + (c_sym + "_")),
+            xa_be_x64_leaf_fix_regs(params, 0, None),
+            ret_ty,
+            None
+        )
+        if (cl is None):
+            return None
+        else:
+            return cons(cl, None)
+    else:
+        return None
+
+# Legacy clone entry (shared freestanding trampolines pack arguments without representation tags): a unified clone
+# is returned only when every tag packs identically there.
+def xa_be_x64_leaf_clone_try(d, flbl, idx, td):
+    r = xa_be_x64_leaf_clone_try_tags(d, flbl, idx, td)
+    if (pairp(r) and al_truthy(xa_be_leaf_legacy_tags_p(tail(r)))):
+        return head(r)
+    else:
+        return None
+
+# Build the leaf-entry trampoline of export d (target label flbl) from idx for target td, or nil when proofs decline.
+# Every eligible `--lib` export (int-only, f64, mixed, c-ptr, u64, bool) goes through the unified AIR-L pipeline and
+# the three-symbol layout; there is no separate int-only path.
+def xa_be_x64_leaf_tramp_try(d, flbl, idx, td):
+    u = xa_be_x64_leaf_u_try(d, flbl, idx, td)
+    if (u is None):
+        return None
+    else:
+        return xa_be_x64_leaf_emit_tramp3(
+            xa_ffi_exp_c_sym(d),
+            flbl,
+            xa_ffi_exp_params(d),
+            str(xa_ffi_exp_ret(d)),
+            xa_ffi_exp_on_error(d),
+            u,
+            td,
+            u[4]
+        )
+
+# Compile a unified AIR-L clone with MIR `ret-conv = nil` (the converted value is already in rax/xmm0) and the
+# tagged-argument registers taken from the representation tags.
+def xa_be_x64_leaf_compile_clone_tags(lfn, flbl, c_sym, params, tags, win64_p, td):
+    ra_tgt = (xa_be_x64_leaf_ra_tgt_win64() if al_truthy(win64_p) else xa_be_x64_leaf_ra_tgt_sysv())
+    fm = map_put({}, xa_air_fn_name(lfn), [flbl, ""])
+    cr = xa_be_x64_compile_fn_ra_sv_td_nhr(
+        lfn,
+        fm,
+        {},
+        xa_cmod_new(),
+        None,
+        True,
+        ra_tgt,
+        {},
+        td,
+        None,
+        None
+    )
+    if (al_truthy(xa_air_err_p(cr)) or (not (xa_cmod_xcmdata(nth(1, tail(cr))) is None))):
+        return None
+    else:
+        return xa_be_x64_leaf_clone_ir_opts(
+            nth(0, tail(cr)),
+            flbl,
+            (".Lleaf_" + c_sym),
+            (".Llf_" + (c_sym + "_")),
+            xa_be_x64_leaf_fix_regs_tags(xa_be_leaf_entry_params(params, tags), ([1, 2, 8, 9] if al_truthy(win64_p) else [7, 6, 2, 1, 8, 9]), 0, None),
+            xa_be_leaf_clone_ret_ty(lfn),
+            win64_p
+        )
+
+# Argument GPRs holding tagged fixnums after tag-aware entry packing (skipping `f64` params).
+def xa_be_x64_leaf_fix_regs_tags(eps, regs, gi, acc):
+    if (eps is None):
+        return acc
+    else:
+        fty = xa_be_x64_param_fty(head(eps))
+        if al_equal(fty, "f64"):
+            return xa_be_x64_leaf_fix_regs_tags(tail(eps), regs, gi, acc)
+        elif al_truthy(xa_be_leaf_tagged_fty_p(fty)):
+            return xa_be_x64_leaf_fix_regs_tags(tail(eps), regs, al_wrap((gi + 1)), cons(nth(gi, regs), acc))
+        else:
+            return xa_be_x64_leaf_fix_regs_tags(tail(eps), regs, al_wrap((gi + 1)), acc)
 
 # True when x86-64 MIR instruction `ins` unconditionally defines GPR `r` without reading `r` first.
 def xa_be_x64_leaf_pure_def_p(ins, r):
@@ -2567,6 +1663,34 @@ def xa_be_a64_leaf_compile_clone_opts(lfn, flbl, c_sym, ps, rt, untag_p):
 # Compile an unboxed AArch64 AIR-L leaf candidate `lfn` and verify/clone it; returns nil on any rejection.
 def xa_be_a64_leaf_compile_clone(lfn, flbl, c_sym, ps, rt):
     return xa_be_a64_leaf_compile_clone_opts(lfn, flbl, c_sym, ps, rt, None)
+
+# Compile a unified AArch64 AIR-L clone with `ret-conv = nil` and tag-derived tagged-argument registers.
+def xa_be_a64_leaf_compile_clone_tags(lfn, flbl, c_sym, ps, tags):
+    fm = map_put({}, xa_air_fn_name(lfn), [flbl, ""])
+    cr = xa_be_a64_compile_fn_with_tgt_sv_nhr(
+        lfn,
+        fm,
+        {},
+        xa_cmod_new(),
+        None,
+        True,
+        xa_be_a64_leaf_ra_tgt(),
+        {},
+        None
+    )
+    rc = xa_be_leaf_count_regs(ps, 0, 0)
+    if (al_truthy(xa_air_err_p(cr)) or (not (xa_cmod_xcmdata(nth(1, tail(cr))) is None))):
+        return None
+    else:
+        return xa_be_a64_leaf_clone_fp(
+            nth(0, tail(cr)),
+            flbl,
+            c_sym,
+            xa_be_a64_leaf_fix_regs(xa_be_leaf_entry_params(ps, tags), 0, None),
+            head(rc),
+            tail(rc),
+            xa_be_leaf_clone_ret_ty(lfn)
+        )
 
 # True when every FFI parameter in `params` is a 61-bit range-checked `i64`/`int`.
 # local

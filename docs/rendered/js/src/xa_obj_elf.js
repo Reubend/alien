@@ -1501,7 +1501,7 @@ function xaObjPruneBssBundle(bundle) {
 
 /** Build `.shstrtab` bytes and section-name offset table for executable section `text-sec-name` (default `".text"`). */
 // local
-function xaObjElfBuildShstr(textSecName) {
+function xaObjElfBuildShstr(textSecName, leafP) {
   const rtName = (".rela" + textSecName);
   const oText = 1n;
   const oData = al_wrap((oText + al_wrap((al_len(textSecName) + 1n))));
@@ -1524,8 +1524,9 @@ function xaObjElfBuildShstr(textSecName) {
     const __th_9 = xaObjElfPushCstr(".shstrtab", __th_8);
     return xaObjElfPushCstr(".note.GNU-stack", __th_9);
   })();
-  const shstrStr = xaObjElfBlistStrLoop(reverse(shstrRev), null, 0n, null);
-  return [shstrStr, oText, oData, oBss, oRt, oRd, oSym, oStr, oShstr, oGnu];
+  const oLeaf = al_wrap((oGnu + 16n));
+  const shstrStr = xaObjElfBlistStrLoop(reverse((al_truthy(leafP) ? xaObjElfPushCstr(".note.alien.leaf", shstrRev) : shstrRev)), null, 0n, null);
+  return [shstrStr, oText, oData, oBss, oRt, oRd, oSym, oStr, oShstr, oGnu, oLeaf];
 }
 
 /** Extract optional tail metadata slot `(text-sec-name text-align explicit-sizes-map)` from `bundle`, defaulting to `(".text" 32 nil)`. */
@@ -1922,7 +1923,15 @@ function xaObjElfEmit(bundle0) {
   const rdStr = xaObjElfEmitDrelocsFast(drelocs, bytesU32((al_truthy(isX64) ? 1n : 257n)), dataSz, localM, extIdxM, null, 0n, null);
   const rtSz = al_len(rtStr);
   const rdSz = al_len(rdStr);
-  const shs = xaObjElfBuildShstr(textSecName);
+  const leafNote = (() => {
+    const m = xaObjBLeafMeta(bundle);
+    if ((m === null)) {
+      return null;
+    } else {
+      return xaObjLeafElfNote(m);
+    }
+  })();
+  const shs = xaObjElfBuildShstr(textSecName, al_bool((!(leafNote === null))));
   const shstrStr = nth(0n, shs);
   const shstrSz = al_len(shstrStr);
   const _uchk = (
@@ -1948,9 +1957,11 @@ function xaObjElfEmit(bundle0) {
   const strOff = al_wrap((symOff + symSz));
   const shstrOff = al_wrap((strOff + strSz));
   const gnustackOff = al_wrap((shstrOff + shstrSz));
-  const shdrOff = xaObjElfAlign(gnustackOff, 8n);
-  const padShdr = al_wrap((shdrOff - gnustackOff));
-  const ehdrStr = xaObjElfBlistStrLoop(reverse(xaObjElfPushEhdr(eMachine, shdrOff, 10n, 8n, null)), null, 0n, null);
+  const leafOff = xaObjElfAlign(gnustackOff, 4n);
+  const leafEnd = ((leafNote === null) ? gnustackOff : al_wrap((leafOff + al_len(leafNote))));
+  const shdrOff = xaObjElfAlign(leafEnd, 8n);
+  const padShdr = al_wrap((shdrOff - leafEnd));
+  const ehdrStr = xaObjElfBlistStrLoop(reverse(xaObjElfPushEhdr(eMachine, shdrOff, ((leafNote === null) ? 10n : 11n), 8n, null)), null, 0n, null);
   const shdrRev = (() => {
     const __th_1 = null;
     const __th_2 = xaObjElfPushShdr(0n, 0n, 0n, 0n, 0n, 0n, 0n, 0n, 0n, 0n, __th_1);
@@ -1962,7 +1973,8 @@ function xaObjElfEmit(bundle0) {
     const __th_8 = xaObjElfPushShdr(nth(6n, shs), 2n, 0n, 0n, symOff, symSz, 7n, firstGlobal, 8n, 24n, __th_7);
     const __th_9 = xaObjElfPushShdr(nth(7n, shs), 3n, 0n, 0n, strOff, strSz, 0n, 0n, 1n, 0n, __th_8);
     const __th_10 = xaObjElfPushShdr(nth(8n, shs), 3n, 0n, 0n, shstrOff, shstrSz, 0n, 0n, 1n, 0n, __th_9);
-    return xaObjElfPushShdr(nth(9n, shs), 1n, 0n, 0n, gnustackOff, 0n, 0n, 0n, 1n, 0n, __th_10);
+    const __th_11 = xaObjElfPushShdr(nth(9n, shs), 1n, 0n, 0n, gnustackOff, 0n, 0n, 0n, 1n, 0n, __th_10);
+    return xaBeLeafElfNoteShdr(leafNote, nth(10n, shs), leafOff, __th_11);
   })();
   const shdrStr = xaObjElfBlistStrLoop(reverse(shdrRev), null, 0n, null);
   return bytesConcat(
@@ -1978,6 +1990,8 @@ function xaObjElfEmit(bundle0) {
       symStr,
       strStr,
       shstrStr,
+      ((leafNote === null) ? "" : xaObjElfZerosStr(al_wrap((leafOff - gnustackOff)))),
+      ((leafNote === null) ? "" : leafNote),
       xaObjElfZerosStr(padShdr),
       shdrStr
     ]

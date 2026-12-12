@@ -1790,12 +1790,15 @@
           (let ((pts (xa-dwc-dedup (xa-dwc-merge-asc (cons 0 (xa-dwc-ev-points evs fnlen nil)) tgts nil) -1 nil)))
             (xa-dw-x64-ffi-fix pts evs (map) fnlen pro (cons (xa-dwc-st-entry) 0) 8)))))))
 
-;; Reversed CFI instructions for one function, using FFI C callee-saved CFI for `export-c` / `ffi-callback` wrappers.
+;; Reversed CFI instructions for one function, using FFI C callee-saved CFI for `export-c` / `ffi-callback` wrappers;
+;; a precomputed op list in the seed slot (a Wave 4A-1 leaf fast body's descriptor-driven CFI) is used as is.
 (def xa-dw-fn-ops (s off fnlen seed-kind a64)
-  (if (and (fx= seed-kind 0) (fx> fnlen 0))
-    (let ((ffi (if a64 (xa-dwa-ffi-fn-ops s off fnlen) (xa-dw-x64-ffi-fn-ops s off fnlen))))
-      (if (not (null ffi)) ffi (xa-dwc-fn-ops s off fnlen seed-kind a64)))
-    (xa-dwc-fn-ops s off fnlen seed-kind a64)))
+  (cond
+    ((pairp seed-kind) seed-kind)
+    ((and (fx= seed-kind 0) (fx> fnlen 0))
+     (let ((ffi (if a64 (xa-dwa-ffi-fn-ops s off fnlen) (xa-dw-x64-ffi-fn-ops s off fnlen))))
+       (if (not (null ffi)) ffi (xa-dwc-fn-ops s off fnlen seed-kind a64))))
+    (t (xa-dwc-fn-ops s off fnlen seed-kind a64))))
 
 ;; Build `.debug_frame` FDEs using `xa-dw-fn-ops`: `#(fde-bytes count failed relocs)`.
 (def xa-dw-frames-loop (s base funcs pos acc rel nf nbad a64)

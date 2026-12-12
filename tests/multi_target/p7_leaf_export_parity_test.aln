@@ -1,6 +1,7 @@
 #!/usr/bin/env alien-run
 ;;; tests/multi_target/p7_leaf_export_parity_test.aln
-;;; End-to-end verification of Phase 7 Track 2 native --lib TC-free leaf export-c parity:
+;;; End-to-end verification of Phase 7 Track 2 native --lib TC-free leaf export-c parity (leaf audits over the decoded
+;;; Wave 4A-1 leaf metadata extents, tests/multi_target/p7_extent_audit.aln, docs/ALIEN-LEAF-CABI-DESIGN.md Test #15a):
 ;;;   1. Built-in dual-proof selftests (xa-be-x64-leaf-selftest, xa-be-a64-leaf-selftest),
 ;;;   2. Disassembly + ABI audits across ALL 8 native --lib targets:
 ;;;      x86-64-linux, x86-64-linux-android (0 %gs:), x86-64-pc-windows-msvc (Win64 volatile-only + SEH .pdata/.xdata),
@@ -13,6 +14,7 @@
 
 (import sh :as sh)
 (import str :as s)
+(import p7_extent_audit :as px)
 
 ;; Print PASS or raise immediately on a failed invariant.
 (def- p7-check ((name str) (ok bool)) -> bool !io
@@ -121,17 +123,6 @@
       (cdr ts)
       nil)))
 
-;; Collect lines until the slow-trampoline boundary or blank line (bounded by fuel).
-(def- p7-x64-fast-prefix ((rows (list str)) (fuel i64) (acc (list str))) -> (list str)
-  (cond
-    ((or (null rows) (fx<= fuel 0)) nil)
-    ((s/blank-p (car rows)) (reverse acc))
-    (t
-     (let ((i (p7-inst (car rows))))
-       (if (and (pairp i) (or (equal (car i) "push") (equal (car i) "pushq")) (equal (nth 1 i) "%rbx"))
-         (reverse acc)
-         (p7-x64-fast-prefix (cdr rows) (fx- fuel 1) (cons (car rows) acc)))))))
-
 ;; True when any line in xs contains any token in needles (ignoring `#` comments).
 (def- p7-any-token-p ((rows (list str)) (needles (list str))) -> bool
   (cond
@@ -150,30 +141,14 @@
     ((s/contains s (car ns)) t)
     (t (p7-str-has-any-p s (cdr ns)))))
 
-;; Count occurrences of instruction mnemonic op across rows.
-(def- p7-op-count ((rows (list str)) (op str) (n i64)) -> i64
-  (if (null rows) n (p7-op-count (cdr rows) op (if (equal (car (p7-inst (car rows))) op) (fx+ n 1) n))))
-
-;; Audit one x86-64 exported symbol (Linux SysV, Android tc-r15, or Win64 COFF).
+;; Audit one x86-64 slow-control export (Linux SysV, Android tc-r15, or Win64 COFF): `c-sym` keeps the general
+;; trampoline, whose first instruction is `push %rbx`. Leaf exports are audited over their metadata extents
+;; (`p7-audit-extent`).
 (def- p7-audit-x64-sym ((sym str) (rows (list str)) (leaf bool) (win64 bool)) -> bool !io
   (let* ((body (p7-sym-body rows (cat "<" sym ">:")))
-         (pre (if leaf (p7-x64-fast-prefix body 160 nil) nil))
-         (bad-regs (if win64
-                     '("%gs" "%rsp" "%rbp" "%rbx" "%rdi" "%rsi" "%r12" "%r13" "%r14" "%r15"
-                       "%xmm6" "%xmm7" "%xmm8" "%xmm9" "%xmm10" "%xmm11" "%xmm12" "%xmm13" "%xmm14" "%xmm15")
-                     '("%gs" "%rsp" "%rbp" "%rbx" "%r12" "%r13" "%r14" "%r15")))
-         (ok (and (pairp body)
-                  (if (not leaf)
-                    (let ((i0 (p7-inst (car body))))
-                      (and (or (equal (car i0) "push") (equal (car i0) "pushq")) (equal (nth 1 i0) "%rbx")))
-                    (and (pairp pre)
-                         (s/contains (car pre) "(%rip)")
-                         (fx> (fx+ (p7-op-count pre "retq" 0) (p7-op-count pre "ret" 0)) 0)
-                         (fx= (fx+ (p7-op-count pre "callq" 0) (p7-op-count pre "call" 0)) 0)
-                         (fx= (fx+ (p7-op-count pre "pushq" 0) (p7-op-count pre "push" 0)) 0)
-                         (fx= (fx+ (p7-op-count pre "popq" 0) (p7-op-count pre "pop" 0)) 0)
-                         (not (p7-any-token-p pre bad-regs)))))))
-    (p7-check (cat (if win64 "win64 " "x64 ") (if leaf "leaf " "slow ") sym) ok)))
+         (i0 (if (pairp body) (p7-inst (car body)) nil)))
+    (p7-check (cat (if win64 "win64 " "x64 ") "slow " sym)
+      (and (not leaf) (pairp i0) (or (equal (car i0) "push") (equal (car i0) "pushq")) (equal (nth 1 i0) "%rbx")))))
 
 ;; Audit a list of x86-64 exported symbols.
 (def- p7-audit-x64-syms ((syms (list str)) (rows (list str)) (leaf bool) (win64 bool)) -> bool !io
@@ -198,33 +173,14 @@
       (let ((i (p7-inst (car rows))))
         (and (not (member (car i) ops)) (not (p7-a64-bad-reg (cdr i) regs)) (p7-a64-clean (cdr rows) ops regs)))))
 
-;; Collect AArch64 leaf fast-path lines up to `sub sp, sp, ...`.
-(def- p7-a64-prefix ((rows (list str)) (fuel i64) (acc (list str))) -> (list str)
-  (cond
-    ((or (null rows) (fx<= fuel 0)) nil)
-    ((let ((i (p7-inst (car rows)))) (and (equal (car i) "sub") (equal (nth 1 i) "sp,") (equal (nth 2 i) "sp,")))
-     (reverse acc))
-    (t (p7-a64-prefix (cdr rows) (fx- fuel 1) (cons (car rows) acc)))))
-
-;; Audit one AArch64 exported symbol for TC-free leaf or general slow trampoline.
+;; Audit one AArch64 slow-control export: `c-sym` keeps the general trampoline, whose first instruction is
+;; `sub sp, sp, ...`. Leaf exports are audited over their metadata extents (`p7-audit-extent`).
 (def- p7-audit-a64-sym ((sym str) (table (list str)) (rows (list str)) (apple bool) (leaf bool)) -> bool !io
   (let* ((addr (p7-sym-addr table (if apple (cat "_" sym) sym)))
          (body (if (null addr) nil (p7-sym-body rows (cat addr " <"))))
-         (pre (if leaf (p7-a64-prefix body 250 nil) nil))
-         (bad-regs '("sp" "wsp" "x18" "w18" "x19" "x20" "x21" "x22" "x23" "x24" "x25" "x26" "x27" "x28" "x29" "x30"
-                     "d8" "d9" "d10" "d11" "d12" "d13" "d14" "d15" "q8" "q9" "q10" "q11" "q12" "q13" "q14" "q15")))
-    (p7-check (cat (if apple "apple-a64 " "a64 ") (if leaf "leaf " "slow ") sym)
-      (and (pairp body)
-           (if (not leaf)
-             (let ((i0 (p7-inst (car body))))
-               (and (equal (car i0) "sub") (equal (nth 1 i0) "sp,") (equal (nth 2 i0) "sp,")))
-             (and (pairp pre) (equal (car (p7-inst (car pre))) "adrp")
-                  (fx= (p7-op-count pre "ldar" 0) 2)
-                  (fx= (p7-op-count pre "ldarb" 0) 1)
-                  (fx> (p7-op-count pre "ret" 0) 0)
-                  (p7-a64-clean pre
-                    '("svc" "brk" "bl" "blr" "br" "str" "strb" "stur" "stp" "stlr" "ldp" "mrs" "msr" "sdiv" "udiv")
-                    bad-regs)))))))
+         (i0 (if (pairp body) (p7-inst (car body)) nil)))
+    (p7-check (cat (if apple "apple-a64 " "a64 ") "slow " sym)
+      (and (not leaf) (pairp i0) (equal (car i0) "sub") (equal (nth 1 i0) "sp,") (equal (nth 2 i0) "sp,")))))
 
 ;; Audit a list of AArch64 exported symbols.
 (def- p7-audit-a64-syms ((syms (list str)) (table (list str)) (rows (list str)) (apple bool) (leaf bool)) -> bool !io
@@ -303,8 +259,56 @@
       (and (p7-check (cat "Win64 SEH slow " sym " has full RUNTIME_FUNCTION") ok)
            (p7-audit-win64-seh-slows (cdr syms) rfm)))))
 
+;; Address (integer) of symbol sym in obj (llvm-nm, sitting next to llvm-objdump), or -1.
+(def- p7-nm-addr ((od str) (obj str) (sym str)) -> i64 (!io !exec)
+  (let ((rows (s/split-lines (p7-run (list (s/replace-all od "llvm-objdump" "llvm-nm") obj)))))
+    (p7-nm-addr-loop rows sym)))
+(def- p7-nm-addr-loop ((rows (list str)) (sym str)) -> i64
+  (if (null rows)
+    -1
+    (let ((ts (s/split-ws (car rows))))
+      (if (and (fx= (len ts) 3) (equal (nth 2 ts) sym)) (px/p7x-hex (nth 0 ts)) (p7-nm-addr-loop (cdr rows) sym)))))
+
+;; Wave 4A-1 whole-range leaf audit of export sym, driven by its decoded metadata record: tier 1, c_off at the export
+;; symbol, fast_off / slow_off at `xa_lf_fast_<sym>` / `xa_lf_slow_<sym>` (ELF and COFF), G and F tiling exactly, fill-only
+;; gaps, and the per-ISA register / mnemonic audit. Returns `G ++ F` as `mnemonic operands` rows.
+(def- p7-audit-extent ((od str) (obj str) (fmt str) (isa str) (sym str) (win64 bool) (recs any)) -> (list str) (!io !fs-ro !exec)
+  (let* ((r (if (stringp recs) nil (px/p7x-rec recs sym)))
+         (csym (if (equal fmt "macho") (cat "_" sym) sym))
+         (_m (p7-check (cat isa " " fmt " leaf " sym ": one metadata record, tier 1, c_off at the export symbol"
+                         (if (stringp recs) (cat " (" recs ")") ""))
+               (and (not (null r)) (fx= (nth 1 r) 1) (fx= (nth 2 r) (p7-nm-addr od obj csym)))))
+         (_n (if (equal fmt "macho") t
+               (p7-check (cat isa " " fmt " leaf " sym ": fast_off / slow_off at xa_lf_fast_ / xa_lf_slow_")
+                 (and (fx= (nth 4 r) (p7-nm-addr od obj (cat "xa_lf_fast_" sym))) (fx= (nth 6 r) (p7-nm-addr od obj (cat "xa_lf_slow_" sym)))))))
+         (g (px/p7x-range od obj (nth 2 r) (fx+ (nth 2 r) (nth 3 r))))
+         (f (px/p7x-range od obj (nth 4 r) (fx+ (nth 4 r) (nth 5 r))))
+         (_t (p7-check (cat isa " " fmt " leaf " sym ": G and F tile exactly (" (if (stringp g) g "G ok") ", " (if (stringp f) f "F ok") ")")
+               (and (pairp g) (pairp f))))
+         (_g (p7-check (cat isa " " fmt " leaf " sym ": gaps to fast_off and slow_off are alignment fill")
+               (and (px/p7x-gap-fill-p od obj (fx+ (nth 2 r) (nth 3 r)) (nth 4 r)) (px/p7x-gap-fill-p od obj (fx+ (nth 4 r) (nth 5 r)) (nth 6 r)))))
+         (why (if (equal isa "x86-64") (px/p7x-audit-x64 g f win64) (px/p7x-audit-a64 g f))))
+    (p7-check (cat isa " " fmt " leaf " sym ": whole-range G / F audit (canonical registers, implicit effects, ret exits)" (if (null why) "" (cat " (" why ")")))
+      (null why))
+    (p7-gf-rows (append g f) nil)))
+(def- p7-gf-rows ((xs any) (acc (list str))) -> (list str)
+  (if (null xs) (reverse acc) (p7-gf-rows (cdr xs) (cons (cat (nth 2 (car xs)) " " (nth 3 (car xs))) acc))))
+(def- p7-audit-extents ((od str) (obj str) (fmt str) (isa str) (syms (list str)) (win64 bool) (recs any)) -> bool (!io !fs-ro !exec)
+  (or (null syms) (progn (p7-audit-extent od obj fmt isa (car syms) win64 recs) (p7-audit-extents od obj fmt isa (cdr syms) win64 recs))))
+
+;; Test #15a extent-audit negatives on synthetic llvm-objdump rows: every control passes, every negative fails.
+(def- p7-extent-negatives () -> bool !io
+  (p7-extent-neg-loop (px/p7x-negatives)))
+(def- p7-extent-neg-loop ((cs any)) -> bool !io
+  (or (null cs)
+      (let ((c (car cs)))
+        (p7-check (cat "extent audit " (if (nth 1 c) "control passes: " "negative fails: ") (nth 0 c)
+                       (if (stringp (nth 2 c)) (cat " (" (nth 2 c) ")") ""))
+          (if (nth 1 c) (null (nth 2 c)) (stringp (nth 2 c))))
+        (p7-extent-neg-loop (cdr cs)))))
+
 ;; Audit Linux x86-64, Android x86-64, and Win64 COFF objects, returning `(lin-obj and-obj win-obj)`.
-(def- p7-audit-x64-targets ((alien str) (od (? str)) (ro (? str)) (dir str) (src str)) -> (list str) (!io !exec)
+(def- p7-audit-x64-targets ((alien str) (od (? str)) (ro (? str)) (dir str) (src str)) -> (list str) (!io !exec !fs-ro)
   (let ((lin (cat dir "/x86-64-linux.o"))
         (and-o (cat dir "/x86-64-linux-android.o"))
         (win (cat dir "/x86-64-pc-windows-msvc.obj")))
@@ -317,17 +321,18 @@
             (arows (s/split-lines (p7-run (list od "-d" "--no-show-raw-insn" and-o))))
             (wrows (s/split-lines (p7-run (list od "-d" "--no-show-raw-insn" win)))))
         (print "=== x86-64-linux --lib ===")
-        (p7-audit-x64-syms (cons "leaf_f64_sum8" (p7-common-leaves)) lrows t nil)
+        (p7-audit-extents od lin "elf" "x86-64" (cons "leaf_f64_sum8" (p7-common-leaves)) nil (px/p7x-records od lin "elf"))
         (p7-audit-x64-syms (p7-common-slows) lrows nil nil)
         (print "=== x86-64-linux-android --lib ===")
         (p7-check "Android x64 whole object has zero %gs:" (not (p7-any-token-p arows '("%gs:"))))
-        (p7-audit-x64-syms (cons "leaf_f64_sum8" (p7-common-leaves)) arows t nil)
+        (p7-audit-extents od and-o "elf" "x86-64" (cons "leaf_f64_sum8" (p7-common-leaves)) nil (px/p7x-records od and-o "elf"))
         (p7-audit-x64-syms (p7-common-slows) arows nil nil)
         (print "=== x86-64-pc-windows-msvc --lib ===")
-        (p7-audit-x64-syms (p7-common-leaves) wrows t t)
+        (p7-audit-extents od win "coff" "x86-64" (p7-common-leaves) t (px/p7x-records od win "coff"))
         (p7-audit-x64-syms (cons "leaf_f64_sum8" (p7-common-slows)) wrows nil t)
-        (let ((mix-fi (p7-x64-fast-prefix (p7-sym-body wrows "<leaf_mix_fi>:") 80 nil))
-              (mix-if (p7-x64-fast-prefix (p7-sym-body wrows "<leaf_mix_if>:") 80 nil)))
+        (let* ((wrecs (px/p7x-records od win "coff"))
+               (mix-fi (p7-audit-extent od win "coff" "x86-64" "leaf_mix_fi" t wrecs))
+               (mix-if (p7-audit-extent od win "coff" "x86-64" "leaf_mix_if" t wrecs)))
           (p7-check "Win64 positional leaf_mix_fi uses rdx + xmm0"
             (and (p7-any-token-p mix-fi '("%rdx")) (p7-any-token-p mix-fi '("%xmm0"))))
           (p7-check "Win64 positional leaf_mix_if uses rcx + xmm1"
@@ -342,7 +347,7 @@
 
 ;; Audit all 5 ARM64 --lib targets, returning `(linux-obj darwin-obj)`.
 (def- p7-audit-a64-targets ((alien str) (od (? str)) (dir str) (src str) (targets (list str)) (acc (list str)))
-    -> (list str) (!io !exec)
+    -> (list str) (!io !fs-ro !exec)
   (if (null targets)
     (reverse acc)
     (let* ((target (car targets))
@@ -355,7 +360,8 @@
         (let ((table (s/split-lines (p7-run (list od "-t" obj))))
               (rows (s/split-lines (p7-run (list od "-d" "-r" "--no-show-raw-insn" obj)))))
           (if apple (p7-check (cat target " zero svc and x18/w18") (p7-a64-clean rows '("svc") '("x18" "w18"))) nil)
-          (p7-audit-a64-syms (cons "leaf_f64_sum8" (p7-common-leaves)) table rows apple t)
+          (p7-audit-extents od obj (if apple "macho" "elf") "aarch64" (cons "leaf_f64_sum8" (p7-common-leaves)) nil
+            (px/p7x-records od obj (if apple "macho" "elf")))
           (p7-audit-a64-syms (p7-common-slows) table rows apple nil)))
       (p7-audit-a64-targets alien od dir src (cdr targets) (cons obj acc)))))
 
@@ -580,6 +586,7 @@
     (p7-check "native compiler and CLI available" (and (sh/file-p alien) (sh/file-p comp)))
     (p7-check "xa-be-x64-leaf-selftest OK" (s/contains (p7-run (list comp "--call" "xa-be-x64-leaf-selftest")) "OK "))
     (p7-check "xa-be-a64-leaf-selftest OK" (s/contains (p7-run (list comp "--call" "xa-be-a64-leaf-selftest")) "OK "))
+    (p7-extent-negatives)
     (write-file src (p7-lib-src))
     (let* ((x64-objs (p7-audit-x64-targets alien od ro dir src))
            (a64-objs (p7-audit-a64-targets alien od dir src

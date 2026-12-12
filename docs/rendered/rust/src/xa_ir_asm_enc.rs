@@ -4994,7 +4994,8 @@ pub fn xa_obj_x64_collect_unwind(insts: Val, pos: Val, tc_r15_p: Val, fn_: Val, 
                 } else if (op == 20) {
                     xa_obj_x64_collect_unwind(tail(insts), npos, tc_r15_p, fn_, start, sym("fppush"), rel, cons(vec![sym("alloc"), rel, 8], ops), al_wrap((nk + 1)), acc)
                 } else {
-                    xa_obj_x64_collect_unwind(tail(insts), npos, tc_r15_p, fn_, start, sym("done"), pro, xa_obj_x64_unw_fp_close(fn_, ops, pro, nk), 0, acc)
+                    let lc = xa_obj_x64_leaf_unw_close(fn_, ins, ops, pro, rel, nk);
+                    xa_obj_x64_collect_unwind(tail(insts), npos, tc_r15_p, fn_, start, sym("done"), head(lc), tail(lc), 0, acc)
                 }
             } else {
                 if (op == 18) {

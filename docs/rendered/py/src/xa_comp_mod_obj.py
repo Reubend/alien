@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 208 fns, 0 structs | 23 effectful]
+# [Alien pure view (python) | 210 fns, 0 structs | 24 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -1544,7 +1544,13 @@ def xa_obj_emit_elf_with_dbg(bundle, cmod, td):
         sp = xa_dwo_split_xdbg_bundle(bundle)
         obj = xa_obj_elf_emit(head(sp))
         tt = xa_cmod_typtbl(cmod)
-        extra = [tail(sp), xa_cmod_xcmdbg(cmod), xa_cmod_xcmfuns(cmod), (head(tt) if pairp(tt) else None)]
+        extra = [
+            tail(sp),
+            xa_cmod_xcmdbg(cmod),
+            xa_cmod_xcmfuns(cmod),
+            (head(tt) if pairp(tt) else None),
+            xa_obj_b_leaf_unw(head(sp))
+        ]
         return xa_dwarf_obj_add_ext(obj, dbg, extra)
 
 # True when any runtime symbol name in `refs` belongs to the `ext-bytes` subsystem.
@@ -1685,7 +1691,12 @@ def xa_obj_finish_x64_tmpl(cmod0, top_fn, lib_p, lib_pfx, exps, exts, tgt_desc, 
         cons(sym("rt-bss-labels"), rt_bss_labels),
         cons(sym("target"), tgt_desc)
     ]
-    bundle = xa_obj_x64_emit_bundle_with_tmpl(ncode, ndata, head(tail(rt_split)), gdefs, ext_syms, bopts, rt_pos, rt_sdefs, rt_cacc)
+    bundle = xa_obj_leaf_attach(
+        xa_obj_x64_emit_bundle_with_tmpl(ncode, ndata, head(tail(rt_split)), gdefs, ext_syms, bopts, rt_pos, rt_sdefs, rt_cacc),
+        ncode,
+        "x86-64",
+        (exp_csyms if al_truthy(lib_p) else None)
+    )
     return xa_obj_emit_elf_with_dbg(bundle, modf, tgt_desc)
 
 # Emit x86-64 relocatable ELF64 or PE/COFF .obj bytes from prepared cmod, user lmod, and target options.
@@ -1973,7 +1984,12 @@ def xa_obj_finish_x64(cmod0, lmod, top_fn, fn_lbl_map, data_map, lib_p, lib_pfx,
                 cons(sym("win64"), win64_p),
                 cons(sym("target"), tgt_desc)
             ]
-            bundle = xa_emit_x64_obj_bundle_opts(ncode, ndata, head(tail(rt_split)), gdefs, ext_syms, bopts)
+            bundle = xa_obj_leaf_attach(
+                xa_emit_x64_obj_bundle_opts(ncode, ndata, head(tail(rt_split)), gdefs, ext_syms, bopts),
+                ncode,
+                "x86-64",
+                (exp_csyms if al_truthy(lib_p) else None)
+            )
             if ((not (tgt_desc is None)) and al_truthy(xa_tgt_coff_p(tgt_desc))):
                 dbg = (nth(8, tgt_desc) if (xa_list_len(tgt_desc) > 8) else None)
                 if (dbg is None):
@@ -2373,7 +2389,12 @@ def xa_obj_a64_build_bundle(ir, lib_p, lib_pfx, minos, sdk, exts, tgt_desc):
         cons(sym("sdk"), xa_obj_parse_ver(sdk)),
         cons(sym("bss-lbls"), nth(4, ir))
     ]
-    bundle = xa_be_a64_emit_obj_bundle(nth(0, ir), nth(1, ir), nth(2, ir), nth(3, ir), None, tgt_desc, opts)
+    bundle = xa_obj_leaf_attach(
+        xa_be_a64_emit_obj_bundle(nth(0, ir), nth(1, ir), nth(2, ir), nth(3, ir), None, tgt_desc, opts),
+        nth(0, ir),
+        "aarch64",
+        xa_be_leaf_gm_exports(nth(3, ir), lib_p, lib_pfx)
+    )
     _xchk = xa_obj_check_exts(xa_obj_b_exts(bundle), xa_obj_allowed_exts_td(exts, tgt_desc))
     return bundle
 
@@ -2387,12 +2408,12 @@ def xa_obj_finish_a64(cmod0, lmod, top_fn, fn_lbl_map, data_map, lib_p, lib_pfx,
     if al_truthy(xa_tgt_apple_p(tgt_desc)):
         sp = (cons(bundle, None) if (dbg is None) else xa_dwo_split_xdbg_bundle(bundle))
         pb = xa_obj_prune_bss_bundle(head(sp))
-        obj = xa_obj_macho_emit(pb)
+        obj = xa_obj_leaf_apple_emit(pb, tgt_desc)
         if (dbg is None):
             return obj
         else:
             tt = xa_cmod_typtbl(cmod0)
-            extra = [tail(sp), dctx, xa_cmod_xcmfuns(cmod0), (head(tt) if pairp(tt) else None)]
+            extra = [tail(sp), dctx, xa_cmod_xcmfuns(cmod0), (head(tt) if pairp(tt) else None), xa_obj_b_leaf_unw(pb)]
             return xa_dwarf_obj_macho_add_ext(obj, dbg, cons(xa_obj_b_locals(pb), xa_obj_b_globals(pb)), extra)
     elif (dbg is None):
         return xa_obj_elf_emit(bundle)
@@ -2400,7 +2421,13 @@ def xa_obj_finish_a64(cmod0, lmod, top_fn, fn_lbl_map, data_map, lib_p, lib_pfx,
         sp = xa_dwo_split_xdbg_bundle(bundle)
         obj = xa_obj_elf_emit(head(sp))
         tt = xa_cmod_typtbl(cmod0)
-        extra = [tail(sp), dctx, xa_cmod_xcmfuns(cmod0), (head(tt) if pairp(tt) else None)]
+        extra = [
+            tail(sp),
+            dctx,
+            xa_cmod_xcmfuns(cmod0),
+            (head(tt) if pairp(tt) else None),
+            xa_obj_b_leaf_unw(head(sp))
+        ]
         return xa_dwarf_obj_add_ext(obj, dbg, extra)
 
 # Find the last '/' index in path string s, or -1 if none.
@@ -3195,8 +3222,14 @@ def xa_compile_air_obj_cli():
 # local
 # !caps: (!io !fs !exec !try !jit)
 def xa_compile_air_obj_cli_hosted(av):
-    defaults = map_put(map_put(map_put(map_put({}, "target", "x86-64-linux"), "caps", "all"), "shake", True), "lib-prefix", "")
-    opts = xa_obj_cli_parse(av, defaults)
+    return xa_compile_air_obj_cli_opts(xa_obj_cli_parse(av, xa_obj_cli_hosted_defaults()))
+
+def xa_obj_cli_hosted_defaults():
+    return map_put(map_put(map_put(map_put({}, "target", "x86-64-linux"), "caps", "all"), "shake", True), "lib-prefix", "")
+
+# Hosted object CLI over a parsed options map (also run by the harness-only Test #12 Apple negative control).
+# !caps: (!io !fs !exec !try !jit)
+def xa_compile_air_obj_cli_opts(opts):
     out_obj = opts.get("out-obj")
     _ochk = (
         True
@@ -3242,7 +3275,7 @@ def xa_compile_air_obj_cli_hosted(av):
         else None
     )
     wo1 = (wo if (wdbg is None) else map_put(({} if (wo is None) else wo), "dbg", wdbg))
-    td = (xa_append_fast(td0, [wo1]) if (not (wo1 is None)) else (xa_append_fast(td0, [adbg]) if (not (adbg is None)) else td0))
+    td = (xa_append_fast(td0, [wo1]) if (not (wo1 is None)) else (xa_obj_leaf_twin_td(xa_append_fast(td0, [adbg]), opts) if (not (adbg is None)) else xa_obj_leaf_twin_td(td0, opts)))
     lib_p = al_bool((not (opts.get("lib") is None)))
     fs_p = al_bool((not (opts.get("freestanding") is None)))
     _fchk = (

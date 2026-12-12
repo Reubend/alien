@@ -936,7 +936,7 @@
                       tail)))))))))))
 
 ;; Build `.shstrtab` bytes and section-name offset table for executable section `text-sec-name` (default `".text"`).
-(def- xa-obj-elf-build-shstr (text-sec-name)
+(def- xa-obj-elf-build-shstr (text-sec-name leaf-p)
   (let* ((rt-name (cat ".rela" text-sec-name))
          (o-text 1)
          (o-data (fx+ o-text (fx+ (len text-sec-name) 1)))
@@ -957,8 +957,9 @@
                       (xa-obj-elf-push-cstr ".strtab")
                       (xa-obj-elf-push-cstr ".shstrtab")
                       (xa-obj-elf-push-cstr ".note.GNU-stack")))
-         (shstr-str (xa-obj-elf-blist-str-loop (reverse shstr-rev) nil 0 nil)))
-    (list shstr-str o-text o-data o-bss o-rt o-rd o-sym o-str o-shstr o-gnu)))
+         (o-leaf (fx+ o-gnu 16))
+         (shstr-str (xa-obj-elf-blist-str-loop (reverse (if leaf-p (xa-obj-elf-push-cstr ".note.alien.leaf" shstr-rev) shstr-rev)) nil 0 nil)))
+    (list shstr-str o-text o-data o-bss o-rt o-rd o-sym o-str o-shstr o-gnu o-leaf)))
 
 ;; Extract optional tail metadata slot `(text-sec-name text-align explicit-sizes-map)` from `bundle`, defaulting to `(".text" 32 nil)`.
 (def- xa-obj-elf-tail-meta (bundle)
@@ -1291,7 +1292,8 @@
          (rd-str (xa-obj-elf-emit-drelocs-fast drelocs (bytes-u32 (if is-x64 1 257)) data-sz local-m ext-idx-m nil 0 nil))
          (rt-sz (len rt-str))
          (rd-sz (len rd-str))
-         (shs (xa-obj-elf-build-shstr text-sec-name))
+         (leaf-note (let ((m (xa-obj-b-leaf-meta bundle))) (if (null m) nil (xa-obj-leaf-elf-note m))))
+         (shs (xa-obj-elf-build-shstr text-sec-name (not (null leaf-note))))
          (shstr-str (nth 0 shs))
          (shstr-sz (len shstr-str))
          (_uchk (if (or (> first-global 4294967295) (> ext-start 4294967295) (> str-sz 4294967295))
@@ -1314,10 +1316,12 @@
          (str-off (fx+ sym-off sym-sz))
          (shstr-off (fx+ str-off str-sz))
          (gnustack-off (fx+ shstr-off shstr-sz))
-         (shdr-off (xa-obj-elf-align gnustack-off 8))
-         (pad-shdr (fx- shdr-off gnustack-off))
+         (leaf-off (xa-obj-elf-align gnustack-off 4))
+         (leaf-end (if (null leaf-note) gnustack-off (fx+ leaf-off (string-length leaf-note))))
+         (shdr-off (xa-obj-elf-align leaf-end 8))
+         (pad-shdr (fx- shdr-off leaf-end))
          ;; Encode 64-byte Elf64_Ehdr and 640-byte Elf64_Shdr table
-         (ehdr-str (xa-obj-elf-blist-str-loop (reverse (xa-obj-elf-push-ehdr e-machine shdr-off 10 8 nil)) nil 0 nil))
+         (ehdr-str (xa-obj-elf-blist-str-loop (reverse (xa-obj-elf-push-ehdr e-machine shdr-off (if (null leaf-note) 10 11) 8 nil)) nil 0 nil))
          (shdr-rev (->> nil
                      ;; [0] SHT_NULL
                      (xa-obj-elf-push-shdr 0 0 0 0 0 0 0 0 0 0)
@@ -1338,7 +1342,9 @@
                      ;; [8] .shstrtab (SHT_STRTAB = 3)
                      (xa-obj-elf-push-shdr (nth 8 shs) 3 0 0 shstr-off shstr-sz 0 0 1 0)
                      ;; [9] .note.GNU-stack (SHT_PROGBITS = 1, flags = 0, size = 0)
-                     (xa-obj-elf-push-shdr (nth 9 shs) 1 0 0 gnustack-off 0 0 0 1 0)))
+                     (xa-obj-elf-push-shdr (nth 9 shs) 1 0 0 gnustack-off 0 0 0 1 0)
+                     ;; [10] optional .note.alien.leaf (SHT_NOTE = 7, non-allocated): Wave 4A-1 leaf-export metadata
+                     (xa-be-leaf-elf-note-shdr leaf-note (nth 10 shs) leaf-off)))
          (shdr-str (xa-obj-elf-blist-str-loop (reverse shdr-rev) nil 0 nil)))
     (bytes-concat
       (list ehdr-str
@@ -1352,6 +1358,8 @@
             sym-str
             str-str
             shstr-str
+            (if (null leaf-note) "" (xa-obj-elf-zeros-str (fx- leaf-off gnustack-off)))
+            (if (null leaf-note) "" leaf-note)
             (xa-obj-elf-zeros-str pad-shdr)
             shdr-str))))
 

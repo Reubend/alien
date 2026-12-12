@@ -3792,7 +3792,8 @@ def xa_obj_x64_collect_unwind(insts, pos, tc_r15_p, fn, start, mode, pro, ops, n
                 elif al_num_eq(op, 20):
                     return xa_obj_x64_collect_unwind(tail(insts), npos, tc_r15_p, fn, start, sym("fppush"), rel, cons([sym("alloc"), rel, 8], ops), al_wrap((nk + 1)), acc)
                 else:
-                    return xa_obj_x64_collect_unwind(tail(insts), npos, tc_r15_p, fn, start, sym("done"), pro, xa_obj_x64_unw_fp_close(fn, ops, pro, nk), 0, acc)
+                    lc = xa_obj_x64_leaf_unw_close(fn, ins, ops, pro, rel, nk)
+                    return xa_obj_x64_collect_unwind(tail(insts), npos, tc_r15_p, fn, start, sym("done"), head(lc), tail(lc), 0, acc)
             else:
                 if al_num_eq(op, 18):
                     return xa_obj_x64_collect_unwind(tail(insts), npos, tc_r15_p, fn, start, sym("nofp"), rel, cons(xa_obj_x64_unw_push_op(nth(1, ins), rel), ops), nk, acc)

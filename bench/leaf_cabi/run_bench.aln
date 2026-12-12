@@ -1,0 +1,492 @@
+#!/usr/bin/env alien-run
+;;; bench/leaf_cabi/run_bench.aln -- Section 6.3 timing runner of docs/ALIEN-LEAF-CABI-DESIGN.md (x86-64 Linux SysV).
+;;;
+;;; Usage: alien-run bench/leaf_cabi/run_bench.aln --build-base-rev <rev> [--cpu N|auto] [--quiet-wait S] [--calls N] [--reps N]
+;;;          [--out <json>]
+;;;        alien-run bench/leaf_cabi/run_bench.aln --base-alien <path> [--base-rev <claimed rev>] [...]
+;;;        alien-run bench/leaf_cabi/run_bench.aln --info-only [--build-base-rev <rev> | --base-alien <path>] [...]
+;;;
+;;; Builds kernels.aln + arms.aln with the Section 6.1 flags (-O2 --lib --strict-c-abi --strict-types --caps ffi), checks
+;;; the Wave 4A-1 tiers from the object's leaf metadata (qualify.aln --records), globalizes every xa_lf_slow_<c-sym>,
+;;; links harness.c (gcc -O3 -DNEW_LAYOUT) and runs it pinned with taskset; the same sources built by --base-alien (a
+;;; pre-Wave-4A-1 compiler CLI) are linked and timed as the re-measured baseline. Arms per kernel: the leaf call through
+;;; c-sym, the direct forced-slow call of xa_lf_slow_<c-sym>, the baseline call, and a C -O3 comparator; plus the
+;;; Section 6.3 negative arms (1) forced slow without dereferencing (add1_int_pure at 2^60, ptr_add at 2^56 with a
+;;; checked uintptr_t comparator), (2) the first call on a fresh thread, (3) the nested reentrant C callback (exports
+;;; called from inside an Alien -> C call: the leaf, the declined export, and the forced-slow call), and (4) the trapped
+;;; error path.
+;;;
+;;; Regression mode (the default) is the single no-regression rule, applied to every declined export and every
+;;; forced-slow arm against the baseline: median_new - median_base <= max(0.02 * median_base, 3 cycles), in core cycles
+;;; per call from the PMU over 9 interleaved new / baseline runs of that arm alone: `perf stat -e cycles` with the
+;;; init-only run subtracted, and for both cold-TLS arms (the declined noop_alloc and the read_u8 leaf) the harness's own
+;;; median over fresh threads of each thread's first-call cycles from a per-thread perf_event counter (wall clock is
+;;; recorded beside it). It requires --base-alien, both harnesses to verify every arm's result and finish (BENCH_DONE)
+;;; with every expected arm reported, and a valid PMU sample in every trial; a missing or invalid sample fails the arm
+;;; (TSC is never substituted). All 9 paired trials of every PMU arm are recorded in "raw" ("run": "pmu-pairs"), after
+;;; the per-arm summaries of both harness runs. --cpu auto (the default) pins to the CPU whose SMT siblings and itself
+;;; were the most idle over 3 s of /proc/stat (at least 95% idle in regression mode); --quiet-wait S keeps re-sampling
+;;; for up to S seconds (after the builds) until some CPU qualifies.
+;;;
+;;; Baseline provenance (Sol R2-M3, Sol R3-M1). --build-base-rev <rev> is the verified path, and the only one whose
+;;; "identity" can say "base_rev_verified": true. run_bench resolves <rev> and the current HEAD to commits and builds
+;;; each side itself in a fresh disposable git worktree (`git worktree add --detach`): the worktree must be clean before
+;;; and after `make NO_CACHE=1 BOOTSTRAP_BIN=<build/alien-compiler> build/alien-compiler build/alien` (the Stage-2 ==
+;;; Stage-3 fixed point, so each compiler is a function of its revision alone); both binaries are hashed and copied out,
+;;; and the worktree is removed whatever happened (by the build script's EXIT trap, also on an interrupt or a failed step,
+;;; and again after xa-try), then checked gone. The bench sources come from the current tree, which must have no modified
+;;; tracked file other than the output JSON ("new_tree_clean" is that check). "identity" records
+;;; "base_provenance": "built-from-clean-git-rev", both commits, the src/ and tools/ tree ids and the Makefile blob id of
+;;; each (a results-only amend keeps them), and the SHA-256 of all four binaries and of the bootstrap compiler.
+;;; --base-alien <path> is an explicit caller-supplied baseline (with the alien-compiler beside it): "base_provenance":
+;;; "external-binary", a --base-rev is recorded only as the caller's claim, and "base_rev_verified" is always false; its new
+;;; side is the current tree's build/ ("new_provenance": "working-tree-build"). Both builds of a run pass --compiler
+;;; explicitly, and every regression run requires distinct compilers.
+;;; Cancellation (Sol R4-L1): every temporary directory is owned by a detached watchdog started with it. Once the runner
+;;; is gone, whatever ended it (SIGINT, SIGTERM, SIGKILL or a normal exit), the watchdog signals the process group of
+;;; any worktree build still running (TERM, then KILL after 10 s; GNU timeout gives each build its own group, which a
+;;; terminal interrupt never reaches), removes the worktrees and the directory with every copied binary, and prunes.
+;;; --info-only runs without PMU (TSC ticks), records the same JSON with "mode": "info-only", and never fails on timing.
+;;; Exit status 1 on a provenance or build failure, a tier mismatch, an arm that did not execute cleanly, an invalid or
+;;; missing sample, a busy CPU, or a no-regression violation.
+
+(import sh :as sh)
+(import str :as s)
+
+(def- rb-run (argv) (!fs-ro !exec) (sh/exec-timeout 3600 nil argv ""))
+(def- rb-ok (r) (fx= (at r 0) 0))
+(def- rb-arg (args flag d) (cond ((or (null args) (null (cdr args))) d) ((equal (car args) flag) (car (cdr args))) (t (rb-arg (cdr args) flag d))))
+(def- rb-flag (args flag) (cond ((null args) nil) ((equal (car args) flag) t) (t (rb-flag (cdr args) flag))))
+(def- rb-in (x xs) (cond ((null xs) nil) ((equal x (car xs)) t) (t (rb-in x (cdr xs)))))
+(def- rb-n (x) (let ((v (if (stringp x) (string-to-number x) nil))) (if (numberp v) v 0)))
+
+;; Parse `ARM <name> <ps> <mtsc> <min-ps>` lines (integers: picoseconds, thousandths of a TSC tick) into
+;; `((name ps mtsc min-ps) ...)`.
+(def- rb-parse (out) (rb-parse-loop (s/split-lines out) nil))
+(def- rb-parse-loop (rows acc)
+  (if (null rows)
+    (reverse acc)
+    (let ((ts (s/split-ws (car rows))))
+      (rb-parse-loop (cdr rows) (if (and (fx= (len ts) 5) (equal (car ts) "ARM")) (cons (list (nth 1 ts) (nth 2 ts) (nth 3 ts) (nth 4 ts)) acc) acc)))))
+(def- rb-get (arms nm) (cond ((null arms) nil) ((equal (nth 0 (car arms)) nm) (car arms)) (t (rb-get (cdr arms) nm))))
+(def- rb-num (x) (if (null x) -1.0 (let ((v (string-to-number x))) (if (numberp v) (f64/ (f64 v) 1000.0) -1.0))))
+(def- rb-ns (arms nm) (let ((a (rb-get arms nm))) (if (null a) -1.0 (rb-num (nth 1 a)))))
+(def- rb-cy (arms nm) (let ((a (rb-get arms nm))) (if (null a) -1.0 (rb-num (nth 2 a)))))
+
+;; Run harness exe pinned to cpu: `(clean arms)`, clean when it exits 0 after verifying every arm (BENCH_DONE).
+(def- rb-harness (cpu exe calls reps) (!fs-ro !exec)
+  (let ((r (rb-run (list "taskset" "-c" cpu exe calls reps))))
+    (list (and (rb-ok r) (s/contains (at r 1) "BENCH_DONE")) (rb-parse (at r 1)))))
+;; The arms every new-layout run must report, and those every baseline run must report.
+(def- rb-arms-new ()
+  (append (rb-arms-base) '("pkt_parse/slow" "add1_int_pure/slow" "read_u8/slow" "write_i32/slow" "u64_mix/slow" "arm3_nested_read_u8/slow")))
+(def- rb-arms-base ()
+  '("pkt_parse/leaf" "add1_int_pure/leaf" "read_u8/leaf" "write_i32/leaf" "u64_mix/leaf" "noop_alloc/cs" "u64_hash_16/cs" "buf_diff_32/cs"
+    "pkt_parse/c" "add1_int_pure/c" "read_u8/c" "write_i32/c" "u64_mix/c" "arm1_add1_2p60/cs" "arm1_add1_2p60/c" "arm1_ptr_add_2p56/cs"
+    "arm1_ptr_add_2p56/c" "arm4_trap_null_write/cs" "arm3_nested_read_u8/leaf" "arm3_nested_noop_alloc/cs" "arm2_cold_tls_read_u8/cs"
+    "arm2_cold_tls_noop_alloc/cs"))
+(def- rb-missing (arms want) (cond ((null want) nil) ((null (rb-get arms (car want))) (cons (car want) (rb-missing arms (cdr want)))) (t (rb-missing arms (cdr want)))))
+
+;; Build src for x86-64-linux with the alien CLI and the explicit compiler comp into obj: true on success.
+(def- rb-build (alien comp src obj) (!fs-ro !exec)
+  (rb-ok (rb-run (list alien "--compiler" comp "--file" src "--target" "x86-64-linux" "--out-obj" obj "-O2" "--lib" "--strict-c-abi" "--strict-types" "--caps" "ffi"))))
+
+;; Provenance helpers (Sol R2-M3, Sol R3-M1): SHA-256 of a file (nil when unreadable); trimmed stdout of `git -C dir
+;; args` (nil on failure); the full SHA of commit-ish rev; nonempty porcelain status rows of dir (tracked only unless
+;; all-p; one placeholder row when git fails, so an unreadable tree never counts as clean); and the modified rows of the
+;; current tree other than the output file out.
+(def- rb-sha256 (path) (!fs-ro !exec)
+  (let ((r (rb-run (list "sha256sum" path)))) (if (rb-ok r) (let ((ts (s/split-ws (at r 1)))) (if (pairp ts) (car ts) nil)) nil)))
+(def- rb-git (dir args) (!fs-ro !exec) (let ((r (rb-run (append (list "git" "-C" dir) args)))) (if (rb-ok r) (s/trim (at r 1)) nil)))
+(def- rb-commit (rev) (!fs-ro !exec) (rb-git "." (list "rev-parse" "--verify" "--quiet" (cat rev "^{commit}"))))
+(def- rb-status (dir all-p) (!fs-ro !exec)
+  (let ((r (rb-run (list "git" "-C" dir "status" "--porcelain" (if all-p "--untracked-files=all" "--untracked-files=no")))))
+    (if (rb-ok r) (rb-rows (s/split-lines (at r 1))) (list "(git status failed)"))))
+(def- rb-rows (rows) (cond ((null rows) nil) ((fx> (len (s/trim (car rows))) 0) (cons (car rows) (rb-rows (cdr rows)))) (t (rb-rows (cdr rows)))))
+(def- rb-dirty-except (rows out)
+  (cond
+    ((null rows) nil)
+    ((and (fx> (len (car rows)) 3) (equal (sub (car rows) 3 (len (car rows))) out)) (rb-dirty-except (cdr rows) out))
+    (t (cons (car rows) (rb-dirty-except (cdr rows) out)))))
+;; Build inputs of commit sha: the src/ and tools/ tree ids and the Makefile blob id, which a results-only amend keeps.
+(def- rb-inputs-json (sha) (!fs-ro !exec)
+  (cat "{\"src\": " (rb-qn (rb-git "." (list "rev-parse" (cat sha ":src")))) ", \"tools\": " (rb-qn (rb-git "." (list "rev-parse" (cat sha ":tools"))))
+       ", \"Makefile\": " (rb-qn (rb-git "." (list "rev-parse" (cat sha ":Makefile")))) "}"))
+
+;; Build commit sha in the fresh disposable git worktree <dir>/<tag>-wt (Sol R3-M1) with bootstrap compiler boot: the
+;; worktree's HEAD must be sha and it must be clean (tracked and untracked) before and after the fixed-point `make`; both
+;; binaries are copied to <dir>/<tag>-alien and <dir>/<tag>-alien-compiler and the copies' SHA-256 must equal the
+;; originals'. The worktree is removed whatever happened: by the build script's own EXIT trap (also on an interrupt or a
+;; failed step), then again here after xa-try, and it must be gone from disk and from `git worktree list`. Returns
+;; `#(ok msg cli-sha comp-sha)`.
+(def- rb-build-rev (sha boot dir tag) (!fs !fs-ro !exec !try)
+  (let* ((wt (cat dir "/" tag "-wt"))
+         (tr (xa-try (lambda () (rb-build-in sha boot wt dir tag))))
+         (gone (rb-drop-worktree wt dir)))
+    (cond
+      ((not (eq (at tr 0) 'ok)) (vec nil (cat "the " tag " build raised: " (str (at tr 1))) nil nil))
+      ((not gone) (vec nil (cat "the " tag " worktree was not removed: " wt) nil nil))
+      (t (at tr 1)))))
+(def- rb-build-in (sha boot wt dir tag) (!fs !fs-ro !exec)
+  (let* ((cli (cat dir "/" tag "-alien")) (comp (cat dir "/" tag "-alien-compiler"))
+         (r (rb-run (list "/bin/sh" "-c" (rb-wt-script) "rb-wt" wt sha boot cli comp)))
+         (ts (s/split-ws (s/trim (at r 1)))) (cs (rb-sha256 cli)) (ms (rb-sha256 comp)))
+    (if (and (rb-ok r) (fx= (len ts) 3) (equal (car ts) "OK") (stringp cs) (stringp ms) (equal (nth 1 ts) cs) (equal (nth 2 ts) ms))
+      (vec t "" cs ms)
+      (vec nil (cat "the " tag " build at " sha " failed: " (s/trim (at r 1))) nil nil))))
+;; The worktree lifecycle as ONE `sh` process (args: worktree, commit, bootstrap, cli copy, compiler copy) whose EXIT trap
+;; removes the worktree: `git worktree add --detach`, HEAD check, clean check, the fixed-point build, clean check, copies;
+;; it prints `OK <cli-sha256> <compiler-sha256>` of the binaries built in the worktree, or `FAIL <step>` (with the tail
+;; of the make log when the build fails).
+(def- rb-wt-script ()
+  (cat "wt=$1; sha=$2; boot=$3; cli=$4; comp=$5\n"
+       "gone() { git worktree remove --force \"$wt\" >/dev/null 2>&1; rm -rf -- \"$wt\" \"$wt.log\" \"$wt.pgid\"; git worktree prune >/dev/null 2>&1; }\n"
+       "trap gone EXIT\ntrap 'exit 130' HUP INT TERM\n"
+       "read -r _p _c _s _pp g _r < \"/proc/$$/stat\" && echo \"$g\" > \"$wt.pgid\" || { echo 'FAIL register the build process group'; exit 1; }\n"
+       "clean() { [ -z \"$(git -C \"$wt\" status --porcelain --untracked-files=all 2>&1)\" ]; }\n"
+       "git worktree add --detach \"$wt\" \"$sha\" >/dev/null 2>&1 || { echo 'FAIL git worktree add'; exit 1; }\n"
+       "[ \"$(git -C \"$wt\" rev-parse HEAD 2>/dev/null)\" = \"$sha\" ] || { echo 'FAIL worktree HEAD'; exit 1; }\n"
+       "clean || { echo 'FAIL worktree not clean before the build'; exit 1; }\n"
+       "make -C \"$wt\" NO_CACHE=1 \"BOOTSTRAP_BIN=$boot\" build/alien-compiler build/alien >\"$wt.log\" 2>&1 || { echo 'FAIL make'; tail -n 20 \"$wt.log\"; exit 1; }\n"
+       "clean || { echo 'FAIL worktree not clean after the build'; exit 1; }\n"
+       "cp -- \"$wt/build/alien\" \"$cli\" && cp -- \"$wt/build/alien-compiler\" \"$comp\" || { echo 'FAIL copy'; exit 1; }\n"
+       "a=$(sha256sum < \"$wt/build/alien\") && b=$(sha256sum < \"$wt/build/alien-compiler\") || { echo 'FAIL sha256sum'; exit 1; }\n"
+       "echo \"OK ${a%% *} ${b%% *}\"\n"))
+;; Cancellation watchdog (Sol R4-L1) of temporary directory dir: a detached shell, started through exec-cmd so that its
+;; $PPID is this runner process, that returns at once (stdio detached). Ignoring HUP / INT / TERM, it polls the runner
+;; once a second; once the runner is gone (a zombie counts as gone) and dir still exists, it sends TERM to the process
+;; group recorded in each `<tag>-wt.pgid` of a build still running (KILL after 10 s), then removes every `<tag>-wt`
+;; worktree and dir itself, copied binaries included, and prunes the worktree list.
+(def- rb-watchdog (dir) (!exec) (sh/exec-cmd (list "/bin/sh" "-c" (rb-watch-script) "rb-watch" dir) ""))
+(def- rb-watch-script ()
+  (cat "r=$PPID; d=$1\n[ -d \"$d\" ] || exit 1\n"
+       "alive() { s=$(cat \"/proc/$r/stat\" 2>/dev/null) || return 1; s=${s##*) }; [ \"${s%% *}\" != Z ]; }\n"
+       "(\n  trap '' HUP INT TERM\n  while alive; do sleep 1; done\n  [ -d \"$d\" ] || exit 0\n  n=0\n"
+       "  while [ \"$n\" -lt 15 ]; do\n    live=0\n"
+       "    for f in \"$d\"/*.pgid; do\n      g=$(cat \"$f\" 2>/dev/null) || continue\n      case $g in ''|*[!0-9]*) continue;; esac\n"
+       "      [ \"$g\" -gt 1 ] && kill -0 \"-$g\" 2>/dev/null || continue\n"
+       "      live=1; case $n in 0) kill -TERM \"-$g\" 2>/dev/null;; 10) kill -KILL \"-$g\" 2>/dev/null;; esac\n    done\n"
+       "    [ \"$live\" = 0 ] && break\n    n=$((n + 1)); sleep 1\n  done\n"
+       "  for w in \"$d\"/*-wt; do [ -e \"$w\" ] && git worktree remove --force \"$w\" >/dev/null 2>&1; done\n"
+       "  rm -rf -- \"$d\"; git worktree prune >/dev/null 2>&1\n) </dev/null >/dev/null 2>&1 &\n"))
+;; Remove worktree wt (forced) and prune: true when wt is gone from disk and git lists no worktree under dir.
+(def- rb-drop-worktree (wt dir) (!fs !fs-ro !exec)
+  (let* ((_r (rb-run (list "git" "worktree" "remove" "--force" wt))) (_d (sh/rm-rf wt)) (_p (rb-run (list "git" "worktree" "prune"))))
+    (and (not (sh/dir-p wt)) (fx= (rb-worktrees-under dir) 0))))
+;; Number of git worktrees listed under dir (its path as given and resolved); 1 when the list is unreadable.
+(def- rb-worktrees-under (dir) (!fs-ro !exec)
+  (let ((r (rb-run (list "git" "worktree" "list" "--porcelain"))) (real (sh/realpath dir)))
+    (if (not (rb-ok r))
+      1
+      (fx+ (rb-count (at r 1) (cat "worktree " dir "/") 0 0) (if (and (stringp real) (not (equal real dir))) (rb-count (at r 1) (cat "worktree " real "/") 0 0) 0)))))
+(def- rb-count (hay needle pos n) (let ((i (string-find hay needle pos))) (if (fx< i 0) n (rb-count hay needle (fx+ i (len needle)) (fx+ n 1)))))
+(def- rb-qn (x) (if (stringp x) (rb-q x) "null"))
+(def- rb-tf (x) (if x "true" "false"))
+(def- rb-tfn (x) (cond ((eq x 'na) "null") (x "true") (t "false")))
+;; The "identity" object: provenance, revision, cleanliness and build inputs of each side, the SHA-256 of all four binaries,
+;; whether the compilers differ, and extra fields (a JSON fragment starting with ", " or "").
+(def- rb-id-json (bprov brev bver bclean binp bcs bms nprov nrev nclean ninp ncs nms extra)
+  (cat "{\"base_provenance\": " (rb-qn bprov) ", \"base_rev\": " (rb-qn brev) ", \"base_rev_verified\": " (rb-tf bver) ", \"base_tree_clean\": " (rb-tfn bclean)
+       ", \"base_build_inputs\": " (if (stringp binp) binp "null") ", \"base_cli_sha256\": " (rb-qn bcs) ", \"base_compiler_sha256\": " (rb-qn bms)
+       ", \"new_provenance\": " (rb-q nprov) ", \"new_compiler_rev\": " (rb-qn nrev) ", \"new_tree_clean\": " (rb-tf nclean)
+       ", \"new_build_inputs\": " (if (stringp ninp) ninp "null") ", \"new_cli_sha256\": " (rb-qn ncs) ", \"new_compiler_sha256\": " (rb-qn nms)
+       ", \"distinct_compilers\": " (rb-tf (and (stringp bms) (stringp nms) (not (equal bms nms)))) extra "}"))
+
+;; Wave 4A-1 expected tiers on x86-64 SysV.
+(def- rb-want ()
+  '(("pkt_parse" 1) ("u64_hash_16" 0) ("buf_diff_32" 0) ("add1_int_pure" 2) ("read_u8" 1) ("write_i32" 2) ("u64_mix" 1) ("noop_alloc" 0) ("ptr_add" 2)
+    ("nest_run" 0)))
+(def- rb-tier (recs nm) (cond ((null recs) -1) ((equal (nth 0 (car recs)) nm) (nth 1 (car recs))) (t (rb-tier (cdr recs) nm))))
+(def- rb-tiers-ok (recs want) (or (null want) (and (fx= (rb-tier recs (nth 0 (car want))) (nth 1 (car want))) (rb-tiers-ok recs (cdr want)))))
+
+;; JSON helpers.
+(def- rb-q (x) (cat "\"" x "\""))
+(def- rb-f (x) (if (f64< x 0.0) "null" (s/fmt-f64-2 x)))
+(def- rb-join (xs sep)
+  (cond
+    ((null xs) "")
+    ((null (cdr xs)) (car xs))
+    (t (cat (car xs) sep (rb-join (cdr xs) sep)))))
+(def- rb-flist (xs) (cat "[" (rb-join (rb-fmap xs nil) ", ") "]"))
+(def- rb-fmap (xs acc) (if (null xs) (reverse acc) (rb-fmap (cdr xs) (cons (rb-fv (car xs)) acc))))
+;; A measured cycles value is printed as measured (a cold-TLS window difference can be slightly negative); only the
+;; invalid-trial sentinel (rb-bad) prints as null.
+(def- rb-bad () -1.0e18)
+(def- rb-fv (x) (if (f64< x -1.0e17) "null" (s/fmt-f64-2 x)))
+
+;; One kernel object: leaf (c-sym), forced slow, baseline, C comparator, speedups.
+(def- rb-kernel-json (nm tier new base)
+  (let* ((leaf (rb-ns new (cat nm "/leaf"))) (cs (rb-ns new (cat nm "/cs"))) (here (if (f64> leaf 0.0) leaf cs))
+         (slow (rb-ns new (cat nm "/slow"))) (b (let ((x (rb-ns base (cat nm "/leaf")))) (if (f64> x 0.0) x (rb-ns base (cat nm "/cs")))))
+         (c (rb-ns new (cat nm "/c"))))
+    (cat "    {\"kernel\": " (rb-q nm) ", \"tier\": " (str tier) ", \"csym_ns\": " (rb-f here)
+         ", \"csym_tsc\": " (rb-f (if (f64> leaf 0.0) (rb-cy new (cat nm "/leaf")) (rb-cy new (cat nm "/cs"))))
+         ", \"forced_slow_ns\": " (rb-f slow) ", \"baseline_ns\": " (rb-f b) ", \"c_o3_ns\": " (rb-f c)
+         ", \"speedup_vs_forced_slow\": " (rb-f (if (and (f64> slow 0.0) (f64> here 0.0)) (f64/ slow here) -1.0))
+         ", \"speedup_vs_baseline\": " (rb-f (if (and (f64> b 0.0) (f64> here 0.0)) (f64/ b here) -1.0)) "}")))
+
+;; Total core cycles of one run of exe timing only arm (`none` times nothing: the init-only run), from the PMU, or -1.0
+;; when perf fails or reports no valid count (`<not supported>`, `<not counted>`).
+(def- rb-perf-cycles (perf cpu exe calls reps arm) (!fs-ro !exec)
+  (let ((r (rb-run (list perf "stat" "-x," "-e" "cycles" "taskset" "-c" cpu exe calls reps arm))))
+    (if (not (rb-ok r)) -1.0 (rb-perf-parse (s/split-lines (at r 2))))))
+(def- rb-perf-parse (rows)
+  (cond ((null rows) -1.0)
+        ((s/contains (car rows) ",cycles,") (let ((v (string-to-number (car (s/split-char (car rows) ","))))) (if (and (numberp v) (> v 0)) (f64 v) -1.0)))
+        (t (rb-perf-parse (cdr rows)))))
+;; Calls per repetition the harness makes for arm (the trapped error path runs a tenth): the per-call divisor.
+(def- rb-arm-calls (calls arm) (if (s/starts-with arm "arm4") (str (/ (string-to-number calls) 10)) calls))
+
+;; Nine interleaved PMU trials of one arm pair: `(median-new median-base trials-new trials-base valid)`, a trial's
+;; per-call cycles `(arm run - init-only run) / ((reps + 0.1) * calls)`; any invalid count marks the trial -1.0 and
+;; the pair invalid.
+(def- rb-perf-pair (perf cpu nx bx calls dcalls reps an bn k accn accb ok) (!fs-ro !exec)
+  (if (fx<= k 0)
+    (list (rb-median accn) (rb-median accb) (reverse accn) (reverse accb) ok)
+    (let* ((n0 (rb-perf-cycles perf cpu nx calls reps "none")) (n1 (rb-perf-cycles perf cpu nx calls reps an))
+           (b0 (rb-perf-cycles perf cpu bx calls reps "none")) (b1 (rb-perf-cycles perf cpu bx calls reps bn))
+           (per (f64* (f64+ (f64 (string-to-number reps)) 0.1) (f64 (string-to-number dcalls))))
+           (good (and (f64> n0 0.0) (f64> n1 n0) (f64> b0 0.0) (f64> b1 b0))))
+      (rb-perf-pair perf cpu nx bx calls dcalls reps an bn (fx- k 1)
+        (cons (if good (f64/ (f64- n1 n0) per) (rb-bad)) accn) (cons (if good (f64/ (f64- b1 b0) per) (rb-bad)) accb) (and ok good)))))
+(def- rb-median (xs) (let ((v (rb-fsort xs nil))) (if (null v) -1.0 (nth (fx/ (len v) 2) v))))
+(def- rb-fsort (xs acc) (if (null xs) acc (rb-fsort (cdr xs) (rb-fins (car xs) acc))))
+(def- rb-fins (x xs) (cond ((null xs) (list x)) ((f64< x (car xs)) (cons x xs)) (t (cons (car xs) (rb-fins x (cdr xs))))))
+
+;; No-regression rows `(arm new-ns base-ns new-cyc base-cyc limit ok new-tsc base-tsc trials-new trials-base src)`
+;; for the arm pairs (new arm, baseline arm[, informational note]). Regression mode measures every blocking pair with
+;; the PMU (src "pmu"); info-only mode uses TSC ticks (src "tsc") and never blocks; informational pairs never block.
+(def- rb-noreg (info perf cpu nx bx calls reps new base pairs acc) (!fs-ro !exec)
+  (if (null pairs)
+    (reverse acc)
+    (let* ((p (car pairs)) (nn (rb-ns new (nth 0 p))) (bn (rb-ns base (nth 1 p))) (nt (rb-cy new (nth 0 p))) (bt (rb-cy base (nth 1 p)))
+           (inf (fx= (len p) 3))
+           (pm (cond
+                 ((or info inf (f64< nn 0.0) (f64< bn 0.0)) nil)
+                 ((rb-cold-p (nth 0 p)) (rb-cold-pair cpu nx bx calls reps (nth 0 p) 9 nil nil t))
+                 (t (rb-perf-pair perf cpu nx bx calls (rb-arm-calls calls (nth 0 p)) reps (nth 0 p) (nth 1 p) 9 nil nil t))))
+           (nc (cond (pm (nth 0 pm)) ((f64< nt 0.0) (rb-bad)) (t nt))) (bc (cond (pm (nth 1 pm)) ((f64< bt 0.0) (rb-bad)) (t bt)))
+           (lim (let ((a (f64* 0.02 bc))) (if (f64> a 3.0) a 3.0)))
+           (ok (cond (inf t) (info t) ((null pm) nil) (t (and (nth 4 pm) (not (f64> (f64- nc bc) lim)))))))
+      (rb-noreg info perf cpu nx bx calls reps new base (cdr pairs)
+        (cons (list (nth 0 p) nn bn nc bc lim ok nt bt (if pm (nth 2 pm) nil) (if pm (nth 3 pm) nil)
+                (cond ((null pm) "tsc") ((rb-cold-p (nth 0 p)) "pmu-thread") (t "pmu")))
+              acc)))))
+(def- rb-noreg-pairs ()
+  (list (list "noop_alloc/cs" "noop_alloc/cs") (list "u64_hash_16/cs" "u64_hash_16/cs") (list "buf_diff_32/cs" "buf_diff_32/cs")
+        (list "pkt_parse/slow" "pkt_parse/leaf") (list "add1_int_pure/slow" "add1_int_pure/leaf") (list "read_u8/slow" "read_u8/leaf")
+        (list "write_i32/slow" "write_i32/leaf") (list "u64_mix/slow" "u64_mix/leaf")
+        (list "arm1_add1_2p60/cs" "arm1_add1_2p60/cs") (list "arm1_ptr_add_2p56/cs" "arm1_ptr_add_2p56/cs") (list "arm4_trap_null_write/cs" "arm4_trap_null_write/cs")
+        (list "arm3_nested_noop_alloc/cs" "arm3_nested_noop_alloc/cs") (list "arm3_nested_read_u8/slow" "arm3_nested_read_u8/leaf")
+        (list "arm2_cold_tls_noop_alloc/cs" "arm2_cold_tls_noop_alloc/cs") (list "arm2_cold_tls_read_u8/cs" "arm2_cold_tls_read_u8/cs")))
+;; True for the cold-TLS arms, whose PMU sample is the harness's per-thread first-call median (never perf stat).
+(def- rb-cold-p (arm) (s/starts-with arm "arm2_cold_tls"))
+
+;; Nine interleaved runs of one cold-TLS arm alone in each harness: `(median-new median-base trials-new trials-base valid)`,
+;; a run's sample the harness's own median over its fresh threads of each thread's first-call PMU core cycles; a run that
+;; fails, misses BENCH_DONE, or prints no PMU line marks its trial -1.0 and the pair invalid.
+(def- rb-cold-pair (cpu nx bx calls reps arm k accn accb ok) (!fs-ro !exec)
+  (if (fx<= k 0)
+    (list (rb-median accn) (rb-median accb) (reverse accn) (reverse accb) ok)
+    (let* ((n (rb-cold-run cpu nx calls reps arm)) (b (rb-cold-run cpu bx calls reps arm)) (good (and (not (null n)) (not (null b)))))
+      (rb-cold-pair cpu nx bx calls reps arm (fx- k 1) (cons (if good n (rb-bad)) accn) (cons (if good b (rb-bad)) accb) (and ok good)))))
+(def- rb-cold-run (cpu exe calls reps arm) (!fs-ro !exec)
+  (let ((r (rb-run (list "taskset" "-c" cpu exe calls reps arm))))
+    (if (and (rb-ok r) (s/contains (at r 1) "BENCH_DONE")) (rb-pmu-line (s/split-lines (at r 1)) arm) nil)))
+(def- rb-pmu-line (rows arm)
+  (if (null rows)
+    nil
+    (let ((ts (s/split-ws (car rows))))
+      (if (and (fx= (len ts) 4) (equal (car ts) "PMU") (equal (nth 1 ts) arm))
+        (let ((v (string-to-number (nth 2 ts)))) (if (numberp v) (f64 v) nil))
+        (rb-pmu-line (cdr rows) arm)))))
+(def- rb-noreg-json (r)
+  (cat "    {\"arm\": " (rb-q (nth 0 r)) ", \"cycles_source\": " (rb-q (nth 11 r)) ", \"median_new_ns\": " (rb-f (nth 1 r)) ", \"median_base_ns\": " (rb-f (nth 2 r))
+       ", \"median_new_cycles\": " (rb-fv (nth 3 r)) ", \"median_base_cycles\": " (rb-fv (nth 4 r)) ", \"limit_cycles\": " (rb-f (nth 5 r))
+       ", \"median_new_tsc\": " (rb-f (nth 7 r)) ", \"median_base_tsc\": " (rb-f (nth 8 r)) ", \"ok\": " (if (nth 6 r) "true" "false") "}"))
+(def- rb-trials-json (rs acc)
+  (cond
+    ((null rs) (reverse acc))
+    ((null (nth 9 (car rs))) (rb-trials-json (cdr rs) acc))
+    (t (rb-trials-json (cdr rs)
+         (cons (cat "    {\"run\": \"pmu-pairs\", \"arm\": " (rb-q (nth 0 (car rs))) ", \"cycles_source\": " (rb-q (nth 11 (car rs)))
+                    ", \"new_cycles\": " (rb-flist (nth 9 (car rs))) ", \"base_cycles\": " (rb-flist (nth 10 (car rs))) "}")
+               acc)))))
+(def- rb-arms-json (arms tag) (if (null arms) nil (cons (cat "    {\"run\": " (rb-q tag) ", \"arm\": " (rb-q (nth 0 (car arms))) ", \"median_ns\": " (rb-f (rb-num (nth 1 (car arms))))
+                                                              ", \"median_tsc\": " (rb-f (rb-num (nth 2 (car arms)))) ", \"min_ns\": " (rb-f (rb-num (nth 3 (car arms)))) "}")
+                                                        (rb-arms-json (cdr arms) tag))))
+(def- rb-all-ok (rs) (cond ((null rs) t) ((nth 6 (car rs)) (rb-all-ok (cdr rs))) (t nil)))
+
+;; CPU model line of /proc/cpuinfo (vendor model name only).
+(def- rb-cpu-model () (!fs-ro)
+  (let ((rows (s/split-lines (read-file "/proc/cpuinfo")))) (rb-cpu-loop rows)))
+(def- rb-cpu-loop (rows) (cond ((null rows) "unknown") ((s/starts-with (car rows) "model name") (s/trim (sub (car rows) (fx+ (string-find (car rows) ":" 0) 1) (len (car rows))))) (t (rb-cpu-loop (cdr rows)))))
+
+;; Quiet-core selection from /proc/stat: per-CPU `(cpu idle total)` jiffies, sampled 3 s apart; the score of a CPU is
+;; the smallest idle fraction among itself and its SMT siblings. Returns `(cpu score)` of the best CPU.
+(def- rb-stat () (!fs-ro !exec) (rb-stat-rows (s/split-lines (at (rb-run (list "cat" "/proc/stat")) 1)) nil))
+(def- rb-stat-rows (rows acc)
+  (if (null rows)
+    acc
+    (let ((ts (s/split-ws (car rows))))
+      (rb-stat-rows (cdr rows)
+        (if (and (fx> (len ts) 8) (s/starts-with (car ts) "cpu") (fx> (len (car ts)) 3))
+          (cons (list (sub (car ts) 3 (len (car ts))) (+ (rb-n (nth 4 ts)) (rb-n (nth 5 ts))) (rb-stat-sum ts 1 8 0)) acc)
+          acc)))))
+(def- rb-stat-sum (ts i e acc) (if (fx> i e) acc (rb-stat-sum ts (fx+ i 1) e (+ acc (rb-n (nth i ts))))))
+(def- rb-idle (a b cpu)
+  (let ((x (rb-stat-of a cpu)) (y (rb-stat-of b cpu)))
+    (if (or (null x) (null y) (<= (- (nth 2 y) (nth 2 x)) 0)) 0.0 (f64/ (f64 (- (nth 1 y) (nth 1 x))) (f64 (- (nth 2 y) (nth 2 x)))))))
+(def- rb-stat-of (st cpu) (cond ((null st) nil) ((equal (nth 0 (car st)) cpu) (car st)) (t (rb-stat-of (cdr st) cpu))))
+;; SMT siblings of cpu (thread_siblings_list: `a-b` or `a,b`).
+(def- rb-sibs (cpu) (!fs-ro !exec)
+  (let* ((r (rb-run (list "cat" (cat "/sys/devices/system/cpu/cpu" cpu "/topology/thread_siblings_list")))) (t0 (s/trim (at r 1))))
+    (cond
+      ((not (rb-ok r)) (list cpu))
+      ((s/contains t0 "-") (let ((ps (s/split-char t0 "-"))) (rb-range (rb-n (car ps)) (rb-n (nth 1 ps)) nil)))
+      (t (s/split-char t0 ",")))))
+(def- rb-range (a b acc) (if (> a b) (reverse acc) (rb-range (+ a 1) b (cons (str a) acc))))
+(def- rb-pick-cpu () (!fs-ro !exec)
+  (let* ((a (rb-stat)) (_s (rb-run (list "sleep" "3"))) (b (rb-stat)))
+    (rb-pick-loop a b a (list "0" -1.0))))
+;; rb-pick-cpu, re-sampled up to tries more times (one 3 s window each) while the best score is below 0.95.
+(def- rb-pick-quiet (tries) (!fs-ro !exec)
+  (let ((p (rb-pick-cpu))) (if (or (fx<= tries 0) (not (f64< (nth 1 p) 0.95))) p (rb-pick-quiet (fx- tries 1)))))
+(def- rb-pick-loop (a b cs best) (!fs-ro !exec)
+  (if (null cs)
+    best
+    (let* ((c (nth 0 (car cs))) (sc (rb-score a b (rb-sibs c) 1.0)))
+      (rb-pick-loop a b (cdr cs) (if (f64> sc (nth 1 best)) (list c sc) best)))))
+(def- rb-score (a b cs m) (if (null cs) m (rb-score a b (cdr cs) (let ((x (rb-idle a b (car cs)))) (if (f64< x m) x m)))))
+
+(def- rb-build-dir () !exec (let ((b (sh/getenv "BUILD"))) (if (and (stringp b) (fx> (len b) 0)) b "build")))
+(def- rb-die (msg) -> i64 !io (progn (print (cat "run_bench: " msg)) 1))
+
+(def xa-cli-main () -> i64 (!io !fs !fs-ro !exec !try)
+  (let* ((args (cdr (sys-argv)))
+         (info (rb-flag args "--info-only"))
+         (brev (rb-arg args "--build-base-rev" nil))
+         (base-alien (rb-arg args "--base-alien" nil))
+         (perf (if (sh/file-p "/usr/bin/perf") "/usr/bin/perf" (sh/which "perf")))
+         (pmu-ok (and (stringp perf) (f64> (rb-perf-parse (s/split-lines (at (rb-run (list perf "stat" "-x," "-e" "cycles" "true")) 2))) 0.0))))
+    (cond
+      ((and (stringp brev) (stringp base-alien)) (rb-die "--build-base-rev and --base-alien are exclusive"))
+      ((and (not info) (not (stringp brev)) (not (stringp base-alien)))
+       (rb-die "regression mode requires --build-base-rev <rev> (verified: both sides built from clean commits) or --base-alien <path> (unverified external binary), or --info-only"))
+      ((and (not info) (not pmu-ok)) (rb-die "regression mode requires PMU core cycles (perf stat -e cycles); TSC is never substituted (or --info-only)"))
+      ((stringp brev) (rb-verified args info brev (if pmu-ok perf nil)))
+      (t (rb-external args info base-alien (if pmu-ok perf nil))))))
+
+;; --build-base-rev (Sol R3-M1): build the baseline at rev and the new side at HEAD, each from a clean commit in its own
+;; disposable worktree, then time the copied binaries; the copies are deleted afterwards and no worktree may be left.
+(def- rb-verified (args info brev perf) -> i64 (!io !fs !fs-ro !exec !try)
+  (let* ((out (rb-arg args "--out" "bench/leaf_cabi/results.json"))
+         (bsha (rb-commit brev)) (nsha (rb-commit "HEAD"))
+         (dirty (rb-dirty-except (rb-status "." nil) out))
+         (boot (sh/abs-path (cat (rb-build-dir) "/alien-compiler")))
+         (dir (if (and (stringp bsha) (stringp nsha) (null dirty) (sh/file-p boot)) (sh/mktemp-dir "leaf-bench-prov") nil))
+         (_w (if (stringp dir) (rb-watchdog dir) nil))
+         (b (if (stringp dir) (rb-build-rev bsha boot dir "base") (vec nil "" nil nil)))
+         (n (if (vec-ref b 0) (rb-build-rev nsha boot dir "new") (vec nil "" nil nil)))
+         (ok (and (vec-ref b 0) (vec-ref n 0) (not (equal (vec-ref b 3) (vec-ref n 3)))))
+         (id (rb-id-json "built-from-clean-git-rev" bsha ok ok (if ok (rb-inputs-json bsha) nil) (vec-ref b 2) (vec-ref b 3)
+               "built-from-clean-git-rev" nsha (null dirty) (if ok (rb-inputs-json nsha) nil) (vec-ref n 2) (vec-ref n 3)
+               (cat ", \"bootstrap_compiler_sha256\": " (rb-qn (rb-sha256 boot)) ", \"base_build\": \"git worktree add --detach; make NO_CACHE=1 BOOTSTRAP_BIN=<bootstrap> build/alien-compiler build/alien (Stage-2 == Stage-3 fixed point); worktree removed\"")))
+         (rc (cond
+               ((not (stringp bsha)) (rb-die (cat "--build-base-rev " brev " does not name a commit")))
+               ((not (stringp nsha)) (rb-die "the current tree has no HEAD commit"))
+               ((pairp dirty) (rb-die (cat "the current tree has modified tracked files besides " out " (the bench sources must be HEAD's): " (car dirty))))
+               ((not (sh/file-p boot)) (rb-die (cat "the bootstrap compiler " boot " is missing")))
+               ((not (stringp dir)) (rb-die "cannot create a temporary directory"))
+               ((not (vec-ref b 0)) (rb-die (cat "baseline build at " bsha " failed: " (vec-ref b 1))))
+               ((not (vec-ref n 0)) (rb-die (cat "new-side build at " nsha " failed: " (vec-ref n 1))))
+               ((not ok) (rb-die "the baseline and new compilers are identical (degenerate comparison)"))
+               (t (rb-main args info (cat dir "/base-alien") (cat dir "/base-alien-compiler") (cat dir "/new-alien") (cat dir "/new-alien-compiler") id
+                    (cat "pre-Wave-4A-1 compiler built by run_bench from clean revision " bsha ", same sources and flags") perf))))
+         (left (if (stringp dir) (rb-worktrees-under dir) 0)))
+    (if (stringp dir) (sh/rm-rf dir) nil)
+    (cond
+      ((fx> left 0) (rb-die (cat "a provenance worktree under " dir " was left registered")))
+      (t rc))))
+
+;; --base-alien (or --info-only without a baseline revision): an explicit caller-supplied baseline whose provenance is
+;; never verified; the new side is the current tree's build/.
+(def- rb-external (args info base-alien perf) -> i64 (!io !fs !fs-ro !exec)
+  (let* ((build (sh/abs-path (rb-build-dir))) (alien (cat build "/alien")) (comp (cat build "/alien-compiler"))
+         (base-comp (if (stringp base-alien) (cat (sh/dirname (sh/abs-path base-alien)) "/alien-compiler") nil))
+         (bms (if (stringp base-comp) (rb-sha256 base-comp) nil)) (nms (rb-sha256 comp))
+         (id (rb-id-json (if (stringp base-alien) "external-binary" nil) (rb-arg args "--base-rev" nil) nil 'na nil (if (stringp base-alien) (rb-sha256 base-alien) nil) bms
+               "working-tree-build" (rb-commit "HEAD") (null (rb-status "." nil)) nil (rb-sha256 alien) nms
+               (if (stringp base-alien) ", \"base_rev_source\": \"caller claim (unverified)\"" ""))))
+    (cond
+      ((and (stringp base-alien) (not (stringp bms))) (rb-die "the alien-compiler beside --base-alien is missing or unreadable"))
+      ((not (stringp nms)) (rb-die "the new build/alien-compiler is missing or unreadable"))
+      ((and (stringp base-alien) (equal bms nms)) (rb-die "--base-alien resolves to the same compiler binary as the new build (degenerate comparison)"))
+      (t (progn
+           (if (stringp base-alien) (print "run_bench: note: --base-alien is an external binary; its provenance is unverified (base_rev_verified: false); use --build-base-rev <rev> for a verified run") nil)
+           (rb-main args info base-alien base-comp alien comp id
+             (cat "external pre-Wave-4A-1 binary (provenance unverified" (let ((c (rb-arg args "--base-rev" nil))) (if (stringp c) (cat ", claimed revision " c) "")) "), same sources and flags") perf))))))
+
+(def- rb-main (args info base-alien base-comp alien comp id desc perf) -> i64 (!io !fs !fs-ro !exec)
+  (let* ((arun (cat (sh/abs-path (rb-build-dir)) "/alien-run"))
+         (cpu-arg (rb-arg args "--cpu" "auto"))
+         (pick (if (equal cpu-arg "auto") (rb-pick-quiet (if info 0 (fx/ (rb-n (rb-arg args "--quiet-wait" "0")) 3))) (list cpu-arg -1.0)))
+         (cpu (nth 0 pick)) (quiet (or info (not (equal cpu-arg "auto")) (not (f64< (nth 1 pick) 0.95))))
+         (calls (rb-arg args "--calls" "5000000")) (reps (rb-arg args "--reps" "7"))
+         (out (rb-arg args "--out" "bench/leaf_cabi/results.json"))
+         (oc (if (sh/file-p "/opt/llvm/bin/llvm-objcopy") "/opt/llvm/bin/llvm-objcopy" "llvm-objcopy"))
+         (nm (if (sh/file-p "/opt/llvm/bin/llvm-nm") "/opt/llvm/bin/llvm-nm" "llvm-nm"))
+         (dir (sh/mktemp-dir "leaf-bench")) (_wd (rb-watchdog dir)) (src (cat dir "/kb.aln"))
+         (_w (write-file src (cat (read-file "bench/leaf_cabi/kernels.aln") (read-file "bench/leaf_cabi/arms.aln"))))
+         (new-o (cat dir "/kb_new.o")) (new-g (cat dir "/kb_new_g.o")) (new-x (cat dir "/hb_new"))
+         (b1 (rb-build alien comp src new-o))
+         (recs (if b1 (parse-lisp (at (rb-run (list arun "bench/leaf_cabi/qualify.aln" "--records" new-o)) 1)) nil))
+         (tiers-ok (rb-tiers-ok recs (rb-want)))
+         (slows (rb-slow-flags (s/split-lines (at (rb-run (list nm new-o)) 1)) nil))
+         (l1 (and b1 tiers-ok (rb-ok (rb-run (append (list oc) (append slows (list new-o new-g)))))
+                  (rb-ok (rb-run (list "gcc" "-O3" "-DNEW_LAYOUT" "-o" new-x "bench/leaf_cabi/harness.c" new-g "-lm" "-pthread")))))
+         (hn (if (and l1 quiet) (rb-harness cpu new-x calls reps) (list nil nil)))
+         (new (nth 1 hn))
+         (base-o (cat dir "/kb_base.o")) (base-x (cat dir "/hb_base"))
+         (l2 (and l1 quiet (stringp base-alien) (rb-build base-alien base-comp src base-o)
+                  (rb-ok (rb-run (list "gcc" "-O3" "-o" base-x "bench/leaf_cabi/harness.c" base-o "-lm" "-pthread")))))
+         (hb (if l2 (rb-harness cpu base-x calls reps) (list nil nil)))
+         (base (nth 1 hb))
+         (miss (append (rb-missing new (rb-arms-new)) (if l2 (rb-missing base (rb-arms-base)) nil)))
+         (clean (and (nth 0 hn) (or (not l2) (nth 0 hb)) (null miss) (or info l2)))
+         (nr (if clean (rb-noreg (or info (null perf)) perf cpu new-x base-x calls reps new base (rb-noreg-pairs) nil) nil))
+         (json (cat "{\n  \"bench\": \"leaf_cabi\",\n  \"design\": \"docs/ALIEN-LEAF-CABI-DESIGN.md Sections 6.1-6.3\",\n"
+                    "  \"mode\": " (if info "\"info-only\"" "\"regression\"") ",\n"
+                    "  \"target\": \"x86-64-linux\",\n  \"cpu_model\": " (rb-q (rb-cpu-model)) ",\n  \"pinned_cpu\": " cpu ",\n"
+                    "  \"pinned_cpu_idle\": " (rb-f (nth 1 pick)) ",\n"
+                    "  \"calls_per_rep\": " calls ",\n  \"reps\": " reps ",\n"
+                    "  \"flags\": \"-O2 --lib --strict-c-abi --strict-types --caps ffi\",\n  \"harness\": \"gcc -O3 bench/leaf_cabi/harness.c\",\n"
+                    "  \"baseline\": " (if (null base) "null" (rb-q desc)) ",\n"
+                    "  \"identity\": " id ",\n"
+                    "  \"cycles_source\": " (if (or info (null perf)) "\"tsc (info-only)\"" "\"perf stat -e cycles (PMU core cycles), median of 9 interleaved runs\"") ",\n"
+                    "  \"tiers_ok\": " (if tiers-ok "true" "false") ",\n  \"arms_clean\": " (if clean "true" "false") ",\n"
+                    "  \"missing_arms\": [" (rb-join (rb-qmap miss nil) ", ") "],\n  \"kernels\": [\n"
+                    (rb-join (rb-kernels new base recs (rb-want) nil) ",\n") "\n  ],\n  \"no_regression\": [\n"
+                    (rb-join (rb-map-noreg nr nil) ",\n") "\n  ],\n  \"raw\": [\n"
+                    (rb-join (append (rb-arms-json new "new") (append (rb-arms-json base "baseline") (rb-trials-json nr nil))) ",\n") "\n  ]\n}\n")))
+    (sh/rm-rf dir)
+    (write-file out json)
+    (print json)
+    (cond
+      ((not quiet) (progn (print (cat "run_bench: no quiet CPU (best " cpu " at " (rb-f (nth 1 pick)) " idle; need 0.95)")) 1))
+      ((not (and l1 tiers-ok)) (progn (print "run_bench: build, link, or tier check failed") 1))
+      ((not clean) (progn (print (cat "run_bench: an arm did not execute cleanly or is missing: " (rb-join miss " "))) 1))
+      ((rb-all-ok nr) 0)
+      (t (progn (print "run_bench: no-regression violation or invalid PMU sample") 1)))))
+(def- rb-qmap (xs acc) (if (null xs) (reverse acc) (rb-qmap (cdr xs) (cons (rb-q (car xs)) acc))))
+(def- rb-kernels (new base recs want acc)
+  (cond
+    ((null want) (reverse acc))
+    ((rb-in (nth 0 (car want)) '("ptr_add" "nest_run")) (rb-kernels new base recs (cdr want) acc))
+    (t (rb-kernels new base recs (cdr want) (cons (rb-kernel-json (nth 0 (car want)) (rb-tier recs (nth 0 (car want))) new base) acc)))))
+(def- rb-map-noreg (rs acc) (if (null rs) (reverse acc) (rb-map-noreg (cdr rs) (cons (rb-noreg-json (car rs)) acc))))
+(def- rb-slow-flags (rows acc)
+  (if (null rows)
+    acc
+    (let ((ts (s/split-ws (car rows))))
+      (rb-slow-flags (cdr rows) (if (and (fx= (len ts) 3) (s/starts-with (nth 2 ts) "xa_lf_slow_")) (cons (cat "--globalize-symbol=" (nth 2 ts)) acc) acc)))))

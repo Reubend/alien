@@ -3170,17 +3170,24 @@ fun xaDwX64FfiFnOps(s: Any?, off: Any?, fnlen: Any?): Any? {
     }
 }
 
-// Reversed CFI instructions for one function, using FFI C callee-saved CFI for `export-c` / `ffi-callback` wrappers.
+// Reversed CFI instructions for one function, using FFI C callee-saved CFI for `export-c` / `ffi-callback` wrappers;
+// a precomputed op list in the seed slot (a Wave 4A-1 leaf fast body's descriptor-driven CFI) is used as is.
 fun xaDwFnOps(s: Any?, off: Any?, fnlen: Any?, seedKind: Any?, a64: Any?): Any? {
-    if (seedKind == 0L && fnlen > 0L) {
-        val ffi = if (a64 != null) xaDwaFfiFnOps(s, off, fnlen) else xaDwX64FfiFnOps(s, off, fnlen)
-        if (ffi != null) {
-            return ffi
-        } else {
+    when {
+        pairp(seedKind) -> {
+            return seedKind
+        }
+        (seedKind == 0L && fnlen > 0L) -> {
+            val ffi = if (a64 != null) xaDwaFfiFnOps(s, off, fnlen) else xaDwX64FfiFnOps(s, off, fnlen)
+            if (ffi != null) {
+                return ffi
+            } else {
+                return xaDwcFnOps(s, off, fnlen, seedKind, a64)
+            }
+        }
+        else -> {
             return xaDwcFnOps(s, off, fnlen, seedKind, a64)
         }
-    } else {
-        return xaDwcFnOps(s, off, fnlen, seedKind, a64)
     }
 }
 

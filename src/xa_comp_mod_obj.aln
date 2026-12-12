@@ -1044,7 +1044,7 @@
       (let* ((sp (xa-dwo-split-xdbg-bundle bundle))
              (obj (xa-obj-elf-emit (car sp)))
              (tt (xa-cmod-typtbl cmod))
-             (extra (vec (cdr sp) (xa-cmod-xcmdbg cmod) (xa-cmod-xcmfuns cmod) (if (pairp tt) (car tt) nil))))
+             (extra (vec (cdr sp) (xa-cmod-xcmdbg cmod) (xa-cmod-xcmfuns cmod) (if (pairp tt) (car tt) nil) (xa-obj-b-leaf-unw (car sp)))))
         (xa-dwarf-obj-add-ext obj dbg extra)))))
 
 ;; True when any runtime symbol name in `refs` belongs to the `ext-bytes` subsystem.
@@ -1134,7 +1134,7 @@
                       (cons 'lib-pfx (if (stringp lib-pfx) lib-pfx ""))
                       (cons 'rt-bss-labels rt-bss-labels)
                       (cons 'target tgt-desc)))
-         (bundle (xa-obj-x64-emit-bundle-with-tmpl ncode ndata (cadr rt-split) gdefs ext-syms bopts rt-pos rt-sdefs rt-cacc)))
+         (bundle (xa-obj-leaf-attach (xa-obj-x64-emit-bundle-with-tmpl ncode ndata (cadr rt-split) gdefs ext-syms bopts rt-pos rt-sdefs rt-cacc) ncode "x86-64" (if lib-p exp-csyms nil))))
     (xa-obj-emit-elf-with-dbg bundle modf tgt-desc)))
 
 ;; Emit x86-64 relocatable ELF64 or PE/COFF .obj bytes from prepared cmod, user lmod, and target options.
@@ -1275,7 +1275,7 @@
                           (cons 'tc-r15 tc-r15-p)
                           (cons 'win64 win64-p)
                           (cons 'target tgt-desc)))
-             (bundle (xa-emit-x64-obj-bundle-opts ncode ndata (cadr rt-split) gdefs ext-syms bopts)))
+             (bundle (xa-obj-leaf-attach (xa-emit-x64-obj-bundle-opts ncode ndata (cadr rt-split) gdefs ext-syms bopts) ncode "x86-64" (if lib-p exp-csyms nil))))
         (if (and (not (null tgt-desc)) (xa-tgt-coff-p tgt-desc))
           (let ((dbg (if (fx> (xa-list-len tgt-desc) 8) (nth 8 tgt-desc) nil)))
             (if (null dbg)
@@ -1531,7 +1531,7 @@
                      (cons 'minos (xa-obj-parse-ver minos))
                      (cons 'sdk (xa-obj-parse-ver sdk))
                      (cons 'bss-lbls (nth 4 ir))))
-         (bundle (xa-be-a64-emit-obj-bundle (nth 0 ir) (nth 1 ir) (nth 2 ir) (nth 3 ir) nil tgt-desc opts))
+         (bundle (xa-obj-leaf-attach (xa-be-a64-emit-obj-bundle (nth 0 ir) (nth 1 ir) (nth 2 ir) (nth 3 ir) nil tgt-desc opts) (nth 0 ir) "aarch64" (xa-be-leaf-gm-exports (nth 3 ir) lib-p lib-pfx)))
          (_xchk (xa-obj-check-exts (xa-obj-b-exts bundle) (xa-obj-allowed-exts-td exts tgt-desc))))
     bundle))
 
@@ -1545,18 +1545,18 @@
       ((xa-tgt-apple-p tgt-desc)
        (let* ((sp (if (null dbg) (cons bundle nil) (xa-dwo-split-xdbg-bundle bundle)))
               (pb (xa-obj-prune-bss-bundle (car sp)))
-              (obj (xa-obj-macho-emit pb)))
+              (obj (xa-obj-leaf-apple-emit pb tgt-desc)))
          (if (null dbg)
            obj
            (let* ((tt (xa-cmod-typtbl cmod0))
-                  (extra (vec (cdr sp) dctx (xa-cmod-xcmfuns cmod0) (if (pairp tt) (car tt) nil))))
+                  (extra (vec (cdr sp) dctx (xa-cmod-xcmfuns cmod0) (if (pairp tt) (car tt) nil) (xa-obj-b-leaf-unw pb))))
              (xa-dwarf-obj-macho-add-ext obj dbg (cons (xa-obj-b-locals pb) (xa-obj-b-globals pb)) extra)))))
       ((null dbg) (xa-obj-elf-emit bundle))
       (t
        (let* ((sp (xa-dwo-split-xdbg-bundle bundle))
               (obj (xa-obj-elf-emit (car sp)))
               (tt (xa-cmod-typtbl cmod0))
-              (extra (vec (cdr sp) dctx (xa-cmod-xcmfuns cmod0) (if (pairp tt) (car tt) nil))))
+              (extra (vec (cdr sp) dctx (xa-cmod-xcmfuns cmod0) (if (pairp tt) (car tt) nil) (xa-obj-b-leaf-unw (car sp)))))
          (xa-dwarf-obj-add-ext obj dbg extra))))))
 
 ;; Find the last '/' index in path string s, or -1 if none.
@@ -2109,9 +2109,12 @@
 
 ;; Hosted `xa-compile-air-obj-cli` driver body for non-freestanding targets.
 (def- xa-compile-air-obj-cli-hosted (av) (!io !fs !exec !try !jit)
-  (let* ((defaults (put (put (put (put (map) "target" "x86-64-linux") "caps" "all") "shake" t) "lib-prefix" ""))
-         (opts (xa-obj-cli-parse av defaults))
-         (out-obj (get opts "out-obj"))
+  (xa-compile-air-obj-cli-opts (xa-obj-cli-parse av (xa-obj-cli-hosted-defaults))))
+(def xa-obj-cli-hosted-defaults () (put (put (put (put (map) "target" "x86-64-linux") "caps" "all") "shake" t) "lib-prefix" ""))
+
+;; Hosted object CLI over a parsed options map (also run by the harness-only Test #12 Apple negative control).
+(def xa-compile-air-obj-cli-opts (opts) (!io !fs !exec !try !jit)
+  (let* ((out-obj (get opts "out-obj"))
          (_ochk (if (and (stringp out-obj) (fx> (len out-obj) 0)) t
                   (error "xa-compile-air-obj-cli: missing --out-obj <path.o>")))
          (man (get opts "manifest"))
@@ -2146,8 +2149,8 @@
          (wdbg (if (and (xa-tgt-wasm-p td0) (not (null (get opts "debug-comp-dir")))) (xa-dwarf-obj-cli-dbg opts) nil))
          (wo1 (if (null wdbg) wo (put (if (null wo) (map) wo) "dbg" wdbg)))
          (td (cond ((not (null wo1)) (xa-append-fast td0 (list wo1)))
-                   ((not (null adbg)) (xa-append-fast td0 (list adbg)))
-                   (t td0)))
+                   ((not (null adbg)) (xa-obj-leaf-twin-td (xa-append-fast td0 (list adbg)) opts))
+                   (t (xa-obj-leaf-twin-td td0 opts))))
          (lib-p (not (null (get opts "lib"))))
          (fs-p (not (null (get opts "freestanding"))))
          (_fchk (if (or (not fs-p)

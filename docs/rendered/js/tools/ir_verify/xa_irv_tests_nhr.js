@@ -3038,7 +3038,7 @@ function xavPolAirBoundDump(fname, insts) {
         [[sym("a"), sym("val")]],
         sym("->"),
         [sym("val")],
-        [sym("attrs"), sym("noguard")],
+        [sym("attrs")],
         [sym("block"), sym("b0"), [[sym("a"), sym("val")]], [sym("ret"), sym("a")]]
       ]
     ],
@@ -3669,7 +3669,7 @@ function xavPolNegT2RmvCases() {
               [[sym("a"), sym("val")]],
               sym("->"),
               [sym("val"), sym("val")],
-              [sym("attrs"), sym("noguard"), sym("closed-world"), sym("raw-mv")],
+              [sym("attrs"), sym("closed-world"), sym("raw-mv")],
               [sym("block"), sym("b0"), [[sym("a"), sym("val")]], [sym("ret"), sym("a"), sym("a")]]
             ]
           ],
@@ -3727,7 +3727,7 @@ function xavPolNegT2RmvCases() {
               [[sym("a"), sym("val")]],
               sym("->"),
               [sym("val"), sym("val")],
-              [sym("attrs"), sym("noguard"), sym("closed-world"), sym("raw-mv")],
+              [sym("attrs"), sym("closed-world"), sym("raw-mv")],
               [sym("block"), sym("b0"), [[sym("a"), sym("val")]], [sym("ret"), sym("a"), sym("a")]]
             ]
           ],

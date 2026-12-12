@@ -1476,14 +1476,27 @@ fun xaBeX64CompileFnLegalized(airLFn0: Any?, fnLblMap: Any?, dataMap: Any?, cmod
                 val bjoinM = xaBeX64MapOrNil(xaBeX64BuildBoolJoins(blks, 0L, nblks, useCntM, emptyMap()))
                 val emitOrd0 = xaBeX64PartitionColdOrderEx(xaAirRaResOrder(raRes), blks, bjoinM, null, null)
                 val emitOrd = xaBeX64R3LatchFallthrough(emitOrd0, blks, airLFn)
-                val fr0 = xaBeX64FrWithScratch(xaBeX64BuildFrameOpts(airLFn, mfn, raRes, vrepM, "try-frameless"), target)
+                val xcands = if (td != null && xaTgtWin64AbiP(td) != null && xaBeLeafCtxOf(dataMap) != null) listOf(5L, 4L, 3L, 2L, 1L, 0L) else null
+                val fr0 = xaBeX64FrWithXmmCands(
+                    xaBeX64FrWithScratch(xaBeX64BuildFrameOpts(airLFn, mfn, raRes, vrepM, "try-frameless"), target),
+                    xcands
+                )
                 val res0 = xaBeX64EmitFnBodySvTd(
                     airLFn, raRes, locMap, vmap, fr0, fnLblMap, dataMap, fnLbl, entryAliases,
                     noguardP, blkLblMap, bmap, useCntM, bjoinM, emitOrd, target, cloSelfVids,
                     cmod1, svM, td
                 )
                 val needRetry = (xaBeX64FrFramelessP(fr0) != null && xaBeX64IrUsesNegRbpP(res0.first) != null)
-                val fr = if (needRetry != null) xaBeX64FrWithScratch(xaBeX64BuildFrameOpts(airLFn, mfn, raRes, vrepM, "force-frame"), target) else fr0
+                val fr = run {
+                    if (needRetry != null) {
+                        xaBeX64FrWithXmmCands(
+                            xaBeX64FrWithScratch(xaBeX64BuildFrameOpts(airLFn, mfn, raRes, vrepM, "force-frame"), target),
+                            xcands
+                        )
+                    } else {
+                        fr0
+                    }
+                }
                 val res1 = run {
                     if (needRetry != null) {
                         xaBeX64EmitFnBodySvTd(

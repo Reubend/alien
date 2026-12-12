@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 191 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 193 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -2701,9 +2701,29 @@ func xaBeX64PickGprTemp(forbid XaBeX64I64List) int64 {
 	return xaBeX64PickTempLoop([]any{0, 1, 2, 6, 7, 8, 9, 10}, forbid)
 }
 
-// Pick a temporary XMM register outside the forbidden list (preferring xmm15/xmm14 first).
-func xaBeX64PickXmmTemp(forbid XaBeX64I64List) int64 {
-	return xaBeX64PickTempLoop([]any{15, 14, 0, 1, 2, 3}, forbid)
+// Pick a temporary XMM register outside the forbidden list from frame fr's candidate list: `(15 14 0 1 2 3)` for every
+// frame except a Win64 leaf frame, whose list `(5 4 3 2 1 0)` (frame slot 29) keeps every pick volatile, so no Win64 leaf
+// lowering ever names xmm6..xmm15 (docs/ALIEN-LEAF-CABI-DESIGN.md Section 3.6).
+func xaBeX64PickXmmTemp(fr any, forbid XaBeX64I64List) int64 {
+	return xaBeX64PickTempLoop(xaBeX64FrXmmCands(fr), forbid)
+}
+
+// XMM temporary candidate list of frame fr (slot 29 when present, else the shared `(15 14 0 1 2 3)`).
+func xaBeX64FrXmmCands(fr any) XaBeX64I64List {
+	if (vecp(fr) && (alLen(fr) > 29) && pairp(alVecRef(fr, 29))) {
+		return alVecRef(fr, 29)
+	} else {
+		return []any{15, 14, 0, 1, 2, 3}
+	}
+}
+
+// Frame fr with slot 29 set to the XMM temporary candidate list cands (fr unchanged when cands is nil).
+func xaBeX64FrWithXmmCands(fr any, cands any) any {
+	if ((cands == nil) || (!(alLen(fr) == 29))) {
+		return fr
+	} else {
+		return xaAirListToVec(append(xaBeX64VecToList(fr), []any{cands}))
+	}
 }
 
 // Emit a move loading a resolved GPR, any rbp-relative slot (8 bytes), or XMM operand into a target GPR; a dead

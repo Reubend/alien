@@ -899,7 +899,7 @@ fun xaBeX64StoreExtraCallArgsLoop(extras: Any?, t0: Any?, tmp0: Any?, locMap: An
         val st1 = run {
             when {
                 rk == "simd" -> {
-                    val tx = xaBeX64PickXmmTemp(null)
+                    val tx = xaBeX64PickXmmTemp(fr, null)
                     val tmp1 = xaBeX64FrTmp1(fr)
                     val __th_1 = st
                     val __th_2 = xaBeX64Emit(listOf(98L, 5L, tmp1, tx), __th_1)

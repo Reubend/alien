@@ -2203,7 +2203,7 @@ using XrtCfg = std::unordered_map<std::string, AlVal>;
   }
 }
 
-/// Canonical ordered list of the 101 compiler modules matching Makefile COMPILER_MODULES.
+/// Canonical ordered list of the compiler modules matching Makefile COMPILER_MODULES.
 [[nodiscard]] AlVal xrt_compiler_modules() {
   return al_list(
     "src/xa_ir_asm.aln",
@@ -2217,6 +2217,7 @@ using XrtCfg = std::unordered_map<std::string, AlVal>;
     "src/xa_air.aln",
     "src/xa_air_fmt.aln",
     "src/xa_air_verify.aln",
+    "src/xa_air_verify_term.aln",
     "src/xa_air_selftest.aln",
     "src/xa_air_lower.aln",
     "src/xa_air_lower_plan.aln",
@@ -2313,6 +2314,20 @@ using XrtCfg = std::unordered_map<std::string, AlVal>;
     "src/xa_be_x64_selftest_a.aln",
     "src/xa_be_x64_selftest_b.aln",
     "src/xa_be_x64_leaf.aln",
+    "src/xa_be_leaf_iv.aln",
+    "src/xa_be_leaf_rw.aln",
+    "src/xa_be_leaf_rw2.aln",
+    "src/xa_be_leaf_rw3.aln",
+    "src/xa_be_leaf_unify.aln",
+    "src/xa_be_leaf_fixtures.aln",
+    "src/xa_be_leaf_tests.aln",
+    "src/xa_be_leaf_frame.aln",
+    "src/xa_be_leaf_mir.aln",
+    "src/xa_be_leaf_a64.aln",
+    "src/xa_be_leaf_unwind.aln",
+    "src/xa_be_leaf_meta.aln",
+    "src/xa_be_leaf_tests_b.aln",
+    "src/xa_be_leaf_tests_c.aln",
     "src/xa_be_x64_media_leaf.aln",
     "src/xa_be_x64_r5_leaf.aln",
     "src/xa_be_a64.aln",

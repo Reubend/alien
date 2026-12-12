@@ -3047,18 +3047,28 @@ function xaBeA64LowerInstOpLow(ins, ipos, ctx, st, opstr, args, dsts, dataMap, l
           st
         );
       } else if ((al_equal(opstr, "l.sdiv") || al_equal(opstr, "l.srem"))) {
-        return xaBeA64EmitDivrem(
-          opstr,
-          d0Ty,
-          d0Xloc,
+        return xaBeA64LeafTagDiv(
+          dataMap,
+          d0,
           nth(0n, args),
           nth(1n, args),
-          xaAirInstAttrs(ins),
           locMap,
           vmap,
           fr,
-          dataMap,
-          st
+          st,
+          xaBeA64EmitDivrem(
+            opstr,
+            d0Ty,
+            d0Xloc,
+            nth(0n, args),
+            nth(1n, args),
+            xaAirInstAttrs(ins),
+            locMap,
+            vmap,
+            fr,
+            dataMap,
+            st
+          )
         );
       } else if (al_equal(opstr, "l.sext")) {
         const hasTy = (pairp(args) && al_eq(xaAirVOpTag(head(args)), sym("imm-type")));
@@ -3352,18 +3362,28 @@ function xaBeA64LowerInstOpG2(ins, ipos, ctx, st, opstr, args, dsts, dataMap, lo
       } else if (al_equal(opstr, "l.uge")) {
         return xaBeA64EmitCmpB1("cs", d0Xloc, nth(0n, args), nth(1n, args), locMap, vmap, fr, dataMap, st);
       } else if ((al_equal(opstr, "l.udiv") || al_equal(opstr, "l.urem"))) {
-        return xaBeA64EmitDivrem(
-          opstr,
-          d0Ty,
-          d0Xloc,
+        return xaBeA64LeafTagDiv(
+          dataMap,
+          d0,
           nth(0n, args),
           nth(1n, args),
-          xaAirInstAttrs(ins),
           locMap,
           vmap,
           fr,
-          dataMap,
-          st
+          st,
+          xaBeA64EmitDivrem(
+            opstr,
+            d0Ty,
+            d0Xloc,
+            nth(0n, args),
+            nth(1n, args),
+            xaAirInstAttrs(ins),
+            locMap,
+            vmap,
+            fr,
+            dataMap,
+            st
+          )
         );
       } else if (al_equal(opstr, "l.umulh")) {
         const opA = nth(0n, args);

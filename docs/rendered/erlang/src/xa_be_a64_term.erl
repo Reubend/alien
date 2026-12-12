@@ -2415,19 +2415,22 @@ xa_be_a64_lower_term_g2(St, Opstr, Args, DataMap, LocMap, Vmap, Fr) ->
         end;
         false -> case (Opstr =:= "trap") of
             true -> Kind = xa_be_a64_op_str(xa_air_v_op_arg1(al_car(Args))),
-            case (Kind =:= "user") of
-                true -> Targs = al_cdr(Args),
-                Argc = xa_list_len(Targs),
-                _Th1_3 = St,
-                _Th2_3 = xa_be_a64_stage_argv_loop(Targs, 0, Argc, Fr, LocMap, Vmap, DataMap, _Th1_3),
-                _Th3_3 = xa_be_a64_emit_imm64(0, Argc, _Th2_3),
-                _Th4_1 = xa_be_a64_emit_argv_ptr(1, Argc, Fr, _Th3_3),
-                xa_be_a64_emit_trap_call("rt_b_error", Fr, _Th4_1);
-                false -> case ((Kind =:= "i64") andalso al_pairp(al_cdr(Args))) of
-                    true -> _Th1_4 = St,
-                    _Th2_4 = xa_be_a64_load_op_gpr(al_nth(1, Args), 0, LocMap, Vmap, Fr, nil, DataMap, _Th1_4),
-                    xa_be_a64_emit_trap_call(xa_be_a64_trap_label(Kind), Fr, _Th2_4);
-                    false -> xa_be_a64_emit_trap_call(xa_be_a64_trap_label(Kind), Fr, St)
+            case (Kind =:= "leaf_bail") of
+                true -> xa_be_a64_leaf_bail_lower(DataMap, St);
+                false -> case (Kind =:= "user") of
+                    true -> Targs = al_cdr(Args),
+                    Argc = xa_list_len(Targs),
+                    _Th1_3 = St,
+                    _Th2_3 = xa_be_a64_stage_argv_loop(Targs, 0, Argc, Fr, LocMap, Vmap, DataMap, _Th1_3),
+                    _Th3_3 = xa_be_a64_emit_imm64(0, Argc, _Th2_3),
+                    _Th4_1 = xa_be_a64_emit_argv_ptr(1, Argc, Fr, _Th3_3),
+                    xa_be_a64_emit_trap_call("rt_b_error", Fr, _Th4_1);
+                    false -> case ((Kind =:= "i64") andalso al_pairp(al_cdr(Args))) of
+                        true -> _Th1_4 = St,
+                        _Th2_4 = xa_be_a64_load_op_gpr(al_nth(1, Args), 0, LocMap, Vmap, Fr, nil, DataMap, _Th1_4),
+                        xa_be_a64_emit_trap_call(xa_be_a64_trap_label(Kind), Fr, _Th2_4);
+                        false -> xa_be_a64_emit_trap_call(xa_be_a64_trap_label(Kind), Fr, St)
+                    end
                 end
             end;
             false -> case (Opstr =:= "unreachable") of

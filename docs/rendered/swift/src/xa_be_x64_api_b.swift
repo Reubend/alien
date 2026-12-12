@@ -1349,7 +1349,11 @@ func xaBeX64CompileFnLegalized(_ airLFn0: Any?, _ fnLblMap: Any?, _ dataMap: Any
             let bjoinM = xaBeX64MapOrNil(xaBeX64BuildBoolJoins(blks, 0, nblks, useCntM, [:]))
             let emitOrd0 = xaBeX64PartitionColdOrderEx(xaAirRaResOrder(raRes), blks, bjoinM, nil, nil)
             let emitOrd = xaBeX64R3LatchFallthrough(emitOrd0, blks, airLFn)
-            let fr0 = xaBeX64FrWithScratch(xaBeX64BuildFrameOpts(airLFn, mfn, raRes, vrepM, "try-frameless"), target)
+            let xcands = ((td != nil && xaTgtWin64AbiP(td) != nil && xaBeLeafCtxOf(dataMap) != nil) ? [5, 4, 3, 2, 1, 0] : nil)
+            let fr0 = xaBeX64FrWithXmmCands(
+                xaBeX64FrWithScratch(xaBeX64BuildFrameOpts(airLFn, mfn, raRes, vrepM, "try-frameless"), target),
+                xcands
+            )
             let res0 = xaBeX64EmitFnBodySvTd(
                 airLFn,
                 raRes,
@@ -1373,7 +1377,16 @@ func xaBeX64CompileFnLegalized(_ airLFn0: Any?, _ fnLblMap: Any?, _ dataMap: Any
                 td
             )
             let needRetry = (xaBeX64FrFramelessP(fr0) != nil && xaBeX64IrUsesNegRbpP(res0.0) != nil)
-            let fr = (needRetry != nil ? xaBeX64FrWithScratch(xaBeX64BuildFrameOpts(airLFn, mfn, raRes, vrepM, "force-frame"), target) : fr0)
+            let fr = ({
+                if needRetry != nil {
+                    return xaBeX64FrWithXmmCands(
+                        xaBeX64FrWithScratch(xaBeX64BuildFrameOpts(airLFn, mfn, raRes, vrepM, "force-frame"), target),
+                        xcands
+                    )
+                } else {
+                    return fr0
+                }
+            }())
             let res1 = ({
                 if needRetry != nil {
                     return xaBeX64EmitFnBodySvTd(

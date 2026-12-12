@@ -589,7 +589,7 @@
            (st1
              (cond
                ((eq rk 'simd)
-                (let ((tx (xa-be-x64-pick-xmm-temp nil))
+                (let ((tx (xa-be-x64-pick-xmm-temp fr nil))
                       (tmp1 (xa-be-x64-fr-tmp1 fr)))
                   (->> st
                     (xa-be-x64-emit (list 98 5 tmp1 tx))

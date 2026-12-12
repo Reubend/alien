@@ -3411,7 +3411,7 @@ private fun xavPolAirBoundDump(fname: String, insts: List<Any?>): List<Any?> {
                 listOf(listOf("a", "val")),
                 "->",
                 listOf("val"),
-                listOf("attrs", "noguard"),
+                listOf("attrs"),
                 listOf("block", "b0", listOf(listOf("a", "val")), listOf("ret", "a"))
             )
         ),
@@ -4040,7 +4040,7 @@ private fun xavPolNegT2RmvCases(): List<Any?> {
                             listOf(listOf("a", "val")),
                             "->",
                             listOf("val", "val"),
-                            listOf("attrs", "noguard", "closed-world", "raw-mv"),
+                            listOf("attrs", "closed-world", "raw-mv"),
                             listOf("block", "b0", listOf(listOf("a", "val")), listOf("ret", "a", "a"))
                         )
                     ),
@@ -4098,7 +4098,7 @@ private fun xavPolNegT2RmvCases(): List<Any?> {
                             listOf(listOf("a", "val")),
                             "->",
                             listOf("val", "val"),
-                            listOf("attrs", "noguard", "closed-world", "raw-mv"),
+                            listOf("attrs", "closed-world", "raw-mv"),
                             listOf("block", "b0", listOf(listOf("a", "val")), listOf("ret", "a", "a"))
                         )
                     ),

@@ -3888,7 +3888,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
         sexp(sexp(al_sym("a"), al_sym("val"))),
         al_sym("->"),
         sexp(al_sym("val")),
-        sexp(al_sym("attrs"), al_sym("noguard")),
+        sexp(al_sym("attrs")),
         sexp(
           al_sym("block"),
           al_sym("b0"),
@@ -4641,7 +4641,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
             sexp(sexp(al_sym("a"), al_sym("val"))),
             al_sym("->"),
             sexp(al_sym("val"), al_sym("val")),
-            sexp(al_sym("attrs"), al_sym("noguard"), al_sym("closed-world"), al_sym("raw-mv")),
+            sexp(al_sym("attrs"), al_sym("closed-world"), al_sym("raw-mv")),
             sexp(
               al_sym("block"),
               al_sym("b0"),
@@ -4709,7 +4709,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
             sexp(sexp(al_sym("a"), al_sym("val"))),
             al_sym("->"),
             sexp(al_sym("val"), al_sym("val")),
-            sexp(al_sym("attrs"), al_sym("noguard"), al_sym("closed-world"), al_sym("raw-mv")),
+            sexp(al_sym("attrs"), al_sym("closed-world"), al_sym("raw-mv")),
             sexp(
               al_sym("block"),
               al_sym("b0"),

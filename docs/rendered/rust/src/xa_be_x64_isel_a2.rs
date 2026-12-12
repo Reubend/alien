@@ -827,7 +827,7 @@ pub fn xa_be_x64_store_extra_call_args_loop(extras: Val, t0: Val, tmp0: Val, loc
         let op = nth(2, it);
         let off = al_wrap((512 + al_wrap((8 * eidx))));
         let st1 = (if al_eq(rk, sym("simd")) { {
-            let tx = xa_be_x64_pick_xmm_temp(None);
+            let tx = xa_be_x64_pick_xmm_temp(fr, None);
             let tmp1 = xa_be_x64_fr_tmp1(fr);
             let __th_1 = st;
             let __th_2 = xa_be_x64_emit(vec![98, 5, tmp1, tx], __th_1);

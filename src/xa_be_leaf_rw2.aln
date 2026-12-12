@@ -1,0 +1,783 @@
+;;; src/xa_be_leaf_rw2.aln -- Checked rewrite catalogue, part 2 (Wave 4A-1 Part A, docs/ALIEN-LEAF-CABI-DESIGN.md 3.4)
+;;; Atomic transactions: R11 (parameter carriers `raw-u64-mod`, `raw-bool`, joint `raw-f64` batch with R5f box
+;;; elimination and `f64` select/block-parameter promotion), R4 (single-entry full `rt_w1d_val_to_low_u64` diamond),
+;;; R3 (nontrapping wide-read collapse with a pure single-entry `ffok_` arm and the exact `-> int` return-guard
+;;; exemption), R5 (return-boxing collapse), R7 (`val-bool` canonicalization), R6 (per-`ret` C-ABI conversion to one
+;;; uniform return type), and R9 (`u32` strip + witnessed `(attr nz t)`). Every transaction checks its whole use
+;;; closure BEFORE applying, so nothing is half-applied. Pure Stage-0, xa-be-leaf-rw- namespace.
+
+;;; ============================================================================
+;;; 1. Shape Helpers
+;;; ============================================================================
+
+;; True when operand o is `(imm-i v)`.
+(def xa-be-leaf-rw-imm-p (o v) (and (pairp o) (eq (car o) 'imm-i) (numberp (nth 1 o)) (= (nth 1 o) v)))
+
+;; Instruction defining nm when its opcode is op, else nil.
+(def xa-be-leaf-rw-dop (ref nm op)
+  (let ((i (if nm (xa-be-leaf-rw-dinst ref nm) nil))) (if (and i (equal (xa-be-leaf-rw-op i) op)) i nil)))
+
+;; `(call.rt (sym s) args...)` symbol name of ins, or "".
+(def xa-be-leaf-rw-rt-sym (ins)
+  (let ((a (xa-air-inst-args ins)))
+    (if (and (equal (xa-be-leaf-rw-op ins) "call.rt") (pairp a) (pairp (car a)) (eq (car (car a)) 'imm-sym))
+      (str (nth 1 (car a))) "")))
+
+;; Operand i of ins.
+(def xa-be-leaf-rw-arg (ins i) (nth i (xa-air-inst-args ins)))
+
+;; Use sites of nm restricted to instructions.
+(def xa-be-leaf-rw-inst-sites (ss) (xa-be-leaf-rw-inst-sites-acc ss nil))
+(def xa-be-leaf-rw-inst-sites-acc (ss acc)
+  (cond ((null ss) (reverse acc)) ((eq (nth 1 (car ss)) 'inst) (xa-be-leaf-rw-inst-sites-acc (cdr ss) (cons (car ss) acc)))
+        (t (xa-be-leaf-rw-inst-sites-acc (cdr ss) acc))))
+
+;; True when the only reads of nm are the instructions/terminators whose identity is in allowed (a list of records).
+(def xa-be-leaf-rw-uses-within-p (ref nm allowed)
+  (xa-be-leaf-rw-sites-in-p (xa-be-leaf-rw-sites ref nm) allowed))
+(def xa-be-leaf-rw-sites-in-p (ss allowed)
+  (cond ((null ss) t) ((xa-be-leaf-rw-memq (nth 2 (car ss)) allowed) (xa-be-leaf-rw-sites-in-p (cdr ss) allowed)) (t nil)))
+(def xa-be-leaf-rw-memq (x xs) (cond ((null xs) nil) ((eq x (car xs)) t) (t (xa-be-leaf-rw-memq x (cdr xs)))))
+
+;; Block whose terminator is tm (by identity), or nil.
+(def xa-be-leaf-rw-term-blk (ref tm) (xa-be-leaf-rw-term-blk-ns ref (get ref "order") tm))
+(def xa-be-leaf-rw-term-blk-ns (ref ns tm)
+  (cond ((null ns) nil) ((eq (xa-be-leaf-rb-term (xa-be-leaf-rw-blk ref (car ns))) tm) (car ns))
+        (t (xa-be-leaf-rw-term-blk-ns ref (cdr ns) tm))))
+
+;; True when block bn has no parameters and exactly one incoming reference, from block pb slot k.
+(def xa-be-leaf-rw-single-entry-p (ref bn pb k)
+  (let ((b (xa-be-leaf-rw-blk ref bn)) (rs (xa-be-leaf-rw-refs-to ref bn)))
+    (and b (null (xa-be-leaf-rb-params b)) (pairp rs) (null (cdr rs))
+         (equal (nth 0 (car rs)) pb) (fx= (nth 1 (car rs)) k))))
+
+;; Retype parameter pn to type ty in the function parameter list and in its defining block's parameter list.
+(def xa-be-leaf-rw-retype-param (ref pn ty)
+  (let* ((d (xa-be-leaf-rw-def ref pn))
+         (b (if d (xa-be-leaf-rw-blk ref (car d)) nil))
+         (r1 (if (and b (equal (car d) (car (get ref "order")))) (put ref "params" (xa-be-leaf-rw-retype-ps (get ref "params") pn ty)) ref)))
+    (if (null b) r1
+      (xa-be-leaf-rw-put-blk r1 (xa-be-leaf-rb-mk (car d) (xa-be-leaf-rw-retype-ps (xa-be-leaf-rb-params b) pn ty)
+                                  (xa-be-leaf-rb-insts b) (xa-be-leaf-rb-term b) (xa-be-leaf-rb-attrs b))))))
+(def xa-be-leaf-rw-retype-ps (ps pn ty) (xa-be-leaf-rw-retype-ps-acc ps pn ty nil))
+(def xa-be-leaf-rw-retype-ps-acc (ps pn ty acc)
+  (cond ((null ps) (reverse acc)) ((equal (car (car ps)) pn) (xa-rev-prepend acc (cons (list pn ty nil) (cdr ps))))
+        (t (xa-be-leaf-rw-retype-ps-acc (cdr ps) pn ty (cons (car ps) acc)))))
+
+;; Retype the (single) destination nm of its defining instruction to ty, optionally replacing its operands.
+(def xa-be-leaf-rw-retype-dst (ref nm ty args)
+  (let* ((d (xa-be-leaf-rw-def ref nm)) (ins (cdr d)))
+    (xa-be-leaf-rw-repl-inst ref (car d) ins
+      (xa-air-mk-inst (list (list nm ty)) (xa-air-inst-op ins) (if (null args) (xa-air-inst-args ins) args)
+        nil (xa-air-inst-src ins) (xa-air-inst-attrs ins)))))
+
+;; Pass-through closure: P grows by every non-entry block parameter receiving `(var q)` with q in P on EVERY incoming
+;; reference (R10's enumeration). Returns the list.
+(def xa-be-leaf-rw-pass-closure (ref pset)
+  (let ((n (xa-be-leaf-rw-pass-step ref (cdr (get ref "order")) pset)))
+    (if (fx= (xa-list-len n) (xa-list-len pset)) pset (xa-be-leaf-rw-pass-closure ref n))))
+(def xa-be-leaf-rw-pass-step (ref ns pset)
+  (if (null ns)
+    pset
+    (let* ((b (xa-be-leaf-rw-blk ref (car ns)))
+           (rs (xa-be-leaf-rw-refs-to ref (car ns))))
+      (xa-be-leaf-rw-pass-step ref (cdr ns) (xa-be-leaf-rw-pass-ps (xa-be-leaf-rb-params b) 0 rs pset)))))
+(def xa-be-leaf-rw-pass-ps (ps j rs pset)
+  (cond
+    ((null ps) pset)
+    ((and (pairp rs) (not (member (car (car ps)) pset)) (xa-be-leaf-rw-all-args-in-p rs j pset))
+     (xa-be-leaf-rw-pass-ps (cdr ps) (fx+ j 1) rs (cons (car (car ps)) pset)))
+    (t (xa-be-leaf-rw-pass-ps (cdr ps) (fx+ j 1) rs pset))))
+(def xa-be-leaf-rw-all-args-in-p (rs j pset)
+  (cond ((null rs) t)
+        ((let ((a (nth j (nth 2 (car rs))))) (and (xa-be-leaf-rw-vname a) (member (xa-be-leaf-rw-vname a) pset)))
+         (xa-be-leaf-rw-all-args-in-p (cdr rs) j pset))
+        (t nil)))
+
+;; True when site s is a terminator that passes nm only as block-reference arguments into parameters in P.
+(def xa-be-leaf-rw-edge-site-p (ref s nm pset)
+  (and (eq (nth 1 s) 'term)
+       (xa-be-leaf-rw-edge-args-ok-p ref (xa-be-leaf-iv-term-refs (nth 2 s)) nm pset)
+       (fx= (xa-be-leaf-rw-count-ops (xa-air-term-args (nth 2 s)) nm 0)
+            (xa-be-leaf-rw-count-ref-args (xa-be-leaf-iv-term-refs (nth 2 s)) nm 0))))
+(def xa-be-leaf-rw-count-ref-args (rs nm n) (if (null rs) n (xa-be-leaf-rw-count-ref-args (cdr rs) nm (xa-be-leaf-rw-count-ops (nth 2 (car rs)) nm n))))
+(def xa-be-leaf-rw-edge-args-ok-p (ref rs nm pset)
+  (cond
+    ((null rs) t)
+    ((xa-be-leaf-rw-edge-args-in-p (nth 2 (car rs)) (xa-be-leaf-rb-params (xa-be-leaf-rw-blk ref (nth 1 (car rs)))) nm pset)
+     (xa-be-leaf-rw-edge-args-ok-p ref (cdr rs) nm pset))
+    (t nil)))
+(def xa-be-leaf-rw-edge-args-in-p (as ps nm pset)
+  (cond ((or (null as) (null ps)) t)
+        ((and (xa-be-leaf-rw-var-p (car as) nm) (not (member (car (car ps)) pset))) nil)
+        (t (xa-be-leaf-rw-edge-args-in-p (cdr as) (cdr ps) nm pset))))
+
+;;; ============================================================================
+;;; 2. R4 Full-Diamond `rt_w1d_val_to_low_u64` Collapse and the `int` Type-Guard Exemptions
+;;; ============================================================================
+
+;; Match the R4 diamond headed by block hn on carrier name q (`(l.eq (l.and W 7) 0)` true -> F, false -> C):
+;; `(F C J tt c)` or nil. F is exactly `(= x (l.sar W' 3))` + `(jump J x)`, C a cold block holding exactly
+;; `(= y (call.rt rt_w1d_val_to_low_u64 q))` + `(jump J y)`, both parameterless single-entry arms, and J has exactly
+;; one parameter and exactly the two predecessors F and C.
+(def xa-be-leaf-rw-r4-match (ref hn q)
+  (let* ((h (xa-be-leaf-rw-blk ref hn))
+         (ta (if (and h (equal (xa-be-leaf-rw-top h) "br")) (xa-air-term-args (xa-be-leaf-rb-term h)) nil))
+         (c (if ta (xa-be-leaf-rw-vname (car ta)) nil))
+         (ci (xa-be-leaf-rw-dop ref c "l.eq"))
+         (tt (if (and ci (xa-be-leaf-rw-imm-p (xa-be-leaf-rw-arg ci 1) 0)) (xa-be-leaf-rw-vname (xa-be-leaf-rw-arg ci 0)) nil))
+         (ti (xa-be-leaf-rw-dop ref tt "l.and"))
+         (w (if (and ti (xa-be-leaf-rw-imm-p (xa-be-leaf-rw-arg ti 1) 7)) (xa-be-leaf-rw-vname (xa-be-leaf-rw-arg ti 0)) nil))
+         (fn (if ta (nth 1 (nth 1 ta)) nil)) (cn (if ta (nth 1 (nth 2 ta)) nil))
+         (fb (if fn (xa-be-leaf-rw-blk ref fn) nil)) (cb (if cn (xa-be-leaf-rw-blk ref cn) nil)))
+    (if (and w (xa-be-leaf-rw-word-of-p ref w q) fb cb (not (equal fn cn))
+             (xa-be-leaf-rw-single-entry-p ref fn hn 1) (xa-be-leaf-rw-single-entry-p ref cn hn 2)
+             (null (nth 2 (nth 1 ta))) (null (nth 2 (nth 2 ta))))
+      (let* ((fi (xa-be-leaf-rb-insts fb)) (ci2 (xa-be-leaf-rb-insts cb))
+             (ftm (xa-be-leaf-rb-term fb)) (ctm (xa-be-leaf-rb-term cb))
+             (x (if (and (pairp fi) (null (cdr fi)) (equal (xa-be-leaf-rw-op (car fi)) "l.sar")
+                         (xa-be-leaf-rw-imm-p (xa-be-leaf-rw-arg (car fi) 1) 3)
+                         (xa-be-leaf-rw-word-of-p ref (xa-be-leaf-rw-vname (xa-be-leaf-rw-arg (car fi) 0)) q))
+                  (xa-be-leaf-rw-d0 (car fi)) nil))
+             (y (if (and (pairp ci2) (null (cdr ci2)) (xa-be-leaf-rw-cold-p cb)
+                         (equal (xa-be-leaf-rw-rt-sym (car ci2)) "rt_w1d_val_to_low_u64")
+                         (fx= (xa-list-len (xa-air-inst-args (car ci2))) 2)
+                         (xa-be-leaf-rw-var-p (xa-be-leaf-rw-arg (car ci2) 1) q))
+                  (xa-be-leaf-rw-d0 (car ci2)) nil))
+             (jn (xa-be-leaf-rw-jump-tgt ftm x))
+             (jb (if jn (xa-be-leaf-rw-blk ref jn) nil)))
+        (if (and x y jn (equal jn (xa-be-leaf-rw-jump-tgt ctm y)) jb (fx= (xa-list-len (xa-be-leaf-rb-params jb)) 1)
+                 (fx= (xa-list-len (xa-be-leaf-rw-refs-to ref jn)) 2))
+          (list fn cn jn tt c)
+          nil))
+      nil)))
+
+;; Target of `(jump J (var v))` terminator tm passing exactly v, else nil.
+(def xa-be-leaf-rw-jump-tgt (tm v)
+  (let ((ta (xa-air-term-args tm)))
+    (if (and v (equal (str (xa-air-term-op tm)) "jump") (pairp ta) (pairp (nth 2 (car ta))) (null (cdr (nth 2 (car ta))))
+             (xa-be-leaf-rw-var-p (car (nth 2 (car ta))) v))
+      (nth 1 (car ta)) nil)))
+
+;; True when i64 name w is `(l.val.bits q)` (the word of carrier q; vb-m congruent through h.refine) or q itself.
+(def xa-be-leaf-rw-word-of-p (ref w q)
+  (cond
+    ((null w) nil)
+    ((equal w q) t)
+    (t (let ((i (xa-be-leaf-rw-dop ref w "l.val.bits"))) (and i (xa-be-leaf-rw-var-p (xa-be-leaf-rw-arg i 0) q))))))
+
+;; Apply a matched diamond `(F C J tt c)` headed by hn: J's parameter becomes the raw word `word` (operand), the head
+;; becomes `(jump J)`, and both arms are deleted (the dead tag test is left to the closure sweep).
+(def xa-be-leaf-rw-r4-apply (ref hn m word)
+  (let* ((jn (nth 2 m)) (jb (xa-be-leaf-rw-blk ref jn))
+         (pn (car (car (xa-be-leaf-rb-params jb))))
+         (r1 (xa-be-leaf-rw-put-blk ref (xa-be-leaf-rb-mk jn nil (xa-be-leaf-rb-insts jb) (xa-be-leaf-rb-term jb) (xa-be-leaf-rb-attrs jb))))
+         (r2 (xa-be-leaf-rw-set-term r1 hn (xa-air-mk-term "jump" (list (list 'blk-ref jn nil)) nil nil)))
+         (r3 (xa-be-leaf-rw-rm-blks r2 (list (nth 0 m) (nth 1 m)))))
+    (xa-be-leaf-rw-log (xa-be-leaf-rw-subst r3 pn word) (list 'R4 hn jn))))
+
+;; Match the exact `int` type guard on word w (`t = (l.and w 7)`, `(br (l.eq t 0) ok n1)`, `n1: (br (l.eq t 6) ok tr)`,
+;; tr a cold block holding only `(trap (sym type))` reachable only from n1's false edge, n1 reachable only from the
+;; head's false edge): `(head n1 tr t g0 g1)` or nil. The exemption's tag t may also feed R4 diamond heads.
+(def xa-be-leaf-rw-int-guard (ref w)
+  (xa-be-leaf-rw-int-guard-ns ref (get ref "order") w))
+(def xa-be-leaf-rw-int-guard-ns (ref ns w)
+  (if (null ns)
+    nil
+    (let ((m (xa-be-leaf-rw-int-guard-at ref (car ns) w)))
+      (if m m (xa-be-leaf-rw-int-guard-ns ref (cdr ns) w)))))
+(def xa-be-leaf-rw-int-guard-at (ref hn w)
+  (let* ((h (xa-be-leaf-rw-blk ref hn))
+         (ta (if (equal (xa-be-leaf-rw-top h) "br") (xa-air-term-args (xa-be-leaf-rb-term h)) nil))
+         (g0 (if ta (xa-be-leaf-rw-vname (car ta)) nil))
+         (gi (xa-be-leaf-rw-dop ref g0 "l.eq"))
+         (tn (if (and gi (xa-be-leaf-rw-imm-p (xa-be-leaf-rw-arg gi 1) 0)) (xa-be-leaf-rw-vname (xa-be-leaf-rw-arg gi 0)) nil))
+         (ti (xa-be-leaf-rw-dop ref tn "l.and"))
+         (ok (if (and ti (xa-be-leaf-rw-imm-p (xa-be-leaf-rw-arg ti 1) 7) (xa-be-leaf-rw-word-eq-p ref (xa-be-leaf-rw-vname (xa-be-leaf-rw-arg ti 0)) w))
+               (nth 1 (nth 1 ta)) nil))
+         (n1 (if ok (nth 1 (nth 2 ta)) nil))
+         (nb (if n1 (xa-be-leaf-rw-blk ref n1) nil))
+         (nta (if (and nb (equal (xa-be-leaf-rw-top nb) "br")) (xa-air-term-args (xa-be-leaf-rb-term nb)) nil))
+         (g1 (if nta (xa-be-leaf-rw-vname (car nta)) nil))
+         (g1i (xa-be-leaf-rw-dop ref g1 "l.eq"))
+         (tr (if nta (nth 1 (nth 2 nta)) nil))
+         (trb (if tr (xa-be-leaf-rw-blk ref tr) nil)))
+    (if (and g1i (xa-be-leaf-rw-var-p (xa-be-leaf-rw-arg g1i 0) tn) (xa-be-leaf-rw-imm-p (xa-be-leaf-rw-arg g1i 1) 6)
+             (equal (nth 1 (nth 1 nta)) ok) (null (nth 2 (nth 1 ta))) (null (nth 2 (nth 1 nta)))
+             (equal (xa-be-leaf-rb-insts nb) (list (xa-be-leaf-rw-dinst ref g1)))
+             (xa-be-leaf-rw-single-entry-p ref n1 hn 2) (xa-be-leaf-rw-single-entry-p ref tr n1 2)
+             trb (xa-be-leaf-rw-cold-p trb) (null (xa-be-leaf-rb-insts trb)) (xa-be-leaf-rw-type-trap-p (xa-be-leaf-rb-term trb))
+             (fx= (xa-be-leaf-rw-nuses ref g0) 1) (fx= (xa-be-leaf-rw-nuses ref g1) 1))
+      (list hn n1 tr tn g0 g1)
+      nil)))
+
+;; True when word names a and b are congruent (`l.val.bits` of the same val, or equal).
+(def xa-be-leaf-rw-word-eq-p (ref a b)
+  (cond ((or (null a) (null b)) nil) ((equal a b) t)
+        (t (let ((ia (xa-be-leaf-rw-dop ref a "l.val.bits")) (ib (xa-be-leaf-rw-dop ref b "l.val.bits")))
+             (and ia ib (equal (xa-be-leaf-rw-arg ia 0) (xa-be-leaf-rw-arg ib 0)))))))
+
+;; True when tm is exactly `(trap (sym type))`.
+(def xa-be-leaf-rw-type-trap-p (tm)
+  (and (equal (str (xa-air-term-op tm)) "trap") (pairp (xa-air-term-args tm)) (null (cdr (xa-air-term-args tm)))
+       (equal (xa-air-v-trap-kind-norm (car (xa-air-term-args tm))) "type")))
+
+;; Delete, to a fixpoint, every pure instruction among names ns that became dead.
+(def xa-be-leaf-rw-sweep (ref ns)
+  (let ((r (xa-be-leaf-rw-sweep-pass ref ns nil)))
+    (if (cdr r) (xa-be-leaf-rw-sweep (car r) ns) (car r))))
+(def xa-be-leaf-rw-sweep-pass (ref ns chg)
+  (if (null ns)
+    (cons ref chg)
+    (let ((i (xa-be-leaf-rw-dinst ref (car ns))))
+      (if (and i (xa-be-leaf-rw-pure-p i) (xa-be-leaf-rw-all-dead-p ref (xa-be-x64-leaf-names (xa-air-inst-dsts i) nil)))
+        (xa-be-leaf-rw-sweep-pass (xa-be-leaf-rw-del-def ref (car ns) 'R10) (cdr ns) t)
+        (xa-be-leaf-rw-sweep-pass ref (cdr ns) chg)))))
+
+;; Every SSA name defined by an instruction in ref.
+(def xa-be-leaf-rw-all-dsts (ref) (xa-be-leaf-rw-all-dsts-ns ref (get ref "order") nil))
+(def xa-be-leaf-rw-all-dsts-ns (ref ns acc)
+  (if (null ns) acc (xa-be-leaf-rw-all-dsts-ns ref (cdr ns) (xa-be-leaf-rw-blk-dsts (xa-be-leaf-rb-insts (xa-be-leaf-rw-blk ref (car ns))) acc))))
+
+;;; ============================================================================
+;;; 3. R11 Atomic Parameter-Carrier Transactions: `raw-u64-mod` and `raw-bool`
+;;; ============================================================================
+
+;; True when every incoming reference to the entry block (a self-tail backedge) passes `(var pn)` at position j.
+(def xa-be-leaf-rw-entry-pass-p (ref pn)
+  (let* ((en (car (get ref "order")))
+         (j (xa-be-leaf-rw-pidx (xa-be-leaf-rb-params (xa-be-leaf-rw-blk ref en)) pn 0)))
+    (and j (xa-be-leaf-rw-all-args-in-p (xa-be-leaf-rw-refs-to ref en) j (list pn)))))
+(def xa-be-leaf-rw-pidx (ps pn i) (cond ((null ps) nil) ((equal (car (car ps)) pn) i) (t (xa-be-leaf-rw-pidx (cdr ps) pn (fx+ i 1)))))
+
+;; Classify the use closure of a `raw-u64-mod` carrier set P (Section 3.4 admission rule): each q in P is read only by
+;; `l.val.bits` words, the cold `rt_w1d_val_to_low_u64` arm of an R4 diamond, and edge arguments into P; each word
+;; only by its tag `l.and w 7` or an R4 fast-arm `l.sar w 3`; each tag only by `l.eq t 0` / `l.eq t 6`. Returns
+;; `(words tags)` or 'fail.
+(def xa-be-leaf-rw-u64-closure (ref pset qs ws ts)
+  (if (null qs)
+    (list ws ts)
+    (let ((r (xa-be-leaf-rw-u64-q ref pset (car qs) (xa-be-leaf-rw-sites ref (car qs)) ws ts)))
+      (if (eq r 'fail) 'fail (xa-be-leaf-rw-u64-closure ref pset (cdr qs) (nth 0 r) (nth 1 r))))))
+(def xa-be-leaf-rw-u64-q (ref pset q ss ws ts)
+  (if (null ss)
+    (list ws ts)
+    (let* ((s (car ss)) (ins (nth 2 s)) (op (if (eq (nth 1 s) 'inst) (xa-be-leaf-rw-op ins) "")))
+      (cond
+        ((xa-be-leaf-rw-edge-site-p ref s q pset) (xa-be-leaf-rw-u64-q ref pset q (cdr ss) ws ts))
+        ((and (equal op "call.rt") (equal (xa-be-leaf-rw-rt-sym ins) "rt_w1d_val_to_low_u64")) (xa-be-leaf-rw-u64-q ref pset q (cdr ss) ws ts))
+        ((equal op "l.val.bits")
+         (let ((tr (xa-be-leaf-rw-u64-w ref (xa-be-leaf-rw-d0 ins) (xa-be-leaf-rw-sites ref (xa-be-leaf-rw-d0 ins)) ts)))
+           (if (eq tr 'fail) 'fail (xa-be-leaf-rw-u64-q ref pset q (cdr ss) (cons (cons q (xa-be-leaf-rw-d0 ins)) ws) tr))))
+        (t 'fail)))))
+(def xa-be-leaf-rw-u64-w (ref w ss ts)
+  (if (null ss)
+    ts
+    (let* ((ins (nth 2 (car ss))) (op (if (eq (nth 1 (car ss)) 'inst) (xa-be-leaf-rw-op ins) "")))
+      (cond
+        ((and (equal op "l.and") (xa-be-leaf-rw-var-p (xa-be-leaf-rw-arg ins 0) w) (xa-be-leaf-rw-imm-p (xa-be-leaf-rw-arg ins 1) 7)
+              (xa-be-leaf-rw-tag-uses-ok-p ref (xa-be-leaf-rw-d0 ins)))
+         (xa-be-leaf-rw-u64-w ref w (cdr ss) (cons (xa-be-leaf-rw-d0 ins) ts)))
+        ((and (equal op "l.sar") (xa-be-leaf-rw-var-p (xa-be-leaf-rw-arg ins 0) w) (xa-be-leaf-rw-imm-p (xa-be-leaf-rw-arg ins 1) 3))
+         (xa-be-leaf-rw-u64-w ref w (cdr ss) ts))
+        (t 'fail)))))
+(def xa-be-leaf-rw-tag-uses-ok-p (ref tn)
+  (xa-be-leaf-rw-tag-sites-ok-p (xa-be-leaf-rw-sites ref tn) tn))
+(def xa-be-leaf-rw-tag-sites-ok-p (ss tn)
+  (cond
+    ((null ss) t)
+    ((let ((i (nth 2 (car ss))))
+       (and (eq (nth 1 (car ss)) 'inst) (equal (xa-be-leaf-rw-op i) "l.eq") (xa-be-leaf-rw-var-p (xa-be-leaf-rw-arg i 0) tn)
+            (or (xa-be-leaf-rw-imm-p (xa-be-leaf-rw-arg i 1) 0) (xa-be-leaf-rw-imm-p (xa-be-leaf-rw-arg i 1) 6))))
+     (xa-be-leaf-rw-tag-sites-ok-p (cdr ss) tn))
+    (t nil)))
+
+;; Heads of R4 diamonds on carrier q: blocks whose `br` condition is `(l.eq t 0)` over a tag of a word of q, except the
+;; entry-guard head g0name.
+(def xa-be-leaf-rw-diamond-heads (ref q ns g0name acc)
+  (if (null ns)
+    (reverse acc)
+    (let* ((b (xa-be-leaf-rw-blk ref (car ns)))
+           (ta (if (equal (xa-be-leaf-rw-top b) "br") (xa-air-term-args (xa-be-leaf-rb-term b)) nil))
+           (c (if ta (xa-be-leaf-rw-vname (car ta)) nil))
+           (ci (xa-be-leaf-rw-dop ref c "l.eq"))
+           (ti (if (and ci (xa-be-leaf-rw-imm-p (xa-be-leaf-rw-arg ci 1) 0)) (xa-be-leaf-rw-dop ref (xa-be-leaf-rw-vname (xa-be-leaf-rw-arg ci 0)) "l.and") nil))
+           (hit (and ti (not (equal c g0name)) (xa-be-leaf-rw-word-of-p ref (xa-be-leaf-rw-vname (xa-be-leaf-rw-arg ti 0)) q))))
+      (xa-be-leaf-rw-diamond-heads ref q (cdr ns) g0name (if hit (cons (car ns) acc) acc)))))
+
+;; Collapse every R4 diamond on each carrier of qs (each re-matched on the current ref); 'fail when a head does not
+;; match exactly.
+(def xa-be-leaf-rw-collapse-all (ref qs g0name)
+  (if (null qs)
+    ref
+    (let ((r (xa-be-leaf-rw-collapse-q ref (car qs) (xa-be-leaf-rw-diamond-heads ref (car qs) (get ref "order") g0name nil))))
+      (if (eq r 'fail) 'fail (xa-be-leaf-rw-collapse-all r (cdr qs) g0name)))))
+(def xa-be-leaf-rw-collapse-q (ref q heads)
+  (if (null heads)
+    ref
+    (let ((m (xa-be-leaf-rw-r4-match ref (car heads) q)))
+      (if (null m) 'fail (xa-be-leaf-rw-collapse-q (xa-be-leaf-rw-r4-apply ref (car heads) m (list 'var q)) q (cdr heads))))))
+
+;; True when no carrier of qs keeps an `l.val.bits`, `h.refine`, or `call.rt` read (empty old-val closure).
+(def xa-be-leaf-rw-closure-empty-p (ref qs)
+  (cond
+    ((null qs) t)
+    ((xa-be-leaf-rw-no-val-reads-p (xa-be-leaf-rw-sites ref (car qs))) (xa-be-leaf-rw-closure-empty-p ref (cdr qs)))
+    (t nil)))
+(def xa-be-leaf-rw-no-val-reads-p (ss)
+  (cond
+    ((null ss) t)
+    ((and (eq (nth 1 (car ss)) 'inst)
+          (xa-be-x64-leaf-in-p (xa-be-leaf-rw-op (nth 2 (car ss))) '("l.val.bits" "h.refine" "call.rt" "l.store" "l.storex" "l.load" "l.loadx")))
+     nil)
+    (t (xa-be-leaf-rw-no-val-reads-p (cdr ss)))))
+
+;; Retype every name of qs (block or function parameters) to ty.
+(def xa-be-leaf-rw-retype-all (ref qs ty)
+  (if (null qs) ref (xa-be-leaf-rw-retype-all (xa-be-leaf-rw-retype-param ref (car qs) ty) (cdr qs) ty)))
+
+;; (R11) `raw-u64-mod` carrier transaction for C `u64` / `i64` / `int` parameter pn: retype the parameter and every
+;; pass-through parameter carrying it to `i64`, fold its exempt `int` entry guard to `jump ok`, collapse every R4
+;; diamond, and require the old-val use closure to be empty afterwards; 'fail otherwise (the parameter then keeps its
+;; tagged fallback tag).
+(def xa-be-leaf-rw-r11-u64 (ref pn)
+  (let* ((tg (get (get ref "tags") pn))
+         (pset (if (and (or (equal tg "tagged-60-unsigned") (equal tg "tagged-61-signed")) (xa-be-leaf-rw-entry-pass-p ref pn))
+              (xa-be-leaf-rw-pass-closure ref (list pn)) nil))
+         (cl (if pset (xa-be-leaf-rw-u64-closure ref pset pset nil nil) 'fail))
+         (g (if (eq cl 'fail) nil (xa-be-leaf-rw-u64-guard ref pn (nth 0 cl)))))
+    (if (or (eq cl 'fail) (eq g 'fail))
+      'fail
+      (let* ((r1 (if (null g) ref (xa-be-leaf-rw-guard-fold-keep ref g)))
+             (r2 (xa-be-leaf-rw-collapse-all r1 pset (if g (nth 4 g) nil)))
+             (r3 (if (eq r2 'fail) 'fail
+                   (xa-be-leaf-rw-sweep r2 (xa-append-fast (xa-be-leaf-rw-tag-eqs ref (nth 1 cl) nil)
+                                             (xa-append-fast (nth 1 cl) (xa-be-leaf-rw-cdrs (nth 0 cl) nil))))))
+             (r4 (if (eq r3 'fail) 'fail (xa-be-leaf-rw-retype-all r3 pset "i64"))))
+        (if (or (eq r4 'fail) (not (xa-be-leaf-rw-closure-empty-p r4 pset)))
+          'fail
+          (xa-be-leaf-rw-dirty
+            (xa-be-leaf-rw-log (put r4 "tags" (put (get r4 "tags") pn "raw-u64-mod")) (list 'R11 pn "raw-u64-mod"))))))))
+(def xa-be-leaf-rw-cdrs (xs acc) (if (null xs) acc (xa-be-leaf-rw-cdrs (cdr xs) (cons (cdr (car xs)) acc))))
+
+;; Destinations of the `(l.eq t k)` tests of tags ts (the transaction's own head/guard compares).
+(def xa-be-leaf-rw-tag-eqs (ref ts acc)
+  (if (null ts) acc
+    (xa-be-leaf-rw-tag-eqs ref (cdr ts) (xa-append-fast (xa-be-leaf-rw-site-dsts (xa-be-leaf-rw-sites ref (car ts))) acc))))
+(def xa-be-leaf-rw-site-dsts (ss) (xa-be-leaf-rw-site-dsts-acc ss nil))
+(def xa-be-leaf-rw-site-dsts-acc (ss acc)
+  (cond ((null ss) (reverse acc))
+        ((eq (nth 1 (car ss)) 'inst) (xa-be-leaf-rw-site-dsts-acc (cdr ss) (cons (xa-be-leaf-rw-d0 (nth 2 (car ss))) acc)))
+        (t (xa-be-leaf-rw-site-dsts-acc (cdr ss) acc))))
+
+;; The exempt `int` entry guard of parameter pn among its words (at most one; nil when absent; 'fail when a word's
+;; tag test is a guard of any other shape, e.g. a narrow `(a i64)` tag-0-only guard).
+(def xa-be-leaf-rw-u64-guard (ref pn ws)
+  (xa-be-leaf-rw-u64-guard-ws ref pn ws nil))
+(def xa-be-leaf-rw-u64-guard-ws (ref pn ws found)
+  (if (null ws)
+    found
+    (let ((g (if (equal (car (car ws)) pn) (xa-be-leaf-rw-int-guard ref (cdr (car ws))) nil)))
+      (cond
+        ((and g found (not (equal (nth 0 g) (nth 0 found)))) 'fail)
+        (t (xa-be-leaf-rw-u64-guard-ws ref pn (cdr ws) (if g g found)))))))
+
+;; Fold an exempt guard but keep its tag value when an R4 diamond head still reads it.
+(def xa-be-leaf-rw-guard-fold-keep (ref g)
+  (let* ((h (xa-be-leaf-rw-blk ref (nth 0 g)))
+         (ok (nth 1 (xa-air-term-args (xa-be-leaf-rb-term h))))
+         (r1 (xa-be-leaf-rw-set-term ref (nth 0 g) (xa-air-mk-term "jump" (list ok) nil nil))))
+    (xa-be-leaf-rw-log (xa-be-leaf-rw-sweep (xa-be-leaf-rw-prune r1) (list (nth 4 g) (nth 3 g))) (list 'guard (nth 0 g)))))
+
+;; Classify the `raw-bool` closure of carrier set P: each q read only by truthiness words (`l.val.bits` whose only
+;; reads are `(l.eq w 7)` / `(l.ne w 7)`), edge arguments into P, and `ret`. Returns the word names or 'fail.
+(def xa-be-leaf-rw-bool-closure (ref pset qs acc)
+  (if (null qs)
+    acc
+    (let ((r (xa-be-leaf-rw-bool-q ref pset (car qs) (xa-be-leaf-rw-sites ref (car qs)) acc)))
+      (if (eq r 'fail) 'fail (xa-be-leaf-rw-bool-closure ref pset (cdr qs) r)))))
+(def xa-be-leaf-rw-bool-q (ref pset q ss acc)
+  (if (null ss)
+    acc
+    (let* ((s (car ss)) (ins (nth 2 s)))
+      (cond
+        ((xa-be-leaf-rw-edge-site-p ref s q pset) (xa-be-leaf-rw-bool-q ref pset q (cdr ss) acc))
+        ((and (eq (nth 1 s) 'term) (equal (str (xa-air-term-op ins)) "ret")) (xa-be-leaf-rw-bool-q ref pset q (cdr ss) acc))
+        ((and (eq (nth 1 s) 'inst) (equal (xa-be-leaf-rw-op ins) "l.val.bits")
+              (xa-be-leaf-rw-truthy-sites-p (xa-be-leaf-rw-sites ref (xa-be-leaf-rw-d0 ins)) (xa-be-leaf-rw-d0 ins)))
+         (xa-be-leaf-rw-bool-q ref pset q (cdr ss) (cons (cons q (xa-be-leaf-rw-d0 ins)) acc)))
+        (t 'fail)))))
+(def xa-be-leaf-rw-truthy-sites-p (ss w)
+  (cond
+    ((null ss) t)
+    ((let ((i (nth 2 (car ss))))
+       (and (eq (nth 1 (car ss)) 'inst) (or (equal (xa-be-leaf-rw-op i) "l.eq") (equal (xa-be-leaf-rw-op i) "l.ne"))
+            (xa-be-leaf-rw-var-p (xa-be-leaf-rw-arg i 0) w) (xa-be-leaf-rw-imm-p (xa-be-leaf-rw-arg i 1) 7)))
+     (xa-be-leaf-rw-truthy-sites-p (cdr ss) w))
+    (t nil)))
+
+;; Rewrite every truthiness test `(l.eq|l.ne (l.val.bits v) 7)` of the words ws to `(l.eq|l.ne vb 0)` and delete the
+;; words (R7 consumers).
+(def xa-be-leaf-rw-truthy-rewrite (ref ws)
+  (if (null ws)
+    ref
+    (let* ((q (car (car ws))) (w (cdr (car ws)))
+           (r1 (xa-be-leaf-rw-truthy-sites ref (xa-be-leaf-rw-sites ref w) q)))
+      (xa-be-leaf-rw-truthy-rewrite (xa-be-leaf-rw-del-def r1 w 'R7) (cdr ws)))))
+(def xa-be-leaf-rw-truthy-sites (ref ss q)
+  (if (null ss)
+    ref
+    (let* ((i (nth 2 (car ss)))
+           (ni (xa-air-mk-inst (xa-air-inst-dsts i) (xa-air-inst-op i) (list (list 'var q) (list 'imm-i 0))
+                 (xa-air-inst-facts i) (xa-air-inst-src i) (xa-air-inst-attrs i))))
+      (xa-be-leaf-rw-truthy-sites (xa-be-leaf-rw-repl-inst ref (nth 0 (car ss)) i ni) (cdr ss) q))))
+
+;; (R11) `raw-bool` carrier transaction for C `bool` parameter pn: the closure is exactly the R7 consumers
+;; (truthiness tests, pass-through parameters, `ret`), rewritten in the same transaction; the carrier becomes `i64`
+;; (sort `val-bool`).
+(def xa-be-leaf-rw-r11-bool (ref pn)
+  (let* ((tg (get (get ref "tags") pn))
+         (pset (if (and (equal tg "val-bool-pending") (xa-be-leaf-rw-entry-pass-p ref pn)) (xa-be-leaf-rw-pass-closure ref (list pn)) nil))
+         (ws (if pset (xa-be-leaf-rw-bool-closure ref pset pset nil) 'fail)))
+    (if (eq ws 'fail)
+      'fail
+      (let ((r1 (xa-be-leaf-rw-retype-all (xa-be-leaf-rw-truthy-rewrite ref ws) pset "i64")))
+        (if (not (xa-be-leaf-rw-closure-empty-p r1 pset))
+          'fail
+          (xa-be-leaf-rw-dirty
+            (xa-be-leaf-rw-log
+              (put (put r1 "tags" (put (get r1 "tags") pn "raw-bool")) "vb" (xa-be-leaf-rw-set-add (get r1 "vb") pset))
+              (list 'R11 pn "raw-bool"))))))))
+(def xa-be-leaf-rw-set-add (m xs) (if (null xs) (if (null m) (map) m) (xa-be-leaf-rw-set-add (put (if (null m) (map) m) (car xs) t) (cdr xs))))
+
+;;; ============================================================================
+;;; 4. Joint `raw-f64` R11 Batch + R5f Fresh-Box Elimination (one atomic transaction)
+;;; ============================================================================
+
+;; f64-typed operand check: an `f64` SSA value of ref.
+(def xa-be-leaf-rw-f64-var-p (ref o)
+  (let ((n (xa-be-leaf-rw-vname o)))
+    (and n (let ((d (xa-be-leaf-rw-def ref n)))
+             (cond ((null d) nil)
+                   ((eq (cdr d) 'param) (equal (str (xa-air-v-param-type (xa-be-leaf-rw-find-param (xa-be-leaf-rb-params (xa-be-leaf-rw-blk ref (car d))) n))) "f64"))
+                   (t (equal (xa-be-leaf-rw-dty (cdr d)) "f64")))))))
+(def xa-be-leaf-rw-find-param (ps n) (cond ((null ps) nil) ((equal (car (car ps)) n) (car ps)) (t (xa-be-leaf-rw-find-param (cdr ps) n))))
+
+;; Fresh non-escaping `f64` boxes of ref: `(b payload footprint-insts blk)` for the inline triple
+;; `p = l.alloc 16 4312; l.store f64 p 8 r; b = l.tag p 5` (one block, this order, p read only by the store and tag) or
+;; `b = call.rt rt_f64_box r`.
+(def xa-be-leaf-rw-boxes (ref) (xa-be-leaf-rw-boxes-ns ref (get ref "order") nil))
+(def xa-be-leaf-rw-boxes-ns (ref ns acc)
+  (if (null ns) (reverse acc)
+    (xa-be-leaf-rw-boxes-ns ref (cdr ns) (xa-be-leaf-rw-boxes-is ref (car ns) (xa-be-leaf-rb-insts (xa-be-leaf-rw-blk ref (car ns))) acc))))
+(def xa-be-leaf-rw-boxes-is (ref bn is acc)
+  (if (null is)
+    acc
+    (let* ((i (car is)) (op (xa-be-leaf-rw-op i)))
+      (cond
+        ((and (equal (xa-be-leaf-rw-rt-sym i) "rt_f64_box") (fx= (xa-list-len (xa-air-inst-args i)) 2)
+              (xa-be-leaf-rw-f64-var-p ref (xa-be-leaf-rw-arg i 1)))
+         (xa-be-leaf-rw-boxes-is ref bn (cdr is) (cons (list (xa-be-leaf-rw-d0 i) (xa-be-leaf-rw-arg i 1) (list i) bn) acc)))
+        ((and (equal op "l.alloc") (xa-be-leaf-rw-imm-p (xa-be-leaf-rw-arg i 0) 16) (xa-be-leaf-rw-imm-p (xa-be-leaf-rw-arg i 1) 4312))
+         (let ((m (xa-be-leaf-rw-box-tail ref (xa-be-leaf-rw-d0 i) (cdr is) nil)))
+           (xa-be-leaf-rw-boxes-is ref bn (cdr is) (if m (cons (list (nth 0 m) (nth 1 m) (cons i (nth 2 m)) bn) acc) acc))))
+        (t (xa-be-leaf-rw-boxes-is ref bn (cdr is) acc))))))
+(def xa-be-leaf-rw-box-tail (ref p is st)
+  (cond
+    ((null is) nil)
+    ((and (null st) (equal (xa-be-leaf-rw-op (car is)) "l.store") (fx= (xa-list-len (xa-air-inst-args (car is))) 4)
+          (xa-be-leaf-op-ty-p (xa-be-leaf-rw-arg (car is) 0) "f64") (xa-be-leaf-rw-var-p (xa-be-leaf-rw-arg (car is) 1) p)
+          (xa-be-leaf-rw-imm-p (xa-be-leaf-rw-arg (car is) 2) 8) (xa-be-leaf-rw-f64-var-p ref (xa-be-leaf-rw-arg (car is) 3)))
+     (xa-be-leaf-rw-box-tail ref p (cdr is) (car is)))
+    ((and st (equal (xa-be-leaf-rw-op (car is)) "l.tag") (xa-be-leaf-rw-var-p (xa-be-leaf-rw-arg (car is) 0) p)
+          (xa-be-leaf-rw-imm-p (xa-be-leaf-rw-arg (car is) 1) 5) (fx= (xa-be-leaf-rw-nuses ref p) 2))
+     (list (xa-be-leaf-rw-d0 (car is)) (xa-be-leaf-rw-arg st 3) (list st (car is))))
+    (t (xa-be-leaf-rw-box-tail ref p (cdr is) st))))
+
+;; Admitted map name -> payload operand: raw-f64 parameters (payload themselves) and boxes (their `f64` payload),
+;; then promoted `f64` selects and block parameters to a fixpoint.
+(def xa-be-leaf-rw-f64-admit (ref fpend boxes)
+  (xa-be-leaf-rw-f64-promote ref (xa-be-leaf-rw-f64-admit-boxes boxes (xa-be-leaf-rw-f64-admit-ps fpend (map)))))
+(def xa-be-leaf-rw-f64-admit-ps (ps m) (if (null ps) m (xa-be-leaf-rw-f64-admit-ps (cdr ps) (put m (car ps) (list 'var (car ps))))))
+(def xa-be-leaf-rw-f64-admit-boxes (bs m) (if (null bs) m (xa-be-leaf-rw-f64-admit-boxes (cdr bs) (put m (nth 0 (car bs)) (nth 1 (car bs))))))
+(def xa-be-leaf-rw-f64-promote (ref adm)
+  (let ((adm1 (xa-be-leaf-rw-f64-promote-ns ref (get ref "order") adm)))
+    (if (fx= (map-len adm1) (map-len adm)) adm (xa-be-leaf-rw-f64-promote ref adm1))))
+(def xa-be-leaf-rw-f64-promote-ns (ref ns adm)
+  (if (null ns)
+    adm
+    (let* ((b (xa-be-leaf-rw-blk ref (car ns)))
+           (adm1 (xa-be-leaf-rw-f64-promote-is (xa-be-leaf-rb-insts b) adm))
+           (A2 (if (equal (car ns) (car (get ref "order"))) adm1
+                 (xa-be-leaf-rw-f64-promote-ps (xa-be-leaf-rb-params b) 0 (xa-be-leaf-rw-refs-to ref (car ns)) adm1))))
+      (xa-be-leaf-rw-f64-promote-ns ref (cdr ns) A2))))
+(def xa-be-leaf-rw-f64-promote-is (is adm)
+  (cond
+    ((null is) adm)
+    ((and (equal (xa-be-leaf-rw-op (car is)) "l.select") (equal (xa-be-leaf-rw-dty (car is)) "val") (not (has adm (xa-be-leaf-rw-d0 (car is))))
+          (xa-be-leaf-rw-vname (xa-be-leaf-rw-arg (car is) 1)) (has adm (xa-be-leaf-rw-vname (xa-be-leaf-rw-arg (car is) 1)))
+          (xa-be-leaf-rw-vname (xa-be-leaf-rw-arg (car is) 2)) (has adm (xa-be-leaf-rw-vname (xa-be-leaf-rw-arg (car is) 2))))
+     (xa-be-leaf-rw-f64-promote-is (cdr is) (put adm (xa-be-leaf-rw-d0 (car is)) (list 'var (xa-be-leaf-rw-d0 (car is))))))
+    (t (xa-be-leaf-rw-f64-promote-is (cdr is) adm))))
+(def xa-be-leaf-rw-f64-promote-ps (ps j rs adm)
+  (cond
+    ((null ps) adm)
+    ((and (pairp rs) (equal (str (xa-air-v-param-type (car ps))) "val") (not (has adm (car (car ps))))
+          (xa-be-leaf-rw-all-args-in-p rs j (map-keys adm)))
+     (xa-be-leaf-rw-f64-promote-ps (cdr ps) (fx+ j 1) rs (put adm (car (car ps)) (list 'var (car (car ps))))))
+    (t (xa-be-leaf-rw-f64-promote-ps (cdr ps) (fx+ j 1) rs adm))))
+
+;; Provenance-true check b1s of admitted values: `(l.eq (l.and (l.val.bits a) 7) 5)` (tag 5) and
+;; `(l.eq (l.and (l.load i64 a|alias -5) 248) 216)` (header 4312 subtag), proved by provenance, never by an interval.
+(def xa-be-leaf-rw-f64-trues (ref adm ns acc)
+  (if (null ns) acc
+    (xa-be-leaf-rw-f64-trues ref adm (cdr ns) (xa-be-leaf-rw-f64-trues-is ref adm (xa-be-leaf-rb-insts (xa-be-leaf-rw-blk ref (car ns))) acc))))
+(def xa-be-leaf-rw-f64-trues-is (ref adm is acc)
+  (if (null is) acc
+    (xa-be-leaf-rw-f64-trues-is ref adm (cdr is) (if (xa-be-leaf-rw-f64-true-p ref adm (car is)) (cons (xa-be-leaf-rw-d0 (car is)) acc) acc))))
+(def xa-be-leaf-rw-f64-true-p (ref adm i)
+  (and (equal (xa-be-leaf-rw-op i) "l.eq")
+       (let* ((t1 (xa-be-leaf-rw-dop ref (xa-be-leaf-rw-vname (xa-be-leaf-rw-arg i 0)) "l.and")))
+         (and t1
+              (cond
+                ((and (xa-be-leaf-rw-imm-p (xa-be-leaf-rw-arg i 1) 5) (xa-be-leaf-rw-imm-p (xa-be-leaf-rw-arg t1 1) 7))
+                 (let ((w (xa-be-leaf-rw-dop ref (xa-be-leaf-rw-vname (xa-be-leaf-rw-arg t1 0)) "l.val.bits")))
+                   (and w (xa-be-leaf-rw-f64-base-p ref adm (xa-be-leaf-rw-arg w 0)))))
+                ((and (xa-be-leaf-rw-imm-p (xa-be-leaf-rw-arg i 1) 216) (xa-be-leaf-rw-imm-p (xa-be-leaf-rw-arg t1 1) 248))
+                 (let ((h (xa-be-leaf-rw-dop ref (xa-be-leaf-rw-vname (xa-be-leaf-rw-arg t1 0)) "l.load")))
+                   (and h (xa-be-leaf-rw-hdr-load-p ref adm h))))
+                (t nil))))))
+;; Admitted base: an admitted value or an `h.refine` alias `(h.refine a (fact (tag 5)))` of one.
+(def xa-be-leaf-rw-f64-base-p (ref adm o)
+  (let ((n (xa-be-leaf-rw-vname o)))
+    (cond ((null n) nil) ((has adm n) t)
+          (t (let ((r (xa-be-leaf-rw-dop ref n "h.refine"))) (and r (has adm (xa-be-leaf-rw-vname (xa-be-leaf-rw-arg r 0)))))))))
+(def xa-be-leaf-rw-hdr-load-p (ref adm h)
+  (and (xa-be-leaf-op-ty-p (xa-be-leaf-rw-arg h 0) "i64") (xa-be-leaf-rw-imm-p (xa-be-leaf-rw-arg h 2) -5)
+       (fx= (xa-list-len (xa-air-inst-args h)) 3) (xa-be-leaf-rw-f64-base-p ref adm (xa-be-leaf-rw-arg h 1))))
+(def xa-be-leaf-rw-pay-load-p (ref adm h)
+  (and (equal (xa-be-leaf-rw-op h) "l.load") (xa-be-leaf-op-ty-p (xa-be-leaf-rw-arg h 0) "f64")
+       (xa-be-leaf-rw-imm-p (xa-be-leaf-rw-arg h 2) 3) (fx= (xa-list-len (xa-air-inst-args h)) 3)
+       (xa-be-leaf-rw-f64-base-p ref adm (xa-be-leaf-rw-arg h 1))))
+
+;; Fold every `br` whose condition is in the provenance-true set T to its true edge, propagate constant-`b1` block
+;; parameters (every remaining incoming argument true), and prune the false-edge blocks, to a fixpoint.
+(def xa-be-leaf-rw-fold-trues (ref trues fuel)
+  (let* ((r1 (xa-be-leaf-rw-prune (xa-be-leaf-rw-fold-trues-ns ref (get ref "order") trues)))
+         (trues1 (xa-be-leaf-rw-true-params r1 (cdr (get r1 "order")) trues)))
+    (if (or (fx<= fuel 0) (fx= (xa-list-len trues1) (xa-list-len trues))) r1 (xa-be-leaf-rw-fold-trues r1 trues1 (fx- fuel 1)))))
+(def xa-be-leaf-rw-fold-trues-ns (ref ns trues)
+  (if (null ns)
+    ref
+    (let* ((b (xa-be-leaf-rw-blk ref (car ns)))
+           (ta (if (equal (xa-be-leaf-rw-top b) "br") (xa-air-term-args (xa-be-leaf-rb-term b)) nil))
+           (c (if ta (xa-be-leaf-rw-vname (car ta)) nil)))
+      (xa-be-leaf-rw-fold-trues-ns
+        (if (and c (member c trues)) (xa-be-leaf-rw-log (xa-be-leaf-rw-set-term ref (car ns) (xa-air-mk-term "jump" (list (nth 1 ta)) nil nil)) (list 'R11f (car ns))) ref)
+        (cdr ns) trues))))
+(def xa-be-leaf-rw-true-params (ref ns trues)
+  (if (null ns)
+    trues
+    (let* ((b (xa-be-leaf-rw-blk ref (car ns))) (rs (xa-be-leaf-rw-refs-to ref (car ns))))
+      (xa-be-leaf-rw-true-params ref (cdr ns) (xa-be-leaf-rw-true-ps (xa-be-leaf-rb-params b) 0 rs trues)))))
+(def xa-be-leaf-rw-true-ps (ps j rs trues)
+  (cond ((null ps) trues)
+        ((and (pairp rs) (equal (str (xa-air-v-param-type (car ps))) "b1") (not (member (car (car ps)) trues)) (xa-be-leaf-rw-all-args-in-p rs j trues))
+         (xa-be-leaf-rw-true-ps (cdr ps) (fx+ j 1) rs (cons (car (car ps)) trues)))
+        (t (xa-be-leaf-rw-true-ps (cdr ps) (fx+ j 1) rs trues))))
+
+;; Classify every remaining read of admitted value a (after the provenance folds): `ret` of a C `-> f64` export, a
+;; value operand of an admitted select, an edge argument into an admitted parameter, or an unbox read (tag check word,
+;; `h.refine` alias, header load, payload load). Returns the list of unbox-read instructions or 'fail.
+(def xa-be-leaf-rw-f64-sites (ref adm trues a ss acc)
+  (if (null ss)
+    acc
+    (let* ((s (car ss)) (i (nth 2 s)) (op (if (eq (nth 1 s) 'inst) (xa-be-leaf-rw-op i) "")))
+      (cond
+        ((xa-be-leaf-rw-edge-site-p ref s a (map-keys adm)) (xa-be-leaf-rw-f64-sites ref adm trues a (cdr ss) acc))
+        ((and (eq (nth 1 s) 'term) (equal (str (xa-air-term-op i)) "ret") (equal (get ref "cret") "f64")) (xa-be-leaf-rw-f64-sites ref adm trues a (cdr ss) acc))
+        ((and (equal op "l.select") (has adm (xa-be-leaf-rw-d0 i)) (not (xa-be-leaf-rw-var-p (xa-be-leaf-rw-arg i 0) a)))
+         (xa-be-leaf-rw-f64-sites ref adm trues a (cdr ss) acc))
+        ((and (equal op "l.val.bits") (xa-be-leaf-rw-tagword-ok-p ref trues (xa-be-leaf-rw-d0 i))) (xa-be-leaf-rw-f64-sites ref adm trues a (cdr ss) (cons i acc)))
+        ((and (equal op "h.refine") (xa-be-leaf-rw-refine-ok-p ref adm trues (xa-be-leaf-rw-d0 i))) (xa-be-leaf-rw-f64-sites ref adm trues a (cdr ss) (cons i acc)))
+        ((and (equal op "l.load") (xa-be-leaf-rw-hdr-load-p ref adm i) (xa-be-leaf-rw-hdr-uses-ok-p ref trues (xa-be-leaf-rw-d0 i)))
+         (xa-be-leaf-rw-f64-sites ref adm trues a (cdr ss) (cons i acc)))
+        ((and (equal op "l.load") (xa-be-leaf-rw-pay-load-p ref adm i)) (xa-be-leaf-rw-f64-sites ref adm trues a (cdr ss) (cons i acc)))
+        (t 'fail)))))
+;; A tag-check word: read only by `(l.and w 7)` tags read only by provenance-true `(l.eq t 5)` checks.
+(def xa-be-leaf-rw-tagword-ok-p (ref trues w)
+  (xa-be-leaf-rw-chain-ok-p ref trues (xa-be-leaf-rw-sites ref w) w 7))
+;; A header word: read only by `(l.and h 248)` read only by provenance-true `(l.eq m 216)` checks.
+(def xa-be-leaf-rw-hdr-uses-ok-p (ref trues h)
+  (xa-be-leaf-rw-chain-ok-p ref trues (xa-be-leaf-rw-sites ref h) h 248))
+(def xa-be-leaf-rw-chain-ok-p (ref trues ss w mask)
+  (cond
+    ((null ss) t)
+    ((let ((i (nth 2 (car ss))))
+       (and (eq (nth 1 (car ss)) 'inst) (equal (xa-be-leaf-rw-op i) "l.and") (xa-be-leaf-rw-var-p (xa-be-leaf-rw-arg i 0) w)
+            (xa-be-leaf-rw-imm-p (xa-be-leaf-rw-arg i 1) mask) (xa-be-leaf-rw-true-uses-ok-p ref trues (xa-be-leaf-rw-sites ref (xa-be-leaf-rw-d0 i)))))
+     (xa-be-leaf-rw-chain-ok-p ref trues (cdr ss) w mask))
+    (t nil)))
+(def xa-be-leaf-rw-true-uses-ok-p (ref trues ss)
+  (cond
+    ((null ss) t)
+    ((and (eq (nth 1 (car ss)) 'inst) (member (xa-be-leaf-rw-d0 (nth 2 (car ss))) trues)
+          (xa-be-leaf-rw-true-edge-uses-ok-p ref trues (xa-be-leaf-rw-d0 (nth 2 (car ss)))))
+     (xa-be-leaf-rw-true-uses-ok-p ref trues (cdr ss)))
+    (t nil)))
+(def xa-be-leaf-rw-true-edge-uses-ok-p (ref trues c)
+  (xa-be-leaf-rw-true-edge-sites-p ref trues (xa-be-leaf-rw-sites ref c) c))
+(def xa-be-leaf-rw-true-edge-sites-p (ref trues ss c)
+  (cond ((null ss) t)
+        ((xa-be-leaf-rw-edge-site-p ref (car ss) c trues) (xa-be-leaf-rw-true-edge-sites-p ref trues (cdr ss) c))
+        (t nil)))
+;; An `h.refine` alias read only by header and payload loads.
+(def xa-be-leaf-rw-refine-ok-p (ref adm trues r)
+  (xa-be-leaf-rw-refine-sites-p ref adm trues (xa-be-leaf-rw-sites ref r)))
+(def xa-be-leaf-rw-refine-sites-p (ref adm trues ss)
+  (cond
+    ((null ss) t)
+    ((let ((i (nth 2 (car ss))))
+       (and (eq (nth 1 (car ss)) 'inst)
+            (or (and (xa-be-leaf-rw-hdr-load-p ref adm i) (equal (xa-be-leaf-rw-op i) "l.load") (xa-be-leaf-rw-hdr-uses-ok-p ref trues (xa-be-leaf-rw-d0 i)))
+                (xa-be-leaf-rw-pay-load-p ref adm i))))
+     (xa-be-leaf-rw-refine-sites-p ref adm trues (cdr ss)))
+    (t nil)))
+
+;; Classify the reads of every admitted name; returns all unbox-read instructions or 'fail.
+(def xa-be-leaf-rw-f64-classify (ref adm trues ks acc)
+  (if (null ks)
+    acc
+    (let ((r (xa-be-leaf-rw-f64-sites ref adm trues (car ks) (xa-be-leaf-rw-sites ref (car ks)) acc)))
+      (if (eq r 'fail) 'fail (xa-be-leaf-rw-f64-classify ref adm trues (cdr ks) r)))))
+
+;; Payload operand of the admitted base of a payload/header load (through an `h.refine` alias).
+(def xa-be-leaf-rw-f64-payload (ref adm o)
+  (let ((n (xa-be-leaf-rw-vname o)))
+    (if (has adm n) (get adm n) (get adm (xa-be-leaf-rw-vname (xa-be-leaf-rw-arg (xa-be-leaf-rw-dop ref n "h.refine") 0))))))
+
+;; Apply the transaction footprint: payload loads replaced by their payload, constant-`b1` parameters pruned on every
+;; incoming reference, the dead check chains, aliases and header loads deleted, boxes deleted and replaced by their
+;; payload, and admitted selects / parameters retyped to `f64`.
+(def xa-be-leaf-rw-f64-apply (ref adm trues boxes rule)
+  (let* ((r1 (xa-be-leaf-rw-f64-payloads ref adm (get ref "order")))
+         (r2 (xa-be-leaf-rw-prune-true-params r1 trues (cdr (get r1 "order"))))
+         (r3 (xa-be-leaf-rw-f64-del-chains r2 adm))
+         (r4 (xa-be-leaf-rw-f64-del-boxes r3 boxes))
+         (r5 (xa-be-leaf-rw-f64-retype r4 (map-keys adm))))
+    r5))
+(def xa-be-leaf-rw-f64-payloads (ref adm ns)
+  (if (null ns) ref
+    (xa-be-leaf-rw-f64-payloads (xa-be-leaf-rw-f64-payloads-is ref adm (xa-be-leaf-rb-insts (xa-be-leaf-rw-blk ref (car ns)))) adm (cdr ns))))
+(def xa-be-leaf-rw-f64-payloads-is (ref adm is)
+  (cond
+    ((null is) ref)
+    ((xa-be-leaf-rw-pay-load-p ref adm (car is))
+     (let ((f (xa-be-leaf-rw-d0 (car is))) (pl (xa-be-leaf-rw-f64-payload ref adm (xa-be-leaf-rw-arg (car is) 1))))
+       (xa-be-leaf-rw-f64-payloads-is (xa-be-leaf-rw-del-def (xa-be-leaf-rw-subst ref f pl) f 'R11f) adm (cdr is))))
+    (t (xa-be-leaf-rw-f64-payloads-is ref adm (cdr is)))))
+(def xa-be-leaf-rw-prune-true-params (ref trues ns)
+  (if (null ns) ref
+    (xa-be-leaf-rw-prune-true-params (xa-be-leaf-rw-prune-tps ref (car ns) trues 0) trues (cdr ns))))
+(def xa-be-leaf-rw-prune-tps (ref bn trues j)
+  (let ((ps (xa-be-leaf-rb-params (xa-be-leaf-rw-blk ref bn))))
+    (cond
+      ((fx>= j (xa-list-len ps)) ref)
+      ((and (member (car (nth j ps)) trues) (fx= (xa-be-leaf-rw-nuses ref (car (nth j ps))) 0))
+       (let ((r (xa-be-leaf-rw-r10p ref bn j))) (if (eq r 'fail) ref (xa-be-leaf-rw-prune-tps r bn trues j))))
+      (t (xa-be-leaf-rw-prune-tps ref bn trues (fx+ j 1))))))
+;; Delete the provenance check chains, header loads and aliases now unread (checks, tags, words, loads, refines).
+(def xa-be-leaf-rw-f64-del-chains (ref adm)
+  (let ((r (xa-be-leaf-rw-f64-del-pass ref adm (xa-be-leaf-rw-all-dsts ref) nil)))
+    (if (cdr r) (xa-be-leaf-rw-f64-del-chains (car r) adm) (car r))))
+(def xa-be-leaf-rw-f64-del-pass (ref adm ns chg)
+  (if (null ns)
+    (cons ref chg)
+    (let ((i (xa-be-leaf-rw-dinst ref (car ns))))
+      (if (and i (fx= (xa-be-leaf-rw-nuses ref (car ns)) 0) (xa-be-leaf-rw-f64-chain-inst-p ref adm i))
+        (xa-be-leaf-rw-f64-del-pass (xa-be-leaf-rw-del-def ref (car ns) 'R11f) adm (cdr ns) t)
+        (xa-be-leaf-rw-f64-del-pass ref adm (cdr ns) chg)))))
+(def xa-be-leaf-rw-f64-chain-inst-p (ref adm i)
+  (let ((op (xa-be-leaf-rw-op i)))
+    (or (and (equal op "l.load") (xa-be-leaf-rw-hdr-load-p ref adm i))
+        (and (equal op "h.refine") (has adm (xa-be-leaf-rw-vname (xa-be-leaf-rw-arg i 0))))
+        (and (equal op "l.val.bits") (has adm (xa-be-leaf-rw-vname (xa-be-leaf-rw-arg i 0))))
+        (and (or (equal op "l.and") (equal op "l.eq")) (xa-be-leaf-rw-pure-p i)
+             (let ((s (xa-be-leaf-rw-dinst ref (xa-be-leaf-rw-vname (xa-be-leaf-rw-arg i 0)))))
+               (and s (or (xa-be-leaf-rw-f64-chain-inst-p ref adm s))))))))
+(def xa-be-leaf-rw-f64-del-boxes (ref bs)
+  (if (null bs)
+    ref
+    (let* ((b (xa-be-leaf-rw-box-named (xa-be-leaf-rw-boxes ref) (nth 0 (car bs))))
+           (r1 (if b (xa-be-leaf-rw-subst ref (nth 0 b) (nth 1 b)) ref))
+           (r2 (if b (xa-be-leaf-rw-del-insts r1 (nth 3 b) (xa-be-leaf-rw-box-insts r1 (nth 3 b) (nth 2 b))) r1)))
+      (xa-be-leaf-rw-f64-del-boxes (xa-be-leaf-rw-log r2 (list 'R5f (nth 0 (car bs)))) (cdr bs)))))
+;; Box record named bn among bs, or nil.
+(def xa-be-leaf-rw-box-named (bs bn) (cond ((null bs) nil) ((equal (nth 0 (car bs)) bn) (car bs)) (t (xa-be-leaf-rw-box-named (cdr bs) bn))))
+;; Current records (by destination name, or by identity for the 0-destination store) of footprint is in block bn.
+(def xa-be-leaf-rw-box-insts (ref bn is) is)
+(def xa-be-leaf-rw-del-insts (ref bn is)
+  (if (null is) ref
+    (let ((b (xa-be-leaf-rw-blk ref bn)))
+      (xa-be-leaf-rw-del-insts
+        (xa-be-leaf-rw-log (xa-be-leaf-rw-put-blk ref (xa-be-leaf-rb-mk bn (xa-be-leaf-rb-params b) (xa-be-leaf-rw-rm-inst (xa-be-leaf-rb-insts b) (car is) nil)
+                                                     (xa-be-leaf-rb-term b) (xa-be-leaf-rb-attrs b)))
+          (list 'R5f bn (xa-be-leaf-rw-d0 (car is)) (xa-be-leaf-rw-op (car is))))
+        bn (cdr is)))))
+(def xa-be-leaf-rw-f64-retype (ref ks)
+  (if (null ks)
+    ref
+    (let ((d (xa-be-leaf-rw-def ref (car ks))))
+      (xa-be-leaf-rw-f64-retype
+        (cond ((null d) ref)
+              ((eq (cdr d) 'param) (xa-be-leaf-rw-retype-param ref (car ks) "f64"))
+              ((equal (xa-be-leaf-rw-op (cdr d)) "l.select") (xa-be-leaf-rw-retype-dst ref (car ks) "f64" nil))
+              (t ref))
+        (cdr ks)))))
+
+;; Joint `raw-f64` R11 batch over the pending `f64` parameters FP (or, with FP empty, a pure R5f transaction) together
+;; with every fresh box and every value they promote: fold the provenance-true checks, remove the false-edge blocks
+;; under (a), require the whole use closure to be admitted, then apply; all-or-nothing. The admission is recomputed on
+;; the folded function and must contain every value admitted before the fold; it may grow when a join parameter loses
+;; its only non-box incoming values with the removed false-edge copies (the untyped `(f64+ a b)` shape, whose shared
+;; `rt_b_f64_add` cold arm R0 split per edge feeds the result join).
+(def xa-be-leaf-rw-f64-tx (ref fpend rule)
+  (let* ((boxes (xa-be-leaf-rw-boxes ref))
+         (adm (xa-be-leaf-rw-f64-admit ref fpend boxes))
+         (trues (xa-be-leaf-rw-f64-trues ref adm (get ref "order") nil)))
+    (if (and (null fpend) (null boxes))
+      'fail
+      (let* ((r1 (xa-be-leaf-rw-fold-trues ref trues 16))
+             (adm1 (xa-be-leaf-rw-f64-admit r1 fpend (xa-be-leaf-rw-boxes r1)))
+             (trues1 (xa-be-leaf-rw-true-params r1 (cdr (get r1 "order")) trues))
+             (cl (xa-be-leaf-rw-f64-classify r1 adm1 trues1 (map-keys adm1) nil)))
+        (if (or (eq cl 'fail) (fx< (map-len adm1) (map-len adm)) (not (xa-be-leaf-rw-adm-sub-p adm adm1 (map-keys adm))))
+          'fail
+          (let ((r2 (xa-be-leaf-rw-f64-apply r1 adm1 trues1 (xa-be-leaf-rw-boxes r1) rule)))
+            (if (or (not (xa-be-leaf-rw-closure-empty-p r2 (xa-be-leaf-rw-f64-live r2 (map-keys adm1))))
+                    (not (xa-be-leaf-rw-boxes-gone-p r2 boxes)))
+              'fail
+              (xa-be-leaf-rw-dirty
+                (xa-be-leaf-rw-log (put r2 "tags" (xa-be-leaf-rw-tag-all (get r2 "tags") fpend "raw-f64")) (list rule fpend))))))))))
+;; True when every key of ks (admitted in adm) is admitted in adm1.
+(def xa-be-leaf-rw-adm-sub-p (adm adm1 ks) (cond ((null ks) t) ((has adm1 (car ks)) (xa-be-leaf-rw-adm-sub-p adm adm1 (cdr ks))) (t nil)))
+(def xa-be-leaf-rw-f64-live (ref ks) (xa-be-leaf-rw-f64-live-acc ref ks nil))
+(def xa-be-leaf-rw-f64-live-acc (ref ks acc)
+  (cond ((null ks) (reverse acc)) ((xa-be-leaf-rw-def ref (car ks)) (xa-be-leaf-rw-f64-live-acc ref (cdr ks) (cons (car ks) acc)))
+        (t (xa-be-leaf-rw-f64-live-acc ref (cdr ks) acc))))
+(def xa-be-leaf-rw-boxes-gone-p (ref bs) (cond ((null bs) t) ((fx> (xa-be-leaf-rw-nuses ref (nth 0 (car bs))) 0) nil) (t (xa-be-leaf-rw-boxes-gone-p ref (cdr bs)))))
+(def xa-be-leaf-rw-tag-all (m ps tg) (if (null ps) m (xa-be-leaf-rw-tag-all (put m (car ps) tg) (cdr ps) tg)))
+
+;; (R11, joint `raw-f64` batch) over every pending `f64` parameter.
+(def xa-be-leaf-rw-r11-f64 (ref)
+  (let ((fpend (xa-be-leaf-rw-pending-f64 ref (get ref "params"))))
+    (if (null fpend) 'fail (xa-be-leaf-rw-f64-tx ref fpend 'R11))))
+(def xa-be-leaf-rw-pending-f64 (ref ps) (xa-be-leaf-rw-pending-f64-acc ref ps nil))
+(def xa-be-leaf-rw-pending-f64-acc (ref ps acc)
+  (cond ((null ps) (reverse acc))
+        ((equal (get (get ref "tags") (car (car ps))) "f64-pending") (xa-be-leaf-rw-pending-f64-acc ref (cdr ps) (cons (car (car ps)) acc)))
+        (t (xa-be-leaf-rw-pending-f64-acc ref (cdr ps) acc))))
+
+;; (R5f) Box-only transaction (no pending `f64` parameter).
+(def xa-be-leaf-rw-r5f (ref)
+  (if (pairp (xa-be-leaf-rw-pending-f64 ref (get ref "params"))) 'fail (xa-be-leaf-rw-f64-tx ref nil 'R5f)))

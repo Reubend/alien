@@ -5865,7 +5865,8 @@ func xavAirNegativeTests() -> Any? {
             xavAirNegGroup50(),
             xavAirNegGroup51(),
             xavAirNegU64Cases(),
-            xavAirNegSoundnessCases()
+            xavAirNegSoundnessCases(),
+            xavAirNegLeafCases()
         ],
         nil
     )

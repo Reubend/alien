@@ -1,0 +1,490 @@
+;;; src/xa_be_leaf_tests_c.aln -- Wave 4A-1 Part C self-tests (docs/ALIEN-LEAF-CABI-DESIGN.md Sections 3.6, 5.2, 6.3):
+;;; the Win64 leaf XMM temporary list `(5 4 3 2 1 0)` (Test #11 negative: the picker left at `(15 14 0 1 2 3)` names
+;;; xmm15 and the Section 3.3 check rejects the clone), the Section 6.3 fixed-schema metadata encoder / decoder and
+;;; its shape negatives, the exact alignment-fill extent rule, the Mach-O `__ALIEN,__leaf` writer layout and its `-g`
+;;; acceptance, the Apple twin descriptor, and the file-driven full replay entry used by Test #15a.
+
+;;; ============================================================================
+;;; A. Win64 XMM temporaries (Section 3.6, Neon R9-1; Test #11)
+;;; ============================================================================
+
+;; `-O2` AIR-L of the spilling four-argument `f64` kernel `f64-wide` (bench/leaf_cabi/frames.aln).
+(def xa-be-leaf-fx-f64wide ()
+  (xa-be-leaf-fx-mod
+    (list
+      "  (func f64-wide ((a val) (b val) (c val) (d val)) -> (val)"
+      "    (attrs (effects read write alloc move hp trap noreturn) loop-opt)"
+      "    (block entry ((a val) (b val) (c val) (d val))"
+      "      (= (l_0 i64) (l.val.bits a))"
+      "      (= (l_1 i64) (l.and l_0 (i 7)))"
+      "      (= (l_2 b1) (l.eq l_1 (i 5)))"
+      "      (br l_2 lb_0 lb_3))"
+      "    (block lb_0 ()"
+      "      (= (l_3 val) (h.refine a (fact (tag 5))))"
+      "      (= (l_4 i64) (l.load (type i64) l_3 (i -5)))"
+      "      (= (l_5 i64) (l.and l_4 (i 248)))"
+      "      (= (l_6 b1) (l.eq l_5 (i 216)))"
+      "      (br l_6 lb_2 lb_3))"
+      "    (block lb_2 ()"
+      "      (= (l_8 i64) (l.val.bits b))"
+      "      (= (l_9 i64) (l.and l_8 (i 7)))"
+      "      (= (l_10 b1) (l.eq l_9 (i 5)))"
+      "      (br l_10 lb_4 lb_3))"
+      "    (block lb_4 ()"
+      "      (= (l_11 val) (h.refine b (fact (tag 5))))"
+      "      (= (l_12 i64) (l.load (type i64) l_11 (i -5)))"
+      "      (= (l_13 i64) (l.and l_12 (i 248)))"
+      "      (= (l_14 b1) (l.eq l_13 (i 216)))"
+      "      (br l_14 lb_6 lb_3))"
+      "    (block lb_6 ()"
+      "      (= (l_16 i64) (l.val.bits c))"
+      "      (= (l_17 i64) (l.and l_16 (i 7)))"
+      "      (= (l_18 b1) (l.eq l_17 (i 5)))"
+      "      (br l_18 lb_7 lb_3))"
+      "    (block lb_7 ()"
+      "      (= (l_19 val) (h.refine c (fact (tag 5))))"
+      "      (= (l_20 i64) (l.load (type i64) l_19 (i -5)))"
+      "      (= (l_21 i64) (l.and l_20 (i 248)))"
+      "      (= (l_22 b1) (l.eq l_21 (i 216)))"
+      "      (br l_22 lb_9 lb_3))"
+      "    (block lb_9 ()"
+      "      (= (l_24 i64) (l.val.bits d))"
+      "      (= (l_25 i64) (l.and l_24 (i 7)))"
+      "      (= (l_26 b1) (l.eq l_25 (i 5)))"
+      "      (br l_26 lb_10 lb_3))"
+      "    (block lb_10 ()"
+      "      (= (l_27 val) (h.refine d (fact (tag 5))))"
+      "      (= (l_28 i64) (l.load (type i64) l_27 (i -5)))"
+      "      (= (l_29 i64) (l.and l_28 (i 248)))"
+      "      (= (l_30 b1) (l.eq l_29 (i 216)))"
+      "      (br l_30 body_0 lb_3))"
+      "    (block body_0 ()"
+      "      (= (l_32 f64) (l.load (type f64) a (i 3)))"
+      "      (= (l_33 f64) (l.load (type f64) b (i 3)))"
+      "      (= (l_34 f64) (l.fmul l_32 l_33))"
+      "      (= (l_35 f64) (l.load (type f64) c (i 3)))"
+      "      (= (l_36 f64) (l.load (type f64) d (i 3)))"
+      "      (= (l_37 f64) (l.fmul l_35 l_36))"
+      "      (= (l_40 f64) (l.fadd l_32 l_35))"
+      "      (= (l_43 f64) (l.fadd l_33 l_36))"
+      "      (= (l_44 f64) (l.fsub l_34 l_37))"
+      "      (= (l_45 f64) (l.fsub l_40 l_43))"
+      "      (= (l_46 f64) (l.fmul l_44 l_45))"
+      "      (= (l_47 f64) (l.fadd l_34 l_40))"
+      "      (= (l_48 f64) (l.fmul l_46 l_47))"
+      "      (= (l_49 f64) (l.fmul l_34 l_43))"
+      "      (= (l_50 f64) (l.fadd l_48 l_49))"
+      "      (= (l_51 f64) (l.fmul l_37 l_40))"
+      "      (= (l_52 f64) (l.fmul l_45 l_47))"
+      "      (= (l_53 f64) (l.fsub l_44 l_52))"
+      "      (= (l_54 f64) (l.fadd l_51 l_53))"
+      "      (= (l_55 f64) (l.fadd l_50 l_54))"
+      "      (= (l_56 ptr) (l.alloc (i 16) (i 4312)))"
+      "      (l.store (type f64) l_56 (i 8) l_55)"
+      "      (= (r23 val) (l.tag l_56 (i 5)) (facts (kind f64)))"
+      "      (ret r23))"
+      "    (block lb_3 ()"
+      "      (attrs cold)"
+      "      (trap (sym type))))"
+      )))
+
+;; Unified clone MIR of f64-wide compiled under the explicit clone context: with the Win64 target descriptor its frame
+;; draws XMM temporaries from `(5 4 3 2 1 0)` (w64-p), without it from the shared `(15 14 0 1 2 3)` (the forced-old
+;; picker negative of Test #11). cs-p selects the framed callee-saved target.
+(def xa-be-leaf-stc-w64-mir (w64-p cs-p)
+  (let ((u (xa-be-leaf-unify (xa-be-leaf-st-fn (xa-be-leaf-fx-f64wide) "f64-wide") (xa-be-leaf-stc-ffff) "f64")))
+    (if (null u)
+      nil
+      (xa-be-x64-leaf-u-compile (nth 0 u) "f" "t" (if cs-p (xa-be-x64-leaf-ra-tgt-cs t) (xa-be-x64-leaf-ra-tgt-win64))
+        (if w64-p (xa-tgt-lookup "x86-64-pc-windows-msvc") nil)))))
+(def xa-be-leaf-stc-ffff () '(("a" . "f64") ("b" . "f64") ("c" . "f64") ("d" . "f64")))
+
+;; Highest XMM register a MIR names (-1 without XMM operands).
+(def xa-be-leaf-stc-max-xmm (mir)
+  (let ((us (xa-be-x64-leaf-xmm-used mir nil))) (if (eq us 'unknown) 99 (xa-be-leaf-stc-max us -1))))
+(def xa-be-leaf-stc-max (xs m) (if (null xs) m (xa-be-leaf-stc-max (cdr xs) (if (fx> (car xs) m) (car xs) m))))
+
+;; Clone check of a Win64 MIR (cs-p framed target, private spill slots), tier or 0.
+(def xa-be-leaf-stc-w64-tier (mir cs-p)
+  (if (null mir)
+    -1
+    (let ((r (xa-be-x64-leaf-u-clone-checked mir "f" "t" nil t cs-p nil t nil))) (if (null r) 0 (vec-ref r 1)))))
+
+;; Test #11 / Neon R1 MEDIUM-1 / Sol R1 B4: the Win64 leaf frame's candidate list is the frame-local `(5 4 3 2 1 0)` at
+;; selection time (no post-pass rename): every other frame keeps `(15 14 0 1 2 3)`, the Win64 clone never names
+;; xmm6..xmm15 and is selected, and the forced-old picker names xmm15 / xmm14 and declines.
+(def xa-be-leaf-stc-xmm-cases ()
+  (let* ((f29 (xa-air-list-to-vec (xa-be-leaf-st-rep nil 29 nil)))
+         (fw (xa-be-x64-fr-with-xmm-cands f29 '(5 4 3 2 1 0)))
+         (nw (xa-be-leaf-stc-w64-mir t t)) (no (xa-be-leaf-stc-w64-mir nil t)))
+    (list
+      (list "w64-frame-default-candidates" (xa-be-x64-fr-xmm-cands f29) '(15 14 0 1 2 3))
+      (list "w64-frame-leaf-candidates" (xa-be-x64-fr-xmm-cands fw) '(5 4 3 2 1 0))
+      (list "w64-frame-nil-candidates-unchanged" (eq (xa-be-x64-fr-with-xmm-cands f29 nil) f29) t)
+      (list "w64-picker-first-volatile" (xa-be-x64-pick-xmm-temp fw nil) 5)
+      (list "w64-picker-forbid-skips" (xa-be-x64-pick-xmm-temp fw '(5 4)) 3)
+      (list "default-picker-unchanged" (xa-be-x64-pick-xmm-temp f29 '(15)) 14)
+      (list "w64-direct-temps-no-xmm-above-5" (fx<= (xa-be-leaf-stc-max-xmm nw) 5) t)
+      (list "w64-direct-temps-clone-tier1" (xa-be-leaf-stc-w64-tier nw t) 1)
+      (list "w64-forced-old-picker-names-xmm14-15" (fx>= (xa-be-leaf-stc-max-xmm no) 14) t)
+      (list "w64-forced-old-picker-clone-rejected" (xa-be-leaf-stc-w64-tier no t) 0))))
+
+;;; ============================================================================
+;;; B. Section 6.3 metadata payload, extents, Mach-O layout
+;;; ============================================================================
+
+;; A two-record payload: a Tier-2 export and a declined one.
+(def xa-be-leaf-stc-recs ()
+  (list (vec "fa" 2 16 8 32 12 48 40) (vec "nb" 0 96 20 0 0 0 0)))
+
+;; Payload s with byte i replaced by v.
+(def xa-be-leaf-stc-poke (s i v) (bytes-concat (list (substring s 0 i) (xa-dwc-bytes (list v)) (substring s (fx+ i 1) (string-length s)))))
+
+(def xa-be-leaf-stc-meta-cases ()
+  (let* ((p (xa-be-leaf-gm-encode (xa-be-leaf-stc-recs))) (d (xa-be-leaf-gm-decode p)))
+    (list
+      (list "gm-size-exact" (string-length p) (fx+ (fx+ 16 80) 6))
+      (list "gm-magic" (substring p 0 8) "ALNLEAF1")
+      (list "gm-roundtrip-names" (list (vec-ref (nth 0 d) 0) (vec-ref (nth 1 d) 0)) (list "fa" "nb"))
+      (list "gm-roundtrip-extents" (list (vec-ref (nth 0 d) 3) (vec-ref (nth 0 d) 4) (vec-ref (nth 0 d) 5) (vec-ref (nth 0 d) 6) (vec-ref (nth 0 d) 7) (vec-ref (nth 0 d) 8))
+        (list 16 8 32 12 48 40))
+      (list "gm-tier0-zero-fields" (list (vec-ref (nth 1 d) 1) (vec-ref (nth 1 d) 5) (vec-ref (nth 1 d) 7)) (list 0 0 0))
+      (list "gm-rejects-bad-magic" (xa-be-leaf-gm-decode (xa-be-leaf-stc-poke p 0 66)) nil)
+      (list "gm-rejects-version-2" (xa-be-leaf-gm-decode (xa-be-leaf-stc-poke p 8 2)) nil)
+      (list "gm-rejects-trailing-byte" (xa-be-leaf-gm-decode (cat p "x")) nil)
+      (list "gm-rejects-truncated" (xa-be-leaf-gm-decode (substring p 0 (fx- (string-length p) 1))) nil)
+      (list "gm-rejects-text-sec-2" (xa-be-leaf-gm-decode (xa-be-leaf-stc-poke p 24 2)) nil)
+      (list "gm-rejects-reserved" (xa-be-leaf-gm-decode (xa-be-leaf-stc-poke p 28 1)) nil)
+      (list "gm-rejects-tier0-with-fast" (xa-be-leaf-gm-decode (xa-be-leaf-gm-encode (list (vec "nb" 0 96 20 120 4 0 0)))) nil)
+      (list "gm-rejects-tier1-zero-slow" (xa-be-leaf-gm-decode (xa-be-leaf-gm-encode (list (vec "fa" 1 16 8 32 12 48 0)))) nil)
+      (list "gm-rejects-overlap" (xa-be-leaf-gm-decode (xa-be-leaf-gm-encode (list (vec "fa" 1 16 8 32 12 48 40) (vec "nb" 0 60 4 0 0 0 0)))) nil)
+      (list "gm-rejects-dup-names" (xa-be-leaf-gm-decode (xa-be-leaf-gm-encode (list (vec "fa" 0 16 8 0 0 0 0) (vec "fa" 0 32 8 0 0 0 0)))) nil)
+      (list "gm-rejects-tier3" (xa-be-leaf-gm-decode (xa-be-leaf-gm-encode (list (vec "fa" 3 16 8 32 12 48 40)))) nil)
+      (list "gm-empty-payload-ok" (xa-be-leaf-gm-decode (xa-be-leaf-gm-encode nil)) nil)
+      (list "gm-nops-10" (xa-dwc-bytes (reverse (list 102 46 15 31 132 0 0 0 0 0))) (xa-be-leaf-gm-nops 10))
+      (list "gm-nops-12" (string-length (xa-be-leaf-gm-nops 12)) 12)
+      (list "gm-x64-fill-nops" (xa-be-leaf-gm-x64-fill-p (cat (xa-dwc-bytes (list 195)) (xa-be-leaf-gm-nops 15)) 1 16) t)
+      (list "gm-x64-fill-rejects-int3" (xa-be-leaf-gm-x64-fill-p (cat (xa-dwc-bytes (list 195)) (xa-be-leaf-gm-nops 14) (xa-dwc-bytes (list 204))) 1 16) nil)
+      (list "gm-x64-end-before-fill" (xa-be-leaf-gm-end (cat (xa-dwc-bytes (list 195)) (xa-be-leaf-gm-nops 15)) "x86-64" 0 16) 1)
+      (list "gm-a64-end-before-nops" (xa-be-leaf-gm-end (xa-be-leaf-stc-a64-words (list 3596551104 3573751839 3573751839 3573751839 3573751839 3573751839 3573751839 3573751839)) "aarch64" 0 32) 4)
+      (list "gm-a64-end-no-fill" (xa-be-leaf-gm-end (xa-be-leaf-stc-a64-words (list 3596551104 3596551104)) "aarch64" 0 8) 8)
+      (list "macho-leaf-header" (xa-be-leaf-stc-macho-shape t) (list 4 520 4 "__leaf" 33554432))
+      (list "macho-no-leaf-header" (xa-be-leaf-stc-macho-shape nil) (list 4 440 3 "" 0))
+      (list "macho-leaf-g-layout-ok" (xa-dwo-m-layout-ok-p (xa-obj-macho-emit (xa-be-leaf-stc-bundle t))) t)
+      (list "macho-leaf-shift" (xa-dwo-m-leaf-d (xa-obj-macho-emit (xa-be-leaf-stc-bundle t))) 80)
+      (list "macho-leaf-payload-verbatim" (xa-be-leaf-stc-macho-payload) p)
+      (list "elf-note-padded" (fxand (string-length (xa-obj-leaf-elf-note p)) 3) 0)
+      (list "elf-note-desc-roundtrip" (xa-be-leaf-note-desc (xa-obj-leaf-elf-note p)) p)
+      (list "coff-alienlf-flags" (nth 4 (car (xa-obj-leaf-coff-dsecs (xa-be-leaf-stc-bundle t) nil))) 1110444096))))
+
+;; Little-endian words as a byte string.
+(def xa-be-leaf-stc-a64-words (ws) (xa-dwc-bytes (xa-be-leaf-stc-words-rev ws nil)))
+(def xa-be-leaf-stc-words-rev (ws acc) (if (null ws) acc (xa-be-leaf-stc-words-rev (cdr ws) (xa-be-leaf-md-u (car ws) 4 acc))))
+
+;; A one-function AArch64 Apple bundle, with the Section 6.3 payload of `xa-be-leaf-stc-recs` in field 16 when leaf-p.
+(def xa-be-leaf-stc-bundle (leaf-p)
+  (let ((b (xa-obj-mk-bundle "aarch64" "darwin" "macho64" t "" 0 0 (xa-be-leaf-stc-a64-words (list 3596551104 3596551104))
+             nil 0 nil nil nil (list (xa-obj-mk-sym "f" 'text 0 0 'func)) nil)))
+    (if leaf-p (xa-be-leaf-gm-set b (xa-be-leaf-gm-encode (xa-be-leaf-stc-recs)) nil) b)))
+;; `(ncmds sizeofcmds nsects sect4-name sect4-flags)` of the Mach-O object of the bundle.
+(def xa-be-leaf-stc-macho-shape (leaf-p)
+  (let ((o (xa-obj-macho-emit (xa-be-leaf-stc-bundle leaf-p))))
+    (list (xa-dwo-rd o 16 4) (xa-dwo-rd o 20 4) (xa-dwo-rd o 96 4)
+          (if leaf-p (xa-be-leaf-gm-cstr (substring o 344 360) 0 16) "") (if leaf-p (xa-dwo-rd o 408 4) 0))))
+;; The `__ALIEN,__leaf` bytes of the leaf bundle's Mach-O object (section offset 392, size 384).
+(def xa-be-leaf-stc-macho-payload ()
+  (let ((o (xa-obj-macho-emit (xa-be-leaf-stc-bundle t)))) (substring o (xa-dwo-rd o 392 4) (fx+ (xa-dwo-rd o 392 4) (xa-dwo-rd o 384 8)))))
+
+;;; ============================================================================
+;;; C. File-driven full replay (Test #15a)
+;;; ============================================================================
+
+;; Full validator replay of function fname of the AIR-L module text in file path for C parameters cps and C return
+;; cret: `(unified replay-exact unpriv-verified one-return attrs-delta tier-tags)`; every flag nil when the unified
+;; pipeline declines.
+(def xa-be-leaf-st-replay-file (path fname cps cret) (!fs-ro)
+  (let* ((f (xa-be-leaf-st-fn (read-file path) fname)) (u (xa-be-leaf-unify f cps cret)))
+    (if (null u)
+      (list nil nil nil nil nil nil)
+      (list t (xa-be-leaf-ub-verify-fn f (nth 1 u) cps cret (nth 2 u)) (xa-be-leaf-ub-verify-air-p (nth 1 u) t)
+            (fx= (xa-list-len (xa-air-fn-rets (nth 1 u))) 1) (xa-be-leaf-ub-attrs-delta-p (nth 0 u) (nth 1 u))
+            (xa-be-leaf-ub-tag-list (xa-air-fn-params f) (nth 3 u))))))
+
+;; `-O2` AIR-L of the untyped `(def f64-add-raw (a b) (f64+ a b))` (Test #15a, Opus R7-1c): header loads straight on the
+;; parameters, the payload read of a between the two checks, and one shared cold `rt_b_f64_add` arm feeding the join.
+(def xa-be-leaf-fx-f64addraw ()
+  (xa-be-leaf-fx-mod
+    (list
+      "  (func f64-add-raw ((a val) (b val)) -> (val)"
+      "    (attrs (effects read write alloc move hp trap div) loop-opt)"
+      "    (block entry ((a val) (b val))"
+      "      (= (l_0 i64) (l.val.bits a))"
+      "      (= (l_1 i64) (l.and l_0 (i 7)))"
+      "      (= (l_2 b1) (l.eq l_1 (i 5)))"
+      "      (br l_2 lb_2 lb_0))"
+      "    (block lb_2 ()"
+      "      (= (l_3 i64) (l.load (type i64) a (i -5)))"
+      "      (= (l_4 i64) (l.and l_3 (i 248)))"
+      "      (= (l_5 b1) (l.eq l_4 (i 216)))"
+      "      (br l_5 lb_3 lb_0))"
+      "    (block lb_3 ()"
+      "      (= (l_6 f64) (l.load (type f64) a (i 3)))"
+      "      (= (l_7 i64) (l.val.bits b))"
+      "      (= (l_8 i64) (l.and l_7 (i 7)))"
+      "      (= (l_9 b1) (l.eq l_8 (i 5)))"
+      "      (br l_9 lb_4 lb_0))"
+      "    (block lb_4 ()"
+      "      (= (l_10 i64) (l.load (type i64) b (i -5)))"
+      "      (= (l_11 i64) (l.and l_10 (i 248)))"
+      "      (= (l_12 b1) (l.eq l_11 (i 216)))"
+      "      (br l_12 lb_5 lb_0))"
+      "    (block lb_5 ()"
+      "      (= (l_13 f64) (l.load (type f64) b (i 3)))"
+      "      (= (l_14 f64) (l.fadd l_6 l_13))"
+      "      (= (l_15 ptr) (l.alloc (i 16) (i 4312)))"
+      "      (l.store (type f64) l_15 (i 8) l_14)"
+      "      (= (l_16 val) (l.tag l_15 (i 5)))"
+      "      (jump lb_1 l_16))"
+      "    (block lb_0 ()"
+      "      (attrs cold)"
+      "      (= (l_17 val) (call.rt (sym rt_b_f64_add) a b))"
+      "      (jump lb_1 l_17))"
+      "    (block lb_1 ((r0 val))"
+      "      (ret r0)))"
+      )))
+
+;; Unified result of the untyped f64 add for C `((a f64) (b f64)) -> f64`.
+(def xa-be-leaf-stc-addraw () (xa-be-leaf-unify (xa-be-leaf-st-fn (xa-be-leaf-fx-f64addraw) "f64-add-raw") '(("a" . "f64") ("b" . "f64")) "f64"))
+
+(def xa-be-leaf-stc-replay-cases ()
+  (let ((u (xa-be-leaf-stc-addraw)))
+    (list
+      (list "f64-add-raw-untyped-unified" (not (null u)) t)
+      (list "f64-add-raw-untyped-raw-carriers" (if (null u) nil (xa-be-leaf-ub-tag-list (xa-air-fn-params (xa-be-leaf-st-fn (xa-be-leaf-fx-f64addraw) "f64-add-raw")) (nth 3 u)))
+        '("raw-f64" "raw-f64"))
+      (list "f64-add-raw-untyped-script" (if (null u) nil (xa-be-leaf-st-rules (nth 2 u))) '("r0" "r11f" "r6" "r6final"))
+      (list "f64-add-raw-untyped-no-cold-call" (if (null u) t (xa-be-leaf-st-has-op-p (nth 1 u) "call.rt" nil)) nil)
+      (list "f64-add-raw-untyped-box-gone" (if (null u) t (xa-be-leaf-st-has-op-p (nth 1 u) "l.alloc" nil)) nil)
+      (list "f64-add-raw-untyped-one-ret" (if (null u) 0 (xa-list-len (xa-air-fn-rets (nth 1 u)))) 1))))
+
+;;; ============================================================================
+;;; D. Hand-built Mach-O bundles for the Section 6.3 gate self-tests (bench/leaf_cabi/qualify.aln, Test #12)
+;;; ============================================================================
+
+;; A raw-word AArch64 Apple bundle carrying an empty Section 6.3 payload (zero records), so the gate's Mach-O checks run.
+(def xa-be-leaf-stc-hb (words data locals globals)
+  (xa-be-leaf-gm-set
+    (xa-obj-mk-bundle "aarch64" "darwin" "macho64" t "" 0 0 (xa-be-leaf-stc-a64-words words) (xa-dwc-bytes data) 0 nil nil locals globals nil)
+    (xa-be-leaf-gm-encode nil) nil))
+
+;; An IR-built AArch64 Apple bundle (the compiler's own object collector) carrying an empty Section 6.3 payload.
+(def xa-be-leaf-stc-ir (code data globals)
+  (xa-be-leaf-gm-set (xa-be-a64-emit-obj-bundle code data 0 globals nil (xa-tgt-lookup "aarch64-apple-darwin") nil) (xa-be-leaf-gm-encode nil) nil))
+
+;; The hand-built bundle of kind: "ws4" (the tests/multi_target/ws4_macho_test.aln subsections shape: roots 0, 16, 20,
+;; one BRANCH26 at 4 against _fn_helper, N_ALT_ENTRY on L_intra and d_off8), "backspan" (a backward b.eq from 12 to 0
+;; merges the candidate at 8), "globalonly" (a global _g at 16 merged by a fallthrough span and reached by a bl from
+;; another atom: the BRANCH26 names _g), "pageoff1" (an 8-byte load at addend 16 and an ldrb at addend 1 against one data
+;; label), "xid-a" / "xid-b" (one load of data + 8 through the label at 8, or through the label at 0 with addend 8),
+;; "xpart-a" / "xpart-b" (a local T reached by a bl; the second build adds an unreferenced local behind a ret, a new
+;; root that moves T to another atom).
+(def xa-be-leaf-stc-hb-kind (kind)
+  (let ((nop 3573751839) (ret 3596551104) (d8 (list 0 0 0 0 0 0 0 0)))
+    (cond
+      ((equal kind "ws4")
+       (xa-be-leaf-stc-hb (list 1409286208 2483027971 ret 0 ret ret) (list 0 0 0 0 0 0 0 0 1 0 0 0 0 0 0 0)
+         (list (xa-obj-mk-sym "L_intra" 'text 8 0 'func) (xa-obj-mk-sym "d_off8" 'data 8 8 'obj))
+         (list (xa-obj-mk-sym "fn_live" 'text 0 16 'func) (xa-obj-mk-sym "fn_helper" 'text 16 4 'func) (xa-obj-mk-sym "fn_dead" 'text 20 4 'func))))
+      ((equal kind "backspan")
+       (xa-be-leaf-stc-hb (list nop ret nop 1426063264 ret ret) d8 (list (xa-obj-mk-sym "L_mid" 'text 8 0 'func))
+         (list (xa-obj-mk-sym "fn_a" 'text 0 16 'func) (xa-obj-mk-sym "fn_b" 'text 20 4 'func))))
+      ((equal kind "globalonly")
+       (xa-be-leaf-stc-hb (list 2483027972 ret nop nop nop ret) d8 nil
+         (list (xa-obj-mk-sym "fn_main" 'text 0 8 'func) (xa-obj-mk-sym "fn_c" 'text 8 8 'func) (xa-obj-mk-sym "g" 'text 16 8 'func))))
+      ((equal kind "pageoff1")
+       (xa-be-leaf-stc-ir (list (list 'lbl "pf_main") (list 'adrp-ldr-lbl 8 "pf_tbl" 64 16) (list 'adrp-ldr-lbl 9 "pf_tbl" 8 1) (list 'ret))
+         (list (list 'lbl "pf_tbl") (list 'u64 1) (list 'u64 2) (list 'u64 3)) (list "pf_main")))
+      ((or (equal kind "xid-a") (equal kind "xid-b"))
+       (xa-be-leaf-stc-ir (list (list 'lbl "xi_f") (if (equal kind "xid-a") (list 'adrp-ldr-lbl 8 "xi_b" 64 0) (list 'adrp-ldr-lbl 8 "xi_a" 64 8)) (list 'ret))
+         (list (list 'lbl "xi_a") (list 'u64 1) (list 'lbl "xi_b") (list 'u64 2)) (list "xi_f")))
+      ((or (equal kind "xpart-a") (equal kind "xpart-b"))
+       (xa-be-leaf-stc-hb (list 2483027973 ret nop ret nop nop ret) d8
+         (if (equal kind "xpart-a") (list (xa-obj-mk-sym "xp_t" 'text 20 0 'func))
+           (list (xa-obj-mk-sym "xp_u" 'text 16 0 'func) (xa-obj-mk-sym "xp_t" 'text 20 0 'func)))
+         (list (xa-obj-mk-sym "xp_main" 'text 0 8 'func) (xa-obj-mk-sym "xp_r" 'text 8 8 'func))))
+      (t (error (cat "xa-be-leaf-stc-hb-kind: unknown kind " kind))))))
+
+;; Gate self-test entry: write the bundle of kind as the Mach-O object path, its ELF twin `<path>.twin.o` and its bundle
+;; symbol manifest `<path>.manifest` (the three gate inputs of an Apple build). Returns t.
+(def xa-be-leaf-st-write-bundle (kind path) (!fs)
+  (let ((b (xa-be-leaf-stc-hb-kind kind)))
+    (progn
+      (write-file path (xa-obj-macho-emit b))
+      (write-file (cat path ".twin.o") (xa-obj-elf-emit b))
+      (write-file (cat path ".manifest") (xa-obj-leaf-manifest b))
+      t)))
+
+;;; ============================================================================
+;;; E. Test #9 full replay: two C `u64` (`raw-u64-mod`, R11) parameters through their own unbox diamonds (R4), a surviving
+;;;    W2 zero test on the joined divisor word (R1, R9), `l.sdiv` / `l.srem`, and the `rt_w1d_u64_to_val` box (R5, R6)
+;;; ============================================================================
+
+;; The synthetic `fn-pre` of op (`"l.sdiv"` or `"l.srem"`): the `xa-word-u64-unbox-op` diamond on each parameter, then
+;; `(br (l.ne wb 0) ok z)` with a cold pre-effect `(trap (sym div0))`, the division, and the C `-> u64` box.
+(def xa-be-leaf-fx-sdivu (op)
+  (xa-be-leaf-fx-mod
+    (list
+      "  (func sdiv-u ((a val) (b val)) -> (val)"
+      "    (attrs (effects read write alloc move hp trap div noreturn) loop-opt)"
+      "    (block entry ((a val) (b val)) (= (l_0 i64) (l.val.bits a)) (= (l_1 i64) (l.and l_0 (i 7))) (= (mgk1 b1) (l.eq l_1 (i 0)))"
+      "      (br mgk1 orok_3 orn_1))"
+      "    (block orn_1 () (= (mgk3 b1) (l.eq l_1 (i 6))) (br mgk3 orok_3 ortr_4))"
+      "    (block ortr_4 () (attrs cold) (trap (sym type)))"
+      "    (block orok_3 () (= (l_4 i64) (l.val.bits b)) (= (l_5 i64) (l.and l_4 (i 7))) (= (mgk6 b1) (l.eq l_5 (i 0))) (br mgk6 orok_8 orn_6))"
+      "    (block orn_6 () (= (mgk8 b1) (l.eq l_5 (i 6))) (br mgk8 orok_8 ortr_9))"
+      "    (block ortr_9 () (attrs cold) (trap (sym type)))"
+      "    (block orok_8 () (= (l_11 b1) (l.eq l_1 (i 0))) (br l_11 lb_0 lb_1))"
+      "    (block lb_0 () (= (l_12 i64) (l.sar l_0 (i 3))) (jump lb_2 l_12))"
+      "    (block lb_1 () (attrs cold) (= (l_13 i64) (call.rt (sym rt_w1d_val_to_low_u64) a)) (jump lb_2 l_13))"
+      "    (block lb_2 ((l_8 i64)) (= (l_15 i64) (l.val.bits b)) (= (l_16 i64) (l.and l_15 (i 7))) (= (l_17 b1) (l.eq l_16 (i 0)))"
+      "      (br l_17 lb_3 lb_4))"
+      "    (block lb_3 () (= (l_18 i64) (l.sar l_15 (i 3))) (jump lb_5 l_18))"
+      "    (block lb_4 () (attrs cold) (= (l_19 i64) (call.rt (sym rt_w1d_val_to_low_u64) b)) (jump lb_5 l_19))"
+      "    (block lb_5 ((l_14 i64)) (= (nz1 b1) (l.ne l_14 (i 0))) (br nz1 ok_6 z_7))"
+      "    (block z_7 () (attrs cold) (trap (sym div0)))"
+      (cat "    (block ok_6 () (= (q_8 i64) (" op " l_8 l_14)) (= (r16 val) (call.rt (sym rt_w1d_u64_to_val) q_8)) (ret r16)))"))))
+
+;; Test #9 full-replay cases: both ops unify through the whole replay (two R11 transactions, the witnessed division,
+;; R5 / R6), keep the division with `(attr nz t)` and one `(trap "leaf_bail")`, and select Tier 2 on x86-64 SysV and
+;; AArch64 (Win64 declines its Tier-2 outcome until the live RtlVirtualUnwind gate).
+(def xa-be-leaf-stc-t9-cases ()
+  (let* ((uu '(("a" . "u64") ("b" . "u64")))
+         (d (xa-be-leaf-fx-sdivu "l.sdiv"))
+         (r (xa-be-leaf-fx-sdivu "l.srem"))
+         (ud (xa-be-leaf-st-unify d uu "u64"))
+         (ur (xa-be-leaf-st-unify r uu "u64")))
+    (list
+      (list "t9-sdiv-full-replay" (xa-be-leaf-st-sum ud) (list '("raw-u64-mod" "raw-u64-mod") '("i64") 1))
+      (list "t9-srem-full-replay" (xa-be-leaf-st-sum ur) (list '("raw-u64-mod" "raw-u64-mod") '("i64") 1))
+      (list "t9-sdiv-script" (if (null ud) nil (xa-be-leaf-st-rules (nth 2 ud))) '("r11u" "r11u" "r5" "r8" "r6" "r6final" "r9"))
+      (list "t9-sdiv-witnessed-nz" (and ud (xa-be-leaf-st-has-op-p (nth 1 ud) "l.sdiv" "nz")) t)
+      (list "t9-srem-witnessed-nz" (and ur (xa-be-leaf-st-has-op-p (nth 1 ur) "l.srem" "nz")) t)
+      (list "t9-sdiv-w2-witness-no-sar" (if (null ud) nil (nth 4 ud)) '(("q_8" w2)))
+      (list "t9-sdiv-box-collapsed" (and ud (xa-be-leaf-st-has-op-p (nth 1 ud) "call.rt" nil)) nil)
+      (list "t9-sdiv-x64-sysv-tier2" (xa-be-leaf-st-x64-tier d uu "u64" nil) 2)
+      (list "t9-srem-x64-sysv-tier2" (xa-be-leaf-st-x64-tier r uu "u64" nil) 2)
+      (list "t9-sdiv-a64-tier2" (xa-be-leaf-st-a64-tier d uu "u64") 2)
+      (list "t9-srem-a64-tier2" (xa-be-leaf-st-a64-tier r uu "u64") 2))))
+
+;; Live Test #9 object for leaf_cabi_c.aln: the x86-64 SysV (isa "x86-64") or AArch64 (isa "aarch64") fast bodies
+;; `xa_lf_fast_sdivu` / `xa_lf_fast_sremu` of the full-replay fixtures, as selected and checked by the real leaf drivers,
+;; each followed by a stand-in `xa_lf_slow_*` returning 0xdeadbeef (the bailout target), written as an ELF object at
+;; path. Returns t, or nil when either export declines.
+(def xa-be-leaf-st-write-t9 (isa path) (!fs)
+  (let* ((cd (xa-be-leaf-stc-t9-fast isa "sdivu" "l.sdiv")) (cr (xa-be-leaf-stc-t9-fast isa "sremu" "l.srem")))
+    (if (or (null cd) (null cr))
+      nil
+      (let ((b (if (equal isa "x86-64")
+                 (xa-emit-x64-obj-bundle (xa-append-fast cd cr) nil 0 (list "xa_lf_fast_sdivu" "xa_lf_fast_sremu") nil nil)
+                 (xa-be-a64-emit-obj-bundle (xa-append-fast cd cr) nil 0 (list "xa_lf_fast_sdivu" "xa_lf_fast_sremu") nil (xa-tgt-lookup "aarch64-linux") nil))))
+        (progn (write-file path (xa-obj-elf-emit b)) t)))))
+(def xa-be-leaf-stc-t9-fast (isa c-sym op)
+  (let* ((f (xa-be-leaf-st-fn (xa-be-leaf-fx-sdivu op) ""))
+         (d (xa-ffi-mk-export c-sym "sdiv-u" '(("a" . "u64") ("b" . "u64")) "u64"))
+         (idx (put (map) "f" (list f)))
+         (cl (if (equal isa "x86-64") (xa-be-x64-leaf-u-try d "f" idx (xa-tgt-lookup "x86-64-linux")) (xa-be-a64-leaf-u-try d "f" idx))))
+    (cond
+      ((or (null cl) (not (fx= (vec-ref cl 3) 2))) nil)
+      ((equal isa "x86-64") (xa-append-fast (vec-ref cl 1) (list (list 0 (xa-be-leaf-slow-lbl c-sym)) (list 4 0 3735928559) (list 21))))
+      (t (xa-append-fast (vec-ref cl 1) (list (list 'lbl (xa-be-leaf-slow-lbl c-sym)) (list 'movz 0 48879 0) (list 'movk 0 57005 1) (list 'ret)))))))
+
+;;; ============================================================================
+;;; F. Test #15b: `(u64+ (ffi-read-i64 p 0) 1)` exported `-> u64` (R3 wide-read collapse consuming the R4 diamond on the
+;;;    collapsed word, R5 box collapse)
+;;; ============================================================================
+
+;; `u64-inc` from the `-O2` dump of its kernel source; sym replaces the R4 cold arm's runtime routine.
+(def xa-be-leaf-fx-u64inc (sym)
+  (xa-be-leaf-fx-mod
+    (list
+      "  (func u64-inc ((p val)) -> (val)"
+      "    (attrs (effects read write alloc move hp trap div noreturn) (caps ffi) loop-opt)"
+      "    (block entry ((p val))"
+      "      (= (l_0 i64) (l.val.bits p))"
+      "      (= (l_1 i64) (l.and l_0 (i 7)))"
+      "      (= (mgk1 b1) (l.eq l_1 (i 0)))"
+      "      (br mgk1 body_0 orn_1))"
+      "    (block orn_1 ()"
+      "      (= (mgk3 b1) (l.eq l_1 (i 6)))"
+      "      (br mgk3 body_0 ortr_4))"
+      "    (block ortr_4 ()"
+      "      (attrs cold)"
+      "      (trap (sym type)))"
+      "    (block body_0 ()"
+      "      (= (v6 val) (h.const (i 0)) (facts fix))"
+      "      (= (sbm7 i64) (l.tc.load (type i64) (sym sandbox)))"
+      "      (= (sbc8 b1) (l.eq sbm7 (i 2)))"
+      "      (br sbc8 ffcl_5 sbo_7))"
+      "    (block sbo_7 ()"
+      "      (= (fpf11 b1) (l.eq l_1 (i 0)))"
+      "      (br fpf11 ffp_8 ffcl_5))"
+      "    (block ffp_8 ()"
+      "      (= (fpp12 b1) (l.gt l_0 (i 0)))"
+      "      (br fpp12 ffo_9 ffcl_5))"
+      "    (block ffo_9 ()"
+      "      (= (ffb18 i64) (l.shr l_0 (i 3)))"
+      "      (= (ffp19 ptr) (l.i64.to.ptr ffb18) (cap ffi))"
+      "      (= (ffv21 i64) (l.load (type i64) ffp19 (i 0)))"
+      "      (= (ffh22 i64) (l.shl ffv21 (i 3)))"
+      "      (= (ffk23 i64) (l.sar ffh22 (i 3)))"
+      "      (= (ffq24 b1) (l.eq ffk23 ffv21))"
+      "      (br ffq24 ffok_12 ffcl_5))"
+      "    (block ffok_12 ()"
+      "      (= (ffx25 val) (l.fix.word ffh22) (attr tag0 t))"
+      "      (jump ffjn_6 ffx25))"
+      "    (block ffcl_5 ()"
+      "      (attrs cold)"
+      "      (= (ffc26 val) (call.rt (sym rt_ffi_read_i64) p v6) (cap ffi))"
+      "      (jump ffjn_6 ffc26))"
+      "    (block ffjn_6 ((ffr_27 val))"
+      "      (= (l_5 i64) (l.val.bits ffr_27))"
+      "      (= (l_6 i64) (l.and l_5 (i 7)))"
+      "      (= (l_7 b1) (l.eq l_6 (i 0)))"
+      "      (br l_7 lb_0 lb_1))"
+      "    (block lb_0 ()"
+      "      (= (l_8 i64) (l.sar l_5 (i 3)))"
+      "      (jump lb_2 l_8))"
+      "    (block lb_1 ()"
+      "      (attrs cold)"
+      (cat "      (= (l_9 i64) (call.rt (sym " sym ") ffr_27))")
+      "      (jump lb_2 l_9))"
+      "    (block lb_2 ((l_4 i64))"
+      "      (= (l_10 i64) (l.add l_4 (i 1)))"
+      "      (= (r29 val) (call.rt (sym rt_w1d_u64_to_val) l_10))"
+      "      (ret r29)))")))
+
+(def xa-be-leaf-stc-t15b-cases ()
+  (let* ((cp '(("p" . "c-ptr"))) (src (xa-be-leaf-fx-u64inc "rt_w1d_val_to_low_u64")) (u (xa-be-leaf-st-unify src cp "u64")))
+    (list
+      (list "t15b-u64inc-full-replay" (xa-be-leaf-st-sum u) (list '("tagged-56-ptr") '("i64") 1))
+      (list "t15b-u64inc-r3-consumes-r4" (if (null u) nil (xa-be-leaf-st-rules (nth 2 u))) '("r0" "r2" "r1" "r1" "r5" "r10" "r10" "r10" "r8" "r3" "r10" "r6" "r6final"))
+      (list "t15b-u64inc-no-val-reads" (and u (not (xa-be-leaf-st-has-op-p (nth 1 u) "call.rt" nil)) (not (xa-be-leaf-st-has-op-p (nth 1 u) "l.val.bits" nil))) nil)
+      (list "t15b-u64inc-x64-tier2" (xa-be-leaf-st-x64-tier src cp "u64" nil) 2)
+      (list "t15b-u64inc-a64-tier2" (xa-be-leaf-st-a64-tier src cp "u64") 2)
+      (list "t15b-u64inc-other-cold-routine-declines" (xa-be-leaf-st-unify (xa-be-leaf-fx-u64inc "rt_w1d_val_to_u64") cp "u64") nil)
+      (list "t15b-u64inc-u64-box-under-c-i64-return-declines" (xa-be-leaf-st-sum (xa-be-leaf-st-unify src cp "i64")) 'decline))))
+
+;; Harness-only object CLI of the Test #12 two-export Apple negative control (Sol R9-1, Sol R2-M4): exactly the hosted object
+;; CLI (`--call xa-be-leaf-st-obj-cli-short-catch -- <object CLI flags>`, twin and manifest modes included) with the
+;; AArch64 `--lib` general trampoline's catch-depth check left as the short `(bcond "cs" "rt_err_catch_depth")`, so the
+;; Mach-O object, its ELF twin, its manifest and its metadata are all re-emitted from that branch. No CLI flag sets it.
+(def xa-be-leaf-st-obj-cli-short-catch () (!io !fs !exec !try !jit)
+  (xa-compile-air-obj-cli-opts (put (xa-obj-cli-parse (xa-obj-cli-after-dd (sys-argv)) (xa-obj-cli-hosted-defaults)) "leaf-test-short-catch" t)))
+
+;; Part C self-test entry: "OK <n>" or raises.
+(def xa-be-leaf-partc-selftest ()
+  (cat "OK " (str (xa-be-leaf-st-loop "xa-be-leaf-partc-selftest"
+                    (xa-append-fast (xa-be-leaf-stc-xmm-cases)
+                      (xa-append-fast (xa-be-leaf-stc-meta-cases)
+                        (xa-append-fast (xa-be-leaf-stc-replay-cases) (xa-append-fast (xa-be-leaf-stc-t9-cases) (xa-be-leaf-stc-t15b-cases)))))
+                    0))))

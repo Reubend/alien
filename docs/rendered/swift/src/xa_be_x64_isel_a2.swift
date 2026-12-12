@@ -844,7 +844,7 @@ func xaBeX64StoreExtraCallArgsLoop(_ extras: Any?, _ t0: Any?, _ tmp0: Any?, _ l
         let off = 512 + (8 * eidx)
         let st1 = ({
             if rk == "simd" {
-                let tx = xaBeX64PickXmmTemp(nil)
+                let tx = xaBeX64PickXmmTemp(fr, nil)
                 let tmp1 = xaBeX64FrTmp1(fr)
                 let __th_1 = st
                 let __th_2 = xaBeX64Emit([98, 5, tmp1, tx], __th_1)

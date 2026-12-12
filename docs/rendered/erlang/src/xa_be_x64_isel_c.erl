@@ -1062,7 +1062,7 @@ xa_be_x64_lower_inst_op_lb(Ins, Ipos, AirFn, Ctx, St, Opstr, C0, C2, Args, Dsts,
                 true -> Dx = xa_be_x64_op_xmm_id(D0Xloc),
                 Tx = case (Dx >= 0) of
                     true -> Dx;
-                    false -> xa_be_x64_pick_xmm_temp(nil)
+                    false -> xa_be_x64_pick_xmm_temp(Fr, nil)
                 end,
                 Tmp0 = xa_be_x64_fr_tmp0(Fr),
                 S0 = case (Dx < 0) of
@@ -1194,7 +1194,7 @@ xa_be_x64_lower_inst_op_lc(Ins, Ipos, AirFn, Ctx, St, Opstr, C0, C2, Args, Dsts,
                         false -> 11
                     end,
                     Sx = xa_be_x64_v_op_xid(al_car(Args), LocMap, Vmap, Fr),
-                    Tx = xa_be_x64_pick_xmm_temp(nil),
+                    Tx = xa_be_x64_pick_xmm_temp(Fr, nil),
                     Tmp0 = xa_be_x64_fr_tmp0(Fr),
                     S0 = case (Sx >= 0) of
                         true -> xa_be_x64_emit([93, RD_1, Sx], St);
@@ -1210,7 +1210,7 @@ xa_be_x64_lower_inst_op_lc(Ins, Ipos, AirFn, Ctx, St, Opstr, C0, C2, Args, Dsts,
                         true -> Dx_1 = xa_be_x64_op_xmm_id(D0Xloc),
                         Tx_1 = case (Dx_1 >= 0) of
                             true -> Dx_1;
-                            false -> xa_be_x64_pick_xmm_temp(nil)
+                            false -> xa_be_x64_pick_xmm_temp(Fr, nil)
                         end,
                         Tmp0_1 = xa_be_x64_fr_tmp0(Fr),
                         S0_1 = case (Dx_1 < 0) of
@@ -1231,7 +1231,7 @@ xa_be_x64_lower_inst_op_lc(Ins, Ipos, AirFn, Ctx, St, Opstr, C0, C2, Args, Dsts,
                             true -> Dx_2 = xa_be_x64_op_xmm_id(D0Xloc),
                             Tx_2 = case (Dx_2 >= 0) of
                                 true -> Dx_2;
-                                false -> xa_be_x64_pick_xmm_temp(nil)
+                                false -> xa_be_x64_pick_xmm_temp(Fr, nil)
                             end,
                             Tmp0_2 = xa_be_x64_fr_tmp0(Fr),
                             S0_2 = case (Dx_2 < 0) of
@@ -1252,7 +1252,7 @@ xa_be_x64_lower_inst_op_lc(Ins, Ipos, AirFn, Ctx, St, Opstr, C0, C2, Args, Dsts,
                                 true -> Dx_3 = xa_be_x64_op_xmm_id(D0Xloc),
                                 Tx_3 = case (Dx_3 >= 0) of
                                     true -> Dx_3;
-                                    false -> xa_be_x64_pick_xmm_temp(nil)
+                                    false -> xa_be_x64_pick_xmm_temp(Fr, nil)
                                 end,
                                 Tmp0_3 = xa_be_x64_fr_tmp0(Fr),
                                 S0_3 = case (Dx_3 < 0) of
@@ -1449,7 +1449,7 @@ xa_be_x64_lower_inst_op_lf(Ins, Ipos, AirFn, Ctx, St, Opstr, C0, C2, Args, Dsts,
                                 Dx = xa_be_x64_op_xmm_id(D0Xloc),
                                 Tx = case (Dx >= 0) of
                                     true -> Dx;
-                                    false -> xa_be_x64_pick_xmm_temp(nil)
+                                    false -> xa_be_x64_pick_xmm_temp(Fr, nil)
                                 end,
                                 Tmp0 = xa_be_x64_fr_tmp0(Fr),
                                 S0 = case (Dx < 0) of
@@ -1779,18 +1779,28 @@ xa_be_x64_lower_inst_op_lu(Ins, Ipos, AirFn, Ctx, St, Opstr, C0, C2, Args, Dsts,
                 false -> case (Opstr =:= "l.uge") of
                     true -> xa_be_x64_emit_cmp_b1("ae", D0Xloc, al_nth(0, Args), al_nth(1, Args), LocMap, Vmap, Fr, DataMap, St);
                     false -> case ((Opstr =:= "l.udiv") orelse (Opstr =:= "l.urem")) of
-                        true -> xa_be_x64_emit_divrem(
-                            Opstr,
-                            D0Ty,
-                            D0Xloc,
+                        true -> xa_be_x64_leaf_tag_div(
+                            DataMap,
+                            D0,
                             al_nth(0, Args),
                             al_nth(1, Args),
-                            xa_air_inst_attrs(Ins),
                             LocMap,
                             Vmap,
                             Fr,
-                            DataMap,
-                            St
+                            St,
+                            xa_be_x64_emit_divrem(
+                                Opstr,
+                                D0Ty,
+                                D0Xloc,
+                                al_nth(0, Args),
+                                al_nth(1, Args),
+                                xa_air_inst_attrs(Ins),
+                                LocMap,
+                                Vmap,
+                                Fr,
+                                DataMap,
+                                St
+                            )
                         );
                         false -> case (Opstr =:= "l.umulh") of
                             true -> xa_be_x64_emit_mul_wide(
@@ -2151,18 +2161,28 @@ xa_be_x64_lower_inst_op_ls(Ins, Ipos, AirFn, Ctx, St, Opstr, C0, C2, Args, Dsts,
                                                     St
                                                 );
                                                 false -> case ((Opstr =:= "l.sdiv") orelse (Opstr =:= "l.srem")) of
-                                                    true -> xa_be_x64_emit_divrem(
-                                                        Opstr,
-                                                        D0Ty,
-                                                        D0Xloc,
+                                                    true -> xa_be_x64_leaf_tag_div(
+                                                        DataMap,
+                                                        D0,
                                                         al_nth(0, Args),
                                                         al_nth(1, Args),
-                                                        xa_air_inst_attrs(Ins),
                                                         LocMap,
                                                         Vmap,
                                                         Fr,
-                                                        DataMap,
-                                                        St
+                                                        St,
+                                                        xa_be_x64_emit_divrem(
+                                                            Opstr,
+                                                            D0Ty,
+                                                            D0Xloc,
+                                                            al_nth(0, Args),
+                                                            al_nth(1, Args),
+                                                            xa_air_inst_attrs(Ins),
+                                                            LocMap,
+                                                            Vmap,
+                                                            Fr,
+                                                            DataMap,
+                                                            St
+                                                        )
                                                     );
                                                     false -> case ((Opstr =:= "l.store.rel") orelse (Opstr =:= "l.store.sc")) of
                                                         true -> HasTy_1 = ((is_list(Args) andalso Args =/= []) andalso (xa_air_v_op_tag(al_car(Args)) =:= 'imm-type')),

@@ -1475,7 +1475,7 @@ pub fn xa_obj_prune_bss_bundle(bundle: Val) -> Val {
 
 /// Build `.shstrtab` bytes and section-name offset table for executable section `text-sec-name` (default `".text"`).
 // local
-fn xa_obj_elf_build_shstr(text_sec_name: Val) -> Val {
+fn xa_obj_elf_build_shstr(text_sec_name: Val, leaf_p: Val) -> Val {
     let rt_name = concat(".rela", text_sec_name);
     let o_text = 1;
     let o_data = al_wrap((o_text + al_wrap((text_sec_name.len() + 1))));
@@ -1498,8 +1498,15 @@ fn xa_obj_elf_build_shstr(text_sec_name: Val) -> Val {
         let __th_9 = xa_obj_elf_push_cstr(".shstrtab", __th_8);
         xa_obj_elf_push_cstr(".note.GNU-stack", __th_9)
     };
-    let shstr_str = xa_obj_elf_blist_str_loop(reverse(shstr_rev), None, 0, None);
-    vec![shstr_str, o_text, o_data, o_bss, o_rt, o_rd, o_sym, o_str, o_shstr, o_gnu]
+    let o_leaf = al_wrap((o_gnu + 16));
+    let shstr_str = xa_obj_elf_blist_str_loop(reverse(
+        if al_truthy(&(leaf_p)) {
+            xa_obj_elf_push_cstr(".note.alien.leaf", shstr_rev)
+        } else {
+            shstr_rev
+        }
+    ), None, 0, None);
+    vec![shstr_str, o_text, o_data, o_bss, o_rt, o_rd, o_sym, o_str, o_shstr, o_gnu, o_leaf]
 }
 
 /// Extract optional tail metadata slot `(text-sec-name text-align explicit-sizes-map)` from `bundle`, defaulting to `(".text" 32 nil)`.
@@ -1901,7 +1908,15 @@ pub fn xa_obj_elf_emit(bundle0: Val) -> Val {
     let rd_str = xa_obj_elf_emit_drelocs_fast(drelocs, bytes_u32((if al_truthy(&(is_x64)) { 1 } else { 257 })), data_sz, local_m, ext_idx_m, None, 0, None);
     let rt_sz = rt_str.len();
     let rd_sz = rd_str.len();
-    let shs = xa_obj_elf_build_shstr(text_sec_name);
+    let leaf_note = {
+        let m = xa_obj_b_leaf_meta(bundle);
+        if m.is_none() {
+            None
+        } else {
+            xa_obj_leaf_elf_note(m)
+        }
+    };
+    let shs = xa_obj_elf_build_shstr(text_sec_name, (!leaf_note.is_none()));
     let shstr_str = nth(0, shs);
     let shstr_sz = shstr_str.len();
     let _uchk = if ((first_global > 4294967295) || (ext_start > 4294967295) || (str_sz > 4294967295)) {
@@ -1927,9 +1942,11 @@ pub fn xa_obj_elf_emit(bundle0: Val) -> Val {
     let str_off = al_wrap((sym_off + sym_sz));
     let shstr_off = al_wrap((str_off + str_sz));
     let gnustack_off = al_wrap((shstr_off + shstr_sz));
-    let shdr_off = xa_obj_elf_align(gnustack_off, 8);
-    let pad_shdr = al_wrap((shdr_off - gnustack_off));
-    let ehdr_str = xa_obj_elf_blist_str_loop(reverse(xa_obj_elf_push_ehdr(e_machine, shdr_off, 10, 8, None)), None, 0, None);
+    let leaf_off = xa_obj_elf_align(gnustack_off, 4);
+    let leaf_end = (if leaf_note.is_none() { gnustack_off } else { al_wrap((leaf_off + leaf_note.len())) });
+    let shdr_off = xa_obj_elf_align(leaf_end, 8);
+    let pad_shdr = al_wrap((shdr_off - leaf_end));
+    let ehdr_str = xa_obj_elf_blist_str_loop(reverse(xa_obj_elf_push_ehdr(e_machine, shdr_off, (if leaf_note.is_none() { 10 } else { 11 }), 8, None)), None, 0, None);
     let shdr_rev = {
         let __th_1 = None;
         let __th_2 = xa_obj_elf_push_shdr(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, __th_1);
@@ -1941,7 +1958,8 @@ pub fn xa_obj_elf_emit(bundle0: Val) -> Val {
         let __th_8 = xa_obj_elf_push_shdr(nth(6, shs), 2, 0, 0, sym_off, sym_sz, 7, first_global, 8, 24, __th_7);
         let __th_9 = xa_obj_elf_push_shdr(nth(7, shs), 3, 0, 0, str_off, str_sz, 0, 0, 1, 0, __th_8);
         let __th_10 = xa_obj_elf_push_shdr(nth(8, shs), 3, 0, 0, shstr_off, shstr_sz, 0, 0, 1, 0, __th_9);
-        xa_obj_elf_push_shdr(nth(9, shs), 1, 0, 0, gnustack_off, 0, 0, 0, 1, 0, __th_10)
+        let __th_11 = xa_obj_elf_push_shdr(nth(9, shs), 1, 0, 0, gnustack_off, 0, 0, 0, 1, 0, __th_10);
+        xa_be_leaf_elf_note_shdr(leaf_note, nth(10, shs), leaf_off, __th_11)
     };
     let shdr_str = xa_obj_elf_blist_str_loop(reverse(shdr_rev), None, 0, None);
     bytes_concat(
@@ -1957,6 +1975,12 @@ pub fn xa_obj_elf_emit(bundle0: Val) -> Val {
             sym_str,
             str_str,
             shstr_str,
+            if leaf_note.is_none() {
+                ""
+            } else {
+                xa_obj_elf_zeros_str(al_wrap((leaf_off - gnustack_off)))
+            },
+            (if leaf_note.is_none() { "" } else { leaf_note }),
             xa_obj_elf_zeros_str(pad_shdr),
             shdr_str
         ]

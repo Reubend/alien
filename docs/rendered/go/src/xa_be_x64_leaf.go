@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 222 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 220 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -1394,75 +1394,6 @@ func xaBeX64LeafIndex(funcs any, irs any, m any) any {
 	}
 }
 
-// Build the verified register-only leaf body clone of export d (target label flbl) from idx for td, or nil.
-func xaBeX64LeafCloneTry(d any, flbl any, idx any, td any) any {
-	params := xaFfiExpParams(d)
-	retTy := alStr(xaFfiExpRet(d))
-	cSym := xaFfiExpCSym(d)
-	win64P := alAnd((!(td == nil)), func() any { return xaTgtWin64AbiP(td) })
-	hit := alGet(idx, flbl)
-	hasF64 := alOr(alEqual(retTy, "f64"), func() any { return xaBeLeafHasF64P(params) })
-	nameOk := alAnd(
-		pairp(hit),
-		func() any {
-			return alAnd(
-				xaBeX64LeafSigOkTdP(params, retTy, win64P, 0, 0),
-				func() any {
-					return alEqual(stringDowncase(alStr(xaAirFnName(alHead(hit)))), stringDowncase(alStr(xaFfiExpAlienFn(d))))
-				},
-			)
-		},
-	)
-	if (!alTruthy(nameOk)) {
-		return nil
-	} else if (alTruthy(hasF64) || alTruthy(win64P)) {
-		lfn := func() any {
-			if alTruthy(hasF64) {
-				return xaBeLeafUnboxAir(alHead(hit), params, retTy)
-			} else if alTruthy(xaBeX64LeafAirOkP(alHead(hit), params, retTy)) {
-				return alHead(hit)
-			} else {
-				return nil
-			}
-		}()
-		if (lfn == nil) {
-			return nil
-		} else {
-			return xaBeX64LeafCompileClone(lfn, flbl, cSym, params, retTy, win64P, td)
-		}
-	} else if alTruthy(xaBeX64LeafAirOkP(alHead(hit), params, retTy)) {
-		return xaBeX64LeafCloneIrOpts(
-			alTail(hit),
-			flbl,
-			alCat(".Lleaf_", cSym),
-			alCat(".Llf_", alCat(cSym, "_")),
-			xaBeX64LeafFixRegs(params, 0, nil),
-			retTy,
-			nil,
-		)
-	} else {
-		return nil
-	}
-}
-
-// Build the leaf-entry trampoline of export d (target label flbl) from idx for target td, or nil when proofs decline.
-func xaBeX64LeafTrampTry(d any, flbl any, idx any, td any) any {
-	clone := xaBeX64LeafCloneTry(d, flbl, idx, td)
-	if (clone == nil) {
-		return nil
-	} else {
-		return xaBeX64LeafEmitTrampTd(
-			xaFfiExpCSym(d),
-			flbl,
-			xaFfiExpParams(d),
-			alStr(xaFfiExpRet(d)),
-			xaFfiExpOnError(d),
-			clone,
-			td,
-		)
-	}
-}
-
 // Tail-recursively emit each export's trampoline (with shared cold TC/gs helper outlining when `out-p`).
 func xaBeX64EmitExportCTrampsLoopOpt(exps any, libPfx any, td any, fnLblMap any, idx any, outP any, acc any) any {
 	if (exps == nil) {
@@ -2782,7 +2713,7 @@ func xaBeX64VFastSqrt(srcOp any, d0Xloc any, d0Ty any, locMap any, vmap any, fr 
 // register (a spilled destination borrows a saved XMM temporary), `sqrtpd` runs in place and the result is stored.
 func xaBeX64EmitVSqrtMem(d0Xloc any, srcOp any, locMap any, vmap any, fr any, dataMap any, st any) any {
 	dx := xaBeX64OpXmmId(d0Xloc)
-	tx := func() any { if (dx >= 0) { return dx }; return xaBeX64PickXmmTemp(nil) }()
+	tx := func() any { if (dx >= 0) { return dx }; return xaBeX64PickXmmTemp(fr, nil) }()
 	tmp0 := xaBeX64FrTmp0(fr)
 	s0 := func() any { if (dx < 0) { return xaBeX64EmitXmmTmpSaveOp(fr, 98, tmp0, tx, st) }; return st }()
 	s1 := func() any {
@@ -3119,8 +3050,8 @@ func xaBeX64VAddr(opBase any, opOff any, ext any, locMap any, vmap any, fr any, 
 // Uses `dx` as the second working register when `dx` aliases neither input, so only `xmm15` (free scratch) is needed.
 func xaBeX64VFastI32Mul(dx any, ax any, bx any, fr any, st any) any {
 	reuseDx := ((!(dx == ax)) && (!(dx == bx)))
-	t0 := xaBeX64PickXmmTemp([]any{dx, ax, bx})
-	t1 := func() any { if alTruthy(reuseDx) { return dx }; return xaBeX64PickXmmTemp([]any{dx, ax, bx, t0}) }()
+	t0 := xaBeX64PickXmmTemp(fr, []any{dx, ax, bx})
+	t1 := func() any { if alTruthy(reuseDx) { return dx }; return xaBeX64PickXmmTemp(fr, []any{dx, ax, bx, t0}) }()
 	tmp0 := xaBeX64FrTmp0(fr)
 	tmp1 := xaBeX64FrTmp1(fr)
 	s0 := xaBeX64EmitXmmTmpSave(fr, 5, tmp0, t0, st)
@@ -3160,7 +3091,7 @@ func xaBeX64VFastI32Minmax(minP any, dx any, ax any, bx any, fr any, st any) any
 	} else {
 		a := func() any { if (dx == bx) { return bx }; return ax }()
 		b := func() any { if (dx == bx) { return ax }; return bx }()
-		t0 := xaBeX64PickXmmTemp([]any{dx, a, b})
+		t0 := xaBeX64PickXmmTemp(fr, []any{dx, a, b})
 		tmp0 := xaBeX64FrTmp0(fr)
 		s0 := xaBeX64EmitXmmTmpSave(fr, 5, tmp0, t0, st)
 		s1 := func() any {

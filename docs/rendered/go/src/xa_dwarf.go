@@ -3516,9 +3516,12 @@ func xaDwX64FfiFnOps(s any, off any, fnlen any) any {
 	}
 }
 
-// Reversed CFI instructions for one function, using FFI C callee-saved CFI for `export-c` / `ffi-callback` wrappers.
+// Reversed CFI instructions for one function, using FFI C callee-saved CFI for `export-c` / `ffi-callback` wrappers;
+// a precomputed op list in the seed slot (a Wave 4A-1 leaf fast body's descriptor-driven CFI) is used as is.
 func xaDwFnOps(s any, off any, fnlen any, seedKind any, a64 any) any {
-	if ((seedKind == 0) && (fnlen > 0)) {
+	if pairp(seedKind) {
+		return seedKind
+	} else if ((seedKind == 0) && (fnlen > 0)) {
 		ffi := func() any { if alTruthy(a64) { return xaDwaFfiFnOps(s, off, fnlen) }; return xaDwX64FfiFnOps(s, off, fnlen) }()
 		if (!(ffi == nil)) {
 			return ffi

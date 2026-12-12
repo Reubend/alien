@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 77 fns, 0 structs | 6 effectful]
+// [Alien pure view (ts) | 79 fns, 0 structs | 6 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -43,6 +43,14 @@ function al_len(v: any): any { // len: nil -> 0n, strings are byte strings (UTF-
 function al_sub(s: any, i: any, j: any): any { // sub: byte-string slice. APPROXIMATE: a cut inside a multi-byte character decodes to U+FFFD (JS strings cannot hold raw bytes)
   if (typeof s !== "string") return s.slice(al_idx(i), al_idx(j));
   return new TextDecoder().decode(al_bytes(s).slice(al_idx(i), al_idx(j)));
+}
+function al_div(a: any, b: any): any { // integers (BigInt): floored division (rounds toward -infinity); f64: true division; mixing is an error
+  if (typeof a === "bigint" && typeof b === "bigint") {
+    if (b === 0n) throw new Error("division by zero");
+    const q = a / b; return (a % b !== 0n && (a < 0n) !== (b < 0n)) ? q - 1n : q;
+  }
+  if (typeof a === "number" && typeof b === "number") return a / b;
+  throw new TypeError("Cannot mix integer and float operands");
 }
 const al_wrap = (x: any): any => BigInt.asIntN(61, x); // fixnum ops wrap at 61 bits (BigInt operand required)
 
@@ -112,7 +120,7 @@ export function xaDwoSecNames(b: unknown, hs: unknown, stroff: unknown, acc: unk
 
 /**
  * True when the object has exactly the ten-section layout the Alien object writer emits for x86-64 (EM_X86_64) and
- * AArch64 (EM_AARCH64).
+ * AArch64 (EM_AARCH64), optionally followed by the Wave 4A-1 `.note.alien.leaf` leaf metadata section.
  */
 export function xaDwoLayoutOkP(b: unknown, names: unknown): unknown {
   return (
@@ -120,22 +128,27 @@ export function xaDwoLayoutOkP(b: unknown, names: unknown): unknown {
       ? (
         al_truthy(stringEqAt(b, 0n, (bytesByte(127n) + "ELF")))
           ? (
-            al_bool((xaDwoRd(b, 16n, 2n) === 1n)) &&
-            (
-              (al_bool((xaDwoRd(b, 18n, 2n) === 62n)) || al_bool((xaDwoRd(b, 18n, 2n) === 183n))) &&
-              al_equal(names, [
-                "",
-                ".text",
-                ".data",
-                ".bss",
-                ".rela.text",
-                ".rela.data",
-                ".symtab",
-                ".strtab",
-                ".shstrtab",
-                ".note.GNU-stack"
-              ])
-            )
+            (xaDwoRd(b, 16n, 2n) === 1n)
+              ? (
+                ((xaDwoRd(b, 18n, 2n) === 62n) || (xaDwoRd(b, 18n, 2n) === 183n))
+                  ? (() => {
+                    const base = [
+                      "",
+                      ".text",
+                      ".data",
+                      ".bss",
+                      ".rela.text",
+                      ".rela.data",
+                      ".symtab",
+                      ".strtab",
+                      ".shstrtab",
+                      ".note.GNU-stack"
+                    ];
+                    return (al_equal(names, base) || al_equal(names, xaAppendFast(base, [".note.alien.leaf"])));
+                  })()
+                  : null
+              )
+              : null
           )
           : null
       )
@@ -876,68 +889,72 @@ export function xaDwoSections(b: unknown, hs: unknown, names: unknown, dw: unkno
   const d = ((i) => {
     return xaDwoSecData(b, nth(i, hs));
   });
-  return [
-    xaDwSec("", 0n, 0n, 0n, 0n, 0n, 0n, 0n, 0n, 0n, null),
-    xaDwoKeep(h(1n), ".text", d(1n)),
-    xaDwoKeep(h(2n), ".data", d(2n)),
-    xaDwoKeep(h(3n), ".bss", null),
-    xaDwoKeep(h(4n), ".rela.text", xaDwoShiftRela(d(4n), 0n, null)),
-    xaDwoKeep(h(5n), ".rela.data", xaDwoShiftRela(d(5n), 0n, null)),
-    xaDwSec(".symtab", 2n, 0n, 0n, 0n, 0n, 7n, al_wrap((al_at(h(6n), 7n) + 8n)), 8n, 24n, head(symtab)),
-    xaDwSec(".strtab", 3n, 0n, 0n, 0n, 0n, 0n, 0n, 1n, 0n, tail(symtab)),
-    xaDwSec(".shstrtab", 3n, 0n, 0n, 0n, 0n, 0n, 0n, 1n, 0n, ""),
-    xaDwoKeep(h(9n), ".note.GNU-stack", ""),
-    xaDwSec(".debug_abbrev", 1n, 0n, 0n, 0n, 0n, 0n, 0n, 1n, 0n, xaDwAbbrev()),
-    xaDwSec(".debug_info", 1n, 0n, 0n, 0n, 0n, 0n, 0n, 1n, 0n, al_at(dw, 0n)),
-    xaDwSec(
-      ".rela.debug_info",
-      4n,
-      64n,
-      0n,
-      0n,
-      0n,
-      6n,
-      11n,
-      8n,
-      24n,
-      xaDwoRela(al_at(dw, 1n), null, a64)
-    ),
-    xaDwSec(".debug_line", 1n, 0n, 0n, 0n, 0n, 0n, 0n, 1n, 0n, al_at(dw, 2n)),
-    xaDwSec(
-      ".rela.debug_line",
-      4n,
-      64n,
-      0n,
-      0n,
-      0n,
-      6n,
-      13n,
-      8n,
-      24n,
-      xaDwoRela(al_at(dw, 3n), null, a64)
-    ),
-    xaDwSec(".debug_ranges", 1n, 0n, 0n, 0n, 0n, 0n, 0n, 1n, 0n, al_at(dw, 4n)),
-    xaDwSec(".debug_aranges", 1n, 0n, 0n, 0n, 0n, 0n, 0n, 1n, 0n, al_at(dw, 5n)),
-    xaDwSec(
-      ".rela.debug_aranges",
-      4n,
-      64n,
-      0n,
-      0n,
-      0n,
-      6n,
-      16n,
-      8n,
-      24n,
-      xaDwoRela(al_at(dw, 6n), null, a64)
-    ),
-    xaDwSec(".debug_frame", 1n, 0n, 0n, 0n, 0n, 0n, 0n, 8n, 0n, frames),
-    xaDwSec(".rela.debug_frame", 4n, 64n, 0n, 0n, 0n, 6n, 18n, 8n, 24n, xaDwoRela(frel, null, a64)),
-    xaDwSec(".debug_loc", 1n, 0n, 0n, 0n, 0n, 0n, 0n, 1n, 0n, al_at(dw, 7n)),
-    xaDwSec(".debug_str", 1n, 48n, 0n, 0n, 0n, 0n, 0n, 1n, 1n, al_at(dw, 8n)),
-    xaDwSec(".eh_frame", (al_truthy(a64) ? 1n : 1879048193n), 2n, 0n, 0n, 0n, 0n, 0n, 8n, 0n, eh),
-    xaDwSec(".rela.eh_frame", 4n, 64n, 0n, 0n, 0n, 6n, 22n, 8n, 24n, xaDwoRela(ehrel, null, a64))
-  ];
+  return xaBeLeafDropNils(
+    [
+      xaDwSec("", 0n, 0n, 0n, 0n, 0n, 0n, 0n, 0n, 0n, null),
+      xaDwoKeep(h(1n), ".text", d(1n)),
+      xaDwoKeep(h(2n), ".data", d(2n)),
+      xaDwoKeep(h(3n), ".bss", null),
+      xaDwoKeep(h(4n), ".rela.text", xaDwoShiftRela(d(4n), 0n, null)),
+      xaDwoKeep(h(5n), ".rela.data", xaDwoShiftRela(d(5n), 0n, null)),
+      xaDwSec(".symtab", 2n, 0n, 0n, 0n, 0n, 7n, al_wrap((al_at(h(6n), 7n) + 8n)), 8n, 24n, head(symtab)),
+      xaDwSec(".strtab", 3n, 0n, 0n, 0n, 0n, 0n, 0n, 1n, 0n, tail(symtab)),
+      xaDwSec(".shstrtab", 3n, 0n, 0n, 0n, 0n, 0n, 0n, 1n, 0n, ""),
+      xaDwoKeep(h(9n), ".note.GNU-stack", ""),
+      xaDwSec(".debug_abbrev", 1n, 0n, 0n, 0n, 0n, 0n, 0n, 1n, 0n, xaDwAbbrev()),
+      xaDwSec(".debug_info", 1n, 0n, 0n, 0n, 0n, 0n, 0n, 1n, 0n, al_at(dw, 0n)),
+      xaDwSec(
+        ".rela.debug_info",
+        4n,
+        64n,
+        0n,
+        0n,
+        0n,
+        6n,
+        11n,
+        8n,
+        24n,
+        xaDwoRela(al_at(dw, 1n), null, a64)
+      ),
+      xaDwSec(".debug_line", 1n, 0n, 0n, 0n, 0n, 0n, 0n, 1n, 0n, al_at(dw, 2n)),
+      xaDwSec(
+        ".rela.debug_line",
+        4n,
+        64n,
+        0n,
+        0n,
+        0n,
+        6n,
+        13n,
+        8n,
+        24n,
+        xaDwoRela(al_at(dw, 3n), null, a64)
+      ),
+      xaDwSec(".debug_ranges", 1n, 0n, 0n, 0n, 0n, 0n, 0n, 1n, 0n, al_at(dw, 4n)),
+      xaDwSec(".debug_aranges", 1n, 0n, 0n, 0n, 0n, 0n, 0n, 1n, 0n, al_at(dw, 5n)),
+      xaDwSec(
+        ".rela.debug_aranges",
+        4n,
+        64n,
+        0n,
+        0n,
+        0n,
+        6n,
+        16n,
+        8n,
+        24n,
+        xaDwoRela(al_at(dw, 6n), null, a64)
+      ),
+      xaDwSec(".debug_frame", 1n, 0n, 0n, 0n, 0n, 0n, 0n, 8n, 0n, frames),
+      xaDwSec(".rela.debug_frame", 4n, 64n, 0n, 0n, 0n, 6n, 18n, 8n, 24n, xaDwoRela(frel, null, a64)),
+      xaDwSec(".debug_loc", 1n, 0n, 0n, 0n, 0n, 0n, 0n, 1n, 0n, al_at(dw, 7n)),
+      xaDwSec(".debug_str", 1n, 48n, 0n, 0n, 0n, 0n, 0n, 1n, 1n, al_at(dw, 8n)),
+      xaDwSec(".eh_frame", (al_truthy(a64) ? 1n : 1879048193n), 2n, 0n, 0n, 0n, 0n, 0n, 8n, 0n, eh),
+      xaDwSec(".rela.eh_frame", 4n, 64n, 0n, 0n, 0n, 6n, 22n, 8n, 24n, xaDwoRela(ehrel, null, a64)),
+      ((xaListLen(hs) === 11n) ? xaDwoKeep(h(10n), ".note.alien.leaf", d(10n)) : null)
+    ],
+    null
+  );
 }
 
 /**
@@ -1085,7 +1102,8 @@ export function xaDwoAddChecked(b: unknown, hs: unknown, dbg: unknown, a64: unkn
     al_wrap((al_len(rsrcs) + 1n))
   ];
   const fs = xaDwFillLines(xaDwFnRecords(xaDwcIsort(mapKeys(lmap)), al_len(text), ctx, null), al_at(sc, 2n));
-  const cf = xaDwCfiFuncs(fs, 0n, null);
+  const recs = xaBeLeafExtraRecs(extra);
+  const cf = xaBeLeafCfiFuncs(xaDwCfiFuncs(fs, 0n, null), recs, null);
   const fr = xaDwDebugFrame(text, 0n, cf, a64);
   const frel = xaDwoFrameRel(al_at(fr, 3n), null);
   const eh = xaDwEhFrame(text, cf, a64);
@@ -1096,10 +1114,14 @@ export function xaDwoAddChecked(b: unknown, hs: unknown, dbg: unknown, a64: unkn
   return xaDwoAssemble(al_sub(b, 0n, 64n), xaDwoSections(b, hs, null, dw, xaDwoZero(al_at(fr, 0n), frel), frel, al_at(eh, 0n), al_at(eh, 3n), xaDwoSymtab(st, strs, syms, xaDwoRecMap(fs, new Map()), ((al_at(disp, 1n) === null) ? "<unknown>" : head(al_at(disp, 1n)))), a64));
 }
 
-/** True when `b` has the exact 4-command, 3-section ARM64 `MH_OBJECT` layout of `xa-obj-macho-emit`. */
+/**
+ * True when `b` has the exact 4-command ARM64 `MH_OBJECT` layout of `xa-obj-macho-emit`: 3 sections, or 4 when
+ * the Wave 4A-1 `__ALIEN,__leaf` metadata section follows `__bss` (`xa-dwo-m-leaf-d` gives the command shift).
+ */
 export function xaDwoMLayoutOkP(b: unknown): unknown {
+  const d = xaDwoMLeafD(b);
   return (
-    al_bool((al_len(b) >= 480n)) &&
+    al_bool((al_len(b) >= al_wrap((480n + d)))) &&
     (
       al_bool((xaDwoRd(b, 0n, 4n) === 4277009103n)) &&
       (
@@ -1109,16 +1131,19 @@ export function xaDwoMLayoutOkP(b: unknown): unknown {
           (
             al_bool((xaDwoRd(b, 16n, 4n) === 4n)) &&
             (
-              al_bool((xaDwoRd(b, 20n, 4n) === 440n)) &&
+              al_bool((xaDwoRd(b, 20n, 4n) === al_wrap((440n + d)))) &&
               (
                 al_bool((xaDwoRd(b, 32n, 4n) === 25n)) &&
                 (
-                  al_bool((xaDwoRd(b, 36n, 4n) === 312n)) &&
+                  al_bool((xaDwoRd(b, 36n, 4n) === al_wrap((312n + d)))) &&
                   (
-                    al_bool((xaDwoRd(b, 96n, 4n) === 3n)) &&
+                    al_bool((xaDwoRd(b, 96n, 4n) === ((d === 0n) ? 3n : 4n))) &&
                     (
-                      al_bool((xaDwoRd(b, 344n, 4n) === 50n)) &&
-                      (al_bool((xaDwoRd(b, 368n, 4n) === 2n)) && al_bool((xaDwoRd(b, 392n, 4n) === 11n)))
+                      al_bool((xaDwoRd(b, al_wrap((344n + d)), 4n) === 50n)) &&
+                      (
+                        al_bool((xaDwoRd(b, al_wrap((368n + d)), 4n) === 2n)) &&
+                        al_bool((xaDwoRd(b, al_wrap((392n + d)), 4n) === 11n))
+                      )
                     )
                   )
                 )
@@ -1129,6 +1154,28 @@ export function xaDwoMLayoutOkP(b: unknown): unknown {
       )
     )
   );
+}
+
+/**
+ * Load-command shift of a writer object: 80 when its segment holds the fourth section `__ALIEN,__leaf` (no
+ * relocations, `S_ATTR_DEBUG`), else 0.
+ */
+export function xaDwoMLeafD(b: unknown): unknown {
+  if (((al_len(b) >= 560n) &&
+    (xaDwoRd(b, 96n, 4n) === 4n) &&
+    al_equal(al_sub(b, 344n, 360n), xaDwoMName16("__leaf")) &&
+    al_equal(al_sub(b, 360n, 376n), xaDwoMName16("__ALIEN")) &&
+    (xaDwoRd(b, 404n, 4n) === 0n) &&
+    (xaDwoRd(b, 408n, 4n) === 33554432n))) {
+    return 80n;
+  } else {
+    return 0n;
+  }
+}
+
+/** 16-byte NUL-padded Mach-O section or segment name field of s. */
+export function xaDwoMName16(s: unknown): unknown {
+  return xaMachoBlistStrLoop(reverse(xaMachoPushFixedStr(s, 16n, null)), null, 0n, null);
 }
 
 /**
@@ -1478,10 +1525,10 @@ export function xaDwoMEncRel(rels: unknown): unknown {
 }
 
 /**
- * Emit the 1120-byte Mach-O 64 header and load commands (`LC_SEGMENT_64` with 11 sections, `LC_BUILD_VERSION`,
- * `LC_SYMTAB`, `LC_DYSYMTAB`, 8-byte pad).
+ * Emit the Mach-O 64 header and load commands (`LC_SEGMENT_64` with 11 sections, or 12 with `__ALIEN,__leaf`,
+ * `LC_BUILD_VERSION`, `LC_SYMTAB`, `LC_DYSYMTAB`, 8-byte pad): `hsz` bytes, 1120 or 1200.
  */
-export function xaDwoMHeader(mhFlags: unknown, lcBver: unknown, lcDysym: unknown, vmsize: unknown, filesize: unknown, sects: unknown, symOff: unknown, nsyms: unknown, strOff: unknown, strSz: unknown): unknown {
+export function xaDwoMHeader(mhFlags: unknown, lcBver: unknown, lcDysym: unknown, vmsize: unknown, filesize: unknown, sects: unknown, symOff: unknown, nsyms: unknown, strOff: unknown, strSz: unknown, hsz: unknown): unknown {
   const a0 = (() => {
     const __th_1 = null;
     const __th_2 = xaMachoPushU32(4277009103n, __th_1);
@@ -1489,22 +1536,22 @@ export function xaDwoMHeader(mhFlags: unknown, lcBver: unknown, lcDysym: unknown
     const __th_4 = xaMachoPushU32(0n, __th_3);
     const __th_5 = xaMachoPushU32(1n, __th_4);
     const __th_6 = xaMachoPushU32(4n, __th_5);
-    const __th_7 = xaMachoPushU32(1080n, __th_6);
+    const __th_7 = xaMachoPushU32(al_wrap((hsz - 40n)), __th_6);
     const __th_8 = xaMachoPushU32(mhFlags, __th_7);
     return xaMachoPushU32(0n, __th_8);
   })();
   const a1 = (() => {
     const __th_1 = a0;
     const __th_2 = xaMachoPushU32(25n, __th_1);
-    const __th_3 = xaMachoPushU32(952n, __th_2);
+    const __th_3 = xaMachoPushU32(al_wrap((hsz - 168n)), __th_2);
     const __th_4 = xaMachoPushFixedStr("", 16n, __th_3);
     const __th_5 = xaMachoPushU64(0n, __th_4);
     const __th_6 = xaMachoPushU64(vmsize, __th_5);
-    const __th_7 = xaMachoPushU64(1120n, __th_6);
+    const __th_7 = xaMachoPushU64(hsz, __th_6);
     const __th_8 = xaMachoPushU64(filesize, __th_7);
     const __th_9 = xaMachoPushU32(7n, __th_8);
     const __th_10 = xaMachoPushU32(7n, __th_9);
-    const __th_11 = xaMachoPushU32(11n, __th_10);
+    const __th_11 = xaMachoPushU32(al_div(al_wrap((hsz - 240n)), 80n), __th_10);
     return xaMachoPushU32(0n, __th_11);
   })();
   const a2 = xaDwoMPushSects(sects, a1);
@@ -1528,7 +1575,7 @@ export function xaDwoMHeader(mhFlags: unknown, lcBver: unknown, lcDysym: unknown
   return bytesConcat([head_2, lcBver, symcmd, lcDysym, xaDwZeros(8n)]);
 }
 
-/** Push a list of 11 section descriptors `#(sect seg addr sz off align reloff nreloc flags)` onto byte accumulator `acc`. */
+/** Push a list of 11 (or 12) section descriptors `#(sect seg addr sz off align reloff nreloc flags)` onto byte accumulator `acc`. */
 export function xaDwoMPushSects(sects: unknown, acc: unknown): unknown {
   if ((sects === null)) {
     return acc;
@@ -1552,17 +1599,21 @@ export function xaDwoMPushSects(sects: unknown, acc: unknown): unknown {
 /**
  * Assemble the rewritten Mach-O 64 object with untouched `__text`/`__data` bytes, 8 `__DWARF` sections (including
  * `__debug_str`), relocations, renamed `LC_SYMTAB` and `strtab`. `orig` carries `#(mh-flags lc-bver lc-dysym text
- * data bss-addr bss-sz text-pad data-addr trel-n trel-bytes drel-n drel-bytes)` and `dw` carries the 8 DWARF blobs
- * + 6 encoded reloc pairs.
+ * data bss-addr bss-sz text-pad data-addr trel-n trel-bytes drel-n drel-bytes leaf)` and `dw` carries the 8 DWARF
+ * blobs + 6 encoded reloc pairs. A non-nil `leaf` (the `__ALIEN,__leaf` payload) is copied verbatim as the fourth
+ * section, its bytes after `__debug_str`, with `__bss` (zerofill) still last in the address space.
  */
 export function xaDwoMAssemble(orig: unknown, dw: unknown, symList: unknown): unknown {
+  const leaf = al_at(orig, 13n);
+  const hsz = ((leaf === null) ? 1120n : 1200n);
+  const lsz = ((leaf === null) ? 0n : al_len(leaf));
   const text = al_at(orig, 3n);
   const data = al_at(orig, 4n);
   const textSz = al_len(text);
   const dataSz = al_len(data);
   const dataAddr = al_at(orig, 8n);
   const textPad = al_at(orig, 7n);
-  const dataOff = al_wrap((1120n + dataAddr));
+  const dataOff = al_wrap((hsz + dataAddr));
   const bssAddr = al_at(orig, 5n);
   const bssSz = al_at(orig, 6n);
   const ab = al_at(dw, 0n);
@@ -1576,7 +1627,7 @@ export function xaDwoMAssemble(orig: unknown, dw: unknown, symList: unknown): un
   const afterData = al_wrap((dataOff + dataSz));
   const d0Off = xaMachoAlignUp(afterData, 8n);
   const d0Pad = al_wrap((d0Off - afterData));
-  const d0Addr = al_wrap((d0Off - 1120n));
+  const d0Addr = al_wrap((d0Off - hsz));
   const abOff = d0Off;
   const abAddr = d0Addr;
   const inOff = al_wrap((abOff + al_len(ab)));
@@ -1596,10 +1647,14 @@ export function xaDwoMAssemble(orig: unknown, dw: unknown, symList: unknown): un
   const lcAddr = al_wrap((frAddr + al_len(fr)));
   const dsOff = al_wrap((lcOff + al_len(lc)));
   const dsAddr = al_wrap((lcAddr + al_len(lc)));
-  const dsEndOff = al_wrap((dsOff + al_len(dstr)));
-  const newBssAddr = xaMachoAlignUp(al_wrap((dsAddr + al_len(dstr))), 16n);
+  const dsEnd0 = al_wrap((dsOff + al_len(dstr)));
+  const lfOff = xaMachoAlignUp(dsEnd0, 4n);
+  const lfPad = ((leaf === null) ? 0n : al_wrap((lfOff - dsEnd0)));
+  const lfAddr = al_wrap((lfOff - hsz));
+  const dsEndOff = al_wrap((al_wrap((dsEnd0 + lfPad)) + lsz));
+  const newBssAddr = xaMachoAlignUp(al_wrap((dsEndOff - hsz)), 16n);
   const vmsize = al_wrap((newBssAddr + bssSz));
-  const filesize = al_wrap((dsEndOff - 1120n));
+  const filesize = al_wrap((dsEndOff - hsz));
   const rel0 = xaMachoAlignUp(dsEndOff, 8n);
   const rel0Pad = al_wrap((rel0 - dsEndOff));
   const tn = al_at(orig, 9n);
@@ -1635,9 +1690,10 @@ export function xaDwoMAssemble(orig: unknown, dw: unknown, symList: unknown): un
   const strOff = al_wrap((symOff + al_wrap((nsyms * 16n))));
   const stRes = xaMachoBuildStrtab(symList2, 1n, [bytesByte(0n)], null);
   const sects = [
-    ["__text", "__TEXT", 0n, textSz, 1120n, 4n, trelOff, tn, 2147484672n],
+    ["__text", "__TEXT", 0n, textSz, hsz, 4n, trelOff, tn, 2147484672n],
     ["__data", "__DATA", dataAddr, dataSz, dataOff, 4n, drelOff, dn, 0n],
     ["__bss", "__DATA", newBssAddr, bssSz, 0n, 4n, 0n, 0n, 1n],
+    ((leaf === null) ? null : ["__leaf", "__ALIEN", lfAddr, lsz, lfOff, 2n, 0n, 0n, 33554432n]),
     ["__debug_abbrev", "__DWARF", abAddr, al_len(ab), abOff, 0n, 0n, 0n, 33554432n],
     ["__debug_info", "__DWARF", inAddr, al_len(inf), inOff, 0n, irelOff, head(inR), 33554432n],
     ["__debug_line", "__DWARF", lnAddr, al_len(ln), lnOff, 0n, lrelOff, head(lnR), 33554432n],
@@ -1647,7 +1703,7 @@ export function xaDwoMAssemble(orig: unknown, dw: unknown, symList: unknown): un
     ["__debug_loc", "__DWARF", lcAddr, al_len(lc), lcOff, 0n, lcrelOff, head(lcR), 33554432n],
     ["__debug_str", "__DWARF", dsAddr, al_len(dstr), dsOff, 0n, 0n, 0n, 33554432n]
   ];
-  const hdr = xaDwoMHeader(al_at(orig, 0n), al_at(orig, 1n), al_at(orig, 2n), vmsize, filesize, sects, symOff, nsyms, strOff, nth(0n, stRes));
+  const hdr = xaDwoMHeader(al_at(orig, 0n), al_at(orig, 1n), al_at(orig, 2n), vmsize, filesize, xaBeLeafDropNils(sects, null), symOff, nsyms, strOff, nth(0n, stRes), hsz);
   return bytesConcat(
     [
       hdr,
@@ -1664,6 +1720,8 @@ export function xaDwoMAssemble(orig: unknown, dw: unknown, symList: unknown): un
       fr,
       lc,
       dstr,
+      xaDwZeros(lfPad),
+      ((leaf === null) ? "" : leaf),
       xaDwZeros(rel0Pad),
       tb,
       db,
@@ -1686,9 +1744,12 @@ export function xaDwoMAssemble(orig: unknown, dw: unknown, symList: unknown): un
  */
 /** @caps (!fs-ro !try) */
 export function xaDwarfObjMachoAddExt(b: unknown, dbg: unknown, symInfo: unknown, extra: unknown): unknown {
-  if ((!al_truthy(xaDwoMLayoutOkP(b)))) {
+  if (al_truthy(xaObjLeafTwinBytesP(b))) {
+    return b;
+  } else if ((!al_truthy(xaDwoMLayoutOkP(b)))) {
     throw new Error("-g: debug info supports the ARM64 Mach-O 64 objects of the Alien object writer only");
   } else {
+    const d = xaDwoMLeafD(b);
     const textSz = xaDwoRd(b, 144n, 8n);
     const textOff = xaDwoRd(b, 152n, 4n);
     const trelOff = xaDwoRd(b, 160n, 4n);
@@ -1700,11 +1761,16 @@ export function xaDwarfObjMachoAddExt(b: unknown, dbg: unknown, symInfo: unknown
     const nDrel = xaDwoRd(b, 244n, 4n);
     const bssAddr = xaDwoRd(b, 296n, 8n);
     const bssSz = xaDwoRd(b, 304n, 8n);
-    const symOff = xaDwoRd(b, 376n, 4n);
-    const nsyms = xaDwoRd(b, 380n, 4n);
-    const strOff = xaDwoRd(b, 384n, 4n);
-    const strSz = xaDwoRd(b, 388n, 4n);
-    const nLoc = xaDwoRd(b, 404n, 4n);
+    const symOff = xaDwoRd(b, al_wrap((376n + d)), 4n);
+    const nsyms = xaDwoRd(b, al_wrap((380n + d)), 4n);
+    const strOff = xaDwoRd(b, al_wrap((384n + d)), 4n);
+    const strSz = xaDwoRd(b, al_wrap((388n + d)), 4n);
+    const nLoc = xaDwoRd(b, al_wrap((404n + d)), 4n);
+    const leaf = (
+      (d === 0n)
+        ? null
+        : al_sub(b, xaDwoRd(b, 392n, 4n), al_wrap((xaDwoRd(b, 392n, 4n) + xaDwoRd(b, 384n, 8n))))
+    );
     const text = al_sub(b, textOff, al_wrap((textOff + textSz)));
     const data = al_sub(b, dataOff, al_wrap((dataOff + dataSz)));
     const strtab = al_sub(b, strOff, al_wrap((strOff + strSz)));
@@ -1729,7 +1795,12 @@ export function xaDwarfObjMachoAddExt(b: unknown, dbg: unknown, symInfo: unknown
       al_wrap((al_len(rsrcs) + 1n))
     ];
     const fs = xaDwFillLines(xaDwFnRecords(xaDwcIsort(mapKeys(lmap)), textSz, ctx, null), al_at(sc, 2n));
-    const fr0 = xaDwDebugFrame(text, 0n, xaDwCfiFuncs(fs, 0n, null), true);
+    const fr0 = xaDwDebugFrame(
+      text,
+      0n,
+      xaBeLeafCfiFuncs(xaDwCfiFuncs(fs, 0n, null), xaBeLeafExtraRecs(extra), null),
+      true
+    );
     const frels = xaDwoMFrameRels(al_at(fr0, 3n), rel1, null);
     const disp = xaDwDisplay(dbg);
     const ufs = xaDwFilterUser(fs, true, null);
@@ -1744,8 +1815,8 @@ export function xaDwarfObjMachoAddExt(b: unknown, dbg: unknown, symInfo: unknown
     const symList = xaDwoMSymsToList(syms, 0n, rmap, null);
     const orig = [
       xaDwoRd(b, 24n, 4n),
-      al_sub(b, 344n, 368n),
-      al_sub(b, 392n, 472n),
+      al_sub(b, al_wrap((344n + d)), al_wrap((368n + d))),
+      al_sub(b, al_wrap((392n + d)), al_wrap((472n + d))),
       text,
       data,
       bssAddr,
@@ -1755,7 +1826,8 @@ export function xaDwarfObjMachoAddExt(b: unknown, dbg: unknown, symInfo: unknown
       nTrel,
       ((nTrel > 0n) ? al_sub(b, trelOff, al_wrap((trelOff + al_wrap((nTrel * 8n))))) : ""),
       nDrel,
-      ((nDrel > 0n) ? al_sub(b, drelOff, al_wrap((drelOff + al_wrap((nDrel * 8n))))) : "")
+      ((nDrel > 0n) ? al_sub(b, drelOff, al_wrap((drelOff + al_wrap((nDrel * 8n))))) : ""),
+      leaf
     ];
     const dw = [
       xaDwAbbrev(),
@@ -1802,11 +1874,16 @@ export function xaDwoAppleTargetP(tgt: unknown): unknown {
 
 /**
  * Options of `xa-compile-air-obj-cli` beyond its own table: the `-g` source description (`--debug-comp-dir <dir>`,
- * repeated `--debug-src <path>`, `--debug-rt <path>` and `--debug-map OLD=NEW`, and `--debug-rt-root <dir>`);
- * anything else is the unknown-option error.
+ * repeated `--debug-src <path>`, `--debug-rt <path>` and `--debug-map OLD=NEW`, and `--debug-rt-root <dir>`), and the
+ * Apple qualification twin flags `--leaf-twin-elf` / `--leaf-twin-manifest` (`src/xa_be_leaf_meta.aln`); anything
+ * else is the unknown-option error.
  */
 export function xaDwarfObjCliOpt(a: unknown, rest: unknown, opts: unknown): unknown {
-  if ((rest === null)) {
+  if (al_equal(a, "--leaf-twin-elf")) {
+    return xaObjCliParse(rest, mapPut(opts, "leaf-twin", sym("elf")));
+  } else if (al_equal(a, "--leaf-twin-manifest")) {
+    return xaObjCliParse(rest, mapPut(opts, "leaf-twin", sym("manifest")));
+  } else if ((rest === null)) {
     throw new Error(("xa-compile-air-obj-cli: unknown option: " + al_str(a)));
   } else if (al_equal(a, "--debug-comp-dir")) {
     return xaObjCliParse(tail(rest), mapPut(opts, "debug-comp-dir", head(rest)));

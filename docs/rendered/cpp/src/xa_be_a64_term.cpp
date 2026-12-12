@@ -3060,7 +3060,9 @@ inline std::string al_string_downcase(std::string s) {
     }
   } else if (al_equal(opstr, "trap")) {
     const auto kind = xa_be_a64_op_str(xa_air_v_op_arg1(al_head(args)));
-    if (al_equal(kind, "user")) {
+    if (al_equal(kind, "leaf_bail")) {
+      return xa_be_a64_leaf_bail_lower(data_map, st);
+    } else if (al_equal(kind, "user")) {
       const auto targs = al_tail(args);
       const auto argc = xa_list_len(targs);
       [[maybe_unused]] const auto _x_th_1 = st;

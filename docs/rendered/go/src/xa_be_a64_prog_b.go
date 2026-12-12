@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 156 fns, 0 structs | 9 effectful]
+// [Alien pure view (go) | 158 fns, 0 structs | 9 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -3122,7 +3122,11 @@ func xaBeA64EmitCTrampCoreLseErrOpt(cSym any, alienFn any, params any, retTy any
 		__th_18 := alCons([]any{alSym("lbl"), cbNj}, __th_17)
 		__th_19 := alCons([]any{alSym("add-i12"), 11, 28, 17}, __th_18)
 		__th_20 := alCons([]any{alSym("cmp-r"), 10, 11}, __th_19)
-		__th_21 := alCons([]any{alSym("bcond"), "cs", "rt_err_catch_depth"}, __th_20)
+		__th_21 := alCons([]any{
+			func() any { if (alTruthy(libP) && (!alTruthy(xaObjLeafShortCatchP(tgtDesc)))) { return alSym("bcond-far") }; return alSym("bcond") }(),
+			"cs",
+			"rt_err_catch_depth",
+		}, __th_20)
 		__th_22 := alCons([]any{alSym("b"), cbPush}, __th_21)
 		__th_23 := alCons([]any{alSym("lbl"), cbZero}, __th_22)
 		__th_24 := alCons([]any{alSym("add-i12"), 10, 28, 2}, __th_23)
@@ -3274,7 +3278,7 @@ func xaBeA64LeafFixRegs(params any, i any, acc any) any {
 		fty := xaBeX64ParamFty(alHead(params))
 		if alEqual(fty, "f64") {
 			return xaBeA64LeafFixRegs(alTail(params), i, acc)
-		} else if alTruthy(xaBeX64LeafIntFtyP(fty)) {
+		} else if alTruthy(xaBeLeafTaggedFtyP(fty)) {
 			return xaBeA64LeafFixRegs(alTail(params), alWrap((i + 1)), alCons(i, acc))
 		} else {
 			return xaBeA64LeafFixRegs(alTail(params), alWrap((i + 1)), acc)
@@ -3768,8 +3772,14 @@ func xaBeA64LeafCheckArgs(ps any, i any, slow any, acc any) any {
 			a := func() any {
 				if (alEqual(fty, "i64") || alEqual(fty, "int")) {
 					return alCons([]any{alSym("bcond"), "ne", slow}, alCons([]any{alSym("cmp-r"), i, 9}, alCons([]any{alSym("sbfm"), 9, i, 0, 60}, acc)))
-				} else if (alEqual(fty, "u64") || alEqual(fty, "c-ptr")) {
-					return alCons([]any{alSym("cbnz"), 9, slow}, alCons([]any{alSym("ubfm"), 9, i, 60, 63}, acc))
+				} else if (alEqual(fty, "u64") || alEqual(fty, "c-ptr") || alEqual(fty, "leaf-ptr56")) {
+					return alCons([]any{alSym("cbnz"), 9, slow}, alCons([]any{
+						alSym("ubfm"),
+						9,
+						i,
+						func() any { if alEqual(fty, "leaf-ptr56") { return 56 }; return 60 }(),
+						63,
+					}, acc))
 				} else {
 					return acc
 				}
@@ -3799,6 +3809,10 @@ func xaBeA64LeafTagArgs(ps any, i any, acc any) any {
 					return alCons([]any{alSym("ubfm"), i, i, 61, 60}, alCons([]any{alSym("sbfm"), i, i, 0, 31}, acc))
 				} else if alEqual(fty, "u32") {
 					return alCons([]any{alSym("ubfm"), i, i, 61, 31}, acc)
+				} else if alEqual(fty, "leaf-raw64") {
+					return acc
+				} else if alEqual(fty, "leaf-rawbool") {
+					return alCons([]any{alSym("cset"), i, "ne"}, alCons([]any{alSym("tst-bm"), i, 0, 7}, acc))
 				} else {
 					return alCons([]any{alSym("ubfm"), i, i, 61, 60}, acc)
 				}
@@ -3812,7 +3826,13 @@ func xaBeA64LeafTagArgs(ps any, i any, acc any) any {
 // All fallback branches precede argument changes; the original C ABI frame and
 // argument registers are untouched. Use direct page relocations to local data.
 func xaBeA64LeafEntry(cSym any, params any, clone any, general any) any {
-	slow := alCat(".Ltramp_slow_a64_", cSym)
+	return xaBeA64LeafEntryTags(cSym, params, clone, general, nil)
+}
+
+// Tag-aware AArch64 leaf entry: representation tags (nil for the int-only paths) pick each argument's check/packing.
+func xaBeA64LeafEntryTags(cSym any, params0 any, clone any, general any, tags any) any {
+	params := xaBeLeafEntryParams(params0, tags)
+	slow := xaBeLeafSlowLbl(cSym)
 	guards := func() any {
 		__th_1 := []any{[]any{alSym("lbl"), cSym}}
 		__th_2 := alCons([]any{alSym("adr-lbl"), 9, "rt_lib_init_state"}, __th_1)
@@ -3827,7 +3847,10 @@ func xaBeA64LeafEntry(cSym any, params any, clone any, general any) any {
 		return alCons([]any{alSym("cbnz"), 9, slow}, __th_10)
 	}()
 	entry := xaBeA64LeafTagArgs(params, 0, xaBeA64LeafCheckArgs(params, 0, slow, guards))
-	return xaRevPrepend(entry, xaAppendFast(clone, alCons([]any{alSym("lbl"), slow}, alTail(general))))
+	return xaRevPrepend(
+		entry,
+		alCons([]any{alSym("lbl"), xaBeLeafFastLbl(cSym)}, xaAppendFast(clone, alCons([]any{alSym("lbl"), slow}, alTail(general)))),
+	)
 }
 
 // Pair each AIR function with its emitted AArch64 body, keyed by the backend
@@ -3847,8 +3870,10 @@ func xaBeA64LeafIndex(funcs any, irs any, idx any) any {
 	}
 }
 
-// Build the verified AArch64 register-only leaf body clone of export d (target label flbl) from idx, or nil.
-func xaBeA64LeafCloneTry(d any, flbl any, idx any) any {
+// Build the verified AArch64 register-only leaf body clone of export d (target label flbl) from idx as
+// `(clone . tags)` (tags nil for the int-only path), or nil. Unified clones holding a `(trap "leaf_bail")` decline:
+// lowering it needs the explicit internal clone context of the framed Tier-2 codegen (Section 3.5).
+func xaBeA64LeafCloneTryTags(d any, flbl any, idx any) any {
 	hit := func() any { if (idx == nil) { return nil }; return alGet(idx, flbl) }()
 	cSym := xaFfiExpCSym(d)
 	ps := xaFfiExpParams(d)
@@ -3868,14 +3893,30 @@ func xaBeA64LeafCloneTry(d any, flbl any, idx any) any {
 	if (!alTruthy(okHdr)) {
 		return nil
 	} else if alTruthy(hasF64) {
-		lfn := xaBeLeafUnboxAir(alHead(hit), ps, rt)
-		if (lfn == nil) {
+		u := xaBeLeafUnboxAirTags(alHead(hit), ps, rt)
+		cl := func() any { if ((u == nil) || alTruthy(xaBeLeafFnHasBailP(alHead(u)))) { return nil }; return xaBeA64LeafCompileCloneTags(alHead(u), flbl, cSym, ps, alTail(u)) }()
+		if (cl == nil) {
 			return nil
 		} else {
-			return xaBeA64LeafCompileClone(lfn, flbl, cSym, ps, rt)
+			return alCons(cl, alTail(u))
 		}
 	} else if alTruthy(xaBeX64LeafAirOkP(alHead(hit), ps, rt)) {
-		return xaBeA64LeafClone(alTail(hit), flbl, cSym, xaBeA64LeafFixRegs(ps, 0, nil), xaListLen(ps), rt)
+		cl := xaBeA64LeafClone(alTail(hit), flbl, cSym, xaBeA64LeafFixRegs(ps, 0, nil), xaListLen(ps), rt)
+		if (cl == nil) {
+			return nil
+		} else {
+			return alCons(cl, nil)
+		}
+	} else {
+		return nil
+	}
+}
+
+// Legacy clone entry for the shared freestanding trampoline (packs arguments without representation tags).
+func xaBeA64LeafCloneTry(d any, flbl any, idx any) any {
+	r := xaBeA64LeafCloneTryTags(d, flbl, idx)
+	if (pairp(r) && alTruthy(xaBeLeafLegacyTagsP(alTail(r)))) {
+		return alHead(r)
 	} else {
 		return nil
 	}
@@ -3883,12 +3924,7 @@ func xaBeA64LeafCloneTry(d any, flbl any, idx any) any {
 
 // Keep the ordinary trampoline unless both independent proofs pass.
 func xaBeA64LeafTramp(d any, flbl any, idx any, general any) any {
-	clone := func() any { if (pairp(general) && alEqual(alHead(general), []any{alSym("lbl"), xaFfiExpCSym(d)})) { return xaBeA64LeafCloneTry(d, flbl, idx) }; return nil }()
-	if (clone == nil) {
-		return general
-	} else {
-		return xaBeA64LeafEntry(xaFfiExpCSym(d), xaFfiExpParams(d), clone, general)
-	}
+	return xaBeA64LeafTramp3Try(d, flbl, idx, general)
 }
 
 // Common entry shape for MIR mutation cases, with a genuinely dead failure block.

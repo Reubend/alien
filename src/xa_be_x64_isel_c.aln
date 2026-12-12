@@ -381,7 +381,7 @@
             (xa-be-x64-emit-f64-bits-xmm bits (xa-be-x64-op-xmm-id d0-xloc) st)))
          ((and (equal dty "f32") (eq (xa-air-v-op-tag src-op) 'imm-f))
           (let* ((dx (xa-be-x64-op-xmm-id d0-xloc))
-                 (tx (if (fx>= dx 0) dx (xa-be-x64-pick-xmm-temp nil)))
+                 (tx (if (fx>= dx 0) dx (xa-be-x64-pick-xmm-temp fr nil)))
                  (tmp0 (xa-be-x64-fr-tmp0 fr))
                  (s0 (if (fx< dx 0) (xa-be-x64-emit-xmm-tmp-save fr 5 tmp0 tx st) st))
                  (s1 (->> s0
@@ -478,7 +478,7 @@
      (let* ((dx (xa-be-x64-op-gpr-id d0-xloc))
             (r-d (if (fx>= dx 0) dx 11))
             (sx (xa-be-x64-v-op-xid (car args) loc-map vmap fr))
-            (tx (xa-be-x64-pick-xmm-temp nil))
+            (tx (xa-be-x64-pick-xmm-temp fr nil))
             (tmp0 (xa-be-x64-fr-tmp0 fr))
             ;; A register-resident source converts in place: no temp XMM to save and restore.
             (s0 (if (fx>= sx 0)
@@ -491,7 +491,7 @@
        (xa-be-x64-store-gpr d0-xloc r-d s0)))
     ((equal opstr "l.cvt.f64.i64")
      (let* ((dx (xa-be-x64-op-xmm-id d0-xloc))
-            (tx (if (fx>= dx 0) dx (xa-be-x64-pick-xmm-temp nil)))
+            (tx (if (fx>= dx 0) dx (xa-be-x64-pick-xmm-temp fr nil)))
             (tmp0 (xa-be-x64-fr-tmp0 fr))
             (s0 (if (fx< dx 0) (xa-be-x64-emit-xmm-tmp-save fr 5 tmp0 tx st) st))
             (s1 (->> s0
@@ -501,7 +501,7 @@
        (if (fx< dx 0) (xa-be-x64-emit-xmm-tmp-rest fr tx 5 tmp0 s1) s1)))
     ((equal opstr "l.cvt.f32.f64")
      (let* ((dx (xa-be-x64-op-xmm-id d0-xloc))
-            (tx (if (fx>= dx 0) dx (xa-be-x64-pick-xmm-temp nil)))
+            (tx (if (fx>= dx 0) dx (xa-be-x64-pick-xmm-temp fr nil)))
             (tmp0 (xa-be-x64-fr-tmp0 fr))
             (s0 (if (fx< dx 0) (xa-be-x64-emit-xmm-tmp-save fr 5 tmp0 tx st) st))
             (s1 (->> s0
@@ -511,7 +511,7 @@
        (if (fx< dx 0) (xa-be-x64-emit-xmm-tmp-rest fr tx 5 tmp0 s1) s1)))
     ((equal opstr "l.cvt.f64.f32")
      (let* ((dx (xa-be-x64-op-xmm-id d0-xloc))
-            (tx (if (fx>= dx 0) dx (xa-be-x64-pick-xmm-temp nil)))
+            (tx (if (fx>= dx 0) dx (xa-be-x64-pick-xmm-temp fr nil)))
             (tmp0 (xa-be-x64-fr-tmp0 fr))
             (s0 (if (fx< dx 0) (xa-be-x64-emit-xmm-tmp-save fr 5 tmp0 tx st) st))
             (s1 (->> s0
@@ -589,7 +589,7 @@
      (let* ((f32-p (equal (str d0-ty) "f32"))
             (ety (if f32-p "f32" "f64"))
             (dx (xa-be-x64-op-xmm-id d0-xloc))
-            (tx (if (fx>= dx 0) dx (xa-be-x64-pick-xmm-temp nil)))
+            (tx (if (fx>= dx 0) dx (xa-be-x64-pick-xmm-temp fr nil)))
             (tmp0 (xa-be-x64-fr-tmp0 fr))
             (s0 (if (fx< dx 0) (xa-be-x64-emit-xmm-tmp-save fr 5 tmp0 tx st) st))
             (s1 (xa-be-x64-load-op-xmm-typed (car args) ety tx loc-map vmap fr data-map s0))
@@ -783,7 +783,8 @@
     ((equal opstr "l.uge")
      (xa-be-x64-emit-cmp-b1 "ae" d0-xloc (nth 0 args) (nth 1 args) loc-map vmap fr data-map st))
     ((or (equal opstr "l.udiv") (equal opstr "l.urem"))
-     (xa-be-x64-emit-divrem opstr d0-ty d0-xloc (nth 0 args) (nth 1 args) (xa-air-inst-attrs ins) loc-map vmap fr data-map st))
+     (xa-be-x64-leaf-tag-div data-map d0 (nth 0 args) (nth 1 args) loc-map vmap fr st
+       (xa-be-x64-emit-divrem opstr d0-ty d0-xloc (nth 0 args) (nth 1 args) (xa-air-inst-attrs ins) loc-map vmap fr data-map st)))
     ((equal opstr "l.umulh")
      (xa-be-x64-emit-mul-wide 63 (nth 0 args) (nth 1 args) nil d0-xloc loc-map vmap fr data-map st))
     (t (error (cat "Unsupported AIR-L instruction in xa_be_x64: " opstr))))
@@ -964,7 +965,8 @@
        (xa-be-x64-emit-alu-ovf 24 (if (equal opstr "l.sub.c") "b" "o") d0-xloc d1-xloc
          (nth 0 args) (nth 1 args) loc-map vmap fr data-map st)))
     ((or (equal opstr "l.sdiv") (equal opstr "l.srem"))
-     (xa-be-x64-emit-divrem opstr d0-ty d0-xloc (nth 0 args) (nth 1 args) (xa-air-inst-attrs ins) loc-map vmap fr data-map st))
+     (xa-be-x64-leaf-tag-div data-map d0 (nth 0 args) (nth 1 args) loc-map vmap fr st
+       (xa-be-x64-emit-divrem opstr d0-ty d0-xloc (nth 0 args) (nth 1 args) (xa-air-inst-attrs ins) loc-map vmap fr data-map st)))
     ((or (equal opstr "l.store.rel") (equal opstr "l.store.sc"))
      (let* ((has-ty (and (pairp args) (eq (xa-air-v-op-tag (car args)) 'imm-type)))
             (mty (if has-ty (str (xa-air-v-op-arg1 (car args))) "i64"))

@@ -1657,11 +1657,14 @@ template <typename V = AlVal>
   } else if (al_equal(xar_case_k, al_sym("add-r")) || al_equal(xar_case_k, al_sym("sub-r")) || al_equal(xar_case_k, al_sym("adds-r")) || al_equal(xar_case_k, al_sym("subs-r")) || al_equal(xar_case_k, al_sym("and-r")) || al_equal(xar_case_k, al_sym("bic-r")) || al_equal(xar_case_k, al_sym("orr-r")) || al_equal(xar_case_k, al_sym("eor-r")) || al_equal(xar_case_k, al_sym("orn-r")) || al_equal(xar_case_k, al_sym("mul")) || al_equal(xar_case_k, al_sym("smulh")) || al_equal(xar_case_k, al_sym("umulh")) || al_equal(xar_case_k, al_sym("sdiv")) || al_equal(xar_case_k, al_sym("udiv")) || al_equal(xar_case_k, al_sym("udiv32")) || al_equal(xar_case_k, al_sym("lslv")) || al_equal(xar_case_k, al_sym("lsrv")) || al_equal(xar_case_k, al_sym("asrv")) || al_equal(xar_case_k, al_sym("rorv")) || al_equal(xar_case_k, al_sym("rorv32"))) {
     if ((al_nth(int64_t{1}, ins1) == d) &&
       ((al_nth(int64_t{2}, ins1) == d) || (al_nth(int64_t{3}, ins1) == d))) {
-      return al_list(
-        op1,
-        d,
-        al_if((al_nth(int64_t{2}, ins1) == d), [&]() { return s; }, [&]() { return al_nth(int64_t{2}, ins1); }),
-        al_if((al_nth(int64_t{3}, ins1) == d), [&]() { return s; }, [&]() { return al_nth(int64_t{3}, ins1); })
+      return xa_be_leaf_keep_div_tag(
+        ins1,
+        al_list(
+          op1,
+          d,
+          al_if((al_nth(int64_t{2}, ins1) == d), [&]() { return s; }, [&]() { return al_nth(int64_t{2}, ins1); }),
+          al_if((al_nth(int64_t{3}, ins1) == d), [&]() { return s; }, [&]() { return al_nth(int64_t{3}, ins1); })
+        )
       );
     } else {
       return nullptr;
@@ -2348,7 +2351,7 @@ template <typename V = AlVal>
       if ((na == a) && (nb == b)) {
         return ins;
       } else {
-        return al_list(op, al_nth(int64_t{1}, ins), na, nb);
+        return xa_be_leaf_keep_div_tag(ins, al_list(op, al_nth(int64_t{1}, ins), na, nb));
       }
     } else if (al_equal(xar_case_k, al_sym("add-r-lsl")) || al_equal(xar_case_k, al_sym("add-r-lsr")) || al_equal(xar_case_k, al_sym("add-r-asr")) || al_equal(xar_case_k, al_sym("sub-r-lsl")) || al_equal(xar_case_k, al_sym("sub-r-lsr")) || al_equal(xar_case_k, al_sym("sub-r-asr")) || al_equal(xar_case_k, al_sym("and-r-lsl")) || al_equal(xar_case_k, al_sym("and-r-lsr")) || al_equal(xar_case_k, al_sym("and-r-asr")) || al_equal(xar_case_k, al_sym("orr-r-lsl")) || al_equal(xar_case_k, al_sym("orr-r-lsr")) || al_equal(xar_case_k, al_sym("orr-r-asr")) || al_equal(xar_case_k, al_sym("eor-r-lsl")) || al_equal(xar_case_k, al_sym("eor-r-lsr")) || al_equal(xar_case_k, al_sym("eor-r-asr")) || al_equal(xar_case_k, al_sym("csel")) || al_equal(xar_case_k, al_sym("csinc")) || al_equal(xar_case_k, al_sym("csinv")) || al_equal(xar_case_k, al_sym("csneg")) || al_equal(xar_case_k, al_sym("ldr-rx")) || al_equal(xar_case_k, al_sym("ldr-rw")) || al_equal(xar_case_k, al_sym("ldrsw-rx")) || al_equal(xar_case_k, al_sym("ldr-rh")) || al_equal(xar_case_k, al_sym("ldrsh-rx")) || al_equal(xar_case_k, al_sym("ldr-rb")) || al_equal(xar_case_k, al_sym("ldrsb-rx")) || al_equal(xar_case_k, al_sym("ldr-rd")) || al_equal(xar_case_k, al_sym("ldr-rs")) || al_equal(xar_case_k, al_sym("ldr-rq")) || al_equal(xar_case_k, al_sym("str-rd")) || al_equal(xar_case_k, al_sym("str-rs")) || al_equal(xar_case_k, al_sym("str-rq"))) {
       const auto a = al_nth(int64_t{2}, ins);

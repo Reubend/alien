@@ -6936,7 +6936,7 @@ def xav_a64_r191g_v2_xstr_dump(fname: str, insts: list[Any], adr_idx: int) -> li
                 [[sym("a"), sym("val")], [sym("b"), sym("val")]],
                 sym("->"),
                 [sym("val")],
-                [sym("attrs"), sym("noguard")],
+                [sym("attrs")],
                 [
                     sym("block"),
                     sym("b0"),
@@ -7721,7 +7721,7 @@ def xav_a64_neg_r191g_cases_b() -> list[Any]:
                         [[sym("a"), sym("val")]],
                         sym("->"),
                         [sym("val")],
-                        [sym("attrs"), sym("noguard")],
+                        [sym("attrs")],
                         [
                             sym("block"),
                             sym("b0"),
@@ -7736,7 +7736,7 @@ def xav_a64_neg_r191g_cases_b() -> list[Any]:
                         [[sym("a"), sym("val")]],
                         sym("->"),
                         [sym("val")],
-                        [sym("attrs"), sym("noguard")],
+                        [sym("attrs")],
                         [
                             sym("block"),
                             sym("b0"),
@@ -8019,7 +8019,7 @@ def xav_a64_r191h_v2_str_dump(fname: str, s: str, insts: list[Any]) -> list[Any]
                 [[sym("a"), sym("val")], [sym("b"), sym("val")]],
                 sym("->"),
                 [sym("val")],
-                [sym("attrs"), sym("noguard")],
+                [sym("attrs")],
                 [
                     sym("block"),
                     sym("b0"),
@@ -8129,7 +8129,7 @@ def xav_a64_neg_r191h_cases_b() -> list[Any]:
                         [[sym("a"), sym("val")], [sym("b"), sym("val")]],
                         sym("->"),
                         [sym("val")],
-                        [sym("attrs"), sym("noguard")],
+                        [sym("attrs")],
                         [
                             sym("block"),
                             sym("b0"),
@@ -8149,7 +8149,7 @@ def xav_a64_neg_r191h_cases_b() -> list[Any]:
                         [[sym("a"), sym("val")], [sym("b"), sym("val")]],
                         sym("->"),
                         [sym("val")],
-                        [sym("attrs"), sym("noguard")],
+                        [sym("attrs")],
                         [
                             sym("block"),
                             sym("b0"),

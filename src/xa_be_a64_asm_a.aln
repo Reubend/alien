@@ -699,7 +699,7 @@
        (if (and (fx= (nth 1 ins1) d) (fx= (nth 2 ins1) d)) (list op1 d s (nth 3 ins1) (nth 4 ins1)) nil))
       ((add-r sub-r adds-r subs-r and-r bic-r orr-r eor-r orn-r mul smulh umulh sdiv udiv udiv32 lslv lsrv asrv rorv rorv32)
        (if (and (fx= (nth 1 ins1) d) (or (fx= (nth 2 ins1) d) (fx= (nth 3 ins1) d)))
-         (list op1 d (if (fx= (nth 2 ins1) d) s (nth 2 ins1)) (if (fx= (nth 3 ins1) d) s (nth 3 ins1)))
+         (xa-be-leaf-keep-div-tag ins1 (list op1 d (if (fx= (nth 2 ins1) d) s (nth 2 ins1)) (if (fx= (nth 3 ins1) d) s (nth 3 ins1))))
          nil))
       ((add-r-lsl add-r-lsr add-r-asr sub-r-lsl sub-r-lsr sub-r-asr
         and-r-lsl and-r-lsr and-r-asr orr-r-lsl orr-r-lsr orr-r-asr eor-r-lsl eor-r-lsr eor-r-asr
@@ -1073,7 +1073,7 @@
          (let* ((a (nth 2 ins)) (b (nth 3 ins))
                 (na (xa-be-a64-peep-cp-reg a copy-m))
                 (nb (xa-be-a64-peep-cp-reg b copy-m)))
-           (if (and (fx= na a) (fx= nb b)) ins (list op (nth 1 ins) na nb))))
+           (if (and (fx= na a) (fx= nb b)) ins (xa-be-leaf-keep-div-tag ins (list op (nth 1 ins) na nb)))))
         ((add-r-lsl add-r-lsr add-r-asr sub-r-lsl sub-r-lsr sub-r-asr
           and-r-lsl and-r-lsr and-r-asr orr-r-lsl orr-r-lsr orr-r-asr eor-r-lsl eor-r-lsr eor-r-asr
           csel csinc csinv csneg

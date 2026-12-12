@@ -455,7 +455,7 @@ pub fn xa_be_x64_load_extra_params_loop(extras: Val, fr: Val, st: Val) -> Val {
             }
         } else {
             {
-                let tx = xa_be_x64_pick_xmm_temp(None);
+                let tx = xa_be_x64_pick_xmm_temp(fr, None);
                 let tmp0 = xa_be_x64_fr_tmp0(fr);
                 let __th_1 = st;
                 let __th_2 = xa_be_x64_emit(vec![98, 5, tmp0, tx], __th_1);
@@ -1516,7 +1516,7 @@ pub fn xa_be_x64_store_to_mem(ty: Val, base_reg: Val, disp: Val, op_val: Val, sc
         xa_be_x64_emit(vec![96, base_reg, disp, vx], st)
     } else {
         {
-            let t0 = xa_be_x64_pick_xmm_temp(None);
+            let t0 = xa_be_x64_pick_xmm_temp(fr, None);
             let tmp1 = xa_be_x64_fr_tmp1(fr);
             let __th_1 = st;
             let __th_2 = xa_be_x64_emit_xmm_tmp_save(fr, 5, tmp1, t0, __th_1);
@@ -1529,7 +1529,7 @@ pub fn xa_be_x64_store_to_mem(ty: Val, base_reg: Val, disp: Val, op_val: Val, sc
         if ((vx >= 0) && (!al_truthy(&(need_cvt)))) {
             xa_be_x64_emit(vec![115, base_reg, disp, vx], st)
         } else {
-            let t0 = xa_be_x64_pick_xmm_temp(None);
+            let t0 = xa_be_x64_pick_xmm_temp(fr, None);
             let tmp1 = xa_be_x64_fr_tmp1(fr);
             let s0 = xa_be_x64_emit_xmm_tmp_save(fr, 5, tmp1, t0, st);
             let s1 = xa_be_x64_load_op_xmm(op_val, t0, loc_map, vmap, fr, data_map, s0);

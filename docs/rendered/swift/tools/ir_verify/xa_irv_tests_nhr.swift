@@ -2875,7 +2875,7 @@ private func xavPolAirBoundDump(_ fname: String, _ insts: [Any]) -> [Any] {
                 [["a", "val"]],
                 "->",
                 ["val"],
-                ["attrs", "noguard"],
+                ["attrs"],
                 ["block", "b0", [["a", "val"]], ["ret", "a"]]
             ]
         ],
@@ -3471,7 +3471,7 @@ private func xavPolNegT2RmvCases() -> [Any] {
                             [["a", "val"]],
                             "->",
                             ["val", "val"],
-                            ["attrs", "noguard", "closed-world", "raw-mv"],
+                            ["attrs", "closed-world", "raw-mv"],
                             ["block", "b0", [["a", "val"]], ["ret", "a", "a"]]
                         ]
                     ],
@@ -3529,7 +3529,7 @@ private func xavPolNegT2RmvCases() -> [Any] {
                             [["a", "val"]],
                             "->",
                             ["val", "val"],
-                            ["attrs", "noguard", "closed-world", "raw-mv"],
+                            ["attrs", "closed-world", "raw-mv"],
                             ["block", "b0", [["a", "val"]], ["ret", "a", "a"]]
                         ]
                     ],

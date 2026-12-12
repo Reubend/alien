@@ -1030,8 +1030,11 @@ def xa_macho_nlists_str_loop(nlists, blk, nblk, done):
             )
         ), al_wrap((nblk + 1)), done)
 
-# Emit the 480-byte Mach-O 64-bit header, load commands (with MH_SUBSECTIONS_VIA_SYMBOLS), and 8-byte pad.
-def xa_macho_build_header(plat, minos, sdk, text_sz, data_addr, data_sz, data_off, bss_addr, bss_sz, vmsize, filesize, trel_off, n_trel, drel_off, n_drel, sym_off, nsyms, str_off, str_sz, n_loc, n_extdef, after_glob, n_undef):
+# Emit the Mach-O 64-bit header, load commands (with MH_SUBSECTIONS_VIA_SYMBOLS), and 8-byte pad: 480 bytes, or 560
+# when `leaf` is `#(addr size off)` of the Wave 4A-1 `__ALIEN,__leaf` metadata section (a fourth `section_64` after
+# `__bss`, `S_REGULAR | S_ATTR_DEBUG`, alignment 2^2, no relocations; Section 6.3).
+def xa_macho_build_header(plat, minos, sdk, text_sz, data_addr, data_sz, data_off, bss_addr, bss_sz, vmsize, filesize, trel_off, n_trel, drel_off, n_drel, sym_off, nsyms, str_off, str_sz, n_loc, n_extdef, after_glob, n_undef, leaf):
+    fo = (480 if (leaf is None) else 560)
     a0 = (
         lambda __th_1:
             (
@@ -1047,7 +1050,7 @@ def xa_macho_build_header(plat, minos, sdk, text_sz, data_addr, data_sz, data_of
                                                     (
                                                         lambda __th_7:
                                                             (lambda __th_8: xa_macho_push_u32(0, __th_8))(xa_macho_push_u32(8192, __th_7))
-                                                    )(xa_macho_push_u32(440, __th_6))
+                                                    )(xa_macho_push_u32(al_wrap((fo - 40)), __th_6))
                                             )(xa_macho_push_u32(4, __th_5))
                                     )(xa_macho_push_u32(1, __th_4))
                             )(xa_macho_push_u32(0, __th_3))
@@ -1074,18 +1077,21 @@ def xa_macho_build_header(plat, minos, sdk, text_sz, data_addr, data_sz, data_of
                                                                         lambda __th_9:
                                                                             (
                                                                                 lambda __th_10:
-                                                                                    (lambda __th_11: xa_macho_push_u32(0, __th_11))(xa_macho_push_u32(3, __th_10))
+                                                                                    (
+                                                                                        lambda __th_11:
+                                                                                            xa_macho_push_u32(0, __th_11)
+                                                                                    )(xa_macho_push_u32((3 if (leaf is None) else 4), __th_10))
                                                                             )(xa_macho_push_u32(7, __th_9))
                                                                     )(xa_macho_push_u32(7, __th_8))
                                                             )(xa_macho_push_u64(filesize, __th_7))
-                                                    )(xa_macho_push_u64(480, __th_6))
+                                                    )(xa_macho_push_u64(fo, __th_6))
                                             )(xa_macho_push_u64(vmsize, __th_5))
                                     )(xa_macho_push_u64(0, __th_4))
                             )(xa_macho_push_fixed_str("", 16, __th_3))
-                    )(xa_macho_push_u32(312, __th_2))
+                    )(xa_macho_push_u32(al_wrap((fo - 168)), __th_2))
             )(xa_macho_push_u32(25, __th_1))
     )(a0)
-    a2 = (
+    a2b = (
         lambda __th_1:
             (
                 lambda __th_2:
@@ -1093,8 +1099,13 @@ def xa_macho_build_header(plat, minos, sdk, text_sz, data_addr, data_sz, data_of
                         lambda __th_3:
                             xa_macho_push_sect64("__bss", "__DATA", bss_addr, bss_sz, 0, 4, 0, 0, 1, __th_3)
                     )(xa_macho_push_sect64("__data", "__DATA", data_addr, data_sz, data_off, 4, drel_off, n_drel, 0, __th_2))
-            )(xa_macho_push_sect64("__text", "__TEXT", 0, text_sz, 480, 4, trel_off, n_trel, 2147484672, __th_1))
+            )(xa_macho_push_sect64("__text", "__TEXT", 0, text_sz, fo, 4, trel_off, n_trel, 2147484672, __th_1))
     )(a1)
+    a2 = (
+        a2b
+        if (leaf is None)
+        else xa_macho_push_sect64("__leaf", "__ALIEN", al_at(leaf, 0), al_at(leaf, 1), al_at(leaf, 2), 2, 0, 0, 33554432, a2b)
+    )
     a3 = (
         lambda __th_1:
             (
@@ -1175,23 +1186,28 @@ def xa_obj_macho_emit(bundle0):
     text_sz = al_len(text_str)
     data_sz = al_len(data_str)
     bss_raw = xa_obj_b_bss(bundle)
+    leaf_str = xa_obj_b_leaf_meta(bundle)
+    leaf_sz = (0 if (leaf_str is None) else al_len(leaf_str))
     _schk = (
         raise_err("xa-obj-macho-emit: section size out of 32-bit Mach-O range")
         if ((not numberp(bss_raw)) or
             (bss_raw < 0) or
             (text_sz > 2147483647) or
             (data_sz > 2147483647) or
-            (bss_raw > 2147483647))
+            (bss_raw > 2147483647) or
+            (leaf_sz > 2147483647))
         else True
     )
     bss_sz = bss_raw
-    fileoff = 480
+    fileoff = (480 if (leaf_str is None) else 560)
     data_addr = xa_macho_align_up(text_sz, 16)
     text_pad = al_wrap((data_addr - text_sz))
     data_off = al_wrap((fileoff + data_addr))
-    bss_addr = xa_macho_align_up(al_wrap((data_addr + data_sz)), 16)
+    leaf_addr = xa_macho_align_up(al_wrap((data_addr + data_sz)), 4)
+    leaf_pad = (0 if (leaf_str is None) else al_wrap((leaf_addr - al_wrap((data_addr + data_sz)))))
+    bss_addr = xa_macho_align_up(al_wrap(((al_wrap((data_addr + data_sz)) if (leaf_str is None) else leaf_addr) + leaf_sz)), 16)
     vmsize = al_wrap((bss_addr + bss_sz))
-    filesize = al_wrap((al_wrap((data_off + data_sz)) - fileoff))
+    filesize = al_wrap((al_wrap((al_wrap((data_off + data_sz)) + al_wrap((leaf_pad + leaf_sz)))) - fileoff))
     locals_in = xa_obj_b_locals(bundle)
     globals_in = xa_obj_b_globals(bundle)
     trelocs_in = xa_obj_b_trelocs(bundle)
@@ -1235,7 +1251,7 @@ def xa_obj_macho_emit(bundle0):
     data_pats = head(drel_res)
     drel_enc = tail(drel_res)
     n_drel = xa_list_len(drel_enc)
-    after_data = al_wrap((data_off + data_sz))
+    after_data = al_wrap((al_wrap((data_off + data_sz)) + al_wrap((leaf_pad + leaf_sz))))
     rel_base = xa_macho_align_up(after_data, 8)
     rel_pad = al_wrap((rel_base - after_data))
     trel_off = (rel_base if (n_trel > 0) else 0)
@@ -1255,13 +1271,15 @@ def xa_obj_macho_emit(bundle0):
     )
     str_bytes = nth(1, st_res)
     nlists = nth(2, st_res)
-    hdr_str = xa_macho_build_header(plat, minos, sdk, text_sz, data_addr, data_sz, data_off, bss_addr, bss_sz, vmsize, filesize, trel_off, n_trel, drel_off, n_drel, sym_off, nsyms, str_off, str_sz, n_loc, n_extdef, after_glob, n_undef)
+    hdr_str = xa_macho_build_header(plat, minos, sdk, text_sz, data_addr, data_sz, data_off, bss_addr, bss_sz, vmsize, filesize, trel_off, n_trel, drel_off, n_drel, sym_off, nsyms, str_off, str_sz, n_loc, n_extdef, after_glob, n_undef, (None if (leaf_str is None) else [leaf_addr, leaf_sz, al_wrap((fileoff + leaf_addr))]))
     return bytes_concat(
         [
             hdr_str,
             text_str2,
             xa_macho_zeros_str(text_pad),
             xa_macho_patch_data_str(data_str, 0, data_pats, None),
+            xa_macho_zeros_str(leaf_pad),
+            ("" if (leaf_str is None) else leaf_str),
             xa_macho_zeros_str(rel_pad),
             trel_str,
             xa_macho_relocs_str_loop(drel_enc, None, 0, None),

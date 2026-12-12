@@ -1,0 +1,582 @@
+;;; src/xa_be_leaf_mir.aln -- Wave 4A-1 Part B independent leaf MIR verifier (docs/ALIEN-LEAF-CABI-DESIGN.md
+;;; Sections 3.3-3.5, 5.1): the fail-closed may-write flag classifiers (x86-64 EFLAGS, AArch64 NZCV), the
+;;; replayable-prefix MIR classification of every path that reaches a `.Lleaf_bail_<c-sym>` cut, and the division
+;;; reaching-definition / reaching-flag check on the FINAL swept stream of a clone: each MIR division matched by its
+;;; selector identity tag to its OWN validator witness record (W1 exact normalized immediate, W2 surviving zero test, a
+;;; `sar 3` link only under that division's Z witness with a MIR low3-zero proof of its input), its dividend and divisor
+;;; bound to the AIR operand locations of the tag, and the unsigned `xor edx, edx` and signed `cqo` + `INT64_MIN / -1`
+;;; guard shapes, whose exact instruction indices are the only rdx writes the bindings exempt (Sol R3-H1) and whose exact
+;;; shadows in the clone CFG the bindings refuse (Neon R4-H1).
+;;;
+;;; Every check runs on the post-peephole clone body produced by `xa-be-x64-leaf-clone-u` /
+;;; `xa-be-a64-leaf-clone-u`: label-delimited straight-line code where a conditional branch continues to the next
+;;; instruction. Every label is a join; a label is entered by every branch naming it and by the fallthrough of the
+;;; previous instruction unless that is an unconditional `ret` / `jmp` (alignment padding skipped). Anything the
+;;; walks cannot prove makes the clone decline; overclassification never admits one.
+
+;; ---------------------------------------------------------------------------------------------------------------
+;; 1. Fail-closed may-write flag classifiers
+;; ---------------------------------------------------------------------------------------------------------------
+
+;; May x86-64 MIR instruction ins write OR leave undefined any EFLAGS bit? An explicit allowlist of non-writers
+;; answers nil; every other opcode (every shift and rotate with any count form, ALU, compare, test, multiply,
+;; divide, bit scan, ucomisd, call, syscall, and any unknown or future opcode) answers t. Labels are not classified.
+(def xa-be-x64-leaf-flags-may-write-p (ins)
+  (let ((op (if (pairp ins) (car ins) nil)))
+    (not (and (numberp op)
+              (xa-be-x64-leaf-in-p op
+                '(1 2 3 4 14 16 38 39 40 41 42 43 44 45 51 52 56 62 76 79 80 94 95 96 114 115 120 135 136 138 140 141 142
+                  143 144 145 148 187 188 196 197 207 245 246 247 248))))))
+
+;; May AArch64 MIR instruction ins write OR leave undefined any NZCV bit? Explicit non-writer allowlist (literal
+;; opcode names, never a suffix match); `adds-*`, `subs-*`, `cmp-*`, `cmn-*`, `tst-*` (including `tst-bm` and
+;; `tst-bm0`), `ccmp-i`, `fcmp-d`, every multiply / divide, every call and every unknown op answer t.
+(def xa-be-a64-leaf-nzcv-may-write-p (ins)
+  (let ((op (if (pairp ins) (car ins) nil)))
+    (not (and (symbolp op)
+              (xa-be-x64-leaf-in-p op
+                '(nop movz movn movk mov-rr neg-r mvn-r clz rbit rev rev32 add-i sub-i add-i12 sub-i12 ror-i32 ubfm sbfm
+                  and-bm orr-bm eor-bm and-bm0 orr-bm0 eor-bm0 add-r sub-r and-r bic-r orr-r orn-r eor-r
+                  add-r-lsl add-r-lsr add-r-asr sub-r-lsl sub-r-lsr sub-r-asr and-r-lsl and-r-lsr and-r-asr
+                  orr-r-lsl orr-r-lsr orr-r-asr eor-r-lsl eor-r-lsr eor-r-asr
+                  lslv lsrv asrv rorv rorv32 csel csinc csinv csneg cset
+                  ldr-x str-x ldr-w str-w ldrsw-x ldr-h str-h ldrsh-x ldr-b str-b ldrsb-x ldr-d str-d ldr-s str-s
+                  ldur-x stur-x ldur-w stur-w ldursw-x ldur-h stur-h ldursh-x ldur-b stur-b ldursb-x ldur-d stur-d ldur-s stur-s
+                  ldr-rx str-rx ldr-rw str-rw ldr-rh str-rh ldr-rb str-rb ldrsw-rx ldrsh-rx ldrsb-rx ldr-rd str-rd ldr-rs str-rs
+                  ldp-off stp-off fcvt-ds fcvt-sd))))))
+
+;; ---------------------------------------------------------------------------------------------------------------
+;; 2. Shared CFG helpers over a clone body vector
+;; ---------------------------------------------------------------------------------------------------------------
+
+;; Index every label of the code vector: label -> instruction index.
+(def xa-be-leaf-mir-labels (code i lbl-op m)
+  (if (fx>= i (vec-len code))
+    m
+    (let ((ins (vec-ref code i)))
+      (xa-be-leaf-mir-labels code (fx+ i 1) lbl-op
+        (if (and (pairp ins) (equal (car ins) lbl-op)) (put m (nth 1 ins) i) m)))))
+
+;; Map every label to the list of indices of the branches naming it (tpos-fn gives a branch's label position).
+(def xa-be-leaf-mir-preds (code i isa m)
+  (if (fx>= i (vec-len code))
+    m
+    (let* ((ins (vec-ref code i)) (l (xa-be-leaf-mir-br-lbl ins isa)))
+      (xa-be-leaf-mir-preds code (fx+ i 1) isa
+        (if (null l) m (put m l (cons i (if (has m l) (get m l) nil))))))))
+
+;; The label a direct branch names, or nil (x86-64 `jcc`/`jmp`; AArch64 `b`, `bcond`, `cbz`/`cbnz`, `tbz`/`tbnz`).
+(def xa-be-leaf-mir-br-lbl (ins isa)
+  (cond
+    ((not (pairp ins)) nil)
+    ((equal isa "x86-64")
+     (cond ((xa-be-x64-leaf-in-p (car ins) '(5 6)) (nth 2 ins)) ((xa-be-x64-leaf-in-p (car ins) '(7 8)) (nth 1 ins)) (t nil)))
+    ((eq (car ins) 'b) (nth 1 ins))
+    ((xa-be-x64-leaf-in-p (car ins) '(bcond cbz cbnz)) (nth 2 ins))
+    ((xa-be-x64-leaf-in-p (car ins) '(tbz tbnz)) (nth 3 ins))
+    (t nil)))
+
+;; True when instruction ins ends straight-line flow (no fallthrough): x86-64 `ret`/`jmp`, AArch64 `ret`/`b`.
+(def xa-be-leaf-mir-term-p (ins isa)
+  (and (pairp ins)
+       (if (equal isa "x86-64") (xa-be-x64-leaf-in-p (car ins) '(21 7 8)) (xa-be-x64-leaf-in-p (car ins) '(ret b)))))
+
+;; True when ins is alignment padding (x86-64 `align16` forms).
+(def xa-be-leaf-mir-pad-p (ins) (and (pairp ins) (xa-be-x64-leaf-in-p (car ins) '(51 191))))
+
+;; Index of the instruction before i that can fall through into i (skipping padding), or -1 when none does.
+(def xa-be-leaf-mir-fall-pred (code i isa)
+  (cond
+    ((fx< i 1) -1)
+    ((xa-be-leaf-mir-pad-p (vec-ref code (fx- i 1))) (xa-be-leaf-mir-fall-pred code (fx- i 1) isa))
+    ((xa-be-leaf-mir-term-p (vec-ref code (fx- i 1)) isa) -1)
+    (t (fx- i 1))))
+
+;; ---------------------------------------------------------------------------------------------------------------
+;; 3. Replayable-prefix MIR classification (Section 3.5)
+;; ---------------------------------------------------------------------------------------------------------------
+
+;; True when x86-64 MIR ins is legal in a prefix range: GPR ALU / move / flag / shift, bswap, bsf/bsr, mul/imul,
+;; cqo, labels, padding, control flow, and the whitelisted GPR spill / reload of a private rbp slot (the clone body
+;; reaches rbp only through descriptor spill slots). Any FPR/SIMD use, other memory access (rt_val_t too), division,
+;; feature-gated `popcnt`/`tzcnt`, or unknown opcode is NON_PRE.
+(def xa-be-x64-leaf-pre-ins-p (ins)
+  (and (pairp ins)
+       (or (xa-be-x64-leaf-in-p (car ins)
+             '(0 1 4 5 6 7 8 10 11 12 13 14 21 22 23 24 25 26 27 28 29 30 31 32 33 34 35 36 37 51 52 56 57 58 61 62 63 64 67 76
+               77 78 137 138 139 140 141 145 148 163 183 191 207))
+           (and (equal (car ins) 2) (equal (nth 2 ins) 5))
+           (and (equal (car ins) 3) (equal (nth 1 ins) 5)))))
+
+;; True when AArch64 MIR ins is legal in a prefix range: GPR ALU / move / flag ops, rbit, clz, rev, smulh / umulh,
+;; mul / madd / msub, labels and control flow. FP, memory, division and every unknown op are NON_PRE.
+(def xa-be-a64-leaf-pre-ins-p (ins)
+  (and (pairp ins)
+       (xa-be-x64-leaf-in-p (car ins)
+         '(lbl nop ret b bcond cbz cbnz tbz tbnz movz movn movk mov-rr neg-r mvn-r clz rbit rev rev32 add-i sub-i add-i12
+           sub-i12 ror-i32 ror-i64 ubfm sbfm and-bm orr-bm eor-bm and-bm0 orr-bm0 eor-bm0 add-r sub-r and-r bic-r orr-r orn-r eor-r
+           mul smulh umulh lslv lsrv asrv rorv rorv32 madd msub add-r-lsl add-r-lsr add-r-asr sub-r-lsl sub-r-lsr sub-r-asr
+           and-r-lsl and-r-lsr and-r-asr orr-r-lsl orr-r-lsr orr-r-asr eor-r-lsl eor-r-lsr eor-r-asr adds-r subs-r adds-i
+           subs-i adds-i12 subs-i12 cmp-i cmn-i cmp-i12 cmn-i12 tst-bm tst-bm0 cmp-r cmp-r-asr63 tst-r cmp-r-lsl cmp-r-lsr
+           cmp-r-asr tst-r-lsl tst-r-lsr tst-r-asr ccmp-i csel csinc csinv csneg cset))))
+
+;; Forward OR fixpoint of `touched` (a NON_PRE instruction executed) over the clone CFG from the entry (index 0,
+;; synthetic incoming `false`). Fails ('fail) when a branch to the bailout label is reachable with touched = t, so
+;; no NON_PRE instruction is ever hoisted across a cut; returns t otherwise.
+(def xa-be-leaf-prefix-ok-p (code isa bail)
+  (let ((lbls (xa-be-leaf-mir-labels code 0 (if (equal isa "x86-64") 0 'lbl) (map))))
+    (xa-be-leaf-prefix-wl code isa bail lbls (list (cons 0 nil)) (map))))
+
+;; Worklist over (index . touched) entry states; st maps a block-start index to the joined touched state seen.
+(def xa-be-leaf-prefix-wl (code isa bail lbls wl st)
+  (cond
+    ((null wl) t)
+    (t
+     (let* ((i (car (car wl))) (tin (cdr (car wl))) (old (if (has st i) (get st i) 'none)))
+       (if (or (equal old t) (and (equal old nil) (null tin)))
+         (xa-be-leaf-prefix-wl code isa bail lbls (cdr wl) st)
+         (let ((r (xa-be-leaf-prefix-blk code isa bail lbls (fx+ i 1) (or tin (equal old t)) (cdr wl))))
+           (if (eq r 'fail) nil (xa-be-leaf-prefix-wl code isa bail lbls r (put st i (or tin (equal old t)))))))))))
+
+;; Walk straight-line code from i with touched state tin, pushing successor states; 'fail at a touched bailout.
+(def xa-be-leaf-prefix-blk (code isa bail lbls i tin wl)
+  (if (fx>= i (vec-len code))
+    wl
+    (let* ((ins (vec-ref code i))
+           (l (xa-be-leaf-mir-br-lbl ins isa))
+           (lbl-p (and (pairp ins) (equal (car ins) (if (equal isa "x86-64") 0 'lbl))))
+           (t1 (or tin (not (if (equal isa "x86-64") (xa-be-x64-leaf-pre-ins-p ins) (xa-be-a64-leaf-pre-ins-p ins))))))
+      (cond
+        ((and lbl-p (fx> i 0)) (cons (cons i tin) wl))
+        ((and (equal l bail) tin) 'fail)
+        ((xa-be-leaf-mir-term-p ins isa)
+         (cond
+           ((or (null l) (equal l bail)) wl)
+           ((has lbls l) (cons (cons (get lbls l) tin) wl))
+           (t 'fail)))
+        ((and (not (null l)) (not (equal l bail)))
+         (if (has lbls l) (xa-be-leaf-prefix-blk code isa bail lbls (fx+ i 1) t1 (cons (cons (get lbls l) tin) wl)) 'fail))
+        (t (xa-be-leaf-prefix-blk code isa bail lbls (fx+ i 1) t1 wl))))))
+
+;; ---------------------------------------------------------------------------------------------------------------
+;; 4. x86-64 division reaching-definition and reaching-flag check (Section 3.4 (a)-(d))
+;; ---------------------------------------------------------------------------------------------------------------
+
+;; True when x86-64 MIR ins may write GPR r (unknown opcodes write every register).
+(def xa-be-x64-leaf-writes-p (ins r)
+  (let ((op (if (pairp ins) (car ins) nil)))
+    (cond
+      ((not (numberp op)) t)
+      ((xa-be-x64-leaf-in-p op '(0 5 6 7 8 21 51 191 10 13 22 28 91 3 39 136 144 142 41 43 45 188 248 96 115)) nil)
+      ((xa-be-x64-leaf-in-p op '(63 64 65 66)) (or (fx= r 0) (fx= r 2)))
+      ((fx= op 52) (fx= r 2))
+      ((xa-be-x64-leaf-in-p op '(76 140 145)) (equal (nth 2 ins) r))
+      ((xa-be-x64-leaf-in-p op '(83 86 87 88 89 90 94 95 114 116 117 152 168 184 185 195 196 197 79 92)) nil)
+      ((xa-be-x64-leaf-in-p op '(1 2 4 11 12 14 16 23 24 25 26 27 29 30 31 32 33 34 35 36 37 38 40 42 44 56 57 58 61 62 67 69 77 78
+                                  80 120 135 137 138 139 141 143 148 163 183 187 189 207 245 246 247))
+       (equal (nth 1 ins) r))
+      (t t))))
+
+;; True when x86-64 ins tests 64-bit register r for zero and leaves ZF = (r == 0): `test r, r`, `cmp r, 0`, or a
+;; ZF producer P writing r (64-bit add/sub/and/or/xor/neg register forms, the immediate forms with a nonzero
+;; immediate, or an immediate shl/shr/sar whose count is nonzero mod 64), so ZF tests the value left in r.
+(def xa-be-x64-leaf-zero-test-p (ins r)
+  (let ((op (if (pairp ins) (car ins) nil)))
+    (cond
+      ((not (and (numberp op) (equal (nth 1 ins) r))) nil)
+      ((fx= op 28) (equal (nth 2 ins) r))
+      ((fx= op 10) (equal (nth 2 ins) 0))
+      ((xa-be-x64-leaf-in-p op '(23 24 25 26)) t)
+      ((xa-be-x64-leaf-in-p op '(11 12 31 32 33)) (and (numberp (nth 2 ins)) (not (fx= (nth 2 ins) 0))))
+      ((fx= op 61) t)
+      ((xa-be-x64-leaf-in-p op '(34 35 36)) (and (numberp (nth 2 ins)) (not (fx= (fxand (nth 2 ins) 63) 0))))
+      (t nil))))
+
+;; ---------------------------------------------------------------------------------------------------------------
+;; 4a. Per-division witness identity (Section 3.4 (a)-(d); Neon R1 HIGH-1, Sol R1 B1, Sol R2-H1)
+;; ---------------------------------------------------------------------------------------------------------------
+
+;; The witness `(kind . val)` of AIR division name in the validator's per-division table wits (records
+;; `(name kind . val)`), or nil. Only a W1 record `('w1 . u)` with a nonzero normalized word u or a W2 record
+;; `('w2 . sar-p)` authorizes a MIR division; `('none . nil)`, a missing name and any other shape authorize nothing.
+(def xa-be-leaf-wit-of (wits name)
+  (cond
+    ((or (null wits) (null name)) nil)
+    ((and (pairp (car wits)) (equal (car (car wits)) name) (pairp (cdr (car wits))))
+     (let ((w (cdr (car wits))))
+       (if (or (and (eq (car w) 'w1) (numberp (cdr w)) (not (= (cdr w) 0))) (eq (car w) 'w2)) w nil)))
+    (t (xa-be-leaf-wit-of (cdr wits) name))))
+
+;; True when witness w is a W2 record (only a surviving zero test proves its division), resp. a W2 record naming the
+;; one `sar 3` link of the copy chain.
+(def xa-be-leaf-w2-p (w) (and (pairp w) (eq (car w) 'w2)))
+(def xa-be-leaf-sar-ok-p (w) (and (xa-be-leaf-w2-p w) (not (null (cdr w)))))
+
+;; True when the normalized 64-bit word u0 of a MIR constant divisor is the nonzero AIR word of W1 witness w (a W2 or
+;; missing witness never accepts a constant).
+(def xa-be-leaf-w1-word-ok-p (u0 w)
+  (and (pairp w) (eq (car w) 'w1) (numberp u0) (numberp (cdr w)) (not (= u0 0)) (= u0 (cdr w))))
+
+;; W1/W2 backward walk for the divisor of ONE MIR division under that division's own witness w (Section 3.4 (a)/(d)):
+;; starting just before index p with the divisor value in register cur, EVERY path must reach the proof w names and no
+;; other. W1 `('w1 . u)`: only a nonzero immediate materialization whose normalized word is u (copy links only); a zero
+;; test never satisfies W1 (Sol R2-H1). W2: only a zero test of the chain register whose nonzero edge leads to the
+;; division with zero intervening writes (the not-taken edge of an adjacent `test/cmp; je`, or the taken edge of an
+;; adjacent `test/cmp; jne`), never a constant. Copy links are `mov cur, src` and, ONLY under `('w2 . t)`, at most one
+;; `sar cur, 3` whose input carries a MIR low3-zero proof on every path (`xa-be-x64-leaf-zwalk` from the tagged entry
+;; registers zin): `test r, r; je bail; sar r, 3; div r` divides by zero for an unconstrained r = 1..7 (Neon R1 HIGH-1,
+;; Sol R2-H1). A path reaching the clone entry, the synthetic C-call edge, fails; seen guards revisited labels.
+(def xa-be-x64-leaf-wwalk (code lbls preds p cur sar-p w zin seen fuel)
+  (cond
+    ((or (fx< p 0) (fx<= fuel 0)) nil)
+    (t
+     (let* ((ins (vec-ref code p)) (op (if (pairp ins) (car ins) nil)))
+       (cond
+         ((equal op 0)
+          (let ((l (nth 1 ins)))
+            (if (or (has seen l) (fx= p 0) (and (not (has preds l)) (fx< (xa-be-leaf-mir-fall-pred code p "x86-64") 0))) nil
+              (xa-be-x64-leaf-wpreds code lbls preds (if (has preds l) (get preds l) nil) (xa-be-leaf-mir-fall-pred code p "x86-64")
+                cur sar-p w zin (put seen l t) (fx- fuel 1)))))
+         ((xa-be-x64-leaf-in-p op '(5 6))
+          (if (and (xa-be-leaf-w2-p w) (equal (nth 1 ins) "e") (fx> p 0) (xa-be-x64-leaf-zero-test-p (vec-ref code (fx- p 1)) cur))
+            t
+            (xa-be-x64-leaf-wwalk code lbls preds (fx- p 1) cur sar-p w zin seen (fx- fuel 1))))
+         ((not (xa-be-x64-leaf-writes-p ins cur)) (xa-be-x64-leaf-wwalk code lbls preds (fx- p 1) cur sar-p w zin seen (fx- fuel 1)))
+         ((and (equal op 1) (numberp (nth 2 ins))) (xa-be-x64-leaf-wwalk code lbls preds (fx- p 1) (nth 2 ins) sar-p w zin seen (fx- fuel 1)))
+         ((and (equal op 36) (equal (nth 2 ins) 3) (not sar-p) (xa-be-leaf-sar-ok-p w) (xa-be-x64-leaf-zwalk code preds (fx- p 1) cur zin (map) 256))
+          (xa-be-x64-leaf-wwalk code lbls preds (fx- p 1) cur t w zin seen (fx- fuel 1)))
+         ((and (equal op 4) (not sar-p))
+          (and (numberp (nth 2 ins)) (xa-be-leaf-w1-word-ok-p (cdr (xa-be-leaf-iv-word (nth 2 ins))) w)))
+         (t nil))))))
+
+;; Every predecessor of a label (branches js, plus the fallthrough index fp when >= 0) must reach a witness: under W2 the
+;; taken edge of an adjacent zero test of cur and `jne` is one; a `je` edge into the label is rejected; every other edge
+;; (and, under W1, every zero-test edge) continues the walk.
+(def xa-be-x64-leaf-wpreds (code lbls preds js fp cur sar-p w zin seen fuel)
+  (cond
+    ((null js)
+     (if (fx>= fp 0) (xa-be-x64-leaf-wwalk code lbls preds fp cur sar-p w zin seen fuel) t))
+    (t
+     (let* ((j (car js)) (b (vec-ref code j)))
+       (and (if (and (xa-be-leaf-w2-p w) (xa-be-x64-leaf-in-p (car b) '(5 6)) (equal (nth 1 b) "ne") (fx> j 0)
+                     (xa-be-x64-leaf-zero-test-p (vec-ref code (fx- j 1)) cur))
+              t
+              (and (not (and (xa-be-x64-leaf-in-p (car b) '(5 6)) (equal (nth 1 b) "e")))
+                   (xa-be-x64-leaf-wwalk code lbls preds (fx- j 1) cur sar-p w zin seen fuel)))
+            (xa-be-x64-leaf-wpreds code lbls preds (cdr js) fp cur sar-p w zin seen fuel))))))
+
+;; MIR low3-zero proof for the `sar 3` link (Sol R2-H1): true when GPR r holds a word whose low 3 bits are zero just
+;; after index p on EVERY path, independently of the selector. Seeds: the clone entry (index 0, never a branch target)
+;; holds a tagged word in exactly the entry registers zin (each `tagged-*` representation tag of the validator enters
+;; packed by `shl 3`), `shl r, k` with k mod 64 >= 3, a constant word divisible by 8, and `xor r, r`. Transfers: copies,
+;; `shl` by a smaller count, `neg`, `and` with a Z operand or an immediate divisible by 8, `add`/`sub`/`or`/`xor` and
+;; `lea r, [b + d]` of Z operands, `imul` with a Z factor. Anything else, a label revisited on one path, the clone entry
+;; outside zin, or exhausted fuel fails closed (a decline, never an admission).
+(def xa-be-x64-leaf-zwalk (code preds p r zin seen fuel)
+  (cond
+    ((or (fx< p 0) (fx<= fuel 0) (not (numberp r))) nil)
+    (t
+     (let* ((ins (vec-ref code p)) (op (if (pairp ins) (car ins) nil)))
+       (cond
+         ((equal op 0)
+          (let ((l (nth 1 ins)) (fp (xa-be-leaf-mir-fall-pred code p "x86-64")))
+            (cond
+              ((has seen l) nil)
+              ((fx= p 0) (and (not (has preds l)) (xa-be-x64-leaf-in-p r zin)))
+              ((and (not (has preds l)) (fx< fp 0)) nil)
+              (t (xa-be-x64-leaf-zpreds code preds (if (has preds l) (get preds l) nil) fp r zin (put seen l t) (fx- fuel 1))))))
+         ((not (xa-be-x64-leaf-writes-p ins r)) (xa-be-x64-leaf-zwalk code preds (fx- p 1) r zin seen (fx- fuel 1)))
+         ((not (equal (nth 1 ins) r)) nil)
+         (t (xa-be-x64-leaf-zdef code preds (fx- p 1) ins op r zin seen (fx- fuel 1) (fxshr fuel 1))))))))
+
+;; Every predecessor of a label (branches js, then the fallthrough index fp when >= 0) proves r low3-zero.
+(def xa-be-x64-leaf-zpreds (code preds js fp r zin seen fuel)
+  (cond
+    ((null js) (or (fx< fp 0) (xa-be-x64-leaf-zwalk code preds fp r zin seen fuel)))
+    (t (and (xa-be-x64-leaf-zwalk code preds (car js) r zin seen fuel) (xa-be-x64-leaf-zpreds code preds (cdr js) fp r zin seen fuel)))))
+
+;; Low3-zero transfer of the instruction ins writing r (its destination), with q its predecessor index; a binary
+;; operation splits the fuel h between its two operand walks.
+(def xa-be-x64-leaf-zdef (code preds q ins op r zin seen f1 h)
+  (let ((a (nth 2 ins)))
+    (cond
+      ((fx= op 1) (xa-be-x64-leaf-zwalk code preds q a zin seen f1))
+      ((fx= op 4) (and (numberp a) (= (mod (cdr (xa-be-leaf-iv-word a)) 8) 0)))
+      ((and (xa-be-x64-leaf-in-p op '(27 163)) (equal a r)) t)
+      ((fx= op 34) (and (numberp a) (or (fx>= (fxand a 63) 3) (xa-be-x64-leaf-zwalk code preds q r zin seen f1))))
+      ((fx= op 61) (xa-be-x64-leaf-zwalk code preds q r zin seen f1))
+      ((fx= op 31) (and (numberp a) (or (= (mod a 8) 0) (xa-be-x64-leaf-zwalk code preds q r zin seen f1))))
+      ((xa-be-x64-leaf-in-p op '(11 12 32 33)) (and (numberp a) (= (mod a 8) 0) (xa-be-x64-leaf-zwalk code preds q r zin seen f1)))
+      ((xa-be-x64-leaf-in-p op '(26 37))
+       (or (xa-be-x64-leaf-zwalk code preds q r zin seen h) (xa-be-x64-leaf-zwalk code preds q a zin seen h)))
+      ((xa-be-x64-leaf-in-p op '(23 24 25 27))
+       (and (xa-be-x64-leaf-zwalk code preds q r zin seen h) (xa-be-x64-leaf-zwalk code preds q a zin seen h)))
+      ((fx= op 14) (and (numberp (nth 3 ins)) (= (mod (nth 3 ins) 8) 0) (xa-be-x64-leaf-zwalk code preds q a zin seen f1)))
+      (t nil))))
+
+;; Operand binding (Section 3.4 (b)/(c); Sol R2-H1, Sol R3-H1, Neon R4-H1): true when register r holds, just after index
+;; p on EVERY path, the value of the AIR operand location loc the selector recorded in the division's identity tag.
+;; `(imm . u)`: a materialization of the normalized word u reached through copy links (`xor r, r` for u = 0). `(gpr . g)` or
+;; `(mem . off)`: a copy chain (register moves, private-slot spills and reloads) that reads loc, or copies its value into
+;; loc, at a point after which loc is never rewritten on the way to the division. The one exemption is for loc = rdx and
+;; names exact instruction indices: ex lists THIS division's own rdx clobbers `(s . e)` as its sequence proof found them
+;; (the reaching `xor edx, edx` / `mov rdx, 0` of an unsigned `div`; the adjacent `cqo` of an `idiv` and the
+;; `mov rdx, INT64_MIN` of its proved INT64_MIN / -1 guard), e giving the shadow where rdx may hold that clobber's
+;; output: the label-free, branch-free straight-line range [s, e] for the `xor` and the `cqo`, and for the guard's
+;; INT64_MIN the map of every index its value may reach in the clone CFG (`xa-be-x64-leaf-min-reach`, Neon R4-H1). A
+;; binding of rdx inside a shadow is refused, so rdx is never bound where it may still hold a clobber's output; any other
+;; rdx write, whatever its shape, a revisited label, or the clone entry fails closed.
+(def xa-be-x64-leaf-bind-p (code preds p r loc ex)
+  (and (pairp loc) (xa-be-x64-leaf-in-p (car loc) '(imm gpr mem)) (numberp (cdr loc)) (numberp r)
+       (xa-be-x64-leaf-bwalk code preds p (cons 'gpr r) loc ex nil (map) 512)))
+(def xa-be-x64-leaf-bwalk (code preds p cur loc ex dirty seen fuel)
+  (cond
+    ((and (equal cur loc) (not dirty) (not (xa-be-x64-leaf-rdx-shadow-p p loc ex))) t)
+    ((or (fx< p 0) (fx<= fuel 0)) nil)
+    (t
+     (let* ((ins (vec-ref code p)) (op (if (pairp ins) (car ins) nil)))
+       (if (equal op 0)
+         (let ((l (nth 1 ins)) (fp (xa-be-leaf-mir-fall-pred code p "x86-64")))
+           (if (or (has seen l) (fx= p 0) (and (not (has preds l)) (fx< fp 0)))
+             nil
+             (xa-be-x64-leaf-bpreds code preds (if (has preds l) (get preds l) nil) fp cur loc ex dirty (put seen l t) (fx- fuel 1))))
+         (let ((c1 (xa-be-x64-leaf-chain-src ins cur loc)))
+           (cond
+             ((and (not dirty) (not (xa-be-x64-leaf-rdx-shadow-p p loc ex)) (xa-be-x64-leaf-copy-into-loc-p ins cur loc)) t)
+             ((eq c1 'done) t)
+             ((eq c1 'fail) nil)
+             (t (xa-be-x64-leaf-bwalk code preds (fx- p 1) c1 loc ex
+                  (or dirty (and (not (eq (car loc) 'imm)) (xa-be-x64-leaf-loc-written-p ins loc) (not (xa-be-x64-leaf-div-clobber-p p loc ex))))
+                  seen (fx- fuel 1))))))))))
+(def xa-be-x64-leaf-bpreds (code preds js fp cur loc ex dirty seen fuel)
+  (cond
+    ((null js) (or (fx< fp 0) (xa-be-x64-leaf-bwalk code preds fp cur loc ex dirty seen fuel)))
+    (t (and (xa-be-x64-leaf-bwalk code preds (car js) cur loc ex dirty seen fuel)
+            (xa-be-x64-leaf-bpreds code preds (cdr js) fp cur loc ex dirty seen fuel)))))
+
+;; The chain location just before x86-64 ins for chain location cur (`(gpr . r)` or `(mem . off)`): cur when ins writes
+;; neither it nor anything it names, the source of a copy into cur (`mov r, s`, a private-slot reload `mov r, [rbp+off]`,
+;; a spill `mov [rbp+off], s`), 'done for the materialization of the bound immediate `(imm . u)`, else 'fail.
+(def xa-be-x64-leaf-chain-src (ins cur loc)
+  (let ((op (if (pairp ins) (car ins) nil))
+        (a (if (pairp ins) (nth 2 ins) nil)))
+    (cond
+      ((eq (car cur) 'gpr)
+       (let ((r (cdr cur)))
+         (cond
+           ((not (xa-be-x64-leaf-writes-p ins r)) cur)
+           ((not (equal (nth 1 ins) r)) 'fail)
+           ((and (equal op 1) (numberp a)) (cons 'gpr a))
+           ((and (equal op 2) (equal a 5) (numberp (nth 3 ins))) (cons 'mem (nth 3 ins)))
+           ((and (eq (car loc) 'imm) (equal op 4) (numberp a)) (if (= (cdr (xa-be-leaf-iv-word a)) (cdr loc)) 'done 'fail))
+           ((and (eq (car loc) 'imm) (xa-be-x64-leaf-in-p op '(27 163)) (equal a r)) (if (= (cdr loc) 0) 'done 'fail))
+           (t 'fail))))
+      ((and (equal op 3) (equal (nth 1 ins) 5) (equal a (cdr cur)) (numberp (nth 3 ins))) (cons 'gpr (nth 3 ins)))
+      ((xa-be-x64-leaf-slot-written-p ins (cdr cur)) 'fail)
+      (t cur))))
+
+;; True when ins copies the chain location cur into the bound location loc (`mov g, c`, a spill `mov [rbp+off], c`, or a
+;; reload `mov g, [rbp+off]` of the chain's slot): with loc never rewritten afterwards, both hold the chain value.
+(def xa-be-x64-leaf-copy-into-loc-p (ins cur loc)
+  (and (pairp ins)
+       (cond
+         ((and (eq (car loc) 'gpr) (eq (car cur) 'gpr)) (equal ins (list 1 (cdr loc) (cdr cur))))
+         ((and (eq (car loc) 'mem) (eq (car cur) 'gpr)) (equal ins (list 3 5 (cdr loc) (cdr cur))))
+         ((and (eq (car loc) 'gpr) (eq (car cur) 'mem)) (equal ins (list 2 (cdr loc) 5 (cdr cur))))
+         (t nil))))
+
+;; True when ins may write the 8-byte private slot [rbp + off] (any rbp-based store overlapping it).
+(def xa-be-x64-leaf-slot-written-p (ins off)
+  (let ((op (if (pairp ins) (car ins) nil)))
+    (or (not (numberp op))
+        (and (xa-be-x64-leaf-in-p op '(3 39 96 115 136 142 144)) (equal (nth 1 ins) 5)
+             (or (not (numberp (nth 2 ins))) (and (fx< (nth 2 ins) (fx+ off 8)) (fx> (fx+ (nth 2 ins) 8) off)))))))
+
+;; True when ins may write the bound location loc.
+(def xa-be-x64-leaf-loc-written-p (ins loc)
+  (if (eq (car loc) 'gpr) (xa-be-x64-leaf-writes-p ins (cdr loc)) (xa-be-x64-leaf-slot-written-p ins (cdr loc))))
+
+;; True when loc is rdx and index p is one of THIS division's own rdx clobbers ex (`(s . e)` records): a write with the
+;; same shape at any other index (another division's, or an unrelated `mov rdx, INT64_MIN`) is never exempt.
+(def xa-be-x64-leaf-div-clobber-p (p loc ex) (and (equal loc (cons 'gpr 2)) (xa-be-x64-leaf-ex-at-p ex p)))
+(def xa-be-x64-leaf-ex-at-p (ex p) (cond ((null ex) nil) ((fx= (car (car ex)) p) t) (t (xa-be-x64-leaf-ex-at-p (cdr ex) p))))
+
+;; True when loc is rdx and the point just after index p lies in the shadow of one of the division's own rdx clobbers ex
+;; (the range [s, e], or the index map e), where rdx may hold the clobber's output rather than the AIR operand.
+(def xa-be-x64-leaf-rdx-shadow-p (p loc ex) (and (equal loc (cons 'gpr 2)) (xa-be-x64-leaf-in-shadow-p ex p)))
+(def xa-be-x64-leaf-in-shadow-p (ex p)
+  (let ((e (if (null ex) nil (cdr (car ex)))))
+    (cond
+      ((null ex) nil)
+      ((if (numberp e) (and (fx>= p (car (car ex))) (fx<= p e)) (has e p)) t)
+      (t (xa-be-x64-leaf-in-shadow-p (cdr ex) p)))))
+
+;; True when no branch lies in the index range [lo, hi).
+(def xa-be-x64-leaf-no-branch-in (code lo hi)
+  (cond
+    ((fx>= lo hi) t)
+    ((xa-be-x64-leaf-in-p (car (vec-ref code lo)) '(5 6 7 8)) nil)
+    (t (xa-be-x64-leaf-no-branch-in code (fx+ lo 1) hi))))
+
+;; Index of the nearest straight-line instruction before p zeroing rdx (`xor edx, edx`, `xor rdx, rdx`, `mov rdx, 0`)
+;; with zero intervening labels, branches or writes to rdx, or -1: the unsigned `div`'s own high-half initialization,
+;; whose shadow up to the division is therefore label-free and branch-free.
+(def xa-be-x64-leaf-rdx-zero (code p)
+  (cond
+    ((fx< p 0) -1)
+    ((member (vec-ref code p) (list (list 163 2 2) (list 27 2 2) (list 4 2 0))) p)
+    ((xa-be-x64-leaf-in-p (car (vec-ref code p)) '(0 5 6 7 8)) -1)
+    ((xa-be-x64-leaf-writes-p (vec-ref code p) 2) -1)
+    (t (xa-be-x64-leaf-rdx-zero code (fx- p 1)))))
+
+;; True when registers a and b hold the same value just after index p: equal, or a straight-line `mov a, b` /
+;; `mov b, a` reached with zero intervening writes to either.
+(def xa-be-x64-leaf-same-val-p (code p a b)
+  (cond
+    ((equal a b) t)
+    ((fx< p 0) nil)
+    (t
+     (let ((ins (vec-ref code p)))
+       (cond
+         ((equal (car ins) 0) nil)
+         ((or (equal ins (list 1 a b)) (equal ins (list 1 b a))) t)
+         ((or (xa-be-x64-leaf-writes-p ins a) (xa-be-x64-leaf-writes-p ins b)) nil)
+         (t (xa-be-x64-leaf-same-val-p code (fx- p 1) a b)))))))
+
+;; Index of the reaching straight-line definition of r before p (no other write in between), or -1.
+(def xa-be-x64-leaf-reach-def (code p r)
+  (cond
+    ((fx< p 0) -1)
+    ((equal (car (vec-ref code p)) 0) -1)
+    ((xa-be-x64-leaf-writes-p (vec-ref code p) r) p)
+    (t (xa-be-x64-leaf-reach-def code (fx- p 1) r))))
+
+;; Signed overflow proof for the `idiv` at index i (`cqo` at i - 1): the selector's guard
+;; `cmp r_div, -1; jne ok; mov r_min, INT64_MIN; cmp r_num, r_min; jne ok; ...; ok: cqo; idiv r_div` with `ok`
+;; entered ONLY through the two adjacent `jne` edges (no fallthrough, no other branch), r_div holding the divisor
+;; and r_num the dividend `rax`; or a dividend whose reaching definition is `mov rax, s` (s != INT64_MIN) or
+;; `xor eax, eax` / `xor rax, rax`. Returns the division's own rdx clobbers for the operand bindings, the `cqo` with
+;; shadow [i - 1, i - 1] and, when the proved guard materializes INT64_MIN in rdx at d, that instruction (Sol R3-H1)
+;; with its exact CFG shadow (Neon R4-H1: a `jne ok` falls through with rdx still INT64_MIN); nil when the proof fails.
+(def xa-be-x64-leaf-sdiv-ex (code lbls preds i rd)
+  (let* ((k (fx- i 2)) (lab (if (fx>= k 0) (vec-ref code k) nil)) (cq (cons (fx- i 1) (fx- i 1))))
+    (if (and (pairp lab) (equal (car lab) 0))
+      (let* ((js (if (has preds (nth 1 lab)) (get preds (nth 1 lab)) nil))
+             (g (if (and (fx= (xa-list-len js) 2) (fx< (xa-be-leaf-mir-fall-pred code k "x86-64") 0))
+                  (xa-be-x64-leaf-guard-pair code (car js) (nth 1 js) rd)
+                  nil)))
+        (cond ((null g) nil) ((numberp g) (list cq (cons g (xa-be-x64-leaf-min-reach code lbls g i)))) (t (list cq))))
+      (let ((d (xa-be-x64-leaf-reach-def code (fx- i 2) 0)))
+        (if (and (fx>= d 0)
+                 (let ((ins (vec-ref code d)))
+                   (or (equal ins (list 163 0 0)) (equal ins (list 27 0 0))
+                       (and (equal (car ins) 4) (equal (nth 1 ins) 0) (numberp (nth 2 ins))
+                            (not (= (xa-air-opt-kb-wrap (nth 2 ins)) -9223372036854775808))))))
+          (list cq)
+          nil)))))
+
+;; One `jne` must be the `cmp r_div, -1` edge and the other the `cmp r_num, r_min` edge (either order in code): the
+;; guard's result of `xa-be-x64-leaf-guard-min`, or nil.
+(def xa-be-x64-leaf-guard-pair (code j1 j2 rd)
+  (let ((a (if (xa-be-x64-leaf-guard-div-p code j1 rd) (xa-be-x64-leaf-guard-min code j2) nil)))
+    (cond
+      ((not (null a)) a)
+      ((xa-be-x64-leaf-guard-div-p code j2 rd) (xa-be-x64-leaf-guard-min code j1))
+      (t nil))))
+
+;; The adjacent pair `cmp r, -1; jne ok` at j - 1, j where r holds the divisor rd.
+(def xa-be-x64-leaf-guard-div-p (code j rd)
+  (let ((b (vec-ref code j)) (c (if (fx> j 0) (vec-ref code (fx- j 1)) nil)))
+    (and (equal (car b) 5) (equal (nth 1 b) "ne") (pairp c) (equal (car c) 10) (equal (nth 2 c) -1)
+         (xa-be-x64-leaf-same-val-p code (fx- j 2) (nth 1 c) rd))))
+
+;; The adjacent pair `cmp r_num, r_min; jne ok` at j - 1, j where r_num holds rax and r_min's reaching definition
+;; is `mov r_min, INT64_MIN` at d with zero intervening writes (and so no label): d when r_min is rdx and no branch lies
+;; between d and the `cmp`, t for another r_min, nil otherwise.
+(def xa-be-x64-leaf-guard-min (code j)
+  (let ((b (vec-ref code j)) (c (if (fx> j 0) (vec-ref code (fx- j 1)) nil)))
+    (if (and (equal (car b) 5) (equal (nth 1 b) "ne") (pairp c) (equal (car c) 22)
+             (xa-be-x64-leaf-same-val-p code (fx- j 2) (nth 1 c) 0))
+      (let ((d (xa-be-x64-leaf-reach-def code (fx- j 2) (nth 2 c))))
+        (cond
+          ((not (and (fx>= d 0) (equal (vec-ref code d) (list 4 (nth 2 c) -9223372036854775808)))) nil)
+          ((not (equal (nth 2 c) 2)) t)
+          ((xa-be-x64-leaf-no-branch-in code (fx+ d 1) (fx- j 1)) d)
+          (t nil)))
+      nil)))
+
+;; Exact shadow of the guard's `mov rdx, INT64_MIN` at index d (Neon R4-H1): d and every index the value may reach in the
+;; clone CFG, following every successor of every instruction (both edges of each conditional branch, so the fallthrough
+;; of the guard's own `jne ok`, where rdx still holds INT64_MIN), up to the division at i or an instruction that
+;; overwrites all of rdx without reading it (the `cqo` at i - 1 is one); a map index -> t.
+(def xa-be-x64-leaf-min-reach (code lbls d i) (xa-be-x64-leaf-reach-wl code lbls i (xa-be-x64-leaf-succs code lbls d) (put (map) d t)))
+(def xa-be-x64-leaf-reach-wl (code lbls i wl seen)
+  (cond
+    ((null wl) seen)
+    ((or (has seen (car wl)) (fx= (car wl) i) (xa-be-x64-leaf-rdx-kill-p (vec-ref code (car wl))))
+     (xa-be-x64-leaf-reach-wl code lbls i (cdr wl) seen))
+    (t (xa-be-x64-leaf-reach-wl code lbls i (xa-rev-prepend (xa-be-x64-leaf-succs code lbls (car wl)) (cdr wl)) (put seen (car wl) t)))))
+
+;; Successor indices of index q in the clone CFG: the next index unless ins ends straight-line flow (`ret`, `jmp`), plus
+;; the label a branch names when it is a clone label (a branch to the bailout label leaves the clone).
+(def xa-be-x64-leaf-succs (code lbls q)
+  (let* ((ins (vec-ref code q)) (l (xa-be-leaf-mir-br-lbl ins "x86-64"))
+         (ft (if (or (xa-be-leaf-mir-term-p ins "x86-64") (fx>= (fx+ q 1) (vec-len code))) nil (list (fx+ q 1)))))
+    (if (and (not (null l)) (has lbls l)) (cons (get lbls l) ft) ft)))
+
+;; True when x86-64 MIR ins overwrites all of rdx without reading it, so no earlier rdx value survives it: `mov rdx, imm`,
+;; a full-width copy, load, `lea`, `movq`, `popcnt`, `imul r, s, imm` or sign / zero extension into rdx from other
+;; registers, the zero idioms `xor edx, edx` / `xor rdx, rdx` / `sub rdx, rdx`, `cqo`, and `mul` / `imul` of another
+;; register. A read-modify-write, conditional or partial write of rdx (`bsf` / `bsr` and `tzcnt`, which a CPU without
+;; BMI1 runs as `bsf`, keep it for a zero source), and every other opcode, is no kill.
+(def xa-be-x64-leaf-rdx-kill-p (ins)
+  (let ((op (if (pairp ins) (car ins) nil)))
+    (cond
+      ((not (numberp op)) nil)
+      ((xa-be-x64-leaf-in-p op '(4 16 80)) (equal (nth 1 ins) 2))
+      ((xa-be-x64-leaf-in-p op '(24 27 163)) (and (equal (nth 1 ins) 2) (equal (nth 2 ins) 2)))
+      ((xa-be-x64-leaf-in-p op '(1 2 14 38 56 69 77 135 143 245)) (and (equal (nth 1 ins) 2) (not (equal (nth 2 ins) 2))))
+      ((xa-be-x64-leaf-in-p op '(40 42 44 120 148 187 246 247))
+       (and (equal (nth 1 ins) 2) (not (equal (nth 2 ins) 2)) (not (equal (nth 3 ins) 2))))
+      ((fx= op 145) (and (equal (nth 2 ins) 2) (not (equal (nth 3 ins) 2))))
+      ((fx= op 52) t)
+      ((xa-be-x64-leaf-in-p op '(63 64)) (not (equal (nth 1 ins) 2)))
+      (t nil))))
+
+;; Check every `div`/`idiv` of the swept x86-64 clone (Section 3.4 (a)-(d); Sol R2-H1) against the validator's
+;; per-division witness table wits (`(name kind . val)` records), with zin the tagged entry registers. Every MIR division
+;; must carry the identity tag `(xa-div name aloc bloc)` the selector attaches in a clone context and name a distinct AIR
+;; division (an untagged, unknown or repeated name fails) whose own record is W1 or W2 (never `'none`); rax and the
+;; divisor register must be bound to that division's AIR dividend and divisor locations; and the divisor must satisfy
+;; exactly that witness. `div r32` (238) never passes.
+(def xa-be-x64-leaf-div-ok-p (body wits zin)
+  (let ((code (xa-air-list-to-vec body)))
+    (xa-be-x64-leaf-div-scan code (xa-be-leaf-mir-labels code 0 0 (map)) (xa-be-leaf-mir-preds code 0 "x86-64" (map)) 0 wits zin (map))))
+
+;; Scan for divisions from index i (done: the AIR division names already matched): an unsigned `div` needs the reaching
+;; `xor edx, edx` (zero high half of the dividend), a signed `idiv` the adjacent `cqo` and the INT64_MIN / -1 guard bound to
+;; the dividend `rax` and the divisor. Those proofs yield ex, the indices of exactly this division's own rdx clobbers and
+;; their shadows (Sol R3-H1, Neon R4-H1), the only rdx writes either operand binding exempts; then the divisor proof runs
+;; under the division's own witness.
+(def xa-be-x64-leaf-div-scan (code lbls preds i wits zin done)
+  (if (fx>= i (vec-len code))
+    t
+    (let* ((ins (vec-ref code i)) (op (if (pairp ins) (car ins) nil)))
+      (cond
+        ((equal op 238) nil)
+        ((not (xa-be-x64-leaf-in-p op '(65 66))) (xa-be-x64-leaf-div-scan code lbls preds (fx+ i 1) wits zin done))
+        (t
+         (let* ((tag (if (fx= (xa-list-len ins) 3) (nth 2 ins) nil))
+                (nm (if (xa-be-leaf-div-tag-p tag) (nth 1 tag) nil))
+                (w (if (and nm (not (has done nm))) (xa-be-leaf-wit-of wits nm) nil))
+                (rd (nth 1 ins))
+                (ex (cond
+                      ((or (null w) (not (numberp rd)) (fx= rd 0) (fx= rd 2)) nil)
+                      ((equal op 65) (let ((z (xa-be-x64-leaf-rdx-zero code (fx- i 1)))) (if (fx>= z 0) (list (cons z (fx- i 1))) nil)))
+                      ((and (fx> i 0) (equal (vec-ref code (fx- i 1)) (list 52))) (xa-be-x64-leaf-sdiv-ex code lbls preds i rd))
+                      (t nil))))
+           (and (pairp ex)
+                (xa-be-x64-leaf-bind-p code preds (fx- i 1) 0 (nth 2 tag) ex)
+                (xa-be-x64-leaf-bind-p code preds (fx- i 1) rd (nth 3 tag) ex)
+                (xa-be-x64-leaf-wwalk code lbls preds (fx- i 1) rd nil w zin (map) 512)
+                (xa-be-x64-leaf-div-scan code lbls preds (fx+ i 1) wits zin (put done nm t)))))))))

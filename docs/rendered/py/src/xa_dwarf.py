@@ -2578,9 +2578,12 @@ def xa_dw_x64_ffi_fn_ops(s, off, fnlen):
             pts = xa_dwc_dedup(xa_dwc_merge_asc(cons(0, xa_dwc_ev_points(evs, fnlen, None)), tgts, None), -1, None)
             return xa_dw_x64_ffi_fix(pts, evs, {}, fnlen, pro, cons(xa_dwc_st_entry(), 0), 8)
 
-# Reversed CFI instructions for one function, using FFI C callee-saved CFI for `export-c` / `ffi-callback` wrappers.
+# Reversed CFI instructions for one function, using FFI C callee-saved CFI for `export-c` / `ffi-callback` wrappers;
+# a precomputed op list in the seed slot (a Wave 4A-1 leaf fast body's descriptor-driven CFI) is used as is.
 def xa_dw_fn_ops(s, off, fnlen, seed_kind, a64):
-    if (al_num_eq(seed_kind, 0) and (fnlen > 0)):
+    if pairp(seed_kind):
+        return seed_kind
+    elif (al_num_eq(seed_kind, 0) and (fnlen > 0)):
         ffi = (xa_dwa_ffi_fn_ops(s, off, fnlen) if al_truthy(a64) else xa_dw_x64_ffi_fn_ops(s, off, fnlen))
         if (not (ffi is None)):
             return ffi

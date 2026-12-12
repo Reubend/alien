@@ -557,7 +557,7 @@ function xavA64CspLitI64Dump(fname, w, reloadP) {
         [[sym("a"), sym("val")], [sym("b"), sym("i64")], [sym("c"), sym("b1")]],
         sym("->"),
         [sym("val")],
-        [sym("attrs"), sym("noguard")],
+        [sym("attrs")],
         [
           sym("block"),
           sym("entry"),
@@ -688,7 +688,7 @@ function xavA64R14PhiDump(prefix, mode) {
     [[sym("x"), sym("val")], [sym("c"), sym("b1")]],
     sym("->"),
     [sym("val")],
-    [sym("attrs"), sym("noguard")],
+    [sym("attrs")],
     [
       sym("block"),
       sym("entry"),
@@ -708,7 +708,7 @@ function xavA64R14PhiDump(prefix, mode) {
     ],
     sym("->"),
     [sym("val")],
-    [sym("attrs"), sym("noguard")],
+    [sym("attrs")],
     [
       sym("block"),
       sym("entry"),
@@ -742,7 +742,7 @@ function xavA64R14PhiDump(prefix, mode) {
     ),
     sym("->"),
     [sym("val")],
-    [sym("attrs"), sym("noguard")],
+    [sym("attrs")],
     [
       sym("block"),
       sym("entry"),
@@ -767,7 +767,7 @@ function xavA64R14PhiDump(prefix, mode) {
     [[sym("x"), sym("val")], [sym("c"), sym("b1")]],
     sym("->"),
     [sym("val")],
-    [sym("attrs"), sym("noguard")],
+    [sym("attrs")],
     [
       sym("block"),
       sym("entry"),
@@ -786,7 +786,7 @@ function xavA64R14PhiDump(prefix, mode) {
     ],
     sym("->"),
     [sym("val")],
-    [sym("attrs"), sym("noguard")],
+    [sym("attrs")],
     [
       sym("block"),
       sym("entry"),
@@ -809,7 +809,7 @@ function xavA64R14PhiDump(prefix, mode) {
     [[sym("x"), sym("val"), [sym("fix")]], [sym("y"), sym("val")], [sym("c"), sym("b1")]],
     sym("->"),
     [sym("val")],
-    [sym("attrs"), sym("noguard")],
+    [sym("attrs")],
     [
       sym("block"),
       sym("entry"),
@@ -1066,7 +1066,7 @@ function xavA64L2AirDump(fname, insts) {
         [[sym("a"), sym("val")]],
         sym("->"),
         [sym("val")],
-        [sym("attrs"), sym("noguard")],
+        [sym("attrs")],
         [sym("block"), sym("b0"), [[sym("a"), sym("val")]], [sym("ret"), sym("a")]]
       ]
     ],

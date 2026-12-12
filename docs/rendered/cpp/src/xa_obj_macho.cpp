@@ -391,6 +391,13 @@ template <typename C, typename I> inline auto al_at(const C& c, const I& idx) {
     return c[static_cast<std::size_t>(k)];
   } else { (void)c; (void)raw; return AlVal{}; }
 }
+template <std::size_t I, typename C> inline auto al_at_c(const C& c) {
+  using D = std::decay_t<C>;
+  if constexpr (requires { std::tuple_size<D>::value; }) {
+    if constexpr (I < std::tuple_size_v<D>) return std::get<I>(c);
+    else return AlVal{};
+  } else { return al_at(c, static_cast<int64_t>(I)); }
+}
 template <typename C, typename I> inline auto al_nth(const C& c, const I& i) { return al_at(c, i); }
 template <typename C, typename I> inline auto al_vec_ref(const C& c, const I& i) { return al_at(c, i); }
 template <typename C> inline std::vector<int64_t> al_i64_vec_from_list(const C&) { return {}; }
@@ -1911,8 +1918,11 @@ inline std::string al_bytes_u64(int64_t) { return std::string(8, '\0'); }
   }
 }
 
-/// Emit the 480-byte Mach-O 64-bit header, load commands (with MH_SUBSECTIONS_VIA_SYMBOLS), and 8-byte pad.
-[[nodiscard]] AlVal xa_macho_build_header(auto plat, auto minos, auto sdk, auto text_sz, auto data_addr, auto data_sz, auto data_off, auto bss_addr, auto bss_sz, auto vmsize, auto filesize, auto trel_off, auto n_trel, auto drel_off, auto n_drel, auto sym_off, auto nsyms, auto str_off, auto str_sz, auto n_loc, auto n_extdef, auto after_glob, auto n_undef) {
+/// Emit the Mach-O 64-bit header, load commands (with MH_SUBSECTIONS_VIA_SYMBOLS), and 8-byte pad: 480 bytes, or 560
+/// when `leaf` is `#(addr size off)` of the Wave 4A-1 `__ALIEN,__leaf` metadata section (a fourth `section_64` after
+/// `__bss`, `S_REGULAR | S_ATTR_DEBUG`, alignment 2^2, no relocations; Section 6.3).
+[[nodiscard]] AlVal xa_macho_build_header(auto plat, auto minos, auto sdk, auto text_sz, auto data_addr, auto data_sz, auto data_off, auto bss_addr, auto bss_sz, auto vmsize, auto filesize, auto trel_off, auto n_trel, auto drel_off, auto n_drel, auto sym_off, auto nsyms, auto str_off, auto str_sz, auto n_loc, auto n_extdef, auto after_glob, auto n_undef, auto leaf) {
+  const auto fo = (al_is_null(leaf) ? int64_t{480} : int64_t{560});
   const auto a0 = [&]() -> AlVal {
     [[maybe_unused]] const auto _x_th_1 = nullptr;
     [[maybe_unused]] const auto _x_th_2 = xa_macho_push_u32(int64_t{4277009103LL}, _x_th_1);
@@ -1920,32 +1930,32 @@ inline std::string al_bytes_u64(int64_t) { return std::string(8, '\0'); }
     [[maybe_unused]] const auto _x_th_4 = xa_macho_push_u32(int64_t{0}, _x_th_3);
     [[maybe_unused]] const auto _x_th_5 = xa_macho_push_u32(int64_t{1}, _x_th_4);
     [[maybe_unused]] const auto _x_th_6 = xa_macho_push_u32(int64_t{4}, _x_th_5);
-    [[maybe_unused]] const auto _x_th_7 = xa_macho_push_u32(int64_t{440}, _x_th_6);
+    [[maybe_unused]] const auto _x_th_7 = xa_macho_push_u32(al_fx_sub(fo, int64_t{40}), _x_th_6);
     [[maybe_unused]] const auto _x_th_8 = xa_macho_push_u32(int64_t{8192}, _x_th_7);
     return xa_macho_push_u32(int64_t{0}, _x_th_8);
   }();
   const auto a1 = [&]() -> AlVal {
     [[maybe_unused]] const auto _x_th_1 = a0;
     [[maybe_unused]] const auto _x_th_2 = xa_macho_push_u32(int64_t{25}, _x_th_1);
-    [[maybe_unused]] const auto _x_th_3 = xa_macho_push_u32(int64_t{312}, _x_th_2);
+    [[maybe_unused]] const auto _x_th_3 = xa_macho_push_u32(al_fx_sub(fo, int64_t{168}), _x_th_2);
     [[maybe_unused]] const auto _x_th_4 = xa_macho_push_fixed_str("", int64_t{16}, _x_th_3);
     [[maybe_unused]] const auto _x_th_5 = xa_macho_push_u64(int64_t{0}, _x_th_4);
     [[maybe_unused]] const auto _x_th_6 = xa_macho_push_u64(vmsize, _x_th_5);
-    [[maybe_unused]] const auto _x_th_7 = xa_macho_push_u64(int64_t{480}, _x_th_6);
+    [[maybe_unused]] const auto _x_th_7 = xa_macho_push_u64(fo, _x_th_6);
     [[maybe_unused]] const auto _x_th_8 = xa_macho_push_u64(filesize, _x_th_7);
     [[maybe_unused]] const auto _x_th_9 = xa_macho_push_u32(int64_t{7}, _x_th_8);
     [[maybe_unused]] const auto _x_th_10 = xa_macho_push_u32(int64_t{7}, _x_th_9);
-    [[maybe_unused]] const auto _x_th_11 = xa_macho_push_u32(int64_t{3}, _x_th_10);
+    [[maybe_unused]] const auto _x_th_11 = xa_macho_push_u32((al_is_null(leaf) ? int64_t{3} : int64_t{4}), _x_th_10);
     return xa_macho_push_u32(int64_t{0}, _x_th_11);
   }();
-  const auto a2 = [&]() -> AlVal {
+  const auto a2b = [&]() -> AlVal {
     [[maybe_unused]] const auto _x_th_1 = a1;
     [[maybe_unused]] const auto _x_th_2 = xa_macho_push_sect64(
       "__text",
       "__TEXT",
       int64_t{0},
       text_sz,
-      int64_t{480},
+      fo,
       int64_t{4},
       trel_off,
       n_trel,
@@ -1976,6 +1986,24 @@ inline std::string al_bytes_u64(int64_t) { return std::string(8, '\0'); }
       int64_t{1},
       _x_th_3
     );
+  }();
+  const auto a2 = [&]() -> AlVal {
+    if (al_is_null(leaf)) {
+      return a2b;
+    } else {
+      return xa_macho_push_sect64(
+        "__leaf",
+        "__ALIEN",
+        al_at_c<0>(leaf),
+        al_at_c<1>(leaf),
+        al_at_c<2>(leaf),
+        int64_t{2},
+        int64_t{0},
+        int64_t{0},
+        int64_t{33554432},
+        a2b
+      );
+    }
   }();
   const auto a3 = [&]() -> AlVal {
     [[maybe_unused]] const auto _x_th_1 = a2;
@@ -2038,25 +2066,33 @@ inline std::string al_bytes_u64(int64_t) { return std::string(8, '\0'); }
   const auto text_sz = al_len(text_str);
   const auto data_sz = al_len(data_str);
   const auto bss_raw = xa_obj_b_bss(bundle);
+  const auto leaf_str = xa_obj_b_leaf_meta(bundle);
+  const auto leaf_sz = (al_is_null(leaf_str) ? int64_t{0} : al_len(leaf_str));
   [[maybe_unused]] const auto _schk = [&]() -> AlVal {
     if ((!al_is_int(bss_raw)) ||
       (bss_raw < int64_t{0}) ||
       (text_sz > int64_t{2147483647}) ||
       (data_sz > int64_t{2147483647}) ||
-      (bss_raw > int64_t{2147483647})) {
+      (bss_raw > int64_t{2147483647}) ||
+      (leaf_sz > int64_t{2147483647})) {
       throw std::runtime_error(al_str("xa-obj-macho-emit: section size out of 32-bit Mach-O range"));
     } else {
       return true;
     }
   }();
   const auto bss_sz = bss_raw;
-  const auto fileoff = int64_t{480};
+  const auto fileoff = (al_is_null(leaf_str) ? int64_t{480} : int64_t{560});
   const auto data_addr = xa_macho_align_up(text_sz, int64_t{16});
   const auto text_pad = al_fx_sub(data_addr, text_sz);
   const auto data_off = al_fx_add(fileoff, data_addr);
-  const auto bss_addr = xa_macho_align_up(al_fx_add(data_addr, data_sz), int64_t{16});
+  const auto leaf_addr = xa_macho_align_up(al_fx_add(data_addr, data_sz), int64_t{4});
+  const auto leaf_pad = al_if(al_is_null(leaf_str), [&]() { return int64_t{0}; }, [&]() { return al_fx_sub(leaf_addr, al_fx_add(data_addr, data_sz)); });
+  const auto bss_addr = xa_macho_align_up(
+    al_fx_add(al_if(al_is_null(leaf_str), [&]() { return al_fx_add(data_addr, data_sz); }, [&]() { return leaf_addr; }), leaf_sz),
+    int64_t{16}
+  );
   const auto vmsize = al_fx_add(bss_addr, bss_sz);
-  const auto filesize = al_fx_sub(al_fx_add(data_off, data_sz), fileoff);
+  const auto filesize = al_fx_sub(al_fx_add(al_fx_add(data_off, data_sz), al_fx_add(leaf_pad, leaf_sz)), fileoff);
   const auto locals_in = xa_obj_b_locals(bundle);
   const auto globals_in = xa_obj_b_globals(bundle);
   const auto trelocs_in = xa_obj_b_trelocs(bundle);
@@ -2173,7 +2209,7 @@ inline std::string al_bytes_u64(int64_t) { return std::string(8, '\0'); }
   const auto data_pats = al_head(drel_res);
   const auto drel_enc = al_tail(drel_res);
   const auto n_drel = xa_list_len(drel_enc);
-  const auto after_data = al_fx_add(data_off, data_sz);
+  const auto after_data = al_fx_add(al_fx_add(data_off, data_sz), al_fx_add(leaf_pad, leaf_sz));
   const auto rel_base = xa_macho_align_up(after_data, int64_t{8});
   const auto rel_pad = al_fx_sub(rel_base, after_data);
   const auto trel_off = al_if((n_trel > int64_t{0}), [&]() { return rel_base; }, [&]() { return int64_t{0}; });
@@ -2218,13 +2254,16 @@ inline std::string al_bytes_u64(int64_t) { return std::string(8, '\0'); }
     n_loc,
     n_extdef,
     after_glob,
-    n_undef
+    n_undef,
+    al_if(al_is_null(leaf_str), [&]() { return nullptr; }, [&]() { return std::vector<AlVal>{leaf_addr, leaf_sz, al_fx_add(fileoff, leaf_addr)}; })
   );
   return al_bytes_concat(al_list(
     hdr_str,
     text_str2,
     xa_macho_zeros_str(text_pad),
     xa_macho_patch_data_str(data_str, int64_t{0}, data_pats, nullptr),
+    xa_macho_zeros_str(leaf_pad),
+    al_if(al_is_null(leaf_str), [&]() { return ""; }, [&]() { return leaf_str; }),
     xa_macho_zeros_str(rel_pad),
     trel_str,
     xa_macho_relocs_str_loop(drel_enc, nullptr, int64_t{0}, nullptr),

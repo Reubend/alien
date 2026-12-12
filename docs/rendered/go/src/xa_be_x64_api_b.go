@@ -1617,9 +1617,13 @@ func xaBeX64CompileFnLegalized(airLFn0 any, fnLblMap any, dataMap any, cmod any,
 			bjoinM := xaBeX64MapOrNil(xaBeX64BuildBoolJoins(blks, 0, nblks, useCntM, map[any]any{}))
 			emitOrd0 := xaBeX64PartitionColdOrderEx(xaAirRaResOrder(raRes), blks, bjoinM, nil, nil)
 			emitOrd := xaBeX64R3LatchFallthrough(emitOrd0, blks, airLFn)
-			fr0 := xaBeX64FrWithScratch(
-				xaBeX64BuildFrameOpts(airLFn, mfn, raRes, vrepM, alSym("try-frameless")),
-				target,
+			xcands := func() any { if ((!(td == nil)) && alTruthy(xaTgtWin64AbiP(td)) && (!(xaBeLeafCtxOf(dataMap) == nil))) { return []any{5, 4, 3, 2, 1, 0} }; return nil }()
+			fr0 := xaBeX64FrWithXmmCands(
+				xaBeX64FrWithScratch(
+					xaBeX64BuildFrameOpts(airLFn, mfn, raRes, vrepM, alSym("try-frameless")),
+					target,
+				),
+				xcands,
 			)
 			res0 := xaBeX64EmitFnBodySvTd(
 				airLFn,
@@ -1646,9 +1650,12 @@ func xaBeX64CompileFnLegalized(airLFn0 any, fnLblMap any, dataMap any, cmod any,
 			needRetry := alAnd(xaBeX64FrFramelessP(fr0), func() any { return xaBeX64IrUsesNegRbpP(alHead(res0)) })
 			fr := func() any {
 				if alTruthy(needRetry) {
-					return xaBeX64FrWithScratch(
-						xaBeX64BuildFrameOpts(airLFn, mfn, raRes, vrepM, alSym("force-frame")),
-						target,
+					return xaBeX64FrWithXmmCands(
+						xaBeX64FrWithScratch(
+							xaBeX64BuildFrameOpts(airLFn, mfn, raRes, vrepM, alSym("force-frame")),
+							target,
+						),
+						xcands,
 					)
 				} else {
 					return fr0

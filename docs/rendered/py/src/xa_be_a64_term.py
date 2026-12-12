@@ -1991,7 +1991,9 @@ def xa_be_a64_lower_term_g2(st, opstr, args, data_map, loc_map, vmap, fr):
             return xa_be_a64_emit([sym("br"), 16], __th_30)
     elif al_equal(opstr, "trap"):
         kind = xa_be_a64_op_str(xa_air_v_op_arg1(head(args)))
-        if al_equal(kind, "user"):
+        if al_equal(kind, "leaf_bail"):
+            return xa_be_a64_leaf_bail_lower(data_map, st)
+        elif al_equal(kind, "user"):
             targs = tail(args)
             argc = xa_list_len(targs)
             __th_1 = st

@@ -221,10 +221,10 @@ func xaBeX64EmitXmmBinopEx(_ xxOp: Any?, _ dstXloc: Any?, _ opA: Any?, _ opB: An
     let ldOp = ((simd16P != nil || xaBeX64FrHasSimd(fr) != nil) ? 97 : 95)
     let stOp = ((simd16P != nil || xaBeX64FrHasSimd(fr) != nil) ? 98 : 96)
     let immBF32 = (ety == "f32" && !(bVarP != nil))
-    let rD = (dx >= 0 ? dx : xaBeX64PickXmmTemp((bx >= 0 ? [bx] : nil)))
+    let rD = (dx >= 0 ? dx : xaBeX64PickXmmTemp(fr, (bx >= 0 ? [bx] : nil)))
     let st0 = (dx < 0 ? xaBeX64EmitXmmTmpSaveOp(fr, stOp, tmp0, rD, st) : st)
     if (f32CvtP != nil || immBF32 != nil || (bx >= 0 && bx == rD && !(aXloc == bXloc))) {
-        let t1 = xaBeX64PickXmmTemp([rD, (ax >= 0 ? ax : -1), (bx >= 0 ? bx : -1)])
+        let t1 = xaBeX64PickXmmTemp(fr, [rD, (ax >= 0 ? ax : -1), (bx >= 0 ? bx : -1)])
         let s1 = ({
             let __th_1 = st0
             let __th_2 = xaBeX64EmitXmmTmpSaveOp(fr, stOp, tmp1, t1, __th_1)
@@ -258,7 +258,7 @@ func xaBeX64EmitXmmBinopEx(_ xxOp: Any?, _ dstXloc: Any?, _ opA: Any?, _ opB: An
             if bx >= 0 {
                 return xaBeX64Emit([xxOp, rD, bx], st1)
             } else {
-                let t1 = xaBeX64PickXmmTemp([rD])
+                let t1 = xaBeX64PickXmmTemp(fr, [rD])
                 let __th_1 = st1
                 let __th_2 = xaBeX64EmitXmmTmpSaveOp(fr, stOp, tmp1, t1, __th_1)
                 let __th_3 = xaBeX64LoadOpXmmTyped(opB, ety, t1, locMap, vmap, fr, dataMap, __th_2)
@@ -316,8 +316,8 @@ func xaBeX64EmitFcmpFlags(_ args: Any?, _ valtbl: Any?, _ locMap: Any?, _ vmap: 
     let tmp1 = xaBeX64FrTmp1(fr)
     let needTl = (f32P != nil || lx < 0)
     let needTr = (f32P != nil || rx < 0)
-    let tl = (!(needTl != nil) ? lx : xaBeX64PickXmmTemp((rx >= 0 ? [rx] : nil)))
-    let tr = (!(needTr != nil) ? rx : xaBeX64PickXmmTemp([tl, (lx >= 0 ? lx : -1)]))
+    let tl = (!(needTl != nil) ? lx : xaBeX64PickXmmTemp(fr, (rx >= 0 ? [rx] : nil)))
+    let tr = (!(needTr != nil) ? rx : xaBeX64PickXmmTemp(fr, [tl, (lx >= 0 ? lx : -1)]))
     let s0 = ({
         if needTl != nil {
             let __th_1 = st
@@ -834,7 +834,7 @@ func xaBeX64EmitVLoad(_ d0Xloc: Any?, _ d0Ty: Any?, _ rem: Any?, _ locMap: Any?,
     let vi = xaBeX64VecInfo(d0Ty)
     let tb = nth(3, vi)
     let dx = xaBeX64OpXmmId(d0Xloc)
-    let tx = (dx >= 0 ? dx : xaBeX64PickXmmTemp(nil))
+    let tx = (dx >= 0 ? dx : xaBeX64PickXmmTemp(fr, nil))
     let areg = xaBeX64PickGprTemp(nil)
     let tmp0 = xaBeX64FrTmp0(fr)
     let tmp1 = xaBeX64FrTmp1(fr)
@@ -870,7 +870,7 @@ func xaBeX64EmitVLoad(_ d0Xloc: Any?, _ d0Ty: Any?, _ rem: Any?, _ locMap: Any?,
 func xaBeX64EmitVStore(_ vty: Any?, _ rem: Any?, _ locMap: Any?, _ vmap: Any?, _ fr: Any?, _ dataMap: Any?, _ st: Any?) -> Any? {
     let vi = xaBeX64VecInfo(vty)
     let tb = nth(3, vi)
-    let tx = xaBeX64PickXmmTemp(nil)
+    let tx = xaBeX64PickXmmTemp(fr, nil)
     let areg = xaBeX64PickGprTemp(nil)
     let tmp0 = xaBeX64FrTmp0(fr)
     let tmp1 = xaBeX64FrTmp1(fr)
@@ -943,7 +943,7 @@ func xaBeX64EmitVBroadcast(_ d0Xloc: Any?, _ d0Ty: Any?, _ srcOp: Any?, _ locMap
     let vi = xaBeX64VecInfo(d0Ty)
     let ety = nth(0, vi)
     let dx = xaBeX64OpXmmId(d0Xloc)
-    let tx = (dx >= 0 ? dx : xaBeX64PickXmmTemp(nil))
+    let tx = (dx >= 0 ? dx : xaBeX64PickXmmTemp(fr, nil))
     let tmp0 = xaBeX64FrTmp0(fr)
     let tmp1 = xaBeX64FrTmp1(fr)
     let constRep = (xaAirVOpTag(srcOp) == "imm-i" ? xaBeX64ConstBcastRep64(ety, xaAirVOpArg1(srcOp)) : nil)
@@ -1236,8 +1236,8 @@ func xaBeX64EmitVLaneOp(_ opstr: Any?, _ d0Xloc: Any?, _ vty: Any?, _ opA: Any?,
     let tmp2 = xaBeX64FrTmp2(fr)
     let bx = ((opB != nil && xaAirVOpTag(opB) == "var") ? xaBeX64OpXmmId(xaBeX64VregLoc(xaAirVOpArg1(opB), locMap, vmap, fr)) : -1)
     let cx = ((opC != nil && xaAirVOpTag(opC) == "var") ? xaBeX64OpXmmId(xaBeX64VregLoc(xaAirVOpArg1(opC), locMap, vmap, fr)) : -1)
-    let tx = xaBeX64PickXmmTemp([bx, cx])
-    let t2 = xaBeX64PickXmmTemp([tx, bx, cx])
+    let tx = xaBeX64PickXmmTemp(fr, [bx, cx])
+    let t2 = xaBeX64PickXmmTemp(fr, [tx, bx, cx])
     let isFl = (ety == "f64" || ety == "f32")
     let s0 = ({
         let __th_1 = st
@@ -1343,7 +1343,7 @@ private func xaBeX64FpxSave(_ xs: Any?, _ off: Any?, _ save: Any?, _ fr: Any?, _
 /// F16C widens the low four half lanes; a legacy shuffle selects lanes 4..7 without modifying the input.
 private func xaBeX64F16Widen(_ vecP: Any?, _ dst: Any?, _ a: Any?, _ hi: Any?, _ lm: Any?, _ vm: Any?, _ fr: Any?, _ dm: Any?, _ st: Any?) -> Any? {
     let dx = xaBeX64OpXmmId(dst)
-    let r = (dx >= 0 ? dx : xaBeX64PickXmmTemp(nil))
+    let r = (dx >= 0 ? dx : xaBeX64PickXmmTemp(fr, nil))
     let saved = ((dx < 0 && !((xaBeX64XmmFreeP(fr, r)) != nil)) ? [r] : nil)
     let nb = (xaBeX64FrHasSimd(fr) != nil ? 32 : 16)
     let s = ({
@@ -1381,7 +1381,7 @@ private func xaBeX64F16Widen(_ vecP: Any?, _ dst: Any?, _ a: Any?, _ hi: Any?, _
 
 /// Narrow one lane and canonicalize every half NaN in the integer domain, ignoring the converted NaN's sign/payload.
 private func xaBeX64F16NarrowS(_ dst: Any?, _ x: Any?, _ lm: Any?, _ vm: Any?, _ fr: Any?, _ dm: Any?, _ st: Any?) -> Any? {
-    let r = xaBeX64PickXmmTemp(nil)
+    let r = xaBeX64PickXmmTemp(fr, nil)
     let saved = ((xaBeX64XmmFreeP(fr, r)) != nil ? nil : [r])
     let nb = (xaBeX64FrHasSimd(fr) != nil ? 32 : 16)
     let nan = xaBeX64NewLbl(".Lf16nan_", st)
@@ -1476,17 +1476,17 @@ func xaBeX64EmitHwFmaEx(_ packedP: Any?, _ subP: Any?, _ ety: Any?, _ dst: Any?,
     let ax = xaBeX64OpXmmReg(opA, locMap, vmap, fr)
     let bx = xaBeX64OpXmmReg(opB, locMap, vmap, fr)
     let cx = xaBeX64OpXmmReg(opC, locMap, vmap, fr)
-    let rd = (dx >= 0 ? dx : xaBeX64PickXmmTemp([ax, bx, cx]))
+    let rd = (dx >= 0 ? dx : xaBeX64PickXmmTemp(fr, [ax, bx, cx]))
     let forbid = [rd, ax, bx, cx]
     let saveA = (ax < 0 || (ax == rd && !(cx == rd)))
-    let ra = (saveA != nil ? xaBeX64PickXmmTemp(forbid) : ax)
+    let ra = (saveA != nil ? xaBeX64PickXmmTemp(fr, forbid) : ax)
     let sameAb = (saveA != nil && opA == opB)
     let saveB = (!(sameAb != nil) && (bx < 0 || (bx == rd && !(cx == rd))))
     let rb = ({
         if sameAb != nil {
             return ra
         } else if saveB != nil {
-            return xaBeX64PickXmmTemp((ra, forbid))
+            return xaBeX64PickXmmTemp(fr, (ra, forbid))
         } else {
             return bx
         }
@@ -1601,7 +1601,7 @@ func xaBeX64EmitVMovemask(_ d0Xloc: Any?, _ srcOp: Any?, _ valtbl: Any?, _ locMa
     let eb = nth(2, vi)
     let dg = xaBeX64OpGprId(d0Xloc)
     let t0 = (dg >= 0 ? dg : xaBeX64PickGprTemp(nil))
-    let tx = xaBeX64PickXmmTemp(nil)
+    let tx = xaBeX64PickXmmTemp(fr, nil)
     let tmp0 = xaBeX64FrTmp0(fr)
     let tmp1 = xaBeX64FrTmp1(fr)
     let s0 = (dg < 0 ? xaBeX64Emit([3, 5, tmp1, t0], st) : st)
@@ -1772,10 +1772,10 @@ func xaBeX64EmitVReduce(_ d0Xloc: Any?, _ args: Any?, _ valtbl: Any?, _ locMap: 
     let isFl = (ety == "f64" || ety == "f32")
     let tmp0 = xaBeX64FrTmp0(fr)
     let tmp1 = xaBeX64FrTmp1(fr)
-    let tx = (xaBeX64OpXmmId(d0Xloc) >= 0 ? xaBeX64OpXmmId(d0Xloc) : xaBeX64PickXmmTemp(nil))
+    let tx = (xaBeX64OpXmmId(d0Xloc) >= 0 ? xaBeX64OpXmmId(d0Xloc) : xaBeX64PickXmmTemp(fr, nil))
     if isFl != nil {
         let dx = xaBeX64OpXmmId(d0Xloc)
-        let t2 = xaBeX64PickXmmTemp([tx])
+        let t2 = xaBeX64PickXmmTemp(fr, [tx])
         let s0 = (dx < 0 ? xaBeX64Emit([98, 5, tmp1, tx], st) : st)
         let s1 = ({
             let __th_1 = s0
@@ -2654,7 +2654,7 @@ func xaBeX64EmitVExtractMem(_ srcOp: Any?, _ k: Any?, _ d0Xloc: Any?, _ d0Ty: An
     let tmp0 = xaBeX64FrTmp0(fr)
     let off = tmp0 + (k * db)
     let dx = xaBeX64OpXmmId(d0Xloc)
-    let tx = xaBeX64PickXmmTemp((dx >= 0 ? [dx] : nil))
+    let tx = xaBeX64PickXmmTemp(fr, (dx >= 0 ? [dx] : nil))
     let s0 = ({
         let __th_1 = st
         let __th_2 = xaBeX64Emit([12, 4, 16], __th_1)
@@ -2708,7 +2708,7 @@ func xaBeX64EmitVWidenMem(_ srcOp: Any?, _ d0Xloc: Any?, _ d0Ty: Any?, _ locMap:
     let tmp0 = xaBeX64FrTmp0(fr)
     let tmp1 = xaBeX64FrTmp1(fr)
     let dx = xaBeX64OpXmmId(d0Xloc)
-    let tx = xaBeX64PickXmmTemp((dx >= 0 ? [dx] : nil))
+    let tx = xaBeX64PickXmmTemp(fr, (dx >= 0 ? [dx] : nil))
     let __th_1 = ({
         let __th_1 = st
         let __th_2 = xaBeX64Emit([12, 4, 16], __th_1)

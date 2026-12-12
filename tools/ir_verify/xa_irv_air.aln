@@ -2005,6 +2005,30 @@
       ((xav-air-rt-tagged-val-name-p cn) (xav-air-tail-val-ret-err (cat "tailcall.rt to " (xav-air-ty-name cn)) frets))
       (t nil))))
 
+;; Normalize one trap-kind operand over every accepted spelling (bare string or symbol, `(sym k)`, `(kind k)`,
+;; `(str "k")`), returning the lower-case kind string or nil.
+(def xav-air-trap-kind-norm (a) -> (? str)
+  (cond
+    ((or (stringp a) (symbolp a)) (xav-air-id a))
+    ((and (pairp a) (pairp (cdr a)) (member (xav-air-id (car a)) '("sym" "kind" "str")))
+     (let ((k (nth 1 a))) (if (or (stringp k) (symbolp k)) (xav-air-id k) nil)))
+    (t nil)))
+
+;; alien-ir-verify never accepts the compiler-internal leaf-clone bailout trap kind `leaf_bail` (in any spelling):
+;; it is legal only inside a verified backend leaf clone, never in user/module AIR (ALIEN-LEAF-CABI-DESIGN 5.1).
+(def xav-air-leaf-bail-err ((args any)) -> (? str)
+  (if (and (pairp args) (equal (xav-air-trap-kind-norm (car args)) "leaf_bail"))
+    "trap kind leaf_bail is reserved for compiler leaf clones"
+    nil))
+
+;; Function attributes reserved for privileged runtime modules: alien-ir-verify checks unprivileged modules only, so
+;; `noguard` and `no-tc` are each rejected unconditionally (ALIEN-LEAF-CABI-DESIGN Section 5.1).
+(def xav-air-fn-priv-attr-err ((fn-name str) fn-attrs) -> (? str)
+  (cond
+    ((xav-air-list-has-id-p fn-attrs "noguard") (cat fn-name ": function attr noguard requires a privileged module"))
+    ((xav-air-list-has-id-p fn-attrs "no-tc") (cat fn-name ": function attr no-tc requires a privileged module"))
+    (t nil)))
+
 ;; Check a terminator (xa-air-v-check-term-struct): a known terminator op of the right arity, a b1 br condition, a val
 ;; or raw-integer switch scrutinee, val-only h.catch-ret values (the unwinder delivers them as vals), returns against
 ;; the function results (a var-results function may return fewer), tail-call typing, no raw ptr outside a typed
@@ -2028,6 +2052,7 @@
               ((or (equal op "tailcall") (equal op "tailcall.u") (equal op "tailcall.clo") (equal op "tailcall.rt"))
                (xav-air-tailcall-types-err op args (nth 3 term) env))
               ((equal op "jump") nil)
+              ((and (equal op "trap") (not (null (xav-air-leaf-bail-err args)))) (xav-air-leaf-bail-err args))
               (t (xav-air-ptr-opnds-err op args args val-ty 0)))))
     (if (not (null e))
       (cat pfx e)
@@ -2186,7 +2211,8 @@
                                              (tenv (vec (at menv 0) (at menv 1) val-ty
                                                         (xav-air-blk-param-tys blks (map)) frets vr-p (at menv 2) fn-ffi-p))
                                              (ty-err (if (null dom-err)
-                                                       (or (xav-air-fn-sig-err fn-name (xav-air-pair-tys fparams nil) frets vr-p)
+                                                       (or (xav-air-fn-priv-attr-err fn-name fn-attrs)
+                                                           (xav-air-fn-sig-err fn-name (xav-air-pair-tys fparams nil) frets vr-p)
                                                            (xav-air-blk-params-valid-err blks fn-name)
                                                            (xav-air-check-blks-types blks tenv fn-name))
                                                        nil)))

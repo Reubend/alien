@@ -2345,7 +2345,9 @@ pub fn xa_be_x64_lower_term_catch_ret(args: Val, loc_map: Val, vmap: Val, fr: Va
 /// Lower a `trap` terminator (user `error` w/ argv, typed `i64`-guard trap w/ bad value, or unary rt_err_* trap).
 pub fn xa_be_x64_lower_term_trap(args: Val, air_fn: Val, loc_map: Val, vmap: Val, fr: Val, data_map: Val, st: Val) -> Val {
     let kind = xa_air_v_op_arg1(head(args)).to_string();
-    if (kind == "user") {
+    if (kind == "leaf_bail") {
+        xa_be_x64_leaf_bail_lower(data_map, st)
+    } else if (kind == "user") {
         let targs = tail(args);
         let argc = xa_list_len(targs);
         let st1 = xa_be_x64_stage_argv_loop(targs, 0, argc, fr, loc_map, vmap, data_map, st);

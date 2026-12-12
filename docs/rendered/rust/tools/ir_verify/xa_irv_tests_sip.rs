@@ -7156,7 +7156,7 @@ fn xav_a64_r191g_v2_xstr_dump(fname: String, insts: Vec<Val>, adr_idx: i64) -> V
                 vec![vec![sym("a"), sym("val")], vec![sym("b"), sym("val")]],
                 sym("->"),
                 vec![sym("val")],
-                vec![sym("attrs"), sym("noguard")],
+                vec![sym("attrs")],
                 vec![
                     sym("block"),
                     sym("b0"),
@@ -7954,7 +7954,7 @@ pub fn xav_a64_neg_r191g_cases_b() -> Vec<Val> {
                         vec![vec![sym("a"), sym("val")]],
                         sym("->"),
                         vec![sym("val")],
-                        vec![sym("attrs"), sym("noguard")],
+                        vec![sym("attrs")],
                         vec![
                             sym("block"),
                             sym("b0"),
@@ -7969,7 +7969,7 @@ pub fn xav_a64_neg_r191g_cases_b() -> Vec<Val> {
                         vec![vec![sym("a"), sym("val")]],
                         sym("->"),
                         vec![sym("val")],
-                        vec![sym("attrs"), sym("noguard")],
+                        vec![sym("attrs")],
                         vec![
                             sym("block"),
                             sym("b0"),
@@ -8271,7 +8271,7 @@ fn xav_a64_r191h_v2_str_dump(fname: String, s: String, insts: Vec<Val>) -> Vec<V
                 vec![vec![sym("a"), sym("val")], vec![sym("b"), sym("val")]],
                 sym("->"),
                 vec![sym("val")],
-                vec![sym("attrs"), sym("noguard")],
+                vec![sym("attrs")],
                 vec![
                     sym("block"),
                     sym("b0"),
@@ -8388,7 +8388,7 @@ pub fn xav_a64_neg_r191h_cases_b() -> Vec<Val> {
                         vec![vec![sym("a"), sym("val")], vec![sym("b"), sym("val")]],
                         sym("->"),
                         vec![sym("val")],
-                        vec![sym("attrs"), sym("noguard")],
+                        vec![sym("attrs")],
                         vec![
                             sym("block"),
                             sym("b0"),
@@ -8408,7 +8408,7 @@ pub fn xav_a64_neg_r191h_cases_b() -> Vec<Val> {
                         vec![vec![sym("a"), sym("val")], vec![sym("b"), sym("val")]],
                         sym("->"),
                         vec![sym("val")],
-                        vec![sym("attrs"), sym("noguard")],
+                        vec![sym("attrs")],
                         vec![
                             sym("block"),
                             sym("b0"),

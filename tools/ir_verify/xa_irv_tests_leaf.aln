@@ -1,0 +1,59 @@
+;;; tools/ir_verify/xa_irv_tests_leaf.aln -- alien-ir-verify negative fixtures for the Wave 4A-1 leaf verifier rules
+;;; (docs/ALIEN-LEAF-CABI-DESIGN.md Section 5.1): unprivileged `noguard` and `no-tc` function attributes are rejected
+;;; as SEPARATE fixtures, and the compiler-internal trap kind `leaf_bail` is rejected in every accepted spelling.
+
+;; Leaf-verifier negative AIR fixtures, each `(name . air-module-form)`.
+(def- xav-air-neg-leaf-cases () -> list
+  (list
+    (cons "air-neg-leaf-noguard-only"
+      '(air-module m
+         (func f ((x val)) -> (val)
+           (attrs noguard)
+           (block entry ((x val)) (ret x)))))
+    (cons "air-neg-leaf-no-tc-only"
+      '(air-module m
+         (func f ((x val)) -> (val)
+           (attrs no-tc)
+           (block entry ((x val)) (ret x)))))
+    (cons "air-neg-leaf-bail-str"
+      '(air-module m
+         (func f ((x val)) -> (val)
+           (block entry ((x val)) (trap "leaf_bail")))))
+    ;; A bare symbol parses as an SSA operand, so bind one named leaf_bail: only the trap-kind rule can reject it.
+    (cons "air-neg-leaf-bail-sym"
+      '(air-module m
+         (func f ((leaf_bail val)) -> (val)
+           (block entry ((leaf_bail val)) (trap leaf_bail)))))
+    (cons "air-neg-leaf-bail-imm-sym"
+      '(air-module m
+         (func f ((x val)) -> (val)
+           (block entry ((x val)) (trap (sym leaf_bail))))))
+    (cons "air-neg-leaf-bail-imm-kind"
+      '(air-module m
+         (func f ((x val)) -> (val)
+           (block entry ((x val)) (trap (kind leaf_bail))))))
+    (cons "air-neg-leaf-bail-imm-str"
+      '(air-module m
+         (func f ((x val)) -> (val)
+           (block entry ((x val)) (trap (str "leaf_bail"))))))
+    (cons "air-neg-leaf-bail-cold-branch"
+      '(air-module m
+         (func f ((x val)) -> (val)
+           (block entry ((x val))
+             (= (w i64) (l.val.bits x))
+             (= (c b1) (l.eq w (i 7)))
+             (br c bail ok))
+           (block ok () (ret x))
+           (block bail () (attrs cold) (trap "leaf_bail")))))))
+
+;; Expected rejection reasons for `xav-air-neg-leaf-cases`.
+(def xav-air-neg-expected-leaf () -> xai-str-pair-list
+  (list
+    (cons "air-neg-leaf-noguard-only" "f: function attr noguard requires a privileged module")
+    (cons "air-neg-leaf-no-tc-only" "f: function attr no-tc requires a privileged module")
+    (cons "air-neg-leaf-bail-str" "trap kind leaf_bail is reserved for compiler leaf clones")
+    (cons "air-neg-leaf-bail-sym" "trap kind leaf_bail is reserved for compiler leaf clones")
+    (cons "air-neg-leaf-bail-imm-sym" "trap kind leaf_bail is reserved for compiler leaf clones")
+    (cons "air-neg-leaf-bail-imm-kind" "trap kind leaf_bail is reserved for compiler leaf clones")
+    (cons "air-neg-leaf-bail-imm-str" "trap kind leaf_bail is reserved for compiler leaf clones")
+    (cons "air-neg-leaf-bail-cold-branch" "trap kind leaf_bail is reserved for compiler leaf clones")))

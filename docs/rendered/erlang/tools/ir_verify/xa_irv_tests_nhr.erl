@@ -2827,7 +2827,7 @@ xav_pol_air_bound_dump(Fname, Insts) ->
         [
             'air-module',
             m,
-            [func, al_sym(Fname), [[a, val]], '->', [val], [attrs, noguard], [block, b0, [[a, val]], [ret, a]]]
+            [func, al_sym(Fname), [[a, val]], '->', [val], [attrs], [block, b0, [[a, val]], [ret, a]]]
         ],
         [[Fname, 0, 16, true, Insts, nil, [ev, 1]]]
     ].
@@ -3399,7 +3399,7 @@ xav_pol_neg_t2_rmv_cases() ->
                     [[a, val]],
                     '->',
                     [val, val],
-                    [attrs, noguard, 'closed-world', 'raw-mv'],
+                    [attrs, 'closed-world', 'raw-mv'],
                     [block, b0, [[a, val]], [ret, a, a]]
                 ]
             ],
@@ -3457,7 +3457,7 @@ xav_pol_neg_t2_rmv_cases() ->
                     [[a, val]],
                     '->',
                     [val, val],
-                    [attrs, noguard, 'closed-world', 'raw-mv'],
+                    [attrs, 'closed-world', 'raw-mv'],
                     [block, b0, [[a, val]], [ret, a, a]]
                 ]
             ],

@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 156 fns, 0 structs | 9 effectful]
+// [Alien pure view (rust) | 158 fns, 0 structs | 9 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -2702,7 +2702,18 @@ pub fn xa_be_a64_emit_c_tramp_core_lse_err_opt(c_sym: Val, alien_fn: Val, params
         let __th_18 = cons(vec![sym("lbl"), cb_nj], __th_17);
         let __th_19 = cons(vec![sym("add-i12"), 11, 28, 17], __th_18);
         let __th_20 = cons(vec![sym("cmp-r"), 10, 11], __th_19);
-        let __th_21 = cons(vec![sym("bcond"), "cs", "rt_err_catch_depth"], __th_20);
+        let __th_21 = cons(
+            vec![
+                if (al_truthy(&(lib_p)) && (!al_truthy(&(xa_obj_leaf_short_catch_p(tgt_desc))))) {
+                    sym("bcond-far")
+                } else {
+                    sym("bcond")
+                },
+                "cs",
+                "rt_err_catch_depth"
+            ],
+            __th_20
+        );
         let __th_22 = cons(vec![sym("b"), cb_push], __th_21);
         let __th_23 = cons(vec![sym("lbl"), cb_zero], __th_22);
         let __th_24 = cons(vec![sym("add-i12"), 10, 28, 2], __th_23);
@@ -2835,7 +2846,7 @@ pub fn xa_be_a64_leaf_fix_regs(params: Val, i: Val, acc: Val) -> Val {
         let fty = xa_be_x64_param_fty(head(params));
         if (fty == "f64") {
             xa_be_a64_leaf_fix_regs(tail(params), i, acc)
-        } else if al_truthy(&(xa_be_x64_leaf_int_fty_p(fty))) {
+        } else if al_truthy(&(xa_be_leaf_tagged_fty_p(fty))) {
             xa_be_a64_leaf_fix_regs(tail(params), al_wrap((i + 1)), cons(i, acc))
         } else {
             xa_be_a64_leaf_fix_regs(tail(params), al_wrap((i + 1)), acc)
@@ -3264,7 +3275,10 @@ pub fn xa_be_a64_leaf_check_args(ps: Val, i: Val, slow: Val, acc: Val) -> Val {
             let a = (if ((fty == "i64") || (fty == "int")) { cons(
                 vec![sym("bcond"), "ne", slow],
                 cons(vec![sym("cmp-r"), i, 9], cons(vec![sym("sbfm"), 9, i, 0, 60], acc))
-            ) } else { (if ((fty == "u64") || (fty == "c-ptr")) { cons(vec![sym("cbnz"), 9, slow], cons(vec![sym("ubfm"), 9, i, 60, 63], acc)) } else { acc }) });
+            ) } else { (if ((fty == "u64") || (fty == "c-ptr") || (fty == "leaf-ptr56")) { cons(
+                vec![sym("cbnz"), 9, slow],
+                cons(vec![sym("ubfm"), 9, i, (if (fty == "leaf-ptr56") { 56 } else { 60 }), 63], acc)
+            ) } else { acc }) });
             xa_be_a64_leaf_check_args(tail(ps), al_wrap((i + 1)), slow, a)
         }
     }
@@ -3285,7 +3299,7 @@ pub fn xa_be_a64_leaf_tag_args(ps: Val, i: Val, acc: Val) -> Val {
                 let __th_3 = cons(vec![sym("movz"), 10, 7, 0], __th_2);
                 let __th_4 = cons(vec![sym("tst-bm"), i, 0, 7], __th_3);
                 cons(vec![sym("csel"), i, 9, 10, "ne"], __th_4)
-            } } else { (if (fty == "i32") { cons(vec![sym("ubfm"), i, i, 61, 60], cons(vec![sym("sbfm"), i, i, 0, 31], acc)) } else { (if (fty == "u32") { cons(vec![sym("ubfm"), i, i, 61, 31], acc) } else { cons(vec![sym("ubfm"), i, i, 61, 60], acc) }) }) });
+            } } else { (if (fty == "i32") { cons(vec![sym("ubfm"), i, i, 61, 60], cons(vec![sym("sbfm"), i, i, 0, 31], acc)) } else { (if (fty == "u32") { cons(vec![sym("ubfm"), i, i, 61, 31], acc) } else { (if (fty == "leaf-raw64") { acc } else { (if (fty == "leaf-rawbool") { cons(vec![sym("cset"), i, "ne"], cons(vec![sym("tst-bm"), i, 0, 7], acc)) } else { cons(vec![sym("ubfm"), i, i, 61, 60], acc) }) }) }) }) });
             xa_be_a64_leaf_tag_args(tail(ps), al_wrap((i + 1)), a)
         }
     }
@@ -3295,7 +3309,13 @@ pub fn xa_be_a64_leaf_tag_args(ps: Val, i: Val, acc: Val) -> Val {
 /// All fallback branches precede argument changes; the original C ABI frame and
 /// argument registers are untouched. Use direct page relocations to local data.
 pub fn xa_be_a64_leaf_entry(c_sym: Val, params: Val, clone: Val, general: Val) -> Val {
-    let slow = concat(".Ltramp_slow_a64_", c_sym);
+    xa_be_a64_leaf_entry_tags(c_sym, params, clone, general, None)
+}
+
+/// Tag-aware AArch64 leaf entry: representation tags (nil for the int-only paths) pick each argument's check/packing.
+pub fn xa_be_a64_leaf_entry_tags(c_sym: Val, params0: Val, clone: Val, general: Val, tags: Val) -> Val {
+    let params = xa_be_leaf_entry_params(params0, tags);
+    let slow = xa_be_leaf_slow_lbl(c_sym);
     let guards = {
         let __th_1 = vec![vec![sym("lbl"), c_sym]];
         let __th_2 = cons(vec![sym("adr-lbl"), 9, "rt_lib_init_state"], __th_1);
@@ -3310,7 +3330,13 @@ pub fn xa_be_a64_leaf_entry(c_sym: Val, params: Val, clone: Val, general: Val) -
         cons(vec![sym("cbnz"), 9, slow], __th_10)
     };
     let entry = xa_be_a64_leaf_tag_args(params, 0, xa_be_a64_leaf_check_args(params, 0, slow, guards));
-    xa_rev_prepend(entry, xa_append_fast(clone, cons(vec![sym("lbl"), slow], tail(general))))
+    xa_rev_prepend(
+        entry,
+        cons(
+            vec![sym("lbl"), xa_be_leaf_fast_lbl(c_sym)],
+            xa_append_fast(clone, cons(vec![sym("lbl"), slow], tail(general)))
+        )
+    )
 }
 
 /// Pair each AIR function with its emitted AArch64 body, keyed by the backend
@@ -3330,8 +3356,10 @@ pub fn xa_be_a64_leaf_index(funcs: Val, irs: Val, idx: Val) -> Val {
     }
 }
 
-/// Build the verified AArch64 register-only leaf body clone of export d (target label flbl) from idx, or nil.
-pub fn xa_be_a64_leaf_clone_try(d: Val, flbl: Val, idx: Val) -> Val {
+/// Build the verified AArch64 register-only leaf body clone of export d (target label flbl) from idx as
+/// `(clone . tags)` (tags nil for the int-only path), or nil. Unified clones holding a `(trap "leaf_bail")` decline:
+/// lowering it needs the explicit internal clone context of the framed Tier-2 codegen (Section 3.5).
+pub fn xa_be_a64_leaf_clone_try_tags(d: Val, flbl: Val, idx: Val) -> Val {
     let hit = (if idx.is_none() { None } else { idx.get(flbl) });
     let c_sym = xa_ffi_exp_c_sym(d);
     let ps = xa_ffi_exp_params(d);
@@ -3349,14 +3377,34 @@ pub fn xa_be_a64_leaf_clone_try(d: Val, flbl: Val, idx: Val) -> Val {
     if (!al_truthy(&(ok_hdr))) {
         None
     } else if al_truthy(&(has_f64)) {
-        let lfn = xa_be_leaf_unbox_air(head(hit), ps, rt);
-        if lfn.is_none() {
+        let u = xa_be_leaf_unbox_air_tags(head(hit), ps, rt);
+        let cl = if (u.is_none() || al_truthy(&(xa_be_leaf_fn_has_bail_p(head(u))))) {
             None
         } else {
-            xa_be_a64_leaf_compile_clone(lfn, flbl, c_sym, ps, rt)
+            xa_be_a64_leaf_compile_clone_tags(head(u), flbl, c_sym, ps, tail(u))
+        };
+        if cl.is_none() {
+            None
+        } else {
+            cons(cl, tail(u))
         }
     } else if al_truthy(&(xa_be_x64_leaf_air_ok_p(head(hit), ps, rt))) {
-        xa_be_a64_leaf_clone(tail(hit), flbl, c_sym, xa_be_a64_leaf_fix_regs(ps, 0, None), xa_list_len(ps), rt)
+        let cl = xa_be_a64_leaf_clone(tail(hit), flbl, c_sym, xa_be_a64_leaf_fix_regs(ps, 0, None), xa_list_len(ps), rt);
+        if cl.is_none() {
+            None
+        } else {
+            cons(cl, None)
+        }
+    } else {
+        None
+    }
+}
+
+/// Legacy clone entry for the shared freestanding trampoline (packs arguments without representation tags).
+pub fn xa_be_a64_leaf_clone_try(d: Val, flbl: Val, idx: Val) -> Val {
+    let r = xa_be_a64_leaf_clone_try_tags(d, flbl, idx);
+    if (pairp(r) && al_truthy(&(xa_be_leaf_legacy_tags_p(tail(r))))) {
+        head(r)
     } else {
         None
     }
@@ -3364,16 +3412,7 @@ pub fn xa_be_a64_leaf_clone_try(d: Val, flbl: Val, idx: Val) -> Val {
 
 /// Keep the ordinary trampoline unless both independent proofs pass.
 pub fn xa_be_a64_leaf_tramp(d: Val, flbl: Val, idx: Val, general: Val) -> Val {
-    let clone = if (pairp(general) && (head(general) == vec![sym("lbl"), xa_ffi_exp_c_sym(d)])) {
-        xa_be_a64_leaf_clone_try(d, flbl, idx)
-    } else {
-        None
-    };
-    if clone.is_none() {
-        general
-    } else {
-        xa_be_a64_leaf_entry(xa_ffi_exp_c_sym(d), xa_ffi_exp_params(d), clone, general)
-    }
+    xa_be_a64_leaf_tramp3_try(d, flbl, idx, general)
 }
 
 /// Common entry shape for MIR mutation cases, with a genuinely dead failure block.

@@ -5995,7 +5995,8 @@ function xaObjX64CollectUnwind(insts, pos, tcR15P, fn, start, mode, pro, ops, nk
         } else if ((op === 20n)) {
           return xaObjX64CollectUnwind(tail(insts), npos, tcR15P, fn, start, sym("fppush"), rel, cons([sym("alloc"), rel, 8n], ops), al_wrap((nk + 1n)), acc);
         } else {
-          return xaObjX64CollectUnwind(tail(insts), npos, tcR15P, fn, start, sym("done"), pro, xaObjX64UnwFpClose(fn, ops, pro, nk), 0n, acc);
+          const lc = xaObjX64LeafUnwClose(fn, ins, ops, pro, rel, nk);
+          return xaObjX64CollectUnwind(tail(insts), npos, tcR15P, fn, start, sym("done"), head(lc), tail(lc), 0n, acc);
         }
       } else {
         if ((op === 18n)) {

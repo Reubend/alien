@@ -1011,7 +1011,7 @@ def xa_be_x64_store_extra_call_args_loop(extras, t0, tmp0, loc_map, vmap, fr, da
                                 )(xa_be_x64_load_op_xmm(op, tx, loc_map, vmap, fr, data_map, __th_2))
                         )(xa_be_x64_emit([98, 5, tmp1, tx], __th_1))
                 )(st)
-        )(xa_be_x64_pick_xmm_temp(None), xa_be_x64_fr_tmp1(fr)) if al_eq(rk, sym("simd")) else ((
+        )(xa_be_x64_pick_xmm_temp(fr, None), xa_be_x64_fr_tmp1(fr)) if al_eq(rk, sym("simd")) else ((
             lambda v_var_p:
                 (
                     lambda vxloc:

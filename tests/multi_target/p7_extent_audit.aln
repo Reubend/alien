@@ -1,0 +1,336 @@
+;;; tests/multi_target/p7_extent_audit.aln -- the Wave 4A-1 whole-range leaf audits of
+;;; tests/multi_target/p7_leaf_export_parity_test.aln, driven by the decoded leaf metadata extents
+;;; (docs/ALIEN-LEAF-CABI-DESIGN.md Section 5.2 Test #15a, "Wave 4A-1 update").
+;;;
+;;; For each export the object's leaf metadata section is read by name (`.note.alien.leaf`, `.alienlf`,
+;;; `__ALIEN,__leaf`, hex-dumped with `llvm-objdump -s`) and its magic, version, exact size, and the export's one record
+;;; are checked; a missing section or record, or any malformed field, fails. `G = [c_off, c_off + c_len)` and
+;;; `F = [fast_off, fast_off + fast_len)` are disassembled with `--start-address` / `--stop-address` (raw bytes shown)
+;;; and must tile exactly; blank lines, symbol headers, and relocation rows are skipped, an undecodable row fails, and
+;;; a range longer than the audit cap fails. The gaps to `fast_off` and `slow_off` decode to alignment fill only.
+;;; The register audit decodes every explicit operand (memory base and index included) and every implicit effect
+;;; from a fixed per-mnemonic table into canonical architectural registers and fails on any mnemonic missing from the
+;;; table; the only exemption is the standard ABI return effect of a plain `ret` at a return exit of F.
+
+(module p7_extent_audit
+  (import sh :as sh)
+  (import str :as s)
+  (export p7x-hex p7x-records p7x-rec p7x-range p7x-gap-fill-p p7x-audit-x64 p7x-audit-a64 p7x-parse-rows p7x-tile p7x-regs-text p7x-negatives)
+
+  ;; ===========================================================================================================
+  ;; Metadata section
+  ;; ===========================================================================================================
+
+  (def p7x-run (argv) (!fs-ro !exec) (sh/exec-timeout 120 nil argv ""))
+  (def p7x-in (x xs) (cond ((null xs) nil) ((equal x (car xs)) t) (t (p7x-in x (cdr xs)))))
+  (def p7x-hexd (c) (cond ((and (fx>= c 48) (fx<= c 57)) (fx- c 48)) ((and (fx>= c 97) (fx<= c 102)) (fx- c 87)) (t -1)))
+  (def p7x-hex (h) (p7x-hex-loop (if (s/starts-with h "0x") (sub h 2 (len h)) h) 0 0))
+  (def p7x-hex-loop (h i acc)
+    (if (fx>= i (len h)) (if (fx= i 0) -1 acc) (let ((d (p7x-hexd (byte h i)))) (if (fx< d 0) -1 (p7x-hex-loop h (fx+ i 1) (fx+ (fx* acc 16) d))))))
+
+  ;; Bytes (a list of integers) of section sec of obj from `llvm-objdump -s --section=sec`, or nil.
+  (def p7x-sec-bytes (od obj sec) (!fs-ro !exec)
+    (let ((r (p7x-run (list od "-s" (cat "--section=" sec) obj))))
+      (if (not (fx= (at r 0) 0)) nil (p7x-dump-rows (s/split-lines (at r 1)) nil nil))))
+  ;; Hex-dump rows ` 0000 01020304 05060708 ...  ascii` after the `Contents of section` header.
+  (def p7x-dump-rows (rows in acc)
+    (cond
+      ((null rows) (if in (reverse acc) nil))
+      ((s/starts-with (car rows) "Contents of section") (p7x-dump-rows (cdr rows) t acc))
+      ((and in (s/starts-with (car rows) " ")) (p7x-dump-rows (cdr rows) t (p7x-dump-words (cdr (s/split-ws (car rows))) 0 acc)))
+      (t (p7x-dump-rows (cdr rows) in acc))))
+  (def p7x-dump-words (ws k acc)
+    (if (or (null ws) (fx>= k 4) (not (p7x-hexword-p (car ws)))) acc (p7x-dump-words (cdr ws) (fx+ k 1) (p7x-word-bytes (car ws) 0 acc))))
+  (def p7x-hexword-p (w) (and (fx> (len w) 0) (fx<= (len w) 8) (fx= (fxand (len w) 1) 0) (fx>= (p7x-hex w) 0)))
+  (def p7x-word-bytes (w i acc) (if (fx>= i (len w)) acc (p7x-word-bytes w (fx+ i 2) (cons (p7x-hex (sub w i (fx+ i 2))) acc))))
+
+  (def p7x-u (bs off n) (p7x-u-loop bs off (fx- n 1) 0))
+  (def p7x-u-loop (bs off i acc) (if (fx< i 0) acc (p7x-u-loop bs off (fx- i 1) (fxor (fxshl acc 8) (nth (fx+ off i) bs)))))
+  (def p7x-drop (xs k) (if (or (null xs) (fx<= k 0)) xs (p7x-drop (cdr xs) (fx- k 1))))
+  (def p7x-take (xs k acc) (if (or (null xs) (fx<= k 0)) (reverse acc) (p7x-take (cdr xs) (fx- k 1) (cons (car xs) acc))))
+
+  ;; Decoded records `(name tier c-off c-len fast-off fast-len slow-off slow-len)` of obj (format fmt: elf, coff, macho),
+  ;; or a reason string: magic `ALNLEAF1`, version 1, exact size `16 + 40n + strtab`, text_sec_idx 1, reserved 0.
+  (def p7x-records (od obj fmt) (!fs-ro !exec)
+    (let* ((sec (cond ((equal fmt "elf") ".note.alien.leaf") ((equal fmt "coff") ".alienlf") (t "__leaf")))
+           (raw (p7x-sec-bytes od obj sec))
+           (bs (cond ((null raw) nil)
+                     ((equal fmt "elf") (if (and (fx>= (len raw) 20) (fx= (p7x-u raw 0 4) 6) (fx= (p7x-u raw 8 4) 1)) (p7x-take (p7x-drop raw 20) (p7x-u raw 4 4) nil) nil))
+                     (t raw))))
+      (cond
+        ((null bs) (cat "missing or malformed " sec))
+        ((or (fx< (len bs) 16) (not (equal (p7x-take bs 8 nil) '(65 76 78 76 69 65 70 49)))) "bad magic")
+        ((not (fx= (p7x-u bs 8 4) 1)) "bad version")
+        (t (let* ((n (p7x-u bs 12 4)) (sb (fx+ 16 (fx* 40 n))))
+             (if (or (fx> sb (len bs)) (and (fx> n 0) (or (fx= sb (len bs)) (not (fx= (nth (fx- (len bs) 1) bs) 0)))))
+               "bad size"
+               (p7x-recs bs 0 n sb nil)))))))
+  (def p7x-recs (bs i n sb acc)
+    (if (fx>= i n)
+      (reverse acc)
+      (let ((p (fx+ 16 (fx* 40 i))))
+        (if (or (not (fx= (p7x-f bs p 2) 1)) (not (fx= (p7x-f bs p 3) 0)) (fx>= (fx+ sb (p7x-f bs p 0)) (len bs)))
+          "bad record field"
+          (p7x-recs bs (fx+ i 1) n sb
+            (cons (list (p7x-cstr bs (fx+ sb (p7x-f bs p 0))) (p7x-f bs p 1) (p7x-f bs p 4) (p7x-f bs p 5) (p7x-f bs p 6) (p7x-f bs p 7) (p7x-f bs p 8)
+                        (p7x-f bs p 9))
+                  acc))))))
+  (def p7x-f (bs p k) (p7x-u bs (fx+ p (fx* 4 k)) 4))
+  (def p7x-cstr (bs off) (p7x-cstr-loop (p7x-drop bs off) nil))
+  (def p7x-cstr-loop (bs acc) (if (or (null bs) (fx= (car bs) 0)) (bytes-concat (p7x-chars (reverse acc) nil)) (p7x-cstr-loop (cdr bs) (cons (car bs) acc))))
+  (def p7x-chars (cs acc) (if (null cs) (reverse acc) (p7x-chars (cdr cs) (cons (bytes-byte (car cs)) acc))))
+  ;; The one record of export sym (nil when absent or duplicated).
+  (def p7x-rec (recs sym) (let ((hits (p7x-recs-named recs sym nil))) (if (fx= (len hits) 1) (car hits) nil)))
+  (def p7x-recs-named (recs sym acc) (cond ((null recs) acc) ((equal (nth 0 (car recs)) sym) (p7x-recs-named (cdr recs) sym (cons (car recs) acc))) (t (p7x-recs-named (cdr recs) sym acc))))
+
+  ;; ===========================================================================================================
+  ;; Exact tiling of a disassembled range
+  ;; ===========================================================================================================
+
+  ;; Instruction rows of `llvm-objdump -d` output: `(addr len mnem ops)` per instruction row; relocation rows, blank
+  ;; lines, and symbol headers are skipped; an undecodable row yields `(addr len "<bad>" "")`.
+  (def p7x-parse-rows (rows acc)
+    (if (null rows)
+      (reverse acc)
+      (let ((i (p7x-row (car rows)))) (p7x-parse-rows (cdr rows) (if (null i) acc (cons i acc))))))
+  (def p7x-row (row)
+    (let ((parts (s/split-str row "\t")))
+      (if (or (fx< (len parts) 2) (s/starts-with row "\t"))
+        nil
+        (let* ((head (s/trim (car parts))) (ci (string-find head ":" 0)))
+          (if (fx<= ci 0)
+            nil
+            (let* ((a (p7x-hex (sub head 0 ci))) (hs (s/split-ws (s/trim (sub head (fx+ ci 1) (len head))))) (n (p7x-blen hs 0))
+                   (mn (s/trim (nth 1 parts))) (ops (if (fx> (len parts) 2) (p7x-strip-comment (s/trim (nth 2 parts))) "")))
+              (cond
+                ((or (fx< a 0) (fx<= n 0)) nil)
+                ((p7x-in mn '("<unknown>" "(bad)" ".byte" ".word" ".long" "udf")) (list a n "<bad>" ""))
+                (t (list a n mn ops)))))))))
+  (def p7x-blen (hs n) (cond ((null hs) n) ((fx< (p7x-hex (car hs)) 0) -1) (t (p7x-blen (cdr hs) (fx+ n (/ (len (car hs)) 2))))))
+  (def p7x-strip-comment (o)
+    (let* ((a (string-find o "//" 0)) (o1 (if (fx>= a 0) (sub o 0 a) o)) (b (string-find o1 " #" 0)) (o2 (if (and (fx>= b 0) (not (p7x-imm-at o1 (fx+ b 1)))) (sub o1 0 b) o1)))
+      (s/trim o2)))
+  (def p7x-imm-at (o i) (and (fx< (fx+ i 1) (len o)) (let ((c (byte o (fx+ i 1)))) (or (fx= c 45) (and (fx>= c 48) (fx<= c 57))))))
+
+  ;; The instructions tiling [a, e) exactly, or a reason string (gap, overlap, undecodable row, over the cap).
+  (def p7x-tile (insts a e cap)
+    (cond
+      ((fx> (fx- e a) cap) "range longer than the audit cap")
+      ((fx<= e a) "empty range")
+      (t (p7x-tile-loop insts a e nil))))
+  (def p7x-tile-loop (insts p e acc)
+    (cond
+      ((fx= p e) (reverse acc))
+      ((null insts) (cat "decode stops before the range end " (str e)))
+      ((fx< (nth 0 (car insts)) p) (p7x-tile-loop (cdr insts) p e acc))
+      ((fx> (nth 0 (car insts)) p) (cat "no instruction starts at " (str p)))
+      ((equal (nth 2 (car insts)) "<bad>") (cat "undecodable bytes at " (str p)))
+      ((fx> (fx+ p (nth 1 (car insts))) e) (cat "instruction crosses the range end " (str e)))
+      (t (p7x-tile-loop (cdr insts) (fx+ p (nth 1 (car insts))) e (cons (car insts) acc)))))
+
+  ;; Disassemble [a, e) of obj and tile it (cap 4096 bytes).
+  (def p7x-range (od obj a e) (!fs-ro !exec)
+    (let ((r (p7x-run (list od "-d" "-r" (cat "--start-address=" (str a)) (cat "--stop-address=" (str e)) obj))))
+      (if (not (fx= (at r 0) 0)) "llvm-objdump failed" (p7x-tile (p7x-parse-rows (s/split-lines (at r 1)) nil) a e 4096))))
+
+  ;; True when [a, e) is alignment fill only: every instruction a NOP form, or all-zero bytes.
+  (def p7x-gap-fill-p (od obj a e) (!fs-ro !exec)
+    (or (fx= a e)
+        (let ((r (p7x-run (list od "-d" (cat "--start-address=" (str a)) (cat "--stop-address=" (str e)) obj))))
+          (and (fx= (at r 0) 0) (p7x-all-fill (s/split-lines (at r 1)))))))
+  (def p7x-all-fill (rows)
+    (cond
+      ((null rows) t)
+      ((let ((i (p7x-row (car rows)))) (and (not (null i)) (not (s/starts-with (nth 2 i) "nop")) (not (p7x-zero-row (car rows))))) nil)
+      (t (p7x-all-fill (cdr rows)))))
+  (def p7x-zero-row (row) (let* ((h (car (s/split-str row "\t"))) (ci (string-find h ":" 0))) (p7x-all-zero-hex (s/split-ws (sub h (fx+ ci 1) (len h))))))
+  (def p7x-all-zero-hex (hs) (cond ((null hs) t) ((fx= (p7x-hex (car hs)) 0) (p7x-all-zero-hex (cdr hs))) (t nil)))
+
+  ;; ===========================================================================================================
+  ;; Canonical register identities, explicit and implicit
+  ;; ===========================================================================================================
+
+  ;; x86-64 canonical register of an operand token body (without `%`), or nil.
+  (def p7x-x64-canon (t0)
+    (let ((gp (p7x-x64-gp t0)))
+      (cond
+        ((not (null gp)) gp)
+        ((or (s/starts-with t0 "xmm") (s/starts-with t0 "ymm") (s/starts-with t0 "zmm")) (cat "xmm" (sub t0 3 (len t0))))
+        ((p7x-in t0 '("gs" "fs" "cs" "ds" "es" "ss")) t0)
+        ((equal t0 "rip") "rip")
+        (t (cat "?" t0)))))
+  (def p7x-x64-gp (t0)
+    (let ((tbl '(("rax" "eax" "ax" "al" "ah") ("rbx" "ebx" "bx" "bl" "bh") ("rcx" "ecx" "cx" "cl" "ch") ("rdx" "edx" "dx" "dl" "dh")
+                 ("rsi" "esi" "si" "sil") ("rdi" "edi" "di" "dil") ("rsp" "esp" "sp" "spl") ("rbp" "ebp" "bp" "bpl"))))
+      (or (p7x-row-hit tbl t0)
+          (if (and (s/starts-with t0 "r") (fx>= (len t0) 2) (fx>= (p7x-num t0 1) 8))
+            (cat "r" (str (p7x-num t0 1)))
+            nil))))
+  (def p7x-row-hit (tbl t0) (cond ((null tbl) nil) ((p7x-in t0 (car tbl)) (car (car tbl))) (t (p7x-row-hit (cdr tbl) t0))))
+  (def p7x-num (s0 i) (p7x-num-loop s0 i 0 0))
+  (def p7x-num-loop (s0 i acc k)
+    (if (or (fx>= i (len s0)) (fx< (byte s0 i) 48) (fx> (byte s0 i) 57)) (if (fx= k 0) -1 acc) (p7x-num-loop s0 (fx+ i 1) (fx+ (fx* acc 10) (fx- (byte s0 i) 48)) (fx+ k 1))))
+  ;; Every `%reg` token of an AT&T operand string.
+  (def p7x-x64-tokens (ops pos acc)
+    (let ((i (string-find ops "%" pos)))
+      (if (fx< i 0) (reverse acc)
+        (let ((e (p7x-tok-end ops (fx+ i 1)))) (p7x-x64-tokens ops e (cons (p7x-x64-canon (sub ops (fx+ i 1) e)) acc))))))
+  (def p7x-tok-end (o i) (if (or (fx>= i (len o)) (let ((c (byte o i))) (not (or (and (fx>= c 97) (fx<= c 122)) (and (fx>= c 48) (fx<= c 57)))))) i (p7x-tok-end o (fx+ i 1))))
+
+  ;; x86-64 mnemonic table: `(implicit-registers ...)` for a known mnemonic, or 'unknown. The return exemption is
+  ;; handled by the caller.
+  (def p7x-x64-implicit (mn ops)
+    (let ((noops (fx= (len ops) 0)))
+      (cond
+        ((p7x-in mn '("push" "pushq" "pop" "popq" "call" "callq" "ret" "retq" "pushf" "pushfq" "popf" "popfq")) '("rsp"))
+        ((p7x-in mn '("enter" "enterq" "leave" "leaveq")) '("rsp" "rbp"))
+        ((or (s/starts-with mn "rep") (and noops (p7x-in mn '("movsb" "movsw" "movsl" "movsq" "stosb" "stosw" "stosl" "stosq" "lodsb" "lodsq" "scasb" "cmpsb"))))
+         '("rdi" "rsi" "rcx"))
+        ((equal mn "cpuid") '("rax" "rbx" "rcx" "rdx"))
+        ((p7x-in mn '("cqto" "cqo" "cltq" "cdqe" "cltd" "cdq" "cwtl")) '("rax" "rdx"))
+        ((and (p7x-in mn '("mulq" "mull" "imulq" "imull" "divq" "divl" "idivq" "idivl" "mul" "div" "idiv")) (not (s/contains ops ","))) '("rax" "rdx"))
+        ((p7x-prefix-in mn '("mov" "lea" "add" "sub" "and" "or" "xor" "not" "neg" "cmp" "test" "shl" "shr" "sal" "sar" "rol" "ror"
+                             "inc" "dec" "set" "cmov" "j" "cvt" "vmov" "ucomis" "comis" "sqrt" "max" "min" "mul" "div" "imul" "unpck"
+                             "pxor" "por" "pand" "punpck" "bsf" "bsr" "popcnt" "lzcnt" "tzcnt" "bt" "xchg" "nop" "round" "blend" "pshuf" "shuf"))
+         nil)
+        (t 'unknown))))
+  (def p7x-prefix-in (mn ps) (cond ((null ps) nil) ((s/starts-with mn (car ps)) t) (t (p7x-prefix-in mn (cdr ps)))))
+
+  ;; AArch64 canonical register of a token, or nil for a non-register.
+  (def p7x-a64-canon (t0)
+    (let ((c (p7x-a64-strip t0)))
+      (cond
+        ((p7x-in c '("sp" "wsp")) "sp")
+        ((p7x-in c '("xzr" "wzr")) "zr")
+        ((and (fx>= (len c) 2) (p7x-in (sub c 0 1) '("x" "w")) (fx>= (p7x-num c 1) 0) (fx= (p7x-tok-end c 1) (len c))) (cat "x" (str (p7x-num c 1))))
+        ((and (fx>= (len c) 2) (p7x-in (sub c 0 1) '("b" "h" "s" "d" "q" "v")) (fx>= (p7x-num c 1) 0)) (cat "v" (str (p7x-num c 1))))
+        (t nil))))
+  (def p7x-a64-strip (t0) (s/replace-all (s/replace-all (s/replace-all (s/replace-all (s/replace-all t0 "[" "") "]" "") "," "") "!" "") "{" ""))
+  (def p7x-a64-tokens (ops) (p7x-a64-tok-loop (s/split-ws (s/replace-all ops "," " ")) nil))
+  (def p7x-a64-tok-loop (ts acc) (if (null ts) (reverse acc) (let ((c (p7x-a64-canon (car ts)))) (p7x-a64-tok-loop (cdr ts) (if (null c) acc (cons c acc))))))
+  (def p7x-a64-implicit (mn ops)
+    (cond
+      ((p7x-in mn '("bl" "blr")) '("x30"))
+      ((equal mn "ret") '("x30"))
+      ((p7x-in mn '("add" "adds" "sub" "subs" "and" "ands" "orr" "eor" "mov" "movz" "movk" "movn" "mvn" "cmp" "cmn" "tst" "lsl" "lsr" "asr" "ror"
+                    "mul" "madd" "msub" "smulh" "umulh" "sdiv" "udiv" "neg" "negs" "csel" "cset" "csetm" "csinc" "csinv" "csneg" "cinc" "cneg"
+                    "b" "cbz" "cbnz" "tbz" "tbnz" "br" "fadd" "fsub" "fmul" "fdiv" "fsqrt" "fcmp" "fcmpe" "fcsel" "fmov" "fcvtzs" "fcvtzu"
+                    "scvtf" "ucvtf" "fmax" "fmin" "fmaxnm" "fminnm" "fneg" "fabs" "fmadd" "fmsub" "fnmadd" "fnmsub" "sbfx" "ubfx" "sbfiz"
+                    "ubfiz" "bfi" "bfxil" "sxtw" "sxtb" "sxth" "uxtb" "uxth" "extr" "adr" "adrp" "clz" "rbit" "rev" "nop" "ccmp" "ccmn"
+                    "umaddl" "smaddl" "umull" "smull" "adc" "sbc" "bic" "orn" "eon" "fccmp" "str" "strb" "strh" "stur" "stp" "ldp"
+                    "svc" "brk" "mrs" "msr" "stlr" "frintm" "frintp" "frintz" "frintn" "frinta" "frintx" "fcvt" "dup" "ins" "umov" "smov"))
+       nil)
+      ((or (s/starts-with mn "b.") (s/starts-with mn "ldr") (s/starts-with mn "ldur") (s/starts-with mn "ldar") (s/starts-with mn "ldaxr")) nil)
+      (t 'unknown)))
+
+  ;; Canonical registers touched by instruction i (explicit plus implicit), with the ABI return exemption when ret-ok,
+  ;; or 'unknown for a mnemonic outside the table, or 'bad-ret for a return other than plain `ret` / `ret x30`.
+  (def p7x-regs (isa i ret-ok)
+    (let* ((mn (nth 2 i)) (ops (nth 3 i)) (ret-p (p7x-in mn '("ret" "retq"))))
+      (cond
+        ((and ret-p (equal isa "x86-64") (fx> (len ops) 0)) 'bad-ret)
+        ((and ret-p (equal isa "aarch64") (fx> (len ops) 0) (not (equal ops "x30"))) 'bad-ret)
+        ((and ret-p ret-ok) nil)
+        (t (let ((imp (if (equal isa "x86-64") (p7x-x64-implicit mn ops) (p7x-a64-implicit mn ops))))
+             (if (eq imp 'unknown) 'unknown
+               (append imp (if (equal isa "x86-64") (p7x-x64-tokens ops 0 nil) (p7x-a64-tokens ops)))))))))
+  ;; Text summary of the registers of a range (debug output).
+  (def p7x-regs-text (isa insts) (if (null insts) "" (cat (str (p7x-regs isa (car insts) nil)) " " (p7x-regs-text isa (cdr insts)))))
+
+  ;; The first forbidden register use of insts (a reason) or nil; rets is true for F (return exits exempt).
+  (def p7x-forbidden (isa insts bad rets)
+    (if (null insts)
+      nil
+      (let ((rs (p7x-regs isa (car insts) rets)))
+        (cond
+          ((eq rs 'unknown) (cat "mnemonic missing from the effect table: " (nth 2 (car insts))))
+          ((eq rs 'bad-ret) (cat "non-ABI return: " (nth 2 (car insts)) " " (nth 3 (car insts))))
+          ((p7x-any-in rs bad) (cat "forbidden register in: " (nth 2 (car insts)) " " (nth 3 (car insts))))
+          ((p7x-any-unk rs) (cat "unknown register in: " (nth 2 (car insts)) " " (nth 3 (car insts))))
+          (t (p7x-forbidden isa (cdr insts) bad rets))))))
+  (def p7x-any-in (rs bad) (cond ((null rs) nil) ((p7x-in (car rs) bad) t) (t (p7x-any-in (cdr rs) bad))))
+  (def p7x-any-unk (rs) (cond ((null rs) nil) ((s/starts-with (car rs) "?") t) (t (p7x-any-unk (cdr rs)))))
+  (def p7x-count (insts mns n) (if (null insts) n (p7x-count (cdr insts) mns (if (p7x-in (nth 2 (car insts)) mns) (fx+ n 1) n))))
+
+  (def p7x-x64-bad (win64)
+    (append '("rsp" "rbp" "rbx" "r12" "r13" "r14" "r15" "gs" "fs")
+            (if win64 '("rdi" "rsi" "xmm6" "xmm7" "xmm8" "xmm9" "xmm10" "xmm11" "xmm12" "xmm13" "xmm14" "xmm15") nil)))
+  (def p7x-a64-bad ()
+    '("sp" "x18" "x19" "x20" "x21" "x22" "x23" "x24" "x25" "x26" "x27" "x28" "x29" "x30" "v8" "v9" "v10" "v11" "v12" "v13" "v14" "v15"))
+
+  ;; x86-64 audit over G and F (instruction lists): nil when clean, else the reason.
+  (def p7x-audit-x64 (g f win64)
+    (cond
+      ((or (null g) (null f)) "empty range")
+      ((not (s/contains (nth 3 (car g)) "(%rip)")) "G does not start with the lifecycle load")
+      ((fx> (p7x-count g '("ret" "retq") 0) 0) "ret in G")
+      ((fx= (p7x-count f '("ret" "retq") 0) 0) "no ret in F")
+      ((fx> (p7x-count (append g f) '("call" "callq" "push" "pushq" "pop" "popq") 0) 0) "call / push / pop in G or F")
+      (t (let ((g1 (p7x-forbidden "x86-64" g (p7x-x64-bad win64) nil)))
+           (if (null g1) (p7x-forbidden "x86-64" f (p7x-x64-bad win64) t) (cat "G: " g1))))))
+
+  ;; AArch64 audit over G and F: nil when clean, else the reason.
+  (def p7x-audit-a64 (g f)
+    (cond
+      ((or (null g) (null f)) "empty range")
+      ((not (equal (nth 2 (car g)) "adrp")) "G does not start with adrp")
+      ((not (and (fx= (p7x-count g '("ldar") 0) 2) (fx= (p7x-count g '("ldarb") 0) 1))) "G lifecycle loads")
+      ((fx> (p7x-count f '("ldar" "ldarb") 0) 0) "lifecycle load in F")
+      ((fx> (p7x-count g '("ret") 0) 0) "ret in G")
+      ((fx= (p7x-count f '("ret") 0) 0) "no ret in F")
+      ((fx> (p7x-count (append g f) '("svc" "brk" "bl" "blr" "br" "str" "strb" "stur" "stp" "stlr" "ldp" "mrs" "msr" "sdiv" "udiv") 0) 0) "prohibited mnemonic")
+      (t (let ((g1 (p7x-forbidden "aarch64" g (p7x-a64-bad) nil)))
+           (if (null g1) (p7x-forbidden "aarch64" f (p7x-a64-bad) t) (cat "G: " g1))))))
+
+  ;; ===========================================================================================================
+  ;; Extent-audit negatives on synthetic rows (Test #15a fixture)
+  ;; ===========================================================================================================
+
+  ;; A synthetic x86-64 objdump row at addr with byte count n.
+  (def p7x-xrow (addr n mn ops) (cat "     " (p7x-hx addr) ": " (p7x-bytes n) "\t" mn "\t" ops))
+  (def p7x-bytes (n) (if (fx<= n 0) "" (cat "90 " (p7x-bytes (fx- n 1)))))
+  (def p7x-arow (addr mn ops) (cat "     " (p7x-hx addr) ": d503201f     \t" mn "\t" ops))
+  (def p7x-hx (n) (if (fx< n 16) (sub "0123456789abcdef" n (fx+ n 1)) (cat (p7x-hx (fxshr n 4)) (sub "0123456789abcdef" (fxand n 15) (fx+ (fxand n 15) 1)))))
+
+  ;; G rows shared by the synthetic x86-64 bodies, and the F body `je L; ret; L: <arm>; ret` at 0x20.
+  (def p7x-xg () (list (p7x-xrow 16 7 "movq" "(%rip), %r11") (p7x-xrow 23 4 "orq" "%r10, %r11") (p7x-xrow 27 2 "jne" "0x40 <slow>") (p7x-xrow 29 3 "nop" "")))
+  (def p7x-xf (arm) (append (list (p7x-xrow 32 2 "je" "0x23 <f+0x3>") (p7x-xrow 34 1 "retq" "")) (append arm (list (p7x-xrow 39 1 "retq" "")))))
+  (def p7x-xarm (mn ops) (list (p7x-xrow 35 4 mn ops)))
+  ;; Audit synthetic x86-64 G / F rows with the extents G = [16, 29), F = [32, 40).
+  (def p7x-x-synth (frows win64)
+    (let ((g (p7x-tile (p7x-parse-rows (p7x-xg) nil) 16 29 4096)) (f (p7x-tile (p7x-parse-rows frows nil) 32 40 4096)))
+      (cond ((stringp g) g) ((stringp f) f) (t (p7x-audit-x64 g f win64)))))
+  (def p7x-ag () (list (p7x-arow 0 "adrp" "x9, 0x0") (p7x-arow 4 "ldar" "x9, [x9]") (p7x-arow 8 "ldar" "x10, [x9]") (p7x-arow 12 "ldarb" "w11, [x9]") (p7x-arow 16 "b.ne" "0x80 <slow>")))
+  (def p7x-af (arm) (append (list (p7x-arow 32 "cbz" "x0, 0x28 <f+0x8>") (p7x-arow 36 "ret" "")) (append arm (list (p7x-arow 44 "ret" "")))))
+  (def p7x-a-synth (frows)
+    (let ((g (p7x-tile (p7x-parse-rows (p7x-ag) nil) 0 20 4096)) (f (p7x-tile (p7x-parse-rows frows nil) 32 48 4096)))
+      (cond ((stringp g) g) ((stringp f) f) (t (p7x-audit-a64 g f)))))
+
+  ;; `(name expect-pass result)` for every synthetic control and negative.
+  (def p7x-negatives ()
+    (list
+      (list "clean x86-64 two-exit control" t (p7x-x-synth (p7x-xf (p7x-xarm "movq" "%rdi, %rax")) nil))
+      (list "clean AArch64 two-exit control" t (p7x-a-synth (p7x-af (list (p7x-arow 40 "mov" "x0, x1")))))
+      (list "x86-64 early ret then push %rbx" nil (p7x-x-synth (p7x-xf (list (p7x-xrow 35 1 "pushq" "%rbx") (p7x-xrow 36 3 "movq" "%rbx, %rax"))) nil))
+      (list "AArch64 early ret then sub sp" nil (p7x-a-synth (p7x-af (list (p7x-arow 40 "sub" "sp, sp, #0x10")))))
+      (list "x86-64 blank line and symbol header before L" nil
+        (p7x-x-synth (append (list (p7x-xrow 32 2 "je" "0x23") (p7x-xrow 34 1 "retq" "") "" "0000000000000023 <L>:" (p7x-xrow 35 1 "pushq" "%rbx") (p7x-xrow 36 3 "movq" "%rbx, %rax"))
+                       (list (p7x-xrow 39 1 "retq" ""))) nil))
+      (list "AArch64 blank line and symbol header before L" nil
+        (p7x-a-synth (append (list (p7x-arow 32 "cbz" "x0, 0x28") (p7x-arow 36 "ret" "") "" "0000000000000028 <L>:" (p7x-arow 40 "sub" "sp, sp, #0x10")) (list (p7x-arow 44 "ret" "")))))
+      (list "extent ending inside an instruction" nil (let ((f (p7x-tile (p7x-parse-rows (p7x-xf (p7x-xarm "movq" "%rdi, %rax")) nil) 32 37 4096))) (if (stringp f) f nil)))
+      (list "range longer than the audit cap" nil (let ((f (p7x-tile (p7x-parse-rows (p7x-xf (p7x-xarm "movq" "%rdi, %rax")) nil) 32 40 4))) (if (stringp f) f nil)))
+      (list "x86-64 alias movl %eax, %ebx" nil (p7x-x-synth (p7x-xf (p7x-xarm "movl" "%eax, %ebx")) nil))
+      (list "x86-64 alias subl $16, %esp" nil (p7x-x-synth (p7x-xf (p7x-xarm "subl" "$0x10, %esp")) nil))
+      (list "x86-64 implicit pushfq" nil (p7x-x-synth (p7x-xf (p7x-xarm "pushfq" "")) nil))
+      (list "x86-64 implicit leave" nil (p7x-x-synth (p7x-xf (p7x-xarm "leave" "")) nil))
+      (list "Win64 implicit rep stosb" nil (p7x-x-synth (p7x-xf (p7x-xarm "rep stosb" "%al, %es:(%rdi)")) t))
+      (list "Win64 vmovaps %ymm0, %ymm6" nil (p7x-x-synth (p7x-xf (p7x-xarm "vmovaps" "%ymm0, %ymm6")) t))
+      (list "AArch64 alias mov w19, w0" nil (p7x-a-synth (p7x-af (list (p7x-arow 40 "mov" "w19, w0")))))
+      (list "AArch64 alias add wsp, wsp, #16" nil (p7x-a-synth (p7x-af (list (p7x-arow 40 "add" "wsp, wsp, #0x10")))))
+      (list "AArch64 alias fmov s8, s0" nil (p7x-a-synth (p7x-af (list (p7x-arow 40 "fmov" "s8, s0")))))
+      (list "AArch64 implicit blr x9" nil (p7x-a-synth (p7x-af (list (p7x-arow 40 "blr" "x9")))))
+      (list "x86-64 second exit ret $8" nil (p7x-x-synth (append (p7x-butlast (p7x-xf (p7x-xarm "movq" "%rdi, %rax"))) (list (p7x-xrow 39 1 "retq" "$0x8"))) nil))
+      (list "AArch64 second exit ret x1" nil (p7x-a-synth (append (list (p7x-arow 32 "cbz" "x0, 0x28") (p7x-arow 36 "ret" "") (p7x-arow 40 "mov" "x0, x1")) (list (p7x-arow 44 "ret" "x1")))))
+      (list "x86-64 mnemonic missing from the effect table" nil (p7x-x-synth (p7x-xf (p7x-xarm "xgetbv" "")) nil))))
+  (def p7x-butlast (xs) (if (or (null xs) (null (cdr xs))) nil (cons (car xs) (p7x-butlast (cdr xs))))))

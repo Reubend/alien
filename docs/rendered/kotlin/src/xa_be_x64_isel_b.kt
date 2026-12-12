@@ -233,11 +233,11 @@ fun xaBeX64EmitXmmBinopEx(xxOp: Any?, dstXloc: Any?, opA: Any?, opB: Any?, locMa
     val ldOp = if (simd16P != null || xaBeX64FrHasSimd(fr) != null) 97L else 95L
     val stOp = if (simd16P != null || xaBeX64FrHasSimd(fr) != null) 98L else 96L
     val immBF32 = (ety == "f32" && !(bVarP != null))
-    val rD = if (dx >= 0L) dx else xaBeX64PickXmmTemp(if (bx >= 0L) listOf(bx) else null)
+    val rD = if (dx >= 0L) dx else xaBeX64PickXmmTemp(fr, if (bx >= 0L) listOf(bx) else null)
     val st0 = if (dx < 0L) xaBeX64EmitXmmTmpSaveOp(fr, stOp, tmp0, rD, st) else st
     when {
         (f32CvtP != null || immBF32 != null || (bx >= 0L && bx == rD && !(aXloc == bXloc))) -> {
-            val t1 = xaBeX64PickXmmTemp(listOf(rD, if (ax >= 0L) ax else -1L, if (bx >= 0L) bx else -1L))
+            val t1 = xaBeX64PickXmmTemp(fr, listOf(rD, if (ax >= 0L) ax else -1L, if (bx >= 0L) bx else -1L))
             val s1 = run {
                 val __th_1 = st0
                 val __th_2 = xaBeX64EmitXmmTmpSaveOp(fr, stOp, tmp1, t1, __th_1)
@@ -272,7 +272,7 @@ fun xaBeX64EmitXmmBinopEx(xxOp: Any?, dstXloc: Any?, opA: Any?, opB: Any?, locMa
                 if (bx >= 0L) {
                     xaBeX64Emit(listOf(xxOp, rD, bx), st1)
                 } else {
-                    val t1 = xaBeX64PickXmmTemp(listOf(rD))
+                    val t1 = xaBeX64PickXmmTemp(fr, listOf(rD))
                     val __th_1 = st1
                     val __th_2 = xaBeX64EmitXmmTmpSaveOp(fr, stOp, tmp1, t1, __th_1)
                     val __th_3 = xaBeX64LoadOpXmmTyped(opB, ety, t1, locMap, vmap, fr, dataMap, __th_2)
@@ -339,8 +339,8 @@ fun xaBeX64EmitFcmpFlags(args: Any?, valtbl: Any?, locMap: Any?, vmap: Any?, fr:
     val tmp1 = xaBeX64FrTmp1(fr)
     val needTl = (f32P != null || lx < 0L)
     val needTr = (f32P != null || rx < 0L)
-    val tl = if (!(needTl != null)) lx else xaBeX64PickXmmTemp(if (rx >= 0L) listOf(rx) else null)
-    val tr = if (!(needTr != null)) rx else xaBeX64PickXmmTemp(listOf(tl, if (lx >= 0L) lx else -1L))
+    val tl = if (!(needTl != null)) lx else xaBeX64PickXmmTemp(fr, if (rx >= 0L) listOf(rx) else null)
+    val tr = if (!(needTr != null)) rx else xaBeX64PickXmmTemp(fr, listOf(tl, if (lx >= 0L) lx else -1L))
     val s0 = run {
         if (needTl != null) {
             val __th_1 = st
@@ -928,7 +928,7 @@ fun xaBeX64EmitVLoad(d0Xloc: Any?, d0Ty: Any?, rem: Any?, locMap: Any?, vmap: An
     val vi = xaBeX64VecInfo(d0Ty)
     val tb = nth(3L, vi)
     val dx = xaBeX64OpXmmId(d0Xloc)
-    val tx = if (dx >= 0L) dx else xaBeX64PickXmmTemp(null)
+    val tx = if (dx >= 0L) dx else xaBeX64PickXmmTemp(fr, null)
     val areg = xaBeX64PickGprTemp(null)
     val tmp0 = xaBeX64FrTmp0(fr)
     val tmp1 = xaBeX64FrTmp1(fr)
@@ -968,7 +968,7 @@ fun xaBeX64EmitVLoad(d0Xloc: Any?, d0Ty: Any?, rem: Any?, locMap: Any?, vmap: An
 fun xaBeX64EmitVStore(vty: Any?, rem: Any?, locMap: Any?, vmap: Any?, fr: Any?, dataMap: Any?, st: Any?): Any? {
     val vi = xaBeX64VecInfo(vty)
     val tb = nth(3L, vi)
-    val tx = xaBeX64PickXmmTemp(null)
+    val tx = xaBeX64PickXmmTemp(fr, null)
     val areg = xaBeX64PickGprTemp(null)
     val tmp0 = xaBeX64FrTmp0(fr)
     val tmp1 = xaBeX64FrTmp1(fr)
@@ -1051,7 +1051,7 @@ fun xaBeX64EmitVBroadcast(d0Xloc: Any?, d0Ty: Any?, srcOp: Any?, locMap: Any?, v
     val vi = xaBeX64VecInfo(d0Ty)
     val ety = nth(0L, vi)
     val dx = xaBeX64OpXmmId(d0Xloc)
-    val tx = if (dx >= 0L) dx else xaBeX64PickXmmTemp(null)
+    val tx = if (dx >= 0L) dx else xaBeX64PickXmmTemp(fr, null)
     val tmp0 = xaBeX64FrTmp0(fr)
     val tmp1 = xaBeX64FrTmp1(fr)
     val constRep = if (xaAirVOpTag(srcOp) == "imm-i") xaBeX64ConstBcastRep64(ety, xaAirVOpArg1(srcOp)) else null
@@ -1383,8 +1383,8 @@ fun xaBeX64EmitVLaneOp(opstr: Any?, d0Xloc: Any?, vty: Any?, opA: Any?, opB: Any
     val tmp2 = xaBeX64FrTmp2(fr)
     val bx = if (opB != null && xaAirVOpTag(opB) == "var") xaBeX64OpXmmId(xaBeX64VregLoc(xaAirVOpArg1(opB), locMap, vmap, fr)) else -1L
     val cx = if (opC != null && xaAirVOpTag(opC) == "var") xaBeX64OpXmmId(xaBeX64VregLoc(xaAirVOpArg1(opC), locMap, vmap, fr)) else -1L
-    val tx = xaBeX64PickXmmTemp(listOf(bx, cx))
-    val t2 = xaBeX64PickXmmTemp(listOf(tx, bx, cx))
+    val tx = xaBeX64PickXmmTemp(fr, listOf(bx, cx))
+    val t2 = xaBeX64PickXmmTemp(fr, listOf(tx, bx, cx))
     val isFl = (ety == "f64" || ety == "f32")
     val s0 = run {
         val __th_1 = st
@@ -1494,7 +1494,7 @@ private fun xaBeX64FpxSave(xs: Any?, off: Any?, save: Any?, fr: Any?, st: Any?):
 // F16C widens the low four half lanes; a legacy shuffle selects lanes 4..7 without modifying the input.
 private fun xaBeX64F16Widen(vecP: Any?, dst: Any?, a: Any?, hi: Any?, lm: Any?, vm: Any?, fr: Any?, dm: Any?, st: Any?): Any? {
     val dx = xaBeX64OpXmmId(dst)
-    val r = if (dx >= 0L) dx else xaBeX64PickXmmTemp(null)
+    val r = if (dx >= 0L) dx else xaBeX64PickXmmTemp(fr, null)
     val saved = if (dx < 0L && !((xaBeX64XmmFreeP(fr, r)) != null)) listOf(r) else null
     val nb = if (xaBeX64FrHasSimd(fr) != null) 32L else 16L
     val s = run {
@@ -1532,7 +1532,7 @@ private fun xaBeX64F16Widen(vecP: Any?, dst: Any?, a: Any?, hi: Any?, lm: Any?, 
 
 // Narrow one lane and canonicalize every half NaN in the integer domain, ignoring the converted NaN's sign/payload.
 private fun xaBeX64F16NarrowS(dst: Any?, x: Any?, lm: Any?, vm: Any?, fr: Any?, dm: Any?, st: Any?): Any? {
-    val r = xaBeX64PickXmmTemp(null)
+    val r = xaBeX64PickXmmTemp(fr, null)
     val saved = if ((xaBeX64XmmFreeP(fr, r)) != null) null else listOf(r)
     val nb = if (xaBeX64FrHasSimd(fr) != null) 32L else 16L
     val nan = xaBeX64NewLbl(".Lf16nan_", st)
@@ -1632,10 +1632,10 @@ fun xaBeX64EmitHwFmaEx(packedP: Any?, subP: Any?, ety: Any?, dst: Any?, opA: Any
     val ax = xaBeX64OpXmmReg(opA, locMap, vmap, fr)
     val bx = xaBeX64OpXmmReg(opB, locMap, vmap, fr)
     val cx = xaBeX64OpXmmReg(opC, locMap, vmap, fr)
-    val rd = if (dx >= 0L) dx else xaBeX64PickXmmTemp(listOf(ax, bx, cx))
+    val rd = if (dx >= 0L) dx else xaBeX64PickXmmTemp(fr, listOf(ax, bx, cx))
     val forbid = listOf(rd, ax, bx, cx)
     val saveA = (ax < 0L || (ax == rd && !(cx == rd)))
-    val ra = if (saveA != null) xaBeX64PickXmmTemp(forbid) else ax
+    val ra = if (saveA != null) xaBeX64PickXmmTemp(fr, forbid) else ax
     val sameAb = (saveA != null && opA == opB)
     val saveB = (!(sameAb != null) && (bx < 0L || (bx == rd && !(cx == rd))))
     val rb = run {
@@ -1644,7 +1644,7 @@ fun xaBeX64EmitHwFmaEx(packedP: Any?, subP: Any?, ety: Any?, dst: Any?, opA: Any
                 ra
             }
             saveB != null -> {
-                xaBeX64PickXmmTemp(Pair(ra, forbid))
+                xaBeX64PickXmmTemp(fr, Pair(ra, forbid))
             }
             else -> {
                 bx
@@ -1773,7 +1773,7 @@ fun xaBeX64EmitVMovemask(d0Xloc: Any?, srcOp: Any?, valtbl: Any?, locMap: Any?, 
     val eb = nth(2L, vi)
     val dg = xaBeX64OpGprId(d0Xloc)
     val t0 = if (dg >= 0L) dg else xaBeX64PickGprTemp(null)
-    val tx = xaBeX64PickXmmTemp(null)
+    val tx = xaBeX64PickXmmTemp(fr, null)
     val tmp0 = xaBeX64FrTmp0(fr)
     val tmp1 = xaBeX64FrTmp1(fr)
     val s0 = if (dg < 0L) xaBeX64Emit(listOf(3L, 5L, tmp1, t0), st) else st
@@ -1966,10 +1966,10 @@ fun xaBeX64EmitVReduce(d0Xloc: Any?, args: Any?, valtbl: Any?, locMap: Any?, vma
     val isFl = (ety == "f64" || ety == "f32")
     val tmp0 = xaBeX64FrTmp0(fr)
     val tmp1 = xaBeX64FrTmp1(fr)
-    val tx = if (xaBeX64OpXmmId(d0Xloc) >= 0L) xaBeX64OpXmmId(d0Xloc) else xaBeX64PickXmmTemp(null)
+    val tx = if (xaBeX64OpXmmId(d0Xloc) >= 0L) xaBeX64OpXmmId(d0Xloc) else xaBeX64PickXmmTemp(fr, null)
     if (isFl != null) {
         val dx = xaBeX64OpXmmId(d0Xloc)
-        val t2 = xaBeX64PickXmmTemp(listOf(tx))
+        val t2 = xaBeX64PickXmmTemp(fr, listOf(tx))
         val s0 = if (dx < 0L) xaBeX64Emit(listOf(98L, 5L, tmp1, tx), st) else st
         val s1 = run {
             val __th_1 = s0
@@ -3037,7 +3037,7 @@ fun xaBeX64EmitVExtractMem(srcOp: Any?, k: Any?, d0Xloc: Any?, d0Ty: Any?, valtb
     val tmp0 = xaBeX64FrTmp0(fr)
     val off = tmp0 + (k * db)
     val dx = xaBeX64OpXmmId(d0Xloc)
-    val tx = xaBeX64PickXmmTemp(if (dx >= 0L) listOf(dx) else null)
+    val tx = xaBeX64PickXmmTemp(fr, if (dx >= 0L) listOf(dx) else null)
     val s0 = run {
         val __th_1 = st
         val __th_2 = xaBeX64Emit(listOf(12L, 4L, 16L), __th_1)
@@ -3096,7 +3096,7 @@ fun xaBeX64EmitVWidenMem(srcOp: Any?, d0Xloc: Any?, d0Ty: Any?, locMap: Any?, vm
     val tmp0 = xaBeX64FrTmp0(fr)
     val tmp1 = xaBeX64FrTmp1(fr)
     val dx = xaBeX64OpXmmId(d0Xloc)
-    val tx = xaBeX64PickXmmTemp(if (dx >= 0L) listOf(dx) else null)
+    val tx = xaBeX64PickXmmTemp(fr, if (dx >= 0L) listOf(dx) else null)
     val __th_1 = run {
         val __th_1 = st
         val __th_2 = xaBeX64Emit(listOf(12L, 4L, 16L), __th_1)

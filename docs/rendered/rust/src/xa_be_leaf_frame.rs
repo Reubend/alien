@@ -1,0 +1,1588 @@
+// [Alien pure view (rust) | 94 fns, 0 structs | 0 effectful]
+fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
+fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
+// Alien semantics helpers used below
+// al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
+// al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
+// al_vec_ref(v, i): negative i counts from the end, out of range is an error
+// al_map_get_or(m, k, d): lookup preserving nil; al_map_fold(fn, init, m): unordered entry fold; al_vec_get_or(v, i, d): safe indexed get; al_list_head_or(xs, d): head or default
+pub trait AlienTruthy { fn is_alien_truthy(&self) -> bool; } // nil is the only false value
+impl AlienTruthy for bool { fn is_alien_truthy(&self) -> bool { *self } }
+impl<T> AlienTruthy for Option<T> { fn is_alien_truthy(&self) -> bool { self.is_some() } } // nil is spelled None
+impl<T> AlienTruthy for Vec<T> { fn is_alien_truthy(&self) -> bool { true } } // an empty vec is true in Alien
+impl<T> AlienTruthy for [T] { fn is_alien_truthy(&self) -> bool { true } }
+impl<T: AlienTruthy + ?Sized> AlienTruthy for &T { fn is_alien_truthy(&self) -> bool { (**self).is_alien_truthy() } }
+macro_rules! alien_truthy_always { ($($t:ty),+) => { $(impl AlienTruthy for $t { fn is_alien_truthy(&self) -> bool { true } })+ }; }
+alien_truthy_always!(i8, i16, i32, i64, i128, isize, u8, u16, u32, u64, u128, usize, f32, f64, char, str, String);
+fn al_truthy<T: AlienTruthy + ?Sized>(x: &T) -> bool { x.is_alien_truthy() }
+fn al_or<T: AlienTruthy>(a: T, b: impl FnOnce() -> T) -> T { if a.is_alien_truthy() { a } else { b() } } // first non-nil operand
+fn al_vec_ref<T: Clone>(v: impl AsRef<[T]>, i: i64) -> T { let s = v.as_ref(); let k = if i < 0 { (s.len() as i64) + i } else { i }; s[k as usize].clone() }
+fn al_wrap(x: i64) -> i64 { (x << 3) >> 3 } // fixnum ops wrap at 61 bits
+
+/// Private bailout label of export c-sym (a dot label: never a symbol).
+pub fn xa_be_leaf_bail_lbl(c_sym: Val) -> Val {
+    concat(".Lleaf_bail_", c_sym)
+}
+
+/// Local non-dot fast-body symbol of export c-sym.
+pub fn xa_be_leaf_fast_lbl(c_sym: Val) -> Val {
+    concat("xa_lf_fast_", c_sym)
+}
+
+/// Local non-dot general-trampoline symbol of export c-sym.
+pub fn xa_be_leaf_slow_lbl(c_sym: Val) -> Val {
+    concat("xa_lf_slow_", c_sym)
+}
+
+/// The data map handed to the backend by the clone compilers only: a symbol key no user data label can spell, so the
+/// `no-tc` attribute alone (privileged runtime routines carry it too) never enables `leaf_bail` lowering.
+pub fn xa_be_leaf_ctx_data_map(c_sym: Val, plan: Val) -> Val {
+    map_put(HashMap::new(), sym("xa-leaf-clone-ctx"), vec![sym("leaf-ctx"), c_sym, xa_be_leaf_bail_lbl(c_sym), plan])
+}
+
+/// The clone context `#(leaf-ctx c-sym bail-lbl plan)` carried by data-map, or nil outside a clone compile.
+pub fn xa_be_leaf_ctx_of(data_map: Val) -> Val {
+    if (mapp(data_map) && data_map.contains_key(sym("xa-leaf-clone-ctx"))) {
+        let c = data_map.get(sym("xa-leaf-clone-ctx"));
+        if (vecp(c) && (c.len() == 4) && al_eq(c[0], sym("leaf-ctx")) && stringp(c[2])) {
+            c
+        } else {
+            None
+        }
+    } else {
+        None
+    }
+}
+
+/// Lower `(trap "leaf_bail")` on x86-64: an unconditional `jmp .Lleaf_bail_<c-sym>` inside a clone context, else the
+/// hard compiler error.
+pub fn xa_be_x64_leaf_bail_lower(data_map: Val, st: Val) -> Val {
+    let c = xa_be_leaf_ctx_of(data_map);
+    if c.is_none() {
+        panic!("{}", "x86-64: (trap \"leaf_bail\") lowered outside an explicit internal leaf clone context");
+    } else {
+        xa_be_x64_emit(vec![7, c[2]], st)
+    }
+}
+
+/// Lower `(trap "leaf_bail")` on AArch64: `b .Lleaf_bail_<c-sym>` inside a clone context, else the hard error.
+pub fn xa_be_a64_leaf_bail_lower(data_map: Val, st: Val) -> Val {
+    let c = xa_be_leaf_ctx_of(data_map);
+    if c.is_none() {
+        panic!("{}", "aarch64: (trap \"leaf_bail\") lowered outside an explicit internal leaf clone context");
+    } else {
+        xa_be_a64_emit(vec![sym("b"), c[2]], st)
+    }
+}
+
+/// Per-division identity tags (Section 3.4 (a)-(d); Sol R2-H1). Inside an explicit clone context ONLY, the selector tags
+/// the division it just emitted (the newest `div-r`/`idiv-r`, resp. `sdiv`/`udiv`, between the code accumulator of st1
+/// and the shared tail of st0) with `(xa-div name aloc bloc)`: the AIR division's SSA destination name, which keys the
+/// validator's per-division witness record, and the resolved locations of its dividend and divisor operands
+/// (`(gpr . r)`, `(mem . off)`, `(imm . word)`, or `(unk)`). The MIR verifier matches each MIR division to its own record
+/// and binds the divisor and dividend registers to those locations; the clone drivers strip every tag before encoding,
+/// and outside a clone context st1 is returned unchanged (ordinary codegen is byte-identical).
+pub fn xa_be_leaf_tag_div(data_map: Val, ops: Val, d0: Val, aloc: Val, bloc: Val, st0: Val, st1: Val) -> Val {
+    if (xa_be_leaf_ctx_of(data_map).is_none() || d0.is_none()) {
+        st1
+    } else {
+        cons(
+            xa_be_leaf_tag_seg(head(st1), head(st0), ops, vec![sym("xa-div"), xa_air_v_dst_name(d0), aloc, bloc]),
+            tail(st1)
+        )
+    }
+}
+
+/// Copy of the newest-first accumulator segment xs down to the shared tail old, the newest instruction whose opcode is
+/// in ops gaining the trailing tag.
+pub fn xa_be_leaf_tag_seg(xs: Val, old: Val, ops: Val, tag: Val) -> Val {
+    xa_be_leaf_tag_seg_acc(xs, old, ops, tag, None)
+}
+
+pub fn xa_be_leaf_tag_seg_acc(xs: Val, old: Val, ops: Val, tag: Val, acc: Val) -> Val {
+    if (xs.is_none() || al_eq(xs, old)) {
+        xa_rev_prepend(acc, xs)
+    } else if (pairp(head(xs)) && al_truthy(&(xa_be_x64_leaf_in_p(head(head(xs)), ops)))) {
+        xa_rev_prepend(acc, cons(xa_append_fast(head(xs), vec![tag]), tail(xs)))
+    } else {
+        xa_be_leaf_tag_seg_acc(tail(xs), old, ops, tag, cons(head(xs), acc))
+    }
+}
+
+/// Tag location of AIR operand op whose register / slot resolution is xloc (nil for an immediate).
+pub fn xa_be_leaf_op_tag_loc(op: Val, xloc: Val) -> Val {
+    if (al_eq(xa_air_v_op_tag(op), sym("imm-i")) &&
+        numberp(xa_air_v_op_arg1(op)) &&
+        (!f64p(xa_air_v_op_arg1(op)))) {
+        cons(sym("imm"), tail(xa_be_leaf_iv_word(xa_air_v_op_arg1(op))))
+    } else if (pairp(xloc) &&
+        al_truthy(&(xa_be_x64_leaf_in_p(head(xloc), vec![sym("gpr"), sym("mem")]))) &&
+        numberp(tail(xloc))) {
+        cons(head(xloc), tail(xloc))
+    } else {
+        vec![sym("unk")]
+    }
+}
+
+/// x86-64 selector hook: tag the division just emitted for AIR operands op-a (dividend) and op-b (divisor).
+pub fn xa_be_x64_leaf_tag_div(data_map: Val, d0: Val, op_a: Val, op_b: Val, loc_map: Val, vmap: Val, fr: Val, st0: Val, st1: Val) -> Val {
+    if xa_be_leaf_ctx_of(data_map).is_none() {
+        st1
+    } else {
+        xa_be_leaf_tag_div(data_map, vec![65, 66, 238], d0, xa_be_leaf_op_tag_loc(op_a, if al_eq(xa_air_v_op_tag(op_a), sym("var")) {
+            xa_be_x64_vreg_loc(xa_air_v_op_arg1(op_a), loc_map, vmap, fr)
+        } else {
+            None
+        }), xa_be_leaf_op_tag_loc(op_b, if al_eq(xa_air_v_op_tag(op_b), sym("var")) {
+            xa_be_x64_vreg_loc(xa_air_v_op_arg1(op_b), loc_map, vmap, fr)
+        } else {
+            None
+        }), st0, st1)
+    }
+}
+
+/// AArch64 selector hook: tag the division just emitted for AIR operands op-a (dividend) and op-b (divisor).
+pub fn xa_be_a64_leaf_tag_div(data_map: Val, d0: Val, op_a: Val, op_b: Val, loc_map: Val, vmap: Val, fr: Val, st0: Val, st1: Val) -> Val {
+    if xa_be_leaf_ctx_of(data_map).is_none() {
+        st1
+    } else {
+        xa_be_leaf_tag_div(data_map, vec![sym("sdiv"), sym("udiv"), sym("udiv32")], d0, xa_be_leaf_op_tag_loc(op_a, if al_eq(xa_air_v_op_tag(op_a), sym("var")) {
+            xa_be_a64_vreg_loc(xa_air_v_op_arg1(op_a), loc_map, vmap, fr)
+        } else {
+            None
+        }), xa_be_leaf_op_tag_loc(op_b, if al_eq(xa_air_v_op_tag(op_b), sym("var")) {
+            xa_be_a64_vreg_loc(xa_air_v_op_arg1(op_b), loc_map, vmap, fr)
+        } else {
+            None
+        }), st0, st1)
+    }
+}
+
+/// True when x is a division identity tag `(xa-div name aloc bloc)`.
+pub fn xa_be_leaf_div_tag_p(x: Val) -> Val {
+    (
+        pairp(x) &&
+        (
+            al_eq(head(x), sym("xa-div")) &&
+            ((xa_list_len(x) == 4) && (stringp(nth(1, x)) && (pairp(nth(2, x)) && pairp(nth(3, x)))))
+        )
+    )
+}
+
+/// Rebuilt AArch64 3-register instruction new keeping the division identity tag of the instruction old it replaces, so a
+/// copy-propagation or move fold carries the identity to the MIR verifier (which re-proves the operand binding).
+pub fn xa_be_leaf_keep_div_tag(old: Val, new: Val) -> Val {
+    if ((xa_list_len(old) == 5) && al_truthy(&(xa_be_leaf_div_tag_p(nth(4, old))))) {
+        xa_append_fast(new, vec![nth(4, old)])
+    } else {
+        new
+    }
+}
+
+/// MIR list xs with every division identity tag removed (the instruction's last element), for final encoding.
+pub fn xa_be_leaf_strip_div_tags(xs: Val, acc: Val) -> Val {
+    if xs.is_none() {
+        reverse(acc)
+    } else if (pairp(head(xs)) && al_truthy(&(xa_be_leaf_div_tag_p(xa_be_leaf_last(head(xs)))))) {
+        xa_be_leaf_strip_div_tags(tail(xs), cons(xa_be_leaf_butlast(head(xs)), acc))
+    } else {
+        xa_be_leaf_strip_div_tags(tail(xs), cons(head(xs), acc))
+    }
+}
+
+pub fn xa_be_leaf_last(xs: Val) -> Val {
+    if tail(xs).is_none() {
+        head(xs)
+    } else {
+        xa_be_leaf_last(tail(xs))
+    }
+}
+
+pub fn xa_be_leaf_butlast(xs: Val) -> Val {
+    reverse(tail(reverse(xs)))
+}
+
+/// Build a descriptor (see the file header).
+pub fn xa_be_leaf_mk_desc(isa: Val, abi: Val, framed_p: Val, raw_p: Val, cs: Val, n: Val, saves: Val) -> Val {
+    vec![sym("leaf-frame"), isa, abi, framed_p, raw_p, cs, n, saves]
+}
+
+/// Descriptor accessors.
+pub fn xa_be_leaf_desc_isa(d: Val) -> Val {
+    d[1]
+}
+
+pub fn xa_be_leaf_desc_abi(d: Val) -> Val {
+    d[2]
+}
+
+pub fn xa_be_leaf_desc_framed_p(d: Val) -> Val {
+    d[3]
+}
+
+pub fn xa_be_leaf_desc_raw_p(d: Val) -> Val {
+    d[4]
+}
+
+pub fn xa_be_leaf_desc_cs(d: Val) -> Val {
+    d[5]
+}
+
+pub fn xa_be_leaf_desc_n(d: Val) -> Val {
+    d[6]
+}
+
+pub fn xa_be_leaf_desc_saves(d: Val) -> Val {
+    d[7]
+}
+
+/// The frameless Tier-1 descriptor (no frame, packed entry).
+pub fn xa_be_leaf_frameless_desc(isa: Val, abi: Val) -> Val {
+    xa_be_leaf_mk_desc(isa, abi, None, None, None, 0, None)
+}
+
+/// Round n up to a multiple of 16.
+pub fn xa_be_leaf_align16(n: Val) -> Val {
+    (al_wrap((n + 15)) & -16)
+}
+
+/// Raw-argument save slots `(kind reg off)` for the argument registers `args` (`(kind . reg)` in ABI order), the
+/// first at offset `top - 8` and each next 8 bytes lower.
+pub fn xa_be_leaf_save_slots(args: Val, top: Val, acc: Val) -> Val {
+    if args.is_none() {
+        reverse(acc)
+    } else {
+        xa_be_leaf_save_slots(tail(args), al_wrap((top - 8)), cons(vec![head(head(args)), tail(head(args)), al_wrap((top - 8))], acc))
+    }
+}
+
+/// x86-64 descriptor: pushes `cs` after `push rbp`, then `sub rsp, n` holding the raw-argument slots right below the
+/// pushed registers and the `spill` bytes of private RA spill slots below them, with `(8 + 8k + n) % 16 == 8` so the body runs with `rsp % 16 == 0`.
+pub fn xa_be_x64_leaf_mk_desc(abi: Val, cs: Val, raw_p: Val, args: Val, spill: Val) -> Val {
+    let k = xa_list_len(cs);
+    let saves = if al_truthy(&(raw_p)) {
+        xa_be_leaf_save_slots(args, al_wrap((0 - al_wrap((8 * k)))), None)
+    } else {
+        None
+    };
+    let base = al_wrap((spill + al_wrap((8 * xa_list_len(saves)))));
+    let pad = (al_wrap((16 - (al_wrap((al_wrap((8 * k)) + base)) & 15))) & 15);
+    xa_be_leaf_mk_desc("x86-64", abi, (if al_truthy(&(raw_p)) { raw_p } else { (pairp(cs) || (spill > 0)) }), raw_p, cs, al_wrap((base + pad)), saves)
+}
+
+/// AArch64 descriptor: `n` (16-aligned) holds the `<cs>` pair slots at `[x29, #-16]`, `[x29, #-32]`, ... (an odd
+/// count pairs its trailing register with xzr) and the raw-argument slots right below them.
+pub fn xa_be_a64_leaf_mk_desc(cs: Val, raw_p: Val, args: Val) -> Val {
+    let cs_bytes = al_wrap((16 * (al_wrap((xa_list_len(cs) + 1)) >> 1)));
+    let saves = if al_truthy(&(raw_p)) {
+        xa_be_leaf_save_slots(args, al_wrap((0 - cs_bytes)), None)
+    } else {
+        None
+    };
+    let n = xa_be_leaf_align16(al_wrap((cs_bytes + al_wrap((8 * xa_list_len(saves))))));
+    xa_be_leaf_mk_desc("aarch64", "aapcs64", (if al_truthy(&(raw_p)) { raw_p } else { pairp(cs) }), raw_p, cs, n, saves)
+}
+
+/// True when register r appears at most once in xs.
+pub fn xa_be_leaf_uniq_p(xs: Val, seen: Val) -> Val {
+    if xs.is_none() {
+        true
+    } else if seen.contains_key(head(xs)) {
+        None
+    } else {
+        xa_be_leaf_uniq_p(tail(xs), map_put(seen, head(xs), true))
+    }
+}
+
+/// True when every save slot of `saves` is 8-byte aligned, inside `[lo, hi)`, and pairwise disjoint (distinct
+/// offsets of 8-byte slots), and names each `(kind . reg)` once.
+pub fn xa_be_leaf_saves_ok_p(saves: Val, lo: Val, hi: Val, offs: Val, regs: Val) -> Val {
+    if saves.is_none() {
+        true
+    } else {
+        let s = head(saves);
+        let off = nth(2, s);
+        let key = concat((nth(0, s)).to_string(), ":", (nth(1, s)).to_string());
+        if numberp(off) {
+            if ((off & 7) == 0) {
+                if (off >= lo) {
+                    if (al_wrap((off + 8)) <= hi) {
+                        if (!offs.contains_key(off)) {
+                            if (!regs.contains_key(key)) {
+                                if (al_eq(nth(0, s), sym("g")) || al_eq(nth(0, s), sym("f"))) {
+                                    xa_be_leaf_saves_ok_p(tail(saves), lo, hi, map_put(offs, off, true), map_put(regs, key, true))
+                                } else {
+                                    None
+                                }
+                            } else {
+                                None
+                            }
+                        } else {
+                            None
+                        }
+                    } else {
+                        None
+                    }
+                } else {
+                    None
+                }
+            } else {
+                None
+            }
+        } else {
+            None
+        }
+    }
+}
+
+/// Allowed callee-saved GPRs of a framed leaf: SysV rbx/r12..r15, Win64 also rdi/rsi, AArch64 x19..x27 ONLY.
+pub fn xa_be_leaf_cs_allowed(isa: Val, abi: Val) -> Val {
+    if (isa == "aarch64") {
+        vec![19, 20, 21, 22, 23, 24, 25, 26, 27]
+    } else if (abi == "win64") {
+        vec![3, 6, 7, 12, 13, 14, 15]
+    } else {
+        vec![3, 12, 13, 14, 15]
+    }
+}
+
+/// True when every element of xs is in ys.
+pub fn xa_be_leaf_subset_p(xs: Val, ys: Val) -> Val {
+    if xs.is_none() {
+        true
+    } else if al_truthy(&(xa_be_x64_leaf_in_p(head(xs), ys))) {
+        xa_be_leaf_subset_p(tail(xs), ys)
+    } else {
+        None
+    }
+}
+
+/// Check a descriptor (Section 3.6): allowed unique callee-saved set, `n` within 4096 B (Win64 Tier 2 within
+/// 3968 B), ISA alignment (x86-64 `(8k + n) % 16 == 0`; AArch64 `n % 16 == 0`), save slots disjoint and inside the
+/// private allocation below the callee-saved area, a frameless descriptor carrying nothing.
+pub fn xa_be_leaf_desc_ok_p(d: Val, tier: Val) -> Val {
+    let isa = xa_be_leaf_desc_isa(d);
+    let abi = xa_be_leaf_desc_abi(d);
+    let cs = xa_be_leaf_desc_cs(d);
+    let n = xa_be_leaf_desc_n(d);
+    let k = xa_list_len(cs);
+    let cs_bytes = (if (isa == "aarch64") { al_wrap((16 * (al_wrap((k + 1)) >> 1))) } else { al_wrap((8 * k)) });
+    if (!(vecp(d) && al_eq(d[0], sym("leaf-frame")) && numberp(n) && (n >= 0))) {
+        None
+    } else if (!al_truthy(&(xa_be_leaf_desc_framed_p(d)))) {
+        (
+            cs.is_none() &&
+            ((n == 0) && (xa_be_leaf_desc_saves(d).is_none() && (!al_truthy(&(xa_be_leaf_desc_raw_p(d))))))
+        )
+    } else {
+        if al_truthy(&(xa_be_leaf_subset_p(cs, xa_be_leaf_cs_allowed(isa, abi)))) {
+            if al_truthy(&(xa_be_leaf_uniq_p(cs, HashMap::new()))) {
+                if (n <= (if ((abi == "win64") && (tier == 2)) { 3968 } else { 4096 })) {
+                    if al_truthy(&(if (isa == "aarch64") {
+                            ((n & 15) == 0)
+                        } else {
+                            ((al_wrap((al_wrap((8 * k)) + n)) & 15) == 0)
+                        })) {
+                        if al_truthy(&((if (isa == "aarch64") { (n >= cs_bytes) } else { true }))) {
+                            if al_truthy(&(al_or(xa_be_leaf_desc_raw_p(d), || xa_be_leaf_desc_saves(d).is_none()))) {
+                                xa_be_leaf_saves_ok_p(xa_be_leaf_desc_saves(d), (if (isa == "aarch64") { al_wrap((0 - n)) } else { al_wrap((0 - al_wrap((cs_bytes + n)))) }), al_wrap((0 - cs_bytes)), HashMap::new(), HashMap::new())
+                            } else {
+                                None
+                            }
+                        } else {
+                            None
+                        }
+                    } else {
+                        None
+                    }
+                } else {
+                    None
+                }
+            } else {
+                None
+            }
+        } else {
+            None
+        }
+    }
+}
+
+/// Raw-argument registers `(kind . reg)` of params on x86-64 in ABI order: SysV GPRs rdi..r9 and xmm0..7; Win64
+/// positional slots rcx/rdx/r8/r9 or xmm<pos>.
+pub fn xa_be_x64_leaf_arg_regs(params: Val, win64_p: Val, pos: Val, gi: Val, fi: Val, acc: Val) -> Val {
+    if params.is_none() {
+        reverse(acc)
+    } else {
+        let f64_p = (xa_be_x64_param_fty(head(params)) == "f64");
+        xa_be_x64_leaf_arg_regs(tail(params), win64_p, al_wrap((pos + 1)), (if al_truthy(&(f64_p)) { gi } else { al_wrap((gi + 1)) }), (if al_truthy(&(f64_p)) { al_wrap((fi + 1)) } else { fi }), cons(
+            (if (al_truthy(&(f64_p)) && al_truthy(&(win64_p))) { cons(sym("f"), pos) } else { (if al_truthy(&(f64_p)) { cons(sym("f"), fi) } else { (if al_truthy(&(win64_p)) { cons(sym("g"), nth(pos, vec![1, 2, 8, 9])) } else { cons(sym("g"), nth(gi, vec![7, 6, 2, 1, 8, 9])) }) }) }),
+            acc
+        ))
+    }
+}
+
+/// Store (`store-p`) or reload every raw-argument slot of saves (base rbp): `mov [rbp+off], r` / `movsd [rbp+off], x`.
+pub fn xa_be_x64_leaf_slot_moves(saves: Val, store_p: Val, acc: Val) -> Val {
+    if saves.is_none() {
+        reverse(acc)
+    } else {
+        let s = head(saves);
+        let g_p = al_eq(nth(0, s), sym("g"));
+        let r = nth(1, s);
+        let off = nth(2, s);
+        xa_be_x64_leaf_slot_moves(tail(saves), store_p, cons(
+            (if (al_truthy(&(store_p)) && al_truthy(&(g_p))) { vec![3, 5, off, r] } else { (if al_truthy(&(store_p)) { vec![96, 5, off, r] } else { (if al_truthy(&(g_p)) { vec![2, r, 5, off] } else { vec![95, r, 5, off] }) }) }),
+            acc
+        ))
+    }
+}
+
+/// Framed prologue: `push rbp; mov rbp, rsp; push <cs_1..k>; [sub rsp, n]` then the Tier-2 raw-argument saves.
+pub fn xa_be_x64_leaf_prologue(d: Val) -> Val {
+    xa_append_fast(
+        xa_append_fast(
+            vec![vec![18, 5], vec![1, 5, 4]],
+            xa_be_x64_leaf_push_list(xa_be_leaf_desc_cs(d), None)
+        ),
+        xa_append_fast(
+            (if (xa_be_leaf_desc_n(d) > 0) { vec![vec![12, 4, xa_be_leaf_desc_n(d)]] } else { None }),
+            if al_truthy(&(xa_be_leaf_desc_raw_p(d))) {
+                xa_be_x64_leaf_slot_moves(xa_be_leaf_desc_saves(d), true, None)
+            } else {
+                None
+            }
+        )
+    )
+}
+
+/// `push r` for each register of cs, in order.
+pub fn xa_be_x64_leaf_push_list(cs: Val, acc: Val) -> Val {
+    if cs.is_none() {
+        reverse(acc)
+    } else {
+        xa_be_x64_leaf_push_list(tail(cs), cons(vec![18, head(cs)], acc))
+    }
+}
+
+/// Framed epilogue ending in `tail`: `[add rsp, n;] pop <cs_k..1>; pop rbp; tail`, with nothing after the last pop.
+pub fn xa_be_x64_leaf_epilogue(d: Val, tail_2: Val) -> Val {
+    xa_append_fast(
+        (if (xa_be_leaf_desc_n(d) > 0) { vec![vec![11, 4, xa_be_leaf_desc_n(d)]] } else { None }),
+        xa_append_fast(xa_be_x64_leaf_pop_rev(xa_be_leaf_desc_cs(d), None), vec![vec![19, 5], tail_2])
+    )
+}
+
+/// `pop r` for each register of cs, in reverse push order (the last pushed register is popped first).
+pub fn xa_be_x64_leaf_pop_rev(cs: Val, acc: Val) -> Val {
+    if cs.is_none() {
+        acc
+    } else {
+        xa_be_x64_leaf_pop_rev(tail(cs), cons(vec![19, head(cs)], acc))
+    }
+}
+
+/// The Tier-2 bailout stub: restore every raw argument, tear the frame down, and `jmp xa_lf_slow_<c-sym>`.
+pub fn xa_be_x64_leaf_bail_stub(d: Val, c_sym: Val) -> Val {
+    cons(
+        vec![0, xa_be_leaf_bail_lbl(c_sym)],
+        xa_append_fast(
+            xa_be_x64_leaf_slot_moves(xa_be_leaf_desc_saves(d), None, None),
+            xa_be_x64_leaf_epilogue(d, vec![7, xa_be_leaf_slow_lbl(c_sym)])
+        )
+    )
+}
+
+/// Replace every `ret` of the swept clone body with the framed epilogue (frameless bodies are returned unchanged).
+pub fn xa_be_x64_leaf_frame_rets(body: Val, d: Val, acc: Val) -> Val {
+    if body.is_none() {
+        reverse(acc)
+    } else if (al_truthy(&(xa_be_leaf_desc_framed_p(d))) && (head(body) == vec![21])) {
+        xa_be_x64_leaf_frame_rets(tail(body), d, xa_rev_prepend(xa_be_x64_leaf_epilogue(d, vec![21]), acc))
+    } else {
+        xa_be_x64_leaf_frame_rets(tail(body), d, cons(head(body), acc))
+    }
+}
+
+/// The complete `xa_lf_fast_<c-sym>` body: label, prologue (framed), the raw-entry packing `pack` (Tier-2 raw
+/// convention), the clone with framed returns, and the bailout stub for Tier 2 only.
+pub fn xa_be_x64_leaf_fast_body(c_sym: Val, body: Val, d: Val, tier: Val, pack: Val) -> Val {
+    cons(
+        vec![0, xa_be_leaf_fast_lbl(c_sym)],
+        xa_append_fast(
+            (if al_truthy(&(xa_be_leaf_desc_framed_p(d))) { xa_be_x64_leaf_prologue(d) } else { None }),
+            xa_append_fast(
+                pack,
+                xa_append_fast(
+                    xa_be_x64_leaf_frame_rets(body, d, None),
+                    (if (tier == 2) { xa_be_x64_leaf_bail_stub(d, c_sym) } else { None })
+                )
+            )
+        )
+    )
+}
+
+/// GPR mask a leaf may touch: SysV rax/rcx/rdx/rsi/rdi/r8..r11, Win64 rax/rcx/rdx/r8..r11, plus the allowed
+/// callee-saved set when cs-p (a framed leaf saves exactly the ones it uses).
+pub fn xa_be_x64_leaf_rmask(win64_p: Val, cs_p: Val) -> Val {
+    ((if al_truthy(&(win64_p)) { 3847 } else { 4039 }) | (if al_truthy(&(cs_p)) { (if al_truthy(&(win64_p)) { 61640 } else { 61448 }) } else { 0 }))
+}
+
+/// Bit of GPR r when allowed by rmask, else -1.
+pub fn xa_be_x64_leaf_rbit(r: Val, rmask: Val) -> Val {
+    if (numberp(r) && (r >= 0) && (r <= 15) && (!((rmask & al_wrap((1 << (r & 63)))) == 0))) {
+        al_wrap((1 << (r & 63)))
+    } else {
+        -1
+    }
+}
+
+/// OR of the bits of the GPR operands of ins at positions ps (all allowed), or -1.
+pub fn xa_be_x64_leaf_rbits(ins: Val, ps: Val, rmask: Val, acc: Val) -> Val {
+    if ps.is_none() {
+        acc
+    } else {
+        let b = xa_be_x64_leaf_rbit(nth(head(ps), ins), rmask);
+        if (b < 0) {
+            -1
+        } else {
+            xa_be_x64_leaf_rbits(ins, tail(ps), rmask, (acc | b))
+        }
+    }
+}
+
+/// True when every XMM operand of ins at positions ps passes `xa-be-x64-leaf-xmm-ok-p` (xmm0..5 only on Win64).
+pub fn xa_be_x64_leaf_xmms_ok_p(ins: Val, ps: Val, win64_p: Val) -> Val {
+    if ps.is_none() {
+        true
+    } else {
+        if al_truthy(&(xa_be_x64_leaf_xmm_ok_p(nth(head(ps), ins), win64_p))) {
+            xa_be_x64_leaf_xmms_ok_p(ins, tail(ps), win64_p)
+        } else {
+            None
+        }
+    }
+}
+
+/// True when x is an int32 displacement or immediate.
+pub fn xa_be_x64_leaf_i32_p(x: Val) -> Val {
+    (numberp(x) && ((!f64p(x)) && ((x >= -2147483648) && (x <= 2147483647))))
+}
+
+/// Displacement of an indexed SIB form (optional 5th field, default 0).
+pub fn xa_be_x64_leaf_idx_disp(ins: Val) -> Val {
+    if (xa_list_len(ins) > 4) {
+        nth(4, ins)
+    } else {
+        0
+    }
+}
+
+/// True when r may be a SIB index (never rsp, and never a register whose low 3 bits are 100).
+pub fn xa_be_x64_leaf_idx_ok_p(r: Val) -> Val {
+    (numberp(r) && (!((r & 7) == 4)))
+}
+
+/// Audited x86-64 leaf MIR allowlist (Section 3.3): return the mask of GPRs ins names, or -1 to fail closed.
+/// Register-only integer and scalar SSE2 forms over the allowed GPRs and XMMs; with mem-p the base+disp, indexed SIB
+/// and scalar SSE foreign loads/stores of the catalogue (int32 displacements, index never rsp/r12, no gs:/fs:, no
+/// RIP-relative write); multiply / divide forms (`cqo`, `mul`, `imul`, `div`, `idiv`; never `div r32` 238); branches
+/// only to clone labels (keys of lm, the bailout label included).
+pub fn xa_be_x64_leaf_mir_regs(ins: Val, lm: Val, rmask: Val, win64_p: Val, mo: Val) -> Val {
+    let op = (if pairp(ins) { head(ins) } else { None });
+    let mem_p = (if vecp(mo) { mo[0] } else { mo });
+    if (!numberp(op)) {
+        -1
+    } else if al_truthy(&(xa_be_x64_leaf_spill_p(ins, mo))) {
+        if al_truthy(&(xa_be_x64_leaf_in_p(op, vec![2, 3]))) {
+            xa_be_x64_leaf_rbits(ins, (if (op == 2) { vec![1] } else { vec![3] }), rmask, 0)
+        } else if al_truthy(&(xa_be_x64_leaf_xmms_ok_p(ins, (if (op == 95) { vec![1] } else { vec![3] }), win64_p))) {
+            0
+        } else {
+            -1
+        }
+    } else if al_truthy(&(xa_be_x64_leaf_in_p(op, vec![0, 21, 51, 191, 52]))) {
+        0
+    } else if ((op == 5) || (op == 6)) {
+        if (stringp(nth(1, ins)) && lm.contains_key(nth(2, ins))) {
+            0
+        } else {
+            -1
+        }
+    } else if ((op == 7) || (op == 8)) {
+        if lm.contains_key(nth(1, ins)) {
+            0
+        } else {
+            -1
+        }
+    } else if (op == 14) {
+        if al_truthy(&(xa_be_x64_leaf_i32_p(nth(3, ins)))) {
+            xa_be_x64_leaf_rbits(ins, vec![1, 2], rmask, 0)
+        } else {
+            -1
+        }
+    } else if al_truthy(&(xa_be_x64_leaf_in_p(
+        op,
+        vec![1, 22, 23, 24, 25, 26, 27, 28, 29, 30, 37, 56, 69, 77, 78, 189, 139, 163]
+    ))) {
+        xa_be_x64_leaf_rbits(ins, vec![1, 2], rmask, 0)
+    } else if al_truthy(&(xa_be_x64_leaf_in_p(
+        op,
+        vec![
+            4,
+            10,
+            11,
+            12,
+            13,
+            31,
+            32,
+            33,
+            34,
+            35,
+            36,
+            57,
+            58,
+            61,
+            62,
+            67,
+            137,
+            183,
+            138,
+            207,
+            141,
+            63,
+            64,
+            65,
+            66
+        ]
+    ))) {
+        xa_be_x64_leaf_rbits(ins, vec![1], rmask, (if al_truthy(&(xa_be_x64_leaf_in_p(op, vec![57, 58, 67, 63, 64, 65, 66]))) { 7 } else { 0 }))
+    } else if (op == 148) {
+        xa_be_x64_leaf_rbits(ins, vec![1, 2, 3], rmask, 0)
+    } else if (op == 76) {
+        xa_be_x64_leaf_rbits(ins, vec![2, 3], rmask, 0)
+    } else if (op == 140) {
+        xa_be_x64_leaf_rbits(ins, vec![2], rmask, 0)
+    } else if (op == 145) {
+        if al_truthy(&(xa_be_x64_leaf_in_p(nth(1, ins), vec![8, 16, 32]))) {
+            xa_be_x64_leaf_rbits(ins, vec![2, 3], rmask, 0)
+        } else {
+            -1
+        }
+    } else if (op == 16) {
+        if (nth(2, ins) == "rt_val_t") {
+            xa_be_x64_leaf_rbits(ins, vec![1], rmask, 0)
+        } else {
+            -1
+        }
+    } else if al_truthy(&(xa_be_x64_leaf_in_p(op, vec![79, 92]))) {
+        if al_truthy(&(xa_be_x64_leaf_xmms_ok_p(ins, vec![1], win64_p))) {
+            xa_be_x64_leaf_rbits(ins, vec![2], rmask, 0)
+        } else {
+            -1
+        }
+    } else if (op == 80) {
+        if al_truthy(&(xa_be_x64_leaf_xmms_ok_p(ins, vec![2], win64_p))) {
+            xa_be_x64_leaf_rbits(ins, vec![1], rmask, 0)
+        } else {
+            -1
+        }
+    } else if al_truthy(&(xa_be_x64_leaf_in_p(op, vec![83, 86, 87, 88, 89, 90, 91, 94, 152, 168, 184, 185, 195, 116, 117]))) {
+        if al_truthy(&(xa_be_x64_leaf_xmms_ok_p(ins, vec![1, 2], win64_p))) {
+            0
+        } else {
+            -1
+        }
+    } else if (!al_truthy(&(mem_p))) {
+        -1
+    } else {
+        xa_be_x64_leaf_mir_mem_regs(ins, op, rmask, win64_p)
+    }
+}
+
+/// True when ins is a private RA spill or reload in the clone's own frame: `mov r, [rbp+off]` (2), `mov [rbp+off], r`
+/// (3), `movsd x, [rbp+off]` (95) or `movsd [rbp+off], x` (96) with off an 8-aligned slot of the RA spill range
+/// `[lo, hi)` carried by mode mo `#(mem-p lo hi)` (remapped into the descriptor's private area at assembly).
+pub fn xa_be_x64_leaf_spill_p(ins: Val, mo: Val) -> Val {
+    if vecp(mo) {
+        if pairp(ins) {
+            {
+                let op = head(ins);
+                let base = (if al_truthy(&(xa_be_x64_leaf_in_p(op, vec![2, 95]))) { nth(2, ins) } else { (if al_truthy(&(xa_be_x64_leaf_in_p(op, vec![3, 96]))) { nth(1, ins) } else { -1 }) });
+                let off = (if al_truthy(&(xa_be_x64_leaf_in_p(op, vec![2, 95]))) { nth(3, ins) } else { (if al_truthy(&(xa_be_x64_leaf_in_p(op, vec![3, 96]))) { nth(2, ins) } else { None }) });
+                (
+                    (base == 5) &&
+                    (numberp(off) && (((off & 7) == 0) && ((off >= mo[1]) && (al_wrap((off + 8)) <= mo[2]))))
+                )
+            }
+        } else {
+            None
+        }
+    } else {
+        None
+    }
+}
+
+/// Foreign-memory half of `xa-be-x64-leaf-mir-regs` (Section 3.3 MIR catalogue).
+pub fn xa_be_x64_leaf_mir_mem_regs(ins: Val, op: Val, rmask: Val, win64_p: Val) -> Val {
+    if al_truthy(&(xa_be_x64_leaf_in_p(op, vec![2, 38, 135, 143, 245]))) {
+        if al_truthy(&(xa_be_x64_leaf_i32_p(nth(3, ins)))) {
+            xa_be_x64_leaf_rbits(ins, vec![1, 2], rmask, 0)
+        } else {
+            -1
+        }
+    } else if al_truthy(&(xa_be_x64_leaf_in_p(op, vec![3, 39, 136, 144]))) {
+        if al_truthy(&(xa_be_x64_leaf_i32_p(nth(2, ins)))) {
+            xa_be_x64_leaf_rbits(ins, vec![1, 3], rmask, 0)
+        } else {
+            -1
+        }
+    } else if (op == 142) {
+        if (al_truthy(&(xa_be_x64_leaf_i32_p(nth(2, ins)))) &&
+            al_truthy(&(xa_be_x64_leaf_i32_p(nth(3, ins))))) {
+            xa_be_x64_leaf_rbits(ins, vec![1], rmask, 0)
+        } else {
+            -1
+        }
+    } else if al_truthy(&(xa_be_x64_leaf_in_p(op, vec![40, 42, 44, 120, 187, 246, 247]))) {
+        if (al_truthy(&(xa_be_x64_leaf_idx_ok_p(nth(3, ins)))) &&
+            al_truthy(&(xa_be_x64_leaf_i32_p(xa_be_x64_leaf_idx_disp(ins))))) {
+            xa_be_x64_leaf_rbits(ins, vec![1, 2, 3], rmask, 0)
+        } else {
+            -1
+        }
+    } else if al_truthy(&(xa_be_x64_leaf_in_p(op, vec![41, 43, 45, 188, 248]))) {
+        if (al_truthy(&(xa_be_x64_leaf_idx_ok_p(nth(2, ins)))) &&
+            al_truthy(&(xa_be_x64_leaf_i32_p(xa_be_x64_leaf_idx_disp(ins))))) {
+            xa_be_x64_leaf_rbits(ins, vec![1, 2, 3], rmask, 0)
+        } else {
+            -1
+        }
+    } else if al_truthy(&(xa_be_x64_leaf_in_p(op, vec![95, 114]))) {
+        if (al_truthy(&(xa_be_x64_leaf_i32_p(nth(3, ins)))) &&
+            al_truthy(&(xa_be_x64_leaf_xmms_ok_p(ins, vec![1], win64_p)))) {
+            xa_be_x64_leaf_rbits(ins, vec![2], rmask, 0)
+        } else {
+            -1
+        }
+    } else if al_truthy(&(xa_be_x64_leaf_in_p(op, vec![96, 115]))) {
+        if (al_truthy(&(xa_be_x64_leaf_i32_p(nth(2, ins)))) &&
+            al_truthy(&(xa_be_x64_leaf_xmms_ok_p(ins, vec![3], win64_p)))) {
+            xa_be_x64_leaf_rbits(ins, vec![1], rmask, 0)
+        } else {
+            -1
+        }
+    } else if al_truthy(&(xa_be_x64_leaf_in_p(op, vec![196, 197]))) {
+        if (al_truthy(&(xa_be_x64_leaf_idx_ok_p(nth(3, ins)))) &&
+            al_truthy(&(xa_be_x64_leaf_i32_p(nth(4, ins)))) &&
+            al_truthy(&(xa_be_x64_leaf_in_p(nth(5, ins), vec![0, 1, 2, 3]))) &&
+            al_truthy(&(xa_be_x64_leaf_xmms_ok_p(ins, vec![1], win64_p)))) {
+            xa_be_x64_leaf_rbits(ins, vec![2, 3], rmask, 0)
+        } else {
+            -1
+        }
+    } else {
+        -1
+    }
+}
+
+/// Scan one block up to its first ret/jmp: `(successors . falls-through-p)`, 'fail on a branch outside lm. A branch
+/// to the bailout label `bail` is an exit (the stub is appended later, only for Tier 2).
+pub fn xa_be_x64_leaf_u_succs(xs: Val, lm: Val, bail: Val, acc: Val) -> Val {
+    if xs.is_none() {
+        cons(acc, true)
+    } else {
+        let ins = head(xs);
+        let op = (if pairp(ins) { head(ins) } else { None });
+        if (op == 21) {
+            cons(acc, None)
+        } else if ((op == 7) || (op == 8)) {
+            if (nth(1, ins) == bail) {
+                cons(acc, None)
+            } else if lm.contains_key(nth(1, ins)) {
+                cons(cons(nth(1, ins), acc), None)
+            } else {
+                sym("fail")
+            }
+        } else if ((op == 5) || (op == 6)) {
+            if (nth(2, ins) == bail) {
+                xa_be_x64_leaf_u_succs(tail(xs), lm, bail, acc)
+            } else if lm.contains_key(nth(2, ins)) {
+                xa_be_x64_leaf_u_succs(tail(xs), lm, bail, cons(nth(2, ins), acc))
+            } else {
+                sym("fail")
+            }
+        } else {
+            xa_be_x64_leaf_u_succs(tail(xs), lm, bail, acc)
+        }
+    }
+}
+
+/// Unreachable-MIR sweep: mark every block reachable from wl (branches and fallthrough; bailout jumps are exits);
+/// 'fail when a reachable block falls off the end or branches outside the clone.
+pub fn xa_be_x64_leaf_u_reach(wl: Val, bm: Val, nxt: Val, lm: Val, bail: Val, seen: Val) -> Val {
+    if wl.is_none() {
+        seen
+    } else if al_truthy(&(seen.get(head(wl)))) {
+        xa_be_x64_leaf_u_reach(tail(wl), bm, nxt, lm, bail, seen)
+    } else if (!bm.contains_key(head(wl))) {
+        sym("fail")
+    } else {
+        let sr = xa_be_x64_leaf_u_succs(bm.get(head(wl)), lm, bail, None);
+        if al_eq(sr, sym("fail")) {
+            sym("fail")
+        } else if (al_truthy(&(tail(sr))) && (!nxt.contains_key(head(wl)))) {
+            sym("fail")
+        } else {
+            xa_be_x64_leaf_u_reach(xa_rev_prepend(
+                head(sr),
+                (if al_truthy(&(tail(sr))) { cons(nxt.get(head(wl)), tail(wl)) } else { tail(wl) })
+            ), bm, nxt, lm, bail, map_put(seen, head(wl), true))
+        }
+    }
+}
+
+/// Copy one reachable block up to its first ret/jmp (align16 padding kept after it), renaming branch targets through
+/// lm (short branches widened), each instruction checked by `xa-be-x64-leaf-mir-regs`. Returns
+/// `(rev-acc . used-mask)` or 'fail.
+pub fn xa_be_x64_leaf_u_emit_insts(xs: Val, lm: Val, rmask: Val, win64_p: Val, mem_p: Val, dead: Val, acc: Val, used: Val) -> Val {
+    if xs.is_none() {
+        cons(acc, used)
+    } else {
+        let ins = head(xs);
+        let op = (if pairp(ins) { head(ins) } else { None });
+        if al_truthy(&(dead)) {
+            xa_be_x64_leaf_u_emit_insts(tail(xs), lm, rmask, win64_p, mem_p, true, (if ((ins == vec![51]) || (ins == vec![191])) { cons(ins, acc) } else { acc }), used)
+        } else {
+            let m = xa_be_x64_leaf_mir_regs(ins, lm, rmask, win64_p, mem_p);
+            if (m < 0) {
+                sym("fail")
+            } else if (op == 21) {
+                xa_be_x64_leaf_u_emit_insts(tail(xs), lm, rmask, win64_p, mem_p, true, cons(ins, acc), (used | m))
+            } else if ((op == 7) || (op == 8)) {
+                xa_be_x64_leaf_u_emit_insts(tail(xs), lm, rmask, win64_p, mem_p, true, cons(vec![7, lm.get(nth(1, ins))], acc), used)
+            } else if ((op == 5) || (op == 6)) {
+                xa_be_x64_leaf_u_emit_insts(tail(xs), lm, rmask, win64_p, mem_p, None, cons(vec![5, nth(1, ins), lm.get(nth(2, ins))], acc), used)
+            } else {
+                xa_be_x64_leaf_u_emit_insts(tail(xs), lm, rmask, win64_p, mem_p, None, cons(ins, acc), (used | m))
+            }
+        }
+    }
+}
+
+/// Emit the swept blocks in layout order under their clone labels: `(rev-acc . used-mask)` or 'fail.
+pub fn xa_be_x64_leaf_u_emit_blks(blks: Val, seen: Val, lm: Val, rmask: Val, win64_p: Val, mem_p: Val, acc: Val, used: Val) -> Val {
+    if blks.is_none() {
+        cons(acc, used)
+    } else if seen.get(head(head(blks))).is_none() {
+        xa_be_x64_leaf_u_emit_blks(tail(blks), seen, lm, rmask, win64_p, mem_p, acc, used)
+    } else {
+        let r = xa_be_x64_leaf_u_emit_insts(tail(head(blks)), lm, rmask, win64_p, mem_p, None, cons(vec![0, lm.get(head(head(blks)))], acc), used);
+        if al_eq(r, sym("fail")) {
+            sym("fail")
+        } else {
+            xa_be_x64_leaf_u_emit_blks(tail(blks), seen, lm, rmask, win64_p, mem_p, head(r), tail(r))
+        }
+    }
+}
+
+/// Number of branches to the bailout label left in the swept stream (Tier 2 iff positive).
+pub fn xa_be_leaf_bail_refs(xs: Val, bail: Val, n: Val) -> Val {
+    if xs.is_none() {
+        n
+    } else if (pairp(head(xs)) &&
+        ((al_truthy(&(xa_be_x64_leaf_in_p(head(head(xs)), vec![5, 6]))) && (nth(2, head(xs)) == bail)) ||
+            (al_truthy(&(xa_be_x64_leaf_in_p(head(head(xs)), vec![7, 8]))) && (nth(1, head(xs)) == bail)))) {
+        xa_be_leaf_bail_refs(tail(xs), bail, al_wrap((n + 1)))
+    } else {
+        xa_be_leaf_bail_refs(tail(xs), bail, n)
+    }
+}
+
+/// Callee-saved registers (in cs-order) whose bit is set in used.
+pub fn xa_be_leaf_used_cs(order: Val, used: Val, acc: Val) -> Val {
+    if order.is_none() {
+        reverse(acc)
+    } else if (!((used & al_wrap((1 << (head(order) & 63)))) == 0)) {
+        xa_be_leaf_used_cs(tail(order), used, cons(head(order), acc))
+    } else {
+        xa_be_leaf_used_cs(tail(order), used, acc)
+    }
+}
+
+/// Strip the RA-emitted frame of a spilling clone body: `push rbp; mov rbp, rsp; [push imm;] [sub rsp, S]` at entry and
+/// `mov rsp, rbp; pop rbp; ret` at every exit (the canonical leaf template replaces both). Returns `#(body h s)` with
+/// the RA spill slots in `[-(h + s), -h)` (h = 8 with the header push), `#(xs 0 0)` for a frameless body, or 'fail.
+pub fn xa_be_x64_leaf_ra_unframe(xs: Val) -> Val {
+    if (!(pairp(xs) && (head(xs) == vec![18, 5]))) {
+        vec![xs, 0, 0]
+    } else if (!(pairp(tail(xs)) && (nth(1, xs) == vec![1, 5, 4]))) {
+        sym("fail")
+    } else {
+        let r1 = tail(tail(xs));
+        let h = (if (pairp(r1) && pairp(head(r1)) && (head(head(r1)) == 20)) { 8 } else { 0 });
+        let r2 = (if (h == 8) { tail(r1) } else { r1 });
+        let s = if (pairp(r2) &&
+                pairp(head(r2)) &&
+                (head(head(r2)) == 12) &&
+                (nth(1, head(r2)) == 4) &&
+                numberp(nth(2, head(r2)))) {
+            nth(2, head(r2))
+        } else {
+            0
+        };
+        let r3 = (if (s > 0) { tail(r2) } else { r2 });
+        if ((!((s & 7) == 0)) || (s > 2048)) {
+            sym("fail")
+        } else {
+            vec![xa_be_x64_leaf_unframe_exits(r3, None), h, s]
+        }
+    }
+}
+
+/// Replace every `mov rsp, rbp; pop rbp; ret` exit with a plain `ret`.
+pub fn xa_be_x64_leaf_unframe_exits(xs: Val, acc: Val) -> Val {
+    if xs.is_none() {
+        reverse(acc)
+    } else if ((head(xs) == vec![1, 4, 5]) &&
+        pairp(tail(xs)) &&
+        (nth(1, xs) == vec![19, 5]) &&
+        pairp(tail(tail(xs))) &&
+        (nth(2, xs) == vec![21])) {
+        xa_be_x64_leaf_unframe_exits(tail(tail(tail(xs))), cons(vec![21], acc))
+    } else {
+        xa_be_x64_leaf_unframe_exits(tail(xs), cons(head(xs), acc))
+    }
+}
+
+/// Remap the RA spill slot offsets of a clone body into the descriptor's private spill area: a slot `off` of the RA
+/// frame (header h) moves to `off + h - 8k - 8 * nsaves` below the callee-saved pushes and the raw-argument slots.
+pub fn xa_be_x64_leaf_remap_spills(xs: Val, delta: Val, acc: Val) -> Val {
+    if xs.is_none() {
+        reverse(acc)
+    } else {
+        let ins = head(xs);
+        let op = (if pairp(ins) { head(ins) } else { None });
+        xa_be_x64_leaf_remap_spills(tail(xs), delta, cons(
+            (if (al_truthy(&(xa_be_x64_leaf_in_p(op, vec![2, 95]))) && (nth(2, ins) == 5)) { vec![op, nth(1, ins), 5, al_wrap((nth(3, ins) + delta))] } else { (if (al_truthy(&(xa_be_x64_leaf_in_p(op, vec![3, 96]))) && (nth(1, ins) == 5)) { vec![op, 5, al_wrap((nth(2, ins) + delta)), nth(3, ins)] } else { ins }) }),
+            acc
+        ))
+    }
+}
+
+/// x86-64 MIR clone of a unified leaf body (Sections 3.4-3.5): strip the provably dead entry checks, map labels, run
+/// the unreachable-MIR sweep (bailout jumps are exits), check every reachable instruction against the allowlist, and
+/// take the tier from the swept stream. Returns `#(body tier used-cs)` (body: clone instructions with plain `ret`s and
+/// jumps to the bailout label) or nil.
+pub fn xa_be_x64_leaf_clone_u(u_ir: Val, flbl: Val, c_sym: Val, fixr: Val, win64_p: Val, cs_p: Val, mem_p: Val, spill_p: Val) -> Val {
+    let ir = xa_norm_insts(u_ir);
+    let bail = xa_be_leaf_bail_lbl(c_sym);
+    let uf = if (pairp(ir) && (head(ir) == vec![0, flbl])) {
+        xa_be_x64_leaf_ra_unframe(xa_be_x64_leaf_strip_gs224(xa_be_x64_leaf_strip_dbg(tail(ir), None), None))
+    } else {
+        sym("fail")
+    };
+    let body0 = if (al_eq(uf, sym("fail")) || ((!al_truthy(&(spill_p))) && (uf[2] > 0))) {
+        sym("fail")
+    } else {
+        uf[0]
+    };
+    let mo = if ((!(al_eq(uf, sym("fail")))) && (uf[2] > 0)) {
+        vec![mem_p, al_wrap((0 - al_wrap((uf[1] + uf[2])))), al_wrap((0 - uf[1]))]
+    } else {
+        mem_p
+    };
+    let lm0 = if al_eq(body0, sym("fail")) {
+        sym("fail")
+    } else {
+        xa_be_x64_leaf_label_map(
+            body0,
+            flbl,
+            concat(".Llf_", concat(c_sym, "_")),
+            HashMap::new(),
+            HashMap::new()
+        )
+    };
+    let lm = if (al_eq(lm0, sym("fail")) || lm0.contains_key(bail)) {
+        sym("fail")
+    } else {
+        map_put(lm0, bail, bail)
+    };
+    let tails = if al_eq(lm, sym("fail")) {
+        None
+    } else {
+        map_put(xa_be_x64_leaf_label_tails(body0, HashMap::new()), bail, vec![vec![21]])
+    };
+    let sh = if (al_eq(lm, sym("fail")) || al_truthy(&(xa_be_x64_leaf_refs_p(body0, flbl)))) {
+        sym("fail")
+    } else {
+        xa_be_x64_leaf_strip_head(body0, fixr, None, None, tails)
+    };
+    let body = (if al_eq(sh, sym("fail")) { sym("fail") } else { tail(sh) });
+    let blks = (if al_eq(body, sym("fail")) { None } else { xa_be_x64_leaf_split(body, flbl, None, None) });
+    let seen = if al_eq(body, sym("fail")) {
+        sym("fail")
+    } else {
+        xa_be_x64_leaf_u_reach(vec![flbl], xa_be_x64_leaf_blk_map(blks, HashMap::new()), xa_be_x64_leaf_next_map(blks, HashMap::new()), lm, bail, HashMap::new())
+    };
+    let rmask = xa_be_x64_leaf_rmask(win64_p, cs_p);
+    let r = if al_eq(seen, sym("fail")) {
+        sym("fail")
+    } else {
+        xa_be_x64_leaf_u_emit_blks(blks, seen, map_put(lm, flbl, concat(".Lleaf_", c_sym)), rmask, win64_p, mo, None, 0)
+    };
+    let fwd = (if al_eq(r, sym("fail")) { None } else { reverse(head(r)) });
+    if ((!(al_eq(r, sym("fail")))) &&
+        al_truthy(&(xa_be_x64_leaf_ends_p(head(r)))) &&
+        ((!al_truthy(&(head(sh)))) ||
+            al_truthy(&(xa_be_x64_leaf_r11_dead_p(
+                fwd,
+                11,
+                map_put(xa_be_x64_leaf_label_tails(fwd, HashMap::new()), bail, vec![vec![21]]),
+                HashMap::new()
+            ))))) {
+        vec![
+            fwd,
+            (if (xa_be_leaf_bail_refs(fwd, bail, 0) > 0) { 2 } else { 1 }),
+            xa_be_leaf_used_cs((if al_truthy(&(win64_p)) { vec![3, 6, 7, 12, 13, 14, 15] } else { vec![3, 12, 13, 14, 15] }), tail(r), None),
+            uf[2],
+            uf[1]
+        ]
+    } else {
+        None
+    }
+}
+
+/// Unified x86-64 signature gate (Section 3.1): SysV <= 6 GPR + <= 8 XMM, Win64 <= 4 positional slots; C parameters
+/// i64/int/u64/c-ptr/i32/u32/bool/f64; C returns i64/int/u64/i32/u32/bool/void/f64.
+pub fn xa_be_x64_leaf_u_sig_p(params: Val, ret_ty: Val, win64_p: Val) -> Val {
+    if al_truthy(&(xa_be_x64_leaf_in_p(ret_ty, vec!["i64", "int", "u64", "i32", "u32", "bool", "void", "f64"]))) {
+        xa_be_x64_leaf_sig_ok_td_p(params, "i64", win64_p, 0, 0)
+    } else {
+        None
+    }
+}
+
+/// Framed-leaf RA target: the volatile set first, then the allowed callee-saved GPRs as allocatable scratch (the leaf
+/// template saves exactly the ones the body uses), rbp/rsp pinned; Win64 keeps xmm0..5 only.
+pub fn xa_be_x64_leaf_ra_tgt_cs(win64_p: Val) -> Val {
+    if al_truthy(&(win64_p)) {
+        xa_air_ra_mk_target(
+            "x86-64",
+            None,
+            None,
+            vec!["rax", "rcx", "rdx", "r8", "r9", "r10", "rbx", "rsi", "rdi", "r12", "r13", "r14", "r15"],
+            vec!["xmm0", "xmm1", "xmm2", "xmm3", "xmm4", "xmm5"],
+            None,
+            vec!["rbp", "rsp"],
+            vec!["r11"],
+            8,
+            vec!["rcx", "rdx", "r8", "r9"],
+            vec!["rax", "rdx", "rcx", "r8"]
+        )
+    } else {
+        xa_air_ra_mk_target(
+            "x86-64",
+            None,
+            None,
+            vec!["rax", "rcx", "rdx", "rsi", "rdi", "r8", "r9", "r10", "rbx", "r12", "r13", "r14", "r15"],
+            vec![
+                "xmm0",
+                "xmm1",
+                "xmm2",
+                "xmm3",
+                "xmm4",
+                "xmm5",
+                "xmm6",
+                "xmm7",
+                "xmm8",
+                "xmm9",
+                "xmm10",
+                "xmm11",
+                "xmm12",
+                "xmm13",
+                "xmm14"
+            ],
+            None,
+            vec!["rbp", "rsp"],
+            vec!["r11", "xmm15"],
+            8,
+            vec!["rdi", "rsi", "rdx", "rcx", "r8", "r9"],
+            vec!["rax", "rdx", "rcx", "r8"]
+        )
+    }
+}
+
+/// Compile lfn under the explicit clone context of c-sym (Section 3.5) with RA target ra-tgt; the MIR list or nil
+/// (any compile error or `.rodata` cmod data declines).
+pub fn xa_be_x64_leaf_u_compile(lfn: Val, flbl: Val, c_sym: Val, ra_tgt: Val, td: Val) -> Val {
+    let fm = map_put(HashMap::new(), xa_air_fn_name(lfn), vec![flbl, ""]);
+    let cr = xa_be_x64_compile_fn_ra_sv_td_nhr(
+        lfn,
+        fm,
+        xa_be_leaf_ctx_data_map(c_sym, None),
+        xa_cmod_new(),
+        None,
+        true,
+        ra_tgt,
+        HashMap::new(),
+        td,
+        None,
+        None
+    );
+    if (al_truthy(&(xa_air_err_p(cr))) || (!((xa_cmod_xcmdata(nth(1, tail(cr)))).is_none()))) {
+        None
+    } else {
+        nth(0, tail(cr))
+    }
+}
+
+/// XMM operand positions of a leaf MIR instruction: exactly the positions `xa-be-x64-leaf-mir-regs` checks with
+/// `xa-be-x64-leaf-xmms-ok-p` ('() for every other form, which that allowlist checks as GPR-only or rejects), or
+/// 'unknown for a non-instruction.
+pub fn xa_be_x64_leaf_xmm_pos(ins: Val) -> Val {
+    let op = (if pairp(ins) { head(ins) } else { None });
+    if (!numberp(op)) {
+        sym("unknown")
+    } else if al_truthy(&(xa_be_x64_leaf_in_p(op, vec![95, 114, 79, 92, 196, 197]))) {
+        vec![1]
+    } else if al_truthy(&(xa_be_x64_leaf_in_p(op, vec![96, 115]))) {
+        vec![3]
+    } else if (op == 80) {
+        vec![2]
+    } else if al_truthy(&(xa_be_x64_leaf_in_p(op, vec![83, 86, 87, 88, 89, 90, 91, 94, 152, 168, 184, 185, 195, 116, 117]))) {
+        vec![1, 2]
+    } else {
+        None
+    }
+}
+
+/// Every XMM register the MIR names (a list), or 'unknown.
+pub fn xa_be_x64_leaf_xmm_used(mir: Val, acc: Val) -> Val {
+    if mir.is_none() {
+        acc
+    } else {
+        let ps = xa_be_x64_leaf_xmm_pos(head(mir));
+        if al_eq(ps, sym("unknown")) {
+            sym("unknown")
+        } else {
+            xa_be_x64_leaf_xmm_used(tail(mir), xa_be_x64_leaf_xmm_add(head(mir), ps, acc))
+        }
+    }
+}
+
+pub fn xa_be_x64_leaf_xmm_add(ins: Val, ps: Val, acc: Val) -> Val {
+    if ps.is_none() {
+        acc
+    } else {
+        let x = nth(head(ps), ins);
+        xa_be_x64_leaf_xmm_add(ins, tail(ps), if (numberp(x) && (!(al_truthy(&(xa_be_x64_leaf_in_p(x, acc)))))) {
+            cons(x, acc)
+        } else {
+            acc
+        })
+    }
+}
+
+/// True when some AIR instruction of f has an opcode in ops.
+pub fn xa_be_leaf_fn_has_op_p(f: Val, ops: Val) -> Val {
+    xa_be_leaf_has_op_blks(xa_air_fn_blocks(f), 0, ops)
+}
+
+pub fn xa_be_leaf_has_op_blks(bs: Val, i: Val, ops: Val) -> Val {
+    if (i >= xa_air_v_nblks(bs)) {
+        None
+    } else if al_truthy(&(xa_be_leaf_has_op_insts(xa_air_blk_insts(xa_air_v_blk_at(bs, i)), 0, ops))) {
+        true
+    } else {
+        xa_be_leaf_has_op_blks(bs, al_wrap((i + 1)), ops)
+    }
+}
+
+pub fn xa_be_leaf_has_op_insts(xs: Val, i: Val, ops: Val) -> Val {
+    if (i >= xa_air_v_ninsts(xs)) {
+        None
+    } else if al_truthy(&(xa_be_x64_leaf_in_p((xa_air_inst_op(xa_air_v_inst_at(xs, i))).to_string(), ops))) {
+        true
+    } else {
+        xa_be_leaf_has_op_insts(xs, al_wrap((i + 1)), ops)
+    }
+}
+
+/// Foreign-memory admission for the MIR allowlist (Section 3.3): the clone performs `l.load*`/`l.store*`/`l.memcpy`
+/// only through `l.i64.to.ptr` under the `ffi` capability, and some C parameter carries an address-capable
+/// representation tag (`tagged-56-ptr`, `tagged-61-signed`, `tagged-60-unsigned`, `raw-u64-mod`). Otherwise every
+/// memory instruction in the clone MIR fails closed.
+pub fn xa_be_leaf_mem_ok_p(lfn: Val, tags: Val) -> Val {
+    if al_truthy(&(xa_be_leaf_fn_has_op_p(lfn, vec!["l.i64.to.ptr"]))) {
+        if al_truthy(&(xa_air_cap_allowed_p(xa_air_cap_bit("ffi"), xa_air_fn_caps(lfn)))) {
+            xa_be_leaf_addr_tag_p(tags)
+        } else {
+            None
+        }
+    } else {
+        None
+    }
+}
+
+pub fn xa_be_leaf_addr_tag_p(tags: Val) -> Val {
+    if tags.is_none() {
+        None
+    } else if al_truthy(&(member(head(tags), vec!["tagged-56-ptr", "tagged-61-signed", "tagged-60-unsigned", "raw-u64-mod"]))) {
+        true
+    } else {
+        xa_be_leaf_addr_tag_p(tail(tags))
+    }
+}
+
+/// Clone the compiled body and run the independent MIR checks (prefix classification for Tier 2, division
+/// reaching-definition / reaching-flag proof with each division matched by its identity tag to the validator's
+/// per-division witness record in wits, the tagged entry registers fixr seeding the low3-zero proof): the clone result
+/// with every division identity tag stripped for encoding, or nil.
+pub fn xa_be_x64_leaf_u_clone_checked(ir: Val, flbl: Val, c_sym: Val, fixr: Val, win64_p: Val, cs_p: Val, mem_p: Val, spill_p: Val, wits: Val) -> Val {
+    let r = if ir.is_none() {
+        None
+    } else {
+        xa_be_x64_leaf_clone_u(ir, flbl, c_sym, fixr, win64_p, cs_p, mem_p, spill_p)
+    };
+    if ((!r.is_none()) &&
+        ((r[1] == 1) ||
+            al_truthy(&(xa_be_leaf_prefix_ok_p(xa_air_list_to_vec(r[0]), "x86-64", xa_be_leaf_bail_lbl(c_sym))))) &&
+        al_truthy(&(xa_be_x64_leaf_div_ok_p(r[0], wits, fixr)))) {
+        vec![xa_be_leaf_strip_div_tags(r[0], None), r[1], r[2], r[3], r[4]]
+    } else {
+        None
+    }
+}
+
+/// Unified x86-64 leaf of export d (target label flbl) for target td: `#(leaf-clone fast desc tier tags)` where fast
+/// is the complete `xa_lf_fast_<c-sym>` instruction list, or nil to keep the general trampoline. Register-only
+/// volatile allocation first; on a decline the framed callee-saved target with private RA spill slots, then the
+/// volatile target with spill slots; on Win64 then the same two with xmm4/xmm5 kept for XMM temporaries (Section 3.6).
+/// Win64 Tier 2 declines until the live RtlVirtualUnwind gate.
+pub fn xa_be_x64_leaf_u_try(d: Val, flbl: Val, idx: Val, td: Val) -> Val {
+    let params = xa_ffi_exp_params(d);
+    let ret_ty = xa_ffi_exp_ret(d).to_string();
+    let c_sym = xa_ffi_exp_c_sym(d);
+    let win64_p = (if (!td.is_none()) { xa_tgt_win64_abi_p(td) } else { None });
+    let hit = (if idx.is_none() { None } else { idx.get(flbl) });
+    let ok = if pairp(hit) {
+        if al_truthy(&(xa_be_x64_leaf_u_sig_p(params, ret_ty, win64_p))) {
+            (string_downcase(xa_air_fn_name(head(hit)).to_string()) == string_downcase(xa_ffi_exp_alien_fn(d).to_string()))
+        } else {
+            None
+        }
+    } else {
+        None
+    };
+    let u = (if al_truthy(&(ok)) { xa_be_leaf_unbox_air_wits(head(hit), params, ret_ty) } else { None });
+    if u.is_none() {
+        None
+    } else {
+        let lfn = nth(0, u);
+        let tags = nth(1, u);
+        let wits = nth(2, u);
+        let eps = xa_be_leaf_entry_params(params, tags);
+        let fixr = xa_be_x64_leaf_fix_regs_tags(
+            eps,
+            (if al_truthy(&(win64_p)) { vec![1, 2, 8, 9] } else { vec![7, 6, 2, 1, 8, 9] }),
+            0,
+            None
+        );
+        let mem_p = xa_be_leaf_mem_ok_p(lfn, tags);
+        let r0 = xa_be_x64_leaf_u_clone_checked(xa_be_x64_leaf_u_compile(lfn, flbl, c_sym, if al_truthy(&(win64_p)) {
+            xa_be_x64_leaf_ra_tgt_win64()
+        } else {
+            xa_be_x64_leaf_ra_tgt_sysv()
+        }, td), flbl, c_sym, fixr, win64_p, None, mem_p, None, wits);
+        let r1 = if r0.is_none() {
+            xa_be_x64_leaf_u_clone_checked(xa_be_x64_leaf_u_compile(lfn, flbl, c_sym, xa_be_x64_leaf_ra_tgt_cs(win64_p), td), flbl, c_sym, fixr, win64_p, true, mem_p, true, wits)
+        } else {
+            r0
+        };
+        let r2 = if r1.is_none() {
+            xa_be_x64_leaf_u_clone_checked(xa_be_x64_leaf_u_compile(lfn, flbl, c_sym, if al_truthy(&(win64_p)) {
+                xa_be_x64_leaf_ra_tgt_win64()
+            } else {
+                xa_be_x64_leaf_ra_tgt_sysv()
+            }, td), flbl, c_sym, fixr, win64_p, None, mem_p, true, wits)
+        } else {
+            r1
+        };
+        let r = r2;
+        if (r.is_none() || (al_truthy(&(win64_p)) && (r[1] == 2))) {
+            None
+        } else {
+            xa_be_x64_leaf_u_assemble(c_sym, params, r, td, tags)
+        }
+    }
+}
+
+/// Build the descriptor and the `xa_lf_fast_<c-sym>` body from a checked clone result r, then run the final-stream
+/// structural check; `#(leaf-clone fast desc tier tags)` or nil.
+pub fn xa_be_x64_leaf_u_assemble(c_sym: Val, params: Val, r: Val, td: Val, tags: Val) -> Val {
+    let win64_p = (if (!td.is_none()) { xa_tgt_win64_abi_p(td) } else { None });
+    let abi = (if al_truthy(&(win64_p)) { "win64" } else { "sysv" });
+    let tier = r[1];
+    let raw_p = (tier == 2);
+    let eps = xa_be_leaf_entry_params(params, tags);
+    let args = xa_be_x64_leaf_arg_regs(params, win64_p, 0, 0, 0, None);
+    let desc = xa_be_x64_leaf_mk_desc(abi, r[2], raw_p, args, r[3]);
+    let delta = al_wrap((r[4] - al_wrap((8 * al_wrap((xa_list_len(r[2]) + xa_list_len(xa_be_leaf_desc_saves(desc))))))));
+    let pack = if al_truthy(&(raw_p)) {
+        reverse(xa_be_x64_leaf_tag_args_td(eps, 0, 0, 0, win64_p, None))
+    } else {
+        None
+    };
+    let fast = xa_be_x64_leaf_fast_body(c_sym, xa_be_x64_leaf_remap_spills(r[0], delta, None), desc, tier, pack);
+    if (al_truthy(&(xa_be_leaf_desc_ok_p(desc, tier))) &&
+        al_truthy(&(xa_be_x64_leaf_final_ok_p(fast, desc, tier, c_sym)))) {
+        vec![sym("leaf-clone"), fast, desc, tier, tags]
+    } else {
+        None
+    }
+}
+
+/// Final-stream structural check of `xa_lf_fast_<c-sym>` (Section 3.6): the exact prologue for a framed body, every
+/// `ret` and the bailout `jmp xa_lf_slow_<c-sym>` IMMEDIATELY preceded by the exact epilogue (zero instructions in
+/// between), the bailout label defined exactly once iff Tier 2 and named only by in-clone branches, no stack probe
+/// (op 182), no branch to an undefined label, and nothing but the frame code touching rsp/rbp (the allowlist already
+/// excluded both from the clone body).
+pub fn xa_be_x64_leaf_final_ok_p(fast: Val, d: Val, tier: Val, c_sym: Val) -> Val {
+    let code = xa_air_list_to_vec(fast);
+    let lbls = xa_be_leaf_mir_labels(code, 0, 0, HashMap::new());
+    let bail = xa_be_leaf_bail_lbl(c_sym);
+    let slow = xa_be_leaf_slow_lbl(c_sym);
+    let pro = (if al_truthy(&(xa_be_leaf_desc_framed_p(d))) { xa_be_x64_leaf_prologue(d) } else { None });
+    let epi_n = al_wrap((xa_list_len(xa_be_leaf_desc_cs(d)) + (if (xa_be_leaf_desc_n(d) > 0) { 2 } else { 1 })));
+    if (code[0] == vec![0, xa_be_leaf_fast_lbl(c_sym)]) {
+        if al_truthy(&(xa_be_leaf_mir_cap_ok_p(fast, 0))) {
+            if al_truthy(&(xa_be_leaf_prefix_eq_p(code, 1, pro))) {
+                if al_truthy(&((if (tier == 2) { lbls.contains_key(bail) } else { (!lbls.contains_key(bail)) }))) {
+                    xa_be_x64_leaf_final_scan(code, 0, lbls, d, epi_n, bail, slow)
+                } else {
+                    None
+                }
+            } else {
+                None
+            }
+        } else {
+            None
+        }
+    } else {
+        None
+    }
+}
+
+/// Section 6.3 per-export MIR cap (Sol R1 C4): the complete `xa_lf_fast_<c-sym>` body AFTER frame expansion (prologue,
+/// Tier-2 raw saves and packing, clone, epilogues, bailout stub) holds at most 2048 MIR instructions, labels excluded
+/// (alignment padding counts). Separate from the 2048-byte RA spill bound.
+pub fn xa_be_leaf_mir_max() -> Val {
+    2048
+}
+
+pub fn xa_be_leaf_mir_cap_ok_p(fast: Val, n: Val) -> Val {
+    if (n > xa_be_leaf_mir_max()) {
+        None
+    } else if fast.is_none() {
+        true
+    } else if (pairp(head(fast)) && ((head(head(fast)) == 0) || al_eq(head(head(fast)), sym("lbl")))) {
+        xa_be_leaf_mir_cap_ok_p(tail(fast), n)
+    } else {
+        xa_be_leaf_mir_cap_ok_p(tail(fast), al_wrap((n + 1)))
+    }
+}
+
+/// True when the instructions of code from index i begin with the list xs.
+pub fn xa_be_leaf_prefix_eq_p(code: Val, i: Val, xs: Val) -> Val {
+    if xs.is_none() {
+        true
+    } else if (i >= code.len()) {
+        None
+    } else if (al_vec_ref(code, i) == head(xs)) {
+        xa_be_leaf_prefix_eq_p(code, al_wrap((i + 1)), tail(xs))
+    } else {
+        None
+    }
+}
+
+/// Walk the fast body: branches resolve to defined labels (or the slow symbol from the stub), no op 182, and each
+/// `ret` / `jmp slow` of a framed body sits right after the exact epilogue of length epi-n.
+pub fn xa_be_x64_leaf_final_scan(code: Val, i: Val, lbls: Val, d: Val, epi_n: Val, bail: Val, slow: Val) -> Val {
+    if (i >= code.len()) {
+        true
+    } else {
+        let ins = al_vec_ref(code, i);
+        let op = head(ins);
+        let l = xa_be_leaf_mir_br_lbl(ins, "x86-64");
+        if (!(op == 182)) {
+            if (l.is_none() || lbls.contains_key(l) || ((l == slow) && (op == 7))) {
+                if al_truthy(&(if (al_truthy(&(xa_be_leaf_desc_framed_p(d))) && ((op == 21) || ((op == 7) && (l == slow)))) {
+                        if (i >= epi_n) {
+                            if al_truthy(&(xa_be_leaf_prefix_eq_p(code, al_wrap((i - epi_n)), xa_be_x64_leaf_epilogue(d, ins)))) {
+                                xa_be_x64_leaf_epi_indep_p(code, al_wrap((i - 1)), xa_be_x64_leaf_code_pushes(code, 3, None), xa_be_x64_leaf_code_alloc(code))
+                            } else {
+                                None
+                            }
+                        } else {
+                            None
+                        }
+                    } else {
+                        (!((op == 7) && (l == slow)))
+                    })) {
+                    xa_be_x64_leaf_final_scan(code, al_wrap((i + 1)), lbls, d, epi_n, bail, slow)
+                } else {
+                    None
+                }
+            } else {
+                None
+            }
+        } else {
+            None
+        }
+    }
+}
+
+/// Assemble the three-symbol x86-64 leaf of export c-sym (Section 3.6): `c-sym` (frameless guard: the RIP-relative
+/// `rt_lib_init_state` load first, then each per-tag entry check ending in its own flag-setting op and `jne
+/// xa_lf_slow_<c-sym>`, so an argument that fails its entry check leaves after that check alone (the Section 6.3
+/// forced-slow no-regression rule), then `init_state ^ 1`, `rt_lib_err_active`, and the `rt_lib_init_errbuf` byte OR-ed
+/// into r11 with the final `jne`; the checks use r11/r10/rax/r9 (r9 only on SysV) and never touch an argument register;
+/// Tier 1 then packs the arguments), `xa_lf_fast_<c-sym>` (the clone record's fast body), and `xa_lf_slow_<c-sym>` (the
+/// general trampoline), contiguous and in that order.
+pub fn xa_be_x64_leaf_emit_tramp3(c_sym: Val, alien_fn: Val, params: Val, ret_ty: Val, on_err: Val, cl: Val, td: Val, tags: Val) -> Val {
+    let eps = xa_be_leaf_entry_params(params, tags);
+    let win64_p = (if (!td.is_none()) { xa_tgt_win64_abi_p(td) } else { None });
+    let tc_r15_p = (if (!td.is_none()) { xa_tgt_tc_r15_p(td) } else { None });
+    let l_slow = xa_be_leaf_slow_lbl(c_sym);
+    let raw_p = xa_be_leaf_desc_raw_p(cl[2]);
+    let slow0 = if al_truthy(&(win64_p)) {
+        xa_be_x64_emit_export_c_tramp_win64_err(c_sym, alien_fn, params, ret_ty, on_err)
+    } else {
+        xa_be_x64_emit_export_c_tramp_sysv_v2_err(c_sym, alien_fn, params, ret_ty, tc_r15_p, on_err)
+    };
+    let g0 = {
+        let __th_1 = vec![vec![0, c_sym]];
+        cons(vec![16, 11, "rt_lib_init_state"], __th_1)
+    };
+    let ga = xa_append_fast(
+        xa_be_x64_leaf_g_early(xa_be_x64_leaf_chk_args_td(eps, win64_p, None), l_slow, None),
+        g0
+    );
+    let g1 = {
+        let __th_1 = ga;
+        let __th_2 = cons(vec![33, 11, 1], __th_1);
+        let __th_3 = cons(vec![16, 0, "rt_lib_err_active"], __th_2);
+        let __th_4 = cons(vec![25, 11, 0], __th_3);
+        let __th_5 = cons(vec![16, 10, "rt_lib_init_errbuf"], __th_4);
+        let __th_6 = cons(vec![31, 10, 255], __th_5);
+        let __th_7 = cons(vec![25, 11, 10], __th_6);
+        cons(vec![5, "ne", l_slow], __th_7)
+    };
+    let g2 = (if al_truthy(&(raw_p)) { g1 } else { xa_be_x64_leaf_tag_args_td(eps, 0, 0, 0, win64_p, g1) });
+    if (head(slow0) == vec![0, c_sym]) {
+        xa_rev_prepend(g2, xa_append_fast(cl[1], cons(vec![51], cons(vec![0, l_slow], tail(slow0)))))
+    } else {
+        panic!("{}", concat("xa-be-x64-leaf-emit-tramp3: general trampoline must start at its C symbol: ", c_sym));
+    }
+}
+
+/// The reversed entry-check stream rcode with every check's final `or r11, rax` / `or r11, r9` (each check's result is
+/// zero iff its argument passes, and the op before it sets ZF from that result: `shr`, or the `xor` of the 61-bit
+/// round trip) replaced by `jne slow`, in the same reversed order.
+pub fn xa_be_x64_leaf_g_early(rcode: Val, slow: Val, acc: Val) -> Val {
+    if rcode.is_none() {
+        reverse(acc)
+    } else if ((head(rcode) == vec![25, 11, 0]) || (head(rcode) == vec![25, 11, 9])) {
+        xa_be_x64_leaf_g_early(tail(rcode), slow, cons(vec![5, "ne", slow], acc))
+    } else {
+        xa_be_x64_leaf_g_early(tail(rcode), slow, cons(head(rcode), acc))
+    }
+}
+
+/// True when fn names a framed leaf fast body (`xa_lf_fast_*`).
+pub fn xa_obj_x64_leaf_fast_p(fn_: Val) -> Val {
+    if stringp(fn_) {
+        (if (fn_.len() > 11) { string_eq_at(fn_, 0, "xa_lf_fast_") } else { None })
+    } else {
+        None
+    }
+}
+
+/// True when the reversed unwind op list holds an 8-byte alloc (a `push imm`, op 20, in the prologue).
+pub fn xa_obj_x64_unw_has_alloc_p(ops: Val) -> Val {
+    if ops.is_none() {
+        None
+    } else if al_eq(head(head(ops)), sym("alloc")) {
+        true
+    } else {
+        xa_obj_x64_unw_has_alloc_p(tail(ops))
+    }
+}
+
+/// Close an rbp frame at its first non-push instruction ins (ending at prolog offset rel): for an `xa_lf_fast_*`
+/// leaf whose prologue holds no `push imm` and whose first non-push is `sub rsp, N` (N > 0), the record is exactly
+/// `PUSH_NONVOL rbp`, `PUSH_NONVOL <cs_1..k>`, `ALLOC N` with the prolog ending after `sub rsp, N`, a fixed
+/// RSP-relative frame (FrameRegister = 0) and NO `SET_FPREG` (rsp never moves between prolog and epilogue); every other
+/// frame (and a leaf with N = 0) keeps `xa-obj-x64-unw-fp-close`. Returns `(prolog-end . reversed-ops)`.
+pub fn xa_obj_x64_leaf_unw_close(fn_: Val, ins: Val, ops: Val, pro: Val, rel: Val, nk: Val) -> Val {
+    if (al_truthy(&(xa_obj_x64_leaf_fast_p(fn_))) &&
+        (head(ins) == 12) &&
+        (nth(1, ins) == 4) &&
+        numberp(nth(2, ins)) &&
+        (nth(2, ins) > 0) &&
+        ((nth(2, ins) & 7) == 0) &&
+        (!al_truthy(&(xa_obj_x64_unw_has_alloc_p(ops))))) {
+        cons(rel, cons(vec![sym("alloc"), rel, nth(2, ins)], ops))
+    } else {
+        cons(pro, xa_obj_x64_unw_fp_close(fn_, ops, pro, nk))
+    }
+}
+
+/// Pushes `(r ...)` of a framed fast body read back from its code (after `push rbp; mov rbp, rsp`, from index i).
+pub fn xa_be_x64_leaf_code_pushes(code: Val, i: Val, acc: Val) -> Val {
+    if ((i < code.len()) && (head(al_vec_ref(code, i)) == 18)) {
+        xa_be_x64_leaf_code_pushes(code, al_wrap((i + 1)), cons(nth(1, al_vec_ref(code, i)), acc))
+    } else {
+        acc
+    }
+}
+
+/// The `sub rsp, N` allocation of a framed fast body read back from its code (0 when absent).
+pub fn xa_be_x64_leaf_code_alloc(code: Val) -> Val {
+    xa_be_x64_leaf_code_alloc_at(code, al_wrap((3 + xa_list_len(xa_be_x64_leaf_code_pushes(code, 3, None)))))
+}
+
+pub fn xa_be_x64_leaf_code_alloc_at(code: Val, i: Val) -> Val {
+    let ins = (if (i < code.len()) { al_vec_ref(code, i) } else { None });
+    if (pairp(ins) && (head(ins) == 12) && (nth(1, ins) == 4)) {
+        nth(2, ins)
+    } else {
+        0
+    }
+}
+
+/// Independent epilogue check ending at index p (the instruction right before `ret` / `jmp slow`): `pop rbp`, then the
+/// pops of rpushes (the pushes in reverse push order, last pushed first, as read from the prologue), then
+/// `add rsp, alloc` when the prologue allocated.
+pub fn xa_be_x64_leaf_epi_indep_p(code: Val, p: Val, rpushes: Val, alloc: Val) -> Val {
+    if (p >= 0) {
+        if (al_vec_ref(code, p) == vec![19, 5]) {
+            xa_be_x64_leaf_epi_pops_p(code, al_wrap((p - 1)), reverse(rpushes), alloc)
+        } else {
+            None
+        }
+    } else {
+        None
+    }
+}
+
+pub fn xa_be_x64_leaf_epi_pops_p(code: Val, p: Val, pushes: Val, alloc: Val) -> Val {
+    if pushes.is_none() {
+        ((alloc == 0) || ((p >= 0) && (al_vec_ref(code, p) == vec![11, 4, alloc])))
+    } else if ((p >= 0) && (al_vec_ref(code, p) == vec![19, head(pushes)])) {
+        xa_be_x64_leaf_epi_pops_p(code, al_wrap((p - 1)), tail(pushes), alloc)
+    } else {
+        None
+    }
+}
+

@@ -1,6 +1,6 @@
 % [Alien pure view (erlang) | 82 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_macho_pack_ver/3, xa_macho_align_up/2, xa_macho_platform_id/1, xa_macho_default_minos/1, xa_macho_sec_ord/1, xa_macho_sec_base/3, xa_macho_push_u8/2, xa_macho_push_u16/2, xa_macho_push_u32/2, xa_macho_push_u64/2, xa_macho_push_zeros/2, xa_macho_push_str_loop/4, xa_macho_push_fixed_str/3, xa_macho_vec_to_list_loop/4, xa_macho_close_blk/2, xa_macho_join_done/1, xa_macho_blist_str_loop/4, xa_macho_bytes_str/1, xa_macho_zeros_str/1, xa_macho_u64_str/1, xa_macho_dedup_strs_loop/3, xa_macho_merge_strs/3, xa_macho_merge_str_runs/2, xa_macho_wrap_runs/2, xa_macho_sort_str_runs/1, xa_macho_sort_dedup_strs/1, xa_macho_merge_relocs/3, xa_macho_merge_reloc_runs/2, xa_macho_sort_reloc_runs/1, xa_macho_relocs_desc_p/2, xa_macho_take_eq_relocs/3, xa_macho_reloc_runs_loop/4, xa_macho_sort_relocs_desc/1, xa_macho_merge_ints_asc/3, xa_macho_merge_int_runs/2, xa_macho_sort_int_runs/1, xa_macho_sort_ints_asc/1, xa_macho_merge_spans_asc/3, xa_macho_merge_span_runs/2, xa_macho_sort_span_runs/1, xa_macho_sort_spans_asc/1, xa_macho_u32_at/2, xa_macho_sext/3, xa_macho_a64_term_p/1, xa_macho_i64v_has_loop/4, xa_macho_i64v_has_p/2, xa_macho_i64v_floor_loop/5, xa_macho_i64v_floor/2, xa_macho_collect_trel_offs/2, xa_macho_adv_ints/2, xa_macho_collect_text_cands/3, xa_macho_add_span/5, xa_macho_scan_word_span/7, xa_macho_scan_spans/10, xa_macho_adv_spans/3, xa_macho_sweep_roots/4, xa_macho_dec_root_idx/3, xa_macho_drain_trels_ge/7, xa_macho_stream_b26_back/16, xa_macho_has_unaligned_text_p/1, xa_macho_analyze_text/5, xa_macho_pos_key/2, xa_macho_scan_sym_defs/5, xa_macho_atom_root_p/4, xa_macho_add_anchors/11, xa_macho_sec_size/2, xa_macho_build_locals/12, xa_macho_build_globals/11, xa_macho_build_exts/5, xa_macho_reloc_word1/5, xa_macho_chk_addend24/2, xa_macho_resolve_target/4, xa_macho_encode_trelocs/5, xa_macho_encode_drelocs/6, xa_macho_build_strtab/4, xa_macho_push_sect64/10, xa_macho_relocs_str_loop/4, xa_macho_nlists_str_loop/4, xa_macho_build_header/23, xa_obj_macho_emit/1]).
+-export([xa_macho_pack_ver/3, xa_macho_align_up/2, xa_macho_platform_id/1, xa_macho_default_minos/1, xa_macho_sec_ord/1, xa_macho_sec_base/3, xa_macho_push_u8/2, xa_macho_push_u16/2, xa_macho_push_u32/2, xa_macho_push_u64/2, xa_macho_push_zeros/2, xa_macho_push_str_loop/4, xa_macho_push_fixed_str/3, xa_macho_vec_to_list_loop/4, xa_macho_close_blk/2, xa_macho_join_done/1, xa_macho_blist_str_loop/4, xa_macho_bytes_str/1, xa_macho_zeros_str/1, xa_macho_u64_str/1, xa_macho_dedup_strs_loop/3, xa_macho_merge_strs/3, xa_macho_merge_str_runs/2, xa_macho_wrap_runs/2, xa_macho_sort_str_runs/1, xa_macho_sort_dedup_strs/1, xa_macho_merge_relocs/3, xa_macho_merge_reloc_runs/2, xa_macho_sort_reloc_runs/1, xa_macho_relocs_desc_p/2, xa_macho_take_eq_relocs/3, xa_macho_reloc_runs_loop/4, xa_macho_sort_relocs_desc/1, xa_macho_merge_ints_asc/3, xa_macho_merge_int_runs/2, xa_macho_sort_int_runs/1, xa_macho_sort_ints_asc/1, xa_macho_merge_spans_asc/3, xa_macho_merge_span_runs/2, xa_macho_sort_span_runs/1, xa_macho_sort_spans_asc/1, xa_macho_u32_at/2, xa_macho_sext/3, xa_macho_a64_term_p/1, xa_macho_i64v_has_loop/4, xa_macho_i64v_has_p/2, xa_macho_i64v_floor_loop/5, xa_macho_i64v_floor/2, xa_macho_collect_trel_offs/2, xa_macho_adv_ints/2, xa_macho_collect_text_cands/3, xa_macho_add_span/5, xa_macho_scan_word_span/7, xa_macho_scan_spans/10, xa_macho_adv_spans/3, xa_macho_sweep_roots/4, xa_macho_dec_root_idx/3, xa_macho_drain_trels_ge/7, xa_macho_stream_b26_back/16, xa_macho_has_unaligned_text_p/1, xa_macho_analyze_text/5, xa_macho_pos_key/2, xa_macho_scan_sym_defs/5, xa_macho_atom_root_p/4, xa_macho_add_anchors/11, xa_macho_sec_size/2, xa_macho_build_locals/12, xa_macho_build_globals/11, xa_macho_build_exts/5, xa_macho_reloc_word1/5, xa_macho_chk_addend24/2, xa_macho_resolve_target/4, xa_macho_encode_trelocs/5, xa_macho_encode_drelocs/6, xa_macho_build_strtab/4, xa_macho_push_sect64/10, xa_macho_relocs_str_loop/4, xa_macho_nlists_str_loop/4, xa_macho_build_header/24, xa_obj_macho_emit/1]).
 
 %% Pack a major.minor.patch Apple version tuple into LC_BUILD_VERSION u32 format.
 xa_macho_pack_ver(Major, Minor, Patch) ->
@@ -1342,8 +1342,14 @@ xa_macho_nlists_str_loop(Nlists, Blk, Nblk, Done) ->
         end
     end.
 
-%% Emit the 480-byte Mach-O 64-bit header, load commands (with MH_SUBSECTIONS_VIA_SYMBOLS), and 8-byte pad.
-xa_macho_build_header(Plat, Minos, Sdk, TextSz, DataAddr, DataSz, DataOff, BssAddr, BssSz, Vmsize, Filesize, TrelOff, NTrel, DrelOff, NDrel, SymOff, Nsyms, StrOff, StrSz, NLoc, NExtdef, AfterGlob, NUndef) ->
+%% Emit the Mach-O 64-bit header, load commands (with MH_SUBSECTIONS_VIA_SYMBOLS), and 8-byte pad: 480 bytes, or 560
+%% when `leaf` is `#(addr size off)` of the Wave 4A-1 `__ALIEN,__leaf` metadata section (a fourth `section_64` after
+%% `__bss`, `S_REGULAR | S_ATTR_DEBUG`, alignment 2^2, no relocations; Section 6.3).
+xa_macho_build_header(Plat, Minos, Sdk, TextSz, DataAddr, DataSz, DataOff, BssAddr, BssSz, Vmsize, Filesize, TrelOff, NTrel, DrelOff, NDrel, SymOff, Nsyms, StrOff, StrSz, NLoc, NExtdef, AfterGlob, NUndef, Leaf) ->
+    Fo = case (Leaf =:= nil orelse Leaf =:= []) of
+        true -> 480;
+        false -> 560
+    end,
     A0 = begin
         _Th1 = nil,
         _Th2 = xa_macho_push_u32(4277009103, _Th1),
@@ -1351,29 +1357,51 @@ xa_macho_build_header(Plat, Minos, Sdk, TextSz, DataAddr, DataSz, DataOff, BssAd
         _Th4 = xa_macho_push_u32(0, _Th3),
         _Th5 = xa_macho_push_u32(1, _Th4),
         _Th6 = xa_macho_push_u32(4, _Th5),
-        _Th7 = xa_macho_push_u32(440, _Th6),
+        _Th7 = xa_macho_push_u32(al_wrap((Fo - 40)), _Th6),
         _Th8 = xa_macho_push_u32(8192, _Th7),
         xa_macho_push_u32(0, _Th8)
     end,
     A1 = begin
         _Th1_1 = A0,
         _Th2_1 = xa_macho_push_u32(25, _Th1_1),
-        _Th3_1 = xa_macho_push_u32(312, _Th2_1),
+        _Th3_1 = xa_macho_push_u32(al_wrap((Fo - 168)), _Th2_1),
         _Th4_1 = xa_macho_push_fixed_str("", 16, _Th3_1),
         _Th5_1 = xa_macho_push_u64(0, _Th4_1),
         _Th6_1 = xa_macho_push_u64(Vmsize, _Th5_1),
-        _Th7_1 = xa_macho_push_u64(480, _Th6_1),
+        _Th7_1 = xa_macho_push_u64(Fo, _Th6_1),
         _Th8_1 = xa_macho_push_u64(Filesize, _Th7_1),
         _Th9 = xa_macho_push_u32(7, _Th8_1),
         _Th10 = xa_macho_push_u32(7, _Th9),
-        _Th11 = xa_macho_push_u32(3, _Th10),
+        _Th11 = xa_macho_push_u32(
+            case (Leaf =:= nil orelse Leaf =:= []) of
+                true -> 3;
+                false -> 4
+            end,
+            _Th10
+        ),
         xa_macho_push_u32(0, _Th11)
     end,
-    A2 = begin
+    A2b = begin
         _Th1_2 = A1,
-        _Th2_2 = xa_macho_push_sect64("__text", "__TEXT", 0, TextSz, 480, 4, TrelOff, NTrel, 2147484672, _Th1_2),
+        _Th2_2 = xa_macho_push_sect64("__text", "__TEXT", 0, TextSz, Fo, 4, TrelOff, NTrel, 2147484672, _Th1_2),
         _Th3_2 = xa_macho_push_sect64("__data", "__DATA", DataAddr, DataSz, DataOff, 4, DrelOff, NDrel, 0, _Th2_2),
         xa_macho_push_sect64("__bss", "__DATA", BssAddr, BssSz, 0, 4, 0, 0, 1, _Th3_2)
+    end,
+    A2 = case (Leaf =:= nil orelse Leaf =:= []) of
+        true -> A2b;
+        false ->
+            xa_macho_push_sect64(
+                "__leaf",
+                "__ALIEN",
+                al_at(Leaf, 0),
+                al_at(Leaf, 1),
+                al_at(Leaf, 2),
+                2,
+                0,
+                0,
+                33554432,
+                A2b
+            )
     end,
     A3 = begin
         _Th1_3 = A2,
@@ -1433,22 +1461,42 @@ xa_obj_macho_emit(Bundle0) ->
     TextSz = al_len(TextStr),
     DataSz = al_len(DataStr),
     BssRaw = xa_obj_b_bss(Bundle),
+    LeafStr = xa_obj_b_leaf_meta(Bundle),
+    LeafSz = case (LeafStr =:= nil orelse LeafStr =:= []) of
+        true -> 0;
+        false -> al_len(LeafStr)
+    end,
     _Schk = case ((not is_number(BssRaw)) orelse
         (BssRaw < 0) orelse
         (TextSz > 2147483647) orelse
         (DataSz > 2147483647) orelse
-        (BssRaw > 2147483647)) of
+        (BssRaw > 2147483647) orelse
+        (LeafSz > 2147483647)) of
         true -> error("xa-obj-macho-emit: section size out of 32-bit Mach-O range");
         false -> true
     end,
     BssSz = BssRaw,
-    Fileoff = 480,
+    Fileoff = case (LeafStr =:= nil orelse LeafStr =:= []) of
+        true -> 480;
+        false -> 560
+    end,
     DataAddr = xa_macho_align_up(TextSz, 16),
     TextPad = al_wrap((DataAddr - TextSz)),
     DataOff = al_wrap((Fileoff + DataAddr)),
-    BssAddr = xa_macho_align_up(al_wrap((DataAddr + DataSz)), 16),
+    LeafAddr = xa_macho_align_up(al_wrap((DataAddr + DataSz)), 4),
+    LeafPad = case (LeafStr =:= nil orelse LeafStr =:= []) of
+        true -> 0;
+        false -> al_wrap((LeafAddr - al_wrap((DataAddr + DataSz))))
+    end,
+    BssAddr = xa_macho_align_up(
+        al_wrap((case (LeafStr =:= nil orelse LeafStr =:= []) of
+            true -> al_wrap((DataAddr + DataSz));
+            false -> LeafAddr
+        end + LeafSz)),
+        16
+    ),
     Vmsize = al_wrap((BssAddr + BssSz)),
-    Filesize = al_wrap((al_wrap((DataOff + DataSz)) - Fileoff)),
+    Filesize = al_wrap((al_wrap((al_wrap((DataOff + DataSz)) + al_wrap((LeafPad + LeafSz)))) - Fileoff)),
     LocalsIn = xa_obj_b_locals(Bundle),
     GlobalsIn = xa_obj_b_globals(Bundle),
     TrelocsIn = xa_obj_b_trelocs(Bundle),
@@ -1546,7 +1594,7 @@ xa_obj_macho_emit(Bundle0) ->
     DataPats = al_car(DrelRes),
     DrelEnc = al_cdr(DrelRes),
     NDrel = xa_list_len(DrelEnc),
-    AfterData = al_wrap((DataOff + DataSz)),
+    AfterData = al_wrap((al_wrap((DataOff + DataSz)) + al_wrap((LeafPad + LeafSz)))),
     RelBase = xa_macho_align_up(AfterData, 8),
     RelPad = al_wrap((RelBase - AfterData)),
     TrelOff = case (NTrel > 0) of
@@ -1594,7 +1642,11 @@ xa_obj_macho_emit(Bundle0) ->
         NLoc,
         NExtdef,
         AfterGlob,
-        NUndef
+        NUndef,
+        case (LeafStr =:= nil orelse LeafStr =:= []) of
+            true -> nil;
+            false -> al_vec([LeafAddr, LeafSz, al_wrap((Fileoff + LeafAddr))])
+        end
     ),
     bytes_concat(
         [
@@ -1602,6 +1654,11 @@ xa_obj_macho_emit(Bundle0) ->
             TextStr2,
             xa_macho_zeros_str(TextPad),
             xa_macho_patch_data_str(DataStr, 0, DataPats, nil),
+            xa_macho_zeros_str(LeafPad),
+            case (LeafStr =:= nil orelse LeafStr =:= []) of
+                true -> "";
+                false -> LeafStr
+            end,
             xa_macho_zeros_str(RelPad),
             TrelStr,
             xa_macho_relocs_str_loop(DrelEnc, nil, 0, nil),

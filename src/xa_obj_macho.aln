@@ -846,35 +846,39 @@
                      (cons (bytes-u32 (fxand (nth 0 nl) 4294967295)) blk))))))
            (fx+ nblk 1) done)))))
 
-;; Emit the 480-byte Mach-O 64-bit header, load commands (with MH_SUBSECTIONS_VIA_SYMBOLS), and 8-byte pad.
+;; Emit the Mach-O 64-bit header, load commands (with MH_SUBSECTIONS_VIA_SYMBOLS), and 8-byte pad: 480 bytes, or 560
+;; when `leaf` is `#(addr size off)` of the Wave 4A-1 `__ALIEN,__leaf` metadata section (a fourth `section_64` after
+;; `__bss`, `S_REGULAR | S_ATTR_DEBUG`, alignment 2^2, no relocations; Section 6.3).
 (def xa-macho-build-header (plat minos sdk text-sz data-addr data-sz data-off bss-addr bss-sz
                             vmsize filesize trel-off n-trel drel-off n-drel
-                            sym-off nsyms str-off str-sz n-loc n-extdef after-glob n-undef)
-  (let* ((a0 (->> nil
+                            sym-off nsyms str-off str-sz n-loc n-extdef after-glob n-undef leaf)
+  (let* ((fo (if (null leaf) 480 560))
+         (a0 (->> nil
                (xa-macho-push-u32 4277009103) ;; 0xFEEDFACF MH_MAGIC_64
                (xa-macho-push-u32 16777228)   ;; 0x0100000C CPU_TYPE_ARM64
                (xa-macho-push-u32 0)          ;; CPU_SUBTYPE_ARM64_ALL
                (xa-macho-push-u32 1)          ;; MH_OBJECT
                (xa-macho-push-u32 4)          ;; ncmds = 4
-               (xa-macho-push-u32 440)        ;; sizeofcmds = 312 + 24 + 24 + 80
+               (xa-macho-push-u32 (fx- fo 40)) ;; sizeofcmds = 312 + 24 + 24 + 80 (+ 80 with __leaf)
                (xa-macho-push-u32 8192)       ;; 0x2000 MH_SUBSECTIONS_VIA_SYMBOLS
                (xa-macho-push-u32 0)))        ;; reserved = 0
          (a1 (->> a0
                (xa-macho-push-u32 25)         ;; LC_SEGMENT_64 (0x19)
-               (xa-macho-push-u32 312)        ;; cmdsize
+               (xa-macho-push-u32 (fx- fo 168)) ;; cmdsize (72 + 80 per section)
                (xa-macho-push-fixed-str "" 16)
                (xa-macho-push-u64 0)          ;; vmaddr = 0
                (xa-macho-push-u64 vmsize)     ;; vmsize = bss_addr + bss_sz
-               (xa-macho-push-u64 480)        ;; fileoff = 480
+               (xa-macho-push-u64 fo)         ;; fileoff = 480 (560 with __leaf)
                (xa-macho-push-u64 filesize)   ;; filesize = (data_off + data_sz) - 480
                (xa-macho-push-u32 7)          ;; maxprot = rwx
                (xa-macho-push-u32 7)          ;; initprot = rwx
-               (xa-macho-push-u32 3)          ;; nsects = 3
+               (xa-macho-push-u32 (if (null leaf) 3 4)) ;; nsects
                (xa-macho-push-u32 0)))        ;; flags = 0
-         (a2 (->> a1
-               (xa-macho-push-sect64 "__text" "__TEXT" 0 text-sz 480 4 trel-off n-trel 2147484672)
-               (xa-macho-push-sect64 "__data" "__DATA" data-addr data-sz data-off 4 drel-off n-drel 0)
-               (xa-macho-push-sect64 "__bss" "__DATA" bss-addr bss-sz 0 4 0 0 1)))
+         (a2b (->> a1
+                (xa-macho-push-sect64 "__text" "__TEXT" 0 text-sz fo 4 trel-off n-trel 2147484672)
+                (xa-macho-push-sect64 "__data" "__DATA" data-addr data-sz data-off 4 drel-off n-drel 0)
+                (xa-macho-push-sect64 "__bss" "__DATA" bss-addr bss-sz 0 4 0 0 1)))
+         (a2 (if (null leaf) a2b (xa-macho-push-sect64 "__leaf" "__ALIEN" (at leaf 0) (at leaf 1) (at leaf 2) 2 0 0 33554432 a2b)))
          (a3 (->> a2
                (xa-macho-push-u32 50)         ;; LC_BUILD_VERSION (0x32)
                (xa-macho-push-u32 24)         ;; cmdsize
@@ -919,19 +923,24 @@
          (text-sz (len text-str))
          (data-sz (len data-str))
          (bss-raw (xa-obj-b-bss bundle))
+         (leaf-str (xa-obj-b-leaf-meta bundle))
+         (leaf-sz (if (null leaf-str) 0 (string-length leaf-str)))
          (_schk (if (or (not (numberp bss-raw)) (< bss-raw 0)
-                        (> text-sz 2147483647) (> data-sz 2147483647) (> bss-raw 2147483647))
+                        (> text-sz 2147483647) (> data-sz 2147483647) (> bss-raw 2147483647) (> leaf-sz 2147483647))
                   (error "xa-obj-macho-emit: section size out of 32-bit Mach-O range")
                   t))
          (bss-sz bss-raw)
-         ;; Layout offsets: header(32) + cmds(440) = 472 -> pad 8B -> 480
-         (fileoff 480)
+         ;; Layout offsets: header(32) + cmds(440) = 472 -> pad 8B -> 480; with the leaf metadata section (Section 6.3)
+         ;; header(32) + cmds(520) = 552 -> pad 8B -> 560, its bytes after __data, and __bss (zerofill) still last.
+         (fileoff (if (null leaf-str) 480 560))
          (data-addr (xa-macho-align-up text-sz 16))
          (text-pad (fx- data-addr text-sz))
          (data-off (fx+ fileoff data-addr))
-         (bss-addr (xa-macho-align-up (fx+ data-addr data-sz) 16))
+         (leaf-addr (xa-macho-align-up (fx+ data-addr data-sz) 4))
+         (leaf-pad (if (null leaf-str) 0 (fx- leaf-addr (fx+ data-addr data-sz))))
+         (bss-addr (xa-macho-align-up (fx+ (if (null leaf-str) (fx+ data-addr data-sz) leaf-addr) leaf-sz) 16))
          (vmsize (fx+ bss-addr bss-sz))
-         (filesize (fx- (fx+ data-off data-sz) fileoff))
+         (filesize (fx- (fx+ (fx+ data-off data-sz) (fx+ leaf-pad leaf-sz)) fileoff))
          ;; Analyze __TEXT,__text atom boundaries and section-0 anchors for MH_SUBSECTIONS_VIA_SYMBOLS
          (locals-in (xa-obj-b-locals bundle))
          (globals-in (xa-obj-b-globals bundle))
@@ -980,7 +989,7 @@
          (drel-enc (cdr drel-res))
          (n-drel (xa-list-len drel-enc))
          ;; Relocation, symbol table, and string table file offsets
-         (after-data (fx+ data-off data-sz))
+         (after-data (fx+ (fx+ data-off data-sz) (fx+ leaf-pad leaf-sz)))
          (rel-base (xa-macho-align-up after-data 8))
          (rel-pad (fx- rel-base after-data))
          (trel-off (if (fx> n-trel 0) rel-base 0))
@@ -998,13 +1007,16 @@
          (nlists (nth 2 st-res))
          (hdr-str (xa-macho-build-header plat minos sdk text-sz data-addr data-sz data-off bss-addr bss-sz
                     vmsize filesize trel-off n-trel drel-off n-drel
-                    sym-off nsyms str-off str-sz n-loc n-extdef after-glob n-undef)))
-    ;; __text, pad to align16, __data (addend-patched), align8 pad, relocations, nlist_64 symbols, string table
+                    sym-off nsyms str-off str-sz n-loc n-extdef after-glob n-undef
+                    (if (null leaf-str) nil (vec leaf-addr leaf-sz (fx+ fileoff leaf-addr))))))
+    ;; __text, pad to align16, __data (addend-patched), [__ALIEN,__leaf], align8 pad, relocations, nlist_64, strings
     (bytes-concat
       (list hdr-str
             text-str2
             (xa-macho-zeros-str text-pad)
             (xa-macho-patch-data-str data-str 0 data-pats nil)
+            (xa-macho-zeros-str leaf-pad)
+            (if (null leaf-str) "" leaf-str)
             (xa-macho-zeros-str rel-pad)
             trel-str
             (xa-macho-relocs-str-loop drel-enc nil 0 nil)

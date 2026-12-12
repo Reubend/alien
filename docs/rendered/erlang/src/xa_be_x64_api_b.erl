@@ -1462,9 +1462,18 @@ xa_be_x64_compile_fn_legalized(AirLFn0, FnLblMap, DataMap, Cmod, FastRaP, CheckP
                     BjoinM = xa_be_x64_map_or_nil(xa_be_x64_build_bool_joins(Blks, 0, Nblks, UseCntM, #{})),
                     EmitOrd0 = xa_be_x64_partition_cold_order_ex(xa_air_ra_res_order(RaRes), Blks, BjoinM, nil, nil),
                     EmitOrd = xa_be_x64_r3_latch_fallthrough(EmitOrd0, Blks, AirLFn),
-                    Fr0 = xa_be_x64_fr_with_scratch(
-                        xa_be_x64_build_frame_opts(AirLFn, Mfn, RaRes, VrepM, 'try-frameless'),
-                        Target
+                    Xcands = case ((not (Td =:= nil orelse Td =:= [])) andalso
+                        al_truthy(xa_tgt_win64_abi_p(Td)) andalso
+                        (not al_null(xa_be_leaf_ctx_of(DataMap)))) of
+                        true -> [5, 4, 3, 2, 1, 0];
+                        false -> nil
+                    end,
+                    Fr0 = xa_be_x64_fr_with_xmm_cands(
+                        xa_be_x64_fr_with_scratch(
+                            xa_be_x64_build_frame_opts(AirLFn, Mfn, RaRes, VrepM, 'try-frameless'),
+                            Target
+                        ),
+                        Xcands
                     ),
                     Res0 = xa_be_x64_emit_fn_body_sv_td(
                         AirLFn,
@@ -1495,9 +1504,12 @@ xa_be_x64_compile_fn_legalized(AirLFn0, FnLblMap, DataMap, Cmod, FastRaP, CheckP
                     end,
                     Fr = case al_truthy(NeedRetry) of
                         true ->
-                            xa_be_x64_fr_with_scratch(
-                                xa_be_x64_build_frame_opts(AirLFn, Mfn, RaRes, VrepM, 'force-frame'),
-                                Target
+                            xa_be_x64_fr_with_xmm_cands(
+                                xa_be_x64_fr_with_scratch(
+                                    xa_be_x64_build_frame_opts(AirLFn, Mfn, RaRes, VrepM, 'force-frame'),
+                                    Target
+                                ),
+                                Xcands
                             );
                         false -> Fr0
                     end,

@@ -1,0 +1,9 @@
+;;; tests/multi_target/fixtures/leaf_cabi/pc_ns.aln -- Test #7b (docs/ALIEN-LEAF-CABI-DESIGN.md Section 5.2), built
+;;; WITHOUT --strict-c-abi: the legal pairing C i64 <-> Alien (a i64) (tagged-61-signed entry gate) and a legal C
+;;; i64 return paired with an Alien -> i64 narrow result whose body overflows from an in-range input.
+(def nar-id ((a i64)) -> i64 (fx+ a 0))
+(export-c "nar_id" nar-id ((a i64)) -> i64 :on-error -9)
+(def nar-ret ((x i64)) -> i64 (fx+ x 1))
+(export-c "nar_ret" nar-ret ((x i64)) -> i64 :on-error -9)
+(def nar-add (x) (+ x 1))
+(export-c "nar_add" nar-add ((x i64)) -> i64 :on-error -9)

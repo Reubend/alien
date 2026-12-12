@@ -8722,6 +8722,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
             acc
           );
         } else {
+          const auto lc = xa_obj_x64_leaf_unw_close(fn, ins, ops, pro, rel, nk);
           return xa_obj_x64_collect_unwind(
             al_tail(insts),
             npos,
@@ -8729,8 +8730,8 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
             fn,
             start,
             al_sym("done"),
-            pro,
-            xa_obj_x64_unw_fp_close(fn, ops, pro, nk),
+            al_head(lc),
+            al_tail(lc),
             int64_t{0},
             acc
           );

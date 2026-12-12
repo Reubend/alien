@@ -2272,7 +2272,9 @@ func xaBeA64LowerTermG2(st any, opstr any, args any, dataMap any, locMap any, vm
 		}
 	} else if alEqual(opstr, "trap") {
 		kind := xaBeA64OpStr(xaAirVOpArg1(alHead(args)))
-		if alEqual(kind, "user") {
+		if alEqual(kind, "leaf_bail") {
+			return xaBeA64LeafBailLower(dataMap, st)
+		} else if alEqual(kind, "user") {
 			targs := alTail(args)
 			argc := xaListLen(targs)
 			__th_1 := st

@@ -1549,6 +1549,7 @@
 (def xa-be-x64-lower-term-trap (args air-fn loc-map vmap fr data-map st)
   (let ((kind (str (xa-air-v-op-arg1 (car args)))))
     (cond
+      ((equal kind "leaf_bail") (xa-be-x64-leaf-bail-lower data-map st))
       ((equal kind "user")
        (let* ((targs (cdr args))
               (argc (xa-list-len targs))

@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 191 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 193 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -2854,9 +2854,29 @@ pub fn xa_be_x64_pick_gpr_temp(forbid: XaBeX64I64List) -> i64 {
     xa_be_x64_pick_temp_loop(vec![0, 1, 2, 6, 7, 8, 9, 10], forbid)
 }
 
-/// Pick a temporary XMM register outside the forbidden list (preferring xmm15/xmm14 first).
-pub fn xa_be_x64_pick_xmm_temp(forbid: XaBeX64I64List) -> i64 {
-    xa_be_x64_pick_temp_loop(vec![15, 14, 0, 1, 2, 3], forbid)
+/// Pick a temporary XMM register outside the forbidden list from frame fr's candidate list: `(15 14 0 1 2 3)` for every
+/// frame except a Win64 leaf frame, whose list `(5 4 3 2 1 0)` (frame slot 29) keeps every pick volatile, so no Win64 leaf
+/// lowering ever names xmm6..xmm15 (docs/ALIEN-LEAF-CABI-DESIGN.md Section 3.6).
+pub fn xa_be_x64_pick_xmm_temp(fr: Val, forbid: XaBeX64I64List) -> i64 {
+    xa_be_x64_pick_temp_loop(xa_be_x64_fr_xmm_cands(fr), forbid)
+}
+
+/// XMM temporary candidate list of frame fr (slot 29 when present, else the shared `(15 14 0 1 2 3)`).
+pub fn xa_be_x64_fr_xmm_cands(fr: Val) -> XaBeX64I64List {
+    if (vecp(fr) && (fr.len() > 29) && pairp(fr[29])) {
+        fr[29]
+    } else {
+        vec![15, 14, 0, 1, 2, 3]
+    }
+}
+
+/// Frame fr with slot 29 set to the XMM temporary candidate list cands (fr unchanged when cands is nil).
+pub fn xa_be_x64_fr_with_xmm_cands(fr: Val, cands: Val) -> Val {
+    if (cands.is_none() || (!(fr.len() == 29))) {
+        fr
+    } else {
+        xa_air_list_to_vec(append(xa_be_x64_vec_to_list(fr), vec![cands]))
+    }
 }
 
 /// Emit a move loading a resolved GPR, any rbp-relative slot (8 bytes), or XMM operand into a target GPR; a dead

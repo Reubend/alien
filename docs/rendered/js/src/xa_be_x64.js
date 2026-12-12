@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 191 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 193 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -3094,10 +3094,33 @@ function xaBeX64PickGprTemp(forbid) {
   return xaBeX64PickTempLoop([0n, 1n, 2n, 6n, 7n, 8n, 9n, 10n], forbid);
 }
 
-/** Pick a temporary XMM register outside the forbidden list (preferring xmm15/xmm14 first). */
+/**
+ * Pick a temporary XMM register outside the forbidden list from frame fr's candidate list: `(15 14 0 1 2 3)` for every
+ * frame except a Win64 leaf frame, whose list `(5 4 3 2 1 0)` (frame slot 29) keeps every pick volatile, so no Win64 leaf
+ * lowering ever names xmm6..xmm15 (docs/ALIEN-LEAF-CABI-DESIGN.md Section 3.6).
+ */
 /** @param {XaBeX64I64List} forbid @returns {bigint} */
-function xaBeX64PickXmmTemp(forbid) {
-  return xaBeX64PickTempLoop([15n, 14n, 0n, 1n, 2n, 3n], forbid);
+function xaBeX64PickXmmTemp(fr, forbid) {
+  return xaBeX64PickTempLoop(xaBeX64FrXmmCands(fr), forbid);
+}
+
+/** XMM temporary candidate list of frame fr (slot 29 when present, else the shared `(15 14 0 1 2 3)`). */
+/** @returns {XaBeX64I64List} */
+function xaBeX64FrXmmCands(fr) {
+  if ((vecp(fr) && (al_len(fr) > 29n) && pairp(al_vec_ref(fr, 29n)))) {
+    return al_vec_ref(fr, 29n);
+  } else {
+    return [15n, 14n, 0n, 1n, 2n, 3n];
+  }
+}
+
+/** Frame fr with slot 29 set to the XMM temporary candidate list cands (fr unchanged when cands is nil). */
+function xaBeX64FrWithXmmCands(fr, cands) {
+  if (((cands === null) || (!(al_len(fr) === 29n)))) {
+    return fr;
+  } else {
+    return xaAirListToVec(append(xaBeX64VecToList(fr), [cands]));
+  }
 }
 
 /**

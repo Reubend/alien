@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 191 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 193 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -575,6 +575,7 @@ using XaBeX64Alist = std::vector<std::pair<K, V>>;
 [[nodiscard]] AlVal xa_be_x64_norm_qval_take(auto k, auto rem, auto valstk, auto acc);
 [[nodiscard]] AlVal xa_be_x64_rt_fixed_arity_2(auto rt_name);
 [[nodiscard]] AlVal xa_be_x64_insts_have_call_p(auto insts, auto i, auto n);
+[[nodiscard]] XaBeX64I64List xa_be_x64_fr_xmm_cands(auto fr);
 [[nodiscard]] AlVal xa_be_x64_vec_to_list(auto v);
 [[nodiscard]] AlVal xa_be_x64_load_const_reg(auto op, auto reg, auto box_int_p, auto data_map, auto st);
 [[nodiscard]] AlVal xa_be_x64_vreg_loc_slow(auto vname, auto vid, auto loc_map, auto fr);
@@ -3471,12 +3472,29 @@ template <typename Tk = AlVal, typename Tv = AlVal>
   );
 }
 
-/// Pick a temporary XMM register outside the forbidden list (preferring xmm15/xmm14 first).
-[[nodiscard]] int64_t xa_be_x64_pick_xmm_temp(XaBeX64I64List forbid) {
-  return xa_be_x64_pick_temp_loop(
-    sexp(int64_t{15}, int64_t{14}, int64_t{0}, int64_t{1}, int64_t{2}, int64_t{3}),
-    forbid
-  );
+/// Pick a temporary XMM register outside the forbidden list from frame fr's candidate list: `(15 14 0 1 2 3)` for every
+/// frame except a Win64 leaf frame, whose list `(5 4 3 2 1 0)` (frame slot 29) keeps every pick volatile, so no Win64 leaf
+/// lowering ever names xmm6..xmm15 (docs/ALIEN-LEAF-CABI-DESIGN.md Section 3.6).
+[[nodiscard]] int64_t xa_be_x64_pick_xmm_temp(auto fr, XaBeX64I64List forbid) {
+  return xa_be_x64_pick_temp_loop(xa_be_x64_fr_xmm_cands(fr), forbid);
+}
+
+/// XMM temporary candidate list of frame fr (slot 29 when present, else the shared `(15 14 0 1 2 3)`).
+[[nodiscard]] XaBeX64I64List xa_be_x64_fr_xmm_cands(auto fr) {
+  if (al_is_vec(fr) && (al_len(fr) > int64_t{29}) && al_is_pair(al_at_c<29>(fr))) {
+    return al_at_c<29>(fr);
+  } else {
+    return sexp(int64_t{15}, int64_t{14}, int64_t{0}, int64_t{1}, int64_t{2}, int64_t{3});
+  }
+}
+
+/// Frame fr with slot 29 set to the XMM temporary candidate list cands (fr unchanged when cands is nil).
+[[nodiscard]] AlVal xa_be_x64_fr_with_xmm_cands(auto fr, auto cands) {
+  if (al_is_null(cands) || (!(al_len(fr) == int64_t{29}))) {
+    return fr;
+  } else {
+    return xa_air_list_to_vec(al_append(xa_be_x64_vec_to_list(fr), al_list(cands)));
+  }
 }
 
 /// Emit a move loading a resolved GPR, any rbp-relative slot (8 bytes), or XMM operand into a target GPR; a dead

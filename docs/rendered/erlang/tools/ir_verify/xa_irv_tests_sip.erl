@@ -6731,7 +6731,7 @@ xav_a64_r191g_v2_xstr_dump(Fname, Insts, AdrIdx) ->
                 [[a, val], [b, val]],
                 '->',
                 [val],
-                [attrs, noguard],
+                [attrs],
                 [block, b0, [[a, val], [b, val]], ['=', [v0, val], ['h.const', [data, str_0]]], [ret, v0]]
             ]
         ],
@@ -7500,7 +7500,7 @@ xav_a64_neg_r191g_cases_b() ->
                         [[a, val]],
                         '->',
                         [val],
-                        [attrs, noguard],
+                        [attrs],
                         [block, b0, [[a, val]], ['=', [v0, val], ['h.const', 7]], [ret, v0]]
                     ],
                     [
@@ -7509,7 +7509,7 @@ xav_a64_neg_r191g_cases_b() ->
                         [[a, val]],
                         '->',
                         [val],
-                        [attrs, noguard],
+                        [attrs],
                         [block, b0, [[a, val]], ['=', [v0, val], ['h.const', 7]], [ret, v0]]
                     ]
                 ],
@@ -7785,7 +7785,7 @@ xav_a64_r191h_v2_str_dump(Fname, S, Insts) ->
                 [[a, val], [b, val]],
                 '->',
                 [val],
-                [attrs, noguard],
+                [attrs],
                 [block, b0, [[a, val], [b, val]], ['=', [v0, val], ['h.const', [data, str_0]]], [ret, v0]]
             ]
         ],
@@ -7890,7 +7890,7 @@ xav_a64_neg_r191h_cases_b() ->
                         [[a, val], [b, val]],
                         '->',
                         [val],
-                        [attrs, noguard],
+                        [attrs],
                         [
                             block,
                             b0,
@@ -7906,7 +7906,7 @@ xav_a64_neg_r191h_cases_b() ->
                         [[a, val], [b, val]],
                         '->',
                         [val],
-                        [attrs, noguard],
+                        [attrs],
                         [block, b0, [[a, val], [b, val]], ['=', [v0, val], ['h.const', [data, str_0]]], [ret, v0]]
                     ]
                 ],

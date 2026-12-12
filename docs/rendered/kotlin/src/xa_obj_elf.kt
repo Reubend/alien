@@ -1540,7 +1540,7 @@ fun xaObjPruneBssBundle(bundle: Any?): Any? {
 }
 
 // Build `.shstrtab` bytes and section-name offset table for executable section `text-sec-name` (default `".text"`).
-private fun xaObjElfBuildShstr(textSecName: Any?): Any? {
+private fun xaObjElfBuildShstr(textSecName: Any?, leafP: Any?): Any? {
     val rtName = ".rela" + textSecName
     val oText = 1L
     val oData = oText + (textSecName.size + 1L)
@@ -1563,8 +1563,14 @@ private fun xaObjElfBuildShstr(textSecName: Any?): Any? {
         val __th_9 = xaObjElfPushCstr(".shstrtab", __th_8)
         xaObjElfPushCstr(".note.GNU-stack", __th_9)
     }
-    val shstrStr = xaObjElfBlistStrLoop(reverse(shstrRev), null, 0L, null)
-    return listOf(shstrStr, oText, oData, oBss, oRt, oRd, oSym, oStr, oShstr, oGnu)
+    val oLeaf = oGnu + 16L
+    val shstrStr = xaObjElfBlistStrLoop(
+        reverse(if (leafP != null) xaObjElfPushCstr(".note.alien.leaf", shstrRev) else shstrRev),
+        null,
+        0L,
+        null
+    )
+    return listOf(shstrStr, oText, oData, oBss, oRt, oRd, oSym, oStr, oShstr, oGnu, oLeaf)
 }
 
 // Extract optional tail metadata slot `(text-sec-name text-align explicit-sizes-map)` from `bundle`, defaulting to `(".text" 32 nil)`.
@@ -2147,7 +2153,15 @@ fun xaObjElfEmit(bundle0: Any?): Any? {
     )
     val rtSz = rtStr.size
     val rdSz = rdStr.size
-    val shs = xaObjElfBuildShstr(textSecName)
+    val leafNote = run {
+        val m = xaObjBLeafMeta(bundle)
+        if (m == null) {
+            null
+        } else {
+            xaObjLeafElfNote(m)
+        }
+    }
+    val shs = xaObjElfBuildShstr(textSecName, leafNote != null)
     val shstrStr = nth(0L, shs)
     val shstrSz = shstrStr.size
     val _uchk = if (firstGlobal > 4294967295L || extStart > 4294967295L || strSz > 4294967295L) error("xa-obj-elf-emit: symbol/string table exceeds 32-bit ELF limit") else true
@@ -2165,10 +2179,12 @@ fun xaObjElfEmit(bundle0: Any?): Any? {
     val strOff = symOff + symSz
     val shstrOff = strOff + strSz
     val gnustackOff = shstrOff + shstrSz
-    val shdrOff = xaObjElfAlign(gnustackOff, 8L)
-    val padShdr = shdrOff - gnustackOff
+    val leafOff = xaObjElfAlign(gnustackOff, 4L)
+    val leafEnd = if (leafNote == null) gnustackOff else leafOff + leafNote.length
+    val shdrOff = xaObjElfAlign(leafEnd, 8L)
+    val padShdr = shdrOff - leafEnd
     val ehdrStr = xaObjElfBlistStrLoop(
-        reverse(xaObjElfPushEhdr(eMachine, shdrOff, 10L, 8L, null)),
+        reverse(xaObjElfPushEhdr(eMachine, shdrOff, if (leafNote == null) 10L else 11L, 8L, null)),
         null,
         0L,
         null
@@ -2184,7 +2200,8 @@ fun xaObjElfEmit(bundle0: Any?): Any? {
         val __th_8 = xaObjElfPushShdr(nth(6L, shs), 2L, 0L, 0L, symOff, symSz, 7L, firstGlobal, 8L, 24L, __th_7)
         val __th_9 = xaObjElfPushShdr(nth(7L, shs), 3L, 0L, 0L, strOff, strSz, 0L, 0L, 1L, 0L, __th_8)
         val __th_10 = xaObjElfPushShdr(nth(8L, shs), 3L, 0L, 0L, shstrOff, shstrSz, 0L, 0L, 1L, 0L, __th_9)
-        xaObjElfPushShdr(nth(9L, shs), 1L, 0L, 0L, gnustackOff, 0L, 0L, 0L, 1L, 0L, __th_10)
+        val __th_11 = xaObjElfPushShdr(nth(9L, shs), 1L, 0L, 0L, gnustackOff, 0L, 0L, 0L, 1L, 0L, __th_10)
+        xaBeLeafElfNoteShdr(leafNote, nth(10L, shs), leafOff, __th_11)
     }
     val shdrStr = xaObjElfBlistStrLoop(reverse(shdrRev), null, 0L, null)
     return bytesConcat(
@@ -2200,6 +2217,8 @@ fun xaObjElfEmit(bundle0: Any?): Any? {
             symStr,
             strStr,
             shstrStr,
+            if (leafNote == null) "" else xaObjElfZerosStr(leafOff - gnustackOff),
+            if (leafNote == null) "" else leafNote,
             xaObjElfZerosStr(padShdr),
             shdrStr
         )

@@ -141,6 +141,32 @@
                     (and (fx>= (alf-count pre "R_AARCH64_ADR_PREL_PG_HI21" 0) 3)
                          (fx>= (alf-count pre "R_AARCH64_ADD_ABS_LO12_NC" 0) 3)))))))))
 
+;; Wave 4A-1 Tier-2 framed leaf (BigInt promotion and a witnessed division bail before any effect): the frameless
+;; guard (2 ldar + 1 ldarb), then the fp-first frame `stp x29, x30, [sp, #-0x10]!; mov x29, sp; sub sp, sp, #n`, a
+;; `ret`, and the bailout `b` to the general trampoline, which starts at the next `sub sp, sp` (names are not
+;; used: Mach-O renames locals); no call, svc, brk, or TC register.
+(def- alf-t2-symbol ((sym str) (table (list str)) (rows (list str)) (apple bool)) -> bool !io
+  (let* ((addr (alf-sym-address table (if apple (cat "_" sym) sym)))
+         (body (if (null addr) nil (alf-symbol-body rows addr)))
+         (pre (alf-prefix-n body 300 2 nil)))
+    (alf-check (cat "tier2 " sym)
+      (and (pairp pre) (equal (car (alf-inst (car pre))) "adrp")
+           (fx= (alf-op-count pre "ldar" 0) 2) (fx= (alf-op-count pre "ldarb" 0) 1)
+           (fx= (alf-op-count pre "stp" 0) 1) (fx> (alf-op-count pre "ret" 0) 0) (fx> (alf-op-count pre "b" 0) 0)
+           (alf-clean pre '("svc" "brk" "bl" "blr" "br" "mrs" "msr") '("x18" "w18" "x28"))))))
+
+;; Rows up to the k-th `sub sp, sp` (the Tier-2 prologue holds one, the general trampoline starts at the next).
+(def- alf-prefix-n ((rows (list str)) (fuel i64) (k i64) (acc (list str))) -> (list str)
+  (cond
+    ((or (null rows) (fx<= fuel 0)) nil)
+    ((and (alf-slow-start (car rows)) (fx<= k 1)) (reverse acc))
+    ((alf-slow-start (car rows)) (alf-prefix-n (cdr rows) (fx- fuel 1) (fx- k 1) (cons (car rows) acc)))
+    (t (alf-prefix-n (cdr rows) (fx- fuel 1) k (cons (car rows) acc)))))
+
+;; Audit each Tier-2 symbol.
+(def- alf-t2-symbols ((syms (list str)) (table (list str)) (rows (list str)) (apple bool)) -> bool !io
+  (or (null syms) (and (alf-t2-symbol (car syms) table rows apple) (alf-t2-symbols (cdr syms) table rows apple))))
+
 ;; Audit each symbol without passing an effectful closure through a generic map.
 (def- alf-symbols ((syms (list str)) (table (list str)) (rows (list str)) (apple bool) (leaf bool)) -> bool !io
   (or (null syms)
@@ -159,7 +185,8 @@
         (if apple (alf-check "whole Mach-O has zero svc and x18/w18" (alf-clean rows '("svc") '("x18" "w18")))
           nil)
         (alf-symbols '("leaf_add1" "leaf_id" "leaf_ptr" "leaf_si" "leaf_ui" "leaf_not" "leaf_pick8" "leaf_abs") table rows apple leaf)
-        (alf-symbols '("gen_big" "gen_nil" "gen_div" "gen_nine" "gen_fail" "gen_nested") table rows apple nil)))
+        (alf-symbols (if leaf '("gen_nil" "gen_nine" "gen_fail" "gen_nested") '("gen_big" "gen_nil" "gen_div" "gen_nine" "gen_fail" "gen_nested")) table rows apple nil)
+        (if leaf (alf-t2-symbols '("gen_big" "gen_div") table rows apple) nil)))
     obj))
 
 ;; Freestanding Linux test stubs. Only the pthread operations used during a
@@ -197,7 +224,7 @@
     "  SLOW(leaf_add1(41),42); CHECK(alien_lib_init()==0);\n"
     "  FAST(leaf_add1(41),42); FAST(leaf_add1(LIM-1),-LIM); FAST(leaf_abs(-19),19); FAST(leaf_abs(19),19);\n"
     "  FAST(leaf_id(-LIM),-LIM); SLOW(leaf_id(-LIM-1),-LIM-1); SLOW(leaf_id(LIM),LIM);\n"
-    "  FAST(leaf_ptr(LIM-1),LIM-1); SLOW(leaf_ptr(LIM),LIM);\n"
+    "  FAST(leaf_ptr((1L<<56)-1),(1L<<56)-1); SLOW(leaf_ptr(1L<<56),1L<<56); SLOW(leaf_ptr(LIM),LIM);\n"
     "  FAST(leaf_si(0x1234567880000000UL),-2147483648L); FAST(leaf_ui(0x87654321ffffffffUL),4294967295L);\n"
     "  FAST(leaf_not(0x123456789abcde00UL),1); FAST(leaf_not(0x123456789abcde01UL),0);\n"
     "  FAST(leaf_pick8(1,199,3,4,5,6,7,808),199); FAST(leaf_pick8(0,199,3,4,5,6,7,808),808);\n"

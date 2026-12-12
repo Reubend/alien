@@ -3547,11 +3547,13 @@ xa_dw_x64_ffi_fn_ops(S, Off, Fnlen) ->
             end
     end.
 
-%% Reversed CFI instructions for one function, using FFI C callee-saved CFI for `export-c` / `ffi-callback` wrappers.
+%% Reversed CFI instructions for one function, using FFI C callee-saved CFI for `export-c` / `ffi-callback` wrappers;
+%% a precomputed op list in the seed slot (a Wave 4A-1 leaf fast body's descriptor-driven CFI) is used as is.
 xa_dw_fn_ops(S, Off, Fnlen, SeedKind, A64) ->
-    case ((SeedKind =:= 0) andalso (Fnlen > 0)) of
-        true ->
-            Ffi = case al_truthy(A64) of
+    case (is_list(SeedKind) andalso SeedKind =/= []) of
+        true -> SeedKind;
+        false -> case ((SeedKind =:= 0) andalso (Fnlen > 0)) of
+            true -> Ffi = case al_truthy(A64) of
                 true -> xa_dwa_ffi_fn_ops(S, Off, Fnlen);
                 false -> xa_dw_x64_ffi_fn_ops(S, Off, Fnlen)
             end,
@@ -3559,7 +3561,8 @@ xa_dw_fn_ops(S, Off, Fnlen, SeedKind, A64) ->
                 true -> Ffi;
                 false -> xa_dwc_fn_ops(S, Off, Fnlen, SeedKind, A64)
             end;
-        false -> xa_dwc_fn_ops(S, Off, Fnlen, SeedKind, A64)
+            false -> xa_dwc_fn_ops(S, Off, Fnlen, SeedKind, A64)
+        end
     end.
 
 %% Build `.debug_frame` FDEs using `xa-dw-fn-ops`: `#(fde-bytes count failed relocs)`.

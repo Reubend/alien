@@ -1927,7 +1927,7 @@
                (cons (list 'lbl cb-nj))
                (cons (list 'add-i12 11 28 17))
                (cons (list 'cmp-r 10 11))
-               (cons (list 'bcond "cs" "rt_err_catch_depth"))
+               (cons (list (if (and lib-p (not (xa-obj-leaf-short-catch-p tgt-desc))) 'bcond-far 'bcond) "cs" "rt_err_catch_depth"))
                (cons (list 'b cb-push))
                (cons (list 'lbl cb-zero))
                (cons (list 'add-i12 10 28 2))
@@ -2042,7 +2042,7 @@
     (let ((fty (xa-be-x64-param-fty (car params))))
       (cond
         ((equal fty "f64") (xa-be-a64-leaf-fix-regs (cdr params) i acc))
-        ((xa-be-x64-leaf-int-fty-p fty) (xa-be-a64-leaf-fix-regs (cdr params) (fx+ i 1) (cons i acc)))
+        ((xa-be-leaf-tagged-fty-p fty) (xa-be-a64-leaf-fix-regs (cdr params) (fx+ i 1) (cons i acc)))
         (t (xa-be-a64-leaf-fix-regs (cdr params) (fx+ i 1) acc))))))
 
 ;; Identify the only removable stack check: the canonical frameless check, at
@@ -2316,8 +2316,8 @@
         (let ((a (cond
                    ((or (equal fty "i64") (equal fty "int"))
                     (cons (list 'bcond "ne" slow) (cons (list 'cmp-r i 9) (cons (list 'sbfm 9 i 0 60) acc))))
-                   ((or (equal fty "u64") (equal fty "c-ptr"))
-                    (cons (list 'cbnz 9 slow) (cons (list 'ubfm 9 i 60 63) acc)))
+                   ((or (equal fty "u64") (equal fty "c-ptr") (equal fty "leaf-ptr56"))
+                    (cons (list 'cbnz 9 slow) (cons (list 'ubfm 9 i (if (equal fty "leaf-ptr56") 56 60) 63) acc)))
                    (t acc))))
           (xa-be-a64-leaf-check-args (cdr ps) (fx+ i 1) slow a))))))
 
@@ -2338,6 +2338,8 @@
                    ((equal fty "i32")
                     (cons (list 'ubfm i i 61 60) (cons (list 'sbfm i i 0 31) acc)))
                    ((equal fty "u32") (cons (list 'ubfm i i 61 31) acc))
+                   ((equal fty "leaf-raw64") acc)
+                   ((equal fty "leaf-rawbool") (cons (list 'cset i "ne") (cons (list 'tst-bm i 0 7) acc)))
                    (t (cons (list 'ubfm i i 61 60) acc)))))
           (xa-be-a64-leaf-tag-args (cdr ps) (fx+ i 1) a))))))
 
@@ -2345,7 +2347,12 @@
 ;; All fallback branches precede argument changes; the original C ABI frame and
 ;; argument registers are untouched. Use direct page relocations to local data.
 (def xa-be-a64-leaf-entry (c-sym params clone general)
-  (let* ((slow (cat ".Ltramp_slow_a64_" c-sym))
+  (xa-be-a64-leaf-entry-tags c-sym params clone general nil))
+
+;; Tag-aware AArch64 leaf entry: representation tags (nil for the int-only paths) pick each argument's check/packing.
+(def xa-be-a64-leaf-entry-tags (c-sym params0 clone general tags)
+  (let* ((params (xa-be-leaf-entry-params params0 tags))
+         (slow (xa-be-leaf-slow-lbl c-sym))
          (guards (->> (list (list 'lbl c-sym))
                    (cons '(adr-lbl 9 "rt_lib_init_state"))
                    (cons '(ldar-x 9 9))
@@ -2358,7 +2365,7 @@
                    (cons '(ldar-b 9 9))
                    (cons (list 'cbnz 9 slow))))
          (entry (xa-be-a64-leaf-tag-args params 0 (xa-be-a64-leaf-check-args params 0 slow guards))))
-    (xa-rev-prepend entry (xa-append-fast clone (cons (list 'lbl slow) (cdr general))))))
+    (xa-rev-prepend entry (cons (list 'lbl (xa-be-leaf-fast-lbl c-sym)) (xa-append-fast clone (cons (list 'lbl slow) (cdr general)))))))
 
 ;; Pair each AIR function with its emitted AArch64 body, keyed by the backend
 ;; entry label so the C declaration cannot pick a different implementation.
@@ -2371,8 +2378,10 @@
           (put idx l (if (has idx l) nil (cons (car funcs) ir)))
           idx)))))
 
-;; Build the verified AArch64 register-only leaf body clone of export d (target label flbl) from idx, or nil.
-(def xa-be-a64-leaf-clone-try (d flbl idx)
+;; Build the verified AArch64 register-only leaf body clone of export d (target label flbl) from idx as
+;; `(clone . tags)` (tags nil for the int-only path), or nil. Unified clones holding a `(trap "leaf_bail")` decline:
+;; lowering it needs the explicit internal clone context of the framed Tier-2 codegen (Section 3.5).
+(def xa-be-a64-leaf-clone-try-tags (d flbl idx)
   (let* ((hit (if (null idx) nil (get idx flbl)))
          (c-sym (xa-ffi-exp-c-sym d)) (ps (xa-ffi-exp-params d)) (rt (str (xa-ffi-exp-ret d)))
          (has-f64 (or (equal rt "f64") (xa-be-leaf-has-f64-p ps)))
@@ -2380,15 +2389,24 @@
                       (equal (string-downcase (str (xa-air-fn-name (car hit)))) (string-downcase (str (xa-ffi-exp-alien-fn d)))))))
     (cond
       ((not ok-hdr) nil)
-      (has-f64 (let ((lfn (xa-be-leaf-unbox-air (car hit) ps rt))) (if (null lfn) nil (xa-be-a64-leaf-compile-clone lfn flbl c-sym ps rt))))
+      (has-f64
+       (let* ((u (xa-be-leaf-unbox-air-tags (car hit) ps rt))
+              (cl (if (or (null u) (xa-be-leaf-fn-has-bail-p (car u))) nil
+                    (xa-be-a64-leaf-compile-clone-tags (car u) flbl c-sym ps (cdr u)))))
+         (if (null cl) nil (cons cl (cdr u)))))
       ((xa-be-x64-leaf-air-ok-p (car hit) ps rt)
-       (xa-be-a64-leaf-clone (cdr hit) flbl c-sym (xa-be-a64-leaf-fix-regs ps 0 nil) (xa-list-len ps) rt))
+       (let ((cl (xa-be-a64-leaf-clone (cdr hit) flbl c-sym (xa-be-a64-leaf-fix-regs ps 0 nil) (xa-list-len ps) rt)))
+         (if (null cl) nil (cons cl nil))))
       (t nil))))
+
+;; Legacy clone entry for the shared freestanding trampoline (packs arguments without representation tags).
+(def xa-be-a64-leaf-clone-try (d flbl idx)
+  (let ((r (xa-be-a64-leaf-clone-try-tags d flbl idx)))
+    (if (and (pairp r) (xa-be-leaf-legacy-tags-p (cdr r))) (car r) nil)))
 
 ;; Keep the ordinary trampoline unless both independent proofs pass.
 (def xa-be-a64-leaf-tramp (d flbl idx general)
-  (let ((clone (if (and (pairp general) (equal (car general) (list 'lbl (xa-ffi-exp-c-sym d)))) (xa-be-a64-leaf-clone-try d flbl idx) nil)))
-    (if (null clone) general (xa-be-a64-leaf-entry (xa-ffi-exp-c-sym d) (xa-ffi-exp-params d) clone general))))
+  (xa-be-a64-leaf-tramp3-try d flbl idx general))
 
 ;; Common entry shape for MIR mutation cases, with a genuinely dead failure block.
 (def xa-be-a64-leaf-st-ir (mid)

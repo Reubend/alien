@@ -5705,6 +5705,7 @@ func xaObjX64CollectUnwind(insts any, pos any, tcR15P any, fn any, start any, mo
 						acc,
 					)
 				} else {
+					lc := xaObjX64LeafUnwClose(fn, ins, ops, pro, rel, nk)
 					return xaObjX64CollectUnwind(
 						alTail(insts),
 						npos,
@@ -5712,8 +5713,8 @@ func xaObjX64CollectUnwind(insts any, pos any, tcR15P any, fn any, start any, mo
 						fn,
 						start,
 						alSym("done"),
-						pro,
-						xaObjX64UnwFpClose(fn, ops, pro, nk),
+						alHead(lc),
+						alTail(lc),
 						0,
 						acc,
 					)

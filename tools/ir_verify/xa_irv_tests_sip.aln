@@ -1713,7 +1713,7 @@
     (list 'xa-air-a64-mir-dump-v2 "a64-test" nil
       (list 'air-module 'm
         '(data str_0 string "hello")
-        (list 'func (string-to-symbol fname) '((a val) (b val)) '-> '(val) '(attrs noguard)
+        (list 'func (string-to-symbol fname) '((a val) (b val)) '-> '(val) '(attrs)
           '(block b0 ((a val) (b val))
              (= (v0 val) (h.const (data str_0)))
              (ret v0))))
@@ -1894,8 +1894,8 @@
       (list "a64-neg-r191g-low1-x10-sclo-air" t
         (list 'xa-air-a64-mir-dump-v2 "a64-test" nil
           '(air-module m
-             (func xfn_gx10w ((a val)) -> (val) (attrs noguard) (block b0 ((a val)) (= (v0 val) (h.const 7)) (ret v0)))
-             (func xfn_gx10 ((a val)) -> (val) (attrs noguard) (block b0 ((a val)) (= (v0 val) (h.const 7)) (ret v0))))
+             (func xfn_gx10w ((a val)) -> (val) (attrs) (block b0 ((a val)) (= (v0 val) (h.const 7)) (ret v0)))
+             (func xfn_gx10 ((a val)) -> (val) (attrs) (block b0 ((a val)) (= (v0 val) (h.const 7)) (ret v0))))
           (list (list "xfn_gx10w" 0 32 t '((lbl "xfn_gx10w") (movz 5 7 0) (stur-x 5 0 -2) (movz 0 7 0) (ret))
                       nil '(ev 1
                              (csp-v1 0 -1 (imap (fn xfn_gx10w) (0 0 main 0 4) (0 1 main 4 5)) (def) (use) (calls))
@@ -1960,7 +1960,7 @@
     (list 'xa-air-a64-mir-dump-v2 "a64-test" nil
       (list 'air-module 'm
         (list 'data 'str_0 'string s)
-        (list 'func (string-to-symbol fname) '((a val) (b val)) '-> '(val) '(attrs noguard)
+        (list 'func (string-to-symbol fname) '((a val) (b val)) '-> '(val) '(attrs)
           '(block b0 ((a val) (b val)) (= (v0 val) (h.const (data str_0))) (ret v0))))
       (list (list fname 0 32 t insts nil
                   (list 'ev 1
@@ -2001,9 +2001,9 @@
       '(xa-air-a64-mir-dump-v2 "a64-test" nil
          (air-module m
            (data str_0 string "hello world!")
-           (func xfn_he3h ((a val) (b val)) -> (val) (attrs noguard)
+           (func xfn_he3h ((a val) (b val)) -> (val) (attrs)
              (block b0 ((a val) (b val)) (= (v0 val) (h.const 9)) (= (v1 val) (call (sym xfn_he3g) v0 v0)) (ret v1)))
-           (func xfn_he3g ((a val) (b val)) -> (val) (attrs noguard)
+           (func xfn_he3g ((a val) (b val)) -> (val) (attrs)
              (block b0 ((a val) (b val)) (= (v0 val) (h.const (data str_0))) (ret v0))))
          (("xfn_he3h" 0 32 t ((lbl "xfn_he3h") (stp-pre 29 30 31 -2) (mov-rr 29 31) (movz 1 9 0) (bl "xfn_he3g")
                               (movz 5 7 0) (stur-x 5 0 0) (movz 0 7 0) (mov-rr 31 29) (ldp-post 29 30 31 2) (ret)) nil

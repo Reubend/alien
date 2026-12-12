@@ -463,7 +463,7 @@ func xaBeX64LoadExtraParamsLoop(_ extras: Any?, _ fr: Any?, _ st: Any?) -> Any? 
                     let __th_2 = xaBeX64Emit([70, 11, 0], __th_1)
                     return xaBeX64Emit([97, xloc.1, 11, off], __th_2)
                 } else {
-                    let tx = xaBeX64PickXmmTemp(nil)
+                    let tx = xaBeX64PickXmmTemp(fr, nil)
                     let tmp0 = xaBeX64FrTmp0(fr)
                     let __th_1 = st
                     let __th_2 = xaBeX64Emit([98, 5, tmp0, tx], __th_1)
@@ -1442,7 +1442,7 @@ func xaBeX64StoreToMem(_ ty: Any?, _ baseReg: Any?, _ disp: Any?, _ opVal: Any?,
             if vx >= 0 {
                 return xaBeX64Emit([96, baseReg, disp, vx], st)
             } else {
-                let t0 = xaBeX64PickXmmTemp(nil)
+                let t0 = xaBeX64PickXmmTemp(fr, nil)
                 let tmp1 = xaBeX64FrTmp1(fr)
                 let __th_1 = st
                 let __th_2 = xaBeX64EmitXmmTmpSave(fr, 5, tmp1, t0, __th_1)
@@ -1455,7 +1455,7 @@ func xaBeX64StoreToMem(_ ty: Any?, _ baseReg: Any?, _ disp: Any?, _ opVal: Any?,
             if (vx >= 0 && !(needCvt != nil)) {
                 return xaBeX64Emit([115, baseReg, disp, vx], st)
             } else {
-                let t0 = xaBeX64PickXmmTemp(nil)
+                let t0 = xaBeX64PickXmmTemp(fr, nil)
                 let tmp1 = xaBeX64FrTmp1(fr)
                 let s0 = xaBeX64EmitXmmTmpSave(fr, 5, tmp1, t0, st)
                 let s1 = xaBeX64LoadOpXmm(opVal, t0, locMap, vmap, fr, dataMap, s0)

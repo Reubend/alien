@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 168 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 171 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -4255,6 +4255,51 @@ export function xavAirTailcallTypesErr(op: string, args: unknown, cls: unknown, 
 }
 
 /**
+ * Normalize one trap-kind operand over every accepted spelling (bare string or symbol, `(sym k)`, `(kind k)`,
+ * `(str "k")`), returning the lower-case kind string or nil.
+ */
+export function xavAirTrapKindNorm(a: unknown): string | null {
+  if ((stringp(a) || symbolp(a))) {
+    return xavAirId(a);
+  } else if ((pairp(a) && pairp(tail(a)) && al_truthy(member(xavAirId(head(a)), ["sym", "kind", "str"])))) {
+    const k = nth(1n, a);
+    if ((stringp(k) || symbolp(k))) {
+      return xavAirId(k);
+    } else {
+      return null;
+    }
+  } else {
+    return null;
+  }
+}
+
+/**
+ * alien-ir-verify never accepts the compiler-internal leaf-clone bailout trap kind `leaf_bail` (in any spelling):
+ * it is legal only inside a verified backend leaf clone, never in user/module AIR (ALIEN-LEAF-CABI-DESIGN 5.1).
+ */
+export function xavAirLeafBailErr(args: unknown): string | null {
+  if ((pairp(args) && al_equal(xavAirTrapKindNorm(head(args)), "leaf_bail"))) {
+    return "trap kind leaf_bail is reserved for compiler leaf clones";
+  } else {
+    return null;
+  }
+}
+
+/**
+ * Function attributes reserved for privileged runtime modules: alien-ir-verify checks unprivileged modules only, so
+ * `noguard` and `no-tc` are each rejected unconditionally (ALIEN-LEAF-CABI-DESIGN Section 5.1).
+ */
+export function xavAirFnPrivAttrErr(fnName: string, fnAttrs: unknown): string | null {
+  if (al_truthy(xavAirListHasIdP(fnAttrs, "noguard"))) {
+    return (fnName + ": function attr noguard requires a privileged module");
+  } else if (al_truthy(xavAirListHasIdP(fnAttrs, "no-tc"))) {
+    return (fnName + ": function attr no-tc requires a privileged module");
+  } else {
+    return null;
+  }
+}
+
+/**
  * Check a terminator (xa-air-v-check-term-struct): a known terminator op of the right arity, a b1 br condition, a val
  * or raw-integer switch scrutinee, val-only h.catch-ret values (the unwinder delivers them as vals), returns against
  * the function results (a var-results function may return fewer), tail-call typing, no raw ptr outside a typed
@@ -4269,7 +4314,7 @@ export function xavAirCheckTermTypes(term: unknown, env: readonly unknown[], pfx
   const e = ((info === null) ? ("unknown AIR terminator '" + op + "'") : ((pairp(nth(3n, term)) && pairp(xavAirOrderClauses(nth(3n, term), null))) ? "ordering attributes are not valid on terminators" : (((nargs < al_at(info, 0n)) || ((al_at(info, 1n) >= 0n) && (nargs > al_at(info, 1n)))) ? ("AIR terminator '" + op + "' arity mismatch (got " + al_str(nargs) + " operands)") : (al_equal(op, "br") ? xavAirOpndInErr(xavAirNthOpnd(args, 0n), "b1", valTy, "br condition") : (al_equal(op, "switch") ? xavAirOpndInErr(xavAirNthOpnd(args, 0n), "val-or-raw-int", valTy, "switch scrutinee") : (al_equal(op, "h.catch-ret") ? xavAirOpndsInErr(args, "val", valTy, op, 0n) : (al_equal(op, "ret") ? xavAirOpndsMatchErr(args, al_at(env, 4n), valTy, "ret", 0n, al_at(env, 5n)) : ((al_equal(op, "tailcall") ||
     al_equal(op, "tailcall.u") ||
     al_equal(op, "tailcall.clo") ||
-    al_equal(op, "tailcall.rt")) ? xavAirTailcallTypesErr(op, args, nth(3n, term), env) : (al_equal(op, "jump") ? null : xavAirPtrOpndsErr(op, args, args, valTy, 0n))))))))));
+    al_equal(op, "tailcall.rt")) ? xavAirTailcallTypesErr(op, args, nth(3n, term), env) : (al_equal(op, "jump") ? null : ((al_equal(op, "trap") && (!(xavAirLeafBailErr(args) === null))) ? xavAirLeafBailErr(args) : xavAirPtrOpndsErr(op, args, args, valTy, 0n)))))))))));
   if ((!(e === null))) {
     return (pfx + e);
   } else {
@@ -4522,8 +4567,11 @@ export function xavAirVerifyFnForm(fform: unknown, fnEffMap: XaiStrSet, menv: re
                 const tyErr = (
                   (domErr === null)
                     ? al_or(
-                      xavAirFnSigErr(fnName, xavAirPairTys(fparams, null), frets, vrP),
-                      () => al_or(xavAirBlkParamsValidErr(blks, fnName), () => xavAirCheckBlksTypes(blks, tenv, fnName))
+                      xavAirFnPrivAttrErr(fnName, fnAttrs),
+                      () => al_or(
+                        xavAirFnSigErr(fnName, xavAirPairTys(fparams, null), frets, vrP),
+                        () => al_or(xavAirBlkParamsValidErr(blks, fnName), () => xavAirCheckBlksTypes(blks, tenv, fnName))
+                      )
                     )
                     : null
                 );

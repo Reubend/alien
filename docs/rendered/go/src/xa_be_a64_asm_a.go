@@ -1282,12 +1282,15 @@ func xaBeA64PeepFoldMovOp(d any, s any, ins1 any) any {
 		}
 	case alSym("add-r"), alSym("sub-r"), alSym("adds-r"), alSym("subs-r"), alSym("and-r"), alSym("bic-r"), alSym("orr-r"), alSym("eor-r"), alSym("orn-r"), alSym("mul"), alSym("smulh"), alSym("umulh"), alSym("sdiv"), alSym("udiv"), alSym("udiv32"), alSym("lslv"), alSym("lsrv"), alSym("asrv"), alSym("rorv"), alSym("rorv32"):
 		if ((nth(1, ins1) == d) && ((nth(2, ins1) == d) || (nth(3, ins1) == d))) {
-			return []any{
-				op1,
-				d,
-				func() any { if (nth(2, ins1) == d) { return s }; return nth(2, ins1) }(),
-				func() any { if (nth(3, ins1) == d) { return s }; return nth(3, ins1) }(),
-			}
+			return xaBeLeafKeepDivTag(
+				ins1,
+				[]any{
+					op1,
+					d,
+					func() any { if (nth(2, ins1) == d) { return s }; return nth(2, ins1) }(),
+					func() any { if (nth(3, ins1) == d) { return s }; return nth(3, ins1) }(),
+				},
+			)
 		} else {
 			return nil
 		}
@@ -1946,7 +1949,7 @@ func xaBeA64PeepCopyPropFpd(ins any, copyM any, fpd any) any {
 			if ((na == a) && (nb == b)) {
 				return ins
 			} else {
-				return []any{op, nth(1, ins), na, nb}
+				return xaBeLeafKeepDivTag(ins, []any{op, nth(1, ins), na, nb})
 			}
 		case alSym("add-r-lsl"), alSym("add-r-lsr"), alSym("add-r-asr"), alSym("sub-r-lsl"), alSym("sub-r-lsr"), alSym("sub-r-asr"), alSym("and-r-lsl"), alSym("and-r-lsr"), alSym("and-r-asr"), alSym("orr-r-lsl"), alSym("orr-r-lsr"), alSym("orr-r-asr"), alSym("eor-r-lsl"), alSym("eor-r-lsr"), alSym("eor-r-asr"), alSym("csel"), alSym("csinc"), alSym("csinv"), alSym("csneg"), alSym("ldr-rx"), alSym("ldr-rw"), alSym("ldrsw-rx"), alSym("ldr-rh"), alSym("ldrsh-rx"), alSym("ldr-rb"), alSym("ldrsb-rx"), alSym("ldr-rd"), alSym("ldr-rs"), alSym("ldr-rq"), alSym("str-rd"), alSym("str-rs"), alSym("str-rq"):
 			a := nth(2, ins)

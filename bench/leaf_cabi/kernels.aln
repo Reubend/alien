@@ -1,0 +1,52 @@
+;;; bench/leaf_cabi/kernels.aln -- the Section 6.1 benchmark kernels of docs/ALIEN-LEAF-CABI-DESIGN.md, verbatim.
+;;; Build: alien --file kernels.aln -O2 --lib --strict-c-abi --strict-types --caps ffi --out-obj kernels.o
+;;; Wave 4A-1 tiers (SysV, Android, AArch64 Linux/Android/Apple): pkt_parse 1, add1_int_pure 2, read_u8 1,
+;;; write_i32 2, u64_mix 1, noop_alloc 0 (negative fixture: never a leaf). Win64 declines the two Tier-2 kernels until
+;;; its live RtlVirtualUnwind gate passes. u64_hash_16 and buf_diff_32 need Wave 4A-2 helper splicing and are expected
+;;; declines in Wave 4A-1 (qualify.aln states every expected tier per target).
+
+(def pkt-parse ((p int) (out int)) -> int (!ffi)
+  (if (and (> p 0) (> out 0))
+    (let ((a (ffi-read-u8 p 0))
+          (b (ffi-read-u32-be p 1)))
+      (progn (ffi-write-i64 out 0 (+ a b)) 1))
+    -1))
+(export-c "pkt_parse" pkt-parse ((p c-ptr) (out c-ptr)) -> int)
+
+(def- hash-loop ((p int) (i i64) (n i64) (acc int)) -> int (!ffi)
+  (if (fx>= i n)
+    acc
+    (hash-loop p (fx+ i 1) n (u64* (u64-rotl (u64+ acc (ffi-read-u8 p i)) 5) 31))))
+(def u64-hash-16 ((p int) (n i64)) -> int (!ffi)
+  (if (and (> p 0) (fx>= n 0) (fx<= n 65536))
+    (hash-loop p 0 n 7)
+    0))
+(export-c "u64_hash_16" u64-hash-16 ((p c-ptr) (n i32)) -> u64)
+
+(def- diff-loop ((a int) (b int) (out int) (i i64) (n i64)) -> i64 (!ffi)
+  (if (fx>= i n)
+    n
+    (let ((va (fxand (ffi-read-u32-be a (fx* i 4)) 1073741823))
+          (vb (fxand (ffi-read-u32-be b (fx* i 4)) 1073741823)))
+      (progn (ffi-write-i32 out (fx* i 4) (fx- va vb))
+             (diff-loop a b out (fx+ i 1) n)))))
+(def buf-diff-32 ((a int) (b int) (out int) (n i64)) -> i64 (!ffi)
+  (if (and (> a 0) (> b 0) (> out 0) (fx>= n 0) (fx<= n 65536))
+    (diff-loop a b out 0 n)
+    -1))
+(export-c "buf_diff_32" buf-diff-32 ((a c-ptr) (b c-ptr) (out c-ptr) (n i32)) -> i64)
+
+(def add1-int-pure ((x int)) -> int (+ x 1))
+(export-c "add1_int_pure" add1-int-pure ((x i64)) -> i64)
+
+(def read-u8 ((p int)) -> int (!ffi) (if (> p 0) (ffi-read-u8 p 0) -1))
+(export-c "read_u8" read-u8 ((p c-ptr)) -> i64)
+
+(def write-i32 ((p int) (v int)) -> int (!ffi) (progn (ffi-write-i32 p 0 v) 1))
+(export-c "write_i32" write-i32 ((p c-ptr) (v i64)) -> i64)
+
+(def u64-mix ((a int) (b int)) -> int (u64* (u64-rotl (u64+ a b) 13) 11400714819323198485))
+(export-c "u64_mix" u64-mix ((a u64) (b u64)) -> u64)
+
+(def noop-alloc ((x int)) -> int (len (cons x nil)))
+(export-c "noop_alloc" noop-alloc ((x i64)) -> i64)

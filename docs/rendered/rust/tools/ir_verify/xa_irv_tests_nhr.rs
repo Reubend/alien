@@ -3120,7 +3120,7 @@ fn xav_pol_air_bound_dump(fname: String, insts: Vec<Val>) -> Vec<Val> {
                 vec![vec![sym("a"), sym("val")]],
                 sym("->"),
                 vec![sym("val")],
-                vec![sym("attrs"), sym("noguard")],
+                vec![sym("attrs")],
                 vec![sym("block"), sym("b0"), vec![vec![sym("a"), sym("val")]], vec![sym("ret"), sym("a")]]
             ]
         ],
@@ -3781,7 +3781,7 @@ fn xav_pol_neg_t2_rmv_cases() -> Vec<Val> {
                             vec![vec![sym("a"), sym("val")]],
                             sym("->"),
                             vec![sym("val"), sym("val")],
-                            vec![sym("attrs"), sym("noguard"), sym("closed-world"), sym("raw-mv")],
+                            vec![sym("attrs"), sym("closed-world"), sym("raw-mv")],
                             vec![
                                 sym("block"),
                                 sym("b0"),
@@ -3849,7 +3849,7 @@ fn xav_pol_neg_t2_rmv_cases() -> Vec<Val> {
                             vec![vec![sym("a"), sym("val")]],
                             sym("->"),
                             vec![sym("val"), sym("val")],
-                            vec![sym("attrs"), sym("noguard"), sym("closed-world"), sym("raw-mv")],
+                            vec![sym("attrs"), sym("closed-world"), sym("raw-mv")],
                             vec![
                                 sym("block"),
                                 sym("b0"),

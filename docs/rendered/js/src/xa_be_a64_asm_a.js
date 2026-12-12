@@ -1553,7 +1553,10 @@ function xaBeA64PeepFoldMovOp(d, s, ins1) {
     case sym("rorv32"):
     {
       if (((nth(1n, ins1) === d) && ((nth(2n, ins1) === d) || (nth(3n, ins1) === d)))) {
-        return [op1, d, ((nth(2n, ins1) === d) ? s : nth(2n, ins1)), ((nth(3n, ins1) === d) ? s : nth(3n, ins1))];
+        return xaBeLeafKeepDivTag(
+          ins1,
+          [op1, d, ((nth(2n, ins1) === d) ? s : nth(2n, ins1)), ((nth(3n, ins1) === d) ? s : nth(3n, ins1))]
+        );
       } else {
         return null;
       }
@@ -2798,7 +2801,7 @@ function xaBeA64PeepCopyPropFpd(ins, copyM, fpd) {
         if (((na === a) && (nb === b))) {
           return ins;
         } else {
-          return [op, nth(1n, ins), na, nb];
+          return xaBeLeafKeepDivTag(ins, [op, nth(1n, ins), na, nb]);
         }
       }
       case sym("add-r-lsl"):

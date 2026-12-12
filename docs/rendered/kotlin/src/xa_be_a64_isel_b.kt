@@ -3805,18 +3805,28 @@ private fun xaBeA64LowerInstOpLow(ins: Any?, ipos: Any?, ctx: Any?, st: Any?, op
                     )
                 }
                 (opstr == "l.sdiv" || opstr == "l.srem") -> {
-                    return xaBeA64EmitDivrem(
-                        opstr,
-                        d0Ty,
-                        d0Xloc,
+                    return xaBeA64LeafTagDiv(
+                        dataMap,
+                        d0,
                         nth(0L, args),
                         nth(1L, args),
-                        xaAirInstAttrs(ins),
                         locMap,
                         vmap,
                         fr,
-                        dataMap,
-                        st
+                        st,
+                        xaBeA64EmitDivrem(
+                            opstr,
+                            d0Ty,
+                            d0Xloc,
+                            nth(0L, args),
+                            nth(1L, args),
+                            xaAirInstAttrs(ins),
+                            locMap,
+                            vmap,
+                            fr,
+                            dataMap,
+                            st
+                        )
                     )
                 }
                 opstr == "l.sext" -> {
@@ -4128,18 +4138,28 @@ private fun xaBeA64LowerInstOpG2(ins: Any?, ipos: Any?, ctx: Any?, st: Any?, ops
                     return xaBeA64EmitCmpB1("cs", d0Xloc, nth(0L, args), nth(1L, args), locMap, vmap, fr, dataMap, st)
                 }
                 (opstr == "l.udiv" || opstr == "l.urem") -> {
-                    return xaBeA64EmitDivrem(
-                        opstr,
-                        d0Ty,
-                        d0Xloc,
+                    return xaBeA64LeafTagDiv(
+                        dataMap,
+                        d0,
                         nth(0L, args),
                         nth(1L, args),
-                        xaAirInstAttrs(ins),
                         locMap,
                         vmap,
                         fr,
-                        dataMap,
-                        st
+                        st,
+                        xaBeA64EmitDivrem(
+                            opstr,
+                            d0Ty,
+                            d0Xloc,
+                            nth(0L, args),
+                            nth(1L, args),
+                            xaAirInstAttrs(ins),
+                            locMap,
+                            vmap,
+                            fr,
+                            dataMap,
+                            st
+                        )
                     )
                 }
                 opstr == "l.umulh" -> {

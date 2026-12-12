@@ -1,0 +1,11 @@
+;;; tests/multi_target/fixtures/leaf_cabi/pc_f64.aln -- Test #15a f64 arms (docs/ALIEN-LEAF-CABI-DESIGN.md Section 5.2):
+;;; leaf_f64_id, leaf_f64_add, leaf_f64_add_raw (untyped, one joint R11 batch), and leaf_mix_4, built like the p7
+;;; library (-O2 --lib, no --strict-types, so the untyped arm compiles).
+(def f64-id ((a f64)) -> f64 a)
+(export-c "leaf_f64_id" f64-id ((a f64)) -> f64)
+(def f64-add ((a f64) (b f64)) -> f64 (f64+ a b))
+(export-c "leaf_f64_add" f64-add ((a f64) (b f64)) -> f64)
+(def f64-add-raw (a b) (f64+ a b))
+(export-c "leaf_f64_add_raw" f64-add-raw ((a f64) (b f64)) -> f64)
+(def mix-4 ((a f64) (n i64) (b f64) (c bool)) -> f64 (if c (f64+ a (f64 n)) b))
+(export-c "leaf_mix_4" mix-4 ((a f64) (n i64) (b f64) (c bool)) -> f64)

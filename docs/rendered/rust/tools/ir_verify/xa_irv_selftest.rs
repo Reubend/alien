@@ -5436,7 +5436,8 @@ pub fn xav_air_neg_expected() -> XaiStrPairList {
             xav_air_neg_expected_group_16(),
             xav_air_neg_expected_group_17(),
             xav_air_neg_expected_group_18(),
-            xav_air_neg_expected_soundness()
+            xav_air_neg_expected_soundness(),
+            xav_air_neg_expected_leaf()
         ],
         None
     )

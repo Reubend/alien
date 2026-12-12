@@ -6828,7 +6828,7 @@ private func xavA64R191gV2XstrDump(_ fname: String, _ insts: [Any], _ adrIdx: In
                 [["a", "val"], ["b", "val"]],
                 "->",
                 ["val"],
-                ["attrs", "noguard"],
+                ["attrs"],
                 [
                     "block",
                     "b0",
@@ -7609,7 +7609,7 @@ func xavA64NegR191gCasesB() -> [Any] {
                         [["a", "val"]],
                         "->",
                         ["val"],
-                        ["attrs", "noguard"],
+                        ["attrs"],
                         ["block", "b0", [["a", "val"]], ["=", ["v0", "val"], ["h.const", 7]], ["ret", "v0"]]
                     ],
                     [
@@ -7618,7 +7618,7 @@ func xavA64NegR191gCasesB() -> [Any] {
                         [["a", "val"]],
                         "->",
                         ["val"],
-                        ["attrs", "noguard"],
+                        ["attrs"],
                         ["block", "b0", [["a", "val"]], ["=", ["v0", "val"], ["h.const", 7]], ["ret", "v0"]]
                     ]
                 ],
@@ -7892,7 +7892,7 @@ private func xavA64R191hV2StrDump(_ fname: String, _ s: String, _ insts: [Any]) 
                 [["a", "val"], ["b", "val"]],
                 "->",
                 ["val"],
-                ["attrs", "noguard"],
+                ["attrs"],
                 [
                     "block",
                     "b0",
@@ -8003,7 +8003,7 @@ func xavA64NegR191hCasesB() -> [Any] {
                         [["a", "val"], ["b", "val"]],
                         "->",
                         ["val"],
-                        ["attrs", "noguard"],
+                        ["attrs"],
                         [
                             "block",
                             "b0",
@@ -8019,7 +8019,7 @@ func xavA64NegR191hCasesB() -> [Any] {
                         [["a", "val"], ["b", "val"]],
                         "->",
                         ["val"],
-                        ["attrs", "noguard"],
+                        ["attrs"],
                         [
                             "block",
                             "b0",

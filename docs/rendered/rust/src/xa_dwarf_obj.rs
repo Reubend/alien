@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 77 fns, 0 structs | 6 effectful]
+// [Alien pure view (rust) | 79 fns, 0 structs | 6 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -15,6 +15,7 @@ impl<T: AlienTruthy + ?Sized> AlienTruthy for &T { fn is_alien_truthy(&self) -> 
 macro_rules! alien_truthy_always { ($($t:ty),+) => { $(impl AlienTruthy for $t { fn is_alien_truthy(&self) -> bool { true } })+ }; }
 alien_truthy_always!(i8, i16, i32, i64, i128, isize, u8, u16, u32, u64, u128, usize, f32, f64, char, str, String);
 fn al_truthy<T: AlienTruthy + ?Sized>(x: &T) -> bool { x.is_alien_truthy() }
+fn al_div(a: i64, b: i64) -> i64 { let q = a / b; if a % b != 0 && ((a < 0) != (b < 0)) { q - 1 } else { q } } // floored
 fn al_wrap(x: i64) -> i64 { (x << 3) >> 3 } // fixnum ops wrap at 61 bits
 
 /// Unsigned little-endian integer of `n` bytes at `off`.
@@ -82,28 +83,33 @@ pub fn xa_dwo_sec_names(b: Val, hs: Val, stroff: Val, acc: Val) -> Val {
 }
 
 /// True when the object has exactly the ten-section layout the Alien object writer emits for x86-64 (EM_X86_64) and
-/// AArch64 (EM_AARCH64).
+/// AArch64 (EM_AARCH64), optionally followed by the Wave 4A-1 `.note.alien.leaf` leaf metadata section.
 pub fn xa_dwo_layout_ok_p(b: Val, names: Val) -> Val {
     if (b.len() >= 64) {
         if al_truthy(&(string_eq_at(b, 0, concat(bytes_byte(127), "ELF")))) {
-            (
-                (xa_dwo_rd(b, 16, 2) == 1) &&
-                (
-                    ((xa_dwo_rd(b, 18, 2) == 62) || (xa_dwo_rd(b, 18, 2) == 183)) &&
-                    (names == vec![
-                        "",
-                        ".text",
-                        ".data",
-                        ".bss",
-                        ".rela.text",
-                        ".rela.data",
-                        ".symtab",
-                        ".strtab",
-                        ".shstrtab",
-                        ".note.GNU-stack"
-                    ])
-                )
-            )
+            if (xa_dwo_rd(b, 16, 2) == 1) {
+                if ((xa_dwo_rd(b, 18, 2) == 62) || (xa_dwo_rd(b, 18, 2) == 183)) {
+                    {
+                        let base = vec![
+                            "",
+                            ".text",
+                            ".data",
+                            ".bss",
+                            ".rela.text",
+                            ".rela.data",
+                            ".symtab",
+                            ".strtab",
+                            ".shstrtab",
+                            ".note.GNU-stack"
+                        ];
+                        ((names == base) || (names == xa_append_fast(base, vec![".note.alien.leaf"])))
+                    }
+                } else {
+                    None
+                }
+            } else {
+                None
+            }
         } else {
             None
         }
@@ -866,32 +872,36 @@ pub fn xa_dwo_sections(b: Val, hs: Val, names: Val, dw: Val, frames: Val, frel: 
     let d = (|i| {
         xa_dwo_sec_data(b, nth(i, hs))
     });
-    vec![
-        xa_dw_sec("", 0, 0, 0, 0, 0, 0, 0, 0, 0, None),
-        xa_dwo_keep(h(1), ".text", d(1)),
-        xa_dwo_keep(h(2), ".data", d(2)),
-        xa_dwo_keep(h(3), ".bss", None),
-        xa_dwo_keep(h(4), ".rela.text", xa_dwo_shift_rela(d(4), 0, None)),
-        xa_dwo_keep(h(5), ".rela.data", xa_dwo_shift_rela(d(5), 0, None)),
-        xa_dw_sec(".symtab", 2, 0, 0, 0, 0, 7, al_wrap((al_at(h(6), 7) + 8)), 8, 24, head(symtab)),
-        xa_dw_sec(".strtab", 3, 0, 0, 0, 0, 0, 0, 1, 0, tail(symtab)),
-        xa_dw_sec(".shstrtab", 3, 0, 0, 0, 0, 0, 0, 1, 0, ""),
-        xa_dwo_keep(h(9), ".note.GNU-stack", ""),
-        xa_dw_sec(".debug_abbrev", 1, 0, 0, 0, 0, 0, 0, 1, 0, xa_dw_abbrev()),
-        xa_dw_sec(".debug_info", 1, 0, 0, 0, 0, 0, 0, 1, 0, al_at(dw, 0)),
-        xa_dw_sec(".rela.debug_info", 4, 64, 0, 0, 0, 6, 11, 8, 24, xa_dwo_rela(al_at(dw, 1), None, a64)),
-        xa_dw_sec(".debug_line", 1, 0, 0, 0, 0, 0, 0, 1, 0, al_at(dw, 2)),
-        xa_dw_sec(".rela.debug_line", 4, 64, 0, 0, 0, 6, 13, 8, 24, xa_dwo_rela(al_at(dw, 3), None, a64)),
-        xa_dw_sec(".debug_ranges", 1, 0, 0, 0, 0, 0, 0, 1, 0, al_at(dw, 4)),
-        xa_dw_sec(".debug_aranges", 1, 0, 0, 0, 0, 0, 0, 1, 0, al_at(dw, 5)),
-        xa_dw_sec(".rela.debug_aranges", 4, 64, 0, 0, 0, 6, 16, 8, 24, xa_dwo_rela(al_at(dw, 6), None, a64)),
-        xa_dw_sec(".debug_frame", 1, 0, 0, 0, 0, 0, 0, 8, 0, frames),
-        xa_dw_sec(".rela.debug_frame", 4, 64, 0, 0, 0, 6, 18, 8, 24, xa_dwo_rela(frel, None, a64)),
-        xa_dw_sec(".debug_loc", 1, 0, 0, 0, 0, 0, 0, 1, 0, al_at(dw, 7)),
-        xa_dw_sec(".debug_str", 1, 48, 0, 0, 0, 0, 0, 1, 1, al_at(dw, 8)),
-        xa_dw_sec(".eh_frame", (if al_truthy(&(a64)) { 1 } else { 1879048193 }), 2, 0, 0, 0, 0, 0, 8, 0, eh),
-        xa_dw_sec(".rela.eh_frame", 4, 64, 0, 0, 0, 6, 22, 8, 24, xa_dwo_rela(ehrel, None, a64))
-    ]
+    xa_be_leaf_drop_nils(
+        vec![
+            xa_dw_sec("", 0, 0, 0, 0, 0, 0, 0, 0, 0, None),
+            xa_dwo_keep(h(1), ".text", d(1)),
+            xa_dwo_keep(h(2), ".data", d(2)),
+            xa_dwo_keep(h(3), ".bss", None),
+            xa_dwo_keep(h(4), ".rela.text", xa_dwo_shift_rela(d(4), 0, None)),
+            xa_dwo_keep(h(5), ".rela.data", xa_dwo_shift_rela(d(5), 0, None)),
+            xa_dw_sec(".symtab", 2, 0, 0, 0, 0, 7, al_wrap((al_at(h(6), 7) + 8)), 8, 24, head(symtab)),
+            xa_dw_sec(".strtab", 3, 0, 0, 0, 0, 0, 0, 1, 0, tail(symtab)),
+            xa_dw_sec(".shstrtab", 3, 0, 0, 0, 0, 0, 0, 1, 0, ""),
+            xa_dwo_keep(h(9), ".note.GNU-stack", ""),
+            xa_dw_sec(".debug_abbrev", 1, 0, 0, 0, 0, 0, 0, 1, 0, xa_dw_abbrev()),
+            xa_dw_sec(".debug_info", 1, 0, 0, 0, 0, 0, 0, 1, 0, al_at(dw, 0)),
+            xa_dw_sec(".rela.debug_info", 4, 64, 0, 0, 0, 6, 11, 8, 24, xa_dwo_rela(al_at(dw, 1), None, a64)),
+            xa_dw_sec(".debug_line", 1, 0, 0, 0, 0, 0, 0, 1, 0, al_at(dw, 2)),
+            xa_dw_sec(".rela.debug_line", 4, 64, 0, 0, 0, 6, 13, 8, 24, xa_dwo_rela(al_at(dw, 3), None, a64)),
+            xa_dw_sec(".debug_ranges", 1, 0, 0, 0, 0, 0, 0, 1, 0, al_at(dw, 4)),
+            xa_dw_sec(".debug_aranges", 1, 0, 0, 0, 0, 0, 0, 1, 0, al_at(dw, 5)),
+            xa_dw_sec(".rela.debug_aranges", 4, 64, 0, 0, 0, 6, 16, 8, 24, xa_dwo_rela(al_at(dw, 6), None, a64)),
+            xa_dw_sec(".debug_frame", 1, 0, 0, 0, 0, 0, 0, 8, 0, frames),
+            xa_dw_sec(".rela.debug_frame", 4, 64, 0, 0, 0, 6, 18, 8, 24, xa_dwo_rela(frel, None, a64)),
+            xa_dw_sec(".debug_loc", 1, 0, 0, 0, 0, 0, 0, 1, 0, al_at(dw, 7)),
+            xa_dw_sec(".debug_str", 1, 48, 0, 0, 0, 0, 0, 1, 1, al_at(dw, 8)),
+            xa_dw_sec(".eh_frame", (if al_truthy(&(a64)) { 1 } else { 1879048193 }), 2, 0, 0, 0, 0, 0, 8, 0, eh),
+            xa_dw_sec(".rela.eh_frame", 4, 64, 0, 0, 0, 6, 22, 8, 24, xa_dwo_rela(ehrel, None, a64)),
+            (if (xa_list_len(hs) == 11) { xa_dwo_keep(h(10), ".note.alien.leaf", d(10)) } else { None })
+        ],
+        None
+    )
 }
 
 /// Lay the sections out after the original ELF header `ehdr`, put `.bss` right after `.data`, append the section
@@ -1050,7 +1060,8 @@ pub fn xa_dwo_add_checked(b: Val, hs: Val, dbg: Val, a64: Val, extra: Val) -> Va
         xa_dw_fn_records(xa_dwc_isort(map_keys(lmap)), text.len(), ctx, None),
         al_at(sc, 2)
     );
-    let cf = xa_dw_cfi_funcs(fs, 0, None);
+    let recs = xa_be_leaf_extra_recs(extra);
+    let cf = xa_be_leaf_cfi_funcs(xa_dw_cfi_funcs(fs, 0, None), recs, None);
     let fr = xa_dw_debug_frame(text, 0, cf, a64);
     let frel = xa_dwo_frame_rel(al_at(fr, 3), None);
     let eh = xa_dw_eh_frame(text, cf, a64);
@@ -1061,10 +1072,12 @@ pub fn xa_dwo_add_checked(b: Val, hs: Val, dbg: Val, a64: Val, extra: Val) -> Va
     xa_dwo_assemble((&b[0..64] /* approximate: byte-string sub, panics off a UTF-8 boundary */), xa_dwo_sections(b, hs, None, dw, xa_dwo_zero(al_at(fr, 0), frel), frel, al_at(eh, 0), al_at(eh, 3), xa_dwo_symtab(st, strs, syms, xa_dwo_rec_map(fs, HashMap::new()), (if (al_at(disp, 1)).is_none() { "<unknown>" } else { head(al_at(disp, 1)) })), a64))
 }
 
-/// True when `b` has the exact 4-command, 3-section ARM64 `MH_OBJECT` layout of `xa-obj-macho-emit`.
+/// True when `b` has the exact 4-command ARM64 `MH_OBJECT` layout of `xa-obj-macho-emit`: 3 sections, or 4 when
+/// the Wave 4A-1 `__ALIEN,__leaf` metadata section follows `__bss` (`xa-dwo-m-leaf-d` gives the command shift).
 pub fn xa_dwo_m_layout_ok_p(b: Val) -> Val {
+    let d = xa_dwo_m_leaf_d(b);
     (
-        (b.len() >= 480) &&
+        (b.len() >= al_wrap((480 + d))) &&
         (
             (xa_dwo_rd(b, 0, 4) == 4277009103) &&
             (
@@ -1074,14 +1087,17 @@ pub fn xa_dwo_m_layout_ok_p(b: Val) -> Val {
                     (
                         (xa_dwo_rd(b, 16, 4) == 4) &&
                         (
-                            (xa_dwo_rd(b, 20, 4) == 440) &&
+                            (xa_dwo_rd(b, 20, 4) == al_wrap((440 + d))) &&
                             (
                                 (xa_dwo_rd(b, 32, 4) == 25) &&
                                 (
-                                    (xa_dwo_rd(b, 36, 4) == 312) &&
+                                    (xa_dwo_rd(b, 36, 4) == al_wrap((312 + d))) &&
                                     (
-                                        (xa_dwo_rd(b, 96, 4) == 3) &&
-                                        ((xa_dwo_rd(b, 344, 4) == 50) && ((xa_dwo_rd(b, 368, 4) == 2) && (xa_dwo_rd(b, 392, 4) == 11)))
+                                        (xa_dwo_rd(b, 96, 4) == (if (d == 0) { 3 } else { 4 })) &&
+                                        (
+                                            (xa_dwo_rd(b, al_wrap((344 + d)), 4) == 50) &&
+                                            ((xa_dwo_rd(b, al_wrap((368 + d)), 4) == 2) && (xa_dwo_rd(b, al_wrap((392 + d)), 4) == 11))
+                                        )
                                     )
                                 )
                             )
@@ -1091,6 +1107,26 @@ pub fn xa_dwo_m_layout_ok_p(b: Val) -> Val {
             )
         )
     )
+}
+
+/// Load-command shift of a writer object: 80 when its segment holds the fourth section `__ALIEN,__leaf` (no
+/// relocations, `S_ATTR_DEBUG`), else 0.
+pub fn xa_dwo_m_leaf_d(b: Val) -> Val {
+    if ((b.len() >= 560) &&
+        (xa_dwo_rd(b, 96, 4) == 4) &&
+        ((&b[344..360] /* approximate: byte-string sub, panics off a UTF-8 boundary */) == xa_dwo_m_name16("__leaf")) &&
+        ((&b[360..376] /* approximate: byte-string sub, panics off a UTF-8 boundary */) == xa_dwo_m_name16("__ALIEN")) &&
+        (xa_dwo_rd(b, 404, 4) == 0) &&
+        (xa_dwo_rd(b, 408, 4) == 33554432)) {
+        80
+    } else {
+        0
+    }
+}
+
+/// 16-byte NUL-padded Mach-O section or segment name field of s.
+pub fn xa_dwo_m_name16(s: Val) -> Val {
+    xa_macho_blist_str_loop(reverse(xa_macho_push_fixed_str(s, 16, None)), None, 0, None)
 }
 
 /// Parse `n` `nlist_64` records starting at `off` in `b`, resolving names through `strtab`, into a list of
@@ -1436,9 +1472,9 @@ pub fn xa_dwo_m_enc_rel(rels: Val) -> Val {
     cons(xa_list_len(sorted), xa_macho_relocs_str_loop(sorted, None, 0, None))
 }
 
-/// Emit the 1120-byte Mach-O 64 header and load commands (`LC_SEGMENT_64` with 11 sections, `LC_BUILD_VERSION`,
-/// `LC_SYMTAB`, `LC_DYSYMTAB`, 8-byte pad).
-pub fn xa_dwo_m_header(mh_flags: Val, lc_bver: Val, lc_dysym: Val, vmsize: Val, filesize: Val, sects: Val, sym_off: Val, nsyms: Val, str_off: Val, str_sz: Val) -> Val {
+/// Emit the Mach-O 64 header and load commands (`LC_SEGMENT_64` with 11 sections, or 12 with `__ALIEN,__leaf`,
+/// `LC_BUILD_VERSION`, `LC_SYMTAB`, `LC_DYSYMTAB`, 8-byte pad): `hsz` bytes, 1120 or 1200.
+pub fn xa_dwo_m_header(mh_flags: Val, lc_bver: Val, lc_dysym: Val, vmsize: Val, filesize: Val, sects: Val, sym_off: Val, nsyms: Val, str_off: Val, str_sz: Val, hsz: Val) -> Val {
     let a0 = {
         let __th_1 = None;
         let __th_2 = xa_macho_push_u32(4277009103, __th_1);
@@ -1446,22 +1482,22 @@ pub fn xa_dwo_m_header(mh_flags: Val, lc_bver: Val, lc_dysym: Val, vmsize: Val, 
         let __th_4 = xa_macho_push_u32(0, __th_3);
         let __th_5 = xa_macho_push_u32(1, __th_4);
         let __th_6 = xa_macho_push_u32(4, __th_5);
-        let __th_7 = xa_macho_push_u32(1080, __th_6);
+        let __th_7 = xa_macho_push_u32(al_wrap((hsz - 40)), __th_6);
         let __th_8 = xa_macho_push_u32(mh_flags, __th_7);
         xa_macho_push_u32(0, __th_8)
     };
     let a1 = {
         let __th_1 = a0;
         let __th_2 = xa_macho_push_u32(25, __th_1);
-        let __th_3 = xa_macho_push_u32(952, __th_2);
+        let __th_3 = xa_macho_push_u32(al_wrap((hsz - 168)), __th_2);
         let __th_4 = xa_macho_push_fixed_str("", 16, __th_3);
         let __th_5 = xa_macho_push_u64(0, __th_4);
         let __th_6 = xa_macho_push_u64(vmsize, __th_5);
-        let __th_7 = xa_macho_push_u64(1120, __th_6);
+        let __th_7 = xa_macho_push_u64(hsz, __th_6);
         let __th_8 = xa_macho_push_u64(filesize, __th_7);
         let __th_9 = xa_macho_push_u32(7, __th_8);
         let __th_10 = xa_macho_push_u32(7, __th_9);
-        let __th_11 = xa_macho_push_u32(11, __th_10);
+        let __th_11 = xa_macho_push_u32(al_div(al_wrap((hsz - 240)), 80), __th_10);
         xa_macho_push_u32(0, __th_11)
     };
     let a2 = xa_dwo_m_push_sects(sects, a1);
@@ -1485,7 +1521,7 @@ pub fn xa_dwo_m_header(mh_flags: Val, lc_bver: Val, lc_dysym: Val, vmsize: Val, 
     bytes_concat(vec![head_2, lc_bver, symcmd, lc_dysym, xa_dw_zeros(8)])
 }
 
-/// Push a list of 11 section descriptors `#(sect seg addr sz off align reloff nreloc flags)` onto byte accumulator `acc`.
+/// Push a list of 11 (or 12) section descriptors `#(sect seg addr sz off align reloff nreloc flags)` onto byte accumulator `acc`.
 pub fn xa_dwo_m_push_sects(sects: Val, acc: Val) -> Val {
     if sects.is_none() {
         acc
@@ -1508,16 +1544,20 @@ pub fn xa_dwo_m_push_sects(sects: Val, acc: Val) -> Val {
 
 /// Assemble the rewritten Mach-O 64 object with untouched `__text`/`__data` bytes, 8 `__DWARF` sections (including
 /// `__debug_str`), relocations, renamed `LC_SYMTAB` and `strtab`. `orig` carries `#(mh-flags lc-bver lc-dysym text
-/// data bss-addr bss-sz text-pad data-addr trel-n trel-bytes drel-n drel-bytes)` and `dw` carries the 8 DWARF blobs
-/// + 6 encoded reloc pairs.
+/// data bss-addr bss-sz text-pad data-addr trel-n trel-bytes drel-n drel-bytes leaf)` and `dw` carries the 8 DWARF
+/// blobs + 6 encoded reloc pairs. A non-nil `leaf` (the `__ALIEN,__leaf` payload) is copied verbatim as the fourth
+/// section, its bytes after `__debug_str`, with `__bss` (zerofill) still last in the address space.
 pub fn xa_dwo_m_assemble(orig: Val, dw: Val, sym_list: Val) -> Val {
+    let leaf = al_at(orig, 13);
+    let hsz = (if leaf.is_none() { 1120 } else { 1200 });
+    let lsz = (if leaf.is_none() { 0 } else { leaf.len() });
     let text = al_at(orig, 3);
     let data = al_at(orig, 4);
     let text_sz = text.len();
     let data_sz = data.len();
     let data_addr = al_at(orig, 8);
     let text_pad = al_at(orig, 7);
-    let data_off = al_wrap((1120 + data_addr));
+    let data_off = al_wrap((hsz + data_addr));
     let bss_addr = al_at(orig, 5);
     let bss_sz = al_at(orig, 6);
     let ab = al_at(dw, 0);
@@ -1531,7 +1571,7 @@ pub fn xa_dwo_m_assemble(orig: Val, dw: Val, sym_list: Val) -> Val {
     let after_data = al_wrap((data_off + data_sz));
     let d0_off = xa_macho_align_up(after_data, 8);
     let d0_pad = al_wrap((d0_off - after_data));
-    let d0_addr = al_wrap((d0_off - 1120));
+    let d0_addr = al_wrap((d0_off - hsz));
     let ab_off = d0_off;
     let ab_addr = d0_addr;
     let in_off = al_wrap((ab_off + ab.len()));
@@ -1551,10 +1591,14 @@ pub fn xa_dwo_m_assemble(orig: Val, dw: Val, sym_list: Val) -> Val {
     let lc_addr = al_wrap((fr_addr + fr.len()));
     let ds_off = al_wrap((lc_off + lc.len()));
     let ds_addr = al_wrap((lc_addr + lc.len()));
-    let ds_end_off = al_wrap((ds_off + dstr.len()));
-    let new_bss_addr = xa_macho_align_up(al_wrap((ds_addr + dstr.len())), 16);
+    let ds_end0 = al_wrap((ds_off + dstr.len()));
+    let lf_off = xa_macho_align_up(ds_end0, 4);
+    let lf_pad = (if leaf.is_none() { 0 } else { al_wrap((lf_off - ds_end0)) });
+    let lf_addr = al_wrap((lf_off - hsz));
+    let ds_end_off = al_wrap((al_wrap((ds_end0 + lf_pad)) + lsz));
+    let new_bss_addr = xa_macho_align_up(al_wrap((ds_end_off - hsz)), 16);
     let vmsize = al_wrap((new_bss_addr + bss_sz));
-    let filesize = al_wrap((ds_end_off - 1120));
+    let filesize = al_wrap((ds_end_off - hsz));
     let rel0 = xa_macho_align_up(ds_end_off, 8);
     let rel0_pad = al_wrap((rel0 - ds_end_off));
     let tn = al_at(orig, 9);
@@ -1590,9 +1634,14 @@ pub fn xa_dwo_m_assemble(orig: Val, dw: Val, sym_list: Val) -> Val {
     let str_off = al_wrap((sym_off + al_wrap((nsyms * 16))));
     let st_res = xa_macho_build_strtab(sym_list2, 1, vec![bytes_byte(0)], None);
     let sects = vec![
-        vec!["__text", "__TEXT", 0, text_sz, 1120, 4, trel_off, tn, 2147484672],
+        vec!["__text", "__TEXT", 0, text_sz, hsz, 4, trel_off, tn, 2147484672],
         vec!["__data", "__DATA", data_addr, data_sz, data_off, 4, drel_off, dn, 0],
         vec!["__bss", "__DATA", new_bss_addr, bss_sz, 0, 4, 0, 0, 1],
+        if leaf.is_none() {
+            None
+        } else {
+            vec!["__leaf", "__ALIEN", lf_addr, lsz, lf_off, 2, 0, 0, 33554432]
+        },
         vec!["__debug_abbrev", "__DWARF", ab_addr, ab.len(), ab_off, 0, 0, 0, 33554432],
         vec!["__debug_info", "__DWARF", in_addr, inf.len(), in_off, 0, irel_off, head(in_r), 33554432],
         vec!["__debug_line", "__DWARF", ln_addr, ln.len(), ln_off, 0, lrel_off, head(ln_r), 33554432],
@@ -1602,7 +1651,7 @@ pub fn xa_dwo_m_assemble(orig: Val, dw: Val, sym_list: Val) -> Val {
         vec!["__debug_loc", "__DWARF", lc_addr, lc.len(), lc_off, 0, lcrel_off, head(lc_r), 33554432],
         vec!["__debug_str", "__DWARF", ds_addr, dstr.len(), ds_off, 0, 0, 0, 33554432]
     ];
-    let hdr = xa_dwo_m_header(al_at(orig, 0), al_at(orig, 1), al_at(orig, 2), vmsize, filesize, sects, sym_off, nsyms, str_off, nth(0, st_res));
+    let hdr = xa_dwo_m_header(al_at(orig, 0), al_at(orig, 1), al_at(orig, 2), vmsize, filesize, xa_be_leaf_drop_nils(sects, None), sym_off, nsyms, str_off, nth(0, st_res), hsz);
     bytes_concat(
         vec![
             hdr,
@@ -1619,6 +1668,8 @@ pub fn xa_dwo_m_assemble(orig: Val, dw: Val, sym_list: Val) -> Val {
             fr,
             lc,
             dstr,
+            xa_dw_zeros(lf_pad),
+            (if leaf.is_none() { "" } else { leaf }),
             xa_dw_zeros(rel0_pad),
             tb,
             db,
@@ -1639,9 +1690,12 @@ pub fn xa_dwo_m_assemble(orig: Val, dw: Val, sym_list: Val) -> Val {
 /// relocations to the Mach-O 64 `MH_OBJECT` byte string `b`, with optional `sym-info` and in-memory `extra`.
 // !caps: (!fs-ro !try)
 pub fn xa_dwarf_obj_macho_add_ext(b: Val, dbg: Val, sym_info: Val, extra: Val) -> Val {
-    if (!al_truthy(&(xa_dwo_m_layout_ok_p(b)))) {
+    if al_truthy(&(xa_obj_leaf_twin_bytes_p(b))) {
+        b
+    } else if (!al_truthy(&(xa_dwo_m_layout_ok_p(b)))) {
         panic!("{}", "-g: debug info supports the ARM64 Mach-O 64 objects of the Alien object writer only");
     } else {
+        let d = xa_dwo_m_leaf_d(b);
         let text_sz = xa_dwo_rd(b, 144, 8);
         let text_off = xa_dwo_rd(b, 152, 4);
         let trel_off = xa_dwo_rd(b, 160, 4);
@@ -1653,11 +1707,16 @@ pub fn xa_dwarf_obj_macho_add_ext(b: Val, dbg: Val, sym_info: Val, extra: Val) -
         let n_drel = xa_dwo_rd(b, 244, 4);
         let bss_addr = xa_dwo_rd(b, 296, 8);
         let bss_sz = xa_dwo_rd(b, 304, 8);
-        let sym_off = xa_dwo_rd(b, 376, 4);
-        let nsyms = xa_dwo_rd(b, 380, 4);
-        let str_off = xa_dwo_rd(b, 384, 4);
-        let str_sz = xa_dwo_rd(b, 388, 4);
-        let n_loc = xa_dwo_rd(b, 404, 4);
+        let sym_off = xa_dwo_rd(b, al_wrap((376 + d)), 4);
+        let nsyms = xa_dwo_rd(b, al_wrap((380 + d)), 4);
+        let str_off = xa_dwo_rd(b, al_wrap((384 + d)), 4);
+        let str_sz = xa_dwo_rd(b, al_wrap((388 + d)), 4);
+        let n_loc = xa_dwo_rd(b, al_wrap((404 + d)), 4);
+        let leaf = if (d == 0) {
+            None
+        } else {
+            (&b[xa_dwo_rd(b, 392, 4)..al_wrap((xa_dwo_rd(b, 392, 4) + xa_dwo_rd(b, 384, 8)))] /* approximate: byte-string sub, panics off a UTF-8 boundary */)
+        };
         let text = (&b[text_off..al_wrap((text_off + text_sz))] /* approximate: byte-string sub, panics off a UTF-8 boundary */);
         let data = (&b[data_off..al_wrap((data_off + data_sz))] /* approximate: byte-string sub, panics off a UTF-8 boundary */);
         let strtab = (&b[str_off..al_wrap((str_off + str_sz))] /* approximate: byte-string sub, panics off a UTF-8 boundary */);
@@ -1682,7 +1741,12 @@ pub fn xa_dwarf_obj_macho_add_ext(b: Val, dbg: Val, sym_info: Val, extra: Val) -
             al_wrap((rsrcs.len() + 1))
         ];
         let fs = xa_dw_fill_lines(xa_dw_fn_records(xa_dwc_isort(map_keys(lmap)), text_sz, ctx, None), al_at(sc, 2));
-        let fr0 = xa_dw_debug_frame(text, 0, xa_dw_cfi_funcs(fs, 0, None), true);
+        let fr0 = xa_dw_debug_frame(
+            text,
+            0,
+            xa_be_leaf_cfi_funcs(xa_dw_cfi_funcs(fs, 0, None), xa_be_leaf_extra_recs(extra), None),
+            true
+        );
         let frels = xa_dwo_m_frame_rels(al_at(fr0, 3), rel1, None);
         let disp = xa_dw_display(dbg);
         let ufs = xa_dw_filter_user(fs, true, None);
@@ -1697,8 +1761,8 @@ pub fn xa_dwarf_obj_macho_add_ext(b: Val, dbg: Val, sym_info: Val, extra: Val) -
         let sym_list = xa_dwo_m_syms_to_list(syms, 0, rmap, None);
         let orig = vec![
             xa_dwo_rd(b, 24, 4),
-            (&b[344..368] /* approximate: byte-string sub, panics off a UTF-8 boundary */),
-            (&b[392..472] /* approximate: byte-string sub, panics off a UTF-8 boundary */),
+            (&b[al_wrap((344 + d))..al_wrap((368 + d))] /* approximate: byte-string sub, panics off a UTF-8 boundary */),
+            (&b[al_wrap((392 + d))..al_wrap((472 + d))] /* approximate: byte-string sub, panics off a UTF-8 boundary */),
             text,
             data,
             bss_addr,
@@ -1716,7 +1780,8 @@ pub fn xa_dwarf_obj_macho_add_ext(b: Val, dbg: Val, sym_info: Val, extra: Val) -
                 (&b[drel_off..al_wrap((drel_off + al_wrap((n_drel * 8))))] /* approximate: byte-string sub, panics off a UTF-8 boundary */)
             } else {
                 ""
-            }
+            },
+            leaf
         ];
         let dw = vec![
             xa_dw_abbrev(),
@@ -1762,10 +1827,15 @@ pub fn xa_dwo_apple_target_p(tgt: Val) -> Val {
 }
 
 /// Options of `xa-compile-air-obj-cli` beyond its own table: the `-g` source description (`--debug-comp-dir <dir>`,
-/// repeated `--debug-src <path>`, `--debug-rt <path>` and `--debug-map OLD=NEW`, and `--debug-rt-root <dir>`);
-/// anything else is the unknown-option error.
+/// repeated `--debug-src <path>`, `--debug-rt <path>` and `--debug-map OLD=NEW`, and `--debug-rt-root <dir>`), and the
+/// Apple qualification twin flags `--leaf-twin-elf` / `--leaf-twin-manifest` (`src/xa_be_leaf_meta.aln`); anything
+/// else is the unknown-option error.
 pub fn xa_dwarf_obj_cli_opt(a: Val, rest: Val, opts: Val) -> Val {
-    if rest.is_none() {
+    if (a == "--leaf-twin-elf") {
+        xa_obj_cli_parse(rest, map_put(opts, "leaf-twin", sym("elf")))
+    } else if (a == "--leaf-twin-manifest") {
+        xa_obj_cli_parse(rest, map_put(opts, "leaf-twin", sym("manifest")))
+    } else if rest.is_none() {
         panic!("{}", concat("xa-compile-air-obj-cli: unknown option: ", a.to_string()));
     } else if (a == "--debug-comp-dir") {
         xa_obj_cli_parse(tail(rest), map_put(opts, "debug-comp-dir", head(rest)))

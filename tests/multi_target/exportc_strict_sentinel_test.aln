@@ -319,6 +319,11 @@
              (end (string-find txt "\n\n" start)))
         (if (< end 0) (sub txt start (len txt)) (sub txt start end))))))
 
+;; Disassembly of an export's whole range: `c-sym`, then (Wave 4A-1 three-symbol layout) `xa_lf_fast_<c-sym>` and
+;; `xa_lf_slow_<c-sym>` when the export is a leaf.
+(def- es-disasm-export ((txt str) (sym str)) -> str
+  (cat (es-disasm-sym txt sym) (cat (es-disasm-sym txt (cat "xa_lf_fast_" sym)) (es-disasm-sym txt (cat "xa_lf_slow_" sym)))))
+
 ;; Find next x86-64 `movabs $INT64_MIN, %rax` in GNU (`0x8000000000000000,%rax`) or LLVM (`0x8000000000000000, %rax`) output.
 (def- es-find-movabs-i64min ((txt str) (pos i64)) -> i64
   (let ((g (string-find txt "0x8000000000000000,%rax" pos))
@@ -345,7 +350,7 @@
                        (p2 (if (>= p1 0) (string-find t1 "d2f00000" (+ p1 8)) -1))
                        (s4a (es-chk st4 "aarch64 fn_i64min emits INT64_MIN (d2f00000) on both catch and fail exits"
                               (and (= (at da64 0) 0) (>= p1 0) (>= p2 0)) (s/trim (es-out da64))))
-                       (t2 (es-disasm-sym (str (at da64 1)) "fn_m99"))
+                       (t2 (es-disasm-export (str (at da64 1)) "fn_m99"))
                        (q1 (string-find t2 "92800c40" 0))
                        (q2 (if (>= q1 0) (string-find t2 "92800c40" (+ q1 8)) -1))
                        (s4b (es-chk s4a "aarch64 leaf fn_m99 emits -99 (92800c40) on both slow catch and fail exits"

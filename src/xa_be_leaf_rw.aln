@@ -1,0 +1,662 @@
+;;; src/xa_be_leaf_rw.aln -- Checked rewrite catalogue of the Wave 4A-1 unified leaf pipeline (Part A)
+;;; docs/ALIEN-LEAF-CABI-DESIGN.md Section 3.4: every rewrite R0..R11 is a fixed-footprint, checked applier on a
+;;; replay state `ref`. Each applier RE-PROVES its obligation on the CURRENT `ref` (CFG, dominators, and the Section 3.3
+;;; post-fixpoint recomputed on `ref`) before applying, and returns the new `ref` or 'fail. `xa-be-leaf-unbox-air`
+;;; only chooses WHICH step to try next (its script is untrusted); the translation validator `xa-be-leaf-ub-verify-fn`
+;;; replays the same script from `fn-pre` through these appliers and requires `ref == lfn-unpriv` exactly.
+;;; This shard holds the replay state, def/use utilities, R0 (cold split), R1 (fold + prune), R2 (Invariant I1),
+;;; R8 (`(trap "leaf_bail")` at `touched-effect == false`), R10 (dead pure instruction / all-edge parameter prune),
+;;; and the Theorem 2 positive replayable-prefix (`touched-effect`) fixpoint. Pure Stage-0, xa-be-leaf-rw- namespace.
+
+;;; ============================================================================
+;;; 1. Replay State
+;;; ============================================================================
+
+;; Block record of the replay state: `(name params insts term attrs)` with insts a list.
+(def xa-be-leaf-rb-mk (name params insts term attrs) (list name params insts term attrs))
+(def xa-be-leaf-rb-name (b) (nth 0 b))
+(def xa-be-leaf-rb-params (b) (nth 1 b))
+(def xa-be-leaf-rb-insts (b) (nth 2 b))
+(def xa-be-leaf-rb-term (b) (nth 3 b))
+(def xa-be-leaf-rb-attrs (b) (nth 3 (cdr b)))
+
+;; Convert an instruction vector or list to a list.
+(def xa-be-leaf-rw-insts-list (insts i n acc)
+  (if (fx>= i n) (reverse acc) (xa-be-leaf-rw-insts-list insts (fx+ i 1) n (cons (xa-air-v-inst-at insts i) acc))))
+
+;; Collect the blocks of AIR function blocks into `(order . blkmap)`.
+(def xa-be-leaf-rw-blks-of (blks b nb order m)
+  (if (fx>= b nb)
+    (cons (reverse order) m)
+    (let* ((blk (xa-air-v-blk-at blks b))
+           (nm (xa-air-blk-name blk))
+           (is (xa-air-blk-insts blk)))
+      (xa-be-leaf-rw-blks-of blks (fx+ b 1) nb (cons nm order)
+        (put m nm (xa-be-leaf-rb-mk nm (xa-air-blk-params blk) (xa-be-leaf-rw-insts-list is 0 (xa-air-v-ninsts is) nil)
+                    (xa-air-blk-term blk) (xa-air-blk-attrs blk)))))))
+
+;; Initial replay state `ref := fn-pre` for C parameters cps (FFI descriptors) and C return type cret.
+(def xa-be-leaf-rw-of-fn (fn cps cret)
+  (let* ((blks (xa-air-fn-blocks fn))
+         (ob (xa-be-leaf-rw-blks-of blks 0 (xa-air-v-nblks blks) nil (map))))
+    (xa-be-leaf-iv-puts (map)
+      (list "name" (xa-air-fn-name fn) "params" (xa-air-fn-params fn) "rets" (xa-air-fn-rets fn)
+            "eff" (xa-air-fn-effects fn) "caps" (xa-air-fn-caps fn) "attrs" (xa-air-fn-attrs fn)
+            "order" (car ob) "blk" (cdr ob) "tags" (xa-be-leaf-rw-init-tags (xa-air-fn-params fn) cps (map))
+            "rp" (map) "nz" (map) "log" nil "an" nil "dirty" t "cps" cps "cret" cret "round" 0 "fresh" 0))))
+
+;; Initial representation tag of every parameter from its C type (Section 3.4); `raw-u64-mod`, `raw-bool`, and
+;; `raw-f64` are only reached through an R11 transaction, so `u64`/`i64`/`int` start tagged and bool/f64 untagged.
+(def xa-be-leaf-rw-init-tags (fps cps m)
+  (if (or (null fps) (null cps))
+    m
+    (let ((fty (xa-be-x64-param-fty (car cps))))
+      (xa-be-leaf-rw-init-tags (cdr fps) (cdr cps)
+        (put m (xa-air-v-param-name (car fps))
+          (cond
+            ((or (equal fty "i64") (equal fty "int")) "tagged-61-signed")
+            ((equal fty "u64") "tagged-60-unsigned")
+            ((equal fty "c-ptr") "tagged-56-ptr")
+            ((equal fty "i32") "raw-i32")
+            ((equal fty "u32") "raw-u32")
+            ((equal fty "bool") "val-bool-pending")
+            ((equal fty "f64") "f64-pending")
+            (t "unsupported")))))))
+
+;; Rebuild an AIR-L function from replay state ref (blocks numbered by position).
+(def xa-be-leaf-rw-to-fn (ref)
+  (let* ((bl (xa-be-leaf-rw-mk-blks ref (get ref "order") 0 nil))
+         (bv (xa-air-list-to-vec bl))
+         (f0 (xa-air-mk-fn (get ref "name") (get ref "params") (get ref "rets") (get ref "eff") (get ref "caps")
+               bv nil nil nil (get ref "attrs"))))
+    (xa-air-opt-rebuild-fn f0 bv)))
+(def xa-be-leaf-rw-mk-blks (ref names i acc)
+  (if (null names)
+    (reverse acc)
+    (let ((b (xa-be-leaf-rw-blk ref (car names))))
+      (xa-be-leaf-rw-mk-blks ref (cdr names) (fx+ i 1)
+        (cons (xa-air-mk-blk i (xa-be-leaf-rb-name b) (xa-be-leaf-rb-params b) (xa-air-list-to-vec (xa-be-leaf-rb-insts b))
+                (xa-be-leaf-rb-term b) (xa-be-leaf-rb-attrs b))
+              acc)))))
+
+;; Block record of name nm, or nil.
+(def xa-be-leaf-rw-blk (ref nm) (let ((m (get ref "blk"))) (if (has m nm) (get m nm) nil)))
+
+;; Replace (or add) block record b.
+(def xa-be-leaf-rw-put-blk (ref b) (put ref "blk" (put (get ref "blk") (xa-be-leaf-rb-name b) b)))
+
+;; Mark ref dirty (its cached analysis must be recomputed before the next interval proof).
+(def xa-be-leaf-rw-dirty (ref) (put (put ref "dirty" t) "an" nil))
+
+;; Append a deletion/rewrite record to the accounting log.
+(def xa-be-leaf-rw-log (ref e) (put ref "log" (cons e (get ref "log"))))
+
+;; The analysis of the current ref (recomputed when dirty), or 'fail. Seeds come from the current tags.
+(def xa-be-leaf-rw-an (ref)
+  (if (and (not (get ref "dirty")) (not (null (get ref "an"))))
+    (cons ref (get ref "an"))
+    (let ((an (xa-be-leaf-iv-analyze (xa-be-leaf-rw-to-fn ref) (xa-be-leaf-rw-seeds ref (get ref "params") (map)))))
+      (cons (put (put ref "an" an) "dirty" nil) an))))
+
+;; Analysis seeds of the function parameters from their current representation tags.
+(def xa-be-leaf-rw-seeds (ref ps m)
+  (if (null ps)
+    m
+    (let* ((pn (xa-air-v-param-name (car ps)))
+           (tg (get (get ref "tags") pn)))
+      (xa-be-leaf-rw-seeds ref (cdr ps) (put m pn (xa-be-leaf-iv-seed tg))))))
+
+;;; ============================================================================
+;;; 2. Def/Use Utilities
+;;; ============================================================================
+
+;; True when operand o is `(var nm)`.
+(def xa-be-leaf-rw-var-p (o nm) (and (pairp o) (eq (car o) 'var) (equal (nth 1 o) nm)))
+
+;; SSA name of `(var x)` operand o, else nil.
+(def xa-be-leaf-rw-vname (o) (if (and (pairp o) (eq (car o) 'var) (stringp (nth 1 o))) (nth 1 o) nil))
+
+;; Count reads of nm inside operand list os (block-ref and switch-arm arguments included).
+(def xa-be-leaf-rw-count-ops (os nm n)
+  (cond
+    ((null os) n)
+    ((not (pairp (car os))) (xa-be-leaf-rw-count-ops (cdr os) nm n))
+    ((xa-be-leaf-rw-var-p (car os) nm) (xa-be-leaf-rw-count-ops (cdr os) nm (fx+ n 1)))
+    ((eq (car (car os)) 'blk-ref) (xa-be-leaf-rw-count-ops (xa-append-fast (nth 2 (car os)) (cdr os)) nm n))
+    ((eq (car (car os)) 'sw-arm) (xa-be-leaf-rw-count-ops (xa-append-fast (cdr (cdr (car os))) (cdr os)) nm n))
+    (t (xa-be-leaf-rw-count-ops (cdr os) nm n))))
+
+;; Number of reads of SSA name nm anywhere in ref (instructions, terminators, edge arguments).
+(def xa-be-leaf-rw-nuses (ref nm)
+  (xa-be-leaf-rw-nuses-blks ref (get ref "order") nm 0))
+(def xa-be-leaf-rw-nuses-blks (ref names nm n)
+  (if (null names)
+    n
+    (let ((b (xa-be-leaf-rw-blk ref (car names))))
+      (xa-be-leaf-rw-nuses-blks ref (cdr names) nm
+        (xa-be-leaf-rw-count-ops (xa-air-term-args (xa-be-leaf-rb-term b)) nm
+          (xa-be-leaf-rw-nuses-insts (xa-be-leaf-rb-insts b) nm n))))))
+(def xa-be-leaf-rw-nuses-insts (is nm n)
+  (if (null is) n (xa-be-leaf-rw-nuses-insts (cdr is) nm (xa-be-leaf-rw-count-ops (xa-air-inst-args (car is)) nm n))))
+
+;; Use sites of nm: list of `(blkname kind inst)` with kind 'inst (inst record) or 'term (terminator).
+(def xa-be-leaf-rw-sites (ref nm)
+  (xa-be-leaf-rw-sites-blks ref (get ref "order") nm nil))
+(def xa-be-leaf-rw-sites-blks (ref names nm acc)
+  (if (null names)
+    (reverse acc)
+    (let* ((b (xa-be-leaf-rw-blk ref (car names)))
+           (a1 (xa-be-leaf-rw-sites-insts (car names) (xa-be-leaf-rb-insts b) nm acc))
+           (a2 (if (fx> (xa-be-leaf-rw-count-ops (xa-air-term-args (xa-be-leaf-rb-term b)) nm 0) 0)
+                 (cons (list (car names) 'term (xa-be-leaf-rb-term b)) a1)
+                 a1)))
+      (xa-be-leaf-rw-sites-blks ref (cdr names) nm a2))))
+(def xa-be-leaf-rw-sites-insts (bn is nm acc)
+  (cond
+    ((null is) acc)
+    ((fx> (xa-be-leaf-rw-count-ops (xa-air-inst-args (car is)) nm 0) 0)
+     (xa-be-leaf-rw-sites-insts bn (cdr is) nm (cons (list bn 'inst (car is)) acc)))
+    (t (xa-be-leaf-rw-sites-insts bn (cdr is) nm acc))))
+
+;; Defining `(blkname . inst)` of SSA name nm, `(blkname . 'param)` for a block parameter, or nil.
+(def xa-be-leaf-rw-def (ref nm) (xa-be-leaf-rw-def-blks ref (get ref "order") nm))
+(def xa-be-leaf-rw-def-blks (ref names nm)
+  (if (null names)
+    nil
+    (let* ((b (xa-be-leaf-rw-blk ref (car names)))
+           (i (xa-be-leaf-rw-def-insts (xa-be-leaf-rb-insts b) nm)))
+      (cond
+        ((not (null i)) (cons (car names) i))
+        ((xa-be-x64-leaf-in-p nm (xa-be-x64-leaf-names (xa-be-leaf-rb-params b) nil)) (cons (car names) 'param))
+        (t (xa-be-leaf-rw-def-blks ref (cdr names) nm))))))
+(def xa-be-leaf-rw-def-insts (is nm)
+  (cond
+    ((null is) nil)
+    ((xa-be-x64-leaf-in-p nm (xa-be-x64-leaf-names (xa-air-inst-dsts (car is)) nil)) (car is))
+    (t (xa-be-leaf-rw-def-insts (cdr is) nm))))
+
+;; Defining instruction of nm or nil.
+(def xa-be-leaf-rw-dinst (ref nm)
+  (let ((d (xa-be-leaf-rw-def ref nm))) (if (and (pairp d) (not (eq (cdr d) 'param))) (cdr d) nil)))
+
+;; Opcode string of instruction ins.
+(def xa-be-leaf-rw-op (ins) (str (xa-air-inst-op ins)))
+
+;; First destination name of ins, or nil.
+(def xa-be-leaf-rw-d0 (ins) (let ((ds (xa-air-inst-dsts ins))) (if (pairp ds) (xa-air-v-dst-name (car ds)) nil)))
+
+;; First destination type string of ins, or "".
+(def xa-be-leaf-rw-dty (ins) (let ((ds (xa-air-inst-dsts ins))) (if (pairp ds) (str (xa-air-v-dst-type (car ds))) "")))
+
+;; Substitute operand o for every read of nm inside operand list os.
+(def xa-be-leaf-rw-subst-ops (os nm o) (xa-be-leaf-rw-subst-ops-acc os nm o nil))
+(def xa-be-leaf-rw-subst-ops-acc (os nm o acc)
+  (cond
+    ((null os) (reverse acc))
+    ((not (pairp (car os))) (xa-be-leaf-rw-subst-ops-acc (cdr os) nm o (cons (car os) acc)))
+    ((xa-be-leaf-rw-var-p (car os) nm) (xa-be-leaf-rw-subst-ops-acc (cdr os) nm o (cons o acc)))
+    ((eq (car (car os)) 'blk-ref)
+     (xa-be-leaf-rw-subst-ops-acc (cdr os) nm o
+       (cons (list 'blk-ref (nth 1 (car os)) (xa-be-leaf-rw-subst-flat (nth 2 (car os)) nm o nil)) acc)))
+    ((eq (car (car os)) 'sw-arm)
+     (xa-be-leaf-rw-subst-ops-acc (cdr os) nm o
+       (cons (cons 'sw-arm (cons (nth 1 (car os)) (xa-be-leaf-rw-subst-ops (cdr (cdr (car os))) nm o))) acc)))
+    (t (xa-be-leaf-rw-subst-ops-acc (cdr os) nm o (cons (car os) acc)))))
+
+;; Substitute o for `(var nm)` in a flat operand list (block-reference arguments).
+(def xa-be-leaf-rw-subst-flat (os nm o acc)
+  (cond ((null os) (reverse acc))
+        ((xa-be-leaf-rw-var-p (car os) nm) (xa-be-leaf-rw-subst-flat (cdr os) nm o (cons o acc)))
+        (t (xa-be-leaf-rw-subst-flat (cdr os) nm o (cons (car os) acc)))))
+
+;; Instruction ins with its operands rewritten by `(xa-be-leaf-rw-subst-ops args nm o)` (the identical record when
+;; it does not read nm, so instruction identity survives unrelated substitutions).
+(def xa-be-leaf-rw-subst-inst (ins nm o)
+  (if (fx= (xa-be-leaf-rw-count-ops (xa-air-inst-args ins) nm 0) 0)
+    ins
+    (xa-be-leaf-rw-subst-inst1 ins nm o)))
+(def xa-be-leaf-rw-subst-inst1 (ins nm o)
+  (xa-air-mk-inst (xa-air-inst-dsts ins) (xa-air-inst-op ins) (xa-be-leaf-rw-subst-ops (xa-air-inst-args ins) nm o)
+    (xa-air-inst-facts ins) (xa-air-inst-src ins) (xa-air-inst-attrs ins)))
+
+;; Terminator tm with operands rewritten (identical when it does not read nm).
+(def xa-be-leaf-rw-subst-term (tm nm o)
+  (if (fx= (xa-be-leaf-rw-count-ops (xa-air-term-args tm) nm 0) 0) tm (xa-be-leaf-rw-subst-term1 tm nm o)))
+(def xa-be-leaf-rw-subst-term1 (tm nm o)
+  (xa-air-mk-term (xa-air-term-op tm) (xa-be-leaf-rw-subst-ops (xa-air-term-args tm) nm o) (xa-air-term-src tm)
+    (xa-air-term-attrs tm)))
+
+;; Replace every read of nm in ref by operand o.
+(def xa-be-leaf-rw-subst (ref nm o)
+  (xa-be-leaf-rw-subst-blks ref (get ref "order") nm o))
+(def xa-be-leaf-rw-subst-blks (ref names nm o)
+  (if (null names)
+    ref
+    (let ((b (xa-be-leaf-rw-blk ref (car names))))
+      (xa-be-leaf-rw-subst-blks
+        (xa-be-leaf-rw-put-blk ref
+          (xa-be-leaf-rb-mk (xa-be-leaf-rb-name b) (xa-be-leaf-rb-params b)
+            (xa-be-leaf-rw-subst-is (xa-be-leaf-rb-insts b) nm o nil)
+            (xa-be-leaf-rw-subst-term (xa-be-leaf-rb-term b) nm o) (xa-be-leaf-rb-attrs b)))
+        (cdr names) nm o))))
+(def xa-be-leaf-rw-subst-is (is nm o acc)
+  (if (null is) (reverse acc) (xa-be-leaf-rw-subst-is (cdr is) nm o (cons (xa-be-leaf-rw-subst-inst (car is) nm o) acc))))
+
+;; Delete the instruction defining nm (logged as `(rule blk dst op)`), wherever it is.
+(def xa-be-leaf-rw-del-def (ref nm rule)
+  (let ((d (xa-be-leaf-rw-def ref nm)))
+    (if (or (null d) (eq (cdr d) 'param))
+      ref
+      (let ((b (xa-be-leaf-rw-blk ref (car d))))
+        (xa-be-leaf-rw-log
+          (xa-be-leaf-rw-put-blk ref
+            (xa-be-leaf-rb-mk (xa-be-leaf-rb-name b) (xa-be-leaf-rb-params b)
+              (xa-be-leaf-rw-rm-inst (xa-be-leaf-rb-insts b) (cdr d) nil)
+              (xa-be-leaf-rb-term b) (xa-be-leaf-rb-attrs b)))
+          (list rule (car d) nm (xa-be-leaf-rw-op (cdr d))))))))
+(def xa-be-leaf-rw-rm-inst (is ins acc)
+  (cond ((null is) (reverse acc)) ((eq (car is) ins) (xa-append-fast (reverse acc) (cdr is)))
+        (t (xa-be-leaf-rw-rm-inst (cdr is) ins (cons (car is) acc)))))
+
+;; Replace instruction old (by identity) with new in ref.
+(def xa-be-leaf-rw-repl-inst (ref bn old new)
+  (let ((b (xa-be-leaf-rw-blk ref bn)))
+    (xa-be-leaf-rw-put-blk ref
+      (xa-be-leaf-rb-mk bn (xa-be-leaf-rb-params b) (xa-be-leaf-rw-repl-is (xa-be-leaf-rb-insts b) old new nil)
+        (xa-be-leaf-rb-term b) (xa-be-leaf-rb-attrs b)))))
+(def xa-be-leaf-rw-repl-is (is old new acc)
+  (cond ((null is) (reverse acc)) ((eq (car is) old) (xa-append-fast (reverse (cons new acc)) (cdr is)))
+        (t (xa-be-leaf-rw-repl-is (cdr is) old new (cons (car is) acc)))))
+
+;; Replace the terminator of block bn.
+(def xa-be-leaf-rw-set-term (ref bn tm)
+  (let ((b (xa-be-leaf-rw-blk ref bn)))
+    (xa-be-leaf-rw-put-blk ref (xa-be-leaf-rb-mk bn (xa-be-leaf-rb-params b) (xa-be-leaf-rb-insts b) tm (xa-be-leaf-rb-attrs b)))))
+
+;; Every reference `(pblk slot args)` to block nm from the terminators of ref, in block order.
+(def xa-be-leaf-rw-refs-to (ref nm) (xa-be-leaf-rw-refs-to-blks ref (get ref "order") nm nil))
+(def xa-be-leaf-rw-refs-to-blks (ref names nm acc)
+  (if (null names)
+    (reverse acc)
+    (xa-be-leaf-rw-refs-to-blks ref (cdr names) nm
+      (xa-be-leaf-rw-refs-match (car names) (xa-be-leaf-iv-term-refs (xa-be-leaf-rb-term (xa-be-leaf-rw-blk ref (car names)))) nm acc))))
+(def xa-be-leaf-rw-refs-match (pb rs nm acc)
+  (cond ((null rs) acc)
+        ((equal (nth 1 (car rs)) nm) (xa-be-leaf-rw-refs-match pb (cdr rs) nm (cons (list pb (nth 0 (car rs)) (nth 2 (car rs))) acc)))
+        (t (xa-be-leaf-rw-refs-match pb (cdr rs) nm acc))))
+
+;; True when block attrs carry `cold`.
+(def xa-be-leaf-rw-cold-p (b) (xa-air-v-has-attr-p (xa-be-leaf-rb-attrs b) "cold"))
+
+;; Terminator opcode string of block b.
+(def xa-be-leaf-rw-top (b) (str (xa-air-term-op (xa-be-leaf-rb-term b))))
+
+;; Fresh SSA/block name derived from base that is unused in ref; returns `(name . ref)`.
+(def xa-be-leaf-rw-fresh (ref base)
+  (let* ((k (get ref "fresh"))
+         (nm (cat base "__lf" (str k))))
+    (if (or (xa-be-leaf-rw-blk ref nm) (xa-be-leaf-rw-def ref nm) (fx> (xa-be-leaf-rw-nuses ref nm) 0))
+      (xa-be-leaf-rw-fresh (put ref "fresh" (fx+ k 1)) base)
+      (cons nm (put ref "fresh" (fx+ k 1))))))
+
+;; Retarget slot `slot` of the terminator of block pb to block name tgt (keeping its arguments).
+(def xa-be-leaf-rw-retarget (ref pb slot tgt)
+  (let* ((tm (xa-be-leaf-rb-term (xa-be-leaf-rw-blk ref pb)))
+         (op (str (xa-air-term-op tm)))
+         (ta (xa-air-term-args tm)))
+    (xa-be-leaf-rw-set-term ref pb
+      (xa-air-mk-term (xa-air-term-op tm)
+        (cond
+          ((equal op "jump") (list (xa-be-leaf-rw-rename-bref (car ta) tgt)))
+          ((equal op "br")
+           (list (car ta)
+                 (if (fx= slot 1) (xa-be-leaf-rw-rename-bref (nth 1 ta) tgt) (nth 1 ta))
+                 (if (fx= slot 2) (xa-be-leaf-rw-rename-bref (nth 2 ta) tgt) (nth 2 ta))))
+          (t (cons (car ta) (xa-be-leaf-rw-retarget-sw (cdr ta) 3 slot tgt))))
+        (xa-air-term-src tm) (xa-air-term-attrs tm)))))
+(def xa-be-leaf-rw-rename-bref (r tgt) (list 'blk-ref tgt (nth 2 r)))
+(def xa-be-leaf-rw-retarget-sw (os k slot tgt) (xa-be-leaf-rw-retarget-sw-acc os k slot tgt nil))
+(def xa-be-leaf-rw-retarget-sw-acc (os k slot tgt acc)
+  (cond
+    ((null os) (reverse acc))
+    ((and (pairp (car os)) (eq (car (car os)) 'blk-ref))
+     (xa-be-leaf-rw-retarget-sw-acc (cdr os) (fx+ k 1) slot tgt
+       (cons (if (fx= k slot) (xa-be-leaf-rw-rename-bref (car os) tgt) (car os)) acc)))
+    ((and (pairp (car os)) (eq (car (car os)) 'sw-arm))
+     (xa-be-leaf-rw-retarget-sw-acc (cdr os) (fx+ k 1) slot tgt
+       (cons (if (fx= k slot) (list 'sw-arm (nth 1 (car os)) (xa-be-leaf-rw-rename-bref (nth 2 (car os)) tgt)) (car os)) acc)))
+    (t (xa-be-leaf-rw-retarget-sw-acc (cdr os) k slot tgt (cons (car os) acc)))))
+
+;; Remove every block not reachable from entry in the current ref structurally (logged as `('prune blk)`).
+(def xa-be-leaf-rw-prune (ref)
+  (let* ((seen (xa-be-leaf-rw-reach ref (list (car (get ref "order"))) (map)))
+         (dead (xa-be-leaf-rw-unseen (get ref "order") seen nil)))
+    (xa-be-leaf-rw-rm-blks ref dead)))
+(def xa-be-leaf-rw-reach (ref wl seen)
+  (cond
+    ((null wl) seen)
+    ((has seen (car wl)) (xa-be-leaf-rw-reach ref (cdr wl) seen))
+    (t (xa-be-leaf-rw-reach ref
+         (xa-be-leaf-rw-ref-names (xa-be-leaf-iv-term-refs (xa-be-leaf-rb-term (xa-be-leaf-rw-blk ref (car wl)))) (cdr wl))
+         (put seen (car wl) t)))))
+(def xa-be-leaf-rw-ref-names (rs acc) (if (null rs) acc (xa-be-leaf-rw-ref-names (cdr rs) (cons (nth 1 (car rs)) acc))))
+(def xa-be-leaf-rw-unseen (names seen acc)
+  (cond ((null names) (reverse acc)) ((has seen (car names)) (xa-be-leaf-rw-unseen (cdr names) seen acc))
+        (t (xa-be-leaf-rw-unseen (cdr names) seen (cons (car names) acc)))))
+(def xa-be-leaf-rw-rm-blks (ref dead)
+  (if (null dead)
+    ref
+    (xa-be-leaf-rw-rm-blks
+      (xa-be-leaf-rw-log
+        (put (put ref "order" (xa-be-leaf-rw-list-rm (get ref "order") (car dead))) "blk" (xa-be-leaf-rw-map-rm (get ref "blk") (car dead)))
+        (list 'prune (car dead)))
+      (cdr dead))))
+(def xa-be-leaf-rw-list-rm (xs x) (xa-be-leaf-rw-list-rm-acc xs x nil))
+(def xa-be-leaf-rw-list-rm-acc (xs x acc)
+  (cond ((null xs) (reverse acc)) ((equal (car xs) x) (xa-rev-prepend acc (cdr xs)))
+        (t (xa-be-leaf-rw-list-rm-acc (cdr xs) x (cons (car xs) acc)))))
+(def xa-be-leaf-rw-map-rm (m k) (xa-be-leaf-rw-map-rm-ks m (map-keys m) k (map)))
+(def xa-be-leaf-rw-map-rm-ks (m ks k acc)
+  (cond ((null ks) acc) ((equal (car ks) k) (xa-be-leaf-rw-map-rm-ks m (cdr ks) k acc))
+        (t (xa-be-leaf-rw-map-rm-ks m (cdr ks) k (put acc (car ks) (get m (car ks)))))))
+
+;;; ============================================================================
+;;; 3. Theorem 2 Positive Replayable Prefix (`touched-effect` OR fixpoint over a synthetic entry edge)
+;;; ============================================================================
+
+;; Positive whitelist PRE_OPS (Section 3.5); every other opcode is NON_PRE.
+(def xa-be-leaf-rw-pre-op-p (op)
+  (xa-be-x64-leaf-in-p op
+    '("h.refine" "l.val.bits" "l.fix.word" "l.add" "l.sub" "l.mul" "l.and" "l.or" "l.xor" "l.not" "l.neg" "l.shl"
+      "l.shr" "l.sar" "l.rotr32" "l.bswap" "l.clz" "l.ctz" "l.umulh" "l.mulh" "l.add.c" "l.sub.c" "l.add.ovf"
+      "l.sub.ovf" "l.mul.ovf" "l.eq" "l.ne" "l.lt" "l.le" "l.gt" "l.ge" "l.ult" "l.ule" "l.ugt" "l.uge" "l.sext"
+      "l.zext" "l.trunc" "l.select" "l.i64.to.ptr")))
+
+;; True when instruction ins is in PRE_OPS: `h.const` only for an in-range `imm-i` (signed 61-bit) or `imm-nil`
+;; (NEVER `imm-data`, an out-of-range BigInt, or an uncanonicalized `imm-t`).
+(def xa-be-leaf-rw-pre-inst-p (ins)
+  (let ((op (xa-be-leaf-rw-op ins)) (a (xa-air-inst-args ins)))
+    (if (equal op "h.const")
+      (and (pairp a) (pairp (car a))
+           (or (and (eq (car (car a)) 'imm-i) (xa-be-leaf-iv-fix-p (nth 1 (car a)))) (eq (car (car a)) 'imm-nil)))
+      (xa-be-leaf-rw-pre-op-p op))))
+
+;; True when block b contains a NON_PRE instruction.
+(def xa-be-leaf-rw-nonpre-blk-p (b)
+  (xa-be-leaf-rw-any-nonpre-p (xa-be-leaf-rb-insts b)))
+(def xa-be-leaf-rw-any-nonpre-p (is)
+  (cond ((null is) nil) ((not (xa-be-leaf-rw-pre-inst-p (car is))) t) (t (xa-be-leaf-rw-any-nonpre-p (cdr is)))))
+
+;; `touched-effect[b]` for every block: OR over ALL incoming edges of `touched-effect-out[pred]`, the entry block
+;; receiving ONE synthetic `false` edge (the C call); real backedges into entry are ordinary edges. Returns a map
+;; name -> t for every touched block.
+(def xa-be-leaf-rw-touched (ref)
+  (xa-be-leaf-rw-touched-fix ref (map) (fx+ (fx* 2 (xa-list-len (get ref "order"))) 2)))
+(def xa-be-leaf-rw-touched-fix (ref tm fuel)
+  (let ((r (xa-be-leaf-rw-touched-pass ref (get ref "order") tm nil)))
+    (if (or (not (cdr r)) (fx<= fuel 0)) (car r) (xa-be-leaf-rw-touched-fix ref (car r) (fx- fuel 1)))))
+(def xa-be-leaf-rw-touched-pass (ref names tm chg)
+  (if (null names)
+    (cons tm chg)
+    (let* ((b (xa-be-leaf-rw-blk ref (car names)))
+           (out (or (has tm (car names)) (xa-be-leaf-rw-nonpre-blk-p b)))
+           (tm1 (if out (xa-be-leaf-rw-mark-succs (xa-be-leaf-iv-term-refs (xa-be-leaf-rb-term b)) tm) tm)))
+      (xa-be-leaf-rw-touched-pass ref (cdr names) tm1 (or chg (not (fx= (map-len tm1) (map-len tm))))))))
+(def xa-be-leaf-rw-mark-succs (rs tm)
+  (if (null rs) tm (xa-be-leaf-rw-mark-succs (cdr rs) (put tm (nth 1 (car rs)) t))))
+
+;; True when a `(trap "leaf_bail")` terminator tm is in its canonical form (kind operand only, no extra operands).
+(def xa-be-leaf-rw-bail-term-p (tm)
+  (and (equal (str (xa-air-term-op tm)) "trap")
+       (equal (xa-air-v-trap-kind-norm (car (xa-air-term-args tm))) "leaf_bail")
+       (null (cdr (xa-air-term-args tm)))))
+
+;; The canonical bailout terminator.
+(def xa-be-leaf-rw-bail-term () (xa-air-mk-term "trap" (list (list 'imm-str "leaf_bail")) nil nil))
+
+;;; ============================================================================
+;;; 4. R0 (Shared Cold-Block Split), R1 (Fold + Prune), R2 (Invariant I1)
+;;; ============================================================================
+
+;; Rename every destination and block parameter of block b with suffix sfx, returning the renamed block.
+(def xa-be-leaf-rw-rename-blk (b sfx)
+  (let* ((names (xa-append-fast (xa-be-x64-leaf-names (xa-be-leaf-rb-params b) nil) (xa-be-leaf-rw-blk-dsts (xa-be-leaf-rb-insts b) nil)))
+         (b1 (xa-be-leaf-rb-mk (cat (xa-be-leaf-rb-name b) sfx) (xa-be-leaf-rw-rename-ps (xa-be-leaf-rb-params b) sfx)
+               (xa-be-leaf-rw-rename-is (xa-be-leaf-rb-insts b) sfx) (xa-be-leaf-rb-term b) (xa-be-leaf-rb-attrs b))))
+    (xa-be-leaf-rw-rename-uses b1 names sfx)))
+(def xa-be-leaf-rw-blk-dsts (is acc)
+  (if (null is) (reverse acc) (xa-be-leaf-rw-blk-dsts (cdr is) (xa-rev-prepend (xa-be-x64-leaf-names (xa-air-inst-dsts (car is)) nil) acc))))
+(def xa-be-leaf-rw-rename-ps (ps sfx) (xa-be-leaf-rw-rename-ps-acc ps sfx nil))
+(def xa-be-leaf-rw-rename-ps-acc (ps sfx acc)
+  (if (null ps) (reverse acc) (xa-be-leaf-rw-rename-ps-acc (cdr ps) sfx (cons (cons (cat (car (car ps)) sfx) (cdr (car ps))) acc))))
+(def xa-be-leaf-rw-rename-is (is sfx) (xa-be-leaf-rw-rename-is-acc is sfx nil))
+(def xa-be-leaf-rw-rename-is-acc (is sfx acc)
+  (if (null is) (reverse acc)
+    (xa-be-leaf-rw-rename-is-acc (cdr is) sfx
+      (cons (xa-air-mk-inst (xa-be-leaf-rw-rename-ps (xa-air-inst-dsts (car is)) sfx) (xa-air-inst-op (car is))
+              (xa-air-inst-args (car is)) (xa-air-inst-facts (car is)) (xa-air-inst-src (car is)) (xa-air-inst-attrs (car is)))
+            acc))))
+(def xa-be-leaf-rw-rename-uses (b names sfx)
+  (if (null names)
+    b
+    (let ((o (list 'var (cat (car names) sfx))))
+      (xa-be-leaf-rw-rename-uses
+        (xa-be-leaf-rb-mk (xa-be-leaf-rb-name b) (xa-be-leaf-rb-params b) (xa-be-leaf-rw-subst-is (xa-be-leaf-rb-insts b) (car names) o nil)
+          (xa-be-leaf-rw-subst-term (xa-be-leaf-rb-term b) (car names) o) (xa-be-leaf-rb-attrs b))
+        (cdr names) sfx))))
+
+;; True when no value defined in block b (parameter or destination) is read outside b.
+(def xa-be-leaf-rw-local-defs-p (ref b)
+  (xa-be-leaf-rw-local-names-p ref (xa-be-leaf-rb-name b)
+    (xa-append-fast (xa-be-x64-leaf-names (xa-be-leaf-rb-params b) nil) (xa-be-leaf-rw-blk-dsts (xa-be-leaf-rb-insts b) nil))))
+(def xa-be-leaf-rw-local-names-p (ref bn names)
+  (cond
+    ((null names) t)
+    ((xa-be-leaf-rw-sites-all-in-p (xa-be-leaf-rw-sites ref (car names)) bn) (xa-be-leaf-rw-local-names-p ref bn (cdr names)))
+    (t nil)))
+(def xa-be-leaf-rw-sites-all-in-p (ss bn) (cond ((null ss) t) ((equal (nth 0 (car ss)) bn) (xa-be-leaf-rw-sites-all-in-p (cdr ss) bn)) (t nil)))
+
+;; (R0) Split a shared `("cold")` block bn with multiple incoming references into one private copy per reference,
+;; each repeating the original body exactly (SSA names suffixed `__e<k>`), placed at bn's position.
+(def xa-be-leaf-rw-r0 (ref bn)
+  (let* ((b (xa-be-leaf-rw-blk ref bn))
+         (rs (if b (xa-be-leaf-rw-refs-to ref bn) nil)))
+    (if (or (null b) (not (xa-be-leaf-rw-cold-p b)) (fx< (xa-list-len rs) 2) (equal bn (car (get ref "order")))
+            (not (xa-be-leaf-rw-local-defs-p ref b)))
+      'fail
+      (xa-be-leaf-rw-r0-copies ref b rs 0 nil))))
+(def xa-be-leaf-rw-r0-copies (ref b rs k names)
+  (if (null rs)
+    (let ((ord (xa-be-leaf-rw-splice (get ref "order") (xa-be-leaf-rb-name b) (reverse names))))
+      (xa-be-leaf-rw-dirty
+        (xa-be-leaf-rw-log (put (put ref "order" ord) "blk" (xa-be-leaf-rw-map-rm (get ref "blk") (xa-be-leaf-rb-name b)))
+          (list 'R0 (xa-be-leaf-rb-name b) (reverse names)))))
+    (let* ((sfx (cat "__e" (str k)))
+           (c (xa-be-leaf-rw-rename-blk b sfx)))
+      (if (xa-be-leaf-rw-blk ref (xa-be-leaf-rb-name c))
+        'fail
+        (xa-be-leaf-rw-r0-copies
+          (xa-be-leaf-rw-retarget (xa-be-leaf-rw-put-blk ref c) (nth 0 (car rs)) (nth 1 (car rs)) (xa-be-leaf-rb-name c))
+          b (cdr rs) (fx+ k 1) (cons (xa-be-leaf-rb-name c) names))))))
+(def xa-be-leaf-rw-splice (order bn names) (xa-be-leaf-rw-splice-acc order bn names nil))
+(def xa-be-leaf-rw-splice-acc (order bn names acc)
+  (cond ((null order) (reverse acc)) ((equal (car order) bn) (xa-rev-prepend acc (xa-append-fast names (cdr order))))
+        (t (xa-be-leaf-rw-splice-acc (cdr order) bn names (cons (car order) acc)))))
+
+;; (R1) Fold the `br` of block bn to a `jump` on a b1 proved constant in the post-fixpoint of the CURRENT ref, then
+;; remove every block unreachable after the fold (prove before prune: the decision is computed before any removal).
+(def xa-be-leaf-rw-r1 (ref bn)
+  (let* ((ra (xa-be-leaf-rw-an ref)) (ref1 (car ra)) (an (cdr ra))
+         (b (xa-be-leaf-rw-blk ref1 bn))
+         (bi (if (or (eq an 'fail) (null b)) nil (xa-be-leaf-iv-bidx an bn)))
+         (d (if (and bi (equal (xa-be-leaf-rw-top b) "br")) (xa-be-leaf-iv-decision an bi) nil)))
+    (if (null d)
+      'fail
+      (let* ((ta (xa-air-term-args (xa-be-leaf-rb-term b)))
+             (keep (if (eq d 'true) (nth 1 ta) (nth 2 ta)))
+             (tm (xa-air-mk-term "jump" (list keep) (xa-air-term-src (xa-be-leaf-rb-term b)) (xa-air-term-attrs (xa-be-leaf-rb-term b)))))
+        (xa-be-leaf-rw-prune (xa-be-leaf-rw-log (xa-be-leaf-rw-set-term ref1 bn tm) (list 'R1 bn d)))))))
+
+;; (R2) Invariant I1 sandbox fold at the `br` of block bn: ONLY `(l.tc.load i64 sandbox) == 2 -> false` and
+;; `!= 2 -> true` (never `== 0`, `== 3`, or a bare value use), deleting the compare and, when its only use was that
+;; compare, the then-dead `l.tc.load`.
+(def xa-be-leaf-rw-r2 (ref bn)
+  (let* ((b (xa-be-leaf-rw-blk ref bn))
+         (ta (if (and b (equal (xa-be-leaf-rw-top b) "br")) (xa-air-term-args (xa-be-leaf-rb-term b)) nil))
+         (cn (if ta (xa-be-leaf-rw-vname (car ta)) nil))
+         (ci (if cn (xa-be-leaf-rw-dinst ref cn) nil))
+         (cop (if ci (xa-be-leaf-rw-op ci) ""))
+         (tn (if ci (xa-be-leaf-rw-sb-operand ref ci) nil)))
+    (if (or (null tn) (not (or (equal cop "l.eq") (equal cop "l.ne"))) (not (fx= (xa-be-leaf-rw-nuses ref cn) 1)))
+      'fail
+      (let* ((keep (if (equal cop "l.eq") (nth 2 ta) (nth 1 ta)))
+             (r1 (xa-be-leaf-rw-set-term ref bn (xa-air-mk-term "jump" (list keep) (xa-air-term-src (xa-be-leaf-rb-term b)) nil)))
+             (r2 (xa-be-leaf-rw-del-def r1 cn 'R2))
+             (r3 (if (fx= (xa-be-leaf-rw-nuses r2 tn) 0) (xa-be-leaf-rw-del-def r2 tn 'R2) r2)))
+        (xa-be-leaf-rw-dirty (xa-be-leaf-rw-prune (xa-be-leaf-rw-log r3 (list 'R2 bn))))))))
+
+;; Name of the `(l.tc.load (type i64) (sym sandbox))` operand of compare ci against the immediate 2, else nil.
+(def xa-be-leaf-rw-sb-operand (ref ci)
+  (let* ((as (xa-air-inst-args ci))
+         (a (if (pairp as) (car as) nil)) (b (if (and (pairp as) (pairp (cdr as))) (nth 1 as) nil))
+         (vn (cond ((and (xa-be-leaf-rw-vname a) (equal b '(imm-i 2))) (xa-be-leaf-rw-vname a))
+                   ((and (xa-be-leaf-rw-vname b) (equal a '(imm-i 2))) (xa-be-leaf-rw-vname b))
+                   (t nil)))
+         (ti (if vn (xa-be-leaf-rw-dinst ref vn) nil)))
+    (if (and ti (equal (xa-be-leaf-rw-op ti) "l.tc.load") (xa-be-leaf-rw-sb-load-p ti)) vn nil)))
+(def xa-be-leaf-rw-sb-load-p (ti)
+  (let ((as (xa-air-inst-args ti)))
+    (and (equal (xa-be-leaf-rw-dty ti) "i64") (fx= (xa-list-len as) 2)
+         (pairp (car as)) (eq (car (car as)) 'imm-type) (equal (str (nth 1 (car as))) "i64")
+         (pairp (nth 1 as)) (eq (car (nth 1 as)) 'imm-sym) (equal (str (nth 1 (nth 1 as))) "sandbox"))))
+
+;;; ============================================================================
+;;; 5. R8 (Bailout Rewrite) and R10 (Dead Pure Instruction / All-Edge Parameter Prune)
+;;; ============================================================================
+
+;; Positive purity whitelist (Sol R1 A2): the ONLY opcodes R10 and the transaction sweeps may delete once dead, and the
+;; only ones the Section 3.4 (b) effect trace omits. An opcode is pure only when it is listed here AND the AIR operation
+;; table (`xa-air-op-info`) gives it a zero effect mask, so an opcode whose AIR semantics allocate, read, write, trap,
+;; divide or synchronize (`l.xadd`, `l.cas`, `l.alloc.fill`, `l.sys`, `l.fence`, ...) and every unknown or future opcode
+;; is effectful. FP ops (status flags), `l.cvt.*` and `l.bitcast` stay effectful by design although their mask is 0.
+(def xa-be-leaf-rw-pure-op-p (op)
+  (and (xa-be-x64-leaf-in-p op
+         '("h.const" "h.refine" "l.val.bits" "l.fix.word" "l.tag" "l.add" "l.sub" "l.mul" "l.and" "l.or" "l.xor" "l.not"
+           "l.neg" "l.shl" "l.shr" "l.sar" "l.rotr32" "l.bswap" "l.clz" "l.ctz" "l.popcnt" "l.umulh" "l.mulh" "l.add.c"
+           "l.sub.c" "l.add.ovf" "l.sub.ovf" "l.mul.ovf" "l.eq" "l.ne" "l.lt" "l.le" "l.gt" "l.ge" "l.ult" "l.ule" "l.ugt"
+           "l.uge" "l.sext" "l.zext" "l.trunc" "l.select" "l.i64.to.ptr"))
+       (let ((oi (xa-air-op-info op))) (and (pairp oi) (equal (nth 4 oi) 0)))))
+
+;; Conservative effect classifier of the independent replay effect accounting (Section 3.4 (b)): every opcode outside
+;; the purity whitelist is traced (allocation, memory, TC, calls, divisions, FP, atomics, syscalls, unknown ops).
+(def xa-be-leaf-rw-effect-op-p (op) (not (xa-be-leaf-rw-pure-op-p op)))
+
+;; True when ins is a pure instruction R10 may delete once dead (never an effect-traced op or a trap).
+(def xa-be-leaf-rw-pure-p (ins) (xa-be-leaf-rw-pure-op-p (xa-be-leaf-rw-op ins)))
+
+;; (R10) Delete the pure instruction defining nm when none of its destinations has a remaining use.
+(def xa-be-leaf-rw-r10 (ref nm)
+  (let ((ins (xa-be-leaf-rw-dinst ref nm)))
+    (if (or (null ins) (not (xa-be-leaf-rw-pure-p ins)) (not (xa-be-leaf-rw-all-dead-p ref (xa-be-x64-leaf-names (xa-air-inst-dsts ins) nil))))
+      'fail
+      (xa-be-leaf-rw-dirty (xa-be-leaf-rw-del-def ref nm 'R10)))))
+(def xa-be-leaf-rw-all-dead-p (ref ns) (cond ((null ns) t) ((fx= (xa-be-leaf-rw-nuses ref (car ns)) 0) (xa-be-leaf-rw-all-dead-p ref (cdr ns))) (t nil)))
+
+;; (R10) Prune the unused parameter at index j of non-entry block bn together with the matching argument of EVERY
+;; incoming CFG reference (every jump, both br targets, every switch target).
+(def xa-be-leaf-rw-r10p (ref bn j)
+  (let* ((b (xa-be-leaf-rw-blk ref bn))
+         (ps (if b (xa-be-leaf-rb-params b) nil))
+         (pn (if (and ps (fx< j (xa-list-len ps))) (xa-air-v-param-name (nth j ps)) nil)))
+    (if (or (null pn) (equal bn (car (get ref "order"))) (not (fx= (xa-be-leaf-rw-nuses ref pn) 0)))
+      'fail
+      (xa-be-leaf-rw-dirty
+        (xa-be-leaf-rw-log
+          (xa-be-leaf-rw-drop-arg-refs
+            (xa-be-leaf-rw-put-blk ref (xa-be-leaf-rb-mk bn (xa-be-leaf-rw-drop-nth ps j) (xa-be-leaf-rb-insts b) (xa-be-leaf-rb-term b) (xa-be-leaf-rb-attrs b)))
+            (get ref "order") bn j)
+          (list 'R10p bn pn))))))
+(def xa-be-leaf-rw-drop-nth (xs j) (xa-be-leaf-rw-drop-nth-acc xs j nil))
+(def xa-be-leaf-rw-drop-nth-acc (xs j acc)
+  (cond ((null xs) (reverse acc)) ((fx= j 0) (xa-rev-prepend acc (cdr xs)))
+        (t (xa-be-leaf-rw-drop-nth-acc (cdr xs) (fx- j 1) (cons (car xs) acc)))))
+(def xa-be-leaf-rw-drop-arg-refs (ref names bn j)
+  (if (null names)
+    ref
+    (let ((tm (xa-be-leaf-rb-term (xa-be-leaf-rw-blk ref (car names)))))
+      (xa-be-leaf-rw-drop-arg-refs
+        (xa-be-leaf-rw-set-term ref (car names)
+          (xa-air-mk-term (xa-air-term-op tm) (xa-be-leaf-rw-drop-arg-ops (xa-air-term-args tm) bn j) (xa-air-term-src tm) (xa-air-term-attrs tm)))
+        (cdr names) bn j))))
+(def xa-be-leaf-rw-drop-arg-ops (os bn j) (xa-be-leaf-rw-drop-arg-acc os bn j nil))
+(def xa-be-leaf-rw-drop-arg-acc (os bn j acc)
+  (cond
+    ((null os) (reverse acc))
+    ((and (pairp (car os)) (eq (car (car os)) 'blk-ref) (equal (nth 1 (car os)) bn))
+     (xa-be-leaf-rw-drop-arg-acc (cdr os) bn j (cons (list 'blk-ref bn (xa-be-leaf-rw-drop-nth (nth 2 (car os)) j)) acc)))
+    ((and (pairp (car os)) (eq (car (car os)) 'sw-arm) (pairp (nth 2 (car os))) (equal (nth 1 (nth 2 (car os))) bn))
+     (xa-be-leaf-rw-drop-arg-acc (cdr os) bn j
+       (cons (list 'sw-arm (nth 1 (car os)) (list 'blk-ref bn (xa-be-leaf-rw-drop-nth (nth 2 (nth 2 (car os))) j))) acc)))
+    (t (xa-be-leaf-rw-drop-arg-acc (cdr os) bn j (cons (car os) acc)))))
+
+;; R8 footprint (Theorem 2 dead cold-boxing, Sol R1 A3, Sol R2-M1; Sections 3.4-3.5), checked over the WHOLE block:
+;; only PRE_OPS instructions and dead boxing (a fresh `l.alloc`, an `l.store` whose DESTINATION operand is such a box and
+;; whose type, offset and value operands name no box, an `l.tag` of a box) precede the single slow `call.rt`, which MUST
+;; be the block's LAST instruction, immediately before its `ret` / `jump` / `br` / `trap` terminator: no instruction,
+;; not even a pure one, follows the call. A block without a call must end in `trap`. Every box and tagged box stays
+;; private: read only by instructions of the block (its stores as their destination, its tag, the terminal call), never
+;; by a terminator or another block. Returns t or nil.
+(def xa-be-leaf-rw-r8-body-ok-p (ref b)
+  (let ((r (xa-be-leaf-rw-r8-scan (xa-be-leaf-rb-insts b) nil nil nil)))
+    (and (not (eq r 'fail))
+         (if (nth 0 r) (xa-be-x64-leaf-in-p (xa-be-leaf-rw-top b) '("ret" "jump" "br" "trap")) (equal (xa-be-leaf-rw-top b) "trap"))
+         (xa-be-leaf-rw-r8-private-p ref (xa-be-leaf-rb-name b) (xa-append-fast (nth 1 r) (nth 2 r))))))
+
+;; Scan state `(call-p boxes tags)` after instructions is, or 'fail (a second call, or any instruction after the call).
+(def xa-be-leaf-rw-r8-scan (is call-p boxes tags)
+  (if (null is)
+    (list call-p boxes tags)
+    (let* ((i (car is)) (op (xa-be-leaf-rw-op i)) (as (xa-air-inst-args i)) (bt (xa-append-fast boxes tags)))
+      (cond
+        (call-p 'fail)
+        ((equal op "call.rt") (xa-be-leaf-rw-r8-scan (cdr is) t boxes tags))
+        ((xa-be-leaf-rw-pre-inst-p i) (if (xa-be-leaf-rw-names-any-p as bt) 'fail (xa-be-leaf-rw-r8-scan (cdr is) nil boxes tags)))
+        ((and (equal op "l.alloc") (not (xa-be-leaf-rw-names-any-p as bt)) (xa-be-leaf-rw-d0 i))
+         (xa-be-leaf-rw-r8-scan (cdr is) nil (cons (xa-be-leaf-rw-d0 i) boxes) tags))
+        ((and (equal op "l.store") (fx= (xa-list-len as) 4) (xa-be-leaf-rw-vname (nth 1 as)) (member (xa-be-leaf-rw-vname (nth 1 as)) boxes)
+              (not (xa-be-leaf-rw-names-any-p (list (nth 0 as) (nth 2 as) (nth 3 as)) bt)))
+         (xa-be-leaf-rw-r8-scan (cdr is) nil boxes tags))
+        ((and (equal op "l.tag") (fx= (xa-list-len as) 2) (xa-be-leaf-rw-vname (car as)) (member (xa-be-leaf-rw-vname (car as)) boxes)
+              (not (xa-be-leaf-rw-names-any-p (cdr as) bt)) (xa-be-leaf-rw-d0 i))
+         (xa-be-leaf-rw-r8-scan (cdr is) nil boxes (cons (xa-be-leaf-rw-d0 i) tags)))
+        (t 'fail)))))
+
+;; True when some operand of os reads a name of ns.
+(def xa-be-leaf-rw-names-any-p (os ns)
+  (cond ((null ns) nil) ((fx> (xa-be-leaf-rw-count-ops os (car ns) 0) 0) t) (t (xa-be-leaf-rw-names-any-p os (cdr ns)))))
+
+;; True when every read of every name of ns is an instruction of block bn (no terminator, no other block).
+(def xa-be-leaf-rw-r8-private-p (ref bn ns)
+  (cond ((null ns) t)
+        ((xa-be-leaf-rw-r8-sites-in-p (xa-be-leaf-rw-sites ref (car ns)) bn) (xa-be-leaf-rw-r8-private-p ref bn (cdr ns)))
+        (t nil)))
+(def xa-be-leaf-rw-r8-sites-in-p (ss bn)
+  (cond ((null ss) t)
+        ((and (equal (nth 0 (car ss)) bn) (eq (nth 1 (car ss)) 'inst)) (xa-be-leaf-rw-r8-sites-in-p (cdr ss) bn))
+        (t nil)))
+
+;; (R8) Rewrite the reachable `("cold")` or trap block bn with `touched-effect[bn] == false` (strictly inside PRE)
+;; from its entry to the single terminator `(trap "leaf_bail")`, dropping dead boxing; the bailout re-runs the whole
+;; call on `xa_lf_slow_<c-sym>` from unchanged inputs (Theorem 2).
+(def xa-be-leaf-rw-r8 (ref bn)
+  (let* ((b (xa-be-leaf-rw-blk ref bn))
+         (tch (xa-be-leaf-rw-touched ref)))
+    (if (or (null b) (has tch bn) (xa-be-leaf-rw-bail-term-p (xa-be-leaf-rb-term b))
+            (not (or (xa-be-leaf-rw-cold-p b) (equal (xa-be-leaf-rw-top b) "trap")))
+            (not (xa-be-leaf-rw-r8-body-ok-p ref b)))
+      'fail
+      (xa-be-leaf-rw-dirty
+        (xa-be-leaf-rw-prune
+          (xa-be-leaf-rw-log
+            (xa-be-leaf-rw-put-blk ref (xa-be-leaf-rb-mk bn (xa-be-leaf-rb-params b) nil (xa-be-leaf-rw-bail-term) (xa-be-leaf-rb-attrs b)))
+            (list 'R8 bn)))))))

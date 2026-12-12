@@ -3008,9 +3008,12 @@ pub fn xa_dw_x64_ffi_fn_ops(s: Val, off: Val, fnlen: Val) -> Val {
     }
 }
 
-/// Reversed CFI instructions for one function, using FFI C callee-saved CFI for `export-c` / `ffi-callback` wrappers.
+/// Reversed CFI instructions for one function, using FFI C callee-saved CFI for `export-c` / `ffi-callback` wrappers;
+/// a precomputed op list in the seed slot (a Wave 4A-1 leaf fast body's descriptor-driven CFI) is used as is.
 pub fn xa_dw_fn_ops(s: Val, off: Val, fnlen: Val, seed_kind: Val, a64: Val) -> Val {
-    if ((seed_kind == 0) && (fnlen > 0)) {
+    if pairp(seed_kind) {
+        seed_kind
+    } else if ((seed_kind == 0) && (fnlen > 0)) {
         let ffi = if al_truthy(&(a64)) {
             xa_dwa_ffi_fn_ops(s, off, fnlen)
         } else {

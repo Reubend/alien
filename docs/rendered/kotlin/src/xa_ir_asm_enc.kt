@@ -5900,17 +5900,9 @@ fun xaObjX64CollectUnwind(insts: Any?, pos: Any?, tcR15P: Any?, fn: Any?, start:
                             )
                         }
                         else -> {
+                            val lc = xaObjX64LeafUnwClose(fn, ins, ops, pro, rel, nk)
                             return xaObjX64CollectUnwind(
-                                insts.second,
-                                npos,
-                                tcR15P,
-                                fn,
-                                start,
-                                "done",
-                                pro,
-                                xaObjX64UnwFpClose(fn, ops, pro, nk),
-                                0L,
-                                acc
+                                insts.second, npos, tcR15P, fn, start, "done", lc.first, lc.second, 0L, acc
                             )
                         }
                     }

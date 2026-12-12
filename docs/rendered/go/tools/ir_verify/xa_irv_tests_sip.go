@@ -7462,7 +7462,7 @@ func xavA64R191gV2XstrDump(fname string, insts []any, adrIdx int64) []any {
 				[]any{[]any{alSym("a"), alSym("val")}, []any{alSym("b"), alSym("val")}},
 				alSym("->"),
 				[]any{alSym("val")},
-				[]any{alSym("attrs"), alSym("noguard")},
+				[]any{alSym("attrs")},
 				[]any{
 					alSym("block"),
 					alSym("b0"),
@@ -8292,7 +8292,7 @@ func xavA64NegR191gCasesB() []any {
 						[]any{[]any{alSym("a"), alSym("val")}},
 						alSym("->"),
 						[]any{alSym("val")},
-						[]any{alSym("attrs"), alSym("noguard")},
+						[]any{alSym("attrs")},
 						[]any{
 							alSym("block"),
 							alSym("b0"),
@@ -8307,7 +8307,7 @@ func xavA64NegR191gCasesB() []any {
 						[]any{[]any{alSym("a"), alSym("val")}},
 						alSym("->"),
 						[]any{alSym("val")},
-						[]any{alSym("attrs"), alSym("noguard")},
+						[]any{alSym("attrs")},
 						[]any{
 							alSym("block"),
 							alSym("b0"),
@@ -8631,7 +8631,7 @@ func xavA64R191hV2StrDump(fname string, s string, insts []any) []any {
 				[]any{[]any{alSym("a"), alSym("val")}, []any{alSym("b"), alSym("val")}},
 				alSym("->"),
 				[]any{alSym("val")},
-				[]any{alSym("attrs"), alSym("noguard")},
+				[]any{alSym("attrs")},
 				[]any{
 					alSym("block"),
 					alSym("b0"),
@@ -8808,7 +8808,7 @@ func xavA64NegR191hCasesB() []any {
 						[]any{[]any{alSym("a"), alSym("val")}, []any{alSym("b"), alSym("val")}},
 						alSym("->"),
 						[]any{alSym("val")},
-						[]any{alSym("attrs"), alSym("noguard")},
+						[]any{alSym("attrs")},
 						[]any{
 							alSym("block"),
 							alSym("b0"),
@@ -8828,7 +8828,7 @@ func xavA64NegR191hCasesB() []any {
 						[]any{[]any{alSym("a"), alSym("val")}, []any{alSym("b"), alSym("val")}},
 						alSym("->"),
 						[]any{alSym("val")},
-						[]any{alSym("attrs"), alSym("noguard")},
+						[]any{alSym("attrs")},
 						[]any{
 							alSym("block"),
 							alSym("b0"),

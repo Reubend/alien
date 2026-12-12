@@ -10,7 +10,7 @@ Its preemptive reduction scheduling, isolated per-actor heaps, and link/supervis
 
 Stock Alien keeps its default OS-thread actor runtime completely unchanged. Default builds (`build/alien` without `--acr`) never invoke ACR codegen or runtime lowering and pay **zero runtime overhead**.
 
-- **Compiler & runtime modules (`src/`, 20 of 222 `COMPILER_MODULES`):**
+- **Compiler & runtime modules (`src/`, 20 of 237 `COMPILER_MODULES`):**
   - Core & switching: `src/xa_acr_driver.aln`, `src/xa_acr_x64_switch.aln`, `src/xa_acr_a64_switch.aln`, `src/xa_acr_links.aln`, `src/xa_acr_pass.aln`, `src/xa_acr_compile.aln`, `src/xa_acr_compile_a64.aln`.
   - Runtime & parallelism: `src/xa_acr_runtime.aln`, `src/xa_acr_runtime_core.aln`, `src/xa_acr_runtime_sched.aln`, `src/xa_acr_dirty_io.aln`, `src/xa_acr_dirty_io_pool.aln`, [`src/xa_acr_par.aln`](../src/xa_acr_par.aln).
   - Reactor & `io_uring`: `src/xa_acr_reactor.aln`, `src/xa_acr_reactor_uring.aln`, `src/xa_acr_reactor_core.aln`, `src/xa_acr_reactor_net.aln`, `src/xa_acr_reactor_node.aln`, `src/xa_acr_reactor_tcp.aln`, `src/xa_acr_uring_pbuf.aln`.
@@ -95,7 +95,7 @@ Stock Alien maps a 131,072-byte (128 KiB) Thread Context (TC) and uses offsets u
   - By default (`ALIEN_ACR_SLAB=1`, `ALIEN_ACR_GUARD_PAGES=0`), green actors allocate from 256-slot slab regions via per-worker magazines with lazy TC init, a 16 KiB nursery (`ALIEN_ACR_NURSERY_KB`), and a 4 KiB remset.
   - Each active actor attaches a pooled 131,072-byte TC (32-slot chunks at 132 KiB stride with a 4 KiB coloring pad) and a demand-paged software-guarded stack (`ALIEN_ACR_STACK_KB`, default 256 KiB above `TC+504`).
   - Above `ALIEN_ACR_TC_CACHE` (default `1024`), a clean slab actor parking in `recv` (yield kind `6`) detaches its 128 KiB TC back to the pool (`act+32 = NULL`) and can evacuate its slab slot (`act+40 = 0`, block at `act+248`) when its layout fits the 2 KiB class-31 ceiling.
-  - `rt_acr_park_evac` runs one minor GC (`rt_gc_entry`, sizing survivors `<= 1 KiB` via a stack scratch buffer); `rt_acr_stk_detach` stores live stack and TC ranges as a template-delta image (`rt_acr_dimg_store`, 8 per-worker templates at `+127616`), shrinking parked `bench_scale.aln` actors to a 256 B descriptor plus a 256–320 B block.
+  - `rt_acr_park_evac` runs one minor GC (`rt_gc_entry`, sizing survivors `<= 1 KiB` via a stack scratch buffer); `rt_acr_stk_detach` stores live stack and TC ranges as a template-delta image (`rt_acr_dimg_store`, 8 per-worker templates at `+127616`), shrinking parked `bench_scale.aln` actors to a 256 B descriptor plus a 256 to 320 B block.
   - On wake, `rt_acr_stk_attach` restores TC and stack at the new slot top; when the heap block holds only pid boxes and pairs with no old-gen/remset/arena/FFI state, `rt_acr_park_heap_direct` copies and rebases roots without running GC (otherwise `rt_acr_park_restore` runs minor GC). OOM on re-attach reaps the actor cleanly as an `error` exit.
   - Deep stacks, live `xa-try`/arena/FFI state, and guard-page/legacy modes keep their slot. Small 1- or 2-arg spawns call directly from stack (`rt_acr_apply_list_entry`) without touching `TC+69800`. Backlog receivers pop a page of immediate messages into a private batch (`act+232`, unread count at `act+224` counted toward `ALIEN_ACR_MAX_MBOX`).
 - **Guarded stacks & stack-overflow containment:**

@@ -1,0 +1,72 @@
+;;; src/xa_air_verify_term.aln -- AIR verifier shard: ret/trap/switch terminator operand checks
+;;; Split from src/xa_air_verify.aln (Phase 0 size ratchet); pure Stage-0, xa-air-v- namespace.
+;;; The trap checker carries `allow-leaf-bail-p` from `xa-air-v-verify-fn-opts2` through the block walker
+;;; (docs/ALIEN-LEAF-CABI-DESIGN.md Section 3.5).
+
+;; Verifies ret operand count and types against the function's return signature (honoring var-results).
+(def xa-air-v-check-ret-types (targs rets var-results idx fn-name blk-name src valtbl errs)
+  (cond
+    ((and (null targs) (or var-results (null rets))) errs)
+    ((or (null targs) (null rets))
+     (xa-air-v-push-err errs fn-name blk-name src
+       "Return operand count does not match function signature"))
+    (t
+     (let* ((aty (xa-air-v-op-type (car targs) valtbl))
+            (rty (car rets))
+            (e1 (if (or (null aty) (null rty) (not (xa-air-type-valid-p rty)) (xa-air-type-eq-p aty rty))
+                  (if (and (null aty) (not (eq (xa-air-v-op-tag (car targs)) 'var)))
+                    (xa-air-v-push-err errs fn-name blk-name src
+                      (xa-cat4 "Invalid ret operand #" (str idx) " for expected type " (format-sexp rty)))
+                    errs)
+                  (xa-air-v-push-err errs fn-name blk-name src
+                    (xa-cat4 "Return type mismatch at #" (str idx) ": expected "
+                      (xa-cat3 (format-sexp rty) ", got " (format-sexp aty)))))))
+       (xa-air-v-check-ret-types (cdr targs) (cdr rets) var-results (fx+ idx 1) fn-name blk-name src valtbl e1)))))
+
+;; Normalize a trap terminator kind operand exactly as every accepted spelling reads (`imm-kind`, `imm-sym`,
+;; `imm-str`, or a bare string/symbol), returning the kind string or nil.
+(def xa-air-v-trap-kind-norm (a0)
+  (let ((tag (xa-air-v-op-tag a0)))
+    (cond
+      ((or (eq tag 'imm-kind) (eq tag 'imm-sym) (eq tag 'imm-str)) (str (xa-air-v-op-arg1 a0)))
+      ((or (stringp a0) (symbolp a0)) (str a0))
+      (t nil))))
+
+;; Verifies that a trap terminator supplies a recognized AIR runtime trap kind. The internal leaf-clone bailout kind
+;; `"leaf_bail"` (normalized over every accepted spelling) is accepted ONLY when `allow-leaf-bail-p` is `t` (the
+;; unprivileged leaf-clone entry `xa-air-v-verify-fn-opts2`), and then only with zero extra operands.
+(def xa-air-v-check-trap-term (targs fn-name blk-name src allow-leaf-bail-p errs)
+  (if (null targs)
+    (xa-air-v-push-err errs fn-name blk-name src "trap terminator missing kind operand")
+    (let* ((a0 (car targs))
+           (k (xa-air-v-trap-kind-norm a0)))
+      (cond
+        ((and (equal k "leaf_bail") (not allow-leaf-bail-p))
+         (xa-air-v-push-err errs fn-name blk-name src "Trap kind leaf_bail is reserved for verified leaf clones"))
+        ((equal k "leaf_bail")
+         (if (null (cdr targs))
+           errs
+           (xa-air-v-push-err errs fn-name blk-name src "Trap kind leaf_bail takes no extra operands")))
+        ((or (null k) (null (xa-air-trap-valid-p k)))
+         (xa-air-v-push-err errs fn-name blk-name src (cat "Invalid trap kind " (format-sexp a0))))
+        (t errs)))))
+
+;; Verifies that a switch terminator has unique arm keys and ends with a default blk-ref.
+(def xa-air-v-check-switch-arms (rest seen-keys fn-name blk-name src errs)
+  (cond
+    ((null rest)
+     (xa-air-v-push-err errs fn-name blk-name src "switch missing default blk-ref"))
+    ((null (cdr rest))
+     (if (eq (xa-air-v-op-tag (car rest)) 'blk-ref)
+       errs
+       (xa-air-v-push-err errs fn-name blk-name src "switch final arg must be default blk-ref")))
+    (t
+     (let ((a (car rest)))
+       (if (not (eq (xa-air-v-op-tag a) 'sw-arm))
+         (xa-air-v-push-err errs fn-name blk-name src "switch arm must be sw-arm")
+         (let ((k (xa-air-v-op-arg1 a)))
+           (if (xa-sb-has-p k seen-keys)
+             (xa-air-v-check-switch-arms (cdr rest) seen-keys fn-name blk-name src
+               (xa-air-v-push-err errs fn-name blk-name src
+                 (cat "Duplicate switch arm key " (format-sexp k))))
+             (xa-air-v-check-switch-arms (cdr rest) (xa-sb-put k t seen-keys) fn-name blk-name src errs))))))))

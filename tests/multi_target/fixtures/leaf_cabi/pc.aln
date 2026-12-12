@@ -1,0 +1,100 @@
+;;; tests/multi_target/fixtures/leaf_cabi/pc.aln -- Wave 4A-1 Part C kernels for tests/multi_target/leaf_cabi_test.aln
+;;; (docs/ALIEN-LEAF-CABI-DESIGN.md Section 5.2 Tests #1, #3-#9, #11, #14, #15b-#15c). Built with the Section 6.1
+;;; flags: -O2 --lib --strict-c-abi --strict-types --caps ffi. Every `:on-error` value is distinct from every valid
+;;; result the hosts check, so an error return is always visible.
+
+;; Test #1: unguarded c-ptr reads and writes (Tier 2 on SysV, Android, AArch64; Win64 declines).
+(def rd-u8 ((p int)) -> int (!ffi) (ffi-read-u8 p 0))
+(export-c "rd_u8" rd-u8 ((p c-ptr)) -> i64 :on-error -9)
+(def wr-i32 ((p int) (v int)) -> int (!ffi) (progn (ffi-write-i32 p 0 v) 1))
+(export-c "wr_i32" wr-i32 ((p c-ptr) (v i64)) -> i64 :on-error -9)
+;; Test #1 negative selection: a data-backed BigInt constant in the prefix declines.
+(def rd-big ((p int)) -> int (!ffi) (if (> p 1152921504606846976) 0 (ffi-read-u8 p 0)))
+(export-c "rd_big" rd-big ((p c-ptr)) -> i64 :on-error -9)
+;; Neon R1 CRITICAL-1 reproducer: `p != (k - 1)` against a computed -1 keeps the NULL word in p's unsigned view, so
+;; p2_ne_neg1_branch(NULL, 0) traps "FFI: null pointer" and returns -1 on every path (never SIGSEGV).
+(def p2-ne-neg1-branch ((p int) (k i64)) -> int (!ffi) (if (fx= k 0) (let ((neg1 (fx- k 1))) (if (= p neg1) 99 (ffi-read-u8 p 0))) 0))
+(export-c "p2_ne_neg1_branch" p2-ne-neg1-branch ((p c-ptr) (k i32)) -> i64 :on-error -1)
+;; Test #3 / Section 6.3 arm (1): non-dereferencing pointer arithmetic; Test #4: pointer + offset reads and writes.
+(def padd ((p int) (o int)) -> int (!ffi) (ffi-ptr-add p o))
+(export-c "padd" padd ((p c-ptr) (o i64)) -> u64 :on-error 9)
+(def rd-off ((p int) (o int)) -> int (!ffi) (ffi-read-u8 (ffi-ptr-add p o) 0))
+(export-c "rd_off" rd-off ((p c-ptr) (o i64)) -> i64 :on-error -9)
+(def wr-off ((p int) (o int) (v int)) -> int (!ffi) (progn (ffi-write-u8 (ffi-ptr-add p o) 0 v) 1))
+(export-c "wr_off" wr-off ((p c-ptr) (o i64) (v i64)) -> i64 :on-error -9)
+;; Test #4f / #4g / #7c / #15b: wide reads (`-> int` raw words, `-> u64` collapse, the never-collapsing fx read).
+(def rd-i64fx ((p int)) -> int (!ffi) (ffi-read-i64-fx p 0))
+(export-c "rd_i64fx" rd-i64fx ((p c-ptr)) -> i64 :on-error -9)
+(def rd-i64 ((p int)) -> int (!ffi) (if (> p 0) (ffi-read-i64 p 0) -1))
+(export-c "rd_i64" rd-i64 ((p c-ptr)) -> i64 :on-error -9)
+(def rd-u64be ((p int)) -> int (!ffi) (if (> p 0) (ffi-read-u64-be p 0) 0))
+(export-c "rd_u64be" rd-u64be ((p c-ptr)) -> u64 :on-error 9)
+(def rd-u64be-i ((p int)) -> int (!ffi) (ffi-read-u64-be p 0))
+(export-c "rd_u64be_i" rd-u64be-i ((p c-ptr)) -> i64 :on-error -9)
+;; Test #15b: the signed wide read through the R4 diamond on the collapsed word (R3 + R4 + R5). Unguarded, the NULL
+;; check survives as a Tier-2 bailout; under a dominating `(> p 0)` no bailout remains and the export is Tier 1.
+(def u64-inc ((p int)) -> int (!ffi) (u64+ (ffi-read-i64 p 0) 1))
+(export-c "u64_inc" u64-inc ((p c-ptr)) -> u64 :on-error 9)
+(def u64-inc-g ((p int)) -> int (!ffi) (if (> p 0) (u64+ (ffi-read-i64 p 0) 1) 0))
+(export-c "u64_inc_g" u64-inc-g ((p c-ptr)) -> u64 :on-error 9)
+;; Test #6: out-of-range write values.
+(def wr-u8 ((p int) (v int)) -> int (!ffi) (progn (ffi-write-u8 p 0 v) 1))
+(export-c "wr_u8" wr-u8 ((p c-ptr) (v i64)) -> i64 :on-error -9)
+;; Test #7c / #15b: 32-bit return and parameter boundaries.
+(def ret-u32 ((x int)) -> int x)
+(export-c "ret_u32" ret-u32 ((x i64)) -> u32 :on-error 9)
+(def ret-i32 ((x int)) -> int x)
+(export-c "ret_i32" ret-i32 ((x i64)) -> i32 :on-error -9)
+(def id-u32 ((x int)) -> int (+ x 0))
+(export-c "id_u32" id-u32 ((x u32)) -> i64 :on-error -9)
+;; Test #8: full-range raw-u64-mod parity through C u64 and the bit-equal C i64 patterns.
+(def mix-i ((a int) (b int)) -> int (u64* (u64-rotl (u64+ a b) 13) 11400714819323198485))
+(export-c "mix_i" mix-i ((a i64) (b i64)) -> u64 :on-error 9)
+(def u64-mix ((a int) (b int)) -> int (u64* (u64-rotl (u64+ a b) 13) 11400714819323198485))
+(export-c "u64_mix" u64-mix ((a u64) (b u64)) -> u64)
+;; Test #9: division (pre-effect div0 bailouts, the guarded div_g, a post-effect divisor read from memory) and overflow.
+(def div-scalar ((a i64) (b i64)) -> i64 (fx/ a b))
+(export-c "div_scalar" div-scalar ((a i32) (b i32)) -> i64 :on-error -9)
+(def udiv ((a int) (b int)) -> int (u64-div a b))
+(export-c "udiv" udiv ((a u64) (b u64)) -> u64 :on-error 9)
+(def urem ((a int) (b int)) -> int (u64-rem a b))
+(export-c "urem" urem ((a u64) (b u64)) -> u64 :on-error 9)
+(def div-g ((a i64) (b i64)) -> i64 (if (fx= b 0) -1 (fx/ a b)))
+(export-c "div_g" div-g ((a i32) (b i32)) -> i64 :on-error -9)
+(def udiv-mem ((p int) (a int)) -> int (!ffi) (u64-div a (ffi-read-u8 p 0)))
+(export-c "udiv_mem" udiv-mem ((p c-ptr) (a u64)) -> u64 :on-error 9)
+(def add-ovf ((a int) (b int)) -> int (+ a b))
+(export-c "add_ovf" add-ovf ((a i64) (b i64)) -> i64 :on-error -9)
+(def sub-ovf ((a int) (b int)) -> int (- a b))
+(export-c "sub_ovf" sub-ovf ((a i64) (b i64)) -> i64 :on-error -9)
+(def mul-ovf ((a int) (b int)) -> int (* a b))
+(export-c "mul_ovf" mul-ovf ((a i64) (b i64)) -> i64 :on-error -9)
+;; Test #15b: bool identity (noncanonical C bytes 0x02 / 0xFF use the low-byte test on both paths).
+(def bool-id ((b bool)) -> bool b)
+(export-c "bool_id" bool-id ((b bool)) -> bool)
+;; Test #5: Theorem 2 rejections (a store before an unguarded read, a read before an unguarded store) and a hot call.rt.
+(def wr-rd ((out int) (p int)) -> int (!ffi) (progn (ffi-write-i32 out 0 1) (ffi-read-u8 p 0)))
+(export-c "wr_rd" wr-rd ((out c-ptr) (p c-ptr)) -> i64 :on-error -9)
+(def rd-wr ((p int) (out int) (v int)) -> int (!ffi) (let ((a (ffi-read-u8 p 0))) (progn (ffi-write-i32 out 0 v) a)))
+(export-c "rd_wr" rd-wr ((p c-ptr) (out c-ptr) (v i64)) -> i64 :on-error -9)
+(def hot-rt ((x int)) -> int (u64->i64 x))
+(export-c "hot_rt" hot-rt ((x u64)) -> i64 :on-error -9)
+;; Test #11: a framed callee-saved GPR leaf and a spilling f64 leaf (Win64 XMM temporaries from (5 4 3 2 1 0)).
+(def press ((a i64) (b i64) (c i64) (d i64)) -> i64
+  (let* ((e (fxxor a (fxshl b 1))) (f (fxxor b (fxshl c 2))) (g (fxxor c (fxshl d 3))) (h (fxxor d (fxshl a 4)))
+         (i (fxand e f)) (j (fxand g h)) (k (fxor e g)) (l (fxor f h)) (m (fxxor i k)) (n (fxxor j l))
+         (o (fx+ e (fx+ f (fx+ g h)))) (p (fx- i (fx- j (fx- k l)))))
+    (fxxor (fxxor (fxxor (fxxor a b) (fxxor c d)) (fxxor (fxxor e f) (fxxor g h)))
+           (fxxor (fxxor (fxxor i j) (fxxor k l)) (fxxor (fxxor m n) (fxxor (fxxor o p) (fx+ (fx+ m o) (fx+ n p))))))))
+(export-c "press" press ((a i32) (b i32) (c i32) (d i32)) -> i64)
+(def f64-wide ((a f64) (b f64) (c f64) (d f64)) -> f64
+  (let* ((e (f64* a b)) (f (f64* c d)) (g (f64+ a c)) (h (f64+ b d)) (i (f64- e f)) (j (f64- g h)) (k (f64* i j)) (l (f64+ e g)))
+    (f64+ (f64+ (f64* k l) (f64* e h)) (f64+ (f64* f g) (f64- i (f64* j l))))))
+(export-c "f64_wide" f64-wide ((a f64) (b f64) (c f64) (d f64)) -> f64)
+;; Neon R1 MEDIUM-1 / Sol R1 B4 regression: `a` enters in xmm0 and is returned untouched on one arm while the body keeps
+;; the allocatable XMM registers busy and spills, so the Win64 leaf frame draws its XMM temporaries from (5 4 3 2 1 0).
+(def p5-boom ((a f64) (b f64) (c f64) (d f64)) -> f64
+  (let* ((e (f64* b c)) (f (f64* c d)) (g (f64+ b d)) (h (f64- e f)) (i (f64* g h)) (j (f64+ e g)) (k (f64- i j))
+         (l (f64* k f)) (m (f64+ (f64* l g) (f64* h j))))
+    (if (f64< m d) a (f64+ a m))))
+(export-c "p5_boom" p5-boom ((a f64) (b f64) (c f64) (d f64)) -> f64)

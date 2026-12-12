@@ -1,0 +1,808 @@
+;;; tests/multi_target/leaf_cabi_c.aln -- Wave 4A-1 Part C groups of tests/multi_target/leaf_cabi_test.aln
+;;; (docs/ALIEN-LEAF-CABI-DESIGN.md Section 5.2). Imported by leaf_cabi_test.aln, which owns the counters and the exit
+;;; code. Fixtures (kernel libraries, C hosts, callee-saved probes) live in tests/multi_target/fixtures/leaf_cabi/.
+;;;   Test #1  NULL c-ptr: Tier 2 on SysV / Android / AArch64 with a debug counter (gdb breakpoints on x86-64, the
+;;;            qemu-aarch64 exec trace on AArch64) showing one fast entry and one bailout; Win64 declines (no fast body);
+;;;            a data-backed BigInt constant in the prefix declines.
+;;;   Test #3  high-bit and TBI-tagged c-ptr: zero fast entries, slow-path parity (dereferencing TBI arm on AArch64).
+;;;   Test #4  pointer + offset arithmetic and interval boundaries (4a-4g live; 4h-4k synthetic in the Part A suite).
+;;;   Test #5  Theorem 2 / hot call.rt rejections decline with exact results.
+;;;   Test #6  out-of-range write values bail and trap "FFI: integer out of range".
+;;;   Test #7  7a compile-time rejections, 7b the tagged-61-signed gate without --strict-c-abi (zero fast entries),
+;;;            7c raw and 32-bit boundaries.
+;;;   Test #8  full-range raw-u64-mod parity through C u64 and the bit-equal C i64 patterns.
+;;;   Test #9  division and overflow edge cases (Tier-2 div0 bailouts, Tier-1 div_g, post-effect divisor declines).
+;;;   Test #11 callee-saved GPRs (x86-64) and x19..x28 / d8..d15 (AArch64) across framed leaves, bailouts, and slow
+;;;            calls; Win64 leaf ranges never name xmm6..xmm15; the Win64 Tier-1 fast bodies of p5_boom and f64_wide run
+;;;            live on the Linux host with the Win64 convention (128-bit xmm6..xmm15 canaries, host_w64.c); the picker
+;;;            negative runs in xa-be-leaf-partc-selftest.
+;;;   Test #12 per-PC CFI rows of Tier-2 fast bodies (and an exact per-PC frame simulation of the odd-save AArch64
+;;;            framed leaf odd_cs in both CFI sections), live x86-64 SysV gdb unwinding at EVERY executed PC of the
+;;;            guard, the framed Tier-2 fast bodies of add_ovf and odd_cs, their bailout jumps and their whole slow
+;;;            bodies (prologue, body with nexti over runtime calls, epilogue and ret) back into the probe, with rbx,
+;;;            rbp, r12..r15 recovered in the caller's frame at every stop, and the Section 6.3 gate over ELF, COFF,
+;;;            and Mach-O (including -g invariance and its doctored negatives).
+;;;   Test #14 lazy first call, failed initialization, busy and terminal shutdown, the stopping state.
+;;;   Test #15 15a full replay (file-driven) and selected f64 fast / forced-slow bit parity on all 8 targets, 15b bool
+;;;            and 32-bit returns, 15c validator rejections (Part A suite) and declined exports.
+
+(module leaf_cabi_c
+  (import sh :as sh)
+  (import str :as s)
+  (export lcc-partc)
+
+  ;; ===========================================================================================================
+  ;; Helpers
+  ;; ===========================================================================================================
+
+  ;; Record one check into (pass fail skip) counters and print it.
+  (def lcc-chk (st name ok) !io
+    (if ok
+      (progn (print (cat "  [PASS] " name)) (list (fx+ (nth 0 st) 1) (nth 1 st) (nth 2 st)))
+      (progn (print (cat "  [FAIL] " name)) (list (nth 0 st) (fx+ (nth 1 st) 1) (nth 2 st)))))
+  (def lcc-skip (st name tool) !io
+    (progn (print (cat "  [SKIP] " name ": " tool " not found")) (list (nth 0 st) (nth 1 st) (fx+ (nth 2 st) 1))))
+
+  ;; Run argv under a 300 s limit: #(rc stdout stderr).
+  (def lcc-run (argv) (!fs-ro !exec) (sh/exec-timeout 300 nil argv ""))
+  (def lcc-ok-p (r) (fx= (at r 0) 0))
+  (def lcc-out (r) (cat (at r 1) (at r 2)))
+  ;; A `--call` of compiler function f with args that exits 0 and prints exactly `t`.
+  (def lcc-call-t-p (comp f args) (!fs-ro !exec) (let ((r (lcc-run (list comp "--call" f "--args" args)))) (and (lcc-ok-p r) (equal (s/trim (at r 1)) "t"))))
+
+  ;; Locate a tool: env override, PATH, then fallbacks.
+  (def lcc-tool (env names fbs) (!fs-ro !exec)
+    (let ((v (sh/getenv env))) (if (and (stringp v) (sh/file-p v)) v (lcc-tool-scan names fbs))))
+  (def lcc-tool-scan (names fbs) (!fs-ro !exec)
+    (cond
+      ((pairp names) (let ((w (sh/which (car names)))) (if (stringp w) w (lcc-tool-scan (cdr names) fbs))))
+      ((null fbs) nil)
+      ((sh/file-p (car fbs)) (car fbs))
+      (t (lcc-tool-scan nil (cdr fbs)))))
+
+  (def lcc-in (x xs) (cond ((null xs) nil) ((equal x (car xs)) t) (t (lcc-in x (cdr xs)))))
+  (def lcc-assoc (k xs) (cond ((null xs) nil) ((equal k (car (car xs))) (car xs)) (t (lcc-assoc k (cdr xs)))))
+  ;; Value of a hex digit string (no prefix), or -1.
+  (def lcc-hexnum (h) (lcc-hexnum-loop h 0 0))
+  (def lcc-hexnum-loop (h i acc)
+    (if (fx>= i (len h))
+      (if (fx= i 0) -1 acc)
+      (let* ((c (byte h i)) (d (cond ((and (fx>= c 48) (fx<= c 57)) (fx- c 48)) ((and (fx>= c 97) (fx<= c 102)) (fx- c 87)) (t -1))))
+        (if (fx< d 0) -1 (lcc-hexnum-loop h (fx+ i 1) (fx+ (fx* acc 16) d))))))
+  (def lcc-fix () "tests/multi_target/fixtures/leaf_cabi")
+
+  ;; Build src for target with flags into out: true on success.
+  (def lcc-build (alien src target flags out) (!fs-ro !exec)
+    (lcc-ok-p (lcc-run (append (list alien "--file" src "--target" target "--out-obj" out) flags))))
+  (def lcc-strict () (list "-O2" "--lib" "--strict-c-abi" "--strict-types" "--caps" "ffi"))
+
+  ;; Decoded records `(name tier c-off c-len fast-off fast-len slow-off slow-len)` of an object, via the Section 6.3
+  ;; gate's own decoder (nil when the metadata is malformed).
+  (def lcc-records (arun obj) (!fs-ro !exec)
+    (let ((r (lcc-run (list arun "bench/leaf_cabi/qualify.aln" "--records" obj))))
+      (if (lcc-ok-p r) (parse-lisp (at r 1)) nil)))
+  (def lcc-rec (recs nm) (cond ((null recs) nil) ((equal (nth 0 (car recs)) nm) (car recs)) (t (lcc-rec (cdr recs) nm))))
+  (def lcc-tier (recs nm) (let ((r (lcc-rec recs nm))) (if (null r) -1 (nth 1 r))))
+  ;; True when every `(name tier)` of want matches the records.
+  (def lcc-tiers-ok-p (recs want) (or (null want) (and (fx= (lcc-tier recs (nth 0 (car want))) (nth 1 (car want))) (lcc-tiers-ok-p recs (cdr want)))))
+  (def lcc-tiers-str (recs want) (if (null want) "" (cat (nth 0 (car want)) "=" (str (lcc-tier recs (nth 0 (car want)))) " " (lcc-tiers-str recs (cdr want)))))
+  ;; Names of the selected records.
+  (def lcc-selected (recs) (cond ((null recs) nil) ((fx> (nth 1 (car recs)) 0) (cons (nth 0 (car recs)) (lcc-selected (cdr recs)))) (t (lcc-selected (cdr recs)))))
+
+  ;; Copy obj to gobj with every selected export's xa_lf_fast_<c-sym> and xa_lf_slow_<c-sym> (and the lifecycle state)
+  ;; globalized.
+  (def lcc-globalize (oc obj gobj recs) (!fs-ro !exec)
+    (lcc-ok-p (lcc-run (append (list oc "--globalize-symbol=rt_lib_init_state") (append (lcc-glob-flags (lcc-selected recs) nil) (list obj gobj))))))
+  (def lcc-glob-flags (ns acc)
+    (if (null ns) acc (lcc-glob-flags (cdr ns) (cons (cat "--globalize-symbol=xa_lf_slow_" (car ns)) (cons (cat "--globalize-symbol=xa_lf_fast_" (car ns)) acc)))))
+
+  ;; Hex address of symbol sym in an executable (llvm-nm), or nil.
+  (def lcc-addr (od-nm exe sym) (!fs-ro !exec)
+    (let ((r (lcc-run (list od-nm exe)))) (lcc-addr-loop (s/split-lines (at r 1)) sym)))
+  (def lcc-addr-loop (rows sym)
+    (if (null rows) nil (let ((ts (s/split-ws (car rows)))) (if (and (fx= (len ts) 3) (equal (nth 2 ts) sym)) (nth 0 ts) (lcc-addr-loop (cdr rows) sym)))))
+
+  ;; ===========================================================================================================
+  ;; Debug counters: gdb breakpoints (x86-64) and the qemu-aarch64 exec trace (AArch64)
+  ;; ===========================================================================================================
+
+  ;; `(fast slow)` entry counts of one scenario run, or nil when the run failed.
+  (def lcc-gdb-count (gdb nm dir exe scen fsym ssym) (!fs !fs-ro !exec)
+    (let* ((fa (lcc-addr nm exe fsym)) (sa (lcc-addr nm exe ssym)) (script (cat dir "/cnt.gdb")))
+      (if (or (null fa) (null sa))
+        nil
+        (progn
+          (write-file script (cat "set pagination off\nset confirm off\nset $n0 = 0\nset $n1 = 0\n"
+                               "break *0x" fa "\ncommands\nsilent\nset $n0 = $n0 + 1\ncontinue\nend\n"
+                               "break *0x" sa "\ncommands\nsilent\nset $n1 = $n1 + 1\ncontinue\nend\n"
+                               "run " scen "\nprintf \"CNT %d %d\\n\", $n0, $n1\nquit\n"))
+          (let* ((r (lcc-run (list gdb "-batch" "-nx" "-x" script exe))) (o (lcc-out r)) (i (string-find o "CNT " 0)))
+            (if (or (fx< i 0) (fx< (string-find o "SC_OK" 0) 0)) nil
+              (let ((ts (s/split-ws (sub o (fx+ i 4) (len o))))) (list (string-to-number (nth 0 ts)) (string-to-number (nth 1 ts))))))))))
+  (def lcc-qemu-count (qemu nm dir exe scen fsym ssym) (!fs !fs-ro !exec)
+    (let* ((fa (lcc-addr nm exe fsym)) (sa (lcc-addr nm exe ssym)) (log (cat dir "/trace.log")))
+      (if (or (null fa) (null sa))
+        nil
+        (let ((r (lcc-run (list qemu "-d" "exec,nochain" "-D" log exe scen))))
+          (if (or (not (lcc-ok-p r)) (fx< (string-find (at r 1) "SC_OK" 0) 0)) nil
+            (let ((t0 (read-file log))) (list (lcc-count t0 (cat "/" (lcc-pad16 fa) "/") 0 0) (lcc-count t0 (cat "/" (lcc-pad16 sa) "/") 0 0))))))))
+  (def lcc-pad16 (h) (if (fx>= (len h) 16) h (lcc-pad16 (cat "0" h))))
+  (def lcc-count (hay needle pos n) (let ((i (string-find hay needle pos))) (if (fx< i 0) n (lcc-count hay needle (fx+ i (len needle)) (fx+ n 1)))))
+
+  ;; Counts of scenario sc for export f (gdb on x86-64, the qemu exec trace on AArch64).
+  (def lcc-gc (gdb nm dir exe sc f) (!fs !fs-ro !exec) (lcc-gdb-count gdb nm dir exe sc (cat "xa_lf_fast_" f) (cat "xa_lf_slow_" f)))
+  (def lcc-qc (qemu nm dir exe sc f) (!fs !fs-ro !exec) (lcc-qemu-count qemu nm dir exe sc (cat "xa_lf_fast_" f) (cat "xa_lf_slow_" f)))
+
+  ;; Check one counter scenario: want is `(fast slow)`.
+  (def lcc-count-chk (st name got want) !io
+    (lcc-chk st (cat name ": fast entries / slow entries " (if (null got) "run failed" (cat (str (nth 0 got)) " / " (str (nth 1 got)))) " (want " (str (nth 0 want)) " / " (str (nth 1 want)) ")")
+      (equal got want)))
+
+  ;; ===========================================================================================================
+  ;; Static tiers (Tests #1, #3, #5, #6, #9, #15a)
+  ;; ===========================================================================================================
+
+  (def lcc-want-pc (w64)
+    (list (list "rd_u8" (if w64 0 2)) (list "wr_i32" (if w64 0 2)) (list "rd_big" 0) (list "padd" (if w64 0 2)) (list "rd_off" (if w64 0 2))
+          (list "rd_i64" 1) (list "rd_u64be" 1) (list "rd_u64be_i" 0) (list "rd_i64fx" 0) (list "wr_u8" (if w64 0 2)) (list "u64_mix" 1) (list "mix_i" 1)
+          (list "div_scalar" (if w64 0 2)) (list "udiv" (if w64 0 2)) (list "div_g" 1) (list "udiv_mem" 0) (list "add_ovf" (if w64 0 2))
+          (list "wr_rd" 0) (list "rd_wr" 0) (list "hot_rt" 0) (list "bool_id" 1) (list "press" 1) (list "f64_wide" 1)
+          (list "p2_ne_neg1_branch" (if w64 0 2)) (list "p5_boom" 1) (list "u64_inc" (if w64 0 2)) (list "u64_inc_g" 1)))
+  (def lcc-static-tiers (st arun dir objs) (!io !fs-ro !exec)
+    (if (null objs)
+      st
+      (let* ((tg (car (car objs))) (recs (lcc-records arun (cdr (car objs)))) (want (lcc-want-pc (equal tg "x86-64-pc-windows-msvc"))))
+        (lcc-static-tiers
+          (lcc-chk st (cat "T1/T3/T5/T6/T9 " tg " per-target tiers from the metadata record: " (lcc-tiers-str recs want)) (lcc-tiers-ok-p recs want))
+          arun dir (cdr objs)))))
+
+  ;; ===========================================================================================================
+  ;; Live x86-64 SysV and Android
+  ;; ===========================================================================================================
+
+  (def lcc-x64-live (st tools arun dir target obj) (!io !fs !fs-ro !exec)
+    (let* ((oc (nth 0 tools)) (gcc (nth 1 tools)) (gdb (nth 2 tools)) (nm (nth 3 tools))
+           (recs (lcc-records arun obj)) (gobj (cat dir "/pcg_" target ".o")) (exe (cat dir "/host_" target))
+           (ok (and (lcc-globalize oc obj gobj recs)
+                    (lcc-ok-p (lcc-run (list gcc "-std=gnu11" "-O2" "-no-pie" "-o" exe (cat (lcc-fix) "/host_x64.c") (cat (lcc-fix) "/cs_x64.S") gobj "-lm" "-pthread")))))
+           (s1 (lcc-chk st (cat target ": Part C host links against the globalized object") ok)))
+      (if (not ok)
+        s1
+        (let* ((par (lcc-out (lcc-run (list exe "parity"))))
+               (s2 (lcc-groups s1 target par '(("T1_OK" "T1 NULL c-ptr traps FFI: null pointer through the Tier-2 bailout, equal to the forced-slow call")
+                                               ("NE1_OK" "T1 p2_ne_neg1_branch(NULL, 0): p != (k - 1) keeps the NULL check, traps FFI: null pointer, returns -1 (no SIGSEGV)")
+                                               ("T3_OK" "T3 high-bit / TBI-tagged c-ptr routes unmodified to the slow path (parity)")
+                                               ("T4_OK" "T4 pointer + offset arithmetic 4a-4g (underflow, zero sum, wrap, tagged wrap, negative offset, fx read, wide reads)")
+                                               ("T6_OK" "T6 out-of-range write values trap FFI: integer out of range, memory untouched")
+                                               ("T7_OK" "T7c raw u64 and 32-bit boundaries against the general trampoline")
+                                               ("T8_OK" "T8 full-range raw-u64-mod parity (C u64 and bit-equal C i64), equal to the C reference")
+                                               ("T9_OK" "T9 division and overflow edge cases (div0 bailouts, floor, div_g, post-effect divisor, add/sub/mul)")
+                                               ("T15B_OK" "T15b bool identity over noncanonical bytes; (u64+ (ffi-read-i64 p 0) 1) -> u64 Tier 2 and guarded Tier 1 exact (wide, wrapping, NULL)")
+                                               ("T5_OK" "T5 / T15c declined exports (Theorem 2, hot call.rt) keep exact results"))))
+               (s3 (lcc-chk s2 (cat "T11 " target ": rbx, rbp, r12..r15 preserved across framed leaves (20000 random inputs), bailouts, and slow calls")
+                     (s/contains (lcc-out (lcc-run (list exe "cs"))) "CS_OK")))
+               (s4 (lcc-chk s3 (cat "T14 " target ": failed initialization returns :on-error") (s/contains (lcc-out (lcc-run (list exe "fail"))) "LC_FAIL_OK")))
+               (s5 (lcc-chk s4 (cat "T14 " target ": busy shutdown -1 with an attached thread, terminal shutdown 0, then rejection") (s/contains (lcc-out (lcc-run (list exe "busy"))) "LC_BUSY_OK")))
+               (s6 (lcc-chk s5 (cat "T14 " target ": stopping state 3 routes leaf entries slow to :on-error") (s/contains (lcc-out (lcc-run (list exe "stop"))) "LC_STOP_OK"))))
+          (if (null gdb)
+            (lcc-skip s6 (cat "T1/T3/T14 " target " debug counters") "gdb")
+            (let* ((t1 (lcc-count-chk s6 (cat "T1 " target " rd_u8(NULL): selected fast clone entered, then left through its bailout") (lcc-gc gdb nm dir exe "null_rd" "rd_u8") '(1 1)))
+                   (t2 (lcc-count-chk t1 (cat "T1 " target " wr_i32(NULL, 1): fast entry then bailout") (lcc-gc gdb nm dir exe "null_wr" "wr_i32") '(1 1)))
+                   (t3 (lcc-count-chk t2 (cat "T3 " target " padd(2^56, 0): 56-bit entry check fails, zero fast entries") (lcc-gc gdb nm dir exe "hi56" "padd") '(0 1)))
+                   (t4 (lcc-count-chk t3 (cat "T7b/T9 " target " add_ovf(2^60 - 1, 1): pre-effect l.add.ovf bailout") (lcc-gc gdb nm dir exe "add_ovf" "add_ovf") '(1 1)))
+                   (t5 (lcc-count-chk t4 (cat "T1 " target " rd_u8(buf): positive call stays on the fast clone") (lcc-gc gdb nm dir exe "fast_rd" "rd_u8") '(1 0)))
+                   (t6 (lcc-count-chk t5 (cat "T14 " target " first call before alien_lib_init routes slow (lazy init) and succeeds") (lcc-gc gdb nm dir exe "lazy1" "rd_u8") '(0 1))))
+              (lcc-count-chk t6 (cat "T14 " target " the next call after lazy init hits the fast leaf") (lcc-gc gdb nm dir exe "lazy2" "rd_u8") '(1 1))))))))
+
+  ;; One check per expected group marker of a host's output.
+  (def lcc-groups (st target out gs) !io
+    (if (null gs) st (lcc-groups (lcc-chk st (cat (nth 1 (car gs)) " [" target "]") (s/contains out (nth 0 (car gs)))) target out (cdr gs))))
+
+  ;; Test #7b host (no --strict-c-abi) and Test #15a f64 host on x86-64.
+  (def lcc-x64-extra (st tools arun alien dir target) (!io !fs !fs-ro !exec)
+    (let* ((oc (nth 0 tools)) (gcc (nth 1 tools)) (gdb (nth 2 tools)) (nm (nth 3 tools))
+           (ns (cat dir "/pcns_" target ".o")) (nsg (cat dir "/pcnsg_" target ".o")) (nse (cat dir "/hostns_" target))
+           (b1 (lcc-build alien (cat (lcc-fix) "/pc_ns.aln") target (list "-O2" "--lib" "--caps" "ffi") ns))
+           (r1 (if b1 (lcc-records arun ns) nil))
+           (ok1 (and b1 (lcc-globalize oc ns nsg r1) (lcc-ok-p (lcc-run (list gcc "-std=gnu11" "-O2" "-no-pie" "-o" nse (cat (lcc-fix) "/host_ns.c") nsg "-lm" "-pthread")))))
+           (s1 (lcc-chk st (cat "T7b " target ": without --strict-c-abi, C i64 <-> Alien i64 fast vs forced-slow parity (2^60 traps like the slow path)")
+                 (and ok1 (s/contains (lcc-out (lcc-run (list nse "parity"))) "NS_OK"))))
+           (s2 (if (or (not ok1) (null gdb)) s1
+                 (lcc-count-chk s1 (cat "T7b " target " nar_id(2^60): tagged-61-signed entry gate declines to the slow path") (lcc-gdb-count gdb nm dir nse "id60" "xa_lf_fast_nar_id" "xa_lf_slow_nar_id") '(0 1))))
+           (fo (cat dir "/pcf64_" target ".o")) (fg (cat dir "/pcf64g_" target ".o")) (fe (cat dir "/hostf64_" target))
+           (b2 (lcc-build alien (cat (lcc-fix) "/pc_f64.aln") target (list "-O2" "--lib") fo))
+           (r2 (if b2 (lcc-records arun fo) nil))
+           (raw (fx> (lcc-tier r2 "leaf_f64_add_raw") 0))
+           (ok2 (and b2 (lcc-globalize oc fo fg r2)
+                     (lcc-ok-p (lcc-run (append (list gcc "-std=gnu11" "-O2" "-no-pie" "-o" fe (cat (lcc-fix) "/host_f64.c") fg "-lm" "-pthread") (if raw (list "-DHAVE_ADD_RAW") nil)))))))
+      (lcc-chk s2 (cat "T15a " target ": selected f64 arms bit-identical on the fast call and the forced-slow call (+-0, +-inf, subnormal, 1.5, NaN payload)")
+        (and ok2 (s/contains (lcc-out (lcc-run (list fe))) "F64_OK")))))
+
+  ;; ===========================================================================================================
+  ;; Live AArch64 Linux (qemu-aarch64, freestanding host)
+  ;; ===========================================================================================================
+
+  (def lcc-a64-live (st tools arun dir obj) (!io !fs !fs-ro !exec)
+    (let* ((oc (nth 0 tools)) (nm (nth 3 tools)) (clang (nth 4 tools)) (lld (nth 5 tools)) (qemu (nth 6 tools)))
+      (if (or (null clang) (null lld) (null qemu))
+        (lcc-skip st "AArch64 Part C live host" "clang, ld.lld or qemu-aarch64")
+        (let* ((recs (lcc-records arun obj)) (gobj (cat dir "/pcg_a64.o")) (ho (cat dir "/ha64.o")) (co (cat dir "/csa64.o")) (exe (cat dir "/host_a64"))
+               (ok (and (lcc-globalize oc obj gobj recs)
+                        (lcc-ok-p (lcc-run (list clang "--target=aarch64-linux-gnu" "-ffreestanding" "-fno-stack-protector" "-nostdlib" "-O2" "-c" (cat (lcc-fix) "/host_a64.c") "-o" ho)))
+                        (lcc-ok-p (lcc-run (list clang "--target=aarch64-linux-gnu" "-c" (cat (lcc-fix) "/cs_a64.S") "-o" co)))
+                        (lcc-ok-p (lcc-run (list lld "-static" "-o" exe ho co gobj)))))
+               (s1 (lcc-chk st "aarch64-linux: Part C freestanding host links" ok)))
+          (if (not ok)
+            s1
+            (let* ((par (lcc-out (lcc-run (list qemu exe "parity"))))
+                   (s2 (lcc-groups s1 "aarch64-linux" par '(("T1_OK" "T1 NULL c-ptr traps through the Tier-2 bailout, equal to the forced-slow call")
+                                                            ("NE1_OK" "T1 p2_ne_neg1_branch(NULL, 0) traps FFI: null pointer and returns -1 (no SIGSEGV)")
+                                                            ("T3_OK" "T3 high-bit and TBI-tagged c-ptr (dereferencing arm on a live buffer) route unmodified to the slow path")
+                                                            ("T4_OK" "T4 pointer + offset arithmetic and boundaries")
+                                                            ("T6_OK" "T6 out-of-range write values trap, memory untouched")
+                                                            ("T8_OK" "T8 full-range raw-u64-mod parity")
+                                                            ("T9_OK" "T9 division and overflow edge cases")
+                                                            ("T15B_OK" "T15b bool identity over noncanonical bytes; (u64+ (ffi-read-i64 p 0) 1) -> u64 Tier 2 and guarded Tier 1 exact"))))
+                   (s3a (lcc-chk s2 "T11 aarch64-linux: x19..x28, d8..d15, and sp preserved across framed leaves, bailouts, and slow calls"
+                          (s/contains (lcc-out (lcc-run (list qemu exe "cs"))) "CS_OK")))
+                   (sg (lcc-out (lcc-run (list qemu "-one-insn-per-tb" exe "sig"))))
+                   (s3 (lcc-chk s3a (cat "T11 aarch64-linux: a signal delivered at every PC of the framed rd_u8 / wr_i32 / div_scalar fast ranges (prologue, body, ret and bailout epilogues) leaves results and x19..x28 / d8..d15 intact ("
+                                         (lcc-last-line sg) ")")
+                         (s/contains sg "SIG_OK")))
+                   (t1 (lcc-count-chk s3 "T1 aarch64-linux rd_u8(NULL): fast clone entered, then left through its bailout" (lcc-qc qemu nm dir exe "null_rd" "rd_u8") '(1 1)))
+                   (t2 (lcc-count-chk t1 "T3 aarch64-linux padd(2^56, 0): zero fast entries" (lcc-qc qemu nm dir exe "hi56" "padd") '(0 1)))
+                   (t3 (lcc-count-chk t2 "T3 aarch64-linux rd_u8(TBI-tagged live buffer): zero fast entries, top byte kept" (lcc-qc qemu nm dir exe "tbi_rd" "rd_u8") '(0 1)))
+                   (t4 (lcc-count-chk t3 "T1 aarch64-linux rd_u8(buf): positive call stays fast" (lcc-qc qemu nm dir exe "fast_rd" "rd_u8") '(1 0)))
+                   (t5 (lcc-count-chk t4 "T14 aarch64-linux first call before alien_lib_init routes slow and succeeds" (lcc-qc qemu nm dir exe "lazy1" "rd_u8") '(0 1))))
+              (lcc-count-chk t5 "T14 aarch64-linux the next call hits the fast leaf" (lcc-qc qemu nm dir exe "lazy2" "rd_u8") '(1 1))))))))
+
+  ;; ===========================================================================================================
+  ;; Test #7a compile-time rejections
+  ;; ===========================================================================================================
+
+  (def lcc-t7a (st alien dir) (!io !fs !fs-ro !exec)
+    (let* ((cases (list (list "u64-param-narrow" "(def f ((a i64)) -> i64 a)\n(export-c \"f\" f ((a u64)) -> i64)\n" nil)
+                        (list "u64-ret-narrow" "(def g ((a i64)) -> i64 a)\n(export-c \"g\" g ((a i64)) -> u64)\n" nil)
+                        (list "strict-i64-param" "(def h ((a i64)) -> i64 a)\n(export-c \"h\" h ((a i64)) -> i64)\n" t))))
+      (lcc-t7a-loop st alien dir cases)))
+  (def lcc-t7a-loop (st alien dir cs) (!io !fs !fs-ro !exec)
+    (if (null cs)
+      st
+      (let* ((c (car cs)) (src (cat dir "/t7a_" (nth 0 c) ".aln")) (_w (write-file src (nth 1 c)))
+             (r (lcc-run (append (list alien "--file" src "--out-obj" (cat dir "/t7a.o") "-O2" "--lib" "--caps" "ffi") (if (nth 2 c) (list "--strict-c-abi") nil)))))
+        (lcc-t7a-loop (lcc-chk st (cat "T7a " (nth 0 c) ": export-c fails to compile") (not (lcc-ok-p r))) alien dir (cdr cs)))))
+
+  ;; ===========================================================================================================
+  ;; Test #11 Win64 static audit and Test #12 unwind
+  ;; ===========================================================================================================
+
+  ;; True when no instruction of the c-sym or fast range of any selected record names xmm6..xmm15, rdi, rsi, rbx, or
+  ;; r12..r15 other than inside a framed fast body's own pushes, pops and private slots (the Win64 frame saves them).
+  (def lcc-w64-clean-p (od obj recs) (!fs-ro !exec)
+    (or (null recs)
+        (let* ((r (car recs)))
+          (and (or (fx= (nth 1 r) 0)
+                   (and (lcc-range-clean-p od obj (nth 2 r) (fx+ (nth 2 r) (nth 3 r))) (lcc-range-clean-p od obj (nth 4 r) (fx+ (nth 4 r) (nth 5 r)))))
+               (lcc-w64-clean-p od obj (cdr recs))))))
+  (def lcc-range-clean-p (od obj a e) (!fs-ro !exec)
+    (let ((r (lcc-run (list od "-d" "--no-show-raw-insn" (cat "--start-address=" (str a)) (cat "--stop-address=" (str e)) obj))))
+      (and (lcc-ok-p r) (not (lcc-any-xmm-hi (s/split-lines (at r 1)))))))
+  (def lcc-any-xmm-hi (rows)
+    (cond
+      ((null rows) nil)
+      ((lcc-xmm-hi-p (car rows)) t)
+      (t (lcc-any-xmm-hi (cdr rows)))))
+  ;; True when a row names %xmm6..%xmm15 (an exact register token).
+  (def lcc-xmm-hi-p (row) (lcc-xmm-scan row 0))
+  (def lcc-xmm-scan (row pos)
+    (let ((i (string-find row "%xmm" pos)))
+      (if (fx< i 0) nil (let ((n (lcc-digits row (fx+ i 4) 0 0))) (if (and (fx>= n 6) (fx<= n 15)) t (lcc-xmm-scan row (fx+ i 4)))))))
+  (def lcc-digits (row i n k)
+    (if (or (fx>= i (len row)) (fx< (byte row i) 48) (fx> (byte row i) 57)) (if (fx= k 0) -1 n) (lcc-digits row (fx+ i 1) (fx+ (fx* n 10) (fx- (byte row i) 48)) (fx+ k 1))))
+
+  ;; Test #11 live Win64 leaf execution on the Linux host (host_w64.c + w64_probe.S, Neon R1 MEDIUM-1 / Sol R1 B4): the
+  ;; relocation-free Tier-1 Win64 fast bodies of p5_boom (an f64 argument live through xmm0) and f64_wide (XMM temporaries
+  ;; from the frame-local (5 4 3 2 1 0)) run with the Win64 calling convention; every result is bit-identical to C and
+  ;; rbx, rbp, rdi, rsi, r12..r15 and all 128 bits of xmm6..xmm15 survive every call.
+  (def lcc-w64-live (st tools arun dir obj) (!io !fs !fs-ro !exec)
+    (let* ((gcc (nth 1 tools)) (recs (lcc-records arun obj)) (b (lcc-rec recs "p5_boom")) (w (lcc-rec recs "f64_wide"))
+           (exe (cat dir "/host_w64"))
+           (ok (and b w (fx= (nth 1 b) 1) (fx= (nth 1 w) 1)
+                    (lcc-ok-p (lcc-run (list gcc "-O2" "-ffp-contract=off" "-o" exe (cat (lcc-fix) "/host_w64.c") (cat (lcc-fix) "/w64_probe.S"))))))
+           (out (if ok (lcc-out (lcc-run (list exe obj (str (nth 4 b)) (str (nth 5 b)) (str (nth 4 w)) (str (nth 5 w))))) "")))
+      (lcc-chk st (cat "T11 x86-64-pc-windows-msvc live: Tier-1 p5_boom (xmm0 live through) and f64_wide run with the Win64 convention, bit-identical to C,"
+                       " rbx/rbp/rdi/rsi/r12..r15 and all 128 bits of xmm6..xmm15 preserved: " (lcc-last-line out))
+        (and ok (s/contains out "W64_OK")))))
+
+  ;; The FDE starting at pc in one section's `readelf --debug-dump=frames-interp` rows: `(cols rows)` with cols the
+  ;; register column names after LOC and CFA, and rows `(loc cfa rule...)`; nil when absent.
+  (def lcc-cfi-fde (rows pc)
+    (cond
+      ((null rows) nil)
+      ((and (s/contains (car rows) " FDE ") (s/contains (car rows) (cat "pc=" (lcc-hex16 pc) "..")) (pairp (cdr rows)))
+       (list (cdr (cdr (s/split-ws (car (cdr rows))))) (lcc-cfi-body (cdr (cdr rows)) nil)))
+      (t (lcc-cfi-fde (cdr rows) pc))))
+  (def lcc-cfi-body (rows acc)
+    (cond
+      ((or (null rows) (s/blank-p (car rows)) (s/contains (car rows) " FDE ") (s/contains (car rows) " CIE")) (reverse acc))
+      (t (let ((ts (s/split-ws (car rows)))) (lcc-cfi-body (cdr rows) (if (fx>= (len ts) 3) (cons ts acc) acc))))))
+  ;; The rows of `readelf --debug-dump=frames-interp` split into `(debug-frame-rows . eh-frame-rows)`.
+  (def lcc-cfi-split (rows dbg)
+    (cond
+      ((null rows) (cons (reverse dbg) nil))
+      ((s/contains (car rows) "Contents of the .eh_frame section") (cons (reverse dbg) (cdr rows)))
+      (t (lcc-cfi-split (cdr rows) (cons (car rows) dbg)))))
+  (def lcc-hex16 (n) (lcc-pad16 (lcc-hex n)))
+  (def lcc-hex (n) (if (fx< n 16) (sub "0123456789abcdef" n (fx+ n 1)) (cat (lcc-hex (fxshr n 4)) (sub "0123456789abcdef" (fxand n 15) (fx+ (fxand n 15) 1)))))
+  ;; The row in effect at pc (the last row whose LOC is <= pc).
+  (def lcc-row-at (rows pc best)
+    (cond ((null rows) best) ((fx<= (lcc-hexnum (car (car rows))) pc) (lcc-row-at (cdr rows) pc (car rows))) (t best)))
+  ;; Rule of register column nm in row ts under columns cols, or nil.
+  (def lcc-rule (cols ts nm) (lcc-rule-loop cols (cdr (cdr ts)) nm))
+  (def lcc-rule-loop (cols rs nm) (cond ((or (null cols) (null rs)) nil) ((equal (car cols) nm) (car rs)) (t (lcc-rule-loop (cdr cols) (cdr rs) nm))))
+  ;; Descriptor-tracked registers of an FDE: every register column (x86-64 without the return-address column `ra`,
+  ;; which the CIE defines; AArch64 including `ra` = x30, which the leaf saves and restores).
+  (def lcc-tracked (cols x64) (cond ((null cols) nil) ((and x64 (equal (car cols) "ra")) (lcc-tracked (cdr cols) x64)) (t (cons (car cols) (lcc-tracked (cdr cols) x64)))))
+  ;; True when every tracked register resolves to same_value (`s`) in every row before its first save row (`c-<n>`):
+  ;; the entry PC and every pre-save PC (Sol R5-2, R1 B2).
+  (def lcc-presave-ok (cols rows ts)
+    (or (null ts) (and (pairp rows) (lcc-presave-reg cols rows (car ts)) (lcc-presave-ok cols rows (cdr ts)))))
+  (def lcc-presave-reg (cols rows nm)
+    (cond
+      ((null rows) t)
+      ((let ((r (lcc-rule cols (car rows) nm))) (and (stringp r) (s/starts-with r "c-"))) t)
+      ((equal (lcc-rule cols (car rows) nm) "s") (lcc-presave-reg cols (cdr rows) nm))
+      (t nil)))
+  ;; True when every row of a (frameless guard) FDE has CFA cfa and every tracked register at `s`.
+  (def lcc-all-same (cols rows ts cfa)
+    (or (null rows) (and (equal (nth 1 (car rows)) cfa) (lcc-regs-same cols (car rows) ts) (lcc-all-same cols (cdr rows) ts cfa))))
+  (def lcc-regs-same (cols row ts) (or (null ts) (and (equal (lcc-rule cols row (car ts)) "s") (lcc-regs-same cols row (cdr ts)))))
+
+  ;; Per-PC CFI of every Tier-2 fast body and its `c-sym` guard in a `-g` object (Test #12, Sol R1 B2), checked on the
+  ;; RESOLVED rules of `readelf --debug-dump=frames-interp` separately in `.debug_frame` and `.eh_frame`: the guard FDE
+  ;; carries explicit same_value rows for exactly the fast body's tracked registers (rbp and every `<cs_i>` on x86-64; x29,
+  ;; x30 and every `<cs_i>` on AArch64) at every PC; the fast FDE resolves every tracked register to same_value at its
+  ;; entry PC and at every pre-save PC; a row with CFA rbp+16 / x29+16 covers the body; the normal ret and the bailout
+  ;; jump PCs have CFA rsp+8 / sp+0 with every tracked register back at same_value.
+  (def lcc-t12-cfi (st od dir obj recs isa) (!io !fs-ro !exec)
+    (let* ((fr (lcc-run (list "readelf" "--debug-dump=frames-interp" obj))) (sp (lcc-cfi-split (s/split-lines (at fr 1)) nil)))
+      (lcc-t12-recs st od obj sp recs isa)))
+  (def lcc-t12-recs (st od obj sp recs isa) (!io !fs-ro !exec)
+    (if (null recs)
+      st
+      (let ((r (car recs)))
+        (if (not (fx= (nth 1 r) 2))
+          (lcc-t12-recs st od obj sp (cdr recs) isa)
+          (let* ((exits (lcc-exit-pcs od obj (nth 4 r) (fx+ (nth 4 r) (nth 5 r))))
+                 (d (lcc-t12-sec-ok (car sp) r exits isa)) (e (lcc-t12-sec-ok (cdr sp) r exits isa)))
+            (lcc-t12-recs
+              (lcc-chk st (cat "T12 " isa " " (nth 0 r) ": resolved CFI in .debug_frame and .eh_frame (guard FDE same_value rows, entry and pre-save PCs, "
+                               "framed body, normal ret and bailout exits; " (str (len exits)) " exits)" (if d "" " [.debug_frame FAIL]") (if e "" " [.eh_frame FAIL]"))
+                (and d e (fx>= (len exits) 2)))
+              od obj sp (cdr recs) isa))))))
+  (def lcc-t12-sec-ok (rows r exits isa)
+    (let* ((x64 (equal isa "x86-64")) (g (lcc-cfi-fde rows (nth 2 r))) (f (lcc-cfi-fde rows (nth 4 r)))
+           (ts (if f (lcc-tracked (car f) x64) nil)) (cfa0 (if x64 "rsp+8" "sp+0")))
+      (and g f (pairp ts) (pairp (nth 1 g))
+           (equal (lcc-tracked (car g) x64) ts)
+           (lcc-all-same (car g) (nth 1 g) ts cfa0)
+           (equal (nth 1 (car (nth 1 f))) cfa0)
+           (lcc-presave-ok (car f) (nth 1 f) ts)
+           (lcc-some-cfa (nth 1 f) (if x64 "rbp+16" "x29+16"))
+           (lcc-exits-ok (car f) (nth 1 f) exits ts cfa0))))
+  (def lcc-some-cfa (tbl cfa) (cond ((null tbl) nil) ((equal (nth 1 (car tbl)) cfa) t) (t (lcc-some-cfa (cdr tbl) cfa))))
+  (def lcc-exits-ok (cols tbl exits ts cfa)
+    (or (null exits)
+        (let ((row (lcc-row-at tbl (car exits) nil)))
+          (and row (equal (nth 1 row) cfa) (lcc-regs-same cols row ts) (lcc-exits-ok cols tbl (cdr exits) ts cfa)))))
+  ;; PCs of every `ret` and of every bailout jump (to `xa_lf_slow_<c-sym>`) in [a, e).
+  (def lcc-exit-pcs (od obj a e) (!fs-ro !exec)
+    (let ((r (lcc-run (list od "-d" "--no-show-raw-insn" (cat "--start-address=" (str a)) (cat "--stop-address=" (str e)) obj))))
+      (lcc-exit-loop (s/split-lines (at r 1)) nil)))
+  (def lcc-exit-loop (rows acc)
+    (if (null rows)
+      (reverse acc)
+      (let* ((ts (s/split-ws (car rows)))
+             (ok (and (fx>= (len ts) 2) (s/ends-with (car ts) ":")
+                      (or (lcc-in (nth 1 ts) '("ret" "retq")) (and (lcc-in (nth 1 ts) '("jmp" "b")) (s/contains (car rows) "<xa_lf_slow_"))))))
+        (lcc-exit-loop (cdr rows) (if ok (cons (lcc-hexnum (sub (car ts) 0 (fx- (len (car ts)) 1))) acc) acc)))))
+
+  ;; Live gdb unwinding at EVERY executed PC (Test #12, Sol R2-M4, Sol R3-M2) on x86-64 SysV: the host calls the export
+  ;; through cs_probe4 (cs_x64.S, with CFI), which holds distinct patterns in rbx, rbp and r12..r15. From the c-sym entry
+  ;; gdb `stepi`s across the guard and every instruction of the framed Tier-2 fast body (prologue pushes, raw-argument
+  ;; saves, body, epilogue or bailout stub). On the bailout path it goes on through every instruction of
+  ;; xa_lf_slow_<c-sym> itself: the whole slow prologue (six pushes, then the stack allocation), the body (`nexti` over
+  ;; each runtime helper call, so every stop stays in the slow frame) and the whole slow epilogue (stack release, six
+  ;; pops, `ret`). Both paths end back in the probe at the return address the first stop unwound to. At every stop `bt`
+  ;; must reach main and the probe's frame must recover all six patterns exactly; back in the probe, its own registers
+  ;; must hold them.
+  (def lcc-t12-gdb (st tools dir target gobj) (!io !fs !fs-ro !exec)
+    (let* ((gcc (nth 1 tools)) (gdb (nth 2 tools)) (exe (cat dir "/hostg_" target))
+           (ok (lcc-ok-p (lcc-run (list gcc "-std=gnu11" "-O0" "-g" "-no-pie" "-o" exe (cat (lcc-fix) "/host_x64.c") (cat (lcc-fix) "/cs_x64.S") gobj "-lm" "-pthread")))))
+      (if (or (not ok) (null gdb))
+        (lcc-chk st (cat "T12 " target ": gdb host links") nil)
+        (lcc-gdb-steps (lcc-gdb-steps st tools dir exe "add_ovf" "cs_add_ovf" t target) tools dir exe "add_ovf" "cs_add_ok" nil target))))
+  (def lcc-pats () "1111111111111111 2222222222222222 3333333333333333 4444444444444444 5555555555555555 6666666666666666")
+  (def lcc-cs-pat () (cat "CS " (lcc-pats)))
+  (def lcc-gdb-steps (st tools dir exe sym scen bail target) (!io !fs !fs-ro !exec)
+    (let ((r (lcc-gdb-run tools exe sym scen bail)))
+      (lcc-chk st (cat "T12 " target ": live gdb from " sym " across the guard, " (nth 1 r)) (nth 0 r))))
+  ;; One stepping run of scenario scen: `(ok summary stops)`.
+  (def lcc-gdb-run (tools exe sym scen bail) (!fs !fs-ro !exec)
+    (let* ((gdb (nth 2 tools)) (nm (nth 3 tools)) (od (nth 7 tools))
+           (c (lcc-hexnum (lcc-addr nm exe sym))) (f (lcc-hexnum (lcc-addr nm exe (cat "xa_lf_fast_" sym)))) (s (lcc-hexnum (lcc-addr nm exe (cat "xa_lf_slow_" sym))))
+           (e (let ((x (lcc-sym-end nm exe (cat "xa_lf_slow_" sym)))) (if (fx> x s) x (fx+ s 1))))
+           (exits (lcc-exit-pcs od exe f s)) (dis (lcc-insns od exe s e)) (calls (lcc-call-pcs dis))
+           (script (cat exe "_" scen ".gdb"))
+           (_w (write-file script (lcc-step-script c e scen calls)))
+           (o (lcc-out (lcc-run (list gdb "-batch" "-nx" "-x" script exe)))) (rows (s/split-lines o))
+           (steps (lcc-step-pcs rows nil)) (n (len steps)) (nf (lcc-count-in steps f s 0)) (ss (lcc-in-range steps s e))
+           (back (and (pairp steps) (fx= (lcc-tag-hex rows "BACK ") (lcc-ret-pc rows)) (s/contains o (cat "CS0 " (lcc-pats)))))
+           (ends (if bail
+                   (and (pairp exits) (pairp ss) (equal (lcc-before steps s) (nth (fx- (len exits) 1) exits)) (lcc-slow-steps-ok dis ss))
+                   (and (pairp exits) (lcc-in (car exits) steps) (null ss)))))
+      (list (and (s/contains o "SC_OK") (fx> nf 6) ends back (fx= (lcc-count o (lcc-cs-pat) 0 0) n) (fx= (lcc-count o " in main " 0 0) (fx+ n 1)))
+            (cat "every fast-body PC (" (str nf) ") and "
+                 (if bail
+                   (cat "the bailout jmp, then every PC of xa_lf_slow_" sym " (" (str (len ss)) ": six pushes and the stack allocation, the body with nexti over its "
+                        (str (lcc-count-in-list ss calls 0)) " calls, the stack release, six pops and ret)")
+                   "the normal epilogue and ret")
+                 " back into the probe: " (str n) " stops, each with bt reaching main and rbx, rbp, r12..r15 recovered in the caller's frame")
+            n)))
+  ;; Negative control (Sol R3-M2): the odd_cs bailout stepping on a host linked from the same object with .eh_frame and
+  ;; .debug_frame removed must fail once gdb is inside the export, so the per-stop recovery check is not vacuous.
+  (def lcc-t12-gdb-neg (st tools dir xg) (!io !fs !fs-ro !exec)
+    (let* ((oc (nth 0 tools)) (gcc (nth 1 tools)) (xn (cat dir "/odd_x64_nocfi.o")) (exe (cat dir "/host_odd_nocfi"))
+           (ok (and (lcc-ok-p (lcc-run (list oc "--remove-section=.eh_frame" "--remove-section=.rela.eh_frame" "--remove-section=.debug_frame" "--remove-section=.rela.debug_frame" xg xn)))
+                    (lcc-ok-p (lcc-run (list gcc "-std=gnu11" "-O0" "-g" "-no-pie" "-o" exe (cat (lcc-fix) "/host_odd.c") (cat (lcc-fix) "/cs_x64.S") xn "-lm" "-pthread")))))
+           (r (if ok (lcc-gdb-run tools exe "odd_cs" "cs_odd_ovf" t) (list t "" 0))))
+      (lcc-chk st "T12 x86-64-linux: negative control, the same odd_cs bailout stepping on a host linked without the object's .eh_frame and .debug_frame fails inside the export"
+        (and ok (not (nth 0 r)) (fx> (nth 2 r) 0)))))
+  ;; gdb script: stop at c-sym, then step every PC in [c, e) (guard, fast body, slow body) printing `STEP <pc>`, a
+  ;; backtrace and the caller's six registers, with `nexti` at the slow body's runtime calls; then `BACK <pc>` with the
+  ;; probe's own registers. Frame arguments stay unprinted, which also keeps gdb 9's Python value printer out of the
+  ;; hundreds of backtraces (it aborts gdb's teardown after enough of them).
+  (def lcc-step-script (c e scen calls)
+    (let ((cs "  select-frame 1\n  printf \"CS %lx %lx %lx %lx %lx %lx\\n\", $rbx, $rbp, $r12, $r13, $r14, $r15\n  select-frame 0\n"))
+      (cat "set pagination off\nset confirm off\nset print frame-arguments none\nbreak *0x" (lcc-hex c) "\nrun " scen "\ndelete\nset $n = 0\n"
+           "while ($pc >= 0x" (lcc-hex c) " && $pc < 0x" (lcc-hex e) " && $n < 4000)\n  printf \"STEP %lx\\n\", $pc\n  bt 8\n" cs
+           (if (null calls) "  stepi\n" (cat "  if (" (lcc-call-cond calls) ")\n    nexti\n  else\n    stepi\n  end\n"))
+           "  set $n = $n + 1\nend\nprintf \"BACK %lx\\n\", $pc\nbt 4\n"
+           "printf \"CS0 %lx %lx %lx %lx %lx %lx\\n\", $rbx, $rbp, $r12, $r13, $r14, $r15\ncontinue\nquit\n")))
+  (def lcc-call-cond (calls)
+    (if (null (cdr calls)) (cat "$pc == 0x" (lcc-hex (car calls))) (cat "$pc == 0x" (lcc-hex (car calls)) " || " (lcc-call-cond (cdr calls)))))
+  ;; End address (value + size from llvm-nm -S) of symbol sym in an executable, or -1.
+  (def lcc-sym-end (od-nm exe sym) (!fs-ro !exec)
+    (let ((r (lcc-run (list od-nm "-S" exe)))) (lcc-sym-end-loop (s/split-lines (at r 1)) sym)))
+  (def lcc-sym-end-loop (rows sym)
+    (if (null rows)
+      -1
+      (let ((ts (s/split-ws (car rows))))
+        (if (and (fx= (len ts) 4) (equal (nth 3 ts) sym)) (fx+ (lcc-hexnum (nth 0 ts)) (lcc-hexnum (nth 1 ts))) (lcc-sym-end-loop (cdr rows) sym)))))
+  ;; `(pc mnemonic line)` of every decoded instruction in [a, e) of an executable (llvm-objdump), in address order.
+  (def lcc-insns (od exe a e) (!fs-ro !exec)
+    (let ((r (lcc-run (list od "-d" "--no-show-raw-insn" (cat "--start-address=" (str a)) (cat "--stop-address=" (str e)) exe))))
+      (lcc-insn-loop (s/split-lines (at r 1)) nil)))
+  (def lcc-insn-loop (rows acc)
+    (if (null rows)
+      (reverse acc)
+      (let* ((ts (s/split-ws (car rows))) (h (if (fx>= (len ts) 2) (car ts) ""))
+             (pc (if (and (fx> (len h) 1) (s/ends-with h ":")) (lcc-hexnum (sub h 0 (fx- (len h) 1))) -1)))
+        (lcc-insn-loop (cdr rows) (if (fx>= pc 0) (cons (list pc (nth 1 ts) (car rows)) acc) acc)))))
+  (def lcc-call-p (i) (and (pairp i) (lcc-in (nth 1 i) '("call" "callq"))))
+  (def lcc-call-pcs (dis) (cond ((null dis) nil) ((lcc-call-p (car dis)) (cons (nth 0 (car dis)) (lcc-call-pcs (cdr dis)))) (t (lcc-call-pcs (cdr dis)))))
+  (def lcc-insn-at (dis pc) (cond ((null dis) nil) ((fx= (nth 0 (car dis)) pc) (car dis)) (t (lcc-insn-at (cdr dis) pc))))
+  ;; The decoded instruction after the one at pc (its fallthrough), or nil.
+  (def lcc-insn-after (dis pc) (cond ((or (null dis) (null (cdr dis))) nil) ((fx= (nth 0 (car dis)) pc) (car (cdr dis))) (t (lcc-insn-after (cdr dis) pc))))
+  ;; True when the slow-range stops ss (in order) are decoded instructions of dis that open with the whole slow prologue
+  ;; (its first seven instructions: six pushes, then `sub ..., %rsp`), resume after every runtime call at its fallthrough,
+  ;; and close with a whole epilogue (consecutive `add ..., %rsp`, six pops and `ret`).
+  (def lcc-slow-steps-ok (dis ss)
+    (and (fx>= (len ss) 15) (lcc-all-insns-p dis ss) (lcc-prologue-ok dis ss 0) (lcc-calls-resume-p dis ss) (lcc-epilogue-ok dis (lcc-last-n ss 8))))
+  (def lcc-all-insns-p (dis ss) (or (null ss) (and (pairp (lcc-insn-at dis (car ss))) (lcc-all-insns-p dis (cdr ss)))))
+  (def lcc-prologue-ok (dis ss k)
+    (or (fx>= k 7)
+        (let ((i (nth k dis)))
+          (and (pairp ss) (pairp i) (fx= (car ss) (nth 0 i))
+               (if (fx< k 6) (lcc-in (nth 1 i) '("push" "pushq")) (and (lcc-in (nth 1 i) '("sub" "subq")) (s/contains (nth 2 i) "%rsp")))
+               (lcc-prologue-ok dis (cdr ss) (fx+ k 1))))))
+  (def lcc-calls-resume-p (dis ss)
+    (cond
+      ((null ss) t)
+      ((not (lcc-call-p (lcc-insn-at dis (car ss)))) (lcc-calls-resume-p dis (cdr ss)))
+      (t (let ((nx (lcc-insn-after dis (car ss)))) (and (pairp nx) (pairp (cdr ss)) (fx= (nth 0 nx) (nth 1 ss)) (lcc-calls-resume-p dis (cdr ss)))))))
+  (def lcc-epilogue-ok (dis es)
+    (let ((a (if (fx= (len es) 8) (lcc-insn-at dis (car es)) nil)))
+      (and (pairp a) (lcc-in (nth 1 a) '("add" "addq")) (s/contains (nth 2 a) "%rsp") (lcc-epi-rest dis es 1))))
+  (def lcc-epi-rest (dis es k)
+    (or (null (cdr es))
+        (let ((nx (lcc-insn-after dis (car es))))
+          (and (pairp nx) (fx= (nth 0 nx) (nth 1 es)) (lcc-in (nth 1 nx) (if (fx< k 7) '("pop" "popq") '("ret" "retq")))
+               (lcc-epi-rest dis (cdr es) (fx+ k 1))))))
+  (def lcc-last-n (xs n) (if (fx<= (len xs) n) xs (lcc-last-n (cdr xs) n)))
+  (def lcc-in-range (xs lo hi) (cond ((null xs) nil) ((and (fx>= (car xs) lo) (fx< (car xs) hi)) (cons (car xs) (lcc-in-range (cdr xs) lo hi))) (t (lcc-in-range (cdr xs) lo hi))))
+  (def lcc-count-in-list (xs ys n) (cond ((null xs) n) ((lcc-in (car xs) ys) (lcc-count-in-list (cdr xs) ys (fx+ n 1))) (t (lcc-count-in-list (cdr xs) ys n))))
+  ;; The element of xs right before the first x, or nil.
+  (def lcc-before (xs x) (cond ((or (null xs) (null (cdr xs))) nil) ((equal (nth 1 xs) x) (car xs)) (t (lcc-before (cdr xs) x))))
+  ;; Hex value after tag on the first row starting with it, or -1; the pc of the first `#1` backtrace frame (the return
+  ;; address the first stop unwound to), or -2.
+  (def lcc-tag-hex (rows tag)
+    (cond ((null rows) -1) ((s/starts-with (car rows) tag) (lcc-hexnum (s/trim (sub (car rows) (len tag) (len (car rows)))))) (t (lcc-tag-hex (cdr rows) tag))))
+  (def lcc-ret-pc (rows)
+    (cond
+      ((null rows) -2)
+      ((s/starts-with (car rows) "#1 ")
+       (let ((ts (s/split-ws (car rows)))) (if (and (fx>= (len ts) 2) (s/starts-with (nth 1 ts) "0x")) (lcc-hexnum (sub (nth 1 ts) 2 (len (nth 1 ts)))) -2)))
+      (t (lcc-ret-pc (cdr rows)))))
+  (def lcc-step-pcs (rows acc)
+    (cond
+      ((null rows) (reverse acc))
+      ((s/starts-with (car rows) "STEP ") (lcc-step-pcs (cdr rows) (cons (lcc-hexnum (s/trim (sub (car rows) 5 (len (car rows))))) acc)))
+      (t (lcc-step-pcs (cdr rows) acc))))
+  (def lcc-count-in (xs lo hi n) (cond ((null xs) n) ((and (fx>= (car xs) lo) (fx< (car xs) hi)) (lcc-count-in (cdr xs) lo hi (fx+ n 1))) (t (lcc-count-in (cdr xs) lo hi n))))
+
+  ;; Test #12 odd-save arms (Sol R2-M4) on pc_odd.aln's framed Tier-2 odd_cs: x86-64 saves rbp, rbx and r12..r15 and is
+  ;; stepped live by gdb on both paths; AArch64 pairs its single callee-saved register with xzr (`stp x19, xzr` /
+  ;; `ldp x19, xzr`) and every PC of its fast range must match the frame simulation in both CFI sections.
+  (def lcc-t12-odd (st tools arun alien dir) (!io !fs !fs-ro !exec)
+    (let* ((oc (nth 0 tools)) (gcc (nth 1 tools)) (od (nth 7 tools)) (src (cat (lcc-fix) "/pc_odd.aln"))
+           (xo (cat dir "/odd_x64_g.o")) (ao (cat dir "/odd_a64_g.o")) (xg (cat dir "/odd_x64_glob.o")) (exe (cat dir "/host_odd"))
+           (bx (lcc-build alien src "x86-64-linux" (append (lcc-strict) (list "-g")) xo)) (ba (lcc-build alien src "aarch64-linux" (append (lcc-strict) (list "-g")) ao))
+           (rx (if bx (lcc-records arun xo) nil)) (ra (if ba (lcc-records arun ao) nil)) (x (lcc-rec rx "odd_cs")) (a (lcc-rec ra "odd_cs"))
+           (s1 (lcc-chk st "T12 pc_odd.aln odd_cs is a framed Tier-2 leaf on x86-64-linux (pushes rbx and r12..r15) and aarch64-linux (one stp x19, xzr pair)"
+                 (and x a (fx= (nth 1 x) 2) (fx= (nth 1 a) 2) (fx= (lcc-count (lcc-dis od xo (nth 4 x) (nth 5 x)) "push" 0 0) 6)
+                      (fx= (lcc-count (lcc-dis od ao (nth 4 a) (nth 5 a)) "x19, xzr" 0 0) 3)))))
+      (if (not (and x a))
+        s1
+        (let* ((s2 (lcc-t12-cfi s1 od dir xo rx "x86-64")) (s3 (lcc-t12-cfi s2 od dir ao ra "aarch64"))
+               (fr (lcc-cfi-split (s/split-lines (at (lcc-run (list "readelf" "--debug-dump=frames-interp" ao)) 1)) nil))
+               (ins (lcc-a64-insts (s/split-lines (lcc-dis od ao (nth 4 a) (nth 5 a))) nil))
+               (d (lcc-a64-pc-cfi (car fr) a ins)) (e (lcc-a64-pc-cfi (cdr fr) a ins))
+               (s4 (lcc-chk s3 (cat "T12 aarch64 odd_cs: at every PC of the fast range (" (str (len ins)) ": entry, pre-save, stp x19, xzr, body, ldp x19, xzr restore, "
+                                    "ret, bailout stub and b) the .debug_frame and .eh_frame rows match the frame simulation" (if d "" " [.debug_frame FAIL]") (if e "" " [.eh_frame FAIL]"))
+                     (and d e (fx> (len ins) 20))))
+               (s5 (lcc-chk s4 "T12 aarch64 odd_cs: the frame simulation rejects the same .debug_frame rows doctored to a wrong x19 save slot (c-32 to c-24) or a wrong CFA (x29+16 to x29+24)"
+                     (and (not (lcc-a64-pc-cfi (lcc-doctor (car fr) "c-32" "c-24") a ins)) (not (lcc-a64-pc-cfi (lcc-doctor (car fr) "x29+16" "x29+24") a ins)))))
+               (ok (and (lcc-globalize oc xo xg rx)
+                        (lcc-ok-p (lcc-run (list gcc "-std=gnu11" "-O0" "-g" "-no-pie" "-o" exe (cat (lcc-fix) "/host_odd.c") (cat (lcc-fix) "/cs_x64.S") xg "-lm" "-pthread"))))))
+          (if (not ok)
+            (lcc-chk s5 "T12 x86-64-linux: odd_cs gdb host links" nil)
+            (lcc-t12-gdb-neg (lcc-gdb-steps (lcc-gdb-steps s5 tools dir exe "odd_cs" "cs_odd_ovf" t "x86-64-linux") tools dir exe "odd_cs" "cs_odd_ok" nil "x86-64-linux")
+              tools dir xg))))))
+  (def lcc-doctor (rows old new) (if (null rows) nil (cons (s/replace-all (car rows) old new) (lcc-doctor (cdr rows) old new))))
+  (def lcc-rec (recs nm) (cond ((null recs) nil) ((equal (nth 0 (car recs)) nm) (car recs)) (t (lcc-rec (cdr recs) nm))))
+  (def lcc-dis (od obj a n) (!fs-ro !exec)
+    (at (lcc-run (list od "-d" "--no-show-raw-insn" (cat "--start-address=" (str a)) (cat "--stop-address=" (str (fx+ a n))) obj)) 1))
+
+  ;; ---- AArch64 per-PC semantic CFI (Sol R2-M4) ----
+  ;; Decoded instructions `(pc mnemonic tokens pre post text)` of an llvm-objdump listing: operand tokens without commas,
+  ;; brackets or `#`, registers spelled x29 / x30 for fp / lr, pre / post the `]!` / `], #` writeback forms.
+  (def lcc-a64-insts (rows acc)
+    (if (null rows)
+      (reverse acc)
+      (let* ((r (car rows)) (i (string-find r ":" 0)) (pc (if (fx> i 0) (lcc-hexnum (s/trim (sub r 0 i))) -1))
+             (ts (if (fx>= pc 0) (s/split-ws (lcc-a64-norm (sub r (fx+ i 1) (len r)))) nil)))
+        (lcc-a64-insts (cdr rows) (if (and (fx>= pc 0) (pairp ts)) (cons (list pc (car ts) (lcc-a64-regs (cdr ts) nil) (s/contains r "]!") (s/contains r "], #") r) acc) acc)))))
+  (def lcc-a64-norm (x) (s/replace-all (s/replace-all (s/replace-all (s/replace-all (s/replace-all x "," " ") "[" " ") "]" " ") "!" " ") "#" " "))
+  (def lcc-a64-regs (ts acc)
+    (cond ((null ts) (reverse acc))
+          ((equal (car ts) "fp") (lcc-a64-regs (cdr ts) (cons "x29" acc)))
+          ((equal (car ts) "lr") (lcc-a64-regs (cdr ts) (cons "x30" acc)))
+          ((and (s/starts-with (car ts) "w") (fx> (lcc-a64-rn (cat "x" (sub (car ts) 1 (len (car ts))))) -1)) (lcc-a64-regs (cdr ts) (cons (cat "x" (sub (car ts) 1 (len (car ts)))) acc)))
+          (t (lcc-a64-regs (cdr ts) (cons (car ts) acc)))))
+  ;; Register number of "xN", or -1.
+  (def lcc-a64-rn (t0) (if (and (fx>= (len t0) 2) (equal (sub t0 0 1) "x")) (let ((v (string-to-number (sub t0 1 (len t0))))) (if (numberp v) v -1)) -1))
+  ;; Signed immediate of a token ("-16", "0x30", "16"), or 0.
+  (def lcc-a64-imm (t0)
+    (cond ((s/starts-with t0 "-") (fx- 0 (lcc-a64-imm (sub t0 1 (len t0))))) ((s/starts-with t0 "0x") (lcc-hexnum (sub t0 2 (len t0))))
+          (t (let ((v (string-to-number t0))) (if (numberp v) v 0)))))
+
+  ;; True when, simulating ins from the fast entry (state #(a f m): sp = S0 - a, x29 = S0 - f or f = -1 while x29 is the
+  ;; caller's, m maps a tracked register to `(holds . slot)`), the resolved row at every reachable PC has CFA `sp+a` or
+  ;; `x29+f`, `s` only for registers still holding the caller's value and `c-N` only where [S0 - N] holds it.
+  (def lcc-a64-pc-cfi (rows r ins)
+    (let* ((fde (lcc-cfi-fde rows (nth 4 r))) (cols (if fde (car fde) nil)) (ts (lcc-a64-tracked cols)))
+      (and fde (pairp ts) (lcc-a64-sim ins (car fde) (nth 1 fde) ts (vec 0 -1 (lcc-a64-m0 ts (map))) (map) (fx+ (nth 4 r) (nth 5 r))))))
+  (def lcc-a64-tracked (cols) (cond ((null cols) nil) ((equal (car cols) "ra") (cons "x30" (lcc-a64-tracked (cdr cols)))) (t (cons (car cols) (lcc-a64-tracked (cdr cols))))))
+  (def lcc-a64-m0 (ts m) (if (null ts) m (lcc-a64-m0 (cdr ts) (put m (car ts) (cons t nil)))))
+  (def lcc-a64-col (nm) (if (equal nm "x30") "ra" nm))
+  (def lcc-a64-sim (ins cols tbl ts cur pend hi)
+    (if (null ins)
+      t
+      (let* ((i (car ins)) (pc (nth 0 i)) (p (if (has pend pc) (get pend pc) nil)) (st (if (null cur) p cur)))
+        (cond
+          ((and cur p (not (equal cur p))) nil)
+          ((null st) (lcc-a64-sim (cdr ins) cols tbl ts nil pend hi))
+          ((not (lcc-a64-row-ok (lcc-row-at tbl pc nil) cols ts st)) nil)
+          (t (let* ((n (lcc-a64-step i st ts)) (tg (lcc-a64-target i)) (op (nth 1 i))
+                    (pend1 (if (and (fx>= tg 0) (fx< tg hi)) (put pend tg n) pend))
+                    (term (or (equal op "ret") (equal op "b"))))
+               (lcc-a64-sim (cdr ins) cols tbl ts (if term nil n) pend1 hi)))))))
+  ;; In-range branch target of i (a hex token right after the mnemonic), or -1.
+  (def lcc-a64-target (i)
+    (let ((op (nth 1 i)) (ts (nth 2 i)))
+      (cond
+        ((not (or (equal op "b") (s/starts-with op "b.") (lcc-in op '("cbz" "cbnz" "tbz" "tbnz")))) -1)
+        (t (lcc-a64-hex-tok ts)))))
+  (def lcc-a64-hex-tok (ts) (cond ((null ts) -1) ((s/starts-with (car ts) "0x") (lcc-hexnum (sub (car ts) 2 (len (car ts))))) (t (lcc-a64-hex-tok (cdr ts)))))
+  (def lcc-a64-row-ok (row cols ts st)
+    (and row (let* ((cfa (nth 1 row)) (a (vec-ref st 0)) (f (vec-ref st 1)))
+               (and (or (equal cfa (cat "sp+" (str a))) (and (fx>= f 0) (equal cfa (cat "x29+" (str f)))))
+                    (lcc-a64-regs-ok cols row ts (vec-ref st 2))))))
+  (def lcc-a64-regs-ok (cols row ts m)
+    (or (null ts)
+        (let ((rule (lcc-rule cols row (lcc-a64-col (car ts)))) (h (get m (car ts))))
+          (and (stringp rule)
+               (cond ((equal rule "s") (car h)) ((s/starts-with rule "c-") (equal (cdr h) (lcc-a64-imm (sub rule 2 (len rule))))) (t nil))
+               (lcc-a64-regs-ok cols row (cdr ts) m)))))
+  ;; Frame-state transfer of one decoded instruction.
+  (def lcc-a64-step (i st ts)
+    (let* ((op (nth 1 i)) (rs (nth 2 i)) (a (vec-ref st 0)) (f (vec-ref st 1)) (m (vec-ref st 2)) (r0 (if (pairp rs) (car rs) "")) (r1 (if (pairp (cdr rs)) (nth 1 rs) "")))
+      (cond
+        ((and (equal op "stp") (equal (nth 2 rs) "sp") (nth 3 i))
+         (let ((a1 (fx- a (lcc-a64-imm (nth 3 rs))))) (vec a1 f (lcc-a64-save (lcc-a64-save m r0 a1) r1 (fx- a1 8)))))
+        ((and (equal op "stp") (equal (nth 2 rs) "x29") (fx>= f 0))
+         (let ((nn (fx- f (lcc-a64-imm (nth 3 rs))))) (vec a f (lcc-a64-save (lcc-a64-save m r0 nn) r1 (fx- nn 8)))))
+        ((and (equal op "ldp") (equal (nth 2 rs) "sp") (nth 4 i))
+         (vec (fx- a (lcc-a64-imm (nth 3 rs))) (if (equal r0 "x29") -1 f) (lcc-a64-load (lcc-a64-load m r0 a) r1 (fx- a 8))))
+        ((and (equal op "ldp") (equal (nth 2 rs) "x29") (fx>= f 0))
+         (let ((nn (fx- f (lcc-a64-imm (nth 3 rs))))) (vec a f (lcc-a64-load (lcc-a64-load m r0 nn) r1 (fx- nn 8)))))
+        ((and (equal op "mov") (equal r0 "x29") (equal r1 "sp")) (vec a a (lcc-a64-clob m "x29")))
+        ((and (equal op "mov") (equal r0 "sp") (equal r1 "x29") (fx>= f 0)) (vec f f m))
+        ((and (equal op "sub") (equal r0 "sp") (equal r1 "sp")) (vec (fx+ a (lcc-a64-imm (nth 2 rs))) f m))
+        ((and (equal op "add") (equal r0 "sp") (equal r1 "sp")) (vec (fx- a (lcc-a64-imm (nth 2 rs))) f m))
+        ((and (lcc-in op '("stur" "str")) (equal r1 "x29") (fx>= f 0)) (vec a f (lcc-a64-kill m (lcc-a64-mkeys m) (fx- f (lcc-a64-imm (nth 2 rs))))))
+        ((and (lcc-in op '("stur" "str")) (equal r1 "sp")) (vec a f (lcc-a64-kill m (lcc-a64-mkeys m) (fx- a (lcc-a64-imm (nth 2 rs))))))
+        ((lcc-a64-nowrite-p op) (vec a f m))
+        (t (vec a f (lcc-a64-clob m r0))))))
+  ;; True for mnemonics that write no GPR (stores, compares, branches, ret, nop).
+  (def lcc-a64-nowrite-p (op)
+    (or (s/starts-with op "st") (s/starts-with op "cmp") (s/starts-with op "cmn") (s/starts-with op "tst") (equal op "b") (s/starts-with op "b.")
+        (lcc-in op '("cbz" "cbnz" "tbz" "tbnz" "ret" "nop"))))
+  ;; Store of register r's current value at [S0 - nn]: a tracked register still holding the caller's value gains slot nn.
+  (def lcc-a64-save (m r nn) (let ((h (get m r))) (if (and h (car h)) (put m r (cons t nn)) m)))
+  ;; Load of r from [S0 - nn]: r holds the caller's value again exactly when nn is its slot.
+  (def lcc-a64-load (m r nn) (let ((h (get m r))) (if h (put m r (cons (equal (cdr h) nn) (cdr h))) m)))
+  ;; Any other write of r: it no longer holds the caller's value.
+  (def lcc-a64-clob (m r) (let ((h (get m r))) (if h (put m r (cons nil (cdr h))) m)))
+  ;; An 8-byte store at [S0 - nn] overwrites the slot of every tracked register saved there.
+  (def lcc-a64-kill (m ks nn)
+    (cond ((null ks) m) ((equal (cdr (get m (car ks))) nn) (lcc-a64-kill (put m (car ks) (cons (car (get m (car ks))) nil)) (cdr ks) nn)) (t (lcc-a64-kill m (cdr ks) nn))))
+  (def lcc-a64-mkeys (m) (map-keys m))
+
+  ;; ===========================================================================================================
+  ;; Test #15a full replay through the compiler
+  ;; ===========================================================================================================
+
+  (def lcc-t15a-replay (st comp alien dir) (!io !fs !fs-ro !exec)
+    (let* ((k (cat dir "/k_noexp.aln")) (f (cat dir "/f_noexp.aln")) (ka (cat dir "/k.airl")) (fa (cat dir "/f.airl"))
+           (_w1 (write-file k (lcc-strip-export (read-file "bench/leaf_cabi/kernels.aln"))))
+           (_w2 (write-file f (lcc-strip-export (read-file (cat (lcc-fix) "/pc_f64.aln")))))
+           (r1 (lcc-run (list alien "--file" k "-O2" "--strict-types" "--caps" "ffi" "--emit-air-l")))
+           (r2 (lcc-run (list alien "--file" f "-O2" "--emit-air-l")))
+           (_w3 (write-file ka (at r1 1))) (_w4 (write-file fa (at r2 1))))
+      (lcc-replay-loop st comp
+        (list (list ka "add1-int-pure" "((\"x\" . \"i64\"))" "i64") (list ka "read-u8" "((\"p\" . \"c-ptr\"))" "i64")
+              (list ka "write-i32" "((\"p\" . \"c-ptr\") (\"v\" . \"i64\"))" "i64") (list ka "pkt-parse" "((\"p\" . \"c-ptr\") (\"out\" . \"c-ptr\"))" "int")
+              (list ka "u64-mix" "((\"a\" . \"u64\") (\"b\" . \"u64\"))" "u64") (list fa "f64-id" "((\"a\" . \"f64\"))" "f64")
+              (list fa "f64-add" "((\"a\" . \"f64\") (\"b\" . \"f64\"))" "f64") (list fa "f64-add-raw" "((\"a\" . \"f64\") (\"b\" . \"f64\"))" "f64")
+              (list fa "mix-4" "((\"a\" . \"f64\") (\"n\" . \"i64\") (\"b\" . \"f64\") (\"c\" . \"bool\"))" "f64")))))
+  (def lcc-strip-export (src) (lcc-join-lines (lcc-drop-export (s/split-lines src) nil)))
+  (def lcc-drop-export (rows acc) (cond ((null rows) (reverse acc)) ((s/starts-with (car rows) "(export-c") (lcc-drop-export (cdr rows) acc)) (t (lcc-drop-export (cdr rows) (cons (car rows) acc)))))
+  (def lcc-join-lines (rows) (if (null rows) "" (cat (car rows) "\n" (lcc-join-lines (cdr rows)))))
+  (def lcc-replay-loop (st comp cs) (!io !fs-ro !exec)
+    (if (null cs)
+      st
+      (let* ((c (car cs))
+             (r (lcc-run (list comp "--call" "xa-be-leaf-st-replay-file" "--args" (cat "(\"" (nth 0 c) "\" \"" (nth 1 c) "\" " (nth 2 c) " \"" (nth 3 c) "\")"))))
+             (v (if (lcc-ok-p r) (car (parse-lisp (at r 1))) nil)))
+        (lcc-replay-loop
+          (lcc-chk st (cat "T15a " (nth 1 c) ": full replay from fn-pre to exact ref == lfn-unpriv, unprivileged verify, one AIR return type, lfn = lfn-unpriv + (no-tc noguard)"
+                           (if (pairp v) (cat " tags " (str (nth 5 v))) ""))
+            (and (pairp v) (nth 0 v) (nth 1 v) (nth 2 v) (nth 3 v) (nth 4 v)))
+          comp (cdr cs)))))
+
+  ;; ===========================================================================================================
+  ;; Entry
+  ;; ===========================================================================================================
+
+  (def lcc-partc (st comp alien dir) (!io !fs !fs-ro !exec)
+    (let* ((arun (cat (sh/dirname alien) "/alien-run"))
+           (od (lcc-tool "LLVM_OBJDUMP" '("llvm-objdump") '("/opt/llvm/bin/llvm-objdump" "/usr/bin/llvm-objdump")))
+           (oc (lcc-tool "LLVM_OBJCOPY" '("llvm-objcopy") '("/opt/llvm/bin/llvm-objcopy" "/usr/bin/llvm-objcopy")))
+           (nm (lcc-tool "LLVM_NM" '("llvm-nm") '("/opt/llvm/bin/llvm-nm" "/usr/bin/llvm-nm")))
+           (gcc (lcc-tool "GCC" '("gcc") '("/usr/bin/gcc")))
+           (gdb (lcc-tool "GDB" '("gdb") '("/usr/local/bin/gdb" "/usr/bin/gdb")))
+           (clang (lcc-tool "CLANG" '("clang") '("/usr/bin/clang")))
+           (lld (lcc-tool "LLD" '("ld.lld") '("/usr/bin/ld.lld")))
+           (qemu (sh/find-qemu-aarch64))
+           (tools (list oc gcc gdb nm clang lld qemu od))
+           (s0 (lcc-chk st "Part C: compiler self-tests (Win64 XMM temporaries and picker negative, metadata schema, Mach-O layout, all Part A/B suites)"
+                 (s/contains (lcc-out (lcc-run (list comp "--call" "xa-be-leaf-selftest-all"))) "partc=OK"))))
+      (if (or (null od) (null oc) (null nm) (null gcc))
+        (lcc-skip s0 "Part C object and live groups" "llvm-objdump, llvm-objcopy, llvm-nm or gcc")
+        (let* ((src (cat (lcc-fix) "/pc.aln"))
+               (tgs '("x86-64-linux" "x86-64-linux-android" "x86-64-pc-windows-msvc" "aarch64-linux" "aarch64-linux-android" "aarch64-apple-darwin"))
+               (objs (lcc-build-all alien src dir tgs nil))
+               (s1 (lcc-chk s0 "Part C kernels build for 6 targets" (fx= (len objs) 6)))
+               (s2 (lcc-static-tiers s1 arun dir objs))
+               (w64 (cdr (lcc-assoc "x86-64-pc-windows-msvc" objs)))
+               (s3 (lcc-chk s2 "T1 x86-64-pc-windows-msvc: Tier-2 kernels decline with zero fast bodies (no xa_lf_fast_rd_u8 / xa_lf_fast_wr_i32)"
+                     (let ((o (at (lcc-run (list nm w64)) 1))) (and (not (s/contains o "xa_lf_fast_rd_u8")) (not (s/contains o "xa_lf_fast_wr_i32"))))))
+               (s4 (lcc-chk s3 "T11 x86-64-pc-windows-msvc: no selected c-sym or fast range names xmm6..xmm15 (Win64 leaf frames pick XMM temporaries from (5 4 3 2 1 0))"
+                     (lcc-w64-clean-p od w64 (lcc-records arun w64))))
+               (s4w (lcc-w64-live s4 tools arun dir w64))
+               (s5 (lcc-x64-live s4w tools arun dir "x86-64-linux" (cdr (lcc-assoc "x86-64-linux" objs))))
+               (s6 (lcc-x64-live s5 tools arun dir "x86-64-linux-android" (cdr (lcc-assoc "x86-64-linux-android" objs))))
+               (s7 (lcc-x64-extra s6 tools arun alien dir "x86-64-linux"))
+               (s8 (lcc-x64-extra s7 tools arun alien dir "x86-64-linux-android"))
+               (s9 (lcc-a64-live s8 tools arun dir (cdr (lcc-assoc "aarch64-linux" objs))))
+               (s10 (lcc-t7a s9 alien dir))
+               (s11 (lcc-f64-tiers s10 arun alien dir))
+               (s12 (lcc-t15a-replay s11 comp alien dir))
+               (s13 (lcc-t12 s12 tools arun alien dir src))
+               (s14 (lcc-t9-replay s13 tools comp dir)))
+          (lcc-gate s14 arun)))))
+
+  ;; Test #9 full replay, live: the compiler writes the selected Tier-2 fast bodies of the synthetic two-parameter R11 u64
+  ;; fixture (`xa-be-leaf-st-write-t9`); host_t9.c runs INT64_MIN / -1 (quotient INT64_MIN, remainder 0), truncating
+  ;; signed cases, and the b = 0 bailout on x86-64 and under qemu-aarch64.
+  (def lcc-t9-replay (st tools comp dir) (!io !fs !fs-ro !exec)
+    (let* ((gcc (nth 1 tools)) (clang (nth 4 tools)) (lld (nth 5 tools)) (qemu (nth 6 tools))
+           (xo (cat dir "/t9_x64.o")) (xe (cat dir "/t9_x64")) (host (cat (lcc-fix) "/host_t9.c"))
+           (okx (and (lcc-call-t-p comp "xa-be-leaf-st-write-t9" (cat "(\"x86-64\" \"" xo "\")"))
+                     (lcc-ok-p (lcc-run (list gcc "-O2" "-o" xe host xo)))))
+           (s1 (lcc-chk st "T9 x86-64-linux: full-replay two-parameter R11 u64 sdiv / srem fast bodies give INT64_MIN / -1 = INT64_MIN rem 0, and b = 0 bails"
+                 (and okx (s/contains (lcc-out (lcc-run (list xe))) "T9R_OK")))))
+      (if (or (null clang) (null lld) (null qemu))
+        (lcc-skip s1 "T9 aarch64-linux full-replay division arm" "clang, ld.lld or qemu-aarch64")
+        (let* ((ao (cat dir "/t9_a64.o")) (ho (cat dir "/t9h_a64.o")) (ae (cat dir "/t9_a64"))
+               (oka (and (lcc-call-t-p comp "xa-be-leaf-st-write-t9" (cat "(\"aarch64\" \"" ao "\")"))
+                         (lcc-ok-p (lcc-run (list clang "--target=aarch64-linux-gnu" "-ffreestanding" "-fno-stack-protector" "-nostdlib" "-O2" "-DFREESTANDING" "-c" host "-o" ho)))
+                         (lcc-ok-p (lcc-run (list lld "-static" "-o" ae ho ao))))))
+          (lcc-chk s1 "T9 aarch64-linux: full-replay two-parameter R11 u64 sdiv / srem fast bodies give INT64_MIN / -1 = INT64_MIN rem 0, and b = 0 bails"
+            (and oka (fx= (at (lcc-run (list qemu ae)) 0) 0)))))))
+
+  ;; Build src for every target of tgs: `((target . obj) ...)` for the successful builds.
+  (def lcc-build-all (alien src dir tgs acc) (!fs-ro !exec)
+    (if (null tgs)
+      (reverse acc)
+      (let ((o (cat dir "/pc_" (car tgs) ".o")))
+        (lcc-build-all alien src dir (cdr tgs) (if (lcc-build alien src (car tgs) (lcc-strict) o) (cons (cons (car tgs) o) acc) acc)))))
+
+  ;; Test #15a: the four f64 arms are selected Tier 1 on all 8 native targets.
+  (def lcc-f64-tiers (st arun alien dir) (!io !fs-ro !exec)
+    (lcc-f64-tiers-loop st arun alien dir '("x86-64-linux" "x86-64-linux-android" "x86-64-pc-windows-msvc" "aarch64-linux" "aarch64-linux-android"
+                                           "aarch64-apple-darwin" "aarch64-apple-ios" "aarch64-apple-ios-sim")))
+  (def lcc-f64-tiers-loop (st arun alien dir ts) (!io !fs-ro !exec)
+    (if (null ts)
+      st
+      (let* ((o (cat dir "/f64t_" (car ts) ".o")) (b (lcc-build alien (cat (lcc-fix) "/pc_f64.aln") (car ts) (list "-O2" "--lib") o))
+             (recs (if b (lcc-records arun o) nil))
+             (want '(("leaf_f64_id" 1) ("leaf_f64_add" 1) ("leaf_f64_add_raw" 1) ("leaf_mix_4" 1))))
+        (lcc-f64-tiers-loop (lcc-chk st (cat "T15a " (car ts) ": f64 arms selected Tier 1 " (lcc-tiers-str recs want)) (and b (lcc-tiers-ok-p recs want)))
+          arun alien dir (cdr ts)))))
+
+  ;; Test #12: per-PC CFI (x86-64 and AArch64 `-g` objects) and the live gdb arm (x86-64 SysV).
+  (def lcc-t12 (st tools arun alien dir src) (!io !fs !fs-ro !exec)
+    (let* ((od (nth 7 tools)) (oc (nth 0 tools))
+           (gx (cat dir "/pcg_g_x64.o")) (ga (cat dir "/pcg_g_a64.o"))
+           (bx (lcc-build alien src "x86-64-linux" (append (lcc-strict) (list "-g")) gx))
+           (ba (lcc-build alien src "aarch64-linux" (append (lcc-strict) (list "-g")) ga))
+           (s1 (lcc-chk st "T12 -O2 -g Part C objects build (x86-64-linux, aarch64-linux)" (and bx ba))))
+      (if (not (and bx ba))
+        s1
+        (let* ((rx (lcc-records arun gx)) (ra (lcc-records arun ga))
+               (s2 (lcc-t12-cfi s1 od dir gx rx "x86-64"))
+               (s3 (lcc-t12-cfi s2 od dir ga ra "aarch64"))
+               (gg (cat dir "/pcg_g_x64_glob.o"))
+               (s4 (if (lcc-globalize oc gx gg rx) (lcc-t12-gdb s3 tools dir "x86-64-linux" gg) (lcc-chk s3 "T12 globalize the -g object" nil))))
+          (lcc-t12-odd s4 tools arun alien dir)))))
+
+  ;; Test #12 per-format gate: the Section 6.3 qualification gate over ELF, COFF, and Mach-O, then its self-tests.
+  (def lcc-gate (st arun) (!io !fs-ro !exec)
+    (let* ((r (lcc-run (list arun "bench/leaf_cabi/qualify.aln"))) (o (at r 1)))
+      (lcc-chk st (cat "T12 / Section 6.3 qualify.aln: every kernel at its per-target tier on ELF, COFF, Mach-O (+ -g invariance) and every gate self-test "
+                       (lcc-last-line o))
+        (and (lcc-ok-p r) (s/contains o " FAIL=0 ")))))
+  (def lcc-last-line (o) (let ((ls (s/split-lines (s/trim o)))) (if (null ls) "" (nth (fx- (len ls) 1) ls)))))

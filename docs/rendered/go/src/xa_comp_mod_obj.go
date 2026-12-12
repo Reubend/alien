@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 208 fns, 0 structs | 23 effectful]
+// [Alien pure view (go) | 210 fns, 0 structs | 24 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -2075,6 +2075,7 @@ func xaObjEmitElfWithDbg(bundle any, cmod any, td any) any {
 			xaCmodXcmdbg(cmod),
 			xaCmodXcmfuns(cmod),
 			func() any { if pairp(tt) { return alHead(tt) }; return nil }(),
+			xaObjBLeafUnw(alHead(sp)),
 		}
 		return xaDwarfObjAddExt(obj, dbg, extra)
 	}
@@ -2222,16 +2223,21 @@ func xaObjFinishX64Tmpl(cmod0 any, topFn any, libP any, libPfx any, exps any, ex
 		alCons(alSym("rt-bss-labels"), rtBssLabels),
 		alCons(alSym("target"), tgtDesc),
 	}
-	bundle := xaObjX64EmitBundleWithTmpl(
+	bundle := xaObjLeafAttach(
+		xaObjX64EmitBundleWithTmpl(
+			ncode,
+			ndata,
+			alHead(alTail(rtSplit)),
+			gdefs,
+			extSyms,
+			bopts,
+			rtPos,
+			rtSdefs,
+			rtCacc,
+		),
 		ncode,
-		ndata,
-		alHead(alTail(rtSplit)),
-		gdefs,
-		extSyms,
-		bopts,
-		rtPos,
-		rtSdefs,
-		rtCacc,
+		"x86-64",
+		func() any { if alTruthy(libP) { return expCsyms }; return nil }(),
 	)
 	return xaObjEmitElfWithDbg(bundle, modf, tgtDesc)
 }
@@ -2479,7 +2485,12 @@ func xaObjFinishX64(cmod0 any, lmod any, topFn any, fnLblMap any, dataMap any, l
 				alCons(alSym("win64"), win64P),
 				alCons(alSym("target"), tgtDesc),
 			}
-			bundle := xaEmitX64ObjBundleOpts(ncode, ndata, alHead(alTail(rtSplit)), gdefs, extSyms, bopts)
+			bundle := xaObjLeafAttach(
+				xaEmitX64ObjBundleOpts(ncode, ndata, alHead(alTail(rtSplit)), gdefs, extSyms, bopts),
+				ncode,
+				"x86-64",
+				func() any { if alTruthy(libP) { return expCsyms }; return nil }(),
+			)
 			if ((!(tgtDesc == nil)) && alTruthy(xaTgtCoffP(tgtDesc))) {
 				dbg := func() any { if (xaListLen(tgtDesc) > 8) { return nth(8, tgtDesc) }; return nil }()
 				if (dbg == nil) {
@@ -2961,7 +2972,12 @@ func xaObjA64BuildBundle(ir any, libP any, libPfx any, minos any, sdk any, exts 
 		alCons(alSym("sdk"), xaObjParseVer(sdk)),
 		alCons(alSym("bss-lbls"), nth(4, ir)),
 	}
-	bundle := xaBeA64EmitObjBundle(nth(0, ir), nth(1, ir), nth(2, ir), nth(3, ir), nil, tgtDesc, opts)
+	bundle := xaObjLeafAttach(
+		xaBeA64EmitObjBundle(nth(0, ir), nth(1, ir), nth(2, ir), nth(3, ir), nil, tgtDesc, opts),
+		nth(0, ir),
+		"aarch64",
+		xaBeLeafGmExports(nth(3, ir), libP, libPfx),
+	)
 	_xchk := xaObjCheckExts(xaObjBExts(bundle), xaObjAllowedExtsTd(exts, tgtDesc))
 	return bundle
 }
@@ -2990,7 +3006,7 @@ func xaObjFinishA64(cmod0 any, lmod any, topFn any, fnLblMap any, dataMap any, l
 	if alTruthy(xaTgtAppleP(tgtDesc)) {
 		sp := func() any { if (dbg == nil) { return alCons(bundle, nil) }; return xaDwoSplitXdbgBundle(bundle) }()
 		pb := xaObjPruneBssBundle(alHead(sp))
-		obj := xaObjMachoEmit(pb)
+		obj := xaObjLeafAppleEmit(pb, tgtDesc)
 		if (dbg == nil) {
 			return obj
 		} else {
@@ -3000,6 +3016,7 @@ func xaObjFinishA64(cmod0 any, lmod any, topFn any, fnLblMap any, dataMap any, l
 				dctx,
 				xaCmodXcmfuns(cmod0),
 				func() any { if pairp(tt) { return alHead(tt) }; return nil }(),
+				xaObjBLeafUnw(pb),
 			}
 			return xaDwarfObjMachoAddExt(obj, dbg, alCons(xaObjBLocals(pb), xaObjBGlobals(pb)), extra)
 		}
@@ -3014,6 +3031,7 @@ func xaObjFinishA64(cmod0 any, lmod any, topFn any, fnLblMap any, dataMap any, l
 			dctx,
 			xaCmodXcmfuns(cmod0),
 			func() any { if pairp(tt) { return alHead(tt) }; return nil }(),
+			xaObjBLeafUnw(alHead(sp)),
 		}
 		return xaDwarfObjAddExt(obj, dbg, extra)
 	}
@@ -4090,8 +4108,16 @@ func xaCompileAirObjCli() any {
 // local
 // !caps: (!io !fs !exec !try !jit)
 func xaCompileAirObjCliHosted(av any) any {
-	defaults := alPut(alPut(alPut(alPut(map[any]any{}, "target", "x86-64-linux"), "caps", "all"), "shake", true), "lib-prefix", "")
-	opts := xaObjCliParse(av, defaults)
+	return xaCompileAirObjCliOpts(xaObjCliParse(av, xaObjCliHostedDefaults()))
+}
+
+func xaObjCliHostedDefaults() any {
+	return alPut(alPut(alPut(alPut(map[any]any{}, "target", "x86-64-linux"), "caps", "all"), "shake", true), "lib-prefix", "")
+}
+
+// Hosted object CLI over a parsed options map (also run by the harness-only Test #12 Apple negative control).
+// !caps: (!io !fs !exec !try !jit)
+func xaCompileAirObjCliOpts(opts any) any {
 	outObj := alGet(opts, "out-obj")
 	_ochk := func() any { if (stringp(outObj) && (alLen(outObj) > 0)) { return true }; return func() any { panic("xa-compile-air-obj-cli: missing --out-obj <path.o>") }() }()
 	man := alGet(opts, "manifest")
@@ -4150,9 +4176,9 @@ func xaCompileAirObjCliHosted(av any) any {
 		if (!(wo1 == nil)) {
 			return xaAppendFast(td0, []any{wo1})
 		} else if (!(adbg == nil)) {
-			return xaAppendFast(td0, []any{adbg})
+			return xaObjLeafTwinTd(xaAppendFast(td0, []any{adbg}), opts)
 		} else {
-			return td0
+			return xaObjLeafTwinTd(td0, opts)
 		}
 	}()
 	libP := (!(alGet(opts, "lib") == nil))

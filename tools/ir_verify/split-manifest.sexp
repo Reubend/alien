@@ -4,7 +4,7 @@
 ;; tools/xa_ir_verify.aln as --source-file; the later decomposition changes the shards and splits
 ;; xa_irv_tests_neg.aln into xa_irv_tests_neg_a.aln + xa_irv_tests_neg_b.aln.
 ;; Post-split additions (outside the historical slice rules):
-;; xa_irv_elf_bind.aln, xa_irv_tests_sip.aln.
+;; xa_irv_elf_bind.aln, xa_irv_tests_sip.aln, xa_irv_tests_leaf.aln.
 (split-manifest
   (source "tools/xa_ir_verify.aln")
   (default "tools/xa_ir_verify.aln")

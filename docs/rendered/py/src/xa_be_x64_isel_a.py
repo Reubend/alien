@@ -447,7 +447,7 @@ def xa_be_x64_load_extra_params_loop(extras, fr, st):
                                     )(xa_be_x64_emit([70, 11, 0], __th_2))
                             )(xa_be_x64_emit([98, 5, tmp0, tx], __th_1))
                     )(st)
-            )(xa_be_x64_pick_xmm_temp(None), xa_be_x64_fr_tmp0(fr))
+            )(xa_be_x64_pick_xmm_temp(fr, None), xa_be_x64_fr_tmp0(fr))
         ) if al_eq(rk, sym("simd")) else ((
             (
                 lambda __th_1:
@@ -1506,7 +1506,7 @@ def xa_be_x64_store_to_mem(ty, base_reg, disp, op_val, sc_p, loc_map, vmap, fr, 
                                 )(xa_be_x64_load_op_xmm(op_val, t0, loc_map, vmap, fr, data_map, __th_2))
                         )(xa_be_x64_emit_xmm_tmp_save(fr, 5, tmp1, t0, __th_1))
                 )(st)
-        )(xa_be_x64_pick_xmm_temp(None), xa_be_x64_fr_tmp1(fr))
+        )(xa_be_x64_pick_xmm_temp(fr, None), xa_be_x64_fr_tmp1(fr))
     ) if al_equal(ty, "f64") else ((
         lambda need_cvt:
             (
@@ -1533,7 +1533,7 @@ def xa_be_x64_store_to_mem(ty, base_reg, disp, op_val, sc_p, loc_map, vmap, fr, 
                                         )(xa_be_x64_load_op_xmm(op_val, t0, loc_map, vmap, fr, data_map, s0))
                                 )(xa_be_x64_emit_xmm_tmp_save(fr, 5, tmp1, t0, st))
                         )(xa_be_x64_fr_tmp1(fr))
-                )(xa_be_x64_pick_xmm_temp(None))
+                )(xa_be_x64_pick_xmm_temp(fr, None))
             )
     )((
             al_bool((not al_truthy(v_var_p))) and

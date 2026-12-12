@@ -360,7 +360,7 @@
                ((eq rk 'simd)
                 (if (eq (car xloc) 'xmm)
                   (->> st (xa-be-x64-emit (list 70 11 0)) (xa-be-x64-emit (list 97 (cdr xloc) 11 off)))
-                  (let ((tx (xa-be-x64-pick-xmm-temp nil))
+                  (let ((tx (xa-be-x64-pick-xmm-temp fr nil))
                         (tmp0 (xa-be-x64-fr-tmp0 fr)))
                     (->> st
                       (xa-be-x64-emit (list 98 5 tmp0 tx))
@@ -1131,7 +1131,7 @@
              ((equal ty "f64")
               (if (fx>= vx 0)
                 (xa-be-x64-emit (list 96 base-reg disp vx) st)
-                (let ((t0 (xa-be-x64-pick-xmm-temp nil))
+                (let ((t0 (xa-be-x64-pick-xmm-temp fr nil))
                       (tmp1 (xa-be-x64-fr-tmp1 fr)))
                   (->> st
                     (xa-be-x64-emit-xmm-tmp-save fr 5 tmp1 t0)
@@ -1142,7 +1142,7 @@
               (let ((need-cvt (and (not v-var-p) (not (eq (xa-air-v-op-tag op-val) 'imm-i)))))
                 (if (and (fx>= vx 0) (not need-cvt))
                   (xa-be-x64-emit (list 115 base-reg disp vx) st)
-                  (let* ((t0 (xa-be-x64-pick-xmm-temp nil))
+                  (let* ((t0 (xa-be-x64-pick-xmm-temp fr nil))
                          (tmp1 (xa-be-x64-fr-tmp1 fr))
                          (s0 (xa-be-x64-emit-xmm-tmp-save fr 5 tmp1 t0 st))
                          (s1 (xa-be-x64-load-op-xmm op-val t0 loc-map vmap fr data-map s0))

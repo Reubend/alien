@@ -1653,7 +1653,7 @@ func xaObjPruneBssBundle(bundle any) any {
 
 // Build `.shstrtab` bytes and section-name offset table for executable section `text-sec-name` (default `".text"`).
 // local
-func xaObjElfBuildShstr(textSecName any) any {
+func xaObjElfBuildShstr(textSecName any, leafP any) any {
 	rtName := alCat(".rela", textSecName)
 	oText := 1
 	oData := alWrap((oText + alWrap((alLen(textSecName) + 1))))
@@ -1676,8 +1676,14 @@ func xaObjElfBuildShstr(textSecName any) any {
 		__th_9 := xaObjElfPushCstr(".shstrtab", __th_8)
 		return xaObjElfPushCstr(".note.GNU-stack", __th_9)
 	}()
-	shstrStr := xaObjElfBlistStrLoop(reverse(shstrRev), nil, 0, nil)
-	return []any{shstrStr, oText, oData, oBss, oRt, oRd, oSym, oStr, oShstr, oGnu}
+	oLeaf := alWrap((oGnu + 16))
+	shstrStr := xaObjElfBlistStrLoop(
+		reverse(func() any { if alTruthy(leafP) { return xaObjElfPushCstr(".note.alien.leaf", shstrRev) }; return shstrRev }()),
+		nil,
+		0,
+		nil,
+	)
+	return []any{shstrStr, oText, oData, oBss, oRt, oRd, oSym, oStr, oShstr, oGnu, oLeaf}
 }
 
 // Extract optional tail metadata slot `(text-sec-name text-align explicit-sizes-map)` from `bundle`, defaulting to `(".text" 32 nil)`.
@@ -2237,7 +2243,15 @@ func xaObjElfEmit(bundle0 any) any {
 	)
 	rtSz := alLen(rtStr)
 	rdSz := alLen(rdStr)
-	shs := xaObjElfBuildShstr(textSecName)
+	leafNote := func() any {
+		m := xaObjBLeafMeta(bundle)
+		if (m == nil) {
+			return nil
+		} else {
+			return xaObjLeafElfNote(m)
+		}
+	}()
+	shs := xaObjElfBuildShstr(textSecName, (!(leafNote == nil)))
 	shstrStr := nth(0, shs)
 	shstrSz := alLen(shstrStr)
 	_uchk := func() any { if ((firstGlobal > 4294967295) || (extStart > 4294967295) || (strSz > 4294967295)) { return func() any { panic("xa-obj-elf-emit: symbol/string table exceeds 32-bit ELF limit") }() }; return true }()
@@ -2255,9 +2269,24 @@ func xaObjElfEmit(bundle0 any) any {
 	strOff := alWrap((symOff + symSz))
 	shstrOff := alWrap((strOff + strSz))
 	gnustackOff := alWrap((shstrOff + shstrSz))
-	shdrOff := xaObjElfAlign(gnustackOff, 8)
-	padShdr := alWrap((shdrOff - gnustackOff))
-	ehdrStr := xaObjElfBlistStrLoop(reverse(xaObjElfPushEhdr(eMachine, shdrOff, 10, 8, nil)), nil, 0, nil)
+	leafOff := xaObjElfAlign(gnustackOff, 4)
+	leafEnd := func() any { if (leafNote == nil) { return gnustackOff }; return alWrap((leafOff + alLen(leafNote))) }()
+	shdrOff := xaObjElfAlign(leafEnd, 8)
+	padShdr := alWrap((shdrOff - leafEnd))
+	ehdrStr := xaObjElfBlistStrLoop(
+		reverse(
+			xaObjElfPushEhdr(
+				eMachine,
+				shdrOff,
+				func() any { if (leafNote == nil) { return 10 }; return 11 }(),
+				8,
+				nil,
+			),
+		),
+		nil,
+		0,
+		nil,
+	)
 	shdrRev := func() any {
 		__th_1 := nil
 		__th_2 := xaObjElfPushShdr(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, __th_1)
@@ -2269,7 +2298,8 @@ func xaObjElfEmit(bundle0 any) any {
 		__th_8 := xaObjElfPushShdr(nth(6, shs), 2, 0, 0, symOff, symSz, 7, firstGlobal, 8, 24, __th_7)
 		__th_9 := xaObjElfPushShdr(nth(7, shs), 3, 0, 0, strOff, strSz, 0, 0, 1, 0, __th_8)
 		__th_10 := xaObjElfPushShdr(nth(8, shs), 3, 0, 0, shstrOff, shstrSz, 0, 0, 1, 0, __th_9)
-		return xaObjElfPushShdr(nth(9, shs), 1, 0, 0, gnustackOff, 0, 0, 0, 1, 0, __th_10)
+		__th_11 := xaObjElfPushShdr(nth(9, shs), 1, 0, 0, gnustackOff, 0, 0, 0, 1, 0, __th_10)
+		return xaBeLeafElfNoteShdr(leafNote, nth(10, shs), leafOff, __th_11)
 	}()
 	shdrStr := xaObjElfBlistStrLoop(reverse(shdrRev), nil, 0, nil)
 	return bytesConcat(
@@ -2285,6 +2315,8 @@ func xaObjElfEmit(bundle0 any) any {
 			symStr,
 			strStr,
 			shstrStr,
+			func() any { if (leafNote == nil) { return "" }; return xaObjElfZerosStr(alWrap((leafOff - gnustackOff))) }(),
+			func() any { if (leafNote == nil) { return "" }; return leafNote }(),
 			xaObjElfZerosStr(padShdr),
 			shdrStr,
 		},

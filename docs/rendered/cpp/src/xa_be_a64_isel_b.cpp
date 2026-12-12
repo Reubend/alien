@@ -4516,18 +4516,28 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
             st
           );
         } else if (al_equal(opstr, "l.sdiv") || al_equal(opstr, "l.srem")) {
-          return xa_be_a64_emit_divrem(
-            opstr,
-            d0_ty,
-            d0_xloc,
+          return xa_be_a64_leaf_tag_div(
+            data_map,
+            d0,
             al_nth(int64_t{0}, args),
             al_nth(int64_t{1}, args),
-            xa_air_inst_attrs(ins),
             loc_map,
             vmap,
             fr,
-            data_map,
-            st
+            st,
+            xa_be_a64_emit_divrem(
+              opstr,
+              d0_ty,
+              d0_xloc,
+              al_nth(int64_t{0}, args),
+              al_nth(int64_t{1}, args),
+              xa_air_inst_attrs(ins),
+              loc_map,
+              vmap,
+              fr,
+              data_map,
+              st
+            )
           );
         } else if (al_equal(opstr, "l.sext")) {
           const auto has_ty = (al_is_pair(args) && al_eq(xa_air_v_op_tag(al_head(args)), al_sym("imm-type")));
@@ -4948,18 +4958,28 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
             st
           );
         } else if (al_equal(opstr, "l.udiv") || al_equal(opstr, "l.urem")) {
-          return xa_be_a64_emit_divrem(
-            opstr,
-            d0_ty,
-            d0_xloc,
+          return xa_be_a64_leaf_tag_div(
+            data_map,
+            d0,
             al_nth(int64_t{0}, args),
             al_nth(int64_t{1}, args),
-            xa_air_inst_attrs(ins),
             loc_map,
             vmap,
             fr,
-            data_map,
-            st
+            st,
+            xa_be_a64_emit_divrem(
+              opstr,
+              d0_ty,
+              d0_xloc,
+              al_nth(int64_t{0}, args),
+              al_nth(int64_t{1}, args),
+              xa_air_inst_attrs(ins),
+              loc_map,
+              vmap,
+              fr,
+              data_map,
+              st
+            )
           );
         } else if (al_equal(opstr, "l.umulh")) {
           const auto op_a = al_nth(int64_t{0}, args);

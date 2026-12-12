@@ -575,7 +575,7 @@ private fun xavA64CspLitI64Dump(fname: String, w: Long, reloadP: Boolean): List<
                 listOf(listOf("a", "val"), listOf("b", "i64"), listOf("c", "b1")),
                 "->",
                 listOf("val"),
-                listOf("attrs", "noguard"),
+                listOf("attrs"),
                 listOf(
                     "block",
                     "entry",
@@ -696,7 +696,7 @@ private fun xavA64R14PhiDump(prefix: String, mode: String): List<Any?> {
                     listOf(listOf("x", "val"), listOf("c", "b1")),
                     "->",
                     listOf("val"),
-                    listOf("attrs", "noguard"),
+                    listOf("attrs"),
                     listOf(
                         "block",
                         "entry",
@@ -719,7 +719,7 @@ private fun xavA64R14PhiDump(prefix: String, mode: String): List<Any?> {
                     ),
                     "->",
                     listOf("val"),
-                    listOf("attrs", "noguard"),
+                    listOf("attrs"),
                     listOf(
                         "block",
                         "entry",
@@ -752,7 +752,7 @@ private fun xavA64R14PhiDump(prefix: String, mode: String): List<Any?> {
                     if (mode == "nonfix") listOf(listOf("x", "val", listOf("fix")), listOf("y", "val"), listOf("c", "b1")) else listOf(listOf("x", "val", listOf("fix")), listOf("y", "val", listOf("fix")), listOf("c", "b1")),
                     "->",
                     listOf("val"),
-                    listOf("attrs", "noguard"),
+                    listOf("attrs"),
                     listOf(
                         "block",
                         "entry",
@@ -785,7 +785,7 @@ private fun xavA64R14PhiDump(prefix: String, mode: String): List<Any?> {
                     listOf(listOf("x", "val"), listOf("c", "b1")),
                     "->",
                     listOf("val"),
-                    listOf("attrs", "noguard"),
+                    listOf("attrs"),
                     listOf(
                         "block",
                         "entry",
@@ -807,7 +807,7 @@ private fun xavA64R14PhiDump(prefix: String, mode: String): List<Any?> {
                     ),
                     "->",
                     listOf("val"),
-                    listOf("attrs", "noguard"),
+                    listOf("attrs"),
                     listOf(
                         "block",
                         "entry",
@@ -829,7 +829,7 @@ private fun xavA64R14PhiDump(prefix: String, mode: String): List<Any?> {
                     listOf(listOf("x", "val", listOf("fix")), listOf("y", "val"), listOf("c", "b1")),
                     "->",
                     listOf("val"),
-                    listOf("attrs", "noguard"),
+                    listOf("attrs"),
                     listOf(
                         "block",
                         "entry",
@@ -1287,7 +1287,7 @@ private fun xavA64L2AirDump(fname: String, insts: List<Any?>): List<Any?> {
                 listOf(listOf("a", "val")),
                 "->",
                 listOf("val"),
-                listOf("attrs", "noguard"),
+                listOf("attrs"),
                 listOf("block", "b0", listOf(listOf("a", "val")), listOf("ret", "a"))
             )
         ),

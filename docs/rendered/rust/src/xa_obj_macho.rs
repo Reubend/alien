@@ -1180,8 +1180,11 @@ pub fn xa_macho_nlists_str_loop(nlists: Val, blk: Val, nblk: Val, done: Val) -> 
     }
 }
 
-/// Emit the 480-byte Mach-O 64-bit header, load commands (with MH_SUBSECTIONS_VIA_SYMBOLS), and 8-byte pad.
-pub fn xa_macho_build_header(plat: Val, minos: Val, sdk: Val, text_sz: Val, data_addr: Val, data_sz: Val, data_off: Val, bss_addr: Val, bss_sz: Val, vmsize: Val, filesize: Val, trel_off: Val, n_trel: Val, drel_off: Val, n_drel: Val, sym_off: Val, nsyms: Val, str_off: Val, str_sz: Val, n_loc: Val, n_extdef: Val, after_glob: Val, n_undef: Val) -> Val {
+/// Emit the Mach-O 64-bit header, load commands (with MH_SUBSECTIONS_VIA_SYMBOLS), and 8-byte pad: 480 bytes, or 560
+/// when `leaf` is `#(addr size off)` of the Wave 4A-1 `__ALIEN,__leaf` metadata section (a fourth `section_64` after
+/// `__bss`, `S_REGULAR | S_ATTR_DEBUG`, alignment 2^2, no relocations; Section 6.3).
+pub fn xa_macho_build_header(plat: Val, minos: Val, sdk: Val, text_sz: Val, data_addr: Val, data_sz: Val, data_off: Val, bss_addr: Val, bss_sz: Val, vmsize: Val, filesize: Val, trel_off: Val, n_trel: Val, drel_off: Val, n_drel: Val, sym_off: Val, nsyms: Val, str_off: Val, str_sz: Val, n_loc: Val, n_extdef: Val, after_glob: Val, n_undef: Val, leaf: Val) -> Val {
+    let fo = (if leaf.is_none() { 480 } else { 560 });
     let a0 = {
         let __th_1 = None;
         let __th_2 = xa_macho_push_u32(4277009103, __th_1);
@@ -1189,29 +1192,34 @@ pub fn xa_macho_build_header(plat: Val, minos: Val, sdk: Val, text_sz: Val, data
         let __th_4 = xa_macho_push_u32(0, __th_3);
         let __th_5 = xa_macho_push_u32(1, __th_4);
         let __th_6 = xa_macho_push_u32(4, __th_5);
-        let __th_7 = xa_macho_push_u32(440, __th_6);
+        let __th_7 = xa_macho_push_u32(al_wrap((fo - 40)), __th_6);
         let __th_8 = xa_macho_push_u32(8192, __th_7);
         xa_macho_push_u32(0, __th_8)
     };
     let a1 = {
         let __th_1 = a0;
         let __th_2 = xa_macho_push_u32(25, __th_1);
-        let __th_3 = xa_macho_push_u32(312, __th_2);
+        let __th_3 = xa_macho_push_u32(al_wrap((fo - 168)), __th_2);
         let __th_4 = xa_macho_push_fixed_str("", 16, __th_3);
         let __th_5 = xa_macho_push_u64(0, __th_4);
         let __th_6 = xa_macho_push_u64(vmsize, __th_5);
-        let __th_7 = xa_macho_push_u64(480, __th_6);
+        let __th_7 = xa_macho_push_u64(fo, __th_6);
         let __th_8 = xa_macho_push_u64(filesize, __th_7);
         let __th_9 = xa_macho_push_u32(7, __th_8);
         let __th_10 = xa_macho_push_u32(7, __th_9);
-        let __th_11 = xa_macho_push_u32(3, __th_10);
+        let __th_11 = xa_macho_push_u32((if leaf.is_none() { 3 } else { 4 }), __th_10);
         xa_macho_push_u32(0, __th_11)
     };
-    let a2 = {
+    let a2b = {
         let __th_1 = a1;
-        let __th_2 = xa_macho_push_sect64("__text", "__TEXT", 0, text_sz, 480, 4, trel_off, n_trel, 2147484672, __th_1);
+        let __th_2 = xa_macho_push_sect64("__text", "__TEXT", 0, text_sz, fo, 4, trel_off, n_trel, 2147484672, __th_1);
         let __th_3 = xa_macho_push_sect64("__data", "__DATA", data_addr, data_sz, data_off, 4, drel_off, n_drel, 0, __th_2);
         xa_macho_push_sect64("__bss", "__DATA", bss_addr, bss_sz, 0, 4, 0, 0, 1, __th_3)
+    };
+    let a2 = if leaf.is_none() {
+        a2b
+    } else {
+        xa_macho_push_sect64("__leaf", "__ALIEN", al_at(leaf, 0), al_at(leaf, 1), al_at(leaf, 2), 2, 0, 0, 33554432, a2b)
     };
     let a3 = {
         let __th_1 = a2;
@@ -1267,23 +1275,28 @@ pub fn xa_obj_macho_emit(bundle0: Val) -> Val {
     let text_sz = text_str.len();
     let data_sz = data_str.len();
     let bss_raw = xa_obj_b_bss(bundle);
+    let leaf_str = xa_obj_b_leaf_meta(bundle);
+    let leaf_sz = (if leaf_str.is_none() { 0 } else { leaf_str.len() });
     let _schk = if ((!numberp(bss_raw)) ||
             (bss_raw < 0) ||
             (text_sz > 2147483647) ||
             (data_sz > 2147483647) ||
-            (bss_raw > 2147483647)) {
+            (bss_raw > 2147483647) ||
+            (leaf_sz > 2147483647)) {
         panic!("{}", "xa-obj-macho-emit: section size out of 32-bit Mach-O range")
     } else {
         true
     };
     let bss_sz = bss_raw;
-    let fileoff = 480;
+    let fileoff = (if leaf_str.is_none() { 480 } else { 560 });
     let data_addr = xa_macho_align_up(text_sz, 16);
     let text_pad = al_wrap((data_addr - text_sz));
     let data_off = al_wrap((fileoff + data_addr));
-    let bss_addr = xa_macho_align_up(al_wrap((data_addr + data_sz)), 16);
+    let leaf_addr = xa_macho_align_up(al_wrap((data_addr + data_sz)), 4);
+    let leaf_pad = (if leaf_str.is_none() { 0 } else { al_wrap((leaf_addr - al_wrap((data_addr + data_sz)))) });
+    let bss_addr = xa_macho_align_up(al_wrap(((if leaf_str.is_none() { al_wrap((data_addr + data_sz)) } else { leaf_addr }) + leaf_sz)), 16);
     let vmsize = al_wrap((bss_addr + bss_sz));
-    let filesize = al_wrap((al_wrap((data_off + data_sz)) - fileoff));
+    let filesize = al_wrap((al_wrap((al_wrap((data_off + data_sz)) + al_wrap((leaf_pad + leaf_sz)))) - fileoff));
     let locals_in = xa_obj_b_locals(bundle);
     let globals_in = xa_obj_b_globals(bundle);
     let trelocs_in = xa_obj_b_trelocs(bundle);
@@ -1327,7 +1340,7 @@ pub fn xa_obj_macho_emit(bundle0: Val) -> Val {
     let data_pats = head(drel_res);
     let drel_enc = tail(drel_res);
     let n_drel = xa_list_len(drel_enc);
-    let after_data = al_wrap((data_off + data_sz));
+    let after_data = al_wrap((al_wrap((data_off + data_sz)) + al_wrap((leaf_pad + leaf_sz))));
     let rel_base = xa_macho_align_up(after_data, 8);
     let rel_pad = al_wrap((rel_base - after_data));
     let trel_off = (if (n_trel > 0) { rel_base } else { 0 });
@@ -1347,13 +1360,19 @@ pub fn xa_obj_macho_emit(bundle0: Val) -> Val {
     };
     let str_bytes = nth(1, st_res);
     let nlists = nth(2, st_res);
-    let hdr_str = xa_macho_build_header(plat, minos, sdk, text_sz, data_addr, data_sz, data_off, bss_addr, bss_sz, vmsize, filesize, trel_off, n_trel, drel_off, n_drel, sym_off, nsyms, str_off, str_sz, n_loc, n_extdef, after_glob, n_undef);
+    let hdr_str = xa_macho_build_header(plat, minos, sdk, text_sz, data_addr, data_sz, data_off, bss_addr, bss_sz, vmsize, filesize, trel_off, n_trel, drel_off, n_drel, sym_off, nsyms, str_off, str_sz, n_loc, n_extdef, after_glob, n_undef, if leaf_str.is_none() {
+        None
+    } else {
+        vec![leaf_addr, leaf_sz, al_wrap((fileoff + leaf_addr))]
+    });
     bytes_concat(
         vec![
             hdr_str,
             text_str2,
             xa_macho_zeros_str(text_pad),
             xa_macho_patch_data_str(data_str, 0, data_pats, None),
+            xa_macho_zeros_str(leaf_pad),
+            (if leaf_str.is_none() { "" } else { leaf_str }),
             xa_macho_zeros_str(rel_pad),
             trel_str,
             xa_macho_relocs_str_loop(drel_enc, None, 0, None),

@@ -3328,7 +3328,7 @@ func xavPolAirBoundDump(fname string, insts []any) []any {
 				[]any{[]any{alSym("a"), alSym("val")}},
 				alSym("->"),
 				[]any{alSym("val")},
-				[]any{alSym("attrs"), alSym("noguard")},
+				[]any{alSym("attrs")},
 				[]any{
 					alSym("block"),
 					alSym("b0"),
@@ -4039,7 +4039,7 @@ func xavPolNegT2RmvCases() []any {
 							[]any{[]any{alSym("a"), alSym("val")}},
 							alSym("->"),
 							[]any{alSym("val"), alSym("val")},
-							[]any{alSym("attrs"), alSym("noguard"), alSym("closed-world"), alSym("raw-mv")},
+							[]any{alSym("attrs"), alSym("closed-world"), alSym("raw-mv")},
 							[]any{
 								alSym("block"),
 								alSym("b0"),
@@ -4107,7 +4107,7 @@ func xavPolNegT2RmvCases() []any {
 							[]any{[]any{alSym("a"), alSym("val")}},
 							alSym("->"),
 							[]any{alSym("val"), alSym("val")},
-							[]any{alSym("attrs"), alSym("noguard"), alSym("closed-world"), alSym("raw-mv")},
+							[]any{alSym("attrs"), alSym("closed-world"), alSym("raw-mv")},
 							[]any{
 								alSym("block"),
 								alSym("b0"),

@@ -21,10 +21,30 @@
 ;;;         leave TC[70048] == 0 AND rt_lib_err_active == 0 with the next eligible leaf call fast; also the callback
 ;;;         catch path, non-leaf export recovery, slow-once leaf recovery, callbacks nested in an export, and a callback
 ;;;         that must NOT clear another thread's outstanding error.
+;;;   Wave 4A-1 Part A [target-neutral AIR-L; all 4 targets share it]: unified AIR-L leaf pipeline self-tests.
+;;;     4A1a. Width-safe interval domain (mod-2^64 literals, mod-64 shift counts, h.const range check, sym-t, rules (f)
+;;;           and (g) with the zero-trip guard, synthetic entry edge, reducibility gate, checked post-fixpoint).
+;;;     4A1b. Unified pipeline on real -O2 kernel shapes (Tier 1 / Tier 2 classification, representation tags, R3/R4/
+;;;           R5/R5f/R11 collapses, witnessed nz, uniform return) and fail-closed controls.
+;;;     4A1c. Ordered two-sided rewrite replay validator negatives (forged clones and scripts, hostile reference IR).
+;;;     4A1d. Verifier rejections: unprivileged noguard and no-tc (separately) and normalized leaf_bail in the compiler
+;;;           verifier (public parse path and checker injection) and in standalone alien-ir-verify; leaf_bail lowering
+;;;           without the internal clone context hard-errors on x86-64 and AArch64.
+;;;   Wave 4A-1 Part B [backend codegen; x86-64 SysV, Android, Win64, AArch64 Linux and Apple]:
+;;;     4A1e. Backend self-tests: clone-context leaf_bail lowering, final-MIR tiers on real kernels (both ISAs), checked
+;;;           frame descriptor and templates, MIR allowlist negatives, may-write flag classifiers, prefix
+;;;           classification, division W1/W2 witnesses, the Win64 xa_lf_fast_ unwind close, final-stream negatives.
+;;;     4A1f. Per-target tiers in the three-symbol layout (Tier 2 framed bailouts on SysV, Android and AArch64; Win64
+;;;           Tier 2 declines; a register-pressure kernel is a framed Tier-1 leaf with callee-saved registers).
+;;;     4A1g. Win64 framed-leaf SEH record (PUSH_NONVOL + ALLOC, no SET_FPREG).
+;;;     4A1h. .note.alien.leaf metadata kept by -g, -O2 vs -O2 -g code identity, descriptor-driven CFI rows.
+;;;     4A1i. Live x86-64 SysV and Android C hosts (bailouts reproduce the slow path; nonvolatiles preserved).
+;;;     4A1j. Live AArch64 Linux host under qemu-aarch64 (Tier-1 fast with zero TC lookups, Tier-2 bailouts).
 ;;;   Fail-closed: a missing llvm-objdump, gcc, or objcopy is reported as SKIP and makes the script exit 1.
 
 (import sh :as sh)
 (import str :as s)
+(import leaf_cabi_c :as lcc)
 
 ;; Record one check into (pass fail skip) counters and print PASS or FAIL.
 (def- lc-chk ((st (list i64)) (name str) (ok bool)) -> (list i64) !io
@@ -249,13 +269,17 @@
       ((s/starts-with (nth 1 ts) "R_X86_64_") (list pc (cat "R " (string-join (cdr ts) " "))))
       (t (list pc (cat "I " (string-join (cdr ts) " ")))))))
 
-;; Address-carrying items of symbol `sym`: rows after its `<sym>:` header up to the next symbol header.
+;; Address-carrying items of symbol `sym`: rows after its `<sym>:` header up to the next symbol header. The Wave 4A-1
+;; three-symbol layout keeps a leaf export's `c-sym`, `xa_lf_fast_<c-sym>`, and `xa_lf_slow_<c-sym>` contiguous and in
+;; that order, so those two local headers continue the export's range.
 (def- lc-dis-body ((rows (list str)) (sym str) (in bool) (acc (list any))) -> (list any)
   (cond
     ((null rows) (reverse acc))
     ((and (s/ends-with (car rows) ">:") (not (s/starts-with (car rows) " ")))
      (cond
        ((s/ends-with (car rows) (cat "<" sym ">:")) (lc-dis-body (cdr rows) sym t acc))
+       ((and in (or (s/ends-with (car rows) (cat "<xa_lf_fast_" sym ">:")) (s/ends-with (car rows) (cat "<xa_lf_slow_" sym ">:"))))
+        (lc-dis-body (cdr rows) sym t acc))
        (in (reverse acc))
        (t (lc-dis-body (cdr rows) sym nil acc))))
     (in (let ((it (lc-dis-item (car rows))))
@@ -440,6 +464,18 @@
     ((member (lc-mn (nth 1 (car xs))) mns) i)
     (t (lc-dis-find-mn (cdr xs) mns (fx+ i 1)))))
 
+;; xs without its leading alignment-fill NOP items (the slow arm starts on a 16-byte boundary after the fast body).
+(def- lc-skip-nops ((xs (list any))) -> (list any)
+  (if (and (pairp xs) (s/starts-with (lc-mn (lc-tx-at xs 0)) "nop")) (lc-skip-nops (cdr xs)) xs))
+
+;; Index of the last item before index lim (from i) whose mnemonic is in `mns`, or best (-1).
+(def- lc-dis-last-mn-before ((xs (list any)) (mns (list str)) (i i64) (lim i64) (best i64)) -> i64
+  (cond
+    ((or (null xs) (fx>= i lim)) best)
+    ((lc-in-mns (lc-mn (lc-tx-at xs 0)) mns) (lc-dis-last-mn-before (cdr xs) mns (fx+ i 1) lim i))
+    (t (lc-dis-last-mn-before (cdr xs) mns (fx+ i 1) lim best))))
+(def- lc-in-mns ((m str) (mns (list str))) -> bool (cond ((null mns) nil) ((equal m (car mns)) t) (t (lc-in-mns m (cdr mns)))))
+
 ;; True when any item text of xs contains any of `needles`.
 (def- lc-dis-mentions-p ((xs (list any)) (needles (list str))) -> bool
   (cond
@@ -455,15 +491,16 @@
 (def- lc-dis-has-reloc-p ((xs (list any)) (relocs (list str))) -> bool
   (cond ((null xs) nil) ((member (nth 1 (car xs)) relocs) t) (t (lc-dis-has-reloc-p (cdr xs) relocs))))
 
-;; Pin the live probe's selected TC-free leaf in disassembly: a frameless guard that reads rt_lib_err_active, a
-;; `jne` whose target is the address right after the frameless fast `retq`, and the slow arm starting there with the
-;; general trampoline's `pushq %rbx`. Returns the slow target address, or -1 when the shape does not hold.
+;; Pin the live probe's selected TC-free leaf in disassembly: a frameless guard that reads rt_lib_err_active, its final
+;; `jne` (the last one before the fast `retq`; the two-stage guard also exits early on a failed entry check) whose
+;; target is the first instruction after the frameless fast `retq` and its alignment fill, and the slow arm starting
+;; there with the general trampoline's `pushq %rbx`. Returns the slow target address, or -1 when the shape does not hold.
 (def- lc-dis-leaf-slow ((body (list any)) (tc str) (relocs (list str))) -> i64
-  (let* ((ij (lc-dis-find-mn body '("jne") 0))
-         (ir (lc-dis-find-mn body '("ret" "retq") 0))
+  (let* ((ir (lc-dis-find-mn body '("ret" "retq") 0))
+         (ij (lc-dis-last-mn-before body '("jne") 0 ir -1))
          (pre (lc-take body (if (fx> ij 0) ij 0) nil))
          (fast (if (and (fx> ij 0) (fx> ir ij)) (lc-take (lc-drop body (fx+ ij 1)) (fx- ir ij) nil) nil))
-         (slow (if (fx> ir 0) (lc-drop body (fx+ ir 1)) nil))
+         (slow (if (fx> ir 0) (lc-skip-nops (lc-drop body (fx+ ir 1))) nil))
          (bt (if (fx> ij 0) (lc-branch-target (lc-tx-at body ij)) nil))
          (frame (list "%rsp" "%rbp" "push" "call" tc)))
     (if (and (fx> ij 0) (fx> ir ij) (pairp slow) (not (null bt))
@@ -770,6 +807,298 @@
                 (l3 (lc-live-arm l2 tools dir "android-acr" acr '("-DLC2_NO_LEAF"))))
            (lc-live-arm l3 tools dir "linux-gs" lin nil))))))
 
+;; Check one `--call` self-test entry printing "OK <n>".
+(def- lc-st-ok ((st (list i64)) (comp str) (fn str) (name str)) -> (list i64) (!io !fs-ro !exec)
+  (let ((r (lc-call comp fn "()")))
+    (lc-chk st (cat name " (" (s/trim (at r 1)) ")") (and (fx= (at r 0) 0) (s/starts-with (s/trim (at r 1)) "\"OK ")))))
+
+;; Check that a `--call` entry fails with a message containing needle.
+(def- lc-st-err ((st (list i64)) (comp str) (fn str) (needle str) (name str)) -> (list i64) (!io !fs-ro !exec)
+  (let ((r (lc-call comp fn "()")))
+    (lc-chk st name (and (not (fx= (at r 0) 0)) (s/contains (cat (at r 1) (at r 2)) needle)))))
+
+;; Check that standalone alien-ir-verify rejects AIR text air (written to dir/name.air) with message needle.
+(def- lc-irv-rej ((st (list i64)) (irv str) (dir str) (name str) (air str) (needle str)) -> (list i64) (!io !fs !fs-ro !exec)
+  (let* ((f (cat dir "/" name ".air"))
+         (_w (write-file f air))
+         (r (lc-run (list irv "--air-file" f))))
+    (lc-chk st (cat "4A1d standalone alien-ir-verify rejects " name) (and (not (fx= (at r 0) 0)) (s/contains (cat (at r 1) (at r 2)) needle)))))
+
+;; Wave 4A-1 Part A groups 4A1a-4A1d.
+(def- lc-parta ((st (list i64)) (comp str) (irv str) (dir str)) -> (list i64) (!io !fs !fs-ro !exec)
+  (let* ((s1 (lc-st-ok st comp "xa-be-leaf-iv-selftest" "4A1a interval domain"))
+         (s2 (lc-st-ok s1 comp "xa-be-leaf-unify-selftest" "4A1b unified pipeline"))
+         (s3 (lc-st-ok s2 comp "xa-be-leaf-replay-selftest" "4A1c replay validator negatives"))
+         (s4 (lc-st-ok s3 comp "xa-be-leaf-verify-selftest" "4A1d compiler verifier rejections"))
+         (s5 (lc-st-err s4 comp "xa-be-leaf-st-bail-lower-x64" "outside an explicit internal leaf clone context"
+               "4A1d x86-64 leaf_bail lowering without clone context hard-errors"))
+         (s6 (lc-st-err s5 comp "xa-be-leaf-st-bail-lower-a64" "outside an explicit internal leaf clone context"
+               "4A1d AArch64 leaf_bail lowering without clone context hard-errors"))
+         (fx (lambda ((c str)) -> str (cat "(air-module m (func f ((x val)) -> (val) (block entry ((x val)) " c ")))")))
+         (s7 (lc-irv-rej s6 irv dir "bail-str" (funcall fx "(trap \"leaf_bail\")") "leaf_bail is reserved"))
+         (s8 (lc-irv-rej s7 irv dir "bail-sym" (funcall fx "(trap (sym leaf_bail))") "leaf_bail is reserved"))
+         (s9 (lc-irv-rej s8 irv dir "bail-kind" (funcall fx "(trap (kind leaf_bail))") "leaf_bail is reserved"))
+         (s10 (lc-irv-rej s9 irv dir "noguard" "(air-module m (func f ((x val)) -> (val) (attrs noguard) (block entry ((x val)) (ret x))))"
+                "attr noguard requires a privileged module")))
+    (lc-irv-rej s10 irv dir "no-tc" "(air-module m (func f ((x val)) -> (val) (attrs no-tc) (block entry ((x val)) (ret x))))"
+      "attr no-tc requires a privileged module")))
+
+;; ---------------------------------------------------------------------------------------------------------------
+;; Wave 4A-1 Part B: backend codegen (three-symbol layout, Tier-1 / Tier-2 framed leaves, MIR verifier, unwind, metadata)
+;; ---------------------------------------------------------------------------------------------------------------
+
+;; The Section 6.1 single-operation kernels plus pkt_parse, a negative control, and a register-pressure kernel whose
+;; x86-64 clone needs callee-saved registers and private spill slots (a framed Tier-1 leaf).
+(def- lc-pb-src () -> str
+  (cat
+    "(def pkt-parse ((p int) (out int)) -> int (!ffi)\n"
+    "  (if (and (> p 0) (> out 0)) (let ((a (ffi-read-u8 p 0)) (b (ffi-read-u32-be p 1))) (progn (ffi-write-i64 out 0 (+ a b)) 1)) -1))\n"
+    "(export-c \"pkt_parse\" pkt-parse ((p c-ptr) (out c-ptr)) -> int)\n"
+    "(def add1-int-pure ((x int)) -> int (+ x 1))\n"
+    "(export-c \"add1_int_pure\" add1-int-pure ((x i64)) -> i64)\n"
+    "(def read-u8 ((p int)) -> int (!ffi) (if (> p 0) (ffi-read-u8 p 0) -1))\n"
+    "(export-c \"read_u8\" read-u8 ((p c-ptr)) -> i64)\n"
+    "(def write-i32 ((p int) (v int)) -> int (!ffi) (progn (ffi-write-i32 p 0 v) 1))\n"
+    "(export-c \"write_i32\" write-i32 ((p c-ptr) (v i64)) -> i64)\n"
+    "(def u64-mix ((a int) (b int)) -> int (u64* (u64-rotl (u64+ a b) 13) 11400714819323198485))\n"
+    "(export-c \"u64_mix\" u64-mix ((a u64) (b u64)) -> u64)\n"
+    "(def noop-alloc ((x int)) -> int (len (cons x nil)))\n"
+    "(export-c \"noop_alloc\" noop-alloc ((x i64)) -> i64)\n"
+    "(def press ((a i64) (b i64) (c i64) (d i64)) -> i64\n"
+    "  (let* ((e (fxxor a (fxshl b 1))) (f (fxxor b (fxshl c 2))) (g (fxxor c (fxshl d 3))) (h (fxxor d (fxshl a 4)))\n"
+    "         (i (fxand e f)) (j (fxand g h)) (k (fxor e g)) (l (fxor f h)) (m (fxxor i k)) (n (fxxor j l))\n"
+    "         (o (fx+ e (fx+ f (fx+ g h)))) (p (fx- i (fx- j (fx- k l)))))\n"
+    "    (fxxor (fxxor (fxxor (fxxor a b) (fxxor c d)) (fxxor (fxxor e f) (fxxor g h)))\n"
+    "           (fxxor (fxxor (fxxor i j) (fxxor k l)) (fxxor (fxxor m n) (fxxor (fxxor o p) (fx+ (fx+ m o) (fx+ n p))))))))\n"
+    "(export-c \"press\" press ((a i32) (b i32) (c i32) (d i32)) -> i64)\n"))
+
+;; Tier of export sym in disassembly rows (llvm-objdump -d): 0 when no `xa_lf_fast_<sym>` exists (declined), 2 when
+;; its fast body branches to `xa_lf_slow_<sym>` (a bailout), else 1.
+(def- lc-pb-tier ((rows (list str)) (sym str)) -> i64
+  (let ((body (lc-pb-sym-rows rows (cat "<xa_lf_fast_" sym ">:") nil nil)))
+    (cond ((null body) 0) ((lc-pb-any-p body (cat "<xa_lf_slow_" sym ">")) 2) (t 1))))
+
+;; Rows of the disassembly block headed by hdr (up to the next blank line).
+(def- lc-pb-sym-rows ((rows (list str)) (hdr str) (in bool) (acc (list str))) -> (list str)
+  (cond
+    ((null rows) (reverse acc))
+    (in (if (s/blank-p (car rows)) (reverse acc) (lc-pb-sym-rows (cdr rows) hdr t (cons (car rows) acc))))
+    ((s/ends-with (s/trim (car rows)) hdr) (lc-pb-sym-rows (cdr rows) hdr t acc))
+    (t (lc-pb-sym-rows (cdr rows) hdr nil acc))))
+
+;; True when some row contains needle.
+(def- lc-pb-any-p ((rows (list str)) (needle str)) -> bool
+  (cond ((null rows) nil) ((s/contains (car rows) needle) t) (t (lc-pb-any-p (cdr rows) needle))))
+
+;; Check the per-target tiers of the kernels: want is a list of (sym tier).
+(def- lc-pb-tiers ((st (list i64)) (tag str) (rows (list str)) (want (list any))) -> (list i64) !io
+  (if (null want)
+    st
+    (let* ((w (car want)) (got (lc-pb-tier rows (nth 0 w))))
+      (lc-pb-tiers (lc-chk st (cat "4A1f " tag " " (nth 0 w) " tier " (str got) " (want " (str (nth 1 w)) ")") (fx= got (nth 1 w)))
+        tag rows (cdr want)))))
+
+;; Build one target object and audit its kernel tiers (Apple Mach-O names locals `l_xa_<n>`, so its tiers are read
+;; structurally from the export's address).
+(def- lc-pb-target ((st (list i64)) (alien str) (od str) (src str) (dir str) (target str) (want (list any))) -> (list i64) (!io !fs-ro !exec)
+  (let* ((obj (cat dir "/pb_" target ".o"))
+         (s1 (lc-build st alien src target (list "-O2" "--lib" "--strict-c-abi" "--strict-types" "--caps" "ffi") obj (cat target " Part B kernels")))
+         (r (lc-run (list od "-d" "--no-show-raw-insn" obj)))
+         (tb (lc-run (list od "-t" obj))))
+    (if (s/contains target "-apple-")
+      (lc-pb-apple-tiers s1 target (s/split-lines (at tb 1)) (s/split-lines (at r 1)) want)
+      (lc-pb-tiers s1 target (s/split-lines (at r 1)) want))))
+
+;; Apple tiers: rows after `_sym`'s address header; tier 0 when the body starts with the general trampoline's
+;; `sub sp, sp`; else the fast range ends at the first `sub sp, sp` not directly after `mov x29, sp` (a Tier-2
+;; frame's own allocation), and Tier 2 holds an unconditional `b` (the bailout jump to the slow trampoline).
+(def- lc-pb-apple-tiers ((st (list i64)) (tag str) (table (list str)) (rows (list str)) (want (list any))) -> (list i64) !io
+  (if (null want)
+    st
+    (let* ((w (car want)) (addr (lc-pb-addr table (cat "_" (nth 0 w))))
+           (body (if (null addr) nil (lc-pb-insts (lc-pb-from rows (cat addr " <")) nil)))
+           (got (cond ((null body) -1) ((lc-pb-sub-sp-p (car body)) 0)
+                      (t (if (lc-pb-has-b-p (lc-pb-a64-fast body nil nil)) 2 1)))))
+      (lc-pb-apple-tiers (lc-chk st (cat "4A1f " tag " " (nth 0 w) " tier " (str got) " (want " (str (nth 1 w)) ")") (fx= got (nth 1 w)))
+        tag table rows (cdr want)))))
+
+;; Address of symbol sym in `-t` rows.
+(def- lc-pb-addr ((rows (list str)) (sym str)) -> (? str)
+  (cond ((null rows) nil) ((s/ends-with (s/trim (car rows)) (cat " " sym)) (car (s/split-ws (car rows)))) (t (lc-pb-addr (cdr rows) sym))))
+
+;; Rows after the first row starting with hdr.
+(def- lc-pb-from ((rows (list str)) (hdr str)) -> (list str)
+  (cond ((null rows) nil) ((s/starts-with (car rows) hdr) (cdr rows)) (t (lc-pb-from (cdr rows) hdr))))
+
+;; Instruction token lists `(mnemonic operand ...)` of disassembly rows (headers, blanks and relocations skipped).
+(def- lc-pb-insts ((rows (list str)) (acc (list any))) -> (list any)
+  (if (null rows)
+    (reverse acc)
+    (let ((ts (s/split-ws (car rows))))
+      (lc-pb-insts (cdr rows)
+        (if (and (fx>= (len ts) 2) (s/ends-with (car ts) ":") (not (s/starts-with (nth 1 ts) "ARM64_RELOC_"))) (cons (cdr ts) acc) acc)))))
+
+;; True for `sub sp, sp, ...`.
+(def- lc-pb-sub-sp-p ((i (list str))) -> bool
+  (and (equal (car i) "sub") (equal (nth 1 i) "sp,") (equal (nth 2 i) "sp,")))
+
+;; The fast range: instructions up to the first `sub sp, sp` whose predecessor is not `mov x29, sp`.
+(def- lc-pb-a64-fast ((xs (list any)) (prev (? (list str))) (acc (list any))) -> (list any)
+  (cond
+    ((null xs) (reverse acc))
+    ((and (lc-pb-sub-sp-p (car xs)) (not (and (pairp prev) (equal (car prev) "mov") (equal (nth 1 prev) "x29,")))) (reverse acc))
+    (t (lc-pb-a64-fast (cdr xs) (car xs) (cons (car xs) acc)))))
+
+;; True when some instruction is an unconditional `b`.
+(def- lc-pb-has-b-p ((xs (list any))) -> bool
+  (cond ((null xs) nil) ((equal (car (car xs)) "b") t) (t (lc-pb-has-b-p (cdr xs)))))
+
+;; Expected tiers: SysV / Android / AArch64 (Tier 2 framed bailouts), Win64 (Tier 2 declines until its live gate).
+(def- lc-pb-want-sysv () -> (list any)
+  (list (list "pkt_parse" 1) (list "add1_int_pure" 2) (list "read_u8" 1) (list "write_i32" 2) (list "u64_mix" 1) (list "noop_alloc" 0) (list "press" 1)))
+(def- lc-pb-want-win64 () -> (list any)
+  (list (list "pkt_parse" 1) (list "add1_int_pure" 0) (list "read_u8" 1) (list "write_i32" 0) (list "u64_mix" 1) (list "noop_alloc" 0) (list "press" 1)))
+
+;; Live x86-64 C host: fast values, Tier-2 bailouts (overflow, range, NULL) reproduce the slow path exactly, the
+;; framed callee-saved leaf preserves every C nonvolatile and matches a reference over 100000 random inputs.
+(def- lc-pb-c-host () -> str
+  (cat
+    "#include <stdio.h>\n#include <stdint.h>\n"
+    "int alien_lib_init(void); const char *alien_last_error(void);\n"
+    "int64_t pkt_parse(void*,void*), add1_int_pure(int64_t), read_u8(void*), write_i32(void*, int64_t), noop_alloc(int64_t);\n"
+    "uint64_t u64_mix(uint64_t,uint64_t); int64_t press(int32_t,int32_t,int32_t,int32_t);\n"
+    "#define CHECK(x) do { if (!(x)) { printf(\"FAIL %d: %s\\n\", __LINE__, #x); return 1; } } while(0)\n"
+    "static int64_t ref(int64_t A,int64_t B,int64_t C,int64_t D){\n"
+    "  uint64_t a=(uint64_t)A<<3,b=(uint64_t)B<<3,c=(uint64_t)C<<3,d=(uint64_t)D<<3;\n"
+    "  uint64_t e=a^(b<<1),f=b^(c<<2),g=c^(d<<3),h=d^(a<<4),i=e&f,j=g&h,k=e|g,l=f|h,m=i^k,n=j^l,o=e+(f+(g+h)),p=i-(j-(k-l));\n"
+    "  return (int64_t)((((a^b)^(c^d))^((e^f)^(g^h)))^(((i^j)^(k^l))^((m^n)^((o^p)^((m+o)+(n+p))))))>>3; }\n"
+    "int main(void){ unsigned char buf[16]={7,0,0,1,2,9}; int64_t out=0; int32_t w=0; uint64_t s=0x12345678;\n"
+    "  CHECK(alien_lib_init()==0);\n"
+    "  CHECK(pkt_parse(buf,&out)==1 && out==265); CHECK(pkt_parse(0,&out)==-1);\n"
+    "  CHECK(add1_int_pure(41)==42); CHECK(add1_int_pure((1LL<<60)-1)==(1LL<<60) && alien_last_error()==0);\n"
+    "  CHECK(read_u8(buf)==7 && read_u8(0)==-1);\n"
+    "  CHECK(write_i32(&w,123)==1 && w==123); CHECK(write_i32(&w,1LL<<40)==0 && alien_last_error()!=0);\n"
+    "  CHECK(write_i32(0,5)==0 && alien_last_error()!=0); CHECK(write_i32(&w,-4)==1 && w==-4 && alien_last_error()==0);\n"
+    "  CHECK(u64_mix(UINT64_MAX,5)==(((4ULL<<13)|(4ULL>>51))*11400714819323198485ULL)); CHECK(noop_alloc(3)==1);\n"
+    "  for(int t=0;t<100000;t++){ s=s*6364136223846793005ULL+1442695040888963407ULL; int32_t a=(int32_t)(s>>20);\n"
+    "    s=s*6364136223846793005ULL+1; int32_t b=(int32_t)(s>>24); CHECK(press(a,b,t,-t*7)==ref(a,b,t,-t*7)); }\n"
+    "  puts(\"LC_PB_OK\"); return 0; }\n"))
+
+;; Wave 4A-1 Part B groups 4A1e-4A1j.
+(def- lc-partb ((st (list i64)) (comp str) (alien str) (dir str)) -> (list i64) (!io !fs !fs-ro !exec)
+  (let* ((s1 (lc-st-ok st comp "xa-be-leaf-backend-selftest" "4A1e backend self-tests (context, tiers, descriptor, MIR, flags, prefix, division, SEH)"))
+         (src (cat dir "/pb.aln"))
+         (_w (write-file src (lc-pb-src)))
+         (od (lc-tool "LLVM_OBJDUMP" '("llvm-objdump") '("/opt/llvm/bin/llvm-objdump" "/usr/bin/llvm-objdump")))
+         (ro (lc-tool "LLVM_READOBJ" '("llvm-readobj") '("/opt/llvm/bin/llvm-readobj" "/usr/bin/llvm-readobj")))
+         (dd (lc-tool "LLVM_DWARFDUMP" '("llvm-dwarfdump") '("/opt/llvm/bin/llvm-dwarfdump" "/usr/bin/llvm-dwarfdump")))
+         (gcc (lc-tool "GCC" '("gcc") '("/usr/bin/gcc"))))
+    (if (or (null od) (null ro) (null dd) (null gcc))
+      (lc-skip s1 "4A1f-4A1i Part B object, unwind and live groups" "llvm-objdump, llvm-readobj, llvm-dwarfdump or gcc")
+      (let* ((s2 (lc-pb-target s1 alien od src dir "x86-64-linux" (lc-pb-want-sysv)))
+             (s3 (lc-pb-target s2 alien od src dir "x86-64-linux-android" (lc-pb-want-sysv)))
+             (s4 (lc-pb-target s3 alien od src dir "x86-64-pc-windows-msvc" (lc-pb-want-win64)))
+             (s5 (lc-pb-target s4 alien od src dir "aarch64-linux" (lc-pb-want-sysv)))
+             (s6 (lc-pb-target s5 alien od src dir "aarch64-apple-darwin" (lc-pb-want-sysv)))
+             (s7 (lc-pb-unwind s6 alien ro dd src dir)))
+        (lc-pb-a64-live (lc-pb-live s7 gcc dir) dir)))))
+
+;; 4A1g: Win64 framed-leaf SEH (`PUSH_NONVOL` + `ALLOC`, no `SET_FPREG`); 4A1h: `.note.alien.leaf` kept byte for byte
+;; by `-g`, `-O2` vs `-O2 -g` code identical, `llvm-dwarfdump --verify` clean, descriptor-driven FDE rows.
+(def- lc-pb-unwind ((st (list i64)) (alien str) (ro str) (dd str) (src str) (dir str)) -> (list i64) (!io !fs-ro !exec)
+  (let* ((w (lc-run (list ro "--unwind" (cat dir "/pb_x86-64-pc-windows-msvc.o"))))
+         (blk (lc-pb-after (at w 1) "StartAddress: xa_lf_fast_press"))
+         (s1 (lc-chk st "4A1g Win64 xa_lf_fast_press record: PUSH_NONVOL RBP, PUSH_NONVOL <cs>, ALLOC, no SET_FPREG"
+               (and (s/contains blk "PUSH_NONVOL reg=RBP") (s/contains blk "PUSH_NONVOL reg=RBX") (s/contains blk "ALLOC_SMALL")
+                    (not (s/contains (lc-pb-before blk "RuntimeFunction") "SET_FPREG")))))
+         (g (cat dir "/pb_g.o"))
+         (s2 (lc-build s1 alien src "x86-64-linux" (list "-O2" "-g" "--lib" "--strict-c-abi" "--strict-types" "--caps" "ffi") g "x86-64-linux -O2 -g"))
+         (v (lc-run (list dd "--verify" g)))
+         (s3 (lc-chk s2 "4A1h -g llvm-dwarfdump --verify clean" (s/contains (at v 1) "No errors.")))
+         (n0 (lc-run (list "/bin/sh" "-c" (cat "readelf -x .note.alien.leaf '" dir "/pb_x86-64-linux.o' | tail -n +3 | sha256sum"))))
+         (n1 (lc-run (list "/bin/sh" "-c" (cat "readelf -x .note.alien.leaf '" g "' | tail -n +3 | sha256sum"))))
+         (t0 (lc-run (list "/bin/sh" "-c" (cat "readelf -x .text '" dir "/pb_x86-64-linux.o' | tail -n +3 | sha256sum"))))
+         (t1 (lc-run (list "/bin/sh" "-c" (cat "readelf -x .text '" g "' | tail -n +3 | sha256sum"))))
+         (s4 (lc-chk s3 "4A1h .note.alien.leaf and .text identical between -O2 and -O2 -g"
+               (and (equal (at n0 1) (at n1 1)) (equal (at t0 1) (at t1 1)) (fx> (len (at n0 1)) 60))))
+         (fr (lc-run (list dd "--eh-frame" g))))
+    (lc-chk s4 "4A1h descriptor-driven eh_frame rows (same_value, remember_state, restore_state) for the Tier-2 fast bodies"
+      (and (fx>= (lc-count (at fr 1) "DW_CFA_remember_state" 0 0) 4) (fx>= (lc-count (at fr 1) "DW_CFA_restore_state" 0 0) 4)
+           (fx>= (lc-count (at fr 1) "DW_CFA_same_value: RBP" 0 0) 6)))))
+
+;; Text of s from the first occurrence of needle (empty when absent).
+(def- lc-pb-after ((s str) (needle str)) -> str
+  (let ((i (string-find s needle 0))) (if (fx< i 0) "" (sub s i (len s)))))
+
+;; Text of s before the first occurrence of needle (all of s when absent).
+(def- lc-pb-before ((s str) (needle str)) -> str
+  (let ((i (string-find s needle 0))) (if (fx< i 0) s (sub s 0 i))))
+
+;; Freestanding AArch64 Linux C host (qemu-aarch64): pthread_getspecific counts prove FAST (TC-free fast body) vs SLOW
+;; (bailout or guard) entries; Tier-2 bailouts reproduce the slow path exactly.
+(def- lc-pb-a64-host () -> str
+  (cat
+    "typedef long i64; typedef unsigned long u64;\n"
+    "u64 entry_sp; static void *tls; static unsigned reads;\n"
+    "__asm__(\".text\\n.global _start\\n_start:\\n mov x0,sp\\n adrp x1,entry_sp\\n str x0,[x1,:lo12:entry_sp]\\n bl main\\n mov x8,#94\\n svc #0\\n\");\n"
+    "u64 pthread_self(void) { return 1; }\n"
+    "int pthread_getattr_np(u64 t,void *a) { return 0; }\n"
+    "int pthread_attr_getstack(void *a,void **b,u64 *n) { *n=4ul<<20; *b=(void*)((entry_sp&~4095ul)-*n); return 0; }\n"
+    "int pthread_attr_destroy(void *a) { return 0; }\n"
+    "int pthread_key_create(unsigned *k,void(*d)(void*)) { *k=0; return 0; }\n"
+    "int pthread_key_delete(unsigned k) { tls=0; return 0; }\n"
+    "void *pthread_getspecific(unsigned k) { reads++; return tls; }\n"
+    "int pthread_setspecific(unsigned k,const void *p) { tls=(void*)p; return 0; }\n"
+    "int pthread_join(u64 t,void **r) { if(r)*r=0; return 0; }\n"
+    "int alien_lib_init(void); const char *alien_last_error(void);\n"
+    "i64 pkt_parse(void*,void*), add1_int_pure(i64), read_u8(void*), write_i32(void*, i64); u64 u64_mix(u64,u64); i64 noop_alloc(i64);\n"
+    "static void report(const char *s, u64 n) { register u64 x0 __asm__(\"x0\")=1,x1 __asm__(\"x1\")=(u64)s,x2 __asm__(\"x2\")=n,x8 __asm__(\"x8\")=64; __asm__ volatile(\"svc #0\":\"+r\"(x0):\"r\"(x1),\"r\"(x2),\"r\"(x8):\"memory\"); }\n"
+    "#define CHECK(x) do { if (!(x)) { report(#x \"\\n\", sizeof(#x)); return __LINE__; } } while (0)\n"
+    "#define FAST(e) do { unsigned r=reads; CHECK(e); CHECK(reads==r); } while (0)\n"
+    "#define SLOW(e) do { unsigned r=reads; CHECK(e); CHECK(reads>r); } while (0)\n"
+    "int main(void) {\n"
+    "  unsigned char buf[16] = {7, 0,0,1,2, 9}; i64 out = 0; int w = 0;\n"
+    "  SLOW(read_u8(buf) == 7);\n"
+    "  FAST(pkt_parse(buf, &out) == 1); CHECK(out == 265); FAST(pkt_parse(0, &out) == -1);\n"
+    "  FAST(add1_int_pure(41) == 42);\n"
+    "  SLOW(add1_int_pure((1L<<60)-1) == (1L<<60)); CHECK(alien_last_error() == 0);\n"
+    "  FAST(read_u8(buf) == 7); FAST(read_u8(0) == -1);\n"
+    "  FAST(write_i32(&w, 123) == 1); CHECK(w == 123);\n"
+    "  SLOW(write_i32(&w, 1L<<40) == 0); CHECK(alien_last_error() != 0);\n"
+    "  SLOW(write_i32(0, 5) == 0); CHECK(alien_last_error() != 0);\n"
+    "  SLOW(write_i32(&w, 9) == 1); CHECK(w == 9 && alien_last_error() == 0);\n"
+    "  FAST(write_i32(&w, -4) == 1); CHECK(w == -4);\n"
+    "  FAST(u64_mix(~0UL, 5) == (((4UL<<13)|(4UL>>51)) * 11400714819323198485UL));\n"
+    "  SLOW(noop_alloc(3) == 1);\n"
+    "  report(\"KA_OK\\n\", 6); return 0; }\n"))
+
+;; 4A1j: live AArch64 Linux Tier-1 / Tier-2 leaves under qemu-aarch64 (clang + ld.lld freestanding host).
+(def- lc-pb-a64-live ((st (list i64)) (dir str)) -> (list i64) (!io !fs !fs-ro !exec)
+  (let* ((clang (lc-tool "CLANG" '("clang") '("/usr/bin/clang")))
+         (lld (lc-tool "LLD" '("ld.lld") '("/usr/bin/ld.lld")))
+         (qemu (sh/find-qemu-aarch64)))
+    (if (or (null clang) (null lld) (null qemu))
+      (lc-skip st "4A1j AArch64 live host" "clang, ld.lld or qemu-aarch64")
+      (let* ((host (cat dir "/pb_a64_host.c")) (ho (cat dir "/pb_a64_host.o")) (exe (cat dir "/pb_a64_host"))
+             (_w (write-file host (lc-pb-a64-host)))
+             (rc (lc-run (list clang "--target=aarch64-linux-gnu" "-ffreestanding" "-fno-stack-protector" "-nostdlib" "-O2" "-c" host "-o" ho)))
+             (rl (if (fx= (at rc 0) 0) (lc-run (list lld "-static" "-o" exe ho (cat dir "/pb_aarch64-linux.o"))) rc))
+             (rx (if (fx= (at rl 0) 0) (lc-run (list qemu exe)) rl)))
+        (lc-chk st "4A1j live aarch64-linux (qemu): Tier-1 fast with zero TC lookups, Tier-2 bailouts equal the slow path"
+          (and (fx= (at rx 0) 0) (s/contains (at rx 1) "KA_OK")))))))
+
+
+;; 4A1i: live x86-64 SysV and Android C hosts.
+(def- lc-pb-live ((st (list i64)) (gcc str) (dir str)) -> (list i64) (!io !fs !fs-ro !exec)
+  (let* ((host (cat dir "/pb_host.c")) (_w (write-file host (lc-pb-c-host))))
+    (lc-pb-live-one (lc-pb-live-one st gcc dir host "x86-64-linux") gcc dir host "x86-64-linux-android")))
+(def- lc-pb-live-one ((st (list i64)) (gcc str) (dir str) (host str) (target str)) -> (list i64) (!io !fs-ro !exec)
+  (let* ((exe (cat dir "/pb_host_" target))
+         (rl (lc-run (list gcc "-std=gnu11" "-O2" "-o" exe host (cat dir "/pb_" target ".o") "-lm" "-pthread")))
+         (rx (if (fx= (at rl 0) 0) (lc-run (list exe)) rl)))
+    (lc-chk st (cat "4A1i live " target ": fast values, Tier-2 bailouts equal the slow path, framed callee-saved leaf == reference")
+      (and (fx= (at rx 0) 0) (s/contains (at rx 1) "LC_PB_OK")))))
+
 ;; Entrypoint running every landed Section 5.2 group (Test #2). Fail-closed: any FAIL or any SKIP (a missing
 ;; llvm-objdump, gcc, or objcopy drops a mandatory group) exits 1.
 (def xa-cli-main () -> i64 (!io !fs !fs-ro !exec !try)
@@ -781,7 +1110,13 @@
          (_h (print "=== Test #2: post-trap rt_lib_err_active recovery (Wave 4B-0, Android x86-64 tc-r15) ==="))
          (s0 (lc-chk (list 0 0 0) "native compiler and CLI available" (and (sh/file-p alien) (sh/file-p comp))))
          (s1 (lc-ir-audit s0 comp))
-         (s2 (lc-object-groups s1 alien dir)))
+         (s2 (lc-object-groups s1 alien dir))
+         (_h2 (print "=== Wave 4A-1 Part A: unified AIR-L leaf pipeline (interval domain, replay validator, verifiers) ==="))
+         (s3a (lc-parta s2 comp (cat (sh/abs-path build) "/alien-ir-verify") dir))
+         (_h3 (print "=== Wave 4A-1 Part B: backend codegen (three-symbol layout, framed Tier-1 / Tier-2, MIR verifier, unwind) ==="))
+         (s3b (lc-partb s3a comp alien dir))
+         (_h4 (print "=== Wave 4A-1 Part C: Section 5.2 Tests #1, #3-#9, #11, #12, #14, #15a-#15c and the Section 6.3 gate ==="))
+         (s3 (lcc/lcc-partc s3b comp alien dir)))
     (sh/rm-rf dir)
-    (print (cat "=== leaf_cabi_test: PASS=" (str (nth 0 s2)) " FAIL=" (str (nth 1 s2)) " SKIP=" (str (nth 2 s2)) " ==="))
-    (if (and (fx= (nth 1 s2) 0) (fx= (nth 2 s2) 0)) 0 1)))
+    (print (cat "=== leaf_cabi_test: PASS=" (str (nth 0 s3)) " FAIL=" (str (nth 1 s3)) " SKIP=" (str (nth 2 s3)) " ==="))
+    (if (and (fx= (nth 1 s3) 0) (fx= (nth 2 s3) 0)) 0 1)))

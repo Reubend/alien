@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 124 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 122 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -4085,89 +4085,6 @@ function xaAirVCheckInstTypesCallExtHook(opstr, args, dsts, valtbl, fnName, blkN
   }
 }
 
-/** Verifies ret operand count and types against the function's return signature (honoring var-results). */
-function xaAirVCheckRetTypes(targs, rets, varResults, idx, fnName, blkName, src, valtbl, errs) {
-  if (((targs === null) && (al_truthy(varResults) || (rets === null)))) {
-    return errs;
-  } else if (((targs === null) || (rets === null))) {
-    return xaAirVPushErr(errs, fnName, blkName, src, "Return operand count does not match function signature");
-  } else {
-    const aty = xaAirVOpType(head(targs), valtbl);
-    const rty = head(rets);
-    const e1 = (
-      ((aty === null) ||
-        (rty === null) ||
-        (!al_truthy(xaAirTypeValidP(rty))) ||
-        al_truthy(xaAirTypeEqP(aty, rty)))
-        ? (
-          ((aty === null) && (!(al_eq(xaAirVOpTag(head(targs)), sym("var")))))
-            ? xaAirVPushErr(
-              errs,
-              fnName,
-              blkName,
-              src,
-              xaCat4("Invalid ret operand #", al_str(idx), " for expected type ", formatSexp(rty))
-            )
-            : errs
-        )
-        : xaAirVPushErr(
-          errs,
-          fnName,
-          blkName,
-          src,
-          xaCat4(
-            "Return type mismatch at #",
-            al_str(idx),
-            ": expected ",
-            xaCat3(formatSexp(rty), ", got ", formatSexp(aty))
-          )
-        )
-    );
-    return xaAirVCheckRetTypes(tail(targs), tail(rets), varResults, al_wrap((idx + 1n)), fnName, blkName, src, valtbl, e1);
-  }
-}
-
-/** Verifies that a trap terminator supplies a recognized AIR runtime trap kind. */
-function xaAirVCheckTrapTerm(targs, fnName, blkName, src, errs) {
-  if ((targs === null)) {
-    return xaAirVPushErr(errs, fnName, blkName, src, "trap terminator missing kind operand");
-  } else {
-    const a0 = head(targs);
-    const tag = xaAirVOpTag(a0);
-    const k = ((al_eq(tag, sym("imm-kind")) || al_eq(tag, sym("imm-sym")) || al_eq(tag, sym("imm-str"))) ? xaAirVOpArg1(a0) : ((stringp(a0) || symbolp(a0)) ? al_str(a0) : null));
-    if (((k === null) || (xaAirTrapValidP(k) === null))) {
-      return xaAirVPushErr(errs, fnName, blkName, src, ("Invalid trap kind " + formatSexp(a0)));
-    } else {
-      return errs;
-    }
-  }
-}
-
-/** Verifies that a switch terminator has unique arm keys and ends with a default blk-ref. */
-function xaAirVCheckSwitchArms(rest, seenKeys, fnName, blkName, src, errs) {
-  if ((rest === null)) {
-    return xaAirVPushErr(errs, fnName, blkName, src, "switch missing default blk-ref");
-  } else if ((tail(rest) === null)) {
-    if (al_eq(xaAirVOpTag(head(rest)), sym("blk-ref"))) {
-      return errs;
-    } else {
-      return xaAirVPushErr(errs, fnName, blkName, src, "switch final arg must be default blk-ref");
-    }
-  } else {
-    const a = head(rest);
-    if ((!(al_eq(xaAirVOpTag(a), sym("sw-arm"))))) {
-      return xaAirVPushErr(errs, fnName, blkName, src, "switch arm must be sw-arm");
-    } else {
-      const k = xaAirVOpArg1(a);
-      if (al_truthy(xaSbHasP(k, seenKeys))) {
-        return xaAirVCheckSwitchArms(tail(rest), seenKeys, fnName, blkName, src, xaAirVPushErr(errs, fnName, blkName, src, ("Duplicate switch arm key " + formatSexp(k))));
-      } else {
-        return xaAirVCheckSwitchArms(tail(rest), xaSbPut(k, true, seenKeys), fnName, blkName, src, errs);
-      }
-    }
-  }
-}
-
 /** Computes a feature bitmask (ptr, young, unique) over a parameter list to gate optional verifier passes. */
 function xaAirVParamsFeatMask(params, valtbl, mask) {
   if ((params === null)) {
@@ -4749,7 +4666,7 @@ function xaAirVCheckTailcallTerm(term, opstr, args, valtbl, fnMap, fnRets, fnNam
 }
 
 /** Verifies a block's terminator opcode, arity, operands, ret/catch-ret ABI limits, br/switch/trap, and tailcall sigs. */
-function xaAirVCheckTermStruct(term, blocks, blkidx, valtbl, dataMap, fnMap, fnRets, fnName, blkName, errs) {
+function xaAirVCheckTermStruct(term, blocks, blkidx, valtbl, dataMap, fnMap, fnRets, fnName, blkName, allowLeafBailP, errs) {
   if ((term === null)) {
     return xaAirVPushErr(errs, fnName, blkName, null, "Block is missing a terminator");
   } else {
@@ -4819,7 +4736,17 @@ function xaAirVCheckTermStruct(term, blocks, blkidx, valtbl, dataMap, fnMap, fnR
     const e3 = (al_equal(opstr, "ret") ? (() => {
       const mvc = xaAirVCountMvOps(args, valtbl, 0n, 0n);
       const ea = xaAirVCheckMvCounts(head(mvc), tail(mvc), "ret", fnName, blkName, src, e2);
-      return xaAirVCheckRetTypes(args, fnRets, xaAirVHasAttrP(xaAirFnAttrs(xaSbGetVal(fnName, fnMap)), "var-results"), 0n, fnName, blkName, src, valtbl, ea);
+      return xaAirVCheckRetTypes(
+        args,
+        fnRets,
+        xaAirVHasAttrP(xaAirFnAttrs(xaSbGetVal(fnName, fnMap)), "var-results"),
+        0n,
+        fnName,
+        blkName,
+        src,
+        valtbl,
+        ea
+      );
     })() : (al_equal(opstr, "h.catch-ret") ? (() => {
       const mvc = xaAirVCountMvOps(args, valtbl, 0n, 0n);
       const ea = xaAirVCheckMvCounts(head(mvc), 0n, "h.catch-ret", fnName, blkName, src, e2);
@@ -4871,13 +4798,16 @@ function xaAirVCheckTermStruct(term, blocks, blkidx, valtbl, dataMap, fnMap, fnR
           return xaAirVCheckSwitchArms(tail(args), new Map(), fnName, blkName, src, ea);
         })()
         : e2
-    ) : (al_equal(opstr, "trap") ? xaAirVCheckTrapTerm(args, fnName, blkName, src, e2) : (al_truthy(xaAirVTailcallOpP(opstr)) ? xaAirVCheckTailcallTerm(term, opstr, args, valtbl, fnMap, fnRets, fnName, blkName, src, e2) : e2)))))));
+    ) : (al_equal(opstr, "trap") ? xaAirVCheckTrapTerm(args, fnName, blkName, src, allowLeafBailP, e2) : (al_truthy(xaAirVTailcallOpP(opstr)) ? xaAirVCheckTailcallTerm(term, opstr, args, valtbl, fnMap, fnRets, fnName, blkName, src, e2) : e2)))))));
     return e3;
   }
 }
 
-/** Iterates over all basic blocks to verify blkidx consistency, block params, instructions, and terminators. */
-function xaAirVCheckBlksStruct(blocks, b, nb, blkidx, valtbl, dataMap, fnMap, fnRets, seenDefs, fmask, fnName, privP, errs) {
+/**
+ * Iterates over all basic blocks to verify blkidx consistency, block params, instructions, and terminators.
+ * `allow-leaf-bail-p` is carried unchanged into every terminator check (xa-air-v-check-trap-term).
+ */
+function xaAirVCheckBlksStruct(blocks, b, nb, blkidx, valtbl, dataMap, fnMap, fnRets, seenDefs, fmask, fnName, privP, allowLeafBailP, errs) {
   if ((b >= nb)) {
     return [seenDefs, errs, fmask];
   } else {
@@ -4899,8 +4829,8 @@ function xaAirVCheckBlksStruct(blocks, b, nb, blkidx, valtbl, dataMap, fnMap, fn
     const fm2 = nth(2n, ires);
     const __th_1 = ires;
     const __th_2 = nth(1n, __th_1);
-    const __th_3 = xaAirVCheckTermStruct(xaAirBlkTerm(blk), blocks, blkidx, valtbl, dataMap, fnMap, fnRets, fnName, bname, __th_2);
-    return xaAirVCheckBlksStruct(blocks, al_wrap((b + 1n)), nb, blkidx, valtbl, dataMap, fnMap, fnRets, ns2, fm2, fnName, privP, __th_3);
+    const __th_3 = xaAirVCheckTermStruct(xaAirBlkTerm(blk), blocks, blkidx, valtbl, dataMap, fnMap, fnRets, fnName, bname, allowLeafBailP, __th_2);
+    return xaAirVCheckBlksStruct(blocks, al_wrap((b + 1n)), nb, blkidx, valtbl, dataMap, fnMap, fnRets, ns2, fm2, fnName, privP, allowLeafBailP, __th_3);
   }
 }
 
@@ -5345,8 +5275,19 @@ function xaAirVCheckCapsAndEffects(fn, modAttrs, allowPrivP, fnMap, rpo, succsM,
   }
 }
 
-/** Runs the full target-neutral AIR verifier pipeline on one function (structure, SSA, dom, regions, P1, alloc, reuse, caps). */
+/**
+ * Runs the full target-neutral AIR verifier pipeline on one function (structure, SSA, dom, regions, P1, alloc, reuse, caps).
+ * Unchanged 5-argument entry: delegates with `allow-leaf-bail-p = nil`, so any `"leaf_bail"` trap is rejected.
+ */
 function xaAirVVerifyFnOpts(fn, modAttrs, fnMap, dataMap, allowPrivP) {
+  return xaAirVVerifyFnOpts2(fn, modAttrs, fnMap, dataMap, allowPrivP, null);
+}
+
+/**
+ * Internal entry (docs/ALIEN-LEAF-CABI-DESIGN.md Section 5.1): leaf clones call it with `allow-priv-p = nil` and
+ * `allow-leaf-bail-p = t`; unprivileged `"noguard"` and `"no-tc"` are each rejected regardless of the flag.
+ */
+function xaAirVVerifyFnOpts2(fn, modAttrs, fnMap, dataMap, allowPrivP, allowLeafBailP) {
   const fnName = xaAirFnName(fn);
   const blocks = xaAirFnBlocks(fn);
   const nb = xaAirVNblks(blocks);
@@ -5371,10 +5312,15 @@ function xaAirVVerifyFnOpts(fn, modAttrs, fnMap, dataMap, allowPrivP) {
       ? xaAirVPushErr(e0p, fnName, null, null, "Function attr noguard requires privileged module")
       : e0p
   );
+  const e0t = (
+    ((privP === null) && al_truthy(xaAirVHasAttrP(fattrs, "no-tc")))
+      ? xaAirVPushErr(e0a, fnName, null, null, "Function attr no-tc requires privileged module")
+      : e0a
+  );
   const e0b = (
     ((privP === null) && al_truthy(xaAirVHasAttrP(fattrs, "entry")))
-      ? xaAirVPushErr(e0a, fnName, null, null, "Function attr entry requires privileged module")
-      : e0a
+      ? xaAirVPushErr(e0t, fnName, null, null, "Function attr entry requires privileged module")
+      : e0t
   );
   const e0c = (
     ((privP === null) &&
@@ -5405,7 +5351,7 @@ function xaAirVVerifyFnOpts(fn, modAttrs, fnMap, dataMap, allowPrivP) {
     const blk0 = xaAirVBlkAt(blocks, 0n);
     const e2 = xaAirVCheckEntryParamsLoop(fparams, xaAirBlkParams(blk0), 0n, fnName, xaAirBlkName(blk0), e1);
     const featMask0 = xaAirVParamsFeatMask(fparams, valtbl, 0n);
-    const sres = xaAirVCheckBlksStruct(blocks, 0n, nb, blkidx, valtbl, dataMap, fnMap, frets, new Map(), featMask0, fnName, privP, e2);
+    const sres = xaAirVCheckBlksStruct(blocks, 0n, nb, blkidx, valtbl, dataMap, fnMap, frets, new Map(), featMask0, fnName, privP, allowLeafBailP, e2);
     const seenDefs = nth(0n, sres);
     const e3 = nth(1n, sres);
     const featMask = nth(2n, sres);

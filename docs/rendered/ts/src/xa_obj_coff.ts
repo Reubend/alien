@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 156 fns, 0 structs | 2 effectful]
+// [Alien pure view (ts) | 124 fns, 0 structs | 2 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -6,7 +6,6 @@ const sym = (s: string): symbol => Symbol.for(s); // an Alien symbol: interned b
 const al_str = (x: any): string => (typeof x === "symbol" ? (Symbol.keyFor(x) ?? x.description ?? "") : (x === null ? "nil" : (x === true ? "t" : (x === false ? "nil" : String(x))))); // str: symbols by name, nil/bool as nil/t, integers without n
 const al_truthy = (x: any) => x !== null && x !== undefined && x !== false; // only nil is false (0, "", [] are true)
 const al_bool = (x: any): any => (x ? true : null); // Alien predicates return true or null (nil)
-const al_or = (a: any, b: any) => (al_truthy(a) ? a : b()); // Alien `or`: first non-nil operand
 const al_eq = (a: any, b: any): any => (a === b ? true : null); // eq: identity (numbers by value; returns true or null)
 function al_equal(a: any, b: any): any { // equal: structural (NaN != NaN even in shared containers); returns true or null
   if (a === null || typeof a !== "object") return a === b ? true : null;
@@ -756,7 +755,8 @@ function xaObjCoffEmitWithDsecs(bundle: unknown, dsecs: unknown): unknown {
 
 /** Emit a complete PE/COFF AMD64 .obj byte list from an x86-64 ObjBundle (with optional 16th unwind field). */
 export function xaObjCoffEmit(bundle0: unknown): unknown {
-  return xaObjCoffEmitWithDsecs(xaObjPruneBssBundle(bundle0), null);
+  const b = xaObjPruneBssBundle(bundle0);
+  return xaObjCoffEmitWithDsecs(b, xaObjLeafCoffDsecs(b, null));
 }
 
 /**
@@ -1088,7 +1088,7 @@ function xaObjCoffPushDwBodies(dsecs: unknown, lays: unknown, acc: unknown): unk
 export function xaObjCoffEmitDbg(bundle0: unknown, dbg: unknown, extra: unknown): unknown {
   const bundle = xaObjPruneBssBundle(bundle0);
   const dsecs = xaObjCoffBuildDwarf(xaObjCoffAsStr(xaObjBText(bundle)), xaObjCoffAsStr(xaObjBData(bundle)), xaObjBLocals(bundle), xaObjBGlobals(bundle), dbg, extra);
-  return xaObjCoffEmitWithDsecs(bundle, dsecs);
+  return xaObjCoffEmitWithDsecs(bundle, xaObjLeafCoffDsecs(bundle, dsecs));
 }
 
 /** True when any FFI parameter descriptor in `params` has C type `"f64"`. */
@@ -1126,1168 +1126,6 @@ export function xaBeLeafOpImmiP(o: unknown, v: unknown): unknown {
 /** True when AIR operand `o` is `(imm-type ty)`. */
 export function xaBeLeafOpTyP(o: unknown, ty: unknown): unknown {
   return (pairp(o) && (al_eq(head(o), sym("imm-type")) && al_equal(al_str(nth(1n, o)), ty)));
-}
-
-/** Chase `f64-subst` replacement chains with a bounded step count. */
-export function xaBeLeafUbResolve(nm: unknown, subst: unknown, fuel: unknown): unknown {
-  if (((fuel <= 0n) || (!subst.has(nm)))) {
-    return nm;
-  } else {
-    return xaBeLeafUbResolve((subst.get(nm) ?? null), subst, al_wrap((fuel - 1n)));
-  }
-}
-
-/** Pure scalar AIR-L opcode allowlist for unboxed `f64` and integer/bool leaf clones. */
-export function xaBeLeafUbOpOkP(op: unknown): unknown {
-  return al_or(
-    xaBeX64LeafAirOpOkP(op),
-    () => xaBeX64LeafInP(
-      op,
-      [
-        "l.fadd",
-        "l.fsub",
-        "l.fmul",
-        "l.fdiv",
-        "l.fsqrt",
-        "l.fmin",
-        "l.fmax",
-        "l.fcmp",
-        "l.cvt.f64.i64",
-        "l.bitcast"
-      ]
-    )
-  );
-}
-
-/** Check all blocks for unique block names and unique SSA definitions, building `name -> blk-index` or `'fail`. */
-export function xaBeLeafUbChkSsa(blks: unknown, b: unknown, nb: unknown, entry: unknown, defs: unknown, bidx: unknown): unknown {
-  if ((b >= nb)) {
-    return cons(defs, bidx);
-  } else {
-    const blk = xaAirVBlkAt(blks, b);
-    const bnm = xaAirBlkName(blk);
-    const dup = (al_bool((b > 0n)) && (al_bool(bidx.has(bnm)) || al_equal(bnm, entry)));
-    const bps = ((b === 0n) ? null : xaAirBlkParams(blk));
-    const d1 = (al_truthy(dup) ? sym("fail") : xaBeX64LeafAddDefs(bps, defs));
-    const insts = xaAirBlkInsts(blk);
-    const d2 = (al_eq(d1, sym("fail")) ? sym("fail") : xaBeLeafUbChkInsts(insts, 0n, xaAirVNinsts(insts), d1));
-    if (al_eq(d2, sym("fail"))) {
-      return sym("fail");
-    } else {
-      return xaBeLeafUbChkSsa(blks, al_wrap((b + 1n)), nb, entry, d2, mapPut(bidx, bnm, b));
-    }
-  }
-}
-
-/** Add all instruction destination SSA names of `insts[i..n)` into `defs`, failing on duplicates. */
-export function xaBeLeafUbChkInsts(insts: unknown, i: unknown, n: unknown, defs: unknown): unknown {
-  if ((i >= n)) {
-    return defs;
-  } else {
-    const d1 = xaBeX64LeafAddDefs(xaAirInstDsts(xaAirVInstAt(insts, i)), defs);
-    if (al_eq(d1, sym("fail"))) {
-      return sym("fail");
-    } else {
-      return xaBeLeafUbChkInsts(insts, al_wrap((i + 1n)), n, d1);
-    }
-  }
-}
-
-/** Seed initial `(f64-val fix-val f64-params)` maps from AIR params `fps` and FFI params `params`. */
-export function xaBeLeafUbSeed(fps: unknown, params: unknown, fv: unknown, fxv: unknown, fp: unknown): unknown {
-  if (((fps === null) || (params === null))) {
-    return [fv, fxv, fp];
-  } else {
-    const pn = xaAirVParamName(head(fps));
-    const fty = xaBeX64ParamFty(head(params));
-    if (al_equal(fty, "f64")) {
-      return xaBeLeafUbSeed(tail(fps), tail(params), mapPut(fv, pn, pn), fxv, mapPut(fp, pn, true));
-    } else if (al_truthy(xaBeX64LeafIntFtyP(fty))) {
-      return xaBeLeafUbSeed(tail(fps), tail(params), fv, mapPut(fxv, pn, true), fp);
-    } else {
-      return xaBeLeafUbSeed(tail(fps), tail(params), fv, fxv, fp);
-    }
-  }
-}
-
-/** Match a binary op comparing `(var x)` with `(imm-i c)` in either operand order, returning `(x . c)` or nil. */
-export function xaBeLeafUbVarImm(a0: unknown, a1: unknown): unknown {
-  if ((al_truthy(xaBeLeafOpVarP(a0)) &&
-    pairp(a1) &&
-    al_eq(head(a1), sym("imm-i")) &&
-    numberp(nth(1n, a1)))) {
-    return cons(nth(1n, a0), nth(1n, a1));
-  } else if ((al_truthy(xaBeLeafOpVarP(a1)) &&
-    pairp(a0) &&
-    al_eq(head(a0), sym("imm-i")) &&
-    numberp(nth(1n, a0)))) {
-    return cons(nth(1n, a1), nth(1n, a0));
-  } else {
-    return null;
-  }
-}
-
-/**
- * Analyze one AIR-L instruction `ins` in block `bid`, updating unboxing state vector `st` (11 slots) or `'fail`.
- * Slots: 0=f64-val 1=fix-val 2=k-tag 3=k-hdr 4=k-const 5=k-b1 6=f64-subst 7=drop-defs 8=opt-drop 9=allocs 10=sel-f64.
- */
-export function xaBeLeafUbScanInst(ins: unknown, bid: unknown, st: unknown): unknown {
-  const op = al_str(xaAirInstOp(ins));
-  const args = xaAirInstArgs(ins);
-  const dsts = xaAirInstDsts(ins);
-  const d0 = ((pairp(dsts) && (tail(dsts) === null)) ? xaAirVDstName(head(dsts)) : null);
-  const a0 = (pairp(args) ? head(args) : null);
-  const a1 = ((pairp(args) && pairp(tail(args))) ? nth(1n, args) : null);
-  const fv = al_at(st, 0n);
-  const fxv = al_at(st, 1n);
-  const kt = al_at(st, 2n);
-  const kh = al_at(st, 3n);
-  const kc = al_at(st, 4n);
-  const kb = al_at(st, 5n);
-  const fs = al_at(st, 6n);
-  const dd = al_at(st, 7n);
-  const od = al_at(st, 8n);
-  const al = al_at(st, 9n);
-  const sf = al_at(st, 10n);
-  if ((al_equal(op, "h.refine") && al_truthy(d0) && al_truthy(xaBeLeafOpVarP(a0)))) {
-    const v = nth(1n, a0);
-    if (fv.has(v)) {
-      return [mapPut(fv, d0, (fv.get(v) ?? null)), fxv, kt, kh, kc, kb, fs, mapPut(dd, d0, true), od, al, sf];
-    } else if (fxv.has(v)) {
-      return [fv, mapPut(fxv, d0, true), kt, kh, kc, kb, fs, dd, od, al, sf];
-    } else {
-      return st;
-    }
-  } else if ((al_equal(op, "l.val.bits") && al_truthy(d0) && al_truthy(xaBeLeafOpVarP(a0)))) {
-    const v = nth(1n, a0);
-    if (fv.has(v)) {
-      return [fv, fxv, mapPut(kt, d0, 5n), kh, kc, kb, fs, mapPut(dd, d0, true), od, al, sf];
-    } else if (fxv.has(v)) {
-      return [fv, fxv, mapPut(kt, d0, 0n), kh, kc, kb, fs, dd, od, al, sf];
-    } else {
-      return st;
-    }
-  } else if ((al_equal(op, "l.or") &&
-    al_truthy(d0) &&
-    al_truthy(xaBeLeafOpVarP(a0)) &&
-    al_truthy(xaBeLeafOpVarP(a1)))) {
-    if ((al_equal((kt.get(nth(1n, a0)) ?? null), 0n) && al_equal((kt.get(nth(1n, a1)) ?? null), 0n))) {
-      return [fv, fxv, mapPut(kt, d0, 0n), kh, kc, kb, fs, dd, od, al, sf];
-    } else {
-      return st;
-    }
-  } else if (al_equal(op, "l.load")) {
-    const a2 = ((xaListLen(args) >= 3n) ? nth(2n, args) : null);
-    if ((al_truthy(d0) &&
-      al_truthy(xaBeLeafOpTyP(a0, "i64")) &&
-      al_truthy(xaBeLeafOpVarP(a1)) &&
-      fv.has(nth(1n, a1)) &&
-      al_truthy(xaBeLeafOpImmiP(a2, -5n)))) {
-      return [fv, fxv, kt, mapPut(kh, d0, true), kc, kb, fs, mapPut(dd, d0, true), od, al, sf];
-    } else if ((al_truthy(d0) &&
-      al_truthy(xaBeLeafOpTyP(a0, "f64")) &&
-      al_truthy(xaBeLeafOpVarP(a1)) &&
-      fv.has(nth(1n, a1)) &&
-      al_truthy(xaBeLeafOpImmiP(a2, 3n)))) {
-      return [
-        fv,
-        fxv,
-        kt,
-        kh,
-        kc,
-        kb,
-        mapPut(fs, d0, xaBeLeafUbResolve((fv.get(nth(1n, a1)) ?? null), fs, 32n)),
-        mapPut(dd, d0, true),
-        od,
-        al,
-        sf
-      ];
-    } else {
-      return sym("fail");
-    }
-  } else if ((al_equal(op, "l.and") && al_truthy(d0))) {
-    const vi = xaBeLeafUbVarImm(a0, a1);
-    if ((vi === null)) {
-      return st;
-    } else if ((al_equal(tail(vi), 7n) && al_equal((kt.get(head(vi)) ?? null), 5n))) {
-      return [fv, fxv, kt, kh, mapPut(kc, d0, 5n), kb, fs, mapPut(dd, d0, true), od, al, sf];
-    } else if ((al_equal(tail(vi), 7n) && al_equal((kt.get(head(vi)) ?? null), 0n))) {
-      return [fv, fxv, kt, kh, mapPut(kc, d0, 0n), kb, fs, dd, mapPut(od, d0, true), al, sf];
-    } else if ((al_equal(tail(vi), 248n) && kh.has(head(vi)))) {
-      return [fv, fxv, kt, kh, mapPut(kc, d0, 216n), kb, fs, mapPut(dd, d0, true), od, al, sf];
-    } else {
-      return st;
-    }
-  } else if (((al_equal(op, "l.eq") || al_equal(op, "l.ne")) && al_truthy(d0))) {
-    const vi = xaBeLeafUbVarImm(a0, a1);
-    if ((al_truthy(vi) && kc.has(head(vi)))) {
-      const eqp = al_equal((kc.get(head(vi)) ?? null), tail(vi));
-      const bv = (al_equal(op, "l.eq") ? eqp : al_bool((!al_truthy(eqp))));
-      const kb1 = mapPut(kb, d0, (al_truthy(bv) ? sym("true") : sym("false")));
-      if (dd.has(head(vi))) {
-        return [fv, fxv, kt, kh, kc, kb1, fs, mapPut(dd, d0, true), od, al, sf];
-      } else {
-        return [fv, fxv, kt, kh, kc, kb1, fs, dd, mapPut(od, d0, true), al, sf];
-      }
-    } else {
-      return st;
-    }
-  } else if ((al_equal(op, "l.alloc") &&
-    al_truthy(d0) &&
-    al_truthy(xaBeLeafOpImmiP(a0, 16n)) &&
-    al_truthy(xaBeLeafOpImmiP(a1, 4312n)))) {
-    return [
-      fv,
-      fxv,
-      kt,
-      kh,
-      kc,
-      kb,
-      fs,
-      mapPut(dd, d0, true),
-      od,
-      mapPut(al, d0, [sym("alloc"), bid, null]),
-      sf
-    ];
-  } else if (al_equal(op, "l.store")) {
-    const a2 = ((xaListLen(args) >= 4n) ? nth(2n, args) : null);
-    const a3 = ((xaListLen(args) >= 4n) ? nth(3n, args) : null);
-    const p = (al_truthy(xaBeLeafOpVarP(a1)) ? nth(1n, a1) : null);
-    const ae = ((al_truthy(p) && al.has(p)) ? (al.get(p) ?? null) : null);
-    if (((dsts === null) &&
-      al_truthy(xaBeLeafOpTyP(a0, "f64")) &&
-      al_truthy(ae) &&
-      al_eq(nth(0n, ae), sym("alloc")) &&
-      al_equal(nth(1n, ae), bid) &&
-      al_truthy(xaBeLeafOpImmiP(a2, 8n)) &&
-      al_truthy(xaBeLeafOpVarP(a3)))) {
-      return [
-        fv,
-        fxv,
-        kt,
-        kh,
-        kc,
-        kb,
-        fs,
-        dd,
-        od,
-        mapPut(al, p, [sym("stored"), bid, xaBeLeafUbResolve(nth(1n, a3), fs, 32n)]),
-        sf
-      ];
-    } else {
-      return sym("fail");
-    }
-  } else if (al_equal(op, "l.tag")) {
-    const p = (al_truthy(xaBeLeafOpVarP(a0)) ? nth(1n, a0) : null);
-    const ae = ((al_truthy(p) && al.has(p)) ? (al.get(p) ?? null) : null);
-    if ((al_truthy(d0) &&
-      al_truthy(ae) &&
-      al_eq(nth(0n, ae), sym("stored")) &&
-      al_equal(nth(1n, ae), bid) &&
-      al_truthy(xaBeLeafOpImmiP(a1, 5n)))) {
-      return [
-        mapPut(fv, d0, nth(2n, ae)),
-        fxv,
-        kt,
-        kh,
-        kc,
-        kb,
-        fs,
-        mapPut(dd, d0, true),
-        od,
-        mapPut(al, p, [sym("tagged"), bid, nth(2n, ae)]),
-        sf
-      ];
-    } else {
-      return sym("fail");
-    }
-  } else if (al_equal(op, "call.rt")) {
-    if ((al_truthy(d0) &&
-      (xaListLen(args) === 2n) &&
-      pairp(a0) &&
-      al_eq(head(a0), sym("imm-sym")) &&
-      al_equal(al_str(nth(1n, a0)), "rt_f64_box") &&
-      al_truthy(xaBeLeafOpVarP(a1)))) {
-      return [
-        mapPut(fv, d0, xaBeLeafUbResolve(nth(1n, a1), fs, 32n)),
-        fxv,
-        kt,
-        kh,
-        kc,
-        kb,
-        fs,
-        mapPut(dd, d0, true),
-        od,
-        al,
-        sf
-      ];
-    } else {
-      return sym("fail");
-    }
-  } else if ((al_equal(op, "l.select") &&
-    al_truthy(d0) &&
-    (xaListLen(args) === 3n) &&
-    al_truthy(xaBeLeafOpVarP(a1)) &&
-    al_truthy(xaBeLeafOpVarP(nth(2n, args))) &&
-    fv.has(nth(1n, a1)) &&
-    fv.has(nth(1n, nth(2n, args))))) {
-    const fa = xaBeLeafUbResolve((fv.get(nth(1n, a1)) ?? null), fs, 32n);
-    const fb = xaBeLeafUbResolve((fv.get(nth(1n, nth(2n, args))) ?? null), fs, 32n);
-    return [mapPut(fv, d0, d0), fxv, kt, kh, kc, kb, fs, dd, od, al, mapPut(sf, d0, [a0, fa, fb])];
-  } else if (al_truthy(xaBeLeafUbOpOkP(op))) {
-    return st;
-  } else {
-    return sym("fail");
-  }
-}
-
-/** Scan all instructions `insts[i..n)` of block `bid`, threading unboxing state `st`. */
-export function xaBeLeafUbScanInsts(insts: unknown, i: unknown, n: unknown, bid: unknown, st: unknown): unknown {
-  if ((al_eq(st, sym("fail")) || (i >= n))) {
-    return st;
-  } else {
-    return xaBeLeafUbScanInsts(insts, al_wrap((i + 1n)), n, bid, xaBeLeafUbScanInst(xaAirVInstAt(insts, i), bid, st));
-  }
-}
-
-/**
- * BFS over reachable blocks starting from worklist `wl`, folding proven-constant `br` terminators to `jump`.
- * Returns `(vis folded st)` or `'fail` when a reachable block traps, jumps to entry, or fails instruction checks.
- */
-export function xaBeLeafUbScanBlks(blks: unknown, bidx: unknown, entry: unknown, wl: unknown, vis: unknown, folded: unknown, st: unknown): unknown {
-  if ((wl === null)) {
-    return [vis, folded, st];
-  } else {
-    const bi = head(wl);
-    if (vis.has(bi)) {
-      return xaBeLeafUbScanBlks(blks, bidx, entry, tail(wl), vis, folded, st);
-    } else {
-      const blk = xaAirVBlkAt(blks, bi);
-      const insts = xaAirBlkInsts(blk);
-      const st1 = xaBeLeafUbScanInsts(insts, 0n, xaAirVNinsts(insts), bi, st);
-      if (al_eq(st1, sym("fail"))) {
-        return sym("fail");
-      } else {
-        const tm = xaAirBlkTerm(blk);
-        const top = al_str(xaAirTermOp(tm));
-        const targs = xaAirTermArgs(tm);
-        const vis1 = mapPut(vis, bi, true);
-        if ((al_equal(top, "ret") && (xaListLen(targs) === 1n))) {
-          return xaBeLeafUbScanBlks(blks, bidx, entry, tail(wl), vis1, folded, st1);
-        } else if ((al_equal(top, "jump") &&
-          (xaListLen(targs) === 1n) &&
-          al_truthy(xaBeX64LeafBrefP(head(targs))) &&
-          (!(al_equal(nth(1n, head(targs)), entry))) &&
-          bidx.has(nth(1n, head(targs))))) {
-          return xaBeLeafUbScanBlks(blks, bidx, entry, cons((bidx.get(nth(1n, head(targs))) ?? null), tail(wl)), vis1, folded, st1);
-        } else if ((al_equal(top, "br") &&
-          (xaListLen(targs) === 3n) &&
-          al_truthy(xaBeLeafOpVarP(head(targs))) &&
-          al_truthy(xaBeX64LeafBrefP(nth(1n, targs))) &&
-          al_truthy(xaBeX64LeafBrefP(nth(2n, targs))))) {
-          const cv = ((al_at(st1, 5n)).get(nth(1n, head(targs))) ?? null);
-          const rt = nth(1n, targs);
-          const rf = nth(2n, targs);
-          if (al_eq(cv, sym("true"))) {
-            if ((al_equal(nth(1n, rt), entry) || (!(bidx.has(nth(1n, rt)))))) {
-              return sym("fail");
-            } else {
-              return xaBeLeafUbScanBlks(blks, bidx, entry, cons((bidx.get(nth(1n, rt)) ?? null), tail(wl)), vis1, mapPut(folded, bi, xaAirMkTerm("jump", [rt], xaAirTermSrc(tm), xaAirTermAttrs(tm))), st1);
-            }
-          } else if (al_eq(cv, sym("false"))) {
-            if ((al_equal(nth(1n, rf), entry) || (!(bidx.has(nth(1n, rf)))))) {
-              return sym("fail");
-            } else {
-              return xaBeLeafUbScanBlks(blks, bidx, entry, cons((bidx.get(nth(1n, rf)) ?? null), tail(wl)), vis1, mapPut(folded, bi, xaAirMkTerm("jump", [rf], xaAirTermSrc(tm), xaAirTermAttrs(tm))), st1);
-            }
-          } else if ((al_equal(nth(1n, rt), entry) ||
-            al_equal(nth(1n, rf), entry) ||
-            (!(bidx.has(nth(1n, rt)))) ||
-            (!(bidx.has(nth(1n, rf)))))) {
-            return sym("fail");
-          } else {
-            return xaBeLeafUbScanBlks(blks, bidx, entry, cons((bidx.get(nth(1n, rt)) ?? null), cons((bidx.get(nth(1n, rf)) ?? null), tail(wl))), vis1, folded, st1);
-          }
-        } else {
-          return sym("fail");
-        }
-      }
-    }
-  }
-}
-
-/** Verify that every recognized `l.alloc` candidate in `al` reached its `'tagged` state. */
-export function xaBeLeafUbAllocsOkP(ks: unknown, al: unknown): unknown {
-  if ((ks === null)) {
-    return true;
-  } else if (al_eq(nth(0n, (al.get(head(ks)) ?? null)), sym("tagged"))) {
-    return xaBeLeafUbAllocsOkP(tail(ks), al);
-  } else {
-    return null;
-  }
-}
-
-/** Collect non-entry reachable block parameters and incoming edges `(target . args)` from folded terminators. */
-export function xaBeLeafUbEdges(blks: unknown, b: unknown, nb: unknown, vis: unknown, folded: unknown, edges: unknown, bpm: unknown, pns: unknown): unknown {
-  if ((b >= nb)) {
-    return [edges, bpm, pns];
-  } else if ((!vis.has(b))) {
-    return xaBeLeafUbEdges(blks, al_wrap((b + 1n)), nb, vis, folded, edges, bpm, pns);
-  } else {
-    const blk = xaAirVBlkAt(blks, b);
-    const bps = ((b === 0n) ? null : xaAirBlkParams(blk));
-    const bnames = xaBeX64LeafNames(bps, null);
-    const bpm1 = ((b === 0n) ? bpm : mapPut(bpm, xaAirBlkName(blk), bnames));
-    const pns1 = xaRevPrepend(bnames, pns);
-    const tm = (folded.has(b) ? (folded.get(b) ?? null) : xaAirBlkTerm(blk));
-    const top = al_str(xaAirTermOp(tm));
-    const ta = xaAirTermArgs(tm);
-    const e1 = (al_equal(top, "jump") ? cons(cons(nth(1n, head(ta)), nth(2n, head(ta))), edges) : (al_equal(top, "br") ? cons(
-      cons(nth(1n, nth(1n, ta)), nth(2n, nth(1n, ta))),
-      cons(cons(nth(1n, nth(2n, ta)), nth(2n, nth(2n, ta))), edges)
-    ) : edges));
-    return xaBeLeafUbEdges(blks, al_wrap((b + 1n)), nb, vis, folded, e1, bpm1, pns1);
-  }
-}
-
-/**
- * Promote non-entry reachable `val` block parameters whose every incoming edge passes an `f64-val`, returning
- * `(f64-val-updated . f64-bparams-map)` or `'fail` on edge mismatch.
- */
-export function xaBeLeafUbBparams(blks: unknown, nb: unknown, vis: unknown, folded: unknown, fv0: unknown): unknown {
-  const er = xaBeLeafUbEdges(blks, 0n, nb, vis, folded, null, new Map(), null);
-  const srcs = xaBeX64LeafEdgeSrcs(nth(0n, er), nth(1n, er), new Map());
-  if (al_eq(srcs, sym("fail"))) {
-    return sym("fail");
-  } else {
-    const rules = xaBeX64LeafBparamRules(nth(2n, er), srcs, null);
-    const seed = xaBeX64LeafFmInit(rules, fv0);
-    const fm = xaBeX64LeafFmFix(rules, seed, al_wrap((xaListLen(rules) + 1n)));
-    if (al_eq(fm, sym("fail"))) {
-      return sym("fail");
-    } else {
-      return xaBeLeafUbBparamCollect(nth(2n, er), fm, fv0, new Map());
-    }
-  }
-}
-
-/** Add surviving promoted `f64` block parameters from `pns` into `(fv . fbp)`. */
-export function xaBeLeafUbBparamCollect(pns: unknown, fm: unknown, fv: unknown, fbp: unknown): unknown {
-  if ((pns === null)) {
-    return cons(fv, fbp);
-  } else {
-    const p = head(pns);
-    if (((!((fm.get(p) ?? null) === null)) && (!fv.has(p)))) {
-      return xaBeLeafUbBparamCollect(tail(pns), fm, mapPut(fv, p, p), mapPut(fbp, p, true));
-    } else {
-      return xaBeLeafUbBparamCollect(tail(pns), fm, fv, fbp);
-    }
-  }
-}
-
-/** Rewrite a single AIR operand, substituting `(var v)` through `fs` (and `fv` when `unbox-p` is true). */
-export function xaBeLeafUbRwOp(o: unknown, fv: unknown, fs: unknown, unboxP: unknown): unknown {
-  if (al_truthy(xaBeLeafOpVarP(o))) {
-    const v = nth(1n, o);
-    const v1 = ((al_truthy(unboxP) && fv.has(v)) ? (fv.get(v) ?? null) : v);
-    return [sym("var"), xaBeLeafUbResolve(v1, fs, 32n)];
-  } else {
-    return o;
-  }
-}
-
-/** Rewrite an instruction's operand list through `fs`. */
-export function xaBeLeafUbRwOps(os: unknown, fv: unknown, fs: unknown, acc: unknown): unknown {
-  if ((os === null)) {
-    return reverse(acc);
-  } else {
-    return xaBeLeafUbRwOps(tail(os), fv, fs, cons(xaBeLeafUbRwOp(head(os), fv, fs, null), acc));
-  }
-}
-
-/** Rewrite edge argument operands against target block parameter names `pns`, unboxing promoted `f64` params. */
-export function xaBeLeafUbRwEargs(pns: unknown, args: unknown, fv: unknown, fs: unknown, fbp: unknown, acc: unknown): unknown {
-  if (((pns === null) || (args === null))) {
-    return reverse(acc);
-  } else {
-    return xaBeLeafUbRwEargs(tail(pns), tail(args), fv, fs, fbp, cons(xaBeLeafUbRwOp(head(args), fv, fs, al_bool(fbp.has(head(pns)))), acc));
-  }
-}
-
-/** Rewrite a block reference `(blk-ref name args)`. */
-export function xaBeLeafUbRwBref(br: unknown, bpm: unknown, fv: unknown, fs: unknown, fbp: unknown): unknown {
-  const bn = nth(1n, br);
-  return [sym("blk-ref"), bn, xaBeLeafUbRwEargs((bpm.get(bn) ?? null), nth(2n, br), fv, fs, fbp, null)];
-}
-
-/** Rewrite one block's terminator, unboxing `ret` operands when `ret-f64-p` is set. */
-export function xaBeLeafUbRwTerm(tm: unknown, bpm: unknown, fv: unknown, fs: unknown, fbp: unknown, retF64P: unknown): unknown {
-  const top = al_str(xaAirTermOp(tm));
-  const ta = xaAirTermArgs(tm);
-  if (al_equal(top, "ret")) {
-    return xaAirMkTerm(
-      "ret",
-      [xaBeLeafUbRwOp(head(ta), fv, fs, retF64P)],
-      xaAirTermSrc(tm),
-      xaAirTermAttrs(tm)
-    );
-  } else if (al_equal(top, "jump")) {
-    return xaAirMkTerm(
-      "jump",
-      [xaBeLeafUbRwBref(head(ta), bpm, fv, fs, fbp)],
-      xaAirTermSrc(tm),
-      xaAirTermAttrs(tm)
-    );
-  } else if (al_equal(top, "br")) {
-    return xaAirMkTerm(
-      "br",
-      [
-        xaBeLeafUbRwOp(head(ta), fv, fs, null),
-        xaBeLeafUbRwBref(nth(1n, ta), bpm, fv, fs, fbp),
-        xaBeLeafUbRwBref(nth(2n, ta), bpm, fv, fs, fbp)
-      ],
-      xaAirTermSrc(tm),
-      xaAirTermAttrs(tm)
-    );
-  } else {
-    return tm;
-  }
-}
-
-/** Rewrite parameter list `ps`, changing parameter types to `"f64"` for every name in `fmap`. */
-export function xaBeLeafUbRwParams(ps: unknown, fmap: unknown, acc: unknown): unknown {
-  if ((ps === null)) {
-    return reverse(acc);
-  } else {
-    const p = head(ps);
-    const pn = xaAirVParamName(p);
-    return xaBeLeafUbRwParams(tail(ps), fmap, cons((fmap.has(pn) ? [pn, "f64", null] : [pn, xaAirVParamType(p), null]), acc));
-  }
-}
-
-/** Rewrite block instructions `insts[i..n)`, dropping unboxed/boxed/guard defs and rewriting `select-f64`. */
-export function xaBeLeafUbRwInsts(insts: unknown, i: unknown, n: unknown, dd: unknown, sf: unknown, fv: unknown, fs: unknown, al: unknown, acc: unknown): unknown {
-  if ((i >= n)) {
-    return xaAirListToVec(reverse(acc));
-  } else {
-    const ins = xaAirVInstAt(insts, i);
-    const op = al_str(xaAirInstOp(ins));
-    const dsts = xaAirInstDsts(ins);
-    const d0 = ((pairp(dsts) && (tail(dsts) === null)) ? xaAirVDstName(head(dsts)) : null);
-    const args = xaAirInstArgs(ins);
-    if ((al_truthy(d0) && dd.has(d0))) {
-      return xaBeLeafUbRwInsts(insts, al_wrap((i + 1n)), n, dd, sf, fv, fs, al, acc);
-    } else if ((al_equal(op, "l.store") &&
-      (xaListLen(args) >= 4n) &&
-      al_truthy(xaBeLeafOpVarP(nth(1n, args))) &&
-      al.has(nth(1n, nth(1n, args))))) {
-      return xaBeLeafUbRwInsts(insts, al_wrap((i + 1n)), n, dd, sf, fv, fs, al, acc);
-    } else if ((al_truthy(d0) && sf.has(d0))) {
-      const se = (sf.get(d0) ?? null);
-      return xaBeLeafUbRwInsts(insts, al_wrap((i + 1n)), n, dd, sf, fv, fs, al, cons(
-        xaAirMkInst(
-          [[d0, "f64"]],
-          "l.select",
-          [
-            xaBeLeafUbRwOp(nth(0n, se), fv, fs, null),
-            [sym("var"), xaBeLeafUbResolve(nth(1n, se), fs, 32n)],
-            [sym("var"), xaBeLeafUbResolve(nth(2n, se), fs, 32n)]
-          ],
-          null,
-          xaAirInstSrc(ins),
-          null
-        ),
-        acc
-      ));
-    } else {
-      return xaBeLeafUbRwInsts(insts, al_wrap((i + 1n)), n, dd, sf, fv, fs, al, cons(
-        xaAirMkInst(
-          dsts,
-          op,
-          xaBeLeafUbRwOps(args, fv, fs, null),
-          xaAirInstFacts(ins),
-          xaAirInstSrc(ins),
-          xaAirInstAttrs(ins)
-        ),
-        acc
-      ));
-    }
-  }
-}
-
-/** Rewrite all reachable blocks `b..nb-1` into a list of clean AIR-L blocks. */
-export function xaBeLeafUbRwBlks(blks: unknown, b: unknown, nb: unknown, vis: unknown, folded: unknown, bpm: unknown, fp: unknown, fbp: unknown, fv: unknown, fs: unknown, dd: unknown, sf: unknown, al: unknown, retF64P: unknown, acc: unknown): unknown {
-  if ((b >= nb)) {
-    return xaAirListToVec(reverse(acc));
-  } else if ((!vis.has(b))) {
-    return xaBeLeafUbRwBlks(blks, al_wrap((b + 1n)), nb, vis, folded, bpm, fp, fbp, fv, fs, dd, sf, al, retF64P, acc);
-  } else {
-    const blk = xaAirVBlkAt(blks, b);
-    const tm0 = (folded.has(b) ? (folded.get(b) ?? null) : xaAirBlkTerm(blk));
-    const bps = xaBeLeafUbRwParams(xaAirBlkParams(blk), ((b === 0n) ? fp : fbp), null);
-    const insts = xaBeLeafUbRwInsts(xaAirBlkInsts(blk), 0n, xaAirVNinsts(xaAirBlkInsts(blk)), dd, sf, fv, fs, al, null);
-    const tm = xaBeLeafUbRwTerm(tm0, bpm, fv, fs, fbp, retF64P);
-    return xaBeLeafUbRwBlks(blks, al_wrap((b + 1n)), nb, vis, folded, bpm, fp, fbp, fv, fs, dd, sf, al, retF64P, cons(xaAirMkBlk(-1n, xaAirBlkName(blk), bps, insts, tm, null), acc));
-  }
-}
-
-/** Check that two AIR parameter lists match in length, SSA names, and declared types. */
-export function xaBeLeafUbParamsMatchP(ps1: unknown, ps2: unknown): unknown {
-  if (((ps1 === null) && (ps2 === null))) {
-    return true;
-  } else if (((ps1 === null) || (ps2 === null))) {
-    return null;
-  } else if ((al_equal(xaAirVParamName(head(ps1)), xaAirVParamName(head(ps2))) &&
-    al_equal(al_str(xaAirVParamType(head(ps1))), al_str(xaAirVParamType(head(ps2)))))) {
-    return xaBeLeafUbParamsMatchP(tail(ps1), tail(ps2));
-  } else {
-    return null;
-  }
-}
-
-/** Check that rewritten entry AIR params `fps` match FFI `params` (`"f64"` iff FFI `"f64"`, else `"val"`). */
-export function xaBeLeafUbParamsFfiOkP(fps: unknown, params: unknown): unknown {
-  if (((fps === null) && (params === null))) {
-    return true;
-  } else if (((fps === null) || (params === null))) {
-    return null;
-  } else if (al_truthy((() => {
-    const want = (al_equal(xaBeX64ParamFty(head(params)), "f64") ? "f64" : "val");
-    return al_equal(al_str(xaAirVParamType(head(fps))), want);
-  })())) {
-    return xaBeLeafUbParamsFfiOkP(tail(fps), tail(params));
-  } else {
-    return null;
-  }
-}
-
-/** Add block parameter or instruction destination SSA names to `vt` (`name -> 'f64 | 'non-f64`), rejecting dupes/`f32`. */
-export function xaBeLeafUbAddVtype(ps: unknown, vt: unknown): unknown {
-  if ((ps === null)) {
-    return vt;
-  } else {
-    const nm = xaAirVDstName(head(ps));
-    const ty = al_str(xaAirVDstType(head(ps)));
-    if (((nm === null) || vt.has(nm) || al_equal(ty, "f32"))) {
-      return sym("fail");
-    } else {
-      return xaBeLeafUbAddVtype(tail(ps), mapPut(vt, nm, (al_equal(ty, "f64") ? sym("f64") : sym("non-f64"))));
-    }
-  }
-}
-
-/** Collect `'f64 | 'non-f64` kinds for block parameter list `ps` in order. */
-export function xaBeLeafUbParamKinds(ps: unknown, acc: unknown): unknown {
-  if ((ps === null)) {
-    return reverse(acc);
-  } else {
-    return xaBeLeafUbParamKinds(tail(ps), cons((al_equal(al_str(xaAirVParamType(head(ps))), "f64") ? sym("f64") : sym("non-f64")), acc));
-  }
-}
-
-/** Collect exact AIR type strings for block parameter list `ps` in order. */
-export function xaBeLeafUbParamTys(ps: unknown, acc: unknown): unknown {
-  if ((ps === null)) {
-    return reverse(acc);
-  } else {
-    return xaBeLeafUbParamTys(tail(ps), cons(al_str(xaAirVParamType(head(ps))), acc));
-  }
-}
-
-/** Record all single-dst instruction outputs of `insts[i..n)` into `vt`, failing on multi-dst/0-dst/duplicates. */
-export function xaBeLeafUbVtInsts(insts: unknown, i: unknown, n: unknown, vt: unknown): unknown {
-  if ((i >= n)) {
-    return vt;
-  } else {
-    const dsts = xaAirInstDsts(xaAirVInstAt(insts, i));
-    const vt1 = ((pairp(dsts) && (tail(dsts) === null)) ? xaBeLeafUbAddVtype(dsts, vt) : sym("fail"));
-    if (al_eq(vt1, sym("fail"))) {
-      return sym("fail");
-    } else {
-      return xaBeLeafUbVtInsts(insts, al_wrap((i + 1n)), n, vt1);
-    }
-  }
-}
-
-/** Build `(vtype bpt bpty)` from every block param and instruction dst of rewritten `lfn`, or `'fail`. */
-export function xaBeLeafUbBuildVt(blks: unknown, b: unknown, nb: unknown, entry: unknown, vt: unknown, bpt: unknown, bpty: unknown): unknown {
-  if ((b >= nb)) {
-    return [vt, bpt, bpty];
-  } else {
-    const blk = xaAirVBlkAt(blks, b);
-    const bnm = xaAirBlkName(blk);
-    const bps = xaAirBlkParams(blk);
-    const dup = (al_bool((b > 0n)) && (al_bool(bpt.has(bnm)) || al_equal(bnm, entry)));
-    const vt1 = (al_truthy(dup) ? sym("fail") : xaBeLeafUbAddVtype(bps, vt));
-    const insts = xaAirBlkInsts(blk);
-    const vt2 = (al_eq(vt1, sym("fail")) ? sym("fail") : xaBeLeafUbVtInsts(insts, 0n, xaAirVNinsts(insts), vt1));
-    if (al_eq(vt2, sym("fail"))) {
-      return sym("fail");
-    } else {
-      return xaBeLeafUbBuildVt(blks, al_wrap((b + 1n)), nb, entry, vt2, ((b === 0n) ? bpt : mapPut(bpt, bnm, xaBeLeafUbParamKinds(bps, null))), ((b === 0n) ? bpty : mapPut(bpty, bnm, xaBeLeafUbParamTys(bps, null))));
-    }
-  }
-}
-
-/** Classify AIR operand `o` via `vt` as `'f64`, `'non-f64`, `'meta`, or `'bad` (undefined var or disallowed literal). */
-export function xaBeLeafUbOpKind(o: unknown, vt: unknown): unknown {
-  if ((!pairp(o))) {
-    return sym("bad");
-  } else {
-    const tag = head(o);
-    if (al_eq(tag, sym("var"))) {
-      if ((pairp(tail(o)) && stringp(nth(1n, o)) && vt.has(nth(1n, o)))) {
-        return (vt.get(nth(1n, o)) ?? null);
-      } else {
-        return sym("bad");
-      }
-    } else if (al_eq(tag, sym("imm-f"))) {
-      return sym("f64");
-    } else if ((al_eq(tag, sym("imm-i")) || al_eq(tag, sym("imm-nil")) || al_eq(tag, sym("imm-t")))) {
-      return sym("non-f64");
-    } else if ((al_eq(tag, sym("imm-type")) || al_eq(tag, sym("imm-sym")) || al_eq(tag, sym("imm-fact")))) {
-      return sym("meta");
-    } else {
-      return sym("bad");
-    }
-  }
-}
-
-/** Return the exact AIR type string of operand `o` from `valtbl`, or `""` when unknown. */
-export function xaBeLeafUbOpTyStr(o: unknown, valtbl: unknown): unknown {
-  const ty = xaAirVOpType(o, valtbl);
-  if ((ty === null)) {
-    return "";
-  } else {
-    return al_str(ty);
-  }
-}
-
-/** Verify that every operand in `os` is `'non-f64` with a raw integer (or optionally `ptr`) AIR type. */
-export function xaBeLeafUbAllRawIntP(os: unknown, vt: unknown, valtbl: unknown, allowPtrP: unknown): unknown {
-  if ((os === null)) {
-    return true;
-  } else if ((al_eq(xaBeLeafUbOpKind(head(os), vt), sym("non-f64")) &&
-    al_truthy((() => {
-      const ty = xaBeLeafUbOpTyStr(head(os), valtbl);
-      return al_or(xaAirVRawIntTypeP(ty), () => (al_truthy(allowPtrP) ? al_equal(ty, "ptr") : null));
-    })()))) {
-    return xaBeLeafUbAllRawIntP(tail(os), vt, valtbl, allowPtrP);
-  } else {
-    return null;
-  }
-}
-
-/** Verify exact arity and `'f64`/exact-type parity of edge arguments `args` against target param kinds `ks` and `tys`. */
-export function xaBeLeafUbEargsOkP(args: unknown, ks: unknown, tys: unknown, vt: unknown, valtbl: unknown): unknown {
-  if (((args === null) && (ks === null) && (tys === null))) {
-    return true;
-  } else if (((args === null) || (ks === null) || (tys === null))) {
-    return null;
-  } else if ((al_eq(xaBeLeafUbOpKind(head(args), vt), head(ks)) &&
-    al_equal(xaBeLeafUbOpTyStr(head(args), valtbl), head(tys)))) {
-    return xaBeLeafUbEargsOkP(tail(args), tail(ks), tail(tys), vt, valtbl);
-  } else {
-    return null;
-  }
-}
-
-/** Verify one block-ref terminator edge `(blk-ref tgt args)` against target block parameter signatures. */
-export function xaBeLeafUbEdgeOkP(br: unknown, entry: unknown, bpt: unknown, bpty: unknown, vt: unknown, valtbl: unknown): unknown {
-  return (
-    al_truthy(xaBeX64LeafBrefP(br))
-      ? (() => {
-        const tgt = nth(1n, br);
-        return (
-          (!(al_equal(tgt, entry)))
-            ? (
-              bpt.has(tgt)
-                ? xaBeLeafUbEargsOkP(nth(2n, br), (bpt.get(tgt) ?? null), (bpty.get(tgt) ?? null), vt, valtbl)
-                : null
-            )
-            : null
-        );
-      })()
-      : null
-  );
-}
-
-/** Strictly type-check one rewritten leaf instruction (destination + every operand) against `vt` and `valtbl`. */
-export function xaBeLeafUbVInstP(ins: unknown, vt: unknown, valtbl: unknown): unknown {
-  const op = al_str(xaAirInstOp(ins));
-  const args = xaAirInstArgs(ins);
-  const nargs = xaListLen(args);
-  const dsts = xaAirInstDsts(ins);
-  const dty = ((pairp(dsts) && (tail(dsts) === null)) ? al_str(xaAirVDstType(head(dsts))) : "");
-  const a0 = (pairp(args) ? head(args) : null);
-  const a1 = ((nargs >= 2n) ? nth(1n, args) : null);
-  return (
-    al_truthy(xaBeLeafUbOpOkP(op))
-      ? (
-        (al_len(dty) > 0n)
-          ? (al_equal(op, "h.const") ? (
-            al_equal(dty, "val") &&
-            (
-              al_bool((nargs === 1n)) &&
-              (
-                pairp(a0) &&
-                (
-                  al_eq(head(a0), sym("imm-i")) ||
-                  (al_eq(head(a0), sym("imm-nil")) || al_eq(head(a0), sym("imm-t")))
-                )
-              )
-            )
-          ) : (al_equal(op, "h.refine") ? (
-            al_equal(dty, "val") &&
-            (
-              al_bool((nargs === 2n)) &&
-              (
-                al_eq(xaBeLeafUbOpKind(a0, vt), sym("non-f64")) &&
-                (
-                  al_equal(xaBeLeafUbOpTyStr(a0, valtbl), "val") &&
-                  (pairp(a1) && al_eq(head(a1), sym("imm-fact")))
-                )
-              )
-            )
-          ) : (al_equal(op, "l.val.bits") ? (
-            al_equal(dty, "i64") &&
-            (
-              al_bool((nargs === 1n)) &&
-              (
-                al_eq(xaBeLeafUbOpKind(a0, vt), sym("non-f64")) &&
-                al_equal(xaBeLeafUbOpTyStr(a0, valtbl), "val")
-              )
-            )
-          ) : (al_equal(op, "l.fix.word") ? (
-            al_equal(dty, "val") &&
-            (
-              al_bool((nargs === 1n)) &&
-              (
-                al_eq(xaBeLeafUbOpKind(a0, vt), sym("non-f64")) &&
-                al_equal(xaBeLeafUbOpTyStr(a0, valtbl), "i64")
-              )
-            )
-          ) : (al_equal(op, "l.select") ? (
-            (nargs === 3n)
-              ? (
-                (!(al_equal(dty, "f32")))
-                  ? (
-                    al_eq(xaBeLeafUbOpKind(a0, vt), sym("non-f64"))
-                      ? (
-                        al_equal(xaBeLeafUbOpTyStr(a0, valtbl), "b1")
-                          ? (() => {
-                            const a2 = nth(2n, args);
-                            const wk = (al_equal(dty, "f64") ? sym("f64") : sym("non-f64"));
-                            return (
-                              al_eq(xaBeLeafUbOpKind(a1, vt), wk) &&
-                              (
-                                al_eq(xaBeLeafUbOpKind(a2, vt), wk) &&
-                                (al_equal(xaBeLeafUbOpTyStr(a1, valtbl), dty) && al_equal(xaBeLeafUbOpTyStr(a2, valtbl), dty))
-                              )
-                            );
-                          })()
-                          : null
-                      )
-                      : null
-                  )
-                  : null
-              )
-              : null
-          ) : (al_truthy(xaBeX64LeafInP(op, ["l.fadd", "l.fsub", "l.fmul", "l.fdiv", "l.fmin", "l.fmax"])) ? (
-            al_equal(dty, "f64") &&
-            (
-              al_bool((nargs === 2n)) &&
-              (
-                al_eq(xaBeLeafUbOpKind(a0, vt), sym("f64")) &&
-                (
-                  al_eq(xaBeLeafUbOpKind(a1, vt), sym("f64")) &&
-                  (
-                    al_equal(xaBeLeafUbOpTyStr(a0, valtbl), "f64") &&
-                    al_equal(xaBeLeafUbOpTyStr(a1, valtbl), "f64")
-                  )
-                )
-              )
-            )
-          ) : (al_equal(op, "l.fsqrt") ? (
-            al_equal(dty, "f64") &&
-            (
-              al_bool((nargs === 1n)) &&
-              (al_eq(xaBeLeafUbOpKind(a0, vt), sym("f64")) && al_equal(xaBeLeafUbOpTyStr(a0, valtbl), "f64"))
-            )
-          ) : (al_equal(op, "l.fcmp") ? (() => {
-            const rem = ((pairp(args) && al_eq(xaAirVOpTag(a0), sym("imm-sym"))) ? tail(args) : args);
-            return (
-              al_equal(dty, "b1") &&
-              (
-                al_bool((xaListLen(rem) === 2n)) &&
-                (
-                  al_eq(xaBeLeafUbOpKind(nth(0n, rem), vt), sym("f64")) &&
-                  (
-                    al_eq(xaBeLeafUbOpKind(nth(1n, rem), vt), sym("f64")) &&
-                    (
-                      al_equal(xaBeLeafUbOpTyStr(nth(0n, rem), valtbl), "f64") &&
-                      al_equal(xaBeLeafUbOpTyStr(nth(1n, rem), valtbl), "f64")
-                    )
-                  )
-                )
-              )
-            );
-          })() : (al_equal(op, "l.cvt.f64.i64") ? (
-            al_equal(dty, "f64") &&
-            (
-              al_bool((nargs === 1n)) &&
-              (
-                al_eq(xaBeLeafUbOpKind(a0, vt), sym("non-f64")) &&
-                al_equal(xaBeLeafUbOpTyStr(a0, valtbl), "i64")
-              )
-            )
-          ) : (al_equal(op, "l.bitcast") ? (
-            (al_equal(dty, "f64") || al_equal(dty, "i64"))
-              ? (
-                (nargs === 2n)
-                  ? (
-                    al_truthy(xaBeLeafOpTyP(a0, dty))
-                      ? (() => {
-                        const k1 = xaBeLeafUbOpKind(a1, vt);
-                        const t1 = xaBeLeafUbOpTyStr(a1, valtbl);
-                        return (
-                          (al_eq(k1, sym("f64")) || al_eq(k1, sym("non-f64"))) &&
-                          (al_equal(t1, "f64") || al_equal(t1, "i64"))
-                        );
-                      })()
-                      : null
-                  )
-                  : null
-              )
-              : null
-          ) : (al_truthy(xaBeX64LeafInP(op, ["l.zext", "l.sext", "l.trunc"])) ? (() => {
-            const hasTy = (pairp(args) && al_eq(xaAirVOpTag(a0), sym("imm-type")));
-            const src = (al_truthy(hasTy) ? a1 : a0);
-            const st = xaBeLeafUbOpTyStr(src, valtbl);
-            return (
-              al_truthy(xaAirVRawIntTypeP(dty))
-                ? (
-                  al_truthy((al_truthy(hasTy) ? ((nargs === 2n) ? xaBeLeafOpTyP(a0, dty) : null) : al_bool((nargs === 1n))))
-                    ? (
-                      al_eq(xaBeLeafUbOpKind(src, vt), sym("non-f64"))
-                        ? al_or(xaAirVRawIntTypeP(st), () => (al_equal(op, "l.zext") && al_equal(st, "b1")))
-                        : null
-                    )
-                    : null
-                )
-                : null
-            );
-          })() : (al_truthy(xaBeX64LeafInP(
-            op,
-            ["l.eq", "l.ne", "l.lt", "l.le", "l.gt", "l.ge", "l.ult", "l.ule", "l.ugt", "l.uge"]
-          )) ? (
-            al_equal(dty, "b1")
-              ? ((nargs === 2n) ? xaBeLeafUbAllRawIntP(args, vt, valtbl, true) : null)
-              : null
-          ) : (
-            al_truthy(xaAirVRawIntTypeP(dty))
-              ? ((nargs >= 1n) ? xaBeLeafUbAllRawIntP(args, vt, valtbl, null) : null)
-              : null
-          )))))))))))))
-          : null
-      )
-      : null
-  );
-}
-
-/** Verify all instructions `i..n-1` of one rewritten leaf block, also collecting fixnum rules onto `rules`. */
-export function xaBeLeafUbVInsts(insts: unknown, i: unknown, n: unknown, vt: unknown, valtbl: unknown, rules: unknown): unknown {
-  if ((i >= n)) {
-    return rules;
-  } else {
-    const ins = xaAirVInstAt(insts, i);
-    const dsts = xaAirInstDsts(ins);
-    const d0 = ((pairp(dsts) && (tail(dsts) === null)) ? xaAirVDstName(head(dsts)) : null);
-    if ((!(al_truthy(xaBeLeafUbVInstP(ins, vt, valtbl))))) {
-      return sym("fail");
-    } else {
-      return xaBeLeafUbVInsts(insts, al_wrap((i + 1n)), n, vt, valtbl, xaBeX64LeafInstRule(al_str(xaAirInstOp(ins)), xaAirInstArgs(ins), d0, rules));
-    }
-  }
-}
-
-/** Independently verify every block, instruction, terminator, and edge of rewritten `lfn` against `vt`/`bpt`/`bpty`. */
-export function xaBeLeafUbVerifyBlks(blks: unknown, b: unknown, nb: unknown, entry: unknown, vt: unknown, bpt: unknown, bpty: unknown, valtbl: unknown, retAirTy: unknown, rules: unknown, edges: unknown, rets: unknown, bpm: unknown, pns: unknown): unknown {
-  if ((b >= nb)) {
-    return [rules, edges, rets, bpm, pns];
-  } else {
-    const blk = xaAirVBlkAt(blks, b);
-    const bps = ((b === 0n) ? null : xaAirBlkParams(blk));
-    const bnames = xaBeX64LeafNames(bps, null);
-    const bpm1 = ((b === 0n) ? bpm : mapPut(bpm, xaAirBlkName(blk), bnames));
-    const pns1 = xaRevPrepend(bnames, pns);
-    const insts = xaAirBlkInsts(blk);
-    const r1 = xaBeLeafUbVInsts(insts, 0n, xaAirVNinsts(insts), vt, valtbl, rules);
-    const tm = xaAirBlkTerm(blk);
-    const top = al_str(xaAirTermOp(tm));
-    const ta = xaAirTermArgs(tm);
-    const retK = (al_equal(retAirTy, "f64") ? sym("f64") : sym("non-f64"));
-    if (al_eq(r1, sym("fail"))) {
-      return sym("fail");
-    } else if ((al_equal(top, "ret") &&
-      (xaListLen(ta) === 1n) &&
-      (al_truthy(xaBeLeafOpVarP(head(ta))) ||
-        (al_equal(retAirTy, "f64") && pairp(head(ta)) && al_eq(head(head(ta)), sym("imm-f")))) &&
-      al_eq(xaBeLeafUbOpKind(head(ta), vt), retK) &&
-      al_equal(xaBeLeafUbOpTyStr(head(ta), valtbl), retAirTy))) {
-      return xaBeLeafUbVerifyBlks(blks, al_wrap((b + 1n)), nb, entry, vt, bpt, bpty, valtbl, retAirTy, r1, edges, cons(head(ta), rets), bpm1, pns1);
-    } else if ((al_equal(top, "jump") &&
-      (xaListLen(ta) === 1n) &&
-      al_truthy(xaBeLeafUbEdgeOkP(head(ta), entry, bpt, bpty, vt, valtbl)))) {
-      return xaBeLeafUbVerifyBlks(blks, al_wrap((b + 1n)), nb, entry, vt, bpt, bpty, valtbl, retAirTy, r1, cons(cons(nth(1n, head(ta)), nth(2n, head(ta))), edges), rets, bpm1, pns1);
-    } else if ((al_equal(top, "br") &&
-      (xaListLen(ta) === 3n) &&
-      al_eq(xaBeLeafUbOpKind(head(ta), vt), sym("non-f64")) &&
-      al_equal(xaBeLeafUbOpTyStr(head(ta), valtbl), "b1") &&
-      al_truthy(xaBeLeafUbEdgeOkP(nth(1n, ta), entry, bpt, bpty, vt, valtbl)) &&
-      al_truthy(xaBeLeafUbEdgeOkP(nth(2n, ta), entry, bpt, bpty, vt, valtbl)))) {
-      return xaBeLeafUbVerifyBlks(blks, al_wrap((b + 1n)), nb, entry, vt, bpt, bpty, valtbl, retAirTy, r1, cons(
-        cons(nth(1n, nth(1n, ta)), nth(2n, nth(1n, ta))),
-        cons(cons(nth(1n, nth(2n, ta)), nth(2n, nth(2n, ta))), edges)
-      ), rets, bpm1, pns1);
-    } else {
-      return sym("fail");
-    }
-  }
-}
-
-/** Independently verify rewritten leaf AIR-L function `lfn` against FFI `params` and `ret-ty` (fail-closed on any type mismatch). */
-export function xaBeLeafUbVerifyFn(lfn: unknown, params: unknown, retTy: unknown, retAirTy: unknown): unknown {
-  const blks = xaAirFnBlocks(lfn);
-  const nb = xaAirVNblks(blks);
-  const valtbl = xaAirFnValtbl(lfn);
-  const fps = xaAirFnParams(lfn);
-  const b0 = ((nb > 0n) ? xaAirVBlkAt(blks, 0n) : null);
-  const vtr = (
-    ((b0 === null) ||
-      (!(al_truthy(xaBeLeafUbParamsMatchP(fps, xaAirBlkParams(b0))))) ||
-      (!(al_truthy(xaBeLeafUbParamsFfiOkP(fps, params)))))
-      ? sym("fail")
-      : xaBeLeafUbBuildVt(blks, 0n, nb, xaAirBlkName(b0), new Map(), new Map(), new Map())
-  );
-  const vr = (
-    al_eq(vtr, sym("fail"))
-      ? sym("fail")
-      : xaBeLeafUbVerifyBlks(blks, 0n, nb, xaAirBlkName(b0), nth(0n, vtr), nth(1n, vtr), nth(2n, vtr), valtbl, retAirTy, xaBeX64LeafParamRules(fps, params, null), null, null, new Map(), null)
-  );
-  if ((al_eq(vr, sym("fail")) || (nth(2n, vr) === null))) {
-    return null;
-  } else {
-    const srcs = xaBeX64LeafEdgeSrcs(nth(1n, vr), nth(3n, vr), new Map());
-    if (al_eq(srcs, sym("fail"))) {
-      return null;
-    } else if ((al_equal(retTy, "i64") || al_equal(retTy, "int"))) {
-      const rules = xaBeX64LeafBparamRules(nth(4n, vr), srcs, nth(0n, vr));
-      const fm = xaBeX64LeafFmFix(rules, xaBeX64LeafFmInit(rules, new Map()), al_wrap((xaListLen(rules) + 1n)));
-      return ((!(al_eq(fm, sym("fail")))) ? xaBeX64LeafAllFixP(nth(2n, vr), fm) : null);
-    } else {
-      return true;
-    }
-  }
-}
-
-/** Check whether `ret` values across reachable blocks `vis` are all unboxed `f64` (for `void` returning `f64`). */
-export function xaBeLeafUbRetsF64P(blks: unknown, b: unknown, nb: unknown, vis: unknown, fv: unknown): unknown {
-  if ((b >= nb)) {
-    return true;
-  } else if ((!vis.has(b))) {
-    return xaBeLeafUbRetsF64P(blks, al_wrap((b + 1n)), nb, vis, fv);
-  } else {
-    const tm = xaAirBlkTerm(xaAirVBlkAt(blks, b));
-    if (al_equal(al_str(xaAirTermOp(tm)), "ret")) {
-      const a0 = head(xaAirTermArgs(tm));
-      return (
-        al_truthy(xaBeLeafOpVarP(a0))
-          ? (fv.has(nth(1n, a0)) ? xaBeLeafUbRetsF64P(blks, al_wrap((b + 1n)), nb, vis, fv) : null)
-          : null
-      );
-    } else {
-      return xaBeLeafUbRetsF64P(blks, al_wrap((b + 1n)), nb, vis, fv);
-    }
-  }
-}
-
-/**
- * Unbox an `export-c` AIR-L function `fn` with scalar `f64`/int/bool FFI signature `(params, ret-ty)` into a pure
- * register-only AIR-L leaf function (unboxed `f64` params/returns, dead entry guards folded, `f64` boxes eliminated),
- * returning the rebuilt verified AIR-L function or `nil` when any proof obligation fails.
- */
-export function xaBeLeafUnboxAir(fn: unknown, params: unknown, retTy: unknown): unknown {
-  const fps = xaAirFnParams(fn);
-  const rets = xaAirFnRets(fn);
-  const blks = xaAirFnBlocks(fn);
-  const nb = xaAirVNblks(blks);
-  const b0 = ((nb > 0n) ? xaAirVBlkAt(blks, 0n) : null);
-  const defs0 = xaBeX64LeafAddDefs(fps, new Map());
-  const ssa = (
-    ((b0 === null) ||
-      al_eq(defs0, sym("fail")) ||
-      (!al_truthy(xaBeX64LeafAllValP(fps))) ||
-      (!(pairp(rets) && (tail(rets) === null) && al_truthy(xaAirVTypeIsP(head(rets), "val")))) ||
-      (!(xaListLen(fps) === xaListLen(params))) ||
-      (!(al_equal(xaBeX64LeafNames(xaAirBlkParams(b0), null), xaBeX64LeafNames(fps, null)))))
-      ? sym("fail")
-      : xaBeLeafUbChkSsa(blks, 0n, nb, xaAirBlkName(b0), defs0, new Map())
-  );
-  if (al_eq(ssa, sym("fail"))) {
-    return null;
-  } else {
-    const sd = xaBeLeafUbSeed(fps, params, new Map(), new Map(), new Map());
-    const st0 = [
-      nth(0n, sd),
-      nth(1n, sd),
-      new Map(),
-      new Map(),
-      new Map(),
-      new Map(),
-      new Map(),
-      new Map(),
-      new Map(),
-      new Map(),
-      new Map()
-    ];
-    const sc = xaBeLeafUbScanBlks(blks, tail(ssa), xaAirBlkName(b0), [0n], new Map(), new Map(), st0);
-    if (al_eq(sc, sym("fail"))) {
-      return null;
-    } else {
-      const vis = nth(0n, sc);
-      const folded = nth(1n, sc);
-      const st1 = nth(2n, sc);
-      const al = al_at(st1, 9n);
-      const bp = (
-        al_truthy(xaBeLeafUbAllocsOkP(mapKeys(al), al))
-          ? xaBeLeafUbBparams(blks, nb, vis, folded, al_at(st1, 0n))
-          : sym("fail")
-      );
-      if (al_eq(bp, sym("fail"))) {
-        return null;
-      } else {
-        const fv = head(bp);
-        const fbp = tail(bp);
-        const er = xaBeLeafUbEdges(blks, 0n, nb, vis, folded, null, new Map(), null);
-        const retF64P = (
-          al_equal(retTy, "f64")
-            ? true
-            : (al_equal(retTy, "void") ? xaBeLeafUbRetsF64P(blks, 0n, nb, vis, fv) : null)
-        );
-        const retAirTy = (al_truthy(retF64P) ? "f64" : "val");
-        const nfps = xaBeLeafUbRwParams(fps, nth(2n, sd), null);
-        const nblks = xaBeLeafUbRwBlks(blks, 0n, nb, vis, folded, nth(1n, er), nth(2n, sd), fbp, fv, al_at(st1, 6n), al_at(st1, 7n), al_at(st1, 10n), al, retF64P, null);
-        const fn0 = xaAirMkFn(xaAirFnName(fn), nfps, [retAirTy], 0n, 0n, nblks, null, null, null, ["noguard"]);
-        const lfn = xaAirOptRebuildFn(fn0, nblks);
-        if (al_truthy(xaBeLeafUbVerifyFn(lfn, params, retTy, retAirTy))) {
-          return lfn;
-        } else {
-          return null;
-        }
-      }
-    }
-  }
 }
 
 /** SysV x86-64 volatile-only RA target for compiling register-only leaf clones (zero callee-saved registers). */
@@ -2417,10 +1255,10 @@ export function xaBeX64LeafChkLoopTd(params: unknown, pos: unknown, gi: unknown,
         const __th_5 = cons([27n, 0n, reg], __th_4);
         const __th_6 = cons([25n, 11n, 0n], __th_5);
         return xaBeX64LeafChkLoopTd(tail(params), al_wrap((pos + 1n)), al_wrap((gi + 1n)), win64P, useBias, __th_6);
-      } else if ((al_equal(fty, "u64") || al_equal(fty, "c-ptr"))) {
+      } else if ((al_equal(fty, "u64") || al_equal(fty, "c-ptr") || al_equal(fty, "leaf-ptr56"))) {
         const __th_1 = acc;
         const __th_2 = cons([1n, 0n, reg], __th_1);
-        const __th_3 = cons([35n, 0n, 60n], __th_2);
+        const __th_3 = cons([35n, 0n, (al_equal(fty, "leaf-ptr56") ? 56n : 60n)], __th_2);
         const __th_4 = cons([25n, 11n, 0n], __th_3);
         return xaBeX64LeafChkLoopTd(tail(params), al_wrap((pos + 1n)), al_wrap((gi + 1n)), win64P, useBias, __th_4);
       } else {
@@ -2465,8 +1303,11 @@ function xaBeX64LeafChkI64OrLoop(params: unknown, gi: unknown, seenI64: unknown,
             : cons([148n, 0n, reg, 10n, 0n, 0n], acc)
         );
         return xaBeX64LeafChkI64OrLoop(tail(params), al_wrap((gi + 1n)), true, a1);
-      } else if ((al_equal(fty, "u64") || al_equal(fty, "c-ptr"))) {
-        const a1 = cons([25n, 11n, 9n], cons([35n, 9n, 60n], cons([1n, 9n, reg], acc)));
+      } else if ((al_equal(fty, "u64") || al_equal(fty, "c-ptr") || al_equal(fty, "leaf-ptr56"))) {
+        const a1 = cons(
+          [25n, 11n, 9n],
+          cons([35n, 9n, (al_equal(fty, "leaf-ptr56") ? 56n : 60n)], cons([1n, 9n, reg], acc))
+        );
         return xaBeX64LeafChkI64OrLoop(tail(params), al_wrap((gi + 1n)), seenI64, a1);
       } else {
         return xaBeX64LeafChkI64OrLoop(tail(params), al_wrap((gi + 1n)), seenI64, acc);
@@ -2503,7 +1344,17 @@ export function xaBeX64LeafTagArgsTd(params: unknown, pos: unknown, gi: unknown,
       const src = (al_truthy(win64P) ? nth(pos, [1n, 2n, 8n, 9n]) : nth(gi, [7n, 6n, 2n, 1n, 8n, 9n]));
       const reg = (al_truthy(win64P) ? nth(gi, [1n, 2n, 8n, 9n]) : src);
       const a0 = ((!(reg === src)) ? cons([1n, reg, src], acc) : acc);
-      const a1 = ((al_equal(fty, "i64") || al_equal(fty, "int") || al_equal(fty, "u64") || al_equal(fty, "c-ptr")) ? cons([34n, reg, 3n], a0) : (al_equal(fty, "i32") ? cons([34n, reg, 3n], cons([145n, 32n, reg, reg], a0)) : (al_equal(fty, "u32") ? cons([34n, reg, 3n], cons([56n, reg, reg], a0)) : (al_equal(fty, "bool") ? (() => {
+      const a1 = ((al_equal(fty, "i64") ||
+        al_equal(fty, "int") ||
+        al_equal(fty, "u64") ||
+        al_equal(fty, "c-ptr") ||
+        al_equal(fty, "leaf-ptr56")) ? cons([34n, reg, 3n], a0) : (al_equal(fty, "leaf-raw64") ? a0 : (al_equal(fty, "leaf-rawbool") ? (() => {
+        const __th_1 = a0;
+        const __th_2 = cons([141n, reg], __th_1);
+        const __th_3 = cons([28n, reg, reg], __th_2);
+        const __th_4 = cons([140n, "ne", reg], __th_3);
+        return cons([141n, reg], __th_4);
+      })() : (al_equal(fty, "i32") ? cons([34n, reg, 3n], cons([145n, 32n, reg, reg], a0)) : (al_equal(fty, "u32") ? cons([34n, reg, 3n], cons([56n, reg, reg], a0)) : (al_equal(fty, "bool") ? (() => {
         const __th_1 = a0;
         const __th_2 = cons([141n, reg], __th_1);
         const __th_3 = cons([28n, reg, reg], __th_2);
@@ -2511,22 +1362,29 @@ export function xaBeX64LeafTagArgsTd(params: unknown, pos: unknown, gi: unknown,
         const __th_5 = cons([16n, 10n, "rt_val_t"], __th_4);
         const __th_6 = cons([76n, "ne", 11n, 10n], __th_5);
         return cons([1n, reg, 11n], __th_6);
-      })() : (() => { throw new Error(("xa-be-x64-leaf-tag-args-td: unsupported type: " + fty)); })()))));
+      })() : (() => { throw new Error(("xa-be-x64-leaf-tag-args-td: unsupported type: " + fty)); })()))))));
       return xaBeX64LeafTagArgsTd(tail(params), al_wrap((pos + 1n)), al_wrap((gi + 1n)), fi, win64P, a1);
     }
   }
 }
 
 /**
- * Emit a target-aware x86-64 `--lib` leaf-entry trampoline (Linux SysV, Android `tc-r15`, or Win64 COFF).
- * On Win64, the slow trampoline begins at non-dot local label `xa_lf_slow_<c-sym>` so `xa-obj-x64-collect-unwind`
- * emits exact `.pdata`/`.xdata` SEH unwind info for the framed slow path while `c-sym` remains a frameless leaf.
+ * Emit a target-aware x86-64 `--lib` leaf-entry trampoline (Linux SysV, Android `tc-r15`, or Win64 COFF) in the
+ * three-symbol layout: frameless `c-sym`, then `xa_lf_fast_<c-sym>` and `xa_lf_slow_<c-sym>` (local non-dot labels;
+ * on Win64 `xa-obj-x64-collect-unwind` gives the framed slow path exact `.pdata`/`.xdata`).
  * The SysV v2 slow arm (`gs:` or `tc-r15`) already clears ffi-last-err with balanced rt_lib_err_active accounting.
+ * Representation tags (nil for the int-only paths) pick each argument's entry check and packing.
  */
 export function xaBeX64LeafEmitTrampTd(cSym: unknown, alienFn: unknown, params: unknown, retTy: unknown, onErr: unknown, clone: unknown, td: unknown): unknown {
+  return xaBeX64LeafEmitTrampTags(cSym, alienFn, params, retTy, onErr, clone, td, null);
+}
+
+/** Tag-aware x86-64 `--lib` leaf-entry trampoline (see `xa-be-x64-leaf-emit-tramp-td`). */
+export function xaBeX64LeafEmitTrampTags(cSym: unknown, alienFn: unknown, params: unknown, retTy: unknown, onErr: unknown, clone: unknown, td: unknown, tags: unknown): unknown {
+  const eps = xaBeLeafEntryParams(params, tags);
   const win64P = ((!(td === null)) ? xaTgtWin64AbiP(td) : null);
   const tcR15P = ((!(td === null)) ? xaTgtTcR15P(td) : null);
-  const lSlow = ((al_truthy(win64P) ? "xa_lf_slow_" : ".Ltramp_slow_") + cSym);
+  const lSlow = xaBeLeafSlowLbl(cSym);
   const slow0 = (
     al_truthy(win64P)
       ? xaBeX64EmitExportCTrampWin64Err(cSym, alienFn, params, retTy, onErr)
@@ -2542,12 +1400,165 @@ export function xaBeX64LeafEmitTrampTd(cSym: unknown, alienFn: unknown, params: 
     const __th_7 = cons([31n, 10n, 255n], __th_6);
     return cons([25n, 11n, 10n], __th_7);
   })();
-  const g1 = cons([5n, "ne", lSlow], xaBeX64LeafChkArgsTd(params, win64P, g0));
-  const g2 = xaBeX64LeafTagArgsTd(params, 0n, 0n, 0n, win64P, g1);
+  const g1 = cons([5n, "ne", lSlow], xaBeX64LeafChkArgsTd(eps, win64P, g0));
+  const g2 = xaBeX64LeafTagArgsTd(eps, 0n, 0n, 0n, win64P, g1);
   if (al_equal(head(slow0), [0n, cSym])) {
-    return xaRevPrepend(g2, xaAppendFast(clone, cons([0n, lSlow], tail(slow0))));
+    return xaRevPrepend(
+      g2,
+      cons([0n, xaBeLeafFastLbl(cSym)], xaAppendFast(clone, cons([0n, lSlow], tail(slow0))))
+    );
   } else {
     throw new Error(("xa-be-x64-leaf-emit-tramp-td: general trampoline must start at its C symbol: " + cSym));
+  }
+}
+
+/**
+ * Build the verified register-only leaf body clone of export d (target label flbl) from idx for td as
+ * `(clone . tags)` (tags nil for the int-only paths, the representation tags of a unified AIR-L clone otherwise), or
+ * nil. Unified clones holding a `(trap "leaf_bail")` decline here: lowering it needs the explicit internal clone
+ * context of the framed Tier-2 codegen (Section 3.5), never the `no-tc` attribute alone.
+ */
+export function xaBeX64LeafCloneTryTags(d: unknown, flbl: unknown, idx: unknown, td: unknown): unknown {
+  const params = xaFfiExpParams(d);
+  const retTy = al_str(xaFfiExpRet(d));
+  const cSym = xaFfiExpCSym(d);
+  const win64P = ((!(td === null)) ? xaTgtWin64AbiP(td) : null);
+  const hit = (idx.get(flbl) ?? null);
+  const hasF64 = (al_equal(retTy, "f64") ? true : xaBeLeafHasF64P(params));
+  const nameOk = (
+    pairp(hit)
+      ? (
+        al_truthy(xaBeX64LeafSigOkTdP(params, retTy, win64P, 0n, 0n))
+          ? al_equal(stringDowncase(al_str(xaAirFnName(head(hit)))), stringDowncase(al_str(xaFfiExpAlienFn(d))))
+          : null
+      )
+      : null
+  );
+  if ((!al_truthy(nameOk))) {
+    return null;
+  } else if (al_truthy(hasF64)) {
+    const u = xaBeLeafUnboxAirTags(head(hit), params, retTy);
+    const cl = (
+      ((u === null) || al_truthy(xaBeLeafFnHasBailP(head(u))))
+        ? null
+        : xaBeX64LeafCompileCloneTags(head(u), flbl, cSym, params, tail(u), win64P, td)
+    );
+    if ((cl === null)) {
+      return null;
+    } else {
+      return cons(cl, tail(u));
+    }
+  } else if ((al_truthy(win64P) && al_truthy(xaBeX64LeafAirOkP(head(hit), params, retTy)))) {
+    const cl = xaBeX64LeafCompileClone(head(hit), flbl, cSym, params, retTy, win64P, td);
+    if ((cl === null)) {
+      return null;
+    } else {
+      return cons(cl, null);
+    }
+  } else if (((!al_truthy(win64P)) && al_truthy(xaBeX64LeafAirOkP(head(hit), params, retTy)))) {
+    const cl = xaBeX64LeafCloneIrOpts(
+      tail(hit),
+      flbl,
+      (".Lleaf_" + cSym),
+      (".Llf_" + (cSym + "_")),
+      xaBeX64LeafFixRegs(params, 0n, null),
+      retTy,
+      null
+    );
+    if ((cl === null)) {
+      return null;
+    } else {
+      return cons(cl, null);
+    }
+  } else {
+    return null;
+  }
+}
+
+/**
+ * Legacy clone entry (shared freestanding trampolines pack arguments without representation tags): a unified clone
+ * is returned only when every tag packs identically there.
+ */
+export function xaBeX64LeafCloneTry(d: unknown, flbl: unknown, idx: unknown, td: unknown): unknown {
+  const r = xaBeX64LeafCloneTryTags(d, flbl, idx, td);
+  if ((pairp(r) && al_truthy(xaBeLeafLegacyTagsP(tail(r))))) {
+    return head(r);
+  } else {
+    return null;
+  }
+}
+
+/**
+ * Build the leaf-entry trampoline of export d (target label flbl) from idx for target td, or nil when proofs decline.
+ * Every eligible `--lib` export (int-only, f64, mixed, c-ptr, u64, bool) goes through the unified AIR-L pipeline and
+ * the three-symbol layout; there is no separate int-only path.
+ */
+export function xaBeX64LeafTrampTry(d: unknown, flbl: unknown, idx: unknown, td: unknown): unknown {
+  const u = xaBeX64LeafUTry(d, flbl, idx, td);
+  if ((u === null)) {
+    return null;
+  } else {
+    return xaBeX64LeafEmitTramp3(
+      xaFfiExpCSym(d),
+      flbl,
+      xaFfiExpParams(d),
+      al_str(xaFfiExpRet(d)),
+      xaFfiExpOnError(d),
+      u,
+      td,
+      al_vec_ref(u, 4n)
+    );
+  }
+}
+
+/**
+ * Compile a unified AIR-L clone with MIR `ret-conv = nil` (the converted value is already in rax/xmm0) and the
+ * tagged-argument registers taken from the representation tags.
+ */
+export function xaBeX64LeafCompileCloneTags(lfn: unknown, flbl: unknown, cSym: unknown, params: unknown, tags: unknown, win64P: unknown, td: unknown): unknown {
+  const raTgt = (al_truthy(win64P) ? xaBeX64LeafRaTgtWin64() : xaBeX64LeafRaTgtSysv());
+  const fm = mapPut(new Map(), xaAirFnName(lfn), [flbl, ""]);
+  const cr = xaBeX64CompileFnRaSvTdNhr(
+    lfn,
+    fm,
+    new Map(),
+    xaCmodNew(),
+    null,
+    true,
+    raTgt,
+    new Map(),
+    td,
+    null,
+    null
+  );
+  if ((al_truthy(xaAirErrP(cr)) || (!(xaCmodXcmdata(nth(1n, tail(cr))) === null)))) {
+    return null;
+  } else {
+    return xaBeX64LeafCloneIrOpts(
+      nth(0n, tail(cr)),
+      flbl,
+      (".Lleaf_" + cSym),
+      (".Llf_" + (cSym + "_")),
+      xaBeX64LeafFixRegsTags(xaBeLeafEntryParams(params, tags), (al_truthy(win64P) ? [1n, 2n, 8n, 9n] : [7n, 6n, 2n, 1n, 8n, 9n]), 0n, null),
+      xaBeLeafCloneRetTy(lfn),
+      win64P
+    );
+  }
+}
+
+/** Argument GPRs holding tagged fixnums after tag-aware entry packing (skipping `f64` params). */
+export function xaBeX64LeafFixRegsTags(eps: unknown, regs: unknown, gi: unknown, acc: unknown): unknown {
+  if ((eps === null)) {
+    return acc;
+  } else {
+    const fty = xaBeX64ParamFty(head(eps));
+    if (al_equal(fty, "f64")) {
+      return xaBeX64LeafFixRegsTags(tail(eps), regs, gi, acc);
+    } else if (al_truthy(xaBeLeafTaggedFtyP(fty))) {
+      return xaBeX64LeafFixRegsTags(tail(eps), regs, al_wrap((gi + 1n)), cons(nth(gi, regs), acc));
+    } else {
+      return xaBeX64LeafFixRegsTags(tail(eps), regs, al_wrap((gi + 1n)), acc);
+    }
   }
 }
 
@@ -2798,6 +1809,36 @@ export function xaBeA64LeafCompileCloneOpts(lfn: unknown, flbl: unknown, cSym: u
 /** Compile an unboxed AArch64 AIR-L leaf candidate `lfn` and verify/clone it; returns nil on any rejection. */
 export function xaBeA64LeafCompileClone(lfn: unknown, flbl: unknown, cSym: unknown, ps: unknown, rt: unknown): unknown {
   return xaBeA64LeafCompileCloneOpts(lfn, flbl, cSym, ps, rt, null);
+}
+
+/** Compile a unified AArch64 AIR-L clone with `ret-conv = nil` and tag-derived tagged-argument registers. */
+export function xaBeA64LeafCompileCloneTags(lfn: unknown, flbl: unknown, cSym: unknown, ps: unknown, tags: unknown): unknown {
+  const fm = mapPut(new Map(), xaAirFnName(lfn), [flbl, ""]);
+  const cr = xaBeA64CompileFnWithTgtSvNhr(
+    lfn,
+    fm,
+    new Map(),
+    xaCmodNew(),
+    null,
+    true,
+    xaBeA64LeafRaTgt(),
+    new Map(),
+    null
+  );
+  const rc = xaBeLeafCountRegs(ps, 0n, 0n);
+  if ((al_truthy(xaAirErrP(cr)) || (!(xaCmodXcmdata(nth(1n, tail(cr))) === null)))) {
+    return null;
+  } else {
+    return xaBeA64LeafCloneFp(
+      nth(0n, tail(cr)),
+      flbl,
+      cSym,
+      xaBeA64LeafFixRegs(xaBeLeafEntryParams(ps, tags), 0n, null),
+      head(rc),
+      tail(rc),
+      xaBeLeafCloneRetTy(lfn)
+    );
+  }
 }
 
 /** True when every FFI parameter in `params` is a 61-bit range-checked `i64`/`int`. */

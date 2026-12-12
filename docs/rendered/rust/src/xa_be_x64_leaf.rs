@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 222 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 220 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -1098,57 +1098,6 @@ pub fn xa_be_x64_leaf_index(funcs: Val, irs: Val, m: Val) -> Val {
         let i0 = (if pairp(ir) { head(ir) } else { None });
         let lbl = (if (pairp(i0) && (head(i0) == 0)) { nth(1, i0) } else { None });
         xa_be_x64_leaf_index(tail(funcs), tail(irs), (if stringp(lbl) { map_put(m, lbl, cons(head(funcs), ir)) } else { m }))
-    }
-}
-
-/// Build the verified register-only leaf body clone of export d (target label flbl) from idx for td, or nil.
-pub fn xa_be_x64_leaf_clone_try(d: Val, flbl: Val, idx: Val, td: Val) -> Val {
-    let params = xa_ffi_exp_params(d);
-    let ret_ty = xa_ffi_exp_ret(d).to_string();
-    let c_sym = xa_ffi_exp_c_sym(d);
-    let win64_p = (if (!td.is_none()) { xa_tgt_win64_abi_p(td) } else { None });
-    let hit = idx.get(flbl);
-    let has_f64 = (if (ret_ty == "f64") { true } else { xa_be_leaf_has_f64_p(params) });
-    let name_ok = if pairp(hit) {
-        if al_truthy(&(xa_be_x64_leaf_sig_ok_td_p(params, ret_ty, win64_p, 0, 0))) {
-            (string_downcase(xa_air_fn_name(head(hit)).to_string()) == string_downcase(xa_ffi_exp_alien_fn(d).to_string()))
-        } else {
-            None
-        }
-    } else {
-        None
-    };
-    if (!al_truthy(&(name_ok))) {
-        None
-    } else if (al_truthy(&(has_f64)) || al_truthy(&(win64_p))) {
-        let lfn = (if al_truthy(&(has_f64)) { xa_be_leaf_unbox_air(head(hit), params, ret_ty) } else { (if al_truthy(&(xa_be_x64_leaf_air_ok_p(head(hit), params, ret_ty))) { head(hit) } else { None }) });
-        if lfn.is_none() {
-            None
-        } else {
-            xa_be_x64_leaf_compile_clone(lfn, flbl, c_sym, params, ret_ty, win64_p, td)
-        }
-    } else if al_truthy(&(xa_be_x64_leaf_air_ok_p(head(hit), params, ret_ty))) {
-        xa_be_x64_leaf_clone_ir_opts(tail(hit), flbl, concat(".Lleaf_", c_sym), concat(".Llf_", concat(c_sym, "_")), xa_be_x64_leaf_fix_regs(params, 0, None), ret_ty, None)
-    } else {
-        None
-    }
-}
-
-/// Build the leaf-entry trampoline of export d (target label flbl) from idx for target td, or nil when proofs decline.
-pub fn xa_be_x64_leaf_tramp_try(d: Val, flbl: Val, idx: Val, td: Val) -> Val {
-    let clone = xa_be_x64_leaf_clone_try(d, flbl, idx, td);
-    if clone.is_none() {
-        None
-    } else {
-        xa_be_x64_leaf_emit_tramp_td(
-            xa_ffi_exp_c_sym(d),
-            flbl,
-            xa_ffi_exp_params(d),
-            xa_ffi_exp_ret(d).to_string(),
-            xa_ffi_exp_on_error(d),
-            clone,
-            td
-        )
     }
 }
 
@@ -2257,7 +2206,7 @@ pub fn xa_be_x64_v_fast_sqrt(src_op: Val, d0_xloc: Val, d0_ty: Val, loc_map: Val
 /// register (a spilled destination borrows a saved XMM temporary), `sqrtpd` runs in place and the result is stored.
 pub fn xa_be_x64_emit_v_sqrt_mem(d0_xloc: Val, src_op: Val, loc_map: Val, vmap: Val, fr: Val, data_map: Val, st: Val) -> Val {
     let dx = xa_be_x64_op_xmm_id(d0_xloc);
-    let tx = (if (dx >= 0) { dx } else { xa_be_x64_pick_xmm_temp(None) });
+    let tx = (if (dx >= 0) { dx } else { xa_be_x64_pick_xmm_temp(fr, None) });
     let tmp0 = xa_be_x64_fr_tmp0(fr);
     let s0 = (if (dx < 0) { xa_be_x64_emit_xmm_tmp_save_op(fr, 98, tmp0, tx, st) } else { st });
     let s1 = {
@@ -2600,8 +2549,8 @@ pub fn xa_be_x64_v_addr(op_base: Val, op_off: Val, ext: Val, loc_map: Val, vmap:
 /// Uses `dx` as the second working register when `dx` aliases neither input, so only `xmm15` (free scratch) is needed.
 pub fn xa_be_x64_v_fast_i32_mul(dx: Val, ax: Val, bx: Val, fr: Val, st: Val) -> Val {
     let reuse_dx = ((!(dx == ax)) && (!(dx == bx)));
-    let t0 = xa_be_x64_pick_xmm_temp(vec![dx, ax, bx]);
-    let t1 = (if al_truthy(&(reuse_dx)) { dx } else { xa_be_x64_pick_xmm_temp(vec![dx, ax, bx, t0]) });
+    let t0 = xa_be_x64_pick_xmm_temp(fr, vec![dx, ax, bx]);
+    let t1 = (if al_truthy(&(reuse_dx)) { dx } else { xa_be_x64_pick_xmm_temp(fr, vec![dx, ax, bx, t0]) });
     let tmp0 = xa_be_x64_fr_tmp0(fr);
     let tmp1 = xa_be_x64_fr_tmp1(fr);
     let s0 = xa_be_x64_emit_xmm_tmp_save(fr, 5, tmp0, t0, st);
@@ -2641,7 +2590,7 @@ pub fn xa_be_x64_v_fast_i32_minmax(min_p: Val, dx: Val, ax: Val, bx: Val, fr: Va
     } else {
         let a = (if (dx == bx) { bx } else { ax });
         let b = (if (dx == bx) { ax } else { bx });
-        let t0 = xa_be_x64_pick_xmm_temp(vec![dx, a, b]);
+        let t0 = xa_be_x64_pick_xmm_temp(fr, vec![dx, a, b]);
         let tmp0 = xa_be_x64_fr_tmp0(fr);
         let s0 = xa_be_x64_emit_xmm_tmp_save(fr, 5, tmp0, t0, st);
         let s1 = if al_truthy(&(min_p)) {

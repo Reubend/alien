@@ -2057,7 +2057,9 @@ function xaBeA64LowerTermG2(st: unknown, opstr: unknown, args: unknown, dataMap:
     }
   } else if (al_equal(opstr, "trap")) {
     const kind = xaBeA64OpStr(xaAirVOpArg1(head(args)));
-    if (al_equal(kind, "user")) {
+    if (al_equal(kind, "leaf_bail")) {
+      return xaBeA64LeafBailLower(dataMap, st);
+    } else if (al_equal(kind, "user")) {
       const targs = tail(args);
       const argc = xaListLen(targs);
       const __th_1 = st;

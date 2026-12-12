@@ -2221,6 +2221,9 @@ private fun xaBeA64LowerTermG2(st: Any?, opstr: Any?, args: Any?, dataMap: Any?,
         opstr == "trap" -> {
             val kind = xaBeA64OpStr(xaAirVOpArg1(args.first))
             when {
+                kind == "leaf_bail" -> {
+                    return xaBeA64LeafBailLower(dataMap, st)
+                }
                 kind == "user" -> {
                     val targs = args.second
                     val argc = xaListLen(targs)

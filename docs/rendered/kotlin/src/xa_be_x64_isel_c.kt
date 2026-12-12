@@ -789,7 +789,7 @@ fun xaBeX64LowerInstOpLb(ins: Any?, ipos: Any?, airFn: Any?, ctx: Any?, st: Any?
                 }
                 (dty == "f32" && xaAirVOpTag(srcOp) == "imm-f") -> {
                     val dx = xaBeX64OpXmmId(d0Xloc)
-                    val tx = if (dx >= 0L) dx else xaBeX64PickXmmTemp(null)
+                    val tx = if (dx >= 0L) dx else xaBeX64PickXmmTemp(fr, null)
                     val tmp0 = xaBeX64FrTmp0(fr)
                     val s0 = if (dx < 0L) xaBeX64EmitXmmTmpSave(fr, 5L, tmp0, tx, st) else st
                     val s1 = run {
@@ -915,7 +915,7 @@ fun xaBeX64LowerInstOpLc(ins: Any?, ipos: Any?, airFn: Any?, ctx: Any?, st: Any?
             val dx = xaBeX64OpGprId(d0Xloc)
             val rD = if (dx >= 0L) dx else 11L
             val sx = xaBeX64VOpXid(args.first, locMap, vmap, fr)
-            val tx = xaBeX64PickXmmTemp(null)
+            val tx = xaBeX64PickXmmTemp(fr, null)
             val tmp0 = xaBeX64FrTmp0(fr)
             val s0 = run {
                 if (sx >= 0L) {
@@ -932,7 +932,7 @@ fun xaBeX64LowerInstOpLc(ins: Any?, ipos: Any?, airFn: Any?, ctx: Any?, st: Any?
         }
         opstr == "l.cvt.f64.i64" -> {
             val dx = xaBeX64OpXmmId(d0Xloc)
-            val tx = if (dx >= 0L) dx else xaBeX64PickXmmTemp(null)
+            val tx = if (dx >= 0L) dx else xaBeX64PickXmmTemp(fr, null)
             val tmp0 = xaBeX64FrTmp0(fr)
             val s0 = if (dx < 0L) xaBeX64EmitXmmTmpSave(fr, 5L, tmp0, tx, st) else st
             val s1 = run {
@@ -949,7 +949,7 @@ fun xaBeX64LowerInstOpLc(ins: Any?, ipos: Any?, airFn: Any?, ctx: Any?, st: Any?
         }
         opstr == "l.cvt.f32.f64" -> {
             val dx = xaBeX64OpXmmId(d0Xloc)
-            val tx = if (dx >= 0L) dx else xaBeX64PickXmmTemp(null)
+            val tx = if (dx >= 0L) dx else xaBeX64PickXmmTemp(fr, null)
             val tmp0 = xaBeX64FrTmp0(fr)
             val s0 = if (dx < 0L) xaBeX64EmitXmmTmpSave(fr, 5L, tmp0, tx, st) else st
             val s1 = run {
@@ -966,7 +966,7 @@ fun xaBeX64LowerInstOpLc(ins: Any?, ipos: Any?, airFn: Any?, ctx: Any?, st: Any?
         }
         opstr == "l.cvt.f64.f32" -> {
             val dx = xaBeX64OpXmmId(d0Xloc)
-            val tx = if (dx >= 0L) dx else xaBeX64PickXmmTemp(null)
+            val tx = if (dx >= 0L) dx else xaBeX64PickXmmTemp(fr, null)
             val tmp0 = xaBeX64FrTmp0(fr)
             val s0 = if (dx < 0L) xaBeX64EmitXmmTmpSave(fr, 5L, tmp0, tx, st) else st
             val s1 = run {
@@ -1128,7 +1128,7 @@ fun xaBeX64LowerInstOpLf(ins: Any?, ipos: Any?, airFn: Any?, ctx: Any?, st: Any?
             val f32P = d0Ty.toString() == "f32"
             val ety = if (f32P != null) "f32" else "f64"
             val dx = xaBeX64OpXmmId(d0Xloc)
-            val tx = if (dx >= 0L) dx else xaBeX64PickXmmTemp(null)
+            val tx = if (dx >= 0L) dx else xaBeX64PickXmmTemp(fr, null)
             val tmp0 = xaBeX64FrTmp0(fr)
             val s0 = if (dx < 0L) xaBeX64EmitXmmTmpSave(fr, 5L, tmp0, tx, st) else st
             val s1 = xaBeX64LoadOpXmmTyped(args.first, ety, tx, locMap, vmap, fr, dataMap, s0)
@@ -1442,18 +1442,28 @@ fun xaBeX64LowerInstOpLu(ins: Any?, ipos: Any?, airFn: Any?, ctx: Any?, st: Any?
             return xaBeX64EmitCmpB1("ae", d0Xloc, nth(0L, args), nth(1L, args), locMap, vmap, fr, dataMap, st)
         }
         (opstr == "l.udiv" || opstr == "l.urem") -> {
-            return xaBeX64EmitDivrem(
-                opstr,
-                d0Ty,
-                d0Xloc,
+            return xaBeX64LeafTagDiv(
+                dataMap,
+                d0,
                 nth(0L, args),
                 nth(1L, args),
-                xaAirInstAttrs(ins),
                 locMap,
                 vmap,
                 fr,
-                dataMap,
-                st
+                st,
+                xaBeX64EmitDivrem(
+                    opstr,
+                    d0Ty,
+                    d0Xloc,
+                    nth(0L, args),
+                    nth(1L, args),
+                    xaAirInstAttrs(ins),
+                    locMap,
+                    vmap,
+                    fr,
+                    dataMap,
+                    st
+                )
             )
         }
         opstr == "l.umulh" -> {
@@ -1804,18 +1814,28 @@ fun xaBeX64LowerInstOpLs(ins: Any?, ipos: Any?, airFn: Any?, ctx: Any?, st: Any?
             )
         }
         (opstr == "l.sdiv" || opstr == "l.srem") -> {
-            return xaBeX64EmitDivrem(
-                opstr,
-                d0Ty,
-                d0Xloc,
+            return xaBeX64LeafTagDiv(
+                dataMap,
+                d0,
                 nth(0L, args),
                 nth(1L, args),
-                xaAirInstAttrs(ins),
                 locMap,
                 vmap,
                 fr,
-                dataMap,
-                st
+                st,
+                xaBeX64EmitDivrem(
+                    opstr,
+                    d0Ty,
+                    d0Xloc,
+                    nth(0L, args),
+                    nth(1L, args),
+                    xaAirInstAttrs(ins),
+                    locMap,
+                    vmap,
+                    fr,
+                    dataMap,
+                    st
+                )
             )
         }
         (opstr == "l.store.rel" || opstr == "l.store.sc") -> {

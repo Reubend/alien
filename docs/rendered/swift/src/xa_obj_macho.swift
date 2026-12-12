@@ -1272,8 +1272,11 @@ func xaMachoNlistsStrLoop(_ nlists: Any?, _ blk: Any?, _ nblk: Any?, _ done: Any
     }
 }
 
-/// Emit the 480-byte Mach-O 64-bit header, load commands (with MH_SUBSECTIONS_VIA_SYMBOLS), and 8-byte pad.
-func xaMachoBuildHeader(_ plat: Any?, _ minos: Any?, _ sdk: Any?, _ textSz: Any?, _ dataAddr: Any?, _ dataSz: Any?, _ dataOff: Any?, _ bssAddr: Any?, _ bssSz: Any?, _ vmsize: Any?, _ filesize: Any?, _ trelOff: Any?, _ nTrel: Any?, _ drelOff: Any?, _ nDrel: Any?, _ symOff: Any?, _ nsyms: Any?, _ strOff: Any?, _ strSz: Any?, _ nLoc: Any?, _ nExtdef: Any?, _ afterGlob: Any?, _ nUndef: Any?) -> Any? {
+/// Emit the Mach-O 64-bit header, load commands (with MH_SUBSECTIONS_VIA_SYMBOLS), and 8-byte pad: 480 bytes, or 560
+/// when `leaf` is `#(addr size off)` of the Wave 4A-1 `__ALIEN,__leaf` metadata section (a fourth `section_64` after
+/// `__bss`, `S_REGULAR | S_ATTR_DEBUG`, alignment 2^2, no relocations; Section 6.3).
+func xaMachoBuildHeader(_ plat: Any?, _ minos: Any?, _ sdk: Any?, _ textSz: Any?, _ dataAddr: Any?, _ dataSz: Any?, _ dataOff: Any?, _ bssAddr: Any?, _ bssSz: Any?, _ vmsize: Any?, _ filesize: Any?, _ trelOff: Any?, _ nTrel: Any?, _ drelOff: Any?, _ nDrel: Any?, _ symOff: Any?, _ nsyms: Any?, _ strOff: Any?, _ strSz: Any?, _ nLoc: Any?, _ nExtdef: Any?, _ afterGlob: Any?, _ nUndef: Any?, _ leaf: Any?) -> Any? {
+    let fo = (leaf == nil ? 480 : 560)
     let a0 = ({
         let __th_1 = nil
         let __th_2 = xaMachoPushU32(4277009103, __th_1)
@@ -1281,30 +1284,31 @@ func xaMachoBuildHeader(_ plat: Any?, _ minos: Any?, _ sdk: Any?, _ textSz: Any?
         let __th_4 = xaMachoPushU32(0, __th_3)
         let __th_5 = xaMachoPushU32(1, __th_4)
         let __th_6 = xaMachoPushU32(4, __th_5)
-        let __th_7 = xaMachoPushU32(440, __th_6)
+        let __th_7 = xaMachoPushU32(fo - 40, __th_6)
         let __th_8 = xaMachoPushU32(8192, __th_7)
         return xaMachoPushU32(0, __th_8)
     }())
     let a1 = ({
         let __th_1 = a0
         let __th_2 = xaMachoPushU32(25, __th_1)
-        let __th_3 = xaMachoPushU32(312, __th_2)
+        let __th_3 = xaMachoPushU32(fo - 168, __th_2)
         let __th_4 = xaMachoPushFixedStr("", 16, __th_3)
         let __th_5 = xaMachoPushU64(0, __th_4)
         let __th_6 = xaMachoPushU64(vmsize, __th_5)
-        let __th_7 = xaMachoPushU64(480, __th_6)
+        let __th_7 = xaMachoPushU64(fo, __th_6)
         let __th_8 = xaMachoPushU64(filesize, __th_7)
         let __th_9 = xaMachoPushU32(7, __th_8)
         let __th_10 = xaMachoPushU32(7, __th_9)
-        let __th_11 = xaMachoPushU32(3, __th_10)
+        let __th_11 = xaMachoPushU32((leaf == nil ? 3 : 4), __th_10)
         return xaMachoPushU32(0, __th_11)
     }())
-    let a2 = ({
+    let a2b = ({
         let __th_1 = a1
-        let __th_2 = xaMachoPushSect64("__text", "__TEXT", 0, textSz, 480, 4, trelOff, nTrel, 2147484672, __th_1)
+        let __th_2 = xaMachoPushSect64("__text", "__TEXT", 0, textSz, fo, 4, trelOff, nTrel, 2147484672, __th_1)
         let __th_3 = xaMachoPushSect64("__data", "__DATA", dataAddr, dataSz, dataOff, 4, drelOff, nDrel, 0, __th_2)
         return xaMachoPushSect64("__bss", "__DATA", bssAddr, bssSz, 0, 4, 0, 0, 1, __th_3)
     }())
+    let a2 = (leaf == nil ? a2b : xaMachoPushSect64("__leaf", "__ALIEN", leaf[0], leaf[1], leaf[2], 2, 0, 0, 33554432, a2b))
     let a3 = ({
         let __th_1 = a2
         let __th_2 = xaMachoPushU32(50, __th_1)
@@ -1355,25 +1359,30 @@ func xaObjMachoEmit(_ bundle0: Any?) -> Any? {
     let textSz = Int64(textStr.count)
     let dataSz = Int64(dataStr.count)
     let bssRaw = xaObjBBss(bundle)
+    let leafStr = xaObjBLeafMeta(bundle)
+    let leafSz = (leafStr == nil ? 0 : Int64(leafStr.count))
     let _schk = ({
         if (!numberp(bssRaw) ||
             bssRaw < 0 ||
             textSz > 2147483647 ||
             dataSz > 2147483647 ||
-            bssRaw > 2147483647) {
+            bssRaw > 2147483647 ||
+            leafSz > 2147483647) {
             fatalError("xa-obj-macho-emit: section size out of 32-bit Mach-O range")
         } else {
             return true
         }
     }())
     let bssSz = bssRaw
-    let fileoff = 480
+    let fileoff = (leafStr == nil ? 480 : 560)
     let dataAddr = xaMachoAlignUp(textSz, 16)
     let textPad = dataAddr - textSz
     let dataOff = fileoff + dataAddr
-    let bssAddr = xaMachoAlignUp(dataAddr + dataSz, 16)
+    let leafAddr = xaMachoAlignUp(dataAddr + dataSz, 4)
+    let leafPad = (leafStr == nil ? 0 : leafAddr - (dataAddr + dataSz))
+    let bssAddr = xaMachoAlignUp(((leafStr == nil ? dataAddr + dataSz : leafAddr)) + leafSz, 16)
     let vmsize = bssAddr + bssSz
-    let filesize = (dataOff + dataSz) - fileoff
+    let filesize = ((dataOff + dataSz) + (leafPad + leafSz)) - fileoff
     let localsIn = xaObjBLocals(bundle)
     let globalsIn = xaObjBGlobals(bundle)
     let trelocsIn = xaObjBTrelocs(bundle)
@@ -1473,7 +1482,7 @@ func xaObjMachoEmit(_ bundle0: Any?) -> Any? {
     let dataPats = drelRes.0
     let drelEnc = drelRes.1
     let nDrel = xaListLen(drelEnc)
-    let afterData = dataOff + dataSz
+    let afterData = (dataOff + dataSz) + (leafPad + leafSz)
     let relBase = xaMachoAlignUp(afterData, 8)
     let relPad = relBase - afterData
     let trelOff = (nTrel > 0 ? relBase : 0)
@@ -1509,7 +1518,8 @@ func xaObjMachoEmit(_ bundle0: Any?) -> Any? {
         nLoc,
         nExtdef,
         afterGlob,
-        nUndef
+        nUndef,
+        (leafStr == nil ? nil : [leafAddr, leafSz, fileoff + leafAddr])
     )
     return bytesConcat(
         [
@@ -1517,6 +1527,8 @@ func xaObjMachoEmit(_ bundle0: Any?) -> Any? {
             textStr2,
             xaMachoZerosStr(textPad),
             xaMachoPatchDataStr(dataStr, 0, dataPats, nil),
+            xaMachoZerosStr(leafPad),
+            (leafStr == nil ? "" : leafStr),
             xaMachoZerosStr(relPad),
             trelStr,
             xaMachoRelocsStrLoop(drelEnc, nil, 0, nil),

@@ -520,7 +520,7 @@ fn xav_a64_csp_lit_i64_dump(fname: String, w: i64, reload_p: bool) -> Vec<Val> {
                 vec![vec![sym("a"), sym("val")], vec![sym("b"), sym("i64")], vec![sym("c"), sym("b1")]],
                 sym("->"),
                 vec![sym("val")],
-                vec![sym("attrs"), sym("noguard")],
+                vec![sym("attrs")],
                 vec![
                     sym("block"),
                     sym("entry"),
@@ -657,7 +657,7 @@ fn xav_a64_r14_phi_dump(prefix: String, mode: Symbol) -> Vec<Val> {
         vec![vec![sym("x"), sym("val")], vec![sym("c"), sym("b1")]],
         sym("->"),
         vec![sym("val")],
-        vec![sym("attrs"), sym("noguard")],
+        vec![sym("attrs")],
         vec![
             sym("block"),
             sym("entry"),
@@ -677,7 +677,7 @@ fn xav_a64_r14_phi_dump(prefix: String, mode: Symbol) -> Vec<Val> {
         ],
         sym("->"),
         vec![sym("val")],
-        vec![sym("attrs"), sym("noguard")],
+        vec![sym("attrs")],
         vec![
             sym("block"),
             sym("entry"),
@@ -719,7 +719,7 @@ fn xav_a64_r14_phi_dump(prefix: String, mode: Symbol) -> Vec<Val> {
         },
         sym("->"),
         vec![sym("val")],
-        vec![sym("attrs"), sym("noguard")],
+        vec![sym("attrs")],
         vec![
             sym("block"),
             sym("entry"),
@@ -744,7 +744,7 @@ fn xav_a64_r14_phi_dump(prefix: String, mode: Symbol) -> Vec<Val> {
         vec![vec![sym("x"), sym("val")], vec![sym("c"), sym("b1")]],
         sym("->"),
         vec![sym("val")],
-        vec![sym("attrs"), sym("noguard")],
+        vec![sym("attrs")],
         vec![
             sym("block"),
             sym("entry"),
@@ -767,7 +767,7 @@ fn xav_a64_r14_phi_dump(prefix: String, mode: Symbol) -> Vec<Val> {
         ],
         sym("->"),
         vec![sym("val")],
-        vec![sym("attrs"), sym("noguard")],
+        vec![sym("attrs")],
         vec![
             sym("block"),
             sym("entry"),
@@ -794,7 +794,7 @@ fn xav_a64_r14_phi_dump(prefix: String, mode: Symbol) -> Vec<Val> {
         ],
         sym("->"),
         vec![sym("val")],
-        vec![sym("attrs"), sym("noguard")],
+        vec![sym("attrs")],
         vec![
             sym("block"),
             sym("entry"),
@@ -1080,7 +1080,7 @@ fn xav_a64_l2_air_dump(fname: String, insts: Vec<Val>) -> Vec<Val> {
                 vec![vec![sym("a"), sym("val")]],
                 sym("->"),
                 vec![sym("val")],
-                vec![sym("attrs"), sym("noguard")],
+                vec![sym("attrs")],
                 vec![sym("block"), sym("b0"), vec![vec![sym("a"), sym("val")]], vec![sym("ret"), sym("a")]]
             ]
         ],

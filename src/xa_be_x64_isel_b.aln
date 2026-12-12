@@ -215,11 +215,11 @@
          (ld-op (if (or simd16-p (xa-be-x64-fr-has-simd fr)) 97 95))
          (st-op (if (or simd16-p (xa-be-x64-fr-has-simd fr)) 98 96))
          (imm-b-f32 (and (equal ety "f32") (not b-var-p)))
-         (r-d (if (fx>= dx 0) dx (xa-be-x64-pick-xmm-temp (if (fx>= bx 0) (list bx) nil))))
+         (r-d (if (fx>= dx 0) dx (xa-be-x64-pick-xmm-temp fr (if (fx>= bx 0) (list bx) nil))))
          (st0 (if (fx< dx 0) (xa-be-x64-emit-xmm-tmp-save-op fr st-op tmp0 r-d st) st)))
     (cond
       ((or f32-cvt-p imm-b-f32 (and (fx>= bx 0) (fx= bx r-d) (not (equal a-xloc b-xloc))))
-       (let* ((t1 (xa-be-x64-pick-xmm-temp (list r-d (if (fx>= ax 0) ax -1) (if (fx>= bx 0) bx -1))))
+       (let* ((t1 (xa-be-x64-pick-xmm-temp fr (list r-d (if (fx>= ax 0) ax -1) (if (fx>= bx 0) bx -1))))
               (s1 (->> st0
                     (xa-be-x64-emit-xmm-tmp-save-op fr st-op tmp1 t1)
                     (xa-be-x64-load-op-xmm-typed op-b ety t1 loc-map vmap fr data-map)
@@ -239,7 +239,7 @@
        (let* ((st1 (xa-be-x64-load-op-xmm-typed op-a ety r-d loc-map vmap fr data-map st0))
               (st2 (if (fx>= bx 0)
                      (xa-be-x64-emit (list xx-op r-d bx) st1)
-                     (let ((t1 (xa-be-x64-pick-xmm-temp (list r-d))))
+                     (let ((t1 (xa-be-x64-pick-xmm-temp fr (list r-d))))
                        (->> st1
                          (xa-be-x64-emit-xmm-tmp-save-op fr st-op tmp1 t1)
                          (xa-be-x64-load-op-xmm-typed op-b ety t1 loc-map vmap fr data-map)
@@ -276,8 +276,8 @@
          (tmp1 (xa-be-x64-fr-tmp1 fr))
          (need-tl (or f32-p (fx< lx 0)))
          (need-tr (or f32-p (fx< rx 0)))
-         (tl (if (not need-tl) lx (xa-be-x64-pick-xmm-temp (if (fx>= rx 0) (list rx) nil))))
-         (tr (if (not need-tr) rx (xa-be-x64-pick-xmm-temp (list tl (if (fx>= lx 0) lx -1)))))
+         (tl (if (not need-tl) lx (xa-be-x64-pick-xmm-temp fr (if (fx>= rx 0) (list rx) nil))))
+         (tr (if (not need-tr) rx (xa-be-x64-pick-xmm-temp fr (list tl (if (fx>= lx 0) lx -1)))))
          (s0 (if need-tl
                (->> st
                  (xa-be-x64-emit-xmm-tmp-save fr 5 tmp0 tl)
@@ -685,7 +685,7 @@
   (let* ((vi (xa-be-x64-vec-info d0-ty))
          (tb (nth 3 vi))
          (dx (xa-be-x64-op-xmm-id d0-xloc))
-         (tx (if (fx>= dx 0) dx (xa-be-x64-pick-xmm-temp nil)))
+         (tx (if (fx>= dx 0) dx (xa-be-x64-pick-xmm-temp fr nil)))
          (areg (xa-be-x64-pick-gpr-temp nil))
          (tmp0 (xa-be-x64-fr-tmp0 fr))
          (tmp1 (xa-be-x64-fr-tmp1 fr))
@@ -706,7 +706,7 @@
 (def xa-be-x64-emit-v-store (vty rem loc-map vmap fr data-map st)
   (let* ((vi (xa-be-x64-vec-info vty))
          (tb (nth 3 vi))
-         (tx (xa-be-x64-pick-xmm-temp nil))
+         (tx (xa-be-x64-pick-xmm-temp fr nil))
          (areg (xa-be-x64-pick-gpr-temp nil))
          (tmp0 (xa-be-x64-fr-tmp0 fr))
          (tmp1 (xa-be-x64-fr-tmp1 fr))
@@ -751,7 +751,7 @@
   (let* ((vi (xa-be-x64-vec-info d0-ty))
          (ety (nth 0 vi))
          (dx (xa-be-x64-op-xmm-id d0-xloc))
-         (tx (if (fx>= dx 0) dx (xa-be-x64-pick-xmm-temp nil)))
+         (tx (if (fx>= dx 0) dx (xa-be-x64-pick-xmm-temp fr nil)))
          (tmp0 (xa-be-x64-fr-tmp0 fr))
          (tmp1 (xa-be-x64-fr-tmp1 fr))
          (const-rep (if (eq (xa-air-v-op-tag src-op) 'imm-i)
@@ -973,8 +973,8 @@
          (cx (if (and (not (null op-c)) (eq (xa-air-v-op-tag op-c) 'var))
                (xa-be-x64-op-xmm-id (xa-be-x64-vreg-loc (xa-air-v-op-arg1 op-c) loc-map vmap fr))
                -1))
-         (tx (xa-be-x64-pick-xmm-temp (list bx cx)))
-         (t2 (xa-be-x64-pick-xmm-temp (list tx bx cx)))
+         (tx (xa-be-x64-pick-xmm-temp fr (list bx cx)))
+         (t2 (xa-be-x64-pick-xmm-temp fr (list tx bx cx)))
          (is-fl (or (equal ety "f64") (equal ety "f32")))
          ;; Save tx, t2 (if float) and rax (if int) on stack cleanly before staging into tmp0/1/2
          (s0 (->> st
@@ -1037,7 +1037,7 @@
 
 ;; F16C widens the low four half lanes; a legacy shuffle selects lanes 4..7 without modifying the input.
 (def- xa-be-x64-f16-widen (vec-p dst a hi lm vm fr dm st)
-  (let* ((dx (xa-be-x64-op-xmm-id dst)) (r (if (fx>= dx 0) dx (xa-be-x64-pick-xmm-temp nil)))
+  (let* ((dx (xa-be-x64-op-xmm-id dst)) (r (if (fx>= dx 0) dx (xa-be-x64-pick-xmm-temp fr nil)))
          (saved (if (and (fx< dx 0) (not (xa-be-x64-xmm-free-p fr r))) (list r) nil))
          (nb (if (xa-be-x64-fr-has-simd fr) 32 16))
          (s (if saved (->> st (xa-be-x64-emit (list 12 4 nb)) (xa-be-x64-fpx-save saved 0 t fr)) st))
@@ -1050,7 +1050,7 @@
 
 ;; Narrow one lane and canonicalize every half NaN in the integer domain, ignoring the converted NaN's sign/payload.
 (def- xa-be-x64-f16-narrow-s (dst x lm vm fr dm st)
-  (let* ((r (xa-be-x64-pick-xmm-temp nil))
+  (let* ((r (xa-be-x64-pick-xmm-temp fr nil))
          (saved (if (xa-be-x64-xmm-free-p fr r) nil (list r)))
          (nb (if (xa-be-x64-fr-has-simd fr) 32 16))
          (nan (xa-be-x64-new-lbl ".Lf16nan_" st))
@@ -1100,13 +1100,13 @@
          (ax (xa-be-x64-op-xmm-reg op-a loc-map vmap fr))
          (bx (xa-be-x64-op-xmm-reg op-b loc-map vmap fr))
          (cx (xa-be-x64-op-xmm-reg op-c loc-map vmap fr))
-         (rd (if (fx>= dx 0) dx (xa-be-x64-pick-xmm-temp (list ax bx cx))))
+         (rd (if (fx>= dx 0) dx (xa-be-x64-pick-xmm-temp fr (list ax bx cx))))
          (forbid (list rd ax bx cx))
          (save-a (or (fx< ax 0) (and (fx= ax rd) (not (fx= cx rd)))))
-         (ra (if save-a (xa-be-x64-pick-xmm-temp forbid) ax))
+         (ra (if save-a (xa-be-x64-pick-xmm-temp fr forbid) ax))
          (same-ab (and save-a (equal op-a op-b)))
          (save-b (and (not same-ab) (or (fx< bx 0) (and (fx= bx rd) (not (fx= cx rd))))))
-         (rb (cond (same-ab ra) (save-b (xa-be-x64-pick-xmm-temp (cons ra forbid))) (t bx)))
+         (rb (cond (same-ab ra) (save-b (xa-be-x64-pick-xmm-temp fr (cons ra forbid))) (t bx)))
          (saved (xa-append-fast (if (and (fx< dx 0) (not (xa-be-x64-xmm-free-p fr rd))) (list rd) nil)
                    (xa-append-fast (if (and save-a (not (xa-be-x64-xmm-free-p fr ra))) (list ra) nil)
                                    (if (and save-b (not (xa-be-x64-xmm-free-p fr rb))) (list rb) nil))))
@@ -1163,7 +1163,7 @@
          (eb (nth 2 vi))
          (dg (xa-be-x64-op-gpr-id d0-xloc))
          (t0 (if (fx>= dg 0) dg (xa-be-x64-pick-gpr-temp nil)))
-         (tx (xa-be-x64-pick-xmm-temp nil))
+         (tx (xa-be-x64-pick-xmm-temp fr nil))
          (tmp0 (xa-be-x64-fr-tmp0 fr))
          (tmp1 (xa-be-x64-fr-tmp1 fr))
          (s0 (if (fx< dg 0) (xa-be-x64-emit (list 3 5 tmp1 t0) st) st))
@@ -1263,10 +1263,10 @@
          (tmp1 (xa-be-x64-fr-tmp1 fr))
          (tx (if (fx>= (xa-be-x64-op-xmm-id d0-xloc) 0)
                (xa-be-x64-op-xmm-id d0-xloc)
-               (xa-be-x64-pick-xmm-temp nil))))
+               (xa-be-x64-pick-xmm-temp fr nil))))
     (if is-fl
       (let* ((dx (xa-be-x64-op-xmm-id d0-xloc))
-             (t2 (xa-be-x64-pick-xmm-temp (list tx)))
+             (t2 (xa-be-x64-pick-xmm-temp fr (list tx)))
              (s0 (if (fx< dx 0) (xa-be-x64-emit (list 98 5 tmp1 tx) st) st))
              (s1 (->> s0
                    (xa-be-x64-emit (list 12 4 16))
@@ -1775,7 +1775,7 @@
          (tmp0 (xa-be-x64-fr-tmp0 fr))
          (off (fx+ tmp0 (fx* k db)))
          (dx (xa-be-x64-op-xmm-id d0-xloc))
-         (tx (xa-be-x64-pick-xmm-temp (if (fx>= dx 0) (list dx) nil)))
+         (tx (xa-be-x64-pick-xmm-temp fr (if (fx>= dx 0) (list dx) nil)))
          (s0 (->> st
                (xa-be-x64-emit (list 12 4 16))
                (xa-be-x64-emit (list 98 4 0 tx))
@@ -1805,7 +1805,7 @@
          (tmp0 (xa-be-x64-fr-tmp0 fr))
          (tmp1 (xa-be-x64-fr-tmp1 fr))
          (dx (xa-be-x64-op-xmm-id d0-xloc))
-         (tx (xa-be-x64-pick-xmm-temp (if (fx>= dx 0) (list dx) nil))))
+         (tx (xa-be-x64-pick-xmm-temp fr (if (fx>= dx 0) (list dx) nil))))
     (->>
       (->> st
         (xa-be-x64-emit (list 12 4 16))

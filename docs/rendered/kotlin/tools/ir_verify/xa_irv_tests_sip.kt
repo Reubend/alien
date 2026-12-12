@@ -7173,7 +7173,7 @@ private fun xavA64R191gV2XstrDump(fname: String, insts: List<Any?>, adrIdx: Long
                 listOf(listOf("a", "val"), listOf("b", "val")),
                 "->",
                 listOf("val"),
-                listOf("attrs", "noguard"),
+                listOf("attrs"),
                 listOf(
                     "block",
                     "b0",
@@ -7982,7 +7982,7 @@ fun xavA64NegR191gCasesB(): List<Any?> {
                         listOf(listOf("a", "val")),
                         "->",
                         listOf("val"),
-                        listOf("attrs", "noguard"),
+                        listOf("attrs"),
                         listOf(
                             "block",
                             "b0",
@@ -7997,7 +7997,7 @@ fun xavA64NegR191gCasesB(): List<Any?> {
                         listOf(listOf("a", "val")),
                         "->",
                         listOf("val"),
-                        listOf("attrs", "noguard"),
+                        listOf("attrs"),
                         listOf(
                             "block",
                             "b0",
@@ -8305,7 +8305,7 @@ private fun xavA64R191hV2StrDump(fname: String, s: String, insts: List<Any?>): L
                 listOf(listOf("a", "val"), listOf("b", "val")),
                 "->",
                 listOf("val"),
-                listOf("attrs", "noguard"),
+                listOf("attrs"),
                 listOf(
                     "block",
                     "b0",
@@ -8441,7 +8441,7 @@ fun xavA64NegR191hCasesB(): List<Any?> {
                         listOf(listOf("a", "val"), listOf("b", "val")),
                         "->",
                         listOf("val"),
-                        listOf("attrs", "noguard"),
+                        listOf("attrs"),
                         listOf(
                             "block",
                             "b0",
@@ -8457,7 +8457,7 @@ fun xavA64NegR191hCasesB(): List<Any?> {
                         listOf(listOf("a", "val"), listOf("b", "val")),
                         "->",
                         listOf("val"),
-                        listOf("attrs", "noguard"),
+                        listOf("attrs"),
                         listOf(
                             "block",
                             "b0",

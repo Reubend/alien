@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 77 fns, 0 structs | 6 effectful]
+// [Alien pure view (cpp) | 79 fns, 0 structs | 6 effectful]
 
 #include <any>
 #include <cstddef>
@@ -205,6 +205,18 @@ template <typename F1, typename F2> inline auto al_if(bool c, F1&& a, F2&& b) {
   }
 }
 inline int64_t al_fx_wrap(uint64_t u) { return static_cast<int64_t>(u << 3) >> 3; }
+template <typename A, typename B> inline auto al_div(const A& a, const B& b) {
+  using DA = std::decay_t<A>; using DB = std::decay_t<B>;
+  if constexpr (std::is_floating_point_v<DA> && std::is_floating_point_v<DB>) {
+    return static_cast<double>(a) / static_cast<double>(b);
+  } else if constexpr (std::is_integral_v<DA> && !std::is_same_v<DA, bool> && std::is_integral_v<DB> && !std::is_same_v<DB, bool>) {
+    const int64_t x = static_cast<int64_t>(a), y = static_cast<int64_t>(b);
+    if (y == 0) throw std::runtime_error("division by zero");
+    if (x == (-9223372036854775807LL - 1) && y == -1) return static_cast<int64_t>(-9223372036854775807LL - 1);
+    const int64_t q = x / y, r = x % y;
+    return (r != 0 && ((x < 0) != (y < 0))) ? (q - 1) : q;
+  } else { (void)a; (void)b; return AlVal{}; }
+}
 template <typename A, typename B> inline auto al_shr(const A& a, const B& b) {
   using DA = std::decay_t<A>; using DB = std::decay_t<B>;
   if constexpr (std::is_integral_v<DA> && !std::is_same_v<DA, bool> && std::is_integral_v<DB> && !std::is_same_v<DB, bool>) {
@@ -489,6 +501,8 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
 [[nodiscard]] AlVal xa_dwo_set_nth(auto xs, auto n, auto v, auto i, auto acc);
 [[nodiscard]] AlVal xa_dw_patch_ehdr_n(auto h, auto shoff, auto shnum, auto shstrndx);
 [[nodiscard]] AlVal xa_dwo_add_checked(auto b, auto hs, auto dbg, auto a64, auto extra);
+[[nodiscard]] AlVal xa_dwo_m_leaf_d(auto b);
+[[nodiscard]] AlVal xa_dwo_m_name16(auto s);
 [[nodiscard]] AlVal xa_dwo_m_aranges_tuples(auto runs, auto pos, auto rel1, auto acc, auto rel);
 [[nodiscard]] AlVal xa_dwo_m_push_sects(auto sects, auto acc);
 [[nodiscard]] AlVal xa_dwarf_obj_macho_add_ext(auto b, auto dbg, auto sym_info, auto extra);
@@ -574,25 +588,45 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
 }
 
 /// True when the object has exactly the ten-section layout the Alien object writer emits for x86-64 (EM_X86_64) and
-/// AArch64 (EM_AARCH64).
+/// AArch64 (EM_AARCH64), optionally followed by the Wave 4A-1 `.note.alien.leaf` leaf metadata section.
 [[nodiscard]] AlVal xa_dwo_layout_ok_p(auto b, auto names) {
-  return ((al_len(b) >= int64_t{64}) &&
-    al_string_eq_at(b, int64_t{0}, al_cat(al_bytes_byte(int64_t{127}), "ELF")) &&
-    (xa_dwo_rd(b, int64_t{16}, int64_t{2}) == int64_t{1}) &&
-    ((xa_dwo_rd(b, int64_t{18}, int64_t{2}) == int64_t{62}) ||
-      (xa_dwo_rd(b, int64_t{18}, int64_t{2}) == int64_t{183})) &&
-    al_equal(names, al_list(
-      "",
-      ".text",
-      ".data",
-      ".bss",
-      ".rela.text",
-      ".rela.data",
-      ".symtab",
-      ".strtab",
-      ".shstrtab",
-      ".note.GNU-stack"
-    )));
+  return al_and(
+    (al_len(b) >= int64_t{64}),
+    [&]() -> AlVal {
+      return al_and(
+        al_string_eq_at(b, int64_t{0}, al_cat(al_bytes_byte(int64_t{127}), "ELF")),
+        [&]() -> AlVal {
+          return al_and(
+            (xa_dwo_rd(b, int64_t{16}, int64_t{2}) == int64_t{1}),
+            [&]() -> AlVal {
+              return al_and(
+                ((xa_dwo_rd(b, int64_t{18}, int64_t{2}) == int64_t{62}) ||
+                  (xa_dwo_rd(b, int64_t{18}, int64_t{2}) == int64_t{183})),
+                [&]() -> AlVal {
+                  return [&]() -> AlVal {
+                    const auto base = al_list(
+                      "",
+                      ".text",
+                      ".data",
+                      ".bss",
+                      ".rela.text",
+                      ".rela.data",
+                      ".symtab",
+                      ".strtab",
+                      ".shstrtab",
+                      ".note.GNU-stack"
+                    );
+                    return (al_equal(names, base) ||
+                      al_equal(names, xa_append_fast(base, al_list(".note.alien.leaf"))));
+                  }();
+                }
+              );
+            }
+          );
+        }
+      );
+    }
+  );
 }
 
 /// Symbols of `.symtab` as `#(name info other shndx value size)` records, in index order.
@@ -1494,255 +1528,259 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
   const auto d = [=](auto i) -> AlVal {
     return xa_dwo_sec_data(b, al_nth(i, hs));
   };
-  return al_list(
-    xa_dw_sec(
-      "",
-      int64_t{0},
-      int64_t{0},
-      int64_t{0},
-      int64_t{0},
-      int64_t{0},
-      int64_t{0},
-      int64_t{0},
-      int64_t{0},
-      int64_t{0},
-      nullptr
+  return xa_be_leaf_drop_nils(
+    al_list(
+      xa_dw_sec(
+        "",
+        int64_t{0},
+        int64_t{0},
+        int64_t{0},
+        int64_t{0},
+        int64_t{0},
+        int64_t{0},
+        int64_t{0},
+        int64_t{0},
+        int64_t{0},
+        nullptr
+      ),
+      xa_dwo_keep(h(int64_t{1}), ".text", d(int64_t{1})),
+      xa_dwo_keep(h(int64_t{2}), ".data", d(int64_t{2})),
+      xa_dwo_keep(h(int64_t{3}), ".bss", nullptr),
+      xa_dwo_keep(
+        h(int64_t{4}),
+        ".rela.text",
+        xa_dwo_shift_rela(d(int64_t{4}), int64_t{0}, nullptr)
+      ),
+      xa_dwo_keep(
+        h(int64_t{5}),
+        ".rela.data",
+        xa_dwo_shift_rela(d(int64_t{5}), int64_t{0}, nullptr)
+      ),
+      xa_dw_sec(
+        ".symtab",
+        int64_t{2},
+        int64_t{0},
+        int64_t{0},
+        int64_t{0},
+        int64_t{0},
+        int64_t{7},
+        al_fx_add(al_at_c<7>(h(int64_t{6})), int64_t{8}),
+        int64_t{8},
+        int64_t{24},
+        al_head(symtab)
+      ),
+      xa_dw_sec(
+        ".strtab",
+        int64_t{3},
+        int64_t{0},
+        int64_t{0},
+        int64_t{0},
+        int64_t{0},
+        int64_t{0},
+        int64_t{0},
+        int64_t{1},
+        int64_t{0},
+        al_tail(symtab)
+      ),
+      xa_dw_sec(
+        ".shstrtab",
+        int64_t{3},
+        int64_t{0},
+        int64_t{0},
+        int64_t{0},
+        int64_t{0},
+        int64_t{0},
+        int64_t{0},
+        int64_t{1},
+        int64_t{0},
+        ""
+      ),
+      xa_dwo_keep(h(int64_t{9}), ".note.GNU-stack", ""),
+      xa_dw_sec(
+        ".debug_abbrev",
+        int64_t{1},
+        int64_t{0},
+        int64_t{0},
+        int64_t{0},
+        int64_t{0},
+        int64_t{0},
+        int64_t{0},
+        int64_t{1},
+        int64_t{0},
+        xa_dw_abbrev()
+      ),
+      xa_dw_sec(
+        ".debug_info",
+        int64_t{1},
+        int64_t{0},
+        int64_t{0},
+        int64_t{0},
+        int64_t{0},
+        int64_t{0},
+        int64_t{0},
+        int64_t{1},
+        int64_t{0},
+        al_at_c<0>(dw)
+      ),
+      xa_dw_sec(
+        ".rela.debug_info",
+        int64_t{4},
+        int64_t{64},
+        int64_t{0},
+        int64_t{0},
+        int64_t{0},
+        int64_t{6},
+        int64_t{11},
+        int64_t{8},
+        int64_t{24},
+        xa_dwo_rela(al_at_c<1>(dw), nullptr, a64)
+      ),
+      xa_dw_sec(
+        ".debug_line",
+        int64_t{1},
+        int64_t{0},
+        int64_t{0},
+        int64_t{0},
+        int64_t{0},
+        int64_t{0},
+        int64_t{0},
+        int64_t{1},
+        int64_t{0},
+        al_at_c<2>(dw)
+      ),
+      xa_dw_sec(
+        ".rela.debug_line",
+        int64_t{4},
+        int64_t{64},
+        int64_t{0},
+        int64_t{0},
+        int64_t{0},
+        int64_t{6},
+        int64_t{13},
+        int64_t{8},
+        int64_t{24},
+        xa_dwo_rela(al_at_c<3>(dw), nullptr, a64)
+      ),
+      xa_dw_sec(
+        ".debug_ranges",
+        int64_t{1},
+        int64_t{0},
+        int64_t{0},
+        int64_t{0},
+        int64_t{0},
+        int64_t{0},
+        int64_t{0},
+        int64_t{1},
+        int64_t{0},
+        al_at_c<4>(dw)
+      ),
+      xa_dw_sec(
+        ".debug_aranges",
+        int64_t{1},
+        int64_t{0},
+        int64_t{0},
+        int64_t{0},
+        int64_t{0},
+        int64_t{0},
+        int64_t{0},
+        int64_t{1},
+        int64_t{0},
+        al_at_c<5>(dw)
+      ),
+      xa_dw_sec(
+        ".rela.debug_aranges",
+        int64_t{4},
+        int64_t{64},
+        int64_t{0},
+        int64_t{0},
+        int64_t{0},
+        int64_t{6},
+        int64_t{16},
+        int64_t{8},
+        int64_t{24},
+        xa_dwo_rela(al_at_c<6>(dw), nullptr, a64)
+      ),
+      xa_dw_sec(
+        ".debug_frame",
+        int64_t{1},
+        int64_t{0},
+        int64_t{0},
+        int64_t{0},
+        int64_t{0},
+        int64_t{0},
+        int64_t{0},
+        int64_t{8},
+        int64_t{0},
+        frames
+      ),
+      xa_dw_sec(
+        ".rela.debug_frame",
+        int64_t{4},
+        int64_t{64},
+        int64_t{0},
+        int64_t{0},
+        int64_t{0},
+        int64_t{6},
+        int64_t{18},
+        int64_t{8},
+        int64_t{24},
+        xa_dwo_rela(frel, nullptr, a64)
+      ),
+      xa_dw_sec(
+        ".debug_loc",
+        int64_t{1},
+        int64_t{0},
+        int64_t{0},
+        int64_t{0},
+        int64_t{0},
+        int64_t{0},
+        int64_t{0},
+        int64_t{1},
+        int64_t{0},
+        al_at_c<7>(dw)
+      ),
+      xa_dw_sec(
+        ".debug_str",
+        int64_t{1},
+        int64_t{48},
+        int64_t{0},
+        int64_t{0},
+        int64_t{0},
+        int64_t{0},
+        int64_t{0},
+        int64_t{1},
+        int64_t{1},
+        al_at_c<8>(dw)
+      ),
+      xa_dw_sec(
+        ".eh_frame",
+        (al_truthy(a64) ? int64_t{1} : int64_t{1879048193}),
+        int64_t{2},
+        int64_t{0},
+        int64_t{0},
+        int64_t{0},
+        int64_t{0},
+        int64_t{0},
+        int64_t{8},
+        int64_t{0},
+        eh
+      ),
+      xa_dw_sec(
+        ".rela.eh_frame",
+        int64_t{4},
+        int64_t{64},
+        int64_t{0},
+        int64_t{0},
+        int64_t{0},
+        int64_t{6},
+        int64_t{22},
+        int64_t{8},
+        int64_t{24},
+        xa_dwo_rela(ehrel, nullptr, a64)
+      ),
+      al_if((xa_list_len(hs) == int64_t{11}), [&]() { return xa_dwo_keep(h(int64_t{10}), ".note.alien.leaf", d(int64_t{10})); }, [&]() { return nullptr; })
     ),
-    xa_dwo_keep(h(int64_t{1}), ".text", d(int64_t{1})),
-    xa_dwo_keep(h(int64_t{2}), ".data", d(int64_t{2})),
-    xa_dwo_keep(h(int64_t{3}), ".bss", nullptr),
-    xa_dwo_keep(
-      h(int64_t{4}),
-      ".rela.text",
-      xa_dwo_shift_rela(d(int64_t{4}), int64_t{0}, nullptr)
-    ),
-    xa_dwo_keep(
-      h(int64_t{5}),
-      ".rela.data",
-      xa_dwo_shift_rela(d(int64_t{5}), int64_t{0}, nullptr)
-    ),
-    xa_dw_sec(
-      ".symtab",
-      int64_t{2},
-      int64_t{0},
-      int64_t{0},
-      int64_t{0},
-      int64_t{0},
-      int64_t{7},
-      al_fx_add(al_at_c<7>(h(int64_t{6})), int64_t{8}),
-      int64_t{8},
-      int64_t{24},
-      al_head(symtab)
-    ),
-    xa_dw_sec(
-      ".strtab",
-      int64_t{3},
-      int64_t{0},
-      int64_t{0},
-      int64_t{0},
-      int64_t{0},
-      int64_t{0},
-      int64_t{0},
-      int64_t{1},
-      int64_t{0},
-      al_tail(symtab)
-    ),
-    xa_dw_sec(
-      ".shstrtab",
-      int64_t{3},
-      int64_t{0},
-      int64_t{0},
-      int64_t{0},
-      int64_t{0},
-      int64_t{0},
-      int64_t{0},
-      int64_t{1},
-      int64_t{0},
-      ""
-    ),
-    xa_dwo_keep(h(int64_t{9}), ".note.GNU-stack", ""),
-    xa_dw_sec(
-      ".debug_abbrev",
-      int64_t{1},
-      int64_t{0},
-      int64_t{0},
-      int64_t{0},
-      int64_t{0},
-      int64_t{0},
-      int64_t{0},
-      int64_t{1},
-      int64_t{0},
-      xa_dw_abbrev()
-    ),
-    xa_dw_sec(
-      ".debug_info",
-      int64_t{1},
-      int64_t{0},
-      int64_t{0},
-      int64_t{0},
-      int64_t{0},
-      int64_t{0},
-      int64_t{0},
-      int64_t{1},
-      int64_t{0},
-      al_at_c<0>(dw)
-    ),
-    xa_dw_sec(
-      ".rela.debug_info",
-      int64_t{4},
-      int64_t{64},
-      int64_t{0},
-      int64_t{0},
-      int64_t{0},
-      int64_t{6},
-      int64_t{11},
-      int64_t{8},
-      int64_t{24},
-      xa_dwo_rela(al_at_c<1>(dw), nullptr, a64)
-    ),
-    xa_dw_sec(
-      ".debug_line",
-      int64_t{1},
-      int64_t{0},
-      int64_t{0},
-      int64_t{0},
-      int64_t{0},
-      int64_t{0},
-      int64_t{0},
-      int64_t{1},
-      int64_t{0},
-      al_at_c<2>(dw)
-    ),
-    xa_dw_sec(
-      ".rela.debug_line",
-      int64_t{4},
-      int64_t{64},
-      int64_t{0},
-      int64_t{0},
-      int64_t{0},
-      int64_t{6},
-      int64_t{13},
-      int64_t{8},
-      int64_t{24},
-      xa_dwo_rela(al_at_c<3>(dw), nullptr, a64)
-    ),
-    xa_dw_sec(
-      ".debug_ranges",
-      int64_t{1},
-      int64_t{0},
-      int64_t{0},
-      int64_t{0},
-      int64_t{0},
-      int64_t{0},
-      int64_t{0},
-      int64_t{1},
-      int64_t{0},
-      al_at_c<4>(dw)
-    ),
-    xa_dw_sec(
-      ".debug_aranges",
-      int64_t{1},
-      int64_t{0},
-      int64_t{0},
-      int64_t{0},
-      int64_t{0},
-      int64_t{0},
-      int64_t{0},
-      int64_t{1},
-      int64_t{0},
-      al_at_c<5>(dw)
-    ),
-    xa_dw_sec(
-      ".rela.debug_aranges",
-      int64_t{4},
-      int64_t{64},
-      int64_t{0},
-      int64_t{0},
-      int64_t{0},
-      int64_t{6},
-      int64_t{16},
-      int64_t{8},
-      int64_t{24},
-      xa_dwo_rela(al_at_c<6>(dw), nullptr, a64)
-    ),
-    xa_dw_sec(
-      ".debug_frame",
-      int64_t{1},
-      int64_t{0},
-      int64_t{0},
-      int64_t{0},
-      int64_t{0},
-      int64_t{0},
-      int64_t{0},
-      int64_t{8},
-      int64_t{0},
-      frames
-    ),
-    xa_dw_sec(
-      ".rela.debug_frame",
-      int64_t{4},
-      int64_t{64},
-      int64_t{0},
-      int64_t{0},
-      int64_t{0},
-      int64_t{6},
-      int64_t{18},
-      int64_t{8},
-      int64_t{24},
-      xa_dwo_rela(frel, nullptr, a64)
-    ),
-    xa_dw_sec(
-      ".debug_loc",
-      int64_t{1},
-      int64_t{0},
-      int64_t{0},
-      int64_t{0},
-      int64_t{0},
-      int64_t{0},
-      int64_t{0},
-      int64_t{1},
-      int64_t{0},
-      al_at_c<7>(dw)
-    ),
-    xa_dw_sec(
-      ".debug_str",
-      int64_t{1},
-      int64_t{48},
-      int64_t{0},
-      int64_t{0},
-      int64_t{0},
-      int64_t{0},
-      int64_t{0},
-      int64_t{1},
-      int64_t{1},
-      al_at_c<8>(dw)
-    ),
-    xa_dw_sec(
-      ".eh_frame",
-      (al_truthy(a64) ? int64_t{1} : int64_t{1879048193}),
-      int64_t{2},
-      int64_t{0},
-      int64_t{0},
-      int64_t{0},
-      int64_t{0},
-      int64_t{0},
-      int64_t{8},
-      int64_t{0},
-      eh
-    ),
-    xa_dw_sec(
-      ".rela.eh_frame",
-      int64_t{4},
-      int64_t{64},
-      int64_t{0},
-      int64_t{0},
-      int64_t{0},
-      int64_t{6},
-      int64_t{22},
-      int64_t{8},
-      int64_t{24},
-      xa_dwo_rela(ehrel, nullptr, a64)
-    )
+    nullptr
   );
 }
 
@@ -1932,7 +1970,8 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
     xa_dw_fn_records(xa_dwc_isort(al_map_keys(lmap)), al_len(text), ctx, nullptr),
     al_at_c<2>(sc)
   );
-  const auto cf = xa_dw_cfi_funcs(fs, int64_t{0}, nullptr);
+  const auto recs = xa_be_leaf_extra_recs(extra);
+  const auto cf = xa_be_leaf_cfi_funcs(xa_dw_cfi_funcs(fs, int64_t{0}, nullptr), recs, nullptr);
   const auto fr = xa_dw_debug_frame(text, int64_t{0}, cf, a64);
   const auto frel = xa_dwo_frame_rel(al_at_c<3>(fr), nullptr);
   const auto eh = xa_dw_eh_frame(text, cf, a64);
@@ -1972,20 +2011,47 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
   );
 }
 
-/// True when `b` has the exact 4-command, 3-section ARM64 `MH_OBJECT` layout of `xa-obj-macho-emit`.
+/// True when `b` has the exact 4-command ARM64 `MH_OBJECT` layout of `xa-obj-macho-emit`: 3 sections, or 4 when
+/// the Wave 4A-1 `__ALIEN,__leaf` metadata section follows `__bss` (`xa-dwo-m-leaf-d` gives the command shift).
 [[nodiscard]] AlVal xa_dwo_m_layout_ok_p(auto b) {
-  return ((al_len(b) >= int64_t{480}) &&
+  const auto d = xa_dwo_m_leaf_d(b);
+  return ((al_len(b) >= al_fx_add(int64_t{480}, d)) &&
     (xa_dwo_rd(b, int64_t{0}, int64_t{4}) == int64_t{4277009103LL}) &&
     (xa_dwo_rd(b, int64_t{4}, int64_t{4}) == int64_t{16777228}) &&
     (xa_dwo_rd(b, int64_t{12}, int64_t{4}) == int64_t{1}) &&
     (xa_dwo_rd(b, int64_t{16}, int64_t{4}) == int64_t{4}) &&
-    (xa_dwo_rd(b, int64_t{20}, int64_t{4}) == int64_t{440}) &&
+    (xa_dwo_rd(b, int64_t{20}, int64_t{4}) == al_fx_add(int64_t{440}, d)) &&
     (xa_dwo_rd(b, int64_t{32}, int64_t{4}) == int64_t{25}) &&
-    (xa_dwo_rd(b, int64_t{36}, int64_t{4}) == int64_t{312}) &&
-    (xa_dwo_rd(b, int64_t{96}, int64_t{4}) == int64_t{3}) &&
-    (xa_dwo_rd(b, int64_t{344}, int64_t{4}) == int64_t{50}) &&
-    (xa_dwo_rd(b, int64_t{368}, int64_t{4}) == int64_t{2}) &&
-    (xa_dwo_rd(b, int64_t{392}, int64_t{4}) == int64_t{11}));
+    (xa_dwo_rd(b, int64_t{36}, int64_t{4}) == al_fx_add(int64_t{312}, d)) &&
+    (xa_dwo_rd(b, int64_t{96}, int64_t{4}) == ((d == int64_t{0}) ? int64_t{3} : int64_t{4})) &&
+    (xa_dwo_rd(b, al_fx_add(int64_t{344}, d), int64_t{4}) == int64_t{50}) &&
+    (xa_dwo_rd(b, al_fx_add(int64_t{368}, d), int64_t{4}) == int64_t{2}) &&
+    (xa_dwo_rd(b, al_fx_add(int64_t{392}, d), int64_t{4}) == int64_t{11}));
+}
+
+/// Load-command shift of a writer object: 80 when its segment holds the fourth section `__ALIEN,__leaf` (no
+/// relocations, `S_ATTR_DEBUG`), else 0.
+[[nodiscard]] AlVal xa_dwo_m_leaf_d(auto b) {
+  if ((al_len(b) >= int64_t{560}) &&
+    (xa_dwo_rd(b, int64_t{96}, int64_t{4}) == int64_t{4}) &&
+    al_equal(al_sub(b, int64_t{344}, int64_t{360}), xa_dwo_m_name16("__leaf")) &&
+    al_equal(al_sub(b, int64_t{360}, int64_t{376}), xa_dwo_m_name16("__ALIEN")) &&
+    (xa_dwo_rd(b, int64_t{404}, int64_t{4}) == int64_t{0}) &&
+    (xa_dwo_rd(b, int64_t{408}, int64_t{4}) == int64_t{33554432})) {
+    return int64_t{80};
+  } else {
+    return int64_t{0};
+  }
+}
+
+/// 16-byte NUL-padded Mach-O section or segment name field of s.
+[[nodiscard]] AlVal xa_dwo_m_name16(auto s) {
+  return xa_macho_blist_str_loop(
+    al_reverse(xa_macho_push_fixed_str(s, int64_t{16}, nullptr)),
+    nullptr,
+    int64_t{0},
+    nullptr
+  );
 }
 
 /// Parse `n` `nlist_64` records starting at `off` in `b`, resolving names through `strtab`, into a list of
@@ -2471,9 +2537,9 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
   return al_cons(xa_list_len(sorted), xa_macho_relocs_str_loop(sorted, nullptr, int64_t{0}, nullptr));
 }
 
-/// Emit the 1120-byte Mach-O 64 header and load commands (`LC_SEGMENT_64` with 11 sections, `LC_BUILD_VERSION`,
-/// `LC_SYMTAB`, `LC_DYSYMTAB`, 8-byte pad).
-[[nodiscard]] AlVal xa_dwo_m_header(auto mh_flags, auto lc_bver, auto lc_dysym, auto vmsize, auto filesize, auto sects, auto sym_off, auto nsyms, auto str_off, auto str_sz) {
+/// Emit the Mach-O 64 header and load commands (`LC_SEGMENT_64` with 11 sections, or 12 with `__ALIEN,__leaf`,
+/// `LC_BUILD_VERSION`, `LC_SYMTAB`, `LC_DYSYMTAB`, 8-byte pad): `hsz` bytes, 1120 or 1200.
+[[nodiscard]] AlVal xa_dwo_m_header(auto mh_flags, auto lc_bver, auto lc_dysym, auto vmsize, auto filesize, auto sects, auto sym_off, auto nsyms, auto str_off, auto str_sz, auto hsz) {
   const auto a0 = [&]() -> AlVal {
     [[maybe_unused]] const auto _x_th_1 = nullptr;
     [[maybe_unused]] const auto _x_th_2 = xa_macho_push_u32(int64_t{4277009103LL}, _x_th_1);
@@ -2481,22 +2547,22 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
     [[maybe_unused]] const auto _x_th_4 = xa_macho_push_u32(int64_t{0}, _x_th_3);
     [[maybe_unused]] const auto _x_th_5 = xa_macho_push_u32(int64_t{1}, _x_th_4);
     [[maybe_unused]] const auto _x_th_6 = xa_macho_push_u32(int64_t{4}, _x_th_5);
-    [[maybe_unused]] const auto _x_th_7 = xa_macho_push_u32(int64_t{1080}, _x_th_6);
+    [[maybe_unused]] const auto _x_th_7 = xa_macho_push_u32(al_fx_sub(hsz, int64_t{40}), _x_th_6);
     [[maybe_unused]] const auto _x_th_8 = xa_macho_push_u32(mh_flags, _x_th_7);
     return xa_macho_push_u32(int64_t{0}, _x_th_8);
   }();
   const auto a1 = [&]() -> AlVal {
     [[maybe_unused]] const auto _x_th_1 = a0;
     [[maybe_unused]] const auto _x_th_2 = xa_macho_push_u32(int64_t{25}, _x_th_1);
-    [[maybe_unused]] const auto _x_th_3 = xa_macho_push_u32(int64_t{952}, _x_th_2);
+    [[maybe_unused]] const auto _x_th_3 = xa_macho_push_u32(al_fx_sub(hsz, int64_t{168}), _x_th_2);
     [[maybe_unused]] const auto _x_th_4 = xa_macho_push_fixed_str("", int64_t{16}, _x_th_3);
     [[maybe_unused]] const auto _x_th_5 = xa_macho_push_u64(int64_t{0}, _x_th_4);
     [[maybe_unused]] const auto _x_th_6 = xa_macho_push_u64(vmsize, _x_th_5);
-    [[maybe_unused]] const auto _x_th_7 = xa_macho_push_u64(int64_t{1120}, _x_th_6);
+    [[maybe_unused]] const auto _x_th_7 = xa_macho_push_u64(hsz, _x_th_6);
     [[maybe_unused]] const auto _x_th_8 = xa_macho_push_u64(filesize, _x_th_7);
     [[maybe_unused]] const auto _x_th_9 = xa_macho_push_u32(int64_t{7}, _x_th_8);
     [[maybe_unused]] const auto _x_th_10 = xa_macho_push_u32(int64_t{7}, _x_th_9);
-    [[maybe_unused]] const auto _x_th_11 = xa_macho_push_u32(int64_t{11}, _x_th_10);
+    [[maybe_unused]] const auto _x_th_11 = xa_macho_push_u32(al_div(al_fx_sub(hsz, int64_t{240}), int64_t{80}), _x_th_10);
     return xa_macho_push_u32(int64_t{0}, _x_th_11);
   }();
   const auto a2 = xa_dwo_m_push_sects(sects, a1);
@@ -2518,7 +2584,7 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
   return al_bytes_concat(al_list(head, lc_bver, symcmd, lc_dysym, xa_dw_zeros(int64_t{8})));
 }
 
-/// Push a list of 11 section descriptors `#(sect seg addr sz off align reloff nreloc flags)` onto byte accumulator `acc`.
+/// Push a list of 11 (or 12) section descriptors `#(sect seg addr sz off align reloff nreloc flags)` onto byte accumulator `acc`.
 [[nodiscard]] AlVal xa_dwo_m_push_sects(auto sects, auto acc) {
   if (al_is_null(sects)) {
     return acc;
@@ -2544,16 +2610,20 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
 
 /// Assemble the rewritten Mach-O 64 object with untouched `__text`/`__data` bytes, 8 `__DWARF` sections (including
 /// `__debug_str`), relocations, renamed `LC_SYMTAB` and `strtab`. `orig` carries `#(mh-flags lc-bver lc-dysym text
-/// data bss-addr bss-sz text-pad data-addr trel-n trel-bytes drel-n drel-bytes)` and `dw` carries the 8 DWARF blobs
-/// + 6 encoded reloc pairs.
+/// data bss-addr bss-sz text-pad data-addr trel-n trel-bytes drel-n drel-bytes leaf)` and `dw` carries the 8 DWARF
+/// blobs + 6 encoded reloc pairs. A non-nil `leaf` (the `__ALIEN,__leaf` payload) is copied verbatim as the fourth
+/// section, its bytes after `__debug_str`, with `__bss` (zerofill) still last in the address space.
 [[nodiscard]] AlVal xa_dwo_m_assemble(auto orig, auto dw, auto sym_list) {
+  const auto leaf = al_at_c<13>(orig);
+  const auto hsz = (al_is_null(leaf) ? int64_t{1120} : int64_t{1200});
+  const auto lsz = (al_is_null(leaf) ? int64_t{0} : al_len(leaf));
   const auto text = al_at_c<3>(orig);
   const auto data = al_at_c<4>(orig);
   const auto text_sz = al_len(text);
   const auto data_sz = al_len(data);
   const auto data_addr = al_at_c<8>(orig);
   const auto text_pad = al_at_c<7>(orig);
-  const auto data_off = al_fx_add(int64_t{1120}, data_addr);
+  const auto data_off = al_fx_add(hsz, data_addr);
   const auto bss_addr = al_at_c<5>(orig);
   const auto bss_sz = al_at_c<6>(orig);
   const auto ab = al_at_c<0>(dw);
@@ -2567,7 +2637,7 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
   const auto after_data = al_fx_add(data_off, data_sz);
   const auto d0_off = xa_macho_align_up(after_data, int64_t{8});
   const auto d0_pad = al_fx_sub(d0_off, after_data);
-  const auto d0_addr = al_fx_sub(d0_off, int64_t{1120});
+  const auto d0_addr = al_fx_sub(d0_off, hsz);
   const auto ab_off = d0_off;
   const auto ab_addr = d0_addr;
   const auto in_off = al_fx_add(ab_off, al_len(ab));
@@ -2587,10 +2657,14 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
   const auto lc_addr = al_fx_add(fr_addr, al_len(fr));
   const auto ds_off = al_fx_add(lc_off, al_len(lc));
   const auto ds_addr = al_fx_add(lc_addr, al_len(lc));
-  const auto ds_end_off = al_fx_add(ds_off, al_len(dstr));
-  const auto new_bss_addr = xa_macho_align_up(al_fx_add(ds_addr, al_len(dstr)), int64_t{16});
+  const auto ds_end0 = al_fx_add(ds_off, al_len(dstr));
+  const auto lf_off = xa_macho_align_up(ds_end0, int64_t{4});
+  const auto lf_pad = al_if(al_is_null(leaf), [&]() { return int64_t{0}; }, [&]() { return al_fx_sub(lf_off, ds_end0); });
+  const auto lf_addr = al_fx_sub(lf_off, hsz);
+  const auto ds_end_off = al_fx_add(al_fx_add(ds_end0, lf_pad), lsz);
+  const auto new_bss_addr = xa_macho_align_up(al_fx_sub(ds_end_off, hsz), int64_t{16});
   const auto vmsize = al_fx_add(new_bss_addr, bss_sz);
-  const auto filesize = al_fx_sub(ds_end_off, int64_t{1120});
+  const auto filesize = al_fx_sub(ds_end_off, hsz);
   const auto rel0 = xa_macho_align_up(ds_end_off, int64_t{8});
   const auto rel0_pad = al_fx_sub(rel0, ds_end_off);
   const auto tn = al_at_c<9>(orig);
@@ -2636,7 +2710,7 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
       "__TEXT",
       int64_t{0},
       text_sz,
-      int64_t{1120},
+      hsz,
       int64_t{4},
       trel_off,
       tn,
@@ -2664,6 +2738,23 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
       int64_t{0},
       int64_t{1},
     },
+    [&]() -> AlVal {
+      if (al_is_null(leaf)) {
+        return nullptr;
+      } else {
+        return std::vector<AlVal>{
+          "__leaf",
+          "__ALIEN",
+          lf_addr,
+          lsz,
+          lf_off,
+          int64_t{2},
+          int64_t{0},
+          int64_t{0},
+          int64_t{33554432},
+        };
+      }
+    }(),
     std::vector<AlVal>{
       "__debug_abbrev",
       "__DWARF",
@@ -2759,11 +2850,12 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
     al_at_c<2>(orig),
     vmsize,
     filesize,
-    sects,
+    xa_be_leaf_drop_nils(sects, nullptr),
     sym_off,
     nsyms,
     str_off,
-    al_nth(int64_t{0}, st_res)
+    al_nth(int64_t{0}, st_res),
+    hsz
   );
   return al_bytes_concat(al_list(
     hdr,
@@ -2780,6 +2872,8 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
     fr,
     lc,
     dstr,
+    xa_dw_zeros(lf_pad),
+    al_if(al_is_null(leaf), [&]() { return ""; }, [&]() { return leaf; }),
     xa_dw_zeros(rel0_pad),
     tb,
     db,
@@ -2799,9 +2893,12 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
 /// relocations to the Mach-O 64 `MH_OBJECT` byte string `b`, with optional `sym-info` and in-memory `extra`.
 // effects: (!fs-ro !try)
 [[nodiscard]] AlVal xa_dwarf_obj_macho_add_ext(auto b, auto dbg, auto sym_info, auto extra) {
-  if (!al_truthy(xa_dwo_m_layout_ok_p(b))) {
+  if (al_truthy(xa_obj_leaf_twin_bytes_p(b))) {
+    return b;
+  } else if (!al_truthy(xa_dwo_m_layout_ok_p(b))) {
     throw std::runtime_error(al_str("-g: debug info supports the ARM64 Mach-O 64 objects of the Alien object writer only"));
   } else {
+    const auto d = xa_dwo_m_leaf_d(b);
     const auto text_sz = xa_dwo_rd(b, int64_t{144}, int64_t{8});
     const auto text_off = xa_dwo_rd(b, int64_t{152}, int64_t{4});
     const auto trel_off = xa_dwo_rd(b, int64_t{160}, int64_t{4});
@@ -2813,11 +2910,12 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
     const auto n_drel = xa_dwo_rd(b, int64_t{244}, int64_t{4});
     const auto bss_addr = xa_dwo_rd(b, int64_t{296}, int64_t{8});
     const auto bss_sz = xa_dwo_rd(b, int64_t{304}, int64_t{8});
-    const auto sym_off = xa_dwo_rd(b, int64_t{376}, int64_t{4});
-    const auto nsyms = xa_dwo_rd(b, int64_t{380}, int64_t{4});
-    const auto str_off = xa_dwo_rd(b, int64_t{384}, int64_t{4});
-    const auto str_sz = xa_dwo_rd(b, int64_t{388}, int64_t{4});
-    const auto n_loc = xa_dwo_rd(b, int64_t{404}, int64_t{4});
+    const auto sym_off = xa_dwo_rd(b, al_fx_add(int64_t{376}, d), int64_t{4});
+    const auto nsyms = xa_dwo_rd(b, al_fx_add(int64_t{380}, d), int64_t{4});
+    const auto str_off = xa_dwo_rd(b, al_fx_add(int64_t{384}, d), int64_t{4});
+    const auto str_sz = xa_dwo_rd(b, al_fx_add(int64_t{388}, d), int64_t{4});
+    const auto n_loc = xa_dwo_rd(b, al_fx_add(int64_t{404}, d), int64_t{4});
+    const auto leaf = al_if((d == int64_t{0}), [&]() { return nullptr; }, [&]() { return al_sub(b, xa_dwo_rd(b, int64_t{392}, int64_t{4}), al_fx_add(xa_dwo_rd(b, int64_t{392}, int64_t{4}), xa_dwo_rd(b, int64_t{384}, int64_t{8}))); });
     const auto text = al_sub(b, text_off, al_fx_add(text_off, text_sz));
     const auto data = al_sub(b, data_off, al_fx_add(data_off, data_sz));
     const auto strtab = al_sub(b, str_off, al_fx_add(str_off, str_sz));
@@ -2853,7 +2951,16 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
       xa_dw_fn_records(xa_dwc_isort(al_map_keys(lmap)), text_sz, ctx, nullptr),
       al_at_c<2>(sc)
     );
-    const auto fr0 = xa_dw_debug_frame(text, int64_t{0}, xa_dw_cfi_funcs(fs, int64_t{0}, nullptr), true);
+    const auto fr0 = xa_dw_debug_frame(
+      text,
+      int64_t{0},
+      xa_be_leaf_cfi_funcs(
+        xa_dw_cfi_funcs(fs, int64_t{0}, nullptr),
+        xa_be_leaf_extra_recs(extra),
+        nullptr
+      ),
+      true
+    );
     const auto frels = xa_dwo_m_frame_rels(al_at_c<3>(fr0), rel1, nullptr);
     const auto disp = xa_dw_display(dbg);
     const auto ufs = xa_dw_filter_user(fs, true, nullptr);
@@ -2888,8 +2995,8 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
     const auto sym_list = xa_dwo_m_syms_to_list(syms, int64_t{0}, rmap, nullptr);
     const auto orig = std::vector<AlVal>{
       xa_dwo_rd(b, int64_t{24}, int64_t{4}),
-      al_sub(b, int64_t{344}, int64_t{368}),
-      al_sub(b, int64_t{392}, int64_t{472}),
+      al_sub(b, al_fx_add(int64_t{344}, d), al_fx_add(int64_t{368}, d)),
+      al_sub(b, al_fx_add(int64_t{392}, d), al_fx_add(int64_t{472}, d)),
       text,
       data,
       bss_addr,
@@ -2900,6 +3007,7 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
       al_if((n_trel > int64_t{0}), [&]() { return al_sub(b, trel_off, al_fx_add(trel_off, al_fx_mul(n_trel, int64_t{8}))); }, [&]() { return ""; }),
       n_drel,
       al_if((n_drel > int64_t{0}), [&]() { return al_sub(b, drel_off, al_fx_add(drel_off, al_fx_mul(n_drel, int64_t{8}))); }, [&]() { return ""; }),
+      leaf,
     };
     const auto dw = std::vector<AlVal>{
       xa_dw_abbrev(),
@@ -2944,10 +3052,15 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
 }
 
 /// Options of `xa-compile-air-obj-cli` beyond its own table: the `-g` source description (`--debug-comp-dir <dir>`,
-/// repeated `--debug-src <path>`, `--debug-rt <path>` and `--debug-map OLD=NEW`, and `--debug-rt-root <dir>`);
-/// anything else is the unknown-option error.
+/// repeated `--debug-src <path>`, `--debug-rt <path>` and `--debug-map OLD=NEW`, and `--debug-rt-root <dir>`), and the
+/// Apple qualification twin flags `--leaf-twin-elf` / `--leaf-twin-manifest` (`src/xa_be_leaf_meta.aln`); anything
+/// else is the unknown-option error.
 [[nodiscard]] AlVal xa_dwarf_obj_cli_opt(auto a, auto rest, auto opts) {
-  if (al_is_null(rest)) {
+  if (al_equal(a, "--leaf-twin-elf")) {
+    return xa_obj_cli_parse(rest, al_put(opts, "leaf-twin", al_sym("elf")));
+  } else if (al_equal(a, "--leaf-twin-manifest")) {
+    return xa_obj_cli_parse(rest, al_put(opts, "leaf-twin", al_sym("manifest")));
+  } else if (al_is_null(rest)) {
     throw std::runtime_error(al_str(al_cat("xa-compile-air-obj-cli: unknown option: ", al_str(a))));
   } else if (al_equal(a, "--debug-comp-dir")) {
     return xa_obj_cli_parse(al_tail(rest), al_put(opts, "debug-comp-dir", al_head(rest)));

@@ -1,0 +1,1521 @@
+// [Alien pure view (js) | 86 fns, 0 structs | 0 effectful]
+// integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
+// mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
+// Alien semantics helpers used below
+const sym = (s) => Symbol.for(s); // an Alien symbol: interned by name, so === / switch compare symbols by name
+const al_str = (x) => (typeof x === "symbol" ? (Symbol.keyFor(x) ?? x.description ?? "") : (x === null ? "nil" : (x === true ? "t" : (x === false ? "nil" : String(x))))); // str: symbols by name, nil/bool as nil/t, integers without n
+const al_truthy = (x) => x !== null && x !== undefined && x !== false; // only nil is false (0, "", [] are true)
+const al_bool = (x) => (x ? true : null); // Alien predicates return true or null (nil)
+const al_or = (a, b) => (al_truthy(a) ? a : b()); // Alien `or`: first non-nil operand
+const al_eq = (a, b) => (a === b ? true : null); // eq: identity (numbers by value; returns true or null)
+function al_equal(a, b) { // equal: structural (NaN != NaN even in shared containers); returns true or null
+  if (a === null || typeof a !== "object") return a === b ? true : null;
+  if (b === null || typeof b !== "object") return null;
+  if (Array.isArray(a) !== Array.isArray(b)) return null;
+  if (a instanceof Map && b instanceof Map) return (a.size === b.size && [...a].every(([k, v]) => b.has(k) && al_equal(k, k) === true && al_equal(v, b.get(k)) === true)) ? true : null;
+  if (a.constructor !== b.constructor) return null;
+  const ka = Object.keys(a), kb = Object.keys(b);
+  return (ka.length === kb.length && ka.every((k) => Object.prototype.hasOwnProperty.call(b, k) && al_equal(a[k], b[k]) === true)) ? true : null;
+}
+function al_bytes(s) { // UTF-8 bytes of a string; a lone surrogate U+DC80..U+DCFF stands for the raw byte 0x80..0xFF
+  const out = [];
+  for (const ch of s) {
+    const c = ch.codePointAt(0);
+    if (c >= 0xDC80 && c <= 0xDCFF) out.push(c - 0xDC00);
+    else for (const b of new TextEncoder().encode(ch)) out.push(b);
+  }
+  return Uint8Array.from(out);
+}
+function al_idx(i) { // integer index (BigInt) -> JS Number for array/string access; a float index is an error as in Alien
+  if (typeof i !== "bigint") throw new TypeError("index must be an integer");
+  return Number(i);
+}
+function al_len(v) { // len: nil -> 0n, strings are byte strings (UTF-8 byte count), vectors by element count (BigInt)
+  if (v === null) return 0n;
+  return BigInt(typeof v === "string" ? al_bytes(v).length : (v instanceof Map ? v.size : v.length));
+}
+function al_sub(s, i, j) { // sub: byte-string slice. APPROXIMATE: a cut inside a multi-byte character decodes to U+FFFD (JS strings cannot hold raw bytes)
+  if (typeof s !== "string") return s.slice(al_idx(i), al_idx(j));
+  return new TextDecoder().decode(al_bytes(s).slice(al_idx(i), al_idx(j)));
+}
+const al_wrap = (x) => BigInt.asIntN(61, x); // fixnum ops wrap at 61 bits (BigInt operand required)
+
+/** Parse AIR module text src and return its function named fname (or the first function when fname is ""). */
+function xaBeLeafStFn(src, fname) {
+  const pr = xaAirParseStr(src);
+  if (al_truthy(xaAirErrP(pr))) {
+    throw new Error(("xa-be-leaf-st-fn: AIR parse failed: " + al_str(tail(pr))));
+  } else {
+    return xaBeLeafStPick(xaAirModFuncs(tail(pr)), fname);
+  }
+}
+
+function xaBeLeafStPick(fs, fname) {
+  if ((fs === null)) {
+    throw new Error(("xa-be-leaf-st-fn: no function " + fname));
+  } else if ((al_equal(fname, "") || al_equal(al_str(xaAirFnName(head(fs))), fname))) {
+    return head(fs);
+  } else {
+    return xaBeLeafStPick(tail(fs), fname);
+  }
+}
+
+/** Seeds map from an alist `((pname . tag) ...)`. */
+function xaBeLeafStSeeds(al, m) {
+  if ((al === null)) {
+    return m;
+  } else {
+    return xaBeLeafStSeeds(tail(al), mapPut(m, head(head(al)), xaBeLeafIvSeed(tail(head(al)))));
+  }
+}
+
+/**
+ * Development probe: analyze function fname of AIR text src under seeds alist; returns one row per block
+ * `(name reached decision)` followed by the AV of every key in keys.
+ */
+function xaBeLeafStIvProbe(src, fname, seeds, keys) {
+  const fn = xaBeLeafStFn(src, fname);
+  const st = xaBeLeafIvAnalyze(fn, xaBeLeafStSeeds(seeds, new Map()));
+  if (al_eq(st, sym("fail"))) {
+    return sym("fail");
+  } else {
+    return [
+      xaBeLeafStRows(st, ((st.get("cfg") ?? null).get("blks") ?? null), 0n, null),
+      xaBeLeafStKeys(st, keys, null)
+    ];
+  }
+}
+
+function xaBeLeafStRows(st, blks, b, acc) {
+  if ((b >= xaAirVNblks(blks))) {
+    return reverse(acc);
+  } else {
+    return xaBeLeafStRows(st, blks, al_wrap((b + 1n)), cons(
+      [xaAirBlkName(xaAirVBlkAt(blks, b)), xaBeLeafIvReachedP(st, b), xaBeLeafIvDecision(st, b)],
+      acc
+    ));
+  }
+}
+
+function xaBeLeafStKeys(st, ks, acc) {
+  if ((ks === null)) {
+    return reverse(acc);
+  } else {
+    return xaBeLeafStKeys(st, tail(ks), cons(cons(head(ks), xaBeLeafIvBase(st, head(ks))), acc));
+  }
+}
+
+/** Check each case `(name actual expected)`, raising on the first mismatch; returns the number checked. */
+function xaBeLeafStLoop(who, cases, n) {
+  if ((cases === null)) {
+    return n;
+  } else if (al_equal(nth(1n, head(cases)), nth(2n, head(cases)))) {
+    return xaBeLeafStLoop(who, tail(cases), al_wrap((n + 1n)));
+  } else {
+    throw new Error((who + ": case " + nth(0n, head(cases)) + " got " + al_str(nth(1n, head(cases))) + " want " + al_str(nth(2n, head(cases)))));
+  }
+}
+
+/** Run the unified pipeline on fixture text src (first function) for C params cps and C return cret. */
+function xaBeLeafStUnify(src, cps, cret) {
+  return xaBeLeafUnify(xaBeLeafStFn(src, ""), cps, cret);
+}
+
+/** Number of `(trap "leaf_bail")` blocks of AIR function f. */
+function xaBeLeafStNbail(f) {
+  return xaBeLeafStNbailB(xaAirFnBlocks(f), 0n, 0n);
+}
+
+function xaBeLeafStNbailB(bs, i, n) {
+  if ((i >= xaAirVNblks(bs))) {
+    return n;
+  } else {
+    return xaBeLeafStNbailB(bs, al_wrap((i + 1n)), (al_truthy(xaBeLeafRwBailTermP(xaAirBlkTerm(xaAirVBlkAt(bs, i)))) ? al_wrap((n + 1n)) : n));
+  }
+}
+
+/** True when AIR function f contains opcode op (and, when attr is non-nil, carrying that instruction attribute). */
+function xaBeLeafStHasOpP(f, op, attr) {
+  return xaBeLeafStHasOpB(xaAirFnBlocks(f), 0n, op, attr);
+}
+
+function xaBeLeafStHasOpB(bs, i, op, attr) {
+  if ((i >= xaAirVNblks(bs))) {
+    return null;
+  } else if (al_truthy(xaBeLeafStHasOpIs(xaAirBlkInsts(xaAirVBlkAt(bs, i)), 0n, op, attr))) {
+    return true;
+  } else {
+    return xaBeLeafStHasOpB(bs, al_wrap((i + 1n)), op, attr);
+  }
+}
+
+function xaBeLeafStHasOpIs(is, k, op, attr) {
+  if ((k >= xaAirVNinsts(is))) {
+    return null;
+  } else if (al_truthy((() => {
+    const x = xaAirVInstAt(is, k);
+    return (
+      al_equal(al_str(xaAirInstOp(x)), op) &&
+      (al_bool((attr === null)) || al_bool((!(xaAirVGetAttr(xaAirInstAttrs(x), attr) === null))))
+    );
+  })())) {
+    return true;
+  } else {
+    return xaBeLeafStHasOpIs(is, al_wrap((k + 1n)), op, attr);
+  }
+}
+
+/** Rules of a script, in order. */
+function xaBeLeafStRules(sc) {
+  return xaBeLeafStRulesAcc(sc, null);
+}
+
+function xaBeLeafStRulesAcc(sc, acc) {
+  if ((sc === null)) {
+    return reverse(acc);
+  } else {
+    return xaBeLeafStRulesAcc(tail(sc), cons(al_str(nth(1n, head(sc))), acc));
+  }
+}
+
+/** Summary of a unified result: `(tags rets nbail)` or 'decline. */
+function xaBeLeafStSum(r) {
+  if ((r === null)) {
+    return sym("decline");
+  } else {
+    return [
+      xaBeLeafUbTagList(xaAirFnParams(nth(1n, r)), nth(3n, r)),
+      xaAirFnRets(nth(1n, r)),
+      xaBeLeafStNbail(nth(1n, r))
+    ];
+  }
+}
+
+/** Fixture text with every occurrence of old replaced by new (exactly one occurrence required). */
+function xaBeLeafStMut(src, old, new_) {
+  const k = stringFind(src, old, 0n);
+  if (((k < 0n) || (stringFind(src, old, al_wrap((k + 1n))) >= 0n))) {
+    throw new Error(("xa-be-leaf-st-mut: pattern not unique: " + old));
+  } else {
+    return (al_sub(src, 0n, k) + new_ + al_sub(src, al_wrap((k + al_len(old))), al_len(src)));
+  }
+}
+
+/**
+ * Loop fixture: header hd with val word x from init (h.const k0), step (i 8), bound (l.lt w (i 800)), and an `i64`
+ * lockstep parameter q from (i 0) stepping (i 32).
+ */
+function xaBeLeafStLoopSrc(k0) {
+  return ("(air-module m (func f ((n val)) -> (val) (block entry ((n val)) (= (z val) (h.const (i " + al_str(k0) + ")))" + " (jump hd z (i 0))) (block hd ((x val) (q i64)) (= (w i64) (l.val.bits x)) (= (c b1) (l.lt w (i 800)))" + " (br c body done)) (block body () (= (w2 i64) (l.add w (i 8))) (= (x2 val) (l.fix.word w2))" + " (= (q2 i64) (l.add q (i 32))) (= (qq i64) (l.add q (i 1))) (jump hd x2 q2)) (block done () (ret x))))");
+}
+
+/** Self-tail loop into the entry block (synthetic entry edge): parameter x enters from the C call and steps by 8. */
+function xaBeLeafStEntryLoopSrc() {
+  return ("(air-module m (func f ((x val)) -> (val) (block entry ((x val)) (= (w i64) (l.val.bits x))" + " (= (c b1) (l.lt w (i 800))) (br c body done)) (block body () (= (w2 i64) (l.add w (i 8)))" + " (= (x2 val) (l.fix.word w2)) (jump entry x2)) (block done () (ret x))))");
+}
+
+/** Decreasing counted loop: x from 800 stepping -8 while `(l.gt w 0)`. */
+function xaBeLeafStDecLoopSrc() {
+  return ("(air-module m (func f ((n val)) -> (val) (block entry ((n val)) (= (z val) (h.const (i 100))) (jump hd z))" + " (block hd ((x val)) (= (w i64) (l.val.bits x)) (= (c b1) (l.gt w (i 0))) (br c body done))" + " (block body () (= (w2 i64) (l.add w (i -8))) (= (x2 val) (l.fix.word w2)) (jump hd x2)) (block done () (ret x))))");
+}
+
+/** Unmatched loop (multiplicative step): the header parameter widens to top under the budget. */
+function xaBeLeafStMulLoopSrc() {
+  return ("(air-module m (func f ((n val)) -> (val) (block entry ((n val)) (jump hd (i 1)))" + " (block hd ((x i64)) (= (c b1) (l.lt x (i 800))) (br c body done))" + " (block body () (= (x2 i64) (l.mul x (i 3))) (jump hd x2)) (block done () (ret n))))");
+}
+
+/** Irreducible CFG: two blocks a/b each entered from entry and from each other. */
+function xaBeLeafStIrredSrc() {
+  return ("(air-module m (func f ((x val)) -> (val) (block entry ((x val)) (= (w i64) (l.val.bits x))" + " (= (c b1) (l.eq w (i 0))) (br c a b)) (block a () (= (c2 b1) (l.eq w (i 8))) (br c2 b out))" + " (block b () (= (c3 b1) (l.eq w (i 16))) (br c3 a out)) (block out () (ret x))))");
+}
+
+/** AV of key k at block named bn of analysis st, as `(lo hi z)`. */
+function xaBeLeafStAv(st, bn, k) {
+  const v = xaBeLeafIvAt(st, xaBeLeafIvBidx(st, bn), [sym("var"), k]);
+  return [xaBeLeafIvLo(v), xaBeLeafIvHi(v), xaBeLeafIvZ(v)];
+}
+
+/** Analyze AIR text src with seeds alist. */
+function xaBeLeafStAn(src, seeds) {
+  return xaBeLeafIvAnalyze(xaBeLeafStFn(src, ""), xaBeLeafStSeeds(seeds, new Map()));
+}
+
+/** Interval-domain unit cases. */
+function xaBeLeafStIvCasesA() {
+  const two63 = 9223372036854775808n;
+  const two64 = 18446744073709551616n;
+  const top = xaBeLeafIvTop();
+  return [
+    ["4k-imm-2^63-s", xaBeLeafIvLo(xaBeLeafIvConst(two63)), (0n - two63)],
+    ["4k-imm-2^63-u", xaBeLeafIvUlo(xaBeLeafIvConst(two63)), two63],
+    [
+      "4k-imm-2^64-zero-word",
+      [xaBeLeafIvLo(xaBeLeafIvConst(two64)), xaBeLeafIvZ(xaBeLeafIvConst(two64))],
+      [0n, true]
+    ],
+    [
+      "4k-raw-lt-2^63-0-folds-true",
+      xaBeLeafIvCmpEval("l.lt", xaBeLeafIvConst(two63), xaBeLeafIvConst(0n)),
+      sym("true")
+    ],
+    [
+      "4k-ult-2^63-0-folds-false",
+      xaBeLeafIvCmpEval("l.ult", xaBeLeafIvConst(two63), xaBeLeafIvConst(0n)),
+      sym("false")
+    ],
+    [
+      "4h-shl-count-64-top",
+      xaBeLeafIvTopP(xaBeLeafIvXfer("l.shl", xaBeLeafIvConst(1n), null, [sym("var"), "x"], [sym("imm-i"), 64n], "i64")),
+      true
+    ],
+    [
+      "4h-shl-count-65-top",
+      xaBeLeafIvTopP(xaBeLeafIvXfer("l.shl", xaBeLeafIvConst(1n), null, [sym("var"), "x"], [sym("imm-i"), 65n], "i64")),
+      true
+    ],
+    [
+      "4h-shr-count-neg64-top",
+      xaBeLeafIvTopP(xaBeLeafIvXfer("l.shr", xaBeLeafIvConst(8n), null, [sym("var"), "x"], [sym("imm-i"), -64n], "i64")),
+      true
+    ],
+    [
+      "shl-3-low3-zero",
+      xaBeLeafIvZ(xaBeLeafIvXfer("l.shl", xaBeLeafIvConst(5n), null, [sym("var"), "x"], [sym("imm-i"), 3n], "i64")),
+      true
+    ],
+    [
+      "shl-2-no-z",
+      xaBeLeafIvZ(xaBeLeafIvXfer("l.shl", xaBeLeafIvConst(5n), null, [sym("var"), "x"], [sym("imm-i"), 2n], "i64")),
+      null
+    ],
+    [
+      "hconst-2^60-bigint-top",
+      xaBeLeafIvTopP(xaBeLeafIvHconst([sym("imm-i"), 1152921504606846976n], "val")),
+      true
+    ],
+    ["hconst-in-range-8n", xaBeLeafIvLo(xaBeLeafIvHconst([sym("imm-i"), -5n], "val")), -40n],
+    ["hconst-imm-t-sym-t", xaBeLeafIvTopP(xaBeLeafIvHconst([sym("imm-t")], "val")), true],
+    ["hconst-nil-word-7", xaBeLeafIvLo(xaBeLeafIvHconst([sym("imm-nil")], "val")), 7n],
+    [
+      "add-signed-wrap-top",
+      xaBeLeafIvHi(
+        xaBeLeafIvXfer(
+          "l.add",
+          xaBeLeafIvConst((two63 - 1n)),
+          xaBeLeafIvConst(1n),
+          [sym("var"), "a"],
+          [sym("var"), "b"],
+          "i64"
+        )
+      ),
+      (two63 - 1n)
+    ],
+    [
+      "add-unsigned-exact",
+      xaBeLeafIvUhi(
+        xaBeLeafIvXfer(
+          "l.add",
+          xaBeLeafIvConst((two63 - 1n)),
+          xaBeLeafIvConst(1n),
+          [sym("var"), "a"],
+          [sym("var"), "b"],
+          "i64"
+        )
+      ),
+      two63
+    ],
+    [
+      "and-z-mask-7-zero",
+      xaBeLeafIvHi(
+        xaBeLeafIvXfer(
+          "l.and",
+          xaBeLeafIvSeed("tagged-61-signed"),
+          xaBeLeafIvConst(7n),
+          [sym("var"), "a"],
+          [sym("imm-i"), 7n],
+          "i64"
+        )
+      ),
+      0n
+    ],
+    [
+      "mul-const-range",
+      [
+        xaBeLeafIvLo(
+          xaBeLeafIvMul(
+            xaBeLeafIvNorm(1n, 3n, 1n, 3n, null),
+            xaBeLeafIvConst(8n),
+            [sym("var"), "x"],
+            [sym("imm-i"), 8n]
+          )
+        ),
+        xaBeLeafIvHi(
+          xaBeLeafIvMul(
+            xaBeLeafIvNorm(1n, 3n, 1n, 3n, null),
+            xaBeLeafIvConst(8n),
+            [sym("var"), "x"],
+            [sym("imm-i"), 8n]
+          )
+        )
+      ],
+      [8n, 24n]
+    ],
+    [
+      "ovf-fits-flag-false",
+      xaBeLeafIvOvfFitsP(
+        "l.add.ovf",
+        xaBeLeafIvNorm(0n, 2040n, 0n, 2040n, true),
+        xaBeLeafIvNorm(0n, (xaBeLeafIvPow2(35n) - 8n), 0n, (xaBeLeafIvPow2(35n) - 8n), true)
+      ),
+      true
+    ],
+    [
+      "ovf-tagged-61-plus-8-unknown",
+      xaBeLeafIvOvfFitsP("l.add.ovf", xaBeLeafIvSeed("tagged-61-signed"), xaBeLeafIvConst(8n)),
+      null
+    ],
+    [
+      "sar-floor-negative",
+      xaBeLeafIvLo(
+        xaBeLeafIvXfer(
+          "l.sar",
+          xaBeLeafIvNorm(-9n, -1n, 0n, xaBeLeafIvUmax(), null),
+          null,
+          [sym("var"), "x"],
+          [sym("imm-i"), 3n],
+          "i64"
+        )
+      ),
+      -2n
+    ],
+    ["bridge-signed-nonneg-to-u", xaBeLeafIvUhi(xaBeLeafIvNorm(0n, 5n, 0n, xaBeLeafIvUmax(), null)), 5n],
+    [
+      "bridge-unsigned-small-to-s",
+      xaBeLeafIvLo(xaBeLeafIvNorm(xaBeLeafIvSmin(), xaBeLeafIvSmax(), 3n, 9n, null)),
+      3n
+    ],
+    [
+      "z-eq-6-folds-false",
+      xaBeLeafIvCmpEval("l.eq", xaBeLeafIvSeed("tagged-56-ptr"), xaBeLeafIvConst(6n)),
+      sym("false")
+    ],
+    ["seed-raw-u64-mod-no-z", xaBeLeafIvZ(xaBeLeafIvSeed("raw-u64-mod")), null],
+    [
+      "umulh-bound",
+      xaBeLeafIvUhi(
+        xaBeLeafIvXfer(
+          "l.umulh",
+          xaBeLeafIvNorm(0n, 3n, 0n, 3n, null),
+          xaBeLeafIvNorm(0n, 5n, 0n, 5n, null),
+          [sym("var"), "a"],
+          [sym("var"), "b"],
+          "i64"
+        )
+      ),
+      0n
+    ],
+    ["zext-i8", xaBeLeafIvHi(xaBeLeafIvXfer("l.zext", top, null, [sym("var"), "b"], null, "i8")), 255n],
+    [
+      "sext-i32",
+      xaBeLeafIvLo(xaBeLeafIvXfer("l.sext", top, null, [sym("var"), "b"], null, "i32")),
+      (0n - xaBeLeafIvPow2(31n))
+    ]
+  ];
+}
+
+/**
+ * Interval-domain CFG cases: counted loop (f), lockstep (g), zero-trip guard, synthetic entry edge, reducibility,
+ * and the containment-checked post-fixpoint against forged states.
+ */
+function xaBeLeafStIvCasesB() {
+  const st = xaBeLeafStAn(xaBeLeafStLoopSrc(0n), [cons("n", "tagged-61-signed")]);
+  const zt = xaBeLeafStAn(xaBeLeafStLoopSrc(1000n), [cons("n", "tagged-61-signed")]);
+  const se = xaBeLeafStAn(xaBeLeafStEntryLoopSrc(), [cons("x", "tagged-61-signed")]);
+  const hd = xaBeLeafIvBidx(st, "hd");
+  return [
+    ["f-header-word", xaBeLeafStAv(st, "hd", "x"), [0n, 800n, true]],
+    ["f-continuation-edge", xaBeLeafStAv(st, "body", "w"), [0n, 792n, true]],
+    ["g-lockstep-header", xaBeLeafStAv(st, "hd", "q"), [0n, 3200n, true]],
+    ["g-lockstep-continuation", xaBeLeafStAv(st, "body", "q"), [0n, 3168n, true]],
+    ["g-step-1-derived", xaBeLeafStAv(st, "body", "qq"), [1n, 3169n, null]],
+    ["f-exit-refined", xaBeLeafStAv(st, "done", "x"), [800n, 800n, true]],
+    ["zero-trip-decision-exit", xaBeLeafIvDecision(zt, xaBeLeafIvBidx(zt, "hd")), sym("false")],
+    ["zero-trip-body-unreachable", xaBeLeafIvReachedP(zt, xaBeLeafIvBidx(zt, "body")), null],
+    ["zero-trip-header-entry-hull", xaBeLeafStAv(zt, "hd", "x"), [8000n, 8000n, true]],
+    ["zero-trip-q-entry-hull", xaBeLeafStAv(zt, "hd", "q"), [0n, 0n, true]],
+    [
+      "synthetic-entry-edge-header",
+      xaBeLeafStAv(se, "entry", "x"),
+      [xaBeLeafIvSmin(), (xaBeLeafIvP63() - 8n), true]
+    ],
+    [
+      "synthetic-entry-edge-cont",
+      xaBeLeafIvHi(xaBeLeafIvAt(se, xaBeLeafIvBidx(se, "body"), [sym("var"), "w"])),
+      792n
+    ],
+    [
+      "irreducible-declines",
+      xaBeLeafStAn(xaBeLeafStIrredSrc(), [cons("x", "tagged-61-signed")]),
+      sym("fail")
+    ],
+    ["post-fixpoint-accepts-converged", xaBeLeafIvChkAll(st, (st.get("rpo") ?? null)), true],
+    [
+      "post-fixpoint-rejects-narrowed-header",
+      xaBeLeafIvChkAll(
+        mapPut(st, "vals", mapPut((st.get("vals") ?? null), "x", xaBeLeafIvNorm(0n, 792n, 0n, 792n, true))),
+        (st.get("rpo") ?? null)
+      ),
+      null
+    ],
+    [
+      "post-fixpoint-rejects-missing-latch",
+      xaBeLeafIvChkAll(
+        mapPut(st, "vals", mapPut((st.get("vals") ?? null), "q", xaBeLeafIvNorm(0n, 0n, 0n, 0n, true))),
+        (st.get("rpo") ?? null)
+      ),
+      null
+    ],
+    [
+      "post-fixpoint-rejects-bot-header",
+      xaBeLeafIvChkAll(
+        mapPut(st, "vals", mapPut((st.get("vals") ?? null), "x", sym("bot"))),
+        (st.get("rpo") ?? null)
+      ),
+      null
+    ],
+    ["norm-never-forms-inverted", xaBeLeafIvNorm(9n, 3n, 0n, xaBeLeafIvUmax(), null), sym("bot")],
+    ["reach-header", xaBeLeafIvReachedP(st, hd), true],
+    [
+      "f-decreasing-header",
+      xaBeLeafStAv(xaBeLeafStAn(xaBeLeafStDecLoopSrc(), [cons("n", "tagged-61-signed")]), "hd", "x"),
+      [0n, 800n, true]
+    ],
+    [
+      "f-decreasing-continuation",
+      xaBeLeafStAv(xaBeLeafStAn(xaBeLeafStDecLoopSrc(), [cons("n", "tagged-61-signed")]), "body", "w"),
+      [8n, 800n, true]
+    ],
+    [
+      "unmatched-loop-widens-top-s",
+      xaBeLeafIvHi(xaBeLeafIvBase(xaBeLeafStAn(xaBeLeafStMulLoopSrc(), [cons("n", "tagged-61-signed")]), "x")),
+      xaBeLeafIvSmax()
+    ]
+  ];
+}
+
+/** Interval-domain self-test entry: "OK <n>" or raises. */
+function xaBeLeafIvSelftest() {
+  return ("OK " + al_str(xaBeLeafStLoop("xa-be-leaf-iv-selftest", xaAppendFast(xaBeLeafStIvCasesA(), xaAppendFast(xaBeLeafStIvCasesB(), xaBeLeafStR2IvCases())), 0n)));
+}
+
+/** C parameter lists of the fixtures. */
+function xaBeLeafStPp() {
+  return [cons("p", "c-ptr"), cons("out", "c-ptr")];
+}
+
+function xaBeLeafStUu() {
+  return [cons("a", "u64"), cons("b", "u64")];
+}
+
+function xaBeLeafStFf() {
+  return [cons("a", "f64"), cons("b", "f64")];
+}
+
+/** Unified-pipeline positive cases (tier, tags, uniform return, collapsed builtins, witnesses). */
+function xaBeLeafStUnifyCasesA() {
+  const pkt = xaBeLeafStUnify(xaBeLeafFxPkt(), xaBeLeafStPp(), "int");
+  const mix = xaBeLeafStUnify(xaBeLeafFxU64mix(), xaBeLeafStUu(), "u64");
+  const add1 = xaBeLeafStUnify(xaBeLeafFxAdd1(), [cons("x", "i64")], "i64");
+  const rd8 = xaBeLeafStUnify(xaBeLeafFxReadu8(), [cons("p", "c-ptr")], "i64");
+  const wr32 = xaBeLeafStUnify(xaBeLeafFxWritei32(), [cons("p", "c-ptr"), cons("v", "i64")], "i64");
+  const rd64 = xaBeLeafStUnify(xaBeLeafFxRdi64(), [cons("p", "c-ptr")], "int");
+  const rdbe = xaBeLeafStUnify(xaBeLeafFxRdu64be(), [cons("p", "c-ptr")], "u64");
+  return [
+    ["pkt-parse-tier1", xaBeLeafStSum(pkt), [["tagged-56-ptr", "tagged-56-ptr"], ["i64"], 0n]],
+    ["pkt-parse-store-kept", xaBeLeafStHasOpP(nth(1n, pkt), "l.store", null), true],
+    ["pkt-parse-no-tc-load", xaBeLeafStHasOpP(nth(1n, pkt), "l.tc.load", null), null],
+    [
+      "pkt-parse-lfn-attrs",
+      (
+        al_truthy(xaAirVHasAttrP(xaAirFnAttrs(nth(0n, pkt)), "no-tc"))
+          ? xaAirVHasAttrP(xaAirFnAttrs(nth(0n, pkt)), "noguard")
+          : null
+      ),
+      true
+    ],
+    [
+      "pkt-parse-unpriv-attrs",
+      al_or(
+        xaAirVHasAttrP(xaAirFnAttrs(nth(1n, pkt)), "no-tc"),
+        () => xaAirVHasAttrP(xaAirFnAttrs(nth(1n, pkt)), "noguard")
+      ),
+      null
+    ],
+    ["u64-mix-raw-carriers", xaBeLeafStSum(mix), [["raw-u64-mod", "raw-u64-mod"], ["i64"], 0n]],
+    ["u64-mix-script", xaBeLeafStRules(nth(2n, mix)), ["r11u", "r11u", "r5", "r6", "r6final"]],
+    ["add1-tier2-one-bail", xaBeLeafStSum(add1), [["tagged-61-signed"], ["i64"], 1n]],
+    ["read-u8-tier1", xaBeLeafStSum(rd8), [["tagged-56-ptr"], ["i64"], 0n]],
+    [
+      "write-i32-tier2-two-bails",
+      xaBeLeafStSum(wr32),
+      [["tagged-56-ptr", "tagged-61-signed"], ["i64"], 2n]
+    ],
+    ["read-i64-collapsed-tier1", xaBeLeafStSum(rd64), [["tagged-56-ptr"], ["i64"], 0n]],
+    ["read-i64-r3", al_bool((!(member("r3", xaBeLeafStRules(nth(2n, rd64))) === null))), true],
+    ["read-i64-no-cold-call", xaBeLeafStHasOpP(nth(1n, rd64), "call.rt", null), null],
+    [
+      "read-u64-be-r3-unsigned",
+      al_bool((!(member("r3", xaBeLeafStRules(nth(2n, rdbe))) === null))),
+      true
+    ],
+    ["read-u64-be-neg-ret-pre-check", xaBeLeafStSum(rdbe), [["tagged-56-ptr"], ["i64"], 1n]]
+  ];
+}
+
+/** Second batch: division witnesses, `f64`/`bool` carriers, controls that must decline. */
+function xaBeLeafStUnifyCasesB() {
+  const divs = xaBeLeafStUnify(xaBeLeafFxDivs(), [cons("a", "i64"), cons("b", "i64")], "i64");
+  const divg = xaBeLeafStUnify(xaBeLeafFxDivg(), xaBeLeafStUu(), "u64");
+  const fadd = xaBeLeafStUnify(xaBeLeafFxF64add(), xaBeLeafStFf(), "f64");
+  const flt = xaBeLeafStUnify(xaBeLeafFxF64lt(), xaBeLeafStFf(), "bool");
+  const fmax = xaBeLeafStUnify(xaBeLeafFxF64max(), xaBeLeafStFf(), "f64");
+  const mix4 = xaBeLeafStUnify(xaBeLeafFxMix4(), [cons("a", "f64"), cons("n", "i64"), cons("b", "f64"), cons("c", "bool")], "f64");
+  const mri = xaBeLeafStUnify(xaBeLeafFxMixreti64(), [cons("a", "f64"), cons("b", "f64"), cons("n", "i64")], "i64");
+  return [
+    ["div-s-w2-nz", xaBeLeafStHasOpP(nth(1n, divs), "l.sdiv", "nz"), true],
+    ["div-u64-w2-nz-through-param", xaBeLeafStHasOpP(nth(1n, divg), "l.udiv", "nz"), true],
+    ["div-u64-no-u32", xaBeLeafStHasOpP(nth(1n, divg), "l.udiv", "u32"), null],
+    ["f64-add-raw", xaBeLeafStSum(fadd), [["raw-f64", "raw-f64"], ["f64"], 0n]],
+    ["f64-add-box-gone", xaBeLeafStHasOpP(nth(1n, fadd), "l.alloc", null), null],
+    ["f64-add-fadd-kept", xaBeLeafStHasOpP(nth(1n, fadd), "l.fadd", null), true],
+    ["f64-lt-bool-ret", xaBeLeafStSum(flt), [["raw-f64", "raw-f64"], ["i64"], 0n]],
+    ["f64-max-select-promoted", xaBeLeafStSum(fmax), [["raw-f64", "raw-f64"], ["f64"], 0n]],
+    [
+      "mix-4-carriers",
+      xaBeLeafStSum(mix4),
+      [["raw-f64", "tagged-61-signed", "raw-f64", "raw-bool"], ["f64"], 0n]
+    ],
+    ["mix-ret-i64", xaBeLeafStSum(mri), [["raw-f64", "raw-f64", "tagged-61-signed"], ["i64"], 0n]],
+    ["e-s3-f64-truthiness-declines", xaBeLeafStUnify(xaBeLeafFxS3(), [cons("x", "f64")], "i64"), null],
+    ["noop-alloc-declines", xaBeLeafStUnify(xaBeLeafFxNoop(), [cons("x", "i64")], "i64"), null],
+    [
+      "read-i64-fx-never-collapses",
+      xaBeLeafStUnify(xaBeLeafFxRdi64fx(), [cons("p", "c-ptr")], "i64"),
+      null
+    ],
+    [
+      "f32-param-declines",
+      xaBeLeafStUnify(xaBeLeafFxF64add(), [cons("a", "f32"), cons("b", "f32")], "f32"),
+      null
+    ]
+  ];
+}
+
+/** Unified-pipeline self-test entry: "OK <n>" or raises. */
+function xaBeLeafUnifySelftest() {
+  return ("OK " + al_str(xaBeLeafStLoop("xa-be-leaf-unify-selftest", xaAppendFast(xaBeLeafStUnifyCasesA(), xaBeLeafStUnifyCasesB()), 0n)));
+}
+
+/** Rebuild AIR function f with function attributes attrs. */
+function xaBeLeafStWithAttrs(f, attrs) {
+  return xaAirMkFn(
+    xaAirFnName(f),
+    xaAirFnParams(f),
+    xaAirFnRets(f),
+    xaAirFnEffects(f),
+    xaAirFnCaps(f),
+    xaAirFnBlocks(f),
+    xaAirFnValtbl(f),
+    xaAirFnValord(f),
+    xaAirFnBlkidx(f),
+    attrs
+  );
+}
+
+/** A forged clone from replay-state ref keeping f's effect mask (only the mutation differs). */
+function xaBeLeafStForge(f, ref) {
+  const g = xaBeLeafRwToFn(ref);
+  return xaAirMkFn(
+    xaAirFnName(g),
+    xaAirFnParams(g),
+    xaAirFnRets(g),
+    xaAirFnEffects(f),
+    xaAirFnCaps(g),
+    xaAirFnBlocks(g),
+    xaAirFnValtbl(g),
+    xaAirFnValord(g),
+    xaAirFnBlkidx(g),
+    xaAirFnAttrs(g)
+  );
+}
+
+/** Clone f with the first instruction of opcode op in block bn deleted. */
+function xaBeLeafStDropOp(f, bn, op) {
+  const ref = xaBeLeafRwOfFn(f, null, null);
+  const b = xaBeLeafRwBlk(ref, bn);
+  return xaBeLeafStForge(f, xaBeLeafRwPutBlk(
+    ref,
+    xaBeLeafRbMk(
+      bn,
+      xaBeLeafRbParams(b),
+      xaBeLeafStRmOp(xaBeLeafRbInsts(b), op),
+      xaBeLeafRbTerm(b),
+      xaBeLeafRbAttrs(b)
+    )
+  ));
+}
+
+function xaBeLeafStRmOp(is, op) {
+  return xaBeLeafStRmOpAcc(is, op, null);
+}
+
+function xaBeLeafStRmOpAcc(is, op, acc) {
+  if ((is === null)) {
+    return reverse(acc);
+  } else if (al_equal(xaBeLeafRwOp(head(is)), op)) {
+    return xaRevPrepend(acc, tail(is));
+  } else {
+    return xaBeLeafStRmOpAcc(tail(is), op, cons(head(is), acc));
+  }
+}
+
+/** Clone f with the instructions k and k+1 of block bn swapped. */
+function xaBeLeafStSwap2(f, bn, k) {
+  const ref = xaBeLeafRwOfFn(f, null, null);
+  const b = xaBeLeafRwBlk(ref, bn);
+  return xaBeLeafStForge(f, xaBeLeafRwPutBlk(
+    ref,
+    xaBeLeafRbMk(
+      bn,
+      xaBeLeafRbParams(b),
+      xaBeLeafStSwapAt(xaBeLeafRbInsts(b), k),
+      xaBeLeafRbTerm(b),
+      xaBeLeafRbAttrs(b)
+    )
+  ));
+}
+
+function xaBeLeafStSwapAt(is, k) {
+  return xaBeLeafStSwapAtAcc(is, k, null);
+}
+
+function xaBeLeafStSwapAtAcc(is, k, acc) {
+  if ((k === 0n)) {
+    return xaRevPrepend(acc, cons(nth(1n, is), cons(head(is), tail(tail(is)))));
+  } else {
+    return xaBeLeafStSwapAtAcc(tail(is), al_wrap((k - 1n)), cons(head(is), acc));
+  }
+}
+
+/** Clone f with block bn's terminator replaced by tm, or its parameters dropped. */
+function xaBeLeafStSetTerm(f, bn, tm) {
+  return xaBeLeafStForge(f, xaBeLeafRwSetTerm(xaBeLeafRwOfFn(f, null, null), bn, tm));
+}
+
+function xaBeLeafStDropParams(f, bn) {
+  const ref = xaBeLeafRwOfFn(f, null, null);
+  const b = xaBeLeafRwBlk(ref, bn);
+  return xaBeLeafStForge(f, xaBeLeafRwPutBlk(
+    ref,
+    xaBeLeafRbMk(bn, null, xaBeLeafRbInsts(b), xaBeLeafRbTerm(b), xaBeLeafRbAttrs(b))
+  ));
+}
+
+/** Validator verdict on fixture src with clone u and script sc. */
+function xaBeLeafStVal(src, cps, cret, u, sc) {
+  return xaBeLeafUbVerifyFn(xaBeLeafStFn(src, ""), u, cps, cret, sc);
+}
+
+/** Script without its k-th step / with its last two steps swapped / with an extra step. */
+function xaBeLeafStDropNth(xs, k) {
+  return xaBeLeafRwDropNth(xs, k);
+}
+
+function xaBeLeafStSwapLast2(xs) {
+  const r = reverse(xs);
+  return reverse(cons(nth(1n, r), cons(head(r), tail(tail(r)))));
+}
+
+/** Forged-clone and forged-script rejections on real kernels. */
+function xaBeLeafStReplayCasesA() {
+  const pk = xaBeLeafFxPkt();
+  const pp = xaBeLeafStPp();
+  const r = xaBeLeafStUnify(pk, pp, "int");
+  const u = nth(1n, r);
+  const sc = nth(2n, r);
+  const fm = xaBeLeafFxMix4();
+  const fcp = [cons("a", "f64"), cons("n", "i64"), cons("b", "f64"), cons("c", "bool")];
+  const rm = xaBeLeafStUnify(fm, fcp, "f64");
+  const fpre = xaBeLeafStFn(fm, "");
+  return [
+    ["sanity-pkt-validates", xaBeLeafStVal(pk, pp, "int", u, sc), true],
+    ["sanity-mix4-validates", xaBeLeafStVal(fm, fcp, "f64", nth(1n, rm), nth(2n, rm)), true],
+    ["missing-step-rejects", xaBeLeafStVal(pk, pp, "int", u, xaBeLeafStDropNth(sc, 4n)), null],
+    [
+      "reordered-steps-reject",
+      xaBeLeafStVal(pk, pp, "int", u, xaAppendFast(tail(sc), [head(sc)])),
+      null
+    ],
+    [
+      "commuting-r10-steps-still-validate",
+      xaBeLeafStVal(pk, pp, "int", u, xaBeLeafStSwapLast2(sc)),
+      true
+    ],
+    [
+      "extra-step-rejects",
+      xaBeLeafStVal(pk, pp, "int", u, xaAppendFast(sc, [[99n, sym("r1"), "entry"]])),
+      null
+    ],
+    [
+      "unproven-fold-rejects",
+      xaBeLeafStVal(pk, pp, "int", u, cons([1n, sym("r1"), "lb_0"], tail(tail(tail(tail(sc)))))),
+      null
+    ],
+    [
+      "no-tc-on-unpriv-rejects",
+      xaBeLeafStVal(pk, pp, "int", xaBeLeafStWithAttrs(u, cons("no-tc", xaAirFnAttrs(u))), sc),
+      null
+    ],
+    [
+      "noguard-on-unpriv-rejects",
+      xaBeLeafStVal(pk, pp, "int", xaBeLeafStWithAttrs(u, cons("noguard", xaAirFnAttrs(u))), sc),
+      null
+    ],
+    [
+      "deleted-store-rejects",
+      xaBeLeafStVal(pk, pp, "int", xaBeLeafStDropOp(u, "ffv_34", "l.store"), sc),
+      null
+    ],
+    [
+      "deleted-store-effects-check",
+      xaBeLeafUbEffectsOkP(
+        xaBeLeafStFn(pk, ""),
+        xaBeLeafStDropOp(u, "ffv_34", "l.store"),
+        ((xaBeLeafUbReplay(xaBeLeafRwOfFn(xaBeLeafStFn(pk, ""), pp, "int"), sc)).get("log") ?? null)
+      ),
+      null
+    ],
+    [
+      "reordered-fp-effects-check",
+      xaBeLeafUbEffectsOkP(
+        fpre,
+        xaBeLeafStSwap2(nth(1n, rm), "thn_0", 1n),
+        ((xaBeLeafUbReplay(xaBeLeafRwOfFn(fpre, fcp, "f64"), nth(2n, rm))).get("log") ?? null)
+      ),
+      null
+    ],
+    [
+      "reordered-fp-rejects",
+      xaBeLeafStVal(fm, fcp, "f64", xaBeLeafStSwap2(nth(1n, rm), "thn_0", 1n), nth(2n, rm)),
+      null
+    ],
+    [
+      "dropped-ret-for-bail-rejects",
+      xaBeLeafStVal(pk, pp, "int", xaBeLeafStSetTerm(u, "els_11", xaBeLeafRwBailTerm()), sc),
+      null
+    ],
+    [
+      "dropped-ret-exits-check",
+      xaBeLeafUbExitsOkP(
+        xaBeLeafStFn(pk, ""),
+        xaBeLeafStSetTerm(u, "els_11", xaBeLeafRwBailTerm()),
+        ((xaBeLeafUbReplay(xaBeLeafRwOfFn(xaBeLeafStFn(pk, ""), pp, "int"), sc)).get("log") ?? null)
+      ),
+      null
+    ],
+    [
+      "exits-check-accepts-real-clone",
+      xaBeLeafUbExitsOkP(
+        xaBeLeafStFn(pk, ""),
+        u,
+        ((xaBeLeafUbReplay(xaBeLeafRwOfFn(xaBeLeafStFn(pk, ""), pp, "int"), sc)).get("log") ?? null)
+      ),
+      true
+    ],
+    [
+      "param-pruned-arg-kept-rejects",
+      xaBeLeafStVal(pk, pp, "int", xaBeLeafStDropParams(u, "ffjn_14"), sc),
+      null
+    ]
+  ];
+}
+
+/**
+ * Hostile reference IR: each mutation removes a proof obligation, so the transaction rejects and cloning declines (or
+ * the carrier falls back to its tagged tag).
+ */
+function xaBeLeafStReplayCasesB() {
+  const rd = xaBeLeafFxRdi64();
+  const p1 = [cons("p", "c-ptr")];
+  const mx = xaBeLeafFxU64mix();
+  const uu = xaBeLeafStUu();
+  const fa = xaBeLeafFxF64add();
+  return [
+    [
+      "r3-wrong-offset-declines",
+      xaBeLeafStUnify(xaBeLeafStMut(rd, "(= (v8 val) (h.const (i 0)) (facts fix))", "(= (v8 val) (h.const (i 1)) (facts fix))"), p1, "int"),
+      null
+    ],
+    [
+      "r3-other-builtin-fits-declines",
+      xaBeLeafStUnify(xaBeLeafStMut(rd, "rt_ffi_read_i64", "rt_ffi_read_u64_be"), p1, "int"),
+      null
+    ],
+    [
+      "r3-missing-base-positive-declines",
+      xaBeLeafStUnify(xaBeLeafStMut(xaBeLeafStMut(rd, "(br l_7 thn_5 orfx_20)", "(jump thn_5)"), "(= (fpp14 b1) (l.gt fpw11 (i 0)))", "(= (fpp14 b1) (l.ge fpw11 (i 0)))"), p1, "int"),
+      null
+    ],
+    [
+      "r3-ffok-store-declines",
+      xaBeLeafStUnify(xaBeLeafStMut(rd, "(jump ffjn_8 ffx27)", "(l.store (type i64) ffp21 (i 8) ffv23) (jump ffjn_8 ffx27)"), p1, "int"),
+      null
+    ],
+    [
+      "r3-narrow-ret-guard-declines",
+      xaBeLeafStUnify(xaBeLeafStMut(rd, "(br mgk31 orok_18 orn_16)", "(br mgk31 orok_18 ortr_19)"), p1, "int"),
+      null
+    ],
+    ["r3-u64-ret-of-signed-post-effect-declines", xaBeLeafStUnify(rd, p1, "u64"), null],
+    [
+      "r3-cold-sunk-offset-const-collapses",
+      (() => {
+        const sunk = xaBeLeafStMut(xaBeLeafStMut(rd, "(= (v8 val) (h.const (i 0)) (facts fix))", ""), "(= (ffc28 val) (call.rt (sym rt_ffi_read_i64) p v8) (cap ffi))", "(= (v8 val) (h.const (i 0)) (facts fix)) (= (ffc28 val) (call.rt (sym rt_ffi_read_i64) p v8) (cap ffi))");
+        return xaBeLeafStSum(xaBeLeafStUnify(sunk, p1, "int"));
+      })(),
+      [["tagged-56-ptr"], ["i64"], 0n]
+    ],
+    [
+      "r3-cold-sunk-extra-store-declines",
+      (() => {
+        const bad = xaBeLeafStMut(rd, "(= (ffc28 val) (call.rt (sym rt_ffi_read_i64) p v8) (cap ffi))", "(l.store (type i64) ffp21 (i 8) ffv23) (= (ffc28 val) (call.rt (sym rt_ffi_read_i64) p v8) (cap ffi))");
+        return xaBeLeafStUnify(bad, p1, "int");
+      })(),
+      null
+    ],
+    [
+      "r3-cold-sunk-wrong-offset-declines",
+      (() => {
+        const bad = xaBeLeafStMut(xaBeLeafStMut(rd, "(= (v8 val) (h.const (i 0)) (facts fix))", ""), "(= (ffc28 val) (call.rt (sym rt_ffi_read_i64) p v8) (cap ffi))", "(= (v8 val) (h.const (i 8)) (facts fix)) (= (ffc28 val) (call.rt (sym rt_ffi_read_i64) p v8) (cap ffi))");
+        return xaBeLeafStUnify(bad, p1, "int");
+      })(),
+      null
+    ],
+    [
+      "r4-shr-fast-arm-no-raw",
+      head(head(xaBeLeafStSum(xaBeLeafStUnify(xaBeLeafStMut(mx, "(l.sar l_0 (i 3))", "(l.shr l_0 (i 3))"), uu, "u64")))),
+      "tagged-60-unsigned"
+    ],
+    [
+      "r4-swapped-polarity-no-raw",
+      xaBeLeafStRawAP(xaBeLeafStUnify(xaBeLeafStMut(mx, "(br l_11 lb_0 lb_1)", "(br l_11 lb_1 lb_0)"), uu, "u64")),
+      null
+    ],
+    [
+      "r11-leftover-use-no-raw",
+      xaBeLeafStRawAP(xaBeLeafStUnify(xaBeLeafStMut(mx, "(l.add l_8 l_14)", "(l.add l_0 l_14)"), uu, "u64")),
+      null
+    ],
+    [
+      "r5f-box-escapes-declines",
+      xaBeLeafStUnify(xaBeLeafStMut(fa, "(ret r4)", "(= (esc val) (call.rt (sym rt_b_cons) r4 r4)) (ret r4)"), xaBeLeafStFf(), "f64"),
+      null
+    ],
+    [
+      "hconst-out-of-range-declines",
+      xaBeLeafStUnify("(air-module m (func f ((x val)) -> (val) (attrs (effects trap)) (block entry ((x val)) (= (v val) (h.const (i 1152921504606846976))) (ret v))))", [cons("x", "i64")], "i64"),
+      null
+    ]
+  ];
+}
+
+function xaBeLeafStRawAP(r) {
+  return (pairp(r) && al_equal(head(head(xaBeLeafStSum(r))), "raw-u64-mod"));
+}
+
+/** Replay-validator self-test entry: "OK <n>" or raises. */
+function xaBeLeafReplaySelftest() {
+  return ("OK " + al_str(xaBeLeafStLoop("xa-be-leaf-replay-selftest", xaAppendFast(
+    xaBeLeafStReplayCasesA(),
+    xaAppendFast(xaBeLeafStReplayCasesB(), xaBeLeafStR2RwCases())
+  ), 0n)));
+}
+
+/**
+ * `(ok . joined-errors)` of the compiler verifier on the first function of AIR text src through the 5-argument
+ * `xa-air-v-verify-fn-opts` (unprivileged) or `xa-air-v-verify-fn-opts2` with allow-leaf-bail-p.
+ */
+function xaBeLeafStV5(src) {
+  const f = xaBeLeafStFn(src, "");
+  const r = xaAirVVerifyFnOpts(f, null, mapPut(new Map(), xaAirFnName(f), f), new Map(), null);
+  return cons(head(r), xaBeLeafStJoin(nth(1n, r), ""));
+}
+
+function xaBeLeafStV6(src, lb) {
+  const f = xaBeLeafStFn(src, "");
+  const r = xaAirVVerifyFnOpts2(f, null, mapPut(new Map(), xaAirFnName(f), f), new Map(), null, lb);
+  return cons(head(r), xaBeLeafStJoin(nth(1n, r), ""));
+}
+
+function xaBeLeafStJoin(xs, acc) {
+  if ((xs === null)) {
+    return acc;
+  } else {
+    return xaBeLeafStJoin(tail(xs), (acc + al_str(head(xs)) + "; "));
+  }
+}
+
+function xaBeLeafStSaysP(r, needle) {
+  return (al_bool((!al_truthy(head(r)))) && al_bool((stringFind(tail(r), needle, 0n) >= 0n)));
+}
+
+/** Number of errors the trap-kind checker pushes for terminator operands targs under allow-leaf-bail-p. */
+function xaBeLeafStTrapErrs(targs, lb) {
+  return xaListLen(xaAirVCheckTrapTerm(targs, "f", "b", null, lb, null));
+}
+
+/**
+ * Verifier rejection cases: separate unprivileged `"noguard"` and `"no-tc"` fixtures, and the normalized `leaf_bail`
+ * deny rule through the public parse path and injected at the checker for spellings the parser cannot express.
+ */
+function xaBeLeafStVerifyCases() {
+  const ng = "(air-module m (func f ((x val)) -> (val) (attrs noguard) (block entry ((x val)) (ret x))))";
+  const nt = "(air-module m (func f ((x val)) -> (val) (attrs no-tc) (block entry ((x val)) (ret x))))";
+  const lb = "(air-module m (func f ((x val)) -> (val) (attrs (effects trap noreturn)) (block entry ((x val)) (trap \"leaf_bail\"))))";
+  const lbx = "(air-module m (func f ((x val)) -> (val) (attrs (effects trap noreturn)) (block entry ((x val)) (trap \"leaf_bail\" x))))";
+  const ok = "(air-module m (func f ((x val)) -> (val) (block entry ((x val)) (ret x))))";
+  return [
+    ["noguard-only-opts", xaBeLeafStSaysP(xaBeLeafStV5(ng), "noguard requires privileged module"), true],
+    [
+      "noguard-only-opts2",
+      xaBeLeafStSaysP(xaBeLeafStV6(ng, true), "noguard requires privileged module"),
+      true
+    ],
+    ["no-tc-only-opts", xaBeLeafStSaysP(xaBeLeafStV5(nt), "no-tc requires privileged module"), true],
+    [
+      "no-tc-only-opts2",
+      xaBeLeafStSaysP(xaBeLeafStV6(nt, true), "no-tc requires privileged module"),
+      true
+    ],
+    ["no-tc-only-no-noguard-msg", xaBeLeafStSaysP(xaBeLeafStV5(nt), "noguard"), null],
+    ["plain-fn-accepted", head(xaBeLeafStV5(ok)), true],
+    ["leaf-bail-opts-5arg-rejects", xaBeLeafStSaysP(xaBeLeafStV5(lb), "leaf_bail is reserved"), true],
+    [
+      "leaf-bail-opts2-nil-rejects",
+      xaBeLeafStSaysP(xaBeLeafStV6(lb, null), "leaf_bail is reserved"),
+      true
+    ],
+    ["leaf-bail-opts2-t-accepts", head(xaBeLeafStV6(lb, true)), true],
+    [
+      "leaf-bail-extra-operand-rejects",
+      xaBeLeafStSaysP(xaBeLeafStV6(lbx, true), "takes no extra operands"),
+      true
+    ],
+    ["inject-imm-kind", xaBeLeafStTrapErrs([[sym("imm-kind"), "leaf_bail"]], null), 1n],
+    ["inject-imm-sym", xaBeLeafStTrapErrs([[sym("imm-sym"), "leaf_bail"]], null), 1n],
+    ["inject-imm-str", xaBeLeafStTrapErrs([[sym("imm-str"), "leaf_bail"]], null), 1n],
+    ["inject-bare-string", xaBeLeafStTrapErrs(["leaf_bail"], null), 1n],
+    ["inject-bare-symbol", xaBeLeafStTrapErrs([sym("leaf_bail")], null), 1n],
+    ["inject-allowed-imm-str", xaBeLeafStTrapErrs([[sym("imm-str"), "leaf_bail"]], true), 0n],
+    ["inject-allowed-bare-symbol", xaBeLeafStTrapErrs([sym("leaf_bail")], true), 0n],
+    ["inject-type-trap-unchanged", xaBeLeafStTrapErrs([[sym("imm-sym"), "type"]], null), 0n]
+  ];
+}
+
+/** Verifier self-test entry: "OK <n>" or raises. */
+function xaBeLeafVerifySelftest() {
+  return ("OK " + al_str(xaBeLeafStLoop("xa-be-leaf-verify-selftest", xaBeLeafStVerifyCases(), 0n)));
+}
+
+/** A `no-tc` function holding `(trap "leaf_bail")` (the attribute alone is never a clone context). */
+function xaBeLeafStBailFn() {
+  return xaBeLeafStFn("(air-module m (func f ((x val)) -> (val) (attrs no-tc (effects trap noreturn)) (block entry ((x val)) (trap \"leaf_bail\"))))", "");
+}
+
+/** Compile it for x86-64 (must raise the hard compiler error). */
+function xaBeLeafStBailLowerX64() {
+  const f = xaBeLeafStBailFn();
+  return xaBeX64CompileFnRaSvTdNhr(
+    f,
+    mapPut(new Map(), xaAirFnName(f), ["f", ""]),
+    new Map(),
+    xaCmodNew(),
+    null,
+    true,
+    xaBeX64LeafRaTgtSysv(),
+    new Map(),
+    null,
+    null,
+    null
+  );
+}
+
+/** Compile it for AArch64 (must raise the hard compiler error). */
+function xaBeLeafStBailLowerA64() {
+  const f = xaBeLeafStBailFn();
+  return xaBeA64CompileFnWithTgtSvNhr(
+    f,
+    mapPut(new Map(), xaAirFnName(f), ["f", ""]),
+    new Map(),
+    xaCmodNew(),
+    null,
+    true,
+    xaBeA64LeafRaTgt(),
+    new Map(),
+    null
+  );
+}
+
+/**
+ * Neon R1 CRITICAL-1: `x != y` against a COMPUTED negative singleton (`l.sub 0 8` on a c-ptr word, `l.neg 8` on a
+ * non-negative int word) keeps `U(y) = top_u`, so the stripped unsigned point must be the word of the signed singleton.
+ */
+function xaBeLeafStNePtrSrc() {
+  return ("(air-module m (func f ((p val)) -> (val) (block entry ((p val)) (= (w i64) (l.val.bits p))" + " (= (n1 i64) (l.sub (i 0) (i 8))) (= (c b1) (l.eq w n1)) (br c yes no)) (block yes () (ret p))" + " (block no () (= (c2 b1) (l.eq w (i 0))) (br c2 z nz)) (block z () (ret p)) (block nz () (ret p))))");
+}
+
+function xaBeLeafStNeIntSrc() {
+  return ("(air-module m (func f ((x val)) -> (val) (block entry ((x val)) (= (w i64) (l.val.bits x))" + " (= (g b1) (l.ge w (i 0))) (br g pos out)) (block pos () (= (n1 i64) (l.neg (i 8))) (= (c b1) (l.ne w n1))" + " (br c yes out)) (block yes () (= (c2 b1) (l.eq w (i 0))) (br c2 z nz)) (block z () (ret x)) (block nz () (ret x))" + " (block out () (ret x))))");
+}
+
+/** Neon R1 CRITICAL-2 / Sol R1 A1: a high product with bit 63 set takes the negative edge; the clone keeps the -2 return. */
+function xaBeLeafStUmulhSrc() {
+  return ("(air-module m (func f ((x val)) -> (val) (block entry ((x val)) (= (h i64) (l.umulh (i -1) (i -1)))" + " (= (c b1) (l.lt h (i 0))) (br c neg pos)) (block neg () (= (m val) (h.const (i -2))) (ret m))" + " (block pos () (= (z val) (h.const (i 0))) (ret z))))");
+}
+
+/**
+ * Neon R1 CRITICAL-3: a self-comparison `(l.le x x)` is never a loop bound, and a nested inner loop whose invariant
+ * bound widens from -1 to top loses its stale zero-trip `bottom` continuation fact.
+ */
+function xaBeLeafStLeSelfSrc() {
+  return ("(air-module m (func f ((n val)) -> (val) (block b0 ((n val)) (jump h (i 0)))" + " (block h ((x i64)) (= (c b1) (l.le x x)) (br c body exit)) (block body () (= (c2 b1) (l.lt x (i 10))) (br c2 step exit))" + " (block step () (= (x1 i64) (l.add x (i 1))) (jump h x1)) (block exit () (ret n))))");
+}
+
+function xaBeLeafStNestedSrc() {
+  return ("(air-module m (func f ((n val)) -> (val) (block b0 ((n val)) (= (w i64) (l.val.bits n)) (jump oh (i -1)))" + " (block oh ((m i64)) (= (oc b1) (l.lt w (i 800))) (br oc obody exit)) (block obody () (= (nv i64) (l.add m (i 0))) (jump ih (i 0)))" + " (block ih ((i i64)) (= (ic b1) (l.lt i nv)) (br ic ibody ostep)) (block ibody () (= (i2 i64) (l.add i (i 3))) (jump ih i2))" + " (block ostep () (= (m2 i64) (l.mul m (i 2))) (jump oh m2)) (block exit () (ret n))))");
+}
+
+/** Neon R1 LOW-1: a narrow `l.select` over immediates is opaque top at its declared width. */
+function xaBeLeafStSel32Src() {
+  return ("(air-module m (func f ((x val)) -> (val) (block entry ((x val)) (= (w i64) (l.val.bits x)) (= (c b1) (l.eq w (i 0)))" + " (= (s i32) (l.select c (i 1) (i 2))) (ret x))))");
+}
+
+/** Values `(imm-i v)` returned by the `ret` terminators of AIR function f. */
+function xaBeLeafStRetImms(f) {
+  return xaBeLeafStRetImmsB(xaAirFnBlocks(f), 0n, null);
+}
+
+function xaBeLeafStRetImmsB(bs, i, acc) {
+  if ((i >= xaAirVNblks(bs))) {
+    return reverse(acc);
+  } else {
+    const tm = xaAirBlkTerm(xaAirVBlkAt(bs, i));
+    const a = xaAirTermArgs(tm);
+    return xaBeLeafStRetImmsB(bs, al_wrap((i + 1n)), (
+      (al_equal(al_str(xaAirTermOp(tm)), "ret") &&
+        pairp(a) &&
+        pairp(head(a)) &&
+        al_eq(head(head(a)), sym("imm-i")))
+        ? cons(nth(1n, head(a)), acc)
+        : acc
+    ));
+  }
+}
+
+/** Round-2 interval-domain cases. */
+function xaBeLeafStR2IvCases() {
+  const top = xaBeLeafIvTop();
+  const umax = xaBeLeafIvUmax();
+  const np = xaBeLeafStAn(xaBeLeafStNePtrSrc(), [cons("p", "tagged-56-ptr")]);
+  const ni = xaBeLeafStAn(xaBeLeafStNeIntSrc(), [cons("x", "tagged-61-signed")]);
+  const ls = xaBeLeafStAn(xaBeLeafStLeSelfSrc(), [cons("n", "tagged-61-signed")]);
+  const ns = xaBeLeafStAn(xaBeLeafStNestedSrc(), [cons("n", "tagged-61-signed")]);
+  const sl = xaBeLeafStAn(xaBeLeafStSel32Src(), [cons("x", "tagged-61-signed")]);
+  const mh = xaBeLeafIvXfer("l.umulh", top, top, [sym("var"), "a"], [sym("var"), "b"], "i64");
+  const mm = xaBeLeafIvXfer(
+    "l.umulh",
+    xaBeLeafIvConst(-1n),
+    xaBeLeafIvConst(-1n),
+    [sym("imm-i"), -1n],
+    [sym("imm-i"), -1n],
+    "i64"
+  );
+  const rf = xaBeLeafIvRefine(
+    "l.ne",
+    xaBeLeafIvNorm(0n, 576460752303423480n, 0n, 576460752303423480n, true),
+    xaBeLeafIvNorm(-8n, -8n, 0n, umax, true),
+    true
+  );
+  const ru = xaBeLeafIvRefine(
+    "l.ne",
+    xaBeLeafIvNorm(-1n, 10n, 0n, umax, null),
+    xaBeLeafIvNorm(xaBeLeafIvSmin(), xaBeLeafIvSmax(), umax, umax, null),
+    true
+  );
+  const ub = xaBeLeafStUnify(xaBeLeafStUmulhSrc(), [cons("x", "i64")], "i64");
+  return [
+    ["r2-ne-computed-neg-singleton-keeps-zero", xaBeLeafIvLo(head(rf)), 0n],
+    [
+      "r2-ne-unsigned-singleton-strips-its-signed-word",
+      [xaBeLeafIvLo(head(ru)), xaBeLeafIvUhi(head(ru))],
+      [0n, 10n]
+    ],
+    ["r2-ne-cptr-l-sub-neg-branch-undecided", xaBeLeafIvDecision(np, xaBeLeafIvBidx(np, "no")), null],
+    ["r2-ne-cptr-zero-arm-reachable", xaBeLeafIvReachedP(np, xaBeLeafIvBidx(np, "z")), true],
+    ["r2-ne-int-l-neg-branch-undecided", xaBeLeafIvDecision(ni, xaBeLeafIvBidx(ni, "yes")), null],
+    ["r2-ne-int-zero-arm-reachable", xaBeLeafIvReachedP(ni, xaBeLeafIvBidx(ni, "z")), true],
+    [
+      "r2-umulh-top-top-s-full",
+      [xaBeLeafIvLo(mh), xaBeLeafIvHi(mh)],
+      [xaBeLeafIvSmin(), xaBeLeafIvSmax()]
+    ],
+    ["r2-umulh-top-top-u", [xaBeLeafIvUlo(mh), xaBeLeafIvUhi(mh)], [0n, (umax - 1n)]],
+    [
+      "r2-umulh-max-max-not-nonneg",
+      [xaBeLeafIvLo(mm), xaBeLeafIvUhi(mm)],
+      [xaBeLeafIvSmin(), (umax - 1n)]
+    ],
+    [
+      "r2-umulh-small-bridges-to-s",
+      xaBeLeafIvHi(
+        xaBeLeafIvXfer(
+          "l.umulh",
+          xaBeLeafIvNorm(0n, 3n, 0n, 3n, null),
+          xaBeLeafIvNorm(0n, 5n, 0n, 5n, null),
+          [sym("var"), "a"],
+          [sym("var"), "b"],
+          "i64"
+        )
+      ),
+      0n
+    ],
+    [
+      "r2-umulh-negative-branch-replay-keeps-minus-2",
+      (pairp(ub) && al_bool((!(member(-2n, xaBeLeafStRetImms(nth(1n, ub))) === null)))),
+      true
+    ],
+    [
+      "r2-le-self-not-a-loop-bound",
+      (((ls.get("loops") ?? null).get(xaBeLeafIvBidx(ls, "h")) ?? null).get("f") ?? null),
+      null
+    ],
+    ["r2-le-self-body-undecided", xaBeLeafIvDecision(ls, xaBeLeafIvBidx(ls, "body")), null],
+    ["r2-le-self-step-reachable", xaBeLeafIvReachedP(ls, xaBeLeafIvBidx(ls, "step")), true],
+    ["r2-nested-inner-body-reachable", xaBeLeafIvReachedP(ns, xaBeLeafIvBidx(ns, "ibody")), true],
+    ["r2-nested-inner-header-undecided", xaBeLeafIvDecision(ns, xaBeLeafIvBidx(ns, "ih")), null],
+    [
+      "r2-nested-no-stale-ef",
+      xaBeLeafIvEfStale((ns.get("ef") ?? null), xaBeLeafIvBidx(ns, "ih"), null),
+      null
+    ],
+    [
+      "r2-chk-rejects-stale-bot-ef",
+      xaBeLeafIvChkAll(
+        mapPut(ns, "ef", mapPut((ns.get("ef") ?? null), (al_str(xaBeLeafIvBidx(ns, "ih")) + ":1"), sym("bot"))),
+        (ns.get("rpo") ?? null)
+      ),
+      null
+    ],
+    ["r2-select-i32-top", xaBeLeafIvTopP(xaBeLeafIvBase(sl, "s")), true]
+  ];
+}
+
+/**
+ * Neon R1 CRITICAL-4: P4C reads `p + off` on the `off <= 0` arm while the only `wp + wo` sum (with `S lo = 16`) lives
+ * in the sibling `off > 0` arm, which does not dominate the load; R3 must decline. `p4` (the real `-O2` shape with its
+ * dominating `(l.gt sum 0)` guard) stays a positive control.
+ */
+function xaBeLeafStP4Head() {
+  return [
+    "  (func p4c ((p val) (o val)) -> (val)",
+    "    (attrs (effects read write alloc move hp trap div noreturn) (caps ffi) loop-opt)",
+    "    (block entry ((p val) (o val)) (= (l_0 i64) (l.val.bits p)) (= (l_1 i64) (l.and l_0 (i 7))) (= (mgk1 b1) (l.eq l_1 (i 0)))",
+    "      (br mgk1 orok_3 orn_1))",
+    "    (block orn_1 () (= (mgk3 b1) (l.eq l_1 (i 6))) (br mgk3 orok_3 ortr_4))",
+    "    (block ortr_4 () (attrs cold) (trap (sym type)))",
+    "    (block orok_3 () (= (l_4 i64) (l.val.bits o)) (= (l_5 i64) (l.and l_4 (i 7))) (= (mgk6 b1) (l.eq l_5 (i 0))) (br mgk6 orok_8 orn_6))",
+    "    (block orn_6 () (= (mgk8 b1) (l.eq l_5 (i 6))) (br mgk8 orok_8 ortr_9))",
+    "    (block ortr_9 () (attrs cold) (trap (sym type)))",
+    "    (block orok_8 () (= (v12 val) (h.const (i 0)) (facts fix)) (= (l_10 b1) (l.eq l_1 (i 0))) (br l_10 lb_0 lb_1))",
+    "    (block lb_0 () (= (l_11 b1) (l.gt l_0 (i 0))) (br l_11 thn_10 orfx_25))",
+    "    (block lb_1 () (attrs cold) (= (l_12 val) (call.rt (sym rt_b_gt) p v12)) (= (l_13 i64) (l.val.bits l_12))",
+    "      (= (l_14 b1) (l.ne l_13 (i 7))) (br l_14 thn_10 orfx_25))",
+    "    (block thn_10 () (= (sbm14 i64) (l.tc.load (type i64) (sym sandbox))) (= (sbc15 b1) (l.eq sbm14 (i 2))) (br sbc15 ffcl_12 sbo_14))",
+    "    (block sbo_14 () (= (fpw16 i64) (l.val.bits p)) (= (fpt17 i64) (l.and fpw16 (i 7))) (= (fpf18 b1) (l.eq fpt17 (i 0)))",
+    "      (br fpf18 ffp_15 ffcl_12))",
+    "    (block ffp_15 () (= (fpp19 b1) (l.gt fpw16 (i 0))) (br fpp19 ffo_16 ffcl_12))",
+    "    (block ffo_16 () (= (fow20 i64) (l.val.bits o)) (= (fot21 i64) (l.and fow20 (i 7))) (= (fof22 b1) (l.eq fot21 (i 0)))"
+  ];
+}
+
+function xaBeLeafStP4Tail() {
+  return [
+    "    (block fff_18 () (= (ffb25 i64) (l.shr fpw16 (i 3))) (= (ffp26 ptr) (l.i64.to.ptr ffb25) (cap ffi)) (= (ffo27 i64) (l.sar fow20 (i 3)))",
+    "      (= (ffv28 i64) (l.loadx (type i64) ffp26 ffo27 (i 1) (i 0))) (= (ffh29 i64) (l.shl ffv28 (i 3))) (= (ffk30 i64) (l.sar ffh29 (i 3)))",
+    "      (= (ffq31 b1) (l.eq ffk30 ffv28)) (br ffq31 ffok_19 ffcl_12))",
+    "    (block ffok_19 () (= (ffx32 val) (l.fix.word ffh29) (attr tag0 t)) (jump ffjn_13 ffx32))",
+    "    (block ffcl_12 () (attrs cold) (= (ffc33 val) (call.rt (sym rt_ffi_read_i64) p o) (cap ffi)) (jump ffjn_13 ffc33))",
+    "    (block ffjn_13 ((ffr_34 val)) (= (l_15 i64) (l.val.bits ffr_34)) (= (l_16 i64) (l.and l_15 (i 7))) (= (mgk36 b1) (l.eq l_16 (i 0)))",
+    "      (br mgk36 orok_23 orn_21))",
+    "    (block orn_21 () (= (mgk38 b1) (l.eq l_16 (i 6))) (br mgk38 orok_23 ortr_24))",
+    "    (block ortr_24 () (attrs cold) (trap (sym type)))",
+    "    (block orok_23 () (ret ffr_34))",
+    "    (block orfx_25 () (= (rfx43 val) (h.const (i -1)) (facts fix)) (ret rfx43)))"
+  ];
+}
+
+function xaBeLeafStP4cSrc() {
+  return xaBeLeafFxMod(
+    xaAppendFast(
+      xaBeLeafStP4Head(),
+      xaAppendFast(
+        [
+          "      (br fof22 okp ffcl_12))",
+          "    (block okp () (= (opos b1) (l.gt fow20 (i 0))) (br opos sib fff_18))",
+          "    (block sib () (= (fsu23 i64) (l.add fpw16 fow20)) (= (r5 val) (h.const (i 5)) (facts fix)) (ret r5))"
+        ],
+        xaBeLeafStP4Tail()
+      )
+    )
+  );
+}
+
+function xaBeLeafStP4Src() {
+  return xaBeLeafFxMod(
+    xaAppendFast(
+      xaBeLeafStP4Head(),
+      xaAppendFast(
+        [
+          "      (br fof22 ffs_17 ffcl_12))",
+          "    (block ffs_17 () (= (fsu23 i64) (l.add fpw16 fow20)) (= (fsk24 b1) (l.gt fsu23 (i 0))) (br fsk24 fff_18 ffcl_12))"
+        ],
+        xaBeLeafStP4Tail()
+      )
+    )
+  );
+}
+
+/** Sol R1 A2: unused effectful AIR-L results that R10 must never delete and the replay must never let a clone drop. */
+function xaBeLeafStEffSrc(inst) {
+  return ("(air-module m (func f ((p val)) -> (val) (attrs (effects read write alloc trap sync) (caps ffi))" + " (block entry ((p val)) (= (w i64) (l.val.bits p)) (= (b i64) (l.shr w (i 3))) (= (cp ptr) (l.i64.to.ptr b) (cap ffi))" + " " + inst + " (= (r val) (h.const (i 1)) (facts fix)) (ret r))))");
+}
+
+function xaBeLeafStEffInsts() {
+  return [
+    ["o", "l.xadd", "(= (o i64) (l.xadd (type i64) cp (i 0) (i 1)) (ord sc))"],
+    ["q", "l.alloc.fill", "(= (q ptr) (l.alloc.fill (i 24) (i 6152) (i 1)))"],
+    ["o", "l.cas", "(= (o i64) (l.cas (type i64) cp (i 8) (i 0) (i 1)) (ord sc))"],
+    ["s", "l.sys", "(= (s i64) (l.sys getpid))"]
+  ];
+}
+
+/** Per effectful fixture: R10 refuses the dead result, and a clone with the instruction dropped fails effect accounting. */
+function xaBeLeafStEffCases(xs, acc) {
+  if ((xs === null)) {
+    return reverse(acc);
+  } else {
+    const x = head(xs);
+    const f = xaBeLeafStFn(xaBeLeafStEffSrc(nth(2n, x)), "");
+    const ref = xaBeLeafRwOfFn(f, [cons("p", "c-ptr")], "i64");
+    return xaBeLeafStEffCases(tail(xs), cons(
+      [
+        ("r2-replay-rejects-dropped-unused-" + nth(1n, x)),
+        xaBeLeafUbEffectsOkP(f, xaBeLeafStDropOp(f, "entry", nth(1n, x)), null),
+        null
+      ],
+      cons(
+        [("r2-r10-refuses-unused-" + nth(1n, x)), xaBeLeafRwR10(ref, nth(0n, x)), sym("fail")],
+        cons([("r2-effect-class-" + nth(1n, x)), xaBeLeafRwEffectOpP(nth(1n, x)), true], acc)
+      )
+    ));
+  }
+}
+
+/**
+ * Sol R1 A3 / Sol R2-M1: R8 cold-block footprints; positive dead boxing and negatives (an effect after a non-terminal
+ * call, a PURE instruction after the call, a second call, a box stored as a VALUE into a non-box destination, a box
+ * escaping through the terminator). The single slow call must be the block's last instruction (Sections 3.4-3.5).
+ */
+function xaBeLeafStR8Src(coldBody) {
+  return ("(air-module m (func f ((x val)) -> (val) (attrs (effects read write alloc trap) (caps ffi))" + " (block entry ((x val)) (= (w i64) (l.val.bits x)) (= (c b1) (l.eq w (i 0))) (br c ok cl)) (block ok () (ret x))" + " (block cl () (attrs cold) " + coldBody + ") (block sink ((v val)) (ret v))))");
+}
+
+function xaBeLeafStR8(coldBody) {
+  return xaBeLeafRwR8(
+    xaBeLeafRwOfFn(xaBeLeafStFn(xaBeLeafStR8Src(coldBody), ""), [cons("x", "i64")], "i64"),
+    "cl"
+  );
+}
+
+function xaBeLeafStR8Cases() {
+  const box = "(= (p ptr) (l.alloc (i 16) (i 4312))) (l.store (type i64) p (i 8) w) (= (b val) (l.tag p (i 5)))";
+  const q = "(= (qb i64) (l.shr w (i 3))) (= (q ptr) (l.i64.to.ptr qb) (cap ffi))";
+  return [
+    [
+      "r2-r8-dead-boxing-accepted",
+      al_eq(xaBeLeafStR8((box + " (= (r val) (call.rt (sym rt_ffi_write_f64) x b)) (ret r)")), sym("fail")),
+      null
+    ],
+    [
+      "r2-r8-trap-block-accepted",
+      al_eq(xaBeLeafStR8("(= (k i64) (l.add w (i 8))) (trap (sym type))"), sym("fail")),
+      null
+    ],
+    [
+      "r2-r8-effect-after-call-declines",
+      xaBeLeafStR8((q + " (= (r val) (call.rt (sym rt_b_gt) x x)) (l.store (type i64) q (i 0) w) (ret r)")),
+      sym("fail")
+    ],
+    [
+      "r2-r8-second-call-declines",
+      xaBeLeafStR8("(= (r val) (call.rt (sym rt_b_gt) x x)) (= (r2 val) (call.rt (sym rt_b_gt) r x)) (ret r2)"),
+      sym("fail")
+    ],
+    [
+      "r2-r8-box-stored-as-value-declines",
+      xaBeLeafStR8((box + " " + q + " (l.store (type i64) q (i 0) b) (= (r val) (call.rt (sym rt_b_gt) x x)) (ret r)")),
+      sym("fail")
+    ],
+    [
+      "r2-r8-box-escapes-terminator-declines",
+      xaBeLeafStR8((box + " (= (r val) (call.rt (sym rt_b_gt) x b)) (jump sink b)")),
+      sym("fail")
+    ],
+    [
+      "r2-r8-no-call-no-trap-declines",
+      xaBeLeafStR8("(= (k i64) (l.add w (i 8))) (jump ok)"),
+      sym("fail")
+    ],
+    [
+      "r3-r8-pure-add-after-call-declines",
+      xaBeLeafStR8("(= (r val) (call.rt (sym rt_b_gt) x x)) (= (k i64) (l.add w (i 8))) (ret r)"),
+      sym("fail")
+    ],
+    [
+      "r3-r8-pure-after-call-then-jump-declines",
+      xaBeLeafStR8("(= (r val) (call.rt (sym rt_b_gt) x x)) (= (k i64) (l.shr w (i 3))) (jump sink r)"),
+      sym("fail")
+    ],
+    [
+      "r3-r8-pure-before-terminal-call-accepted",
+      al_eq(xaBeLeafStR8("(= (k i64) (l.add w (i 8))) (= (r val) (call.rt (sym rt_b_gt) x x)) (ret r)"), sym("fail")),
+      null
+    ],
+    [
+      "r3-r8-terminal-call-then-jump-accepted",
+      al_eq(xaBeLeafStR8("(= (r val) (call.rt (sym rt_b_gt) x x)) (jump sink r)"), sym("fail")),
+      null
+    ]
+  ];
+}
+
+/**
+ * Sol R1 C4: a chain of nb blocks whose entry holds ni dead pure instructions and whose last block returns a constant
+ * (ni + 1 AIR-L instructions in all).
+ */
+function xaBeLeafStChainSrc(nb, ni) {
+  return ("(air-module m (func f ((x val)) -> (val) (block entry ((x val))" + xaBeLeafStDeadInsts(ni, 0n, "") + ((nb > 1n) ? " (jump c1))" : " (= (r val) (h.const (i 1))) (ret r))") + xaBeLeafStChainBlks(1n, nb, "") + "))");
+}
+
+function xaBeLeafStDeadInsts(n, k, acc) {
+  if ((k >= n)) {
+    return acc;
+  } else {
+    return xaBeLeafStDeadInsts(n, al_wrap((k + 1n)), (acc + " (= (d" + al_str(k) + " i64) (l.add (i " + al_str(k) + ") (i 1)))"));
+  }
+}
+
+function xaBeLeafStChainBlks(k, nb, acc) {
+  if ((k >= nb)) {
+    return acc;
+  } else if ((k === al_wrap((nb - 1n)))) {
+    return (acc + " (block c" + al_str(k) + " () (= (r val) (h.const (i 1))) (ret r))");
+  } else {
+    return xaBeLeafStChainBlks(al_wrap((k + 1n)), nb, (acc + " (block c" + al_str(k) + " () (jump c" + al_str(al_wrap((k + 1n))) + "))"));
+  }
+}
+
+function xaBeLeafStChain(nb, ni) {
+  return xaBeLeafStUnify(xaBeLeafStChainSrc(nb, ni), [cons("x", "i64")], "i64");
+}
+
+function xaBeLeafStSizeCases() {
+  const c96 = xaBeLeafStChain(96n, 0n);
+  const f97 = xaBeLeafStFn(xaBeLeafStChainSrc(97n, 0n), "");
+  return [
+    ["r2-cap-96-blocks-accepted", pairp(c96), true],
+    ["r2-cap-97-blocks-declines", xaBeLeafStChain(97n, 0n), null],
+    ["r2-cap-640-insts-accepted", pairp(xaBeLeafStChain(2n, 639n)), true],
+    ["r2-cap-641-insts-declines", xaBeLeafStChain(2n, 640n), null],
+    ["r2-cap-size-ok-97-blocks", xaBeLeafUbSizeOkP(f97), null],
+    [
+      "r2-cap-validator-rejects-oversize-fn-pre",
+      (
+        pairp(c96)
+          ? xaBeLeafUbVerifyFn(f97, nth(1n, c96), [cons("x", "i64")], "i64", nth(2n, c96))
+          : sym("no-clone")
+      ),
+      null
+    ],
+    [
+      "r2-cap-validator-accepts-96",
+      (
+        pairp(c96)
+          ? xaBeLeafUbVerifyFn(
+            xaBeLeafStFn(xaBeLeafStChainSrc(96n, 0n), ""),
+            nth(1n, c96),
+            [cons("x", "i64")],
+            "i64",
+            nth(2n, c96)
+          )
+          : sym("no-clone")
+      ),
+      true
+    ]
+  ];
+}
+
+/** Round-2 rewrite / replay / admission cases. */
+function xaBeLeafStR2RwCases() {
+  const p4 = xaBeLeafStUnify(xaBeLeafStP4Src(), [cons("p", "c-ptr"), cons("o", "i32")], "int");
+  const p4c = xaBeLeafStUnify(xaBeLeafStP4cSrc(), [cons("p", "c-ptr"), cons("o", "i32")], "int");
+  const xadd = xaBeLeafStUnify(xaBeLeafStEffSrc(nth(2n, head(xaBeLeafStEffInsts()))), [cons("p", "c-ptr")], "i64");
+  return xaAppendFast(
+    [
+      [
+        "r2-p4-dominating-sum-guard-r3",
+        (pairp(p4) && al_bool((!(member("r3", xaBeLeafStRules(nth(2n, p4))) === null)))),
+        true
+      ],
+      ["r2-p4c-sibling-sum-declines", p4c, null],
+      ["r2-live-unused-xadd-declines", xadd, null],
+      [
+        "r2-effects-ok-identity",
+        (() => {
+          const f = xaBeLeafStFn(xaBeLeafStEffSrc(nth(2n, head(xaBeLeafStEffInsts()))), "");
+          return xaBeLeafUbEffectsOkP(f, f, null);
+        })(),
+        true
+      ],
+      ["r2-pure-op-whitelist-l-add", xaBeLeafRwPureOpP("l.add"), true],
+      ["r2-unknown-op-effectful", xaBeLeafRwEffectOpP("l.future.op"), true],
+      ["r2-fp-op-effectful", xaBeLeafRwEffectOpP("l.fadd"), true]
+    ],
+    xaAppendFast(
+      xaBeLeafStEffCases(xaBeLeafStEffInsts(), null),
+      xaAppendFast(xaBeLeafStR8Cases(), xaBeLeafStSizeCases())
+    )
+  );
+}
+
+/** All Part A and Part B self-tests: "OK <n>" or raises. */
+function xaBeLeafSelftestAll() {
+  const a = xaBeLeafIvSelftest();
+  const b = xaBeLeafUnifySelftest();
+  const c = xaBeLeafReplaySelftest();
+  const d = xaBeLeafVerifySelftest();
+  const e = xaBeLeafBackendSelftest();
+  const f = xaBeLeafPartcSelftest();
+  return ("OK iv=" + a + " unify=" + b + " replay=" + c + " verify=" + d + " backend=" + e + " partc=" + f);
+}
+

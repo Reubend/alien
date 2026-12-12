@@ -1999,7 +1999,8 @@
        ((equal opstr "l.sar")
         (xa-be-a64-emit-shift "sar" (str d0-ty) d0-xloc (nth 0 args) (nth 1 args) loc-map vmap fr data-map st))
        ((or (equal opstr "l.sdiv") (equal opstr "l.srem"))
-        (xa-be-a64-emit-divrem opstr d0-ty d0-xloc (nth 0 args) (nth 1 args) (xa-air-inst-attrs ins) loc-map vmap fr data-map st))
+        (xa-be-a64-leaf-tag-div data-map d0 (nth 0 args) (nth 1 args) loc-map vmap fr st
+          (xa-be-a64-emit-divrem opstr d0-ty d0-xloc (nth 0 args) (nth 1 args) (xa-air-inst-attrs ins) loc-map vmap fr data-map st)))
        ((equal opstr "l.sext")
         (let* ((has-ty (and (pairp args) (eq (xa-air-v-op-tag (car args)) 'imm-type)))
                (src-op (if has-ty (nth 1 args) (car args)))
@@ -2173,7 +2174,8 @@
        ((equal opstr "l.uge")
         (xa-be-a64-emit-cmp-b1 "cs" d0-xloc (nth 0 args) (nth 1 args) loc-map vmap fr data-map st))
        ((or (equal opstr "l.udiv") (equal opstr "l.urem"))
-        (xa-be-a64-emit-divrem opstr d0-ty d0-xloc (nth 0 args) (nth 1 args) (xa-air-inst-attrs ins) loc-map vmap fr data-map st))
+        (xa-be-a64-leaf-tag-div data-map d0 (nth 0 args) (nth 1 args) loc-map vmap fr st
+          (xa-be-a64-emit-divrem opstr d0-ty d0-xloc (nth 0 args) (nth 1 args) (xa-air-inst-attrs ins) loc-map vmap fr data-map st)))
        ((equal opstr "l.umulh")
         (let* ((op-a (nth 0 args))
                (op-b (nth 1 args))

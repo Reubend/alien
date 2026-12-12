@@ -1988,7 +1988,9 @@ private func xaBeA64LowerTermG2(_ st: Any?, _ opstr: Any?, _ args: Any?, _ dataM
         }
     } else if opstr == "trap" {
         let kind = xaBeA64OpStr(xaAirVOpArg1(args.0))
-        if kind == "user" {
+        if kind == "leaf_bail" {
+            return xaBeA64LeafBailLower(dataMap, st)
+        } else if kind == "user" {
             let targs = args.1
             let argc = xaListLen(targs)
             let __th_1 = st

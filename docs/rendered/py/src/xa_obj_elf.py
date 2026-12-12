@@ -1288,7 +1288,7 @@ def xa_obj_prune_bss_bundle(bundle):
 
 # Build `.shstrtab` bytes and section-name offset table for executable section `text-sec-name` (default `".text"`).
 # local
-def xa_obj_elf_build_shstr(text_sec_name):
+def xa_obj_elf_build_shstr(text_sec_name, leaf_p):
     rt_name = (".rela" + text_sec_name)
     o_text = 1
     o_data = al_wrap((o_text + al_wrap((al_len(text_sec_name) + 1))))
@@ -1327,8 +1327,9 @@ def xa_obj_elf_build_shstr(text_sec_name):
                     )(xa_obj_elf_push_cstr(".data", __th_2))
             )(xa_obj_elf_push_cstr(text_sec_name, __th_1))
     )([0])
-    shstr_str = xa_obj_elf_blist_str_loop(reverse(shstr_rev), None, 0, None)
-    return [shstr_str, o_text, o_data, o_bss, o_rt, o_rd, o_sym, o_str, o_shstr, o_gnu]
+    o_leaf = al_wrap((o_gnu + 16))
+    shstr_str = xa_obj_elf_blist_str_loop(reverse((xa_obj_elf_push_cstr(".note.alien.leaf", shstr_rev) if al_truthy(leaf_p) else shstr_rev)), None, 0, None)
+    return [shstr_str, o_text, o_data, o_bss, o_rt, o_rd, o_sym, o_str, o_shstr, o_gnu, o_leaf]
 
 # Extract optional tail metadata slot `(text-sec-name text-align explicit-sizes-map)` from `bundle`, defaulting to `(".text" 32 nil)`.
 # local
@@ -1692,7 +1693,8 @@ def xa_obj_elf_emit(bundle0):
     rd_str = xa_obj_elf_emit_drelocs_fast(drelocs, bytes_u32((1 if al_truthy(is_x64) else 257)), data_sz, local_m, ext_idx_m, None, 0, None)
     rt_sz = al_len(rt_str)
     rd_sz = al_len(rd_str)
-    shs = xa_obj_elf_build_shstr(text_sec_name)
+    leaf_note = (lambda m: (None if (m is None) else xa_obj_leaf_elf_note(m)))(xa_obj_b_leaf_meta(bundle))
+    shs = xa_obj_elf_build_shstr(text_sec_name, al_bool((not (leaf_note is None))))
     shstr_str = nth(0, shs)
     shstr_sz = al_len(shstr_str)
     _uchk = (
@@ -1720,9 +1722,11 @@ def xa_obj_elf_emit(bundle0):
     str_off = al_wrap((sym_off + sym_sz))
     shstr_off = al_wrap((str_off + str_sz))
     gnustack_off = al_wrap((shstr_off + shstr_sz))
-    shdr_off = xa_obj_elf_align(gnustack_off, 8)
-    pad_shdr = al_wrap((shdr_off - gnustack_off))
-    ehdr_str = xa_obj_elf_blist_str_loop(reverse(xa_obj_elf_push_ehdr(e_machine, shdr_off, 10, 8, None)), None, 0, None)
+    leaf_off = xa_obj_elf_align(gnustack_off, 4)
+    leaf_end = (gnustack_off if (leaf_note is None) else al_wrap((leaf_off + al_len(leaf_note))))
+    shdr_off = xa_obj_elf_align(leaf_end, 8)
+    pad_shdr = al_wrap((shdr_off - leaf_end))
+    ehdr_str = xa_obj_elf_blist_str_loop(reverse(xa_obj_elf_push_ehdr(e_machine, shdr_off, (10 if (leaf_note is None) else 11), 8, None)), None, 0, None)
     shdr_rev = (
         lambda __th_1:
             (
@@ -1743,7 +1747,10 @@ def xa_obj_elf_emit(bundle0):
                                                                         lambda __th_9:
                                                                             (
                                                                                 lambda __th_10:
-                                                                                    xa_obj_elf_push_shdr(nth(9, shs), 1, 0, 0, gnustack_off, 0, 0, 0, 1, 0, __th_10)
+                                                                                    (
+                                                                                        lambda __th_11:
+                                                                                            xa_be_leaf_elf_note_shdr(leaf_note, nth(10, shs), leaf_off, __th_11)
+                                                                                    )(xa_obj_elf_push_shdr(nth(9, shs), 1, 0, 0, gnustack_off, 0, 0, 0, 1, 0, __th_10))
                                                                             )(xa_obj_elf_push_shdr(nth(8, shs), 3, 0, 0, shstr_off, shstr_sz, 0, 0, 1, 0, __th_9))
                                                                     )(xa_obj_elf_push_shdr(nth(7, shs), 3, 0, 0, str_off, str_sz, 0, 0, 1, 0, __th_8))
                                                             )(xa_obj_elf_push_shdr(nth(6, shs), 2, 0, 0, sym_off, sym_sz, 7, first_global, 8, 24, __th_7))
@@ -1768,6 +1775,8 @@ def xa_obj_elf_emit(bundle0):
             sym_str,
             str_str,
             shstr_str,
+            ("" if (leaf_note is None) else xa_obj_elf_zeros_str(al_wrap((leaf_off - gnustack_off)))),
+            ("" if (leaf_note is None) else leaf_note),
             xa_obj_elf_zeros_str(pad_shdr),
             shdr_str
         ]

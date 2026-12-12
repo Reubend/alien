@@ -6121,7 +6121,8 @@ export function xavAirNegativeTests(): unknown {
       xavAirNegGroup50(),
       xavAirNegGroup51(),
       xavAirNegU64Cases(),
-      xavAirNegSoundnessCases()
+      xavAirNegSoundnessCases(),
+      xavAirNegLeafCases()
     ],
     null
   );

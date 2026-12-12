@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 168 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 171 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 def al_truthy(x): return x is not None and x is not False  # only nil is false (0, "", [] are true)
@@ -3853,6 +3853,38 @@ def xav_air_tailcall_types_err(op: str, args, cls, env: list[Any]) -> str | None
     else:
         return None
 
+# Normalize one trap-kind operand over every accepted spelling (bare string or symbol, `(sym k)`, `(kind k)`,
+# `(str "k")`), returning the lower-case kind string or nil.
+def xav_air_trap_kind_norm(a) -> str | None:
+    if (stringp(a) or symbolp(a)):
+        return xav_air_id(a)
+    elif (pairp(a) and pairp(tail(a)) and al_truthy(member(xav_air_id(head(a)), ["sym", "kind", "str"]))):
+        k = nth(1, a)
+        if (stringp(k) or symbolp(k)):
+            return xav_air_id(k)
+        else:
+            return None
+    else:
+        return None
+
+# alien-ir-verify never accepts the compiler-internal leaf-clone bailout trap kind `leaf_bail` (in any spelling):
+# it is legal only inside a verified backend leaf clone, never in user/module AIR (ALIEN-LEAF-CABI-DESIGN 5.1).
+def xav_air_leaf_bail_err(args: Any) -> str | None:
+    if (pairp(args) and al_equal(xav_air_trap_kind_norm(head(args)), "leaf_bail")):
+        return "trap kind leaf_bail is reserved for compiler leaf clones"
+    else:
+        return None
+
+# Function attributes reserved for privileged runtime modules: alien-ir-verify checks unprivileged modules only, so
+# `noguard` and `no-tc` are each rejected unconditionally (ALIEN-LEAF-CABI-DESIGN Section 5.1).
+def xav_air_fn_priv_attr_err(fn_name: str, fn_attrs) -> str | None:
+    if al_truthy(xav_air_list_has_id_p(fn_attrs, "noguard")):
+        return (fn_name + ": function attr noguard requires a privileged module")
+    elif al_truthy(xav_air_list_has_id_p(fn_attrs, "no-tc")):
+        return (fn_name + ": function attr no-tc requires a privileged module")
+    else:
+        return None
+
 # Check a terminator (xa-air-v-check-term-struct): a known terminator op of the right arity, a b1 br condition, a val
 # or raw-integer switch scrutinee, val-only h.catch-ret values (the unwinder delivers them as vals), returns against
 # the function results (a var-results function may return fewer), tail-call typing, no raw ptr outside a typed
@@ -3866,7 +3898,7 @@ def xav_air_check_term_types(term, env: list[Any], pfx: str) -> str | None:
     e = (("unknown AIR terminator '" + op + "'") if (info is None) else ("ordering attributes are not valid on terminators" if (pairp(nth(3, term)) and pairp(xav_air_order_clauses(nth(3, term), None))) else (("AIR terminator '" + op + "' arity mismatch (got " + str(nargs) + " operands)") if ((nargs < al_at(info, 0)) or ((al_at(info, 1) >= 0) and (nargs > al_at(info, 1)))) else (xav_air_opnd_in_err(xav_air_nth_opnd(args, 0), "b1", val_ty, "br condition") if al_equal(op, "br") else (xav_air_opnd_in_err(xav_air_nth_opnd(args, 0), "val-or-raw-int", val_ty, "switch scrutinee") if al_equal(op, "switch") else (xav_air_opnds_in_err(args, "val", val_ty, op, 0) if al_equal(op, "h.catch-ret") else (xav_air_opnds_match_err(args, al_at(env, 4), val_ty, "ret", 0, al_at(env, 5)) if al_equal(op, "ret") else (xav_air_tailcall_types_err(op, args, nth(3, term), env) if (al_equal(op, "tailcall") or
         al_equal(op, "tailcall.u") or
         al_equal(op, "tailcall.clo") or
-        al_equal(op, "tailcall.rt")) else (None if al_equal(op, "jump") else xav_air_ptr_opnds_err(op, args, args, val_ty, 0))))))))))
+        al_equal(op, "tailcall.rt")) else (None if al_equal(op, "jump") else (xav_air_leaf_bail_err(args) if (al_equal(op, "trap") and (not (xav_air_leaf_bail_err(args) is None))) else xav_air_ptr_opnds_err(op, args, args, val_ty, 0)))))))))))
     if (not (e is None)):
         return (pfx + e)
     else:
@@ -4085,10 +4117,13 @@ def xav_air_verify_fn_form(fform, fn_eff_map: XaiStrSet, menv: list[Any]):
                                 ]
                                 ty_err = (
                                     al_or(
-                                        xav_air_fn_sig_err(fn_name, xav_air_pair_tys(fparams, None), frets, vr_p),
+                                        xav_air_fn_priv_attr_err(fn_name, fn_attrs),
                                         lambda: al_or(
-                                            xav_air_blk_params_valid_err(blks, fn_name),
-                                            lambda: xav_air_check_blks_types(blks, tenv, fn_name)
+                                            xav_air_fn_sig_err(fn_name, xav_air_pair_tys(fparams, None), frets, vr_p),
+                                            lambda: al_or(
+                                                xav_air_blk_params_valid_err(blks, fn_name),
+                                                lambda: xav_air_check_blks_types(blks, tenv, fn_name)
+                                            )
                                         )
                                     )
                                     if (dom_err is None)

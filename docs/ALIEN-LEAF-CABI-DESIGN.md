@@ -642,6 +642,12 @@ It is an **ordered two-sided rewrite replay** from `fn-pre` to `lfn-unpriv` (Sol
       and `ok` is entered only through the guard's two `jne` edges;
     - or the dividend's reaching definition is `mov rax, imm` whose normalized word is `s != INT64_MIN` (the selector's `no-min-ovf` arm, which already normalizes with `xa-air-opt-kb-wrap`, `src/xa_be_x64_isel_c.aln:795-798`);
     - or, for the constant dividend `0` only, the reaching definition of `rax` is `xor eax, eax` (`(163 0 0)`) or `xor rax, rax` (`(27 0 0)`): the peephole rewrites `mov rax, 0` to `xor eax, eax` when RFLAGS is dead (`src/xa_be_x64_opts_a.aln:1041-1042`), and `0 != INT64_MIN` (Neon R5-1).
+  - **Operand binding (Sol R2-H1, Sol R3-H1, Neon R4-H1):** `rax` and the divisor register are bound to the AIR operand locations of the division's identity tag. For a location `rdx`, the binding exempts only this division's own `rdx` writes, by exact instruction index:
+    the reaching `xor edx, edx` / `mov rdx, 0` of (b), or the `cqo` and the proved guard's `mov rdx, INT64_MIN` of (c). It refuses to bind `rdx` wherever `rdx` may still hold one of them (its shadow).
+    So any other `rdx` write (whatever its shape) between the read and the division, or a read of `rdx` while it may still hold a clobber's output, fails:
+    - The shadow of the `xor` and of the `cqo` is the label-free, branch-free straight-line run up to the division.
+    - The shadow of the guard's `mov rdx, INT64_MIN` is the exact set of points that value reaches in the clone CFG (Neon R4-H1). The walk follows every successor of every instruction, both edges of each conditional branch included, since the guard's own `jne ok` falls through with `rdx` still `INT64_MIN`.
+    - That walk stops at the division and at an instruction that overwrites all of `rdx` without reading it (a move, load, `lea` or zero idiom into `rdx`, `cqo`, `mul`). A read-modify-write, conditional or partial write of `rdx` does not end it.
   - **(d) Exact reaching flag definition at every witness branch (Sol R1-7, Neon R4-3, Neon R5-1):** a GPR chain alone does not prove which compare a branch reads. For the W2 zero test AND for each `jne` of the signed overflow guard:
     - The branch's reaching flag definition (`EFLAGS` on x86-64, `NZCV` on AArch64 `b.cond`) is EXACTLY the witness instruction on EVERY incoming path, with the exact condition (`je`/`jne`, `b.eq`/`b.ne`) and the exact edge polarity. The admitted witnesses, stated on reaching definitions:
       - Overflow guard, first compare: `cmp r_div, -1`, where `r_div`'s reaching definition at the compare is the source definition that reaches `r11` (the `idiv-r` operand) at `idiv-r` through copy links.
@@ -1699,6 +1705,22 @@ git diff --stat origin/main...HEAD
 
   - The scope is every added or modified tracked file under `docs/`, `src/`, `tests/`, `bench/`, and `tools/`, except the generated aggregate `src/xa_compiler_all.aln` (it inherits text from the modular `src/*.aln` sources the scan already covers); `sync-doc-links.aln --check` covers `[CODE-HOME-LEAK]`, `[NO-TABLE]`, and `[ORPHAN-DOC]`.
   - `IP_HITS=0` is a SEPARATE, recorded manual reviewer attestation over the same `$FILES` (no internal hostnames, URLs, codenames, or handles); it is not an automated repository command.
+
+### 7.1 Wave 4A-1 Linux x86-64 Verification Scope and Pending Native-Host Sign-offs
+
+- **Recorded disposition (Sol R2-M3, Sol R2-M4, Sol R3-M1, Sol R3-M2):** the Wave 4A-1 CI host is Linux x86-64. Every requirement above stays in force; this list records only where each one has run, so no unrun native item can pass silently.
+- **Ran on the Linux x86-64 host:**
+  - x86-64 SysV, live `gdb` unwinding (Test #12): from the `c-sym` entry, a stop at every executed PC of the guard, the framed Tier-2 fast body, and its bailout jump, then of the whole `xa_lf_slow_<c-sym>` back into the caller.
+    That covers the slow prologue (six pushes, then the stack allocation), the slow body (`nexti` over each call, so every stop stays in the slow frame), and the slow epilogue (stack release, six pops, `ret`), on `add_ovf` and the odd-save `odd_cs`, plus each normal path.
+    At every stop `bt` reaches `main` and the caller's frame recovers `rbx`, `rbp`, and `r12..r15`; back in the caller its own registers hold them. The same stepping on a host linked without the object's `.eh_frame` and `.debug_frame` fails.
+  - Android x86-64 `tc-r15` objects executed natively (parity, callee-saved stress, lifecycle, and `gdb` breakpoint entry counters); the per-PC live `gdb` unwinding above runs on SysV only.
+  - AArch64 Linux and Android: a static per-PC frame simulation of the decoded fast range checked against `.debug_frame` and `.eh_frame`, and execution under `qemu-aarch64` (signal probes, live parity); no live `gdb` unwinding runs on AArch64.
+  - The Section 6.3 benchmark for x86-64 SysV with paired PMU core cycles on every blocking arm, both cold-TLS arms included. `run_bench.aln --build-base-rev` builds the pre-Wave-4A-1 baseline and the new side itself, each from a clean commit in a disposable worktree (a Stage-2 == Stage-3 fixed point).
+    It records both commits, their build-input tree ids, and all four binary hashes; a caller-supplied `--base-alien` binary is recorded as unverified external provenance.
+    A cancelled run leaves no build or copied binary behind (Sol R4-L1): a detached watchdog that outlives the runner stops the process group of any worktree build still running, then removes the worktrees and the temporary directory.
+  - The Win64 fast bodies executed with the Win64 convention on the Linux host; every ELF, COFF, and Mach-O object, twin, and manifest passed the Section 6.3 gate.
+- **Pending native runners:** macOS `ld64 -dead_strip` link-and-execute (the Test #12 Apple arm), Windows `RtlVirtualUnwind` at every prologue and epilogue PC, physical Android 11+ TBI devices, and native AArch64 PMU timings for the no-regression rule.
+- **Fail-closed until then:** Win64 Tier 2 stays declined (the leaf driver refuses every Win64 Tier-2 outcome) until the live `RtlVirtualUnwind` gate passes; the other pending runs add evidence on their hosts and change no emitted code.
 
 ## 8. Review Closure Index
 

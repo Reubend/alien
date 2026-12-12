@@ -3847,18 +3847,28 @@ end of
                                             St
                                         );
                                         false -> case ((Opstr =:= "l.sdiv") orelse (Opstr =:= "l.srem")) of
-                                            true -> xa_be_a64_emit_divrem(
-                                                Opstr,
-                                                D0Ty,
-                                                D0Xloc,
+                                            true -> xa_be_a64_leaf_tag_div(
+                                                DataMap,
+                                                D0,
                                                 al_nth(0, Args),
                                                 al_nth(1, Args),
-                                                xa_air_inst_attrs(Ins),
                                                 LocMap,
                                                 Vmap,
                                                 Fr,
-                                                DataMap,
-                                                St
+                                                St,
+                                                xa_be_a64_emit_divrem(
+                                                    Opstr,
+                                                    D0Ty,
+                                                    D0Xloc,
+                                                    al_nth(0, Args),
+                                                    al_nth(1, Args),
+                                                    xa_air_inst_attrs(Ins),
+                                                    LocMap,
+                                                    Vmap,
+                                                    Fr,
+                                                    DataMap,
+                                                    St
+                                                )
                                             );
                                             false -> case (Opstr =:= "l.sext") of
                                                 true -> HasTy = ((is_list(Args) andalso Args =/= []) andalso (xa_air_v_op_tag(al_car(Args)) =:= 'imm-type')),
@@ -4203,18 +4213,28 @@ end of
                     false -> case (Opstr =:= "l.uge") of
                         true -> xa_be_a64_emit_cmp_b1("cs", D0Xloc, al_nth(0, Args), al_nth(1, Args), LocMap, Vmap, Fr, DataMap, St);
                         false -> case ((Opstr =:= "l.udiv") orelse (Opstr =:= "l.urem")) of
-                            true -> xa_be_a64_emit_divrem(
-                                Opstr,
-                                D0Ty,
-                                D0Xloc,
+                            true -> xa_be_a64_leaf_tag_div(
+                                DataMap,
+                                D0,
                                 al_nth(0, Args),
                                 al_nth(1, Args),
-                                xa_air_inst_attrs(Ins),
                                 LocMap,
                                 Vmap,
                                 Fr,
-                                DataMap,
-                                St
+                                St,
+                                xa_be_a64_emit_divrem(
+                                    Opstr,
+                                    D0Ty,
+                                    D0Xloc,
+                                    al_nth(0, Args),
+                                    al_nth(1, Args),
+                                    xa_air_inst_attrs(Ins),
+                                    LocMap,
+                                    Vmap,
+                                    Fr,
+                                    DataMap,
+                                    St
+                                )
                             );
                             false -> case (Opstr =:= "l.umulh") of
                                 true -> OpA = al_nth(0, Args),

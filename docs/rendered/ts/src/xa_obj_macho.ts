@@ -1233,8 +1233,13 @@ export function xaMachoNlistsStrLoop(nlists: unknown, blk: unknown, nblk: unknow
   }
 }
 
-/** Emit the 480-byte Mach-O 64-bit header, load commands (with MH_SUBSECTIONS_VIA_SYMBOLS), and 8-byte pad. */
-export function xaMachoBuildHeader(plat: unknown, minos: unknown, sdk: unknown, textSz: unknown, dataAddr: unknown, dataSz: unknown, dataOff: unknown, bssAddr: unknown, bssSz: unknown, vmsize: unknown, filesize: unknown, trelOff: unknown, nTrel: unknown, drelOff: unknown, nDrel: unknown, symOff: unknown, nsyms: unknown, strOff: unknown, strSz: unknown, nLoc: unknown, nExtdef: unknown, afterGlob: unknown, nUndef: unknown): unknown {
+/**
+ * Emit the Mach-O 64-bit header, load commands (with MH_SUBSECTIONS_VIA_SYMBOLS), and 8-byte pad: 480 bytes, or 560
+ * when `leaf` is `#(addr size off)` of the Wave 4A-1 `__ALIEN,__leaf` metadata section (a fourth `section_64` after
+ * `__bss`, `S_REGULAR | S_ATTR_DEBUG`, alignment 2^2, no relocations; Section 6.3).
+ */
+export function xaMachoBuildHeader(plat: unknown, minos: unknown, sdk: unknown, textSz: unknown, dataAddr: unknown, dataSz: unknown, dataOff: unknown, bssAddr: unknown, bssSz: unknown, vmsize: unknown, filesize: unknown, trelOff: unknown, nTrel: unknown, drelOff: unknown, nDrel: unknown, symOff: unknown, nsyms: unknown, strOff: unknown, strSz: unknown, nLoc: unknown, nExtdef: unknown, afterGlob: unknown, nUndef: unknown, leaf: unknown): unknown {
+  const fo = ((leaf === null) ? 480n : 560n);
   const a0 = (() => {
     const __th_1 = null;
     const __th_2 = xaMachoPushU32(4277009103n, __th_1);
@@ -1242,30 +1247,35 @@ export function xaMachoBuildHeader(plat: unknown, minos: unknown, sdk: unknown, 
     const __th_4 = xaMachoPushU32(0n, __th_3);
     const __th_5 = xaMachoPushU32(1n, __th_4);
     const __th_6 = xaMachoPushU32(4n, __th_5);
-    const __th_7 = xaMachoPushU32(440n, __th_6);
+    const __th_7 = xaMachoPushU32(al_wrap((fo - 40n)), __th_6);
     const __th_8 = xaMachoPushU32(8192n, __th_7);
     return xaMachoPushU32(0n, __th_8);
   })();
   const a1 = (() => {
     const __th_1 = a0;
     const __th_2 = xaMachoPushU32(25n, __th_1);
-    const __th_3 = xaMachoPushU32(312n, __th_2);
+    const __th_3 = xaMachoPushU32(al_wrap((fo - 168n)), __th_2);
     const __th_4 = xaMachoPushFixedStr("", 16n, __th_3);
     const __th_5 = xaMachoPushU64(0n, __th_4);
     const __th_6 = xaMachoPushU64(vmsize, __th_5);
-    const __th_7 = xaMachoPushU64(480n, __th_6);
+    const __th_7 = xaMachoPushU64(fo, __th_6);
     const __th_8 = xaMachoPushU64(filesize, __th_7);
     const __th_9 = xaMachoPushU32(7n, __th_8);
     const __th_10 = xaMachoPushU32(7n, __th_9);
-    const __th_11 = xaMachoPushU32(3n, __th_10);
+    const __th_11 = xaMachoPushU32(((leaf === null) ? 3n : 4n), __th_10);
     return xaMachoPushU32(0n, __th_11);
   })();
-  const a2 = (() => {
+  const a2b = (() => {
     const __th_1 = a1;
-    const __th_2 = xaMachoPushSect64("__text", "__TEXT", 0n, textSz, 480n, 4n, trelOff, nTrel, 2147484672n, __th_1);
+    const __th_2 = xaMachoPushSect64("__text", "__TEXT", 0n, textSz, fo, 4n, trelOff, nTrel, 2147484672n, __th_1);
     const __th_3 = xaMachoPushSect64("__data", "__DATA", dataAddr, dataSz, dataOff, 4n, drelOff, nDrel, 0n, __th_2);
     return xaMachoPushSect64("__bss", "__DATA", bssAddr, bssSz, 0n, 4n, 0n, 0n, 1n, __th_3);
   })();
+  const a2 = (
+    (leaf === null)
+      ? a2b
+      : xaMachoPushSect64("__leaf", "__ALIEN", al_at(leaf, 0n), al_at(leaf, 1n), al_at(leaf, 2n), 2n, 0n, 0n, 33554432n, a2b)
+  );
   const a3 = (() => {
     const __th_1 = a2;
     const __th_2 = xaMachoPushU32(50n, __th_1);
@@ -1322,23 +1332,28 @@ export function xaObjMachoEmit(bundle0: unknown): unknown {
   const textSz = al_len(textStr);
   const dataSz = al_len(dataStr);
   const bssRaw = xaObjBBss(bundle);
+  const leafStr = xaObjBLeafMeta(bundle);
+  const leafSz = ((leafStr === null) ? 0n : al_len(leafStr));
   const _schk = (
     ((!numberp(bssRaw)) ||
       (bssRaw < 0n) ||
       (textSz > 2147483647n) ||
       (dataSz > 2147483647n) ||
-      (bssRaw > 2147483647n))
+      (bssRaw > 2147483647n) ||
+      (leafSz > 2147483647n))
       ? (() => { throw new Error("xa-obj-macho-emit: section size out of 32-bit Mach-O range"); })()
       : true
   );
   const bssSz = bssRaw;
-  const fileoff = 480n;
+  const fileoff = ((leafStr === null) ? 480n : 560n);
   const dataAddr = xaMachoAlignUp(textSz, 16n);
   const textPad = al_wrap((dataAddr - textSz));
   const dataOff = al_wrap((fileoff + dataAddr));
-  const bssAddr = xaMachoAlignUp(al_wrap((dataAddr + dataSz)), 16n);
+  const leafAddr = xaMachoAlignUp(al_wrap((dataAddr + dataSz)), 4n);
+  const leafPad = ((leafStr === null) ? 0n : al_wrap((leafAddr - al_wrap((dataAddr + dataSz)))));
+  const bssAddr = xaMachoAlignUp(al_wrap((((leafStr === null) ? al_wrap((dataAddr + dataSz)) : leafAddr) + leafSz)), 16n);
   const vmsize = al_wrap((bssAddr + bssSz));
-  const filesize = al_wrap((al_wrap((dataOff + dataSz)) - fileoff));
+  const filesize = al_wrap((al_wrap((al_wrap((dataOff + dataSz)) + al_wrap((leafPad + leafSz)))) - fileoff));
   const localsIn = xaObjBLocals(bundle);
   const globalsIn = xaObjBGlobals(bundle);
   const trelocsIn = xaObjBTrelocs(bundle);
@@ -1382,7 +1397,7 @@ export function xaObjMachoEmit(bundle0: unknown): unknown {
   const dataPats = head(drelRes);
   const drelEnc = tail(drelRes);
   const nDrel = xaListLen(drelEnc);
-  const afterData = al_wrap((dataOff + dataSz));
+  const afterData = al_wrap((al_wrap((dataOff + dataSz)) + al_wrap((leafPad + leafSz))));
   const relBase = xaMachoAlignUp(afterData, 8n);
   const relPad = al_wrap((relBase - afterData));
   const trelOff = ((nTrel > 0n) ? relBase : 0n);
@@ -1402,13 +1417,15 @@ export function xaObjMachoEmit(bundle0: unknown): unknown {
   );
   const strBytes = nth(1n, stRes);
   const nlists = nth(2n, stRes);
-  const hdrStr = xaMachoBuildHeader(plat, minos, sdk, textSz, dataAddr, dataSz, dataOff, bssAddr, bssSz, vmsize, filesize, trelOff, nTrel, drelOff, nDrel, symOff, nsyms, strOff, strSz, nLoc, nExtdef, afterGlob, nUndef);
+  const hdrStr = xaMachoBuildHeader(plat, minos, sdk, textSz, dataAddr, dataSz, dataOff, bssAddr, bssSz, vmsize, filesize, trelOff, nTrel, drelOff, nDrel, symOff, nsyms, strOff, strSz, nLoc, nExtdef, afterGlob, nUndef, ((leafStr === null) ? null : [leafAddr, leafSz, al_wrap((fileoff + leafAddr))]));
   return bytesConcat(
     [
       hdrStr,
       textStr2,
       xaMachoZerosStr(textPad),
       xaMachoPatchDataStr(dataStr, 0n, dataPats, null),
+      xaMachoZerosStr(leafPad),
+      ((leafStr === null) ? "" : leafStr),
       xaMachoZerosStr(relPad),
       trelStr,
       xaMachoRelocsStrLoop(drelEnc, null, 0n, null),

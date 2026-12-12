@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 168 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 171 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -4283,6 +4283,47 @@ func xavAirTailcallTypesErr(op string, args any, cls any, env []any) *string {
 	}
 }
 
+// Normalize one trap-kind operand over every accepted spelling (bare string or symbol, `(sym k)`, `(kind k)`,
+// `(str "k")`), returning the lower-case kind string or nil.
+func xavAirTrapKindNorm(a any) *string {
+	if (stringp(a) || symbolp(a)) {
+		return xavAirId(a)
+	} else if (pairp(a) &&
+		pairp(alTail(a)) &&
+		alTruthy(member(xavAirId(alHead(a)), []any{"sym", "kind", "str"}))) {
+		k := nth(1, a)
+		if (stringp(k) || symbolp(k)) {
+			return xavAirId(k)
+		} else {
+			panic("non-exhaustive")
+		}
+	} else {
+		return nil
+	}
+}
+
+// alien-ir-verify never accepts the compiler-internal leaf-clone bailout trap kind `leaf_bail` (in any spelling):
+// it is legal only inside a verified backend leaf clone, never in user/module AIR (ALIEN-LEAF-CABI-DESIGN 5.1).
+func xavAirLeafBailErr(args any) *string {
+	if (pairp(args) && alEqual(xavAirTrapKindNorm(alHead(args)), "leaf_bail")) {
+		return "trap kind leaf_bail is reserved for compiler leaf clones"
+	} else {
+		panic("non-exhaustive")
+	}
+}
+
+// Function attributes reserved for privileged runtime modules: alien-ir-verify checks unprivileged modules only, so
+// `noguard` and `no-tc` are each rejected unconditionally (ALIEN-LEAF-CABI-DESIGN Section 5.1).
+func xavAirFnPrivAttrErr(fnName string, fnAttrs any) *string {
+	if alTruthy(xavAirListHasIdP(fnAttrs, "noguard")) {
+		return alCat(fnName, ": function attr noguard requires a privileged module")
+	} else if alTruthy(xavAirListHasIdP(fnAttrs, "no-tc")) {
+		return alCat(fnName, ": function attr no-tc requires a privileged module")
+	} else {
+		return nil
+	}
+}
+
 // Check a terminator (xa-air-v-check-term-struct): a known terminator op of the right arity, a b1 br condition, a val
 // or raw-integer switch scrutinee, val-only h.catch-ret values (the unwinder delivers them as vals), returns against
 // the function results (a var-results function may return fewer), tail-call typing, no raw ptr outside a typed
@@ -4315,6 +4356,8 @@ func xavAirCheckTermTypes(term any, env []any, pfx string) *string {
 			return xavAirTailcallTypesErr(op, args, nth(3, term), env)
 		} else if alEqual(op, "jump") {
 			return nil
+		} else if (alEqual(op, "trap") && (!(xavAirLeafBailErr(args) == nil))) {
+			return xavAirLeafBailErr(args)
 		} else {
 			return xavAirPtrOpndsErr(op, args, args, valTy, 0)
 		}
@@ -4580,12 +4623,17 @@ func xavAirVerifyFnForm(fform any, fnEffMap XaiStrSet, menv []any) (any, any) {
 								tyErr := func() any {
 									if (domErr == nil) {
 										return alOr(
-											xavAirFnSigErr(fnName, xavAirPairTys(fparams, nil), frets, vrP),
+											xavAirFnPrivAttrErr(fnName, fnAttrs),
 											func() any {
 												return alOr(
-													xavAirBlkParamsValidErr(blks, fnName),
+													xavAirFnSigErr(fnName, xavAirPairTys(fparams, nil), frets, vrP),
 													func() any {
-														return xavAirCheckBlksTypes(blks, tenv, fnName)
+														return alOr(
+															xavAirBlkParamsValidErr(blks, fnName),
+															func() any {
+																return xavAirCheckBlksTypes(blks, tenv, fnName)
+															},
+														)
 													},
 												)
 											},

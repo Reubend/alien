@@ -1,0 +1,18 @@
+;;; tests/multi_target/fixtures/leaf_cabi/pc_odd.aln -- Wave 4A-1 Test #12 framed Tier-2 kernel with callee-saved
+;;; GPRs (docs/ALIEN-LEAF-CABI-DESIGN.md Sections 3.6, 5.2). Seventeen values live at once (`e1..e14` plus `a`, `b`,
+;;; `d`) force callee-saved registers: on AArch64 exactly ONE (`stp x19, xzr` / `ldp x19, xzr`, the odd pairing with
+;;; xzr) and on x86-64 SysV rbx and r12..r15; the final generic `+` of two wide shifted words is a reachable overflow
+;;; bailout (Tier 2 on both ISAs).
+;;; Built with the Section 6.1 flags plus `-g`: -O2 --lib --strict-c-abi --strict-types --caps ffi.
+
+(def odd-cs ((a i64) (b i64) (c i64) (d i64)) -> int
+  (let* ((e1 (fxxor b (fxshl c 2))) (e2 (fxxor c (fxshl d 3))) (e3 (fxxor d (fxshl a 4))) (e4 (fxxor a (fxshl b 5)))
+         (e5 (fxxor b (fxshl c 1))) (e6 (fxxor c (fxshl d 2))) (e7 (fxxor d (fxshl a 3))) (e8 (fxxor a (fxshl b 4)))
+         (e9 (fxxor b (fxshl c 5))) (e10 (fxxor c (fxshl d 1))) (e11 (fxxor d (fxshl a 2))) (e12 (fxxor a (fxshl b 3)))
+         (e13 (fxxor b (fxshl c 4))) (e14 (fxxor c (fxshl d 5))))
+    (+ (fxshl (fxxor (fxxor (fxxor (fxxor (fxxor e1 e2) (fxxor e3 e4)) (fxxor (fxxor e5 e6) (fxxor e7 e8)))
+                            (fxxor (fxxor (fxxor e9 e10) (fxxor e11 e12)) (fxxor e13 e14)))
+                     (fxand (fxxor a b) 3))
+              24)
+       (fxshl d 29))))
+(export-c "odd_cs" odd-cs ((a i32) (b i32) (c i32) (d i32)) -> i64 :on-error -9)

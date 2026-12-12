@@ -7155,7 +7155,7 @@ function xavA64R191gV2XstrDump(fname: string, insts: readonly unknown[], adrIdx:
         [[sym("a"), sym("val")], [sym("b"), sym("val")]],
         sym("->"),
         [sym("val")],
-        [sym("attrs"), sym("noguard")],
+        [sym("attrs")],
         [
           sym("block"),
           sym("b0"),
@@ -7948,7 +7948,7 @@ export function xavA64NegR191gCasesB(): readonly unknown[] {
             [[sym("a"), sym("val")]],
             sym("->"),
             [sym("val")],
-            [sym("attrs"), sym("noguard")],
+            [sym("attrs")],
             [
               sym("block"),
               sym("b0"),
@@ -7963,7 +7963,7 @@ export function xavA64NegR191gCasesB(): readonly unknown[] {
             [[sym("a"), sym("val")]],
             sym("->"),
             [sym("val")],
-            [sym("attrs"), sym("noguard")],
+            [sym("attrs")],
             [
               sym("block"),
               sym("b0"),
@@ -8259,7 +8259,7 @@ function xavA64R191hV2StrDump(fname: string, s: string, insts: readonly unknown[
         [[sym("a"), sym("val")], [sym("b"), sym("val")]],
         sym("->"),
         [sym("val")],
-        [sym("attrs"), sym("noguard")],
+        [sym("attrs")],
         [
           sym("block"),
           sym("b0"),
@@ -8371,7 +8371,7 @@ export function xavA64NegR191hCasesB(): readonly unknown[] {
             [[sym("a"), sym("val")], [sym("b"), sym("val")]],
             sym("->"),
             [sym("val")],
-            [sym("attrs"), sym("noguard")],
+            [sym("attrs")],
             [
               sym("block"),
               sym("b0"),
@@ -8391,7 +8391,7 @@ export function xavA64NegR191hCasesB(): readonly unknown[] {
             [[sym("a"), sym("val")], [sym("b"), sym("val")]],
             sym("->"),
             [sym("val")],
-            [sym("attrs"), sym("noguard")],
+            [sym("attrs")],
             [
               sym("block"),
               sym("b0"),

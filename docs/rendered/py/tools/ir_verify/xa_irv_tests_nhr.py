@@ -2794,7 +2794,7 @@ def xav_pol_air_bound_dump(fname: str, insts: list[Any]) -> list[Any]:
                 [[sym("a"), sym("val")]],
                 sym("->"),
                 [sym("val")],
-                [sym("attrs"), sym("noguard")],
+                [sym("attrs")],
                 [sym("block"), sym("b0"), [[sym("a"), sym("val")]], [sym("ret"), sym("a")]]
             ]
         ],
@@ -3411,7 +3411,7 @@ def xav_pol_neg_t2_rmv_cases() -> list[Any]:
                             [[sym("a"), sym("val")]],
                             sym("->"),
                             [sym("val"), sym("val")],
-                            [sym("attrs"), sym("noguard"), sym("closed-world"), sym("raw-mv")],
+                            [sym("attrs"), sym("closed-world"), sym("raw-mv")],
                             [sym("block"), sym("b0"), [[sym("a"), sym("val")]], [sym("ret"), sym("a"), sym("a")]]
                         ]
                     ],
@@ -3469,7 +3469,7 @@ def xav_pol_neg_t2_rmv_cases() -> list[Any]:
                             [[sym("a"), sym("val")]],
                             sym("->"),
                             [sym("val"), sym("val")],
-                            [sym("attrs"), sym("noguard"), sym("closed-world"), sym("raw-mv")],
+                            [sym("attrs"), sym("closed-world"), sym("raw-mv")],
                             [sym("block"), sym("b0"), [[sym("a"), sym("val")]], [sym("ret"), sym("a"), sym("a")]]
                         ]
                     ],

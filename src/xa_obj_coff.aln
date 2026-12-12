@@ -557,7 +557,7 @@
 
 ;; Emit a complete PE/COFF AMD64 .obj byte list from an x86-64 ObjBundle (with optional 16th unwind field).
 (def xa-obj-coff-emit (bundle0)
-  (xa-obj-coff-emit-with-dsecs (xa-obj-prune-bss-bundle bundle0) nil))
+  (let ((b (xa-obj-prune-bss-bundle bundle0))) (xa-obj-coff-emit-with-dsecs b (xa-obj-leaf-coff-dsecs b nil))))
 
 ;;; ============================================================================
 ;;; Win64 COFF Static-Quote DAG (Pure User-Space x64, Win64 SEH-Compliant)
@@ -815,7 +815,7 @@
          (dsecs (xa-obj-coff-build-dwarf (xa-obj-coff-as-str (xa-obj-b-text bundle))
                   (xa-obj-coff-as-str (xa-obj-b-data bundle))
                   (xa-obj-b-locals bundle) (xa-obj-b-globals bundle) dbg extra)))
-    (xa-obj-coff-emit-with-dsecs bundle dsecs)))
+    (xa-obj-coff-emit-with-dsecs bundle (xa-obj-leaf-coff-dsecs bundle dsecs))))
 
 ;;; ============================================================================
 ;;; Shared AIR-L f64 Leaf Unboxing & Multi-Target x86-64 Leaf Export Helpers
@@ -847,684 +847,6 @@
 ;; True when AIR operand `o` is `(imm-type ty)`.
 (def xa-be-leaf-op-ty-p (o ty)
   (and (pairp o) (eq (car o) 'imm-type) (equal (str (nth 1 o)) ty)))
-
-;; Chase `f64-subst` replacement chains with a bounded step count.
-(def xa-be-leaf-ub-resolve (nm subst fuel)
-  (if (or (fx<= fuel 0) (not (has subst nm)))
-    nm
-    (xa-be-leaf-ub-resolve (get subst nm) subst (fx- fuel 1))))
-
-;; Pure scalar AIR-L opcode allowlist for unboxed `f64` and integer/bool leaf clones.
-(def xa-be-leaf-ub-op-ok-p (op)
-  (or (xa-be-x64-leaf-air-op-ok-p op)
-      (xa-be-x64-leaf-in-p op
-        '("l.fadd" "l.fsub" "l.fmul" "l.fdiv" "l.fsqrt" "l.fmin" "l.fmax" "l.fcmp"
-          "l.cvt.f64.i64" "l.bitcast"))))
-
-;; Check all blocks for unique block names and unique SSA definitions, building `name -> blk-index` or `'fail`.
-(def xa-be-leaf-ub-chk-ssa (blks b nb entry defs bidx)
-  (if (fx>= b nb)
-    (cons defs bidx)
-    (let* ((blk (xa-air-v-blk-at blks b))
-           (bnm (xa-air-blk-name blk))
-           (dup (and (fx> b 0) (or (has bidx bnm) (equal bnm entry))))
-           (bps (if (fx= b 0) nil (xa-air-blk-params blk)))
-           (d1 (if dup 'fail (xa-be-x64-leaf-add-defs bps defs)))
-           (insts (xa-air-blk-insts blk))
-           (d2 (if (eq d1 'fail) 'fail (xa-be-leaf-ub-chk-insts insts 0 (xa-air-v-ninsts insts) d1))))
-      (if (eq d2 'fail)
-        'fail
-        (xa-be-leaf-ub-chk-ssa blks (fx+ b 1) nb entry d2 (put bidx bnm b))))))
-
-;; Add all instruction destination SSA names of `insts[i..n)` into `defs`, failing on duplicates.
-(def xa-be-leaf-ub-chk-insts (insts i n defs)
-  (if (fx>= i n)
-    defs
-    (let ((d1 (xa-be-x64-leaf-add-defs (xa-air-inst-dsts (xa-air-v-inst-at insts i)) defs)))
-      (if (eq d1 'fail) 'fail (xa-be-leaf-ub-chk-insts insts (fx+ i 1) n d1)))))
-
-;; Seed initial `(f64-val fix-val f64-params)` maps from AIR params `fps` and FFI params `params`.
-(def xa-be-leaf-ub-seed (fps params fv fxv fp)
-  (if (or (null fps) (null params))
-    (list fv fxv fp)
-    (let ((pn (xa-air-v-param-name (car fps)))
-          (fty (xa-be-x64-param-fty (car params))))
-      (cond
-        ((equal fty "f64")
-         (xa-be-leaf-ub-seed (cdr fps) (cdr params) (put fv pn pn) fxv (put fp pn t)))
-        ((xa-be-x64-leaf-int-fty-p fty)
-         (xa-be-leaf-ub-seed (cdr fps) (cdr params) fv (put fxv pn t) fp))
-        (t (xa-be-leaf-ub-seed (cdr fps) (cdr params) fv fxv fp))))))
-
-;; Match a binary op comparing `(var x)` with `(imm-i c)` in either operand order, returning `(x . c)` or nil.
-(def xa-be-leaf-ub-var-imm (a0 a1)
-  (cond
-    ((and (xa-be-leaf-op-var-p a0) (pairp a1) (eq (car a1) 'imm-i) (numberp (nth 1 a1)))
-     (cons (nth 1 a0) (nth 1 a1)))
-    ((and (xa-be-leaf-op-var-p a1) (pairp a0) (eq (car a0) 'imm-i) (numberp (nth 1 a0)))
-     (cons (nth 1 a1) (nth 1 a0)))
-    (t nil)))
-
-;; Analyze one AIR-L instruction `ins` in block `bid`, updating unboxing state vector `st` (11 slots) or `'fail`.
-;; Slots: 0=f64-val 1=fix-val 2=k-tag 3=k-hdr 4=k-const 5=k-b1 6=f64-subst 7=drop-defs 8=opt-drop 9=allocs 10=sel-f64.
-(def xa-be-leaf-ub-scan-inst (ins bid st)
-  (let* ((op (str (xa-air-inst-op ins)))
-         (args (xa-air-inst-args ins))
-         (dsts (xa-air-inst-dsts ins))
-         (d0 (if (and (pairp dsts) (null (cdr dsts))) (xa-air-v-dst-name (car dsts)) nil))
-         (a0 (if (pairp args) (car args) nil))
-         (a1 (if (and (pairp args) (pairp (cdr args))) (nth 1 args) nil))
-         (fv (at st 0)) (fxv (at st 1)) (kt (at st 2)) (kh (at st 3))
-         (kc (at st 4)) (kb (at st 5)) (fs (at st 6)) (dd (at st 7))
-         (od (at st 8)) (al (at st 9)) (sf (at st 10)))
-    (cond
-      ((and (equal op "h.refine") d0 (xa-be-leaf-op-var-p a0))
-       (let ((v (nth 1 a0)))
-         (cond
-           ((has fv v) (vec (put fv d0 (get fv v)) fxv kt kh kc kb fs (put dd d0 t) od al sf))
-           ((has fxv v) (vec fv (put fxv d0 t) kt kh kc kb fs dd od al sf))
-           (t st))))
-      ((and (equal op "l.val.bits") d0 (xa-be-leaf-op-var-p a0))
-       (let ((v (nth 1 a0)))
-         (cond
-           ((has fv v) (vec fv fxv (put kt d0 5) kh kc kb fs (put dd d0 t) od al sf))
-           ((has fxv v) (vec fv fxv (put kt d0 0) kh kc kb fs dd od al sf))
-           (t st))))
-      ((and (equal op "l.or") d0 (xa-be-leaf-op-var-p a0) (xa-be-leaf-op-var-p a1))
-       (if (and (equal (get kt (nth 1 a0)) 0) (equal (get kt (nth 1 a1)) 0))
-         (vec fv fxv (put kt d0 0) kh kc kb fs dd od al sf)
-         st))
-      ((equal op "l.load")
-       (let ((a2 (if (fx>= (xa-list-len args) 3) (nth 2 args) nil)))
-         (cond
-           ((and d0 (xa-be-leaf-op-ty-p a0 "i64") (xa-be-leaf-op-var-p a1)
-                 (has fv (nth 1 a1)) (xa-be-leaf-op-immi-p a2 -5))
-            (vec fv fxv kt (put kh d0 t) kc kb fs (put dd d0 t) od al sf))
-           ((and d0 (xa-be-leaf-op-ty-p a0 "f64") (xa-be-leaf-op-var-p a1)
-                 (has fv (nth 1 a1)) (xa-be-leaf-op-immi-p a2 3))
-            (vec fv fxv kt kh kc kb (put fs d0 (xa-be-leaf-ub-resolve (get fv (nth 1 a1)) fs 32))
-              (put dd d0 t) od al sf))
-           (t 'fail))))
-      ((and (equal op "l.and") d0)
-       (let ((vi (xa-be-leaf-ub-var-imm a0 a1)))
-         (cond
-           ((null vi) st)
-           ((and (equal (cdr vi) 7) (equal (get kt (car vi)) 5))
-            (vec fv fxv kt kh (put kc d0 5) kb fs (put dd d0 t) od al sf))
-           ((and (equal (cdr vi) 7) (equal (get kt (car vi)) 0))
-            (vec fv fxv kt kh (put kc d0 0) kb fs dd (put od d0 t) al sf))
-           ((and (equal (cdr vi) 248) (has kh (car vi)))
-            (vec fv fxv kt kh (put kc d0 216) kb fs (put dd d0 t) od al sf))
-           (t st))))
-      ((and (or (equal op "l.eq") (equal op "l.ne")) d0)
-       (let ((vi (xa-be-leaf-ub-var-imm a0 a1)))
-         (if (and vi (has kc (car vi)))
-           (let* ((eqp (equal (get kc (car vi)) (cdr vi)))
-                  (bv (if (equal op "l.eq") eqp (not eqp)))
-                  (kb1 (put kb d0 (if bv 'true 'false))))
-             (if (has dd (car vi))
-               (vec fv fxv kt kh kc kb1 fs (put dd d0 t) od al sf)
-               (vec fv fxv kt kh kc kb1 fs dd (put od d0 t) al sf)))
-           st)))
-      ((and (equal op "l.alloc") d0 (xa-be-leaf-op-immi-p a0 16) (xa-be-leaf-op-immi-p a1 4312))
-       (vec fv fxv kt kh kc kb fs (put dd d0 t) od (put al d0 (list 'alloc bid nil)) sf))
-      ((equal op "l.store")
-       (let* ((a2 (if (fx>= (xa-list-len args) 4) (nth 2 args) nil))
-              (a3 (if (fx>= (xa-list-len args) 4) (nth 3 args) nil))
-              (p (if (xa-be-leaf-op-var-p a1) (nth 1 a1) nil))
-              (ae (if (and p (has al p)) (get al p) nil)))
-         (if (and (null dsts) (xa-be-leaf-op-ty-p a0 "f64") ae (eq (nth 0 ae) 'alloc)
-                  (equal (nth 1 ae) bid) (xa-be-leaf-op-immi-p a2 8) (xa-be-leaf-op-var-p a3))
-           (vec fv fxv kt kh kc kb fs dd od
-             (put al p (list 'stored bid (xa-be-leaf-ub-resolve (nth 1 a3) fs 32))) sf)
-           'fail)))
-      ((equal op "l.tag")
-       (let* ((p (if (xa-be-leaf-op-var-p a0) (nth 1 a0) nil))
-              (ae (if (and p (has al p)) (get al p) nil)))
-         (if (and d0 ae (eq (nth 0 ae) 'stored) (equal (nth 1 ae) bid) (xa-be-leaf-op-immi-p a1 5))
-           (vec (put fv d0 (nth 2 ae)) fxv kt kh kc kb fs (put dd d0 t) od
-             (put al p (list 'tagged bid (nth 2 ae))) sf)
-           'fail)))
-      ((equal op "call.rt")
-       (if (and d0 (fx= (xa-list-len args) 2) (pairp a0) (eq (car a0) 'imm-sym)
-                (equal (str (nth 1 a0)) "rt_f64_box") (xa-be-leaf-op-var-p a1))
-         (vec (put fv d0 (xa-be-leaf-ub-resolve (nth 1 a1) fs 32)) fxv kt kh kc kb fs (put dd d0 t) od al sf)
-         'fail))
-      ((and (equal op "l.select") d0 (fx= (xa-list-len args) 3)
-            (xa-be-leaf-op-var-p a1) (xa-be-leaf-op-var-p (nth 2 args))
-            (has fv (nth 1 a1)) (has fv (nth 1 (nth 2 args))))
-       (let ((fa (xa-be-leaf-ub-resolve (get fv (nth 1 a1)) fs 32))
-             (fb (xa-be-leaf-ub-resolve (get fv (nth 1 (nth 2 args))) fs 32)))
-         (vec (put fv d0 d0) fxv kt kh kc kb fs dd od al (put sf d0 (list a0 fa fb)))))
-      ((xa-be-leaf-ub-op-ok-p op) st)
-      (t 'fail))))
-
-;; Scan all instructions `insts[i..n)` of block `bid`, threading unboxing state `st`.
-(def xa-be-leaf-ub-scan-insts (insts i n bid st)
-  (if (or (eq st 'fail) (fx>= i n))
-    st
-    (xa-be-leaf-ub-scan-insts insts (fx+ i 1) n bid
-      (xa-be-leaf-ub-scan-inst (xa-air-v-inst-at insts i) bid st))))
-
-;; BFS over reachable blocks starting from worklist `wl`, folding proven-constant `br` terminators to `jump`.
-;; Returns `(vis folded st)` or `'fail` when a reachable block traps, jumps to entry, or fails instruction checks.
-(def xa-be-leaf-ub-scan-blks (blks bidx entry wl vis folded st)
-  (if (null wl)
-    (list vis folded st)
-    (let ((bi (car wl)))
-      (cond
-        ((has vis bi) (xa-be-leaf-ub-scan-blks blks bidx entry (cdr wl) vis folded st))
-        (t
-         (let* ((blk (xa-air-v-blk-at blks bi))
-                (insts (xa-air-blk-insts blk))
-                (st1 (xa-be-leaf-ub-scan-insts insts 0 (xa-air-v-ninsts insts) bi st)))
-           (if (eq st1 'fail)
-             'fail
-             (let* ((tm (xa-air-blk-term blk))
-                    (top (str (xa-air-term-op tm)))
-                    (targs (xa-air-term-args tm))
-                    (vis1 (put vis bi t)))
-               (cond
-                 ((and (equal top "ret") (fx= (xa-list-len targs) 1))
-                  (xa-be-leaf-ub-scan-blks blks bidx entry (cdr wl) vis1 folded st1))
-                 ((and (equal top "jump") (fx= (xa-list-len targs) 1) (xa-be-x64-leaf-bref-p (car targs))
-                       (not (equal (nth 1 (car targs)) entry)) (has bidx (nth 1 (car targs))))
-                  (xa-be-leaf-ub-scan-blks blks bidx entry (cons (get bidx (nth 1 (car targs))) (cdr wl))
-                    vis1 folded st1))
-                 ((and (equal top "br") (fx= (xa-list-len targs) 3) (xa-be-leaf-op-var-p (car targs))
-                       (xa-be-x64-leaf-bref-p (nth 1 targs)) (xa-be-x64-leaf-bref-p (nth 2 targs)))
-                  (let* ((cv (get (at st1 5) (nth 1 (car targs))))
-                         (rt (nth 1 targs)) (rf (nth 2 targs)))
-                    (cond
-                      ((eq cv 'true)
-                       (if (or (equal (nth 1 rt) entry) (not (has bidx (nth 1 rt))))
-                         'fail
-                         (xa-be-leaf-ub-scan-blks blks bidx entry (cons (get bidx (nth 1 rt)) (cdr wl))
-                           vis1 (put folded bi (xa-air-mk-term "jump" (list rt) (xa-air-term-src tm) (xa-air-term-attrs tm))) st1)))
-                      ((eq cv 'false)
-                       (if (or (equal (nth 1 rf) entry) (not (has bidx (nth 1 rf))))
-                         'fail
-                         (xa-be-leaf-ub-scan-blks blks bidx entry (cons (get bidx (nth 1 rf)) (cdr wl))
-                           vis1 (put folded bi (xa-air-mk-term "jump" (list rf) (xa-air-term-src tm) (xa-air-term-attrs tm))) st1)))
-                      ((or (equal (nth 1 rt) entry) (equal (nth 1 rf) entry)
-                           (not (has bidx (nth 1 rt))) (not (has bidx (nth 1 rf))))
-                       'fail)
-                      (t
-                       (xa-be-leaf-ub-scan-blks blks bidx entry
-                         (cons (get bidx (nth 1 rt)) (cons (get bidx (nth 1 rf)) (cdr wl)))
-                         vis1 folded st1)))))
-                 (t 'fail))))))))))
-
-;; Verify that every recognized `l.alloc` candidate in `al` reached its `'tagged` state.
-(def xa-be-leaf-ub-allocs-ok-p (ks al)
-  (cond
-    ((null ks) t)
-    ((eq (nth 0 (get al (car ks))) 'tagged) (xa-be-leaf-ub-allocs-ok-p (cdr ks) al))
-    (t nil)))
-
-;; Collect non-entry reachable block parameters and incoming edges `(target . args)` from folded terminators.
-(def xa-be-leaf-ub-edges (blks b nb vis folded edges bpm pns)
-  (cond
-    ((fx>= b nb) (list edges bpm pns))
-    ((not (has vis b))
-     (xa-be-leaf-ub-edges blks (fx+ b 1) nb vis folded edges bpm pns))
-    (t
-     (let* ((blk (xa-air-v-blk-at blks b))
-            (bps (if (fx= b 0) nil (xa-air-blk-params blk)))
-            (bnames (xa-be-x64-leaf-names bps nil))
-            (bpm1 (if (fx= b 0) bpm (put bpm (xa-air-blk-name blk) bnames)))
-            (pns1 (xa-rev-prepend bnames pns))
-            (tm (if (has folded b) (get folded b) (xa-air-blk-term blk)))
-            (top (str (xa-air-term-op tm)))
-            (ta (xa-air-term-args tm))
-            (e1 (cond
-                  ((equal top "jump") (cons (cons (nth 1 (car ta)) (nth 2 (car ta))) edges))
-                  ((equal top "br")
-                   (cons (cons (nth 1 (nth 1 ta)) (nth 2 (nth 1 ta)))
-                     (cons (cons (nth 1 (nth 2 ta)) (nth 2 (nth 2 ta))) edges)))
-                  (t edges))))
-       (xa-be-leaf-ub-edges blks (fx+ b 1) nb vis folded e1 bpm1 pns1)))))
-
-;; Promote non-entry reachable `val` block parameters whose every incoming edge passes an `f64-val`, returning
-;; `(f64-val-updated . f64-bparams-map)` or `'fail` on edge mismatch.
-(def xa-be-leaf-ub-bparams (blks nb vis folded fv0)
-  (let* ((er (xa-be-leaf-ub-edges blks 0 nb vis folded nil (map) nil))
-         (srcs (xa-be-x64-leaf-edge-srcs (nth 0 er) (nth 1 er) (map))))
-    (if (eq srcs 'fail)
-      'fail
-      (let* ((rules (xa-be-x64-leaf-bparam-rules (nth 2 er) srcs nil))
-             (seed (xa-be-x64-leaf-fm-init rules fv0))
-             (fm (xa-be-x64-leaf-fm-fix rules seed (fx+ (xa-list-len rules) 1))))
-        (if (eq fm 'fail)
-          'fail
-          (xa-be-leaf-ub-bparam-collect (nth 2 er) fm fv0 (map)))))))
-
-;; Add surviving promoted `f64` block parameters from `pns` into `(fv . fbp)`.
-(def xa-be-leaf-ub-bparam-collect (pns fm fv fbp)
-  (if (null pns)
-    (cons fv fbp)
-    (let ((p (car pns)))
-      (if (and (not (null (get fm p))) (not (has fv p)))
-        (xa-be-leaf-ub-bparam-collect (cdr pns) fm (put fv p p) (put fbp p t))
-        (xa-be-leaf-ub-bparam-collect (cdr pns) fm fv fbp)))))
-
-;; Rewrite a single AIR operand, substituting `(var v)` through `fs` (and `fv` when `unbox-p` is true).
-(def xa-be-leaf-ub-rw-op (o fv fs unbox-p)
-  (if (xa-be-leaf-op-var-p o)
-    (let* ((v (nth 1 o))
-           (v1 (if (and unbox-p (has fv v)) (get fv v) v)))
-      (list 'var (xa-be-leaf-ub-resolve v1 fs 32)))
-    o))
-
-;; Rewrite an instruction's operand list through `fs`.
-(def xa-be-leaf-ub-rw-ops (os fv fs acc)
-  (if (null os)
-    (reverse acc)
-    (xa-be-leaf-ub-rw-ops (cdr os) fv fs (cons (xa-be-leaf-ub-rw-op (car os) fv fs nil) acc))))
-
-;; Rewrite edge argument operands against target block parameter names `pns`, unboxing promoted `f64` params.
-(def xa-be-leaf-ub-rw-eargs (pns args fv fs fbp acc)
-  (if (or (null pns) (null args))
-    (reverse acc)
-    (xa-be-leaf-ub-rw-eargs (cdr pns) (cdr args) fv fs fbp
-      (cons (xa-be-leaf-ub-rw-op (car args) fv fs (has fbp (car pns))) acc))))
-
-;; Rewrite a block reference `(blk-ref name args)`.
-(def xa-be-leaf-ub-rw-bref (br bpm fv fs fbp)
-  (let ((bn (nth 1 br)))
-    (list 'blk-ref bn (xa-be-leaf-ub-rw-eargs (get bpm bn) (nth 2 br) fv fs fbp nil))))
-
-;; Rewrite one block's terminator, unboxing `ret` operands when `ret-f64-p` is set.
-(def xa-be-leaf-ub-rw-term (tm bpm fv fs fbp ret-f64-p)
-  (let ((top (str (xa-air-term-op tm)))
-        (ta (xa-air-term-args tm)))
-    (cond
-      ((equal top "ret")
-       (xa-air-mk-term "ret" (list (xa-be-leaf-ub-rw-op (car ta) fv fs ret-f64-p))
-         (xa-air-term-src tm) (xa-air-term-attrs tm)))
-      ((equal top "jump")
-       (xa-air-mk-term "jump" (list (xa-be-leaf-ub-rw-bref (car ta) bpm fv fs fbp))
-         (xa-air-term-src tm) (xa-air-term-attrs tm)))
-      ((equal top "br")
-       (xa-air-mk-term "br"
-         (list (xa-be-leaf-ub-rw-op (car ta) fv fs nil)
-               (xa-be-leaf-ub-rw-bref (nth 1 ta) bpm fv fs fbp)
-               (xa-be-leaf-ub-rw-bref (nth 2 ta) bpm fv fs fbp))
-         (xa-air-term-src tm) (xa-air-term-attrs tm)))
-      (t tm))))
-
-;; Rewrite parameter list `ps`, changing parameter types to `"f64"` for every name in `fmap`.
-(def xa-be-leaf-ub-rw-params (ps fmap acc)
-  (if (null ps)
-    (reverse acc)
-    (let* ((p (car ps))
-           (pn (xa-air-v-param-name p)))
-      (xa-be-leaf-ub-rw-params (cdr ps) fmap
-        (cons (if (has fmap pn) (list pn "f64" nil) (list pn (xa-air-v-param-type p) nil)) acc)))))
-
-;; Rewrite block instructions `insts[i..n)`, dropping unboxed/boxed/guard defs and rewriting `select-f64`.
-(def xa-be-leaf-ub-rw-insts (insts i n dd sf fv fs al acc)
-  (if (fx>= i n)
-    (xa-air-list-to-vec (reverse acc))
-    (let* ((ins (xa-air-v-inst-at insts i))
-           (op (str (xa-air-inst-op ins)))
-           (dsts (xa-air-inst-dsts ins))
-           (d0 (if (and (pairp dsts) (null (cdr dsts))) (xa-air-v-dst-name (car dsts)) nil))
-           (args (xa-air-inst-args ins)))
-      (cond
-        ((and d0 (has dd d0))
-         (xa-be-leaf-ub-rw-insts insts (fx+ i 1) n dd sf fv fs al acc))
-        ((and (equal op "l.store") (fx>= (xa-list-len args) 4)
-              (xa-be-leaf-op-var-p (nth 1 args)) (has al (nth 1 (nth 1 args))))
-         (xa-be-leaf-ub-rw-insts insts (fx+ i 1) n dd sf fv fs al acc))
-        ((and d0 (has sf d0))
-         (let ((se (get sf d0)))
-           (xa-be-leaf-ub-rw-insts insts (fx+ i 1) n dd sf fv fs al
-             (cons (xa-air-mk-inst (list (list d0 "f64")) "l.select"
-                     (list (xa-be-leaf-ub-rw-op (nth 0 se) fv fs nil)
-                           (list 'var (xa-be-leaf-ub-resolve (nth 1 se) fs 32))
-                           (list 'var (xa-be-leaf-ub-resolve (nth 2 se) fs 32)))
-                     nil (xa-air-inst-src ins) nil)
-                   acc))))
-        (t
-         (xa-be-leaf-ub-rw-insts insts (fx+ i 1) n dd sf fv fs al
-           (cons (xa-air-mk-inst dsts op (xa-be-leaf-ub-rw-ops args fv fs nil)
-                   (xa-air-inst-facts ins) (xa-air-inst-src ins) (xa-air-inst-attrs ins))
-                 acc)))))))
-
-;; Rewrite all reachable blocks `b..nb-1` into a list of clean AIR-L blocks.
-(def xa-be-leaf-ub-rw-blks (blks b nb vis folded bpm fp fbp fv fs dd sf al ret-f64-p acc)
-  (cond
-    ((fx>= b nb) (xa-air-list-to-vec (reverse acc)))
-    ((not (has vis b))
-     (xa-be-leaf-ub-rw-blks blks (fx+ b 1) nb vis folded bpm fp fbp fv fs dd sf al ret-f64-p acc))
-    (t
-     (let* ((blk (xa-air-v-blk-at blks b))
-            (tm0 (if (has folded b) (get folded b) (xa-air-blk-term blk)))
-            (bps (xa-be-leaf-ub-rw-params (xa-air-blk-params blk) (if (fx= b 0) fp fbp) nil))
-            (insts (xa-be-leaf-ub-rw-insts (xa-air-blk-insts blk) 0 (xa-air-v-ninsts (xa-air-blk-insts blk))
-                     dd sf fv fs al nil))
-            (tm (xa-be-leaf-ub-rw-term tm0 bpm fv fs fbp ret-f64-p)))
-       (xa-be-leaf-ub-rw-blks blks (fx+ b 1) nb vis folded bpm fp fbp fv fs dd sf al ret-f64-p
-         (cons (xa-air-mk-blk -1 (xa-air-blk-name blk) bps insts tm nil) acc))))))
-
-;; Check that two AIR parameter lists match in length, SSA names, and declared types.
-(def xa-be-leaf-ub-params-match-p (ps1 ps2)
-  (cond
-    ((and (null ps1) (null ps2)) t)
-    ((or (null ps1) (null ps2)) nil)
-    ((and (equal (xa-air-v-param-name (car ps1)) (xa-air-v-param-name (car ps2)))
-          (equal (str (xa-air-v-param-type (car ps1))) (str (xa-air-v-param-type (car ps2)))))
-     (xa-be-leaf-ub-params-match-p (cdr ps1) (cdr ps2)))
-    (t nil)))
-
-;; Check that rewritten entry AIR params `fps` match FFI `params` (`"f64"` iff FFI `"f64"`, else `"val"`).
-(def xa-be-leaf-ub-params-ffi-ok-p (fps params)
-  (cond
-    ((and (null fps) (null params)) t)
-    ((or (null fps) (null params)) nil)
-    ((let ((want (if (equal (xa-be-x64-param-fty (car params)) "f64") "f64" "val")))
-       (equal (str (xa-air-v-param-type (car fps))) want))
-     (xa-be-leaf-ub-params-ffi-ok-p (cdr fps) (cdr params)))
-    (t nil)))
-
-;; Add block parameter or instruction destination SSA names to `vt` (`name -> 'f64 | 'non-f64`), rejecting dupes/`f32`.
-(def xa-be-leaf-ub-add-vtype (ps vt)
-  (if (null ps)
-    vt
-    (let* ((nm (xa-air-v-dst-name (car ps)))
-           (ty (str (xa-air-v-dst-type (car ps)))))
-      (if (or (null nm) (has vt nm) (equal ty "f32"))
-        'fail
-        (xa-be-leaf-ub-add-vtype (cdr ps) (put vt nm (if (equal ty "f64") 'f64 'non-f64)))))))
-
-;; Collect `'f64 | 'non-f64` kinds for block parameter list `ps` in order.
-(def xa-be-leaf-ub-param-kinds (ps acc)
-  (if (null ps)
-    (reverse acc)
-    (xa-be-leaf-ub-param-kinds (cdr ps)
-      (cons (if (equal (str (xa-air-v-param-type (car ps))) "f64") 'f64 'non-f64) acc))))
-
-;; Collect exact AIR type strings for block parameter list `ps` in order.
-(def xa-be-leaf-ub-param-tys (ps acc)
-  (if (null ps)
-    (reverse acc)
-    (xa-be-leaf-ub-param-tys (cdr ps) (cons (str (xa-air-v-param-type (car ps))) acc))))
-
-;; Record all single-dst instruction outputs of `insts[i..n)` into `vt`, failing on multi-dst/0-dst/duplicates.
-(def xa-be-leaf-ub-vt-insts (insts i n vt)
-  (if (fx>= i n)
-    vt
-    (let* ((dsts (xa-air-inst-dsts (xa-air-v-inst-at insts i)))
-           (vt1 (if (and (pairp dsts) (null (cdr dsts))) (xa-be-leaf-ub-add-vtype dsts vt) 'fail)))
-      (if (eq vt1 'fail) 'fail (xa-be-leaf-ub-vt-insts insts (fx+ i 1) n vt1)))))
-
-;; Build `(vtype bpt bpty)` from every block param and instruction dst of rewritten `lfn`, or `'fail`.
-(def xa-be-leaf-ub-build-vt (blks b nb entry vt bpt bpty)
-  (if (fx>= b nb)
-    (list vt bpt bpty)
-    (let* ((blk (xa-air-v-blk-at blks b))
-           (bnm (xa-air-blk-name blk))
-           (bps (xa-air-blk-params blk))
-           (dup (and (fx> b 0) (or (has bpt bnm) (equal bnm entry))))
-           (vt1 (if dup 'fail (xa-be-leaf-ub-add-vtype bps vt)))
-           (insts (xa-air-blk-insts blk))
-           (vt2 (if (eq vt1 'fail) 'fail (xa-be-leaf-ub-vt-insts insts 0 (xa-air-v-ninsts insts) vt1))))
-      (if (eq vt2 'fail)
-        'fail
-        (xa-be-leaf-ub-build-vt blks (fx+ b 1) nb entry vt2
-          (if (fx= b 0) bpt (put bpt bnm (xa-be-leaf-ub-param-kinds bps nil)))
-          (if (fx= b 0) bpty (put bpty bnm (xa-be-leaf-ub-param-tys bps nil))))))))
-
-;; Classify AIR operand `o` via `vt` as `'f64`, `'non-f64`, `'meta`, or `'bad` (undefined var or disallowed literal).
-(def xa-be-leaf-ub-op-kind (o vt)
-  (if (not (pairp o))
-    'bad
-    (let ((tag (car o)))
-      (cond
-        ((eq tag 'var)
-         (if (and (pairp (cdr o)) (stringp (nth 1 o)) (has vt (nth 1 o)))
-           (get vt (nth 1 o))
-           'bad))
-        ((eq tag 'imm-f) 'f64)
-        ((or (eq tag 'imm-i) (eq tag 'imm-nil) (eq tag 'imm-t)) 'non-f64)
-        ((or (eq tag 'imm-type) (eq tag 'imm-sym) (eq tag 'imm-fact)) 'meta)
-        (t 'bad)))))
-
-;; Return the exact AIR type string of operand `o` from `valtbl`, or `""` when unknown.
-(def xa-be-leaf-ub-op-ty-str (o valtbl)
-  (let ((ty (xa-air-v-op-type o valtbl)))
-    (if (null ty) "" (str ty))))
-
-;; Verify that every operand in `os` is `'non-f64` with a raw integer (or optionally `ptr`) AIR type.
-(def xa-be-leaf-ub-all-raw-int-p (os vt valtbl allow-ptr-p)
-  (cond
-    ((null os) t)
-    ((and (eq (xa-be-leaf-ub-op-kind (car os) vt) 'non-f64)
-          (let ((ty (xa-be-leaf-ub-op-ty-str (car os) valtbl)))
-            (or (xa-air-v-raw-int-type-p ty) (and allow-ptr-p (equal ty "ptr")))))
-     (xa-be-leaf-ub-all-raw-int-p (cdr os) vt valtbl allow-ptr-p))
-    (t nil)))
-
-;; Verify exact arity and `'f64`/exact-type parity of edge arguments `args` against target param kinds `ks` and `tys`.
-(def xa-be-leaf-ub-eargs-ok-p (args ks tys vt valtbl)
-  (cond
-    ((and (null args) (null ks) (null tys)) t)
-    ((or (null args) (null ks) (null tys)) nil)
-    ((and (eq (xa-be-leaf-ub-op-kind (car args) vt) (car ks))
-          (equal (xa-be-leaf-ub-op-ty-str (car args) valtbl) (car tys)))
-     (xa-be-leaf-ub-eargs-ok-p (cdr args) (cdr ks) (cdr tys) vt valtbl))
-    (t nil)))
-
-;; Verify one block-ref terminator edge `(blk-ref tgt args)` against target block parameter signatures.
-(def xa-be-leaf-ub-edge-ok-p (br entry bpt bpty vt valtbl)
-  (and (xa-be-x64-leaf-bref-p br)
-       (let ((tgt (nth 1 br)))
-         (and (not (equal tgt entry))
-              (has bpt tgt)
-              (xa-be-leaf-ub-eargs-ok-p (nth 2 br) (get bpt tgt) (get bpty tgt) vt valtbl)))))
-
-;; Strictly type-check one rewritten leaf instruction (destination + every operand) against `vt` and `valtbl`.
-(def xa-be-leaf-ub-v-inst-p (ins vt valtbl)
-  (let* ((op (str (xa-air-inst-op ins)))
-         (args (xa-air-inst-args ins))
-         (nargs (xa-list-len args))
-         (dsts (xa-air-inst-dsts ins))
-         (dty (if (and (pairp dsts) (null (cdr dsts))) (str (xa-air-v-dst-type (car dsts))) ""))
-         (a0 (if (pairp args) (car args) nil))
-         (a1 (if (fx>= nargs 2) (nth 1 args) nil)))
-    (and (xa-be-leaf-ub-op-ok-p op)
-         (fx> (len dty) 0)
-         (cond
-           ((equal op "h.const")
-            (and (equal dty "val") (fx= nargs 1) (pairp a0)
-                 (or (eq (car a0) 'imm-i) (eq (car a0) 'imm-nil) (eq (car a0) 'imm-t))))
-           ((equal op "h.refine")
-            (and (equal dty "val") (fx= nargs 2) (eq (xa-be-leaf-ub-op-kind a0 vt) 'non-f64)
-                 (equal (xa-be-leaf-ub-op-ty-str a0 valtbl) "val") (pairp a1) (eq (car a1) 'imm-fact)))
-           ((equal op "l.val.bits")
-            (and (equal dty "i64") (fx= nargs 1) (eq (xa-be-leaf-ub-op-kind a0 vt) 'non-f64)
-                 (equal (xa-be-leaf-ub-op-ty-str a0 valtbl) "val")))
-           ((equal op "l.fix.word")
-            (and (equal dty "val") (fx= nargs 1) (eq (xa-be-leaf-ub-op-kind a0 vt) 'non-f64)
-                 (equal (xa-be-leaf-ub-op-ty-str a0 valtbl) "i64")))
-           ((equal op "l.select")
-            (and (fx= nargs 3) (not (equal dty "f32"))
-                 (eq (xa-be-leaf-ub-op-kind a0 vt) 'non-f64) (equal (xa-be-leaf-ub-op-ty-str a0 valtbl) "b1")
-                 (let ((a2 (nth 2 args))
-                       (wk (if (equal dty "f64") 'f64 'non-f64)))
-                   (and (eq (xa-be-leaf-ub-op-kind a1 vt) wk) (eq (xa-be-leaf-ub-op-kind a2 vt) wk)
-                        (equal (xa-be-leaf-ub-op-ty-str a1 valtbl) dty)
-                        (equal (xa-be-leaf-ub-op-ty-str a2 valtbl) dty)))))
-           ((xa-be-x64-leaf-in-p op '("l.fadd" "l.fsub" "l.fmul" "l.fdiv" "l.fmin" "l.fmax"))
-            (and (equal dty "f64") (fx= nargs 2)
-                 (eq (xa-be-leaf-ub-op-kind a0 vt) 'f64) (eq (xa-be-leaf-ub-op-kind a1 vt) 'f64)
-                 (equal (xa-be-leaf-ub-op-ty-str a0 valtbl) "f64") (equal (xa-be-leaf-ub-op-ty-str a1 valtbl) "f64")))
-           ((equal op "l.fsqrt")
-            (and (equal dty "f64") (fx= nargs 1) (eq (xa-be-leaf-ub-op-kind a0 vt) 'f64)
-                 (equal (xa-be-leaf-ub-op-ty-str a0 valtbl) "f64")))
-           ((equal op "l.fcmp")
-            (let ((rem (if (and (pairp args) (eq (xa-air-v-op-tag a0) 'imm-sym)) (cdr args) args)))
-              (and (equal dty "b1") (fx= (xa-list-len rem) 2)
-                   (eq (xa-be-leaf-ub-op-kind (nth 0 rem) vt) 'f64) (eq (xa-be-leaf-ub-op-kind (nth 1 rem) vt) 'f64)
-                   (equal (xa-be-leaf-ub-op-ty-str (nth 0 rem) valtbl) "f64")
-                   (equal (xa-be-leaf-ub-op-ty-str (nth 1 rem) valtbl) "f64"))))
-           ((equal op "l.cvt.f64.i64")
-            (and (equal dty "f64") (fx= nargs 1) (eq (xa-be-leaf-ub-op-kind a0 vt) 'non-f64)
-                 (equal (xa-be-leaf-ub-op-ty-str a0 valtbl) "i64")))
-           ((equal op "l.bitcast")
-            (and (or (equal dty "f64") (equal dty "i64")) (fx= nargs 2) (xa-be-leaf-op-ty-p a0 dty)
-                 (let ((k1 (xa-be-leaf-ub-op-kind a1 vt))
-                       (t1 (xa-be-leaf-ub-op-ty-str a1 valtbl)))
-                   (and (or (eq k1 'f64) (eq k1 'non-f64)) (or (equal t1 "f64") (equal t1 "i64"))))))
-           ((xa-be-x64-leaf-in-p op '("l.zext" "l.sext" "l.trunc"))
-            (let* ((has-ty (and (pairp args) (eq (xa-air-v-op-tag a0) 'imm-type)))
-                   (src (if has-ty a1 a0))
-                   (st (xa-be-leaf-ub-op-ty-str src valtbl)))
-              (and (xa-air-v-raw-int-type-p dty)
-                   (if has-ty (and (fx= nargs 2) (xa-be-leaf-op-ty-p a0 dty)) (fx= nargs 1))
-                   (eq (xa-be-leaf-ub-op-kind src vt) 'non-f64)
-                   (or (xa-air-v-raw-int-type-p st) (and (equal op "l.zext") (equal st "b1"))))))
-           ((xa-be-x64-leaf-in-p op '("l.eq" "l.ne" "l.lt" "l.le" "l.gt" "l.ge" "l.ult" "l.ule" "l.ugt" "l.uge"))
-            (and (equal dty "b1") (fx= nargs 2) (xa-be-leaf-ub-all-raw-int-p args vt valtbl t)))
-           (t
-            (and (xa-air-v-raw-int-type-p dty) (fx>= nargs 1) (xa-be-leaf-ub-all-raw-int-p args vt valtbl nil)))))))
-
-;; Verify all instructions `i..n-1` of one rewritten leaf block, also collecting fixnum rules onto `rules`.
-(def xa-be-leaf-ub-v-insts (insts i n vt valtbl rules)
-  (if (fx>= i n)
-    rules
-    (let* ((ins (xa-air-v-inst-at insts i))
-           (dsts (xa-air-inst-dsts ins))
-           (d0 (if (and (pairp dsts) (null (cdr dsts))) (xa-air-v-dst-name (car dsts)) nil)))
-      (if (not (xa-be-leaf-ub-v-inst-p ins vt valtbl))
-        'fail
-        (xa-be-leaf-ub-v-insts insts (fx+ i 1) n vt valtbl
-          (xa-be-x64-leaf-inst-rule (str (xa-air-inst-op ins)) (xa-air-inst-args ins) d0 rules))))))
-
-;; Independently verify every block, instruction, terminator, and edge of rewritten `lfn` against `vt`/`bpt`/`bpty`.
-(def xa-be-leaf-ub-verify-blks (blks b nb entry vt bpt bpty valtbl ret-air-ty rules edges rets bpm pns)
-  (if (fx>= b nb)
-    (list rules edges rets bpm pns)
-    (let* ((blk (xa-air-v-blk-at blks b))
-           (bps (if (fx= b 0) nil (xa-air-blk-params blk)))
-           (bnames (xa-be-x64-leaf-names bps nil))
-           (bpm1 (if (fx= b 0) bpm (put bpm (xa-air-blk-name blk) bnames)))
-           (pns1 (xa-rev-prepend bnames pns))
-           (insts (xa-air-blk-insts blk))
-           (r1 (xa-be-leaf-ub-v-insts insts 0 (xa-air-v-ninsts insts) vt valtbl rules))
-           (tm (xa-air-blk-term blk))
-           (top (str (xa-air-term-op tm)))
-           (ta (xa-air-term-args tm))
-           (ret-k (if (equal ret-air-ty "f64") 'f64 'non-f64)))
-      (cond
-        ((eq r1 'fail) 'fail)
-        ((and (equal top "ret") (fx= (xa-list-len ta) 1)
-              (or (xa-be-leaf-op-var-p (car ta))
-                  (and (equal ret-air-ty "f64") (pairp (car ta)) (eq (car (car ta)) 'imm-f)))
-              (eq (xa-be-leaf-ub-op-kind (car ta) vt) ret-k)
-              (equal (xa-be-leaf-ub-op-ty-str (car ta) valtbl) ret-air-ty))
-         (xa-be-leaf-ub-verify-blks blks (fx+ b 1) nb entry vt bpt bpty valtbl ret-air-ty r1 edges
-           (cons (car ta) rets) bpm1 pns1))
-        ((and (equal top "jump") (fx= (xa-list-len ta) 1)
-              (xa-be-leaf-ub-edge-ok-p (car ta) entry bpt bpty vt valtbl))
-         (xa-be-leaf-ub-verify-blks blks (fx+ b 1) nb entry vt bpt bpty valtbl ret-air-ty r1
-           (cons (cons (nth 1 (car ta)) (nth 2 (car ta))) edges) rets bpm1 pns1))
-        ((and (equal top "br") (fx= (xa-list-len ta) 3)
-              (eq (xa-be-leaf-ub-op-kind (car ta) vt) 'non-f64)
-              (equal (xa-be-leaf-ub-op-ty-str (car ta) valtbl) "b1")
-              (xa-be-leaf-ub-edge-ok-p (nth 1 ta) entry bpt bpty vt valtbl)
-              (xa-be-leaf-ub-edge-ok-p (nth 2 ta) entry bpt bpty vt valtbl))
-         (xa-be-leaf-ub-verify-blks blks (fx+ b 1) nb entry vt bpt bpty valtbl ret-air-ty r1
-           (cons (cons (nth 1 (nth 1 ta)) (nth 2 (nth 1 ta)))
-             (cons (cons (nth 1 (nth 2 ta)) (nth 2 (nth 2 ta))) edges))
-           rets bpm1 pns1))
-        (t 'fail)))))
-
-;; Independently verify rewritten leaf AIR-L function `lfn` against FFI `params` and `ret-ty` (fail-closed on any type mismatch).
-(def xa-be-leaf-ub-verify-fn (lfn params ret-ty ret-air-ty)
-  (let* ((blks (xa-air-fn-blocks lfn))
-         (nb (xa-air-v-nblks blks))
-         (valtbl (xa-air-fn-valtbl lfn))
-         (fps (xa-air-fn-params lfn))
-         (b0 (if (fx> nb 0) (xa-air-v-blk-at blks 0) nil))
-         (vtr (if (or (null b0)
-                      (not (xa-be-leaf-ub-params-match-p fps (xa-air-blk-params b0)))
-                      (not (xa-be-leaf-ub-params-ffi-ok-p fps params)))
-                'fail
-                (xa-be-leaf-ub-build-vt blks 0 nb (xa-air-blk-name b0) (map) (map) (map))))
-         (vr (if (eq vtr 'fail) 'fail
-               (xa-be-leaf-ub-verify-blks blks 0 nb (xa-air-blk-name b0) (nth 0 vtr) (nth 1 vtr) (nth 2 vtr)
-                 valtbl ret-air-ty (xa-be-x64-leaf-param-rules fps params nil) nil nil (map) nil))))
-    (if (or (eq vr 'fail) (null (nth 2 vr)))
-      nil
-      (let ((srcs (xa-be-x64-leaf-edge-srcs (nth 1 vr) (nth 3 vr) (map))))
-        (cond
-          ((eq srcs 'fail) nil)
-          ((or (equal ret-ty "i64") (equal ret-ty "int"))
-           (let* ((rules (xa-be-x64-leaf-bparam-rules (nth 4 vr) srcs (nth 0 vr)))
-                  (fm (xa-be-x64-leaf-fm-fix rules (xa-be-x64-leaf-fm-init rules (map)) (fx+ (xa-list-len rules) 1))))
-             (and (not (eq fm 'fail)) (xa-be-x64-leaf-all-fix-p (nth 2 vr) fm))))
-          (t t))))))
-
-;; Check whether `ret` values across reachable blocks `vis` are all unboxed `f64` (for `void` returning `f64`).
-(def xa-be-leaf-ub-rets-f64-p (blks b nb vis fv)
-  (cond
-    ((fx>= b nb) t)
-    ((not (has vis b)) (xa-be-leaf-ub-rets-f64-p blks (fx+ b 1) nb vis fv))
-    (t
-     (let ((tm (xa-air-blk-term (xa-air-v-blk-at blks b))))
-       (if (equal (str (xa-air-term-op tm)) "ret")
-         (let ((a0 (car (xa-air-term-args tm))))
-           (and (xa-be-leaf-op-var-p a0) (has fv (nth 1 a0))
-                (xa-be-leaf-ub-rets-f64-p blks (fx+ b 1) nb vis fv)))
-         (xa-be-leaf-ub-rets-f64-p blks (fx+ b 1) nb vis fv))))))
-
-;; Unbox an `export-c` AIR-L function `fn` with scalar `f64`/int/bool FFI signature `(params, ret-ty)` into a pure
-;; register-only AIR-L leaf function (unboxed `f64` params/returns, dead entry guards folded, `f64` boxes eliminated),
-;; returning the rebuilt verified AIR-L function or `nil` when any proof obligation fails.
-(def xa-be-leaf-unbox-air (fn params ret-ty)
-  (let* ((fps (xa-air-fn-params fn))
-         (rets (xa-air-fn-rets fn))
-         (blks (xa-air-fn-blocks fn))
-         (nb (xa-air-v-nblks blks))
-         (b0 (if (fx> nb 0) (xa-air-v-blk-at blks 0) nil))
-         (defs0 (xa-be-x64-leaf-add-defs fps (map)))
-         (ssa (if (or (null b0) (eq defs0 'fail)
-                      (not (xa-be-x64-leaf-all-val-p fps))
-                      (not (and (pairp rets) (null (cdr rets)) (xa-air-v-type-is-p (car rets) "val")))
-                      (not (fx= (xa-list-len fps) (xa-list-len params)))
-                      (not (equal (xa-be-x64-leaf-names (xa-air-blk-params b0) nil) (xa-be-x64-leaf-names fps nil))))
-                'fail
-                (xa-be-leaf-ub-chk-ssa blks 0 nb (xa-air-blk-name b0) defs0 (map)))))
-    (if (eq ssa 'fail)
-      nil
-      (let* ((sd (xa-be-leaf-ub-seed fps params (map) (map) (map)))
-             (st0 (vec (nth 0 sd) (nth 1 sd) (map) (map) (map) (map) (map) (map) (map) (map) (map)))
-             (sc (xa-be-leaf-ub-scan-blks blks (cdr ssa) (xa-air-blk-name b0) (list 0) (map) (map) st0)))
-        (if (eq sc 'fail)
-          nil
-          (let* ((vis (nth 0 sc))
-                 (folded (nth 1 sc))
-                 (st1 (nth 2 sc))
-                 (al (at st1 9))
-                 (bp (if (xa-be-leaf-ub-allocs-ok-p (map-keys al) al)
-                       (xa-be-leaf-ub-bparams blks nb vis folded (at st1 0))
-                       'fail)))
-            (if (eq bp 'fail)
-              nil
-              (let* ((fv (car bp))
-                     (fbp (cdr bp))
-                     (er (xa-be-leaf-ub-edges blks 0 nb vis folded nil (map) nil))
-                     (ret-f64-p (or (equal ret-ty "f64")
-                                    (and (equal ret-ty "void") (xa-be-leaf-ub-rets-f64-p blks 0 nb vis fv))))
-                     (ret-air-ty (if ret-f64-p "f64" "val"))
-                     (nfps (xa-be-leaf-ub-rw-params fps (nth 2 sd) nil))
-                     (nblks (xa-be-leaf-ub-rw-blks blks 0 nb vis folded (nth 1 er) (nth 2 sd) fbp
-                              fv (at st1 6) (at st1 7) (at st1 10) al ret-f64-p nil))
-                     (fn0 (xa-air-mk-fn (xa-air-fn-name fn) nfps (list ret-air-ty) 0 0 nblks nil nil nil (list "noguard")))
-                     (lfn (xa-air-opt-rebuild-fn fn0 nblks)))
-                (if (xa-be-leaf-ub-verify-fn lfn params ret-ty ret-air-ty) lfn nil)))))))))
 
 ;; SysV x86-64 volatile-only RA target for compiling register-only leaf clones (zero callee-saved registers).
 (def xa-be-x64-leaf-ra-tgt-sysv ()
@@ -1607,10 +929,10 @@
                (cons (list 27 0 reg))
                (cons (list 25 11 0))
                (xa-be-x64-leaf-chk-loop-td (cdr params) (fx+ pos 1) (fx+ gi 1) win64-p use-bias)))
-            ((or (equal fty "u64") (equal fty "c-ptr"))
+            ((or (equal fty "u64") (equal fty "c-ptr") (equal fty "leaf-ptr56"))
              (->> acc
                (cons (list 1 0 reg))
-               (cons (list 35 0 60))
+               (cons (list 35 0 (if (equal fty "leaf-ptr56") 56 60)))
                (cons (list 25 11 0))
                (xa-be-x64-leaf-chk-loop-td (cdr params) (fx+ pos 1) (fx+ gi 1) win64-p use-bias)))
             (t (xa-be-x64-leaf-chk-loop-td (cdr params) (fx+ pos 1) (fx+ gi 1) win64-p use-bias acc))))))))
@@ -1636,8 +958,8 @@
                          (cons (list 25 0 9) (cons (list 148 9 reg 10 0 0) acc))
                          (cons (list 148 0 reg 10 0 0) acc))))
                (xa-be-x64-leaf-chk-i64-or-loop (cdr params) (fx+ gi 1) t a1)))
-            ((or (equal fty "u64") (equal fty "c-ptr"))
-             (let ((a1 (cons (list 25 11 9) (cons (list 35 9 60) (cons (list 1 9 reg) acc)))))
+            ((or (equal fty "u64") (equal fty "c-ptr") (equal fty "leaf-ptr56"))
+             (let ((a1 (cons (list 25 11 9) (cons (list 35 9 (if (equal fty "leaf-ptr56") 56 60)) (cons (list 1 9 reg) acc)))))
                (xa-be-x64-leaf-chk-i64-or-loop (cdr params) (fx+ gi 1) seen-i64 a1)))
             (t (xa-be-x64-leaf-chk-i64-or-loop (cdr params) (fx+ gi 1) seen-i64 acc))))))))
 
@@ -1663,8 +985,11 @@
                (reg (if win64-p (nth gi '(1 2 8 9)) src))
                (a0 (if (not (fx= reg src)) (cons (list 1 reg src) acc) acc))
                (a1 (cond
-                     ((or (equal fty "i64") (equal fty "int") (equal fty "u64") (equal fty "c-ptr"))
+                     ((or (equal fty "i64") (equal fty "int") (equal fty "u64") (equal fty "c-ptr") (equal fty "leaf-ptr56"))
                       (cons (list 34 reg 3) a0))
+                     ((equal fty "leaf-raw64") a0)
+                     ((equal fty "leaf-rawbool")
+                      (->> a0 (cons (list 141 reg)) (cons (list 28 reg reg)) (cons (list 140 "ne" reg)) (cons (list 141 reg))))
                      ((equal fty "i32")
                       (cons (list 34 reg 3) (cons (list 145 32 reg reg) a0)))
                      ((equal fty "u32")
@@ -1680,14 +1005,20 @@
                      (t (error (cat "xa-be-x64-leaf-tag-args-td: unsupported type: " fty))))))
           (xa-be-x64-leaf-tag-args-td (cdr params) (fx+ pos 1) (fx+ gi 1) fi win64-p a1))))))
 
-;; Emit a target-aware x86-64 `--lib` leaf-entry trampoline (Linux SysV, Android `tc-r15`, or Win64 COFF).
-;; On Win64, the slow trampoline begins at non-dot local label `xa_lf_slow_<c-sym>` so `xa-obj-x64-collect-unwind`
-;; emits exact `.pdata`/`.xdata` SEH unwind info for the framed slow path while `c-sym` remains a frameless leaf.
+;; Emit a target-aware x86-64 `--lib` leaf-entry trampoline (Linux SysV, Android `tc-r15`, or Win64 COFF) in the
+;; three-symbol layout: frameless `c-sym`, then `xa_lf_fast_<c-sym>` and `xa_lf_slow_<c-sym>` (local non-dot labels;
+;; on Win64 `xa-obj-x64-collect-unwind` gives the framed slow path exact `.pdata`/`.xdata`).
 ;; The SysV v2 slow arm (`gs:` or `tc-r15`) already clears ffi-last-err with balanced rt_lib_err_active accounting.
+;; Representation tags (nil for the int-only paths) pick each argument's entry check and packing.
 (def xa-be-x64-leaf-emit-tramp-td (c-sym alien-fn params ret-ty on-err clone td)
-  (let* ((win64-p (and (not (null td)) (xa-tgt-win64-abi-p td)))
+  (xa-be-x64-leaf-emit-tramp-tags c-sym alien-fn params ret-ty on-err clone td nil))
+
+;; Tag-aware x86-64 `--lib` leaf-entry trampoline (see `xa-be-x64-leaf-emit-tramp-td`).
+(def xa-be-x64-leaf-emit-tramp-tags (c-sym alien-fn params ret-ty on-err clone td tags)
+  (let* ((eps (xa-be-leaf-entry-params params tags))
+         (win64-p (and (not (null td)) (xa-tgt-win64-abi-p td)))
          (tc-r15-p (and (not (null td)) (xa-tgt-tc-r15-p td)))
-         (l-slow (cat (if win64-p "xa_lf_slow_" ".Ltramp_slow_") c-sym))
+         (l-slow (xa-be-leaf-slow-lbl c-sym))
          (slow0 (if win64-p
                   (xa-be-x64-emit-export-c-tramp-win64-err c-sym alien-fn params ret-ty on-err)
                   (xa-be-x64-emit-export-c-tramp-sysv-v2-err c-sym alien-fn params ret-ty tc-r15-p on-err)))
@@ -1699,11 +1030,79 @@
                (cons (list 16 10 "rt_lib_init_errbuf"))
                (cons (list 31 10 255))
                (cons (list 25 11 10))))
-         (g1 (cons (list 5 "ne" l-slow) (xa-be-x64-leaf-chk-args-td params win64-p g0)))
-         (g2 (xa-be-x64-leaf-tag-args-td params 0 0 0 win64-p g1)))
+         (g1 (cons (list 5 "ne" l-slow) (xa-be-x64-leaf-chk-args-td eps win64-p g0)))
+         (g2 (xa-be-x64-leaf-tag-args-td eps 0 0 0 win64-p g1)))
     (if (equal (car slow0) (list 0 c-sym))
-      (xa-rev-prepend g2 (xa-append-fast clone (cons (list 0 l-slow) (cdr slow0))))
+      (xa-rev-prepend g2 (cons (list 0 (xa-be-leaf-fast-lbl c-sym)) (xa-append-fast clone (cons (list 0 l-slow) (cdr slow0)))))
       (error (cat "xa-be-x64-leaf-emit-tramp-td: general trampoline must start at its C symbol: " c-sym)))))
+
+;; Build the verified register-only leaf body clone of export d (target label flbl) from idx for td as
+;; `(clone . tags)` (tags nil for the int-only paths, the representation tags of a unified AIR-L clone otherwise), or
+;; nil. Unified clones holding a `(trap "leaf_bail")` decline here: lowering it needs the explicit internal clone
+;; context of the framed Tier-2 codegen (Section 3.5), never the `no-tc` attribute alone.
+(def xa-be-x64-leaf-clone-try-tags (d flbl idx td)
+  (let* ((params (xa-ffi-exp-params d))
+         (ret-ty (str (xa-ffi-exp-ret d)))
+         (c-sym (xa-ffi-exp-c-sym d))
+         (win64-p (and (not (null td)) (xa-tgt-win64-abi-p td)))
+         (hit (get idx flbl))
+         (has-f64 (or (equal ret-ty "f64") (xa-be-leaf-has-f64-p params)))
+         (name-ok (and (pairp hit)
+                       (xa-be-x64-leaf-sig-ok-td-p params ret-ty win64-p 0 0)
+                       (equal (string-downcase (str (xa-air-fn-name (car hit))))
+                         (string-downcase (str (xa-ffi-exp-alien-fn d)))))))
+    (cond
+      ((not name-ok) nil)
+      (has-f64
+       (let* ((u (xa-be-leaf-unbox-air-tags (car hit) params ret-ty))
+              (cl (if (or (null u) (xa-be-leaf-fn-has-bail-p (car u))) nil
+                    (xa-be-x64-leaf-compile-clone-tags (car u) flbl c-sym params (cdr u) win64-p td))))
+         (if (null cl) nil (cons cl (cdr u)))))
+      ((and win64-p (xa-be-x64-leaf-air-ok-p (car hit) params ret-ty))
+       (let ((cl (xa-be-x64-leaf-compile-clone (car hit) flbl c-sym params ret-ty win64-p td))) (if (null cl) nil (cons cl nil))))
+      ((and (not win64-p) (xa-be-x64-leaf-air-ok-p (car hit) params ret-ty))
+       (let ((cl (xa-be-x64-leaf-clone-ir-opts (cdr hit) flbl (cat ".Lleaf_" c-sym) (cat ".Llf_" (cat c-sym "_"))
+                   (xa-be-x64-leaf-fix-regs params 0 nil) ret-ty nil)))
+         (if (null cl) nil (cons cl nil))))
+      (t nil))))
+
+;; Legacy clone entry (shared freestanding trampolines pack arguments without representation tags): a unified clone
+;; is returned only when every tag packs identically there.
+(def xa-be-x64-leaf-clone-try (d flbl idx td)
+  (let ((r (xa-be-x64-leaf-clone-try-tags d flbl idx td)))
+    (if (and (pairp r) (xa-be-leaf-legacy-tags-p (cdr r))) (car r) nil)))
+
+;; Build the leaf-entry trampoline of export d (target label flbl) from idx for target td, or nil when proofs decline.
+;; Every eligible `--lib` export (int-only, f64, mixed, c-ptr, u64, bool) goes through the unified AIR-L pipeline and
+;; the three-symbol layout; there is no separate int-only path.
+(def xa-be-x64-leaf-tramp-try (d flbl idx td)
+  (let ((u (xa-be-x64-leaf-u-try d flbl idx td)))
+    (if (null u)
+      nil
+      (xa-be-x64-leaf-emit-tramp3 (xa-ffi-exp-c-sym d) flbl (xa-ffi-exp-params d) (str (xa-ffi-exp-ret d))
+        (xa-ffi-exp-on-error d) u td (vec-ref u 4)))))
+
+;; Compile a unified AIR-L clone with MIR `ret-conv = nil` (the converted value is already in rax/xmm0) and the
+;; tagged-argument registers taken from the representation tags.
+(def xa-be-x64-leaf-compile-clone-tags (lfn flbl c-sym params tags win64-p td)
+  (let* ((ra-tgt (if win64-p (xa-be-x64-leaf-ra-tgt-win64) (xa-be-x64-leaf-ra-tgt-sysv)))
+         (fm (put (map) (xa-air-fn-name lfn) (list flbl "")))
+         (cr (xa-be-x64-compile-fn-ra-sv-td-nhr lfn fm (map) (xa-cmod-new) nil t ra-tgt (map) td nil nil)))
+    (if (or (xa-air-err-p cr) (not (null (xa-cmod-xcmdata (nth 1 (cdr cr))))))
+      nil
+      (xa-be-x64-leaf-clone-ir-opts (nth 0 (cdr cr)) flbl (cat ".Lleaf_" c-sym) (cat ".Llf_" (cat c-sym "_"))
+        (xa-be-x64-leaf-fix-regs-tags (xa-be-leaf-entry-params params tags) (if win64-p '(1 2 8 9) '(7 6 2 1 8 9)) 0 nil)
+        (xa-be-leaf-clone-ret-ty lfn) win64-p))))
+
+;; Argument GPRs holding tagged fixnums after tag-aware entry packing (skipping `f64` params).
+(def xa-be-x64-leaf-fix-regs-tags (eps regs gi acc)
+  (if (null eps)
+    acc
+    (let ((fty (xa-be-x64-param-fty (car eps))))
+      (cond
+        ((equal fty "f64") (xa-be-x64-leaf-fix-regs-tags (cdr eps) regs gi acc))
+        ((xa-be-leaf-tagged-fty-p fty) (xa-be-x64-leaf-fix-regs-tags (cdr eps) regs (fx+ gi 1) (cons (nth gi regs) acc)))
+        (t (xa-be-x64-leaf-fix-regs-tags (cdr eps) regs (fx+ gi 1) acc))))))
 
 ;; True when x86-64 MIR instruction `ins` unconditionally defines GPR `r` without reading `r` first.
 (def xa-be-x64-leaf-pure-def-p (ins r)
@@ -1808,6 +1207,16 @@
 ;; Compile an unboxed AArch64 AIR-L leaf candidate `lfn` and verify/clone it; returns nil on any rejection.
 (def xa-be-a64-leaf-compile-clone (lfn flbl c-sym ps rt)
   (xa-be-a64-leaf-compile-clone-opts lfn flbl c-sym ps rt nil))
+
+;; Compile a unified AArch64 AIR-L clone with `ret-conv = nil` and tag-derived tagged-argument registers.
+(def xa-be-a64-leaf-compile-clone-tags (lfn flbl c-sym ps tags)
+  (let* ((fm (put (map) (xa-air-fn-name lfn) (list flbl "")))
+         (cr (xa-be-a64-compile-fn-with-tgt-sv-nhr lfn fm (map) (xa-cmod-new) nil t (xa-be-a64-leaf-ra-tgt) (map) nil))
+         (rc (xa-be-leaf-count-regs ps 0 0)))
+    (if (or (xa-air-err-p cr) (not (null (xa-cmod-xcmdata (nth 1 (cdr cr))))))
+      nil
+      (xa-be-a64-leaf-clone-fp (nth 0 (cdr cr)) flbl c-sym (xa-be-a64-leaf-fix-regs (xa-be-leaf-entry-params ps tags) 0 nil)
+        (car rc) (cdr rc) (xa-be-leaf-clone-ret-ty lfn)))))
 
 ;;; ============================================================================
 ;;; Untagged Pure-Fixnum Scalar Leaf Specialization (`xa-be-leaf-untag-air`)

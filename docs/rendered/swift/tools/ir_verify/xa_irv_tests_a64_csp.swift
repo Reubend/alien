@@ -542,7 +542,7 @@ private func xavA64CspLitI64Dump(_ fname: String, _ w: Int64, _ reloadP: Bool) -
                 [["a", "val"], ["b", "i64"], ["c", "b1"]],
                 "->",
                 ["val"],
-                ["attrs", "noguard"],
+                ["attrs"],
                 ["block", "entry", [["a", "val"], ["b", "i64"], ["c", "b1"]], ["br", "c", "b1", "b2"]],
                 ["block", "b1", nil, ["jump", "join", "b"]],
                 ["block", "b2", nil, ["jump", "join", ["i", 40]]],
@@ -652,7 +652,7 @@ private func xavA64R14PhiDump(_ prefix: String, _ mode: String) -> [Any] {
                 [["x", "val"], ["c", "b1"]],
                 "->",
                 ["val"],
-                ["attrs", "noguard"],
+                ["attrs"],
                 [
                     "block",
                     "entry",
@@ -669,7 +669,7 @@ private func xavA64R14PhiDump(_ prefix: String, _ mode: String) -> [Any] {
                 [["x", "val", ["fix"]], ["y", "val"], ["k", "i64"], ["c", "b1"]],
                 "->",
                 ["val"],
-                ["attrs", "noguard"],
+                ["attrs"],
                 [
                     "block",
                     "entry",
@@ -686,7 +686,7 @@ private func xavA64R14PhiDump(_ prefix: String, _ mode: String) -> [Any] {
                 (mode == "nonfix" ? [["x", "val", ["fix"]], ["y", "val"], ["c", "b1"]] : [["x", "val", ["fix"]], ["y", "val", ["fix"]], ["c", "b1"]]),
                 "->",
                 ["val"],
-                ["attrs", "noguard"],
+                ["attrs"],
                 [
                     "block",
                     "entry",
@@ -705,7 +705,7 @@ private func xavA64R14PhiDump(_ prefix: String, _ mode: String) -> [Any] {
                 [["x", "val"], ["c", "b1"]],
                 "->",
                 ["val"],
-                ["attrs", "noguard"],
+                ["attrs"],
                 [
                     "block",
                     "entry",
@@ -721,7 +721,7 @@ private func xavA64R14PhiDump(_ prefix: String, _ mode: String) -> [Any] {
                 [["x", "val", ["fix"]], ["y", "val"], ["k", "i64"], ["c", "b1"]],
                 "->",
                 ["val"],
-                ["attrs", "noguard"],
+                ["attrs"],
                 [
                     "block",
                     "entry",
@@ -737,7 +737,7 @@ private func xavA64R14PhiDump(_ prefix: String, _ mode: String) -> [Any] {
                 [["x", "val", ["fix"]], ["y", "val"], ["c", "b1"]],
                 "->",
                 ["val"],
-                ["attrs", "noguard"],
+                ["attrs"],
                 [
                     "block",
                     "entry",
@@ -1127,7 +1127,7 @@ private func xavA64L2AirDump(_ fname: String, _ insts: [Any]) -> [Any] {
                 [["a", "val"]],
                 "->",
                 ["val"],
-                ["attrs", "noguard"],
+                ["attrs"],
                 ["block", "b0", [["a", "val"]], ["ret", "a"]]
             ]
         ],

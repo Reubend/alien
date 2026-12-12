@@ -1,0 +1,313 @@
+;;; src/xa_be_leaf_meta.aln -- Wave 4A-1 leaf metadata section payload (docs/ALIEN-LEAF-CABI-DESIGN.md Section 6.3)
+;;;
+;;; Every `--lib` object with at least one `export-c` carries one non-allocated, read-only metadata section (ELF
+;;; `.note.alien.leaf` note descriptor, COFF `.alienlf` appended LAST, Mach-O `__ALIEN,__leaf` after `__bss`) holding
+;;; exactly this fixed little-endian schema, byte-identical in all three formats:
+;;;
+;;;   16-byte header: magic `ALNLEAF1`, u32 version 1, u32 record count n;
+;;;   n 40-byte records sorted by c_off, ten u32 fields each: name_off (into the string table), tier (0 declined,
+;;;   1, 2), text_sec_idx (1 on all three writers), reserved 0, c_off, c_len, fast_off, fast_len, slow_off, slow_len;
+;;;   a string table of NUL-terminated C symbol names (no Mach-O leading underscore).
+;;;
+;;; Tier 0 records carry zero fast and slow fields; tiers 1 and 2 have all three lengths > 0. Each length ends at the
+;;; position right after the body's last non-alignment instruction: the text bytes are decoded from the bound start
+;;; label (x86-64 with the `-g` length decoder, AArch64 one word per instruction) up to the next owner, and the tail
+;;; must be exactly the emitters' alignment fill for that position (x86-64 `xa-push-nops-raw` NOPs or `align8` zero
+;;; bytes; AArch64 `nop` words or zero words), so a record never covers fill and never stops inside an instruction.
+;;; An export whose extents cannot be derived exactly gets no record, which the qualification gate rejects.
+;;;
+;;; The per-PC unwind descriptors of `src/xa_be_leaf_unwind.aln` travel separately in ObjBundle field 17 and reach the
+;;; `-g` post-passes through their in-memory `extra` vector; they never enter an object file.
+
+;; ---------------------------------------------------------------------------------------------------------------
+;; 1. Alignment fill and body extents
+;; ---------------------------------------------------------------------------------------------------------------
+
+;; Bytes of the x86-64 `xa-push-nops-raw` fill of length n as a string (packed entries: count in bits 56..63, bytes
+;; little-endian below).
+(def xa-be-leaf-gm-nops (n)
+  (xa-dwc-bytes (xa-be-leaf-gm-unpack (reverse (xa-push-nops-raw n nil)) nil)))
+
+;; Reversed byte list of packed fill entries pks pushed onto acc.
+(def xa-be-leaf-gm-unpack (pks acc)
+  (if (null pks)
+    acc
+    (xa-be-leaf-gm-unpack (cdr pks) (xa-be-leaf-gm-unpack1 (fxand (car pks) 72057594037927935) (fxshr (car pks) 56) acc))))
+
+;; Push the low cnt bytes of v (little-endian) onto reversed acc.
+(def xa-be-leaf-gm-unpack1 (v cnt acc)
+  (if (fx<= cnt 0) acc (xa-be-leaf-gm-unpack1 (fxshr v 8) (fx- cnt 1) (cons (fxand v 255) acc))))
+
+;; Round p up to a multiple of a.
+(def xa-be-leaf-gm-up (p a) (fx* (/ (fx+ p (fx- a 1)) a) a))
+
+;; True when bytes [p, b) of text are all zero.
+(def xa-be-leaf-gm-zeros-p (text p b)
+  (cond ((fx>= p b) t) ((fx= (char-code-at text p) 0) (xa-be-leaf-gm-zeros-p text (fx+ p 1) b)) (t nil)))
+
+;; True when bytes [p, b) of text are exactly an x86-64 alignment fill for position p: `align16` / `align32` NOPs, or
+;; `align8` zero bytes. A zero-length gap is fill.
+(def xa-be-leaf-gm-x64-fill-p (text p b)
+  (or (fx= p b)
+      (and (or (fx= (xa-be-leaf-gm-up p 16) b) (fx= (xa-be-leaf-gm-up p 32) b))
+           (equal (substring text p b) (xa-be-leaf-gm-nops (fx- b p))))
+      (and (fx= (xa-be-leaf-gm-up p 8) b) (xa-be-leaf-gm-zeros-p text p b))))
+
+;; Little-endian u32 of text at p.
+(def xa-be-leaf-gm-w (text p) (xa-be-leaf-md-rd text p 4))
+
+;; True when words [p, b) are all `nop` (0xd503201f).
+(def xa-be-leaf-gm-nopw-p (text p b)
+  (cond ((fx>= p b) t) ((fx= (xa-be-leaf-gm-w text p) 3573751839) (xa-be-leaf-gm-nopw-p text (fx+ p 4) b)) (t nil)))
+
+;; True when words [p, b) are exactly an AArch64 alignment fill for position p: `align32` `nop` words, or
+;; `align8` / `align16` zero words. A zero-length gap is fill.
+(def xa-be-leaf-gm-a64-fill-p (text p b)
+  (or (fx= p b)
+      (and (fx= (xa-be-leaf-gm-up p 32) b) (xa-be-leaf-gm-nopw-p text p b))
+      (and (or (fx= (xa-be-leaf-gm-up p 8) b) (fx= (xa-be-leaf-gm-up p 16) b)) (xa-be-leaf-gm-zeros-p text p b))))
+
+;; Instruction boundaries of text from start up to b (ascending, start first), or nil unless the decode lands
+;; exactly on b. x86-64 uses the table-driven length decoder; AArch64 is one 4-byte word per instruction.
+(def xa-be-leaf-gm-bounds (text isa p b acc)
+  (cond
+    ((fx= p b) (reverse (cons p acc)))
+    ((fx> p b) nil)
+    ((equal isa "x86-64")
+     (let ((n (xa-dwc-pk-len (xa-dwc-decode text p b))))
+       (if (fx<= n 0) nil (xa-be-leaf-gm-bounds text isa (fx+ p n) b (cons p acc)))))
+    (t (xa-be-leaf-gm-bounds text isa (fx+ p 4) b (cons p acc)))))
+
+;; End of the body starting at start whose owner range stops at b: the first instruction boundary whose tail to b is
+;; exactly alignment fill, or -1 when no boundary qualifies or the decode does not land on b.
+(def xa-be-leaf-gm-end (text isa start b)
+  (if (or (fx< start 0) (fx> start b) (fx> b (string-length text)))
+    -1
+    (xa-be-leaf-gm-first-fill text isa (xa-be-leaf-gm-bounds text isa start b nil) b)))
+(def xa-be-leaf-gm-first-fill (text isa bs b)
+  (cond
+    ((null bs) -1)
+    ((if (equal isa "x86-64") (xa-be-leaf-gm-x64-fill-p text (car bs) b) (xa-be-leaf-gm-a64-fill-p text (car bs) b)) (car bs))
+    (t (xa-be-leaf-gm-first-fill text isa (cdr bs) b))))
+
+;; ---------------------------------------------------------------------------------------------------------------
+;; 2. Records
+;; ---------------------------------------------------------------------------------------------------------------
+
+;; Offset of the global text symbol named nm, or -1.
+(def xa-be-leaf-gm-goff (globals nm) (xa-be-leaf-md-off globals nm))
+
+;; Tier of export c-sym from the final code: 0 when no `xa_lf_fast_<c-sym>` body exists, 2 when its body binds the
+;; bailout label, else 1.
+(def xa-be-leaf-gm-tier (bodies c-sym isa)
+  (let ((b (xa-be-leaf-gm-body bodies c-sym)))
+    (cond ((null b) 0) ((xa-be-leaf-md-has-lbl-p (cdr b) isa (xa-be-leaf-bail-lbl c-sym)) 2) (t 1))))
+
+;; The `(c-sym . insts)` entry of bodies for c-sym, or nil.
+(def xa-be-leaf-gm-body (bodies c-sym)
+  (cond ((null bodies) nil) ((equal (car (car bodies)) c-sym) (car bodies)) (t (xa-be-leaf-gm-body (cdr bodies) c-sym))))
+
+;; One record `#(name tier c-off c-len fast-off fast-len slow-off slow-len)` for export c-sym, or nil when an extent
+;; cannot be derived exactly (the gate then reports the missing record).
+(def xa-be-leaf-gm-record (c-sym tier defs globals text isa)
+  (let* ((tsz (string-length text))
+         (c-off (xa-be-leaf-gm-goff globals c-sym))
+         (f-off (if (fx> tier 0) (xa-be-leaf-md-off defs (xa-be-leaf-fast-lbl c-sym)) 0))
+         (s-off (if (fx> tier 0) (xa-be-leaf-md-off defs (xa-be-leaf-slow-lbl c-sym)) 0)))
+    (cond
+      ((fx< c-off 0) nil)
+      ((fx= tier 0)
+       (let ((ce (xa-be-leaf-gm-end text isa c-off (xa-be-leaf-md-next defs c-off tsz))))
+         (if (fx<= ce c-off) nil (vec c-sym 0 c-off (fx- ce c-off) 0 0 0 0))))
+      ((or (fx<= f-off c-off) (fx<= s-off f-off)) nil)
+      (t
+       (let ((ce (xa-be-leaf-gm-end text isa c-off f-off))
+             (fe (xa-be-leaf-gm-end text isa f-off s-off))
+             (se (xa-be-leaf-gm-end text isa s-off (xa-be-leaf-md-next defs s-off tsz))))
+         (if (or (fx<= ce c-off) (fx<= fe f-off) (fx<= se s-off) (not (fx= (xa-be-leaf-md-next defs c-off tsz) f-off))
+                 (not (fx= (xa-be-leaf-md-next defs f-off tsz) s-off)))
+           nil
+           (vec c-sym tier c-off (fx- ce c-off) f-off (fx- fe f-off) s-off (fx- se s-off))))))))
+
+;; Records of every export of exps (nil records dropped), sorted by c_off.
+(def xa-be-leaf-gm-records (exps bodies defs globals text isa acc)
+  (if (null exps)
+    (xa-be-leaf-gm-sort acc)
+    (let* ((c (car exps)) (r (xa-be-leaf-gm-record c (xa-be-leaf-gm-tier bodies c isa) defs globals text isa)))
+      (xa-be-leaf-gm-records (cdr exps) bodies defs globals text isa (if (null r) acc (cons r acc))))))
+
+;; Insertion sort of records by c_off.
+(def xa-be-leaf-gm-sort (rs) (xa-be-leaf-gm-sort-loop rs nil))
+(def xa-be-leaf-gm-sort-loop (rs acc) (if (null rs) acc (xa-be-leaf-gm-sort-loop (cdr rs) (xa-be-leaf-gm-ins (car rs) acc nil))))
+(def xa-be-leaf-gm-ins (r xs pre)
+  (cond
+    ((null xs) (xa-rev-prepend pre (list r)))
+    ((fx<= (vec-ref r 2) (vec-ref (car xs) 2)) (xa-rev-prepend pre (cons r xs)))
+    (t (xa-be-leaf-gm-ins r (cdr xs) (cons (car xs) pre)))))
+
+;; Export C symbols of a lifecycle-carrying global list gdefs (the `--lib` lifecycle names of lib-pfx removed).
+(def xa-be-leaf-gm-exports (gdefs lib-p lib-pfx)
+  (if (not lib-p) nil (xa-be-leaf-gm-minus gdefs (xa-ffi-lifecycle-names lib-pfx) nil)))
+(def xa-be-leaf-gm-minus (xs drop acc)
+  (cond ((null xs) (reverse acc)) ((xa-be-leaf-gm-in-p (car xs) drop) (xa-be-leaf-gm-minus (cdr xs) drop acc)) (t (xa-be-leaf-gm-minus (cdr xs) drop (cons (car xs) acc)))))
+
+;; True when string x equals some element of xs.
+(def xa-be-leaf-gm-in-p (x xs) (cond ((null xs) nil) ((equal x (car xs)) t) (t (xa-be-leaf-gm-in-p x (cdr xs)))))
+
+;; ---------------------------------------------------------------------------------------------------------------
+;; 3. Encoding and decoding
+;; ---------------------------------------------------------------------------------------------------------------
+
+;; Encode records as the section payload: header, 40-byte records, string table (exact size, no padding).
+(def xa-be-leaf-gm-encode (recs)
+  (->> (xa-be-leaf-md-u (xa-list-len recs) 4 (xa-be-leaf-md-u 1 4 (xa-be-leaf-md-str "ALNLEAF1" 0 nil)))
+    (xa-be-leaf-gm-enc-recs recs 0)
+    (xa-be-leaf-gm-enc-strs recs)
+    xa-dwc-bytes))
+(def xa-be-leaf-gm-enc-recs (rs noff acc)
+  (if (null rs)
+    acc
+    (let ((r (car rs)))
+      (xa-be-leaf-gm-enc-recs (cdr rs) (fx+ noff (fx+ (len (vec-ref r 0)) 1))
+        (->> acc
+          (xa-be-leaf-md-u noff 4) (xa-be-leaf-md-u (vec-ref r 1) 4) (xa-be-leaf-md-u 1 4) (xa-be-leaf-md-u 0 4)
+          (xa-be-leaf-md-u (vec-ref r 2) 4) (xa-be-leaf-md-u (vec-ref r 3) 4) (xa-be-leaf-md-u (vec-ref r 4) 4)
+          (xa-be-leaf-md-u (vec-ref r 5) 4) (xa-be-leaf-md-u (vec-ref r 6) 4) (xa-be-leaf-md-u (vec-ref r 7) 4))))))
+(def xa-be-leaf-gm-enc-strs (rs acc)
+  (if (null rs) acc (xa-be-leaf-gm-enc-strs (cdr rs) (cons 0 (xa-be-leaf-md-str (vec-ref (car rs) 0) 0 acc)))))
+
+;; NUL-terminated string of s at p (stopping at lim), or nil when unterminated.
+(def xa-be-leaf-gm-cstr (s p lim)
+  (let ((e (xa-be-leaf-gm-nul s p lim))) (if (fx< e 0) nil (substring s p e))))
+(def xa-be-leaf-gm-nul (s p lim) (cond ((fx>= p lim) -1) ((fx= (char-code-at s p) 0) p) (t (xa-be-leaf-gm-nul s (fx+ p 1) lim))))
+
+;; Decode a section payload into records `#(name tier sec c-off c-len fast-off fast-len slow-off slow-len)`, or nil
+;; when the shape is malformed: magic, version 1, exact size `16 + 40n + strtab` (the string table ends with NUL),
+;; in-range unique names, sorted disjoint in-record ranges, the tier and zero-field rules, text_sec_idx 1, reserved 0.
+(def xa-be-leaf-gm-decode (s)
+  (if (or (not (stringp s)) (fx< (string-length s) 16) (not (equal (substring s 0 8) "ALNLEAF1")) (not (fx= (xa-be-leaf-md-rd s 8 4) 1)))
+    nil
+    (let* ((n (xa-be-leaf-md-rd s 12 4)) (sb (fx+ 16 (fx* 40 n))) (sz (string-length s)))
+      (if (or (fx> sb sz) (and (fx> n 0) (or (fx= sb sz) (not (fx= (char-code-at s (fx- sz 1)) 0)))) (and (fx= n 0) (not (fx= sb sz))))
+        nil
+        (let ((rs (xa-be-leaf-gm-dec-recs s 16 n sb sz nil)))
+          (if (and (not (eq rs 'bad)) (xa-be-leaf-gm-shape-ok-p rs -1 nil)) rs nil))))))
+(def xa-be-leaf-gm-dec-recs (s p k sb sz acc)
+  (if (fx<= k 0)
+    (reverse acc)
+    (let* ((no (xa-be-leaf-gm-f s p 0)) (nm (if (fx< (fx+ sb no) sz) (xa-be-leaf-gm-cstr s (fx+ sb no) sz) nil)))
+      (if (or (null nm) (fx= (len nm) 0) (not (fx= (xa-be-leaf-gm-f s p 2) 1)) (not (fx= (xa-be-leaf-gm-f s p 3) 0)))
+        'bad
+        (xa-be-leaf-gm-dec-recs s (fx+ p 40) (fx- k 1) sb sz
+          (cons (vec nm (xa-be-leaf-gm-f s p 1) 1 (xa-be-leaf-gm-f s p 4) (xa-be-leaf-gm-f s p 5) (xa-be-leaf-gm-f s p 6)
+                  (xa-be-leaf-gm-f s p 7) (xa-be-leaf-gm-f s p 8) (xa-be-leaf-gm-f s p 9))
+                acc))))))
+
+;; Field i (u32) of the 40-byte record at p.
+(def xa-be-leaf-gm-f (s p i) (xa-be-leaf-md-rd s (fx+ p (fx* 4 i)) 4))
+
+;; True when decoded records rs obey the tier / zero-field rules, are sorted with disjoint in-record ranges, and have
+;; unique names (prev-end the end of the previous record's last range, names the names seen).
+(def xa-be-leaf-gm-shape-ok-p (rs prev-end names)
+  (if (null rs)
+    t
+    (let* ((r (car rs)) (tier (vec-ref r 1))
+           (c0 (vec-ref r 3)) (cl (vec-ref r 4)) (f0 (vec-ref r 5)) (fl (vec-ref r 6)) (s0 (vec-ref r 7)) (sl (vec-ref r 8))
+           (ok (cond
+                 ((fx= tier 0) (and (fx> cl 0) (fx= f0 0) (fx= fl 0) (fx= s0 0) (fx= sl 0)))
+                 ((or (fx= tier 1) (fx= tier 2))
+                  (and (fx> cl 0) (fx> fl 0) (fx> sl 0) (fx<= (fx+ c0 cl) f0) (fx<= (fx+ f0 fl) s0)))
+                 (t nil)))
+           (end (if (fx= tier 0) (fx+ c0 cl) (fx+ s0 sl))))
+      (and ok (fx>= c0 prev-end) (not (xa-be-leaf-gm-in-p (vec-ref r 0) names))
+           (xa-be-leaf-gm-shape-ok-p (cdr rs) end (cons (vec-ref r 0) names))))))
+
+;; ---------------------------------------------------------------------------------------------------------------
+;; 4. Bundle attachment
+;; ---------------------------------------------------------------------------------------------------------------
+
+;; Gate payload of a final bundle: one record per export of exps, or nil when exps is empty (non-`--lib` objects and
+;; libraries without `export-c` stay byte-identical).
+(def xa-be-leaf-gm-payload (bundle code isa exps)
+  (if (null exps)
+    nil
+    (let* ((locals (xa-obj-b-locals bundle)) (globals (xa-obj-b-globals bundle))
+           (text (xa-obj-elf-payload-str (xa-obj-b-text bundle)))
+           (bodies (xa-be-leaf-md-bodies code isa nil)))
+      (xa-be-leaf-gm-encode (xa-be-leaf-gm-records exps bodies (xa-append-fast locals globals) globals text isa nil)))))
+
+;; The per-PC unwind descriptor bytes of a bundle (field 17, consumed only by the `-g` post-passes), or nil.
+(def xa-obj-b-leaf-unw (b)
+  (if (fx> (xa-list-len b) 17) (let ((m (nth 17 b))) (if (and (stringp m) (fx> (string-length m) 0)) m nil)) nil))
+
+;; Bundle b padded with nils to at least 18 fields, with field 16 set to gate and field 17 to unw.
+(def xa-be-leaf-gm-set (b gate unw)
+  (let ((n (xa-list-len b)))
+    (xa-be-leaf-md-set-nth (xa-be-leaf-md-set-nth (if (fx< n 18) (xa-append-fast b (xa-be-leaf-gm-nils (fx- 18 n) nil)) b) 16 gate 0 nil)
+      17 unw 0 nil)))
+(def xa-be-leaf-gm-nils (k acc) (if (fx<= k 0) acc (xa-be-leaf-gm-nils (fx- k 1) (cons nil acc))))
+
+;; ---------------------------------------------------------------------------------------------------------------
+;; 5. Apple qualification twin and bundle symbol manifest (Section 6.3, gate inputs only)
+;; ---------------------------------------------------------------------------------------------------------------
+;; The object CLI flags `--leaf-twin-elf` and `--leaf-twin-manifest` (compiler-only, not offered by the `alien`
+;; driver) make an Apple build write, instead of its Mach-O object, the ELF serialization of the identical pruned
+;; ObjBundle `pb` that `xa-obj-finish-a64` hands to `xa-obj-macho-emit`, or the bundle symbol manifest of `pb`
+;; (every local, global, and external symbol in bundle order with name, kind, section, and offset, then every
+;; explicit text relocation in bundle order with offset, kind, target section kind and name, and addend). The gate
+;; builds the same source three times and checks each output against the Mach-O object in both directions.
+
+;; Target descriptor td with the twin mode of opts (`"leaf-twin"`: 'elf or 'manifest) recorded in slot 9 (slot 8,
+;; the `-g` description, padded with nil when absent); td unchanged without the flag. Apple targets only.
+(def xa-obj-leaf-twin-td (td opts)
+  (let ((m (get opts "leaf-twin")) (k (if (get opts "leaf-test-short-catch") (list 'short-catch) nil)))
+    (cond
+      ((and (null m) (null k)) td)
+      ((and (not (null m)) (not (xa-tgt-apple-p td))) (error "--leaf-twin-elf / --leaf-twin-manifest require an Apple Mach-O target"))
+      ((fx>= (xa-list-len td) 9) (xa-append-fast td (cons m k)))
+      (t (xa-append-fast td (cons nil (cons m k)))))))
+
+;; True when descriptor td carries the harness-only Test #12 knob (slot 10, set only by `xa-be-leaf-st-obj-cli-short-catch`,
+;; never by a CLI flag) that leaves the AArch64 `--lib` general trampoline's catch-depth check as the short
+;; `(bcond "cs" "rt_err_catch_depth")` for the re-emitted two-export Apple negative control (Sections 3.6, 5.2).
+(def xa-obj-leaf-short-catch-p (td) (and (pairp td) (fx> (xa-list-len td) 10) (eq (nth 10 td) 'short-catch)))
+
+;; Twin mode of a target descriptor ('elf, 'manifest, or nil).
+(def xa-obj-leaf-twin-mode (td) (if (and (pairp td) (fx> (xa-list-len td) 9)) (nth 9 td) nil))
+
+;; The Apple object bytes of pruned bundle pb: the Mach-O object, or in twin mode the ELF twin or the manifest text.
+(def xa-obj-leaf-apple-emit (pb td)
+  (let ((m (xa-obj-leaf-twin-mode td)))
+    (cond ((eq m 'elf) (xa-obj-elf-emit pb)) ((eq m 'manifest) (xa-obj-leaf-manifest pb)) (t (xa-obj-macho-emit pb)))))
+
+;; True when b is a twin output (ELF bytes or manifest text), which the Mach-O `-g` post-pass leaves unchanged.
+(def xa-obj-leaf-twin-bytes-p (b)
+  (and (stringp b) (fx>= (string-length b) 4)
+       (or (equal (substring b 0 4) (xa-dwc-bytes (list 70 76 69 127))) (equal (substring b 0 4) "(ali"))))
+
+;; Manifest text of bundle b: `(alien-leaf-manifest 1 (locals ...) (globals ...) (exts ...) (trelocs ...))`, each
+;; symbol `("name" sec off kind)` and each relocation `(off kind skind "name" addend)`.
+(def xa-obj-leaf-manifest (b)
+  (bytes-concat
+    (list "(alien-leaf-manifest 1\n (locals" (xa-obj-leaf-mf-syms (xa-obj-b-locals b) nil) ")\n (globals"
+          (xa-obj-leaf-mf-syms (xa-obj-b-globals b) nil) ")\n (exts" (xa-obj-leaf-mf-strs (xa-obj-b-exts b) nil) ")\n (trelocs"
+          (xa-obj-leaf-mf-rels (xa-obj-b-trelocs b) nil) "))\n")))
+(def xa-obj-leaf-mf-q (s) (cat "\"" (str s) "\""))
+(def xa-obj-leaf-mf-syms (ss acc)
+  (if (null ss)
+    (bytes-concat (reverse acc))
+    (let ((s (car ss)))
+      (xa-obj-leaf-mf-syms (cdr ss)
+        (cons (cat "\n  (" (xa-obj-leaf-mf-q (xa-obj-sym-name s)) " " (str (xa-obj-sym-sec s)) " " (str (xa-obj-sym-off s)) " "
+                (let ((k (xa-obj-sym-kind s))) (if (null k) "none" (str k))) ")")
+              acc)))))
+(def xa-obj-leaf-mf-strs (ss acc)
+  (if (null ss) (bytes-concat (reverse acc)) (xa-obj-leaf-mf-strs (cdr ss) (cons (cat " " (xa-obj-leaf-mf-q (car ss))) acc))))
+(def xa-obj-leaf-mf-rels (rs acc)
+  (if (null rs)
+    (bytes-concat (reverse acc))
+    (let ((r (car rs)))
+      (xa-obj-leaf-mf-rels (cdr rs)
+        (cons (cat "\n  (" (str (xa-obj-tr-off r)) " " (str (xa-obj-tr-kind r)) " " (str (xa-obj-tr-skind r)) " "
+                (xa-obj-leaf-mf-q (xa-obj-lbl-name (xa-obj-tr-sname r))) " " (str (xa-obj-tr-addend r)) ")")
+              acc)))))

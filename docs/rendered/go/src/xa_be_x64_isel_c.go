@@ -1081,7 +1081,7 @@ func xaBeX64LowerInstOpLb(ins any, ipos any, airFn any, ctx any, st any, opstr a
 			return xaBeX64EmitF64BitsXmm(bits, xaBeX64OpXmmId(d0Xloc), st)
 		} else if (alEqual(dty, "f32") && alEq(xaAirVOpTag(srcOp), alSym("imm-f"))) {
 			dx := xaBeX64OpXmmId(d0Xloc)
-			tx := func() any { if (dx >= 0) { return dx }; return xaBeX64PickXmmTemp(nil) }()
+			tx := func() any { if (dx >= 0) { return dx }; return xaBeX64PickXmmTemp(fr, nil) }()
 			tmp0 := xaBeX64FrTmp0(fr)
 			s0 := func() any { if (dx < 0) { return xaBeX64EmitXmmTmpSave(fr, 5, tmp0, tx, st) }; return st }()
 			s1 := func() any {
@@ -1187,7 +1187,7 @@ func xaBeX64LowerInstOpLc(ins any, ipos any, airFn any, ctx any, st any, opstr a
 		dx := xaBeX64OpGprId(d0Xloc)
 		rD := func() any { if (dx >= 0) { return dx }; return 11 }()
 		sx := xaBeX64VOpXid(alHead(args), locMap, vmap, fr)
-		tx := xaBeX64PickXmmTemp(nil)
+		tx := xaBeX64PickXmmTemp(fr, nil)
 		tmp0 := xaBeX64FrTmp0(fr)
 		s0 := func() any {
 			if (sx >= 0) {
@@ -1203,7 +1203,7 @@ func xaBeX64LowerInstOpLc(ins any, ipos any, airFn any, ctx any, st any, opstr a
 		return xaBeX64StoreGpr(d0Xloc, rD, s0)
 	} else if alEqual(opstr, "l.cvt.f64.i64") {
 		dx := xaBeX64OpXmmId(d0Xloc)
-		tx := func() any { if (dx >= 0) { return dx }; return xaBeX64PickXmmTemp(nil) }()
+		tx := func() any { if (dx >= 0) { return dx }; return xaBeX64PickXmmTemp(fr, nil) }()
 		tmp0 := xaBeX64FrTmp0(fr)
 		s0 := func() any { if (dx < 0) { return xaBeX64EmitXmmTmpSave(fr, 5, tmp0, tx, st) }; return st }()
 		s1 := func() any {
@@ -1219,7 +1219,7 @@ func xaBeX64LowerInstOpLc(ins any, ipos any, airFn any, ctx any, st any, opstr a
 		}
 	} else if alEqual(opstr, "l.cvt.f32.f64") {
 		dx := xaBeX64OpXmmId(d0Xloc)
-		tx := func() any { if (dx >= 0) { return dx }; return xaBeX64PickXmmTemp(nil) }()
+		tx := func() any { if (dx >= 0) { return dx }; return xaBeX64PickXmmTemp(fr, nil) }()
 		tmp0 := xaBeX64FrTmp0(fr)
 		s0 := func() any { if (dx < 0) { return xaBeX64EmitXmmTmpSave(fr, 5, tmp0, tx, st) }; return st }()
 		s1 := func() any {
@@ -1235,7 +1235,7 @@ func xaBeX64LowerInstOpLc(ins any, ipos any, airFn any, ctx any, st any, opstr a
 		}
 	} else if alEqual(opstr, "l.cvt.f64.f32") {
 		dx := xaBeX64OpXmmId(d0Xloc)
-		tx := func() any { if (dx >= 0) { return dx }; return xaBeX64PickXmmTemp(nil) }()
+		tx := func() any { if (dx >= 0) { return dx }; return xaBeX64PickXmmTemp(fr, nil) }()
 		tmp0 := xaBeX64FrTmp0(fr)
 		s0 := func() any { if (dx < 0) { return xaBeX64EmitXmmTmpSave(fr, 5, tmp0, tx, st) }; return st }()
 		s1 := func() any {
@@ -1389,7 +1389,7 @@ func xaBeX64LowerInstOpLf(ins any, ipos any, airFn any, ctx any, st any, opstr a
 		f32P := alEqual(alStr(d0Ty), "f32")
 		ety := func() any { if alTruthy(f32P) { return "f32" }; return "f64" }()
 		dx := xaBeX64OpXmmId(d0Xloc)
-		tx := func() any { if (dx >= 0) { return dx }; return xaBeX64PickXmmTemp(nil) }()
+		tx := func() any { if (dx >= 0) { return dx }; return xaBeX64PickXmmTemp(fr, nil) }()
 		tmp0 := xaBeX64FrTmp0(fr)
 		s0 := func() any { if (dx < 0) { return xaBeX64EmitXmmTmpSave(fr, 5, tmp0, tx, st) }; return st }()
 		s1 := xaBeX64LoadOpXmmTyped(alHead(args), ety, tx, locMap, vmap, fr, dataMap, s0)
@@ -1665,18 +1665,28 @@ func xaBeX64LowerInstOpLu(ins any, ipos any, airFn any, ctx any, st any, opstr a
 	} else if alEqual(opstr, "l.uge") {
 		return xaBeX64EmitCmpB1("ae", d0Xloc, nth(0, args), nth(1, args), locMap, vmap, fr, dataMap, st)
 	} else if (alEqual(opstr, "l.udiv") || alEqual(opstr, "l.urem")) {
-		return xaBeX64EmitDivrem(
-			opstr,
-			d0Ty,
-			d0Xloc,
+		return xaBeX64LeafTagDiv(
+			dataMap,
+			d0,
 			nth(0, args),
 			nth(1, args),
-			xaAirInstAttrs(ins),
 			locMap,
 			vmap,
 			fr,
-			dataMap,
 			st,
+			xaBeX64EmitDivrem(
+				opstr,
+				d0Ty,
+				d0Xloc,
+				nth(0, args),
+				nth(1, args),
+				xaAirInstAttrs(ins),
+				locMap,
+				vmap,
+				fr,
+				dataMap,
+				st,
+			),
 		)
 	} else if alEqual(opstr, "l.umulh") {
 		return xaBeX64EmitMulWide(63, nth(0, args), nth(1, args), nil, d0Xloc, locMap, vmap, fr, dataMap, st)
@@ -1974,18 +1984,28 @@ func xaBeX64LowerInstOpLs(ins any, ipos any, airFn any, ctx any, st any, opstr a
 			st,
 		)
 	} else if (alEqual(opstr, "l.sdiv") || alEqual(opstr, "l.srem")) {
-		return xaBeX64EmitDivrem(
-			opstr,
-			d0Ty,
-			d0Xloc,
+		return xaBeX64LeafTagDiv(
+			dataMap,
+			d0,
 			nth(0, args),
 			nth(1, args),
-			xaAirInstAttrs(ins),
 			locMap,
 			vmap,
 			fr,
-			dataMap,
 			st,
+			xaBeX64EmitDivrem(
+				opstr,
+				d0Ty,
+				d0Xloc,
+				nth(0, args),
+				nth(1, args),
+				xaAirInstAttrs(ins),
+				locMap,
+				vmap,
+				fr,
+				dataMap,
+				st,
+			),
 		)
 	} else if (alEqual(opstr, "l.store.rel") || alEqual(opstr, "l.store.sc")) {
 		hasTy := (pairp(args) && alEq(xaAirVOpTag(alHead(args)), alSym("imm-type")))

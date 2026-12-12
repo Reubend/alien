@@ -1513,8 +1513,11 @@ func xaMachoNlistsStrLoop(nlists any, blk any, nblk any, done any) any {
 	}
 }
 
-// Emit the 480-byte Mach-O 64-bit header, load commands (with MH_SUBSECTIONS_VIA_SYMBOLS), and 8-byte pad.
-func xaMachoBuildHeader(plat any, minos any, sdk any, textSz any, dataAddr any, dataSz any, dataOff any, bssAddr any, bssSz any, vmsize any, filesize any, trelOff any, nTrel any, drelOff any, nDrel any, symOff any, nsyms any, strOff any, strSz any, nLoc any, nExtdef any, afterGlob any, nUndef any) any {
+// Emit the Mach-O 64-bit header, load commands (with MH_SUBSECTIONS_VIA_SYMBOLS), and 8-byte pad: 480 bytes, or 560
+// when `leaf` is `#(addr size off)` of the Wave 4A-1 `__ALIEN,__leaf` metadata section (a fourth `section_64` after
+// `__bss`, `S_REGULAR | S_ATTR_DEBUG`, alignment 2^2, no relocations; Section 6.3).
+func xaMachoBuildHeader(plat any, minos any, sdk any, textSz any, dataAddr any, dataSz any, dataOff any, bssAddr any, bssSz any, vmsize any, filesize any, trelOff any, nTrel any, drelOff any, nDrel any, symOff any, nsyms any, strOff any, strSz any, nLoc any, nExtdef any, afterGlob any, nUndef any, leaf any) any {
+	fo := func() any { if (leaf == nil) { return 480 }; return 560 }()
 	a0 := func() any {
 		__th_1 := nil
 		__th_2 := xaMachoPushU32(4277009103, __th_1)
@@ -1522,29 +1525,47 @@ func xaMachoBuildHeader(plat any, minos any, sdk any, textSz any, dataAddr any, 
 		__th_4 := xaMachoPushU32(0, __th_3)
 		__th_5 := xaMachoPushU32(1, __th_4)
 		__th_6 := xaMachoPushU32(4, __th_5)
-		__th_7 := xaMachoPushU32(440, __th_6)
+		__th_7 := xaMachoPushU32(alWrap((fo - 40)), __th_6)
 		__th_8 := xaMachoPushU32(8192, __th_7)
 		return xaMachoPushU32(0, __th_8)
 	}()
 	a1 := func() any {
 		__th_1 := a0
 		__th_2 := xaMachoPushU32(25, __th_1)
-		__th_3 := xaMachoPushU32(312, __th_2)
+		__th_3 := xaMachoPushU32(alWrap((fo - 168)), __th_2)
 		__th_4 := xaMachoPushFixedStr("", 16, __th_3)
 		__th_5 := xaMachoPushU64(0, __th_4)
 		__th_6 := xaMachoPushU64(vmsize, __th_5)
-		__th_7 := xaMachoPushU64(480, __th_6)
+		__th_7 := xaMachoPushU64(fo, __th_6)
 		__th_8 := xaMachoPushU64(filesize, __th_7)
 		__th_9 := xaMachoPushU32(7, __th_8)
 		__th_10 := xaMachoPushU32(7, __th_9)
-		__th_11 := xaMachoPushU32(3, __th_10)
+		__th_11 := xaMachoPushU32(func() any { if (leaf == nil) { return 3 }; return 4 }(), __th_10)
 		return xaMachoPushU32(0, __th_11)
 	}()
-	a2 := func() any {
+	a2b := func() any {
 		__th_1 := a1
-		__th_2 := xaMachoPushSect64("__text", "__TEXT", 0, textSz, 480, 4, trelOff, nTrel, 2147484672, __th_1)
+		__th_2 := xaMachoPushSect64("__text", "__TEXT", 0, textSz, fo, 4, trelOff, nTrel, 2147484672, __th_1)
 		__th_3 := xaMachoPushSect64("__data", "__DATA", dataAddr, dataSz, dataOff, 4, drelOff, nDrel, 0, __th_2)
 		return xaMachoPushSect64("__bss", "__DATA", bssAddr, bssSz, 0, 4, 0, 0, 1, __th_3)
+	}()
+	a2 := func() any {
+		if (leaf == nil) {
+			return a2b
+		} else {
+			return xaMachoPushSect64(
+				"__leaf",
+				"__ALIEN",
+				alAt(leaf, 0),
+				alAt(leaf, 1),
+				alAt(leaf, 2),
+				2,
+				0,
+				0,
+				33554432,
+				a2b,
+			)
+		}
 	}()
 	a3 := func() any {
 		__th_1 := a2
@@ -1596,25 +1617,33 @@ func xaObjMachoEmit(bundle0 any) any {
 	textSz := alLen(textStr)
 	dataSz := alLen(dataStr)
 	bssRaw := xaObjBBss(bundle)
+	leafStr := xaObjBLeafMeta(bundle)
+	leafSz := func() any { if (leafStr == nil) { return 0 }; return alLen(leafStr) }()
 	_schk := func() any {
 		if ((!numberp(bssRaw)) ||
 			(bssRaw < 0) ||
 			(textSz > 2147483647) ||
 			(dataSz > 2147483647) ||
-			(bssRaw > 2147483647)) {
+			(bssRaw > 2147483647) ||
+			(leafSz > 2147483647)) {
 			panic("xa-obj-macho-emit: section size out of 32-bit Mach-O range")
 		} else {
 			return true
 		}
 	}()
 	bssSz := bssRaw
-	fileoff := 480
+	fileoff := func() any { if (leafStr == nil) { return 480 }; return 560 }()
 	dataAddr := xaMachoAlignUp(textSz, 16)
 	textPad := alWrap((dataAddr - textSz))
 	dataOff := alWrap((fileoff + dataAddr))
-	bssAddr := xaMachoAlignUp(alWrap((dataAddr + dataSz)), 16)
+	leafAddr := xaMachoAlignUp(alWrap((dataAddr + dataSz)), 4)
+	leafPad := func() any { if (leafStr == nil) { return 0 }; return alWrap((leafAddr - alWrap((dataAddr + dataSz)))) }()
+	bssAddr := xaMachoAlignUp(
+		alWrap((func() any { if (leafStr == nil) { return alWrap((dataAddr + dataSz)) }; return leafAddr }() + leafSz)),
+		16,
+	)
 	vmsize := alWrap((bssAddr + bssSz))
-	filesize := alWrap((alWrap((dataOff + dataSz)) - fileoff))
+	filesize := alWrap((alWrap((alWrap((dataOff + dataSz)) + alWrap((leafPad + leafSz)))) - fileoff))
 	localsIn := xaObjBLocals(bundle)
 	globalsIn := xaObjBGlobals(bundle)
 	trelocsIn := xaObjBTrelocs(bundle)
@@ -1714,7 +1743,7 @@ func xaObjMachoEmit(bundle0 any) any {
 	dataPats := alHead(drelRes)
 	drelEnc := alTail(drelRes)
 	nDrel := xaListLen(drelEnc)
-	afterData := alWrap((dataOff + dataSz))
+	afterData := alWrap((alWrap((dataOff + dataSz)) + alWrap((leafPad + leafSz))))
 	relBase := xaMachoAlignUp(afterData, 8)
 	relPad := alWrap((relBase - afterData))
 	trelOff := func() any { if (nTrel > 0) { return relBase }; return 0 }()
@@ -1751,6 +1780,7 @@ func xaObjMachoEmit(bundle0 any) any {
 		nExtdef,
 		afterGlob,
 		nUndef,
+		func() any { if (leafStr == nil) { return nil }; return []any{leafAddr, leafSz, alWrap((fileoff + leafAddr))} }(),
 	)
 	return bytesConcat(
 		[]any{
@@ -1758,6 +1788,8 @@ func xaObjMachoEmit(bundle0 any) any {
 			textStr2,
 			xaMachoZerosStr(textPad),
 			xaMachoPatchDataStr(dataStr, 0, dataPats, nil),
+			xaMachoZerosStr(leafPad),
+			func() any { if (leafStr == nil) { return "" }; return leafStr }(),
 			xaMachoZerosStr(relPad),
 			trelStr,
 			xaMachoRelocsStrLoop(drelEnc, nil, 0, nil),

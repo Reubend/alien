@@ -1,0 +1,1401 @@
+;;; src/xa_be_leaf_iv.aln -- Width-safe SSA interval domain for unified TC-free leaf clones (Wave 4A-1)
+;;; docs/ALIEN-LEAF-CABI-DESIGN.md Section 3.3: every 64-bit word carries `(S, U, Z)` (signed view, unsigned view of
+;;; the SAME word, re-derived `low3-zero` bit). `xa-be-leaf-unbox-air` and the translation validator
+;;; `xa-be-leaf-ub-verify-fn` run this identical abstract interpretation; neither trusts AIR `facts` or attributes.
+;;; All bounds are exact arbitrary-precision integers (no 64-bit wrap can fake an overflow test).
+;;; Pure Stage-0, xa-be-leaf-iv- namespace.
+
+;;; ============================================================================
+;;; 1. Abstract Values `#(lo hi ulo uhi z)` (or 'bot on an unreachable edge only)
+;;; ============================================================================
+
+;; 2^63, 2^64 and the signed/unsigned word bounds.
+(def xa-be-leaf-iv-p63 () 9223372036854775808)
+(def xa-be-leaf-iv-p64 () 18446744073709551616)
+(def xa-be-leaf-iv-smin () -9223372036854775808)
+(def xa-be-leaf-iv-smax () 9223372036854775807)
+(def xa-be-leaf-iv-umax () 18446744073709551615)
+
+;; Exact integer minimum / maximum.
+(def xa-be-leaf-iv-min (a b) (if (< a b) a b))
+(def xa-be-leaf-iv-max (a b) (if (< a b) b a))
+
+;; Exact 2^k for 0 <= k.
+(def xa-be-leaf-iv-pow2 (k) (xa-be-leaf-iv-pow2-acc k 1))
+(def xa-be-leaf-iv-pow2-acc (k acc) (if (fx<= k 0) acc (xa-be-leaf-iv-pow2-acc (fx- k 1) (* 2 acc))))
+
+;; Floor division of exact integer x by positive d (exact for negative x too).
+(def xa-be-leaf-iv-fdiv (x d) (/ (- x (mod x d)) d))
+
+;; Round x up / down to a multiple of 8.
+(def xa-be-leaf-iv-ceil8 (x) (if (= (mod x 8) 0) x (+ x (- 8 (mod x 8)))))
+(def xa-be-leaf-iv-floor8 (x) (- x (mod x 8)))
+
+;; Smallest 2^k - 1 >= max(a, b) for non-negative a, b (`bit_ceil_mask`).
+(def xa-be-leaf-iv-bcm (a b)
+  (xa-be-leaf-iv-bcm-loop (xa-be-leaf-iv-max a b) 0))
+(def xa-be-leaf-iv-bcm-loop (m acc)
+  (if (<= m acc) acc (xa-be-leaf-iv-bcm-loop m (+ (* acc 2) 1))))
+
+;; Put every `key value` pair of the flat list kvs into map m.
+(def xa-be-leaf-iv-puts (m kvs)
+  (if (or (null kvs) (null (cdr kvs))) m (xa-be-leaf-iv-puts (put m (car kvs) (nth 1 kvs)) (cdr (cdr kvs)))))
+
+;; Field accessors.
+(def xa-be-leaf-iv-lo (v) (vec-ref v 0))
+(def xa-be-leaf-iv-hi (v) (vec-ref v 1))
+(def xa-be-leaf-iv-ulo (v) (vec-ref v 2))
+(def xa-be-leaf-iv-uhi (v) (vec-ref v 3))
+(def xa-be-leaf-iv-z (v) (vec-ref v 4))
+
+;; The top word `(top_s, top_u, Z = false)`.
+(def xa-be-leaf-iv-top ()
+  (vec (xa-be-leaf-iv-smin) (xa-be-leaf-iv-smax) 0 (xa-be-leaf-iv-umax) nil))
+
+;; True when AV v is the top word.
+(def xa-be-leaf-iv-top-p (v)
+  (and (vecp v) (= (xa-be-leaf-iv-lo v) (xa-be-leaf-iv-smin)) (= (xa-be-leaf-iv-hi v) (xa-be-leaf-iv-smax))
+       (= (xa-be-leaf-iv-ulo v) 0) (= (xa-be-leaf-iv-uhi v) (xa-be-leaf-iv-umax)) (not (xa-be-leaf-iv-z v))))
+
+;; One bridging + Z-rounding pass: `lo >= 0 -> U := U intersect S`, `uhi <= 2^63 - 1 -> S := S intersect U` (the ONLY
+;; cross-view inference), and `Z` rounds both views inward to multiples of 8.
+(def xa-be-leaf-iv-bridge (lo hi ulo uhi z)
+  (let* ((u1lo (if (>= lo 0) (xa-be-leaf-iv-max ulo lo) ulo))
+         (u1hi (if (>= lo 0) (xa-be-leaf-iv-min uhi hi) uhi))
+         (s1lo (if (<= u1hi (xa-be-leaf-iv-smax)) (xa-be-leaf-iv-max lo u1lo) lo))
+         (s1hi (if (<= u1hi (xa-be-leaf-iv-smax)) (xa-be-leaf-iv-min hi u1hi) hi)))
+    (if z
+      (list (xa-be-leaf-iv-ceil8 s1lo) (xa-be-leaf-iv-floor8 s1hi) (xa-be-leaf-iv-ceil8 u1lo) (xa-be-leaf-iv-floor8 u1hi))
+      (list s1lo s1hi u1lo u1hi))))
+
+;; Normalize raw bounds into an AV: clamp to the word ranges, bridge twice, and return 'bot when any view is empty
+;; (an inverted interval is never stored).
+(def xa-be-leaf-iv-norm (lo hi ulo uhi z)
+  (let* ((b1 (xa-be-leaf-iv-bridge (xa-be-leaf-iv-max lo (xa-be-leaf-iv-smin)) (xa-be-leaf-iv-min hi (xa-be-leaf-iv-smax))
+               (xa-be-leaf-iv-max ulo 0) (xa-be-leaf-iv-min uhi (xa-be-leaf-iv-umax)) z))
+         (b2 (xa-be-leaf-iv-bridge (nth 0 b1) (nth 1 b1) (nth 2 b1) (nth 3 b1) z)))
+    (if (or (> (nth 0 b2) (nth 1 b2)) (> (nth 2 b2) (nth 3 b2)))
+      'bot
+      (vec (nth 0 b2) (nth 1 b2) (nth 2 b2) (nth 3 b2) (if z t nil)))))
+
+;; An AV from a signed interval only (top unsigned view), or top_s when `ok` is false or the bounds leave the word.
+(def xa-be-leaf-iv-sv (ok lo hi z)
+  (if (and ok (>= lo (xa-be-leaf-iv-smin)) (<= hi (xa-be-leaf-iv-smax)) (<= lo hi))
+    (xa-be-leaf-iv-norm lo hi 0 (xa-be-leaf-iv-umax) z)
+    (xa-be-leaf-iv-norm (xa-be-leaf-iv-smin) (xa-be-leaf-iv-smax) 0 (xa-be-leaf-iv-umax) z)))
+
+;; Combine an S result `sv` and a U result `(uok ulo uhi)` into one AV (each view keeps its own proof).
+(def xa-be-leaf-iv-su (sv uok ulo uhi z)
+  (let ((u-ok (and uok (>= ulo 0) (<= uhi (xa-be-leaf-iv-umax)) (<= ulo uhi))))
+    (if (eq sv 'bot)
+      'bot
+      (xa-be-leaf-iv-norm (xa-be-leaf-iv-lo sv) (xa-be-leaf-iv-hi sv)
+        (if u-ok ulo 0) (if u-ok uhi (xa-be-leaf-iv-umax)) z))))
+
+;; Hull (non-loop block-parameter join); 'bot is the identity.
+(def xa-be-leaf-iv-join (a b)
+  (cond
+    ((eq a 'bot) b)
+    ((eq b 'bot) a)
+    (t (xa-be-leaf-iv-norm (xa-be-leaf-iv-min (xa-be-leaf-iv-lo a) (xa-be-leaf-iv-lo b))
+         (xa-be-leaf-iv-max (xa-be-leaf-iv-hi a) (xa-be-leaf-iv-hi b))
+         (xa-be-leaf-iv-min (xa-be-leaf-iv-ulo a) (xa-be-leaf-iv-ulo b))
+         (xa-be-leaf-iv-max (xa-be-leaf-iv-uhi a) (xa-be-leaf-iv-uhi b))
+         (and (xa-be-leaf-iv-z a) (xa-be-leaf-iv-z b))))))
+
+;; Intersection (refinement); 'bot when empty.
+(def xa-be-leaf-iv-meet (a b)
+  (cond
+    ((or (eq a 'bot) (eq b 'bot)) 'bot)
+    ((null a) b)
+    ((null b) a)
+    (t (xa-be-leaf-iv-norm (xa-be-leaf-iv-max (xa-be-leaf-iv-lo a) (xa-be-leaf-iv-lo b))
+         (xa-be-leaf-iv-min (xa-be-leaf-iv-hi a) (xa-be-leaf-iv-hi b))
+         (xa-be-leaf-iv-max (xa-be-leaf-iv-ulo a) (xa-be-leaf-iv-ulo b))
+         (xa-be-leaf-iv-min (xa-be-leaf-iv-uhi a) (xa-be-leaf-iv-uhi b))
+         (or (xa-be-leaf-iv-z a) (xa-be-leaf-iv-z b))))))
+
+;; Containment `a subset-of b` (every concretization of a is one of b).
+(def xa-be-leaf-iv-leq (a b)
+  (cond
+    ((eq a 'bot) t)
+    ((eq b 'bot) nil)
+    (t (and (>= (xa-be-leaf-iv-lo a) (xa-be-leaf-iv-lo b)) (<= (xa-be-leaf-iv-hi a) (xa-be-leaf-iv-hi b))
+            (>= (xa-be-leaf-iv-ulo a) (xa-be-leaf-iv-ulo b)) (<= (xa-be-leaf-iv-uhi a) (xa-be-leaf-iv-uhi b))
+            (or (not (xa-be-leaf-iv-z b)) (xa-be-leaf-iv-z a))))))
+
+;; Exact equality of two AVs.
+(def xa-be-leaf-iv-eqv (a b)
+  (and (xa-be-leaf-iv-leq a b) (xa-be-leaf-iv-leq b a)))
+
+;; Raw `i64` immediate k normalized to its 64-bit machine word FIRST (Sol R4-1): `u = k mod 2^64`,
+;; `s = u - 2^64` if `u >= 2^63`; returns `(s . u)`.
+(def xa-be-leaf-iv-word (k)
+  (let ((u (mod k (xa-be-leaf-iv-p64))))
+    (cons (if (>= u (xa-be-leaf-iv-p63)) (- u (xa-be-leaf-iv-p64)) u) u)))
+
+;; The singleton AV of raw immediate k: `S = [s, s]`, `U = [u, u]`, `Z = ((u & 7) == 0)`.
+(def xa-be-leaf-iv-const (k)
+  (let ((w (xa-be-leaf-iv-word k)))
+    (vec (car w) (car w) (cdr w) (cdr w) (= (mod (cdr w) 8) 0))))
+
+;; Signed 61-bit fixnum range check of a raw `h.const` integer (NO wrapping: an out-of-range n is a BigInt).
+(def xa-be-leaf-iv-fix-p (n)
+  (and (numberp n) (>= n -1152921504606846976) (<= n 1152921504606846975)))
+
+;; Representation-tag seed of a packed parameter word (Section 3.3 Seeds), or nil for a tag with no word seed.
+(def xa-be-leaf-iv-seed (tag)
+  (cond
+    ((equal tag "tagged-56-ptr") (xa-be-leaf-iv-norm 0 (- (xa-be-leaf-iv-pow2 59) 8) 0 (xa-be-leaf-iv-umax) t))
+    ((equal tag "tagged-61-signed") (xa-be-leaf-iv-norm (xa-be-leaf-iv-smin) (- (xa-be-leaf-iv-p63) 8) 0 (xa-be-leaf-iv-umax) t))
+    ((equal tag "tagged-60-unsigned") (xa-be-leaf-iv-norm 0 (- (xa-be-leaf-iv-p63) 8) 0 (xa-be-leaf-iv-umax) t))
+    ((equal tag "raw-i32")
+     (xa-be-leaf-iv-norm (- 0 (xa-be-leaf-iv-pow2 34)) (- (xa-be-leaf-iv-pow2 34) 8) 0 (xa-be-leaf-iv-umax) t))
+    ((equal tag "raw-u32") (xa-be-leaf-iv-norm 0 (- (xa-be-leaf-iv-pow2 35) 8) 0 (xa-be-leaf-iv-umax) t))
+    ((equal tag "raw-u64-mod") (xa-be-leaf-iv-top))
+    ((equal tag "raw-bool") (xa-be-leaf-iv-norm 0 1 0 1 nil))
+    (t nil)))
+
+;;; ============================================================================
+;;; 2. Transfer Functions (destination `i64` only; Width rule Sol R2-1)
+;;; ============================================================================
+
+;; Normalized immediate shift count `u` when operand o is `(imm-i k)` with `0 <= u <= 63`, else nil (Sol R3-1).
+(def xa-be-leaf-iv-shcnt (o)
+  (if (and (pairp o) (eq (car o) 'imm-i) (numberp (nth 1 o)))
+    (let ((u (cdr (xa-be-leaf-iv-word (nth 1 o)))))
+      (if (<= u 63) u nil))
+    nil))
+
+;; Normalized `(s . u)` word of operand o when it is an `(imm-i k)` immediate, else nil.
+(def xa-be-leaf-iv-immw (o)
+  (if (and (pairp o) (eq (car o) 'imm-i) (numberp (nth 1 o))) (xa-be-leaf-iv-word (nth 1 o)) nil))
+
+;; Bit width of a raw integer AIR type string (b1 counts as 1), or nil.
+(def xa-be-leaf-iv-width (ty)
+  (cond
+    ((equal ty "i8") 8) ((equal ty "i16") 16) ((equal ty "i32") 32) ((equal ty "i64") 64) ((equal ty "b1") 1)
+    (t nil)))
+
+;; `l.add` / `l.sub` exact S and U views with Z when both operands have Z.
+(def xa-be-leaf-iv-addsub (sub-p a b)
+  (let* ((lo (if sub-p (- (xa-be-leaf-iv-lo a) (xa-be-leaf-iv-hi b)) (+ (xa-be-leaf-iv-lo a) (xa-be-leaf-iv-lo b))))
+         (hi (if sub-p (- (xa-be-leaf-iv-hi a) (xa-be-leaf-iv-lo b)) (+ (xa-be-leaf-iv-hi a) (xa-be-leaf-iv-hi b))))
+         (z (and (xa-be-leaf-iv-z a) (xa-be-leaf-iv-z b)))
+         (sv (xa-be-leaf-iv-sv t lo hi z)))
+    (if sub-p
+      (xa-be-leaf-iv-su sv (>= (xa-be-leaf-iv-ulo a) (xa-be-leaf-iv-uhi b))
+        (- (xa-be-leaf-iv-ulo a) (xa-be-leaf-iv-uhi b)) (- (xa-be-leaf-iv-uhi a) (xa-be-leaf-iv-ulo b)) z)
+      (xa-be-leaf-iv-su sv t (+ (xa-be-leaf-iv-ulo a) (xa-be-leaf-iv-ulo b))
+        (+ (xa-be-leaf-iv-uhi a) (xa-be-leaf-iv-uhi b)) z))))
+
+;; `l.mul` (d): constant factor (either operand order) gives both views; variable-by-variable is top. Z when either.
+(def xa-be-leaf-iv-mul (a b oa ob)
+  (let* ((wb (xa-be-leaf-iv-immw ob))
+         (wa (xa-be-leaf-iv-immw oa))
+         (x (if (null wb) b a))
+         (w (if (null wb) wa wb))
+         (z (or (xa-be-leaf-iv-z a) (xa-be-leaf-iv-z b))))
+    (if (null w)
+      (xa-be-leaf-iv-sv nil 0 0 z)
+      (let* ((c (car w))
+             (p1 (* (xa-be-leaf-iv-lo x) c))
+             (p2 (* (xa-be-leaf-iv-hi x) c))
+             (sv (xa-be-leaf-iv-sv t (xa-be-leaf-iv-min p1 p2) (xa-be-leaf-iv-max p1 p2) z)))
+        (xa-be-leaf-iv-su sv (>= c 0) (* (xa-be-leaf-iv-ulo x) c) (* (xa-be-leaf-iv-uhi x) c) z)))))
+
+;; `l.and` with an immediate mask (either operand order); Z(x) with a mask in [0, 7] is the zero word.
+(def xa-be-leaf-iv-and (a b oa ob)
+  (let* ((wb (xa-be-leaf-iv-immw ob))
+         (wa (xa-be-leaf-iv-immw oa))
+         (x (if (null wb) b a))
+         (w (if (null wb) wa wb)))
+    (if (null w)
+      (xa-be-leaf-iv-sv nil 0 0 (or (xa-be-leaf-iv-z a) (xa-be-leaf-iv-z b)))
+      (let* ((ms (car w)) (mu (cdr w))
+             (z (or (xa-be-leaf-iv-z x) (= (mod mu 8) 0))))
+        (if (and (xa-be-leaf-iv-z x) (>= ms 0) (<= ms 7))
+          (xa-be-leaf-iv-const 0)
+          (xa-be-leaf-iv-su
+            (xa-be-leaf-iv-sv (>= ms 0) 0 (if (>= (xa-be-leaf-iv-lo x) 0) (xa-be-leaf-iv-min (xa-be-leaf-iv-hi x) ms) ms) z)
+            t 0 (xa-be-leaf-iv-min (xa-be-leaf-iv-uhi x) mu) z))))))
+
+;; `l.or` / `l.xor` of non-negative signed intervals; `l.or` also has an unsigned rule. Z when both.
+(def xa-be-leaf-iv-orxor (xor-p a b)
+  (let* ((z (and (xa-be-leaf-iv-z a) (xa-be-leaf-iv-z b)))
+         (nn (and (>= (xa-be-leaf-iv-lo a) 0) (>= (xa-be-leaf-iv-lo b) 0)))
+         (sv (if nn
+               (xa-be-leaf-iv-sv t (if xor-p 0 (xa-be-leaf-iv-max (xa-be-leaf-iv-lo a) (xa-be-leaf-iv-lo b)))
+                 (xa-be-leaf-iv-bcm (xa-be-leaf-iv-hi a) (xa-be-leaf-iv-hi b)) z)
+               (xa-be-leaf-iv-sv nil 0 0 z))))
+    (xa-be-leaf-iv-su sv (not xor-p) (xa-be-leaf-iv-max (xa-be-leaf-iv-ulo a) (xa-be-leaf-iv-ulo b))
+      (xa-be-leaf-iv-bcm (xa-be-leaf-iv-uhi a) (xa-be-leaf-iv-uhi b)) z)))
+
+;; `l.shl` / `l.shr` / `l.sar` by a normalized immediate count `0 <= k <= 63`; any other immediate count is top with NO
+;; Z. `l.shl` by an in-range immediate keeps `Z` when `k >= 3` or its operand has `Z`; a register-count `l.shl` of a
+;; `Z` word keeps `Z` (both selectors shift by the count mod 64: `shl r, cl` and
+;; `lslv`, so the three zero low bits stay zero); its intervals are top.
+(def xa-be-leaf-iv-shift (op a ob)
+  (let ((k (xa-be-leaf-iv-shcnt ob)))
+    (if (null k)
+      (if (and (equal op "l.shl") (pairp ob) (eq (car ob) 'var) (xa-be-leaf-iv-z a))
+        (xa-be-leaf-iv-norm (xa-be-leaf-iv-smin) (xa-be-leaf-iv-smax) 0 (xa-be-leaf-iv-umax) t)
+        (xa-be-leaf-iv-top))
+      (let ((p (xa-be-leaf-iv-pow2 k)))
+        (cond
+          ((equal op "l.shl")
+           (xa-be-leaf-iv-su (xa-be-leaf-iv-sv t (* (xa-be-leaf-iv-lo a) p) (* (xa-be-leaf-iv-hi a) p) (or (fx>= k 3) (xa-be-leaf-iv-z a)))
+             t (* (xa-be-leaf-iv-ulo a) p) (* (xa-be-leaf-iv-uhi a) p) (or (fx>= k 3) (xa-be-leaf-iv-z a))))
+          ((equal op "l.shr")
+           (xa-be-leaf-iv-su
+             (xa-be-leaf-iv-sv (>= (xa-be-leaf-iv-lo a) 0) (xa-be-leaf-iv-fdiv (xa-be-leaf-iv-lo a) p)
+               (xa-be-leaf-iv-fdiv (xa-be-leaf-iv-hi a) p) nil)
+             t (xa-be-leaf-iv-fdiv (xa-be-leaf-iv-ulo a) p) (xa-be-leaf-iv-fdiv (xa-be-leaf-iv-uhi a) p) nil))
+          (t (xa-be-leaf-iv-sv t (xa-be-leaf-iv-fdiv (xa-be-leaf-iv-lo a) p) (xa-be-leaf-iv-fdiv (xa-be-leaf-iv-hi a) p) nil)))))))
+
+;; Exact unbounded range of an overflow-checked op (c): `(lo . hi)`.
+(def xa-be-leaf-iv-ovf-range (op a b)
+  (cond
+    ((equal op "l.add.ovf") (cons (+ (xa-be-leaf-iv-lo a) (xa-be-leaf-iv-lo b)) (+ (xa-be-leaf-iv-hi a) (xa-be-leaf-iv-hi b))))
+    ((equal op "l.sub.ovf") (cons (- (xa-be-leaf-iv-lo a) (xa-be-leaf-iv-hi b)) (- (xa-be-leaf-iv-hi a) (xa-be-leaf-iv-lo b))))
+    (t (let ((p1 (* (xa-be-leaf-iv-lo a) (xa-be-leaf-iv-lo b))) (p2 (* (xa-be-leaf-iv-lo a) (xa-be-leaf-iv-hi b)))
+             (p3 (* (xa-be-leaf-iv-hi a) (xa-be-leaf-iv-lo b))) (p4 (* (xa-be-leaf-iv-hi a) (xa-be-leaf-iv-hi b))))
+         (cons (xa-be-leaf-iv-min (xa-be-leaf-iv-min p1 p2) (xa-be-leaf-iv-min p3 p4))
+               (xa-be-leaf-iv-max (xa-be-leaf-iv-max p1 p2) (xa-be-leaf-iv-max p3 p4)))))))
+
+;; True when the exact overflow-op range lies inside the signed word, so its flag is the constant false.
+(def xa-be-leaf-iv-ovf-fits-p (op a b)
+  (let ((r (xa-be-leaf-iv-ovf-range op a b)))
+    (and (>= (car r) (xa-be-leaf-iv-smin)) (<= (cdr r) (xa-be-leaf-iv-smax)))))
+
+;; Result `r` of an overflow-checked op: the exact range when it fits, else top_s; Z per (e).
+(def xa-be-leaf-iv-ovf-val (op a b)
+  (let ((r (xa-be-leaf-iv-ovf-range op a b))
+        (z (if (equal op "l.mul.ovf")
+             (or (xa-be-leaf-iv-z a) (xa-be-leaf-iv-z b))
+             (and (xa-be-leaf-iv-z a) (xa-be-leaf-iv-z b)))))
+    (xa-be-leaf-iv-sv (xa-be-leaf-iv-ovf-fits-p op a b) (car r) (cdr r) z)))
+
+;; Transfer of one `i64`-destination ALU op over operand AVs `a`, `b` (operands `oa`, `ob`, source type `sty` of the
+;; first operand for `l.zext`/`l.sext`). Every op without an exact rule is top (Z false).
+(def xa-be-leaf-iv-xfer (op a b oa ob sty)
+  (cond
+    ((equal op "l.add") (xa-be-leaf-iv-addsub nil a b))
+    ((equal op "l.sub") (xa-be-leaf-iv-addsub t a b))
+    ((equal op "l.mul") (xa-be-leaf-iv-mul a b oa ob))
+    ((equal op "l.neg")
+     (xa-be-leaf-iv-sv (> (xa-be-leaf-iv-lo a) (xa-be-leaf-iv-smin)) (- 0 (xa-be-leaf-iv-hi a)) (- 0 (xa-be-leaf-iv-lo a))
+       (xa-be-leaf-iv-z a)))
+    ((equal op "l.and") (xa-be-leaf-iv-and a b oa ob))
+    ((equal op "l.or") (xa-be-leaf-iv-orxor nil a b))
+    ((equal op "l.xor") (xa-be-leaf-iv-orxor t a b))
+    ((or (equal op "l.shl") (equal op "l.shr") (equal op "l.sar")) (xa-be-leaf-iv-shift op a ob))
+    ((equal op "l.umulh")
+     (xa-be-leaf-iv-norm (xa-be-leaf-iv-smin) (xa-be-leaf-iv-smax) 0
+       (xa-be-leaf-iv-fdiv (* (xa-be-leaf-iv-uhi a) (xa-be-leaf-iv-uhi b)) (xa-be-leaf-iv-p64)) nil))
+    ((equal op "l.zext")
+     (let ((w (xa-be-leaf-iv-width sty)))
+       (cond ((null w) (xa-be-leaf-iv-top))
+             ((fx= w 64) a)
+             (t (xa-be-leaf-iv-norm 0 (- (xa-be-leaf-iv-pow2 w) 1) 0 (- (xa-be-leaf-iv-pow2 w) 1) nil)))))
+    ((equal op "l.sext")
+     (let ((w (xa-be-leaf-iv-width sty)))
+       (cond ((or (null w) (fx= w 1)) (xa-be-leaf-iv-top))
+             ((fx= w 64) a)
+             (t (xa-be-leaf-iv-sv t (- 0 (xa-be-leaf-iv-pow2 (fx- w 1))) (- (xa-be-leaf-iv-pow2 (fx- w 1)) 1) nil)))))
+    (t (xa-be-leaf-iv-top))))
+
+;;; ============================================================================
+;;; 3. Compare Refinement and Evaluation (signed S, unsigned U; narrow operands refine nothing)
+;;; ============================================================================
+
+;; Constrain the S (or U when `u-p`) view of v to [lo, hi].
+(def xa-be-leaf-iv-cs (v u-p lo hi)
+  (if u-p
+    (xa-be-leaf-iv-meet v (xa-be-leaf-iv-norm (xa-be-leaf-iv-smin) (xa-be-leaf-iv-smax) lo hi nil))
+    (xa-be-leaf-iv-meet v (xa-be-leaf-iv-norm lo hi 0 (xa-be-leaf-iv-umax) nil))))
+
+;; Refine `x < y` (strict) or `x <= y` on the S or U view: `(x' . y')`, or 'bot when infeasible.
+(def xa-be-leaf-iv-rf-lt (x y strict u-p)
+  (let* ((d (if strict 1 0))
+         (xhi (if u-p (xa-be-leaf-iv-uhi y) (xa-be-leaf-iv-hi y)))
+         (ylo (if u-p (xa-be-leaf-iv-ulo x) (xa-be-leaf-iv-lo x)))
+         (x1 (xa-be-leaf-iv-cs x u-p (if u-p 0 (xa-be-leaf-iv-smin)) (- xhi d)))
+         (y1 (xa-be-leaf-iv-cs y u-p (+ ylo d) (if u-p (xa-be-leaf-iv-umax) (xa-be-leaf-iv-smax)))))
+    (if (or (eq x1 'bot) (eq y1 'bot)) 'bot (cons x1 y1))))
+
+;; Remove the single word of y from x on both views when y is a singleton in either view and the point sits on a bound
+;; (x != y). Both views name the SAME word, so a signed singleton c is the unsigned word `c mod 2^64` and an unsigned
+;; singleton u is the signed word `u - 2^64` when `u >= 2^63`: the unsigned point is never read from a U view that a
+;; transfer left at top_u (a computed negative singleton such as `(l.sub 0 8)` keeps `U = top_u`).
+(def xa-be-leaf-iv-rf-ne1 (x y)
+  (if (or (= (xa-be-leaf-iv-lo y) (xa-be-leaf-iv-hi y)) (= (xa-be-leaf-iv-ulo y) (xa-be-leaf-iv-uhi y)))
+    (let* ((s1 (= (xa-be-leaf-iv-lo y) (xa-be-leaf-iv-hi y)))
+           (u1 (= (xa-be-leaf-iv-ulo y) (xa-be-leaf-iv-uhi y)))
+           (c (if s1 (xa-be-leaf-iv-lo y) (car (xa-be-leaf-iv-word (xa-be-leaf-iv-ulo y)))))
+           (cu (if u1 (xa-be-leaf-iv-ulo y) (cdr (xa-be-leaf-iv-word (xa-be-leaf-iv-lo y)))))
+           (lo (if (= (xa-be-leaf-iv-lo x) c) (+ c 1) (xa-be-leaf-iv-lo x)))
+           (hi (if (= (xa-be-leaf-iv-hi x) c) (- c 1) (xa-be-leaf-iv-hi x)))
+           (ulo (if (= (xa-be-leaf-iv-ulo x) cu) (+ cu 1) (xa-be-leaf-iv-ulo x)))
+           (uhi (if (= (xa-be-leaf-iv-uhi x) cu) (- cu 1) (xa-be-leaf-iv-uhi x))))
+      (xa-be-leaf-iv-norm lo hi ulo uhi (xa-be-leaf-iv-z x)))
+    x))
+
+;; Refine operand AVs `(x . y)` of compare op on edge truth `tv`: `(x' . y')`, 'bot when that edge is infeasible,
+;; or nil when op is not a refinable compare.
+(def xa-be-leaf-iv-refine (op x y tv)
+  (let ((u-p (or (equal op "l.ult") (equal op "l.ule") (equal op "l.ugt") (equal op "l.uge"))))
+    (cond
+      ((or (equal op "l.lt") (equal op "l.ult"))
+       (if tv (xa-be-leaf-iv-rf-lt x y t u-p) (xa-be-leaf-iv-rf-swap (xa-be-leaf-iv-rf-lt y x nil u-p))))
+      ((or (equal op "l.le") (equal op "l.ule"))
+       (if tv (xa-be-leaf-iv-rf-lt x y nil u-p) (xa-be-leaf-iv-rf-swap (xa-be-leaf-iv-rf-lt y x t u-p))))
+      ((or (equal op "l.gt") (equal op "l.ugt"))
+       (if tv (xa-be-leaf-iv-rf-swap (xa-be-leaf-iv-rf-lt y x t u-p)) (xa-be-leaf-iv-rf-lt x y nil u-p)))
+      ((or (equal op "l.ge") (equal op "l.uge"))
+       (if tv (xa-be-leaf-iv-rf-swap (xa-be-leaf-iv-rf-lt y x nil u-p)) (xa-be-leaf-iv-rf-lt x y t u-p)))
+      ((or (and (equal op "l.eq") tv) (and (equal op "l.ne") (not tv)))
+       (let ((m (xa-be-leaf-iv-meet x y))) (if (eq m 'bot) 'bot (cons m m))))
+      ((or (equal op "l.eq") (equal op "l.ne"))
+       (let ((x1 (xa-be-leaf-iv-rf-ne1 x y)) (y1 (xa-be-leaf-iv-rf-ne1 y x)))
+         (if (or (eq x1 'bot) (eq y1 'bot)) 'bot (cons x1 y1))))
+      (t nil))))
+
+;; Swap a refinement pair (or pass 'bot through).
+(def xa-be-leaf-iv-rf-swap (p) (if (eq p 'bot) 'bot (cons (cdr p) (car p))))
+
+;; Evaluate a compare to 'true / 'false / nil: an infeasible true edge proves false, an infeasible false edge true.
+(def xa-be-leaf-iv-cmp-eval (op x y)
+  (let ((rt (xa-be-leaf-iv-refine op x y t))
+        (rf (xa-be-leaf-iv-refine op x y nil)))
+    (cond
+      ((or (null rt) (null rf)) nil)
+      ((and (eq rt 'bot) (eq rf 'bot)) nil)
+      ((eq rt 'bot) 'false)
+      ((eq rf 'bot) 'true)
+      (t nil))))
+
+;; True when op is an integer compare the domain refines.
+(def xa-be-leaf-iv-cmp-op-p (op)
+  (xa-be-x64-leaf-in-p op '("l.eq" "l.ne" "l.lt" "l.le" "l.gt" "l.ge" "l.ult" "l.ule" "l.ugt" "l.uge")))
+
+;;; ============================================================================
+;;; 4. CFG Enumeration (every predecessor reference: jump, both br targets, every switch target), RPO, Dominators
+;;; ============================================================================
+
+;; Collect `(slot name args)` for every block reference of terminator `tm` (slot 0 jump, 1/2 br true/false, 3.. switch).
+(def xa-be-leaf-iv-term-refs (tm)
+  (let ((op (str (xa-air-term-op tm)))
+        (ta (xa-air-term-args tm)))
+    (cond
+      ((equal op "jump") (xa-be-leaf-iv-brefs ta 0 nil))
+      ((equal op "br") (xa-be-leaf-iv-brefs (cdr ta) 1 nil))
+      ((equal op "switch") (xa-be-leaf-iv-brefs (cdr ta) 3 nil))
+      (t nil))))
+
+;; Walk operands `os` from slot `k`, collecting blk-refs directly or one level inside a switch arm.
+(def xa-be-leaf-iv-brefs (os k acc)
+  (cond
+    ((null os) (reverse acc))
+    ((and (pairp (car os)) (eq (car (car os)) 'blk-ref))
+     (xa-be-leaf-iv-brefs (cdr os) (fx+ k 1) (cons (list k (nth 1 (car os)) (nth 2 (car os))) acc)))
+    ((and (pairp (car os)) (eq (car (car os)) 'sw-arm) (pairp (cdr (cdr (car os))))
+          (pairp (nth 2 (car os))) (eq (car (nth 2 (car os))) 'blk-ref))
+     (let ((r (nth 2 (car os))))
+       (xa-be-leaf-iv-brefs (cdr os) (fx+ k 1) (cons (list k (nth 1 r) (nth 2 r)) acc))))
+    (t (xa-be-leaf-iv-brefs (cdr os) k acc))))
+
+;; Index block names, instruction definitions, SSA types and use sites into a CFG map, or 'fail on an unknown target
+;; or a duplicate block/SSA name.
+(def xa-be-leaf-iv-cfg (fn)
+  (let* ((blks (xa-air-fn-blocks fn))
+         (nb (xa-air-v-nblks blks))
+         (bi (xa-be-leaf-iv-cfg-names blks 0 nb (map))))
+    (if (eq bi 'fail)
+      'fail
+      (let ((c (xa-be-leaf-iv-cfg-blks blks 0 nb bi
+                 (put (put (put (put (put (put (map) "nb" nb) "bidx" bi) "succ" (map)) "pred" (map)) "ins" (map))
+                   "ty" (xa-be-leaf-iv-cfg-ptys (xa-air-fn-params fn) (map))))))
+        (if (eq c 'fail) 'fail (put (put c "blks" blks) "uses" (xa-be-leaf-iv-cfg-uses blks 0 nb (map))))))))
+
+;; Map block names to indices, rejecting duplicates.
+(def xa-be-leaf-iv-cfg-names (blks b nb m)
+  (if (fx>= b nb)
+    m
+    (let ((nm (xa-air-blk-name (xa-air-v-blk-at blks b))))
+      (if (has m nm) 'fail (xa-be-leaf-iv-cfg-names blks (fx+ b 1) nb (put m nm b))))))
+
+;; Record function parameter types.
+(def xa-be-leaf-iv-cfg-ptys (ps m)
+  (if (null ps) m
+    (xa-be-leaf-iv-cfg-ptys (cdr ps) (put m (xa-air-v-param-name (car ps)) (str (xa-air-v-param-type (car ps)))))))
+
+;; Add one block's parameters, instructions and terminator edges to CFG map c.
+(def xa-be-leaf-iv-cfg-blks (blks b nb bi c)
+  (if (fx>= b nb)
+    c
+    (let* ((blk (xa-air-v-blk-at blks b))
+           (ty1 (xa-be-leaf-iv-cfg-bp-tys (xa-air-blk-params blk) (get c "ty") (map) (fx= b 0)))
+           (ii (if (eq ty1 'fail) 'fail
+                 (xa-be-leaf-iv-cfg-insts (xa-air-blk-insts blk) 0 (xa-air-v-ninsts (xa-air-blk-insts blk)) b
+                   (get c "ins") ty1)))
+           (refs (xa-be-leaf-iv-term-refs (xa-air-blk-term blk)))
+           (e (if (eq ii 'fail) 'fail (xa-be-leaf-iv-cfg-edges refs b bi (get c "succ") (get c "pred")))))
+      (if (eq e 'fail)
+        'fail
+        (xa-be-leaf-iv-cfg-blks blks (fx+ b 1) nb bi
+          (put (put (put (put c "ins" (car ii)) "ty" (cdr ii)) "succ" (car e)) "pred" (cdr e)))))))
+
+;; Record block-parameter types (the entry block's parameters mirror the function parameters).
+(def xa-be-leaf-iv-cfg-bp-tys (ps ty seen entry-p)
+  (cond
+    ((null ps) ty)
+    ((and (not entry-p) (has ty (xa-air-v-param-name (car ps)))) 'fail)
+    (t (xa-be-leaf-iv-cfg-bp-tys (cdr ps) (put ty (xa-air-v-param-name (car ps)) (str (xa-air-v-param-type (car ps))))
+         seen entry-p))))
+
+;; Record `name -> (block . inst)` and destination types for instructions i..n-1 of block b.
+(def xa-be-leaf-iv-cfg-insts (insts i n b im ty)
+  (if (fx>= i n)
+    (cons im ty)
+    (let* ((ins (xa-air-v-inst-at insts i))
+           (r (xa-be-leaf-iv-cfg-dsts (xa-air-inst-dsts ins) b ins im ty)))
+      (if (eq r 'fail) 'fail (xa-be-leaf-iv-cfg-insts insts (fx+ i 1) n b (car r) (cdr r))))))
+
+;; Record each destination of one instruction.
+(def xa-be-leaf-iv-cfg-dsts (ds b ins im ty)
+  (cond
+    ((null ds) (cons im ty))
+    ((or (null (xa-air-v-dst-name (car ds))) (has ty (xa-air-v-dst-name (car ds)))) 'fail)
+    (t (xa-be-leaf-iv-cfg-dsts (cdr ds) b ins (put im (xa-air-v-dst-name (car ds)) (cons b ins))
+         (put ty (xa-air-v-dst-name (car ds)) (str (xa-air-v-dst-type (car ds))))))))
+
+;; Record successor refs `(slot tgt args)` of b and predecessor refs `(b slot args)` of each target.
+(def xa-be-leaf-iv-cfg-edges (refs b bi sm pm)
+  (if (null refs)
+    (cons (if (has sm b) sm (put sm b nil)) pm)
+    (let* ((r (car refs))
+           (tgt (if (has bi (nth 1 r)) (get bi (nth 1 r)) nil)))
+      (if (null tgt)
+        'fail
+        (xa-be-leaf-iv-cfg-edges (cdr refs) b bi
+          (put sm b (xa-append-fast (if (has sm b) (get sm b) nil) (list (list (nth 0 r) tgt (nth 2 r)))))
+          (put pm tgt (xa-append-fast (if (has pm tgt) (get pm tgt) nil) (list (list b (nth 0 r) (nth 2 r))))))))))
+
+;; Map each SSA name to the list of block indices whose instructions or terminator read it.
+(def xa-be-leaf-iv-cfg-uses (blks b nb um)
+  (if (fx>= b nb)
+    um
+    (let* ((blk (xa-air-v-blk-at blks b))
+           (u1 (xa-be-leaf-iv-uses-insts (xa-air-blk-insts blk) 0 (xa-air-v-ninsts (xa-air-blk-insts blk)) b um)))
+      (xa-be-leaf-iv-cfg-uses blks (fx+ b 1) nb (xa-be-leaf-iv-uses-ops (xa-air-term-args (xa-air-blk-term blk)) b u1)))))
+
+;; Add the reads of instructions i..n-1 of block b.
+(def xa-be-leaf-iv-uses-insts (insts i n b um)
+  (if (fx>= i n) um
+    (xa-be-leaf-iv-uses-insts insts (fx+ i 1) n b (xa-be-leaf-iv-uses-ops (xa-air-inst-args (xa-air-v-inst-at insts i)) b um))))
+
+;; Add every `(var x)` inside operand list os (block-ref arguments included) as a read in block b.
+(def xa-be-leaf-iv-uses-ops (os b um)
+  (cond
+    ((null os) um)
+    ((not (pairp (car os))) (xa-be-leaf-iv-uses-ops (cdr os) b um))
+    ((and (eq (car (car os)) 'var) (stringp (nth 1 (car os))))
+     (let ((v (nth 1 (car os))))
+       (xa-be-leaf-iv-uses-ops (cdr os) b (put um v (cons b (if (has um v) (get um v) nil))))))
+    ((eq (car (car os)) 'blk-ref) (xa-be-leaf-iv-uses-ops (xa-append-fast (nth 2 (car os)) (cdr os)) b um))
+    ((eq (car (car os)) 'sw-arm) (xa-be-leaf-iv-uses-ops (xa-append-fast (cdr (cdr (car os))) (cdr os)) b um))
+    (t (xa-be-leaf-iv-uses-ops (cdr os) b um))))
+
+;; Successor refs / predecessor refs of block b.
+(def xa-be-leaf-iv-succs (cfg b) (let ((m (get cfg "succ"))) (if (has m b) (get m b) nil)))
+(def xa-be-leaf-iv-preds (cfg b) (let ((m (get cfg "pred"))) (if (has m b) (get m b) nil)))
+
+;; Reverse postorder of the blocks reachable from entry (iterative DFS).
+(def xa-be-leaf-iv-rpo (cfg)
+  (xa-be-leaf-iv-rpo-loop cfg (list (cons 0 (xa-be-leaf-iv-succs cfg 0))) (put (map) 0 t) nil))
+(def xa-be-leaf-iv-rpo-loop (cfg stk seen post)
+  (if (null stk)
+    post
+    (let* ((top (car stk)) (b (car top)) (rs (cdr top)))
+      (cond
+        ((null rs) (xa-be-leaf-iv-rpo-loop cfg (cdr stk) seen (cons b post)))
+        ((has seen (nth 1 (car rs)))
+         (xa-be-leaf-iv-rpo-loop cfg (cons (cons b (cdr rs)) (cdr stk)) seen post))
+        (t (let ((s (nth 1 (car rs))))
+             (xa-be-leaf-iv-rpo-loop cfg (cons (cons s (xa-be-leaf-iv-succs cfg s)) (cons (cons b (cdr rs)) (cdr stk)))
+               (put seen s t) post)))))))
+
+;; Map block -> RPO position.
+(def xa-be-leaf-iv-rpo-pos (rpo i m)
+  (if (null rpo) m (xa-be-leaf-iv-rpo-pos (cdr rpo) (fx+ i 1) (put m (car rpo) i))))
+
+;; Immediate dominators over the RPO (Cooper-Harvey-Kennedy), restricted to reachable predecessors.
+(def xa-be-leaf-iv-idom (cfg rpo pos)
+  (xa-be-leaf-iv-idom-fix cfg (cdr rpo) pos (put (map) 0 0) 0))
+(def xa-be-leaf-iv-idom-fix (cfg rest pos idom guard)
+  (let ((r (xa-be-leaf-iv-idom-pass cfg rest pos idom nil)))
+    (if (or (not (cdr r)) (fx> guard 256)) (car r) (xa-be-leaf-iv-idom-fix cfg rest pos (car r) (fx+ guard 1)))))
+(def xa-be-leaf-iv-idom-pass (cfg bs pos idom chg)
+  (if (null bs)
+    (cons idom chg)
+    (let* ((b (car bs))
+           (nd (xa-be-leaf-iv-idom-preds (xa-be-leaf-iv-preds cfg b) pos idom nil)))
+      (if (or (null nd) (and (has idom b) (equal (get idom b) nd)))
+        (xa-be-leaf-iv-idom-pass cfg (cdr bs) pos idom chg)
+        (xa-be-leaf-iv-idom-pass cfg (cdr bs) pos (put idom b nd) t)))))
+(def xa-be-leaf-iv-idom-preds (ps pos idom acc)
+  (cond
+    ((null ps) acc)
+    ((not (has idom (car (car ps)))) (xa-be-leaf-iv-idom-preds (cdr ps) pos idom acc))
+    ((null acc) (xa-be-leaf-iv-idom-preds (cdr ps) pos idom (car (car ps))))
+    (t (xa-be-leaf-iv-idom-preds (cdr ps) pos idom (xa-be-leaf-iv-isect (car (car ps)) acc pos idom)))))
+(def xa-be-leaf-iv-isect (a b pos idom)
+  (cond
+    ((fx= a b) a)
+    ((fx> (get pos a) (get pos b)) (xa-be-leaf-iv-isect (get idom a) b pos idom))
+    (t (xa-be-leaf-iv-isect a (get idom b) pos idom))))
+
+;; True when block a dominates block b (both reachable).
+(def xa-be-leaf-iv-dom-p (idom a b)
+  (cond
+    ((fx= a b) t)
+    ((or (not (has idom b)) (fx= b 0)) nil)
+    (t (xa-be-leaf-iv-dom-p idom a (get idom b)))))
+
+;; Reducibility gate (Sol R3-5): every RPO-retreating edge must target a dominator of its source, which is
+;; equivalent to every cyclic SCC having a single dominating header at every nesting level.
+(def xa-be-leaf-iv-reducible-p (cfg rpo pos idom)
+  (cond
+    ((null rpo) t)
+    ((xa-be-leaf-iv-retreat-ok-p (xa-be-leaf-iv-succs cfg (car rpo)) (car rpo) pos idom)
+     (xa-be-leaf-iv-reducible-p cfg (cdr rpo) pos idom))
+    (t nil)))
+(def xa-be-leaf-iv-retreat-ok-p (rs b pos idom)
+  (cond
+    ((null rs) t)
+    ((and (fx<= (get pos (nth 1 (car rs))) (get pos b)) (not (xa-be-leaf-iv-dom-p idom (nth 1 (car rs)) b))) nil)
+    (t (xa-be-leaf-iv-retreat-ok-p (cdr rs) b pos idom))))
+
+;;; ============================================================================
+;;; 5. vb-m Congruence Keys and Operand Values
+;;; ============================================================================
+
+;; Defining instruction of SSA name nm, or nil for a parameter.
+(def xa-be-leaf-iv-def (cfg nm)
+  (let ((m (get cfg "ins"))) (if (has m nm) (cdr (get m nm)) nil)))
+
+;; Defining block of nm (-1 for a block/function parameter or an unknown name).
+(def xa-be-leaf-iv-def-blk (cfg nm)
+  (let ((m (get cfg "ins"))) (if (has m nm) (car (get m nm)) -1)))
+
+;; AIR type string of SSA name nm, or "".
+(def xa-be-leaf-iv-ty (cfg nm)
+  (let ((m (get cfg "ty"))) (if (has m nm) (get m nm) "")))
+
+;; Operand-1 SSA name of instruction ins when it is `(var x)`, else nil.
+(def xa-be-leaf-iv-a0var (ins)
+  (let ((a (xa-air-inst-args ins)))
+    (if (and (pairp a) (pairp (car a)) (eq (car (car a)) 'var)) (nth 1 (car a)) nil)))
+
+;; vb-m key of an `i64` word: `(l.val.bits v)` shares the key of `v`; other names key themselves.
+(def xa-be-leaf-iv-key (cfg nm)
+  (xa-be-leaf-iv-key-f cfg nm 64))
+(def xa-be-leaf-iv-key-f (cfg nm fuel)
+  (let ((ins (xa-be-leaf-iv-def cfg nm)))
+    (if (and ins (fx> fuel 0) (equal (str (xa-air-inst-op ins)) "l.val.bits") (xa-be-leaf-iv-a0var ins))
+      (xa-be-leaf-iv-vkey-f cfg (xa-be-leaf-iv-a0var ins) (fx- fuel 1))
+      nm)))
+
+;; vb-m key of a `val`: `(l.fix.word w)` is congruent with w and `h.refine` is identity on the word.
+(def xa-be-leaf-iv-vkey (cfg v) (xa-be-leaf-iv-vkey-f cfg v 64))
+(def xa-be-leaf-iv-vkey-f (cfg v fuel)
+  (let* ((ins (xa-be-leaf-iv-def cfg v))
+         (op (if ins (str (xa-air-inst-op ins)) "")))
+    (cond
+      ((or (null ins) (fx<= fuel 0) (null (xa-be-leaf-iv-a0var ins))) v)
+      ((equal op "l.fix.word") (xa-be-leaf-iv-key-f cfg (xa-be-leaf-iv-a0var ins) (fx- fuel 1)))
+      ((equal op "h.refine") (xa-be-leaf-iv-vkey-f cfg (xa-be-leaf-iv-a0var ins) (fx- fuel 1)))
+      (t v))))
+
+;; Canonical key of any SSA name by its type (val names use the val congruence).
+(def xa-be-leaf-iv-ckey (cfg nm)
+  (if (equal (xa-be-leaf-iv-ty cfg nm) "val") (xa-be-leaf-iv-vkey cfg nm) (xa-be-leaf-iv-key cfg nm)))
+
+;; Stored base AV of key k (top when not yet computed).
+(def xa-be-leaf-iv-base (st k)
+  (let ((vals (get st "vals"))) (if (has vals k) (get vals k) (xa-be-leaf-iv-top))))
+
+;; AV of operand o under refinement map env: immediates by their word, nil/val consts by their word.
+(def xa-be-leaf-iv-opv-env (st env o)
+  (cond
+    ((and (pairp o) (eq (car o) 'imm-i) (numberp (nth 1 o))) (xa-be-leaf-iv-const (nth 1 o)))
+    ((and (pairp o) (eq (car o) 'var))
+     (let* ((k (xa-be-leaf-iv-ckey (get st "cfg") (nth 1 o)))
+            (b (xa-be-leaf-iv-base st k)))
+       (if (and env (has env k)) (xa-be-leaf-iv-meet b (get env k)) b)))
+    (t (xa-be-leaf-iv-top))))
+
+;; Stored refinement map at the entry of block b.
+(def xa-be-leaf-iv-env (st b)
+  (let ((m (get st "env"))) (if (has m b) (get m b) (map))))
+
+;; AV of operand o used in block b (base value met with every refinement dominating b).
+(def xa-be-leaf-iv-at (st b o)
+  (xa-be-leaf-iv-opv-env st (xa-be-leaf-iv-env st b) o))
+
+;; Operand type string (immediates are `i64`).
+(def xa-be-leaf-iv-oty (cfg o)
+  (cond
+    ((and (pairp o) (eq (car o) 'imm-i)) "i64")
+    ((and (pairp o) (eq (car o) 'var)) (xa-be-leaf-iv-ty cfg (nth 1 o)))
+    (t "")))
+
+;; Meet one refinement into a refinement map.
+(def xa-be-leaf-iv-env-add (env k v)
+  (if (has env k) (put env k (xa-be-leaf-iv-meet (get env k) v)) (put env k v)))
+
+;; Meet every entry of refinement map b into a (either may be 'bot).
+(def xa-be-leaf-iv-env-merge (a b)
+  (cond
+    ((or (eq a 'bot) (eq b 'bot)) 'bot)
+    (t (xa-be-leaf-iv-env-merge-ks a b (map-keys b)))))
+(def xa-be-leaf-iv-env-merge-ks (a b ks)
+  (cond
+    ((null ks) a)
+    (t (let ((a1 (xa-be-leaf-iv-env-add a (car ks) (get b (car ks)))))
+         (if (eq (get a1 (car ks)) 'bot) 'bot (xa-be-leaf-iv-env-merge-ks a1 b (cdr ks)))))))
+
+;;; ============================================================================
+;;; 6. Instruction Transfer, Branch Refinement, and Edge Facts
+;;; ============================================================================
+
+;; Operand list of ins with a leading `(imm-type ...)` dropped.
+(def xa-be-leaf-iv-vargs (ins)
+  (let ((a (xa-air-inst-args ins)))
+    (if (and (pairp a) (pairp (car a)) (eq (car (car a)) 'imm-type)) (cdr a) a)))
+
+;; Abstract result of one instruction under env: a list of `('av key AV)` / `('bc name const)` facts.
+(def xa-be-leaf-iv-inst-eval (st env ins)
+  (let* ((cfg (get st "cfg"))
+         (op (str (xa-air-inst-op ins)))
+         (ds (xa-air-inst-dsts ins))
+         (d0 (if (pairp ds) (xa-air-v-dst-name (car ds)) nil))
+         (dty (if (pairp ds) (str (xa-air-v-dst-type (car ds))) ""))
+         (as (xa-be-leaf-iv-vargs ins))
+         (oa (if (pairp as) (car as) nil))
+         (ob (if (and (pairp as) (pairp (cdr as))) (nth 1 as) nil)))
+    (cond
+      ((null d0) nil)
+      ((or (equal op "l.val.bits") (equal op "l.fix.word") (equal op "h.refine")) nil)
+      ((or (equal op "l.add.ovf") (equal op "l.sub.ovf") (equal op "l.mul.ovf"))
+       (let ((a (xa-be-leaf-iv-opv-env st env oa)) (b (xa-be-leaf-iv-opv-env st env ob)))
+         (if (and (pairp (cdr ds)) (equal (xa-be-leaf-iv-oty cfg oa) "i64") (equal (xa-be-leaf-iv-oty cfg ob) "i64"))
+           (list (list 'av d0 (xa-be-leaf-iv-ovf-val op a b))
+                 (list 'bc (xa-air-v-dst-name (nth 1 ds)) (if (xa-be-leaf-iv-ovf-fits-p op a b) 'false nil)))
+           (list (list 'av d0 (xa-be-leaf-iv-top))))))
+      ((equal dty "b1")
+       (if (and (xa-be-leaf-iv-cmp-op-p op) (equal (xa-be-leaf-iv-oty cfg oa) "i64") (equal (xa-be-leaf-iv-oty cfg ob) "i64"))
+         (list (list 'bc d0 (xa-be-leaf-iv-cmp-eval op (xa-be-leaf-iv-opv-env st env oa) (xa-be-leaf-iv-opv-env st env ob))))
+         (list (list 'bc d0 nil))))
+      ((equal op "h.const") (list (list 'av d0 (xa-be-leaf-iv-hconst oa dty))))
+      ((and (equal op "l.select") (not (or (equal dty "i64") (equal dty "val")))) (list (list 'av d0 (xa-be-leaf-iv-top))))
+      ((equal op "l.select")
+       (let ((c (xa-be-leaf-iv-b1-of st oa))
+             (x (xa-be-leaf-iv-opv-env st env ob))
+             (y (xa-be-leaf-iv-opv-env st env (nth 2 as))))
+         (list (list 'av d0 (cond ((eq c 'true) x) ((eq c 'false) y) (t (xa-be-leaf-iv-join x y)))))))
+      ((equal dty "i64")
+       (list (list 'av d0 (xa-be-leaf-iv-xfer op (xa-be-leaf-iv-opv-env st env oa)
+                            (if (null ob) nil (xa-be-leaf-iv-opv-env st env ob)) oa ob (xa-be-leaf-iv-oty cfg oa)))))
+      (t (list (list 'av d0 (xa-be-leaf-iv-top)))))))
+
+;; Word AV of an `h.const`: an in-range `val` fixnum is the word `8n` (Z), out-of-range `imm-i` is top (a BigInt),
+;; `imm-nil` is the word 7, `imm-t` is the symbolic `sym-t` (top, Z false); an `i64` immediate is its word.
+(def xa-be-leaf-iv-hconst (o dty)
+  (cond
+    ((and (pairp o) (eq (car o) 'imm-i) (equal dty "val"))
+     (if (xa-be-leaf-iv-fix-p (nth 1 o)) (xa-be-leaf-iv-const (* 8 (nth 1 o))) (xa-be-leaf-iv-top)))
+    ((and (pairp o) (eq (car o) 'imm-i) (numberp (nth 1 o))) (xa-be-leaf-iv-const (nth 1 o)))
+    ((and (pairp o) (eq (car o) 'imm-nil)) (xa-be-leaf-iv-const 7))
+    (t (xa-be-leaf-iv-top))))
+
+;; Proven b1 constant of operand o ('true / 'false / nil).
+(def xa-be-leaf-iv-b1-of (st o)
+  (if (and (pairp o) (eq (car o) 'var))
+    (let ((m (get st "bc"))) (if (has m (nth 1 o)) (get m (nth 1 o)) nil))
+    nil))
+
+;; Branch facts of block p: `(decision rf-true rf-false)`; decision 'true / 'false / nil, each rf a refinement map
+;; or 'bot. Rule (f) zero-trip continuation edges are 'bot and their continuation facts are met into their slot.
+(def xa-be-leaf-iv-br-info (st p)
+  (let* ((cfg (get st "cfg"))
+         (tm (xa-air-blk-term (xa-air-v-blk-at (get cfg "blks") p)))
+         (ta (xa-air-term-args tm))
+         (cv (if (and (equal (str (xa-air-term-op tm)) "br") (pairp ta) (pairp (car ta)) (eq (car (car ta)) 'var))
+               (nth 1 (car ta)) nil))
+         (ins (if cv (xa-be-leaf-iv-def cfg cv) nil))
+         (op (if ins (str (xa-air-inst-op ins)) ""))
+         (as (if ins (xa-be-leaf-iv-vargs ins) nil))
+         (cmp-p (and ins (xa-be-leaf-iv-cmp-op-p op) (pairp as) (pairp (cdr as))
+                     (equal (xa-be-leaf-iv-oty cfg (car as)) "i64") (equal (xa-be-leaf-iv-oty cfg (nth 1 as)) "i64")))
+         (env (xa-be-leaf-iv-env st p))
+         (xv (if cmp-p (xa-be-leaf-iv-opv-env st env (car as)) nil))
+         (yv (if cmp-p (xa-be-leaf-iv-opv-env st env (nth 1 as)) nil))
+         (rt (if cmp-p (xa-be-leaf-iv-rf-map cfg as (xa-be-leaf-iv-refine op xv yv t)) (map)))
+         (rf (if cmp-p (xa-be-leaf-iv-rf-map cfg as (xa-be-leaf-iv-refine op xv yv nil)) (map)))
+         (b1 (if (null cv) nil (xa-be-leaf-iv-b1-of st (car ta))))
+         (d0 (cond ((null cv) nil) ((eq rt 'bot) 'false) ((eq rf 'bot) 'true) (t b1)))
+         (ef (get st "ef"))
+         (e1 (if (has ef (cat (str p) ":1")) (get ef (cat (str p) ":1")) nil))
+         (e2 (if (has ef (cat (str p) ":2")) (get ef (cat (str p) ":2")) nil))
+         (rt1 (cond ((eq d0 'false) 'bot) ((null e1) rt) (t (xa-be-leaf-iv-env-merge rt e1))))
+         (rf1 (cond ((eq d0 'true) 'bot) ((null e2) rf) (t (xa-be-leaf-iv-env-merge rf e2)))))
+    (list (cond ((eq rt1 'bot) (if (eq rf1 'bot) d0 'false)) ((eq rf1 'bot) 'true) (t d0)) rt1 rf1)))
+
+;; Refinement map `key -> AV` for the variable operands of a refined compare pair (or 'bot).
+(def xa-be-leaf-iv-rf-map (cfg as pr)
+  (cond
+    ((eq pr 'bot) 'bot)
+    ((null pr) (map))
+    (t (let* ((m1 (if (eq (car (car as)) 'var) (put (map) (xa-be-leaf-iv-ckey cfg (nth 1 (car as))) (car pr)) (map)))
+              (o2 (nth 1 as)))
+         (if (eq (car o2) 'var) (xa-be-leaf-iv-env-add m1 (xa-be-leaf-iv-ckey cfg (nth 1 o2)) (cdr pr)) m1)))))
+
+;; Refinement map of edge (p, slot), or 'bot when p is unreached or the edge is proven never taken.
+(def xa-be-leaf-iv-edge-rf (st p slot)
+  (cond
+    ((not (has (get st "reach") p)) 'bot)
+    ((or (fx= slot 1) (fx= slot 2))
+     (let ((bi (xa-be-leaf-iv-br-info st p)))
+       (if (fx= slot 1) (nth 1 bi) (nth 2 bi))))
+    (t (map))))
+
+;; Refinement map in force on edge (p, slot) at the end of p (p's entry env met with the edge's own refinement).
+(def xa-be-leaf-iv-edge-env (st p slot)
+  (xa-be-leaf-iv-env-merge (xa-be-leaf-iv-env st p) (xa-be-leaf-iv-edge-rf st p slot)))
+
+;;; ============================================================================
+;;; 7. Counted Loops (f) and Lockstep Derived Induction Variables (g)
+;;; ============================================================================
+
+;; Classify predecessor refs of header h into `(backs . ents)` (a backedge source is dominated by h).
+(def xa-be-leaf-iv-split-preds (ps h idom reach backs ents)
+  (cond
+    ((null ps) (cons (reverse backs) (reverse ents)))
+    ((not (has idom (car (car ps)))) (xa-be-leaf-iv-split-preds (cdr ps) h idom reach backs ents))
+    ((xa-be-leaf-iv-dom-p idom h (car (car ps))) (xa-be-leaf-iv-split-preds (cdr ps) h idom reach (cons (car ps) backs) ents))
+    (t (xa-be-leaf-iv-split-preds (cdr ps) h idom reach backs (cons (car ps) ents)))))
+
+;; True when every backedge ref passes `(var pn)` itself at parameter position j (a pass-through parameter).
+(def xa-be-leaf-iv-pass-p (backs j pn)
+  (cond
+    ((null backs) t)
+    ((let ((a (nth j (nth 2 (car backs))))) (and (pairp a) (eq (car a) 'var) (equal (nth 1 a) pn)))
+     (xa-be-leaf-iv-pass-p (cdr backs) j pn))
+    (t nil)))
+
+;; Signed step of a backedge argument `(l.fix.word (l.add X' (imm-i s)))` (or `(l.add X' (imm-i s))` for `i64`) with
+;; X' congruent to the loop word key xk and destination `i64`; nil when the shape does not match.
+(def xa-be-leaf-iv-step-of (cfg a xk val-p)
+  (let* ((y (if (and (pairp a) (eq (car a) 'var)) (nth 1 a) nil))
+         (yi (if y (xa-be-leaf-iv-def cfg y) nil))
+         (z (cond ((null yi) nil)
+                  ((not val-p) y)
+                  ((equal (str (xa-air-inst-op yi)) "l.fix.word") (xa-be-leaf-iv-a0var yi))
+                  (t nil)))
+         (zi (if z (xa-be-leaf-iv-def cfg z) nil))
+         (as (if zi (xa-air-inst-args zi) nil)))
+    (if (and zi (equal (str (xa-air-inst-op zi)) "l.add") (equal (xa-be-leaf-iv-ty cfg z) "i64")
+             (pairp as) (pairp (cdr as)) (pairp (car as)) (eq (car (car as)) 'var)
+             (equal (xa-be-leaf-iv-ckey cfg (nth 1 (car as))) xk) (xa-be-leaf-iv-immw (nth 1 as)))
+      (car (xa-be-leaf-iv-immw (nth 1 as)))
+      nil)))
+
+;; Steps of every backedge at parameter j, or nil when any backedge fails the step shape.
+(def xa-be-leaf-iv-steps (cfg backs j xk val-p acc)
+  (if (null backs)
+    (reverse acc)
+    (let ((s (xa-be-leaf-iv-step-of cfg (nth j (nth 2 (car backs))) xk val-p)))
+      (if (or (null s) (= s 0)) nil (xa-be-leaf-iv-steps cfg (cdr backs) j xk val-p (cons s acc))))))
+
+;; Lockstep step `c >= 0` of an `i64` header parameter q every backedge passes as `(l.add q (imm-i c))`, or nil.
+(def xa-be-leaf-iv-qstep (cfg backs j qn c)
+  (if (null backs)
+    c
+    (let* ((a (nth j (nth 2 (car backs))))
+           (yi (if (and (pairp a) (eq (car a) 'var)) (xa-be-leaf-iv-def cfg (nth 1 a)) nil))
+           (as (if yi (xa-air-inst-args yi) nil))
+           (w (if (and yi (pairp as) (pairp (cdr as))) (xa-be-leaf-iv-immw (nth 1 as)) nil)))
+      (if (and yi (equal (str (xa-air-inst-op yi)) "l.add") (equal (xa-be-leaf-iv-ty cfg (nth 1 a)) "i64")
+               (pairp (car as)) (eq (car (car as)) 'var) (equal (nth 1 (car as)) qn)
+               w (>= (car w) 0) (or (null c) (= c (car w))))
+        (xa-be-leaf-iv-qstep cfg (cdr backs) j qn (car w))
+        nil))))
+
+;; Index of the header parameter whose congruence key is xk, or nil.
+(def xa-be-leaf-iv-phi-idx (cfg ps xk i)
+  (cond
+    ((null ps) nil)
+    ((equal (xa-be-leaf-iv-ckey cfg (xa-air-v-param-name (car ps))) xk) i)
+    (t (xa-be-leaf-iv-phi-idx cfg (cdr ps) xk (fx+ i 1)))))
+
+;; True when every element of xs satisfies the sign of `pos-p`.
+(def xa-be-leaf-iv-all-sign-p (xs pos-p)
+  (cond ((null xs) t) ((if pos-p (> (car xs) 0) (< (car xs) 0)) (xa-be-leaf-iv-all-sign-p (cdr xs) pos-p)) (t nil)))
+
+;; True when every element of xs equals x.
+(def xa-be-leaf-iv-all-eq-p (xs x) (cond ((null xs) t) ((= (car xs) x) (xa-be-leaf-iv-all-eq-p (cdr xs) x)) (t nil)))
+
+;; Loop invariance of bound operand o at header h: an immediate, a key defined outside the loop (not dominated by h),
+;; or a pass-through parameter of h.
+(def xa-be-leaf-iv-invariant-p (cfg idom h o pass-names)
+  (cond
+    ((and (pairp o) (eq (car o) 'imm-i)) t)
+    ((and (pairp o) (eq (car o) 'var))
+     (let* ((k (xa-be-leaf-iv-ckey cfg (nth 1 o)))
+            (d (xa-be-leaf-iv-def-blk cfg k)))
+       (cond
+         ((xa-be-x64-leaf-in-p k pass-names) t)
+         ((fx>= d 0) (not (xa-be-leaf-iv-dom-p idom h d)))
+         (t (and (fx> h 0) (xa-be-leaf-iv-entry-param-p cfg k))))))
+    (t nil)))
+
+;; True when name k is a function (entry-block) parameter.
+(def xa-be-leaf-iv-entry-param-p (cfg k)
+  (xa-be-x64-leaf-in-p k (xa-be-x64-leaf-names (xa-air-blk-params (xa-air-v-blk-at (get cfg "blks") 0)) nil)))
+
+;; Names of the pass-through parameters of header params ps.
+(def xa-be-leaf-iv-pass-names (ps backs j acc)
+  (cond
+    ((null ps) acc)
+    ((xa-be-leaf-iv-pass-p backs j (xa-air-v-param-name (car ps)))
+     (xa-be-leaf-iv-pass-names (cdr ps) backs (fx+ j 1) (cons (xa-air-v-param-name (car ps)) acc)))
+    (t (xa-be-leaf-iv-pass-names (cdr ps) backs (fx+ j 1) acc))))
+
+;; Collect rule (g) parameters `(j qname c)` of header params ps (all `i64`, not the loop word itself).
+(def xa-be-leaf-iv-gparams (cfg ps backs j phi-j acc)
+  (cond
+    ((null ps) (reverse acc))
+    ((and (not (fx= j phi-j)) (equal (str (xa-air-v-param-type (car ps))) "i64"))
+     (let ((c (xa-be-leaf-iv-qstep cfg backs j (xa-air-v-param-name (car ps)) nil)))
+       (xa-be-leaf-iv-gparams cfg (cdr ps) backs (fx+ j 1) phi-j
+         (if (null c) acc (cons (list j (xa-air-v-param-name (car ps)) c) acc)))))
+    (t (xa-be-leaf-iv-gparams cfg (cdr ps) backs (fx+ j 1) phi-j acc))))
+
+;; Rule (f)/(g) shape match of header h: a map of the loop description, or a map with only "backs"/"pass" when the
+;; counted-loop rule is unmatched (its parameters then widen).
+(def xa-be-leaf-iv-match-loop (cfg idom h backs ents)
+  (let* ((blk (xa-air-v-blk-at (get cfg "blks") h))
+         (ps (xa-air-blk-params blk))
+         (pass (xa-be-leaf-iv-pass-names ps backs 0 nil))
+         (base (put (put (put (map) "backs" backs) "ents" ents) "pass" pass))
+         (tm (xa-air-blk-term blk))
+         (ta (xa-air-term-args tm))
+         (cv (if (and (equal (str (xa-air-term-op tm)) "br") (pairp ta) (pairp (car ta)) (eq (car (car ta)) 'var))
+               (nth 1 (car ta)) nil))
+         (ci (if cv (xa-be-leaf-iv-def cfg cv) nil))
+         (op (if ci (str (xa-air-inst-op ci)) ""))
+         (as (if ci (xa-air-inst-args ci) nil))
+         (xo (if (and (pairp as) (pairp (cdr as))) (car as) nil))
+         (xk (if (and (pairp xo) (eq (car xo) 'var)) (xa-be-leaf-iv-ckey cfg (nth 1 xo)) nil))
+         (j (if (and xk (xa-be-x64-leaf-in-p op '("l.lt" "l.le" "l.gt" "l.ge"))) (xa-be-leaf-iv-phi-idx cfg ps xk 0) nil))
+         (pn (if j (xa-air-v-param-name (nth j ps)) nil))
+         (steps (if j (xa-be-leaf-iv-steps cfg backs j xk (equal (str (xa-air-v-param-type (nth j ps))) "val") nil) nil))
+         (inc (and steps (xa-be-leaf-iv-all-sign-p steps t)))
+         (dec (and steps (xa-be-leaf-iv-all-sign-p steps nil)))
+         (slot (cond ((null steps) nil)
+                     (inc (if (or (equal op "l.lt") (equal op "l.le")) 1 2))
+                     (dec (if (or (equal op "l.gt") (equal op "l.ge")) 1 2))
+                     (t nil)))
+         (strict (if inc (or (equal op "l.lt") (equal op "l.ge")) (or (equal op "l.gt") (equal op "l.le"))))
+         (cref (if slot (xa-be-leaf-iv-slot-ref (xa-be-leaf-iv-succs cfg h) slot) nil))
+         (c (if cref (nth 1 cref) nil)))
+    (if (and c (fx= (xa-list-len (xa-be-leaf-iv-preds cfg c)) 1) (fx> (xa-list-len backs) 0)
+             (xa-be-leaf-iv-backs-dom-p idom c backs)
+             (xa-be-leaf-iv-invariant-p cfg idom h (nth 1 as) pass)
+             (not (xa-be-x64-leaf-in-p pn pass)))
+      (xa-be-leaf-iv-puts base
+        (list "f" t "j" j "pn" pn "xk" xk "bop" (nth 1 as) "slot" slot "strict" strict "inc" inc "steps" steps "c" c
+              "g" (if (and inc (xa-be-leaf-iv-all-eq-p steps (car steps))) (xa-be-leaf-iv-gparams cfg ps backs 0 j nil) nil)))
+      base)))
+
+;; The successor ref of slot k.
+(def xa-be-leaf-iv-slot-ref (rs k)
+  (cond ((null rs) nil) ((fx= (nth 0 (car rs)) k) (car rs)) (t (xa-be-leaf-iv-slot-ref (cdr rs) k))))
+
+;; True when block c dominates every backedge source.
+(def xa-be-leaf-iv-backs-dom-p (idom c backs)
+  (cond ((null backs) t) ((xa-be-leaf-iv-dom-p idom c (car (car backs))) (xa-be-leaf-iv-backs-dom-p idom c (cdr backs))) (t nil)))
+
+;; Map every loop header (a block with a backedge predecessor) to its loop description.
+(def xa-be-leaf-iv-loops (cfg rpo idom acc)
+  (if (null rpo)
+    acc
+    (let* ((h (car rpo))
+           (sp (xa-be-leaf-iv-split-preds (xa-be-leaf-iv-preds cfg h) h idom nil nil nil)))
+      (xa-be-leaf-iv-loops cfg (cdr rpo) idom
+        (if (null (car sp)) acc (put acc h (xa-be-leaf-iv-match-loop cfg idom h (car sp) (cdr sp))))))))
+
+;;; ============================================================================
+;;; 8. Block Visit: Parameter Joins, Closed Forms, Widening Budget, Instructions
+;;; ============================================================================
+
+;; Hull of a list of AVs ('bot when empty).
+(def xa-be-leaf-iv-hull (xs acc)
+  (if (null xs) acc (xa-be-leaf-iv-hull (cdr xs) (xa-be-leaf-iv-join acc (car xs)))))
+
+;; Join of a list of b1 constants: the common constant, or nil.
+(def xa-be-leaf-iv-b1-join (xs)
+  (cond ((null xs) nil) ((null (car xs)) nil) ((xa-be-leaf-iv-all-same-p (cdr xs) (car xs)) (car xs)) (t nil)))
+(def xa-be-leaf-iv-all-same-p (xs x) (cond ((null xs) t) ((eq (car xs) x) (xa-be-leaf-iv-all-same-p (cdr xs) x)) (t nil)))
+
+;; Feasible incoming refs of block b: `(p slot args env)` for every reached predecessor whose edge is not 'bot.
+(def xa-be-leaf-iv-feasible (st ps acc)
+  (if (null ps)
+    (reverse acc)
+    (let* ((r (car ps))
+           (e (if (has (get st "reach") (nth 0 r)) (xa-be-leaf-iv-edge-env st (nth 0 r) (nth 1 r)) 'bot)))
+      (xa-be-leaf-iv-feasible st (cdr ps) (if (eq e 'bot) acc (cons (list (nth 0 r) (nth 1 r) (nth 2 r) e) acc))))))
+
+;; Contribution of argument a (to a parameter of type pty) evaluated at the end of its predecessor under env e.
+(def xa-be-leaf-iv-contrib (st pty a e)
+  (if (equal pty "b1") (xa-be-leaf-iv-b1-of st a) (xa-be-leaf-iv-opv-env st e a)))
+
+;; Contributions at parameter position j from refs rs.
+(def xa-be-leaf-iv-contribs (st rs j pty acc)
+  (if (null rs)
+    (reverse acc)
+    (xa-be-leaf-iv-contribs st (cdr rs) j pty (cons (xa-be-leaf-iv-contrib st pty (nth j (nth 2 (car rs))) (nth 3 (car rs))) acc))))
+
+;; Synthetic entry-edge seed of function parameter pn (Section 3.3): its representation-tag seed, top otherwise.
+(def xa-be-leaf-iv-seed-of (st pn pty)
+  (let ((sd (get st "seeds")))
+    (cond
+      ((equal pty "b1") nil)
+      ((and (has sd pn) (not (null (get sd pn)))) (get sd pn))
+      (t (xa-be-leaf-iv-top)))))
+
+;; Rule (f) closed form at header h from entry-side hull `eh` of the loop word and bound AV bv:
+;; `(hdr cont cont-bot xmax ilo)` or nil when the overflow precondition fails (rule unmatched).
+(def xa-be-leaf-iv-closed-f (lp eh bv)
+  (let* ((steps (get lp "steps"))
+         (zs (xa-be-leaf-iv-steps-z8-p steps))
+         (zx (and (xa-be-leaf-iv-z eh) zs))
+         (zb (xa-be-leaf-iv-z bv))
+         (ilo (xa-be-leaf-iv-lo eh)) (ihi (xa-be-leaf-iv-hi eh)))
+    (if (get lp "inc")
+      (let* ((smx (xa-be-leaf-iv-list-max steps))
+             (xmax (cond ((not (get lp "strict")) (xa-be-leaf-iv-hi bv))
+                         ((and zx zb) (- (xa-be-leaf-iv-hi bv) 8))
+                         (t (- (xa-be-leaf-iv-hi bv) 1)))))
+        (cond
+          ((< xmax ilo) (list (xa-be-leaf-iv-sv t ilo ihi zx) 'bot t xmax ilo))
+          ((<= (+ xmax smx) (xa-be-leaf-iv-smax))
+           (list (xa-be-leaf-iv-sv t ilo (xa-be-leaf-iv-max ihi (+ xmax smx)) zx) (xa-be-leaf-iv-sv t ilo xmax zx) nil xmax ilo))
+          (t nil)))
+      (let* ((smn (xa-be-leaf-iv-list-min steps))
+             (xmin (cond ((not (get lp "strict")) (xa-be-leaf-iv-lo bv))
+                         ((and zx zb) (+ (xa-be-leaf-iv-lo bv) 8))
+                         (t (+ (xa-be-leaf-iv-lo bv) 1)))))
+        (cond
+          ((> xmin ihi) (list (xa-be-leaf-iv-sv t ilo ihi zx) 'bot t xmin ihi))
+          ((>= (+ xmin smn) (xa-be-leaf-iv-smin))
+           (list (xa-be-leaf-iv-sv t (xa-be-leaf-iv-min ilo (+ xmin smn)) ihi zx) (xa-be-leaf-iv-sv t xmin ihi zx) nil xmin ihi))
+          (t nil))))))
+
+;; True when every step is a multiple of 8.
+(def xa-be-leaf-iv-steps-z8-p (xs) (cond ((null xs) t) ((= (mod (car xs) 8) 0) (xa-be-leaf-iv-steps-z8-p (cdr xs))) (t nil)))
+(def xa-be-leaf-iv-list-max (xs) (xa-be-leaf-iv-list-ext (cdr xs) (car xs) t))
+(def xa-be-leaf-iv-list-ext (xs acc max-p)
+  (if (null xs) acc
+    (xa-be-leaf-iv-list-ext (cdr xs) (if max-p (xa-be-leaf-iv-max acc (car xs)) (xa-be-leaf-iv-min acc (car xs))) max-p)))
+(def xa-be-leaf-iv-list-min (xs) (xa-be-leaf-iv-list-ext (cdr xs) (car xs) nil))
+
+;; Rule (g) closed form of a lockstep `i64` parameter with entry hull qh, step c, loop step s, and rule (f) result fr:
+;; `(hdr . cont)`, or nil when `qhi + c*(T + 1)` leaves the signed word (q then widens).
+(def xa-be-leaf-iv-closed-g (qh c s fr)
+  (let ((zq (and (xa-be-leaf-iv-z qh) (= (mod c 8) 0)))
+        (qlo (xa-be-leaf-iv-lo qh)) (qhi (xa-be-leaf-iv-hi qh)))
+    (if (nth 2 fr)
+      (cons (xa-be-leaf-iv-sv t qlo qhi zq) 'bot)
+      (let* ((tt (xa-be-leaf-iv-fdiv (- (nth 3 fr) (nth 4 fr)) s))
+             (top1 (+ qhi (* c (+ tt 1)))))
+        (if (<= top1 (xa-be-leaf-iv-smax))
+          (cons (xa-be-leaf-iv-sv t qlo top1 zq) (xa-be-leaf-iv-sv t qlo (+ qhi (* c tt)) zq))
+          nil)))))
+
+;; Entry refinement map of block b from its feasible refs frs: the edge env of a single feasible ref (that edge
+;; dominates b), otherwise the env of b's immediate dominator; the entry block has none.
+(def xa-be-leaf-iv-blk-env (st b frs)
+  (cond
+    ((fx= b 0) (map))
+    ((and (pairp frs) (null (cdr frs))) (nth 3 (car frs)))
+    (t (let ((idom (get st "idom"))) (if (has idom b) (xa-be-leaf-iv-env st (get idom b)) (map))))))
+
+;; Refs among frs whose source is NOT dominated by header h (entry-side contributions).
+(def xa-be-leaf-iv-ents (st h frs acc)
+  (cond
+    ((null frs) (reverse acc))
+    ((xa-be-leaf-iv-dom-p (get st "idom") h (nth 0 (car frs))) (xa-be-leaf-iv-ents st h (cdr frs) acc))
+    (t (xa-be-leaf-iv-ents st h (cdr frs) (cons (car frs) acc)))))
+
+;; Parameter results of block b: `(plist efacts)` where plist holds `(name type kind value)` (kind 'join / 'cf /
+;; 'widen) and efacts is nil or `(slot . refmap-or-bot)` for a matched counted loop's continuation edge.
+(def xa-be-leaf-iv-params-eval (st b frs env)
+  (let* ((cfg (get st "cfg"))
+         (ps (xa-air-blk-params (xa-air-v-blk-at (get cfg "blks") b)))
+         (lps (get st "loops"))
+         (lp (if (and (has lps b) (not (has (get st "um") b))) (get lps b) nil))
+         (ents (if lp (xa-be-leaf-iv-ents st b frs nil) frs))
+         (fp (and lp (get lp "f")))
+         (j0 (if fp (get lp "j") -1))
+         (eh (if fp (xa-be-leaf-iv-hull (xa-be-leaf-iv-pcontribs st b ents j0 ps) 'bot) 'bot))
+         (fr (if (and fp (not (eq eh 'bot)))
+               (xa-be-leaf-iv-closed-f lp eh (xa-be-leaf-iv-opv-env st env (get lp "bop")))
+               nil))
+         (gs (if fr (xa-be-leaf-iv-gvals st b ents ps lp fr (get lp "g") nil) nil)))
+    (list (xa-be-leaf-iv-plist st b frs ents ps ps 0 lp fr gs nil)
+          (if fr
+            (cons (get lp "slot")
+                  (if (nth 2 fr) 'bot (xa-be-leaf-iv-gfacts cfg gs (put (map) (get lp "xk") (nth 1 fr)))))
+            nil))))
+
+;; Contributions at parameter j of block b from refs rs, plus the synthetic entry edge when b is the entry block.
+(def xa-be-leaf-iv-pcontribs (st b rs j ps)
+  (let* ((p (nth j ps))
+         (pty (str (xa-air-v-param-type p)))
+         (cs (xa-be-leaf-iv-contribs st rs j pty nil)))
+    (if (fx= b 0) (cons (xa-be-leaf-iv-seed-of st (xa-air-v-param-name p) pty) cs) cs)))
+
+;; Rule (g) values `(j qname hdr cont)` of the lockstep parameters gl whose closed form exists.
+(def xa-be-leaf-iv-gvals (st b ents ps lp fr gl acc)
+  (if (null gl)
+    (reverse acc)
+    (let* ((g (car gl))
+           (qh (xa-be-leaf-iv-hull (xa-be-leaf-iv-pcontribs st b ents (nth 0 g) ps) 'bot))
+           (cg (if (eq qh 'bot) nil (xa-be-leaf-iv-closed-g qh (nth 2 g) (car (get lp "steps")) fr))))
+      (xa-be-leaf-iv-gvals st b ents ps lp fr (cdr gl)
+        (if (null cg) acc (cons (list (nth 0 g) (nth 1 g) (car cg) (cdr cg)) acc))))))
+
+;; Add each rule (g) continuation fact to refinement map m.
+(def xa-be-leaf-iv-gfacts (cfg gs m)
+  (if (null gs) m (xa-be-leaf-iv-gfacts cfg (cdr gs) (put m (xa-be-leaf-iv-ckey cfg (nth 1 (car gs))) (nth 3 (car gs))))))
+
+;; Rule (g) entry for parameter index j, or nil.
+(def xa-be-leaf-iv-gfind (gs j) (cond ((null gs) nil) ((fx= (nth 0 (car gs)) j) (car gs)) (t (xa-be-leaf-iv-gfind (cdr gs) j))))
+
+;; Per-parameter results in order (aps is the full parameter list, ps its unvisited tail at index j).
+(def xa-be-leaf-iv-plist (st b frs ents aps ps j lp fr gs acc)
+  (if (null ps)
+    (reverse acc)
+    (let* ((p (car ps)) (pn (xa-air-v-param-name p)) (pty (str (xa-air-v-param-type p)))
+           (g (xa-be-leaf-iv-gfind gs j))
+           (r (cond
+                ((equal pty "b1") (list 'join (xa-be-leaf-iv-b1-join (xa-be-leaf-iv-pcontribs st b frs j aps))))
+                ((and fr (fx= j (get lp "j"))) (list 'cf (nth 0 fr)))
+                (g (list 'cf (nth 2 g)))
+                ((and lp (xa-be-x64-leaf-in-p pn (get lp "pass")))
+                 (list 'join (xa-be-leaf-iv-hull (xa-be-leaf-iv-pcontribs st b ents j aps) 'bot)))
+                (lp (list 'widen (xa-be-leaf-iv-hull (xa-be-leaf-iv-pcontribs st b frs j aps) 'bot)))
+                (t (list 'join (xa-be-leaf-iv-hull (xa-be-leaf-iv-pcontribs st b frs j aps) 'bot))))))
+      (xa-be-leaf-iv-plist st b frs ents aps (cdr ps) (fx+ j 1) lp fr gs (cons (list pn pty (nth 0 r) (nth 1 r)) acc)))))
+
+;; Store one block parameter result under the per-SSA widening budget (Neon R4-3): at most 4 `(S, U)` growths per
+;; round (a 5th is absorbing top), unmatched loop-header parameters widen still-growing bounds after 2 visits.
+;; Returns `(st . changed-p)`.
+(def xa-be-leaf-iv-put-param (st pe)
+  (let* ((pn (nth 0 pe))
+         (pty (nth 1 pe))
+         (kind (nth 2 pe))
+         (val (nth 3 pe)))
+    (if (equal pty "b1")
+      (let* ((bc (get st "bc")) (old (if (has bc pn) (get bc pn) 'none))
+             (v (cond ((eq old 'none) val) ((eq old val) val) (t nil))))
+        (cons (put st "bc" (put bc pn v)) (not (eq old v))))
+      (let* ((vals (get st "vals"))
+             (old (if (has vals pn) (get vals pn) 'bot))
+             (nv (if (eq val 'bot) (xa-be-leaf-iv-top) val))
+             (v0 (if (eq kind 'cf) nv (xa-be-leaf-iv-join old nv)))
+             (sug (and (not (eq old 'bot))
+                       (not (xa-be-leaf-iv-leq (xa-be-leaf-iv-norm (xa-be-leaf-iv-lo v0) (xa-be-leaf-iv-hi v0)
+                                                 (xa-be-leaf-iv-ulo v0) (xa-be-leaf-iv-uhi v0) nil)
+                              (xa-be-leaf-iv-norm (xa-be-leaf-iv-lo old) (xa-be-leaf-iv-hi old)
+                                (xa-be-leaf-iv-ulo old) (xa-be-leaf-iv-uhi old) nil)))))
+             (gm (get st "grow"))
+             (gn
+               (cond
+                 (sug (fx+ (if (has gm pn) (get gm pn) 0) 1))
+                 ((has gm pn) (get gm pn))
+                 (t 0)))
+             (vm (get st "vis"))
+             (vn (fx+ (if (has vm pn) (get vm pn) 0) 1))
+             (v (cond ((fx> gn 4) (xa-be-leaf-iv-top))
+                      ((and (eq kind 'widen) sug (fx> vn 2)) (xa-be-leaf-iv-top))
+                      (t v0))))
+        (cons (put (put (put st "vals" (put vals pn v)) "grow" (put gm pn gn)) "vis" (put vm pn vn))
+              (not (and (not (eq old 'bot)) (xa-be-leaf-iv-eqv v old))))))))
+
+;; Store all parameter results; `(st . changed-p)`.
+(def xa-be-leaf-iv-put-params (st pl chg)
+  (if (null pl) (cons st chg)
+    (let ((r (xa-be-leaf-iv-put-param st (car pl)))) (xa-be-leaf-iv-put-params (car r) (cdr pl) (or chg (cdr r))))))
+
+;; Store instruction facts monotonically (AVs join, a b1 constant that changes becomes unknown); `(st . changed-p)`.
+(def xa-be-leaf-iv-put-facts (st fs chg)
+  (if (null fs)
+    (cons st chg)
+    (let ((f (car fs)))
+      (if (eq (nth 0 f) 'bc)
+        (let* ((bc (get st "bc")) (old (if (has bc (nth 1 f)) (get bc (nth 1 f)) 'none))
+               (v (cond ((eq old 'none) (nth 2 f)) ((eq old (nth 2 f)) old) (t nil))))
+          (xa-be-leaf-iv-put-facts (put st "bc" (put bc (nth 1 f) v)) (cdr fs) (or chg (not (eq old v)))))
+        (let* ((vals (get st "vals")) (old (if (has vals (nth 1 f)) (get vals (nth 1 f)) 'bot))
+               (v (xa-be-leaf-iv-join old (nth 2 f))))
+          (xa-be-leaf-iv-put-facts (put st "vals" (put vals (nth 1 f) v)) (cdr fs)
+            (or chg (eq old 'bot) (not (xa-be-leaf-iv-eqv v old)))))))))
+
+;; Evaluate and store instructions i..n-1 of a block under env; `(st . changed-p)`.
+(def xa-be-leaf-iv-put-insts (st env insts i n chg)
+  (if (fx>= i n)
+    (cons st chg)
+    (let ((r (xa-be-leaf-iv-put-facts st (xa-be-leaf-iv-inst-eval st env (xa-air-v-inst-at insts i)) nil)))
+      (xa-be-leaf-iv-put-insts (car r) env insts (fx+ i 1) n (or chg (cdr r))))))
+
+;; Equality of two refinement maps (or 'bot).
+(def xa-be-leaf-iv-env-eq (a b)
+  (cond
+    ((or (eq a 'bot) (eq b 'bot)) (eq a b))
+    ((or (null a) (null b)) (and (null a) (null b)))
+    ((not (fx= (map-len a) (map-len b))) nil)
+    (t (xa-be-leaf-iv-env-eq-ks a b (map-keys a)))))
+(def xa-be-leaf-iv-env-eq-ks (a b ks)
+  (cond
+    ((null ks) t)
+    ((and (has b (car ks)) (xa-be-leaf-iv-eqv (get a (car ks)) (get b (car ks)))) (xa-be-leaf-iv-env-eq-ks a b (cdr ks)))
+    (t nil)))
+
+;; Visit block b: recompute its env, parameters (joins, closed forms, budget), instruction facts and counted-loop
+;; continuation facts. Returns `(st . blocks-to-enqueue)`.
+(def xa-be-leaf-iv-visit (st b)
+  (let* ((cfg (get st "cfg"))
+         (frs (xa-be-leaf-iv-feasible st (xa-be-leaf-iv-preds cfg b) nil)))
+    (if (and (not (fx= b 0)) (null frs))
+      (cons st nil)
+      (let* ((first (not (has (get st "reach") b)))
+             (env (xa-be-leaf-iv-blk-env st b frs))
+             (env-chg (or first (not (xa-be-leaf-iv-env-eq env (xa-be-leaf-iv-env st b)))))
+             (st1 (put (put st "reach" (put (get st "reach") b t)) "env" (put (get st "env") b env)))
+             (pe (xa-be-leaf-iv-params-eval st1 b frs env))
+             (r2 (xa-be-leaf-iv-put-params st1 (nth 0 pe) nil))
+             (efk (if (nth 1 pe) (cat (str b) ":" (str (car (nth 1 pe)))) nil))
+             (ef0 (get (car r2) "ef"))
+             (stale (xa-be-leaf-iv-ef-stale ef0 b efk))
+             (ef (xa-be-leaf-iv-ef-drop ef0 stale))
+             (ef-chg (or (pairp stale)
+                         (and efk (or (not (has ef efk)) (not (xa-be-leaf-iv-env-eq (get ef efk) (cdr (nth 1 pe))))))))
+             (st3 (put (car r2) "ef" (if efk (put ef efk (cdr (nth 1 pe))) ef)))
+             (insts (xa-air-blk-insts (xa-air-v-blk-at (get cfg "blks") b)))
+             (r4 (xa-be-leaf-iv-put-insts st3 env insts 0 (xa-air-v-ninsts insts) nil)))
+        (if (or first env-chg (cdr r2) ef-chg (cdr r4))
+          (cons (car r4) (xa-be-leaf-iv-dependents (car r4) b insts))
+          (cons (car r4) nil))))))
+
+;; Keys of the continuation-edge facts `b:1` / `b:2` stored in ef for header b other than efk (the slot the current
+;; visit matched, nil when rule (f) is unmatched or its closed form failed): every such fact is stale and must go.
+(def xa-be-leaf-iv-ef-stale (ef b efk)
+  (let ((k1 (cat (str b) ":1")) (k2 (cat (str b) ":2")))
+    (xa-append-fast (if (and (has ef k1) (not (equal k1 efk))) (list k1) nil)
+      (if (and (has ef k2) (not (equal k2 efk))) (list k2) nil))))
+
+;; ef without the keys ks.
+(def xa-be-leaf-iv-ef-drop (ef ks) (if (null ks) ef (xa-be-leaf-iv-ef-drop (del ef (car ks)) (cdr ks))))
+
+;; Blocks to revisit after block b changed: CFG successors, readers of b's parameters and definitions, dominator
+;; children (their env may inherit from b).
+(def xa-be-leaf-iv-dependents (st b insts)
+  (let* ((cfg (get st "cfg"))
+         (s1 (xa-be-leaf-iv-ref-tgts (xa-be-leaf-iv-succs cfg b) nil))
+         (nms (xa-be-x64-leaf-names (xa-air-blk-params (xa-air-v-blk-at (get cfg "blks") b)) nil))
+         (s2 (xa-be-leaf-iv-readers st (xa-be-leaf-iv-inst-names insts 0 (xa-air-v-ninsts insts) nms) s1))
+         (kids (get st "kids")))
+    (xa-append-fast (if (has kids b) (get kids b) nil) s2)))
+
+;; Targets of successor refs rs.
+(def xa-be-leaf-iv-ref-tgts (rs acc) (if (null rs) acc (xa-be-leaf-iv-ref-tgts (cdr rs) (cons (nth 1 (car rs)) acc))))
+
+;; Destination names of instructions i..n-1 prepended onto acc.
+(def xa-be-leaf-iv-inst-names (insts i n acc)
+  (if (fx>= i n) acc
+    (xa-be-leaf-iv-inst-names insts (fx+ i 1) n
+      (xa-rev-prepend (xa-be-x64-leaf-names (xa-air-inst-dsts (xa-air-v-inst-at insts i)) nil) acc))))
+
+;; Blocks reading any name congruent (same key) to a name of nms.
+(def xa-be-leaf-iv-readers (st nms acc)
+  (if (null nms) acc
+    (let* ((ku (get st "kuses")) (k (xa-be-leaf-iv-ckey (get st "cfg") (car nms))))
+      (xa-be-leaf-iv-readers st (cdr nms) (xa-append-fast (if (has ku k) (get ku k) nil) acc)))))
+
+;; Insert the blocks of bs into the RPO-sorted, deduplicated worklist wl.
+(def xa-be-leaf-iv-wl-add (wl bs pos)
+  (if (null bs) wl (xa-be-leaf-iv-wl-add (xa-be-leaf-iv-wl-ins wl (car bs) pos) (cdr bs) pos)))
+(def xa-be-leaf-iv-wl-ins (wl b pos) (xa-be-leaf-iv-wl-ins-acc wl b pos nil))
+(def xa-be-leaf-iv-wl-ins-acc (wl b pos acc)
+  (cond
+    ((not (has pos b)) (xa-rev-prepend acc wl))
+    ((null wl) (reverse (cons b acc)))
+    ((fx= (car wl) b) (xa-rev-prepend acc wl))
+    ((fx< (get pos b) (get pos (car wl))) (xa-rev-prepend acc (cons b wl)))
+    (t (xa-be-leaf-iv-wl-ins-acc (cdr wl) b pos (cons (car wl) acc)))))
+
+;; Deduplicated worklist that always pops the earliest queued block in RPO, hard-capped at `fuel` visits
+;; (reaching the cap is an implementation fault: 'fail declines cloning).
+(def xa-be-leaf-iv-wl (st wl fuel)
+  (cond
+    ((null wl) st)
+    ((fx<= fuel 0) 'fail)
+    (t (let ((r (xa-be-leaf-iv-visit st (car wl))))
+         (xa-be-leaf-iv-wl (car r) (xa-be-leaf-iv-wl-add (cdr wl) (cdr r) (get st "pos")) (fx- fuel 1))))))
+
+;;; ============================================================================
+;;; 9. Containment-Checked Post-Fixpoint and Public Entry
+;;; ============================================================================
+
+;; True when every key of the stored env `se` is refined at least as tightly by the recomputed env `re`.
+(def xa-be-leaf-iv-env-sound-p (re se ks)
+  (cond
+    ((null ks) t)
+    ((eq re 'bot) t)
+    ((and (has re (car ks)) (xa-be-leaf-iv-leq (get re (car ks)) (get se (car ks))))
+     (xa-be-leaf-iv-env-sound-p re se (cdr ks)))
+    (t nil)))
+
+;; True when every AV of xs is contained in stored AV s.
+(def xa-be-leaf-iv-all-leq-p (xs s)
+  (cond ((null xs) t) ((xa-be-leaf-iv-leq (car xs) s) (xa-be-leaf-iv-all-leq-p (cdr xs) s)) (t nil)))
+
+;; Check one recomputed parameter result against the stored state (closed forms must equal and contain every latch).
+(def xa-be-leaf-iv-chk-param (st b frs ents ps j pe)
+  (let* ((pn (nth 0 pe)) (pty (nth 1 pe)) (kind (nth 2 pe)) (val (nth 3 pe)))
+    (if (equal pty "b1")
+      (let ((bc (get st "bc"))) (and (has bc pn) (or (null (get bc pn)) (eq (get bc pn) val))))
+      (let ((vals (get st "vals")))
+        (and (has vals pn) (not (eq (get vals pn) 'bot))
+             (if (eq kind 'cf)
+               (and (xa-be-leaf-iv-eqv val (get vals pn))
+                    (xa-be-leaf-iv-all-leq-p
+                      (xa-be-leaf-iv-contribs st (xa-be-leaf-iv-minus-refs frs ents) j pty nil) (get vals pn)))
+               (xa-be-leaf-iv-leq val (get vals pn))))))))
+
+;; Refs of frs not in ents (by identity).
+(def xa-be-leaf-iv-minus-refs (frs ents) (xa-be-leaf-iv-minus-refs-acc frs ents nil))
+(def xa-be-leaf-iv-minus-refs-acc (frs ents acc)
+  (cond ((null frs) (reverse acc))
+        ((member (car frs) ents) (xa-be-leaf-iv-minus-refs-acc (cdr frs) ents acc))
+        (t (xa-be-leaf-iv-minus-refs-acc (cdr frs) ents (cons (car frs) acc)))))
+
+;; Check every parameter result of block b.
+(def xa-be-leaf-iv-chk-params (st b frs ents ps j pl)
+  (cond
+    ((null pl) t)
+    ((xa-be-leaf-iv-chk-param st b frs ents ps j (car pl)) (xa-be-leaf-iv-chk-params st b frs ents ps (fx+ j 1) (cdr pl)))
+    (t nil)))
+
+;; Check recomputed instruction facts of insts i..n-1 against the stored ones.
+(def xa-be-leaf-iv-chk-insts (st env insts i n)
+  (cond
+    ((fx>= i n) t)
+    ((xa-be-leaf-iv-chk-facts st (xa-be-leaf-iv-inst-eval st env (xa-air-v-inst-at insts i)))
+     (xa-be-leaf-iv-chk-insts st env insts (fx+ i 1) n))
+    (t nil)))
+(def xa-be-leaf-iv-chk-facts (st fs)
+  (cond
+    ((null fs) t)
+    ((eq (nth 0 (car fs)) 'bc)
+     (let ((bc (get st "bc")) (f (car fs)))
+       (and (has bc (nth 1 f)) (or (null (get bc (nth 1 f))) (eq (get bc (nth 1 f)) (nth 2 f)))
+            (xa-be-leaf-iv-chk-facts st (cdr fs)))))
+    (t (let ((vals (get st "vals")) (f (car fs)))
+         (and (has vals (nth 1 f)) (xa-be-leaf-iv-leq (nth 2 f) (get vals (nth 1 f))) (xa-be-leaf-iv-chk-facts st (cdr fs)))))))
+
+;; Checked post-fixpoint for block b (Opus R4-1, Neon R4-1, Sol R3-5): reachability agrees with stored facts, the
+;; stored env is sound, every parameter contains each reachable incoming contribution (closed forms equal), counted
+;; loop continuation facts equal their closed forms, and every transfer is contained in the stored value.
+(def xa-be-leaf-iv-chk-blk (st b)
+  (let* ((cfg (get st "cfg"))
+         (frs (xa-be-leaf-iv-feasible st (xa-be-leaf-iv-preds cfg b) nil))
+         (now (or (fx= b 0) (pairp frs)))
+         (stored (has (get st "reach") b)))
+    (cond
+      ((and now (not stored)) nil)
+      ((not stored) t)
+      (t
+       (let* ((env (xa-be-leaf-iv-blk-env st b frs))
+              (senv (xa-be-leaf-iv-env st b))
+              (pe (xa-be-leaf-iv-params-eval st b frs senv))
+              (lps (get st "loops"))
+              (lp (if (and (has lps b) (not (has (get st "um") b))) (get lps b) nil))
+              (ents (if lp (xa-be-leaf-iv-ents st b frs nil) frs))
+              (ps (xa-air-blk-params (xa-air-v-blk-at (get cfg "blks") b)))
+              (efk (if (nth 1 pe) (cat (str b) ":" (str (car (nth 1 pe)))) nil))
+              (insts (xa-air-blk-insts (xa-air-v-blk-at (get cfg "blks") b))))
+         (and (xa-be-leaf-iv-env-sound-p env senv (map-keys senv))
+              (xa-be-leaf-iv-chk-params st b frs ents ps 0 (nth 0 pe))
+              (null (xa-be-leaf-iv-ef-stale (get st "ef") b efk))
+              (or (null efk) (and (has (get st "ef") efk) (xa-be-leaf-iv-env-eq (get (get st "ef") efk) (cdr (nth 1 pe)))))
+              (xa-be-leaf-iv-chk-insts st senv insts 0 (xa-air-v-ninsts insts))))))))
+
+;; Check every block of the RPO.
+(def xa-be-leaf-iv-chk-all (st rpo)
+  (cond ((null rpo) t) ((xa-be-leaf-iv-chk-blk st (car rpo)) (xa-be-leaf-iv-chk-all st (cdr rpo))) (t nil)))
+
+;; Map every key to the blocks reading any congruent name.
+(def xa-be-leaf-iv-kuses (cfg ks um acc)
+  (if (null ks) acc
+    (let ((k (xa-be-leaf-iv-ckey cfg (car ks))))
+      (xa-be-leaf-iv-kuses cfg (cdr ks) um (put acc k (xa-append-fast (get um (car ks)) (if (has acc k) (get acc k) nil)))))))
+
+;; Map every block to its dominator-tree children.
+(def xa-be-leaf-iv-kids (rpo idom acc)
+  (if (null rpo) acc
+    (let ((b (car rpo)))
+      (xa-be-leaf-iv-kids (cdr rpo) idom
+        (if (fx= b 0) acc (put acc (get idom b) (cons b (if (has acc (get idom b)) (get acc (get idom b)) nil))))))))
+
+;; Total block-parameter count of blks.
+(def xa-be-leaf-iv-nparams (blks b nb n)
+  (if (fx>= b nb) n (xa-be-leaf-iv-nparams blks (fx+ b 1) nb (fx+ n (xa-list-len (xa-air-blk-params (xa-air-v-blk-at blks b)))))))
+
+;; One round of the Section 3.3 abstract interpretation on fn with parameter seeds `seeds` (name -> AV): the
+;; reducibility gate, the deduplicated RPO worklist under the 7-transition per-SSA budget and the
+;; `#blocks * (7 * #block-params + 1)` visit cap, then the checked post-fixpoint. Returns the analysis state or 'fail.
+(def xa-be-leaf-iv-analyze (fn seeds)
+  (let ((cfg (xa-be-leaf-iv-cfg fn)))
+    (if (eq cfg 'fail)
+      'fail
+      (let* ((rpo (xa-be-leaf-iv-rpo cfg))
+             (pos (xa-be-leaf-iv-rpo-pos rpo 0 (map)))
+             (idom (xa-be-leaf-iv-idom cfg rpo pos)))
+        (if (not (xa-be-leaf-iv-reducible-p cfg rpo pos idom))
+          'fail
+          (let* ((nb (get cfg "nb"))
+                 (cap (fx* nb (fx+ (fx* 7 (xa-be-leaf-iv-nparams (get cfg "blks") 0 nb 0)) 1)))
+                 (st0 (xa-be-leaf-iv-puts (map)
+                        (list "cfg" cfg "rpo" rpo "pos" pos "idom" idom "seeds" seeds
+                              "loops" (xa-be-leaf-iv-loops cfg rpo idom (map)) "um" (map)
+                              "kuses" (xa-be-leaf-iv-kuses cfg (map-keys (get cfg "uses")) (get cfg "uses") (map))
+                              "kids" (xa-be-leaf-iv-kids rpo idom (map))
+                              "vals" (map) "bc" (map) "env" (map) "reach" (map) "grow" (map) "vis" (map) "ef" (map))))
+                 (st1 (xa-be-leaf-iv-wl st0 (list 0) cap)))
+            (if (or (eq st1 'fail) (not (xa-be-leaf-iv-chk-all st1 rpo))) 'fail st1)))))))
+
+;; True when block b is reachable in analysis state st.
+(def xa-be-leaf-iv-reached-p (st b) (has (get st "reach") b))
+
+;; Proven branch decision of reachable block b ('true / 'false / nil): an infeasible or rule (f) 'bot edge is never
+;; taken.
+(def xa-be-leaf-iv-decision (st b)
+  (if (xa-be-leaf-iv-reached-p st b) (nth 0 (xa-be-leaf-iv-br-info st b)) nil))
+
+;; Block index of block name nm in analysis state st, or nil.
+(def xa-be-leaf-iv-bidx (st nm) (let ((bi (get (get st "cfg") "bidx"))) (if (has bi nm) (get bi nm) nil)))

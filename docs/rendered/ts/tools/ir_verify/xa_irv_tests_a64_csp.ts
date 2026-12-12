@@ -544,7 +544,7 @@ function xavA64CspLitI64Dump(fname: string, w: bigint, reloadP: boolean): readon
         [[sym("a"), sym("val")], [sym("b"), sym("i64")], [sym("c"), sym("b1")]],
         sym("->"),
         [sym("val")],
-        [sym("attrs"), sym("noguard")],
+        [sym("attrs")],
         [
           sym("block"),
           sym("entry"),
@@ -674,7 +674,7 @@ function xavA64R14PhiDump(prefix: string, mode: string): readonly unknown[] {
     [[sym("x"), sym("val")], [sym("c"), sym("b1")]],
     sym("->"),
     [sym("val")],
-    [sym("attrs"), sym("noguard")],
+    [sym("attrs")],
     [
       sym("block"),
       sym("entry"),
@@ -694,7 +694,7 @@ function xavA64R14PhiDump(prefix: string, mode: string): readonly unknown[] {
     ],
     sym("->"),
     [sym("val")],
-    [sym("attrs"), sym("noguard")],
+    [sym("attrs")],
     [
       sym("block"),
       sym("entry"),
@@ -728,7 +728,7 @@ function xavA64R14PhiDump(prefix: string, mode: string): readonly unknown[] {
     ),
     sym("->"),
     [sym("val")],
-    [sym("attrs"), sym("noguard")],
+    [sym("attrs")],
     [
       sym("block"),
       sym("entry"),
@@ -753,7 +753,7 @@ function xavA64R14PhiDump(prefix: string, mode: string): readonly unknown[] {
     [[sym("x"), sym("val")], [sym("c"), sym("b1")]],
     sym("->"),
     [sym("val")],
-    [sym("attrs"), sym("noguard")],
+    [sym("attrs")],
     [
       sym("block"),
       sym("entry"),
@@ -772,7 +772,7 @@ function xavA64R14PhiDump(prefix: string, mode: string): readonly unknown[] {
     ],
     sym("->"),
     [sym("val")],
-    [sym("attrs"), sym("noguard")],
+    [sym("attrs")],
     [
       sym("block"),
       sym("entry"),
@@ -795,7 +795,7 @@ function xavA64R14PhiDump(prefix: string, mode: string): readonly unknown[] {
     [[sym("x"), sym("val"), [sym("fix")]], [sym("y"), sym("val")], [sym("c"), sym("b1")]],
     sym("->"),
     [sym("val")],
-    [sym("attrs"), sym("noguard")],
+    [sym("attrs")],
     [
       sym("block"),
       sym("entry"),
@@ -1047,7 +1047,7 @@ function xavA64L2AirDump(fname: string, insts: readonly unknown[]): readonly unk
         [[sym("a"), sym("val")]],
         sym("->"),
         [sym("val")],
-        [sym("attrs"), sym("noguard")],
+        [sym("attrs")],
         [sym("block"), sym("b0"), [[sym("a"), sym("val")]], [sym("ret"), sym("a")]]
       ]
     ],

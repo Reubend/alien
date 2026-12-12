@@ -641,37 +641,6 @@
            (lbl (if (and (pairp i0) (equal (car i0) 0)) (nth 1 i0) nil)))
       (xa-be-x64-leaf-index (cdr funcs) (cdr irs) (if (stringp lbl) (put m lbl (cons (car funcs) ir)) m)))))
 
-;; Build the verified register-only leaf body clone of export d (target label flbl) from idx for td, or nil.
-(def xa-be-x64-leaf-clone-try (d flbl idx td)
-  (let* ((params (xa-ffi-exp-params d))
-         (ret-ty (str (xa-ffi-exp-ret d)))
-         (c-sym (xa-ffi-exp-c-sym d))
-         (win64-p (and (not (null td)) (xa-tgt-win64-abi-p td)))
-         (hit (get idx flbl))
-         (has-f64 (or (equal ret-ty "f64") (xa-be-leaf-has-f64-p params)))
-         (name-ok (and (pairp hit)
-                       (xa-be-x64-leaf-sig-ok-td-p params ret-ty win64-p 0 0)
-                       (equal (string-downcase (str (xa-air-fn-name (car hit))))
-                         (string-downcase (str (xa-ffi-exp-alien-fn d)))))))
-    (cond
-      ((not name-ok) nil)
-      ((or has-f64 win64-p)
-       (let ((lfn (cond (has-f64 (xa-be-leaf-unbox-air (car hit) params ret-ty))
-                        ((xa-be-x64-leaf-air-ok-p (car hit) params ret-ty) (car hit))
-                        (t nil))))
-         (if (null lfn) nil (xa-be-x64-leaf-compile-clone lfn flbl c-sym params ret-ty win64-p td))))
-      ((xa-be-x64-leaf-air-ok-p (car hit) params ret-ty)
-       (xa-be-x64-leaf-clone-ir-opts (cdr hit) flbl (cat ".Lleaf_" c-sym) (cat ".Llf_" (cat c-sym "_"))
-         (xa-be-x64-leaf-fix-regs params 0 nil) ret-ty nil))
-      (t nil))))
-
-;; Build the leaf-entry trampoline of export d (target label flbl) from idx for target td, or nil when proofs decline.
-(def xa-be-x64-leaf-tramp-try (d flbl idx td)
-  (let ((clone (xa-be-x64-leaf-clone-try d flbl idx td)))
-    (if (null clone) nil
-      (xa-be-x64-leaf-emit-tramp-td (xa-ffi-exp-c-sym d) flbl (xa-ffi-exp-params d) (str (xa-ffi-exp-ret d))
-        (xa-ffi-exp-on-error d) clone td))))
-
 ;; Tail-recursively emit each export's trampoline (with shared cold TC/gs helper outlining when `out-p`).
 (def xa-be-x64-emit-export-c-tramps-loop-opt (exps lib-pfx td fn-lbl-map idx out-p acc)
   (if (null exps)
@@ -1242,7 +1211,7 @@
 ;; register (a spilled destination borrows a saved XMM temporary), `sqrtpd` runs in place and the result is stored.
 (def xa-be-x64-emit-v-sqrt-mem (d0-xloc src-op loc-map vmap fr data-map st)
   (let* ((dx (xa-be-x64-op-xmm-id d0-xloc))
-         (tx (if (fx>= dx 0) dx (xa-be-x64-pick-xmm-temp nil)))
+         (tx (if (fx>= dx 0) dx (xa-be-x64-pick-xmm-temp fr nil)))
          (tmp0 (xa-be-x64-fr-tmp0 fr))
          (s0 (if (fx< dx 0) (xa-be-x64-emit-xmm-tmp-save-op fr 98 tmp0 tx st) st))
          (s1 (->> s0
@@ -1448,8 +1417,8 @@
 ;; Uses `dx` as the second working register when `dx` aliases neither input, so only `xmm15` (free scratch) is needed.
 (def xa-be-x64-v-fast-i32-mul (dx ax bx fr st)
   (let* ((reuse-dx (and (not (fx= dx ax)) (not (fx= dx bx))))
-         (t0 (xa-be-x64-pick-xmm-temp (list dx ax bx)))
-         (t1 (if reuse-dx dx (xa-be-x64-pick-xmm-temp (list dx ax bx t0))))
+         (t0 (xa-be-x64-pick-xmm-temp fr (list dx ax bx)))
+         (t1 (if reuse-dx dx (xa-be-x64-pick-xmm-temp fr (list dx ax bx t0))))
          (tmp0 (xa-be-x64-fr-tmp0 fr))
          (tmp1 (xa-be-x64-fr-tmp1 fr))
          (s0 (xa-be-x64-emit-xmm-tmp-save fr 5 tmp0 t0 st))
@@ -1473,7 +1442,7 @@
     (if (fx= dx ax) st (xa-be-x64-emit (list 152 dx ax) st))
     (let* ((a (if (fx= dx bx) bx ax))
            (b (if (fx= dx bx) ax bx))
-           (t0 (xa-be-x64-pick-xmm-temp (list dx a b)))
+           (t0 (xa-be-x64-pick-xmm-temp fr (list dx a b)))
            (tmp0 (xa-be-x64-fr-tmp0 fr))
            (s0 (xa-be-x64-emit-xmm-tmp-save fr 5 tmp0 t0 st))
            (s1 (if min-p

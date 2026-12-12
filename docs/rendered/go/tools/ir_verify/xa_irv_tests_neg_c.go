@@ -6090,6 +6090,7 @@ func xavAirNegativeTests() any {
 			xavAirNegGroup51(),
 			xavAirNegU64Cases(),
 			xavAirNegSoundnessCases(),
+			xavAirNegLeafCases(),
 		},
 		nil,
 	)

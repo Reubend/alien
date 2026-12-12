@@ -1564,7 +1564,7 @@ inline std::string al_string_downcase(std::string s) {
       return xa_be_x64_emit_f64_bits_xmm(bits, xa_be_x64_op_xmm_id(d0_xloc), st);
     } else if (al_equal(dty, "f32") && al_eq(xa_air_v_op_tag(src_op), al_sym("imm-f"))) {
       const auto dx = xa_be_x64_op_xmm_id(d0_xloc);
-      const auto tx = al_if((dx >= int64_t{0}), [&]() { return dx; }, [&]() { return xa_be_x64_pick_xmm_temp(nullptr); });
+      const auto tx = al_if((dx >= int64_t{0}), [&]() { return dx; }, [&]() { return xa_be_x64_pick_xmm_temp(fr, nullptr); });
       const auto tmp0 = xa_be_x64_fr_tmp0(fr);
       const auto s0 = al_if((dx < int64_t{0}), [&]() { return xa_be_x64_emit_xmm_tmp_save(fr, int64_t{5}, tmp0, tx, st); }, [&]() { return st; });
       const auto s1 = [&]() -> AlVal {
@@ -1685,7 +1685,7 @@ inline std::string al_string_downcase(std::string s) {
     const auto dx = xa_be_x64_op_gpr_id(d0_xloc);
     const auto r_d = al_if((dx >= int64_t{0}), [&]() { return dx; }, [&]() { return int64_t{11}; });
     const auto sx = xa_be_x64_v_op_xid(al_head(args), loc_map, vmap, fr);
-    const auto tx = xa_be_x64_pick_xmm_temp(nullptr);
+    const auto tx = xa_be_x64_pick_xmm_temp(fr, nullptr);
     const auto tmp0 = xa_be_x64_fr_tmp0(fr);
     const auto s0 = [&]() -> AlVal {
       if (sx >= int64_t{0}) {
@@ -1701,7 +1701,7 @@ inline std::string al_string_downcase(std::string s) {
     return xa_be_x64_store_gpr(d0_xloc, r_d, s0);
   } else if (al_equal(opstr, "l.cvt.f64.i64")) {
     const auto dx = xa_be_x64_op_xmm_id(d0_xloc);
-    const auto tx = al_if((dx >= int64_t{0}), [&]() { return dx; }, [&]() { return xa_be_x64_pick_xmm_temp(nullptr); });
+    const auto tx = al_if((dx >= int64_t{0}), [&]() { return dx; }, [&]() { return xa_be_x64_pick_xmm_temp(fr, nullptr); });
     const auto tmp0 = xa_be_x64_fr_tmp0(fr);
     const auto s0 = al_if((dx < int64_t{0}), [&]() { return xa_be_x64_emit_xmm_tmp_save(fr, int64_t{5}, tmp0, tx, st); }, [&]() { return st; });
     const auto s1 = [&]() -> AlVal {
@@ -1726,7 +1726,7 @@ inline std::string al_string_downcase(std::string s) {
     }
   } else if (al_equal(opstr, "l.cvt.f32.f64")) {
     const auto dx = xa_be_x64_op_xmm_id(d0_xloc);
-    const auto tx = al_if((dx >= int64_t{0}), [&]() { return dx; }, [&]() { return xa_be_x64_pick_xmm_temp(nullptr); });
+    const auto tx = al_if((dx >= int64_t{0}), [&]() { return dx; }, [&]() { return xa_be_x64_pick_xmm_temp(fr, nullptr); });
     const auto tmp0 = xa_be_x64_fr_tmp0(fr);
     const auto s0 = al_if((dx < int64_t{0}), [&]() { return xa_be_x64_emit_xmm_tmp_save(fr, int64_t{5}, tmp0, tx, st); }, [&]() { return st; });
     const auto s1 = [&]() -> AlVal {
@@ -1742,7 +1742,7 @@ inline std::string al_string_downcase(std::string s) {
     }
   } else if (al_equal(opstr, "l.cvt.f64.f32")) {
     const auto dx = xa_be_x64_op_xmm_id(d0_xloc);
-    const auto tx = al_if((dx >= int64_t{0}), [&]() { return dx; }, [&]() { return xa_be_x64_pick_xmm_temp(nullptr); });
+    const auto tx = al_if((dx >= int64_t{0}), [&]() { return dx; }, [&]() { return xa_be_x64_pick_xmm_temp(fr, nullptr); });
     const auto tmp0 = xa_be_x64_fr_tmp0(fr);
     const auto s0 = al_if((dx < int64_t{0}), [&]() { return xa_be_x64_emit_xmm_tmp_save(fr, int64_t{5}, tmp0, tx, st); }, [&]() { return st; });
     const auto s1 = [&]() -> AlVal {
@@ -1905,7 +1905,7 @@ inline std::string al_string_downcase(std::string s) {
     const auto f32_p = al_equal(al_str(d0_ty), "f32");
     const auto ety = (al_truthy(f32_p) ? "f32" : "f64");
     const auto dx = xa_be_x64_op_xmm_id(d0_xloc);
-    const auto tx = al_if((dx >= int64_t{0}), [&]() { return dx; }, [&]() { return xa_be_x64_pick_xmm_temp(nullptr); });
+    const auto tx = al_if((dx >= int64_t{0}), [&]() { return dx; }, [&]() { return xa_be_x64_pick_xmm_temp(fr, nullptr); });
     const auto tmp0 = xa_be_x64_fr_tmp0(fr);
     const auto s0 = al_if((dx < int64_t{0}), [&]() { return xa_be_x64_emit_xmm_tmp_save(fr, int64_t{5}, tmp0, tx, st); }, [&]() { return st; });
     const auto s1 = xa_be_x64_load_op_xmm_typed(al_head(args), ety, tx, loc_map, vmap, fr, data_map, s0);
@@ -2209,7 +2209,7 @@ inline std::string al_string_downcase(std::string s) {
 }
 
 /// `l.u*` dispatch arm extracted from `xa-be-x64-lower-inst-op` so each sub-helper fits the 150-LOC fn cap.
-[[nodiscard]] AlVal xa_be_x64_lower_inst_op_lu(auto ins, [[maybe_unused]] auto ipos, [[maybe_unused]] auto air_fn, [[maybe_unused]] auto ctx, auto st, auto opstr, [[maybe_unused]] auto c0, [[maybe_unused]] auto c2, auto args, [[maybe_unused]] auto dsts, auto data_map, auto loc_map, auto vmap, auto fr, [[maybe_unused]] auto valtbl, [[maybe_unused]] auto has_d0, [[maybe_unused]] auto d0, auto d0_ty, auto d0_xloc) {
+[[nodiscard]] AlVal xa_be_x64_lower_inst_op_lu(auto ins, [[maybe_unused]] auto ipos, [[maybe_unused]] auto air_fn, [[maybe_unused]] auto ctx, auto st, auto opstr, [[maybe_unused]] auto c0, [[maybe_unused]] auto c2, auto args, [[maybe_unused]] auto dsts, auto data_map, auto loc_map, auto vmap, auto fr, [[maybe_unused]] auto valtbl, [[maybe_unused]] auto has_d0, auto d0, auto d0_ty, auto d0_xloc) {
   if (al_equal(opstr, "l.ult")) {
     return xa_be_x64_emit_cmp_b1(
       "b",
@@ -2259,18 +2259,28 @@ inline std::string al_string_downcase(std::string s) {
       st
     );
   } else if (al_equal(opstr, "l.udiv") || al_equal(opstr, "l.urem")) {
-    return xa_be_x64_emit_divrem(
-      opstr,
-      d0_ty,
-      d0_xloc,
+    return xa_be_x64_leaf_tag_div(
+      data_map,
+      d0,
       al_nth(int64_t{0}, args),
       al_nth(int64_t{1}, args),
-      xa_air_inst_attrs(ins),
       loc_map,
       vmap,
       fr,
-      data_map,
-      st
+      st,
+      xa_be_x64_emit_divrem(
+        opstr,
+        d0_ty,
+        d0_xloc,
+        al_nth(int64_t{0}, args),
+        al_nth(int64_t{1}, args),
+        xa_air_inst_attrs(ins),
+        loc_map,
+        vmap,
+        fr,
+        data_map,
+        st
+      )
     );
   } else if (al_equal(opstr, "l.umulh")) {
     return xa_be_x64_emit_mul_wide(
@@ -2479,7 +2489,7 @@ inline std::string al_string_downcase(std::string s) {
 }
 
 /// `l.s*` dispatch arm extracted from `xa-be-x64-lower-inst-op` so each sub-helper fits the 150-LOC fn cap.
-[[nodiscard]] AlVal xa_be_x64_lower_inst_op_ls(auto ins, [[maybe_unused]] auto ipos, [[maybe_unused]] auto air_fn, [[maybe_unused]] auto ctx, auto st, auto opstr, [[maybe_unused]] auto c0, [[maybe_unused]] auto c2, auto args, auto dsts, auto data_map, auto loc_map, auto vmap, auto fr, auto valtbl, [[maybe_unused]] auto has_d0, [[maybe_unused]] auto d0, auto d0_ty, auto d0_xloc) {
+[[nodiscard]] AlVal xa_be_x64_lower_inst_op_ls(auto ins, [[maybe_unused]] auto ipos, [[maybe_unused]] auto air_fn, [[maybe_unused]] auto ctx, auto st, auto opstr, [[maybe_unused]] auto c0, [[maybe_unused]] auto c2, auto args, auto dsts, auto data_map, auto loc_map, auto vmap, auto fr, auto valtbl, [[maybe_unused]] auto has_d0, auto d0, auto d0_ty, auto d0_xloc) {
   if (al_equal(opstr, "l.store") || al_equal(opstr, "l.store.vol")) {
     return xa_be_x64_emit_store(args, nullptr, loc_map, vmap, fr, data_map, st);
   } else if (al_equal(opstr, "l.sub")) {
@@ -2612,18 +2622,28 @@ inline std::string al_string_downcase(std::string s) {
       st
     );
   } else if (al_equal(opstr, "l.sdiv") || al_equal(opstr, "l.srem")) {
-    return xa_be_x64_emit_divrem(
-      opstr,
-      d0_ty,
-      d0_xloc,
+    return xa_be_x64_leaf_tag_div(
+      data_map,
+      d0,
       al_nth(int64_t{0}, args),
       al_nth(int64_t{1}, args),
-      xa_air_inst_attrs(ins),
       loc_map,
       vmap,
       fr,
-      data_map,
-      st
+      st,
+      xa_be_x64_emit_divrem(
+        opstr,
+        d0_ty,
+        d0_xloc,
+        al_nth(int64_t{0}, args),
+        al_nth(int64_t{1}, args),
+        xa_air_inst_attrs(ins),
+        loc_map,
+        vmap,
+        fr,
+        data_map,
+        st
+      )
     );
   } else if (al_equal(opstr, "l.store.rel") || al_equal(opstr, "l.store.sc")) {
     const auto has_ty = (al_is_pair(args) && al_eq(xa_air_v_op_tag(al_head(args)), al_sym("imm-type")));

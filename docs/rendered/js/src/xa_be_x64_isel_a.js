@@ -510,7 +510,7 @@ function xaBeX64LoadExtraParamsLoop(extras, fr, st) {
           return xaBeX64Emit([97n, tail(xloc), 11n, off], __th_2);
         })()
         : (() => {
-          const tx = xaBeX64PickXmmTemp(null);
+          const tx = xaBeX64PickXmmTemp(fr, null);
           const tmp0 = xaBeX64FrTmp0(fr);
           const __th_1 = st;
           const __th_2 = xaBeX64Emit([98n, 5n, tmp0, tx], __th_1);
@@ -1506,7 +1506,7 @@ function xaBeX64StoreToMem(ty, baseReg, disp, opVal, scP, locMap, vmap, fr, data
     (vx >= 0n)
       ? xaBeX64Emit([96n, baseReg, disp, vx], st)
       : (() => {
-        const t0 = xaBeX64PickXmmTemp(null);
+        const t0 = xaBeX64PickXmmTemp(fr, null);
         const tmp1 = xaBeX64FrTmp1(fr);
         const __th_1 = st;
         const __th_2 = xaBeX64EmitXmmTmpSave(fr, 5n, tmp1, t0, __th_1);
@@ -1519,7 +1519,7 @@ function xaBeX64StoreToMem(ty, baseReg, disp, opVal, scP, locMap, vmap, fr, data
     if (((vx >= 0n) && (!al_truthy(needCvt)))) {
       return xaBeX64Emit([115n, baseReg, disp, vx], st);
     } else {
-      const t0 = xaBeX64PickXmmTemp(null);
+      const t0 = xaBeX64PickXmmTemp(fr, null);
       const tmp1 = xaBeX64FrTmp1(fr);
       const s0 = xaBeX64EmitXmmTmpSave(fr, 5n, tmp1, t0, st);
       const s1 = xaBeX64LoadOpXmm(opVal, t0, locMap, vmap, fr, dataMap, s0);

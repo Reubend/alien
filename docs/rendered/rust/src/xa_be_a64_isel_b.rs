@@ -3051,18 +3051,28 @@ fn xa_be_a64_lower_inst_op_low(ins: Val, ipos: Val, ctx: Val, st: Val, opstr: Va
                     st
                 )
             } else if ((opstr == "l.sdiv") || (opstr == "l.srem")) {
-                xa_be_a64_emit_divrem(
-                    opstr,
-                    d0_ty,
-                    d0_xloc,
+                xa_be_a64_leaf_tag_div(
+                    data_map,
+                    d0,
                     nth(0, args),
                     nth(1, args),
-                    xa_air_inst_attrs(ins),
                     loc_map,
                     vmap,
                     fr,
-                    data_map,
-                    st
+                    st,
+                    xa_be_a64_emit_divrem(
+                        opstr,
+                        d0_ty,
+                        d0_xloc,
+                        nth(0, args),
+                        nth(1, args),
+                        xa_air_inst_attrs(ins),
+                        loc_map,
+                        vmap,
+                        fr,
+                        data_map,
+                        st
+                    )
                 )
             } else if (opstr == "l.sext") {
                 let has_ty = (pairp(args) && al_eq(xa_air_v_op_tag(head(args)), sym("imm-type")));
@@ -3348,18 +3358,28 @@ fn xa_be_a64_lower_inst_op_g2(ins: Val, ipos: Val, ctx: Val, st: Val, opstr: Val
             } else if (opstr == "l.uge") {
                 xa_be_a64_emit_cmp_b1("cs", d0_xloc, nth(0, args), nth(1, args), loc_map, vmap, fr, data_map, st)
             } else if ((opstr == "l.udiv") || (opstr == "l.urem")) {
-                xa_be_a64_emit_divrem(
-                    opstr,
-                    d0_ty,
-                    d0_xloc,
+                xa_be_a64_leaf_tag_div(
+                    data_map,
+                    d0,
                     nth(0, args),
                     nth(1, args),
-                    xa_air_inst_attrs(ins),
                     loc_map,
                     vmap,
                     fr,
-                    data_map,
-                    st
+                    st,
+                    xa_be_a64_emit_divrem(
+                        opstr,
+                        d0_ty,
+                        d0_xloc,
+                        nth(0, args),
+                        nth(1, args),
+                        xa_air_inst_attrs(ins),
+                        loc_map,
+                        vmap,
+                        fr,
+                        data_map,
+                        st
+                    )
                 )
             } else if (opstr == "l.umulh") {
                 let op_a = nth(0, args);

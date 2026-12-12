@@ -1054,7 +1054,7 @@ func xaBeX64StoreExtraCallArgsLoop(extras any, t0 any, tmp0 any, locMap any, vma
 		off := alWrap((512 + alWrap((8 * eidx))))
 		st1 := func() any {
 			if alEq(rk, alSym("simd")) {
-				tx := xaBeX64PickXmmTemp(nil)
+				tx := xaBeX64PickXmmTemp(fr, nil)
 				tmp1 := xaBeX64FrTmp1(fr)
 				__th_1 := st
 				__th_2 := xaBeX64Emit([]any{98, 5, tmp1, tx}, __th_1)

@@ -1031,7 +1031,7 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
         ),
         al_sym("->"),
         sexp(al_sym("val")),
-        sexp(al_sym("attrs"), al_sym("noguard")),
+        sexp(al_sym("attrs")),
         sexp(
           al_sym("block"),
           al_sym("entry"),
@@ -1196,7 +1196,7 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
         sexp(sexp(al_sym("x"), al_sym("val")), sexp(al_sym("c"), al_sym("b1"))),
         al_sym("->"),
         sexp(al_sym("val")),
-        sexp(al_sym("attrs"), al_sym("noguard")),
+        sexp(al_sym("attrs")),
         sexp(
           al_sym("block"),
           al_sym("entry"),
@@ -1227,7 +1227,7 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
         ),
         al_sym("->"),
         sexp(al_sym("val")),
-        sexp(al_sym("attrs"), al_sym("noguard")),
+        sexp(al_sym("attrs")),
         sexp(
           al_sym("block"),
           al_sym("entry"),
@@ -1278,7 +1278,7 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
         }(),
         al_sym("->"),
         sexp(al_sym("val")),
-        sexp(al_sym("attrs"), al_sym("noguard")),
+        sexp(al_sym("attrs")),
         sexp(
           al_sym("block"),
           al_sym("entry"),
@@ -1323,7 +1323,7 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
         sexp(sexp(al_sym("x"), al_sym("val")), sexp(al_sym("c"), al_sym("b1"))),
         al_sym("->"),
         sexp(al_sym("val")),
-        sexp(al_sym("attrs"), al_sym("noguard")),
+        sexp(al_sym("attrs")),
         al_list(
           al_sym("block"),
           al_sym("entry"),
@@ -1348,7 +1348,7 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
         ),
         al_sym("->"),
         sexp(al_sym("val")),
-        sexp(al_sym("attrs"), al_sym("noguard")),
+        sexp(al_sym("attrs")),
         al_list(
           al_sym("block"),
           al_sym("entry"),
@@ -1384,7 +1384,7 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
         ),
         al_sym("->"),
         sexp(al_sym("val")),
-        sexp(al_sym("attrs"), al_sym("noguard")),
+        sexp(al_sym("attrs")),
         al_list(
           al_sym("block"),
           al_sym("entry"),
@@ -1938,7 +1938,7 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
         sexp(sexp(al_sym("a"), al_sym("val"))),
         al_sym("->"),
         sexp(al_sym("val")),
-        sexp(al_sym("attrs"), al_sym("noguard")),
+        sexp(al_sym("attrs")),
         sexp(
           al_sym("block"),
           al_sym("b0"),

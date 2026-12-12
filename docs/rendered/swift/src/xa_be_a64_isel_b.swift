@@ -3229,18 +3229,28 @@ private func xaBeA64LowerInstOpLow(_ ins: Any?, _ ipos: Any?, _ ctx: Any?, _ st:
                 st
             )
         } else if (opstr == "l.sdiv" || opstr == "l.srem") {
-            return xaBeA64EmitDivrem(
-                opstr,
-                d0Ty,
-                d0Xloc,
+            return xaBeA64LeafTagDiv(
+                dataMap,
+                d0,
                 nth(0, args),
                 nth(1, args),
-                xaAirInstAttrs(ins),
                 locMap,
                 vmap,
                 fr,
-                dataMap,
-                st
+                st,
+                xaBeA64EmitDivrem(
+                    opstr,
+                    d0Ty,
+                    d0Xloc,
+                    nth(0, args),
+                    nth(1, args),
+                    xaAirInstAttrs(ins),
+                    locMap,
+                    vmap,
+                    fr,
+                    dataMap,
+                    st
+                )
             )
         } else if opstr == "l.sext" {
             let hasTy = (pairp(args) && xaAirVOpTag(args.0) == "imm-type")
@@ -3523,18 +3533,28 @@ private func xaBeA64LowerInstOpG2(_ ins: Any?, _ ipos: Any?, _ ctx: Any?, _ st: 
         } else if opstr == "l.uge" {
             return xaBeA64EmitCmpB1("cs", d0Xloc, nth(0, args), nth(1, args), locMap, vmap, fr, dataMap, st)
         } else if (opstr == "l.udiv" || opstr == "l.urem") {
-            return xaBeA64EmitDivrem(
-                opstr,
-                d0Ty,
-                d0Xloc,
+            return xaBeA64LeafTagDiv(
+                dataMap,
+                d0,
                 nth(0, args),
                 nth(1, args),
-                xaAirInstAttrs(ins),
                 locMap,
                 vmap,
                 fr,
-                dataMap,
-                st
+                st,
+                xaBeA64EmitDivrem(
+                    opstr,
+                    d0Ty,
+                    d0Xloc,
+                    nth(0, args),
+                    nth(1, args),
+                    xaAirInstAttrs(ins),
+                    locMap,
+                    vmap,
+                    fr,
+                    dataMap,
+                    st
+                )
             )
         } else if opstr == "l.umulh" {
             let opA = nth(0, args)

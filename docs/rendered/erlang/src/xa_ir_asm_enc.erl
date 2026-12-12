@@ -5264,15 +5264,16 @@ xa_obj_x64_collect_unwind(Insts, Pos, TcR15P, Fn, Start, Mode, Pro, Ops, Nk, Acc
                                                 al_wrap((Nk + 1)),
                                                 Acc
                                             );
-                                            false -> xa_obj_x64_collect_unwind(
+                                            false -> Lc = xa_obj_x64_leaf_unw_close(Fn, Ins, Ops, Pro, Rel, Nk),
+                                            xa_obj_x64_collect_unwind(
                                                 al_cdr(Insts),
                                                 Npos,
                                                 TcR15P,
                                                 Fn,
                                                 Start,
                                                 done,
-                                                Pro,
-                                                xa_obj_x64_unw_fp_close(Fn, Ops, Pro, Nk),
+                                                al_car(Lc),
+                                                al_cdr(Lc),
                                                 0,
                                                 Acc
                                             )
