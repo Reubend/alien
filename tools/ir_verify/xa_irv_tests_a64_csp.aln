@@ -186,7 +186,7 @@
     (list 'xa-air-a64-mir-dump-v2 "a64-r703fxv" nil
       (list 'air-module 'm
         (list 'data 'v_r703 'vec (vec 8 16 24))
-        (list 'func (string-to-symbol fname) '((a val) (b val)) '-> '(val) '(attrs noguard)
+        (list 'func (string-to-symbol fname) '((a val) (b val)) '-> '(val) '(attrs)
           '(block entry ((a val) (b val))
             (= (q val) (h.const (data v_r703)))
             (= (r val) (call.rt (sym rt_b_cons) q b))
@@ -215,13 +215,13 @@
                   '(ldur-x 19 29 -16) '(ldur-x 23 29 -40) '(mov-rr 31 29) '(ldp-post 29 30 31 2) '(ret))))
     (list 'xa-air-a64-mir-dump-v2 "a64-r703mv" nil
       (list 'air-module 'm
-        (list 'func (string-to-symbol cnm) '((p val) (c b1)) '-> '(val val) '(attrs raw-mv noguard)
+        (list 'func (string-to-symbol cnm) '((p val) (c b1)) '-> '(val val) '(attrs raw-mv)
           '(block entry ((p val) (c b1)) (br c b1 b0))
           '(block b0 () (= (a val) (h.const (i 1)) (facts fix)) (= (b val) (h.const (i 2)) (facts fix)) (ret a b))
           (if nonfix-p
             '(block b1 () (= (a2 val) (h.const (i 1)) (facts fix)) (ret a2 p))
             '(block b1 () (= (a2 val) (h.const (i 1)) (facts fix)) (= (b2 val) (h.const (i 3)) (facts fix)) (ret a2 b2))))
-        (list 'func (string-to-symbol fname) '((x val) (c b1)) '-> '(val) '(attrs noguard)
+        (list 'func (string-to-symbol fname) '((x val) (c b1)) '-> '(val) '(attrs)
           (list 'block 'entry '((x val) (c b1))
             (list '= '((r0 val) (r1 val)) (list 'call (list 'sym (string-to-symbol cnm)) 'x 'c)
               '(attr mv-exact t) '(attr abi ((raw-mv) (params "val" "b1") (rets "val" "val"))))
