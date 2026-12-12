@@ -4434,7 +4434,10 @@ def xa_air_m4b_opt_l_fn_post_ro(fn, ro_fns):
             if (al_truthy(loop_p) and (not al_truthy(probe_p)))
             else True
         )
-        q1 = (xa_air_opt_pwf_fn_ro(fn, ro_fns) if al_truthy(probe_p) else (fn if (not al_truthy(loop_p)) else (xa_air_opt_l_shl_factor_fn(fn) if al_truthy(cyc) else (
+        q1 = ((
+            lambda r:
+                (xa_air_opt_l_shl_factor_fn(r) if al_truthy(loop_p) else r)
+        )(xa_air_opt_pwf_fn_ro(fn, ro_fns)) if al_truthy(probe_p) else (fn if (not al_truthy(loop_p)) else (xa_air_opt_l_shl_factor_fn(fn) if al_truthy(cyc) else (
             lambda fb0:
                 (
                     lambda fb1:

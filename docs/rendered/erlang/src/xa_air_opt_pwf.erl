@@ -2224,14 +2224,14 @@ xa_air_pwf_any_elim_p(Decs) ->
     end.
 
 %% Thread writable-container proofs between the chained inline FBIP updates of AIR-L function `fn` (see the module
-%% header), preserving proofs across calls to strictly read-only leaves in `ro-fns`.
+%% header), preserving proofs across calls to read-only leaves. The module pipeline schedules loop passes afterward.
 xa_air_opt_pwf_fn_ro(Fn, RoFns) ->
     Blocks = xa_air_fn_blocks(Fn),
     Nb = case (is_tuple(Blocks) andalso element(1, Blocks) =:= al_vec) of
         true -> al_len(Blocks);
         false -> 0
     end,
-    Res = case ((Nb < 4) orelse (not al_truthy(xa_air_pwf_any_probe_p(Blocks, 0, Nb)))) of
+    case ((Nb < 4) orelse (not al_truthy(xa_air_pwf_any_probe_p(Blocks, 0, Nb)))) of
         true -> Fn;
         false -> case (not al_truthy(xa_air_pwf_entry_loop_p(Blocks, 0, Nb, xa_air_blk_name(al_at(Blocks, 0))))) of
             true -> xa_air_pwf_run(Fn, Blocks, Nb, RoFns);
@@ -2253,13 +2253,9 @@ xa_air_opt_pwf_fn_ro(Fn, RoFns) ->
                 false -> Fn2
             end
         end
-    end,
-    Nm = al_str(xa_air_fn_name(Res)),
-    case (al_truthy(xa_air_opt_loop_enabled_p(Res)) andalso (Nm =:= xa_air_opt_kd_pwf_owner(Res, Nm))) of
-        true -> xa_air_opt_l_shl_factor_fn(Res);
-        false -> Res
     end.
 
+%% Apply writable-check elision without assuming any read-only callees.
 xa_air_opt_pwf_fn(Fn) ->
     xa_air_opt_pwf_fn_ro(Fn, nil).
 

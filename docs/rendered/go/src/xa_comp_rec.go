@@ -5553,7 +5553,8 @@ func xaAirPtwApplyFns(fns any, twins any, conv any, roFns any, retp any, acc any
 	}
 }
 
-// Re-optimize newly created `__pwf` twins after writable-check elision so LICM, Loop BCE, and BW coalescing fire.
+// Re-optimize writable-check twins before factoring shifts so loop strength reduction sees the original form.
+// Other loop-enabled functions need only the final shift factoring pass here.
 // local
 func xaAirOptLPwfReopt(fn any) any {
 	nm := xaAirFnName(fn)
@@ -5569,6 +5570,8 @@ func xaAirOptLPwfReopt(fn any) any {
 		f4a := func() any { if (alEq(f2, f1b) && alEq(f3, f2)) { return f3 }; return xaAirOptLFnCore(f3) }()
 		f4 := func() any { if alEq(f4a, f3) { return f3 }; return xaAirOptLicmFn(xaAirOptLFnCore(f4a)) }()
 		return xaAirOptLO2Post(f4)
+	} else if alTruthy(xaAirOptLoopEnabledP(fn)) {
+		return xaAirOptLShlFactorFn(fn)
 	} else {
 		return fn
 	}

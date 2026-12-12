@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 306 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 308 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -10679,6 +10679,124 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
   );
 }
 
+/// Emit one two-slot entry's compare, masked loads and optional merge into the accumulators.
+// local
+[[nodiscard]] AlVal xa_ecc_lkp_e2(auto acc, auto idx, auto m, auto tmp, auto a0, auto a1, auto off, auto init) {
+  const auto l0 = xa_aead_vxm(
+    xa_aead_vx(
+      acc,
+      int64_t{1},
+      int64_t{1},
+      int64_t{1},
+      idx,
+      int64_t{118},
+      m,
+      int64_t{7},
+      int64_t{-1}
+    ),
+    int64_t{1},
+    int64_t{1},
+    int64_t{1},
+    m,
+    int64_t{219},
+    al_if(al_truthy(init), [&]() { return a0; }, [&]() { return tmp; }),
+    int64_t{6},
+    off,
+    int64_t{-1}
+  );
+  const auto l1 = xa_aead_vxm(
+    al_if(al_truthy(init), [&]() { return l0; }, [&]() { return xa_aead_vpor(l0, a0, a0, tmp); }),
+    int64_t{1},
+    int64_t{1},
+    int64_t{1},
+    m,
+    int64_t{219},
+    al_if(al_truthy(init), [&]() { return a1; }, [&]() { return tmp; }),
+    int64_t{6},
+    (off + int64_t{32}),
+    int64_t{-1}
+  );
+  if (al_truthy(init)) {
+    return l1;
+  } else {
+    return xa_aead_vpor(l1, a1, a1, tmp);
+  }
+}
+
+/// Unroll the full eight-entry scan with independent even and odd accumulators, then merge and store.
+// local
+[[nodiscard]] AlVal xa_ecc_lkp_c2e8(auto acc, auto j) {
+  if (j == int64_t{4}) {
+    return xa_aead_yst(
+      xa_aead_yst(
+        xa_aead_vpor(
+          xa_aead_vpor(acc, int64_t{0}, int64_t{0}, int64_t{10}),
+          int64_t{1},
+          int64_t{1},
+          int64_t{11}
+        ),
+        int64_t{7},
+        int64_t{0},
+        int64_t{0}
+      ),
+      int64_t{7},
+      int64_t{32},
+      int64_t{1}
+    );
+  } else {
+    const auto a0 = [&]() -> AlVal {
+      if (j == int64_t{0}) {
+        return acc;
+      } else {
+        return xa_aead_vx(
+          xa_aead_vx(
+            acc,
+            int64_t{1},
+            int64_t{1},
+            int64_t{1},
+            int64_t{8},
+            int64_t{254},
+            int64_t{8},
+            int64_t{6},
+            int64_t{-1}
+          ),
+          int64_t{1},
+          int64_t{1},
+          int64_t{1},
+          int64_t{9},
+          int64_t{254},
+          int64_t{9},
+          int64_t{6},
+          int64_t{-1}
+        );
+      }
+    }();
+    return xa_ecc_lkp_c2e8(
+      xa_ecc_lkp_e2(
+        xa_ecc_lkp_e2(
+          a0,
+          int64_t{8},
+          int64_t{3},
+          int64_t{5},
+          int64_t{0},
+          int64_t{1},
+          (j * int64_t{128}),
+          (j == int64_t{0})
+        ),
+        int64_t{9},
+        int64_t{4},
+        int64_t{2},
+        int64_t{10},
+        int64_t{11},
+        ((j * int64_t{128}) + int64_t{64}),
+        (j == int64_t{0})
+      ),
+      (j + int64_t{1})
+    );
+  }
+}
+
+/// Collect the SIMD entrypoints so the linker can retain each leaf only when reachable.
 [[nodiscard]] AlVal xa_rt_aead_simd_x64_ir() {
   return al_reverse([&]() -> AlVal {
     [[maybe_unused]] const auto _x_th_1 = nullptr;

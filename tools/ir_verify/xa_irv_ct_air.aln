@@ -172,20 +172,30 @@
     ((and (numberp a) (numberp b) (fx= a b)) a)
     (t (list (if (fx< (xct-po-lb a) (xct-po-lb b)) (xct-po-lb a) (xct-po-lb b))))))
 
-;; Shift an object position by a constant (exactness preserved).
-(def xct-po-add (p (k i64))
-  (cond ((null p) nil) ((pairp p) (list (fx+ (car p) k))) (t (fx+ p k))))
+;; Add two fixnums, returning nil if either operand or the sum leaves [-2^58, 2^58] so object positions stay below 2^63.
+(def xct-po-sum ((a i64) (b i64))
+  (let ((lim 288230376151711744))
+    (cond
+      ((or (fx< a (fx- 0 lim)) (fx> a lim) (fx< b (fx- 0 lim)) (fx> b lim)) nil)
+      (t (let ((s (fx+ a b))) (if (or (fx< s (fx- 0 lim)) (fx> s lim)) nil s))))))
 
-;; Position of a + b (or a - b): pointer plus a known constant shifts it, plus a non-negative unknown keeps a lower
-;; bound; anything else loses it.
+;; Shift an object position by a constant (exactness preserved; drops to nil if the offset leaves [-2^58, 2^58]).
+(def xct-po-add (p (k i64))
+  (if (null p)
+    nil
+    (let ((s (xct-po-sum (xct-po-lb p) k)))
+      (cond ((null s) nil) ((pairp p) (list s)) (t s)))))
+
+;; Position of a + b (or a - b): pointer plus a known constant shifts it; an exact pointer position plus one
+;; non-negative scalar keeps a lower bound (chaining a second unbounded nn offset fails closed against 2^64 wrap).
 (def xct-po-addsub (a b (sub-p bool))
   (let ((pa (xct-po a))
         (pb (xct-po b)))
     (cond
       ((and (not (null pa)) (null pb) (xct-known-p b)) (xct-po-add pa (if sub-p (fx- 0 (xct-ko b)) (xct-ko b))))
-      ((and (not (null pa)) (null pb) (not sub-p) (xct-nn b) (null (xct-rs b))) (list (xct-po-lb pa)))
+      ((and (numberp pa) (null pb) (not sub-p) (xct-nn b) (null (xct-rs b))) (list pa))
       ((and (not sub-p) (not (null pb)) (null pa) (xct-known-p a)) (xct-po-add pb (xct-ko a)))
-      ((and (not sub-p) (not (null pb)) (null pa) (xct-nn a) (null (xct-rs a))) (list (xct-po-lb pb)))
+      ((and (not sub-p) (numberp pb) (null pa) (xct-nn a) (null (xct-rs a))) (list pb))
       (t nil))))
 
 ;; Canonical string of a region set.
@@ -232,28 +242,40 @@
     (xct-mk (or (xct-s a) (xct-s b)) kz ko (and (xct-hz a) (xct-hz b)) (and (xct-fx a) (xct-fx b))
             (xct-rs-union (xct-mem-rs a) (xct-mem-rs b)) nil)))
 
-;; Addition or subtraction: low bits stay known up to the first unknown bit of either operand, and the sum of two
-;; values below 2^16 is non-negative.
+;; True when v carries no pointer provenance (neither heap/global/TCB region set nor stack offset).
+(def xct-scalar-p (v) -> bool
+  (and (null (xct-rs v)) (null (xct-so v))))
+
+;; Addition or subtraction: low bits stay known up to the first unknown bit of either operand. For pure non-pointer
+;; 64-bit scalars, adding two [0, 2^16) values stays in [0, 2^17 - 2] (nn and fx, not hz), and adding two non-negative
+;; fixnums [0, 2^60) stays in [0, 2^61 - 2] < 2^63 (nn only, fx cleared so sums cannot chain toward 2^63).
 (def xct-addsub (a b (sub-p bool))
   (let* ((n (if (fx< (xct-tknown a 0) (xct-tknown b 0)) (xct-tknown a 0) (xct-tknown b 0)))
          (m (xct-lomask n))
          (r (fxand (if sub-p (fx- (xct-ko a) (xct-ko b)) (fx+ (xct-ko a) (xct-ko b))) m))
          (so (cond
-               ((and (not (null (xct-so a))) (xct-known-p b)) (if sub-p (fx- (xct-so a) (xct-ko b)) (fx+ (xct-so a) (xct-ko b))))
-               ((and (not sub-p) (not (null (xct-so b))) (xct-known-p a)) (fx+ (xct-so b) (xct-ko a)))
+               ((and (not (null (xct-so a))) (xct-known-p b))
+                (if sub-p (xcb-fx-sub (xct-so a) (xct-ko b)) (xcb-fx-add (xct-so a) (xct-ko b))))
+               ((and (not sub-p) (not (null (xct-so b))) (xct-known-p a))
+                (xcb-fx-add (xct-so b) (xct-ko a)))
                (t nil)))
          (rs (xct-rs-union (xct-rs a) (xct-rs b)))
-         (rs2 (if (and (null so) (or (not (null (xct-so a))) (not (null (xct-so b))))) (xct-rs-add-unk rs) rs)))
+         (rs2 (if (and (null so) (or (not (null (xct-so a))) (not (null (xct-so b))))) (xct-rs-add-unk rs) rs))
+         (pure (and (null rs2) (null so) (xct-scalar-p a) (xct-scalar-p b)))
+         (s (or (xct-s a) (xct-s b)))
+         (kz (fxand (fxxor r m) m)))
     (xct-lb-sub a b sub-p
      (xct-with-po
       (cond
         ((and (xct-known-p a) (xct-known-p b))
          (xct-with-rs (xct-const (if sub-p (- (xct-ko a) (xct-ko b)) (+ (xct-ko a) (xct-ko b)))) rs2 so))
-        ((and (xct-known-p b) (fx= (xct-ko b) 0) (not (xct-s b)) (null (xct-rs b)) (null (xct-so b))) a)
-        ((and (not sub-p) (xct-known-p a) (fx= (xct-ko a) 0) (not (xct-s a)) (null (xct-rs a)) (null (xct-so a))) b)
-        ((and (not sub-p) (or (and (xct-hz a) (xct-hz b)) (xct-nfx-k-p a b) (xct-nfx-k-p b a)))
-         (xct-with-nn (xct-mk (or (xct-s a) (xct-s b)) (fxand (fxxor r m) m) r nil nil rs2 so)))
-        (t (xct-mk (or (xct-s a) (xct-s b)) (fxand (fxxor r m) m) r nil nil rs2 so)))
+        ((and (xct-known-p b) (fx= (xct-ko b) 0) (not (xct-s b)) (xct-scalar-p b)) a)
+        ((and (not sub-p) (xct-known-p a) (fx= (xct-ko a) 0) (not (xct-s a)) (xct-scalar-p a)) b)
+        ((and (not sub-p) pure (xct-hz a) (xct-hz b))
+         (xct-with-nn (xct-mk s kz r nil t nil nil)))
+        ((and (not sub-p) pure (xct-nn a) (xct-fx a) (xct-nn b) (xct-fx b))
+         (xct-with-nn (xct-mk s kz r nil nil nil nil)))
+        (t (xct-mk s kz r nil nil rs2 so)))
       (xct-po-addsub a b sub-p)))))
 
 ;; a - k for a non-negative fixnum a with lower bound lb >= k (k a known constant): the result r is a non-negative
@@ -284,8 +306,8 @@
     ((fx= (fxand (fxshr (xct-kz v) i) 1) 0) i)
     (t (xct-tz v (fx+ i 1)))))
 
-;; Left shift by the constant k (0 <= a < 2^16 shifted by k < 16 stays in [0, 2^31), non-negative and fixnum;
-;; 0 <= a < 2^60 shifted by k <= 3 stays in [0, 2^63), non-negative, and a length word below 2^57 stays a fixnum).
+;; Shift a scalar by constant k, preserving non-negativity when the sign bit is proved zero.
+;; Keep the 16-bit bound only when the source bits that would leave the low 16 are also known zero.
 (def xct-shl-k (a (k i64))
   (cond
     ((fx<= k 0) a)
@@ -293,9 +315,10 @@
     ((fx>= k 16) (xct-mk (xct-s a) 65535 0 nil nil (xct-mem-rs a) nil))
     (t
      (let* ((hz-nn (and (xct-hz a) (null (xct-rs a)) (null (xct-so a))))
+            (hz (and hz-nn (fx= (fxshr (xct-kz a) (fx- 16 k)) (xct-lomask k))))
             (fx-nn (and (fx<= k 3) (xct-nn a) (xct-fx a) (null (xct-rs a)) (null (xct-so a))))
             (r (xct-mk (xct-s a) (fxand (fxor (fxshl (xct-kz a) k) (xct-lomask k)) 65535)
-                       (fxand (fxshl (xct-ko a) k) 65535) nil (or hz-nn (and fx-nn (xct-sm a))) (xct-mem-rs a) nil)))
+                       (fxand (fxshl (xct-ko a) k) 65535) hz (or hz-nn (and fx-nn (xct-sm a))) (xct-mem-rs a) nil)))
        (if (or hz-nn fx-nn) (xct-with-nn r) r)))))
 
 ;; Arithmetic (arith-p) or logical right shift by the constant k; either shift keeps a non-negative value
@@ -434,14 +457,14 @@
     ((fx< objrel (xct-meta-end kind)) 0)
     (t 1)))
 
-;; Object-relative offset of [base + disp (+ idx*scale)] from the base's object position: exact, (lb) when only a
-;; lower bound is known (an index must be proven non-negative), or nil when unknown.
+;; Object-relative offset of [base + disp (+ idx*scale)] from the base's object position: exact, (lb) when adding
+;; one proven non-negative index to an exact base position (never chaining onto a lower-bounded base), or nil.
 (def xct-objrel (base disp (idx-p bool) (idx-nn bool))
   (let ((p (xct-po base)))
     (cond
       ((or (null p) (not (xct-fix-p disp))) nil)
       ((and idx-p (not idx-nn)) nil)
-      (idx-p (list (fx+ (xct-po-lb p) disp)))
+      (idx-p (if (numberp p) (let ((s (xct-po-sum p disp))) (if (null s) nil (list s))) nil))
       (t (xct-po-add p disp)))))
 
 ;; Widen an exact object-relative offset of a w-byte access that straddles a header/content boundary (16 for
@@ -453,17 +476,18 @@
     ((or (and (fx< objrel 16) (fx> (fx+ objrel w) 16)) (and (fx< objrel 24) (fx> (fx+ objrel w) 24))) (list objrel))
     (t objrel)))
 
-;; True when [base + objrel] is a header/length word of every region base may point into (a bounded public length).
-(def xct-meta-load-p ((c xai-cfg-map) base objrel) -> bool
-  (and (numberp objrel) (fx>= objrel 0) (not (null (xct-rs base)))
+;; True when an aligned 8-byte load at [base + objrel] reads a real header/length word of every region in base.
+(def xct-meta-load-p ((c xai-cfg-map) base objrel (w i64)) -> bool
+  (and (fx= w 8) (numberp objrel) (fx>= objrel 0) (fx= (fxand objrel 7) 0) (not (null (xct-rs base)))
        (xav-list-all-p (lambda ((id str)) -> bool
                          (let ((k (at (xct-rg-get c id) 3))) (and (xct-meta-kind-p k) (fx< objrel (xct-meta-end k)))))
                        (map-keys (xct-rs base)))))
 
-;; Tag a metadata load as non-negative, and as a fixnum length word (`xct-sm`) when reading a length/capacity word
-;; (objrel >= 8).
+;; Tag an untainted aligned metadata word load as non-negative, and as a fixnum length/capacity word when objrel >= 8.
 (def xct-meta-av (v objrel)
-  (xct-with-nn (if (and (numberp objrel) (fx>= objrel 8)) (put (put v 4 t) 10 t) v)))
+  (if (xct-s v)
+    v
+    (xct-with-nn (if (and (numberp objrel) (fx>= objrel 8)) (put (put v 4 t) 10 t) v))))
 
 ;; Region ids of a base value; a non-pointer base is unattributed.
 (def xct-base-ids (base) -> xai-str-list
@@ -725,6 +749,51 @@
 ;;; Audited runtime helper CT summaries (shared by both levels)
 ;;; ---------------------------------------------------------------------------
 
+;; Explicit M4b x86-64 JIT compatibility trap aliases (`rt_err_i64_r0..15` -> `rt_err_not_num`,
+;; `src/xa_comp_mod_m4b.aln:671-678`), audited by exact name with zero prefix wildcards.
+(def- xct-rt-err-r-alias-p ((name str)) -> bool
+  (and (fx>= (len name) 13) (fx<= (len name) 14) (string-eq-at name 0 "rt_err_i64_r")
+       (or (equal name "rt_err_i64_r0") (equal name "rt_err_i64_r1") (equal name "rt_err_i64_r2")
+           (equal name "rt_err_i64_r3") (equal name "rt_err_i64_r4") (equal name "rt_err_i64_r5")
+           (equal name "rt_err_i64_r6") (equal name "rt_err_i64_r7") (equal name "rt_err_i64_r8")
+           (equal name "rt_err_i64_r9") (equal name "rt_err_i64_r10") (equal name "rt_err_i64_r11")
+           (equal name "rt_err_i64_r12") (equal name "rt_err_i64_r13") (equal name "rt_err_i64_r14")
+           (equal name "rt_err_i64_r15"))))
+
+;; Explicit audited `rt_err_*` noreturn trap definitions across core/Wave-1 runtimes (`src/xa_air_rt_{core,w1_data,w1_num_big,w1_sys_gc}.aln`)
+;; and M4b `rt_err_i64_r0..15` aliases; explicitly excludes returning helper `rt_err_i64_msg` and rejects unknown names.
+(def- xct-rt-err-abort-p ((name str)) -> bool
+  (and (fx>= (len name) 9) (string-eq-at name 0 "rt_err_")
+       (or (equal name "rt_err_pair") (equal name "rt_err_pair_val")
+           (equal name "rt_err_not_num") (equal name "rt_err_not_num_val")
+           (equal name "rt_err_not_str") (equal name "rt_err_not_str_val")
+           (equal name "rt_err_not_vec") (equal name "rt_err_str_big") (equal name "rt_err_str_big_val")
+           (equal name "rt_err_arity") (equal name "rt_err_arity_clo")
+           (equal name "rt_err_notfn") (equal name "rt_err_user")
+           (equal name "rt_err_type") (equal name "rt_err_type_val")
+           (equal name "rt_err_i64raw_ovf") (equal name "rt_err_i64_val") (equal name "rt_err_catch_depth")
+           (equal name "rt_err_expects") (equal name "rt_err_len_type")
+           (equal name "rt_err_not_map") (equal name "rt_err_not_slice") (equal name "rt_err_depth")
+           (equal name "rt_err_i32_rng") (equal name "rt_err_u8_rng") (equal name "rt_err_vsz")
+           (equal name "rt_err_not_f64") (equal name "rt_err_not_i64v") (equal name "rt_err_not_f64v")
+           (equal name "rt_err_not_f32v") (equal name "rt_err_not_i32v") (equal name "rt_err_not_u8v")
+           (equal name "rt_err_f32add_len") (equal name "rt_err_i32add_len")
+           (equal name "rt_err_nul") (equal name "rt_err_io")
+           (equal name "rt_err_f64_int") (equal name "rt_err_arena_depth")
+           (xct-rt-err-r-alias-p name))))
+
+;; Explicit audited noreturn runtime abort traps and aliases across supported runtimes (zero prefix wildcards;
+;; excludes returning helpers such as `rt_err_i64_msg` and fails closed on unknown or non-trap names).
+(def xct-rt-abort-p ((name str)) -> bool
+  (and (fx>= (len name) 9) (string-eq-at name 0 "rt_")
+       (or (equal name "rt_prim_oob") (equal name "rt_prim_oob_val")
+           (equal name "rt_div_zero") (equal name "rt_b_error")
+           (equal name "rt_sb_stack_err") (equal name "rt_sb_cap_err")
+           (equal name "rt_sandbox_fuel_err") (equal name "rt_sandbox_stack_err") (equal name "rt_sandbox_mem_err")
+           (equal name "rt_gc_oom") (equal name "rt_fatal_str") (equal name "rt_fatal_str_plain")
+           (equal name "rt_bad_ret") (equal name "rt_bytes_notstr")
+           (xct-rt-err-abort-p name))))
+
 ;; Summary class of a runtime helper, or nil when it has no audited constant-time summary.
 (def xct-rt-kind ((name str))
   (cond
@@ -771,8 +840,9 @@
     ((or (equal name "rt_w1d_vec_writable") (equal name "rt_w1d_strbuf_writable")
          (equal name "rt_w1d_in_nursery") (equal name "rt_w1d_hash_seed")) "meta0")
     ((equal name "rt_b_fxmulhi") "mulhi")
-    ((or (equal name "rt_prim_oob") (equal name "rt_b_error") (equal name "rt_sb_stack_err") (equal name "rt_div_zero")
-         (xav-str-starts-with-p name "rt_err_")) "abort")
+    ((equal name "rt_val_to_raw_i64") "unbox")
+    ((equal name "rt_i64_to_val") "box")
+    ((xct-rt-abort-p name) "abort")
     (t nil)))
 
 ;; Argument n of a helper call (public when absent).
@@ -805,6 +875,24 @@
                  (xct-top)))
         (t
          (values c2 (if fx (xct-fixnum-av s) (xct-mk s 0 0 nil nil (xct-unk-rs) nil))))))))
+
+;; Only the fixnum fast path of `rt_val_to_raw_i64` is modeled (an arithmetic shift by 3 keeping taint and provenance);
+;; an unproven tag may take the BigInt path, which reads through the pointer and is not modeled: fail closed.
+(def xct-rt-unbox ((c xai-cfg-map) v (name str) (where str))
+  (values (if (xct-fixnum-p v)
+            c
+            (xct-viol c (cat where ": value of unproven type passed to " name " (BigInt path not modeled, fail closed)")))
+          (xct-shr-k v 3 t)
+          t))
+
+;; Only the non-allocating path of `rt_i64_to_val` is modeled (a shift by 3 keeping taint and provenance); a raw value
+;; outside proven signed 61-bit range may allocate a BigInt and run the GC, which is not modeled: fail closed.
+(def xct-rt-box ((c xai-cfg-map) r (name str) (where str))
+  (values (if (xct-fx r)
+            c
+            (xct-viol c (cat where ": raw value of unproven fixnum range passed to " name " (allocating path not modeled, fail closed)")))
+          (xct-shl-k r 3)
+          t))
 
 ;; Apply the CT summary of a writing or allocating helper class to args; site names a fresh region.
 (def xct-rt-write ((c xai-cfg-map) (kind str) (name str) (args list) (site str) (where str))
@@ -1254,6 +1342,8 @@
       ((equal kind "mulhi")
        (values (xct-need-fixnum (xct-need-fixnum c (xct-arg args 0) name where) (xct-arg args 1) name where)
                (xct-fixnum-av (or (xct-s (xct-arg args 0)) (xct-s (xct-arg args 1)))) t))
+      ((equal kind "unbox") (xct-rt-unbox c (xct-arg args 0) name where))
+      ((equal kind "box") (xct-rt-box c (xct-arg args 0) name where))
       (t (bind (c2 r) (xct-rt-write c kind name args site where) (values c2 r t))))))
 
 ;;; ---------------------------------------------------------------------------
@@ -1543,18 +1633,23 @@
     ((numberp x) (xct-const x))
     (t (xct-pub))))
 
-;; Value of SSA name n refined by dominating "t0:n" (tag-0 fixnum word) and "ub:n" (0 <= n < 2^16) branch facts.
+;; Value of SSA name n refined by dominating "t0:n" (tag-0 fixnum word), "fx:n" (0 <= n < 2^60), and "ub:n"
+;; (0 <= n < 2^16) branch facts for public pure scalars. Secret values and pointers are never narrowed by range facts.
 (def xct-tag0-refine ((c xai-cfg-map) (n str) v)
   (if (null v)
     v
     (let* ((f (get c "facts"))
+           (vn (get-or (get c "loc") n n))
            (v1 (if (has f (cat "t0:" n))
                  (let ((r (xct-mk (xct-s v) (fxor (xct-kz v) 7) (fxand (xct-ko v) 65528) (xct-hz v) (xct-fx v) (xct-rs v) (xct-so v))))
                    (xct-with-po (if (xct-nn v) (xct-with-nn r) r) (xct-po v)))
-                 v)))
-      (if (and (xct-nn v1) (null (xct-rs v1)) (null (xct-so v1)) (has f (cat "ub:" n)))
-        (xct-with-nn (xct-mk (xct-s v1) (xct-kz v1) (xct-ko v1) t t nil nil))
-        v1))))
+                 v))
+           (v2 (if (and (not (xct-s v1)) (xct-scalar-p v1) (or (has f (cat "fx:" n)) (has f (cat "fx:" vn))))
+                 (xct-with-nn (put v1 4 t))
+                 v1)))
+      (if (and (not (xct-s v2)) (xct-nn v2) (xct-scalar-p v2) (or (has f (cat "ub:" n)) (has f (cat "ub:" vn))))
+        (xct-with-nn (xct-mk nil (xct-kz v2) (xct-ko v2) t t nil nil))
+        v2))))
 
 ;; Identity of an operand: its block-local alias (an "al:" cdefs entry valid only under this block's abstract state),
 ;; else its SSA-wide alias recorded by xct-loc-alias, else its own name.
@@ -1616,13 +1711,17 @@
 (def xct-type-of (x) -> str
   (if (and (pairp x) (equal (xav-air-id (car x)) "type") (pairp (cdr x))) (xav-air-type-str (nth 1 x)) "i64"))
 
-;; Loaded value for type ty with region taint s and content range flag fx.
+;; Loaded value for type ty with region taint s and content range flag fx. Signed sub-64-bit loads (i8/i16/i32)
+;; sign-extend into 64-bit registers (fx = t, no hz/nn); f32/f64 loads carry arbitrary float bits (no zext/fx).
 (def xct-loaded ((ty str) s fx)
   (let ((w (xct-ty-width ty)))
     (cond
       ((or (equal ty "val") (equal ty "ptr")) (xct-mk s 0 0 nil nil (xct-unk-rs) nil))
+      ((or (equal ty "f32") (equal ty "f64")) (xct-mk s 0 0 nil nil nil nil))
+      ((or (equal ty "i8") (equal ty "i16") (equal ty "i32")) (xct-mk s 0 0 nil t nil nil))
       ((fx< w 64) (xct-zext (xct-mk s 0 0 nil nil nil nil) w))
-      (t (xct-mk s 0 0 nil fx nil nil)))))
+      ((or (equal ty "i64") (equal ty "u64")) (xct-mk s 0 0 nil fx nil nil))
+      (t (xct-mk s 0 0 nil nil nil nil)))))
 
 ;; Operand forms of a memory op as (base idx scale disp val) following xa_irv_air.aln: l.load* / l.store* are
 ;; ((type T) base off [val]) with off an immediate or a dynamic SSA offset, l.loadx is ((type T) base idx scale
@@ -1650,6 +1749,26 @@
          (c2 (if (xct-s idx) (xct-viol c1 (cat (xct-where c) ": secret index in " op " (secret table lookup)")) c1)))
     (if (xct-s dav) (xct-viol c2 (cat (xct-where c) ": secret address offset in " op " (secret table lookup)")) c2)))
 
+;; Known fixnum byte scale of l.loadx/l.storex (immediate or fully-known constant SSA value), or nil when dynamic.
+(def xct-idx-scale (sc-op scav)
+  (let ((ki (xct-imm sc-op)))
+    (cond
+      ((not (null ki)) ki)
+      ((and (not (null scav)) (xct-known-p scav)) (xct-ko scav))
+      (t nil))))
+
+;; True when non-negative index idx (proven by nn0) scaled by byte multiplier sc cannot wrap signed 64-bit arithmetic:
+;; scale 0 or 1 never wraps; larger positive scales require a pure scalar with a proven upper bound below 2^63 / sc.
+(def xct-scaled-idx-nn-p (idx (nn0 bool) sc) -> bool
+  (cond
+    ((or (not nn0) (not (fixnump sc)) (fx< sc 0)) nil)
+    ((fx<= sc 1) t)
+    ((not (xct-scalar-p idx)) nil)
+    ((and (xct-hz idx) (fx<= sc 65536)) t)
+    ((and (xct-sm idx) (fx<= sc 32)) t)
+    ((and (xct-fx idx) (fx<= sc 8)) t)
+    (t nil)))
+
 ;; Transfer and sink checks for l.load / l.loadx and their ordered variants.
 (def xct-eval-load ((c xai-cfg-map) (op str) (dsts list) (args list))
   (let* ((sh (xct-mem-shape op args))
@@ -1657,17 +1776,21 @@
          (ty (xct-type-of (nth 0 args)))
          (base (xct-opnd c (nth 0 sh)))
          (idx (if indexed (xct-opnd c (nth 1 sh)) (xct-const 0)))
+         (scav (if indexed (xct-opnd c (nth 2 sh)) (xct-const 1)))
          (dav (xct-disp-av c (nth 3 sh))))
-    (if (not (xct-all-p (list base idx dav)))
+    (if (not (xct-all-p (list base idx scav dav)))
       c
-      (let* ((c2 (xct-addr-check c op base idx dav))
-             (orel (xct-orel-w (xct-objrel base (xct-disp-of (nth 3 sh)) indexed (xct-idx-nn-p c (nth 1 sh) idx))
+      (let* ((c2a (xct-addr-check c op base idx dav))
+             (c2 (if (and indexed (xct-s scav)) (xct-viol c2a (cat (xct-where c2a) ": secret scale in " op " (secret table lookup)")) c2a))
+             (idx-nn (and indexed (xct-scaled-idx-nn-p idx (xct-idx-nn-p c (nth 1 sh) idx) (xct-idx-scale (nth 2 sh) scav))))
+             (orel (xct-orel-w (xct-objrel base (xct-disp-of (nth 3 sh)) indexed idx-nn)
                                (fxshr (fx+ (xct-ty-width ty) 7) 3))))
         (bind (s fx) (xct-rg-read-word c2 (xct-base-ids base) orel (if indexed 0 (fxshr (fx+ (xct-ty-width ty) 7) 3)))
           (let ((v (xct-loaded ty s fx))
                 (fv (if (or indexed (not (xct-word-ty-p ty))) nil (xct-fld-load c2 (xct-base-ids base) orel 8))))
             (xct-def-dsts c2 dsts (cond ((not (null fv)) fv)
-                                        ((and (not indexed) (xct-meta-load-p c2 base orel)) (xct-meta-av v orel))
+                                        ((and (not indexed) (or (equal ty "i64") (equal ty "u64")) (xct-meta-load-p c2 base orel 8))
+                                         (xct-meta-av v orel))
                                         (t v)))))))))
 
 ;; True for the integer and pointer word types whose loads may read an exact field slot back.
@@ -1688,16 +1811,19 @@
          (ty (if (equal op "l.store.wb") "val" (xct-type-of (nth 0 args))))
          (base (xct-opnd c (nth 0 sh)))
          (idx (if indexed (xct-opnd c (nth 1 sh)) (xct-const 0)))
+         (scav (if indexed (xct-opnd c (nth 2 sh)) (xct-const 1)))
          (dav (xct-disp-av c (nth 3 sh)))
          (val (if (null (nth 4 sh)) nil (xct-opnd c (nth 4 sh)))))
     (cond
       ((null (nth 4 sh)) (xct-viol c (cat (xct-where c) ": malformed " op " (no stored value)")))
-      ((not (xct-all-p (list base idx dav val))) c)
+      ((not (xct-all-p (list base idx scav dav val))) c)
       (t
-       (let* ((c2 (xct-addr-check c op base idx dav))
+       (let* ((c2a (xct-addr-check c op base idx dav))
+              (c2 (if (and indexed (xct-s scav)) (xct-viol c2a (cat (xct-where c2a) ": secret scale in " op " (secret table lookup)")) c2a))
               (fx (and (equal ty "i64") (xct-fx val)))
               (w (fxshr (fx+ (xct-ty-width ty) 7) 3))
-              (orel (xct-orel-w (xct-objrel base (xct-disp-of (nth 3 sh)) indexed (and indexed (xct-idx-nn-p c (nth 1 sh) idx))) w)))
+              (idx-nn (and indexed (xct-scaled-idx-nn-p idx (xct-idx-nn-p c (nth 1 sh) idx) (xct-idx-scale (nth 2 sh) scav))))
+              (orel (xct-orel-w (xct-objrel base (xct-disp-of (nth 3 sh)) indexed idx-nn) w)))
          (xct-heap-store c2 (xct-base-ids base) orel (if (or indexed (not (xct-word-ty-p ty))) 0 w) val (xct-store-taint c2 val) fx))))))
 
 ;; True when v is secret or a pointer to anything secret: the taint of the data a store exposes, which the thread
@@ -1712,37 +1838,50 @@
 (def xct-store-taint ((c xai-cfg-map) v) -> bool
   (or (xct-reach-taint c v) (not (null (xct-so v))) (and (not (null (xct-rs v))) (has (xct-rs v) "tcb"))))
 
-;; Shift transfer: constant counts keep known bits and the shl/sar fixnum identity (block-local: it holds only while
-;; the operand is currently a fixnum, which a later pass may widen); secret variable counts are sinks.
+;; Shift transfer: 64-bit constants (count reduced mod 64 per AIR/ISA semantics) keep known bits and the
+;; block-local shl/sar identity, plus non-wrapping public pure-scalar shl-3 metadata for UB back-propagation.
+;; Narrow results can sign-extend, so keep only their taint. Secret variable counts remain sinks.
 (def xct-eval-shift ((c xai-cfg-map) (op str) (dst str) (args list))
   (let* ((a (xct-opnd c (nth 0 args)))
-         (k (xct-imm (nth 1 args)))
-         (cnt (xct-opnd c (nth 1 args))))
+         (ki (xct-imm (nth 1 args)))
+         (k (if (null ki) nil (fxand ki 63)))
+         (cnt (xct-opnd c (nth 1 args)))
+         (narrow (fx< (xct-ty-width (get-or (get c "tys") dst "i64")) 64)))
     (cond
       ((not (xct-all-p (list a cnt))) c)
       ((null k)
        (let* ((r0 (xct-data (list a cnt)))
-              (r (if (and (equal op "l.sar") (xct-fx a)) (put r0 4 t) r0)))
+              (r (if (and (not narrow) (equal op "l.sar") (xct-fx a)) (put r0 4 t) r0)))
          (xct-def (if (xct-s cnt) (xct-viol c (cat (xct-where c) ": secret variable shift count in " op)) c) dst r)))
+      (narrow (xct-def c dst (xct-data (list a cnt))))
       ((equal op "l.shl")
-       (let* ((c1 (if (xct-fx a) (put c "cdefs" (put (get c "cdefs") (cat "sh3:" dst) (xct-vn c (nth 0 args)))) c)))
-         (xct-def (if (fx= k 3) c1 c) dst (xct-shl-k a k))))
+       (let* ((x0 (nth 0 args))
+              (c1 (if (and (fx= k 3) (xct-fx a))
+                    (put c "cdefs" (put (get c "cdefs") (cat "sh3:" dst) (xct-vn c x0)))
+                    c))
+              (c2 (if (and (fx= k 3) (symbolp x0) (not (null x0)) (not (eq x0 t))
+                           (not (xct-s a)) (xct-scalar-p a) (xct-nn a) (xct-fx a))
+                    (put c1 "cdefs" (put (get c1 "cdefs") (cat "sh3u:" dst) (list (str x0) (xct-vn c x0))))
+                    c1)))
+         (xct-def c2 dst (xct-shl-k a k))))
       (t
        (let* ((src (xct-vn c (nth 0 args)))
               (orig (if (and (equal op "l.sar") (fx= k 3) (not (null src))) (get (get c "cdefs") (cat "sh3:" src)) nil))
               (c1 (if (null orig) c (xct-loc-alias c dst orig t))))
          (xct-def c1 dst (xct-shr-k a k (equal op "l.sar"))))))))
 
-;; Abstract sum a + b, non-negative when one operand (or its block-local alias) is non-negative and below a constant
-;; (a "ub:" branch fact) and the other is a known constant below 2^16: their sum stays below 2^63, so it cannot wrap.
+;; Abstract sum a + b for 64-bit pure scalars, non-negative when one operand (or its block-local alias) is non-negative
+;; and below a constant (a "ub:" branch fact) and the other is a known constant below 2^16: their sum cannot wrap.
 (def xct-add-nn ((c xai-cfg-map) xa a xb b)
   (let ((r (xct-addsub a b nil))
         (ub-p (lambda (x v) -> bool
                 (let ((vn (xct-vn c x)))
-                  (and (xct-nn v)
+                  (and (xct-nn v) (not (xct-s v))
                        (or (and (symbolp x) (not (null x)) (has (get c "facts") (cat "ub:" (str x))))
                            (and (not (null vn)) (has (get c "facts") (cat "ub:" vn)))))))))
-    (if (or (and (funcall ub-p xa a) (xct-known-p b) (xct-nn b)) (and (funcall ub-p xb b) (xct-known-p a) (xct-nn a)))
+    (if (and (xct-scalar-p a) (xct-scalar-p b)
+             (or (and (funcall ub-p xa a) (xct-known-p b) (xct-nn b))
+                 (and (funcall ub-p xb b) (xct-known-p a) (xct-nn a))))
       (xct-with-nn r)
       r)))
 
@@ -1777,22 +1916,31 @@
     (and (car lh) (nth 1 lh))))
 
 ;; Binary arithmetic/logic transfer (add, sub, mul, and, or, xor; divisions and dynamic rotr32 counts are sinks on secrets).
+;; Sub-64-bit integer results wrap and sign-extend to destination width, so fail closed on narrow widths.
 (def xct-eval-binop ((c xai-cfg-map) (op str) (dst str) (args list))
-  (let ((a (xct-opnd c (nth 0 args)))
-        (b (xct-opnd c (nth 1 args))))
+  (let* ((a (xct-opnd c (nth 0 args)))
+         (b (xct-opnd c (nth 1 args)))
+         (narrow (fx< (xct-ty-width (get-or (get c "tys") dst "i64")) 64)))
     (cond
       ((not (xct-all-p (list a b))) c)
       ((or (equal op "l.add") (equal op "l.ptr.add"))
-       (xct-def (xct-off-alias c dst (nth 0 args) (nth 1 args) nil) dst (xct-add-nn c (nth 0 args) a (nth 1 args) b)))
-      ((equal op "l.sub") (xct-def (xct-off-alias c dst (nth 0 args) (nth 1 args) t) dst (xct-addsub a b t)))
-      ((equal op "l.mul") (xct-def c dst (xct-mul a b)))
+       (if narrow
+         (xct-def c dst (xct-data (list a b)))
+         (xct-def (xct-off-alias c dst (nth 0 args) (nth 1 args) nil) dst (xct-add-nn c (nth 0 args) a (nth 1 args) b))))
+      ((equal op "l.sub")
+       (if narrow
+         (xct-def c dst (xct-data (list a b)))
+         (xct-def (xct-off-alias c dst (nth 0 args) (nth 1 args) t) dst (xct-addsub a b t))))
+      ((equal op "l.mul") (xct-def c dst (if narrow (xct-data (list a b)) (xct-mul a b))))
       ((equal op "l.and")
-       (xct-def (if (and (symbolp (nth 0 args)) (not (null (nth 0 args))) (xct-known-p b) (fx= (xct-ko b) 7))
-                  (put c "cdefs" (put (get c "cdefs") (cat "t7:" dst) (str (nth 0 args))))
-                  c)
-                dst (xct-and a b)))
-      ((equal op "l.or") (xct-def c dst (xct-or a b)))
-      ((equal op "l.xor") (xct-def c dst (xct-xor a b)))
+       (if narrow
+         (xct-def c dst (xct-data (list a b)))
+         (xct-def (if (and (symbolp (nth 0 args)) (not (null (nth 0 args))) (xct-known-p b) (fx= (xct-ko b) 7))
+                    (put c "cdefs" (put (get c "cdefs") (cat "t7:" dst) (str (nth 0 args))))
+                    c)
+                  dst (xct-and a b))))
+      ((equal op "l.or") (xct-def c dst (if narrow (xct-data (list a b)) (xct-or a b))))
+      ((equal op "l.xor") (xct-def c dst (if narrow (xct-data (list a b)) (xct-xor a b))))
       ((and (equal op "l.rotr32") (null (xct-imm (nth 1 args))) (xct-s b))
        (xct-def (xct-viol c (cat (xct-where c) ": secret variable shift count in " op)) dst (xct-data (list a b))))
       ((or (equal op "l.sdiv") (equal op "l.udiv") (equal op "l.srem") (equal op "l.urem"))
@@ -1810,26 +1958,47 @@
       c
       (let ((same (and (not (null va)) (equal va vb)))
             (c1 (if (and (symbolp (nth 0 args)) (not (null (nth 0 args))))
-                  (put c "cdefs" (put (get c "cdefs") dst (list (sub op 2 (len op)) (str (nth 0 args)) b va)))
+                  (put c "cdefs" (put (get c "cdefs") dst (list (sub op 2 (len op)) (str (nth 0 args)) b va a)))
                   c)))
         (xct-def c1 dst (xct-bool-av (xct-cmp-decide (sub op 2 (len op)) a b same) a b))))))
 
-;; Copy-like and conversion transfers (val.bits, fix.word, refine, tag, zext/sext/trunc, unary ops, select).
+;; Copy-like and conversion transfers (val.bits, fix.word, refine, addr, bitcast, tag, zext/sext/trunc, unary ops).
+;; Sub-64-bit l.trunc, narrow l.not, narrow l.bitcast, and non-widening narrow l.zext sign-extend, so fail closed.
 (def xct-eval-unop ((c xai-cfg-map) (op str) (dst str) (args list))
-  (let ((a (xct-opnd c (if (or (equal op "l.zext") (equal op "l.sext") (equal op "l.trunc")) (xct-last args) (car args)))))
-    (cond
-      ((null a) c)
-      ((or (equal op "l.val.bits") (equal op "l.fix.word") (equal op "h.refine") (equal op "l.addr") (equal op "l.bitcast"))
-       (xct-def (xct-loc-alias c dst (xct-vn c (car args)) (xct-vn-local-p c (car args))) dst a))
-      ((equal op "l.tag")
-       (let ((tg (fxand (if (null (xct-imm (nth 1 args))) 0 (xct-imm (nth 1 args))) 7)))
-         (xct-def c dst (xct-with-po (xct-mk (xct-s a) (fxor (fxand (xct-kz a) 65528) (fxxor tg 7)) (fxor (fxand (xct-ko a) 65528) tg)
-                                             (xct-hz a) nil (xct-rs a) nil)
-                                     (xct-po-add (xct-po a) tg)))))
-      ((equal op "l.zext") (xct-def c dst (xct-zext a (xct-ty-width (get-or (get c "tys") (str (xct-last args)) "i64")))))
-      ((equal op "l.trunc") (xct-def c dst (xct-zext a (xct-ty-width (xct-type-of (car args))))))
-      ((equal op "l.not") (xct-def c dst (xct-not a)))
-      (t (xct-def c dst (xct-data (list a)))))))
+  (if (null args)
+    (xct-viol c (cat (xct-where c) ": malformed " op " (no operand)"))
+    (let* ((last-p (or (equal op "l.zext") (equal op "l.sext") (equal op "l.trunc") (equal op "l.bitcast")))
+           (src-op (if last-p (xct-last args) (car args)))
+           (a (xct-opnd c src-op))
+           (dty (get-or (get c "tys") dst "i64"))
+           (dw (xct-ty-width dty))
+           (narrow (fx< dw 64)))
+      (cond
+        ((null a) c)
+        ((or (equal op "l.val.bits") (equal op "l.fix.word") (equal op "h.refine"))
+         (xct-def (xct-loc-alias c dst (xct-vn c src-op) (xct-vn-local-p c src-op)) dst a))
+        ((equal op "l.addr")
+         (let* ((pa (xct-po a))
+                (npo (if (and (numberp pa) (fx>= pa 0)) (fx- pa (fxand pa 7)) nil))
+                (r (xct-mk (xct-s a) (fxor (xct-kz a) 7) (fxand (xct-ko a) 65528)
+                           (xct-hz a) (xct-fx a) (xct-mem-rs a) nil)))
+           (xct-def c dst (xct-with-po (if (xct-nn a) (xct-with-nn r) r) npo))))
+        ((equal op "l.bitcast")
+         (let ((tw (if (and (pairp (cdr args)) (pairp (car args))) (xct-ty-width (xct-type-of (car args))) 64)))
+           (if (or narrow (fx< tw 64) (equal dty "f64") (equal dty "f32"))
+             (xct-def c dst (xct-data (list a)))
+             (xct-def (xct-loc-alias c dst (xct-vn c src-op) (xct-vn-local-p c src-op)) dst a))))
+        ((equal op "l.tag")
+         (let ((tg (fxand (if (null (xct-imm (nth 1 args))) 0 (xct-imm (nth 1 args))) 7)))
+           (xct-def c dst (xct-with-po (xct-mk (xct-s a) (fxor (fxand (xct-kz a) 65528) (fxxor tg 7)) (fxor (fxand (xct-ko a) 65528) tg)
+                                               (xct-hz a) nil (xct-rs a) nil)
+                                       (xct-po-add (xct-po a) tg)))))
+        ((equal op "l.zext")
+         (let ((sw (xct-ty-width (get-or (get c "tys") (str src-op) "i64"))))
+           (xct-def c dst (if (and narrow (fx>= sw dw)) (xct-data (list a)) (xct-zext a sw)))))
+        ((equal op "l.trunc") (xct-def c dst (xct-data (list a))))
+        ((equal op "l.not") (xct-def c dst (if narrow (xct-data (list a)) (xct-not a))))
+        (t (xct-def c dst (xct-data (list a))))))))
 
 ;; l.select is the constant-time conditional move: the result joins both arms and the condition taint.
 (def xct-eval-select ((c xai-cfg-map) (dst str) (args list))
@@ -2098,31 +2267,58 @@
                   (c2 (if (fx= d 0) c1 (xct-edge c1 (car r1) (cdr r1) (car fs)))))
              (if (fx= d 1) c2 (xct-edge c2 (car r2) (cdr r2) (cdr fs))))))))))
 
+;; Extra "ub:" facts back-propagated from a block-local non-wrapping 64-bit shift y = x << 3 when y <= K < 2^16:
+;; 0 <= x < 2^60 implies 0 <= 8*x = y < 2^16, so 0 <= x < 2^13 < 2^16.
+(def xct-sh3-ub-facts ((c xai-cfg-map) (nm str) va) -> list
+  (let* ((cdefs (get c "cdefs"))
+         (sh (or (get cdefs (cat "sh3u:" nm)) (if (null va) nil (get cdefs (cat "sh3u:" va))))))
+    (if (null sh)
+      nil
+      (let* ((xnm (nth 0 sh))
+             (xvn (nth 1 sh))
+             (ov (xct-tag0-refine c xnm (get (get c "vals") xnm))))
+        (if (and (not (null ov)) (not (xct-s ov)) (xct-scalar-p ov) (xct-nn ov) (xct-fx ov))
+          (if (and (not (null xvn)) (not (equal xvn xnm)))
+            (let ((vv (xct-tag0-refine c xvn (get (get c "vals") xvn))))
+              (if (or (null vv) (and (not (xct-s vv)) (xct-scalar-p vv) (xct-nn vv) (xct-fx vv)))
+                (list (cat "ub:" xnm) (cat "ub:" xvn))
+                (list (cat "ub:" xnm))))
+            (list (cat "ub:" xnm)))
+          nil)))))
+
 ;; Facts a br on a compare establishes: (then-names . else-names). x <u n or x <=u n with n non-negative proves x
-;; non-negative on the edge where the comparison holds; a signed x < K or x <= K (or the failing edge of x >= K or
-;; x > K) against a known constant K below 2^16 records "ub:x", an upper bound used by `xct-add-nn`, and the other
-;; edge (x >= K or x > K with K >= 0) proves x non-negative; the true edge
-;; of a tag test t == 0 with t = (l.and x (i 7)) in the same block records "t0:x" (x is a tagged fixnum word there).
+;; non-negative on the edge where the comparison holds; a signed public pure-scalar compare x < K or x <= K (or the
+;; failing edge of x >= K or x > K) against a public scalar K in [0, 2^16) records "ub:x" (plus "ub:orig" when x is a
+;; block-local non-wrapping 64-bit orig << 3) and the other edge proves x non-negative; the true edge of a tag test
+;; t == 0 with t = (l.and x (i 7)) in the same block records "t0:x" (x is a tagged fixnum word there).
 (def xct-br-facts ((c xai-cfg-map) cond-x) -> (pair list list)
   (let ((d (if (and (symbolp cond-x) (not (null cond-x)) (has (get c "bdefs") (str cond-x))) (get (get c "cdefs") (str cond-x)) nil)))
     (if (null d)
       (cons nil nil)
       (let* ((nm (nth 1 d))
+             (b (nth 2 d))
              (va (nth 3 d))
+             (a (nth 4 d))
              (both (lambda ((pfx str)) -> list
                      (if (and (not (null va)) (not (equal va nm)))
                        (list (cat pfx nm) (cat pfx va))
-                       (list (cat pfx nm))))))
+                       (list (cat pfx nm)))))
+             (ubs (lambda () -> list (append (funcall both "ub:") (xct-sh3-ub-facts c nm va))))
+             (ufx (lambda () -> list
+                    (if (and (not (xct-s b)) (xct-scalar-p b) (xct-fx b) (not (xct-s a)) (xct-scalar-p a))
+                      (append (funcall both "") (funcall both "fx:"))
+                      (funcall both "")))))
         (cond
-          ((and (equal (car d) "eq") (xct-known-p (nth 2 d)) (fx= (xct-ko (nth 2 d)) 0) (has (get c "cdefs") (cat "t7:" nm)))
+          ((and (equal (car d) "eq") (xct-known-p b) (fx= (xct-ko b) 0) (has (get c "cdefs") (cat "t7:" nm)))
            (cons (list (cat "t0:" (get (get c "cdefs") (cat "t7:" nm)))) nil))
-          ((not (xct-nn (nth 2 d))) (cons nil nil))
-          ((or (equal (car d) "ult") (equal (car d) "ule")) (cons (funcall both "") nil))
-          ((or (equal (car d) "uge") (equal (car d) "ugt")) (cons nil (funcall both "")))
-          ((not (and (or (xct-known-p (nth 2 d)) (xct-hz (nth 2 d))) (not (xct-s (nth 2 d))) (null (xct-rs (nth 2 d)))))
+          ((not (xct-nn b)) (cons nil nil))
+          ((or (equal (car d) "ult") (equal (car d) "ule")) (cons (funcall ufx) nil))
+          ((or (equal (car d) "uge") (equal (car d) "ugt")) (cons nil (funcall ufx)))
+          ((not (and (or (xct-known-p b) (xct-hz b)) (not (xct-s b)) (xct-scalar-p b)
+                     (not (xct-s a)) (xct-scalar-p a)))
            (cons nil nil))
-          ((or (equal (car d) "lt") (equal (car d) "le")) (cons (funcall both "ub:") (funcall both "")))
-          ((or (equal (car d) "ge") (equal (car d) "gt")) (cons (funcall both "") (funcall both "ub:")))
+          ((or (equal (car d) "lt") (equal (car d) "le")) (cons (funcall ubs) (funcall both "")))
+          ((or (equal (car d) "ge") (equal (car d) "gt")) (cons (funcall both "") (funcall ubs)))
           (t (cons nil nil)))))))
 
 ;; switch terminator: a secret scrutinee is a sink (jump table index); every arm is reachable.
@@ -2165,9 +2361,11 @@
       ((equal op "unreachable") c)
       (t (xct-viol c (cat (xct-where c) ": unmodeled terminator " op " (fail closed)"))))))
 
-;; True when fact key k ("x", "ub:x", "t0:x", optionally with an "@+k" offset) is about a value defs redefines.
+;; True when fact key k ("x", "ub:x", "t0:x", "fx:x", optionally with an "@+k" offset) is about a value defs redefines.
 (def xct-fact-redef-p ((defs xct-amap) (k str)) -> bool
-  (let* ((k1 (if (or (xav-str-starts-with-p k "ub:") (xav-str-starts-with-p k "t0:")) (sub k 3 (len k)) k))
+  (let* ((k1 (if (or (xav-str-starts-with-p k "ub:") (xav-str-starts-with-p k "t0:") (xav-str-starts-with-p k "fx:"))
+               (sub k 3 (len k))
+               k))
          (at-i (string-find k1 "@+" 0)))
     (or (has defs k) (has defs k1) (and (fx>= at-i 0) (has defs (sub k1 0 at-i))))))
 

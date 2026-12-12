@@ -5391,21 +5391,28 @@ private fun xaAirPtwApplyFns(fns: Any?, twins: Any?, conv: Any?, roFns: Any?, re
     }
 }
 
-// Re-optimize newly created `__pwf` twins after writable-check elision so LICM, Loop BCE, and BW coalescing fire.
+// Re-optimize writable-check twins before factoring shifts so loop strength reduction sees the original form.
+// Other loop-enabled functions need only the final shift factoring pass here.
 private fun xaAirOptLPwfReopt(fn: Any?): Any? {
     val nm = xaAirFnName(fn)
     val nl = nm.length
-    if (nl > 5L && substring(nm, nl - 5L, nl) == "__pwf" && xaAirOptLoopEnabledP(fn) != null) {
-        val f0 = xaAirOptLFnCore(xaAirOptBrSelectFn(fn))
-        val f1 = xaAirOptLicmFn(f0)
-        val f1b = if (f1 == f0) f1 else xaAirOptLicmFn(xaAirOptLFnCore(f1))
-        val f2 = xaAirOptBwFn(xaAirOptLoopFn(f1b))
-        val f3 = xaAirOptBrSelectFn(f2)
-        val f4a = if (f2 == f1b && f3 == f2) f3 else xaAirOptLFnCore(f3)
-        val f4 = if (f4a == f3) f3 else xaAirOptLicmFn(xaAirOptLFnCore(f4a))
-        return xaAirOptLO2Post(f4)
-    } else {
-        return fn
+    when {
+        (nl > 5L && substring(nm, nl - 5L, nl) == "__pwf" && xaAirOptLoopEnabledP(fn) != null) -> {
+            val f0 = xaAirOptLFnCore(xaAirOptBrSelectFn(fn))
+            val f1 = xaAirOptLicmFn(f0)
+            val f1b = if (f1 == f0) f1 else xaAirOptLicmFn(xaAirOptLFnCore(f1))
+            val f2 = xaAirOptBwFn(xaAirOptLoopFn(f1b))
+            val f3 = xaAirOptBrSelectFn(f2)
+            val f4a = if (f2 == f1b && f3 == f2) f3 else xaAirOptLFnCore(f3)
+            val f4 = if (f4a == f3) f3 else xaAirOptLicmFn(xaAirOptLFnCore(f4a))
+            return xaAirOptLO2Post(f4)
+        }
+        xaAirOptLoopEnabledP(fn) != null -> {
+            return xaAirOptLShlFactorFn(fn)
+        }
+        else -> {
+            return fn
+        }
     }
 }
 

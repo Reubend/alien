@@ -2087,48 +2087,41 @@ fun xaAirPwfAnyElimP(decs: Any?): Any? {
 }
 
 // Thread writable-container proofs between the chained inline FBIP updates of AIR-L function `fn` (see the module
-// header), preserving proofs across calls to strictly read-only leaves in `ro-fns`.
+// header), preserving proofs across calls to read-only leaves. The module pipeline schedules loop passes afterward.
 fun xaAirOptPwfFnRo(fn: Any?, roFns: Any?): Any? {
     val blocks = xaAirFnBlocks(fn)
     val nb = if (vecp(blocks)) blocks.size else 0L
-    val res = run {
-        when {
-            (nb < 4L || !((xaAirPwfAnyProbeP(blocks, 0L, nb)) != null)) -> {
-                fn
-            }
-            !((xaAirPwfEntryLoopP(blocks, 0L, nb, xaAirBlkName(blocks[0]))) != null) -> {
-                xaAirPwfRun(fn, blocks, nb, roFns)
-            }
-            else -> {
-                val fn1 = xaAirOptRebuildFn(
-                    fn,
-                    xaAirListToVec(
-                        xaAirOptLicmEntryPre(
-                            xaAirOptLicmVecToList(blocks, nb - 1L, null),
-                            null,
-                            xaAirFnBlkidx(fn),
-                            xaAirFnValtbl(fn)
-                        )
+    when {
+        (nb < 4L || !((xaAirPwfAnyProbeP(blocks, 0L, nb)) != null)) -> {
+            return fn
+        }
+        !((xaAirPwfEntryLoopP(blocks, 0L, nb, xaAirBlkName(blocks[0]))) != null) -> {
+            return xaAirPwfRun(fn, blocks, nb, roFns)
+        }
+        else -> {
+            val fn1 = xaAirOptRebuildFn(
+                fn,
+                xaAirListToVec(
+                    xaAirOptLicmEntryPre(
+                        xaAirOptLicmVecToList(blocks, nb - 1L, null),
+                        null,
+                        xaAirFnBlkidx(fn),
+                        xaAirFnValtbl(fn)
                     )
                 )
-                val b1 = xaAirFnBlocks(fn1)
-                val fn2 = xaAirPwfRun(fn1, b1, b1.size, roFns)
-                if (fn2 == fn1) {
-                    fn
-                } else {
-                    fn2
-                }
+            )
+            val b1 = xaAirFnBlocks(fn1)
+            val fn2 = xaAirPwfRun(fn1, b1, b1.size, roFns)
+            if (fn2 == fn1) {
+                return fn
+            } else {
+                return fn2
             }
         }
     }
-    val nm = xaAirFnName(res).toString()
-    if (xaAirOptLoopEnabledP(res) != null && nm == xaAirOptKdPwfOwner(res, nm)) {
-        return xaAirOptLShlFactorFn(res)
-    } else {
-        return res
-    }
 }
 
+// Apply writable-check elision without assuming any read-only callees.
 fun xaAirOptPwfFn(fn: Any?): Any? {
     return xaAirOptPwfFnRo(fn, null)
 }

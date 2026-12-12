@@ -1,0 +1,54 @@
+;;; Gradual-mode runtime argument-guard verification for crypto builtins (`bytes-sha1`,
+;;; `bytes-hmac-sha1`, `bytes-hmac-sha256-init`, `bytes-hmac-sha256-mac`, and `bytes-modexp-ct`):
+;;; preserves all 8 intentional wrong-type traps through both `apply` and direct dynamic calls.
+
+;; Hide the static type of a literal so gradual mode exercises the builtin runtime tag guard.
+(def- dyn ((x any)) -> any x)
+
+;; Assert that a thunk raises a runtime error via xa-try whose formatted message contains needle.
+(def- assert-fails ((label str) (needle str) (thunk (fn () str))) -> bool !try
+  (let* ((r (xa-try thunk))
+         (txt (format-sexp r)))
+    (if (and (vecp r) (eq (at r 0) 'err) (fx>= (string-find txt needle 0) 0))
+      t
+      (error (cat label ": expected error containing " needle ", got " txt)))))
+
+;; Verify all 8 wrong-type runtime traps via first-class `apply` and direct dynamic calls.
+(def main () -> str !try
+  (let ((st (bytes-hmac-sha256-init "key"))
+        (m3 (bytes-byte 3)))
+    (assert-fails "sha1-not-str" "Expected string"
+      (lambda () -> str (str (apply bytes-sha1 (list 42)))))
+    (assert-fails "hmac-key-not-str" "Expected string"
+      (lambda () -> str (str (apply bytes-hmac-sha1 (list 42 "msg")))))
+    (assert-fails "hmac-msg-not-str" "Expected string"
+      (lambda () -> str (str (apply bytes-hmac-sha1 (list "key" 42)))))
+    (assert-fails "init-not-str" "Expected string"
+      (lambda () -> str (str (apply bytes-hmac-sha256-init (list 42)))))
+    (assert-fails "mac-st-not-str" "Expected string"
+      (lambda () -> str (str (apply bytes-hmac-sha256-mac (list 42 "msg")))))
+    (assert-fails "mac-msg-not-str" "Expected string"
+      (lambda () -> str (str (apply bytes-hmac-sha256-mac (list st 42)))))
+    (assert-fails "base-not-str" "Expected string"
+      (lambda () -> str (str (apply bytes-modexp-ct (list 42 "a" m3)))))
+    (assert-fails "mod-not-str" "Expected string"
+      (lambda () -> str (str (apply bytes-modexp-ct (list "a" "b" 42)))))
+    (assert-fails "direct-sha1-not-str" "Expected string"
+      (lambda () -> str (bytes-sha1 (dyn 42))))
+    (assert-fails "direct-hmac-key-not-str" "Expected string"
+      (lambda () -> str (bytes-hmac-sha1 (dyn 42) "msg")))
+    (assert-fails "direct-hmac-msg-not-str" "Expected string"
+      (lambda () -> str (bytes-hmac-sha1 "key" (dyn 42))))
+    (assert-fails "direct-init-not-str" "Expected string"
+      (lambda () -> str (bytes-hmac-sha256-init (dyn 42))))
+    (assert-fails "direct-mac-st-not-str" "Expected string"
+      (lambda () -> str (bytes-hmac-sha256-mac (dyn 42) "msg")))
+    (assert-fails "direct-mac-msg-not-str" "Expected string"
+      (lambda () -> str (bytes-hmac-sha256-mac st (dyn 42))))
+    (assert-fails "direct-base-not-str" "Expected string"
+      (lambda () -> str (bytes-modexp-ct (dyn 42) "a" m3)))
+    (assert-fails "direct-mod-not-str" "Expected string"
+      (lambda () -> str (bytes-modexp-ct "a" "b" (dyn 42))))
+    "PASS CRYPTO-BUILTIN-GUARDS: 8 apply + 8 direct dynamic wrong-type traps"))
+
+(print (main))

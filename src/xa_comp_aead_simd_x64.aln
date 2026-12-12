@@ -2105,9 +2105,29 @@
       (label ".La2y_zero") (xor-rr 0 0) (ret))))
 
 ;;; ----------------------------------------------------------------------------
-;;; 7. Top-level emitter for SIMD crypto leaves
+;;; 7. AVX2 two-slot, eight-entry ECC lookup body (used by the main x86-64 emitter)
 ;;; ----------------------------------------------------------------------------
 
+;; Emit one two-slot entry's compare, masked loads and optional merge into the accumulators.
+(def- xa-ecc-lkp-e2 (acc idx m tmp a0 a1 off init)
+  (let* ((l0 (xa-aead-vxm (xa-aead-vx acc 1 1 1 idx 118 m 7 -1) 1 1 1 m 219 (if init a0 tmp) 6 off -1))
+         (l1 (xa-aead-vxm (if init l0 (xa-aead-vpor l0 a0 a0 tmp)) 1 1 1 m 219 (if init a1 tmp) 6 (+ off 32) -1)))
+    (if init l1 (xa-aead-vpor l1 a1 a1 tmp))))
+
+;; Unroll the full eight-entry scan with independent even and odd accumulators, then merge and store.
+(def- xa-ecc-lkp-c2e8 (acc j)
+  (if (= j 4)
+    (xa-aead-yst (xa-aead-yst (xa-aead-vpor (xa-aead-vpor acc 0 0 10) 1 1 11) 7 0 0) 7 32 1)
+    (let ((a0 (if (= j 0) acc (xa-aead-vx (xa-aead-vx acc 1 1 1 8 254 8 6 -1) 1 1 1 9 254 9 6 -1))))
+      (xa-ecc-lkp-c2e8
+        (xa-ecc-lkp-e2 (xa-ecc-lkp-e2 a0 8 3 5 0 1 (* j 128) (= j 0)) 9 4 2 10 11 (+ (* j 128) 64) (= j 0))
+        (+ j 1)))))
+
+;;; ----------------------------------------------------------------------------
+;;; 8. Top-level emitter for SIMD crypto leaves
+;;; ----------------------------------------------------------------------------
+
+;; Collect the SIMD entrypoints so the linker can retain each leaf only when reachable.
 (def xa-rt-aead-simd-x64-ir ()
   (reverse
     (->> nil

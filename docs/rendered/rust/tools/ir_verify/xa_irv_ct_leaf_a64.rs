@@ -945,6 +945,8 @@ pub fn xcl_selftest() -> Val {
     );
     if (!al_truthy(&(jtbl_ok))) {
         cons(None, "xcb-digits 61-bit overflow wraparound regression")
+    } else if (!al_truthy(&(xcb_coord_selftest_ok_p()))) {
+        cons(None, "xcb 61-bit checked stack-coordinate regression")
     } else {
         xcl_selftest_loop(xcl_unit_cases(), 0)
     }

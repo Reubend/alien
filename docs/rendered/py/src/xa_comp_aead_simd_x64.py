@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 306 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 308 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 def al_truthy(x): return x is not None and x is not False  # only nil is false (0, "", [] are true)
@@ -3486,6 +3486,52 @@ def xa_rt_argon2_avx2_onto(acc):
         ret()
     )
 
+# Emit one two-slot entry's compare, masked loads and optional merge into the accumulators.
+# local
+def xa_ecc_lkp_e2(acc, idx, m, tmp, a0, a1, off, init):
+    l0 = xa_aead_vxm(
+        xa_aead_vx(acc, 1, 1, 1, idx, 118, m, 7, -1),
+        1,
+        1,
+        1,
+        m,
+        219,
+        (a0 if al_truthy(init) else tmp),
+        6,
+        off,
+        -1
+    )
+    l1 = xa_aead_vxm(
+        (l0 if al_truthy(init) else xa_aead_vpor(l0, a0, a0, tmp)),
+        1,
+        1,
+        1,
+        m,
+        219,
+        (a1 if al_truthy(init) else tmp),
+        6,
+        (off + 32),
+        -1
+    )
+    if al_truthy(init):
+        return l1
+    else:
+        return xa_aead_vpor(l1, a1, a1, tmp)
+
+# Unroll the full eight-entry scan with independent even and odd accumulators, then merge and store.
+# local
+def xa_ecc_lkp_c2e8(acc, j):
+    if al_num_eq(j, 4):
+        return xa_aead_yst(xa_aead_yst(xa_aead_vpor(xa_aead_vpor(acc, 0, 0, 10), 1, 1, 11), 7, 0, 0), 7, 32, 1)
+    else:
+        a0 = (
+            acc
+            if al_num_eq(j, 0)
+            else xa_aead_vx(xa_aead_vx(acc, 1, 1, 1, 8, 254, 8, 6, -1), 1, 1, 1, 9, 254, 9, 6, -1)
+        )
+        return xa_ecc_lkp_c2e8(xa_ecc_lkp_e2(xa_ecc_lkp_e2(a0, 8, 3, 5, 0, 1, (j * 128), al_bool(al_num_eq(j, 0))), 9, 4, 2, 10, 11, ((j * 128) + 64), al_bool(al_num_eq(j, 0))), (j + 1))
+
+# Collect the SIMD entrypoints so the linker can retain each leaf only when reachable.
 def xa_rt_aead_simd_x64_ir():
     return reverse(
         (

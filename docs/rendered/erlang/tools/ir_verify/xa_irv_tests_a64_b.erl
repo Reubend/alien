@@ -4460,8 +4460,8 @@ xav_a64_ct_simd_cases() ->
                 ['v-movi0', 3],
                 ['v-smin', s4, 3, 1, 2],
                 ['fmov-xd', 2, 3],
-                [cbz, 2, "L1"],
-                [lbl, "L1"],
+                [cbz, 2, ".L1"],
+                [lbl, ".L1"],
                 [ret]
             ]
         ],
@@ -4476,8 +4476,8 @@ xav_a64_ct_simd_cases() ->
                 ['v-movi0', 3],
                 ['v-smin', s4, 3, 2, 1],
                 ['fmov-xd', 2, 3],
-                [cbz, 2, "L1"],
-                [lbl, "L1"],
+                [cbz, 2, ".L1"],
+                [lbl, ".L1"],
                 [ret]
             ]
         ],
@@ -4492,8 +4492,8 @@ xav_a64_ct_simd_cases() ->
                 ['v-movi0', 3],
                 ['v-smax', s4, 3, 1, 2],
                 ['fmov-xd', 2, 3],
-                [cbz, 2, "L1"],
-                [lbl, "L1"],
+                [cbz, 2, ".L1"],
+                [lbl, ".L1"],
                 [ret]
             ]
         ],
@@ -4508,8 +4508,8 @@ xav_a64_ct_simd_cases() ->
                 ['v-movi0', 3],
                 ['v-smax', s4, 3, 2, 1],
                 ['fmov-xd', 2, 3],
-                [cbz, 2, "L1"],
-                [lbl, "L1"],
+                [cbz, 2, ".L1"],
+                [lbl, ".L1"],
                 [ret]
             ]
         ],
@@ -4524,8 +4524,8 @@ xav_a64_ct_simd_cases() ->
                 ['v-movi0', 3],
                 ['v-sub', s4, 3, 1, 2],
                 ['fmov-xd', 2, 3],
-                [cbz, 2, "L1"],
-                [lbl, "L1"],
+                [cbz, 2, ".L1"],
+                [lbl, ".L1"],
                 [ret]
             ]
         ],
@@ -4540,8 +4540,8 @@ xav_a64_ct_simd_cases() ->
                 ['v-movi0', 3],
                 ['v-sub', s4, 3, 2, 1],
                 ['fmov-xd', 2, 3],
-                [cbz, 2, "L1"],
-                [lbl, "L1"],
+                [cbz, 2, ".L1"],
+                [lbl, ".L1"],
                 [ret]
             ]
         ],
@@ -4556,8 +4556,8 @@ xav_a64_ct_simd_cases() ->
                 ['v-movi0', 3],
                 ['v-and', b16, 3, 1, 2],
                 ['fmov-xd', 2, 3],
-                [cbz, 2, "L1"],
-                [lbl, "L1"],
+                [cbz, 2, ".L1"],
+                [lbl, ".L1"],
                 [ret]
             ]
         ],
@@ -4572,8 +4572,8 @@ xav_a64_ct_simd_cases() ->
                 ['v-movi0', 3],
                 ['v-and', b16, 3, 2, 1],
                 ['fmov-xd', 2, 3],
-                [cbz, 2, "L1"],
-                [lbl, "L1"],
+                [cbz, 2, ".L1"],
+                [lbl, ".L1"],
                 [ret]
             ]
         ],

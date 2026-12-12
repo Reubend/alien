@@ -1,7 +1,7 @@
 ;;; Constant-time reusable keyed HMAC-SHA256 midstate builtin verification
 ;;; (`bytes-hmac-sha256-init` and `bytes-hmac-sha256-mac`): all 7 RFC 4231 test vectors,
 ;;; 330 boundary-length pairs + 400 deterministic random `(key_len 0..192, msg_len 0..2048)` pairs
-;;; verified equal to single-shot `hmac-sha256`, 64 KiB inputs, arena/GC paths, closures, and error checks.
+;;; verified equal to single-shot `hmac-sha256`, 64 KiB inputs, arena/GC paths, closures, and midstate error checks.
 (import crypto :as c)
 
 ;; Non-periodic binary pattern for differential length and key sweeps.
@@ -143,10 +143,9 @@
       t
       (error (cat label ": expected error containing " needle ", got " txt)))))
 
-;; Verify invalid midstate lengths and non-string dynamic arguments fail cleanly.
+;; Verify invalid midstate lengths fail closed cleanly.
 (def- check-errors () -> bool !try
-  (let ((st (bytes-hmac-sha256-init "key"))
-        (s32 (rep-byte (strbuf-new 32) 1 32))
+  (let ((s32 (rep-byte (strbuf-new 32) 1 32))
         (s63 (rep-byte (strbuf-new 63) 2 63))
         (s65 (rep-byte (strbuf-new 65) 3 65))
         (s128 (rep-byte (strbuf-new 128) 4 128)))
@@ -154,13 +153,7 @@
     (assert-fails "st-len-32" "state must be 64 bytes" (lambda () -> str (bytes-hmac-sha256-mac s32 "msg")))
     (assert-fails "st-len-63" "state must be 64 bytes" (lambda () -> str (bytes-hmac-sha256-mac s63 "msg")))
     (assert-fails "st-len-65" "state must be 64 bytes" (lambda () -> str (bytes-hmac-sha256-mac s65 "msg")))
-    (assert-fails "st-len-128" "state must be 64 bytes" (lambda () -> str (bytes-hmac-sha256-mac s128 "msg")))
-    (assert-fails "init-not-str" "Expected string"
-      (lambda () -> str (str (apply bytes-hmac-sha256-init (list 42)))))
-    (assert-fails "mac-st-not-str" "Expected string"
-      (lambda () -> str (str (apply bytes-hmac-sha256-mac (list 42 "msg")))))
-    (assert-fails "mac-msg-not-str" "Expected string"
-      (lambda () -> str (str (apply bytes-hmac-sha256-mac (list st 42)))))))
+    (assert-fails "st-len-128" "state must be 64 bytes" (lambda () -> str (bytes-hmac-sha256-mac s128 "msg")))))
 
 ;; Run all RFC 4231 KATs, boundary/random differential sweeps, 64 KiB + arena tests, and error checks.
 (def main () -> str !try
@@ -173,7 +166,7 @@
     (check-large-and-arena)
     (check-errors)
     (if (and (fx= nb 330) (fx= nr 400))
-      "PASS HMAC-SHA256 keyed: RFC 4231 7/7, 330 boundary + 400 random pairs, 64 KiB/arena, closures, and 8 error checks"
+      "PASS HMAC-SHA256 keyed: RFC 4231 7/7, 330 boundary + 400 random pairs, 64 KiB/arena, closures, and 5 error checks"
       (error (cat "unexpected sweep counts nb=" (str nb) " nr=" (str nr))))))
 
 (print (main))

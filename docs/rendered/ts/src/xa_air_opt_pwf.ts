@@ -2075,12 +2075,16 @@ export function xaAirPwfAnyElimP(decs: unknown): unknown {
 
 /**
  * Thread writable-container proofs between the chained inline FBIP updates of AIR-L function `fn` (see the module
- * header), preserving proofs across calls to strictly read-only leaves in `ro-fns`.
+ * header), preserving proofs across calls to read-only leaves. The module pipeline schedules loop passes afterward.
  */
 export function xaAirOptPwfFnRo(fn: unknown, roFns: unknown): unknown {
   const blocks = xaAirFnBlocks(fn);
   const nb = (vecp(blocks) ? al_len(blocks) : 0n);
-  const res = (((nb < 4n) || (!(al_truthy(xaAirPwfAnyProbeP(blocks, 0n, nb))))) ? fn : ((!(al_truthy(xaAirPwfEntryLoopP(blocks, 0n, nb, xaAirBlkName(al_vec_ref(blocks, 0n)))))) ? xaAirPwfRun(fn, blocks, nb, roFns) : (() => {
+  if (((nb < 4n) || (!(al_truthy(xaAirPwfAnyProbeP(blocks, 0n, nb)))))) {
+    return fn;
+  } else if ((!(al_truthy(xaAirPwfEntryLoopP(blocks, 0n, nb, xaAirBlkName(al_vec_ref(blocks, 0n))))))) {
+    return xaAirPwfRun(fn, blocks, nb, roFns);
+  } else {
     const fn1 = xaAirOptRebuildFn(
       fn,
       xaAirListToVec(
@@ -2099,15 +2103,10 @@ export function xaAirOptPwfFnRo(fn: unknown, roFns: unknown): unknown {
     } else {
       return fn2;
     }
-  })()));
-  const nm = al_str(xaAirFnName(res));
-  if ((al_truthy(xaAirOptLoopEnabledP(res)) && al_equal(nm, xaAirOptKdPwfOwner(res, nm)))) {
-    return xaAirOptLShlFactorFn(res);
-  } else {
-    return res;
   }
 }
 
+/** Apply writable-check elision without assuming any read-only callees. */
 export function xaAirOptPwfFn(fn: unknown): unknown {
   return xaAirOptPwfFnRo(fn, null);
 }

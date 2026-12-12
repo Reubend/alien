@@ -4942,7 +4942,14 @@ pub fn xa_air_m4b_opt_l_fn_post_ro(fn_: Val, ro_fns: Val) -> Val {
         } else {
             true
         };
-        let q1 = (if al_truthy(&(probe_p)) { xa_air_opt_pwf_fn_ro(fn_, ro_fns) } else { (if (!al_truthy(&(loop_p))) { fn_ } else { (if al_truthy(&(cyc)) { xa_air_opt_l_shl_factor_fn(fn_) } else { {
+        let q1 = (if al_truthy(&(probe_p)) { {
+            let r = xa_air_opt_pwf_fn_ro(fn_, ro_fns);
+            if al_truthy(&(loop_p)) {
+                xa_air_opt_l_shl_factor_fn(r)
+            } else {
+                r
+            }
+        } } else { (if (!al_truthy(&(loop_p))) { fn_ } else { (if al_truthy(&(cyc)) { xa_air_opt_l_shl_factor_fn(fn_) } else { {
             let fb0 = xa_air_opt_l_shl_factor_core(fn_);
             let fb1 = xa_air_opt_l_cold_sink_fn(fb0);
             if (al_eq(fb0, fn_) && al_eq(fb1, fb0)) {

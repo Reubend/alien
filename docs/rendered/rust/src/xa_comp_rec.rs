@@ -4912,7 +4912,8 @@ fn xa_air_ptw_apply_fns(fns: Val, twins: Val, conv: Val, ro_fns: Val, retp: Val,
     }
 }
 
-/// Re-optimize newly created `__pwf` twins after writable-check elision so LICM, Loop BCE, and BW coalescing fire.
+/// Re-optimize writable-check twins before factoring shifts so loop strength reduction sees the original form.
+/// Other loop-enabled functions need only the final shift factoring pass here.
 // local
 fn xa_air_opt_l_pwf_reopt(fn_: Val) -> Val {
     let nm = xa_air_fn_name(fn_);
@@ -4928,6 +4929,8 @@ fn xa_air_opt_l_pwf_reopt(fn_: Val) -> Val {
         let f4a = (if (al_eq(f2, f1b) && al_eq(f3, f2)) { f3 } else { xa_air_opt_l_fn_core(f3) });
         let f4 = (if al_eq(f4a, f3) { f3 } else { xa_air_opt_licm_fn(xa_air_opt_l_fn_core(f4a)) });
         xa_air_opt_l_o2_post(f4)
+    } else if al_truthy(&(xa_air_opt_loop_enabled_p(fn_))) {
+        xa_air_opt_l_shl_factor_fn(fn_)
     } else {
         fn_
     }

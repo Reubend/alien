@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 263 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 270 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -4618,9 +4618,327 @@ func xaAirOptLoopUnforceFn(fn any) any {
 	}
 }
 
-// Strength-reduction spec of an instruction, or nil: ('b K) for X * K or X << s (K = 2^s, or an invariant `i64` K),
-// ('s K) for (l.sar X 3) * K with K an integer multiple of 8 (tagged fixnum IV).
-func xaAirOptLoopSrSpec(ins any, lp any, iv any, fx any) any {
+// True when block `b` is tagged `cold` or `pwf-cold`, or is dominated inside the loop (below `h`) by such a block.
+func xaAirOptLoopLsrColdDomP(b int64, h int64, blocks any, idom any, fuel int64) any {
+	at := xaAirBlkAttrs(alVecRef(blocks, b))
+	p := alGet(idom, b)
+	if (alTruthy(xaAirOptLicmTagP(at, "cold")) || alTruthy(xaAirOptLicmTagP(at, "pwf-cold"))) {
+		return true
+	} else if ((b == h) || (fuel <= 0) || (p == nil) || (p == b)) {
+		return nil
+	} else {
+		return xaAirOptLoopLsrColdDomP(p, h, blocks, idom, alWrap((fuel - 1)))
+	}
+}
+
+// Block/inst scan rejecting `handler` blocks and `h.catch.enter`/`h.arena.{enter,exit}` ops (disables cold safepoints).
+func xaAirOptLoopLsrCspScan(blocks any, b int64, nb int64, i int64, insts any, ni int64) any {
+	if (i < ni) {
+		op := xaAirOptLicmOpstr(xaAirInstOp(alVecRef(insts, i)))
+		return alAnd(
+			(!(alEqual(op, "h.catch.enter") || alEqual(op, "h.arena.enter") || alEqual(op, "h.arena.exit"))),
+			func() any {
+				return xaAirOptLoopLsrCspScan(blocks, b, nb, alWrap((i + 1)), insts, ni)
+			},
+		)
+	} else if (b >= nb) {
+		return true
+	} else {
+		blk := alVecRef(blocks, b)
+		is := xaAirBlkInsts(blk)
+		return alAnd(
+			(!(alTruthy(xaAirOptLicmTagP(xaAirBlkAttrs(blk), "handler")))),
+			func() any {
+				return xaAirOptLoopLsrCspScan(blocks, alWrap((b + 1)), nb, 0, is, alLen(is))
+			},
+		)
+	}
+}
+
+// Caller-saved GPR clobber width (0..8); `csp-here` applies only in `cold` blocks of CSP-eligible fns.
+func xaAirOptLoopLsrInstClob(ins any, cspHere any) int64 {
+	op := xaAirOptLicmOpstr(xaAirInstOp(ins))
+	c0 := func() any { if (alLen(op) > 0) { return alAt(op, 0) }; return 0 }()
+	if (c0 == 108) {
+		if (alEqual(op, "l.store.wb") ||
+			alEqual(op, "l.alloc.fill") ||
+			alEqual(op, "l.memset") ||
+			alEqual(op, "l.sys")) {
+			return 8
+		} else if alEqual(op, "l.memcpy") {
+			return 4
+		} else if alEqual(op, "l.cpu.has") {
+			return 3
+		} else if alEqual(op, "l.isa") {
+			ka := xaAirVGetAttr(xaAirInstAttrs(ins), "isa")
+			if (pairp(ka) && (alEqual(alTail(ka), "a64-hvc0") || alEqual(alTail(ka), "a64-smc0"))) {
+				return 8
+			} else {
+				return 3
+			}
+		} else if (alEqual(op, "l.alloc") ||
+			alEqual(op, "l.sdiv") ||
+			alEqual(op, "l.udiv") ||
+			alEqual(op, "l.srem") ||
+			alEqual(op, "l.urem") ||
+			alEqual(op, "l.mulh") ||
+			alEqual(op, "l.umulh") ||
+			alEqual(op, "l.cycles")) {
+			return 2
+		} else if (alEqual(op, "l.cas") ||
+			((alEqual(op, "l.shl") || alEqual(op, "l.shr") || alEqual(op, "l.sar")) &&
+				alTruthy(func() any {
+					as := xaAirInstArgs(ins)
+					return (pairp(as) && pairp(alTail(as)) && (!(alEq(xaAirVOpTag(nth(1, as)), alSym("imm-i")))))
+				}()))) {
+			return 1
+		} else {
+			return 0
+		}
+	} else if (c0 == 118) {
+		return 0
+	} else if (c0 == 104) {
+		info := xaAirOpInfo(op)
+		if ((info == nil) || (!((nth(5, info) & 497) == 0))) {
+			return 8
+		} else {
+			return 0
+		}
+	} else if (c0 == 99) {
+		if (alEqual(op, "call.ext") || alEqual(op, "call.ext.raw") || alEqual(op, "call.clo")) {
+			return 8
+		} else if alEqual(op, "call.rt") {
+			as := xaAirInstArgs(ins)
+			nm := xaAirVCalleeName(as)
+			na := xaListLen(as)
+			nd := xaListLen(xaAirInstDsts(ins))
+			if (alEqual(nm, "rt_w1d_hash_seed") && (na == 1) && (nd == 1)) {
+				return 0
+			} else if ((alEqual(nm, "rt_w1d_in_nursery") || alEqual(nm, "rt_w1d_vec_writable")) &&
+				(na == 2) &&
+				(nd == 1)) {
+				return 1
+			} else if (alTruthy(cspHere) && (!(alTruthy(xaAirOptLDpNogcCallP(op, xaAirInstAttrs(ins)))))) {
+				return 0
+			} else {
+				return 8
+			}
+		} else if (alTruthy(cspHere) && (alEqual(op, "call") || alEqual(op, "call.u"))) {
+			return 0
+		} else {
+			return 8
+		}
+	} else {
+		return 8
+	}
+}
+
+// Maximum caller-saved GPR clobber width (0..8) across `bids`; computes function CSP eligibility lazily on cold blocks.
+func xaAirOptLoopLsrClob(bids any, fn any, blocks any, csp any, mx int64, i int64, insts any, ni int64, cspHere any) int64 {
+	if (mx >= 8) {
+		return 8
+	} else if (i < ni) {
+		k := xaAirOptLoopLsrInstClob(alVecRef(insts, i), cspHere)
+		return xaAirOptLoopLsrClob(
+			bids,
+			fn,
+			blocks,
+			csp,
+			func() any { if (k > mx) { return k }; return mx }(),
+			alWrap((i + 1)),
+			insts,
+			ni,
+			cspHere,
+		)
+	} else if (bids == nil) {
+		return mx
+	} else {
+		blk := alVecRef(blocks, alHead(bids))
+		dc := xaAirOptLicmTagP(xaAirBlkAttrs(blk), "cold")
+		fa := xaAirFnAttrs(fn)
+		is := xaAirBlkInsts(blk)
+		csp1 := func() any {
+			if (alTruthy(dc) && alEq(csp, alSym("unk"))) {
+				return alAnd(
+					(!(alTruthy(xaAirOptLicmTagP(fa, "isr")))),
+					func() any {
+						return alAnd(
+							(!(alTruthy(xaAirOptLicmTagP(fa, "acr-preempt")))),
+							func() any {
+								return xaAirOptLoopLsrCspScan(blocks, 0, alLen(blocks), 0, nil, 0)
+							},
+						)
+					},
+				)
+			} else {
+				return csp
+			}
+		}()
+		return xaAirOptLoopLsrClob(
+			alTail(bids),
+			fn,
+			blocks,
+			csp1,
+			mx,
+			0,
+			is,
+			alLen(is),
+			alAnd(dc, func() any { return csp1 }),
+		)
+	}
+}
+
+// Number of `'gp`-class header parameters in `ps` (excludes FP, SIMD, and `b1`).
+func xaAirOptLoopLsrHdrGp(ps any, n int64) int64 {
+	if (ps == nil) {
+		return n
+	} else {
+		return xaAirOptLoopLsrHdrGp(
+			alTail(ps),
+			func() any { if alEq(xaAirOptLicmRclass(nth(1, alHead(ps))), alSym("gp")) { return alWrap((n + 1)) }; return n }(),
+		)
+	}
+}
+
+// Unwraps free copy/re-tag/refine aliases (`l.val.bits`, `l.fix.word`, `l.copy`, `h.refine`) up to 8 hops.
+func xaAirOptLoopLsrCanonVar(vn any, fx any, d int64) any {
+	ins := func() any { if (d >= 8) { return nil }; return xaAirOptLoopDef(vn, fx) }()
+	if (ins == nil) {
+		return vn
+	} else {
+		op := xaAirOptLicmOpstr(xaAirInstOp(ins))
+		as := xaAirInstArgs(ins)
+		if (pairp(as) &&
+			alTruthy(xaAirOptLicmVarP(alHead(as))) &&
+			(alEqual(op, "l.val.bits") ||
+				alEqual(op, "l.fix.word") ||
+				alEqual(op, "l.copy") ||
+				alEqual(op, "h.refine"))) {
+			return xaAirOptLoopLsrCanonVar(nth(1, alHead(as)), fx, alWrap((d + 1)))
+		} else {
+			return vn
+		}
+	}
+}
+
+// True when `ins` defines a cheap rematerializable constant that does not permanently pin an invariant GPR.
+func xaAirOptLoopLsrRematP(ins any) any {
+	return alAnd(
+		(!(ins == nil)),
+		func() any {
+			return func() any {
+				op := xaAirOptLicmOpstr(xaAirInstOp(ins))
+				as := xaAirInstArgs(ins)
+				return alOr(
+					alAnd(
+						alEqual(op, "h.const"),
+						func() any {
+							return alAnd(
+								pairp(as),
+								func() any {
+									return alAnd(
+										pairp(alHead(as)),
+										func() any {
+											return func() any {
+												tg := alHead(alHead(as))
+												return (alEq(tg, alSym("imm-nil")) ||
+													alEq(tg, alSym("imm-t")) ||
+													(alEq(tg, alSym("imm-i")) &&
+														numberp(nth(1, alHead(as))) &&
+														(nth(1, alHead(as)) >= -268435456) &&
+														(nth(1, alHead(as)) < 268435456)))
+											}()
+										},
+									)
+								},
+							)
+						},
+					),
+					func() any {
+						return alAnd(alEqual(op, "l.add"), func() any { return xaAirOptLicmNoVarsP(as) })
+					},
+				)
+			}()
+		},
+	)
+}
+
+// Counts distinct meaningful live-through invariant `'gp` values read in non-cold-dominated blocks of `bids`.
+func xaAirOptLoopLsrInvGp(bids any, lp any, fx any, ops any, i int64, insts any, ni int64, inv any) int64 {
+	if pairp(ops) {
+		a := alHead(ops)
+		if alTruthy(xaAirOptLicmVarP(a)) {
+			u := xaAirOptLoopLsrCanonVar(nth(1, a), fx, 0)
+			vt := alVecRef(fx, 2)
+			st := func() any { if ((!(alHas(inv, u))) && alEq(xaAirOptLicmRclass(xaAirOptLicmTypeOf(u, vt)), alSym("gp"))) { return xaAirOptLicmSite(u, vt, alVecRef(fx, 0)) }; return nil }()
+			add := (pairp(st) &&
+				(!(alHas(alVecRef(lp, 1), nth(0, st)))) &&
+				(!(alTruthy(xaAirOptLoopLsrRematP(nth(1, st))))))
+			return xaAirOptLoopLsrInvGp(
+				bids,
+				lp,
+				fx,
+				alTail(ops),
+				i,
+				insts,
+				ni,
+				func() any { if alTruthy(add) { return alPut(inv, u, true) }; return inv }(),
+			)
+		} else if (pairp(a) && alEq(alHead(a), alSym("blk-ref"))) {
+			tid := alGet(alVecRef(fx, 1), nth(1, a))
+			return xaAirOptLoopLsrInvGp(
+				bids,
+				lp,
+				fx,
+				func() any { if (numberp(tid) && alHas(alVecRef(lp, 1), tid)) { return xaAppendFast(nth(2, a), alTail(ops)) }; return alTail(ops) }(),
+				i,
+				insts,
+				ni,
+				inv,
+			)
+		} else if (pairp(a) && alEq(alHead(a), alSym("sw-arm"))) {
+			return xaAirOptLoopLsrInvGp(bids, lp, fx, alCons(nth(2, a), alTail(ops)), i, insts, ni, inv)
+		} else {
+			return xaAirOptLoopLsrInvGp(bids, lp, fx, alTail(ops), i, insts, ni, inv)
+		}
+	} else if (i < ni) {
+		return xaAirOptLoopLsrInvGp(
+			bids,
+			lp,
+			fx,
+			xaAirInstArgs(alVecRef(insts, i)),
+			alWrap((i + 1)),
+			insts,
+			ni,
+			inv,
+		)
+	} else if (bids == nil) {
+		return alLen(inv)
+	} else {
+		b := alHead(bids)
+		blocks := alVecRef(fx, 0)
+		if alTruthy(xaAirOptLoopLsrColdDomP(b, alVecRef(lp, 0), blocks, alVecRef(fx, 5), 32)) {
+			return xaAirOptLoopLsrInvGp(alTail(bids), lp, fx, nil, 0, nil, 0, inv)
+		} else {
+			blk := alVecRef(blocks, b)
+			is := xaAirBlkInsts(blk)
+			tm := xaAirBlkTerm(blk)
+			return xaAirOptLoopLsrInvGp(
+				alTail(bids),
+				lp,
+				fx,
+				func() any { if (tm == nil) { return nil }; return xaAirTermArgs(tm) }(),
+				0,
+				is,
+				alLen(is),
+				inv,
+			)
+		}
+	}
+}
+
+// Strength-reduction spec of `ins` for `mode` ('mul or 'shl), or nil: ('b K) for X*K / X<<s, ('s K) for (l.sar X 3)*K.
+func xaAirOptLoopSrSpec(ins any, lp any, iv any, fx any, mode any) any {
 	op := xaAirOptLicmOpstr(xaAirInstOp(ins))
 	args := xaAirInstArgs(ins)
 	ds := xaAirInstDsts(ins)
@@ -4629,14 +4947,14 @@ func xaAirOptLoopSrSpec(ins any, lp any, iv any, fx any) any {
 		alEqual(nth(1, alHead(ds)), "i64") &&
 		(xaListLen(args) == 2))) {
 		return nil
-	} else if alEqual(op, "l.mul") {
+	} else if (alEq(mode, alSym("mul")) && alEqual(op, "l.mul")) {
 		r := xaAirOptLoopSrMul(nth(0, args), nth(1, args), lp, iv, fx)
 		if (r == nil) {
 			return xaAirOptLoopSrMul(nth(1, args), nth(0, args), lp, iv, fx)
 		} else {
 			return r
 		}
-	} else if alEqual(op, "l.shl") {
+	} else if (alEq(mode, alSym("shl")) && alEqual(op, "l.shl")) {
 		s := xaAirOptLoopImm(nth(1, args))
 		if (numberp(s) && (s >= 1) && (s <= 30)) {
 			return xaAirOptLoopSrMul(nth(0, args), []any{alSym("imm-i"), xaAirOptPow2Val(s, 1)}, lp, iv, fx)
@@ -4653,8 +4971,8 @@ func xaAirOptLoopSrMul(x any, k any, lp any, iv any, fx any) any {
 	pn := alVecRef(iv, 1)
 	pval := alVecRef(iv, 2)
 	kc := xaAirOptLoopImm(k)
-	kok := (numberp(kc) && (kc < 2147483648) && (kc > -2147483648) && (!(kc == 0)) && (!(kc == 1)))
 	xa := xaAirOptLoopDefArgs(x, fx)
+	kok := (numberp(kc) && (kc < 2147483648) && (kc > -2147483648) && (!(kc == 0)) && (!(kc == 1)))
 	if alTruthy(xaAirOptLoopXP(x, pn, pval, fx)) {
 		if alTruthy(kok) {
 			return []any{alSym("b"), kc}
@@ -4678,59 +4996,55 @@ func xaAirOptLoopSrMul(x any, k any, lp any, iv any, fx any) any {
 	}
 }
 
-// True when header parameter `pn` carries the `fix` fact (every value a tagged fixnum, raw bits a multiple of 8).
+// True when header parameter `pn` carries the `fix` fact (tagged fixnum, raw bits a multiple of 8).
 func xaAirOptLoopFixParamP(pn any, lp any, fx any) any {
 	hps := xaAirBlkParams(alVecRef(alVecRef(fx, 0), alVecRef(lp, 0)))
 	k := xaAirOptLoopParamIdx(hps, pn, 0)
 	return alAnd((k >= 0), func() any { return xaAirOptLicmTagP(nth(2, nth(k, hps)), "fix") })
 }
 
-// Strength-reduction candidates (dst-name spec) of the loop blocks, at most `room`.
-func xaAirOptLoopSrCands(bids any, lp any, iv any, fx any, room int64, acc any) any {
-	if ((bids == nil) || (room <= xaListLen(acc))) {
+// Fused scan of strength-reduction candidates (dst-name spec) over non-cold-dominated blocks of `bids`, up to `lim`.
+func xaAirOptLoopSrCands(bids any, lp any, iv any, fx any, lim int64, mode any, i int64, insts any, ni int64, acc any) any {
+	if (lim <= xaListLen(acc)) {
 		return acc
-	} else {
-		insts := xaAirBlkInsts(alVecRef(alVecRef(fx, 0), alHead(bids)))
-		return xaAirOptLoopSrCands(
-			alTail(bids),
-			lp,
-			iv,
-			fx,
-			room,
-			xaAirOptLoopSrCandsInsts(insts, 0, alLen(insts), lp, iv, fx, room, acc),
-		)
-	}
-}
-
-// Candidate scan over insts[i..n) of one block.
-func xaAirOptLoopSrCandsInsts(insts any, i int64, n int64, lp any, iv any, fx any, room int64, acc any) any {
-	if ((i >= n) || (room <= xaListLen(acc))) {
-		return acc
-	} else {
+	} else if (i < ni) {
 		ins := alVecRef(insts, i)
-		sp := xaAirOptLoopSrSpec(ins, lp, iv, fx)
-		return xaAirOptLoopSrCandsInsts(
-			insts,
-			alWrap((i + 1)),
-			n,
+		sp := xaAirOptLoopSrSpec(ins, lp, iv, fx, mode)
+		return xaAirOptLoopSrCands(
+			bids,
 			lp,
 			iv,
 			fx,
-			room,
+			lim,
+			mode,
+			alWrap((i + 1)),
+			insts,
+			ni,
 			func() any { if (sp == nil) { return acc }; return alCons([]any{nth(0, alHead(xaAirInstDsts(ins))), sp}, acc) }(),
 		)
+	} else if (bids == nil) {
+		return acc
+	} else {
+		b := alHead(bids)
+		blocks := alVecRef(fx, 0)
+		if alTruthy(xaAirOptLoopLsrColdDomP(b, alVecRef(lp, 0), blocks, alVecRef(fx, 5), 32)) {
+			return xaAirOptLoopSrCands(alTail(bids), lp, iv, fx, lim, mode, 0, nil, 0, acc)
+		} else {
+			is := xaAirBlkInsts(alVecRef(blocks, b))
+			return xaAirOptLoopSrCands(alTail(bids), lp, iv, fx, lim, mode, 0, is, alLen(is), acc)
+		}
 	}
 }
 
-// Emits the entry value Q0 and the step S of one candidate at the dispatch block: returns ((q0 s) . state).
+// Emits entry value Q0 and step S of one candidate at the dispatch block: returns ((q0 s) . state).
 func xaAirOptLoopSrInit(cand any, b0 any, lp any, iv any, fx any, am any, ms any) any {
 	sp := nth(1, cand)
 	k := nth(1, sp)
 	c := alVecRef(iv, 5)
+	cs := func() any { if alEq(nth(0, sp), alSym("s")) { return alWrap(alDiv(c, 8)) }; return c }()
 	x0 := func() any { if alEq(nth(0, sp), alSym("s")) { return xaAirOptLoopEmit(ms, "lv_x0", "i64", "l.sar", []any{b0, []any{alSym("imm-i"), 3}}, fx) }; return alCons(b0, ms) }()
 	km := func() any { if numberp(k) { return alCons([]any{alSym("imm-i"), k}, alTail(x0)) }; return xaAirOptLoopMat(k, lp, fx, am, alTail(x0), 0) }()
 	q0 := xaAirOptLoopEmit(alTail(km), "lv_q0", "i64", "l.mul", []any{alHead(x0), alHead(km)}, fx)
-	cs := func() any { if alEq(nth(0, sp), alSym("s")) { return alWrap(alDiv(c, 8)) }; return c }()
 	st := func() any {
 		if numberp(k) {
 			return alCons([]any{alSym("imm-i"), alWrap((cs * k))}, alTail(q0))
@@ -4758,8 +5072,7 @@ func xaAirOptLoopSrInits(cands any, b0 any, lp any, iv any, fx any, am any, ms a
 	}
 }
 
-// New header parameters (q i64), latch increments `(= (qn i64) (l.add q s))`, the latch's extra edge arguments and
-// the substitution candidate-dst -> q, as (params incs latch-args subst taken).
+// New header params (q i64), latch increments `(= (qn i64) (l.add q s))`, latch extra args, subst, and taken.
 func xaAirOptLoopSrNames(cands any, qs any, fx any, taken any, ps any, incs any, las any, subst any) any {
 	if (cands == nil) {
 		return []any{reverse(ps), reverse(incs), reverse(las), subst, taken}
@@ -4786,29 +5099,44 @@ func xaAirOptLoopSrNames(cands any, qs any, fx any, taken any, ps any, incs any,
 	}
 }
 
-// Removes the instructions whose single destination is in `dead` from insts[i..n).
+// Removes instructions whose single destination is in `dead` from insts[i..n).
 func xaAirOptLoopDrop(insts any, i int64, n int64, dead any, acc any) any {
 	if (i >= n) {
 		return reverse(acc)
 	} else {
 		ins := alVecRef(insts, i)
 		ds := xaAirInstDsts(ins)
-		hit := (pairp(ds) && (alTail(ds) == nil) && alHas(dead, nth(0, alHead(ds))))
 		return xaAirOptLoopDrop(
 			insts,
 			alWrap((i + 1)),
 			n,
 			dead,
-			func() any { if alTruthy(hit) { return acc }; return alCons(ins, acc) }(),
+			func() any { if (pairp(ds) && (alTail(ds) == nil) && alHas(dead, nth(0, alHead(ds)))) { return acc }; return alCons(ins, acc) }(),
 		)
 	}
 }
 
-// Strength reduction of one canonical plain-add loop: returns (new-fn . header-names) or nil.
+// Strength reduction of one plain-add loop: admits `l.mul` up to `room`, then `l.shl` within x86-64 caller-saved GPR
+// headroom `7 - clob - gp_live` (keeps 1-cycle shifts when `gp_live >= 7` instead of assuming root sharing or 16 GPRs).
 func xaAirOptLoopLsr(fn any, fx any, lp any, iv any) any {
-	hps := xaAirBlkParams(alVecRef(alVecRef(fx, 0), alVecRef(lp, 0)))
-	room := func() any { if alEq(alVecRef(iv, 8), alSym("add")) { return func() any { if (xaListLen(hps) < 8) { return 2 }; return alWrap((10 - xaListLen(hps))) }() }; return 0 }()
-	cands := func() any { if (room > 0) { return reverse(xaAirOptLoopSrCands(alVecRef(lp, 2), lp, iv, fx, room, nil)) }; return nil }()
+	blocks := alVecRef(fx, 0)
+	bids := alVecRef(lp, 2)
+	gpHps := xaAirOptLoopLsrHdrGp(xaAirBlkParams(alVecRef(blocks, alVecRef(lp, 0))), 0)
+	room := func() any { if alEq(alVecRef(iv, 8), alSym("add")) { return func() any { if (gpHps < 8) { return 2 }; return alWrap((10 - gpHps)) }() }; return 0 }()
+	clob := func() any { if (room > 0) { return xaAirOptLoopLsrClob(bids, fn, blocks, alSym("unk"), 0, 0, nil, 0, nil) }; return 8 }()
+	gpLive := func() any { if (alWrap((clob + gpHps)) < 7) { return alWrap((gpHps + xaAirOptLoopLsrInvGp(bids, lp, fx, nil, 0, nil, 0, map[any]any{}))) }; return 8 }()
+	avail := alWrap((alWrap((7 - clob)) - gpLive))
+	shlRoom := func() any {
+		if (avail <= 0) {
+			return 0
+		} else if (avail < room) {
+			return avail
+		} else {
+			return room
+		}
+	}()
+	c1 := func() any { if (room > 0) { return xaAirOptLoopSrCands(bids, lp, iv, fx, room, alSym("mul"), 0, nil, 0, nil) }; return nil }()
+	cands := reverse(func() any { if (xaListLen(c1) < shlRoom) { return xaAirOptLoopSrCands(bids, lp, iv, fx, shlRoom, alSym("shl"), 0, nil, 0, c1) }; return c1 }())
 	if (cands == nil) {
 		return nil
 	} else {
@@ -4819,15 +5147,14 @@ func xaAirOptLoopLsr(fn any, fx any, lp any, iv any) any {
 	}
 }
 
-// Rewriting half of xa-air-opt-loop-lsr: adds the Q header parameters and latch increments, drops the candidates,
-// substitutes their uses by Q, and enters through a dispatch block that jumps to the header with Q0.
+// Rewriting half of xa-air-opt-loop-lsr: adds Q header params and latch increments, drops candidates, substitutes uses.
 func xaAirOptLoopLsrApply(fn any, fx any, lp any, cands any, dk any, ir any) any {
 	blocks := alVecRef(fx, 0)
 	h := alVecRef(lp, 0)
 	la := alVecRef(lp, 3)
 	ms := alTail(ir)
-	nm := xaAirOptLoopSrNames(cands, alHead(ir), fx, alVecRef(ms, 1), nil, nil, nil, map[any]any{})
 	dead := xaAirOptLoopCandSet(cands, map[any]any{})
+	nm := xaAirOptLoopSrNames(cands, alHead(ir), fx, alVecRef(ms, 1), nil, nil, nil, map[any]any{})
 	hblk := alVecRef(blocks, h)
 	lblk := alVecRef(blocks, la)
 	lins := xaAirBlkInsts(lblk)
@@ -4882,14 +5209,14 @@ func xaAirOptLoopDropBlks(bids any, blocks any, dead any, rm any) any {
 		return rm
 	} else {
 		blk := func() any { if alHas(rm, alHead(bids)) { return alGet(rm, alHead(bids)) }; return alVecRef(blocks, alHead(bids)) }()
-		insts := xaAirBlkInsts(blk)
+		is := xaAirBlkInsts(blk)
 		return xaAirOptLoopDropBlks(
 			alTail(bids),
 			blocks,
 			dead,
 			alPut(rm, alHead(bids), xaAirOptLoopWith(
 				blk,
-				xaAirListToVec(xaAirOptLoopDrop(insts, 0, alLen(insts), dead, nil)),
+				xaAirListToVec(xaAirOptLoopDrop(is, 0, alLen(is), dead, nil)),
 				xaAirBlkTerm(blk),
 			)),
 		)

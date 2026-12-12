@@ -1850,44 +1850,37 @@ func xaAirPwfAnyElimP(_ decs: Any?) -> Any? {
 }
 
 /// Thread writable-container proofs between the chained inline FBIP updates of AIR-L function `fn` (see the module
-/// header), preserving proofs across calls to strictly read-only leaves in `ro-fns`.
+/// header), preserving proofs across calls to read-only leaves. The module pipeline schedules loop passes afterward.
 func xaAirOptPwfFnRo(_ fn: Any?, _ roFns: Any?) -> Any? {
     let blocks = xaAirFnBlocks(fn)
     let nb = (vecp(blocks) ? Int64(blocks.count) : 0)
-    let res = ({
-        if (nb < 4 || !((xaAirPwfAnyProbeP(blocks, 0, nb)) != nil)) {
-            return fn
-        } else if !((xaAirPwfEntryLoopP(blocks, 0, nb, xaAirBlkName(blocks[0]))) != nil) {
-            return xaAirPwfRun(fn, blocks, nb, roFns)
-        } else {
-            let fn1 = xaAirOptRebuildFn(
-                fn,
-                xaAirListToVec(
-                    xaAirOptLicmEntryPre(
-                        xaAirOptLicmVecToList(blocks, nb - 1, nil),
-                        nil,
-                        xaAirFnBlkidx(fn),
-                        xaAirFnValtbl(fn)
-                    )
+    if (nb < 4 || !((xaAirPwfAnyProbeP(blocks, 0, nb)) != nil)) {
+        return fn
+    } else if !((xaAirPwfEntryLoopP(blocks, 0, nb, xaAirBlkName(blocks[0]))) != nil) {
+        return xaAirPwfRun(fn, blocks, nb, roFns)
+    } else {
+        let fn1 = xaAirOptRebuildFn(
+            fn,
+            xaAirListToVec(
+                xaAirOptLicmEntryPre(
+                    xaAirOptLicmVecToList(blocks, nb - 1, nil),
+                    nil,
+                    xaAirFnBlkidx(fn),
+                    xaAirFnValtbl(fn)
                 )
             )
-            let b1 = xaAirFnBlocks(fn1)
-            let fn2 = xaAirPwfRun(fn1, b1, Int64(b1.count), roFns)
-            if fn2 == fn1 {
-                return fn
-            } else {
-                return fn2
-            }
+        )
+        let b1 = xaAirFnBlocks(fn1)
+        let fn2 = xaAirPwfRun(fn1, b1, Int64(b1.count), roFns)
+        if fn2 == fn1 {
+            return fn
+        } else {
+            return fn2
         }
-    }())
-    let nm = String(xaAirFnName(res))
-    if (xaAirOptLoopEnabledP(res) != nil && nm == xaAirOptKdPwfOwner(res, nm)) {
-        return xaAirOptLShlFactorFn(res)
-    } else {
-        return res
     }
 }
 
+/// Apply writable-check elision without assuming any read-only callees.
 func xaAirOptPwfFn(_ fn: Any?) -> Any? {
     return xaAirOptPwfFnRo(fn, nil)
 }

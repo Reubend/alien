@@ -1,0 +1,108 @@
+;; regress: modes=o1,o2,gc64k,eval,a64
+;; Regression for the AIR-L LSR cost heuristic: skipping cheap immediate shifts across caller-clobbering ops
+;; and GPR-saturated loops while preserving `l.mul` LSR, call-free shifts (including FP-accumulator and tagged
+;; fixnum forms), and inline FBIP ownership probes, with normal, 0-trip, negative-init, and OOB trap parity.
+
+;; Non-inlined recursive callee (two recursive branches keep a genuine hot call in caller loops).
+(def- sink-rec ((x i64) (k i64) (acc i64)) -> i64
+  (if (fx<= k 0)
+    (fxxor acc x)
+    (fx+ (sink-rec (fxxor x k) (fx- k 1) acc)
+         (sink-rec (fx+ x 3) (fx- k 2) (fxxor acc k)))))
+
+;; Real hot-call loop with cheap shifts (fxshl i 3, fx* i 4): LSR must skip both shifts.
+(def- call-shl-loop ((v i64-vec) (i i64) (n i64) (k i64) (acc i64)) -> i64
+  (if (fx< i n)
+    (let* ((base (fxshl i 3))
+           (idx (fx* i 4))
+           (x (at v (fxand idx 63))))
+      (call-shl-loop v (fx+ i 1) n k (sink-rec (fx+ base x) k acc)))
+    acc))
+
+;; Real hot-call loop with unmasked OOB read and cheap shift for trap parity.
+(def- call-shl-oob ((v i64-vec) (i i64) (n i64) (k i64) (acc i64)) -> i64
+  (if (fx< i n)
+    (let ((x (at v (fxshl i 2))))
+      (call-shl-oob v (fx+ i 1) n k (sink-rec (fx+ x (fxshl i 3)) k acc)))
+    acc))
+
+;; Real hot-call loop with non-power-of-2 multiplication (fx* i 24): LSR must preserve `l.mul` reduction.
+(def- call-mul-loop ((v i64-vec) (i i64) (n i64) (k i64) (acc i64)) -> i64
+  (if (fx< i n)
+    (let* ((m (fx* i 24))
+           (x (at v (fxand i 63))))
+      (call-mul-loop v (fx+ i 1) n k (sink-rec (fx+ m x) k acc)))
+    acc))
+
+;; Real call-free hot loop with cheap shift (fxshl i 4): LSR must preserve shift reduction.
+(def- nocall-shl-loop ((v i64-vec) (i i64) (n i64) (acc i64)) -> i64
+  (if (fx< i n)
+    (let ((x (at v (fxand i 63))))
+      (nocall-shl-loop v (fx+ i 1) n (fxxor acc (fx+ x (fxshl i 4)))))
+    acc))
+
+;; Real call-free loop with unmasked OOB read and cheap shift for trap parity.
+(def- nocall-shl-oob ((v i64-vec) (i i64) (n i64) (acc i64)) -> i64
+  (if (fx< i n)
+    (nocall-shl-oob v (fx+ i 1) n (fxxor acc (at v (fxshl i 2))))
+    acc))
+
+;; Real call-free hot loop with non-power-of-2 multiplication (fx* i 24): LSR must preserve `l.mul` reduction.
+(def- nocall-mul-loop ((v i64-vec) (i i64) (n i64) (acc i64)) -> i64
+  (if (fx< i n)
+    (let ((x (at v (fxand i 63))))
+      (nocall-mul-loop v (fx+ i 1) n (fxxor acc (fx+ x (fx* i 24)))))
+    acc))
+
+;; Real call-free loop with 6 f64 accumulators (8 total header params, only 2 GP): LSR must keep shift reduction.
+(def- fp-6acc-shl ((fv f64-vec) (i i64) (n i64) (a f64) (b f64) (c f64) (d f64) (e f64) (f f64)) -> f64
+  (if (fx< i n)
+    (let ((x (at fv (fxand (fxshl i 2) 63))))
+      (fp-6acc-shl fv (fx+ i 1) n (f64+ a x) (f64+ b x) (f64+ c x) (f64+ d x) (f64+ e x) (f64+ f x)))
+    (f64+ a (f64+ b (f64+ c (f64+ d (f64+ e f)))))))
+
+;; Real FBIP in-place i64-vec update loop with inline ownership probe (rt_w1d_vec_writable): LSR must keep shift.
+(def- fbip-shl-loop ((v !i64-vec) (i i64) (n i64)) -> !i64-vec
+  (if (fx< i n)
+    (fbip-shl-loop (put v (fxand (fxshl i 2) 63) (fx+ i 1)) (fx+ i 1) n)
+    v))
+
+;; Real call-free loop with tagged fixnum shifts (fx* i 4, fxshl i 3): LSR must reduce both within GPR budget.
+(def- tagged-shl-nocall ((v i64-vec) (i i64) (n i64) (acc i64)) -> i64
+  (if (fx< i n)
+    (let ((x (at v (fxand (fx* i 4) 63))))
+      (tagged-shl-nocall v (fx+ i 1) n (fxxor acc (fx+ x (fxshl i 3)))))
+    acc))
+
+;; Populate a 64-element i64-vec deterministically.
+(def- init-v ((v !i64-vec) (i i64) (n i64)) -> !i64-vec
+  (if (fx< i n) (init-v (put v i (fx+ (fx* i 5) 1)) (fx+ i 1) n) v))
+
+;; Populate a 64-element f64-vec with exact integer values for cross-target parity.
+(def- init-fv ((v !f64-vec) (i i64) (n i64)) -> !f64-vec
+  (if (fx< i n) (init-fv (put v i (f64 (fx+ (fxand i 7) 1))) (fx+ i 1) n) v))
+
+;; Entry point returning parity tuple across normal, edge, FP-accum, FBIP, tagged-shift, and OOB trap cases.
+(def main () !try
+  (let* ((v (init-v (i64-vec-make 64 0) 0 64))
+         (fv (init-fv (f64-vec-make 64 0.0) 0 64))
+         (k (fxand (at v 1) 3))
+         (n (fx+ 24 (fxand (at v 2) 7)))
+         (fb (fbip-shl-loop (i64-vec-make 64 0) 0 n)))
+    (list
+      (call-shl-loop v 0 30 k 0)
+      (call-shl-loop v 0 0 k 7)
+      (call-shl-loop v -4 10 k 3)
+      (call-mul-loop v 0 30 k 0)
+      (call-mul-loop v 5 5 k 9)
+      (nocall-shl-loop v 0 30 0)
+      (nocall-shl-loop v 0 0 11)
+      (nocall-shl-loop v -3 12 5)
+      (nocall-mul-loop v 0 30 0)
+      (f64->int (fp-6acc-shl fv 0 n 0.0 0.0 0.0 0.0 0.0 0.0))
+      (f64->int (fp-6acc-shl fv 0 0 1.0 2.0 3.0 4.0 5.0 6.0))
+      (fx+ (at fb 0) (fx+ (at fb 4) (at fb 8)))
+      (tagged-shl-nocall v 0 n 0)
+      (tagged-shl-nocall v 0 0 13)
+      (xa-try (lambda () (call-shl-oob v 0 17 k 0)))
+      (xa-try (lambda () (nocall-shl-oob v 0 17 0))))))

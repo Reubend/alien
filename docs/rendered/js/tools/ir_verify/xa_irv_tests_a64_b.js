@@ -4914,8 +4914,8 @@ function xavA64CtSimdCases() {
         [sym("v-movi0"), 3n],
         [sym("v-smin"), sym("s4"), 3n, 1n, 2n],
         [sym("fmov-xd"), 2n, 3n],
-        [sym("cbz"), 2n, "L1"],
-        [sym("lbl"), "L1"],
+        [sym("cbz"), 2n, ".L1"],
+        [sym("lbl"), ".L1"],
         [sym("ret")]
       ]
     ],
@@ -4930,8 +4930,8 @@ function xavA64CtSimdCases() {
         [sym("v-movi0"), 3n],
         [sym("v-smin"), sym("s4"), 3n, 2n, 1n],
         [sym("fmov-xd"), 2n, 3n],
-        [sym("cbz"), 2n, "L1"],
-        [sym("lbl"), "L1"],
+        [sym("cbz"), 2n, ".L1"],
+        [sym("lbl"), ".L1"],
         [sym("ret")]
       ]
     ],
@@ -4946,8 +4946,8 @@ function xavA64CtSimdCases() {
         [sym("v-movi0"), 3n],
         [sym("v-smax"), sym("s4"), 3n, 1n, 2n],
         [sym("fmov-xd"), 2n, 3n],
-        [sym("cbz"), 2n, "L1"],
-        [sym("lbl"), "L1"],
+        [sym("cbz"), 2n, ".L1"],
+        [sym("lbl"), ".L1"],
         [sym("ret")]
       ]
     ],
@@ -4962,8 +4962,8 @@ function xavA64CtSimdCases() {
         [sym("v-movi0"), 3n],
         [sym("v-smax"), sym("s4"), 3n, 2n, 1n],
         [sym("fmov-xd"), 2n, 3n],
-        [sym("cbz"), 2n, "L1"],
-        [sym("lbl"), "L1"],
+        [sym("cbz"), 2n, ".L1"],
+        [sym("lbl"), ".L1"],
         [sym("ret")]
       ]
     ],
@@ -4978,8 +4978,8 @@ function xavA64CtSimdCases() {
         [sym("v-movi0"), 3n],
         [sym("v-sub"), sym("s4"), 3n, 1n, 2n],
         [sym("fmov-xd"), 2n, 3n],
-        [sym("cbz"), 2n, "L1"],
-        [sym("lbl"), "L1"],
+        [sym("cbz"), 2n, ".L1"],
+        [sym("lbl"), ".L1"],
         [sym("ret")]
       ]
     ],
@@ -4994,8 +4994,8 @@ function xavA64CtSimdCases() {
         [sym("v-movi0"), 3n],
         [sym("v-sub"), sym("s4"), 3n, 2n, 1n],
         [sym("fmov-xd"), 2n, 3n],
-        [sym("cbz"), 2n, "L1"],
-        [sym("lbl"), "L1"],
+        [sym("cbz"), 2n, ".L1"],
+        [sym("lbl"), ".L1"],
         [sym("ret")]
       ]
     ],
@@ -5010,8 +5010,8 @@ function xavA64CtSimdCases() {
         [sym("v-movi0"), 3n],
         [sym("v-and"), sym("b16"), 3n, 1n, 2n],
         [sym("fmov-xd"), 2n, 3n],
-        [sym("cbz"), 2n, "L1"],
-        [sym("lbl"), "L1"],
+        [sym("cbz"), 2n, ".L1"],
+        [sym("lbl"), ".L1"],
         [sym("ret")]
       ]
     ],
@@ -5026,8 +5026,8 @@ function xavA64CtSimdCases() {
         [sym("v-movi0"), 3n],
         [sym("v-and"), sym("b16"), 3n, 2n, 1n],
         [sym("fmov-xd"), 2n, 3n],
-        [sym("cbz"), 2n, "L1"],
-        [sym("lbl"), "L1"],
+        [sym("cbz"), 2n, ".L1"],
+        [sym("lbl"), ".L1"],
         [sym("ret")]
       ]
     ],

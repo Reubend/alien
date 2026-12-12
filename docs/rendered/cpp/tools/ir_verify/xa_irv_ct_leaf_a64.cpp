@@ -1646,6 +1646,8 @@ inline int64_t al_bytes_u32_at(const std::string& s, int64_t i) {
     al_eq(xcb_jtbl_idxs(al_put(al_put(AlMap{}, "lmap", al_put(AlMap{}, int64_t{1}, int64_t{10})), "jtbls", al_list(al_cons("t", al_list("2305843009213693953"))))), al_sym("bad")));
   if (!al_truthy(jtbl_ok)) {
     return al_cons(nullptr, "xcb-digits 61-bit overflow wraparound regression");
+  } else if (!al_truthy(xcb_coord_selftest_ok_p())) {
+    return al_cons(nullptr, "xcb 61-bit checked stack-coordinate regression");
   } else {
     return xcl_selftest_loop(xcl_unit_cases(), int64_t{0});
   }

@@ -237,16 +237,16 @@ All core codecs compile under `--caps none --strict-types` using one zero-GC too
 
 - **Zero OpenSSL/EVP indirection:** Eliminates OpenSSL's `EVP_*` provider dispatch, heap-allocated context structs, `OSSL_PARAM` lookups, and PLT calls by invoking CPUID-gated, tree-shaken machine-code SIMD leaves directly ([`xa_comp_aead_x64.aln`](../src/xa_comp_aead_x64.aln), [`xa_comp_aead_simd_x64.aln`](../src/xa_comp_aead_simd_x64.aln), [`xa_comp_aead_a64.aln`](../src/xa_comp_aead_a64.aln)).
 - **Non-moving `SecretSlot` slabs + zero-alloc FBIP AEAD ([`xa_air_rt_w1_data_siv.aln`](../src/xa_air_rt_w1_data_siv.aln)):** Lock-free 16-shard pre-expanded AES-GCM, TLS 1.3, and zero-frame AES-128-ECB HP key caches live in `MADV_DONTDUMP`/`MADV_WIPEONFORK` slabs with zero GC tracing, zero per-call key expansion, linear multi-core scaling, and Linux x86-64 `--lib` HW parity, feeding affine `AeadStream` into TLS 1.3, gRPC, QUIC, and Noise.
-- **Hand-emitted SIMD leaves audited by `--ct-check` (1,145 checks) & `--ct-leaf` (162 ELF byte audits):**
+- **Hand-emitted SIMD leaves audited by `--ct-check` (2,087 checks) & `--ct-leaf` (162 ELF byte audits):**
   - 16-block ZMM VAES + Karatsuba GHASH (with fused 11/8/4-block AVX-512 tails and stitched seal flush) and Montgomery POLYVAL: **7,743 MB/s** `AES-256-GCM-SIV` (**22.6x** OpenSSL `342 MB/s`).
-  - Stitched 16-block ZMM ChaCha20 + 8-way AVX-512 IFMA Poly1305: **1,598 MB/s** (**1.17x** OpenSSL).
-  - Pure 128-bit EVEX AVX-512VL Keccak in `xmm0..xmm24` (zero 512-bit downclocking, zero stack frame) + 4-lane AVX2 SHAKE + 4-lane AVX2 PQC NTT: **60.5k ops/s** ML-KEM-768 encap (**2.54x** OpenSSL, **4.73x** Go).
-  - ML-DSA-65 verify: **16.5k ops/s** (**3.46x** OpenSSL, **3.83x** Go).
-  - BMI2 (`mulx`) + ADX (`adcx`/`adox`) ECC field leaves: **53.3k ops/s** Ed25519 sign (**2.53x** OpenSSL) and **1.02x-1.22x** P-256 & X25519.
+  - Stitched 16-block ZMM ChaCha20 + 8-way AVX-512 IFMA Poly1305: **1,591 MB/s** (**1.16x** OpenSSL).
+  - Pure 128-bit EVEX AVX-512VL Keccak in `xmm0..xmm24` (zero 512-bit downclocking, zero stack frame) + 4-lane AVX2 SHAKE + 4-lane AVX2 PQC NTT: **57.8k ops/s** ML-KEM-768 encap (**2.41x** OpenSSL, **4.54x** Go).
+  - ML-DSA-65 verify: **17.0k ops/s** (**3.60x** OpenSSL, **3.97x** Go).
+  - BMI2 (`mulx`) + ADX (`adcx`/`adox`) ECC field leaves: **52.8k ops/s** Ed25519 sign (**2.53x** OpenSSL) and **1.06x-1.22x** P-256 & X25519.
   - Register-resident AVX-512F Argon2id keeping the full 1,024-byte block in `zmm0..zmm15` via in-register `vshufi64x2` transposes: **2.84x** faster than OpenSSL 3.5.9 in AlienKey (`12.28` vs `34.82 ms`, part of **9/9 #1** across AlienKey) and **68.66 ms** Wasm32 unlock on Node 24.
 - **Scorecard & audit scope ([`bench/crypto/results.json`](../bench/crypto/results.json), [`bench/crypto/tls_results.json`](../bench/crypto/tls_results.json), [`CRYPTO-AUDIT-SCOPE.md`](CRYPTO-AUDIT-SCOPE.md)):**
-  - Strictly faster than OpenSSL 3.5.9 across all 16/16 core crypto workloads (**1.01x-3.46x**), all **11/11** TLS 1.3 SansIO, QUIC 1-RTT, and Noise AESGCM protocol workloads (**1.05x-1.97x**: `2,007 MB/s` QUIC 1-RTT 1200B `1.05x`, `4,444 MB/s` QUIC 1-RTT 16KiB `1.06x`, `4,210 MB/s` Noise AESGCM `1.07x`, `1,677 ops/s` PQ mTLS `1.97x`), and all **6/6** `bench/crypto_proto` workloads (**2.73x-9.49x** vs C).
-  - Faster than or at parity with Go 1.27.3 across all 15 Go-supported workloads (leading 14/15 up to **4.73x**; SHA-256 parity at **1,423** vs `1,428 MB/s`).
+  - Faster than OpenSSL 3.5.9 on **15/16** core crypto workloads (**1.06x-3.60x**) with SHA-NI hardware-floor parity on SHA-256 (**1,425** vs `1,424 MB/s`, `1.00x`), faster on all **11/11** TLS 1.3 SansIO, QUIC 1-RTT, and Noise AESGCM protocol workloads (**1.04x-1.97x**: `2,158 MB/s` QUIC 1-RTT 1200B `1.14x`, `4,322 MB/s` QUIC 1-RTT 16KiB `1.04x`, `4,221 MB/s` Noise AESGCM `1.07x`, `1,639 ops/s` PQ mTLS `1.97x`), and faster on all **6/6** `bench/crypto_proto` workloads (**1.10x-10.18x** vs C).
+  - Faster than Go 1.27.3 on **14/15** Go-supported workloads (**1.17x-4.54x**) and at SHA-NI hardware-floor parity on SHA-256 (**1,425** vs `1,427 MB/s`, `1.00x`; `1.471e9` vs `1.476e9` core cycles against a `1.460e9` `sha256rnds2` chain floor).
   - Verified against 86,781+ OpenSSL differential checks, **32** Lean 4.36.0 proof files (**1,440** public theorems, `0 sorry` / `0 axiom`), and **7/7** live OpenSSL 3.5.9 `libssl` interop cases; built-in cryptography is new, still hardening, and not yet externally audited or FIPS 140-3 validated.
 
 ---

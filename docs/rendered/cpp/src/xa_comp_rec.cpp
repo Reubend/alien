@@ -6388,7 +6388,8 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   }
 }
 
-/// Re-optimize newly created `__pwf` twins after writable-check elision so LICM, Loop BCE, and BW coalescing fire.
+/// Re-optimize writable-check twins before factoring shifts so loop strength reduction sees the original form.
+/// Other loop-enabled functions need only the final shift factoring pass here.
 // local
 [[nodiscard]] AlVal xa_air_opt_l_pwf_reopt(auto fn) {
   const auto nm = xa_air_fn_name(fn);
@@ -6404,6 +6405,8 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     const auto f4a = al_if((al_eq(f2, f1b) && al_eq(f3, f2)), [&]() { return f3; }, [&]() { return xa_air_opt_l_fn_core(f3); });
     const auto f4 = al_if(al_eq(f4a, f3), [&]() { return f3; }, [&]() { return xa_air_opt_licm_fn(xa_air_opt_l_fn_core(f4a)); });
     return xa_air_opt_l_o2_post(f4);
+  } else if (al_truthy(xa_air_opt_loop_enabled_p(fn))) {
+    return xa_air_opt_l_shl_factor_fn(fn);
   } else {
     return fn;
   }

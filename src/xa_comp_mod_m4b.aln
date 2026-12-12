@@ -2895,7 +2895,7 @@
              (probe-p (and (fx>= nb 4) (xa-air-pwf-any-probe-p blks 0 nb)))
              (cyc (if (and loop-p (not probe-p)) (xa-air-m4b-blks-has-cycle-p blks (xa-air-fn-blkidx fn)) t))
              (q1 (cond
-                   (probe-p (xa-air-opt-pwf-fn-ro fn ro-fns))
+                   (probe-p (let ((r (xa-air-opt-pwf-fn-ro fn ro-fns))) (if loop-p (xa-air-opt-l-shl-factor-fn r) r)))
                    ((not loop-p) fn)
                    (cyc (xa-air-opt-l-shl-factor-fn fn))
                    (t

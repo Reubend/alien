@@ -1389,21 +1389,21 @@
 (def- xav-a64-ct-simd-cases () -> list
   (list
     (list "a64-ct-v-smin-vn" "xfn_ct_smin1" "secret"
-      '((lbl "xfn_ct_smin1") (fmov-dx 1 0) (v-movi0 2) (v-movi0 3) (v-smin s4 3 1 2) (fmov-xd 2 3) (cbz 2 "L1") (lbl "L1") (ret)))
+      '((lbl "xfn_ct_smin1") (fmov-dx 1 0) (v-movi0 2) (v-movi0 3) (v-smin s4 3 1 2) (fmov-xd 2 3) (cbz 2 ".L1") (lbl ".L1") (ret)))
     (list "a64-ct-v-smin-vm" "xfn_ct_smin2" "secret"
-      '((lbl "xfn_ct_smin2") (fmov-dx 1 0) (v-movi0 2) (v-movi0 3) (v-smin s4 3 2 1) (fmov-xd 2 3) (cbz 2 "L1") (lbl "L1") (ret)))
+      '((lbl "xfn_ct_smin2") (fmov-dx 1 0) (v-movi0 2) (v-movi0 3) (v-smin s4 3 2 1) (fmov-xd 2 3) (cbz 2 ".L1") (lbl ".L1") (ret)))
     (list "a64-ct-v-smax-vn" "xfn_ct_smax1" "secret"
-      '((lbl "xfn_ct_smax1") (fmov-dx 1 0) (v-movi0 2) (v-movi0 3) (v-smax s4 3 1 2) (fmov-xd 2 3) (cbz 2 "L1") (lbl "L1") (ret)))
+      '((lbl "xfn_ct_smax1") (fmov-dx 1 0) (v-movi0 2) (v-movi0 3) (v-smax s4 3 1 2) (fmov-xd 2 3) (cbz 2 ".L1") (lbl ".L1") (ret)))
     (list "a64-ct-v-smax-vm" "xfn_ct_smax2" "secret"
-      '((lbl "xfn_ct_smax2") (fmov-dx 1 0) (v-movi0 2) (v-movi0 3) (v-smax s4 3 2 1) (fmov-xd 2 3) (cbz 2 "L1") (lbl "L1") (ret)))
+      '((lbl "xfn_ct_smax2") (fmov-dx 1 0) (v-movi0 2) (v-movi0 3) (v-smax s4 3 2 1) (fmov-xd 2 3) (cbz 2 ".L1") (lbl ".L1") (ret)))
     (list "a64-ct-v-sub-vn" "xfn_ct_sub1" "secret"
-      '((lbl "xfn_ct_sub1") (fmov-dx 1 0) (v-movi0 2) (v-movi0 3) (v-sub s4 3 1 2) (fmov-xd 2 3) (cbz 2 "L1") (lbl "L1") (ret)))
+      '((lbl "xfn_ct_sub1") (fmov-dx 1 0) (v-movi0 2) (v-movi0 3) (v-sub s4 3 1 2) (fmov-xd 2 3) (cbz 2 ".L1") (lbl ".L1") (ret)))
     (list "a64-ct-v-sub-vm" "xfn_ct_sub2" "secret"
-      '((lbl "xfn_ct_sub2") (fmov-dx 1 0) (v-movi0 2) (v-movi0 3) (v-sub s4 3 2 1) (fmov-xd 2 3) (cbz 2 "L1") (lbl "L1") (ret)))
+      '((lbl "xfn_ct_sub2") (fmov-dx 1 0) (v-movi0 2) (v-movi0 3) (v-sub s4 3 2 1) (fmov-xd 2 3) (cbz 2 ".L1") (lbl ".L1") (ret)))
     (list "a64-ct-v-and-vn" "xfn_ct_and1" "secret"
-      '((lbl "xfn_ct_and1") (fmov-dx 1 0) (v-movi0 2) (v-movi0 3) (v-and b16 3 1 2) (fmov-xd 2 3) (cbz 2 "L1") (lbl "L1") (ret)))
+      '((lbl "xfn_ct_and1") (fmov-dx 1 0) (v-movi0 2) (v-movi0 3) (v-and b16 3 1 2) (fmov-xd 2 3) (cbz 2 ".L1") (lbl ".L1") (ret)))
     (list "a64-ct-v-and-vm" "xfn_ct_and2" "secret"
-      '((lbl "xfn_ct_and2") (fmov-dx 1 0) (v-movi0 2) (v-movi0 3) (v-and b16 3 2 1) (fmov-xd 2 3) (cbz 2 "L1") (lbl "L1") (ret)))
+      '((lbl "xfn_ct_and2") (fmov-dx 1 0) (v-movi0 2) (v-movi0 3) (v-and b16 3 2 1) (fmov-xd 2 3) (cbz 2 ".L1") (lbl ".L1") (ret)))
     (list "a64-ct-v-fsub-fp-sink" "xfn_ct_fsub1" "floating-point MIR opcode v-fsub"
       '((lbl "xfn_ct_fsub1") (fmov-dx 1 0) (v-movi0 2) (v-movi0 3) (v-fsub s4 3 1 2) (ret)))))
 

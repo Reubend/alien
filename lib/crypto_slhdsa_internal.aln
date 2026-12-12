@@ -70,12 +70,17 @@
   ;; Compact slot layout: 0..depth = stack (root at depth), depth+1..2*depth = auth, 2*depth+1 = rev-sk.
   (struct TreeCtx (lc LayerCtx) (typ i64) (w0 i64) (base-off i64) (target i64) (depth i64))
 
-  ;; Public schedule for 4-lane variable-step WOTS+ chaining with pre-concatenated (PK.seed || ADRS_j) prefixes.
-  (struct Chain4VarSpec (n i64) (pfxs h/QuadStr) (sts i64) (ss i64) (max-s i64))
-
   ;; Pack four 0..255 lane integers into one 32-bit fixnum (byte 0..3 = a..d).
   (def- pack4 ((a i64) (b i64) (c i64) (d i64)) -> i64
     (fxor a (fxor (fxshl b 8) (fxor (fxshl c 16) (fxshl d 24)))))
+
+  ;; Pack four 0..15 WOTS+ nibbles into one 16-bit fixnum (nibble 0..3 = a..d).
+  (def- pack4-nib ((a i64) (b i64) (c i64) (d i64)) -> i64
+    (fxor a (fxor (fxshl b 4) (fxor (fxshl c 8) (fxshl d 12)))))
+
+  ;; Pack public 4-lane WOTS+ schedule (n:8 | max-s:4 | ss:16 | sts:16 = 44 bits < 2^60) into one fixnum.
+  (def- pack-chain4-sched ((n i64) (sts i64) (ss i64) (max-s i64)) -> i64
+    (fxor n (fxor (fxshl max-s 8) (fxor (fxshl ss 12) (fxshl sts 28)))))
 
   ;; Encode ADRS/ADRS^c from LayerCtx + (typ, w0, w1, w2) using 6-arg h/adrs-encode-6 (zero TC extra-arg spill).
   (def- lc-adrs ((lc LayerCtx) (typ i64) (w0 i64) (w1 i64) (w2 i64)) -> str
@@ -220,29 +225,26 @@
            (pfxs (make-wots-shake4-pfxs lc kp cs)))
       (wots-chain4-fixed-loop n (fx+ n 28) pfxs vs step)))
 
-  ;; Run 4 SHAKE WOTS+ chains in lockstep for variable public step counts using pre-built lane prefixes (<= 6 params).
-  (def- wots-chain4-var ((sp Chain4VarSpec) (vs h/QuadStr) (os h/QuadStr) (step i64)) -> h/QuadStr
-    (if (fx>= step (chain4varspec-max-s sp))
+  ;; Run 4 SHAKE WOTS+ chains in lockstep for variable public step counts using packed 44-bit schedule (5 params).
+  (def- wots-chain4-var ((pfxs h/QuadStr) (sched i64) (vs h/QuadStr) (os h/QuadStr) (step i64)) -> h/QuadStr
+    (if (fx>= step (fxand (fxshr sched 8) 15))
       os
-      (let* ((n (chain4varspec-n sp))
+      (let* ((n (fxand sched 255))
              (off (fx+ n 28))
-             (pfxs (chain4varspec-pfxs sp))
-             (sts (chain4varspec-sts sp))
-             (ss (chain4varspec-ss sp))
              (ps (h/make-quadstr
-                   (bytes-patch-u32 (h/quadstr-q0 pfxs) off (fxshl (fx+ (fxand sts 255) step) 24))
-                   (bytes-patch-u32 (h/quadstr-q1 pfxs) off (fxshl (fx+ (fxand (fxshr sts 8) 255) step) 24))
-                   (bytes-patch-u32 (h/quadstr-q2 pfxs) off (fxshl (fx+ (fxand (fxshr sts 16) 255) step) 24))
-                   (bytes-patch-u32 (h/quadstr-q3 pfxs) off (fxshl (fx+ (fxand (fxshr sts 24) 255) step) 24))))
+                   (bytes-patch-u32 (h/quadstr-q0 pfxs) off (fxshl (fx+ (fxand (fxshr sched 28) 15) step) 24))
+                   (bytes-patch-u32 (h/quadstr-q1 pfxs) off (fxshl (fx+ (fxand (fxshr sched 32) 15) step) 24))
+                   (bytes-patch-u32 (h/quadstr-q2 pfxs) off (fxshl (fx+ (fxand (fxshr sched 36) 15) step) 24))
+                   (bytes-patch-u32 (h/quadstr-q3 pfxs) off (fxshl (fx+ (fxand (fxshr sched 40) 15) step) 24))))
              (r (h/slh-shake-f4-raw n ps vs))
              (nvs (x4-lanes r n))
              (next (fx+ step 1))
              (nos (h/make-quadstr
-                    (if (fx= next (fxand ss 255)) (h/quadstr-q0 nvs) (h/quadstr-q0 os))
-                    (if (fx= next (fxand (fxshr ss 8) 255)) (h/quadstr-q1 nvs) (h/quadstr-q1 os))
-                    (if (fx= next (fxand (fxshr ss 16) 255)) (h/quadstr-q2 nvs) (h/quadstr-q2 os))
-                    (if (fx= next (fxand (fxshr ss 24) 255)) (h/quadstr-q3 nvs) (h/quadstr-q3 os)))))
-        (wots-chain4-var sp nvs nos next))))
+                    (if (fx= next (fxand (fxshr sched 12) 15)) (h/quadstr-q0 nvs) (h/quadstr-q0 os))
+                    (if (fx= next (fxand (fxshr sched 16) 15)) (h/quadstr-q1 nvs) (h/quadstr-q1 os))
+                    (if (fx= next (fxand (fxshr sched 20) 15)) (h/quadstr-q2 nvs) (h/quadstr-q2 os))
+                    (if (fx= next (fxand (fxshr sched 24) 15)) (h/quadstr-q3 nvs) (h/quadstr-q3 os)))))
+        (wots-chain4-var pfxs sched nvs nos next))))
 
   ;; Maximum of four fixnum step counts.
   (def- max4 ((a i64) (b i64) (c i64) (d i64)) -> i64
@@ -332,7 +334,7 @@
                (s0 (wots-digit-at msg n csum c0)) (s1 (wots-digit-at msg n csum c1))
                (s2 (wots-digit-at msg n csum c2)) (s3 (wots-digit-at msg n csum c3))
                (cs (pack4 c0 c1 c2 c3))
-               (sp (make-chain4varspec n (make-wots-shake4-pfxs lc kp cs) 0 (pack4 s0 s1 s2 s3) (max4 s0 s1 s2 s3)))
+               (sched (pack-chain4-sched n 0 (pack4-nib s0 s1 s2 s3) (max4 s0 s1 s2 s3)))
                (pa (h/make-quadstr
                      (lc-adrs lc (h/ADRS-WOTS-PRF) kp c0 0)
                      (lc-adrs lc (h/ADRS-WOTS-PRF) kp c1 0)
@@ -340,7 +342,8 @@
                      (lc-adrs lc (h/ADRS-WOTS-PRF) kp c3 0)))
                (pr4 (h/slh-shake-prf4 n (layerctx-pk-pad lc) sk-seed pa))
                (vs (x4-lanes pr4 n))
-               (res (wots-chain4-var sp vs vs 0))
+               (pfxs (make-wots-shake4-pfxs lc kp cs))
+               (res (wots-chain4-var pfxs sched vs vs 0))
                ((sb1 !strbuf) (copy-u32-loop! (h/quadstr-q0 res) 0 n sb))
                ((sb2 !strbuf) (if (fx> rem 1) (copy-u32-loop! (h/quadstr-q1 res) 0 n sb1) sb1))
                ((sb3 !strbuf) (if (fx> rem 2) (copy-u32-loop! (h/quadstr-q2 res) 0 n sb2) sb2))
@@ -421,10 +424,9 @@
              (d2 (wots-digit-at msg n csum c2)) (d3 (wots-digit-at msg n csum c3))
              (s0 (fx- 15 d0)) (s1 (fx- 15 d1)) (s2 (fx- 15 d2)) (s3 (fx- 15 d3))
              (vs (h/make-quadstr (at out c0) (at out c1) (at out c2) (at out c3)))
-             (cs (pack4 c0 c1 c2 c3))
-             (sp (make-chain4varspec n (make-wots-shake4-pfxs lc kp cs) (pack4 d0 d1 d2 d3)
-                                     (pack4 s0 s1 s2 s3) (max4 s0 s1 s2 s3)))
-             (res (wots-chain4-var sp vs vs 0))
+             (sched (pack-chain4-sched n (pack4-nib d0 d1 d2 d3) (pack4-nib s0 s1 s2 s3) (max4 s0 s1 s2 s3)))
+             (pfxs (make-wots-shake4-pfxs lc kp (pack4 c0 c1 c2 c3)))
+             (res (wots-chain4-var pfxs sched vs vs 0))
              (o1 (put out c0 (h/quadstr-q0 res)))
              (o2 (if (fx> rem 1) (put o1 c1 (h/quadstr-q1 res)) o1))
              (o3 (if (fx> rem 2) (put o2 c2 (h/quadstr-q2 res)) o2))

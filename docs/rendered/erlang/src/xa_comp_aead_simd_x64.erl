@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 306 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 308 fns, 0 structs | 0 effectful]
 -module(alien_mod).
 -export([xa_aead_gcm_copy16/6, xa_aead_gcm_zhpow_to/2, xa_aead_gcm_zghash_k_pair/7, xa_aead_gcm_ztail11_stitched/4, xa_aead_gcm_ztail/3, xa_rt_aead_simd_x64_ir/0]).
 
@@ -5262,6 +5262,73 @@ xa_rt_argon2_avx2_onto(Acc) ->
         ret()
     ).
 
+%% Emit one two-slot entry's compare, masked loads and optional merge into the accumulators.
+% local
+xa_ecc_lkp_e2(Acc, Idx, M, Tmp, A0, A1, Off, Init) ->
+    L0 = xa_aead_vxm(
+        xa_aead_vx(Acc, 1, 1, 1, Idx, 118, M, 7, -1),
+        1,
+        1,
+        1,
+        M,
+        219,
+        case al_truthy(Init) of
+            true -> A0;
+            false -> Tmp
+        end,
+        6,
+        Off,
+        -1
+    ),
+    L1 = xa_aead_vxm(
+        case al_truthy(Init) of
+            true -> L0;
+            false -> xa_aead_vpor(L0, A0, A0, Tmp)
+        end,
+        1,
+        1,
+        1,
+        M,
+        219,
+        case al_truthy(Init) of
+            true -> A1;
+            false -> Tmp
+        end,
+        6,
+        (Off + 32),
+        -1
+    ),
+    case al_truthy(Init) of
+        true -> L1;
+        false -> xa_aead_vpor(L1, A1, A1, Tmp)
+    end.
+
+%% Unroll the full eight-entry scan with independent even and odd accumulators, then merge and store.
+% local
+xa_ecc_lkp_c2e8(Acc, J) ->
+    case (J == 4) of
+        true -> xa_aead_yst(xa_aead_yst(xa_aead_vpor(xa_aead_vpor(Acc, 0, 0, 10), 1, 1, 11), 7, 0, 0), 7, 32, 1);
+        false ->
+            A0 = case (J == 0) of
+                true -> Acc;
+                false -> xa_aead_vx(xa_aead_vx(Acc, 1, 1, 1, 8, 254, 8, 6, -1), 1, 1, 1, 9, 254, 9, 6, -1)
+            end,
+            xa_ecc_lkp_c2e8(
+                xa_ecc_lkp_e2(
+                    xa_ecc_lkp_e2(A0, 8, 3, 5, 0, 1, (J * 128), (J == 0)),
+                    9,
+                    4,
+                    2,
+                    10,
+                    11,
+                    ((J * 128) + 64),
+                    (J == 0)
+                ),
+                (J + 1)
+            )
+    end.
+
+%% Collect the SIMD entrypoints so the linker can retain each leaf only when reachable.
 xa_rt_aead_simd_x64_ir() ->
     lists:reverse(begin
     _Th1 = nil,

@@ -2271,44 +2271,37 @@ func xaAirPwfAnyElimP(decs any) any {
 }
 
 // Thread writable-container proofs between the chained inline FBIP updates of AIR-L function `fn` (see the module
-// header), preserving proofs across calls to strictly read-only leaves in `ro-fns`.
+// header), preserving proofs across calls to read-only leaves. The module pipeline schedules loop passes afterward.
 func xaAirOptPwfFnRo(fn any, roFns any) any {
 	blocks := xaAirFnBlocks(fn)
 	nb := func() any { if vecp(blocks) { return alLen(blocks) }; return 0 }()
-	res := func() any {
-		if ((nb < 4) || (!(alTruthy(xaAirPwfAnyProbeP(blocks, 0, nb))))) {
-			return fn
-		} else if (!(alTruthy(xaAirPwfEntryLoopP(blocks, 0, nb, xaAirBlkName(alVecRef(blocks, 0)))))) {
-			return xaAirPwfRun(fn, blocks, nb, roFns)
-		} else {
-			fn1 := xaAirOptRebuildFn(
-				fn,
-				xaAirListToVec(
-					xaAirOptLicmEntryPre(
-						xaAirOptLicmVecToList(blocks, alWrap((nb - 1)), nil),
-						nil,
-						xaAirFnBlkidx(fn),
-						xaAirFnValtbl(fn),
-					),
-				),
-			)
-			b1 := xaAirFnBlocks(fn1)
-			fn2 := xaAirPwfRun(fn1, b1, alLen(b1), roFns)
-			if alEq(fn2, fn1) {
-				return fn
-			} else {
-				return fn2
-			}
-		}
-	}()
-	nm := alStr(xaAirFnName(res))
-	if (alTruthy(xaAirOptLoopEnabledP(res)) && alEqual(nm, xaAirOptKdPwfOwner(res, nm))) {
-		return xaAirOptLShlFactorFn(res)
+	if ((nb < 4) || (!(alTruthy(xaAirPwfAnyProbeP(blocks, 0, nb))))) {
+		return fn
+	} else if (!(alTruthy(xaAirPwfEntryLoopP(blocks, 0, nb, xaAirBlkName(alVecRef(blocks, 0)))))) {
+		return xaAirPwfRun(fn, blocks, nb, roFns)
 	} else {
-		return res
+		fn1 := xaAirOptRebuildFn(
+			fn,
+			xaAirListToVec(
+				xaAirOptLicmEntryPre(
+					xaAirOptLicmVecToList(blocks, alWrap((nb - 1)), nil),
+					nil,
+					xaAirFnBlkidx(fn),
+					xaAirFnValtbl(fn),
+				),
+			),
+		)
+		b1 := xaAirFnBlocks(fn1)
+		fn2 := xaAirPwfRun(fn1, b1, alLen(b1), roFns)
+		if alEq(fn2, fn1) {
+			return fn
+		} else {
+			return fn2
+		}
 	}
 }
 
+// Apply writable-check elision without assuming any read-only callees.
 func xaAirOptPwfFn(fn any) any {
 	return xaAirOptPwfFnRo(fn, nil)
 }

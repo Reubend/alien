@@ -424,6 +424,7 @@
                       (eq (xcb-jtbl-idxs (put (put (map) "lmap" (put (map) 1 10))
                                               "jtbls" (list (cons "t" (list "2305843009213693953")))))
                           'bad))))
-    (if (not jtbl-ok)
-      (cons nil "xcb-digits 61-bit overflow wraparound regression")
-      (xcl-selftest-loop (xcl-unit-cases) 0))))
+    (cond
+      ((not jtbl-ok) (cons nil "xcb-digits 61-bit overflow wraparound regression"))
+      ((not (xcb-coord-selftest-ok-p)) (cons nil "xcb 61-bit checked stack-coordinate regression"))
+      (t (xcl-selftest-loop (xcl-unit-cases) 0)))))

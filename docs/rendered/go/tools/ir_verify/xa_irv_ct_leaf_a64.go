@@ -1185,6 +1185,8 @@ func xclSelftest() any {
 		alEq(xcbJtblIdxs(alPut(alPut(map[any]any{}, "lmap", alPut(map[any]any{}, 1, 10)), "jtbls", []any{alCons("t", []any{"2305843009213693953"})})), alSym("bad")))
 	if (!alTruthy(jtblOk)) {
 		return alCons(nil, "xcb-digits 61-bit overflow wraparound regression")
+	} else if (!alTruthy(xcbCoordSelftestOkP())) {
+		return alCons(nil, "xcb 61-bit checked stack-coordinate regression")
 	} else {
 		return xclSelftestLoop(xclUnitCases(), 0)
 	}

@@ -889,28 +889,65 @@ private fun xaAeadGhash4(acc: Any?): Any? {
     return xaAeadGhashFold(a4)
 }
 
-// Emit a zero-padded partial-block copy (rsi=src, rcx=rem in 1..15) into `[rsp+256..271]`, load to `xmm0`, and GHASH.
-private fun xaAeadGhashPartial(acc: Any?, lblPfx: Any?): Any? {
-    return xaAeadGhashBlock(
-        xaAsm(
-            acc,
-            pxorXx(0L, 0L),
-            movdquMx(4L, 256L, 0L),
-            xorRr(2L, 2L),
-            label(lblPfx + "_cp"),
-            movzxRm8(0L, 6L, 0L),
-            movRr(10L, 4L),
-            addRi(10L, 256L),
-            addRr(10L, 2L),
-            movMr8(10L, 0L, 0L),
-            addRi(6L, 1L),
-            addRi(2L, 1L),
-            cmpRr(2L, 1L),
-            jcc("b", lblPfx + "_cp"),
-            movdquXm(0L, 4L, 256L)
-        ),
-        0L
+// GHASH a zero-padded remainder (rsi=src, rcx=1..15). Exact 5/12-byte AAD loads pack in registers and may clobber xmm1.
+// The generic path uses `[rsp+256..271]`. Callers must not rely on the input cursor advancing.
+private fun xaAeadGhashPartial(acc: Any?, lblPfx: Any?, fastAadP: Any?): Any? {
+    val a0 = run {
+        if (fastAadP != null) {
+            xaAsm(
+                acc,
+                cmpRi(1L, 12L),
+                jcc("e", lblPfx + "_12"),
+                cmpRi(1L, 5L),
+                jcc("ne", lblPfx + "_cp"),
+                movRm32(0L, 6L, 0L),
+                movzxRm8(2L, 6L, 4L),
+                shlRi(2L, 32L),
+                orRr(0L, 2L),
+                movqXr(0L, 0L),
+                jmp(lblPfx + "_gh"),
+                label(lblPfx + "_cp")
+            )
+        } else {
+            acc
+        }
+    }
+    val a1 = xaAsm(
+        a0,
+        pxorXx(0L, 0L),
+        movdquMx(4L, 256L, 0L),
+        xorRr(2L, 2L),
+        label(lblPfx + "_cpl"),
+        movzxRm8(0L, 6L, 0L),
+        movRr(10L, 4L),
+        addRi(10L, 256L),
+        addRr(10L, 2L),
+        movMr8(10L, 0L, 0L),
+        addRi(6L, 1L),
+        addRi(2L, 1L),
+        cmpRr(2L, 1L),
+        jcc("b", lblPfx + "_cpl"),
+        movdquXm(0L, 4L, 256L)
     )
+    val a2 = run {
+        if (fastAadP != null) {
+            xaAsm(
+                xaAeadSse2(
+                    xaAeadEmitBytes(
+                        xaAsm(a1, jmp(lblPfx + "_gh"), label(lblPfx + "_12")),
+                        listOf(243L, 15L, 126L, 6L, 102L, 15L, 110L, 78L, 8L)
+                    ),
+                    108L,
+                    0L,
+                    1L
+                ),
+                label(lblPfx + "_gh")
+            )
+        } else {
+            a1
+        }
+    }
+    return xaAeadGhashBlock(a2, 0L)
 }
 
 // Emit `vaesenc ymm, ymm, [rsp + off]` (`last` selects vaesenclast).
@@ -1918,7 +1955,7 @@ private fun xaAeadGcmJ0Onto(acc: Any?, p: Any?): Any? {
         jcc("e", p + "_iv_len")
     )
     val a3 = xaAsm(
-        xaAeadGhashPartial(a2, p + "_iv"),
+        xaAeadGhashPartial(a2, p + "_iv", null),
         label(p + "_iv_len"),
         movRm(0L, 8L, 80L),
         shlRi(0L, 3L),
@@ -2048,7 +2085,7 @@ private fun xaAeadGcmSetupOnto(acc: Any?, nr: Any?, p: Any?): Any? {
         cmpRi(1L, 0L),
         jcc("e", p + "_aad_done")
     )
-    return xaAsm(xaAeadGhashPartial(a9, p + "_aad"), label(p + "_aad_done"), movRm(8L, 4L, 272L))
+    return xaAsm(xaAeadGhashPartial(a9, p + "_aad", true), label(p + "_aad_done"), movRm(8L, 4L, 272L))
 }
 
 // Zero the first 1472 bytes of the GCM frame (round keys, H powers, Q/Qk, keystream and tag scratch) and xmm0..xmm15
@@ -4902,19 +4939,6 @@ private fun xaEccFusedExit(acc: Any?, fsz: Any?, ny: Any?): Any? {
     return xaEccExit(xaAsm(xaAeadWipe16(xaAsm(acc, pxorXx(1L, 1L)), 0L, ny * 2L), addRi(4L, fsz)))
 }
 
-// OR four 64-bit words at `[base + disp..disp+24]` into `dst` (clobbers `tmp`).
-private fun xaEccOr4(acc: Any?, dst: Any?, tmp: Any?, base: Any?, disp: Any?): Any? {
-    return xaAsm(
-        xaAeadLdq(acc, dst, base, disp),
-        movRm(tmp, base, disp + 8L),
-        orRr(dst, tmp),
-        movRm(tmp, base, disp + 16L),
-        orRr(dst, tmp),
-        movRm(tmp, base, disp + 24L),
-        orRr(dst, tmp)
-    )
-}
-
 // Emit `rt_p256_dbl_hw(rdi = P, rsi = count)`: `count >= 1` Jacobian a = -3 doublings of P = (x, y, z).
 private fun xaRtP256DblOnto(acc: Any?): Any? {
     val a0 = xaAsm(
@@ -4970,60 +4994,92 @@ private fun xaRtP256MaddOnto(acc: Any?): Any? {
         movMr(4L, 256L, 7L),
         movMr(4L, 264L, 6L),
         movMr(4L, 272L, 1L),
-        movMr(4L, 280L, 2L),
-        pxorXx(1L, 1L),
-        movdquMx(4L, 0L, 1L),
-        movdquMx(4L, 16L, 1L)
+        movRr(5L, 2L)
     )
-    val a1 = xaEccCswapStk(
+    val a1 = xaEccAddpMask(
+        xaAsm(
+            xaAeadLdq(
+                xaAeadLdq(xaAeadLdq(xaAeadLdq(a0, 12L, 6L, 32L), 13L, 6L, 40L), 14L, 6L, 48L),
+                15L,
+                6L,
+                56L
+            ),
+            xorRr(8L, 8L),
+            xorRr(9L, 9L),
+            xorRr(10L, 10L),
+            xorRr(11L, 11L),
+            subRr(8L, 12L),
+            sbbRr(9L, 13L),
+            sbbRr(10L, 14L),
+            sbbRr(11L, 15L),
+            sbbRr(0L, 0L),
+            xorRr(6L, 6L)
+        )
+    )
+    val a2 = xaEccStore4(
+        xaAsm(
+            xaEccCmovc(
+                xaEccCmovc(xaEccCmovc(xaEccCmovc(xaAsm(a1, shrRi(5L, 1L)), 12L, 8L), 13L, 9L), 14L, 10L),
+                15L,
+                11L
+            ),
+            leaRm(7L, 4L, 224L)
+        ),
+        12L
+    )
+    val a3 = xaAsm(
         xaEccRunSeq(
-            a0,
+            a2,
             1L,
             256L,
             264L,
-            listOf(listOf("copy", 224L, Pair("q", 32L)), listOf("sub", 32L, 0L, 224L))
+            listOf(
+                listOf("sqr", 0L, Pair("p", 64L)),
+                listOf("mul", 32L, Pair("q", 0L), 0L),
+                listOf("mul", 64L, Pair("p", 64L), 0L),
+                listOf("sub", 0L, 32L, Pair("p", 0L)),
+                listOf("mul", 64L, 224L, 64L),
+                listOf("sqr", 128L, 0L),
+                listOf("sub", 32L, 64L, Pair("p", 32L))
+            )
         ),
-        224L,
-        32L,
-        280L
+        orRr(8L, 9L),
+        orRr(10L, 11L),
+        orRr(8L, 10L),
+        movMr(4L, 288L, 8L)
     )
-    val a2 = xaEccRunSeq(
-        a1,
-        1L,
-        256L,
-        264L,
-        listOf(
-            listOf("sqr", 0L, Pair("p", 64L)),
-            listOf("mul", 32L, Pair("q", 0L), 0L),
-            listOf("mul", 64L, Pair("p", 64L), 0L),
-            listOf("mul", 64L, 224L, 64L),
-            listOf("sub", 0L, 32L, Pair("p", 0L)),
-            listOf("sub", 32L, 64L, Pair("p", 32L))
-        )
-    )
-    val a3 = xaAsm(xaEccOr4(a2, 8L, 9L, 4L, 32L), movMr(4L, 288L, 8L))
-    val a4 = xaEccRunSeq(
-        a3,
-        1L,
-        256L,
-        264L,
-        listOf(
-            listOf("sqr", 64L, 0L),
-            listOf("mul", 96L, 0L, 64L),
-            listOf("mul", 128L, Pair("p", 0L), 64L),
-            listOf("sqr", 160L, 32L),
-            listOf("sub", 160L, 160L, 96L),
-            listOf("dbl", 192L, 128L),
-            listOf("sub", Pair("p", 0L), 160L, 192L),
-            listOf("sub", 160L, 128L, Pair("p", 0L)),
-            listOf("mul", 160L, 32L, 160L),
-            listOf("mul", 192L, Pair("p", 32L), 96L),
-            listOf("sub", Pair("p", 32L), 160L, 192L),
-            listOf("mul", Pair("p", 64L), Pair("p", 64L), 0L)
-        )
+    val a4 = xaAsm(
+        xaEccRunSeq(
+            a3,
+            1L,
+            256L,
+            264L,
+            listOf(
+                listOf("mul", 96L, 0L, 128L),
+                listOf("sqr", 160L, 32L),
+                listOf("mul", 64L, Pair("p", 0L), 128L),
+                listOf("sub", 160L, 160L, 96L),
+                listOf("dbl", 192L, 64L),
+                listOf("mul", 128L, Pair("p", 32L), 96L),
+                listOf("sub", Pair("p", 0L), 160L, 192L),
+                listOf("sub", 160L, 64L, Pair("p", 0L)),
+                listOf("mul", Pair("p", 64L), Pair("p", 64L), 0L)
+            )
+        ),
+        orRr(12L, 13L),
+        orRr(14L, 15L),
+        orRr(12L, 14L),
+        movMr(4L, 280L, 12L)
     )
     val a5 = xaAsm(
-        xaEccOr4(xaAsm(a4, movRm(7L, 4L, 256L)), 8L, 9L, 7L, 64L),
+        xaEccRunSeq(
+            a4,
+            1L,
+            256L,
+            264L,
+            listOf(listOf("mul", 160L, 32L, 160L), listOf("sub", Pair("p", 32L), 160L, 128L))
+        ),
+        movRm(8L, 4L, 280L),
         movRr(9L, 8L),
         negR(9L),
         orRr(8L, 9L),
@@ -5220,23 +5276,10 @@ private fun xaEccLkpBody(acc: Any?, c: Any?, lp: Any?): Any? {
     return xaAsm(a4, addRi(6L, c * 32L), addRi(9L, 1L), cmpRr(9L, 1L), jcc("b", lp))
 }
 
-// Emit `rt_ecc_lookup_hw(rdi = dp, rsi = tp, rdx = c, rcx = e, r8 = k)`: constant-time AVX2 masked table lookup
-// for `c = 2` (P-256) or `c = 3` (Ed25519) 32-byte slots across `e` entries; caller-saved registers only.
-private fun xaRtEccLookupOnto(acc: Any?): Any? {
-    val a0 = xaAsm(
-        xaAeadVzeroall(xaAsm(acc, label("rt_ecc_lookup_hw"))),
-        xorRr(9L, 9L),
-        cmpRi(1L, 0L),
-        jcc("e", ".Llkp_st"),
-        cmpRi(2L, 3L),
-        jcc("e", ".Llkp_c3")
-    )
-    val a1 = xaAsm(xaEccLkpBody(a0, 2L, ".Llkp_2"), jmp(".Llkp_st"), label(".Llkp_c3"))
-    val a2 = xaAsm(xaEccLkpBody(a1, 3L, ".Llkp_3"), label(".Llkp_st"))
-    val a3 = xaAsm(xaAeadYst(xaAeadYst(a2, 7L, 0L, 0L), 7L, 32L, 1L), cmpRi(2L, 3L), jcc("ne", ".Llkp_dn"))
-    val a4 = xaAsm(xaAeadYst(a3, 7L, 64L, 2L), label(".Llkp_dn"))
+// Shared secret-wiping epilogue for `rt_ecc_lookup_hw`: clears all YMMs and scratch GPRs/flags and returns 1.
+private fun xaEccLkpExit(acc: Any?): Any? {
     return xaAsm(
-        xaAeadVzeroall(a4),
+        xaAeadVzeroall(acc),
         xorRr(1L, 1L),
         xorRr(2L, 2L),
         xorRr(6L, 6L),
@@ -5247,6 +5290,73 @@ private fun xaRtEccLookupOnto(acc: Any?): Any? {
         movRi(0L, 1L),
         ret()
     )
+}
+
+// Emit `rt_ecc_lookup_hw(rdi = dp, rsi = tp, rdx = c, rcx = e, r8 = k)`: constant-time AVX2 masked table lookup
+// for `c = 2` (P-256) or `c = 3` (Ed25519) 32-byte slots across `e` entries; caller-saved registers only.
+private fun xaRtEccLookupOnto(acc: Any?): Any? {
+    val a0 = xaAsm(
+        acc,
+        label("rt_ecc_lookup_hw"),
+        cmpRi(2L, 3L),
+        jcc("e", ".Llkp_c3"),
+        cmpRi(1L, 8L),
+        jcc("ne", ".Llkp_c2"),
+        movRi(10L, 8L),
+        cmpRi(8L, 8L),
+        cmovcc("b", 10L, 8L)
+    )
+    val a1 = xaAeadVx(
+        xaAeadVpsrld(
+            xaAeadVx(
+                xaAeadVx(
+                    xaAeadVx(xaEccVmovq(a0, 7L, 10L), 1L, 1L, 2L, 0L, 88L, 7L, 7L, -1L),
+                    1L,
+                    1L,
+                    1L,
+                    8L,
+                    239L,
+                    8L,
+                    8L,
+                    -1L
+                ),
+                1L,
+                1L,
+                1L,
+                8L,
+                118L,
+                9L,
+                8L,
+                -1L
+            ),
+            9L,
+            9L,
+            31L
+        ),
+        1L,
+        1L,
+        1L,
+        9L,
+        254L,
+        6L,
+        9L,
+        -1L
+    )
+    val a2 = xaAsm(
+        xaAeadVzeroall(xaAsm(xaEccLkpExit(xaEccLkpC2e8(a1, 0L)), label(".Llkp_c2"))),
+        xorRr(9L, 9L),
+        cmpRi(1L, 0L),
+        jcc("e", ".Llkp_st")
+    )
+    val a3 = xaAsm(
+        xaAeadVzeroall(xaAsm(xaEccLkpBody(a2, 2L, ".Llkp_2"), jmp(".Llkp_st"), label(".Llkp_c3"))),
+        xorRr(9L, 9L),
+        cmpRi(1L, 0L),
+        jcc("e", ".Llkp_st")
+    )
+    val a4 = xaAsm(xaEccLkpBody(a3, 3L, ".Llkp_3"), label(".Llkp_st"))
+    val a5 = xaAsm(xaAeadYst(xaAeadYst(a4, 7L, 0L, 0L), 7L, 32L, 1L), cmpRi(2L, 3L), jcc("ne", ".Llkp_dn"))
+    return xaEccLkpExit(xaAsm(xaAeadYst(a5, 7L, 64L, 2L), label(".Llkp_dn")))
 }
 
 // Emit `rt_ecc_hw_probe(rdi) -> rax`: 1 (portable) when `ALIEN_NO_HW_ECC=1`, else 3 when AVX2 (bit 5), BMI2 (bit 8)

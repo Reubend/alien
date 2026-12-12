@@ -255,7 +255,7 @@
 ;; Emits the corpus AIR-L at -O2 and checks the per-loop shapes, then runs alien-ir-verify on the dump and source.
 (def- check-ir ((alien str) (irv str) (comp str) (src str) (work str)) -> i64 (!io !fs !exec)
   (let* ((out (join-path work "corpus.airl"))
-         (r (sh/exec-cmd (list alien "-O2" "--emit-air-l" "--file" src "--out" out) "")))
+         (r (sh/exec-cmd (list alien "--compiler" comp "-O2" "--emit-air-l" "--file" src "--out" out) "")))
     (if (not (fx= (at r 0) 0))
       (report nil "emit-air-l" (cat (at r 1) (at r 2)))
       (let ((air (read-file out)))
@@ -353,6 +353,357 @@
       (write-file src (trap-src (car tails)))
       (check-traps comp work qemu (cdr tails) (fx+ k 1) (fx+ acc (check-trap comp src work qemu k))))))
 
+;; Direct AIR-L fixtures (part 1, unprivileged): core LSR cost heuristic, cold-before-hot `room` preservation,
+;; tagged fixnum `('s K)` shifts, and M1 non-call caller-clobbering ops (`l.store.wb`, `l.alloc.fill`, `h.mv.call`, `h.clo.new`).
+(def- lsr-cost-air-src-a () -> str
+  (cat
+    "(air-module lsr_cost_st\n"
+    "  (func ext_fn ((x i64)) -> (i64) (attrs (effects read write))\n"
+    "    (block entry ((x i64)) (ret x)))\n"
+    "  (func clo_fn ((x val)) -> (val) (attrs (effects read write))\n"
+    "    (block entry ((x val)) (ret x)))\n"
+    "  (func lp_shl_call ((v val ((kind i64-vec))) (n i64)) -> (i64) (attrs (effects read write trap div noreturn) loop-opt)\n"
+    "    (block entry ((v val ((kind i64-vec))) (n i64)) (jump (hdr (i 0) (i 0))))\n"
+    "    (block hdr ((i i64) (acc i64)) (attrs loop-header) (= (c b1) (l.lt i n)) (br c body done))\n"
+    "    (block body () (= (sh i64) (l.shl i (i 3))) (= (r i64) (call (sym ext_fn) sh))\n"
+    "      (= (a2 i64) (l.add acc r)) (l.store (type i64) v (i 11) a2) (= (i2 i64) (l.add i (i 1))) (jump (hdr i2 a2)))\n"
+    "    (block done () (ret acc)))\n"
+    "  (func lp_mul_call ((v val ((kind i64-vec))) (n i64)) -> (i64) (attrs (effects read write trap div noreturn) loop-opt)\n"
+    "    (block entry ((v val ((kind i64-vec))) (n i64)) (jump (hdr (i 0) (i 0))))\n"
+    "    (block hdr ((i i64) (acc i64)) (attrs loop-header) (= (c b1) (l.lt i n)) (br c body done))\n"
+    "    (block body () (= (tm i64) (l.mul i (i 24))) (= (r i64) (call (sym ext_fn) tm))\n"
+    "      (= (a2 i64) (l.add acc r)) (l.store (type i64) v (i 11) a2) (= (i2 i64) (l.add i (i 1))) (jump (hdr i2 a2)))\n"
+    "    (block done () (ret acc)))\n"
+    "  (func lp_shl_nocall ((v val ((kind i64-vec))) (n i64)) -> (i64) (attrs (effects read write trap div noreturn) loop-opt)\n"
+    "    (block entry ((v val ((kind i64-vec))) (n i64)) (jump (hdr (i 0) (i 0))))\n"
+    "    (block hdr ((i i64) (acc i64)) (attrs loop-header) (= (c b1) (l.lt i n)) (br c body done))\n"
+    "    (block body () (= (sh i64) (l.shl i (i 3))) (= (a2 i64) (l.add acc sh))\n"
+    "      (l.store (type i64) v (i 11) a2) (= (i2 i64) (l.add i (i 1))) (jump (hdr i2 a2)))\n"
+    "    (block done () (ret acc)))\n"
+    "  (func lp_shl_coldcall ((v val ((kind i64-vec))) (n i64) (k i64)) -> (i64) (attrs (effects read write trap div noreturn) loop-opt)\n"
+    "    (block entry ((v val ((kind i64-vec))) (n i64) (k i64)) (jump (hdr (i 0) (i 0))))\n"
+    "    (block hdr ((i i64) (acc i64)) (attrs loop-header) (= (c b1) (l.lt i n)) (br c body done))\n"
+    "    (block body () (= (sh i64) (l.shl i (i 3))) (= (z b1) (l.eq i k)) (br z slow (join sh)))\n"
+    "    (block slow () (attrs cold) (= (r i64) (call (sym ext_fn) sh)) (jump (join r)))\n"
+    "    (block join ((jv i64)) (= (a2 i64) (l.add acc jv)) (l.store (type i64) v (i 11) a2)\n"
+    "      (= (i2 i64) (l.add i (i 1))) (jump (hdr i2 a2)))\n"
+    "    (block done () (ret acc)))\n"
+    "  (func lp_cold_cand ((v val ((kind i64-vec))) (n i64) (k i64)) -> (i64) (attrs (effects read write trap div noreturn) loop-opt)\n"
+    "    (block entry ((v val ((kind i64-vec))) (n i64) (k i64)) (jump (hdr (i 0) (i 0))))\n"
+    "    (block hdr ((i i64) (acc i64)) (attrs loop-header) (= (c b1) (l.lt i n)) (br c body done))\n"
+    "    (block body () (= (z b1) (l.eq i k)) (br z slow (join acc)))\n"
+    "    (block slow () (attrs cold) (= (tm i64) (l.mul i (i 24))) (= (sh i64) (l.shl i (i 3)))\n"
+    "      (= (s i64) (l.add tm sh)) (jump (join s)))\n"
+    "    (block join ((jv i64)) (= (m1 i64) (l.mul i (i 40))) (= (m2 i64) (l.mul i (i 48)))\n"
+    "      (= (t1 i64) (l.add jv m1)) (= (t2 i64) (l.add t1 m2)) (l.store (type i64) v (i 11) t2)\n"
+    "      (= (i2 i64) (l.add i (i 1))) (jump (hdr i2 t2)))\n"
+    "    (block done () (ret acc)))\n"
+    "  (func lp_cold_dom_cand ((v val ((kind i64-vec))) (n i64) (k i64)) -> (i64) (attrs (effects read write trap div noreturn) loop-opt)\n"
+    "    (block entry ((v val ((kind i64-vec))) (n i64) (k i64)) (jump (hdr (i 0) (i 0))))\n"
+    "    (block hdr ((i i64) (acc i64)) (attrs loop-header) (= (c b1) (l.lt i n)) (br c body done))\n"
+    "    (block body () (= (z b1) (l.eq i k)) (br z slow (join acc)))\n"
+    "    (block slow () (attrs cold) (jump (slow2)))\n"
+    "    (block slow2 () (= (tm i64) (l.mul i (i 24))) (= (sh i64) (l.shl i (i 3))) (= (s i64) (l.add tm sh)) (jump (join s)))\n"
+    "    (block join ((jv i64)) (l.store (type i64) v (i 11) jv) (= (i2 i64) (l.add i (i 1))) (jump (hdr i2 jv)))\n"
+    "    (block done () (ret acc)))\n"
+    "  (func lp_shl_wb ((v val) (x val) (n i64)) -> (i64) (attrs (effects read write trap div) loop-opt)\n"
+    "    (block entry ((v val) (x val) (n i64)) (jump (hdr (i 0) (i 0))))\n"
+    "    (block hdr ((i i64) (acc i64)) (attrs loop-header) (= (c b1) (l.lt i n)) (br c body done))\n"
+    "    (block body () (l.store.wb (type val) v (i 11) x) (= (sh i64) (l.shl i (i 3)))\n"
+    "      (= (a2 i64) (l.add acc sh)) (= (i2 i64) (l.add i (i 1))) (jump (hdr i2 a2)))\n"
+    "    (block done () (ret acc)))\n"
+    "  (func lp_shl_af ((n i64)) -> (i64) (attrs (effects read write alloc move hp trap div) loop-opt)\n"
+    "    (block entry ((n i64)) (jump (hdr (i 0) (i 0))))\n"
+    "    (block hdr ((i i64) (acc i64)) (attrs loop-header) (= (c b1) (l.lt i n)) (br c body done))\n"
+    "    (block body () (= (p ptr) (l.alloc.fill (i 24) (i 6152) nil)) (= (v val) (l.tag p (i 5)))\n"
+    "      (= (sh i64) (l.shl i (i 3))) (= (a2 i64) (l.add acc sh)) (= (i2 i64) (l.add i (i 1))) (jump (hdr i2 a2)))\n"
+    "    (block done () (ret acc)))\n"
+    "  (func lp_shl_mv ((f val) (n i64)) -> (i64) (attrs (effects read write alloc move hp trap div) loop-opt)\n"
+    "    (block entry ((f val) (n i64)) (jump (hdr (i 0) (i 0))))\n"
+    "    (block hdr ((i i64) (acc i64)) (attrs loop-header) (= (c b1) (l.lt i n)) (br c body done))\n"
+    "    (block body () (= (r val) (h.mv.call f)) (= (sh i64) (l.shl i (i 3)))\n"
+    "      (= (a2 i64) (l.add acc sh)) (= (i2 i64) (l.add i (i 1))) (jump (hdr i2 a2)))\n"
+    "    (block done () (ret acc)))\n"
+    "  (func lp_shl_clonew ((x val) (n i64)) -> (i64) (attrs (effects read write alloc move hp trap div) loop-opt)\n"
+    "    (block entry ((x val) (n i64)) (jump (hdr (i 0) (i 0))))\n"
+    "    (block hdr ((i i64) (acc i64)) (attrs loop-header) (= (c b1) (l.lt i n)) (br c body done))\n"
+    "    (block body () (= (cl val) (h.clo.new (sym clo_fn) x)) (= (sh i64) (l.shl i (i 3)))\n"
+    "      (= (a2 i64) (l.add acc sh)) (= (i2 i64) (l.add i (i 1))) (jump (hdr i2 a2)))\n"
+    "    (block done () (ret acc)))\n"))
+
+;; Direct AIR-L fixtures (part 2, unprivileged): non-CSP cold calls (arena, cold-dominated, ext, clo, nogc rt),
+;; inline `rt_w1d_vec_writable`, M2 FP header params, gp=6/7/8 headroom & live-through invariants, and tagged `('s K)`.
+(def- lsr-cost-air-src-b () -> str
+  (cat
+    "  (func lp_shl_arena_cold ((v val ((kind i64-vec))) (n i64) (k i64)) -> (i64) (attrs (effects read write alloc move hp trap div) loop-opt)\n"
+    "    (block entry ((v val ((kind i64-vec))) (n i64) (k i64)) (h.arena.enter) (jump (hdr (i 0) (i 0))))\n"
+    "    (block hdr ((i i64) (acc i64)) (attrs loop-header) (= (c b1) (l.lt i n)) (br c body done))\n"
+    "    (block body () (= (sh i64) (l.shl i (i 3))) (= (z b1) (l.eq i k)) (br z slow (join sh)))\n"
+    "    (block slow () (attrs cold) (= (r i64) (call (sym ext_fn) sh)) (jump (join r)))\n"
+    "    (block join ((jv i64)) (= (a2 i64) (l.add acc jv)) (l.store (type i64) v (i 11) a2) (= (i2 i64) (l.add i (i 1))) (jump (hdr i2 a2)))\n"
+    "    (block done () (= (ov val) (h.const (i 0))) (= (ev val) (h.arena.exit ov)) (ret acc)))\n"
+    "  (func lp_shl_cold_dom ((v val ((kind i64-vec))) (n i64) (k i64)) -> (i64) (attrs (effects read write trap div) loop-opt)\n"
+    "    (block entry ((v val ((kind i64-vec))) (n i64) (k i64)) (jump (hdr (i 0) (i 0))))\n"
+    "    (block hdr ((i i64) (acc i64)) (attrs loop-header) (= (c b1) (l.lt i n)) (br c body done))\n"
+    "    (block body () (= (sh i64) (l.shl i (i 3))) (= (z b1) (l.eq i k)) (br z slow (join sh)))\n"
+    "    (block slow () (attrs cold) (jump (slow2)))\n"
+    "    (block slow2 () (= (r i64) (call (sym ext_fn) sh)) (jump (join r)))\n"
+    "    (block join ((jv i64)) (= (a2 i64) (l.add acc jv)) (l.store (type i64) v (i 11) a2) (= (i2 i64) (l.add i (i 1))) (jump (hdr i2 a2)))\n"
+    "    (block done () (ret acc)))\n"
+    "  (func lp_shl_cold_ext ((v val ((kind i64-vec))) (n i64) (k i64)) -> (i64) (attrs (effects read write sync trap div) loop-opt)\n"
+    "    (block entry ((v val ((kind i64-vec))) (n i64) (k i64)) (jump (hdr (i 0) (i 0))))\n"
+    "    (block hdr ((i i64) (acc i64)) (attrs loop-header) (= (c b1) (l.lt i n)) (br c body done))\n"
+    "    (block body () (= (sh i64) (l.shl i (i 3))) (= (z b1) (l.eq i k)) (br z slow (join sh)))\n"
+    "    (block slow () (attrs cold) (= (r i64) (call.ext.raw (sym c_cb) (i 0) sh)) (jump (join r)))\n"
+    "    (block join ((jv i64)) (= (a2 i64) (l.add acc jv)) (l.store (type i64) v (i 11) a2) (= (i2 i64) (l.add i (i 1))) (jump (hdr i2 a2)))\n"
+    "    (block done () (ret acc)))\n"
+    "  (func lp_shl_cold_clo ((v val ((kind i64-vec))) (f val) (n i64) (k i64)) -> (i64) (attrs (effects read write alloc move hp trap div) loop-opt)\n"
+    "    (block entry ((v val ((kind i64-vec))) (f val) (n i64) (k i64)) (jump (hdr (i 0) (i 0))))\n"
+    "    (block hdr ((i i64) (acc i64)) (attrs loop-header) (= (c b1) (l.lt i n)) (br c body done))\n"
+    "    (block body () (= (sh i64) (l.shl i (i 3))) (= (z b1) (l.eq i k)) (br z slow (join sh)))\n"
+    "    (block slow () (attrs cold) (= (rv val) (call.clo f)) (= (r i64) (l.val.bits rv)) (jump (join r)))\n"
+    "    (block join ((jv i64)) (= (a2 i64) (l.add acc jv)) (l.store (type i64) v (i 11) a2) (= (i2 i64) (l.add i (i 1))) (jump (hdr i2 a2)))\n"
+    "    (block done () (ret acc)))\n"
+    "  (func lp_shl_cold_nogc ((v val ((kind i64-vec))) (n i64) (k i64)) -> (i64) (attrs (effects read write trap div) loop-opt)\n"
+    "    (block entry ((v val ((kind i64-vec))) (n i64) (k i64)) (jump (hdr (i 0) (i 0))))\n"
+    "    (block hdr ((i i64) (acc i64)) (attrs loop-header) (= (c b1) (l.lt i n)) (br c body done))\n"
+    "    (block body () (= (sh i64) (l.shl i (i 3))) (= (z b1) (l.eq i k)) (br z slow (join sh)))\n"
+    "    (block slow () (attrs cold) (= (r i64) (call.rt (sym rt_w1d_mix_i64) sh) (attr nogc t)) (jump (join r)))\n"
+    "    (block join ((jv i64)) (= (a2 i64) (l.add acc jv)) (l.store (type i64) v (i 11) a2) (= (i2 i64) (l.add i (i 1))) (jump (hdr i2 a2)))\n"
+    "    (block done () (ret acc)))\n"
+    "  (func lp_shl_inline_wr ((v val ((kind i64-vec))) (n i64)) -> (i64) (attrs (effects read write trap div) loop-opt)\n"
+    "    (block entry ((v val ((kind i64-vec))) (n i64)) (jump (hdr (i 0) (i 0))))\n"
+    "    (block hdr ((i i64) (acc i64)) (attrs loop-header) (= (c b1) (l.lt i n)) (br c body done))\n"
+    "    (block body () (= (sh i64) (l.shl i (i 3))) (= (vb i64) (l.val.bits v)) (= (ob i64) (l.sub vb (i 5)))\n"
+    "      (= (ow i64) (call.rt (sym rt_w1d_vec_writable) ob)) (= (t1 i64) (l.add sh ow))\n"
+    "      (= (a2 i64) (l.add acc t1)) (= (i2 i64) (l.add i (i 1))) (jump (hdr i2 a2)))\n"
+    "    (block done () (ret acc)))\n"
+    "  (func lp_shl_fp_hps ((v val ((kind i64-vec))) (n i64) (x f64)) -> (f64) (attrs (effects read write trap div) loop-opt)\n"
+    "    (block entry ((v val ((kind i64-vec))) (n i64) (x f64)) (jump (hdr (i 0) (i 0) x x x x x x)))\n"
+    "    (block hdr ((i i64) (acc i64) (f0 f64) (f1 f64) (f2 f64) (f3 f64) (f4 f64) (f5 f64)) (attrs loop-header)\n"
+    "      (= (c b1) (l.lt i n)) (br c body done))\n"
+    "    (block body () (= (sh i64) (l.shl i (i 3))) (= (a2 i64) (l.add acc sh)) (l.store (type i64) v (i 11) a2)\n"
+    "      (= (g0 f64) (l.fadd f0 f1)) (= (i2 i64) (l.add i (i 1))) (jump (hdr i2 a2 g0 f1 f2 f3 f4 f5)))\n"
+    "    (block done () (= (s1 f64) (l.fadd f0 f2)) (= (s2 f64) (l.fadd f3 f4)) (= (s3 f64) (l.fadd s1 s2)) (= (s4 f64) (l.fadd s3 f5)) (ret s4)))\n"
+    "  (func lp_shl_gp6_cap1 ((n i64)) -> (i64) (attrs (effects div) loop-opt)\n"
+    "    (block entry ((n i64)) (jump (hdr (i 0) (i 1) (i 2) (i 3) (i 4) (i 5))))\n"
+    "    (block hdr ((i i64) (a i64) (b i64) (c0 i64) (d i64) (e i64)) (attrs loop-header) (= (cc b1) (l.lt i (i 1000))) (br cc body done))\n"
+    "    (block body () (= (s1 i64) (l.shl i (i 2))) (= (s2 i64) (l.shl i (i 3))) (= (a2 i64) (l.add a s1)) (= (b2 i64) (l.xor b s2))\n"
+    "      (= (c2 i64) (l.add c0 b)) (= (d2 i64) (l.add d c0)) (= (e2 i64) (l.add e d)) (= (i2 i64) (l.add i (i 1))) (jump (hdr i2 a2 b2 c2 d2 e2)))\n"
+    "    (block done () (= (r1 i64) (l.add a b)) (= (r2 i64) (l.add c0 d)) (= (r3 i64) (l.add r1 r2)) (= (r4 i64) (l.add r3 e)) (ret r4)))\n"
+    "  (func lp_shl_gp7_no ((n i64)) -> (i64) (attrs (effects div) loop-opt)\n"
+    "    (block entry ((n i64)) (jump (hdr (i 0) (i 1) (i 2) (i 3) (i 4) (i 5) (i 6))))\n"
+    "    (block hdr ((i i64) (a i64) (b i64) (c0 i64) (d i64) (e i64) (f i64)) (attrs loop-header) (= (cc b1) (l.lt i (i 1000))) (br cc body done))\n"
+    "    (block body () (= (s1 i64) (l.shl i (i 2))) (= (s2 i64) (l.shl i (i 3))) (= (a2 i64) (l.add a s1)) (= (b2 i64) (l.xor b s2))\n"
+    "      (= (c2 i64) (l.add c0 b)) (= (d2 i64) (l.add d c0)) (= (e2 i64) (l.add e d)) (= (f2 i64) (l.add f e))\n"
+    "      (= (i2 i64) (l.add i (i 1))) (jump (hdr i2 a2 b2 c2 d2 e2 f2)))\n"
+    "    (block done () (= (r1 i64) (l.add a b)) (= (r2 i64) (l.add c0 d)) (= (r3 i64) (l.add e f)) (= (r4 i64) (l.add r1 r2)) (= (r5 i64) (l.add r4 r3)) (ret r5)))\n"
+    "  (func lp_shl_livein ((n i64) (k0 i64) (k1 i64) (k2 i64) (k3 i64) (k4 i64) (k5 i64)) -> (i64) (attrs (effects div) loop-opt)\n"
+    "    (block entry ((n i64) (k0 i64) (k1 i64) (k2 i64) (k3 i64) (k4 i64) (k5 i64)) (jump (hdr (i 0) (i 0))))\n"
+    "    (block hdr ((i i64) (acc i64)) (attrs loop-header) (= (cc b1) (l.lt i n)) (br cc body done))\n"
+    "    (block body () (= (s1 i64) (l.shl i (i 2))) (= (s2 i64) (l.shl i (i 3)))\n"
+    "      (= (t0 i64) (l.add s1 k0)) (= (t1 i64) (l.xor t0 k1)) (= (t2 i64) (l.add t1 k2)) (= (t3 i64) (l.xor t2 k3))\n"
+    "      (= (t4 i64) (l.add t3 k4)) (= (t5 i64) (l.xor t4 k5)) (= (t6 i64) (l.add t5 s2)) (= (a2 i64) (l.add acc t6))\n"
+    "      (= (i2 i64) (l.add i (i 1))) (jump (hdr i2 a2)))\n"
+    "    (block done () (ret acc)))\n"
+    "  (func lp_shl_hi_hp ((v val ((kind i64-vec))) (n i64)) -> (i64) (attrs (effects read write trap div noreturn) loop-opt)\n"
+    "    (block entry ((v val ((kind i64-vec))) (n i64)) (jump (hdr (i 0) (i 0) (i 1) (i 2) (i 3) (i 4) (i 5) (i 6))))\n"
+    "    (block hdr ((i i64) (a i64) (b i64) (c0 i64) (d i64) (e i64) (f i64) (g i64)) (attrs loop-header) (= (c b1) (l.lt i n)) (br c body done))\n"
+    "    (block body () (= (sh i64) (l.shl i (i 3))) (= (a2 i64) (l.add a sh)) (l.store (type i64) v (i 11) a2) (= (i2 i64) (l.add i (i 1))) (jump (hdr i2 a2 b c0 d e f g)))\n"
+    "    (block done () (ret a)))\n"
+    "  (func lp_mul_hi_hp ((v val ((kind i64-vec))) (n i64)) -> (i64) (attrs (effects read write trap div noreturn) loop-opt)\n"
+    "    (block entry ((v val ((kind i64-vec))) (n i64)) (jump (hdr (i 0) (i 0) (i 1) (i 2) (i 3) (i 4) (i 5) (i 6))))\n"
+    "    (block hdr ((i i64) (a i64) (b i64) (c0 i64) (d i64) (e i64) (f i64) (g i64)) (attrs loop-header) (= (c b1) (l.lt i n)) (br c body done))\n"
+    "    (block body () (= (tm i64) (l.mul i (i 24))) (= (a2 i64) (l.add a tm)) (l.store (type i64) v (i 11) a2) (= (i2 i64) (l.add i (i 1))) (jump (hdr i2 a2 b c0 d e f g)))\n"
+    "    (block done () (ret a)))\n"
+    "  (func lp_shl_tagged_s ((v val ((kind i64-vec))) (n val (fix))) -> (i64) (attrs (effects read write trap div) loop-opt)\n"
+    "    (block entry ((v val ((kind i64-vec))) (n val (fix))) (= (z val) (h.const (i 0)) (facts fix)) (jump (hdr z (i 0))))\n"
+    "    (block hdr ((i val (fix)) (acc i64)) (attrs loop-header) (= (ib i64) (l.val.bits i)) (= (nb i64) (l.val.bits n)) (= (c b1) (l.lt ib nb)) (br c body done))\n"
+    "    (block body () (= (u i64) (l.sar ib (i 3))) (= (sh i64) (l.shl u (i 4))) (= (a2 i64) (l.add acc sh)) (l.store (type i64) v (i 11) a2)\n"
+    "      (= (i2b i64) (l.add ib (i 8))) (= (i2 val) (l.fix.word i2b) (facts fix)) (jump (hdr i2 a2)))\n"
+    "    (block done () (ret acc)))\n"
+    "  (func lp_shl_tagged_s_call ((v val ((kind i64-vec))) (n val (fix))) -> (i64) (attrs (effects read write trap div) loop-opt)\n"
+    "    (block entry ((v val ((kind i64-vec))) (n val (fix))) (= (z val) (h.const (i 0)) (facts fix)) (jump (hdr z (i 0))))\n"
+    "    (block hdr ((i val (fix)) (acc i64)) (attrs loop-header) (= (ib i64) (l.val.bits i)) (= (nb i64) (l.val.bits n)) (= (c b1) (l.lt ib nb)) (br c body done))\n"
+    "    (block body () (= (u i64) (l.sar ib (i 3))) (= (sh i64) (l.shl u (i 4))) (= (r i64) (call (sym ext_fn) sh)) (= (a2 i64) (l.add acc r)) (l.store (type i64) v (i 11) a2)\n"
+    "      (= (i2b i64) (l.add ib (i 8))) (= (i2 val) (l.fix.word i2b) (facts fix)) (jump (hdr i2 a2)))\n"
+    "    (block done () (ret acc))))\n"))
+
+;; Privileged AIR-L fixtures for `l.memset` and `l.sys` caller-clobbering skips (dumped via xa-air-opt-loop-dump).
+(def- lsr-cost-priv-src () -> str
+  (cat
+    "(air-module lsr_cost_priv (attrs privileged)\n"
+    "  (func lp_shl_ms ((p ptr) (n i64)) -> (i64) (attrs (effects read write trap div) loop-opt)\n"
+    "    (block entry ((p ptr) (n i64)) (jump (hdr (i 0) (i 0))))\n"
+    "    (block hdr ((i i64) (acc i64)) (attrs loop-header) (= (c b1) (l.lt i n)) (br c body done))\n"
+    "    (block body () (l.memset p (i 0) (i 16)) (= (sh i64) (l.shl i (i 3))) (= (a2 i64) (l.add acc sh)) (= (i2 i64) (l.add i (i 1))) (jump (hdr i2 a2)))\n"
+    "    (block done () (ret acc)))\n"
+    "  (func lp_shl_sys ((p ptr) (n i64)) -> (i64) (attrs (effects read write sync trap div) loop-opt)\n"
+    "    (block entry ((p ptr) (n i64)) (jump (hdr (i 0) (i 0))))\n"
+    "    (block hdr ((i i64) (acc i64)) (attrs loop-header) (= (c b1) (l.lt i n)) (br c body done))\n"
+    "    (block body () (= (r i64) (l.sys write (i 1) p (i 8))) (= (sh i64) (l.shl i (i 3))) (= (t1 i64) (l.add sh r))\n"
+    "      (= (a2 i64) (l.add acc t1)) (= (i2 i64) (l.add i (i 1))) (jump (hdr i2 a2)))\n"
+    "    (block done () (ret acc))))\n"))
+
+;; True when block name `bn` is a preheader or dispatch block (excluded from in-loop shift/op comparisons).
+(def- preheader-blk-p ((bn str) (has-hdr bool)) -> bool
+  (or (s/contains bn "_lvd") (s/starts-with bn "licm_pre") (s/starts-with bn "ptw_")
+      (and has-hdr (equal bn "entry"))))
+
+;; Counts `(l.shl <var> (i <k>))` occurrences in block text `seg` from index `pos`.
+(def- count-shl-k ((seg str) (k i64) (pos i64) (acc i64)) -> i64
+  (let ((j (string-find seg "(l.shl " pos)))
+    (if (fx< j 0)
+      acc
+      (let* ((nl0 (string-find seg "\n" j))
+             (nl (if (fx< nl0 0) (len seg) nl0))
+             (hit (s/contains (sub seg j nl) (cat " (i " (cat (str k) "))")))))
+        (count-shl-k seg k nl (if hit (fx+ acc 1) acc))))))
+
+;; Walks `(block <name> (` blocks in `ft`, accumulating either pattern `pat` or exact shift `(l.shl _ (i k))` (k >= 0)
+;; strictly across non-preheader, non-dispatch in-loop blocks.
+(def- count-inloop-loop ((ft str) (pat str) (k i64) (has-hdr bool) (pos i64) (acc i64)) -> i64
+  (let ((i (string-find ft "(block " pos)))
+    (if (fx< i 0)
+      acc
+      (let* ((nxt (string-find ft "(block " (fx+ i 7)))
+             (end (if (fx< nxt 0) (len ft) nxt))
+             (lp (string-find ft " (" (fx+ i 7)))
+             (bn (if (and (fx>= lp 0) (fx< lp end)) (sub ft (fx+ i 7) lp) ""))
+             (seg (sub ft i end))
+             (add
+               (cond
+                 ((preheader-blk-p bn has-hdr) 0)
+                 ((fx>= k 0) (count-shl-k seg k 0 0))
+                 (t (count-of seg pat 0 0)))))
+        (count-inloop-loop ft pat k has-hdr end (fx+ acc add))))))
+
+;; Counts occurrences of `pat` strictly inside block `bname` of function text `ft` (-1 if block is absent).
+(def- count-blk-pat ((ft str) (bname str) (pat str)) -> i64
+  (let ((i (string-find ft (cat "(block " (cat bname " (")) 0)))
+    (if (fx< i 0)
+      -1
+      (let* ((nxt (string-find ft "(block " (fx+ i 7)))
+             (end (if (fx< nxt 0) (len ft) nxt)))
+        (count-of (sub ft i end) pat 0 0)))))
+
+;; Checks exact occurrence bounds [lo, hi] (hi < 0 disables upper bound) of `pat` in function `name` of `air`.
+(def- check-pat-range ((air str) (name str) (pat str) (lo i64) (hi i64) (label str)) -> i64 !io
+  (let* ((ft (func-text air name))
+         (n (count-of ft pat 0 0))
+         (ok (and (fx> (len ft) 0) (fx>= n lo) (or (fx< hi 0) (fx<= n hi)))))
+    (report ok (cat "lsr-cost: " label) (cat (str n) (cat " x " pat)))))
+
+;; Checks exact occurrence bounds [lo, hi] of in-loop `(l.shl _ (i k))` (excluding preheader/dispatch blocks).
+(def- check-inloop-shl ((air str) (name str) (k i64) (lo i64) (hi i64) (label str)) -> i64 !io
+  (let* ((ft (func-text air name))
+         (n (if (fx= (len ft) 0) -1 (count-inloop-loop ft "" k (s/contains ft "(block hdr (") 0 0)))
+         (ok (and (fx>= n lo) (or (fx< hi 0) (fx<= n hi)))))
+    (report ok (cat "lsr-cost: " label) (cat (str n) (cat " x in-loop (l.shl _ (i " (cat (str k) "))"))))))
+
+;; Checks exact occurrence bounds [lo, hi] of `pat` inside named block `bname` of function `name`.
+(def- check-blk-range ((air str) (name str) (bname str) (pat str) (lo i64) (hi i64) (label str)) -> i64 !io
+  (let* ((ft (func-text air name))
+         (n (if (fx= (len ft) 0) -1 (count-blk-pat ft bname pat)))
+         (ok (and (fx>= n lo) (or (fx< hi 0) (fx<= n hi)))))
+    (report ok (cat "lsr-cost: " label) (cat (str n) (cat " x " (cat pat (cat " in block " bname)))))))
+
+;; Runs `xa-air-opt-loop-dump` on `src-txt` via `comp` and returns the dumped AIR-L string (or "" on failure).
+(def- dump-loop-air ((comp str) (in-path str) (src-txt str)) -> str (!fs !exec)
+  (let* ((_w (write-file in-path src-txt))
+         (dr (sh/exec-cmd (list comp "--call" "xa-air-opt-loop-dump" "--file-arg" in-path) ""))
+         (raw (s/rstrip-nl (at dr 1))))
+    (if (and (fx= (at dr 0) 0) (fx>= (len raw) 2) (fx= (byte raw 0) 34))
+      (car (parse-lisp raw))
+      "")))
+
+;; Unit assertions over the unprivileged LSR cost AIR-L dump `d` (part 1: core, cold-before-hot, M1 clobbers).
+(def- check-lsr-unit-a ((d str)) -> i64 !io
+  (fx+
+    (fx+
+      (fx+ (fx+ (check-pat-range d "lp_shl_call" "lv_q_" 0 0 "hot-call shl skipped (0 lv_q_)")
+                (check-inloop-shl d "lp_shl_call" 3 1 1 "hot-call keeps in-loop shl 3"))
+           (fx+ (check-pat-range d "lp_mul_call" "lv_q_" 1 -1 "hot-call mul reduced")
+                (check-pat-range d "lp_shl_nocall" "lv_q_" 1 -1 "call-free shl reduced")))
+      (fx+ (fx+ (check-inloop-shl d "lp_shl_nocall" 3 0 0 "call-free shl removed in-loop")
+                (check-pat-range d "lp_shl_coldcall" "lv_q_" 1 -1 "cold-call-only shl reduced"))
+           (fx+ (check-blk-range d "lp_cold_cand" "slow" "(l.mul " 1 1 "cold block keeps l.mul")
+                (check-blk-range d "lp_cold_cand" "slow" "(l.shl " 1 1 "cold block keeps l.shl"))))
+    (fx+
+      (fx+ (fx+ (check-pat-range d "lp_cold_cand" "lv_q_1" 1 -1 "cold block frees room for 2 hot muls")
+                (check-blk-range d "lp_cold_cand" "join" "(l.mul " 0 0 "hot join muls reduced after cold skip"))
+           (fx+ (fx+ (check-pat-range d "lp_cold_dom_cand" "lv_q_" 0 0 "cold-dominated cand skipped")
+                     (check-blk-range d "lp_cold_dom_cand" "slow2" "(l.mul " 1 1 "cold-dominated slow2 keeps l.mul"))
+                (check-pat-range d "lp_shl_wb" "lv_q_" 0 0 "l.store.wb skips shl")))
+      (fx+ (fx+ (check-pat-range d "lp_shl_af" "lv_q_" 0 0 "l.alloc.fill skips shl")
+                (check-pat-range d "lp_shl_mv" "lv_q_" 0 0 "h.mv.call skips shl"))
+           (check-pat-range d "lp_shl_clonew" "lv_q_" 0 0 "h.clo.new skips shl")))))
+
+;; Unit assertions over the unprivileged LSR cost AIR-L dump `d` (part 2: non-CSP cold, inline probes, M2 GPR budget).
+(def- check-lsr-unit-b ((d str)) -> i64 !io
+  (fx+
+    (fx+
+      (fx+ (fx+ (check-pat-range d "lp_shl_arena_cold" "lv_q_" 0 0 "arena fn cold call skips shl")
+                (check-pat-range d "lp_shl_cold_dom" "lv_q_" 0 0 "cold-dominated unmarked call skips shl"))
+           (fx+ (check-pat-range d "lp_shl_cold_ext" "lv_q_" 0 0 "cold call.ext.raw skips shl")
+                (check-pat-range d "lp_shl_cold_clo" "lv_q_" 0 0 "cold call.clo skips shl")))
+      (fx+ (fx+ (check-pat-range d "lp_shl_cold_nogc" "lv_q_" 0 0 "cold nogc call.rt skips shl")
+                (check-pat-range d "lp_shl_inline_wr" "lv_q_" 1 -1 "inline rt_w1d_vec_writable keeps shl LSR"))
+           (fx+ (check-pat-range d "lp_shl_fp_hps" "lv_q_" 1 -1 "6 f64 + 2 gp params keeps shl LSR")
+                (check-pat-range d "lp_shl_gp6_cap1" "lv_q_0" 1 -1 "gp=6 admits 1st shl (6->7)"))))
+    (fx+
+      (fx+ (fx+ (check-pat-range d "lp_shl_gp6_cap1" "lv_q_1" 0 0 "gp=6 caps at 1 shl (no 6->8)")
+                (fx+ (check-inloop-shl d "lp_shl_gp6_cap1" 2 0 0 "gp=6 reduces 1st shl 2 in-loop")
+                     (check-inloop-shl d "lp_shl_gp6_cap1" 3 1 -1 "gp=6 keeps 2nd shl 3 in-loop")))
+           (fx+ (check-pat-range d "lp_shl_gp7_no" "lv_q_" 0 0 "gp=7 skips both shls")
+                (check-pat-range d "lp_shl_livein" "lv_q_" 0 0 "live-through invariant GPRs skip shl")))
+      (fx+ (fx+ (check-pat-range d "lp_shl_hi_hp" "lv_q_" 0 0 "8-gp-param shl skipped")
+                (check-pat-range d "lp_mul_hi_hp" "lv_q_" 1 -1 "8-gp-param mul reduced"))
+           (fx+ (check-pat-range d "lp_shl_tagged_s" "lv_q_" 1 -1 "tagged ('s K) call-free shl reduced")
+                (fx+ (check-pat-range d "lp_shl_tagged_s_call" "lv_q_" 0 0 "tagged ('s K) hot-call shl skipped")
+                     (check-inloop-shl d "lp_shl_tagged_s_call" 4 1 1 "tagged ('s K) hot-call keeps shl 4")))))))
+
+;; Verifies the LSR cost heuristic on direct AIR-L fixtures (unprivileged + privileged) and live real-source controls.
+;; Prints [SKIP] when alien-ir-verify is absent and fails closed if the real-source regression fixture is missing.
+(def- check-lsr-cost ((comp str) (alien str) (irv str) (work str)) -> i64 (!io !fs !exec)
+  (let* ((out-air (join-path work "lsr_cost_out.air"))
+         (dumped (dump-loop-air comp (join-path work "lsr_cost_in.air") (cat (lsr-cost-air-src-a) (lsr-cost-air-src-b))))
+         (f-unit (if (not (and (stringp dumped) (s/contains dumped "(air-module ")))
+                   (report nil "lsr-cost: xa-air-opt-loop-dump" "dump failed")
+                   (let* ((_wo (write-file out-air dumped))
+                          (fv (if (not (sh/exec-p irv))
+                                (progn (print (cat "[SKIP] lsr-cost: alien-ir-verify: " (cat irv " not found"))) 0)
+                                (let ((vr (sh/exec-cmd (list irv "--air-file" out-air) "")))
+                                  (report (fx= (at vr 0) 0) "lsr-cost: air-file verify" (s/trunc (cat (at vr 1) (at vr 2)) 400 "..."))))))
+                     (fx+ fv (fx+ (check-lsr-unit-a dumped) (check-lsr-unit-b dumped))))))
+         (dp (dump-loop-air comp (join-path work "lsr_cost_priv_in.air") (lsr-cost-priv-src)))
+         (f-priv (if (not (and (stringp dp) (s/contains dp "(air-module ")))
+                   (report nil "lsr-cost: priv dump" "privileged dump failed")
+                   (fx+ (fx+ (check-pat-range dp "lp_shl_ms" "lv_q_" 0 0 "l.memset skips shl")
+                             (check-inloop-shl dp "lp_shl_ms" 3 1 1 "l.memset keeps in-loop shl 3"))
+                        (fx+ (check-pat-range dp "lp_shl_sys" "lv_q_" 0 0 "l.sys skips shl")
+                             (check-inloop-shl dp "lp_shl_sys" 3 1 1 "l.sys keeps in-loop shl 3")))))
+         (reg "tests/regress/loop_lsr_cost_o2.aln")
+         (reg-air (join-path work "lsr_cost_reg.airl"))
+         (f-reg (if (not (sh/file-p reg))
+                  (report nil "lsr-cost: regress file missing" reg)
+                  (let ((er (sh/exec-cmd (list alien "--compiler" comp "-O2" "--emit-air-l" "--file" reg "--out" reg-air) "")))
+                    (if (not (fx= (at er 0) 0))
+                      (report nil "lsr-cost: emit-air-l regress" (cat (at er 1) (at er 2)))
+                      (let ((air (read-file reg-air)))
+                        (fx+
+                          (fx+ (fx+ (check-pat-range air "call-shl-loop" "lv_q_" 0 0 "real call-shl-loop 0 lv_q_")
+                                    (check-pat-range air "call-shl-loop" "_lvd" 0 0 "real call-shl-loop 0 _lvd dispatch"))
+                               (fx+ (check-inloop-shl air "call-shl-loop" 2 1 1 "real call-shl-loop keeps in-loop shl 2")
+                                    (check-inloop-shl air "call-shl-loop" 3 1 1 "real call-shl-loop keeps in-loop shl 3")))
+                          (fx+ (fx+ (check-pat-range air "call-mul-loop" "lv_q_" 1 -1 "real call-mul-loop keeps mul LSR")
+                                    (check-pat-range air "nocall-shl-loop" "lv_q_" 1 -1 "real nocall-shl-loop keeps shl LSR"))
+                               (fx+ (fx+ (check-inloop-shl air "nocall-shl-loop" 4 0 0 "real nocall-shl-loop removes in-loop shl 4")
+                                         (check-pat-range air "fp-6acc-shl" "lv_q_" 1 -1 "real fp-6acc-shl keeps shl LSR"))
+                                    (fx+ (check-blk-range air "fbip-shl-loop" "entry" "lv_q_0" 1 -1 "real fbip-shl-loop keeps non-PTW shl LSR")
+                                         (check-pat-range air "tagged-shl-nocall" "lv_q_1" 1 -1 "real tagged-shl-nocall reduces both shifts")))))))))))
+    (fx+ f-unit (fx+ f-priv f-reg))))
+
 ;; Entry point: runs every check and exits non-zero on any failure.
 (def xa-cli-main () -> i64 (!io !fs !exec)
   (let* ((args (cdr (sys-argv)))
@@ -367,8 +718,9 @@
          (qemu (sh/find-qemu-aarch64))
          (_q (if (null qemu) (print "[SKIP] aarch64 runs: qemu-aarch64 not found") nil))
          (fails (fx+ (fx+ (check-call comp "xa-air-opt-selftest") (check-ir alien irv comp src work))
-                     (fx+ (check-runs comp ev src work qemu (modes) (eval-ref ev src) 0)
-                          (check-traps comp work qemu (trap-tails) 1 0)))))
+                     (fx+ (check-lsr-cost comp alien irv work)
+                          (fx+ (check-runs comp ev src work qemu (modes) (eval-ref ev src) 0)
+                               (check-traps comp work qemu (trap-tails) 1 0))))))
     (if (fx= fails 0)
       (progn (print "p8_loop_opt_test: PASS") 0)
       (progn (print (cat "p8_loop_opt_test: FAIL (" (cat (str fails) " check(s))"))) 1))))

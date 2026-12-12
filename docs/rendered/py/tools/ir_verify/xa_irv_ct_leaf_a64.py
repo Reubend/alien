@@ -919,6 +919,8 @@ def xcl_selftest():
     )
     if (not al_truthy(jtbl_ok)):
         return cons(None, "xcb-digits 61-bit overflow wraparound regression")
+    elif (not al_truthy(xcb_coord_selftest_ok_p())):
+        return cons(None, "xcb 61-bit checked stack-coordinate regression")
     else:
         return xcl_selftest_loop(xcl_unit_cases(), 0)
 

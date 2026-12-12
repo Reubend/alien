@@ -73,6 +73,18 @@
          (midstate-check-one b128 (sub input 128 150) (sub input 150 250) 16 "midstate b128 22+100 olen=16")
          (midstate-check-one b128 (sub input 128 228) (sub input 228 328) 32 "midstate b128 100+100 olen=32"))))
 
+;; Pass each SHA-256 helper as a value to exercise builtin closure linking and argument forwarding.
+(def- sha256-closure-check ((mid (fn (str) str)) (resume (fn (str str str i64 i64) str))
+                            (slice-digest (fn (str str i64 i64) str)) (input str)) -> bool
+  (let ((blk (sub input 0 64))
+        (hdr (sub input 64 86))
+        (msg (sub input 86 150)))
+    (and (check "indirect SHA-256 midstate" (bytes-sha256-midstate blk) (funcall mid blk))
+         (check "indirect SHA-256 resume" (sub (sha256 (sub input 0 150)) 0 24)
+                (funcall resume (funcall mid blk) hdr msg 64 24))
+         (check "indirect SHA-256 slice" (sha256 (sub input 64 150))
+                (funcall slice-digest hdr input 86 64)))))
+
 ;; Anchor the sweep to standard known answers and an independently generated transcript.
 (def main () -> str
   (let* ((input (pattern (strbuf-new 65536) 0))
@@ -87,6 +99,7 @@
     (hmac-check (sub input 0 1025))
     (hmac-check input)
     (midstate-check input)
-    "PASS SHA-256: 518 one-shot/streaming lengths, 3 known answers, 2 HMAC checks, 11 midstate checks"))
+    (sha256-closure-check bytes-sha256-midstate bytes-sha256-from-midstate bytes-sha256-slice input)
+    "PASS SHA-256: 518 one-shot/streaming lengths, 3 known answers, 2 HMAC checks, 11 midstate checks, 3 closure checks"))
 
 (print (main))

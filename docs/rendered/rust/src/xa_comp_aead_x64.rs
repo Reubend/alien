@@ -924,15 +924,34 @@ fn xa_aead_ghash4(acc: Val) -> Val {
     xa_aead_ghash_fold(a4)
 }
 
-/// Emit a zero-padded partial-block copy (rsi=src, rcx=rem in 1..15) into `[rsp+256..271]`, load to `xmm0`, and GHASH.
+/// GHASH a zero-padded remainder (rsi=src, rcx=1..15). Exact 5/12-byte AAD loads pack in registers and may clobber xmm1.
+/// The generic path uses `[rsp+256..271]`. Callers must not rely on the input cursor advancing.
 // local
-fn xa_aead_ghash_partial(acc: Val, lbl_pfx: Val) -> Val {
-    xa_aead_ghash_block(xa_asm(
-        acc,
+fn xa_aead_ghash_partial(acc: Val, lbl_pfx: Val, fast_aad_p: Val) -> Val {
+    let a0 = if al_truthy(&(fast_aad_p)) {
+        xa_asm(
+            acc,
+            cmp_ri(1, 12),
+            jcc("e", concat(lbl_pfx, "_12")),
+            cmp_ri(1, 5),
+            jcc("ne", concat(lbl_pfx, "_cp")),
+            mov_rm32(0, 6, 0),
+            movzx_rm8(2, 6, 4),
+            shl_ri(2, 32),
+            or_rr(0, 2),
+            movq_xr(0, 0),
+            jmp(concat(lbl_pfx, "_gh")),
+            label(concat(lbl_pfx, "_cp"))
+        )
+    } else {
+        acc
+    };
+    let a1 = xa_asm(
+        a0,
         pxor_xx(0, 0),
         movdqu_mx(4, 256, 0),
         xor_rr(2, 2),
-        label(concat(lbl_pfx, "_cp")),
+        label(concat(lbl_pfx, "_cpl")),
         movzx_rm8(0, 6, 0),
         mov_rr(10, 4),
         add_ri(10, 256),
@@ -941,9 +960,18 @@ fn xa_aead_ghash_partial(acc: Val, lbl_pfx: Val) -> Val {
         add_ri(6, 1),
         add_ri(2, 1),
         cmp_rr(2, 1),
-        jcc("b", concat(lbl_pfx, "_cp")),
+        jcc("b", concat(lbl_pfx, "_cpl")),
         movdqu_xm(0, 4, 256)
-    ), 0)
+    );
+    let a2 = if al_truthy(&(fast_aad_p)) {
+        xa_asm(
+            xa_aead_sse2(xa_aead_emit_bytes(xa_asm(a1, jmp(concat(lbl_pfx, "_gh")), label(concat(lbl_pfx, "_12"))), vec![243, 15, 126, 6, 102, 15, 110, 78, 8]), 108, 0, 1),
+            label(concat(lbl_pfx, "_gh"))
+        )
+    } else {
+        a1
+    };
+    xa_aead_ghash_block(a2, 0)
 }
 
 /// Emit `vaesenc ymm, ymm, [rsp + off]` (`last` selects vaesenclast).
@@ -1567,7 +1595,7 @@ fn xa_aead_gcm_j0_onto(acc: Val, p: Val) -> Val {
         jcc("e", concat(p, "_iv_len"))
     );
     let a3 = xa_asm(
-        xa_aead_ghash_partial(a2, concat(p, "_iv")),
+        xa_aead_ghash_partial(a2, concat(p, "_iv"), None),
         label(concat(p, "_iv_len")),
         mov_rm(0, 8, 80),
         shl_ri(0, 3),
@@ -1687,7 +1715,7 @@ fn xa_aead_gcm_setup_onto(acc: Val, nr: Val, p: Val) -> Val {
         jcc("e", concat(p, "_aad_done"))
     );
     xa_asm(
-        xa_aead_ghash_partial(a9, concat(p, "_aad")),
+        xa_aead_ghash_partial(a9, concat(p, "_aad"), true),
         label(concat(p, "_aad_done")),
         mov_rm(8, 4, 272)
     )
@@ -3784,20 +3812,6 @@ fn xa_ecc_fused_exit(acc: Val, fsz: Val, ny: Val) -> Val {
     xa_ecc_exit(xa_asm(xa_aead_wipe16(xa_asm(acc, pxor_xx(1, 1)), 0, (ny * 2)), add_ri(4, fsz)))
 }
 
-/// OR four 64-bit words at `[base + disp..disp+24]` into `dst` (clobbers `tmp`).
-// local
-fn xa_ecc_or4(acc: Val, dst: Val, tmp: Val, base: Val, disp: Val) -> Val {
-    xa_asm(
-        xa_aead_ldq(acc, dst, base, disp),
-        mov_rm(tmp, base, (disp + 8)),
-        or_rr(dst, tmp),
-        mov_rm(tmp, base, (disp + 16)),
-        or_rr(dst, tmp),
-        mov_rm(tmp, base, (disp + 24)),
-        or_rr(dst, tmp)
-    )
-}
-
 /// Emit `rt_p256_dbl_hw(rdi = P, rsi = count)`: `count >= 1` Jacobian a = -3 doublings of P = (x, y, z).
 // local
 fn xa_rt_p256_dbl_onto(acc: Val) -> Val {
@@ -3851,37 +3865,60 @@ fn xa_rt_p256_madd_onto(acc: Val) -> Val {
         mov_mr(4, 256, 7),
         mov_mr(4, 264, 6),
         mov_mr(4, 272, 1),
-        mov_mr(4, 280, 2),
-        pxor_xx(1, 1),
-        movdqu_mx(4, 0, 1),
-        movdqu_mx(4, 16, 1)
+        mov_rr(5, 2)
     );
-    let a1 = xa_ecc_cswap_stk(xa_ecc_run_seq(a0, 1, 256, 264, vec![vec![sym("copy"), 224, cons(sym("q"), 32)], vec![sym("sub"), 32, 0, 224]]), 224, 32, 280);
-    let a2 = xa_ecc_run_seq(a1, 1, 256, 264, vec![
-        vec![sym("sqr"), 0, cons(sym("p"), 64)],
-        vec![sym("mul"), 32, cons(sym("q"), 0), 0],
-        vec![sym("mul"), 64, cons(sym("p"), 64), 0],
-        vec![sym("mul"), 64, 224, 64],
-        vec![sym("sub"), 0, 32, cons(sym("p"), 0)],
-        vec![sym("sub"), 32, 64, cons(sym("p"), 32)]
-    ]);
-    let a3 = xa_asm(xa_ecc_or4(a2, 8, 9, 4, 32), mov_mr(4, 288, 8));
-    let a4 = xa_ecc_run_seq(a3, 1, 256, 264, vec![
-        vec![sym("sqr"), 64, 0],
-        vec![sym("mul"), 96, 0, 64],
-        vec![sym("mul"), 128, cons(sym("p"), 0), 64],
-        vec![sym("sqr"), 160, 32],
-        vec![sym("sub"), 160, 160, 96],
-        vec![sym("dbl"), 192, 128],
-        vec![sym("sub"), cons(sym("p"), 0), 160, 192],
-        vec![sym("sub"), 160, 128, cons(sym("p"), 0)],
-        vec![sym("mul"), 160, 32, 160],
-        vec![sym("mul"), 192, cons(sym("p"), 32), 96],
-        vec![sym("sub"), cons(sym("p"), 32), 160, 192],
-        vec![sym("mul"), cons(sym("p"), 64), cons(sym("p"), 64), 0]
-    ]);
+    let a1 = xa_ecc_addp_mask(xa_asm(
+        xa_aead_ldq(xa_aead_ldq(xa_aead_ldq(xa_aead_ldq(a0, 12, 6, 32), 13, 6, 40), 14, 6, 48), 15, 6, 56),
+        xor_rr(8, 8),
+        xor_rr(9, 9),
+        xor_rr(10, 10),
+        xor_rr(11, 11),
+        sub_rr(8, 12),
+        sbb_rr(9, 13),
+        sbb_rr(10, 14),
+        sbb_rr(11, 15),
+        sbb_rr(0, 0),
+        xor_rr(6, 6)
+    ));
+    let a2 = xa_ecc_store4(xa_asm(
+        xa_ecc_cmovc(xa_ecc_cmovc(xa_ecc_cmovc(xa_ecc_cmovc(xa_asm(a1, shr_ri(5, 1)), 12, 8), 13, 9), 14, 10), 15, 11),
+        lea_rm(7, 4, 224)
+    ), 12);
+    let a3 = xa_asm(
+        xa_ecc_run_seq(a2, 1, 256, 264, vec![
+            vec![sym("sqr"), 0, cons(sym("p"), 64)],
+            vec![sym("mul"), 32, cons(sym("q"), 0), 0],
+            vec![sym("mul"), 64, cons(sym("p"), 64), 0],
+            vec![sym("sub"), 0, 32, cons(sym("p"), 0)],
+            vec![sym("mul"), 64, 224, 64],
+            vec![sym("sqr"), 128, 0],
+            vec![sym("sub"), 32, 64, cons(sym("p"), 32)]
+        ]),
+        or_rr(8, 9),
+        or_rr(10, 11),
+        or_rr(8, 10),
+        mov_mr(4, 288, 8)
+    );
+    let a4 = xa_asm(
+        xa_ecc_run_seq(a3, 1, 256, 264, vec![
+            vec![sym("mul"), 96, 0, 128],
+            vec![sym("sqr"), 160, 32],
+            vec![sym("mul"), 64, cons(sym("p"), 0), 128],
+            vec![sym("sub"), 160, 160, 96],
+            vec![sym("dbl"), 192, 64],
+            vec![sym("mul"), 128, cons(sym("p"), 32), 96],
+            vec![sym("sub"), cons(sym("p"), 0), 160, 192],
+            vec![sym("sub"), 160, 64, cons(sym("p"), 0)],
+            vec![sym("mul"), cons(sym("p"), 64), cons(sym("p"), 64), 0]
+        ]),
+        or_rr(12, 13),
+        or_rr(14, 15),
+        or_rr(12, 14),
+        mov_mr(4, 280, 12)
+    );
     let a5 = xa_asm(
-        xa_ecc_or4(xa_asm(a4, mov_rm(7, 4, 256)), 8, 9, 7, 64),
+        xa_ecc_run_seq(a4, 1, 256, 264, vec![vec![sym("mul"), 160, 32, 160], vec![sym("sub"), cons(sym("p"), 32), 160, 128]]),
+        mov_rm(8, 4, 280),
         mov_rr(9, 8),
         neg_r(9),
         or_rr(8, 9),
@@ -4039,24 +4076,11 @@ fn xa_ecc_lkp_body(acc: Val, c: Val, lp: Val) -> Val {
     xa_asm(a4, add_ri(6, (c * 32)), add_ri(9, 1), cmp_rr(9, 1), jcc("b", lp))
 }
 
-/// Emit `rt_ecc_lookup_hw(rdi = dp, rsi = tp, rdx = c, rcx = e, r8 = k)`: constant-time AVX2 masked table lookup
-/// for `c = 2` (P-256) or `c = 3` (Ed25519) 32-byte slots across `e` entries; caller-saved registers only.
+/// Shared secret-wiping epilogue for `rt_ecc_lookup_hw`: clears all YMMs and scratch GPRs/flags and returns 1.
 // local
-fn xa_rt_ecc_lookup_onto(acc: Val) -> Val {
-    let a0 = xa_asm(
-        xa_aead_vzeroall(xa_asm(acc, label("rt_ecc_lookup_hw"))),
-        xor_rr(9, 9),
-        cmp_ri(1, 0),
-        jcc("e", ".Llkp_st"),
-        cmp_ri(2, 3),
-        jcc("e", ".Llkp_c3")
-    );
-    let a1 = xa_asm(xa_ecc_lkp_body(a0, 2, ".Llkp_2"), jmp(".Llkp_st"), label(".Llkp_c3"));
-    let a2 = xa_asm(xa_ecc_lkp_body(a1, 3, ".Llkp_3"), label(".Llkp_st"));
-    let a3 = xa_asm(xa_aead_yst(xa_aead_yst(a2, 7, 0, 0), 7, 32, 1), cmp_ri(2, 3), jcc("ne", ".Llkp_dn"));
-    let a4 = xa_asm(xa_aead_yst(a3, 7, 64, 2), label(".Llkp_dn"));
+fn xa_ecc_lkp_exit(acc: Val) -> Val {
     xa_asm(
-        xa_aead_vzeroall(a4),
+        xa_aead_vzeroall(acc),
         xor_rr(1, 1),
         xor_rr(2, 2),
         xor_rr(6, 6),
@@ -4067,6 +4091,39 @@ fn xa_rt_ecc_lookup_onto(acc: Val) -> Val {
         mov_ri(0, 1),
         ret()
     )
+}
+
+/// Emit `rt_ecc_lookup_hw(rdi = dp, rsi = tp, rdx = c, rcx = e, r8 = k)`: constant-time AVX2 masked table lookup
+/// for `c = 2` (P-256) or `c = 3` (Ed25519) 32-byte slots across `e` entries; caller-saved registers only.
+// local
+fn xa_rt_ecc_lookup_onto(acc: Val) -> Val {
+    let a0 = xa_asm(
+        acc,
+        label("rt_ecc_lookup_hw"),
+        cmp_ri(2, 3),
+        jcc("e", ".Llkp_c3"),
+        cmp_ri(1, 8),
+        jcc("ne", ".Llkp_c2"),
+        mov_ri(10, 8),
+        cmp_ri(8, 8),
+        cmovcc("b", 10, 8)
+    );
+    let a1 = xa_aead_vx(xa_aead_vpsrld(xa_aead_vx(xa_aead_vx(xa_aead_vx(xa_ecc_vmovq(a0, 7, 10), 1, 1, 2, 0, 88, 7, 7, -1), 1, 1, 1, 8, 239, 8, 8, -1), 1, 1, 1, 8, 118, 9, 8, -1), 9, 9, 31), 1, 1, 1, 9, 254, 6, 9, -1);
+    let a2 = xa_asm(
+        xa_aead_vzeroall(xa_asm(xa_ecc_lkp_exit(xa_ecc_lkp_c2e8(a1, 0)), label(".Llkp_c2"))),
+        xor_rr(9, 9),
+        cmp_ri(1, 0),
+        jcc("e", ".Llkp_st")
+    );
+    let a3 = xa_asm(
+        xa_aead_vzeroall(xa_asm(xa_ecc_lkp_body(a2, 2, ".Llkp_2"), jmp(".Llkp_st"), label(".Llkp_c3"))),
+        xor_rr(9, 9),
+        cmp_ri(1, 0),
+        jcc("e", ".Llkp_st")
+    );
+    let a4 = xa_asm(xa_ecc_lkp_body(a3, 3, ".Llkp_3"), label(".Llkp_st"));
+    let a5 = xa_asm(xa_aead_yst(xa_aead_yst(a4, 7, 0, 0), 7, 32, 1), cmp_ri(2, 3), jcc("ne", ".Llkp_dn"));
+    xa_ecc_lkp_exit(xa_asm(xa_aead_yst(a5, 7, 64, 2), label(".Llkp_dn")))
 }
 
 /// Emit `rt_ecc_hw_probe(rdi) -> rax`: 1 (portable) when `ALIEN_NO_HW_ECC=1`, else 3 when AVX2 (bit 5), BMI2 (bit 8)

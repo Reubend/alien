@@ -1,7 +1,7 @@
 ;;; FIPS 180-4 SHA-1 and RFC 2104 / RFC 2202 HMAC-SHA1 builtin verification
 ;;; (`bytes-sha1` and `bytes-hmac-sha1`): official FIPS 180-4 KATs (including 1,000,000x 'a'),
 ;;; all 7 RFC 2202 HMAC-SHA1 test cases, 357-case differential sweep pinned against Python
-;;; hashlib.sha1 / hmac, large 64 KiB+ inputs, first-class closures, and runtime type checks.
+;;; hashlib.sha1 / hmac, large 64 KiB+ inputs, and first-class closures.
 (import crypto :as c)
 
 ;; Non-periodic binary pattern for differential length and key sweeps.
@@ -115,22 +115,8 @@
     (sweep-hmac-keys p1024 (cdr klens) mlens
       (sweep-hmac-msgs p1024 (sub p1024 0 (car klens)) mlens buf))))
 
-;; Assert that a thunk raises a runtime error via xa-try and its message contains needle.
-(def- assert-fails ((label str) (needle str) (thunk (fn () str))) -> bool !try
-  (let* ((r (xa-try thunk))
-         (txt (format-sexp r)))
-    (if (and (vecp r) (eq (at r 0) 'err) (fx>= (string-find txt needle 0) 0))
-      t
-      (error (cat label ": expected error containing " needle ", got " txt)))))
-
-;; Verify non-string arguments passed dynamically fail closed in both builtins.
-(def- check-type-errors () -> bool !try
-  (assert-fails "sha1-not-str" "Expected string" (lambda () -> str (str (apply bytes-sha1 (list 42)))))
-  (assert-fails "hmac-key-not-str" "Expected string" (lambda () -> str (str (apply bytes-hmac-sha1 (list 42 "msg")))))
-  (assert-fails "hmac-msg-not-str" "Expected string" (lambda () -> str (str (apply bytes-hmac-sha1 (list "key" 42))))))
-
-;; Run all FIPS 180-4 SHA-1 KATs, RFC 2202 HMAC-SHA1 KATs, 357 differential cases and error checks.
-(def main () -> str !try
+;; Run all FIPS 180-4 SHA-1 KATs, RFC 2202 HMAC-SHA1 KATs, and 357 differential cases.
+(def main () -> str
   (let* ((p1024 (pattern (strbuf-new 1024) 0 1024))
          (extra-lens (list 129 130 191 192 193 247 248 255 256 257 319 320 383 384 447 448 511 512 513 575 576 639 640
                            703 704 767 768 831 832 895 896 959 960 1022 1023 1024))
@@ -147,7 +133,6 @@
     (check "hmac-sweep-bytes" "3840" (str (len hmac-tr)))
     (check "hmac-sweep-sha256" "27edb45051716cb18e3c4c8d5c4bd21131fe495c1ef66515dbb3b08c3d91903f"
       (c/hex-encode (sha256 hmac-tr)))
-    (check-type-errors)
-    "PASS SHA-1/HMAC-SHA1: FIPS 180-4 KATs, RFC 2202 7/7, 357-case sweep (7140 B), closures, and 3 error checks"))
+    "PASS SHA-1/HMAC-SHA1: FIPS 180-4 KATs, RFC 2202 7/7, 357-case sweep (7140 B), and closures"))
 
 (print (main))

@@ -5156,8 +5156,8 @@ private fun xavA64CtSimdCases(): List<Any?> {
                 listOf("v-movi0", 3L),
                 listOf("v-smin", "s4", 3L, 1L, 2L),
                 listOf("fmov-xd", 2L, 3L),
-                listOf("cbz", 2L, "L1"),
-                listOf("lbl", "L1"),
+                listOf("cbz", 2L, ".L1"),
+                listOf("lbl", ".L1"),
                 listOf("ret")
             )
         ),
@@ -5172,8 +5172,8 @@ private fun xavA64CtSimdCases(): List<Any?> {
                 listOf("v-movi0", 3L),
                 listOf("v-smin", "s4", 3L, 2L, 1L),
                 listOf("fmov-xd", 2L, 3L),
-                listOf("cbz", 2L, "L1"),
-                listOf("lbl", "L1"),
+                listOf("cbz", 2L, ".L1"),
+                listOf("lbl", ".L1"),
                 listOf("ret")
             )
         ),
@@ -5188,8 +5188,8 @@ private fun xavA64CtSimdCases(): List<Any?> {
                 listOf("v-movi0", 3L),
                 listOf("v-smax", "s4", 3L, 1L, 2L),
                 listOf("fmov-xd", 2L, 3L),
-                listOf("cbz", 2L, "L1"),
-                listOf("lbl", "L1"),
+                listOf("cbz", 2L, ".L1"),
+                listOf("lbl", ".L1"),
                 listOf("ret")
             )
         ),
@@ -5204,8 +5204,8 @@ private fun xavA64CtSimdCases(): List<Any?> {
                 listOf("v-movi0", 3L),
                 listOf("v-smax", "s4", 3L, 2L, 1L),
                 listOf("fmov-xd", 2L, 3L),
-                listOf("cbz", 2L, "L1"),
-                listOf("lbl", "L1"),
+                listOf("cbz", 2L, ".L1"),
+                listOf("lbl", ".L1"),
                 listOf("ret")
             )
         ),
@@ -5220,8 +5220,8 @@ private fun xavA64CtSimdCases(): List<Any?> {
                 listOf("v-movi0", 3L),
                 listOf("v-sub", "s4", 3L, 1L, 2L),
                 listOf("fmov-xd", 2L, 3L),
-                listOf("cbz", 2L, "L1"),
-                listOf("lbl", "L1"),
+                listOf("cbz", 2L, ".L1"),
+                listOf("lbl", ".L1"),
                 listOf("ret")
             )
         ),
@@ -5236,8 +5236,8 @@ private fun xavA64CtSimdCases(): List<Any?> {
                 listOf("v-movi0", 3L),
                 listOf("v-sub", "s4", 3L, 2L, 1L),
                 listOf("fmov-xd", 2L, 3L),
-                listOf("cbz", 2L, "L1"),
-                listOf("lbl", "L1"),
+                listOf("cbz", 2L, ".L1"),
+                listOf("lbl", ".L1"),
                 listOf("ret")
             )
         ),
@@ -5252,8 +5252,8 @@ private fun xavA64CtSimdCases(): List<Any?> {
                 listOf("v-movi0", 3L),
                 listOf("v-and", "b16", 3L, 1L, 2L),
                 listOf("fmov-xd", 2L, 3L),
-                listOf("cbz", 2L, "L1"),
-                listOf("lbl", "L1"),
+                listOf("cbz", 2L, ".L1"),
+                listOf("lbl", ".L1"),
                 listOf("ret")
             )
         ),
@@ -5268,8 +5268,8 @@ private fun xavA64CtSimdCases(): List<Any?> {
                 listOf("v-movi0", 3L),
                 listOf("v-and", "b16", 3L, 2L, 1L),
                 listOf("fmov-xd", 2L, 3L),
-                listOf("cbz", 2L, "L1"),
-                listOf("lbl", "L1"),
+                listOf("cbz", 2L, ".L1"),
+                listOf("lbl", ".L1"),
                 listOf("ret")
             )
         ),

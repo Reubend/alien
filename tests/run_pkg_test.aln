@@ -1281,14 +1281,15 @@
       (run-line-check repo-dir label cmd nil marker tally))))
 
 ;; Compile once per target/optimization mode, then run with default and 64 KiB GC heaps.
-(def- run-linked-crypto-opt ((repo-dir str) (alien str) (tmp-dir str) (suite str) (marker str) (qemu (? str)) (opt str) (tally (pair i64 i64))) -> (pair i64 i64) (!io !exec)
+(def- run-linked-crypto-opt ((repo-dir str) (alien str) (tmp-dir str) (suite str) (marker str) (qemu (? str)) (opt str) (strict-p bool) (tally (pair i64 i64))) -> (pair i64 i64) (!io !exec)
   (let* ((arch (if (null qemu) "native" "aarch64"))
          (label (cat suite " " arch " " opt))
          (bin (sh/path-join tmp-dir (cat suite "-" arch opt)))
          (file (cat "tests/crypto/" suite ".aln"))
          (target (if (null qemu) nil (list "--target" "aarch64-linux")))
+         (base-flags (append (list alien opt) (if strict-p (list "--strict-types") nil)))
          (built (run-marker-check repo-dir (cat label " build")
-                  (append (list alien opt "--strict-types" "--lib-dir" "lib" "--file" file "--bin" bin) target)
+                  (append base-flags (append (list "--lib-dir" "lib" "--file" file "--bin" bin) target))
                   nil nil tally))
          (cmd (if (null qemu) (list bin) (list qemu "-cpu" "max" bin)))
          (sha (cond ((or (equal suite "sha256_hw_parity_test") (equal suite "hmac_sha256_keyed_test") (equal suite "sha1_test")) "sha256")
@@ -1302,17 +1303,86 @@
         (run-linked-crypto-binary repo-dir (cat label " GC64K") (append cmd (list "--gc-size" "65536")) marker sha (not (null qemu))))
       built)))
 
-;; Exercise each test natively and, when available, under QEMU. Dudect runs in smoke mode only.
-(def- run-linked-crypto ((repo-dir str) (alien str) (tmp-dir str) (suite str) (marker str) (tally (pair i64 i64))) -> (pair i64 i64) (!io !fs-ro !exec)
+;; Exercise one linked crypto test natively and, when available, under QEMU with strict or gradual typing.
+(def- run-linked-crypto-mode ((repo-dir str) (alien str) (tmp-dir str) (suite str) (marker str) (strict-p bool) (tally (pair i64 i64))) -> (pair i64 i64) (!io !fs-ro !exec)
   (let* ((qemu (sh/find-qemu-aarch64))
          (native (->> tally
-                   (run-linked-crypto-opt repo-dir alien tmp-dir suite marker nil "-O1")
-                   (run-linked-crypto-opt repo-dir alien tmp-dir suite marker nil "-O2"))))
+                   (run-linked-crypto-opt repo-dir alien tmp-dir suite marker nil "-O1" strict-p)
+                   (run-linked-crypto-opt repo-dir alien tmp-dir suite marker nil "-O2" strict-p))))
     (if (null qemu)
       (progn (print (cat "[SKIP] " suite " AArch64: qemu-aarch64 not found")) native)
       (->> native
-        (run-linked-crypto-opt repo-dir alien tmp-dir suite marker qemu "-O1")
-        (run-linked-crypto-opt repo-dir alien tmp-dir suite marker qemu "-O2")))))
+        (run-linked-crypto-opt repo-dir alien tmp-dir suite marker qemu "-O1" strict-p)
+        (run-linked-crypto-opt repo-dir alien tmp-dir suite marker qemu "-O2" strict-p)))))
+
+;; Exercise each test strictly natively and, when available, under QEMU. Dudect runs in smoke mode only.
+(def- run-linked-crypto ((repo-dir str) (alien str) (tmp-dir str) (suite str) (marker str) (tally (pair i64 i64))) -> (pair i64 i64) (!io !fs-ro !exec)
+  (run-linked-crypto-mode repo-dir alien tmp-dir suite marker t tally))
+
+;; Exercise a gradual-mode linked crypto runtime-guard test natively and, when available, under QEMU.
+(def- run-linked-crypto-gradual ((repo-dir str) (alien str) (tmp-dir str) (suite str) (marker str) (tally (pair i64 i64))) -> (pair i64 i64) (!io !fs-ro !exec)
+  (run-linked-crypto-mode repo-dir alien tmp-dir suite marker nil tally))
+
+;; Verify --strict-types --check-only statically rejects a snippet with err-needle.
+(def- run-crypto-strict-reject ((repo-dir str) (alien str) (tmp-dir str) (name str) (desc str) (src str) (err-needle str) (tally (pair i64 i64))) -> (pair i64 i64) (!io !fs !exec)
+  (let* ((path (sh/path-join tmp-dir name))
+         (_w (write-file path src))
+         (res (sh/exec-in-dir repo-dir nil (list alien "-O1" "--strict-types" "--check-only" "--lib-dir" "lib" "--file" path) ""))
+         (rc (at res 0))
+         (out (cat (at res 1) (at res 2)))
+         (p-cnt (car tally))
+         (f-cnt (cdr tally)))
+    (cond
+      ((fx= rc 0)
+       (print (cat "[FAIL] " desc ": expected --strict-types compile failure, got exit 0"))
+       (cons p-cnt (fx+ f-cnt 1)))
+      ((not (s/contains out err-needle))
+       (print (cat "[FAIL] " desc ": expected diagnostic containing " (format-sexp err-needle)))
+       (if (fx> (len out) 0) (print (s/rstrip-nl out)) nil)
+       (cons p-cnt (fx+ f-cnt 1)))
+      (t
+       (print (cat "[PASS] " desc))
+       (cons (fx+ p-cnt 1) f-cnt)))))
+
+;; Verify all 8 wrong-type crypto builtin `apply` calls and typed-list spread stay statically rejected under --strict-types.
+(def- run-crypto-strict-apply-rejects ((repo-dir str) (alien str) (tmp-dir str) (tally (pair i64 i64))) -> (pair i64 i64) (!io !fs !exec)
+  (->> tally
+    (run-crypto-strict-reject repo-dir alien tmp-dir "rej_crypto_apply_sha1.aln"
+      "strict apply bytes-sha1 rejects i64"
+      "(def main () -> str (apply bytes-sha1 (list 42)))"
+      "Type error in main: argument to apply expected str, got i64")
+    (run-crypto-strict-reject repo-dir alien tmp-dir "rej_crypto_apply_hmac1_k.aln"
+      "strict apply bytes-hmac-sha1 rejects i64 key"
+      "(def main () -> str (apply bytes-hmac-sha1 (list 42 \"msg\")))"
+      "Type error in main: argument to apply expected str, got i64")
+    (run-crypto-strict-reject repo-dir alien tmp-dir "rej_crypto_apply_hmac1_m.aln"
+      "strict apply bytes-hmac-sha1 rejects i64 msg"
+      "(def main () -> str (apply bytes-hmac-sha1 (list \"key\" 42)))"
+      "Type error in main: argument to apply expected str, got i64")
+    (run-crypto-strict-reject repo-dir alien tmp-dir "rej_crypto_apply_hmac2_init.aln"
+      "strict apply bytes-hmac-sha256-init rejects i64"
+      "(def main () -> str (apply bytes-hmac-sha256-init (list 42)))"
+      "Type error in main: argument to apply expected str, got i64")
+    (run-crypto-strict-reject repo-dir alien tmp-dir "rej_crypto_apply_hmac2_st.aln"
+      "strict apply bytes-hmac-sha256-mac rejects i64 state"
+      "(def main () -> str (apply bytes-hmac-sha256-mac (list 42 \"msg\")))"
+      "Type error in main: argument to apply expected str, got i64")
+    (run-crypto-strict-reject repo-dir alien tmp-dir "rej_crypto_apply_hmac2_msg.aln"
+      "strict apply bytes-hmac-sha256-mac rejects i64 msg"
+      "(def main () -> str (let ((st (bytes-hmac-sha256-init \"key\"))) (apply bytes-hmac-sha256-mac (list st 42))))"
+      "Type error in main: argument to apply expected str, got i64")
+    (run-crypto-strict-reject repo-dir alien tmp-dir "rej_crypto_apply_modexp_b.aln"
+      "strict apply bytes-modexp-ct rejects i64 base"
+      "(def main () -> str (apply bytes-modexp-ct (list 42 \"a\" (bytes-byte 3))))"
+      "Type error in main: argument to apply expected str, got i64")
+    (run-crypto-strict-reject repo-dir alien tmp-dir "rej_crypto_apply_modexp_m.aln"
+      "strict apply bytes-modexp-ct rejects i64 mod"
+      "(def main () -> str (apply bytes-modexp-ct (list \"a\" \"b\" 42)))"
+      "Type error in main: argument to apply expected str, got i64")
+    (run-crypto-strict-reject repo-dir alien tmp-dir "rej_crypto_apply_sha1_list.aln"
+      "strict apply bytes-sha1 rejects typed (list i64) spread"
+      "(def f ((xs (list i64))) -> str (apply bytes-sha1 xs)) (def main () -> str (f (list 42)))"
+      "Type error in f: argument to apply expected str, got i64")))
 
 ;; Compile the zero-capability module and run functional crypto checks in native, GC and AArch64 modes.
 (def- crypto-modules ()
@@ -1374,7 +1444,8 @@
             (list "--strict-types" "--caps" "none") marker (all-modes))
           (run-crypto-suite-a64 repo-dir alien tmp-dir name file marker))))))
 
-(def run-crypto (repo-dir alien tmp-dir tally) (!io !fs-ro !exec)
+;; Run the package crypto gate: module builds, unit/linked suites and static strict-type rejects, folding (pass . fail).
+(def run-crypto (repo-dir alien tmp-dir tally) (!io !fs !exec)
   (->> tally
     (run-crypto-compiles repo-dir alien tmp-dir (crypto-modules))
     (run-modes repo-dir alien "crypto --strict-types --caps none" "tests/crypto_test.aln"
@@ -1386,14 +1457,20 @@
     (run-pure-a64 repo-dir alien tmp-dir "crypto" "tests/crypto_test.aln")
     (run-crypto-suites repo-dir alien tmp-dir (crypto-suites))
     (run-linked-crypto repo-dir alien tmp-dir "wycheproof_acvp_test" "PASS Wycheproof-style / FIPS 203 adversarial vectors")
-    (run-linked-crypto repo-dir alien tmp-dir "sha256_hw_parity_test" "PASS SHA-256: 518 one-shot/streaming lengths, 3 known answers, 2 HMAC checks")
+    (run-linked-crypto repo-dir alien tmp-dir "sha256_hw_parity_test"
+      "PASS SHA-256: 518 one-shot/streaming lengths, 3 known answers, 2 HMAC checks, 11 midstate checks, 3 closure checks")
     (run-linked-crypto repo-dir alien tmp-dir "sha512_hw_parity_test" "PASS SHA-512/SHA-384: 4101 lengths (0..4096 + 4 large), 7 FIPS 180-4 known answers")
-    (run-linked-crypto repo-dir alien tmp-dir "blake2b_test" "PASS BLAKE2b: RFC 7693 KATs, 650-case sweep (21102 B), closures, and 9 error checks")
-    (run-linked-crypto repo-dir alien tmp-dir "sha1_test" "PASS SHA-1/HMAC-SHA1: FIPS 180-4 KATs, RFC 2202 7/7, 357-case sweep (7140 B), closures, and 3 error checks")
+    (run-linked-crypto repo-dir alien tmp-dir "blake2b_test"
+      "PASS BLAKE2b: RFC 7693 KATs, 650-case sweep (21102 B), Argon2 fill-block, closures, and 18 error checks")
+    (run-linked-crypto repo-dir alien tmp-dir "sha1_test"
+      "PASS SHA-1/HMAC-SHA1: FIPS 180-4 KATs, RFC 2202 7/7, 357-case sweep (7140 B), and closures")
     (run-linked-crypto repo-dir alien tmp-dir "hmac_sha256_keyed_test"
-      "PASS HMAC-SHA256 keyed: RFC 4231 7/7, 330 boundary + 400 random pairs, 64 KiB/arena, closures, and 8 error checks")
+      "PASS HMAC-SHA256 keyed: RFC 4231 7/7, 330 boundary + 400 random pairs, 64 KiB/arena, closures, and 5 error checks")
     (run-linked-crypto repo-dir alien tmp-dir "modexp_ct_test"
-      "PASS MODEXP-CT: 324-case sweep (48690 B, 8..4096 bits), RSA-2048 CRT+full, KATs, and 12 error checks")
+      "PASS MODEXP-CT: 324-case sweep (48690 B, 8..4096 bits), RSA-2048 CRT+full, KATs, and 10 error checks")
+    (run-linked-crypto-gradual repo-dir alien tmp-dir "crypto_builtin_guard_test"
+      "PASS CRYPTO-BUILTIN-GUARDS: 8 apply + 8 direct dynamic wrong-type traps")
+    (run-crypto-strict-apply-rejects repo-dir alien tmp-dir)
     (run-linked-crypto repo-dir alien tmp-dir "pqc_simd_parity_test"
       "PASS PQC SIMD parity: Keccak-4x, NTT and pqmul transcripts, expanded ML-KEM / ML-DSA / Ed25519 keys")
     (run-linked-crypto repo-dir alien tmp-dir "ct_dudect_linked" "PASS linked smoke (no timing claim)")))

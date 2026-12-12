@@ -970,15 +970,36 @@ function xaAeadGhash4(acc: unknown): unknown {
   return xaAeadGhashFold(a4);
 }
 
-/** Emit a zero-padded partial-block copy (rsi=src, rcx=rem in 1..15) into `[rsp+256..271]`, load to `xmm0`, and GHASH. */
+/**
+ * GHASH a zero-padded remainder (rsi=src, rcx=1..15). Exact 5/12-byte AAD loads pack in registers and may clobber xmm1.
+ * The generic path uses `[rsp+256..271]`. Callers must not rely on the input cursor advancing.
+ */
 // local
-function xaAeadGhashPartial(acc: unknown, lblPfx: unknown): unknown {
-  return xaAeadGhashBlock(xaAsm(
-    acc,
+function xaAeadGhashPartial(acc: unknown, lblPfx: unknown, fastAadP: unknown): unknown {
+  const a0 = (
+    al_truthy(fastAadP)
+      ? xaAsm(
+        acc,
+        cmpRi(1n, 12n),
+        jcc("e", (lblPfx + "_12")),
+        cmpRi(1n, 5n),
+        jcc("ne", (lblPfx + "_cp")),
+        movRm32(0n, 6n, 0n),
+        movzxRm8(2n, 6n, 4n),
+        shlRi(2n, 32n),
+        orRr(0n, 2n),
+        movqXr(0n, 0n),
+        jmp((lblPfx + "_gh")),
+        label((lblPfx + "_cp"))
+      )
+      : acc
+  );
+  const a1 = xaAsm(
+    a0,
     pxorXx(0n, 0n),
     movdquMx(4n, 256n, 0n),
     xorRr(2n, 2n),
-    label((lblPfx + "_cp")),
+    label((lblPfx + "_cpl")),
     movzxRm8(0n, 6n, 0n),
     movRr(10n, 4n),
     addRi(10n, 256n),
@@ -987,9 +1008,18 @@ function xaAeadGhashPartial(acc: unknown, lblPfx: unknown): unknown {
     addRi(6n, 1n),
     addRi(2n, 1n),
     cmpRr(2n, 1n),
-    jcc("b", (lblPfx + "_cp")),
+    jcc("b", (lblPfx + "_cpl")),
     movdquXm(0n, 4n, 256n)
-  ), 0n);
+  );
+  const a2 = (
+    al_truthy(fastAadP)
+      ? xaAsm(
+        xaAeadSse2(xaAeadEmitBytes(xaAsm(a1, jmp((lblPfx + "_gh")), label((lblPfx + "_12"))), [243n, 15n, 126n, 6n, 102n, 15n, 110n, 78n, 8n]), 108n, 0n, 1n),
+        label((lblPfx + "_gh"))
+      )
+      : a1
+  );
+  return xaAeadGhashBlock(a2, 0n);
 }
 
 /** Emit `vaesenc ymm, ymm, [rsp + off]` (`last` selects vaesenclast). */
@@ -1626,7 +1656,7 @@ function xaAeadGcmJ0Onto(acc: unknown, p: unknown): unknown {
     jcc("e", (p + "_iv_len"))
   );
   const a3 = xaAsm(
-    xaAeadGhashPartial(a2, (p + "_iv")),
+    xaAeadGhashPartial(a2, (p + "_iv"), null),
     label((p + "_iv_len")),
     movRm(0n, 8n, 80n),
     shlRi(0n, 3n),
@@ -1743,7 +1773,7 @@ function xaAeadGcmSetupOnto(acc: unknown, nr: unknown, p: unknown): unknown {
     cmpRi(1n, 0n),
     jcc("e", (p + "_aad_done"))
   );
-  return xaAsm(xaAeadGhashPartial(a9, (p + "_aad")), label((p + "_aad_done")), movRm(8n, 4n, 272n));
+  return xaAsm(xaAeadGhashPartial(a9, (p + "_aad"), true), label((p + "_aad_done")), movRm(8n, 4n, 272n));
 }
 
 /**
@@ -3967,20 +3997,6 @@ function xaEccFusedExit(acc: unknown, fsz: unknown, ny: unknown): unknown {
   return xaEccExit(xaAsm(xaAeadWipe16(xaAsm(acc, pxorXx(1n, 1n)), 0n, (ny * 2n)), addRi(4n, fsz)));
 }
 
-/** OR four 64-bit words at `[base + disp..disp+24]` into `dst` (clobbers `tmp`). */
-// local
-function xaEccOr4(acc: unknown, dst: unknown, tmp: unknown, base: unknown, disp: unknown): unknown {
-  return xaAsm(
-    xaAeadLdq(acc, dst, base, disp),
-    movRm(tmp, base, (disp + 8n)),
-    orRr(dst, tmp),
-    movRm(tmp, base, (disp + 16n)),
-    orRr(dst, tmp),
-    movRm(tmp, base, (disp + 24n)),
-    orRr(dst, tmp)
-  );
-}
-
 /** Emit `rt_p256_dbl_hw(rdi = P, rsi = count)`: `count >= 1` Jacobian a = -3 doublings of P = (x, y, z). */
 // local
 function xaRtP256DblOnto(acc: unknown): unknown {
@@ -4036,37 +4052,60 @@ function xaRtP256MaddOnto(acc: unknown): unknown {
     movMr(4n, 256n, 7n),
     movMr(4n, 264n, 6n),
     movMr(4n, 272n, 1n),
-    movMr(4n, 280n, 2n),
-    pxorXx(1n, 1n),
-    movdquMx(4n, 0n, 1n),
-    movdquMx(4n, 16n, 1n)
+    movRr(5n, 2n)
   );
-  const a1 = xaEccCswapStk(xaEccRunSeq(a0, 1n, 256n, 264n, [[sym("copy"), 224n, cons(sym("q"), 32n)], [sym("sub"), 32n, 0n, 224n]]), 224n, 32n, 280n);
-  const a2 = xaEccRunSeq(a1, 1n, 256n, 264n, [
-    [sym("sqr"), 0n, cons(sym("p"), 64n)],
-    [sym("mul"), 32n, cons(sym("q"), 0n), 0n],
-    [sym("mul"), 64n, cons(sym("p"), 64n), 0n],
-    [sym("mul"), 64n, 224n, 64n],
-    [sym("sub"), 0n, 32n, cons(sym("p"), 0n)],
-    [sym("sub"), 32n, 64n, cons(sym("p"), 32n)]
-  ]);
-  const a3 = xaAsm(xaEccOr4(a2, 8n, 9n, 4n, 32n), movMr(4n, 288n, 8n));
-  const a4 = xaEccRunSeq(a3, 1n, 256n, 264n, [
-    [sym("sqr"), 64n, 0n],
-    [sym("mul"), 96n, 0n, 64n],
-    [sym("mul"), 128n, cons(sym("p"), 0n), 64n],
-    [sym("sqr"), 160n, 32n],
-    [sym("sub"), 160n, 160n, 96n],
-    [sym("dbl"), 192n, 128n],
-    [sym("sub"), cons(sym("p"), 0n), 160n, 192n],
-    [sym("sub"), 160n, 128n, cons(sym("p"), 0n)],
-    [sym("mul"), 160n, 32n, 160n],
-    [sym("mul"), 192n, cons(sym("p"), 32n), 96n],
-    [sym("sub"), cons(sym("p"), 32n), 160n, 192n],
-    [sym("mul"), cons(sym("p"), 64n), cons(sym("p"), 64n), 0n]
-  ]);
+  const a1 = xaEccAddpMask(xaAsm(
+    xaAeadLdq(xaAeadLdq(xaAeadLdq(xaAeadLdq(a0, 12n, 6n, 32n), 13n, 6n, 40n), 14n, 6n, 48n), 15n, 6n, 56n),
+    xorRr(8n, 8n),
+    xorRr(9n, 9n),
+    xorRr(10n, 10n),
+    xorRr(11n, 11n),
+    subRr(8n, 12n),
+    sbbRr(9n, 13n),
+    sbbRr(10n, 14n),
+    sbbRr(11n, 15n),
+    sbbRr(0n, 0n),
+    xorRr(6n, 6n)
+  ));
+  const a2 = xaEccStore4(xaAsm(
+    xaEccCmovc(xaEccCmovc(xaEccCmovc(xaEccCmovc(xaAsm(a1, shrRi(5n, 1n)), 12n, 8n), 13n, 9n), 14n, 10n), 15n, 11n),
+    leaRm(7n, 4n, 224n)
+  ), 12n);
+  const a3 = xaAsm(
+    xaEccRunSeq(a2, 1n, 256n, 264n, [
+      [sym("sqr"), 0n, cons(sym("p"), 64n)],
+      [sym("mul"), 32n, cons(sym("q"), 0n), 0n],
+      [sym("mul"), 64n, cons(sym("p"), 64n), 0n],
+      [sym("sub"), 0n, 32n, cons(sym("p"), 0n)],
+      [sym("mul"), 64n, 224n, 64n],
+      [sym("sqr"), 128n, 0n],
+      [sym("sub"), 32n, 64n, cons(sym("p"), 32n)]
+    ]),
+    orRr(8n, 9n),
+    orRr(10n, 11n),
+    orRr(8n, 10n),
+    movMr(4n, 288n, 8n)
+  );
+  const a4 = xaAsm(
+    xaEccRunSeq(a3, 1n, 256n, 264n, [
+      [sym("mul"), 96n, 0n, 128n],
+      [sym("sqr"), 160n, 32n],
+      [sym("mul"), 64n, cons(sym("p"), 0n), 128n],
+      [sym("sub"), 160n, 160n, 96n],
+      [sym("dbl"), 192n, 64n],
+      [sym("mul"), 128n, cons(sym("p"), 32n), 96n],
+      [sym("sub"), cons(sym("p"), 0n), 160n, 192n],
+      [sym("sub"), 160n, 64n, cons(sym("p"), 0n)],
+      [sym("mul"), cons(sym("p"), 64n), cons(sym("p"), 64n), 0n]
+    ]),
+    orRr(12n, 13n),
+    orRr(14n, 15n),
+    orRr(12n, 14n),
+    movMr(4n, 280n, 12n)
+  );
   const a5 = xaAsm(
-    xaEccOr4(xaAsm(a4, movRm(7n, 4n, 256n)), 8n, 9n, 7n, 64n),
+    xaEccRunSeq(a4, 1n, 256n, 264n, [[sym("mul"), 160n, 32n, 160n], [sym("sub"), cons(sym("p"), 32n), 160n, 128n]]),
+    movRm(8n, 4n, 280n),
     movRr(9n, 8n),
     negR(9n),
     orRr(8n, 9n),
@@ -4228,26 +4267,11 @@ function xaEccLkpBody(acc: unknown, c: unknown, lp: unknown): unknown {
   return xaAsm(a4, addRi(6n, (c * 32n)), addRi(9n, 1n), cmpRr(9n, 1n), jcc("b", lp));
 }
 
-/**
- * Emit `rt_ecc_lookup_hw(rdi = dp, rsi = tp, rdx = c, rcx = e, r8 = k)`: constant-time AVX2 masked table lookup
- * for `c = 2` (P-256) or `c = 3` (Ed25519) 32-byte slots across `e` entries; caller-saved registers only.
- */
+/** Shared secret-wiping epilogue for `rt_ecc_lookup_hw`: clears all YMMs and scratch GPRs/flags and returns 1. */
 // local
-function xaRtEccLookupOnto(acc: unknown): unknown {
-  const a0 = xaAsm(
-    xaAeadVzeroall(xaAsm(acc, label("rt_ecc_lookup_hw"))),
-    xorRr(9n, 9n),
-    cmpRi(1n, 0n),
-    jcc("e", ".Llkp_st"),
-    cmpRi(2n, 3n),
-    jcc("e", ".Llkp_c3")
-  );
-  const a1 = xaAsm(xaEccLkpBody(a0, 2n, ".Llkp_2"), jmp(".Llkp_st"), label(".Llkp_c3"));
-  const a2 = xaAsm(xaEccLkpBody(a1, 3n, ".Llkp_3"), label(".Llkp_st"));
-  const a3 = xaAsm(xaAeadYst(xaAeadYst(a2, 7n, 0n, 0n), 7n, 32n, 1n), cmpRi(2n, 3n), jcc("ne", ".Llkp_dn"));
-  const a4 = xaAsm(xaAeadYst(a3, 7n, 64n, 2n), label(".Llkp_dn"));
+function xaEccLkpExit(acc: unknown): unknown {
   return xaAsm(
-    xaAeadVzeroall(a4),
+    xaAeadVzeroall(acc),
     xorRr(1n, 1n),
     xorRr(2n, 2n),
     xorRr(6n, 6n),
@@ -4258,6 +4282,41 @@ function xaRtEccLookupOnto(acc: unknown): unknown {
     movRi(0n, 1n),
     ret()
   );
+}
+
+/**
+ * Emit `rt_ecc_lookup_hw(rdi = dp, rsi = tp, rdx = c, rcx = e, r8 = k)`: constant-time AVX2 masked table lookup
+ * for `c = 2` (P-256) or `c = 3` (Ed25519) 32-byte slots across `e` entries; caller-saved registers only.
+ */
+// local
+function xaRtEccLookupOnto(acc: unknown): unknown {
+  const a0 = xaAsm(
+    acc,
+    label("rt_ecc_lookup_hw"),
+    cmpRi(2n, 3n),
+    jcc("e", ".Llkp_c3"),
+    cmpRi(1n, 8n),
+    jcc("ne", ".Llkp_c2"),
+    movRi(10n, 8n),
+    cmpRi(8n, 8n),
+    cmovcc("b", 10n, 8n)
+  );
+  const a1 = xaAeadVx(xaAeadVpsrld(xaAeadVx(xaAeadVx(xaAeadVx(xaEccVmovq(a0, 7n, 10n), 1n, 1n, 2n, 0n, 88n, 7n, 7n, -1n), 1n, 1n, 1n, 8n, 239n, 8n, 8n, -1n), 1n, 1n, 1n, 8n, 118n, 9n, 8n, -1n), 9n, 9n, 31n), 1n, 1n, 1n, 9n, 254n, 6n, 9n, -1n);
+  const a2 = xaAsm(
+    xaAeadVzeroall(xaAsm(xaEccLkpExit(xaEccLkpC2e8(a1, 0n)), label(".Llkp_c2"))),
+    xorRr(9n, 9n),
+    cmpRi(1n, 0n),
+    jcc("e", ".Llkp_st")
+  );
+  const a3 = xaAsm(
+    xaAeadVzeroall(xaAsm(xaEccLkpBody(a2, 2n, ".Llkp_2"), jmp(".Llkp_st"), label(".Llkp_c3"))),
+    xorRr(9n, 9n),
+    cmpRi(1n, 0n),
+    jcc("e", ".Llkp_st")
+  );
+  const a4 = xaAsm(xaEccLkpBody(a3, 3n, ".Llkp_3"), label(".Llkp_st"));
+  const a5 = xaAsm(xaAeadYst(xaAeadYst(a4, 7n, 0n, 0n), 7n, 32n, 1n), cmpRi(2n, 3n), jcc("ne", ".Llkp_dn"));
+  return xaEccLkpExit(xaAsm(xaAeadYst(a5, 7n, 64n, 2n), label(".Llkp_dn")));
 }
 
 /**

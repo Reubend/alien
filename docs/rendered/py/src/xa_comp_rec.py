@@ -4122,7 +4122,8 @@ def xa_air_ptw_apply_fns(fns, twins, conv, ro_fns, retp, acc, extra):
         else:
             return xa_air_ptw_apply_fns(tail(fns), twins, conv, ro_fns, retp, cons(xa_air_ptw_wrap_orig(r), acc), cons(xa_air_ptw_build_twin(r, twins, conv, ro_fns, retp), extra))
 
-# Re-optimize newly created `__pwf` twins after writable-check elision so LICM, Loop BCE, and BW coalescing fire.
+# Re-optimize writable-check twins before factoring shifts so loop strength reduction sees the original form.
+# Other loop-enabled functions need only the final shift factoring pass here.
 # local
 def xa_air_opt_l_pwf_reopt(fn):
     nm = xa_air_fn_name(fn)
@@ -4138,6 +4139,8 @@ def xa_air_opt_l_pwf_reopt(fn):
         f4a = (f3 if (al_eq(f2, f1b) and al_eq(f3, f2)) else xa_air_opt_l_fn_core(f3))
         f4 = (f3 if al_eq(f4a, f3) else xa_air_opt_licm_fn(xa_air_opt_l_fn_core(f4a)))
         return xa_air_opt_l_o2_post(f4)
+    elif al_truthy(xa_air_opt_loop_enabled_p(fn)):
+        return xa_air_opt_l_shl_factor_fn(fn)
     else:
         return fn
 

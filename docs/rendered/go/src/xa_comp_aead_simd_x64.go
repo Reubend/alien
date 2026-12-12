@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 306 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 308 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -5369,6 +5369,64 @@ func xaRtArgon2Avx2Onto(acc any) any {
 	)
 }
 
+// Emit one two-slot entry's compare, masked loads and optional merge into the accumulators.
+// local
+func xaEccLkpE2(acc any, idx any, m any, tmp any, a0 any, a1 any, off any, init any) any {
+	l0 := xaAeadVxm(
+		xaAeadVx(acc, 1, 1, 1, idx, 118, m, 7, -1),
+		1,
+		1,
+		1,
+		m,
+		219,
+		func() any { if alTruthy(init) { return a0 }; return tmp }(),
+		6,
+		off,
+		-1,
+	)
+	l1 := xaAeadVxm(
+		func() any { if alTruthy(init) { return l0 }; return xaAeadVpor(l0, a0, a0, tmp) }(),
+		1,
+		1,
+		1,
+		m,
+		219,
+		func() any { if alTruthy(init) { return a1 }; return tmp }(),
+		6,
+		(off + 32),
+		-1,
+	)
+	if alTruthy(init) {
+		return l1
+	} else {
+		return xaAeadVpor(l1, a1, a1, tmp)
+	}
+}
+
+// Unroll the full eight-entry scan with independent even and odd accumulators, then merge and store.
+// local
+func xaEccLkpC2e8(acc any, j any) any {
+	if (j == 4) {
+		return xaAeadYst(xaAeadYst(xaAeadVpor(xaAeadVpor(acc, 0, 0, 10), 1, 1, 11), 7, 0, 0), 7, 32, 1)
+	} else {
+		a0 := func() any { if (j == 0) { return acc }; return xaAeadVx(xaAeadVx(acc, 1, 1, 1, 8, 254, 8, 6, -1), 1, 1, 1, 9, 254, 9, 6, -1) }()
+		return xaEccLkpC2e8(
+			xaEccLkpE2(
+				xaEccLkpE2(a0, 8, 3, 5, 0, 1, (j * 128), (j == 0)),
+				9,
+				4,
+				2,
+				10,
+				11,
+				((j * 128) + 64),
+				(j == 0),
+			),
+			(j + 1),
+		)
+	}
+}
+
+// Collect the SIMD entrypoints so the linker can retain each leaf only when reachable.
 func xaRtAeadSimdX64Ir() any {
 	return reverse(
 		func() any {

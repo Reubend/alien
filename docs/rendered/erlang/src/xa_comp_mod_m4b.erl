@@ -5967,7 +5967,11 @@ xa_air_m4b_opt_l_fn_post_ro(Fn, RoFns) ->
                 false -> true
             end,
             Q1 = case al_truthy(ProbeP) of
-                true -> xa_air_opt_pwf_fn_ro(Fn, RoFns);
+                true -> R = xa_air_opt_pwf_fn_ro(Fn, RoFns),
+                case al_truthy(LoopP) of
+                    true -> xa_air_opt_l_shl_factor_fn(R);
+                    false -> R
+                end;
                 false -> case (not al_truthy(LoopP)) of
                     true -> Fn;
                     false -> case al_truthy(Cyc) of

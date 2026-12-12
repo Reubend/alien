@@ -1174,7 +1174,10 @@ xcl_selftest() ->
         (xcb_jtbl_idxs(al_put(al_put(#{}, "lmap", al_put(#{}, 1, 10)), "jtbls", [["t" | ["2305843009213693953"]]])) =:= bad)),
     case (not al_truthy(JtblOk)) of
         true -> al_cons(nil, "xcb-digits 61-bit overflow wraparound regression");
-        false -> xcl_selftest_loop(xcl_unit_cases(), 0)
+        false -> case (not al_truthy(xcb_coord_selftest_ok_p())) of
+            true -> al_cons(nil, "xcb 61-bit checked stack-coordinate regression");
+            false -> xcl_selftest_loop(xcl_unit_cases(), 0)
+        end
     end.
 
 %% Alien semantics helpers

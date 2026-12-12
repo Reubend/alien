@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 234 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 244 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xct_fix_p/1, xct_mk/7, xct_s/1, xct_kz/1, xct_ko/1, xct_hz/1, xct_fx/1, xct_rs/1, xct_so/1, xct_nn/1, xct_po/1, xct_ln/1, xct_sm/1, xct_lb/1, xct_with_ln/2, xct_ln_join/2, xct_with_nn/1, xct_with_po/2, xct_unk_rs/0, xct_pub/0, xct_top/0, xct_sec/0, xct_const/1, xct_with_s/2, xct_with_rs/3, xct_known_p/1, xct_low3/1, xct_fixnum_p/1, xct_tknown/2, xct_lomask/1, xct_rs_union/2, xct_rs_add_unk/1, xct_mem_rs/1, xct_span_rs/2, xct_rs_join/2, xct_join/2, xct_po_lb/1, xct_po_join/2, xct_po_add/2, xct_po_addsub/3, xct_rs_ser/1, xct_ser/1, xct_same_p/2, xct_and/2, xct_or/2, xct_xor/2, xct_addsub/3, xct_lb_sub/4, xct_nfx_k_p/2, xct_mul/2, xct_tz/2, xct_shl_k/2, xct_shr_k/3, xct_not/1, xct_data/1, xct_zext/2, xct_ty_width/1, xct_cmp_decide/4, xct_bool_av/3, xct_b1_decide/1, xct_viol/2, xct_rg_get/2, xct_rg_put/6, xct_meta_kind_p/1, xct_meta_end/1, xct_cls/2, xct_objrel/4, xct_orel_w/2, xct_meta_load_p/3, xct_meta_av/2, xct_base_ids/1, xct_rg_read_loop/5, xct_rg_read_meta/2, xct_rg_read_word/4, xct_rg_write_loop/5, xct_rg_join_loop/5, xct_hp_join_all/3, xct_rg_write_all/4, xct_fld_word_p/2, xct_fld_init/3, xct_fld_live_p/2, xct_fld_kill/2, xct_fld_put/4, xct_heap_store/7, xct_fld_load/4, xct_tc_fix_slot_p/2, xct_tc_val_slot_p/1, xct_tc_in_block_p/2, xct_tc_init_av/1, xct_tc_load/3, xct_tc_load_span_loop/5, xct_tc_load_span/4, xct_const_cell_p/1, xct_cell_load_av/2, xct_reach_secret_p/2, xct_kind_tag/1, xct_ptr_av/2, xct_hp_av/0, xct_hp_entry_av/0, xct_hp_init/1, xct_hp_reg_p/1, xct_hp_fresh_p/1, xct_hp_copy/2, xct_fixnum_av/1, xct_rt_kind/1, xct_arg/2, xct_need_pub/4, xct_need_fixnum/4, xct_rt_read/5, xct_rt_write/6, xct_rt_sbstr/5, xct_rt_strcopy/5, xct_ln_sums/2, xct_sub_lens/3, xct_rt_ntt/5, xct_rt_pqmul/5, xct_rt_ecc/5, xct_rt_keccak/5, xct_rt_hmac/5, xct_rt_sha256_mid/5, xct_rt_blake2b/5, xct_rt_aead/6, xct_exact_nil_p/1, xct_rt_argon2_fill/5, xct_rt_sslot_aead_into/6, xct_rt_sslot_tls13/6, xct_rt_modexp/5, xct_hash_ln/2, xct_rt_apply/5, xct_parse_spec/1, xct_last_colon/2, xct_suffix_kind/1, xct_parse_idx_list/6, xct_struct_open_p/2, xct_parse_struct/2, xct_digits_end/2, xct_digits_val/4, xct_parse_fields/4, xct_name_match_p/2, xct_param_kind/1, xct_facts_has_p/2, xct_facts_kind_p/2, xct_entry_arg/4, xct_entry_av/4, xct_entry_struct/3, xct_entry_fields/7, xct_entry_field/4, xct_entry_args_loop/6, xct_new_ctx/1, xct_declass_p/2, xct_parse_body/2, xct_parse_block/1, xct_parse_func/1, xct_parse_blocks_loop/5, xct_ssa_err/1, xct_ssa_names_err/2, xct_index_funcs/3, xct_resolve_name/2, xct_opnd/2, xct_tag0_refine/3, xct_vn/2, xct_vn_local_p/2, xct_def/3, xct_def_dsts/3, xct_loc_alias/4, xct_where/1, xct_all_p/1, xct_opnds/2, xct_cars/2, xct_last/1, xct_imm/1, xct_type_of/1, xct_loaded/3, xct_mem_shape/2, xct_disp_of/1, xct_disp_av/2, xct_addr_check/5, xct_eval_load/4, xct_word_ty_p/1, xct_idx_nn_p/3, xct_eval_store/3, xct_reach_taint/2, xct_store_taint/2, xct_eval_shift/4, xct_add_nn/5, xct_off_alias/5, xct_off_nn_p/2, xct_eval_binop/4, xct_eval_cmp/4, xct_eval_unop/4, xct_eval_select/3, xct_eval_alloc/4, xct_eval_alloc_fill/4, xct_eval_float/4, xct_load_op_p/1, xct_store_op_p/1, xct_cmp_op_p/1, xct_float_op_p/1, xct_unop_p/1, xct_binop_p/1, xct_eval_hconst/3, xct_hconst_int/1, xct_eval_inst/2, xct_fix_mul_no_ovf_p/2, xct_eval_multi/4, xct_eval_tcstore/2, xct_eval_mem/3, xct_sym_name/1, xct_eval_call/4, xct_do_call/4, xct_edge/4, xct_param_nn/5, xct_edge_facts/4, xct_bind_params/3, xct_result_tail_p/3, xct_eval_br/2, xct_br_facts/2, xct_eval_switch/2, xct_add_ret/2, xct_eval_term/2, xct_fact_redef_p/2, xct_run_block/2, xct_pass/1, xct_fix_loop/2, xct_frame_keys/0, xct_copy_keys/3, xct_run_fn/3, xct_get_parsed/2, xct_widen/1, xct_ser_list/1, xct_call_fn/3, xct_rounds/4, xct_noret_check/3, xct_check_air/5]).
+-export([xct_fix_p/1, xct_mk/7, xct_s/1, xct_kz/1, xct_ko/1, xct_hz/1, xct_fx/1, xct_rs/1, xct_so/1, xct_nn/1, xct_po/1, xct_ln/1, xct_sm/1, xct_lb/1, xct_with_ln/2, xct_ln_join/2, xct_with_nn/1, xct_with_po/2, xct_unk_rs/0, xct_pub/0, xct_top/0, xct_sec/0, xct_const/1, xct_with_s/2, xct_with_rs/3, xct_known_p/1, xct_low3/1, xct_fixnum_p/1, xct_tknown/2, xct_lomask/1, xct_rs_union/2, xct_rs_add_unk/1, xct_mem_rs/1, xct_span_rs/2, xct_rs_join/2, xct_join/2, xct_po_lb/1, xct_po_join/2, xct_po_sum/2, xct_po_add/2, xct_po_addsub/3, xct_rs_ser/1, xct_ser/1, xct_same_p/2, xct_and/2, xct_or/2, xct_xor/2, xct_scalar_p/1, xct_addsub/3, xct_lb_sub/4, xct_nfx_k_p/2, xct_mul/2, xct_tz/2, xct_shl_k/2, xct_shr_k/3, xct_not/1, xct_data/1, xct_zext/2, xct_ty_width/1, xct_cmp_decide/4, xct_bool_av/3, xct_b1_decide/1, xct_viol/2, xct_rg_get/2, xct_rg_put/6, xct_meta_kind_p/1, xct_meta_end/1, xct_cls/2, xct_objrel/4, xct_orel_w/2, xct_meta_load_p/4, xct_meta_av/2, xct_base_ids/1, xct_rg_read_loop/5, xct_rg_read_meta/2, xct_rg_read_word/4, xct_rg_write_loop/5, xct_rg_join_loop/5, xct_hp_join_all/3, xct_rg_write_all/4, xct_fld_word_p/2, xct_fld_init/3, xct_fld_live_p/2, xct_fld_kill/2, xct_fld_put/4, xct_heap_store/7, xct_fld_load/4, xct_tc_fix_slot_p/2, xct_tc_val_slot_p/1, xct_tc_in_block_p/2, xct_tc_init_av/1, xct_tc_load/3, xct_tc_load_span_loop/5, xct_tc_load_span/4, xct_const_cell_p/1, xct_cell_load_av/2, xct_reach_secret_p/2, xct_kind_tag/1, xct_ptr_av/2, xct_hp_av/0, xct_hp_entry_av/0, xct_hp_init/1, xct_hp_reg_p/1, xct_hp_fresh_p/1, xct_hp_copy/2, xct_fixnum_av/1, xct_rt_abort_p/1, xct_rt_kind/1, xct_arg/2, xct_need_pub/4, xct_need_fixnum/4, xct_rt_read/5, xct_rt_unbox/4, xct_rt_box/4, xct_rt_write/6, xct_rt_sbstr/5, xct_rt_strcopy/5, xct_ln_sums/2, xct_sub_lens/3, xct_rt_ntt/5, xct_rt_pqmul/5, xct_rt_ecc/5, xct_rt_keccak/5, xct_rt_hmac/5, xct_rt_sha256_mid/5, xct_rt_blake2b/5, xct_rt_aead/6, xct_exact_nil_p/1, xct_rt_argon2_fill/5, xct_rt_sslot_aead_into/6, xct_rt_sslot_tls13/6, xct_rt_modexp/5, xct_hash_ln/2, xct_rt_apply/5, xct_parse_spec/1, xct_last_colon/2, xct_suffix_kind/1, xct_parse_idx_list/6, xct_struct_open_p/2, xct_parse_struct/2, xct_digits_end/2, xct_digits_val/4, xct_parse_fields/4, xct_name_match_p/2, xct_param_kind/1, xct_facts_has_p/2, xct_facts_kind_p/2, xct_entry_arg/4, xct_entry_av/4, xct_entry_struct/3, xct_entry_fields/7, xct_entry_field/4, xct_entry_args_loop/6, xct_new_ctx/1, xct_declass_p/2, xct_parse_body/2, xct_parse_block/1, xct_parse_func/1, xct_parse_blocks_loop/5, xct_ssa_err/1, xct_ssa_names_err/2, xct_index_funcs/3, xct_resolve_name/2, xct_opnd/2, xct_tag0_refine/3, xct_vn/2, xct_vn_local_p/2, xct_def/3, xct_def_dsts/3, xct_loc_alias/4, xct_where/1, xct_all_p/1, xct_opnds/2, xct_cars/2, xct_last/1, xct_imm/1, xct_type_of/1, xct_loaded/3, xct_mem_shape/2, xct_disp_of/1, xct_disp_av/2, xct_addr_check/5, xct_idx_scale/2, xct_scaled_idx_nn_p/3, xct_eval_load/4, xct_word_ty_p/1, xct_idx_nn_p/3, xct_eval_store/3, xct_reach_taint/2, xct_store_taint/2, xct_eval_shift/4, xct_add_nn/5, xct_off_alias/5, xct_off_nn_p/2, xct_eval_binop/4, xct_eval_cmp/4, xct_eval_unop/4, xct_eval_select/3, xct_eval_alloc/4, xct_eval_alloc_fill/4, xct_eval_float/4, xct_load_op_p/1, xct_store_op_p/1, xct_cmp_op_p/1, xct_float_op_p/1, xct_unop_p/1, xct_binop_p/1, xct_eval_hconst/3, xct_hconst_int/1, xct_eval_inst/2, xct_fix_mul_no_ovf_p/2, xct_eval_multi/4, xct_eval_tcstore/2, xct_eval_mem/3, xct_sym_name/1, xct_eval_call/4, xct_do_call/4, xct_edge/4, xct_param_nn/5, xct_edge_facts/4, xct_bind_params/3, xct_result_tail_p/3, xct_eval_br/2, xct_sh3_ub_facts/3, xct_br_facts/2, xct_eval_switch/2, xct_add_ret/2, xct_eval_term/2, xct_fact_redef_p/2, xct_run_block/2, xct_pass/1, xct_fix_loop/2, xct_frame_keys/0, xct_copy_keys/3, xct_run_fn/3, xct_get_parsed/2, xct_widen/1, xct_ser_list/1, xct_call_fn/3, xct_rounds/4, xct_noret_check/3, xct_check_air/5]).
 -export_type([xct_amap/0]).
 
 %% Maps keyed by registers, stack offsets, parameter indices or instruction indices.
@@ -306,19 +306,37 @@ xct_po_join(A, B) ->
         end
     end.
 
-%% Shift an object position by a constant (exactness preserved).
+%% Add two fixnums, returning nil if either operand or the sum leaves [-2^58, 2^58] so object positions stay below 2^63.
+% -spec xct_po_sum(integer(), integer()) -> any().
+xct_po_sum(A, B) ->
+    Lim = 288230376151711744,
+    case ((A < al_wrap((0 - Lim))) orelse (A > Lim) orelse (B < al_wrap((0 - Lim))) orelse (B > Lim)) of
+        true -> nil;
+        false -> S = al_wrap((A + B)),
+        case ((S < al_wrap((0 - Lim))) orelse (S > Lim)) of
+            true -> nil;
+            false -> S
+        end
+    end.
+
+%% Shift an object position by a constant (exactness preserved; drops to nil if the offset leaves [-2^58, 2^58]).
 % -spec xct_po_add(any(), integer()) -> any().
 xct_po_add(P, K) ->
     case (P =:= nil orelse P =:= []) of
         true -> nil;
-        false -> case (is_list(P) andalso P =/= []) of
-            true -> [al_wrap((al_car(P) + K))];
-            false -> al_wrap((P + K))
-        end
+        false ->
+            S = xct_po_sum(xct_po_lb(P), K),
+            case (S =:= nil orelse S =:= []) of
+                true -> nil;
+                false -> case (is_list(P) andalso P =/= []) of
+                    true -> [S];
+                    false -> S
+                end
+            end
     end.
 
-%% Position of a + b (or a - b): pointer plus a known constant shifts it, plus a non-negative unknown keeps a lower
-%% bound; anything else loses it.
+%% Position of a + b (or a - b): pointer plus a known constant shifts it; an exact pointer position plus one
+%% non-negative scalar keeps a lower bound (chaining a second unbounded nn offset fails closed against 2^64 wrap).
 % -spec xct_po_addsub(any(), any(), boolean()) -> any().
 xct_po_addsub(A, B, SubP) ->
     Pa = xct_po(A),
@@ -333,23 +351,23 @@ xct_po_addsub(A, B, SubP) ->
                 false -> xct_ko(B)
             end
         );
-        false -> case ((not (Pa =:= nil orelse Pa =:= [])) andalso
+        false -> case (is_number(Pa) andalso
             (Pb =:= nil orelse Pb =:= []) andalso
             (not al_truthy(SubP)) andalso
             al_truthy(xct_nn(B)) andalso
             al_null(xct_rs(B))) of
-            true -> [xct_po_lb(Pa)];
+            true -> [Pa];
             false -> case ((not al_truthy(SubP)) andalso
                 (not (Pb =:= nil orelse Pb =:= [])) andalso
                 (Pa =:= nil orelse Pa =:= []) andalso
                 al_truthy(xct_known_p(A))) of
                 true -> xct_po_add(Pb, xct_ko(A));
                 false -> case ((not al_truthy(SubP)) andalso
-                    (not (Pb =:= nil orelse Pb =:= [])) andalso
+                    is_number(Pb) andalso
                     (Pa =:= nil orelse Pa =:= []) andalso
                     al_truthy(xct_nn(A)) andalso
                     al_null(xct_rs(A))) of
-                    true -> [xct_po_lb(Pb)];
+                    true -> [Pb];
                     false -> nil
                 end
             end
@@ -462,8 +480,14 @@ xct_xor(A, B) ->
         nil
     ).
 
-%% Addition or subtraction: low bits stay known up to the first unknown bit of either operand, and the sum of two
-%% values below 2^16 is non-negative.
+%% True when v carries no pointer provenance (neither heap/global/TCB region set nor stack offset).
+% -spec xct_scalar_p(any()) -> boolean().
+xct_scalar_p(V) ->
+    (al_null(xct_rs(V)) andalso al_null(xct_so(V))).
+
+%% Addition or subtraction: low bits stay known up to the first unknown bit of either operand. For pure non-pointer
+%% 64-bit scalars, adding two [0, 2^16) values stays in [0, 2^17 - 2] (nn and fx, not hz), and adding two non-negative
+%% fixnums [0, 2^60) stays in [0, 2^61 - 2] < 2^63 (nn only, fx cleared so sums cannot chain toward 2^63).
 % -spec xct_addsub(any(), any(), boolean()) -> any().
 xct_addsub(A, B, SubP) ->
     N = case (xct_tknown(A, 0) < xct_tknown(B, 0)) of
@@ -477,11 +501,11 @@ xct_addsub(A, B, SubP) ->
 end band M),
     So = case ((not al_null(xct_so(A))) andalso al_truthy(xct_known_p(B))) of
         true -> case al_truthy(SubP) of
-            true -> al_wrap((xct_so(A) - xct_ko(B)));
-            false -> al_wrap((xct_so(A) + xct_ko(B)))
+            true -> xcb_fx_sub(xct_so(A), xct_ko(B));
+            false -> xcb_fx_add(xct_so(A), xct_ko(B))
         end;
         false -> case ((not al_truthy(SubP)) andalso (not al_null(xct_so(B))) andalso al_truthy(xct_known_p(A))) of
-            true -> al_wrap((xct_so(B) + xct_ko(A)));
+            true -> xcb_fx_add(xct_so(B), xct_ko(A));
             false -> nil
         end
     end,
@@ -491,6 +515,17 @@ end band M),
         true -> xct_rs_add_unk(Rs);
         false -> Rs
     end,
+    Pure = case (Rs2 =:= nil orelse Rs2 =:= []) of
+        true ->
+            case (So =:= nil orelse So =:= []) of
+                true ->
+                    case al_truthy(xct_scalar_p(A)) of true -> xct_scalar_p(B); false -> nil end;
+                false -> nil
+            end;
+        false -> nil
+    end,
+    S = case xct_s(A) of AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1; _ -> xct_s(B) end,
+    Kz = ((R bxor M) band M),
     xct_lb_sub(
         A,
         B,
@@ -510,40 +545,28 @@ end band M),
                 false -> case (al_truthy(xct_known_p(B)) andalso
                     (xct_ko(B) =:= 0) andalso
                     (not al_truthy(xct_s(B))) andalso
-                    al_null(xct_rs(B)) andalso
-                    al_null(xct_so(B))) of
+                    al_truthy(xct_scalar_p(B))) of
                     true -> A;
                     false -> case ((not al_truthy(SubP)) andalso
                         al_truthy(xct_known_p(A)) andalso
                         (xct_ko(A) =:= 0) andalso
                         (not al_truthy(xct_s(A))) andalso
-                        al_null(xct_rs(A)) andalso
-                        al_null(xct_so(A))) of
+                        al_truthy(xct_scalar_p(A))) of
                         true -> B;
                         false -> case ((not al_truthy(SubP)) andalso
-                            ((al_truthy(xct_hz(A)) andalso al_truthy(xct_hz(B))) orelse
-                                al_truthy(xct_nfx_k_p(A, B)) orelse
-                                al_truthy(xct_nfx_k_p(B, A)))) of
-                            true -> xct_with_nn(
-                                xct_mk(
-                                    case xct_s(A) of AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1; _ -> xct_s(B) end,
-                                    ((R bxor M) band M),
-                                    R,
-                                    nil,
-                                    nil,
-                                    Rs2,
-                                    So
-                                )
-                            );
-                            false -> xct_mk(
-                                case xct_s(A) of AlOr_2 when AlOr_2 =/= nil, AlOr_2 =/= false -> AlOr_2; _ -> xct_s(B) end,
-                                ((R bxor M) band M),
-                                R,
-                                nil,
-                                nil,
-                                Rs2,
-                                So
-                            )
+                            al_truthy(Pure) andalso
+                            al_truthy(xct_hz(A)) andalso
+                            al_truthy(xct_hz(B))) of
+                            true -> xct_with_nn(xct_mk(S, Kz, R, nil, true, nil, nil));
+                            false -> case ((not al_truthy(SubP)) andalso
+                                al_truthy(Pure) andalso
+                                al_truthy(xct_nn(A)) andalso
+                                al_truthy(xct_fx(A)) andalso
+                                al_truthy(xct_nn(B)) andalso
+                                al_truthy(xct_fx(B))) of
+                                true -> xct_with_nn(xct_mk(S, Kz, R, nil, nil, nil, nil));
+                                false -> xct_mk(S, Kz, R, nil, nil, Rs2, So)
+                            end
                         end
                     end
                 end
@@ -623,8 +646,8 @@ xct_tz(V, I) ->
         end
     end.
 
-%% Left shift by the constant k (0 <= a < 2^16 shifted by k < 16 stays in [0, 2^31), non-negative and fixnum;
-%% 0 <= a < 2^60 shifted by k <= 3 stays in [0, 2^63), non-negative, and a length word below 2^57 stays a fixnum).
+%% Shift a scalar by constant k, preserving non-negativity when the sign bit is proved zero.
+%% Keep the 16-bit bound only when the source bits that would leave the low 16 are also known zero.
 % -spec xct_shl_k(any(), integer()) -> any().
 xct_shl_k(A, K) ->
     case (K =< 0) of
@@ -639,6 +662,11 @@ xct_shl_k(A, K) ->
                 false -> HzNn = case al_truthy(xct_hz(A)) of
                     true ->
                         (al_null(xct_rs(A)) andalso al_null(xct_so(A)));
+                    false -> nil
+                end,
+                Hz = case al_truthy(HzNn) of
+                    true ->
+                        ((xct_kz(A) bsr (al_wrap((16 - K)) band 63)) =:= xct_lomask(K));
                     false -> nil
                 end,
                 FxNn = case (K =< 3) of
@@ -658,7 +686,7 @@ xct_shl_k(A, K) ->
                     xct_s(A),
                     ((al_wrap((xct_kz(A) bsl (K band 63))) bor xct_lomask(K)) band 65535),
                     (al_wrap((xct_ko(A) bsl (K band 63))) band 65535),
-                    nil,
+                    Hz,
                     case HzNn of
                         AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
                         _ ->
@@ -950,8 +978,8 @@ xct_cls(Kind, Objrel) ->
         end
     end.
 
-%% Object-relative offset of [base + disp (+ idx*scale)] from the base's object position: exact, (lb) when only a
-%% lower bound is known (an index must be proven non-negative), or nil when unknown.
+%% Object-relative offset of [base + disp (+ idx*scale)] from the base's object position: exact, (lb) when adding
+%% one proven non-negative index to an exact base position (never chaining onto a lower-bounded base), or nil.
 % -spec xct_objrel(any(), any(), boolean(), boolean()) -> any().
 xct_objrel(Base, Disp, IdxP, IdxNn) ->
     P = xct_po(Base),
@@ -960,7 +988,15 @@ xct_objrel(Base, Disp, IdxP, IdxNn) ->
         false -> case (al_truthy(IdxP) andalso (not al_truthy(IdxNn))) of
             true -> nil;
             false -> case al_truthy(IdxP) of
-                true -> [al_wrap((xct_po_lb(P) + Disp))];
+                true -> case is_number(P) of
+                    true ->
+                        S = xct_po_sum(P, Disp),
+                        case (S =:= nil orelse S =:= []) of
+                            true -> nil;
+                            false -> [S]
+                        end;
+                    false -> nil
+                end;
                 false -> xct_po_add(P, Disp)
             end
         end
@@ -982,20 +1018,28 @@ xct_orel_w(Objrel, W) ->
         end
     end.
 
-%% True when [base + objrel] is a header/length word of every region base may point into (a bounded public length).
-% -spec xct_meta_load_p(xai_cfg_map(), any(), any()) -> boolean().
-xct_meta_load_p(C, Base, Objrel) ->
-    case is_number(Objrel) of
+%% True when an aligned 8-byte load at [base + objrel] reads a real header/length word of every region in base.
+% -spec xct_meta_load_p(xai_cfg_map(), any(), any(), integer()) -> boolean().
+xct_meta_load_p(C, Base, Objrel, W) ->
+    case (W =:= 8) of
         true ->
-            case (Objrel >= 0) of
+            case is_number(Objrel) of
                 true ->
-                    case (not al_null(xct_rs(Base))) of
+                    case (Objrel >= 0) of
                         true ->
-                            xav_list_all_p(
-                                fun(Id) -> K = al_at(xct_rg_get(C, Id), 3),
-                                    case al_truthy(xct_meta_kind_p(K)) of true -> (Objrel < xct_meta_end(K)); false -> nil end end,
-                                maps:keys(xct_rs(Base))
-                            );
+                            case ((Objrel band 7) =:= 0) of
+                                true ->
+                                    case (not al_null(xct_rs(Base))) of
+                                        true ->
+                                            xav_list_all_p(
+                                                fun(Id) -> K = al_at(xct_rg_get(C, Id), 3),
+                                                    case al_truthy(xct_meta_kind_p(K)) of true -> (Objrel < xct_meta_end(K)); false -> nil end end,
+                                                maps:keys(xct_rs(Base))
+                                            );
+                                        false -> nil
+                                    end;
+                                false -> nil
+                            end;
                         false -> nil
                     end;
                 false -> nil
@@ -1003,15 +1047,18 @@ xct_meta_load_p(C, Base, Objrel) ->
         false -> nil
     end.
 
-%% Tag a metadata load as non-negative, and as a fixnum length word (`xct-sm`) when reading a length/capacity word
-%% (objrel >= 8).
+%% Tag an untainted aligned metadata word load as non-negative, and as a fixnum length/capacity word when objrel >= 8.
 xct_meta_av(V, Objrel) ->
-    xct_with_nn(
-        case (is_number(Objrel) andalso (Objrel >= 8)) of
-            true -> al_put(al_put(V, 4, true), 10, true);
-            false -> V
-        end
-    ).
+    case al_truthy(xct_s(V)) of
+        true -> V;
+        false ->
+            xct_with_nn(
+                case (is_number(Objrel) andalso (Objrel >= 8)) of
+                    true -> al_put(al_put(V, 4, true), 10, true);
+                    false -> V
+                end
+            )
+    end.
 
 %% Region ids of a base value; a non-pointer base is unattributed.
 % -spec xct_base_ids(any()) -> xai_str_list().
@@ -1461,6 +1508,277 @@ xct_hp_copy(C, Idx) ->
 xct_fixnum_av(S) ->
     xct_mk(S, 7, 0, nil, nil, nil, nil).
 
+%% Explicit M4b x86-64 JIT compatibility trap aliases (`rt_err_i64_r0..15` -> `rt_err_not_num`,
+%% `src/xa_comp_mod_m4b.aln:671-678`), audited by exact name with zero prefix wildcards.
+% local
+% -spec xct_rt_err_r_alias_p(string()) -> boolean().
+xct_rt_err_r_alias_p(Name) ->
+    case (al_len(Name) >= 13) of
+        true ->
+            case (al_len(Name) =< 14) of
+                true ->
+                    case al_truthy(string_eq_at(Name, 0, "rt_err_i64_r")) of
+                        true ->
+                            ((Name =:= "rt_err_i64_r0") orelse
+                                (Name =:= "rt_err_i64_r1") orelse
+                                (Name =:= "rt_err_i64_r2") orelse
+                                (Name =:= "rt_err_i64_r3") orelse
+                                (Name =:= "rt_err_i64_r4") orelse
+                                (Name =:= "rt_err_i64_r5") orelse
+                                (Name =:= "rt_err_i64_r6") orelse
+                                (Name =:= "rt_err_i64_r7") orelse
+                                (Name =:= "rt_err_i64_r8") orelse
+                                (Name =:= "rt_err_i64_r9") orelse
+                                (Name =:= "rt_err_i64_r10") orelse
+                                (Name =:= "rt_err_i64_r11") orelse
+                                (Name =:= "rt_err_i64_r12") orelse
+                                (Name =:= "rt_err_i64_r13") orelse
+                                (Name =:= "rt_err_i64_r14") orelse
+                                (Name =:= "rt_err_i64_r15"));
+                        false -> nil
+                    end;
+                false -> nil
+            end;
+        false -> nil
+    end.
+
+%% Explicit audited `rt_err_*` noreturn trap definitions across core/Wave-1 runtimes (`src/xa_air_rt_{core,w1_data,w1_num_big,w1_sys_gc}.aln`)
+%% and M4b `rt_err_i64_r0..15` aliases; explicitly excludes returning helper `rt_err_i64_msg` and rejects unknown names.
+% local
+% -spec xct_rt_err_abort_p(string()) -> boolean().
+xct_rt_err_abort_p(Name) ->
+    case (al_len(Name) >= 9) of
+        true ->
+            case al_truthy(string_eq_at(Name, 0, "rt_err_")) of
+                true ->
+                    case (Name =:= "rt_err_pair") of
+                        AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
+                        _ ->
+                            case (Name =:= "rt_err_pair_val") of
+                                AlOr_2 when AlOr_2 =/= nil, AlOr_2 =/= false -> AlOr_2;
+                                _ ->
+                                    case (Name =:= "rt_err_not_num") of
+                                        AlOr_3 when AlOr_3 =/= nil, AlOr_3 =/= false -> AlOr_3;
+                                        _ ->
+                                            case (Name =:= "rt_err_not_num_val") of
+                                                AlOr_4 when AlOr_4 =/= nil, AlOr_4 =/= false -> AlOr_4;
+                                                _ ->
+                                                    case (Name =:= "rt_err_not_str") of
+                                                        AlOr_5 when AlOr_5 =/= nil, AlOr_5 =/= false -> AlOr_5;
+                                                        _ ->
+                                                            case (Name =:= "rt_err_not_str_val") of
+                                                                AlOr_6 when AlOr_6 =/= nil, AlOr_6 =/= false -> AlOr_6;
+                                                                _ ->
+                                                                    case (Name =:= "rt_err_not_vec") of
+                                                                        AlOr_7 when AlOr_7 =/= nil, AlOr_7 =/= false -> AlOr_7;
+                                                                        _ ->
+                                                                            case (Name =:= "rt_err_str_big") of
+                                                                                AlOr_8 when AlOr_8 =/= nil, AlOr_8 =/= false -> AlOr_8;
+                                                                                _ ->
+                                                                                    case (Name =:= "rt_err_str_big_val") of
+                                                                                        AlOr_9 when AlOr_9 =/= nil, AlOr_9 =/= false -> AlOr_9;
+                                                                                        _ ->
+                                                                                            case (Name =:= "rt_err_arity") of
+                                                                                                AlOr_10 when AlOr_10 =/= nil, AlOr_10 =/= false -> AlOr_10;
+                                                                                                _ ->
+                                                                                                    case (Name =:= "rt_err_arity_clo") of
+                                                                                                        AlOr_11 when AlOr_11 =/= nil, AlOr_11 =/= false -> AlOr_11;
+                                                                                                        _ ->
+                                                                                                            case (Name =:= "rt_err_notfn") of
+                                                                                                                AlOr_12 when AlOr_12 =/= nil, AlOr_12 =/= false -> AlOr_12;
+                                                                                                                _ ->
+                                                                                                                    case (Name =:= "rt_err_user") of
+                                                                                                                        AlOr_13 when AlOr_13 =/= nil, AlOr_13 =/= false -> AlOr_13;
+                                                                                                                        _ ->
+                                                                                                                            case (Name =:= "rt_err_type") of
+                                                                                                                                AlOr_14 when AlOr_14 =/= nil, AlOr_14 =/= false -> AlOr_14;
+                                                                                                                                _ ->
+                                                                                                                                    case (Name =:= "rt_err_type_val") of
+                                                                                                                                        AlOr_15 when AlOr_15 =/= nil, AlOr_15 =/= false -> AlOr_15;
+                                                                                                                                        _ ->
+                                                                                                                                            case (Name =:= "rt_err_i64raw_ovf") of
+                                                                                                                                                AlOr_16 when AlOr_16 =/= nil, AlOr_16 =/= false -> AlOr_16;
+                                                                                                                                                _ ->
+                                                                                                                                                    case (Name =:= "rt_err_i64_val") of
+                                                                                                                                                        AlOr_17 when AlOr_17 =/= nil, AlOr_17 =/= false -> AlOr_17;
+                                                                                                                                                        _ ->
+                                                                                                                                                            case (Name =:= "rt_err_catch_depth") of
+                                                                                                                                                                AlOr_18 when AlOr_18 =/= nil, AlOr_18 =/= false -> AlOr_18;
+                                                                                                                                                                _ ->
+                                                                                                                                                                    case (Name =:= "rt_err_expects") of
+                                                                                                                                                                        AlOr_19 when AlOr_19 =/= nil, AlOr_19 =/= false -> AlOr_19;
+                                                                                                                                                                        _ ->
+                                                                                                                                                                            case (Name =:= "rt_err_len_type") of
+                                                                                                                                                                                AlOr_20 when AlOr_20 =/= nil, AlOr_20 =/= false -> AlOr_20;
+                                                                                                                                                                                _ ->
+                                                                                                                                                                                    case (Name =:= "rt_err_not_map") of
+                                                                                                                                                                                        AlOr_21 when AlOr_21 =/= nil, AlOr_21 =/= false -> AlOr_21;
+                                                                                                                                                                                        _ ->
+                                                                                                                                                                                            case (Name =:= "rt_err_not_slice") of
+                                                                                                                                                                                                AlOr_22 when AlOr_22 =/= nil, AlOr_22 =/= false -> AlOr_22;
+                                                                                                                                                                                                _ ->
+                                                                                                                                                                                                    case (Name =:= "rt_err_depth") of
+                                                                                                                                                                                                        AlOr_23 when AlOr_23 =/= nil, AlOr_23 =/= false -> AlOr_23;
+                                                                                                                                                                                                        _ ->
+                                                                                                                                                                                                            case (Name =:= "rt_err_i32_rng") of
+                                                                                                                                                                                                                AlOr_24 when AlOr_24 =/= nil, AlOr_24 =/= false -> AlOr_24;
+                                                                                                                                                                                                                _ ->
+                                                                                                                                                                                                                    case (Name =:= "rt_err_u8_rng") of
+                                                                                                                                                                                                                        AlOr_25 when AlOr_25 =/= nil, AlOr_25 =/= false -> AlOr_25;
+                                                                                                                                                                                                                        _ ->
+                                                                                                                                                                                                                            case (Name =:= "rt_err_vsz") of
+                                                                                                                                                                                                                                AlOr_26 when AlOr_26 =/= nil, AlOr_26 =/= false -> AlOr_26;
+                                                                                                                                                                                                                                _ ->
+                                                                                                                                                                                                                                    case (Name =:= "rt_err_not_f64") of
+                                                                                                                                                                                                                                        AlOr_27 when AlOr_27 =/= nil, AlOr_27 =/= false -> AlOr_27;
+                                                                                                                                                                                                                                        _ ->
+                                                                                                                                                                                                                                            case (Name =:= "rt_err_not_i64v") of
+                                                                                                                                                                                                                                                AlOr_28 when AlOr_28 =/= nil, AlOr_28 =/= false -> AlOr_28;
+                                                                                                                                                                                                                                                _ ->
+                                                                                                                                                                                                                                                    case (Name =:= "rt_err_not_f64v") of
+                                                                                                                                                                                                                                                        AlOr_29 when AlOr_29 =/= nil, AlOr_29 =/= false -> AlOr_29;
+                                                                                                                                                                                                                                                        _ ->
+                                                                                                                                                                                                                                                            case (Name =:= "rt_err_not_f32v") of
+                                                                                                                                                                                                                                                                AlOr_30 when AlOr_30 =/= nil, AlOr_30 =/= false -> AlOr_30;
+                                                                                                                                                                                                                                                                _ ->
+                                                                                                                                                                                                                                                                    case (Name =:= "rt_err_not_i32v") of
+                                                                                                                                                                                                                                                                        AlOr_31 when AlOr_31 =/= nil, AlOr_31 =/= false -> AlOr_31;
+                                                                                                                                                                                                                                                                        _ ->
+                                                                                                                                                                                                                                                                            case (Name =:= "rt_err_not_u8v") of
+                                                                                                                                                                                                                                                                                AlOr_32 when AlOr_32 =/= nil, AlOr_32 =/= false -> AlOr_32;
+                                                                                                                                                                                                                                                                                _ ->
+                                                                                                                                                                                                                                                                                    case (Name =:= "rt_err_f32add_len") of
+                                                                                                                                                                                                                                                                                        AlOr_33 when AlOr_33 =/= nil, AlOr_33 =/= false -> AlOr_33;
+                                                                                                                                                                                                                                                                                        _ ->
+                                                                                                                                                                                                                                                                                            case (Name =:= "rt_err_i32add_len") of
+                                                                                                                                                                                                                                                                                                AlOr_34 when AlOr_34 =/= nil, AlOr_34 =/= false -> AlOr_34;
+                                                                                                                                                                                                                                                                                                _ ->
+                                                                                                                                                                                                                                                                                                    case (Name =:= "rt_err_nul") of
+                                                                                                                                                                                                                                                                                                        AlOr_35 when AlOr_35 =/= nil, AlOr_35 =/= false -> AlOr_35;
+                                                                                                                                                                                                                                                                                                        _ ->
+                                                                                                                                                                                                                                                                                                            case (Name =:= "rt_err_io") of
+                                                                                                                                                                                                                                                                                                                AlOr_36 when AlOr_36 =/= nil, AlOr_36 =/= false -> AlOr_36;
+                                                                                                                                                                                                                                                                                                                _ ->
+                                                                                                                                                                                                                                                                                                                    case (Name =:= "rt_err_f64_int") of
+                                                                                                                                                                                                                                                                                                                        AlOr_37 when AlOr_37 =/= nil, AlOr_37 =/= false -> AlOr_37;
+                                                                                                                                                                                                                                                                                                                        _ ->
+                                                                                                                                                                                                                                                                                                                            case (Name =:= "rt_err_arena_depth") of
+                                                                                                                                                                                                                                                                                                                                AlOr_38 when AlOr_38 =/= nil, AlOr_38 =/= false -> AlOr_38;
+                                                                                                                                                                                                                                                                                                                                _ ->
+                                                                                                                                                                                                                                                                                                                                    xct_rt_err_r_alias_p(Name)
+                                                                                                                                                                                                                                                                                                                            end
+                                                                                                                                                                                                                                                                                                                    end
+                                                                                                                                                                                                                                                                                                            end
+                                                                                                                                                                                                                                                                                                    end
+                                                                                                                                                                                                                                                                                            end
+                                                                                                                                                                                                                                                                                    end
+                                                                                                                                                                                                                                                                            end
+                                                                                                                                                                                                                                                                    end
+                                                                                                                                                                                                                                                            end
+                                                                                                                                                                                                                                                    end
+                                                                                                                                                                                                                                            end
+                                                                                                                                                                                                                                    end
+                                                                                                                                                                                                                            end
+                                                                                                                                                                                                                    end
+                                                                                                                                                                                                            end
+                                                                                                                                                                                                    end
+                                                                                                                                                                                            end
+                                                                                                                                                                                    end
+                                                                                                                                                                            end
+                                                                                                                                                                    end
+                                                                                                                                                            end
+                                                                                                                                                    end
+                                                                                                                                            end
+                                                                                                                                    end
+                                                                                                                            end
+                                                                                                                    end
+                                                                                                            end
+                                                                                                    end
+                                                                                            end
+                                                                                    end
+                                                                            end
+                                                                    end
+                                                            end
+                                                    end
+                                            end
+                                    end
+                            end
+                    end;
+                false -> nil
+            end;
+        false -> nil
+    end.
+
+%% Explicit audited noreturn runtime abort traps and aliases across supported runtimes (zero prefix wildcards;
+%% excludes returning helpers such as `rt_err_i64_msg` and fails closed on unknown or non-trap names).
+% -spec xct_rt_abort_p(string()) -> boolean().
+xct_rt_abort_p(Name) ->
+    case (al_len(Name) >= 9) of
+        true ->
+            case al_truthy(string_eq_at(Name, 0, "rt_")) of
+                true ->
+                    case (Name =:= "rt_prim_oob") of
+                        AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
+                        _ ->
+                            case (Name =:= "rt_prim_oob_val") of
+                                AlOr_2 when AlOr_2 =/= nil, AlOr_2 =/= false -> AlOr_2;
+                                _ ->
+                                    case (Name =:= "rt_div_zero") of
+                                        AlOr_3 when AlOr_3 =/= nil, AlOr_3 =/= false -> AlOr_3;
+                                        _ ->
+                                            case (Name =:= "rt_b_error") of
+                                                AlOr_4 when AlOr_4 =/= nil, AlOr_4 =/= false -> AlOr_4;
+                                                _ ->
+                                                    case (Name =:= "rt_sb_stack_err") of
+                                                        AlOr_5 when AlOr_5 =/= nil, AlOr_5 =/= false -> AlOr_5;
+                                                        _ ->
+                                                            case (Name =:= "rt_sb_cap_err") of
+                                                                AlOr_6 when AlOr_6 =/= nil, AlOr_6 =/= false -> AlOr_6;
+                                                                _ ->
+                                                                    case (Name =:= "rt_sandbox_fuel_err") of
+                                                                        AlOr_7 when AlOr_7 =/= nil, AlOr_7 =/= false -> AlOr_7;
+                                                                        _ ->
+                                                                            case (Name =:= "rt_sandbox_stack_err") of
+                                                                                AlOr_8 when AlOr_8 =/= nil, AlOr_8 =/= false -> AlOr_8;
+                                                                                _ ->
+                                                                                    case (Name =:= "rt_sandbox_mem_err") of
+                                                                                        AlOr_9 when AlOr_9 =/= nil, AlOr_9 =/= false -> AlOr_9;
+                                                                                        _ ->
+                                                                                            case (Name =:= "rt_gc_oom") of
+                                                                                                AlOr_10 when AlOr_10 =/= nil, AlOr_10 =/= false -> AlOr_10;
+                                                                                                _ ->
+                                                                                                    case (Name =:= "rt_fatal_str") of
+                                                                                                        AlOr_11 when AlOr_11 =/= nil, AlOr_11 =/= false -> AlOr_11;
+                                                                                                        _ ->
+                                                                                                            case (Name =:= "rt_fatal_str_plain") of
+                                                                                                                AlOr_12 when AlOr_12 =/= nil, AlOr_12 =/= false -> AlOr_12;
+                                                                                                                _ ->
+                                                                                                                    case (Name =:= "rt_bad_ret") of
+                                                                                                                        AlOr_13 when AlOr_13 =/= nil, AlOr_13 =/= false -> AlOr_13;
+                                                                                                                        _ ->
+                                                                                                                            case (Name =:= "rt_bytes_notstr") of
+                                                                                                                                AlOr_14 when AlOr_14 =/= nil, AlOr_14 =/= false -> AlOr_14;
+                                                                                                                                _ ->
+                                                                                                                                    xct_rt_err_abort_p(Name)
+                                                                                                                            end
+                                                                                                                    end
+                                                                                                            end
+                                                                                                    end
+                                                                                            end
+                                                                                    end
+                                                                            end
+                                                                    end
+                                                            end
+                                                    end
+                                            end
+                                    end
+                            end
+                    end;
+                false -> nil
+            end;
+        false -> nil
+    end.
+
 %% Summary class of a runtime helper, or nil when it has no audited constant-time summary.
 % -spec xct_rt_kind(string()) -> any().
 xct_rt_kind(Name) ->
@@ -1566,13 +1884,15 @@ xct_rt_kind(Name) ->
                                                                                                                         true -> "meta0";
                                                                                                                         false -> case (Name =:= "rt_b_fxmulhi") of
                                                                                                                             true -> "mulhi";
-                                                                                                                            false -> case ((Name =:= "rt_prim_oob") orelse
-                                                                                                                                (Name =:= "rt_b_error") orelse
-                                                                                                                                (Name =:= "rt_sb_stack_err") orelse
-                                                                                                                                (Name =:= "rt_div_zero") orelse
-                                                                                                                                al_truthy(xav_str_starts_with_p(Name, "rt_err_"))) of
-                                                                                                                                true -> "abort";
-                                                                                                                                false -> nil
+                                                                                                                            false -> case (Name =:= "rt_val_to_raw_i64") of
+                                                                                                                                true -> "unbox";
+                                                                                                                                false -> case (Name =:= "rt_i64_to_val") of
+                                                                                                                                    true -> "box";
+                                                                                                                                    false -> case al_truthy(xct_rt_abort_p(Name)) of
+                                                                                                                                        true -> "abort";
+                                                                                                                                        false -> nil
+                                                                                                                                    end
+                                                                                                                                end
                                                                                                                             end
                                                                                                                         end
                                                                                                                     end
@@ -1665,6 +1985,32 @@ end}
             end
         end
     end.
+
+%% Only the fixnum fast path of `rt_val_to_raw_i64` is modeled (an arithmetic shift by 3 keeping taint and provenance);
+%% an unproven tag may take the BigInt path, which reads through the pointer and is not modeled: fail closed.
+% -spec xct_rt_unbox(xai_cfg_map(), any(), string(), string()) -> any().
+xct_rt_unbox(C, V, Name, Where) ->
+    {values, case al_truthy(xct_fixnum_p(V)) of
+    true -> C;
+    false ->
+        xct_viol(
+            C,
+            (Where ++ ": value of unproven type passed to " ++ Name ++ " (BigInt path not modeled, fail closed)")
+        )
+end, xct_shr_k(V, 3, true), true}.
+
+%% Only the non-allocating path of `rt_i64_to_val` is modeled (a shift by 3 keeping taint and provenance); a raw value
+%% outside proven signed 61-bit range may allocate a BigInt and run the GC, which is not modeled: fail closed.
+% -spec xct_rt_box(xai_cfg_map(), any(), string(), string()) -> any().
+xct_rt_box(C, R, Name, Where) ->
+    {values, case al_truthy(xct_fx(R)) of
+    true -> C;
+    false ->
+        xct_viol(
+            C,
+            (Where ++ ": raw value of unproven fixnum range passed to " ++ Name ++ " (allocating path not modeled, fail closed)")
+        )
+end, xct_shl_k(R, 3), true}.
 
 %% Apply the CT summary of a writing or allocating helper class to args; site names a fresh region.
 % -spec xct_rt_write(xai_cfg_map(), string(), string(), list(), string(), string()) -> any().
@@ -2593,8 +2939,14 @@ xct_rt_apply(C, Name, Args, Site, Where) ->
             xct_s(xct_arg(Args, 1))
     end
 ), true};
-                        false -> {values, C2_1, R_1} = xct_rt_write(C, Kind, Name, Args, Site, Where),
-                        {values, C2_1, R_1, true}
+                        false -> case (Kind =:= "unbox") of
+                            true -> xct_rt_unbox(C, xct_arg(Args, 0), Name, Where);
+                            false -> case (Kind =:= "box") of
+                                true -> xct_rt_box(C, xct_arg(Args, 0), Name, Where);
+                                false -> {values, C2_1, R_1} = xct_rt_write(C, Kind, Name, Args, Site, Where),
+                                {values, C2_1, R_1, true}
+                            end
+                        end
                     end
                 end
             end
@@ -3160,13 +3512,15 @@ xct_opnd(C, X) ->
         end
     end.
 
-%% Value of SSA name n refined by dominating "t0:n" (tag-0 fixnum word) and "ub:n" (0 <= n < 2^16) branch facts.
+%% Value of SSA name n refined by dominating "t0:n" (tag-0 fixnum word), "fx:n" (0 <= n < 2^60), and "ub:n"
+%% (0 <= n < 2^16) branch facts for public pure scalars. Secret values and pointers are never narrowed by range facts.
 % -spec xct_tag0_refine(xai_cfg_map(), string(), any()) -> any().
 xct_tag0_refine(C, N, V) ->
     case (V =:= nil orelse V =:= []) of
         true -> V;
         false ->
             F = maps:get("facts", C, nil),
+            Vn = al_map_get_or(maps:get("loc", C, nil), N, N),
             V1 = case maps:is_key(("t0:" ++ N), F) of
                 true ->
                     R = xct_mk(
@@ -3187,12 +3541,18 @@ xct_tag0_refine(C, N, V) ->
                     );
                 false -> V
             end,
-            case (al_truthy(xct_nn(V1)) andalso
-                al_null(xct_rs(V1)) andalso
-                al_null(xct_so(V1)) andalso
-                maps:is_key(("ub:" ++ N), F)) of
-                true -> xct_with_nn(xct_mk(xct_s(V1), xct_kz(V1), xct_ko(V1), true, true, nil, nil));
+            V2 = case ((not al_truthy(xct_s(V1))) andalso
+                al_truthy(xct_scalar_p(V1)) andalso
+                (maps:is_key(("fx:" ++ N), F) orelse maps:is_key(("fx:" ++ Vn), F))) of
+                true -> xct_with_nn(al_put(V1, 4, true));
                 false -> V1
+            end,
+            case ((not al_truthy(xct_s(V2))) andalso
+                al_truthy(xct_nn(V2)) andalso
+                al_truthy(xct_scalar_p(V2)) andalso
+                (maps:is_key(("ub:" ++ N), F) orelse maps:is_key(("ub:" ++ Vn), F))) of
+                true -> xct_with_nn(xct_mk(nil, xct_kz(V2), xct_ko(V2), true, true, nil, nil));
+                false -> V2
             end
     end.
 
@@ -3295,15 +3655,25 @@ xct_type_of(X) ->
         false -> "i64"
     end.
 
-%% Loaded value for type ty with region taint s and content range flag fx.
+%% Loaded value for type ty with region taint s and content range flag fx. Signed sub-64-bit loads (i8/i16/i32)
+%% sign-extend into 64-bit registers (fx = t, no hz/nn); f32/f64 loads carry arbitrary float bits (no zext/fx).
 % -spec xct_loaded(string(), any(), any()) -> any().
 xct_loaded(Ty, S, Fx) ->
     W = xct_ty_width(Ty),
     case ((Ty =:= "val") orelse (Ty =:= "ptr")) of
         true -> xct_mk(S, 0, 0, nil, nil, xct_unk_rs(), nil);
-        false -> case (W < 64) of
-            true -> xct_zext(xct_mk(S, 0, 0, nil, nil, nil, nil), W);
-            false -> xct_mk(S, 0, 0, nil, Fx, nil, nil)
+        false -> case ((Ty =:= "f32") orelse (Ty =:= "f64")) of
+            true -> xct_mk(S, 0, 0, nil, nil, nil, nil);
+            false -> case ((Ty =:= "i8") orelse (Ty =:= "i16") orelse (Ty =:= "i32")) of
+                true -> xct_mk(S, 0, 0, nil, true, nil, nil);
+                false -> case (W < 64) of
+                    true -> xct_zext(xct_mk(S, 0, 0, nil, nil, nil, nil), W);
+                    false -> case ((Ty =:= "i64") orelse (Ty =:= "u64")) of
+                        true -> xct_mk(S, 0, 0, nil, Fx, nil, nil);
+                        false -> xct_mk(S, 0, 0, nil, nil, nil, nil)
+                    end
+                end
+            end
         end
     end.
 
@@ -3369,6 +3739,41 @@ xct_addr_check(C, Op, Base, Idx, Dav) ->
         false -> C2
     end.
 
+%% Known fixnum byte scale of l.loadx/l.storex (immediate or fully-known constant SSA value), or nil when dynamic.
+xct_idx_scale(ScOp, Scav) ->
+    Ki = xct_imm(ScOp),
+    case (not (Ki =:= nil orelse Ki =:= [])) of
+        true -> Ki;
+        false -> case ((not (Scav =:= nil orelse Scav =:= [])) andalso al_truthy(xct_known_p(Scav))) of
+            true -> xct_ko(Scav);
+            false -> nil
+        end
+    end.
+
+%% True when non-negative index idx (proven by nn0) scaled by byte multiplier sc cannot wrap signed 64-bit arithmetic:
+%% scale 0 or 1 never wraps; larger positive scales require a pure scalar with a proven upper bound below 2^63 / sc.
+% -spec xct_scaled_idx_nn_p(any(), boolean(), any()) -> boolean().
+xct_scaled_idx_nn_p(Idx, Nn0, Sc) ->
+    case ((not al_truthy(Nn0)) orelse (not al_truthy(fixnump(Sc))) orelse (Sc < 0)) of
+        true -> nil;
+        false -> case (Sc =< 1) of
+            true -> true;
+            false -> case (not al_truthy(xct_scalar_p(Idx))) of
+                true -> nil;
+                false -> case (al_truthy(xct_hz(Idx)) andalso (Sc =< 65536)) of
+                    true -> true;
+                    false -> case (al_truthy(xct_sm(Idx)) andalso (Sc =< 32)) of
+                        true -> true;
+                        false -> case (al_truthy(xct_fx(Idx)) andalso (Sc =< 8)) of
+                            true -> true;
+                            false -> nil
+                        end
+                    end
+                end
+            end
+        end
+    end.
+
 %% Transfer and sink checks for l.load / l.loadx and their ordered variants.
 % -spec xct_eval_load(xai_cfg_map(), string(), list(), list()) -> any().
 xct_eval_load(C, Op, Dsts, Args) ->
@@ -3380,13 +3785,26 @@ xct_eval_load(C, Op, Dsts, Args) ->
         true -> xct_opnd(C, al_nth(1, Sh));
         false -> xct_const(0)
     end,
+    Scav = case al_truthy(Indexed) of
+        true -> xct_opnd(C, al_nth(2, Sh));
+        false -> xct_const(1)
+    end,
     Dav = xct_disp_av(C, al_nth(3, Sh)),
-    case (not al_truthy(xct_all_p([Base, Idx, Dav]))) of
+    case (not al_truthy(xct_all_p([Base, Idx, Scav, Dav]))) of
         true -> C;
         false ->
-            C2 = xct_addr_check(C, Op, Base, Idx, Dav),
+            C2a = xct_addr_check(C, Op, Base, Idx, Dav),
+            C2 = case (al_truthy(Indexed) andalso al_truthy(xct_s(Scav))) of
+                true -> xct_viol(C2a, (xct_where(C2a) ++ ": secret scale in " ++ Op ++ " (secret table lookup)"));
+                false -> C2a
+            end,
+            IdxNn = case al_truthy(Indexed) of
+                true ->
+                    xct_scaled_idx_nn_p(Idx, xct_idx_nn_p(C, al_nth(1, Sh), Idx), xct_idx_scale(al_nth(2, Sh), Scav));
+                false -> nil
+            end,
             Orel = xct_orel_w(
-                xct_objrel(Base, xct_disp_of(al_nth(3, Sh)), Indexed, xct_idx_nn_p(C, al_nth(1, Sh), Idx)),
+                xct_objrel(Base, xct_disp_of(al_nth(3, Sh)), Indexed, IdxNn),
                 (al_wrap((xct_ty_width(Ty) + 7)) bsr 3)
             ),
             {values, S, Fx} = xct_rg_read_word(
@@ -3408,7 +3826,9 @@ xct_eval_load(C, Op, Dsts, Args) ->
                 Dsts,
                 case (not (Fv =:= nil orelse Fv =:= [])) of
                     true -> Fv;
-                    false -> case ((not al_truthy(Indexed)) andalso al_truthy(xct_meta_load_p(C2, Base, Orel))) of
+                    false -> case ((not al_truthy(Indexed)) andalso
+                        ((Ty =:= "i64") orelse (Ty =:= "u64")) andalso
+                        al_truthy(xct_meta_load_p(C2, Base, Orel, 8))) of
                         true -> xct_meta_av(V, Orel);
                         false -> V
                     end
@@ -3459,6 +3879,10 @@ xct_eval_store(C, Op, Args) ->
         true -> xct_opnd(C, al_nth(1, Sh));
         false -> xct_const(0)
     end,
+    Scav = case al_truthy(Indexed) of
+        true -> xct_opnd(C, al_nth(2, Sh));
+        false -> xct_const(1)
+    end,
     Dav = xct_disp_av(C, al_nth(3, Sh)),
     Val = case al_null(al_nth(4, Sh)) of
         true -> nil;
@@ -3466,20 +3890,21 @@ xct_eval_store(C, Op, Args) ->
     end,
     case al_null(al_nth(4, Sh)) of
         true -> xct_viol(C, (xct_where(C) ++ ": malformed " ++ Op ++ " (no stored value)"));
-        false -> case (not al_truthy(xct_all_p([Base, Idx, Dav, Val]))) of
+        false -> case (not al_truthy(xct_all_p([Base, Idx, Scav, Dav, Val]))) of
             true -> C;
-            false -> C2 = xct_addr_check(C, Op, Base, Idx, Dav),
+            false -> C2a = xct_addr_check(C, Op, Base, Idx, Dav),
+            C2 = case (al_truthy(Indexed) andalso al_truthy(xct_s(Scav))) of
+                true -> xct_viol(C2a, (xct_where(C2a) ++ ": secret scale in " ++ Op ++ " (secret table lookup)"));
+                false -> C2a
+            end,
             Fx = case (Ty =:= "i64") of true -> xct_fx(Val); false -> nil end,
             W = (al_wrap((xct_ty_width(Ty) + 7)) bsr 3),
-            Orel = xct_orel_w(
-                xct_objrel(
-                    Base,
-                    xct_disp_of(al_nth(3, Sh)),
-                    Indexed,
-                    case al_truthy(Indexed) of true -> xct_idx_nn_p(C, al_nth(1, Sh), Idx); false -> nil end
-                ),
-                W
-            ),
+            IdxNn = case al_truthy(Indexed) of
+                true ->
+                    xct_scaled_idx_nn_p(Idx, xct_idx_nn_p(C, al_nth(1, Sh), Idx), xct_idx_scale(al_nth(2, Sh), Scav));
+                false -> nil
+            end,
+            Orel = xct_orel_w(xct_objrel(Base, xct_disp_of(al_nth(3, Sh)), Indexed, IdxNn), W),
             xct_heap_store(
                 C2,
                 xct_base_ids(Base),
@@ -3518,18 +3943,24 @@ xct_store_taint(C, V) ->
                 ((not al_null(xct_rs(V))) andalso maps:is_key("tcb", xct_rs(V))))
     end.
 
-%% Shift transfer: constant counts keep known bits and the shl/sar fixnum identity (block-local: it holds only while
-%% the operand is currently a fixnum, which a later pass may widen); secret variable counts are sinks.
+%% Shift transfer: 64-bit constants (count reduced mod 64 per AIR/ISA semantics) keep known bits and the
+%% block-local shl/sar identity, plus non-wrapping public pure-scalar shl-3 metadata for UB back-propagation.
+%% Narrow results can sign-extend, so keep only their taint. Secret variable counts remain sinks.
 % -spec xct_eval_shift(xai_cfg_map(), string(), string(), list()) -> any().
 xct_eval_shift(C, Op, Dst, Args) ->
     A = xct_opnd(C, al_nth(0, Args)),
-    K = xct_imm(al_nth(1, Args)),
+    Ki = xct_imm(al_nth(1, Args)),
+    K = case (Ki =:= nil orelse Ki =:= []) of
+        true -> nil;
+        false -> (Ki band 63)
+    end,
     Cnt = xct_opnd(C, al_nth(1, Args)),
+    Narrow = (xct_ty_width(al_map_get_or(maps:get("tys", C, nil), Dst, "i64")) < 64),
     case (not al_truthy(xct_all_p([A, Cnt]))) of
         true -> C;
         false -> case (K =:= nil orelse K =:= []) of
             true -> R0 = xct_data([A, Cnt]),
-            R = case ((Op =:= "l.sar") andalso al_truthy(xct_fx(A))) of
+            R = case ((not al_truthy(Narrow)) andalso (Op =:= "l.sar") andalso al_truthy(xct_fx(A))) of
                 true -> al_put(R0, 4, true);
                 false -> R0
             end,
@@ -3541,50 +3972,61 @@ xct_eval_shift(C, Op, Dst, Args) ->
                 Dst,
                 R
             );
-            false -> case (Op =:= "l.shl") of
-                true -> C1 = case al_truthy(xct_fx(A)) of
-                    true -> al_put(C, "cdefs", al_put(maps:get("cdefs", C, nil), ("sh3:" ++ Dst), xct_vn(C, al_nth(0, Args))));
-                    false -> C
-                end,
-                xct_def(
-                    case (K =:= 3) of
-                        true -> C1;
+            false -> case al_truthy(Narrow) of
+                true -> xct_def(C, Dst, xct_data([A, Cnt]));
+                false -> case (Op =:= "l.shl") of
+                    true -> X0 = al_nth(0, Args),
+                    C1 = case ((K =:= 3) andalso al_truthy(xct_fx(A))) of
+                        true -> al_put(C, "cdefs", al_put(maps:get("cdefs", C, nil), ("sh3:" ++ Dst), xct_vn(C, X0)));
                         false -> C
                     end,
-                    Dst,
-                    xct_shl_k(A, K)
-                );
-                false -> Src = xct_vn(C, al_nth(0, Args)),
-                Orig = case ((Op =:= "l.sar") andalso (K =:= 3) andalso (not (Src =:= nil orelse Src =:= []))) of
-                    true -> maps:get(("sh3:" ++ Src), maps:get("cdefs", C, nil), nil);
-                    false -> nil
-                end,
-                C1_1 = case (Orig =:= nil orelse Orig =:= []) of
-                    true -> C;
-                    false -> xct_loc_alias(C, Dst, Orig, true)
-                end,
-                xct_def(C1_1, Dst, xct_shr_k(A, K, (Op =:= "l.sar")))
+                    C2 = case ((K =:= 3) andalso
+                        is_atom(X0) andalso
+                        (not (X0 =:= nil orelse X0 =:= [])) andalso
+                        (not (X0 =:= true)) andalso
+                        (not al_truthy(xct_s(A))) andalso
+                        al_truthy(xct_scalar_p(A)) andalso
+                        al_truthy(xct_nn(A)) andalso
+                        al_truthy(xct_fx(A))) of
+                        true -> al_put(C1, "cdefs", al_put(maps:get("cdefs", C1, nil), ("sh3u:" ++ Dst), [al_str(X0), xct_vn(C, X0)]));
+                        false -> C1
+                    end,
+                    xct_def(C2, Dst, xct_shl_k(A, K));
+                    false -> Src = xct_vn(C, al_nth(0, Args)),
+                    Orig = case ((Op =:= "l.sar") andalso (K =:= 3) andalso (not (Src =:= nil orelse Src =:= []))) of
+                        true -> maps:get(("sh3:" ++ Src), maps:get("cdefs", C, nil), nil);
+                        false -> nil
+                    end,
+                    C1_1 = case (Orig =:= nil orelse Orig =:= []) of
+                        true -> C;
+                        false -> xct_loc_alias(C, Dst, Orig, true)
+                    end,
+                    xct_def(C1_1, Dst, xct_shr_k(A, K, (Op =:= "l.sar")))
+                end
             end
         end
     end.
 
-%% Abstract sum a + b, non-negative when one operand (or its block-local alias) is non-negative and below a constant
-%% (a "ub:" branch fact) and the other is a known constant below 2^16: their sum stays below 2^63, so it cannot wrap.
+%% Abstract sum a + b for 64-bit pure scalars, non-negative when one operand (or its block-local alias) is non-negative
+%% and below a constant (a "ub:" branch fact) and the other is a known constant below 2^16: their sum cannot wrap.
 % -spec xct_add_nn(xai_cfg_map(), any(), any(), any(), any()) -> any().
 xct_add_nn(C, Xa, A, Xb, B) ->
     R = xct_addsub(A, B, nil),
     UbP = fun(X, V) -> Vn = xct_vn(C, X),
         case al_truthy(xct_nn(V)) of
             true ->
-                ((is_atom(X) andalso
-                        (not (X =:= nil orelse X =:= [])) andalso
-                        maps:is_key(("ub:" ++ al_str(X)), maps:get("facts", C, nil))) orelse
-                    ((not (Vn =:= nil orelse Vn =:= [])) andalso
-                        maps:is_key(("ub:" ++ Vn), maps:get("facts", C, nil))));
+                ((not al_truthy(xct_s(V))) andalso
+                    ((is_atom(X) andalso
+                            (not (X =:= nil orelse X =:= [])) andalso
+                            maps:is_key(("ub:" ++ al_str(X)), maps:get("facts", C, nil))) orelse
+                        ((not (Vn =:= nil orelse Vn =:= [])) andalso
+                            maps:is_key(("ub:" ++ Vn), maps:get("facts", C, nil)))));
             false -> nil
         end end,
-    case ((al_truthy(UbP(Xa, A)) andalso al_truthy(xct_known_p(B)) andalso al_truthy(xct_nn(B))) orelse
-        (al_truthy(UbP(Xb, B)) andalso al_truthy(xct_known_p(A)) andalso al_truthy(xct_nn(A)))) of
+    case (al_truthy(xct_scalar_p(A)) andalso
+        al_truthy(xct_scalar_p(B)) andalso
+        ((al_truthy(UbP(Xa, A)) andalso al_truthy(xct_known_p(B)) andalso al_truthy(xct_nn(B))) orelse
+            (al_truthy(UbP(Xb, B)) andalso al_truthy(xct_known_p(A)) andalso al_truthy(xct_nn(A))))) of
         true -> xct_with_nn(R);
         false -> R
     end.
@@ -3680,38 +4122,72 @@ xct_off_nn_p(C, Vn) ->
     case al_truthy(al_car(Lh)) of true -> al_nth(1, Lh); false -> nil end.
 
 %% Binary arithmetic/logic transfer (add, sub, mul, and, or, xor; divisions and dynamic rotr32 counts are sinks on secrets).
+%% Sub-64-bit integer results wrap and sign-extend to destination width, so fail closed on narrow widths.
 % -spec xct_eval_binop(xai_cfg_map(), string(), string(), list()) -> any().
 xct_eval_binop(C, Op, Dst, Args) ->
     A = xct_opnd(C, al_nth(0, Args)),
     B = xct_opnd(C, al_nth(1, Args)),
+    Narrow = (xct_ty_width(al_map_get_or(maps:get("tys", C, nil), Dst, "i64")) < 64),
     case (not al_truthy(xct_all_p([A, B]))) of
         true -> C;
         false -> case ((Op =:= "l.add") orelse (Op =:= "l.ptr.add")) of
-            true -> xct_def(
-                xct_off_alias(C, Dst, al_nth(0, Args), al_nth(1, Args), nil),
-                Dst,
-                xct_add_nn(C, al_nth(0, Args), A, al_nth(1, Args), B)
-            );
+            true -> case al_truthy(Narrow) of
+                true -> xct_def(C, Dst, xct_data([A, B]));
+                false ->
+                    xct_def(
+                        xct_off_alias(C, Dst, al_nth(0, Args), al_nth(1, Args), nil),
+                        Dst,
+                        xct_add_nn(C, al_nth(0, Args), A, al_nth(1, Args), B)
+                    )
+            end;
             false -> case (Op =:= "l.sub") of
-                true -> xct_def(xct_off_alias(C, Dst, al_nth(0, Args), al_nth(1, Args), true), Dst, xct_addsub(A, B, true));
+                true -> case al_truthy(Narrow) of
+                    true -> xct_def(C, Dst, xct_data([A, B]));
+                    false -> xct_def(xct_off_alias(C, Dst, al_nth(0, Args), al_nth(1, Args), true), Dst, xct_addsub(A, B, true))
+                end;
                 false -> case (Op =:= "l.mul") of
-                    true -> xct_def(C, Dst, xct_mul(A, B));
+                    true -> xct_def(
+                        C,
+                        Dst,
+                        case al_truthy(Narrow) of
+                            true -> xct_data([A, B]);
+                            false -> xct_mul(A, B)
+                        end
+                    );
                     false -> case (Op =:= "l.and") of
-                        true -> xct_def(
-                            case (is_atom(al_nth(0, Args)) andalso
-                                (not al_null(al_nth(0, Args))) andalso
-                                al_truthy(xct_known_p(B)) andalso
-                                (xct_ko(B) =:= 7)) of
-                                true -> al_put(C, "cdefs", al_put(maps:get("cdefs", C, nil), ("t7:" ++ Dst), al_str(al_nth(0, Args))));
-                                false -> C
-                            end,
-                            Dst,
-                            xct_and(A, B)
-                        );
+                        true -> case al_truthy(Narrow) of
+                            true -> xct_def(C, Dst, xct_data([A, B]));
+                            false ->
+                                xct_def(
+                                    case (is_atom(al_nth(0, Args)) andalso
+                                        (not al_null(al_nth(0, Args))) andalso
+                                        al_truthy(xct_known_p(B)) andalso
+                                        (xct_ko(B) =:= 7)) of
+                                        true -> al_put(C, "cdefs", al_put(maps:get("cdefs", C, nil), ("t7:" ++ Dst), al_str(al_nth(0, Args))));
+                                        false -> C
+                                    end,
+                                    Dst,
+                                    xct_and(A, B)
+                                )
+                        end;
                         false -> case (Op =:= "l.or") of
-                            true -> xct_def(C, Dst, xct_or(A, B));
+                            true -> xct_def(
+                                C,
+                                Dst,
+                                case al_truthy(Narrow) of
+                                    true -> xct_data([A, B]);
+                                    false -> xct_or(A, B)
+                                end
+                            );
                             false -> case (Op =:= "l.xor") of
-                                true -> xct_def(C, Dst, xct_xor(A, B));
+                                true -> xct_def(
+                                    C,
+                                    Dst,
+                                    case al_truthy(Narrow) of
+                                        true -> xct_data([A, B]);
+                                        false -> xct_xor(A, B)
+                                    end
+                                );
                                 false -> case ((Op =:= "l.rotr32") andalso al_null(xct_imm(al_nth(1, Args))) andalso al_truthy(xct_s(B))) of
                                     true -> xct_def(
                                         xct_viol(C, (xct_where(C) ++ ": secret variable shift count in " ++ Op)),
@@ -3750,67 +4226,121 @@ xct_eval_cmp(C, Op, Dst, Args) ->
         false ->
             Same = ((not (Va =:= nil orelse Va =:= [])) andalso (Va =:= Vb)),
             C1 = case (is_atom(al_nth(0, Args)) andalso (not al_null(al_nth(0, Args)))) of
-                true -> al_put(C, "cdefs", al_put(maps:get("cdefs", C, nil), Dst, [al_sub(Op, 2, al_len(Op)), al_str(al_nth(0, Args)), B, Va]));
+                true -> al_put(C, "cdefs", al_put(maps:get("cdefs", C, nil), Dst, [al_sub(Op, 2, al_len(Op)), al_str(al_nth(0, Args)), B, Va, A]));
                 false -> C
             end,
             xct_def(C1, Dst, xct_bool_av(xct_cmp_decide(al_sub(Op, 2, al_len(Op)), A, B, Same), A, B))
     end.
 
-%% Copy-like and conversion transfers (val.bits, fix.word, refine, tag, zext/sext/trunc, unary ops, select).
+%% Copy-like and conversion transfers (val.bits, fix.word, refine, addr, bitcast, tag, zext/sext/trunc, unary ops).
+%% Sub-64-bit l.trunc, narrow l.not, narrow l.bitcast, and non-widening narrow l.zext sign-extend, so fail closed.
 % -spec xct_eval_unop(xai_cfg_map(), string(), string(), list()) -> any().
 xct_eval_unop(C, Op, Dst, Args) ->
-    A = xct_opnd(
-        C,
-        case ((Op =:= "l.zext") orelse (Op =:= "l.sext") orelse (Op =:= "l.trunc")) of
-            true -> xct_last(Args);
-            false -> al_car(Args)
-        end
-    ),
-    case (A =:= nil orelse A =:= []) of
-        true -> C;
-        false -> case ((Op =:= "l.val.bits") orelse
-            (Op =:= "l.fix.word") orelse
-            (Op =:= "h.refine") orelse
-            (Op =:= "l.addr") orelse
-            (Op =:= "l.bitcast")) of
-            true -> xct_def(xct_loc_alias(C, Dst, xct_vn(C, al_car(Args)), xct_vn_local_p(C, al_car(Args))), Dst, A);
-            false -> case (Op =:= "l.tag") of
-                true -> Tg = (case al_null(xct_imm(al_nth(1, Args))) of
+    case (Args =:= nil orelse Args =:= []) of
+        true -> xct_viol(C, (xct_where(C) ++ ": malformed " ++ Op ++ " (no operand)"));
+        false ->
+            LastP = ((Op =:= "l.zext") orelse
+                (Op =:= "l.sext") orelse
+                (Op =:= "l.trunc") orelse
+                (Op =:= "l.bitcast")),
+            SrcOp = case al_truthy(LastP) of
+                true -> xct_last(Args);
+                false -> al_car(Args)
+            end,
+            A = xct_opnd(C, SrcOp),
+            Dty = al_map_get_or(maps:get("tys", C, nil), Dst, "i64"),
+            Dw = xct_ty_width(Dty),
+            Narrow = (Dw < 64),
+            case (A =:= nil orelse A =:= []) of
+                true -> C;
+                false -> case ((Op =:= "l.val.bits") orelse (Op =:= "l.fix.word") orelse (Op =:= "h.refine")) of
+                    true -> xct_def(xct_loc_alias(C, Dst, xct_vn(C, SrcOp), xct_vn_local_p(C, SrcOp)), Dst, A);
+                    false -> case (Op =:= "l.addr") of
+                        true -> Pa = xct_po(A),
+                        Npo = case (is_number(Pa) andalso (Pa >= 0)) of
+                            true -> al_wrap((Pa - (Pa band 7)));
+                            false -> nil
+                        end,
+                        R = xct_mk(
+                            xct_s(A),
+                            (xct_kz(A) bor 7),
+                            (xct_ko(A) band 65528),
+                            xct_hz(A),
+                            xct_fx(A),
+                            xct_mem_rs(A),
+                            nil
+                        ),
+                        xct_def(
+                            C,
+                            Dst,
+                            xct_with_po(
+                                case al_truthy(xct_nn(A)) of
+                                    true -> xct_with_nn(R);
+                                    false -> R
+                                end,
+                                Npo
+                            )
+                        );
+                        false -> case (Op =:= "l.bitcast") of
+                            true -> Tw = case (al_pairp(al_cdr(Args)) andalso al_pairp(al_car(Args))) of
+                                true -> xct_ty_width(xct_type_of(al_car(Args)));
+                                false -> 64
+                            end,
+                            case (al_truthy(Narrow) orelse (Tw < 64) orelse (Dty =:= "f64") orelse (Dty =:= "f32")) of
+                                true -> xct_def(C, Dst, xct_data([A]));
+                                false -> xct_def(xct_loc_alias(C, Dst, xct_vn(C, SrcOp), xct_vn_local_p(C, SrcOp)), Dst, A)
+                            end;
+                            false -> case (Op =:= "l.tag") of
+                                true -> Tg = (case al_null(xct_imm(al_nth(1, Args))) of
     true -> 0;
     false -> xct_imm(al_nth(1, Args))
 end band 7),
-                xct_def(
-                    C,
-                    Dst,
-                    xct_with_po(
-                        xct_mk(
-                            xct_s(A),
-                            ((xct_kz(A) band 65528) bor (Tg bxor 7)),
-                            ((xct_ko(A) band 65528) bor Tg),
-                            xct_hz(A),
-                            nil,
-                            xct_rs(A),
-                            nil
-                        ),
-                        xct_po_add(xct_po(A), Tg)
-                    )
-                );
-                false -> case (Op =:= "l.zext") of
-                    true -> xct_def(
-                        C,
-                        Dst,
-                        xct_zext(A, xct_ty_width(al_map_get_or(maps:get("tys", C, nil), al_str(xct_last(Args)), "i64")))
-                    );
-                    false -> case (Op =:= "l.trunc") of
-                        true -> xct_def(C, Dst, xct_zext(A, xct_ty_width(xct_type_of(al_car(Args)))));
-                        false -> case (Op =:= "l.not") of
-                            true -> xct_def(C, Dst, xct_not(A));
-                            false -> xct_def(C, Dst, xct_data([A]))
+                                xct_def(
+                                    C,
+                                    Dst,
+                                    xct_with_po(
+                                        xct_mk(
+                                            xct_s(A),
+                                            ((xct_kz(A) band 65528) bor (Tg bxor 7)),
+                                            ((xct_ko(A) band 65528) bor Tg),
+                                            xct_hz(A),
+                                            nil,
+                                            xct_rs(A),
+                                            nil
+                                        ),
+                                        xct_po_add(xct_po(A), Tg)
+                                    )
+                                );
+                                false -> case (Op =:= "l.zext") of
+                                    true -> Sw = xct_ty_width(al_map_get_or(maps:get("tys", C, nil), al_str(SrcOp), "i64")),
+                                    xct_def(
+                                        C,
+                                        Dst,
+                                        case (al_truthy(Narrow) andalso (Sw >= Dw)) of
+                                            true -> xct_data([A]);
+                                            false -> xct_zext(A, Sw)
+                                        end
+                                    );
+                                    false -> case (Op =:= "l.trunc") of
+                                        true -> xct_def(C, Dst, xct_data([A]));
+                                        false -> case (Op =:= "l.not") of
+                                            true -> xct_def(
+                                                C,
+                                                Dst,
+                                                case al_truthy(Narrow) of
+                                                    true -> xct_data([A]);
+                                                    false -> xct_not(A)
+                                                end
+                                            );
+                                            false -> xct_def(C, Dst, xct_data([A]))
+                                        end
+                                    end
+                                end
+                            end
                         end
                     end
                 end
             end
-        end
     end.
 
 %% l.select is the constant-time conditional move: the result joins both arms and the condition taint.
@@ -4391,11 +4921,53 @@ xct_eval_br(C, Args) ->
         end
     end.
 
+%% Extra "ub:" facts back-propagated from a block-local non-wrapping 64-bit shift y = x << 3 when y <= K < 2^16:
+%% 0 <= x < 2^60 implies 0 <= 8*x = y < 2^16, so 0 <= x < 2^13 < 2^16.
+% -spec xct_sh3_ub_facts(xai_cfg_map(), string(), any()) -> list().
+xct_sh3_ub_facts(C, Nm, Va) ->
+    Cdefs = maps:get("cdefs", C, nil),
+    Sh = case maps:get(("sh3u:" ++ Nm), Cdefs, nil) of
+        AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
+        _ ->
+            case (Va =:= nil orelse Va =:= []) of
+                true -> nil;
+                false -> maps:get(("sh3u:" ++ Va), Cdefs, nil)
+            end
+    end,
+    case (Sh =:= nil orelse Sh =:= []) of
+        true -> nil;
+        false ->
+            Xnm = al_nth(0, Sh),
+            Xvn = al_nth(1, Sh),
+            Ov = xct_tag0_refine(C, Xnm, maps:get(Xnm, maps:get("vals", C, nil), nil)),
+            case ((not (Ov =:= nil orelse Ov =:= [])) andalso
+                (not al_truthy(xct_s(Ov))) andalso
+                al_truthy(xct_scalar_p(Ov)) andalso
+                al_truthy(xct_nn(Ov)) andalso
+                al_truthy(xct_fx(Ov))) of
+                true ->
+                    case ((not (Xvn =:= nil orelse Xvn =:= [])) andalso (not (Xvn =:= Xnm))) of
+                        true ->
+                            Vv = xct_tag0_refine(C, Xvn, maps:get(Xvn, maps:get("vals", C, nil), nil)),
+                            case ((Vv =:= nil orelse Vv =:= []) orelse
+                                ((not al_truthy(xct_s(Vv))) andalso
+                                    al_truthy(xct_scalar_p(Vv)) andalso
+                                    al_truthy(xct_nn(Vv)) andalso
+                                    al_truthy(xct_fx(Vv)))) of
+                                true -> [("ub:" ++ Xnm), ("ub:" ++ Xvn)];
+                                false -> [("ub:" ++ Xnm)]
+                            end;
+                        false -> [("ub:" ++ Xnm)]
+                    end;
+                false -> nil
+            end
+    end.
+
 %% Facts a br on a compare establishes: (then-names . else-names). x <u n or x <=u n with n non-negative proves x
-%% non-negative on the edge where the comparison holds; a signed x < K or x <= K (or the failing edge of x >= K or
-%% x > K) against a known constant K below 2^16 records "ub:x", an upper bound used by `xct-add-nn`, and the other
-%% edge (x >= K or x > K with K >= 0) proves x non-negative; the true edge
-%% of a tag test t == 0 with t = (l.and x (i 7)) in the same block records "t0:x" (x is a tagged fixnum word there).
+%% non-negative on the edge where the comparison holds; a signed public pure-scalar compare x < K or x <= K (or the
+%% failing edge of x >= K or x > K) against a public scalar K in [0, 2^16) records "ub:x" (plus "ub:orig" when x is a
+%% block-local non-wrapping 64-bit orig << 3) and the other edge proves x non-negative; the true edge of a tag test
+%% t == 0 with t = (l.and x (i 7)) in the same block records "t0:x" (x is a tagged fixnum word there).
 % -spec xct_br_facts(xai_cfg_map(), any()) -> {list(), list()}.
 xct_br_facts(C, CondX) ->
     D = case (is_atom(CondX) andalso
@@ -4408,30 +4980,43 @@ xct_br_facts(C, CondX) ->
         true -> [nil];
         false ->
             Nm = al_nth(1, D),
+            B = al_nth(2, D),
             Va = al_nth(3, D),
+            A = al_nth(4, D),
             Both = fun(Pfx) -> case ((not (Va =:= nil orelse Va =:= [])) andalso (not (Va =:= Nm))) of
                     true -> [(Pfx ++ Nm), (Pfx ++ Va)];
                     false -> [(Pfx ++ Nm)]
                 end end,
+            Ubs = fun() -> (Both("ub:") ++ xct_sh3_ub_facts(C, Nm, Va)) end,
+            Ufx = fun() -> case ((not al_truthy(xct_s(B))) andalso
+                    al_truthy(xct_scalar_p(B)) andalso
+                    al_truthy(xct_fx(B)) andalso
+                    (not al_truthy(xct_s(A))) andalso
+                    al_truthy(xct_scalar_p(A))) of
+                    true -> (Both("") ++ Both("fx:"));
+                    false -> Both("")
+                end end,
             case ((al_car(D) =:= "eq") andalso
-                al_truthy(xct_known_p(al_nth(2, D))) andalso
-                (xct_ko(al_nth(2, D)) =:= 0) andalso
+                al_truthy(xct_known_p(B)) andalso
+                (xct_ko(B) =:= 0) andalso
                 maps:is_key(("t7:" ++ Nm), maps:get("cdefs", C, nil))) of
                 true -> [[("t0:" ++ maps:get(("t7:" ++ Nm), maps:get("cdefs", C, nil), nil))]];
-                false -> case (not al_truthy(xct_nn(al_nth(2, D)))) of
+                false -> case (not al_truthy(xct_nn(B))) of
                     true -> [nil];
                     false -> case ((al_car(D) =:= "ult") orelse (al_car(D) =:= "ule")) of
-                        true -> [Both("")];
+                        true -> [Ufx()];
                         false -> case ((al_car(D) =:= "uge") orelse (al_car(D) =:= "ugt")) of
-                            true -> al_cons(nil, Both(""));
-                            false -> case (not ((al_truthy(xct_known_p(al_nth(2, D))) orelse al_truthy(xct_hz(al_nth(2, D)))) andalso
-                                (not al_truthy(xct_s(al_nth(2, D)))) andalso
-                                al_null(xct_rs(al_nth(2, D))))) of
+                            true -> al_cons(nil, Ufx());
+                            false -> case (not ((al_truthy(xct_known_p(B)) orelse al_truthy(xct_hz(B))) andalso
+                                (not al_truthy(xct_s(B))) andalso
+                                al_truthy(xct_scalar_p(B)) andalso
+                                (not al_truthy(xct_s(A))) andalso
+                                al_truthy(xct_scalar_p(A)))) of
                                 true -> [nil];
                                 false -> case ((al_car(D) =:= "lt") orelse (al_car(D) =:= "le")) of
-                                    true -> al_cons(Both("ub:"), Both(""));
+                                    true -> al_cons(Ubs(), Both(""));
                                     false -> case ((al_car(D) =:= "ge") orelse (al_car(D) =:= "gt")) of
-                                        true -> al_cons(Both(""), Both("ub:"));
+                                        true -> al_cons(Both(""), Ubs());
                                         false -> [nil]
                                     end
                                 end
@@ -4530,10 +5115,12 @@ xct_eval_term(C, Term) ->
         end
     end.
 
-%% True when fact key k ("x", "ub:x", "t0:x", optionally with an "@+k" offset) is about a value defs redefines.
+%% True when fact key k ("x", "ub:x", "t0:x", "fx:x", optionally with an "@+k" offset) is about a value defs redefines.
 % -spec xct_fact_redef_p(xct_amap(), string()) -> boolean().
 xct_fact_redef_p(Defs, K) ->
-    K1 = case (al_truthy(xav_str_starts_with_p(K, "ub:")) orelse al_truthy(xav_str_starts_with_p(K, "t0:"))) of
+    K1 = case (al_truthy(xav_str_starts_with_p(K, "ub:")) orelse
+        al_truthy(xav_str_starts_with_p(K, "t0:")) orelse
+        al_truthy(xav_str_starts_with_p(K, "fx:"))) of
         true -> al_sub(K, 3, al_len(K));
         false -> K
     end,

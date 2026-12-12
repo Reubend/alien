@@ -1763,17 +1763,16 @@ def xa_air_pwf_any_elim_p(decs):
         return xa_air_pwf_any_elim_p(tail(decs))
 
 # Thread writable-container proofs between the chained inline FBIP updates of AIR-L function `fn` (see the module
-# header), preserving proofs across calls to strictly read-only leaves in `ro-fns`.
+# header), preserving proofs across calls to read-only leaves. The module pipeline schedules loop passes afterward.
 def xa_air_opt_pwf_fn_ro(fn, ro_fns):
     blocks = xa_air_fn_blocks(fn)
     nb = (al_len(blocks) if vecp(blocks) else 0)
-    res = (fn if ((nb < 4) or (not al_truthy(xa_air_pwf_any_probe_p(blocks, 0, nb)))) else (xa_air_pwf_run(fn, blocks, nb, ro_fns) if (not al_truthy(xa_air_pwf_entry_loop_p(blocks, 0, nb, xa_air_blk_name(blocks[0])))) else (
-        lambda fn1:
-            (
-                lambda b1:
-                    (lambda fn2: (fn if al_eq(fn2, fn1) else fn2))(xa_air_pwf_run(fn1, b1, al_len(b1), ro_fns))
-            )(xa_air_fn_blocks(fn1))
-    )(xa_air_opt_rebuild_fn(
+    if ((nb < 4) or (not al_truthy(xa_air_pwf_any_probe_p(blocks, 0, nb)))):
+        return fn
+    elif (not al_truthy(xa_air_pwf_entry_loop_p(blocks, 0, nb, xa_air_blk_name(blocks[0])))):
+        return xa_air_pwf_run(fn, blocks, nb, ro_fns)
+    else:
+        fn1 = xa_air_opt_rebuild_fn(
             fn,
             xa_air_list_to_vec(
                 xa_air_opt_licm_entry_pre(
@@ -1783,13 +1782,15 @@ def xa_air_opt_pwf_fn_ro(fn, ro_fns):
                     xa_air_fn_valtbl(fn)
                 )
             )
-        ))))
-    nm = str(xa_air_fn_name(res))
-    if (al_truthy(xa_air_opt_loop_enabled_p(res)) and al_equal(nm, xa_air_opt_kd_pwf_owner(res, nm))):
-        return xa_air_opt_l_shl_factor_fn(res)
-    else:
-        return res
+        )
+        b1 = xa_air_fn_blocks(fn1)
+        fn2 = xa_air_pwf_run(fn1, b1, al_len(b1), ro_fns)
+        if al_eq(fn2, fn1):
+            return fn
+        else:
+            return fn2
 
+# Apply writable-check elision without assuming any read-only callees.
 def xa_air_opt_pwf_fn(fn):
     return xa_air_opt_pwf_fn_ro(fn, None)
 

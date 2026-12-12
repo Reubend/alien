@@ -1982,11 +1982,15 @@ pub fn xa_air_pwf_any_elim_p(decs: Val) -> Val {
 }
 
 /// Thread writable-container proofs between the chained inline FBIP updates of AIR-L function `fn` (see the module
-/// header), preserving proofs across calls to strictly read-only leaves in `ro-fns`.
+/// header), preserving proofs across calls to read-only leaves. The module pipeline schedules loop passes afterward.
 pub fn xa_air_opt_pwf_fn_ro(fn_: Val, ro_fns: Val) -> Val {
     let blocks = xa_air_fn_blocks(fn_);
     let nb = (if vecp(blocks) { blocks.len() } else { 0 });
-    let res = (if ((nb < 4) || (!(al_truthy(&(xa_air_pwf_any_probe_p(blocks, 0, nb)))))) { fn_ } else { (if (!(al_truthy(&(xa_air_pwf_entry_loop_p(blocks, 0, nb, xa_air_blk_name(blocks[0])))))) { xa_air_pwf_run(fn_, blocks, nb, ro_fns) } else { {
+    if ((nb < 4) || (!(al_truthy(&(xa_air_pwf_any_probe_p(blocks, 0, nb)))))) {
+        fn_
+    } else if (!(al_truthy(&(xa_air_pwf_entry_loop_p(blocks, 0, nb, xa_air_blk_name(blocks[0])))))) {
+        xa_air_pwf_run(fn_, blocks, nb, ro_fns)
+    } else {
         let fn1 = xa_air_opt_rebuild_fn(
             fn_,
             xa_air_list_to_vec(
@@ -2005,15 +2009,10 @@ pub fn xa_air_opt_pwf_fn_ro(fn_: Val, ro_fns: Val) -> Val {
         } else {
             fn2
         }
-    } }) });
-    let nm = xa_air_fn_name(res).to_string();
-    if (al_truthy(&(xa_air_opt_loop_enabled_p(res))) && (nm == xa_air_opt_kd_pwf_owner(res, nm))) {
-        xa_air_opt_l_shl_factor_fn(res)
-    } else {
-        res
     }
 }
 
+/// Apply writable-check elision without assuming any read-only callees.
 pub fn xa_air_opt_pwf_fn(fn_: Val) -> Val {
     xa_air_opt_pwf_fn_ro(fn_, None)
 }

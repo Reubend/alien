@@ -4861,7 +4861,8 @@ xa_air_ptw_apply_fns(Fns, Twins, Conv, RoFns, Retp, Acc, Extra) ->
             end
     end.
 
-%% Re-optimize newly created `__pwf` twins after writable-check elision so LICM, Loop BCE, and BW coalescing fire.
+%% Re-optimize writable-check twins before factoring shifts so loop strength reduction sees the original form.
+%% Other loop-enabled functions need only the final shift factoring pass here.
 % local
 xa_air_opt_l_pwf_reopt(Fn) ->
     Nm = xa_air_fn_name(Fn),
@@ -4869,25 +4870,27 @@ xa_air_opt_l_pwf_reopt(Fn) ->
     case ((Nl > 5) andalso
         (al_sub(Nm, al_wrap((Nl - 5)), Nl) =:= "__pwf") andalso
         al_truthy(xa_air_opt_loop_enabled_p(Fn))) of
-        true ->
-            F0 = xa_air_opt_l_fn_core(xa_air_opt_br_select_fn(Fn)),
-            F1 = xa_air_opt_licm_fn(F0),
-            F1b = case (F1 =:= F0) of
-                true -> F1;
-                false -> xa_air_opt_licm_fn(xa_air_opt_l_fn_core(F1))
-            end,
-            F2 = xa_air_opt_bw_fn(xa_air_opt_loop_fn(F1b)),
-            F3 = xa_air_opt_br_select_fn(F2),
-            F4a = case ((F2 =:= F1b) andalso (F3 =:= F2)) of
-                true -> F3;
-                false -> xa_air_opt_l_fn_core(F3)
-            end,
-            F4 = case (F4a =:= F3) of
-                true -> F3;
-                false -> xa_air_opt_licm_fn(xa_air_opt_l_fn_core(F4a))
-            end,
-            xa_air_opt_l_o2_post(F4);
-        false -> Fn
+        true -> F0 = xa_air_opt_l_fn_core(xa_air_opt_br_select_fn(Fn)),
+        F1 = xa_air_opt_licm_fn(F0),
+        F1b = case (F1 =:= F0) of
+            true -> F1;
+            false -> xa_air_opt_licm_fn(xa_air_opt_l_fn_core(F1))
+        end,
+        F2 = xa_air_opt_bw_fn(xa_air_opt_loop_fn(F1b)),
+        F3 = xa_air_opt_br_select_fn(F2),
+        F4a = case ((F2 =:= F1b) andalso (F3 =:= F2)) of
+            true -> F3;
+            false -> xa_air_opt_l_fn_core(F3)
+        end,
+        F4 = case (F4a =:= F3) of
+            true -> F3;
+            false -> xa_air_opt_licm_fn(xa_air_opt_l_fn_core(F4a))
+        end,
+        xa_air_opt_l_o2_post(F4);
+        false -> case al_truthy(xa_air_opt_loop_enabled_p(Fn)) of
+            true -> xa_air_opt_l_shl_factor_fn(Fn);
+            false -> Fn
+        end
     end.
 
 %% True when a dominator of block `b` (up to `n` steps) proves `k <=u len(vr)` via `(br (l.ule (i k2) N) ...)` with `k2 >= k`.

@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 164 fns, 0 structs | 3 effectful]
+// [Alien pure view (rust) | 198 fns, 0 structs | 3 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -95,7 +95,8 @@ pub fn xcb_flags_k(fl: Val) -> Val {
 pub fn xcb_small_k(b: Val) -> Val {
     if ((al_truthy(&(xct_known_p(b))) || al_truthy(&(xct_hz(b)))) &&
         (!al_truthy(&(xct_s(b)))) &&
-        xct_rs(b).is_none()) {
+        xct_rs(b).is_none() &&
+        xct_so(b).is_none()) {
         if al_truthy(&(xct_known_p(b))) {
             xct_ko(b)
         } else {
@@ -106,29 +107,37 @@ pub fn xcb_small_k(b: Val) -> Val {
     }
 }
 
-/// Signed upper-bound refinement for an edge on which the last compare x < K or x <= K holds (K below 2^16): every
-/// register holding x's value number with a non-negative scalar value lies in [0, 2^16), so bits 16..63 are zero.
-pub fn xcb_ub_refine(st: Val, fl: Val, holds: bool) -> Val {
+/// Signed upper-bound refinement for an edge on which the last public compare x < K or x <= K holds (K below 2^16):
+/// every non-negative public pure scalar register or active aligned stack slot holding x's VN lies in [0, 2^16), and
+/// when x = orig << 3 for a non-negative fixnum pure scalar orig (0 <= orig < 2^60, so orig << 3 cannot wrap), every
+/// public pure scalar register or active slot holding orig lies in [0, 2^16) too.
+pub fn xcb_ub_refine(st: Val, sp: Val, fl: Val, holds: bool) -> Val {
     let x = al_at(fl, 2);
-    if ((!al_truthy(&(holds))) || (!pairp(x)) || xcb_flags_k(fl).is_none()) {
+    if ((!al_truthy(&(holds))) ||
+        al_truthy(&(al_at(fl, 0))) ||
+        (!pairp(x)) ||
+        xcb_flags_k(fl).is_none()) {
         st
     } else {
-        xav_list_fold(
-            (|acc, r| -> Val {
-                if (numberp(r) && ((al_at(acc, 3)).get(r) == head(x))) {
-                    let v = xcb_reg(acc, r);
-                    if (al_truthy(&(xct_nn(v))) && xct_rs(v).is_none() && xct_so(v).is_none()) {
-                        xcb_set_vn(acc, r, xct_with_nn(xct_mk(xct_s(v), xct_kz(v), xct_ko(v), true, true, None, None)), head(x))
-                    } else {
-                        acc
-                    }
+        let st1 = xcb_vn_map(st, sp, head(x), (|v| {
+            if (al_truthy(&(xct_nn(v))) && (!al_truthy(&(xct_s(v))))) {
+                map_put(map_put(xct_with_nn(v), 3, true), 4, true)
+            } else {
+                v
+            }
+        }));
+        let orig = (al_at(st1, 3)).get(concat("h", head(x).to_string()));
+        if orig.is_none() {
+            st1
+        } else {
+            xcb_vn_map(st1, sp, orig, (|v| {
+                if (al_truthy(&(xct_nn(v))) && al_truthy(&(xct_fx(v))) && (!al_truthy(&(xct_s(v))))) {
+                    map_put(map_put(xct_with_nn(v), 3, true), 4, true)
                 } else {
-                    acc
+                    v
                 }
-            }),
-            st,
-            map_keys(al_at(st, 3))
-        )
+            }))
+        }
     }
 }
 
@@ -137,19 +146,136 @@ pub fn xcb_sp(st: Val) -> Val {
     xct_so(xcb_reg(st, 4))
 }
 
-/// Stack slot read (missing or caller-frame slots are fail-closed top).
-pub fn xcb_slot(st: Val, off: i64) -> Val {
+/// Current stack pointer offset relative to function entry (rsp = 4 on x86-64, sp = 31 on AArch64), or nil.
+pub fn xcb_cur_sp(c: XaiCfgMap, st: Val) -> Val {
+    xct_so(xcb_reg(st, al_map_get_or(c, "spreg", 4)))
+}
+
+/// True when aligned 8-byte slot off lies fully within the currently allocated private frame [sp, 0).
+pub fn xcb_active_slot_p(sp: Val, off: Val) -> bool {
+    if al_truthy(&(fixnump(sp))) {
+        if al_truthy(&(fixnump(off))) {
+            ((off >= sp) && ((off < 0) && ((off & 7) == 0)))
+        } else {
+            None
+        }
+    } else {
+        None
+    }
+}
+
+/// Stack slot read (missing, caller-frame, untracked-sp, or below-sp slots are fail-closed top).
+pub fn xcb_slot(st: Val, sp: Val, off: i64) -> Val {
     let v = (al_at(st, 2)).get(off);
-    if (v.is_none() || (off >= 0)) {
+    if (v.is_none() || (!(al_truthy(&(xcb_active_slot_p(sp, off)))))) {
         xct_top()
     } else {
         v
     }
 }
 
-/// Stack slot write.
-pub fn xcb_set_slot(st: Val, off: i64, av: Val) -> Val {
-    vec![al_at(st, 0), al_at(st, 1), map_put(al_at(st, 2), off, av), al_at(st, 3)]
+/// Stack slot write, always invalidating any block-local value number attached to slot off; writes outside the
+/// active private frame [sp, 0) drop the slot instead of recording stale memory.
+pub fn xcb_set_slot(st: Val, sp: Val, off: i64, av: Val) -> Val {
+    let s = if al_truthy(&(xcb_active_slot_p(sp, off))) {
+        map_put(al_at(st, 2), off, av)
+    } else {
+        map_del(al_at(st, 2), off)
+    };
+    vec![al_at(st, 0), al_at(st, 1), s, map_del(al_at(st, 3), concat("sv", off.to_string()))]
+}
+
+/// Stack slot write recording a block-local value number only for an active aligned private slot holding a pure public scalar.
+pub fn xcb_set_slot_vn(st: Val, sp: Val, off: i64, av: Val, vn: Val) -> Val {
+    let st2 = xcb_set_slot(st, sp, off, av);
+    if (al_truthy(&(xcb_active_slot_p(sp, off))) &&
+        (!vn.is_none()) &&
+        (!al_truthy(&(xct_s(av)))) &&
+        xct_rs(av).is_none() &&
+        xct_so(av).is_none()) {
+        vec![
+            al_at(st2, 0),
+            al_at(st2, 1),
+            al_at(st2, 2),
+            map_put(al_at(st2, 3), concat("sv", off.to_string()), cons(off, vn))
+        ]
+    } else {
+        st2
+    }
+}
+
+/// Drop every stack slot and block-local slot VN outside the active private frame [sp, 0) (all of them when sp is nil).
+pub fn xcb_kill_below_sp(st: Val, sp: Val) -> Val {
+    let slots = if sp.is_none() {
+        HashMap::new()
+    } else {
+        xav_list_fold(
+            (|acc: XctAmap, k| -> XctAmap {
+                if (numberp(k) && al_truthy(&(xcb_active_slot_p(sp, k)))) {
+                    acc
+                } else {
+                    map_del(acc, k)
+                }
+            }),
+            al_at(st, 2),
+            map_keys(al_at(st, 2))
+        )
+    };
+    let loc = xav_list_fold(
+        (|acc: XctAmap, k| -> XctAmap {
+            if (stringp(k) && al_truthy(&(xav_str_starts_with_p(k, "sv")))) {
+                let e = acc.get(k);
+                if (pairp(e) && numberp(head(e)) && al_truthy(&(xcb_active_slot_p(sp, head(e))))) {
+                    acc
+                } else {
+                    map_del(acc, k)
+                }
+            } else {
+                acc
+            }
+        }),
+        al_at(st, 3),
+        map_keys(al_at(st, 3))
+    );
+    vec![al_at(st, 0), al_at(st, 1), slots, loc]
+}
+
+/// Reconcile stack-slot lifetimes after one instruction stepped st0 -> st1: an untracked or discontinuous stack
+/// pointer drops all tracked slots and slot VNs, and any stack shrink drops released slots below the new sp.
+pub fn xcb_sp_norm(c: XaiCfgMap, st0: Val, st1: Val) -> Val {
+    if st1.is_none() {
+        None
+    } else {
+        let sp0 = xcb_cur_sp(c, st0);
+        let sp1 = xcb_cur_sp(c, st1);
+        if (sp0.is_none() || sp1.is_none()) {
+            xcb_kill_below_sp(st1, None)
+        } else if (sp1 > sp0) {
+            xcb_kill_below_sp(st1, sp1)
+        } else {
+            st1
+        }
+    }
+}
+
+/// Drop every block-local stack-slot value number (used across runtime calls, unattributed writes, and fail-closed stores).
+pub fn xcb_drop_sv(st: Val) -> Val {
+    vec![
+        al_at(st, 0),
+        al_at(st, 1),
+        al_at(st, 2),
+        xav_list_fold(
+            (|acc: XctAmap, k| -> XctAmap {
+                if (stringp(k) && al_truthy(&(xav_str_starts_with_p(k, "sv")))) {
+                    map_del(acc, k)
+                } else {
+                    acc
+                }
+            }),
+            al_at(st, 3),
+            map_keys(al_at(st, 3))
+        )
+    ]
 }
 
 /// Set rsp to offset off.
@@ -176,23 +302,36 @@ pub fn xcb_keyset(m: XctAmap) -> XctAmap {
     xav_build_set_loop(map_keys(m), HashMap::new())
 }
 
-/// Join two machine states (nil = unreached).
-pub fn xcb_join(a: Val, b: Val) -> Val {
+/// Join two machine states (nil = unreached), dropping tracked stack slots whenever the joined stack pointer is untracked.
+pub fn xcb_join(a: Val, b: Val, spk: i64) -> Val {
     if a.is_none() {
-        b
+        if b.is_none() {
+            None
+        } else {
+            xcb_kill_below_sp(b, xct_so(xcb_reg(b, spk)))
+        }
     } else if b.is_none() {
-        a
+        xcb_kill_below_sp(a, xct_so(xcb_reg(a, spk)))
     } else {
         let fa = al_at(a, 1);
         let fb = al_at(b, 1);
+        let regs = xcb_join_map(al_at(a, 0), al_at(b, 0));
+        let sp = {
+            let v = regs.get(spk);
+            if v.is_none() {
+                None
+            } else {
+                xct_so(v)
+            }
+        };
         vec![
-            xcb_join_map(al_at(a, 0), al_at(b, 0)),
+            regs,
             vec![
                 al_or(al_at(fa, 0), || al_at(fb, 0)),
                 (if (al_at(fa, 1) == al_at(fb, 1)) { al_at(fa, 1) } else { None }),
                 None
             ],
-            xcb_join_map(al_at(a, 2), al_at(b, 2)),
+            (if sp.is_none() { HashMap::new() } else { xcb_join_map(al_at(a, 2), al_at(b, 2)) }),
             HashMap::new()
         ]
     }
@@ -441,33 +580,74 @@ pub fn xcb_tc_self_av(c: XaiCfgMap, st: Val, where_: String) -> Val {
     }
 }
 
-/// Load w bytes from [b + ix*scale + disp] (ix = -1 for none): (values c av). A frame address in either register is a
+/// Validate memory operand registers and displacement for the target architecture (x86-64 requires GPRs 0..15,
+/// SIB index != rsp, and signed i32 displacement; AArch64 requires base 0..31, index -1 or 0..30, and offset in
+/// [-1024, 65520]); returns nil when valid or a fail-closed diagnostic suffix.
+pub fn xcb_mem_op_err(c: XaiCfgMap, b: Val, ix: Val, disp: Val) -> Option<String> {
+    if (c.get("arch") == "a64") {
+        if (!(al_truthy(&(fixnump(b))) && (b >= 0) && (b <= 31))) {
+            "invalid AArch64 base register in memory operand (fail closed)"
+        } else if (!((ix == -1) || (al_truthy(&(fixnump(ix))) && (ix >= 0) && (ix <= 30)))) {
+            "invalid AArch64 index register in memory operand (fail closed)"
+        } else if (!(al_truthy(&(fixnump(disp))) && (disp >= -1024) && (disp <= 65520))) {
+            "memory displacement out of AArch64 range (fail closed)"
+        } else {
+            None
+        }
+    } else if (!al_truthy(&(xav_reg_ok_p(b)))) {
+        "invalid base register in memory operand (fail closed)"
+    } else if (!((ix == -1) || (al_truthy(&(xav_reg_ok_p(ix))) && (!(ix == 4))))) {
+        "invalid or rsp SIB index register in memory operand (fail closed)"
+    } else if (!al_truthy(&(xav_i32_ok_p(disp)))) {
+        "memory displacement out of x86-64 i32 range (fail closed)"
+    } else {
+        None
+    }
+}
+
+/// Load w bytes from [b + ix + disp] with unscaled index (scale 1, ix = -1 for none): (values c av).
+pub fn xcb_load(c: XaiCfgMap, st: Val, b: Val, ix: Val, disp: Val, w: i64, signed_p: bool, idx: i64) -> Val {
+    xcb_load_sc(c, st, b, ix, 1, disp, w, signed_p, idx)
+}
+
+/// Load w bytes from [b + ix*sc + disp] (ix = -1 for none): (values c av). A frame address in either register is a
 /// stack access (an indexed one is top), and the regions an index register may point into join the base's
 /// (xcb-access-base), so a pointer difference in ix cannot read another region's data as the base's. A load through a
 /// TCB pointer at an unknown offset (indexed, or a computed base) may read any word, inside the block or not (a
 /// secret stack slot, the self-pointer word, a partial word), so it is fail-closed top and never reads "tcb".
-pub fn xcb_load(c: XaiCfgMap, st: Val, b: i64, ix: i64, disp: i64, w: i64, signed_p: bool, idx: i64) -> Val {
-    let c1 = xcb_addr_check(c, st, b, ix, idx);
-    let base = xcb_reg(st, b);
-    let ixv = (if (ix >= 0) { xcb_reg(st, ix) } else { None });
-    let so = xct_so(base);
-    let tc_p = al_or(xca_tc_p(base), || (if (ix >= 0) { xca_tc_p(ixv) } else { None }));
-    let tco = (if (al_truthy(&(tc_p)) && (ix < 0)) { xca_tc_off(base, disp) } else { None });
-    if ((!so.is_none()) && (ix < 0)) {
-        (c1, xcb_stack_load(st, al_wrap((so + disp)), w, signed_p))
-    } else if ((!so.is_none()) || ((ix >= 0) && (!xct_so(ixv).is_none()))) {
-        (c1, xct_top())
-    } else if (!tco.is_none()) {
-        xcb_tc_load_w(c1, st, tco, w, signed_p, xcb_where(c, idx))
-    } else if al_truthy(&(tc_p)) {
-        (c1, (if (w < 8) { xcb_narrow(xct_top(), w, signed_p) } else { xct_top() }))
+pub fn xcb_load_sc(c: XaiCfgMap, st: Val, b: Val, ix: Val, sc: i64, disp: Val, w: i64, signed_p: bool, idx: i64) -> Val {
+    let merr = xcb_mem_op_err(c, b, ix, disp);
+    if (!merr.is_none()) {
+        (xct_viol(c, concat(xcb_where(c, idx), ": ", merr)), xcb_narrow(xct_top(), w, signed_p))
     } else {
-        let ab = xcb_access_base(base, ixv);
-        let orel = xct_orel_w(xct_objrel(ab, disp, (ix >= 0), xcb_idx_nn_p(st, ix)), w);
-        let (s, fx) = xct_rg_read_word(c1, xct_base_ids(ab), orel, (if (ix < 0) { w } else { 0 }));
-        let v = xcb_loaded_av(s, fx, w, signed_p, xcb_raw_regions_p(c1, ab));
-        let fv = (if (ix < 0) { xct_fld_load(c1, xct_base_ids(ab), orel, w) } else { None });
-        (c1, (if (!fv.is_none()) { fv } else { (if ((ix < 0) && al_truthy(&(xct_meta_load_p(c1, ab, orel)))) { xct_meta_av(v, orel) } else { v }) }))
+        let c1 = xcb_addr_check(c, st, b, ix, idx);
+        let base = xcb_reg(st, b);
+        let ixv = (if (ix >= 0) { xcb_reg(st, ix) } else { None });
+        let so = xct_so(base);
+        let tc_p = al_or(xca_tc_p(base), || (if (ix >= 0) { xca_tc_p(ixv) } else { None }));
+        let tco = (if (al_truthy(&(tc_p)) && (ix < 0)) { xca_tc_off(base, disp) } else { None });
+        if ((!so.is_none()) && (ix < 0)) {
+            let off = xcb_fx_add(so, disp);
+            let end = (if off.is_none() { None } else { xcb_fx_add(off, w) });
+            if (off.is_none() || end.is_none()) {
+                (xct_viol(c1, concat(xcb_where(c, idx), ": stack load offset overflow (fail closed)")), xcb_narrow(xct_top(), w, signed_p))
+            } else {
+                (c1, xcb_stack_load(st, xcb_cur_sp(c, st), off, w, signed_p))
+            }
+        } else if ((!so.is_none()) || ((ix >= 0) && (!xct_so(ixv).is_none()))) {
+            (c1, xct_top())
+        } else if (!tco.is_none()) {
+            xcb_tc_load_w(c1, st, tco, w, signed_p, xcb_where(c, idx))
+        } else if al_truthy(&(tc_p)) {
+            (c1, (if (w < 8) { xcb_narrow(xct_top(), w, signed_p) } else { xct_top() }))
+        } else {
+            let ab = xcb_access_base(base, ixv);
+            let orel = xct_orel_w(xct_objrel(ab, disp, (ix >= 0), xcb_scaled_idx_nn_p(st, ix, sc)), w);
+            let (s, fx) = xct_rg_read_word(c1, xct_base_ids(ab), orel, (if (ix < 0) { w } else { 0 }));
+            let v = xcb_loaded_av(s, fx, w, signed_p, xcb_raw_regions_p(c1, ab));
+            let fv = (if (ix < 0) { xct_fld_load(c1, xct_base_ids(ab), orel, w) } else { None });
+            (c1, (if (!fv.is_none()) { fv } else { (if ((ix < 0) && (!al_truthy(&(signed_p))) && al_truthy(&(xct_meta_load_p(c1, ab, orel, w)))) { xct_meta_av(v, orel) } else { v }) }))
+        }
     }
 }
 
@@ -489,41 +669,53 @@ pub fn xcb_access_base(base: Val, ixv: Val) -> Val {
     }
 }
 
-/// The 8-byte aligned stack slot offsets overlapping [off, off + w), in increasing order.
-pub fn xcb_span(off: i64, w: i64) -> Vec<Val> {
-    xcb_span_loop(al_wrap((off - (off & 7))), al_wrap((off + w)), None)
+/// The 8-byte aligned stack slot offsets overlapping [off, off + w), in increasing order, or nil on invalid/overflow.
+pub fn xcb_span(off: Val, w: Val) -> Vec<Val> {
+    let end = xcb_fx_add(off, w);
+    if (end.is_none() || (!al_truthy(&(fixnump(w)))) || (w <= 0)) {
+        None
+    } else {
+        xcb_span_loop(al_wrap((off - (off & 7))), end, None)
+    }
 }
 
-/// Aligned slot offsets from a below end (accumulated in reverse, returned in order).
+/// Aligned slot offsets from a below end (accumulated in reverse, returned in order), stopping before 61-bit wrap.
 pub fn xcb_span_loop(a: i64, end: i64, acc: Vec<Val>) -> Vec<Val> {
     if (a >= end) {
         reverse(acc)
     } else {
-        xcb_span_loop(al_wrap((a + 8)), end, cons(a, acc))
+        let na = xcb_fx_add(a, 8);
+        if na.is_none() {
+            reverse(cons(a, acc))
+        } else {
+            xcb_span_loop(na, end, cons(a, acc))
+        }
     }
 }
 
-/// Value of a w-byte stack load at frame offset off: an aligned load within one slot narrows that slot; any other
-/// access joins the taint of every overlapped slot (caller-frame slots read as top). An unaligned 8-byte load is
-/// unattributed; any other keeps the overlapped slots' region sets (xct-span-rs), so a 16- or 32-byte reload of a
-/// spilled pointer to secret data still reaches it once a lane moves back to a general register.
-pub fn xcb_stack_load(st: Val, off: i64, w: i64, signed_p: bool) -> Val {
-    let sp = xcb_span(off, w);
-    if (((off & 7) == 0) && (w <= 8)) {
-        xcb_narrow(xcb_slot(st, off), w, signed_p)
+/// Value of a w-byte stack load at frame offset off: an aligned load within one active slot narrows that slot; any
+/// other access joins the taint of every overlapped slot (inactive or caller-frame slots read as top). An unaligned
+/// 8-byte load is unattributed; any other keeps the overlapped slots' region sets (xct-span-rs), so a 16- or 32-byte
+/// reload of a spilled pointer to secret data still reaches it once a lane moves back to a general register.
+pub fn xcb_stack_load(st: Val, sp: Val, off: Val, w: i64, signed_p: bool) -> Val {
+    let span = xcb_span(off, w);
+    if span.is_none() {
+        xcb_narrow(xct_top(), w, signed_p)
+    } else if (((off & 7) == 0) && (w <= 8)) {
+        xcb_narrow(xcb_slot(st, sp, off), w, signed_p)
     } else {
         let s = xav_list_any_p(
             (|a: i64| -> bool {
-                (!((xct_s(xcb_slot(st, a))).is_none()))
+                (!((xct_s(xcb_slot(st, sp, a))).is_none()))
             }),
-            sp
+            span
         );
         let rs = xav_list_fold(
             (|acc, a: i64| {
-                xct_rs_union(acc, xct_mem_rs(xcb_slot(st, a)))
+                xct_rs_union(acc, xct_mem_rs(xcb_slot(st, sp, a)))
             }),
             None,
-            sp
+            span
         );
         if (w == 8) {
             xct_mk(s, 0, 0, None, None, xct_unk_rs(), None)
@@ -562,67 +754,93 @@ pub fn xcb_idx_nn_p(st: Val, ix: i64) -> bool {
     }
 }
 
-/// Store value v with width w bytes to [b + ix*scale + disp]: (values c st). Stack slots are tracked exactly;
-/// heap stores join into every possibly aliased region, the index register's included (xcb-access-base). A store
-/// through a TCB pointer at an unknown offset (indexed, or a computed base) may land anywhere, outside the block too (a
-/// stack slot, any heap object's field slot), so besides the TCB sink check it is an unattributed store (xcb-unk-store).
-pub fn xcb_store(c: XaiCfgMap, st: Val, b: i64, ix: i64, disp: i64, w: i64, v: Val, idx: i64) -> Val {
-    let c1 = xcb_addr_check(c, st, b, ix, idx);
-    let base = xcb_reg(st, b);
-    let ixv = (if (ix >= 0) { xcb_reg(st, ix) } else { None });
-    let so = xct_so(base);
-    if ((!so.is_none()) && (ix < 0)) {
-        let off = al_wrap((so + disp));
-        if (al_wrap((off + w)) > 0) {
-            (xct_viol(c1, concat(xcb_where(c, idx), ": store into the caller frame (unmodeled, fail closed)")), st)
-        } else {
-            (c1, xcb_stack_store(st, off, w, v))
-        }
-    } else if ((!so.is_none()) || ((ix >= 0) && (!xct_so(ixv).is_none()))) {
-        (xct_viol(c1, concat(xcb_where(c, idx), ": indexed stack store (unmodeled, fail closed)")), st)
+/// True when index register ix multiplied by byte scale sc provably stays non-negative without 64-bit signed wrap.
+pub fn xcb_scaled_idx_nn_p(st: Val, ix: i64, sc: i64) -> bool {
+    (if (ix >= 0) { xct_scaled_idx_nn_p(xcb_reg(st, ix), xcb_idx_nn_p(st, ix), sc) } else { None })
+}
+
+/// Store value v with width w bytes to [b + ix + disp] with unscaled index (scale 1): (values c st).
+pub fn xcb_store(c: XaiCfgMap, st: Val, b: Val, ix: Val, disp: Val, w: i64, v: Val, idx: i64) -> Val {
+    xcb_store_vn_sc(c, st, b, ix, 1, disp, w, v, None, idx)
+}
+
+/// Store value v with width w bytes to [b + ix*sc + disp] without a block-local VN: (values c st).
+pub fn xcb_store_sc(c: XaiCfgMap, st: Val, b: Val, ix: Val, sc: i64, disp: Val, w: i64, v: Val, idx: i64) -> Val {
+    xcb_store_vn_sc(c, st, b, ix, sc, disp, w, v, None, idx)
+}
+
+/// Store value v with width w bytes to [b + ix + disp] with unscaled index (scale 1) and optional VN: (values c st).
+pub fn xcb_store_vn(c: XaiCfgMap, st: Val, b: Val, ix: Val, disp: Val, w: i64, v: Val, vn: Val, idx: i64) -> Val {
+    xcb_store_vn_sc(c, st, b, ix, 1, disp, w, v, vn, idx)
+}
+
+/// Store value v with width w bytes to [b + ix*sc + disp], optionally recording block-local value number vn on an
+/// aligned 8-byte private stack store of a pure public scalar: (values c st). Stack slots are tracked exactly; heap
+/// stores join into every possibly aliased region, and unknown-offset TCB or unattributed stores widen every slot.
+pub fn xcb_store_vn_sc(c: XaiCfgMap, st: Val, b: Val, ix: Val, sc: i64, disp: Val, w: i64, v: Val, vn: Val, idx: i64) -> Val {
+    let merr = xcb_mem_op_err(c, b, ix, disp);
+    if (!merr.is_none()) {
+        (xct_viol(c, concat(xcb_where(c, idx), ": ", merr)), xcb_drop_sv(st))
     } else {
-        let tc_p = al_or(xca_tc_p(base), || (if (ix >= 0) { xca_tc_p(ixv) } else { None }));
-        let tco = (if (al_truthy(&(tc_p)) && (ix < 0)) { xca_tc_off(base, disp) } else { None });
-        let c1b = (if al_truthy(&(tc_p)) { xcb_tc_store_check(c1, tco, w, v, xcb_where(c, idx)) } else { c1 });
-        let ab = xcb_access_base(base, ixv);
-        let ids0 = xct_base_ids(ab);
-        let unk0 = xav_list_any_p(
-            (|id: String| -> bool {
-                (id == "unk")
-            }),
-            ids0
-        );
-        let tcu = (if al_truthy(&(tc_p)) { (tco.is_none() && (!al_truthy(&(unk0)))) } else { None });
-        let ids = (if al_truthy(&(tcu)) { cons("unk", ids0) } else { ids0 });
-        let c2 = xct_heap_store(
-            c1b,
-            ids,
-            xct_orel_w(xct_objrel(ab, disp, (ix >= 0), xcb_idx_nn_p(st, ix)), w),
-            (if (ix < 0) { w } else { 0 }),
-            v,
-            xct_store_taint(c1b, v),
-            (if (w == 8) { xct_fx(v) } else { None })
-        );
-        let c3 = (if (!tco.is_none()) { xcb_tc_gs_store(c2, tco, w, v) } else { c2 });
-        let st1 = (if al_truthy(&(tc_p)) { xcb_tc_store_path(st, tco, w, v) } else { st });
-        if (al_truthy(&(unk0)) || al_truthy(&(tcu))) {
-            xcb_unk_store(c3, st1, v)
+        let c1 = xcb_addr_check(c, st, b, ix, idx);
+        let base = xcb_reg(st, b);
+        let ixv = (if (ix >= 0) { xcb_reg(st, ix) } else { None });
+        let so = xct_so(base);
+        if ((!so.is_none()) && (ix < 0)) {
+            let off = xcb_fx_add(so, disp);
+            let end = (if off.is_none() { None } else { xcb_fx_add(off, w) });
+            if (off.is_none() || end.is_none()) {
+                (xct_viol(c1, concat(xcb_where(c, idx), ": stack store offset overflow (fail closed)")), xcb_drop_sv(st))
+            } else if (end > 0) {
+                (xct_viol(c1, concat(xcb_where(c, idx), ": store into the caller frame (unmodeled, fail closed)")), xcb_drop_sv(st))
+            } else {
+                (c1, xcb_stack_store_vn(st, xcb_cur_sp(c, st), off, w, v, vn))
+            }
+        } else if ((!so.is_none()) || ((ix >= 0) && (!xct_so(ixv).is_none()))) {
+            (xct_viol(c1, concat(xcb_where(c, idx), ": indexed stack store (unmodeled, fail closed)")), xcb_drop_sv(st))
         } else {
-            (c3, st1)
+            let tc_p = al_or(xca_tc_p(base), || (if (ix >= 0) { xca_tc_p(ixv) } else { None }));
+            let tco = (if (al_truthy(&(tc_p)) && (ix < 0)) { xca_tc_off(base, disp) } else { None });
+            let c1b = (if al_truthy(&(tc_p)) { xcb_tc_store_check(c1, tco, w, v, xcb_where(c, idx)) } else { c1 });
+            let ab = xcb_access_base(base, ixv);
+            let ids0 = xct_base_ids(ab);
+            let unk0 = xav_list_any_p(
+                (|id: String| -> bool {
+                    (id == "unk")
+                }),
+                ids0
+            );
+            let tcu = (if al_truthy(&(tc_p)) { (tco.is_none() && (!al_truthy(&(unk0)))) } else { None });
+            let ids = (if al_truthy(&(tcu)) { cons("unk", ids0) } else { ids0 });
+            let c2 = xct_heap_store(
+                c1b,
+                ids,
+                xct_orel_w(xct_objrel(ab, disp, (ix >= 0), xcb_scaled_idx_nn_p(st, ix, sc)), w),
+                (if (ix < 0) { w } else { 0 }),
+                v,
+                xct_store_taint(c1b, v),
+                (if (w == 8) { xct_fx(v) } else { None })
+            );
+            let c3 = (if (!tco.is_none()) { xcb_tc_gs_store(c2, tco, w, v) } else { c2 });
+            let st1 = (if al_truthy(&(tc_p)) { xcb_tc_store_path(st, tco, w, v) } else { st });
+            if (al_truthy(&(unk0)) || al_truthy(&(tcu))) {
+                xcb_unk_store(c3, st1, v)
+            } else {
+                (c3, st1)
+            }
         }
     }
 }
 
 /// A store through an unattributed pointer (which may be a stack pointer whose exact offset was lost) may alias
 /// any stack slot or thread-context word: join its taint into every tracked slot of this frame, forget the
-/// path-tracked thread-context words (xcb-drop-tc, "tcself" included), and record sticky flags that every caller mirrors
-/// after each module call (xcb-after-call), since the pointer may reach a caller frame: "unkwr" for any such store,
-/// "unkptr" when it stores a pointer or a stack address, and "unkst" when it is secret.
+/// path-tracked thread-context words (xcb-drop-tc, "tcself" included), drop all block-local slot VNs, and record
+/// sticky flags that every caller mirrors after each module call (xcb-after-call): "unkwr", "unkptr", and "unkst".
 pub fn xcb_unk_store(c: XaiCfgMap, st: Val, v: Val) -> Val {
     let s = xct_store_taint(c, v);
     let ptr = ((!xct_rs(v).is_none()) || (!xct_so(v).is_none()));
     let d = xct_mk(s, 0, 0, None, None, (if al_truthy(&(ptr)) { xct_unk_rs() } else { None }), None);
-    let st2 = xcb_drop_tc(xcb_taint_slots(st, d));
+    let st2 = xcb_drop_sv(xcb_drop_tc(xcb_taint_slots(st, xcb_cur_sp(c, st), d)));
     (xcb_sticky(xcb_sticky(xcb_sticky(c, "unkwr", true), "unkptr", ptr), "unkst", s), st2)
 }
 
@@ -635,41 +853,50 @@ pub fn xcb_sticky(c: XaiCfgMap, k: String, p: Val) -> XaiCfgMap {
     }
 }
 
-/// Join d into every tracked stack slot of st.
-pub fn xcb_taint_slots(st: Val, d: Val) -> Val {
+/// Join d into every tracked active stack slot of st.
+pub fn xcb_taint_slots(st: Val, sp: Val, d: Val) -> Val {
     xav_list_fold(
         (|acc, a: i64| {
-            xcb_set_slot(acc, a, xct_join(xcb_slot(acc, a), d))
+            xcb_set_slot(acc, sp, a, xct_join(xcb_slot(acc, sp, a), d))
         }),
         st,
         map_keys(al_at(st, 2))
     )
 }
 
-/// Store w bytes of v at frame offset off into every overlapped slot: an aligned 8-byte store replaces its slot, a
-/// wider store fully covering a slot replaces it with v's taint and region set (xct-span-rs), and a partial overwrite
-/// joins them into it.
-pub fn xcb_stack_store(st: Val, off: i64, w: i64, v: Val) -> Val {
-    let d = xct_mk(xct_s(v), 0, 0, None, None, xct_span_rs(xct_mem_rs(v), off), None);
-    if ((w == 8) && ((off & 7) == 0)) {
-        xcb_set_slot(st, off, v)
+/// Store w bytes of v at frame offset off into every overlapped active slot without a block-local value number.
+pub fn xcb_stack_store(st: Val, sp: Val, off: Val, w: i64, v: Val) -> Val {
+    xcb_stack_store_vn(st, sp, off, w, v, None)
+}
+
+/// Store w bytes of v at frame offset off into every overlapped active slot: an aligned 8-byte store replaces its slot
+/// and records vn when pure/public, a wider full-slot store replaces with taint/regions, and a partial overwrite joins.
+pub fn xcb_stack_store_vn(st: Val, sp: Val, off: Val, w: i64, v: Val, vn: Val) -> Val {
+    let end = xcb_fx_add(off, w);
+    let span = (if end.is_none() { None } else { xcb_span(off, w) });
+    if (end.is_none() || span.is_none()) {
+        xcb_drop_sv(xcb_kill_below_sp(st, None))
+    } else if ((w == 8) && ((off & 7) == 0)) {
+        xcb_set_slot_vn(st, sp, off, v, vn)
     } else {
+        let d = xct_mk(xct_s(v), 0, 0, None, None, xct_span_rs(xct_mem_rs(v), off), None);
         xav_list_fold(
             (|acc, a: i64| {
-                if ((a >= off) && (al_wrap((a + 8)) <= al_wrap((off + w)))) {
-                    xcb_set_slot(acc, a, d)
+                let a8 = xcb_fx_add(a, 8);
+                if ((!a8.is_none()) && (a >= off) && (a8 <= end)) {
+                    xcb_set_slot(acc, sp, a, d)
                 } else {
-                    xcb_set_slot(acc, a, xct_join(xcb_slot(acc, a), d))
+                    xcb_set_slot(acc, sp, a, xct_join(xcb_slot(acc, sp, a), d))
                 }
             }),
             st,
-            xcb_span(off, w)
+            span
         )
     }
 }
 
 /// Displacement operand of an indexed MIR form (optional trailing element).
-pub fn xcb_idx_disp(ins: Vec<Val>) -> i64 {
+pub fn xcb_idx_disp(ins: Vec<Val>) -> Val {
     if (xav_list_len(ins) > 4) {
         nth(4, ins)
     } else {
@@ -683,12 +910,18 @@ pub fn xcb_fresh(idx: i64) -> String {
 }
 
 /// Exact stack offset of a stack pointer a plus immediate k (any sign or magnitude), which the 16-bit known-bits
-/// domain alone cannot track; r is returned unchanged when a is not a stack pointer.
-pub fn xcb_so_imm(r: Val, a: Val, k: i64) -> Val {
-    if xct_so(a).is_none() {
+/// domain alone cannot track; drops to unattributed on non-fixnum or 61-bit overflow, leaving non-stack values unchanged.
+pub fn xcb_so_imm(r: Val, a: Val, k: Val) -> Val {
+    let so = xct_so(a);
+    if so.is_none() {
         r
     } else {
-        xct_with_rs(r, xct_rs(a), al_wrap((xct_so(a) + k)))
+        let nso = xcb_fx_add(so, k);
+        if nso.is_none() {
+            xct_with_rs(r, xct_rs_add_unk(xct_rs(a)), None)
+        } else {
+            xct_with_rs(r, xct_rs(a), nso)
+        }
     }
 }
 
@@ -715,33 +948,70 @@ pub fn xcb_alu(op: i64, a: Val, b: Val) -> Val {
 }
 
 /// ALU rr/ri forms (add/sub/and/or/xor/imul): dst op= src; zeroing idioms are public constants.
+/// Enforces x86-64 register/imm32 encodability and fails closed if add/sub rsp, reg overflows 61-bit stack coordinates.
 pub fn xcb_step_alu(c: XaiCfgMap, st: Val, ins: Val, idx: i64) -> Val {
     let op = nth(0, ins);
     let d = nth(1, ins);
     let ri = ((op == 11) || ((op == 12) || ((op == 31) || ((op == 32) || (op == 33)))));
-    let same = ((!al_truthy(&(ri))) && (d == nth(2, ins)));
-    let a = xcb_reg(st, d);
-    let b = (if al_truthy(&(ri)) { xct_const(nth(2, ins)) } else { xcb_reg(st, nth(2, ins)) });
-    if (al_truthy(&(same)) && ((op == 27) || (op == 24))) {
-        (c, xcb_set_flags(xcb_set_vn(st, d, xct_const(0), xcb_fresh(idx)), None, vec!["eq"]), 0, None)
+    let s2 = nth(2, ins);
+    if (!al_truthy(&(xav_reg_ok_p(d)))) {
+        (xct_viol(c, concat(xcb_where(c, idx), ": invalid destination register in ALU (fail closed)")), st, 3, None)
+    } else if (al_truthy(&(ri)) && (!al_truthy(&(xav_i32_ok_p(s2))))) {
+        (xct_viol(c, concat(xcb_where(c, idx), ": ALU immediate out of x86-64 i32 range (fail closed)")), st, 3, None)
+    } else if ((!al_truthy(&(ri))) && (!al_truthy(&(xav_reg_ok_p(s2))))) {
+        (xct_viol(c, concat(xcb_where(c, idx), ": invalid source register in ALU (fail closed)")), st, 3, None)
     } else {
-        let (r0, src) = xcb_alu(op, a, b);
-        let k = (if (op == 11) { nth(2, ins) } else { (if (op == 12) { al_wrap((0 - nth(2, ins))) } else { None }) });
-        let r = (if k.is_none() { r0 } else { xcb_so_imm(xcb_imm_add(a, k), a, k) });
-        let fs = if (op == 37) {
-            al_or(al_at(xcb_flags(st), 0), || al_or(xct_s(a), || xct_s(b)))
+        let same = ((!al_truthy(&(ri))) && (d == s2));
+        let a = xcb_reg(st, d);
+        let b = (if al_truthy(&(ri)) { xct_const(s2) } else { xcb_reg(st, s2) });
+        if (al_truthy(&(same)) && ((op == 27) || (op == 24))) {
+            (c, xcb_set_flags(xcb_set_vn(st, d, xct_const(0), xcb_fresh(idx)), None, vec!["eq"]), 0, None)
         } else {
-            al_or(xct_s(a), || xct_s(b))
-        };
-        let st2 = xcb_set_flags(xcb_off_vn(xcb_set_vn(st, d, r, xcb_fresh(idx)), xcb_vn(st, d), k, idx), fs, src);
-        (c, st2, 0, None)
+            let (r0, src) = xcb_alu(op, a, b);
+            let k = (if (op == 11) { s2 } else { (if (op == 12) { xcb_fx_sub(0, s2) } else { None }) });
+            let r = (if k.is_none() { r0 } else { xcb_so_imm(xcb_imm_add(a, k), a, k) });
+            let rsp_ovf = if (d == 4) {
+                if xct_so(r).is_none() {
+                    al_or(
+                        if ((op == 23) || (op == 24)) {
+                            (if (!xct_so(a).is_none()) { xct_known_p(b) } else { None })
+                        } else {
+                            None
+                        },
+                        || (if (op == 23) { (if (!xct_so(b).is_none()) { xct_known_p(a) } else { None }) } else { None })
+                    )
+                } else {
+                    None
+                }
+            } else {
+                None
+            };
+            let fs = if (op == 37) {
+                al_or(al_at(xcb_flags(st), 0), || al_or(xct_s(a), || xct_s(b)))
+            } else {
+                al_or(xct_s(a), || xct_s(b))
+            };
+            let st2 = xcb_set_flags(xcb_off_vn(xcb_set_vn(st, d, r, xcb_fresh(idx)), xcb_vn(st, d), k, idx), fs, src);
+            if al_truthy(&(rsp_ovf)) {
+                (xct_viol(c, concat(xcb_where(c, idx), ": rsp arithmetic offset overflow (fail closed)")), st, 3, None)
+            } else {
+                (c, st2, 0, None)
+            }
+        }
     }
 }
 
-/// a + k for a constant k (subtracting -k when k is negative, so `xct-lb-sub` applies).
-pub fn xcb_imm_add(a: Val, k: i64) -> Val {
-    if (k < 0) {
-        xct_addsub(a, xct_const(al_wrap((0 - k))), true)
+/// a + k for a constant k (subtracting -k when k is negative, so `xct-lb-sub` applies); guards non-fixnum and FX_MIN.
+pub fn xcb_imm_add(a: Val, k: Val) -> Val {
+    if (!al_truthy(&(fixnump(k)))) {
+        xct_addsub(a, xct_const(k), None)
+    } else if (k < 0) {
+        let nk = xcb_fx_sub(0, k);
+        if nk.is_none() {
+            xct_addsub(a, xct_const(k), None)
+        } else {
+            xct_addsub(a, xct_const(nk), true)
+        }
     } else {
         xct_addsub(a, xct_const(k), None)
     }
@@ -762,15 +1032,15 @@ pub fn xcb_off_vn(st: Val, src: Val, k: Val, idx: i64) -> Val {
 }
 
 /// Refinement of an edge on which the value with number vn is non-negative (sign bit clear): every scalar register
-/// holding it becomes non-negative, and when vn = x - k (k > 0) every register holding x that is a non-negative fixnum
-/// gets lower bound k (x < 2^60, so x - k cannot wrap and x - k >= 0 means x >= k).
-pub fn xcb_sgn_refine(st: Val, vn: Val) -> Val {
+/// or active pure-public slot holding it becomes non-negative, and when vn = x - k (k > 0) every non-negative fixnum
+/// holding x gets lower bound k (x < 2^60, so x - k cannot wrap and x - k >= 0 means x >= k).
+pub fn xcb_sgn_refine(st: Val, sp: Val, vn: Val) -> Val {
     let o = (al_at(st, 3)).get(concat("o", vn.to_string()));
-    let st1 = xcb_vn_map(st, vn, (|v| {
+    let st1 = xcb_vn_map(st, sp, vn, (|v| {
         xct_with_nn(v)
     }));
     if (pairp(o) && (tail(o) < 0)) {
-        xcb_vn_map(st1, head(o), (|v| {
+        xcb_vn_map(st1, sp, head(o), (|v| {
             if (al_truthy(&(xct_nn(v))) &&
                 al_truthy(&(xct_fx(v))) &&
                 (xct_lb(v).is_none() || (xct_lb(v) < al_wrap((0 - tail(o)))))) {
@@ -784,43 +1054,74 @@ pub fn xcb_sgn_refine(st: Val, vn: Val) -> Val {
     }
 }
 
-/// Apply f to the value of every scalar register holding value number vn.
-pub fn xcb_vn_map(st: Val, vn: Val, f: Val) -> Val {
-    xav_list_fold(
-        (|acc, r| -> Val {
-            let v = (if (numberp(r) && ((al_at(acc, 3)).get(r) == vn)) { xcb_reg(acc, r) } else { None });
-            if (v.is_none() || (!xct_rs(v).is_none()) || (!xct_so(v).is_none())) {
-                acc
-            } else {
-                xcb_set_vn(acc, r, f(v), vn)
-            }
-        }),
-        st,
-        map_keys(al_at(st, 3))
-    )
+/// Apply f to every scalar register and active block-local aligned pure-public-scalar stack slot holding value number vn.
+pub fn xcb_vn_map(st: Val, sp: Val, vn: Val, f: Val) -> Val {
+    if vn.is_none() {
+        st
+    } else {
+        xav_list_fold(
+            (|acc, k| -> Val {
+                if (numberp(k) && ((al_at(acc, 3)).get(k) == vn)) {
+                    let v = xcb_reg(acc, k);
+                    if ((!xct_rs(v).is_none()) || (!xct_so(v).is_none())) {
+                        acc
+                    } else {
+                        xcb_set_vn(acc, k, f(v), vn)
+                    }
+                } else if (stringp(k) && al_truthy(&(xav_str_starts_with_p(k, "sv")))) {
+                    let e = (al_at(acc, 3)).get(k);
+                    if (pairp(e) &&
+                        (tail(e) == vn) &&
+                        numberp(head(e)) &&
+                        al_truthy(&(xcb_active_slot_p(sp, head(e))))) {
+                        let v = xcb_slot(acc, sp, head(e));
+                        if (al_truthy(&(xct_s(v))) || (!xct_rs(v).is_none()) || (!xct_so(v).is_none())) {
+                            acc
+                        } else {
+                            xcb_set_slot_vn(acc, sp, head(e), f(v), vn)
+                        }
+                    } else {
+                        acc
+                    }
+                } else {
+                    acc
+                }
+            }),
+            st,
+            map_keys(al_at(st, 3))
+        )
+    }
 }
 
 /// Constant shifts (shl/shr/sar ri) with the block-local (sar (shl x 3) 3) == x identity.
 pub fn xcb_step_shift_k(c: XaiCfgMap, st: Val, ins: Val, idx: i64) -> Val {
     let op = nth(0, ins);
     let d = nth(1, ins);
-    let k = (nth(2, ins) & 63);
-    let a = xcb_reg(st, d);
-    let vn = xcb_vn(st, d);
-    let r = (if (op == 34) { xct_shl_k(a, k) } else { (if (op == 35) { xct_shr_k(a, k, None) } else { xct_shr_k(a, k, true) }) });
-    let orig = if ((op == 36) && (k == 3) && (!vn.is_none())) {
-        (al_at(st, 3)).get(concat("h", vn.to_string()))
+    let k0 = nth(2, ins);
+    if ((!al_truthy(&(xav_reg_ok_p(d)))) || (!al_truthy(&(fixnump(k0)))) || (k0 < 0) || (k0 > 63)) {
+        (xct_viol(
+            c,
+            concat(xcb_where(c, idx), ": invalid register or shift immediate out of 0..63 (fail closed)")
+        ), st, 3, None)
     } else {
-        None
-    };
-    let nvn = (if orig.is_none() { xcb_fresh(idx) } else { orig });
-    let st1 = xcb_set_vn(st, d, r, nvn);
-    let st2 = if ((op == 34) && (k == 3) && al_truthy(&(xct_fx(a))) && (!vn.is_none())) {
-        xcb_set_sh3(st1, nvn, vn)
-    } else {
-        st1
-    };
-    (c, (if (k == 0) { st2 } else { (if (k > 1) { xcb_set_flags(st2, al_or(al_at(xcb_flags(st), 0), || xct_s(a)), None) } else { xcb_set_flags(st2, xct_s(a), xcb_arith_src(r)) }) }), 0, None)
+        let k = (k0 & 63);
+        let a = xcb_reg(st, d);
+        let vn = xcb_vn(st, d);
+        let r = (if (op == 34) { xct_shl_k(a, k) } else { (if (op == 35) { xct_shr_k(a, k, None) } else { xct_shr_k(a, k, true) }) });
+        let orig = if ((op == 36) && (k == 3) && (!vn.is_none())) {
+            (al_at(st, 3)).get(concat("h", vn.to_string()))
+        } else {
+            None
+        };
+        let nvn = (if orig.is_none() { xcb_fresh(idx) } else { orig });
+        let st1 = xcb_set_vn(st, d, r, nvn);
+        let st2 = if ((op == 34) && (k == 3) && al_truthy(&(xct_fx(a))) && (!vn.is_none())) {
+            xcb_set_sh3(st1, nvn, vn)
+        } else {
+            st1
+        };
+        (c, (if (k == 0) { st2 } else { (if (k > 1) { xcb_set_flags(st2, al_or(al_at(xcb_flags(st), 0), || xct_s(a)), None) } else { xcb_set_flags(st2, xct_s(a), xcb_arith_src(r)) }) }), 0, None)
+    }
 }
 
 /// Variable shifts by cl: a secret count is a sink.
@@ -838,25 +1139,35 @@ pub fn xcb_step_shift_cl(c: XaiCfgMap, st: Val, ins: Val, idx: i64) -> Val {
     (c1, xcb_set_flags(xcb_set(st, d, r), al_or(al_at(xcb_flags(st), 0), || xct_s(r)), None), 0, None)
 }
 
-/// cmp/test (rr and ri): flags only.
+/// cmp/test (rr and ri): flags only; enforces x86-64 register/imm32 encodability.
 pub fn xcb_step_cmp(c: XaiCfgMap, st: Val, ins: Val, idx: i64) -> Val {
     let op = nth(0, ins);
     let ri = ((op == 10) || (op == 13));
     let cmp_p = ((op == 10) || (op == 22));
-    let a = xcb_reg(st, nth(1, ins));
-    let b = (if al_truthy(&(ri)) { xct_const(nth(2, ins)) } else { xcb_reg(st, nth(2, ins)) });
-    let va0 = xcb_vn(st, nth(1, ins));
-    let vb = (if al_truthy(&(ri)) { None } else { xcb_vn(st, nth(2, ins)) });
-    let same = (((!al_truthy(&(ri))) && (nth(1, ins) == nth(2, ins))) || ((!va0.is_none()) && (va0 == vb)));
-    let s = al_or(xct_s(a), || xct_s(b));
-    let va = (if (al_truthy(&(cmp_p)) && va0.is_none()) { xcb_fresh(idx) } else { va0 });
-    let st1 = (if (al_truthy(&(cmp_p)) && va0.is_none()) { xcb_set_vn(st, nth(1, ins), a, va) } else { st });
-    if al_truthy(&(cmp_p)) {
-        (c, xcb_set_flags_xk(st1, s, xcb_cmp_src(a, b, same), cons(va, xcb_bnd(b)), xcb_small_k(b)), 0, None)
-    } else if ((op == 28) && (nth(1, ins) == nth(2, ins)) && (!va0.is_none())) {
-        (c, xcb_set_flags_x(st, s, xcb_logic_src(a), cons(va0, "sgn")), 0, None)
+    let r1 = nth(1, ins);
+    let s2 = nth(2, ins);
+    if (!al_truthy(&(xav_reg_ok_p(r1)))) {
+        (xct_viol(c, concat(xcb_where(c, idx), ": invalid register in cmp/test (fail closed)")), st, 3, None)
+    } else if (al_truthy(&(ri)) && (!al_truthy(&(xav_i32_ok_p(s2))))) {
+        (xct_viol(c, concat(xcb_where(c, idx), ": cmp/test immediate out of x86-64 i32 range (fail closed)")), st, 3, None)
+    } else if ((!al_truthy(&(ri))) && (!al_truthy(&(xav_reg_ok_p(s2))))) {
+        (xct_viol(c, concat(xcb_where(c, idx), ": invalid second register in cmp/test (fail closed)")), st, 3, None)
     } else {
-        (c, xcb_set_flags(st, s, xcb_logic_src((if al_truthy(&(same)) { a } else { xct_and(a, b) }))), 0, None)
+        let a = xcb_reg(st, r1);
+        let b = (if al_truthy(&(ri)) { xct_const(s2) } else { xcb_reg(st, s2) });
+        let va0 = xcb_vn(st, r1);
+        let vb = (if al_truthy(&(ri)) { None } else { xcb_vn(st, s2) });
+        let same = (((!al_truthy(&(ri))) && (r1 == s2)) || ((!va0.is_none()) && (va0 == vb)));
+        let s = al_or(xct_s(a), || xct_s(b));
+        let va = (if (al_truthy(&(cmp_p)) && va0.is_none()) { xcb_fresh(idx) } else { va0 });
+        let st1 = (if (al_truthy(&(cmp_p)) && va0.is_none()) { xcb_set_vn(st, r1, a, va) } else { st });
+        if al_truthy(&(cmp_p)) {
+            (c, xcb_set_flags_xk(st1, s, xcb_cmp_src(a, b, same), cons(va, xcb_bnd(b)), xcb_small_k(b)), 0, None)
+        } else if ((op == 28) && (r1 == s2) && (!va0.is_none())) {
+            (c, xcb_set_flags_x(st, s, xcb_logic_src(a), cons(va0, "sgn")), 0, None)
+        } else {
+            (c, xcb_set_flags(st, s, xcb_logic_src((if al_truthy(&(same)) { a } else { xct_and(a, b) }))), 0, None)
+        }
     }
 }
 
@@ -925,7 +1236,34 @@ pub fn xcb_step_mov(c: XaiCfgMap, st: Val, ins: Val, idx: i64) -> Val {
         let (c2, st2) = xcb_hp_copy(c, st, nth(1, ins), 12, idx);
         (c2, st2, 0, None)
     } else if (op == 1) {
-        (c, xcb_set_vn(st, nth(1, ins), xcb_reg(st, nth(2, ins)), xcb_vn(st, nth(2, ins))), 0, None)
+        let d = nth(1, ins);
+        let s = nth(2, ins);
+        let v = xcb_reg(st, s);
+        let vn0 = xcb_vn(st, s);
+        let mint = if vn0.is_none() {
+            if (!(d == s)) {
+                if (!(d == 4)) {
+                    if (!(s == 4)) {
+                        if (!al_truthy(&(xct_hp_reg_p(v)))) {
+                            (if (!al_truthy(&(xct_s(v)))) { xct_scalar_p(v) } else { None })
+                        } else {
+                            None
+                        }
+                    } else {
+                        None
+                    }
+                } else {
+                    None
+                }
+            } else {
+                None
+            }
+        } else {
+            None
+        };
+        let vn = (if al_truthy(&(mint)) { xcb_fresh(idx) } else { vn0 });
+        let st0 = (if al_truthy(&(mint)) { xcb_set_vn(st, s, v, vn) } else { st });
+        (c, xcb_set_vn(st0, d, v, vn), 0, None)
     } else if (op == 4) {
         (c, xcb_set_vn(st, nth(1, ins), xct_const(nth(2, ins)), xcb_fresh(idx)), 0, None)
     } else if (op == 56) {
@@ -941,13 +1279,75 @@ pub fn xcb_step_mov(c: XaiCfgMap, st: Val, ins: Val, idx: i64) -> Val {
             None
         }, None), 0, None)
     } else if (op == 14) {
-        let a = xcb_reg(st, nth(2, ins));
-        (c, xcb_off_vn(xcb_set_vn(st, nth(1, ins), xcb_so_imm(xcb_imm_add(a, nth(3, ins)), a, nth(3, ins)), xcb_fresh(idx)), xcb_vn(st, nth(2, ins)), nth(3, ins), idx), 0, None)
+        let d = nth(1, ins);
+        let b = nth(2, ins);
+        let disp = nth(3, ins);
+        if ((!al_truthy(&(xav_reg_ok_p(d)))) || (!al_truthy(&(xav_reg_ok_p(b))))) {
+            (xct_viol(c, concat(xcb_where(c, idx), ": invalid register in lea (fail closed)")), st, 3, None)
+        } else if (!al_truthy(&(xav_i32_ok_p(disp)))) {
+            (xct_viol(c, concat(xcb_where(c, idx), ": lea displacement out of x86-64 i32 range (fail closed)")), st, 3, None)
+        } else {
+            let a = xcb_reg(st, b);
+            let r = xcb_so_imm(xcb_imm_add(a, disp), a, disp);
+            if ((d == 4) && (!xct_so(a).is_none()) && xct_so(r).is_none()) {
+                (xct_viol(c, concat(xcb_where(c, idx), ": rsp lea offset overflow (fail closed)")), st, 3, None)
+            } else {
+                (c, xcb_off_vn(xcb_set_vn(st, d, r, xcb_fresh(idx)), xcb_vn(st, b), disp, idx), 0, None)
+            }
+        }
     } else if (op == 148) {
-        let ixv0 = xct_shl_k(xcb_reg(st, nth(3, ins)), nth(4, ins));
-        let ixv = (if al_truthy(&(xcb_idx_nn_p(st, nth(3, ins)))) { xct_with_nn(ixv0) } else { ixv0 });
-        let sum_2 = xct_addsub(xct_addsub(xcb_reg(st, nth(2, ins)), ixv, None), xct_const(nth(5, ins)), None);
-        (c, xcb_set(st, nth(1, ins), xct_with_rs(sum_2, xct_rs_union(xct_rs(xcb_reg(st, nth(2, ins))), xct_rs(sum_2)), xct_so(sum_2))), 0, None)
+        let d = nth(1, ins);
+        let b = nth(2, ins);
+        let ix = nth(3, ins);
+        let sc = nth(4, ins);
+        let disp = nth(5, ins);
+        if ((!al_truthy(&(xav_reg_ok_p(d)))) ||
+            (!al_truthy(&(xav_reg_ok_p(b)))) ||
+            (!al_truthy(&(xav_reg_ok_p(ix))))) {
+            (xct_viol(c, concat(xcb_where(c, idx), ": invalid register in indexed lea (fail closed)")), st, 3, None)
+        } else if (ix == 4) {
+            (xct_viol(c, concat(xcb_where(c, idx), ": rsp cannot be an x86-64 SIB index in lea (fail closed)")), st, 3, None)
+        } else if (!(al_truthy(&(fixnump(sc))) && (sc >= 0) && (sc <= 3))) {
+            (xct_viol(c, concat(xcb_where(c, idx), ": invalid SIB scale in indexed lea (fail closed)")), st, 3, None)
+        } else if (!al_truthy(&(xav_i32_ok_p(disp)))) {
+            (xct_viol(
+                c,
+                concat(xcb_where(c, idx), ": indexed lea displacement out of x86-64 i32 range (fail closed)")
+            ), st, 3, None)
+        } else {
+            let bv = xcb_reg(st, b);
+            let ixr0 = xcb_reg(st, ix);
+            let ixr = if (al_truthy(&(xcb_idx_nn_p(st, ix))) && al_truthy(&(xct_scalar_p(ixr0)))) {
+                xct_with_nn(ixr0)
+            } else {
+                ixr0
+            };
+            let ixv = xct_shl_k(ixr, sc);
+            let dv = xct_const(disp);
+            let s1 = xct_addsub(bv, ixv, None);
+            let sum_2 = xct_addsub(s1, dv, None);
+            let rsp_ovf = if (d == 4) {
+                if xct_so(sum_2).is_none() {
+                    if al_truthy(&(xct_known_p(dv))) {
+                        al_or(
+                            (if (!xct_so(bv).is_none()) { xct_known_p(ixv) } else { None }),
+                            || (if (!xct_so(ixv).is_none()) { xct_known_p(bv) } else { None })
+                        )
+                    } else {
+                        None
+                    }
+                } else {
+                    None
+                }
+            } else {
+                None
+            };
+            if al_truthy(&(rsp_ovf)) {
+                (xct_viol(c, concat(xcb_where(c, idx), ": rsp lea offset overflow (fail closed)")), st, 3, None)
+            } else {
+                (c, xcb_set(st, d, xct_with_rs(sum_2, xct_rs_union(xct_rs(bv), xct_rs(sum_2)), xct_so(sum_2))), 0, None)
+            }
+        }
     } else if (op == 141) {
         (c, xcb_set(st, nth(1, ins), xcb_movzx8(st, nth(1, ins))), 0, None)
     } else if (op == 145) {
@@ -1062,11 +1462,19 @@ pub fn xcb_step_unary(c: XaiCfgMap, st: Val, ins: Val, idx: i64) -> Val {
     } else if (op == 52) {
         (c, xcb_set(st, 2, xct_mk(xct_s(xcb_reg(st, 0)), 0, 0, None, true, None, None)), 0, None)
     } else if (op == 77) {
-        let a = xcb_reg(st, nth(2, ins));
+        let d = nth(1, ins);
+        let s = nth(2, ins);
         let imm = nth(3, ins);
-        let no_ovf = (if al_truthy(&(xct_fx(a))) { ((imm >= 0) && (imm <= 8)) } else { None });
-        let res = (if (imm == 8) { xct_shl_k(a, 3) } else { xct_mul(a, xct_const(imm)) });
-        (c, xcb_set_flags(xcb_set(st, nth(1, ins), res), al_or(al_at(xcb_flags(st), 0), || xct_s(a)), (if al_truthy(&(no_ovf)) { vec!["no-ovf"] } else { (if (!al_truthy(&(xct_s(a)))) { vec!["pub-o"] } else { None }) })), 0, None)
+        if ((!al_truthy(&(xav_reg_ok_p(d)))) ||
+            (!al_truthy(&(xav_reg_ok_p(s)))) ||
+            (!al_truthy(&(xav_i32_ok_p(imm))))) {
+            (xct_viol(c, concat(xcb_where(c, idx), ": imul-rri operand out of x86-64 i32 range (fail closed)")), st, 3, None)
+        } else {
+            let a = xcb_reg(st, s);
+            let no_ovf = (if al_truthy(&(xct_fx(a))) { ((imm >= 0) && (imm <= 8)) } else { None });
+            let res = (if (imm == 8) { xct_shl_k(a, 3) } else { xct_mul(a, xct_const(imm)) });
+            (c, xcb_set_flags(xcb_set(st, d, res), al_or(al_at(xcb_flags(st), 0), || xct_s(a)), (if al_truthy(&(no_ovf)) { vec!["no-ovf"] } else { (if (!al_truthy(&(xct_s(a)))) { vec!["pub-o"] } else { None }) })), 0, None)
+        }
     } else if (op == 69) {
         let a = xcb_reg(st, nth(2, ins));
         (c, xcb_set_flags(xcb_set(st, nth(1, ins), xct_mk(xct_s(a), 65408, 0, true, true, None, None)), xct_s(a), None), 0, None)
@@ -1089,12 +1497,21 @@ pub fn xcb_step_unary(c: XaiCfgMap, st: Val, ins: Val, idx: i64) -> Val {
 /// keeps the operand's region set (xct-mem-rs): two bswap64 are the pointer again.
 pub fn xcb_step_rot(c: XaiCfgMap, st: Val, ins: Val, idx: i64) -> Val {
     let op = nth(0, ins);
-    let a = xcb_reg(st, nth(1, ins));
-    let st1 = xcb_set(st, nth(1, ins), xct_mk(xct_s(a), 0, 0, None, (!(op == 207)), xct_mem_rs(a), None));
-    if ((op == 138) || (op == 207) || ((nth(2, ins) & 31) == 0)) {
-        (c, st1, 0, None)
+    let d = nth(1, ins);
+    let cnt = (if ((op == 138) || (op == 207)) { 0 } else { nth(2, ins) });
+    if ((!al_truthy(&(xav_reg_ok_p(d)))) || (!al_truthy(&(fixnump(cnt)))) || (cnt < 0) || (cnt > 31)) {
+        (xct_viol(
+            c,
+            concat(xcb_where(c, idx), ": invalid register or rotate immediate out of 0..31 (fail closed)")
+        ), st, 3, None)
     } else {
-        (c, xcb_set_flags(st1, al_or(al_at(xcb_flags(st), 0), || xct_s(a)), None), 0, None)
+        let a = xcb_reg(st, d);
+        let st1 = xcb_set(st, d, xct_mk(xct_s(a), 0, 0, None, (!(op == 207)), xct_mem_rs(a), None));
+        if ((op == 138) || (op == 207) || ((cnt & 31) == 0)) {
+            (c, st1, 0, None)
+        } else {
+            (c, xcb_set_flags(st1, al_or(al_at(xcb_flags(st), 0), || xct_s(a)), None), 0, None)
+        }
     }
 }
 
@@ -1115,38 +1532,81 @@ pub fn xcb_step_mem(c: XaiCfgMap, st: Val, ins: Val, idx: i64) -> Val {
         xcb_ld(c, st, idx, nth(1, ins), nth(2, ins), nth(3, ins), xcb_idx_disp(ins), 1, None)
     } else if (op == 246) {
         xcb_ld(c, st, idx, nth(1, ins), nth(2, ins), nth(3, ins), xcb_idx_disp(ins), 2, None)
-    } else if ((op == 42) || (op == 247)) {
+    } else if (op == 42) {
+        xcb_ld_sc(c, st, idx, nth(1, ins), nth(2, ins), nth(3, ins), 4, xcb_idx_disp(ins), 4, None)
+    } else if (op == 247) {
         xcb_ld(c, st, idx, nth(1, ins), nth(2, ins), nth(3, ins), xcb_idx_disp(ins), 4, None)
-    } else if ((op == 44) || (op == 187)) {
+    } else if (op == 44) {
+        xcb_ld_sc(c, st, idx, nth(1, ins), nth(2, ins), nth(3, ins), 8, xcb_idx_disp(ins), 8, None)
+    } else if (op == 187) {
         xcb_ld(c, st, idx, nth(1, ins), nth(2, ins), nth(3, ins), xcb_idx_disp(ins), 8, None)
     } else if (op == 120) {
-        xcb_ld(c, st, idx, nth(1, ins), nth(2, ins), nth(3, ins), xcb_idx_disp(ins), 4, true)
+        xcb_ld_sc(c, st, idx, nth(1, ins), nth(2, ins), nth(3, ins), 4, xcb_idx_disp(ins), 4, true)
     } else if ((op == 196) || (op == 197)) {
-        xcb_ld(c, st, idx, al_wrap((16 + nth(1, ins))), nth(2, ins), nth(3, ins), nth(4, ins), (if (op == 196) { 8 } else { 4 }), None)
+        let sc = nth(5, ins);
+        if (!(al_truthy(&(xav_reg_ok_p(nth(1, ins)))))) {
+            (xct_viol(c, concat(xcb_where(c, idx), ": invalid destination XMM register in load (fail closed)")), st, 3, None)
+        } else if (!(al_truthy(&(fixnump(sc))) && (sc >= 0) && (sc <= 3))) {
+            (xct_viol(c, concat(xcb_where(c, idx), ": invalid SIB scale in SSE load (fail closed)")), st, 3, None)
+        } else {
+            xcb_ld_sc(c, st, idx, al_wrap((16 + nth(1, ins))), nth(2, ins), nth(3, ins), al_wrap((1 << (sc & 63))), nth(4, ins), (if (op == 196) { 8 } else { 4 }), None)
+        }
     } else if (op == 210) {
-        xcb_ld(c, st, idx, al_wrap((16 + nth(1, ins))), nth(2, ins), nth(3, ins), nth(4, ins), xav_vsib_width(ins), None)
+        let sc = nth(5, ins);
+        let kd = nth(6, ins);
+        if (!(al_truthy(&(xav_reg_ok_p(nth(1, ins)))))) {
+            (xct_viol(c, concat(xcb_where(c, idx), ": invalid destination XMM register in load (fail closed)")), st, 3, None)
+        } else if (!(al_truthy(&(fixnump(sc))) &&
+            (sc >= 0) &&
+            (sc <= 3) &&
+            al_truthy(&(fixnump(kd))) &&
+            (kd >= 0) &&
+            (kd <= 3))) {
+            (xct_viol(c, concat(xcb_where(c, idx), ": invalid SIB scale or kind in vector load (fail closed)")), st, 3, None)
+        } else {
+            xcb_ld_sc(c, st, idx, al_wrap((16 + nth(1, ins))), nth(2, ins), nth(3, ins), al_wrap((1 << (sc & 63))), nth(4, ins), xav_vsib_width(ins), None)
+        }
     } else if (op == 211) {
-        xcb_st(c, st, idx, nth(1, ins), nth(2, ins), nth(4, ins), xav_vsib_width(ins), xcb_reg(st, al_wrap((16 + nth(3, ins)))))
+        let sc = nth(5, ins);
+        let kd = nth(6, ins);
+        if (!(al_truthy(&(fixnump(sc))) &&
+            (sc >= 0) &&
+            (sc <= 3) &&
+            al_truthy(&(fixnump(kd))) &&
+            (kd >= 0) &&
+            (kd <= 3))) {
+            (xct_viol(c, concat(xcb_where(c, idx), ": invalid SIB scale or kind in vector store (fail closed)")), xcb_drop_sv(st), 3, None)
+        } else {
+            xcb_st_xmm_sc(c, st, idx, nth(1, ins), nth(2, ins), al_wrap((1 << (sc & 63))), nth(4, ins), xav_vsib_width(ins), nth(3, ins))
+        }
     } else if al_truthy(&(xcb_xmm_load_w(op))) {
         xcb_ld_x(c, st, ins, idx)
     } else if (op == 3) {
-        xcb_st(c, st, idx, nth(1, ins), -1, nth(2, ins), 8, xcb_reg(st, nth(3, ins)))
+        xcb_st_reg(c, st, idx, nth(1, ins), nth(2, ins), nth(3, ins))
     } else if (op == 39) {
-        xcb_st(c, st, idx, nth(1, ins), -1, nth(2, ins), 1, xcb_reg(st, nth(3, ins)))
+        xcb_st_gpr(c, st, idx, nth(1, ins), -1, nth(2, ins), 1, nth(3, ins))
     } else if (op == 136) {
-        xcb_st(c, st, idx, nth(1, ins), -1, nth(2, ins), 4, xcb_reg(st, nth(3, ins)))
+        xcb_st_gpr(c, st, idx, nth(1, ins), -1, nth(2, ins), 4, nth(3, ins))
     } else if (op == 144) {
-        xcb_st(c, st, idx, nth(1, ins), -1, nth(2, ins), 2, xcb_reg(st, nth(3, ins)))
+        xcb_st_gpr(c, st, idx, nth(1, ins), -1, nth(2, ins), 2, nth(3, ins))
     } else if (op == 142) {
-        xcb_st(c, st, idx, nth(1, ins), -1, nth(2, ins), 8, xct_const(nth(3, ins)))
+        if (!(al_truthy(&(xav_i32_ok_p(nth(3, ins)))))) {
+            (xct_viol(c, concat(xcb_where(c, idx), ": mov-mi64 immediate out of x86-64 i32 range (fail closed)")), st, 3, None)
+        } else {
+            xcb_st(c, st, idx, nth(1, ins), -1, nth(2, ins), 8, xct_const(nth(3, ins)))
+        }
     } else if (op == 41) {
-        xcb_st(c, st, idx, nth(1, ins), nth(2, ins), xcb_idx_disp(ins), 1, xcb_reg(st, nth(3, ins)))
-    } else if ((op == 43) || (op == 248)) {
-        xcb_st(c, st, idx, nth(1, ins), nth(2, ins), xcb_idx_disp(ins), 4, xcb_reg(st, nth(3, ins)))
-    } else if ((op == 45) || (op == 188)) {
-        xcb_st(c, st, idx, nth(1, ins), nth(2, ins), xcb_idx_disp(ins), 8, xcb_reg(st, nth(3, ins)))
+        xcb_st_gpr(c, st, idx, nth(1, ins), nth(2, ins), xcb_idx_disp(ins), 1, nth(3, ins))
+    } else if (op == 43) {
+        xcb_st_gpr_sc(c, st, idx, nth(1, ins), nth(2, ins), 4, xcb_idx_disp(ins), 4, nth(3, ins))
+    } else if (op == 248) {
+        xcb_st_gpr(c, st, idx, nth(1, ins), nth(2, ins), xcb_idx_disp(ins), 4, nth(3, ins))
+    } else if (op == 45) {
+        xcb_st_gpr_sc(c, st, idx, nth(1, ins), nth(2, ins), 8, xcb_idx_disp(ins), 8, nth(3, ins))
+    } else if (op == 188) {
+        xcb_st_gpr(c, st, idx, nth(1, ins), nth(2, ins), xcb_idx_disp(ins), 8, nth(3, ins))
     } else if al_truthy(&(xcb_xmm_store_w(op))) {
-        xcb_st(c, st, idx, nth(1, ins), -1, nth(2, ins), xcb_xmm_store_w(op), xcb_reg(st, al_wrap((16 + nth(3, ins)))))
+        xcb_st_xmm(c, st, idx, nth(1, ins), -1, nth(2, ins), xcb_xmm_store_w(op), nth(3, ins))
     } else if (op == 190) {
         xcb_step_rmw(c, st, ins, idx)
     } else {
@@ -1161,6 +1621,11 @@ pub fn xcb_step_rmw(c: XaiCfgMap, st: Val, ins: Val, idx: i64) -> Val {
         (xct_viol(
             c,
             concat(xcb_where(c, idx), ": read-modify-write ALU field outside add/sub/or/and/xor (fail closed)")
+        ), st, 3, None)
+    } else if (!(al_truthy(&(xav_reg_ok_p(nth(3, ins)))))) {
+        (xct_viol(
+            c,
+            concat(xcb_where(c, idx), ": invalid source register in read-modify-write (fail closed)")
         ), st, 3, None)
     } else {
         let (c2, av) = xcb_load(c, st, nth(1, ins), nth(2, ins), nth(4, ins), 8, None, idx);
@@ -1203,42 +1668,151 @@ pub fn xcb_xmm_store_w(op: i64) -> Val {
 
 /// XMM/YMM load (dst xmm, base, disp) with its true width; vcvtps2pd from memory is a floating-point sink.
 pub fn xcb_ld_x(c: XaiCfgMap, st: Val, ins: Val, idx: i64) -> Val {
-    let (c2, st2, ctl, tgt) = xcb_ld(c, st, idx, al_wrap((16 + nth(1, ins))), nth(2, ins), -1, nth(3, ins), xcb_xmm_load_w(nth(0, ins)), None);
-    if ((nth(0, ins) == 134) && al_truthy(&(xct_s(xcb_reg(st2, al_wrap((16 + nth(1, ins)))))))) {
-        (xct_viol(c2, concat(xcb_where(c, idx), ": secret operand to floating-point MIR opcode 134")), st2, ctl, tgt)
+    if (!(al_truthy(&(xav_reg_ok_p(nth(1, ins)))))) {
+        (xct_viol(c, concat(xcb_where(c, idx), ": invalid destination XMM register in load (fail closed)")), st, 3, None)
     } else {
-        (c2, st2, ctl, tgt)
+        let (c2, st2, ctl, tgt) = xcb_ld(c, st, idx, al_wrap((16 + nth(1, ins))), nth(2, ins), -1, nth(3, ins), xcb_xmm_load_w(nth(0, ins)), None);
+        if ((nth(0, ins) == 134) && al_truthy(&(xct_s(xcb_reg(st2, al_wrap((16 + nth(1, ins)))))))) {
+            (xct_viol(c2, concat(xcb_where(c, idx), ": secret operand to floating-point MIR opcode 134")), st2, ctl, tgt)
+        } else {
+            (c2, st2, ctl, tgt)
+        }
     }
 }
 
-/// Load helper: write the loaded value into register dst (16..31 for XMM/YMM).
-pub fn xcb_ld(c: XaiCfgMap, st: Val, idx: i64, dst: i64, b: i64, ix: i64, disp: i64, w: i64, signed_p: bool) -> Val {
-    let (c2, av) = xcb_load(c, st, b, ix, disp, w, signed_p, idx);
-    (c2, xcb_set_vn(st, dst, av, xcb_fresh(idx)), 0, None)
+/// Load helper: write the loaded value (scale 1) into register dst (0..15 GPR, 16..31 XMM/YMM).
+pub fn xcb_ld(c: XaiCfgMap, st: Val, idx: i64, dst: Val, b: Val, ix: Val, disp: Val, w: i64, signed_p: bool) -> Val {
+    xcb_ld_sc(c, st, idx, dst, b, ix, 1, disp, w, signed_p)
 }
 
-/// Store helper.
-pub fn xcb_st(c: XaiCfgMap, st: Val, idx: i64, b: i64, ix: i64, disp: i64, w: i64, v: Val) -> Val {
-    let (c2, st2) = xcb_store(c, st, b, ix, disp, w, v, idx);
+/// Scaled load helper: write the loaded value from [b + ix*sc + disp] into register dst (0..15 GPR, 16..31 XMM/YMM).
+pub fn xcb_ld_sc(c: XaiCfgMap, st: Val, idx: i64, dst: Val, b: Val, ix: Val, sc: i64, disp: Val, w: i64, signed_p: bool) -> Val {
+    if (!(al_truthy(&(fixnump(dst))) && (dst >= 0) && (dst < 32))) {
+        (xct_viol(c, concat(xcb_where(c, idx), ": invalid destination register in load (fail closed)")), st, 3, None)
+    } else {
+        let (c2, av) = xcb_load_sc(c, st, b, ix, sc, disp, w, signed_p, idx);
+        (c2, xcb_set_vn(st, dst, av, xcb_fresh(idx)), 0, None)
+    }
+}
+
+/// Store helper (scale 1).
+pub fn xcb_st(c: XaiCfgMap, st: Val, idx: i64, b: Val, ix: Val, disp: Val, w: i64, v: Val) -> Val {
+    xcb_st_sc(c, st, idx, b, ix, 1, disp, w, v)
+}
+
+/// Scaled store helper writing v to [b + ix*sc + disp].
+pub fn xcb_st_sc(c: XaiCfgMap, st: Val, idx: i64, b: Val, ix: Val, sc: i64, disp: Val, w: i64, v: Val) -> Val {
+    let (c2, st2) = xcb_store_sc(c, st, b, ix, sc, disp, w, v, idx);
     (c2, st2, 0, None)
 }
 
-/// push/pop/push-imm and rsp adjustments.
+/// GPR store helper (scale 1) validating the source register index before reading it.
+pub fn xcb_st_gpr(c: XaiCfgMap, st: Val, idx: i64, b: Val, ix: Val, disp: Val, w: i64, src: Val) -> Val {
+    xcb_st_gpr_sc(c, st, idx, b, ix, 1, disp, w, src)
+}
+
+/// Scaled GPR store helper validating the source register index before reading it.
+pub fn xcb_st_gpr_sc(c: XaiCfgMap, st: Val, idx: i64, b: Val, ix: Val, sc: i64, disp: Val, w: i64, src: Val) -> Val {
+    if (!al_truthy(&(xav_reg_ok_p(src)))) {
+        (xct_viol(c, concat(xcb_where(c, idx), ": invalid source register in store (fail closed)")), xcb_drop_sv(st), 0, None)
+    } else {
+        xcb_st_sc(c, st, idx, b, ix, sc, disp, w, xcb_reg(st, src))
+    }
+}
+
+/// XMM/YMM store helper (scale 1) validating the source vector register index before reading it.
+pub fn xcb_st_xmm(c: XaiCfgMap, st: Val, idx: i64, b: Val, ix: Val, disp: Val, w: i64, xsrc: Val) -> Val {
+    xcb_st_xmm_sc(c, st, idx, b, ix, 1, disp, w, xsrc)
+}
+
+/// Scaled XMM/YMM store helper validating the source vector register index before reading it.
+pub fn xcb_st_xmm_sc(c: XaiCfgMap, st: Val, idx: i64, b: Val, ix: Val, sc: i64, disp: Val, w: i64, xsrc: Val) -> Val {
+    if (!al_truthy(&(xav_reg_ok_p(xsrc)))) {
+        (xct_viol(c, concat(xcb_where(c, idx), ": invalid source XMM register in store (fail closed)")), xcb_drop_sv(st), 0, None)
+    } else {
+        xcb_st_sc(c, st, idx, b, ix, sc, disp, w, xcb_reg(st, al_wrap((16 + xsrc))))
+    }
+}
+
+/// Aligned 64-bit GPR store helper (`op 3`): forwards src's block-local value number (minting one if absent) only
+/// when storing a pure public scalar to an active aligned private stack slot via a public base register.
+pub fn xcb_st_reg(c: XaiCfgMap, st: Val, idx: i64, b: Val, disp: Val, src: Val) -> Val {
+    if ((!al_truthy(&(xav_reg_ok_p(src)))) ||
+        (!al_truthy(&(xav_reg_ok_p(b)))) ||
+        (!al_truthy(&(xav_i32_ok_p(disp))))) {
+        (xct_viol(
+            c,
+            concat(xcb_where(c, idx), ": invalid register or memory displacement out of x86-64 i32 range (fail closed)")
+        ), xcb_drop_sv(st), 0, None)
+    } else {
+        let v = xcb_reg(st, src);
+        let bv = xcb_reg(st, b);
+        let so = xct_so(bv);
+        let sp = xcb_sp(st);
+        let off = (if so.is_none() { None } else { xcb_fx_add(so, disp) });
+        let can_vn = if (!off.is_none()) {
+            if (!al_truthy(&(xct_s(bv)))) {
+                if al_truthy(&(xcb_active_slot_p(sp, off))) {
+                    (
+                        (!al_truthy(&(xct_s(v)))) &&
+                        (xct_rs(v).is_none() && (xct_so(v).is_none() && ((src >= 0) && (src < 16))))
+                    )
+                } else {
+                    None
+                }
+            } else {
+                None
+            }
+        } else {
+            None
+        };
+        let vn0 = (if al_truthy(&(can_vn)) { xcb_vn(st, src) } else { None });
+        let vn = (if (al_truthy(&(can_vn)) && vn0.is_none()) { xcb_fresh(idx) } else { vn0 });
+        let st0 = (if (al_truthy(&(can_vn)) && vn0.is_none()) { xcb_set_vn(st, src, v, vn) } else { st });
+        let (c2, st2) = xcb_store_vn(c, st0, b, -1, disp, 8, v, vn, idx);
+        (c2, st2, 0, None)
+    }
+}
+
+/// push/pop/push-imm (pushes validate caller-frame and 61-bit offset bounds; pops validate offset bounds and drop released slots).
 pub fn xcb_step_stack(c: XaiCfgMap, st: Val, ins: Val, idx: i64) -> Val {
     let op = nth(0, ins);
     let sp = xcb_sp(st);
     if sp.is_none() {
         (xct_viol(c, concat(xcb_where(c, idx), ": untracked stack pointer (fail closed)")), st, 3, None)
-    } else if (op == 18) {
-        (c, xcb_set_slot(xcb_set_sp(st, al_wrap((sp - 8))), al_wrap((sp - 8)), xcb_reg(st, nth(1, ins))), 0, None)
-    } else if (op == 20) {
-        (c, xcb_set_slot(xcb_set_sp(st, al_wrap((sp - 8))), al_wrap((sp - 8)), xct_const(nth(1, ins))), 0, None)
+    } else if ((op == 18) || (op == 20)) {
+        if ((op == 18) && (!(al_truthy(&(xav_reg_ok_p(nth(1, ins))))))) {
+            (xct_viol(c, concat(xcb_where(c, idx), ": invalid register in push (fail closed)")), st, 3, None)
+        } else if ((op == 20) && (!(al_truthy(&(xav_i32_ok_p(nth(1, ins))))))) {
+            (xct_viol(c, concat(xcb_where(c, idx), ": push immediate out of x86-64 i32 range (fail closed)")), st, 3, None)
+        } else {
+            let nsp = xcb_fx_sub(sp, 8);
+            if nsp.is_none() {
+                (xct_viol(c, concat(xcb_where(c, idx), ": push stack offset underflow (fail closed)")), st, 3, None)
+            } else {
+                let v = (if (op == 18) { xcb_reg(st, nth(1, ins)) } else { xct_const(nth(1, ins)) });
+                let st1 = xcb_set_sp(st, nsp);
+                if (sp > 0) {
+                    (xct_viol(c, concat(xcb_where(c, idx), ": store into the caller frame (unmodeled, fail closed)")), xcb_drop_sv(st1), 0, None)
+                } else {
+                    (c, xcb_stack_store(st1, nsp, nsp, 8, v), 0, None)
+                }
+            }
+        }
     } else if (op == 19) {
-        let v = xcb_slot(st, sp);
-        if (nth(1, ins) == 4) {
+        let r = nth(1, ins);
+        if (!al_truthy(&(xav_reg_ok_p(r)))) {
+            (xct_viol(c, concat(xcb_where(c, idx), ": invalid register in pop (fail closed)")), st, 3, None)
+        } else if (r == 4) {
             (xct_viol(c, concat(xcb_where(c, idx), ": pop rsp (unmodeled, fail closed)")), st, 3, None)
         } else {
-            (c, xcb_set(xcb_set_sp(st, al_wrap((sp + 8))), nth(1, ins), v), 0, None)
+            let nsp = xcb_fx_add(sp, 8);
+            if nsp.is_none() {
+                (xct_viol(c, concat(xcb_where(c, idx), ": pop stack offset overflow (fail closed)")), st, 3, None)
+            } else {
+                let v = xcb_slot(st, sp, sp);
+                (c, xcb_kill_below_sp(xcb_set(xcb_set_sp(st, nsp), r, v), nsp), 0, None)
+            }
         }
     } else {
         (xct_viol(c, concat(xcb_where(c, idx), ": unmodeled MIR opcode ", op.to_string(), " (fail closed)")), st, 3, None)
@@ -1431,23 +2005,53 @@ pub fn xcb_drop_tc_words(st: Val) -> Val {
 }
 
 /// GS (thread control block) and RIP-relative global accesses. Every `mov r, gs:[off]` (the self-pointer word
-/// gs:[0] included) is a TCB load at exact offset off (xcb-tc-load-w).
+/// gs:[0] included) is a TCB load at exact offset off (xcb-tc-load-w); enforces x86-64 reg/i32/label encodability.
 pub fn xcb_step_global(c: XaiCfgMap, st: Val, ins: Val, idx: i64) -> Val {
     let op = nth(0, ins);
+    let al = xav_list_len(ins);
     if (op == 70) {
-        let (c1, v) = xcb_tc_load_w(c, st, nth(2, ins), 8, None, xcb_where(c, idx));
-        (c1, xcb_set_vn(st, nth(1, ins), v, xcb_fresh(idx)), 0, None)
+        if ((!(al == 3)) ||
+            (!(al_truthy(&(xav_reg_ok_p(nth(1, ins)))))) ||
+            (!(al_truthy(&(xav_i32_ok_p(nth(2, ins))))))) {
+            (xct_viol(c, concat(xcb_where(c, idx), ": gs load operand out of x86-64 i32 range (fail closed)")), st, 3, None)
+        } else {
+            let (c1, v) = xcb_tc_load_w(c, st, nth(2, ins), 8, None, xcb_where(c, idx));
+            (c1, xcb_set_vn(st, nth(1, ins), v, xcb_fresh(idx)), 0, None)
+        }
     } else if ((op == 71) || (op == 150)) {
         let off = nth(1, ins);
-        let v = (if (op == 71) { xcb_reg(st, nth(2, ins)) } else { xct_const(nth(2, ins)) });
-        (xcb_tc_gs_store(xcb_tc_store_check(c, off, 8, v, xcb_where(c, idx)), off, 8, v), xcb_tc_store_path(st, off, 8, v), 0, None)
-    } else if (op == 15) {
-        (c, xcb_set(st, nth(1, ins), xct_ptr_av(concat("g:", (nth(2, ins)).to_string()), "obj")), 0, None)
-    } else if (op == 16) {
-        (c, xcb_set_vn(st, nth(1, ins), xct_cell_load_av(c, nth(2, ins)), xcb_fresh(idx)), 0, None)
-    } else if (op == 180) {
-        let (s, fx) = xct_rg_read_loop(c, vec![concat("g:", (nth(2, ins)).to_string())], None, None, true);
-        (c, xcb_set_vn(st, al_wrap((nth(1, ins) + 16)), xct_mk(s, 0, 0, None, fx, xct_unk_rs(), None), xcb_fresh(idx)), 0, None)
+        let s2 = nth(2, ins);
+        if ((!(al == 3)) ||
+            (!al_truthy(&(xav_i32_ok_p(off)))) ||
+            al_truthy(&((if (op == 71) { (!al_truthy(&(xav_reg_ok_p(s2)))) } else { (!al_truthy(&(xav_i32_ok_p(s2)))) })))) {
+            (xct_viol(c, concat(xcb_where(c, idx), ": gs store operand out of x86-64 i32 range (fail closed)")), st, 3, None)
+        } else {
+            let v = (if (op == 71) { xcb_reg(st, s2) } else { xct_const(s2) });
+            (xcb_tc_gs_store(xcb_tc_store_check(c, off, 8, v, xcb_where(c, idx)), off, 8, v), xcb_tc_store_path(st, off, 8, v), 0, None)
+        }
+    } else if ((op == 15) || (op == 16) || (op == 180)) {
+        if (!((al == 3) &&
+            al_truthy(&(xav_reg_ok_p(nth(1, ins)))) &&
+            al_truthy(&(xav_lbl_operand_ok_p(nth(2, ins)))))) {
+            (xct_viol(
+                c,
+                concat(xcb_where(c, idx), ": invalid x86-64 global operand in op ", op.to_string(), " (fail closed)")
+            ), st, 3, None)
+        } else if (op == 15) {
+            (c, xcb_set(st, nth(1, ins), xct_ptr_av(concat("g:", (nth(2, ins)).to_string()), "obj")), 0, None)
+        } else if (op == 16) {
+            (c, xcb_set_vn(st, nth(1, ins), xct_cell_load_av(c, nth(2, ins)), xcb_fresh(idx)), 0, None)
+        } else {
+            let (s, fx) = xct_rg_read_loop(c, vec![concat("g:", (nth(2, ins)).to_string())], None, None, true);
+            (c, xcb_set_vn(st, al_wrap((nth(1, ins) + 16)), xct_mk(s, 0, 0, None, fx, xct_unk_rs(), None), xcb_fresh(idx)), 0, None)
+        }
+    } else if (!((al == 3) &&
+        al_truthy(&(xav_lbl_operand_ok_p(nth(1, ins)))) &&
+        al_truthy(&(xav_reg_ok_p(nth(2, ins)))))) {
+        (xct_viol(
+            c,
+            concat(xcb_where(c, idx), ": invalid x86-64 global operand in op ", op.to_string(), " (fail closed)")
+        ), st, 3, None)
     } else {
         (xct_rg_write_loop(
             c,
@@ -1459,65 +2063,148 @@ pub fn xcb_step_global(c: XaiCfgMap, st: Val, ins: Val, idx: i64) -> Val {
     }
 }
 
+/// Validate exact arity, 0..15 register bounds, and immediate ranges for every x86-64 SIMD register opcode.
+pub fn xcb_simd_op_err(op: i64, ins: Vec<Val>) -> Option<String> {
+    let al = xav_list_len(ins);
+    let r1 = nth(1, ins);
+    let r2 = nth(2, ins);
+    let r3 = nth(3, ins);
+    let ok = if al_truthy(&(xav_reg_ok_p(r1))) {
+        (if (op == 220) { if (al == 3) {
+            (if al_truthy(&(fixnump(r2))) { ((r2 >= 0) && (r2 <= 255)) } else { None })
+        } else {
+            None
+        } } else { (if (op == 226) { if (al == 4) {
+            if al_truthy(&(xav_reg_ok_p(r2))) {
+                (if al_truthy(&(fixnump(r3))) { (r3 == 0) } else { None })
+            } else {
+                None
+            }
+        } else {
+            None
+        } } else { (if (op == 258) { if (al == 4) {
+            if al_truthy(&(xav_reg_ok_p(r2))) {
+                (if al_truthy(&(fixnump(r3))) { ((r3 == 0) || (r3 == 1)) } else { None })
+            } else {
+                None
+            }
+        } else {
+            None
+        } } else { (if (op == 257) { if (al == 5) {
+            if al_truthy(&(xav_reg_ok_p(r2))) {
+                if al_truthy(&(xav_reg_ok_p(r3))) {
+                    if al_truthy(&(fixnump(nth(4, ins)))) {
+                        ((nth(4, ins) == 0) || (nth(4, ins) == 1))
+                    } else {
+                        None
+                    }
+                } else {
+                    None
+                }
+            } else {
+                None
+            }
+        } else {
+            None
+        } } else { (if ((op == 112) ||
+            (op == 155) ||
+            (op == 157) ||
+            (op == 221) ||
+            (op == 223) ||
+            (op == 239) ||
+            (op == 253) ||
+            (op == 254) ||
+            (op == 255)) { if (al == 4) {
+            if al_truthy(&(xav_reg_ok_p(r2))) {
+                (if al_truthy(&(fixnump(r3))) { ((r3 >= 0) && (r3 <= 255)) } else { None })
+            } else {
+                None
+            }
+        } else {
+            None
+        } } else { (if ((op == 110) || (op == 125)) { if ((al == 4) || ((al == 5) && (nth(4, ins) == 0))) {
+            (if al_truthy(&(xav_reg_ok_p(r2))) { xav_reg_ok_p(r3) } else { None })
+        } else {
+            None
+        } } else { (if (al_truthy(&(xcb_fma_p(op))) || al_truthy(&(xcb_simd_three_p(op)))) { if (al == 4) {
+            (if al_truthy(&(xav_reg_ok_p(r2))) { xav_reg_ok_p(r3) } else { None })
+        } else {
+            None
+        } } else { (if (al == 3) { xav_reg_ok_p(r2) } else { None }) }) }) }) }) }) }) })
+    } else {
+        None
+    };
+    if al_truthy(&(ok)) {
+        None
+    } else {
+        concat("invalid x86-64 SIMD operand in op ", op.to_string(), " (fail closed)")
+    }
+}
+
 /// SSE/AVX register forms: integer SIMD is data flow; floating-point arithmetic on secrets is a sink.
 pub fn xcb_step_simd(c: XaiCfgMap, st: Val, ins: Val, idx: i64) -> Val {
     let op = nth(0, ins);
-    let fl = xcb_simd_float_p(op);
-    let three = xcb_simd_three_p(op);
-    let d = al_wrap((16 + nth(1, ins)));
-    let avs = (if ((op == 79) || (op == 259)) { vec![xcb_reg(st, nth(2, ins))] } else { (if ((op == 80) || (op == 84) || (op == 132) || (op == 93) || (op == 260)) { vec![xcb_reg(st, al_wrap((16 + nth(2, ins))))] } else { (if (op == 92) { vec![xcb_reg(st, d), xcb_reg(st, nth(2, ins))] } else { (if (op == 94) { vec![xcb_reg(st, al_wrap((16 + nth(2, ins)))), xcb_reg(st, d)] } else { (if ((op == 152) ||
-        (op == 164) ||
-        (op == 165) ||
-        (op == 166) ||
-        (op == 167) ||
-        (op == 173) ||
-        (op == 112) ||
-        (op == 133) ||
-        (op == 214) ||
-        (op == 225) ||
-        (op == 226) ||
-        (op == 253) ||
-        (op == 254) ||
-        (op == 255) ||
-        (op == 256) ||
-        (op == 258)) { vec![xcb_reg(st, al_wrap((16 + nth(2, ins))))] } else { (if (op == 220) { vec![xcb_reg(st, d)] } else { (if al_truthy(&(xcb_fma_p(op))) { vec![
-        xcb_reg(st, d),
-        xcb_reg(st, al_wrap((16 + nth(2, ins)))),
-        xcb_reg(st, al_wrap((16 + nth(3, ins))))
-    ] } else { (if al_truthy(&(three)) { vec![xcb_reg(st, al_wrap((16 + nth(2, ins)))), xcb_reg(st, al_wrap((16 + nth(3, ins))))] } else { (if (op == 158) { vec![d, xcb_reg(st, al_wrap((16 + nth(2, ins)))), xcb_reg(st, 16)] } else { vec![xcb_reg(st, d), xcb_reg(st, al_wrap((16 + nth(2, ins))))] }) }) }) }) }) }) }) }) });
-    let avs2 = xav_list_fold(
-        (|acc: Vec<Val>, v| -> Vec<Val> {
-            if numberp(v) {
-                cons(xcb_reg(st, v), acc)
-            } else {
-                cons(v, acc)
-            }
-        }),
-        None,
-        avs
-    );
-    let r = xct_data(avs2);
-    let c1 = if (al_truthy(&(fl)) && al_truthy(&(xct_s(r)))) {
-        xct_viol(
-            c,
-            concat(xcb_where(c, idx), ": secret operand to floating-point MIR opcode ", op.to_string())
-        )
+    let serr = xcb_simd_op_err(op, ins);
+    if (!serr.is_none()) {
+        (xct_viol(c, concat(xcb_where(c, idx), ": ", serr)), st, 3, None)
     } else {
-        c
-    };
-    let dst = if ((op == 80) || (op == 84) || (op == 132) || (op == 93) || (op == 260)) {
-        nth(1, ins)
-    } else {
-        d
-    };
-    if (op == 91) {
-        (c1, xcb_set_flags(st, xct_s(r), None), 0, None)
-    } else if (op == 94) {
-        (c1, xcb_set(st, dst, xct_join(head(avs2), nth(1, avs2))), 0, None)
-    } else if ((op == 79) || (op == 80) || (op == 152) || (op == 164) || (op == 259) || (op == 260)) {
-        (c1, xcb_set(st, dst, head(avs2)), 0, None)
-    } else {
-        (c1, xcb_set(st, dst, r), 0, None)
+        let fl = xcb_simd_float_p(op);
+        let three = xcb_simd_three_p(op);
+        let d = al_wrap((16 + nth(1, ins)));
+        let avs = (if ((op == 79) || (op == 259)) { vec![xcb_reg(st, nth(2, ins))] } else { (if ((op == 80) || (op == 84) || (op == 132) || (op == 93) || (op == 260)) { vec![xcb_reg(st, al_wrap((16 + nth(2, ins))))] } else { (if (op == 92) { vec![xcb_reg(st, d), xcb_reg(st, nth(2, ins))] } else { (if (op == 94) { vec![xcb_reg(st, al_wrap((16 + nth(2, ins)))), xcb_reg(st, d)] } else { (if ((op == 152) ||
+            (op == 164) ||
+            (op == 165) ||
+            (op == 166) ||
+            (op == 167) ||
+            (op == 173) ||
+            (op == 112) ||
+            (op == 133) ||
+            (op == 214) ||
+            (op == 225) ||
+            (op == 226) ||
+            (op == 253) ||
+            (op == 254) ||
+            (op == 255) ||
+            (op == 256) ||
+            (op == 258)) { vec![xcb_reg(st, al_wrap((16 + nth(2, ins))))] } else { (if (op == 220) { vec![xcb_reg(st, d)] } else { (if al_truthy(&(xcb_fma_p(op))) { vec![
+            xcb_reg(st, d),
+            xcb_reg(st, al_wrap((16 + nth(2, ins)))),
+            xcb_reg(st, al_wrap((16 + nth(3, ins))))
+        ] } else { (if al_truthy(&(three)) { vec![xcb_reg(st, al_wrap((16 + nth(2, ins)))), xcb_reg(st, al_wrap((16 + nth(3, ins))))] } else { (if (op == 158) { vec![d, xcb_reg(st, al_wrap((16 + nth(2, ins)))), xcb_reg(st, 16)] } else { vec![xcb_reg(st, d), xcb_reg(st, al_wrap((16 + nth(2, ins))))] }) }) }) }) }) }) }) }) });
+        let avs2 = xav_list_fold(
+            (|acc: Vec<Val>, v| -> Vec<Val> {
+                if numberp(v) {
+                    cons(xcb_reg(st, v), acc)
+                } else {
+                    cons(v, acc)
+                }
+            }),
+            None,
+            avs
+        );
+        let r = xct_data(avs2);
+        let c1 = if (al_truthy(&(fl)) && al_truthy(&(xct_s(r)))) {
+            xct_viol(
+                c,
+                concat(xcb_where(c, idx), ": secret operand to floating-point MIR opcode ", op.to_string())
+            )
+        } else {
+            c
+        };
+        let dst = if ((op == 80) || (op == 84) || (op == 132) || (op == 93) || (op == 260)) {
+            nth(1, ins)
+        } else {
+            d
+        };
+        if (op == 91) {
+            (c1, xcb_set_flags(st, xct_s(r), None), 0, None)
+        } else if (op == 94) {
+            (c1, xcb_set(st, dst, xct_join(head(avs2), nth(1, avs2))), 0, None)
+        } else if ((op == 79) || (op == 80) || (op == 152) || (op == 164) || (op == 259) || (op == 260)) {
+            (c1, xcb_set(st, dst, head(avs2)), 0, None)
+        } else {
+            (c1, xcb_set(st, dst, r), 0, None)
+        }
     }
 }
 
@@ -1734,11 +2421,13 @@ pub fn xcb_rt_call(c: XaiCfgMap, st: Val, name: String, idx: i64) -> Val {
     } else if r.is_none() {
         (c2, None)
     } else {
-        let (gset, gclr, xset, xclr) = xav_call_clobber_masks(name, c.get("rt"), HashMap::new());
+        let (gset0, gclr, xset, xclr) = xav_call_clobber_masks(name, c.get("rt"), HashMap::new());
+        let kind = xct_rt_kind(name);
+        let gset = (if ((kind == "unbox") || (kind == "box")) { (gset0 | 4038) } else { gset0 });
         let st2 = xcb_clobber(xcb_clobber(xcb_drop_tc_words(st), gset, 0, 0), xset, 16, 0);
         let (c3, st3) = xcb_rt_unk_write(c2, st2, name, args, where_);
         let (c4, st4, r4) = xcb_rt_consume(c3, st3, name, args, r, site, where_);
-        (c4, xcb_set_flags(xcb_set(st4, 0, r4), true, None))
+        (c4, xcb_drop_sv(xcb_kill_below_sp(xcb_set_flags(xcb_set(st4, 0, r4), true, None), xcb_sp(st4))))
     }
 }
 
@@ -1972,19 +2661,60 @@ pub fn xcb_sbfree_add(st: Val, ids: XaiStrList) -> Val {
     }
 }
 
-/// Rebase stack-offset pointers in a register map by -delta (into a callee frame) or +delta (back to the caller,
-/// where pointers below the caller's rsp are dead frames and become unattributed).
-pub fn xcb_rebase(m: XctAmap, delta: i64, floor: Val) -> XctAmap {
+/// Safe 61-bit fixnum sum a + b, returning nil if either operand is not a fixnum or the sum overflows/underflows.
+pub fn xcb_fx_add(a: Val, b: Val) -> Option<i64> {
+    if ((!al_truthy(&(fixnump(a)))) || (!al_truthy(&(fixnump(b))))) {
+        None
+    } else if (b >= 0) {
+        if (a <= al_wrap((1152921504606846975 - b))) {
+            al_wrap((a + b))
+        } else {
+            None
+        }
+    } else {
+        if (a >= al_wrap((-1152921504606846976 - b))) {
+            al_wrap((a + b))
+        } else {
+            None
+        }
+    }
+}
+
+/// Safe 61-bit fixnum difference a - b, returning nil if either operand is not a fixnum or the result overflows/underflows.
+pub fn xcb_fx_sub(a: Val, b: Val) -> Option<i64> {
+    if ((!al_truthy(&(fixnump(a)))) || (!al_truthy(&(fixnump(b))))) {
+        None
+    } else if (b >= 0) {
+        if (a >= al_wrap((-1152921504606846976 + b))) {
+            al_wrap((a - b))
+        } else {
+            None
+        }
+    } else {
+        if (a <= al_wrap((1152921504606846975 + b))) {
+            al_wrap((a - b))
+        } else {
+            None
+        }
+    }
+}
+
+/// Rebase stack-offset pointers in a register map by delta (-entry-off into a callee frame, or +entry-off back to the
+/// caller); pointers whose rebased offset overflows 61-bit fixnums or falls below floor become unattributed.
+pub fn xcb_rebase(m: XctAmap, delta: Val, floor: Val) -> XctAmap {
     xav_list_fold(
         (|acc: XctAmap, k| -> XctAmap {
             let v = m.get(k);
             let so = xct_so(v);
             if so.is_none() {
                 map_put(acc, k, v)
-            } else if ((!floor.is_none()) && (al_wrap((so + delta)) < floor)) {
-                map_put(acc, k, xct_with_rs(v, xct_unk_rs(), None))
             } else {
-                map_put(acc, k, xct_with_rs(v, xct_rs(v), al_wrap((so + delta))))
+                let nso = xcb_fx_add(so, delta);
+                if (nso.is_none() || ((!floor.is_none()) && (nso < floor))) {
+                    map_put(acc, k, xct_with_rs(v, xct_rs_add_unk(xct_rs(v)), None))
+                } else {
+                    map_put(acc, k, xct_with_rs(v, xct_rs(v), nso))
+                }
             }
         }),
         HashMap::new(),
@@ -1994,26 +2724,45 @@ pub fn xcb_rebase(m: XctAmap, delta: i64, floor: Val) -> XctAmap {
 
 /// Call a module MIR function (direct call or tail jump) from state st with the callee entry stack pointer at caller
 /// offset entry-off: (values c caller-state-after-or-nil). The stack pointer register key is the context's "spreg"
-/// (rsp = 4 on x86-64, sp = 31 on AArch64). The callee starts with an empty "sbfree" set; the builders it consumed
-/// (xcb-rt-consume) retire the pointers to them in this frame's slots (its registers come back retired) and join this
-/// activation's set.
+/// (rsp = 4 on x86-64, sp = 31 on AArch64); x86-64 also propagates relative entry rsp mod 16 into the callee key.
+/// The callee starts with an empty "sbfree" set; the builders it consumed (xcb-rt-consume) retire the pointers to
+/// them in this frame's slots (its registers come back retired) and join this activation's set.
 pub fn xcb_user_call(c: XaiCfgMap, st: Val, lbl: String, entry_off: i64, tail_p: bool, idx: i64) -> Val {
-    let spk = al_map_get_or(c, "spreg", 4);
-    let cregs = xcb_rebase(al_at(st, 0), al_wrap((0 - entry_off)), None);
-    let cst = vec![
-        map_put(map_put(cregs, spk, xct_mk(None, 0, 0, None, None, None, 0)), "sbfree", xcb_sbfree0()),
-        vec![true, None, None],
-        HashMap::new(),
-        HashMap::new()
-    ];
-    let (c2, ex) = xcb_call_fn(c, lbl, cst);
-    if ex.is_none() {
-        (c2, None)
+    let neg_off = xcb_fx_sub(0, entry_off);
+    if neg_off.is_none() {
+        (xct_viol(c, concat(xcb_where(c, idx), ": call stack offset overflow (fail closed)")), None)
     } else {
-        let back = xcb_rebase(al_at(ex, 0), entry_off, (if al_truthy(&(tail_p)) { None } else { xct_so(xcb_reg(st, spk)) }));
-        let regs = map_put((if al_truthy(&(tail_p)) { back } else { map_put(back, spk, xcb_reg(st, spk)) }), "sbfree", al_map_get_or(al_at(st, 0), "sbfree", xcb_sbfree0()));
-        let fr = xcb_sbfree_ids(ex);
-        (c2, xcb_after_call(c2, xcb_sbfree_add(vec![regs, vec![true, None, None], xcb_dangle_map(al_at(st, 2), fr), HashMap::new()], fr)))
+        let spk = al_map_get_or(c, "spreg", 4);
+        let sp = xct_so(xcb_reg(st, spk));
+        let st_live = xcb_kill_below_sp(st, sp);
+        let cregs = xcb_rebase(al_at(st, 0), neg_off, None);
+        let cst = vec![
+            map_put(map_put(cregs, spk, xct_mk(None, 0, 0, None, None, None, 0)), "sbfree", xcb_sbfree0()),
+            vec![true, None, None],
+            HashMap::new(),
+            HashMap::new()
+        ];
+        let cmod = if (c.get("arch") == "a64") {
+            None
+        } else {
+            {
+                let m = c.get("spmod");
+                if m.is_none() {
+                    None
+                } else {
+                    (al_wrap((m + (entry_off & 15))) & 15)
+                }
+            }
+        };
+        let (c2, ex) = xcb_call_fn(c, lbl, cst, cmod);
+        if ex.is_none() {
+            (c2, None)
+        } else {
+            let back = xcb_rebase(al_at(ex, 0), entry_off, (if al_truthy(&(tail_p)) { None } else { sp }));
+            let regs = map_put((if al_truthy(&(tail_p)) { back } else { map_put(back, spk, xcb_reg(st, spk)) }), "sbfree", al_map_get_or(al_at(st, 0), "sbfree", xcb_sbfree0()));
+            let fr = xcb_sbfree_ids(ex);
+            (c2, xcb_after_call(c2, xcb_sbfree_add(vec![regs, vec![true, None, None], xcb_dangle_map(al_at(st_live, 2), fr), HashMap::new()], fr)))
+        }
     }
 }
 
@@ -2022,7 +2771,7 @@ pub fn xcb_user_call(c: XaiCfgMap, st: Val, lbl: String, entry_off: i64, tail_p:
 /// secret taint once such a store was secret ("unkst"), the unattributed region once one stored a pointer ("unkptr").
 pub fn xcb_after_call(c: XaiCfgMap, st: Val) -> Val {
     if (al_truthy(&(c.get("unkwr"))) || al_truthy(&(c.get("unkst")))) {
-        xcb_taint_slots(st, xct_mk(
+        xcb_taint_slots(st, xcb_cur_sp(c, st), xct_mk(
             c.get("unkst"),
             0,
             0,
@@ -2042,7 +2791,7 @@ pub fn xcb_add_exit(c: XaiCfgMap, st: Val) -> XaiCfgMap {
         c
     } else {
         let old = c.get("exit");
-        let nv = xcb_join(old, st);
+        let nv = xcb_join(old, st, al_map_get_or(c, "spreg", 4));
         if ((!old.is_none()) && (xcb_ser(old) == xcb_ser(nv))) {
             c
         } else {
@@ -2051,20 +2800,47 @@ pub fn xcb_add_exit(c: XaiCfgMap, st: Val) -> XaiCfgMap {
     }
 }
 
+/// True when a branch stays inside the current function, not when it targets a module function entry.
+pub fn xcb_local_tgt_p(c: XaiCfgMap, tgt: Val) -> bool {
+    (c.get("lmap").contains_key(tgt) && (!(stringp(tgt) && c.get("mfns").contains_key(tgt))))
+}
+
+/// A runtime target must be external, not shadowed by a function entry or textual label in the dump.
+pub fn xcb_rt_target_p(c: XaiCfgMap, tgt: String) -> bool {
+    if al_truthy(&(xav_str_starts_with_p(tgt, "rt_"))) {
+        (
+            (!c.get("mfns").contains_key(tgt)) &&
+            ((!c.get("lmap").contains_key(tgt)) && (!c.get("mlbls").contains_key(tgt)))
+        )
+    } else {
+        None
+    }
+}
+
+/// The relaxed frame rule is exclusive to external traps audited as non-returning.
+pub fn xcb_rt_abort_tgt_p(c: XaiCfgMap, tgt: String) -> bool {
+    (if al_truthy(&(xcb_rt_target_p(c, tgt))) { (xct_rt_kind(tgt) == "abort") } else { None })
+}
+
 /// Direct call (9): module function, audited runtime helper, or fail closed.
 pub fn xcb_step_call(c: XaiCfgMap, st: Val, ins: Val, idx: i64) -> Val {
     let tgt = nth(1, ins);
     let sp = xcb_sp(st);
+    let eoff = (if sp.is_none() { None } else { xcb_fx_sub(sp, 8) });
     if sp.is_none() {
         (xct_viol(c, concat(xcb_where(c, idx), ": call with untracked stack pointer")), st, 3, None)
+    } else if (sp > 0) {
+        (xct_viol(c, concat(xcb_where(c, idx), ": call with stack pointer above entry frame (fail closed)")), st, 3, None)
+    } else if eoff.is_none() {
+        (xct_viol(c, concat(xcb_where(c, idx), ": call stack offset underflow (fail closed)")), st, 3, None)
     } else if (stringp(tgt) && c.get("mfns").contains_key(tgt)) {
-        let (c2, st2) = xcb_user_call(c, st, tgt, al_wrap((sp - 8)), None, idx);
+        let (c2, st2) = xcb_user_call(c, st, tgt, eoff, None, idx);
         if st2.is_none() {
             (c2, st, 3, None)
         } else {
             (c2, st2, 0, None)
         }
-    } else if (stringp(tgt) && al_truthy(&(xav_str_starts_with_p(tgt, "rt_")))) {
+    } else if (stringp(tgt) && al_truthy(&(xcb_rt_target_p(c, tgt)))) {
         let (c2, st2) = xcb_rt_call(c, st, tgt, idx);
         if st2.is_none() {
             (c2, st, 3, None)
@@ -2079,13 +2855,33 @@ pub fn xcb_step_call(c: XaiCfgMap, st: Val, ins: Val, idx: i64) -> Val {
     }
 }
 
-/// Tail transfer to an external label (jmp "xfn_N" / jmp "rt_x"): the callee's exit is this function's exit.
+/// Tail transfer to an external label (jmp/jcc to "xfn_N" or "rt_x"): the callee's exit is this function's exit.
+/// Returning transfers require a public balanced stack pointer (sp == 0, matching ret); noreturn abort traps permit
+/// an active private frame (sp <= 0) while still rejecting an untracked, secret, or above-entry stack pointer.
 pub fn xcb_tail(c: XaiCfgMap, st: Val, tgt: String, idx: i64) -> Val {
-    let sp = xcb_sp(st);
-    if (c.get("mfns").contains_key(tgt) && (!sp.is_none())) {
+    let spv = xcb_reg(st, 4);
+    let sp = xct_so(spv);
+    let mfn_p = c.get("mfns").contains_key(tgt);
+    let abort_p = xcb_rt_abort_tgt_p(c, tgt);
+    if (sp.is_none() || al_truthy(&(xct_s(spv)))) {
+        xct_viol(
+            c,
+            concat(xcb_where(c, idx), ": tail transfer with untracked or secret stack pointer (fail closed)")
+        )
+    } else if (sp > 0) {
+        xct_viol(
+            c,
+            concat(xcb_where(c, idx), ": tail transfer with stack pointer above entry frame (fail closed)")
+        )
+    } else if ((!al_truthy(&(abort_p))) && (!(sp == 0))) {
+        xct_viol(
+            c,
+            concat(xcb_where(c, idx), ": tail transfer with unbalanced stack pointer (fail closed)")
+        )
+    } else if al_truthy(&(mfn_p)) {
         let (c2, ex) = xcb_user_call(c, st, tgt, sp, true, idx);
         xcb_add_exit(c2, ex)
-    } else if al_truthy(&(xav_str_starts_with_p(tgt, "rt_"))) {
+    } else if al_truthy(&(xcb_rt_target_p(c, tgt))) {
         let (c2, st2) = xcb_rt_call(c, st, tgt, idx);
         xcb_add_exit(c2, st2)
     } else {
@@ -2102,18 +2898,17 @@ pub fn xcb_pure_tail_p(c: XaiCfgMap, i: i64, n: i64) -> bool {
     let iv = c.get("iv");
     let ins = (if (i < iv.len()) { al_at(iv, i) } else { None });
     let op = (if ins.is_none() { -1 } else { nth(0, ins) });
-    if (ins.is_none() || (n > 32)) {
+    if (ins.is_none() || (n > 32) || (xav_list_len(ins) < 1)) {
         None
     } else if (op == 21) {
         true
     } else if ((op == 0) || (op == 4) || (op == 1) || (op == 16) || (op == 150) || (op == 19)) {
         xcb_pure_tail_p(c, al_wrap((i + 1)), al_wrap((n + 1)))
-    } else if ((op == 2) && ((nth(2, ins) == 5) || (nth(2, ins) == 4))) {
+    } else if ((op == 2) && (xav_list_len(ins) == 4) && ((nth(2, ins) == 5) || (nth(2, ins) == 4))) {
         xcb_pure_tail_p(c, al_wrap((i + 1)), al_wrap((n + 1)))
     } else if (((op == 7) || (op == 8)) &&
-        (numberp(nth(1, ins)) ||
-            (stringp(nth(1, ins)) && al_truthy(&(xav_str_starts_with_p(nth(1, ins), "."))))) &&
-        c.get("lmap").contains_key(nth(1, ins))) {
+        (xav_list_len(ins) == 2) &&
+        al_truthy(&(xcb_local_tgt_p(c, nth(1, ins))))) {
         xcb_pure_tail_p(c, c.get("lmap").get(nth(1, ins)), al_wrap((n + 1)))
     } else {
         None
@@ -2123,60 +2918,64 @@ pub fn xcb_pure_tail_p(c: XaiCfgMap, i: i64, n: i64) -> bool {
 /// Conditional jump: decided conditions prune an edge; an undecided secret condition is a sink unless the function
 /// result is declassified and both successors are pure result-selection tails. Returns step results.
 pub fn xcb_step_jcc(c: XaiCfgMap, st: Val, ins: Val, idx: i64) -> Val {
-    let fl = xcb_flags(st);
-    let dec = xcb_decide(nth(1, ins), al_at(fl, 1));
-    let tgt = nth(2, ins);
-    let local = if al_truthy(&(if numberp(tgt) {
-            true
-        } else {
-            (if stringp(tgt) { xav_str_starts_with_p(tgt, ".") } else { None })
-        })) {
-        c.get("lmap").contains_key(tgt)
+    if (!((xav_list_len(ins) == 3) && stringp(nth(1, ins)) && (!((nth(2, ins)).is_none())))) {
+        (xct_viol(c, concat(xcb_where(c, idx), ": invalid x86-64 jcc operand (fail closed)")), st, 3, None)
     } else {
-        None
-    };
-    let sel = if al_truthy(&(local)) {
-        if al_truthy(&(xct_declass_p(c, c.get("fnname")))) {
-            if al_truthy(&(xcb_pure_tail_p(c, c.get("lmap").get(tgt), 0))) {
-                xcb_pure_tail_p(c, al_wrap((idx + 1)), 0)
+        let fl = xcb_flags(st);
+        let dec = xcb_decide(nth(1, ins), al_at(fl, 1));
+        let tgt = nth(2, ins);
+        let local = xcb_local_tgt_p(c, tgt);
+        let sel = if al_truthy(&(local)) {
+            if al_truthy(&(xct_declass_p(c, c.get("fnname")))) {
+                if al_truthy(&(xcb_pure_tail_p(c, c.get("lmap").get(tgt), 0))) {
+                    xcb_pure_tail_p(c, al_wrap((idx + 1)), 0)
+                } else {
+                    None
+                }
             } else {
                 None
             }
         } else {
             None
-        }
-    } else {
-        None
-    };
-    let cc = xcb_cc(nth(1, ins));
-    let pub_o = (pairp(al_at(fl, 1)) && ((head(al_at(fl, 1)) == "pub-o") && ((cc == "o") || (cc == "no"))));
-    let c1 = if ((dec < 0) && al_truthy(&(al_at(fl, 0))) && (!al_truthy(&(pub_o))) && (!al_truthy(&(sel)))) {
-        xct_viol(
-            c,
-            concat(xcb_where(c, idx), ": jcc ", (nth(1, ins)).to_string(), " on secret RFLAGS (secret branch)")
-        )
-    } else {
-        c
-    };
-    xcb_jcc_out(c, c1, xcb_edge_states(st, cc, fl), ins, idx, dec, tgt, local)
+        };
+        let cc = xcb_cc(nth(1, ins));
+        let pub_o = (pairp(al_at(fl, 1)) && ((head(al_at(fl, 1)) == "pub-o") && ((cc == "o") || (cc == "no"))));
+        let c1 = if ((dec < 0) && al_truthy(&(al_at(fl, 0))) && (!al_truthy(&(pub_o))) && (!al_truthy(&(sel)))) {
+            xct_viol(
+                c,
+                concat(xcb_where(c, idx), ": jcc ", (nth(1, ins)).to_string(), " on secret RFLAGS (secret branch)")
+            )
+        } else {
+            c
+        };
+        xcb_jcc_out(c, c1, xcb_edge_states(st, xcb_sp(st), cc, fl), ins, idx, dec, tgt, local)
+    }
 }
 
 /// (fallthrough-state . taken-state) of a conditional branch on canonical cc: unsigned non-negativity facts on the
 /// edge where x <u n or x <=u n holds plus signed upper bounds (`xcb-ub-refine`) on the edge where x < K or x <= K holds.
-pub fn xcb_edge_states(st: Val, cc: String, fl: Val) -> Val {
-    let sg = (pairp(al_at(fl, 2)) && (tail(al_at(fl, 2)) == "sgn"));
+pub fn xcb_edge_states(st: Val, sp: Val, cc: String, fl: Val) -> Val {
+    let sg = ((!(al_truthy(&(al_at(fl, 0))))) && (pairp(al_at(fl, 2)) && (tail(al_at(fl, 2)) == "sgn")));
     cons(
-        xcb_ub_refine(xcb_fall_facts((if (al_truthy(&(sg)) && (cc == "s")) { xcb_sgn_refine(st, head(al_at(fl, 2))) } else { st }), ((cc == "ae") || (cc == "a")), fl), fl, ((cc == "ge") || (cc == "g"))),
-        xcb_ub_refine(xcb_fall_facts((if (al_truthy(&(sg)) && (cc == "ns")) { xcb_sgn_refine(st, head(al_at(fl, 2))) } else { st }), ((cc == "b") || (cc == "be")), fl), fl, ((cc == "l") || (cc == "le")))
+        xcb_ub_refine(xcb_fall_facts(if (al_truthy(&(sg)) && (cc == "s")) {
+            xcb_sgn_refine(st, sp, head(al_at(fl, 2)))
+        } else {
+            st
+        }, sp, ((cc == "ae") || (cc == "a")), fl), sp, fl, ((cc == "ge") || (cc == "g"))),
+        xcb_ub_refine(xcb_fall_facts(if (al_truthy(&(sg)) && (cc == "ns")) {
+            xcb_sgn_refine(st, sp, head(al_at(fl, 2)))
+        } else {
+            st
+        }, sp, ((cc == "b") || (cc == "be")), fl), sp, fl, ((cc == "l") || (cc == "le")))
     )
 }
 
-/// Compare right-operand bound recorded in the flags: 2 for a non-negative fixnum scalar, t for non-negative, else nil.
+/// Compare right-operand bound recorded in the flags: 2 for a public non-negative fixnum scalar, t for a public
+/// non-negative scalar, else nil.
 pub fn xcb_bnd(b: Val) -> Val {
-    if (al_truthy(&(xct_nn(b))) &&
-        al_truthy(&(xct_fx(b))) &&
-        xct_rs(b).is_none() &&
-        xct_so(b).is_none()) {
+    if (al_truthy(&(xct_s(b))) || (!xct_rs(b).is_none()) || (!xct_so(b).is_none())) {
+        None
+    } else if (al_truthy(&(xct_nn(b))) && al_truthy(&(xct_fx(b)))) {
         2
     } else if al_truthy(&(xct_nn(b))) {
         true
@@ -2185,14 +2984,17 @@ pub fn xcb_bnd(b: Val) -> Val {
     }
 }
 
-/// Refinement of an edge on which the last compare x <u n or x <=u n holds (holds-p): x is non-negative when n is,
-/// and when n is a non-negative fixnum every scalar register holding x's value number is one too (persisting past labels).
-pub fn xcb_fall_facts(st: Val, holds_p: bool, fl: Val) -> Val {
+/// Refinement of an edge on which the last public compare x <u n or x <=u n holds (holds-p): x is non-negative when
+/// n is, and when n is a non-negative fixnum every scalar register or active pure-public slot holding x's VN is too.
+pub fn xcb_fall_facts(st: Val, sp: Val, holds_p: bool, fl: Val) -> Val {
     let x = al_at(fl, 2);
-    if (pairp(x) && (al_eq(tail(x), true) || (tail(x) == 2)) && al_truthy(&(holds_p))) {
+    if ((!(al_truthy(&(al_at(fl, 0))))) &&
+        pairp(x) &&
+        (al_eq(tail(x), true) || (tail(x) == 2)) &&
+        al_truthy(&(holds_p))) {
         let st1 = vec![al_at(st, 0), al_at(st, 1), al_at(st, 2), map_put(al_at(st, 3), concat("nn", head(x)), true)];
         if (tail(x) == 2) {
-            xcb_vn_map(st1, head(x), (|v| {
+            xcb_vn_map(st1, sp, head(x), (|v| {
                 xct_with_nn(map_put(v, 4, true))
             }))
         } else {
@@ -2213,10 +3015,8 @@ pub fn xcb_jcc_out(c0: XaiCfgMap, c1: XaiCfgMap, sts: Val, ins: Val, idx: i64, d
         (c1, tail(sts), 2, c.get("lmap").get(tgt))
     } else if al_truthy(&(local)) {
         (xcb_propagate(c1, c.get("lmap").get(tgt), tail(sts)), st, 0, None)
-    } else if (stringp(tgt) && (xct_rt_kind(tgt) == "abort")) {
-        (c1, st, (if (dec == 1) { 3 } else { 0 }), None)
     } else if stringp(tgt) {
-        let c2 = xcb_tail(c1, st, tgt, idx);
+        let c2 = xcb_tail(c1, tail(sts), tgt, idx);
         (c2, st, (if (dec == 1) { 3 } else { 0 }), None)
     } else {
         (xct_viol(c1, concat(xcb_where(c, idx), ": jcc to unknown label ", tgt.to_string())), st, 3, None)
@@ -2256,10 +3056,7 @@ pub fn xcb_step_jmp(c: XaiCfgMap, st: Val, ins: Val, idx: i64) -> Val {
         } else {
             (xct_viol(c, concat(xcb_where(c, idx), ": ret with unbalanced or untracked stack (fail closed)")), st, 3, None)
         }
-    } else if (((op == 7) || (op == 8)) &&
-        (numberp(nth(1, ins)) ||
-            (stringp(nth(1, ins)) && al_truthy(&(xav_str_starts_with_p(nth(1, ins), "."))))) &&
-        c.get("lmap").contains_key(nth(1, ins))) {
+    } else if (((op == 7) || (op == 8)) && al_truthy(&(xcb_local_tgt_p(c, nth(1, ins))))) {
         (c, st, 2, c.get("lmap").get(nth(1, ins)))
     } else if ((op == 7) && stringp(nth(1, ins))) {
         (xcb_tail(c, st, nth(1, ins), idx), st, 3, None)
@@ -2292,19 +3089,41 @@ pub fn xcb_step_jmp(c: XaiCfgMap, st: Val, ins: Val, idx: i64) -> Val {
     }
 }
 
-/// rsp-relative ALU forms (sub/add rsp, imm; and rsp, -2^k with the entry rsp = 8 mod 16 ABI alignment).
+/// rsp-relative ALU forms (sub/add rsp, imm32; and rsp, -8/-16 using tracked entry rsp mod 16, fail closed on unknown/overflow).
 pub fn xcb_step_rsp(c: XaiCfgMap, st: Val, ins: Val, idx: i64) -> Val {
     let op = nth(0, ins);
     let sp = xcb_sp(st);
     let k = nth(2, ins);
     if sp.is_none() {
         (xct_viol(c, concat(xcb_where(c, idx), ": untracked stack pointer (fail closed)")), st, 3, None)
-    } else if (op == 12) {
-        (c, xcb_set_flags(xcb_set_sp(st, al_wrap((sp - k))), None, None), 0, None)
-    } else if (op == 11) {
-        (c, xcb_set_flags(xcb_set_sp(st, al_wrap((sp + k))), None, None), 0, None)
+    } else if (!al_truthy(&(xav_i32_ok_p(k)))) {
+        (xct_viol(
+            c,
+            concat(xcb_where(c, idx), ": unmodeled rsp arithmetic: immediate out of x86-64 i32 range (fail closed)")
+        ), st, 3, None)
+    } else if ((op == 12) || (op == 11)) {
+        let nsp = (if (op == 12) { xcb_fx_sub(sp, k) } else { xcb_fx_add(sp, k) });
+        if nsp.is_none() {
+            (xct_viol(c, concat(xcb_where(c, idx), ": rsp arithmetic offset overflow (fail closed)")), st, 3, None)
+        } else {
+            (c, xcb_set_flags(xcb_set_sp(st, nsp), None, None), 0, None)
+        }
     } else if ((op == 31) && ((k == -16) || (k == -8))) {
-        (c, xcb_set_flags(xcb_set_sp(st, al_wrap((sp - (al_wrap((sp + 8)) & al_wrap((0 - al_wrap((k + 1)))))))), None, None), 0, None)
+        let m = c.get("spmod");
+        if m.is_none() {
+            (xct_viol(
+                c,
+                concat(xcb_where(c, idx), ": rsp alignment mask with unknown entry rsp mod 16 (fail closed)")
+            ), st, 3, None)
+        } else {
+            let adj = (al_wrap((m + (sp & 15))) & al_wrap((0 - al_wrap((k + 1)))));
+            let nsp = xcb_fx_sub(sp, adj);
+            if nsp.is_none() {
+                (xct_viol(c, concat(xcb_where(c, idx), ": rsp alignment offset underflow (fail closed)")), st, 3, None)
+            } else {
+                (c, xcb_set_flags(xcb_set_sp(st, nsp), None, None), 0, None)
+            }
+        }
     } else {
         (xct_viol(c, concat(xcb_where(c, idx), ": unmodeled rsp arithmetic (fail closed)")), st, 3, None)
     }
@@ -2313,9 +3132,9 @@ pub fn xcb_step_rsp(c: XaiCfgMap, st: Val, ins: Val, idx: i64) -> Val {
 /// Dispatch one MIR instruction: (values c st ctl tgt) with ctl 0 fallthrough, 1 conditional edge to tgt plus
 /// fallthrough, 2 jump to tgt, 3 stop. Unmodeled opcodes fail closed.
 pub fn xcb_step(c: XaiCfgMap, st: Val, ins: Val, idx: i64) -> Val {
-    let op = nth(0, ins);
-    if (!numberp(op)) {
-        (xct_viol(c, concat(xcb_where(c, idx), ": non-numeric MIR opcode")), st, 3, None)
+    let op = (if (xav_list_len(ins) >= 1) { head(ins) } else { None });
+    if (!al_truthy(&(fixnump(op)))) {
+        (xct_viol(c, concat(xcb_where(c, idx), ": malformed or non-numeric MIR opcode")), st, 3, None)
     } else if (op == 0) {
         (c, st, 0, None)
     } else if (((op == 11) || (op == 12) || (op == 31)) && (nth(1, ins) == 4)) {
@@ -2498,7 +3317,7 @@ pub fn xcb_propagate(c: XaiCfgMap, j: i64, st: Val) -> XaiCfgMap {
     let eq_in = xcb_loc_eq(al_at(st, 3), ngpr, (if al_truthy(&(a64_p)) { 31 } else { 4 }), (if al_truthy(&(a64_p)) { 27 } else { 12 }));
     let old_eq = al_map_get_or(c.get("leq"), j, HashMap::new());
     let neq = (if old.is_none() { eq_in } else { xcb_eq_inter(old_eq, eq_in, ngpr) });
-    let nst = xcb_join(old, vec![al_at(st, 0), al_at(st, 1), al_at(st, 2), HashMap::new()]);
+    let nst = xcb_join(old, vec![al_at(st, 0), al_at(st, 1), al_at(st, 2), HashMap::new()], al_map_get_or(c, "spreg", 4));
     if ((!old.is_none()) && (xcb_ser(old) == xcb_ser(nst)) && (xcb_ser_eq(old_eq) == xcb_ser_eq(neq))) {
         c
     } else {
@@ -2526,7 +3345,7 @@ pub fn xcb_walk(c: XaiCfgMap, st: Val, i: i64, start: i64) -> XaiCfgMap {
 } else {
     xcb_step(c, st, al_at(iv, i), i)
 };
-        let st2 = xcb_hp_fresh_norm(c, st, st1, al_at(iv, i), i);
+        let st2 = xcb_hp_fresh_norm(c, st, xcb_sp_norm(c, st, st1), al_at(iv, i), i);
         if (ctl == 0) {
             xcb_walk(c2, st2, al_wrap((i + 1)), start)
         } else if (ctl == 1) {
@@ -2596,15 +3415,28 @@ pub fn xcb_index_labels(iv: Val, i: i64, m: XctAmap) -> XctAmap {
 
 /// Keys of the per-function Level B frame saved around nested calls.
 pub fn xcb_frame_keys() -> XaiStrList {
-    vec!["fn", "fnname", "iv", "lmap", "jtbls", "states", "leq", "work", "exit", "chg", "check"]
+    vec![
+        "fn",
+        "fnname",
+        "iv",
+        "lmap",
+        "jtbls",
+        "states",
+        "leq",
+        "work",
+        "exit",
+        "chg",
+        "check",
+        "spmod"
+    ]
 }
 
-/// Analyze MIR function lbl from entry state st to its fixpoint plus a checking pass: (values c exit-state).
-pub fn xcb_run_fn(c: XaiCfgMap, lbl: String, st: Val) -> Val {
+/// Analyze MIR function lbl from entry state st and entry rsp mod 16 spmod (nil on AArch64 or unknown): (values c exit-state).
+pub fn xcb_run_fn(c: XaiCfgMap, lbl: String, st: Val, spmod: Val) -> Val {
     let ent = c.get("mfns").get(lbl);
     let iv = apply(vec, nth(4, ent));
     let c0 = xct_copy_keys(HashMap::new(), c, xcb_frame_keys());
-    let c1 = map_put(map_put(map_put(map_put(c, "fn", lbl), "fnname", al_map_get_or(c.get("mnames"), lbl, lbl)), "iv", iv), "lmap", xcb_index_labels(iv, 0, HashMap::new()));
+    let c1 = map_put(map_put(map_put(map_put(map_put(c, "fn", lbl), "fnname", al_map_get_or(c.get("mnames"), lbl, lbl)), "iv", iv), "lmap", xcb_index_labels(iv, 0, HashMap::new())), "spmod", spmod);
     let c2 = map_put(map_put(map_put(map_put(map_put(map_put(c1, "jtbls", (if (xav_list_len(ent) > 5) { nth(5, ent) } else { None })), "states", map_put(HashMap::new(), 0, st)), "leq", HashMap::new()), "work", vec![0]), "exit", None), "check", None);
     let c3 = xcb_work_loop(c2, 0);
     let c4 = xcb_check_pass(c3);
@@ -2623,26 +3455,223 @@ pub fn xcb_widen_map(m: XctAmap) -> XctAmap {
     )
 }
 
-/// Interprocedural call of MIR function lbl, memoized per round by entry register context (see xct-call-fn).
-pub fn xcb_call_fn(c: XaiCfgMap, lbl: String, st0: Val) -> Val {
-    let n = al_map_get_or(c.get("nctx"), lbl, 0);
-    let st = if (n >= 16) {
-        vec![xcb_widen_map(al_at(st0, 0)), al_at(st0, 1), al_at(st0, 2), HashMap::new()]
+/// Per-round memo/replay key for MIR function lbl, entry alignment spmod, and entry register map regs.
+pub fn xcb_call_key(lbl: String, spmod: Val, regs: XctAmap) -> String {
+    concat(lbl, "|", (if spmod.is_none() { "u" } else { spmod.to_string() }), "|", xcb_ser_map(regs))
+}
+
+/// Interprocedural call of MIR function lbl, memoized per round by entry rsp mod 16 and register context (see xct-call-fn).
+/// Checks exact replay keys in rdone/inprog before widening; once a function reaches 16 contexts, unseen non-ABI
+/// entry alignments widen to nil while ABI alignment 8 is preserved.
+pub fn xcb_call_fn(c: XaiCfgMap, lbl: String, st0: Val, spmod0: Val) -> Val {
+    let key0 = xcb_call_key(lbl, spmod0, al_at(st0, 0));
+    if (c.get("rdone").contains_key(key0) || c.get("inprog").contains_key(key0)) {
+        (c, c.get("memo").get(key0))
     } else {
-        st0
-    };
-    let key = concat(lbl, "|", xcb_ser_map(al_at(st, 0)));
-    if (c.get("rdone").contains_key(key) || c.get("inprog").contains_key(key)) {
-        (c, c.get("memo").get(key))
-    } else {
-        let (c2, ex) = xcb_run_fn(map_put(map_put(c, "nctx", map_put(c.get("nctx"), lbl, al_wrap((n + 1)))), "inprog", map_put(c.get("inprog"), key, true)), lbl, st);
-        let old = c2.get("memo").get(key);
-        let c3 = if (c2.get("memo").contains_key(key) && (xcb_ser(old) == xcb_ser(ex))) {
-            c2
+        let n = al_map_get_or(c.get("nctx"), lbl, 0);
+        let widen_p = (n >= 16);
+        let st = if al_truthy(&(widen_p)) {
+            vec![xcb_widen_map(al_at(st0, 0)), al_at(st0, 1), al_at(st0, 2), HashMap::new()]
         } else {
-            map_put(c2, "mchg", true)
+            st0
         };
-        (map_put(map_put(map_put(c3, "memo", map_put(c3.get("memo"), key, ex)), "rdone", map_put(c3.get("rdone"), key, true)), "inprog", map_del(c3.get("inprog"), key)), ex)
+        let spmod = (if (al_truthy(&(widen_p)) && (!(spmod0 == 8))) { None } else { spmod0 });
+        let key = (if al_truthy(&(widen_p)) { xcb_call_key(lbl, spmod, al_at(st, 0)) } else { key0 });
+        if (al_truthy(&(widen_p)) &&
+            (c.get("rdone").contains_key(key) || c.get("inprog").contains_key(key))) {
+            (c, c.get("memo").get(key))
+        } else {
+            let (c2, ex) = xcb_run_fn(map_put(map_put(c, "nctx", map_put(c.get("nctx"), lbl, al_wrap((n + 1)))), "inprog", map_put(c.get("inprog"), key, true)), lbl, st, spmod);
+            let old = c2.get("memo").get(key);
+            let c3 = if (c2.get("memo").contains_key(key) && (xcb_ser(old) == xcb_ser(ex))) {
+                c2
+            } else {
+                map_put(c2, "mchg", true)
+            };
+            (map_put(map_put(map_put(c3, "memo", map_put(c3.get("memo"), key, ex)), "rdone", map_put(c3.get("rdone"), key, true)), "inprog", map_del(c3.get("inprog"), key)), ex)
+        }
+    }
+}
+
+/// Direct 61-bit stack-coordinate boundary self-test (overflow/underflow/span/rebase/BigInt) wired into --self-test.
+pub fn xcb_coord_selftest_ok_p() -> bool {
+    let fmin = -1152921504606846976;
+    let fmax = 1152921504606846975;
+    let fmax7 = 1152921504606846968;
+    let big = 18446744073709551600i128;
+    let c0 = map_put(map_put(map_put(map_put(xcb_arch_ctx(xct_new_ctx(None), "x64"), "check", true), "fn", "xfn_u"), "fnname", "xfn_u"), "iv", vec![]);
+    let st_min = xcb_set_sp(xcb_entry_state(None, None), fmin);
+    let st_max7 = xcb_set_sp(xcb_entry_state(None, None), fmax7);
+    let sp_min = xct_mk(None, 0, 0, None, None, None, fmin);
+    let sp_max = xct_mk(None, 0, 0, None, None, None, fmax);
+    let sp_0 = xct_mk(None, 0, 0, None, None, None, 0);
+    let v_imm_min = xcb_so_imm(xcb_imm_add(sp_min, -16), sp_min, -16);
+    let v_imm_big = xcb_so_imm(xcb_imm_add(sp_0, big), sp_0, big);
+    let v_as_min = xct_addsub(sp_min, xct_const(16), true);
+    let v_as_max = xct_addsub(sp_max, xct_const(1), None);
+    let v_as_rev = xct_addsub(xct_const(1), sp_max, None);
+    let rb_ovf = (xcb_rebase(map_put(HashMap::new(), 3, xct_mk(None, 0, 0, None, None, None, fmax7)), 16, None)).get(3);
+    let rb_unf = (xcb_rebase(map_put(HashMap::new(), 3, sp_min), -16, None)).get(3);
+    let rb_flr = (xcb_rebase(map_put(HashMap::new(), 3, xct_mk(None, 0, 0, None, None, None, -8)), -32, -32)).get(3);
+    let rb_ok = (xcb_rebase(map_put(HashMap::new(), 3, sp_0), -32, -32)).get(3);
+    let ld_top = xcb_stack_load(st_max7, fmax7, fmax7, 8, None);
+    if (xcb_fx_add(fmin, 1) == -1152921504606846975) {
+        if (xcb_fx_add(fmax, 1)).is_none() {
+            if (xcb_fx_sub(fmin, 1)).is_none() {
+                if (xcb_fx_add(big, 1)).is_none() {
+                    if (xcb_span(fmax7, 8)).is_none() {
+                        if (xcb_span(fmax7, 4) == vec![fmax7]) {
+                            if (xcb_span(fmin, 8) == vec![fmin]) {
+                                if (xcb_span(big, 8)).is_none() {
+                                    if al_truthy(&(xct_s(ld_top))) {
+                                        if xct_rs(ld_top).contains_key("unk") {
+                                            if xct_so(v_imm_min).is_none() {
+                                                if xct_rs(v_imm_min).contains_key("unk") {
+                                                    if xct_so(v_imm_big).is_none() {
+                                                        if xct_rs(v_imm_big).contains_key("unk") {
+                                                            if xct_so(v_as_min).is_none() {
+                                                                if xct_rs(v_as_min).contains_key("unk") {
+                                                                    if xct_so(v_as_max).is_none() {
+                                                                        if xct_rs(v_as_max).contains_key("unk") {
+                                                                            if xct_so(v_as_rev).is_none() {
+                                                                                if xct_rs(v_as_rev).contains_key("unk") {
+                                                                                    if xct_so(rb_ovf).is_none() {
+                                                                                        if xct_rs(rb_ovf).contains_key("unk") {
+                                                                                            if xct_so(rb_unf).is_none() {
+                                                                                                if xct_rs(rb_unf).contains_key("unk") {
+                                                                                                    if xct_so(rb_flr).is_none() {
+                                                                                                        if xct_rs(rb_flr).contains_key("unk") {
+                                                                                                            if (xct_so(rb_ok) == -32) {
+                                                                                                                xcb_coord_step_selftest_ok_p(c0, st_min, st_max7, fmin)
+                                                                                                            } else {
+                                                                                                                None
+                                                                                                            }
+                                                                                                        } else {
+                                                                                                            None
+                                                                                                        }
+                                                                                                    } else {
+                                                                                                        None
+                                                                                                    }
+                                                                                                } else {
+                                                                                                    None
+                                                                                                }
+                                                                                            } else {
+                                                                                                None
+                                                                                            }
+                                                                                        } else {
+                                                                                            None
+                                                                                        }
+                                                                                    } else {
+                                                                                        None
+                                                                                    }
+                                                                                } else {
+                                                                                    None
+                                                                                }
+                                                                            } else {
+                                                                                None
+                                                                            }
+                                                                        } else {
+                                                                            None
+                                                                        }
+                                                                    } else {
+                                                                        None
+                                                                    }
+                                                                } else {
+                                                                    None
+                                                                }
+                                                            } else {
+                                                                None
+                                                            }
+                                                        } else {
+                                                            None
+                                                        }
+                                                    } else {
+                                                        None
+                                                    }
+                                                } else {
+                                                    None
+                                                }
+                                            } else {
+                                                None
+                                            }
+                                        } else {
+                                            None
+                                        }
+                                    } else {
+                                        None
+                                    }
+                                } else {
+                                    None
+                                }
+                            } else {
+                                None
+                            }
+                        } else {
+                            None
+                        }
+                    } else {
+                        None
+                    }
+                } else {
+                    None
+                }
+            } else {
+                None
+            }
+        } else {
+            None
+        }
+    } else {
+        None
+    }
+}
+
+/// Step-level 61-bit coordinate fail-closed unit checks for store, load, push/pop, rsp ALU/lea/align, and call/user-call.
+// local
+fn xcb_coord_step_selftest_ok_p(c0: XaiCfgMap, st_min: Val, st_max7: Val, fmin: i64) -> bool {
+    let st_min_r6 = xcb_set(st_min, 6, xct_const(16));
+    let st_max7_r6 = xcb_set(st_max7, 6, xct_const(0));
+    let (cs, _s) = xcb_store_vn(c0, st_max7, 4, -1, 0, 8, xct_sec(), None, 0);
+    let (cl, vl) = xcb_load(c0, st_max7, 4, -1, 8, 8, None, 0);
+    let (cp, _s1, _c1, _t1) = xcb_step_stack(c0, st_min, vec![18, 0], 0);
+    let (co, _s2, _c2, _t2) = xcb_step_stack(c0, st_max7, vec![19, 0], 0);
+    let (cr, _s3, _c3, _t3) = xcb_step_rsp(c0, st_min, vec![12, 4, 16], 0);
+    let (ca, _s4, _c4, _t4) = xcb_step_rsp(c0, st_min, vec![31, 4, -16], 0);
+    let (cm, _s5, _c5, _t5) = xcb_step_mov(c0, st_min, vec![14, 4, 4, -16], 0);
+    let (cx, _s6, _c6, _t6) = xcb_step_mov(c0, st_max7_r6, vec![148, 4, 4, 6, 0, 16], 0);
+    let (cd, _s7, _c7, _t7) = xcb_step_alu(c0, st_min_r6, vec![24, 4, 6], 0);
+    let (cc, _s8, _c8, _t8) = xcb_step_call(c0, st_min, vec![9, "xfn_u"], 0);
+    let (cu, _s9) = xcb_user_call(c0, st_min, "xfn_u", fmin, None, 0);
+    if pairp(cs.get("viol")) {
+        if pairp(cl.get("viol")) {
+            if al_truthy(&(xct_s(vl))) {
+                (
+                    pairp(cp.get("viol")) &&
+                    (
+                        pairp(co.get("viol")) &&
+                        (
+                            pairp(cr.get("viol")) &&
+                            (
+                                pairp(ca.get("viol")) &&
+                                (
+                                    pairp(cm.get("viol")) &&
+                                    (
+                                        pairp(cx.get("viol")) &&
+                                        (pairp(cd.get("viol")) && (pairp(cc.get("viol")) && pairp(cu.get("viol"))))
+                                    )
+                                )
+                            )
+                        )
+                    )
+                )
+            } else {
+                None
+            }
+        } else {
+            None
+        }
+    } else {
+        None
     }
 }
 
@@ -2651,7 +3680,7 @@ pub fn xcb_rounds(c: XaiCfgMap, lbl: String, st: Val, n: i64) -> XaiCfgMap {
     let sv = al_map_get_or(c, "sver", 0);
     let gs0 = xcb_ser_map(c.get("gs"));
     let c1 = map_put(map_put(map_put(map_put(map_put(map_put(c, "viol", None), "vseen", HashMap::new()), "rdone", HashMap::new()), "mchg", None), "inprog", HashMap::new()), "nctx", HashMap::new());
-    let (c2, ex) = xcb_call_fn(c1, lbl, st);
+    let (c2, ex) = xcb_call_fn(c1, lbl, st, c1.get("spmod"));
     if ((!al_truthy(&(c2.get("mchg")))) &&
         (sv == al_map_get_or(c2, "sver", 0)) &&
         (gs0 == xcb_ser_map(c2.get("gs")))) {
@@ -2779,71 +3808,253 @@ pub fn xcb_index_mir(mir: Vec<Val>, lnames: Vec<Val>, m: XaiCfgMap, nm: XaiCfgMa
     }
 }
 
+/// Validate one secondary (non-entry) instruction label against the structural verifier's local-label admission rules.
+// local
+fn xcb_admit_sec_lbl_err(fn_: String, idx: i64, l: Val, arch: String) -> Option<String> {
+    if al_truthy(&(fixnump(l))) {
+        None
+    } else if (!(stringp(l) && (l.len() > 0))) {
+        concat(fn_, "@", idx.to_string(), ": malformed MIR label definition")
+    } else if al_truthy(&(xav_str_starts_with_p(l, "rt_"))) {
+        concat(fn_, "@", idx.to_string(), ": forbidden rt_* label definition in MIR: ", l)
+    } else if al_truthy(&(xav_amir_rt_reserved_lbl_p(l))) {
+        concat(fn_, "@", idx.to_string(), ": forbidden label definition in a runtime-reserved namespace: ", l)
+    } else if al_truthy(&(xav_str_contains_p(l, "#"))) {
+        concat(fn_, "@", idx.to_string(), ": forbidden label definition outside local code namespaces: ", l)
+    } else if (arch == "a64") {
+        if al_truthy(&(xav_a64_local_lbl_p(l))) {
+            None
+        } else {
+            concat(fn_, "@", idx.to_string(), ": forbidden label definition outside local code namespaces: ", l)
+        }
+    } else {
+        if al_truthy(&(xav_amir_text_lbl_ok_p(l, None))) {
+            None
+        } else {
+            concat(fn_, "@", idx.to_string(), ": forbidden label definition outside local code namespaces: ", l)
+        }
+    }
+}
+
+/// Validate all label definitions in one MIR function's instruction stream and record string labels into mlbls.
+/// Returns (values ok-p err owners mlbls).
+// local
+fn xcb_admit_inst_lbls(insts: Val, idx: i64, entry_idx: i64, fn_: String, arch: String, fn_seen: XaiStrSet, owners: XaiStrStrMap, mlbls: XaiStrSet) -> Val {
+    if insts.is_none() {
+        (true, None, owners, mlbls)
+    } else {
+        let ins = head(insts);
+        let x64_lbl = (pairp(ins) && (numberp(head(ins)) && (head(ins) == 0)));
+        let a64_lbl = (pairp(ins) && al_eq(head(ins), sym("lbl")));
+        if (!(al_truthy(&(x64_lbl)) || al_truthy(&(a64_lbl)))) {
+            xcb_admit_inst_lbls(tail(insts), al_wrap((idx + 1)), entry_idx, fn_, arch, fn_seen, owners, mlbls)
+        } else if al_truthy(&((if (arch == "a64") { x64_lbl } else { a64_lbl }))) {
+            (None, concat(fn_, "@", idx.to_string(), ": mismatched MIR label opcode for ", arch), owners, mlbls)
+        } else if (!((xav_list_len(ins) == 2) && al_truthy(&(xav_lbl_operand_ok_p(nth(1, ins)))))) {
+            (None, concat(fn_, "@", idx.to_string(), ": malformed MIR label definition"), owners, mlbls)
+        } else {
+            let l = nth(1, ins);
+            let k = xav_lbl_key(l);
+            if (idx == entry_idx) {
+                xcb_admit_inst_lbls(tail(insts), al_wrap((idx + 1)), entry_idx, fn_, arch, map_put(fn_seen, k, true), owners, mlbls)
+            } else {
+                let se = xcb_admit_sec_lbl_err(fn_, idx, l, arch);
+                if (!se.is_none()) {
+                    (None, se, owners, mlbls)
+                } else if fn_seen.contains_key(k) {
+                    (None, concat(fn_, "@", idx.to_string(), ": duplicate label definition ", l.to_string()), owners, mlbls)
+                } else if owners.contains_key(k) {
+                    (None, concat(fn_, "@", idx.to_string(), ": duplicate MIR label definition ", l.to_string(), " (already defined by ", owners.get(k), ")"), owners, mlbls)
+                } else {
+                    xcb_admit_inst_lbls(tail(insts), al_wrap((idx + 1)), entry_idx, fn_, arch, map_put(fn_seen, k, true), map_put(owners, k, fn_), (if stringp(l) { map_put(mlbls, l, true) } else { mlbls }))
+                }
+            }
+        }
+    }
+}
+
+/// Validate optional jump-table metadata labels in a MIR function entry (must be unique xjtbl_* names, never rt_*).
+// local
+fn xcb_admit_jtbls(jtbls: Val, fn_: String, owners: XaiStrStrMap, mlbls: XaiStrSet) -> Val {
+    if jtbls.is_none() {
+        (true, None, owners, mlbls)
+    } else if (!pairp(jtbls)) {
+        (None, concat(fn_, ": malformed MIR jump-table metadata"), owners, mlbls)
+    } else {
+        let jt = head(jtbls);
+        if (!(pairp(jt) && (xav_list_len(jt) >= 2) && stringp(head(jt)) && (head(jt).len() > 0))) {
+            (None, concat(fn_, ": malformed MIR jump-table entry"), owners, mlbls)
+        } else if al_truthy(&(xav_str_starts_with_p(head(jt), "rt_"))) {
+            (None, concat(fn_, ": forbidden rt_* jump-table label in MIR: ", head(jt)), owners, mlbls)
+        } else if (!(al_truthy(&(xav_str_starts_with_p(head(jt), "xjtbl_"))))) {
+            (None, concat(fn_, ": forbidden MIR jump-table label outside xjtbl_ namespace: ", head(jt)), owners, mlbls)
+        } else if owners.contains_key(head(jt)) {
+            (None, concat(fn_, ": duplicate MIR label definition ", head(jt), " (already defined by ", owners.get(head(jt)), ")"), owners, mlbls)
+        } else {
+            xcb_admit_jtbls(tail(jtbls), fn_, map_put(owners, head(jt), fn_), map_put(mlbls, head(jt), true))
+        }
+    }
+}
+
+/// Validate entry and secondary label definitions across every MIR function in mir: (values ok-p err mlbls).
+// local
+fn xcb_admit_mir_loop(mir: Val, arch: String, owners: XaiStrStrMap, mlbls: XaiStrSet) -> Val {
+    if mir.is_none() {
+        (true, None, mlbls)
+    } else {
+        let e = head(mir);
+        if (!(pairp(e) &&
+            (xav_list_len(e) >= 5) &&
+            stringp(nth(0, e)) &&
+            ((nth(0, e)).len() > 0) &&
+            pairp(nth(4, e)) &&
+            (xav_list_len(nth(4, e)) > 0))) {
+            (None, "malformed MIR function entry", mlbls)
+        } else {
+            let fn_ = nth(0, e);
+            let insts = nth(4, e);
+            let jtbls = (if (xav_list_len(e) > 5) { nth(5, e) } else { None });
+            let i0 = head(insts);
+            let has_align = if pairp(i0) {
+                if pairp(tail(insts)) {
+                    if (arch == "a64") {
+                        al_eq(head(i0), sym("align32"))
+                    } else {
+                        (numberp(head(i0)) && (head(i0) == 191))
+                    }
+                } else {
+                    None
+                }
+            } else {
+                None
+            };
+            let entry_idx = (if al_truthy(&(has_align)) { 1 } else { 0 });
+            let entry_ins = (if al_truthy(&(has_align)) { head(tail(insts)) } else { i0 });
+            let entry_ok = if pairp(entry_ins) {
+                if (xav_list_len(entry_ins) == 2) {
+                    if al_truthy(&(if (arch == "a64") {
+                            al_eq(head(entry_ins), sym("lbl"))
+                        } else {
+                            (numberp(head(entry_ins)) && (head(entry_ins) == 0))
+                        })) {
+                        (nth(1, entry_ins) == fn_)
+                    } else {
+                        None
+                    }
+                } else {
+                    None
+                }
+            } else {
+                None
+            };
+            if al_truthy(&(xav_str_starts_with_p(fn_, "rt_"))) {
+                (None, concat("forbidden rt_* function label in MIR: ", fn_), mlbls)
+            } else if (al_truthy(&(xav_amir_rt_reserved_lbl_p(fn_))) ||
+                al_truthy(&(xav_amir_rt_tramp_code_lbl_p(fn_)))) {
+                (None, concat("forbidden reserved function label in MIR: ", fn_), mlbls)
+            } else if (!(al_truthy(&(xav_a64_fn_lbl_ok_p(fn_, None))))) {
+                (None, concat("forbidden MIR function label outside user code namespaces: ", fn_), mlbls)
+            } else if owners.contains_key(fn_) {
+                (None, concat("duplicate MIR function label: ", fn_), mlbls)
+            } else if (!al_truthy(&(entry_ok))) {
+                (None, concat(fn_, ": MIR function must start with its entry label"), mlbls)
+            } else {
+                let (ok1, err1, owners1, mlbls1) = xcb_admit_inst_lbls(insts, 0, entry_idx, fn_, arch, HashMap::new(), map_put(owners, fn_, fn_), map_put(mlbls, fn_, true));
+                if ok1.is_none() {
+                    (None, err1, mlbls1)
+                } else {
+                    let (ok2, err2, owners2, mlbls2) = xcb_admit_jtbls(jtbls, fn_, owners1, mlbls1);
+                    if ok2.is_none() {
+                        (None, err2, mlbls2)
+                    } else {
+                        xcb_admit_mir_loop(tail(mir), arch, owners2, mlbls2)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Structural-verifier-aligned MIR label admission pre-pass over all functions in mir: rejects rt_*, reserved,
+/// non-local secondary, and duplicate label definitions anywhere in the module, returning (values ok-p err mlbls).
+pub fn xcb_admit_mir_labels(mir: Val, arch: String) -> Val {
+    if ((!mir.is_none()) && (xav_list_len(mir) < 0)) {
+        (None, "malformed MIR function list", HashMap::new())
+    } else {
+        xcb_admit_mir_loop(mir, arch, HashMap::new(), HashMap::new())
+    }
+}
+
 /// Level B entry point over a dump's MIR list: (values ok-p message violations). lmod (may be nil) supplies the
 /// AIR-L function names and parameter facts; without it want names a MIR label and parameters are scalars. arch is
 /// "x64" (six register arguments) or "a64" (AArch64 MIR, eight register arguments x0..x7).
 pub fn xcb_check_mir(lmod: Val, mir: Vec<Val>, want: String, idxs: Vec<Val>, ovr: XctAmap, declass: Vec<Val>, rt_tbls: Vec<Val>, arch: String) -> Val {
-    let (okf, fns, lnames, errf) = xct_index_funcs((if pairp(lmod) { tail(lmod) } else { None }), HashMap::new(), None);
-    let (mfns, mnames, labels) = xcb_index_mir(mir, (if al_truthy(&(okf)) { lnames } else { None }), HashMap::new(), HashMap::new(), None);
-    let (by_air, rerr) = if (al_truthy(&(okf)) && (!lnames.is_none()) && (!mfns.contains_key(want))) {
+    let (okl, lerr, mlbls) = xcb_admit_mir_labels(mir, arch);
+    if okl.is_none() {
+        (None, lerr, None)
+    } else {
+        let (okf, fns, lnames, errf) = xct_index_funcs((if pairp(lmod) { tail(lmod) } else { None }), HashMap::new(), None);
+        let (mfns, mnames, labels) = xcb_index_mir(mir, (if al_truthy(&(okf)) { lnames } else { None }), HashMap::new(), HashMap::new(), None);
+        let (by_air, rerr) = if (al_truthy(&(okf)) && (!lnames.is_none()) && (!mfns.contains_key(want))) {
     xct_resolve_name(lnames, want)
 } else {
     (None, None)
 };
-    let lbl = (if mfns.contains_key(want) { want } else { (if by_air.is_none() { None } else { xav_list_fold(
-        (|acc, l| -> Val {
-            if (mnames.get(l) == by_air) {
-                l
-            } else {
-                acc
-            }
-        }),
-        None,
-        labels
-    ) }) });
-    let f = (if by_air.is_none() { None } else { fns.get(by_air) });
-    let kinds = if f.is_none() {
-        xcb_raw_kinds(idxs)
-    } else {
-        reverse(
-            xav_list_fold(
-                (|acc: Vec<Val>, p| -> Vec<Val> {
-                    cons(xct_param_kind(p), acc)
-                }),
-                None,
-                nth(2, f)
+        let lbl = (if mfns.contains_key(want) { want } else { (if by_air.is_none() { None } else { xav_list_fold(
+            (|acc, l| -> Val {
+                if (mnames.get(l) == by_air) {
+                    l
+                } else {
+                    acc
+                }
+            }),
+            None,
+            labels
+        ) }) });
+        let f = (if by_air.is_none() { None } else { fns.get(by_air) });
+        let kinds = if f.is_none() {
+            xcb_raw_kinds(idxs)
+        } else {
+            reverse(
+                xav_list_fold(
+                    (|acc: Vec<Val>, p| -> Vec<Val> {
+                        cons(xct_param_kind(p), acc)
+                    }),
+                    None,
+                    nth(2, f)
+                )
             )
-        )
-    };
-    if lbl.is_none() {
-        (None, (if rerr.is_none() { concat("MIR function not found: ", want) } else { rerr }), None)
-    } else if ((!by_air.is_none()) && (!(xav_list_len(labels) == xav_list_len(lnames)))) {
-        (None, concat("AIR-L/MIR function count mismatch (", xav_list_len(lnames).to_string(), " vs ", xav_list_len(labels).to_string(), "): cannot map ", want, " to its MIR label"), None)
-    } else if ((!f.is_none()) && al_truthy(&(xcb_mixed_overflow_p(nth(2, f), xcb_nreg(arch), 0, 0)))) {
-        (None, concat(want, ": mixed FP/GPR signature overflows register arguments (not modeled at Level B)"), None)
-    } else if (al_truthy(&(xav_list_any_p(
+        };
+        if lbl.is_none() {
+            (None, (if rerr.is_none() { concat("MIR function not found: ", want) } else { rerr }), None)
+        } else if ((!by_air.is_none()) && (!(xav_list_len(labels) == xav_list_len(lnames)))) {
+            (None, concat("AIR-L/MIR function count mismatch (", xav_list_len(lnames).to_string(), " vs ", xav_list_len(labels).to_string(), "): cannot map ", want, " to its MIR label"), None)
+        } else if ((!f.is_none()) && al_truthy(&(xcb_mixed_overflow_p(nth(2, f), xcb_nreg(arch), 0, 0)))) {
+            (None, concat(want, ": mixed FP/GPR signature overflows register arguments (not modeled at Level B)"), None)
+        } else if (al_truthy(&(xav_list_any_p(
+                (|i| -> bool {
+                    (i >= xcb_nreg(arch))
+                }),
+                idxs
+            ))) &&
+            (f.is_none() || (!(al_truthy(&(xcb_gpr_params_p(nth(2, f)))))))) {
+            (None, concat(want, ": secret parameter index >= ", xcb_nreg(arch).to_string(), " without integer-only AIR-L parameters (stack-passed arguments are not modeled at Level B)"), None)
+        } else if al_truthy(&(xav_list_any_p(
             (|i| -> bool {
-                (i >= xcb_nreg(arch))
+                (i >= xav_list_len(kinds))
             }),
             idxs
-        ))) &&
-        (f.is_none() || (!(al_truthy(&(xcb_gpr_params_p(nth(2, f)))))))) {
-        (None, concat(want, ": secret parameter index >= ", xcb_nreg(arch).to_string(), " without integer-only AIR-L parameters (stack-passed arguments are not modeled at Level B)"), None)
-    } else if al_truthy(&(xav_list_any_p(
-        (|i| -> bool {
-            (i >= xav_list_len(kinds))
-        }),
-        idxs
-    ))) {
-        (None, concat(want, ": secret parameter index out of range"), None)
-    } else {
-        let c0 = xct_hp_init(xcb_arch_ctx(map_put(map_put(map_put(map_put(xct_new_ctx(declass), "mfns", mfns), "mnames", mnames), "rt", rt_tbls), "gs", HashMap::new()), arch));
-        let ps = (if f.is_none() { None } else { nth(2, f) });
-        let (c1a, avs) = xct_entry_args_loop(c0, kinds, 0, idxs, ovr, None);
-        let c1 = xcb_seed_extra_args(c1a, avs, 0, xcb_nreg(arch));
-        let est = (if (arch == "a64") { xca_entry_state(avs, ps) } else { xcb_entry_state(avs, ps) });
-        let viols = reverse((xcb_rounds(c1, lbl, xcb_seed_tc_args(est, avs, 0, xcb_nreg(arch)), 0)).get("viol"));
-        (viols.is_none(), (if viols.is_none() { "OK" } else { head(viols) }), viols)
+        ))) {
+            (None, concat(want, ": secret parameter index out of range"), None)
+        } else {
+            let c0 = xct_hp_init(xcb_arch_ctx(map_put(map_put(map_put(map_put(map_put(xct_new_ctx(declass), "mfns", mfns), "mnames", mnames), "mlbls", mlbls), "rt", rt_tbls), "gs", HashMap::new()), arch));
+            let ps = (if f.is_none() { None } else { nth(2, f) });
+            let (c1a, avs) = xct_entry_args_loop(c0, kinds, 0, idxs, ovr, None);
+            let c1 = xcb_seed_extra_args(c1a, avs, 0, xcb_nreg(arch));
+            let est = (if (arch == "a64") { xca_entry_state(avs, ps) } else { xcb_entry_state(avs, ps) });
+            let viols = reverse((xcb_rounds(c1, lbl, xcb_seed_tc_args(est, avs, 0, xcb_nreg(arch)), 0)).get("viol"));
+            (viols.is_none(), (if viols.is_none() { "OK" } else { head(viols) }), viols)
+        }
     }
 }
 
@@ -2880,12 +4091,13 @@ pub fn xcb_seed_extra_args(c: XaiCfgMap, avs: Vec<Val>, i: i64, nreg: i64) -> Xa
     }
 }
 
-/// Record the target architecture in a Level B context: AArch64 keys sp as register 31 and V0..V31 as 32..63.
+/// Record the target architecture in a Level B context: AArch64 keys sp as register 31 and V0..V31 as 32..63;
+/// x86-64 seeds top-level SysV entry alignment rsp == 8 mod 16 in "spmod".
 pub fn xcb_arch_ctx(c: XaiCfgMap, arch: String) -> XaiCfgMap {
     if (arch == "a64") {
         map_put(map_put(map_put(c, "arch", "a64"), "spreg", 31), "nregs", 64)
     } else {
-        map_put(c, "arch", "x64")
+        map_put(map_put(c, "arch", "x64"), "spmod", 8)
     }
 }
 

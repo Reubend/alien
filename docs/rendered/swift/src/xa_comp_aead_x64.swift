@@ -829,28 +829,65 @@ private func xaAeadGhash4(_ acc: Any?) -> Any? {
     return xaAeadGhashFold(a4)
 }
 
-/// Emit a zero-padded partial-block copy (rsi=src, rcx=rem in 1..15) into `[rsp+256..271]`, load to `xmm0`, and GHASH.
-private func xaAeadGhashPartial(_ acc: Any?, _ lblPfx: Any?) -> Any? {
-    return xaAeadGhashBlock(
-        xaAsm(
-            acc,
-            pxorXx(0, 0),
-            movdquMx(4, 256, 0),
-            xorRr(2, 2),
-            label(lblPfx + "_cp"),
-            movzxRm8(0, 6, 0),
-            movRr(10, 4),
-            addRi(10, 256),
-            addRr(10, 2),
-            movMr8(10, 0, 0),
-            addRi(6, 1),
-            addRi(2, 1),
-            cmpRr(2, 1),
-            jcc("b", lblPfx + "_cp"),
-            movdquXm(0, 4, 256)
-        ),
-        0
+/// GHASH a zero-padded remainder (rsi=src, rcx=1..15). Exact 5/12-byte AAD loads pack in registers and may clobber xmm1.
+/// The generic path uses `[rsp+256..271]`. Callers must not rely on the input cursor advancing.
+private func xaAeadGhashPartial(_ acc: Any?, _ lblPfx: Any?, _ fastAadP: Any?) -> Any? {
+    let a0 = ({
+        if fastAadP != nil {
+            return xaAsm(
+                acc,
+                cmpRi(1, 12),
+                jcc("e", lblPfx + "_12"),
+                cmpRi(1, 5),
+                jcc("ne", lblPfx + "_cp"),
+                movRm32(0, 6, 0),
+                movzxRm8(2, 6, 4),
+                shlRi(2, 32),
+                orRr(0, 2),
+                movqXr(0, 0),
+                jmp(lblPfx + "_gh"),
+                label(lblPfx + "_cp")
+            )
+        } else {
+            return acc
+        }
+    }())
+    let a1 = xaAsm(
+        a0,
+        pxorXx(0, 0),
+        movdquMx(4, 256, 0),
+        xorRr(2, 2),
+        label(lblPfx + "_cpl"),
+        movzxRm8(0, 6, 0),
+        movRr(10, 4),
+        addRi(10, 256),
+        addRr(10, 2),
+        movMr8(10, 0, 0),
+        addRi(6, 1),
+        addRi(2, 1),
+        cmpRr(2, 1),
+        jcc("b", lblPfx + "_cpl"),
+        movdquXm(0, 4, 256)
     )
+    let a2 = ({
+        if fastAadP != nil {
+            return xaAsm(
+                xaAeadSse2(
+                    xaAeadEmitBytes(
+                        xaAsm(a1, jmp(lblPfx + "_gh"), label(lblPfx + "_12")),
+                        [243, 15, 126, 6, 102, 15, 110, 78, 8]
+                    ),
+                    108,
+                    0,
+                    1
+                ),
+                label(lblPfx + "_gh")
+            )
+        } else {
+            return a1
+        }
+    }())
+    return xaAeadGhashBlock(a2, 0)
 }
 
 /// Emit `vaesenc ymm, ymm, [rsp + off]` (`last` selects vaesenclast).
@@ -1728,7 +1765,7 @@ private func xaAeadGcmJ0Onto(_ acc: Any?, _ p: Any?) -> Any? {
         jcc("e", p + "_iv_len")
     )
     let a3 = xaAsm(
-        xaAeadGhashPartial(a2, p + "_iv"),
+        xaAeadGhashPartial(a2, p + "_iv", nil),
         label(p + "_iv_len"),
         movRm(0, 8, 80),
         shlRi(0, 3),
@@ -1848,7 +1885,7 @@ private func xaAeadGcmSetupOnto(_ acc: Any?, _ nr: Any?, _ p: Any?) -> Any? {
         cmpRi(1, 0),
         jcc("e", p + "_aad_done")
     )
-    return xaAsm(xaAeadGhashPartial(a9, p + "_aad"), label(p + "_aad_done"), movRm(8, 4, 272))
+    return xaAsm(xaAeadGhashPartial(a9, p + "_aad", true), label(p + "_aad_done"), movRm(8, 4, 272))
 }
 
 /// Zero the first 1472 bytes of the GCM frame (round keys, H powers, Q/Qk, keystream and tag scratch) and xmm0..xmm15
@@ -4319,19 +4356,6 @@ private func xaEccFusedExit(_ acc: Any?, _ fsz: Any?, _ ny: Any?) -> Any? {
     return xaEccExit(xaAsm(xaAeadWipe16(xaAsm(acc, pxorXx(1, 1)), 0, ny * 2), addRi(4, fsz)))
 }
 
-/// OR four 64-bit words at `[base + disp..disp+24]` into `dst` (clobbers `tmp`).
-private func xaEccOr4(_ acc: Any?, _ dst: Any?, _ tmp: Any?, _ base: Any?, _ disp: Any?) -> Any? {
-    return xaAsm(
-        xaAeadLdq(acc, dst, base, disp),
-        movRm(tmp, base, disp + 8),
-        orRr(dst, tmp),
-        movRm(tmp, base, disp + 16),
-        orRr(dst, tmp),
-        movRm(tmp, base, disp + 24),
-        orRr(dst, tmp)
-    )
-}
-
 /// Emit `rt_p256_dbl_hw(rdi = P, rsi = count)`: `count >= 1` Jacobian a = -3 doublings of P = (x, y, z).
 private func xaRtP256DblOnto(_ acc: Any?) -> Any? {
     let a0 = xaAsm(
@@ -4387,54 +4411,81 @@ private func xaRtP256MaddOnto(_ acc: Any?) -> Any? {
         movMr(4, 256, 7),
         movMr(4, 264, 6),
         movMr(4, 272, 1),
-        movMr(4, 280, 2),
-        pxorXx(1, 1),
-        movdquMx(4, 0, 1),
-        movdquMx(4, 16, 1)
+        movRr(5, 2)
     )
-    let a1 = xaEccCswapStk(
-        xaEccRunSeq(a0, 1, 256, 264, [["copy", 224, ("q", 32)], ["sub", 32, 0, 224]]),
-        224,
-        32,
-        280
+    let a1 = xaEccAddpMask(
+        xaAsm(
+            xaAeadLdq(xaAeadLdq(xaAeadLdq(xaAeadLdq(a0, 12, 6, 32), 13, 6, 40), 14, 6, 48), 15, 6, 56),
+            xorRr(8, 8),
+            xorRr(9, 9),
+            xorRr(10, 10),
+            xorRr(11, 11),
+            subRr(8, 12),
+            sbbRr(9, 13),
+            sbbRr(10, 14),
+            sbbRr(11, 15),
+            sbbRr(0, 0),
+            xorRr(6, 6)
+        )
     )
-    let a2 = xaEccRunSeq(
-        a1,
-        1,
-        256,
-        264,
-        [
-            ["sqr", 0, ("p", 64)],
-            ["mul", 32, ("q", 0), 0],
-            ["mul", 64, ("p", 64), 0],
-            ["mul", 64, 224, 64],
-            ["sub", 0, 32, ("p", 0)],
-            ["sub", 32, 64, ("p", 32)]
-        ]
+    let a2 = xaEccStore4(
+        xaAsm(
+            xaEccCmovc(
+                xaEccCmovc(xaEccCmovc(xaEccCmovc(xaAsm(a1, shrRi(5, 1)), 12, 8), 13, 9), 14, 10),
+                15,
+                11
+            ),
+            leaRm(7, 4, 224)
+        ),
+        12
     )
-    let a3 = xaAsm(xaEccOr4(a2, 8, 9, 4, 32), movMr(4, 288, 8))
-    let a4 = xaEccRunSeq(
-        a3,
-        1,
-        256,
-        264,
-        [
-            ["sqr", 64, 0],
-            ["mul", 96, 0, 64],
-            ["mul", 128, ("p", 0), 64],
-            ["sqr", 160, 32],
-            ["sub", 160, 160, 96],
-            ["dbl", 192, 128],
-            ["sub", ("p", 0), 160, 192],
-            ["sub", 160, 128, ("p", 0)],
-            ["mul", 160, 32, 160],
-            ["mul", 192, ("p", 32), 96],
-            ["sub", ("p", 32), 160, 192],
-            ["mul", ("p", 64), ("p", 64), 0]
-        ]
+    let a3 = xaAsm(
+        xaEccRunSeq(
+            a2,
+            1,
+            256,
+            264,
+            [
+                ["sqr", 0, ("p", 64)],
+                ["mul", 32, ("q", 0), 0],
+                ["mul", 64, ("p", 64), 0],
+                ["sub", 0, 32, ("p", 0)],
+                ["mul", 64, 224, 64],
+                ["sqr", 128, 0],
+                ["sub", 32, 64, ("p", 32)]
+            ]
+        ),
+        orRr(8, 9),
+        orRr(10, 11),
+        orRr(8, 10),
+        movMr(4, 288, 8)
+    )
+    let a4 = xaAsm(
+        xaEccRunSeq(
+            a3,
+            1,
+            256,
+            264,
+            [
+                ["mul", 96, 0, 128],
+                ["sqr", 160, 32],
+                ["mul", 64, ("p", 0), 128],
+                ["sub", 160, 160, 96],
+                ["dbl", 192, 64],
+                ["mul", 128, ("p", 32), 96],
+                ["sub", ("p", 0), 160, 192],
+                ["sub", 160, 64, ("p", 0)],
+                ["mul", ("p", 64), ("p", 64), 0]
+            ]
+        ),
+        orRr(12, 13),
+        orRr(14, 15),
+        orRr(12, 14),
+        movMr(4, 280, 12)
     )
     let a5 = xaAsm(
-        xaEccOr4(xaAsm(a4, movRm(7, 4, 256)), 8, 9, 7, 64),
+        xaEccRunSeq(a4, 1, 256, 264, [["mul", 160, 32, 160], ["sub", ("p", 32), 160, 128]]),
+        movRm(8, 4, 280),
         movRr(9, 8),
         negR(9),
         orRr(8, 9),
@@ -4610,23 +4661,10 @@ private func xaEccLkpBody(_ acc: Any?, _ c: Any?, _ lp: Any?) -> Any? {
     return xaAsm(a4, addRi(6, c * 32), addRi(9, 1), cmpRr(9, 1), jcc("b", lp))
 }
 
-/// Emit `rt_ecc_lookup_hw(rdi = dp, rsi = tp, rdx = c, rcx = e, r8 = k)`: constant-time AVX2 masked table lookup
-/// for `c = 2` (P-256) or `c = 3` (Ed25519) 32-byte slots across `e` entries; caller-saved registers only.
-private func xaRtEccLookupOnto(_ acc: Any?) -> Any? {
-    let a0 = xaAsm(
-        xaAeadVzeroall(xaAsm(acc, label("rt_ecc_lookup_hw"))),
-        xorRr(9, 9),
-        cmpRi(1, 0),
-        jcc("e", ".Llkp_st"),
-        cmpRi(2, 3),
-        jcc("e", ".Llkp_c3")
-    )
-    let a1 = xaAsm(xaEccLkpBody(a0, 2, ".Llkp_2"), jmp(".Llkp_st"), label(".Llkp_c3"))
-    let a2 = xaAsm(xaEccLkpBody(a1, 3, ".Llkp_3"), label(".Llkp_st"))
-    let a3 = xaAsm(xaAeadYst(xaAeadYst(a2, 7, 0, 0), 7, 32, 1), cmpRi(2, 3), jcc("ne", ".Llkp_dn"))
-    let a4 = xaAsm(xaAeadYst(a3, 7, 64, 2), label(".Llkp_dn"))
+/// Shared secret-wiping epilogue for `rt_ecc_lookup_hw`: clears all YMMs and scratch GPRs/flags and returns 1.
+private func xaEccLkpExit(_ acc: Any?) -> Any? {
     return xaAsm(
-        xaAeadVzeroall(a4),
+        xaAeadVzeroall(acc),
         xorRr(1, 1),
         xorRr(2, 2),
         xorRr(6, 6),
@@ -4637,6 +4675,63 @@ private func xaRtEccLookupOnto(_ acc: Any?) -> Any? {
         movRi(0, 1),
         ret()
     )
+}
+
+/// Emit `rt_ecc_lookup_hw(rdi = dp, rsi = tp, rdx = c, rcx = e, r8 = k)`: constant-time AVX2 masked table lookup
+/// for `c = 2` (P-256) or `c = 3` (Ed25519) 32-byte slots across `e` entries; caller-saved registers only.
+private func xaRtEccLookupOnto(_ acc: Any?) -> Any? {
+    let a0 = xaAsm(
+        acc,
+        label("rt_ecc_lookup_hw"),
+        cmpRi(2, 3),
+        jcc("e", ".Llkp_c3"),
+        cmpRi(1, 8),
+        jcc("ne", ".Llkp_c2"),
+        movRi(10, 8),
+        cmpRi(8, 8),
+        cmovcc("b", 10, 8)
+    )
+    let a1 = xaAeadVx(
+        xaAeadVpsrld(
+            xaAeadVx(
+                xaAeadVx(xaAeadVx(xaEccVmovq(a0, 7, 10), 1, 1, 2, 0, 88, 7, 7, -1), 1, 1, 1, 8, 239, 8, 8, -1),
+                1,
+                1,
+                1,
+                8,
+                118,
+                9,
+                8,
+                -1
+            ),
+            9,
+            9,
+            31
+        ),
+        1,
+        1,
+        1,
+        9,
+        254,
+        6,
+        9,
+        -1
+    )
+    let a2 = xaAsm(
+        xaAeadVzeroall(xaAsm(xaEccLkpExit(xaEccLkpC2e8(a1, 0)), label(".Llkp_c2"))),
+        xorRr(9, 9),
+        cmpRi(1, 0),
+        jcc("e", ".Llkp_st")
+    )
+    let a3 = xaAsm(
+        xaAeadVzeroall(xaAsm(xaEccLkpBody(a2, 2, ".Llkp_2"), jmp(".Llkp_st"), label(".Llkp_c3"))),
+        xorRr(9, 9),
+        cmpRi(1, 0),
+        jcc("e", ".Llkp_st")
+    )
+    let a4 = xaAsm(xaEccLkpBody(a3, 3, ".Llkp_3"), label(".Llkp_st"))
+    let a5 = xaAsm(xaAeadYst(xaAeadYst(a4, 7, 0, 0), 7, 32, 1), cmpRi(2, 3), jcc("ne", ".Llkp_dn"))
+    return xaEccLkpExit(xaAsm(xaAeadYst(a5, 7, 64, 2), label(".Llkp_dn")))
 }
 
 /// Emit `rt_ecc_hw_probe(rdi) -> rax`: 1 (portable) when `ALIEN_NO_HW_ECC=1`, else 3 when AVX2 (bit 5), BMI2 (bit 8)

@@ -5824,8 +5824,8 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
         sexp(al_sym("v-movi0"), int64_t{3}),
         sexp(al_sym("v-smin"), al_sym("s4"), int64_t{3}, int64_t{1}, int64_t{2}),
         sexp(al_sym("fmov-xd"), int64_t{2}, int64_t{3}),
-        sexp(al_sym("cbz"), int64_t{2}, "L1"),
-        sexp(al_sym("lbl"), "L1"),
+        sexp(al_sym("cbz"), int64_t{2}, ".L1"),
+        sexp(al_sym("lbl"), ".L1"),
         sexp(al_sym("ret"))
       )
     ),
@@ -5840,8 +5840,8 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
         sexp(al_sym("v-movi0"), int64_t{3}),
         sexp(al_sym("v-smin"), al_sym("s4"), int64_t{3}, int64_t{2}, int64_t{1}),
         sexp(al_sym("fmov-xd"), int64_t{2}, int64_t{3}),
-        sexp(al_sym("cbz"), int64_t{2}, "L1"),
-        sexp(al_sym("lbl"), "L1"),
+        sexp(al_sym("cbz"), int64_t{2}, ".L1"),
+        sexp(al_sym("lbl"), ".L1"),
         sexp(al_sym("ret"))
       )
     ),
@@ -5856,8 +5856,8 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
         sexp(al_sym("v-movi0"), int64_t{3}),
         sexp(al_sym("v-smax"), al_sym("s4"), int64_t{3}, int64_t{1}, int64_t{2}),
         sexp(al_sym("fmov-xd"), int64_t{2}, int64_t{3}),
-        sexp(al_sym("cbz"), int64_t{2}, "L1"),
-        sexp(al_sym("lbl"), "L1"),
+        sexp(al_sym("cbz"), int64_t{2}, ".L1"),
+        sexp(al_sym("lbl"), ".L1"),
         sexp(al_sym("ret"))
       )
     ),
@@ -5872,8 +5872,8 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
         sexp(al_sym("v-movi0"), int64_t{3}),
         sexp(al_sym("v-smax"), al_sym("s4"), int64_t{3}, int64_t{2}, int64_t{1}),
         sexp(al_sym("fmov-xd"), int64_t{2}, int64_t{3}),
-        sexp(al_sym("cbz"), int64_t{2}, "L1"),
-        sexp(al_sym("lbl"), "L1"),
+        sexp(al_sym("cbz"), int64_t{2}, ".L1"),
+        sexp(al_sym("lbl"), ".L1"),
         sexp(al_sym("ret"))
       )
     ),
@@ -5888,8 +5888,8 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
         sexp(al_sym("v-movi0"), int64_t{3}),
         sexp(al_sym("v-sub"), al_sym("s4"), int64_t{3}, int64_t{1}, int64_t{2}),
         sexp(al_sym("fmov-xd"), int64_t{2}, int64_t{3}),
-        sexp(al_sym("cbz"), int64_t{2}, "L1"),
-        sexp(al_sym("lbl"), "L1"),
+        sexp(al_sym("cbz"), int64_t{2}, ".L1"),
+        sexp(al_sym("lbl"), ".L1"),
         sexp(al_sym("ret"))
       )
     ),
@@ -5904,8 +5904,8 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
         sexp(al_sym("v-movi0"), int64_t{3}),
         sexp(al_sym("v-sub"), al_sym("s4"), int64_t{3}, int64_t{2}, int64_t{1}),
         sexp(al_sym("fmov-xd"), int64_t{2}, int64_t{3}),
-        sexp(al_sym("cbz"), int64_t{2}, "L1"),
-        sexp(al_sym("lbl"), "L1"),
+        sexp(al_sym("cbz"), int64_t{2}, ".L1"),
+        sexp(al_sym("lbl"), ".L1"),
         sexp(al_sym("ret"))
       )
     ),
@@ -5920,8 +5920,8 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
         sexp(al_sym("v-movi0"), int64_t{3}),
         sexp(al_sym("v-and"), al_sym("b16"), int64_t{3}, int64_t{1}, int64_t{2}),
         sexp(al_sym("fmov-xd"), int64_t{2}, int64_t{3}),
-        sexp(al_sym("cbz"), int64_t{2}, "L1"),
-        sexp(al_sym("lbl"), "L1"),
+        sexp(al_sym("cbz"), int64_t{2}, ".L1"),
+        sexp(al_sym("lbl"), ".L1"),
         sexp(al_sym("ret"))
       )
     ),
@@ -5936,8 +5936,8 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
         sexp(al_sym("v-movi0"), int64_t{3}),
         sexp(al_sym("v-and"), al_sym("b16"), int64_t{3}, int64_t{2}, int64_t{1}),
         sexp(al_sym("fmov-xd"), int64_t{2}, int64_t{3}),
-        sexp(al_sym("cbz"), int64_t{2}, "L1"),
-        sexp(al_sym("lbl"), "L1"),
+        sexp(al_sym("cbz"), int64_t{2}, ".L1"),
+        sexp(al_sym("lbl"), ".L1"),
         sexp(al_sym("ret"))
       )
     ),

@@ -2571,20 +2571,23 @@
           (cons (xa-air-ptw-wrap-orig r) acc)
           (cons (xa-air-ptw-build-twin r twins conv ro-fns retp) extra))))))
 
-;; Re-optimize newly created `__pwf` twins after writable-check elision so LICM, Loop BCE, and BW coalescing fire.
+;; Re-optimize writable-check twins before factoring shifts so loop strength reduction sees the original form.
+;; Other loop-enabled functions need only the final shift factoring pass here.
 (def- xa-air-opt-l-pwf-reopt (fn)
   (let* ((nm (xa-air-fn-name fn))
          (nl (string-length nm)))
-    (if (and (fx> nl 5) (equal (substring nm (fx- nl 5) nl) "__pwf") (xa-air-opt-loop-enabled-p fn))
-      (let* ((f0 (xa-air-opt-l-fn-core (xa-air-opt-br-select-fn fn)))
-             (f1 (xa-air-opt-licm-fn f0))
-             (f1b (if (eq f1 f0) f1 (xa-air-opt-licm-fn (xa-air-opt-l-fn-core f1))))
-             (f2 (xa-air-opt-bw-fn (xa-air-opt-loop-fn f1b)))
-             (f3 (xa-air-opt-br-select-fn f2))
-             (f4a (if (and (eq f2 f1b) (eq f3 f2)) f3 (xa-air-opt-l-fn-core f3)))
-             (f4 (if (eq f4a f3) f3 (xa-air-opt-licm-fn (xa-air-opt-l-fn-core f4a)))))
-        (xa-air-opt-l-o2-post f4))
-      fn)))
+    (cond
+      ((and (fx> nl 5) (equal (substring nm (fx- nl 5) nl) "__pwf") (xa-air-opt-loop-enabled-p fn))
+       (let* ((f0 (xa-air-opt-l-fn-core (xa-air-opt-br-select-fn fn)))
+              (f1 (xa-air-opt-licm-fn f0))
+              (f1b (if (eq f1 f0) f1 (xa-air-opt-licm-fn (xa-air-opt-l-fn-core f1))))
+              (f2 (xa-air-opt-bw-fn (xa-air-opt-loop-fn f1b)))
+              (f3 (xa-air-opt-br-select-fn f2))
+              (f4a (if (and (eq f2 f1b) (eq f3 f2)) f3 (xa-air-opt-l-fn-core f3)))
+              (f4 (if (eq f4a f3) f3 (xa-air-opt-licm-fn (xa-air-opt-l-fn-core f4a)))))
+         (xa-air-opt-l-o2-post f4)))
+      ((xa-air-opt-loop-enabled-p fn) (xa-air-opt-l-shl-factor-fn fn))
+      (t fn))))
 
 ;; True when a dominator of block `b` (up to `n` steps) proves `k <=u len(vr)` via `(br (l.ule (i k2) N) ...)` with `k2 >= k`.
 (def xa-air-opt-bw-ule-dom-p (vr (k i64) (b i64) cx (n i64))

@@ -518,7 +518,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 [[nodiscard]] AlVal xa_air_pwf_gc_param_set(auto ps, auto acc);
 [[nodiscard]] AlVal xa_air_opt_l_dp_loop_insts_ok_p(std::vector<AlVal> insts, int64_t i, int64_t n);
 [[nodiscard]] AlVal xa_air_opt_l_dp_loop_srng_rec(auto from_b, auto tid, auto cfg, auto srng, auto cmp_m, int64_t depth);
-[[nodiscard]] AlVal xa_air_opt_kd_pwf_owner(auto fn, auto nm);
 [[nodiscard]] AlVal xa_air_opt_kd_apply_one(auto fn, auto kd_ctx);
 [[nodiscard]] AlVal xa_air_opt_kd_st_hoist_sub64_ok();
 [[nodiscard]] AlVal xa_air_ipa_lsub_fp(auto fns, auto pris, auto cands, auto rel_m, int64_t rnd);
@@ -2818,45 +2817,37 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 }
 
 /// Thread writable-container proofs between the chained inline FBIP updates of AIR-L function `fn` (see the module
-/// header), preserving proofs across calls to strictly read-only leaves in `ro-fns`.
+/// header), preserving proofs across calls to read-only leaves. The module pipeline schedules loop passes afterward.
 [[nodiscard]] AlVal xa_air_opt_pwf_fn_ro(auto fn, auto ro_fns) {
   const auto blocks = xa_air_fn_blocks(fn);
   const auto nb = (al_is_vec(blocks) ? al_len(blocks) : int64_t{0});
-  const auto res = [&]() -> AlVal {
-    if ((nb < int64_t{4}) || (!(al_truthy(xa_air_pwf_any_probe_p(blocks, int64_t{0}, nb))))) {
-      return fn;
-    } else if (!(al_truthy(xa_air_pwf_entry_loop_p(blocks, int64_t{0}, nb, xa_air_blk_name(al_at_c<0>(blocks)))))) {
-      return xa_air_pwf_run(fn, blocks, nb, ro_fns);
-    } else {
-      const auto fn1 = xa_air_opt_rebuild_fn(
-        fn,
-        xa_air_list_to_vec(
-          xa_air_opt_licm_entry_pre(
-            xa_air_opt_licm_vec_to_list(blocks, al_fx_sub(nb, int64_t{1}), nullptr),
-            nullptr,
-            xa_air_fn_blkidx(fn),
-            xa_air_fn_valtbl(fn)
-          )
-        )
-      );
-      const auto b1 = xa_air_fn_blocks(fn1);
-      const auto fn2 = xa_air_pwf_run(fn1, b1, al_len(b1), ro_fns);
-      if (al_eq(fn2, fn1)) {
-        return fn;
-      } else {
-        return fn2;
-      }
-    }
-  }();
-  const auto nm = al_str(xa_air_fn_name(res));
-  if (al_truthy(xa_air_opt_loop_enabled_p(res)) &&
-    al_equal(nm, xa_air_opt_kd_pwf_owner(res, nm))) {
-    return xa_air_opt_l_shl_factor_fn(res);
+  if ((nb < int64_t{4}) || (!(al_truthy(xa_air_pwf_any_probe_p(blocks, int64_t{0}, nb))))) {
+    return fn;
+  } else if (!(al_truthy(xa_air_pwf_entry_loop_p(blocks, int64_t{0}, nb, xa_air_blk_name(al_at_c<0>(blocks)))))) {
+    return xa_air_pwf_run(fn, blocks, nb, ro_fns);
   } else {
-    return res;
+    const auto fn1 = xa_air_opt_rebuild_fn(
+      fn,
+      xa_air_list_to_vec(
+        xa_air_opt_licm_entry_pre(
+          xa_air_opt_licm_vec_to_list(blocks, al_fx_sub(nb, int64_t{1}), nullptr),
+          nullptr,
+          xa_air_fn_blkidx(fn),
+          xa_air_fn_valtbl(fn)
+        )
+      )
+    );
+    const auto b1 = xa_air_fn_blocks(fn1);
+    const auto fn2 = xa_air_pwf_run(fn1, b1, al_len(b1), ro_fns);
+    if (al_eq(fn2, fn1)) {
+      return fn;
+    } else {
+      return fn2;
+    }
   }
 }
 
+/// Apply writable-check elision without assuming any read-only callees.
 [[nodiscard]] AlVal xa_air_opt_pwf_fn(auto fn) {
   return xa_air_opt_pwf_fn_ro(fn, nullptr);
 }

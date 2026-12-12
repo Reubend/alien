@@ -4714,8 +4714,8 @@ def xav_a64_ct_simd_cases() -> list[Any]:
                 [sym("v-movi0"), 3],
                 [sym("v-smin"), sym("s4"), 3, 1, 2],
                 [sym("fmov-xd"), 2, 3],
-                [sym("cbz"), 2, "L1"],
-                [sym("lbl"), "L1"],
+                [sym("cbz"), 2, ".L1"],
+                [sym("lbl"), ".L1"],
                 [sym("ret")]
             ]
         ],
@@ -4730,8 +4730,8 @@ def xav_a64_ct_simd_cases() -> list[Any]:
                 [sym("v-movi0"), 3],
                 [sym("v-smin"), sym("s4"), 3, 2, 1],
                 [sym("fmov-xd"), 2, 3],
-                [sym("cbz"), 2, "L1"],
-                [sym("lbl"), "L1"],
+                [sym("cbz"), 2, ".L1"],
+                [sym("lbl"), ".L1"],
                 [sym("ret")]
             ]
         ],
@@ -4746,8 +4746,8 @@ def xav_a64_ct_simd_cases() -> list[Any]:
                 [sym("v-movi0"), 3],
                 [sym("v-smax"), sym("s4"), 3, 1, 2],
                 [sym("fmov-xd"), 2, 3],
-                [sym("cbz"), 2, "L1"],
-                [sym("lbl"), "L1"],
+                [sym("cbz"), 2, ".L1"],
+                [sym("lbl"), ".L1"],
                 [sym("ret")]
             ]
         ],
@@ -4762,8 +4762,8 @@ def xav_a64_ct_simd_cases() -> list[Any]:
                 [sym("v-movi0"), 3],
                 [sym("v-smax"), sym("s4"), 3, 2, 1],
                 [sym("fmov-xd"), 2, 3],
-                [sym("cbz"), 2, "L1"],
-                [sym("lbl"), "L1"],
+                [sym("cbz"), 2, ".L1"],
+                [sym("lbl"), ".L1"],
                 [sym("ret")]
             ]
         ],
@@ -4778,8 +4778,8 @@ def xav_a64_ct_simd_cases() -> list[Any]:
                 [sym("v-movi0"), 3],
                 [sym("v-sub"), sym("s4"), 3, 1, 2],
                 [sym("fmov-xd"), 2, 3],
-                [sym("cbz"), 2, "L1"],
-                [sym("lbl"), "L1"],
+                [sym("cbz"), 2, ".L1"],
+                [sym("lbl"), ".L1"],
                 [sym("ret")]
             ]
         ],
@@ -4794,8 +4794,8 @@ def xav_a64_ct_simd_cases() -> list[Any]:
                 [sym("v-movi0"), 3],
                 [sym("v-sub"), sym("s4"), 3, 2, 1],
                 [sym("fmov-xd"), 2, 3],
-                [sym("cbz"), 2, "L1"],
-                [sym("lbl"), "L1"],
+                [sym("cbz"), 2, ".L1"],
+                [sym("lbl"), ".L1"],
                 [sym("ret")]
             ]
         ],
@@ -4810,8 +4810,8 @@ def xav_a64_ct_simd_cases() -> list[Any]:
                 [sym("v-movi0"), 3],
                 [sym("v-and"), sym("b16"), 3, 1, 2],
                 [sym("fmov-xd"), 2, 3],
-                [sym("cbz"), 2, "L1"],
-                [sym("lbl"), "L1"],
+                [sym("cbz"), 2, ".L1"],
+                [sym("lbl"), ".L1"],
                 [sym("ret")]
             ]
         ],
@@ -4826,8 +4826,8 @@ def xav_a64_ct_simd_cases() -> list[Any]:
                 [sym("v-movi0"), 3],
                 [sym("v-and"), sym("b16"), 3, 2, 1],
                 [sym("fmov-xd"), 2, 3],
-                [sym("cbz"), 2, "L1"],
-                [sym("lbl"), "L1"],
+                [sym("cbz"), 2, ".L1"],
+                [sym("lbl"), ".L1"],
                 [sym("ret")]
             ]
         ],

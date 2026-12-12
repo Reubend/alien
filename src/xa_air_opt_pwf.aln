@@ -1006,22 +1006,20 @@
     (t (xa-air-pwf-any-elim-p (cdr decs)))))
 
 ;; Thread writable-container proofs between the chained inline FBIP updates of AIR-L function `fn` (see the module
-;; header), preserving proofs across calls to strictly read-only leaves in `ro-fns`.
+;; header), preserving proofs across calls to read-only leaves. The module pipeline schedules loop passes afterward.
 (def xa-air-opt-pwf-fn-ro (fn ro-fns)
-  (let* ((blocks (xa-air-fn-blocks fn)) (nb (if (vecp blocks) (vec-len blocks) 0))
-         (res (cond
-                ((or (fx< nb 4) (not (xa-air-pwf-any-probe-p blocks 0 nb))) fn)
-                ((not (xa-air-pwf-entry-loop-p blocks 0 nb (xa-air-blk-name (vec-ref blocks 0)))) (xa-air-pwf-run fn blocks nb ro-fns))
-                (t (let* ((fn1 (xa-air-opt-rebuild-fn fn
-                                 (xa-air-list-to-vec
-                                   (xa-air-opt-licm-entry-pre (xa-air-opt-licm-vec-to-list blocks (fx- nb 1) nil) nil
-                                     (xa-air-fn-blkidx fn) (xa-air-fn-valtbl fn)))))
-                          (b1 (xa-air-fn-blocks fn1)) (fn2 (xa-air-pwf-run fn1 b1 (vec-len b1) ro-fns)))
-                     (if (eq fn2 fn1) fn fn2)))))
-         (nm (str (xa-air-fn-name res))))
-    (if (and (xa-air-opt-loop-enabled-p res) (equal nm (xa-air-opt-kd-pwf-owner res nm)))
-      (xa-air-opt-l-shl-factor-fn res) res)))
+  (let* ((blocks (xa-air-fn-blocks fn)) (nb (if (vecp blocks) (vec-len blocks) 0)))
+    (cond
+      ((or (fx< nb 4) (not (xa-air-pwf-any-probe-p blocks 0 nb))) fn)
+      ((not (xa-air-pwf-entry-loop-p blocks 0 nb (xa-air-blk-name (vec-ref blocks 0)))) (xa-air-pwf-run fn blocks nb ro-fns))
+      (t (let* ((fn1 (xa-air-opt-rebuild-fn fn
+                       (xa-air-list-to-vec
+                         (xa-air-opt-licm-entry-pre (xa-air-opt-licm-vec-to-list blocks (fx- nb 1) nil) nil
+                           (xa-air-fn-blkidx fn) (xa-air-fn-valtbl fn)))))
+                (b1 (xa-air-fn-blocks fn1)) (fn2 (xa-air-pwf-run fn1 b1 (vec-len b1) ro-fns)))
+           (if (eq fn2 fn1) fn fn2))))))
 
+;; Apply writable-check elision without assuming any read-only callees.
 (def xa-air-opt-pwf-fn (fn) (xa-air-opt-pwf-fn-ro fn nil))
 
 ;; True when the terminator of some block of `b..nb-1` names the entry block `ename` (a loop through the entry).

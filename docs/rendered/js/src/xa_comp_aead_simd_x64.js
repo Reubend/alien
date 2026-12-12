@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 306 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 308 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -4031,6 +4031,56 @@ function xaRtArgon2Avx2Onto(acc) {
   );
 }
 
+/** Emit one two-slot entry's compare, masked loads and optional merge into the accumulators. */
+// local
+function xaEccLkpE2(acc, idx, m, tmp, a0, a1, off, init) {
+  const l0 = xaAeadVxm(
+    xaAeadVx(acc, 1n, 1n, 1n, idx, 118n, m, 7n, -1n),
+    1n,
+    1n,
+    1n,
+    m,
+    219n,
+    (al_truthy(init) ? a0 : tmp),
+    6n,
+    off,
+    -1n
+  );
+  const l1 = xaAeadVxm(
+    (al_truthy(init) ? l0 : xaAeadVpor(l0, a0, a0, tmp)),
+    1n,
+    1n,
+    1n,
+    m,
+    219n,
+    (al_truthy(init) ? a1 : tmp),
+    6n,
+    (off + 32n),
+    -1n
+  );
+  if (al_truthy(init)) {
+    return l1;
+  } else {
+    return xaAeadVpor(l1, a1, a1, tmp);
+  }
+}
+
+/** Unroll the full eight-entry scan with independent even and odd accumulators, then merge and store. */
+// local
+function xaEccLkpC2e8(acc, j) {
+  if ((j === 4n)) {
+    return xaAeadYst(xaAeadYst(xaAeadVpor(xaAeadVpor(acc, 0n, 0n, 10n), 1n, 1n, 11n), 7n, 0n, 0n), 7n, 32n, 1n);
+  } else {
+    const a0 = (
+      (j === 0n)
+        ? acc
+        : xaAeadVx(xaAeadVx(acc, 1n, 1n, 1n, 8n, 254n, 8n, 6n, -1n), 1n, 1n, 1n, 9n, 254n, 9n, 6n, -1n)
+    );
+    return xaEccLkpC2e8(xaEccLkpE2(xaEccLkpE2(a0, 8n, 3n, 5n, 0n, 1n, (j * 128n), al_bool((j === 0n))), 9n, 4n, 2n, 10n, 11n, ((j * 128n) + 64n), al_bool((j === 0n))), (j + 1n));
+  }
+}
+
+/** Collect the SIMD entrypoints so the linker can retain each leaf only when reachable. */
 function xaRtAeadSimdX64Ir() {
   return reverse(
     (() => {

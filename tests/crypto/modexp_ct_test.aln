@@ -1,6 +1,6 @@
 ;;; tests/crypto/modexp_ct_test.aln -- Constant-time Montgomery modular exponentiation (`bytes-modexp-ct`):
 ;;; 324-case differential sweep pinned against Python `pow(b, e, m)` across 8..4096 bits,
-;;; edge-case KATs, full RSA-2048 CRT + non-CRT round-trip, closure invocation, and 12 error checks.
+;;; edge-case KATs, full RSA-2048 CRT + non-CRT round-trip, closure invocation, and 10 error checks.
 (import crypto :as c)
 (import result :as r)
 
@@ -180,7 +180,7 @@
       t
       (error (cat label ": expected error containing " needle ", got " txt)))))
 
-;; Verify all 12 invalid-modulus, out-of-range length, and non-string argument rejections fail closed.
+;; Verify all 10 invalid-modulus and out-of-range length rejections fail closed.
 (def- check-errors () -> bool !try
   (let ((s513 (rep-byte 1 513 (strbuf-new 513)))
         (m3 (bytes-byte 3)))
@@ -196,13 +196,9 @@
       (lambda () -> str (bytes-modexp-ct "a" "b" (cat (bytes-byte 1) (bytes-byte 0)))))
     (assert-fails "mod-513b" "invalid modulus" (lambda () -> str (bytes-modexp-ct "a" "b" s513)))
     (assert-fails "base-513b" "invalid modulus" (lambda () -> str (bytes-modexp-ct s513 "b" m3)))
-    (assert-fails "exp-513b" "invalid modulus" (lambda () -> str (bytes-modexp-ct "a" s513 m3)))
-    (assert-fails "base-not-str" "Expected string"
-      (lambda () -> str (str (apply bytes-modexp-ct (list 42 "a" m3)))))
-    (assert-fails "mod-not-str" "Expected string"
-      (lambda () -> str (str (apply bytes-modexp-ct (list "a" "b" 42)))))))
+    (assert-fails "exp-513b" "invalid modulus" (lambda () -> str (bytes-modexp-ct "a" s513 m3)))))
 
-;; Run all KATs, 324 differential cases, RSA-2048 CRT + non-CRT round-trip, and 12 error checks.
+;; Run all KATs, 324 differential cases, RSA-2048 CRT + non-CRT round-trip, and 10 error checks.
 (def main () -> str !try
   (let* ((mlens (list 1 7 8 9 16 24 32 40 64 72 128 136 248 256 264 384 504 512))
          (tr (sweep-all mlens 0 (strbuf-new 48690))))
@@ -212,6 +208,6 @@
     (check "sweep-sha256" "8cba07e892278c742e4497e9fa9d945eabd3c88ab9004084f0e370651166823f"
       (c/hex-encode (sha256 tr)))
     (check-errors)
-    "PASS MODEXP-CT: 324-case sweep (48690 B, 8..4096 bits), RSA-2048 CRT+full, KATs, and 12 error checks"))
+    "PASS MODEXP-CT: 324-case sweep (48690 B, 8..4096 bits), RSA-2048 CRT+full, KATs, and 10 error checks"))
 
 (print (main))

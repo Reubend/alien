@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 234 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 244 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -316,38 +316,58 @@ pub fn xct_po_join(a: Val, b: Val) -> Val {
     }
 }
 
-/// Shift an object position by a constant (exactness preserved).
-pub fn xct_po_add(p: Val, k: i64) -> Val {
-    if p.is_none() {
+/// Add two fixnums, returning nil if either operand or the sum leaves [-2^58, 2^58] so object positions stay below 2^63.
+pub fn xct_po_sum(a: i64, b: i64) -> Val {
+    let lim = 288230376151711744;
+    if ((a < al_wrap((0 - lim))) || (a > lim) || (b < al_wrap((0 - lim))) || (b > lim)) {
         None
-    } else if pairp(p) {
-        vec![al_wrap((head(p) + k))]
     } else {
-        al_wrap((p + k))
+        let s = al_wrap((a + b));
+        if ((s < al_wrap((0 - lim))) || (s > lim)) {
+            None
+        } else {
+            s
+        }
     }
 }
 
-/// Position of a + b (or a - b): pointer plus a known constant shifts it, plus a non-negative unknown keeps a lower
-/// bound; anything else loses it.
+/// Shift an object position by a constant (exactness preserved; drops to nil if the offset leaves [-2^58, 2^58]).
+pub fn xct_po_add(p: Val, k: i64) -> Val {
+    if p.is_none() {
+        None
+    } else {
+        let s = xct_po_sum(xct_po_lb(p), k);
+        if s.is_none() {
+            None
+        } else if pairp(p) {
+            vec![s]
+        } else {
+            s
+        }
+    }
+}
+
+/// Position of a + b (or a - b): pointer plus a known constant shifts it; an exact pointer position plus one
+/// non-negative scalar keeps a lower bound (chaining a second unbounded nn offset fails closed against 2^64 wrap).
 pub fn xct_po_addsub(a: Val, b: Val, sub_p: bool) -> Val {
     let pa = xct_po(a);
     let pb = xct_po(b);
     if ((!pa.is_none()) && pb.is_none() && al_truthy(&(xct_known_p(b)))) {
         xct_po_add(pa, (if al_truthy(&(sub_p)) { al_wrap((0 - xct_ko(b))) } else { xct_ko(b) }))
-    } else if ((!pa.is_none()) &&
+    } else if (numberp(pa) &&
         pb.is_none() &&
         (!al_truthy(&(sub_p))) &&
         al_truthy(&(xct_nn(b))) &&
         xct_rs(b).is_none()) {
-        vec![xct_po_lb(pa)]
+        vec![pa]
     } else if ((!al_truthy(&(sub_p))) && (!pb.is_none()) && pa.is_none() && al_truthy(&(xct_known_p(a)))) {
         xct_po_add(pb, xct_ko(a))
     } else if ((!al_truthy(&(sub_p))) &&
-        (!pb.is_none()) &&
+        numberp(pb) &&
         pa.is_none() &&
         al_truthy(&(xct_nn(a))) &&
         xct_rs(a).is_none()) {
-        vec![xct_po_lb(pb)]
+        vec![pb]
     } else {
         None
     }
@@ -408,8 +428,14 @@ pub fn xct_xor(a: Val, b: Val) -> Val {
     xct_mk(al_or(xct_s(a), || xct_s(b)), kz, ko, (if al_truthy(&(xct_hz(a))) { xct_hz(b) } else { None }), (if al_truthy(&(xct_fx(a))) { xct_fx(b) } else { None }), xct_rs_union(xct_mem_rs(a), xct_mem_rs(b)), None)
 }
 
-/// Addition or subtraction: low bits stay known up to the first unknown bit of either operand, and the sum of two
-/// values below 2^16 is non-negative.
+/// True when v carries no pointer provenance (neither heap/global/TCB region set nor stack offset).
+pub fn xct_scalar_p(v: Val) -> bool {
+    (xct_rs(v).is_none() && xct_so(v).is_none())
+}
+
+/// Addition or subtraction: low bits stay known up to the first unknown bit of either operand. For pure non-pointer
+/// 64-bit scalars, adding two [0, 2^16) values stays in [0, 2^17 - 2] (nn and fx, not hz), and adding two non-negative
+/// fixnums [0, 2^60) stays in [0, 2^61 - 2] < 2^63 (nn only, fx cleared so sums cannot chain toward 2^63).
 pub fn xct_addsub(a: Val, b: Val, sub_p: bool) -> Val {
     let n = (if (xct_tknown(a, 0) < xct_tknown(b, 0)) { xct_tknown(a, 0) } else { xct_tknown(b, 0) });
     let m = xct_lomask(n);
@@ -419,29 +445,43 @@ pub fn xct_addsub(a: Val, b: Val, sub_p: bool) -> Val {
         al_wrap((xct_ko(a) + xct_ko(b)))
     } & m);
     let so = (if ((!xct_so(a).is_none()) && al_truthy(&(xct_known_p(b)))) { if al_truthy(&(sub_p)) {
-        al_wrap((xct_so(a) - xct_ko(b)))
+        xcb_fx_sub(xct_so(a), xct_ko(b))
     } else {
-        al_wrap((xct_so(a) + xct_ko(b)))
-    } } else { (if ((!al_truthy(&(sub_p))) && (!xct_so(b).is_none()) && al_truthy(&(xct_known_p(a)))) { al_wrap((xct_so(b) + xct_ko(a))) } else { None }) });
+        xcb_fx_add(xct_so(a), xct_ko(b))
+    } } else { (if ((!al_truthy(&(sub_p))) && (!xct_so(b).is_none()) && al_truthy(&(xct_known_p(a)))) { xcb_fx_add(xct_so(b), xct_ko(a)) } else { None }) });
     let rs = xct_rs_union(xct_rs(a), xct_rs(b));
     let rs2 = if (so.is_none() && ((!xct_so(a).is_none()) || (!xct_so(b).is_none()))) {
         xct_rs_add_unk(rs)
     } else {
         rs
     };
+    let pure = if rs2.is_none() {
+        if so.is_none() {
+            (if al_truthy(&(xct_scalar_p(a))) { xct_scalar_p(b) } else { None })
+        } else {
+            None
+        }
+    } else {
+        None
+    };
+    let s = al_or(xct_s(a), || xct_s(b));
+    let kz = ((r ^ m) & m);
     xct_lb_sub(a, b, sub_p, xct_with_po((if (al_truthy(&(xct_known_p(a))) && al_truthy(&(xct_known_p(b)))) { xct_with_rs(xct_const((if al_truthy(&(sub_p)) { (xct_ko(a) - xct_ko(b)) } else { (xct_ko(a) + xct_ko(b)) })), rs2, so) } else { (if (al_truthy(&(xct_known_p(b))) &&
         (xct_ko(b) == 0) &&
         (!al_truthy(&(xct_s(b)))) &&
-        xct_rs(b).is_none() &&
-        xct_so(b).is_none()) { a } else { (if ((!al_truthy(&(sub_p))) &&
+        al_truthy(&(xct_scalar_p(b)))) { a } else { (if ((!al_truthy(&(sub_p))) &&
         al_truthy(&(xct_known_p(a))) &&
         (xct_ko(a) == 0) &&
         (!al_truthy(&(xct_s(a)))) &&
-        xct_rs(a).is_none() &&
-        xct_so(a).is_none()) { b } else { (if ((!al_truthy(&(sub_p))) &&
-        ((al_truthy(&(xct_hz(a))) && al_truthy(&(xct_hz(b)))) ||
-            al_truthy(&(xct_nfx_k_p(a, b))) ||
-            al_truthy(&(xct_nfx_k_p(b, a))))) { xct_with_nn(xct_mk(al_or(xct_s(a), || xct_s(b)), ((r ^ m) & m), r, None, None, rs2, so)) } else { xct_mk(al_or(xct_s(a), || xct_s(b)), ((r ^ m) & m), r, None, None, rs2, so) }) }) }) }), xct_po_addsub(a, b, sub_p)))
+        al_truthy(&(xct_scalar_p(a)))) { b } else { (if ((!al_truthy(&(sub_p))) &&
+        al_truthy(&(pure)) &&
+        al_truthy(&(xct_hz(a))) &&
+        al_truthy(&(xct_hz(b)))) { xct_with_nn(xct_mk(s, kz, r, None, true, None, None)) } else { (if ((!al_truthy(&(sub_p))) &&
+        al_truthy(&(pure)) &&
+        al_truthy(&(xct_nn(a))) &&
+        al_truthy(&(xct_fx(a))) &&
+        al_truthy(&(xct_nn(b))) &&
+        al_truthy(&(xct_fx(b)))) { xct_with_nn(xct_mk(s, kz, r, None, None, None, None)) } else { xct_mk(s, kz, r, None, None, rs2, so) }) }) }) }) }), xct_po_addsub(a, b, sub_p)))
 }
 
 /// a - k for a non-negative fixnum a with lower bound lb >= k (k a known constant): the result r is a non-negative
@@ -502,8 +542,8 @@ pub fn xct_tz(v: Val, i: i64) -> i64 {
     }
 }
 
-/// Left shift by the constant k (0 <= a < 2^16 shifted by k < 16 stays in [0, 2^31), non-negative and fixnum;
-/// 0 <= a < 2^60 shifted by k <= 3 stays in [0, 2^63), non-negative, and a length word below 2^57 stays a fixnum).
+/// Shift a scalar by constant k, preserving non-negativity when the sign bit is proved zero.
+/// Keep the 16-bit bound only when the source bits that would leave the low 16 are also known zero.
 pub fn xct_shl_k(a: Val, k: i64) -> Val {
     if (k <= 0) {
         a
@@ -513,6 +553,11 @@ pub fn xct_shl_k(a: Val, k: i64) -> Val {
         xct_mk(xct_s(a), 65535, 0, None, None, xct_mem_rs(a), None)
     } else {
         let hz_nn = (if al_truthy(&(xct_hz(a))) { (xct_rs(a).is_none() && xct_so(a).is_none()) } else { None });
+        let hz = if al_truthy(&(hz_nn)) {
+            ((xct_kz(a) >> (al_wrap((16 - k)) & 63)) == xct_lomask(k))
+        } else {
+            None
+        };
         let fx_nn = if (k <= 3) {
             if al_truthy(&(xct_nn(a))) {
                 (if al_truthy(&(xct_fx(a))) { (xct_rs(a).is_none() && xct_so(a).is_none()) } else { None })
@@ -522,7 +567,7 @@ pub fn xct_shl_k(a: Val, k: i64) -> Val {
         } else {
             None
         };
-        let r = xct_mk(xct_s(a), ((al_wrap((xct_kz(a) << (k & 63))) | xct_lomask(k)) & 65535), (al_wrap((xct_ko(a) << (k & 63))) & 65535), None, (if al_truthy(&(hz_nn)) { hz_nn } else { (if al_truthy(&(fx_nn)) { xct_sm(a) } else { None }) }), xct_mem_rs(a), None);
+        let r = xct_mk(xct_s(a), ((al_wrap((xct_kz(a) << (k & 63))) | xct_lomask(k)) & 65535), (al_wrap((xct_ko(a) << (k & 63))) & 65535), hz, (if al_truthy(&(hz_nn)) { hz_nn } else { (if al_truthy(&(fx_nn)) { xct_sm(a) } else { None }) }), xct_mem_rs(a), None);
         if (al_truthy(&(hz_nn)) || al_truthy(&(fx_nn))) {
             xct_with_nn(r)
         } else {
@@ -762,8 +807,8 @@ pub fn xct_cls(kind: String, objrel: Val) -> i64 {
     }
 }
 
-/// Object-relative offset of [base + disp (+ idx*scale)] from the base's object position: exact, (lb) when only a
-/// lower bound is known (an index must be proven non-negative), or nil when unknown.
+/// Object-relative offset of [base + disp (+ idx*scale)] from the base's object position: exact, (lb) when adding
+/// one proven non-negative index to an exact base position (never chaining onto a lower-bounded base), or nil.
 pub fn xct_objrel(base: Val, disp: Val, idx_p: bool, idx_nn: bool) -> Val {
     let p = xct_po(base);
     if (p.is_none() || (!al_truthy(&(xct_fix_p(disp))))) {
@@ -771,7 +816,16 @@ pub fn xct_objrel(base: Val, disp: Val, idx_p: bool, idx_nn: bool) -> Val {
     } else if (al_truthy(&(idx_p)) && (!al_truthy(&(idx_nn)))) {
         None
     } else if al_truthy(&(idx_p)) {
-        vec![al_wrap((xct_po_lb(p) + disp))]
+        if numberp(p) {
+            let s = xct_po_sum(p, disp);
+            if s.is_none() {
+                None
+            } else {
+                vec![s]
+            }
+        } else {
+            None
+        }
     } else {
         xct_po_add(p, disp)
     }
@@ -792,18 +846,26 @@ pub fn xct_orel_w(objrel: Val, w: i64) -> Val {
     }
 }
 
-/// True when [base + objrel] is a header/length word of every region base may point into (a bounded public length).
-pub fn xct_meta_load_p(c: XaiCfgMap, base: Val, objrel: Val) -> bool {
-    if numberp(objrel) {
-        if (objrel >= 0) {
-            if (!xct_rs(base).is_none()) {
-                xav_list_all_p(
-                    (|id: String| -> bool {
-                        let k = al_at(xct_rg_get(c, id), 3);
-                        (if al_truthy(&(xct_meta_kind_p(k))) { (objrel < xct_meta_end(k)) } else { None })
-                    }),
-                    map_keys(xct_rs(base))
-                )
+/// True when an aligned 8-byte load at [base + objrel] reads a real header/length word of every region in base.
+pub fn xct_meta_load_p(c: XaiCfgMap, base: Val, objrel: Val, w: i64) -> bool {
+    if (w == 8) {
+        if numberp(objrel) {
+            if (objrel >= 0) {
+                if ((objrel & 7) == 0) {
+                    if (!xct_rs(base).is_none()) {
+                        xav_list_all_p(
+                            (|id: String| -> bool {
+                                let k = al_at(xct_rg_get(c, id), 3);
+                                (if al_truthy(&(xct_meta_kind_p(k))) { (objrel < xct_meta_end(k)) } else { None })
+                            }),
+                            map_keys(xct_rs(base))
+                        )
+                    } else {
+                        None
+                    }
+                } else {
+                    None
+                }
             } else {
                 None
             }
@@ -815,10 +877,13 @@ pub fn xct_meta_load_p(c: XaiCfgMap, base: Val, objrel: Val) -> bool {
     }
 }
 
-/// Tag a metadata load as non-negative, and as a fixnum length word (`xct-sm`) when reading a length/capacity word
-/// (objrel >= 8).
+/// Tag an untainted aligned metadata word load as non-negative, and as a fixnum length/capacity word when objrel >= 8.
 pub fn xct_meta_av(v: Val, objrel: Val) -> Val {
-    xct_with_nn((if (numberp(objrel) && (objrel >= 8)) { map_put(map_put(v, 4, true), 10, true) } else { v }))
+    if al_truthy(&(xct_s(v))) {
+        v
+    } else {
+        xct_with_nn((if (numberp(objrel) && (objrel >= 8)) { map_put(map_put(v, 4, true), 10, true) } else { v }))
+    }
 }
 
 /// Region ids of a base value; a non-pointer base is unattributed.
@@ -1224,6 +1289,293 @@ pub fn xct_fixnum_av(s: Val) -> Val {
     xct_mk(s, 7, 0, None, None, None, None)
 }
 
+/// Explicit M4b x86-64 JIT compatibility trap aliases (`rt_err_i64_r0..15` -> `rt_err_not_num`,
+/// `src/xa_comp_mod_m4b.aln:671-678`), audited by exact name with zero prefix wildcards.
+// local
+fn xct_rt_err_r_alias_p(name: String) -> bool {
+    if (name.len() >= 13) {
+        if (name.len() <= 14) {
+            if al_truthy(&(string_eq_at(name, 0, "rt_err_i64_r"))) {
+                (
+                    (name == "rt_err_i64_r0") ||
+                    (
+                        (name == "rt_err_i64_r1") ||
+                        (
+                            (name == "rt_err_i64_r2") ||
+                            (
+                                (name == "rt_err_i64_r3") ||
+                                (
+                                    (name == "rt_err_i64_r4") ||
+                                    (
+                                        (name == "rt_err_i64_r5") ||
+                                        (
+                                            (name == "rt_err_i64_r6") ||
+                                            (
+                                                (name == "rt_err_i64_r7") ||
+                                                (
+                                                    (name == "rt_err_i64_r8") ||
+                                                    (
+                                                        (name == "rt_err_i64_r9") ||
+                                                        (
+                                                            (name == "rt_err_i64_r10") ||
+                                                            (
+                                                                (name == "rt_err_i64_r11") ||
+                                                                (
+                                                                    (name == "rt_err_i64_r12") ||
+                                                                    ((name == "rt_err_i64_r13") || ((name == "rt_err_i64_r14") || (name == "rt_err_i64_r15")))
+                                                                )
+                                                            )
+                                                        )
+                                                    )
+                                                )
+                                            )
+                                        )
+                                    )
+                                )
+                            )
+                        )
+                    )
+                )
+            } else {
+                None
+            }
+        } else {
+            None
+        }
+    } else {
+        None
+    }
+}
+
+/// Explicit audited `rt_err_*` noreturn trap definitions across core/Wave-1 runtimes (`src/xa_air_rt_{core,w1_data,w1_num_big,w1_sys_gc}.aln`)
+/// and M4b `rt_err_i64_r0..15` aliases; explicitly excludes returning helper `rt_err_i64_msg` and rejects unknown names.
+// local
+fn xct_rt_err_abort_p(name: String) -> bool {
+    if (name.len() >= 9) {
+        if al_truthy(&(string_eq_at(name, 0, "rt_err_"))) {
+            if (name == "rt_err_pair") {
+                true
+            } else {
+                if (name == "rt_err_pair_val") {
+                    true
+                } else {
+                    if (name == "rt_err_not_num") {
+                        true
+                    } else {
+                        if (name == "rt_err_not_num_val") {
+                            true
+                        } else {
+                            if (name == "rt_err_not_str") {
+                                true
+                            } else {
+                                if (name == "rt_err_not_str_val") {
+                                    true
+                                } else {
+                                    if (name == "rt_err_not_vec") {
+                                        true
+                                    } else {
+                                        if (name == "rt_err_str_big") {
+                                            true
+                                        } else {
+                                            if (name == "rt_err_str_big_val") {
+                                                true
+                                            } else {
+                                                if (name == "rt_err_arity") {
+                                                    true
+                                                } else {
+                                                    if (name == "rt_err_arity_clo") {
+                                                        true
+                                                    } else {
+                                                        if (name == "rt_err_notfn") {
+                                                            true
+                                                        } else {
+                                                            if (name == "rt_err_user") {
+                                                                true
+                                                            } else {
+                                                                if (name == "rt_err_type") {
+                                                                    true
+                                                                } else {
+                                                                    if (name == "rt_err_type_val") {
+                                                                        true
+                                                                    } else {
+                                                                        if (name == "rt_err_i64raw_ovf") {
+                                                                            true
+                                                                        } else {
+                                                                            if (name == "rt_err_i64_val") {
+                                                                                true
+                                                                            } else {
+                                                                                if (name == "rt_err_catch_depth") {
+                                                                                    true
+                                                                                } else {
+                                                                                    if (name == "rt_err_expects") {
+                                                                                        true
+                                                                                    } else {
+                                                                                        if (name == "rt_err_len_type") {
+                                                                                            true
+                                                                                        } else {
+                                                                                            if (name == "rt_err_not_map") {
+                                                                                                true
+                                                                                            } else {
+                                                                                                if (name == "rt_err_not_slice") {
+                                                                                                    true
+                                                                                                } else {
+                                                                                                    if (name == "rt_err_depth") {
+                                                                                                        true
+                                                                                                    } else {
+                                                                                                        if (name == "rt_err_i32_rng") {
+                                                                                                            true
+                                                                                                        } else {
+                                                                                                            if (name == "rt_err_u8_rng") {
+                                                                                                                true
+                                                                                                            } else {
+                                                                                                                if (name == "rt_err_vsz") {
+                                                                                                                    true
+                                                                                                                } else {
+                                                                                                                    if (name == "rt_err_not_f64") {
+                                                                                                                        true
+                                                                                                                    } else {
+                                                                                                                        if (name == "rt_err_not_i64v") {
+                                                                                                                            true
+                                                                                                                        } else {
+                                                                                                                            if (name == "rt_err_not_f64v") {
+                                                                                                                                true
+                                                                                                                            } else {
+                                                                                                                                if (name == "rt_err_not_f32v") {
+                                                                                                                                    true
+                                                                                                                                } else {
+                                                                                                                                    if (name == "rt_err_not_i32v") {
+                                                                                                                                        true
+                                                                                                                                    } else {
+                                                                                                                                        if (name == "rt_err_not_u8v") {
+                                                                                                                                            true
+                                                                                                                                        } else {
+                                                                                                                                            if (name == "rt_err_f32add_len") {
+                                                                                                                                                true
+                                                                                                                                            } else {
+                                                                                                                                                if (name == "rt_err_i32add_len") {
+                                                                                                                                                    true
+                                                                                                                                                } else {
+                                                                                                                                                    if (name == "rt_err_nul") {
+                                                                                                                                                        true
+                                                                                                                                                    } else {
+                                                                                                                                                        if (name == "rt_err_io") {
+                                                                                                                                                            true
+                                                                                                                                                        } else {
+                                                                                                                                                            if (name == "rt_err_f64_int") {
+                                                                                                                                                                true
+                                                                                                                                                            } else {
+                                                                                                                                                                (if (name == "rt_err_arena_depth") { true } else { xct_rt_err_r_alias_p(name) })
+                                                                                                                                                            }
+                                                                                                                                                        }
+                                                                                                                                                    }
+                                                                                                                                                }
+                                                                                                                                            }
+                                                                                                                                        }
+                                                                                                                                    }
+                                                                                                                                }
+                                                                                                                            }
+                                                                                                                        }
+                                                                                                                    }
+                                                                                                                }
+                                                                                                            }
+                                                                                                        }
+                                                                                                    }
+                                                                                                }
+                                                                                            }
+                                                                                        }
+                                                                                    }
+                                                                                }
+                                                                            }
+                                                                        }
+                                                                    }
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        } else {
+            None
+        }
+    } else {
+        None
+    }
+}
+
+/// Explicit audited noreturn runtime abort traps and aliases across supported runtimes (zero prefix wildcards;
+/// excludes returning helpers such as `rt_err_i64_msg` and fails closed on unknown or non-trap names).
+pub fn xct_rt_abort_p(name: String) -> bool {
+    if (name.len() >= 9) {
+        if al_truthy(&(string_eq_at(name, 0, "rt_"))) {
+            if (name == "rt_prim_oob") {
+                true
+            } else {
+                if (name == "rt_prim_oob_val") {
+                    true
+                } else {
+                    if (name == "rt_div_zero") {
+                        true
+                    } else {
+                        if (name == "rt_b_error") {
+                            true
+                        } else {
+                            if (name == "rt_sb_stack_err") {
+                                true
+                            } else {
+                                if (name == "rt_sb_cap_err") {
+                                    true
+                                } else {
+                                    if (name == "rt_sandbox_fuel_err") {
+                                        true
+                                    } else {
+                                        if (name == "rt_sandbox_stack_err") {
+                                            true
+                                        } else {
+                                            if (name == "rt_sandbox_mem_err") {
+                                                true
+                                            } else {
+                                                if (name == "rt_gc_oom") {
+                                                    true
+                                                } else {
+                                                    if (name == "rt_fatal_str") {
+                                                        true
+                                                    } else {
+                                                        if (name == "rt_fatal_str_plain") {
+                                                            true
+                                                        } else {
+                                                            if (name == "rt_bad_ret") {
+                                                                true
+                                                            } else {
+                                                                (if (name == "rt_bytes_notstr") { true } else { xct_rt_err_abort_p(name) })
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        } else {
+            None
+        }
+    } else {
+        None
+    }
+}
+
 /// Summary class of a runtime helper, or nil when it has no audited constant-time summary.
 pub fn xct_rt_kind(name: String) -> Val {
     if ((name == "rt_b_len") ||
@@ -1323,11 +1675,11 @@ pub fn xct_rt_kind(name: String) -> Val {
         "meta0"
     } else if (name == "rt_b_fxmulhi") {
         "mulhi"
-    } else if ((name == "rt_prim_oob") ||
-        (name == "rt_b_error") ||
-        (name == "rt_sb_stack_err") ||
-        (name == "rt_div_zero") ||
-        al_truthy(&(xav_str_starts_with_p(name, "rt_err_")))) {
+    } else if (name == "rt_val_to_raw_i64") {
+        "unbox"
+    } else if (name == "rt_i64_to_val") {
+        "box"
+    } else if al_truthy(&(xct_rt_abort_p(name))) {
         "abort"
     } else {
         None
@@ -1391,6 +1743,26 @@ pub fn xct_rt_read(c: XaiCfgMap, kind: String, name: String, args: Vec<Val>, whe
             xct_mk(s, 0, 0, None, None, xct_unk_rs(), None)
         })
     }
+}
+
+/// Only the fixnum fast path of `rt_val_to_raw_i64` is modeled (an arithmetic shift by 3 keeping taint and provenance);
+/// an unproven tag may take the BigInt path, which reads through the pointer and is not modeled: fail closed.
+pub fn xct_rt_unbox(c: XaiCfgMap, v: Val, name: String, where_: String) -> Val {
+    (if al_truthy(&(xct_fixnum_p(v))) {
+        c
+    } else {
+        xct_viol(c, concat(where_, ": value of unproven type passed to ", name, " (BigInt path not modeled, fail closed)"))
+    }, xct_shr_k(v, 3, true), true)
+}
+
+/// Only the non-allocating path of `rt_i64_to_val` is modeled (a shift by 3 keeping taint and provenance); a raw value
+/// outside proven signed 61-bit range may allocate a BigInt and run the GC, which is not modeled: fail closed.
+pub fn xct_rt_box(c: XaiCfgMap, r: Val, name: String, where_: String) -> Val {
+    (if al_truthy(&(xct_fx(r))) {
+        c
+    } else {
+        xct_viol(c, concat(where_, ": raw value of unproven fixnum range passed to ", name, " (allocating path not modeled, fail closed)"))
+    }, xct_shl_k(r, 3), true)
 }
 
 /// Apply the CT summary of a writing or allocating helper class to args; site names a fresh region.
@@ -2030,6 +2402,10 @@ pub fn xct_rt_apply(c: XaiCfgMap, name: String, args: Vec<Val>, site: String, wh
         (xct_need_pub(c, xct_arg(args, 0), concat("pointer passed to ", name), where_), xct_mk(None, 65534, 0, true, true, None, None), true)
     } else if (kind == "mulhi") {
         (xct_need_fixnum(xct_need_fixnum(c, xct_arg(args, 0), name, where_), xct_arg(args, 1), name, where_), xct_fixnum_av(al_or(xct_s(xct_arg(args, 0)), || xct_s(xct_arg(args, 1)))), true)
+    } else if (kind == "unbox") {
+        xct_rt_unbox(c, xct_arg(args, 0), name, where_)
+    } else if (kind == "box") {
+        xct_rt_box(c, xct_arg(args, 0), name, where_)
     } else {
         let (c2, r) = xct_rt_write(c, kind, name, args, site, where_);
         (c2, r, true)
@@ -2546,12 +2922,14 @@ pub fn xct_opnd(c: XaiCfgMap, x: Val) -> Val {
     }
 }
 
-/// Value of SSA name n refined by dominating "t0:n" (tag-0 fixnum word) and "ub:n" (0 <= n < 2^16) branch facts.
+/// Value of SSA name n refined by dominating "t0:n" (tag-0 fixnum word), "fx:n" (0 <= n < 2^60), and "ub:n"
+/// (0 <= n < 2^16) branch facts for public pure scalars. Secret values and pointers are never narrowed by range facts.
 pub fn xct_tag0_refine(c: XaiCfgMap, n: String, v: Val) -> Val {
     if v.is_none() {
         v
     } else {
         let f = c.get("facts");
+        let vn = al_map_get_or(c.get("loc"), n, n);
         let v1 = if f.contains_key(concat("t0:", n)) {
             {
                 let r = xct_mk(xct_s(v), (xct_kz(v) | 7), (xct_ko(v) & 65528), xct_hz(v), xct_fx(v), xct_rs(v), xct_so(v));
@@ -2560,13 +2938,20 @@ pub fn xct_tag0_refine(c: XaiCfgMap, n: String, v: Val) -> Val {
         } else {
             v
         };
-        if (al_truthy(&(xct_nn(v1))) &&
-            xct_rs(v1).is_none() &&
-            xct_so(v1).is_none() &&
-            f.contains_key(concat("ub:", n))) {
-            xct_with_nn(xct_mk(xct_s(v1), xct_kz(v1), xct_ko(v1), true, true, None, None))
+        let v2 = if ((!al_truthy(&(xct_s(v1)))) &&
+                al_truthy(&(xct_scalar_p(v1))) &&
+                (f.contains_key(concat("fx:", n)) || f.contains_key(concat("fx:", vn)))) {
+            xct_with_nn(map_put(v1, 4, true))
         } else {
             v1
+        };
+        if ((!al_truthy(&(xct_s(v2)))) &&
+            al_truthy(&(xct_nn(v2))) &&
+            al_truthy(&(xct_scalar_p(v2))) &&
+            (f.contains_key(concat("ub:", n)) || f.contains_key(concat("ub:", vn)))) {
+            xct_with_nn(xct_mk(None, xct_kz(v2), xct_ko(v2), true, true, None, None))
+        } else {
+            v2
         }
     }
 }
@@ -2687,15 +3072,22 @@ pub fn xct_type_of(x: Val) -> String {
     }
 }
 
-/// Loaded value for type ty with region taint s and content range flag fx.
+/// Loaded value for type ty with region taint s and content range flag fx. Signed sub-64-bit loads (i8/i16/i32)
+/// sign-extend into 64-bit registers (fx = t, no hz/nn); f32/f64 loads carry arbitrary float bits (no zext/fx).
 pub fn xct_loaded(ty: String, s: Val, fx: Val) -> Val {
     let w = xct_ty_width(ty);
     if ((ty == "val") || (ty == "ptr")) {
         xct_mk(s, 0, 0, None, None, xct_unk_rs(), None)
+    } else if ((ty == "f32") || (ty == "f64")) {
+        xct_mk(s, 0, 0, None, None, None, None)
+    } else if ((ty == "i8") || (ty == "i16") || (ty == "i32")) {
+        xct_mk(s, 0, 0, None, true, None, None)
     } else if (w < 64) {
         xct_zext(xct_mk(s, 0, 0, None, None, None, None), w)
-    } else {
+    } else if ((ty == "i64") || (ty == "u64")) {
         xct_mk(s, 0, 0, None, fx, None, None)
+    } else {
+        xct_mk(s, 0, 0, None, None, None, None)
     }
 }
 
@@ -2760,6 +3152,38 @@ pub fn xct_addr_check(c: XaiCfgMap, op: String, base: Val, idx: Val, dav: Val) -
     }
 }
 
+/// Known fixnum byte scale of l.loadx/l.storex (immediate or fully-known constant SSA value), or nil when dynamic.
+pub fn xct_idx_scale(sc_op: Val, scav: Val) -> Val {
+    let ki = xct_imm(sc_op);
+    if (!ki.is_none()) {
+        ki
+    } else if ((!scav.is_none()) && al_truthy(&(xct_known_p(scav)))) {
+        xct_ko(scav)
+    } else {
+        None
+    }
+}
+
+/// True when non-negative index idx (proven by nn0) scaled by byte multiplier sc cannot wrap signed 64-bit arithmetic:
+/// scale 0 or 1 never wraps; larger positive scales require a pure scalar with a proven upper bound below 2^63 / sc.
+pub fn xct_scaled_idx_nn_p(idx: Val, nn0: bool, sc: Val) -> bool {
+    if ((!al_truthy(&(nn0))) || (!al_truthy(&(fixnump(sc)))) || (sc < 0)) {
+        None
+    } else if (sc <= 1) {
+        true
+    } else if (!al_truthy(&(xct_scalar_p(idx)))) {
+        None
+    } else if (al_truthy(&(xct_hz(idx))) && (sc <= 65536)) {
+        true
+    } else if (al_truthy(&(xct_sm(idx))) && (sc <= 32)) {
+        true
+    } else if (al_truthy(&(xct_fx(idx))) && (sc <= 8)) {
+        true
+    } else {
+        None
+    }
+}
+
 /// Transfer and sink checks for l.load / l.loadx and their ordered variants.
 pub fn xct_eval_load(c: XaiCfgMap, op: String, dsts: Vec<Val>, args: Vec<Val>) -> Val {
     let sh = xct_mem_shape(op, args);
@@ -2767,12 +3191,23 @@ pub fn xct_eval_load(c: XaiCfgMap, op: String, dsts: Vec<Val>, args: Vec<Val>) -
     let ty = xct_type_of(nth(0, args));
     let base = xct_opnd(c, nth(0, sh));
     let idx = (if al_truthy(&(indexed)) { xct_opnd(c, nth(1, sh)) } else { xct_const(0) });
+    let scav = (if al_truthy(&(indexed)) { xct_opnd(c, nth(2, sh)) } else { xct_const(1) });
     let dav = xct_disp_av(c, nth(3, sh));
-    if (!(al_truthy(&(xct_all_p(vec![base, idx, dav]))))) {
+    if (!(al_truthy(&(xct_all_p(vec![base, idx, scav, dav]))))) {
         c
     } else {
-        let c2 = xct_addr_check(c, op, base, idx, dav);
-        let orel = xct_orel_w(xct_objrel(base, xct_disp_of(nth(3, sh)), indexed, xct_idx_nn_p(c, nth(1, sh), idx)), (al_wrap((xct_ty_width(ty) + 7)) >> 3));
+        let c2a = xct_addr_check(c, op, base, idx, dav);
+        let c2 = if (al_truthy(&(indexed)) && al_truthy(&(xct_s(scav)))) {
+            xct_viol(c2a, concat(xct_where(c2a), ": secret scale in ", op, " (secret table lookup)"))
+        } else {
+            c2a
+        };
+        let idx_nn = if al_truthy(&(indexed)) {
+            xct_scaled_idx_nn_p(idx, xct_idx_nn_p(c, nth(1, sh), idx), xct_idx_scale(nth(2, sh), scav))
+        } else {
+            None
+        };
+        let orel = xct_orel_w(xct_objrel(base, xct_disp_of(nth(3, sh)), indexed, idx_nn), (al_wrap((xct_ty_width(ty) + 7)) >> 3));
         let (s, fx) = xct_rg_read_word(c2, xct_base_ids(base), orel, (if al_truthy(&(indexed)) { 0 } else { (al_wrap((xct_ty_width(ty) + 7)) >> 3) }));
         let v = xct_loaded(ty, s, fx);
         let fv = if (al_truthy(&(indexed)) || (!al_truthy(&(xct_word_ty_p(ty))))) {
@@ -2780,7 +3215,9 @@ pub fn xct_eval_load(c: XaiCfgMap, op: String, dsts: Vec<Val>, args: Vec<Val>) -
         } else {
             xct_fld_load(c2, xct_base_ids(base), orel, 8)
         };
-        xct_def_dsts(c2, dsts, (if (!fv.is_none()) { fv } else { (if ((!al_truthy(&(indexed))) && al_truthy(&(xct_meta_load_p(c2, base, orel)))) { xct_meta_av(v, orel) } else { v }) }))
+        xct_def_dsts(c2, dsts, (if (!fv.is_none()) { fv } else { (if ((!al_truthy(&(indexed))) &&
+            ((ty == "i64") || (ty == "u64")) &&
+            al_truthy(&(xct_meta_load_p(c2, base, orel, 8)))) { xct_meta_av(v, orel) } else { v }) }))
     }
 }
 
@@ -2813,17 +3250,28 @@ pub fn xct_eval_store(c: XaiCfgMap, op: String, args: Vec<Val>) -> Val {
     let ty = (if (op == "l.store.wb") { "val" } else { xct_type_of(nth(0, args)) });
     let base = xct_opnd(c, nth(0, sh));
     let idx = (if al_truthy(&(indexed)) { xct_opnd(c, nth(1, sh)) } else { xct_const(0) });
+    let scav = (if al_truthy(&(indexed)) { xct_opnd(c, nth(2, sh)) } else { xct_const(1) });
     let dav = xct_disp_av(c, nth(3, sh));
     let val = (if (nth(4, sh)).is_none() { None } else { xct_opnd(c, nth(4, sh)) });
     if (nth(4, sh)).is_none() {
         xct_viol(c, concat(xct_where(c), ": malformed ", op, " (no stored value)"))
-    } else if (!(al_truthy(&(xct_all_p(vec![base, idx, dav, val]))))) {
+    } else if (!(al_truthy(&(xct_all_p(vec![base, idx, scav, dav, val]))))) {
         c
     } else {
-        let c2 = xct_addr_check(c, op, base, idx, dav);
+        let c2a = xct_addr_check(c, op, base, idx, dav);
+        let c2 = if (al_truthy(&(indexed)) && al_truthy(&(xct_s(scav)))) {
+            xct_viol(c2a, concat(xct_where(c2a), ": secret scale in ", op, " (secret table lookup)"))
+        } else {
+            c2a
+        };
         let fx = (if (ty == "i64") { xct_fx(val) } else { None });
         let w = (al_wrap((xct_ty_width(ty) + 7)) >> 3);
-        let orel = xct_orel_w(xct_objrel(base, xct_disp_of(nth(3, sh)), indexed, (if al_truthy(&(indexed)) { xct_idx_nn_p(c, nth(1, sh), idx) } else { None })), w);
+        let idx_nn = if al_truthy(&(indexed)) {
+            xct_scaled_idx_nn_p(idx, xct_idx_nn_p(c, nth(1, sh), idx), xct_idx_scale(nth(2, sh), scav))
+        } else {
+            None
+        };
+        let orel = xct_orel_w(xct_objrel(base, xct_disp_of(nth(3, sh)), indexed, idx_nn), w);
         xct_heap_store(c2, xct_base_ids(base), orel, (if (al_truthy(&(indexed)) || (!al_truthy(&(xct_word_ty_p(ty))))) { 0 } else { w }), val, xct_store_taint(c2, val), fx)
     }
 }
@@ -2849,29 +3297,51 @@ pub fn xct_store_taint(c: XaiCfgMap, v: Val) -> bool {
     )
 }
 
-/// Shift transfer: constant counts keep known bits and the shl/sar fixnum identity (block-local: it holds only while
-/// the operand is currently a fixnum, which a later pass may widen); secret variable counts are sinks.
+/// Shift transfer: 64-bit constants (count reduced mod 64 per AIR/ISA semantics) keep known bits and the
+/// block-local shl/sar identity, plus non-wrapping public pure-scalar shl-3 metadata for UB back-propagation.
+/// Narrow results can sign-extend, so keep only their taint. Secret variable counts remain sinks.
 pub fn xct_eval_shift(c: XaiCfgMap, op: String, dst: String, args: Vec<Val>) -> Val {
     let a = xct_opnd(c, nth(0, args));
-    let k = xct_imm(nth(1, args));
+    let ki = xct_imm(nth(1, args));
+    let k = (if ki.is_none() { None } else { (ki & 63) });
     let cnt = xct_opnd(c, nth(1, args));
+    let narrow = (xct_ty_width(al_map_get_or(c.get("tys"), dst, "i64")) < 64);
     if (!(al_truthy(&(xct_all_p(vec![a, cnt]))))) {
         c
     } else if k.is_none() {
         let r0 = xct_data(vec![a, cnt]);
-        let r = (if ((op == "l.sar") && al_truthy(&(xct_fx(a)))) { map_put(r0, 4, true) } else { r0 });
+        let r = if ((!al_truthy(&(narrow))) && (op == "l.sar") && al_truthy(&(xct_fx(a)))) {
+            map_put(r0, 4, true)
+        } else {
+            r0
+        };
         xct_def(if al_truthy(&(xct_s(cnt))) {
             xct_viol(c, concat(xct_where(c), ": secret variable shift count in ", op))
         } else {
             c
         }, dst, r)
+    } else if al_truthy(&(narrow)) {
+        xct_def(c, dst, xct_data(vec![a, cnt]))
     } else if (op == "l.shl") {
-        let c1 = if al_truthy(&(xct_fx(a))) {
-            map_put(c, "cdefs", map_put(c.get("cdefs"), concat("sh3:", dst), xct_vn(c, nth(0, args))))
+        let x0 = nth(0, args);
+        let c1 = if ((k == 3) && al_truthy(&(xct_fx(a)))) {
+            map_put(c, "cdefs", map_put(c.get("cdefs"), concat("sh3:", dst), xct_vn(c, x0)))
         } else {
             c
         };
-        xct_def((if (k == 3) { c1 } else { c }), dst, xct_shl_k(a, k))
+        let c2 = if ((k == 3) &&
+                symbolp(x0) &&
+                (!x0.is_none()) &&
+                (!(al_eq(x0, true))) &&
+                (!al_truthy(&(xct_s(a)))) &&
+                al_truthy(&(xct_scalar_p(a))) &&
+                al_truthy(&(xct_nn(a))) &&
+                al_truthy(&(xct_fx(a)))) {
+            map_put(c1, "cdefs", map_put(c1.get("cdefs"), concat("sh3u:", dst), vec![x0.to_string(), xct_vn(c, x0)]))
+        } else {
+            c1
+        };
+        xct_def(c2, dst, xct_shl_k(a, k))
     } else {
         let src = xct_vn(c, nth(0, args));
         let orig = if ((op == "l.sar") && (k == 3) && (!src.is_none())) {
@@ -2884,23 +3354,28 @@ pub fn xct_eval_shift(c: XaiCfgMap, op: String, dst: String, args: Vec<Val>) -> 
     }
 }
 
-/// Abstract sum a + b, non-negative when one operand (or its block-local alias) is non-negative and below a constant
-/// (a "ub:" branch fact) and the other is a known constant below 2^16: their sum stays below 2^63, so it cannot wrap.
+/// Abstract sum a + b for 64-bit pure scalars, non-negative when one operand (or its block-local alias) is non-negative
+/// and below a constant (a "ub:" branch fact) and the other is a known constant below 2^16: their sum cannot wrap.
 pub fn xct_add_nn(c: XaiCfgMap, xa: Val, a: Val, xb: Val, b: Val) -> Val {
     let r = xct_addsub(a, b, None);
     let ub_p = (|x, v| -> bool {
         let vn = xct_vn(c, x);
         if al_truthy(&(xct_nn(v))) {
             (
-                (symbolp(x) && ((!x.is_none()) && c.get("facts").contains_key(concat("ub:", x.to_string())))) ||
-                ((!vn.is_none()) && c.get("facts").contains_key(concat("ub:", vn)))
+                (!al_truthy(&(xct_s(v)))) &&
+                (
+                    (symbolp(x) && ((!x.is_none()) && c.get("facts").contains_key(concat("ub:", x.to_string())))) ||
+                    ((!vn.is_none()) && c.get("facts").contains_key(concat("ub:", vn)))
+                )
             )
         } else {
             None
         }
     });
-    if ((al_truthy(&(ub_p(xa, a))) && al_truthy(&(xct_known_p(b))) && al_truthy(&(xct_nn(b)))) ||
-        (al_truthy(&(ub_p(xb, b))) && al_truthy(&(xct_known_p(a))) && al_truthy(&(xct_nn(a))))) {
+    if (al_truthy(&(xct_scalar_p(a))) &&
+        al_truthy(&(xct_scalar_p(b))) &&
+        ((al_truthy(&(ub_p(xa, a))) && al_truthy(&(xct_known_p(b))) && al_truthy(&(xct_nn(b)))) ||
+            (al_truthy(&(ub_p(xb, b))) && al_truthy(&(xct_known_p(a))) && al_truthy(&(xct_nn(a)))))) {
         xct_with_nn(r)
     } else {
         r
@@ -2955,30 +3430,44 @@ pub fn xct_off_nn_p(c: XaiCfgMap, vn: String) -> bool {
 }
 
 /// Binary arithmetic/logic transfer (add, sub, mul, and, or, xor; divisions and dynamic rotr32 counts are sinks on secrets).
+/// Sub-64-bit integer results wrap and sign-extend to destination width, so fail closed on narrow widths.
 pub fn xct_eval_binop(c: XaiCfgMap, op: String, dst: String, args: Vec<Val>) -> Val {
     let a = xct_opnd(c, nth(0, args));
     let b = xct_opnd(c, nth(1, args));
+    let narrow = (xct_ty_width(al_map_get_or(c.get("tys"), dst, "i64")) < 64);
     if (!(al_truthy(&(xct_all_p(vec![a, b]))))) {
         c
     } else if ((op == "l.add") || (op == "l.ptr.add")) {
-        xct_def(xct_off_alias(c, dst, nth(0, args), nth(1, args), None), dst, xct_add_nn(c, nth(0, args), a, nth(1, args), b))
-    } else if (op == "l.sub") {
-        xct_def(xct_off_alias(c, dst, nth(0, args), nth(1, args), true), dst, xct_addsub(a, b, true))
-    } else if (op == "l.mul") {
-        xct_def(c, dst, xct_mul(a, b))
-    } else if (op == "l.and") {
-        xct_def(if (symbolp(nth(0, args)) &&
-                (!((nth(0, args)).is_none())) &&
-                al_truthy(&(xct_known_p(b))) &&
-                (xct_ko(b) == 7)) {
-            map_put(c, "cdefs", map_put(c.get("cdefs"), concat("t7:", dst), (nth(0, args)).to_string()))
+        if al_truthy(&(narrow)) {
+            xct_def(c, dst, xct_data(vec![a, b]))
         } else {
-            c
-        }, dst, xct_and(a, b))
+            xct_def(xct_off_alias(c, dst, nth(0, args), nth(1, args), None), dst, xct_add_nn(c, nth(0, args), a, nth(1, args), b))
+        }
+    } else if (op == "l.sub") {
+        if al_truthy(&(narrow)) {
+            xct_def(c, dst, xct_data(vec![a, b]))
+        } else {
+            xct_def(xct_off_alias(c, dst, nth(0, args), nth(1, args), true), dst, xct_addsub(a, b, true))
+        }
+    } else if (op == "l.mul") {
+        xct_def(c, dst, (if al_truthy(&(narrow)) { xct_data(vec![a, b]) } else { xct_mul(a, b) }))
+    } else if (op == "l.and") {
+        if al_truthy(&(narrow)) {
+            xct_def(c, dst, xct_data(vec![a, b]))
+        } else {
+            xct_def(if (symbolp(nth(0, args)) &&
+                    (!((nth(0, args)).is_none())) &&
+                    al_truthy(&(xct_known_p(b))) &&
+                    (xct_ko(b) == 7)) {
+                map_put(c, "cdefs", map_put(c.get("cdefs"), concat("t7:", dst), (nth(0, args)).to_string()))
+            } else {
+                c
+            }, dst, xct_and(a, b))
+        }
     } else if (op == "l.or") {
-        xct_def(c, dst, xct_or(a, b))
+        xct_def(c, dst, (if al_truthy(&(narrow)) { xct_data(vec![a, b]) } else { xct_or(a, b) }))
     } else if (op == "l.xor") {
-        xct_def(c, dst, xct_xor(a, b))
+        xct_def(c, dst, (if al_truthy(&(narrow)) { xct_data(vec![a, b]) } else { xct_xor(a, b) }))
     } else if ((op == "l.rotr32") && (xct_imm(nth(1, args))).is_none() && al_truthy(&(xct_s(b)))) {
         xct_def(xct_viol(c, concat(xct_where(c), ": secret variable shift count in ", op)), dst, xct_data(vec![a, b]))
     } else if ((op == "l.sdiv") || (op == "l.udiv") || (op == "l.srem") || (op == "l.urem")) {
@@ -3007,7 +3496,8 @@ pub fn xct_eval_cmp(c: XaiCfgMap, op: String, dst: String, args: Vec<Val>) -> Va
                 (&op[2..op.len()] /* approximate: byte-string sub, panics off a UTF-8 boundary */),
                 (nth(0, args)).to_string(),
                 b,
-                va
+                va,
+                a
             ]))
         } else {
             c
@@ -3016,32 +3506,51 @@ pub fn xct_eval_cmp(c: XaiCfgMap, op: String, dst: String, args: Vec<Val>) -> Va
     }
 }
 
-/// Copy-like and conversion transfers (val.bits, fix.word, refine, tag, zext/sext/trunc, unary ops, select).
+/// Copy-like and conversion transfers (val.bits, fix.word, refine, addr, bitcast, tag, zext/sext/trunc, unary ops).
+/// Sub-64-bit l.trunc, narrow l.not, narrow l.bitcast, and non-widening narrow l.zext sign-extend, so fail closed.
 pub fn xct_eval_unop(c: XaiCfgMap, op: String, dst: String, args: Vec<Val>) -> Val {
-    let a = xct_opnd(c, if ((op == "l.zext") || (op == "l.sext") || (op == "l.trunc")) {
-        xct_last(args)
+    if args.is_none() {
+        xct_viol(c, concat(xct_where(c), ": malformed ", op, " (no operand)"))
     } else {
-        head(args)
-    });
-    if a.is_none() {
-        c
-    } else if ((op == "l.val.bits") ||
-        (op == "l.fix.word") ||
-        (op == "h.refine") ||
-        (op == "l.addr") ||
-        (op == "l.bitcast")) {
-        xct_def(xct_loc_alias(c, dst, xct_vn(c, head(args)), xct_vn_local_p(c, head(args))), dst, a)
-    } else if (op == "l.tag") {
-        let tg = ((if (xct_imm(nth(1, args))).is_none() { 0 } else { xct_imm(nth(1, args)) }) & 7);
-        xct_def(c, dst, xct_with_po(xct_mk(xct_s(a), ((xct_kz(a) & 65528) | (tg ^ 7)), ((xct_ko(a) & 65528) | tg), xct_hz(a), None, xct_rs(a), None), xct_po_add(xct_po(a), tg)))
-    } else if (op == "l.zext") {
-        xct_def(c, dst, xct_zext(a, xct_ty_width(al_map_get_or(c.get("tys"), xct_last(args).to_string(), "i64"))))
-    } else if (op == "l.trunc") {
-        xct_def(c, dst, xct_zext(a, xct_ty_width(xct_type_of(head(args)))))
-    } else if (op == "l.not") {
-        xct_def(c, dst, xct_not(a))
-    } else {
-        xct_def(c, dst, xct_data(vec![a]))
+        let last_p = ((op == "l.zext") || ((op == "l.sext") || ((op == "l.trunc") || (op == "l.bitcast"))));
+        let src_op = (if al_truthy(&(last_p)) { xct_last(args) } else { head(args) });
+        let a = xct_opnd(c, src_op);
+        let dty = al_map_get_or(c.get("tys"), dst, "i64");
+        let dw = xct_ty_width(dty);
+        let narrow = (dw < 64);
+        if a.is_none() {
+            c
+        } else if ((op == "l.val.bits") || (op == "l.fix.word") || (op == "h.refine")) {
+            xct_def(xct_loc_alias(c, dst, xct_vn(c, src_op), xct_vn_local_p(c, src_op)), dst, a)
+        } else if (op == "l.addr") {
+            let pa = xct_po(a);
+            let npo = (if (numberp(pa) && (pa >= 0)) { al_wrap((pa - (pa & 7))) } else { None });
+            let r = xct_mk(xct_s(a), (xct_kz(a) | 7), (xct_ko(a) & 65528), xct_hz(a), xct_fx(a), xct_mem_rs(a), None);
+            xct_def(c, dst, xct_with_po((if al_truthy(&(xct_nn(a))) { xct_with_nn(r) } else { r }), npo))
+        } else if (op == "l.bitcast") {
+            let tw = if (pairp(tail(args)) && pairp(head(args))) {
+                xct_ty_width(xct_type_of(head(args)))
+            } else {
+                64
+            };
+            if (al_truthy(&(narrow)) || (tw < 64) || (dty == "f64") || (dty == "f32")) {
+                xct_def(c, dst, xct_data(vec![a]))
+            } else {
+                xct_def(xct_loc_alias(c, dst, xct_vn(c, src_op), xct_vn_local_p(c, src_op)), dst, a)
+            }
+        } else if (op == "l.tag") {
+            let tg = ((if (xct_imm(nth(1, args))).is_none() { 0 } else { xct_imm(nth(1, args)) }) & 7);
+            xct_def(c, dst, xct_with_po(xct_mk(xct_s(a), ((xct_kz(a) & 65528) | (tg ^ 7)), ((xct_ko(a) & 65528) | tg), xct_hz(a), None, xct_rs(a), None), xct_po_add(xct_po(a), tg)))
+        } else if (op == "l.zext") {
+            let sw = xct_ty_width(al_map_get_or(c.get("tys"), src_op.to_string(), "i64"));
+            xct_def(c, dst, (if (al_truthy(&(narrow)) && (sw >= dw)) { xct_data(vec![a]) } else { xct_zext(a, sw) }))
+        } else if (op == "l.trunc") {
+            xct_def(c, dst, xct_data(vec![a]))
+        } else if (op == "l.not") {
+            xct_def(c, dst, (if al_truthy(&(narrow)) { xct_data(vec![a]) } else { xct_not(a) }))
+        } else {
+            xct_def(c, dst, xct_data(vec![a]))
+        }
     }
 }
 
@@ -3674,11 +4183,50 @@ pub fn xct_eval_br(c: XaiCfgMap, args: Vec<Val>) -> XaiCfgMap {
     }
 }
 
+/// Extra "ub:" facts back-propagated from a block-local non-wrapping 64-bit shift y = x << 3 when y <= K < 2^16:
+/// 0 <= x < 2^60 implies 0 <= 8*x = y < 2^16, so 0 <= x < 2^13 < 2^16.
+pub fn xct_sh3_ub_facts(c: XaiCfgMap, nm: String, va: Val) -> Vec<Val> {
+    let cdefs = c.get("cdefs");
+    let sh = al_or(
+        cdefs.get(concat("sh3u:", nm)),
+        || (if va.is_none() { None } else { cdefs.get(concat("sh3u:", va)) })
+    );
+    if sh.is_none() {
+        None
+    } else {
+        let xnm = nth(0, sh);
+        let xvn = nth(1, sh);
+        let ov = xct_tag0_refine(c, xnm, c.get("vals").get(xnm));
+        if ((!ov.is_none()) &&
+            (!al_truthy(&(xct_s(ov)))) &&
+            al_truthy(&(xct_scalar_p(ov))) &&
+            al_truthy(&(xct_nn(ov))) &&
+            al_truthy(&(xct_fx(ov)))) {
+            if ((!xvn.is_none()) && (!(xvn == xnm))) {
+                let vv = xct_tag0_refine(c, xvn, c.get("vals").get(xvn));
+                if (vv.is_none() ||
+                    ((!al_truthy(&(xct_s(vv)))) &&
+                        al_truthy(&(xct_scalar_p(vv))) &&
+                        al_truthy(&(xct_nn(vv))) &&
+                        al_truthy(&(xct_fx(vv))))) {
+                    vec![concat("ub:", xnm), concat("ub:", xvn)]
+                } else {
+                    vec![concat("ub:", xnm)]
+                }
+            } else {
+                vec![concat("ub:", xnm)]
+            }
+        } else {
+            None
+        }
+    }
+}
+
 /// Facts a br on a compare establishes: (then-names . else-names). x <u n or x <=u n with n non-negative proves x
-/// non-negative on the edge where the comparison holds; a signed x < K or x <= K (or the failing edge of x >= K or
-/// x > K) against a known constant K below 2^16 records "ub:x", an upper bound used by `xct-add-nn`, and the other
-/// edge (x >= K or x > K with K >= 0) proves x non-negative; the true edge
-/// of a tag test t == 0 with t = (l.and x (i 7)) in the same block records "t0:x" (x is a tagged fixnum word there).
+/// non-negative on the edge where the comparison holds; a signed public pure-scalar compare x < K or x <= K (or the
+/// failing edge of x >= K or x > K) against a public scalar K in [0, 2^16) records "ub:x" (plus "ub:orig" when x is a
+/// block-local non-wrapping 64-bit orig << 3) and the other edge proves x non-negative; the true edge of a tag test
+/// t == 0 with t = (l.and x (i 7)) in the same block records "t0:x" (x is a tagged fixnum word there).
 pub fn xct_br_facts(c: XaiCfgMap, cond_x: Val) -> (Vec<Val>, Vec<Val>) {
     let d = if (symbolp(cond_x) && (!cond_x.is_none()) && c.get("bdefs").contains_key(cond_x.to_string())) {
         c.get("cdefs").get(cond_x.to_string())
@@ -3689,7 +4237,9 @@ pub fn xct_br_facts(c: XaiCfgMap, cond_x: Val) -> (Vec<Val>, Vec<Val>) {
         cons(None, None)
     } else {
         let nm = nth(1, d);
+        let b = nth(2, d);
         let va = nth(3, d);
+        let a = nth(4, d);
         let both = (|pfx: String| -> Vec<Val> {
             if ((!va.is_none()) && (!(va == nm))) {
                 vec![concat(pfx, nm), concat(pfx, va)]
@@ -3697,25 +4247,41 @@ pub fn xct_br_facts(c: XaiCfgMap, cond_x: Val) -> (Vec<Val>, Vec<Val>) {
                 vec![concat(pfx, nm)]
             }
         });
+        let ubs = (|| -> Vec<Val> {
+            append(both("ub:"), xct_sh3_ub_facts(c, nm, va))
+        });
+        let ufx = (|| -> Vec<Val> {
+            if ((!al_truthy(&(xct_s(b)))) &&
+                al_truthy(&(xct_scalar_p(b))) &&
+                al_truthy(&(xct_fx(b))) &&
+                (!al_truthy(&(xct_s(a)))) &&
+                al_truthy(&(xct_scalar_p(a)))) {
+                append(both(""), both("fx:"))
+            } else {
+                both("")
+            }
+        });
         if ((head(d) == "eq") &&
-            al_truthy(&(xct_known_p(nth(2, d)))) &&
-            (xct_ko(nth(2, d)) == 0) &&
+            al_truthy(&(xct_known_p(b))) &&
+            (xct_ko(b) == 0) &&
             c.get("cdefs").contains_key(concat("t7:", nm))) {
             cons(vec![concat("t0:", c.get("cdefs").get(concat("t7:", nm)))], None)
-        } else if (!(al_truthy(&(xct_nn(nth(2, d)))))) {
+        } else if (!al_truthy(&(xct_nn(b)))) {
             cons(None, None)
         } else if ((head(d) == "ult") || (head(d) == "ule")) {
-            cons(both(""), None)
+            cons(ufx(), None)
         } else if ((head(d) == "uge") || (head(d) == "ugt")) {
-            cons(None, both(""))
-        } else if (!((al_truthy(&(xct_known_p(nth(2, d)))) || al_truthy(&(xct_hz(nth(2, d))))) &&
-            (!(al_truthy(&(xct_s(nth(2, d)))))) &&
-            (xct_rs(nth(2, d))).is_none())) {
+            cons(None, ufx())
+        } else if (!((al_truthy(&(xct_known_p(b))) || al_truthy(&(xct_hz(b)))) &&
+            (!al_truthy(&(xct_s(b)))) &&
+            al_truthy(&(xct_scalar_p(b))) &&
+            (!al_truthy(&(xct_s(a)))) &&
+            al_truthy(&(xct_scalar_p(a))))) {
             cons(None, None)
         } else if ((head(d) == "lt") || (head(d) == "le")) {
-            cons(both("ub:"), both(""))
+            cons(ubs(), both(""))
         } else if ((head(d) == "ge") || (head(d) == "gt")) {
-            cons(both(""), both("ub:"))
+            cons(both(""), ubs())
         } else {
             cons(None, None)
         }
@@ -3808,9 +4374,11 @@ pub fn xct_eval_term(c: XaiCfgMap, term: Val) -> XaiCfgMap {
     }
 }
 
-/// True when fact key k ("x", "ub:x", "t0:x", optionally with an "@+k" offset) is about a value defs redefines.
+/// True when fact key k ("x", "ub:x", "t0:x", "fx:x", optionally with an "@+k" offset) is about a value defs redefines.
 pub fn xct_fact_redef_p(defs: XctAmap, k: String) -> bool {
-    let k1 = if (al_truthy(&(xav_str_starts_with_p(k, "ub:"))) || al_truthy(&(xav_str_starts_with_p(k, "t0:")))) {
+    let k1 = if (al_truthy(&(xav_str_starts_with_p(k, "ub:"))) ||
+            al_truthy(&(xav_str_starts_with_p(k, "t0:"))) ||
+            al_truthy(&(xav_str_starts_with_p(k, "fx:")))) {
         (&k[3..k.len()] /* approximate: byte-string sub, panics off a UTF-8 boundary */)
     } else {
         k

@@ -4769,7 +4769,10 @@ function xaAirPtwApplyFns(fns, twins, conv, roFns, retp, acc, extra) {
   }
 }
 
-/** Re-optimize newly created `__pwf` twins after writable-check elision so LICM, Loop BCE, and BW coalescing fire. */
+/**
+ * Re-optimize writable-check twins before factoring shifts so loop strength reduction sees the original form.
+ * Other loop-enabled functions need only the final shift factoring pass here.
+ */
 // local
 function xaAirOptLPwfReopt(fn) {
   const nm = xaAirFnName(fn);
@@ -4785,6 +4788,8 @@ function xaAirOptLPwfReopt(fn) {
     const f4a = ((al_eq(f2, f1b) && al_eq(f3, f2)) ? f3 : xaAirOptLFnCore(f3));
     const f4 = (al_eq(f4a, f3) ? f3 : xaAirOptLicmFn(xaAirOptLFnCore(f4a)));
     return xaAirOptLO2Post(f4);
+  } else if (al_truthy(xaAirOptLoopEnabledP(fn))) {
+    return xaAirOptLShlFactorFn(fn);
   } else {
     return fn;
   }

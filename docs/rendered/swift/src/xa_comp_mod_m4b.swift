@@ -4883,7 +4883,12 @@ func xaAirM4bOptLFnPostRo(_ fn: Any?, _ roFns: Any?) -> Any? {
         let cyc = ((loopP != nil && !(probeP != nil)) ? xaAirM4bBlksHasCycleP(blks, xaAirFnBlkidx(fn)) : true)
         let q1 = ({
             if probeP != nil {
-                return xaAirOptPwfFnRo(fn, roFns)
+                let r = xaAirOptPwfFnRo(fn, roFns)
+                if loopP != nil {
+                    return xaAirOptLShlFactorFn(r)
+                } else {
+                    return r
+                }
             } else if !(loopP != nil) {
                 return fn
             } else if cyc != nil {

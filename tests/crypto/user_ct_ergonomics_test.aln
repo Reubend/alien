@@ -98,10 +98,10 @@
 
 ;; Digest-summary fixture: leaks through hmac-sha256 / sha256 output plus a public-length control.
 (def- digest-fixture () -> str
-  (cat "(def mac-branch ((k str) (m str)) -> i64 (if (fx= (byte (hmac-sha256 k m) 0) 0) 1 0))\n"
+  (cat "(def mac-branch ((k str) (m str)) -> i64 (if (fx= (byte (hmac-sha256 k m) 0) 0) (len (strbuf-to-str (strbuf-push-byte! (strbuf-new 4) 65))) 0))\n"
        "(def mac-index ((tbl str) (k str) (m str)) -> i64 (byte tbl (byte (hmac-sha256 k m) 3)))\n"
-       "(def sha-branch ((k str)) -> i64 (if (fx= (byte (sha256 k) 1) 7) 1 0))\n"
-       "(def mac-len ((k str) (m str)) -> i64 (if (fx= (len (hmac-sha256 k m)) 32) 1 0))\n"
+       "(def sha-branch ((k str)) -> i64 (if (fx= (byte (sha256 k) 1) 7) (len (strbuf-to-str (strbuf-push-byte! (strbuf-new 4) 65))) 0))\n"
+       "(def mac-len ((k str) (m str)) -> i64 (if (fx= (len (hmac-sha256 k m)) 32) (len (strbuf-to-str (strbuf-push-byte! (strbuf-new 4) 65))) 0))\n"
        "(def xa-cli-main () !io\n"
        "  (let ((t \"0123456789abcdef\"))\n"
        "    (progn (print (mac-branch \"k\" \"m\")) (print (mac-index t \"k\" \"m\")) (print (sha-branch \"k\"))\n"
@@ -121,6 +121,7 @@
       (want-fail o t1 "mac-index:1s,2s" (list "class: secret memory index; hint: scan the whole table"))
       (want-fail o t2 "mac-index:1s,2s" (list "class: secret memory index"))
       (want-fail o t1 "sha-branch:0s" (list "class: secret branch"))
+      (want-fail o t2 "sha-branch:0s" (list "class: secret branch"))
       (note (and (has o (cat "CT-CHECK PASS [" t1 "] mac-len:0s,1s ")) (has o (cat "CT-CHECK PASS [" t2 "] mac-len:0s,1s ")))
             (cat isa " mac-len (public digest length) did not PASS"))
       (note (has o "CT-CHECK SUMMARY FAIL: 2 of 8 checks passed, 6 failed") (cat isa " digest fixture summary line missing")))))
@@ -139,10 +140,9 @@
       (note (and (fx= (car r2) 1) (has (cdr r2) "CT-CHECK FAIL [O1] mac-len:0q error: invalid secret parameter index list"))
             "malformed spec did not fail with a CT-CHECK FAIL report"))))
 
-;; Docblock annotation fail-closed cases under dir: a second ';; ct-check:' line and an empty one are line-numbered
-;; errors, and prose starting with "ct-declassify" must not declassify a leaky function (Level A would pass).
+;; Reject duplicate or empty checks, and distinguish prose about declassification from an exact directive.
 (def- annots ((irv str) (comp str) (dir str) (acc Acc)) -> Acc (!fs !exec)
-  (let* ((leak "(def f ((a str)) -> i64 (if (fx= (byte a 0) 0) 1 0))\n")
+  (let* ((leak "(def f ((a str)) -> sym (if (fx= (byte a 0) 0) 'yes 'no))\n")
          (dp (cat dir "/dup.aln"))
          (_d (write-file dp (cat ";; Dup.\n;; ct-check: 0s\n;; ct-check: 1s\n" leak)))
          (ep (cat dir "/empty.aln"))
@@ -150,16 +150,21 @@
          (pp (cat dir "/prose.aln"))
          (_p (write-file pp (cat ";; Prose.\n;; ct-declassify is NOT used here because it must be constant-time.\n"
                                  ";; ct-check: 0s\n" leak)))
+         (ap (cat dir "/acknowledged.aln"))
+         (_a (write-file ap (cat ";; Explicit result disclosure.\n;; ct-declassify\n;; ct-check: 0s\n" leak)))
          (r1 (run (list irv "--compiler" comp "--file" dp "--ct-check-all")))
          (r2 (run (list irv "--compiler" comp "--file" ep "--ct-check-all")))
-         (r3 (run (list irv "--compiler" comp "--file" pp "--ct-check-all" "--ct-level" "a"))))
+         (r3 (run (list irv "--compiler" comp "--file" pp "--ct-check-all" "--ct-level" "a")))
+         (r4 (run (list irv "--compiler" comp "--file" ap "--ct-check-all" "--ct-level" "a"))))
     (->> acc
       (note (and (fx= (car r1) 1) (has (cdr r1) "dup.aln:3: empty ';; ct-check:' annotation or a second"))
             "duplicate ';; ct-check:' lines did not fail closed")
       (note (and (fx= (car r2) 1) (has (cdr r2) "empty.aln:2: empty ';; ct-check:' annotation"))
             "empty ';; ct-check:' annotation did not fail closed")
       (note (and (fx= (car r3) 1) (has (cdr r3) "CT-CHECK SUMMARY FAIL: 0 of 2 checks passed"))
-            "prose ';; ct-declassify ...' comment declassified a leaky function"))))
+            "prose ';; ct-declassify ...' comment declassified a leaky function")
+      (note (and (fx= (car r4) 0) (has (cdr r4) "CT-CHECK SUMMARY PASS: 2 of 2 checks passed"))
+            "exact ';; ct-declassify' directive did not accept a result-only decision"))))
 
 ;; Private temporary directory under /tmp, or "" on failure.
 (def- make-dir () -> str !exec

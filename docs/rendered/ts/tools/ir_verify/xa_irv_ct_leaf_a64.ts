@@ -980,6 +980,8 @@ export function xclSelftest(): unknown {
   );
   if ((!al_truthy(jtblOk))) {
     return cons(null, "xcb-digits 61-bit overflow wraparound regression");
+  } else if ((!al_truthy(xcbCoordSelftestOkP()))) {
+    return cons(null, "xcb 61-bit checked stack-coordinate regression");
   } else {
     return xclSelftestLoop(xclUnitCases(), 0n);
   }

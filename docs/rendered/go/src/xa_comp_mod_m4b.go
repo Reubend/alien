@@ -5783,7 +5783,12 @@ func xaAirM4bOptLFnPostRo(fn any, roFns any) any {
 		cyc := func() any { if (alTruthy(loopP) && (!alTruthy(probeP))) { return xaAirM4bBlksHasCycleP(blks, xaAirFnBlkidx(fn)) }; return true }()
 		q1 := func() any {
 			if alTruthy(probeP) {
-				return xaAirOptPwfFnRo(fn, roFns)
+				r := xaAirOptPwfFnRo(fn, roFns)
+				if alTruthy(loopP) {
+					return xaAirOptLShlFactorFn(r)
+				} else {
+					return r
+				}
 			} else if (!alTruthy(loopP)) {
 				return fn
 			} else if alTruthy(cyc) {

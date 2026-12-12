@@ -965,29 +965,62 @@ xa_aead_ghash4(Acc) ->
     A4 = xa_aead_ghash_acc(A3, 3, 320, 384, nil),
     xa_aead_ghash_fold(A4).
 
-%% Emit a zero-padded partial-block copy (rsi=src, rcx=rem in 1..15) into `[rsp+256..271]`, load to `xmm0`, and GHASH.
+%% GHASH a zero-padded remainder (rsi=src, rcx=1..15). Exact 5/12-byte AAD loads pack in registers and may clobber xmm1.
+%% The generic path uses `[rsp+256..271]`. Callers must not rely on the input cursor advancing.
 % local
-xa_aead_ghash_partial(Acc, LblPfx) ->
-    xa_aead_ghash_block(
-        xa_asm(
-            Acc,
-            pxor_xx(0, 0),
-            movdqu_mx(4, 256, 0),
-            xor_rr(2, 2),
-            label((LblPfx ++ "_cp")),
-            movzx_rm8(0, 6, 0),
-            mov_rr(10, 4),
-            add_ri(10, 256),
-            add_rr(10, 2),
-            mov_mr8(10, 0, 0),
-            add_ri(6, 1),
-            add_ri(2, 1),
-            cmp_rr(2, 1),
-            jcc("b", (LblPfx ++ "_cp")),
-            movdqu_xm(0, 4, 256)
-        ),
-        0
-    ).
+xa_aead_ghash_partial(Acc, LblPfx, FastAadP) ->
+    A0 = case al_truthy(FastAadP) of
+        true ->
+            xa_asm(
+                Acc,
+                cmp_ri(1, 12),
+                jcc("e", (LblPfx ++ "_12")),
+                cmp_ri(1, 5),
+                jcc("ne", (LblPfx ++ "_cp")),
+                mov_rm32(0, 6, 0),
+                movzx_rm8(2, 6, 4),
+                shl_ri(2, 32),
+                or_rr(0, 2),
+                movq_xr(0, 0),
+                jmp((LblPfx ++ "_gh")),
+                label((LblPfx ++ "_cp"))
+            );
+        false -> Acc
+    end,
+    A1 = xa_asm(
+        A0,
+        pxor_xx(0, 0),
+        movdqu_mx(4, 256, 0),
+        xor_rr(2, 2),
+        label((LblPfx ++ "_cpl")),
+        movzx_rm8(0, 6, 0),
+        mov_rr(10, 4),
+        add_ri(10, 256),
+        add_rr(10, 2),
+        mov_mr8(10, 0, 0),
+        add_ri(6, 1),
+        add_ri(2, 1),
+        cmp_rr(2, 1),
+        jcc("b", (LblPfx ++ "_cpl")),
+        movdqu_xm(0, 4, 256)
+    ),
+    A2 = case al_truthy(FastAadP) of
+        true ->
+            xa_asm(
+                xa_aead_sse2(
+                    xa_aead_emit_bytes(
+                        xa_asm(A1, jmp((LblPfx ++ "_gh")), label((LblPfx ++ "_12"))),
+                        [243, 15, 126, 6, 102, 15, 110, 78, 8]
+                    ),
+                    108,
+                    0,
+                    1
+                ),
+                label((LblPfx ++ "_gh"))
+            );
+        false -> A1
+    end,
+    xa_aead_ghash_block(A2, 0).
 
 %% Emit `vaesenc ymm, ymm, [rsp + off]` (`last` selects vaesenclast).
 % local
@@ -1906,7 +1939,7 @@ xa_aead_gcm_j0_onto(Acc, P) ->
         jcc("e", (P ++ "_iv_len"))
     ),
     A3 = xa_asm(
-        xa_aead_ghash_partial(A2, (P ++ "_iv")),
+        xa_aead_ghash_partial(A2, (P ++ "_iv"), nil),
         label((P ++ "_iv_len")),
         mov_rm(0, 8, 80),
         shl_ri(0, 3),
@@ -2039,7 +2072,7 @@ xa_aead_gcm_setup_onto(Acc, Nr, P) ->
         cmp_ri(1, 0),
         jcc("e", (P ++ "_aad_done"))
     ),
-    xa_asm(xa_aead_ghash_partial(A9, (P ++ "_aad")), label((P ++ "_aad_done")), mov_rm(8, 4, 272)).
+    xa_asm(xa_aead_ghash_partial(A9, (P ++ "_aad"), true), label((P ++ "_aad_done")), mov_rm(8, 4, 272)).
 
 %% Zero the first 1472 bytes of the GCM frame (round keys, H powers, Q/Qk, keystream and tag scratch) and xmm0..xmm15
 %% before return (legacy SSE only, so the AES-NI path never needs AVX; the VAES loops already ran vzeroupper and the
@@ -4800,19 +4833,6 @@ xa_ecc_cswap_stk(Acc, Oa, Ob, BitOff) ->
 xa_ecc_fused_exit(Acc, Fsz, Ny) ->
     xa_ecc_exit(xa_asm(xa_aead_wipe16(xa_asm(Acc, pxor_xx(1, 1)), 0, (Ny * 2)), add_ri(4, Fsz))).
 
-%% OR four 64-bit words at `[base + disp..disp+24]` into `dst` (clobbers `tmp`).
-% local
-xa_ecc_or4(Acc, Dst, Tmp, Base, Disp) ->
-    xa_asm(
-        xa_aead_ldq(Acc, Dst, Base, Disp),
-        mov_rm(Tmp, Base, (Disp + 8)),
-        or_rr(Dst, Tmp),
-        mov_rm(Tmp, Base, (Disp + 16)),
-        or_rr(Dst, Tmp),
-        mov_rm(Tmp, Base, (Disp + 24)),
-        or_rr(Dst, Tmp)
-    ).
-
 %% Emit `rt_p256_dbl_hw(rdi = P, rsi = count)`: `count >= 1` Jacobian a = -3 doublings of P = (x, y, z).
 % local
 xa_rt_p256_dbl_onto(Acc) ->
@@ -4869,54 +4889,81 @@ xa_rt_p256_madd_onto(Acc) ->
         mov_mr(4, 256, 7),
         mov_mr(4, 264, 6),
         mov_mr(4, 272, 1),
-        mov_mr(4, 280, 2),
-        pxor_xx(1, 1),
-        movdqu_mx(4, 0, 1),
-        movdqu_mx(4, 16, 1)
+        mov_rr(5, 2)
     ),
-    A1 = xa_ecc_cswap_stk(
-        xa_ecc_run_seq(A0, 1, 256, 264, [[copy, 224, [q | 32]], [sub, 32, 0, 224]]),
-        224,
-        32,
-        280
+    A1 = xa_ecc_addp_mask(
+        xa_asm(
+            xa_aead_ldq(xa_aead_ldq(xa_aead_ldq(xa_aead_ldq(A0, 12, 6, 32), 13, 6, 40), 14, 6, 48), 15, 6, 56),
+            xor_rr(8, 8),
+            xor_rr(9, 9),
+            xor_rr(10, 10),
+            xor_rr(11, 11),
+            sub_rr(8, 12),
+            sbb_rr(9, 13),
+            sbb_rr(10, 14),
+            sbb_rr(11, 15),
+            sbb_rr(0, 0),
+            xor_rr(6, 6)
+        )
     ),
-    A2 = xa_ecc_run_seq(
-        A1,
-        1,
-        256,
-        264,
-        [
-            [sqr, 0, [p | 64]],
-            [mul, 32, [q | 0], 0],
-            [mul, 64, [p | 64], 0],
-            [mul, 64, 224, 64],
-            [sub, 0, 32, [p | 0]],
-            [sub, 32, 64, [p | 32]]
-        ]
+    A2 = xa_ecc_store4(
+        xa_asm(
+            xa_ecc_cmovc(
+                xa_ecc_cmovc(xa_ecc_cmovc(xa_ecc_cmovc(xa_asm(A1, shr_ri(5, 1)), 12, 8), 13, 9), 14, 10),
+                15,
+                11
+            ),
+            lea_rm(7, 4, 224)
+        ),
+        12
     ),
-    A3 = xa_asm(xa_ecc_or4(A2, 8, 9, 4, 32), mov_mr(4, 288, 8)),
-    A4 = xa_ecc_run_seq(
-        A3,
-        1,
-        256,
-        264,
-        [
-            [sqr, 64, 0],
-            [mul, 96, 0, 64],
-            [mul, 128, [p | 0], 64],
-            [sqr, 160, 32],
-            [sub, 160, 160, 96],
-            [dbl, 192, 128],
-            [sub, [p | 0], 160, 192],
-            [sub, 160, 128, [p | 0]],
-            [mul, 160, 32, 160],
-            [mul, 192, [p | 32], 96],
-            [sub, [p | 32], 160, 192],
-            [mul, [p | 64], [p | 64], 0]
-        ]
+    A3 = xa_asm(
+        xa_ecc_run_seq(
+            A2,
+            1,
+            256,
+            264,
+            [
+                [sqr, 0, [p | 64]],
+                [mul, 32, [q | 0], 0],
+                [mul, 64, [p | 64], 0],
+                [sub, 0, 32, [p | 0]],
+                [mul, 64, 224, 64],
+                [sqr, 128, 0],
+                [sub, 32, 64, [p | 32]]
+            ]
+        ),
+        or_rr(8, 9),
+        or_rr(10, 11),
+        or_rr(8, 10),
+        mov_mr(4, 288, 8)
+    ),
+    A4 = xa_asm(
+        xa_ecc_run_seq(
+            A3,
+            1,
+            256,
+            264,
+            [
+                [mul, 96, 0, 128],
+                [sqr, 160, 32],
+                [mul, 64, [p | 0], 128],
+                [sub, 160, 160, 96],
+                [dbl, 192, 64],
+                [mul, 128, [p | 32], 96],
+                [sub, [p | 0], 160, 192],
+                [sub, 160, 64, [p | 0]],
+                [mul, [p | 64], [p | 64], 0]
+            ]
+        ),
+        or_rr(12, 13),
+        or_rr(14, 15),
+        or_rr(12, 14),
+        mov_mr(4, 280, 12)
     ),
     A5 = xa_asm(
-        xa_ecc_or4(xa_asm(A4, mov_rm(7, 4, 256)), 8, 9, 7, 64),
+        xa_ecc_run_seq(A4, 1, 256, 264, [[mul, 160, 32, 160], [sub, [p | 32], 160, 128]]),
+        mov_rm(8, 4, 280),
         mov_rr(9, 8),
         neg_r(9),
         or_rr(8, 9),
@@ -5077,24 +5124,11 @@ xa_ecc_lkp_body(Acc, C, Lp) ->
     end,
     xa_asm(A4, add_ri(6, (C * 32)), add_ri(9, 1), cmp_rr(9, 1), jcc("b", Lp)).
 
-%% Emit `rt_ecc_lookup_hw(rdi = dp, rsi = tp, rdx = c, rcx = e, r8 = k)`: constant-time AVX2 masked table lookup
-%% for `c = 2` (P-256) or `c = 3` (Ed25519) 32-byte slots across `e` entries; caller-saved registers only.
+%% Shared secret-wiping epilogue for `rt_ecc_lookup_hw`: clears all YMMs and scratch GPRs/flags and returns 1.
 % local
-xa_rt_ecc_lookup_onto(Acc) ->
-    A0 = xa_asm(
-        xa_aead_vzeroall(xa_asm(Acc, label("rt_ecc_lookup_hw"))),
-        xor_rr(9, 9),
-        cmp_ri(1, 0),
-        jcc("e", ".Llkp_st"),
-        cmp_ri(2, 3),
-        jcc("e", ".Llkp_c3")
-    ),
-    A1 = xa_asm(xa_ecc_lkp_body(A0, 2, ".Llkp_2"), jmp(".Llkp_st"), label(".Llkp_c3")),
-    A2 = xa_asm(xa_ecc_lkp_body(A1, 3, ".Llkp_3"), label(".Llkp_st")),
-    A3 = xa_asm(xa_aead_yst(xa_aead_yst(A2, 7, 0, 0), 7, 32, 1), cmp_ri(2, 3), jcc("ne", ".Llkp_dn")),
-    A4 = xa_asm(xa_aead_yst(A3, 7, 64, 2), label(".Llkp_dn")),
+xa_ecc_lkp_exit(Acc) ->
     xa_asm(
-        xa_aead_vzeroall(A4),
+        xa_aead_vzeroall(Acc),
         xor_rr(1, 1),
         xor_rr(2, 2),
         xor_rr(6, 6),
@@ -5105,6 +5139,63 @@ xa_rt_ecc_lookup_onto(Acc) ->
         mov_ri(0, 1),
         ret()
     ).
+
+%% Emit `rt_ecc_lookup_hw(rdi = dp, rsi = tp, rdx = c, rcx = e, r8 = k)`: constant-time AVX2 masked table lookup
+%% for `c = 2` (P-256) or `c = 3` (Ed25519) 32-byte slots across `e` entries; caller-saved registers only.
+% local
+xa_rt_ecc_lookup_onto(Acc) ->
+    A0 = xa_asm(
+        Acc,
+        label("rt_ecc_lookup_hw"),
+        cmp_ri(2, 3),
+        jcc("e", ".Llkp_c3"),
+        cmp_ri(1, 8),
+        jcc("ne", ".Llkp_c2"),
+        mov_ri(10, 8),
+        cmp_ri(8, 8),
+        cmovcc("b", 10, 8)
+    ),
+    A1 = xa_aead_vx(
+        xa_aead_vpsrld(
+            xa_aead_vx(
+                xa_aead_vx(xa_aead_vx(xa_ecc_vmovq(A0, 7, 10), 1, 1, 2, 0, 88, 7, 7, -1), 1, 1, 1, 8, 239, 8, 8, -1),
+                1,
+                1,
+                1,
+                8,
+                118,
+                9,
+                8,
+                -1
+            ),
+            9,
+            9,
+            31
+        ),
+        1,
+        1,
+        1,
+        9,
+        254,
+        6,
+        9,
+        -1
+    ),
+    A2 = xa_asm(
+        xa_aead_vzeroall(xa_asm(xa_ecc_lkp_exit(xa_ecc_lkp_c2e8(A1, 0)), label(".Llkp_c2"))),
+        xor_rr(9, 9),
+        cmp_ri(1, 0),
+        jcc("e", ".Llkp_st")
+    ),
+    A3 = xa_asm(
+        xa_aead_vzeroall(xa_asm(xa_ecc_lkp_body(A2, 2, ".Llkp_2"), jmp(".Llkp_st"), label(".Llkp_c3"))),
+        xor_rr(9, 9),
+        cmp_ri(1, 0),
+        jcc("e", ".Llkp_st")
+    ),
+    A4 = xa_asm(xa_ecc_lkp_body(A3, 3, ".Llkp_3"), label(".Llkp_st")),
+    A5 = xa_asm(xa_aead_yst(xa_aead_yst(A4, 7, 0, 0), 7, 32, 1), cmp_ri(2, 3), jcc("ne", ".Llkp_dn")),
+    xa_ecc_lkp_exit(xa_asm(xa_aead_yst(A5, 7, 64, 2), label(".Llkp_dn"))).
 
 %% Emit `rt_ecc_hw_probe(rdi) -> rax`: 1 (portable) when `ALIEN_NO_HW_ECC=1`, else 3 when AVX2 (bit 5), BMI2 (bit 8)
 %% and ADX (bit 19) of CPUID.7.0:EBX are present (with OSXSAVE + AVX state), else 1.

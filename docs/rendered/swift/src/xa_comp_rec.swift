@@ -4395,7 +4395,8 @@ private func xaAirPtwApplyFns(_ fns: Any?, _ twins: Any?, _ conv: Any?, _ roFns:
     }
 }
 
-/// Re-optimize newly created `__pwf` twins after writable-check elision so LICM, Loop BCE, and BW coalescing fire.
+/// Re-optimize writable-check twins before factoring shifts so loop strength reduction sees the original form.
+/// Other loop-enabled functions need only the final shift factoring pass here.
 private func xaAirOptLPwfReopt(_ fn: Any?) -> Any? {
     let nm = xaAirFnName(fn)
     let nl = Int64(nm.count)
@@ -4408,6 +4409,8 @@ private func xaAirOptLPwfReopt(_ fn: Any?) -> Any? {
         let f4a = ((f2 == f1b && f3 == f2) ? f3 : xaAirOptLFnCore(f3))
         let f4 = (f4a == f3 ? f3 : xaAirOptLicmFn(xaAirOptLFnCore(f4a)))
         return xaAirOptLO2Post(f4)
+    } else if xaAirOptLoopEnabledP(fn) != nil {
+        return xaAirOptLShlFactorFn(fn)
     } else {
         return fn
     }

@@ -403,6 +403,268 @@
 (def- vm-one ((st i64-vec) (w int)) -> i64-vec
   (i64-vec-ecc st (vm/ecc-assemble (list (cons 'probe (list w))) nil) 0 1))
 
+;; Deterministic 64-bit unsigned word q (0..3) of test lookup slot s, exercising zero, all-ones, and high-bit patterns.
+(def- lkp-word ((s i64) (q i64)) -> int
+  (cond
+    ((and (fx= s 0) (fx= q 0)) 0)
+    ((and (fx= s 1) (fx= q 3)) 18446744073709551615)
+    (t (mod (+ (* (+ (fx* s 4) q 1) 72623859790382856) (if (fx= (fxand (fx+ s q) 1) 1) 9223372036854775808 0))
+            18446744073709551616))))
+
+;; Pack four 64-bit unsigned words of lookup slot s into a 256-bit little-endian integer.
+(def- lkp-slot ((s i64)) -> int
+  (+ (lkp-word s 0) (* (lkp-word s 1) (pow2 64)) (* (lkp-word s 2) (pow2 128)) (* (lkp-word s 3) (pow2 192))))
+
+;; Build n test lookup slots s..n-1.
+(def- lkp-slots ((s i64) (n i64)) -> (list int)
+  (if (fx>= s n) nil (cons (lkp-slot s) (lkp-slots (fx+ s 1) n))))
+
+;; Convert an unsigned 64-bit exact integer to its signed two's-complement i64 representation.
+(def- u64-to-s64 ((u int)) -> int
+  (if (>= u 9223372036854775808) (- u 18446744073709551616) u))
+
+;; Verify output lanes 4..4+4c-1 match entry k (or 0 when out-of-range) and surrounding guard + index lanes stay intact.
+(def- lkp-lanes-ok ((out i64-vec) (c i64) (e i64) (k i64) (q i64) (n i64)) -> bool
+  (if (fx>= q n)
+    t
+    (let* ((in-rng (and (fx>= k 0) (fx< k e)))
+           (want (if in-rng (u64-to-s64 (lkp-word (fx+ (fx* k c) (fxshr q 2)) (fxand q 3))) 0)))
+      (and (= (at out (fx+ 4 q)) want) (lkp-lanes-ok out c e k (fx+ q 1) n)))))
+
+;; Check that guard lanes [lo, hi) equal sentinel v.
+(def- lkp-guard-ok ((out i64-vec) (lo i64) (hi i64) (v i64)) -> bool
+  (if (fx>= lo hi) t (and (fx= (at out lo) v) (lkp-guard-ok out (fx+ lo 1) hi v))))
+
+;; Build a fresh state vector: guard(0..3), pre-filled dirty dst(4..4+4c-1), guard(4+4c..7+4c), and index lane k.
+(def- lkp-mk-st ((i i64) (c i64) (k i64) (st !i64-vec)) -> i64-vec
+  (let ((n (fx* c 4)))
+    (cond
+      ((fx= i (fx+ n 8)) (i64-vec-set st i k))
+      ((and (fx>= i 4) (fx< i (fx+ 4 n))) (lkp-mk-st (fx+ i 1) c k (i64-vec-set st i 123456789012345)))
+      (t (lkp-mk-st (fx+ i 1) c k (i64-vec-set st i -73310987654321))))))
+
+;; Run VM lookup for (c, e) across every index in ks, asserting bit-identical results and untouched guard lanes.
+(def- check-lookup-shape ((c i64) (e i64) (ks (list i64)) (code str) (tl Tally)) -> Tally
+  (if (null ks)
+    tl
+    (let* ((k (car ks))
+           (n (fx* c 4))
+           (idx-lane (fx+ n 8))
+           (st (lkp-mk-st 0 c k (i64-vec-make (fx+ idx-lane 1) 0)))
+           (out (i64-vec-ecc st code 0 1))
+           (ok (and (lkp-lanes-ok out c e k 0 n)
+                    (lkp-guard-ok out 0 4 -73310987654321)
+                    (lkp-guard-ok out (fx+ 4 n) (fx+ 8 n) -73310987654321)
+                    (fx= (at out idx-lane) k))))
+      (check-lookup-shape c e (cdr ks) code
+        (record ok (cat "ecc-lookup c=" (str c) " e=" (str e) " k=" (str k)) tl)))))
+
+;; Assemble a single-instruction op-9 lookup program for (c, e) and run check-lookup-shape over ks.
+(def- run-lookup-shape ((c i64) (e i64) (ks (list i64)) (tl Tally)) -> Tally
+  (let* ((idx-lane (fx+ (fx* c 4) 8))
+         (code (vm/ecc-assemble (list (cons 'probe (list (vm/ecc-w 1 'lookup 4 0 idx-lane c e))))
+                 (list (cons 'tbl (lkp-slots 0 (fx* c e)))))))
+    (check-lookup-shape c e ks code tl)))
+
+;; Direct tests for `rt_ecc_lookup_hw` / `rt_w1d_ecc_lookup`: specialized c=2/e=8 and generic shapes across valid,
+;; out-of-range, negative, and full-width 64-bit indices (including low-32-bit aliasing traps like 2^32+3).
+(def- test-ecc-lookup ((tl Tally)) -> Tally
+  (let* ((hi1 (fxshl 1 32))
+         (hi-all (fxshl -1 32))
+         (i64-min (fxshl 1 63))
+         (i64-max (fx- i64-min 1))
+         (k-c2e8 (list 0 1 2 3 4 5 6 7 8 9 15 16 255 -1 -8
+                       hi1 (fxor hi1 3) (fxor hi1 7) hi-all (fxor hi-all 5)
+                       i64-min (fxor i64-min 2) (fxor (fxshl 1 62) 4) i64-max))
+         (k-edge (list 0 1 6 7 8 9 -1 hi1 (fxor hi1 0) (fxor hi1 3) i64-min i64-max)))
+    (->> tl
+      (run-lookup-shape 2 8 k-c2e8)
+      (run-lookup-shape 2 0 (list 0 1 -1 hi1 i64-min))
+      (run-lookup-shape 2 1 (list 0 1 8 -1 hi1 (fxor hi1 0) i64-min))
+      (run-lookup-shape 2 7 k-edge)
+      (run-lookup-shape 2 9 k-edge)
+      (run-lookup-shape 3 0 (list 0 1 -1 hi1 i64-min))
+      (run-lookup-shape 3 8 k-c2e8)
+      (run-lookup-shape 3 9 k-edge))))
+
+;; Unsigned 64-bit integer from a signed two's-complement 64-bit i64-vec lane.
+(def- s64-to-u64 ((s int)) -> int
+  (if (< s 0) (+ s 18446744073709551616) s))
+
+;; Read a 256-bit little-endian unsigned integer from four i64-vec lanes starting at off.
+(def- madd-get-slot ((v i64-vec) (off i64)) -> int
+  (+ (s64-to-u64 (at v off))
+     (* (s64-to-u64 (at v (fx+ off 1))) (pow2 64))
+     (* (s64-to-u64 (at v (fx+ off 2))) (pow2 128))
+     (* (s64-to-u64 (at v (fx+ off 3))) (pow2 192))))
+
+;; Write a 256-bit little-endian unsigned integer into four i64-vec lanes starting at off.
+(def- madd-put-slot ((v i64-vec) (off i64) (x int)) -> i64-vec
+  (let* ((w0 (u64-to-s64 (mod x 18446744073709551616)))
+         (w1 (u64-to-s64 (mod (/ x (pow2 64)) 18446744073709551616)))
+         (w2 (u64-to-s64 (mod (/ x (pow2 128)) 18446744073709551616)))
+         (w3 (u64-to-s64 (mod (/ x (pow2 192)) 18446744073709551616))))
+    (i64-vec-set (i64-vec-set (i64-vec-set (i64-vec-set v off w0) (fx+ off 1) w1) (fx+ off 2) w2) (fx+ off 3) w3)))
+
+;; Exact wraparound subtraction matching `rt_w1d_ecc_sub` / `xa-ecc-addsub-body` for all 256-bit inputs.
+(def- madd-sub-raw ((a int) (b int) (pp int)) -> int
+  (if (>= a b) (- a b) (mod (+ (- (+ a (pow2 256)) b) pp) (pow2 256))))
+
+;; Exact P-256 Montgomery multiplication `a * b * 2^-256 mod P`.
+(def- madd-mmul ((a int) (b int) (pp int) (rinv int)) -> int
+  (mod (* (* a b) rinv) pp))
+
+;; Exact BigInt reference of `rt_w1d_ecc_p256_madd_sw` returning `(list x3 y3 z3 status)`.
+(def- madd-ref ((px int) (py int) (pz int) (qx int) (qy int) (neg int)) -> (list int)
+  (let* ((pp (prime))
+         (rinv (modpow (mod (pow2 256) pp) (- pp 2) pp 1))
+         (qye (if (not (= (mod neg 2) 0)) (madd-sub-raw 0 qy pp) qy))
+         (z1sq (madd-mmul pz pz pp rinv))
+         (u2 (madd-mmul qx z1sq pp rinv))
+         (z1cu (madd-mmul pz z1sq pp rinv))
+         (s2 (madd-mmul qye z1cu pp rinv))
+         (h (madd-sub-raw u2 px pp))
+         (r (madd-sub-raw s2 py pp))
+         (h2 (madd-mmul h h pp rinv))
+         (h3 (madd-mmul h h2 pp rinv))
+         (v (madd-mmul px h2 pp rinv))
+         (r2 (madd-mmul r r pp rinv))
+         (t5 (madd-sub-raw r2 h3 pp))
+         (v2 (mod (* 2 v) pp))
+         (x3 (madd-sub-raw t5 v2 pp))
+         (vx (madd-sub-raw v x3 pp))
+         (rvx (madd-mmul r vx pp rinv))
+         (yh3 (madd-mmul py h3 pp rinv))
+         (y3 (madd-sub-raw rvx yh3 pp))
+         (z3 (madd-mmul pz h pp rinv))
+         (st (+ (if (= z3 0) 1 0) (if (= r 0) 2 0))))
+    (list x3 y3 z3 st)))
+
+;; Apply `madd-ref` onto a copy of `st` for layout `(d, a, b, c0)` with exact write order (P.x, P.y, P.z, then out_st).
+(def- madd-apply-ref ((st i64-vec) (d i64) (a i64) (b i64) (c0 i64)) -> i64-vec
+  (let* ((neg (cond ((fx= b 8191) 0) ((fx= b 8190) 1) (t (at st b))))
+         (res (madd-ref (madd-get-slot st d) (madd-get-slot st (fx+ d 4)) (madd-get-slot st (fx+ d 8))
+                (madd-get-slot st a) (madd-get-slot st (fx+ a 4)) neg))
+         (v1 (madd-put-slot (madd-put-slot (madd-put-slot st d (nth 0 res)) (fx+ d 4) (nth 1 res)) (fx+ d 8) (nth 2 res))))
+    (i64-vec-set v1 c0 (narrow (nth 3 res)))))
+
+;; True iff every lane of `got` equals `want`.
+(def- i64-vec-eq ((got i64-vec) (want i64-vec) (i i64) (n i64)) -> bool
+  (if (fx>= i n) t (and (= (at got i) (at want i)) (i64-vec-eq got want (fx+ i 1) n))))
+
+;; Execute single-instruction `pmadd` for `(d, a, b, c0)` and assert every lane matches `madd-apply-ref`.
+(def- check-madd-vec ((st i64-vec) (d i64) (a i64) (b i64) (c0 i64) (label str) (tl Tally)) -> Tally
+  (let* ((got (vm-one st (vm/ecc-w 1 'pmadd d a b c0 0)))
+         (want (madd-apply-ref st d a b c0)))
+    (record (i64-vec-eq got want 0 (len st)) (cat "p256-madd: " label) tl)))
+
+;; Build a 30-lane sentinel-guarded disjoint state: guards(0..3, 26..29), P(4..15), Q(16..23), neg(24), dirty out_st(25).
+(def- madd-disjoint-st ((px int) (py int) (pz int) (qx int) (qy int) (neg int)) -> i64-vec
+  (let* ((v0 (i64-vec-make 30 -73310987654321))
+         (v1 (madd-put-slot (madd-put-slot (madd-put-slot v0 4 px) 8 py) 12 pz))
+         (v2 (madd-put-slot (madd-put-slot v1 16 qx) 20 qy)))
+    (i64-vec-set (i64-vec-set v2 24 neg) 25 99999)))
+
+;; Check a disjoint pmadd case and verify its expected status value.
+(def- check-madd-disjoint ((px int) (py int) (pz int) (qx int) (qy int) (neg int) (want-st i64) (label str) (tl Tally)) -> Tally
+  (let* ((st (madd-disjoint-st px py pz qx qy neg))
+         (got (vm-one st (vm/ecc-w 1 'pmadd 4 16 24 25 0)))
+         (want (madd-apply-ref st 4 16 24 25)))
+    (record (and (i64-vec-eq got want 0 30) (= (at got 25) want-st)) (cat "p256-madd: " label) tl)))
+
+;; Check every `neg` value in `negs` on the given `(P, Q)` operands.
+(def- check-madd-negs ((px int) (py int) (pz int) (qx int) (qy int) (negs (list int)) (tl Tally)) -> Tally
+  (if (null negs)
+    tl
+    (let ((ng (car negs)))
+      (check-madd-negs px py pz qx qy (cdr negs)
+        (check-madd-vec (madd-disjoint-st px py pz qx qy ng) 4 16 24 25 (cat "neg=" (str ng)) tl)))))
+
+;; Check every `Q.y` value in `qys` for both `neg = 0` and `neg = 1`.
+(def- check-madd-qys ((px int) (py int) (pz int) (qx int) (qys (list int)) (idx i64) (tl Tally)) -> Tally
+  (if (null qys)
+    tl
+    (let ((qy (car qys)))
+      (check-madd-qys px py pz qx (cdr qys) (fx+ idx 1)
+        (->> tl
+          (check-madd-vec (madd-disjoint-st px py pz qx qy 0) 4 16 24 25 (cat "qy#" (str idx) " neg=0"))
+          (check-madd-vec (madd-disjoint-st px py pz qx qy 1) 4 16 24 25 (cat "qy#" (str idx) " neg=1")))))))
+
+;; Build a deterministic 26-lane vector with valid Montgomery-domain limbs for aliasing checks.
+(def- madd-alias-st ((base-id i64) (neg int)) -> i64-vec
+  (let* ((pp (prime))
+         (v0 (i64-vec-make 26 -73310987654321))
+         (s0 (mod (uint (c/sha256 (cat "madd-al-0-" (str base-id)))) pp))
+         (s1 (mod (uint (c/sha256 (cat "madd-al-1-" (str base-id)))) pp))
+         (s2 (mod (uint (c/sha256 (cat "madd-al-2-" (str base-id)))) pp))
+         (s3 (mod (uint (c/sha256 (cat "madd-al-3-" (str base-id)))) pp))
+         (s4 (mod (uint (c/sha256 (cat "madd-al-4-" (str base-id)))) pp)))
+    (i64-vec-set
+      (madd-put-slot (madd-put-slot (madd-put-slot (madd-put-slot (madd-put-slot v0 4 s0) 8 s1) 12 s2) 16 s3) 20 s4)
+      24 neg)))
+
+;; Direct tests for `rt_p256_madd_hw` / `rt_w1d_ecc_p256_madd_sw`: all four status combinations, Q.y edge values
+;; (0, 1, P-1, P, P+1, 2^256-1, high-bit limbs), full 64-bit neg encodings, and all P/Q/out_st aliasing patterns.
+(def- test-p256-madd ((tl Tally)) -> Tally
+  (let* ((pp (prime))
+         (r1 (mod (pow2 256) pp))
+         (rinv (modpow r1 (- pp 2) pp 1))
+         (z1 (mod (uint (c/sha256 "madd-z1")) pp))
+         (z1sq (madd-mmul z1 z1 pp rinv))
+         (z1cu (madd-mmul z1 z1sq pp rinv))
+         (qx (mod (uint (c/sha256 "madd-qx")) pp))
+         (qy (mod (uint (c/sha256 "madd-qy")) pp))
+         (px-eq (madd-mmul qx z1sq pp rinv))
+         (py-eq (madd-mmul qy z1cu pp rinv))
+         (py-neg (madd-sub-raw 0 py-eq pp))
+         (px-ne (mod (+ px-eq r1) pp))
+         (py-ne (mod (+ py-eq r1) pp))
+         (s64-min (- 0 (pow2 63)))
+         (s64-max (- (pow2 63) 1))
+         (negs (list 0 1 2 3 -1 -2 4294967296 4294967297 -4294967296 -4294967295 s64-min (+ s64-min 1) (- s64-max 1) s64-max))
+         (qys (list 0 1 (- pp 1) pp (+ pp 1) (- (pow2 256) 1)
+                    (pow2 63) (pow2 127) (pow2 191) (pow2 255) (+ (pow2 63) (pow2 191))))
+         (st-al0 (madd-alias-st 1 0))
+         (st-al1 (madd-alias-st 2 1))
+         (st-z0 (madd-disjoint-st px-eq py-eq z1 qx qy 0))
+         (st-nz (madd-disjoint-st px-ne py-ne z1 qx qy 1)))
+    (->> tl
+      ;; All 4 status outcomes (0, 1, 2, 3) plus Z1 = 0 edge cases.
+      (check-madd-disjoint px-ne py-ne z1 qx qy 0 0 "status=0 generic add")
+      (check-madd-disjoint px-ne py-ne z1 qx qy 1 0 "status=0 generic sub")
+      (check-madd-disjoint px-eq py-neg z1 qx qy 0 1 "status=1 cancel P+(-P) neg=0")
+      (check-madd-disjoint px-eq py-eq z1 qx qy 1 1 "status=1 cancel P-P neg=1")
+      (check-madd-disjoint px-ne py-ne 0 qx qy 0 1 "status=1 Z1=0 R!=0")
+      (check-madd-disjoint px-ne py-eq z1 qx qy 0 2 "status=2 R=0 H!=0 neg=0")
+      (check-madd-disjoint px-ne py-neg z1 qx qy 1 2 "status=2 R=0 H!=0 neg=1")
+      (check-madd-disjoint px-eq py-eq z1 qx qy 0 3 "status=3 double P==Q neg=0")
+      (check-madd-disjoint px-eq py-neg z1 qx qy 1 3 "status=3 double P==-Q neg=1")
+      (check-madd-disjoint px-ne 0 0 qx qy 0 3 "status=3 Z1=0 Y1=0")
+      ;; Literal neg encodings (8191 -> 0, 8190 -> 1) and full 64-bit neg lane values.
+      (check-madd-vec st-nz 4 16 8191 25 "lit neg=0 (8191)")
+      (check-madd-vec st-nz 4 16 8190 25 "lit neg=1 (8190)")
+      (check-madd-negs px-ne py-ne z1 qx qy negs)
+      ;; All Q.y edge patterns (0, 1, P-1, P, P+1, 2^256-1, high-bit limbs).
+      (check-madd-qys px-ne py-ne z1 qx qys 0)
+      ;; Pointer aliasing between P, Q, and out_st (exact write-order parity with SW).
+      (check-madd-vec st-al0 4 4 24 25 "alias Q==P neg=0")
+      (check-madd-vec st-al1 4 4 24 25 "alias Q==P neg=1")
+      (check-madd-vec st-al0 4 8 24 25 "alias Q==P+4 neg=0")
+      (check-madd-vec st-al1 4 8 24 25 "alias Q==P+4 neg=1")
+      (check-madd-vec st-al0 4 12 24 25 "alias Q==P+8 neg=0")
+      (check-madd-vec st-al1 4 12 24 25 "alias Q==P+8 neg=1")
+      (check-madd-vec st-al0 4 5 24 25 "alias Q==P+1 partial")
+      (check-madd-vec st-al1 7 4 24 25 "alias P==Q+3 partial")
+      (check-madd-vec st-nz 4 16 24 4 "alias out_st==P.x")
+      (check-madd-vec st-nz 4 16 24 8 "alias out_st==P.y")
+      (check-madd-vec st-nz 4 16 24 12 "alias out_st==P.z[0] Z3!=0")
+      (check-madd-vec st-nz 4 16 24 15 "alias out_st==P.z[3] Z3!=0")
+      (check-madd-vec st-z0 4 16 24 12 "alias out_st==P.z[0] Z3==0")
+      (check-madd-vec st-nz 4 16 24 16 "alias out_st==Q.x")
+      (check-madd-vec st-nz 4 16 24 20 "alias out_st==Q.y")
+      (check-madd-vec st-nz 4 16 24 24 "alias out_st==neg")
+      (check-madd-vec st-al1 4 4 24 12 "alias Q==P and out_st==P.z"))))
+
 ;; COPY must not read its unused b lane, and overlapping arithmetic reads the original operands.
 (def- test-vm-lanes ((tl Tally)) -> Tally
   (let* ((st (i64-vec-from-list '(2 3 4 5 1 1 1 1)))
@@ -544,6 +806,8 @@
                (test-q-table 1 (ok-or (p/p256-public-key (be32 7)) ""))
                (test-short-digest)
                (test-vm-lanes)
+               (test-ecc-lookup)
+               (test-p256-madd)
                (test-limb-api 0)
                (test-inv 0 64)
                (test-random-keys 0 24)

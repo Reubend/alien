@@ -4908,7 +4908,14 @@ function xaAirM4bOptLFnPostRo(fn, roFns) {
         ? xaAirM4bBlksHasCycleP(blks, xaAirFnBlkidx(fn))
         : true
     );
-    const q1 = (al_truthy(probeP) ? xaAirOptPwfFnRo(fn, roFns) : ((!al_truthy(loopP)) ? fn : (al_truthy(cyc) ? xaAirOptLShlFactorFn(fn) : (() => {
+    const q1 = (al_truthy(probeP) ? (() => {
+      const r = xaAirOptPwfFnRo(fn, roFns);
+      if (al_truthy(loopP)) {
+        return xaAirOptLShlFactorFn(r);
+      } else {
+        return r;
+      }
+    })() : ((!al_truthy(loopP)) ? fn : (al_truthy(cyc) ? xaAirOptLShlFactorFn(fn) : (() => {
       const fb0 = xaAirOptLShlFactorCore(fn);
       const fb1 = xaAirOptLColdSinkFn(fb0);
       if ((al_eq(fb0, fn) && al_eq(fb1, fb0))) {

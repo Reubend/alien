@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 75 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 84 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -36,6 +36,14 @@ def al_len(v):  # len: nil -> 0, strings are byte strings (UTF-8 length), vector
     return 0 if v is None else (len(v.encode("utf-8", "surrogateescape")) if isinstance(v, str) else len(v))
 def al_wrap(x): return ((x + (1 << 60)) & ((1 << 61) - 1)) - (1 << 60)  # fixnum ops wrap at 61 bits
 
+# True when r is an encodable AArch64 register index in 0..31.
+def xca_reg_ok_p(r) -> bool:
+    return ((al_bool((r >= 0)) and al_bool((r <= 31))) if al_truthy(fixnump(r)) else None)
+
+# True when k is a fixnum in [lo, hi].
+def xca_imm_ok_p(k, lo: int, hi: int) -> bool:
+    return ((al_bool((k >= lo)) and al_bool((k <= hi))) if al_truthy(fixnump(k)) else None)
+
 # Value of operand register r where 31 encodes xzr.
 def xca_rz(st, r: int):
     if al_num_eq(r, 31):
@@ -70,7 +78,7 @@ def xca_tc_off(b, disp: int):
         al_num_eq(xav_list_len(map_keys(rs)), 1) and
         numberp(xct_po(b)) and
         (xct_so(b) is None)):
-        return al_wrap((xct_po(b) + disp))
+        return xcb_fx_add(xct_po(b), disp)
     else:
         return None
 
@@ -239,10 +247,19 @@ def xca_step_movw(c: XaiCfgMap, st, ins, idx: int):
     d = nth(1, ins)
     imm = nth(2, ins)
     hw = nth(3, ins)
-    u = (imm * xca_pow16(hw))
-    old = xca_rz(st, d)
-    r = (xca_wide_av(u, (imm if al_num_eq(hw, 0) else 0)) if al_eq(op, sym("movz")) else (xca_wide_av((-1 - u), ((imm ^ 65535) if al_num_eq(hw, 0) else 65535)) if al_eq(op, sym("movn")) else (xca_keep_rs(xct_const(imm), old) if (al_num_eq(hw, 0) and al_truthy(xct_hz(old))) else (xca_keep_rs(xct_mk(xct_s(old), (imm ^ 65535), imm, None, None, None, None), old) if al_num_eq(hw, 0) else (xca_keep_rs(xca_wide_av((xct_ko(old) + u), xct_ko(old)), old) if al_truthy(xct_known_p(old)) else (xca_keep_rs(xca_movk_top(old, imm), old) if al_num_eq(hw, 3) else xca_keep_rs(xct_mk(xct_s(old), xct_kz(old), xct_ko(old), None, None, None, None), old)))))))
-    return (c, xca_wz(st, d, r, xcb_fresh(idx)), 0, None)
+    if (not (al_num_eq(xav_list_len(ins), 4) and
+        al_truthy(xca_reg_ok_p(d)) and
+        al_truthy(xca_imm_ok_p(imm, 0, 65535)) and
+        al_truthy(xca_imm_ok_p(hw, 0, 3)))):
+        return (xct_viol(
+            c,
+            (xcb_where(c, idx) + ": invalid AArch64 register or wide-move operand in " + str(op) + " (fail closed)")
+        ), st, 3, None)
+    else:
+        u = (imm * xca_pow16(hw))
+        old = xca_rz(st, d)
+        r = (xca_wide_av(u, (imm if al_num_eq(hw, 0) else 0)) if al_eq(op, sym("movz")) else (xca_wide_av((-1 - u), ((imm ^ 65535) if al_num_eq(hw, 0) else 65535)) if al_eq(op, sym("movn")) else (xca_keep_rs(xct_const(imm), old) if (al_num_eq(hw, 0) and al_truthy(xct_hz(old))) else (xca_keep_rs(xct_mk(xct_s(old), (imm ^ 65535), imm, None, None, None, None), old) if al_num_eq(hw, 0) else (xca_keep_rs(xca_wide_av((xct_ko(old) + u), xct_ko(old)), old) if al_truthy(xct_known_p(old)) else (xca_keep_rs(xca_movk_top(old, imm), old) if al_num_eq(hw, 3) else xca_keep_rs(xct_mk(xct_s(old), xct_kz(old), xct_ko(old), None, None, None, None), old)))))))
+        return (c, xca_wz(st, d, r, xcb_fresh(idx)), 0, None)
 
 # Apply a constant shift kind ("lsl" / "lsr" / "asr") by k to av; a known small constant stays an exact constant. A
 # shifted stack address loses its offset, so its region set becomes unattributed (xct-mem-rs).
@@ -320,135 +337,225 @@ def xca_step_alu(c: XaiCfgMap, st, ins, idx: int):
     ext = (al_eq(op, sym("add-ext")) or al_eq(op, sym("sub-ext")))
     n = (31 if al_truthy(unary) else nth(2, ins))
     m = (nth(2, ins) if al_truthy(unary) else nth(3, ins))
-    fam = ("orn" if al_eq(op, sym("mvn-r")) else ("sub" if al_eq(op, sym("neg-r")) else xca_alu_fam(op)))
-    a = (xcb_reg(st, n) if al_truthy(ext) else xca_rz(st, n))
     kind = xca_sh_kind(op)
-    b = (xca_rz(st, m) if (kind is None) else xca_shift_av(xca_rz(st, m), kind, nth(4, ins)))
-    same = (
-        al_bool((kind is None)) and
+    ok = (
         (
-            al_bool((not al_truthy(ext))) and
             (
-                al_bool((not al_truthy(unary))) and
                 (
-                    al_bool(al_num_eq(n, m)) and
-                    (al_bool((not al_num_eq(n, 31))) and (al_equal(fam, "sub") or al_equal(fam, "eor")))
+                    (True if (kind is None) else xca_imm_ok_p(nth(4, ins), 0, 63))
+                    if al_truthy(xca_reg_ok_p(m))
+                    else None
+                )
+                if al_truthy(xca_reg_ok_p(n))
+                else None
+            )
+            if al_truthy(xca_reg_ok_p(d))
+            else None
+        )
+        if al_num_eq(xav_list_len(ins), (3 if al_truthy(unary) else (5 if (not (kind is None)) else 4)))
+        else None
+    )
+    if (not al_truthy(ok)):
+        return (xct_viol(
+            c,
+            (xcb_where(c, idx) + ": invalid AArch64 register or shift operand in " + str(op) + " (fail closed)")
+        ), st, 3, None)
+    else:
+        fam = ("orn" if al_eq(op, sym("mvn-r")) else ("sub" if al_eq(op, sym("neg-r")) else xca_alu_fam(op)))
+        a = (xcb_reg(st, n) if al_truthy(ext) else xca_rz(st, n))
+        b = (xca_rz(st, m) if (kind is None) else xca_shift_av(xca_rz(st, m), kind, nth(4, ins)))
+        same = (
+            al_bool((kind is None)) and
+            (
+                al_bool((not al_truthy(ext))) and
+                (
+                    al_bool((not al_truthy(unary))) and
+                    (
+                        al_bool(al_num_eq(n, m)) and
+                        (al_bool((not al_num_eq(n, 31))) and (al_equal(fam, "sub") or al_equal(fam, "eor")))
+                    )
                 )
             )
         )
-    )
-    r = (xct_const(0) if al_truthy(same) else xca_alu2(fam, a, b))
-    st1 = (
-        xcb_set(st, 31, r)
-        if (al_truthy(ext) and al_num_eq(d, 31))
-        else xca_wz(st, d, r, xcb_fresh(idx))
-    )
-    if al_eq(op, sym("subs-r")):
-        va0 = (None if (al_num_eq(n, 31) or al_num_eq(d, n)) else xcb_vn(st, n))
-        need_vn = (
-            al_bool((not al_num_eq(n, 31))) and
-            (al_bool((not al_num_eq(d, n))) and al_bool((va0 is None)))
+        r = (xct_const(0) if al_truthy(same) else xca_alu2(fam, a, b))
+        st1 = (
+            xcb_set(st, 31, r)
+            if (al_truthy(ext) and al_num_eq(d, 31))
+            else xca_wz(st, d, r, xcb_fresh(idx))
         )
-        va = (("n" + str(idx)) if al_truthy(need_vn) else va0)
-        st2 = (xcb_set_vn(st1, n, a, va) if al_truthy(need_vn) else st1)
-        return (c, xcb_set_flags_xk(
-            st2,
-            al_or(xct_s(a), lambda: xct_s(b)),
-            xcb_cmp_src(a, b, same),
-            (None if (va is None) else cons(va, xcb_bnd(b))),
-            xcb_small_k(b)
-        ), 0, None)
-    elif al_eq(op, sym("adds-r")):
-        return (c, xcb_set_flags(st1, al_or(xct_s(a), lambda: xct_s(b)), xcb_arith_src(r)), 0, None)
-    else:
-        return (c, st1, 0, None)
+        if al_eq(op, sym("subs-r")):
+            va0 = (None if (al_num_eq(n, 31) or al_num_eq(d, n)) else xcb_vn(st, n))
+            need_vn = (
+                al_bool((not al_num_eq(n, 31))) and
+                (al_bool((not al_num_eq(d, n))) and al_bool((va0 is None)))
+            )
+            va = (("n" + str(idx)) if al_truthy(need_vn) else va0)
+            st2 = (xcb_set_vn(st1, n, a, va) if al_truthy(need_vn) else st1)
+            return (c, xcb_set_flags_xk(
+                st2,
+                al_or(xct_s(a), lambda: xct_s(b)),
+                xcb_cmp_src(a, b, same),
+                (None if (va is None) else cons(va, xcb_bnd(b))),
+                xcb_small_k(b)
+            ), 0, None)
+        elif al_eq(op, sym("adds-r")):
+            return (c, xcb_set_flags(st1, al_or(xct_s(a), lambda: xct_s(b)), xcb_arith_src(r)), 0, None)
+        else:
+            return (c, st1, 0, None)
 
-# Immediate add/sub (rn and rd 31 = sp; the flag-setting forms write xzr), with exact stack-offset tracking.
+# Immediate add/sub (rn and rd 31 = sp; the flag-setting forms write xzr), with exact stack-offset tracking
+# and strict AArch64 0..4095 imm12 and 0..31 register validation before scaling or negation.
 def xca_step_addi(c: XaiCfgMap, st, ins, idx: int):
     op = head(ins)
     s = str(op)
-    fl = (
-        al_eq(op, sym("adds-i")) or
-        (al_eq(op, sym("adds-i12")) or (al_eq(op, sym("subs-i")) or al_eq(op, sym("subs-i12"))))
-    )
-    sub_p = xav_str_starts_with_p(s, "sub")
-    k0 = (al_wrap((nth(3, ins) * 4096)) if al_truthy(xav_str_ends_with_p(s, "12")) else nth(3, ins))
-    k = (al_wrap((0 - k0)) if al_truthy(sub_p) else k0)
     d = nth(1, ins)
-    a = xcb_reg(st, nth(2, ins))
-    b = xct_const(k0)
-    r = xcb_so_imm(xct_addsub(a, b, sub_p), a, k)
-    st1 = (xca_wz(st, d, r, xcb_fresh(idx)) if al_truthy(fl) else (xcb_set(st, 31, r) if al_num_eq(d, 31) else xcb_off_vn(
-        xcb_set_vn(st, d, r, xcb_fresh(idx)),
-        (None if al_num_eq(nth(2, ins), 31) else xcb_vn(st, nth(2, ins))),
-        k,
-        idx
-    )))
-    if al_truthy(fl):
-        rn = nth(2, ins)
-        va0 = (None if (al_num_eq(rn, 31) or al_num_eq(d, rn)) else xcb_vn(st, rn))
-        need_vn = (
-            (
-                al_bool((not al_num_eq(rn, 31))) and
-                (al_bool((not al_num_eq(d, rn))) and al_bool((va0 is None)))
-            )
-            if al_truthy(sub_p)
-            else None
-        )
-        va = (("n" + str(idx)) if al_truthy(need_vn) else va0)
-        st2 = (xcb_set_vn(st1, rn, a, va) if al_truthy(need_vn) else st1)
-        return (c, xcb_set_flags_xk(
-            st2,
-            xct_s(a),
-            (xcb_cmp_src(a, b, None) if al_truthy(sub_p) else xcb_arith_src(r)),
-            (cons(va, xcb_bnd(b)) if (al_truthy(sub_p) and (not (va is None))) else None),
-            (xcb_small_k(b) if al_truthy(sub_p) else None)
-        ), 0, None)
+    rn = nth(2, ins)
+    imm = nth(3, ins)
+    if (not (al_num_eq(xav_list_len(ins), 4) and
+        al_truthy(xca_reg_ok_p(d)) and
+        al_truthy(xca_reg_ok_p(rn)) and
+        al_truthy(xca_imm_ok_p(imm, 0, 4095)))):
+        return (xct_viol(
+            c,
+            (xcb_where(c, idx) + ": invalid register or imm12 out of AArch64 0..4095 range in " + s + " (fail closed)")
+        ), st, 3, None)
     else:
-        return (c, st1, 0, None)
+        fl = (
+            al_eq(op, sym("adds-i")) or
+            (al_eq(op, sym("adds-i12")) or (al_eq(op, sym("subs-i")) or al_eq(op, sym("subs-i12"))))
+        )
+        sub_p = xav_str_starts_with_p(s, "sub")
+        k0 = (al_wrap((imm * 4096)) if al_truthy(xav_str_ends_with_p(s, "12")) else imm)
+        k = (al_wrap((0 - k0)) if al_truthy(sub_p) else k0)
+        a = xcb_reg(st, rn)
+        b = xct_const(k0)
+        r = xcb_so_imm(xct_addsub(a, b, sub_p), a, k)
+        if ((not al_truthy(fl)) and al_num_eq(d, 31) and (not (xct_so(a) is None)) and (xct_so(r) is None)):
+            return (xct_viol(c, (xcb_where(c, idx) + ": sp arithmetic offset overflow (fail closed)")), st, 3, None)
+        else:
+            st1 = (xca_wz(st, d, r, xcb_fresh(idx)) if al_truthy(fl) else (xcb_set(st, 31, r) if al_num_eq(d, 31) else xcb_off_vn(
+                xcb_set_vn(st, d, r, xcb_fresh(idx)),
+                (None if al_num_eq(rn, 31) else xcb_vn(st, rn)),
+                k,
+                idx
+            )))
+            if al_truthy(fl):
+                va0 = (None if (al_num_eq(rn, 31) or al_num_eq(d, rn)) else xcb_vn(st, rn))
+                need_vn = (
+                    (
+                        al_bool((not al_num_eq(rn, 31))) and
+                        (al_bool((not al_num_eq(d, rn))) and al_bool((va0 is None)))
+                    )
+                    if al_truthy(sub_p)
+                    else None
+                )
+                va = (("n" + str(idx)) if al_truthy(need_vn) else va0)
+                st2 = (xcb_set_vn(st1, rn, a, va) if al_truthy(need_vn) else st1)
+                return (c, xcb_set_flags_xk(
+                    st2,
+                    xct_s(a),
+                    (xcb_cmp_src(a, b, None) if al_truthy(sub_p) else xcb_arith_src(r)),
+                    (cons(va, xcb_bnd(b)) if (al_truthy(sub_p) and (not (va is None))) else None),
+                    (xcb_small_k(b) if al_truthy(sub_p) else None)
+                ), 0, None)
+            else:
+                return (c, st1, 0, None)
 
 # Logical immediates (and/orr/eor with N = 1 or the replicated N = 0 forms). Rd = 31 encodes sp here, so such a
 # write replaces the stack pointer with an untracked value (fail closed on later stack accesses).
 def xca_step_bm(c: XaiCfgMap, st, ins, idx: int):
     op = head(ins)
     s = str(op)
-    n = (0 if al_truthy(xav_str_ends_with_p(s, "0")) else 1)
-    mask = xca_bm_av(n, nth(3, ins), nth(4, ins))
-    a = xca_rz(st, nth(2, ins))
-    r = (xct_and(a, mask) if al_truthy(xav_str_starts_with_p(s, "and")) else (xct_or(a, mask) if al_truthy(xav_str_starts_with_p(s, "orr")) else xct_xor(a, mask)))
-    return (c, (
-        xcb_set(st, 31, xct_with_rs(r, xct_rs(r), None))
-        if al_num_eq(nth(1, ins), 31)
-        else xcb_set_vn(st, nth(1, ins), r, xcb_fresh(idx))
-    ), 0, None)
+    d = nth(1, ins)
+    rn = nth(2, ins)
+    immr = nth(3, ins)
+    imms = nth(4, ins)
+    if (not (al_num_eq(xav_list_len(ins), 5) and
+        al_truthy(xca_reg_ok_p(d)) and
+        al_truthy(xca_reg_ok_p(rn)) and
+        al_truthy(xca_imm_ok_p(immr, 0, 63)) and
+        al_truthy(xca_imm_ok_p(imms, 0, 63)))):
+        return (xct_viol(
+            c,
+            (xcb_where(c, idx) + ": invalid AArch64 logical bitmask operand in " + s + " (fail closed)")
+        ), st, 3, None)
+    else:
+        n = (0 if al_truthy(xav_str_ends_with_p(s, "0")) else 1)
+        mask = xca_bm_av(n, immr, imms)
+        a = xca_rz(st, rn)
+        r = (xct_and(a, mask) if al_truthy(xav_str_starts_with_p(s, "and")) else (xct_or(a, mask) if al_truthy(xav_str_starts_with_p(s, "orr")) else xct_xor(a, mask)))
+        return (c, (
+            xcb_set(st, 31, xct_with_rs(r, xct_rs(r), None))
+            if al_num_eq(d, 31)
+            else xcb_set_vn(st, d, r, xcb_fresh(idx))
+        ), 0, None)
 
-# ubfm/sbfm: lsr/asr/lsl aliases are exact shifts (with the block-local (asr (lsl x 3) 3) == x identity), ubfx and
-# ubfiz are masks plus shifts, sign extensions keep their low known bits, and other bitfields are plain data flow.
+# ubfm/sbfm: lsr/asr/lsl aliases are exact shifts (with the block-local (asr (lsl x 3) 3) == x identity and
+# non-wrapping public pure-scalar source VN minting for lsl #3 UB back-propagation), ubfx and ubfiz are masks plus
+# shifts, sign extensions keep their low known bits, and other bitfields are plain data flow.
 def xca_step_bfm(c: XaiCfgMap, st, ins, idx: int):
     sg = al_eq(head(ins), sym("sbfm"))
     d = nth(1, ins)
+    s = nth(2, ins)
     immr = nth(3, ins)
     imms = nth(4, ins)
-    a = xca_rz(st, nth(2, ins))
-    vn = (None if al_num_eq(nth(2, ins), 31) else xcb_vn(st, nth(2, ins)))
-    lsl_k = (
-        al_wrap((64 - immr))
-        if ((not al_truthy(sg)) and (imms < 63) and al_num_eq(al_wrap((imms + 1)), immr))
-        else -1
-    )
-    orig = (
-        (al_at(st, 3)).get(("h" + str(vn)))
-        if (al_truthy(sg) and al_num_eq(imms, 63) and al_num_eq(immr, 3) and (not (vn is None)))
-        else None
-    )
-    nvn = (xcb_fresh(idx) if (orig is None) else orig)
-    r = (xct_shr_k(a, immr, True) if (al_num_eq(imms, 63) and al_truthy(sg)) else (xca_shift_av(a, "lsr", immr) if al_num_eq(imms, 63) else (xct_shl_k(a, lsl_k) if (lsl_k >= 0) else (xca_sext(a, immr, imms) if al_truthy(sg) else (xca_ubfx(xca_shift_av(a, "lsr", immr), al_wrap((al_wrap((imms - immr)) + 1))) if (imms >= immr) else xct_shl_k(xca_ubfx(a, al_wrap((imms + 1))), al_wrap((64 - immr))))))))
-    st1 = xca_wz(st, d, r, nvn)
-    return (c, (
-        xcb_set_sh3(st1, nvn, vn)
-        if (al_num_eq(lsl_k, 3) and al_truthy(xct_fx(a)) and (not (vn is None)) and (not al_num_eq(d, 31)))
-        else st1
-    ), 0, None)
+    if (not (al_num_eq(xav_list_len(ins), 5) and
+        al_truthy(xca_reg_ok_p(d)) and
+        al_truthy(xca_reg_ok_p(s)) and
+        al_truthy(xca_imm_ok_p(immr, 0, 63)) and
+        al_truthy(xca_imm_ok_p(imms, 0, 63)))):
+        return (xct_viol(
+            c,
+            (xcb_where(c, idx) + ": invalid AArch64 bitfield operand in " + str(head(ins)) + " (fail closed)")
+        ), st, 3, None)
+    else:
+        a = xca_rz(st, s)
+        vn0 = (None if al_num_eq(s, 31) else xcb_vn(st, s))
+        lsl_k = (
+            al_wrap((64 - immr))
+            if ((not al_truthy(sg)) and (imms < 63) and al_num_eq(al_wrap((imms + 1)), immr))
+            else -1
+        )
+        mint = (
+            (
+                (
+                    (
+                        (
+                            (
+                                ((xct_scalar_p(a) if (not al_truthy(xct_s(a))) else None) if al_truthy(xct_fx(a)) else None)
+                                if al_truthy(xct_nn(a))
+                                else None
+                            )
+                            if (not al_num_eq(d, s))
+                            else None
+                        )
+                        if (not al_num_eq(d, 31))
+                        else None
+                    )
+                    if (not al_num_eq(s, 31))
+                    else None
+                )
+                if (vn0 is None)
+                else None
+            )
+            if al_num_eq(lsl_k, 3)
+            else None
+        )
+        vn = (("s" + str(idx)) if al_truthy(mint) else vn0)
+        st0 = (xcb_set_vn(st, s, a, vn) if al_truthy(mint) else st)
+        orig = (
+            (al_at(st0, 3)).get(("h" + str(vn)))
+            if (al_truthy(sg) and al_num_eq(imms, 63) and al_num_eq(immr, 3) and (not (vn is None)))
+            else None
+        )
+        nvn = (xcb_fresh(idx) if (orig is None) else orig)
+        r = (xct_shr_k(a, immr, True) if (al_num_eq(imms, 63) and al_truthy(sg)) else (xca_shift_av(a, "lsr", immr) if al_num_eq(imms, 63) else (xct_shl_k(a, lsl_k) if (lsl_k >= 0) else (xca_sext(a, immr, imms) if al_truthy(sg) else (xca_ubfx(xca_shift_av(a, "lsr", immr), al_wrap((al_wrap((imms - immr)) + 1))) if (imms >= immr) else xct_shl_k(xca_ubfx(a, al_wrap((imms + 1))), al_wrap((64 - immr))))))))
+        st1 = xca_wz(st0, d, r, nvn)
+        return (c, (
+            xcb_set_sh3(st1, nvn, vn)
+            if (al_num_eq(lsl_k, 3) and al_truthy(xct_fx(a)) and (not (vn is None)) and (not al_num_eq(d, 31)))
+            else st1
+        ), 0, None)
 
 # Keep the low w bits of a (ubfx / uxtb / uxth / uxtw): non-negative, and a fixnum when w <= 60; a stack address
 # loses its offset (xct-mem-rs).
@@ -470,9 +577,25 @@ def xca_sext(a, immr: int, imms: int):
 # Constant rotates (ror-i32 zero-extends), bit reversal, byte reversal and count-leading-zeros: data flow.
 def xca_step_bits(c: XaiCfgMap, st, ins, idx: int):
     op = head(ins)
-    a = xca_rz(st, nth(2, ins))
-    r = (xct_mk(xct_s(a), 65408, 0, True, True, None, None) if al_eq(op, sym("clz")) else (xct_zext(xct_data([a]), 32) if (al_eq(op, sym("ror-i32")) or al_eq(op, sym("rev32"))) else xct_data([a])))
-    return (c, xca_wz(st, nth(1, ins), r, xcb_fresh(idx)), 0, None)
+    d = nth(1, ins)
+    s = nth(2, ins)
+    rot = (al_eq(op, sym("ror-i32")) or al_eq(op, sym("ror-i64")))
+    lim = (31 if al_eq(op, sym("ror-i32")) else 63)
+    if (not (al_truthy(xca_reg_ok_p(d)) and
+        al_truthy(xca_reg_ok_p(s)) and
+        al_truthy((
+            (xca_imm_ok_p(nth(3, ins), 0, lim) if al_num_eq(xav_list_len(ins), 4) else None)
+            if al_truthy(rot)
+            else al_bool(al_num_eq(xav_list_len(ins), 3))
+        )))):
+        return (xct_viol(
+            c,
+            (xcb_where(c, idx) + ": invalid AArch64 register or rotate operand in " + str(op) + " (fail closed)")
+        ), st, 3, None)
+    else:
+        a = xca_rz(st, s)
+        r = (xct_mk(xct_s(a), 65408, 0, True, True, None, None) if al_eq(op, sym("clz")) else (xct_zext(xct_data([a]), 32) if (al_eq(op, sym("ror-i32")) or al_eq(op, sym("rev32"))) else xct_data([a])))
+        return (c, xca_wz(st, d, r, xcb_fresh(idx)), 0, None)
 
 # Record block-local fixnum*k (0..8) multiply tag so smulh+mul+cmp-r-asr63 proves no signed 64-bit overflow.
 def xca_mul_fix_tag(st, rn: int, a, rm: int, b):
@@ -492,39 +615,53 @@ def xca_step_mul(c: XaiCfgMap, st, ins, idx: int):
     d = nth(1, ins)
     rn = nth(2, ins)
     rm = nth(3, ins)
-    a = xca_rz(st, rn)
-    b = xca_rz(st, rm)
-    acc = (xca_rz(st, nth(4, ins)) if (al_eq(op, sym("madd")) or al_eq(op, sym("msub"))) else None)
-    div = (al_eq(op, sym("sdiv")) or (al_eq(op, sym("udiv")) or al_eq(op, sym("udiv32"))))
-    vsh = (
-        al_eq(op, sym("lslv")) or
-        (
-            al_eq(op, sym("lsrv")) or
-            (al_eq(op, sym("asrv")) or (al_eq(op, sym("rorv")) or al_eq(op, sym("rorv32"))))
+    m4 = (al_eq(op, sym("madd")) or al_eq(op, sym("msub")))
+    if (not (al_truthy(xca_reg_ok_p(d)) and
+        al_truthy(xca_reg_ok_p(rn)) and
+        al_truthy(xca_reg_ok_p(rm)) and
+        al_truthy((
+            (xca_reg_ok_p(nth(4, ins)) if al_num_eq(xav_list_len(ins), 5) else None)
+            if al_truthy(m4)
+            else al_bool(al_num_eq(xav_list_len(ins), 4))
+        )))):
+        return (xct_viol(
+            c,
+            (xcb_where(c, idx) + ": invalid AArch64 register operand in " + str(op) + " (fail closed)")
+        ), st, 3, None)
+    else:
+        a = xca_rz(st, rn)
+        b = xca_rz(st, rm)
+        acc = (xca_rz(st, nth(4, ins)) if al_truthy(m4) else None)
+        div = (al_eq(op, sym("sdiv")) or (al_eq(op, sym("udiv")) or al_eq(op, sym("udiv32"))))
+        vsh = (
+            al_eq(op, sym("lslv")) or
+            (
+                al_eq(op, sym("lsrv")) or
+                (al_eq(op, sym("asrv")) or (al_eq(op, sym("rorv")) or al_eq(op, sym("rorv32"))))
+            )
         )
-    )
-    c1 = (xct_viol(c, (xcb_where(c, idx) + ": secret operand to variable-latency " + str(op))) if (al_truthy(div) and (al_truthy(xct_s(a)) or al_truthy(xct_s(b)))) else (xct_viol(c, (xcb_where(c, idx) + ": secret variable shift count in " + str(op))) if (al_truthy(vsh) and al_truthy(xct_s(b))) else c))
-    ftag = (
-        xca_mul_fix_tag(st, rn, a, rm, b)
-        if (al_eq(op, sym("mul")) or al_eq(op, sym("smulh")))
-        else None
-    )
-    r = ((xct_shl_k(a, 3) if (al_truthy(xct_known_p(b)) and al_num_eq(xct_ko(b), 8)) else (xct_shl_k(b, 3) if (al_truthy(xct_known_p(a)) and al_num_eq(xct_ko(a), 8)) else xct_mul(a, b))) if al_eq(op, sym("mul")) else (xct_addsub(acc, xct_mul(a, b), None) if al_eq(op, sym("madd")) else (xct_addsub(acc, xct_mul(a, b), True) if al_eq(op, sym("msub")) else (xca_vshift_k(op, a, (xct_ko(b) & (31 if al_eq(op, sym("rorv32")) else 63))) if (al_truthy(vsh) and al_truthy(xct_known_p(b))) else (map_put(xct_data([a, b]), 4, True) if (al_eq(op, sym("asrv")) and al_truthy(xct_fx(a))) else (xct_zext(xct_data([a, b]), 32) if (al_eq(op, sym("udiv32")) or
-        al_eq(op, sym("rorv32")) or
-        al_truthy(xav_str_starts_with_p(str(op), "crc32c"))) else xct_data([a, b])))))))
-    nvn = xcb_fresh(idx)
-    st1 = xca_wz(st, d, r, nvn)
-    st2 = (
-        [
-            al_at(st1, 0),
-            al_at(st1, 1),
-            al_at(st1, 2),
-            map_put(al_at(st1, 3), (("mh" if al_eq(op, sym("smulh")) else "ml") + str(nvn)), ftag)
-        ]
-        if ((not (ftag is None)) and (not al_num_eq(d, 31)))
-        else st1
-    )
-    return (c1, st2, 0, None)
+        c1 = (xct_viol(c, (xcb_where(c, idx) + ": secret operand to variable-latency " + str(op))) if (al_truthy(div) and (al_truthy(xct_s(a)) or al_truthy(xct_s(b)))) else (xct_viol(c, (xcb_where(c, idx) + ": secret variable shift count in " + str(op))) if (al_truthy(vsh) and al_truthy(xct_s(b))) else c))
+        ftag = (
+            xca_mul_fix_tag(st, rn, a, rm, b)
+            if (al_eq(op, sym("mul")) or al_eq(op, sym("smulh")))
+            else None
+        )
+        r = ((xct_shl_k(a, 3) if (al_truthy(xct_known_p(b)) and al_num_eq(xct_ko(b), 8)) else (xct_shl_k(b, 3) if (al_truthy(xct_known_p(a)) and al_num_eq(xct_ko(a), 8)) else xct_mul(a, b))) if al_eq(op, sym("mul")) else (xct_addsub(acc, xct_mul(a, b), None) if al_eq(op, sym("madd")) else (xct_addsub(acc, xct_mul(a, b), True) if al_eq(op, sym("msub")) else (xca_vshift_k(op, a, (xct_ko(b) & (31 if al_eq(op, sym("rorv32")) else 63))) if (al_truthy(vsh) and al_truthy(xct_known_p(b))) else (map_put(xct_data([a, b]), 4, True) if (al_eq(op, sym("asrv")) and al_truthy(xct_fx(a))) else (xct_zext(xct_data([a, b]), 32) if (al_eq(op, sym("udiv32")) or
+            al_eq(op, sym("rorv32")) or
+            al_truthy(xav_str_starts_with_p(str(op), "crc32c"))) else xct_data([a, b])))))))
+        nvn = xcb_fresh(idx)
+        st1 = xca_wz(st, d, r, nvn)
+        st2 = (
+            [
+                al_at(st1, 0),
+                al_at(st1, 1),
+                al_at(st1, 2),
+                map_put(al_at(st1, 3), (("mh" if al_eq(op, sym("smulh")) else "ml") + str(nvn)), ftag)
+            ]
+            if ((not (ftag is None)) and (not al_num_eq(d, 31)))
+            else st1
+        )
+        return (c1, st2, 0, None)
 
 # A variable shift whose count is a known constant k.
 def xca_vshift_k(op, a, k: int):
@@ -539,107 +676,176 @@ def xca_vshift_k(op, a, k: int):
     else:
         return xct_data([a])
 
-# Register moves: mov-rr with operand 31 moves to or from sp.
+# Register moves: mov-rr with operand 31 moves to or from sp; pure public scalar copies mint a block-local VN if absent.
 def xca_step_mov(c: XaiCfgMap, st, ins, idx: int):
     d = nth(1, ins)
     s = nth(2, ins)
-    if al_num_eq(d, 31):
+    if (not (al_num_eq(xav_list_len(ins), 3) and al_truthy(xca_reg_ok_p(d)) and al_truthy(xca_reg_ok_p(s)))):
+        return (xct_viol(c, (xcb_where(c, idx) + ": invalid AArch64 register operand in mov-rr (fail closed)")), st, 3, None)
+    elif al_num_eq(d, 31):
         return (c, xcb_set(st, 31, xcb_reg(st, s)), 0, None)
     elif (al_num_eq(s, 27) and al_truthy(xct_hp_reg_p(xcb_reg(st, 27)))):
         c2, st2 = xcb_hp_copy(c, st, d, 27, idx)
         return (c2, st2, 0, None)
     else:
-        return (c, xcb_set_vn(st, d, xcb_reg(st, s), xcb_vn(st, s)), 0, None)
+        v = xcb_reg(st, s)
+        vn0 = xcb_vn(st, s)
+        mint = (
+            (
+                (
+                    (
+                        (xct_scalar_p(v) if (not al_truthy(xct_s(v))) else None)
+                        if (not al_truthy(xct_hp_reg_p(v)))
+                        else None
+                    )
+                    if (not al_num_eq(s, 31))
+                    else None
+                )
+                if (not al_num_eq(d, s))
+                else None
+            )
+            if (vn0 is None)
+            else None
+        )
+        vn = (xcb_fresh(idx) if al_truthy(mint) else vn0)
+        st0 = (xcb_set_vn(st, s, v, vn) if al_truthy(mint) else st)
+        return (c, xcb_set_vn(st0, d, v, vn), 0, None)
+
+# Validate AArch64 cmp/cmn/tst/ccmp operand registers and encodable immediate ranges; returns nil or diagnostic suffix.
+def xca_cmp_op_err(op, ins: list[Any]) -> str | None:
+    al = xav_list_len(ins)
+    n = nth(1, ins)
+    kind = xca_sh_kind(op)
+    if (not al_truthy(xca_reg_ok_p(n))):
+        return "invalid AArch64 register in compare (fail closed)"
+    elif (al_eq(op, sym("cmp-i")) or
+        al_eq(op, sym("cmp-i12")) or
+        al_eq(op, sym("cmn-i")) or
+        al_eq(op, sym("cmn-i12"))):
+        if (al_num_eq(al, 3) and al_truthy(xca_imm_ok_p(nth(2, ins), 0, 4095))):
+            return None
+        else:
+            return "compare immediate out of AArch64 0..4095 range (fail closed)"
+    elif al_eq(op, sym("ccmp-i")):
+        if (al_num_eq(al, 5) and
+            al_truthy(xca_imm_ok_p(nth(2, ins), 0, 31)) and
+            al_truthy(xca_imm_ok_p(nth(3, ins), 0, 15)) and
+            stringp(nth(4, ins))):
+            return None
+        else:
+            return "invalid AArch64 ccmp-i operand (fail closed)"
+    elif (al_eq(op, sym("tst-bm")) or al_eq(op, sym("tst-bm0"))):
+        if (al_num_eq(al, 4) and
+            al_truthy(xca_imm_ok_p(nth(2, ins), 0, 63)) and
+            al_truthy(xca_imm_ok_p(nth(3, ins), 0, 63))):
+            return None
+        else:
+            return "invalid AArch64 tst-bm operand (fail closed)"
+    elif (not (kind is None)):
+        if (al_num_eq(al, 4) and
+            al_truthy(xca_reg_ok_p(nth(2, ins))) and
+            al_truthy(xca_imm_ok_p(nth(3, ins), 0, 63))):
+            return None
+        else:
+            return "invalid AArch64 shifted compare operand (fail closed)"
+    elif (not (al_num_eq(al, 3) and al_truthy(xca_reg_ok_p(nth(2, ins))))):
+        return "invalid AArch64 register in compare (fail closed)"
+    else:
+        return None
 
 # cmp/cmn/tst (register, shifted, immediate, sp, bitmask) and ccmp: flags only. The compare (asr (lsl x 3) 3)
 # == x of a fixnum range check is decided through the block-local identity map.
 def xca_step_cmp(c: XaiCfgMap, st, ins, idx: int):
     op = head(ins)
-    s = str(op)
-    imm_p = (
-        al_eq(op, sym("cmp-i")) or
-        (
-            al_eq(op, sym("cmp-i12")) or
-            (al_eq(op, sym("cmn-i")) or (al_eq(op, sym("cmn-i12")) or al_eq(op, sym("ccmp-i"))))
-        )
-    )
-    bm_p = (al_eq(op, sym("tst-bm")) or al_eq(op, sym("tst-bm0")))
-    n = nth(1, ins)
-    sp_n = (
-        al_bool((not al_eq(op, sym("ccmp-i"))))
-        if al_truthy((imm_p if al_truthy(imm_p) else al_eq(op, sym("cmp-sp"))))
-        else None
-    )
-    a = (xcb_reg(st, n) if al_truthy(sp_n) else xca_rz(st, n))
-    kind = ("asr" if al_eq(op, sym("cmp-r-asr63")) else xca_sh_kind(op))
-    k = (63 if al_eq(op, sym("cmp-r-asr63")) else (0 if (kind is None) else nth(3, ins)))
-    b = (xct_const(al_wrap((nth(2, ins) * 4096))) if al_truthy(xav_str_ends_with_p(s, "12")) else (xct_const(nth(2, ins)) if al_truthy(imm_p) else (xca_bm_av((0 if al_eq(op, sym("tst-bm0")) else 1), nth(2, ins), nth(3, ins)) if al_truthy(bm_p) else xca_shift_av(xca_rz(st, nth(2, ins)), ("lsl" if (kind is None) else kind), k))))
-    va = (None if (al_num_eq(n, 31) and (not al_truthy(sp_n))) else xcb_vn(st, n))
-    vm = (
-        None
-        if (al_truthy(imm_p) or al_truthy(bm_p) or al_num_eq(nth(2, ins), 31))
-        else xcb_vn(st, nth(2, ins))
-    )
-    sh3 = (
-        al_equal(kind, "asr") and
-        (
-            al_bool(al_num_eq(k, 3)) and
-            (
-                al_bool((not (vm is None))) and
-                (al_bool((not (va is None))) and al_equal((al_at(st, 3)).get(("h" + str(vm))), va))
-            )
-        )
-    )
-    mh = (
-        (al_at(st, 3)).get(("mh" + str(va)))
-        if (al_eq(op, sym("cmp-r-asr63")) and (not (va is None)))
-        else None
-    )
-    ml = (
-        (al_at(st, 3)).get(("ml" + str(vm)))
-        if (al_eq(op, sym("cmp-r-asr63")) and (not (vm is None)))
-        else None
-    )
-    movf = (al_bool((not (mh is None))) and al_equal(mh, ml))
-    same = (
-        sh3
-        if al_truthy(sh3)
-        else (
-            movf
-            if al_truthy(movf)
-            else (
-                (
-                    al_bool((not al_truthy(imm_p))) and
-                    (
-                        al_bool((not al_truthy(bm_p))) and
-                        (
-                            al_bool((kind is None)) and
-                            (al_bool(al_num_eq(n, nth(2, ins))) and al_bool((not al_num_eq(n, 31))))
-                        )
-                    )
-                ) or
-                (al_bool((kind is None)) and (al_bool((not (va is None))) and al_equal(va, vm)))
-            )
-        )
-    )
-    fs = al_or(xct_s(a), lambda: xct_s(b))
-    if al_eq(op, sym("ccmp-i")):
-        return xca_step_ccmp(c, st, ins, a, b, same, fs)
-    elif (al_eq(op, sym("cmn-i")) or al_eq(op, sym("cmn-i12"))):
-        return (c, xcb_set_flags(st, fs, xcb_arith_src(xct_addsub(a, b, None))), 0, None)
-    elif al_truthy(xav_str_starts_with_p(s, "tst")):
-        return (c, xcb_set_flags(st, fs, xca_logic_src((a if al_truthy(same) else xct_and(a, b)))), 0, None)
+    cerr = xca_cmp_op_err(op, ins)
+    if (not (cerr is None)):
+        return (xct_viol(c, (xcb_where(c, idx) + ": " + cerr)), st, 3, None)
     else:
-        need_vn = (al_bool((va is None)) and al_bool((not al_num_eq(n, 31))))
-        va1 = (xcb_fresh(idx) if al_truthy(need_vn) else va)
-        st1 = (xcb_set_vn(st, n, a, va1) if al_truthy(need_vn) else st)
-        return (c, xcb_set_flags_xk(
-            st1,
-            fs,
-            xcb_cmp_src(a, b, same),
-            (None if (va1 is None) else cons(va1, xcb_bnd(b))),
-            xcb_small_k(b)
-        ), 0, None)
+        s = str(op)
+        imm_p = (
+            al_eq(op, sym("cmp-i")) or
+            (
+                al_eq(op, sym("cmp-i12")) or
+                (al_eq(op, sym("cmn-i")) or (al_eq(op, sym("cmn-i12")) or al_eq(op, sym("ccmp-i"))))
+            )
+        )
+        bm_p = (al_eq(op, sym("tst-bm")) or al_eq(op, sym("tst-bm0")))
+        n = nth(1, ins)
+        sp_n = (
+            al_bool((not al_eq(op, sym("ccmp-i"))))
+            if al_truthy((imm_p if al_truthy(imm_p) else al_eq(op, sym("cmp-sp"))))
+            else None
+        )
+        a = (xcb_reg(st, n) if al_truthy(sp_n) else xca_rz(st, n))
+        kind = ("asr" if al_eq(op, sym("cmp-r-asr63")) else xca_sh_kind(op))
+        k = (63 if al_eq(op, sym("cmp-r-asr63")) else (0 if (kind is None) else nth(3, ins)))
+        b = (xct_const(al_wrap((nth(2, ins) * 4096))) if al_truthy(xav_str_ends_with_p(s, "12")) else (xct_const(nth(2, ins)) if al_truthy(imm_p) else (xca_bm_av((0 if al_eq(op, sym("tst-bm0")) else 1), nth(2, ins), nth(3, ins)) if al_truthy(bm_p) else xca_shift_av(xca_rz(st, nth(2, ins)), ("lsl" if (kind is None) else kind), k))))
+        va = (None if (al_num_eq(n, 31) and (not al_truthy(sp_n))) else xcb_vn(st, n))
+        vm = (
+            None
+            if (al_truthy(imm_p) or al_truthy(bm_p) or al_num_eq(nth(2, ins), 31))
+            else xcb_vn(st, nth(2, ins))
+        )
+        sh3 = (
+            al_equal(kind, "asr") and
+            (
+                al_bool(al_num_eq(k, 3)) and
+                (
+                    al_bool((not (vm is None))) and
+                    (al_bool((not (va is None))) and al_equal((al_at(st, 3)).get(("h" + str(vm))), va))
+                )
+            )
+        )
+        mh = (
+            (al_at(st, 3)).get(("mh" + str(va)))
+            if (al_eq(op, sym("cmp-r-asr63")) and (not (va is None)))
+            else None
+        )
+        ml = (
+            (al_at(st, 3)).get(("ml" + str(vm)))
+            if (al_eq(op, sym("cmp-r-asr63")) and (not (vm is None)))
+            else None
+        )
+        movf = (al_bool((not (mh is None))) and al_equal(mh, ml))
+        same = (
+            sh3
+            if al_truthy(sh3)
+            else (
+                movf
+                if al_truthy(movf)
+                else (
+                    (
+                        al_bool((not al_truthy(imm_p))) and
+                        (
+                            al_bool((not al_truthy(bm_p))) and
+                            (
+                                al_bool((kind is None)) and
+                                (al_bool(al_num_eq(n, nth(2, ins))) and al_bool((not al_num_eq(n, 31))))
+                            )
+                        )
+                    ) or
+                    (al_bool((kind is None)) and (al_bool((not (va is None))) and al_equal(va, vm)))
+                )
+            )
+        )
+        fs = al_or(xct_s(a), lambda: xct_s(b))
+        if al_eq(op, sym("ccmp-i")):
+            return xca_step_ccmp(c, st, ins, a, b, same, fs)
+        elif (al_eq(op, sym("cmn-i")) or al_eq(op, sym("cmn-i12"))):
+            return (c, xcb_set_flags(st, fs, xcb_arith_src(xct_addsub(a, b, None))), 0, None)
+        elif al_truthy(xav_str_starts_with_p(s, "tst")):
+            return (c, xcb_set_flags(st, fs, xca_logic_src((a if al_truthy(same) else xct_and(a, b)))), 0, None)
+        else:
+            need_vn = (al_bool((va is None)) and al_bool((not al_num_eq(n, 31))))
+            va1 = (xcb_fresh(idx) if al_truthy(need_vn) else va)
+            st1 = (xcb_set_vn(st, n, a, va1) if al_truthy(need_vn) else st)
+            return (c, xcb_set_flags_xk(
+                st1,
+                fs,
+                xcb_cmp_src(a, b, same),
+                (None if (va1 is None) else cons(va1, xcb_bnd(b))),
+                xcb_small_k(b)
+            ), 0, None)
 
 # ccmp-i rn #imm #nzcv cond: when cond is decided on the current flags the result is either the compare of rn with
 # imm or the constant NZCV nibble (both carry only their own taint); an undecided cond joins both and the flags taint.
@@ -672,15 +878,39 @@ def xca_nzcv_decide(cc: str, nz: int) -> int:
 def xca_step_csel(c: XaiCfgMap, st, ins, idx: int):
     op = head(ins)
     d = nth(1, ins)
-    fl = xcb_flags(st)
-    fs = al_at(fl, 0)
-    cc = (nth(2, ins) if al_eq(op, sym("cset")) else nth(4, ins))
-    dec = xca_decide(cc, al_at(fl, 1))
-    a = (xct_const(1) if al_eq(op, sym("cset")) else xca_rz(st, nth(2, ins)))
-    m = (xct_const(0) if al_eq(op, sym("cset")) else xca_rz(st, nth(3, ins)))
-    b = (xct_addsub(m, xct_const(1), None) if al_eq(op, sym("csinc")) else (xct_not(m) if al_eq(op, sym("csinv")) else (xct_addsub(xct_const(0), m, True) if al_eq(op, sym("csneg")) else m)))
-    r = (a if al_num_eq(dec, 1) else (b if al_num_eq(dec, 0) else (xct_mk(fs, 65534, 0, True, True, None, None) if al_eq(op, sym("cset")) else (lambda j: xct_with_s(j, al_or(xct_s(j), lambda: fs)))(xct_join(a, b)))))
-    return (c, xca_wz(st, d, r, xcb_fresh(idx)), 0, None)
+    cset_p = al_eq(op, sym("cset"))
+    cc = (nth(2, ins) if al_truthy(cset_p) else nth(4, ins))
+    ok = (
+        (
+            (
+                al_bool(al_num_eq(xav_list_len(ins), 3))
+                if al_truthy(cset_p)
+                else (
+                    (xca_reg_ok_p(nth(3, ins)) if al_truthy(xca_reg_ok_p(nth(2, ins))) else None)
+                    if al_num_eq(xav_list_len(ins), 5)
+                    else None
+                )
+            )
+            if stringp(cc)
+            else None
+        )
+        if al_truthy(xca_reg_ok_p(d))
+        else None
+    )
+    if (not al_truthy(ok)):
+        return (xct_viol(
+            c,
+            (xcb_where(c, idx) + ": invalid AArch64 select operand in " + str(op) + " (fail closed)")
+        ), st, 3, None)
+    else:
+        fl = xcb_flags(st)
+        fs = al_at(fl, 0)
+        dec = xca_decide(cc, al_at(fl, 1))
+        a = (xct_const(1) if al_truthy(cset_p) else xca_rz(st, nth(2, ins)))
+        m = (xct_const(0) if al_truthy(cset_p) else xca_rz(st, nth(3, ins)))
+        b = (xct_addsub(m, xct_const(1), None) if al_eq(op, sym("csinc")) else (xct_not(m) if al_eq(op, sym("csinv")) else (xct_addsub(xct_const(0), m, True) if al_eq(op, sym("csneg")) else m)))
+        r = (a if al_num_eq(dec, 1) else (b if al_num_eq(dec, 0) else (xct_mk(fs, 65534, 0, True, True, None, None) if al_truthy(cset_p) else (lambda j: xct_with_s(j, al_or(xct_s(j), lambda: fs)))(xct_join(a, b)))))
+        return (c, xca_wz(st, d, r, xcb_fresh(idx)), 0, None)
 
 # Access shape of a single-register load/store mnemonic: (list width signed-p vector-p) or nil.
 def xca_mem_shape(op) -> Any:
@@ -722,15 +952,15 @@ def xca_st_val(st, rt: int, vec_p: bool):
     else:
         return xca_rz(st, rt)
 
-# Load w bytes into key dst from [b + ix + disp] (ix -1 = none) as dynamic value number vn, routing x28-relative
+# Load w bytes into key dst from [b + ix*sc + disp] (ix -1 = none) as dynamic value number vn, routing x28-relative
 # accesses to the TCB map.
-def xca_ld(c: XaiCfgMap, st, idx: int, dst: int, b: int, ix: int, disp: int, w: int, signed_p: bool, vn: str):
+def xca_ld(c: XaiCfgMap, st, idx: int, dst: int, b: int, ix: int, sc: int, disp: int, w: int, signed_p: bool, vn: str):
     tco = (xca_tc_off(xcb_reg(st, b), disp) if (ix < 0) else None)
     if (not (tco is None)):
         c1, v = xcb_tc_load_w(c, st, tco, w, signed_p, xcb_where(c, idx))
         return (xcb_addr_check(c1, st, b, ix, idx), (st if al_num_eq(dst, 31) else xcb_set_vn(st, dst, v, vn)), 0, None)
     else:
-        c2, av = xcb_load(c, st, b, ix, disp, w, signed_p, idx)
+        c2, av = xcb_load_sc(c, st, b, ix, sc, disp, w, signed_p, idx)
         return (c2, (st if al_num_eq(dst, 31) else xcb_set_vn(st, dst, av, vn)), 0, None)
 
 # An exact TCB slot value joined with the taint the "tcb" region record collected from stores through TCB pointers
@@ -749,13 +979,13 @@ def xca_tc_p(b) -> bool:
     rs = xct_rs(b)
     return (al_bool((not (rs is None))) and al_bool(("tcb" in rs)))
 
-# Store w bytes of v to [b + ix + disp]. Any store through a pointer that may reach the thread control block
+# Store w bytes of v to [b + ix*sc + disp]. Any store through a pointer that may reach the thread control block
 # (exact, indexed via either base or index reg, computed or joined) passes the TCB sink check (xcb-tc-store-check: a
 # secret value is a sink unless it is an exact 8-byte write of a tagged fixnum or of a public pointer into a GC-scanned
 # value slot, whose region taint the slot carries back to its reader as a GC frame slot would; a stack address only
 # as the multi-value marker; never over the self-pointer word); exact offsets update "gs" and the path-tracked slots,
 # and any other offset may land anywhere, so xcb-store treats it as an unattributed store.
-def xca_st(c: XaiCfgMap, st, idx: int, b: int, ix: int, disp: int, w: int, v):
+def xca_st(c: XaiCfgMap, st, idx: int, b: int, ix: int, sc: int, disp: int, w: int, v):
     base = xcb_reg(st, b)
     tco = (xca_tc_off(base, disp) if (ix < 0) else None)
     tc_p = al_or(xca_tc_p(base), lambda: (xca_tc_p(xcb_reg(st, ix)) if (ix >= 0) else None))
@@ -764,30 +994,88 @@ def xca_st(c: XaiCfgMap, st, idx: int, b: int, ix: int, disp: int, w: int, v):
         c2 = xcb_addr_check(c1, st, b, ix, idx)
         return (xcb_tc_gs_store(c2, tco, w, v), xcb_tc_store_path(st, tco, w, v), 0, None)
     else:
-        c2, st2 = xcb_store(c1, st, b, ix, disp, w, v, idx)
+        c2, st2 = xcb_store_sc(c1, st, b, ix, sc, disp, w, v, idx)
         return (c2, (xcb_drop_tc(st2) if al_truthy(tc_p) else st2), 0, None)
 
+# True when single-register AArch64 memory mnemonic string s is a register-offset form (ldr-r* / str-r*).
+def xca_reg_mem_p(s: str) -> bool:
+    return al_or(
+        xav_str_ends_with_p(s, "-rx"),
+        lambda: al_or(
+            xav_str_ends_with_p(s, "-rw"),
+            lambda: al_or(
+                xav_str_ends_with_p(s, "-rh"),
+                lambda: al_or(
+                    xav_str_ends_with_p(s, "-rb"),
+                    lambda: al_or(
+                        xav_str_ends_with_p(s, "-rd"),
+                        lambda: al_or(xav_str_ends_with_p(s, "-rs"), lambda: xav_str_ends_with_p(s, "-rq"))
+                    )
+                )
+            )
+        )
+    )
+
+# Validate AArch64 single-register memory operands (registers 0..31 and encodable offset/shift); nil or diagnostic suffix.
+def xca_mem_op_err(s: str, w: int, ins: list[Any]) -> str | None:
+    al = xav_list_len(ins)
+    rt = nth(1, ins)
+    b = nth(2, ins)
+    reg_p = xca_reg_mem_p(s)
+    acq = al_or(xav_str_starts_with_p(s, "ldar"), lambda: xav_str_starts_with_p(s, "stlr"))
+    unsc = al_or(xav_str_starts_with_p(s, "ldur"), lambda: xav_str_starts_with_p(s, "stur"))
+    if ((not al_truthy(xca_reg_ok_p(rt))) or (not al_truthy(xca_reg_ok_p(b)))):
+        return "invalid AArch64 register in memory operand (fail closed)"
+    elif al_truthy(acq):
+        if al_num_eq(al, 3):
+            return None
+        else:
+            return "malformed AArch64 acquire/release memory operand (fail closed)"
+    elif al_truthy(reg_p):
+        if (al_num_eq(al, 5) and
+            al_truthy(xca_reg_ok_p(nth(3, ins))) and
+            al_truthy(xca_imm_ok_p(nth(4, ins), 0, 1))):
+            return None
+        else:
+            return "invalid AArch64 register-offset memory operand (fail closed)"
+    elif al_truthy(unsc):
+        if (al_num_eq(al, 4) and al_truthy(xca_imm_ok_p(nth(3, ins), -256, 255))):
+            return None
+        else:
+            return "unscaled memory offset out of AArch64 -256..255 simm9 range (fail closed)"
+    elif (not (al_num_eq(al, 4) and
+        al_truthy(xca_imm_ok_p(nth(3, ins), 0, al_wrap((4095 * w)))) and
+        al_num_eq((nth(3, ins) % w), 0))):
+        return "scaled memory offset out of AArch64 range or unaligned (fail closed)"
+    else:
+        return None
+
 # Single-register loads and stores: unscaled (ldur/stur), scaled (ldr/str byte offset), register offset
-# (ldr-r*/str-r*, index 31 = xzr) and acquire/release (ldar/stlr at [rn]).
+# (ldr-r*/str-r*, index 31 = xzr, shift 1 scales index by access width w) and acquire/release (ldar/stlr at [rn]).
 def xca_step_mem(c: XaiCfgMap, st, ins, idx: int):
     op = head(ins)
     s = str(op)
     sh = xca_mem_shape(op)
     w = nth(0, sh)
-    vec_p = nth(2, sh)
-    rt = nth(1, ins)
-    b = nth(2, ins)
-    reg_p = al_bool(al_num_eq(xav_list_len(ins), 5))
-    acq = al_or(xav_str_starts_with_p(s, "ldar"), lambda: xav_str_starts_with_p(s, "stlr"))
-    ix = (nth(3, ins) if (al_truthy(reg_p) and (not al_num_eq(nth(3, ins), 31))) else -1)
-    disp = (0 if al_truthy(reg_p) else (0 if al_truthy(acq) else nth(3, ins)))
-    load_p = xav_str_starts_with_p(s, "ld")
-    if al_truthy(load_p):
-        return xca_ld(c, st, idx, xca_rt_key(rt, vec_p), b, ix, disp, w, nth(1, sh), xcb_fresh(idx))
+    merr = xca_mem_op_err(s, w, ins)
+    if (not (merr is None)):
+        return (xct_viol(c, (xcb_where(c, idx) + ": " + merr)), xcb_drop_sv(st), 3, None)
     else:
-        return xca_st(c, st, idx, b, ix, disp, w, xca_st_val(st, rt, vec_p))
+        vec_p = nth(2, sh)
+        rt = nth(1, ins)
+        b = nth(2, ins)
+        reg_p = xca_reg_mem_p(s)
+        acq = al_or(xav_str_starts_with_p(s, "ldar"), lambda: xav_str_starts_with_p(s, "stlr"))
+        ix = (nth(3, ins) if (al_truthy(reg_p) and (not al_num_eq(nth(3, ins), 31))) else -1)
+        sc = (w if (al_truthy(reg_p) and (ix >= 0) and al_num_eq(nth(4, ins), 1)) else 1)
+        disp = (0 if al_truthy(reg_p) else (0 if al_truthy(acq) else nth(3, ins)))
+        load_p = xav_str_starts_with_p(s, "ld")
+        if al_truthy(load_p):
+            return xca_ld(c, st, idx, xca_rt_key(rt, vec_p), b, ix, sc, disp, w, nth(1, sh), xcb_fresh(idx))
+        else:
+            return xca_st(c, st, idx, b, ix, sc, disp, w, xca_st_val(st, rt, vec_p))
 
-# Register pairs: ldp/stp with a signed offset scaled by the register size, stp-pre / ldp-post on sp.
+# Register pairs: ldp/stp with signed imm7 (-64..63) scaled by register size, stp-pre / ldp-post with writeback.
 def xca_step_pair(c: XaiCfgMap, st, ins, idx: int):
     op = head(ins)
     s = str(op)
@@ -796,43 +1084,100 @@ def xca_step_pair(c: XaiCfgMap, st, ins, idx: int):
     r1 = nth(1, ins)
     r2 = nth(2, ins)
     b = nth(3, ins)
-    off = al_wrap((nth(4, ins) * w))
-    if al_eq(op, sym("stp-pre")):
-        st1 = xcb_set(st, b, xcb_so_imm(xct_addsub(xcb_reg(st, b), xct_const(off), None), xcb_reg(st, b), off))
-        c1, st2, k1, t1 = xca_st(c, st1, idx, b, -1, 0, 8, xca_rz(st, r1))
-        return xca_st(c1, st2, idx, b, -1, 8, 8, xca_rz(st, r2))
-    elif al_eq(op, sym("ldp-post")):
-        c1, st1 = xca_ld_pair(c, st, idx, r1, r2, b, 0, 8)
-        return (c1, xcb_set(st1, b, xcb_so_imm(xct_addsub(xcb_reg(st, b), xct_const(off), None), xcb_reg(st, b), off)), 0, None)
-    elif al_truthy(xav_str_starts_with_p(s, "stp")):
-        c1, st1, k1, t1 = xca_st(c, st, idx, b, -1, off, w, xca_st_val(st, r1, vec_p))
-        return xca_st(c1, st1, idx, b, -1, al_wrap((off + w)), w, xca_st_val(st, r2, vec_p))
+    imm7 = nth(4, ins)
+    ldp_p = xav_str_starts_with_p(s, "ldp")
+    if (not (al_num_eq(xav_list_len(ins), 5) and
+        al_truthy(xca_reg_ok_p(r1)) and
+        al_truthy(xca_reg_ok_p(r2)) and
+        al_truthy(xca_reg_ok_p(b)) and
+        al_truthy(xca_imm_ok_p(imm7, -64, 63)))):
+        return (xct_viol(
+            c,
+            (xcb_where(c, idx) + ": invalid register or imm7 out of AArch64 -64..63 range in " + s + " (fail closed)")
+        ), xcb_drop_sv(st), 3, None)
+    elif (al_truthy(ldp_p) and al_num_eq(r1, r2)):
+        return (xct_viol(c, (xcb_where(c, idx) + ": AArch64 ldp destination registers must differ (fail closed)")), st, 3, None)
+    elif (al_eq(op, sym("ldp-post")) and
+        (not al_num_eq(b, 31)) and
+        (al_num_eq(r1, b) or al_num_eq(r2, b))):
+        return (xct_viol(
+            c,
+            (xcb_where(c, idx) + ": AArch64 ldp-post writeback base cannot alias destination (fail closed)")
+        ), st, 3, None)
     else:
-        c1, st1 = xca_ld_pair(c, st, idx, xca_rt_key(r1, vec_p), xca_rt_key(r2, vec_p), b, off, w)
-        return (c1, st1, 0, None)
+        off = al_wrap((imm7 * w))
+        if al_eq(op, sym("stp-pre")):
+            bv = xcb_reg(st, b)
+            nbv = xcb_so_imm(xct_addsub(bv, xct_const(off), None), bv, off)
+            if ((not (xct_so(bv) is None)) and (xct_so(nbv) is None)):
+                return (xct_viol(c, (xcb_where(c, idx) + ": stp-pre stack offset overflow (fail closed)")), xcb_drop_sv(st), 3, None)
+            else:
+                st1 = xcb_set(st, b, nbv)
+                c1, st2, k1, t1 = xca_st(c, st1, idx, b, -1, 1, 0, 8, xca_rz(st, r1))
+                return xca_st(c1, st2, idx, b, -1, 1, 8, 8, xca_rz(st, r2))
+        elif al_eq(op, sym("ldp-post")):
+            c1, st1 = xca_ld_pair(c, st, idx, r1, r2, b, 0, 8)
+            bv = xcb_reg(st1, b)
+            nbv = xcb_so_imm(xct_addsub(bv, xct_const(off), None), bv, off)
+            if ((not (xct_so(bv) is None)) and (xct_so(nbv) is None)):
+                return (xct_viol(c1, (xcb_where(c, idx) + ": ldp-post stack offset overflow (fail closed)")), xcb_drop_sv(st1), 3, None)
+            else:
+                return (c1, xcb_set(st1, b, nbv), 0, None)
+        elif al_truthy(xav_str_starts_with_p(s, "stp")):
+            c1, st1, k1, t1 = xca_st(c, st, idx, b, -1, 1, off, w, xca_st_val(st, r1, vec_p))
+            return xca_st(c1, st1, idx, b, -1, 1, al_wrap((off + w)), w, xca_st_val(st, r2, vec_p))
+        else:
+            c1, st1 = xca_ld_pair(c, st, idx, xca_rt_key(r1, vec_p), xca_rt_key(r2, vec_p), b, off, w)
+            return (c1, st1, 0, None)
 
 # Load a register pair from [b + off] and [b + off + w], both addressed through the base value before the pair
 # writes it, with distinct value numbers for the two loaded words: (values c st).
 def xca_ld_pair(c: XaiCfgMap, st, idx: int, k1: int, k2: int, b: int, off: int, w: int):
-    c1, st1, x1, y1 = xca_ld(c, st, idx, k1, b, -1, off, w, None, xcb_fresh(idx))
-    c2, st2, x2, y2 = xca_ld(c1, st, idx, k2, b, -1, al_wrap((off + w)), w, None, (xcb_fresh(idx) + "p"))
+    c1, st1, x1, y1 = xca_ld(c, st, idx, k1, b, -1, 1, off, w, None, xcb_fresh(idx))
+    c2, st2, x2, y2 = xca_ld(c1, st, idx, k2, b, -1, 1, al_wrap((off + w)), w, None, (xcb_fresh(idx) + "p"))
     return (c2, (st2 if al_num_eq(k1, 31) else xcb_set_vn(st2, k1, xcb_reg(st1, k1), xcb_vn(st1, k1))))
 
 # PC-relative address materialization and literal-pool style global loads/stores.
 def xca_step_adr(c: XaiCfgMap, st, ins, idx: int):
     op = head(ins)
+    al = xav_list_len(ins)
+    r1 = nth(1, ins)
     lbl = nth(2, ins)
-    code_p = al_or(xav_a64_local_lbl_p(lbl), lambda: al_bool((not stringp(lbl))))
-    p = (xct_pub() if al_truthy(code_p) else xct_ptr_av(("g:" + str(lbl)), "obj"))
-    if al_eq(op, sym("adr-lbl")):
-        return (c, xca_wz(st, nth(1, ins), p, xcb_fresh(idx)), 0, None)
-    elif al_eq(op, sym("adr-lbl-add")):
-        return (c, xca_wz(st, nth(1, ins), xct_addsub(p, xct_const(nth(3, ins)), None), xcb_fresh(idx)), 0, None)
-    elif al_eq(op, sym("adr-ldr-x")):
-        return (c, xca_wz(st, nth(1, ins), xct_cell_load_av(c, lbl), xcb_fresh(idx)), 0, None)
+    ok = ((
+        (al_bool((not (lbl is None))) if al_truthy(xca_reg_ok_p(r1)) else None)
+        if al_num_eq(al, 3)
+        else None
+    ) if (al_eq(op, sym("adr-lbl")) or al_eq(op, sym("adr-ldr-x"))) else ((
+        (
+            (xca_imm_ok_p(nth(3, ins), 0, 7) if (not (lbl is None)) else None)
+            if al_truthy(xca_reg_ok_p(r1))
+            else None
+        )
+        if al_num_eq(al, 4)
+        else None
+    ) if al_eq(op, sym("adr-lbl-add")) else (
+        (
+            (al_bool((not (nth(3, ins) is None))) if al_truthy(xca_reg_ok_p(nth(2, ins))) else None)
+            if al_truthy(xca_reg_ok_p(r1))
+            else None
+        )
+        if al_num_eq(al, 4)
+        else None
+    )))
+    if (not al_truthy(ok)):
+        return (xct_viol(c, (xcb_where(c, idx) + ": invalid AArch64 operand in " + str(op) + " (fail closed)")), st, 3, None)
     else:
-        lbl3 = nth(3, ins)
-        return (xct_rg_write_loop(c, [("g:" + str(lbl3))], None, xct_store_taint(c, xca_rz(st, nth(1, ins))), None), xca_wz(st, nth(2, ins), xct_ptr_av(("g:" + str(lbl3)), "obj"), None), 0, None)
+        code_p = al_or(xav_a64_local_lbl_p(lbl), lambda: al_bool((not stringp(lbl))))
+        p = (xct_pub() if al_truthy(code_p) else xct_ptr_av(("g:" + str(lbl)), "obj"))
+        if al_eq(op, sym("adr-lbl")):
+            return (c, xca_wz(st, r1, p, xcb_fresh(idx)), 0, None)
+        elif al_eq(op, sym("adr-lbl-add")):
+            return (c, xca_wz(st, r1, xct_addsub(p, xct_const(nth(3, ins)), None), xcb_fresh(idx)), 0, None)
+        elif al_eq(op, sym("adr-ldr-x")):
+            return (c, xca_wz(st, r1, xct_cell_load_av(c, lbl), xcb_fresh(idx)), 0, None)
+        else:
+            lbl3 = nth(3, ins)
+            return (xct_rg_write_loop(c, [("g:" + str(lbl3))], None, xct_store_taint(c, xca_rz(st, r1)), None), xca_wz(st, nth(2, ins), xct_ptr_av(("g:" + str(lbl3)), "obj"), None), 0, None)
 
 # Floating-point scalar/vector mnemonics (variable latency on subnormals and division: a sink on secrets).
 def xca_float_op_p(op) -> bool:
@@ -841,6 +1186,178 @@ def xca_float_op_p(op) -> bool:
         return True
     else:
         return None
+
+# True when arr is an encodable AArch64 NEON arrangement for opcode op.
+def xca_v_arr_p(op, arr) -> bool:
+    __xar_case_k = op
+    if al_equal(__xar_case_k, sym("v-fmls")):
+        return (al_eq(arr, sym("s4")) or al_eq(arr, sym("d2")))
+    elif al_equal(__xar_case_k, sym("v-fadd")) or al_equal(__xar_case_k, sym("v-fsub")) or al_equal(__xar_case_k, sym("v-fmul")) or al_equal(__xar_case_k, sym("v-fdiv")) or al_equal(__xar_case_k, sym("v-fsqrt")) or al_equal(__xar_case_k, sym("v-fmla")) or al_equal(__xar_case_k, sym("v-fcmeq")) or al_equal(__xar_case_k, sym("v-fcmgt")):
+        return (al_eq(arr, sym("s2")) or (al_eq(arr, sym("s4")) or al_eq(arr, sym("d2"))))
+    elif al_equal(__xar_case_k, sym("v-mul")) or al_equal(__xar_case_k, sym("v-mla")) or al_equal(__xar_case_k, sym("v-smin")) or al_equal(__xar_case_k, sym("v-smax")):
+        return (
+            al_eq(arr, sym("b8")) or
+            (
+                al_eq(arr, sym("b16")) or
+                (
+                    al_eq(arr, sym("h4")) or
+                    (al_eq(arr, sym("h8")) or (al_eq(arr, sym("s2")) or al_eq(arr, sym("s4"))))
+                )
+            )
+        )
+    elif al_equal(__xar_case_k, sym("v-addv")) or al_equal(__xar_case_k, sym("v-sminv")) or al_equal(__xar_case_k, sym("v-smaxv")):
+        return (
+            al_eq(arr, sym("b8")) or
+            (
+                al_eq(arr, sym("b16")) or
+                (al_eq(arr, sym("h4")) or (al_eq(arr, sym("h8")) or al_eq(arr, sym("s4"))))
+            )
+        )
+    elif al_equal(__xar_case_k, sym("v-orr")) or al_equal(__xar_case_k, sym("v-and")) or al_equal(__xar_case_k, sym("v-eor")) or al_equal(__xar_case_k, sym("v-bsl")):
+        return (al_eq(arr, sym("b8")) or al_eq(arr, sym("b16")))
+    else:
+        return (
+            al_eq(arr, sym("b8")) or
+            (
+                al_eq(arr, sym("b16")) or
+                (
+                    al_eq(arr, sym("h4")) or
+                    (
+                        al_eq(arr, sym("h8")) or
+                        (al_eq(arr, sym("s2")) or (al_eq(arr, sym("s4")) or al_eq(arr, sym("d2"))))
+                    )
+                )
+            )
+        )
+
+# Element bit-width of a NEON arrangement symbol, or 0 if invalid.
+def xca_v_ebits(arr) -> int:
+    __xar_case_k = arr
+    if al_equal(__xar_case_k, sym("b8")) or al_equal(__xar_case_k, sym("b16")):
+        return 8
+    elif al_equal(__xar_case_k, sym("h4")) or al_equal(__xar_case_k, sym("h8")):
+        return 16
+    elif al_equal(__xar_case_k, sym("s2")) or al_equal(__xar_case_k, sym("s4")):
+        return 32
+    elif al_equal(__xar_case_k, sym("d2")):
+        return 64
+    else:
+        return 0
+
+# True when idx is a valid lane index for an ebits-bit element in a 128-bit NEON register.
+def xca_v_lane_p(ebits: int, idx) -> bool:
+    return xca_imm_ok_p(idx, 0, (lambda __xar_k: (15 if al_equal(__xar_k, 8) else (7 if al_equal(__xar_k, 16) else (3 if al_equal(__xar_k, 32) else (1 if al_equal(__xar_k, 64) else -1)))))(ebits))
+
+# Validate exact arity, 0..31 vector/GPR register indices, arrangements, and shift/lane bounds for every FP/SIMD op.
+def xca_simd_op_err(op, ins: list[Any]) -> str | None:
+    al = xav_list_len(ins)
+    a1 = nth(1, ins)
+    a2 = nth(2, ins)
+    a3 = nth(3, ins)
+    a4 = nth(4, ins)
+    ok = (lambda __xar_k: ((xca_reg_ok_p(a1) if al_num_eq(al, 2) else None) if al_equal(__xar_k, sym("v-movi0")) else (((xca_reg_ok_p(a2) if al_truthy(xca_reg_ok_p(a1)) else None) if al_num_eq(al, 3) else None) if al_equal(__xar_k, sym("fmov-dd")) or al_equal(__xar_k, sym("fmov-ss")) or al_equal(__xar_k, sym("fmov-dx")) or al_equal(__xar_k, sym("fmov-sx")) or al_equal(__xar_k, sym("fmov-xd")) or al_equal(__xar_k, sym("fmov-xs")) or al_equal(__xar_k, sym("scvtf-dx")) or al_equal(__xar_k, sym("fcvtzs-xd")) or al_equal(__xar_k, sym("fsqrt-d")) or al_equal(__xar_k, sym("fsqrt-s")) or al_equal(__xar_k, sym("fcvt-ds")) or al_equal(__xar_k, sym("fcvt-sd")) or al_equal(__xar_k, sym("fcvt-sh")) or al_equal(__xar_k, sym("fcvt-hs")) or al_equal(__xar_k, sym("fcmp-d")) or al_equal(__xar_k, sym("fcmp-s")) or al_equal(__xar_k, sym("cnt-8b")) or al_equal(__xar_k, sym("addv-8b")) or al_equal(__xar_k, sym("v-mov")) or al_equal(__xar_k, sym("v-fcvtl")) or al_equal(__xar_k, sym("v-fcvtl2")) or al_equal(__xar_k, sym("v-fcvtl-h")) or al_equal(__xar_k, sym("v-fcvtl2-h")) or al_equal(__xar_k, sym("v-fcvtn-h")) or al_equal(__xar_k, sym("v-fcvtn2-h")) or al_equal(__xar_k, sym("v-sxtl")) or al_equal(__xar_k, sym("v-addp-d")) or al_equal(__xar_k, sym("v-faddp-d")) or al_equal(__xar_k, sym("v-rev32")) or al_equal(__xar_k, sym("v-sha1h")) or al_equal(__xar_k, sym("v-sha1su1")) or al_equal(__xar_k, sym("v-sha256su0")) else ((
+        (
+            (xca_reg_ok_p(a3) if al_truthy(xca_reg_ok_p(a2)) else None)
+            if al_truthy(xca_reg_ok_p(a1))
+            else None
+        )
+        if al_num_eq(al, 4)
+        else None
+    ) if al_equal(__xar_k, sym("fadd-d")) or al_equal(__xar_k, sym("fsub-d")) or al_equal(__xar_k, sym("fmul-d")) or al_equal(__xar_k, sym("fdiv-d")) or al_equal(__xar_k, sym("fadd-s")) or al_equal(__xar_k, sym("fsub-s")) or al_equal(__xar_k, sym("fmul-s")) or al_equal(__xar_k, sym("fdiv-s")) or al_equal(__xar_k, sym("v-sha1c")) or al_equal(__xar_k, sym("v-sha1p")) or al_equal(__xar_k, sym("v-sha1m")) or al_equal(__xar_k, sym("v-sha1su0")) or al_equal(__xar_k, sym("v-sha256h")) or al_equal(__xar_k, sym("v-sha256h2")) or al_equal(__xar_k, sym("v-sha256su1")) or al_equal(__xar_k, sym("v-sdot-s4")) else ((
+        (
+            (
+                (xca_reg_ok_p(a4) if al_truthy(xca_reg_ok_p(a3)) else None)
+                if al_truthy(xca_reg_ok_p(a2))
+                else None
+            )
+            if al_truthy(xca_reg_ok_p(a1))
+            else None
+        )
+        if al_num_eq(al, 5)
+        else None
+    ) if al_equal(__xar_k, sym("fmadd-d")) or al_equal(__xar_k, sym("fmsub-d")) or al_equal(__xar_k, sym("fmadd-s")) or al_equal(__xar_k, sym("fmsub-s")) else (al_or(
+        (
+            (
+                (xca_reg_ok_p(a3) if al_truthy(xca_reg_ok_p(a2)) else None)
+                if al_truthy(xca_reg_ok_p(a1))
+                else None
+            )
+            if al_num_eq(al, 4)
+            else None
+        ),
+        lambda: (
+            (
+                (
+                    (xca_reg_ok_p(a4) if al_truthy(xca_reg_ok_p(a3)) else None)
+                    if al_truthy(xca_reg_ok_p(a2))
+                    else None
+                )
+                if al_truthy(xca_v_arr_p(op, a1))
+                else None
+            )
+            if al_num_eq(al, 5)
+            else None
+        )
+    ) if al_equal(__xar_k, sym("v-eor")) else ((
+        (
+            (
+                (xca_reg_ok_p(a4) if al_truthy(xca_reg_ok_p(a3)) else None)
+                if al_truthy(xca_reg_ok_p(a2))
+                else None
+            )
+            if al_truthy(xca_v_arr_p(op, a1))
+            else None
+        )
+        if al_num_eq(al, 5)
+        else None
+    ) if al_equal(__xar_k, sym("v-add")) or al_equal(__xar_k, sym("v-sub")) or al_equal(__xar_k, sym("v-mul")) or al_equal(__xar_k, sym("v-mla")) or al_equal(__xar_k, sym("v-smin")) or al_equal(__xar_k, sym("v-smax")) or al_equal(__xar_k, sym("v-cmeq")) or al_equal(__xar_k, sym("v-cmgt")) or al_equal(__xar_k, sym("v-orr")) or al_equal(__xar_k, sym("v-and")) or al_equal(__xar_k, sym("v-bsl")) or al_equal(__xar_k, sym("v-fadd")) or al_equal(__xar_k, sym("v-fsub")) or al_equal(__xar_k, sym("v-fmul")) or al_equal(__xar_k, sym("v-fdiv")) or al_equal(__xar_k, sym("v-fmla")) or al_equal(__xar_k, sym("v-fmls")) or al_equal(__xar_k, sym("v-fcmeq")) or al_equal(__xar_k, sym("v-fcmgt")) else ((
+        (
+            (xca_reg_ok_p(a3) if al_truthy(xca_reg_ok_p(a2)) else None)
+            if al_truthy(xca_v_arr_p(op, a1))
+            else None
+        )
+        if al_num_eq(al, 4)
+        else None
+    ) if al_equal(__xar_k, sym("v-addv")) or al_equal(__xar_k, sym("v-sminv")) or al_equal(__xar_k, sym("v-smaxv")) or al_equal(__xar_k, sym("v-dup-gpr")) or al_equal(__xar_k, sym("v-fsqrt")) else ((
+        (
+            (
+                (xca_imm_ok_p(a4, 1, xca_v_ebits(a1)) if al_truthy(xca_reg_ok_p(a3)) else None)
+                if al_truthy(xca_reg_ok_p(a2))
+                else None
+            )
+            if al_truthy(xca_v_arr_p(op, a1))
+            else None
+        )
+        if al_num_eq(al, 5)
+        else None
+    ) if al_equal(__xar_k, sym("v-ushr")) or al_equal(__xar_k, sym("v-usra")) else ((
+        (
+            (
+                (xca_v_lane_p(xca_v_ebits(a1), a4) if al_truthy(xca_reg_ok_p(a3)) else None)
+                if al_truthy(xca_reg_ok_p(a2))
+                else None
+            )
+            if al_truthy(xca_v_arr_p(op, a1))
+            else None
+        )
+        if al_num_eq(al, 5)
+        else None
+    ) if al_equal(__xar_k, sym("v-dup-elt")) else ((
+        lambda eb:
+            (
+                (
+                    (xca_v_lane_p(eb, a3) if al_truthy(xca_reg_ok_p(a2)) else None)
+                    if al_truthy(xca_reg_ok_p(a1))
+                    else None
+                )
+                if al_num_eq(al, 4)
+                else None
+            )
+    )((lambda __xar_k_2: (8 if al_equal(__xar_k_2, sym("v-umov-b")) or al_equal(__xar_k_2, sym("v-smov-b")) else (16 if al_equal(__xar_k_2, sym("v-umov-h")) or al_equal(__xar_k_2, sym("v-smov-h")) else (32 if al_equal(__xar_k_2, sym("v-dup-s")) or al_equal(__xar_k_2, sym("v-umov-s")) or al_equal(__xar_k_2, sym("v-smov-s")) else 64))))(op)) if al_equal(__xar_k, sym("v-dup-s")) or al_equal(__xar_k, sym("v-dup-d")) or al_equal(__xar_k, sym("v-umov-b")) or al_equal(__xar_k, sym("v-umov-h")) or al_equal(__xar_k, sym("v-umov-s")) or al_equal(__xar_k, sym("v-umov-d")) or al_equal(__xar_k, sym("v-smov-b")) or al_equal(__xar_k, sym("v-smov-h")) or al_equal(__xar_k, sym("v-smov-s")) else None)))))))))))(op)
+    if al_truthy(ok):
+        return None
+    else:
+        return ("invalid AArch64 FP/SIMD operand in " + str(op) + " (fail closed)")
 
 # Source register keys read by an FP/SIMD instruction (destination included when it accumulates or `v-fcvtn2-h`
 # inserts into it). v-eor has 5-operand (arr vd vn vm) and 4-operand 16B forms; either reads exactly vn and vm.
@@ -898,29 +1415,33 @@ def xca_simd_dst(ins: list[Any]) -> int:
 # floating-point arithmetic, compares and conversions on secrets are sinks; fcmp writes the flags.
 def xca_step_simd(c: XaiCfgMap, st, ins, idx: int):
     op = head(ins)
-    avs = xav_list_fold(
-        (lambda acc, k: cons((xca_rz(st, k) if (k < 32) else xcb_reg(st, k)), acc)),
-        None,
-        xca_simd_srcs(ins)
-    )
-    r0 = (xct_const(0) if (avs is None) else xct_data(avs))
-    r = ((r0 if (avs is None) else head(avs)) if (al_eq(op, sym("v-mov")) or
-        al_eq(op, sym("fmov-dd")) or
-        al_eq(op, sym("fmov-dx")) or
-        al_eq(op, sym("fmov-xd"))) else (xct_zext(r0, 32) if (al_eq(op, sym("fmov-xs")) or
-        al_eq(op, sym("v-umov-b")) or
-        al_eq(op, sym("v-umov-h")) or
-        al_eq(op, sym("v-umov-s"))) else r0))
-    c1 = (
-        xct_viol(c, (xcb_where(c, idx) + ": secret operand to floating-point MIR opcode " + str(op)))
-        if (al_truthy(xca_float_op_p(op)) and al_truthy(xct_s(r0)))
-        else c
-    )
-    d = xca_simd_dst(ins)
-    if (d < 0):
-        return (c1, xcb_set_flags(st, xct_s(r0), None), 0, None)
+    serr = xca_simd_op_err(op, ins)
+    if (not (serr is None)):
+        return (xct_viol(c, (xcb_where(c, idx) + ": " + serr)), st, 3, None)
     else:
-        return (c1, xca_wz(st, d, r, xcb_fresh(idx)), 0, None)
+        avs = xav_list_fold(
+            (lambda acc, k: cons((xca_rz(st, k) if (k < 32) else xcb_reg(st, k)), acc)),
+            None,
+            xca_simd_srcs(ins)
+        )
+        r0 = (xct_const(0) if (avs is None) else xct_data(avs))
+        r = ((r0 if (avs is None) else head(avs)) if (al_eq(op, sym("v-mov")) or
+            al_eq(op, sym("fmov-dd")) or
+            al_eq(op, sym("fmov-dx")) or
+            al_eq(op, sym("fmov-xd"))) else (xct_zext(r0, 32) if (al_eq(op, sym("fmov-xs")) or
+            al_eq(op, sym("v-umov-b")) or
+            al_eq(op, sym("v-umov-h")) or
+            al_eq(op, sym("v-umov-s"))) else r0))
+        c1 = (
+            xct_viol(c, (xcb_where(c, idx) + ": secret operand to floating-point MIR opcode " + str(op)))
+            if (al_truthy(xca_float_op_p(op)) and al_truthy(xct_s(r0)))
+            else c
+        )
+        d = xca_simd_dst(ins)
+        if (d < 0):
+            return (c1, xcb_set_flags(st, xct_s(r0), None), 0, None)
+        else:
+            return (c1, xca_wz(st, d, r, xcb_fresh(idx)), 0, None)
 
 # Argument registers of the AArch64 runtime helper ABI (x0..x7).
 def xca_arg_avs(st) -> list[Any]:
@@ -957,7 +1478,12 @@ def xca_rt_call(c: XaiCfgMap, st, name: str, idx: int):
     else:
         c3, st3 = xcb_rt_unk_write(c2, xca_clobber(st, 0), name, args, where)
         c4, st4, r4 = xcb_rt_consume(c3, st3, name, args, r, site, where)
-        return (c4, xcb_drop_tc_words(xcb_set_flags(xcb_set(xcb_set(st4, 0, r4), 30, xct_pub()), True, None)))
+        return (c4, xcb_drop_sv(
+            xcb_kill_below_sp(
+                xcb_drop_tc_words(xcb_set_flags(xcb_set(xcb_set(st4, 0, r4), 30, xct_pub()), True, None)),
+                xca_sp(st4)
+            )
+        ))
 
 # bl: module function (callee entry sp = caller sp, x30 = public return address), audited helper, or fail closed.
 def xca_step_call(c: XaiCfgMap, st, ins, idx: int):
@@ -965,13 +1491,15 @@ def xca_step_call(c: XaiCfgMap, st, ins, idx: int):
     sp = xca_sp(st)
     if (sp is None):
         return (xct_viol(c, (xcb_where(c, idx) + ": call with untracked stack pointer")), st, 3, None)
+    elif (sp > 0):
+        return (xct_viol(c, (xcb_where(c, idx) + ": call with stack pointer above entry frame (fail closed)")), st, 3, None)
     elif (stringp(tgt) and (tgt in c.get("mfns"))):
         c2, st2 = xcb_user_call(c, xcb_set(st, 30, xct_pub()), tgt, sp, None, idx)
         if (st2 is None):
             return (c2, st, 3, None)
         else:
             return (c2, xcb_set(st2, 30, xct_pub()), 0, None)
-    elif (stringp(tgt) and al_truthy(xav_str_starts_with_p(tgt, "rt_"))):
+    elif (stringp(tgt) and al_truthy(xcb_rt_target_p(c, tgt))):
         c2, st2 = xca_rt_call(c, st, tgt, idx)
         if (st2 is None):
             return (c2, st, 3, None)
@@ -980,13 +1508,33 @@ def xca_step_call(c: XaiCfgMap, st, ins, idx: int):
     else:
         return (xct_viol(c, (xcb_where(c, idx) + ": call to unknown target " + str(tgt) + " (fail closed)")), st, 3, None)
 
-# Tail transfer to an external label (b / b.cond to xfn_N or rt_x): the callee's exit is this function's exit.
+# Tail transfer to an external label (b / conditional branch to xfn_N or rt_x): the callee's exit is this function's
+# exit. Returning transfers require a public balanced stack pointer (sp == 0) and a public link register x30
+# (matching ret); noreturn abort traps permit an active private frame (sp <= 0) while still rejecting an untracked,
+# secret, or above-entry stack pointer.
 def xca_tail(c: XaiCfgMap, st, tgt: str, idx: int):
-    sp = xca_sp(st)
-    if ((tgt in c.get("mfns")) and (not (sp is None))):
+    spv = xcb_reg(st, 31)
+    sp = xct_so(spv)
+    mfn_p = al_bool((tgt in c.get("mfns")))
+    abort_p = xcb_rt_abort_tgt_p(c, tgt)
+    if ((sp is None) or al_truthy(xct_s(spv))):
+        return xct_viol(
+            c,
+            (xcb_where(c, idx) + ": tail transfer with untracked or secret stack pointer (fail closed)")
+        )
+    elif (sp > 0):
+        return xct_viol(
+            c,
+            (xcb_where(c, idx) + ": tail transfer with stack pointer above entry frame (fail closed)")
+        )
+    elif ((not al_truthy(abort_p)) and (not al_num_eq(sp, 0))):
+        return xct_viol(c, (xcb_where(c, idx) + ": tail transfer with unbalanced stack pointer (fail closed)"))
+    elif ((not al_truthy(abort_p)) and al_truthy(xct_s(xca_rz(st, 30)))):
+        return xct_viol(c, (xcb_where(c, idx) + ": tail transfer on secret link register x30"))
+    elif al_truthy(mfn_p):
         c2, ex = xcb_user_call(c, st, tgt, sp, True, idx)
         return xcb_add_exit(c2, ex)
-    elif al_truthy(xav_str_starts_with_p(tgt, "rt_")):
+    elif al_truthy(xcb_rt_target_p(c, tgt)):
         c2, st2 = xca_rt_call(c, st, tgt, idx)
         return xcb_add_exit(c2, st2)
     else:
@@ -997,27 +1545,35 @@ def xca_tail(c: XaiCfgMap, st, tgt: str, idx: int):
 def xca_pure_tail_p(c: XaiCfgMap, i: int, n: int) -> bool:
     iv = c.get("iv")
     ins = (al_at(iv, i) if (i < al_len(iv)) else None)
-    op = (head(ins) if pairp(ins) else None)
-    if ((ins is None) or (n > 32)):
+    al = (-1 if (ins is None) else xav_list_len(ins))
+    op = (head(ins) if (al >= 1) else None)
+    if ((ins is None) or (al < 1) or (n > 32)):
         return None
     elif al_eq(op, sym("ret")):
-        return True
+        return al_bool(al_num_eq(al, 1))
     elif al_truthy((lambda __xar_k: (True if al_equal(__xar_k, sym("lbl")) or al_equal(__xar_k, sym("movz")) or al_equal(__xar_k, sym("movn")) or al_equal(__xar_k, sym("mov-rr")) or al_equal(__xar_k, sym("ldp-post")) or al_equal(__xar_k, sym("nop")) or al_equal(__xar_k, sym("adr-ldr-x")) or al_equal(__xar_k, sym("adr-lbl")) or al_equal(__xar_k, sym("adr-lbl-add")) else None))(op)):
         return xca_pure_tail_p(c, al_wrap((i + 1)), al_wrap((n + 1)))
-    elif ((al_eq(op, sym("ldur-x")) or al_eq(op, sym("ldr-x")) or al_eq(op, sym("ldp-off"))) and
-        (al_num_eq(nth((3 if al_eq(op, sym("ldp-off")) else 2), ins), 29) or
-            al_num_eq(nth((3 if al_eq(op, sym("ldp-off")) else 2), ins), 31))):
+    elif ((al_eq(op, sym("ldur-x")) or al_eq(op, sym("ldr-x"))) and
+        al_num_eq(al, 4) and
+        (al_equal(nth(2, ins), 29) or al_equal(nth(2, ins), 31))):
         return xca_pure_tail_p(c, al_wrap((i + 1)), al_wrap((n + 1)))
-    elif (al_eq(op, sym("str-x")) and al_num_eq(nth(1, ins), 31) and al_num_eq(nth(2, ins), 28)):
+    elif (al_eq(op, sym("ldp-off")) and
+        al_num_eq(al, 5) and
+        (al_equal(nth(3, ins), 29) or al_equal(nth(3, ins), 31))):
         return xca_pure_tail_p(c, al_wrap((i + 1)), al_wrap((n + 1)))
-    elif (al_eq(op, sym("b")) and (nth(1, ins) in c.get("lmap"))):
+    elif (al_eq(op, sym("str-x")) and
+        al_num_eq(al, 4) and
+        al_equal(nth(1, ins), 31) and
+        al_equal(nth(2, ins), 28)):
+        return xca_pure_tail_p(c, al_wrap((i + 1)), al_wrap((n + 1)))
+    elif (al_eq(op, sym("b")) and al_num_eq(al, 2) and al_truthy(xcb_local_tgt_p(c, nth(1, ins)))):
         return xca_pure_tail_p(c, c.get("lmap").get(nth(1, ins)), al_wrap((n + 1)))
     else:
         return None
 
-# Control result of a conditional branch given its decision (local edge, noreturn abort, or external tail).
+# Control result of a conditional branch given its decision (local edge or external tail/trap via xca-tail).
 def xca_cond_out(c: XaiCfgMap, sts, idx: int, dec: int, tgt):
-    local = al_bool((tgt in c.get("lmap")))
+    local = xcb_local_tgt_p(c, tgt)
     st = head(sts)
     if al_num_eq(dec, 0):
         return (c, st, 0, None)
@@ -1025,10 +1581,8 @@ def xca_cond_out(c: XaiCfgMap, sts, idx: int, dec: int, tgt):
         return (c, tail(sts), 2, c.get("lmap").get(tgt))
     elif al_truthy(local):
         return (xcb_propagate(c, c.get("lmap").get(tgt), tail(sts)), st, 0, None)
-    elif (stringp(tgt) and al_equal(xct_rt_kind(tgt), "abort")):
-        return (c, st, (3 if al_num_eq(dec, 1) else 0), None)
     elif stringp(tgt):
-        return (xca_tail(c, st, tgt, idx), st, (3 if al_num_eq(dec, 1) else 0), None)
+        return (xca_tail(c, tail(sts), tgt, idx), st, (3 if al_num_eq(dec, 1) else 0), None)
     else:
         return (xct_viol(c, (xcb_where(c, idx) + ": branch to unknown label " + str(tgt))), st, 3, None)
 
@@ -1046,73 +1600,116 @@ def xca_test_decide(op, v, bit: int) -> int:
 # is a sink unless the function result is declassified and both successors are pure result-selection tails.
 def xca_step_cond(c: XaiCfgMap, st, ins, idx: int):
     op = head(ins)
-    fl = xcb_flags(st)
+    al = xav_list_len(ins)
     bc = al_eq(op, sym("bcond"))
     tb = (al_eq(op, sym("tbz")) or al_eq(op, sym("tbnz")))
-    v = (None if al_truthy(bc) else xca_rz(st, nth(1, ins)))
-    dec = (
-        xca_decide(nth(1, ins), al_at(fl, 1))
-        if al_truthy(bc)
-        else xca_test_decide(op, v, (nth(2, ins) if al_truthy(tb) else 0))
-    )
-    tgt = nth((3 if al_truthy(tb) else 2), ins)
-    secret = (al_at(fl, 0) if al_truthy(bc) else xct_s(v))
-    local = al_bool((tgt in c.get("lmap")))
-    sel = (
+    ok = ((al_bool(al_num_eq(al, 3)) and (stringp(nth(1, ins)) and al_bool((not (nth(2, ins) is None))))) if al_truthy(bc) else ((
         (
-            (
-                xca_pure_tail_p(c, al_wrap((idx + 1)), 0)
-                if al_truthy(xca_pure_tail_p(c, c.get("lmap").get(tgt), 0))
-                else None
-            )
-            if al_truthy(xct_declass_p(c, c.get("fnname")))
+            (al_bool((not (nth(3, ins) is None))) if al_truthy(xca_imm_ok_p(nth(2, ins), 0, 63)) else None)
+            if al_truthy(xca_reg_ok_p(nth(1, ins)))
             else None
         )
-        if al_truthy(local)
+        if al_num_eq(al, 4)
         else None
-    )
-    c1 = (c if ((dec >= 0) or (not al_truthy(secret)) or al_truthy(sel)) else (xct_viol(
-        c,
-        (xcb_where(c, idx) + ": b." + str(nth(1, ins)) + " on secret NZCV flags (secret branch)")
-    ) if al_truthy(bc) else xct_viol(
-        c,
-        (xcb_where(c, idx) + ": " + str(op) + " on secret register x" + str(nth(1, ins)) + " (secret branch)")
+    ) if al_truthy(tb) else (
+        (al_bool((not (nth(2, ins) is None))) if al_truthy(xca_reg_ok_p(nth(1, ins))) else None)
+        if al_num_eq(al, 3)
+        else None
     )))
-    sg = (
-        (al_bool(al_num_eq(nth(2, ins), 63)) and al_bool((not (xcb_vn(st, nth(1, ins)) is None))))
-        if al_truthy(tb)
-        else None
-    )
-    sts = (xcb_edge_states(st, xca_cc(nth(1, ins)), fl) if al_truthy(bc) else (cons(xcb_sgn_refine(st, xcb_vn(st, nth(1, ins))), st) if (al_truthy(sg) and al_eq(op, sym("tbnz"))) else (cons(st, xcb_sgn_refine(st, xcb_vn(st, nth(1, ins)))) if al_truthy(sg) else cons(st, st))))
-    return xca_cond_out(c1, sts, idx, dec, tgt)
+    if (not al_truthy(ok)):
+        return (xct_viol(
+            c,
+            (xcb_where(c, idx) + ": invalid AArch64 branch operand in " + str(op) + " (fail closed)")
+        ), st, 3, None)
+    else:
+        fl = xcb_flags(st)
+        v = (None if al_truthy(bc) else xca_rz(st, nth(1, ins)))
+        dec = (
+            xca_decide(nth(1, ins), al_at(fl, 1))
+            if al_truthy(bc)
+            else xca_test_decide(op, v, (nth(2, ins) if al_truthy(tb) else 0))
+        )
+        tgt = nth((3 if al_truthy(tb) else 2), ins)
+        secret = (al_at(fl, 0) if al_truthy(bc) else xct_s(v))
+        local = xcb_local_tgt_p(c, tgt)
+        sel = (
+            (
+                (
+                    xca_pure_tail_p(c, al_wrap((idx + 1)), 0)
+                    if al_truthy(xca_pure_tail_p(c, c.get("lmap").get(tgt), 0))
+                    else None
+                )
+                if al_truthy(xct_declass_p(c, c.get("fnname")))
+                else None
+            )
+            if al_truthy(local)
+            else None
+        )
+        c1 = (c if ((dec >= 0) or (not al_truthy(secret)) or al_truthy(sel)) else (xct_viol(
+            c,
+            (xcb_where(c, idx) + ": b." + str(nth(1, ins)) + " on secret NZCV flags (secret branch)")
+        ) if al_truthy(bc) else xct_viol(
+            c,
+            (xcb_where(c, idx) + ": " + str(op) + " on secret register x" + str(nth(1, ins)) + " (secret branch)")
+        )))
+        sg = (
+            (
+                (al_bool(al_num_eq(nth(2, ins), 63)) and al_bool((not (xcb_vn(st, nth(1, ins)) is None))))
+                if al_truthy(tb)
+                else None
+            )
+            if (not al_truthy(secret))
+            else None
+        )
+        sp = xca_sp(st)
+        sts = (xcb_edge_states(st, sp, xca_cc(nth(1, ins)), fl) if al_truthy(bc) else (cons(xcb_sgn_refine(st, sp, xcb_vn(st, nth(1, ins))), st) if (al_truthy(sg) and al_eq(op, sym("tbnz"))) else (cons(st, xcb_sgn_refine(st, sp, xcb_vn(st, nth(1, ins)))) if al_truthy(sg) else cons(st, st))))
+        return xca_cond_out(c1, sts, idx, dec, tgt)
 
 # Unconditional and indirect transfers: b (local or tail), ret (balanced sp), br through a public register to every
 # target of the function's jump-table manifest, blr and secret targets (fail closed), brk (trap stop).
 def xca_step_jmp(c: XaiCfgMap, st, ins, idx: int):
     op = head(ins)
+    al = xav_list_len(ins)
     if al_eq(op, sym("ret")):
-        if al_truthy(xct_s(xca_rz(st, 30))):
+        if (not al_num_eq(al, 1)):
+            return (xct_viol(c, (xcb_where(c, idx) + ": malformed AArch64 ret instruction (fail closed)")), st, 3, None)
+        elif al_truthy(xct_s(xca_rz(st, 30))):
             return (xct_viol(c, (xcb_where(c, idx) + ": ret on secret link register x30")), st, 3, None)
         elif ((not (xca_sp(st) is None)) and al_num_eq(xca_sp(st), 0)):
             return (xcb_add_exit(c, st), st, 3, None)
         else:
             return (xct_viol(c, (xcb_where(c, idx) + ": ret with unbalanced or untracked stack (fail closed)")), st, 3, None)
-    elif (al_eq(op, sym("b")) and (nth(1, ins) in c.get("lmap"))):
-        return (c, st, 2, c.get("lmap").get(nth(1, ins)))
-    elif (al_eq(op, sym("b")) and stringp(nth(1, ins))):
-        return (xca_tail(c, st, nth(1, ins), idx), st, 3, None)
-    elif al_eq(op, sym("brk")):
-        return (c, st, 3, None)
-    elif al_truthy(xct_s(xca_rz(st, nth(1, ins)))):
-        return (xct_viol(c, (xcb_where(c, idx) + ": indirect " + str(op) + " on secret target register")), st, 3, None)
-    elif al_eq(op, sym("blr")):
-        return (xct_viol(c, (xcb_where(c, idx) + ": indirect blr (unaudited control transfer, fail closed)")), st, 3, None)
-    elif al_eq(op, sym("br")):
-        js = xcb_jtbl_idxs(c)
-        if (al_eq(js, sym("bad")) or (js is None)):
-            return (xct_viol(c, (xcb_where(c, idx) + ": indirect br without audited jump table (fail closed)")), st, 3, None)
+    elif al_eq(op, sym("b")):
+        tgt = nth(1, ins)
+        if (not (al_num_eq(al, 2) and (not (tgt is None)))):
+            return (xct_viol(c, (xcb_where(c, idx) + ": malformed AArch64 b instruction (fail closed)")), st, 3, None)
+        elif al_truthy(xcb_local_tgt_p(c, tgt)):
+            return (c, st, 2, c.get("lmap").get(tgt))
+        elif stringp(tgt):
+            return (xca_tail(c, st, tgt, idx), st, 3, None)
         else:
-            return (xav_list_fold((lambda acc, j: xcb_propagate(acc, j, st)), c, js), st, 3, None)
+            return (xct_viol(c, (xcb_where(c, idx) + ": jump to unknown target " + str(tgt) + " (fail closed)")), st, 3, None)
+    elif al_eq(op, sym("brk")):
+        if (al_num_eq(al, 2) and al_truthy(xca_imm_ok_p(nth(1, ins), 0, 65535))):
+            return (c, st, 3, None)
+        else:
+            return (xct_viol(c, (xcb_where(c, idx) + ": malformed AArch64 brk instruction (fail closed)")), st, 3, None)
+    elif (al_eq(op, sym("br")) or al_eq(op, sym("blr"))):
+        if (not (al_num_eq(al, 2) and al_truthy(xca_reg_ok_p(nth(1, ins))))):
+            return (xct_viol(
+                c,
+                (xcb_where(c, idx) + ": invalid AArch64 target register in " + str(op) + " (fail closed)")
+            ), st, 3, None)
+        elif al_truthy(xct_s(xca_rz(st, nth(1, ins)))):
+            return (xct_viol(c, (xcb_where(c, idx) + ": indirect " + str(op) + " on secret target register")), st, 3, None)
+        elif al_eq(op, sym("blr")):
+            return (xct_viol(c, (xcb_where(c, idx) + ": indirect blr (unaudited control transfer, fail closed)")), st, 3, None)
+        else:
+            js = xcb_jtbl_idxs(c)
+            if (al_eq(js, sym("bad")) or (js is None)):
+                return (xct_viol(c, (xcb_where(c, idx) + ": indirect br without audited jump table (fail closed)")), st, 3, None)
+            else:
+                return (xav_list_fold((lambda acc, j: xcb_propagate(acc, j, st)), c, js), st, 3, None)
     else:
         return (xct_viol(c, (xcb_where(c, idx) + ": malformed branch")), st, 3, None)
 
@@ -1128,7 +1725,7 @@ def xca_step(c: XaiCfgMap, st, ins, idx: int):
 
 # Per-opcode dispatch of xca-step.
 def xca_step_op(c: XaiCfgMap, st, ins, idx: int):
-    op = (head(ins) if pairp(ins) else None)
+    op = (head(ins) if (xav_list_len(ins) >= 1) else None)
     if (not symbolp(op)):
         return (xct_viol(c, (xcb_where(c, idx) + ": malformed AArch64 MIR instruction")), st, 3, None)
     elif al_truthy(xca_nop_p(op)):

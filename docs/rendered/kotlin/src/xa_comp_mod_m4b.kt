@@ -5215,7 +5215,12 @@ fun xaAirM4bOptLFnPostRo(fn: Any?, roFns: Any?): Any? {
         val q1 = run {
             when {
                 probeP != null -> {
-                    xaAirOptPwfFnRo(fn, roFns)
+                    val r = xaAirOptPwfFnRo(fn, roFns)
+                    if (loopP != null) {
+                        xaAirOptLShlFactorFn(r)
+                    } else {
+                        r
+                    }
                 }
                 !(loopP != null) -> {
                     fn

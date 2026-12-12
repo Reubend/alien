@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 234 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 244 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -515,19 +515,39 @@ func xctPoJoin(a any, b any) any {
 	}
 }
 
-// Shift an object position by a constant (exactness preserved).
-func xctPoAdd(p any, k int64) any {
-	if (p == nil) {
+// Add two fixnums, returning nil if either operand or the sum leaves [-2^58, 2^58] so object positions stay below 2^63.
+func xctPoSum(a int64, b int64) any {
+	lim := 288230376151711744
+	if ((a < alWrap((0 - lim))) || (a > lim) || (b < alWrap((0 - lim))) || (b > lim)) {
 		return nil
-	} else if pairp(p) {
-		return []any{alWrap((alHead(p) + k))}
 	} else {
-		return alWrap((p + k))
+		s := alWrap((a + b))
+		if ((s < alWrap((0 - lim))) || (s > lim)) {
+			return nil
+		} else {
+			return s
+		}
 	}
 }
 
-// Position of a + b (or a - b): pointer plus a known constant shifts it, plus a non-negative unknown keeps a lower
-// bound; anything else loses it.
+// Shift an object position by a constant (exactness preserved; drops to nil if the offset leaves [-2^58, 2^58]).
+func xctPoAdd(p any, k int64) any {
+	if (p == nil) {
+		return nil
+	} else {
+		s := xctPoSum(xctPoLb(p), k)
+		if (s == nil) {
+			return nil
+		} else if pairp(p) {
+			return []any{s}
+		} else {
+			return s
+		}
+	}
+}
+
+// Position of a + b (or a - b): pointer plus a known constant shifts it; an exact pointer position plus one
+// non-negative scalar keeps a lower bound (chaining a second unbounded nn offset fails closed against 2^64 wrap).
 func xctPoAddsub(a any, b any, subP bool) any {
 	pa := xctPo(a)
 	pb := xctPo(b)
@@ -536,12 +556,12 @@ func xctPoAddsub(a any, b any, subP bool) any {
 			pa,
 			func() any { if alTruthy(subP) { return alWrap((0 - xctKo(b))) }; return xctKo(b) }(),
 		)
-	} else if ((!(pa == nil)) && (pb == nil) && (!alTruthy(subP)) && alTruthy(xctNn(b)) && (xctRs(b) == nil)) {
-		return []any{xctPoLb(pa)}
+	} else if (numberp(pa) && (pb == nil) && (!alTruthy(subP)) && alTruthy(xctNn(b)) && (xctRs(b) == nil)) {
+		return []any{pa}
 	} else if ((!alTruthy(subP)) && (!(pb == nil)) && (pa == nil) && alTruthy(xctKnownP(a))) {
 		return xctPoAdd(pb, xctKo(a))
-	} else if ((!alTruthy(subP)) && (!(pb == nil)) && (pa == nil) && alTruthy(xctNn(a)) && (xctRs(a) == nil)) {
-		return []any{xctPoLb(pb)}
+	} else if ((!alTruthy(subP)) && numberp(pb) && (pa == nil) && alTruthy(xctNn(a)) && (xctRs(a) == nil)) {
+		return []any{pb}
 	} else {
 		return nil
 	}
@@ -629,8 +649,14 @@ func xctXor(a any, b any) any {
 	)
 }
 
-// Addition or subtraction: low bits stay known up to the first unknown bit of either operand, and the sum of two
-// values below 2^16 is non-negative.
+// True when v carries no pointer provenance (neither heap/global/TCB region set nor stack offset).
+func xctScalarP(v any) bool {
+	return ((xctRs(v) == nil) && (xctSo(v) == nil))
+}
+
+// Addition or subtraction: low bits stay known up to the first unknown bit of either operand. For pure non-pointer
+// 64-bit scalars, adding two [0, 2^16) values stays in [0, 2^17 - 2] (nn and fx, not hz), and adding two non-negative
+// fixnums [0, 2^60) stays in [0, 2^61 - 2] < 2^63 (nn only, fx cleared so sums cannot chain toward 2^63).
 func xctAddsub(a any, b any, subP bool) any {
 	n := func() any { if (xctTknown(a, 0) < xctTknown(b, 0)) { return xctTknown(a, 0) }; return xctTknown(b, 0) }()
 	m := xctLomask(n)
@@ -638,18 +664,31 @@ func xctAddsub(a any, b any, subP bool) any {
 	so := func() any {
 		if ((!(xctSo(a) == nil)) && alTruthy(xctKnownP(b))) {
 			if alTruthy(subP) {
-				return alWrap((xctSo(a) - xctKo(b)))
+				return xcbFxSub(xctSo(a), xctKo(b))
 			} else {
-				return alWrap((xctSo(a) + xctKo(b)))
+				return xcbFxAdd(xctSo(a), xctKo(b))
 			}
 		} else if ((!alTruthy(subP)) && (!(xctSo(b) == nil)) && alTruthy(xctKnownP(a))) {
-			return alWrap((xctSo(b) + xctKo(a)))
+			return xcbFxAdd(xctSo(b), xctKo(a))
 		} else {
 			return nil
 		}
 	}()
 	rs := xctRsUnion(xctRs(a), xctRs(b))
 	rs2 := func() any { if ((so == nil) && ((!(xctSo(a) == nil)) || (!(xctSo(b) == nil)))) { return xctRsAddUnk(rs) }; return rs }()
+	pure := alAnd(
+		(rs2 == nil),
+		func() any {
+			return alAnd(
+				(so == nil),
+				func() any {
+					return alAnd(xctScalarP(a), func() any { return xctScalarP(b) })
+				},
+			)
+		},
+	)
+	s := alOr(xctS(a), func() any { return xctS(b) })
+	kz := ((r ^ m) & m)
 	return xctLbSub(
 		a,
 		b,
@@ -662,26 +701,25 @@ func xctAddsub(a any, b any, subP bool) any {
 						rs2,
 						so,
 					)
-				} else if (alTruthy(xctKnownP(b)) &&
-					(xctKo(b) == 0) &&
-					(!alTruthy(xctS(b))) &&
-					(xctRs(b) == nil) &&
-					(xctSo(b) == nil)) {
+				} else if (alTruthy(xctKnownP(b)) && (xctKo(b) == 0) && (!alTruthy(xctS(b))) && alTruthy(xctScalarP(b))) {
 					return a
 				} else if ((!alTruthy(subP)) &&
 					alTruthy(xctKnownP(a)) &&
 					(xctKo(a) == 0) &&
 					(!alTruthy(xctS(a))) &&
-					(xctRs(a) == nil) &&
-					(xctSo(a) == nil)) {
+					alTruthy(xctScalarP(a))) {
 					return b
+				} else if ((!alTruthy(subP)) && alTruthy(pure) && alTruthy(xctHz(a)) && alTruthy(xctHz(b))) {
+					return xctWithNn(xctMk(s, kz, r, nil, true, nil, nil))
 				} else if ((!alTruthy(subP)) &&
-					((alTruthy(xctHz(a)) && alTruthy(xctHz(b))) ||
-						alTruthy(xctNfxKP(a, b)) ||
-						alTruthy(xctNfxKP(b, a)))) {
-					return xctWithNn(xctMk(alOr(xctS(a), func() any { return xctS(b) }), ((r ^ m) & m), r, nil, nil, rs2, so))
+					alTruthy(pure) &&
+					alTruthy(xctNn(a)) &&
+					alTruthy(xctFx(a)) &&
+					alTruthy(xctNn(b)) &&
+					alTruthy(xctFx(b))) {
+					return xctWithNn(xctMk(s, kz, r, nil, nil, nil, nil))
 				} else {
-					return xctMk(alOr(xctS(a), func() any { return xctS(b) }), ((r ^ m) & m), r, nil, nil, rs2, so)
+					return xctMk(s, kz, r, nil, nil, rs2, so)
 				}
 			}(),
 			xctPoAddsub(a, b, subP),
@@ -734,8 +772,8 @@ func xctTz(v any, i int64) int64 {
 	}
 }
 
-// Left shift by the constant k (0 <= a < 2^16 shifted by k < 16 stays in [0, 2^31), non-negative and fixnum;
-// 0 <= a < 2^60 shifted by k <= 3 stays in [0, 2^63), non-negative, and a length word below 2^57 stays a fixnum).
+// Shift a scalar by constant k, preserving non-negativity when the sign bit is proved zero.
+// Keep the 16-bit bound only when the source bits that would leave the low 16 are also known zero.
 func xctShlK(a any, k int64) any {
 	if (k <= 0) {
 		return a
@@ -745,6 +783,7 @@ func xctShlK(a any, k int64) any {
 		return xctMk(xctS(a), 65535, 0, nil, nil, xctMemRs(a), nil)
 	} else {
 		hzNn := alAnd(xctHz(a), func() any { return ((xctRs(a) == nil) && (xctSo(a) == nil)) })
+		hz := alAnd(hzNn, func() any { return (alShr(xctKz(a), alWrap((16 - k))) == xctLomask(k)) })
 		fxNn := alAnd(
 			(k <= 3),
 			func() any {
@@ -760,7 +799,7 @@ func xctShlK(a any, k int64) any {
 			xctS(a),
 			((alWrap(alShl(xctKz(a), k)) | xctLomask(k)) & 65535),
 			(alWrap(alShl(xctKo(a), k)) & 65535),
-			nil,
+			hz,
 			alOr(hzNn, func() any { return alAnd(fxNn, func() any { return xctSm(a) }) }),
 			xctMemRs(a),
 			nil,
@@ -1050,8 +1089,8 @@ func xctCls(kind string, objrel any) int64 {
 	}
 }
 
-// Object-relative offset of [base + disp (+ idx*scale)] from the base's object position: exact, (lb) when only a
-// lower bound is known (an index must be proven non-negative), or nil when unknown.
+// Object-relative offset of [base + disp (+ idx*scale)] from the base's object position: exact, (lb) when adding
+// one proven non-negative index to an exact base position (never chaining onto a lower-bounded base), or nil.
 func xctObjrel(base any, disp any, idxP bool, idxNn bool) any {
 	p := xctPo(base)
 	if ((p == nil) || (!alTruthy(xctFixP(disp)))) {
@@ -1059,7 +1098,16 @@ func xctObjrel(base any, disp any, idxP bool, idxNn bool) any {
 	} else if (alTruthy(idxP) && (!alTruthy(idxNn))) {
 		return nil
 	} else if alTruthy(idxP) {
-		return []any{alWrap((xctPoLb(p) + disp))}
+		if numberp(p) {
+			s := xctPoSum(p, disp)
+			if (s == nil) {
+				return nil
+			} else {
+				return []any{s}
+			}
+		} else {
+			return nil
+		}
 	} else {
 		return xctPoAdd(p, disp)
 	}
@@ -1080,10 +1128,12 @@ func xctOrelW(objrel any, w int64) any {
 	}
 }
 
-// True when [base + objrel] is a header/length word of every region base may point into (a bounded public length).
-func xctMetaLoadP(c XaiCfgMap, base any, objrel any) bool {
-	return (numberp(objrel) &&
+// True when an aligned 8-byte load at [base + objrel] reads a real header/length word of every region in base.
+func xctMetaLoadP(c XaiCfgMap, base any, objrel any, w int64) bool {
+	return ((w == 8) &&
+		numberp(objrel) &&
 		(objrel >= 0) &&
+		((objrel & 7) == 0) &&
 		(!(xctRs(base) == nil)) &&
 		alTruthy(xavListAllP(
 			func(id string) bool {
@@ -1094,10 +1144,13 @@ func xctMetaLoadP(c XaiCfgMap, base any, objrel any) bool {
 		)))
 }
 
-// Tag a metadata load as non-negative, and as a fixnum length word (`xct-sm`) when reading a length/capacity word
-// (objrel >= 8).
+// Tag an untainted aligned metadata word load as non-negative, and as a fixnum length/capacity word when objrel >= 8.
 func xctMetaAv(v any, objrel any) any {
-	return xctWithNn(func() any { if (numberp(objrel) && (objrel >= 8)) { return alPut(alPut(v, 4, true), 10, true) }; return v }())
+	if alTruthy(xctS(v)) {
+		return v
+	} else {
+		return xctWithNn(func() any { if (numberp(objrel) && (objrel >= 8)) { return alPut(alPut(v, 4, true), 10, true) }; return v }())
+	}
 }
 
 // Region ids of a base value; a non-pointer base is unattributed.
@@ -1540,6 +1593,100 @@ func xctFixnumAv(s any) any {
 	return xctMk(s, 7, 0, nil, nil, nil, nil)
 }
 
+// Explicit M4b x86-64 JIT compatibility trap aliases (`rt_err_i64_r0..15` -> `rt_err_not_num`,
+// `src/xa_comp_mod_m4b.aln:671-678`), audited by exact name with zero prefix wildcards.
+// local
+func xctRtErrRAliasP(name string) bool {
+	return ((alLen(name) >= 13) &&
+		(alLen(name) <= 14) &&
+		alTruthy(stringEqAt(name, 0, "rt_err_i64_r")) &&
+		(alEqual(name, "rt_err_i64_r0") ||
+			alEqual(name, "rt_err_i64_r1") ||
+			alEqual(name, "rt_err_i64_r2") ||
+			alEqual(name, "rt_err_i64_r3") ||
+			alEqual(name, "rt_err_i64_r4") ||
+			alEqual(name, "rt_err_i64_r5") ||
+			alEqual(name, "rt_err_i64_r6") ||
+			alEqual(name, "rt_err_i64_r7") ||
+			alEqual(name, "rt_err_i64_r8") ||
+			alEqual(name, "rt_err_i64_r9") ||
+			alEqual(name, "rt_err_i64_r10") ||
+			alEqual(name, "rt_err_i64_r11") ||
+			alEqual(name, "rt_err_i64_r12") ||
+			alEqual(name, "rt_err_i64_r13") ||
+			alEqual(name, "rt_err_i64_r14") ||
+			alEqual(name, "rt_err_i64_r15")))
+}
+
+// Explicit audited `rt_err_*` noreturn trap definitions across core/Wave-1 runtimes (`src/xa_air_rt_{core,w1_data,w1_num_big,w1_sys_gc}.aln`)
+// and M4b `rt_err_i64_r0..15` aliases; explicitly excludes returning helper `rt_err_i64_msg` and rejects unknown names.
+// local
+func xctRtErrAbortP(name string) bool {
+	return ((alLen(name) >= 9) &&
+		alTruthy(stringEqAt(name, 0, "rt_err_")) &&
+		(alEqual(name, "rt_err_pair") ||
+			alEqual(name, "rt_err_pair_val") ||
+			alEqual(name, "rt_err_not_num") ||
+			alEqual(name, "rt_err_not_num_val") ||
+			alEqual(name, "rt_err_not_str") ||
+			alEqual(name, "rt_err_not_str_val") ||
+			alEqual(name, "rt_err_not_vec") ||
+			alEqual(name, "rt_err_str_big") ||
+			alEqual(name, "rt_err_str_big_val") ||
+			alEqual(name, "rt_err_arity") ||
+			alEqual(name, "rt_err_arity_clo") ||
+			alEqual(name, "rt_err_notfn") ||
+			alEqual(name, "rt_err_user") ||
+			alEqual(name, "rt_err_type") ||
+			alEqual(name, "rt_err_type_val") ||
+			alEqual(name, "rt_err_i64raw_ovf") ||
+			alEqual(name, "rt_err_i64_val") ||
+			alEqual(name, "rt_err_catch_depth") ||
+			alEqual(name, "rt_err_expects") ||
+			alEqual(name, "rt_err_len_type") ||
+			alEqual(name, "rt_err_not_map") ||
+			alEqual(name, "rt_err_not_slice") ||
+			alEqual(name, "rt_err_depth") ||
+			alEqual(name, "rt_err_i32_rng") ||
+			alEqual(name, "rt_err_u8_rng") ||
+			alEqual(name, "rt_err_vsz") ||
+			alEqual(name, "rt_err_not_f64") ||
+			alEqual(name, "rt_err_not_i64v") ||
+			alEqual(name, "rt_err_not_f64v") ||
+			alEqual(name, "rt_err_not_f32v") ||
+			alEqual(name, "rt_err_not_i32v") ||
+			alEqual(name, "rt_err_not_u8v") ||
+			alEqual(name, "rt_err_f32add_len") ||
+			alEqual(name, "rt_err_i32add_len") ||
+			alEqual(name, "rt_err_nul") ||
+			alEqual(name, "rt_err_io") ||
+			alEqual(name, "rt_err_f64_int") ||
+			alEqual(name, "rt_err_arena_depth") ||
+			alTruthy(xctRtErrRAliasP(name))))
+}
+
+// Explicit audited noreturn runtime abort traps and aliases across supported runtimes (zero prefix wildcards;
+// excludes returning helpers such as `rt_err_i64_msg` and fails closed on unknown or non-trap names).
+func xctRtAbortP(name string) bool {
+	return ((alLen(name) >= 9) &&
+		alTruthy(stringEqAt(name, 0, "rt_")) &&
+		(alEqual(name, "rt_prim_oob") ||
+			alEqual(name, "rt_prim_oob_val") ||
+			alEqual(name, "rt_div_zero") ||
+			alEqual(name, "rt_b_error") ||
+			alEqual(name, "rt_sb_stack_err") ||
+			alEqual(name, "rt_sb_cap_err") ||
+			alEqual(name, "rt_sandbox_fuel_err") ||
+			alEqual(name, "rt_sandbox_stack_err") ||
+			alEqual(name, "rt_sandbox_mem_err") ||
+			alEqual(name, "rt_gc_oom") ||
+			alEqual(name, "rt_fatal_str") ||
+			alEqual(name, "rt_fatal_str_plain") ||
+			alEqual(name, "rt_bad_ret") ||
+			alEqual(name, "rt_bytes_notstr") ||
+			alTruthy(xctRtErrAbortP(name))))
+}
+
 // Summary class of a runtime helper, or nil when it has no audited constant-time summary.
 func xctRtKind(name string) any {
 	if (alEqual(name, "rt_b_len") ||
@@ -1644,11 +1791,11 @@ func xctRtKind(name string) any {
 		return "meta0"
 	} else if alEqual(name, "rt_b_fxmulhi") {
 		return "mulhi"
-	} else if (alEqual(name, "rt_prim_oob") ||
-		alEqual(name, "rt_b_error") ||
-		alEqual(name, "rt_sb_stack_err") ||
-		alEqual(name, "rt_div_zero") ||
-		alTruthy(xavStrStartsWithP(name, "rt_err_"))) {
+	} else if alEqual(name, "rt_val_to_raw_i64") {
+		return "unbox"
+	} else if alEqual(name, "rt_i64_to_val") {
+		return "box"
+	} else if alTruthy(xctRtAbortP(name)) {
 		return "abort"
 	} else {
 		return nil
@@ -1706,6 +1853,36 @@ func xctRtRead(c XaiCfgMap, kind string, name string, args []any, where string) 
 	} else {
 		return alValues(c2, func() any { if alTruthy(fx) { return xctFixnumAv(s) }; return xctMk(s, 0, 0, nil, nil, xctUnkRs(), nil) }())
 	}
+}
+
+// Only the fixnum fast path of `rt_val_to_raw_i64` is modeled (an arithmetic shift by 3 keeping taint and provenance);
+// an unproven tag may take the BigInt path, which reads through the pointer and is not modeled: fail closed.
+func xctRtUnbox(c XaiCfgMap, v any, name string, where string) (any, any, any) {
+	return func() any {
+		if alTruthy(xctFixnumP(v)) {
+			return c
+		} else {
+			return xctViol(
+				c,
+				alCat(where, ": value of unproven type passed to ", name, " (BigInt path not modeled, fail closed)"),
+			)
+		}
+	}(), xctShrK(v, 3, true), true
+}
+
+// Only the non-allocating path of `rt_i64_to_val` is modeled (a shift by 3 keeping taint and provenance); a raw value
+// outside proven signed 61-bit range may allocate a BigInt and run the GC, which is not modeled: fail closed.
+func xctRtBox(c XaiCfgMap, r any, name string, where string) (any, any, any) {
+	return func() any {
+		if alTruthy(xctFx(r)) {
+			return c
+		} else {
+			return xctViol(
+				c,
+				alCat(where, ": raw value of unproven fixnum range passed to ", name, " (allocating path not modeled, fail closed)"),
+			)
+		}
+	}(), xctShlK(r, 3), true
 }
 
 // Apply the CT summary of a writing or allocating helper class to args; site names a fresh region.
@@ -2512,6 +2689,10 @@ func xctRtApply(c XaiCfgMap, name string, args []any, site string, where string)
 		return alValues(xctNeedPub(c, xctArg(args, 0), alCat("pointer passed to ", name), where), xctMk(nil, 65534, 0, true, true, nil, nil), true)
 	} else if alEqual(kind, "mulhi") {
 		return alValues(xctNeedFixnum(xctNeedFixnum(c, xctArg(args, 0), name, where), xctArg(args, 1), name, where), xctFixnumAv(alOr(xctS(xctArg(args, 0)), func() any { return xctS(xctArg(args, 1)) })), true)
+	} else if alEqual(kind, "unbox") {
+		return xctRtUnbox(c, xctArg(args, 0), name, where)
+	} else if alEqual(kind, "box") {
+		return xctRtBox(c, xctArg(args, 0), name, where)
 	} else {
 		c2, r := xctRtWrite(c, kind, name, args, site, where)
 		return alValues(c2, r, true)
@@ -3039,12 +3220,14 @@ func xctOpnd(c XaiCfgMap, x any) any {
 	}
 }
 
-// Value of SSA name n refined by dominating "t0:n" (tag-0 fixnum word) and "ub:n" (0 <= n < 2^16) branch facts.
+// Value of SSA name n refined by dominating "t0:n" (tag-0 fixnum word), "fx:n" (0 <= n < 2^60), and "ub:n"
+// (0 <= n < 2^16) branch facts for public pure scalars. Secret values and pointers are never narrowed by range facts.
 func xctTag0Refine(c XaiCfgMap, n string, v any) any {
 	if (v == nil) {
 		return v
 	} else {
 		f := alGet(c, "facts")
+		vn := alMapGetOr(alGet(c, "loc"), n, n)
 		v1 := func() any {
 			if alHas(f, alCat("t0:", n)) {
 				r := xctMk(xctS(v), (xctKz(v) | 7), (xctKo(v) & 65528), xctHz(v), xctFx(v), xctRs(v), xctSo(v))
@@ -3053,10 +3236,22 @@ func xctTag0Refine(c XaiCfgMap, n string, v any) any {
 				return v
 			}
 		}()
-		if (alTruthy(xctNn(v1)) && (xctRs(v1) == nil) && (xctSo(v1) == nil) && alHas(f, alCat("ub:", n))) {
-			return xctWithNn(xctMk(xctS(v1), xctKz(v1), xctKo(v1), true, true, nil, nil))
+		v2 := func() any {
+			if ((!alTruthy(xctS(v1))) &&
+				alTruthy(xctScalarP(v1)) &&
+				(alHas(f, alCat("fx:", n)) || alHas(f, alCat("fx:", vn)))) {
+				return xctWithNn(alPut(v1, 4, true))
+			} else {
+				return v1
+			}
+		}()
+		if ((!alTruthy(xctS(v2))) &&
+			alTruthy(xctNn(v2)) &&
+			alTruthy(xctScalarP(v2)) &&
+			(alHas(f, alCat("ub:", n)) || alHas(f, alCat("ub:", vn)))) {
+			return xctWithNn(xctMk(nil, xctKz(v2), xctKo(v2), true, true, nil, nil))
 		} else {
-			return v1
+			return v2
 		}
 	}
 }
@@ -3177,15 +3372,22 @@ func xctTypeOf(x any) string {
 	}
 }
 
-// Loaded value for type ty with region taint s and content range flag fx.
+// Loaded value for type ty with region taint s and content range flag fx. Signed sub-64-bit loads (i8/i16/i32)
+// sign-extend into 64-bit registers (fx = t, no hz/nn); f32/f64 loads carry arbitrary float bits (no zext/fx).
 func xctLoaded(ty string, s any, fx any) any {
 	w := xctTyWidth(ty)
 	if (alEqual(ty, "val") || alEqual(ty, "ptr")) {
 		return xctMk(s, 0, 0, nil, nil, xctUnkRs(), nil)
+	} else if (alEqual(ty, "f32") || alEqual(ty, "f64")) {
+		return xctMk(s, 0, 0, nil, nil, nil, nil)
+	} else if (alEqual(ty, "i8") || alEqual(ty, "i16") || alEqual(ty, "i32")) {
+		return xctMk(s, 0, 0, nil, true, nil, nil)
 	} else if (w < 64) {
 		return xctZext(xctMk(s, 0, 0, nil, nil, nil, nil), w)
-	} else {
+	} else if (alEqual(ty, "i64") || alEqual(ty, "u64")) {
 		return xctMk(s, 0, 0, nil, fx, nil, nil)
+	} else {
+		return xctMk(s, 0, 0, nil, nil, nil, nil)
 	}
 }
 
@@ -3242,6 +3444,38 @@ func xctAddrCheck(c XaiCfgMap, op string, base any, idx any, dav any) XaiCfgMap 
 	}
 }
 
+// Known fixnum byte scale of l.loadx/l.storex (immediate or fully-known constant SSA value), or nil when dynamic.
+func xctIdxScale(scOp any, scav any) any {
+	ki := xctImm(scOp)
+	if (!(ki == nil)) {
+		return ki
+	} else if ((!(scav == nil)) && alTruthy(xctKnownP(scav))) {
+		return xctKo(scav)
+	} else {
+		return nil
+	}
+}
+
+// True when non-negative index idx (proven by nn0) scaled by byte multiplier sc cannot wrap signed 64-bit arithmetic:
+// scale 0 or 1 never wraps; larger positive scales require a pure scalar with a proven upper bound below 2^63 / sc.
+func xctScaledIdxNnP(idx any, nn0 bool, sc any) bool {
+	if ((!alTruthy(nn0)) || (!alTruthy(fixnump(sc))) || (sc < 0)) {
+		return nil
+	} else if (sc <= 1) {
+		return true
+	} else if (!alTruthy(xctScalarP(idx))) {
+		return nil
+	} else if (alTruthy(xctHz(idx)) && (sc <= 65536)) {
+		return true
+	} else if (alTruthy(xctSm(idx)) && (sc <= 32)) {
+		return true
+	} else if (alTruthy(xctFx(idx)) && (sc <= 8)) {
+		return true
+	} else {
+		return nil
+	}
+}
+
 // Transfer and sink checks for l.load / l.loadx and their ordered variants.
 func xctEvalLoad(c XaiCfgMap, op string, dsts []any, args []any) any {
 	sh := xctMemShape(op, args)
@@ -3249,13 +3483,21 @@ func xctEvalLoad(c XaiCfgMap, op string, dsts []any, args []any) any {
 	ty := xctTypeOf(nth(0, args))
 	base := xctOpnd(c, nth(0, sh))
 	idx := func() any { if alTruthy(indexed) { return xctOpnd(c, nth(1, sh)) }; return xctConst(0) }()
+	scav := func() any { if alTruthy(indexed) { return xctOpnd(c, nth(2, sh)) }; return xctConst(1) }()
 	dav := xctDispAv(c, nth(3, sh))
-	if (!(alTruthy(xctAllP([]any{base, idx, dav})))) {
+	if (!(alTruthy(xctAllP([]any{base, idx, scav, dav})))) {
 		return c
 	} else {
-		c2 := xctAddrCheck(c, op, base, idx, dav)
+		c2a := xctAddrCheck(c, op, base, idx, dav)
+		c2 := func() any { if (alTruthy(indexed) && alTruthy(xctS(scav))) { return xctViol(c2a, alCat(xctWhere(c2a), ": secret scale in ", op, " (secret table lookup)")) }; return c2a }()
+		idxNn := alAnd(
+			indexed,
+			func() any {
+				return xctScaledIdxNnP(idx, xctIdxNnP(c, nth(1, sh), idx), xctIdxScale(nth(2, sh), scav))
+			},
+		)
 		orel := xctOrelW(
-			xctObjrel(base, xctDispOf(nth(3, sh)), indexed, xctIdxNnP(c, nth(1, sh), idx)),
+			xctObjrel(base, xctDispOf(nth(3, sh)), indexed, idxNn),
 			alShr(alWrap((xctTyWidth(ty) + 7)), 3),
 		)
 		s, fx := xctRgReadWord(
@@ -3272,7 +3514,9 @@ func xctEvalLoad(c XaiCfgMap, op string, dsts []any, args []any) any {
 			func() any {
 				if (!(fv == nil)) {
 					return fv
-				} else if ((!alTruthy(indexed)) && alTruthy(xctMetaLoadP(c2, base, orel))) {
+				} else if ((!alTruthy(indexed)) &&
+					(alEqual(ty, "i64") || alEqual(ty, "u64")) &&
+					alTruthy(xctMetaLoadP(c2, base, orel, 8))) {
 					return xctMetaAv(v, orel)
 				} else {
 					return v
@@ -3302,25 +3546,25 @@ func xctEvalStore(c XaiCfgMap, op string, args []any) any {
 	ty := func() any { if alEqual(op, "l.store.wb") { return "val" }; return xctTypeOf(nth(0, args)) }()
 	base := xctOpnd(c, nth(0, sh))
 	idx := func() any { if alTruthy(indexed) { return xctOpnd(c, nth(1, sh)) }; return xctConst(0) }()
+	scav := func() any { if alTruthy(indexed) { return xctOpnd(c, nth(2, sh)) }; return xctConst(1) }()
 	dav := xctDispAv(c, nth(3, sh))
 	val := func() any { if (nth(4, sh) == nil) { return nil }; return xctOpnd(c, nth(4, sh)) }()
 	if (nth(4, sh) == nil) {
 		return xctViol(c, alCat(xctWhere(c), ": malformed ", op, " (no stored value)"))
-	} else if (!(alTruthy(xctAllP([]any{base, idx, dav, val})))) {
+	} else if (!(alTruthy(xctAllP([]any{base, idx, scav, dav, val})))) {
 		return c
 	} else {
-		c2 := xctAddrCheck(c, op, base, idx, dav)
+		c2a := xctAddrCheck(c, op, base, idx, dav)
+		c2 := func() any { if (alTruthy(indexed) && alTruthy(xctS(scav))) { return xctViol(c2a, alCat(xctWhere(c2a), ": secret scale in ", op, " (secret table lookup)")) }; return c2a }()
 		fx := alAnd(alEqual(ty, "i64"), func() any { return xctFx(val) })
 		w := alShr(alWrap((xctTyWidth(ty) + 7)), 3)
-		orel := xctOrelW(
-			xctObjrel(
-				base,
-				xctDispOf(nth(3, sh)),
-				indexed,
-				alAnd(indexed, func() any { return xctIdxNnP(c, nth(1, sh), idx) }),
-			),
-			w,
+		idxNn := alAnd(
+			indexed,
+			func() any {
+				return xctScaledIdxNnP(idx, xctIdxNnP(c, nth(1, sh), idx), xctIdxScale(nth(2, sh), scav))
+			},
 		)
+		orel := xctOrelW(xctObjrel(base, xctDispOf(nth(3, sh)), indexed, idxNn), w)
 		return xctHeapStore(
 			c2,
 			xctBaseIds(base),
@@ -3349,25 +3593,45 @@ func xctStoreTaint(c XaiCfgMap, v any) bool {
 		((!(xctRs(v) == nil)) && alHas(xctRs(v), "tcb")))
 }
 
-// Shift transfer: constant counts keep known bits and the shl/sar fixnum identity (block-local: it holds only while
-// the operand is currently a fixnum, which a later pass may widen); secret variable counts are sinks.
+// Shift transfer: 64-bit constants (count reduced mod 64 per AIR/ISA semantics) keep known bits and the
+// block-local shl/sar identity, plus non-wrapping public pure-scalar shl-3 metadata for UB back-propagation.
+// Narrow results can sign-extend, so keep only their taint. Secret variable counts remain sinks.
 func xctEvalShift(c XaiCfgMap, op string, dst string, args []any) any {
 	a := xctOpnd(c, nth(0, args))
-	k := xctImm(nth(1, args))
+	ki := xctImm(nth(1, args))
+	k := func() any { if (ki == nil) { return nil }; return (ki & 63) }()
 	cnt := xctOpnd(c, nth(1, args))
+	narrow := (xctTyWidth(alMapGetOr(alGet(c, "tys"), dst, "i64")) < 64)
 	if (!(alTruthy(xctAllP([]any{a, cnt})))) {
 		return c
 	} else if (k == nil) {
 		r0 := xctData([]any{a, cnt})
-		r := func() any { if (alEqual(op, "l.sar") && alTruthy(xctFx(a))) { return alPut(r0, 4, true) }; return r0 }()
+		r := func() any { if ((!alTruthy(narrow)) && alEqual(op, "l.sar") && alTruthy(xctFx(a))) { return alPut(r0, 4, true) }; return r0 }()
 		return xctDef(
 			func() any { if alTruthy(xctS(cnt)) { return xctViol(c, alCat(xctWhere(c), ": secret variable shift count in ", op)) }; return c }(),
 			dst,
 			r,
 		)
+	} else if alTruthy(narrow) {
+		return xctDef(c, dst, xctData([]any{a, cnt}))
 	} else if alEqual(op, "l.shl") {
-		c1 := func() any { if alTruthy(xctFx(a)) { return alPut(c, "cdefs", alPut(alGet(c, "cdefs"), alCat("sh3:", dst), xctVn(c, nth(0, args)))) }; return c }()
-		return xctDef(func() any { if (k == 3) { return c1 }; return c }(), dst, xctShlK(a, k))
+		x0 := nth(0, args)
+		c1 := func() any { if ((k == 3) && alTruthy(xctFx(a))) { return alPut(c, "cdefs", alPut(alGet(c, "cdefs"), alCat("sh3:", dst), xctVn(c, x0))) }; return c }()
+		c2 := func() any {
+			if ((k == 3) &&
+				symbolp(x0) &&
+				(!(x0 == nil)) &&
+				(!(alEq(x0, true))) &&
+				(!alTruthy(xctS(a))) &&
+				alTruthy(xctScalarP(a)) &&
+				alTruthy(xctNn(a)) &&
+				alTruthy(xctFx(a))) {
+				return alPut(c1, "cdefs", alPut(alGet(c1, "cdefs"), alCat("sh3u:", dst), []any{alStr(x0), xctVn(c, x0)}))
+			} else {
+				return c1
+			}
+		}()
+		return xctDef(c2, dst, xctShlK(a, k))
 	} else {
 		src := xctVn(c, nth(0, args))
 		orig := func() any { if (alEqual(op, "l.sar") && (k == 3) && (!(src == nil))) { return alGet(alGet(c, "cdefs"), alCat("sh3:", src)) }; return nil }()
@@ -3376,18 +3640,21 @@ func xctEvalShift(c XaiCfgMap, op string, dst string, args []any) any {
 	}
 }
 
-// Abstract sum a + b, non-negative when one operand (or its block-local alias) is non-negative and below a constant
-// (a "ub:" branch fact) and the other is a known constant below 2^16: their sum stays below 2^63, so it cannot wrap.
+// Abstract sum a + b for 64-bit pure scalars, non-negative when one operand (or its block-local alias) is non-negative
+// and below a constant (a "ub:" branch fact) and the other is a known constant below 2^16: their sum cannot wrap.
 func xctAddNn(c XaiCfgMap, xa any, a any, xb any, b any) any {
 	r := xctAddsub(a, b, nil)
 	ubP := func(x any, v any) bool {
 		vn := xctVn(c, x)
 		return (alTruthy(xctNn(v)) &&
+			(!alTruthy(xctS(v))) &&
 			((symbolp(x) && (!(x == nil)) && alHas(alGet(c, "facts"), alCat("ub:", alStr(x)))) ||
 				((!(vn == nil)) && alHas(alGet(c, "facts"), alCat("ub:", vn)))))
 	}
-	if ((alTruthy(ubP(xa, a)) && alTruthy(xctKnownP(b)) && alTruthy(xctNn(b))) ||
-		(alTruthy(ubP(xb, b)) && alTruthy(xctKnownP(a)) && alTruthy(xctNn(a)))) {
+	if (alTruthy(xctScalarP(a)) &&
+		alTruthy(xctScalarP(b)) &&
+		((alTruthy(ubP(xa, a)) && alTruthy(xctKnownP(b)) && alTruthy(xctNn(b))) ||
+			(alTruthy(ubP(xb, b)) && alTruthy(xctKnownP(a)) && alTruthy(xctNn(a))))) {
 		return xctWithNn(r)
 	} else {
 		return r
@@ -3458,31 +3725,57 @@ func xctOffNnP(c XaiCfgMap, vn string) bool {
 }
 
 // Binary arithmetic/logic transfer (add, sub, mul, and, or, xor; divisions and dynamic rotr32 counts are sinks on secrets).
+// Sub-64-bit integer results wrap and sign-extend to destination width, so fail closed on narrow widths.
 func xctEvalBinop(c XaiCfgMap, op string, dst string, args []any) any {
 	a := xctOpnd(c, nth(0, args))
 	b := xctOpnd(c, nth(1, args))
+	narrow := (xctTyWidth(alMapGetOr(alGet(c, "tys"), dst, "i64")) < 64)
 	if (!(alTruthy(xctAllP([]any{a, b})))) {
 		return c
 	} else if (alEqual(op, "l.add") || alEqual(op, "l.ptr.add")) {
-		return xctDef(
-			xctOffAlias(c, dst, nth(0, args), nth(1, args), nil),
-			dst,
-			xctAddNn(c, nth(0, args), a, nth(1, args), b),
-		)
+		if alTruthy(narrow) {
+			return xctDef(c, dst, xctData([]any{a, b}))
+		} else {
+			return xctDef(
+				xctOffAlias(c, dst, nth(0, args), nth(1, args), nil),
+				dst,
+				xctAddNn(c, nth(0, args), a, nth(1, args), b),
+			)
+		}
 	} else if alEqual(op, "l.sub") {
-		return xctDef(xctOffAlias(c, dst, nth(0, args), nth(1, args), true), dst, xctAddsub(a, b, true))
+		if alTruthy(narrow) {
+			return xctDef(c, dst, xctData([]any{a, b}))
+		} else {
+			return xctDef(xctOffAlias(c, dst, nth(0, args), nth(1, args), true), dst, xctAddsub(a, b, true))
+		}
 	} else if alEqual(op, "l.mul") {
-		return xctDef(c, dst, xctMul(a, b))
-	} else if alEqual(op, "l.and") {
 		return xctDef(
-			func() any { if (symbolp(nth(0, args)) && (!(nth(0, args) == nil)) && alTruthy(xctKnownP(b)) && (xctKo(b) == 7)) { return alPut(c, "cdefs", alPut(alGet(c, "cdefs"), alCat("t7:", dst), alStr(nth(0, args)))) }; return c }(),
+			c,
 			dst,
-			xctAnd(a, b),
+			func() any { if alTruthy(narrow) { return xctData([]any{a, b}) }; return xctMul(a, b) }(),
 		)
+	} else if alEqual(op, "l.and") {
+		if alTruthy(narrow) {
+			return xctDef(c, dst, xctData([]any{a, b}))
+		} else {
+			return xctDef(
+				func() any { if (symbolp(nth(0, args)) && (!(nth(0, args) == nil)) && alTruthy(xctKnownP(b)) && (xctKo(b) == 7)) { return alPut(c, "cdefs", alPut(alGet(c, "cdefs"), alCat("t7:", dst), alStr(nth(0, args)))) }; return c }(),
+				dst,
+				xctAnd(a, b),
+			)
+		}
 	} else if alEqual(op, "l.or") {
-		return xctDef(c, dst, xctOr(a, b))
+		return xctDef(
+			c,
+			dst,
+			func() any { if alTruthy(narrow) { return xctData([]any{a, b}) }; return xctOr(a, b) }(),
+		)
 	} else if alEqual(op, "l.xor") {
-		return xctDef(c, dst, xctXor(a, b))
+		return xctDef(
+			c,
+			dst,
+			func() any { if alTruthy(narrow) { return xctData([]any{a, b}) }; return xctXor(a, b) }(),
+		)
 	} else if (alEqual(op, "l.rotr32") && (xctImm(nth(1, args)) == nil) && alTruthy(xctS(b))) {
 		return xctDef(
 			xctViol(c, alCat(xctWhere(c), ": secret variable shift count in ", op)),
@@ -3513,51 +3806,82 @@ func xctEvalCmp(c XaiCfgMap, op string, dst string, args []any) any {
 		return c
 	} else {
 		same := ((!(va == nil)) && alEqual(va, vb))
-		c1 := func() any { if (symbolp(nth(0, args)) && (!(nth(0, args) == nil))) { return alPut(c, "cdefs", alPut(alGet(c, "cdefs"), dst, []any{alSub(op, 2, alLen(op)), alStr(nth(0, args)), b, va})) }; return c }()
+		c1 := func() any { if (symbolp(nth(0, args)) && (!(nth(0, args) == nil))) { return alPut(c, "cdefs", alPut(alGet(c, "cdefs"), dst, []any{alSub(op, 2, alLen(op)), alStr(nth(0, args)), b, va, a})) }; return c }()
 		return xctDef(c1, dst, xctBoolAv(xctCmpDecide(alSub(op, 2, alLen(op)), a, b, same), a, b))
 	}
 }
 
-// Copy-like and conversion transfers (val.bits, fix.word, refine, tag, zext/sext/trunc, unary ops, select).
+// Copy-like and conversion transfers (val.bits, fix.word, refine, addr, bitcast, tag, zext/sext/trunc, unary ops).
+// Sub-64-bit l.trunc, narrow l.not, narrow l.bitcast, and non-widening narrow l.zext sign-extend, so fail closed.
 func xctEvalUnop(c XaiCfgMap, op string, dst string, args []any) any {
-	a := xctOpnd(
-		c,
-		func() any { if (alEqual(op, "l.zext") || alEqual(op, "l.sext") || alEqual(op, "l.trunc")) { return xctLast(args) }; return alHead(args) }(),
-	)
-	if (a == nil) {
-		return c
-	} else if (alEqual(op, "l.val.bits") ||
-		alEqual(op, "l.fix.word") ||
-		alEqual(op, "h.refine") ||
-		alEqual(op, "l.addr") ||
-		alEqual(op, "l.bitcast")) {
-		return xctDef(xctLocAlias(c, dst, xctVn(c, alHead(args)), xctVnLocalP(c, alHead(args))), dst, a)
-	} else if alEqual(op, "l.tag") {
-		tg := (func() any { if (xctImm(nth(1, args)) == nil) { return 0 }; return xctImm(nth(1, args)) }() & 7)
-		return xctDef(
-			c,
-			dst,
-			xctWithPo(
-				xctMk(
-					xctS(a),
-					((xctKz(a) & 65528) | (tg ^ 7)),
-					((xctKo(a) & 65528) | tg),
-					xctHz(a),
-					nil,
-					xctRs(a),
-					nil,
-				),
-				xctPoAdd(xctPo(a), tg),
-			),
-		)
-	} else if alEqual(op, "l.zext") {
-		return xctDef(c, dst, xctZext(a, xctTyWidth(alMapGetOr(alGet(c, "tys"), alStr(xctLast(args)), "i64"))))
-	} else if alEqual(op, "l.trunc") {
-		return xctDef(c, dst, xctZext(a, xctTyWidth(xctTypeOf(alHead(args)))))
-	} else if alEqual(op, "l.not") {
-		return xctDef(c, dst, xctNot(a))
+	if (args == nil) {
+		return xctViol(c, alCat(xctWhere(c), ": malformed ", op, " (no operand)"))
 	} else {
-		return xctDef(c, dst, xctData([]any{a}))
+		lastP := (alEqual(op, "l.zext") ||
+			alEqual(op, "l.sext") ||
+			alEqual(op, "l.trunc") ||
+			alEqual(op, "l.bitcast"))
+		srcOp := func() any { if alTruthy(lastP) { return xctLast(args) }; return alHead(args) }()
+		a := xctOpnd(c, srcOp)
+		dty := alMapGetOr(alGet(c, "tys"), dst, "i64")
+		dw := xctTyWidth(dty)
+		narrow := (dw < 64)
+		if (a == nil) {
+			return c
+		} else if (alEqual(op, "l.val.bits") || alEqual(op, "l.fix.word") || alEqual(op, "h.refine")) {
+			return xctDef(xctLocAlias(c, dst, xctVn(c, srcOp), xctVnLocalP(c, srcOp)), dst, a)
+		} else if alEqual(op, "l.addr") {
+			pa := xctPo(a)
+			npo := func() any { if (numberp(pa) && (pa >= 0)) { return alWrap((pa - (pa & 7))) }; return nil }()
+			r := xctMk(xctS(a), (xctKz(a) | 7), (xctKo(a) & 65528), xctHz(a), xctFx(a), xctMemRs(a), nil)
+			return xctDef(
+				c,
+				dst,
+				xctWithPo(func() any { if alTruthy(xctNn(a)) { return xctWithNn(r) }; return r }(), npo),
+			)
+		} else if alEqual(op, "l.bitcast") {
+			tw := func() any { if (pairp(alTail(args)) && pairp(alHead(args))) { return xctTyWidth(xctTypeOf(alHead(args))) }; return 64 }()
+			if (alTruthy(narrow) || (tw < 64) || alEqual(dty, "f64") || alEqual(dty, "f32")) {
+				return xctDef(c, dst, xctData([]any{a}))
+			} else {
+				return xctDef(xctLocAlias(c, dst, xctVn(c, srcOp), xctVnLocalP(c, srcOp)), dst, a)
+			}
+		} else if alEqual(op, "l.tag") {
+			tg := (func() any { if (xctImm(nth(1, args)) == nil) { return 0 }; return xctImm(nth(1, args)) }() & 7)
+			return xctDef(
+				c,
+				dst,
+				xctWithPo(
+					xctMk(
+						xctS(a),
+						((xctKz(a) & 65528) | (tg ^ 7)),
+						((xctKo(a) & 65528) | tg),
+						xctHz(a),
+						nil,
+						xctRs(a),
+						nil,
+					),
+					xctPoAdd(xctPo(a), tg),
+				),
+			)
+		} else if alEqual(op, "l.zext") {
+			sw := xctTyWidth(alMapGetOr(alGet(c, "tys"), alStr(srcOp), "i64"))
+			return xctDef(
+				c,
+				dst,
+				func() any { if (alTruthy(narrow) && (sw >= dw)) { return xctData([]any{a}) }; return xctZext(a, sw) }(),
+			)
+		} else if alEqual(op, "l.trunc") {
+			return xctDef(c, dst, xctData([]any{a}))
+		} else if alEqual(op, "l.not") {
+			return xctDef(
+				c,
+				dst,
+				func() any { if alTruthy(narrow) { return xctData([]any{a}) }; return xctNot(a) }(),
+			)
+		} else {
+			return xctDef(c, dst, xctData([]any{a}))
+		}
 	}
 }
 
@@ -4116,18 +4440,61 @@ func xctEvalBr(c XaiCfgMap, args []any) XaiCfgMap {
 	}
 }
 
+// Extra "ub:" facts back-propagated from a block-local non-wrapping 64-bit shift y = x << 3 when y <= K < 2^16:
+// 0 <= x < 2^60 implies 0 <= 8*x = y < 2^16, so 0 <= x < 2^13 < 2^16.
+func xctSh3UbFacts(c XaiCfgMap, nm string, va any) []any {
+	cdefs := alGet(c, "cdefs")
+	sh := alOr(
+		alGet(cdefs, alCat("sh3u:", nm)),
+		func() any {
+			return func() any { if (va == nil) { return nil }; return alGet(cdefs, alCat("sh3u:", va)) }()
+		},
+	)
+	if (sh == nil) {
+		return nil
+	} else {
+		xnm := nth(0, sh)
+		xvn := nth(1, sh)
+		ov := xctTag0Refine(c, xnm, alGet(alGet(c, "vals"), xnm))
+		if ((!(ov == nil)) &&
+			(!alTruthy(xctS(ov))) &&
+			alTruthy(xctScalarP(ov)) &&
+			alTruthy(xctNn(ov)) &&
+			alTruthy(xctFx(ov))) {
+			if ((!(xvn == nil)) && (!(alEqual(xvn, xnm)))) {
+				vv := xctTag0Refine(c, xvn, alGet(alGet(c, "vals"), xvn))
+				if ((vv == nil) ||
+					((!alTruthy(xctS(vv))) &&
+						alTruthy(xctScalarP(vv)) &&
+						alTruthy(xctNn(vv)) &&
+						alTruthy(xctFx(vv)))) {
+					return []any{alCat("ub:", xnm), alCat("ub:", xvn)}
+				} else {
+					return []any{alCat("ub:", xnm)}
+				}
+			} else {
+				return []any{alCat("ub:", xnm)}
+			}
+		} else {
+			panic("non-exhaustive")
+		}
+	}
+}
+
 // Facts a br on a compare establishes: (then-names . else-names). x <u n or x <=u n with n non-negative proves x
-// non-negative on the edge where the comparison holds; a signed x < K or x <= K (or the failing edge of x >= K or
-// x > K) against a known constant K below 2^16 records "ub:x", an upper bound used by `xct-add-nn`, and the other
-// edge (x >= K or x > K with K >= 0) proves x non-negative; the true edge
-// of a tag test t == 0 with t = (l.and x (i 7)) in the same block records "t0:x" (x is a tagged fixnum word there).
+// non-negative on the edge where the comparison holds; a signed public pure-scalar compare x < K or x <= K (or the
+// failing edge of x >= K or x > K) against a public scalar K in [0, 2^16) records "ub:x" (plus "ub:orig" when x is a
+// block-local non-wrapping 64-bit orig << 3) and the other edge proves x non-negative; the true edge of a tag test
+// t == 0 with t = (l.and x (i 7)) in the same block records "t0:x" (x is a tagged fixnum word there).
 func xctBrFacts(c XaiCfgMap, condX any) struct{ Head []any; Tail []any } {
 	d := func() any { if (symbolp(condX) && (!(condX == nil)) && alHas(alGet(c, "bdefs"), alStr(condX))) { return alGet(alGet(c, "cdefs"), alStr(condX)) }; return nil }()
 	if (d == nil) {
 		return struct{ Head []any; Tail []any }{Head: nil, Tail: nil}
 	} else {
 		nm := nth(1, d)
+		b := nth(2, d)
 		va := nth(3, d)
+		a := nth(4, d)
 		both := func(pfx string) []any {
 			if ((!(va == nil)) && (!(alEqual(va, nm)))) {
 				return []any{alCat(pfx, nm), alCat(pfx, va)}
@@ -4135,25 +4502,41 @@ func xctBrFacts(c XaiCfgMap, condX any) struct{ Head []any; Tail []any } {
 				return []any{alCat(pfx, nm)}
 			}
 		}
+		ubs := func() []any {
+			return append(both("ub:"), xctSh3UbFacts(c, nm, va))
+		}
+		ufx := func() []any {
+			if ((!alTruthy(xctS(b))) &&
+				alTruthy(xctScalarP(b)) &&
+				alTruthy(xctFx(b)) &&
+				(!alTruthy(xctS(a))) &&
+				alTruthy(xctScalarP(a))) {
+				return append(both(""), both("fx:"))
+			} else {
+				return both("")
+			}
+		}
 		if (alEqual(alHead(d), "eq") &&
-			alTruthy(xctKnownP(nth(2, d))) &&
-			(xctKo(nth(2, d)) == 0) &&
+			alTruthy(xctKnownP(b)) &&
+			(xctKo(b) == 0) &&
 			alHas(alGet(c, "cdefs"), alCat("t7:", nm))) {
 			return struct{ Head []any; Tail []any }{Head: []any{alCat("t0:", alGet(alGet(c, "cdefs"), alCat("t7:", nm)))}, Tail: nil}
-		} else if (!(alTruthy(xctNn(nth(2, d))))) {
+		} else if (!alTruthy(xctNn(b))) {
 			return struct{ Head []any; Tail []any }{Head: nil, Tail: nil}
 		} else if (alEqual(alHead(d), "ult") || alEqual(alHead(d), "ule")) {
-			return struct{ Head []any; Tail []any }{Head: both(""), Tail: nil}
+			return struct{ Head []any; Tail []any }{Head: ufx(), Tail: nil}
 		} else if (alEqual(alHead(d), "uge") || alEqual(alHead(d), "ugt")) {
-			return struct{ Head []any; Tail []any }{Head: nil, Tail: both("")}
-		} else if (!((alTruthy(xctKnownP(nth(2, d))) || alTruthy(xctHz(nth(2, d)))) &&
-			(!(alTruthy(xctS(nth(2, d))))) &&
-			(xctRs(nth(2, d)) == nil))) {
+			return struct{ Head []any; Tail []any }{Head: nil, Tail: ufx()}
+		} else if (!((alTruthy(xctKnownP(b)) || alTruthy(xctHz(b))) &&
+			(!alTruthy(xctS(b))) &&
+			alTruthy(xctScalarP(b)) &&
+			(!alTruthy(xctS(a))) &&
+			alTruthy(xctScalarP(a)))) {
 			return struct{ Head []any; Tail []any }{Head: nil, Tail: nil}
 		} else if (alEqual(alHead(d), "lt") || alEqual(alHead(d), "le")) {
-			return struct{ Head []any; Tail []any }{Head: both("ub:"), Tail: both("")}
+			return struct{ Head []any; Tail []any }{Head: ubs(), Tail: both("")}
 		} else if (alEqual(alHead(d), "ge") || alEqual(alHead(d), "gt")) {
-			return struct{ Head []any; Tail []any }{Head: both(""), Tail: both("ub:")}
+			return struct{ Head []any; Tail []any }{Head: both(""), Tail: ubs()}
 		} else {
 			return struct{ Head []any; Tail []any }{Head: nil, Tail: nil}
 		}
@@ -4252,9 +4635,17 @@ func xctEvalTerm(c XaiCfgMap, term any) XaiCfgMap {
 	}
 }
 
-// True when fact key k ("x", "ub:x", "t0:x", optionally with an "@+k" offset) is about a value defs redefines.
+// True when fact key k ("x", "ub:x", "t0:x", "fx:x", optionally with an "@+k" offset) is about a value defs redefines.
 func xctFactRedefP(defs XctAmap, k string) bool {
-	k1 := func() any { if (alTruthy(xavStrStartsWithP(k, "ub:")) || alTruthy(xavStrStartsWithP(k, "t0:"))) { return alSub(k, 3, alLen(k)) }; return k }()
+	k1 := func() any {
+		if (alTruthy(xavStrStartsWithP(k, "ub:")) ||
+			alTruthy(xavStrStartsWithP(k, "t0:")) ||
+			alTruthy(xavStrStartsWithP(k, "fx:"))) {
+			return alSub(k, 3, alLen(k))
+		} else {
+			return k
+		}
+	}()
 	atI := stringFind(k1, "@+", 0)
 	return (alHas(defs, k) || alHas(defs, k1) || ((atI >= 0) && alHas(defs, alSub(k1, 0, atI))))
 }

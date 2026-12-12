@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 75 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 84 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -18,6 +18,16 @@ fn al_truthy<T: AlienTruthy + ?Sized>(x: &T) -> bool { x.is_alien_truthy() }
 fn al_or<T: AlienTruthy>(a: T, b: impl FnOnce() -> T) -> T { if a.is_alien_truthy() { a } else { b() } } // first non-nil operand
 fn al_mod(a: i64, b: i64) -> i64 { let m = a % b; if m != 0 && ((m < 0) != (b < 0)) { m + b } else { m } } // floored
 fn al_wrap(x: i64) -> i64 { (x << 3) >> 3 } // fixnum ops wrap at 61 bits
+
+/// True when r is an encodable AArch64 register index in 0..31.
+pub fn xca_reg_ok_p(r: Val) -> bool {
+    (if al_truthy(&(fixnump(r))) { ((r >= 0) && (r <= 31)) } else { None })
+}
+
+/// True when k is a fixnum in [lo, hi].
+pub fn xca_imm_ok_p(k: Val, lo: i64, hi: i64) -> bool {
+    (if al_truthy(&(fixnump(k))) { ((k >= lo) && (k <= hi)) } else { None })
+}
 
 /// Value of operand register r where 31 encodes xzr.
 pub fn xca_rz(st: Val, r: i64) -> Val {
@@ -60,7 +70,7 @@ pub fn xca_tc_off(b: Val, disp: i64) -> Val {
         (xav_list_len(map_keys(rs)) == 1) &&
         numberp(xct_po(b)) &&
         xct_so(b).is_none()) {
-        al_wrap((xct_po(b) + disp))
+        xcb_fx_add(xct_po(b), disp)
     } else {
         None
     }
@@ -252,10 +262,20 @@ pub fn xca_step_movw(c: XaiCfgMap, st: Val, ins: Val, idx: i64) -> Val {
     let d = nth(1, ins);
     let imm = nth(2, ins);
     let hw = nth(3, ins);
-    let u = (imm * xca_pow16(hw));
-    let old = xca_rz(st, d);
-    let r = (if al_eq(op, sym("movz")) { xca_wide_av(u, (if (hw == 0) { imm } else { 0 })) } else { (if al_eq(op, sym("movn")) { xca_wide_av((-1 - u), (if (hw == 0) { (imm ^ 65535) } else { 65535 })) } else { (if ((hw == 0) && al_truthy(&(xct_hz(old)))) { xca_keep_rs(xct_const(imm), old) } else { (if (hw == 0) { xca_keep_rs(xct_mk(xct_s(old), (imm ^ 65535), imm, None, None, None, None), old) } else { (if al_truthy(&(xct_known_p(old))) { xca_keep_rs(xca_wide_av((xct_ko(old) + u), xct_ko(old)), old) } else { (if (hw == 3) { xca_keep_rs(xca_movk_top(old, imm), old) } else { xca_keep_rs(xct_mk(xct_s(old), xct_kz(old), xct_ko(old), None, None, None, None), old) }) }) }) }) }) });
-    (c, xca_wz(st, d, r, xcb_fresh(idx)), 0, None)
+    if (!((xav_list_len(ins) == 4) &&
+        al_truthy(&(xca_reg_ok_p(d))) &&
+        al_truthy(&(xca_imm_ok_p(imm, 0, 65535))) &&
+        al_truthy(&(xca_imm_ok_p(hw, 0, 3))))) {
+        (xct_viol(
+            c,
+            concat(xcb_where(c, idx), ": invalid AArch64 register or wide-move operand in ", op.to_string(), " (fail closed)")
+        ), st, 3, None)
+    } else {
+        let u = (imm * xca_pow16(hw));
+        let old = xca_rz(st, d);
+        let r = (if al_eq(op, sym("movz")) { xca_wide_av(u, (if (hw == 0) { imm } else { 0 })) } else { (if al_eq(op, sym("movn")) { xca_wide_av((-1 - u), (if (hw == 0) { (imm ^ 65535) } else { 65535 })) } else { (if ((hw == 0) && al_truthy(&(xct_hz(old)))) { xca_keep_rs(xct_const(imm), old) } else { (if (hw == 0) { xca_keep_rs(xct_mk(xct_s(old), (imm ^ 65535), imm, None, None, None, None), old) } else { (if al_truthy(&(xct_known_p(old))) { xca_keep_rs(xca_wide_av((xct_ko(old) + u), xct_ko(old)), old) } else { (if (hw == 3) { xca_keep_rs(xca_movk_top(old, imm), old) } else { xca_keep_rs(xct_mk(xct_s(old), xct_kz(old), xct_ko(old), None, None, None, None), old) }) }) }) }) }) });
+        (c, xca_wz(st, d, r, xcb_fresh(idx)), 0, None)
+    }
 }
 
 /// Apply a constant shift kind ("lsl" / "lsr" / "asr") by k to av; a known small constant stays an exact constant. A
@@ -342,82 +362,118 @@ pub fn xca_step_alu(c: XaiCfgMap, st: Val, ins: Val, idx: i64) -> Val {
     let ext = (al_eq(op, sym("add-ext")) || al_eq(op, sym("sub-ext")));
     let n = (if al_truthy(&(unary)) { 31 } else { nth(2, ins) });
     let m = (if al_truthy(&(unary)) { nth(2, ins) } else { nth(3, ins) });
-    let fam = (if al_eq(op, sym("mvn-r")) { "orn" } else { (if al_eq(op, sym("neg-r")) { "sub" } else { xca_alu_fam(op) }) });
-    let a = (if al_truthy(&(ext)) { xcb_reg(st, n) } else { xca_rz(st, n) });
     let kind = xca_sh_kind(op);
-    let b = (if kind.is_none() { xca_rz(st, m) } else { xca_shift_av(xca_rz(st, m), kind, nth(4, ins)) });
-    let same = (
-        kind.is_none() &&
-        (
-            (!al_truthy(&(ext))) &&
-            ((!al_truthy(&(unary))) && ((n == m) && ((!(n == 31)) && ((fam == "sub") || (fam == "eor")))))
-        )
-    );
-    let r = (if al_truthy(&(same)) { xct_const(0) } else { xca_alu2(fam, a, b) });
-    let st1 = if (al_truthy(&(ext)) && (d == 31)) {
-        xcb_set(st, 31, r)
+    let ok = if (xav_list_len(ins) == (if al_truthy(&(unary)) { 3 } else { (if (!kind.is_none()) { 5 } else { 4 }) })) {
+        if al_truthy(&(xca_reg_ok_p(d))) {
+            if al_truthy(&(xca_reg_ok_p(n))) {
+                if al_truthy(&(xca_reg_ok_p(m))) {
+                    (if kind.is_none() { true } else { xca_imm_ok_p(nth(4, ins), 0, 63) })
+                } else {
+                    None
+                }
+            } else {
+                None
+            }
+        } else {
+            None
+        }
     } else {
-        xca_wz(st, d, r, xcb_fresh(idx))
+        None
     };
-    if al_eq(op, sym("subs-r")) {
-        let va0 = (if ((n == 31) || (d == n)) { None } else { xcb_vn(st, n) });
-        let need_vn = ((!(n == 31)) && ((!(d == n)) && va0.is_none()));
-        let va = (if al_truthy(&(need_vn)) { concat("n", idx.to_string()) } else { va0 });
-        let st2 = (if al_truthy(&(need_vn)) { xcb_set_vn(st1, n, a, va) } else { st1 });
-        (c, xcb_set_flags_xk(
-            st2,
-            al_or(xct_s(a), || xct_s(b)),
-            xcb_cmp_src(a, b, same),
-            (if va.is_none() { None } else { cons(va, xcb_bnd(b)) }),
-            xcb_small_k(b)
-        ), 0, None)
-    } else if al_eq(op, sym("adds-r")) {
-        (c, xcb_set_flags(st1, al_or(xct_s(a), || xct_s(b)), xcb_arith_src(r)), 0, None)
+    if (!al_truthy(&(ok))) {
+        (xct_viol(
+            c,
+            concat(xcb_where(c, idx), ": invalid AArch64 register or shift operand in ", op.to_string(), " (fail closed)")
+        ), st, 3, None)
     } else {
-        (c, st1, 0, None)
+        let fam = (if al_eq(op, sym("mvn-r")) { "orn" } else { (if al_eq(op, sym("neg-r")) { "sub" } else { xca_alu_fam(op) }) });
+        let a = (if al_truthy(&(ext)) { xcb_reg(st, n) } else { xca_rz(st, n) });
+        let b = (if kind.is_none() { xca_rz(st, m) } else { xca_shift_av(xca_rz(st, m), kind, nth(4, ins)) });
+        let same = (
+            kind.is_none() &&
+            (
+                (!al_truthy(&(ext))) &&
+                ((!al_truthy(&(unary))) && ((n == m) && ((!(n == 31)) && ((fam == "sub") || (fam == "eor")))))
+            )
+        );
+        let r = (if al_truthy(&(same)) { xct_const(0) } else { xca_alu2(fam, a, b) });
+        let st1 = if (al_truthy(&(ext)) && (d == 31)) {
+            xcb_set(st, 31, r)
+        } else {
+            xca_wz(st, d, r, xcb_fresh(idx))
+        };
+        if al_eq(op, sym("subs-r")) {
+            let va0 = (if ((n == 31) || (d == n)) { None } else { xcb_vn(st, n) });
+            let need_vn = ((!(n == 31)) && ((!(d == n)) && va0.is_none()));
+            let va = (if al_truthy(&(need_vn)) { concat("n", idx.to_string()) } else { va0 });
+            let st2 = (if al_truthy(&(need_vn)) { xcb_set_vn(st1, n, a, va) } else { st1 });
+            (c, xcb_set_flags_xk(
+                st2,
+                al_or(xct_s(a), || xct_s(b)),
+                xcb_cmp_src(a, b, same),
+                (if va.is_none() { None } else { cons(va, xcb_bnd(b)) }),
+                xcb_small_k(b)
+            ), 0, None)
+        } else if al_eq(op, sym("adds-r")) {
+            (c, xcb_set_flags(st1, al_or(xct_s(a), || xct_s(b)), xcb_arith_src(r)), 0, None)
+        } else {
+            (c, st1, 0, None)
+        }
     }
 }
 
-/// Immediate add/sub (rn and rd 31 = sp; the flag-setting forms write xzr), with exact stack-offset tracking.
+/// Immediate add/sub (rn and rd 31 = sp; the flag-setting forms write xzr), with exact stack-offset tracking
+/// and strict AArch64 0..4095 imm12 and 0..31 register validation before scaling or negation.
 pub fn xca_step_addi(c: XaiCfgMap, st: Val, ins: Val, idx: i64) -> Val {
     let op = head(ins);
     let s = op.to_string();
-    let fl = (
-        al_eq(op, sym("adds-i")) ||
-        (al_eq(op, sym("adds-i12")) || (al_eq(op, sym("subs-i")) || al_eq(op, sym("subs-i12"))))
-    );
-    let sub_p = xav_str_starts_with_p(s, "sub");
-    let k0 = if al_truthy(&(xav_str_ends_with_p(s, "12"))) {
-        al_wrap((nth(3, ins) * 4096))
-    } else {
-        nth(3, ins)
-    };
-    let k = (if al_truthy(&(sub_p)) { al_wrap((0 - k0)) } else { k0 });
     let d = nth(1, ins);
-    let a = xcb_reg(st, nth(2, ins));
-    let b = xct_const(k0);
-    let r = xcb_so_imm(xct_addsub(a, b, sub_p), a, k);
-    let st1 = (if al_truthy(&(fl)) { xca_wz(st, d, r, xcb_fresh(idx)) } else { (if (d == 31) { xcb_set(st, 31, r) } else { xcb_off_vn(
-        xcb_set_vn(st, d, r, xcb_fresh(idx)),
-        (if (nth(2, ins) == 31) { None } else { xcb_vn(st, nth(2, ins)) }),
-        k,
-        idx
-    ) }) });
-    if al_truthy(&(fl)) {
-        let rn = nth(2, ins);
-        let va0 = (if ((rn == 31) || (d == rn)) { None } else { xcb_vn(st, rn) });
-        let need_vn = (if al_truthy(&(sub_p)) { ((!(rn == 31)) && ((!(d == rn)) && va0.is_none())) } else { None });
-        let va = (if al_truthy(&(need_vn)) { concat("n", idx.to_string()) } else { va0 });
-        let st2 = (if al_truthy(&(need_vn)) { xcb_set_vn(st1, rn, a, va) } else { st1 });
-        (c, xcb_set_flags_xk(
-            st2,
-            xct_s(a),
-            (if al_truthy(&(sub_p)) { xcb_cmp_src(a, b, None) } else { xcb_arith_src(r) }),
-            (if (al_truthy(&(sub_p)) && (!va.is_none())) { cons(va, xcb_bnd(b)) } else { None }),
-            (if al_truthy(&(sub_p)) { xcb_small_k(b) } else { None })
-        ), 0, None)
+    let rn = nth(2, ins);
+    let imm = nth(3, ins);
+    if (!((xav_list_len(ins) == 4) &&
+        al_truthy(&(xca_reg_ok_p(d))) &&
+        al_truthy(&(xca_reg_ok_p(rn))) &&
+        al_truthy(&(xca_imm_ok_p(imm, 0, 4095))))) {
+        (xct_viol(
+            c,
+            concat(xcb_where(c, idx), ": invalid register or imm12 out of AArch64 0..4095 range in ", s, " (fail closed)")
+        ), st, 3, None)
     } else {
-        (c, st1, 0, None)
+        let fl = (
+            al_eq(op, sym("adds-i")) ||
+            (al_eq(op, sym("adds-i12")) || (al_eq(op, sym("subs-i")) || al_eq(op, sym("subs-i12"))))
+        );
+        let sub_p = xav_str_starts_with_p(s, "sub");
+        let k0 = (if al_truthy(&(xav_str_ends_with_p(s, "12"))) { al_wrap((imm * 4096)) } else { imm });
+        let k = (if al_truthy(&(sub_p)) { al_wrap((0 - k0)) } else { k0 });
+        let a = xcb_reg(st, rn);
+        let b = xct_const(k0);
+        let r = xcb_so_imm(xct_addsub(a, b, sub_p), a, k);
+        if ((!al_truthy(&(fl))) && (d == 31) && (!xct_so(a).is_none()) && xct_so(r).is_none()) {
+            (xct_viol(c, concat(xcb_where(c, idx), ": sp arithmetic offset overflow (fail closed)")), st, 3, None)
+        } else {
+            let st1 = (if al_truthy(&(fl)) { xca_wz(st, d, r, xcb_fresh(idx)) } else { (if (d == 31) { xcb_set(st, 31, r) } else { xcb_off_vn(
+                xcb_set_vn(st, d, r, xcb_fresh(idx)),
+                (if (rn == 31) { None } else { xcb_vn(st, rn) }),
+                k,
+                idx
+            ) }) });
+            if al_truthy(&(fl)) {
+                let va0 = (if ((rn == 31) || (d == rn)) { None } else { xcb_vn(st, rn) });
+                let need_vn = (if al_truthy(&(sub_p)) { ((!(rn == 31)) && ((!(d == rn)) && va0.is_none())) } else { None });
+                let va = (if al_truthy(&(need_vn)) { concat("n", idx.to_string()) } else { va0 });
+                let st2 = (if al_truthy(&(need_vn)) { xcb_set_vn(st1, rn, a, va) } else { st1 });
+                (c, xcb_set_flags_xk(
+                    st2,
+                    xct_s(a),
+                    (if al_truthy(&(sub_p)) { xcb_cmp_src(a, b, None) } else { xcb_arith_src(r) }),
+                    (if (al_truthy(&(sub_p)) && (!va.is_none())) { cons(va, xcb_bnd(b)) } else { None }),
+                    (if al_truthy(&(sub_p)) { xcb_small_k(b) } else { None })
+                ), 0, None)
+            } else {
+                (c, st1, 0, None)
+            }
+        }
     }
 }
 
@@ -426,44 +482,103 @@ pub fn xca_step_addi(c: XaiCfgMap, st: Val, ins: Val, idx: i64) -> Val {
 pub fn xca_step_bm(c: XaiCfgMap, st: Val, ins: Val, idx: i64) -> Val {
     let op = head(ins);
     let s = op.to_string();
-    let n = (if al_truthy(&(xav_str_ends_with_p(s, "0"))) { 0 } else { 1 });
-    let mask = xca_bm_av(n, nth(3, ins), nth(4, ins));
-    let a = xca_rz(st, nth(2, ins));
-    let r = (if al_truthy(&(xav_str_starts_with_p(s, "and"))) { xct_and(a, mask) } else { (if al_truthy(&(xav_str_starts_with_p(s, "orr"))) { xct_or(a, mask) } else { xct_xor(a, mask) }) });
-    (c, if (nth(1, ins) == 31) {
-        xcb_set(st, 31, xct_with_rs(r, xct_rs(r), None))
+    let d = nth(1, ins);
+    let rn = nth(2, ins);
+    let immr = nth(3, ins);
+    let imms = nth(4, ins);
+    if (!((xav_list_len(ins) == 5) &&
+        al_truthy(&(xca_reg_ok_p(d))) &&
+        al_truthy(&(xca_reg_ok_p(rn))) &&
+        al_truthy(&(xca_imm_ok_p(immr, 0, 63))) &&
+        al_truthy(&(xca_imm_ok_p(imms, 0, 63))))) {
+        (xct_viol(
+            c,
+            concat(xcb_where(c, idx), ": invalid AArch64 logical bitmask operand in ", s, " (fail closed)")
+        ), st, 3, None)
     } else {
-        xcb_set_vn(st, nth(1, ins), r, xcb_fresh(idx))
-    }, 0, None)
+        let n = (if al_truthy(&(xav_str_ends_with_p(s, "0"))) { 0 } else { 1 });
+        let mask = xca_bm_av(n, immr, imms);
+        let a = xca_rz(st, rn);
+        let r = (if al_truthy(&(xav_str_starts_with_p(s, "and"))) { xct_and(a, mask) } else { (if al_truthy(&(xav_str_starts_with_p(s, "orr"))) { xct_or(a, mask) } else { xct_xor(a, mask) }) });
+        (c, if (d == 31) {
+            xcb_set(st, 31, xct_with_rs(r, xct_rs(r), None))
+        } else {
+            xcb_set_vn(st, d, r, xcb_fresh(idx))
+        }, 0, None)
+    }
 }
 
-/// ubfm/sbfm: lsr/asr/lsl aliases are exact shifts (with the block-local (asr (lsl x 3) 3) == x identity), ubfx and
-/// ubfiz are masks plus shifts, sign extensions keep their low known bits, and other bitfields are plain data flow.
+/// ubfm/sbfm: lsr/asr/lsl aliases are exact shifts (with the block-local (asr (lsl x 3) 3) == x identity and
+/// non-wrapping public pure-scalar source VN minting for lsl #3 UB back-propagation), ubfx and ubfiz are masks plus
+/// shifts, sign extensions keep their low known bits, and other bitfields are plain data flow.
 pub fn xca_step_bfm(c: XaiCfgMap, st: Val, ins: Val, idx: i64) -> Val {
     let sg = al_eq(head(ins), sym("sbfm"));
     let d = nth(1, ins);
+    let s = nth(2, ins);
     let immr = nth(3, ins);
     let imms = nth(4, ins);
-    let a = xca_rz(st, nth(2, ins));
-    let vn = (if (nth(2, ins) == 31) { None } else { xcb_vn(st, nth(2, ins)) });
-    let lsl_k = if ((!al_truthy(&(sg))) && (imms < 63) && (al_wrap((imms + 1)) == immr)) {
-        al_wrap((64 - immr))
+    if (!((xav_list_len(ins) == 5) &&
+        al_truthy(&(xca_reg_ok_p(d))) &&
+        al_truthy(&(xca_reg_ok_p(s))) &&
+        al_truthy(&(xca_imm_ok_p(immr, 0, 63))) &&
+        al_truthy(&(xca_imm_ok_p(imms, 0, 63))))) {
+        (xct_viol(
+            c,
+            concat(xcb_where(c, idx), ": invalid AArch64 bitfield operand in ", head(ins).to_string(), " (fail closed)")
+        ), st, 3, None)
     } else {
-        -1
-    };
-    let orig = if (al_truthy(&(sg)) && (imms == 63) && (immr == 3) && (!vn.is_none())) {
-        (al_at(st, 3)).get(concat("h", vn.to_string()))
-    } else {
-        None
-    };
-    let nvn = (if orig.is_none() { xcb_fresh(idx) } else { orig });
-    let r = (if ((imms == 63) && al_truthy(&(sg))) { xct_shr_k(a, immr, true) } else { (if (imms == 63) { xca_shift_av(a, "lsr", immr) } else { (if (lsl_k >= 0) { xct_shl_k(a, lsl_k) } else { (if al_truthy(&(sg)) { xca_sext(a, immr, imms) } else { (if (imms >= immr) { xca_ubfx(xca_shift_av(a, "lsr", immr), al_wrap((al_wrap((imms - immr)) + 1))) } else { xct_shl_k(xca_ubfx(a, al_wrap((imms + 1))), al_wrap((64 - immr))) }) }) }) }) });
-    let st1 = xca_wz(st, d, r, nvn);
-    (c, if ((lsl_k == 3) && al_truthy(&(xct_fx(a))) && (!vn.is_none()) && (!(d == 31))) {
-        xcb_set_sh3(st1, nvn, vn)
-    } else {
-        st1
-    }, 0, None)
+        let a = xca_rz(st, s);
+        let vn0 = (if (s == 31) { None } else { xcb_vn(st, s) });
+        let lsl_k = if ((!al_truthy(&(sg))) && (imms < 63) && (al_wrap((imms + 1)) == immr)) {
+            al_wrap((64 - immr))
+        } else {
+            -1
+        };
+        let mint = if (lsl_k == 3) {
+            if vn0.is_none() {
+                if (!(s == 31)) {
+                    if (!(d == 31)) {
+                        if (!(d == s)) {
+                            if al_truthy(&(xct_nn(a))) {
+                                if al_truthy(&(xct_fx(a))) {
+                                    (if (!al_truthy(&(xct_s(a)))) { xct_scalar_p(a) } else { None })
+                                } else {
+                                    None
+                                }
+                            } else {
+                                None
+                            }
+                        } else {
+                            None
+                        }
+                    } else {
+                        None
+                    }
+                } else {
+                    None
+                }
+            } else {
+                None
+            }
+        } else {
+            None
+        };
+        let vn = (if al_truthy(&(mint)) { concat("s", idx.to_string()) } else { vn0 });
+        let st0 = (if al_truthy(&(mint)) { xcb_set_vn(st, s, a, vn) } else { st });
+        let orig = if (al_truthy(&(sg)) && (imms == 63) && (immr == 3) && (!vn.is_none())) {
+            (al_at(st0, 3)).get(concat("h", vn.to_string()))
+        } else {
+            None
+        };
+        let nvn = (if orig.is_none() { xcb_fresh(idx) } else { orig });
+        let r = (if ((imms == 63) && al_truthy(&(sg))) { xct_shr_k(a, immr, true) } else { (if (imms == 63) { xca_shift_av(a, "lsr", immr) } else { (if (lsl_k >= 0) { xct_shl_k(a, lsl_k) } else { (if al_truthy(&(sg)) { xca_sext(a, immr, imms) } else { (if (imms >= immr) { xca_ubfx(xca_shift_av(a, "lsr", immr), al_wrap((al_wrap((imms - immr)) + 1))) } else { xct_shl_k(xca_ubfx(a, al_wrap((imms + 1))), al_wrap((64 - immr))) }) }) }) }) });
+        let st1 = xca_wz(st0, d, r, nvn);
+        (c, if ((lsl_k == 3) && al_truthy(&(xct_fx(a))) && (!vn.is_none()) && (!(d == 31))) {
+            xcb_set_sh3(st1, nvn, vn)
+        } else {
+            st1
+        }, 0, None)
+    }
 }
 
 /// Keep the low w bits of a (ubfx / uxtb / uxth / uxtw): non-negative, and a fixnum when w <= 60; a stack address
@@ -489,9 +604,26 @@ pub fn xca_sext(a: Val, immr: i64, imms: i64) -> Val {
 /// Constant rotates (ror-i32 zero-extends), bit reversal, byte reversal and count-leading-zeros: data flow.
 pub fn xca_step_bits(c: XaiCfgMap, st: Val, ins: Val, idx: i64) -> Val {
     let op = head(ins);
-    let a = xca_rz(st, nth(2, ins));
-    let r = (if al_eq(op, sym("clz")) { xct_mk(xct_s(a), 65408, 0, true, true, None, None) } else { (if (al_eq(op, sym("ror-i32")) || al_eq(op, sym("rev32"))) { xct_zext(xct_data(vec![a]), 32) } else { xct_data(vec![a]) }) });
-    (c, xca_wz(st, nth(1, ins), r, xcb_fresh(idx)), 0, None)
+    let d = nth(1, ins);
+    let s = nth(2, ins);
+    let rot = (al_eq(op, sym("ror-i32")) || al_eq(op, sym("ror-i64")));
+    let lim = (if al_eq(op, sym("ror-i32")) { 31 } else { 63 });
+    if (!(al_truthy(&(xca_reg_ok_p(d))) &&
+        al_truthy(&(xca_reg_ok_p(s))) &&
+        al_truthy(&(if al_truthy(&(rot)) {
+            (if (xav_list_len(ins) == 4) { xca_imm_ok_p(nth(3, ins), 0, lim) } else { None })
+        } else {
+            (xav_list_len(ins) == 3)
+        })))) {
+        (xct_viol(
+            c,
+            concat(xcb_where(c, idx), ": invalid AArch64 register or rotate operand in ", op.to_string(), " (fail closed)")
+        ), st, 3, None)
+    } else {
+        let a = xca_rz(st, s);
+        let r = (if al_eq(op, sym("clz")) { xct_mk(xct_s(a), 65408, 0, true, true, None, None) } else { (if (al_eq(op, sym("ror-i32")) || al_eq(op, sym("rev32"))) { xct_zext(xct_data(vec![a]), 32) } else { xct_data(vec![a]) }) });
+        (c, xca_wz(st, d, r, xcb_fresh(idx)), 0, None)
+    }
 }
 
 /// Record block-local fixnum*k (0..8) multiply tag so smulh+mul+cmp-r-asr63 proves no signed 64-bit overflow.
@@ -514,43 +646,54 @@ pub fn xca_step_mul(c: XaiCfgMap, st: Val, ins: Val, idx: i64) -> Val {
     let d = nth(1, ins);
     let rn = nth(2, ins);
     let rm = nth(3, ins);
-    let a = xca_rz(st, rn);
-    let b = xca_rz(st, rm);
-    let acc = if (al_eq(op, sym("madd")) || al_eq(op, sym("msub"))) {
-        xca_rz(st, nth(4, ins))
+    let m4 = (al_eq(op, sym("madd")) || al_eq(op, sym("msub")));
+    if (!(al_truthy(&(xca_reg_ok_p(d))) &&
+        al_truthy(&(xca_reg_ok_p(rn))) &&
+        al_truthy(&(xca_reg_ok_p(rm))) &&
+        al_truthy(&(if al_truthy(&(m4)) {
+            (if (xav_list_len(ins) == 5) { xca_reg_ok_p(nth(4, ins)) } else { None })
+        } else {
+            (xav_list_len(ins) == 4)
+        })))) {
+        (xct_viol(
+            c,
+            concat(xcb_where(c, idx), ": invalid AArch64 register operand in ", op.to_string(), " (fail closed)")
+        ), st, 3, None)
     } else {
-        None
-    };
-    let div = (al_eq(op, sym("sdiv")) || (al_eq(op, sym("udiv")) || al_eq(op, sym("udiv32"))));
-    let vsh = (
-        al_eq(op, sym("lslv")) ||
-        (
-            al_eq(op, sym("lsrv")) ||
-            (al_eq(op, sym("asrv")) || (al_eq(op, sym("rorv")) || al_eq(op, sym("rorv32"))))
-        )
-    );
-    let c1 = (if (al_truthy(&(div)) && (al_truthy(&(xct_s(a))) || al_truthy(&(xct_s(b))))) { xct_viol(c, concat(xcb_where(c, idx), ": secret operand to variable-latency ", op.to_string())) } else { (if (al_truthy(&(vsh)) && al_truthy(&(xct_s(b)))) { xct_viol(c, concat(xcb_where(c, idx), ": secret variable shift count in ", op.to_string())) } else { c }) });
-    let ftag = if (al_eq(op, sym("mul")) || al_eq(op, sym("smulh"))) {
-        xca_mul_fix_tag(st, rn, a, rm, b)
-    } else {
-        None
-    };
-    let r = (if al_eq(op, sym("mul")) { (if (al_truthy(&(xct_known_p(b))) && (xct_ko(b) == 8)) { xct_shl_k(a, 3) } else { (if (al_truthy(&(xct_known_p(a))) && (xct_ko(a) == 8)) { xct_shl_k(b, 3) } else { xct_mul(a, b) }) }) } else { (if al_eq(op, sym("madd")) { xct_addsub(acc, xct_mul(a, b), None) } else { (if al_eq(op, sym("msub")) { xct_addsub(acc, xct_mul(a, b), true) } else { (if (al_truthy(&(vsh)) && al_truthy(&(xct_known_p(b)))) { xca_vshift_k(op, a, (xct_ko(b) & (if al_eq(op, sym("rorv32")) { 31 } else { 63 }))) } else { (if (al_eq(op, sym("asrv")) && al_truthy(&(xct_fx(a)))) { map_put(xct_data(vec![a, b]), 4, true) } else { (if (al_eq(op, sym("udiv32")) ||
-        al_eq(op, sym("rorv32")) ||
-        al_truthy(&(xav_str_starts_with_p(op.to_string(), "crc32c")))) { xct_zext(xct_data(vec![a, b]), 32) } else { xct_data(vec![a, b]) }) }) }) }) }) });
-    let nvn = xcb_fresh(idx);
-    let st1 = xca_wz(st, d, r, nvn);
-    let st2 = if ((!ftag.is_none()) && (!(d == 31))) {
-        vec![
-            al_at(st1, 0),
-            al_at(st1, 1),
-            al_at(st1, 2),
-            map_put(al_at(st1, 3), concat((if al_eq(op, sym("smulh")) { "mh" } else { "ml" }), nvn.to_string()), ftag)
-        ]
-    } else {
-        st1
-    };
-    (c1, st2, 0, None)
+        let a = xca_rz(st, rn);
+        let b = xca_rz(st, rm);
+        let acc = (if al_truthy(&(m4)) { xca_rz(st, nth(4, ins)) } else { None });
+        let div = (al_eq(op, sym("sdiv")) || (al_eq(op, sym("udiv")) || al_eq(op, sym("udiv32"))));
+        let vsh = (
+            al_eq(op, sym("lslv")) ||
+            (
+                al_eq(op, sym("lsrv")) ||
+                (al_eq(op, sym("asrv")) || (al_eq(op, sym("rorv")) || al_eq(op, sym("rorv32"))))
+            )
+        );
+        let c1 = (if (al_truthy(&(div)) && (al_truthy(&(xct_s(a))) || al_truthy(&(xct_s(b))))) { xct_viol(c, concat(xcb_where(c, idx), ": secret operand to variable-latency ", op.to_string())) } else { (if (al_truthy(&(vsh)) && al_truthy(&(xct_s(b)))) { xct_viol(c, concat(xcb_where(c, idx), ": secret variable shift count in ", op.to_string())) } else { c }) });
+        let ftag = if (al_eq(op, sym("mul")) || al_eq(op, sym("smulh"))) {
+            xca_mul_fix_tag(st, rn, a, rm, b)
+        } else {
+            None
+        };
+        let r = (if al_eq(op, sym("mul")) { (if (al_truthy(&(xct_known_p(b))) && (xct_ko(b) == 8)) { xct_shl_k(a, 3) } else { (if (al_truthy(&(xct_known_p(a))) && (xct_ko(a) == 8)) { xct_shl_k(b, 3) } else { xct_mul(a, b) }) }) } else { (if al_eq(op, sym("madd")) { xct_addsub(acc, xct_mul(a, b), None) } else { (if al_eq(op, sym("msub")) { xct_addsub(acc, xct_mul(a, b), true) } else { (if (al_truthy(&(vsh)) && al_truthy(&(xct_known_p(b)))) { xca_vshift_k(op, a, (xct_ko(b) & (if al_eq(op, sym("rorv32")) { 31 } else { 63 }))) } else { (if (al_eq(op, sym("asrv")) && al_truthy(&(xct_fx(a)))) { map_put(xct_data(vec![a, b]), 4, true) } else { (if (al_eq(op, sym("udiv32")) ||
+            al_eq(op, sym("rorv32")) ||
+            al_truthy(&(xav_str_starts_with_p(op.to_string(), "crc32c")))) { xct_zext(xct_data(vec![a, b]), 32) } else { xct_data(vec![a, b]) }) }) }) }) }) });
+        let nvn = xcb_fresh(idx);
+        let st1 = xca_wz(st, d, r, nvn);
+        let st2 = if ((!ftag.is_none()) && (!(d == 31))) {
+            vec![
+                al_at(st1, 0),
+                al_at(st1, 1),
+                al_at(st1, 2),
+                map_put(al_at(st1, 3), concat((if al_eq(op, sym("smulh")) { "mh" } else { "ml" }), nvn.to_string()), ftag)
+            ]
+        } else {
+            st1
+        };
+        (c1, st2, 0, None)
+    }
 }
 
 /// A variable shift whose count is a known constant k.
@@ -568,17 +711,88 @@ pub fn xca_vshift_k(op: Val, a: Val, k: i64) -> Val {
     }
 }
 
-/// Register moves: mov-rr with operand 31 moves to or from sp.
+/// Register moves: mov-rr with operand 31 moves to or from sp; pure public scalar copies mint a block-local VN if absent.
 pub fn xca_step_mov(c: XaiCfgMap, st: Val, ins: Val, idx: i64) -> Val {
     let d = nth(1, ins);
     let s = nth(2, ins);
-    if (d == 31) {
+    if (!((xav_list_len(ins) == 3) && al_truthy(&(xca_reg_ok_p(d))) && al_truthy(&(xca_reg_ok_p(s))))) {
+        (xct_viol(c, concat(xcb_where(c, idx), ": invalid AArch64 register operand in mov-rr (fail closed)")), st, 3, None)
+    } else if (d == 31) {
         (c, xcb_set(st, 31, xcb_reg(st, s)), 0, None)
     } else if ((s == 27) && al_truthy(&(xct_hp_reg_p(xcb_reg(st, 27))))) {
         let (c2, st2) = xcb_hp_copy(c, st, d, 27, idx);
         (c2, st2, 0, None)
     } else {
-        (c, xcb_set_vn(st, d, xcb_reg(st, s), xcb_vn(st, s)), 0, None)
+        let v = xcb_reg(st, s);
+        let vn0 = xcb_vn(st, s);
+        let mint = if vn0.is_none() {
+            if (!(d == s)) {
+                if (!(s == 31)) {
+                    if (!al_truthy(&(xct_hp_reg_p(v)))) {
+                        (if (!al_truthy(&(xct_s(v)))) { xct_scalar_p(v) } else { None })
+                    } else {
+                        None
+                    }
+                } else {
+                    None
+                }
+            } else {
+                None
+            }
+        } else {
+            None
+        };
+        let vn = (if al_truthy(&(mint)) { xcb_fresh(idx) } else { vn0 });
+        let st0 = (if al_truthy(&(mint)) { xcb_set_vn(st, s, v, vn) } else { st });
+        (c, xcb_set_vn(st0, d, v, vn), 0, None)
+    }
+}
+
+/// Validate AArch64 cmp/cmn/tst/ccmp operand registers and encodable immediate ranges; returns nil or diagnostic suffix.
+pub fn xca_cmp_op_err(op: Val, ins: Vec<Val>) -> Option<String> {
+    let al = xav_list_len(ins);
+    let n = nth(1, ins);
+    let kind = xca_sh_kind(op);
+    if (!al_truthy(&(xca_reg_ok_p(n)))) {
+        "invalid AArch64 register in compare (fail closed)"
+    } else if (al_eq(op, sym("cmp-i")) ||
+        al_eq(op, sym("cmp-i12")) ||
+        al_eq(op, sym("cmn-i")) ||
+        al_eq(op, sym("cmn-i12"))) {
+        if ((al == 3) && al_truthy(&(xca_imm_ok_p(nth(2, ins), 0, 4095)))) {
+            None
+        } else {
+            "compare immediate out of AArch64 0..4095 range (fail closed)"
+        }
+    } else if al_eq(op, sym("ccmp-i")) {
+        if ((al == 5) &&
+            al_truthy(&(xca_imm_ok_p(nth(2, ins), 0, 31))) &&
+            al_truthy(&(xca_imm_ok_p(nth(3, ins), 0, 15))) &&
+            stringp(nth(4, ins))) {
+            None
+        } else {
+            "invalid AArch64 ccmp-i operand (fail closed)"
+        }
+    } else if (al_eq(op, sym("tst-bm")) || al_eq(op, sym("tst-bm0"))) {
+        if ((al == 4) &&
+            al_truthy(&(xca_imm_ok_p(nth(2, ins), 0, 63))) &&
+            al_truthy(&(xca_imm_ok_p(nth(3, ins), 0, 63)))) {
+            None
+        } else {
+            "invalid AArch64 tst-bm operand (fail closed)"
+        }
+    } else if (!kind.is_none()) {
+        if ((al == 4) &&
+            al_truthy(&(xca_reg_ok_p(nth(2, ins)))) &&
+            al_truthy(&(xca_imm_ok_p(nth(3, ins), 0, 63)))) {
+            None
+        } else {
+            "invalid AArch64 shifted compare operand (fail closed)"
+        }
+    } else if (!((al == 3) && al_truthy(&(xca_reg_ok_p(nth(2, ins)))))) {
+        "invalid AArch64 register in compare (fail closed)"
+    } else {
+        None
     }
 }
 
@@ -586,85 +800,90 @@ pub fn xca_step_mov(c: XaiCfgMap, st: Val, ins: Val, idx: i64) -> Val {
 /// == x of a fixnum range check is decided through the block-local identity map.
 pub fn xca_step_cmp(c: XaiCfgMap, st: Val, ins: Val, idx: i64) -> Val {
     let op = head(ins);
-    let s = op.to_string();
-    let imm_p = (
-        al_eq(op, sym("cmp-i")) ||
-        (
-            al_eq(op, sym("cmp-i12")) ||
-            (al_eq(op, sym("cmn-i")) || (al_eq(op, sym("cmn-i12")) || al_eq(op, sym("ccmp-i"))))
-        )
-    );
-    let bm_p = (al_eq(op, sym("tst-bm")) || al_eq(op, sym("tst-bm0")));
-    let n = nth(1, ins);
-    let sp_n = if al_truthy(&((if al_truthy(&(imm_p)) { imm_p } else { al_eq(op, sym("cmp-sp")) }))) {
-        (!(al_eq(op, sym("ccmp-i"))))
+    let cerr = xca_cmp_op_err(op, ins);
+    if (!cerr.is_none()) {
+        (xct_viol(c, concat(xcb_where(c, idx), ": ", cerr)), st, 3, None)
     } else {
-        None
-    };
-    let a = (if al_truthy(&(sp_n)) { xcb_reg(st, n) } else { xca_rz(st, n) });
-    let kind = (if al_eq(op, sym("cmp-r-asr63")) { "asr" } else { xca_sh_kind(op) });
-    let k = (if al_eq(op, sym("cmp-r-asr63")) { 63 } else { (if kind.is_none() { 0 } else { nth(3, ins) }) });
-    let b = (if al_truthy(&(xav_str_ends_with_p(s, "12"))) { xct_const(al_wrap((nth(2, ins) * 4096))) } else { (if al_truthy(&(imm_p)) { xct_const(nth(2, ins)) } else { (if al_truthy(&(bm_p)) { xca_bm_av((if al_eq(op, sym("tst-bm0")) { 0 } else { 1 }), nth(2, ins), nth(3, ins)) } else { xca_shift_av(xca_rz(st, nth(2, ins)), (if kind.is_none() { "lsl" } else { kind }), k) }) }) });
-    let va = (if ((n == 31) && (!al_truthy(&(sp_n)))) { None } else { xcb_vn(st, n) });
-    let vm = if (al_truthy(&(imm_p)) || al_truthy(&(bm_p)) || (nth(2, ins) == 31)) {
-        None
-    } else {
-        xcb_vn(st, nth(2, ins))
-    };
-    let sh3 = (
-        (kind == "asr") &&
-        (
-            (k == 3) &&
+        let s = op.to_string();
+        let imm_p = (
+            al_eq(op, sym("cmp-i")) ||
             (
-                (!vm.is_none()) &&
-                ((!va.is_none()) && ((al_at(st, 3)).get(concat("h", vm.to_string())) == va))
+                al_eq(op, sym("cmp-i12")) ||
+                (al_eq(op, sym("cmn-i")) || (al_eq(op, sym("cmn-i12")) || al_eq(op, sym("ccmp-i"))))
             )
-        )
-    );
-    let mh = if (al_eq(op, sym("cmp-r-asr63")) && (!va.is_none())) {
-        (al_at(st, 3)).get(concat("mh", va.to_string()))
-    } else {
-        None
-    };
-    let ml = if (al_eq(op, sym("cmp-r-asr63")) && (!vm.is_none())) {
-        (al_at(st, 3)).get(concat("ml", vm.to_string()))
-    } else {
-        None
-    };
-    let movf = ((!mh.is_none()) && (mh == ml));
-    let same = if al_truthy(&(sh3)) {
-        sh3
-    } else {
-        if al_truthy(&(movf)) {
-            movf
+        );
+        let bm_p = (al_eq(op, sym("tst-bm")) || al_eq(op, sym("tst-bm0")));
+        let n = nth(1, ins);
+        let sp_n = if al_truthy(&((if al_truthy(&(imm_p)) { imm_p } else { al_eq(op, sym("cmp-sp")) }))) {
+            (!(al_eq(op, sym("ccmp-i"))))
         } else {
+            None
+        };
+        let a = (if al_truthy(&(sp_n)) { xcb_reg(st, n) } else { xca_rz(st, n) });
+        let kind = (if al_eq(op, sym("cmp-r-asr63")) { "asr" } else { xca_sh_kind(op) });
+        let k = (if al_eq(op, sym("cmp-r-asr63")) { 63 } else { (if kind.is_none() { 0 } else { nth(3, ins) }) });
+        let b = (if al_truthy(&(xav_str_ends_with_p(s, "12"))) { xct_const(al_wrap((nth(2, ins) * 4096))) } else { (if al_truthy(&(imm_p)) { xct_const(nth(2, ins)) } else { (if al_truthy(&(bm_p)) { xca_bm_av((if al_eq(op, sym("tst-bm0")) { 0 } else { 1 }), nth(2, ins), nth(3, ins)) } else { xca_shift_av(xca_rz(st, nth(2, ins)), (if kind.is_none() { "lsl" } else { kind }), k) }) }) });
+        let va = (if ((n == 31) && (!al_truthy(&(sp_n)))) { None } else { xcb_vn(st, n) });
+        let vm = if (al_truthy(&(imm_p)) || al_truthy(&(bm_p)) || (nth(2, ins) == 31)) {
+            None
+        } else {
+            xcb_vn(st, nth(2, ins))
+        };
+        let sh3 = (
+            (kind == "asr") &&
             (
+                (k == 3) &&
                 (
-                    (!al_truthy(&(imm_p))) &&
-                    ((!al_truthy(&(bm_p))) && (kind.is_none() && ((n == nth(2, ins)) && (!(n == 31)))))
-                ) ||
-                (kind.is_none() && ((!va.is_none()) && (va == vm)))
+                    (!vm.is_none()) &&
+                    ((!va.is_none()) && ((al_at(st, 3)).get(concat("h", vm.to_string())) == va))
+                )
             )
+        );
+        let mh = if (al_eq(op, sym("cmp-r-asr63")) && (!va.is_none())) {
+            (al_at(st, 3)).get(concat("mh", va.to_string()))
+        } else {
+            None
+        };
+        let ml = if (al_eq(op, sym("cmp-r-asr63")) && (!vm.is_none())) {
+            (al_at(st, 3)).get(concat("ml", vm.to_string()))
+        } else {
+            None
+        };
+        let movf = ((!mh.is_none()) && (mh == ml));
+        let same = if al_truthy(&(sh3)) {
+            sh3
+        } else {
+            if al_truthy(&(movf)) {
+                movf
+            } else {
+                (
+                    (
+                        (!al_truthy(&(imm_p))) &&
+                        ((!al_truthy(&(bm_p))) && (kind.is_none() && ((n == nth(2, ins)) && (!(n == 31)))))
+                    ) ||
+                    (kind.is_none() && ((!va.is_none()) && (va == vm)))
+                )
+            }
+        };
+        let fs = al_or(xct_s(a), || xct_s(b));
+        if al_eq(op, sym("ccmp-i")) {
+            xca_step_ccmp(c, st, ins, a, b, same, fs)
+        } else if (al_eq(op, sym("cmn-i")) || al_eq(op, sym("cmn-i12"))) {
+            (c, xcb_set_flags(st, fs, xcb_arith_src(xct_addsub(a, b, None))), 0, None)
+        } else if al_truthy(&(xav_str_starts_with_p(s, "tst"))) {
+            (c, xcb_set_flags(st, fs, xca_logic_src((if al_truthy(&(same)) { a } else { xct_and(a, b) }))), 0, None)
+        } else {
+            let need_vn = (va.is_none() && (!(n == 31)));
+            let va1 = (if al_truthy(&(need_vn)) { xcb_fresh(idx) } else { va });
+            let st1 = (if al_truthy(&(need_vn)) { xcb_set_vn(st, n, a, va1) } else { st });
+            (c, xcb_set_flags_xk(
+                st1,
+                fs,
+                xcb_cmp_src(a, b, same),
+                (if va1.is_none() { None } else { cons(va1, xcb_bnd(b)) }),
+                xcb_small_k(b)
+            ), 0, None)
         }
-    };
-    let fs = al_or(xct_s(a), || xct_s(b));
-    if al_eq(op, sym("ccmp-i")) {
-        xca_step_ccmp(c, st, ins, a, b, same, fs)
-    } else if (al_eq(op, sym("cmn-i")) || al_eq(op, sym("cmn-i12"))) {
-        (c, xcb_set_flags(st, fs, xcb_arith_src(xct_addsub(a, b, None))), 0, None)
-    } else if al_truthy(&(xav_str_starts_with_p(s, "tst"))) {
-        (c, xcb_set_flags(st, fs, xca_logic_src((if al_truthy(&(same)) { a } else { xct_and(a, b) }))), 0, None)
-    } else {
-        let need_vn = (va.is_none() && (!(n == 31)));
-        let va1 = (if al_truthy(&(need_vn)) { xcb_fresh(idx) } else { va });
-        let st1 = (if al_truthy(&(need_vn)) { xcb_set_vn(st, n, a, va1) } else { st });
-        (c, xcb_set_flags_xk(
-            st1,
-            fs,
-            xcb_cmp_src(a, b, same),
-            (if va1.is_none() { None } else { cons(va1, xcb_bnd(b)) }),
-            xcb_small_k(b)
-        ), 0, None)
     }
 }
 
@@ -703,18 +922,43 @@ pub fn xca_nzcv_decide(cc: String, nz: i64) -> i64 {
 pub fn xca_step_csel(c: XaiCfgMap, st: Val, ins: Val, idx: i64) -> Val {
     let op = head(ins);
     let d = nth(1, ins);
-    let fl = xcb_flags(st);
-    let fs = al_at(fl, 0);
-    let cc = (if al_eq(op, sym("cset")) { nth(2, ins) } else { nth(4, ins) });
-    let dec = xca_decide(cc, al_at(fl, 1));
-    let a = (if al_eq(op, sym("cset")) { xct_const(1) } else { xca_rz(st, nth(2, ins)) });
-    let m = (if al_eq(op, sym("cset")) { xct_const(0) } else { xca_rz(st, nth(3, ins)) });
-    let b = (if al_eq(op, sym("csinc")) { xct_addsub(m, xct_const(1), None) } else { (if al_eq(op, sym("csinv")) { xct_not(m) } else { (if al_eq(op, sym("csneg")) { xct_addsub(xct_const(0), m, true) } else { m }) }) });
-    let r = (if (dec == 1) { a } else { (if (dec == 0) { b } else { (if al_eq(op, sym("cset")) { xct_mk(fs, 65534, 0, true, true, None, None) } else { {
-        let j = xct_join(a, b);
-        xct_with_s(j, al_or(xct_s(j), || fs))
-    } }) }) });
-    (c, xca_wz(st, d, r, xcb_fresh(idx)), 0, None)
+    let cset_p = al_eq(op, sym("cset"));
+    let cc = (if al_truthy(&(cset_p)) { nth(2, ins) } else { nth(4, ins) });
+    let ok = if al_truthy(&(xca_reg_ok_p(d))) {
+        if stringp(cc) {
+            if al_truthy(&(cset_p)) {
+                (xav_list_len(ins) == 3)
+            } else {
+                if (xav_list_len(ins) == 5) {
+                    (if al_truthy(&(xca_reg_ok_p(nth(2, ins)))) { xca_reg_ok_p(nth(3, ins)) } else { None })
+                } else {
+                    None
+                }
+            }
+        } else {
+            None
+        }
+    } else {
+        None
+    };
+    if (!al_truthy(&(ok))) {
+        (xct_viol(
+            c,
+            concat(xcb_where(c, idx), ": invalid AArch64 select operand in ", op.to_string(), " (fail closed)")
+        ), st, 3, None)
+    } else {
+        let fl = xcb_flags(st);
+        let fs = al_at(fl, 0);
+        let dec = xca_decide(cc, al_at(fl, 1));
+        let a = (if al_truthy(&(cset_p)) { xct_const(1) } else { xca_rz(st, nth(2, ins)) });
+        let m = (if al_truthy(&(cset_p)) { xct_const(0) } else { xca_rz(st, nth(3, ins)) });
+        let b = (if al_eq(op, sym("csinc")) { xct_addsub(m, xct_const(1), None) } else { (if al_eq(op, sym("csinv")) { xct_not(m) } else { (if al_eq(op, sym("csneg")) { xct_addsub(xct_const(0), m, true) } else { m }) }) });
+        let r = (if (dec == 1) { a } else { (if (dec == 0) { b } else { (if al_truthy(&(cset_p)) { xct_mk(fs, 65534, 0, true, true, None, None) } else { {
+            let j = xct_join(a, b);
+            xct_with_s(j, al_or(xct_s(j), || fs))
+        } }) }) });
+        (c, xca_wz(st, d, r, xcb_fresh(idx)), 0, None)
+    }
 }
 
 /// Access shape of a single-register load/store mnemonic: (list width signed-p vector-p) or nil.
@@ -763,15 +1007,15 @@ pub fn xca_st_val(st: Val, rt: i64, vec_p: bool) -> Val {
     }
 }
 
-/// Load w bytes into key dst from [b + ix + disp] (ix -1 = none) as dynamic value number vn, routing x28-relative
+/// Load w bytes into key dst from [b + ix*sc + disp] (ix -1 = none) as dynamic value number vn, routing x28-relative
 /// accesses to the TCB map.
-pub fn xca_ld(c: XaiCfgMap, st: Val, idx: i64, dst: i64, b: i64, ix: i64, disp: i64, w: i64, signed_p: bool, vn: String) -> Val {
+pub fn xca_ld(c: XaiCfgMap, st: Val, idx: i64, dst: i64, b: i64, ix: i64, sc: i64, disp: i64, w: i64, signed_p: bool, vn: String) -> Val {
     let tco = (if (ix < 0) { xca_tc_off(xcb_reg(st, b), disp) } else { None });
     if (!tco.is_none()) {
         let (c1, v) = xcb_tc_load_w(c, st, tco, w, signed_p, xcb_where(c, idx));
         (xcb_addr_check(c1, st, b, ix, idx), (if (dst == 31) { st } else { xcb_set_vn(st, dst, v, vn) }), 0, None)
     } else {
-        let (c2, av) = xcb_load(c, st, b, ix, disp, w, signed_p, idx);
+        let (c2, av) = xcb_load_sc(c, st, b, ix, sc, disp, w, signed_p, idx);
         (c2, (if (dst == 31) { st } else { xcb_set_vn(st, dst, av, vn) }), 0, None)
     }
 }
@@ -795,13 +1039,13 @@ pub fn xca_tc_p(b: Val) -> bool {
     ((!rs.is_none()) && rs.contains_key("tcb"))
 }
 
-/// Store w bytes of v to [b + ix + disp]. Any store through a pointer that may reach the thread control block
+/// Store w bytes of v to [b + ix*sc + disp]. Any store through a pointer that may reach the thread control block
 /// (exact, indexed via either base or index reg, computed or joined) passes the TCB sink check (xcb-tc-store-check: a
 /// secret value is a sink unless it is an exact 8-byte write of a tagged fixnum or of a public pointer into a GC-scanned
 /// value slot, whose region taint the slot carries back to its reader as a GC frame slot would; a stack address only
 /// as the multi-value marker; never over the self-pointer word); exact offsets update "gs" and the path-tracked slots,
 /// and any other offset may land anywhere, so xcb-store treats it as an unattributed store.
-pub fn xca_st(c: XaiCfgMap, st: Val, idx: i64, b: i64, ix: i64, disp: i64, w: i64, v: Val) -> Val {
+pub fn xca_st(c: XaiCfgMap, st: Val, idx: i64, b: i64, ix: i64, sc: i64, disp: i64, w: i64, v: Val) -> Val {
     let base = xcb_reg(st, b);
     let tco = (if (ix < 0) { xca_tc_off(base, disp) } else { None });
     let tc_p = al_or(xca_tc_p(base), || (if (ix >= 0) { xca_tc_p(xcb_reg(st, ix)) } else { None }));
@@ -810,34 +1054,99 @@ pub fn xca_st(c: XaiCfgMap, st: Val, idx: i64, b: i64, ix: i64, disp: i64, w: i6
         let c2 = xcb_addr_check(c1, st, b, ix, idx);
         (xcb_tc_gs_store(c2, tco, w, v), xcb_tc_store_path(st, tco, w, v), 0, None)
     } else {
-        let (c2, st2) = xcb_store(c1, st, b, ix, disp, w, v, idx);
+        let (c2, st2) = xcb_store_sc(c1, st, b, ix, sc, disp, w, v, idx);
         (c2, (if al_truthy(&(tc_p)) { xcb_drop_tc(st2) } else { st2 }), 0, None)
     }
 }
 
+/// True when single-register AArch64 memory mnemonic string s is a register-offset form (ldr-r* / str-r*).
+pub fn xca_reg_mem_p(s: String) -> bool {
+    al_or(
+        xav_str_ends_with_p(s, "-rx"),
+        || al_or(
+            xav_str_ends_with_p(s, "-rw"),
+            || al_or(
+                xav_str_ends_with_p(s, "-rh"),
+                || al_or(
+                    xav_str_ends_with_p(s, "-rb"),
+                    || al_or(
+                        xav_str_ends_with_p(s, "-rd"),
+                        || al_or(xav_str_ends_with_p(s, "-rs"), || xav_str_ends_with_p(s, "-rq"))
+                    )
+                )
+            )
+        )
+    )
+}
+
+/// Validate AArch64 single-register memory operands (registers 0..31 and encodable offset/shift); nil or diagnostic suffix.
+pub fn xca_mem_op_err(s: String, w: i64, ins: Vec<Val>) -> Option<String> {
+    let al = xav_list_len(ins);
+    let rt = nth(1, ins);
+    let b = nth(2, ins);
+    let reg_p = xca_reg_mem_p(s);
+    let acq = al_or(xav_str_starts_with_p(s, "ldar"), || xav_str_starts_with_p(s, "stlr"));
+    let unsc = al_or(xav_str_starts_with_p(s, "ldur"), || xav_str_starts_with_p(s, "stur"));
+    if ((!al_truthy(&(xca_reg_ok_p(rt)))) || (!al_truthy(&(xca_reg_ok_p(b))))) {
+        "invalid AArch64 register in memory operand (fail closed)"
+    } else if al_truthy(&(acq)) {
+        if (al == 3) {
+            None
+        } else {
+            "malformed AArch64 acquire/release memory operand (fail closed)"
+        }
+    } else if al_truthy(&(reg_p)) {
+        if ((al == 5) &&
+            al_truthy(&(xca_reg_ok_p(nth(3, ins)))) &&
+            al_truthy(&(xca_imm_ok_p(nth(4, ins), 0, 1)))) {
+            None
+        } else {
+            "invalid AArch64 register-offset memory operand (fail closed)"
+        }
+    } else if al_truthy(&(unsc)) {
+        if ((al == 4) && al_truthy(&(xca_imm_ok_p(nth(3, ins), -256, 255)))) {
+            None
+        } else {
+            "unscaled memory offset out of AArch64 -256..255 simm9 range (fail closed)"
+        }
+    } else if (!((al == 4) &&
+        al_truthy(&(xca_imm_ok_p(nth(3, ins), 0, al_wrap((4095 * w))))) &&
+        (al_mod(nth(3, ins), w) == 0))) {
+        "scaled memory offset out of AArch64 range or unaligned (fail closed)"
+    } else {
+        None
+    }
+}
+
 /// Single-register loads and stores: unscaled (ldur/stur), scaled (ldr/str byte offset), register offset
-/// (ldr-r*/str-r*, index 31 = xzr) and acquire/release (ldar/stlr at [rn]).
+/// (ldr-r*/str-r*, index 31 = xzr, shift 1 scales index by access width w) and acquire/release (ldar/stlr at [rn]).
 pub fn xca_step_mem(c: XaiCfgMap, st: Val, ins: Val, idx: i64) -> Val {
     let op = head(ins);
     let s = op.to_string();
     let sh = xca_mem_shape(op);
     let w = nth(0, sh);
-    let vec_p = nth(2, sh);
-    let rt = nth(1, ins);
-    let b = nth(2, ins);
-    let reg_p = (xav_list_len(ins) == 5);
-    let acq = al_or(xav_str_starts_with_p(s, "ldar"), || xav_str_starts_with_p(s, "stlr"));
-    let ix = (if (al_truthy(&(reg_p)) && (!(nth(3, ins) == 31))) { nth(3, ins) } else { -1 });
-    let disp = (if al_truthy(&(reg_p)) { 0 } else { (if al_truthy(&(acq)) { 0 } else { nth(3, ins) }) });
-    let load_p = xav_str_starts_with_p(s, "ld");
-    if al_truthy(&(load_p)) {
-        xca_ld(c, st, idx, xca_rt_key(rt, vec_p), b, ix, disp, w, nth(1, sh), xcb_fresh(idx))
+    let merr = xca_mem_op_err(s, w, ins);
+    if (!merr.is_none()) {
+        (xct_viol(c, concat(xcb_where(c, idx), ": ", merr)), xcb_drop_sv(st), 3, None)
     } else {
-        xca_st(c, st, idx, b, ix, disp, w, xca_st_val(st, rt, vec_p))
+        let vec_p = nth(2, sh);
+        let rt = nth(1, ins);
+        let b = nth(2, ins);
+        let reg_p = xca_reg_mem_p(s);
+        let acq = al_or(xav_str_starts_with_p(s, "ldar"), || xav_str_starts_with_p(s, "stlr"));
+        let ix = (if (al_truthy(&(reg_p)) && (!(nth(3, ins) == 31))) { nth(3, ins) } else { -1 });
+        let sc = (if (al_truthy(&(reg_p)) && (ix >= 0) && (nth(4, ins) == 1)) { w } else { 1 });
+        let disp = (if al_truthy(&(reg_p)) { 0 } else { (if al_truthy(&(acq)) { 0 } else { nth(3, ins) }) });
+        let load_p = xav_str_starts_with_p(s, "ld");
+        if al_truthy(&(load_p)) {
+            xca_ld(c, st, idx, xca_rt_key(rt, vec_p), b, ix, sc, disp, w, nth(1, sh), xcb_fresh(idx))
+        } else {
+            xca_st(c, st, idx, b, ix, sc, disp, w, xca_st_val(st, rt, vec_p))
+        }
     }
 }
 
-/// Register pairs: ldp/stp with a signed offset scaled by the register size, stp-pre / ldp-post on sp.
+/// Register pairs: ldp/stp with signed imm7 (-64..63) scaled by register size, stp-pre / ldp-post with writeback.
 pub fn xca_step_pair(c: XaiCfgMap, st: Val, ins: Val, idx: i64) -> Val {
     let op = head(ins);
     let s = op.to_string();
@@ -846,56 +1155,121 @@ pub fn xca_step_pair(c: XaiCfgMap, st: Val, ins: Val, idx: i64) -> Val {
     let r1 = nth(1, ins);
     let r2 = nth(2, ins);
     let b = nth(3, ins);
-    let off = al_wrap((nth(4, ins) * w));
-    if al_eq(op, sym("stp-pre")) {
-        let st1 = xcb_set(st, b, xcb_so_imm(xct_addsub(xcb_reg(st, b), xct_const(off), None), xcb_reg(st, b), off));
-        let (c1, st2, k1, t1) = xca_st(c, st1, idx, b, -1, 0, 8, xca_rz(st, r1));
-        xca_st(c1, st2, idx, b, -1, 8, 8, xca_rz(st, r2))
-    } else if al_eq(op, sym("ldp-post")) {
-        let (c1, st1) = xca_ld_pair(c, st, idx, r1, r2, b, 0, 8);
-        (c1, xcb_set(st1, b, xcb_so_imm(xct_addsub(xcb_reg(st, b), xct_const(off), None), xcb_reg(st, b), off)), 0, None)
-    } else if al_truthy(&(xav_str_starts_with_p(s, "stp"))) {
-        let (c1, st1, k1, t1) = xca_st(c, st, idx, b, -1, off, w, xca_st_val(st, r1, vec_p));
-        xca_st(c1, st1, idx, b, -1, al_wrap((off + w)), w, xca_st_val(st, r2, vec_p))
+    let imm7 = nth(4, ins);
+    let ldp_p = xav_str_starts_with_p(s, "ldp");
+    if (!((xav_list_len(ins) == 5) &&
+        al_truthy(&(xca_reg_ok_p(r1))) &&
+        al_truthy(&(xca_reg_ok_p(r2))) &&
+        al_truthy(&(xca_reg_ok_p(b))) &&
+        al_truthy(&(xca_imm_ok_p(imm7, -64, 63))))) {
+        (xct_viol(
+            c,
+            concat(xcb_where(c, idx), ": invalid register or imm7 out of AArch64 -64..63 range in ", s, " (fail closed)")
+        ), xcb_drop_sv(st), 3, None)
+    } else if (al_truthy(&(ldp_p)) && (r1 == r2)) {
+        (xct_viol(
+            c,
+            concat(xcb_where(c, idx), ": AArch64 ldp destination registers must differ (fail closed)")
+        ), st, 3, None)
+    } else if (al_eq(op, sym("ldp-post")) && (!(b == 31)) && ((r1 == b) || (r2 == b))) {
+        (xct_viol(
+            c,
+            concat(xcb_where(c, idx), ": AArch64 ldp-post writeback base cannot alias destination (fail closed)")
+        ), st, 3, None)
     } else {
-        let (c1, st1) = xca_ld_pair(c, st, idx, xca_rt_key(r1, vec_p), xca_rt_key(r2, vec_p), b, off, w);
-        (c1, st1, 0, None)
+        let off = al_wrap((imm7 * w));
+        if al_eq(op, sym("stp-pre")) {
+            let bv = xcb_reg(st, b);
+            let nbv = xcb_so_imm(xct_addsub(bv, xct_const(off), None), bv, off);
+            if ((!xct_so(bv).is_none()) && xct_so(nbv).is_none()) {
+                (xct_viol(c, concat(xcb_where(c, idx), ": stp-pre stack offset overflow (fail closed)")), xcb_drop_sv(st), 3, None)
+            } else {
+                let st1 = xcb_set(st, b, nbv);
+                let (c1, st2, k1, t1) = xca_st(c, st1, idx, b, -1, 1, 0, 8, xca_rz(st, r1));
+                xca_st(c1, st2, idx, b, -1, 1, 8, 8, xca_rz(st, r2))
+            }
+        } else if al_eq(op, sym("ldp-post")) {
+            let (c1, st1) = xca_ld_pair(c, st, idx, r1, r2, b, 0, 8);
+            let bv = xcb_reg(st1, b);
+            let nbv = xcb_so_imm(xct_addsub(bv, xct_const(off), None), bv, off);
+            if ((!xct_so(bv).is_none()) && xct_so(nbv).is_none()) {
+                (xct_viol(c1, concat(xcb_where(c, idx), ": ldp-post stack offset overflow (fail closed)")), xcb_drop_sv(st1), 3, None)
+            } else {
+                (c1, xcb_set(st1, b, nbv), 0, None)
+            }
+        } else if al_truthy(&(xav_str_starts_with_p(s, "stp"))) {
+            let (c1, st1, k1, t1) = xca_st(c, st, idx, b, -1, 1, off, w, xca_st_val(st, r1, vec_p));
+            xca_st(c1, st1, idx, b, -1, 1, al_wrap((off + w)), w, xca_st_val(st, r2, vec_p))
+        } else {
+            let (c1, st1) = xca_ld_pair(c, st, idx, xca_rt_key(r1, vec_p), xca_rt_key(r2, vec_p), b, off, w);
+            (c1, st1, 0, None)
+        }
     }
 }
 
 /// Load a register pair from [b + off] and [b + off + w], both addressed through the base value before the pair
 /// writes it, with distinct value numbers for the two loaded words: (values c st).
 pub fn xca_ld_pair(c: XaiCfgMap, st: Val, idx: i64, k1: i64, k2: i64, b: i64, off: i64, w: i64) -> Val {
-    let (c1, st1, x1, y1) = xca_ld(c, st, idx, k1, b, -1, off, w, None, xcb_fresh(idx));
-    let (c2, st2, x2, y2) = xca_ld(c1, st, idx, k2, b, -1, al_wrap((off + w)), w, None, concat(xcb_fresh(idx), "p"));
+    let (c1, st1, x1, y1) = xca_ld(c, st, idx, k1, b, -1, 1, off, w, None, xcb_fresh(idx));
+    let (c2, st2, x2, y2) = xca_ld(c1, st, idx, k2, b, -1, 1, al_wrap((off + w)), w, None, concat(xcb_fresh(idx), "p"));
     (c2, (if (k1 == 31) { st2 } else { xcb_set_vn(st2, k1, xcb_reg(st1, k1), xcb_vn(st1, k1)) }))
 }
 
 /// PC-relative address materialization and literal-pool style global loads/stores.
 pub fn xca_step_adr(c: XaiCfgMap, st: Val, ins: Val, idx: i64) -> Val {
     let op = head(ins);
+    let al = xav_list_len(ins);
+    let r1 = nth(1, ins);
     let lbl = nth(2, ins);
-    let code_p = al_or(xav_a64_local_lbl_p(lbl), || (!stringp(lbl)));
-    let p = if al_truthy(&(code_p)) {
-        xct_pub()
+    let ok = (if (al_eq(op, sym("adr-lbl")) || al_eq(op, sym("adr-ldr-x"))) { if (al == 3) {
+        (if al_truthy(&(xca_reg_ok_p(r1))) { (!lbl.is_none()) } else { None })
     } else {
-        xct_ptr_av(concat("g:", lbl.to_string()), "obj")
-    };
-    if al_eq(op, sym("adr-lbl")) {
-        (c, xca_wz(st, nth(1, ins), p, xcb_fresh(idx)), 0, None)
-    } else if al_eq(op, sym("adr-lbl-add")) {
-        (c, xca_wz(st, nth(1, ins), xct_addsub(p, xct_const(nth(3, ins)), None), xcb_fresh(idx)), 0, None)
-    } else if al_eq(op, sym("adr-ldr-x")) {
-        (c, xca_wz(st, nth(1, ins), xct_cell_load_av(c, lbl), xcb_fresh(idx)), 0, None)
-    } else {
-        let lbl3 = nth(3, ins);
-        (xct_rg_write_loop(
-            c,
-            vec![concat("g:", lbl3.to_string())],
-            None,
-            xct_store_taint(c, xca_rz(st, nth(1, ins))),
+        None
+    } } else { (if al_eq(op, sym("adr-lbl-add")) { if (al == 4) {
+        if al_truthy(&(xca_reg_ok_p(r1))) {
+            (if (!lbl.is_none()) { xca_imm_ok_p(nth(3, ins), 0, 7) } else { None })
+        } else {
             None
-        ), xca_wz(st, nth(2, ins), xct_ptr_av(concat("g:", lbl3.to_string()), "obj"), None), 0, None)
+        }
+    } else {
+        None
+    } } else { if (al == 4) {
+        if al_truthy(&(xca_reg_ok_p(r1))) {
+            (if al_truthy(&(xca_reg_ok_p(nth(2, ins)))) { (!((nth(3, ins)).is_none())) } else { None })
+        } else {
+            None
+        }
+    } else {
+        None
+    } }) });
+    if (!al_truthy(&(ok))) {
+        (xct_viol(
+            c,
+            concat(xcb_where(c, idx), ": invalid AArch64 operand in ", op.to_string(), " (fail closed)")
+        ), st, 3, None)
+    } else {
+        let code_p = al_or(xav_a64_local_lbl_p(lbl), || (!stringp(lbl)));
+        let p = if al_truthy(&(code_p)) {
+            xct_pub()
+        } else {
+            xct_ptr_av(concat("g:", lbl.to_string()), "obj")
+        };
+        if al_eq(op, sym("adr-lbl")) {
+            (c, xca_wz(st, r1, p, xcb_fresh(idx)), 0, None)
+        } else if al_eq(op, sym("adr-lbl-add")) {
+            (c, xca_wz(st, r1, xct_addsub(p, xct_const(nth(3, ins)), None), xcb_fresh(idx)), 0, None)
+        } else if al_eq(op, sym("adr-ldr-x")) {
+            (c, xca_wz(st, r1, xct_cell_load_av(c, lbl), xcb_fresh(idx)), 0, None)
+        } else {
+            let lbl3 = nth(3, ins);
+            (xct_rg_write_loop(
+                c,
+                vec![concat("g:", lbl3.to_string())],
+                None,
+                xct_store_taint(c, xca_rz(st, r1)),
+                None
+            ), xca_wz(st, nth(2, ins), xct_ptr_av(concat("g:", lbl3.to_string()), "obj"), None), 0, None)
+        }
     }
 }
 
@@ -906,6 +1280,241 @@ pub fn xca_float_op_p(op: Val) -> bool {
         true
     } else {
         None
+    }
+}
+
+/// True when arr is an encodable AArch64 NEON arrangement for opcode op.
+pub fn xca_v_arr_p(op: Val, arr: Val) -> bool {
+    let __xar_case_k = op;
+    if __xar_case_k == sym("v-fmls") {
+        (al_eq(arr, sym("s4")) || al_eq(arr, sym("d2")))
+    } else if __xar_case_k == sym("v-fadd") || __xar_case_k == sym("v-fsub") || __xar_case_k == sym("v-fmul") || __xar_case_k == sym("v-fdiv") || __xar_case_k == sym("v-fsqrt") || __xar_case_k == sym("v-fmla") || __xar_case_k == sym("v-fcmeq") || __xar_case_k == sym("v-fcmgt") {
+        (al_eq(arr, sym("s2")) || (al_eq(arr, sym("s4")) || al_eq(arr, sym("d2"))))
+    } else if __xar_case_k == sym("v-mul") || __xar_case_k == sym("v-mla") || __xar_case_k == sym("v-smin") || __xar_case_k == sym("v-smax") {
+        (
+            al_eq(arr, sym("b8")) ||
+            (
+                al_eq(arr, sym("b16")) ||
+                (
+                    al_eq(arr, sym("h4")) ||
+                    (al_eq(arr, sym("h8")) || (al_eq(arr, sym("s2")) || al_eq(arr, sym("s4"))))
+                )
+            )
+        )
+    } else if __xar_case_k == sym("v-addv") || __xar_case_k == sym("v-sminv") || __xar_case_k == sym("v-smaxv") {
+        (
+            al_eq(arr, sym("b8")) ||
+            (
+                al_eq(arr, sym("b16")) ||
+                (al_eq(arr, sym("h4")) || (al_eq(arr, sym("h8")) || al_eq(arr, sym("s4"))))
+            )
+        )
+    } else if __xar_case_k == sym("v-orr") || __xar_case_k == sym("v-and") || __xar_case_k == sym("v-eor") || __xar_case_k == sym("v-bsl") {
+        (al_eq(arr, sym("b8")) || al_eq(arr, sym("b16")))
+    } else {
+        (
+            al_eq(arr, sym("b8")) ||
+            (
+                al_eq(arr, sym("b16")) ||
+                (
+                    al_eq(arr, sym("h4")) ||
+                    (
+                        al_eq(arr, sym("h8")) ||
+                        (al_eq(arr, sym("s2")) || (al_eq(arr, sym("s4")) || al_eq(arr, sym("d2"))))
+                    )
+                )
+            )
+        )
+    }
+}
+
+/// Element bit-width of a NEON arrangement symbol, or 0 if invalid.
+pub fn xca_v_ebits(arr: Val) -> i64 {
+    let __xar_case_k = arr;
+    if __xar_case_k == sym("b8") || __xar_case_k == sym("b16") {
+        8
+    } else if __xar_case_k == sym("h4") || __xar_case_k == sym("h8") {
+        16
+    } else if __xar_case_k == sym("s2") || __xar_case_k == sym("s4") {
+        32
+    } else if __xar_case_k == sym("d2") {
+        64
+    } else {
+        0
+    }
+}
+
+/// True when idx is a valid lane index for an ebits-bit element in a 128-bit NEON register.
+pub fn xca_v_lane_p(ebits: i64, idx: Val) -> bool {
+    xca_imm_ok_p(idx, 0, {
+        match ebits {
+            8 => {
+                15
+            }
+            16 => {
+                7
+            }
+            32 => {
+                3
+            }
+            64 => {
+                1
+            }
+            _ => {
+                -1
+            }
+        }
+    })
+}
+
+/// Validate exact arity, 0..31 vector/GPR register indices, arrangements, and shift/lane bounds for every FP/SIMD op.
+pub fn xca_simd_op_err(op: Val, ins: Vec<Val>) -> Option<String> {
+    let al = xav_list_len(ins);
+    let a1 = nth(1, ins);
+    let a2 = nth(2, ins);
+    let a3 = nth(3, ins);
+    let a4 = nth(4, ins);
+    let ok = {
+        let __xar_case_k = op;
+        if __xar_case_k == sym("v-movi0") {
+            (if (al == 2) { xca_reg_ok_p(a1) } else { None })
+        } else if __xar_case_k == sym("fmov-dd") || __xar_case_k == sym("fmov-ss") || __xar_case_k == sym("fmov-dx") || __xar_case_k == sym("fmov-sx") || __xar_case_k == sym("fmov-xd") || __xar_case_k == sym("fmov-xs") || __xar_case_k == sym("scvtf-dx") || __xar_case_k == sym("fcvtzs-xd") || __xar_case_k == sym("fsqrt-d") || __xar_case_k == sym("fsqrt-s") || __xar_case_k == sym("fcvt-ds") || __xar_case_k == sym("fcvt-sd") || __xar_case_k == sym("fcvt-sh") || __xar_case_k == sym("fcvt-hs") || __xar_case_k == sym("fcmp-d") || __xar_case_k == sym("fcmp-s") || __xar_case_k == sym("cnt-8b") || __xar_case_k == sym("addv-8b") || __xar_case_k == sym("v-mov") || __xar_case_k == sym("v-fcvtl") || __xar_case_k == sym("v-fcvtl2") || __xar_case_k == sym("v-fcvtl-h") || __xar_case_k == sym("v-fcvtl2-h") || __xar_case_k == sym("v-fcvtn-h") || __xar_case_k == sym("v-fcvtn2-h") || __xar_case_k == sym("v-sxtl") || __xar_case_k == sym("v-addp-d") || __xar_case_k == sym("v-faddp-d") || __xar_case_k == sym("v-rev32") || __xar_case_k == sym("v-sha1h") || __xar_case_k == sym("v-sha1su1") || __xar_case_k == sym("v-sha256su0") {
+            if (al == 3) {
+                (if al_truthy(&(xca_reg_ok_p(a1))) { xca_reg_ok_p(a2) } else { None })
+            } else {
+                None
+            }
+        } else if __xar_case_k == sym("fadd-d") || __xar_case_k == sym("fsub-d") || __xar_case_k == sym("fmul-d") || __xar_case_k == sym("fdiv-d") || __xar_case_k == sym("fadd-s") || __xar_case_k == sym("fsub-s") || __xar_case_k == sym("fmul-s") || __xar_case_k == sym("fdiv-s") || __xar_case_k == sym("v-sha1c") || __xar_case_k == sym("v-sha1p") || __xar_case_k == sym("v-sha1m") || __xar_case_k == sym("v-sha1su0") || __xar_case_k == sym("v-sha256h") || __xar_case_k == sym("v-sha256h2") || __xar_case_k == sym("v-sha256su1") || __xar_case_k == sym("v-sdot-s4") {
+            if (al == 4) {
+                if al_truthy(&(xca_reg_ok_p(a1))) {
+                    (if al_truthy(&(xca_reg_ok_p(a2))) { xca_reg_ok_p(a3) } else { None })
+                } else {
+                    None
+                }
+            } else {
+                None
+            }
+        } else if __xar_case_k == sym("fmadd-d") || __xar_case_k == sym("fmsub-d") || __xar_case_k == sym("fmadd-s") || __xar_case_k == sym("fmsub-s") {
+            if (al == 5) {
+                if al_truthy(&(xca_reg_ok_p(a1))) {
+                    if al_truthy(&(xca_reg_ok_p(a2))) {
+                        (if al_truthy(&(xca_reg_ok_p(a3))) { xca_reg_ok_p(a4) } else { None })
+                    } else {
+                        None
+                    }
+                } else {
+                    None
+                }
+            } else {
+                None
+            }
+        } else if __xar_case_k == sym("v-eor") {
+            al_or(
+                if (al == 4) {
+                    if al_truthy(&(xca_reg_ok_p(a1))) {
+                        (if al_truthy(&(xca_reg_ok_p(a2))) { xca_reg_ok_p(a3) } else { None })
+                    } else {
+                        None
+                    }
+                } else {
+                    None
+                },
+                || if (al == 5) {
+                    if al_truthy(&(xca_v_arr_p(op, a1))) {
+                        if al_truthy(&(xca_reg_ok_p(a2))) {
+                            (if al_truthy(&(xca_reg_ok_p(a3))) { xca_reg_ok_p(a4) } else { None })
+                        } else {
+                            None
+                        }
+                    } else {
+                        None
+                    }
+                } else {
+                    None
+                }
+            )
+        } else if __xar_case_k == sym("v-add") || __xar_case_k == sym("v-sub") || __xar_case_k == sym("v-mul") || __xar_case_k == sym("v-mla") || __xar_case_k == sym("v-smin") || __xar_case_k == sym("v-smax") || __xar_case_k == sym("v-cmeq") || __xar_case_k == sym("v-cmgt") || __xar_case_k == sym("v-orr") || __xar_case_k == sym("v-and") || __xar_case_k == sym("v-bsl") || __xar_case_k == sym("v-fadd") || __xar_case_k == sym("v-fsub") || __xar_case_k == sym("v-fmul") || __xar_case_k == sym("v-fdiv") || __xar_case_k == sym("v-fmla") || __xar_case_k == sym("v-fmls") || __xar_case_k == sym("v-fcmeq") || __xar_case_k == sym("v-fcmgt") {
+            if (al == 5) {
+                if al_truthy(&(xca_v_arr_p(op, a1))) {
+                    if al_truthy(&(xca_reg_ok_p(a2))) {
+                        (if al_truthy(&(xca_reg_ok_p(a3))) { xca_reg_ok_p(a4) } else { None })
+                    } else {
+                        None
+                    }
+                } else {
+                    None
+                }
+            } else {
+                None
+            }
+        } else if __xar_case_k == sym("v-addv") || __xar_case_k == sym("v-sminv") || __xar_case_k == sym("v-smaxv") || __xar_case_k == sym("v-dup-gpr") || __xar_case_k == sym("v-fsqrt") {
+            if (al == 4) {
+                if al_truthy(&(xca_v_arr_p(op, a1))) {
+                    (if al_truthy(&(xca_reg_ok_p(a2))) { xca_reg_ok_p(a3) } else { None })
+                } else {
+                    None
+                }
+            } else {
+                None
+            }
+        } else if __xar_case_k == sym("v-ushr") || __xar_case_k == sym("v-usra") {
+            if (al == 5) {
+                if al_truthy(&(xca_v_arr_p(op, a1))) {
+                    if al_truthy(&(xca_reg_ok_p(a2))) {
+                        (if al_truthy(&(xca_reg_ok_p(a3))) { xca_imm_ok_p(a4, 1, xca_v_ebits(a1)) } else { None })
+                    } else {
+                        None
+                    }
+                } else {
+                    None
+                }
+            } else {
+                None
+            }
+        } else if __xar_case_k == sym("v-dup-elt") {
+            if (al == 5) {
+                if al_truthy(&(xca_v_arr_p(op, a1))) {
+                    if al_truthy(&(xca_reg_ok_p(a2))) {
+                        (if al_truthy(&(xca_reg_ok_p(a3))) { xca_v_lane_p(xca_v_ebits(a1), a4) } else { None })
+                    } else {
+                        None
+                    }
+                } else {
+                    None
+                }
+            } else {
+                None
+            }
+        } else if __xar_case_k == sym("v-dup-s") || __xar_case_k == sym("v-dup-d") || __xar_case_k == sym("v-umov-b") || __xar_case_k == sym("v-umov-h") || __xar_case_k == sym("v-umov-s") || __xar_case_k == sym("v-umov-d") || __xar_case_k == sym("v-smov-b") || __xar_case_k == sym("v-smov-h") || __xar_case_k == sym("v-smov-s") {
+            let eb = {
+                let __xar_case_k_2 = op;
+                if __xar_case_k_2 == sym("v-umov-b") || __xar_case_k_2 == sym("v-smov-b") {
+                    8
+                } else if __xar_case_k_2 == sym("v-umov-h") || __xar_case_k_2 == sym("v-smov-h") {
+                    16
+                } else if __xar_case_k_2 == sym("v-dup-s") || __xar_case_k_2 == sym("v-umov-s") || __xar_case_k_2 == sym("v-smov-s") {
+                    32
+                } else {
+                    64
+                }
+            };
+            if (al == 4) {
+                if al_truthy(&(xca_reg_ok_p(a1))) {
+                    (if al_truthy(&(xca_reg_ok_p(a2))) { xca_v_lane_p(eb, a3) } else { None })
+                } else {
+                    None
+                }
+            } else {
+                None
+            }
+        } else {
+            None
+        }
+    };
+    if al_truthy(&(ok)) {
+        None
+    } else {
+        concat("invalid AArch64 FP/SIMD operand in ", op.to_string(), " (fail closed)")
     }
 }
 
@@ -970,34 +1579,39 @@ pub fn xca_simd_dst(ins: Vec<Val>) -> i64 {
 /// floating-point arithmetic, compares and conversions on secrets are sinks; fcmp writes the flags.
 pub fn xca_step_simd(c: XaiCfgMap, st: Val, ins: Val, idx: i64) -> Val {
     let op = head(ins);
-    let avs = xav_list_fold(
-        (|acc: Vec<Val>, k: i64| -> Vec<Val> {
-            cons((if (k < 32) { xca_rz(st, k) } else { xcb_reg(st, k) }), acc)
-        }),
-        None,
-        xca_simd_srcs(ins)
-    );
-    let r0 = (if avs.is_none() { xct_const(0) } else { xct_data(avs) });
-    let r = (if (al_eq(op, sym("v-mov")) ||
-        al_eq(op, sym("fmov-dd")) ||
-        al_eq(op, sym("fmov-dx")) ||
-        al_eq(op, sym("fmov-xd"))) { (if avs.is_none() { r0 } else { head(avs) }) } else { (if (al_eq(op, sym("fmov-xs")) ||
-        al_eq(op, sym("v-umov-b")) ||
-        al_eq(op, sym("v-umov-h")) ||
-        al_eq(op, sym("v-umov-s"))) { xct_zext(r0, 32) } else { r0 }) });
-    let c1 = if (al_truthy(&(xca_float_op_p(op))) && al_truthy(&(xct_s(r0)))) {
-        xct_viol(
-            c,
-            concat(xcb_where(c, idx), ": secret operand to floating-point MIR opcode ", op.to_string())
-        )
+    let serr = xca_simd_op_err(op, ins);
+    if (!serr.is_none()) {
+        (xct_viol(c, concat(xcb_where(c, idx), ": ", serr)), st, 3, None)
     } else {
-        c
-    };
-    let d = xca_simd_dst(ins);
-    if (d < 0) {
-        (c1, xcb_set_flags(st, xct_s(r0), None), 0, None)
-    } else {
-        (c1, xca_wz(st, d, r, xcb_fresh(idx)), 0, None)
+        let avs = xav_list_fold(
+            (|acc: Vec<Val>, k: i64| -> Vec<Val> {
+                cons((if (k < 32) { xca_rz(st, k) } else { xcb_reg(st, k) }), acc)
+            }),
+            None,
+            xca_simd_srcs(ins)
+        );
+        let r0 = (if avs.is_none() { xct_const(0) } else { xct_data(avs) });
+        let r = (if (al_eq(op, sym("v-mov")) ||
+            al_eq(op, sym("fmov-dd")) ||
+            al_eq(op, sym("fmov-dx")) ||
+            al_eq(op, sym("fmov-xd"))) { (if avs.is_none() { r0 } else { head(avs) }) } else { (if (al_eq(op, sym("fmov-xs")) ||
+            al_eq(op, sym("v-umov-b")) ||
+            al_eq(op, sym("v-umov-h")) ||
+            al_eq(op, sym("v-umov-s"))) { xct_zext(r0, 32) } else { r0 }) });
+        let c1 = if (al_truthy(&(xca_float_op_p(op))) && al_truthy(&(xct_s(r0)))) {
+            xct_viol(
+                c,
+                concat(xcb_where(c, idx), ": secret operand to floating-point MIR opcode ", op.to_string())
+            )
+        } else {
+            c
+        };
+        let d = xca_simd_dst(ins);
+        if (d < 0) {
+            (c1, xcb_set_flags(st, xct_s(r0), None), 0, None)
+        } else {
+            (c1, xca_wz(st, d, r, xcb_fresh(idx)), 0, None)
+        }
     }
 }
 
@@ -1039,7 +1653,12 @@ pub fn xca_rt_call(c: XaiCfgMap, st: Val, name: String, idx: i64) -> Val {
     } else {
         let (c3, st3) = xcb_rt_unk_write(c2, xca_clobber(st, 0), name, args, where_);
         let (c4, st4, r4) = xcb_rt_consume(c3, st3, name, args, r, site, where_);
-        (c4, xcb_drop_tc_words(xcb_set_flags(xcb_set(xcb_set(st4, 0, r4), 30, xct_pub()), true, None)))
+        (c4, xcb_drop_sv(
+            xcb_kill_below_sp(
+                xcb_drop_tc_words(xcb_set_flags(xcb_set(xcb_set(st4, 0, r4), 30, xct_pub()), true, None)),
+                xca_sp(st4)
+            )
+        ))
     }
 }
 
@@ -1049,6 +1668,8 @@ pub fn xca_step_call(c: XaiCfgMap, st: Val, ins: Val, idx: i64) -> Val {
     let sp = xca_sp(st);
     if sp.is_none() {
         (xct_viol(c, concat(xcb_where(c, idx), ": call with untracked stack pointer")), st, 3, None)
+    } else if (sp > 0) {
+        (xct_viol(c, concat(xcb_where(c, idx), ": call with stack pointer above entry frame (fail closed)")), st, 3, None)
     } else if (stringp(tgt) && c.get("mfns").contains_key(tgt)) {
         let (c2, st2) = xcb_user_call(c, xcb_set(st, 30, xct_pub()), tgt, sp, None, idx);
         if st2.is_none() {
@@ -1056,7 +1677,7 @@ pub fn xca_step_call(c: XaiCfgMap, st: Val, ins: Val, idx: i64) -> Val {
         } else {
             (c2, xcb_set(st2, 30, xct_pub()), 0, None)
         }
-    } else if (stringp(tgt) && al_truthy(&(xav_str_starts_with_p(tgt, "rt_")))) {
+    } else if (stringp(tgt) && al_truthy(&(xcb_rt_target_p(c, tgt)))) {
         let (c2, st2) = xca_rt_call(c, st, tgt, idx);
         if st2.is_none() {
             (c2, st, 3, None)
@@ -1071,13 +1692,36 @@ pub fn xca_step_call(c: XaiCfgMap, st: Val, ins: Val, idx: i64) -> Val {
     }
 }
 
-/// Tail transfer to an external label (b / b.cond to xfn_N or rt_x): the callee's exit is this function's exit.
+/// Tail transfer to an external label (b / conditional branch to xfn_N or rt_x): the callee's exit is this function's
+/// exit. Returning transfers require a public balanced stack pointer (sp == 0) and a public link register x30
+/// (matching ret); noreturn abort traps permit an active private frame (sp <= 0) while still rejecting an untracked,
+/// secret, or above-entry stack pointer.
 pub fn xca_tail(c: XaiCfgMap, st: Val, tgt: String, idx: i64) -> Val {
-    let sp = xca_sp(st);
-    if (c.get("mfns").contains_key(tgt) && (!sp.is_none())) {
+    let spv = xcb_reg(st, 31);
+    let sp = xct_so(spv);
+    let mfn_p = c.get("mfns").contains_key(tgt);
+    let abort_p = xcb_rt_abort_tgt_p(c, tgt);
+    if (sp.is_none() || al_truthy(&(xct_s(spv)))) {
+        xct_viol(
+            c,
+            concat(xcb_where(c, idx), ": tail transfer with untracked or secret stack pointer (fail closed)")
+        )
+    } else if (sp > 0) {
+        xct_viol(
+            c,
+            concat(xcb_where(c, idx), ": tail transfer with stack pointer above entry frame (fail closed)")
+        )
+    } else if ((!al_truthy(&(abort_p))) && (!(sp == 0))) {
+        xct_viol(
+            c,
+            concat(xcb_where(c, idx), ": tail transfer with unbalanced stack pointer (fail closed)")
+        )
+    } else if ((!al_truthy(&(abort_p))) && al_truthy(&(xct_s(xca_rz(st, 30))))) {
+        xct_viol(c, concat(xcb_where(c, idx), ": tail transfer on secret link register x30"))
+    } else if al_truthy(&(mfn_p)) {
         let (c2, ex) = xcb_user_call(c, st, tgt, sp, true, idx);
         xcb_add_exit(c2, ex)
-    } else if al_truthy(&(xav_str_starts_with_p(tgt, "rt_"))) {
+    } else if al_truthy(&(xcb_rt_target_p(c, tgt))) {
         let (c2, st2) = xca_rt_call(c, st, tgt, idx);
         xcb_add_exit(c2, st2)
     } else {
@@ -1093,11 +1737,12 @@ pub fn xca_tail(c: XaiCfgMap, st: Val, tgt: String, idx: i64) -> Val {
 pub fn xca_pure_tail_p(c: XaiCfgMap, i: i64, n: i64) -> bool {
     let iv = c.get("iv");
     let ins = (if (i < iv.len()) { al_at(iv, i) } else { None });
-    let op = (if pairp(ins) { head(ins) } else { None });
-    if (ins.is_none() || (n > 32)) {
+    let al = (if ins.is_none() { -1 } else { xav_list_len(ins) });
+    let op = (if (al >= 1) { head(ins) } else { None });
+    if (ins.is_none() || (al < 1) || (n > 32)) {
         None
     } else if al_eq(op, sym("ret")) {
-        true
+        (al == 1)
     } else if al_truthy(&({
         let __xar_case_k = op;
         if __xar_case_k == sym("lbl") || __xar_case_k == sym("movz") || __xar_case_k == sym("movn") || __xar_case_k == sym("mov-rr") || __xar_case_k == sym("ldp-post") || __xar_case_k == sym("nop") || __xar_case_k == sym("adr-ldr-x") || __xar_case_k == sym("adr-lbl") || __xar_case_k == sym("adr-lbl-add") {
@@ -1107,22 +1752,24 @@ pub fn xca_pure_tail_p(c: XaiCfgMap, i: i64, n: i64) -> bool {
         }
     })) {
         xca_pure_tail_p(c, al_wrap((i + 1)), al_wrap((n + 1)))
-    } else if ((al_eq(op, sym("ldur-x")) || al_eq(op, sym("ldr-x")) || al_eq(op, sym("ldp-off"))) &&
-        ((nth((if al_eq(op, sym("ldp-off")) { 3 } else { 2 }), ins) == 29) ||
-            (nth((if al_eq(op, sym("ldp-off")) { 3 } else { 2 }), ins) == 31))) {
+    } else if ((al_eq(op, sym("ldur-x")) || al_eq(op, sym("ldr-x"))) &&
+        (al == 4) &&
+        ((nth(2, ins) == 29) || (nth(2, ins) == 31))) {
         xca_pure_tail_p(c, al_wrap((i + 1)), al_wrap((n + 1)))
-    } else if (al_eq(op, sym("str-x")) && (nth(1, ins) == 31) && (nth(2, ins) == 28)) {
+    } else if (al_eq(op, sym("ldp-off")) && (al == 5) && ((nth(3, ins) == 29) || (nth(3, ins) == 31))) {
         xca_pure_tail_p(c, al_wrap((i + 1)), al_wrap((n + 1)))
-    } else if (al_eq(op, sym("b")) && c.get("lmap").contains_key(nth(1, ins))) {
+    } else if (al_eq(op, sym("str-x")) && (al == 4) && (nth(1, ins) == 31) && (nth(2, ins) == 28)) {
+        xca_pure_tail_p(c, al_wrap((i + 1)), al_wrap((n + 1)))
+    } else if (al_eq(op, sym("b")) && (al == 2) && al_truthy(&(xcb_local_tgt_p(c, nth(1, ins))))) {
         xca_pure_tail_p(c, c.get("lmap").get(nth(1, ins)), al_wrap((n + 1)))
     } else {
         None
     }
 }
 
-/// Control result of a conditional branch given its decision (local edge, noreturn abort, or external tail).
+/// Control result of a conditional branch given its decision (local edge or external tail/trap via xca-tail).
 pub fn xca_cond_out(c: XaiCfgMap, sts: Val, idx: i64, dec: i64, tgt: Val) -> Val {
-    let local = c.get("lmap").contains_key(tgt);
+    let local = xcb_local_tgt_p(c, tgt);
     let st = head(sts);
     if (dec == 0) {
         (c, st, 0, None)
@@ -1130,10 +1777,8 @@ pub fn xca_cond_out(c: XaiCfgMap, sts: Val, idx: i64, dec: i64, tgt: Val) -> Val
         (c, tail(sts), 2, c.get("lmap").get(tgt))
     } else if al_truthy(&(local)) {
         (xcb_propagate(c, c.get("lmap").get(tgt), tail(sts)), st, 0, None)
-    } else if (stringp(tgt) && (xct_rt_kind(tgt) == "abort")) {
-        (c, st, (if (dec == 1) { 3 } else { 0 }), None)
     } else if stringp(tgt) {
-        (xca_tail(c, st, tgt, idx), st, (if (dec == 1) { 3 } else { 0 }), None)
+        (xca_tail(c, tail(sts), tgt, idx), st, (if (dec == 1) { 3 } else { 0 }), None)
     } else {
         (xct_viol(c, concat(xcb_where(c, idx), ": branch to unknown label ", tgt.to_string())), st, 3, None)
     }
@@ -1155,22 +1800,13 @@ pub fn xca_test_decide(op: Val, v: Val, bit: i64) -> i64 {
 /// is a sink unless the function result is declassified and both successors are pure result-selection tails.
 pub fn xca_step_cond(c: XaiCfgMap, st: Val, ins: Val, idx: i64) -> Val {
     let op = head(ins);
-    let fl = xcb_flags(st);
+    let al = xav_list_len(ins);
     let bc = al_eq(op, sym("bcond"));
     let tb = (al_eq(op, sym("tbz")) || al_eq(op, sym("tbnz")));
-    let v = (if al_truthy(&(bc)) { None } else { xca_rz(st, nth(1, ins)) });
-    let dec = if al_truthy(&(bc)) {
-        xca_decide(nth(1, ins), al_at(fl, 1))
-    } else {
-        xca_test_decide(op, v, (if al_truthy(&(tb)) { nth(2, ins) } else { 0 }))
-    };
-    let tgt = nth((if al_truthy(&(tb)) { 3 } else { 2 }), ins);
-    let secret = (if al_truthy(&(bc)) { al_at(fl, 0) } else { xct_s(v) });
-    let local = c.get("lmap").contains_key(tgt);
-    let sel = if al_truthy(&(local)) {
-        if al_truthy(&(xct_declass_p(c, c.get("fnname")))) {
-            if al_truthy(&(xca_pure_tail_p(c, c.get("lmap").get(tgt), 0))) {
-                xca_pure_tail_p(c, al_wrap((idx + 1)), 0)
+    let ok = (if al_truthy(&(bc)) { ((al == 3) && (stringp(nth(1, ins)) && (!((nth(2, ins)).is_none())))) } else { (if al_truthy(&(tb)) { if (al == 4) {
+        if al_truthy(&(xca_reg_ok_p(nth(1, ins)))) {
+            if al_truthy(&(xca_imm_ok_p(nth(2, ins), 0, 63))) {
+                (!((nth(3, ins)).is_none()))
             } else {
                 None
             }
@@ -1179,57 +1815,120 @@ pub fn xca_step_cond(c: XaiCfgMap, st: Val, ins: Val, idx: i64) -> Val {
         }
     } else {
         None
-    };
-    let c1 = (if ((dec >= 0) || (!al_truthy(&(secret))) || al_truthy(&(sel))) { c } else { (if al_truthy(&(bc)) { xct_viol(
-        c,
-        concat(xcb_where(c, idx), ": b.", (nth(1, ins)).to_string(), " on secret NZCV flags (secret branch)")
-    ) } else { xct_viol(
-        c,
-        concat(xcb_where(c, idx), ": ", op.to_string(), " on secret register x", (nth(1, ins)).to_string(), " (secret branch)")
-    ) }) });
-    let sg = if al_truthy(&(tb)) {
-        ((nth(2, ins) == 63) && (!((xcb_vn(st, nth(1, ins))).is_none())))
+    } } else { if (al == 3) {
+        (if al_truthy(&(xca_reg_ok_p(nth(1, ins)))) { (!((nth(2, ins)).is_none())) } else { None })
     } else {
         None
-    };
-    let sts = (if al_truthy(&(bc)) { xcb_edge_states(st, xca_cc(nth(1, ins)), fl) } else { (if (al_truthy(&(sg)) && al_eq(op, sym("tbnz"))) { cons(xcb_sgn_refine(st, xcb_vn(st, nth(1, ins))), st) } else { (if al_truthy(&(sg)) { cons(st, xcb_sgn_refine(st, xcb_vn(st, nth(1, ins)))) } else { cons(st, st) }) }) });
-    xca_cond_out(c1, sts, idx, dec, tgt)
+    } }) });
+    if (!al_truthy(&(ok))) {
+        (xct_viol(
+            c,
+            concat(xcb_where(c, idx), ": invalid AArch64 branch operand in ", op.to_string(), " (fail closed)")
+        ), st, 3, None)
+    } else {
+        let fl = xcb_flags(st);
+        let v = (if al_truthy(&(bc)) { None } else { xca_rz(st, nth(1, ins)) });
+        let dec = if al_truthy(&(bc)) {
+            xca_decide(nth(1, ins), al_at(fl, 1))
+        } else {
+            xca_test_decide(op, v, (if al_truthy(&(tb)) { nth(2, ins) } else { 0 }))
+        };
+        let tgt = nth((if al_truthy(&(tb)) { 3 } else { 2 }), ins);
+        let secret = (if al_truthy(&(bc)) { al_at(fl, 0) } else { xct_s(v) });
+        let local = xcb_local_tgt_p(c, tgt);
+        let sel = if al_truthy(&(local)) {
+            if al_truthy(&(xct_declass_p(c, c.get("fnname")))) {
+                if al_truthy(&(xca_pure_tail_p(c, c.get("lmap").get(tgt), 0))) {
+                    xca_pure_tail_p(c, al_wrap((idx + 1)), 0)
+                } else {
+                    None
+                }
+            } else {
+                None
+            }
+        } else {
+            None
+        };
+        let c1 = (if ((dec >= 0) || (!al_truthy(&(secret))) || al_truthy(&(sel))) { c } else { (if al_truthy(&(bc)) { xct_viol(
+            c,
+            concat(xcb_where(c, idx), ": b.", (nth(1, ins)).to_string(), " on secret NZCV flags (secret branch)")
+        ) } else { xct_viol(
+            c,
+            concat(xcb_where(c, idx), ": ", op.to_string(), " on secret register x", (nth(1, ins)).to_string(), " (secret branch)")
+        ) }) });
+        let sg = if (!al_truthy(&(secret))) {
+            if al_truthy(&(tb)) {
+                ((nth(2, ins) == 63) && (!((xcb_vn(st, nth(1, ins))).is_none())))
+            } else {
+                None
+            }
+        } else {
+            None
+        };
+        let sp = xca_sp(st);
+        let sts = (if al_truthy(&(bc)) { xcb_edge_states(st, sp, xca_cc(nth(1, ins)), fl) } else { (if (al_truthy(&(sg)) && al_eq(op, sym("tbnz"))) { cons(xcb_sgn_refine(st, sp, xcb_vn(st, nth(1, ins))), st) } else { (if al_truthy(&(sg)) { cons(st, xcb_sgn_refine(st, sp, xcb_vn(st, nth(1, ins)))) } else { cons(st, st) }) }) });
+        xca_cond_out(c1, sts, idx, dec, tgt)
+    }
 }
 
 /// Unconditional and indirect transfers: b (local or tail), ret (balanced sp), br through a public register to every
 /// target of the function's jump-table manifest, blr and secret targets (fail closed), brk (trap stop).
 pub fn xca_step_jmp(c: XaiCfgMap, st: Val, ins: Val, idx: i64) -> Val {
     let op = head(ins);
+    let al = xav_list_len(ins);
     if al_eq(op, sym("ret")) {
-        if al_truthy(&(xct_s(xca_rz(st, 30)))) {
+        if (!(al == 1)) {
+            (xct_viol(c, concat(xcb_where(c, idx), ": malformed AArch64 ret instruction (fail closed)")), st, 3, None)
+        } else if al_truthy(&(xct_s(xca_rz(st, 30)))) {
             (xct_viol(c, concat(xcb_where(c, idx), ": ret on secret link register x30")), st, 3, None)
         } else if ((!xca_sp(st).is_none()) && (xca_sp(st) == 0)) {
             (xcb_add_exit(c, st), st, 3, None)
         } else {
             (xct_viol(c, concat(xcb_where(c, idx), ": ret with unbalanced or untracked stack (fail closed)")), st, 3, None)
         }
-    } else if (al_eq(op, sym("b")) && c.get("lmap").contains_key(nth(1, ins))) {
-        (c, st, 2, c.get("lmap").get(nth(1, ins)))
-    } else if (al_eq(op, sym("b")) && stringp(nth(1, ins))) {
-        (xca_tail(c, st, nth(1, ins), idx), st, 3, None)
-    } else if al_eq(op, sym("brk")) {
-        (c, st, 3, None)
-    } else if al_truthy(&(xct_s(xca_rz(st, nth(1, ins))))) {
-        (xct_viol(c, concat(xcb_where(c, idx), ": indirect ", op.to_string(), " on secret target register")), st, 3, None)
-    } else if al_eq(op, sym("blr")) {
-        (xct_viol(c, concat(xcb_where(c, idx), ": indirect blr (unaudited control transfer, fail closed)")), st, 3, None)
-    } else if al_eq(op, sym("br")) {
-        let js = xcb_jtbl_idxs(c);
-        if (al_eq(js, sym("bad")) || js.is_none()) {
-            (xct_viol(c, concat(xcb_where(c, idx), ": indirect br without audited jump table (fail closed)")), st, 3, None)
+    } else if al_eq(op, sym("b")) {
+        let tgt = nth(1, ins);
+        if (!((al == 2) && (!tgt.is_none()))) {
+            (xct_viol(c, concat(xcb_where(c, idx), ": malformed AArch64 b instruction (fail closed)")), st, 3, None)
+        } else if al_truthy(&(xcb_local_tgt_p(c, tgt))) {
+            (c, st, 2, c.get("lmap").get(tgt))
+        } else if stringp(tgt) {
+            (xca_tail(c, st, tgt, idx), st, 3, None)
         } else {
-            (xav_list_fold(
-                (|acc: XaiCfgMap, j: i64| -> XaiCfgMap {
-                    xcb_propagate(acc, j, st)
-                }),
+            (xct_viol(
                 c,
-                js
+                concat(xcb_where(c, idx), ": jump to unknown target ", tgt.to_string(), " (fail closed)")
             ), st, 3, None)
+        }
+    } else if al_eq(op, sym("brk")) {
+        if ((al == 2) && al_truthy(&(xca_imm_ok_p(nth(1, ins), 0, 65535)))) {
+            (c, st, 3, None)
+        } else {
+            (xct_viol(c, concat(xcb_where(c, idx), ": malformed AArch64 brk instruction (fail closed)")), st, 3, None)
+        }
+    } else if (al_eq(op, sym("br")) || al_eq(op, sym("blr"))) {
+        if (!((al == 2) && al_truthy(&(xca_reg_ok_p(nth(1, ins)))))) {
+            (xct_viol(
+                c,
+                concat(xcb_where(c, idx), ": invalid AArch64 target register in ", op.to_string(), " (fail closed)")
+            ), st, 3, None)
+        } else if al_truthy(&(xct_s(xca_rz(st, nth(1, ins))))) {
+            (xct_viol(c, concat(xcb_where(c, idx), ": indirect ", op.to_string(), " on secret target register")), st, 3, None)
+        } else if al_eq(op, sym("blr")) {
+            (xct_viol(c, concat(xcb_where(c, idx), ": indirect blr (unaudited control transfer, fail closed)")), st, 3, None)
+        } else {
+            let js = xcb_jtbl_idxs(c);
+            if (al_eq(js, sym("bad")) || js.is_none()) {
+                (xct_viol(c, concat(xcb_where(c, idx), ": indirect br without audited jump table (fail closed)")), st, 3, None)
+            } else {
+                (xav_list_fold(
+                    (|acc: XaiCfgMap, j: i64| -> XaiCfgMap {
+                        xcb_propagate(acc, j, st)
+                    }),
+                    c,
+                    js
+                ), st, 3, None)
+            }
         }
     } else {
         (xct_viol(c, concat(xcb_where(c, idx), ": malformed branch")), st, 3, None)
@@ -1250,7 +1949,7 @@ pub fn xca_step(c: XaiCfgMap, st: Val, ins: Val, idx: i64) -> Val {
 
 /// Per-opcode dispatch of xca-step.
 pub fn xca_step_op(c: XaiCfgMap, st: Val, ins: Val, idx: i64) -> Val {
-    let op = (if pairp(ins) { head(ins) } else { None });
+    let op = (if (xav_list_len(ins) >= 1) { head(ins) } else { None });
     if (!symbolp(op)) {
         (xct_viol(c, concat(xcb_where(c, idx), ": malformed AArch64 MIR instruction")), st, 3, None)
     } else if al_truthy(&(xca_nop_p(op))) {

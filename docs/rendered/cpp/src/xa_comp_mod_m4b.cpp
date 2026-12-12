@@ -6839,7 +6839,12 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     const auto cyc = al_if((al_truthy(loop_p) && (!al_truthy(probe_p))), [&]() { return xa_air_m4b_blks_has_cycle_p(blks, xa_air_fn_blkidx(fn)); }, [&]() { return true; });
     const auto q1 = [&]() -> AlVal {
       if (al_truthy(probe_p)) {
-        return xa_air_opt_pwf_fn_ro(fn, ro_fns);
+        const auto r = xa_air_opt_pwf_fn_ro(fn, ro_fns);
+        if (al_truthy(loop_p)) {
+          return xa_air_opt_l_shl_factor_fn(r);
+        } else {
+          return r;
+        }
       } else if (!al_truthy(loop_p)) {
         return fn;
       } else if (al_truthy(cyc)) {

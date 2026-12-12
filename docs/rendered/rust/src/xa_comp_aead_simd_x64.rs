@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 306 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 308 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -3885,6 +3885,56 @@ fn xa_rt_argon2_avx2_onto(acc: Val) -> Val {
     )
 }
 
+/// Emit one two-slot entry's compare, masked loads and optional merge into the accumulators.
+// local
+fn xa_ecc_lkp_e2(acc: Val, idx: Val, m: Val, tmp: Val, a0: Val, a1: Val, off: Val, init: Val) -> Val {
+    let l0 = xa_aead_vxm(
+        xa_aead_vx(acc, 1, 1, 1, idx, 118, m, 7, -1),
+        1,
+        1,
+        1,
+        m,
+        219,
+        (if al_truthy(&(init)) { a0 } else { tmp }),
+        6,
+        off,
+        -1
+    );
+    let l1 = xa_aead_vxm(
+        (if al_truthy(&(init)) { l0 } else { xa_aead_vpor(l0, a0, a0, tmp) }),
+        1,
+        1,
+        1,
+        m,
+        219,
+        (if al_truthy(&(init)) { a1 } else { tmp }),
+        6,
+        (off + 32),
+        -1
+    );
+    if al_truthy(&(init)) {
+        l1
+    } else {
+        xa_aead_vpor(l1, a1, a1, tmp)
+    }
+}
+
+/// Unroll the full eight-entry scan with independent even and odd accumulators, then merge and store.
+// local
+fn xa_ecc_lkp_c2e8(acc: Val, j: Val) -> Val {
+    if (j == 4) {
+        xa_aead_yst(xa_aead_yst(xa_aead_vpor(xa_aead_vpor(acc, 0, 0, 10), 1, 1, 11), 7, 0, 0), 7, 32, 1)
+    } else {
+        let a0 = if (j == 0) {
+            acc
+        } else {
+            xa_aead_vx(xa_aead_vx(acc, 1, 1, 1, 8, 254, 8, 6, -1), 1, 1, 1, 9, 254, 9, 6, -1)
+        };
+        xa_ecc_lkp_c2e8(xa_ecc_lkp_e2(xa_ecc_lkp_e2(a0, 8, 3, 5, 0, 1, (j * 128), (j == 0)), 9, 4, 2, 10, 11, ((j * 128) + 64), (j == 0)), (j + 1))
+    }
+}
+
+/// Collect the SIMD entrypoints so the linker can retain each leaf only when reachable.
 pub fn xa_rt_aead_simd_x64_ir() -> Val {
     reverse(
         {

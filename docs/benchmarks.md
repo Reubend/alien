@@ -1079,7 +1079,7 @@ In addition to the core language, concurrency, and CPU ML charts above, `update-
 
 #### Built-in Cryptography (`crypto`, PQC & Classical vs OpenSSL 3.5.9 & Go 1.27.3)
 
-Measured on a single pinned AMD EPYC Genoa x86-64 core (`taskset -c 163`, 7 interleaved rounds, SHA-256 digest-matched across all 16 OpenSSL and 15 Go workloads). Alien is **faster or equal to both OpenSSL 3.5.9 and Go 1.27.3 on all 16/16 workloads** (strictly faster than OpenSSL on 16/16 up to **3.46x**, and faster or equal to Go on 15/15 up to **4.73x**). See [`bench/crypto/results.json`](../bench/crypto/results.json), [`bench/crypto/README.md`](../bench/crypto/README.md), and [`docs/CRYPTOGRAPHY.md`](CRYPTOGRAPHY.md):
+Measured on a single pinned AMD EPYC Genoa x86-64 core (`taskset -c 37`, 11 interleaved rounds, SHA-256 digest-matched across all 16 OpenSSL and 15 Go workloads, Go built with `GOFIPS140=off`). Alien is **faster than OpenSSL 3.5.9 on 15/16 workloads (`1.06x-3.60x`) and faster than Go 1.27.3 on 14/15 Go-supported workloads (`1.17x-4.54x`), with SHA-NI hardware-floor parity on `sha256_64k`** (`1,425` MB/s Alien vs `1,424` OpenSSL and `1,427` Go, medians within 0.3% and inside the IQR). See [`bench/crypto/results.json`](../bench/crypto/results.json), [`bench/crypto/README.md`](../bench/crypto/README.md), and [`docs/CRYPTOGRAPHY.md`](CRYPTOGRAPHY.md):
 
 <p align="center">
   <picture><source media="(prefers-color-scheme: dark)" srcset="assets/bench/crypto-1-dark.svg"><source media="(prefers-color-scheme: light)" srcset="assets/bench/crypto-1-light.svg"><img src="assets/bench/crypto-1-light.svg" alt="Alien Crypto: Post-Quantum ML-KEM-768 and ML-DSA-65 vs OpenSSL and Go (ops/s)" width="390"></picture>
@@ -1087,24 +1087,24 @@ Measured on a single pinned AMD EPYC Genoa x86-64 core (`taskset -c 163`, 7 inte
 </p>
 
 - **Post-quantum ML-KEM-768, ML-DSA-65 & FIPS 205 SLH-DSA (ops/s, expanded keys matching OpenSSL `EVP_PKEY` and Go key objects):**
-  - ML-KEM-768 keygen: **32,668 ops/s** (**1.83x** OpenSSL, **2.40x** Go)
-  - ML-KEM-768 encapsulation: **60,521 ops/s** (**2.54x** OpenSSL, **4.73x** Go)
-  - ML-KEM-768 decapsulation: **39,333 ops/s** (**2.46x** OpenSSL, **3.20x** Go)
-  - ML-DSA-65 sign: **1,574 ops/s** (**1.80x** OpenSSL, **1.40x** Go)
-  - ML-DSA-65 verify: **16,486 ops/s** (**3.46x** OpenSSL, **3.83x** Go)
+  - ML-KEM-768 keygen: **32,731 ops/s** (**1.85x** OpenSSL, **2.44x** Go)
+  - ML-KEM-768 encapsulation: **57,841 ops/s** (**2.41x** OpenSSL, **4.54x** Go)
+  - ML-KEM-768 decapsulation: **38,243 ops/s** (**2.40x** OpenSSL, **3.16x** Go)
+  - ML-DSA-65 sign: **1,596 ops/s** (**1.86x** OpenSSL, **1.42x** Go)
+  - ML-DSA-65 verify: **16,968 ops/s** (**3.60x** OpenSSL, **3.97x** Go)
   - SLH-DSA-SHA2-128f (FIPS 205, SHA-256 midstate): **2,674 ops/s** keygen (**1.89x** OpenSSL), **100.6 ops/s** sign (**1.67x** OpenSSL), **1,793 ops/s** verify (**1.85x** OpenSSL)
   - SLH-DSA-SHAKE-128f (FIPS 205, 4-lane AVX2 Keccak): **677 ops/s** keygen (**1.38x** OpenSSL), **25.6 ops/s** sign (**1.22x** OpenSSL), **433 ops/s** verify (**1.26x** OpenSSL)
 - **Classical hashes, AEAD & ECC (MB/s or ops/s; AEAD rows time 16 KiB seal + open pairs with pre-expanded keys and reused buffers):**
   - AES-256-GCM-SIV (16 KiB, RFC 8452, ZMM VAES + VPCLMULQDQ): **7,743 MB/s** (**22.6x** faster than OpenSSL 3.5.9's 342 MB/s)
-  - AES-128-GCM / AES-256-GCM: **4,344 / 3,902 MB/s** (**1.03x / 1.07x** OpenSSL; **2.08x / 2.03x** Go)
-  - ChaCha20-Poly1305 (AVX-512 IFMA): **1,598 MB/s** (**1.17x** OpenSSL)
-  - SHA-256 / SHA-512 / SHA3-256: **1,423 / 727 / 499 MB/s** (SHA-256 **1.01x** OpenSSL / `1.00x` Go; SHA-512 **1.07x** OpenSSL / **1.20x** Go; SHA3-256 **1.26x** OpenSSL / **1.50x** Go)
-  - X25519: **13,917 ops/s** (**1.22x** OpenSSL, **1.58x** Go)
-  - Ed25519: **53,330 ops/s** sign (**2.53x** OpenSSL, **1.48x** Go) and **18,242 ops/s** verify (**2.40x** OpenSSL, **1.18x** Go)
-  - P-256: **37,328 ops/s** sign (**1.05x** OpenSSL, **1.28x** Go) and **13,618 ops/s** verify (**1.02x** OpenSSL, **1.23x** Go)
+  - AES-128-GCM / AES-256-GCM: **4,583 / 4,040 MB/s** (**1.09x / 1.10x** OpenSSL; **2.23x / 2.11x** Go)
+  - ChaCha20-Poly1305 (AVX-512 IFMA): **1,591 MB/s** (**1.16x** OpenSSL)
+  - SHA-256 / SHA-512 / SHA3-256: **1,425 / 733 / 499 MB/s** (SHA-256 `1.00x` OpenSSL `1,424` / `1.00x` Go `1,427`, SHA-NI hardware-floor parity with `1.471e9` vs `1.480e9` / `1.476e9` core cycles against a `1.460e9` `sha256rnds2` chain floor; SHA-512 **1.08x** OpenSSL / **1.22x** Go; SHA3-256 **1.27x** OpenSSL / **1.51x** Go)
+  - X25519: **13,809 ops/s** (**1.22x** OpenSSL, **1.57x** Go)
+  - Ed25519: **52,821 ops/s** sign (**2.53x** OpenSSL, **1.47x** Go) and **18,014 ops/s** verify (**2.40x** OpenSSL, **1.17x** Go)
+  - P-256: **40,820 ops/s** sign (**1.15x** OpenSSL, **1.39x** Go) and **14,030 ops/s** verify (**1.06x** OpenSSL, **1.28x** Go)
 - **Security disclaimer (new & still hardening):**
   - Alien's built-in cryptography stack is new and still hardening. It has **not yet undergone an independent external cryptographic audit** and is **not FIPS 140-3 validated** ([`docs/CRYPTOGRAPHY.md`](CRYPTOGRAPHY.md), [`docs/CRYPTO-AUDIT-SCOPE.md`](CRYPTO-AUDIT-SCOPE.md)).
-  - Internally verified with **31** Lean 4.36.0 crypto proof files (+ `AlienPrelude.lean` = `32` files, **1,440** public theorems, `0 sorry`, `0 axiom`, `#print axioms` audited), `162` `--ct-leaf` machine-code leaf checks, `1,145` + `20` two-level CT-taint checks, `SecretSlot` non-moving `MADV_DONTDUMP`/`MADV_WIPEONFORK` key storage, and OpenSSL 3.5.9 differential parity (`make verify-crypto`).
+  - Internally verified with **31** Lean 4.36.0 crypto proof files (+ `AlienPrelude.lean` = `32` files, **1,440** public theorems, `0 sorry`, `0 axiom`, `#print axioms` audited), `162` `--ct-leaf` machine-code leaf checks, `2,087` + `20` two-level CT-taint checks, `SecretSlot` non-moving `MADV_DONTDUMP`/`MADV_WIPEONFORK` key storage, and OpenSSL 3.5.9 differential parity (`make verify-crypto`).
 
 #### Mobile Media Codecs (`png`, `webp_lossless` vs libpng 1.6.59, Wuffs & libwebp 1.6.0)
 

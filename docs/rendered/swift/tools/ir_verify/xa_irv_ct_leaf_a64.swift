@@ -898,6 +898,8 @@ func xclSelftest() -> Any? {
         xcbJtblIdxs(([:].merging(["lmap": [:].merging([1: 10]) { _, new in new }]) { _, new in new }).merging(["jtbls": [("t", ["2305843009213693953"])]]) { _, new in new }) == "bad")
     if !(jtblOk != nil) {
         return (nil, "xcb-digits 61-bit overflow wraparound regression")
+    } else if !(xcbCoordSelftestOkP() != nil) {
+        return (nil, "xcb 61-bit checked stack-coordinate regression")
     } else {
         return xclSelftestLoop(xclUnitCases(), 0)
     }

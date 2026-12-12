@@ -4935,8 +4935,8 @@ fn xav_a64_ct_simd_cases() -> Vec<Val> {
                 vec![sym("v-movi0"), 3],
                 vec![sym("v-smin"), sym("s4"), 3, 1, 2],
                 vec![sym("fmov-xd"), 2, 3],
-                vec![sym("cbz"), 2, "L1"],
-                vec![sym("lbl"), "L1"],
+                vec![sym("cbz"), 2, ".L1"],
+                vec![sym("lbl"), ".L1"],
                 vec![sym("ret")]
             ]
         ],
@@ -4951,8 +4951,8 @@ fn xav_a64_ct_simd_cases() -> Vec<Val> {
                 vec![sym("v-movi0"), 3],
                 vec![sym("v-smin"), sym("s4"), 3, 2, 1],
                 vec![sym("fmov-xd"), 2, 3],
-                vec![sym("cbz"), 2, "L1"],
-                vec![sym("lbl"), "L1"],
+                vec![sym("cbz"), 2, ".L1"],
+                vec![sym("lbl"), ".L1"],
                 vec![sym("ret")]
             ]
         ],
@@ -4967,8 +4967,8 @@ fn xav_a64_ct_simd_cases() -> Vec<Val> {
                 vec![sym("v-movi0"), 3],
                 vec![sym("v-smax"), sym("s4"), 3, 1, 2],
                 vec![sym("fmov-xd"), 2, 3],
-                vec![sym("cbz"), 2, "L1"],
-                vec![sym("lbl"), "L1"],
+                vec![sym("cbz"), 2, ".L1"],
+                vec![sym("lbl"), ".L1"],
                 vec![sym("ret")]
             ]
         ],
@@ -4983,8 +4983,8 @@ fn xav_a64_ct_simd_cases() -> Vec<Val> {
                 vec![sym("v-movi0"), 3],
                 vec![sym("v-smax"), sym("s4"), 3, 2, 1],
                 vec![sym("fmov-xd"), 2, 3],
-                vec![sym("cbz"), 2, "L1"],
-                vec![sym("lbl"), "L1"],
+                vec![sym("cbz"), 2, ".L1"],
+                vec![sym("lbl"), ".L1"],
                 vec![sym("ret")]
             ]
         ],
@@ -4999,8 +4999,8 @@ fn xav_a64_ct_simd_cases() -> Vec<Val> {
                 vec![sym("v-movi0"), 3],
                 vec![sym("v-sub"), sym("s4"), 3, 1, 2],
                 vec![sym("fmov-xd"), 2, 3],
-                vec![sym("cbz"), 2, "L1"],
-                vec![sym("lbl"), "L1"],
+                vec![sym("cbz"), 2, ".L1"],
+                vec![sym("lbl"), ".L1"],
                 vec![sym("ret")]
             ]
         ],
@@ -5015,8 +5015,8 @@ fn xav_a64_ct_simd_cases() -> Vec<Val> {
                 vec![sym("v-movi0"), 3],
                 vec![sym("v-sub"), sym("s4"), 3, 2, 1],
                 vec![sym("fmov-xd"), 2, 3],
-                vec![sym("cbz"), 2, "L1"],
-                vec![sym("lbl"), "L1"],
+                vec![sym("cbz"), 2, ".L1"],
+                vec![sym("lbl"), ".L1"],
                 vec![sym("ret")]
             ]
         ],
@@ -5031,8 +5031,8 @@ fn xav_a64_ct_simd_cases() -> Vec<Val> {
                 vec![sym("v-movi0"), 3],
                 vec![sym("v-and"), sym("b16"), 3, 1, 2],
                 vec![sym("fmov-xd"), 2, 3],
-                vec![sym("cbz"), 2, "L1"],
-                vec![sym("lbl"), "L1"],
+                vec![sym("cbz"), 2, ".L1"],
+                vec![sym("lbl"), ".L1"],
                 vec![sym("ret")]
             ]
         ],
@@ -5047,8 +5047,8 @@ fn xav_a64_ct_simd_cases() -> Vec<Val> {
                 vec![sym("v-movi0"), 3],
                 vec![sym("v-and"), sym("b16"), 3, 2, 1],
                 vec![sym("fmov-xd"), 2, 3],
-                vec![sym("cbz"), 2, "L1"],
-                vec![sym("lbl"), "L1"],
+                vec![sym("cbz"), 2, ".L1"],
+                vec![sym("lbl"), ".L1"],
                 vec![sym("ret")]
             ]
         ],

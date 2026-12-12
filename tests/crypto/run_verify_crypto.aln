@@ -91,7 +91,7 @@
 (def- covered-suites () -> (list str)
   (list "scalar25519_test.aln" "pqc_mlkem_test.aln" "pqc_mldsa_test.aln" "pqc_slhdsa_hpke_test.aln"
         "webauth_jwks_test.aln" "wycheproof_acvp_test.aln" "wycheproof_corpus_test.aln" "acvp_pqc_kat_test.aln"
-        "sha256_hw_parity_test.aln" "sha512_hw_parity_test.aln" "blake2b_test.aln" "sha1_test.aln" "hmac_sha256_keyed_test.aln" "modexp_ct_test.aln" "secret_slot_residue_test.aln" "pqc_simd_parity_test.aln" "ct_taint_test.aln"
+        "sha256_hw_parity_test.aln" "sha512_hw_parity_test.aln" "blake2b_test.aln" "sha1_test.aln" "hmac_sha256_keyed_test.aln" "modexp_ct_test.aln" "crypto_builtin_guard_test.aln" "secret_slot_residue_test.aln" "pqc_simd_parity_test.aln" "ct_taint_test.aln"
         "ct_leaf_audit_test.aln" "p256_fast_test.aln" "crypto_safe_test.aln"))
 
 ;; Adds a skip line to the gate unless already recorded.

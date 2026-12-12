@@ -120,8 +120,8 @@ Alien's cryptography assurance is continuously enforced by [`make verify-crypto`
 - **86,781+ live OpenSSL 3.5.9 / reference-oracle differential checks (`0 mismatches`):**
   - Classical + runtime AEAD (`diff_openssl_fuzz.py`, 41,484), SHA-3 / ML-KEM / hybrids (`diff_pqc_openssl.py`, 42,452), ML-DSA (`diff_mldsa_openssl.py`, 1,080), **FIPS 205 SLH-DSA** (`diff_slhdsa_openssl.py`, 344/344 across all 12 sets), JWKS/JWS (`diff_webauth_jwks_openssl.py`, 96), HPKE/X-Wing (`diff_hpke_xwing.py`, 485), and RFC 8452 AES-256-GCM-SIV (`diff_gcm_siv_openssl.py`, 840).
   - Additional live OpenSSL checks: 1,289-length HW AEAD v2 sweep (`hw_aead_v2_driver.aln`), ML-DSA X.509 interop (`pqc_x509_ssh_test.aln`), **7/7** live OpenSSL 3.5.9 `libssl` TLS 1.3 sans-I/O interop cases (`tls_sansio_openssl_test.aln`), and live OpenSSL TLS 1.3 / QUIC handshakes.
-- **Two-level CT-taint verifier (`alien-ir-verify --ct-check`):** **1,145** checks in [`tests/crypto/ct_taint_test.aln`](../tests/crypto/ct_taint_test.aln) (including Noise rev 34 AESGCM, QUIC sans-I/O, SHA-512/SHA-384, variable-shift taint, cross-label GPR equality tracking, and `secret-slot-aead-{seal,open}-into` / `bytes-aes256-gcm-siv` / `bytes-modexp-ct` / keyed HMAC summaries, zero pinned findings) plus **20/20** SLH-DSA checks in [`tests/crypto/slhdsa_ct_taint_test.aln`](../tests/crypto/slhdsa_ct_taint_test.aln) across x86-64 and AArch64 at `-O1` and `-O2`.
-- **Machine-code leaf auditor (`alien-ir-verify --ct-leaf`):** **162** end-to-end checks in [`tests/crypto/ct_leaf_audit_test.aln`](../tests/crypto/ct_leaf_audit_test.aln) covering every x86-64 and AArch64 hardware crypto leaf directly from `-g` ELF bytes, plus 71/71 decoder/taint unit tests.
+- **Two-level CT-taint verifier (`alien-ir-verify --ct-check`):** **2,087** checks in [`tests/crypto/ct_taint_test.aln`](../tests/crypto/ct_taint_test.aln) (including Noise rev 34 AESGCM, QUIC sans-I/O, SHA-512/SHA-384, variable-shift taint, cross-label GPR equality tracking, and `secret-slot-aead-{seal,open}-into` / `bytes-aes256-gcm-siv` / `bytes-modexp-ct` / keyed HMAC summaries, zero pinned findings) plus **20/20** SLH-DSA checks in [`tests/crypto/slhdsa_ct_taint_test.aln`](../tests/crypto/slhdsa_ct_taint_test.aln) across x86-64 and AArch64 at `-O1` and `-O2`.
+- **Machine-code leaf auditor (`alien-ir-verify --ct-leaf`):** **162** end-to-end checks in [`tests/crypto/ct_leaf_audit_test.aln`](../tests/crypto/ct_leaf_audit_test.aln) covering every x86-64 and AArch64 hardware crypto leaf directly from `-g` ELF bytes, plus 96/96 decoder/taint unit tests.
 - **Zero-residue `SecretSlot` verification:** [`tests/crypto/secret_slot_residue_test.aln`](../tests/crypto/secret_slot_residue_test.aln) scans live `/proc/self/mem` to confirm zero traffic-key residue on the GC heap and scrubbed slots after wipe.
 - **Hostile CVE fuzzing & repo footgun linting:** [`tests/crypto/adversarial_cve_suite.aln`](../tests/crypto/adversarial_cve_suite.aln) (190 CVE checks + 2,800 fuzz mutations), [`tests/crypto/crypto_footgun_audit.aln`](../tests/crypto/crypto_footgun_audit.aln) (34 `--caps none` modules + `HELLO_WORLD_CRYPTO_SYMS=0`), AArch64 SIMD parity (`a64_simd_crypto_test.aln`), Wasm32 parity (`wasm32_crypto_test.aln`, 21 transcript pins + HS256 tree-shaking budget), Wycheproof/ACVP-style suites, and `dudect` timing harnesses.
 
@@ -202,7 +202,7 @@ Alien's built-in primitives are **not** FIPS 140-3, FIPS 140-2, or Common Criter
 ### 3. Known Side-Channel Gaps (Explicitly Tracked & Actively Being Closed)
 
 - **Hand-emitted assembly leaves sit outside MIR CT-taint:** Machine-code leaves in `src/xa_comp_aead_{x64,simd_x64,a64}.aln` never pass through MIR, so [`alien-ir-verify --ct-leaf`](#machine-code-leaf-audit---ct-leaf) audits their emitted ELF bytes directly (`162` checks across x86-64 + AArch64). General-purpose register residue (outside ECC leaves and AArch64 `x30`/ECB key regs) and per-instruction latency beyond divides/bit-scans are not modeled.
-- **Unreached high-level drivers:** `alien-ir-verify --ct-check` has zero pinned findings (`1,145` + `20` checks), including field-sensitive struct slots (`EdPoint`, `DecapsKey`, `SignState`). The ML-KEM re-encryption step inside decapsulation, the ML-DSA rejection-loop driver, and `wasm32` code generation are not covered by CT-taint and rest on construction, review, and differential/`dudect` testing.
+- **Unreached high-level drivers:** `alien-ir-verify --ct-check` has zero pinned findings (`2,087` + `20` checks), including field-sensitive struct slots (`EdPoint`, `DecapsKey`, `SignState`). The ML-KEM re-encryption step inside decapsulation, the ML-DSA rejection-loop driver, and `wasm32` code generation are not covered by CT-taint and rest on construction, review, and differential/`dudect` testing.
 - **`dudect` is statistical sampling, not proof:** Timing rows in `ct_dudect_harness.aln` and `ct_dudect_linked.aln` are informational; only the intentional non-CT positive control gates CI.
 - **TLS / QUIC scope:** TLS 1.3 has no 0-RTT and does not negotiate composite certificates; QUIC is a subset implementation.
 - **Direct Lean extraction covers algebraic and key-schedule cores, not the entire compiler/runtime:** **11** bridge modules are directly extracted via `alien-lean` with zero-drift checks, while higher-level protocol and SLH-DSA proofs model the shipped algorithms in Lean.
@@ -303,7 +303,7 @@ Compile and run with strict types and zero capabilities:
 ```bash
 build/alien-ir-verify --file prog.aln --ct-check ed-reduce64-ct:0s --ct-check ct-select-bytes:0x,1s,2s
 build/alien-ir-verify --arch aarch64 --file prog.aln --ct-check ed-reduce64-ct:0s
-build/alien --strict-types --lib-dir lib -O2 --file tests/crypto/ct_taint_test.aln --run main      # 1,145 checks
+build/alien --strict-types --lib-dir lib -O2 --file tests/crypto/ct_taint_test.aln --run main      # 2,087 checks
 build/alien --strict-types --lib-dir lib -O2 --file tests/crypto/slhdsa_ct_taint_test.aln --run main # 20 SLH-DSA checks
 ```
 
@@ -347,7 +347,7 @@ build/alien --strict-types -O2 --file tests/crypto/ct_leaf_audit_test.aln --run 
 - **3. Hardening, `SecretSlot`, HW AEAD v2 & PQ X.509:** Runs `adversarial_cve_suite.aln`, `aes_ct_test.aln`, `csprng_secret_test.aln`, `secret_slot_residue_test.aln` (live `/proc/self/mem` scan), `secret_slot_mt_lib_test.aln`, `tls_sansio_openssl_test.aln` (7/7 live OpenSSL `libssl` interop), `hw_aead_v2_driver.aln`, `a64_simd_crypto_test.aln`, `pqc_x509_ssh_test.aln`, `wasm32_crypto_test.aln` (21 transcript pins + HS256 tree-shaking budget), `user_ct_ergonomics_test.aln`, and `crypto_safe_static_test.aln`.
 - **4. `dudect` Positive Control:** Runs [`tests/crypto/ct_dudect_harness.aln`](../tests/crypto/ct_dudect_harness.aln) and gates on non-CT control detection.
 - **5. Live OpenSSL 3.5.9 Differential Fuzzers:** Runs `diff_openssl_fuzz.py`, `diff_pqc_openssl.py`, `diff_mldsa_openssl.py`, `diff_slhdsa_openssl.py` (344/344 checks), `diff_webauth_jwks_openssl.py`, `diff_hpke_xwing.py`, `diff_gcm_siv_openssl.py`, and `diff_aes_gcm_any_iv_openssl.py` (**0 mismatches**).
-- **6. CT-Taint & Machine-Code Leaf Audit:** Runs `ct_taint_test.aln` (**1,145** checks), `slhdsa_ct_taint_test.aln` (**20** checks), and `ct_leaf_audit_test.aln` (**162** checks + 96 unit tests).
+- **6. CT-Taint & Machine-Code Leaf Audit:** Runs `ct_taint_test.aln` (**2,087** checks), `slhdsa_ct_taint_test.aln` (**20** checks), and `ct_leaf_audit_test.aln` (**162** checks + 96 unit tests).
 - **7. Post-Quantum ACR TLS 1.3 & QUIC:** Runs `t63_acr_tls_aes256_mldsa_pq.aln` and `t64_acr_quic_pq_hw_aead.aln` on x86-64 (`-O1`, `-O2`) and AArch64 (`qemu-aarch64`) with live OpenSSL interop.
 - **8. Static Crypto Footgun Audit:** Runs `crypto_footgun_audit.aln` enforcing **34** pure `--caps none` modules, `HELLO_WORLD_CRYPTO_SYMS=0`, and Web Live import-size budgets (`684,232 <= 819,200 B`).
 
@@ -369,32 +369,32 @@ VERIFY_CRYPTO_STRICT=1 make verify-crypto
 
 ## 7. Performance Snapshot
 
-Measured on AMD EPYC Genoa x86-64 (pinned core 163, 7 interleaved runs, OpenSSL 3.5.9, Go 1.27.3 `GOFIPS140=off`, Alien `-O2`), with **16/16 SHA-256 bit-exact digest parity with OpenSSL 3.5.9** (15/15 Go + 1 SKIP for ChaCha20-Poly1305). See [`bench/crypto/results.json`](../bench/crypto/results.json) and [`bench/crypto/README.md`](../bench/crypto/README.md).
+Measured on AMD EPYC Genoa x86-64 (pinned core 37, 11 interleaved rounds, OpenSSL 3.5.9, Go 1.27.3 `GOFIPS140=off`, Alien `-O2`), with **16/16 SHA-256 bit-exact digest parity with OpenSSL 3.5.9** (15/16 Go with 1 SKIP for ChaCha20-Poly1305). See [`bench/crypto/results.json`](../bench/crypto/results.json) and [`bench/crypto/README.md`](../bench/crypto/README.md).
 
-Alien is **faster or equal to both OpenSSL 3.5.9 and Go 1.27.3 on all 16/16 workloads** (strictly faster than OpenSSL 3.5.9 on 16/16 up to **3.46x**, and faster or equal to Go 1.27.3 on 15/15 up to **4.73x**):
+Alien is **faster than OpenSSL 3.5.9 on 15/16 workloads (`1.06x-3.60x`) and faster than Go 1.27.3 on 14/15 Go-supported workloads (`1.17x-4.54x`), with SHA-NI hardware-floor parity on `sha256_64k`** (`1,425` MB/s Alien vs `1,424` OpenSSL and `1,427` Go, medians within 0.3% and inside the IQR):
 
 - **Post-Quantum (5/5 faster than both OpenSSL & Go):**
-  - `mlkem768_encaps`: **60,521 ops/s** (`+-1.9%`) vs OpenSSL 23,846 (**2.54x**) vs Go 12,803 (**4.73x**)
-  - `mlkem768_decaps`: **39,333 ops/s** (`+-4.4%`) vs OpenSSL 16,002 (**2.46x**) vs Go 12,296 (**3.20x**)
-  - `mlkem768_keygen`: **32,668 ops/s** (`+-4.9%`) vs OpenSSL 17,896 (**1.83x**) vs Go 13,585 (**2.40x**)
-  - `mldsa65_verify`: **16,486 ops/s** (`+-2.3%`) vs OpenSSL 4,760 (**3.46x**) vs Go 4,303 (**3.83x**)
-  - `mldsa65_sign`: **1,574 ops/s** (`+-3.3%`) vs OpenSSL 873 (**1.80x**) vs Go 1,123 (**1.40x**)
+  - `mlkem768_encaps`: **57,841 ops/s** (`+-2.3%`) vs OpenSSL 23,972 (**2.41x**) vs Go 12,743 (**4.54x**)
+  - `mlkem768_decaps`: **38,243 ops/s** (`+-2.4%`) vs OpenSSL 15,914 (**2.40x**) vs Go 12,084 (**3.16x**)
+  - `mlkem768_keygen`: **32,731 ops/s** (`+-2.9%`) vs OpenSSL 17,722 (**1.85x**) vs Go 13,410 (**2.44x**)
+  - `mldsa65_verify`: **16,968 ops/s** (`+-2.3%`) vs OpenSSL 4,718 (**3.60x**) vs Go 4,277 (**3.97x**)
+  - `mldsa65_sign`: **1,596 ops/s** (`+-3.3%`) vs OpenSSL 860 (**1.86x**) vs Go 1,124 (**1.42x**)
 - **Elliptic-Curve Cryptography (5/5 faster than both OpenSSL & Go):**
-  - `ed25519_sign`: **53,330 ops/s** (`+-1.3%`) vs OpenSSL 21,043 (**2.53x**) vs Go 36,131 (**1.48x**)
-  - `ed25519_verify`: **18,242 ops/s** (`+-2.6%`) vs OpenSSL 7,591 (**2.40x**) vs Go 15,447 (**1.18x**)
-  - `x25519`: **13,917 ops/s** (`+-1.4%`) vs OpenSSL 11,399 (**1.22x**) vs Go 8,819 (**1.58x**)
-  - `p256_sign`: **37,328 ops/s** (`+-0.4%`) vs OpenSSL 35,675 (**1.05x**) vs Go 29,106 (**1.28x**)
-  - `p256_verify`: **13,618 ops/s** (`+-1.0%`) vs OpenSSL 13,337 (**1.02x**) vs Go 11,097 (**1.23x**)
-- **Hashes & AEAD (6/6 faster or equal vs both OpenSSL & Go; AEAD rows time 16 KiB seal + open pairs with pre-expanded keys and reused buffers):**
-  - `aes128gcm_16k`: **4,344 MB/s** (`+-1.6%`) vs OpenSSL 4,218 (**1.03x**) vs Go 2,092 (**2.08x**)
-  - `aes256gcm_16k`: **3,902 MB/s** (`+-1.7%`) vs OpenSSL 3,643 (**1.07x**) vs Go 1,924 (**2.03x**)
-  - `chacha20poly1305_16k`: **1,598 MB/s** (`+-1.7%`) vs OpenSSL 1,370 (**1.17x**) vs Go `SKIP`
-  - `sha256_64k`: **1,423 MB/s** (`+-1.2%`) vs OpenSSL 1,407 (**1.01x**) vs Go 1,428 (`1.00x` SHA-NI parity)
-  - `sha512_64k`: **727 MB/s** (`+-2.3%`) vs OpenSSL 683 (**1.07x**) vs Go 608 (**1.20x**)
-  - `sha3_256_16k`: **499 MB/s** (`+-1.2%`) vs OpenSSL 397 (**1.26x**) vs Go 332 (**1.50x**)
+  - `ed25519_sign`: **52,821 ops/s** (`+-1.4%`) vs OpenSSL 20,884 (**2.53x**) vs Go 36,039 (**1.47x**)
+  - `ed25519_verify`: **18,014 ops/s** (`+-2.1%`) vs OpenSSL 7,494 (**2.40x**) vs Go 15,365 (**1.17x**)
+  - `x25519`: **13,809 ops/s** (`+-1.6%`) vs OpenSSL 11,346 (**1.22x**) vs Go 8,775 (**1.57x**)
+  - `p256_sign`: **40,820 ops/s** (`+-1.0%`) vs OpenSSL 35,402 (**1.15x**) vs Go 29,339 (**1.39x**)
+  - `p256_verify`: **14,030 ops/s** (`+-0.4%`) vs OpenSSL 13,260 (**1.06x**) vs Go 10,971 (**1.28x**)
+- **Hashes & AEAD (5/6 faster than OpenSSL, 4/5 faster than Go, plus SHA-NI hardware-floor parity on SHA-256; AEAD rows time 16 KiB seal + open pairs with pre-expanded keys and reused buffers):**
+  - `aes128gcm_16k`: **4,583 MB/s** (`+-0.8%`) vs OpenSSL 4,205 (**1.09x**) vs Go 2,059 (**2.23x**)
+  - `aes256gcm_16k`: **4,040 MB/s** (`+-1.3%`) vs OpenSSL 3,671 (**1.10x**) vs Go 1,919 (**2.11x**)
+  - `chacha20poly1305_16k`: **1,591 MB/s** (`+-1.2%`) vs OpenSSL 1,372 (**1.16x**) vs Go `SKIP`
+  - `sha256_64k`: **1,425 MB/s** (`+-0.8%`) vs OpenSSL 1,424 (`1.00x`) vs Go 1,427 (`1.00x`; SHA-NI hardware-floor parity, medians within 0.3% and inside the IQR: each 64-byte block needs 32 dependent `sha256rnds2` instructions; a pure chain over 11,264,000 blocks takes `1.460e9` core cycles vs Alien `1.471e9` (~0.7% above the floor including startup and message scheduling), Go `1.476e9`, and OpenSSL `1.480e9`)
+  - `sha512_64k`: **733 MB/s** (`+-0.8%`) vs OpenSSL 676 (**1.08x**) vs Go 600 (**1.22x**)
+  - `sha3_256_16k`: **499 MB/s** (`+-1.2%`) vs OpenSSL 393 (**1.27x**) vs Go 331 (**1.51x**)
 - **Additional pinned head-to-head measurements (SHA-256 bit-exact with OpenSSL 3.5.9):**
   - `AES-256-GCM-SIV` (16 KiB, RFC 8452): Alien `-O2` (16-block ZMM VAES + VPCLMULQDQ Montgomery POLYVAL) **7,743 MB/s** vs OpenSSL 3.5.9 342 MB/s (**22.6x faster**)
   - `SLH-DSA-SHA2-128f` (FIPS 205, pure `--caps none` + SHA-256 midstate): Keygen **2,674 ops/s** vs OpenSSL 1,416 (**1.89x**), Sign **100.6 ops/s** vs OpenSSL 60.3 (**1.67x**), Verify **1,793 ops/s** vs OpenSSL 968 (**1.85x**)
   - `SLH-DSA-SHAKE-128f` (FIPS 205, pure `--caps none` + 4-lane AVX2 Keccak): Keygen **677 ops/s** vs OpenSSL 489 (**1.38x**), Sign **25.6 ops/s** vs OpenSSL 20.9 (**1.22x**), Verify **433 ops/s** vs OpenSSL 343 (**1.26x**)
   - `SLH-DSA-SHA2-256f` (FIPS 205, pure `--caps none` + SHA-256 midstate): Keygen **661 ops/s** vs OpenSSL 362 (**1.83x**), Sign **21.8 ops/s** vs OpenSSL 16.2 (**1.35x**), Verify **919 ops/s** vs OpenSSL 613 (**1.50x**)
-  - `TLS 1.3 SansIO, QUIC 1-RTT & Noise AESGCM` ([`bench/crypto/tls_results.json`](../bench/crypto/tls_results.json), **11/11 = 100% `#1`** vs OpenSSL 3.5.9, `1.05x-1.97x`): 1-RTT X25519 **3,197 ops/s** (**1.86x**), PQ `X25519MLKEM768` **1,807 ops/s** (**1.53x**), HRR+cookie **2,587 ops/s** (**1.62x**), mTLS PQ **1,677 ops/s** (**1.97x**), 16 KiB AES-128-GCM **4,124 MB/s** (**1.52x**), 1200 B AES-128-GCM **1,658 MB/s** (**1.86x**), 16 KiB AES-256-GCM **3,657 MB/s** (**1.46x**), 16 KiB ChaCha20-Poly1305 **1,425 MB/s** (**1.24x**), QUIC 1-RTT 1200 B with cached AES-128-ECB HP **2,007 MB/s** (**1.05x**), QUIC 1-RTT 16 KiB **4,444 MB/s** (**1.06x**), and `Noise_XX_25519_AESGCM_SHA256` 10 MiB **4,210 MB/s** (**1.07x**)
+  - `TLS 1.3 SansIO, QUIC 1-RTT & Noise AESGCM` ([`bench/crypto/tls_results.json`](../bench/crypto/tls_results.json), **11/11 = 100% `#1`** vs OpenSSL 3.5.9, `1.04x-1.97x`, pinned core 37, 11 interleaved rounds): 1-RTT X25519 **3,111 ops/s** (**1.83x**), PQ `X25519MLKEM768` **1,751 ops/s** (**1.51x**), HRR+cookie **2,554 ops/s** (**1.62x**), mTLS PQ **1,639 ops/s** (**1.97x**), 16 KiB AES-128-GCM **4,161 MB/s** (**1.54x**), 1200 B AES-128-GCM **1,731 MB/s** (**1.95x**), 16 KiB AES-256-GCM **3,676 MB/s** (**1.48x**), 16 KiB ChaCha20-Poly1305 **1,408 MB/s** (**1.23x**), QUIC 1-RTT 1200 B with cached AES-128-ECB HP **2,158 MB/s** (**1.14x**), QUIC 1-RTT 16 KiB **4,322 MB/s** (**1.04x**), and `Noise_XX_25519_AESGCM_SHA256` 10 MiB **4,221 MB/s** (**1.07x**)

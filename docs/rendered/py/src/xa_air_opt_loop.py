@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 263 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 270 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -37,6 +37,9 @@ def al_div(a, b):  # integers: floored division; floats: IEEE 754 division; mixi
             return float("-inf") if ((a < 0.0) != (str(b) == "-0.0")) else float("inf")
         return a / b
     raise TypeError("Cannot mix integer and float operands")
+def al_at(v, i):  # at: string -> byte code; negative i counts from the end (out of range raises as for vec; a list `at` yields nil)
+    if v is None: return None
+    return v.encode("utf-8", "surrogateescape")[i] if isinstance(v, str) else v[i]
 def al_len(v):  # len: nil -> 0, strings are byte strings (UTF-8 length), vectors/lists by element count
     return 0 if v is None else (len(v.encode("utf-8", "surrogateescape")) if isinstance(v, str) else len(v))
 def al_vec_ref(v, i): return v[i]  # negative i counts from the end; out of range is an error
@@ -3315,9 +3318,252 @@ def xa_air_opt_loop_unforce_fn(fn):
         else:
             return f2
 
-# Strength-reduction spec of an instruction, or nil: ('b K) for X * K or X << s (K = 2^s, or an invariant `i64` K),
-# ('s K) for (l.sar X 3) * K with K an integer multiple of 8 (tagged fixnum IV).
-def xa_air_opt_loop_sr_spec(ins, lp, iv, fx):
+# True when block `b` is tagged `cold` or `pwf-cold`, or is dominated inside the loop (below `h`) by such a block.
+def xa_air_opt_loop_lsr_cold_dom_p(b: int, h: int, blocks, idom, fuel: int):
+    at = xa_air_blk_attrs(al_vec_ref(blocks, b))
+    p = idom.get(b)
+    if (al_truthy(xa_air_opt_licm_tag_p(at, "cold")) or
+        al_truthy(xa_air_opt_licm_tag_p(at, "pwf-cold"))):
+        return True
+    elif (al_num_eq(b, h) or (fuel <= 0) or (p is None) or al_num_eq(p, b)):
+        return None
+    else:
+        return xa_air_opt_loop_lsr_cold_dom_p(p, h, blocks, idom, al_wrap((fuel - 1)))
+
+# Block/inst scan rejecting `handler` blocks and `h.catch.enter`/`h.arena.{enter,exit}` ops (disables cold safepoints).
+def xa_air_opt_loop_lsr_csp_scan(blocks, b: int, nb: int, i: int, insts, ni: int):
+    if (i < ni):
+        op = xa_air_opt_licm_opstr(xa_air_inst_op(al_vec_ref(insts, i)))
+        return (
+            xa_air_opt_loop_lsr_csp_scan(blocks, b, nb, al_wrap((i + 1)), insts, ni)
+            if (not (al_equal(op, "h.catch.enter") or al_equal(op, "h.arena.enter") or al_equal(op, "h.arena.exit")))
+            else None
+        )
+    elif (b >= nb):
+        return True
+    else:
+        blk = al_vec_ref(blocks, b)
+        is_ = xa_air_blk_insts(blk)
+        return (
+            xa_air_opt_loop_lsr_csp_scan(blocks, al_wrap((b + 1)), nb, 0, is_, al_len(is_))
+            if (not al_truthy(xa_air_opt_licm_tag_p(xa_air_blk_attrs(blk), "handler")))
+            else None
+        )
+
+# Caller-saved GPR clobber width (0..8); `csp-here` applies only in `cold` blocks of CSP-eligible fns.
+def xa_air_opt_loop_lsr_inst_clob(ins, csp_here) -> int:
+    op = xa_air_opt_licm_opstr(xa_air_inst_op(ins))
+    c0 = (al_at(op, 0) if (al_len(op) > 0) else 0)
+    if al_num_eq(c0, 108):
+        if (al_equal(op, "l.store.wb") or
+            al_equal(op, "l.alloc.fill") or
+            al_equal(op, "l.memset") or
+            al_equal(op, "l.sys")):
+            return 8
+        elif al_equal(op, "l.memcpy"):
+            return 4
+        elif al_equal(op, "l.cpu.has"):
+            return 3
+        elif al_equal(op, "l.isa"):
+            ka = xa_air_v_get_attr(xa_air_inst_attrs(ins), "isa")
+            if (pairp(ka) and (al_equal(tail(ka), "a64-hvc0") or al_equal(tail(ka), "a64-smc0"))):
+                return 8
+            else:
+                return 3
+        elif (al_equal(op, "l.alloc") or
+            al_equal(op, "l.sdiv") or
+            al_equal(op, "l.udiv") or
+            al_equal(op, "l.srem") or
+            al_equal(op, "l.urem") or
+            al_equal(op, "l.mulh") or
+            al_equal(op, "l.umulh") or
+            al_equal(op, "l.cycles")):
+            return 2
+        elif (al_equal(op, "l.cas") or
+            ((al_equal(op, "l.shl") or al_equal(op, "l.shr") or al_equal(op, "l.sar")) and
+                al_truthy((
+                    lambda as_:
+                        (
+                            pairp(as_) and
+                            (pairp(tail(as_)) and al_bool((not al_eq(xa_air_v_op_tag(nth(1, as_)), sym("imm-i")))))
+                        )
+                )(xa_air_inst_args(ins))))):
+            return 1
+        else:
+            return 0
+    elif al_num_eq(c0, 118):
+        return 0
+    elif al_num_eq(c0, 104):
+        info = xa_air_op_info(op)
+        if ((info is None) or (not al_num_eq((nth(5, info) & 497), 0))):
+            return 8
+        else:
+            return 0
+    elif al_num_eq(c0, 99):
+        if (al_equal(op, "call.ext") or al_equal(op, "call.ext.raw") or al_equal(op, "call.clo")):
+            return 8
+        elif al_equal(op, "call.rt"):
+            as_ = xa_air_inst_args(ins)
+            nm = xa_air_v_callee_name(as_)
+            na = xa_list_len(as_)
+            nd = xa_list_len(xa_air_inst_dsts(ins))
+            if (al_equal(nm, "rt_w1d_hash_seed") and al_num_eq(na, 1) and al_num_eq(nd, 1)):
+                return 0
+            elif ((al_equal(nm, "rt_w1d_in_nursery") or al_equal(nm, "rt_w1d_vec_writable")) and
+                al_num_eq(na, 2) and
+                al_num_eq(nd, 1)):
+                return 1
+            elif (al_truthy(csp_here) and
+                (not al_truthy(xa_air_opt_l_dp_nogc_call_p(op, xa_air_inst_attrs(ins))))):
+                return 0
+            else:
+                return 8
+        elif (al_truthy(csp_here) and (al_equal(op, "call") or al_equal(op, "call.u"))):
+            return 0
+        else:
+            return 8
+    else:
+        return 8
+
+# Maximum caller-saved GPR clobber width (0..8) across `bids`; computes function CSP eligibility lazily on cold blocks.
+def xa_air_opt_loop_lsr_clob(bids, fn, blocks, csp, mx: int, i: int, insts, ni: int, csp_here) -> int:
+    if (mx >= 8):
+        return 8
+    elif (i < ni):
+        k = xa_air_opt_loop_lsr_inst_clob(al_vec_ref(insts, i), csp_here)
+        return xa_air_opt_loop_lsr_clob(bids, fn, blocks, csp, (k if (k > mx) else mx), al_wrap((i + 1)), insts, ni, csp_here)
+    elif (bids is None):
+        return mx
+    else:
+        blk = al_vec_ref(blocks, head(bids))
+        dc = xa_air_opt_licm_tag_p(xa_air_blk_attrs(blk), "cold")
+        fa = xa_air_fn_attrs(fn)
+        is_ = xa_air_blk_insts(blk)
+        csp1 = (
+            (
+                (
+                    xa_air_opt_loop_lsr_csp_scan(blocks, 0, al_len(blocks), 0, None, 0)
+                    if (not al_truthy(xa_air_opt_licm_tag_p(fa, "acr-preempt")))
+                    else None
+                )
+                if (not al_truthy(xa_air_opt_licm_tag_p(fa, "isr")))
+                else None
+            )
+            if (al_truthy(dc) and al_eq(csp, sym("unk")))
+            else csp
+        )
+        return xa_air_opt_loop_lsr_clob(tail(bids), fn, blocks, csp1, mx, 0, is_, al_len(is_), (csp1 if al_truthy(dc) else None))
+
+# Number of `'gp`-class header parameters in `ps` (excludes FP, SIMD, and `b1`).
+def xa_air_opt_loop_lsr_hdr_gp(ps, n: int) -> int:
+    if (ps is None):
+        return n
+    else:
+        return xa_air_opt_loop_lsr_hdr_gp(tail(ps), (al_wrap((n + 1)) if al_eq(xa_air_opt_licm_rclass(nth(1, head(ps))), sym("gp")) else n))
+
+# Unwraps free copy/re-tag/refine aliases (`l.val.bits`, `l.fix.word`, `l.copy`, `h.refine`) up to 8 hops.
+def xa_air_opt_loop_lsr_canon_var(vn, fx, d: int):
+    ins = (None if (d >= 8) else xa_air_opt_loop_def(vn, fx))
+    if (ins is None):
+        return vn
+    else:
+        op = xa_air_opt_licm_opstr(xa_air_inst_op(ins))
+        as_ = xa_air_inst_args(ins)
+        if (pairp(as_) and
+            al_truthy(xa_air_opt_licm_var_p(head(as_))) and
+            (al_equal(op, "l.val.bits") or
+                al_equal(op, "l.fix.word") or
+                al_equal(op, "l.copy") or
+                al_equal(op, "h.refine"))):
+            return xa_air_opt_loop_lsr_canon_var(nth(1, head(as_)), fx, al_wrap((d + 1)))
+        else:
+            return vn
+
+# True when `ins` defines a cheap rematerializable constant that does not permanently pin an invariant GPR.
+def xa_air_opt_loop_lsr_remat_p(ins):
+    return (
+        (
+            lambda op, as_:
+                al_or(
+                    (
+                        (
+                            (
+                                (
+                                    lambda tg:
+                                        (
+                                            al_eq(tg, sym("imm-nil")) or
+                                            (
+                                                al_eq(tg, sym("imm-t")) or
+                                                (
+                                                    al_eq(tg, sym("imm-i")) and
+                                                    (
+                                                        numberp(nth(1, head(as_))) and
+                                                        (al_bool((nth(1, head(as_)) >= -268435456)) and al_bool((nth(1, head(as_)) < 268435456)))
+                                                    )
+                                                )
+                                            )
+                                        )
+                                )(head(head(as_)))
+                                if pairp(head(as_))
+                                else None
+                            )
+                            if pairp(as_)
+                            else None
+                        )
+                        if al_equal(op, "h.const")
+                        else None
+                    ),
+                    lambda: (xa_air_opt_licm_no_vars_p(as_) if al_equal(op, "l.add") else None)
+                )
+        )(xa_air_opt_licm_opstr(xa_air_inst_op(ins)), xa_air_inst_args(ins))
+        if (not (ins is None))
+        else None
+    )
+
+# Counts distinct meaningful live-through invariant `'gp` values read in non-cold-dominated blocks of `bids`.
+def xa_air_opt_loop_lsr_inv_gp(bids, lp, fx, ops, i: int, insts, ni: int, inv) -> int:
+    if pairp(ops):
+        a = head(ops)
+        if al_truthy(xa_air_opt_licm_var_p(a)):
+            u = xa_air_opt_loop_lsr_canon_var(nth(1, a), fx, 0)
+            vt = fx[2]
+            st = (
+                xa_air_opt_licm_site(u, vt, fx[0])
+                if ((not (u in inv)) and al_eq(xa_air_opt_licm_rclass(xa_air_opt_licm_type_of(u, vt)), sym("gp")))
+                else None
+            )
+            add = (
+                pairp(st) and
+                (
+                    al_bool((not (nth(0, st) in lp[1]))) and
+                    al_bool((not al_truthy(xa_air_opt_loop_lsr_remat_p(nth(1, st)))))
+                )
+            )
+            return xa_air_opt_loop_lsr_inv_gp(bids, lp, fx, tail(ops), i, insts, ni, (map_put(inv, u, True) if al_truthy(add) else inv))
+        elif (pairp(a) and al_eq(head(a), sym("blk-ref"))):
+            tid = fx[1].get(nth(1, a))
+            return xa_air_opt_loop_lsr_inv_gp(bids, lp, fx, (xa_append_fast(nth(2, a), tail(ops)) if (numberp(tid) and (tid in lp[1])) else tail(ops)), i, insts, ni, inv)
+        elif (pairp(a) and al_eq(head(a), sym("sw-arm"))):
+            return xa_air_opt_loop_lsr_inv_gp(bids, lp, fx, cons(nth(2, a), tail(ops)), i, insts, ni, inv)
+        else:
+            return xa_air_opt_loop_lsr_inv_gp(bids, lp, fx, tail(ops), i, insts, ni, inv)
+    elif (i < ni):
+        return xa_air_opt_loop_lsr_inv_gp(bids, lp, fx, xa_air_inst_args(al_vec_ref(insts, i)), al_wrap((i + 1)), insts, ni, inv)
+    elif (bids is None):
+        return al_len(inv)
+    else:
+        b = head(bids)
+        blocks = fx[0]
+        if al_truthy(xa_air_opt_loop_lsr_cold_dom_p(b, lp[0], blocks, fx[5], 32)):
+            return xa_air_opt_loop_lsr_inv_gp(tail(bids), lp, fx, None, 0, None, 0, inv)
+        else:
+            blk = al_vec_ref(blocks, b)
+            is_ = xa_air_blk_insts(blk)
+            tm = xa_air_blk_term(blk)
+            return xa_air_opt_loop_lsr_inv_gp(tail(bids), lp, fx, (None if (tm is None) else xa_air_term_args(tm)), 0, is_, al_len(is_), inv)
+
+# Strength-reduction spec of `ins` for `mode` ('mul or 'shl), or nil: ('b K) for X*K / X<<s, ('s K) for (l.sar X 3)*K.
+def xa_air_opt_loop_sr_spec(ins, lp, iv, fx, mode):
     op = xa_air_opt_licm_opstr(xa_air_inst_op(ins))
     args = xa_air_inst_args(ins)
     ds = xa_air_inst_dsts(ins)
@@ -3326,13 +3572,13 @@ def xa_air_opt_loop_sr_spec(ins, lp, iv, fx):
         al_equal(nth(1, head(ds)), "i64") and
         al_num_eq(xa_list_len(args), 2))):
         return None
-    elif al_equal(op, "l.mul"):
+    elif (al_eq(mode, sym("mul")) and al_equal(op, "l.mul")):
         r = xa_air_opt_loop_sr_mul(nth(0, args), nth(1, args), lp, iv, fx)
         if (r is None):
             return xa_air_opt_loop_sr_mul(nth(1, args), nth(0, args), lp, iv, fx)
         else:
             return r
-    elif al_equal(op, "l.shl"):
+    elif (al_eq(mode, sym("shl")) and al_equal(op, "l.shl")):
         s = xa_air_opt_loop_imm(nth(1, args))
         if (numberp(s) and (s >= 1) and (s <= 30)):
             return xa_air_opt_loop_sr_mul(nth(0, args), [sym("imm-i"), xa_air_opt_pow2_val(s, 1)], lp, iv, fx)
@@ -3346,6 +3592,7 @@ def xa_air_opt_loop_sr_mul(x, k, lp, iv, fx):
     pn = iv[1]
     pval = iv[2]
     kc = xa_air_opt_loop_imm(k)
+    xa = xa_air_opt_loop_def_args(x, fx)
     kok = (
         numberp(kc) and
         (
@@ -3356,7 +3603,6 @@ def xa_air_opt_loop_sr_mul(x, k, lp, iv, fx):
             )
         )
     )
-    xa = xa_air_opt_loop_def_args(x, fx)
     if al_truthy(xa_air_opt_loop_x_p(x, pn, pval, fx)):
         if al_truthy(kok):
             return [sym("b"), kc]
@@ -3377,34 +3623,37 @@ def xa_air_opt_loop_sr_mul(x, k, lp, iv, fx):
     else:
         return None
 
-# True when header parameter `pn` carries the `fix` fact (every value a tagged fixnum, raw bits a multiple of 8).
+# True when header parameter `pn` carries the `fix` fact (tagged fixnum, raw bits a multiple of 8).
 def xa_air_opt_loop_fix_param_p(pn, lp, fx):
     hps = xa_air_blk_params(al_vec_ref(fx[0], lp[0]))
     k = xa_air_opt_loop_param_idx(hps, pn, 0)
     return (xa_air_opt_licm_tag_p(nth(2, nth(k, hps)), "fix") if (k >= 0) else None)
 
-# Strength-reduction candidates (dst-name spec) of the loop blocks, at most `room`.
-def xa_air_opt_loop_sr_cands(bids, lp, iv, fx, room: int, acc):
-    if ((bids is None) or (room <= xa_list_len(acc))):
+# Fused scan of strength-reduction candidates (dst-name spec) over non-cold-dominated blocks of `bids`, up to `lim`.
+def xa_air_opt_loop_sr_cands(bids, lp, iv, fx, lim: int, mode, i: int, insts, ni: int, acc):
+    if (lim <= xa_list_len(acc)):
         return acc
-    else:
-        insts = xa_air_blk_insts(al_vec_ref(fx[0], head(bids)))
-        return xa_air_opt_loop_sr_cands(tail(bids), lp, iv, fx, room, xa_air_opt_loop_sr_cands_insts(insts, 0, al_len(insts), lp, iv, fx, room, acc))
-
-# Candidate scan over insts[i..n) of one block.
-def xa_air_opt_loop_sr_cands_insts(insts, i: int, n: int, lp, iv, fx, room: int, acc):
-    if ((i >= n) or (room <= xa_list_len(acc))):
-        return acc
-    else:
+    elif (i < ni):
         ins = al_vec_ref(insts, i)
-        sp = xa_air_opt_loop_sr_spec(ins, lp, iv, fx)
-        return xa_air_opt_loop_sr_cands_insts(insts, al_wrap((i + 1)), n, lp, iv, fx, room, (acc if (sp is None) else cons([nth(0, head(xa_air_inst_dsts(ins))), sp], acc)))
+        sp = xa_air_opt_loop_sr_spec(ins, lp, iv, fx, mode)
+        return xa_air_opt_loop_sr_cands(bids, lp, iv, fx, lim, mode, al_wrap((i + 1)), insts, ni, (acc if (sp is None) else cons([nth(0, head(xa_air_inst_dsts(ins))), sp], acc)))
+    elif (bids is None):
+        return acc
+    else:
+        b = head(bids)
+        blocks = fx[0]
+        if al_truthy(xa_air_opt_loop_lsr_cold_dom_p(b, lp[0], blocks, fx[5], 32)):
+            return xa_air_opt_loop_sr_cands(tail(bids), lp, iv, fx, lim, mode, 0, None, 0, acc)
+        else:
+            is_ = xa_air_blk_insts(al_vec_ref(blocks, b))
+            return xa_air_opt_loop_sr_cands(tail(bids), lp, iv, fx, lim, mode, 0, is_, al_len(is_), acc)
 
-# Emits the entry value Q0 and the step S of one candidate at the dispatch block: returns ((q0 s) . state).
+# Emits entry value Q0 and step S of one candidate at the dispatch block: returns ((q0 s) . state).
 def xa_air_opt_loop_sr_init(cand, b0, lp, iv, fx, am, ms):
     sp = nth(1, cand)
     k = nth(1, sp)
     c = iv[5]
+    cs = (al_wrap((c // 8)) if al_eq(nth(0, sp), sym("s")) else c)
     x0 = (
         xa_air_opt_loop_emit(ms, "lv_x0", "i64", "l.sar", [b0, [sym("imm-i"), 3]], fx)
         if al_eq(nth(0, sp), sym("s"))
@@ -3416,7 +3665,6 @@ def xa_air_opt_loop_sr_init(cand, b0, lp, iv, fx, am, ms):
         else xa_air_opt_loop_mat(k, lp, fx, am, tail(x0), 0)
     )
     q0 = xa_air_opt_loop_emit(tail(km), "lv_q0", "i64", "l.mul", [head(x0), head(km)], fx)
-    cs = (al_wrap((c // 8)) if al_eq(nth(0, sp), sym("s")) else c)
     st = (
         cons([sym("imm-i"), al_wrap((cs * k))], tail(q0))
         if numberp(k)
@@ -3432,8 +3680,7 @@ def xa_air_opt_loop_sr_inits(cands, b0, lp, iv, fx, am, ms, acc):
         r = xa_air_opt_loop_sr_init(head(cands), b0, lp, iv, fx, am, ms)
         return xa_air_opt_loop_sr_inits(tail(cands), b0, lp, iv, fx, am, tail(r), cons(head(r), acc))
 
-# New header parameters (q i64), latch increments `(= (qn i64) (l.add q s))`, the latch's extra edge arguments and
-# the substitution candidate-dst -> q, as (params incs latch-args subst taken).
+# New header params (q i64), latch increments `(= (qn i64) (l.add q s))`, latch extra args, subst, and taken.
 def xa_air_opt_loop_sr_names(cands, qs, fx, taken, ps, incs, las, subst):
     if (cands is None):
         return [reverse(ps), reverse(incs), reverse(las), subst, taken]
@@ -3445,25 +3692,46 @@ def xa_air_opt_loop_sr_names(cands, qs, fx, taken, ps, incs, las, subst):
             incs
         ), cons([sym("var"), qn], las), map_put(subst, nth(0, head(cands)), [sym("var"), q]))
 
-# Removes the instructions whose single destination is in `dead` from insts[i..n).
+# Removes instructions whose single destination is in `dead` from insts[i..n).
 def xa_air_opt_loop_drop(insts, i: int, n: int, dead, acc):
     if (i >= n):
         return reverse(acc)
     else:
         ins = al_vec_ref(insts, i)
         ds = xa_air_inst_dsts(ins)
-        hit = (pairp(ds) and (al_bool((tail(ds) is None)) and al_bool((nth(0, head(ds)) in dead))))
-        return xa_air_opt_loop_drop(insts, al_wrap((i + 1)), n, dead, (acc if al_truthy(hit) else cons(ins, acc)))
+        return xa_air_opt_loop_drop(insts, al_wrap((i + 1)), n, dead, (acc if (pairp(ds) and (tail(ds) is None) and (nth(0, head(ds)) in dead)) else cons(ins, acc)))
 
-# Strength reduction of one canonical plain-add loop: returns (new-fn . header-names) or nil.
+# Strength reduction of one plain-add loop: admits `l.mul` up to `room`, then `l.shl` within x86-64 caller-saved GPR
+# headroom `7 - clob - gp_live` (keeps 1-cycle shifts when `gp_live >= 7` instead of assuming root sharing or 16 GPRs).
 def xa_air_opt_loop_lsr(fn, fx, lp, iv):
-    hps = xa_air_blk_params(al_vec_ref(fx[0], lp[0]))
-    room = (
-        (2 if (xa_list_len(hps) < 8) else al_wrap((10 - xa_list_len(hps))))
-        if al_eq(iv[8], sym("add"))
-        else 0
+    blocks = fx[0]
+    bids = lp[2]
+    gp_hps = xa_air_opt_loop_lsr_hdr_gp(xa_air_blk_params(al_vec_ref(blocks, lp[0])), 0)
+    room = ((2 if (gp_hps < 8) else al_wrap((10 - gp_hps))) if al_eq(iv[8], sym("add")) else 0)
+    clob = (
+        xa_air_opt_loop_lsr_clob(bids, fn, blocks, sym("unk"), 0, 0, None, 0, None)
+        if (room > 0)
+        else 8
     )
-    cands = (reverse(xa_air_opt_loop_sr_cands(lp[2], lp, iv, fx, room, None)) if (room > 0) else None)
+    gp_live = (
+        al_wrap((gp_hps + xa_air_opt_loop_lsr_inv_gp(bids, lp, fx, None, 0, None, 0, {})))
+        if (al_wrap((clob + gp_hps)) < 7)
+        else 8
+    )
+    avail = al_wrap((al_wrap((7 - clob)) - gp_live))
+    shl_room = (0 if (avail <= 0) else (avail if (avail < room) else room))
+    c1 = (
+        xa_air_opt_loop_sr_cands(bids, lp, iv, fx, room, sym("mul"), 0, None, 0, None)
+        if (room > 0)
+        else None
+    )
+    cands = reverse(
+        (
+            xa_air_opt_loop_sr_cands(bids, lp, iv, fx, shl_room, sym("shl"), 0, None, 0, c1)
+            if (xa_list_len(c1) < shl_room)
+            else c1
+        )
+    )
     if (cands is None):
         return None
     else:
@@ -3472,15 +3740,14 @@ def xa_air_opt_loop_lsr(fn, fx, lp, iv):
         ir = xa_air_opt_loop_sr_inits(cands, head(b0), lp, iv, fx, dk[2], tail(b0), None)
         return xa_air_opt_loop_lsr_apply(fn, fx, lp, cands, dk, ir)
 
-# Rewriting half of xa-air-opt-loop-lsr: adds the Q header parameters and latch increments, drops the candidates,
-# substitutes their uses by Q, and enters through a dispatch block that jumps to the header with Q0.
+# Rewriting half of xa-air-opt-loop-lsr: adds Q header params and latch increments, drops candidates, substitutes uses.
 def xa_air_opt_loop_lsr_apply(fn, fx, lp, cands, dk, ir):
     blocks = fx[0]
     h = lp[0]
     la = lp[3]
     ms = tail(ir)
-    nm = xa_air_opt_loop_sr_names(cands, head(ir), fx, ms[1], None, None, None, {})
     dead = xa_air_opt_loop_cand_set(cands, {})
+    nm = xa_air_opt_loop_sr_names(cands, head(ir), fx, ms[1], None, None, None, {})
     hblk = al_vec_ref(blocks, h)
     lblk = al_vec_ref(blocks, la)
     lins = xa_air_blk_insts(lblk)
@@ -3527,8 +3794,8 @@ def xa_air_opt_loop_drop_blks(bids, blocks, dead, rm):
         return rm
     else:
         blk = (rm.get(head(bids)) if (head(bids) in rm) else al_vec_ref(blocks, head(bids)))
-        insts = xa_air_blk_insts(blk)
-        return xa_air_opt_loop_drop_blks(tail(bids), blocks, dead, map_put(rm, head(bids), xa_air_opt_loop_with(blk, xa_air_list_to_vec(xa_air_opt_loop_drop(insts, 0, al_len(insts), dead, None)), xa_air_blk_term(blk))))
+        is_ = xa_air_blk_insts(blk)
+        return xa_air_opt_loop_drop_blks(tail(bids), blocks, dead, map_put(rm, head(bids), xa_air_opt_loop_with(blk, xa_air_list_to_vec(xa_air_opt_loop_drop(is_, 0, al_len(is_), dead, None)), xa_air_blk_term(blk))))
 
 # True when no loop block is `cold` (tiny hot loops only).
 def xa_air_opt_loop_no_cold_p(bids, blocks):
