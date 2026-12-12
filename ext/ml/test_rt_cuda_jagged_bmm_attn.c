@@ -60,6 +60,70 @@ static void check_dense_bmm_empty_k(void) {
     CHECK(g_launches == 1);
 }
 
+/* Hostile int64 overflow, uint32 grid truncation, negative count, and pre-launch validation guards. */
+static void check_overflow_and_grid_guards(void) {
+    static RtState st;
+    RtJagBmmAttnState js = {.initialized = true};
+    CUfunction dummy = (CUfunction)(void *)&js;
+    js.fn_quant[0] = js.fn_quant[1] = dummy;
+    js.fn_dequant[0] = js.fn_dequant[1] = dummy;
+    js.fn_jdbmm_bf16_ty0 = dummy;
+    js.fn_jjbmm_bf16_bf16 = dummy;
+    js.fn_attn_fwd_bf16[1] = dummy;
+    js.fn_attn_bwd_delta_bf16[1] = dummy;
+    js.fn_attn_bwd_dq_bf16[1] = dummy;
+    js.fn_attn_bwd_dkv_bf16[1] = dummy;
+    st.cu.cuLaunchKernel = mock_launch;
+
+    const RtJagDtype bf16 = RT_JAG_DT_BF16;
+    const RtJagDtype e4m3 = RT_JAG_DT_E4M3;
+    const RtJagAttnMode mode = RT_JAG_ATTN_SOFTMAX_FULL;
+
+    /* Quant/dequant: INT64_MAX must not overflow (n + 2047); 2048 * 2^32 must clamp to 16384, not wrap to 1. */
+    g_launches = 0; g_last_gx = 0;
+    CHECK(rt_cuda_jag_fp8_quant_bf16(&st, &js, e4m3, 1, 2, INT64_MAX, 1.0f) == CUDA_SUCCESS);
+    CHECK(g_launches == 1 && g_last_gx == 16384u);
+    CHECK(rt_cuda_jag_fp8_quant_bf16(&st, &js, e4m3, 1, 2, (int64_t)2048 * ((int64_t)1 << 32), 1.0f) == CUDA_SUCCESS);
+    CHECK(g_launches == 2 && g_last_gx == 16384u);
+    CHECK(rt_cuda_jag_fp8_dequant_bf16(&st, &js, e4m3, 1, 2, INT64_MAX, 1.0f) == CUDA_SUCCESS);
+    CHECK(g_launches == 3 && g_last_gx == 16384u);
+    CHECK(rt_cuda_jag_fp8_dequant_bf16(&st, &js, e4m3, 1, 2, (int64_t)2048 * ((int64_t)1 << 32), 1.0f) == CUDA_SUCCESS);
+    CHECK(g_launches == 4 && g_last_gx == 16384u);
+
+    /* Dense BMM: N / max_L near INT64_MAX must reject cleanly without signed overflow UB. */
+    g_launches = 0;
+    CHECK(rt_cuda_jag_dense_bmm(&st, &js, bf16, bf16, false, false, 1, 2, 3, 4,
+        1, 64, 64, 64, INT64_MAX, 1.0f, 1.0f) == RT_JAG_CUDA_EINVAL);
+    CHECK(rt_cuda_jag_dense_bmm(&st, &js, bf16, bf16, false, false, 1, 2, 3, 4,
+        1, 64, INT64_MAX, 64, 64, 1.0f, 1.0f) == RT_JAG_CUDA_EINVAL);
+    CHECK(g_launches == 0);
+
+    /* Jagged BMM: N / K near INT64_MAX and negative total_L must reject cleanly. */
+    CHECK(rt_cuda_jag_jagged_bmm(&st, &js, bf16, bf16, bf16, 1, 2, 3, 4,
+        1, 64, 64, INT64_MAX, 1.0f, 1.0f) == RT_JAG_CUDA_EINVAL);
+    CHECK(rt_cuda_jag_jagged_bmm(&st, &js, bf16, bf16, bf16, 1, 2, 3, 4,
+        1, 64, INT64_MAX, 64, 1.0f, 1.0f) == RT_JAG_CUDA_EINVAL);
+    CHECK(rt_cuda_jag_jagged_bmm(&st, &js, bf16, bf16, bf16, 1, 2, 3, 4,
+        1, -1, 64, 64, 1.0f, 1.0f) == RT_JAG_CUDA_EINVAL);
+    CHECK(g_launches == 0);
+
+    /* Attention fwd: max_q near INT64_MAX and negative total_k must reject cleanly. */
+    CHECK(rt_cuda_jag_attn_fwd(&st, &js, bf16, bf16, 64, 1, 2, 3, 4, 5, 6, 0,
+        1, 64, 64, INT64_MAX, 1, 1, 1.0f, 1.0f, mode) == RT_JAG_CUDA_EINVAL);
+    CHECK(rt_cuda_jag_attn_fwd(&st, &js, bf16, bf16, 64, 1, 2, 3, 4, 5, 6, 0,
+        1, 64, -1, 64, 1, 1, 1.0f, 1.0f, mode) == RT_JAG_CUDA_EINVAL);
+    CHECK(g_launches == 0);
+
+    /* Attention bwd: max_q / max_k near INT64_MAX and oversized kvt must reject BEFORE any kernel launches. */
+    CHECK(rt_cuda_jag_attn_bwd(&st, &js, false, 64, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12,
+        1, 64, 64, INT64_MAX, 64, 1, 1, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, mode) == RT_JAG_CUDA_EINVAL);
+    CHECK(rt_cuda_jag_attn_bwd(&st, &js, false, 64, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12,
+        1, 64, 64, 64, INT64_MAX, 1, 1, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, mode) == RT_JAG_CUDA_EINVAL);
+    CHECK(rt_cuda_jag_attn_bwd(&st, &js, false, 64, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12,
+        1, 64, 64, 64, (int64_t)65536 * 64, 1, 1, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, mode) == RT_JAG_CUDA_EINVAL);
+    CHECK(g_launches == 0);
+}
+
 int main(void) {
     CHECK(rt_cuda_jag_dim_idx(32) == 0);
     CHECK(rt_cuda_jag_dim_idx(64) == 1);
@@ -90,6 +154,7 @@ int main(void) {
     check_launch_guards(&st, NULL);
     check_launch_guards(&st, &uninitialized);
     check_dense_bmm_empty_k();
+    check_overflow_and_grid_guards();
 
     puts("PASS: jagged BMM and attention host checks");
     return EXIT_SUCCESS;

@@ -396,11 +396,11 @@ static bool rt_hr_setup(RtState *st, RtDistGroup *pg, RtHrChan *c, char *errcode
     if (ok1) {
         char name[64];
         snprintf(name, sizeof(name), "%.*s", (int)(sizeof(all[0].shm_name) - 1), all[0].shm_name);
-        int sflags = O_RDWR;
+        int sflags = O_RDWR | O_NONBLOCK;
 #ifdef O_NOFOLLOW
         sflags |= O_NOFOLLOW;
 #endif
-        int fd = (name[0] == '/' && name[1] != '\0' && strchr(name + 1, '/') == NULL)
+        int fd = (strncmp(name, "/alien-hr-", 10) == 0 && name[10] != '\0' && strchr(name + 1, '/') == NULL)
                      ? shm_open(name, sflags, 0600)
                      : -1;
         if (fd >= 0) {

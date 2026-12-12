@@ -2768,6 +2768,88 @@ static void blackwell_21a810_guard_cases(RtState *st) {
         rt_free_slot_idx(st, rt_handle_slot(stemps[i]));
 }
 
+static unsigned g_r709_unloads;
+static CUresult r709_mock_unload(CUmodule m) {
+    (void)m;
+    ++g_r709_unloads;
+    return CUDA_SUCCESS;
+}
+
+static void r709_c11_safety_cases(RtState *st) {
+    /* 1. rt_cuda_flash_capture_slots must handle > RT_FLASH_NSLOTS (11) unique handles without stack overflow. */
+    CHECK(rt_cgraph_begin(st, code, message, sizeof(message)));
+    uint64_t many[24];
+    for (int i = 0; i < 20; ++i) many[i] = (uint64_t)(1000 + i);
+    many[20] = 0;
+    many[21] = 1005;
+    many[22] = 1019;
+    many[23] = 0;
+    CHECK(rt_cuda_flash_capture_slots(st, many, 24, code, message, sizeof(message)));
+    CHECK(rt_cuda_flash_capture_slots(st, many, 0, code, message, sizeof(message)));
+    CHECK(rt_cuda_flash_capture_slots(st, many, -1, code, message, sizeof(message)));
+    RtCudaGraph *cg = &st->cgraphs[st->cu.capturing_gid];
+    CHECK(cg->n_flash_handles == 20u);
+    int gid = rt_cgraph_end(st, code, message, sizeof(message));
+    CHECK(gid > 0);
+    if (gid > 0) CHECK(rt_cgraph_discard(st, rt_cgraph_lookup_slot(st, gid)));
+
+    /* 2. rt_ann_ops.h reserve/minq/visited must fail closed on negative or > RT_ANN_MAX_NTOTAL / INT64_MAX inputs. */
+    RtAnnIndex ix;
+    memset(&ix, 0, sizeof(ix));
+    ix.d = 16;
+    ix.type = RT_ANN_HNSW;
+    ix.hnsw.M0 = 16;
+    CHECK(!rt_ann_hnsw_reserve(&ix, -1));
+    CHECK(!rt_ann_hnsw_reserve(&ix, RT_ANN_MAX_NTOTAL + 1));
+    CHECK(!rt_ann_hnsw_reserve(&ix, INT64_MAX));
+    CHECK(ix.hnsw.cap == 0 && ix.hnsw.vec == NULL);
+    RtAnnList lst;
+    memset(&lst, 0, sizeof(lst));
+    ix.type = RT_ANN_IVF_FLAT;
+    CHECK(!rt_ann_list_reserve(&ix, &lst, -1));
+    CHECK(!rt_ann_list_reserve(&ix, &lst, RT_ANN_MAX_NTOTAL + 1));
+    CHECK(!rt_ann_list_reserve(&ix, &lst, INT64_MAX));
+    CHECK(lst.cap == 0 && lst.vec == NULL);
+    RtAnnMinQ mq;
+    memset(&mq, 0, sizeof(mq));
+    mq.n = mq.cap = (INT64_MAX / 2) + 1;
+    CHECK(!rt_ann_minq_push(&mq, 1.0f, 0));
+    CHECK(!rt_ann_visited_prepare(&ix, 0, -1));
+    CHECK(!rt_ann_visited_prepare(&ix, 0, INT64_MAX));
+    CHECK(ix.visited[0] == NULL && ix.visited_cap[0] == 0);
+
+    /* 3. rt_jag_align / rt_jag_ws must reject size_t wraparound near SIZE_MAX instead of wrapping to 0. */
+    CHECK(rt_jag_align(SIZE_MAX) == SIZE_MAX);
+    CHECK(rt_jag_align(SIZE_MAX - 100u) == SIZE_MAX);
+    RtJagState jst;
+    memset(&jst, 0, sizeof(jst));
+    CUdeviceptr ws_out = 0;
+    CHECK(!rt_jag_ws(st, &jst, SIZE_MAX - 100u, &ws_out, code, message, sizeof(message)));
+    CHECK(strcmp(code, "ERR_OOM") == 0 && ws_out == 0);
+
+    /* 4. rt_kvx_cleanup must unload g_kvx.mod when init fails before kv_stream/ready are set. */
+    CUresult (*saved_unload)(CUmodule) = st->cu.cuModuleUnload;
+    st->cu.cuModuleUnload = r709_mock_unload;
+    g_r709_unloads = 0;
+    memset(&g_kvx, 0, sizeof(g_kvx));
+    g_kvx.mod = (CUmodule)(void *)&g_kvx;
+    rt_kvx_cleanup(st);
+    CHECK(g_r709_unloads == 1u && g_kvx.mod == NULL);
+    st->cu.cuModuleUnload = saved_unload;
+
+    /* 5. rt_awq_symgptq_lookup must reject overlong prefixes instead of silently truncating & colliding. */
+    RtStFile sf;
+    memset(&sf, 0, sizeof(sf));
+    char long_pfx[600];
+    memset(long_pfx, 'a', sizeof(long_pfx) - 1u);
+    long_pfx[sizeof(long_pfx) - 1u] = '\0';
+    int iw = 0, iz = 0, isc = 0, igi = 0;
+    uint64_t on = 0, ok = 0;
+    code[0] = message[0] = '\0';
+    CHECK(!rt_awq_symgptq_lookup(&sf, long_pfx, 0, 0, &iw, &iz, &isc, &igi, &on, &ok, code, message, sizeof(message)));
+    CHECK(strcmp(code, "ERR_INVALID_ARG") == 0);
+}
+
 static void mock_cases(RtState *st) {
     ptx_oracles();
     launch_saved = st->cu.cuLaunchKernel;
@@ -2793,6 +2875,7 @@ static void mock_cases(RtState *st) {
     pretrain_optim_safetensors_cases(st);
     det_bwd_guard_cases(st);
     blackwell_21a810_guard_cases(st);
+    r709_c11_safety_cases(st);
     for (unsigned i = 0; i < sizeof(h) / sizeof(h[0]); ++i) rt_free_slot_idx(st, rt_handle_slot(h[i]));
 }
 

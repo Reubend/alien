@@ -154084,6 +154084,11 @@ static bool rt_jag_ws(RtState *st, RtJagState *js, size_t need, CUdeviceptr *out
     }
     size_t alloc;
     if (need > ((size_t)16 << 20)) {
+        if (need > SIZE_MAX - (((size_t)1 << 20) - 1u)) {
+            js->ws[e].bytes = 0;
+            rt_jag_err(errcode, "ERR_OOM", errbuf, errsz, "jagged workspace size overflow (%zu)", need);
+            return false;
+        }
         alloc = (need + (((size_t)1 << 20) - 1u)) & ~(((size_t)1 << 20) - 1u);
     } else {
         alloc = js->ws[e].bytes ? js->ws[e].bytes * 2u : (size_t)1 << 20;
@@ -154111,6 +154116,7 @@ static size_t rt_jag_ws_total(const RtJagState *js) {
 }
 
 static size_t rt_jag_align(size_t x) {
+    if (x > SIZE_MAX - 255u) return SIZE_MAX;
     return (x + 255u) & ~(size_t)255u;
 }
 
@@ -154685,9 +154691,22 @@ static bool rt_jag_fa_bwd(RtState *st, char **t, char *errcode, char *errbuf, si
     CUdeviceptr m0 = 0, m1 = 0, dl = 0;
     int l0 = 0, l1 = 0;
     bool use_bwd5 = (sh.bf && !st->deterministic);
-    size_t dbytes = rt_jag_align((size_t)Hq * (size_t)sh.total_q * 4u);
-    size_t dqbytes = use_bwd5 ? rt_jag_align((size_t)sh.total_q * (size_t)Hq * (size_t)D * 4u) : 0u;
-    bool ok = rt_jag_maps(st, js, &sh, cq.s, ck.s, causal, use_bwd5 ? 3 : 2, dbytes + dqbytes, &m0, &l0, &m1, &l1, &dl, errcode, errbuf, errsz);
+    size_t d_raw = 0u, dq_raw = 0u, d_elems = 0u, dq_elems = 0u, bwd_ws = 0u;
+    bool ws_ok = !__builtin_mul_overflow((size_t)Hq, (size_t)sh.total_q, &d_elems) &&
+                 !__builtin_mul_overflow(d_elems, (size_t)4u, &d_raw) && d_raw <= SIZE_MAX - 255u;
+    size_t dbytes = ws_ok ? rt_jag_align(d_raw) : 0u;
+    size_t dqbytes = 0u;
+    if (ws_ok && use_bwd5) {
+        ws_ok = !__builtin_mul_overflow(d_elems, (size_t)D, &dq_elems) &&
+                !__builtin_mul_overflow(dq_elems, (size_t)4u, &dq_raw) && dq_raw <= SIZE_MAX - 255u;
+        if (ws_ok) dqbytes = rt_jag_align(dq_raw);
+    }
+    if (!ws_ok || __builtin_add_overflow(dbytes, dqbytes, &bwd_ws)) {
+        free(p);
+        rt_jag_err(errcode, "ERR_INVALID_ARG", errbuf, errsz, "FLASH_ATTN_VARLEN_BWD workspace size overflow");
+        return false;
+    }
+    bool ok = rt_jag_maps(st, js, &sh, cq.s, ck.s, causal, use_bwd5 ? 3 : 2, bwd_ws, &m0, &l0, &m1, &l1, &dl, errcode, errbuf, errsz);
     if (ok) {
         p->q = q.s->dev_ptr; p->k = k.s->dev_ptr; p->v = v.s->dev_ptr; p->o = o.s->dev_ptr; p->lse = lse.s->dev_ptr;
         p->dout = dout.s->dev_ptr; p->delta = dl; p->dq = dq.s->dev_ptr; p->dk = dk.s->dev_ptr; p->dv = dv.s->dev_ptr;

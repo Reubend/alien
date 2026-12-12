@@ -11274,15 +11274,19 @@ static int rt_awq_load_safetensors(RtState *st, bool is_gptq, char **a, int narg
     char tname[512];
     for (int i = 0; i < np; ++i) {
         const char *pfx = a[pfx_start + i];
-        snprintf(tname, sizeof(tname), "%s.qweight", pfx);
+        int n1 = snprintf(tname, sizeof(tname), "%s.qweight", pfx);
+        if (n1 < 0 || (size_t)n1 >= sizeof(tname)) {
+            RT_AWQ_ERR("ERR_INVALID_ARG", "AWQ_LOAD_SAFETENSORS: tensor prefix too long");
+            return -1;
+        }
         iw[i] = rt_st_lookup(f, tname);
-        snprintf(tname, sizeof(tname), "%s.qzeros", pfx);
+        (void)snprintf(tname, sizeof(tname), "%s.qzeros", pfx);
         iz[i] = rt_st_lookup(f, tname);
-        snprintf(tname, sizeof(tname), "%s.scales", pfx);
+        (void)snprintf(tname, sizeof(tname), "%s.scales", pfx);
         isc[i] = rt_st_lookup(f, tname);
         igi[i] = -1;
         if (is_gptq) {
-            snprintf(tname, sizeof(tname), "%s.g_idx", pfx);
+            (void)snprintf(tname, sizeof(tname), "%s.g_idx", pfx);
             igi[i] = rt_st_lookup(f, tname);
         }
         if (iw[i] < 0 || iz[i] < 0 || isc[i] < 0) {
@@ -11968,10 +11972,15 @@ static bool rt_awq_symgptq_lookup(const RtStFile *f, const char *pfx, uint64_t e
                                   int *iw, int *iz, int *isc, int *igi,
                                   uint64_t *out_n, uint64_t *out_k, char *errcode, char *errbuf, size_t errsz) {
     char tname[560];
-    snprintf(tname, sizeof(tname), "%s.qweight", pfx); *iw = rt_st_lookup(f, tname);
-    snprintf(tname, sizeof(tname), "%s.qzeros", pfx);  *iz = rt_st_lookup(f, tname);
-    snprintf(tname, sizeof(tname), "%s.scales", pfx);  *isc = rt_st_lookup(f, tname);
-    snprintf(tname, sizeof(tname), "%s.g_idx", pfx);   *igi = rt_st_lookup(f, tname);
+    int n1 = snprintf(tname, sizeof(tname), "%s.qweight", pfx);
+    if (n1 < 0 || (size_t)n1 >= sizeof(tname)) {
+        RT_AWQ_ERR("ERR_INVALID_ARG", "SYMGPTQ: tensor prefix too long");
+        return false;
+    }
+    *iw = rt_st_lookup(f, tname);
+    (void)snprintf(tname, sizeof(tname), "%s.qzeros", pfx);  *iz = rt_st_lookup(f, tname);
+    (void)snprintf(tname, sizeof(tname), "%s.scales", pfx);  *isc = rt_st_lookup(f, tname);
+    (void)snprintf(tname, sizeof(tname), "%s.g_idx", pfx);   *igi = rt_st_lookup(f, tname);
     if (*iw < 0 || *iz < 0 || *isc < 0) {
         RT_AWQ_ERR("ERR_NOT_FOUND", "SYMGPTQ: missing qweight/qzeros/scales for %.200s", pfx);
         return false;

@@ -233,6 +233,8 @@ static uint32_t index_get(const IosIndex *m, uint32_t key) {
 }
 
 static bool index_reserve(IosIndex *m, uint64_t count) {
+  if (count > UINT32_MAX / 2U)
+    return false;
   if (count <= m->cap / 2U)
     return true;
   uint64_t cap = m->cap ? m->cap : 16U;
@@ -298,6 +300,8 @@ static const ShadowNode *node_find_c(const ShadowTree *t, uint32_t id) {
 }
 
 static bool tree_reserve(ShadowTree *t, uint64_t count) {
+  if (count > UINT32_MAX)
+    return false;
   if (!index_reserve(&t->ids, count))
     return false;
   if (count <= t->cap)

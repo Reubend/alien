@@ -1232,34 +1232,50 @@ static bool rt_ann_kmeans(RtState *st, const float *x, int64_t n, int64_t d, int
  * ------------------------------------------------------------------------- */
 
 static bool rt_ann_list_reserve(RtAnnIndex *ix, RtAnnList *L, int64_t need) {
+    if (need < 0 || need > RT_ANN_MAX_NTOTAL) return false;
     if (need <= L->cap) return true;
-    if (ix->readonly) return false;
+    if (ix->readonly || ix->d <= 0) return false;
     int64_t nc = L->cap > 0 ? L->cap : 16;
     while (nc < need) {
-        if (nc > RT_ANN_MAX_NTOTAL) return false;
+        if (nc >= RT_ANN_MAX_NTOTAL / 2) { nc = RT_ANN_MAX_NTOTAL; break; }
         nc *= 2;
     }
     nc = rt_ann_round16(nc);
-    int64_t d = ix->d;
+    if (nc > RT_ANN_MAX_NTOTAL) nc = RT_ANN_MAX_NTOTAL;
+    if (nc < need) return false;
+    size_t d = (size_t)ix->d;
+    size_t id_bytes = 0;
+    if (__builtin_mul_overflow((size_t)nc, sizeof(int64_t), &id_bytes)) return false;
     if (ix->type == RT_ANN_IVF_PQ) {
-        size_t cb = (size_t)nc * (size_t)ix->pq_m;
+        if (ix->pq_m <= 0) return false;
+        size_t cb = 0;
+        if (__builtin_mul_overflow((size_t)nc, (size_t)ix->pq_m, &cb)) return false;
+        size_t old_cb = (size_t)L->cap * (size_t)ix->pq_m;
         uint8_t *nco = (uint8_t *)realloc(L->codes, cb);
         if (!nco) return false;
-        memset(nco + (size_t)L->cap * (size_t)ix->pq_m, 0, cb - (size_t)L->cap * (size_t)ix->pq_m);
+        memset(nco + old_cb, 0, cb - old_cb);
         L->codes = nco;
         if (ix->store_raw) {
-            float *nr = (float *)realloc(L->raw, (size_t)nc * (size_t)d * sizeof(float));
+            size_t rb_elems = 0, rb = 0;
+            if (__builtin_mul_overflow((size_t)nc, d, &rb_elems) ||
+                __builtin_mul_overflow(rb_elems, sizeof(float), &rb))
+                return false;
+            float *nr = (float *)realloc(L->raw, rb);
             if (!nr) return false;
             L->raw = nr;
         }
     } else {
-        size_t vb = (size_t)nc * (size_t)d;
-        float *nv = (float *)realloc(L->vec, vb * sizeof(float));
+        size_t vb = 0, vbytes = 0;
+        if (__builtin_mul_overflow((size_t)nc, d, &vb) ||
+            __builtin_mul_overflow(vb, sizeof(float), &vbytes))
+            return false;
+        size_t old_vb = (size_t)L->cap * d;
+        float *nv = (float *)realloc(L->vec, vbytes);
         if (!nv) return false;
-        memset(nv + (size_t)L->cap * (size_t)d, 0, (vb - (size_t)L->cap * (size_t)d) * sizeof(float));
+        memset(nv + old_vb, 0, (vb - old_vb) * sizeof(float));
         L->vec = nv;
     }
-    int64_t *ni = (int64_t *)realloc(L->ids, (size_t)nc * sizeof(int64_t));
+    int64_t *ni = (int64_t *)realloc(L->ids, id_bytes);
     if (!ni) return false;
     L->ids = ni;
     L->cap = nc;
@@ -1436,31 +1452,43 @@ static inline int32_t *rt_ann_hnsw_links(RtAnnHnsw *g, int32_t pos, int level) {
 
 static bool rt_ann_hnsw_reserve(RtAnnIndex *ix, int64_t need) {
     RtAnnHnsw *g = &ix->hnsw;
+    if (need < 0 || need > RT_ANN_MAX_NTOTAL) return false;
     if (need <= g->cap) return true;
-    if (ix->readonly) return false;
+    if (ix->readonly || ix->d <= 0 || g->M0 < 0) return false;
     int64_t nc = g->cap > 0 ? g->cap : 1024;
     while (nc < need) {
-        if (nc > RT_ANN_MAX_NTOTAL) return false;
+        if (nc >= RT_ANN_MAX_NTOTAL / 2) { nc = RT_ANN_MAX_NTOTAL; break; }
         nc *= 2;
     }
     if (nc > RT_ANN_MAX_NTOTAL) nc = RT_ANN_MAX_NTOTAL;
+    if (nc < need) return false;
     size_t d = (size_t)ix->d;
-    float *nv = (float *)realloc(g->vec, (size_t)nc * d * sizeof(float));
+    size_t stride0 = (size_t)g->M0 + 1u;
+    size_t v_elems = 0, v_bytes = 0, id_bytes = 0, lv_bytes = 0, l0_elems = 0, l0_bytes = 0, lu_bytes = 0;
+    if (__builtin_mul_overflow((size_t)nc, d, &v_elems) ||
+        __builtin_mul_overflow(v_elems, sizeof(float), &v_bytes) ||
+        __builtin_mul_overflow((size_t)nc, sizeof(int64_t), &id_bytes) ||
+        __builtin_mul_overflow((size_t)nc, sizeof(int32_t), &lv_bytes) ||
+        __builtin_mul_overflow((size_t)nc, stride0, &l0_elems) ||
+        __builtin_mul_overflow(l0_elems, sizeof(int32_t), &l0_bytes) ||
+        __builtin_mul_overflow((size_t)nc, sizeof(int32_t *), &lu_bytes))
+        return false;
+    float *nv = (float *)realloc(g->vec, v_bytes);
     if (!nv) return false;
     g->vec = nv;
-    int64_t *ni = (int64_t *)realloc(g->ids, (size_t)nc * sizeof(int64_t));
+    int64_t *ni = (int64_t *)realloc(g->ids, id_bytes);
     if (!ni) return false;
     g->ids = ni;
-    int32_t *nl = (int32_t *)realloc(g->levels, (size_t)nc * sizeof(int32_t));
+    int32_t *nl = (int32_t *)realloc(g->levels, lv_bytes);
     if (!nl) return false;
     g->levels = nl;
-    int32_t *n0 = (int32_t *)realloc(g->link0, (size_t)nc * (size_t)(g->M0 + 1) * sizeof(int32_t));
+    int32_t *n0 = (int32_t *)realloc(g->link0, l0_bytes);
     if (!n0) return false;
     /* Zero the new link rows: unused slots are saved verbatim, so they must never carry heap bytes. */
-    memset(n0 + (size_t)g->cap * (size_t)(g->M0 + 1), 0,
-           (size_t)(nc - g->cap) * (size_t)(g->M0 + 1) * sizeof(int32_t));
+    memset(n0 + (size_t)g->cap * stride0, 0,
+           (size_t)(nc - g->cap) * stride0 * sizeof(int32_t));
     g->link0 = n0;
-    int32_t **nu = (int32_t **)realloc(g->linkup, (size_t)nc * sizeof(int32_t *));
+    int32_t **nu = (int32_t **)realloc(g->linkup, lu_bytes);
     if (!nu) return false;
     for (int64_t i = g->cap; i < nc; ++i) nu[i] = NULL;
     g->linkup = nu;
@@ -1481,11 +1509,19 @@ static inline bool rt_ann_minq_before(float s1, int32_t p1, float s2, int32_t p2
 
 static bool rt_ann_minq_push(RtAnnMinQ *q, float s, int32_t p) {
     if (q->n == q->cap) {
-        int64_t nc = q->cap > 0 ? q->cap * 2 : 256;
-        float *ns = (float *)realloc(q->s, (size_t)nc * sizeof(float));
+        int64_t nc = 256;
+        if (q->cap > 0) {
+            if (q->cap > INT64_MAX / 2) return false;
+            nc = q->cap * 2;
+        }
+        size_t s_bytes = 0, p_bytes = 0;
+        if (__builtin_mul_overflow((size_t)nc, sizeof(float), &s_bytes) ||
+            __builtin_mul_overflow((size_t)nc, sizeof(int32_t), &p_bytes))
+            return false;
+        float *ns = (float *)realloc(q->s, s_bytes);
         if (!ns) return false;
         q->s = ns;
-        int32_t *np = (int32_t *)realloc(q->p, (size_t)nc * sizeof(int32_t));
+        int32_t *np = (int32_t *)realloc(q->p, p_bytes);
         if (!np) return false;
         q->p = np;
         q->cap = nc;
@@ -1530,11 +1566,13 @@ typedef struct {
 } RtAnnHnswScratch;
 
 static bool rt_ann_visited_prepare(RtAnnIndex *ix, int tid, int64_t n) {
+    if (n < 0 || n > INT64_MAX - 1024) return false;
     if (ix->visited_cap[tid] < n) {
-        free(ix->visited[tid]);
         int64_t nc = n + 1024;
-        ix->visited[tid] = (uint8_t *)calloc((size_t)nc, sizeof(uint8_t));
-        if (!ix->visited[tid]) { ix->visited_cap[tid] = 0; return false; }
+        uint8_t *nv = (uint8_t *)calloc((size_t)nc, sizeof(uint8_t));
+        if (!nv) return false;
+        free(ix->visited[tid]);
+        ix->visited[tid] = nv;
         ix->visited_cap[tid] = nc;
         ix->visit_tag[tid] = 0;
     }
