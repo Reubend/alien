@@ -45,19 +45,65 @@
            (f (f64+ -0.1 (f64- (f64/ e2 24.0) (f64* 0.06818181818181818 e3)))))
       (f64/ (f64+ 1.0 (f64+ (f64* f e2) (f64/ e3 14.0))) (f64sqrt a))))
 
-  ;; Duplicates RF to bring the arguments together before using the local expansion. Uses portable fabs/fmax screen
-  ;; and * (1/3) during duplication (exact / 3.0 at the final Taylor step) keeping the loop frameless and spill-free.
+  ;; Packs f64 literals into a read-only little-endian byte table at expansion time for 1-insn loads (Alien-only).
+  (defmacro pack-f64 (&rest ws)
+    (let ((go (lambda (self xs acc)
+                (if (null xs) (bytes-concat (reverse acc))
+                  (self self (cdr xs) (cons (bytes-u64 (f64->bits (car xs))) acc))))))
+      (go go ws nil)))
+
+  ;; Packed 16-entry quadrant/band table for Alien-only unboxed atan2-fast (not traced by emit_arms.py).
+  (defmacro atan2-qtab ()
+    `(pack-f64 0.0 0.0 1.0 0.0
+               0.4636476090008061 2.2698777452961687e-17 1.0 0.0
+               0.7853981633974483 3.061616997868383e-17 1.0 0.0
+               1.5707963267948966 6.123233995736766e-17 -1.0 0.0
+               1.1071487177940904 9.40447137356638e-17 -1.0 0.0
+               0.7853981633974483 3.061616997868383e-17 -1.0 0.0
+               3.141592653589793 1.2246467991473532e-16 -1.0 0.0
+               2.677945044588987 1.5527705369303147e-16 -1.0 0.0
+               2.356194490192345 9.184850993605148e-17 -1.0 0.0
+               1.5707963267948966 6.123233995736766e-17 1.0 0.0
+               2.0344439357957027 2.841996617907152e-17 1.0 0.0
+               2.356194490192345 9.184850993605148e-17 1.0 0.0
+               0.0 0.0 1.0 0.0 0.0 0.0 1.0 0.0 0.0 0.0 1.0 0.0 0.0 0.0 1.0 0.0))
+
+  ;; Unboxed module-private atan2 using geo_ellipsoid's exact 1-division 3-band FMA kernel (zero boxing; Alien-only).
+  (def- atan2-fast ((y f64) (x f64)) -> f64
+    (let* ((bx (f64->bits x)) (by (f64->bits y))
+           (axb (u64-and bx 9223372036854775807)) (ayb (u64-and by 9223372036854775807)))
+      (if (and (u64< (u64- axb 2305843009213693952) 4602678819172646912)
+               (u64< (u64- ayb 2305843009213693952) 4602678819172646912))
+        (let* ((ax (bits->f64 axb)) (ay (bits->f64 ayb))
+               (sw (f64> ay ax)) (lo (if sw ax ay)) (hi (if sw ay ax))
+               (b (cond ((f64< lo (f64* 0.4375 hi)) 0) ((f64< lo (f64* 0.6875 hi)) 1) (t 2)))
+               (t0 (case b
+                     ((0) (f64/ lo hi))
+                     ((1) (f64/ (f64- (f64+ lo lo) hi) (f64+ (f64+ hi hi) lo)))
+                     (else (f64/ (f64- lo hi) (f64+ lo hi)))))
+               (p (g/geo-atan-poly-m t0))
+               (q0 (fx+ (cond ((and (f64< x 0.0) sw) 8) ((f64< x 0.0) 5) (sw 2) (t -1)) 1))
+               (off (fxshl (fxand (fx+ q0 b) 15) 5))
+               (tab (atan2-qtab))
+               (r (f64+ (bytes-f64-at tab off)
+                    (f64-fma (bytes-f64-at tab (fx+ off 16)) (f64- t0 p) (bytes-f64-at tab (fx+ off 8))))))
+          (bits->f64 (u64-or (f64->bits r) (u64-and by 9223372036854775808))))
+        (g/geo-atan2 y x))))
+
+  ;; Duplicates RF to bring the arguments together before using the local expansion (inline threshold screen, zero fabs/fmax calls).
   (def- rf-dup ((x f64) (y f64) (z f64) (left i64)) -> f64
     (let* ((sum3 (f64+ (f64+ x y) z)) (a (f64* 0.3333333333333333 sum3))
            (nx (f64- a x)) (ny (f64- a y)) (nz (f64- a z))
-           (mx (fmax (fabs nx) (fmax (fabs ny) (fabs nz)))))
-      (if (and (f64> a 1e-300) (f64> mx (f64* 0.0006 a)))
+           (c (f64* 0.0006 a)) (mc (f64- 0.0 c)))
+      (if (and (f64> a 1e-300)
+               (or (f64> nx c) (f64< nx mc) (f64> ny c) (f64< ny mc) (f64> nz c) (f64< nz mc)))
         (if (fx= left 0) (invalid)
           (let* ((sx (f64sqrt x)) (sy (f64sqrt y)) (sz (f64sqrt z)) (l (f64+ (f64* sx (f64+ sy sz)) (f64* sy sz))))
             (rf-dup (f64* 0.25 (f64+ x l)) (f64* 0.25 (f64+ y l)) (f64* 0.25 (f64+ z l)) (fx- left 1))))
         (let* ((ae (f64/ sum3 3.0)) (dx (f64/ (f64- ae x) ae)) (dy (f64/ (f64- ae y) ae)) (dz (f64/ (f64- ae z) ae)))
           (cond
-            ((f64< (fmax (fabs dx) (fmax (fabs dy) (fabs dz))) 0.0005)
+            ((and (f64< dx 0.0005) (f64> dx -0.0005) (f64< dy 0.0005) (f64> dy -0.0005)
+                  (f64< dz 0.0005) (f64> dz -0.0005))
              (rf-correction dx dy dz ae))
             ((fx= left 0) (invalid))
             (t (let* ((sx (f64sqrt x)) (sy (f64sqrt y)) (sz (f64sqrt z))
@@ -123,12 +169,13 @@
                     (f64* lo (f64/ (f64* mid hi) pl)))))
       (f64/ (f64* fac (rc-roots a (f64sqrt p))) pl)))
 
-  ;; Dedicated 6-parameter frameless Carlson RD duplication loop (portable fabs/fmax screen, single divsd in normal range).
+  ;; Dedicated 6-parameter frameless Carlson RD duplication loop (inline threshold screen, zero fabs/fmax calls).
   (def- rd-dup ((x f64) (y f64) (z f64) (fac f64) (sum f64) (left i64)) -> f64
     (let* ((a (f64* 0.2 (f64+ (f64+ (f64+ x y) z) (f64* 2.0 z))))
            (nx (f64- a x)) (ny (f64- a y)) (nz (f64- a z))
-           (mx (fmax (fabs nx) (fmax (fabs ny) (fabs nz)))))
-      (if (and (f64> a 1e-300) (f64> mx (f64* 0.0006 a)))
+           (c (f64* 0.0006 a)) (mc (f64- 0.0 c)))
+      (if (and (f64> a 1e-300)
+               (or (f64> nx c) (f64< nx mc) (f64> ny c) (f64< ny mc) (f64> nz c) (f64< nz mc)))
         (if (fx= left 0) (invalid)
           (let* ((sx (f64sqrt x)) (sy (f64sqrt y)) (sz (f64sqrt z))
                  (l (f64+ (f64* sx (f64+ sy sz)) (f64* sy sz))) (zl (f64+ z l))
@@ -138,7 +185,8 @@
               (f64* 0.25 fac) (f64+ sum inc) (fx- left 1))))
         (let ((dx (f64/ nx a)) (dy (f64/ ny a)) (dz (f64/ nz a)))
           (cond
-            ((f64< (fmax (fabs dx) (fmax (fabs dy) (fabs dz))) 0.0005)
+            ((and (f64< dx 0.0005) (f64> dx -0.0005) (f64< dy 0.0005) (f64> dy -0.0005)
+                  (f64< dz 0.0005) (f64> dz -0.0005))
              (rj-final dx dy dz dz a fac sum))
             ((fx= left 0) (invalid))
             (t (let* ((sx (f64sqrt x)) (sy (f64sqrt y)) (sz (f64sqrt z))
@@ -235,17 +283,21 @@
       ((or (f64< hi 1e-2) (f64> hi 1e2)) (scale2 1.0 (binary-exp hi)))
       (t 1.0)))
 
-  ;; Computes RF with degree -1/2 homogeneity, skipping unit divisions and sqrt(1.0) when scale = 1.
+  ;; Computes RF with degree -1/2 homogeneity, skipping scale-for on normal inputs in [0.01, 100].
   (def- rf ((x f64) (y f64) (z f64)) -> f64
-    (let ((s (scale-for (min-positive x (min-positive y z)) (fmax x (fmax y z)))))
-      (if (f64= s 1.0) (rf-dup x y z 64)
-        (f64/ (rf-dup (f64/ x s) (f64/ y s) (f64/ z s) 64) (f64sqrt s)))))
+    (if (and (f64> x 0.01) (f64< x 100.0) (f64> y 0.01) (f64< y 100.0) (f64> z 0.01) (f64< z 100.0))
+      (rf-dup x y z 64)
+      (let ((s (scale-for (min-positive x (min-positive y z)) (fmax x (fmax y z)))))
+        (if (f64= s 1.0) (rf-dup x y z 64)
+          (f64/ (rf-dup (f64/ x s) (f64/ y s) (f64/ z s) 64) (f64sqrt s))))))
 
   ;; Computes RD with degree -3/2 homogeneity using the frameless rd-dup kernel.
   (def- rd ((x f64) (y f64) (z f64)) -> f64
-    (let ((s (scale-for (min-positive x (min-positive y z)) (fmax x (fmax y z)))))
-      (if (f64= s 1.0) (rd-dup x y z 1.0 0.0 576)
-        (f64/ (f64/ (rd-dup (f64/ x s) (f64/ y s) (f64/ z s) 1.0 0.0 576) (f64sqrt s)) s))))
+    (if (and (f64> x 0.01) (f64< x 100.0) (f64> y 0.01) (f64< y 100.0) (f64> z 0.01) (f64< z 100.0))
+      (rd-dup x y z 1.0 0.0 576)
+      (let ((s (scale-for (min-positive x (min-positive y z)) (fmax x (fmax y z)))))
+        (if (f64= s 1.0) (rd-dup x y z 1.0 0.0 576)
+          (f64/ (f64/ (rd-dup (f64/ x s) (f64/ y s) (f64/ z s) 1.0 0.0 576) (f64sqrt s)) s)))))
 
   ;; Computes the exact low word of a rounded product (Dekker split).
   (def- product-tail ((a f64) (b f64) (p f64)) -> f64
@@ -554,7 +606,7 @@
                (s (f64-vec-ref o1 0)) (co (f64-vec-ref o1 1)) (phi (f64-vec-ref o1 2))
                (iaa (f64/ 1.0 aa)) (k (f64* c iaa)) (h (f64* (f64* a iaa) (f64* b iaa)))
                (ks (f64* k s)) (kc (f64* k co)) (cv (f64sqrt (f64+ h (f64* kc kc))))
-               (ph (f64* 0.5 (f64+ phi (g/geo-atan2 ks cv))))
+               (ph (f64* 0.5 (f64+ phi (atan2-fast ks cv))))
                (cos2 (f64- (f64* co cv) (f64* ks s)))
                (sin2 (f64* s (if (f64< kc 0.0) (f64/ h (f64- cv kc)) (f64+ cv kc)))))
           (if (f64< cos2 0.0)

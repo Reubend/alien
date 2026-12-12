@@ -44,6 +44,94 @@
   (defmacro abs-m (x)
     `(let* ((x# ,x) (nx# (f64- 0.0 x#))) (if (f64> x# nx#) x# nx#)))
 
+  ;; Packs f64 literals into a read-only little-endian byte table at expansion time (Alien-only).
+  (defmacro pack-f64 (&rest ws)
+    (let ((go (lambda (self xs acc)
+                (if (null xs) (bytes-concat (reverse acc))
+                  (self self (cdr xs) (cons (bytes-u64 (f64->bits (car xs))) acc))))))
+      (go go ws nil)))
+
+  ;; Packed fdlibm Estrin sin/cos minimax coefficients + 2-part Cody-Waite pi/2 constants (matches ml.math_pure).
+  (defmacro trig-tab-k ()
+    `(pack-f64 0.008333333333333331 -0.00019841269841265063 2.755731921933705e-06
+               -2.505210623165715e-08 1.6058531486513813e-10 -7.586688955864934e-13
+               -0.16666666666666666 1.0 0.5
+               0.041666666666666664 -0.0013888888888887398 2.4801587289476729e-05
+               -2.7557317271175225e-07 2.087614613858505e-09 -1.1382622252384216e-11
+               1.5707963267341256 6.077100506506192e-11 1.0e-7))
+
+  ;; Evaluates both sin(x) and cos(x) simultaneously into out[0..1] on |x| < 1e6 with zero boxing (single Cody-Waite pi/2 reduction).
+  (def- sincos-into! ((out !f64-vec) (x f64)) -> !f64-vec
+    (if (not (and (f64< x 1048576.0) (f64> x -1048576.0)))
+      (f64-vec-set (f64-vec-set out 0 (m/sin x)) 1 (m/cos x))
+      (let* ((tab (trig-tab-k))
+             (ks (f64+ (f64* 0.6366197723675814 x) 6755399441055744.0))
+             (kd (f64- ks 6755399441055744.0))
+             (t0 (f64- x (f64* (bytes-f64-at tab 120) kd)))
+             (w (f64* (bytes-f64-at tab 128) kd))
+             (r (f64- t0 w))
+             (tt (f64* (bytes-f64-at tab 136) kd)))
+        (if (not (f64> (f64* (f64- r tt) (f64+ r tt)) 0.0))
+          (f64-vec-set (f64-vec-set out 0 (m/sin x)) 1 (m/cos x))
+          (let* ((dr (f64- (f64- t0 r) w))
+                 (z (f64* r r)) (z2 (f64* z z))
+                 (ps (f64+ (f64+ (bytes-f64-at tab 0) (f64* (bytes-f64-at tab 8) z))
+                       (f64* (f64+ (f64+ (bytes-f64-at tab 16) (f64* (bytes-f64-at tab 24) z))
+                                   (f64* (f64+ (bytes-f64-at tab 32) (f64* (bytes-f64-at tab 40) z)) z2)) z2)))
+                 (sr (f64+ r (f64+ (f64* (f64* r z) (f64+ (bytes-f64-at tab 48) (f64* z ps)))
+                                   (f64* dr (f64- (bytes-f64-at tab 56) (f64* (bytes-f64-at tab 64) z))))))
+                 (pc (f64+ (f64+ (bytes-f64-at tab 72) (f64* (bytes-f64-at tab 80) z))
+                       (f64* (f64+ (f64+ (bytes-f64-at tab 88) (f64* (bytes-f64-at tab 96) z))
+                                   (f64* (f64+ (bytes-f64-at tab 104) (f64* (bytes-f64-at tab 112) z)) z2)) z2)))
+                 (hz (f64* (bytes-f64-at tab 64) z))
+                 (w0 (f64- (bytes-f64-at tab 56) hz))
+                 (cr (f64+ w0 (f64+ (f64- (f64- (bytes-f64-at tab 56) w0) hz) (f64- (f64* pc z2) (f64* r dr)))))
+                 (q (u64-and (f64->bits ks) 3)))
+            (cond
+              ((u64= q 0) (f64-vec-set (f64-vec-set out 0 sr) 1 cr))
+              ((u64= q 1) (f64-vec-set (f64-vec-set out 0 cr) 1 (f64- 0.0 sr)))
+              ((u64= q 2) (f64-vec-set (f64-vec-set out 0 (f64- 0.0 sr)) 1 (f64- 0.0 cr)))
+              (t (f64-vec-set (f64-vec-set out 0 (f64- 0.0 cr)) 1 sr))))))))
+
+  ;; Packed reciprocal factorials 1/2! .. 1/13! for zero-boxing Cody-Waite exp on |x| < 670 (<= 0.6 ULP).
+  (defmacro exp-tab-k ()
+    `(pack-f64 0.5 1.6666666666666666e-01 4.1666666666666664e-02 8.3333333333333332e-03
+               1.3888888888888889e-03 1.9841269841269841e-04 2.4801587301587302e-05
+               2.7557319223985893e-06 2.7557319223985893e-07 2.5052108385441720e-08
+               2.0876756987868100e-09 1.6059043836821613e-10))
+
+  ;; Unboxed Cody-Waite exponential using 6755399441055744.0 magic rounding (zero u64/f64 boxing, zero m/exp call).
+  (def- exp-local ((x f64)) -> f64
+    (if (f64< (f64* x x) 448900.0)
+      (let* ((ks (f64+ (f64* x 1.4426950408889634) 6755399441055744.0))
+             (kd (f64- ks 6755399441055744.0))
+             (r (f64- (f64- x (f64* kd 0.6931471803691238)) (f64* kd 1.9082149292705877e-10)))
+             (tb (exp-tab-k))
+             (p (f64+ (bytes-f64-at tb 0)
+                  (f64* r (f64+ (bytes-f64-at tb 8)
+                    (f64* r (f64+ (bytes-f64-at tb 16)
+                      (f64* r (f64+ (bytes-f64-at tb 24)
+                        (f64* r (f64+ (bytes-f64-at tb 32)
+                          (f64* r (f64+ (bytes-f64-at tb 40)
+                            (f64* r (f64+ (bytes-f64-at tb 48)
+                              (f64* r (f64+ (bytes-f64-at tb 56)
+                                (f64* r (f64+ (bytes-f64-at tb 64)
+                                  (f64* r (f64+ (bytes-f64-at tb 72)
+                                    (f64* r (f64+ (bytes-f64-at tb 80)
+                                      (f64* r (bytes-f64-at tb 88))))))))))))))))))))))))
+             (y (f64+ (f64+ 1.0 r) (f64* (f64* r r) p)))
+             (sc (bits->f64 (u64-shl (u64-and (u64+ (f64->bits ks) 1023) 2047) 52))))
+        (f64* y sc))
+      (m/exp x)))
+
+  ;; Unboxed fast exp-scale using exp-local on |x| < 670 (zero cross-module m/exp calls).
+  (def- exp-scale-fast ((a f64) (e i64) (x f64)) -> f64
+    (cond ((f64= a 0.0) a)
+      ((f64> x 1e7) (f64/ a 0.0))
+      ((f64< x -1e7) (f64* a 0.0))
+      ((and (fx= e 0) (f64< (f64* x x) 448900.0)) (f64* a (exp-local x)))
+      (t (exp-scale a e x))))
+
   ;; Compile-time packed 65-entry reciprocal table 1.0/k for k=0..64 (1-insn movsd replaces 14-cycle divsd in series).
   (defmacro inv-k-tab ()
     (let ((go (lambda (self k acc)
@@ -254,7 +342,7 @@
           (let ((pp (f64+ p b)))
             (if (f64< ab 9e-19) pp (ik-sum-pos mu ix (fx+ k 1) (f64+ a 2.0) b ab pp)))))))
 
-  ;; Zero-divsd table-driven K_v asymptotic series used by unboxed kv-one (1/k table + branchless maxsd abs).
+  ;; 2x-unrolled zero-divsd table-driven K_v asymptotic series used by unboxed kv-one (1/k table + branchless abs).
   (def- ik-sum-pos-fast ((mu f64) (ix f64) (k i64) (a f64) (t0 f64) (at0 f64) (p f64)) -> f64
     (if (fx> k 64) p
       (let* ((tab (inv-k-tab))
@@ -262,7 +350,16 @@
              (ab (abs-m b)))
         (if (f64> ab at0) p
           (let ((pp (f64+ p b)))
-            (if (f64< ab 9e-19) pp (ik-sum-pos-fast mu ix (fx+ k 1) (f64+ a 2.0) b ab pp)))))))
+            (if (f64< ab 9e-19) pp
+              (let ((k2 (fx+ k 1)))
+                (if (fx> k2 64) pp
+                  (let* ((a2 (f64+ a 2.0))
+                         (b2 (f64* b (f64* (f64* (f64- mu (f64* a2 a2)) (bytes-f64-at tab (fxshl k2 3))) ix)))
+                         (ab2 (abs-m b2)))
+                    (if (f64> ab2 ab) pp
+                      (let ((pp2 (f64+ pp b2)))
+                        (if (f64< ab2 9e-19) pp2
+                          (ik-sum-pos-fast mu ix (fx+ k 2) (f64+ a 4.0) b2 ab2 pp2)))))))))))))
 
   ;; Sums alternating-sign modified-Bessel I asymptotic coefficients carrying kf as f64 and |t0|.
   (def- ik-sum-neg ((mu f64) (ix f64) (kf f64) (t0 f64) (at0 f64) (p f64)) -> f64
@@ -333,25 +430,70 @@
   ;; Tests the real positive-x kernel domain separately from the special zero and reflection cases.
   (def- positive-x? ((x f64)) -> bool (and (finite? x) (or (f64> x 1e-150) (f64= x 1e-150))))
 
-  ;; Scalar raw-f64 CF1 ratio f without returning the unused sign (7 raw f64s, zero boxing).
-  (def- cf1-val ((v f64) (dx f64) (bsgn f64) (k f64) (c f64) (d f64) (f f64)) -> f64
-    (let* ((b (f64* dx (f64+ v k))) (c0 (f64+ b (f64/ bsgn c))) (cc (if (f64= c0 0.0) 1e-150 c0))
-           (d0 (f64+ b (f64* bsgn d))) (dd (f64/ 1.0 (if (f64= d0 0.0) 1e-150 d0))) (u (f64* cc dd))
-           (ff (f64* f u)) (du (f64- u 1.0)))
+  ;; Scalar raw-f64 CF1 ratio f using exact dx*(v+k) and Montgomery 1-division Lentz (1 divsd/step vs 2) for bsgn = -1.
+  (def- cf1-val-neg ((v f64) (dx f64) (k f64) (c f64) (d f64) (f f64)) -> f64
+    (let* ((b (f64* dx (f64+ v k)))
+           (d0 (f64- b d))
+           (d0s (if (f64= d0 0.0) 1e-150 d0))
+           (p (f64* c d0s))
+           (ap (if (f64< p 0.0) (f64- 0.0 p) p))
+           (use1 (and (f64> ap 1e-140) (f64< ap 1e140)))
+           (inv (if use1 (f64/ 1.0 p) 0.0))
+           (c0 (if use1 (f64- b (f64* d0s inv)) (f64- b (f64/ 1.0 c))))
+           (cc (if (f64= c0 0.0) 1e-150 c0))
+           (dd (if use1 (f64* c inv) (f64/ 1.0 d0s)))
+           (u (f64* cc dd))
+           (ff (f64* f u))
+           (du (f64- u 1.0)))
       (cond
-        ((and (f64< du 4.45e-16) (f64> du -4.45e-16)) (f64* bsgn ff))
+        ((and (f64< du 4.45e-16) (f64> du -4.45e-16)) (f64- 0.0 ff))
         ((or (f64> k 65536.0) (f64= k 65536.0)) (invalid))
-        (t (cf1-val v dx bsgn (f64+ k 1.0) cc dd ff)))))
+        (t (cf1-val-neg v dx (f64+ k 1.0) cc dd ff)))))
 
-  ;; Zero-boxing CF1 writing (f, sgn) into out[0..1] (out at param 0, exact dx*(v+k) matching cf1 bit for bit).
-  (def- cf1-into ((out !f64-vec) (v f64) (dx f64) (bsgn f64) (k f64) (c f64) (d f64) (f f64) (sgn f64)) -> !f64-vec
-    (let* ((b (f64* dx (f64+ v k))) (c0 (f64+ b (f64/ bsgn c))) (cc (if (f64= c0 0.0) 1e-150 c0))
-           (d0 (f64+ b (f64* bsgn d))) (dd (f64/ 1.0 (if (f64= d0 0.0) 1e-150 d0))) (u (f64* cc dd))
-           (ff (f64* f u)) (s (if (f64< dd 0.0) (f64* -1.0 sgn) sgn)) (du (f64- u 1.0)))
+  ;; Scalar raw-f64 CF1 ratio f without returning the unused sign (dispatches bsgn = -1 to 1-div Montgomery Lentz).
+  (def- cf1-val ((v f64) (dx f64) (bsgn f64) (k f64) (c f64) (d f64) (f f64)) -> f64
+    (if (f64= bsgn -1.0)
+      (cf1-val-neg v dx k c d f)
+      (let* ((b (f64* dx (f64+ v k))) (c0 (f64+ b (f64/ bsgn c))) (cc (if (f64= c0 0.0) 1e-150 c0))
+             (d0 (f64+ b (f64* bsgn d))) (dd (f64/ 1.0 (if (f64= d0 0.0) 1e-150 d0))) (u (f64* cc dd))
+             (ff (f64* f u)) (du (f64- u 1.0)))
+        (cond
+          ((and (f64< du 4.45e-16) (f64> du -4.45e-16)) (f64* bsgn ff))
+          ((or (f64> k 65536.0) (f64= k 65536.0)) (invalid))
+          (t (cf1-val v dx bsgn (f64+ k 1.0) cc dd ff))))))
+
+  ;; Zero-boxing CF1 writing (f, sgn) into out[0..1] using exact dx*(v+k) and Montgomery 1-division Lentz for bsgn = -1.
+  (def- cf1-into-neg ((out !f64-vec) (v f64) (dx f64) (k f64) (c f64) (d f64) (f f64) (sgn f64)) -> !f64-vec
+    (let* ((b (f64* dx (f64+ v k)))
+           (d0 (f64- b d))
+           (d0s (if (f64= d0 0.0) 1e-150 d0))
+           (p (f64* c d0s))
+           (ap (abs-m p))
+           (use1 (and (f64> ap 1e-140) (f64< ap 1e140)))
+           (inv (if use1 (f64/ 1.0 p) 0.0))
+           (c0 (if use1 (f64- b (f64* d0s inv)) (f64- b (f64/ 1.0 c))))
+           (cc (if (f64= c0 0.0) 1e-150 c0))
+           (dd (if use1 (f64* c inv) (f64/ 1.0 d0s)))
+           (u (f64* cc dd))
+           (ff (f64* f u))
+           (s (if (f64< dd 0.0) (f64- 0.0 sgn) sgn))
+           (du (f64- u 1.0)))
       (cond
-        ((f64< (abs-m du) 4.45e-16) (f64-vec-set (f64-vec-set out 0 (f64* bsgn ff)) 1 s))
+        ((f64< (abs-m du) 4.45e-16) (f64-vec-set (f64-vec-set out 0 (f64- 0.0 ff)) 1 s))
         ((or (f64> k 65536.0) (f64= k 65536.0)) (f64-vec-set (f64-vec-set out 0 (invalid)) 1 s))
-        (t (cf1-into out v dx bsgn (f64+ k 1.0) cc dd ff s)))))
+        (t (cf1-into-neg out v dx (f64+ k 1.0) cc dd ff s)))))
+
+  ;; Zero-boxing CF1 writing (f, sgn) into out[0..1] (out at param 0, dispatches bsgn = -1 to 1-div Montgomery Lentz).
+  (def- cf1-into ((out !f64-vec) (v f64) (dx f64) (bsgn f64) (k f64) (c f64) (d f64) (f f64) (sgn f64)) -> !f64-vec
+    (if (f64= bsgn -1.0)
+      (cf1-into-neg out v dx k c d f sgn)
+      (let* ((b (f64* dx (f64+ v k))) (c0 (f64+ b (f64/ bsgn c))) (cc (if (f64= c0 0.0) 1e-150 c0))
+             (d0 (f64+ b (f64* bsgn d))) (dd (f64/ 1.0 (if (f64= d0 0.0) 1e-150 d0))) (u (f64* cc dd))
+             (ff (f64* f u)) (s (if (f64< dd 0.0) (f64* -1.0 sgn) sgn)) (du (f64- u 1.0)))
+        (cond
+          ((f64< (abs-m du) 4.45e-16) (f64-vec-set (f64-vec-set out 0 (f64* bsgn ff)) 1 s))
+          ((or (f64> k 65536.0) (f64= k 65536.0)) (f64-vec-set (f64-vec-set out 0 (invalid)) 1 s))
+          (t (cf1-into out v dx bsgn (f64+ k 1.0) cc dd ff s))))))
 
   ;; Zero-boxing Temme sum writing (g0, h0) into out[0..1].
   (def- temme-sum-into ((k f64) (f f64) (p f64) (q f64) (c f64) (a f64) (b f64)
@@ -397,15 +539,30 @@
         ((fx>= ki 512) (f64-vec-set (f64-vec-set out 0 (invalid)) 1 (invalid)))
         (t (cf2-jy-into out (fx+ ki 1) c c0 dd dd0 pp qq bx v2)))))
 
-  ;; Advances the unscaled cylindrical J recurrence returning the final raw J_v mantissa (zero boxing).
-  (def- forward-j-val ((v f64) (dx f64) (left i64) (a f64) (b f64)) -> f64
+  ;; 2x-unrolled 5-param zero-spill cylindrical J recurrence using exact fv*dx (zero cumulative drift).
+  (def- forward-j-val ((fv f64) (dx f64) (left i64) (a f64) (b f64)) -> f64
     (cond
       ((fx= left 0) a)
-      ((or (f64> b 1e140) (f64< b -1e140))
-       (forward-j-val v dx left (f64* a 7.458340731200207e-155) (f64* b 7.458340731200207e-155)))
-      (t (forward-j-val (f64+ v 1.0) dx (fx- left 1) b (f64- (f64* (f64* v dx) b) a)))))
+      ((fx>= left 2)
+       (let* ((c (f64- (f64* (f64* fv dx) b) a))
+              (fv1 (f64+ fv 1.0))
+              (d (f64- (f64* (f64* fv1 dx) c) b)))
+         (forward-j-val (f64+ fv 2.0) dx (fx- left 2) c d)))
+      (t b)))
 
-  ;; Advances cylindrical Y recurrence for x > 2 and x >= |v| and writes final [J_v, Y_v] into out[0..1].
+  ;; 2x-unrolled 5-param zero-spill cylindrical Y recurrence fast path using exact fv*dx (NaN on overflow > 1e130).
+  (def- forward-y-fast ((fv f64) (dx f64) (left i64) (a f64) (b f64)) -> f64
+    (cond
+      ((fx= left 0) a)
+      ((f64> (abs-m b) 1e130) (invalid))
+      ((fx>= left 2)
+       (let* ((c (f64- (f64* (f64* fv dx) b) a))
+              (fv1 (f64+ fv 1.0))
+              (d (f64- (f64* (f64* fv1 dx) c) b)))
+         (forward-y-fast (f64+ fv 2.0) dx (fx- left 2) c d)))
+      (t b)))
+
+  ;; Cold scaling recurrence for Y when x >= |v| and intermediate mantissas exceed 1e130.
   (def- forward-y-direct ((fv f64) (dx f64) (left i64) (ya f64) (yb f64) (e i64)
                           (v f64) (u f64) (j0 f64) (k i64) (out !f64-vec)) -> !f64-vec
     (cond
@@ -416,7 +573,7 @@
          (fx+ e 512) v u j0 k out))
       (t (forward-y-direct (f64+ fv 1.0) dx (fx- left 1) yb (f64- (f64* (f64* fv dx) yb) ya) e v u j0 k out))))
 
-  ;; Advances cylindrical Y recurrence for the Wronskian branch and writes final [J_v, Y_v] into out[0..1].
+  ;; Advances cylindrical Y recurrence for the Wronskian branch using exact fv*dx and writes [J_v, Y_v] into out[0..1].
   (def- forward-y-wronsk ((fv f64) (dx f64) (left i64) (ya f64) (yb f64) (e i64)
                           (v f64) (x f64) (u f64) (f f64) (k i64) (out !f64-vec)) -> !f64-vec
     (cond
@@ -428,13 +585,16 @@
          (fx+ e 512) v x u f k out))
       (t (forward-y-wronsk (f64+ fv 1.0) dx (fx- left 1) yb (f64- (f64* (f64* fv dx) yb) ya) e v x u f k out))))
 
-  ;; Dispatches cylindrical forward recurrence + optional Wronskian normalization into out[0..1] (zero boxing).
+  ;; Dispatches cylindrical forward recurrence + optional Wronskian normalization into out[0..1] (5-param zero-spill fast path).
   (def- jy-finish-into ((v f64) (a f64) (x f64) (u f64) (j f64) (j1 f64) (y f64) (y1 f64)
                         (k i64) (out !f64-vec)) -> !f64-vec
     (let ((dx (f64/ 2.0 x)) (start (f64+ u 1.0)))
       (if (and (f64> x 2.0) (or (f64> x a) (f64= x a)))
-        (let ((j0 (forward-j-val start dx k j j1)))
-          (forward-y-direct start dx k y y1 0 v u j0 k out))
+        (let* ((j0 (forward-j-val start dx k j j1))
+               (ya (forward-y-fast start dx k y y1)))
+          (if (finite? ya)
+            (f64-vec-set (f64-vec-set out 0 (jy-mix j0 ya 0 v u k nil)) 1 (jy-mix j0 ya 0 v u k t))
+            (forward-y-direct start dx k y y1 0 v u j0 k out)))
         (let ((f (cf1-val a dx -1.0 1.0 1e-150 0.0 1e-150)))
           (forward-y-wronsk start dx k y y1 0 v x u f k out)))))
 
@@ -461,12 +621,14 @@
     (let* ((a (fabs v)) (jf (floor-nonneg (f64+ a 0.5))) (k (f64->int jf)) (u (f64- a jf)))
       (cond
         ((or (f64> x 24.0) (f64= x 24.0))
-         (let* ((sx (m/sin x)) (cx (m/cos x))
+         (let* (((os0 !f64-vec) (sincos-into! out x))
+                (sx (f64-vec-ref os0 0)) (cx (f64-vec-ref os0 1))
                 (ph (f64* 3.141592653589793 (f64+ 0.25 (f64* 0.5 u))))
-                (sp (m/sin ph)) (cp (m/cos ph))
+                ((os1 !f64-vec) (sincos-into! os0 ph))
+                (sp (f64-vec-ref os1 0)) (cp (f64-vec-ref os1 1))
                 (s (f64- (f64* sx cp) (f64* cx sp))) (c (f64+ (f64* cx cp) (f64* sx sp)))
                 (sc (f64/ 0.7978845608028654 (f64sqrt x))) (ix (f64/ 0.125 x))
-                (tv0 (f64* 2.0 u)) ((o1 !f64-vec) (hankel-pq-into out (f64* tv0 tv0) ix 1 1.0 1.0 1.0 1.0 0.0))
+                (tv0 (f64* 2.0 u)) ((o1 !f64-vec) (hankel-pq-into os1 (f64* tv0 tv0) ix 1 1.0 1.0 1.0 1.0 0.0))
                 (p0 (f64-vec-ref o1 0)) (q0 (f64-vec-ref o1 1))
                 (j (f64* sc (f64- (f64* p0 c) (f64* q0 s)))) (y (f64* sc (f64+ (f64* p0 s) (f64* q0 c))))
                 (tv1 (f64* 2.0 (f64+ u 1.0))) ((o2 !f64-vec) (hankel-pq-into o1 (f64* tv1 tv1) ix 1 1.0 1.0 1.0 1.0 0.0))
@@ -568,13 +730,34 @@
                 (lo (f64- (f64- x (f64* j 0.6931471803691238)) (f64* j 1.9082149292705877e-10))))
            (scale2 (f64* a (m/exp lo)) (fx+ e k))))))
 
-  ;; Zero-boxing forward recurrence for K_v tail-calling exp-scale directly (5 raw f64s, 3 GPRs).
-  (def- k-forward-exp ((v f64) (dx f64) (left i64) (a f64) (b f64) (e i64) (x f64) (scaled bool)) -> f64
+  ;; 2x-unrolled 5-param zero-spill K_v recurrence fast path using exact fv*dx (returns >= 0 if <= 1e130; else -1.0).
+  (def- k-forward-fast ((fv f64) (dx f64) (left i64) (a f64) (b f64)) -> f64
+    (cond
+      ((fx= left 0) a)
+      ((f64> b 1e130) -1.0)
+      ((fx>= left 2)
+       (let* ((c (f64+ (f64* (f64* fv dx) b) a))
+              (fv1 (f64+ fv 1.0))
+              (d (f64+ (f64* (f64* fv1 dx) c) b)))
+         (k-forward-fast (f64+ fv 2.0) dx (fx- left 2) c d)))
+      (t b)))
+
+  ;; Zero-boxing forward recurrence for K_v: 5-param zero-spill fast path first, full scaling fallback on overflow.
+  (def- k-forward-exp ((fv f64) (dx f64) (left i64) (a f64) (b f64) (e i64) (x f64) (scaled bool)) -> f64
+    (if (and (fx= e 0) (not (f64< a 0.0)))
+      (let ((r (k-forward-fast fv dx left a b)))
+        (if (not (f64< r 0.0))
+          (exp-scale-fast r 0 (if scaled 0.0 (f64* -1.0 x)))
+          (k-forward-slow fv dx left a b 0 x scaled)))
+      (k-forward-slow fv dx left a b e x scaled)))
+
+  ;; Cold scaling recurrence for K_v when intermediate mantissas exceed 1e130.
+  (def- k-forward-slow ((fv f64) (dx f64) (left i64) (a f64) (b f64) (e i64) (x f64) (scaled bool)) -> f64
     (cond
       ((fx= left 0) (exp-scale a e (if scaled 0.0 (f64* -1.0 x))))
       ((or (f64> b 1e140) (f64< b -1e140))
-       (k-forward-exp v dx left (f64* a 7.458340731200207e-155) (f64* b 7.458340731200207e-155) (fx+ e 512) x scaled))
-      (t (k-forward-exp (f64+ v 1.0) dx (fx- left 1) b (f64+ (f64* (f64* v dx) b) a) e x scaled))))
+       (k-forward-slow fv dx left (f64* a 7.458340731200207e-155) (f64* b 7.458340731200207e-155) (fx+ e 512) x scaled))
+      (t (k-forward-slow (f64+ fv 1.0) dx (fx- left 1) b (f64+ (f64* (f64* fv dx) b) a) e x scaled))))
 
   ;; Zero-boxing Temme sum for K_v tail-calling k-forward-exp directly.
   (def- temme-kv-sum ((k f64) (f f64) (p f64) (q f64) (c f64) (a f64) (b f64)
@@ -607,18 +790,16 @@
          (cf2-ik-kv (fx+ ki 1) bb dd delta ff (f64/ q1 q) 1.0 (f64* cc q) qs ss a0 u x ord-k scaled))
         (t (cf2-ik-kv (fx+ ki 1) bb dd delta ff q1 q cc qs ss a0 u x ord-k scaled)))))
 
-  ;; Fast asymptotic e^x K_v for x >= 24 using table-driven ik-sum-pos-fast (zero divsd).
-  (def- k-asym-fast ((v f64) (x f64)) -> f64
-    (let* ((tv (f64* 2.0 v)) (mu (f64* tv tv)) (ix (f64/ 0.125 x))
-           (p (ik-sum-pos-fast mu ix 1 1.0 1.0 1.0 1.0)))
-      (f64* (f64/ 1.2533141373155003 (f64sqrt x)) p)))
-
-  ;; Zero-boxing scalar evaluator for K_v and e^x K_v (zero internal return boxing or rt_b_f64 across all x regimes).
+  ;; Zero-boxing scalar evaluator for K_v and e^x K_v sharing sqrt(x) and 1/x across both asymptotic base orders.
   (def- kv-one ((v f64) (x f64) (scaled bool)) -> f64
-    (let* ((a (fabs v)) (jf (floor-nonneg (f64+ a 0.5))) (ord-k (f64->int jf)) (u (f64- a jf)))
+    (let* ((a (abs-m v)) (jf (floor-nonneg (f64+ a 0.5))) (ord-k (f64->int jf)) (u (f64- a jf)))
       (cond
         ((or (f64> x 24.0) (f64= x 24.0))
-         (k-forward-exp (f64+ u 1.0) (f64/ 2.0 x) ord-k (k-asym-fast u x) (k-asym-fast (f64+ u 1.0) x) 0 x scaled))
+         (let* ((ix (f64/ 0.125 x)) (dx (f64* 16.0 ix)) (sc (f64/ 1.2533141373155003 (f64sqrt x)))
+                (tv0 (f64* 2.0 u)) (tv1 (f64* 2.0 (f64+ u 1.0)))
+                (k0 (f64* sc (ik-sum-pos-fast (f64* tv0 tv0) ix 1 1.0 1.0 1.0 1.0)))
+                (k1 (f64* sc (ik-sum-pos-fast (f64* tv1 tv1) ix 1 1.0 1.0 1.0 1.0))))
+           (k-forward-exp (f64+ u 1.0) dx ord-k k0 k1 0 x scaled)))
         ((or (f64< x 2.0) (f64= x 2.0))
          (let* ((vv (f64* u u)) (ev (f64* vv (lgamma-even vv))) (od (lgamma-odd vv))
                 (d (f64- od (m/log (f64* 0.5 x)))) (au (f64* u d))

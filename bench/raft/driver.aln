@@ -25,18 +25,25 @@
                   (byte "0123456789abcdef" (fxand b 15)))))))
 
 ;; Build the deterministic 16-byte command payload for 1-based command k:
-;; "CMD:" + u32 LE(k) + u32 LE(lo) + u32 LE(hi).
+;; "CMD:" (0x3a444d43 LE) + u32 LE(k) + u32 LE(lo) + u32 LE(hi) in one linear !strbuf chain.
 (def- make-cmd ((k i64)) -> str
-  (let* ((lo (fxand (fx* k 2654435761) 4294967295))
-         (hi (fxand (fx* (fxxor k 3735928559) 2246822519) 4294967295)))
-    (strbuf-to-str
-      (strbuf-push-u32!
+  (let ((lo (fxand (fx* k 2654435761) 4294967295))
+        (hi (fxand (fx* (fxxor k 3735928559) 2246822519) 4294967295)))
+    (if (fx< k 16777216)
+      (strbuf-to-str
         (strbuf-push-u32!
           (strbuf-push-u32!
-            (strbuf-push-str! (strbuf-new 16) "CMD:")
-            k)
-          lo)
-        hi))))
+            (strbuf-push-u64! (strbuf-new 16) (fxor 977554755 (fxshl k 32)))
+            lo)
+          hi))
+      (strbuf-to-str
+        (strbuf-push-u32!
+          (strbuf-push-u32!
+            (strbuf-push-u32!
+              (strbuf-push-u32! (strbuf-new 16) 977554755)
+              k)
+            lo)
+          hi)))))
 
 ;; Map EntryKind to its canonical byte (0=Normal, 1=ConfChange, 2=Noop).
 (def- kind-byte ((k rl/EntryKind)) -> i64
@@ -118,8 +125,10 @@
     (make-clusterrun n1 n2 n3 c1 h1a h1b c2 h2a h2b c3 h3a h3b)
     (bind ((n1a rf/RaftNode) (ars (list rl/RaftRpc)) (_r0 (list rf/ReadyItem)) (_p0 (list rf/PersistAction)))
       (rf/raft-step n1 (rf/InPropose (make-cmd k)))
-      (let ((ae2 (wire-rt (find-rpc-to ars 2) lim))
-            (ae3 (wire-rt (find-rpc-to ars 3) lim)))
+      (let* ((r0 (car ars))
+             (r1 (cadr ars))
+             (ae2 (wire-rt (if (fx= (rl/raftrpc-to r0) 2) r0 r1) lim))
+             (ae3 (wire-rt (if (fx= (rl/raftrpc-to r0) 3) r0 r1) lim)))
         (bind ((n2a rf/RaftNode) (ra2 (list rl/RaftRpc)) (rd2 (list rf/ReadyItem)) (_p2 (list rf/PersistAction)))
           (rf/raft-step n2 (rf/InRpc ae2))
           (bind ((n3a rf/RaftNode) (ra3 (list rl/RaftRpc)) (rd3 (list rf/ReadyItem)) (_p3 (list rf/PersistAction)))

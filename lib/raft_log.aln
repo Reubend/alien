@@ -310,10 +310,12 @@
                (sb (strbuf-push-u64! (strbuf-push-byte! (strbuf-new 9) k) id)))
           (r/Ok (strbuf-to-str sb))))))
 
-  ;; Read an unsigned little-endian u64 at off as a non-negative fixnum, or -1 if >= 2^60.
+  ;; Read an unsigned little-endian u64 at off as a non-negative fixnum (< 2^60), or -1 if >= 2^60 (zero BigInt boxing).
   (def- read-u64-raw ((s str) (off i64)) -> i64
-    (let ((v (bytes-u64-at s off)))
-      (if (fixnump v) v -1)))
+    (let ((hi (bytes-u32-at s (fx+ off 4))))
+      (if (fx< hi 268435456)
+        (fxor (bytes-u32-at s off) (fxshl hi 32))
+        -1)))
 
   ;; Decode a 9-byte ConfChange payload, validating tag and positive server ID.
   (def raft-decode-conf-change ((s str)) -> (r/Result ConfChange str)
@@ -1614,17 +1616,19 @@
                               eidx)
                             (if (eq ek (EntryNormal)) 0 2))
                           dl))
-                       ((sb2 !strbuf)
+                       (frame
                         (cond
                           ((fx= dl 16)
                            (let ((w3 (bytes-u32-at d 12))
                                  (w2 (bytes-u32-at d 8))
                                  (w1 (bytes-u32-at d 4))
                                  (w0 (bytes-u32-at d 0)))
-                             (strbuf-push-u32! (strbuf-push-u32! (strbuf-push-u32! (strbuf-push-u32! sb1 w0) w1) w2) w3)))
-                          ((fx= dl 0) sb1)
-                          (t (strbuf-push-str! sb1 d))))
-                       (frame (strbuf-to-str (strbuf-push-u32! sb2 0)))
+                             (strbuf-to-str
+                               (strbuf-push-u64!
+                                 (strbuf-push-u32! (strbuf-push-u32! (strbuf-push-u32! sb1 w0) w1) w2)
+                                 w3))))
+                          ((fx= dl 0) (strbuf-to-str (strbuf-push-u32! sb1 0)))
+                          (t (strbuf-to-str (strbuf-push-u32! (strbuf-push-str! sb1 d) 0)))))
                        (bend (fx- total 4)))
                   (r/Ok (bytes-patch-u32 frame bend (crc32-ieee-str 2463672360 frame 8 (fx- bend 8)))))
                 (encode-append-req-slow from to req lim max-rb)))
@@ -1961,7 +1965,7 @@
                ((not (fx= (bytes-u32-at raw end) (crc32-prefix raw end))) (r/Err "raft: frame crc32 mismatch"))
                (t (r/Err "raft: non-zero rpc header flags")))
              (let* ((kind (fxshr w1 8))
-                    (seed (rfrp-hdr-crc kind))
+                    (seed (cond ((fx= kind 5) 2463672360) ((fx= kind 6) 2426279537) (t (rfrp-hdr-crc kind))))
                     (exp (if (fx>= seed 0) (crc32-ieee-str seed raw 8 (fx- end 8)) (crc32-prefix raw end))))
                (if (not (fx= (bytes-u32-at raw end) exp))
                  (r/Err "raft: frame crc32 mismatch")
