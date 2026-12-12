@@ -166,7 +166,58 @@
     "         ((me !i32-vec) (i32-vec-make 2 0))\n"
     "         ((me1 !i32-vec) (ml-watch-scan me 2 2 0 0))\n"
     "         (r8 (i32-vec-ref me1 0)))\n"
-    "    (cat (str r1) \",\" (str r2) \",\" (str r3) \",\" (str r4) \",\" (str r5) \",\" (str r6) \",\" (str r7) \",\" (str r8) \";\" (run-ml3))))\n"))
+    "    (cat (str r1) \",\" (str r2) \",\" (str r3) \",\" (str r4) \",\" (str r5) \",\" (str r6) \",\" (str r7) \",\" (str r8) \";\" (run-ml3) \";\" (run-ml4))))\n"))
+
+;; Corpus part 3: Mode 3A 61-bit mask+offset overflow, closure-alloc safepoint purity, side-branch exit call, and b0-seed order.
+(def- src-part3 () -> str
+  (cat
+    "(def- ml-opq ((x i64) (z i64)) -> i64 (if (fx= z 999999) (fx+ x 1) x))\n"
+    "(def- ml-da-ovf ((m i32-vec) (i i64) (n i64) (x i64) (acc i64) (st i64)) -> i64\n"
+    "  (if (fx= st 0)\n"
+    "    (if (fx> (len m) 0) (ml-da-ovf m i n x (fx+ acc (i32-vec-ref m 0)) 1) -1)\n"
+    "    (if (fx>= i n) acc\n"
+    "      (let* ((a (u64-and (u64+ x i) 1152921504606846975))\n"
+    "             (k (u64+ a 1))\n"
+    "             (ok (u64< k (len m)))\n"
+    "             (v (i32-vec-ref m 0)))\n"
+    "        (cond\n"
+    "          (ok (ml-da-ovf m (fx+ i 1) n x (fx+ acc 100) 1))\n"
+    "          ((fx= (fxand v 1) 0) (ml-da-ovf m (fx+ i 1) n x (fx+ acc 1) 1))\n"
+    "          (t (ml-da-ovf m (fx+ i 2) n x (fx+ acc 2) 1)))))))\n"
+    "(def- ml-clo-alloc ((m i32-vec) (i i64) (end i64) (p1 i64) (p2 i64) (last any) (st i64)) -> i64\n"
+    "  (if (fx= st 0)\n"
+    "    (if (fx> (len m) 0) (ml-clo-alloc m i end (fx+ p1 (i32-vec-ref m 0)) p2 last 1) -1)\n"
+    "    (if (fx>= i end) (fx+ (len (str p1)) (fx+ (if (functionp last) 1 0) (fx+ p1 p2)))\n"
+    "      (let* ((v (i32-vec-ref m i))\n"
+    "             (f (lambda ((z i64)) -> i64 (fx+ z v))))\n"
+    "        (if (fx= (fxand v 1) 0)\n"
+    "          (ml-clo-alloc m (fx+ i 1) end (fx+ p1 1) (fx+ p2 v) f 1)\n"
+    "          (ml-clo-alloc m (fx+ i 1) end (fx+ p1 2) (fx+ p2 v) f 1))))))\n"
+    "(def- ml-side-call ((m i32-vec) (i i64) (end i64) (p i64) (flag i64) (st i64)) -> i64\n"
+    "  (if (fx= st 0)\n"
+    "    (if (fx> (len m) 0) (ml-side-call m i end (fx+ p (i32-vec-ref m 0)) flag 1) -1)\n"
+    "    (if (fx>= i end)\n"
+    "      (let ((q (if (fx= flag 0) (len (str p)) (fx+ flag 1))))\n"
+    "        (fx+ q (fx+ p 7)))\n"
+    "      (let ((v (i32-vec-ref m i)))\n"
+    "        (cond\n"
+    "          ((fx= (fxand v 3) 0) (ml-side-call m (fx+ i 1) end (fx+ p 1) flag 1))\n"
+    "          ((fx= (fxand v 3) 1) (ml-side-call m (fx+ i 1) end (fx+ p 2) flag 1))\n"
+    "          (t (ml-side-call m (fx+ i 2) end (fx+ p 3) flag 1)))))))\n"
+    "(def- run-ml4 () -> str\n"
+    "  (let* ((m1 (i32-vec-make 8 42))\n"
+    "         (m2 (i32-vec-make 16 7))\n"
+    "         (m3 (i32-vec-make 12 9))\n"
+    "         (x1 (ml-opq 500 0))\n"
+    "         (x2 (ml-opq -500 0))\n"
+    "         (r1 (ml-da-ovf m1 0 3 x1 0 0))\n"
+    "         (r2 (ml-da-ovf m2 0 5 x2 0 0))\n"
+    "         (r2b (ml-da-ovf m3 0 7 x1 0 0))\n"
+    "         (r3 (ml-clo-alloc m1 0 6 10 0 nil 0))\n"
+    "         (r4 (ml-clo-alloc m2 0 10 10 0 nil 0))\n"
+    "         (r5 (ml-side-call m1 0 6 10 0 0))\n"
+    "         (r6 (ml-side-call m2 0 10 10 1 0)))\n"
+    "    (cat (str r1) \",\" (str r2) \",\" (str r2b) \",\" (str r3) \",\" (str r4) \",\" (str r5) \",\" (str r6))))\n"))
 
 ;; Hostile OOB/trap checks wrapped in `xa-try` (x86-64 and AArch64).
 (def- src-traps () -> str
@@ -183,13 +234,13 @@
 
 ;; Full test source (pure + hostile traps).
 (def- full-src () -> str
-  (cat (src-part1) (src-part2) (src-traps)
+  (cat (src-part1) (src-part3) (src-part2) (src-traps)
     "(def main () -> i64 (!io !try) (print (cat (run-pure) \"|\" (run-traps))) 0)\n"
     "(main)\n"))
 
 ;; Pure test source (for Wasm32 & alien-eval).
 (def- pure-src () -> str
-  (cat (src-part1) (src-part2)
+  (cat (src-part1) (src-part3) (src-part2)
     "(def main () -> i64 !io (print (run-pure)) 0)\n"))
 
 ;; Runs a compiled binary and returns `(ok . trimmed-stdout)`.
