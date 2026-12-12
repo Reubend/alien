@@ -8241,7 +8241,10 @@ function xaBeWasmRtFixpoint(rem, caps, vis, st0, rtFullSet, ownBase, baseRoots, 
       xaBeWasmRtOverrideRoutines(),
       xaAppendFast(
         xaBeWasmBulkRtOverrides(),
-        xaBeWasmRtDietOverridesFor(caps, rtFullSet, compactP, ffiFixP, mcuP)
+        xaAppendFast(
+          xaBeWasmR5PngOverrides(),
+          xaBeWasmRtDietOverridesFor(caps, rtFullSet, compactP, ffiFixP, mcuP)
+        )
       )
     )
   );

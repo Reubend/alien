@@ -5654,7 +5654,10 @@ xa_be_wasm_rt_fixpoint(Rem, Caps, Vis, St0, RtFullSet, OwnBase, BaseRoots, Td, B
             xa_be_wasm_rt_override_routines(),
             xa_append_fast(
                 xa_be_wasm_bulk_rt_overrides(),
-                xa_be_wasm_rt_diet_overrides_for(Caps, RtFullSet, CompactP, FfiFixP, McuP)
+                xa_append_fast(
+                    xa_be_wasm_r5_png_overrides(),
+                    xa_be_wasm_rt_diet_overrides_for(Caps, RtFullSet, CompactP, FfiFixP, McuP)
+                )
             )
         )
     ),

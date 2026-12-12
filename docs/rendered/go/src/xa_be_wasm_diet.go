@@ -10447,7 +10447,10 @@ func xaBeWasmRtFixpoint(rem any, caps any, vis any, st0 any, rtFullSet any, ownB
 			xaBeWasmRtOverrideRoutines(),
 			xaAppendFast(
 				xaBeWasmBulkRtOverrides(),
-				xaBeWasmRtDietOverridesFor(caps, rtFullSet, compactP, ffiFixP, mcuP),
+				xaAppendFast(
+					xaBeWasmR5PngOverrides(),
+					xaBeWasmRtDietOverridesFor(caps, rtFullSet, compactP, ffiFixP, mcuP),
+				),
 			),
 		),
 	)

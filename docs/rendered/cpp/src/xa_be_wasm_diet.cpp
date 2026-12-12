@@ -12407,7 +12407,10 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       xa_be_wasm_rt_override_routines(),
       xa_append_fast(
         xa_be_wasm_bulk_rt_overrides(),
-        xa_be_wasm_rt_diet_overrides_for(caps, rt_full_set, compact_p, ffi_fix_p, mcu_p)
+        xa_append_fast(
+          xa_be_wasm_r5_png_overrides(),
+          xa_be_wasm_rt_diet_overrides_for(caps, rt_full_set, compact_p, ffi_fix_p, mcu_p)
+        )
       )
     )
   );

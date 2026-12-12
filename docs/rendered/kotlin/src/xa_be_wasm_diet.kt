@@ -7656,7 +7656,10 @@ private fun xaBeWasmRtFixpoint(rem: Any?, caps: Any?, vis: Any?, st0: Any?, rtFu
             xaBeWasmRtOverrideRoutines(),
             xaAppendFast(
                 xaBeWasmBulkRtOverrides(),
-                xaBeWasmRtDietOverridesFor(caps, rtFullSet, compactP, ffiFixP, mcuP)
+                xaAppendFast(
+                    xaBeWasmR5PngOverrides(),
+                    xaBeWasmRtDietOverridesFor(caps, rtFullSet, compactP, ffiFixP, mcuP)
+                )
             )
         )
     )
