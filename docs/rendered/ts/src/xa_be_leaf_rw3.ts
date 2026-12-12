@@ -807,7 +807,7 @@ export function xaBeLeafRwR6(ref: unknown, bn: unknown): unknown {
     return sym("fail");
   } else if (((al_len(al_str(head(plan))) >= 3n) &&
     al_equal(al_sub(al_str(head(plan)), 0n, 3n), "chk") &&
-    xaBeLeafRwTouched(ref1).has(bn))) {
+    (xaBeLeafRwTouched(ref1).has(bn) || al_truthy(xaBeLeafRwNonpreBlkP(b))))) {
     return sym("fail");
   } else {
     return xaBeLeafRwDirty(

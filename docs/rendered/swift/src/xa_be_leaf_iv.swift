@@ -1391,7 +1391,7 @@ func xaBeLeafIvBrInfo(_ st: Any?, _ p: Any?) -> Any? {
     ]
 }
 
-/// Refinement map `key -> AV` for the variable operands of a refined compare pair (or 'bot).
+/// Refinement map `key -> AV` for the variable operands of a refined compare pair (or 'bot when same-key meet is empty).
 func xaBeLeafIvRfMap(_ cfg: Any?, _ `as`: Any?, _ pr: Any?) -> Any? {
     if pr == "bot" {
         return "bot"
@@ -1401,7 +1401,13 @@ func xaBeLeafIvRfMap(_ cfg: Any?, _ `as`: Any?, _ pr: Any?) -> Any? {
         let m1 = (`as`.0.0 == "var" ? [:].merging([xaBeLeafIvCkey(cfg, nth(1, `as`.0)): pr.0]) { _, new in new } : [:])
         let o2 = nth(1, `as`)
         if o2.0 == "var" {
-            return xaBeLeafIvEnvAdd(m1, xaBeLeafIvCkey(cfg, nth(1, o2)), pr.1)
+            let k2 = xaBeLeafIvCkey(cfg, nth(1, o2))
+            let m2 = xaBeLeafIvEnvAdd(m1, k2, pr.1)
+            if m2[k2] == "bot" {
+                return "bot"
+            } else {
+                return m2
+            }
         } else {
             return m1
         }

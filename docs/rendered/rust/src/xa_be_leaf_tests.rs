@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 86 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 87 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -1613,6 +1613,21 @@ pub fn xa_be_leaf_st_size_cases() -> Val {
     ]
 }
 
+/// Self-compare rf-map 'bot normalization (l.lt x x on [0, 1]) and R6 post-effect block rejection.
+pub fn xa_be_leaf_st_r735_cases() -> Val {
+    let sc_src = "(air-module m (func f ((x val)) -> (val) (block entry ((x val)) (= (w i64) (l.val.bits x)) (= (y i64) (l.and w (i 1))) (= (c b1) (l.lt y y)) (br c bad ok)) (block bad () (ret x)) (block ok () (= (r val) (h.const (i 1))) (ret r))))";
+    let sc_fn = xa_be_leaf_st_fn(sc_src, "");
+    let sc_an = xa_be_leaf_iv_analyze(sc_fn, map_put(HashMap::new(), "x", xa_be_leaf_iv_seed("tagged-61-signed")));
+    let sc_bi = (if al_eq(sc_an, sym("fail")) { None } else { xa_be_leaf_iv_br_info(sc_an, 0) });
+    let r6_src = "(air-module m (func f ((p val) (x val)) -> (val) (attrs (effects write) (caps ffi)) (block entry ((p val) (x val)) (= (wp i64) (l.val.bits p)) (= (b i64) (l.shr wp (i 3))) (= (q ptr) (l.i64.to.ptr b) (cap ffi)) (l.store (type i32) q (i 0) wp) (ret x))))";
+    let r6_ref = xa_be_leaf_rw_of_fn(xa_be_leaf_st_fn(r6_src, ""), vec![cons("p", "c-ptr"), cons("x", "i64")], "u32");
+    vec![
+        vec!["rf-map-same-key-bot-normalized", (pairp(sc_bi) && al_eq(nth(1, sc_bi), sym("bot"))), true],
+        vec!["rf-map-same-key-proves-false", (pairp(sc_bi) && al_eq(nth(0, sc_bi), sym("false"))), true],
+        vec!["r6-rejects-chk-bail-after-own-block-store", xa_be_leaf_rw_r6(r6_ref, "entry"), sym("fail")]
+    ]
+}
+
 /// Round-2 rewrite / replay / admission cases.
 pub fn xa_be_leaf_st_r2_rw_cases() -> Val {
     let p4 = xa_be_leaf_st_unify(xa_be_leaf_st_p4_src(), vec![cons("p", "c-ptr"), cons("o", "i32")], "int");
@@ -1641,7 +1656,10 @@ pub fn xa_be_leaf_st_r2_rw_cases() -> Val {
         ],
         xa_append_fast(
             xa_be_leaf_st_eff_cases(xa_be_leaf_st_eff_insts(), None),
-            xa_append_fast(xa_be_leaf_st_r8_cases(), xa_be_leaf_st_size_cases())
+            xa_append_fast(
+                xa_be_leaf_st_r8_cases(),
+                xa_append_fast(xa_be_leaf_st_size_cases(), xa_be_leaf_st_r735_cases())
+            )
         )
     )
 }

@@ -1593,7 +1593,7 @@ xa_be_leaf_iv_br_info(St, P) ->
         Rf1
     ].
 
-%% Refinement map `key -> AV` for the variable operands of a refined compare pair (or 'bot).
+%% Refinement map `key -> AV` for the variable operands of a refined compare pair (or 'bot when same-key meet is empty).
 xa_be_leaf_iv_rf_map(Cfg, As, Pr) ->
     case (Pr =:= bot) of
         true -> bot;
@@ -1605,7 +1605,13 @@ xa_be_leaf_iv_rf_map(Cfg, As, Pr) ->
             end,
             O2 = al_nth(1, As),
             case (al_car(O2) =:= var) of
-                true -> xa_be_leaf_iv_env_add(M1, xa_be_leaf_iv_ckey(Cfg, al_nth(1, O2)), al_cdr(Pr));
+                true ->
+                    K2 = xa_be_leaf_iv_ckey(Cfg, al_nth(1, O2)),
+                    M2 = xa_be_leaf_iv_env_add(M1, K2, al_cdr(Pr)),
+                    case (maps:get(K2, M2, nil) =:= bot) of
+                        true -> bot;
+                        false -> M2
+                    end;
                 false -> M1
             end
         end

@@ -643,9 +643,10 @@ export function xaBeLeafMdDecode(s: unknown): unknown {
 }
 
 export function xaBeLeafMdDecRecs(s: unknown, p: unknown, k: unknown, acc: unknown): unknown {
+  const sz = al_len(s);
   if ((k <= 0n)) {
     return reverse(acc);
-  } else if ((al_wrap((p + 28n)) > al_len(s))) {
+  } else if ((al_wrap((p + 30n)) > sz)) {
     return null;
   } else {
     const ncs = al_at(s, al_wrap((p + 24n)));
@@ -654,34 +655,38 @@ export function xaBeLeafMdDecRecs(s: unknown, p: unknown, k: unknown, acc: unkno
     const nepi = al_at(s, al_wrap((p + 27n)));
     const nl = xaBeLeafMdRd(s, al_wrap((p + 28n)), 2n);
     const q0 = al_wrap((p + 30n));
-    const name = al_sub(s, q0, al_wrap((q0 + nl)));
     const q1 = al_wrap((q0 + nl));
-    const cs = xaBeLeafMdDecBytes(s, q1, ncs, null);
     const q2 = al_wrap((q1 + ncs));
-    const sv = xaBeLeafMdDecSaves(s, q2, nsv, null);
     const q3 = al_wrap((q2 + al_wrap((4n * nsv))));
-    const pro = xaBeLeafMdDecU16s(s, q3, npro, null);
     const q4 = al_wrap((q3 + al_wrap((2n * npro))));
-    const er = xaBeLeafMdDecEpis(s, q4, nepi, null);
-    return xaBeLeafMdDecRecs(s, tail(er), al_wrap((k - 1n)), cons(
-      [
-        name,
-        xaBeLeafMdRd(s, p, 4n),
-        xaBeLeafMdRd(s, al_wrap((p + 4n)), 4n),
-        xaBeLeafMdRd(s, al_wrap((p + 8n)), 4n),
-        xaBeLeafMdRd(s, al_wrap((p + 12n)), 4n),
-        ((al_at(s, al_wrap((p + 16n))) === 1n) ? "x86-64" : "aarch64"),
-        al_at(s, al_wrap((p + 17n))),
-        al_at(s, al_wrap((p + 18n))),
-        al_at(s, al_wrap((p + 19n))),
-        xaBeLeafMdRd(s, al_wrap((p + 20n)), 4n),
-        cs,
-        sv,
-        pro,
-        head(er)
-      ],
-      acc
-    ));
+    if ((q4 > sz)) {
+      return null;
+    } else {
+      const er = xaBeLeafMdDecEpis(s, q4, nepi, sz, null);
+      if (al_eq(er, sym("bad"))) {
+        return null;
+      } else {
+        return xaBeLeafMdDecRecs(s, tail(er), al_wrap((k - 1n)), cons(
+          [
+            al_sub(s, q0, q1),
+            xaBeLeafMdRd(s, p, 4n),
+            xaBeLeafMdRd(s, al_wrap((p + 4n)), 4n),
+            xaBeLeafMdRd(s, al_wrap((p + 8n)), 4n),
+            xaBeLeafMdRd(s, al_wrap((p + 12n)), 4n),
+            ((al_at(s, al_wrap((p + 16n))) === 1n) ? "x86-64" : "aarch64"),
+            al_at(s, al_wrap((p + 17n))),
+            al_at(s, al_wrap((p + 18n))),
+            al_at(s, al_wrap((p + 19n))),
+            xaBeLeafMdRd(s, al_wrap((p + 20n)), 4n),
+            xaBeLeafMdDecBytes(s, q1, ncs, null),
+            xaBeLeafMdDecSaves(s, q2, nsv, null),
+            xaBeLeafMdDecU16s(s, q3, npro, null),
+            head(er)
+          ],
+          acc
+        ));
+      }
+    }
   }
 }
 
@@ -717,19 +722,26 @@ export function xaBeLeafMdDecSaves(s: unknown, p: unknown, n: unknown, acc: unkn
   }
 }
 
-export function xaBeLeafMdDecEpis(s: unknown, p: unknown, n: unknown, acc: unknown): unknown {
+export function xaBeLeafMdDecEpis(s: unknown, p: unknown, n: unknown, sz: unknown, acc: unknown): unknown {
   if ((n <= 0n)) {
     return cons(reverse(acc), p);
+  } else if ((al_wrap((p + 4n)) > sz)) {
+    return sym("bad");
   } else {
     const m = al_at(s, al_wrap((p + 1n)));
-    return xaBeLeafMdDecEpis(s, al_wrap((al_wrap((p + 4n)) + al_wrap((2n * m)))), al_wrap((n - 1n)), cons(
-      [
-        al_at(s, p),
-        xaBeLeafMdRd(s, al_wrap((p + 2n)), 2n),
-        xaBeLeafMdDecU16s(s, al_wrap((p + 4n)), m, null)
-      ],
-      acc
-    ));
+    const nxt = al_wrap((al_wrap((p + 4n)) + al_wrap((2n * m))));
+    if ((nxt > sz)) {
+      return sym("bad");
+    } else {
+      return xaBeLeafMdDecEpis(s, nxt, al_wrap((n - 1n)), sz, cons(
+        [
+          al_at(s, p),
+          xaBeLeafMdRd(s, al_wrap((p + 2n)), 2n),
+          xaBeLeafMdDecU16s(s, al_wrap((p + 4n)), m, null)
+        ],
+        acc
+      ));
+    }
   }
 }
 

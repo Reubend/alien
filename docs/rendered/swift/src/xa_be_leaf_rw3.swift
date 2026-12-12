@@ -694,7 +694,7 @@ func xaBeLeafRwR6(_ ref: Any?, _ bn: Any?) -> Any? {
         return "fail"
     } else if (Int64(String(plan.0).count) >= 3 &&
         sub(String(plan.0), 0, 3) == "chk" &&
-        (xaBeLeafRwTouched(ref1).index(forKey: bn) != nil)) {
+        ((xaBeLeafRwTouched(ref1).index(forKey: bn) != nil) || xaBeLeafRwNonpreBlkP(b) != nil)) {
         return "fail"
     } else {
         return xaBeLeafRwDirty(

@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 86 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 87 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -1443,6 +1443,20 @@ def xa_be_leaf_st_size_cases():
         ]
     ]
 
+# Self-compare rf-map 'bot normalization (l.lt x x on [0, 1]) and R6 post-effect block rejection.
+def xa_be_leaf_st_r735_cases():
+    sc_src = "(air-module m (func f ((x val)) -> (val) (block entry ((x val)) (= (w i64) (l.val.bits x)) (= (y i64) (l.and w (i 1))) (= (c b1) (l.lt y y)) (br c bad ok)) (block bad () (ret x)) (block ok () (= (r val) (h.const (i 1))) (ret r))))"
+    sc_fn = xa_be_leaf_st_fn(sc_src, "")
+    sc_an = xa_be_leaf_iv_analyze(sc_fn, map_put({}, "x", xa_be_leaf_iv_seed("tagged-61-signed")))
+    sc_bi = (None if al_eq(sc_an, sym("fail")) else xa_be_leaf_iv_br_info(sc_an, 0))
+    r6_src = "(air-module m (func f ((p val) (x val)) -> (val) (attrs (effects write) (caps ffi)) (block entry ((p val) (x val)) (= (wp i64) (l.val.bits p)) (= (b i64) (l.shr wp (i 3))) (= (q ptr) (l.i64.to.ptr b) (cap ffi)) (l.store (type i32) q (i 0) wp) (ret x))))"
+    r6_ref = xa_be_leaf_rw_of_fn(xa_be_leaf_st_fn(r6_src, ""), [cons("p", "c-ptr"), cons("x", "i64")], "u32")
+    return [
+        ["rf-map-same-key-bot-normalized", (pairp(sc_bi) and al_eq(nth(1, sc_bi), sym("bot"))), True],
+        ["rf-map-same-key-proves-false", (pairp(sc_bi) and al_eq(nth(0, sc_bi), sym("false"))), True],
+        ["r6-rejects-chk-bail-after-own-block-store", xa_be_leaf_rw_r6(r6_ref, "entry"), sym("fail")]
+    ]
+
 # Round-2 rewrite / replay / admission cases.
 def xa_be_leaf_st_r2_rw_cases():
     p4 = xa_be_leaf_st_unify(xa_be_leaf_st_p4_src(), [cons("p", "c-ptr"), cons("o", "i32")], "int")
@@ -1471,7 +1485,10 @@ def xa_be_leaf_st_r2_rw_cases():
         ],
         xa_append_fast(
             xa_be_leaf_st_eff_cases(xa_be_leaf_st_eff_insts(), None),
-            xa_append_fast(xa_be_leaf_st_r8_cases(), xa_be_leaf_st_size_cases())
+            xa_append_fast(
+                xa_be_leaf_st_r8_cases(),
+                xa_append_fast(xa_be_leaf_st_size_cases(), xa_be_leaf_st_r735_cases())
+            )
         )
     )
 

@@ -557,9 +557,10 @@ def xa_be_leaf_md_decode(s):
         return xa_be_leaf_md_dec_recs(s, 8, xa_be_leaf_md_rd(s, 4, 4), None)
 
 def xa_be_leaf_md_dec_recs(s, p, k, acc):
+    sz = al_len(s)
     if (k <= 0):
         return reverse(acc)
-    elif (al_wrap((p + 28)) > al_len(s)):
+    elif (al_wrap((p + 30)) > sz):
         return None
     else:
         ncs = al_at(s, al_wrap((p + 24)))
@@ -568,34 +569,36 @@ def xa_be_leaf_md_dec_recs(s, p, k, acc):
         nepi = al_at(s, al_wrap((p + 27)))
         nl = xa_be_leaf_md_rd(s, al_wrap((p + 28)), 2)
         q0 = al_wrap((p + 30))
-        name = al_sub(s, q0, al_wrap((q0 + nl)))
         q1 = al_wrap((q0 + nl))
-        cs = xa_be_leaf_md_dec_bytes(s, q1, ncs, None)
         q2 = al_wrap((q1 + ncs))
-        sv = xa_be_leaf_md_dec_saves(s, q2, nsv, None)
         q3 = al_wrap((q2 + al_wrap((4 * nsv))))
-        pro = xa_be_leaf_md_dec_u16s(s, q3, npro, None)
         q4 = al_wrap((q3 + al_wrap((2 * npro))))
-        er = xa_be_leaf_md_dec_epis(s, q4, nepi, None)
-        return xa_be_leaf_md_dec_recs(s, tail(er), al_wrap((k - 1)), cons(
-            [
-                name,
-                xa_be_leaf_md_rd(s, p, 4),
-                xa_be_leaf_md_rd(s, al_wrap((p + 4)), 4),
-                xa_be_leaf_md_rd(s, al_wrap((p + 8)), 4),
-                xa_be_leaf_md_rd(s, al_wrap((p + 12)), 4),
-                ("x86-64" if al_num_eq(al_at(s, al_wrap((p + 16))), 1) else "aarch64"),
-                al_at(s, al_wrap((p + 17))),
-                al_at(s, al_wrap((p + 18))),
-                al_at(s, al_wrap((p + 19))),
-                xa_be_leaf_md_rd(s, al_wrap((p + 20)), 4),
-                cs,
-                sv,
-                pro,
-                head(er)
-            ],
-            acc
-        ))
+        if (q4 > sz):
+            return None
+        else:
+            er = xa_be_leaf_md_dec_epis(s, q4, nepi, sz, None)
+            if al_eq(er, sym("bad")):
+                return None
+            else:
+                return xa_be_leaf_md_dec_recs(s, tail(er), al_wrap((k - 1)), cons(
+                    [
+                        al_sub(s, q0, q1),
+                        xa_be_leaf_md_rd(s, p, 4),
+                        xa_be_leaf_md_rd(s, al_wrap((p + 4)), 4),
+                        xa_be_leaf_md_rd(s, al_wrap((p + 8)), 4),
+                        xa_be_leaf_md_rd(s, al_wrap((p + 12)), 4),
+                        ("x86-64" if al_num_eq(al_at(s, al_wrap((p + 16))), 1) else "aarch64"),
+                        al_at(s, al_wrap((p + 17))),
+                        al_at(s, al_wrap((p + 18))),
+                        al_at(s, al_wrap((p + 19))),
+                        xa_be_leaf_md_rd(s, al_wrap((p + 20)), 4),
+                        xa_be_leaf_md_dec_bytes(s, q1, ncs, None),
+                        xa_be_leaf_md_dec_saves(s, q2, nsv, None),
+                        xa_be_leaf_md_dec_u16s(s, q3, npro, None),
+                        head(er)
+                    ],
+                    acc
+                ))
 
 def xa_be_leaf_md_dec_bytes(s, p, n, acc):
     if (n <= 0):
@@ -623,19 +626,25 @@ def xa_be_leaf_md_dec_saves(s, p, n, acc):
             acc
         ))
 
-def xa_be_leaf_md_dec_epis(s, p, n, acc):
+def xa_be_leaf_md_dec_epis(s, p, n, sz, acc):
     if (n <= 0):
         return cons(reverse(acc), p)
+    elif (al_wrap((p + 4)) > sz):
+        return sym("bad")
     else:
         m = al_at(s, al_wrap((p + 1)))
-        return xa_be_leaf_md_dec_epis(s, al_wrap((al_wrap((p + 4)) + al_wrap((2 * m)))), al_wrap((n - 1)), cons(
-            [
-                al_at(s, p),
-                xa_be_leaf_md_rd(s, al_wrap((p + 2)), 2),
-                xa_be_leaf_md_dec_u16s(s, al_wrap((p + 4)), m, None)
-            ],
-            acc
-        ))
+        nxt = al_wrap((al_wrap((p + 4)) + al_wrap((2 * m))))
+        if (nxt > sz):
+            return sym("bad")
+        else:
+            return xa_be_leaf_md_dec_epis(s, nxt, al_wrap((n - 1)), sz, cons(
+                [
+                    al_at(s, p),
+                    xa_be_leaf_md_rd(s, al_wrap((p + 2)), 2),
+                    xa_be_leaf_md_dec_u16s(s, al_wrap((p + 4)), m, None)
+                ],
+                acc
+            ))
 
 # DWARF register number of x86-64 register id r (Alien ids rax rcx rdx rbx rsp rbp rsi rdi r8..r15).
 def xa_be_leaf_cfi_x64_dw(r):

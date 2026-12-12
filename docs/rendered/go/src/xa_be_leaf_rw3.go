@@ -960,7 +960,7 @@ func xaBeLeafRwR6(ref any, bn any) any {
 		return alSym("fail")
 	} else if ((alLen(alStr(alHead(plan))) >= 3) &&
 		alEqual(alSub(alStr(alHead(plan)), 0, 3), "chk") &&
-		alHas(xaBeLeafRwTouched(ref1), bn)) {
+		(alHas(xaBeLeafRwTouched(ref1), bn) || alTruthy(xaBeLeafRwNonpreBlkP(b)))) {
 		return alSym("fail")
 	} else {
 		return xaBeLeafRwDirty(

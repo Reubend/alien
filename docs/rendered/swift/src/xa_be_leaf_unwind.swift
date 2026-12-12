@@ -592,9 +592,10 @@ func xaBeLeafMdDecode(_ s: Any?) -> Any? {
 }
 
 func xaBeLeafMdDecRecs(_ s: Any?, _ p: Any?, _ k: Any?, _ acc: Any?) -> Any? {
+    let sz = Int64(s.count)
     if k <= 0 {
         return reverse(acc)
-    } else if (p + 28) > Int64(s.count) {
+    } else if (p + 30) > sz {
         return nil
     } else {
         let ncs = charCodeAt(s, p + 24)
@@ -603,36 +604,40 @@ func xaBeLeafMdDecRecs(_ s: Any?, _ p: Any?, _ k: Any?, _ acc: Any?) -> Any? {
         let nepi = charCodeAt(s, p + 27)
         let nl = xaBeLeafMdRd(s, p + 28, 2)
         let q0 = p + 30
-        let name = substring(s, q0, q0 + nl)
         let q1 = q0 + nl
-        let cs = xaBeLeafMdDecBytes(s, q1, ncs, nil)
         let q2 = q1 + ncs
-        let sv = xaBeLeafMdDecSaves(s, q2, nsv, nil)
         let q3 = q2 + (4 * nsv)
-        let pro = xaBeLeafMdDecU16s(s, q3, npro, nil)
         let q4 = q3 + (2 * npro)
-        let er = xaBeLeafMdDecEpis(s, q4, nepi, nil)
-        return xaBeLeafMdDecRecs(
-            s,
-            er.1,
-            k - 1,
-            ([
-                name,
-                xaBeLeafMdRd(s, p, 4),
-                xaBeLeafMdRd(s, p + 4, 4),
-                xaBeLeafMdRd(s, p + 8, 4),
-                xaBeLeafMdRd(s, p + 12, 4),
-                (charCodeAt(s, p + 16) == 1 ? "x86-64" : "aarch64"),
-                charCodeAt(s, p + 17),
-                charCodeAt(s, p + 18),
-                charCodeAt(s, p + 19),
-                xaBeLeafMdRd(s, p + 20, 4),
-                cs,
-                sv,
-                pro,
-                er.0
-            ], acc)
-        )
+        if q4 > sz {
+            return nil
+        } else {
+            let er = xaBeLeafMdDecEpis(s, q4, nepi, sz, nil)
+            if er == "bad" {
+                return nil
+            } else {
+                return xaBeLeafMdDecRecs(
+                    s,
+                    er.1,
+                    k - 1,
+                    ([
+                        substring(s, q0, q1),
+                        xaBeLeafMdRd(s, p, 4),
+                        xaBeLeafMdRd(s, p + 4, 4),
+                        xaBeLeafMdRd(s, p + 8, 4),
+                        xaBeLeafMdRd(s, p + 12, 4),
+                        (charCodeAt(s, p + 16) == 1 ? "x86-64" : "aarch64"),
+                        charCodeAt(s, p + 17),
+                        charCodeAt(s, p + 18),
+                        charCodeAt(s, p + 19),
+                        xaBeLeafMdRd(s, p + 20, 4),
+                        xaBeLeafMdDecBytes(s, q1, ncs, nil),
+                        xaBeLeafMdDecSaves(s, q2, nsv, nil),
+                        xaBeLeafMdDecU16s(s, q3, npro, nil),
+                        er.0
+                    ], acc)
+                )
+            }
+        }
     }
 }
 
@@ -666,17 +671,25 @@ func xaBeLeafMdDecSaves(_ s: Any?, _ p: Any?, _ n: Any?, _ acc: Any?) -> Any? {
     }
 }
 
-func xaBeLeafMdDecEpis(_ s: Any?, _ p: Any?, _ n: Any?, _ acc: Any?) -> Any? {
+func xaBeLeafMdDecEpis(_ s: Any?, _ p: Any?, _ n: Any?, _ sz: Any?, _ acc: Any?) -> Any? {
     if n <= 0 {
         return (reverse(acc), p)
+    } else if (p + 4) > sz {
+        return "bad"
     } else {
         let m = charCodeAt(s, p + 1)
-        return xaBeLeafMdDecEpis(
-            s,
-            (p + 4) + (2 * m),
-            n - 1,
-            ([charCodeAt(s, p), xaBeLeafMdRd(s, p + 2, 2), xaBeLeafMdDecU16s(s, p + 4, m, nil)], acc)
-        )
+        let nxt = (p + 4) + (2 * m)
+        if nxt > sz {
+            return "bad"
+        } else {
+            return xaBeLeafMdDecEpis(
+                s,
+                nxt,
+                n - 1,
+                sz,
+                ([charCodeAt(s, p), xaBeLeafMdRd(s, p + 2, 2), xaBeLeafMdDecU16s(s, p + 4, m, nil)], acc)
+            )
+        }
     }
 }
 

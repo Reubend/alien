@@ -602,9 +602,10 @@ pub fn xa_be_leaf_md_decode(s: Val) -> Val {
 }
 
 pub fn xa_be_leaf_md_dec_recs(s: Val, p: Val, k: Val, acc: Val) -> Val {
+    let sz = s.len();
     if (k <= 0) {
         reverse(acc)
-    } else if (al_wrap((p + 28)) > s.len()) {
+    } else if (al_wrap((p + 30)) > sz) {
         None
     } else {
         let ncs = al_at(s, al_wrap((p + 24)));
@@ -613,34 +614,38 @@ pub fn xa_be_leaf_md_dec_recs(s: Val, p: Val, k: Val, acc: Val) -> Val {
         let nepi = al_at(s, al_wrap((p + 27)));
         let nl = xa_be_leaf_md_rd(s, al_wrap((p + 28)), 2);
         let q0 = al_wrap((p + 30));
-        let name = (&s[q0..al_wrap((q0 + nl))] /* approximate: byte-string sub, panics off a UTF-8 boundary */);
         let q1 = al_wrap((q0 + nl));
-        let cs = xa_be_leaf_md_dec_bytes(s, q1, ncs, None);
         let q2 = al_wrap((q1 + ncs));
-        let sv = xa_be_leaf_md_dec_saves(s, q2, nsv, None);
         let q3 = al_wrap((q2 + al_wrap((4 * nsv))));
-        let pro = xa_be_leaf_md_dec_u16s(s, q3, npro, None);
         let q4 = al_wrap((q3 + al_wrap((2 * npro))));
-        let er = xa_be_leaf_md_dec_epis(s, q4, nepi, None);
-        xa_be_leaf_md_dec_recs(s, tail(er), al_wrap((k - 1)), cons(
-            vec![
-                name,
-                xa_be_leaf_md_rd(s, p, 4),
-                xa_be_leaf_md_rd(s, al_wrap((p + 4)), 4),
-                xa_be_leaf_md_rd(s, al_wrap((p + 8)), 4),
-                xa_be_leaf_md_rd(s, al_wrap((p + 12)), 4),
-                (if (al_at(s, al_wrap((p + 16))) == 1) { "x86-64" } else { "aarch64" }),
-                al_at(s, al_wrap((p + 17))),
-                al_at(s, al_wrap((p + 18))),
-                al_at(s, al_wrap((p + 19))),
-                xa_be_leaf_md_rd(s, al_wrap((p + 20)), 4),
-                cs,
-                sv,
-                pro,
-                head(er)
-            ],
-            acc
-        ))
+        if (q4 > sz) {
+            None
+        } else {
+            let er = xa_be_leaf_md_dec_epis(s, q4, nepi, sz, None);
+            if al_eq(er, sym("bad")) {
+                None
+            } else {
+                xa_be_leaf_md_dec_recs(s, tail(er), al_wrap((k - 1)), cons(
+                    vec![
+                        (&s[q0..q1] /* approximate: byte-string sub, panics off a UTF-8 boundary */),
+                        xa_be_leaf_md_rd(s, p, 4),
+                        xa_be_leaf_md_rd(s, al_wrap((p + 4)), 4),
+                        xa_be_leaf_md_rd(s, al_wrap((p + 8)), 4),
+                        xa_be_leaf_md_rd(s, al_wrap((p + 12)), 4),
+                        (if (al_at(s, al_wrap((p + 16))) == 1) { "x86-64" } else { "aarch64" }),
+                        al_at(s, al_wrap((p + 17))),
+                        al_at(s, al_wrap((p + 18))),
+                        al_at(s, al_wrap((p + 19))),
+                        xa_be_leaf_md_rd(s, al_wrap((p + 20)), 4),
+                        xa_be_leaf_md_dec_bytes(s, q1, ncs, None),
+                        xa_be_leaf_md_dec_saves(s, q2, nsv, None),
+                        xa_be_leaf_md_dec_u16s(s, q3, npro, None),
+                        head(er)
+                    ],
+                    acc
+                ))
+            }
+        }
     }
 }
 
@@ -676,19 +681,26 @@ pub fn xa_be_leaf_md_dec_saves(s: Val, p: Val, n: Val, acc: Val) -> Val {
     }
 }
 
-pub fn xa_be_leaf_md_dec_epis(s: Val, p: Val, n: Val, acc: Val) -> Val {
+pub fn xa_be_leaf_md_dec_epis(s: Val, p: Val, n: Val, sz: Val, acc: Val) -> Val {
     if (n <= 0) {
         cons(reverse(acc), p)
+    } else if (al_wrap((p + 4)) > sz) {
+        sym("bad")
     } else {
         let m = al_at(s, al_wrap((p + 1)));
-        xa_be_leaf_md_dec_epis(s, al_wrap((al_wrap((p + 4)) + al_wrap((2 * m)))), al_wrap((n - 1)), cons(
-            vec![
-                al_at(s, p),
-                xa_be_leaf_md_rd(s, al_wrap((p + 2)), 2),
-                xa_be_leaf_md_dec_u16s(s, al_wrap((p + 4)), m, None)
-            ],
-            acc
-        ))
+        let nxt = al_wrap((al_wrap((p + 4)) + al_wrap((2 * m))));
+        if (nxt > sz) {
+            sym("bad")
+        } else {
+            xa_be_leaf_md_dec_epis(s, nxt, al_wrap((n - 1)), sz, cons(
+                vec![
+                    al_at(s, p),
+                    xa_be_leaf_md_rd(s, al_wrap((p + 2)), 2),
+                    xa_be_leaf_md_dec_u16s(s, al_wrap((p + 4)), m, None)
+                ],
+                acc
+            ))
+        }
     }
 }
 

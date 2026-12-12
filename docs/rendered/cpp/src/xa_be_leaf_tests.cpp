@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 86 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 87 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -2490,6 +2490,40 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
   );
 }
 
+/// Self-compare rf-map 'bot normalization (l.lt x x on [0, 1]) and R6 post-effect block rejection.
+[[nodiscard]] AlVal xa_be_leaf_st_r735_cases() {
+  const auto sc_src = "(air-module m (func f ((x val)) -> (val) (block entry ((x val)) (= (w i64) (l.val.bits x)) (= (y i64) (l.and w (i 1))) (= (c b1) (l.lt y y)) (br c bad ok)) (block bad () (ret x)) (block ok () (= (r val) (h.const (i 1))) (ret r))))";
+  const auto sc_fn = xa_be_leaf_st_fn(sc_src, "");
+  const auto sc_an = xa_be_leaf_iv_analyze(
+    sc_fn,
+    al_put(AlMap{}, "x", xa_be_leaf_iv_seed("tagged-61-signed"))
+  );
+  const auto sc_bi = al_if(al_eq(sc_an, al_sym("fail")), [&]() { return nullptr; }, [&]() { return xa_be_leaf_iv_br_info(sc_an, int64_t{0}); });
+  const auto r6_src = "(air-module m (func f ((p val) (x val)) -> (val) (attrs (effects write) (caps ffi)) (block entry ((p val) (x val)) (= (wp i64) (l.val.bits p)) (= (b i64) (l.shr wp (i 3))) (= (q ptr) (l.i64.to.ptr b) (cap ffi)) (l.store (type i32) q (i 0) wp) (ret x))))";
+  const auto r6_ref = xa_be_leaf_rw_of_fn(
+    xa_be_leaf_st_fn(r6_src, ""),
+    sexp(al_cons("p", "c-ptr"), al_cons("x", "i64")),
+    "u32"
+  );
+  return al_list(
+    al_list(
+      "rf-map-same-key-bot-normalized",
+      (al_is_pair(sc_bi) && al_eq(al_nth(int64_t{1}, sc_bi), al_sym("bot"))),
+      true
+    ),
+    al_list(
+      "rf-map-same-key-proves-false",
+      (al_is_pair(sc_bi) && al_eq(al_nth(int64_t{0}, sc_bi), al_sym("false"))),
+      true
+    ),
+    al_list(
+      "r6-rejects-chk-bail-after-own-block-store",
+      xa_be_leaf_rw_r6(r6_ref, "entry"),
+      al_sym("fail")
+    )
+  );
+}
+
 /// Round-2 rewrite / replay / admission cases.
 [[nodiscard]] AlVal xa_be_leaf_st_r2_rw_cases() {
   const auto p4 = xa_be_leaf_st_unify(
@@ -2534,7 +2568,10 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
     ),
     xa_append_fast(
       xa_be_leaf_st_eff_cases(xa_be_leaf_st_eff_insts(), nullptr),
-      xa_append_fast(xa_be_leaf_st_r8_cases(), xa_be_leaf_st_size_cases())
+      xa_append_fast(
+        xa_be_leaf_st_r8_cases(),
+        xa_append_fast(xa_be_leaf_st_size_cases(), xa_be_leaf_st_r735_cases())
+      )
     )
   );
 }

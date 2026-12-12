@@ -2918,6 +2918,46 @@ func xaBeLeafStMiscCases() any {
 			nil,
 		},
 		[]any{"final-ok-tier2-without-stub", xaBeX64LeafFinalOkP(good, d, 2, "k"), nil},
+		[]any{
+			"md-decode-trunc-28",
+			xaBeLeafMdDecode(bytesConcat([]any{bytesU32(1), bytesU32(1), xaDwZeros(28)})),
+			nil,
+		},
+		[]any{
+			"md-decode-trunc-29",
+			xaBeLeafMdDecode(bytesConcat([]any{bytesU32(1), bytesU32(1), xaDwZeros(29)})),
+			nil,
+		},
+		[]any{
+			"md-decode-trunc-name",
+			xaBeLeafMdDecode(bytesConcat([]any{bytesU32(1), bytesU32(1), xaDwZeros(28), bytesByte(50), bytesByte(0)})),
+			nil,
+		},
+		[]any{
+			"md-decode-trunc-epi-hdr",
+			xaBeLeafMdDecode(bytesConcat([]any{bytesU32(1), bytesU32(1), xaDwZeros(27), bytesByte(1), bytesByte(0), bytesByte(0)})),
+			nil,
+		},
+		[]any{
+			"md-decode-trunc-epi-ends",
+			xaBeLeafMdDecode(
+				bytesConcat(
+					[]any{
+						bytesU32(1),
+						bytesU32(1),
+						xaDwZeros(27),
+						bytesByte(1),
+						bytesByte(0),
+						bytesByte(0),
+						bytesByte(0),
+						bytesByte(4),
+						bytesByte(0),
+						bytesByte(0),
+					},
+				),
+			),
+			nil,
+		},
 	}
 }
 

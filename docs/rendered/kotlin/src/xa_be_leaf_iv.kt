@@ -1595,7 +1595,7 @@ fun xaBeLeafIvBrInfo(st: Any?, p: Any?): Any? {
     )
 }
 
-// Refinement map `key -> AV` for the variable operands of a refined compare pair (or 'bot).
+// Refinement map `key -> AV` for the variable operands of a refined compare pair (or 'bot when same-key meet is empty).
 fun xaBeLeafIvRfMap(cfg: Any?, `as`: Any?, pr: Any?): Any? {
     when {
         pr == "bot" -> {
@@ -1608,7 +1608,13 @@ fun xaBeLeafIvRfMap(cfg: Any?, `as`: Any?, pr: Any?): Any? {
             val m1 = if (`as`.first.first == "var") (emptyMap() + (xaBeLeafIvCkey(cfg, nth(1L, `as`.first)) to pr.first)) else emptyMap()
             val o2 = nth(1L, `as`)
             if (o2.first == "var") {
-                return xaBeLeafIvEnvAdd(m1, xaBeLeafIvCkey(cfg, nth(1L, o2)), pr.second)
+                val k2 = xaBeLeafIvCkey(cfg, nth(1L, o2))
+                val m2 = xaBeLeafIvEnvAdd(m1, k2, pr.second)
+                if (m2[k2] == "bot") {
+                    return "bot"
+                } else {
+                    return m2
+                }
             } else {
                 return m1
             }

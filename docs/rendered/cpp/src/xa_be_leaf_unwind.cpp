@@ -443,7 +443,7 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
 [[nodiscard]] AlVal xa_be_leaf_md_dec_bytes(auto s, auto p, auto n, auto acc);
 [[nodiscard]] AlVal xa_be_leaf_md_dec_u16s(auto s, auto p, auto n, auto acc);
 [[nodiscard]] AlVal xa_be_leaf_md_dec_saves(auto s, auto p, auto n, auto acc);
-[[nodiscard]] AlVal xa_be_leaf_md_dec_epis(auto s, auto p, auto n, auto acc);
+[[nodiscard]] AlVal xa_be_leaf_md_dec_epis(auto s, auto p, auto n, auto sz, auto acc);
 [[nodiscard]] AlVal xa_be_leaf_cfi_x64(auto r);
 [[nodiscard]] AlVal xa_be_leaf_cfi_x64_dws(auto rs, auto acc);
 [[nodiscard]] AlVal xa_be_leaf_cfi_x64_pushes(auto cs, auto pro, auto f, auto loc, auto acc);
@@ -1178,9 +1178,10 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
 }
 
 [[nodiscard]] AlVal xa_be_leaf_md_dec_recs(auto s, auto p, auto k, auto acc) {
+  const auto sz = al_len(s);
   if (k <= int64_t{0}) {
     return al_reverse(acc);
-  } else if (al_fx_add(p, int64_t{28}) > al_len(s)) {
+  } else if (al_fx_add(p, int64_t{30}) > sz) {
     return nullptr;
   } else {
     const auto ncs = al_at(s, al_fx_add(p, int64_t{24}));
@@ -1189,36 +1190,40 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
     const auto nepi = al_at(s, al_fx_add(p, int64_t{27}));
     const auto nl = xa_be_leaf_md_rd(s, al_fx_add(p, int64_t{28}), int64_t{2});
     const auto q0 = al_fx_add(p, int64_t{30});
-    const auto name = al_sub(s, q0, al_fx_add(q0, nl));
     const auto q1 = al_fx_add(q0, nl);
-    const auto cs = xa_be_leaf_md_dec_bytes(s, q1, ncs, nullptr);
     const auto q2 = al_fx_add(q1, ncs);
-    const auto sv = xa_be_leaf_md_dec_saves(s, q2, nsv, nullptr);
     const auto q3 = al_fx_add(q2, al_fx_mul(int64_t{4}, nsv));
-    const auto pro = xa_be_leaf_md_dec_u16s(s, q3, npro, nullptr);
     const auto q4 = al_fx_add(q3, al_fx_mul(int64_t{2}, npro));
-    const auto er = xa_be_leaf_md_dec_epis(s, q4, nepi, nullptr);
-    return xa_be_leaf_md_dec_recs(
-      s,
-      al_tail(er),
-      al_fx_sub(k, int64_t{1}),
-      al_cons(std::vector<AlVal>{
-        name,
-        xa_be_leaf_md_rd(s, p, int64_t{4}),
-        xa_be_leaf_md_rd(s, al_fx_add(p, int64_t{4}), int64_t{4}),
-        xa_be_leaf_md_rd(s, al_fx_add(p, int64_t{8}), int64_t{4}),
-        xa_be_leaf_md_rd(s, al_fx_add(p, int64_t{12}), int64_t{4}),
-        ((al_at(s, al_fx_add(p, int64_t{16})) == int64_t{1}) ? "x86-64" : "aarch64"),
-        al_at(s, al_fx_add(p, int64_t{17})),
-        al_at(s, al_fx_add(p, int64_t{18})),
-        al_at(s, al_fx_add(p, int64_t{19})),
-        xa_be_leaf_md_rd(s, al_fx_add(p, int64_t{20}), int64_t{4}),
-        cs,
-        sv,
-        pro,
-        al_head(er),
-      }, acc)
-    );
+    if (q4 > sz) {
+      return nullptr;
+    } else {
+      const auto er = xa_be_leaf_md_dec_epis(s, q4, nepi, sz, nullptr);
+      if (al_eq(er, al_sym("bad"))) {
+        return nullptr;
+      } else {
+        return xa_be_leaf_md_dec_recs(
+          s,
+          al_tail(er),
+          al_fx_sub(k, int64_t{1}),
+          al_cons(std::vector<AlVal>{
+            al_sub(s, q0, q1),
+            xa_be_leaf_md_rd(s, p, int64_t{4}),
+            xa_be_leaf_md_rd(s, al_fx_add(p, int64_t{4}), int64_t{4}),
+            xa_be_leaf_md_rd(s, al_fx_add(p, int64_t{8}), int64_t{4}),
+            xa_be_leaf_md_rd(s, al_fx_add(p, int64_t{12}), int64_t{4}),
+            ((al_at(s, al_fx_add(p, int64_t{16})) == int64_t{1}) ? "x86-64" : "aarch64"),
+            al_at(s, al_fx_add(p, int64_t{17})),
+            al_at(s, al_fx_add(p, int64_t{18})),
+            al_at(s, al_fx_add(p, int64_t{19})),
+            xa_be_leaf_md_rd(s, al_fx_add(p, int64_t{20}), int64_t{4}),
+            xa_be_leaf_md_dec_bytes(s, q1, ncs, nullptr),
+            xa_be_leaf_md_dec_saves(s, q2, nsv, nullptr),
+            xa_be_leaf_md_dec_u16s(s, q3, npro, nullptr),
+            al_head(er),
+          }, acc)
+        );
+      }
+    }
   }
 }
 
@@ -1266,21 +1271,29 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
   }
 }
 
-[[nodiscard]] AlVal xa_be_leaf_md_dec_epis(auto s, auto p, auto n, auto acc) {
+[[nodiscard]] AlVal xa_be_leaf_md_dec_epis(auto s, auto p, auto n, auto sz, auto acc) {
   if (n <= int64_t{0}) {
     return al_cons(al_reverse(acc), p);
+  } else if (al_fx_add(p, int64_t{4}) > sz) {
+    return al_sym("bad");
   } else {
     const auto m = al_at(s, al_fx_add(p, int64_t{1}));
-    return xa_be_leaf_md_dec_epis(
-      s,
-      al_fx_add(al_fx_add(p, int64_t{4}), al_fx_mul(int64_t{2}, m)),
-      al_fx_sub(n, int64_t{1}),
-      al_cons(al_list(
-        al_at(s, p),
-        xa_be_leaf_md_rd(s, al_fx_add(p, int64_t{2}), int64_t{2}),
-        xa_be_leaf_md_dec_u16s(s, al_fx_add(p, int64_t{4}), m, nullptr)
-      ), acc)
-    );
+    const auto nxt = al_fx_add(al_fx_add(p, int64_t{4}), al_fx_mul(int64_t{2}, m));
+    if (nxt > sz) {
+      return al_sym("bad");
+    } else {
+      return xa_be_leaf_md_dec_epis(
+        s,
+        nxt,
+        al_fx_sub(n, int64_t{1}),
+        sz,
+        al_cons(al_list(
+          al_at(s, p),
+          xa_be_leaf_md_rd(s, al_fx_add(p, int64_t{2}), int64_t{2}),
+          xa_be_leaf_md_dec_u16s(s, al_fx_add(p, int64_t{4}), m, nullptr)
+        ), acc)
+      );
+    }
   }
 }
 

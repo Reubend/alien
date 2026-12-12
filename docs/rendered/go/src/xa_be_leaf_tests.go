@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 86 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 87 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -1811,6 +1811,21 @@ func xaBeLeafStSizeCases() any {
 	}
 }
 
+// Self-compare rf-map 'bot normalization (l.lt x x on [0, 1]) and R6 post-effect block rejection.
+func xaBeLeafStR735Cases() any {
+	scSrc := "(air-module m (func f ((x val)) -> (val) (block entry ((x val)) (= (w i64) (l.val.bits x)) (= (y i64) (l.and w (i 1))) (= (c b1) (l.lt y y)) (br c bad ok)) (block bad () (ret x)) (block ok () (= (r val) (h.const (i 1))) (ret r))))"
+	scFn := xaBeLeafStFn(scSrc, "")
+	scAn := xaBeLeafIvAnalyze(scFn, alPut(map[any]any{}, "x", xaBeLeafIvSeed("tagged-61-signed")))
+	scBi := func() any { if alEq(scAn, alSym("fail")) { return nil }; return xaBeLeafIvBrInfo(scAn, 0) }()
+	r6Src := "(air-module m (func f ((p val) (x val)) -> (val) (attrs (effects write) (caps ffi)) (block entry ((p val) (x val)) (= (wp i64) (l.val.bits p)) (= (b i64) (l.shr wp (i 3))) (= (q ptr) (l.i64.to.ptr b) (cap ffi)) (l.store (type i32) q (i 0) wp) (ret x))))"
+	r6Ref := xaBeLeafRwOfFn(xaBeLeafStFn(r6Src, ""), []any{alCons("p", "c-ptr"), alCons("x", "i64")}, "u32")
+	return []any{
+		[]any{"rf-map-same-key-bot-normalized", (pairp(scBi) && alEq(nth(1, scBi), alSym("bot"))), true},
+		[]any{"rf-map-same-key-proves-false", (pairp(scBi) && alEq(nth(0, scBi), alSym("false"))), true},
+		[]any{"r6-rejects-chk-bail-after-own-block-store", xaBeLeafRwR6(r6Ref, "entry"), alSym("fail")},
+	}
+}
+
 // Round-2 rewrite / replay / admission cases.
 func xaBeLeafStR2RwCases() any {
 	p4 := xaBeLeafStUnify(xaBeLeafStP4Src(), []any{alCons("p", "c-ptr"), alCons("o", "i32")}, "int")
@@ -1843,7 +1858,7 @@ func xaBeLeafStR2RwCases() any {
 		},
 		xaAppendFast(
 			xaBeLeafStEffCases(xaBeLeafStEffInsts(), nil),
-			xaAppendFast(xaBeLeafStR8Cases(), xaBeLeafStSizeCases()),
+			xaAppendFast(xaBeLeafStR8Cases(), xaAppendFast(xaBeLeafStSizeCases(), xaBeLeafStR735Cases())),
 		),
 	)
 }

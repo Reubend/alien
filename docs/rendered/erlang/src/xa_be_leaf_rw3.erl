@@ -914,7 +914,7 @@ end),
         true -> fail;
         false -> case ((al_len(al_str(al_car(Plan))) >= 3) andalso
             (al_sub(al_str(al_car(Plan)), 0, 3) =:= "chk") andalso
-            maps:is_key(Bn, xa_be_leaf_rw_touched(Ref1))) of
+            (maps:is_key(Bn, xa_be_leaf_rw_touched(Ref1)) orelse al_truthy(xa_be_leaf_rw_nonpre_blk_p(B)))) of
             true -> fail;
             false -> xa_be_leaf_rw_dirty(
                 xa_be_leaf_rw_log(

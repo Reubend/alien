@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 86 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 87 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -1475,6 +1475,21 @@ function xaBeLeafStSizeCases() {
   ];
 }
 
+/** Self-compare rf-map 'bot normalization (l.lt x x on [0, 1]) and R6 post-effect block rejection. */
+function xaBeLeafStR735Cases() {
+  const scSrc = "(air-module m (func f ((x val)) -> (val) (block entry ((x val)) (= (w i64) (l.val.bits x)) (= (y i64) (l.and w (i 1))) (= (c b1) (l.lt y y)) (br c bad ok)) (block bad () (ret x)) (block ok () (= (r val) (h.const (i 1))) (ret r))))";
+  const scFn = xaBeLeafStFn(scSrc, "");
+  const scAn = xaBeLeafIvAnalyze(scFn, mapPut(new Map(), "x", xaBeLeafIvSeed("tagged-61-signed")));
+  const scBi = (al_eq(scAn, sym("fail")) ? null : xaBeLeafIvBrInfo(scAn, 0n));
+  const r6Src = "(air-module m (func f ((p val) (x val)) -> (val) (attrs (effects write) (caps ffi)) (block entry ((p val) (x val)) (= (wp i64) (l.val.bits p)) (= (b i64) (l.shr wp (i 3))) (= (q ptr) (l.i64.to.ptr b) (cap ffi)) (l.store (type i32) q (i 0) wp) (ret x))))";
+  const r6Ref = xaBeLeafRwOfFn(xaBeLeafStFn(r6Src, ""), [cons("p", "c-ptr"), cons("x", "i64")], "u32");
+  return [
+    ["rf-map-same-key-bot-normalized", (pairp(scBi) && al_eq(nth(1n, scBi), sym("bot"))), true],
+    ["rf-map-same-key-proves-false", (pairp(scBi) && al_eq(nth(0n, scBi), sym("false"))), true],
+    ["r6-rejects-chk-bail-after-own-block-store", xaBeLeafRwR6(r6Ref, "entry"), sym("fail")]
+  ];
+}
+
 /** Round-2 rewrite / replay / admission cases. */
 function xaBeLeafStR2RwCases() {
   const p4 = xaBeLeafStUnify(xaBeLeafStP4Src(), [cons("p", "c-ptr"), cons("o", "i32")], "int");
@@ -1503,7 +1518,7 @@ function xaBeLeafStR2RwCases() {
     ],
     xaAppendFast(
       xaBeLeafStEffCases(xaBeLeafStEffInsts(), null),
-      xaAppendFast(xaBeLeafStR8Cases(), xaBeLeafStSizeCases())
+      xaAppendFast(xaBeLeafStR8Cases(), xaAppendFast(xaBeLeafStSizeCases(), xaBeLeafStR735Cases()))
     )
   );
 }

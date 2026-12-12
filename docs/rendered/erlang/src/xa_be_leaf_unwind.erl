@@ -1,6 +1,6 @@
 % [Alien pure view (erlang) | 72 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_be_leaf_md_prefix_p/2, xa_be_leaf_md_lbl/2, xa_be_leaf_md_bodies/3, xa_be_leaf_md_until/4, xa_be_leaf_md_after/3, xa_be_x64_leaf_md_restores/2, xa_be_a64_leaf_md_restores/2, xa_be_x64_leaf_md_pushes/2, xa_be_a64_leaf_md_pairs/2, xa_be_leaf_md_desc/4, xa_be_leaf_md_has_lbl_p/3, xa_be_leaf_md_nth/2, xa_be_leaf_md_starts_p/2, xa_be_leaf_md_size/3, xa_be_leaf_md_ends/5, xa_be_leaf_md_npro/1, xa_be_leaf_md_epi_n/1, xa_be_leaf_md_epis/6, xa_be_leaf_md_slice/4, xa_be_leaf_md_off/2, xa_be_leaf_md_next/3, xa_be_leaf_md_x64_ends/6, xa_be_leaf_md_x64_pad/3, xa_be_leaf_md_record/7, xa_be_leaf_md_records/7, xa_be_leaf_md_text_len/1, xa_obj_leaf_attach/4, xa_be_leaf_md_set_nth/5, xa_obj_b_leaf_meta/1, xa_be_leaf_md_u/3, xa_be_leaf_md_u16s/2, xa_be_leaf_md_str/3, xa_be_leaf_md_pad4/2, xa_be_leaf_md_enc_rec/2, xa_be_leaf_md_enc_bytes/2, xa_be_leaf_md_enc_saves/2, xa_be_leaf_md_enc_epis/2, xa_be_leaf_md_encode/1, xa_be_leaf_md_enc_recs/2, xa_be_leaf_md_rd/3, xa_be_leaf_md_rd_loop/4, xa_be_leaf_md_decode/1, xa_be_leaf_md_dec_recs/4, xa_be_leaf_md_dec_bytes/4, xa_be_leaf_md_dec_u16s/4, xa_be_leaf_md_dec_saves/4, xa_be_leaf_md_dec_epis/4, xa_be_leaf_cfi_x64_dw/1, xa_be_leaf_cfi_uleb/2, xa_be_leaf_cfi_same/2, xa_be_leaf_cfi_off/3, xa_be_leaf_cfi_adv/4, xa_be_leaf_cfi_ops/1, xa_be_leaf_cfi_x64/1, xa_be_leaf_cfi_x64_dws/2, xa_be_leaf_cfi_x64_pushes/5, xa_be_leaf_cfi_x64_epis/4, xa_be_leaf_cfi_x64_pops/4, xa_be_leaf_md_drop/2, xa_be_leaf_cfi_a64/1, xa_be_leaf_cfi_a64_pairs/5, xa_be_leaf_cfi_a64_epis/4, xa_be_leaf_cfi_a64_lpairs/4, xa_be_leaf_cfi_funcs/3, xa_be_leaf_cfi_find/3, xa_be_leaf_cfi_guard_ops/1, xa_obj_leaf_elf_note/1, xa_obj_leaf_coff_dsecs/2, xa_be_leaf_elf_note_shdr/4, xa_be_leaf_drop_nils/2, xa_be_leaf_note_desc/1, xa_be_leaf_extra_recs/1]).
+-export([xa_be_leaf_md_prefix_p/2, xa_be_leaf_md_lbl/2, xa_be_leaf_md_bodies/3, xa_be_leaf_md_until/4, xa_be_leaf_md_after/3, xa_be_x64_leaf_md_restores/2, xa_be_a64_leaf_md_restores/2, xa_be_x64_leaf_md_pushes/2, xa_be_a64_leaf_md_pairs/2, xa_be_leaf_md_desc/4, xa_be_leaf_md_has_lbl_p/3, xa_be_leaf_md_nth/2, xa_be_leaf_md_starts_p/2, xa_be_leaf_md_size/3, xa_be_leaf_md_ends/5, xa_be_leaf_md_npro/1, xa_be_leaf_md_epi_n/1, xa_be_leaf_md_epis/6, xa_be_leaf_md_slice/4, xa_be_leaf_md_off/2, xa_be_leaf_md_next/3, xa_be_leaf_md_x64_ends/6, xa_be_leaf_md_x64_pad/3, xa_be_leaf_md_record/7, xa_be_leaf_md_records/7, xa_be_leaf_md_text_len/1, xa_obj_leaf_attach/4, xa_be_leaf_md_set_nth/5, xa_obj_b_leaf_meta/1, xa_be_leaf_md_u/3, xa_be_leaf_md_u16s/2, xa_be_leaf_md_str/3, xa_be_leaf_md_pad4/2, xa_be_leaf_md_enc_rec/2, xa_be_leaf_md_enc_bytes/2, xa_be_leaf_md_enc_saves/2, xa_be_leaf_md_enc_epis/2, xa_be_leaf_md_encode/1, xa_be_leaf_md_enc_recs/2, xa_be_leaf_md_rd/3, xa_be_leaf_md_rd_loop/4, xa_be_leaf_md_decode/1, xa_be_leaf_md_dec_recs/4, xa_be_leaf_md_dec_bytes/4, xa_be_leaf_md_dec_u16s/4, xa_be_leaf_md_dec_saves/4, xa_be_leaf_md_dec_epis/5, xa_be_leaf_cfi_x64_dw/1, xa_be_leaf_cfi_uleb/2, xa_be_leaf_cfi_same/2, xa_be_leaf_cfi_off/3, xa_be_leaf_cfi_adv/4, xa_be_leaf_cfi_ops/1, xa_be_leaf_cfi_x64/1, xa_be_leaf_cfi_x64_dws/2, xa_be_leaf_cfi_x64_pushes/5, xa_be_leaf_cfi_x64_epis/4, xa_be_leaf_cfi_x64_pops/4, xa_be_leaf_md_drop/2, xa_be_leaf_cfi_a64/1, xa_be_leaf_cfi_a64_pairs/5, xa_be_leaf_cfi_a64_epis/4, xa_be_leaf_cfi_a64_lpairs/4, xa_be_leaf_cfi_funcs/3, xa_be_leaf_cfi_find/3, xa_be_leaf_cfi_guard_ops/1, xa_obj_leaf_elf_note/1, xa_obj_leaf_coff_dsecs/2, xa_be_leaf_elf_note_shdr/4, xa_be_leaf_drop_nils/2, xa_be_leaf_note_desc/1, xa_be_leaf_extra_recs/1]).
 
 %% True when string s starts with prefix p.
 xa_be_leaf_md_prefix_p(S, P) ->
@@ -700,9 +700,10 @@ xa_be_leaf_md_decode(S) ->
     end.
 
 xa_be_leaf_md_dec_recs(S, P, K, Acc) ->
+    Sz = al_len(S),
     case (K =< 0) of
         true -> lists:reverse(Acc);
-        false -> case (al_wrap((P + 28)) > al_len(S)) of
+        false -> case (al_wrap((P + 30)) > Sz) of
             true -> nil;
             false -> Ncs = al_at(S, al_wrap((P + 24))),
             Nsv = al_at(S, al_wrap((P + 25))),
@@ -710,39 +711,43 @@ xa_be_leaf_md_dec_recs(S, P, K, Acc) ->
             Nepi = al_at(S, al_wrap((P + 27))),
             Nl = xa_be_leaf_md_rd(S, al_wrap((P + 28)), 2),
             Q0 = al_wrap((P + 30)),
-            Name = al_sub(S, Q0, al_wrap((Q0 + Nl))),
             Q1 = al_wrap((Q0 + Nl)),
-            Cs = xa_be_leaf_md_dec_bytes(S, Q1, Ncs, nil),
             Q2 = al_wrap((Q1 + Ncs)),
-            Sv = xa_be_leaf_md_dec_saves(S, Q2, Nsv, nil),
             Q3 = al_wrap((Q2 + al_wrap((4 * Nsv)))),
-            Pro = xa_be_leaf_md_dec_u16s(S, Q3, Npro, nil),
             Q4 = al_wrap((Q3 + al_wrap((2 * Npro)))),
-            Er = xa_be_leaf_md_dec_epis(S, Q4, Nepi, nil),
-            xa_be_leaf_md_dec_recs(
-                S,
-                al_cdr(Er),
-                al_wrap((K - 1)),
-                al_cons(al_vec([
-                    Name,
-                    xa_be_leaf_md_rd(S, P, 4),
-                    xa_be_leaf_md_rd(S, al_wrap((P + 4)), 4),
-                    xa_be_leaf_md_rd(S, al_wrap((P + 8)), 4),
-                    xa_be_leaf_md_rd(S, al_wrap((P + 12)), 4),
-                    case (al_at(S, al_wrap((P + 16))) =:= 1) of
-                        true -> "x86-64";
-                        false -> "aarch64"
-                    end,
-                    al_at(S, al_wrap((P + 17))),
-                    al_at(S, al_wrap((P + 18))),
-                    al_at(S, al_wrap((P + 19))),
-                    xa_be_leaf_md_rd(S, al_wrap((P + 20)), 4),
-                    Cs,
-                    Sv,
-                    Pro,
-                    al_car(Er)
-                ]), Acc)
-            )
+            case (Q4 > Sz) of
+                true -> nil;
+                false ->
+                    Er = xa_be_leaf_md_dec_epis(S, Q4, Nepi, Sz, nil),
+                    case (Er =:= bad) of
+                        true -> nil;
+                        false ->
+                            xa_be_leaf_md_dec_recs(
+                                S,
+                                al_cdr(Er),
+                                al_wrap((K - 1)),
+                                al_cons(al_vec([
+                                    al_sub(S, Q0, Q1),
+                                    xa_be_leaf_md_rd(S, P, 4),
+                                    xa_be_leaf_md_rd(S, al_wrap((P + 4)), 4),
+                                    xa_be_leaf_md_rd(S, al_wrap((P + 8)), 4),
+                                    xa_be_leaf_md_rd(S, al_wrap((P + 12)), 4),
+                                    case (al_at(S, al_wrap((P + 16))) =:= 1) of
+                                        true -> "x86-64";
+                                        false -> "aarch64"
+                                    end,
+                                    al_at(S, al_wrap((P + 17))),
+                                    al_at(S, al_wrap((P + 18))),
+                                    al_at(S, al_wrap((P + 19))),
+                                    xa_be_leaf_md_rd(S, al_wrap((P + 20)), 4),
+                                    xa_be_leaf_md_dec_bytes(S, Q1, Ncs, nil),
+                                    xa_be_leaf_md_dec_saves(S, Q2, Nsv, nil),
+                                    xa_be_leaf_md_dec_u16s(S, Q3, Npro, nil),
+                                    al_car(Er)
+                                ]), Acc)
+                            )
+                    end
+            end
         end
     end.
 
@@ -787,21 +792,29 @@ xa_be_leaf_md_dec_saves(S, P, N, Acc) ->
             )
     end.
 
-xa_be_leaf_md_dec_epis(S, P, N, Acc) ->
+xa_be_leaf_md_dec_epis(S, P, N, Sz, Acc) ->
     case (N =< 0) of
         true -> al_cons(lists:reverse(Acc), P);
-        false ->
-            M = al_at(S, al_wrap((P + 1))),
-            xa_be_leaf_md_dec_epis(
-                S,
-                al_wrap((al_wrap((P + 4)) + al_wrap((2 * M)))),
-                al_wrap((N - 1)),
-                al_cons([
-                    al_at(S, P),
-                    xa_be_leaf_md_rd(S, al_wrap((P + 2)), 2),
-                    xa_be_leaf_md_dec_u16s(S, al_wrap((P + 4)), M, nil)
-                ], Acc)
-            )
+        false -> case (al_wrap((P + 4)) > Sz) of
+            true -> bad;
+            false -> M = al_at(S, al_wrap((P + 1))),
+            Nxt = al_wrap((al_wrap((P + 4)) + al_wrap((2 * M)))),
+            case (Nxt > Sz) of
+                true -> bad;
+                false ->
+                    xa_be_leaf_md_dec_epis(
+                        S,
+                        Nxt,
+                        al_wrap((N - 1)),
+                        Sz,
+                        al_cons([
+                            al_at(S, P),
+                            xa_be_leaf_md_rd(S, al_wrap((P + 2)), 2),
+                            xa_be_leaf_md_dec_u16s(S, al_wrap((P + 4)), M, nil)
+                        ], Acc)
+                    )
+            end
+        end
     end.
 
 %% DWARF register number of x86-64 register id r (Alien ids rax rcx rdx rbx rsp rbp rsi rdi r8..r15).

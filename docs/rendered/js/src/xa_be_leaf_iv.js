@@ -1340,7 +1340,7 @@ function xaBeLeafIvBrInfo(st, p) {
   ];
 }
 
-/** Refinement map `key -> AV` for the variable operands of a refined compare pair (or 'bot). */
+/** Refinement map `key -> AV` for the variable operands of a refined compare pair (or 'bot when same-key meet is empty). */
 function xaBeLeafIvRfMap(cfg, as, pr) {
   if (al_eq(pr, sym("bot"))) {
     return sym("bot");
@@ -1354,7 +1354,13 @@ function xaBeLeafIvRfMap(cfg, as, pr) {
     );
     const o2 = nth(1n, as);
     if (al_eq(head(o2), sym("var"))) {
-      return xaBeLeafIvEnvAdd(m1, xaBeLeafIvCkey(cfg, nth(1n, o2)), tail(pr));
+      const k2 = xaBeLeafIvCkey(cfg, nth(1n, o2));
+      const m2 = xaBeLeafIvEnvAdd(m1, k2, tail(pr));
+      if (al_eq((m2.get(k2) ?? null), sym("bot"))) {
+        return sym("bot");
+      } else {
+        return m2;
+      }
     } else {
       return m1;
     }

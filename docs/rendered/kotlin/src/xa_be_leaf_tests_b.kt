@@ -2607,7 +2607,47 @@ fun xaBeLeafStMiscCases(): Any? {
             ),
             null
         ),
-        listOf("final-ok-tier2-without-stub", xaBeX64LeafFinalOkP(good, d, 2L, "k"), null)
+        listOf("final-ok-tier2-without-stub", xaBeX64LeafFinalOkP(good, d, 2L, "k"), null),
+        listOf(
+            "md-decode-trunc-28",
+            xaBeLeafMdDecode(bytesConcat(listOf(bytesU32(1L), bytesU32(1L), xaDwZeros(28L)))),
+            null
+        ),
+        listOf(
+            "md-decode-trunc-29",
+            xaBeLeafMdDecode(bytesConcat(listOf(bytesU32(1L), bytesU32(1L), xaDwZeros(29L)))),
+            null
+        ),
+        listOf(
+            "md-decode-trunc-name",
+            xaBeLeafMdDecode(bytesConcat(listOf(bytesU32(1L), bytesU32(1L), xaDwZeros(28L), bytesByte(50L), bytesByte(0L)))),
+            null
+        ),
+        listOf(
+            "md-decode-trunc-epi-hdr",
+            xaBeLeafMdDecode(bytesConcat(listOf(bytesU32(1L), bytesU32(1L), xaDwZeros(27L), bytesByte(1L), bytesByte(0L), bytesByte(0L)))),
+            null
+        ),
+        listOf(
+            "md-decode-trunc-epi-ends",
+            xaBeLeafMdDecode(
+                bytesConcat(
+                    listOf(
+                        bytesU32(1L),
+                        bytesU32(1L),
+                        xaDwZeros(27L),
+                        bytesByte(1L),
+                        bytesByte(0L),
+                        bytesByte(0L),
+                        bytesByte(0L),
+                        bytesByte(4L),
+                        bytesByte(0L),
+                        bytesByte(0L)
+                    )
+                )
+            ),
+            null
+        )
     )
 }
 

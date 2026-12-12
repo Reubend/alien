@@ -2186,7 +2186,47 @@ export function xaBeLeafStMiscCases(): unknown {
       ),
       null
     ],
-    ["final-ok-tier2-without-stub", xaBeX64LeafFinalOkP(good, d, 2n, "k"), null]
+    ["final-ok-tier2-without-stub", xaBeX64LeafFinalOkP(good, d, 2n, "k"), null],
+    [
+      "md-decode-trunc-28",
+      xaBeLeafMdDecode(bytesConcat([bytesU32(1n), bytesU32(1n), xaDwZeros(28n)])),
+      null
+    ],
+    [
+      "md-decode-trunc-29",
+      xaBeLeafMdDecode(bytesConcat([bytesU32(1n), bytesU32(1n), xaDwZeros(29n)])),
+      null
+    ],
+    [
+      "md-decode-trunc-name",
+      xaBeLeafMdDecode(bytesConcat([bytesU32(1n), bytesU32(1n), xaDwZeros(28n), bytesByte(50n), bytesByte(0n)])),
+      null
+    ],
+    [
+      "md-decode-trunc-epi-hdr",
+      xaBeLeafMdDecode(bytesConcat([bytesU32(1n), bytesU32(1n), xaDwZeros(27n), bytesByte(1n), bytesByte(0n), bytesByte(0n)])),
+      null
+    ],
+    [
+      "md-decode-trunc-epi-ends",
+      xaBeLeafMdDecode(
+        bytesConcat(
+          [
+            bytesU32(1n),
+            bytesU32(1n),
+            xaDwZeros(27n),
+            bytesByte(1n),
+            bytesByte(0n),
+            bytesByte(0n),
+            bytesByte(0n),
+            bytesByte(4n),
+            bytesByte(0n),
+            bytesByte(0n)
+          ]
+        )
+      ),
+      null
+    ]
   ];
 }
 

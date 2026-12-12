@@ -1146,7 +1146,7 @@ def xa_be_leaf_iv_br_info(st, p):
         rf1
     ]
 
-# Refinement map `key -> AV` for the variable operands of a refined compare pair (or 'bot).
+# Refinement map `key -> AV` for the variable operands of a refined compare pair (or 'bot when same-key meet is empty).
 def xa_be_leaf_iv_rf_map(cfg, as_, pr):
     if al_eq(pr, sym("bot")):
         return sym("bot")
@@ -1160,7 +1160,12 @@ def xa_be_leaf_iv_rf_map(cfg, as_, pr):
         )
         o2 = nth(1, as_)
         if al_eq(head(o2), sym("var")):
-            return xa_be_leaf_iv_env_add(m1, xa_be_leaf_iv_ckey(cfg, nth(1, o2)), tail(pr))
+            k2 = xa_be_leaf_iv_ckey(cfg, nth(1, o2))
+            m2 = xa_be_leaf_iv_env_add(m1, k2, tail(pr))
+            if al_eq(m2.get(k2), sym("bot")):
+                return sym("bot")
+            else:
+                return m2
         else:
             return m1
 

@@ -790,9 +790,10 @@ func xaBeLeafMdDecode(s any) any {
 }
 
 func xaBeLeafMdDecRecs(s any, p any, k any, acc any) any {
+	sz := alLen(s)
 	if (k <= 0) {
 		return reverse(acc)
-	} else if (alWrap((p + 28)) > alLen(s)) {
+	} else if (alWrap((p + 30)) > sz) {
 		return nil
 	} else {
 		ncs := alAt(s, alWrap((p + 24)))
@@ -801,36 +802,40 @@ func xaBeLeafMdDecRecs(s any, p any, k any, acc any) any {
 		nepi := alAt(s, alWrap((p + 27)))
 		nl := xaBeLeafMdRd(s, alWrap((p + 28)), 2)
 		q0 := alWrap((p + 30))
-		name := alSub(s, q0, alWrap((q0 + nl)))
 		q1 := alWrap((q0 + nl))
-		cs := xaBeLeafMdDecBytes(s, q1, ncs, nil)
 		q2 := alWrap((q1 + ncs))
-		sv := xaBeLeafMdDecSaves(s, q2, nsv, nil)
 		q3 := alWrap((q2 + alWrap((4 * nsv))))
-		pro := xaBeLeafMdDecU16s(s, q3, npro, nil)
 		q4 := alWrap((q3 + alWrap((2 * npro))))
-		er := xaBeLeafMdDecEpis(s, q4, nepi, nil)
-		return xaBeLeafMdDecRecs(
-			s,
-			alTail(er),
-			alWrap((k - 1)),
-			alCons([]any{
-				name,
-				xaBeLeafMdRd(s, p, 4),
-				xaBeLeafMdRd(s, alWrap((p + 4)), 4),
-				xaBeLeafMdRd(s, alWrap((p + 8)), 4),
-				xaBeLeafMdRd(s, alWrap((p + 12)), 4),
-				func() any { if (alAt(s, alWrap((p + 16))) == 1) { return "x86-64" }; return "aarch64" }(),
-				alAt(s, alWrap((p + 17))),
-				alAt(s, alWrap((p + 18))),
-				alAt(s, alWrap((p + 19))),
-				xaBeLeafMdRd(s, alWrap((p + 20)), 4),
-				cs,
-				sv,
-				pro,
-				alHead(er),
-			}, acc),
-		)
+		if (q4 > sz) {
+			return nil
+		} else {
+			er := xaBeLeafMdDecEpis(s, q4, nepi, sz, nil)
+			if alEq(er, alSym("bad")) {
+				return nil
+			} else {
+				return xaBeLeafMdDecRecs(
+					s,
+					alTail(er),
+					alWrap((k - 1)),
+					alCons([]any{
+						alSub(s, q0, q1),
+						xaBeLeafMdRd(s, p, 4),
+						xaBeLeafMdRd(s, alWrap((p + 4)), 4),
+						xaBeLeafMdRd(s, alWrap((p + 8)), 4),
+						xaBeLeafMdRd(s, alWrap((p + 12)), 4),
+						func() any { if (alAt(s, alWrap((p + 16))) == 1) { return "x86-64" }; return "aarch64" }(),
+						alAt(s, alWrap((p + 17))),
+						alAt(s, alWrap((p + 18))),
+						alAt(s, alWrap((p + 19))),
+						xaBeLeafMdRd(s, alWrap((p + 20)), 4),
+						xaBeLeafMdDecBytes(s, q1, ncs, nil),
+						xaBeLeafMdDecSaves(s, q2, nsv, nil),
+						xaBeLeafMdDecU16s(s, q3, npro, nil),
+						alHead(er),
+					}, acc),
+				)
+			}
+		}
 	}
 }
 
@@ -868,21 +873,29 @@ func xaBeLeafMdDecSaves(s any, p any, n any, acc any) any {
 	}
 }
 
-func xaBeLeafMdDecEpis(s any, p any, n any, acc any) any {
+func xaBeLeafMdDecEpis(s any, p any, n any, sz any, acc any) any {
 	if (n <= 0) {
 		return alCons(reverse(acc), p)
+	} else if (alWrap((p + 4)) > sz) {
+		return alSym("bad")
 	} else {
 		m := alAt(s, alWrap((p + 1)))
-		return xaBeLeafMdDecEpis(
-			s,
-			alWrap((alWrap((p + 4)) + alWrap((2 * m)))),
-			alWrap((n - 1)),
-			alCons([]any{
-				alAt(s, p),
-				xaBeLeafMdRd(s, alWrap((p + 2)), 2),
-				xaBeLeafMdDecU16s(s, alWrap((p + 4)), m, nil),
-			}, acc),
-		)
+		nxt := alWrap((alWrap((p + 4)) + alWrap((2 * m))))
+		if (nxt > sz) {
+			return alSym("bad")
+		} else {
+			return xaBeLeafMdDecEpis(
+				s,
+				nxt,
+				alWrap((n - 1)),
+				sz,
+				alCons([]any{
+					alAt(s, p),
+					xaBeLeafMdRd(s, alWrap((p + 2)), 2),
+					xaBeLeafMdDecU16s(s, alWrap((p + 4)), m, nil),
+				}, acc),
+			)
+		}
 	}
 }
 

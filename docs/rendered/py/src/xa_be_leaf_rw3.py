@@ -735,7 +735,7 @@ def xa_be_leaf_rw_r6(ref, bn):
         return sym("fail")
     elif ((al_len(str(head(plan))) >= 3) and
         al_equal(al_sub(str(head(plan)), 0, 3), "chk") and
-        (bn in xa_be_leaf_rw_touched(ref1))):
+        ((bn in xa_be_leaf_rw_touched(ref1)) or al_truthy(xa_be_leaf_rw_nonpre_blk_p(b)))):
         return sym("fail")
     else:
         return xa_be_leaf_rw_dirty(

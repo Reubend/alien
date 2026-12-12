@@ -249783,14 +249783,18 @@ RH U2 ^ !RH0 xA8w
          (rf1 (cond ((eq d0 'true) 'bot) ((null e2) rf) (t (xa-be-leaf-iv-env-merge rf e2)))))
     (list (cond ((eq rt1 'bot) (if (eq rf1 'bot) d0 'false)) ((eq rf1 'bot) 'true) (t d0)) rt1 rf1)))
 
-;; Refinement map `key -> AV` for the variable operands of a refined compare pair (or 'bot).
+;; Refinement map `key -> AV` for the variable operands of a refined compare pair (or 'bot when same-key meet is empty).
 (def xa-be-leaf-iv-rf-map (cfg as pr)
   (cond
     ((eq pr 'bot) 'bot)
     ((null pr) (map))
     (t (let* ((m1 (if (eq (car (car as)) 'var) (put (map) (xa-be-leaf-iv-ckey cfg (nth 1 (car as))) (car pr)) (map)))
               (o2 (nth 1 as)))
-         (if (eq (car o2) 'var) (xa-be-leaf-iv-env-add m1 (xa-be-leaf-iv-ckey cfg (nth 1 o2)) (cdr pr)) m1)))))
+         (if (eq (car o2) 'var)
+           (let* ((k2 (xa-be-leaf-iv-ckey cfg (nth 1 o2)))
+                  (m2 (xa-be-leaf-iv-env-add m1 k2 (cdr pr))))
+             (if (eq (get m2 k2) 'bot) 'bot m2))
+           m1)))))
 
 ;; Refinement map of edge (p, slot), or 'bot when p is unreached or the edge is proven never taken.
 (def xa-be-leaf-iv-edge-rf (st p slot)
@@ -252281,7 +252285,8 @@ RH U2 ^ !RH0 xA8w
              (t nil))))
     (cond
       ((null plan) 'fail)
-      ((and (fx>= (len (str (car plan))) 3) (equal (sub (str (car plan)) 0 3) "chk") (has (xa-be-leaf-rw-touched ref1) bn)) 'fail)
+      ((and (fx>= (len (str (car plan))) 3) (equal (sub (str (car plan)) 0 3) "chk")
+            (or (has (xa-be-leaf-rw-touched ref1) bn) (xa-be-leaf-rw-nonpre-blk-p b))) 'fail)
       (t (xa-be-leaf-rw-dirty
            (xa-be-leaf-rw-log
              (xa-be-leaf-rw-conv-add (xa-be-leaf-rw-r6-apply ref1 bn b v plan) bn)
@@ -254753,6 +254758,19 @@ RH U2 ^ !RH0 xA8w
       (list "r2-cap-validator-accepts-96"
         (if (pairp c96) (xa-be-leaf-ub-verify-fn (xa-be-leaf-st-fn (xa-be-leaf-st-chain-src 96 0) "") (nth 1 c96) '(("x" . "i64")) "i64" (nth 2 c96)) 'no-clone) t))))
 
+;; Self-compare rf-map 'bot normalization (l.lt x x on [0, 1]) and R6 post-effect block rejection.
+(def xa-be-leaf-st-r735-cases ()
+  (let* ((sc-src "(air-module m (func f ((x val)) -> (val) (block entry ((x val)) (= (w i64) (l.val.bits x)) (= (y i64) (l.and w (i 1))) (= (c b1) (l.lt y y)) (br c bad ok)) (block bad () (ret x)) (block ok () (= (r val) (h.const (i 1))) (ret r))))")
+         (sc-fn (xa-be-leaf-st-fn sc-src ""))
+         (sc-an (xa-be-leaf-iv-analyze sc-fn (put (map) "x" (xa-be-leaf-iv-seed "tagged-61-signed"))))
+         (sc-bi (if (eq sc-an 'fail) nil (xa-be-leaf-iv-br-info sc-an 0)))
+         (r6-src "(air-module m (func f ((p val) (x val)) -> (val) (attrs (effects write) (caps ffi)) (block entry ((p val) (x val)) (= (wp i64) (l.val.bits p)) (= (b i64) (l.shr wp (i 3))) (= (q ptr) (l.i64.to.ptr b) (cap ffi)) (l.store (type i32) q (i 0) wp) (ret x))))")
+         (r6-ref (xa-be-leaf-rw-of-fn (xa-be-leaf-st-fn r6-src "") '(("p" . "c-ptr") ("x" . "i64")) "u32")))
+    (list
+      (list "rf-map-same-key-bot-normalized" (and (pairp sc-bi) (eq (nth 1 sc-bi) 'bot)) t)
+      (list "rf-map-same-key-proves-false" (and (pairp sc-bi) (eq (nth 0 sc-bi) 'false)) t)
+      (list "r6-rejects-chk-bail-after-own-block-store" (xa-be-leaf-rw-r6 r6-ref "entry") 'fail))))
+
 ;; Round-2 rewrite / replay / admission cases.
 (def xa-be-leaf-st-r2-rw-cases ()
   (let ((p4 (xa-be-leaf-st-unify (xa-be-leaf-st-p4-src) '(("p" . "c-ptr") ("o" . "i32")) "int"))
@@ -254768,7 +254786,7 @@ RH U2 ^ !RH0 xA8w
         (list "r2-unknown-op-effectful" (xa-be-leaf-rw-effect-op-p "l.future.op") t)
         (list "r2-fp-op-effectful" (xa-be-leaf-rw-effect-op-p "l.fadd") t))
       (xa-append-fast (xa-be-leaf-st-eff-cases (xa-be-leaf-st-eff-insts) nil)
-        (xa-append-fast (xa-be-leaf-st-r8-cases) (xa-be-leaf-st-size-cases))))))
+        (xa-append-fast (xa-be-leaf-st-r8-cases) (xa-append-fast (xa-be-leaf-st-size-cases) (xa-be-leaf-st-r735-cases)))))))
 
 ;; All Part A and Part B self-tests: "OK <n>" or raises.
 (def xa-be-leaf-selftest-all ()
@@ -257222,23 +257240,30 @@ RH U2 ^ !RH0 xA8w
     nil
     (xa-be-leaf-md-dec-recs s 8 (xa-be-leaf-md-rd s 4 4) nil)))
 (def xa-be-leaf-md-dec-recs (s p k acc)
-  (cond
-    ((fx<= k 0) (reverse acc))
-    ((fx> (fx+ p 28) (string-length s)) nil)
-    (t
-     (let* ((ncs (char-code-at s (fx+ p 24))) (nsv (char-code-at s (fx+ p 25))) (npro (char-code-at s (fx+ p 26)))
-            (nepi (char-code-at s (fx+ p 27))) (nl (xa-be-leaf-md-rd s (fx+ p 28) 2)) (q0 (fx+ p 30))
-            (name (substring s q0 (fx+ q0 nl))) (q1 (fx+ q0 nl))
-            (cs (xa-be-leaf-md-dec-bytes s q1 ncs nil)) (q2 (fx+ q1 ncs))
-            (sv (xa-be-leaf-md-dec-saves s q2 nsv nil)) (q3 (fx+ q2 (fx* 4 nsv)))
-            (pro (xa-be-leaf-md-dec-u16s s q3 npro nil)) (q4 (fx+ q3 (fx* 2 npro)))
-            (er (xa-be-leaf-md-dec-epis s q4 nepi nil)))
-       (xa-be-leaf-md-dec-recs s (cdr er) (fx- k 1)
-         (cons (vec name (xa-be-leaf-md-rd s p 4) (xa-be-leaf-md-rd s (fx+ p 4) 4) (xa-be-leaf-md-rd s (fx+ p 8) 4)
-                 (xa-be-leaf-md-rd s (fx+ p 12) 4) (if (fx= (char-code-at s (fx+ p 16)) 1) "x86-64" "aarch64")
-                 (char-code-at s (fx+ p 17)) (char-code-at s (fx+ p 18)) (char-code-at s (fx+ p 19))
-                 (xa-be-leaf-md-rd s (fx+ p 20) 4) cs sv pro (car er))
-               acc))))))
+  (let ((sz (string-length s)))
+    (cond
+      ((fx<= k 0) (reverse acc))
+      ((fx> (fx+ p 30) sz) nil)
+      (t
+       (let* ((ncs (char-code-at s (fx+ p 24))) (nsv (char-code-at s (fx+ p 25))) (npro (char-code-at s (fx+ p 26)))
+              (nepi (char-code-at s (fx+ p 27))) (nl (xa-be-leaf-md-rd s (fx+ p 28) 2))
+              (q0 (fx+ p 30)) (q1 (fx+ q0 nl)) (q2 (fx+ q1 ncs)) (q3 (fx+ q2 (fx* 4 nsv))) (q4 (fx+ q3 (fx* 2 npro))))
+         (if (fx> q4 sz)
+           nil
+           (let ((er (xa-be-leaf-md-dec-epis s q4 nepi sz nil)))
+             (if (eq er 'bad)
+               nil
+               (xa-be-leaf-md-dec-recs s (cdr er) (fx- k 1)
+                 (cons (vec (substring s q0 q1) (xa-be-leaf-md-rd s p 4) (xa-be-leaf-md-rd s (fx+ p 4) 4)
+                         (xa-be-leaf-md-rd s (fx+ p 8) 4) (xa-be-leaf-md-rd s (fx+ p 12) 4)
+                         (if (fx= (char-code-at s (fx+ p 16)) 1) "x86-64" "aarch64")
+                         (char-code-at s (fx+ p 17)) (char-code-at s (fx+ p 18)) (char-code-at s (fx+ p 19))
+                         (xa-be-leaf-md-rd s (fx+ p 20) 4)
+                         (xa-be-leaf-md-dec-bytes s q1 ncs nil)
+                         (xa-be-leaf-md-dec-saves s q2 nsv nil)
+                         (xa-be-leaf-md-dec-u16s s q3 npro nil)
+                         (car er))
+                       acc))))))))))
 (def xa-be-leaf-md-dec-bytes (s p n acc) (if (fx<= n 0) (reverse acc) (xa-be-leaf-md-dec-bytes s (fx+ p 1) (fx- n 1) (cons (char-code-at s p) acc))))
 (def xa-be-leaf-md-dec-u16s (s p n acc) (if (fx<= n 0) (reverse acc) (xa-be-leaf-md-dec-u16s s (fx+ p 2) (fx- n 1) (cons (xa-be-leaf-md-rd s p 2) acc))))
 (def xa-be-leaf-md-dec-saves (s p n acc)
@@ -257246,11 +257271,17 @@ RH U2 ^ !RH0 xA8w
     (let ((o (xa-be-leaf-md-rd s (fx+ p 2) 2)))
       (xa-be-leaf-md-dec-saves s (fx+ p 4) (fx- n 1)
         (cons (list (if (fx= (char-code-at s p) 0) 'g 'f) (char-code-at s (fx+ p 1)) (if (fx>= o 32768) (fx- o 65536) o)) acc)))))
-(def xa-be-leaf-md-dec-epis (s p n acc)
-  (if (fx<= n 0) (cons (reverse acc) p)
-    (let ((m (char-code-at s (fx+ p 1))))
-      (xa-be-leaf-md-dec-epis s (fx+ (fx+ p 4) (fx* 2 m)) (fx- n 1)
-        (cons (list (char-code-at s p) (xa-be-leaf-md-rd s (fx+ p 2) 2) (xa-be-leaf-md-dec-u16s s (fx+ p 4) m nil)) acc)))))
+(def xa-be-leaf-md-dec-epis (s p n sz acc)
+  (cond
+    ((fx<= n 0) (cons (reverse acc) p))
+    ((fx> (fx+ p 4) sz) 'bad)
+    (t
+     (let* ((m (char-code-at s (fx+ p 1)))
+            (nxt (fx+ (fx+ p 4) (fx* 2 m))))
+       (if (fx> nxt sz)
+         'bad
+         (xa-be-leaf-md-dec-epis s nxt (fx- n 1) sz
+           (cons (list (char-code-at s p) (xa-be-leaf-md-rd s (fx+ p 2) 2) (xa-be-leaf-md-dec-u16s s (fx+ p 4) m nil)) acc)))))))
 
 ;; ---------------------------------------------------------------------------------------------------------------
 ;; 5. Descriptor-driven DWARF CFI (Section 3.6)
@@ -258271,7 +258302,15 @@ RH U2 ^ !RH0 xA8w
       (list "final-ok-good" (xa-be-x64-leaf-final-ok-p good d 1 "k") t)
       (list "final-ok-wrong-pop-order" (xa-be-x64-leaf-final-ok-p bad d 1 "k") nil)
       (list "final-ok-instr-after-pop" (xa-be-x64-leaf-final-ok-p (xa-append-fast (xa-be-leaf-st-take good 9) '((1 0 7) (19 5) (21))) d 1 "k") nil)
-      (list "final-ok-tier2-without-stub" (xa-be-x64-leaf-final-ok-p good d 2 "k") nil))))
+      (list "final-ok-tier2-without-stub" (xa-be-x64-leaf-final-ok-p good d 2 "k") nil)
+      (list "md-decode-trunc-28" (xa-be-leaf-md-decode (bytes-concat (list (bytes-u32 1) (bytes-u32 1) (xa-dw-zeros 28)))) nil)
+      (list "md-decode-trunc-29" (xa-be-leaf-md-decode (bytes-concat (list (bytes-u32 1) (bytes-u32 1) (xa-dw-zeros 29)))) nil)
+      (list "md-decode-trunc-name" (xa-be-leaf-md-decode (bytes-concat (list (bytes-u32 1) (bytes-u32 1) (xa-dw-zeros 28) (bytes-byte 50) (bytes-byte 0)))) nil)
+      (list "md-decode-trunc-epi-hdr" (xa-be-leaf-md-decode (bytes-concat (list (bytes-u32 1) (bytes-u32 1) (xa-dw-zeros 27) (bytes-byte 1) (bytes-byte 0) (bytes-byte 0)))) nil)
+      (list "md-decode-trunc-epi-ends"
+        (xa-be-leaf-md-decode (bytes-concat (list (bytes-u32 1) (bytes-u32 1) (xa-dw-zeros 27) (bytes-byte 1) (bytes-byte 0) (bytes-byte 0)
+                                                 (bytes-byte 0) (bytes-byte 4) (bytes-byte 0) (bytes-byte 0))))
+        nil))))
 
 ;; The first n elements of xs.
 (def xa-be-leaf-st-take (xs n) (xa-be-leaf-st-take-acc xs n nil))

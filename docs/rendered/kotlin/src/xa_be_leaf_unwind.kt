@@ -672,11 +672,12 @@ fun xaBeLeafMdDecode(s: Any?): Any? {
 }
 
 fun xaBeLeafMdDecRecs(s: Any?, p: Any?, k: Any?, acc: Any?): Any? {
+    val sz = s.length
     when {
         k <= 0L -> {
             return reverse(acc)
         }
-        (p + 28L) > s.length -> {
+        (p + 30L) > sz -> {
             return null
         }
         else -> {
@@ -686,36 +687,40 @@ fun xaBeLeafMdDecRecs(s: Any?, p: Any?, k: Any?, acc: Any?): Any? {
             val nepi = charCodeAt(s, p + 27L)
             val nl = xaBeLeafMdRd(s, p + 28L, 2L)
             val q0 = p + 30L
-            val name = substring(s, q0, q0 + nl)
             val q1 = q0 + nl
-            val cs = xaBeLeafMdDecBytes(s, q1, ncs, null)
             val q2 = q1 + ncs
-            val sv = xaBeLeafMdDecSaves(s, q2, nsv, null)
             val q3 = q2 + (4L * nsv)
-            val pro = xaBeLeafMdDecU16s(s, q3, npro, null)
             val q4 = q3 + (2L * npro)
-            val er = xaBeLeafMdDecEpis(s, q4, nepi, null)
-            return xaBeLeafMdDecRecs(
-                s,
-                er.second,
-                k - 1L,
-                Pair(listOf(
-                    name,
-                    xaBeLeafMdRd(s, p, 4L),
-                    xaBeLeafMdRd(s, p + 4L, 4L),
-                    xaBeLeafMdRd(s, p + 8L, 4L),
-                    xaBeLeafMdRd(s, p + 12L, 4L),
-                    if (charCodeAt(s, p + 16L) == 1L) "x86-64" else "aarch64",
-                    charCodeAt(s, p + 17L),
-                    charCodeAt(s, p + 18L),
-                    charCodeAt(s, p + 19L),
-                    xaBeLeafMdRd(s, p + 20L, 4L),
-                    cs,
-                    sv,
-                    pro,
-                    er.first
-                ), acc)
-            )
+            if (q4 > sz) {
+                return null
+            } else {
+                val er = xaBeLeafMdDecEpis(s, q4, nepi, sz, null)
+                if (er == "bad") {
+                    return null
+                } else {
+                    return xaBeLeafMdDecRecs(
+                        s,
+                        er.second,
+                        k - 1L,
+                        Pair(listOf(
+                            substring(s, q0, q1),
+                            xaBeLeafMdRd(s, p, 4L),
+                            xaBeLeafMdRd(s, p + 4L, 4L),
+                            xaBeLeafMdRd(s, p + 8L, 4L),
+                            xaBeLeafMdRd(s, p + 12L, 4L),
+                            if (charCodeAt(s, p + 16L) == 1L) "x86-64" else "aarch64",
+                            charCodeAt(s, p + 17L),
+                            charCodeAt(s, p + 18L),
+                            charCodeAt(s, p + 19L),
+                            xaBeLeafMdRd(s, p + 20L, 4L),
+                            xaBeLeafMdDecBytes(s, q1, ncs, null),
+                            xaBeLeafMdDecSaves(s, q2, nsv, null),
+                            xaBeLeafMdDecU16s(s, q3, npro, null),
+                            er.first
+                        ), acc)
+                    )
+                }
+            }
         }
     }
 }
@@ -754,17 +759,29 @@ fun xaBeLeafMdDecSaves(s: Any?, p: Any?, n: Any?, acc: Any?): Any? {
     }
 }
 
-fun xaBeLeafMdDecEpis(s: Any?, p: Any?, n: Any?, acc: Any?): Any? {
-    if (n <= 0L) {
-        return Pair(reverse(acc), p)
-    } else {
-        val m = charCodeAt(s, p + 1L)
-        return xaBeLeafMdDecEpis(
-            s,
-            (p + 4L) + (2L * m),
-            n - 1L,
-            Pair(listOf(charCodeAt(s, p), xaBeLeafMdRd(s, p + 2L, 2L), xaBeLeafMdDecU16s(s, p + 4L, m, null)), acc)
-        )
+fun xaBeLeafMdDecEpis(s: Any?, p: Any?, n: Any?, sz: Any?, acc: Any?): Any? {
+    when {
+        n <= 0L -> {
+            return Pair(reverse(acc), p)
+        }
+        (p + 4L) > sz -> {
+            return "bad"
+        }
+        else -> {
+            val m = charCodeAt(s, p + 1L)
+            val nxt = (p + 4L) + (2L * m)
+            if (nxt > sz) {
+                return "bad"
+            } else {
+                return xaBeLeafMdDecEpis(
+                    s,
+                    nxt,
+                    n - 1L,
+                    sz,
+                    Pair(listOf(charCodeAt(s, p), xaBeLeafMdRd(s, p + 2L, 2L), xaBeLeafMdDecU16s(s, p + 4L, m, null)), acc)
+                )
+            }
+        }
     }
 }
 

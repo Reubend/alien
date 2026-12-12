@@ -821,7 +821,7 @@ fun xaBeLeafRwR6(ref: Any?, bn: Any?): Any? {
         }
         (plan.first.toString().length >= 3L &&
             sub(plan.first.toString(), 0L, 3L) == "chk" &&
-            xaBeLeafRwTouched(ref1).containsKey(bn)) -> {
+            (xaBeLeafRwTouched(ref1).containsKey(bn) || xaBeLeafRwNonpreBlkP(b) != null)) -> {
             return "fail"
         }
         else -> {

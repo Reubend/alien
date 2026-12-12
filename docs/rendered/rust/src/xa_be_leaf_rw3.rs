@@ -813,7 +813,7 @@ pub fn xa_be_leaf_rw_r6(ref_: Val, bn: Val) -> Val {
         sym("fail")
     } else if ((head(plan).to_string().len() >= 3) &&
         ((&head(plan).to_string()[0..3] /* approximate: byte-string sub, panics off a UTF-8 boundary */) == "chk") &&
-        xa_be_leaf_rw_touched(ref1).contains_key(bn)) {
+        (xa_be_leaf_rw_touched(ref1).contains_key(bn) || al_truthy(&(xa_be_leaf_rw_nonpre_blk_p(b))))) {
         sym("fail")
     } else {
         xa_be_leaf_rw_dirty(

@@ -2165,7 +2165,47 @@ def xa_be_leaf_st_misc_cases():
             ),
             None
         ],
-        ["final-ok-tier2-without-stub", xa_be_x64_leaf_final_ok_p(good, d, 2, "k"), None]
+        ["final-ok-tier2-without-stub", xa_be_x64_leaf_final_ok_p(good, d, 2, "k"), None],
+        [
+            "md-decode-trunc-28",
+            xa_be_leaf_md_decode(bytes_concat([bytes_u32(1), bytes_u32(1), xa_dw_zeros(28)])),
+            None
+        ],
+        [
+            "md-decode-trunc-29",
+            xa_be_leaf_md_decode(bytes_concat([bytes_u32(1), bytes_u32(1), xa_dw_zeros(29)])),
+            None
+        ],
+        [
+            "md-decode-trunc-name",
+            xa_be_leaf_md_decode(bytes_concat([bytes_u32(1), bytes_u32(1), xa_dw_zeros(28), bytes_byte(50), bytes_byte(0)])),
+            None
+        ],
+        [
+            "md-decode-trunc-epi-hdr",
+            xa_be_leaf_md_decode(bytes_concat([bytes_u32(1), bytes_u32(1), xa_dw_zeros(27), bytes_byte(1), bytes_byte(0), bytes_byte(0)])),
+            None
+        ],
+        [
+            "md-decode-trunc-epi-ends",
+            xa_be_leaf_md_decode(
+                bytes_concat(
+                    [
+                        bytes_u32(1),
+                        bytes_u32(1),
+                        xa_dw_zeros(27),
+                        bytes_byte(1),
+                        bytes_byte(0),
+                        bytes_byte(0),
+                        bytes_byte(0),
+                        bytes_byte(4),
+                        bytes_byte(0),
+                        bytes_byte(0)
+                    ]
+                )
+            ),
+            None
+        ]
     ]
 
 # The first n elements of xs.

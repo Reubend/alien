@@ -384,6 +384,13 @@ template <typename C> inline auto al_reverse(const C& xs) {
   if constexpr (requires { xs.rbegin(); xs.rend(); } && !std::is_same_v<D, std::string>) return D(xs.rbegin(), xs.rend());
   else return AlVal(xs);
 }
+template <typename C> inline std::string al_bytes_concat(const C& xs) {
+  if constexpr (requires { xs.begin(); xs.end(); } && !std::is_same_v<std::decay_t<C>, std::string>) {
+    std::string out; for (const auto& s : xs) out += al_str(s); return out;
+  } else { (void)xs; return {}; }
+}
+inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<char>(b & 255)); }
+inline std::string al_bytes_u32(int64_t) { return std::string(4, '\0'); }
 inline std::string al_read_file(const std::string&) { return {}; }
 
 [[nodiscard]] AlVal xa_be_leaf_st_frameless_cs_bad();
@@ -4539,6 +4546,61 @@ inline std::string al_read_file(const std::string&) { return {}; }
     al_list(
       "final-ok-tier2-without-stub",
       xa_be_x64_leaf_final_ok_p(good, d, int64_t{2}, "k"),
+      nullptr
+    ),
+    al_list(
+      "md-decode-trunc-28",
+      xa_be_leaf_md_decode(al_bytes_concat(al_list(al_bytes_u32(int64_t{1}), al_bytes_u32(int64_t{1}), xa_dw_zeros(int64_t{28})))),
+      nullptr
+    ),
+    al_list(
+      "md-decode-trunc-29",
+      xa_be_leaf_md_decode(al_bytes_concat(al_list(al_bytes_u32(int64_t{1}), al_bytes_u32(int64_t{1}), xa_dw_zeros(int64_t{29})))),
+      nullptr
+    ),
+    al_list(
+      "md-decode-trunc-name",
+      xa_be_leaf_md_decode(
+        al_bytes_concat(al_list(
+          al_bytes_u32(int64_t{1}),
+          al_bytes_u32(int64_t{1}),
+          xa_dw_zeros(int64_t{28}),
+          al_bytes_byte(int64_t{50}),
+          al_bytes_byte(int64_t{0})
+        ))
+      ),
+      nullptr
+    ),
+    al_list(
+      "md-decode-trunc-epi-hdr",
+      xa_be_leaf_md_decode(
+        al_bytes_concat(al_list(
+          al_bytes_u32(int64_t{1}),
+          al_bytes_u32(int64_t{1}),
+          xa_dw_zeros(int64_t{27}),
+          al_bytes_byte(int64_t{1}),
+          al_bytes_byte(int64_t{0}),
+          al_bytes_byte(int64_t{0})
+        ))
+      ),
+      nullptr
+    ),
+    al_list(
+      "md-decode-trunc-epi-ends",
+      xa_be_leaf_md_decode(
+        al_bytes_concat(al_list(
+          al_bytes_u32(int64_t{1}),
+          al_bytes_u32(int64_t{1}),
+          xa_dw_zeros(int64_t{27}),
+          al_bytes_byte(int64_t{1}),
+          al_bytes_byte(int64_t{0}),
+          al_bytes_byte(int64_t{0}),
+          al_bytes_byte(int64_t{0}),
+          al_bytes_byte(int64_t{4}),
+          al_bytes_byte(int64_t{0}),
+          al_bytes_byte(int64_t{0})
+        ))
+      ),
       nullptr
     )
   );

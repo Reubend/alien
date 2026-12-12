@@ -2177,7 +2177,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
   );
 }
 
-/// Refinement map `key -> AV` for the variable operands of a refined compare pair (or 'bot).
+/// Refinement map `key -> AV` for the variable operands of a refined compare pair (or 'bot when same-key meet is empty).
 [[nodiscard]] AlVal xa_be_leaf_iv_rf_map(auto cfg, auto as, auto pr) {
   if (al_eq(pr, al_sym("bot"))) {
     return al_sym("bot");
@@ -2187,7 +2187,13 @@ template <typename C> inline auto al_reverse(const C& xs) {
     const auto m1 = al_if(al_eq(al_head(al_head(as)), al_sym("var")), [&]() { return al_put(AlMap{}, xa_be_leaf_iv_ckey(cfg, al_nth(int64_t{1}, al_head(as))), al_head(pr)); }, [&]() { return AlMap{}; });
     const auto o2 = al_nth(int64_t{1}, as);
     if (al_eq(al_head(o2), al_sym("var"))) {
-      return xa_be_leaf_iv_env_add(m1, xa_be_leaf_iv_ckey(cfg, al_nth(int64_t{1}, o2)), al_tail(pr));
+      const auto k2 = xa_be_leaf_iv_ckey(cfg, al_nth(int64_t{1}, o2));
+      const auto m2 = xa_be_leaf_iv_env_add(m1, k2, al_tail(pr));
+      if (al_eq(al_get(m2, k2), al_sym("bot"))) {
+        return al_sym("bot");
+      } else {
+        return m2;
+      }
     } else {
       return m1;
     }

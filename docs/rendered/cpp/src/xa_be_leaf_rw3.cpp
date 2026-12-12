@@ -1355,7 +1355,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
     return al_sym("fail");
   } else if ((al_len(al_str(al_head(plan))) >= int64_t{3}) &&
     al_equal(al_sub(al_str(al_head(plan)), int64_t{0}, int64_t{3}), "chk") &&
-    al_has(xa_be_leaf_rw_touched(ref1), bn)) {
+    (al_has(xa_be_leaf_rw_touched(ref1), bn) || al_truthy(xa_be_leaf_rw_nonpre_blk_p(b)))) {
     return al_sym("fail");
   } else {
     return xa_be_leaf_rw_dirty(

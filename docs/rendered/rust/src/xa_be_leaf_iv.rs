@@ -1339,7 +1339,7 @@ pub fn xa_be_leaf_iv_br_info(st: Val, p: Val) -> Val {
     ]
 }
 
-/// Refinement map `key -> AV` for the variable operands of a refined compare pair (or 'bot).
+/// Refinement map `key -> AV` for the variable operands of a refined compare pair (or 'bot when same-key meet is empty).
 pub fn xa_be_leaf_iv_rf_map(cfg: Val, as_: Val, pr: Val) -> Val {
     if al_eq(pr, sym("bot")) {
         sym("bot")
@@ -1353,7 +1353,13 @@ pub fn xa_be_leaf_iv_rf_map(cfg: Val, as_: Val, pr: Val) -> Val {
         };
         let o2 = nth(1, as_);
         if al_eq(head(o2), sym("var")) {
-            xa_be_leaf_iv_env_add(m1, xa_be_leaf_iv_ckey(cfg, nth(1, o2)), tail(pr))
+            let k2 = xa_be_leaf_iv_ckey(cfg, nth(1, o2));
+            let m2 = xa_be_leaf_iv_env_add(m1, k2, tail(pr));
+            if al_eq(m2.get(k2), sym("bot")) {
+                sym("bot")
+            } else {
+                m2
+            }
         } else {
             m1
         }
