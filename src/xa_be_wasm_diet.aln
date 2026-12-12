@@ -1720,7 +1720,8 @@
   (let* ((ovrs0 (xa-append-fast own-base
                   (xa-append-fast (xa-be-wasm-rt-override-routines)
                     (xa-append-fast (xa-be-wasm-bulk-rt-overrides)
-                      (xa-be-wasm-rt-diet-overrides-for caps rt-full-set compact-p ffi-fix-p mcu-p)))))
+                      (xa-append-fast (xa-be-wasm-r5-png-overrides)
+                        (xa-be-wasm-rt-diet-overrides-for caps rt-full-set compact-p ffi-fix-p mcu-p))))))
          (st-pre (xa-be-wasm-overlay-forms ovrs0 st0 t))
          (zb (xa-be-wasm-eb-zero-bloat-overrides caps eb-fmap st-pre))
          (st (if (null zb) st-pre (xa-be-wasm-overlay-forms zb st-pre t)))
