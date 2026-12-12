@@ -598,8 +598,9 @@
              ((fx< n hdr) (values -3 0 0 0 6 0))
              (t (let ((pad (if padded (byte buf p) 0)) (q (if padded (fx+ p 1) p)))
                   (if (fx> (fx+ hdr pad) n) (values -3 0 0 0 1 0)
-                    (values tag sid (fx+ p hdr) (fx- (fx- n hdr) pad)
-                            (fxand (bytes-u32be-at buf q) 2147483647) next)))))))
+                    (let ((prom (fxand (bytes-u32be-at buf q) 2147483647)))
+                      (if (fx= prom 0) (values -3 0 0 0 1 0)
+                        (values tag sid (fx+ p hdr) (fx- (fx- n hdr) pad) prom next)))))))))
         ((7)
          (cond
            ((not (fx= sid 0)) (values -3 0 0 0 1 0))

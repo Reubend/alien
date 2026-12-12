@@ -533,6 +533,12 @@
               (r/Some (make-HmmFitStats ll pi-cnt xi-sum s1)))
             (dense-bw-bwd g pb alpha ll (fx- i 1) (scale-in! d1 (f64/ 1.0 bz) 0 k) w1 b o1 s1))))))
 
+  ;; Validates every categorical observation ID in ids[i..n) lies within [0, d) so direct callers cannot OOB-index em.
+  (def- obs-ids-valid? ((ids i32-vec) (i i64) (n i64) (d i64)) -> bool
+    (if (fx>= i n) t
+      (let ((o (i32-vec-ref ids i)))
+        (if (and (fx>= o 0) (fx< o d)) (obs-ids-valid? ids (fx+ i 1) n d) nil))))
+
   ;; Zero-xi-lattice Rabiner-scaled linear Baum-Welch E-step guarded by both a 1e-40 lane floor and a 1e-50 normalizer floor.
   (def dense-bw-estep ((d i64) (ids i32-vec) (em f64-vec) (a f64-vec) (pi f64-vec)
                        (k i64) (n i64)) -> (r/Option HmmFitStats)
@@ -540,6 +546,7 @@
                   (fx= (f64-vec-len pi) k) (fx= (i32-vec-len ids) n)
                   (p/fits? k k (f64-vec-len a)) (fx= (f64-vec-len a) (fx* k k))
                   (p/fits? k d (f64-vec-len em)) (fx= (f64-vec-len em) (fx* k d))
+                  (obs-ids-valid? ids 0 n d)
                   (dense? pi 0 k) (dense? a 0 (fx* k k)) (dense? em 0 (fx* k d))))
       (r/None)
       (let* ((kk (fx* k k)) (kd (fx* k d)) (nk (fx* n k))

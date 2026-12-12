@@ -68,7 +68,7 @@ Parity: the `iir` and `fir` outputs of Alien, C, Rust, Go and Node are bit-ident
 
 ## Open Compiler Optimization Opportunities
 
-Alien leads `iir`, `fir`, and `resmel` and beats all compiled rivals on `fftconv` and Rust/Go on `resmel8`, while trailing SciPy PocketFFT slightly on `fftconv` (`28.73 ms` vs `27.59 ms`) and C pthreads on `resmel8` (`21.40 ms` vs `19.66 ms`, both Active WIP):
+Alien leads `iir`, `fir`, and `resmel` and beats all compiled rivals on `fftconv` and Rust/Go on `resmel8`, while trailing SciPy PocketFFT slightly on `fftconv` (`28.26 ms` vs `27.65 ms`) and C pthreads on `resmel8` (`20.65 ms` vs `19.68 ms`, both Active WIP):
 
 - **8-core `pmap-vec` return-value cloning and GC pressure (`resmel8`)**: each parallel worker allocates and clones its resampled/mel output slice back into the main heap, adding stop-the-world GC pause overhead on 8-core runs that C pthreads avoid by writing disjoint spans of a shared output buffer.
 - **Scalar `f64` dot-product reductions and 4x4 transpose (`resmel`, `resmel8`, `fftconv`)**: `poly-dot4x4-64` (64-tap polyphase dot product) and `trans-tile4-row` (4x4 tile transpose) currently compile to scalar loops in `-O2`; horizontal AVX2 `f64` reduction vectorization and 4x4 SLP transpose would further reduce both 1-core and 8-core `resmel` and `fftconv` times.

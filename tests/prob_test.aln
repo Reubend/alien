@@ -1,5 +1,6 @@
 ;;; Exhaustive path/joint oracles and Monte Carlo convergence checks for prob.
 (import hmm :as h)
+(import hmm_lattice :as hl)
 (import bayes_net :as b)
 (import mcmc :as mc)
 (import prob_limits :as p)
@@ -458,6 +459,13 @@
               ((not (mh-oracle)) "MH moment or acceptance check failed")
               (t (cat digest " " (sub check 3 (len check))))))))))))
 
+;; Ensures direct callers of dense-bw-estep get None (never an OOB abort) on invalid categorical observation IDs.
+(def- dense-bw-obs-guard? () -> bool
+  (let ((em (f64-vec-make 1 1.0)) (a (f64-vec-make 1 1.0)) (pi (f64-vec-make 1 1.0)))
+    (and (match (hl/dense-bw-estep 1 (i32-vec-make 1 1) em a pi 1 1) ((r/None) t) ((r/Some _) nil))
+         (match (hl/dense-bw-estep 1 (i32-vec-make 1 -1) em a pi 1 1) ((r/None) t) ((r/Some _) nil))
+         (match (hl/dense-bw-estep 1 (i32-vec-make 1 0) em a pi 1 1) ((r/Some _) t) ((r/None) nil)))))
+
 ;; Exposes a short local gate while the full oracle suite also checks long sequences and sampling.
 (def main () -> str
   (let ((h (hmm-corpus 0 "ok")))
@@ -466,6 +474,7 @@
         (if (not (equal "ok" (sub b 0 2))) b
           (let* ((f (fit-oracle)) (long (long-hmm)) (mc (hmc-oracle)))
             (cond ((not (discrete-fit?)) "categorical EM oracle failed")
+              ((not (dense-bw-obs-guard?)) "dense-bw-estep obs-id bounds guard failed")
               ((not (equal "ok" (sub f 0 2))) f) ((not (equal "ok" (sub long 0 2))) long)
               ((not (equal "ok" (sub mc 0 2))) mc)
               (t (cat "HMM=50 BN=34 HMC=4x3000 " (sub mc 259 (len mc)) " SHA256="

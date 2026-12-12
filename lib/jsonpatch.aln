@@ -379,12 +379,11 @@
            ((o1 (!vec jp/JVal)) (vec-blit! xs 0 idx 0 o0)))
       (vec-blit! xs (fx+ idx 1) n idx o1)))
 
-  ;; Direct-recursion unescaped pointer edit (kind: 0=add, 1=remove, 2=replace) on doc without token-list or zipper alloc.
-  ;; Charges exact descend/leaf-cost steps (1 per object, 1 + len per copied array) and bails out before copying if rem is exceeded.
-  ;; Returns (values new-doc steps-used ok?); ok?=nil triggers clean fallback to jp/jpatch-apply-opts.
-  (def- fast-edit ((doc jp/JVal) (p str) (pos i64) (plen i64) (kind i64) (val jp/JVal) (depth i64) (max-d i64) (rem i64)) -> (values jp/JVal i64 bool)
-    (if (or (fx> depth 24) (fx> depth max-d) (fx< rem 1))
-      (values doc 0 nil)
+  ;; Read-only O(depth) check that unescaped pointer p[pos..plen) is a valid target for kind (0=add, 1=remove, 2=replace)
+  ;; without allocating or copying any arrays; used to reject over-budget array ops directly without reference fallback.
+  (def- fast-path-valid? ((doc jp/JVal) (p str) (pos i64) (plen i64) (kind i64) (depth i64) (max-d i64)) -> bool
+    (if (or (fx> depth 24) (fx> depth max-d))
+      nil
       (let* ((sl (bytes-find-byte p pos 47))
              (end (if (fx< sl 0) plen sl))
              (last (fx< sl 0)))
@@ -392,51 +391,87 @@
           ((jp/JObj m)
            (let ((k (sub p pos end)))
              (if last
-               (cond
-                 ((fx= kind 0) (values (jp/JObj (put m k val)) 1 t))
-                 ((fx= kind 1) (if (has m k) (values (jp/JObj (del m k)) 1 t) (values doc 0 nil)))
-                 (t (if (has m k) (values (jp/JObj (put m k val)) 1 t) (values doc 0 nil))))
+               (or (fx= kind 0) (has m k))
                (let ((ch (get m k)))
-                 (if (null ch)
-                   (values doc 0 nil)
-                   (bind ((ch2 jp/JVal) (st i64) (ok bool))
-                       (fast-edit ch p (fx+ sl 1) plen kind val (fx+ depth 1) max-d (fx- rem 1))
-                     (if ok (values (jp/JObj (put m k ch2)) (fx+ st 1) t) (values doc 0 nil))))))))
+                 (if (null ch) nil (fast-path-valid? ch p (fx+ sl 1) plen kind (fx+ depth 1) max-d))))))
           ((jp/JArr xs)
+           (let ((n (len xs)))
+             (if last
+               (if (and (fx= kind 0) (fx= (fx+ pos 1) end) (fx= (byte p pos) 45))
+                 t
+                 (let ((idx (parse-arr-idx p pos end)))
+                   (and (fx>= idx 0) (if (fx= kind 0) (fx<= idx n) (fx< idx n)))))
+               (let ((idx (parse-arr-idx p pos end)))
+                 (if (and (fx>= idx 0) (fx< idx n))
+                   (fast-path-valid? (at xs idx) p (fx+ sl 1) plen kind (fx+ depth 1) max-d)
+                   nil)))))
+          (_ nil)))))
+
+  ;; Direct-recursion unescaped pointer edit (kind: 0=add, 1=remove, 2=replace) on doc without token-list or zipper alloc.
+  ;; Charges exact descend/leaf-cost steps (1 per object, 1 + len per copied array) and rejects over-budget valid paths
+  ;; before copying any array. Returns (values new-doc steps-used code): 1=ok, 0=fallback, -1=max-steps exceeded.
+  (def- fast-edit ((doc jp/JVal) (p str) (pos i64) (plen i64) (kind i64) (val jp/JVal) (depth i64) (max-d i64) (rem i64)) -> (values jp/JVal i64 i64)
+    (cond
+      ((or (fx> depth 24) (fx> depth max-d)) (values doc 0 0))
+      ((fx< rem 1) (values doc 0 (if (fast-path-valid? doc p pos plen kind depth max-d) -1 0)))
+      (t
+       (let* ((sl (bytes-find-byte p pos 47))
+              (end (if (fx< sl 0) plen sl))
+              (last (fx< sl 0)))
+         (match doc
+           ((jp/JObj m)
+            (let ((k (sub p pos end)))
+              (if last
+                (cond
+                  ((fx= kind 0) (values (jp/JObj (put m k val)) 1 1))
+                  ((fx= kind 1) (if (has m k) (values (jp/JObj (del m k)) 1 1) (values doc 0 0)))
+                  (t (if (has m k) (values (jp/JObj (put m k val)) 1 1) (values doc 0 0))))
+                (let ((ch (get m k)))
+                  (if (null ch)
+                    (values doc 0 0)
+                    (bind ((ch2 jp/JVal) (st i64) (rc i64))
+                        (fast-edit ch p (fx+ sl 1) plen kind val (fx+ depth 1) max-d (fx- rem 1))
+                      (if (fx= rc 1) (values (jp/JObj (put m k ch2)) (fx+ st 1) 1) (values doc 0 rc))))))))
+           ((jp/JArr xs)
             (let* ((n (len xs))
                    (cost (fx+ n 1)))
               (cond
-                ((fx> cost rem) (values doc 0 nil))
+                ((fx> cost rem) (values doc 0 (if (fast-path-valid? doc p pos plen kind depth max-d) -1 0)))
                 (last
                  (cond
                    ((fx= kind 0)
                     (if (and (fx= (fx+ pos 1) end) (fx= (byte p pos) 45))
-                      (values (jp/JArr (vec-insert xs n val)) cost t)
+                      (values (jp/JArr (vec-insert xs n val)) cost 1)
                       (let ((idx (parse-arr-idx p pos end)))
                         (if (and (fx>= idx 0) (fx<= idx n))
-                          (values (jp/JArr (vec-insert xs idx val)) cost t)
-                          (values doc 0 nil)))))
+                          (values (jp/JArr (vec-insert xs idx val)) cost 1)
+                          (values doc 0 0)))))
                    ((fx= kind 1)
                     (let ((idx (parse-arr-idx p pos end)))
                       (if (and (fx>= idx 0) (fx< idx n))
-                        (values (jp/JArr (vec-remove xs idx)) cost t)
-                        (values doc 0 nil))))
+                        (values (jp/JArr (vec-remove xs idx)) cost 1)
+                        (values doc 0 0))))
                    (t
                     (let ((idx (parse-arr-idx p pos end)))
                       (if (and (fx>= idx 0) (fx< idx n))
-                        (values (jp/JArr (put xs idx val)) cost t)
-                        (values doc 0 nil))))))
+                        (values (jp/JArr (put xs idx val)) cost 1)
+                        (values doc 0 0))))))
                 (t
                  (let ((idx (parse-arr-idx p pos end)))
                    (if (and (fx>= idx 0) (fx< idx n))
-                     (bind ((ch2 jp/JVal) (st i64) (ok bool))
+                     (bind ((ch2 jp/JVal) (st i64) (rc i64))
                          (fast-edit (at xs idx) p (fx+ sl 1) plen kind val (fx+ depth 1) max-d (fx- rem cost))
-                       (if ok (values (jp/JArr (put xs idx ch2)) (fx+ st cost) t) (values doc 0 nil)))
-                     (values doc 0 nil)))))))
-          (_ (values doc 0 nil))))))
+                       (if (fx= rc 1) (values (jp/JArr (put xs idx ch2)) (fx+ st cost) 1) (values doc 0 rc)))
+                     (values doc 0 0)))))))
+           (_ (values doc 0 0)))))))
+
+  ;; Formats the canonical max-steps error string matching lib/jsonpath.aln so over-budget fast-path rejections
+  ;; return immediately without replaying array copies through the reference path.
+  (def- fast-steps-err ((opts jp/JPatchOpts)) -> (res/Result jp/JVal str)
+    (res/Err (cat "patch exceeds max-steps (" (str (jlex/clamp-opt (jp/jpatchopts-max-steps opts) 1000000000)) ")")))
 
   ;; Fast-path op loop enforcing exact node/depth/step budgets (including ptr-update's +1 base cost);
-  ;; falls back atomically from orig-doc on any non-fast op or budget exhaustion.
+  ;; returns max-steps errors directly without array-copy fallback and falls back atomically on non-fast ops.
   (def- apply-fast-ops ((doc jp/JVal) (ops (list jp/JPatchOp)) (orig-doc jp/JVal) (orig-ops (list jp/JPatchOp))
                         (opts jp/JPatchOpts) (nodes i64) (max-d i64) (steps i64)) -> (res/Result jp/JVal str)
     (if (null ops)
@@ -450,10 +485,12 @@
                       (sz (if (fx>= dr 0) (fast-val-size v (if (fx> dr 8) 8 dr) nodes) -1)))
                  (if (and (fx>= sz 0) (fx<= sz nodes) (fx< (fx+ 1 sz) steps))
                    (let ((rem (fx- steps (fx+ 1 sz))))
-                     (bind ((d2 jp/JVal) (used i64) (ok bool)) (fast-edit doc p 1 plen 2 v 1 max-d rem)
-                       (if (and ok (fx<= used rem))
-                         (apply-fast-ops d2 (cdr ops) orig-doc orig-ops opts (fx- nodes sz) max-d (fx- rem used))
-                         (rb (jp/jpatch-apply-opts orig-doc orig-ops opts)))))
+                     (bind ((d2 jp/JVal) (used i64) (rc i64)) (fast-edit doc p 1 plen 2 v 1 max-d rem)
+                       (cond
+                         ((and (fx= rc 1) (fx<= used rem))
+                          (apply-fast-ops d2 (cdr ops) orig-doc orig-ops opts (fx- nodes sz) max-d (fx- rem used)))
+                         ((fx= rc -1) (fast-steps-err opts))
+                         (t (rb (jp/jpatch-apply-opts orig-doc orig-ops opts))))))
                    (rb (jp/jpatch-apply-opts orig-doc orig-ops opts))))
                (rb (jp/jpatch-apply-opts orig-doc orig-ops opts)))))
           ((jp/PAdd p v)
@@ -463,20 +500,24 @@
                       (sz (if (fx>= dr 0) (fast-val-size v (if (fx> dr 8) 8 dr) nodes) -1)))
                  (if (and (fx>= sz 0) (fx<= sz nodes) (fx< (fx+ 1 sz) steps))
                    (let ((rem (fx- steps (fx+ 1 sz))))
-                     (bind ((d2 jp/JVal) (used i64) (ok bool)) (fast-edit doc p 1 plen 0 v 1 max-d rem)
-                       (if (and ok (fx<= used rem))
-                         (apply-fast-ops d2 (cdr ops) orig-doc orig-ops opts (fx- nodes sz) max-d (fx- rem used))
-                         (rb (jp/jpatch-apply-opts orig-doc orig-ops opts)))))
+                     (bind ((d2 jp/JVal) (used i64) (rc i64)) (fast-edit doc p 1 plen 0 v 1 max-d rem)
+                       (cond
+                         ((and (fx= rc 1) (fx<= used rem))
+                          (apply-fast-ops d2 (cdr ops) orig-doc orig-ops opts (fx- nodes sz) max-d (fx- rem used)))
+                         ((fx= rc -1) (fast-steps-err opts))
+                         (t (rb (jp/jpatch-apply-opts orig-doc orig-ops opts))))))
                    (rb (jp/jpatch-apply-opts orig-doc orig-ops opts))))
                (rb (jp/jpatch-apply-opts orig-doc orig-ops opts)))))
           ((jp/PRemove p)
            (let ((plen (len p)))
              (if (and (fx> plen 0) (fx= (byte p 0) 47) (fx< (bytes-find-byte p 0 126) 0) (fx> steps 1))
                (let ((rem (fx- steps 1)))
-                 (bind ((d2 jp/JVal) (used i64) (ok bool)) (fast-edit doc p 1 plen 1 (jp/JNull) 1 max-d rem)
-                   (if (and ok (fx<= used rem))
-                     (apply-fast-ops d2 (cdr ops) orig-doc orig-ops opts nodes max-d (fx- rem used))
-                     (rb (jp/jpatch-apply-opts orig-doc orig-ops opts)))))
+                 (bind ((d2 jp/JVal) (used i64) (rc i64)) (fast-edit doc p 1 plen 1 (jp/JNull) 1 max-d rem)
+                   (cond
+                     ((and (fx= rc 1) (fx<= used rem))
+                      (apply-fast-ops d2 (cdr ops) orig-doc orig-ops opts nodes max-d (fx- rem used)))
+                     ((fx= rc -1) (fast-steps-err opts))
+                     (t (rb (jp/jpatch-apply-opts orig-doc orig-ops opts))))))
                (rb (jp/jpatch-apply-opts orig-doc orig-ops opts)))))
           (_ (rb (jp/jpatch-apply-opts orig-doc orig-ops opts)))))))
 

@@ -398,7 +398,7 @@
                        (tail (fx- (len wm) 2))
                        (ndims (fxor dims (fxshl 1 59))))
                   (if (f64> adiff (f64* 3.0e8 aapq))
-                    ;; Exact 0-ULP small-angle regime: |tau| > 1.5e8 -> 1 + tau^2 == tau^2 -> tv = apq / diff, c == 1.0 (1 divsd!).
+                    ;; Small-angle regime (<= 1 ULP): |tau| > 1.5e8 -> 1 + tau^2 == tau^2 -> tv = apq / diff, c == 1.0 (1 divsd!).
                     (let* ((tv (f64/ apq diff))
                            ((wm1 !f64-vec) (rot-pair-wm-c1! wm op oq 0 rows tv 0.0 0.0))
                            ((vm1 !f64-vec) (rot-pair-c1! vm vp vq 0 n tv))
