@@ -76,10 +76,34 @@
     (and (check (near v1 3.0 1.0e-6) "extreme mass ratio 1e9:1e-9 elastic rebound")
          (check (f64> (q/dot ub (q/ez)) 0.99) "antiparallel 180-deg hinge recovery"))))
 
+;; Verifies isotropic body world tensor heals admitted off-unit quaternion drift and tight SAP budgets behave identically.
+(def- test-isotropic-tensor-and-sap () -> bool
+  (let* ((s (f64sqrt (f64+ 1.0 9.0e-11))) (z (q/zero)) (id (q/identity))
+         (q0 (q/make-quat (f64* 0.5 s) (f64* 0.5 s) (f64* 0.5 s) (f64* 0.5 s)))
+         (b0 (must (p/p3d-dynamic (c/Sphere 1.0) z q0 z (q/make-v3 1.0 2.0 3.0) 1.0 0.5 0.5)))
+         (w1 (must (p/p3d-step (must (p/p3d-new (vec b0) (vec) z (c/p3d-default-limits))) 0.01 8)))
+         (b1 (must (p/p3d-body-at w1 0)))
+         (q1 (c/collider-orientation (p/body-collider b1)))
+         (iw-got (at (let ((v (if (eq 0 1) (vec) b1))) v) 8))
+         (iw-ref (q/world-tensor q1 (q/make-v3 2.5 2.5 2.5)))
+         (sp (must (p/p3d-dynamic (c/Sphere 0.5) z id z z 1.0 0.5 0.5)))
+         (sf (must (p/p3d-dynamic (c/Sphere 0.5) (q/make-v3 10.0 0.0 0.0) id z z 1.0 0.5 0.5)))
+         (w-p0 (must (p/p3d-new (vec sp sp) (vec) z (must (c/p3d-limits 16 0 0 100 8)))))
+         (w-c0 (must (p/p3d-new (vec sp sp) (vec) z (must (c/p3d-limits 16 0 100 0 8)))))
+         (w-c1-ok (must (p/p3d-new (vec sp sp sf) (vec) z (must (c/p3d-limits 16 0 100 1 8)))))
+         (w-c1-err (must (p/p3d-new (vec sp sp sp) (vec) z (must (c/p3d-limits 16 0 100 1 8))))))
+    (and (check (near (q/v3-x (q/m3-x iw-got)) (q/v3-x (q/m3-x iw-ref)) 1.0e-14) "isotropic iw diag healed")
+         (check (near (q/v3-y (q/m3-x iw-got)) (q/v3-y (q/m3-x iw-ref)) 1.0e-14) "isotropic iw off-diag healed")
+         (check (r/err-p (p/p3d-step w-p0 0.01 8)) "SAP maxp=0 rejects overlapping spheres")
+         (check (r/err-p (p/p3d-step w-c0 0.01 8)) "SAP maxc=0 rejects overlapping spheres")
+         (check (r/ok-p (p/p3d-step w-c1-ok 0.01 8)) "SAP maxc=1 accepts 2 overlapping + 1 separated sphere")
+         (check (r/err-p (p/p3d-step w-c1-err 0.01 8)) "SAP maxc=1 rejects 3 overlapping spheres"))))
+
 ;; Executes all R79 physics3d regression checks across native modes and AArch64.
 (def main () -> str
   (test-unit-or-extreme)
   (test-axis-angle-and-hinge-extreme)
   (test-advance-rotation-underflow)
   (test-world-extremes)
+  (test-isotropic-tensor-and-sap)
   "PHYSICS3D_R79_REGRESS_OK")

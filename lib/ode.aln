@@ -21,7 +21,7 @@
           VerletResult verletresult-p verletresult-t verletresult-q verletresult-v verletresult-dim verletresult-status
           verletresult-nfev
           ode-opts ode-opts-full ode-status-name ode-rk45 ode-rosenbrock ode-rosenbrock-jac ode-verlet
-          define-rk45-3d define-rosenbrock-jac-2d rk45-3d-done rk45-3d-nan-eval)
+          define-rk45-3d define-rosenbrock-jac-2d rk45-3d-done rk45-3d-nan-eval rk45-3d-err2-safe)
 
   (import result :as res)
   (import ode_core :as oc)
@@ -149,9 +149,29 @@
                  (f64-vec-make 15 0.0) 0 y0) 1 y1) 2 y2) 3 k00) 4 k01) 5 k02)))
       (rk/rk45-3d-nan-skip rhs-fn tc h tmp)))
 
+  ;; Scale-safe single-component error ratio (h * ee) / s avoiding intermediate overflow/underflow and 0/0.
+  (def- err-ratio-safe ((h f64) (ee f64) (s f64)) -> f64
+    (if (f64= ee 0.0) 0.0
+      (let ((he (f64* h ee)))
+        (if (and (f64= (f64- he he) 0.0) (f64> (oc/absf he) 1.0e-280))
+          (f64/ he s)
+          (f64* h (f64/ ee s))))))
+
+  ;; Scale-safe squared RMS error norm for extreme scales or step sizes outside the 1-division fast path.
+  (def rk45-3d-err2-safe ((h f64) (ee0 f64) (ee1 f64) (ee2 f64) (s0 f64) (s1 f64) (s2 f64)) -> f64
+    (let* ((q0 (err-ratio-safe h ee0 s0)) (q1 (err-ratio-safe h ee1 s1)) (q2 (err-ratio-safe h ee2 s2))
+           (ss (f64+ (f64+ (f64* q0 q0) (f64* q1 q1)) (f64* q2 q2))))
+      (if (or (and (f64= (f64- ss ss) 0.0) (f64> ss 1.0e-280)) (f64= ss 0.0))
+        (f64* 0.3333333333333333 ss)
+        (let ((mx (oc/maxf (oc/maxf (oc/absf q0) (oc/absf q1)) (oc/absf q2))))
+          (if (or (f64= mx 0.0) (not (f64= (f64- mx mx) 0.0)))
+            (f64* mx mx)
+            (let ((r0 (f64/ q0 mx)) (r1 (f64/ q1 mx)) (r2 (f64/ q2 mx)))
+              (f64* (f64* mx mx) (f64* 0.3333333333333333 (f64+ (f64+ (f64* r0 r0) (f64* r1 r1)) (f64* r2 r2))))))))))
+
   ;; Compile-time specialized 3D Dormand-Prince RK45 generator over `(t y0 y1 y2)` and `(e0 e1 e2)`.
   ;; Keeps all 8 loop-carried state floats (tc h0 y0 y1 y2 k00 k01 k02) in XMM registers xmm0..xmm7 with ZERO f64-vec-set
-  ;; calls inside the integration loop, 1-division batched error norm, and 1-Newton-step deg-6 err2^(-1/10) (13-digit exact).
+  ;; calls inside the integration loop, 1-division batched error norm, and 1-Newton-step deg-7 Chebyshev err2^(-1/10) (~5e-15).
   (defmacro define-rk45-3d (name vars rhs-exprs)
     (let ((tv (nth 0 vars)) (v0 (nth 1 vars)) (v1 (nth 2 vars)) (v2 (nth 3 vars))
           (e0 (nth 0 rhs-exprs)) (e1 (nth 1 rhs-exprs)) (e2 (nth 2 rhs-exprs))
@@ -209,13 +229,14 @@
                        (__rk_k50 (let ((,tv (f64+ __rk_tc __rk_h)) (,v0 __rk_x50) (,v1 __rk_x51) (,v2 __rk_x52)) ,e0))
                        (__rk_k51 (let ((,tv (f64+ __rk_tc __rk_h)) (,v0 __rk_x50) (,v1 __rk_x51) (,v2 __rk_x52)) ,e1))
                        (__rk_k52 (let ((,tv (f64+ __rk_tc __rk_h)) (,v0 __rk_x50) (,v1 __rk_x51) (,v2 __rk_x52)) ,e2))
+                       (__rk_f5 (f64+ (f64- __rk_x50 __rk_x50) (f64+ (f64- __rk_x51 __rk_x51) (f64- __rk_x52 __rk_x52))))
                        (__rk_yn0 (f64+ __rk_y0 (f64* (f64+ (f64+ (f64+ (f64+ (f64* 0.09114583333333333 __rk_k00) (f64* 0.44923629829290207 __rk_k20)) (f64* 0.6510416666666666 __rk_k30)) (f64* -0.322376179245283 __rk_k40)) (f64* 0.13095238095238096 __rk_k50)) __rk_h)))
                        (__rk_yn1 (f64+ __rk_y1 (f64* (f64+ (f64+ (f64+ (f64+ (f64* 0.09114583333333333 __rk_k01) (f64* 0.44923629829290207 __rk_k21)) (f64* 0.6510416666666666 __rk_k31)) (f64* -0.322376179245283 __rk_k41)) (f64* 0.13095238095238096 __rk_k51)) __rk_h)))
                        (__rk_yn2 (f64+ __rk_y2 (f64* (f64+ (f64+ (f64+ (f64+ (f64* 0.09114583333333333 __rk_k02) (f64* 0.44923629829290207 __rk_k22)) (f64* 0.6510416666666666 __rk_k32)) (f64* -0.322376179245283 __rk_k42)) (f64* 0.13095238095238096 __rk_k52)) __rk_h)))
                        (__rk_k60 (let ((,tv (f64+ __rk_tc __rk_h)) (,v0 __rk_yn0) (,v1 __rk_yn1) (,v2 __rk_yn2)) ,e0))
                        (__rk_k61 (let ((,tv (f64+ __rk_tc __rk_h)) (,v0 __rk_yn0) (,v1 __rk_yn1) (,v2 __rk_yn2)) ,e1))
                        (__rk_k62 (let ((,tv (f64+ __rk_tc __rk_h)) (,v0 __rk_yn0) (,v1 __rk_yn1) (,v2 __rk_yn2)) ,e2))
-                       (__rk_ok6 (f64= (f64+ (f64+ (f64- __rk_yn0 __rk_yn0) (f64- __rk_yn1 __rk_yn1)) (f64+ (f64- __rk_yn2 __rk_yn2) (f64+ (f64- __rk_k60 __rk_k60) (f64+ (f64- __rk_k61 __rk_k61) (f64- __rk_k62 __rk_k62))))) 0.0)))
+                       (__rk_ok6 (f64= (f64+ __rk_f5 (f64+ (f64+ (f64- __rk_yn0 __rk_yn0) (f64- __rk_yn1 __rk_yn1)) (f64+ (f64- __rk_yn2 __rk_yn2) (f64+ (f64- __rk_k60 __rk_k60) (f64+ (f64- __rk_k61 __rk_k61) (f64- __rk_k62 __rk_k62)))))) 0.0)))
                   (if (not __rk_ok6)
                     (let ((__rk_sk (fx+ __rk_skip (f64->int (ode/rk45-3d-nan-eval ,rhs-fn __rk_tc __rk_h __rk_y0 __rk_y1 __rk_y2 __rk_k00 __rk_k01 __rk_k02)))))
                       (,lp __rk_st t __rk_na (fx+ __rk_nr 1) __rk_maxst __rk_sk
@@ -230,26 +251,22 @@
                            (__rk_s0 (f64+ __rk_at (f64* (if (f64> __rk_ay0 __rk_ayn0) __rk_ay0 __rk_ayn0) __rk_rt)))
                            (__rk_s1 (f64+ __rk_at (f64* (if (f64> __rk_ay1 __rk_ayn1) __rk_ay1 __rk_ayn1) __rk_rt)))
                            (__rk_s2 (f64+ __rk_at (f64* (if (f64> __rk_ay2 __rk_ayn2) __rk_ay2 __rk_ayn2) __rk_rt)))
-                           (__rk_p01 (f64* __rk_s0 __rk_s1))
-                           (__rk_p012 (f64* __rk_p01 __rk_s2))
-                           (__rk_ssq (if (and (f64> __rk_p012 1.0e-100) (f64< __rk_p012 1.0e100))
-                                       (let* ((__rk_inv (f64/ 1.0 __rk_p012))
-                                              (__rk_q0 (f64* __rk_ee0 (f64* (f64* __rk_s1 __rk_s2) __rk_inv)))
-                                              (__rk_q1 (f64* __rk_ee1 (f64* (f64* __rk_s0 __rk_s2) __rk_inv)))
-                                              (__rk_q2 (f64* __rk_ee2 (f64* __rk_p01 __rk_inv))))
-                                         (f64+ (f64+ (f64* __rk_q0 __rk_q0) (f64* __rk_q1 __rk_q1)) (f64* __rk_q2 __rk_q2)))
-                                       (let ((__rk_q0 (if (and (f64= __rk_ee0 0.0) (f64= __rk_s0 0.0)) 0.0 (f64/ __rk_ee0 __rk_s0)))
-                                             (__rk_q1 (if (and (f64= __rk_ee1 0.0) (f64= __rk_s1 0.0)) 0.0 (f64/ __rk_ee1 __rk_s1)))
-                                             (__rk_q2 (if (and (f64= __rk_ee2 0.0) (f64= __rk_s2 0.0)) 0.0 (f64/ __rk_ee2 __rk_s2))))
-                                         (f64+ (f64+ (f64* __rk_q0 __rk_q0) (f64* __rk_q1 __rk_q1)) (f64* __rk_q2 __rk_q2)))))
-                           (__rk_err2 (f64* (f64* (f64* __rk_h __rk_h) 0.3333333333333333) __rk_ssq))
+                           (__rk_smin (let ((__rk_t (if (f64< __rk_s0 __rk_s1) __rk_s0 __rk_s1))) (if (f64< __rk_t __rk_s2) __rk_t __rk_s2)))
+                           (__rk_smax (let ((__rk_t (if (f64> __rk_s0 __rk_s1) __rk_s0 __rk_s1))) (if (f64> __rk_t __rk_s2) __rk_t __rk_s2)))
+                           (__rk_err2 (if (and (f64> __rk_smin 1.0e-100) (f64< __rk_smax 1.0e100) (f64> __rk_ah 1.0e-100) (f64< __rk_ah 1.0e100))
+                                        (let* ((__rk_p01 (f64* __rk_s0 __rk_s1)) (__rk_inv (f64/ 1.0 (f64* __rk_p01 __rk_s2)))
+                                               (__rk_q0 (f64* (f64* __rk_h __rk_ee0) (f64* (f64* __rk_s1 __rk_s2) __rk_inv)))
+                                               (__rk_q1 (f64* (f64* __rk_h __rk_ee1) (f64* (f64* __rk_s0 __rk_s2) __rk_inv)))
+                                               (__rk_q2 (f64* (f64* __rk_h __rk_ee2) (f64* __rk_p01 __rk_inv))))
+                                          (f64* 0.3333333333333333 (f64+ (f64+ (f64* __rk_q0 __rk_q0) (f64* __rk_q1 __rk_q1)) (f64* __rk_q2 __rk_q2))))
+                                        (ode/rk45-3d-err2-safe __rk_h __rk_ee0 __rk_ee1 __rk_ee2 __rk_s0 __rk_s1 __rk_s2)))
                            (__rk_inv10 (if (and (f64> __rk_err2 0.00390625) (f64< __rk_err2 4.0))
-                                         (let* ((__rk_sc1 (if (f64< __rk_err2 0.0625) 16.0 (if (f64< __rk_err2 0.25) 4.0 (if (f64> __rk_err2 1.0) 0.25 1.0))))
-                                                (__rk_f1 (if (f64< __rk_err2 0.0625) 1.3195079107728942 (if (f64< __rk_err2 0.25) 1.148698354997035 (if (f64> __rk_err2 1.0) 0.8705505632961241 1.0))))
+                                         (let* ((__rk_sc1 (if (f64< __rk_err2 0.015625) 64.0 (if (f64< __rk_err2 0.0625) 16.0 (if (f64< __rk_err2 0.25) 4.0 (if (f64> __rk_err2 1.0) 0.25 1.0)))))
+                                                (__rk_f1 (if (f64< __rk_err2 0.015625) 1.5157165665103982 (if (f64< __rk_err2 0.0625) 1.3195079107728942 (if (f64< __rk_err2 0.25) 1.148698354997035 (if (f64> __rk_err2 1.0) 0.8705505632961241 1.0)))))
                                                 (__rk_m1 (f64* __rk_err2 __rk_sc1)) (__rk_lo (f64< __rk_m1 0.5))
                                                 (__rk_m (if __rk_lo (f64* __rk_m1 2.0) __rk_m1)) (__rk_ff (if __rk_lo (f64* __rk_f1 1.0717734625362931) __rk_f1))
                                                 (__rk_d (f64- __rk_m 0.75))
-                                                (__rk_g0 (f64+ 1.0291860089494398 (f64* __rk_d (f64+ -0.13722480119325864 (f64* __rk_d (f64+ 0.10063152087505634 (f64* __rk_d (f64+ -0.09392275281671925 (f64* __rk_d (f64+ 0.09705351124394322 (f64* __rk_d (f64+ -0.10611183896004458 (f64* __rk_d 0.1202600841547172)))))))))))))
+                                                (__rk_g0 (f64+ 1.0291859851411929 (f64* __rk_d (f64+ -0.1372247724976934 (f64* __rk_d (f64+ 0.10064368361247222 (f64* __rk_d (f64+ -0.09393740310784082 (f64* __rk_d (f64+ 0.09609552947881639 (f64* __rk_d (f64+ -0.104958273847501 (f64* __rk_d (f64+ 0.14383719636680325 (f64* __rk_d -0.16809967760491418)))))))))))))))
                                                 (__rk_g02 (f64* __rk_g0 __rk_g0)) (__rk_g04 (f64* __rk_g02 __rk_g02)) (__rk_g05 (f64* __rk_g04 __rk_g0))
                                                 (__rk_g1 (f64* __rk_g0 (f64- 1.1 (f64* 0.1 (f64* __rk_m (f64* __rk_g05 __rk_g05)))))))
                                            (f64* __rk_g1 __rk_ff))
