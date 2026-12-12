@@ -57,10 +57,9 @@
 (def- rl-case ((nm str) cs) -> (list str)
   (if (equal (car (car cs)) nm) (car cs) (rl-case nm (cdr cs))))
 
-;; Runs every case.
-(def main () -> (list bool) (!io !fs !exec)
-  (let* ((dir (cat "/tmp/alien_t21_refine_" (str (sys-time-ns))))
-         (_md (sys-exec (list "/bin/mkdir" "-m" "700" "-p" dir) ""))
+;; Runs every refinement hygiene case inside `dir`.
+(def- rl-body ((dir str)) -> (list bool) (!io !fs !exec)
+  (let* ((_md (sys-exec (list "/bin/mkdir" "-m" "700" "-p" dir) ""))
          (cs (rl-cases))
          (hy "calls pos-p, which a local binding of the same name shadows there; rename that local"))
     (list (rl-check dir (rl-case "h-alias" cs) (cat "expanded in def f " hy) (cat "expanded in def f " hy))
@@ -78,3 +77,10 @@
       (rl-check dir (rl-case "bad-veclit" cs) "\n4\n" "Contract violation")
       (rl-check dir (rl-case "bad-internal" cs) "Forbidden internal compiler op in user code: __xa_b_car"
         "__xa_b_car"))))
+
+;; Runs every case, cleaning up the scratch directory afterwards.
+(def main () -> (list bool) (!io !fs !exec !try)
+  (let* ((dir (cat "/tmp/alien_t21_refine_" (str (sys-time-ns))))
+         (res (xa-try (lambda () (rl-body dir))))
+         (_rm (sys-exec (list "rm" "-rf" "--" dir) "")))
+    (if (eq (at res 0) 'ok) (at res 1) (error (at res 1)))))

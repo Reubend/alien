@@ -87,10 +87,9 @@
 (def- xd-val ((out str) (v str)) -> bool
   (xd-has (cat "\n" out) (cat "\n" v "\n")))
 
-;; Runs every build and checks its value or diagnostic.
-(def main () -> (list bool) (!io !fs !exec)
-  (let* ((dir (cat "/tmp/alien_t21_dyn_xu_" (str (sys-time-ns))))
-         (_md (sys-exec (list "/bin/mkdir" "-m" "700" "-p" dir) ""))
+;; Runs every two-unit XAO build inside `dir` and returns its assertion results.
+(def- xd-body ((dir str)) -> (list bool) (!io !fs !exec)
+  (let* ((_md (sys-exec (list "/bin/mkdir" "-m" "700" "-p" dir) ""))
          (dead "return expected (lseq ( dyn:store ())), got"))
     (list (xd-val (xd-run2 dir "s1" (xd-seq-unit) (xd-seq-ok)) "84")
       (xd-has (xd-run2 dir "s2" (xd-seq-unit) (xd-seq-bad)) "let binding expected struct: dyn:seq|((\"elem\" . str))")
@@ -102,3 +101,10 @@
       (xd-has (xd-run2 dir "n5" (xd-adt-unit "") (xd-null-lex)) dead)
       (xd-val (xd-run2 dir "a1" (xd-acc-unit) (xd-acc-use)) "44")
       (xd-has (xd-run2 dir "a2" (xd-acc-unit) (xd-acc-open)) "cannot infer the receiver type of trait method mix"))))
+
+;; Runs every build and checks its value or diagnostic, cleaning up the scratch directory afterwards.
+(def main () -> (list bool) (!io !fs !exec !try)
+  (let* ((dir (cat "/tmp/alien_t21_dyn_xu_" (str (sys-time-ns))))
+         (res (xa-try (lambda () (xd-body dir))))
+         (_rm (sys-exec (list "rm" "-rf" "--" dir) "")))
+    (if (eq (at res 0) 'ok) (at res 1) (error (at res 1)))))

@@ -274,11 +274,9 @@
              (cat "256-bit arm retires " (cat (str i4) (cat " vs fallback " (cat (str i2) " instructions (same result)"))))
              (cat (vec-ref r4 1) " / " (vec-ref r2 1)))))))))
 
-;; Runs every check from the repository root and exits 0 only when all of them pass.
-(def xa-cli-main () -> i64 (!io !exec !fs !fs-ro)
-  (let* ((args (cdr (sys-argv)))
-         (work (if (pairp args) (car (reverse args)) (sh/mktemp-dir "avx2v4f64")))
-         (_mk (sh/mkdir-p work))
+;; Runs every check inside `work`.
+(def- run-suite ((work str)) -> i64 (!io !exec !fs !fs-ro)
+  (let* ((_mk (sh/mkdir-p work))
          (alien (env-or "ALIEN" "build/alien"))
          (comp (env-or "COMPILER" "build/alien-compiler"))
          (evalb (env-or "EVAL" "build/alien-eval"))
@@ -326,3 +324,10 @@
                    (fx+ (fx+ (fx+ f-ev f-a64) (fx+ f-wa f-iv)) (fx+ (fx+ f-al f-dis) (fx+ f-pf f-gp))))))
     (print (if (fx= tot 0) "avx2_v4f64_test: PASS" (cat "avx2_v4f64_test: FAIL (" (cat (str tot) " check(s))"))))
     (if (fx= tot 0) 0 1)))
+
+;; Runs every check from the repository root and exits 0 only when all of them pass.
+(def xa-cli-main () -> i64 (!io !exec !fs !fs-ro !try)
+  (let ((args (cdr (sys-argv))))
+    (if (pairp args)
+      (run-suite (car (reverse args)))
+      (sh/with-temp-dir "avx2v4f64" run-suite))))

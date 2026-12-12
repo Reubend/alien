@@ -361,11 +361,9 @@
                "xa-air-verify-str rejects parsed closed-world attr" (cat (vec-ref r-cw 1) (vec-ref r-cw 2)))))
     (fx+ f1 (fx+ f2 (fx+ f2b (fx+ f3 (fx+ f4 (fx+ f5 f6))))))))
 
-;; Run all W13-B static, selftest and negative MIR verifier checks.
-(def xa-cli-main () -> i64 (!io !exec !fs !fs-ro)
-  (let* ((args (cdr (sys-argv)))
-         (work (if (pairp args) (car (reverse args)) (sh/mktemp-dir "w13bsite")))
-         (_mk (sh/mkdir-p work))
+;; Run all W13-B static, selftest and negative MIR verifier checks inside `work`.
+(def- run-suite ((work str)) -> i64 (!io !exec !fs !fs-ro)
+  (let* ((_mk (sh/mkdir-p work))
          (comp (env-or "COMPILER" "build/alien-compiler"))
          (irv (env-or "IRV" "build/alien-ir-verify"))
          (f1 (check-static-sites))
@@ -379,3 +377,10 @@
          (fails (fx+ f1 (fx+ f2 (fx+ f3 (fx+ f4 (fx+ f4c f5)))))))
     (print (if (fx= fails 0) "w13b_layout_sites_test: PASS" (cat "w13b_layout_sites_test: FAIL (" (cat (str fails) ")"))))
     (if (fx= fails 0) 0 1)))
+
+;; Run all W13-B static, selftest and negative MIR verifier checks.
+(def xa-cli-main () -> i64 (!io !exec !fs !fs-ro !try)
+  (let ((args (cdr (sys-argv))))
+    (if (pairp args)
+      (run-suite (car (reverse args)))
+      (sh/with-temp-dir "w13bsite" run-suite))))

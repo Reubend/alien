@@ -682,12 +682,9 @@
          (ev-out (if (fx>= (len (vec-ref evr 1)) (len base)) (sub (vec-ref evr 1) 0 (len base)) (vec-ref evr 1))))
     (fx+ f-o2 (fx+ f-gc (fx+ f-acr (cmp-run "alien-eval == x86-64 -O1" (cons (fx= (vec-ref evr 0) 0) ev-out) base))))))
 
-;; Entry point: writes the corpus and harness, then runs the IR, verifier, parity, opcode, fixture, trap and
-;; benchmark gates.
-(def xa-cli-main () -> i64 (!io !exec !fs)
-  (let* ((args (sys-argv))
-         (work (if (and (pairp args) (pairp (cdr args))) (nth 1 args) "/tmp/alien_p11_autovec_v4_wasm_simd_test"))
-         (_mk (sh/mkdir-p work))
+;; Writes the corpus and harness into `work` and runs all gates.
+(def- run-suite ((work str)) -> i64 (!io !exec !fs)
+  (let* ((_mk (sh/mkdir-p work))
          (alien (env-or "ALIEN" "build/alien"))
          (comp (env-or "COMPILER" "build/alien-compiler"))
          (evalb (env-or "EVAL" "build/alien-eval"))
@@ -712,3 +709,11 @@
     (print (if (fx= tot 0) "p11_autovec_v4_wasm_simd_test: PASS"
              (cat "p11_autovec_v4_wasm_simd_test: FAIL (" (cat (str tot) " check(s))"))))
     (if (fx= tot 0) 0 1)))
+
+;; Entry point: writes the corpus and harness, then runs the IR, verifier, parity, opcode, fixture, trap and
+;; benchmark gates.
+(def xa-cli-main () -> i64 (!io !exec !fs !fs-ro !try)
+  (let ((args (sys-argv)))
+    (if (and (pairp args) (pairp (cdr args)))
+      (run-suite (nth 1 args))
+      (sh/with-temp-dir "alien_p11_autovec_v4_wasm_simd_test" run-suite))))

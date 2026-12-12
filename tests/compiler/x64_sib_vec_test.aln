@@ -201,11 +201,9 @@
       (fx+ f1 (ck (fx= got want) (cat "raw-MIR SIB fixture disasm (" (cat lbl (cat "): " (cat (str got) (cat " / " (cat (str want) " SIB moves"))))))
                 "")))))
 
-;; Runs every check from the repository root and exits 0 only when all of them pass.
-(def xa-cli-main () -> i64 (!io !exec !fs !fs-ro)
-  (let* ((args (cdr (sys-argv)))
-         (work (if (pairp args) (car (reverse args)) (sh/mktemp-dir "x64sibvec")))
-         (_mk (sh/mkdir-p work))
+;; Runs every check inside `work`.
+(def- run-suite ((work str)) -> i64 (!io !exec !fs !fs-ro)
+  (let* ((_mk (sh/mkdir-p work))
          (alien (env-or "ALIEN" "build/alien"))
          (comp (env-or "COMPILER" "build/alien-compiler"))
          (evalb (env-or "EVAL" "build/alien-eval"))
@@ -242,3 +240,10 @@
          (tot (fx+ f-o1 (fx+ f-o2 (fx+ f-gc (fx+ f-ev (fx+ f-a64 (fx+ f-iv (fx+ f-dis (fx+ f-fx f-fy))))))))))
     (print (if (fx= tot 0) "x64_sib_vec_test: PASS" (cat "x64_sib_vec_test: FAIL (" (cat (str tot) " check(s))"))))
     (if (fx= tot 0) 0 1)))
+
+;; Runs every check from the repository root and exits 0 only when all of them pass.
+(def xa-cli-main () -> i64 (!io !exec !fs !fs-ro !try)
+  (let ((args (cdr (sys-argv))))
+    (if (pairp args)
+      (run-suite (car (reverse args)))
+      (sh/with-temp-dir "x64sibvec" run-suite))))

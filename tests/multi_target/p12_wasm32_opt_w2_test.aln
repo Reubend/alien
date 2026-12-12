@@ -246,6 +246,6 @@
     0))
 
 ;; Use an isolated scratch directory for generated Alien, JavaScript and Wasm files.
-(def xa-cli-main () -> i64 (!fs !io !exec)
-  (let ((dir (sh/mktemp-dir "alien-wasm-opt-w2")))
-    (if (stringp dir) (p12-suite dir) (error "could not create test directory"))))
+(def xa-cli-main () -> i64 (!fs !fs-ro !io !exec !try)
+  (sh/with-temp-dir "alien-wasm-opt-w2"
+    (lambda ((dir str)) -> i64 (p12-suite dir))))

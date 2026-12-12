@@ -795,14 +795,14 @@
       0)))
 
 ;; Main entrypoint executing all 5 cross-pillar verification suites inside a clean temp directory.
-(def main () -> i64 (!io !fs !fs-ro !exec)
-  (let* ((tmp (sh/mktemp-dir "adsp-xpillar-test"))
-         (_0 (sh/mkdir-p tmp))
-         (_1 (test-os-media-c11-and-carryover tmp))
-         (_2 (test-a64-seqlock-litmus tmp))
-         (_3 (test-os-media-bridge-pure))
-         (_4 (test-web-audio-dsp tmp))
-         (_5 (test-games-spatial-demo tmp)))
-    (progn
-      (print "ALL CROSS-PILLAR TESTS PASSED")
-      0)))
+(def main () -> i64 (!io !fs !fs-ro !exec !try)
+  (sh/with-temp-dir "adsp-xpillar-test"
+    (lambda ((tmp str)) -> i64
+      (let* ((_1 (test-os-media-c11-and-carryover tmp))
+             (_2 (test-a64-seqlock-litmus tmp))
+             (_3 (test-os-media-bridge-pure))
+             (_4 (test-web-audio-dsp tmp))
+             (_5 (test-games-spatial-demo tmp)))
+        (progn
+          (print "ALL CROSS-PILLAR TESTS PASSED")
+          0)))))

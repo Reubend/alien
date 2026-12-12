@@ -1194,11 +1194,9 @@
           "wave-base byte-identity for call.rt, call.clo & boxed public 12-f64 entry"
           (cat (vec-ref cn 2) (vec-ref cb 2) (vec-ref cm 1) (vec-ref cm 2)))))))
 
-;; Run all W13-B end-to-end execution, parity, XAO, 0 B/call, stack-guard, MIR verifier, Win64 & Wasm32 checks.
-(def xa-cli-main () -> i64 (!io !exec !fs !fs-ro)
-  (let* ((args (cdr (sys-argv)))
-         (work (if (pairp args) (car (reverse args)) (sh/mktemp-dir "w13b")))
-         (_mk (sh/mkdir-p work))
+;; Run all W13-B checks inside `work`.
+(def- run-suite ((work str)) -> i64 (!io !exec !fs !fs-ro)
+  (let* ((_mk (sh/mkdir-p work))
          (alien (env-or "ALIEN" "build/alien"))
          (comp (env-or "COMPILER" "build/alien-compiler"))
          (irv (env-or "IRV" "build/alien-ir-verify"))
@@ -1313,3 +1311,10 @@
          (fails (fx+ f1 (fx+ f2 (fx+ f3 (fx+ f3b (fx+ f3c (fx+ f3d (fx+ f4 (fx+ f5 (fx+ f5b (fx+ f6 (fx+ f7 (fx+ f8 (fx+ f9 (fx+ f10 (fx+ f11 (fx+ f12 (fx+ f13 (fx+ f14 (fx+ f15 (fx+ f16 (fx+ f17 f18)))))))))))))))))))))))
     (print (if (fx= fails 0) "w13b_mv_f64_abi_test: PASS" (cat "w13b_mv_f64_abi_test: FAIL (" (cat (str fails) ")"))))
     (if (fx= fails 0) 0 1)))
+
+;; Run all W13-B end-to-end execution, parity, XAO, 0 B/call, stack-guard, MIR verifier, Win64 & Wasm32 checks.
+(def xa-cli-main () -> i64 (!io !exec !fs !fs-ro !try)
+  (let ((args (cdr (sys-argv))))
+    (if (pairp args)
+      (run-suite (car (reverse args)))
+      (sh/with-temp-dir "w13b" run-suite))))

@@ -91,11 +91,9 @@
                 (cat (vec-ref rr 1) (vec-ref rr 2)))))
       (check-runs alien qemu work src ref (cdr fls) (fx+ i 1) (fx+ acc f)))))
 
-;; Runs every check; exits nonzero on any failure.
-(def xa-cli-main () -> i64 (!io !exec !fs !fs-ro)
-  (let* ((args (cdr (sys-argv)))
-         (work (if (pairp args) (car (reverse args)) (sh/mktemp-dir "w13acspmt")))
-         (_mk (sh/mkdir-p work))
+;; Runs every check inside `work`; exits nonzero on any failure.
+(def- run-suite ((work str)) -> i64 (!io !exec !fs !fs-ro)
+  (let* ((_mk (sh/mkdir-p work))
          (alien (env-or "ALIEN" "build/alien"))
          (src (join-path work "csp_stress.aln"))
          (_w (write-file src (kernel)))
@@ -116,3 +114,10 @@
          (fails (fx+ f-obj (fx+ f-site (fx+ f-ref f-run)))))
     (print (if (fx= fails 0) "w13a_csp_targets_test: PASS" (cat "w13a_csp_targets_test: FAIL (" (cat (str fails) ")"))))
     (if (fx= fails 0) 0 1)))
+
+;; Runs every check; exits nonzero on any failure.
+(def xa-cli-main () -> i64 (!io !exec !fs !fs-ro !try)
+  (let ((args (cdr (sys-argv))))
+    (if (pairp args)
+      (run-suite (car (reverse args)))
+      (sh/with-temp-dir "w13acspmt" run-suite))))

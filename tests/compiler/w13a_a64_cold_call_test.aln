@@ -657,11 +657,9 @@
                 (cdr rr))))
       (check-forgeries comp irv work d (cdr cs) (fx+ acc f)))))
 
-;; Runs every W13-A check; exits nonzero on any failure.
-(def xa-cli-main () -> i64 (!io !exec !fs !fs-ro)
-  (let* ((args (cdr (sys-argv)))
-         (work (if (pairp args) (car (reverse args)) (sh/mktemp-dir "w13acsp")))
-         (_mk (sh/mkdir-p work))
+;; Runs every W13-A check inside `work`.
+(def- run-suite ((work str)) -> i64 (!io !exec !fs !fs-ro)
+  (let* ((_mk (sh/mkdir-p work))
          (alien (env-or "ALIEN" "build/alien"))
          (comp (env-or "COMPILER" "build/alien-compiler"))
          (irv (env-or "IRV" "build/alien-ir-verify"))
@@ -678,3 +676,10 @@
          (fails (fx+ f-st (fx+ f-bs (fx+ f-run f-ev)))))
     (print (if (fx= fails 0) "w13a_a64_cold_call_test: PASS" (cat "w13a_a64_cold_call_test: FAIL (" (cat (str fails) ")"))))
     (if (fx= fails 0) 0 1)))
+
+;; Runs every W13-A check; exits nonzero on any failure.
+(def xa-cli-main () -> i64 (!io !exec !fs !fs-ro !try)
+  (let ((args (cdr (sys-argv))))
+    (if (pairp args)
+      (run-suite (car (reverse args)))
+      (sh/with-temp-dir "w13acsp" run-suite))))

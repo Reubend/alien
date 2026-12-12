@@ -349,11 +349,9 @@
                (cat "us -O2=" (cat (str (fx/ (car v2) 1000)) (cat "us speedup=" (cat (ratio (car v1) (car v2)) "x")))))))))
       (bench-rows (cdr names) (cdr v1) (cdr v2)))))
 
-;; Entry point: corpus IR / verifier / parity / disassembly checks, the backend fixture and the microbenchmark.
-(def xa-cli-main () -> i64 (!io !exec !fs)
-  (let* ((args (cdr (sys-argv)))
-         (work (if (pairp args) (car (reverse args)) (sh/mktemp-dir "p13sds")))
-         (_mk (sh/mkdir-p work))
+;; Runs corpus IR / verifier / parity / disassembly checks, the backend fixture and the microbenchmark inside `work`.
+(def- run-suite ((work str)) -> i64 (!io !exec !fs)
+  (let* ((_mk (sh/mkdir-p work))
          (alien (env-or "ALIEN" "build/alien"))
          (comp (env-or "COMPILER" "build/alien-compiler"))
          (evalb (env-or "EVAL" "build/alien-eval"))
@@ -396,3 +394,10 @@
          (tot (fx+ f-ir (fx+ f-iv1 (fx+ f-iv2 (fx+ f-o1 (fx+ f-o2 (fx+ f-gc (fx+ f-ev (fx+ f-dis (fx+ f-xt (fx+ f-fx f-bn))))))))))))
     (print (if (fx= tot 0) "p13_slp_divsqrt_test: PASS" (cat "p13_slp_divsqrt_test: FAIL (" (cat (str tot) " check(s))"))))
     (if (fx= tot 0) 0 1)))
+
+;; Entry point: corpus IR / verifier / parity / disassembly checks, the backend fixture and the microbenchmark.
+(def xa-cli-main () -> i64 (!io !exec !fs !fs-ro !try)
+  (let ((args (cdr (sys-argv))))
+    (if (pairp args)
+      (run-suite (car (reverse args)))
+      (sh/with-temp-dir "p13sds" run-suite))))

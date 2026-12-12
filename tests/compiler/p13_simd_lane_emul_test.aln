@@ -146,11 +146,9 @@
     (ck (fx= rc 42) (cat tgt ": " (str (length cs)) " lane-emulated SIMD cases match the expected words")
       (cat "result " (str rc) "; failing: " (string-join bad ", ")))))
 
-;; Entry point: x86-64, alien-air-eval and (with qemu-aarch64) AArch64 full / fast RA.
-(def xa-cli-main () -> i64 (!io !exec !fs)
-  (let* ((args (cdr (sys-argv)))
-         (work (if (pairp args) (car (reverse args)) (sh/mktemp-dir "p13le")))
-         (_mk (sh/mkdir-p work))
+;; Runs every lane-emulated SIMD check inside `work`.
+(def- run-suite ((work str)) -> i64 (!io !exec !fs)
+  (let* ((_mk (sh/mkdir-p work))
          (comp (env-or "COMPILER" "build/alien-compiler"))
          (aireval (env-or "AIREVAL" "build/alien-air-eval"))
          (qemu (sh/find-qemu-aarch64))
@@ -162,3 +160,10 @@
          (tot (fx+ f1 (fx+ f2 f3))))
     (print (if (fx= tot 0) "p13_simd_lane_emul_test: PASS" (cat "p13_simd_lane_emul_test: FAIL (" (str tot) " check(s))")))
     (if (fx= tot 0) 0 1)))
+
+;; Entry point: x86-64, alien-air-eval and (with qemu-aarch64) AArch64 full / fast RA.
+(def xa-cli-main () -> i64 (!io !exec !fs !fs-ro !try)
+  (let ((args (cdr (sys-argv))))
+    (if (pairp args)
+      (run-suite (car (reverse args)))
+      (sh/with-temp-dir "p13le" run-suite))))

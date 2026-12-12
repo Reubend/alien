@@ -372,22 +372,26 @@
 ;; 4. Driver
 ;; ---------------------------------------------------------------------------
 
-;; Run every case in its own mktemp -d directory (removed afterwards); 0 when all pass.
+;; Run every case in its own mktemp -d directory (removed afterwards even on exception); 0 when all pass.
 (def main () -> i64 (!io !fs !fs-ro !exec !try)
   (let* ((root (scratch))
-         (ok (if (fx= (len root) 0)
-               (chk "mktemp" nil)
-               (let* ((h0 (hint-case (cat root "/h0") 0))
-                      (h1 (hint-case (cat root "/h1") 1))
-                      (h2 (hint-case (cat root "/h2") 2))
-                      (h3 (hint-case (cat root "/h3") 3))
-                      (mc (mmap-case (cat root "/mm")))
-                      (cc (mmap-crc-case (cat root "/crc")))
-                      (c0 (cov-case (cat root "/c0") nil))
-                      (c1 (cov-case (cat root "/c1") t))
-                      (cr (cov-crash-case (cat root "/cr"))))
-                 (and h0 h1 h2 h3 mc cc c0 c1 cr))))
+         (tr (if (fx= (len root) 0)
+               (vec 'ok (chk "mktemp" nil))
+               (xa-try
+                 (lambda ()
+                   (let* ((h0 (hint-case (cat root "/h0") 0))
+                          (h1 (hint-case (cat root "/h1") 1))
+                          (h2 (hint-case (cat root "/h2") 2))
+                          (h3 (hint-case (cat root "/h3") 3))
+                          (mc (mmap-case (cat root "/mm")))
+                          (cc (mmap-crc-case (cat root "/crc")))
+                          (c0 (cov-case (cat root "/c0") nil))
+                          (c1 (cov-case (cat root "/c1") t))
+                          (cr (cov-crash-case (cat root "/cr"))))
+                     (and h0 h1 h2 h3 mc cc c0 c1 cr))))))
          (_rm (if (fx> (len root) 0) (sys-exec (list "rm" "-rf" "--" root) "") (list 0 "" ""))))
-    (if ok
-      (let ((_ (print "[PASS] w11_pager_mmap_test: covering indexes, mmap read path, cursor hints"))) 0)
-      (let ((_ (print "[FAIL] w11_pager_mmap_test"))) 1))))
+    (cond
+      ((not (eq (at tr 0) 'ok)) (error (at tr 1)))
+      ((at tr 1)
+       (let ((_ (print "[PASS] w11_pager_mmap_test: covering indexes, mmap read path, cursor hints"))) 0))
+      (t (let ((_ (print "[FAIL] w11_pager_mmap_test"))) 1)))))
