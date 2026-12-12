@@ -1572,35 +1572,22 @@
                     ((lm1 !u8-vec) (store-lf-meta! lf-meta hdr mb-x mb-y seg is-i4 has-nz)))
                (decode-mbs-full! s p0st parts m4 hdr t0 v8tab rr2 r5-done (fx+ mb-x 1) mb-y mb-h row-base y1 u1 v1 lm1))))))))
 
-  ;; Emits rows r=0..rend-1 of finalized MCU row `my-out` at slot-idx (0 or 1) of 3-row sliding y/u/v directly into rgba!
+  ;; Emits all rend (1..16) rows of finalized MCU row `my-out` at slot-idx (0 or 1) via ONE flt=10 bpp=15 strip call!
+  ;; Packs [prevU7 | U_0..8 | prevV7 | V_0..8] into a 20*uv_st L1-hot buffer (2 copies/MCU row vs 4,320 copies/frame!).
   (def- emit-vp8-s3-rows! ((rgba !u8-vec) (y-b &u8-vec) (u-b &u8-vec) (v-b &u8-vec) (prev-uv &u8-vec)
-                           (w i64) (y-st i64) (uv-st i64) (cw i64) (slot-idx i64) (my-out i64)
-                           (r i64) (rend i64) (has-next bool) (uvp !u8-vec)) -> !u8-vec
-    (if (fx>= r rend)
-      rgba
-      (let* ((y (fx+ (fxshl my-out 4) r))
-             (y-base (fx* (fxshl slot-idx 4) y-st))
-             (uv-base (fx* (fxshl slot-idx 3) uv-st))
-             (cy (fxshr r 1))
-             (o0 (fx+ uv-base (fx* cy uv-st)))
-             ((p1 !u8-vec) (u8-vec-copy uvp 0 u-b o0 cw))
-             ((p2 !u8-vec)
-              (cond
-                ((and (fx= r 0) (fx> my-out 0)) (u8-vec-copy p1 cw prev-uv 0 cw))
-                ((fx= (fxand r 1) 0) (u8-vec-copy p1 cw u-b (fx+ uv-base (fx* (if (fx> cy 0) (fx- cy 1) 0) uv-st)) cw))
-                ((fx< (fx+ r 1) rend) (u8-vec-copy p1 cw u-b (fx+ uv-base (fx* (fx+ cy 1) uv-st)) cw))
-                (has-next (u8-vec-copy p1 cw u-b (fx+ uv-base (fxshl uv-st 3)) cw))
-                (t (u8-vec-copy p1 cw u-b o0 cw))))
-             ((p3 !u8-vec) (u8-vec-copy p2 (fxshl cw 1) v-b o0 cw))
-             ((p4 !u8-vec)
-              (cond
-                ((and (fx= r 0) (fx> my-out 0)) (u8-vec-copy p3 (fx* cw 3) prev-uv uv-st cw))
-                ((fx= (fxand r 1) 0) (u8-vec-copy p3 (fx* cw 3) v-b (fx+ uv-base (fx* (if (fx> cy 0) (fx- cy 1) 0) uv-st)) cw))
-                ((fx< (fx+ r 1) rend) (u8-vec-copy p3 (fx* cw 3) v-b (fx+ uv-base (fx* (fx+ cy 1) uv-st)) cw))
-                (has-next (u8-vec-copy p3 (fx* cw 3) v-b (fx+ uv-base (fxshl uv-st 3)) cw))
-                (t (u8-vec-copy p3 (fx* cw 3) v-b o0 cw))))
-             ((rg1 !u8-vec) (u8-vec-png-unfilter-row 10 5 rgba (fxshl (fx* y w) 2) y-b (fx+ y-base (fx* r y-st)) p4 0 w)))
-        (emit-vp8-s3-rows! rg1 y-b u-b v-b prev-uv w y-st uv-st cw slot-idx my-out (fx+ r 1) rend has-next p4))))
+                           (w i64) (y-st i64) (uv-st i64) (slot-idx i64) (my-out i64)
+                           (rend i64) (has-next bool)) -> !u8-vec
+    (let* ((uv-base (fx* (fxshl slot-idx 3) uv-st))
+           (nc (if has-next (fx* 9 uv-st) (fxshl uv-st 3)))
+           ((us0 !u8-vec) (u8-vec-make (fx* 20 uv-st) 0))
+           ((us1 !u8-vec) (if (fx> my-out 0) (u8-vec-copy us0 0 prev-uv 0 uv-st) us0))
+           ((us2 !u8-vec) (u8-vec-copy us1 uv-st u-b uv-base nc))
+           ((us3 !u8-vec) (if (fx> my-out 0) (u8-vec-copy us2 (fx* 10 uv-st) prev-uv uv-st uv-st) us2))
+           ((us4 !u8-vec) (u8-vec-copy us3 (fx* 11 uv-st) v-b uv-base nc))
+           (ht (if (fx> my-out 0) 131072 0))
+           (hn (if has-next 65536 0))
+           (meta (fxor slot-idx (fxor (fxshl rend 8) (fxor hn (fxor ht (fxshl y-st 24)))))))
+      (u8-vec-png-unfilter-row 10 15 rgba (fxshl (fx* (fxshl my-out 4) w) 2) y-b meta us4 uv-st w)))
 
   ;; Runs 1-row R5 loop filter at slot 1 of 3-row buffer (rb=1 no-top, rb=2 has-top into slot 0 bottom 3 rows).
   (def- lpf-s3-slot1! ((pl !u8-vec) (is-y i64) (lfr &u8-vec) (mb-w i64) (has-top bool)) -> !u8-vec
@@ -1624,11 +1611,11 @@
                 ((yf !u8-vec) (if do-lf (lpf-s3-slot1! y-b 1 lf-prev mb-w ht) y-b))
                 ((uf !u8-vec) (if do-lf (lpf-s3-slot1! u-b 0 lf-prev mb-w ht) u-b))
                 ((vf !u8-vec) (if do-lf (lpf-s3-slot1! v-b 0 lf-prev mb-w ht) v-b))
-                ((rg1 !u8-vec) (if ht (emit-vp8-s3-rows! rgba yf uf vf prev-uv w y-st uv-st cw 0 (fx- mb-h 2) 0 16 t (u8-vec-make (fxshl cw 2) 0)) rgba))
+                ((rg1 !u8-vec) (if ht (emit-vp8-s3-rows! rgba yf uf vf prev-uv w y-st uv-st 0 (fx- mb-h 2) 16 t) rgba))
                 ((puv1 !u8-vec) (if ht (u8-vec-copy (u8-vec-copy prev-uv 0 uf (fx* 7 uv-st) uv-st) uv-st vf (fx* 7 uv-st) uv-st) prev-uv))
                 (last-my (fx- mb-h 1))
                 (rem (fx- h (fxshl last-my 4)))
-                ((rg2 !u8-vec) (emit-vp8-s3-rows! rg1 yf uf vf puv1 w y-st uv-st cw 1 last-my 0 rem nil (u8-vec-make (fxshl cw 2) 0))))
+                ((rg2 !u8-vec) (emit-vp8-s3-rows! rg1 yf uf vf puv1 w y-st uv-st 1 last-my rem nil)))
            (res/Ok rg2)))
         ((fx< tail-x 0)
          (let* ((p0-off (fxand (fx+ (fx+ 1456 (fx* mb-w 20)) 7) -8))
@@ -1691,7 +1678,7 @@
                 ((y2 !u8-vec) (if do-lf (lpf-s3-slot1! y-b 1 lf-prev mb-w ht) y-b))
                 ((u2 !u8-vec) (if do-lf (lpf-s3-slot1! u-b 0 lf-prev mb-w ht) u-b))
                 ((v2 !u8-vec) (if do-lf (lpf-s3-slot1! v-b 0 lf-prev mb-w ht) v-b))
-                ((rg1 !u8-vec) (if ht (emit-vp8-s3-rows! rgba y2 u2 v2 prev-uv w y-st uv-st cw 0 (fx- my 2) 0 16 t (u8-vec-make (fxshl cw 2) 0)) rgba))
+                ((rg1 !u8-vec) (if ht (emit-vp8-s3-rows! rgba y2 u2 v2 prev-uv w y-st uv-st 0 (fx- my 2) 16 t) rgba))
                 ((puv1 !u8-vec) (if ht (u8-vec-copy (u8-vec-copy prev-uv 0 u2 (fx* 7 uv-st) uv-st) uv-st v2 (fx* 7 uv-st) uv-st) prev-uv))
                 ;; Slide [slot 1, slot 2] -> [slot 0, slot 1] (L2->L2!) and swap lf-cur -> lf-prev!
                 ((y3 !u8-vec) (u8-vec-copy y2 0 y2 (fxshl y-st 4) (fxshl y-st 5)))

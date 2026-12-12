@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 51 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 53 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -2375,6 +2375,505 @@ function xaAirRtW1r5Color420DirSwRoutine(): unknown {
   ];
 }
 
+/** Portable SW helper for direct-strip VP8 fancy YUV420->RGBA8 (edge pixels x=0..1 and x=d2+2..rb-1, or full row on SW/A64). */
+// local
+function xaAirRtW1r5Vp8FancyDirSwRoutine(): unknown {
+  return [
+    sym("routine"),
+    "rt_w1r5_vp8_fancy_dir_sw",
+    [
+      [sym("dp"), sym("i64")],
+      [sym("yp"), sym("i64")],
+      [sym("u0p"), sym("i64")],
+      [sym("u1p"), sym("i64")],
+      [sym("v0p"), sym("i64")],
+      [sym("v1p"), sym("i64")],
+      [sym("rb"), sym("i64")],
+      [sym("x0"), sym("i64")],
+      [sym("x1"), sym("i64")]
+    ],
+    sym("->"),
+    null,
+    [sym("attrs"), sym("noguard")],
+    [
+      sym("let"),
+      [
+        [sym("cw"), sym("i64"), [sym("shr"), [sym("+"), sym("rb"), 1n], 1n]],
+        [sym("x"), sym("i64"), sym("x0")]
+      ],
+      [
+        sym("while"),
+        [sym("<"), sym("x"), sym("x1")],
+        [
+          sym("let*"),
+          [
+            [
+              sym("y"),
+              sym("i64"),
+              [sym("zext"), sym("i64"), [sym("load"), sym("i8"), [sym("i64->ptr"), sym("yp")], sym("x")]]
+            ],
+            [sym("cx"), sym("i64"), [sym("shr"), sym("x"), 1n]],
+            [sym("odd"), sym("i64"), [sym("and"), sym("x"), 1n]],
+            [
+              sym("nx"),
+              sym("i64"),
+              [
+                sym("if"),
+                [sym("=="), sym("odd"), 0n],
+                [sym("if"), [sym(">"), sym("cx"), 0n], [sym("-"), sym("cx"), 1n], 0n],
+                [sym("if"), [sym("<"), [sym("+"), sym("cx"), 1n], sym("cw")], [sym("+"), sym("cx"), 1n], sym("cx")]
+              ]
+            ],
+            [
+              sym("u0"),
+              sym("i64"),
+              [sym("zext"), sym("i64"), [sym("load"), sym("i8"), [sym("i64->ptr"), sym("u0p")], sym("cx")]]
+            ],
+            [
+              sym("u1"),
+              sym("i64"),
+              [sym("zext"), sym("i64"), [sym("load"), sym("i8"), [sym("i64->ptr"), sym("u1p")], sym("cx")]]
+            ],
+            [
+              sym("un0"),
+              sym("i64"),
+              [sym("zext"), sym("i64"), [sym("load"), sym("i8"), [sym("i64->ptr"), sym("u0p")], sym("nx")]]
+            ],
+            [
+              sym("un1"),
+              sym("i64"),
+              [sym("zext"), sym("i64"), [sym("load"), sym("i8"), [sym("i64->ptr"), sym("u1p")], sym("nx")]]
+            ],
+            [
+              sym("u"),
+              sym("i64"),
+              [
+                sym("shr"),
+                [
+                  sym("+"),
+                  [
+                    sym("+"),
+                    [sym("*"), 3n, [sym("+"), [sym("*"), 3n, sym("u0")], sym("u1")]],
+                    [sym("+"), [sym("*"), 3n, sym("un0")], sym("un1")]
+                  ],
+                  8n
+                ],
+                4n
+              ]
+            ],
+            [
+              sym("v0"),
+              sym("i64"),
+              [sym("zext"), sym("i64"), [sym("load"), sym("i8"), [sym("i64->ptr"), sym("v0p")], sym("cx")]]
+            ],
+            [
+              sym("v1"),
+              sym("i64"),
+              [sym("zext"), sym("i64"), [sym("load"), sym("i8"), [sym("i64->ptr"), sym("v1p")], sym("cx")]]
+            ],
+            [
+              sym("vn0"),
+              sym("i64"),
+              [sym("zext"), sym("i64"), [sym("load"), sym("i8"), [sym("i64->ptr"), sym("v0p")], sym("nx")]]
+            ],
+            [
+              sym("vn1"),
+              sym("i64"),
+              [sym("zext"), sym("i64"), [sym("load"), sym("i8"), [sym("i64->ptr"), sym("v1p")], sym("nx")]]
+            ],
+            [
+              sym("v"),
+              sym("i64"),
+              [
+                sym("shr"),
+                [
+                  sym("+"),
+                  [
+                    sym("+"),
+                    [sym("*"), 3n, [sym("+"), [sym("*"), 3n, sym("v0")], sym("v1")]],
+                    [sym("+"), [sym("*"), 3n, sym("vn0")], sym("vn1")]
+                  ],
+                  8n
+                ],
+                4n
+              ]
+            ],
+            [sym("ym"), sym("i64"), [sym("shr"), [sym("*"), sym("y"), 19077n], 8n]],
+            [
+              sym("r"),
+              sym("i64"),
+              [
+                sym("call"),
+                "rt_w1r5_clamp255",
+                [
+                  sym("sar"),
+                  [sym("+"), [sym("+"), sym("ym"), [sym("shr"), [sym("*"), sym("v"), 26149n], 8n]], -14234n],
+                  6n
+                ]
+              ]
+            ],
+            [
+              sym("g"),
+              sym("i64"),
+              [
+                sym("call"),
+                "rt_w1r5_clamp255",
+                [
+                  sym("sar"),
+                  [
+                    sym("+"),
+                    [
+                      sym("-"),
+                      [sym("-"), sym("ym"), [sym("shr"), [sym("*"), sym("u"), 6419n], 8n]],
+                      [sym("shr"), [sym("*"), sym("v"), 13320n], 8n]
+                    ],
+                    8708n
+                  ],
+                  6n
+                ]
+              ]
+            ],
+            [
+              sym("b"),
+              sym("i64"),
+              [
+                sym("call"),
+                "rt_w1r5_clamp255",
+                [
+                  sym("sar"),
+                  [sym("+"), [sym("+"), sym("ym"), [sym("shr"), [sym("*"), sym("u"), 33050n], 8n]], -17685n],
+                  6n
+                ]
+              ]
+            ],
+            [sym("do"), sym("i64"), [sym("shl"), sym("x"), 2n]]
+          ],
+          [
+            sym("store"),
+            sym("i8"),
+            [sym("i64->ptr"), sym("dp")],
+            sym("do"),
+            [sym("trunc"), sym("i8"), sym("r")]
+          ],
+          [
+            sym("store"),
+            sym("i8"),
+            [sym("i64->ptr"), sym("dp")],
+            [sym("+"), sym("do"), 1n],
+            [sym("trunc"), sym("i8"), sym("g")]
+          ],
+          [
+            sym("store"),
+            sym("i8"),
+            [sym("i64->ptr"), sym("dp")],
+            [sym("+"), sym("do"), 2n],
+            [sym("trunc"), sym("i8"), sym("b")]
+          ],
+          [
+            sym("store"),
+            sym("i8"),
+            [sym("i64->ptr"), sym("dp")],
+            [sym("+"), sym("do"), 3n],
+            [sym("trunc"), sym("i8"), 255n]
+          ],
+          [sym("set!"), sym("x"), [sym("+"), sym("x"), 1n]]
+        ]
+      ]
+    ],
+    [sym("ret")]
+  ];
+}
+
+/**
+ * Direct 16-row VP8 fancy YUV420->RGBA8 strip helper (flt=10 bpp=15): 68 calls vs 5,400 calls/frame!
+ * roff = (y_st << 24) | (has_top << 17) | (has_next << 16) | (rend << 8) | slot_idx; prev = 20*uv_st [pU|U0..8|pV|V0..8]; poff = uv_st.
+ */
+// local
+function xaAirRtW1r5Vp8FancyStripRoutine(): unknown {
+  return [
+    sym("routine"),
+    "rt_w1r5_vp8_fancy_strip",
+    [
+      [sym("dst"), sym("val")],
+      [sym("doff"), sym("i64")],
+      [sym("raw"), sym("val")],
+      [sym("roff"), sym("i64")],
+      [sym("prev"), sym("val")],
+      [sym("poff"), sym("i64")],
+      [sym("rb"), sym("i64")],
+      [sym("affine"), sym("i64")]
+    ],
+    sym("->"),
+    [sym("val")],
+    [
+      sym("let*"),
+      [
+        [sym("dw"), sym("i64"), [sym("val->i64"), sym("dst")]],
+        [sym("rw"), sym("i64"), [sym("val->i64"), sym("raw")]],
+        [sym("pw"), sym("i64"), [sym("val->i64"), sym("prev")]],
+        [sym("dlen"), sym("i64"), [sym("load"), sym("i64"), [sym("i64->ptr"), sym("dw")], 3n]],
+        [sym("rlen"), sym("i64"), [sym("load"), sym("i64"), [sym("i64->ptr"), sym("rw")], 3n]],
+        [sym("plen"), sym("i64"), [sym("load"), sym("i64"), [sym("i64->ptr"), sym("pw")], 3n]],
+        [sym("sb"), sym("i64"), [sym("tc-load"), sym("sandbox")]],
+        [sym("slot"), sym("i64"), [sym("and"), sym("roff"), 255n]],
+        [sym("rend"), sym("i64"), [sym("and"), [sym("shr"), sym("roff"), 8n], 255n]],
+        [sym("hnext"), sym("i64"), [sym("and"), [sym("shr"), sym("roff"), 16n], 1n]],
+        [sym("htop"), sym("i64"), [sym("and"), [sym("shr"), sym("roff"), 17n], 1n]],
+        [sym("yst"), sym("i64"), [sym("shr"), sym("roff"), 24n]],
+        [sym("uvst"), sym("i64"), sym("poff")]
+      ],
+      [
+        sym("if"),
+        [
+          sym("or"),
+          [sym("<"), sym("rb"), 1n],
+          [sym(">"), sym("rb"), 16384n],
+          [sym("<"), sym("yst"), sym("rb")],
+          [sym(">"), sym("yst"), 32768n],
+          [sym("<"), sym("uvst"), [sym("shr"), [sym("+"), sym("rb"), 1n], 1n]],
+          [sym(">"), sym("uvst"), 16384n],
+          [sym("<"), sym("slot"), 0n],
+          [sym(">"), sym("slot"), 1n],
+          [sym("<"), sym("rend"), 1n],
+          [sym(">"), sym("rend"), 16n],
+          [sym("u>"), sym("doff"), sym("dlen")],
+          [
+            sym("u>"),
+            [sym("*"), sym("rend"), [sym("shl"), sym("rb"), 2n]],
+            [sym("-"), sym("dlen"), sym("doff")]
+          ],
+          [
+            sym("u>"),
+            [sym("*"), [sym("+"), [sym("shl"), sym("slot"), 4n], sym("rend")], sym("yst")],
+            sym("rlen")
+          ],
+          [sym("u>"), [sym("*"), 20n, sym("uvst")], sym("plen")]
+        ],
+        [sym("tailcall"), "rt_prim_oob_val"]
+      ],
+      [
+        sym("if"),
+        [sym("=="), sym("sb"), 2n],
+        [
+          sym("call-void"),
+          "rt_w1d_sb_charge",
+          [sym("+"), 1n, [sym("shr"), [sym("*"), sym("rend"), sym("rb")], 4n]]
+        ]
+      ],
+      [
+        sym("let*"),
+        [
+          [
+            sym("in_p"),
+            sym("i64"),
+            [
+              sym("if"),
+              [
+                sym("and"),
+                [sym("!="), sym("affine"), 0n],
+                [sym("!="), sym("sb"), 2n],
+                [sym("!="), sym("dw"), sym("rw")],
+                [sym("!="), sym("dw"), sym("pw")],
+                [sym("=="), [sym("call"), "rt_w1d_vec_writable", [sym("-"), sym("dw"), 5n]], 1n]
+              ],
+              1n,
+              0n
+            ]
+          ],
+          [
+            sym("out"),
+            sym("val"),
+            [
+              sym("if"),
+              [sym("!="), sym("in_p"), 0n],
+              sym("dst"),
+              [sym("call"), "rt_w1f_clone_u8v", sym("dst"), sym("dlen"), sym("sb")]
+            ]
+          ],
+          [sym("dp_b"), sym("i64"), [sym("+"), [sym("+"), [sym("val->i64"), sym("out")], 11n], sym("doff")]],
+          [
+            sym("yp_b"),
+            sym("i64"),
+            [
+              sym("+"),
+              [sym("+"), [sym("val->i64"), sym("raw")], 11n],
+              [sym("*"), [sym("shl"), sym("slot"), 4n], sym("yst")]
+            ]
+          ],
+          [sym("uv_b"), sym("i64"), [sym("+"), [sym("val->i64"), sym("prev")], 11n]],
+          [sym("v_off"), sym("i64"), [sym("*"), 10n, sym("uvst")]],
+          [sym("use_avx"), sym("i64"), 0n],
+          [sym("r"), sym("i64"), 0n]
+        ],
+        [
+          sym("impl"),
+          [sym("wasm32"), [sym("progn")]],
+          [sym("windows"), [sym("progn")]],
+          [sym("aarch64"), [sym("progn")]],
+          [
+            sym("portable"),
+            [
+              sym("if"),
+              [sym("!="), [sym("and"), [sym("call"), "rt_w1f_media_hw_flags"], 4n], 0n],
+              [sym("set!"), sym("use_avx"), 1n]
+            ]
+          ]
+        ],
+        [
+          sym("while"),
+          [sym("<"), sym("r"), sym("rend")],
+          [
+            sym("let*"),
+            [
+              [
+                sym("dp_r"),
+                sym("i64"),
+                [sym("+"), sym("dp_b"), [sym("*"), sym("r"), [sym("shl"), sym("rb"), 2n]]]
+              ],
+              [sym("yp_r"), sym("i64"), [sym("+"), sym("yp_b"), [sym("*"), sym("r"), sym("yst")]]],
+              [sym("cy"), sym("i64"), [sym("shr"), sym("r"), 1n]],
+              [
+                sym("u0p"),
+                sym("i64"),
+                [sym("+"), sym("uv_b"), [sym("*"), [sym("+"), 1n, sym("cy")], sym("uvst")]]
+              ],
+              [
+                sym("dmode"),
+                sym("i64"),
+                [
+                  sym("if"),
+                  [sym("=="), [sym("and"), sym("r"), 1n], 0n],
+                  [sym("if"), [sym("or"), [sym(">"), sym("r"), 0n], [sym("!="), sym("htop"), 0n]], 2n, 0n],
+                  [
+                    sym("if"),
+                    [sym("or"), [sym("<"), [sym("+"), sym("r"), 1n], sym("rend")], [sym("!="), sym("hnext"), 0n]],
+                    1n,
+                    0n
+                  ]
+                ]
+              ],
+              [
+                sym("u1p"),
+                sym("i64"),
+                [
+                  sym("if"),
+                  [sym("=="), sym("dmode"), 1n],
+                  [sym("+"), sym("u0p"), sym("uvst")],
+                  [sym("if"), [sym("=="), sym("dmode"), 2n], [sym("-"), sym("u0p"), sym("uvst")], sym("u0p")]
+                ]
+              ],
+              [sym("v0p"), sym("i64"), [sym("+"), sym("u0p"), sym("v_off")]],
+              [sym("v1p"), sym("i64"), [sym("+"), sym("u1p"), sym("v_off")]],
+              [sym("done"), sym("i64"), 0n]
+            ],
+            [
+              sym("if"),
+              [sym("=="), sym("use_avx"), 1n],
+              [
+                sym("impl"),
+                [sym("wasm32"), [sym("progn")]],
+                [sym("windows"), [sym("progn")]],
+                [sym("aarch64"), [sym("progn")]],
+                [
+                  sym("portable"),
+                  [
+                    sym("let*"),
+                    [
+                      [
+                        sym("fbm"),
+                        sym("i64"),
+                        [
+                          sym("or"),
+                          10n,
+                          [
+                            sym("or"),
+                            [sym("shl"), 15n, 4n],
+                            [sym("or"), 512n, [sym("or"), [sym("shl"), sym("dmode"), 12n], [sym("shl"), sym("uvst"), 16n]]]
+                          ]
+                        ]
+                      ],
+                      [
+                        sym("hd"),
+                        sym("i64"),
+                        [sym("call"), "rt_r5_png_unfilter_hw", sym("fbm"), sym("dp_r"), sym("yp_r"), sym("u0p"), sym("rb")]
+                      ]
+                    ],
+                    [sym("if"), [sym(">"), sym("hd"), 0n], [sym("set!"), sym("done"), sym("hd")]]
+                  ]
+                ]
+              ]
+            ],
+            [
+              sym("if"),
+              [sym(">"), sym("done"), 0n],
+              [
+                sym("let"),
+                [
+                  [
+                    sym("d2"),
+                    sym("i64"),
+                    [
+                      sym("if"),
+                      [sym(">"), [sym("+"), sym("done"), 2n], sym("rb")],
+                      [sym("-"), sym("rb"), 2n],
+                      sym("done")
+                    ]
+                  ]
+                ],
+                [
+                  sym("call-void"),
+                  "rt_w1r5_vp8_fancy_dir_sw",
+                  sym("dp_r"),
+                  sym("yp_r"),
+                  sym("u0p"),
+                  sym("u1p"),
+                  sym("v0p"),
+                  sym("v1p"),
+                  sym("rb"),
+                  0n,
+                  2n
+                ],
+                [
+                  sym("if"),
+                  [sym("<"), [sym("+"), sym("d2"), 2n], sym("rb")],
+                  [
+                    sym("call-void"),
+                    "rt_w1r5_vp8_fancy_dir_sw",
+                    sym("dp_r"),
+                    sym("yp_r"),
+                    sym("u0p"),
+                    sym("u1p"),
+                    sym("v0p"),
+                    sym("v1p"),
+                    sym("rb"),
+                    [sym("+"), sym("d2"), 2n],
+                    sym("rb")
+                  ]
+                ]
+              ],
+              [
+                sym("call-void"),
+                "rt_w1r5_vp8_fancy_dir_sw",
+                sym("dp_r"),
+                sym("yp_r"),
+                sym("u0p"),
+                sym("u1p"),
+                sym("v0p"),
+                sym("v1p"),
+                sym("rb"),
+                0n,
+                sym("rb")
+              ]
+            ]
+          ],
+          [sym("set!"), sym("r"), [sym("+"), sym("r"), 1n]]
+        ],
+        [sym("ret"), sym("out")]
+      ]
+    ]
+  ];
+}
+
 /** Direct 16-row 4:2:0 strip YCbCr->RGB24 helper (flt=10 bpp=11): ZERO pack-420-cpack copy! */
 // local
 function xaAirRtW1r5ColorStrip420Routine(): unknown {
@@ -3329,6 +3828,22 @@ function xaAirRtW1r5ColorExtRoutine(): unknown {
           [
             sym("tailcall"),
             "rt_w1r5_color_strip420",
+            sym("dst"),
+            sym("doff"),
+            sym("raw"),
+            sym("roff"),
+            sym("prev"),
+            sym("poff"),
+            sym("rb"),
+            sym("affine")
+          ]
+        ],
+        [
+          sym("if"),
+          [sym("and"), [sym("=="), sym("flt"), 10n], [sym("=="), sym("bpp"), 15n]],
+          [
+            sym("tailcall"),
+            "rt_w1r5_vp8_fancy_strip",
             sym("dst"),
             sym("doff"),
             sym("raw"),
@@ -11831,6 +12346,8 @@ export function xaAirRtW1r5Routines(): unknown {
           xaAirRtW1r5ColorSwRoutine(),
           xaAirRtW1r5Color420DirSwRoutine(),
           xaAirRtW1r5ColorStrip420Routine(),
+          xaAirRtW1r5Vp8FancyDirSwRoutine(),
+          xaAirRtW1r5Vp8FancyStripRoutine(),
           xaAirRtW1r5ColorStripRgb420Routine(),
           xaAirRtW1r5ColorExtRoutine(),
           xaAirRtW1r5InflateExtRoutine(),
