@@ -6,9 +6,15 @@
           REnum renum-full renum-line renum-values renum-alias
           RField rfield-name rfield-num rfield-label rfield-tname rfield-key rfield-packed rfield-oneof rfield-line
           add-pkg-prefixes reg-msgs reg-enums resolve-kind map-key-kind? range-map first-reserved name-set
-          PbEnumDef make-pbenumdef pbenumdef-name pbenumdef-values pbenumdef-names build-enums)
+          PbEnumDef make-pbenumdef pbenumdef-name pbenumdef-values pbenumdef-names build-enums
+          PbFieldDef make-pbfielddef pbfielddef-p pbfielddef-name pbfielddef-num pbfielddef-kind pbfielddef-label
+          pbfielddef-packed pbfielddef-type-name pbfielddef-key-kind pbfielddef-oneof
+          PbMsgDef make-pbmsgdef pbmsgdef-p pbmsgdef-name pbmsgdef-fields pbmsgdef-names pbmsgdef-order
+          pbmsgdef-oneofs pbmsgdef-index
+          PbSchema make-pbschema pbschema-p pbschema-msgs pbschema-enums build-schema)
   (import result :as res)
-  (import protobuf_wire :only (clip perr scalar-kind))
+  (import protobuf_wire :only (clip perr scalar-kind packable?))
+  (import protobuf_fast :only (dense-fields))
 
   ;; Lexical token: kind 0 identifier, 1 number, 2 string, 3 punctuation, 4 end of input; its text (a string's
   ;; contents) and its byte offset.
@@ -447,39 +453,50 @@
   (def- join-name ((scope str) (name str)) -> str
     (if (equal scope "") name (cat scope "." name)))
 
-  ;; Parses message body items until "}" into m, adding nested types to st.
-  (def- p-body ((ts Toks) (i i64) (m RMsg) (st PState) (nd i64)) -> BR
+  ;; Strictly self-tail-recursive message body loop with explicit parent stack (O(1) stack on Wasm32 --wasm-no-tail-call).
+  (def- p-body ((ts Toks) (i i64) (m RMsg) (st PState) (nd i64) (parents (list RMsg))) -> (Step PState)
     (let ((t0 (tok-at ts i)))
       (cond
-        ((tok-is? ts i "}") (BOk (fx+ i 1) m st))
-        ((tok-is? ts i ";") (p-body ts (fx+ i 1) m st nd))
-        ((fx= (tok-kind t0) 4) (BErr (serr ts i "unterminated message")))
+        ((tok-is? ts i "}")
+         (let ((st2 (pstate-with-msgs st (cons m (pstate-msgs st)))))
+           (if (null parents)
+             (StepOk (fx+ i 1) st2)
+             (p-body ts (fx+ i 1) (car parents) st2 (fx- nd 1) (cdr parents)))))
+        ((tok-is? ts i ";") (p-body ts (fx+ i 1) m st nd parents))
+        ((fx= (tok-kind t0) 4) (StepErr (serr ts i "unterminated message")))
         ((and (tok-is? ts i "message") (fx= (tok-kind (tok-at ts (fx+ i 1))) 0) (tok-is? ts (fx+ i 2) "{"))
-         (match (p-message ts i (rmsg-full m) st (fx+ nd 1))
-           ((StepOk j st2) (p-body ts j m st2 nd))
-           ((StepErr e) (BErr e))))
+         (let* ((nt (tok-at ts (fx+ i 1)))
+                (full (join-name (rmsg-full m) (tok-text nt)))
+                (nb (fx+ (pstate-name-bytes st) (len full)))
+                (nd2 (fx+ nd 1)))
+           (cond
+             ((fx> nd2 100) (StepErr (serr ts i "message declarations nested more than 100 levels")))
+             ((fx> (len full) 4096) (StepErr (serr ts i "full names are limited to 4096 bytes")))
+             ((fx> nb 67108864) (StepErr (serr ts i "declaration names exceed 64 MiB in total")))
+             (t (p-body ts (fx+ i 3) (make-rmsg full nil nil nil 0 (line-at ts (tok-off nt)))
+                        (pstate-with-name-bytes st nb) nd2 (cons m parents))))))
         ((and (tok-is? ts i "enum") (fx= (tok-kind (tok-at ts (fx+ i 1))) 0) (tok-is? ts (fx+ i 2) "{"))
          (match (p-enum ts i (rmsg-full m) st)
-           ((StepOk j st2) (p-body ts j m st2 nd))
-           ((StepErr e) (BErr e))))
+           ((StepOk j st2) (p-body ts j m st2 nd parents))
+           ((StepErr e) (StepErr e))))
         ((and (tok-is? ts i "oneof") (fx= (tok-kind (tok-at ts (fx+ i 1))) 0) (tok-is? ts (fx+ i 2) "{"))
          (let ((g (rmsg-noneofs m)))
            (match (p-oneof ts (fx+ i 3) g (rmsg-with-noneofs m (fx+ g 1)))
-             ((BOk j m2 _) (p-body ts j m2 st nd))
-             ((BErr e) (BErr e)))))
+             ((BOk j m2 _) (p-body ts j m2 st nd parents))
+             ((BErr e) (StepErr e)))))
         ((and (tok-is? ts i "option") (not (tok-is? ts (fx+ i 1) "=")))
          (match (p-option ts i)
-           ((StepOk j _) (p-body ts j m st nd))
-           ((StepErr e) (BErr e))))
+           ((StepOk j _) (p-body ts j m st nd parents))
+           ((StepErr e) (StepErr e))))
         ((and (tok-is? ts i "reserved") (not (tok-is? ts (fx+ i 1) "=")))
          (match (p-reserved ts (fx+ i 1) m)
-           ((BOk j m2 _) (p-body ts j m2 st nd))
-           ((BErr e) (BErr e))))
+           ((BOk j m2 _) (p-body ts j m2 st nd parents))
+           ((BErr e) (StepErr e))))
         ((or (tok-is? ts i "extensions") (tok-is? ts i "extend"))
-         (BErr (serr ts i "extensions are not supported in proto3")))
+         (StepErr (serr ts i "extensions are not supported in proto3")))
         (t (match (p-field ts i -1)
-             ((StepOk j f) (p-body ts j (rmsg-with-fields m (cons f (rmsg-fields m))) st nd))
-             ((StepErr e) (BErr e)))))))
+             ((StepOk j f) (p-body ts j (rmsg-with-fields m (cons f (rmsg-fields m))) st nd parents))
+             ((StepErr e) (StepErr e)))))))
 
   ;; Parses "message Name { ... }" at i within scope (nd levels deep, at most 100), recording it and nested types.
   ;; Full names are limited to 4096 bytes and 64 MiB in total.
@@ -491,9 +508,8 @@
         ((fx> nd 100) (StepErr (serr ts i "message declarations nested more than 100 levels")))
         ((fx> (len full) 4096) (StepErr (serr ts i "full names are limited to 4096 bytes")))
         ((fx> nb 67108864) (StepErr (serr ts i "declaration names exceed 64 MiB in total")))
-        (t (match (p-body ts (fx+ i 3) (make-rmsg full nil nil nil 0 (line-at ts (tok-off t0))) (pstate-with-name-bytes st nb) nd)
-             ((BOk j m st2) (StepOk j (pstate-with-msgs st2 (cons m (pstate-msgs st2)))))
-             ((BErr e) (StepErr e)))))))
+        (t (p-body ts (fx+ i 3) (make-rmsg full nil nil nil 0 (line-at ts (tok-off t0)))
+                   (pstate-with-name-bytes st nb) nd nil)))))
 
   ;; Name of the first top-level `package` statement (a statement start at brace depth 0), or "" when there is none
   ;; or it does not parse. protoc applies the package to the whole file, so declarations before the statement get it.
@@ -683,4 +699,102 @@
       (res/Ok acc)
       (match (build-enum-values (car es) (reverse (renum-values (car es))) t nil (map) (map))
         ((res/Ok ed) (build-enums (cdr es) (map-put acc (pbenumdef-name ed) ed)))
-        ((res/Err e) (res/Err e))))))
+        ((res/Err e) (res/Err e)))))
+
+  ;; Schema field: kind uses descriptor.proto TYPE_* numbers; label 0 implicit presence, 1 explicit presence,
+  ;; 2 repeated, 3 map (key-kind set); type-name is the resolved message or enum type (map value type for maps).
+  (struct PbFieldDef (name str) (num i64) (kind i64) (label i64) (packed bool) (type-name str) (key-kind i64)
+    (oneof i64))
+
+  ;; Message type: fields by number and by name, ascending field numbers and oneof member lists.
+  (struct PbMsgDef (name str) (fields (map i64 PbFieldDef)) (names (map str i64)) (order (list i64))
+    (oneofs (map i64 (list i64))) (index (vec (? PbFieldDef))))
+
+  ;; Resolved schema: message and enum definitions keyed by full name (package-qualified, no leading dot).
+  (struct PbSchema (msgs (map str PbMsgDef)) (enums (map str PbEnumDef)))
+
+  ;; Resolution returns a definition and its accumulated name lookup work, or a schema error.
+  (data (Resolved a) (ResolvedOk (val a) (work i64)) (ResolvedErr (e str)))
+
+  ;; Resolves one parsed field of message scope into a field definition.
+  (def- resolve-field ((names (map str i64)) (scope str) (f RField) (work i64)) -> (Resolved PbFieldDef)
+    (bind ((rk (pair i64 str)) (w i64)) (resolve-kind names (rfield-tname f) scope work)
+      (resolve-field-kind f rk w)))
+
+  ;; Builds the field definition of parsed field f once its type resolved to rk (w is the resolution work so far).
+  (def- resolve-field-kind ((f RField) (rk (pair i64 str)) (w i64)) -> (Resolved PbFieldDef)
+    (let* ((kind (car rk))
+           (lab0 (rfield-label f))
+           (kk (if (fx= lab0 3) (scalar-kind (rfield-key f)) 0))
+           (label (cond ((fx= lab0 3) 3) ((fx= lab0 2) 2) ((or (fx= lab0 1) (fx= kind 11)) 1) (t 0)))
+           (packable (and (fx= label 2) (fx> kind 0) (packable? kind)))
+           (name (rfield-name f))
+           (num (rfield-num f))
+           (packed (rfield-packed f))
+           (where (cat "protobuf: schema line " (str (rfield-line f)) ": field " (clip name) " ")))
+      (cond
+        ((fx= kind 0) (ResolvedErr (cat where "has unknown type " (clip (rfield-tname f)))))
+        ((and (fx= label 3) (not (map-key-kind? kk)))
+         (ResolvedErr (cat where "has an invalid map key type " (clip (rfield-key f)))))
+        ((and (fx>= packed 0) (not packable))
+         (ResolvedErr (cat where "cannot be packed (only repeated scalar numeric fields can)")))
+        ((or (fx< num 1) (fx> num 536870911))
+         (ResolvedErr (cat where "has a field number outside 1..536870911")))
+        ((and (fx>= num 19000) (fx<= num 19999))
+         (ResolvedErr (cat where "uses a field number reserved for the protobuf implementation (19000..19999)")))
+        (t (ResolvedOk (make-pbfielddef name num kind label (and packable (not (fx= packed 0))) (cdr rk) kk (rfield-oneof f)) w)))))
+
+  ;; Resolves and checks fields (unique numbers and names, reserved names) into a message definition.
+  (def- build-fields ((names (map str i64)) (m RMsg) (rnames (map str bool)) (fs (list RField)) (byn (map i64 PbFieldDef))
+                      (byname (map str i64)) (oneofs (map i64 (list i64))) (work i64)) -> (Resolved PbMsgDef)
+    (if (null fs)
+      (let ((nums (map-keys byn)))
+        (ResolvedOk (make-pbmsgdef (rmsg-full m) byn byname nums oneofs (dense-fields byn nums)) work))
+      (match (resolve-field names (rmsg-full m) (car fs) work)
+        ((ResolvedErr e) (ResolvedErr e))
+        ((ResolvedOk fd w) (let ((num (pbfielddef-num fd))
+                        (where (cat "protobuf: schema line " (str (rfield-line (car fs))) ": field "
+                                    (clip (pbfielddef-name fd)) " ")))
+                    (cond
+                      ((fx> w 268435456) (ResolvedErr "protobuf: schema too complex (name resolution budget exceeded)"))
+                      ((map-has byn num) (ResolvedErr (cat where "reuses field number " (str num))))
+                      ((map-has byname (pbfielddef-name fd)) (ResolvedErr (cat where "is defined twice")))
+                      ((map-has rnames (pbfielddef-name fd)) (ResolvedErr (cat where "uses a reserved name")))
+                      (t (build-fields names m rnames (cdr fs) (map-put byn num fd) (map-put byname (pbfielddef-name fd) num)
+                                       (if (fx< (pbfielddef-oneof fd) 0)
+                                         oneofs
+                                         (map-put oneofs (pbfielddef-oneof fd)
+                                                  (cons num (map-get-or oneofs (pbfielddef-oneof fd) nil))))
+                                       w))))))))
+
+  ;; Builds and checks one message definition, then rejects fields that use reserved numbers.
+  (def- build-msg ((names (map str i64)) (m RMsg) (work i64)) -> (Resolved PbMsgDef)
+    (match (build-fields names m (name-set (rmsg-rnames m) (map)) (reverse (rmsg-fields m)) (map) (map) (map) work)
+      ((ResolvedErr e) (ResolvedErr e))
+      ((ResolvedOk md w) (let* ((rm (range-map (rmsg-rnums m) (map)))
+                       (bad (first-reserved (pbmsgdef-order md) (map-keys rm) rm 0)))
+                  (if (fx< bad 0)
+                    (ResolvedOk md w)
+                    (ResolvedErr (cat "protobuf: schema line " (str (rmsg-line m)) ": message " (clip (rmsg-full m))
+                               " uses reserved field number " (str bad))))))))
+
+  ;; Builds every message definition into acc.
+  (def- build-msgs ((names (map str i64)) (ms (list RMsg)) (acc (map str PbMsgDef)) (work i64))
+      -> (res/Result (map str PbMsgDef) str)
+    (if (null ms)
+      (res/Ok acc)
+      (match (build-msg names (car ms) work)
+        ((ResolvedOk md w) (build-msgs names (cdr ms) (map-put acc (pbmsgdef-name md) md) w))
+        ((ResolvedErr e) (res/Err e)))))
+
+  ;; Resolves parsed declarations into a schema.
+  (def build-schema ((st PState)) -> (res/Result PbSchema str)
+    (match (reg-msgs (pstate-msgs st) (add-pkg-prefixes (map) (pstate-pkg st) 0))
+      ((res/Err e) (res/Err e))
+      ((res/Ok n1) (match (reg-enums (pstate-enums st) n1)
+                     ((res/Err e) (res/Err e))
+                     ((res/Ok names) (match (build-msgs names (pstate-msgs st) (map) 0)
+                                 ((res/Err e) (res/Err e))
+                                 ((res/Ok msgs) (match (build-enums (pstate-enums st) (map))
+                                                  ((res/Err e) (res/Err e))
+                                                  ((res/Ok enums) (res/Ok (make-pbschema msgs enums))))))))))))

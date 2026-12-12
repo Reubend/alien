@@ -105,7 +105,7 @@
 
   ;; Decode the common one- and two-byte forms in the caller before entering the general loop.
   (defmacro short-varint (s p end more)
-    `(if (fx>= ,p ,end) (values 0 -1)
+    `(if (or (fx< ,p 0) (fx>= ,p ,end) (fx> ,end (len ,s))) (values 0 -1)
        (let* ((b# (byte ,s ,p)) (q# (fx+ ,p 1)))
          (cond ((fx< b# 128) (values b# q#))
                ((fx>= q# ,end) (values 0 -1))
@@ -195,7 +195,8 @@
 
   ;; True when the 16-byte magic "SQLite format 3\0" starts at p.
   (def header-magic? ((s str) (p i64)) -> bool
-    (and (fx>= (len s) (fx+ p 100)) (string-eq-at s p "SQLite format 3") (fx= (byte s (fx+ p 15)) 0)))
+    (and (fx>= p 0) (fx<= p (len s)) (fx>= (fx- (len s) p) 100)
+         (string-eq-at s p "SQLite format 3") (fx= (byte s (fx+ p 15)) 0)))
 
   ;; Page size field exactly as SQLite reads it: (b16 << 8) | (b17 << 16), so 1 means 65536.
   (def raw-page-size ((s str) (p i64)) -> i64

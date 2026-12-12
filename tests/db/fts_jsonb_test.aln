@@ -866,6 +866,43 @@
           (+ (check "r487-gin-800-docs-lookup" (equal (jg/jsonb-gin-contains gin q) (list 799)))
              (check "fts-decode-5000-terms-stack" fdec-ok))))))
 
+;; Build n copies of s concatenated (tail-recursive).
+(def- rep-str-r696 ((s str) (n i64) (acc str)) -> str
+  (if (fx<= n 0) acc (rep-str-r696 s (fx- n 1) (cat acc s))))
+
+;; Build a path of d copies of "a".
+(def- rep-path-r696 ((d i64) (acc (list str))) -> (list str)
+  (if (fx<= d 0) acc (rep-path-r696 (fx- d 1) (cons "a" acc))))
+
+;; Regression: 128-deep JSONB + GIN O(1)-stack traversal and db.types/crc32c-raw-loop 61-bit wrap guard.
+(def- test-r696-deep-jsonb-and-crc-wrap () -> i64 !io
+  (let* ((a128 (cat (rep-str-r696 "[" 128 "") "1" (rep-str-r696 "]" 128 "")))
+         (o128 (cat (rep-str-r696 "{\"a\":" 128 "") "1" (rep-str-r696 "}" 128 "")))
+         (ja (must-jsonb a128))
+         (jo (must-jsonb o128))
+         (val-ok (and (res/ok-p (jb/jsonb-from-raw (jb/jsonb-raw ja)))
+                      (res/ok-p (jb/jsonb-from-raw (jb/jsonb-raw jo)))))
+         (rnd-ok (and (equal (jb/jsonb-to-json ja) a128) (equal (jb/jsonb-to-json jo) o128)))
+         (cnt-ok (and (jb/jsonb-contains? ja ja) (jb/jsonb-contains? jo jo)))
+         (gin (jg/jsonb-gin-build (vec jo ja)))
+         (gin-ok (and (equal (jg/jsonb-gin-contains gin jo) (list 0))
+                      (equal (jg/jsonb-gin-contains gin ja) (list 1))))
+         (p120 (rep-path-r696 120 nil))
+         (set-del-ok (match (jb/jsonb-set jo p120 (must-jsonb "2"))
+                       ((res/Ok js)
+                        (let ((jd (jb/jsonb-delete-path js p120)))
+                          (fx< (len (jb/jsonb-to-json jd)) (len o128))))
+                       (_ nil)))
+         (tbl (dbt/crc32c-make-table))
+         (crc-wrap (dbt/crc32c-raw-loop tbl "abcd" (fx- 1152921504606846975 3) 4 0))
+         (crc-neg (dbt/crc32c-raw-loop tbl "abcd" -4 4 0)))
+    (+ (+ (check "r696-jsonb-128-validate" val-ok)
+          (check "r696-jsonb-128-render" rnd-ok))
+       (+ (+ (check "r696-jsonb-128-contains" cnt-ok)
+             (check "r696-jsonb-128-gin" gin-ok))
+          (+ (check "r696-jsonb-120-set-del" set-del-ok)
+             (check "r696-crc32c-raw-loop-61b-wrap" (and (fx= crc-wrap 0) (fx= crc-neg 0))))))))
+
 ;; Run all FTS + JSONB suites and report the failure count.
 (def main () -> i64 !io
   (let* ((f1 (test-fts-bm25))
@@ -880,7 +917,8 @@
          (f10 (test-r72-codec-regressions))
          (f11 (test-fts-large-build))
          (f12 (test-r487-jsonb-gin-stack))
-         (tot (+ (+ (+ f1 f2) (+ f3 f4)) (+ (+ f5 f6) (+ (+ f7 f8) (+ (+ f9 f10) (+ f11 f12)))))))
+         (f13 (test-r696-deep-jsonb-and-crc-wrap))
+         (tot (+ (+ (+ f1 f2) (+ f3 f4)) (+ (+ f5 f6) (+ (+ f7 f8) (+ (+ f9 f10) (+ (+ f11 f12) f13)))))))
     (progn
       (if (fx= tot 0)
         (print "PASS: all FTS BM25 + Hybrid RRF + JSONB + GIN tests passed!\n")

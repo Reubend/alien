@@ -1261,9 +1261,21 @@ message Outer { message Mid { message In { int32 x = 1; } In in = 1; } Mid mid =
 (def- flat-pb-records ((n i64) (sb !strbuf)) -> str
   (if (fx<= n 0) (strbuf-to-str sb) (flat-pb-records (fx- n 1) (strbuf-push-u16! sb 264))))
 
-;; Verifies O(1)-stack schema and raw decoding on 4000-field flat messages (Wasm32 --wasm-no-tail-call).
+;; Builds a d-deep nested protobuf message wire payload for field 1 (submessage) around field 2 = 7.
+(def- nest-pb-wire ((d i64) (cur str)) -> str
+  (if (fx<= d 0)
+    cur
+    (nest-pb-wire (fx- d 1) (cat (bytes-byte 10) (pb/pb-encode-varint (pb/pb-u64-from-i64 (len cur))) cur))))
+
+;; Repeats string s n times into an accumulator.
+(def- rep-pb-str ((s str) (n i64) (acc str)) -> str
+  (if (fx<= n 0) acc (rep-pb-str s (fx- n 1) (cat acc s))))
+
+;; Verifies O(1)-stack schema, raw, and deep nested message decode/encode/text (Wasm32 --wasm-no-tail-call --wasm-compact).
 (def- t-wasm-o1-stack ((tl Tally)) -> Tally
-  (let ((w (flat-pb-records 4000 (strbuf-new 8000))))
+  (let ((w (flat-pb-records 4000 (strbuf-new 8000)))
+        (w99 (nest-pb-wire 99 (cat (bytes-byte 16) (bytes-byte 7))))
+        (sch100 (cat "syntax = \"proto3\"; " (rep-pb-str "message M { " 100 "") "int32 x = 1;" (rep-pb-str " }" 100 ""))))
     (->> tl
       (ck "flat 4000-field pb-parse-fields stays O(1)-stack"
           (match (pb/pb-parse-fields w) ((res/Ok fs) (fx= (len fs) 4000)) (_ nil)))
@@ -1274,6 +1286,17 @@ message Outer { message Mid { message In { int32 x = 1; } In in = 1; } Mid mid =
                                          ((res/Ok (pb/PbList xs)) (fx= (pvec-len xs) 4000))
                                          (_ nil)))
                            (_ nil)))
+            (_ nil)))
+      (ck "depth-100 nested schema parses in O(1)-stack"
+          (res/ok-p (pb/pb-schema-parse sch100)))
+      (ck "depth-99 nested msg decode/encode/text stay O(1)-stack"
+          (match (pb/pb-schema-parse "syntax = \"proto3\"; message N { N child = 1; int32 v = 2; }")
+            ((res/Ok sc)
+             (match (pb/pb-decode-msg sc "N" w99)
+               ((res/Ok m)
+                (and (match (pb/pb-encode-deterministic sc m) ((res/Ok b) (equal b w99)) (_ nil))
+                     (match (pb/pb-to-text sc m) ((res/Ok tx) (fx> (len tx) 200)) (_ nil))))
+               (_ nil)))
             (_ nil))))))
 
 ;; ---------------------------------------------------------------------------

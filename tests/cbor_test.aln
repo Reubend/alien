@@ -1234,6 +1234,11 @@
   (if (fx<= n 0) (strbuf-to-str (strbuf-push-byte! sb 0))
     (nested-tmap-wire (fx- n 1) (strbuf-push-str! sb (cat (bytes-byte 162) (bytes-byte 97) "a" (bytes-byte 0) (bytes-byte 97) "b")))))
 
+;; Builds a depth-n nested 1-element CBOR array [[[...1...]]] for wasm-compact fast-emit boundary tests.
+(def- nested-arr-wire ((n i64) (sb !strbuf)) -> str
+  (if (fx<= n 0) (strbuf-to-str (strbuf-push-byte! sb 1))
+    (nested-arr-wire (fx- n 1) (strbuf-push-byte! sb 129))))
+
 ;; Verifies O(1)-stack decode, deterministic decode, encode, equality, and diag at depth 512 and 4000-element width.
 (def- t-wasm-o1-stack ((tl Tally)) -> Tally
   (let* ((w (cat (bytes-byte 153) (bytes-byte 15) (bytes-byte 160) (flat-zeros 4000 (strbuf-new 4000))))
@@ -1262,7 +1267,12 @@
             ((res/Ok v)
              (and (c/cbor-equal? v v)
                   (match (c/cbor-encode-opts v o512) ((res/Ok b) (equal b tm512)) (_ nil))))
-            (_ nil))))))
+            (_ nil)))
+      (ck "depth-48 deterministic array decode and encode stay O(1)-stack on wasm-compact"
+          (let ((a48 (nested-arr-wire 48 (strbuf-new 49))))
+            (match (c/cbor-decode-deterministic a48)
+              ((res/Ok v) (match (c/cbor-encode v) ((res/Ok b) (equal b a48)) (_ nil)))
+              (_ nil)))))))
 
 ;; ---------------------------------------------------------------------------
 ;; Entry point

@@ -390,38 +390,56 @@
     (match v
       ((MNil) 0) ((MBool b) (if b 2 1)) ((MInt _ _) 3) ((MFloat w _ _) (if (fx= w 4) 4 5))
       ((MStr _) 6) ((MBin _) 7) ((MArray _ _ _ _ _) 8) ((MMap _ _ _ _ _) 9) ((MExt _ _) 10) ((MTime _ _ _) 11)))
-  ;; Orders array keys lexicographically by their complete elements.
-  (def- cmp-items ((a (list MpVal)) (b (list MpVal))) -> i64
-    (cond ((null a) (if (null b) 0 -1)) ((null b) 1) (t (let ((c (cmp-val (car a) (car b)))) (if (fx= c 0) (cmp-items (cdr a) (cdr b)) c)))))
-  ;; Orders map keys lexicographically, keeping entry order significant.
-  (def- cmp-entries ((a (list (pair MpVal MpVal))) (b (list (pair MpVal MpVal)))) -> i64
-    (cond ((null a) (if (null b) 0 -1)) ((null b) 1)
-          (t (let* ((x (car a)) (y (car b)) (k (cmp-val (car x) (car y))) (v (if (fx= k 0) (cmp-val (cdr x) (cdr y)) k)))
-               (if (fx= v 0) (cmp-entries (cdr a) (cdr b)) v)))))
-  ;; Compares same-kind keys structurally, using exact numeric limbs or IEEE bits.
-  (def- cmp-same ((a MpVal) (b MpVal)) -> i64
+  ;; Explicit work item for O(1)-stack structural comparison on Wasm32 --wasm-no-tail-call.
+  (data CmpW
+    (CWVal (a MpVal) (b MpVal))
+    (CWItems (a (list MpVal)) (b (list MpVal)))
+    (CWEntries (a (list (pair MpVal MpVal))) (b (list (pair MpVal MpVal)))))
+  ;; Compares same-kind scalar keys directly, returning 0 for compounds (handled by cmp-work).
+  (def- cmp-scalar ((a MpVal) (b MpVal)) -> i64
     (match a
       ((MInt h l) (match b ((MInt hb lb) (cmp2 h l hb lb)) (_ 0)))
       ((MFloat _ h l) (match b ((MFloat _ hb lb) (cmp2 h l hb lb)) (_ 0)))
       ((MStr s) (match b ((MStr u) (cmp-bytes s u)) (_ 0)))
       ((MBin s) (match b ((MBin u) (cmp-bytes s u)) (_ 0)))
-      ((MArray xs _ _ _ _) (match b ((MArray ys _ _ _ _) (cmp-items xs ys)) (_ 0)))
-      ((MMap xs _ _ _ _) (match b ((MMap ys _ _ _ _) (cmp-entries xs ys)) (_ 0)))
       ((MExt c s) (match b ((MExt d u) (if (fx= c d) (cmp-bytes s u) (cmp c d))) (_ 0)))
       ((MTime h l n) (match b ((MTime g m p) (if (and (fx= h g) (fx= l m)) (cmp n p) (cmp2 h l g m))) (_ 0)))
       (_ 0)))
-  ;; Orders keys, bypassing rank and cmp-bytes calls for distinct first-byte text or integer keys.
+  ;; Strictly self-tail-recursive structural comparator for compound MpVal keys.
+  (def- cmp-work ((w CmpW) (stk (list CmpW))) -> i64
+    (match w
+      ((CWItems a b)
+       (cond ((null a) (if (null b) (if (null stk) 0 (cmp-work (car stk) (cdr stk))) -1))
+             ((null b) 1)
+             (t (let ((s1 (if (and (null (cdr a)) (null (cdr b))) stk (cons (CWItems (cdr a) (cdr b)) stk))))
+                  (cmp-work (CWVal (car a) (car b)) s1)))))
+      ((CWEntries a b)
+       (cond ((null a) (if (null b) (if (null stk) 0 (cmp-work (car stk) (cdr stk))) -1))
+             ((null b) 1)
+             (t (let* ((x (car a)) (y (car b))
+                       (s1 (if (and (null (cdr a)) (null (cdr b))) stk (cons (CWEntries (cdr a) (cdr b)) stk))))
+                  (cmp-work (CWVal (car x) (car y)) (cons (CWVal (cdr x) (cdr y)) s1))))))
+      ((CWVal a b)
+        (let ((ra (rank a))
+              (rb (rank b)))
+          (cond
+            ((not (fx= ra rb)) (cmp ra rb))
+            ((fx= ra 8)
+             (match a ((MArray xs _ _ _ _) (match b ((MArray ys _ _ _ _) (cmp-work (CWItems xs ys) stk)) (_ 0))) (_ 0)))
+            ((fx= ra 9)
+             (match a ((MMap xs _ _ _ _) (match b ((MMap ys _ _ _ _) (cmp-work (CWEntries xs ys) stk)) (_ 0))) (_ 0)))
+            (t (let ((c (cmp-scalar a b)))
+                 (if (or (not (fx= c 0)) (null stk)) c (cmp-work (car stk) (cdr stk))))))))))
+  ;; Orders keys, bypassing rank and cmp-bytes calls for distinct first-byte text or integer keys (O(1) stack).
   (def- cmp-val ((a MpVal) (b MpVal)) -> i64
     (match a
       ((MStr s) (match b ((MStr u) (let ((la (string-length s)) (lb (string-length u)))
                                      (cond ((fx= la 0) (if (fx= lb 0) 0 -1)) ((fx= lb 0) 1)
                                            (t (let ((a0 (byte s 0)) (b0 (byte u 0)))
                                                 (if (not (fx= a0 b0)) (if (fx< a0 b0) -1 1) (cmp-bytes-rest s u la lb)))))))
-                         (_ (cmp-ranked a b))))
-      ((MInt h l) (match b ((MInt g m) (cmp2 h l g m)) (_ (cmp-ranked a b))))
-      (_ (cmp-ranked a b))))
-  ;; Compares heterogeneous or compound keys in their full structural order.
-  (def- cmp-ranked ((a MpVal) (b MpVal)) -> i64 (let ((x (rank a)) (y (rank b))) (if (fx= x y) (cmp-same a b) (cmp x y))))
+                         (_ (cmp-work (CWVal a b) nil))))
+      ((MInt h l) (match b ((MInt g m) (cmp2 h l g m)) (_ (cmp-work (CWVal a b) nil))))
+      (_ (cmp-work (CWVal a b) nil))))
   ;; Searches a small suffix for a duplicate string key using inline string-length and hoisted first-byte checks.
   (def- has-str-key? ((s str) (ls i64) (b0 i64) (es (list (pair MpVal MpVal)))) -> bool
     (if (null es) nil
@@ -467,29 +485,46 @@
   (def- unique? ((es (list (pair MpVal MpVal))) (n i64)) -> bool
     (cond ((fx<= n 1) t) ((fx<= n 12) (unique-small? es))
           (t (let ((order (key-order es))) (cond ((fx= order 0) t) ((fx< order 0) nil) (t (fx= (key-order (sort-entries es n)) 0)))))))
-  ;; Normalizes array elements before comparing a canonical composite key on the cold general path.
-  (def- canon-items ((xs (list MpVal)) (acc (list MpVal))) -> (values bool (list MpVal))
-    (if (null xs) (values t (rev-onto acc nil))
-      (bind ((ok bool) (v MpVal)) (canon (car xs)) (if ok (canon-items (cdr xs) (cons v acc)) (values nil nil)))))
-  ;; Normalizes both sides of each map entry before sorting the parent map on the cold general path.
-  (def- canon-pairs ((es (list (pair MpVal MpVal))) (acc (list (pair MpVal MpVal)))) -> (values bool (list (pair MpVal MpVal)))
-    (if (null es) (values t (rev-onto acc nil))
-      (let ((e (car es)))
-        (bind ((ok bool) (k MpVal)) (canon (car e))
-          (if (not ok) (values nil nil)
-            (bind ((ok2 bool) (v MpVal)) (canon (cdr e))
-              (if ok2 (canon-pairs (cdr es) (cons (if (and (eq k (car e)) (eq v (cdr e))) e (cons k v)) acc)) (values nil nil))))))))
-  ;; Sorts every map bottom-up so even map-valued keys have deterministic order.
-  (def- canon ((v MpVal)) -> (values bool MpVal)
-    (match v
-      ((MArray xs n b k d) (bind ((ok bool) (ys (list MpVal))) (canon-items xs nil) (if ok (values t (MArray ys n b k d)) (values nil v))))
-      ((MMap es n b k d)
-       (bind ((ok bool) (es1 (list (pair MpVal MpVal)))) (canon-pairs es nil)
-         (if (not ok) (values nil v)
-           (let ((ord (key-order es1)))
-             (cond ((fx= ord 0) (values t (MMap es1 n b k d))) ((fx< ord 0) (values nil v))
-                   (t (let ((sorted (sort-entries es1 n))) (if (fx= (key-order sorted) 0) (values t (MMap sorted n b k d)) (values nil v)))))))))
-      (_ (values t v))))
+  ;; Continuation frames for O(1)-stack bottom-up canonicalization on Wasm32 --wasm-no-tail-call.
+  (data CanonK
+    (CKArr (rest (list MpVal)) (n i64) (b i64) (k i64) (d i64) (acc (list MpVal)))
+    (CKMapK (e (pair MpVal MpVal)) (rest (list (pair MpVal MpVal))) (n i64) (b i64) (k i64) (d i64)
+            (acc (list (pair MpVal MpVal))))
+    (CKMapV (e (pair MpVal MpVal)) (kval MpVal) (rest (list (pair MpVal MpVal))) (n i64) (b i64) (k i64) (d i64)
+            (acc (list (pair MpVal MpVal)))))
+  ;; Strictly self-tail-recursive canonicalizer (mode 0=descend v, mode 1=return canonical v to ks).
+  (def- canon-loop ((mode i64) (v MpVal) (ks (list CanonK))) -> (values bool MpVal)
+    (cond
+      ((fx= mode 0)
+       (match v
+         ((MArray xs n b k d)
+          (if (null xs) (canon-loop 1 v ks) (canon-loop 0 (car xs) (cons (CKArr (cdr xs) n b k d nil) ks))))
+         ((MMap es n b k d)
+          (if (null es) (canon-loop 1 v ks)
+            (let ((e (car es))) (canon-loop 0 (car e) (cons (CKMapK e (cdr es) n b k d nil) ks)))))
+         (_ (canon-loop 1 v ks))))
+      ((null ks) (values t v))
+      (t
+       (let ((tail (cdr ks)))
+         (match (car ks)
+           ((CKArr rest n b k d acc)
+            (let ((acc1 (cons v acc)))
+              (if (null rest)
+                (canon-loop 1 (MArray (rev-onto acc1 nil) n b k d) tail)
+                (canon-loop 0 (car rest) (cons (CKArr (cdr rest) n b k d acc1) tail)))))
+           ((CKMapK e rest n b k d acc)
+            (canon-loop 0 (cdr e) (cons (CKMapV e v rest n b k d acc) tail)))
+           ((CKMapV e kv rest n b k d acc)
+            (let ((acc1 (cons (if (and (eq kv (car e)) (eq v (cdr e))) e (cons kv v)) acc)))
+              (if (not (null rest))
+                (let ((ne (car rest))) (canon-loop 0 (car ne) (cons (CKMapK ne (cdr rest) n b k d acc1) tail)))
+                (let* ((es1 (rev-onto acc1 nil)) (ord (key-order es1)))
+                  (cond ((fx= ord 0) (canon-loop 1 (MMap es1 n b k d) tail))
+                        ((fx< ord 0) (values nil v))
+                        (t (let ((sorted (sort-entries es1 n)))
+                             (if (fx= (key-order sorted) 0) (canon-loop 1 (MMap sorted n b k d) tail) (values nil v))))))))))))))
+  ;; Sorts every map bottom-up in O(1) stack so even map-valued keys have deterministic order.
+  (def- canon ((v MpVal)) -> (values bool MpVal) (canon-loop 0 v nil))
 
   ;; Emits a length prefix from the format family's fixed and variable-width tags.
   (def- emit-len ((n i64) (fixed i64) (base i64) (tag8 i64) (tag16 i64) (tag32 i64) (sb !strbuf)) -> !strbuf
@@ -532,58 +567,87 @@
     (let* ((n (string-length s)) (f (fixext n))
            ((o1 !strbuf) (if (fx= f 0) (emit-len n 0 0 199 200 201 sb) (strbuf-push-byte! sb f))))
       (strbuf-push-str! (strbuf-push-byte! o1 (fxand code 255)) s)))
-  ;; Emits array children on the cold fallback path, stopping if a child leaves a 0- or 1-byte error sentinel.
-  (def- emit-items ((xs (list MpVal)) (flags i64) (sb !strbuf)) -> !strbuf
-    (if (null xs) sb (let (((sb1 !strbuf) (emit (car xs) flags sb))) (if (fx<= (strbuf-len sb1) 1) sb1 (emit-items (cdr xs) flags sb1)))))
-  ;; Emits map entries on the cold fallback path, stopping if a child leaves a 0- or 1-byte error sentinel.
-  (def- emit-pairs ((es (list (pair MpVal MpVal))) (flags i64) (sb !strbuf)) -> !strbuf
-    (if (null es) sb
-      (let* ((e (car es)) ((sb1 !strbuf) (emit (car e) flags sb)))
-        (if (fx<= (strbuf-len sb1) 1) sb1
-          (let (((sb2 !strbuf) (emit (cdr e) flags sb1))) (if (fx<= (strbuf-len sb2) 1) sb2 (emit-pairs (cdr es) flags sb2)))))))
-  ;; Cold-path emitter returning length 0 on UTF-8 failure and 1-byte reserved 0xc1 on duplicate map key.
-  (def- emit ((v MpVal) (flags i64) (sb !strbuf)) -> !strbuf
-    (match v
-      ((MNil) (strbuf-push-byte! sb 192)) ((MBool b) (strbuf-push-byte! sb (if b 195 194)))
-      ((MInt h l) (emit-int-bounded h l 0 67108864 sb))
-      ((MFloat w h l) (if (fx= w 4) (put32 (strbuf-push-byte! sb 202) l) (put32 (put32 (strbuf-push-byte! sb 203) h) l)))
-      ((MStr s) (emit-str-checked s (not (fx= (fxand flags 1) 0)) 0 67108864 sb))
-      ((MBin s) (strbuf-push-str! (emit-len (string-length s) 0 0 196 197 198 sb) s))
-      ((MArray xs n _ _ _) (emit-items xs flags (emit-len n 16 144 0 220 221 sb)))
-      ((MMap es n _ _ _) (if (and (not (fx= (fxand flags 2) 0)) (not (unique? es n)))
-                           (strbuf-push-byte! (strbuf-clear! sb) 193) (emit-pairs es flags (emit-len n 16 128 0 222 223 sb))))
-      ((MExt code s) (emit-ext code s sb)) ((MTime h l ns) (emit-time h l ns sb))))
+  ;; Explicit work item shared by O(1)-stack emit and large-chunks encoders on Wasm32.
+  (data MpEmitW
+    (MEWVal (v MpVal))
+    (MEWList (xs (list MpVal)))
+    (MEWMap (es (list (pair MpVal MpVal)))))
+  ;; Strictly self-tail-recursive cold-path emitter (returns len 0 on UTF-8 error, 1-byte 0xc1 on dup key).
+  (def- emit-work ((w MpEmitW) (stk (list MpEmitW)) (flags i64) (sb !strbuf)) -> !strbuf
+    (match w
+      ((MEWList xs)
+       (cond ((null xs) (if (null stk) sb (emit-work (car stk) (cdr stk) flags sb)))
+             ((null (cdr xs)) (emit-work (MEWVal (car xs)) stk flags sb))
+             (t (emit-work (MEWVal (car xs)) (cons (MEWList (cdr xs)) stk) flags sb))))
+      ((MEWMap es)
+       (if (null es) (if (null stk) sb (emit-work (car stk) (cdr stk) flags sb))
+         (let* ((e (car es)) (s1 (if (null (cdr es)) stk (cons (MEWMap (cdr es)) stk))))
+           (emit-work (MEWVal (car e)) (cons (MEWVal (cdr e)) s1) flags sb))))
+      ((MEWVal v)
+       (match v
+         ((MArray xs n _ _ _) (emit-work (MEWList xs) stk flags (emit-len n 16 144 0 220 221 sb)))
+         ((MMap es n _ _ _)
+          (if (and (not (fx= (fxand flags 2) 0)) (not (unique? es n)))
+            (strbuf-push-byte! (strbuf-clear! sb) 193)
+            (emit-work (MEWMap es) stk flags (emit-len n 16 128 0 222 223 sb))))
+         (_ (let (((sb1 !strbuf)
+                   (match v
+                     ((MNil) (strbuf-push-byte! sb 192))
+                     ((MBool b) (strbuf-push-byte! sb (if b 195 194)))
+                     ((MInt h l) (emit-int-bounded h l 0 67108864 sb))
+                     ((MFloat w0 h l) (if (fx= w0 4) (put32 (strbuf-push-byte! sb 202) l) (put32 (put32 (strbuf-push-byte! sb 203) h) l)))
+                     ((MStr s) (emit-str-checked s (not (fx= (fxand flags 1) 0)) 0 67108864 sb))
+                     ((MBin s) (strbuf-push-str! (emit-len (string-length s) 0 0 196 197 198 sb) s))
+                     ((MExt code s) (emit-ext code s sb))
+                     ((MTime h l ns) (emit-time h l ns sb))
+                     (_ sb))))
+              (if (or (fx<= (strbuf-len sb1) 0) (null stk)) sb1 (emit-work (car stk) (cdr stk) flags sb1))))))))
+  ;; Cold-path emitter in O(1) stack returning length 0 on UTF-8 failure and 1-byte reserved 0xc1 on duplicate map key.
+  (def- emit ((v MpVal) (flags i64) (sb !strbuf)) -> !strbuf (emit-work (MEWVal v) nil flags sb))
   ;; Checks the cached expanded budget in constant time, including for shared DAGs.
   (def- budget-error ((v MpVal) (o MpOpts)) -> str
     (bind ((b i64) (k i64) (d i64)) (stats v)
       (cond ((fx> b (mpopts-byte-cap o)) "msgpack: max-bytes exceeded")
             ((fx> k (mpopts-item-cap o)) "msgpack: max-items exceeded")
             ((fx> d (mpopts-depth-cap o)) "msgpack: max-depth exceeded") (t ""))))
-  ;; Walks a counted list spine on the cold validation path with explicit cons and pair checks.
-  (def- (guard-spine a) ((raw a) (n i64) (pairs bool) (b i64) (k i64) (d i64)) -> (values i64 i64)
-    (cond
-      ((fx= n 0) (if (null raw) (values b k) (values -1 0)))
-      ((not (pairp raw)) (values -1 0))
-      (t (let* (((xs (pair a a)) (narrow raw)) (item (car xs)))
-           (bind ((b1 i64) (k1 i64))
-             (cond ((not pairs) (guard-tree item b k d)) ((not (pairp item)) (values -1 0))
-                   (t (let (((e (pair a a)) (narrow item)))
-                        (bind ((rem i64) (left i64)) (guard-tree (car e) b k d)
-                          (if (fx< rem 0) (values rem left) (guard-tree (cdr e) rem left d))))))
-             (if (fx< b1 0) (values b1 k1) (guard-spine (cdr xs) (fx- n 1) pairs b1 k1 d)))))))
-  ;; Checks the actual tree shape and budgets on the cold fallback path using shape-stats.
-  (def- (guard-tree a) ((raw a) (b i64) (k i64) (d i64)) -> (values i64 i64)
-    (cond
-      ((fx<= b 0) (values -4 0)) ((fx<= k 0) (values -2 0))
-      (t (bind ((vb i64) (_vk i64) (_vd i64)) (shape-stats raw)
+  ;; Explicit work item for O(1)-stack cold structural/budget validation on Wasm32 --wasm-no-tail-call.
+  (data (GuardW a)
+    (GWVal (raw a) (d i64))
+    (GWSpine (raw a) (n i64) (pairs bool) (d i64)))
+  ;; Strictly self-tail-recursive tree shape and budget validator.
+  (def- (guard-tree-loop a) ((w (GuardW a)) (stk (list (GuardW a))) (b i64) (k i64)) -> (values i64 i64)
+    (match w
+      ((GWSpine raw n pairs d)
+        (cond
+          ((fx= n 0)
            (cond
-             ((fx< vb 0) (values -1 0))
-             ((or (marray-p raw) (mmap-p raw))
-              (let* (((v (vec a)) (narrow raw)) (pairs (mmap-p raw)) ((n i64) (narrow (vec-ref v 2)))
-                     (slots (if pairs (fx+ n n) n)) (rem (fx- b (len-head n 16 nil))) (left (fx- k 1)))
-                (cond ((fx> slots rem) (values -4 0)) ((fx> slots left) (values -2 0)) ((fx<= d 0) (values -3 0))
-                      (t (guard-spine (vec-ref v 1) n pairs rem left (fx- d 1))))))
-             ((fx> vb b) (values -4 0)) (t (values (fx- b vb) (fx- k 1))))))))
+             ((not (null raw)) (values -1 0))
+             ((null stk) (values b k))
+             (t (guard-tree-loop (car stk) (cdr stk) b k))))
+          ((not (pairp raw)) (values -1 0))
+          (t (let* (((xs (pair a a)) (narrow raw)) (item (car xs)) (s1 (cons (GWSpine (cdr xs) (fx- n 1) pairs d) stk)))
+               (cond
+                 ((not pairs) (guard-tree-loop (GWVal item d) s1 b k))
+                 ((not (pairp item)) (values -1 0))
+                 (t (let (((e (pair a a)) (narrow item)))
+                      (guard-tree-loop (GWVal (car e) d) (cons (GWVal (cdr e) d) s1) b k))))))))
+      ((GWVal raw d)
+       (cond
+         ((fx<= b 0) (values -4 0)) ((fx<= k 0) (values -2 0))
+         (t (bind ((vb i64) (_vk i64) (_vd i64)) (shape-stats raw)
+              (cond
+                ((fx< vb 0) (values -1 0))
+                ((or (marray-p raw) (mmap-p raw))
+                 (let* (((v (vec a)) (narrow raw)) (pairs (mmap-p raw)) ((n i64) (narrow (vec-ref v 2)))
+                        (slots (if pairs (fx+ n n) n)) (rem (fx- b (len-head n 16 nil))) (left (fx- k 1)))
+                   (cond ((fx> slots rem) (values -4 0)) ((fx> slots left) (values -2 0)) ((fx<= d 0) (values -3 0))
+                         (t (guard-tree-loop (GWSpine (vec-ref v 1) n pairs (fx- d 1)) stk rem left)))))
+                ((fx> vb b) (values -4 0))
+                (t (let ((b1 (fx- b vb)) (k1 (fx- k 1)))
+                     (if (null stk) (values b1 k1) (guard-tree-loop (car stk) (cdr stk) b1 k1)))))))))))
+  ;; Checks the actual tree shape and budgets on the cold fallback path in O(1) stack.
+  (def- (guard-tree a) ((raw a) (b i64) (k i64) (d i64)) -> (values i64 i64)
+    (guard-tree-loop (GWVal raw d) nil b k))
   ;; Uses cached sizes only for early rejection. The guarded walk supplies the actual encoded size.
   (def- checked-size ((v MpVal) (o MpOpts)) -> (values i64 str)
     (let ((err (budget-error v o)))
@@ -842,43 +906,53 @@
   (def- len-chunk ((n i64) (fixed i64) (base i64) (tag8 i64) (tag16 i64) (tag32 i64)) -> str
     (cond ((fx< n fixed) (bytes-byte (fx+ base n))) ((and (fx> tag8 0) (fx< n 256)) (cat (bytes-byte tag8) (bytes-byte n)))
           ((fx< n 65536) (cat (bytes-byte tag16) (bytes-byte (fxshr n 8)) (bytes-byte n))) (t (cat (bytes-byte tag32) (bytes-u32 (swap32 n))))))
-  ;; Retains large payloads by reference so the only whole-output allocation is the final string.
+  ;; Retains large payloads by reference in O(1) stack so the only whole-output allocation is the final string.
+  (def- large-work ((w MpEmitW) (stk (list MpEmitW)) (flags i64) (acc (list str))) -> (values (list str) str)
+    (match w
+      ((MEWList xs)
+       (cond ((null xs) (if (null stk) (values acc "") (large-work (car stk) (cdr stk) flags acc)))
+             ((null (cdr xs)) (large-work (MEWVal (car xs)) stk flags acc))
+             (t (large-work (MEWVal (car xs)) (cons (MEWList (cdr xs)) stk) flags acc))))
+      ((MEWMap es)
+       (if (null es) (if (null stk) (values acc "") (large-work (car stk) (cdr stk) flags acc))
+         (let* ((e (car es)) (s1 (if (null (cdr es)) stk (cons (MEWMap (cdr es)) stk))))
+           (large-work (MEWVal (car e)) (cons (MEWVal (cdr e)) s1) flags acc))))
+      ((MEWVal v)
+       (match v
+         ((MArray xs n _ _ _) (large-work (MEWList xs) stk flags (cons (len-chunk n 16 144 0 220 221) acc)))
+         ((MMap es n _ _ _)
+          (if (and (not (fx= (fxand flags 2) 0)) (not (unique? es n)))
+            (values nil "msgpack: duplicate map key")
+            (large-work (MEWMap es) stk flags (cons (len-chunk n 16 128 0 222 223) acc))))
+         ((MStr s)
+          (if (and (not (fx= (fxand flags 1) 0)) (not (valid-utf8-str? s)))
+            (values nil "msgpack: invalid UTF-8")
+            (let ((a1 (cons s (cons (len-chunk (string-length s) 32 160 217 218 219) acc))))
+              (if (null stk) (values a1 "") (large-work (car stk) (cdr stk) flags a1)))))
+         ((MBin s)
+          (let ((a1 (cons s (cons (len-chunk (string-length s) 0 0 196 197 198) acc))))
+            (if (null stk) (values a1 "") (large-work (car stk) (cdr stk) flags a1))))
+         ((MExt code s)
+          (let* ((n (string-length s)) (f (fixext n))
+                 (a1 (cons s (cons (bytes-byte code) (cons (if (fx= f 0) (len-chunk n 0 0 199 200 201) (bytes-byte f)) acc)))))
+            (if (null stk) (values a1 "") (large-work (car stk) (cdr stk) flags a1))))
+         (_ (let ((a1 (cons (strbuf-to-str (emit v flags (strbuf-new 15))) acc)))
+              (if (null stk) (values a1 "") (large-work (car stk) (cdr stk) flags a1))))))))
+  ;; Large-output fragment collector in O(1) stack.
   (def- large-chunks ((v MpVal) (flags i64) (acc (list str))) -> (values (list str) str)
-    (match v
-      ((MStr s) (if (and (not (fx= (fxand flags 1) 0)) (not (valid-utf8-str? s))) (values nil "msgpack: invalid UTF-8")
-                  (values (cons s (cons (len-chunk (string-length s) 32 160 217 218 219) acc)) "")))
-      ((MBin s) (values (cons s (cons (len-chunk (string-length s) 0 0 196 197 198) acc)) ""))
-      ((MArray xs n _ _ _) (large-items xs flags (cons (len-chunk n 16 144 0 220 221) acc)))
-      ((MMap es n _ _ _) (if (and (not (fx= (fxand flags 2) 0)) (not (unique? es n))) (values nil "msgpack: duplicate map key")
-                           (large-entries es flags (cons (len-chunk n 16 128 0 222 223) acc))))
-      ((MExt code s) (let* ((n (string-length s)) (f (fixext n)))
-                       (values (cons s (cons (bytes-byte code) (cons (if (fx= f 0) (len-chunk n 0 0 199 200 201) (bytes-byte f)) acc))) "")))
-      (_ (values (cons (strbuf-to-str (emit v flags (strbuf-new 15))) acc) ""))))
-  ;; Collects large array fragments in reverse wire order, propagating the first error string.
-  (def- large-items ((xs (list MpVal)) (flags i64) (acc (list str))) -> (values (list str) str)
-    (if (null xs) (values acc "")
-      (bind ((acc1 (list str)) (err str)) (large-chunks (car xs) flags acc)
-        (if (fx> (string-length err) 0) (values nil err) (large-items (cdr xs) flags acc1)))))
-  ;; Collects large map fragments, validating keys before their values.
-  (def- large-entries ((es (list (pair MpVal MpVal))) (flags i64) (acc (list str))) -> (values (list str) str)
-    (if (null es) (values acc "")
-      (let ((e (car es)))
-        (bind ((acc1 (list str)) (err1 str)) (large-chunks (car e) flags acc)
-          (if (fx> (string-length err1) 0) (values nil err1)
-            (bind ((acc2 (list str)) (err2 str)) (large-chunks (cdr e) flags acc1)
-              (if (fx> (string-length err2) 0) (values nil err2) (large-entries (cdr es) flags acc2))))))))
-  ;; Cold fallback encoder preserving exact baseline validation and error precedence for > 4 MiB, container keys, or errors.
+    (large-work (MEWVal v) nil flags acc))
+  ;; Cold fallback encoder preserving exact baseline validation and error precedence for > 4 MiB, deep trees, or errors.
   (def- encode-slow ((value MpVal) (o MpOpts)) -> (res/Result str str)
     (bind ((size i64) (err str)) (checked-size value o)
       (cond ((fx> (string-length err) 0) (res/Err err)) ((not (mpopts-canonical o)) (encode-checked value o size))
             (t (bind ((ok bool) (v MpVal)) (canon value) (if ok (encode-checked v o size) (res/Err "msgpack: duplicate canonical map key")))))))
-  ;; Encodes with explicit limits; canonical ordering is optional and recursive.
+  ;; Encodes with explicit limits; canonical ordering is optional and recursive (depth > 16 uses O(1)-stack encode-slow).
   (def (mp-encode-opts a) ((raw a) (o MpOpts)) -> (res/Result str str)
     (if (not (shape? raw)) (res/Err "msgpack: expected a MessagePack value")
       (let* (((value MpVal) (narrow raw)) (err (budget-error value o)))
         (if (fx> (string-length err) 0) (res/Err err)
-          (bind ((size i64) (_k i64) (_d i64)) (stats value)
-            (if (fx<= size 4194304)
+          (bind ((size i64) (_k i64) (dep i64)) (stats value)
+            (if (and (fx<= size 4194304) (fx<= dep 16))
               (let* ((canon? (mpopts-canonical o))
                      (flags (fxor (if (mpopts-utf8 o) 1 0) (if canon? 4 (if (mpopts-unique-keys o) 2 0))))
                      (df (fxor (fxshl (mpopts-depth-cap o) 3) flags))
@@ -1061,19 +1135,92 @@
                           ((and (reader-utf8 r) (not (span-utf8? s q n))) (bad -5))
                           (t (values (MStr (sub s q end)) end k (fxshl (fx+ n 1) 8))))))))
              (t (read-tag s limit r q tag k depth)))))))
+  ;; Continuation frames for O(1)-stack deep MessagePack decoding on Wasm32 --wasm-no-tail-call.
+  (data ReadK
+    (RKArr (n i64) (rem i64) (left0 i64) (depth i64) (bd i64) (acc (list MpVal)))
+    (RKMapK (n i64) (rem i64) (left0 i64) (depth i64) (bd i64) (acc (list (pair MpVal MpVal))))
+    (RKMapV (n i64) (rem i64) (left0 i64) (depth i64) (bd i64) (key MpVal) (acc (list (pair MpVal MpVal)))))
+  ;; Decodes one scalar or container header at p without recursion: returns (values v next left bd kind count)
+  ;; where kind=0 is scalar (or error if next<0), kind=1 is array(count), kind=2 is map(count).
+  (def- read-atom-or-hdr ((s str) (limit i64) (r Reader) (p i64) (left i64) (depth i64))
+      -> (values MpVal i64 i64 i64 i64 i64)
+    (cond
+      ((fx>= p limit) (values (MNil) -1 0 0 0 0))
+      ((fx<= left 0) (values (MNil) -2 0 0 0 0))
+      (t (let ((tag (byte s p)) (q (fx+ p 1)) (k (fx- left 1)))
+           (cond
+             ((fx< tag 128) (values (MInt 0 tag) q k 256 0 0))
+             ((fx>= tag 224) (values (MInt -1 (fx+ 4294967040 tag)) q k 256 0 0))
+             ((fx< tag 160) (values (MNil) q k 0 (if (fx< tag 144) 2 1) (fxand tag 15)))
+             ((fx< tag 192)
+              (let ((n (fxand tag 31)))
+                (if (fx= n 0) (values (MStr "") q k 256 0 0)
+                  (let ((end (fx+ q n)))
+                    (cond ((fx> end limit) (values (MNil) (if (fx> n (reader-byte-cap r)) -4 -1) 0 0 0 0))
+                          ((and (reader-utf8 r) (not (span-utf8? s q n))) (values (MNil) -5 0 0 0 0))
+                          (t (values (MStr (sub s q end)) end k (fxshl (fx+ n 1) 8) 0 0)))))))
+             ((and (fx>= tag 220) (fx<= tag 223))
+              (let ((w (if (or (fx= tag 220) (fx= tag 222)) 2 4)))
+                (if (fx> (fx+ q w) limit) (values (MNil) -1 0 0 0 0)
+                  (values (MNil) (fx+ q w) k 0 (if (fx>= tag 222) 2 1)
+                          (if (fx= w 2) (bytes-u16be-at s q) (bytes-u32be-at s q))))))
+             (t (bind ((v MpVal) (nx i64) (nl i64) (bd i64)) (read-tag s limit r q tag k depth)
+                  (values v nx nl bd 0 0))))))))
+  ;; Strictly self-tail-recursive deep decoder (mode 0=read at p, mode 1=deliver v at p to ks).
+  (def- read-iter-loop ((s str) (limit i64) (r Reader) (mode i64) (p i64) (left i64) (depth i64)
+                        (v MpVal) (bd i64) (ks (list ReadK))) -> (values MpVal i64 i64 i64)
+    (if (fx= mode 1)
+      (if (null ks) (values v p left bd)
+        (let ((tail (cdr ks)))
+          (match (car ks)
+            ((RKArr n rem left0 d0 bd0 acc)
+             (let ((acc1 (cons v acc)) (bd1 (merge-bd bd0 bd)))
+               (if (fx= rem 1)
+                 (let ((tb (fx+ (fxshr bd1 8) (len-head n 16 nil))) (td (fx+ (fxand bd1 255) 1)))
+                   (read-iter-loop s limit r 1 p left (fx+ d0 1) (MArray (rev-onto acc1 nil) n tb (fx+ 1 (fx- left0 left)) td)
+                                   (fxor (fxshl tb 8) td) tail))
+                 (read-iter-loop s limit r 0 p left d0 (MNil) 0 (cons (RKArr n (fx- rem 1) left0 d0 bd1 acc1) tail)))))
+            ((RKMapK n rem left0 d0 bd0 acc)
+             (read-iter-loop s limit r 0 p left d0 (MNil) 0 (cons (RKMapV n rem left0 d0 (merge-bd bd0 bd) v acc) tail)))
+            ((RKMapV n rem left0 d0 bd0 key acc)
+             (let ((acc1 (cons (cons key v) acc)) (bd1 (merge-bd bd0 bd)))
+               (if (fx= rem 1)
+                 (let ((es (rev-onto acc1 nil)))
+                   (if (and (reader-unique r) (not (unique? es n))) (bad -7)
+                     (let ((tb (fx+ (fxshr bd1 8) (len-head n 16 nil))) (td (fx+ (fxand bd1 255) 1)))
+                       (read-iter-loop s limit r 1 p left (fx+ d0 1) (MMap es n tb (fx+ 1 (fx- left0 left)) td)
+                                       (fxor (fxshl tb 8) td) tail))))
+                 (read-iter-loop s limit r 0 p left d0 (MNil) 0 (cons (RKMapK n (fx- rem 1) left0 d0 bd1 acc1) tail))))))))
+      (bind ((a MpVal) (q i64) (nl i64) (abd i64) (kind i64) (cnt i64)) (read-atom-or-hdr s limit r p left depth)
+        (cond
+          ((fx< q 0) (bad q))
+          ((fx= kind 0) (read-iter-loop s limit r 1 q nl depth a abd ks))
+          (t (let ((is-map (fx= kind 2)) (slots (if (fx= kind 2) (fx+ cnt cnt) cnt)))
+               (cond
+                 ((fx> slots nl) (bad -2)) ((fx<= depth 0) (bad -3)) ((fx> slots (fx- limit q)) (bad -1))
+                 ((fx= cnt 0) (read-iter-loop s limit r 1 q nl depth (if is-map (MMap nil 0 1 1 1) (MArray nil 0 1 1 1)) 257 ks))
+                 (is-map (read-iter-loop s limit r 0 q nl (fx- depth 1) (MNil) 0 (cons (RKMapK cnt cnt nl (fx- depth 1) 0 nil) ks)))
+                 (t (read-iter-loop s limit r 0 q nl (fx- depth 1) (MNil) 0 (cons (RKArr cnt cnt nl (fx- depth 1) 0 nil) ks))))))))))
+  ;; Fast path for depth <= 16 with automatic O(1)-stack fallback for deeper nesting on Wasm32 --wasm-compact.
+  (def- read-one-safe ((s str) (limit i64) (r Reader) (p i64) (left i64) (depth i64)) -> (values MpVal i64 i64 i64)
+    (let ((fast-d (if (fx> depth 16) 16 depth)))
+      (bind ((v MpVal) (q i64) (rem i64) (bd i64)) (read-one s limit r p left fast-d)
+        (if (and (fx= q -3) (fx> depth 16))
+          (read-iter-loop s limit r 0 p left depth (MNil) 0 nil)
+          (values v q rem bd)))))
   ;; Decodes exactly one value, rejecting trailing bytes and invalid input types.
   (def (mp-decode-opts a) ((raw a) (o MpOpts)) -> (res/Result MpVal str)
     (if (not (stringp raw)) (res/Err "msgpack: expected a byte string")
       (let* ((s (as-str raw)) (n (string-length s)))
         (if (fx> n (mpopts-byte-cap o)) (res/Err (decode-error -4))
-          (bind ((v MpVal) (p i64) (_left i64) (_bd i64)) (read-one s n (reader-for s n o) 0 (mpopts-item-cap o) (mpopts-depth-cap o))
+          (bind ((v MpVal) (p i64) (_left i64) (_bd i64)) (read-one-safe s n (reader-for s n o) 0 (mpopts-item-cap o) (mpopts-depth-cap o))
             (cond ((fx< p 0) (res/Err (decode-error p))) ((not (fx= p n)) (res/Err "msgpack: trailing bytes")) (t (res/Ok v))))))))
   ;; Decodes exactly one value with the default error and budget policy.
   (def (mp-decode a) ((wire a)) -> (res/Result MpVal str) (mp-decode-opts wire (mp-default-opts)))
   ;; Processes concatenated values against one shared byte and item budget.
   (def- read-stream ((s str) (limit i64) (r Reader) (p i64) (left i64) (depth i64) (acc (list MpVal))) -> (res/Result (list MpVal) str)
     (if (fx= p limit) (res/Ok (rev-onto acc nil))
-      (bind ((v MpVal) (q i64) (rem i64) (_bd i64)) (read-one s limit r p left depth)
+      (bind ((v MpVal) (q i64) (rem i64) (_bd i64)) (read-one-safe s limit r p left depth)
         (if (fx< q 0) (res/Err (decode-error q)) (read-stream s limit r q rem depth (cons v acc))))))
   ;; Decodes a concatenated value stream without copying the unconsumed suffix.
   (def (mp-decode-stream-opts a) ((raw a) (o MpOpts)) -> (res/Result (list MpVal) str)
@@ -1227,14 +1374,71 @@
                    ((mtime-p raw) (values (narrow nil) -15 0)) (t (values (narrow nil) -1 0))))
           (1 (if (mnil-p raw) (values (narrow (json/json-null)) (fx- b 1) left) (values (narrow nil) -1 0)))
           (else (values (narrow nil) -1 0))))))
+  ;; Continuation frames for O(1)-stack deep mp-to-json on Wasm32 --wasm-no-tail-call.
+  (data (ToJsonK a b)
+    (TJKArr (rest a) (i i64) (n i64) (d i64) (dst (vec b)))
+    (TJKMap (key str) (rest a) (rem i64) (d i64) (acc (map str b))))
+  ;; Strictly self-tail-recursive deep MpVal-to-JSON converter (mode 0=descend raw, mode 1=return jv to ks).
+  (def- (to-json-loop a b) ((mode i64) (raw a) (jv b) (b0 i64) (k0 i64) (d i64) (ks (list (ToJsonK a b)))) -> (values b i64 i64)
+    (cond
+      ((fx= mode 1)
+       (if (null ks) (values jv b0 k0)
+         (let ((tail (cdr ks)))
+           (match (car ks)
+             ((TJKArr rest i n d0 dst)
+              (let ((dst1 (vec-set dst i jv)) (i1 (fx+ i 1)))
+                (cond
+                  ((fx= i1 n) (if (null rest) (to-json-loop 1 raw (narrow dst1) b0 k0 (fx+ d0 1) tail) (values (narrow nil) -1 0)))
+                  ((not (pairp rest)) (values (narrow nil) -1 0))
+                  (t (let (((xs (pair a a)) (narrow rest)))
+                       (to-json-loop 0 (car xs) jv b0 k0 d0 (cons (TJKArr (cdr xs) i1 n d0 dst1) tail)))))))
+             ((TJKMap key rest rem d0 acc)
+              (let ((acc1 (map-put acc key jv)) (rem1 (fx- rem 1)))
+                (cond
+                  ((fx= rem1 0) (if (null rest) (to-json-loop 1 raw (narrow acc1) b0 k0 (fx+ d0 1) tail) (values (narrow nil) -1 0)))
+                  ((not (pairp rest)) (values (narrow nil) -1 0))
+                  (t (let (((xs (pair a a)) (narrow rest)))
+                       (bind ((s str) (val a) (b1 i64) (k1 i64)) (gj-pair-key (car xs) nil b0 k0 acc1)
+                         (if (fx< b1 0) (values (narrow nil) b1 0)
+                           (to-json-loop 0 val jv b1 k1 d0 (cons (TJKMap s (cdr xs) rem1 d0 acc1) tail)))))))))))))
+      ((or (fx<= b0 0) (fx<= k0 0) (not (vecp raw)))
+       (values (narrow nil) -1 0))
+      (t
+       (let (((v (vec a)) (narrow raw)) (left (fx- k0 1)))
+         (cond
+           ((marray-p raw)
+            (with-cont-fields v xs n _bc _kc _dc (values (narrow nil) -1 0)
+              (let ((rem (fx- b0 (len-head n 16 nil))))
+                (cond ((or (fx> n rem) (fx> n left) (fx<= d 0)) (values (narrow nil) -1 0))
+                      ((fx= n 0) (if (null xs) (to-json-loop 1 raw (narrow #()) rem left d ks) (values (narrow nil) -1 0)))
+                      ((not (pairp xs)) (values (narrow nil) -1 0))
+                      (t (let (((ps (pair a a)) (narrow xs)))
+                           (to-json-loop 0 (car ps) jv rem left (fx- d 1)
+                             (cons (TJKArr (cdr ps) 0 n (fx- d 1) (vec-make n (narrow nil))) ks))))))))
+           ((mmap-p raw)
+            (with-cont-fields v es n _bc _kc _dc (values (narrow nil) -1 0)
+              (let ((slots (fx+ n n)) (rem (fx- b0 (len-head n 16 nil))))
+                (cond ((or (fx> slots rem) (fx> slots left) (fx<= d 0)) (values (narrow nil) -1 0))
+                      ((fx= n 0) (if (null es) (to-json-loop 1 raw (narrow (map)) rem left d ks) (values (narrow nil) -1 0)))
+                      ((not (pairp es)) (values (narrow nil) -1 0))
+                      (t (let (((ps (pair a a)) (narrow es)))
+                           (bind ((s str) (val a) (b1 i64) (k1 i64)) (gj-pair-key (car ps) t rem left (map))
+                             (if (fx< b1 0) (values (narrow nil) b1 0)
+                               (to-json-loop 0 val jv b1 k1 (fx- d 1) (cons (TJKMap s (cdr ps) n (fx- d 1) (map)) ks))))))))))
+           (t (bind (sv (b1 i64) (k1 i64)) (guard-to-json raw b0 k0 d)
+                (if (fx< b1 0) (values (narrow nil) b1 0) (to-json-loop 1 raw sv b1 k1 d ks)))))))))
   ;; Converts to a native json value; unsupported values are errors rather than lossy coercions.
   (def (mp-to-json a b) ((raw a)) -> (res/Result b str)
     (if (not (shape? raw)) (res/Err "msgpack: expected a MessagePack value")
       (let* (((v MpVal) (narrow raw)) (o (mp-default-opts)) (berr (budget-error v o)))
         (if (fx> (string-length berr) 0) (res/Err berr)
-          (bind (jv (rem i64) (_left i64)) (guard-to-json raw 67108864 200000 128)
-            (if (fx>= rem 0) (res/Ok jv)
-              (let ((err (value-error v o))) (if (fx> (string-length err) 0) (res/Err err) (res/Err (json-error rem))))))))))
+          (bind ((_sz i64) (_kc i64) (dep i64)) (stats v)
+            (bind (jv (rem i64) (_left i64))
+              (if (fx<= dep 16)
+                (guard-to-json raw 67108864 200000 128)
+                (to-json-loop 0 raw (narrow nil) 67108864 200000 128 nil))
+              (if (fx>= rem 0) (res/Ok jv)
+                (let ((err (value-error v o))) (if (fx> (string-length err) 0) (res/Err err) (res/Err (json-error rem)))))))))))
   ;; Reads the cached depth of a converted JSON child (0 for scalars).
   (def- child-depth ((v MpVal)) -> i64 (match v ((MArray _ _ _ _ d) d) ((MMap _ _ _ _ d) d) (_ 0)))
   ;; Bounds the conversion of JSON text before scanning its bytes.
@@ -1309,11 +1513,63 @@
                               (let ((size (fx+ 1 (int-width (int-tag hi lo)))))
                                 (if (fx> size bytes) (values (MNil) -4 0) (values (MInt hi lo) (fx- bytes size) k))))))
              (t (values (MNil) -9 0)))))))
-  ;; Converts a native json value, preserving exact integers and rejecting unsupported input.
+  ;; Continuation frames for O(1)-stack deep mp-from-json on Wasm32 --wasm-no-tail-call.
+  (data (FromJsonK a)
+    (FJKArr (v (vec a)) (i i64) (n i64) (hd i64) (rem0 i64) (k0 i64) (depth i64) (acc (list MpVal)) (d i64))
+    (FJKMap (m (map a a)) (key str) (rest (list a)) (n i64) (hd i64) (rem0 i64) (k0 i64) (depth i64)
+            (acc (list (pair MpVal MpVal))) (d i64)))
+  ;; Strictly self-tail-recursive deep JSON-to-MpVal converter (mode 0=descend x, mode 1=return mv to ks).
+  (def- (from-json-loop a) ((mode i64) (x a) (mv MpVal) (bytes i64) (left i64) (depth i64)
+                            (ks (list (FromJsonK a)))) -> (values MpVal i64 i64)
+    (cond
+      ((fx= mode 1)
+       (if (null ks) (values mv bytes left)
+         (let ((tail (cdr ks)) (md (child-depth mv)))
+           (match (car ks)
+             ((FJKArr v i n hd rem0 k0 d0 acc dd)
+              (let ((acc1 (cons mv acc)) (d1 (if (fx> md dd) md dd)) (i1 (fx+ i 1)))
+                (if (fx= i1 n)
+                  (from-json-loop 1 x (MArray (rev-onto acc1 nil) n (fx+ (fx- rem0 bytes) hd) (fx+ 1 (fx- k0 left)) (fx+ d1 1))
+                                  bytes left (fx+ d0 1) tail)
+                  (from-json-loop 0 (vec-ref v i1) mv bytes left d0 (cons (FJKArr v i1 n hd rem0 k0 d0 acc1 d1) tail)))))
+             ((FJKMap m ks0 rest n hd rem0 k0 d0 acc dd)
+              (let ((acc1 (cons (cons (MStr ks0) mv) acc)) (d1 (if (fx> md dd) md dd)))
+                (if (null rest)
+                  (from-json-loop 1 x (MMap (rev-onto acc1 nil) n (fx+ (fx- rem0 bytes) hd) (fx+ 1 (fx- k0 left)) (fx+ d1 1))
+                                  bytes left (fx+ d0 1) tail)
+                  (let ((nk (car rest)))
+                    (bind ((nks str) (b1 i64) (k1 i64)) (from-pair-key nk bytes left)
+                      (if (fx< b1 0) (values (MNil) b1 0)
+                        (from-json-loop 0 (get m nk) mv b1 k1 d0
+                          (cons (FJKMap m nks (cdr rest) n hd rem0 k0 d0 acc1 d1) tail))))))))))))
+      ((fx<= left 0) (values (MNil) -2 0))
+      ((fx<= bytes 0) (values (MNil) -4 0))
+      (t (let* ((v (narrow x)) (k (fx- left 1)))
+           (cond
+             ((mapp v)
+              (let* ((n (len v)) (hd (len-head n 16 nil)) (rem (fx- bytes hd)))
+                (cond ((fx<= depth 0) (values (MNil) -3 0)) ((fx> (fx+ n n) k) (values (MNil) -2 0)) ((fx< rem 0) (values (MNil) -4 0))
+                      ((fx= n 0) (from-json-loop 1 x (MMap nil 0 hd 1 1) rem k depth ks))
+                      (t (let* (((mp (map a a)) (narrow v)) (keys (map-keys mp)) (fk (car keys)))
+                           (bind ((fks str) (b1 i64) (k1 i64)) (from-pair-key fk rem k)
+                             (if (fx< b1 0) (values (MNil) b1 0)
+                               (from-json-loop 0 (get mp fk) mv b1 k1 (fx- depth 1)
+                                 (cons (FJKMap mp fks (cdr keys) n hd rem k (fx- depth 1) nil 0) ks)))))))))
+             ((vecp v)
+              (let* ((n (vec-len v)) (hd (len-head n 16 nil)) (rem (fx- bytes hd)))
+                (cond ((fx<= depth 0) (values (MNil) -3 0)) ((fx> n k) (values (MNil) -2 0)) ((fx< rem 0) (values (MNil) -4 0))
+                      ((fx= n 0) (from-json-loop 1 x (MArray nil 0 hd 1 1) rem k depth ks))
+                      (t (from-json-loop 0 (vec-ref v 0) mv rem k (fx- depth 1)
+                           (cons (FJKArr v 0 n hd rem k (fx- depth 1) nil 0) ks))))))
+             (t (bind ((sv MpVal) (b1 i64) (k1 i64)) (from-json x bytes left depth)
+                  (if (fx< b1 0) (values (MNil) b1 k1) (from-json-loop 1 x sv b1 k1 depth ks)))))))))
+  ;; Converts a native json value, preserving exact integers and rejecting unsupported input (O(1) stack past depth 16).
   (def (mp-from-json a) ((raw a)) -> (res/Result MpVal str)
-    (bind ((v MpVal) (b i64) (_k i64)) (from-json raw 67108864 200000 128)
-      (cond ((fx>= b 0) (res/Ok v))
-            ((fx= b -9) (res/Err "msgpack: invalid json value or object key"))
-            ((fx= b -10) (res/Err "msgpack: JSON integer outside INT64_MIN..UINT64_MAX"))
-            ((fx= b -11) (res/Err "msgpack: non-finite JSON number"))
-            (t (res/Err (decode-error b)))))))
+    (bind ((v0 MpVal) (b0 i64) (_k0 i64)) (from-json raw 67108864 200000 16)
+      (bind ((v MpVal) (b i64) (_k i64))
+        (if (fx= b0 -3) (from-json-loop 0 raw (MNil) 67108864 200000 128 nil) (values v0 b0 _k0))
+        (cond ((fx>= b 0) (res/Ok v))
+              ((fx= b -9) (res/Err "msgpack: invalid json value or object key"))
+              ((fx= b -10) (res/Err "msgpack: JSON integer outside INT64_MIN..UINT64_MAX"))
+              ((fx= b -11) (res/Err "msgpack: non-finite JSON number"))
+              (t (res/Err (decode-error b))))))))

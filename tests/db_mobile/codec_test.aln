@@ -7,6 +7,7 @@
 (import db.types :as dbt)
 (import db_mobile.validate :as val)
 (import db_mobile.log :as lg)
+(import db_mobile.scalar :as sc)
 (import db_mobile.codec :as cd)
 
 ;; Fail-closed assertion helper.
@@ -364,6 +365,20 @@
                        (not (cd/delta-has sp chs 99))
                        (equal (cd/materialize-delta-map sp chs) rm))))))))
 
+;; Group 5: 61-bit fixnum wraparound and negative/OOB offset guards on codec and scalar range validators.
+(def- g-bounds-wrap-guards () -> bool
+  (let ((fxmax 1152921504606846975))
+    (and (not (cd/adsm-v2-chunks-valid-p "abcdefgh" (fx- fxmax 3) 8 1))
+         (not (cd/adsm-v2-chunks-valid-p "abcdefgh" -4 8 1))
+         (not (cd/adsm-v2-chunks-valid-p "abcdefgh" 0 100 1))
+         (res/err-p (cd/dec-row-vals "abcdefgh" (fx- fxmax 1) 8))
+         (res/err-p (cd/dec-row-vals "abcdefgh" -2 8))
+         (res/err-p (cd/dec-row-vals "abcdefgh" 0 100))
+         (not (sc/dbm-utf8-range-p "abcd" -1 4))
+         (not (sc/dbm-utf8-range-p "abcd" 0 100))
+         (not (sc/dbm-utf8-range-p "abcd" 3 1))
+         (sc/dbm-utf8-range-p "abcd" 0 4))))
+
 ;; Return 0 when all groups pass, else 1-based failing group index.
 (def main () -> i64
   (cond
@@ -371,4 +386,5 @@
     ((not (g-admw)) 2)
     ((not (g-admm-adrs)) 3)
     ((not (g-fast-val-and-chunks)) 4)
+    ((not (g-bounds-wrap-guards)) 5)
     (t 0)))

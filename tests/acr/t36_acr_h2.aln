@@ -212,7 +212,9 @@
        (check "frame rest empty" (equal rest "")))
       (_ (check "frame decode ok" nil))))
 
-  ;; MAX_FRAME_SIZE enforcement -> FRAME_SIZE_ERROR (6)
+  ;; MAX_FRAME_SIZE enforcement -> FRAME_SIZE_ERROR (6) + outbuf-fits-p 61-bit wrap guard
+  (check "outbuf-fits-p rejects 61b wrap"
+    (not (h2c/outbuf-fits-p (h2c/outbuf-push (h2c/outbuf-new) "a") 1152921504606846975 100)))
   (match (h2/acr-h2-decode-frame (h2/acr-h2-encode-frame 0 0 1 "0123456789") 8)
     ((h2/H2FrameErr code _) (check "max frame size error code 6" (fx= code 6)))
     (_ (check "max frame size rejected" nil)))

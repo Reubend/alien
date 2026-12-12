@@ -370,16 +370,16 @@
           (cnt (raftlog-count lg)))
       (cond
         ((fx= idx si) (raftlog-snap-term lg))
-        ((or (fx< idx si) (fx> idx (fx+ si cnt))) -1)
-        (t (logentry-term (pvec-ref (raftlog-entries lg) (fx- idx (fx+ si 1))))))))
+        ((or (fx< idx si) (fx> (fx- idx si) cnt)) -1)
+        (t (logentry-term (pvec-ref (raftlog-entries lg) (fx- (fx- idx si) 1)))))))
 
   ;; O(1) lookup of an uncompacted log entry, returning None if compacted or out of bounds.
   (def raft-log-entry ((lg RaftLog) (idx i64)) -> (r/Option LogEntry)
     (let ((si (raftlog-snap-index lg))
           (cnt (raftlog-count lg)))
-      (if (or (fx<= idx si) (fx> idx (fx+ si cnt)))
+      (if (or (fx<= idx si) (fx> (fx- idx si) cnt))
         (r/None)
-        (r/Some (pvec-ref (raftlog-entries lg) (fx- idx (fx+ si 1)))))))
+        (r/Some (pvec-ref (raftlog-entries lg) (fx- (fx- idx si) 1))))))
 
   ;; Collect entries from offset i up to end (exclusive) into a list.
   (def- slice-loop ((pv (pvec LogEntry)) (i i64) (end i64) (acc (list LogEntry))) -> (list LogEntry)
@@ -393,7 +393,7 @@
           (cnt (raftlog-count lg)))
       (if (or (fx<= max-n 0) (fx<= from-idx si))
         nil
-        (let ((start (fx- from-idx (fx+ si 1))))
+        (let ((start (fx- (fx- from-idx si) 1)))
           (if (fx>= start cnt)
             nil
             (let* ((avail (fx- cnt start))
@@ -411,7 +411,7 @@
              (cost (fx+ 21 (len (logentry-data e)))))
         (if (and (pairp acc) (fx> cost rem))
           (reverse acc)
-          (slice-bytes-loop pv (fx+ i 1) end (fx- rem cost) (cons e acc))))))
+          (slice-bytes-loop pv (fx+ i 1) end (if (fx<= rem cost) 0 (fx- rem cost)) (cons e acc))))))
 
   ;; Return up to max-n uncompacted entries starting at from-idx whose encoded wire size fits in max-bytes,
   ;; always returning at least 1 entry when one exists at from-idx.
@@ -420,15 +420,16 @@
           (cnt (raftlog-count lg)))
       (if (or (fx<= max-n 0) (fx<= from-idx si))
         nil
-        (let ((start (fx- from-idx (fx+ si 1))))
+        (let ((start (fx- (fx- from-idx si) 1)))
           (if (fx>= start cnt)
             nil
             (let* ((avail (fx- cnt start))
                    (take (if (fx< max-n avail) max-n avail))
-                   (end (fx+ start take)))
+                   (end (fx+ start take))
+                   (budget (if (fx< max-bytes 0) 0 max-bytes)))
               (if (fx= take 1)
                 (list (pvec-ref (raftlog-entries lg) start))
-                (slice-bytes-loop (raftlog-entries lg) start end max-bytes nil))))))))
+                (slice-bytes-loop (raftlog-entries lg) start end budget nil))))))))
 
   ;; Append one entry to the log, reusing truncated tail slots when count < pvec-len.
   (def raft-log-append-one ((lg RaftLog) (e LogEntry)) -> RaftLog

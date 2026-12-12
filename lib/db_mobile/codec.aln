@@ -160,15 +160,16 @@
 
   ;; Validate that raw[off..end) holds exactly rem length-prefixed non-empty ADSM v2 chunks with zero trailing bytes.
   (def adsm-v2-chunks-valid-p ((raw str) (off i64) (end i64) (rem i64)) -> bool
-    (if (fx<= rem 0)
-      (fx= off end)
-      (if (fx> (fx+ off 4) end)
-        nil
-        (let* ((cl (bytes-u32-at raw off))
-               (nxt (fx+ (fx+ off 4) cl)))
-          (if (or (fx<= cl 0) (fx> nxt end))
-            nil
-            (adsm-v2-chunks-valid-p raw nxt end (fx- rem 1)))))))
+    (cond
+      ((or (fx< off 0) (fx< end off) (fx> end (len raw))) nil)
+      ((fx<= rem 0) (fx= off end))
+      ((fx> 4 (fx- end off)) nil)
+      (t
+       (let ((cl (bytes-u32-at raw off))
+             (s0 (fx+ off 4)))
+         (if (or (fx<= cl 0) (fx> cl (fx- end s0)))
+           nil
+           (adsm-v2-chunks-valid-p raw (fx+ s0 cl) end (fx- rem 1)))))))
 
   ;; Push u16 little-endian into sb.
   (def push-u16! ((sb !strbuf) (v i64)) -> !strbuf
@@ -329,7 +330,7 @@
 
   ;; Decode canonical row values payload (u16 column count + canonical DbVals) from raw[off..end) with exact end check.
   (def dec-row-vals ((raw str) (off i64) (end i64)) -> (res/Result (vec dbt/DbVal) CodecErr)
-    (if (fx> (fx+ off 2) end)
+    (if (or (fx< off 0) (fx< end off) (fx> end (len raw)) (fx> 2 (fx- end off)))
       (res/Err (CodecBadPayload))
       (let ((nc (u16-at raw off)))
         (if (or (fx< nc 1) (fx> nc (val/MAX-COLS)))
@@ -1115,13 +1116,15 @@
   ;; metadata; returns encoded size >= 0, -1 on validation error, or -2 when -0.0 canonicalization fallback is needed.
   (def fast-validate-row-enc-bytes ((cols (list dbt/ColDef)) (limits (vec val/ColLimit)) (pk-idx i64)
                                     (pk-col str) (ncols i64) (base i64) (row dbt/DbRow)) -> i64
-    (let ((pk (dbt/dbrow-pk row)) (vs (dbt/dbrow-vals row)))
-      (if (or (not (dbt/db-i61-valid-p pk)) (not (fx= (vec-len vs) ncols)) (fx> base (val/MAX-ROW-BYTES)))
-        -1
-        (if (and (fx= ncols 3) (fx= pk-idx 0) (not (null cols)) (not (null (cdr cols))) (not (null (cdr (cdr cols)))))
-          (let ((r3 (fast-val-3col-iit (car cols) (car (cdr cols)) (car (cdr (cdr cols))) limits vs pk-col pk base)))
-            (if (fx= r3 -3) (fast-val-cols-loop cols limits vs pk-idx pk-col pk 0 base) r3))
-          (fast-val-cols-loop cols limits vs pk-idx pk-col pk 0 base)))))
+    (let ((pk (dbt/dbrow-pk row))
+          (vs (dbt/dbrow-vals row)))
+      (cond
+        ((or (not (dbt/db-i61-valid-p pk)) (not (fx= (vec-len vs) ncols)) (fx> base (val/MAX-ROW-BYTES)))
+         -1)
+        ((and (fx= ncols 3) (fx= pk-idx 0) (not (null cols)) (not (null (cdr cols))) (not (null (cdr (cdr cols)))))
+         (let ((r3 (fast-val-3col-iit (car cols) (car (cdr cols)) (car (cdr (cdr cols))) limits vs pk-col pk base)))
+           (if (fx= r3 -3) (fast-val-cols-loop cols limits vs pk-idx pk-col pk 0 base) r3)))
+        (t (fast-val-cols-loop cols limits vs pk-idx pk-col pk 0 base)))))
 
   ;; Minimum live rows in a 64-slot PK chunk before creating a chunk vector or PackedChunk.
   (def CHUNK-PACK-MIN-ROWS () -> i64 8)
@@ -1422,12 +1425,15 @@
 
   ;; O(1) row lookup across disjoint (delta-rows, delta-chunks) storage (checks dense 64-slot chunk first for pk>=0).
   (def delta-lookup ((delta (map i64 dbt/DbRow)) (chunks (map i64 (vec (? dbt/DbRow)))) (pk i64)) -> (? dbt/DbRow)
-    (if (fx>= pk 0)
-      (let ((ck (get-or chunks (fxshr pk 6) nil)))
-        (if (not (null ck))
-          (vec-ref ck (fxand pk 63))
-          (if (fx= (map-len delta) 0) nil (get-or delta pk nil))))
-      (if (fx= (map-len delta) 0) nil (get-or delta pk nil))))
+    (cond
+      ((fx>= pk 0)
+       (let ((ck (get-or chunks (fxshr pk 6) nil)))
+         (cond
+           ((not (null ck)) (vec-ref ck (fxand pk 63)))
+           ((fx= (map-len delta) 0) nil)
+           (t (get-or delta pk nil)))))
+      ((fx= (map-len delta) 0) nil)
+      (t (get-or delta pk nil))))
 
   ;; O(1) presence test across disjoint (delta-rows, delta-chunks) storage.
   (def delta-has ((delta (map i64 dbt/DbRow)) (chunks (map i64 (vec (? dbt/DbRow)))) (pk i64)) -> bool
@@ -1511,24 +1517,20 @@
       (count-sparse-chunk delta base (fx+ i 1) (if (has delta (fx+ base i)) (fx+ cnt 1) cnt))))
 
   ;; Open chunk cid into a mutable 64-slot !vec for in-place batch writes (top-level !vec return, zero values-!).
-  (def open-cid-mut! ((cid i64) (delta (map i64 dbt/DbRow)) (chunks (map i64 (vec (? dbt/DbRow)))))
-      -> (!vec (? dbt/DbRow))
+  (def open-cid-mut! ((cid i64) (delta (map i64 dbt/DbRow)) (chunks (map i64 (vec (? dbt/DbRow))))) -> (!vec (? dbt/DbRow))
     (let ((old-cv (get-or chunks cid nil)))
-      (if (not (null old-cv))
-        (chunk-copy-mut! old-cv)
-        (if (fx= (map-len delta) 0)
-          (vec-make 64 nil)
-          (load-sparse-chunk! delta (fxshl cid 6) 0 (vec-make 64 nil))))))
+      (cond
+        ((not (null old-cv)) (chunk-copy-mut! old-cv))
+        ((fx= (map-len delta) 0) (vec-make 64 nil))
+        (t (load-sparse-chunk! delta (fxshl cid 6) 0 (vec-make 64 nil))))))
 
   ;; Return (values was-in-chunks init-live-count) for chunk cid matching open-cid-mut!.
-  (def count-cid-live ((cid i64) (delta (map i64 dbt/DbRow)) (chunks (map i64 (vec (? dbt/DbRow)))))
-      -> (values bool i64)
+  (def count-cid-live ((cid i64) (delta (map i64 dbt/DbRow)) (chunks (map i64 (vec (? dbt/DbRow))))) -> (values bool i64)
     (let ((old-cv (get-or chunks cid nil)))
-      (if (not (null old-cv))
-        (values t (count-chunk-live old-cv 0 0))
-        (if (fx= (map-len delta) 0)
-          (values nil 0)
-          (values nil (count-sparse-chunk delta (fxshl cid 6) 0 0))))))
+      (cond
+        ((not (null old-cv)) (values t (count-chunk-live old-cv 0 0)))
+        ((fx= (map-len delta) 0) (values nil 0))
+        (t (values nil (count-sparse-chunk delta (fxshl cid 6) 0 0))))))
 
   ;; Sync a sparse (< CHUNK-PACK-MIN-ROWS) chunk's 64 slots back to delta map (100% tail-recursive).
   (def- sync-sparse-to-delta ((cv (vec (? dbt/DbRow))) (base i64) (i i64) (delta (map i64 dbt/DbRow)))

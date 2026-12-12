@@ -855,11 +855,27 @@
                  ((res/Ok rs) (fx= (len rs) 5000)))))))
     (check "5000-row table B-tree scan stays O(1) stack" ok)))
 
+;; Verifies 61-bit wraparound and negative/OOB offset rejection on sqlite_hdr and sqlite_record entrypoints.
+(def- test-bounds-wrap-guards () -> bool
+  (let ((fxmax 1152921504606846975))
+    (bind ((_v1 int) (n1 i64)) (h/varint "abcd" -1 4)
+      (bind ((_v2 i64) (n2 i64)) (h/varint-size "abcd" -1 4)
+        (bind ((_v3 int) (n3 i64)) (h/varint "abcd" 0 100)
+          (check "sqlite hdr/record wrap and negative offset guards"
+                 (and (not (h/header-magic? "SQLite format 3" (fx- fxmax 99)))
+                      (not (h/header-magic? "SQLite format 3" -100))
+                      (fx= n1 -1) (fx= n2 -1) (fx= n3 -1)
+                      (null (sv/utf16-to-utf8 "abcd" -2 4 nil))
+                      (null (sv/utf16-to-utf8 "abcd" 0 100 nil))
+                      (null (sv/utf16-to-utf8 "abcd" (fx- fxmax 1) 4 nil))
+                      (null (sv/text-of 1 "abcd" -1 2))
+                      (null (sv/text-of 1 "abcd" 2 10)))))))))
+
 ;; Runs every group; prints nothing (the result marker is the return value).
 (def main ((fx str) (wdb str) (wal str) (u16 str) (rg str)) -> str
   (if (and (test-varints) (test-reals) (test-utf16) (test-records) (test-header fx) (test-affinity) (test-ddl) (test-fixture fx)
            (test-wal wdb wal) (test-utf16-db u16) (test-hostile fx) (test-sparse-wal wdb) (test-wal-frame-limit wdb wal)
            (test-review-tables fx rg) (test-overflow-chain rg) (test-hostile-schemas fx) (test-r58-generated-type fx)
-           (test-leaf-5k-stack fx))
+           (test-leaf-5k-stack fx) (test-bounds-wrap-guards))
     "ALL_TESTS_PASSED sqlite"
     "FAIL sqlite"))

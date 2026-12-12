@@ -420,6 +420,17 @@
                      (fx= (rl/raft-log-term lgx 7) 4) (fx= (rl/raft-log-term lgx 8) 4)))))
     (and ok1 ok2 ok3 ok4 ok5 ok6 ok7)))
 
+;; Regression: extreme negative max-bytes (FIXMIN) in raft-log-slice-bytes must not wrap positive.
+(def- slice-bytes-fixmin-ok? () -> bool
+  (let* ((fixmin (- -1152921504606846975 1))
+         (lg0 (rl/raft-log-empty (list 1)))
+         (e1 (rl/make-logentry 1 1 (rl/EntryNormal) "aaaaaaaaaaaaaaaaaaaa"))
+         (e2 (rl/make-logentry 2 1 (rl/EntryNormal) "bbbbbbbbbbbbbbbbbbbb"))
+         (e3 (rl/make-logentry 3 1 (rl/EntryNormal) "cccccccccccccccccccc"))
+         (lg1 (rl/raft-log-append-list lg0 (list e1 e2 e3)))
+         (got (rl/raft-log-slice-bytes lg1 1 3 fixmin)))
+    (fx= (len got) 1)))
+
 ;; Entry point: crafted checks, truncation sweep, >= 80,000 wire/state mutants, and bounded peak RSS gate.
 (def main () -> str (!io !fs-ro !try)
   (let* ((args (cli-args))
@@ -438,6 +449,7 @@
       ((not (crafted-rpcs? rpcs)) "FAIL: crafted rpcs")
       ((not (crafted-api?)) "FAIL: crafted api")
       ((not (crafted-log-apply?)) "FAIL: crafted raft-log-apply-entries")
+      ((not (slice-bytes-fixmin-ok?)) "FAIL: raft-log-slice-bytes FIXMIN budget wrap")
       ((not (readindex-linear-perf?)) "FAIL: M3 readindex linear scaling")
       ((not (trunc-all? states t)) "FAIL: state truncation sweep")
       ((not (trunc-all? rpcs nil)) "FAIL: rpc truncation sweep")

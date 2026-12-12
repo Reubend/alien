@@ -156,9 +156,12 @@
   (def dan-rd-i61 ((b str) (off i64)) -> i64
     (match (dbt/dec-i61 b off) ((res/Ok v) v) ((res/Err _) (error "ALNR cluster: bad i61"))))
 
-  ;; Bounds-checked u32 read for request decoding.
+  ;; Bounds-checked u32 read for request decoding (overflow-safe for 61-bit fixnum offsets).
   (def- rd-u32 ((b str) (off i64)) -> i64
-    (if (or (fx< off 0) (fx> (fx+ off 4) (len b))) (error "ALNR cluster: short body") (bytes-u32-at b off)))
+    (let ((n (len b)))
+      (if (or (fx< off 0) (fx> off n) (fx> 4 (fx- n off)))
+        (error "ALNR cluster: short body")
+        (bytes-u32-at b off))))
 
   ;; Exact little-endian IEEE-754 bits of a double.
   (def dan-f64 ((x f64)) -> str (strbuf-to-str (strbuf-push-f64! (strbuf-new 8) x)))
@@ -167,9 +170,13 @@
   ;; ascending (distances), then pk ascending.
   (def dan-sort-hits ((hs (list (pair i64 f64))) (desc bool) (k i64)) -> (list (pair i64 f64)) (sd/dan-sort-hits hs desc k))
 
-  ;; Map a non-negative key to its route key: identity in range mode, a 30-bit multiplicative mix in hash mode.
+  ;; Map a key to its route key: identity in range mode, a non-negative 30-bit multiplicative mix in hash mode.
   (def dan-route-key ((hash bool) (k i64)) -> i64
-    (if hash (fxmod (fx+ (fx* (fxmod k 1000003) 2654435761) (fx/ k 1000003)) (dan-hash-max)) k))
+    (if hash
+      (let* ((m (dan-hash-max))
+             (r0 (fxmod (fx+ (fx* (fxmod k 1000003) 2654435761) (fx/ k 1000003)) m)))
+        (if (fx< r0 0) (fx+ r0 m) r0))
+      k))
 
   ;; Append f32 lanes i.. of v.
   (def- push-f32s ((sb !strbuf) (v f32-vec) (i i64)) -> !strbuf

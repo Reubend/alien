@@ -252,7 +252,7 @@
                (ce
                  (cond
                    (empty-zero cs)
-                   ((fx> (fx+ (fx+ first size) pad) end) end)
+                   ((fx> pad (fx- end (fx+ first size))) end)
                    (t (fx+ (fx+ first size) pad))))
                (cd (if empty-zero cs pd)))
           (make-chunk leaf codec n cs ce cd (if empty-zero -1 dict) raw

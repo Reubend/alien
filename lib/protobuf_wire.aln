@@ -172,28 +172,34 @@
       (5 (if (fx> (fx+ p 4) end) -1 (fx+ p 4)))
       (else (bind ((a i64) (q i64)) (rd-len s p end) q))))
 
-  ;; Skips the rest of a group of field num (depth is its nesting level): (values next budget), next < 0 on error.
-  (def- skip-group ((s str) (p i64) (end i64) (num i64) (depth i64) (maxd i64) (budget i64)) -> (values i64 i64)
-    (if (fx> depth maxd)
-      (values -6 budget)
-      (skip-group-loop s p end num depth maxd budget)))
-
-  ;; Record loop of skip-group: nested groups recurse (bounded by maxd), the matching end-group tag returns.
-  (def- skip-group-loop ((s str) (p i64) (end i64) (num i64) (depth i64) (maxd i64) (budget i64))
+  ;; Strictly self-tail-recursive group skipper with explicit open-group field-number stack (O(1) stack on Wasm32).
+  (def- skip-group-loop ((s str) (p i64) (end i64) (num i64) (stk (list i64)) (depth i64) (maxd i64) (budget i64))
       -> (values i64 i64)
     (if (fx>= p end)
       (values -1 budget)
       (bind ((n i64) (wt i64) (q i64)) (rd-tag s p end)
         (cond
           ((fx< q 0) (values q budget))
-          ((fx= wt 4) (if (fx= n num) (values q budget) (values -8 budget)))
+          ((fx= wt 4)
+           (cond
+             ((not (fx= n num)) (values -8 budget))
+             ((null stk) (values q budget))
+             (t (skip-group-loop s q end (car stk) (cdr stk) (fx- depth 1) maxd budget))))
           ((fx< budget 1) (values -7 budget))
           ((fx= wt 3)
-           (bind ((q2 i64) (b2 i64)) (skip-group s q end n (fx+ depth 1) maxd (fx- budget 1))
-             (if (fx< q2 0) (values q2 b2) (skip-group-loop s q2 end num depth maxd b2))))
+           (let ((d2 (fx+ depth 1)))
+             (if (fx> d2 maxd)
+               (values -6 (fx- budget 1))
+               (skip-group-loop s q end n (cons num stk) d2 maxd (fx- budget 1)))))
           ((fx> wt 5) (values -9 budget))
           (t (let ((q2 (skip-wire s q end wt)))
-               (if (fx< q2 0) (values q2 budget) (skip-group-loop s q2 end num depth maxd (fx- budget 1)))))))))
+               (if (fx< q2 0) (values q2 budget) (skip-group-loop s q2 end num stk depth maxd (fx- budget 1)))))))))
+
+  ;; Skips the rest of a group of field num (depth is its nesting level) in O(1) stack: (values next budget), next < 0 on error.
+  (def- skip-group ((s str) (p i64) (end i64) (num i64) (depth i64) (maxd i64) (budget i64)) -> (values i64 i64)
+    (if (fx> depth maxd)
+      (values -6 budget)
+      (skip-group-loop s p end num nil depth maxd budget)))
 
   ;; True for RFC 3629 UTF-8, including when the field ends before the input does.
   (def- utf8-ok? ((s str) (p i64) (end i64)) -> bool

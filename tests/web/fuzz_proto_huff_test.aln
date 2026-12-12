@@ -1097,7 +1097,10 @@
            (match dp1800 ((h2hp/HpDecOk fs _) (fx= (len fs) 1800)) (_ nil)))
          (chk "qpack-static-section-budget-enforced" (null qdec-st-over))
          (chk "qpack-dyn-section-budget-enforced" (fx= (qpack/qpackdecres-status qdec-dyn-over) 2))
-         (chk "qpack-dyn-invalid-static-idx-rejected" (fx= (qpack/qpackdecres-status qdec-bad-idx) 2)))))
+         (chk "qpack-dyn-invalid-static-idx-rejected" (fx= (qpack/qpackdecres-status qdec-bad-idx) 2))
+         (chk "qpack-decode-str-n8-rejected" (null (qpack/qpack-decode-str "abc" 0 8 nil nil 100)))
+         (chk "qpack-decode-ric-fixmax-no-wrap"
+              (fx= (qpack/qpack-decode-ric 4096 1152921504606846975 1) -1)))))
 
 ;; Entry point: run every fuzz family; any property violation raises with its label.
 (def main () -> i64

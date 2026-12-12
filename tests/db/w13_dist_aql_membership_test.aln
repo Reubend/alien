@@ -295,9 +295,21 @@
 ;; Suite Driver
 ;; ---------------------------------------------------------------------------
 
+;; Verify 61-bit offset wraparound guard and non-negative hash route keys in db.acr_dist_alnr_node.
+(def- check-dan-codec-guards () -> bool (!io !try)
+  (let* ((fxmax 1152921504606846975)
+         (rk (dn/dan-route-key t -5))
+         (r-f32 (xa-try (lambda () (dn/dan-dec-f32s "abcdefgh" (fx- fxmax 3)))))
+         (r-str (xa-try (lambda () (dn/dan-dec-strs "abcdefgh" (fx- fxmax 3))))))
+    (and (check "dan-route-key neg stays non-negative" (and (fx>= rk 0) (fx< rk (dn/dan-hash-max))))
+         (check "dan-dec-f32s 61b wrap raises domain short-body"
+                (and (vecp r-f32) (eq (vec-ref r-f32 0) 'err) (equal (vec-ref r-f32 1) "ALNR cluster: short body")))
+         (check "dan-dec-strs 61b wrap raises domain short-body"
+                (and (vecp r-str) (eq (vec-ref r-str 0) 'err) (equal (vec-ref r-str 1) "ALNR cluster: short body"))))))
+
 ;; Run every phase.
 (def- run-all ((exe str) (base str)) -> bool (!io !fs !fs-ro !actors !try !exec)
-  (and (aql-phase exe base) (member-phase exe base)))
+  (and (check-dan-codec-guards) (aql-phase exe base) (member-phase exe base)))
 
 ;; Own the scratch root and remove it, and every node process, even when a phase fails.
 (def- run-suite () -> i64 (!fs !fs-ro !io !actors !try !exec)

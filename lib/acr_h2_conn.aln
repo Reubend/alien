@@ -568,7 +568,9 @@
 
   ;; Return t when n more bytes still fit the batch cap (an empty batch always accepts a frame).
   (def outbuf-fits-p ((ob H2OutBuf) (n i64) (cap i64)) -> bool
-    (or (fx= (h2outbuf-bytes ob) 0) (fx<= (fx+ (h2outbuf-bytes ob) n) cap)))
+    (let ((cur (h2outbuf-bytes ob)))
+      (or (fx= cur 0)
+          (and (fx>= n 0) (fx<= cur cap) (fx<= n (fx- cap cur))))))
 
   ;; Return t when the batch reached its byte cap or 64 frames and must be flushed now.
   (def outbuf-full-p ((ob H2OutBuf) (cap i64)) -> bool

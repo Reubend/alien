@@ -435,7 +435,14 @@
                                               (fx= (aq/aql-pred-eval p-odd r0) 0)))
             (ck "aql-pred-eval-deep-and" (fx= (aq/aql-pred-eval p-and r0) 1))
             (ck "aql-run-deep-plan" (match (aq/aql-run snap deep-plan) ((res/Ok rs) (fx= (len rs) (len rows))) (_ nil)))
-            (ck "daq-enc-pred-deep" (and (fx= (len enc-deep) 2001) (fx= (byte enc-deep 0) 12) (fx= (byte enc-deep 2000) 0))))
+            (ck "daq-enc-pred-deep" (and (fx= (len enc-deep) 2001) (fx= (byte enc-deep 0) 12) (fx= (byte enc-deep 2000) 0)))
+            (ck "daq-dec-pred-depth64-o1"
+                (let* ((enc64 (daqp/daq-enc-pred (nest-not-pred (aq/AqlTrue) 64)))
+                       (dec64 (daqp/daq-dec-pred enc64 0 0)))
+                  (and (fx= (car dec64) (len enc64)) (equal (daqp/daq-enc-pred (cdr dec64)) enc64))))
+            (ck "daq-bucket-nonpos-width-safe"
+                (and (match (daqp/daq-bucket (dbt/DbInt 10) 0) (dbt/DbNull t) (_ nil))
+                     (match (daqp/daq-bucket (dbt/DbInt (dbt/DB-I61-MIN)) -1) (dbt/DbNull t) (_ nil)))))
       nil)))
 
 ;; Prints one section verdict (naming every failed check) and returns its failure count.

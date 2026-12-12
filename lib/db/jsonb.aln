@@ -188,20 +188,8 @@
                     (valid-utf8? s (fx+ i 4) end)))))
           (t nil)))))
 
-  ;; Recursively validate array elements in canonical sequential non-overlapping layout.
-  (def- validate-arr-elems ((s str) (off i64) (cur i64) (en i64)
-                            (j i64) (cnt i64) (depth i64)) -> (res/Result i64 dbt/DbErr)
-    (if (fx>= j cnt)
-      (if (fx= cur en)
-        (res/Ok en)
-        (res/Err (dbt/DbErrCorruptCkpt "ajnb: array trailing bytes")))
-      (let ((rel (bytes-u32-at s (fx+ (fx+ off 9) (fxshl j 2)))))
-        (if (not (fx= rel (fx- cur off)))
-          (res/Err (dbt/DbErrCorruptCkpt "ajnb: non-canonical array element offset"))
-          (match (validate-node s cur en (fx+ depth 1))
-            ((res/Err e) (res/Err e))
-            ((res/Ok cend)
-             (validate-arr-elems s off cend en (fx+ j 1) cnt depth)))))))
+  ;; Continuation frame for O(1)-stack AJNB validation on Wasm32 --wasm-no-tail-call.
+  (struct ValFrame (obj? bool) (off i64) (en i64) (j i64) (cnt i64) (depth i64))
 
   ;; Validate object keys in canonical back-to-back layout (UTF-8, strict sort), returning vals-start.
   (def- validate-obj-keys ((s str) (off i64) (kcur i64) (en i64)
@@ -230,81 +218,80 @@
                (t
                 (validate-obj-keys s off kend en (fx+ j 1) cnt kbody klen)))))))))
 
-  ;; Validate object values in canonical back-to-back layout starting at vcur, ending at en.
-  (def- validate-obj-vals ((s str) (off i64) (vcur i64) (en i64)
-                           (j i64) (cnt i64) (depth i64)) -> (res/Result i64 dbt/DbErr)
-    (if (fx>= j cnt)
-      (if (fx= vcur en)
-        (res/Ok en)
-        (res/Err (dbt/DbErrCorruptCkpt "ajnb: object trailing bytes")))
-      (let* ((eptr (fx+ (fx+ off 9) (fxshl j 3)))
-             (vrel (bytes-u32-at s (fx+ eptr 4))))
-        (if (not (fx= vrel (fx- vcur off)))
-          (res/Err (dbt/DbErrCorruptCkpt "ajnb: non-canonical object value offset"))
-          (match (validate-node s vcur en (fx+ depth 1))
-            ((res/Err e) (res/Err e))
-            ((res/Ok cend)
-             (validate-obj-vals s off cend en (fx+ j 1) cnt depth)))))))
-
-  ;; Recursively validate an AJNB node at offset off within [off, lim), returning end offset.
-  (def- validate-node ((s str) (off i64) (lim i64) (depth i64)) -> (res/Result i64 dbt/DbErr)
+  ;; Strictly self-tail-recursive AJNB node validator (mode 0=validate at cur, mode 1=advance parent frame).
+  (def- validate-loop ((s str) (mode i64) (cur i64) (lim i64) (depth i64) (ks (list ValFrame))) -> (res/Result i64 dbt/DbErr)
     (cond
+      ((fx= mode 1)
+       (if (null ks)
+         (res/Ok cur)
+         (let* ((f (car ks))
+                (rest (cdr ks))
+                (obj? (valframe-obj? f))
+                (off (valframe-off f))
+                (en (valframe-en f))
+                (j (valframe-j f))
+                (cnt (valframe-cnt f))
+                (fd (valframe-depth f)))
+           (if (fx>= j cnt)
+             (if (fx= cur en)
+               (validate-loop s 1 en lim fd rest)
+               (res/Err (dbt/DbErrCorruptCkpt (if obj? "ajnb: object trailing bytes" "ajnb: array trailing bytes"))))
+             (let ((rel (if obj?
+                          (bytes-u32-at s (fx+ (fx+ (fx+ off 9) (fxshl j 3)) 4))
+                          (bytes-u32-at s (fx+ (fx+ off 9) (fxshl j 2))))))
+               (if (not (fx= rel (fx- cur off)))
+                 (res/Err (dbt/DbErrCorruptCkpt (if obj? "ajnb: non-canonical object value offset" "ajnb: non-canonical array element offset")))
+                 (validate-loop s 0 cur en (fx+ fd 1) (cons (make-valframe obj? off en (fx+ j 1) cnt fd) rest))))))))
       ((fx> depth 128) (res/Err (dbt/DbErrCorruptCkpt "ajnb: max depth exceeded")))
-      ((fx>= off lim) (res/Err (dbt/DbErrCorruptCkpt "ajnb: truncated node")))
+      ((fx>= cur lim) (res/Err (dbt/DbErrCorruptCkpt "ajnb: truncated node")))
       (t
-       (let ((tag (byte s off)))
+       (let ((tag (byte s cur)))
          (cond
-           ((or (fx= tag 0) (fx= tag 1) (fx= tag 2)) (res/Ok (fx+ off 1)))
+           ((or (fx= tag 0) (fx= tag 1) (fx= tag 2)) (validate-loop s 1 (fx+ cur 1) lim depth ks))
            ((fx= tag 3)
-            (if (fx> (fx+ off 9) lim)
+            (if (fx> 9 (fx- lim cur))
               (res/Err (dbt/DbErrCorruptCkpt "ajnb: truncated i64"))
-              (res/Ok (fx+ off 9))))
+              (validate-loop s 1 (fx+ cur 9) lim depth ks)))
            ((fx= tag 4)
             (cond
-              ((fx> (fx+ off 9) lim)
-               (res/Err (dbt/DbErrCorruptCkpt "ajnb: truncated f64")))
-              ((not (dbt/db-f64-finite-p (bytes-f64-at s (fx+ off 1))))
+              ((fx> 9 (fx- lim cur)) (res/Err (dbt/DbErrCorruptCkpt "ajnb: truncated f64")))
+              ((not (dbt/db-f64-finite-p (bytes-f64-at s (fx+ cur 1))))
                (res/Err (dbt/DbErrCorruptCkpt "ajnb: non-finite f64")))
-              (t (res/Ok (fx+ off 9)))))
+              (t (validate-loop s 1 (fx+ cur 9) lim depth ks))))
            ((fx= tag 5)
-            (if (fx> (fx+ off 5) lim)
+            (if (fx> 5 (fx- lim cur))
               (res/Err (dbt/DbErrCorruptCkpt "ajnb: truncated string header"))
-              (let* ((slen (bytes-u32-at s (fx+ off 1)))
-                     (sbod (fx+ off 5)))
+              (let* ((slen (bytes-u32-at s (fx+ cur 1))) (sbod (fx+ cur 5)))
                 (cond
-                  ((fx> slen (fx- lim sbod))
-                   (res/Err (dbt/DbErrCorruptCkpt "ajnb: truncated string body")))
-                  ((not (valid-utf8? s sbod (fx+ sbod slen)))
-                   (res/Err (dbt/DbErrCorruptCkpt "ajnb: invalid utf8 string")))
-                  (t (res/Ok (fx+ sbod slen)))))))
+                  ((fx> slen (fx- lim sbod)) (res/Err (dbt/DbErrCorruptCkpt "ajnb: truncated string body")))
+                  ((not (valid-utf8? s sbod (fx+ sbod slen))) (res/Err (dbt/DbErrCorruptCkpt "ajnb: invalid utf8 string")))
+                  (t (validate-loop s 1 (fx+ sbod slen) lim depth ks))))))
            ((fx= tag 6)
-            (if (fx> (fx+ off 9) lim)
+            (if (fx> 9 (fx- lim cur))
               (res/Err (dbt/DbErrCorruptCkpt "ajnb: truncated array header"))
-              (let* ((tlen (bytes-u32-at s (fx+ off 1)))
-                     (cnt (bytes-u32-at s (fx+ off 5))))
+              (let* ((tlen (bytes-u32-at s (fx+ cur 1))) (cnt (bytes-u32-at s (fx+ cur 5))))
                 (cond
-                  ((or (fx< tlen 9) (fx> tlen (fx- lim off)))
-                   (res/Err (dbt/DbErrCorruptCkpt "ajnb: bad array length")))
-                  ((fx> cnt (fxshr (fx- tlen 9) 2))
-                   (res/Err (dbt/DbErrCorruptCkpt "ajnb: array count exceeds payload")))
-                  (t
-                   (validate-arr-elems s off (fx+ off (fx+ 9 (fxshl cnt 2))) (fx+ off tlen) 0 cnt depth))))))
+                  ((or (fx< tlen 9) (fx> tlen (fx- lim cur))) (res/Err (dbt/DbErrCorruptCkpt "ajnb: bad array length")))
+                  ((fx> cnt (fxshr (fx- tlen 9) 2)) (res/Err (dbt/DbErrCorruptCkpt "ajnb: array count exceeds payload")))
+                  (t (validate-loop s 1 (fx+ cur (fx+ 9 (fxshl cnt 2))) lim depth
+                       (cons (make-valframe nil cur (fx+ cur tlen) 0 cnt depth) ks)))))))
            ((fx= tag 7)
-            (if (fx> (fx+ off 9) lim)
+            (if (fx> 9 (fx- lim cur))
               (res/Err (dbt/DbErrCorruptCkpt "ajnb: truncated object header"))
-              (let* ((tlen (bytes-u32-at s (fx+ off 1)))
-                     (cnt (bytes-u32-at s (fx+ off 5))))
+              (let* ((tlen (bytes-u32-at s (fx+ cur 1))) (cnt (bytes-u32-at s (fx+ cur 5))))
                 (cond
-                  ((or (fx< tlen 9) (fx> tlen (fx- lim off)))
-                   (res/Err (dbt/DbErrCorruptCkpt "ajnb: bad object length")))
-                  ((fx> cnt (fxshr (fx- tlen 9) 3))
-                   (res/Err (dbt/DbErrCorruptCkpt "ajnb: object count exceeds payload")))
-                  (t
-                   (match (validate-obj-keys s off (fx+ off (fx+ 9 (fxshl cnt 3))) (fx+ off tlen) 0 cnt 0 0)
-                     ((res/Err e) (res/Err e))
-                     ((res/Ok vals-start)
-                      (validate-obj-vals s off vals-start (fx+ off tlen) 0 cnt depth))))))))
+                  ((or (fx< tlen 9) (fx> tlen (fx- lim cur))) (res/Err (dbt/DbErrCorruptCkpt "ajnb: bad object length")))
+                  ((fx> cnt (fxshr (fx- tlen 9) 3)) (res/Err (dbt/DbErrCorruptCkpt "ajnb: object count exceeds payload")))
+                  (t (match (validate-obj-keys s cur (fx+ cur (fx+ 9 (fxshl cnt 3))) (fx+ cur tlen) 0 cnt 0 0)
+                       ((res/Err e) (res/Err e))
+                       ((res/Ok vals-start)
+                        (validate-loop s 1 vals-start lim depth
+                          (cons (make-valframe t cur (fx+ cur tlen) 0 cnt depth) ks)))))))))
            (t (res/Err (dbt/DbErrCorruptCkpt "ajnb: invalid tag"))))))))
+
+  ;; Validate an AJNB node at offset off within [off, lim) in O(1) stack, returning end offset.
+  (def- validate-node ((s str) (off i64) (lim i64) (depth i64)) -> (res/Result i64 dbt/DbErr)
+    (validate-loop s 0 off lim depth nil))
 
   ;; Byte length of an already-validated AJNB node starting at off in s.
   (def- node-byte-len ((s str) (off i64)) -> i64
@@ -740,81 +727,98 @@
                    (mag (parse-i64-digits s dstart en 0)))
               (res/Ok (cons (enc-i64 (if neg? (fx- 0 mag) mag)) en)))))))))
 
-  ;; Parse JSON array elements after '[' at index i.
-  (def- parse-json-arr ((s str) (i i64) (n i64) (depth i64) (acc (list str)))
-      -> (res/Result (pair str i64) dbt/DbErr)
-    (let ((p (skip-ws s i n)))
-      (cond
-        ((fx>= p n) (res/Err (dbt/DbErrSql "jsonb: unterminated array")))
-        ((and (null acc) (fx= (byte s p) 93))
-         (res/Ok (cons (enc-array nil) (fx+ p 1))))
-        (t
-         (match (parse-json-val s p n (fx+ depth 1))
-           ((res/Err e) (res/Err e))
-           ((res/Ok vpr)
-            (let ((q (skip-ws s (cdr vpr) n)))
+  ;; Continuation frames for O(1)-stack JSON parsing on Wasm32 --wasm-no-tail-call.
+  (data ParseK
+    (PKArr (depth i64) (acc (list str)))
+    (PKObj (depth i64) (key str) (acc (list (pair str str)))))
+
+  ;; Parse an object member key and its following ':' starting at offset p (after whitespace).
+  (def- parse-obj-key-colon ((s str) (p i64) (n i64)) -> (res/Result (pair str i64) dbt/DbErr)
+    (cond
+      ((fx>= p n) (res/Err (dbt/DbErrSql "jsonb: unterminated object")))
+      ((not (fx= (byte s p) 34)) (res/Err (dbt/DbErrSql "jsonb: expected string key")))
+      (t
+       (match (parse-json-str s p n)
+         ((res/Err e) (res/Err e))
+         ((res/Ok kpr)
+          (let ((c (skip-ws s (cdr kpr) n)))
+            (if (or (fx>= c n) (not (fx= (byte s c) 58)))
+              (res/Err (dbt/DbErrSql "jsonb: expected ':'"))
+              (res/Ok (cons (car kpr) (fx+ c 1))))))))))
+
+  ;; Strictly self-tail-recursive JSON parser (mode 0=parse value at i, mode 1=deliver val at i to ks).
+  (def- parse-json-loop ((s str) (n i64) (mode i64) (i i64) (depth i64) (val str) (ks (list ParseK))) -> (res/Result (pair str i64) dbt/DbErr)
+    (cond
+      ((fx= mode 1)
+       (if (null ks)
+         (res/Ok (cons val i))
+         (let ((rest (cdr ks)) (q (skip-ws s i n)))
+           (match (car ks)
+             ((PKArr d0 acc)
               (cond
                 ((fx>= q n) (res/Err (dbt/DbErrSql "jsonb: unterminated array")))
                 ((fx= (byte s q) 93)
-                 (res/Ok (cons (enc-array (reverse (cons (car vpr) acc))) (fx+ q 1))))
+                 (parse-json-loop s n 1 (fx+ q 1) d0 (enc-array (reverse (cons val acc))) rest))
                 ((fx= (byte s q) 44)
-                 (parse-json-arr s (fx+ q 1) n depth (cons (car vpr) acc)))
-                (t (res/Err (dbt/DbErrSql "jsonb: expected ',' or ']'")))))))))))
-
-  ;; Parse JSON object members after '{' at index i.
-  (def- parse-json-obj ((s str) (i i64) (n i64) (depth i64) (acc (list (pair str str))))
-      -> (res/Result (pair str i64) dbt/DbErr)
-    (let ((p (skip-ws s i n)))
-      (cond
-        ((fx>= p n) (res/Err (dbt/DbErrSql "jsonb: unterminated object")))
-        ((and (null acc) (fx= (byte s p) 125))
-         (res/Ok (cons (enc-object nil) (fx+ p 1))))
-        ((not (fx= (byte s p) 34))
-         (res/Err (dbt/DbErrSql "jsonb: expected string key")))
-        (t
-         (match (parse-json-str s p n)
-           ((res/Err e) (res/Err e))
-           ((res/Ok kpr)
-            (let ((c (skip-ws s (cdr kpr) n)))
-              (if (or (fx>= c n) (not (fx= (byte s c) 58)))
-                (res/Err (dbt/DbErrSql "jsonb: expected ':'"))
-                (match (parse-json-val s (fx+ c 1) n (fx+ depth 1))
+                 (let ((p2 (skip-ws s (fx+ q 1) n)))
+                   (if (fx>= p2 n)
+                     (res/Err (dbt/DbErrSql "jsonb: unterminated array"))
+                     (parse-json-loop s n 0 p2 (fx+ d0 1) "" (cons (PKArr d0 (cons val acc)) rest)))))
+                (t (res/Err (dbt/DbErrSql "jsonb: expected ',' or ']'")))))
+             ((PKObj d0 key acc)
+              (let ((acc1 (cons (cons key val) acc)))
+                (cond
+                  ((fx>= q n) (res/Err (dbt/DbErrSql "jsonb: unterminated object")))
+                  ((fx= (byte s q) 125)
+                   (parse-json-loop s n 1 (fx+ q 1) d0 (enc-object (reverse acc1)) rest))
+                  ((fx= (byte s q) 44)
+                   (match (parse-obj-key-colon s (skip-ws s (fx+ q 1) n) n)
+                     ((res/Err e) (res/Err e))
+                     ((res/Ok kpr)
+                      (parse-json-loop s n 0 (cdr kpr) (fx+ d0 1) "" (cons (PKObj d0 (car kpr) acc1) rest)))))
+                  (t (res/Err (dbt/DbErrSql "jsonb: expected ',' or '}'")))))) ))))
+      ((fx> depth 128)
+       (res/Err (dbt/DbErrSql "jsonb: nesting depth exceeded")))
+      (t
+       (let ((p (skip-ws s i n)))
+         (if (fx>= p n)
+           (res/Err (dbt/DbErrSql "jsonb: unexpected end of input"))
+           (let ((b (byte s p)))
+             (cond
+               ((fx= b 123)
+                (let ((p2 (skip-ws s (fx+ p 1) n)))
+                  (cond
+                    ((fx>= p2 n) (res/Err (dbt/DbErrSql "jsonb: unterminated object")))
+                    ((fx= (byte s p2) 125) (parse-json-loop s n 1 (fx+ p2 1) depth (enc-object nil) ks))
+                    (t (match (parse-obj-key-colon s p2 n)
+                         ((res/Err e) (res/Err e))
+                         ((res/Ok kpr)
+                          (parse-json-loop s n 0 (cdr kpr) (fx+ depth 1) "" (cons (PKObj depth (car kpr) nil) ks))))))))
+               ((fx= b 91)
+                (let ((p2 (skip-ws s (fx+ p 1) n)))
+                  (cond
+                    ((fx>= p2 n) (res/Err (dbt/DbErrSql "jsonb: unterminated array")))
+                    ((fx= (byte s p2) 93) (parse-json-loop s n 1 (fx+ p2 1) depth (enc-array nil) ks))
+                    (t (parse-json-loop s n 0 p2 (fx+ depth 1) "" (cons (PKArr depth nil) ks))))))
+               ((fx= b 34)
+                (match (parse-json-str s p n)
                   ((res/Err e) (res/Err e))
-                  ((res/Ok vpr)
-                   (let* ((q (skip-ws s (cdr vpr) n))
-                          (acc1 (cons (cons (car kpr) (car vpr)) acc)))
-                     (cond
-                       ((fx>= q n) (res/Err (dbt/DbErrSql "jsonb: unterminated object")))
-                       ((fx= (byte s q) 125)
-                        (res/Ok (cons (enc-object (reverse acc1)) (fx+ q 1))))
-                       ((fx= (byte s q) 44)
-                        (parse-json-obj s (fx+ q 1) n depth acc1))
-                       (t (res/Err (dbt/DbErrSql "jsonb: expected ',' or '}'")))))))))))))))
+                  ((res/Ok pr) (parse-json-loop s n 1 (cdr pr) depth (enc-str (car pr)) ks))))
+               ((and (fx= b 110) (string-eq-at s p "null"))
+                (parse-json-loop s n 1 (fx+ p 4) depth (enc-null) ks))
+               ((and (fx= b 116) (string-eq-at s p "true"))
+                (parse-json-loop s n 1 (fx+ p 4) depth (enc-bool t) ks))
+               ((and (fx= b 102) (string-eq-at s p "false"))
+                (parse-json-loop s n 1 (fx+ p 5) depth (enc-bool nil) ks))
+               ((or (fx= b 45) (and (fx>= b 48) (fx<= b 57)))
+                (match (parse-json-num s p n)
+                  ((res/Err e) (res/Err e))
+                  ((res/Ok pr) (parse-json-loop s n 1 (cdr pr) depth (car pr) ks))))
+               (t (res/Err (dbt/DbErrSql "jsonb: unexpected token"))))))))))
 
-  ;; Parse one JSON value at offset i; returns Ok(encoded-node . next-pos).
+  ;; Parse one JSON value at offset i in O(1) stack; returns Ok(encoded-node . next-pos).
   (def- parse-json-val ((s str) (i i64) (n i64) (depth i64)) -> (res/Result (pair str i64) dbt/DbErr)
-    (if (fx> depth 128)
-      (res/Err (dbt/DbErrSql "jsonb: nesting depth exceeded"))
-      (let ((p (skip-ws s i n)))
-        (if (fx>= p n)
-          (res/Err (dbt/DbErrSql "jsonb: unexpected end of input"))
-          (let ((b (byte s p)))
-            (cond
-              ((fx= b 123) (parse-json-obj s (fx+ p 1) n depth nil))
-              ((fx= b 91) (parse-json-arr s (fx+ p 1) n depth nil))
-              ((fx= b 34)
-               (match (parse-json-str s p n)
-                 ((res/Err e) (res/Err e))
-                 ((res/Ok pr) (res/Ok (cons (enc-str (car pr)) (cdr pr))))))
-              ((and (fx= b 110) (string-eq-at s p "null"))
-               (res/Ok (cons (enc-null) (fx+ p 4))))
-              ((and (fx= b 116) (string-eq-at s p "true"))
-               (res/Ok (cons (enc-bool t) (fx+ p 4))))
-              ((and (fx= b 102) (string-eq-at s p "false"))
-               (res/Ok (cons (enc-bool nil) (fx+ p 5))))
-              ((or (fx= b 45) (and (fx>= b 48) (fx<= b 57)))
-               (parse-json-num s p n))
-              (t (res/Err (dbt/DbErrSql "jsonb: unexpected token")))))))))
+    (parse-json-loop s n 0 i depth "" nil))
 
   ;; Parse a JSON string into a compact binary Jsonb value (validating RFC 3629 UTF-8).
   (def jsonb-parse ((text str)) -> (res/Result Jsonb dbt/DbErr)
@@ -860,51 +864,60 @@
            ((sb2 !strbuf) (push-escaped-loop sb1 s st en)))
       (strbuf-push-byte! sb2 34)))
 
-  ;; Render array elements j..cnt-1 at node offset off into sb.
-  (def- render-arr-loop ((sb !strbuf) (s str) (off i64) (j i64) (cnt i64)) -> !strbuf
-    (if (fx>= j cnt)
-      sb
-      (let* (((sb1 !strbuf) (if (fx> j 0) (strbuf-push-byte! sb 44) sb))
-             (eoff (fx+ off (bytes-u32-at s (fx+ (fx+ off 9) (fxshl j 2)))))
-             ((sb2 !strbuf) (render-node sb1 s eoff)))
-        (render-arr-loop sb2 s off (fx+ j 1) cnt))))
+  ;; Explicit work items for O(1)-stack canonical JSON rendering on Wasm32 --wasm-no-tail-call.
+  (data RenderW
+    (RWNode (off i64))
+    (RWByte (b i64))
+    (RWArr (off i64) (j i64) (cnt i64))
+    (RWObj (off i64) (j i64) (cnt i64)))
 
-  ;; Render object entries j..cnt-1 at node offset off into sb.
-  (def- render-obj-loop ((sb !strbuf) (s str) (off i64) (j i64) (cnt i64)) -> !strbuf
-    (if (fx>= j cnt)
-      sb
-      (let* (((sb1 !strbuf) (if (fx> j 0) (strbuf-push-byte! sb 44) sb))
-             (eptr (fx+ (fx+ off 9) (fxshl j 3)))
-             (koff (fx+ off (bytes-u32-at s eptr)))
-             (voff (fx+ off (bytes-u32-at s (fx+ eptr 4))))
-             (klen (bytes-u32-at s koff))
-             ((sb2 !strbuf) (push-json-str sb1 s (fx+ koff 4) (fx+ (fx+ koff 4) klen)))
-             ((sb3 !strbuf) (strbuf-push-byte! sb2 58))
-             ((sb4 !strbuf) (render-node sb3 s voff)))
-        (render-obj-loop sb4 s off (fx+ j 1) cnt))))
+  ;; Strictly self-tail-recursive canonical JSON renderer over AJNB binary payloads.
+  (def- render-work ((sb !strbuf) (s str) (w RenderW) (stk (list RenderW))) -> !strbuf
+    (match w
+      ((RWByte b)
+       (let (((sb1 !strbuf) (strbuf-push-byte! sb b)))
+         (if (null stk) sb1 (render-work sb1 s (car stk) (cdr stk)))))
+      ((RWArr off j cnt)
+       (if (fx>= j cnt)
+         (let (((sb1 !strbuf) (strbuf-push-byte! sb 93)))
+           (if (null stk) sb1 (render-work sb1 s (car stk) (cdr stk))))
+         (let* (((sb1 !strbuf) (if (fx> j 0) (strbuf-push-byte! sb 44) sb))
+                (eoff (fx+ off (bytes-u32-at s (fx+ (fx+ off 9) (fxshl j 2))))))
+           (render-work sb1 s (RWNode eoff) (cons (RWArr off (fx+ j 1) cnt) stk)))))
+      ((RWObj off j cnt)
+       (if (fx>= j cnt)
+         (let (((sb1 !strbuf) (strbuf-push-byte! sb 125)))
+           (if (null stk) sb1 (render-work sb1 s (car stk) (cdr stk))))
+         (let* (((sb1 !strbuf) (if (fx> j 0) (strbuf-push-byte! sb 44) sb))
+                (eptr (fx+ (fx+ off 9) (fxshl j 3)))
+                (koff (fx+ off (bytes-u32-at s eptr)))
+                (voff (fx+ off (bytes-u32-at s (fx+ eptr 4))))
+                (klen (bytes-u32-at s koff))
+                ((sb2 !strbuf) (push-json-str sb1 s (fx+ koff 4) (fx+ (fx+ koff 4) klen)))
+                ((sb3 !strbuf) (strbuf-push-byte! sb2 58)))
+           (render-work sb3 s (RWNode voff) (cons (RWObj off (fx+ j 1) cnt) stk)))))
+      ((RWNode off)
+       (let ((tag (byte s off)))
+         (cond
+           ((fx= tag 6)
+            (render-work (strbuf-push-byte! sb 91) s (RWArr off 0 (bytes-u32-at s (fx+ off 5))) stk))
+           ((fx= tag 7)
+            (render-work (strbuf-push-byte! sb 123) s (RWObj off 0 (bytes-u32-at s (fx+ off 5))) stk))
+           (t
+            (let (((sb1 !strbuf)
+                   (cond
+                     ((fx= tag 0) (strbuf-push-str! sb "null"))
+                     ((fx= tag 1) (strbuf-push-str! sb "false"))
+                     ((fx= tag 2) (strbuf-push-str! sb "true"))
+                     ((fx= tag 3) (strbuf-push-str! sb (str (bytes-i64-at s (fx+ off 1)))))
+                     ((fx= tag 4) (strbuf-push-str! sb (f64->str (bytes-f64-at s (fx+ off 1)))))
+                     (t (let ((n (bytes-u32-at s (fx+ off 1))))
+                          (push-json-str sb s (fx+ off 5) (fx+ (fx+ off 5) n)))))))
+              (if (null stk) sb1 (render-work sb1 s (car stk) (cdr stk))))))))))
 
-  ;; Render one AJNB node at offset off into sb.
+  ;; Render one AJNB node at offset off into sb in O(1) stack.
   (def- render-node ((sb !strbuf) (s str) (off i64)) -> !strbuf
-    (let ((tag (byte s off)))
-      (cond
-        ((fx= tag 0) (strbuf-push-str! sb "null"))
-        ((fx= tag 1) (strbuf-push-str! sb "false"))
-        ((fx= tag 2) (strbuf-push-str! sb "true"))
-        ((fx= tag 3) (strbuf-push-str! sb (str (bytes-i64-at s (fx+ off 1)))))
-        ((fx= tag 4) (strbuf-push-str! sb (f64->str (bytes-f64-at s (fx+ off 1)))))
-        ((fx= tag 5)
-         (let ((n (bytes-u32-at s (fx+ off 1))))
-           (push-json-str sb s (fx+ off 5) (fx+ (fx+ off 5) n))))
-        ((fx= tag 6)
-         (let* ((cnt (bytes-u32-at s (fx+ off 5)))
-                ((sb1 !strbuf) (strbuf-push-byte! sb 91))
-                ((sb2 !strbuf) (render-arr-loop sb1 s off 0 cnt)))
-           (strbuf-push-byte! sb2 93)))
-        (t
-         (let* ((cnt (bytes-u32-at s (fx+ off 5)))
-                ((sb1 !strbuf) (strbuf-push-byte! sb 123))
-                ((sb2 !strbuf) (render-obj-loop sb1 s off 0 cnt)))
-           (strbuf-push-byte! sb2 125))))))
+    (render-work sb s (RWNode off) nil))
 
   ;; Render Jsonb back to canonical compact JSON text (keys sorted lexicographically).
   (def jsonb-to-json ((j Jsonb)) -> str
@@ -1091,61 +1104,115 @@
           ((fx< c 0) (obj-bsearch-slice hs hoff (fx+ mid 1) hi ns ks ke))
           (t (obj-bsearch-slice hs hoff lo mid ns ks ke))))))
 
-  ;; Check whether every key/value in needle object at noff is contained in haystack object at hoff (zero-alloc).
-  (def- obj-contains-loop ((hs str) (hoff i64) (hcnt i64) (ns str) (noff i64) (i i64) (ncnt i64)) -> bool
-    (if (fx>= i ncnt)
-      t
-      (let* ((eptr (fx+ (fx+ noff 9) (fxshl i 3)))
-             (koff (fx+ noff (bytes-u32-at ns eptr)))
-             (ks (fx+ koff 4))
-             (ke (fx+ ks (bytes-u32-at ns koff)))
-             (hvoff (obj-bsearch-slice hs hoff 0 hcnt ns ks ke)))
-        (if (fx< hvoff 0)
-          nil
-          (let ((nvoff (fx+ noff (bytes-u32-at ns (fx+ eptr 4)))))
-            (if (node-contains? hs hvoff ns nvoff)
-              (obj-contains-loop hs hoff hcnt ns noff (fx+ i 1) ncnt)
-              nil))))))
+  ;; Continuation frames for O(1)-stack structural containment (@>) on Wasm32 --wasm-no-tail-call.
+  (data ContK
+    (CKObj (hoff i64) (hcnt i64) (noff i64) (i i64) (ncnt i64))
+    (CKObjM (hoff i64) (hi i64) (hcnt i64) (noff i64) (ni i64) (ncnt i64))
+    (CKArr (hoff i64) (hcnt i64) (noff i64) (ni i64) (ncnt i64))
+    (CKAny (hoff i64) (hi i64) (hcnt i64) (neoff i64) (saved (list ContK))))
 
-  ;; Sorted-merge containment walk for small/dense objects, avoiding binary search per key.
-  (def- obj-contains-merge ((hs str) (hoff i64) (hi i64) (hcnt i64)
-                            (ns str) (noff i64) (ni i64) (ncnt i64)) -> bool
-    (cond
-      ((fx>= ni ncnt) t)
-      ((fx>= hi hcnt) nil)
-      (t
-       (let* ((he (fx+ (fx+ hoff 9) (fxshl hi 3)))
-              (ne (fx+ (fx+ noff 9) (fxshl ni 3)))
-              (hk (fx+ hoff (bytes-u32-at hs he)))
-              (nk (fx+ noff (bytes-u32-at ns ne)))
-              (hks (fx+ hk 4))
-              (nks (fx+ nk 4))
-              (c (str-cmp-loop hs hks (fx+ hks (bytes-u32-at hs hk))
-                               ns nks (fx+ nks (bytes-u32-at ns nk)))))
-         (cond
-           ((fx< c 0) (obj-contains-merge hs hoff (fx+ hi 1) hcnt ns noff ni ncnt))
-           ((fx> c 0) nil)
-           (t (and (node-contains? hs (fx+ hoff (bytes-u32-at hs (fx+ he 4)))
-                                   ns (fx+ noff (bytes-u32-at ns (fx+ ne 4))))
-                   (obj-contains-merge hs hoff (fx+ hi 1) hcnt ns noff (fx+ ni 1) ncnt))))))))
-
-  ;; True when any element of haystack array at hoff contains needle element at neoff.
-  (def- arr-any-contains? ((hs str) (hoff i64) (hi i64) (hcnt i64) (ns str) (neoff i64)) -> bool
-    (if (fx>= hi hcnt)
+  ;; Unwind continuation stack on failure to the nearest enclosing existential CKAny frame, or nil.
+  (def- cont-unwind-fail ((ks (list ContK))) -> (? ContK)
+    (if (null ks)
       nil
-      (let ((heoff (fx+ hoff (bytes-u32-at hs (fx+ (fx+ hoff 9) (fxshl hi 2))))))
-        (if (node-contains? hs heoff ns neoff)
-          t
-          (arr-any-contains? hs hoff (fx+ hi 1) hcnt ns neoff)))))
+      (match (car ks)
+        ((CKAny _ _ _ _ _) (car ks))
+        (_ (cont-unwind-fail (cdr ks))))))
 
-  ;; True when every element of needle array at noff is contained in some element of haystack array.
-  (def- arr-contains-loop ((hs str) (hoff i64) (hcnt i64) (ns str) (noff i64) (ni i64) (ncnt i64)) -> bool
-    (if (fx>= ni ncnt)
-      t
-      (let ((neoff (fx+ noff (bytes-u32-at ns (fx+ (fx+ noff 9) (fxshl ni 2))))))
-        (if (arr-any-contains? hs hoff 0 hcnt ns neoff)
-          (arr-contains-loop hs hoff hcnt ns noff (fx+ ni 1) ncnt)
-          nil))))
+  ;; Leaf scalar equality check for AJNB containment (@>).
+  (def- scalar-contains? ((hs str) (hoff i64) (ht i64) (ns str) (noff i64) (nt i64)) -> bool
+    (cond
+      ((and (fx= ht 5) (fx= nt 5))
+       (let ((hl (bytes-u32-at hs (fx+ hoff 1))) (nl (bytes-u32-at ns (fx+ noff 1))))
+         (and (fx= hl nl) (fx= (str-cmp-loop hs (fx+ hoff 5) (fx+ (fx+ hoff 5) hl)
+                                 ns (fx+ noff 5) (fx+ (fx+ noff 5) nl)) 0))))
+      ((and (fx= ht 3) (fx= nt 3))
+       (let ((a (bytes-i64-at hs (fx+ hoff 1))) (b (bytes-i64-at ns (fx+ noff 1))))
+         (if (and (fixnump a) (fixnump b))
+           (fx= a b)
+           (fx= (str-cmp-loop hs (fx+ hoff 1) (fx+ hoff 9) ns (fx+ noff 1) (fx+ noff 9)) 0))))
+      ((and (fx= ht 4) (fx= nt 4))
+       (f64= (bytes-f64-at hs (fx+ hoff 1)) (bytes-f64-at ns (fx+ noff 1))))
+      ((and (fx= ht 3) (fx= nt 4)) (i64-at-eq-f64? hs hoff (bytes-f64-at ns (fx+ noff 1))))
+      ((and (fx= ht 4) (fx= nt 3)) (i64-at-eq-f64? ns noff (bytes-f64-at hs (fx+ hoff 1))))
+      ((fx= ht nt) (or (fx= ht 0) (fx= ht 1) (fx= ht 2)))
+      (t nil)))
+
+  ;; Advance sorted-merge object keys until a match is found (>= 0: matched hi) or mismatch (-1).
+  (def- obj-merge-find ((hs str) (hoff i64) (hi i64) (hcnt i64) (ns str) (nks i64) (nke i64)) -> i64
+    (if (fx>= hi hcnt)
+      -1
+      (let* ((he (fx+ (fx+ hoff 9) (fxshl hi 3)))
+             (hk (fx+ hoff (bytes-u32-at hs he)))
+             (hks (fx+ hk 4))
+             (c (str-cmp-loop hs hks (fx+ hks (bytes-u32-at hs hk)) ns nks nke)))
+        (cond ((fx< c 0) (obj-merge-find hs hoff (fx+ hi 1) hcnt ns nks nke))
+              ((fx= c 0) hi)
+              (t -1)))))
+
+  ;; Strictly self-tail-recursive structural containment engine (mode 0=check pair, 1=resume ok, 2=resume fail).
+  (def- contains-loop ((hs str) (ns str) (mode i64) (hoff i64) (noff i64) (ks (list ContK))) -> bool
+    (cond
+      ((fx= mode 2)
+       (let ((f (cont-unwind-fail ks)))
+         (if (null f)
+           nil
+           (match f
+             ((CKAny ah hi hcnt neoff saved)
+              (if (fx>= hi hcnt)
+                (contains-loop hs ns 2 0 0 saved)
+                (let ((heoff (fx+ ah (bytes-u32-at hs (fx+ (fx+ ah 9) (fxshl hi 2))))))
+                  (contains-loop hs ns 0 heoff neoff (cons (CKAny ah (fx+ hi 1) hcnt neoff saved) nil)))))
+             (_ nil)))))
+      ((fx= mode 1)
+       (if (null ks)
+         t
+         (let ((rest (cdr ks)))
+           (match (car ks)
+             ((CKAny _ _ _ _ saved) (contains-loop hs ns 1 0 0 saved))
+             ((CKObj oh hcnt on i ncnt)
+              (if (fx>= i ncnt)
+                (contains-loop hs ns 1 0 0 rest)
+                (let* ((eptr (fx+ (fx+ on 9) (fxshl i 3)))
+                       (koff (fx+ on (bytes-u32-at ns eptr)))
+                       (ks0 (fx+ koff 4))
+                       (hvoff (obj-bsearch-slice hs oh 0 hcnt ns ks0 (fx+ ks0 (bytes-u32-at ns koff)))))
+                  (if (fx< hvoff 0)
+                    (contains-loop hs ns 2 0 0 rest)
+                    (contains-loop hs ns 0 hvoff (fx+ on (bytes-u32-at ns (fx+ eptr 4)))
+                      (cons (CKObj oh hcnt on (fx+ i 1) ncnt) rest))))))
+             ((CKObjM oh hi hcnt on ni ncnt)
+              (if (fx>= ni ncnt)
+                (contains-loop hs ns 1 0 0 rest)
+                (let* ((ne (fx+ (fx+ on 9) (fxshl ni 3)))
+                       (nk (fx+ on (bytes-u32-at ns ne)))
+                       (nks (fx+ nk 4))
+                       (mhi (obj-merge-find hs oh hi hcnt ns nks (fx+ nks (bytes-u32-at ns nk)))))
+                  (if (fx< mhi 0)
+                    (contains-loop hs ns 2 0 0 rest)
+                    (let ((he (fx+ (fx+ oh 9) (fxshl mhi 3))))
+                      (contains-loop hs ns 0 (fx+ oh (bytes-u32-at hs (fx+ he 4)))
+                        (fx+ on (bytes-u32-at ns (fx+ ne 4)))
+                        (cons (CKObjM oh (fx+ mhi 1) hcnt on (fx+ ni 1) ncnt) rest)))))))
+             ((CKArr ah hcnt an ni ncnt)
+              (if (fx>= ni ncnt)
+                (contains-loop hs ns 1 0 0 rest)
+                (let ((neoff (fx+ an (bytes-u32-at ns (fx+ (fx+ an 9) (fxshl ni 2))))))
+                  (contains-loop hs ns 2 0 0 (list (CKAny ah 0 hcnt neoff (cons (CKArr ah hcnt an (fx+ ni 1) ncnt) rest)))))))))))
+      (t
+       (let ((ht (byte hs hoff)) (nt (byte ns noff)))
+         (cond
+           ((and (fx= ht 7) (fx= nt 7))
+            (let ((hc (bytes-u32-at hs (fx+ hoff 5))) (nc (bytes-u32-at ns (fx+ noff 5))))
+              (contains-loop hs ns 1 0 0
+                (cons (if (or (fx<= hc 16) (fx<= hc (fx* nc 4)))
+                        (CKObjM hoff 0 hc noff 0 nc)
+                        (CKObj hoff hc noff 0 nc))
+                      ks))))
+           ((and (fx= ht 6) (fx= nt 6))
+            (contains-loop hs ns 1 0 0
+              (cons (CKArr hoff (bytes-u32-at hs (fx+ hoff 5)) noff 0 (bytes-u32-at ns (fx+ noff 5))) ks)))
+           (t (contains-loop hs ns (if (scalar-contains? hs hoff ht ns noff nt) 1 2) 0 0 ks)))))))
 
   ;; True when f64 f is integral and inside the signed 64-bit range [-2^63, 2^63).
   (def f64-i64-integral? ((f f64)) -> bool
@@ -1165,45 +1232,15 @@
   (def- i64-at-eq-f64? ((s str) (off i64) (f f64)) -> bool
     (and (f64-i64-integral? f) (string-eq-at s (fx+ off 1) (int-f64-bytes f))))
 
-  ;; Recursive structural containment check (@>) directly over AJNB binary payloads.
-  (def- node-contains? ((hs str) (hoff i64) (ns str) (noff i64)) -> bool
-    (let ((ht (byte hs hoff)) (nt (byte ns noff)))
-      (cond
-        ((and (fx= ht 7) (fx= nt 7))
-         (let ((hc (bytes-u32-at hs (fx+ hoff 5)))
-               (nc (bytes-u32-at ns (fx+ noff 5))))
-           (if (or (fx<= hc 16) (fx<= hc (fx* nc 4)))
-             (obj-contains-merge hs hoff 0 hc ns noff 0 nc)
-             (obj-contains-loop hs hoff hc ns noff 0 nc))))
-        ((and (fx= ht 6) (fx= nt 6))
-         (arr-contains-loop hs hoff (bytes-u32-at hs (fx+ hoff 5)) ns noff 0 (bytes-u32-at ns (fx+ noff 5))))
-        ((and (fx= ht 5) (fx= nt 5))
-         (let ((hl (bytes-u32-at hs (fx+ hoff 1))) (nl (bytes-u32-at ns (fx+ noff 1))))
-           (and (fx= hl nl) (fx= (str-cmp-loop hs (fx+ hoff 5) (fx+ (fx+ hoff 5) hl)
-                                   ns (fx+ noff 5) (fx+ (fx+ noff 5) nl)) 0))))
-        ((and (fx= ht 3) (fx= nt 3))
-         (let ((a (bytes-i64-at hs (fx+ hoff 1)))
-               (b (bytes-i64-at ns (fx+ noff 1))))
-           (if (and (fixnump a) (fixnump b))
-             (fx= a b)
-             (fx= (str-cmp-loop hs (fx+ hoff 1) (fx+ hoff 9) ns (fx+ noff 1) (fx+ noff 9)) 0))))
-        ((and (fx= ht 4) (fx= nt 4))
-         (f64= (bytes-f64-at hs (fx+ hoff 1)) (bytes-f64-at ns (fx+ noff 1))))
-        ((and (fx= ht 3) (fx= nt 4))
-         (i64-at-eq-f64? hs hoff (bytes-f64-at ns (fx+ noff 1))))
-        ((and (fx= ht 4) (fx= nt 3))
-         (i64-at-eq-f64? ns noff (bytes-f64-at hs (fx+ hoff 1))))
-        ((fx= ht nt) (or (fx= ht 0) (fx= ht 1) (fx= ht 2)))
-        (t nil))))
-
   ;; PostgreSQL `@>` operator: true when haystack structurally contains needle. As in PostgreSQL, a top-level
   ;; array also contains a top-level scalar equal to one of its elements ('["a", "b"]' @> '"a"').
   (def jsonb-contains? ((haystack Jsonb) (needle Jsonb)) -> bool
     (let ((hs (jsonb-raw haystack))
           (ns (jsonb-raw needle)))
       (if (and (fx= (byte hs (AJNB-ROOT)) 6) (fx< (byte ns (AJNB-ROOT)) 6))
-        (arr-any-contains? hs (AJNB-ROOT) 0 (bytes-u32-at hs (fx+ (AJNB-ROOT) 5)) ns (AJNB-ROOT))
-        (node-contains? hs (AJNB-ROOT) ns (AJNB-ROOT)))))
+        (contains-loop hs ns 2 0 0
+          (list (CKAny (AJNB-ROOT) 0 (bytes-u32-at hs (fx+ (AJNB-ROOT) 5)) (AJNB-ROOT) nil)))
+        (contains-loop hs ns 0 (AJNB-ROOT) (AJNB-ROOT) nil))))
 
   ;; ---------------------------------------------------------------------------
   ;; 5. Immutable Path Update (jsonb-set) & Key Deletion (jsonb-delete-key)
@@ -1253,30 +1290,39 @@
       (let ((h (car kvs)))
         (kvs-remove (cdr kvs) k (if (equal (car h) k) acc (cons h acc))))))
 
-  ;; Recursively update node at offset off along path with raw new-val node.
-  (def- node-set-path ((s str) (off i64) (path (list str)) (new-node str)) -> (res/Result str dbt/DbErr)
+  ;; Parent frame for O(1)-stack immutable path updates (jsonb-set / jsonb-delete-path).
+  (data PathFrame
+    (PFObj (kvs (list (pair str str))) (seg str))
+    (PFArr (elems (list str)) (idx i64)))
+
+  ;; Rebuild updated node bottom-up from leaf to root in O(1) stack.
+  (def- rebuild-path-frames ((node str) (frames (list PathFrame))) -> str
+    (if (null frames)
+      node
+      (match (car frames)
+        ((PFObj kvs seg) (rebuild-path-frames (enc-object (append kvs (list (cons seg node)))) (cdr frames)))
+        ((PFArr elems idx) (rebuild-path-frames (enc-array (list-replace-at elems idx node)) (cdr frames))))))
+
+  ;; Tail-recursively descend path pushing parent frames, then rebuild bottom-up in O(1) stack.
+  (def- set-path-loop ((s str) (off i64) (path (list str)) (new-node str) (frames (list PathFrame)))
+      -> (res/Result str dbt/DbErr)
     (if (null path)
-      (res/Ok new-node)
-      (let ((seg (car path))
-            (rest (cdr path))
-            (tag (byte s off)))
+      (res/Ok (rebuild-path-frames new-node frames))
+      (let ((seg (car path)) (rest (cdr path)) (tag (byte s off)))
         (cond
           ((fx= tag 7)
            (let* ((cnt (bytes-u32-at s (fx+ off 5)))
                   (kvs (obj-extract-kvs s off 0 cnt nil)))
              (cond
-               ;; A new key must be valid UTF-8 like a parsed one, or the result fails jsonb-from-u8-vec.
                ((and (null rest) (not (valid-utf8? seg 0 (len seg))))
                 (res/Err (dbt/DbErrSql "jsonb-set: invalid UTF-8 in object key")))
-               ((null rest) (res/Ok (enc-object (append kvs (list (cons seg new-node))))))
+               ((null rest)
+                (res/Ok (rebuild-path-frames (enc-object (append kvs (list (cons seg new-node)))) frames)))
                (t
                 (let ((voff (node-obj-get s off seg)))
                   (if (fx< voff 0)
                     (res/Err (dbt/DbErrNotFound (cat "jsonb-set: missing key " seg)))
-                    (match (node-set-path s voff rest new-node)
-                      ((res/Err e) (res/Err e))
-                      ((res/Ok sub-node)
-                       (res/Ok (enc-object (append kvs (list (cons seg sub-node)))))))))))))
+                    (set-path-loop s voff rest new-node (cons (PFObj kvs seg) frames))))))))
           ((fx= tag 6)
            (let* ((cnt (bytes-u32-at s (fx+ off 5)))
                   (pidx (parse-path-idx seg))
@@ -1285,28 +1331,35 @@
                (res/Err (dbt/DbErrRange (cat "jsonb-set: index out of bounds " seg)))
                (let ((eoff (node-arr-get s off idx))
                      (elems (arr-extract-elems s off 0 cnt nil)))
-                 (match (node-set-path s eoff rest new-node)
-                   ((res/Err e) (res/Err e))
-                   ((res/Ok sub-node)
-                    (res/Ok (enc-array (list-replace-at elems idx sub-node)))))))))
+                 (set-path-loop s eoff rest new-node (cons (PFArr elems idx) frames))))))
           (t (res/Err (dbt/DbErrSql "jsonb-set: cannot descend into scalar")))))))
 
-  ;; Deepest nesting level below the node at off (0 for scalars and empty containers).
-  (def- node-depth ((s str) (off i64)) -> i64
-    (let ((tag (byte s off)))
-      (if (or (fx= tag 6) (fx= tag 7))
-        (child-depth-loop s off (fx= tag 7) 0 (bytes-u32-at s (fx+ off 5)) 0)
-        0)))
-
-  ;; 1 + the deepest child of the container at off over children i..cnt-1 (acc is the running maximum).
-  (def- child-depth-loop ((s str) (off i64) (obj? bool) (i i64) (cnt i64) (acc i64)) -> i64
+  ;; Push container children at off as (child-off . next-depth) work items in O(1) stack.
+  (def- push-depth-kids ((s str) (off i64) (obj? bool) (i i64) (cnt i64) (d1 i64) (work (list (pair i64 i64))))
+      -> (list (pair i64 i64))
     (if (fx>= i cnt)
-      acc
-      (let* ((rel (if obj?
-                    (bytes-u32-at s (fx+ (fx+ (fx+ off 9) (fxshl i 3)) 4))
-                    (bytes-u32-at s (fx+ (fx+ off 9) (fxshl i 2)))))
-             (d (fx+ 1 (node-depth s (fx+ off rel)))))
-        (child-depth-loop s off obj? (fx+ i 1) cnt (if (fx> d acc) d acc)))))
+      work
+      (let ((rel (if obj?
+                   (bytes-u32-at s (fx+ (fx+ (fx+ off 9) (fxshl i 3)) 4))
+                   (bytes-u32-at s (fx+ (fx+ off 9) (fxshl i 2))))))
+        (push-depth-kids s off obj? (fx+ i 1) cnt d1 (cons (cons (fx+ off rel) d1) work)))))
+
+  ;; Tail-recursive DFS computing the deepest nesting level below the root (0 for scalars and empty containers).
+  (def- depth-work-loop ((s str) (work (list (pair i64 i64))) (best i64)) -> i64
+    (if (null work)
+      best
+      (let* ((item (car work))
+             (off (car item))
+             (d (cdr item))
+             (nbest (if (fx> d best) d best))
+             (tag (byte s off)))
+        (if (or (fx= tag 6) (fx= tag 7))
+          (depth-work-loop s (push-depth-kids s off (fx= tag 7) 0 (bytes-u32-at s (fx+ off 5)) (fx+ d 1) (cdr work)) nbest)
+          (depth-work-loop s (cdr work) nbest)))))
+
+  ;; Deepest nesting level below the node at off (0 for scalars and empty containers) in O(1) stack.
+  (def- node-depth ((s str) (off i64)) -> i64
+    (depth-work-loop s (list (cons off 0)) 0))
 
   ;; Immutably set path in j to new-val, returning a new Jsonb. Fails closed when the result would nest
   ;; deeper than the 128 levels jsonb-parse and jsonb-from-u8-vec accept, or when a new object key is not
@@ -1316,7 +1369,7 @@
            (new-node (sub ns (AJNB-ROOT) (len ns))))
       (if (fx> (fx+ (len path) (node-depth ns (AJNB-ROOT))) 128)
         (res/Err (dbt/DbErrSql "jsonb-set: nesting depth exceeded"))
-        (match (node-set-path (jsonb-raw j) (AJNB-ROOT) path new-node)
+        (match (set-path-loop (jsonb-raw j) (AJNB-ROOT) path new-node nil)
           ((res/Err e) (res/Err e))
           ((res/Ok updated) (res/Ok (wrap-node updated)))))))
 
@@ -1331,22 +1384,21 @@
                 (kvs (kvs-remove (obj-extract-kvs s (AJNB-ROOT) 0 cnt nil) key nil)))
            (wrap-node (enc-object kvs)))))))
 
-  ;; Recursively delete key at nested path inside node at offset off.
-  (def- node-del-path ((s str) (off i64) (path (list str))) -> str
+  ;; Tail-recursively descend object path for deletion, then rebuild bottom-up in O(1) stack.
+  (def- del-path-loop ((s str) (off i64) (path (list str)) (frames (list PathFrame))) -> str
     (if (or (null path) (not (fx= (byte s off) 7)))
-      (sub s off (fx+ off (node-byte-len s off)))
+      (rebuild-path-frames (sub s off (fx+ off (node-byte-len s off))) frames)
       (let* ((seg (car path))
              (rest (cdr path))
              (cnt (bytes-u32-at s (fx+ off 5)))
              (kvs (obj-extract-kvs s off 0 cnt nil)))
         (if (null rest)
-          (enc-object (kvs-remove kvs seg nil))
+          (rebuild-path-frames (enc-object (kvs-remove kvs seg nil)) frames)
           (let ((voff (node-obj-get s off seg)))
             (if (fx< voff 0)
-              (sub s off (fx+ off (node-byte-len s off)))
-              (enc-object (append kvs (list (cons seg (node-del-path s voff rest)))))))))))
+              (rebuild-path-frames (sub s off (fx+ off (node-byte-len s off))) frames)
+              (del-path-loop s voff rest (cons (PFObj kvs seg) frames))))))))
 
-  ;; Immutably delete nested path from j (no-op if path absent).
+  ;; Immutably delete nested path from j (no-op if path absent) in O(1) stack.
   (def jsonb-delete-path ((j Jsonb) (path (list str))) -> Jsonb
-    (wrap-node (node-del-path (jsonb-raw j) (AJNB-ROOT) path)))
-)
+    (wrap-node (del-path-loop (jsonb-raw j) (AJNB-ROOT) path nil))))

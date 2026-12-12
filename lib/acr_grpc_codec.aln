@@ -22,9 +22,22 @@
   (def imin ((a i64) (b i64)) -> i64
     (if (fx< a b) a b))
 
-  ;; Convert a monotonic deadline to a receive timeout without expiring early.
+  ;; Convert a monotonic deadline to a receive timeout without expiring early or wrapping 61-bit fixnums.
   (def ms-until ((deadline i64) (now i64)) -> i64
-    (if (fx<= deadline now) 0 (ceil-div (fx- deadline now) 1000000)))
+    (cond
+      ((fx<= deadline now) 0)
+      ((and (fx>= deadline 0) (fx< now 0))
+       (let* ((d1 (fx/ deadline 1000000))
+              (r1 (fxmod deadline 1000000))
+              (a2 (fx- -1 now))
+              (q2 (fx/ a2 1000000))
+              (r2 (fx+ (fxmod a2 1000000) 1))
+              (rs (fx+ r1 r2)))
+         (fx+ (fx+ d1 q2) (cond ((fx= rs 0) 0) ((fx<= rs 1000000) 1) (t 2)))))
+      (t
+       (let* ((diff (fx- deadline now))
+              (q (fx/ diff 1000000)))
+         (if (fx= (fxmod diff 1000000) 0) q (fx+ q 1))))))
 
   ;; Encode v as 4 big-endian bytes.
   (def u32-be ((v i64)) -> str

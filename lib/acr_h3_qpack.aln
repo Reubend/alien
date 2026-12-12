@@ -86,7 +86,7 @@
   ;; Rejects Huffman strings when allow-huff is nil, and rejects invalid RFC 7541 padding/EOS when t.
   (def qpack-decode-str ((s str) (off i64) (n i64) (allow-huff bool) (ht (? huff/HuffTable)) (max-out i64))
     -> (? (pair str i64))
-    (if (or (fx< off 0) (fx>= off (len s))) nil
+    (if (or (fx< off 0) (fx>= off (len s)) (fx< n 1) (fx> n 7)) nil
       (let ((hbit (not (fx= (fxand (byte s off) (fxshl 1 n)) 0))))
         (if (and hbit (not allow-huff)) nil
           (let ((r (qpack-decode-int s off n)))
@@ -304,18 +304,22 @@
 
   ;; RFC 9204 Section 4.5.1.1 wire decoding of Encoded Insert Count; returns decoded RIC >= 0, or -1 on error.
   (def qpack-decode-ric ((max-cap i64) (total-inserts i64) (enc-ric i64)) -> i64
-    (if (fx= enc-ric 0) 0
-      (let ((me (fx/ max-cap 32)))
-        (if (fx<= me 0) -1
-          (let ((fr (fx* 2 me)))
-            (if (or (fx< enc-ric 0) (fx> enc-ric fr)) -1
-              (let* ((maxv (fx+ total-inserts me))
-                     (maxw (fx* (fx/ maxv fr) fr))
-                     (r0 (fx+ maxw (fx- enc-ric 1))))
-                (cond
-                  ((fx<= r0 maxv) (if (fx= r0 0) -1 r0))
-                  ((fx<= r0 fr) -1)
-                  (t (let ((r1 (fx- r0 fr))) (if (fx<= r1 0) -1 r1)))))))))))
+    (cond
+      ((fx= enc-ric 0) 0)
+      ((or (fx< max-cap 0) (fx< total-inserts 0)) -1)
+      (t
+       (let ((me (fx/ max-cap 32)))
+         (if (or (fx<= me 0) (fx> total-inserts (fx- 1152921504606846975 me))) -1
+           (let ((fr (fx* 2 me)))
+             (if (or (fx< enc-ric 0) (fx> enc-ric fr)) -1
+               (let* ((maxv (fx+ total-inserts me))
+                      (maxw (fx* (fx/ maxv fr) fr)))
+                 (if (fx> (fx- enc-ric 1) (fx- 1152921504606846975 maxw)) -1
+                   (let ((r0 (fx+ maxw (fx- enc-ric 1))))
+                     (cond
+                       ((fx<= r0 maxv) (if (fx= r0 0) -1 r0))
+                       ((fx<= r0 fr) -1)
+                       (t (let ((r1 (fx- r0 fr))) (if (fx<= r1 0) -1 r1))))))))))))))
 
   ;; ==========================================================================
   ;; 4. Encoder Stream (0x02) & Decoder Stream (0x03) Instructions

@@ -581,14 +581,14 @@
   ;; Advance raw CRC32C accumulator over s[i..end) using Slicing-by-4 table lookups.
   (def crc32c-raw-loop ((tbl i64-vec) (s str) (i i64) (end i64) (crc i64)) -> i64
     (cond
-      ((fx<= (fx+ i 4) end)
+      ((or (fx>= i end) (fx< i 0) (fx> end (len s))) crc)
+      ((fx<= 4 (fx- end i))
        (let ((x (fxxor crc (bytes-u32-at s i))))
          (crc32c-raw-loop tbl s (fx+ i 4) end
            (fxxor (fxxor (i64-vec-ref tbl (fx+ 768 (fxand x 255)))
                          (i64-vec-ref tbl (fx+ 512 (fxand (fxshr x 8) 255))))
                   (fxxor (i64-vec-ref tbl (fx+ 256 (fxand (fxshr x 16) 255)))
                          (i64-vec-ref tbl (fxand (fxshr x 24) 255)))))))
-      ((fx>= i end) crc)
       (t
        (let ((next (fxxor (fxshr crc 8) (i64-vec-ref tbl (fxand (fxxor crc (at s i)) 255)))))
          (crc32c-raw-loop tbl s (fx+ i 1) end next)))))

@@ -353,6 +353,32 @@
          (fx= (i64-vec-ref o1 0) -1) (fx= (i64-vec-ref o1 1) 1) (fx= (i64-vec-ref o1 2) 7)
          (fx= (i64-vec-ref o1 10) 777))))
 
+;; Regression: PARQUET-816 100-byte padding near 61-bit FIXMAX footer-off must clamp to end instead of wrapping negative.
+(def- dict-pad-wrap-ok? () -> bool
+  (let* ((fxmax 1152921504606846975)
+         (end (fx- fxmax 10))
+         (first (fx- end 50))
+         (col-meta (fields (list (cons 1 (i32f 1))
+                                 (cons 2 (tc/Seq 9 5 (list (i32f 0))))
+                                 (cons 3 (tc/Seq 9 8 (list (tc/Binary "x"))))
+                                 (cons 4 (i32f 0))
+                                 (cons 5 (i64f 1))
+                                 (cons 6 (i64f 50))
+                                 (cons 7 (i64f 50))
+                                 (cons 9 (i64f first))) (map)))
+         (col (fields (list (cons 3 col-meta)) (map)))
+         (rg (fields (list (cons 1 (tc/Seq 9 12 (list col))) (cons 2 (i64f 50)) (cons 3 (i64f 1))) (map)))
+         (root (fields (list (cons 4 (tc/Binary "s")) (cons 5 (i32f 1))) (map)))
+         (leaf (fields (list (cons 1 (i32f 1)) (cons 3 (i32f 0)) (cons 4 (tc/Binary "x"))) (map)))
+         (fm (fields (list (cons 1 (i32f 1)) (cons 2 (tc/Seq 9 12 (list root leaf))) (cons 3 (i64f 1))
+                           (cons 4 (tc/Seq 9 12 (list rg))) (cons 6 (tc/Binary "parquet-mr version 1.2.8"))) (map)))
+         (raw (enc fm)))
+    (match (m/open-footer-bytes raw end 10000)
+      ((r/Ok f)
+       (let ((c (at (m/group-chunks (at (m/file-groups f) 0)) 0)))
+         (fx= (m/chunk-end c) end)))
+      ((r/Err _) nil))))
+
 ;; Runs every check (io only for the clock).
 (def main () -> str !io
   (cond
@@ -372,4 +398,5 @@
     ((not (empty-chunk-bounds-ok?)) "FAIL: empty chunk bounds normalization")
     ((not (r63-codec-guards-ok?)) "FAIL: delta i32 / RLE mask / single-bits / write limits")
     ((not (w12-oob-sentinel-ok?)) "FAIL: 12-bit multi-run OOB sentinel leak")
+    ((not (dict-pad-wrap-ok?)) "FAIL: PARQUET-816 dict-header-pad 61-bit wrap")
     (t "ALL_TESTS_PASSED")))

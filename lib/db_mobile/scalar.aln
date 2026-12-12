@@ -28,16 +28,16 @@
   (def dbm-f64-finite-p ((r f64)) -> bool
     (and (f64= r r) (f64= (f64- r r) 0.0)))
 
-  ;; Strict RFC 3629 UTF-8 validation directly over slice raw[i..end) without allocating a substring.
-  (def dbm-utf8-range-p ((raw str) (i i64) (end i64)) -> bool
+  ;; Strict RFC 3629 UTF-8 validation directly over validated slice raw[i..end) without allocating a substring.
+  (def- utf8-range-loop ((raw str) (i i64) (end i64)) -> bool
     (if (fx>= i end)
       t
       (let ((b0 (at raw i)))
         (cond
-          ((fx< b0 128) (dbm-utf8-range-p raw (fx+ i 1) end))
+          ((fx< b0 128) (utf8-range-loop raw (fx+ i 1) end))
           ((and (fx>= b0 194) (fx<= b0 223))
            (if (and (fx< (fx+ i 1) end) (fx= (fxand (at raw (fx+ i 1)) 192) 128))
-             (dbm-utf8-range-p raw (fx+ i 2) end)
+             (utf8-range-loop raw (fx+ i 2) end)
              nil))
           ((and (fx>= b0 224) (fx<= b0 239))
            (if (fx< (fx+ i 2) end)
@@ -46,7 +46,7 @@
                (if (and (fx= (fxand b1 192) 128) (fx= (fxand b2 192) 128)
                         (not (and (fx= b0 224) (fx< b1 160)))
                         (not (and (fx= b0 237) (fx>= b1 160))))
-                 (dbm-utf8-range-p raw (fx+ i 3) end)
+                 (utf8-range-loop raw (fx+ i 3) end)
                  nil))
              nil))
           ((and (fx>= b0 240) (fx<= b0 244))
@@ -57,10 +57,16 @@
                (if (and (fx= (fxand b1 192) 128) (fx= (fxand b2 192) 128) (fx= (fxand b3 192) 128)
                         (not (and (fx= b0 240) (fx< b1 144)))
                         (not (and (fx= b0 244) (fx>= b1 144))))
-                 (dbm-utf8-range-p raw (fx+ i 4) end)
+                 (utf8-range-loop raw (fx+ i 4) end)
                  nil))
              nil))
           (t nil)))))
+
+  ;; Strict RFC 3629 UTF-8 validation directly over slice raw[i..end) without allocating a substring.
+  (def dbm-utf8-range-p ((raw str) (i i64) (end i64)) -> bool
+    (cond
+      ((or (fx< i 0) (fx< end i) (fx> end (len raw))) nil)
+      (t (utf8-range-loop raw i end))))
 
   ;; True when byte string s is strictly valid RFC 3629 UTF-8.
   (def dbm-utf8-valid-p ((s str)) -> bool

@@ -944,10 +944,10 @@
            (let* ((e (pfirst es)) ((s1 !strbuf) (fast-emit (pfirst e) depth maxd lim ic s0)))
              (if (fx= (strbuf-len s1) 0) s1 (fast-emit (prest e) depth maxd lim ic s1)))))
         (t (fast-txt-emit-asc es n nil depth maxd lim ic s0)))))
-  ;; Single-pass validate+emit directly into sb for depth <= 48 (zero tree cloning, one float-canon per float).
-  ;; Clears sb to length 0 to bail out to the O(1)-stack prepare+emit fallback on depth > 48, errors, or non-text map keys.
+  ;; Single-pass validate+emit directly into sb for depth <= 16 (zero tree cloning, one float-canon per float).
+  ;; Clears sb to length 0 to bail out to the O(1)-stack prepare+emit fallback on depth > 16, errors, or non-text map keys.
   (def- (fast-emit a) ((raw a) (depth i64) (maxd i64) (lim i64) (ic i64) (sb !strbuf)) -> !strbuf
-    (if (or (fx> depth 48) (not (shape? raw)))
+    (if (or (fx> depth 16) (not (shape? raw)))
       (strbuf-clear! sb)
       (match (narrow raw)
         ((CText _ s)
@@ -1162,11 +1162,11 @@
                       (det-pairs cx p2 (fx- left 1) depth k2 p p1 (cap-at (fx+ b (fx+ kb vb)) 67108865)
                                  (cap-at (fx+ nodes (fx+ kk vk)) 67108865) cnt (cons (cons key val) acc)
                                  (fxor fl (fxor (if kn0 3 0) (if vn0 1 0))))))))))))))
-  ;; Decodes one Core Deterministic CBOR item at i for depth <= 48 (bails with -37 to O(1)-stack decode-std-item past 48).
+  ;; Decodes one Core Deterministic CBOR item at i for depth <= 16 (bails with -37 to O(1)-stack decode-std-item past 16).
   (def- decode-det-item ((cx Dctx) (i i64) (depth i64) (k i64)) -> (values CborVal i64 i64 bool)
     (let ((n (dctx-n cx)) (k1 (fx+ k 1)))
       (cond
-        ((fx> depth 48) (bad-det -37))
+        ((fx> depth 16) (bad-det -37))
         ((fx>= i n) (bad-det -9))
         ((fx> k1 (dctx-max-items cx)) (bad-det -2))
         (t
@@ -1439,11 +1439,11 @@
                          (std-fast-map cx p2 (if (fx< left 0) left (fx- left 1)) depth k2 (fx+ cnt 1) next-prev
                                        (cap-at (fx+ b (fx+ kb vb)) 67108865) (cap-at (fx+ nodes (fx+ kk vk)) 67108865)
                                        (cons (cons key val) acc)))))))))))))
-  ;; Direct-style non-deterministic standard item decoder for depth <= 48 (zero StdK/StdWork allocations; bails with -37).
+  ;; Direct-style non-deterministic standard item decoder for depth <= 16 (zero StdK/StdWork allocations; bails with -37).
   (def- std-fast-item ((cx Dctx) (i i64) (depth i64) (k i64)) -> (values CborVal i64 i64)
     (let ((n (dctx-n cx)) (k1 (fx+ k 1)) (d (CNull 'cbor-record)))
       (cond
-        ((fx> depth 48) (values d -37 0))
+        ((fx> depth 16) (values d -37 0))
         ((fx>= i n) (values d -9 0))
         ((fx> k1 (dctx-max-items cx)) (values d -2 0))
         (t (let* ((s (dctx-s cx)) (b (byte s i)) (mt (fxshr b 5)) (ai (fxand b 31)))

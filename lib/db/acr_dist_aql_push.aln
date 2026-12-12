@@ -62,9 +62,12 @@
   ;; Decode an i61 at off or raise.
   (def- rd-i61 ((b str) (off i64)) -> i64 (match (dbt/dec-i61 b off) ((res/Ok v) v) ((res/Err _) (error "AQL pushdown: bad i61"))))
 
-  ;; Bounds-checked u32 read.
+  ;; Bounds-checked u32 read (overflow-safe for 61-bit fixnum offsets).
   (def- rd-u32 ((b str) (off i64)) -> i64
-    (if (or (fx< off 0) (fx> (fx+ off 4) (len b))) (error "AQL pushdown: short body") (bytes-u32-at b off)))
+    (let ((n (len b)))
+      (if (or (fx< off 0) (fx> off n) (fx> 4 (fx- n off)))
+        (error "AQL pushdown: short body")
+        (bytes-u32-at b off))))
 
   ;; Bounds-checked byte read.
   (def- rd-u8 ((b str) (off i64)) -> i64 (if (or (fx< off 0) (fx>= off (len b))) (error "AQL pushdown: short body") (byte b off)))
@@ -148,21 +151,48 @@
   (def- dec-vals ((b str) (off i64) (n i64) (acc (list dbt/DbVal))) -> (pair i64 (list dbt/DbVal))
     (if (fx= n 0) (cons off (reverse acc)) (let ((x (daq-dec-val b off))) (dec-vals b (car x) (fx- n 1) (cons (cdr x) acc)))))
 
-  ;; Decode a predicate at off as (next offset . predicate); depth bounds nesting (64 levels) against hostile input.
+  ;; Continuation frames for O(1)-stack predicate decoding on Wasm32 --wasm-no-tail-call.
+  (data DecPredK
+    (DPKBinL (tag i64) (depth i64))
+    (DPKBinR (tag i64) (lhs aq/AqlPred))
+    (DPKNot))
+
+  ;; Decode one leaf (non-compound) predicate body after its tag byte.
+  (def- dec-pred-leaf ((b str) (p i64) (tag i64)) -> (pair i64 aq/AqlPred)
+    (cond ((fx= tag 0) (cons p (aq/AqlTrue)))
+          ((and (fx>= tag 1) (fx<= tag 7)) (dec-cmp b p tag))
+          ((fx= tag 8) (cons (fx+ p 4) (aq/AqlIsNull (rd-u32 b p))))
+          ((fx= tag 9) (let ((n (rd-u32 b (fx+ p 4))))
+                         (if (fx> n 4096) (error "AQL pushdown: IN list too long")
+                           (let ((x (dec-vals b (fx+ p 8) n nil))) (cons (car x) (aq/AqlIn (rd-u32 b p) (cdr x)))))))
+          (t (error "AQL pushdown: bad predicate tag"))))
+
+  ;; Strictly self-tail-recursive predicate decoder (mode 0=decode at off, mode 1=return val to ks).
+  (def- dec-pred-loop ((b str) (off i64) (depth i64) (mode i64) (val aq/AqlPred) (ks (list DecPredK))) -> (pair i64 aq/AqlPred)
+    (cond
+      ((fx= mode 0)
+       (let ((tag (rd-u8 b off)) (p (fx+ off 1)))
+         (cond ((or (fx< depth 0) (fx> depth 64)) (error "AQL pushdown: predicate too deep"))
+               ((or (fx= tag 10) (fx= tag 11))
+                (dec-pred-loop b p (fx+ depth 1) 0 (aq/AqlTrue) (cons (DPKBinL tag depth) ks)))
+               ((fx= tag 12)
+                (dec-pred-loop b p (fx+ depth 1) 0 (aq/AqlTrue) (cons (DPKNot) ks)))
+               (t (let ((r (dec-pred-leaf b p tag)))
+                    (dec-pred-loop b (car r) depth 1 (cdr r) ks))))))
+      ((null ks) (cons off val))
+      (t
+       (let ((rest (cdr ks)))
+         (match (car ks)
+           ((DPKBinL tag d0)
+            (dec-pred-loop b off (fx+ d0 1) 0 (aq/AqlTrue) (cons (DPKBinR tag val) rest)))
+           ((DPKBinR tag lhs)
+            (dec-pred-loop b off depth 1 (if (fx= tag 10) (aq/AqlAnd lhs val) (aq/AqlOr lhs val)) rest))
+           ((DPKNot)
+            (dec-pred-loop b off depth 1 (aq/AqlNot val) rest)))))))
+
+  ;; Decode a predicate at off as (next offset . predicate); depth bounds nesting (64 levels) in O(1) stack.
   (def daq-dec-pred ((b str) (off i64) (depth i64)) -> (pair i64 aq/AqlPred)
-    (let ((tag (rd-u8 b off)) (p (fx+ off 1)))
-      (cond ((fx> depth 64) (error "AQL pushdown: predicate too deep"))
-            ((fx= tag 0) (cons p (aq/AqlTrue)))
-            ((and (fx>= tag 1) (fx<= tag 7)) (dec-cmp b p tag))
-            ((fx= tag 8) (cons (fx+ p 4) (aq/AqlIsNull (rd-u32 b p))))
-            ((fx= tag 9) (let ((n (rd-u32 b (fx+ p 4))))
-                           (if (fx> n 4096) (error "AQL pushdown: IN list too long")
-                             (let ((x (dec-vals b (fx+ p 8) n nil))) (cons (car x) (aq/AqlIn (rd-u32 b p) (cdr x)))))))
-            ((or (fx= tag 10) (fx= tag 11))
-             (let* ((x (daq-dec-pred b p (fx+ depth 1))) (y (daq-dec-pred b (car x) (fx+ depth 1))))
-               (cons (car y) (if (fx= tag 10) (aq/AqlAnd (cdr x) (cdr y)) (aq/AqlOr (cdr x) (cdr y))))))
-            ((fx= tag 12) (let ((x (daq-dec-pred b p (fx+ depth 1)))) (cons (car x) (aq/AqlNot (cdr x)))))
-            (t (error "AQL pushdown: bad predicate tag")))))
+    (dec-pred-loop b off depth 0 (aq/AqlTrue) nil))
 
   ;; Decode one comparison node body (column, value, and the upper bound for BETWEEN).
   (def- dec-cmp ((b str) (p i64) (tag i64)) -> (pair i64 aq/AqlPred)
@@ -232,11 +262,13 @@
   ;; One group's partial aggregate: key, COUNT(*), COUNT(col), SUM (NULL, exact INT or REAL), MIN and MAX.
   (struct DaqPart (key dbt/DbVal) (rows i64) (count i64) (sum dbt/DbVal) (min dbt/DbVal) (max dbt/DbVal))
 
-  ;; Bucket of a group value: floor(n / width) for integers, NULL for anything else.
+  ;; Bucket of a group value: floor(n / width) for integers with width >= 1, NULL otherwise.
   (def daq-bucket ((v dbt/DbVal) (width i64)) -> dbt/DbVal
-    (match v
-      ((dbt/DbInt n) (dbt/DbInt (let ((q (fx/ n width))) (if (and (fx< n 0) (not (fx= (fx* q width) n))) (fx- q 1) q))))
-      (_ (dbt/DbNull))))
+    (if (fx<= width 0)
+      (dbt/DbNull)
+      (match v
+        ((dbt/DbInt n) (dbt/DbInt (let ((q (fx/ n width))) (if (and (fx< n 0) (not (fx= (fx* q width) n))) (fx- q 1) q))))
+        (_ (dbt/DbNull)))))
 
   ;; Exact sum of two SUM values (NULL is the identity, INT overflow beyond 61 bits raises, REAL contaminates).
   (def- sum-add ((a dbt/DbVal) (b dbt/DbVal)) -> dbt/DbVal
@@ -399,9 +431,20 @@
   ;; Bounded top-k accumulator: kept rows best first (at most k), their count and the worst kept row.
   (struct TopAcc (rows (list (vec dbt/DbVal))) (n i64) (worst (? (vec dbt/DbVal))))
 
+  ;; Prepend reversed prefix rev onto tail (O(1) stack).
+  (def- rev-onto-rows ((rev (list (vec dbt/DbVal))) (tail (list (vec dbt/DbVal)))) -> (list (vec dbt/DbVal))
+    (if (null rev) tail (rev-onto-rows (cdr rev) (cons (car rev) tail))))
+
+  ;; Tail-recursive insertion of r into best-first rows xs under ks (O(1) stack).
+  (def- ins-row-acc ((r (vec dbt/DbVal)) (xs (list (vec dbt/DbVal))) (ks (list (pair i64 bool)))
+                     (pref (list (vec dbt/DbVal)))) -> (list (vec dbt/DbVal))
+    (cond ((null xs) (rev-onto-rows pref (list r)))
+          ((fx< (aq/aql-rows-cmp r (car xs) ks) 0) (rev-onto-rows pref (cons r xs)))
+          (t (ins-row-acc r (cdr xs) ks (cons (car xs) pref)))))
+
   ;; Insert r into best-first rows under ks.
   (def- ins-row ((r (vec dbt/DbVal)) (xs (list (vec dbt/DbVal))) (ks (list (pair i64 bool)))) -> (list (vec dbt/DbVal))
-    (cond ((null xs) (list r)) ((fx< (aq/aql-rows-cmp r (car xs) ks) 0) (cons r xs)) (t (cons (car xs) (ins-row r (cdr xs) ks)))))
+    (ins-row-acc r xs ks nil))
 
   ;; First n rows of xs.
   (def- take-n ((xs (list (vec dbt/DbVal))) (n i64) (acc (list (vec dbt/DbVal)))) -> (list (vec dbt/DbVal))

@@ -124,14 +124,19 @@
           (utf16-write s q end be (put-utf8 out c))))))
 
   ;; UTF-8 of the n UTF-16 bytes at p (an odd final byte is dropped, as SQLite does); nil when the
-  ;; result would exceed the 64 MiB string limit.
+  ;; span is invalid or the result would exceed the 64 MiB string limit.
   (def utf16-to-utf8 ((s str) (p i64) (n i64) (be bool)) -> (? str)
-    (let* ((end (fx+ p (fxand n -2))) (total (utf16-len s p end be 0)))
-      (if (fx> total (h/max-string)) nil (utf16-write s p end be (strbuf-new (if (fx< total 1) 1 total))))))
+    (if (or (fx< p 0) (fx< n 0) (fx> p (len s)) (fx> n (fx- (len s) p)))
+      nil
+      (let* ((end (fx+ p (fxand n -2))) (total (utf16-len s p end be 0)))
+        (if (fx> total (h/max-string)) nil (utf16-write s p end be (strbuf-new (if (fx< total 1) 1 total)))))))
 
   ;; TEXT of the n stored bytes at p in the database encoding (1 UTF-8, 2 UTF-16LE, 3 UTF-16BE).
   (def text-of ((enc i64) (s str) (p i64) (n i64)) -> (? str)
-    (if (fx= enc 1) (sub s p (fx+ p n)) (utf16-to-utf8 s p n (fx= enc 3))))
+    (cond
+      ((or (fx< p 0) (fx< n 0) (fx> p (len s)) (fx> n (fx- (len s) p))) nil)
+      ((fx= enc 1) (sub s p (fx+ p n)))
+      (t (utf16-to-utf8 s p n (fx= enc 3)))))
 
   ;; ---------------------------------------------------------------------------
   ;; Field values

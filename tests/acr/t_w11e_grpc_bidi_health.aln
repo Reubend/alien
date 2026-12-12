@@ -350,7 +350,12 @@
     (check "low7 resp last-wins"
       (match (health/grpc-health-decode-resp dup-resp) ((Ok v) (fx= v 2)) (_ nil)))
     (check "low7 invalid utf8 rejected"
-      (match (health/grpc-health-decode-req bad-utf8) ((Err _) t) (_ nil))))
+      (match (health/grpc-health-decode-req bad-utf8) ((Err _) t) (_ nil)))
+    ;; Regression: ms-until must never wrap negative across 61-bit fixnum boundaries.
+    (let ((fxmax 1152921504606846975) (fxmin (- -1152921504606846975 1)))
+      (check "ms-until fixmax-0 positive" (fx= (gc/ms-until fxmax 0) 1152921504607))
+      (check "ms-until 100-fixmin positive" (fx= (gc/ms-until 100 fxmin) 1152921504607))
+      (check "ms-until 0-fixmin positive" (fx= (gc/ms-until 0 fxmin) 1152921504607))))
 
   ;; H6 + H7 live server with default 4 MiB max-recv.
   (let* ((r0 (grpc/grpc-new-routes))
