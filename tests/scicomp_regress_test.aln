@@ -516,6 +516,116 @@
          (res/err-p (reg-lor-3d 0.0 1.0 y3 (f64-vec-from-list '(1.0)) (ode/ode-opts -1.0 1.0e-9)))
          (res/err-p (reg-vdp-2d 0.0 1.0 y2 (f64-vec-from-list '(1.0)) (ode/ode-opts -1.0 1.0e-9))))))
 
+;; Compile-time specialized 3D ODEs exercising mixed scales, extreme step sizes, stage-1 singularities, and inv10 band.
+(ode/define-rk45-3d reg-zero-3d (tt a b c) (0.0 0.0 0.0))
+
+;; High-error component-0 polynomial for mixed-scale underflow regression (s0=1e300, s1=s2=1e-170).
+(ode/define-rk45-3d reg-poly5-hi-3d (tt a b c)
+  ((f64* 1.0e304 (f64* (f64* tt tt) (f64* (f64* tt tt) tt))) 0.0 0.0))
+
+;; Huge time span [0, 1e160] with tiny derivative (h*h overflows while q0^2 underflows if squared separately).
+(ode/define-rk45-3d reg-huge-t-3d (tt a b c)
+  ((let ((u (f64* tt 1.0e-160))) (f64* 1.0e-165 (f64* (f64* u u) (f64* (f64* u u) u)))) 0.0 0.0))
+
+;; Tiny time span [0, 1e-170] with huge derivative (h*h underflows while q0^2 overflows if squared separately).
+(ode/define-rk45-3d reg-tiny-t-3d (tt a b c)
+  ((let ((u (f64* tt 1.0e170))) (f64* 1.0e165 (f64* (f64* u u) (f64* (f64* u u) u)))) 0.0 0.0))
+
+;; Time-only stage-1 singularity at t = 0.2 (Dormand-Prince b1 = 0 omits k1 from yn).
+(ode/define-rk45-3d reg-sing-t02-3d (tt a b c) ((f64/ 1.0 (f64- tt 0.2)) 0.0 0.0))
+
+;; Piecewise RHS where NaN in stage 1 (k1) turns x2..x5 into NaN while comparisons return finite k2..k6.
+(ode/define-rk45-3d reg-branch-k1-3d (tt a b c)
+  ((if (f64= tt 0.2) (f64/ 0.0 0.0) (if (f64> a 0.0) 1.0 0.0)) 0.0 0.0))
+
+;; Polynomial hitting err2 ~ 0.0040 on step 1 to verify deg-7 Chebyshev inv10 accuracy in (2^-8, 2^-6).
+(ode/define-rk45-3d reg-inv10-004-3d (tt a b c)
+  ((f64* 212.0 (f64* (f64* tt tt) (f64* (f64* tt tt) tt))) 0.0 0.0))
+
+;; R707: mixed-scale batched reciprocal guard prevents s1*s2 overflow (NaN underflow) and underflow (silent zero error).
+(def reg-ode-spec-mixed-scale () -> bool
+  (let* ((te1 (f64-vec-from-list '(1.0)))
+         (y1 (f64-vec-from-list '(0.0 1.0e168 1.0e168)))
+         (o1 (ode/ode-opts-full 1.0e-8 1.0e-300 1000 (inf) 0.5 0.0))
+         (r1 (match (reg-zero-3d 0.0 1.0 y1 te1 o1) ((res/Ok r) r) ((res/Err _) (error "r1"))))
+         (y2 (f64-vec-from-list '(1.0e305 0.0 0.0)))
+         (o2 (ode/ode-opts-full 1.0e-5 1.0e-170 100 (inf) 1.0 0.0))
+         (f2 (lambda ((tt f64) (y f64-vec)) -> f64-vec
+               (f64-vec-set (f64-vec-make 3 0.0) 0 (f64* 1.0e304 (f64* (f64* tt tt) (f64* (f64* tt tt) tt))))))
+         (r2a (match (ode/ode-rk45 f2 0.0 1.0 y2 te1 o2) ((res/Ok r) r) ((res/Err _) (error "r2a"))))
+         (r2b (match (reg-poly5-hi-3d 0.0 1.0 y2 te1 o2) ((res/Ok r) r) ((res/Err _) (error "r2b")))))
+    (and (fx= (ode/oderesult-status r1) 0)
+         (fx= (ode/oderesult-status r2b) 0)
+         (fx> (ode/oderesult-nreject r2b) 0)
+         (fx= (ode/oderesult-naccept r2b) (ode/oderesult-naccept r2a))
+         (fx= (ode/oderesult-nreject r2b) (ode/oderesult-nreject r2a))
+         (near-rel (f64-vec-ref (ode/oderesult-y r2b) 0) (f64-vec-ref (ode/oderesult-y r2a) 0) 1.0e-12))))
+
+;; R707: extreme time spans (h=1e160 and h=1e-170) scale h*ee before squaring so err2 never becomes Inf*0 = NaN.
+(def reg-ode-spec-extreme-h () -> bool
+  (let* ((y0 (f64-vec-from-list '(1.0 0.0 0.0)))
+         (r3 (match (reg-huge-t-3d 0.0 1.0e160 y0 (f64-vec-from-list '(1.0e160))
+                      (ode/ode-opts-full 1.0e-3 1.0 1000 (inf) 1.0e160 0.0))
+               ((res/Ok r) r) ((res/Err _) (error "r3"))))
+         (r4 (match (reg-tiny-t-3d 0.0 1.0e-170 y0 (f64-vec-from-list '(1.0e-170))
+                      (ode/ode-opts-full 1.0e-3 1.0 1000 (inf) 1.0e-170 0.0))
+               ((res/Ok r) r) ((res/Err _) (error "r4")))))
+    (and (fx= (ode/oderesult-status r3) 0) (fx= (ode/oderesult-nreject r3) 0)
+         (fx= (ode/oderesult-status r4) 0) (fx= (ode/oderesult-nreject r4) 0))))
+
+;; R707: stage-1 non-finite k1 (b1=0) is rejected via x5 finiteness, and inv10 in (2^-8, 2^-6) matches ode-rk45.
+(def reg-ode-spec-stage1-inv10 () -> bool
+  (let* ((te1 (f64-vec-from-list '(1.0)))
+         (o5 (ode/ode-opts-full 1.0e-3 1.0 100 (inf) 1.0 0.0))
+         (f5 (lambda ((tt f64) (y f64-vec)) -> f64-vec (f64-vec-set (f64-vec-make 3 0.0) 0 (f64/ 1.0 (f64- tt 0.2)))))
+         (r5a (match (ode/ode-rk45 f5 0.0 1.0 (f64-vec-make 3 0.0) te1 o5) ((res/Ok r) r) ((res/Err _) (error "r5a"))))
+         (r5b (match (reg-sing-t02-3d 0.0 1.0 (f64-vec-make 3 0.0) te1 o5) ((res/Ok r) r) ((res/Err _) (error "r5b"))))
+         (f6 (lambda ((tt f64) (y f64-vec)) -> f64-vec
+               (f64-vec-set (f64-vec-make 3 0.0) 0 (if (f64= tt 0.2) (f64/ 0.0 0.0) (if (f64> (f64-vec-ref y 0) 0.0) 1.0 0.0)))))
+         (y6 (f64-vec-from-list '(1.0 0.0 0.0)))
+         (r6a (match (ode/ode-rk45 f6 0.0 1.0 y6 te1 o5) ((res/Ok r) r) ((res/Err _) (error "r6a"))))
+         (r6b (match (reg-branch-k1-3d 0.0 1.0 y6 te1 o5) ((res/Ok r) r) ((res/Err _) (error "r6b"))))
+         (te3 (f64-vec-from-list '(3.0)))
+         (o7 (ode/ode-opts-full 1.0e-12 1.0 100 (inf) 1.0 0.0))
+         (f7 (lambda ((tt f64) (y f64-vec)) -> f64-vec
+               (f64-vec-set (f64-vec-make 3 0.0) 0 (f64* 212.0 (f64* (f64* tt tt) (f64* (f64* tt tt) tt))))))
+         (r7a (match (ode/ode-rk45 f7 0.0 3.0 (f64-vec-make 3 0.0) te3 o7) ((res/Ok r) r) ((res/Err _) (error "r7a"))))
+         (r7b (match (reg-inv10-004-3d 0.0 3.0 (f64-vec-make 3 0.0) te3 o7) ((res/Ok r) r) ((res/Err _) (error "r7b")))))
+    (and (fx= (ode/oderesult-status r5b) (ode/oderesult-status r5a))
+         (fx= (ode/oderesult-naccept r5b) (ode/oderesult-naccept r5a))
+         (fx= (ode/oderesult-nreject r5b) (ode/oderesult-nreject r5a))
+         (fx= (ode/oderesult-nfev r5b) (ode/oderesult-nfev r5a))
+         (fx= (ode/oderesult-status r6b) (ode/oderesult-status r6a))
+         (fx= (ode/oderesult-naccept r6b) (ode/oderesult-naccept r6a))
+         (fx= (ode/oderesult-nreject r6b) (ode/oderesult-nreject r6a))
+         (fx= (ode/oderesult-nfev r6b) (ode/oderesult-nfev r6a))
+         (fx= (ode/oderesult-naccept r7b) (ode/oderesult-naccept r7a))
+         (near-rel (f64-vec-ref (ode/oderesult-y r7b) 0) (f64-vec-ref (ode/oderesult-y r7a) 0) 1.0e-13))))
+
+;; Compares a batch spline evaluation vector bit-for-bit against scalar spline-eval (including NaN positions).
+(def- spline-batch-eq ((sp is/Spline1D) (xs f64-vec) (bv f64-vec) (i i64)) -> bool
+  (if (fx>= i (f64-vec-len xs)) t
+    (let* ((a (f64-vec-ref bv i))
+           (b (is/spline-eval sp (f64-vec-ref xs i)))
+           (fa (f64= (f64- a a) 0.0)) (fb (f64= (f64- b b) 0.0)))
+      (and (if (and fa fb) (f64= a b) (and (not fa) (not fb)))
+           (spline-batch-eq sp xs bv (fx+ i 1))))))
+
+;; R707: direct cubic-spline builder rejects hostile interior knots and 6-GPR batch loops match scalar eval bit-for-bit.
+(def reg-spline-batch-direct () -> bool
+  (let* ((nan (f64/ 0.0 0.0))
+         (sp4 (match (is/cubic-spline (f64-vec-from-list '(0.0 1.0 2.0 3.0)) (f64-vec-from-list '(0.0 1.0 8.0 27.0)) 'not-a-knot)
+                ((res/Ok v) v) ((res/Err _) (error "sp4"))))
+         (ak5 (match (is/akima (f64-vec-from-list '(0.0 1.0 2.0 3.0 4.0)) (f64-vec-from-list '(0.0 1.0 4.0 9.0 16.0)))
+                ((res/Ok v) v) ((res/Err _) (error "ak5"))))
+         (qs (f64-vec-from-list (list -1.0 nan 0.0 0.1 0.2 0.3 0.4 1.0 1.1 1.2 1.3 1.4 2.0 2.5 3.0 4.0 (inf) (f64- 0.0 (inf))))))
+    (and (res/err-p (is/cubic-spline (f64-vec-from-list '(0.0 1.0 2.0 2.0 3.0)) (f64-vec-make 5 1.0) 'not-a-knot))
+         (res/err-p (is/cubic-spline (f64-vec-from-list '(0.0 1.0 2.0 1.5 3.0)) (f64-vec-make 5 1.0) 'not-a-knot))
+         (res/err-p (is/cubic-spline (f64-vec-from-list (list 0.0 1.0 nan 2.0 3.0)) (f64-vec-make 5 1.0) 'not-a-knot))
+         (res/err-p (is/cubic-spline (f64-vec-from-list (list 0.0 1.0 (inf) 2.0 3.0)) (f64-vec-make 5 1.0) 'not-a-knot))
+         (spline-batch-eq sp4 qs (is/spline-eval-vec sp4 qs) 0)
+         (spline-batch-eq ak5 qs (is/spline-eval-vec ak5 qs) 0))))
+
 (def- tally ((name str) (ok bool) (acc (list str))) -> (list str)
   (if ok acc (cons name acc)))
 
@@ -550,5 +660,9 @@
                     (tally "spmv-plan-into" (reg-spmv-plan-into))
                     (tally "spline-seal-into" (reg-spline-seal-into))
                     (tally "quad-vec-avx" (reg-quad-vec-avx))
-                    (tally "ode-spec" (reg-ode-spec)))))
-    (if (null fails) "SCICOMP_REGRESS_OK checks=29 ALL_TESTS_PASSED" (cat "SCICOMP_REGRESS_FAIL " (str (reverse fails))))))
+                    (tally "ode-spec" (reg-ode-spec))
+                    (tally "ode-spec-mixed-scale" (reg-ode-spec-mixed-scale))
+                    (tally "ode-spec-extreme-h" (reg-ode-spec-extreme-h))
+                    (tally "ode-spec-stage1-inv10" (reg-ode-spec-stage1-inv10))
+                    (tally "spline-batch-direct" (reg-spline-batch-direct)))))
+    (if (null fails) "SCICOMP_REGRESS_OK checks=33 ALL_TESTS_PASSED" (cat "SCICOMP_REGRESS_FAIL " (str (reverse fails))))))
