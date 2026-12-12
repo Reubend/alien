@@ -6,49 +6,49 @@
   <text x="16" y="68" font-size="13.5" fill="#8b949e">All 11 kernels in bench/awfy/results.json</text>
   <text x="16" y="102" font-size="15.0" font-weight="700" fill="#f0f6fc">Storage (depth-7 GC tree)</text>
   <rect x="250" y="86" width="124" height="22" rx="11" fill="#1f3d2b"/>
-  <text x="312" y="101" text-anchor="middle" font-size="13.5" font-weight="700" fill="#56d364">5.49x C++</text>
+  <text x="312" y="101" text-anchor="middle" font-size="13.5" font-weight="700" fill="#56d364">5.23x C++</text>
   <rect x="16" y="110" width="190" height="16" rx="4" fill="#21262d"/>
-  <rect x="16" y="110" width="33" height="16" rx="4" fill="#3fb950"/>
-  <text x="214" y="123" font-size="14.5" font-weight="700" fill="#f0f6fc">Alien: 35.4 ms</text>
+  <rect x="16" y="110" width="34" height="16" rx="4" fill="#3fb950"/>
+  <text x="214" y="123" font-size="14.5" font-weight="700" fill="#f0f6fc">Alien: 37.4 ms</text>
   <rect x="16" y="131" width="190" height="14" rx="4" fill="#21262d"/>
   <rect x="16" y="131" width="180" height="14" rx="4" fill="#58a6ff"/>
-  <text x="214" y="143" font-size="14.5" fill="#8b949e">C++ O3: 194.2 ms</text>
+  <text x="214" y="143" font-size="14.5" fill="#8b949e">C++ O3: 195.6 ms</text>
   <rect x="16" y="150" width="190" height="14" rx="4" fill="#21262d"/>
-  <rect x="16" y="150" width="66" height="14" rx="4" fill="#f78166"/>
-  <text x="214" y="162" font-size="14.5" fill="#8b949e">Node V8: 70.9 ms</text>
+  <rect x="16" y="150" width="64" height="14" rx="4" fill="#f78166"/>
+  <text x="214" y="162" font-size="14.5" fill="#8b949e">Node V8: 69.1 ms</text>
   <text x="16" y="186" font-size="15.0" font-weight="700" fill="#f0f6fc">List (recursive Tak)</text>
   <rect x="250" y="170" width="124" height="22" rx="11" fill="#1f3d2b"/>
-  <text x="312" y="185" text-anchor="middle" font-size="13.5" font-weight="700" fill="#56d364">1.10x C++</text>
+  <text x="312" y="185" text-anchor="middle" font-size="13.5" font-weight="700" fill="#56d364">1.09x C++</text>
   <rect x="16" y="194" width="190" height="16" rx="4" fill="#21262d"/>
-  <rect x="16" y="194" width="74" height="16" rx="4" fill="#3fb950"/>
-  <text x="214" y="207" font-size="14.5" font-weight="700" fill="#f0f6fc">Alien: 19.4 ms</text>
+  <rect x="16" y="194" width="75" height="16" rx="4" fill="#3fb950"/>
+  <text x="214" y="207" font-size="14.5" font-weight="700" fill="#f0f6fc">Alien: 19.7 ms</text>
   <rect x="16" y="215" width="190" height="14" rx="4" fill="#21262d"/>
-  <rect x="16" y="215" width="81" height="14" rx="4" fill="#58a6ff"/>
+  <rect x="16" y="215" width="82" height="14" rx="4" fill="#58a6ff"/>
   <text x="214" y="227" font-size="14.5" fill="#8b949e">C++ O3: 21.4 ms</text>
   <rect x="16" y="234" width="190" height="14" rx="4" fill="#21262d"/>
   <rect x="16" y="234" width="180" height="14" rx="4" fill="#f78166"/>
-  <text x="214" y="246" font-size="14.5" fill="#8b949e">Node V8: 47.3 ms</text>
+  <text x="214" y="246" font-size="14.5" fill="#8b949e">Node V8: 47.2 ms</text>
   <text x="16" y="270" font-size="15.0" font-weight="700" fill="#f0f6fc">Permute (recursive swap)</text>
   <rect x="250" y="254" width="124" height="22" rx="11" fill="#1f3d2b"/>
-  <text x="312" y="269" text-anchor="middle" font-size="13.5" font-weight="700" fill="#56d364">3.85x V8</text>
+  <text x="312" y="269" text-anchor="middle" font-size="13.5" font-weight="700" fill="#56d364">3.81x V8</text>
   <rect x="16" y="278" width="190" height="16" rx="4" fill="#21262d"/>
   <rect x="16" y="278" width="47" height="16" rx="4" fill="#3fb950"/>
-  <text x="214" y="291" font-size="14.5" font-weight="700" fill="#f0f6fc">Alien: 15.5 ms</text>
+  <text x="214" y="291" font-size="14.5" font-weight="700" fill="#f0f6fc">Alien: 16.1 ms</text>
   <rect x="16" y="299" width="190" height="14" rx="4" fill="#21262d"/>
-  <rect x="16" y="299" width="68" height="14" rx="4" fill="#58a6ff"/>
-  <text x="214" y="311" font-size="14.5" fill="#8b949e">Go: 22.4 ms</text>
+  <rect x="16" y="299" width="90" height="14" rx="4" fill="#58a6ff"/>
+  <text x="214" y="311" font-size="14.5" fill="#8b949e">Go: 30.7 ms</text>
   <rect x="16" y="318" width="190" height="14" rx="4" fill="#21262d"/>
   <rect x="16" y="318" width="180" height="14" rx="4" fill="#f78166"/>
-  <text x="214" y="330" font-size="14.5" fill="#8b949e">Node V8: 59.7 ms</text>
+  <text x="214" y="330" font-size="14.5" fill="#8b949e">Node V8: 61.3 ms</text>
   <text x="16" y="354" font-size="15.0" font-weight="700" fill="#f0f6fc">Sieve (5000-prime x 3000)</text>
   <rect x="250" y="338" width="124" height="22" rx="11" fill="#1f3d2b"/>
-  <text x="312" y="353" text-anchor="middle" font-size="13.5" font-weight="700" fill="#56d364">3.44x V8</text>
+  <text x="312" y="353" text-anchor="middle" font-size="13.5" font-weight="700" fill="#56d364">3.83x V8</text>
   <rect x="16" y="362" width="190" height="16" rx="4" fill="#21262d"/>
-  <rect x="16" y="362" width="52" height="16" rx="4" fill="#3fb950"/>
-  <text x="214" y="375" font-size="14.5" font-weight="700" fill="#f0f6fc">Alien: 20.4 ms</text>
+  <rect x="16" y="362" width="47" height="16" rx="4" fill="#3fb950"/>
+  <text x="214" y="375" font-size="14.5" font-weight="700" fill="#f0f6fc">Alien: 18.4 ms</text>
   <rect x="16" y="383" width="190" height="14" rx="4" fill="#21262d"/>
-  <rect x="16" y="383" width="96" height="14" rx="4" fill="#58a6ff"/>
-  <text x="214" y="395" font-size="14.5" fill="#8b949e">Go: 37.5 ms</text>
+  <rect x="16" y="383" width="97" height="14" rx="4" fill="#58a6ff"/>
+  <text x="214" y="395" font-size="14.5" fill="#8b949e">Go: 37.9 ms</text>
   <rect x="16" y="402" width="190" height="14" rx="4" fill="#21262d"/>
   <rect x="16" y="402" width="180" height="14" rx="4" fill="#f78166"/>
   <text x="214" y="414" font-size="14.5" fill="#8b949e">Node V8: 70.4 ms</text>
