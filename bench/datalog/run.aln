@@ -118,7 +118,7 @@
 
 ;; Runs ASan+UBSan+LSan verification on bench/datalog/datalog_c.c across all 3 workloads.
 (def- run-c-sanitizer ((root str) (dir str)) -> bool (!io !fs !exec)
-  (let ((san-cc (find-san-cc (list (env-str "ALIEN_SANITIZER_CC") "clang.par" "clang" "cc" "gcc") dir)))
+  (let ((san-cc (find-san-cc (list (env-str "ALIEN_SANITIZER_CC") "clang" "cc" "gcc") dir)))
     (if (equal san-cc "")
       (progn (print "[SKIP] C sanitizer check: no C compiler links -fsanitize=address,undefined") t)
       (let* ((csan-bin (cat dir "/datalog_c_san"))
@@ -139,7 +139,7 @@
          (_a (checked (list (cat root "/build/alien") "-O2" "--lib-dir" (cat root "/lib")
                         "--file" (cat root "/bench/datalog/datalog_alien.aln") "--bin" alien-bin)
                "Alien driver build"))
-         (cc (locate-any (list (env-str "ALIEN_CC") "/opt/rh/gcc-toolset-15/root/usr/bin/gcc" "gcc-15" "gcc" "cc")))
+         (cc (locate-any (list (env-str "ALIEN_CC") "gcc-15" "gcc" "cc")))
          (c-arm (if (equal cc "")
                   (make-arm "C -O3" nil 1 "gcc not found")
                   (let ((c-bin (cat dir "/datalog_c")))
