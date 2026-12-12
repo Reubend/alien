@@ -29,24 +29,14 @@
   ;; Differentiation
   ;; ---------------------------------------------------------------------------
 
-  ;; d/dv of every element.
-  (def- map-diff ((lim x/CasLimits) (xs (list x/Expr)) (v str) (acc (list x/Expr))) -> (list x/Expr)
-    (if (null xs) acc (map-diff lim (cdr xs) v (cons (d lim (car xs) v) acc))))
-
-  ;; The product-rule terms f_i' * prod_{j != i} f_j.
-  (def- product-terms ((lim x/CasLimits) (before (list x/Expr)) (after (list x/Expr)) (v str) (acc (list x/Expr))) -> (list x/Expr)
-    (if (null after) acc
-      (let* ((f (car after)) (df (d lim f v))
-             (tm (if (and (x/num-p df) (q/rat-zero-p (x/rat-of df))) nil (x/mk-mul lim (cons df (append before (cdr after)))))))
-        (product-terms lim (cons f before) (cdr after) v (if (null tm) acc (cons tm acc))))))
-
-  ;; d/dv of b^e: constant exponent, constant base, or the general rule b^e (e' ln b + e b' / b).
-  (def- d-pow ((lim x/CasLimits) (whole x/Expr) (b x/Expr) (ex x/Expr) (v str)) -> x/Expr
-    (cond
-      ((x/free-of ex v) (x/mk-mul lim (list ex (x/mk-pow lim b (x/mk-sub lim ex (x/e-one))) (d lim b v))))
-      ((x/free-of b v) (x/mk-mul lim (list whole (x/mk-fun lim "ln" b) (d lim ex v))))
-      (t (x/mk-mul2 lim whole (x/mk-add2 lim (x/mk-mul2 lim (d lim ex v) (x/mk-fun lim "ln" b))
-                                         (x/mk-mul lim (list ex (d lim b v) (x/mk-pow lim b (x/e-int -1)))))))))
+  ;; Explicit continuation frames for O(1)-call-stack symbolic differentiation.
+  (data DiffK
+    (DKChain (acc (list x/Expr)))
+    (DKAdd (rest (list x/Expr)) (acc (list x/Expr)))
+    (DKMul (before (list x/Expr)) (cur x/Expr) (after (list x/Expr)) (acc (list x/Expr)))
+    (DKPowExp (whole x/Expr) (b x/Expr))
+    (DKPowBothE (whole x/Expr) (b x/Expr) (ex x/Expr))
+    (DKPowBothB (whole x/Expr) (b x/Expr) (ex x/Expr) (dex x/Expr)))
 
   ;; The derivative of the outer function f at a.
   (def- d-outer ((lim x/CasLimits) (f str) (a x/Expr)) -> x/Expr
@@ -58,9 +48,6 @@
           ((equal f "abs") (x/mk-mul2 lim (x/mk-fun lim "abs" a) (x/mk-pow lim a (x/e-int -1))))
           (t (x/e-bad (cat "cas: cannot differentiate " f)))))
 
-  ;; d/dv of e (canonical result).
-  (def- d ((lim x/CasLimits) (e x/Expr) (v str)) -> x/Expr (d-chain lim e v nil))
-
   ;; The elements of xs that depend on v, and those that do not (zero pair allocation).
   (def- split-dep ((xs (list x/Expr)) (v str) (dep (list x/Expr)) (free (list x/Expr))) -> (values (list x/Expr) (list x/Expr))
     (cond ((null xs) (values (reverse dep) (reverse free)))
@@ -71,25 +58,70 @@
   (def- chain-done ((lim x/CasLimits) (acc (list x/Expr)) (inner x/Expr)) -> x/Expr
     (if (null acc) inner (x/mk-mul lim (cons inner acc))))
 
-  ;; d/dv of e times the product of acc: the chain rule through functions, constant powers, sums with one
-  ;; dependent term and products with one dependent factor only collects factors, so a nested chain such as
-  ;; sin(sin(...(x))) is multiplied out once instead of re-canonicalizing a growing product at every level.
-  (def- d-chain ((lim x/CasLimits) (e x/Expr) (v str) (acc (list x/Expr))) -> x/Expr
-    (if (x/free-of e v) (if (x/bad-p e) e (x/e-zero))
-      (match e
-        ((x/EVar _s) (chain-done lim acc (x/e-one)))
-        ((x/EAdd ts _n _dd)
-         (mv-let (dep _free) (split-dep ts v nil nil)
-           (if (null (cdr dep)) (d-chain lim (car dep) v acc) (chain-done lim acc (x/mk-add lim (map-diff lim ts v nil))))))
-        ((x/EMul fs _n _dd)
-         (mv-let (dep free) (split-dep fs v nil nil)
-           (if (null (cdr dep)) (d-chain lim (car dep) v (append free acc))
-             (chain-done lim acc (x/mk-add lim (product-terms lim nil fs v nil))))))
-        ((x/EPow b ex _n _dd)
-         (if (x/free-of ex v) (d-chain lim b v (cons ex (cons (x/mk-pow lim b (x/mk-sub lim ex (x/e-one))) acc)))
-           (chain-done lim acc (d-pow lim e b ex v))))
-        ((x/EFun f a _n _dd) (d-chain lim a v (cons (d-outer lim f a) acc)))
-        (_ e))))
+  ;; Pushes a chain-product continuation onto ks only when acc is non-empty.
+  (def- push-chain ((acc (list x/Expr)) (ks (list DiffK))) -> (list DiffK)
+    (if (null acc) ks (cons (DKChain acc) ks)))
+
+  ;; Self-tail-recursive symbolic differentiation machine: mode 0=descend into cur*prod(acc), mode 1=return cur to ks.
+  (def- diff-k ((lim x/CasLimits) (v str) (mode i64) (cur x/Expr) (acc (list x/Expr)) (ks (list DiffK))) -> x/Expr
+    (cond
+      ((fx= mode 0)
+       (if (x/free-of cur v)
+         (let ((res (if (x/bad-p cur) cur (x/e-zero))))
+           (diff-k lim v 1 res nil ks))
+         (match cur
+           ((x/EVar _s) (diff-k lim v 1 (chain-done lim acc (x/e-one)) nil ks))
+           ((x/EAdd ts _n _dd)
+            (mv-let (dep _free) (split-dep ts v nil nil)
+              (if (null (cdr dep))
+                (diff-k lim v 0 (car dep) acc ks)
+                (diff-k lim v 0 (car ts) nil (cons (DKAdd (cdr ts) nil) (push-chain acc ks))))))
+           ((x/EMul fs _n _dd)
+            (mv-let (dep free) (split-dep fs v nil nil)
+              (if (null (cdr dep))
+                (diff-k lim v 0 (car dep) (append free acc) ks)
+                (diff-k lim v 0 (car fs) nil (cons (DKMul nil (car fs) (cdr fs) nil) (push-chain acc ks))))))
+           ((x/EPow b ex _n _dd)
+            (cond
+              ((x/free-of ex v)
+               (diff-k lim v 0 b (cons ex (cons (x/mk-pow lim b (x/mk-sub lim ex (x/e-one))) acc)) ks))
+              ((x/free-of b v)
+               (diff-k lim v 0 ex nil (cons (DKPowExp cur b) (push-chain acc ks))))
+              (t (diff-k lim v 0 ex nil (cons (DKPowBothE cur b ex) (push-chain acc ks))))))
+           ((x/EFun f a _n _dd) (diff-k lim v 0 a (cons (d-outer lim f a) acc) ks))
+           (_ (diff-k lim v 1 cur nil ks)))))
+      ((x/bad-p cur) cur)
+      ((null ks) cur)
+      (t
+       (let ((k (car ks)) (rest (cdr ks)))
+         (match k
+           ((DKChain cacc) (diff-k lim v 1 (chain-done lim cacc cur) nil rest))
+           ((DKAdd ts dacc)
+            (let ((dacc2 (cons cur dacc)))
+              (if (null ts)
+                (diff-k lim v 1 (x/mk-add lim dacc2) nil rest)
+                (diff-k lim v 0 (car ts) nil (cons (DKAdd (cdr ts) dacc2) rest)))))
+           ((DKMul before f after dacc)
+            (let* ((tm (if (and (x/num-p cur) (q/rat-zero-p (x/rat-of cur)))
+                         nil
+                         (x/mk-mul lim (cons cur (append before after)))))
+                   (dacc2 (if (null tm) dacc (cons tm dacc))))
+              (if (null after)
+                (diff-k lim v 1 (x/mk-add lim dacc2) nil rest)
+                (diff-k lim v 0 (car after) nil (cons (DKMul (cons f before) (car after) (cdr after) dacc2) rest)))))
+           ((DKPowExp whole b)
+            (diff-k lim v 1 (x/mk-mul lim (list whole (x/mk-fun lim "ln" b) cur)) nil rest))
+           ((DKPowBothE whole b ex)
+            (diff-k lim v 0 b nil (cons (DKPowBothB whole b ex cur) rest)))
+           ((DKPowBothB whole b ex dex)
+            (diff-k lim v 1
+              (x/mk-mul2 lim whole
+                (x/mk-add2 lim (x/mk-mul2 lim dex (x/mk-fun lim "ln" b))
+                  (x/mk-mul lim (list ex cur (x/mk-pow lim b (x/e-int -1))))))
+              nil rest)))))))
+
+  ;; d/dv of e (canonical result).
+  (def- d ((lim x/CasLimits) (e x/Expr) (v str)) -> x/Expr (diff-k lim v 0 e nil nil))
 
   ;; The derivative of e with respect to v.
   (def diff ((lim x/CasLimits) (e x/Expr) (v str)) -> (r/Result x/Expr str) (x/to-result (d lim e v)))

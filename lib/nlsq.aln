@@ -135,75 +135,92 @@
              (next (f64* mu (if (f64< factor 0.3333333333333333) 0.3333333333333333 factor))))
         (cond ((f64< next 1.0e-30) 1.0e-30) ((f64> next 1.0e30) 1.0e30) (t next)))))
 
+  ;; Step outcome for the Levenberg-Marquardt loop so lm-loop stays strictly self-tail-recursive (O(1) stack).
+  (data LmStep
+    (LmIter (s State))
+    (LmAttempt (s State) (a Local))
+    (LmDone (res (res/Result NlsqResult str))))
+
   ;; Retains the linearization on rejection and doubles Nielsen's growth multiplier.
-  (def- reject ((model Model) (o NlsqOptions) (s State) (a Local) (calls i64)) -> (res/Result NlsqResult str)
+  (def- reject ((o NlsqOptions) (s State) (a Local) (calls i64)) -> LmStep
     (let* ((lam (state-damping s)) (nu (state-nu s)) (d (if (f64= lam 0.0) 1.0e-6 (f64* lam nu)))
            (next (make-state (state-x s) (state-r s) (state-c0 s) (state-c0-ok s) (state-cost s)
                    calls (state-yes s) (fx+ (state-no s) 1) d (f64* 2.0 nu))))
-      (cond ((fx>= calls (nlsqoptions-max-evals o)) (finish next 'max-evals))
-            ((or (not (f64= (f64- d d) 0.0)) (f64> d 1.0e30)) (finish next 'stalled))
-            (t (attempt model o next a)))))
+      (cond ((fx>= calls (nlsqoptions-max-evals o)) (LmDone (finish next 'max-evals)))
+            ((or (not (f64= (f64- d d) 0.0)) (f64> d 1.0e30)) (LmDone (finish next 'stalled)))
+            (t (LmAttempt next a)))))
 
   ;; Convergence checks apply only to successful projected trials, not tiny rejected steps.
   (def- accept ((model Model) (o NlsqOptions) (s State) (x f64-vec) (r f64-vec) (c0 f64-vec) (c0-ok bool)
-                 (p f64-vec) (cost f64) (actual f64) (pred f64) (calls i64)) -> (res/Result NlsqResult str)
+                 (p f64-vec) (cost f64) (actual f64) (pred f64) (calls i64)) -> LmStep
     (let* ((n (model-n model)) (rho (f64/ actual pred)) (mu (shrink (state-damping s) rho))
            (next (make-state x r c0 c0-ok cost calls (fx+ (state-yes s) 1) (state-no s) mu 2.0))
            (ftol (nlsqoptions-ftol o)) (xtol (nlsqoptions-xtol o)))
       (cond
-        ((and (f64= cost 0.0) (zero-residuals? r 0 (model-m model))) (finish next 'gtol))
+        ((and (f64= cost 0.0) (zero-residuals? r 0 (model-m model))) (LmDone (finish next 'gtol)))
         ((and (f64> rho 0.25) (f64-le actual (f64* ftol (state-cost s))) (f64-le pred (f64* ftol (state-cost s))))
-         (finish next 'ftol))
+         (LmDone (finish next 'ftol)))
         ((f64-le (lin/norm-inf p 0 n 0.0) (f64* xtol (f64+ xtol (lin/norm-inf x 0 n 0.0))))
-         (finish next 'xtol))
-        (t (iterate model o next)))))
+         (LmDone (finish next 'xtol)))
+        (t (LmIter next)))))
 
   ;; A trial costs exactly one callback. Invalid or nonfinite trial values increase damping.
   (def- try-point ((model Model) (o NlsqOptions) (s State) (a Local) (x f64-vec) (p f64-vec)
-                   (pred f64)) -> (res/Result NlsqResult str)
+                   (pred f64)) -> LmStep
     (let ((calls (fx+ (state-calls s) 1)) (eval (model-eval model)))
       (match (eval x)
-        ((res/Err _) (reject model o s a calls))
+        ((res/Err _) (reject o s a calls))
         ((res/Ok ev)
          (let* ((r (fwd/evalcol0-values ev)) (cost (cost-loop r 0 (model-m model) 0.0))
                 (actual (f64- (state-cost s) cost)))
            (if (and (f64= (f64- cost cost) 0.0) (f64> actual 0.0))
              (accept model o s x r (fwd/evalcol0-col0 ev) (fwd/evalcol0-ok? ev) p cost actual pred calls)
-             (reject model o s a calls)))))))
+             (reject o s a calls)))))))
 
   ;; Solves the damped system and projects the step before predicting its reduction.
-  (def- attempt ((model Model) (o NlsqOptions) (s State) (a Local)) -> (res/Result NlsqResult str)
-    (if (fx>= (state-calls s) (nlsqoptions-max-evals o)) (finish s 'max-evals)
+  (def- attempt ((model Model) (o NlsqOptions) (s State) (a Local)) -> LmStep
+    (if (fx>= (state-calls s) (nlsqoptions-max-evals o)) (LmDone (finish s 'max-evals))
       (match (lin/cholesky-step (local-gram a) (local-g a) (local-active a) (state-damping s))
-        ((res/None) (reject model o s a (state-calls s)))
+        ((res/None) (reject o s a (state-calls s)))
         ((res/Some delta)
          (let* ((n (model-n model)) (x (state-x s)) (y (project o x delta 0 n (f64-vec-make n 0.0))))
-           (if (not (ad/ad-finite-vec? y)) (reject model o s a (state-calls s))
+           (if (not (ad/ad-finite-vec? y)) (reject o s a (state-calls s))
              (let* ((p (displacement x y 0 n (f64-vec-make n 0.0)))
                     (pred (lin/predicted-decrease (local-j a) p (local-g a) (model-m model) n)))
                (if (and (f64= (f64- pred pred) 0.0) (f64> pred 0.0)) (try-point model o s a y p pred)
-                 (reject model o s a (state-calls s))))))))))
+                 (reject o s a (state-calls s))))))))))
 
   ;; Recomputes Jacobian only after accepting a point and never starts a partial seed sweep.
-  (def- iterate ((model Model) (o NlsqOptions) (s State)) -> (res/Result NlsqResult str)
+  (def- iterate-step ((model Model) (o NlsqOptions) (s State)) -> LmStep
     (let* ((calls (fx+ (state-calls s) (model-linear-cost model))) (linearize (model-linearize model))
            (x (state-x s)) (m (model-m model)) (n (model-n model)))
       (cond
-        ((and (f64= (state-cost s) 0.0) (zero-residuals? (state-r s) 0 m)) (finish s 'gtol))
-        ((fx> calls (nlsqoptions-max-evals o)) (finish s 'max-evals))
+        ((and (f64= (state-cost s) 0.0) (zero-residuals? (state-r s) 0 m)) (LmDone (finish s 'gtol)))
+        ((fx> calls (nlsqoptions-max-evals o)) (LmDone (finish s 'max-evals)))
         (t (match (linearize x (state-r s) (state-c0 s) (state-c0-ok s))
-             ((res/Err e) (res/Err e))
+             ((res/Err e) (LmDone (res/Err e)))
              ((res/Ok model-jet)
               (let* ((j (fwd/adjacobian-jacobian model-jet)) (r (fwd/adjacobian-values model-jet))
                      (c (cost-loop r 0 m 0.0)) (g (lin/normal-gradient j r n m))
                      (s1 (make-state x r (state-c0 s) (state-c0-ok s) c calls (state-yes s) (state-no s)
                            (state-damping s) (state-nu s))))
-                (if (not (and (f64= (f64- c c) 0.0) (ad/ad-finite-vec? g))) (res/Err "nlsq: nonfinite normal gradient")
+                (if (not (and (f64= (f64- c c) 0.0) (ad/ad-finite-vec? g))) (LmDone (res/Err "nlsq: nonfinite normal gradient"))
                   (let ((a (active-set o x g 0 n (i32-vec-make n 0))))
-                    (if (f64-le (projected-norm g a 0 n 0.0) (nlsqoptions-gtol o)) (finish s1 'gtol)
+                    (if (f64-le (projected-norm g a 0 n 0.0) (nlsqoptions-gtol o)) (LmDone (finish s1 'gtol))
                       (let ((gram (lin/normal-hessian j n m)))
-                        (if (ad/ad-finite-vec? gram) (attempt model o s1 (make-local j g gram a))
-                          (res/Err "nlsq: nonfinite normal matrix")))))))))))))
+                        (if (ad/ad-finite-vec? gram) (LmAttempt s1 (make-local j g gram a))
+                          (LmDone (res/Err "nlsq: nonfinite normal matrix"))))))))))))))
+
+  ;; Strictly self-tail-recursive Levenberg-Marquardt driver (O(1) Wasm32 --wasm-no-tail-call stack).
+  (def- lm-loop ((model Model) (o NlsqOptions) (step LmStep)) -> (res/Result NlsqResult str)
+    (match step
+      ((LmDone res) res)
+      ((LmIter s) (lm-loop model o (iterate-step model o s)))
+      ((LmAttempt s a) (lm-loop model o (attempt model o s a)))))
+
+  ;; Starts the Levenberg-Marquardt loop from an evaluated initial state.
+  (def- iterate ((model Model) (o NlsqOptions) (s State)) -> (res/Result NlsqResult str)
+    (lm-loop model o (LmIter s)))
 
   ;; Validated entrypoint shared by both Jacobian sources.
   (def- begin ((model Model) (o NlsqOptions) (x0 f64-vec)) -> (res/Result NlsqResult str)

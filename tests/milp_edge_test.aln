@@ -140,8 +140,38 @@
             (f64< (let ((d (f64- (f64-vec-ref x (fx- n 1)) 1.0))) (if (f64< d 0.0) (f64- 0.0 d) d)) 1.0e-6)))
       (_ nil))))
 
+;; Builds the d-dimensional Klee-Minty cube LP requiring 2^d - 1 simplex pivots in milp_dict.
+(def- km-fill ((a !f64-vec) (b !f64-vec) (c !f64-vec) (i i64) (j i64) (d i64)) -> (tuple f64-vec f64-vec f64-vec)
+  (cond
+    ((fx>= i d) (vec a b c))
+    ((fx>= j d) (km-fill a (put b i (f64 (fxshl 1 (fx* 2 (fx+ i 1))))) (put c i (f64- 0.0 (f64 (fxshl 1 (fx- (fx- d 1) i))))) (fx+ i 1) 0 d))
+    (t (let ((v (cond ((fx= j i) 1.0) ((fx< j i) (f64 (fxshl 1 (fx+ (fx- i j) 1)))) (t 0.0))))
+         (km-fill (put a (fx+ (fx* i d) j) v) b c i (fx+ j 1) d)))))
+
+;; Verifies milp_dict 1023-pivot simplex and milp 1000-node B&B run in O(1) stack on Wasm32 --wasm-compact --wasm-no-tail-call.
+(def- dict-and-bb-deep-stack? ((l m/MilpLimits)) -> bool
+  (let* ((d 10) (km (km-fill (f64-vec-make (fx* d d) 0.0) (f64-vec-make d 0.0) (f64-vec-make d 0.0) 0 0 d))
+         (ok-lp (match (lp/lp-solve-standard (at km 0) (at km 1) (at km 2) l nil)
+                  ((r/Ok (lp/LpOptimal _ _ _ _ _ _)) t) (_ nil)))
+         (n 14)
+         (ba (f64-vec-from-list (list 2.0 2.0 2.0 2.0 2.0 2.0 2.0 2.0 2.0 2.0 2.0 2.0 2.0 2.0
+                                      -2.0 -2.0 -2.0 -2.0 -2.0 -2.0 -2.0 -2.0 -2.0 -2.0 -2.0 -2.0 -2.0 -2.0)))
+         (bb (f64-vec-from-list (list 13.0 -13.0)))
+         (bc (f64-vec-make n 1.0))
+         (bs (i32-vec-from-list (list -1 -1)))
+         (ok-bb (match (m/milp-limits 2000000 1000 50000 0)
+                  ((r/Err _) nil)
+                  ((r/Ok bl)
+                   (match (m/milp-model ba bb bc bs (vec-make n 0.0) (vec-make n 1.0) (u8-vec-make n 1))
+                     ((r/Err _) nil)
+                     ((r/Ok bm)
+                      (match (m/milp-solve-model bm bl)
+                        ((r/Ok (m/NodeLimit _ _ nd _)) (= nd 1000))
+                        (_ nil))))))))
+    (and ok-lp ok-bb)))
+
 ;; Run all adversarial inputs with the same API and no exception handlers.
 (def main () -> str
   (let ((l (m/default-milp-limits)))
-    (if (and (empty-cases l) (integer-conflicts l) (stops) (rays l) (api-hardening? l) (tableau-deep-stack?) (fuzz 0 l))
+    (if (and (empty-cases l) (integer-conflicts l) (stops) (rays l) (api-hardening? l) (tableau-deep-stack?) (dict-and-bb-deep-stack? l) (fuzz 0 l))
       "MILP_EDGE_OK TRIALS=51200 0_RAISES ALL_TESTS_PASSED" (error "MILP edge validation failed"))))

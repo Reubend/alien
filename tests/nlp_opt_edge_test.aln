@@ -3,6 +3,7 @@
 (import nlp_core :as c)
 (import nlp_sqp :as sqp)
 (import nlp_ipm :as ipm)
+(import nlp_qp :as qp)
 
 ;; Absolute value that maps -0.0 to 0.0.
 (def- absf ((x f64)) -> f64 (if (f64< x 0.0) (f64- 0.0 x) (f64+ x 0.0)))
@@ -225,12 +226,30 @@
                   ((r/Ok j) (f64< (absf (f64- (f64-vec-ref j 0) 1.0e-300)) 1.0e-308))))))
     (and kkt-ok fd-ok)))
 
+;; Builds an n x n identity matrix in row-major f64-vec form for large active-set QP stack checks.
+(def- qp-eye ((v !f64-vec) (i i64) (n i64)) -> f64-vec
+  (if (fx>= i n) v (qp-eye (put v (fx+ (fx* i n) i) 1.0) (fx+ i 1) n)))
+
+;; Verifies both flat (n=128) and general (n=256) active-set QP solvers run in O(1) stack on Wasm32 --wasm-compact.
+(def- qp-deep-stack-ok? () -> bool
+  (let* ((run-n (lambda ((n i64)) -> bool
+                  (let* ((h (qp-eye (f64-vec-make (fx* n n) 0.0) 0 n))
+                         (g (f64-vec-make n 0.0))
+                         (cm (qp-eye (f64-vec-make (fx* n n) 0.0) 0 n))
+                         (b (f64-vec-make n 1.0)))
+                    (match (qp/qp-solve h g cm b n n 0 2000)
+                      ((r/Ok out)
+                       (and (fx= (at out 2) 0)
+                            (f64< (absf (f64- (f64-vec-ref (at out 0) (fx- n 1)) 1.0)) 1.0e-9)))
+                      ((r/Err _) nil))))))
+    (and (run-n 128) (run-n 256))))
+
 ;; Strict zero-capability corpus: any raise or missing marker is a failure.
 (def main () -> str
   (match (c/nlp-options 1.0e-8 40)
     ((r/Err e) e)
     ((r/Ok o)
      (let ((lim (c/nlp-default-limits)))
-       (if (cert-and-fd-regressions? lim)
+       (if (and (cert-and-fd-regressions? lim) (qp-deep-stack-ok?))
          (fuzz 0 5381 lim o)
          "FAIL cert-and-fd-regressions")))))
