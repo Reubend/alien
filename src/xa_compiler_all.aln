@@ -166710,7 +166710,7 @@ RH U2 ^ !RH0 xA8w
     (let* ((g (get m (car ks))) (andv (xa-air-r2u64-def-bin def-m (nth 0 g) "l.eq" '(imm-i 0)))
            (orv (if (fx= two 1) (nth 1 g) nil))
            (ok (and (not (null andv)) (not (has (car tq) andv)) (or (null orv) (not (has (cdr tq) orv)))))
-           (vs (if (fx= two 1) (list (nth 4 g) (nth 5 g)) (list (get vb-m (car ks))))))
+           (vs (if (fx= two 1) (list (nth 4 g) (nth 5 g)) (list (get vb-m (nth 5 g))))))
       (xa-air-r2u64-gd-bad (cdr ks) m def-m vb-m w-m tq two (if ok bad-m (xa-air-r2u64-gd-mark vs w-m bad-m))))))
 ;; Puts every web member name of `vs` into `bad-m`.
 (def- xa-air-r2u64-gd-mark (vs w-m bad-m)
@@ -166723,21 +166723,24 @@ RH U2 ^ !RH0 xA8w
 ;; True when operand `op` is `(var vn)`.
 (def- xa-air-r2u64-isv (op vn)
   (and (not (null vn)) (eq (xa-air-v-op-tag op) 'var) (equal (xa-air-v-op-arg1 op) vn)))
-;; Reversed `(dst a b)` selects of arm `iv` on condition `cv`, or 'bad when the arm holds anything but pure ops, the
-;; verified store of `stv`, and generic-compare / vec-set runtime calls.
-(def- xa-air-r2u64-arm-sels ((iv vec) (i i64) (n i64) cv stv hc-m acc)
+;; Reversed `(dst a b)` selects of arm `iv` on condition `cv`, or 'bad when the arm holds unexpected ops or >1 store/call
+;; (`mode`: 0=fast cmp, 1=slow cmp, 2=fast vec-set, 3=slow vec-set).
+(def- xa-air-r2u64-arm-sels ((iv vec) (i i64) (n i64) cv stv (mode i64) seen hc-m acc)
   (if (fx>= i n) acc
     (let* ((ins (vec-ref iv i)) (op (xa-air-opt-licm-opstr (xa-air-inst-op ins))) (as (xa-air-inst-args ins))
            (ds (xa-air-inst-dsts ins)) (d0 (if (and (pairp ds) (null (cdr ds))) (xa-air-v-dst-name (car ds)) nil))
            (na (xa-list-len as)) (rn (if (and (pairp as) (eq (xa-air-v-op-tag (car as)) 'imm-sym)) (str (xa-air-v-op-arg1 (car as))) "")))
       (cond
-        ((and (not (null d0)) (equal op "l.select") (fx= na 3) (xa-air-r2u64-isv (nth 0 as) cv))
-         (xa-air-r2u64-arm-sels iv (fx+ i 1) n cv stv hc-m (cons (list d0 (xa-air-r2u64-cq (nth 1 as) hc-m) (xa-air-r2u64-cq (nth 2 as) hc-m)) acc)))
-        ((or (and (not (null d0)) (xa-air-r2u64-pure-op-p op))
-             (and (or (equal op "l.storex") (equal op "l.store")) (fx> na 0) (xa-air-r2u64-isv (nth (fx- na 1) as) stv))
-             (and (not (null d0)) (equal op "call.rt")
-                  (or (not (null (xa-air-r2u64-gen-cmp-op rn))) (equal rn "rt_fbip_i64_vec_set") (equal rn "rt_b_i64_vec_set"))))
-         (xa-air-r2u64-arm-sels iv (fx+ i 1) n cv stv hc-m acc))
+        ((and (fx< mode 2) (not (null d0)) (equal op "l.select") (fx= na 3) (xa-air-r2u64-isv (nth 0 as) cv))
+         (xa-air-r2u64-arm-sels iv (fx+ i 1) n cv stv mode seen hc-m (cons (list d0 (xa-air-r2u64-cq (nth 1 as) hc-m) (xa-air-r2u64-cq (nth 2 as) hc-m)) acc)))
+        ((and (not (null d0)) (xa-air-r2u64-pure-op-p op))
+         (xa-air-r2u64-arm-sels iv (fx+ i 1) n cv stv mode seen hc-m acc))
+        ((and (fx= mode 2) (not seen) (or (equal op "l.storex") (equal op "l.store")) (fx> na 0) (xa-air-r2u64-isv (nth (fx- na 1) as) stv))
+         (xa-air-r2u64-arm-sels iv (fx+ i 1) n cv stv mode t hc-m acc))
+        ((and (not seen) (not (null d0)) (equal op "call.rt")
+              (or (and (fx= mode 1) (not (null (xa-air-r2u64-gen-cmp-op rn))))
+                  (and (fx= mode 3) (or (equal rn "rt_fbip_i64_vec_set") (equal rn "rt_b_i64_vec_set")))))
+         (xa-air-r2u64-arm-sels iv (fx+ i 1) n cv stv mode t hc-m acc))
         (t 'bad)))))
 ;; Slow-arm boolean: dst of `(l.ne (l.val.bits r) (i 7))` over a generic-compare result `r`, else nil.
 (def- xa-air-r2u64-slow-bool ((iv vec) (i i64) (n i64) r b)
@@ -166752,14 +166755,14 @@ RH U2 ^ !RH0 xA8w
          (xa-air-r2u64-slow-bool iv (fx+ i 1) n r d0))
         ((and (not (null d0)) (equal op "l.ne") (fx= (xa-list-len as) 2) (xa-air-r2u64-isv (nth 0 as) b) (equal (nth 1 as) '(imm-i 7))) d0)
         (t (xa-air-r2u64-slow-bool iv (fx+ i 1) n r b))))))
-;; `(res . vec)` of the first `rt_fbip_i64_vec_set` / `rt_b_i64_vec_set` call in `iv`, else nil.
+;; `(list dst vec idx)` of the first `rt_fbip_i64_vec_set` / `rt_b_i64_vec_set` call in `iv`, else nil.
 (def- xa-air-r2u64-vset-call ((iv vec) (i i64) (n i64))
   (if (fx>= i n) nil
     (let* ((ins (vec-ref iv i)) (as (xa-air-inst-args ins)) (ds (xa-air-inst-dsts ins)))
       (if (and (equal (xa-air-opt-licm-opstr (xa-air-inst-op ins)) "call.rt") (pairp ds) (null (cdr ds)) (fx= (xa-list-len as) 4)
-               (eq (xa-air-v-op-tag (car as)) 'imm-sym) (eq (xa-air-v-op-tag (nth 1 as)) 'var)
+               (eq (xa-air-v-op-tag (car as)) 'imm-sym) (eq (xa-air-v-op-tag (nth 1 as)) 'var) (eq (xa-air-v-op-tag (nth 2 as)) 'var)
                (let ((rn (str (xa-air-v-op-arg1 (car as))))) (or (equal rn "rt_fbip_i64_vec_set") (equal rn "rt_b_i64_vec_set"))))
-        (cons (xa-air-v-dst-name (car ds)) (xa-air-v-op-arg1 (nth 1 as)))
+        (list (xa-air-v-dst-name (car ds)) (xa-air-v-op-arg1 (nth 1 as)) (xa-air-v-op-arg1 (nth 2 as)))
         (xa-air-r2u64-vset-call iv (fx+ i 1) n)))))
 ;; Pairs fast/slow selects position-wise (equal canonical arms) into `sp` (fast dst -> slow dst), or nil.
 (def- xa-air-r2u64-pair-sels (fs ss sp)
@@ -166773,7 +166776,7 @@ RH U2 ^ !RH0 xA8w
     (or (equal f s)
         (and (not (null fv)) (not (null sv))
              (or (and (not (null fc)) (equal fv fc) (equal sv sc)) (and (has sp fv) (equal (get sp fv) sv))
-                 (and (not (null vs)) (equal sv (car vs)) (equal fv (cdr vs))))))))
+                 (and (not (null vs)) (equal sv (car vs)) (equal fv (nth 1 vs))))))))
 ;; Edge args equal across arms; a slow `(i 0)` may feed a `pwf_` writable-flag param (a conservative flag).
 (def- xa-air-r2u64-eargs-eq (fa sa ps fc sc sp vs hc-m)
   (cond ((and (null fa) (null sa)) t) ((or (null fa) (null sa)) nil)
@@ -166794,23 +166797,25 @@ RH U2 ^ !RH0 xA8w
          (xa-air-r2u64-tm-eq (cdr fo) (cdr so) fc sc sp vs hc-m blkidx blocks))
         (t nil)))
 ;; True when guard arms `fb` (fast compare `fc` / store of `stv`) and `sb` (runtime slow path) reach the same
-;; continuation once the compare/store is exact, so the guard may fold to `jump fb` (path-specialized arms, e.g. a
-;; GVN-folded `fixnump`, keep the guard).
-(def- xa-air-r2u64-arms-eq-p ((blocks vec) blkidx (fb i64) (sb i64) fc stv hc-m)
+;; continuation once the compare/store is exact, so the guard may fold to `jump fb` (path-specialized arms keep guard).
+(def- xa-air-r2u64-arms-eq-p ((blocks vec) blkidx (fb i64) (sb i64) fc stv def-m vb-m hc-m)
   (let* ((fbk (vec-ref blocks fb)) (sbk (vec-ref blocks sb)) (fiv (xa-air-blk-insts fbk)) (siv (xa-air-blk-insts sbk))
          (sc (xa-air-r2u64-slow-bool siv 0 (vec-len siv) nil nil)) (vs (if (null stv) nil (xa-air-r2u64-vset-call siv 0 (vec-len siv))))
-         (fs (xa-air-r2u64-arm-sels fiv 0 (vec-len fiv) fc stv hc-m nil)) (ss (xa-air-r2u64-arm-sels siv 0 (vec-len siv) sc nil hc-m nil))
+         (fm (if (null stv) 0 2)) (sm (if (null stv) 1 3))
+         (fs (xa-air-r2u64-arm-sels fiv 0 (vec-len fiv) fc stv fm nil hc-m nil))
+         (ss (xa-air-r2u64-arm-sels siv 0 (vec-len siv) sc nil sm nil hc-m nil))
          (ft (xa-air-blk-term fbk)) (st (xa-air-blk-term sbk))
          (sp (if (or (eq fs 'bad) (eq ss 'bad)) nil (xa-air-r2u64-pair-sels fs ss (map)))))
     (and (not (null sp)) (not (null ft)) (not (null st)) (equal (str (xa-air-term-op ft)) (str (xa-air-term-op st)))
-         (or (null fc) (not (null sc))) (or (null stv) (not (null vs)))
+         (or (null fc) (not (null sc)))
+         (or (null stv) (and (not (null vs)) (xa-air-r2u64-store-match-p fiv 0 (vec-len fiv) stv (nth 1 vs) (nth 2 vs) def-m vb-m hc-m)))
          (xa-air-r2u64-tm-eq (xa-air-term-args ft) (xa-air-term-args st) fc sc sp vs hc-m blkidx blocks))))
 ;; Guard blocks whose arms are equivalent: `b -> fb name` over `m` entries (`iset` 1 = vec-set entries).
-(def xa-air-r2u64-eqb (ks m (iset i64) (blocks vec) blkidx hc-m acc)
+(def xa-air-r2u64-eqb (ks m (iset i64) (blocks vec) blkidx def-m vb-m hc-m acc)
   (if (null ks) acc
     (let* ((e (get m (car ks))) (bo (if (fx= iset 1) 2 9)) (b (nth bo e)) (fb (nth (fx+ bo 1) e)) (sb (nth (fx+ bo 2) e))
-           (ok (xa-air-r2u64-arms-eq-p blocks blkidx fb sb (if (fx= iset 1) nil (nth 6 e)) (if (fx= iset 1) (nth 1 e) nil) hc-m)))
-      (xa-air-r2u64-eqb (cdr ks) m iset blocks blkidx hc-m (if ok (put acc b (str (xa-air-blk-name (vec-ref blocks fb)))) acc)))))
+           (ok (xa-air-r2u64-arms-eq-p blocks blkidx fb sb (if (fx= iset 1) nil (nth 6 e)) (if (fx= iset 1) (nth 1 e) nil) def-m vb-m hc-m)))
+      (xa-air-r2u64-eqb (cdr ks) m iset blocks blkidx def-m vb-m hc-m (if ok (put acc b (str (xa-air-blk-name (vec-ref blocks fb)))) acc)))))
 ;; True when generic-compare operand `v` is a raw web member or a proven fixnum.
 (def- xa-air-r2u64-fxop-p (v rmap valtbl hc-m)
   (and (not (null v)) (not (pairp v)) (or (has rmap v) (xa-air-r2u64-val-fix-p (list 'var v) valtbl hc-m))))
@@ -348391,7 +348396,8 @@ RH U2 ^ !RH0 xA8w
     ((pairp (car stk)) (xa-mtp-pat-has-hole (cons (car (car stk)) (cons (cdr (car stk)) (cdr stk)))))
     (t (xa-mtp-pat-has-hole (cdr stk)))))
 
-;; variables an opaque (hole-carrying) pattern may bind: every symbol except list heads, quoted data, _ and t
+;; Variables an opaque (hole-carrying) pattern may bind: every binder symbol (including record pun `(:k)` and
+;; `(: pat T)` / `(:k :opt pat [dflt])`) except list heads, quoted data, `_`, `t`, and `nil`.
 (def xa-mtp-pat-syms (stk sc)
   (cond
     ((null stk) sc)
@@ -348401,11 +348407,29 @@ RH U2 ^ !RH0 xA8w
          (xa-mtp-pat-syms (cdr stk) sc)
          (xa-mtp-pat-syms (cdr stk) (xa-avl-put s t sc)))))
     ((pairp (car stk))
-     (let ((p (car stk)))
-       (if (and (symbolp (car p)) (or (equal (string-downcase (str (car p))) "quote")
-                                      (equal (string-downcase (str (car p))) "__xa_vec_lit")))
-         (xa-mtp-pat-syms (cdr stk) sc)
-         (xa-mtp-pat-syms (cons (if (symbolp (car p)) (cdr p) (car p)) (cons (if (symbolp (car p)) nil (cdr p)) (cdr stk))) sc))))
+     (let ((p (car stk))
+           (rem (cdr stk)))
+       (if (and (symbolp (car p)) (not (null (car p))))
+         (let ((hs (string-downcase (str (car p)))))
+           (cond
+             ((or (equal hs "quote") (equal hs "__xa_vec_lit"))
+              (xa-mtp-pat-syms rem sc))
+             ((and (equal hs ":") (pairp (cdr p)))
+              (xa-mtp-pat-syms (cons (car (cdr p)) rem) sc))
+             ((and (> (len hs) 1) (equal (at hs 0) 58))
+              (cond
+                ((null (cdr p))
+                 (let ((pun (sub hs 1 (len hs))))
+                   (if (or (equal pun "_") (equal pun "t") (equal pun "nil"))
+                     (xa-mtp-pat-syms rem sc)
+                     (xa-mtp-pat-syms rem (xa-avl-put pun t sc)))))
+                ((and (pairp (cdr p)) (symbolp (car (cdr p)))
+                      (equal (string-downcase (str (car (cdr p)))) ":opt")
+                      (pairp (cdr (cdr p))))
+                 (xa-mtp-pat-syms (cons (car (cdr (cdr p))) rem) sc))
+                (t (xa-mtp-pat-syms (cons (cdr p) rem) sc))))
+             (t (xa-mtp-pat-syms (cons (cdr p) rem) sc))))
+         (xa-mtp-pat-syms (cons (car p) (cons (cdr p) rem)) sc))))
     (t (xa-mtp-pat-syms (cdr stk) sc))))
 
 ;; Rewrites `match`/`recv-match` clauses in a macro template with pattern-bound variables shadowing module bindings.
@@ -372859,14 +372883,17 @@ RH U2 ^ !RH0 xA8w
     (and (pairp m) (equal (car m) "g") (equal (nth 1 m) base))))
 
 ;; Tests whether a union member could be the struct/ADT named `base`: an exact match (a newtype over `base`
-;; included, read through its erased base), an unknown runtime kind, or (for a BOXED struct only) an anonymous
-;; vector-shaped member. A boxed struct is a tagged vector, so a `(vec ...)` / `(tuple ...)` or `"__unk__"` member can
-;; carry the same length and tag slot and must survive the true-branch partition.
-(def xa-gtyp-sp-member-may-p (base m boxed st0)
-  (let ((k (xa-gtyp-member-kind-st m st0)))
-    (or (xa-gtyp-sp-member-must-p base (xa-mty-nt-rt-member m st0))
+;; included, read through its erased base), an unknown runtime kind, or (for a BOXED struct only) a vector/tuple
+;; member whose slot-0 header kind can actually hold `base`'s tag (`xa-mty-vec-sym-p`).
+(def xa-gtyp-sp-member-may-p (base m boxed subst st0)
+  (let ((k (xa-gtyp-member-kind-st m st0))
+        (rm (xa-mty-nt-rt-member m st0)))
+    (or (xa-gtyp-sp-member-must-p base rm)
       (null k)
-      (and (not (null boxed)) (or (equal k "vec") (equal k "tuple"))))))
+      (and (not (null boxed))
+           (or (equal k "vec") (equal k "tuple"))
+           (let ((cx (list subst st0)))
+             (xa-mty-vec-sym-p rm (xa-mty-hdr-kind base cx) cx))))))
 
 ;; Reports whether the struct/ADT named `base` is BOXED (a tagged vector) rather than an unboxed raw
 ;; all-`i64` / all-`f64` struct; unknown names stay boxed, the conservative answer.
@@ -372882,13 +372909,13 @@ RH U2 ^ !RH0 xA8w
 ;; True-branch partition of a union under a `<Struct>-p` / `<Data>-p` predicate. On an unboxed raw struct, which no
 ;; plain vector can spoof, an opaque `"__unk__"` member becomes the struct itself: the test proves its value is one,
 ;; but not that it is a value of a newtype member over the struct, so it must not merge into one.
-(def xa-gtyp-or-filter-sp-may (base ms boxed st0 acc)
+(def xa-gtyp-or-filter-sp-may (base ms boxed subst st0 acc)
   (if (null ms)
     (reverse acc)
-    (xa-gtyp-or-filter-sp-may base (cdr ms) boxed st0
+    (xa-gtyp-or-filter-sp-may base (cdr ms) boxed subst st0
       (cond
         ((and (null boxed) (equal (car ms) "__unk__")) (cons (cat "struct:" base) acc))
-        ((xa-gtyp-sp-member-may-p base (car ms) boxed st0) (cons (car ms) acc))
+        ((xa-gtyp-sp-member-may-p base (car ms) boxed subst st0) (cons (car ms) acc))
         (t acc)))))
 
 ;; False-branch partition of a union under a `<Struct>-p` / `<Data>-p` predicate.
@@ -372900,9 +372927,9 @@ RH U2 ^ !RH0 xA8w
 
 ;; Narrows a closed-union local through a compiler-generated struct/ADT predicate; `boxed` says whether
 ;; the struct is a tagged vector, which decides if anonymous vector-shaped members survive the true branch.
-(def xa-gtyp-narrow-or-sp (base ms isopt truth boxed st0)
+(def xa-gtyp-narrow-or-sp (base ms isopt truth boxed subst st0)
   (if truth
-    (let ((sel (xa-gtyp-or-filter-sp-may base ms boxed st0 nil)))
+    (let ((sel (xa-gtyp-or-filter-sp-may base ms boxed subst st0 nil)))
       (if (null sel) nil (cons t (xa-gtyp-mk-or sel))))
     (let ((sel (xa-gtyp-or-filter-sp-keep base ms nil)))
       (cond
@@ -372920,14 +372947,14 @@ RH U2 ^ !RH0 xA8w
          (inner0 (if isopt (nth 1 cur) cur))
          (inner (if (xa-gtyp-ea-p inner0) nil inner0)))
     (cond
-      ((xa-gtyp-or-p inner) (xa-gtyp-narrow-or-sp base (nth 1 inner) isopt truth boxed st0))
+      ((xa-gtyp-or-p inner) (xa-gtyp-narrow-or-sp base (nth 1 inner) isopt truth boxed subst st0))
       ((xa-gtyp-ja-p inner)
        (if (or (xa-gtyp-nom-claim-p (cat "struct:" base) subst) (xa-gtyp-nom-negclaim-p (cat "struct:" base) subst))
          nil
          (xa-gtyp-narrow-struct-type base nil truth strict boxed subst st0)))
       ((and (pairp inner) (equal (car inner) "u"))
        (let ((ms (xa-gtyp-u-members (list inner) nil)))
-         (if (xa-gtyp-u-unk-member-p ms) nil (xa-gtyp-narrow-or-sp base ms isopt truth boxed st0))))
+         (if (xa-gtyp-u-unk-member-p ms) nil (xa-gtyp-narrow-or-sp base ms isopt truth boxed subst st0))))
       (truth
        (cond
          ((xa-gtyp-sp-member-must-p base inner) (cons t inner))
@@ -373356,9 +373383,9 @@ RH U2 ^ !RH0 xA8w
                                (xa-gtyp-narrow-env-loop rem (xa-gtyp-env-put vnm (cdr sres) env) state dyn))))))))
                   ((and truth (vec-ref state 14))
                    (let ((pr (xa-gtyp-tag-eq-pair c env state)))
-                     (if (null pr)
-                       (xa-gtyp-narrow-env-loop rem env state dyn)
-                       (xa-gtyp-narrow-env-loop rem (xa-gtyp-refine-adt-var (car pr) (cdr pr) env state dyn) state dyn))))
+                     (if (not (null pr))
+                       (xa-gtyp-narrow-env-loop rem (xa-gtyp-refine-adt-var (car pr) (cdr pr) env state dyn) state dyn)
+                       (xa-gtyp-narrow-env-loop rem (xa-gtyp-narrow-struct-tag-env c mset env state dyn) state dyn))))
                   (t (xa-gtyp-narrow-env-loop rem env state dyn))))))))))))
 
 ;; Entry point refining `env` along the truthy branch of `condexpr`.
@@ -374125,25 +374152,7 @@ RH U2 ^ !RH0 xA8w
                 (_b (xa-gtyp-chk-vecn-idx hn (if (xa-gtyp-vn-inferred-p t0) nil idx) (nth 3 t0) state)))
            (cons (xa-gtyp-resolve-eval (nth 2 t0) (car dyn1) nil) dyn1))))
       ((and (pairp t0) (equal (car t0) "g") (equal (nth 1 t0) "tuple"))
-       (let* ((dyn1 (xa-gtyp-chk-arg-pairs hn (list (nth 1 arg_vals)) (list "i64") state dyn))
-              (ts (nth 2 t0))
-              (n (xa-list-len ts)))
-         (if (and (numberp idx) (not (f64p idx)))
-           (let ((ridx (if (< idx 0) (+ n idx) idx)))
-             (if (or (< ridx 0) (>= ridx n))
-               (error
-                 (cat "Type error in "
-                   (cat (vec-ref state 0)
-                     (cat ": tuple index "
-                       (cat (str idx)
-                         (cat " out of bounds for " (cat (str n) "-tuple")))))))
-               (cons (xa-gtyp-resolve-eval (nth ridx ts) (car dyn1) nil) dyn1)))
-           (let ((jr (xa-gtyp-join-list ts dyn1 (vec-ref state 10))))
-             (if (and (equal (car jr) "__het__")
-                      (or (vec-ref state 10) (xa-gtyp-type-has-eff-p ts)
-                          (xa-gtyp-any-neg-p ts (car (cdr jr))) (xa-gtyp-any-typed-pid-p ts (car (cdr jr)))))
-               (cons (xa-gtyp-mk-or (xa-gtyp-resolve-list ts (car (cdr jr)) nil)) (cdr jr))
-               (cons (if (equal (car jr) "__het__") (xa-gtyp-mk-ja (xa-gtyp-resolve-list ts (car (cdr jr)) nil)) (car jr)) (cdr jr)))))))
+       (xa-gtyp-eval-vecref-tuple hn idx (nth 2 t0) arg_vals state dyn))
       ((and (pairp t0)
          (equal (car t0) "g")
          (equal (xa-list-len (nth 2 t0)) 1)
@@ -374236,10 +374245,12 @@ RH U2 ^ !RH0 xA8w
              (cat ": argument to vec-ref expected vec, got "
                (xa-gtyp-fmt-eval t0 (car dyn) nil))))))
       ((and (numberp idx) (>= idx 1))
-       (xa-gtyp-eval-vecref-slot hn arg0 idx t0 arg_vals env st0 state dyn))
+       (xa-gtyp-eval-vecref-slot hn arg0 idx t0 args_orig arg_vals env st0 state dyn))
       (t
        (let ((dyn1 (xa-gtyp-chk-arg-pairs hn (list (nth 1 arg_vals)) (list "i64") state dyn)))
-         (xa-gtyp-vecref-nom-dyn hn t0 idx state dyn1))))))
+         (if (xa-gtyp-or-p t0)
+           (xa-gtyp-eval-vecref-or hn (nth 1 t0) t0 idx args_orig arg_vals env state dyn1)
+           (xa-gtyp-vecref-nom-dyn hn t0 idx state dyn1)))))))
 
 ;; Preserves a nominal struct only for a literal, in-bounds data slot and a value compatible with its field.
 ;; `vec any` carries no nominal type or field information, including for ADTs whose variant is unknown, and is also
@@ -374475,27 +374486,7 @@ RH U2 ^ !RH0 xA8w
                    (car dyn2) nil)
              dyn2))))
       ((and (pairp t0) (equal (car t0) "g") (equal (nth 1 t0) "tuple"))
-       (let* ((dyn1 (xa-gtyp-chk-arg-pairs hn (list t1) (list "i64") state dyn))
-              (ts (nth 2 t0))
-              (n (xa-list-len ts)))
-         (if (and (numberp idx) (not (f64p idx)))
-           (let ((ridx (if (< idx 0) (+ n idx) idx)))
-             (if (or (< ridx 0) (>= ridx n))
-               (error
-                 (cat "Type error in "
-                   (cat (vec-ref state 0)
-                     (cat ": tuple index "
-                       (cat (str idx)
-                         (cat " out of bounds for " (cat (str n) "-tuple")))))))
-               (let ((dyn2 (xa-gtyp-chk-arg-pairs hn (list tval) (list (xa-gtyp-bot-exp tval (nth ridx ts) (car dyn1))) state dyn1)))
-                 (cons (xa-gtyp-resolve-eval (list "g" "tuple" (xa-gtyp-bot-keep-slots ts tval ridx 0 (car dyn2) nil)) (car dyn2) nil)
-                   dyn2))))
-           (let ((fr (xa-gtyp-fits-all-slots ts tval dyn1)))
-             (if (car fr)
-               (cons (xa-gtyp-resolve-eval (list "g" "tuple" (xa-gtyp-bot-keep-slots ts tval nil 0 (car (cdr fr)) nil))
-                       (car (cdr fr)) nil)
-                 (cdr fr))
-               (xa-gtyp-vecset-tuple-dyn t0 ts tval state dyn1))))))
+       (xa-gtyp-eval-vecset-tuple hn t0 idx t1 tval state dyn))
       ((and (pairp t0)
          (equal (car t0) "g")
          (equal (xa-list-len (nth 2 t0)) 1)
@@ -374570,6 +374561,8 @@ RH U2 ^ !RH0 xA8w
                (cat hn
                  (cat (if (equal hn "put") " expected vec/map/packed-vec, got " " expected vec, got ")
                    (xa-gtyp-fmt-eval t0 (car dyn) nil))))))))
+      ((xa-gtyp-or-p t0)
+       (xa-gtyp-eval-vecset-or hn (nth 1 t0) args_orig arg_vals state dyn))
       ((xa-gtyp-packed-vec-str-p t0)
        (if (equal hn "put")
          (let* ((el (if (or (equal t0 "f64-vec") (equal t0 "f32-vec")) "f64" "i64"))
@@ -381499,16 +381492,20 @@ RH U2 ^ !RH0 xA8w
              (t (xa-strict-check-raw-type-loop rem st0 ctx what)))))
         ((and (pairp t0) (symbolp (car t0)))
          (let ((hs (string-downcase (str (car t0)))))
-           (if (equal hs "fn")
-             (let* ((args (cdr t0))
-                    (fps (if (pairp args) (car args) nil))
-                    (fret (if (and (pairp args) (pairp (cdr args))) (nth 1 args) nil))
-                    (s1 (if (xa-proper-list-p fps) (xa-rev-prepend fps rem) rem)))
-               (xa-strict-check-raw-type-loop (cons fret s1) st0 ctx what))
-             ;; A dotted tail (`(i64 . str)`, `(values . str)`) is no type list; type validation rejects it cleanly.
-             (xa-strict-check-raw-type-loop
-               (if (xa-proper-list-p (cdr t0)) (xa-rev-prepend (cdr t0) rem) (cons (cdr t0) rem))
-               st0 ctx what))))
+           (cond
+             ((equal hs "quote")
+              (xa-strict-check-raw-type-loop rem st0 ctx what))
+             ((equal hs "fn")
+              (let* ((args (cdr t0))
+                     (fps (if (pairp args) (car args) nil))
+                     (fret (if (and (pairp args) (pairp (cdr args))) (nth 1 args) nil))
+                     (s1 (if (xa-proper-list-p fps) (xa-rev-prepend fps rem) rem)))
+                (xa-strict-check-raw-type-loop (cons fret s1) st0 ctx what)))
+             (t
+              ;; A dotted tail (`(i64 . str)`, `(values . str)`) is no type list; type validation rejects it cleanly.
+              (xa-strict-check-raw-type-loop
+                (if (xa-proper-list-p (cdr t0)) (xa-rev-prepend (cdr t0) rem) (cons (cdr t0) rem))
+                st0 ctx what)))))
         ((pairp t0)
          (xa-strict-check-raw-type-loop (cons (car t0) (cons (cdr t0) rem)) st0 ctx what))
         (t (xa-strict-check-raw-type-loop rem st0 ctx what))))))
@@ -382781,7 +382778,7 @@ RH U2 ^ !RH0 xA8w
 
 ;; Resolve a literal slot read `(vec-ref|at target idx)` (`idx >= 1`) against struct/ADT metadata or match-narrowed
 ;; variant field types, falling back to `xa-gtyp-eval-vecref-prim` for primitive containers.
-(def xa-gtyp-eval-vecref-slot (hn arg0 idx t0 arg_vals env st0 state dyn)
+(def xa-gtyp-eval-vecref-slot (hn arg0 idx t0 args_orig arg_vals env st0 state dyn)
   (let* ((dyn1 (xa-gtyp-chk-arg-pairs hn (list (nth 1 arg_vals)) (list "i64") state dyn))
          (vhit (if (and (symbolp arg0) (not (null (cdr env)))) (xa-avl-get (str arg0) (cdr env)) nil)))
     (cond
@@ -382809,6 +382806,8 @@ RH U2 ^ !RH0 xA8w
             (xa-gtyp-adt-const-slot (nth 2 tm) idx (xa-gtyp-tm-own-tmap tm) st0 state dyn1))
            ((and (not (null tm)) (vec-ref state 10)) (cons "__unk__" dyn1))
            (t (xa-gtyp-nom-at-type t0 idx tm st0 dyn1)))))
+      ((xa-gtyp-or-p t0)
+       (xa-gtyp-eval-vecref-or hn (nth 1 t0) t0 idx args_orig arg_vals env state dyn1))
       (t (xa-gtyp-vecref-neg-chk hn t0 idx state (xa-gtyp-eval-vecref-prim t0 dyn1))))))
 
 ;; Joins a non-empty list of element types via `xa-gtyp-join2-strict` so `append` over typed pids or rigid type
@@ -383439,6 +383438,113 @@ RH U2 ^ !RH0 xA8w
                  (xa-gtyp-any-typed-pid-p (cons tval lits) sub)))
       (xa-gtyp-vecset-tuple-dyn t0 lits tval state dyn2)
       (cons (xa-gtyp-vecset-widen t0 tval "vec" sub) dyn2))))
+
+;; Types `at`/`vec-ref` on a closed union by checking negative-obligation refusal first, then joining each member's element type.
+(def xa-gtyp-eval-vecref-or (hn ms t0 idx args_orig arg_vals env state dyn)
+  (let ((_nc (xa-gtyp-vecref-neg-chk hn t0 idx state (cons nil dyn))))
+    (xa-gtyp-eval-vecref-or-loop hn ms args_orig arg_vals env state dyn nil)))
+
+;; Worker of `xa-gtyp-eval-vecref-or`.
+(def xa-gtyp-eval-vecref-or-loop (hn ms args_orig arg_vals env state dyn acc)
+  (if (null ms)
+    (xa-mty-join-all (reverse acc) nil dyn)
+    (let ((r (xa-gtyp-eval-vecref hn args_orig (cons (car ms) (cdr arg_vals)) env state dyn)))
+      (xa-gtyp-eval-vecref-or-loop hn (cdr ms) args_orig arg_vals env state (cdr r) (cons (car r) acc)))))
+
+;; Types `vec-set`/`put` on a closed union by checking the index and value against every member and joining the results.
+(def xa-gtyp-eval-vecset-or (hn ms args_orig arg_vals state dyn)
+  (xa-gtyp-eval-vecset-or-loop hn ms args_orig arg_vals state dyn nil))
+
+;; Worker of `xa-gtyp-eval-vecset-or`.
+(def xa-gtyp-eval-vecset-or-loop (hn ms args_orig arg_vals state dyn acc)
+  (if (null ms)
+    (xa-mty-join-all (reverse acc) nil dyn)
+    (let ((r (xa-gtyp-eval-vecset hn args_orig (cons (car ms) (cdr arg_vals)) state dyn)))
+      (xa-gtyp-eval-vecset-or-loop hn (cdr ms) args_orig arg_vals state (cdr r) (cons (car r) acc)))))
+
+;; Types `at`/`vec-ref` on a tuple `("g" "tuple" ts)` with constant-index bounds checking or dynamic slot join.
+(def xa-gtyp-eval-vecref-tuple (hn idx ts arg_vals state dyn)
+  (let* ((dyn1 (xa-gtyp-chk-arg-pairs hn (list (nth 1 arg_vals)) (list "i64") state dyn))
+         (n (xa-list-len ts)))
+    (if (and (numberp idx) (not (f64p idx)))
+      (let ((ridx (if (< idx 0) (+ n idx) idx)))
+        (if (or (< ridx 0) (>= ridx n))
+          (error
+            (cat "Type error in "
+              (cat (vec-ref state 0)
+                (cat ": tuple index "
+                  (cat (str idx)
+                    (cat " out of bounds for " (cat (str n) "-tuple")))))))
+          (cons (xa-gtyp-resolve-eval (nth ridx ts) (car dyn1) nil) dyn1)))
+      (let ((jr (xa-gtyp-join-list ts dyn1 (vec-ref state 10))))
+        (if (and (equal (car jr) "__het__")
+                 (or (vec-ref state 10) (xa-gtyp-type-has-eff-p ts)
+                     (xa-gtyp-any-neg-p ts (car (cdr jr))) (xa-gtyp-any-typed-pid-p ts (car (cdr jr)))))
+          (cons (xa-gtyp-mk-or (xa-gtyp-resolve-list ts (car (cdr jr)) nil)) (cdr jr))
+          (cons (if (equal (car jr) "__het__") (xa-gtyp-mk-ja (xa-gtyp-resolve-list ts (car (cdr jr)) nil)) (car jr)) (cdr jr)))))))
+
+;; Types `vec-set`/`put` on a tuple `t0 = ("g" "tuple" ts)` with constant-index bounds checking or dynamic slot update.
+(def xa-gtyp-eval-vecset-tuple (hn t0 idx t1 tval state dyn)
+  (let* ((dyn1 (xa-gtyp-chk-arg-pairs hn (list t1) (list "i64") state dyn))
+         (ts (nth 2 t0))
+         (n (xa-list-len ts)))
+    (if (and (numberp idx) (not (f64p idx)))
+      (let ((ridx (if (< idx 0) (+ n idx) idx)))
+        (if (or (< ridx 0) (>= ridx n))
+          (error
+            (cat "Type error in "
+              (cat (vec-ref state 0)
+                (cat ": tuple index "
+                  (cat (str idx)
+                    (cat " out of bounds for " (cat (str n) "-tuple")))))))
+          (let ((dyn2 (xa-gtyp-chk-arg-pairs hn (list tval) (list (xa-gtyp-bot-exp tval (nth ridx ts) (car dyn1))) state dyn1)))
+            (cons (xa-gtyp-resolve-eval (list "g" "tuple" (xa-gtyp-bot-keep-slots ts tval ridx 0 (car dyn2) nil)) (car dyn2) nil)
+              dyn2))))
+      (let ((fr (xa-gtyp-fits-all-slots ts tval dyn1)))
+        (if (car fr)
+          (cons (xa-gtyp-resolve-eval (list "g" "tuple" (xa-gtyp-bot-keep-slots ts tval nil 0 (car (cdr fr)) nil))
+                  (car (cdr fr)) nil)
+            (cdr fr))
+          (xa-gtyp-vecset-tuple-dyn t0 ts tval state dyn1))))))
+
+;; Extracts the lowercase struct name from `(quote __struct_<name>)`, or nil.
+(def xa-gtyp-quoted-struct-tag (q)
+  (if (and (pairp q) (equal (car q) 'quote) (pairp (cdr q)) (null (cdr (cdr q))) (symbolp (nth 1 q)))
+    (let ((qs (string-downcase (str (nth 1 q)))))
+      (if (and (>= (len qs) 10) (equal (sub qs 0 9) "__struct_"))
+        (sub qs 9 (len qs))
+        nil))
+    nil))
+
+;; Narrows a closed-union local in `env` on an unshadowed boxed-struct tag test `(eq (vec-ref v 0) '__struct_<base>)`,
+;; dropping vector/tuple union members whose slot-0 element type cannot hold a symbol tag (`xa-mty-vec-sym-p`).
+(def xa-gtyp-narrow-struct-tag-env (c mset env state dyn)
+  (if (and (pairp c) (symbolp (car c)) (equal (xa-list-len (cdr c)) 2)
+           (let ((rhn (str (car c))))
+             (and (equal (xa-bi-name rhn) "eq") (xa-gtyp-unshadowed-bi-p rhn env state))))
+    (let* ((a (nth 1 c))
+           (b (nth 2 c))
+           (pr (cond
+                 ((and (pairp a) (symbolp (car a)) (equal (xa-bi-name (str (car a))) "vec-ref")
+                       (xa-gtyp-unshadowed-bi-p (str (car a)) env state)
+                       (equal (xa-list-len (cdr a)) 2) (symbolp (nth 1 a)) (equal (nth 2 a) 0))
+                  (let ((sn (xa-gtyp-quoted-struct-tag b))) (if (null sn) nil (cons (str (nth 1 a)) sn))))
+                 ((and (pairp b) (symbolp (car b)) (equal (xa-bi-name (str (car b))) "vec-ref")
+                       (xa-gtyp-unshadowed-bi-p (str (car b)) env state)
+                       (equal (xa-list-len (cdr b)) 2) (symbolp (nth 1 b)) (equal (nth 2 b) 0))
+                  (let ((sn (xa-gtyp-quoted-struct-tag a))) (if (null sn) nil (cons (str (nth 1 b)) sn))))
+                 (t nil))))
+      (if (or (null pr) (xa-sb-has-p (car pr) mset))
+        env
+        (let ((hit (xa-avl-get (car pr) (car env))))
+          (if (null hit)
+            env
+            (let ((cur (xa-gtyp-deref-raw (cdr hit) (car dyn))))
+              (if (null (xa-gtyp-or-p cur))
+                env
+                (let ((sres (xa-gtyp-narrow-struct-type (cdr pr) cur t t t (car dyn) (vec-ref state 3))))
+                  (if (null sres) env (xa-gtyp-env-put (car pr) (cdr sres) env)))))))))
+    env))
 
 ;;; ============================================================================
 ;;; xa_comp_nt_erase.aln -- Wave-T21 Pillar A: the one newtype erasure stage.
@@ -394313,15 +394419,17 @@ RH U2 ^ !RH0 xA8w
                   (let ((c (xa-air-v-op-arg1 a0))) (and (numberp c) (not (f64p c)) (= (mod c 8) 0) (xa-air-l-fixnum-fits (/ c 8)))))
              (list (xa-air-v-dst-name (car ds)) op (/ (xa-air-v-op-arg1 a0) 8) t))
             (t (xa-air-r2u64-find-fcmp-c iv (fx+ i 1) n w)))) (xa-air-r2u64-find-fcmp-c iv (fx+ i 1) n w)))))
-;; Scans block `iv[i..n)` for single-var generic compare `call.rt` (`va` in slot 1 if not swapped, slot 2 if swapped).
-(def- xa-air-r2u64-has-rt-cmp1 ((iv vec) (i i64) (n i64) cmp-op va swapped)
-  (if (fx>= i n) nil (let* ((ins (vec-ref iv i)) (as (xa-air-inst-args ins)) (s (if swapped 2 1)))
+;; Scans block `iv[i..n)` for single-var generic compare `call.rt` (`va` in slot 1 if not swapped, slot 2 if swapped)
+;; whose other operand is an `h.const` fixnum equal to `q`.
+(def- xa-air-r2u64-has-rt-cmp1 ((iv vec) (i i64) (n i64) cmp-op va q hc-m swapped)
+  (if (fx>= i n) nil (let* ((ins (vec-ref iv i)) (as (xa-air-inst-args ins)) (s (if swapped 2 1)) (o (if swapped 1 2)))
       (if (and (equal (xa-air-opt-licm-opstr (xa-air-inst-op ins)) "call.rt") (fx= (xa-list-len as) 3)
                (eq (xa-air-v-op-tag (nth 0 as)) 'imm-sym) (equal (xa-air-r2u64-gen-cmp-op (str (xa-air-v-op-arg1 (nth 0 as)))) cmp-op)
-               (eq (xa-air-v-op-tag (nth s as)) 'var) (equal (xa-air-v-op-arg1 (nth s as)) va))
-        t (xa-air-r2u64-has-rt-cmp1 iv (fx+ i 1) n cmp-op va swapped)))))
+               (eq (xa-air-v-op-tag (nth s as)) 'var) (equal (xa-air-v-op-arg1 (nth s as)) va)
+               (eq (xa-air-v-op-tag (nth o as)) 'var) (has hc-m (xa-air-v-op-arg1 (nth o as))) (= (get hc-m (xa-air-v-op-arg1 (nth o as))) q))
+        t (xa-air-r2u64-has-rt-cmp1 iv (fx+ i 1) n cmp-op va q hc-m swapped)))))
 ;; Collects verified `i64-vec-set` and generic-compare uses of `w-m` across `blocks[b..nb)`.
-(def- xa-air-r2u64-ex-uses ((blocks vec) (b i64) (nb i64) blkidx in-m def-m vb-m w-m gc-m is-m wok gs)
+(def- xa-air-r2u64-ex-uses ((blocks vec) (b i64) (nb i64) blkidx in-m def-m vb-m hc-m w-m gc-m is-m wok gs)
   (if (fx>= b nb) (list gc-m is-m wok gs)
     (let* ((blk (vec-ref blocks b)) (tm (xa-air-blk-term blk)) (tas (if (null tm) nil (xa-air-term-args tm)))
            (br-ok (and (not (null tm)) (equal (str (xa-air-term-op tm)) "br") (fx= (xa-list-len tas) 3)
@@ -394336,7 +394444,7 @@ RH U2 ^ !RH0 xA8w
            (f1 (and (not (null fb)) (not (null sb)) (not (fx= fb sb))
                     (let ((fe (get in-m fb))) (and (pairp fe) (null (cdr fe)) (fx= (car (car fe)) b))))))
       (if (or (null srcv) (not f1))
-        (xa-air-r2u64-ex-uses blocks (fx+ b 1) nb blkidx in-m def-m vb-m w-m gc-m is-m wok gs)
+        (xa-air-r2u64-ex-uses blocks (fx+ b 1) nb blkidx in-m def-m vb-m hc-m w-m gc-m is-m wok gs)
         (let* ((vn (get vb-m srcv)) (opair (if (null vn) (xa-air-r2u64-def-bin def-m srcv "l.or" nil) nil))) (cond
             ((and (not (null vn)) (has w-m vn))
              (let* ((siv (xa-air-blk-insts (vec-ref blocks fb))) (civ (xa-air-blk-insts (vec-ref blocks sb)))
@@ -394345,13 +394453,13 @@ RH U2 ^ !RH0 xA8w
                     (s1 (let ((se (get in-m sb))) (and (pairp se) (null (cdr se)) (fx= (car (car se)) b))))
                     (cmc (if (and (null sarv) s1) (xa-air-r2u64-find-fcmp-c siv 0 (vec-len siv) srcv) nil))) (cond
                  ((and (not (null sarv)) (xa-air-r2u64-has-rt-call civ 0 (vec-len civ) nil vn nil))
-                  (xa-air-r2u64-ex-uses blocks (fx+ b 1) nb blkidx in-m def-m vb-m w-m gc-m
-                    (put is-m srcv (list eqv sarv b fb sb)) (put (put (put wok srcv 'is) sarv t) andv t) gs))
-                 ((and (not (null cmc)) (xa-air-r2u64-has-rt-cmp1 civ 0 (vec-len civ) (nth 1 cmc) vn (nth 3 cmc)))
-                  (xa-air-r2u64-ex-uses blocks (fx+ b 1) nb blkidx in-m def-m vb-m w-m
+                  (xa-air-r2u64-ex-uses blocks (fx+ b 1) nb blkidx in-m def-m vb-m hc-m w-m gc-m
+                    (put is-m b (list eqv sarv b fb sb srcv)) (put (put (put wok srcv 'is) sarv t) andv t) gs))
+                 ((and (not (null cmc)) (xa-air-r2u64-has-rt-cmp1 civ 0 (vec-len civ) (nth 1 cmc) vn (nth 2 cmc) hc-m (nth 3 cmc)))
+                  (xa-air-r2u64-ex-uses blocks (fx+ b 1) nb blkidx in-m def-m vb-m hc-m w-m
                     (put gc-m b (list eqv nil srcv nil vn (list 'imm-i (nth 2 cmc)) (nth 0 cmc) (nth 1 cmc) (nth 3 cmc) b fb sb))
                     is-m (put (put (put wok srcv 'gc) andv t) (nth 0 cmc) t) (put gs sb t)))
-                 (t (xa-air-r2u64-ex-uses blocks (fx+ b 1) nb blkidx in-m def-m vb-m w-m gc-m is-m wok gs)))))
+                 (t (xa-air-r2u64-ex-uses blocks (fx+ b 1) nb blkidx in-m def-m vb-m hc-m w-m gc-m is-m wok gs)))))
             ((and (pairp opair) (let ((se (get in-m sb))) (and (pairp se) (null (cdr se)) (fx= (car (car se)) b))))
              (let* ((w0 (car opair)) (w1 (cdr opair)) (v0 (get vb-m w0)) (v1 (get vb-m w1))
                     (fiv (xa-air-blk-insts (vec-ref blocks fb)))
@@ -394362,10 +394470,10 @@ RH U2 ^ !RH0 xA8w
                (if (and cm (xa-air-r2u64-has-rt-call siv 0 (vec-len siv) (nth 1 cm) va vb))
                  (let* ((wo1 (put (put (put wok srcv t) andv t) (nth 0 cm) t))
                         (wo2 (if (has w-m va) (put wo1 wa 'gc) wo1)) (wo3 (if (has w-m vb) (put wo2 wb 'gc) wo2)))
-                   (xa-air-r2u64-ex-uses blocks (fx+ b 1) nb blkidx in-m def-m vb-m w-m
+                   (xa-air-r2u64-ex-uses blocks (fx+ b 1) nb blkidx in-m def-m vb-m hc-m w-m
                      (put gc-m b (list eqv srcv wa wb va vb (nth 0 cm) (nth 1 cm) nil b fb sb)) is-m wo3 (put gs sb t)))
-                 (xa-air-r2u64-ex-uses blocks (fx+ b 1) nb blkidx in-m def-m vb-m w-m gc-m is-m wok gs))))
-            (t (xa-air-r2u64-ex-uses blocks (fx+ b 1) nb blkidx in-m def-m vb-m w-m gc-m is-m wok gs))))))))
+                 (xa-air-r2u64-ex-uses blocks (fx+ b 1) nb blkidx in-m def-m vb-m hc-m w-m gc-m is-m wok gs))))
+            (t (xa-air-r2u64-ex-uses blocks (fx+ b 1) nb blkidx in-m def-m vb-m hc-m w-m gc-m is-m wok gs))))))))
 ;; Collects all `w-m` vars whose uses (or `l.val.bits` temps) appear in unverified operands.
 (def- xa-air-r2u64-ex-bad-ops (ops w-m vb-m bad-m)
   (if (null ops) bad-m (let* ((op (car ops)) (tg (xa-air-v-op-tag op))) (cond ((eq tg 'var)
@@ -394424,7 +394532,7 @@ RH U2 ^ !RH0 xA8w
 ;; Prunes candidate Exact-64-bit web `w-m` to a verified closed fixpoint.
 (def- xa-air-r2u64-ex-fixpoint ((blocks vec) (nb i64) blkidx in-m dm-m def-m vb-m valtbl hc-m tq w-m (rem i64))
   (if (or (fx= (map-len w-m) 0) (fx<= rem 0)) (list (map) (map) (map))
-    (let* ((ur (xa-air-r2u64-ex-uses blocks 0 nb blkidx in-m def-m vb-m w-m (map) (map) (map) (map)))
+    (let* ((ur (xa-air-r2u64-ex-uses blocks 0 nb blkidx in-m def-m vb-m hc-m w-m (map) (map) (map) (map)))
            (bad0 (xa-air-r2u64-ex-chk-blks blocks 0 nb blkidx w-m vb-m (nth 2 ur) (nth 3 ur) (map)))
            (bad (xa-air-r2u64-gd-bad (map-keys (nth 1 ur)) (nth 1 ur) def-m vb-m w-m tq 0
                   (xa-air-r2u64-gd-bad (map-keys (nth 0 ur)) (nth 0 ur) def-m vb-m w-m tq 1 bad0)))
@@ -394538,7 +394646,7 @@ RH U2 ^ !RH0 xA8w
             (put gc-cmp cdst (list cop op0 op1))))))))
 ;; Populates `fold-eq` and `sar-sub` from verified `iset` entries.
 (def- xa-air-r2u64-ex-prep-iset (ks is-m vb-m rmap fold-eq sar-sub)
-  (if (null ks) (cons fold-eq sar-sub) (let* ((w (car ks)) (im (get is-m w)))
+  (if (null ks) (cons fold-eq sar-sub) (let* ((im (get is-m (car ks))) (w (nth 5 im)))
       (xa-air-r2u64-ex-prep-iset (cdr ks) is-m vb-m rmap
         (put fold-eq (nth 0 im) t) (put sar-sub (nth 1 im) (get rmap (get vb-m w)))))))
 ;; Populates `ld-jmp` and `cold-unbox` maps for diamonds in `rmap`.
@@ -394562,7 +394670,7 @@ RH U2 ^ !RH0 xA8w
           (xa-air-r2u64-ex-prep-crs (cdr ks) cr-m blocks rmap valtbl (cdr fr)
             (put cold-un (nth 0 cr) (list (nth 1 cr) (car fr) jnm (xa-air-r2u64-set-slot (nth 3 cr) (nth 2 cr) (list 'var (car fr)) 0 nil)))))))))
 ;; Rewrites all blocks for Sub-Pass 2 (`xa-air-r2u64-exact-unbox-fn`).
-(def- xa-air-r2u64-ex-rw-blks ((blocks vec) (b i64) (nb i64) blkidx rmap hc-m valtbl jf sar-sub gc-or gc-cmp ld-jmp cold-un (tid i64) acc)
+(def- xa-air-r2u64-ex-rw-blks ((blocks vec) (b i64) (nb i64) blkidx rmap rmx hc-m valtbl jf sar-sub gc-or gc-cmp ld-jmp cold-un (tid i64) acc)
   (if (fx>= b nb) (xa-air-list-to-vec (reverse acc))
     (let* ((blk (vec-ref blocks b)) (nps (xa-air-r2u64-ex-rw-ps (xa-air-blk-params blk) rmap nil))
            (cu (get cold-un b)) (lj (get ld-jmp b)) (tm (xa-air-blk-term blk))
@@ -394572,11 +394680,11 @@ RH U2 ^ !RH0 xA8w
                       ((not (null cu)) (xa-air-mk-term "jump" (list (list 'blk-ref (nth 2 cu) (nth 3 cu))) (xa-air-term-src tm) (xa-air-term-attrs tm)))
                       ((has jf b) (xa-air-mk-term "jump" (list (list 'blk-ref (get jf b) nil)) (xa-air-term-src tm) (xa-air-term-attrs tm)))
                       (t tm)))
-           (tr (if (null tm0) nil (xa-air-r2u64-ex-rw-tops (xa-air-term-args tm0) blkidx blocks rmap hc-m valtbl (cdr ir) nil nil)))
+           (tr (if (null tm0) nil (xa-air-r2u64-ex-rw-tops (xa-air-term-args tm0) blkidx blocks rmx hc-m valtbl (cdr ir) nil nil)))
            (iv1 (if (or (null tr) (null (nth 1 tr))) (car ir)
                   (xa-air-list-to-vec (xa-append-fast (reverse (xa-air-opt-gvn-prefix (car ir) 0 (vec-len (car ir)) nil)) (reverse (nth 1 tr))))))
            (ntm (if (null tm0) nil (xa-air-mk-term (xa-air-term-op tm0) (nth 0 tr) (xa-air-term-src tm0) (xa-air-term-attrs tm0)))))
-      (xa-air-r2u64-ex-rw-blks blocks (fx+ b 1) nb blkidx rmap hc-m valtbl jf sar-sub gc-or gc-cmp ld-jmp cold-un
+      (xa-air-r2u64-ex-rw-blks blocks (fx+ b 1) nb blkidx rmap rmx hc-m valtbl jf sar-sub gc-or gc-cmp ld-jmp cold-un
         (if (null tr) (cdr ir) (nth 2 tr)) (cons (xa-air-mk-blk b (xa-air-blk-name blk) nps iv1 ntm (xa-air-blk-attrs blk)) acc)))))
 ;; Adds identity `rmap` entries for the already-raw slot args of `ld-jmp` (field 2) / `cold-un` (field 1) rewrites.
 (def- xa-air-r2u64-ex-raw-ids (ks m (fi i64) rmap)
@@ -394612,10 +394720,10 @@ RH U2 ^ !RH0 xA8w
                      (dr (xa-air-r2u64-ex-prep-dms (map-keys dm0) dm0 blocks rmap in-m valtbl tid0 (map) (map)))
                      (cu (xa-air-r2u64-ex-prep-crs (map-keys cr0) cr0 blocks rmap valtbl (nth 2 dr) (nth 1 dr)))
                      (rmx (xa-air-r2u64-ex-raw-ids (map-keys (car cu)) (car cu) 1 (xa-air-r2u64-ex-raw-ids (map-keys (nth 0 dr)) (nth 0 dr) 2 rmap)))
-                     (eqb (xa-air-r2u64-eqb (map-keys (nth 1 fp)) (nth 1 fp) 0 blocks blkidx hc-m (map)))
+                     (eqb (xa-air-r2u64-eqb (map-keys (nth 1 fp)) (nth 1 fp) 0 blocks blkidx def0 vb-m hc-m (map)))
                      (gp (xa-air-r2u64-gplan (map-keys (nth 1 fp)) (nth 1 fp) eqb rmap valtbl hc-m def0 (xa-air-r2u64-ucnt-blks blocks 0 nb 0 (map))
-                           (xa-air-r2u64-gvc (map-keys (nth 1 fp)) (nth 1 fp) eqb (map)) (xa-air-r2u64-eqb (map-keys (nth 2 fp)) (nth 2 fp) 1 blocks blkidx hc-m (map)) (map)))
-                     (nblks (xa-air-r2u64-ex-rw-blks blocks 0 nb blkidx rmx hc-m valtbl
+                           (xa-air-r2u64-gvc (map-keys (nth 1 fp)) (nth 1 fp) eqb (map)) (xa-air-r2u64-eqb (map-keys (nth 2 fp)) (nth 2 fp) 1 blocks blkidx def0 vb-m hc-m (map)) (map)))
+                     (nblks (xa-air-r2u64-ex-rw-blks blocks 0 nb blkidx rmap rmx hc-m valtbl
                               (car gp) (cdr ir) (cdr gp) (nth 2 gr) (nth 0 dr) (car cu) (cdr cu) nil)))
                 (xa-air-opt-drop-dead-bp-fn (xa-air-opt-l-fn-core (xa-air-opt-rebuild-fn fn nblks)))))))))))
 ;; True when edge `p -> b` dominates `b` (`idom[b] == p`, single arm of `p` enters `b`, all other preds are back-edges).
@@ -394925,6 +395033,10 @@ RH U2 ^ !RH0 xA8w
                (xa-air-r2u64-f61-hot-is iv (fx+ i 1) n (put raw-m d0 (list 'var sr)) fx1 (put fit61-m sr t)
                  (if (null sk) sm0 (put sm0 sk sr)) subst fact-m valtbl (cdr fr) (cons ins (cons ni pfx)) t)))))
         (t (xa-air-r2u64-f61-hot-is iv (fx+ i 1) n raw-m fx1 fit61-m sm0 subst fact-m valtbl tid keep (or chg schg)))))))
+;; True when every incoming edge in `es` comes from a distinct predecessor block id.
+(def- xa-air-r2u64-uniq-preds-p (es seen)
+  (cond ((null es) t) ((has seen (car (car es))) nil)
+        (t (xa-air-r2u64-uniq-preds-p (cdr es) (put seen (car (car es)) t)))))
 ;; RPO walk for Sub-Pass 3 (`fit61` raw-`i64` unboxing across dominator tree, joins, selects, and cold remat).
 (def- xa-air-r2u64-f61-rpo (rpo (blocks vec) blkidx in-m idom inst-tgts fact-m def-m fit61-m kt-m m8-e fx-e kve raw-e0 fix-e0 valtbl
                             ex-raw ex-fix ex-sel aps eapp prep-m edits subst (tid i64) chg)
@@ -394942,7 +395054,8 @@ RH U2 ^ !RH0 xA8w
            (kvp (if (and ed (fx= p 0)) (get kve b) nil)) (rk (if (null kvp) (cons r1 f1) (xa-air-r2u64-f61-apply-kve kvp r1 f1)))
            (r2 (car rk)) (f2 (cdr rk))
            (do-join (and (fx> b 0) (not cold-p) (not (xa-air-v-has-attr-p bat "handler")) (not (xa-air-v-has-attr-p bat "loop-header"))
-                         (not (has inst-tgts bn)) (pairp es) (pairp (cdr es)) (pairp (xa-air-blk-params blk)) (xa-air-r2u64-all-preds-vis es ex-fix)))
+                         (not (has inst-tgts bn)) (pairp es) (pairp (cdr es)) (pairp (xa-air-blk-params blk))
+                         (xa-air-r2u64-uniq-preds-p es (map)) (xa-air-r2u64-all-preds-vis es ex-fix)))
            (jr (if do-join (xa-air-r2u64-f61-join-ps (xa-air-blk-params blk) 0 b es blocks fact-m ex-raw ex-fix valtbl r2 f2 aps eapp prep-m tid nil)
                  (list r2 f2 aps eapp prep-m tid nil)))
            (r3 (nth 0 jr)) (f3 (nth 1 jr)) (aps1 (nth 2 jr)) (eapp1 (nth 3 jr)) (prep1 (nth 4 jr)) (tid1 (nth 5 jr)) (jchg (nth 6 jr))
@@ -394971,7 +395084,12 @@ RH U2 ^ !RH0 xA8w
         ((and (eq tg 'sw-arm) (eq (xa-air-v-op-tag (nth 2 op)) 'blk-ref))
          (xa-air-r2u64-app-tops (cdr ops) b blkidx eapp (cons (list 'sw-arm (nth 1 op) (xa-air-r2u64-app-bref (nth 2 op) b blkidx eapp)) acc)))
         (t (xa-air-r2u64-app-tops (cdr ops) b blkidx eapp (cons op acc)))))))
-;; Applies `edits`, `aps`, `head0` (blk 0 prepend), `prep-m` (pre-term insts), and `eapp` to `blocks`.
+;; Inserts reversed `h0` immediately after any leading pinned ops (`h.refine`, etc.) of `l0`.
+(def- xa-air-r2u64-ins-after-pin (l0 h0 pin-acc)
+  (if (and (pairp l0) (xa-air-r1-pinned-inst-p (car l0)))
+    (xa-air-r2u64-ins-after-pin (cdr l0) h0 (cons (car l0) pin-acc))
+    (xa-append-fast (reverse pin-acc) (xa-append-fast (reverse h0) l0))))
+;; Applies `edits`, `aps`, `head0` (blk 0 prepend after pinned prefix), `prep-m` (pre-term insts), and `eapp` to `blocks`.
 (def- xa-air-r2u64-f61-apply ((blocks vec) (b i64) (nb i64) blkidx edits aps head0 prep-m eapp acc)
   (if (fx>= b nb) (xa-air-list-to-vec (reverse acc))
     (let* ((b0 (if (has edits b) (get edits b) (vec-ref blocks b))) (ap (get aps b))
@@ -394979,7 +395097,7 @@ RH U2 ^ !RH0 xA8w
            (h0 (if (fx= b 0) head0 nil)) (pr (get prep-m b)) (iv0 (xa-air-blk-insts b0))
            (iv1 (if (and (null h0) (null pr)) iv0
                   (let* ((l0 (reverse (xa-air-opt-gvn-prefix iv0 0 (vec-len iv0) nil)))
-                         (l1 (if (null h0) l0 (xa-append-fast (reverse h0) l0))))
+                         (l1 (if (null h0) l0 (xa-air-r2u64-ins-after-pin l0 h0 nil))))
                     (xa-air-list-to-vec (if (null pr) l1 (xa-append-fast l1 (reverse pr)))))))
            (tm0 (xa-air-blk-term b0)) (tm1 (if (or (null tm0) (fx= (map-len eapp) 0)) tm0
                   (xa-air-mk-term (xa-air-term-op tm0) (xa-air-r2u64-app-tops (xa-air-term-args tm0) b blkidx eapp nil)
@@ -395009,6 +395127,40 @@ RH U2 ^ !RH0 xA8w
                          (f0 (xa-air-opt-l-cfg-dce (xa-air-opt-rebuild-fn fn (if (fx= (map-len sm) 0) b0 (xa-air-opt-apply-subst-blks b0 0 nb sm nil)))))
                          (f1 (if has-m8 (xa-air-opt-l-cfg-dce (xa-air-opt-l-sr f0)) f0)))
                     (xa-air-opt-l-cfg-dce (xa-air-opt-drop-dead-bp-fn f1))))))))))))
+;; Returns source `i64` var when `vn` is defined by `(l.fix.word (var w))`, else nil.
+(def- xa-air-r2u64-fixw-src (def-m vn)
+  (let ((e (get def-m vn)))
+    (if (and (pairp e) (not (null (cdr e))) (equal (xa-air-opt-licm-opstr (xa-air-inst-op (cdr e))) "l.fix.word")
+             (pairp (xa-air-inst-args (cdr e))) (eq (xa-air-v-op-tag (car (xa-air-inst-args (cdr e)))) 'var))
+      (xa-air-v-op-arg1 (car (xa-air-inst-args (cdr e)))) nil)))
+;; True when `iv[i..n)` holds a store of `stv` targeting the exact same `(vec, idx)` as the slow `i64_vec_set` call.
+(def xa-air-r2u64-store-match-p ((iv vec) (i i64) (n i64) stv vec idx def-m vb-m hc-m)
+  (if (fx>= i n) nil
+    (let* ((ins (vec-ref iv i)) (op (xa-air-opt-licm-opstr (xa-air-inst-op ins))) (as (xa-air-inst-args ins)) (na (xa-list-len as)))
+      (cond
+        ((and (equal op "l.store") (fx= na 4) (eq (xa-air-v-op-tag (nth 3 as)) 'var) (equal (xa-air-v-op-arg1 (nth 3 as)) stv)
+              (eq (xa-air-v-op-tag (nth 1 as)) 'var) (equal (xa-air-v-op-arg1 (nth 1 as)) vec) (eq (xa-air-v-op-tag (nth 2 as)) 'imm-i))
+         (let ((d (xa-air-v-op-arg1 (nth 2 as))))
+           (and (fx>= d 11) (= (mod (fx- d 11) 8) 0) (has hc-m idx) (= (get hc-m idx) (/ (fx- d 11) 8)))))
+        ((and (equal op "l.storex") (fx= na 6) (eq (xa-air-v-op-tag (nth 5 as)) 'var) (equal (xa-air-v-op-arg1 (nth 5 as)) stv)
+              (eq (xa-air-v-op-tag (nth 1 as)) 'var) (equal (xa-air-v-op-arg1 (nth 1 as)) vec)
+              (eq (xa-air-v-op-tag (nth 2 as)) 'var) (eq (xa-air-v-op-tag (nth 3 as)) 'imm-i) (eq (xa-air-v-op-tag (nth 4 as)) 'imm-i))
+         (let* ((ixv (xa-air-v-op-arg1 (nth 2 as))) (sc (xa-air-v-op-arg1 (nth 3 as))) (d (xa-air-v-op-arg1 (nth 4 as)))
+                (w2 (xa-air-r2u64-fixw-src def-m idx)))
+           (cond ((and (fx= sc 1) (fx= d 11)) (or (equal (get vb-m ixv) idx) (equal w2 ixv)))
+                 ((and (fx= sc 1) (= (mod (fx- d 11) 8) 0) (not (null w2)))
+                  (let* ((off (fx- d 11)) (e (get def-m w2))
+                         (b2 (or (xa-air-r2u64-def-bin def-m w2 "l.add" (list 'imm-i off))
+                                 (if (and (pairp e) (not (null (cdr e))) (equal (xa-air-opt-licm-opstr (xa-air-inst-op (cdr e))) "l.sub")
+                                          (fx= (xa-list-len (xa-air-inst-args (cdr e))) 2) (eq (xa-air-v-op-tag (nth 0 (xa-air-inst-args (cdr e)))) 'var)
+                                          (equal (nth 1 (xa-air-inst-args (cdr e))) (list 'imm-i (fx- 0 off))))
+                                   (xa-air-v-op-arg1 (nth 0 (xa-air-inst-args (cdr e)))) nil))))
+                    (and (not (null b2)) (or (equal b2 ixv) (and (has vb-m b2) (has vb-m ixv) (equal (get vb-m b2) (get vb-m ixv)))))))
+                 ((and (fx= sc 8) (fx= d 11))
+                  (or (and (not (null w2)) (equal (xa-air-r2u64-def-bin def-m w2 "l.shl" '(imm-i 3)) ixv))
+                      (let ((s1 (xa-air-r2u64-def-bin def-m ixv "l.sar" '(imm-i 3)))) (and (not (null s1)) (equal (get vb-m s1) idx)))))
+                 (t nil))))
+        (t (xa-air-r2u64-store-match-p iv (fx+ i 1) n stv vec idx def-m vb-m hc-m))))))
 ;; Public entry: general-purpose raw-i64 unboxing of `i64-vec-ref`/`i32-vec-ref`/`u8-vec-ref` compare, select, phi & store loops.
 (def xa-air-opt-r2-unbox-i64-fn (fn)
   (if (or (not (xa-air-opt-loop-enabled-p fn)) (xa-air-v-has-attr-p (xa-air-fn-attrs fn) "ffi-export")) fn (->> fn
@@ -401698,7 +401850,8 @@ RH U2 ^ !RH0 xA8w
 (def xa-fncap-scan-call (hn args bnd rem funs st effctx)
   (let* ((abnd (if (or (null (xa-nth-safe 4 effctx)) (xa-fncap-ret-ctor-p hn bnd)) bnd (xa-fncap-noret bnd effctx)))
          (s1 (xa-fncap-push-exprs abnd rem args))
-         (st (xa-fncap-mark-uq-name st hn effctx)))
+         (st0 (xa-fncap-mark-uq-name st hn effctx))
+         (st (if (or (equal hn "vec-make") (equal hn "__xa_b_vec-make")) (xa-fncap-st-uniq-bit st0 16) st0)))
     (cond
       ((and (or (equal hn "__xa_b_xa-try")
                 (and (equal hn "xa-try") (null (xa-sb-has-p hn bnd)) (null (xa-sb-get-val hn funs))
@@ -404832,7 +404985,7 @@ RH U2 ^ !RH0 xA8w
           (if (symbolp hd)
             (let ((hn (str hd)))
               (cond
-                ((equal hn "with-arena") t)
+                ((or (equal hn "with-arena") (equal hn "vec-make") (equal hn "__xa_b_vec-make")) t)
                 ((equal hn "__xa_uniq")
                  (if (and (pairp args) (not (null (car args))))
                    t
@@ -410284,10 +410437,11 @@ RH U2 ^ !RH0 xA8w
          (error (cat "Type error in " (cat (vec-ref state 0) ": argument to vec-push cannot erase effect obligation")))
          (cons nil dyn)))
       (t
-       (let ((ur (xa-gtyp-compat-one tx elem dyn)))
+       (let* ((exp (xa-gtyp-bot-exp tx elem (car dyn)))
+              (ur (xa-gtyp-compat-one tx exp dyn)))
          (if (car ur)
            (let ((dyn1 (cdr ur)))
-             (cons (xa-gtyp-resolve-eval (xa-gtyp-bot-keep elem tx (car dyn1)) (car dyn1) nil) dyn1))
+             (cons (xa-gtyp-resolve-eval (xa-gtyp-bot-keep tx elem (car dyn1)) (car dyn1) nil) dyn1))
            (error (cat "Type error in " (cat (vec-ref state 0)
              (cat ": argument to vec-push expected "
                (cat (xa-gtyp-fmt-eval elem (car dyn) nil) (cat ", got " (xa-gtyp-fmt-eval tx (car dyn) nil)))))))))))))
