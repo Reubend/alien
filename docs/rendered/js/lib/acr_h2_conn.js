@@ -971,9 +971,10 @@ function acr_h2_conn__outbufWire(ob) {
 /** Return t when n more bytes still fit the batch cap (an empty batch always accepts a frame). */
 /** @param {AcrH2Conn__H2OutBuf} ob @param {bigint} n @param {bigint} cap @returns {boolean} */
 function acr_h2_conn__outbufFitsP(ob, n, cap) {
+  const cur = acr_h2_conn__h2outbufBytes(ob);
   return (
-    al_bool((acr_h2_conn__h2outbufBytes(ob) === 0n)) ||
-    al_bool((al_wrap((acr_h2_conn__h2outbufBytes(ob) + n)) <= cap))
+    al_bool((cur === 0n)) ||
+    (al_bool((n >= 0n)) && (al_bool((cur <= cap)) && al_bool((n <= al_wrap((cap - cur))))))
   );
 }
 
@@ -1270,11 +1271,11 @@ function acr_h2_conn__srvCountRst(ss) {
 /** Reset stream sid with err-code and enforce the rapid-reset / MadeYouReset flood cap. */
 /** @param {AcrH2Conn__H2SrvState} ss @param {bigint} sid @param {bigint} errCode @caps (!io !actors) @returns {(AcrH2Conn__H2SrvState | null)} */
 function acr_h2_conn__srvResetStreamChecked(ss, sid, errCode) {
-  const __xar_t18_tmp494 = acr_h2_conn__srvCountRst(ss);
-  if ((__xar_t18_tmp494 === null)) {
+  const __xar_t18_tmp495 = acr_h2_conn__srvCountRst(ss);
+  if ((__xar_t18_tmp495 === null)) {
     return null;
   } else {
-    const ss1 = __xar_t18_tmp494;
+    const ss1 = __xar_t18_tmp495;
     return acr_h2_conn__srvResetStream(ss1, sid, errCode);
   }
 }
@@ -1389,11 +1390,11 @@ function acr_h2_conn__srvNoteOpen(ss) {
  */
 /** @param {AcrH2Conn__H2SrvState} ss @param {bigint} sid @caps (!io !actors) @returns {(AcrH2Conn__H2SrvState | null)} */
 function acr_h2_conn__srvOnRst(ss, sid) {
-  const __xar_t18_tmp494 = acr_h2_conn__srvCountRst(ss);
-  if ((__xar_t18_tmp494 === null)) {
+  const __xar_t18_tmp495 = acr_h2_conn__srvCountRst(ss);
+  if ((__xar_t18_tmp495 === null)) {
     return null;
   } else {
-    const ss1 = __xar_t18_tmp494;
+    const ss1 = __xar_t18_tmp495;
     send(acr_h2_conn__h2srvstateWriter(ss1), AcrH2Conn__H2WCancelStream(sid));
     return acr_h2_conn__srvWorkerCancel(acr_h2_conn__h2srvstateWithActive(
       acr_h2_conn__srvDropStream(ss1, sid),
@@ -1806,11 +1807,11 @@ function acr_h2_conn__respStripEarlyHints(headers) {
 /** @param {Pid<AcrH2Conn__H2WriterCmd>} writer @param {bigint} sid @param {bigint} status @param {ReadonlyMap<string, string>} headers @param {string} body @caps !actors @returns {boolean} */
 function acr_h2_conn__srvSendResp(writer, sid, status, headers, body) {
   {
-    const __xar_t18_tmp494 = acr_h2_conn__respEarlyHintsInfo(status, headers);
-    if ((__xar_t18_tmp494 === null)) {
+    const __xar_t18_tmp495 = acr_h2_conn__respEarlyHintsInfo(status, headers);
+    if ((__xar_t18_tmp495 === null)) {
       null;
     } else {
-      const info = __xar_t18_tmp494;
+      const info = __xar_t18_tmp495;
       send(writer, AcrH2Conn__H2WSendInfo(sid, info));
     }
   }

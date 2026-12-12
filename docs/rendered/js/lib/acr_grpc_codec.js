@@ -81,13 +81,27 @@ function acr_grpc_codec__imin(a, b) {
   }
 }
 
-/** Convert a monotonic deadline to a receive timeout without expiring early. */
+/** Convert a monotonic deadline to a receive timeout without expiring early or wrapping 61-bit fixnums. */
 /** @param {bigint} deadline @param {bigint} now @returns {bigint} */
 function acr_grpc_codec__msUntil(deadline, now) {
   if ((deadline <= now)) {
     return 0n;
+  } else if (((deadline >= 0n) && (now < 0n))) {
+    const d1 = al_wrap(al_div(deadline, 1000000n));
+    const r1 = al_mod(deadline, 1000000n);
+    const a2 = al_wrap((-1n - now));
+    const q2 = al_wrap(al_div(a2, 1000000n));
+    const r2 = al_wrap((al_mod(a2, 1000000n) + 1n));
+    const rs = al_wrap((r1 + r2));
+    return al_wrap((al_wrap((d1 + q2)) + ((rs === 0n) ? 0n : ((rs <= 1000000n) ? 1n : 2n))));
   } else {
-    return acr_grpc_codec__ceilDiv(al_wrap((deadline - now)), 1000000n);
+    const diff = al_wrap((deadline - now));
+    const q = al_wrap(al_div(diff, 1000000n));
+    if ((al_mod(diff, 1000000n) === 0n)) {
+      return q;
+    } else {
+      return al_wrap((q + 1n));
+    }
   }
 }
 

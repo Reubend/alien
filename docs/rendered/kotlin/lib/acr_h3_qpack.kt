@@ -104,7 +104,7 @@ object AcrH3Qpack {
     // Decode a string literal whose H bit is bit n of the first byte, enforcing max-out decoded bytes.
     // Rejects Huffman strings when allow-huff is nil, and rejects invalid RFC 7541 padding/EOS when t.
     fun qpackDecodeStr(s: String, off: Long, n: Long, allowHuff: Boolean, ht: Huff.Hufftable?, maxOut: Long): Pair<String, Long>? {
-        if (off < 0L || off >= s.length) {
+        if (off < 0L || off >= s.length || n < 1L || n > 7L) {
             return null
         } else {
             val hbit = !((byte(s, off) and (1L shl n)) == 0L)
@@ -944,37 +944,47 @@ object AcrH3Qpack {
 
     // RFC 9204 Section 4.5.1.1 wire decoding of Encoded Insert Count; returns decoded RIC >= 0, or -1 on error.
     fun qpackDecodeRic(maxCap: Long, totalInserts: Long, encRic: Long): Long {
-        if (encRic == 0L) {
-            return 0L
-        } else {
-            val me = maxCap / 32L
-            if (me <= 0L) {
+        when {
+            encRic == 0L -> {
+                return 0L
+            }
+            (maxCap < 0L || totalInserts < 0L) -> {
                 return -1L
-            } else {
-                val fr = 2L * me
-                if (encRic < 0L || encRic > fr) {
+            }
+            else -> {
+                val me = maxCap / 32L
+                if (me <= 0L || totalInserts > (1152921504606846975L - me)) {
                     return -1L
                 } else {
-                    val maxv = totalInserts + me
-                    val maxw = (maxv / fr) * fr
-                    val r0 = maxw + (encRic - 1L)
-                    when {
-                        r0 <= maxv -> {
-                            if (r0 == 0L) {
-                                return -1L
-                            } else {
-                                return r0
-                            }
-                        }
-                        r0 <= fr -> {
+                    val fr = 2L * me
+                    if (encRic < 0L || encRic > fr) {
+                        return -1L
+                    } else {
+                        val maxv = totalInserts + me
+                        val maxw = (maxv / fr) * fr
+                        if ((encRic - 1L) > (1152921504606846975L - maxw)) {
                             return -1L
-                        }
-                        else -> {
-                            val r1 = r0 - fr
-                            if (r1 <= 0L) {
-                                return -1L
-                            } else {
-                                return r1
+                        } else {
+                            val r0 = maxw + (encRic - 1L)
+                            when {
+                                r0 <= maxv -> {
+                                    if (r0 == 0L) {
+                                        return -1L
+                                    } else {
+                                        return r0
+                                    }
+                                }
+                                r0 <= fr -> {
+                                    return -1L
+                                }
+                                else -> {
+                                    val r1 = r0 - fr
+                                    if (r1 <= 0L) {
+                                        return -1L
+                                    } else {
+                                        return r1
+                                    }
+                                }
                             }
                         }
                     }

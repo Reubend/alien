@@ -18,12 +18,32 @@ imin(A, B) ->
         false -> B
     end.
 
-%% Convert a monotonic deadline to a receive timeout without expiring early.
+%% Convert a monotonic deadline to a receive timeout without expiring early or wrapping 61-bit fixnums.
 % -spec ms_until(integer(), integer()) -> integer().
 ms_until(Deadline, Now) ->
     case (Deadline =< Now) of
         true -> 0;
-        false -> ceil_div(al_wrap((Deadline - Now)), 1000000)
+        false -> case ((Deadline >= 0) andalso (Now < 0)) of
+            true -> D1 = al_wrap(al_div(Deadline, 1000000)),
+            R1 = al_mod(Deadline, 1000000),
+            A2 = al_wrap((-1 - Now)),
+            Q2 = al_wrap(al_div(A2, 1000000)),
+            R2 = al_wrap((al_mod(A2, 1000000) + 1)),
+            Rs = al_wrap((R1 + R2)),
+            al_wrap((al_wrap((D1 + Q2)) + case (Rs =:= 0) of
+    true -> 0;
+    false -> case (Rs =< 1000000) of
+        true -> 1;
+        false -> 2
+    end
+end));
+            false -> Diff = al_wrap((Deadline - Now)),
+            Q = al_wrap(al_div(Diff, 1000000)),
+            case (al_mod(Diff, 1000000) =:= 0) of
+                true -> Q;
+                false -> al_wrap((Q + 1))
+            end
+        end
     end.
 
 %% Encode v as 4 big-endian bytes.

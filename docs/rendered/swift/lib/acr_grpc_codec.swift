@@ -17,12 +17,34 @@ enum AcrGrpcCodec {
         }
     }
 
-    /// Convert a monotonic deadline to a receive timeout without expiring early.
+    /// Convert a monotonic deadline to a receive timeout without expiring early or wrapping 61-bit fixnums.
     static func msUntil(_ deadline: Int64, _ now: Int64) -> Int64 {
         if deadline <= now {
             return 0
+        } else if (deadline >= 0 && now < 0) {
+            let d1 = deadline / 1000000
+            let r1 = deadline % 1000000
+            let a2 = -1 - now
+            let q2 = a2 / 1000000
+            let r2 = (a2 % 1000000) + 1
+            let rs = r1 + r2
+            return (d1 + q2) + ({
+                if rs == 0 {
+                    return 0
+                } else if rs <= 1000000 {
+                    return 1
+                } else {
+                    return 2
+                }
+            }())
         } else {
-            return ceilDiv(deadline - now, 1000000)
+            let diff = deadline - now
+            let q = diff / 1000000
+            if (diff % 1000000) == 0 {
+                return q
+            } else {
+                return q + 1
+            }
         }
     }
 

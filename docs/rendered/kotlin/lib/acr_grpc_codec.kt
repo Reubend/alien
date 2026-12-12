@@ -17,12 +17,42 @@ object AcrGrpcCodec {
         }
     }
 
-    // Convert a monotonic deadline to a receive timeout without expiring early.
+    // Convert a monotonic deadline to a receive timeout without expiring early or wrapping 61-bit fixnums.
     fun msUntil(deadline: Long, now: Long): Long {
-        if (deadline <= now) {
-            return 0L
-        } else {
-            return ceilDiv(deadline - now, 1000000L)
+        when {
+            deadline <= now -> {
+                return 0L
+            }
+            (deadline >= 0L && now < 0L) -> {
+                val d1 = deadline / 1000000L
+                val r1 = deadline % 1000000L
+                val a2 = -1L - now
+                val q2 = a2 / 1000000L
+                val r2 = (a2 % 1000000L) + 1L
+                val rs = r1 + r2
+                return (d1 + q2) + run {
+                    when {
+                        rs == 0L -> {
+                            0L
+                        }
+                        rs <= 1000000L -> {
+                            1L
+                        }
+                        else -> {
+                            2L
+                        }
+                    }
+                }
+            }
+            else -> {
+                val diff = deadline - now
+                val q = diff / 1000000L
+                if ((diff % 1000000L) == 0L) {
+                    return q
+                } else {
+                    return q + 1L
+                }
+            }
         }
     }
 

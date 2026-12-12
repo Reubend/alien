@@ -4143,6 +4143,18 @@ xrt_wave1_core_tail_jobs(Repo, NeedCd, EnvS) ->
         ),
         xrt_mk_job(
             'temp-cmd',
+            "o2-raw-i64vec-unbox",
+            "",
+            al_vec([
+                Repo,
+                NeedCd,
+                "o2rawi64u",
+                xrt_aln_script(Repo, "tests/multi_target/o2_raw_i64vec_unbox_test.aln", nil),
+                EnvS
+            ])
+        ),
+        xrt_mk_job(
+            'temp-cmd',
             "x64-uarch-codegen",
             "",
             al_vec([

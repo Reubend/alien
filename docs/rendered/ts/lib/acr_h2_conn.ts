@@ -856,7 +856,11 @@ export namespace acr_h2_conn {
 
   /** Return t when n more bytes still fit the batch cap (an empty batch always accepts a frame). */
   export function outbufFitsP(ob: H2OutBuf, n: bigint, cap: bigint): boolean {
-    return (al_bool((h2outbufBytes(ob) === 0n)) || al_bool((al_wrap((h2outbufBytes(ob) + n)) <= cap)));
+    const cur = h2outbufBytes(ob);
+    return (
+      al_bool((cur === 0n)) ||
+      (al_bool((n >= 0n)) && (al_bool((cur <= cap)) && al_bool((n <= al_wrap((cap - cur))))))
+    );
   }
 
   /** Return t when the batch reached its byte cap or 64 frames and must be flushed now. */
@@ -1117,11 +1121,11 @@ export namespace acr_h2_conn {
   /** Reset stream sid with err-code and enforce the rapid-reset / MadeYouReset flood cap. */
   /** @caps (!io !actors) */
   export function srvResetStreamChecked(ss: H2SrvState, sid: bigint, errCode: bigint): H2SrvState | null {
-    const __xar_t18_tmp494 = srvCountRst(ss);
-    if ((__xar_t18_tmp494 === null)) {
+    const __xar_t18_tmp495 = srvCountRst(ss);
+    if ((__xar_t18_tmp495 === null)) {
       return null;
     } else {
-      const ss1 = __xar_t18_tmp494;
+      const ss1 = __xar_t18_tmp495;
       return srvResetStream(ss1, sid, errCode);
     }
   }
@@ -1218,11 +1222,11 @@ export namespace acr_h2_conn {
    */
   /** @caps (!io !actors) */
   export function srvOnRst(ss: H2SrvState, sid: bigint): H2SrvState | null {
-    const __xar_t18_tmp494 = srvCountRst(ss);
-    if ((__xar_t18_tmp494 === null)) {
+    const __xar_t18_tmp495 = srvCountRst(ss);
+    if ((__xar_t18_tmp495 === null)) {
       return null;
     } else {
-      const ss1 = __xar_t18_tmp494;
+      const ss1 = __xar_t18_tmp495;
       send(h2srvstateWriter(ss1), H2WCancelStream(sid));
       return srvWorkerCancel(h2srvstateWithActive(srvDropStream(ss1, sid), activeClear(h2srvstateActive(ss1), sid, 1n)), sid);
     }
@@ -1584,11 +1588,11 @@ export namespace acr_h2_conn {
   /** @caps !actors */
   export function srvSendResp(writer: Pid<H2WriterCmd>, sid: bigint, status: bigint, headers: ReadonlyMap<string, string>, body: string): boolean {
     {
-      const __xar_t18_tmp494 = respEarlyHintsInfo(status, headers);
-      if ((__xar_t18_tmp494 === null)) {
+      const __xar_t18_tmp495 = respEarlyHintsInfo(status, headers);
+      if ((__xar_t18_tmp495 === null)) {
         null;
       } else {
-        const info = __xar_t18_tmp494;
+        const info = __xar_t18_tmp495;
         send(writer, H2WSendInfo(sid, info));
       }
     }

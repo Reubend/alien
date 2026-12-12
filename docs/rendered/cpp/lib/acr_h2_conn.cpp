@@ -1520,7 +1520,8 @@ struct ReadFrameRes;
 
 /// Return t when n more bytes still fit the batch cap (an empty batch always accepts a frame).
 [[nodiscard]] bool outbuf_fits_p(H2OutBuf ob, int64_t n, int64_t cap) {
-  return ((ob.bytes == int64_t{0}) || (al_fx_add(ob.bytes, n) <= cap));
+  const auto cur = ob.bytes;
+  return ((cur == int64_t{0}) || ((n >= int64_t{0}) && (cur <= cap) && (n <= al_fx_sub(cap, cur))));
 }
 
 /// Return t when the batch reached its byte cap or 64 frames and must be flushed now.
@@ -1771,11 +1772,11 @@ struct ReadFrameRes;
 /// Reset stream sid with err-code and enforce the rapid-reset / MadeYouReset flood cap.
 // effects: (!io !actors)
 [[nodiscard]] std::optional<H2SrvState> srv_reset_stream_checked(H2SrvState ss, int64_t sid, int64_t err_code) {
-  [[maybe_unused]] const auto _x_xar_t18_tmp494 = srv_count_rst(ss);
-  if (al_is_null(_x_xar_t18_tmp494)) {
+  [[maybe_unused]] const auto _x_xar_t18_tmp495 = srv_count_rst(ss);
+  if (al_is_null(_x_xar_t18_tmp495)) {
     return std::nullopt;
   } else {
-    const auto ss1 = ([]<typename T>(const T& x) { if constexpr (requires { x.has_value(); *x; }) return *x; else return x; })(_x_xar_t18_tmp494);
+    const auto ss1 = ([]<typename T>(const T& x) { if constexpr (requires { x.has_value(); *x; }) return *x; else return x; })(_x_xar_t18_tmp495);
     return srv_reset_stream(ss1, sid, err_code);
   }
 }
@@ -1883,11 +1884,11 @@ struct ReadFrameRes;
 /// (allows up to streams-opened/2 + 1000 resets per connection, matching H7 burst headroom while stopping CVE-2023-44487).
 // effects: (!io !actors)
 [[nodiscard]] std::optional<H2SrvState> srv_on_rst(H2SrvState ss, int64_t sid) {
-  [[maybe_unused]] const auto _x_xar_t18_tmp494 = srv_count_rst(ss);
-  if (al_is_null(_x_xar_t18_tmp494)) {
+  [[maybe_unused]] const auto _x_xar_t18_tmp495 = srv_count_rst(ss);
+  if (al_is_null(_x_xar_t18_tmp495)) {
     return std::nullopt;
   } else {
-    const auto ss1 = ([]<typename T>(const T& x) { if constexpr (requires { x.has_value(); *x; }) return *x; else return x; })(_x_xar_t18_tmp494);
+    const auto ss1 = ([]<typename T>(const T& x) { if constexpr (requires { x.has_value(); *x; }) return *x; else return x; })(_x_xar_t18_tmp495);
     (void)(al_send(ss1.writer, H2WCancelStream{sid}));
     return srv_worker_cancel(
       h2srvstate_with_active(
@@ -2256,11 +2257,11 @@ struct ReadFrameRes;
 // effects: !actors
 [[nodiscard]] bool srv_send_resp(AlPid<H2WriterCmd> writer, int64_t sid, int64_t status, std::unordered_map<std::string, std::string> headers, std::string body) {
   {
-    [[maybe_unused]] const auto _x_xar_t18_tmp494 = resp_early_hints_info(status, headers);
-    if (al_is_null(_x_xar_t18_tmp494)) {
+    [[maybe_unused]] const auto _x_xar_t18_tmp495 = resp_early_hints_info(status, headers);
+    if (al_is_null(_x_xar_t18_tmp495)) {
       (void)(nullptr);
     } else {
-      const auto info = ([]<typename T>(const T& x) { if constexpr (requires { x.has_value(); *x; }) return *x; else return x; })(_x_xar_t18_tmp494);
+      const auto info = ([]<typename T>(const T& x) { if constexpr (requires { x.has_value(); *x; }) return *x; else return x; })(_x_xar_t18_tmp495);
       (void)(al_send(writer, H2WSendInfo{sid, info}));
     }
   }

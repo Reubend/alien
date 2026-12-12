@@ -801,7 +801,8 @@ object AcrH2Conn {
 
     // Return t when n more bytes still fit the batch cap (an empty batch always accepts a frame).
     fun outbufFitsP(ob: H2OutBuf, n: Long, cap: Long): Boolean {
-        return (ob.bytes == 0L || (ob.bytes + n) <= cap)
+        val cur = ob.bytes
+        return (cur == 0L || (n >= 0L && cur <= cap && n <= (cap - cur)))
     }
 
     // Return t when the batch reached its byte cap or 64 frames and must be flushed now.
@@ -1034,11 +1035,11 @@ object AcrH2Conn {
     // Reset stream sid with err-code and enforce the rapid-reset / MadeYouReset flood cap.
     // !caps: (!io !actors)
     fun srvResetStreamChecked(ss: H2SrvState, sid: Long, errCode: Long): H2SrvState? {
-        val __xar_t18_tmp494 = srvCountRst(ss)
-        if ((__xar_t18_tmp494 as Any?).let { _x -> _x == null || _x == false }) {
+        val __xar_t18_tmp495 = srvCountRst(ss)
+        if ((__xar_t18_tmp495 as Any?).let { _x -> _x == null || _x == false }) {
             return null
         } else {
-            val ss1 = (__xar_t18_tmp494!!)
+            val ss1 = (__xar_t18_tmp495!!)
             return srvResetStream(ss1, sid, errCode)
         }
     }
@@ -1132,11 +1133,11 @@ object AcrH2Conn {
     // (allows up to streams-opened/2 + 1000 resets per connection, matching H7 burst headroom while stopping CVE-2023-44487).
     // !caps: (!io !actors)
     fun srvOnRst(ss: H2SrvState, sid: Long): H2SrvState? {
-        val __xar_t18_tmp494 = srvCountRst(ss)
-        if ((__xar_t18_tmp494 as Any?).let { _x -> _x == null || _x == false }) {
+        val __xar_t18_tmp495 = srvCountRst(ss)
+        if ((__xar_t18_tmp495 as Any?).let { _x -> _x == null || _x == false }) {
             return null
         } else {
-            val ss1 = (__xar_t18_tmp494!!)
+            val ss1 = (__xar_t18_tmp495!!)
             send(ss1.writer, H2WriterCmd.H2wcancelstream(sid))
             return srvWorkerCancel((srvDropStream(ss1, sid)).copy(active = activeClear(ss1.active, sid, 1L)), sid)
         }
@@ -1441,11 +1442,11 @@ object AcrH2Conn {
     // (no END_STREAM), then the final HEADERS and DATA.
     // !caps: !actors
     fun srvSendResp(writer: Any? /* pid<H2WriterCmd> */, sid: Long, status: Long, headers: Map<String, String>, body: String): Boolean {
-        val __xar_t18_tmp494 = respEarlyHintsInfo(status, headers)
-        if ((__xar_t18_tmp494 as Any?).let { _x -> _x == null || _x == false }) {
+        val __xar_t18_tmp495 = respEarlyHintsInfo(status, headers)
+        if ((__xar_t18_tmp495 as Any?).let { _x -> _x == null || _x == false }) {
             null
         } else {
-            val info = (__xar_t18_tmp494!!)
+            val info = (__xar_t18_tmp495!!)
             send(writer, H2WriterCmd.H2wsendinfo(sid, info))
         }
         send(writer, H2WriterCmd.H2wsendresp(sid, status, respStripEarlyHints(headers), body))

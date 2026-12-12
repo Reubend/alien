@@ -4294,6 +4294,18 @@ func xrtWave1CoreTailJobs(repo any, needCd any, envS any) any {
 		),
 		xrtMkJob(
 			alSym("temp-cmd"),
+			"o2-raw-i64vec-unbox",
+			"",
+			[]any{
+				repo,
+				needCd,
+				"o2rawi64u",
+				xrtAlnScript(repo, "tests/multi_target/o2_raw_i64vec_unbox_test.aln", nil),
+				envS,
+			},
+		),
+		xrtMkJob(
+			alSym("temp-cmd"),
 			"x64-uarch-codegen",
 			"",
 			[]any{

@@ -100,7 +100,7 @@ enum AcrH3Qpack {
     /// Decode a string literal whose H bit is bit n of the first byte, enforcing max-out decoded bytes.
     /// Rejects Huffman strings when allow-huff is nil, and rejects invalid RFC 7541 padding/EOS when t.
     static func qpackDecodeStr(_ s: String, _ off: Int64, _ n: Int64, _ allowHuff: Bool, _ ht: Huff.Hufftable?, _ maxOut: Int64) -> (String, Int64)? {
-        if (off < 0 || off >= Int64(s.count)) {
+        if (off < 0 || off >= Int64(s.count) || n < 1 || n > 7) {
             return nil
         } else {
             let hbit = !((byte(s, off) & (1 << n)) == 0)
@@ -744,9 +744,11 @@ enum AcrH3Qpack {
     static func qpackDecodeRic(_ maxCap: Int64, _ totalInserts: Int64, _ encRic: Int64) -> Int64 {
         if encRic == 0 {
             return 0
+        } else if (maxCap < 0 || totalInserts < 0) {
+            return -1
         } else {
             let me = maxCap / 32
-            if me <= 0 {
+            if (me <= 0 || totalInserts > (1152921504606846975 - me)) {
                 return -1
             } else {
                 let fr = 2 * me
@@ -755,21 +757,25 @@ enum AcrH3Qpack {
                 } else {
                     let maxv = totalInserts + me
                     let maxw = (maxv / fr) * fr
-                    let r0 = maxw + (encRic - 1)
-                    if r0 <= maxv {
-                        if r0 == 0 {
-                            return -1
-                        } else {
-                            return r0
-                        }
-                    } else if r0 <= fr {
+                    if (encRic - 1) > (1152921504606846975 - maxw) {
                         return -1
                     } else {
-                        let r1 = r0 - fr
-                        if r1 <= 0 {
+                        let r0 = maxw + (encRic - 1)
+                        if r0 <= maxv {
+                            if r0 == 0 {
+                                return -1
+                            } else {
+                                return r0
+                            }
+                        } else if r0 <= fr {
                             return -1
                         } else {
-                            return r1
+                            let r1 = r0 - fr
+                            if r1 <= 0 {
+                                return -1
+                            } else {
+                                return r1
+                            }
                         }
                     }
                 }

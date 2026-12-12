@@ -196,12 +196,34 @@ func imin(a int64, b int64) int64 {
 	}
 }
 
-// Convert a monotonic deadline to a receive timeout without expiring early.
+// Convert a monotonic deadline to a receive timeout without expiring early or wrapping 61-bit fixnums.
 func msUntil(deadline int64, now int64) int64 {
 	if (deadline <= now) {
 		return 0
+	} else if ((deadline >= 0) && (now < 0)) {
+		d1 := alWrap(alDiv(deadline, 1000000))
+		r1 := alMod(deadline, 1000000)
+		a2 := alWrap((-1 - now))
+		q2 := alWrap(alDiv(a2, 1000000))
+		r2 := alWrap((alMod(a2, 1000000) + 1))
+		rs := alWrap((r1 + r2))
+		return alWrap((alWrap((d1 + q2)) + func() any {
+			if (rs == 0) {
+				return 0
+			} else if (rs <= 1000000) {
+				return 1
+			} else {
+				return 2
+			}
+		}()))
 	} else {
-		return ceilDiv(alWrap((deadline - now)), 1000000)
+		diff := alWrap((deadline - now))
+		q := alWrap(alDiv(diff, 1000000))
+		if (alMod(diff, 1000000) == 0) {
+			return q
+		} else {
+			return alWrap((q + 1))
+		}
 	}
 }
 

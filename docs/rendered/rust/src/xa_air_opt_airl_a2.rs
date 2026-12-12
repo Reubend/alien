@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 182 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 203 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -20,6 +20,7 @@ fn al_vec_ref<T: Clone>(v: impl AsRef<[T]>, i: i64) -> T { let s = v.as_ref(); l
 fn al_mod(a: i64, b: i64) -> i64 { let m = a % b; if m != 0 && ((m < 0) != (b < 0)) { m + b } else { m } } // floored
 fn al_wrap(x: i64) -> i64 { (x << 3) >> 3 } // fixnum ops wrap at 61 bits
 
+/// src/xa_air_opt_airl_a2.aln -- AIR-L Allocation Coalescing and Jump Threading (companion shard of src/xa_air_opt_airl_a.aln)
 /// Allocation Coalescing (straight-line barrier-free runs, total <= YOUNG_MAX=32768)
 /// Extracts the constant 8-byte-aligned size (8..YOUNG_MAX) of an l.alloc eligible for coalescing, or -1.
 pub fn xa_air_opt_l_const_alloc_size(ins: Val) -> Val {
@@ -867,6 +868,8 @@ pub fn xa_air_opt_l_cfg_dce(fn_: Val) -> Val {
     }
 }
 
+/// Zero-live-range boolean constant folding for dominated `sandbox != 2` and `wp > 0` guards in AIR-L.
+/// Every folded predicate becomes a compile-time b1 constant without extending any SSA live range (MIR Rule R1).
 /// True for FFI runtime calls that enforce the Tier-1 `sandbox == 2` trap on entry and never mutate TC[sandbox].
 pub fn xa_air_opt_l_sbpos_rt_gated_p(rtn: Val) -> Val {
     (
@@ -3013,6 +3016,7 @@ pub fn xa_air_opt_dp_fast_sub(one: Val, op: Val, dty: Val, args: Val, facts: Val
     }
 }
 
+/// ---- Shared Closed-World Candidate & Escape Scanner (AIR-H and AIR-L) ----
 /// Mark any string/symbol name inside raw/closure data payload tree `stk` as escaped.
 // local
 fn xa_air_ipa2_scan_names(stk: Val, esc_m: Val) -> Val {
@@ -3188,6 +3192,7 @@ fn xa_air_ipa2_build_cands(fns: Val, esc_m: Val, called_m: Val, cands: Val) -> V
     }
 }
 
+/// ---- 1. Closed-World AIR-H Proper-List (`plist`) GFP ----
 /// Seed optimistic `t` for candidate val params, candidate returns, and non-handler val block params.
 // local
 fn xa_air_ipa_pl_seed_params(ps: Val, key_pfx: Val, idx: i64, pm: Val) -> Val {
@@ -3703,6 +3708,7 @@ pub fn xa_air_ipa_plist_mod(funcs: Val, data_kinds: Val) -> Val {
     }
 }
 
+/// ---- 2. Closed-World AIR-L Exact Vector Length `(len-is K)` + Interval `(range lo hi)` IPA ----
 /// True when `rtn` is a runtime vector constructor taking length `n` as arg1.
 // local
 fn xa_air_ipa_lr_make_rt_p(rtn: Val) -> Val {
@@ -4993,6 +4999,7 @@ pub fn xa_air_ipa_len_range_l_mod(fns: Val, mod_data: Val) -> Val {
     }
 }
 
+/// ---- 5. Callee-Clean x86-64 `"sv-nomv"` Promotion ----
 /// Strict allowlist of runtime entries proven single-value and `gs:[224]`-neutral (either audited `peep-rt-sv-p`
 /// or noreturn fatal traps / pure scalar `rt_w1d_vec_writable`).
 // local
@@ -5327,6 +5334,469 @@ pub fn xa_air_ipa2_soundness_st_p() -> Val {
         }
     } else {
         None
+    }
+}
+
+/// Marks vars in `ops` (edge args included) into map `m`.
+pub fn xa_air_r2u64_mark_ops(ops: Val, m: Val) -> Val {
+    if ops.is_none() {
+        m
+    } else {
+        let op = head(ops);
+        let tg = xa_air_v_op_tag(op);
+        if al_eq(tg, sym("var")) {
+            xa_air_r2u64_mark_ops(tail(ops), map_put(m, xa_air_v_op_arg1(op), true))
+        } else if al_eq(tg, sym("blk-ref")) {
+            xa_air_r2u64_mark_ops(xa_append_fast(nth(2, op), tail(ops)), m)
+        } else if al_eq(tg, sym("sw-arm")) {
+            xa_air_r2u64_mark_ops(cons(nth(2, op), tail(ops)), m)
+        } else {
+            xa_air_r2u64_mark_ops(tail(ops), m)
+        }
+    }
+}
+
+/// Collects vars consumed outside `(l.eq|l.ne X 0)` (car) and outside `(l.and X 7)` (cdr) across all blocks.
+pub fn xa_air_r2u64_tq_blks(blocks: Vec<Val>, b: i64, nb: i64, zq: Val, aq: Val) -> Val {
+    if (b >= nb) {
+        cons(zq, aq)
+    } else {
+        let blk = al_vec_ref(blocks, b);
+        let iv = xa_air_blk_insts(blk);
+        let tm = xa_air_blk_term(blk);
+        let r = xa_air_r2u64_tq_is(iv, 0, iv.len(), zq, aq);
+        let ta = (if tm.is_none() { None } else { xa_air_term_args(tm) });
+        xa_air_r2u64_tq_blks(blocks, al_wrap((b + 1)), nb, xa_air_r2u64_mark_ops(ta, head(r)), xa_air_r2u64_mark_ops(ta, tail(r)))
+    }
+}
+
+/// Instruction loop for `xa-air-r2u64-tq-blks`.
+// local
+fn xa_air_r2u64_tq_is(iv: Vec<Val>, i: i64, n: i64, zq: Val, aq: Val) -> Val {
+    if (i >= n) {
+        cons(zq, aq)
+    } else {
+        let ins = al_vec_ref(iv, i);
+        let op = xa_air_opt_licm_opstr(xa_air_inst_op(ins));
+        let as_ = xa_air_inst_args(ins);
+        let two = (xa_list_len(as_) == 2);
+        let zt = if al_truthy(&(two)) {
+            (
+                ((op == "l.eq") || (op == "l.ne")) &&
+                ((nth(0, as_) == vec![sym("imm-i"), 0]) || (nth(1, as_) == vec![sym("imm-i"), 0]))
+            )
+        } else {
+            None
+        };
+        let at = if al_truthy(&(two)) {
+            (
+                (op == "l.and") &&
+                ((nth(0, as_) == vec![sym("imm-i"), 7]) || (nth(1, as_) == vec![sym("imm-i"), 7]))
+            )
+        } else {
+            None
+        };
+        xa_air_r2u64_tq_is(iv, al_wrap((i + 1)), n, (if al_truthy(&(zt)) { zq } else { xa_air_r2u64_mark_ops(as_, zq) }), (if al_truthy(&(at)) { aq } else { xa_air_r2u64_mark_ops(as_, aq) }))
+    }
+}
+
+/// Marks web operands bad when a guard's tag word (or two-var `l.or`) feeds anything but a fixnum test.
+pub fn xa_air_r2u64_gd_bad(ks: Val, m: Val, def_m: Val, vb_m: Val, w_m: Val, tq: Val, two: i64, bad_m: Val) -> Val {
+    if ks.is_none() {
+        bad_m
+    } else {
+        let g = m.get(head(ks));
+        let andv = xa_air_r2u64_def_bin(def_m, nth(0, g), "l.eq", vec![sym("imm-i"), 0]);
+        let orv = (if (two == 1) { nth(1, g) } else { None });
+        let ok = (
+            (!andv.is_none()) &&
+            ((!head(tq).contains_key(andv)) && (orv.is_none() || (!tail(tq).contains_key(orv))))
+        );
+        let vs = (if (two == 1) { vec![nth(4, g), nth(5, g)] } else { vec![vb_m.get(head(ks))] });
+        xa_air_r2u64_gd_bad(tail(ks), m, def_m, vb_m, w_m, tq, two, (if al_truthy(&(ok)) { bad_m } else { xa_air_r2u64_gd_mark(vs, w_m, bad_m) }))
+    }
+}
+
+/// Puts every web member name of `vs` into `bad-m`.
+// local
+fn xa_air_r2u64_gd_mark(vs: Val, w_m: Val, bad_m: Val) -> Val {
+    if vs.is_none() {
+        bad_m
+    } else if ((!pairp(head(vs))) && (!head(vs).is_none()) && w_m.contains_key(head(vs))) {
+        xa_air_r2u64_gd_mark(tail(vs), w_m, map_put(bad_m, head(vs), true))
+    } else {
+        xa_air_r2u64_gd_mark(tail(vs), w_m, bad_m)
+    }
+}
+
+/// Canonical operand for arm equivalence: an `h.const` fixnum var becomes its immediate.
+// local
+fn xa_air_r2u64_cq(op: Val, hc_m: Val) -> Val {
+    if (al_eq(xa_air_v_op_tag(op), sym("var")) && hc_m.contains_key(xa_air_v_op_arg1(op))) {
+        vec![sym("imm-i"), hc_m.get(xa_air_v_op_arg1(op))]
+    } else {
+        op
+    }
+}
+
+/// True when operand `op` is `(var vn)`.
+// local
+fn xa_air_r2u64_isv(op: Val, vn: Val) -> Val {
+    ((!vn.is_none()) && (al_eq(xa_air_v_op_tag(op), sym("var")) && (xa_air_v_op_arg1(op) == vn)))
+}
+
+/// Reversed `(dst a b)` selects of arm `iv` on condition `cv`, or 'bad when the arm holds anything but pure ops, the
+/// verified store of `stv`, and generic-compare / vec-set runtime calls.
+// local
+fn xa_air_r2u64_arm_sels(iv: Vec<Val>, i: i64, n: i64, cv: Val, stv: Val, hc_m: Val, acc: Val) -> Val {
+    if (i >= n) {
+        acc
+    } else {
+        let ins = al_vec_ref(iv, i);
+        let op = xa_air_opt_licm_opstr(xa_air_inst_op(ins));
+        let as_ = xa_air_inst_args(ins);
+        let ds = xa_air_inst_dsts(ins);
+        let d0 = (if (pairp(ds) && tail(ds).is_none()) { xa_air_v_dst_name(head(ds)) } else { None });
+        let na = xa_list_len(as_);
+        let rn = if (pairp(as_) && al_eq(xa_air_v_op_tag(head(as_)), sym("imm-sym"))) {
+            xa_air_v_op_arg1(head(as_)).to_string()
+        } else {
+            ""
+        };
+        if ((!d0.is_none()) &&
+            (op == "l.select") &&
+            (na == 3) &&
+            al_truthy(&(xa_air_r2u64_isv(nth(0, as_), cv)))) {
+            xa_air_r2u64_arm_sels(iv, al_wrap((i + 1)), n, cv, stv, hc_m, cons(vec![d0, xa_air_r2u64_cq(nth(1, as_), hc_m), xa_air_r2u64_cq(nth(2, as_), hc_m)], acc))
+        } else if (((!d0.is_none()) && al_truthy(&(xa_air_r2u64_pure_op_p(op)))) ||
+            (((op == "l.storex") || (op == "l.store")) &&
+                (na > 0) &&
+                al_truthy(&(xa_air_r2u64_isv(nth(al_wrap((na - 1)), as_), stv)))) ||
+            ((!d0.is_none()) &&
+                (op == "call.rt") &&
+                ((!xa_air_r2u64_gen_cmp_op(rn).is_none()) ||
+                    (rn == "rt_fbip_i64_vec_set") ||
+                    (rn == "rt_b_i64_vec_set")))) {
+            xa_air_r2u64_arm_sels(iv, al_wrap((i + 1)), n, cv, stv, hc_m, acc)
+        } else {
+            sym("bad")
+        }
+    }
+}
+
+/// Slow-arm boolean: dst of `(l.ne (l.val.bits r) (i 7))` over a generic-compare result `r`, else nil.
+// local
+fn xa_air_r2u64_slow_bool(iv: Vec<Val>, i: i64, n: i64, r: Val, b: Val) -> Val {
+    if (i >= n) {
+        None
+    } else {
+        let ins = al_vec_ref(iv, i);
+        let op = xa_air_opt_licm_opstr(xa_air_inst_op(ins));
+        let as_ = xa_air_inst_args(ins);
+        let ds = xa_air_inst_dsts(ins);
+        let d0 = (if (pairp(ds) && tail(ds).is_none()) { xa_air_v_dst_name(head(ds)) } else { None });
+        if ((!d0.is_none()) &&
+            r.is_none() &&
+            (op == "call.rt") &&
+            pairp(as_) &&
+            al_eq(xa_air_v_op_tag(head(as_)), sym("imm-sym")) &&
+            (!xa_air_r2u64_gen_cmp_op(xa_air_v_op_arg1(head(as_)).to_string()).is_none())) {
+            xa_air_r2u64_slow_bool(iv, al_wrap((i + 1)), n, d0, b)
+        } else if ((!d0.is_none()) &&
+            b.is_none() &&
+            (op == "l.val.bits") &&
+            pairp(as_) &&
+            al_truthy(&(xa_air_r2u64_isv(head(as_), r)))) {
+            xa_air_r2u64_slow_bool(iv, al_wrap((i + 1)), n, r, d0)
+        } else if ((!d0.is_none()) &&
+            (op == "l.ne") &&
+            (xa_list_len(as_) == 2) &&
+            al_truthy(&(xa_air_r2u64_isv(nth(0, as_), b))) &&
+            (nth(1, as_) == vec![sym("imm-i"), 7])) {
+            d0
+        } else {
+            xa_air_r2u64_slow_bool(iv, al_wrap((i + 1)), n, r, b)
+        }
+    }
+}
+
+/// `(res . vec)` of the first `rt_fbip_i64_vec_set` / `rt_b_i64_vec_set` call in `iv`, else nil.
+// local
+fn xa_air_r2u64_vset_call(iv: Vec<Val>, i: i64, n: i64) -> Val {
+    if (i >= n) {
+        None
+    } else {
+        let ins = al_vec_ref(iv, i);
+        let as_ = xa_air_inst_args(ins);
+        let ds = xa_air_inst_dsts(ins);
+        if ((xa_air_opt_licm_opstr(xa_air_inst_op(ins)) == "call.rt") &&
+            pairp(ds) &&
+            tail(ds).is_none() &&
+            (xa_list_len(as_) == 4) &&
+            al_eq(xa_air_v_op_tag(head(as_)), sym("imm-sym")) &&
+            al_eq(xa_air_v_op_tag(nth(1, as_)), sym("var")) &&
+            al_truthy(&({
+                let rn = xa_air_v_op_arg1(head(as_)).to_string();
+                ((rn == "rt_fbip_i64_vec_set") || (rn == "rt_b_i64_vec_set"))
+            }))) {
+            cons(xa_air_v_dst_name(head(ds)), xa_air_v_op_arg1(nth(1, as_)))
+        } else {
+            xa_air_r2u64_vset_call(iv, al_wrap((i + 1)), n)
+        }
+    }
+}
+
+/// Pairs fast/slow selects position-wise (equal canonical arms) into `sp` (fast dst -> slow dst), or nil.
+// local
+fn xa_air_r2u64_pair_sels(fs: Val, ss: Val, sp: Val) -> Val {
+    if (fs.is_none() && ss.is_none()) {
+        sp
+    } else if (fs.is_none() || ss.is_none()) {
+        None
+    } else if ((nth(1, head(fs)) == nth(1, head(ss))) && (nth(2, head(fs)) == nth(2, head(ss)))) {
+        xa_air_r2u64_pair_sels(tail(fs), tail(ss), map_put(sp, nth(0, head(fs)), nth(0, head(ss))))
+    } else {
+        None
+    }
+}
+
+/// Operand equality across arms: canonical equality, the arm conditions, paired selects, or vec-set result vs vector.
+// local
+fn xa_air_r2u64_op_eq(f: Val, s: Val, fc: Val, sc: Val, sp: Val, vs: Val) -> Val {
+    let fv = (if al_eq(xa_air_v_op_tag(f), sym("var")) { xa_air_v_op_arg1(f) } else { None });
+    let sv = (if al_eq(xa_air_v_op_tag(s), sym("var")) { xa_air_v_op_arg1(s) } else { None });
+    (
+        (f == s) ||
+        (
+            (!fv.is_none()) &&
+            (
+                (!sv.is_none()) &&
+                (
+                    ((!fc.is_none()) && ((fv == fc) && (sv == sc))) ||
+                    (
+                        (sp.contains_key(fv) && (sp.get(fv) == sv)) ||
+                        ((!vs.is_none()) && ((sv == head(vs)) && (fv == tail(vs))))
+                    )
+                )
+            )
+        )
+    )
+}
+
+/// Edge args equal across arms; a slow `(i 0)` may feed a `pwf_` writable-flag param (a conservative flag).
+// local
+fn xa_air_r2u64_eargs_eq(fa: Val, sa: Val, ps: Val, fc: Val, sc: Val, sp: Val, vs: Val, hc_m: Val) -> Val {
+    if (fa.is_none() && sa.is_none()) {
+        true
+    } else if (fa.is_none() || sa.is_none()) {
+        None
+    } else if (al_truthy(&(xa_air_r2u64_op_eq(xa_air_r2u64_cq(head(fa), hc_m), xa_air_r2u64_cq(head(sa), hc_m), fc, sc, sp, vs))) ||
+        ((head(sa) == vec![sym("imm-i"), 0]) &&
+            pairp(ps) &&
+            al_truthy(&({
+                let pn = xa_air_v_param_name(head(ps)).to_string();
+                (
+                    (pn.len() > 4) &&
+                    ((&pn[0..4] /* approximate: byte-string sub, panics off a UTF-8 boundary */) == "pwf_")
+                )
+            })))) {
+        xa_air_r2u64_eargs_eq(tail(fa), tail(sa), (if pairp(ps) { tail(ps) } else { None }), fc, sc, sp, vs, hc_m)
+    } else {
+        None
+    }
+}
+
+/// Terminator operands equal across arms (same targets; see `xa-air-r2u64-eargs-eq` / `xa-air-r2u64-op-eq`).
+// local
+fn xa_air_r2u64_tm_eq(fo: Val, so: Val, fc: Val, sc: Val, sp: Val, vs: Val, hc_m: Val, blkidx: Val, blocks: Vec<Val>) -> Val {
+    if (fo.is_none() && so.is_none()) {
+        true
+    } else if (fo.is_none() || so.is_none()) {
+        None
+    } else if al_eq(xa_air_v_op_tag(head(fo)), sym("blk-ref")) {
+        let tb = blkidx.get(xa_air_v_op_arg1(head(fo)).to_string());
+        if (!tb.is_none()) {
+            if al_eq(xa_air_v_op_tag(head(so)), sym("blk-ref")) {
+                if (xa_air_v_op_arg1(head(fo)).to_string() == xa_air_v_op_arg1(head(so)).to_string()) {
+                    if al_truthy(&(xa_air_r2u64_eargs_eq(xa_air_v_op_arg2(head(fo)), xa_air_v_op_arg2(head(so)), xa_air_blk_params(al_vec_ref(blocks, tb)), fc, sc, sp, vs, hc_m))) {
+                        xa_air_r2u64_tm_eq(tail(fo), tail(so), fc, sc, sp, vs, hc_m, blkidx, blocks)
+                    } else {
+                        None
+                    }
+                } else {
+                    None
+                }
+            } else {
+                None
+            }
+        } else {
+            None
+        }
+    } else if al_truthy(&(xa_air_r2u64_op_eq(xa_air_r2u64_cq(head(fo), hc_m), xa_air_r2u64_cq(head(so), hc_m), fc, sc, sp, vs))) {
+        xa_air_r2u64_tm_eq(tail(fo), tail(so), fc, sc, sp, vs, hc_m, blkidx, blocks)
+    } else {
+        None
+    }
+}
+
+/// True when guard arms `fb` (fast compare `fc` / store of `stv`) and `sb` (runtime slow path) reach the same
+/// continuation once the compare/store is exact, so the guard may fold to `jump fb` (path-specialized arms, e.g. a
+/// GVN-folded `fixnump`, keep the guard).
+// local
+fn xa_air_r2u64_arms_eq_p(blocks: Vec<Val>, blkidx: Val, fb: i64, sb: i64, fc: Val, stv: Val, hc_m: Val) -> Val {
+    let fbk = al_vec_ref(blocks, fb);
+    let sbk = al_vec_ref(blocks, sb);
+    let fiv = xa_air_blk_insts(fbk);
+    let siv = xa_air_blk_insts(sbk);
+    let sc = xa_air_r2u64_slow_bool(siv, 0, siv.len(), None, None);
+    let vs = (if stv.is_none() { None } else { xa_air_r2u64_vset_call(siv, 0, siv.len()) });
+    let fs = xa_air_r2u64_arm_sels(fiv, 0, fiv.len(), fc, stv, hc_m, None);
+    let ss = xa_air_r2u64_arm_sels(siv, 0, siv.len(), sc, None, hc_m, None);
+    let ft = xa_air_blk_term(fbk);
+    let st = xa_air_blk_term(sbk);
+    let sp = if (al_eq(fs, sym("bad")) || al_eq(ss, sym("bad"))) {
+        None
+    } else {
+        xa_air_r2u64_pair_sels(fs, ss, HashMap::new())
+    };
+    if (!sp.is_none()) {
+        if (!ft.is_none()) {
+            if (!st.is_none()) {
+                if (xa_air_term_op(ft).to_string() == xa_air_term_op(st).to_string()) {
+                    if (fc.is_none() || (!sc.is_none())) {
+                        if (stv.is_none() || (!vs.is_none())) {
+                            xa_air_r2u64_tm_eq(xa_air_term_args(ft), xa_air_term_args(st), fc, sc, sp, vs, hc_m, blkidx, blocks)
+                        } else {
+                            None
+                        }
+                    } else {
+                        None
+                    }
+                } else {
+                    None
+                }
+            } else {
+                None
+            }
+        } else {
+            None
+        }
+    } else {
+        None
+    }
+}
+
+/// Guard blocks whose arms are equivalent: `b -> fb name` over `m` entries (`iset` 1 = vec-set entries).
+pub fn xa_air_r2u64_eqb(ks: Val, m: Val, iset: i64, blocks: Vec<Val>, blkidx: Val, hc_m: Val, acc: Val) -> Val {
+    if ks.is_none() {
+        acc
+    } else {
+        let e = m.get(head(ks));
+        let bo = (if (iset == 1) { 2 } else { 9 });
+        let b = nth(bo, e);
+        let fb = nth(al_wrap((bo + 1)), e);
+        let sb = nth(al_wrap((bo + 2)), e);
+        let ok = xa_air_r2u64_arms_eq_p(blocks, blkidx, fb, sb, (if (iset == 1) { None } else { nth(6, e) }), (if (iset == 1) { nth(1, e) } else { None }), hc_m);
+        xa_air_r2u64_eqb(tail(ks), m, iset, blocks, blkidx, hc_m, if al_truthy(&(ok)) {
+            map_put(acc, b, (xa_air_blk_name(al_vec_ref(blocks, fb))).to_string())
+        } else {
+            acc
+        })
+    }
+}
+
+/// True when generic-compare operand `v` is a raw web member or a proven fixnum.
+// local
+fn xa_air_r2u64_fxop_p(v: Val, rmap: Val, valtbl: Val, hc_m: Val) -> Val {
+    if (!v.is_none()) {
+        if (!pairp(v)) {
+            if rmap.contains_key(v) {
+                true
+            } else {
+                xa_air_r2u64_val_fix_p(vec![sym("var"), v], valtbl, hc_m)
+            }
+        } else {
+            None
+        }
+    } else {
+        None
+    }
+}
+
+/// Counts `(var x)` operand uses in `ops` (edge args and switch arms included) into `m`.
+// local
+fn xa_air_r2u64_ucnt_ops(ops: Val, m: Val) -> Val {
+    if ops.is_none() {
+        m
+    } else {
+        let op = head(ops);
+        let tg = xa_air_v_op_tag(op);
+        if al_eq(tg, sym("var")) {
+            let vn = xa_air_v_op_arg1(op);
+            let c = m.get(vn);
+            xa_air_r2u64_ucnt_ops(tail(ops), map_put(m, vn, (if c.is_none() { 1 } else { al_wrap((c + 1)) })))
+        } else if al_eq(tg, sym("blk-ref")) {
+            xa_air_r2u64_ucnt_ops(xa_append_fast(nth(2, op), tail(ops)), m)
+        } else if al_eq(tg, sym("sw-arm")) {
+            xa_air_r2u64_ucnt_ops(cons(nth(2, op), tail(ops)), m)
+        } else {
+            xa_air_r2u64_ucnt_ops(tail(ops), m)
+        }
+    }
+}
+
+/// Operand use counts over all instructions and terminators of `blocks[b..nb)`.
+pub fn xa_air_r2u64_ucnt_blks(blocks: Vec<Val>, b: i64, nb: i64, i: i64, m: Val) -> Val {
+    if (b >= nb) {
+        m
+    } else if (i >= (xa_air_blk_insts(al_vec_ref(blocks, b))).len()) {
+        let tm = xa_air_blk_term(al_vec_ref(blocks, b));
+        xa_air_r2u64_ucnt_blks(blocks, al_wrap((b + 1)), nb, 0, (if tm.is_none() { m } else { xa_air_r2u64_ucnt_ops(xa_air_term_args(tm), m) }))
+    } else {
+        xa_air_r2u64_ucnt_blks(blocks, b, nb, al_wrap((i + 1)), xa_air_r2u64_ucnt_ops(xa_air_inst_args(al_vec_ref(xa_air_blk_insts(al_vec_ref(blocks, b)), i)), m))
+    }
+}
+
+/// Equivalent-arm generic-compare sites per guard `eqv`.
+pub fn xa_air_r2u64_gvc(ks: Val, gc_m: Val, eqb: Val, acc: Val) -> Val {
+    if ks.is_none() {
+        acc
+    } else {
+        let e = nth(0, gc_m.get(head(ks)));
+        let c = acc.get(e);
+        xa_air_r2u64_gvc(tail(ks), gc_m, eqb, if eqb.contains_key(head(ks)) {
+            map_put(acc, e, (if c.is_none() { 1 } else { al_wrap((c + 1)) }))
+        } else {
+            acc
+        })
+    }
+}
+
+/// Guard plan over equivalent-arm compare guards: fold (`jf`: `b -> fb name`) when both operands are exact; else drop
+/// the exact operand's tag from a two-var guard (`go`: orv -> kept bits var) when its chain feeds only such branches.
+pub fn xa_air_r2u64_gplan(ks: Val, gc_m: Val, eqb: Val, rmap: Val, valtbl: Val, hc_m: Val, def_m: Val, ucnt: Val, vc: Val, jf: Val, go: Val) -> Val {
+    if ks.is_none() {
+        cons(jf, go)
+    } else {
+        let b = head(ks);
+        let e = gc_m.get(b);
+        let eqv = nth(0, e);
+        let orv = nth(1, e);
+        let f0 = xa_air_r2u64_fxop_p(nth(4, e), rmap, valtbl, hc_m);
+        let f1 = (if (nth(3, e)).is_none() { true } else { xa_air_r2u64_fxop_p(nth(5, e), rmap, valtbl, hc_m) });
+        let andv = xa_air_r2u64_def_bin(def_m, eqv, "l.eq", vec![sym("imm-i"), 0]);
+        let solo = (
+            (!andv.is_none()) &&
+            (
+                (!orv.is_none()) &&
+                ((ucnt.get(eqv) == vc.get(eqv)) && ((ucnt.get(andv) == 1) && (ucnt.get(orv) == 1)))
+            )
+        );
+        xa_air_r2u64_gplan(tail(ks), gc_m, eqb, rmap, valtbl, hc_m, def_m, ucnt, vc, if (eqb.contains_key(b) && al_truthy(&(f0)) && al_truthy(&(f1))) {
+            map_put(jf, b, eqb.get(b))
+        } else {
+            jf
+        }, (if ((!eqb.contains_key(b)) || (al_truthy(&(f0)) && al_truthy(&(f1))) || (!al_truthy(&(solo)))) { go } else { (if rmap.contains_key(nth(4, e)) { map_put(go, orv, nth(3, e)) } else { (if rmap.contains_key(nth(5, e)) { map_put(go, orv, nth(2, e)) } else { go }) }) }))
     }
 }
 

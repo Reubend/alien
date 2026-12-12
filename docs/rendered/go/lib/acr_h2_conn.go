@@ -1229,7 +1229,8 @@ func outbufWire(ob H2OutBuf) string {
 
 // Return t when n more bytes still fit the batch cap (an empty batch always accepts a frame).
 func outbufFitsP(ob H2OutBuf, n int64, cap_2 int64) bool {
-	return ((h2outbufBytes(ob) == 0) || (alWrap((h2outbufBytes(ob) + n)) <= cap_2))
+	cur := h2outbufBytes(ob)
+	return ((cur == 0) || ((n >= 0) && (cur <= cap_2) && (n <= alWrap((cap_2 - cur)))))
 }
 
 // Return t when the batch reached its byte cap or 64 frames and must be flushed now.
@@ -1485,11 +1486,11 @@ func srvCountRst(ss H2SrvState) *H2SrvState {
 // Reset stream sid with err-code and enforce the rapid-reset / MadeYouReset flood cap.
 // !caps: (!io !actors)
 func srvResetStreamChecked(ss H2SrvState, sid int64, errCode int64) *H2SrvState {
-	__xar_t18_tmp494 := srvCountRst(ss)
-	if func(x any) bool { switch p := x.(type) { case nil: return true; case bool: return !p; case *int64: return p == nil; case *int: return p == nil; case *float64: return p == nil; case *string: return p == nil; case *bool: return p == nil || !*p; case *AlSym: return p == nil; case *map[any]any: return p == nil; default: return false } }(__xar_t18_tmp494) {
+	__xar_t18_tmp495 := srvCountRst(ss)
+	if func(x any) bool { switch p := x.(type) { case nil: return true; case bool: return !p; case *int64: return p == nil; case *int: return p == nil; case *float64: return p == nil; case *string: return p == nil; case *bool: return p == nil || !*p; case *AlSym: return p == nil; case *map[any]any: return p == nil; default: return false } }(__xar_t18_tmp495) {
 		return nil
 	} else {
-		ss1 := __xar_t18_tmp494
+		ss1 := __xar_t18_tmp495
 		return srvResetStream(ss1, sid, errCode)
 	}
 }
@@ -1595,11 +1596,11 @@ func srvNoteOpen(ss H2SrvState) H2SrvState {
 // (allows up to streams-opened/2 + 1000 resets per connection, matching H7 burst headroom while stopping CVE-2023-44487).
 // !caps: (!io !actors)
 func srvOnRst(ss H2SrvState, sid int64) *H2SrvState {
-	__xar_t18_tmp494 := srvCountRst(ss)
-	if func(x any) bool { switch p := x.(type) { case nil: return true; case bool: return !p; case *int64: return p == nil; case *int: return p == nil; case *float64: return p == nil; case *string: return p == nil; case *bool: return p == nil || !*p; case *AlSym: return p == nil; case *map[any]any: return p == nil; default: return false } }(__xar_t18_tmp494) {
+	__xar_t18_tmp495 := srvCountRst(ss)
+	if func(x any) bool { switch p := x.(type) { case nil: return true; case bool: return !p; case *int64: return p == nil; case *int: return p == nil; case *float64: return p == nil; case *string: return p == nil; case *bool: return p == nil || !*p; case *AlSym: return p == nil; case *map[any]any: return p == nil; default: return false } }(__xar_t18_tmp495) {
 		return nil
 	} else {
-		ss1 := __xar_t18_tmp494
+		ss1 := __xar_t18_tmp495
 		send(h2srvstateWriter(ss1), H2WCancelStream{Sid: sid})
 		return srvWorkerCancel(
 			h2srvstateWithActive(srvDropStream(ss1, sid), activeClear(h2srvstateActive(ss1), sid, 1)),
@@ -1952,11 +1953,11 @@ func respStripEarlyHints(headers map[string]string) map[string]string {
 // !caps: !actors
 func srvSendResp(writer AlPid[H2WriterCmd], sid int64, status int64, headers map[string]string, body string) bool {
 	{
-		__xar_t18_tmp494 := respEarlyHintsInfo(status, headers)
-		if func(x any) bool { switch p := x.(type) { case nil: return true; case bool: return !p; case *int64: return p == nil; case *int: return p == nil; case *float64: return p == nil; case *string: return p == nil; case *bool: return p == nil || !*p; case *AlSym: return p == nil; case *map[any]any: return p == nil; default: return false } }(__xar_t18_tmp494) {
+		__xar_t18_tmp495 := respEarlyHintsInfo(status, headers)
+		if func(x any) bool { switch p := x.(type) { case nil: return true; case bool: return !p; case *int64: return p == nil; case *int: return p == nil; case *float64: return p == nil; case *string: return p == nil; case *bool: return p == nil || !*p; case *AlSym: return p == nil; case *map[any]any: return p == nil; default: return false } }(__xar_t18_tmp495) {
 			_ = nil
 		} else {
-			info := __xar_t18_tmp494
+			info := __xar_t18_tmp495
 			send(writer, H2WSendInfo{Sid: sid, Headers: info})
 		}
 	}

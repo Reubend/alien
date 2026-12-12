@@ -747,7 +747,8 @@ enum AcrH2Conn {
 
     /// Return t when n more bytes still fit the batch cap (an empty batch always accepts a frame).
     static func outbufFitsP(_ ob: H2OutBuf, _ n: Int64, _ cap: Int64) -> Bool {
-        return (ob.bytes == 0 || (ob.bytes + n) <= cap)
+        let cur = ob.bytes
+        return (cur == 0 || (n >= 0 && cur <= cap && n <= (cap - cur)))
     }
 
     /// Return t when the batch reached its byte cap or 64 frames and must be flushed now.
@@ -970,11 +971,11 @@ enum AcrH2Conn {
     /// Reset stream sid with err-code and enforce the rapid-reset / MadeYouReset flood cap.
     // !caps: (!io !actors)
     static func srvResetStreamChecked(_ ss: H2SrvState, _ sid: Int64, _ errCode: Int64) -> H2SrvState? {
-        let __xar_t18_tmp494 = srvCountRst(ss)
-        if ({ (_ x: Any?) -> Bool in guard let v = x else { return true }; if let b = v as? Bool { return !b }; if case Optional<Any>.none = v { return true }; return false }(__xar_t18_tmp494)) {
+        let __xar_t18_tmp495 = srvCountRst(ss)
+        if ({ (_ x: Any?) -> Bool in guard let v = x else { return true }; if let b = v as? Bool { return !b }; if case Optional<Any>.none = v { return true }; return false }(__xar_t18_tmp495)) {
             return nil
         } else {
-            let ss1 = __alienT18Unwrap(__xar_t18_tmp494)
+            let ss1 = __alienT18Unwrap(__xar_t18_tmp495)
             return srvResetStream(ss1, sid, errCode)
         }
     }
@@ -1063,11 +1064,11 @@ enum AcrH2Conn {
     /// (allows up to streams-opened/2 + 1000 resets per connection, matching H7 burst headroom while stopping CVE-2023-44487).
     // !caps: (!io !actors)
     static func srvOnRst(_ ss: H2SrvState, _ sid: Int64) -> H2SrvState? {
-        let __xar_t18_tmp494 = srvCountRst(ss)
-        if ({ (_ x: Any?) -> Bool in guard let v = x else { return true }; if let b = v as? Bool { return !b }; if case Optional<Any>.none = v { return true }; return false }(__xar_t18_tmp494)) {
+        let __xar_t18_tmp495 = srvCountRst(ss)
+        if ({ (_ x: Any?) -> Bool in guard let v = x else { return true }; if let b = v as? Bool { return !b }; if case Optional<Any>.none = v { return true }; return false }(__xar_t18_tmp495)) {
             return nil
         } else {
-            let ss1 = __alienT18Unwrap(__xar_t18_tmp494)
+            let ss1 = __alienT18Unwrap(__xar_t18_tmp495)
             send(ss1.writer, H2WriterCmd.h2wcancelstream(sid))
             return srvWorkerCancel(
                 h2srvstateWithActive(srvDropStream(ss1, sid), activeClear(ss1.active, sid, 1)),
@@ -1361,10 +1362,10 @@ enum AcrH2Conn {
     /// (no END_STREAM), then the final HEADERS and DATA.
     // !caps: !actors
     static func srvSendResp(_ writer: Any /* pid<H2WriterCmd> */, _ sid: Int64, _ status: Int64, _ headers: [String: String], _ body: String) -> Bool {
-        let __xar_t18_tmp494 = respEarlyHintsInfo(status, headers)
-        if ({ (_ x: Any?) -> Bool in guard let v = x else { return true }; if let b = v as? Bool { return !b }; if case Optional<Any>.none = v { return true }; return false }(__xar_t18_tmp494)) {
+        let __xar_t18_tmp495 = respEarlyHintsInfo(status, headers)
+        if ({ (_ x: Any?) -> Bool in guard let v = x else { return true }; if let b = v as? Bool { return !b }; if case Optional<Any>.none = v { return true }; return false }(__xar_t18_tmp495)) {
         } else {
-            let info = __alienT18Unwrap(__xar_t18_tmp494)
+            let info = __alienT18Unwrap(__xar_t18_tmp495)
             send(writer, H2WriterCmd.h2wsendinfo(sid, info))
         }
         send(writer, H2WriterCmd.h2wsendresp(sid, status, respStripEarlyHints(headers), body))

@@ -179,7 +179,7 @@ function acr_h3_qpack__qpackEncodeStr(flags, n, s, useHuff, ht) {
  */
 /** @param {string} s @param {bigint} off @param {bigint} n @param {boolean} allowHuff @param {(huff.Hufftable | null)} ht @param {bigint} maxOut @returns {([string, bigint] | null)} */
 function acr_h3_qpack__qpackDecodeStr(s, off, n, allowHuff, ht, maxOut) {
-  if (((off < 0n) || (off >= al_len(s)))) {
+  if (((off < 0n) || (off >= al_len(s)) || (n < 1n) || (n > 7n))) {
     return null;
   } else {
     const hbit = al_bool((!((al_at(s, off) & al_wrap((1n << (n & 63n)))) === 0n)));
@@ -1274,9 +1274,11 @@ function acr_h3_qpack__qpackEncodeRic(maxCap, ric) {
 function acr_h3_qpack__qpackDecodeRic(maxCap, totalInserts, encRic) {
   if ((encRic === 0n)) {
     return 0n;
+  } else if (((maxCap < 0n) || (totalInserts < 0n))) {
+    return -1n;
   } else {
     const me = al_wrap(al_div(maxCap, 32n));
-    if ((me <= 0n)) {
+    if (((me <= 0n) || (totalInserts > al_wrap((1152921504606846975n - me))))) {
       return -1n;
     } else {
       const fr = al_wrap((2n * me));
@@ -1285,21 +1287,25 @@ function acr_h3_qpack__qpackDecodeRic(maxCap, totalInserts, encRic) {
       } else {
         const maxv = al_wrap((totalInserts + me));
         const maxw = al_wrap((al_wrap(al_div(maxv, fr)) * fr));
-        const r0 = al_wrap((maxw + al_wrap((encRic - 1n))));
-        if ((r0 <= maxv)) {
-          if ((r0 === 0n)) {
-            return -1n;
-          } else {
-            return r0;
-          }
-        } else if ((r0 <= fr)) {
+        if ((al_wrap((encRic - 1n)) > al_wrap((1152921504606846975n - maxw)))) {
           return -1n;
         } else {
-          const r1 = al_wrap((r0 - fr));
-          if ((r1 <= 0n)) {
+          const r0 = al_wrap((maxw + al_wrap((encRic - 1n))));
+          if ((r0 <= maxv)) {
+            if ((r0 === 0n)) {
+              return -1n;
+            } else {
+              return r0;
+            }
+          } else if ((r0 <= fr)) {
             return -1n;
           } else {
-            return r1;
+            const r1 = al_wrap((r0 - fr));
+            if ((r1 <= 0n)) {
+              return -1n;
+            } else {
+              return r1;
+            }
           }
         }
       }

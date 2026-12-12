@@ -125,7 +125,7 @@ qpack_encode_str(Flags, N, S, UseHuff, Ht) ->
 %% Rejects Huffman strings when allow-huff is nil, and rejects invalid RFC 7541 padding/EOS when t.
 % -spec qpack_decode_str(string(), integer(), integer(), boolean(), acr_huff:hufftable() | nil, integer()) -> {string(), integer()} | nil.
 qpack_decode_str(S, Off, N, AllowHuff, Ht, MaxOut) ->
-    case ((Off < 0) orelse (Off >= al_len(S))) of
+    case ((Off < 0) orelse (Off >= al_len(S)) orelse (N < 1) orelse (N > 7)) of
         true -> nil;
         false ->
             Hbit = (not ((al_at(S, Off) band al_wrap((1 bsl (N band 63)))) =:= 0)),
@@ -679,9 +679,10 @@ qpack_encode_ric(MaxCap, Ric) ->
 qpack_decode_ric(MaxCap, TotalInserts, EncRic) ->
     case (EncRic =:= 0) of
         true -> 0;
-        false ->
-            Me = al_wrap(al_div(MaxCap, 32)),
-            case (Me =< 0) of
+        false -> case ((MaxCap < 0) orelse (TotalInserts < 0)) of
+            true -> -1;
+            false -> Me = al_wrap(al_div(MaxCap, 32)),
+            case ((Me =< 0) orelse (TotalInserts > al_wrap((1152921504606846975 - Me)))) of
                 true -> -1;
                 false ->
                     Fr = al_wrap((2 * Me)),
@@ -690,23 +691,28 @@ qpack_decode_ric(MaxCap, TotalInserts, EncRic) ->
                         false ->
                             Maxv = al_wrap((TotalInserts + Me)),
                             Maxw = al_wrap((al_wrap(al_div(Maxv, Fr)) * Fr)),
-                            R0 = al_wrap((Maxw + al_wrap((EncRic - 1)))),
-                            case (R0 =< Maxv) of
-                                true -> case (R0 =:= 0) of
-                                    true -> -1;
-                                    false -> R0
-                                end;
-                                false -> case (R0 =< Fr) of
-                                    true -> -1;
-                                    false -> R1 = al_wrap((R0 - Fr)),
-                                    case (R1 =< 0) of
-                                        true -> -1;
-                                        false -> R1
+                            case (al_wrap((EncRic - 1)) > al_wrap((1152921504606846975 - Maxw))) of
+                                true -> -1;
+                                false ->
+                                    R0 = al_wrap((Maxw + al_wrap((EncRic - 1)))),
+                                    case (R0 =< Maxv) of
+                                        true -> case (R0 =:= 0) of
+                                            true -> -1;
+                                            false -> R0
+                                        end;
+                                        false -> case (R0 =< Fr) of
+                                            true -> -1;
+                                            false -> R1 = al_wrap((R0 - Fr)),
+                                            case (R1 =< 0) of
+                                                true -> -1;
+                                                false -> R1
+                                            end
+                                        end
                                     end
-                                end
                             end
                     end
             end
+        end
     end.
 
 %% Encode Set Dynamic Table Capacity (001xxxxx, 5-bit prefix).

@@ -4948,6 +4948,18 @@ using XrtCfg = std::unordered_map<std::string, AlVal>;
     ),
     xrt_mk_job(
       al_sym("temp-cmd"),
+      "o2-raw-i64vec-unbox",
+      "",
+      std::vector<AlVal>{
+        repo,
+        need_cd,
+        "o2rawi64u",
+        xrt_aln_script(repo, "tests/multi_target/o2_raw_i64vec_unbox_test.aln", nullptr),
+        env_s,
+      }
+    ),
+    xrt_mk_job(
+      al_sym("temp-cmd"),
       "x64-uarch-codegen",
       "",
       std::vector<AlVal>{

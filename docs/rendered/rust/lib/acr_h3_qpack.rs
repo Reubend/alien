@@ -123,7 +123,7 @@ pub mod acr_h3_qpack {
     /// Decode a string literal whose H bit is bit n of the first byte, enforcing max-out decoded bytes.
     /// Rejects Huffman strings when allow-huff is nil, and rejects invalid RFC 7541 padding/EOS when t.
     pub fn qpack_decode_str(s: String, off: i64, n: i64, allow_huff: bool, ht: Option<huff::Hufftable>, max_out: i64) -> Option<(String, i64)> {
-        if ((off < 0) || (off >= s.len())) {
+        if ((off < 0) || (off >= s.len()) || (n < 1) || (n > 7)) {
             None
         } else {
             let hbit = (!((al_at(s, off) & al_wrap((1 << (n & 63)))) == 0));
@@ -1015,9 +1015,11 @@ pub mod acr_h3_qpack {
     pub fn qpack_decode_ric(max_cap: i64, total_inserts: i64, enc_ric: i64) -> i64 {
         if (enc_ric == 0) {
             0
+        } else if ((max_cap < 0) || (total_inserts < 0)) {
+            -1
         } else {
             let me = al_wrap(al_div(max_cap, 32));
-            if (me <= 0) {
+            if ((me <= 0) || (total_inserts > al_wrap((1152921504606846975 - me)))) {
                 -1
             } else {
                 let fr = al_wrap((2 * me));
@@ -1026,21 +1028,25 @@ pub mod acr_h3_qpack {
                 } else {
                     let maxv = al_wrap((total_inserts + me));
                     let maxw = al_wrap((al_wrap(al_div(maxv, fr)) * fr));
-                    let r0 = al_wrap((maxw + al_wrap((enc_ric - 1))));
-                    if (r0 <= maxv) {
-                        if (r0 == 0) {
-                            -1
-                        } else {
-                            r0
-                        }
-                    } else if (r0 <= fr) {
+                    if (al_wrap((enc_ric - 1)) > al_wrap((1152921504606846975 - maxw))) {
                         -1
                     } else {
-                        let r1 = al_wrap((r0 - fr));
-                        if (r1 <= 0) {
+                        let r0 = al_wrap((maxw + al_wrap((enc_ric - 1))));
+                        if (r0 <= maxv) {
+                            if (r0 == 0) {
+                                -1
+                            } else {
+                                r0
+                            }
+                        } else if (r0 <= fr) {
                             -1
                         } else {
-                            r1
+                            let r1 = al_wrap((r0 - fr));
+                            if (r1 <= 0) {
+                                -1
+                            } else {
+                                r1
+                            }
                         }
                     }
                 }

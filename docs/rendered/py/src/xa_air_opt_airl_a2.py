@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 182 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 203 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -34,9 +34,13 @@ def al_at(v, i):  # at: string -> byte code; negative i counts from the end (out
     return v.encode("utf-8", "surrogateescape")[i] if isinstance(v, str) else v[i]
 def al_len(v):  # len: nil -> 0, strings are byte strings (UTF-8 length), vectors/lists by element count
     return 0 if v is None else (len(v.encode("utf-8", "surrogateescape")) if isinstance(v, str) else len(v))
+def al_sub(s, i, j):  # sub: byte-string slice; bytes that are not valid UTF-8 are kept as surrogate escapes
+    if not isinstance(s, str): return s[i:j]
+    return s.encode("utf-8", "surrogateescape")[i:j].decode("utf-8", "surrogateescape")
 def al_vec_ref(v, i): return v[i]  # negative i counts from the end; out of range is an error
 def al_wrap(x): return ((x + (1 << 60)) & ((1 << 61) - 1)) - (1 << 60)  # fixnum ops wrap at 61 bits
 
+# src/xa_air_opt_airl_a2.aln -- AIR-L Allocation Coalescing and Jump Threading (companion shard of src/xa_air_opt_airl_a.aln)
 # Allocation Coalescing (straight-line barrier-free runs, total <= YOUNG_MAX=32768)
 # Extracts the constant 8-byte-aligned size (8..YOUNG_MAX) of an l.alloc eligible for coalescing, or -1.
 def xa_air_opt_l_const_alloc_size(ins):
@@ -765,6 +769,8 @@ def xa_air_opt_l_cfg_dce(fn):
     else:
         return fn
 
+# Zero-live-range boolean constant folding for dominated `sandbox != 2` and `wp > 0` guards in AIR-L.
+# Every folded predicate becomes a compile-time b1 constant without extending any SSA live range (MIR Rule R1).
 # True for FFI runtime calls that enforce the Tier-1 `sandbox == 2` trap on entry and never mutate TC[sandbox].
 def xa_air_opt_l_sbpos_rt_gated_p(rtn):
     return (
@@ -2709,6 +2715,7 @@ def xa_air_opt_dp_fast_sub(one, op, dty, args, facts, attrs, valtbl, ptr_m, add_
     else:
         return xa_air_opt_r2_dp_bw_mul_sub(op, args, valtbl, add_m0)
 
+# ---- Shared Closed-World Candidate & Escape Scanner (AIR-H and AIR-L) ----
 # Mark any string/symbol name inside raw/closure data payload tree `stk` as escaped.
 # local
 def xa_air_ipa2_scan_names(stk, esc_m):
@@ -2861,6 +2868,7 @@ def xa_air_ipa2_build_cands(fns, esc_m, called_m, cands):
             else cands
         ))
 
+# ---- 1. Closed-World AIR-H Proper-List (`plist`) GFP ----
 # Seed optimistic `t` for candidate val params, candidate returns, and non-handler val block params.
 # local
 def xa_air_ipa_pl_seed_params(ps, key_pfx, idx: int, pm):
@@ -3313,6 +3321,7 @@ def xa_air_ipa_plist_mod(funcs, data_kinds):
             else:
                 return xa_air_ipa_pl_apply_fns(funcs, rpos, cands, nth(0, fxp), nth(1, fxp), nth(2, fxp), None)
 
+# ---- 2. Closed-World AIR-L Exact Vector Length `(len-is K)` + Interval `(range lo hi)` IPA ----
 # True when `rtn` is a runtime vector constructor taking length `n` as arg1.
 # local
 def xa_air_ipa_lr_make_rt_p(rtn):
@@ -4423,6 +4432,7 @@ def xa_air_ipa_len_range_l_mod(fns, mod_data):
             else:
                 return xa_air_ipa_lr_apply_fns(fns, pris, cands, ({} if (fxp is None) else nth(0, fxp)), ({} if (fxp is None) else nth(1, fxp)), ({} if (fxp is None) else nth(2, fxp)), ({} if (fxp is None) else nth(3, fxp)), ({} if (fxp is None) else nth(4, fxp)), ({} if (fxp is None) else nth(5, fxp)), rel_m, None)
 
+# ---- 5. Callee-Clean x86-64 `"sv-nomv"` Promotion ----
 # Strict allowlist of runtime entries proven single-value and `gs:[224]`-neutral (either audited `peep-rt-sv-p`
 # or noreturn fatal traps / pure scalar `rt_w1d_vec_writable`).
 # local
@@ -4725,4 +4735,414 @@ def xa_air_ipa2_soundness_st_p():
         if (not (pblk is None))
         else None
     )
+
+# Marks vars in `ops` (edge args included) into map `m`.
+def xa_air_r2u64_mark_ops(ops, m):
+    if (ops is None):
+        return m
+    else:
+        op = head(ops)
+        tg = xa_air_v_op_tag(op)
+        if al_eq(tg, sym("var")):
+            return xa_air_r2u64_mark_ops(tail(ops), map_put(m, xa_air_v_op_arg1(op), True))
+        elif al_eq(tg, sym("blk-ref")):
+            return xa_air_r2u64_mark_ops(xa_append_fast(nth(2, op), tail(ops)), m)
+        elif al_eq(tg, sym("sw-arm")):
+            return xa_air_r2u64_mark_ops(cons(nth(2, op), tail(ops)), m)
+        else:
+            return xa_air_r2u64_mark_ops(tail(ops), m)
+
+# Collects vars consumed outside `(l.eq|l.ne X 0)` (car) and outside `(l.and X 7)` (cdr) across all blocks.
+def xa_air_r2u64_tq_blks(blocks: list[Any], b: int, nb: int, zq, aq):
+    if (b >= nb):
+        return cons(zq, aq)
+    else:
+        blk = al_vec_ref(blocks, b)
+        iv = xa_air_blk_insts(blk)
+        tm = xa_air_blk_term(blk)
+        r = xa_air_r2u64_tq_is(iv, 0, al_len(iv), zq, aq)
+        ta = (None if (tm is None) else xa_air_term_args(tm))
+        return xa_air_r2u64_tq_blks(blocks, al_wrap((b + 1)), nb, xa_air_r2u64_mark_ops(ta, head(r)), xa_air_r2u64_mark_ops(ta, tail(r)))
+
+# Instruction loop for `xa-air-r2u64-tq-blks`.
+# local
+def xa_air_r2u64_tq_is(iv: list[Any], i: int, n: int, zq, aq):
+    if (i >= n):
+        return cons(zq, aq)
+    else:
+        ins = al_vec_ref(iv, i)
+        op = xa_air_opt_licm_opstr(xa_air_inst_op(ins))
+        as_ = xa_air_inst_args(ins)
+        two = al_bool(al_num_eq(xa_list_len(as_), 2))
+        zt = (
+            (
+                (al_equal(op, "l.eq") or al_equal(op, "l.ne")) and
+                (al_equal(nth(0, as_), [sym("imm-i"), 0]) or al_equal(nth(1, as_), [sym("imm-i"), 0]))
+            )
+            if al_truthy(two)
+            else None
+        )
+        at = (
+            (
+                al_equal(op, "l.and") and
+                (al_equal(nth(0, as_), [sym("imm-i"), 7]) or al_equal(nth(1, as_), [sym("imm-i"), 7]))
+            )
+            if al_truthy(two)
+            else None
+        )
+        return xa_air_r2u64_tq_is(iv, al_wrap((i + 1)), n, (zq if al_truthy(zt) else xa_air_r2u64_mark_ops(as_, zq)), (aq if al_truthy(at) else xa_air_r2u64_mark_ops(as_, aq)))
+
+# Marks web operands bad when a guard's tag word (or two-var `l.or`) feeds anything but a fixnum test.
+def xa_air_r2u64_gd_bad(ks, m, def_m, vb_m, w_m, tq, two: int, bad_m):
+    if (ks is None):
+        return bad_m
+    else:
+        g = m.get(head(ks))
+        andv = xa_air_r2u64_def_bin(def_m, nth(0, g), "l.eq", [sym("imm-i"), 0])
+        orv = (nth(1, g) if al_num_eq(two, 1) else None)
+        ok = (
+            al_bool((not (andv is None))) and
+            (
+                al_bool((not (andv in head(tq)))) and
+                (al_bool((orv is None)) or al_bool((not (orv in tail(tq)))))
+            )
+        )
+        vs = ([nth(4, g), nth(5, g)] if al_num_eq(two, 1) else [vb_m.get(head(ks))])
+        return xa_air_r2u64_gd_bad(tail(ks), m, def_m, vb_m, w_m, tq, two, (bad_m if al_truthy(ok) else xa_air_r2u64_gd_mark(vs, w_m, bad_m)))
+
+# Puts every web member name of `vs` into `bad-m`.
+# local
+def xa_air_r2u64_gd_mark(vs, w_m, bad_m):
+    if (vs is None):
+        return bad_m
+    elif ((not pairp(head(vs))) and (not (head(vs) is None)) and (head(vs) in w_m)):
+        return xa_air_r2u64_gd_mark(tail(vs), w_m, map_put(bad_m, head(vs), True))
+    else:
+        return xa_air_r2u64_gd_mark(tail(vs), w_m, bad_m)
+
+# Canonical operand for arm equivalence: an `h.const` fixnum var becomes its immediate.
+# local
+def xa_air_r2u64_cq(op, hc_m):
+    if (al_eq(xa_air_v_op_tag(op), sym("var")) and (xa_air_v_op_arg1(op) in hc_m)):
+        return [sym("imm-i"), hc_m.get(xa_air_v_op_arg1(op))]
+    else:
+        return op
+
+# True when operand `op` is `(var vn)`.
+# local
+def xa_air_r2u64_isv(op, vn):
+    return (
+        al_bool((not (vn is None))) and
+        (al_eq(xa_air_v_op_tag(op), sym("var")) and al_equal(xa_air_v_op_arg1(op), vn))
+    )
+
+# Reversed `(dst a b)` selects of arm `iv` on condition `cv`, or 'bad when the arm holds anything but pure ops, the
+# verified store of `stv`, and generic-compare / vec-set runtime calls.
+# local
+def xa_air_r2u64_arm_sels(iv: list[Any], i: int, n: int, cv, stv, hc_m, acc):
+    if (i >= n):
+        return acc
+    else:
+        ins = al_vec_ref(iv, i)
+        op = xa_air_opt_licm_opstr(xa_air_inst_op(ins))
+        as_ = xa_air_inst_args(ins)
+        ds = xa_air_inst_dsts(ins)
+        d0 = (xa_air_v_dst_name(head(ds)) if (pairp(ds) and (tail(ds) is None)) else None)
+        na = xa_list_len(as_)
+        rn = (
+            str(xa_air_v_op_arg1(head(as_)))
+            if (pairp(as_) and al_eq(xa_air_v_op_tag(head(as_)), sym("imm-sym")))
+            else ""
+        )
+        if ((not (d0 is None)) and
+            al_equal(op, "l.select") and
+            al_num_eq(na, 3) and
+            al_truthy(xa_air_r2u64_isv(nth(0, as_), cv))):
+            return xa_air_r2u64_arm_sels(iv, al_wrap((i + 1)), n, cv, stv, hc_m, cons([d0, xa_air_r2u64_cq(nth(1, as_), hc_m), xa_air_r2u64_cq(nth(2, as_), hc_m)], acc))
+        elif (((not (d0 is None)) and al_truthy(xa_air_r2u64_pure_op_p(op))) or
+            ((al_equal(op, "l.storex") or al_equal(op, "l.store")) and
+                (na > 0) and
+                al_truthy(xa_air_r2u64_isv(nth(al_wrap((na - 1)), as_), stv))) or
+            ((not (d0 is None)) and
+                al_equal(op, "call.rt") and
+                ((not (xa_air_r2u64_gen_cmp_op(rn) is None)) or
+                    al_equal(rn, "rt_fbip_i64_vec_set") or
+                    al_equal(rn, "rt_b_i64_vec_set")))):
+            return xa_air_r2u64_arm_sels(iv, al_wrap((i + 1)), n, cv, stv, hc_m, acc)
+        else:
+            return sym("bad")
+
+# Slow-arm boolean: dst of `(l.ne (l.val.bits r) (i 7))` over a generic-compare result `r`, else nil.
+# local
+def xa_air_r2u64_slow_bool(iv: list[Any], i: int, n: int, r, b):
+    if (i >= n):
+        return None
+    else:
+        ins = al_vec_ref(iv, i)
+        op = xa_air_opt_licm_opstr(xa_air_inst_op(ins))
+        as_ = xa_air_inst_args(ins)
+        ds = xa_air_inst_dsts(ins)
+        d0 = (xa_air_v_dst_name(head(ds)) if (pairp(ds) and (tail(ds) is None)) else None)
+        if ((not (d0 is None)) and
+            (r is None) and
+            al_equal(op, "call.rt") and
+            pairp(as_) and
+            al_eq(xa_air_v_op_tag(head(as_)), sym("imm-sym")) and
+            (not (xa_air_r2u64_gen_cmp_op(str(xa_air_v_op_arg1(head(as_)))) is None))):
+            return xa_air_r2u64_slow_bool(iv, al_wrap((i + 1)), n, d0, b)
+        elif ((not (d0 is None)) and
+            (b is None) and
+            al_equal(op, "l.val.bits") and
+            pairp(as_) and
+            al_truthy(xa_air_r2u64_isv(head(as_), r))):
+            return xa_air_r2u64_slow_bool(iv, al_wrap((i + 1)), n, r, d0)
+        elif ((not (d0 is None)) and
+            al_equal(op, "l.ne") and
+            al_num_eq(xa_list_len(as_), 2) and
+            al_truthy(xa_air_r2u64_isv(nth(0, as_), b)) and
+            al_equal(nth(1, as_), [sym("imm-i"), 7])):
+            return d0
+        else:
+            return xa_air_r2u64_slow_bool(iv, al_wrap((i + 1)), n, r, b)
+
+# `(res . vec)` of the first `rt_fbip_i64_vec_set` / `rt_b_i64_vec_set` call in `iv`, else nil.
+# local
+def xa_air_r2u64_vset_call(iv: list[Any], i: int, n: int):
+    if (i >= n):
+        return None
+    else:
+        ins = al_vec_ref(iv, i)
+        as_ = xa_air_inst_args(ins)
+        ds = xa_air_inst_dsts(ins)
+        if (al_equal(xa_air_opt_licm_opstr(xa_air_inst_op(ins)), "call.rt") and
+            pairp(ds) and
+            (tail(ds) is None) and
+            al_num_eq(xa_list_len(as_), 4) and
+            al_eq(xa_air_v_op_tag(head(as_)), sym("imm-sym")) and
+            al_eq(xa_air_v_op_tag(nth(1, as_)), sym("var")) and
+            al_truthy((
+                lambda rn:
+                    (al_equal(rn, "rt_fbip_i64_vec_set") or al_equal(rn, "rt_b_i64_vec_set"))
+            )(str(xa_air_v_op_arg1(head(as_)))))):
+            return cons(xa_air_v_dst_name(head(ds)), xa_air_v_op_arg1(nth(1, as_)))
+        else:
+            return xa_air_r2u64_vset_call(iv, al_wrap((i + 1)), n)
+
+# Pairs fast/slow selects position-wise (equal canonical arms) into `sp` (fast dst -> slow dst), or nil.
+# local
+def xa_air_r2u64_pair_sels(fs, ss, sp):
+    if ((fs is None) and (ss is None)):
+        return sp
+    elif ((fs is None) or (ss is None)):
+        return None
+    elif (al_equal(nth(1, head(fs)), nth(1, head(ss))) and al_equal(nth(2, head(fs)), nth(2, head(ss)))):
+        return xa_air_r2u64_pair_sels(tail(fs), tail(ss), map_put(sp, nth(0, head(fs)), nth(0, head(ss))))
+    else:
+        return None
+
+# Operand equality across arms: canonical equality, the arm conditions, paired selects, or vec-set result vs vector.
+# local
+def xa_air_r2u64_op_eq(f, s, fc, sc, sp, vs):
+    fv = (xa_air_v_op_arg1(f) if al_eq(xa_air_v_op_tag(f), sym("var")) else None)
+    sv = (xa_air_v_op_arg1(s) if al_eq(xa_air_v_op_tag(s), sym("var")) else None)
+    return (
+        al_equal(f, s) or
+        (
+            al_bool((not (fv is None))) and
+            (
+                al_bool((not (sv is None))) and
+                (
+                    (al_bool((not (fc is None))) and (al_equal(fv, fc) and al_equal(sv, sc))) or
+                    (
+                        (al_bool((fv in sp)) and al_equal(sp.get(fv), sv)) or
+                        (al_bool((not (vs is None))) and (al_equal(sv, head(vs)) and al_equal(fv, tail(vs))))
+                    )
+                )
+            )
+        )
+    )
+
+# Edge args equal across arms; a slow `(i 0)` may feed a `pwf_` writable-flag param (a conservative flag).
+# local
+def xa_air_r2u64_eargs_eq(fa, sa, ps, fc, sc, sp, vs, hc_m):
+    if ((fa is None) and (sa is None)):
+        return True
+    elif ((fa is None) or (sa is None)):
+        return None
+    elif (al_truthy(xa_air_r2u64_op_eq(xa_air_r2u64_cq(head(fa), hc_m), xa_air_r2u64_cq(head(sa), hc_m), fc, sc, sp, vs)) or
+        (al_equal(head(sa), [sym("imm-i"), 0]) and
+            pairp(ps) and
+            al_truthy((
+                lambda pn:
+                    (al_bool((al_len(pn) > 4)) and al_equal(al_sub(pn, 0, 4), "pwf_"))
+            )(str(xa_air_v_param_name(head(ps))))))):
+        return xa_air_r2u64_eargs_eq(tail(fa), tail(sa), (tail(ps) if pairp(ps) else None), fc, sc, sp, vs, hc_m)
+    else:
+        return None
+
+# Terminator operands equal across arms (same targets; see `xa-air-r2u64-eargs-eq` / `xa-air-r2u64-op-eq`).
+# local
+def xa_air_r2u64_tm_eq(fo, so, fc, sc, sp, vs, hc_m, blkidx, blocks: list[Any]):
+    if ((fo is None) and (so is None)):
+        return True
+    elif ((fo is None) or (so is None)):
+        return None
+    elif al_eq(xa_air_v_op_tag(head(fo)), sym("blk-ref")):
+        tb = blkidx.get(str(xa_air_v_op_arg1(head(fo))))
+        return (
+            (
+                (
+                    (
+                        xa_air_r2u64_tm_eq(tail(fo), tail(so), fc, sc, sp, vs, hc_m, blkidx, blocks)
+                        if al_truthy(xa_air_r2u64_eargs_eq(xa_air_v_op_arg2(head(fo)), xa_air_v_op_arg2(head(so)), xa_air_blk_params(al_vec_ref(blocks, tb)), fc, sc, sp, vs, hc_m))
+                        else None
+                    )
+                    if al_equal(str(xa_air_v_op_arg1(head(fo))), str(xa_air_v_op_arg1(head(so))))
+                    else None
+                )
+                if al_eq(xa_air_v_op_tag(head(so)), sym("blk-ref"))
+                else None
+            )
+            if (not (tb is None))
+            else None
+        )
+    elif al_truthy(xa_air_r2u64_op_eq(xa_air_r2u64_cq(head(fo), hc_m), xa_air_r2u64_cq(head(so), hc_m), fc, sc, sp, vs)):
+        return xa_air_r2u64_tm_eq(tail(fo), tail(so), fc, sc, sp, vs, hc_m, blkidx, blocks)
+    else:
+        return None
+
+# True when guard arms `fb` (fast compare `fc` / store of `stv`) and `sb` (runtime slow path) reach the same
+# continuation once the compare/store is exact, so the guard may fold to `jump fb` (path-specialized arms, e.g. a
+# GVN-folded `fixnump`, keep the guard).
+# local
+def xa_air_r2u64_arms_eq_p(blocks: list[Any], blkidx, fb: int, sb: int, fc, stv, hc_m):
+    fbk = al_vec_ref(blocks, fb)
+    sbk = al_vec_ref(blocks, sb)
+    fiv = xa_air_blk_insts(fbk)
+    siv = xa_air_blk_insts(sbk)
+    sc = xa_air_r2u64_slow_bool(siv, 0, al_len(siv), None, None)
+    vs = (None if (stv is None) else xa_air_r2u64_vset_call(siv, 0, al_len(siv)))
+    fs = xa_air_r2u64_arm_sels(fiv, 0, al_len(fiv), fc, stv, hc_m, None)
+    ss = xa_air_r2u64_arm_sels(siv, 0, al_len(siv), sc, None, hc_m, None)
+    ft = xa_air_blk_term(fbk)
+    st = xa_air_blk_term(sbk)
+    sp = (
+        None
+        if (al_eq(fs, sym("bad")) or al_eq(ss, sym("bad")))
+        else xa_air_r2u64_pair_sels(fs, ss, {})
+    )
+    return (
+        (
+            (
+                (
+                    (
+                        (
+                            xa_air_r2u64_tm_eq(xa_air_term_args(ft), xa_air_term_args(st), fc, sc, sp, vs, hc_m, blkidx, blocks)
+                            if ((stv is None) or (not (vs is None)))
+                            else None
+                        )
+                        if ((fc is None) or (not (sc is None)))
+                        else None
+                    )
+                    if al_equal(str(xa_air_term_op(ft)), str(xa_air_term_op(st)))
+                    else None
+                )
+                if (not (st is None))
+                else None
+            )
+            if (not (ft is None))
+            else None
+        )
+        if (not (sp is None))
+        else None
+    )
+
+# Guard blocks whose arms are equivalent: `b -> fb name` over `m` entries (`iset` 1 = vec-set entries).
+def xa_air_r2u64_eqb(ks, m, iset: int, blocks: list[Any], blkidx, hc_m, acc):
+    if (ks is None):
+        return acc
+    else:
+        e = m.get(head(ks))
+        bo = (2 if al_num_eq(iset, 1) else 9)
+        b = nth(bo, e)
+        fb = nth(al_wrap((bo + 1)), e)
+        sb = nth(al_wrap((bo + 2)), e)
+        ok = xa_air_r2u64_arms_eq_p(blocks, blkidx, fb, sb, (None if al_num_eq(iset, 1) else nth(6, e)), (nth(1, e) if al_num_eq(iset, 1) else None), hc_m)
+        return xa_air_r2u64_eqb(tail(ks), m, iset, blocks, blkidx, hc_m, (map_put(acc, b, str(xa_air_blk_name(al_vec_ref(blocks, fb)))) if al_truthy(ok) else acc))
+
+# True when generic-compare operand `v` is a raw web member or a proven fixnum.
+# local
+def xa_air_r2u64_fxop_p(v, rmap, valtbl, hc_m):
+    return (
+        (
+            (True if (v in rmap) else xa_air_r2u64_val_fix_p([sym("var"), v], valtbl, hc_m))
+            if (not pairp(v))
+            else None
+        )
+        if (not (v is None))
+        else None
+    )
+
+# Counts `(var x)` operand uses in `ops` (edge args and switch arms included) into `m`.
+# local
+def xa_air_r2u64_ucnt_ops(ops, m):
+    if (ops is None):
+        return m
+    else:
+        op = head(ops)
+        tg = xa_air_v_op_tag(op)
+        if al_eq(tg, sym("var")):
+            vn = xa_air_v_op_arg1(op)
+            c = m.get(vn)
+            return xa_air_r2u64_ucnt_ops(tail(ops), map_put(m, vn, (1 if (c is None) else al_wrap((c + 1)))))
+        elif al_eq(tg, sym("blk-ref")):
+            return xa_air_r2u64_ucnt_ops(xa_append_fast(nth(2, op), tail(ops)), m)
+        elif al_eq(tg, sym("sw-arm")):
+            return xa_air_r2u64_ucnt_ops(cons(nth(2, op), tail(ops)), m)
+        else:
+            return xa_air_r2u64_ucnt_ops(tail(ops), m)
+
+# Operand use counts over all instructions and terminators of `blocks[b..nb)`.
+def xa_air_r2u64_ucnt_blks(blocks: list[Any], b: int, nb: int, i: int, m):
+    if (b >= nb):
+        return m
+    elif (i >= al_len(xa_air_blk_insts(al_vec_ref(blocks, b)))):
+        tm = xa_air_blk_term(al_vec_ref(blocks, b))
+        return xa_air_r2u64_ucnt_blks(blocks, al_wrap((b + 1)), nb, 0, (m if (tm is None) else xa_air_r2u64_ucnt_ops(xa_air_term_args(tm), m)))
+    else:
+        return xa_air_r2u64_ucnt_blks(blocks, b, nb, al_wrap((i + 1)), xa_air_r2u64_ucnt_ops(xa_air_inst_args(al_vec_ref(xa_air_blk_insts(al_vec_ref(blocks, b)), i)), m))
+
+# Equivalent-arm generic-compare sites per guard `eqv`.
+def xa_air_r2u64_gvc(ks, gc_m, eqb, acc):
+    if (ks is None):
+        return acc
+    else:
+        e = nth(0, gc_m.get(head(ks)))
+        c = acc.get(e)
+        return xa_air_r2u64_gvc(tail(ks), gc_m, eqb, (map_put(acc, e, (1 if (c is None) else al_wrap((c + 1)))) if (head(ks) in eqb) else acc))
+
+# Guard plan over equivalent-arm compare guards: fold (`jf`: `b -> fb name`) when both operands are exact; else drop
+# the exact operand's tag from a two-var guard (`go`: orv -> kept bits var) when its chain feeds only such branches.
+def xa_air_r2u64_gplan(ks, gc_m, eqb, rmap, valtbl, hc_m, def_m, ucnt, vc, jf, go):
+    if (ks is None):
+        return cons(jf, go)
+    else:
+        b = head(ks)
+        e = gc_m.get(b)
+        eqv = nth(0, e)
+        orv = nth(1, e)
+        f0 = xa_air_r2u64_fxop_p(nth(4, e), rmap, valtbl, hc_m)
+        f1 = (True if (nth(3, e) is None) else xa_air_r2u64_fxop_p(nth(5, e), rmap, valtbl, hc_m))
+        andv = xa_air_r2u64_def_bin(def_m, eqv, "l.eq", [sym("imm-i"), 0])
+        solo = (
+            al_bool((not (andv is None))) and
+            (
+                al_bool((not (orv is None))) and
+                (
+                    al_equal(ucnt.get(eqv), vc.get(eqv)) and
+                    (al_equal(ucnt.get(andv), 1) and al_equal(ucnt.get(orv), 1))
+                )
+            )
+        )
+        return xa_air_r2u64_gplan(tail(ks), gc_m, eqb, rmap, valtbl, hc_m, def_m, ucnt, vc, (map_put(jf, b, eqb.get(b)) if ((b in eqb) and al_truthy(f0) and al_truthy(f1)) else jf), (go if ((not (b in eqb)) or (al_truthy(f0) and al_truthy(f1)) or (not al_truthy(solo))) else (map_put(go, orv, nth(3, e)) if (nth(4, e) in rmap) else (map_put(go, orv, nth(2, e)) if (nth(5, e) in rmap) else go))))
 

@@ -48,12 +48,25 @@ def acr_grpc_codec__imin(a: int, b: int) -> int:
     else:
         return b
 
-# Convert a monotonic deadline to a receive timeout without expiring early.
+# Convert a monotonic deadline to a receive timeout without expiring early or wrapping 61-bit fixnums.
 def acr_grpc_codec__ms_until(deadline: int, now: int) -> int:
     if (deadline <= now):
         return 0
+    elif ((deadline >= 0) and (now < 0)):
+        d1 = al_wrap((deadline // 1000000))
+        r1 = (deadline % 1000000)
+        a2 = al_wrap((-1 - now))
+        q2 = al_wrap((a2 // 1000000))
+        r2 = al_wrap(((a2 % 1000000) + 1))
+        rs = al_wrap((r1 + r2))
+        return al_wrap((al_wrap((d1 + q2)) + (0 if al_num_eq(rs, 0) else (1 if (rs <= 1000000) else 2))))
     else:
-        return acr_grpc_codec__ceil_div(al_wrap((deadline - now)), 1000000)
+        diff = al_wrap((deadline - now))
+        q = al_wrap((diff // 1000000))
+        if al_num_eq((diff % 1000000), 0):
+            return q
+        else:
+            return al_wrap((q + 1))
 
 # Encode v as 4 big-endian bytes.
 def acr_grpc_codec__u32_be(v: int) -> str:

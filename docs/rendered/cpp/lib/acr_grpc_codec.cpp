@@ -519,7 +519,6 @@ struct GsFlood {
 
 struct GsReqHdrs;
 struct GsFlood;
-[[nodiscard]] int64_t ceil_div(int64_t a, int64_t b);
 [[nodiscard]] int64_t md_left(std::string s, int64_t i, int64_t end);
 [[nodiscard]] int64_t md_right(std::string s, int64_t start, int64_t end);
 [[nodiscard]] bool path_ok_loop(std::string s, int64_t i, int64_t n);
@@ -533,12 +532,34 @@ struct GsFlood;
   }
 }
 
-/// Convert a monotonic deadline to a receive timeout without expiring early.
+/// Convert a monotonic deadline to a receive timeout without expiring early or wrapping 61-bit fixnums.
 [[nodiscard]] int64_t ms_until(int64_t deadline, int64_t now) {
   if (deadline <= now) {
     return int64_t{0};
+  } else if ((deadline >= int64_t{0}) && (now < int64_t{0})) {
+    const auto d1 = al_fx_div(deadline, int64_t{1000000});
+    const auto r1 = al_mod(deadline, int64_t{1000000});
+    const auto a2 = al_fx_sub(int64_t{-1}, now);
+    const auto q2 = al_fx_div(a2, int64_t{1000000});
+    const auto r2 = al_fx_add(al_mod(a2, int64_t{1000000}), int64_t{1});
+    const auto rs = al_fx_add(r1, r2);
+    return al_fx_add(al_fx_add(d1, q2), [&]() -> AlVal {
+      if (rs == int64_t{0}) {
+        return int64_t{0};
+      } else if (rs <= int64_t{1000000}) {
+        return int64_t{1};
+      } else {
+        return int64_t{2};
+      }
+    }());
   } else {
-    return ceil_div(al_fx_sub(deadline, now), int64_t{1000000});
+    const auto diff = al_fx_sub(deadline, now);
+    const auto q = al_fx_div(diff, int64_t{1000000});
+    if (al_mod(diff, int64_t{1000000}) == int64_t{0}) {
+      return q;
+    } else {
+      return al_fx_add(q, int64_t{1});
+    }
   }
 }
 

@@ -4130,6 +4130,18 @@ private fun xrtWave1CoreTailJobs(repo: Any?, needCd: Any?, envS: Any?): Any? {
         ),
         xrtMkJob(
             "temp-cmd",
+            "o2-raw-i64vec-unbox",
+            "",
+            listOf(
+                repo,
+                needCd,
+                "o2rawi64u",
+                xrtAlnScript(repo, "tests/multi_target/o2_raw_i64vec_unbox_test.aln", null),
+                envS
+            )
+        ),
+        xrtMkJob(
+            "temp-cmd",
             "x64-uarch-codegen",
             "",
             listOf(

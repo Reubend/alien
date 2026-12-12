@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 182 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 203 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -120,6 +120,16 @@ func alLen(v any) int64 {
 		return 0
 	}
 }
+func alSub(s any, i, j int64) any {
+	switch x := s.(type) {
+	case string:
+		return x[i:j]
+	case []any:
+		return x[i:j]
+	default:
+		return nil
+	}
+}
 func alStr(x any) string {
 	switch v := x.(type) {
 	case string:
@@ -168,6 +178,7 @@ func alDel(m any, k any) map[any]any {
 	return out
 }
 
+// src/xa_air_opt_airl_a2.aln -- AIR-L Allocation Coalescing and Jump Threading (companion shard of src/xa_air_opt_airl_a.aln)
 // Allocation Coalescing (straight-line barrier-free runs, total <= YOUNG_MAX=32768)
 // Extracts the constant 8-byte-aligned size (8..YOUNG_MAX) of an l.alloc eligible for coalescing, or -1.
 func xaAirOptLConstAllocSize(ins any) any {
@@ -1079,6 +1090,8 @@ func xaAirOptLCfgDce(fn any) any {
 	}
 }
 
+// Zero-live-range boolean constant folding for dominated `sandbox != 2` and `wp > 0` guards in AIR-L.
+// Every folded predicate becomes a compile-time b1 constant without extending any SSA live range (MIR Rule R1).
 // True for FFI runtime calls that enforce the Tier-1 `sandbox == 2` trap on entry and never mutate TC[sandbox].
 func xaAirOptLSbposRtGatedP(rtn any) any {
 	return (alEqual(rtn, "rt_ffi_find_json_special") ||
@@ -3449,6 +3462,7 @@ func xaAirOptDpFastSub(one any, op any, dty any, args any, facts any, attrs any,
 	}
 }
 
+// ---- Shared Closed-World Candidate & Escape Scanner (AIR-H and AIR-L) ----
 // Mark any string/symbol name inside raw/closure data payload tree `stk` as escaped.
 // local
 func xaAirIpa2ScanNames(stk any, escM any) any {
@@ -3635,6 +3649,7 @@ func xaAirIpa2BuildCands(fns any, escM any, calledM any, cands any) any {
 	}
 }
 
+// ---- 1. Closed-World AIR-H Proper-List (`plist`) GFP ----
 // Seed optimistic `t` for candidate val params, candidate returns, and non-handler val block params.
 // local
 func xaAirIpaPlSeedParams(ps any, keyPfx any, idx int64, pm any) any {
@@ -4236,6 +4251,7 @@ func xaAirIpaPlistMod(funcs any, dataKinds any) any {
 	}
 }
 
+// ---- 2. Closed-World AIR-L Exact Vector Length `(len-is K)` + Interval `(range lo hi)` IPA ----
 // True when `rtn` is a runtime vector constructor taking length `n` as arg1.
 // local
 func xaAirIpaLrMakeRtP(rtn any) any {
@@ -6240,6 +6256,7 @@ func xaAirIpaLenRangeLMod(fns any, modData any) any {
 	}
 }
 
+// ---- 5. Callee-Clean x86-64 `"sv-nomv"` Promotion ----
 // Strict allowlist of runtime entries proven single-value and `gs:[224]`-neutral (either audited `peep-rt-sv-p`
 // or noreturn fatal traps / pure scalar `rt_w1d_vec_writable`).
 // local
@@ -6583,5 +6600,549 @@ func xaAirIpa2SoundnessStP() any {
 			)
 		},
 	)
+}
+
+// Marks vars in `ops` (edge args included) into map `m`.
+func xaAirR2u64MarkOps(ops any, m any) any {
+	if (ops == nil) {
+		return m
+	} else {
+		op := alHead(ops)
+		tg := xaAirVOpTag(op)
+		if alEq(tg, alSym("var")) {
+			return xaAirR2u64MarkOps(alTail(ops), alPut(m, xaAirVOpArg1(op), true))
+		} else if alEq(tg, alSym("blk-ref")) {
+			return xaAirR2u64MarkOps(xaAppendFast(nth(2, op), alTail(ops)), m)
+		} else if alEq(tg, alSym("sw-arm")) {
+			return xaAirR2u64MarkOps(alCons(nth(2, op), alTail(ops)), m)
+		} else {
+			return xaAirR2u64MarkOps(alTail(ops), m)
+		}
+	}
+}
+
+// Collects vars consumed outside `(l.eq|l.ne X 0)` (car) and outside `(l.and X 7)` (cdr) across all blocks.
+func xaAirR2u64TqBlks(blocks []any, b int64, nb int64, zq any, aq any) any {
+	if (b >= nb) {
+		return alCons(zq, aq)
+	} else {
+		blk := alVecRef(blocks, b)
+		iv := xaAirBlkInsts(blk)
+		tm := xaAirBlkTerm(blk)
+		r := xaAirR2u64TqIs(iv, 0, alLen(iv), zq, aq)
+		ta := func() any { if (tm == nil) { return nil }; return xaAirTermArgs(tm) }()
+		return xaAirR2u64TqBlks(
+			blocks,
+			alWrap((b + 1)),
+			nb,
+			xaAirR2u64MarkOps(ta, alHead(r)),
+			xaAirR2u64MarkOps(ta, alTail(r)),
+		)
+	}
+}
+
+// Instruction loop for `xa-air-r2u64-tq-blks`.
+// local
+func xaAirR2u64TqIs(iv []any, i int64, n int64, zq any, aq any) any {
+	if (i >= n) {
+		return alCons(zq, aq)
+	} else {
+		ins := alVecRef(iv, i)
+		op := xaAirOptLicmOpstr(xaAirInstOp(ins))
+		as := xaAirInstArgs(ins)
+		two := (xaListLen(as) == 2)
+		zt := alAnd(
+			two,
+			func() any {
+				return ((alEqual(op, "l.eq") || alEqual(op, "l.ne")) &&
+					(alEqual(nth(0, as), []any{alSym("imm-i"), 0}) || alEqual(nth(1, as), []any{alSym("imm-i"), 0})))
+			},
+		)
+		at := alAnd(
+			two,
+			func() any {
+				return (alEqual(op, "l.and") &&
+					(alEqual(nth(0, as), []any{alSym("imm-i"), 7}) || alEqual(nth(1, as), []any{alSym("imm-i"), 7})))
+			},
+		)
+		return xaAirR2u64TqIs(
+			iv,
+			alWrap((i + 1)),
+			n,
+			func() any { if alTruthy(zt) { return zq }; return xaAirR2u64MarkOps(as, zq) }(),
+			func() any { if alTruthy(at) { return aq }; return xaAirR2u64MarkOps(as, aq) }(),
+		)
+	}
+}
+
+// Marks web operands bad when a guard's tag word (or two-var `l.or`) feeds anything but a fixnum test.
+func xaAirR2u64GdBad(ks any, m any, defM any, vbM any, wM any, tq any, two int64, badM any) any {
+	if (ks == nil) {
+		return badM
+	} else {
+		g := alGet(m, alHead(ks))
+		andv := xaAirR2u64DefBin(defM, nth(0, g), "l.eq", []any{alSym("imm-i"), 0})
+		orv := func() any { if (two == 1) { return nth(1, g) }; return nil }()
+		ok := ((!(andv == nil)) &&
+			(!(alHas(alHead(tq), andv))) &&
+			((orv == nil) || (!(alHas(alTail(tq), orv)))))
+		vs := func() any { if (two == 1) { return []any{nth(4, g), nth(5, g)} }; return []any{alGet(vbM, alHead(ks))} }()
+		return xaAirR2u64GdBad(
+			alTail(ks),
+			m,
+			defM,
+			vbM,
+			wM,
+			tq,
+			two,
+			func() any { if alTruthy(ok) { return badM }; return xaAirR2u64GdMark(vs, wM, badM) }(),
+		)
+	}
+}
+
+// Puts every web member name of `vs` into `bad-m`.
+// local
+func xaAirR2u64GdMark(vs any, wM any, badM any) any {
+	if (vs == nil) {
+		return badM
+	} else if ((!pairp(alHead(vs))) && (!(alHead(vs) == nil)) && alHas(wM, alHead(vs))) {
+		return xaAirR2u64GdMark(alTail(vs), wM, alPut(badM, alHead(vs), true))
+	} else {
+		return xaAirR2u64GdMark(alTail(vs), wM, badM)
+	}
+}
+
+// Canonical operand for arm equivalence: an `h.const` fixnum var becomes its immediate.
+// local
+func xaAirR2u64Cq(op any, hcM any) any {
+	if (alEq(xaAirVOpTag(op), alSym("var")) && alHas(hcM, xaAirVOpArg1(op))) {
+		return []any{alSym("imm-i"), alGet(hcM, xaAirVOpArg1(op))}
+	} else {
+		return op
+	}
+}
+
+// True when operand `op` is `(var vn)`.
+// local
+func xaAirR2u64Isv(op any, vn any) any {
+	return ((!(vn == nil)) && alEq(xaAirVOpTag(op), alSym("var")) && alEqual(xaAirVOpArg1(op), vn))
+}
+
+// Reversed `(dst a b)` selects of arm `iv` on condition `cv`, or 'bad when the arm holds anything but pure ops, the
+// verified store of `stv`, and generic-compare / vec-set runtime calls.
+// local
+func xaAirR2u64ArmSels(iv []any, i int64, n int64, cv any, stv any, hcM any, acc any) any {
+	if (i >= n) {
+		return acc
+	} else {
+		ins := alVecRef(iv, i)
+		op := xaAirOptLicmOpstr(xaAirInstOp(ins))
+		as := xaAirInstArgs(ins)
+		ds := xaAirInstDsts(ins)
+		d0 := func() any { if (pairp(ds) && (alTail(ds) == nil)) { return xaAirVDstName(alHead(ds)) }; return nil }()
+		na := xaListLen(as)
+		rn := func() any { if (pairp(as) && alEq(xaAirVOpTag(alHead(as)), alSym("imm-sym"))) { return alStr(xaAirVOpArg1(alHead(as))) }; return "" }()
+		if ((!(d0 == nil)) &&
+			alEqual(op, "l.select") &&
+			(na == 3) &&
+			alTruthy(xaAirR2u64Isv(nth(0, as), cv))) {
+			return xaAirR2u64ArmSels(
+				iv,
+				alWrap((i + 1)),
+				n,
+				cv,
+				stv,
+				hcM,
+				alCons([]any{d0, xaAirR2u64Cq(nth(1, as), hcM), xaAirR2u64Cq(nth(2, as), hcM)}, acc),
+			)
+		} else if (((!(d0 == nil)) && alTruthy(xaAirR2u64PureOpP(op))) ||
+			((alEqual(op, "l.storex") || alEqual(op, "l.store")) &&
+				(na > 0) &&
+				alTruthy(xaAirR2u64Isv(nth(alWrap((na - 1)), as), stv))) ||
+			((!(d0 == nil)) &&
+				alEqual(op, "call.rt") &&
+				((!(xaAirR2u64GenCmpOp(rn) == nil)) ||
+					alEqual(rn, "rt_fbip_i64_vec_set") ||
+					alEqual(rn, "rt_b_i64_vec_set")))) {
+			return xaAirR2u64ArmSels(iv, alWrap((i + 1)), n, cv, stv, hcM, acc)
+		} else {
+			return alSym("bad")
+		}
+	}
+}
+
+// Slow-arm boolean: dst of `(l.ne (l.val.bits r) (i 7))` over a generic-compare result `r`, else nil.
+// local
+func xaAirR2u64SlowBool(iv []any, i int64, n int64, r any, b any) any {
+	if (i >= n) {
+		return nil
+	} else {
+		ins := alVecRef(iv, i)
+		op := xaAirOptLicmOpstr(xaAirInstOp(ins))
+		as := xaAirInstArgs(ins)
+		ds := xaAirInstDsts(ins)
+		d0 := func() any { if (pairp(ds) && (alTail(ds) == nil)) { return xaAirVDstName(alHead(ds)) }; return nil }()
+		if ((!(d0 == nil)) &&
+			(r == nil) &&
+			alEqual(op, "call.rt") &&
+			pairp(as) &&
+			alEq(xaAirVOpTag(alHead(as)), alSym("imm-sym")) &&
+			(!(xaAirR2u64GenCmpOp(alStr(xaAirVOpArg1(alHead(as)))) == nil))) {
+			return xaAirR2u64SlowBool(iv, alWrap((i + 1)), n, d0, b)
+		} else if ((!(d0 == nil)) &&
+			(b == nil) &&
+			alEqual(op, "l.val.bits") &&
+			pairp(as) &&
+			alTruthy(xaAirR2u64Isv(alHead(as), r))) {
+			return xaAirR2u64SlowBool(iv, alWrap((i + 1)), n, r, d0)
+		} else if ((!(d0 == nil)) &&
+			alEqual(op, "l.ne") &&
+			(xaListLen(as) == 2) &&
+			alTruthy(xaAirR2u64Isv(nth(0, as), b)) &&
+			alEqual(nth(1, as), []any{alSym("imm-i"), 7})) {
+			return d0
+		} else {
+			return xaAirR2u64SlowBool(iv, alWrap((i + 1)), n, r, b)
+		}
+	}
+}
+
+// `(res . vec)` of the first `rt_fbip_i64_vec_set` / `rt_b_i64_vec_set` call in `iv`, else nil.
+// local
+func xaAirR2u64VsetCall(iv []any, i int64, n int64) any {
+	if (i >= n) {
+		return nil
+	} else {
+		ins := alVecRef(iv, i)
+		as := xaAirInstArgs(ins)
+		ds := xaAirInstDsts(ins)
+		if (alEqual(xaAirOptLicmOpstr(xaAirInstOp(ins)), "call.rt") &&
+			pairp(ds) &&
+			(alTail(ds) == nil) &&
+			(xaListLen(as) == 4) &&
+			alEq(xaAirVOpTag(alHead(as)), alSym("imm-sym")) &&
+			alEq(xaAirVOpTag(nth(1, as)), alSym("var")) &&
+			alTruthy(func() any {
+				rn := alStr(xaAirVOpArg1(alHead(as)))
+				return (alEqual(rn, "rt_fbip_i64_vec_set") || alEqual(rn, "rt_b_i64_vec_set"))
+			}())) {
+			return alCons(xaAirVDstName(alHead(ds)), xaAirVOpArg1(nth(1, as)))
+		} else {
+			return xaAirR2u64VsetCall(iv, alWrap((i + 1)), n)
+		}
+	}
+}
+
+// Pairs fast/slow selects position-wise (equal canonical arms) into `sp` (fast dst -> slow dst), or nil.
+// local
+func xaAirR2u64PairSels(fs any, ss any, sp any) any {
+	if ((fs == nil) && (ss == nil)) {
+		return sp
+	} else if ((fs == nil) || (ss == nil)) {
+		return nil
+	} else if (alEqual(nth(1, alHead(fs)), nth(1, alHead(ss))) &&
+		alEqual(nth(2, alHead(fs)), nth(2, alHead(ss)))) {
+		return xaAirR2u64PairSels(alTail(fs), alTail(ss), alPut(sp, nth(0, alHead(fs)), nth(0, alHead(ss))))
+	} else {
+		return nil
+	}
+}
+
+// Operand equality across arms: canonical equality, the arm conditions, paired selects, or vec-set result vs vector.
+// local
+func xaAirR2u64OpEq(f any, s any, fc any, sc any, sp any, vs any) any {
+	fv := func() any { if alEq(xaAirVOpTag(f), alSym("var")) { return xaAirVOpArg1(f) }; return nil }()
+	sv := func() any { if alEq(xaAirVOpTag(s), alSym("var")) { return xaAirVOpArg1(s) }; return nil }()
+	return (alEqual(f, s) ||
+		((!(fv == nil)) &&
+			(!(sv == nil)) &&
+			(((!(fc == nil)) && alEqual(fv, fc) && alEqual(sv, sc)) ||
+				(alHas(sp, fv) && alEqual(alGet(sp, fv), sv)) ||
+				((!(vs == nil)) && alEqual(sv, alHead(vs)) && alEqual(fv, alTail(vs))))))
+}
+
+// Edge args equal across arms; a slow `(i 0)` may feed a `pwf_` writable-flag param (a conservative flag).
+// local
+func xaAirR2u64EargsEq(fa any, sa any, ps any, fc any, sc any, sp any, vs any, hcM any) any {
+	if ((fa == nil) && (sa == nil)) {
+		return true
+	} else if ((fa == nil) || (sa == nil)) {
+		return nil
+	} else if (alTruthy(xaAirR2u64OpEq(xaAirR2u64Cq(alHead(fa), hcM), xaAirR2u64Cq(alHead(sa), hcM), fc, sc, sp, vs)) ||
+		(alEqual(alHead(sa), []any{alSym("imm-i"), 0}) &&
+			pairp(ps) &&
+			alTruthy(func() any {
+				pn := alStr(xaAirVParamName(alHead(ps)))
+				return ((alLen(pn) > 4) && alEqual(alSub(pn, 0, 4), "pwf_"))
+			}()))) {
+		return xaAirR2u64EargsEq(
+			alTail(fa),
+			alTail(sa),
+			func() any { if pairp(ps) { return alTail(ps) }; return nil }(),
+			fc,
+			sc,
+			sp,
+			vs,
+			hcM,
+		)
+	} else {
+		return nil
+	}
+}
+
+// Terminator operands equal across arms (same targets; see `xa-air-r2u64-eargs-eq` / `xa-air-r2u64-op-eq`).
+// local
+func xaAirR2u64TmEq(fo any, so any, fc any, sc any, sp any, vs any, hcM any, blkidx any, blocks []any) any {
+	if ((fo == nil) && (so == nil)) {
+		return true
+	} else if ((fo == nil) || (so == nil)) {
+		return nil
+	} else if alEq(xaAirVOpTag(alHead(fo)), alSym("blk-ref")) {
+		tb := alGet(blkidx, alStr(xaAirVOpArg1(alHead(fo))))
+		return alAnd(
+			(!(tb == nil)),
+			func() any {
+				return alAnd(
+					alEq(xaAirVOpTag(alHead(so)), alSym("blk-ref")),
+					func() any {
+						return alAnd(
+							alEqual(alStr(xaAirVOpArg1(alHead(fo))), alStr(xaAirVOpArg1(alHead(so)))),
+							func() any {
+								return alAnd(
+									xaAirR2u64EargsEq(
+										xaAirVOpArg2(alHead(fo)),
+										xaAirVOpArg2(alHead(so)),
+										xaAirBlkParams(alVecRef(blocks, tb)),
+										fc,
+										sc,
+										sp,
+										vs,
+										hcM,
+									),
+									func() any {
+										return xaAirR2u64TmEq(alTail(fo), alTail(so), fc, sc, sp, vs, hcM, blkidx, blocks)
+									},
+								)
+							},
+						)
+					},
+				)
+			},
+		)
+	} else if alTruthy(xaAirR2u64OpEq(xaAirR2u64Cq(alHead(fo), hcM), xaAirR2u64Cq(alHead(so), hcM), fc, sc, sp, vs)) {
+		return xaAirR2u64TmEq(alTail(fo), alTail(so), fc, sc, sp, vs, hcM, blkidx, blocks)
+	} else {
+		return nil
+	}
+}
+
+// True when guard arms `fb` (fast compare `fc` / store of `stv`) and `sb` (runtime slow path) reach the same
+// continuation once the compare/store is exact, so the guard may fold to `jump fb` (path-specialized arms, e.g. a
+// GVN-folded `fixnump`, keep the guard).
+// local
+func xaAirR2u64ArmsEqP(blocks []any, blkidx any, fb int64, sb int64, fc any, stv any, hcM any) any {
+	fbk := alVecRef(blocks, fb)
+	sbk := alVecRef(blocks, sb)
+	fiv := xaAirBlkInsts(fbk)
+	siv := xaAirBlkInsts(sbk)
+	sc := xaAirR2u64SlowBool(siv, 0, alLen(siv), nil, nil)
+	vs := func() any { if (stv == nil) { return nil }; return xaAirR2u64VsetCall(siv, 0, alLen(siv)) }()
+	fs := xaAirR2u64ArmSels(fiv, 0, alLen(fiv), fc, stv, hcM, nil)
+	ss := xaAirR2u64ArmSels(siv, 0, alLen(siv), sc, nil, hcM, nil)
+	ft := xaAirBlkTerm(fbk)
+	st := xaAirBlkTerm(sbk)
+	sp := func() any { if (alEq(fs, alSym("bad")) || alEq(ss, alSym("bad"))) { return nil }; return xaAirR2u64PairSels(fs, ss, map[any]any{}) }()
+	return alAnd(
+		(!(sp == nil)),
+		func() any {
+			return alAnd(
+				(!(ft == nil)),
+				func() any {
+					return alAnd(
+						(!(st == nil)),
+						func() any {
+							return alAnd(
+								alEqual(alStr(xaAirTermOp(ft)), alStr(xaAirTermOp(st))),
+								func() any {
+									return alAnd(
+										((fc == nil) || (!(sc == nil))),
+										func() any {
+											return alAnd(
+												((stv == nil) || (!(vs == nil))),
+												func() any {
+													return xaAirR2u64TmEq(xaAirTermArgs(ft), xaAirTermArgs(st), fc, sc, sp, vs, hcM, blkidx, blocks)
+												},
+											)
+										},
+									)
+								},
+							)
+						},
+					)
+				},
+			)
+		},
+	)
+}
+
+// Guard blocks whose arms are equivalent: `b -> fb name` over `m` entries (`iset` 1 = vec-set entries).
+func xaAirR2u64Eqb(ks any, m any, iset int64, blocks []any, blkidx any, hcM any, acc any) any {
+	if (ks == nil) {
+		return acc
+	} else {
+		e := alGet(m, alHead(ks))
+		bo := func() any { if (iset == 1) { return 2 }; return 9 }()
+		b := nth(bo, e)
+		fb := nth(alWrap((bo + 1)), e)
+		sb := nth(alWrap((bo + 2)), e)
+		ok := xaAirR2u64ArmsEqP(
+			blocks,
+			blkidx,
+			fb,
+			sb,
+			func() any { if (iset == 1) { return nil }; return nth(6, e) }(),
+			func() any { if (iset == 1) { return nth(1, e) }; return nil }(),
+			hcM,
+		)
+		return xaAirR2u64Eqb(
+			alTail(ks),
+			m,
+			iset,
+			blocks,
+			blkidx,
+			hcM,
+			func() any { if alTruthy(ok) { return alPut(acc, b, alStr(xaAirBlkName(alVecRef(blocks, fb)))) }; return acc }(),
+		)
+	}
+}
+
+// True when generic-compare operand `v` is a raw web member or a proven fixnum.
+// local
+func xaAirR2u64FxopP(v any, rmap any, valtbl any, hcM any) any {
+	return alAnd(
+		(!(v == nil)),
+		func() any {
+			return alAnd(
+				(!pairp(v)),
+				func() any {
+					return alOr(
+						alHas(rmap, v),
+						func() any {
+							return xaAirR2u64ValFixP([]any{alSym("var"), v}, valtbl, hcM)
+						},
+					)
+				},
+			)
+		},
+	)
+}
+
+// Counts `(var x)` operand uses in `ops` (edge args and switch arms included) into `m`.
+// local
+func xaAirR2u64UcntOps(ops any, m any) any {
+	if (ops == nil) {
+		return m
+	} else {
+		op := alHead(ops)
+		tg := xaAirVOpTag(op)
+		if alEq(tg, alSym("var")) {
+			vn := xaAirVOpArg1(op)
+			c := alGet(m, vn)
+			return xaAirR2u64UcntOps(
+				alTail(ops),
+				alPut(m, vn, func() any { if (c == nil) { return 1 }; return alWrap((c + 1)) }()),
+			)
+		} else if alEq(tg, alSym("blk-ref")) {
+			return xaAirR2u64UcntOps(xaAppendFast(nth(2, op), alTail(ops)), m)
+		} else if alEq(tg, alSym("sw-arm")) {
+			return xaAirR2u64UcntOps(alCons(nth(2, op), alTail(ops)), m)
+		} else {
+			return xaAirR2u64UcntOps(alTail(ops), m)
+		}
+	}
+}
+
+// Operand use counts over all instructions and terminators of `blocks[b..nb)`.
+func xaAirR2u64UcntBlks(blocks []any, b int64, nb int64, i int64, m any) any {
+	if (b >= nb) {
+		return m
+	} else if (i >= alLen(xaAirBlkInsts(alVecRef(blocks, b)))) {
+		tm := xaAirBlkTerm(alVecRef(blocks, b))
+		return xaAirR2u64UcntBlks(
+			blocks,
+			alWrap((b + 1)),
+			nb,
+			0,
+			func() any { if (tm == nil) { return m }; return xaAirR2u64UcntOps(xaAirTermArgs(tm), m) }(),
+		)
+	} else {
+		return xaAirR2u64UcntBlks(
+			blocks,
+			b,
+			nb,
+			alWrap((i + 1)),
+			xaAirR2u64UcntOps(xaAirInstArgs(alVecRef(xaAirBlkInsts(alVecRef(blocks, b)), i)), m),
+		)
+	}
+}
+
+// Equivalent-arm generic-compare sites per guard `eqv`.
+func xaAirR2u64Gvc(ks any, gcM any, eqb any, acc any) any {
+	if (ks == nil) {
+		return acc
+	} else {
+		e := nth(0, alGet(gcM, alHead(ks)))
+		c := alGet(acc, e)
+		return xaAirR2u64Gvc(
+			alTail(ks),
+			gcM,
+			eqb,
+			func() any { if alHas(eqb, alHead(ks)) { return alPut(acc, e, func() any { if (c == nil) { return 1 }; return alWrap((c + 1)) }()) }; return acc }(),
+		)
+	}
+}
+
+// Guard plan over equivalent-arm compare guards: fold (`jf`: `b -> fb name`) when both operands are exact; else drop
+// the exact operand's tag from a two-var guard (`go`: orv -> kept bits var) when its chain feeds only such branches.
+func xaAirR2u64Gplan(ks any, gcM any, eqb any, rmap any, valtbl any, hcM any, defM any, ucnt any, vc any, jf any, go_ any) any {
+	if (ks == nil) {
+		return alCons(jf, go_)
+	} else {
+		b := alHead(ks)
+		e := alGet(gcM, b)
+		eqv := nth(0, e)
+		orv := nth(1, e)
+		f0 := xaAirR2u64FxopP(nth(4, e), rmap, valtbl, hcM)
+		f1 := alOr((nth(3, e) == nil), func() any { return xaAirR2u64FxopP(nth(5, e), rmap, valtbl, hcM) })
+		andv := xaAirR2u64DefBin(defM, eqv, "l.eq", []any{alSym("imm-i"), 0})
+		solo := ((!(andv == nil)) &&
+			(!(orv == nil)) &&
+			alEqual(alGet(ucnt, eqv), alGet(vc, eqv)) &&
+			alEqual(alGet(ucnt, andv), 1) &&
+			alEqual(alGet(ucnt, orv), 1))
+		return xaAirR2u64Gplan(
+			alTail(ks),
+			gcM,
+			eqb,
+			rmap,
+			valtbl,
+			hcM,
+			defM,
+			ucnt,
+			vc,
+			func() any { if (alHas(eqb, b) && alTruthy(f0) && alTruthy(f1)) { return alPut(jf, b, alGet(eqb, b)) }; return jf }(),
+			func() any {
+				if ((!(alHas(eqb, b))) || (alTruthy(f0) && alTruthy(f1)) || (!alTruthy(solo))) {
+					return go_
+				} else if alHas(rmap, nth(4, e)) {
+					return alPut(go_, orv, nth(3, e))
+				} else if alHas(rmap, nth(5, e)) {
+					return alPut(go_, orv, nth(2, e))
+				} else {
+					return go_
+				}
+			}(),
+		)
+	}
 }
 

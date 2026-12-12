@@ -34,12 +34,26 @@ pub mod acr_grpc_codec {
         }
     }
 
-    /// Convert a monotonic deadline to a receive timeout without expiring early.
+    /// Convert a monotonic deadline to a receive timeout without expiring early or wrapping 61-bit fixnums.
     pub fn ms_until(deadline: i64, now: i64) -> i64 {
         if (deadline <= now) {
             0
+        } else if ((deadline >= 0) && (now < 0)) {
+            let d1 = al_wrap(al_div(deadline, 1000000));
+            let r1 = al_mod(deadline, 1000000);
+            let a2 = al_wrap((-1 - now));
+            let q2 = al_wrap(al_div(a2, 1000000));
+            let r2 = al_wrap((al_mod(a2, 1000000) + 1));
+            let rs = al_wrap((r1 + r2));
+            al_wrap((al_wrap((d1 + q2)) + (if (rs == 0) { 0 } else { (if (rs <= 1000000) { 1 } else { 2 }) })))
         } else {
-            ceil_div(al_wrap((deadline - now)), 1000000)
+            let diff = al_wrap((deadline - now));
+            let q = al_wrap(al_div(diff, 1000000));
+            if (al_mod(diff, 1000000) == 0) {
+                q
+            } else {
+                al_wrap((q + 1))
+            }
         }
     }
 

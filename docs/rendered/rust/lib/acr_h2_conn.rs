@@ -844,7 +844,8 @@ pub mod acr_h2_conn {
 
     /// Return t when n more bytes still fit the batch cap (an empty batch always accepts a frame).
     pub fn outbuf_fits_p(ob: H2OutBuf, n: i64, cap: i64) -> bool {
-        ((h2outbuf_bytes(ob) == 0) || (al_wrap((h2outbuf_bytes(ob) + n)) <= cap))
+        let cur = h2outbuf_bytes(ob);
+        ((cur == 0) || ((n >= 0) && ((cur <= cap) && (n <= al_wrap((cap - cur))))))
     }
 
     /// Return t when the batch reached its byte cap or 64 frames and must be flushed now.
@@ -1098,11 +1099,11 @@ pub mod acr_h2_conn {
     /// Reset stream sid with err-code and enforce the rapid-reset / MadeYouReset flood cap.
     // !caps: (!io !actors)
     pub fn srv_reset_stream_checked(ss: H2SrvState, sid: i64, err_code: i64) -> Option<H2SrvState> {
-        let __xar_t18_tmp494 = srv_count_rst(ss);
-        if (__xar_t18_tmp494).is_none() {
+        let __xar_t18_tmp495 = srv_count_rst(ss);
+        if (__xar_t18_tmp495).is_none() {
             None
         } else {
-            let ss1 = __xar_t18_tmp494;
+            let ss1 = __xar_t18_tmp495;
             srv_reset_stream(ss1, sid, err_code)
         }
     }
@@ -1194,11 +1195,11 @@ pub mod acr_h2_conn {
     /// (allows up to streams-opened/2 + 1000 resets per connection, matching H7 burst headroom while stopping CVE-2023-44487).
     // !caps: (!io !actors)
     pub fn srv_on_rst(ss: H2SrvState, sid: i64) -> Option<H2SrvState> {
-        let __xar_t18_tmp494 = srv_count_rst(ss);
-        if (__xar_t18_tmp494).is_none() {
+        let __xar_t18_tmp495 = srv_count_rst(ss);
+        if (__xar_t18_tmp495).is_none() {
             None
         } else {
-            let ss1 = __xar_t18_tmp494;
+            let ss1 = __xar_t18_tmp495;
             send(h2srvstate_writer(ss1), acr_h2_conn::H2WriterCmd::H2WCancelStream(sid));
             srv_worker_cancel(h2srvstate_with_active(srv_drop_stream(ss1, sid), active_clear(h2srvstate_active(ss1), sid, 1)), sid)
         }
@@ -1549,11 +1550,11 @@ pub mod acr_h2_conn {
     // !caps: !actors
     pub fn srv_send_resp(writer: Pid<H2WriterCmd>, sid: i64, status: i64, headers: HashMap<String, String>, body: String) -> bool {
         {
-            let __xar_t18_tmp494 = resp_early_hints_info(status, headers);
-            if (__xar_t18_tmp494).is_none() {
+            let __xar_t18_tmp495 = resp_early_hints_info(status, headers);
+            if (__xar_t18_tmp495).is_none() {
                 None;
             } else {
-                let info = __xar_t18_tmp494;
+                let info = __xar_t18_tmp495;
                 send(writer, acr_h2_conn::H2WriterCmd::H2WSendInfo(sid, info));
             }
         }

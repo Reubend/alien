@@ -1,0 +1,447 @@
+#!/usr/bin/env alien-run
+;; Multi-target soundness & optimization test for AIR-L raw-i64 unboxing of
+;; i64-vec-ref / i32-vec-ref / u8-vec-ref compare, select, phi, and store-back loops.
+
+(import str :as s)
+(import sh :as sh)
+
+;; Reads environment variable `k` with fallback `d`.
+(def- env-or ((k str) (d str)) -> str (!exec)
+  (let ((v (sh/getenv k))) (if (and (stringp v) (fx> (len v) 0)) v d)))
+
+;; Joins a directory path and child filename.
+(def- join-path ((dir str) (name str)) -> str
+  (cat dir (cat "/" name)))
+
+;; Reports pass/fail for one assertion and returns `0` on pass, `1` on fail.
+(def- ck ((ok bool) (label str) (detail str)) -> i64 (!io)
+  (if ok
+    (progn (print (cat "[PASS] " label)) 0)
+    (progn (print (cat "[FAIL] " label))
+           (if (fx> (len detail) 0) (print (cat "  detail: " detail)) nil)
+           1)))
+
+;; Runs a binary command and returns `(cons ok trimmed-stdout)`.
+(def- run-bin ((cmd (list str))) (!exec)
+  (let* ((r (sh/exec-cmd cmd ""))
+         (out (s/trim (at r 1)))
+         (err (s/trim (at r 2))))
+    (if (fx= (at r 0) 0) (cons t out) (cons nil (cat out (cat " " err))))))
+
+;; Extracts `(func <name> ...)` slice from dumped AIR-L text.
+(def- extract-air-fn ((txt str) (name str)) -> str
+  (let* ((needle (cat "(func " (cat name " ")))
+         (pos (string-find txt needle 0)))
+    (if (fx< pos 0) ""
+      (let ((nxt (string-find txt "\n  (func " (fx+ pos 1))))
+        (if (fx< nxt 0) (sub txt pos (len txt)) (sub txt pos nxt))))))
+
+;; Extracts `<name>:` function disassembly slice from `objdump -d` output.
+(def- extract-dis-fn ((txt str) (name str)) -> str
+  (let* ((needle (cat "<" (cat name ">:")))
+         (pos (string-find txt needle 0)))
+    (if (fx< pos 0) ""
+      (let ((nxt (string-find txt "\n\n" (fx+ pos 1))))
+        (if (fx< nxt 0) (sub txt pos (len txt)) (sub txt pos nxt))))))
+
+;; Counts non-overlapping occurrences of `sub-s` in `txt`.
+(def- count-sub-loop ((txt str) (sub-s str) (pos i64) (acc i64)) -> i64
+  (let ((p (string-find txt sub-s pos)))
+    (if (fx< p 0) acc (count-sub-loop txt sub-s (fx+ p (len sub-s)) (fx+ acc 1)))))
+
+;; Wrapper counting occurrences of `sub-s` in `txt`.
+(def- count-sub ((txt str) (sub-s str)) -> i64
+  (if (fx= (len sub-s) 0) 0 (count-sub-loop txt sub-s 0 0)))
+
+;; Finds an optional host executable on PATH or under `$HOME/bin`.
+(def- find-tool ((name str)) -> str (!fs-ro !exec)
+  (let* ((t0 (sh/which name))
+         (home (sh/getenv "HOME"))
+         (t1 (if (and (stringp home) (fx> (len home) 0)) (join-path home (cat "bin/" name)) "")))
+    (cond
+      ((and (stringp t0) (fx> (len t0) 0)) t0)
+      ((and (fx> (len t1) 0) (sh/exec-p t1)) t1)
+      (t ""))))
+
+;; Pure Alien program (Wasm32-compatible, no !try) testing full-64-bit exact unboxing, fit61, and i32/u8 loops.
+(def- pure-src () -> str
+  (string-join (list
+    ";; 4-ary heap sift-down with generic `<` (must work exact across full 64-bit signed range)."
+    "(def gpheap-dn-genlt ((buf !i64-vec) (idx i64) (sz i64) kv) -> !i64-vec"
+    "  (let* ((c0 (fx+ (fxshl idx 2) 1))"
+    "         (c3 (fx+ c0 3)))"
+    "    (if (fx< c3 sz)"
+    "      (let* ((k0 (i64-vec-ref buf (fx+ c0 1)))"
+    "             (k1 (i64-vec-ref buf (fx+ c0 2)))"
+    "             (m1 (if (< k1 k0) k1 k0))"
+    "             (mi1 (if (< k1 k0) (fx+ c0 1) c0))"
+    "             (k2 (i64-vec-ref buf (fx+ c0 3)))"
+    "             (m2 (if (< k2 m1) k2 m1))"
+    "             (mi2 (if (< k2 m1) (fx+ c0 2) mi1))"
+    "             (k3 (i64-vec-ref buf (fx+ c0 4)))"
+    "             (bk (if (< k3 m2) k3 m2))"
+    "             (bi (if (< k3 m2) c3 mi2)))"
+    "        (if (< bk kv)"
+    "          (gpheap-dn-genlt (i64-vec-set buf (fx+ idx 1) bk) bi sz kv)"
+    "          (i64-vec-set buf (fx+ idx 1) kv)))"
+    "      (i64-vec-set buf (fx+ idx 1) kv))))"
+    ";; 4-ary heap sift-down with `fx<` on fit61 values."
+    "(def gpheap-dn-fx ((buf !i64-vec) (idx i64) (sz i64) (kv i64)) -> !i64-vec"
+    "  (let* ((c0 (fx+ (fxshl idx 2) 1))"
+    "         (c3 (fx+ c0 3)))"
+    "    (if (fx< c3 sz)"
+    "      (let* ((k0 (i64-vec-ref buf (fx+ c0 1)))"
+    "             (k1 (i64-vec-ref buf (fx+ c0 2)))"
+    "             (w1 (fx< k1 k0))"
+    "             (m1 (if w1 k1 k0))"
+    "             (mi1 (if w1 (fx+ c0 1) c0))"
+    "             (k2 (i64-vec-ref buf (fx+ c0 3)))"
+    "             (w2 (fx< k2 m1))"
+    "             (m2 (if w2 k2 m1))"
+    "             (mi2 (if w2 (fx+ c0 2) mi1))"
+    "             (k3 (i64-vec-ref buf (fx+ c0 4)))"
+    "             (w3 (fx< k3 m2))"
+    "             (bk (if w3 k3 m2))"
+    "             (bi (if w3 c3 mi2)))"
+    "        (if (fx< bk kv)"
+    "          (gpheap-dn-fx (i64-vec-set buf (fx+ idx 1) bk) bi sz kv)"
+    "          (i64-vec-set buf (fx+ idx 1) kv)))"
+    "      (i64-vec-set buf (fx+ idx 1) kv))))"
+    ";; Raw-to-raw swap on i64-vec (must preserve INT64_MIN/INT64_MAX/+-2^60 bit-for-bit)."
+    "(def swap-i64 ((v !i64-vec) (i i64) (j i64)) -> !i64-vec"
+    "  (let ((a (i64-vec-ref v i)) (b (i64-vec-ref v j)))"
+    "    (i64-vec-set (i64-vec-set v i b) j a)))"
+    ";; Generic compare against fixnum constant 0 on full 64-bit signed values."
+    "(def count-lt-zero ((v i64-vec) (i i64) (n i64) (acc i64)) -> i64"
+    "  (if (fx>= i n) acc"
+    "    (count-lt-zero v (fx+ i 1) n (if (< (i64-vec-ref v i) 0) (fx+ acc 1) acc))))"
+    ";; Insertion sort over full 64-bit i64-vec using generic `<`."
+    "(def isort-shift ((v !i64-vec) (j i64) kv) -> !i64-vec"
+    "  (if (fx< j 0)"
+    "    (i64-vec-set v 0 kv)"
+    "    (let ((x (i64-vec-ref v j)))"
+    "      (if (< kv x)"
+    "        (isort-shift (i64-vec-set v (fx+ j 1) x) (fx- j 1) kv)"
+    "        (i64-vec-set v (fx+ j 1) kv)))))"
+    "(def isort-loop ((v !i64-vec) (i i64) (n i64)) -> !i64-vec"
+    "  (if (fx>= i n) v"
+    "    (let ((kv (i64-vec-ref v i)))"
+    "      (isort-loop (isort-shift v (fx- i 1) kv) (fx+ i 1) n))))"
+    ";; Binary search over sorted full-64-bit i64-vec using generic `<` and `=`."
+    "(def bsearch-i64 ((v i64-vec) (lo i64) (hi i64) target) -> i64"
+    "  (if (fx> lo hi) -1"
+    "    (let* ((mid (fxshr (fx+ lo hi) 1))"
+    "           (x (i64-vec-ref v mid)))"
+    "      (if (= x target) mid"
+    "        (if (< x target) (bsearch-i64 v (fx+ mid 1) hi target) (bsearch-i64 v lo (fx- mid 1) target))))))"
+    ";; i32-vec and u8-vec compare/select/store-back loops (always fit61)."
+    "(def i32-copy-min ((a i32-vec) (b i32-vec) (dst !i32-vec) (i i64) (n i64)) -> !i32-vec"
+    "  (if (fx>= i n) dst"
+    "    (let* ((x (i32-vec-ref a i)) (y (i32-vec-ref b i)) (m (if (fx< x y) x y)))"
+    "      (i32-copy-min a b (i32-vec-set dst i m) (fx+ i 1) n))))"
+    "(def u8-clamp-copy ((a u8-vec) (dst !u8-vec) (i i64) (n i64)) -> !u8-vec"
+    "  (if (fx>= i n) dst"
+    "    (let* ((x (u8-vec-ref a i)) (c (if (fx< x 10) 10 (if (fx> x 200) 200 x))))"
+    "      (u8-clamp-copy a (u8-vec-set dst i c) (fx+ i 1) n))))"
+    "(def fmt-i64v (v (i i64) (n i64) acc) -> str"
+    "  (if (fx>= i n) acc"
+    "    (let ((s (str (i64-vec-ref v i))))"
+    "      (fmt-i64v v (fx+ i 1) n (if (fx= i 0) s (cat acc (cat \",\" s)))))))"
+    "(def fmt-i32v (v (i i64) (n i64) acc) -> str"
+    "  (if (fx>= i n) acc"
+    "    (let ((s (str (i32-vec-ref v i))))"
+    "      (fmt-i32v v (fx+ i 1) n (if (fx= i 0) s (cat acc (cat \",\" s)))))))"
+    "(def fmt-u8v (v (i i64) (n i64) acc) -> str"
+    "  (if (fx>= i n) acc"
+    "    (let ((s (str (u8-vec-ref v i))))"
+    "      (fmt-u8v v (fx+ i 1) n (if (fx= i 0) s (cat acc (cat \",\" s)))))))"
+    "(def build-edge-vec () -> !i64-vec"
+    "  (let* (((v !i64-vec) (i64-vec-make 8 0))"
+    "         ((v !i64-vec) (i64-vec-set v 0 9223372036854775807))"
+    "         ((v !i64-vec) (i64-vec-set v 1 -9223372036854775808))"
+    "         ((v !i64-vec) (i64-vec-set v 2 1152921504606846976))"
+    "         ((v !i64-vec) (i64-vec-set v 3 1152921504606846975))"
+    "         ((v !i64-vec) (i64-vec-set v 4 -1152921504606846976))"
+    "         ((v !i64-vec) (i64-vec-set v 5 -1152921504606846977))"
+    "         ((v !i64-vec) (i64-vec-set v 6 0))"
+    "         ((v !i64-vec) (i64-vec-set v 7 -1))) v))"
+    "(def run-pure () (!io)"
+    "  (let* ((sw (swap-i64 (swap-i64 (build-edge-vec) 0 1) 2 5))"
+    "         (so (isort-loop (build-edge-vec) 1 8))"
+    "         (b0 (bsearch-i64 so 0 7 -9223372036854775808))"
+    "         (b1 (bsearch-i64 so 0 7 -1152921504606846977))"
+    "         (b2 (bsearch-i64 so 0 7 -1152921504606846976))"
+    "         (b3 (bsearch-i64 so 0 7 1152921504606846975))"
+    "         (b4 (bsearch-i64 so 0 7 1152921504606846976))"
+    "         (b5 (bsearch-i64 so 0 7 9223372036854775807))"
+    "         (b6 (bsearch-i64 so 0 7 42))"
+    "         (clz (count-lt-zero so 0 8 0))"
+    "         ((hg0 !i64-vec) (i64-vec-set (i64-vec-set (i64-vec-set (i64-vec-set (i64-vec-set (i64-vec-make 16 9223372036854775807) 1 1152921504606846976) 2 1152921504606846975) 3 -1152921504606846977) 4 -9223372036854775808) 5 0))"
+    "         (hg1 (gpheap-dn-genlt hg0 0 10 99))"
+    "         (hg2 (gpheap-dn-genlt (i64-vec-set (i64-vec-make 16 0) 3 -9223372036854775808) 0 10 9223372036854775807))"
+    "         ((hf0 !i64-vec) (i64-vec-set (i64-vec-set (i64-vec-set (i64-vec-set (i64-vec-make 16 1152921504606846975) 2 1152921504606846975) 3 -1152921504606846976) 4 0) 5 -1))"
+    "         (hf1 (gpheap-dn-fx hf0 0 10 1152921504606846975))"
+    "         (i3a (i32-vec-set (i32-vec-set (i32-vec-set (i32-vec-make 4 0) 0 -2147483648) 1 2147483647) 2 -1))"
+    "         (i3b (i32-vec-set (i32-vec-set (i32-vec-set (i32-vec-make 4 0) 0 5) 1 -10) 2 -2))"
+    "         (i3r (i32-copy-min i3a i3b (i32-vec-make 4 0) 0 4))"
+    "         (u8a (u8-vec-set (u8-vec-set (u8-vec-set (u8-vec-set (u8-vec-make 4 0) 0 0) 1 50) 2 200) 3 255))"
+    "         (u8r (u8-clamp-copy u8a (u8-vec-make 4 0) 0 4)))"
+    "    (print (cat \"SW=\" (fmt-i64v sw 0 8 \"\")))"
+    "    (print (cat \"SO=\" (fmt-i64v so 0 8 \"\")))"
+    "    (print (cat \"BS=\" (cat (str b0) (cat \",\" (cat (str b1) (cat \",\" (cat (str b2) (cat \",\" (cat (str b3) (cat \",\" (cat (str b4) (cat \",\" (cat (str b5) (cat \",\" (str b6)))))))))))))))"
+    "    (print (cat \"CLZ=\" (str clz)))"
+    "    (print (cat \"HG=\" (cat (str (i64-vec-ref hg1 1)) (cat \",\" (cat (str (i64-vec-ref hg1 4)) (cat \",\" (str (i64-vec-ref hg2 1))))))))"
+    "    (print (cat \"HF=\" (cat (str (i64-vec-ref hf1 1)) (cat \",\" (str (i64-vec-ref hf1 3))))))"
+    "    (print (cat \"I3=\" (fmt-i32v i3r 0 4 \"\")))"
+    "    (print (cat \"U8=\" (fmt-u8v u8r 0 4 \"\")))))"
+    "(run-pure)") "\n"))
+
+;; Native `!try` trap-parity program verifying every non-fit61 boundary traps identically under `fx<`.
+(def- trap-src () -> str
+  (string-join (list
+    "(def gpheap-dn-fx ((buf !i64-vec) (idx i64) (sz i64) (kv i64)) -> !i64-vec"
+    "  (let* ((c0 (fx+ (fxshl idx 2) 1))"
+    "         (c3 (fx+ c0 3)))"
+    "    (if (fx< c3 sz)"
+    "      (let* ((k0 (i64-vec-ref buf (fx+ c0 1)))"
+    "             (k1 (i64-vec-ref buf (fx+ c0 2)))"
+    "             (w1 (fx< k1 k0))"
+    "             (m1 (if w1 k1 k0))"
+    "             (mi1 (if w1 (fx+ c0 1) c0))"
+    "             (k2 (i64-vec-ref buf (fx+ c0 3)))"
+    "             (w2 (fx< k2 m1))"
+    "             (m2 (if w2 k2 m1))"
+    "             (mi2 (if w2 (fx+ c0 2) mi1))"
+    "             (k3 (i64-vec-ref buf (fx+ c0 4)))"
+    "             (w3 (fx< k3 m2))"
+    "             (bk (if w3 k3 m2))"
+    "             (bi (if w3 c3 mi2)))"
+    "        (if (fx< bk kv)"
+    "          (gpheap-dn-fx (i64-vec-set buf (fx+ idx 1) bk) bi sz kv)"
+    "          (i64-vec-set buf (fx+ idx 1) kv)))"
+    "      (i64-vec-set buf (fx+ idx 1) kv))))"
+    "(def side-effect-before-trap ((v i64-vec)) -> i64 (!io)"
+    "  (let ((a (i64-vec-ref v 0)))"
+    "    (print \"PRE\")"
+    "    (let ((b (i64-vec-ref v 1)))"
+    "      (if (fx< a b) 111 222))))"
+    "(def fmt-try (r) -> str"
+    "  (if (and (vecp r) (equal (at r 0) 'err)) \"TRAP\" \"OK\"))"
+    "(def run-traps () (!io !try)"
+    "  (let* ((t0 (fmt-try (xa-try (lambda () (gpheap-dn-fx (i64-vec-set (i64-vec-make 16 0) 2 1152921504606846976) 0 10 99)))))"
+    "         (t1 (fmt-try (xa-try (lambda () (gpheap-dn-fx (i64-vec-set (i64-vec-make 16 0) 3 -1152921504606846977) 0 10 99)))))"
+    "         (t2 (fmt-try (xa-try (lambda () (gpheap-dn-fx (i64-vec-set (i64-vec-make 16 0) 4 9223372036854775807) 0 10 99)))))"
+    "         (t3 (fmt-try (xa-try (lambda () (gpheap-dn-fx (i64-vec-set (i64-vec-make 16 0) 5 -9223372036854775808) 0 10 99)))))"
+    "         (t4 (fmt-try (xa-try (lambda () (side-effect-before-trap (i64-vec-set (i64-vec-make 4 0) 0 1152921504606846976))))))"
+    "         (t5 (fmt-try (xa-try (lambda () (gpheap-dn-fx (i64-vec-set (i64-vec-make 16 0) 2 1152921504606846975) 0 10 99)))))"
+    "         (t6 (fmt-try (xa-try (lambda () (gpheap-dn-fx (i64-vec-set (i64-vec-make 16 0) 3 -1152921504606846976) 0 10 99))))))"
+    "    (print (cat \"TR=\" (cat t0 (cat \",\" (cat t1 (cat \",\" (cat t2 (cat \",\" (cat t3 (cat \",\" (cat t4 (cat \",\" (cat t5 (cat \",\" t6))))))))))))))))"
+    "(run-traps)") "\n"))
+
+;; Runs x86-64 builds, non-vacuous AIR-L + disassembly assertions, and `alien-ir-verify` on `pure.aln`.
+(def- check-x64-pure ((alien str) (comp str) (irv str) (dir str) (src-p str)) (!io !fs-ro !exec)
+  (let* ((b1 (join-path dir "o1"))
+         (b2 (join-path dir "o2"))
+         (al (join-path dir "prog.airl"))
+         (c1 (sh/exec-cmd (list alien "--compiler" comp "-O1" "--file" src-p "--bin" b1) ""))
+         (c2 (sh/exec-cmd (list alien "--compiler" comp "-O2" "--verify-ir" "--file" src-p "--bin" b2 "-g") ""))
+         (cl (sh/exec-cmd (list alien "--compiler" comp "-O2" "--emit-air-l" "--file" src-p "--out" al) ""))
+         (r1 (if (fx= (at c1 0) 0) (run-bin (list b1)) (cons nil (cat (at c1 1) (at c1 2)))))
+         (r2 (if (fx= (at c2 0) 0) (run-bin (list b2)) (cons nil (cat (at c2 1) (at c2 2)))))
+         (rg (if (fx= (at c2 0) 0) (run-bin (list b2 "--gc-size" "65536")) (cons nil (cat (at c2 1) (at c2 2)))))
+         (out1 (cdr r1))
+         (f0 (fx+ (ck (and (fx= (at c1 0) 0) (car r1) (s/contains out1 "BS=0,1,2,5,6,7,-1")
+                           (s/contains out1 "CLZ=4") (s/contains out1 "HG=-9223372036854775808,99,-9223372036854775808"))
+                      "x86-64 -O1 pure build+run (exact 64-bit values)" out1)
+                  (fx+ (ck (and (fx= (at c2 0) 0) (car r2) (equal (cdr r2) out1))
+                           "x86-64 -O2 --verify-ir pure parity" (cat "o1=" (cat out1 (cat " o2=" (cdr r2)))))
+                       (ck (and (car rg) (equal (cdr rg) out1)) "x86-64 -O2 GC64K pure parity" (cdr rg)))))
+         (airl (if (fx= (at cl 0) 0) (read-file al) ""))
+         (fn-gl (extract-air-fn airl "gpheap-dn-genlt"))
+         (fn-fx (extract-air-fn airl "gpheap-dn-fx"))
+         (fn-sw (extract-air-fn airl "swap-i64"))
+         (fn-clz (extract-air-fn airl "count-lt-zero"))
+         (f1 (fx+ (fx+ (ck (and (fx> (len fn-gl) 0) (s/contains fn-gl "_ex64_") (fx= (count-sub fn-gl "(l.mul.ovf ") 0))
+                           "AIR-L: gpheap-dn-genlt exact 64-bit unboxed (0 l.mul.ovf, _ex64_ web)" fn-gl)
+                       (ck (and (fx> (len fn-clz) 0) (s/contains fn-clz "_ex64_") (fx= (count-sub fn-clz "(l.mul.ovf ") 0))
+                           "AIR-L: count-lt-zero exact 64-bit const compare unboxed (0 l.mul.ovf)" fn-clz))
+                  (fx+ (ck (and (fx> (len fn-sw) 0) (s/contains fn-sw "_ex64_"))
+                           "AIR-L: swap-i64 raw-to-raw copy unboxed (_ex64_)" fn-sw)
+                       (ck (and (fx> (len fn-fx) 0) (s/contains fn-fx "_f61s_") (s/contains fn-fx "(l.storex (type i64) bp_4 l_17 (i 1) (i 19) _f61s_")
+                                (fx<= (count-sub fn-fx "rt_b_i64_vec_ref") 1))
+                           "AIR-L: gpheap-dn-fx trap-folded (0 hot rt_b_i64_vec_ref) & fit61-unboxed (_f61s_ store)" fn-fx))))
+         (objd (find-tool "objdump"))
+         (f2 (if (fx> (len objd) 0)
+               (let* ((dr (sh/exec-cmd (list objd "-d" b2) ""))
+                      (dtxt (if (fx= (at dr 0) 0) (at dr 1) ""))
+                      (dgl (extract-dis-fn dtxt "gpheap-dn-genlt"))
+                      (dclz (extract-dis-fn dtxt "count-lt-zero")))
+                 (fx+ (ck (and (fx> (len dgl) 0) (fx= (count-sub dgl "imul   $0x8") 0))
+                          "x86-64 disasm: gpheap-dn-genlt has 0 `imul $0x8` boxing" dgl)
+                      (ck (and (fx> (len dclz) 0) (fx= (count-sub dclz "imul   $0x8") 0))
+                          "x86-64 disasm: count-lt-zero has 0 `imul $0x8` boxing" dclz)))
+               (progn (print "[SKIP] objdump disasm check: objdump not found") 0)))
+         (f3 (if (sh/exec-p irv)
+               (let ((iv1 (sh/exec-cmd (list irv "--air-file" al) ""))
+                     (ivx (sh/exec-cmd (list irv "--compiler" comp "--file" src-p) ""))
+                     (iva (sh/exec-cmd (list irv "--compiler" comp "--arch" "aarch64" "--file" src-p) "")))
+                 (fx+ (ck (fx= (at iv1 0) 0) "alien-ir-verify --air-file on -O2 AIR-L" (cat (at iv1 1) (at iv1 2)))
+                      (fx+ (ck (fx= (at ivx 0) 0) "alien-ir-verify --file (x86-64)" (cat (at ivx 1) (at ivx 2)))
+                           (ck (fx= (at iva 0) 0) "alien-ir-verify --file (aarch64)" (cat (at iva 1) (at iva 2))))))
+               (progn (print (cat "[SKIP] alien-ir-verify: " (cat irv " not found"))) 0))))
+    (cons (fx+ f0 (fx+ f1 (fx+ f2 f3))) out1)))
+
+;; Runs native `!try` trap-parity suite across x64, AArch64, and alien-eval.
+(def- check-traps ((alien str) (comp str) (ev str) (dir str) (tr-p str)) -> i64 (!io !fs-ro !exec)
+  (let* ((t1 (join-path dir "tr_o1"))
+         (t2 (join-path dir "tr_o2"))
+         (ta1 (join-path dir "tr_a64_o1"))
+         (ta2 (join-path dir "tr_a64_o2"))
+         (c1 (sh/exec-cmd (list alien "--compiler" comp "-O1" "--file" tr-p "--bin" t1) ""))
+         (c2 (sh/exec-cmd (list alien "--compiler" comp "-O2" "--verify-ir" "--file" tr-p "--bin" t2) ""))
+         (r1 (if (fx= (at c1 0) 0) (run-bin (list t1)) (cons nil (cat (at c1 1) (at c1 2)))))
+         (r2 (if (fx= (at c2 0) 0) (run-bin (list t2)) (cons nil (cat (at c2 1) (at c2 2)))))
+         (rg (if (fx= (at c2 0) 0) (run-bin (list t2 "--gc-size" "65536")) (cons nil (cat (at c2 1) (at c2 2)))))
+         (exp (cdr r1))
+         (f0 (fx+ (ck (and (car r1) (s/contains exp "PRE") (s/contains exp "TR=TRAP,TRAP,TRAP,TRAP,TRAP,OK,OK"))
+                      "x86-64 -O1 fx< non-fit61 traps & side-effect order" exp)
+                  (fx+ (ck (and (car r2) (equal (cdr r2) exp)) "x86-64 -O2 --verify-ir trap parity" (cdr r2))
+                       (ck (and (car rg) (equal (cdr rg) exp)) "x86-64 -O2 GC64K trap parity" (cdr rg)))))
+         (qemu (find-tool "qemu-aarch64"))
+         (fa (if (fx> (len qemu) 0)
+               (let* ((ca1 (sh/exec-cmd (list alien "--compiler" comp "--target" "aarch64" "-O1" "--file" tr-p "--bin" ta1) ""))
+                      (ca2 (sh/exec-cmd (list alien "--compiler" comp "--target" "aarch64" "-O2" "--verify-ir" "--file" tr-p "--bin" ta2) ""))
+                      (ra1 (if (fx= (at ca1 0) 0) (run-bin (list qemu ta1)) (cons nil (cat (at ca1 1) (at ca1 2)))))
+                      (ra2 (if (fx= (at ca2 0) 0) (run-bin (list qemu ta2)) (cons nil (cat (at ca2 1) (at ca2 2))))))
+                 (fx+ (ck (and (car ra1) (equal (cdr ra1) exp)) "AArch64 -O1 trap parity" (cdr ra1))
+                      (ck (and (car ra2) (equal (cdr ra2) exp)) "AArch64 -O2 --verify-ir trap parity" (cdr ra2))))
+               (progn (print "[SKIP] AArch64 trap parity: qemu-aarch64 not found") 0)))
+         (fe (if (sh/exec-p ev)
+               (let ((re (sh/exec-cmd (list ev "--eval-file" tr-p) "")))
+                 (ck (and (fx= (at re 0) 0) (s/contains (at re 1) exp)) "alien-eval trap parity" (cat (at re 1) (at re 2))))
+               (progn (print (cat "[SKIP] alien-eval trap parity: " (cat ev " not found"))) 0))))
+    (fx+ f0 (fx+ fa fe))))
+
+;; Runs AArch64 (qemu-aarch64), Wasm32 (node & bun), and alien-eval parity checks on `pure.aln`.
+(def- check-other ((alien str) (comp str) (ev str) (dir str) (src-p str) (exp str)) -> i64 (!io !fs-ro !exec)
+  (let* ((a1 (join-path dir "a64_o1"))
+         (a2 (join-path dir "a64_o2"))
+         (w1 (join-path dir "w32_o1.wasm"))
+         (w2 (join-path dir "w32_o2.wasm"))
+         (qemu (find-tool "qemu-aarch64"))
+         (node (find-tool "node"))
+         (bun (find-tool "bun"))
+         (fa (if (fx> (len qemu) 0)
+               (let* ((ca1 (sh/exec-cmd (list alien "--compiler" comp "--target" "aarch64" "-O1" "--file" src-p "--bin" a1) ""))
+                      (ca2 (sh/exec-cmd (list alien "--compiler" comp "--target" "aarch64" "-O2" "--verify-ir" "--file" src-p "--bin" a2) ""))
+                      (ra1 (if (fx= (at ca1 0) 0) (run-bin (list qemu a1)) (cons nil (cat (at ca1 1) (at ca1 2)))))
+                      (ra2 (if (fx= (at ca2 0) 0) (run-bin (list qemu a2)) (cons nil (cat (at ca2 1) (at ca2 2)))))
+                      (rag (if (fx= (at ca2 0) 0) (run-bin (list qemu a2 "--gc-size" "65536")) (cons nil (cat (at ca2 1) (at ca2 2))))))
+                 (fx+ (fx+ (ck (and (car ra1) (equal (cdr ra1) exp)) "AArch64 -O1 pure parity" (cdr ra1))
+                           (ck (and (car ra2) (equal (cdr ra2) exp)) "AArch64 -O2 --verify-ir pure parity" (cdr ra2)))
+                      (ck (and (car rag) (equal (cdr rag) exp)) "AArch64 -O2 GC64K pure parity" (cdr rag))))
+               (progn (print "[SKIP] AArch64 parity: qemu-aarch64 not found") 0)))
+         (js (cat "const fs=require('fs'),{WASI}=require('wasi');"
+                  "const wasi=new WASI({version:'preview1',args:['t']});"
+                  "WebAssembly.instantiate(fs.readFileSync(process.argv[1]),{wasi_snapshot_preview1:wasi.wasiImport})"
+                  ".then(({instance})=>wasi.start(instance));"))
+         (need-w (or (fx> (len node) 0) (fx> (len bun) 0)))
+         (cw1 (if need-w (sh/exec-cmd (list alien "--compiler" comp "--target" "wasm32-wasi" "-O1" "--file" src-p "--out-obj" w1) "") (vec -1 "" "")))
+         (cw2 (if need-w (sh/exec-cmd (list alien "--compiler" comp "--target" "wasm32-wasi" "-O2" "--file" src-p "--out-obj" w2) "") (vec -1 "" "")))
+         (fwn (if (fx> (len node) 0)
+                (let* ((rw1 (if (fx= (at cw1 0) 0) (run-bin (list node "-e" js w1)) (cons nil (cat (at cw1 1) (at cw1 2)))))
+                       (rw2 (if (fx= (at cw2 0) 0) (run-bin (list node "-e" js w2)) (cons nil (cat (at cw2 1) (at cw2 2))))))
+                  (fx+ (ck (and (car rw1) (equal (cdr rw1) exp)) "Wasm32 (node) -O1 pure parity" (cdr rw1))
+                       (ck (and (car rw2) (equal (cdr rw2) exp)) "Wasm32 (node) -O2 pure parity" (cdr rw2))))
+                (progn (print "[SKIP] Wasm32 (node) parity: node not found") 0)))
+         (fwb (if (fx> (len bun) 0)
+                (let* ((rb1 (if (fx= (at cw1 0) 0) (run-bin (list bun "-e" js w1)) (cons nil (cat (at cw1 1) (at cw1 2)))))
+                       (rb2 (if (fx= (at cw2 0) 0) (run-bin (list bun "-e" js w2)) (cons nil (cat (at cw2 1) (at cw2 2))))))
+                  (fx+ (ck (and (car rb1) (equal (cdr rb1) exp)) "Wasm32 (bun) -O1 pure parity" (cdr rb1))
+                       (ck (and (car rb2) (equal (cdr rb2) exp)) "Wasm32 (bun) -O2 pure parity" (cdr rb2))))
+                (progn (print "[SKIP] Wasm32 (bun) parity: bun not found") 0)))
+         (fe (if (sh/exec-p ev)
+               (let ((re (sh/exec-cmd (list ev "--eval-file" src-p) "")))
+                 (ck (and (fx= (at re 0) 0) (s/contains (at re 1) exp)) "alien-eval pure parity" (cat (at re 1) (at re 2))))
+               (progn (print (cat "[SKIP] alien-eval parity: " (cat ev " not found"))) 0))))
+    (fx+ fa (fx+ fwn (fx+ fwb fe)))))
+
+;; Regression source for fixnump/integerp after generic `<` / `=` on BigInt-range i64-vec values.
+(def- repro-fixnump-src () -> str
+  (string-join (list
+    "(def fxlt ((v i64-vec) (i i64)) -> i64"
+    "  (let ((x (i64-vec-ref v i)))"
+    "    (if (< x 0) (if (fixnump x) 1 2) (if (fixnump x) 3 4))))"
+    "(def fxeq ((v i64-vec) (i i64)) -> i64"
+    "  (let ((x (i64-vec-ref v i)))"
+    "    (if (= x 5) 0 (if (fixnump x) 1 2))))"
+    "(def run-r1 () (!io)"
+    "  (let ((v (i64-vec-set (i64-vec-set (i64-vec-set (i64-vec-make 4 7) 0 9223372036854775807) 1 -9223372036854775808) 2 -5)))"
+    "    (print (list (fxlt v 0) (fxlt v 1) (fxlt v 2) (fxlt v 3)))"
+    "    (print (list (fxeq v 0) (fxeq v 1) (fxeq v 2) (fxeq v 3)))))"
+    "(run-r1)") "\n"))
+
+;; Regression source for multi-param join edges preserving rewritten raw SSA args.
+(def- repro-mpjoin-src () -> str
+  (string-join (list
+    "(def- pick ((v i64-vec) (i i64) (j i64))"
+    "  (let* ((r0 (i64-vec-ref v (fx- j 1)))"
+    "         (r1 (i64-vec-ref v (fx- j 1)))"
+    "         (r2 (i64-vec-ref v i))"
+    "         (r3 (i64-vec-ref v (fx+ i 1)))"
+    "         (m2 (if (< r0 r3) r2 (if (< r2 r2) r1 r1))))"
+    "    (i64-vec-ref (i64-vec-set (i64-vec-make 1 0) 0 m2) 0)))"
+    "(def run-r2 () (!io)"
+    "  (let ((v (i64-vec-set (i64-vec-set (i64-vec-set (i64-vec-set (i64-vec-make 8 7) 0 9223372036854775807) 1 1152921504606846976) 3 -9223372036854775808) 5 -2)))"
+    "    (print (list (pick v 0 4) (pick v 3 1) (pick v 3 3)))))"
+    "(run-r2)") "\n"))
+
+;; Verifies a standalone regression file across x64, GC64K, AArch64, Wasm32 (node/bun), alien-ir-verify, and alien-eval.
+(def- check-repro ((alien str) (comp str) (irv str) (ev str) (dir str) (tag str) (src-p str) (want str)) -> i64 (!io !fs-ro !exec)
+  (let* ((b1 (join-path dir (cat tag "_o1")))
+         (b2 (join-path dir (cat tag "_o2")))
+         (c1 (sh/exec-cmd (list alien "--compiler" comp "-O1" "--file" src-p "--bin" b1) ""))
+         (c2 (sh/exec-cmd (list alien "--compiler" comp "-O2" "--verify-ir" "--file" src-p "--bin" b2) ""))
+         (r1 (if (fx= (at c1 0) 0) (run-bin (list b1)) (cons nil (cat (at c1 1) (at c1 2)))))
+         (r2 (if (fx= (at c2 0) 0) (run-bin (list b2)) (cons nil (cat (at c2 1) (at c2 2)))))
+         (rg (if (fx= (at c2 0) 0) (run-bin (list b2 "--gc-size" "65536")) (cons nil (cat (at c2 1) (at c2 2)))))
+         (out1 (cdr r1))
+         (f0 (fx+ (ck (and (car r1) (s/contains out1 want)) (cat tag ": x86-64 -O1 expected") out1)
+                  (fx+ (ck (and (car r2) (equal (cdr r2) out1)) (cat tag ": x86-64 -O2 --verify-ir parity") (cdr r2))
+                       (ck (and (car rg) (equal (cdr rg) out1)) (cat tag ": x86-64 -O2 GC64K parity") (cdr rg)))))
+         (f1 (if (sh/exec-p irv)
+               (let ((ivx (sh/exec-cmd (list irv "--compiler" comp "--file" src-p) ""))
+                     (iva (sh/exec-cmd (list irv "--compiler" comp "--arch" "aarch64" "--file" src-p) "")))
+                 (fx+ (ck (fx= (at ivx 0) 0) (cat tag ": alien-ir-verify x86-64") (cat (at ivx 1) (at ivx 2)))
+                      (ck (fx= (at iva 0) 0) (cat tag ": alien-ir-verify aarch64") (cat (at iva 1) (at iva 2)))))
+               0))
+         (f2 (check-other alien comp ev dir src-p out1)))
+    (fx+ f0 (fx+ f1 f2))))
+
+;; CLI entrypoint.
+(def xa-cli-main () -> i64 (!io !fs !exec)
+  (let* ((args (cli-args))
+         (dir (if (pairp args) (car args) (sh/mktemp-dir "o2_raw_i64vec_unbox_")))
+         (own (not (pairp args)))
+         (alien (env-or "ALIEN" "build/alien"))
+         (comp (env-or "COMPILER" "build/alien-compiler"))
+         (irv (env-or "IRV" "build/alien-ir-verify"))
+         (ev (env-or "EVAL" "build/alien-eval"))
+         (src-p (join-path dir "pure.aln"))
+         (tr-p (join-path dir "traps.aln"))
+         (r1-p (join-path dir "repro_fixnump.aln"))
+         (r2-p (join-path dir "repro_mpjoin.aln")))
+    (write-file src-p (pure-src))
+    (write-file tr-p (trap-src))
+    (write-file r1-p (repro-fixnump-src))
+    (write-file r2-p (repro-mpjoin-src))
+    (let* ((r1 (check-x64-pure alien comp irv dir src-p))
+           (f2 (check-other alien comp ev dir src-p (cdr r1)))
+           (f3 (check-traps alien comp ev dir tr-p))
+           (f4 (check-repro alien comp irv ev dir "repro_fixnump" r1-p "(4 2 1 3)\n(2 2 1 1)"))
+           (f5 (check-repro alien comp irv ev dir "repro_mpjoin" r2-p "(9223372036854775807 9223372036854775807 7)"))
+           (fails (fx+ (car r1) (fx+ f2 (fx+ f3 (fx+ f4 f5))))))
+      (if own (sh/rm-rf dir) nil)
+      (if (fx= fails 0)
+        (progn (print "[OK] o2_raw_i64vec_unbox_test: ALL PASSED") 0)
+        (progn (print (cat "[ERR] o2_raw_i64vec_unbox_test: " (cat (str fails) " failed"))) 1)))))

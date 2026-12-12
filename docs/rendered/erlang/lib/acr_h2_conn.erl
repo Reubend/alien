@@ -852,7 +852,8 @@ outbuf_wire(Ob) ->
 %% Return t when n more bytes still fit the batch cap (an empty batch always accepts a frame).
 % -spec outbuf_fits_p(h2outbuf(), integer(), integer()) -> boolean().
 outbuf_fits_p(Ob, N, Cap) ->
-    ((h2outbuf_bytes(Ob) =:= 0) orelse (al_wrap((h2outbuf_bytes(Ob) + N)) =< Cap)).
+    Cur = h2outbuf_bytes(Ob),
+    ((Cur =:= 0) orelse ((N >= 0) andalso (Cur =< Cap) andalso (N =< al_wrap((Cap - Cur))))).
 
 %% Return t when the batch reached its byte cap or 64 frames and must be flushed now.
 % -spec outbuf_full_p(h2outbuf(), integer()) -> boolean().
@@ -1074,11 +1075,11 @@ srv_count_rst(Ss) ->
 % !caps: (!io !actors)
 % -spec srv_reset_stream_checked(h2srvstate(), integer(), integer()) -> h2srvstate() | nil.
 srv_reset_stream_checked(Ss, Sid, ErrCode) ->
-    _XarT18Tmp494 = srv_count_rst(Ss),
-    case (_XarT18Tmp494 =:= nil orelse _XarT18Tmp494 =:= false) of
+    _XarT18Tmp495 = srv_count_rst(Ss),
+    case (_XarT18Tmp495 =:= nil orelse _XarT18Tmp495 =:= false) of
         true -> nil;
         false ->
-            Ss1 = _XarT18Tmp494,
+            Ss1 = _XarT18Tmp495,
             srv_reset_stream(Ss1, Sid, ErrCode)
     end.
 
@@ -1156,11 +1157,11 @@ srv_note_open(Ss) ->
 % !caps: (!io !actors)
 % -spec srv_on_rst(h2srvstate(), integer()) -> h2srvstate() | nil.
 srv_on_rst(Ss, Sid) ->
-    _XarT18Tmp494 = srv_count_rst(Ss),
-    case (_XarT18Tmp494 =:= nil orelse _XarT18Tmp494 =:= false) of
+    _XarT18Tmp495 = srv_count_rst(Ss),
+    case (_XarT18Tmp495 =:= nil orelse _XarT18Tmp495 =:= false) of
         true -> nil;
         false ->
-            Ss1 = _XarT18Tmp494,
+            Ss1 = _XarT18Tmp495,
             (h2srvstate_writer(Ss1) ! {h2wcancelstream, Sid}),
             srv_worker_cancel(
                 h2srvstate_with_active(srv_drop_stream(Ss1, Sid), active_clear(h2srvstate_active(Ss1), Sid, 1)),
@@ -1501,11 +1502,11 @@ resp_strip_early_hints(Headers) ->
 % -spec srv_send_resp(pid(), integer(), integer(), #{string() => string()}, string()) -> boolean().
 srv_send_resp(Writer, Sid, Status, Headers, Body) ->
     begin
-        _XarT18Tmp494 = resp_early_hints_info(Status, Headers),
-        case (_XarT18Tmp494 =:= nil orelse _XarT18Tmp494 =:= false) of
+        _XarT18Tmp495 = resp_early_hints_info(Status, Headers),
+        case (_XarT18Tmp495 =:= nil orelse _XarT18Tmp495 =:= false) of
             true -> nil;
             false ->
-                Info = _XarT18Tmp494,
+                Info = _XarT18Tmp495,
                 (Writer ! {h2wsendinfo, Sid, Info})
         end
     end,

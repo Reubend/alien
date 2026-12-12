@@ -167,7 +167,7 @@ export namespace acr_h3_qpack {
    * Rejects Huffman strings when allow-huff is nil, and rejects invalid RFC 7541 padding/EOS when t.
    */
   export function qpackDecodeStr(s: string, off: bigint, n: bigint, allowHuff: boolean, ht: huff.Hufftable | null, maxOut: bigint): [string, bigint] | null {
-    if (((off < 0n) || (off >= al_len(s)))) {
+    if (((off < 0n) || (off >= al_len(s)) || (n < 1n) || (n > 7n))) {
       return null;
     } else {
       const hbit = al_bool((!((al_at(s, off) & al_wrap((1n << (n & 63n)))) === 0n)));
@@ -1196,9 +1196,11 @@ export namespace acr_h3_qpack {
   export function qpackDecodeRic(maxCap: bigint, totalInserts: bigint, encRic: bigint): bigint {
     if ((encRic === 0n)) {
       return 0n;
+    } else if (((maxCap < 0n) || (totalInserts < 0n))) {
+      return -1n;
     } else {
       const me = al_wrap(al_div(maxCap, 32n));
-      if ((me <= 0n)) {
+      if (((me <= 0n) || (totalInserts > al_wrap((1152921504606846975n - me))))) {
         return -1n;
       } else {
         const fr = al_wrap((2n * me));
@@ -1207,21 +1209,25 @@ export namespace acr_h3_qpack {
         } else {
           const maxv = al_wrap((totalInserts + me));
           const maxw = al_wrap((al_wrap(al_div(maxv, fr)) * fr));
-          const r0 = al_wrap((maxw + al_wrap((encRic - 1n))));
-          if ((r0 <= maxv)) {
-            if ((r0 === 0n)) {
-              return -1n;
-            } else {
-              return r0;
-            }
-          } else if ((r0 <= fr)) {
+          if ((al_wrap((encRic - 1n)) > al_wrap((1152921504606846975n - maxw)))) {
             return -1n;
           } else {
-            const r1 = al_wrap((r0 - fr));
-            if ((r1 <= 0n)) {
+            const r0 = al_wrap((maxw + al_wrap((encRic - 1n))));
+            if ((r0 <= maxv)) {
+              if ((r0 === 0n)) {
+                return -1n;
+              } else {
+                return r0;
+              }
+            } else if ((r0 <= fr)) {
               return -1n;
             } else {
-              return r1;
+              const r1 = al_wrap((r0 - fr));
+              if ((r1 <= 0n)) {
+                return -1n;
+              } else {
+                return r1;
+              }
             }
           }
         }

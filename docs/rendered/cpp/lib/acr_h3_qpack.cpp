@@ -672,7 +672,7 @@ struct QpackDecRes {
 /// Decode a string literal whose H bit is bit n of the first byte, enforcing max-out decoded bytes.
 /// Rejects Huffman strings when allow-huff is nil, and rejects invalid RFC 7541 padding/EOS when t.
 [[nodiscard]] std::optional<std::pair<std::string, int64_t>> qpack_decode_str(std::string s, int64_t off, int64_t n, bool allow_huff, std::optional<huff::Hufftable> ht, int64_t max_out) {
-  if ((off < int64_t{0}) || (off >= al_len(s))) {
+  if ((off < int64_t{0}) || (off >= al_len(s)) || (n < int64_t{1}) || (n > int64_t{7})) {
     return std::nullopt;
   } else {
     const auto hbit = (!((al_at(s, off) & al_shl(int64_t{1}, n)) == int64_t{0}));
@@ -1703,9 +1703,11 @@ struct QpackDecRes {
 [[nodiscard]] int64_t qpack_decode_ric(int64_t max_cap, int64_t total_inserts, int64_t enc_ric) {
   if (enc_ric == int64_t{0}) {
     return int64_t{0};
+  } else if ((max_cap < int64_t{0}) || (total_inserts < int64_t{0})) {
+    return int64_t{-1};
   } else {
     const auto me = al_fx_div(max_cap, int64_t{32});
-    if (me <= int64_t{0}) {
+    if ((me <= int64_t{0}) || (total_inserts > al_fx_sub(int64_t{1152921504606846975LL}, me))) {
       return int64_t{-1};
     } else {
       const auto fr = al_fx_mul(int64_t{2}, me);
@@ -1714,21 +1716,25 @@ struct QpackDecRes {
       } else {
         const auto maxv = al_fx_add(total_inserts, me);
         const auto maxw = al_fx_mul(al_fx_div(maxv, fr), fr);
-        const auto r0 = al_fx_add(maxw, al_fx_sub(enc_ric, int64_t{1}));
-        if (r0 <= maxv) {
-          if (r0 == int64_t{0}) {
-            return int64_t{-1};
-          } else {
-            return r0;
-          }
-        } else if (r0 <= fr) {
+        if (al_fx_sub(enc_ric, int64_t{1}) > al_fx_sub(int64_t{1152921504606846975LL}, maxw)) {
           return int64_t{-1};
         } else {
-          const auto r1 = al_fx_sub(r0, fr);
-          if (r1 <= int64_t{0}) {
+          const auto r0 = al_fx_add(maxw, al_fx_sub(enc_ric, int64_t{1}));
+          if (r0 <= maxv) {
+            if (r0 == int64_t{0}) {
+              return int64_t{-1};
+            } else {
+              return r0;
+            }
+          } else if (r0 <= fr) {
             return int64_t{-1};
           } else {
-            return r1;
+            const auto r1 = al_fx_sub(r0, fr);
+            if (r1 <= int64_t{0}) {
+              return int64_t{-1};
+            } else {
+              return r1;
+            }
           }
         }
       }

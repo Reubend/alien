@@ -118,7 +118,7 @@ def acr_h3_qpack__qpack_encode_str(flags: int, n: int, s: str, use_huff: bool, h
 # Decode a string literal whose H bit is bit n of the first byte, enforcing max-out decoded bytes.
 # Rejects Huffman strings when allow-huff is nil, and rejects invalid RFC 7541 padding/EOS when t.
 def acr_h3_qpack__qpack_decode_str(s: str, off: int, n: int, allow_huff: bool, ht: huff.Hufftable | None, max_out: int) -> tuple[str, int] | None:
-    if ((off < 0) or (off >= al_len(s))):
+    if ((off < 0) or (off >= al_len(s)) or (n < 1) or (n > 7)):
         return None
     else:
         hbit = al_bool((not al_num_eq((al_at(s, off) & al_wrap((1 << (n & 63)))), 0)))
@@ -738,9 +738,11 @@ def acr_h3_qpack__qpack_encode_ric(max_cap: int, ric: int) -> int:
 def acr_h3_qpack__qpack_decode_ric(max_cap: int, total_inserts: int, enc_ric: int) -> int:
     if al_num_eq(enc_ric, 0):
         return 0
+    elif ((max_cap < 0) or (total_inserts < 0)):
+        return -1
     else:
         me = al_wrap((max_cap // 32))
-        if (me <= 0):
+        if ((me <= 0) or (total_inserts > al_wrap((1152921504606846975 - me)))):
             return -1
         else:
             fr = al_wrap((2 * me))
@@ -749,20 +751,23 @@ def acr_h3_qpack__qpack_decode_ric(max_cap: int, total_inserts: int, enc_ric: in
             else:
                 maxv = al_wrap((total_inserts + me))
                 maxw = al_wrap((al_wrap((maxv // fr)) * fr))
-                r0 = al_wrap((maxw + al_wrap((enc_ric - 1))))
-                if (r0 <= maxv):
-                    if al_num_eq(r0, 0):
-                        return -1
-                    else:
-                        return r0
-                elif (r0 <= fr):
+                if (al_wrap((enc_ric - 1)) > al_wrap((1152921504606846975 - maxw))):
                     return -1
                 else:
-                    r1 = al_wrap((r0 - fr))
-                    if (r1 <= 0):
+                    r0 = al_wrap((maxw + al_wrap((enc_ric - 1))))
+                    if (r0 <= maxv):
+                        if al_num_eq(r0, 0):
+                            return -1
+                        else:
+                            return r0
+                    elif (r0 <= fr):
                         return -1
                     else:
-                        return r1
+                        r1 = al_wrap((r0 - fr))
+                        if (r1 <= 0):
+                            return -1
+                        else:
+                            return r1
 
 # Encode Set Dynamic Table Capacity (001xxxxx, 5-bit prefix).
 def acr_h3_qpack__qpack_enc_set_cap(cap: int) -> str:

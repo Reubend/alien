@@ -902,9 +902,10 @@ def acr_h2_conn__outbuf_wire(ob: AcrH2Conn__H2OutBuf) -> str:
 
 # Return t when n more bytes still fit the batch cap (an empty batch always accepts a frame).
 def acr_h2_conn__outbuf_fits_p(ob: AcrH2Conn__H2OutBuf, n: int, cap: int) -> bool:
+    cur = acr_h2_conn__h2outbuf_bytes(ob)
     return (
-        al_bool(al_num_eq(acr_h2_conn__h2outbuf_bytes(ob), 0)) or
-        al_bool((al_wrap((acr_h2_conn__h2outbuf_bytes(ob) + n)) <= cap))
+        al_bool(al_num_eq(cur, 0)) or
+        (al_bool((n >= 0)) and (al_bool((cur <= cap)) and al_bool((n <= al_wrap((cap - cur))))))
     )
 
 # Return t when the batch reached its byte cap or 64 frames and must be flushed now.
@@ -1126,11 +1127,11 @@ def acr_h2_conn__srv_count_rst(ss: AcrH2Conn__H2SrvState) -> AcrH2Conn__H2SrvSta
 # Reset stream sid with err-code and enforce the rapid-reset / MadeYouReset flood cap.
 # !caps: (!io !actors)
 def acr_h2_conn__srv_reset_stream_checked(ss: AcrH2Conn__H2SrvState, sid: int, err_code: int) -> AcrH2Conn__H2SrvState | None:
-    __xar_t18_tmp494 = acr_h2_conn__srv_count_rst(ss)
-    if (__xar_t18_tmp494 is None):
+    __xar_t18_tmp495 = acr_h2_conn__srv_count_rst(ss)
+    if (__xar_t18_tmp495 is None):
         return None
     else:
-        ss1 = __xar_t18_tmp494
+        ss1 = __xar_t18_tmp495
         return acr_h2_conn__srv_reset_stream(ss1, sid, err_code)
 
 # Check whether writer-triggered stream resets (e.g. WINDOW_UPDATE overflow) pushed past the flood cap.
@@ -1212,11 +1213,11 @@ def acr_h2_conn__srv_note_open(ss: AcrH2Conn__H2SrvState) -> AcrH2Conn__H2SrvSta
 # (allows up to streams-opened/2 + 1000 resets per connection, matching H7 burst headroom while stopping CVE-2023-44487).
 # !caps: (!io !actors)
 def acr_h2_conn__srv_on_rst(ss: AcrH2Conn__H2SrvState, sid: int) -> AcrH2Conn__H2SrvState | None:
-    __xar_t18_tmp494 = acr_h2_conn__srv_count_rst(ss)
-    if (__xar_t18_tmp494 is None):
+    __xar_t18_tmp495 = acr_h2_conn__srv_count_rst(ss)
+    if (__xar_t18_tmp495 is None):
         return None
     else:
-        ss1 = __xar_t18_tmp494
+        ss1 = __xar_t18_tmp495
         send(acr_h2_conn__h2srvstate_writer(ss1), AcrH2Conn__H2WCancelStream(sid))
         return acr_h2_conn__srv_worker_cancel(acr_h2_conn__h2srvstate_with_active(
             acr_h2_conn__srv_drop_stream(ss1, sid),
@@ -1542,11 +1543,11 @@ def acr_h2_conn__resp_strip_early_hints(headers: dict[str, str]) -> dict[str, st
 # (no END_STREAM), then the final HEADERS and DATA.
 # !caps: !actors
 def acr_h2_conn__srv_send_resp(writer: Pid[AcrH2Conn__H2WriterCmd], sid: int, status: int, headers: dict[str, str], body: str) -> bool:
-    __xar_t18_tmp494 = acr_h2_conn__resp_early_hints_info(status, headers)
-    if (__xar_t18_tmp494 is None):
+    __xar_t18_tmp495 = acr_h2_conn__resp_early_hints_info(status, headers)
+    if (__xar_t18_tmp495 is None):
         None
     else:
-        info = __xar_t18_tmp494
+        info = __xar_t18_tmp495
         send(writer, AcrH2Conn__H2WSendInfo(sid, info))
     send(
         writer,

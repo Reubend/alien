@@ -285,7 +285,7 @@ func qpackEncodeStr(flags int64, n int64, s string, useHuff bool, ht *huff.Hufft
 // Decode a string literal whose H bit is bit n of the first byte, enforcing max-out decoded bytes.
 // Rejects Huffman strings when allow-huff is nil, and rejects invalid RFC 7541 padding/EOS when t.
 func qpackDecodeStr(s string, off int64, n int64, allowHuff bool, ht *huff.Hufftable, maxOut int64) *struct{ Head string; Tail int64 } {
-	if ((off < 0) || (off >= alLen(s))) {
+	if ((off < 0) || (off >= alLen(s)) || (n < 1) || (n > 7)) {
 		return nil
 	} else {
 		hbit := (!((alAt(s, off) & alWrap(alShl(1, n))) == 0))
@@ -1049,9 +1049,11 @@ func qpackEncodeRic(maxCap int64, ric int64) int64 {
 func qpackDecodeRic(maxCap int64, totalInserts int64, encRic int64) int64 {
 	if (encRic == 0) {
 		return 0
+	} else if ((maxCap < 0) || (totalInserts < 0)) {
+		return -1
 	} else {
 		me := alWrap(alDiv(maxCap, 32))
-		if (me <= 0) {
+		if ((me <= 0) || (totalInserts > alWrap((1152921504606846975 - me)))) {
 			return -1
 		} else {
 			fr := alWrap((2 * me))
@@ -1060,21 +1062,25 @@ func qpackDecodeRic(maxCap int64, totalInserts int64, encRic int64) int64 {
 			} else {
 				maxv := alWrap((totalInserts + me))
 				maxw := alWrap((alWrap(alDiv(maxv, fr)) * fr))
-				r0 := alWrap((maxw + alWrap((encRic - 1))))
-				if (r0 <= maxv) {
-					if (r0 == 0) {
-						return -1
-					} else {
-						return r0
-					}
-				} else if (r0 <= fr) {
+				if (alWrap((encRic - 1)) > alWrap((1152921504606846975 - maxw))) {
 					return -1
 				} else {
-					r1 := alWrap((r0 - fr))
-					if (r1 <= 0) {
+					r0 := alWrap((maxw + alWrap((encRic - 1))))
+					if (r0 <= maxv) {
+						if (r0 == 0) {
+							return -1
+						} else {
+							return r0
+						}
+					} else if (r0 <= fr) {
 						return -1
 					} else {
-						return r1
+						r1 := alWrap((r0 - fr))
+						if (r1 <= 0) {
+							return -1
+						} else {
+							return r1
+						}
 					}
 				}
 			}
