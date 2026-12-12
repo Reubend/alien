@@ -392,13 +392,25 @@
                (t nil))))
       (append fwlm fvlm (cdr p-wlc) (cdr p-vlc) (cdr p-drv) f-rad f-vh f-fs4 f-fs18 f-ks18 f-vsp f-vui f-bwl f-bvp)))
 
+  ;; Append comma-terminated integer list into sb (O(1) stack on Wasm32).
+  (def- i64s-canon-into! ((xs (list i64)) (sb !strbuf)) -> !strbuf
+    (if (null xs) sb (i64s-canon-into! (cdr xs) (strbuf-push-byte! (strbuf-push-str! sb (str (car xs))) 44))))
+
   ;; Format integer list cleanly for canonical AOSW2 digest hashing.
   (def- i64s-canon ((xs (list i64))) -> str
-    (if (null xs) "" (cat (str (car xs)) "," (i64s-canon (cdr xs)))))
+    (strbuf-to-str (i64s-canon-into! xs (strbuf-new 64))))
+
+  ;; Append bracketed integer rows into sb (O(1) stack on Wasm32).
+  (def- irows-canon-into! ((rs (list (list i64))) (sb !strbuf)) -> !strbuf
+    (if (null rs) sb
+      (let* (((s1 !strbuf) (strbuf-push-byte! sb 91))
+             ((s2 !strbuf) (i64s-canon-into! (car rs) s1))
+             ((s3 !strbuf) (strbuf-push-str! s2 "];")))
+        (irows-canon-into! (cdr rs) s3))))
 
   ;; Format list of integer rows cleanly for canonical AOSW2 digest hashing.
   (def- irows-canon ((rs (list (list i64)))) -> str
-    (if (null rs) "" (cat "[" (i64s-canon (car rs)) "];" (irows-canon (cdr rs)))))
+    (strbuf-to-str (irows-canon-into! rs (strbuf-new 128))))
 
   ;; Deterministic SHA-256 hex digest covering V1 aosw1-digest plus every AOSW2 V2Spec field.
   (def v2-spec-digest-hex ((v1-dig str) (sp V2Spec)) -> str

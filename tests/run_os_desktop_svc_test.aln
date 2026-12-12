@@ -657,6 +657,13 @@
          (fv (res/ok-val (insp/os-inspector-fetch-view drv st0 p11 1)))
          (view (cdr fv))
          (rgba (res/ok-val (insp/os-inspector-render-rgba view 320 200)))
+         ;; Negative ref-id and negative/huge sinks-ceil render safely without negative widths or 61-bit wrap.
+         (neg-view (insp/make-inspview
+                     (list (insp/make-inspdomainrow 10 "app" 1 t 0 0 -50)
+                           (insp/make-inspdomainrow 11 "app2" 1 t 2 0 1152921504606846975))
+                     (list (insp/make-inspgrantrow -15 10 1 1 0 t))
+                     nil 10 1 0 0))
+         (neg-rgba (insp/os-inspector-render-rgba neg-view 320 200))
          (red-bad (insp/os-inspector-parse-grants (list (map "ref_id" 1 "cid" "leaked"))))
          ;; Foreign root handle (99) rejected by real cap check in ui_inspect!
          (r11-badroot (uis/svc-ui-inspect drv st0 p11 99 1 0))
@@ -677,7 +684,7 @@
          (ok t)
          (ok (chk (and (uis/os-ui-driver-has-desktop-p drv) (fx= (y/osdriver-profile drv) 255)
                        (fx>= (len (insp/inspview-domains view)) 7) (fx= (len (insp/inspview-grants view)) 1)
-                       (fx= (u8-vec-len rgba) (fx* (fx* 320 200) 4)) (equal (rcode red-bad) "ERR_CORRUPT")
+                       (fx= (u8-vec-len rgba) (fx* (fx* 320 200) 4)) (res/ok-p neg-rgba) (equal (rcode red-bad) "ERR_CORRUPT")
                        (equal (get (vec-ref r11-badroot 2) "code") "ERR_PERM")
                        (equal (get (vec-ref r11-cr 2) "code") "ERR_RIGHTS")
                        (equal (get (vec-ref r11-geo 2) "code") "ERR_RIGHTS")

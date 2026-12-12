@@ -234,11 +234,14 @@
   ;; True iff 64-bit WCV (lo, hi) is strictly greater than 1 (rejects 0 and 1 at any counter frequency).
   (def- wcv-valid-p ((lo i64) (hi i64)) -> bool (or (fx> hi 0) (fx> lo 1)))
 
-  ;; Convert 64-bit tick count (lo, hi) at freq Hz to conservative whole milliseconds without overflow.
+  ;; Convert 64-bit tick count (lo, hi) at freq Hz to exact whole ms (saturating at FIXMAX without 61-bit overflow).
   (def- ticks-to-ms ((lo i64) (hi i64) (freq i64)) -> i64
-    (if (and (fx<= hi 134217727) (fx<= freq 576460752303423))
-      (let ((dt (fx+ (fxshl hi 32) lo))) (fx+ (fx* (fx/ dt freq) 1000) (fx/ (fx* (fxmod dt freq) 1000) freq)))
-      (fx+ (fx* hi (fx/ 4294967296000 freq)) (fx/ (fx* lo 1000) freq))))
+    (cond ((fx<= freq 0) 0)
+          ((fx> freq 4294967296000) (fx/ (fx* hi 1000) (fx+ (fxshr freq 32) 1)))
+          (t (let* ((mx 1152921504606846975) (q1 (fx/ 4294967296000 freq)) (r1 (fxmod 4294967296000 freq))
+                    (rh (fx* (fxshr hi 16) r1)) (q2 (fx/ rh freq)) (r2 (fxmod rh freq))
+                    (qlo (fx+ (fxshl q2 16) (fx/ (fx+ (fx+ (fxshl r2 16) (fx* (fxand hi 65535) r1)) (fx* lo 1000)) freq))))
+               (if (and (fx> q1 0) (fx> hi (fx/ (fx- mx qlo) q1))) mx (fx+ (fx* hi q1) qlo))))))
 
   ;; True iff 64-bit tick delta (dlo, dhi) exceeds exact ceiling (mlo, mhi) when non-zero, or floor(cap-ms*freq/1000) otherwise.
   (def- ticks-over-cap-p ((dlo i64) (dhi i64) (freq i64) (mlo i64) (mhi i64) (cap-ms i64)) -> bool

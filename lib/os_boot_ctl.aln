@@ -634,16 +634,24 @@
         st
       (emit st (make-bootop (BPK-OP-SCAN) 0 "" 0 (bpk-scan-sig g (planst-rs0 st)) (bpk-scan-sig g (planst-rs1 st))))))
 
+  ;; Tail-recursive replacement of slot i in rs with r (O(1) stack on Wasm32).
+  (def- set-read-loop ((rs (list SlotRead)) (i i64) (r SlotRead) (acc (list SlotRead))) -> (list SlotRead)
+    (cond
+      ((null rs) (reverse acc))
+      ((fx= i 0) (append (reverse acc) (cons r (cdr rs))))
+      (t (set-read-loop (cdr rs) (fx- i 1) r (cons (car rs) acc)))))
+
   ;; rs with slot i read as r.
   (def- set-read ((rs (list SlotRead)) (i i64) (r SlotRead)) -> (list SlotRead)
-    (cond
-      ((null rs) nil)
-      ((fx= i 0) (cons r (cdr rs)))
-      (t (cons (car rs) (set-read (cdr rs) (fx- i 1) r)))))
+    (set-read-loop rs i r nil))
+
+  ;; Tail-recursive builder for n blank reads (O(1) stack on Wasm32).
+  (def- blank-reads-loop ((n i64) (acc (list SlotRead))) -> (list SlotRead)
+    (if (fx<= n 0) acc (blank-reads-loop (fx- n 1) (cons (make-slotread 0 "") acc))))
 
   ;; n blank reads.
   (def- blank-reads ((n i64)) -> (list SlotRead)
-    (if (fx<= n 0) nil (cons (make-slotread 0 "") (blank-reads (fx- n 1)))))
+    (blank-reads-loop n nil))
 
   ;; Program bytes w into slot i of block b: (a re-classification when rescan) the slot's blank certificate, write,
   ;; flush, then the byte-compared readback tagged tag.

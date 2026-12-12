@@ -227,9 +227,16 @@
   (def- lean-const ((c prof/PlatConstSpec)) -> str
     (cat "  { key := " (str (prof/platconstspec-key c)) ", value := " (str (prof/platconstspec-value c)) " }"))
 
+  ;; Append rendered rows joined by ",\n" into sb (O(1) stack on Wasm32).
+  (def- join-rows-into! ((xs (list str)) (first bool) (sb !strbuf)) -> !strbuf
+    (if (null xs) sb
+      (let* (((s1 !strbuf) (if first sb (strbuf-push-str! sb ",\n")))
+             ((s2 !strbuf) (strbuf-push-str! s1 (car xs))))
+        (join-rows-into! (cdr xs) nil s2))))
+
   ;; Join rendered rows with ",\n".
   (def- join-rows ((xs (list str))) -> str
-    (cond ((null xs) "") ((null (cdr xs)) (car xs)) (t (cat (car xs) ",\n" (join-rows (cdr xs))))))
+    (strbuf-to-str (join-rows-into! xs t (strbuf-new 256))))
 
   ;; Lean list literal of the rendered rows.
   (def- lean-list ((name str) (ty str) (rows (list str))) -> str
@@ -237,18 +244,26 @@
       (cat "def " name " : List " ty " := []\n\n")
       (cat "def " name " : List " ty " := [\n" (join-rows rows) "\n]\n\n")))
 
+  ;; Tail-recursive Lean literal builders for grant, broker, partition, and constant rows (O(1) stack).
+  (def- render-grants-loop ((xs (list prof/DevGrantSpec)) (acc (list str))) -> (list str)
+    (if (null xs) (reverse acc) (render-grants-loop (cdr xs) (cons (lean-grant (car xs)) acc))))
   ;; Render each grant row as a Lean literal.
-  (def- render-grants ((xs (list prof/DevGrantSpec))) -> (list str)
-    (if (null xs) nil (cons (lean-grant (car xs)) (render-grants (cdr xs)))))
+  (def- render-grants ((xs (list prof/DevGrantSpec))) -> (list str) (render-grants-loop xs nil))
+  ;; Tail-recursive broker row renderer.
+  (def- render-brokers-loop ((xs (list prof/BrokerGrantSpec)) (acc (list str))) -> (list str)
+    (if (null xs) (reverse acc) (render-brokers-loop (cdr xs) (cons (lean-broker (car xs)) acc))))
   ;; Render each broker row as a Lean literal.
-  (def- render-brokers ((xs (list prof/BrokerGrantSpec))) -> (list str)
-    (if (null xs) nil (cons (lean-broker (car xs)) (render-brokers (cdr xs)))))
+  (def- render-brokers ((xs (list prof/BrokerGrantSpec))) -> (list str) (render-brokers-loop xs nil))
+  ;; Tail-recursive partition row renderer.
+  (def- render-parts-loop ((xs (list prof/StorePartSpec)) (acc (list str))) -> (list str)
+    (if (null xs) (reverse acc) (render-parts-loop (cdr xs) (cons (lean-part (car xs)) acc))))
   ;; Render each partition row as a Lean literal.
-  (def- render-parts ((xs (list prof/StorePartSpec))) -> (list str)
-    (if (null xs) nil (cons (lean-part (car xs)) (render-parts (cdr xs)))))
+  (def- render-parts ((xs (list prof/StorePartSpec))) -> (list str) (render-parts-loop xs nil))
+  ;; Tail-recursive constant row renderer.
+  (def- render-consts-loop ((xs (list prof/PlatConstSpec)) (acc (list str))) -> (list str)
+    (if (null xs) (reverse acc) (render-consts-loop (cdr xs) (cons (lean-const (car xs)) acc))))
   ;; Render each constant row as a Lean literal.
-  (def- render-consts ((xs (list prof/PlatConstSpec))) -> (list str)
-    (if (null xs) nil (cons (lean-const (car xs)) (render-consts (cdr xs)))))
+  (def- render-consts ((xs (list prof/PlatConstSpec))) -> (list str) (render-consts-loop xs nil))
 
   ;; The certificate's row data for one profile (prefix "t3" or "t1").
   (def- lean-profile ((pre str) (p prof/HalProfile)) -> str

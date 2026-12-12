@@ -191,9 +191,15 @@
     (let ((u (fxand t4w1 4294967295)))
       (and (not (fx= u 0)) (not (fx= u 4294967295)) (not (fx= (fxand u 1) 0)))))
 
-  ;; True iff two non-empty byte ranges [a, a + la) and [b, b + lb) do not overlap.
+  ;; True iff two non-empty byte ranges [a, a + la) and [b, b + lb) do not overlap (overflow-free).
   (def- disjoint-p ((a i64) (la i64) (b i64) (lb i64)) -> bool
-    (or (fx<= (fx+ a la) b) (fx<= (fx+ b lb) a)))
+    (or (fx<= la 0)
+      (fx<= lb 0)
+      (cond
+        ((fx>= a b)
+         (if (and (fx>= a 0) (fx< b 0)) (or (fx>= a lb) (fx<= b (fx- a lb))) (fx>= (fx- a b) lb)))
+        ((and (fx>= b 0) (fx< a 0)) (or (fx>= b la) (fx<= a (fx- b la))))
+        (t (fx>= (fx- b a) la)))))
 
   ;; Validate BFPT DWORDs (DW1 4K+opcode+amode, DW2 density, DW8 erase geometry, DW11 page size).
   ;; Shared by spinor-parse-sfdp and staged discovery; rejects missing/zero DW11 page exponent and DW1/DW8 mismatch.

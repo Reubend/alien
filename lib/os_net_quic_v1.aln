@@ -318,15 +318,14 @@
   ;; Encode one VLQ field, failing closed on negative values.
   (def- enc-vlq ((v i64)) -> (res/Result str str) (h3/os-net-h3-vlq-encode v))
 
-  ;; Encode a list of non-negative VLQ fields followed by a raw suffix string.
-  (def- enc-vlqs ((vs (list i64)) (tail str)) -> (res/Result str str)
-    (if (null vs) (res/Ok tail)
+  ;; Encode non-negative VLQ fields tail-recursively into acc, then append tail (O(1) stack).
+  (def- enc-vlqs-acc ((vs (list i64)) (acc str) (tail str)) -> (res/Result str str)
+    (if (null vs) (res/Ok (cat acc tail))
       (match (enc-vlq (car vs))
         ((res/Err e) (res/Err e))
-        ((res/Ok b)
-         (match (enc-vlqs (cdr vs) tail)
-           ((res/Err e) (res/Err e))
-           ((res/Ok r) (res/Ok (cat b r))))))))
+        ((res/Ok b) (enc-vlqs-acc (cdr vs) (cat acc b) tail)))))
+  ;; Encode a list of non-negative VLQ fields followed by a raw suffix string.
+  (def- enc-vlqs ((vs (list i64)) (tail str)) -> (res/Result str str) (enc-vlqs-acc vs "" tail))
 
   ;; Encode a single QuicFrame into its RFC 9000 wire byte representation.
   (def os-net-quic-encode-frame ((frm QuicFrame)) -> (res/Result str str)

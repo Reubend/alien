@@ -61,33 +61,50 @@
 
   (def- int-p ((x any)) -> bool (numberp x))
 
+  ;; Parse raw S-expression text fail-closed without raising on syntax errors.
+  (def- parse-lisp-safe ((raw str)) -> (res/Result any str)
+    (let ((pr (try-parse-lisp raw)))
+      (if (eq (vec-ref pr 0) 'ok) (res/Ok (vec-ref pr 1)) (res/Err (str (vec-ref pr 1))))))
+
   ;; True iff raw manifest text begins with top-level (aosw4 ...).
   (def v4-raw-is-v4-p ((raw str)) -> bool
-    (let ((fs (parse-lisp raw)))
-      (and (not (null fs)) (null (cdr fs)) (pairp (car fs))
-           (symbolp (car (car fs))) (equal (str (car (car fs))) "aosw4"))))
+    (match (parse-lisp-safe raw)
+      ((res/Err _) nil)
+      ((res/Ok fs)
+       (and (not (null fs)) (null (cdr fs)) (pairp (car fs))
+            (symbolp (car (car fs))) (equal (str (car (car fs))) "aosw4")))))
 
-  ;; Render a parsed S-expression back into canonical Alien Lisp text (strings quoted).
-  (def- esc-str-loop ((x str) (i i64) (n i64) (sb !strbuf)) -> str
-    (if (fx>= i n) (strbuf-to-str (strbuf-push-byte! sb 34))
+  ;; Append quoted/escaped string literal bytes directly into sb (O(1) stack).
+  (def- esc-str-into! ((x str) (i i64) (n i64) (sb !strbuf)) -> !strbuf
+    (if (fx>= i n) (strbuf-push-byte! sb 34)
       (let ((c (byte x i)))
         (cond
-          ((fx= c 34) (esc-str-loop x (fx+ i 1) n (strbuf-push-byte! (strbuf-push-byte! sb 92) 34)))
-          ((fx= c 92) (esc-str-loop x (fx+ i 1) n (strbuf-push-byte! (strbuf-push-byte! sb 92) 92)))
-          (t (esc-str-loop x (fx+ i 1) n (strbuf-push-byte! sb c)))))))
+          ((fx= c 34) (esc-str-into! x (fx+ i 1) n (strbuf-push-byte! (strbuf-push-byte! sb 92) 34)))
+          ((fx= c 92) (esc-str-into! x (fx+ i 1) n (strbuf-push-byte! (strbuf-push-byte! sb 92) 92)))
+          (t (esc-str-into! x (fx+ i 1) n (strbuf-push-byte! sb c)))))))
 
+  ;; Strictly self-tail-recursive explicit-stack S-expression renderer (O(1) stack on Wasm32).
+  ;; kind 0 = render value, kind 1 = render list tail, kind 2 = emit closing ')'.
+  (def- render-sexp-iter ((todo (list any)) (kinds (list i64)) (sb !strbuf)) -> str
+    (if (null todo) (strbuf-to-str sb)
+      (let ((x (car todo)) (k (car kinds)) (rt (cdr todo)) (rk (cdr kinds)))
+        (cond
+          ((fx= k 2) (render-sexp-iter rt rk (strbuf-push-byte! sb 41)))
+          ((fx= k 1)
+           (cond
+             ((null x) (render-sexp-iter rt rk (strbuf-push-byte! sb 41)))
+             ((pairp x)
+              (render-sexp-iter (cons (car x) (cons (cdr x) rt)) (cons 0 (cons 1 rk)) (strbuf-push-byte! sb 32)))
+             (t (render-sexp-iter (cons x (cons nil rt)) (cons 0 (cons 2 rk)) (strbuf-push-str! sb " . ")))))
+          ((null x) (render-sexp-iter rt rk (strbuf-push-str! sb "()")))
+          ((stringp x) (render-sexp-iter rt rk (esc-str-into! x 0 (len x) (strbuf-push-byte! sb 34))))
+          ((pairp x)
+           (render-sexp-iter (cons (car x) (cons (cdr x) rt)) (cons 0 (cons 1 rk)) (strbuf-push-byte! sb 40)))
+          (t (render-sexp-iter rt rk (strbuf-push-str! sb (str x))))))))
+
+  ;; Render a parsed S-expression back into canonical Alien Lisp text (strings quoted).
   (def- render-sexp ((x any)) -> str
-    (cond
-      ((null x) "()")
-      ((stringp x) (esc-str-loop x 0 (len x) (strbuf-push-byte! (strbuf-new (fx+ (len x) 4)) 34)))
-      ((numberp x) (str x))
-      ((symbolp x) (str x))
-      ((pairp x) (cat "(" (render-list x nil) ")"))
-      (t (str x))))
-
-  (def- render-list ((xs any) (acc (list str))) -> str
-    (if (null xs) (string-join (reverse acc) " ")
-      (render-list (cdr xs) (cons (render-sexp (car xs)) acc))))
+    (render-sexp-iter (list x) (list 0) (strbuf-new 256)))
 
   (def- is-v4-dom-clause-p ((tag str)) -> bool
     (or (equal tag "v4-caps") (equal tag "v4-role-class") (equal tag "v4-sub-mask")
@@ -221,18 +238,20 @@
 
   ;; Split raw (aosw4 (version 4) ...) into canonical V3 projection text + parsed V4 clauses.
   (def v4-split-manifest ((raw str)) -> (res/Result V4Parsed str)
-    (let ((fs (parse-lisp raw)))
-      (cond
-        ((or (null fs) (not (null (cdr fs))) (not (pairp (car fs)))
-             (not (symbolp (car (car fs)))) (not (equal (str (car (car fs))) "aosw4")))
-         (res/Err "expected top-level (aosw4 (version 4) ...)"))
-        (t (let ((rs (split-top-clauses (cdr (car fs)) nil -1 nil (map))))
-             (if (res/err-p rs) (res/Err (res/err-err rs))
-               (let* ((v (res/ok-val rs))
-                      (v3-form (cons 'aosw3 (car v)))
-                      (sv1 (car (cdr v)))
-                      (exts (cdr (cdr v))))
-                 (res/Ok (make-v4parsed (render-sexp v3-form) sv1 exts)))))))))
+    (match (parse-lisp-safe raw)
+      ((res/Err e) (res/Err (cat "malformed aosw4 manifest syntax: " e)))
+      ((res/Ok fs)
+       (cond
+         ((or (null fs) (not (null (cdr fs))) (not (pairp (car fs)))
+              (not (symbolp (car (car fs)))) (not (equal (str (car (car fs))) "aosw4")))
+          (res/Err "expected top-level (aosw4 (version 4) ...)"))
+         (t (let ((rs (split-top-clauses (cdr (car fs)) nil -1 nil (map))))
+              (if (res/err-p rs) (res/Err (res/err-err rs))
+                (let* ((v (res/ok-val rs))
+                       (v3-form (cons 'aosw3 (car v)))
+                       (sv1 (car (cdr v)))
+                       (exts (cdr (cdr v))))
+                  (res/Ok (make-v4parsed (render-sexp v3-form) sv1 exts))))))))))
 
   ;; Derive exact KS-USE (65536) | KS-PRIV (131072) from principal keystore cap rows (id classes ops).
   (def v4-prin-ks-bits ((ks-rows (list (list i64))) (acc i64)) -> i64
@@ -284,11 +303,15 @@
       (make-v4row dom cls untr held-v3 prin-ks h4 (v4domext-sub-mask ext)
                   (v4domext-framed-ro ext) (v4domext-flash-req ext) (v4domext-m5-lock ext) cs)))
 
+  ;; Tail-recursive insertion of V4Row r into ascending dom-id list xs (O(1) stack on Wasm32).
+  (def- insert-row-loop ((r V4Row) (xs (list V4Row)) (pre (list V4Row))) -> (list V4Row)
+    (cond ((null xs) (reverse (cons r pre)))
+          ((fx<= (v4row-dom r) (v4row-dom (car xs))) (append (reverse pre) (cons r xs)))
+          (t (insert-row-loop r (cdr xs) (cons (car xs) pre)))))
+
   ;; Insertion sort V4Row list by ascending dom-id.
   (def- insert-row ((r V4Row) (xs (list V4Row))) -> (list V4Row)
-    (cond ((null xs) (list r))
-          ((fx<= (v4row-dom r) (v4row-dom (car xs))) (cons r xs))
-          (t (cons (car xs) (insert-row r (cdr xs))))))
+    (insert-row-loop r xs nil))
 
   (def v4-sort-rows ((xs (list V4Row)) (acc (list V4Row))) -> (list V4Row)
     (if (null xs) acc (v4-sort-rows (cdr xs) (insert-row (car xs) acc))))
@@ -414,10 +437,12 @@
       (cond
         ((not any-h)
          (if (equal snap-raw "") (res/Ok nil)
-           (let ((fs (parse-lisp snap-raw)))
-             (if (and (pairp fs) (pairp (car fs)) (equal (scan-snap-policy (cdr (car fs))) aosw4-dig))
-               (res/Ok nil)
-               (res/Err "ERR_WOS_BIND: AOSWS1 snapshot policy-digest does not match aosw4_digest")))))
+           (match (parse-lisp-safe snap-raw)
+             ((res/Err e) (res/Err (cat "ERR_WOS_BIND: malformed AOSWS1 snapshot syntax: " e)))
+             ((res/Ok fs)
+              (if (and (pairp fs) (pairp (car fs)) (equal (scan-snap-policy (cdr (car fs))) aosw4-dig))
+                (res/Ok nil)
+                (res/Err "ERR_WOS_BIND: AOSWS1 snapshot policy-digest does not match aosw4_digest"))))))
         ((or (not all-h) (equal snap-raw ""))
          (res/Err "ERR_WOS_BIND: host-bound mode requires --expect-policy-digest, --expect-anchor, --expect-boot-pair, --expect-step-sha256 and --snapshot together"))
         ((not (equal aosw4-dig exp-pol))
@@ -429,15 +454,17 @@
                (let* ((b1 (car (res/ok-val rp))) (b2 (cdr (res/ok-val rp))))
                  (if (not (fx= live-boot b2))
                    (res/Err (cat "ERR_WOS_BIND: manifest.live.boot=" (str live-boot) " != expected b2=" (str b2)))
-                   (let ((fs (parse-lisp snap-raw)))
-                     (if (not (and (pairp fs) (pairp (car fs)) (equal (scan-snap-policy (cdr (car fs))) aosw4-dig)))
-                       (res/Err "ERR_WOS_BIND: AOSWS1 snapshot policy-digest mismatch")
-                       (let ((rs (scan-snap-steps (cdr (car fs)) b1 b2 exp-step nil 0)))
-                         (cond
-                           ((res/err-p rs) (res/Err (res/err-err rs)))
-                           ((not (fx= (cdr (res/ok-val rs)) 1))
-                            (res/Err "ERR_WOS_BIND: AOSWS1 snapshot must contain a unique passing Root-7 step matching --expect-boot-pair and --expect-step-sha256"))
-                           (t (res/Ok (car (res/ok-val rs))))))))))))))))
+                   (match (parse-lisp-safe snap-raw)
+                     ((res/Err e) (res/Err (cat "ERR_WOS_BIND: malformed AOSWS1 snapshot syntax: " e)))
+                     ((res/Ok fs)
+                      (if (not (and (pairp fs) (pairp (car fs)) (equal (scan-snap-policy (cdr (car fs))) aosw4-dig)))
+                        (res/Err "ERR_WOS_BIND: AOSWS1 snapshot policy-digest mismatch")
+                        (let ((rs (scan-snap-steps (cdr (car fs)) b1 b2 exp-step nil 0)))
+                          (cond
+                            ((res/err-p rs) (res/Err (res/err-err rs)))
+                            ((not (fx= (cdr (res/ok-val rs)) 1))
+                             (res/Err "ERR_WOS_BIND: AOSWS1 snapshot must contain a unique passing Root-7 step matching --expect-boot-pair and --expect-step-sha256"))
+                            (t (res/Ok (car (res/ok-val rs)))))))))))))))))
 
   ;; Emit Lean 4.36.0 domain closure conjuncts for every declared manifest domain row.
   (def- emit-row-props ((rs (list V4Row)) (sub-v1 i64) (acc (list str))) -> str

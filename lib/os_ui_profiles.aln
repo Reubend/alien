@@ -190,9 +190,13 @@
     (list "Photo Picker" "Camera" "Microphone" "Install" "Unlock" "System" "Secure" "Keys" "Stop camera"
           "Stop microphone" "Open Inspector" "Lock" "Release service" "Restart" "Power off" "Set time"))
 
+  ;; Tail-recursive skeleton mapper (O(1) stack on Wasm32).
+  (def- skeletons-of-loop ((ws (list str)) (acc (list str))) -> (list str)
+    (if (null ws) (reverse acc) (skeletons-of-loop (cdr ws) (cons (os-ui-prof-skeleton (car ws)) acc))))
+
   ;; The skeletons of the words in ws.
   (def- skeletons-of ((ws (list str))) -> (list str)
-    (if (null ws) nil (cons (os-ui-prof-skeleton (car ws)) (skeletons-of (cdr ws)))))
+    (skeletons-of-loop ws nil))
 
   ;; Skeletons of every TCB system word.
   (def- tcb-word-skeletons () -> (list str)
@@ -293,19 +297,31 @@
         (and (fx> (uidomrow-dom-id (car rows)) prev) (row-ok-p (car rows) p)
              (rows-ok-loop (cdr rows) (uidomrow-dom-id (car rows)) p))))
 
+  ;; Tail-recursive holder counter (O(1) stack on Wasm32).
+  (def- count-holder-loop ((rows (list UiDomRow)) (h i64) (acc i64)) -> i64
+    (if (null rows) acc
+      (count-holder-loop (cdr rows) h (fx+ acc (if (fx= (uidomrow-holder (car rows)) h) 1 0)))))
+
   ;; Number of rows whose holder is h.
   (def- count-holder ((rows (list UiDomRow)) (h i64)) -> i64
-    (if (null rows) 0 (fx+ (if (fx= (uidomrow-holder (car rows)) h) 1 0) (count-holder (cdr rows) h))))
+    (count-holder-loop rows h 0))
+
+  ;; Tail-recursive PHOTO-PICK owner counter (O(1) stack on Wasm32).
+  (def- count-pick-owners-loop ((rows (list UiDomRow)) (acc i64)) -> i64
+    (if (null rows) acc
+      (count-pick-owners-loop (cdr rows) (fx+ acc (if (fx= (fxand (uidomrow-owner-mask (car rows)) 1) 1) 1 0)))))
 
   ;; Number of rows of any holder owning PHOTO-PICK (owner bit 1); row-ok-p admits the bit only on APP rows.
   (def- count-pick-owners ((rows (list UiDomRow))) -> i64
-    (if (null rows)
-      0
-      (fx+ (if (fx= (fxand (uidomrow-owner-mask (car rows)) 1) 1) 1 0) (count-pick-owners (cdr rows)))))
+    (count-pick-owners-loop rows 0))
+
+  ;; Tail-recursive surface cap summer (O(1) stack on Wasm32).
+  (def- sum-surfaces-loop ((rows (list UiDomRow)) (acc i64)) -> i64
+    (if (null rows) acc (sum-surfaces-loop (cdr rows) (fx+ acc (uidomrow-max-surfaces (car rows))))))
 
   ;; Sum of max_surfaces over every row.
   (def- sum-surfaces ((rows (list UiDomRow))) -> i64
-    (if (null rows) 0 (fx+ (uidomrow-max-surfaces (car rows)) (sum-surfaces (cdr rows)))))
+    (sum-surfaces-loop rows 0))
 
   ;; ASCII case-fold of an app_id.
   (def- fold-case-loop ((s str) (i i64) (n i64) (sb !strbuf)) -> str
@@ -354,9 +370,13 @@
          (fx= (uiceilrow-trust-class (car (cdr (cdr cs)))) 8)
          (ceil-ok-p (car cs) p) (ceil-ok-p (car (cdr cs)) p) (ceil-ok-p (car (cdr (cdr cs))) p)))
 
+  ;; Tail-recursive row counter (O(1) stack on Wasm32).
+  (def- row-count-loop ((rows (list UiDomRow)) (acc i64)) -> i64
+    (if (null rows) acc (row-count-loop (cdr rows) (fx+ acc 1))))
+
   ;; Number of rows in rows.
   (def- row-count ((rows (list UiDomRow))) -> i64
-    (if (null rows) 0 (fx+ 1 (row-count (cdr rows)))))
+    (row-count-loop rows 0))
 
   ;; Launch partition of one row (Section 4.1): one app-side credit and two TCB display-copy slots per surface
   ;; (3 x max_frame_bytes x max_surfaces); for APP rows UI-TILE-BUDGET (64 MiB) and UI-TILE-RESIDENT (32 MiB);
@@ -370,14 +390,21 @@
               (fx+ (if (fx= (fxand (uidomrow-media-mask r) 4) 4) 65536 0)
                    (if (fx= (uidomrow-holder r) 0) 0 (fx+ 81920 (fx+ 320 65536)))))))
 
+  ;; Tail-recursive launch-partition summer (O(1) stack on Wasm32).
+  (def- static-bytes-loop ((rows (list UiDomRow)) (acc i64)) -> i64
+    (if (null rows) acc (static-bytes-loop (cdr rows) (fx+ acc (os-ui-prof-row-partition-bytes (car rows))))))
+
   ;; Sum of the launch partitions of every row (bytes).
   (def os-ui-prof-static-bytes ((rows (list UiDomRow))) -> i64
-    (if (null rows) 0 (fx+ (os-ui-prof-row-partition-bytes (car rows)) (os-ui-prof-static-bytes (cdr rows)))))
+    (static-bytes-loop rows 0))
 
   ;; UI-SCENE-RING for a maximum refresh rate: max(32, ceil(max_refresh_hz * UI-MAX-INPUT-LAG-MS / 1000) + 2).
   (def os-ui-prof-ring-depth ((hz i64)) -> i64
-    (let ((d (fx+ (fx/ (fx+ (fx* hz 100) 999) 1000) 2)))
-      (if (fx> d 32) d 32)))
+    (if (fx<= hz 0)
+      32
+      (let* ((q (fx/ hz 10)) (r (fxmod hz 10))
+             (d (fx+ (fx+ q (if (fx> r 0) 1 0)) 2)))
+        (if (fx> d 32) d 32))))
 
   ;; UI-TCB-RESERVE-BYTES derived from the mode and the platform (Section 4.1): two composed framebuffers, the
   ;; strip scratch buffer, the picker's encoded tiles (64 MiB) and decoded bitmaps (64 x 192 x 192 x 4), decoder
@@ -497,9 +524,13 @@
   (def- push-ceils ((sb !strbuf) (cs (list UiCeilRow))) -> !strbuf
     (if (null cs) sb (push-ceils (push-ceil sb (car cs)) (cdr cs))))
 
+  ;; Tail-recursive ceiling counter (O(1) stack on Wasm32).
+  (def- ceil-count-loop ((cs (list UiCeilRow)) (acc i64)) -> i64
+    (if (null cs) acc (ceil-count-loop (cdr cs) (fx+ acc 1))))
+
   ;; Number of ceilings in cs.
   (def- ceil-count ((cs (list UiCeilRow))) -> i64
-    (if (null cs) 0 (fx+ 1 (ceil-count (cdr cs)))))
+    (ceil-count-loop cs 0))
 
   ;; The canonical AOSD1 wire bytes of a profile, after Appendix B.2 validation on plat (ERR_CORRUPT on failure).
   (def os-ui-aosd1-bytes ((p UiProfParams) (rows (list UiDomRow)) (ceils (list UiCeilRow)) (plat UiPlatform))

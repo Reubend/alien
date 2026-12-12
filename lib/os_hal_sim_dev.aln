@@ -405,14 +405,19 @@
     (if (fx>= i count) acc
       (read-lbas-loop c slba count (fx+ i 1) (cat acc (sim-nvme-read-lba c (fx+ slba i))))))
 
+  ;; Tail-recursive removal of lba from older volatile commands (O(1) stack on Wasm32).
+  (def- drop-volatile-lba-loop ((vs (list SimNvmeVolatile)) (lba i64) (acc (list SimNvmeVolatile))) -> (list SimNvmeVolatile)
+    (if (null vs) (reverse acc)
+      (let* ((e (car vs)) (ld (simnvmevolatile-lba-data e))
+             (ld2 (if (has ld lba) (del ld lba) ld)))
+        (if (null (map-keys ld2))
+          (drop-volatile-lba-loop (cdr vs) lba acc)
+          (drop-volatile-lba-loop (cdr vs) lba
+            (cons (make-simnvmevolatile (simnvmevolatile-slba e) (simnvmevolatile-count e) ld2) acc))))))
+
   ;; Remove lba from every older volatile command when a durable (FUA or VWC=0) write supersedes it.
   (def- drop-volatile-lba ((vs (list SimNvmeVolatile)) (lba i64)) -> (list SimNvmeVolatile)
-    (if (null vs) nil
-      (let* ((e (car vs)) (ld (simnvmevolatile-lba-data e))
-             (ld2 (if (has ld lba) (del ld lba) ld))
-             (rest (drop-volatile-lba (cdr vs) lba)))
-        (if (null (map-keys ld2)) rest
-          (cons (make-simnvmevolatile (simnvmevolatile-slba e) (simnvmevolatile-count e) ld2) rest)))))
+    (drop-volatile-lba-loop vs lba nil))
 
   ;; Apply one durable write of count LBAs to dur and drop superseded volatile entries.
   (def- write-dur-loop ((dur (map i64 str)) (vol (list SimNvmeVolatile)) (slba i64) (count i64)
@@ -469,7 +474,7 @@
                 (and (fx= (fxand prp2 4095) 0) (fx>= prp2 dlo) (fx<= 4096 (fx- dhi prp2))
                      (not (fx= prp2 p1-pg)) (null prp-list)))
                (t (let* ((rem-pgs (fx/ (fx+ (fx- byte-len first-rem) 4095) 4096))
-                         (ovlp (not (or (fx<= (fx+ prp2 4096) prp1) (fx>= prp2 (fx+ prp1 byte-len))))))
+                         (ovlp (if (fx>= prp2 prp1) (fx< (fx- prp2 prp1) byte-len) (fx< (fx- prp1 prp2) 4096))))
                     (and (fx<= rem-pgs 512) (fx= (fxand prp2 4095) 0)
                          (fx>= prp2 dlo) (fx<= 4096 (fx- dhi prp2)) (not ovlp)
                          (fx= (length prp-list) rem-pgs)
@@ -617,7 +622,8 @@
               ((sim-nvme-dma-pinned-p c prp1) (make-simnvmeiores c nil "ERR_STATE" "" "" nil))
               ((not (sim-mdts-ok-p c byte-len)) (make-simnvmeiores c nil "ERR_LIMIT" "" "" nil))
               ((or (fx< slba 0) (not (sim-prp-ok-p c prp1 prp2 prp-list byte-len))
-                   (fx> (fx+ slba count) (simnvmectrl-num-lbas c)))
+                   (fx> slba (simnvmectrl-num-lbas c))
+                   (fx> count (fx- (simnvmectrl-num-lbas c) slba)))
                (make-simnvmeiores c nil "ERR_ARG" "" "" nil))
               (t (let* ((rdata (read-lbas-loop c slba count 0 ""))
                         (c1 (ctrl-with-io c (simnvmectrl-durable c) (simnvmectrl-volatile c)
@@ -630,7 +636,8 @@
               (cond
                 ((not (sim-mdts-ok-p c byte-len)) (make-simnvmeiores c nil "ERR_LIMIT" "" "" nil))
                 ((or (fx< slba 0) (not (sim-prp-ok-p c prp1 prp2 prp-list byte-len))
-                     (fx> (fx+ slba count) (simnvmectrl-num-lbas c))
+                     (fx> slba (simnvmectrl-num-lbas c))
+                     (fx> count (fx- (simnvmectrl-num-lbas c) slba))
                      (not (has dmem prp1)) (not (fx= (len (get dmem prp1)) byte-len)))
                  (make-simnvmeiores c nil "ERR_ARG" "" "" nil))
                 ((and (has locks prp1) (not (fx= (get locks prp1) (sim-nvme-buf-digest (get dmem prp1)))))
@@ -887,15 +894,19 @@
           ((fx= (simlinkcredit-id (car cs)) cid) (res/Some (car cs)))
           (t (find-credit (cdr cs) cid))))
 
-  ;; Set credit state for cid.
-  (def- set-credit-state ((cs (list SimLinkCredit)) (cid i64) (st i64)) -> (list SimLinkCredit)
-    (if (null cs) nil
+  ;; Tail-recursive credit-state update for cid (O(1) stack on Wasm32).
+  (def- set-credit-state-loop ((cs (list SimLinkCredit)) (cid i64) (st i64) (acc (list SimLinkCredit))) -> (list SimLinkCredit)
+    (if (null cs) (reverse acc)
       (let* ((c (car cs))
              (c2 (if (fx= (simlinkcredit-id c) cid)
                    (make-simlinkcredit cid (simlinkcredit-ifc-epoch c) (simlinkcredit-qid c)
                      (simlinkcredit-buf-id c) (simlinkcredit-gen c) (simlinkcredit-ticket c) st)
                    c)))
-        (cons c2 (set-credit-state (cdr cs) cid st)))))
+        (set-credit-state-loop (cdr cs) cid st (cons c2 acc)))))
+
+  ;; Set credit state for cid.
+  (def- set-credit-state ((cs (list SimLinkCredit)) (cid i64) (st i64)) -> (list SimLinkCredit)
+    (set-credit-state-loop cs cid st nil))
 
   ;; LinkBackend member 2: post-credit-release(credit-id) returns an unused active credit.
   (def sim-link-post-credit-release ((n SimNic) (credit-id i64)) -> SimLinkRes
@@ -983,9 +994,9 @@
                         (simnic-quiesced n) (simnic-backing-released n))))
              (make-simlinkres n2 t "" (hc/hal-ok (ht/DvInt buf-id) 0) (vec buf-id))))))))
 
-  ;; Retire all ACTIVE or PENDING credits to target-state (CREDIT-PENDING, CREDIT-FENCED or CREDIT-LOST).
-  (def- retire-active-credits ((cs (list SimLinkCredit)) (target-st i64)) -> (list SimLinkCredit)
-    (if (null cs) nil
+  ;; Tail-recursive retirement of ACTIVE/PENDING credits (O(1) stack on Wasm32).
+  (def- retire-active-credits-loop ((cs (list SimLinkCredit)) (target-st i64) (acc (list SimLinkCredit))) -> (list SimLinkCredit)
+    (if (null cs) (reverse acc)
       (let* ((c (car cs))
              (st (simlinkcredit-state c))
              (c2 (if (or (fx= st (CREDIT-ACTIVE)) (fx= st (CREDIT-PENDING)))
@@ -993,17 +1004,25 @@
                      (simlinkcredit-qid c) (simlinkcredit-buf-id c) (simlinkcredit-gen c)
                      (simlinkcredit-ticket c) target-st)
                    c)))
-        (cons c2 (retire-active-credits (cdr cs) target-st)))))
+        (retire-active-credits-loop (cdr cs) target-st (cons c2 acc)))))
 
-  ;; Retire all ACTIVE or PENDING loans to target-state (CREDIT-PENDING, CREDIT-FENCED or CREDIT-LOST).
-  (def- retire-active-loans ((ls (list SimNicLoan)) (target-st i64)) -> (list SimNicLoan)
-    (if (null ls) nil
+  ;; Retire all ACTIVE or PENDING credits to target-state (CREDIT-PENDING, CREDIT-FENCED or CREDIT-LOST).
+  (def- retire-active-credits ((cs (list SimLinkCredit)) (target-st i64)) -> (list SimLinkCredit)
+    (retire-active-credits-loop cs target-st nil))
+
+  ;; Tail-recursive retirement of ACTIVE/PENDING loans (O(1) stack on Wasm32).
+  (def- retire-active-loans-loop ((ls (list SimNicLoan)) (target-st i64) (acc (list SimNicLoan))) -> (list SimNicLoan)
+    (if (null ls) (reverse acc)
       (let* ((l (car ls))
              (st (simnicloan-state l))
              (l2 (if (or (fx= st (CREDIT-ACTIVE)) (fx= st (CREDIT-PENDING)))
                    (make-simnicloan (simnicloan-buf-id l) (simnicloan-group l) (simnicloan-ticket l) target-st)
                    l)))
-        (cons l2 (retire-active-loans (cdr ls) target-st)))))
+        (retire-active-loans-loop (cdr ls) target-st (cons l2 acc)))))
+
+  ;; Retire all ACTIVE or PENDING loans to target-state (CREDIT-PENDING, CREDIT-FENCED or CREDIT-LOST).
+  (def- retire-active-loans ((ls (list SimNicLoan)) (target-st i64)) -> (list SimNicLoan)
+    (retire-active-loans-loop ls target-st nil))
 
   ;; Exercise quarantine racing acquired post-credits: latches quarantine in HalReg, runs checked teardown,
   ;; and NEVER returns CREDIT-FENCED before BOTH nic_drv CPU ring-alias TLB shootdown AND IOMMU barrier

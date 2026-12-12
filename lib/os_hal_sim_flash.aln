@@ -676,7 +676,7 @@
       ((not (range-in-bounds-p fs off rlen)) (rres fs (core/hal-err 1 "ERR_ARG" 0)))
       (t (rres fs (core/hal-ok (ht/DvBytes (read-raw-loop fs off rlen "")) 0)))))
 
-  ;; True iff any pending write on current attachment overlaps [off, off + rlen).
+  ;; True iff any pending write on current attachment overlaps [off, off + rlen) (overflow-free).
   (def- pending-overlaps-p ((ws (list RamWrite)) (agen i64) (off i64) (rlen i64)) -> bool
     (if (null ws)
       nil
@@ -685,18 +685,19 @@
              (wl (len (ramwrite-payload w)))
              (hit (and (fx= (ramwrite-agen w) agen)
                        (fx= (ramwrite-wstate w) (FS-WSTATE-PENDING))
-                       (fx< off (fx+ wo wl))
-                       (fx< wo (fx+ off rlen)))))
+                       (fx> rlen 0) (fx> wl 0) (fx>= off 0) (fx>= wo 0)
+                       (if (fx>= off wo) (fx< (fx- off wo) wl) (fx< (fx- wo off) rlen)))))
         (if hit t (pending-overlaps-p (cdr ws) agen off rlen)))))
 
-  ;; True iff an active erase overlaps [off, off + rlen).
+  ;; True iff an active erase overlaps [off, off + rlen) (overflow-free).
   (def- erase-overlaps-p ((fs RamFs) (off i64) (rlen i64)) -> bool
     (let ((ae (ramfs-erase-state fs)))
       (if (not (activeerase-active ae))
         nil
         (let* ((eb (fsgeom-erase-blk (ramfs-geom fs)))
                (eo (fx* (activeerase-blk ae) eb)))
-          (and (fx< off (fx+ eo eb)) (fx< eo (fx+ off rlen)))))))
+          (and (fx> rlen 0) (fx> eb 0) (fx>= off 0) (fx>= eo 0)
+               (if (fx>= off eo) (fx< (fx- off eo) eb) (fx< (fx- eo off) rlen)))))))
 
   ;; Worst ECC class across erase blocks [b0..b1].
   (def- worst-blk-ecc ((fs RamFs) (b i64) (b1 i64) (worst i64)) -> i64

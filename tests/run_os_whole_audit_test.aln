@@ -18,6 +18,9 @@
 (import os_ui_caps :as caps)
 (import os_whole_access :as wc)
 (import os_whole_ceilings :as ceil)
+(import os_whole_audit_v2 :as v2)
+(import os_whole_audit_v3 :as v3)
+(import os_whole_audit_v4 :as v4)
 (import os_net_wl_profiles :as wlp)
 
 ;; Assert ok; print [FAIL] with msg and return nil on failure, else passed.
@@ -898,6 +901,32 @@
                      (cat "AOSW4 parse-boot-pair rejects invalid/overflow pair '" bp "' with exact parser diagnostic") ok)))
       (check-bad-boot-pairs root mf dig anc ssha sn (cdr ps) ok1))))
 
+;; Build a nested S-expression string of depth n for O(1)-stack render-sexp regression testing.
+(def- mk-deep-sexp ((n i64) (acc str)) -> str
+  (if (fx<= n 0) acc (mk-deep-sexp (fx- n 1) (cat "(" acc ")"))))
+
+;; Build n synthetic V4Row entries for O(1)-stack v4-digest-hex regression testing.
+(def- mk-v4-rows-n ((n i64) (acc (list v4/V4Row))) -> (list v4/V4Row)
+  (if (fx<= n 0) acc (mk-v4-rows-n (fx- n 1) (cons (v4/make-v4row n 1 0 0 0 0 0 0 0 0 nil) acc))))
+
+;; Build n descending integers for O(1)-stack V2/V3 serializer regression testing.
+(def- mk-ints-n ((n i64) (acc (list i64))) -> (list i64)
+  (if (fx<= n 0) acc (mk-ints-n (fx- n 1) (cons n acc))))
+
+;; Verify os_whole_audit_v4 fails closed on malformed S-expressions (no uncaught parse-lisp crash)
+;; and handles deep S-expression rendering and 500-row V2/V3/V4 serialization in O(1) stack.
+(def- test-v4-parser-and-o1-stack () -> bool !io
+  (let* ((bad-is (v4/v4-raw-is-v4-p "\"unclosed"))
+         (bad-sp (v4/v4-split-manifest ")"))
+         (bad-hb (v4/v4-check-host-binding "00" 1 0 "" "" "" "" "" "\"unclosed"))
+         (deep-sp (v4/v4-split-manifest (cat "(aosw4 (version 4) (extra " (mk-deep-sexp 400 "1") "))")))
+         (d4-500 (v4/v4-digest-hex "00" 0 (mk-v4-rows-n 500 nil)))
+         (d2-500 (v2/v2-spec-digest-hex "00" (v2/make-v2spec 0 nil nil (mk-ints-n 500 nil) nil nil nil nil nil)))
+         (c3-500 (v3/v3-canonical-spec (v3/make-v3spec nil nil nil (mk-ints-n 500 nil) nil 0 0 ""))))
+    (chk (and (not bad-is) (res/err-p bad-sp) (res/err-p bad-hb) (res/ok-p deep-sp)
+              (fx= (len d4-500) 64) (fx= (len d2-500) 64) (fx> (len c3-500) 1000))
+         "AOSW2/3/4 safe try-parse-lisp fail-closed + O(1)-stack render-sexp/sort/digest" t)))
+
 ;; CLI entry point.
 (def xa-cli-main () -> i64 (!io !fs !exec !try)
   (let* ((cwd0 (sh/cwd))
@@ -909,8 +938,9 @@
          (ok5 (test-regressions root))
          (ok6 (test-aosw2-probes root))
          (ok7 (test-aosw3-probes root))
-         (ok8 (test-aosw4-probes root)))
-    (if (and ok1 ok2 ok3 ok4 ok5 ok6 ok7 ok8)
+         (ok8 (test-aosw4-probes root))
+         (ok9 (test-v4-parser-and-o1-stack)))
+    (if (and ok1 ok2 ok3 ok4 ok5 ok6 ok7 ok8 ok9)
       (progn (print (cat "[PASS] run_os_whole_audit_test: 5 canonical tiers, " (str (len (fixtures))) " single-code fixtures, "
                          (str (len (bad-snapshots))) " snapshot fixtures, AOSW2+AOSW3+AOSW4 probes, T-V3-DIGEST-CANON, T-V3-ERR-CODES, bind join, trust maps, UI formula, digest, certificate, "
                          "strict CLI and per-app emission OK"))

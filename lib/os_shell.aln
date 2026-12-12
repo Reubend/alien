@@ -149,9 +149,11 @@
       ((fx= (uishellentry-dom-id (car es)) dom) (car es))
       (t (find-dom-loop (cdr es) dom))))
 
-  ;; True when (x, y) lies inside [rx, rx + rw) x [ry, ry + rh).
+  ;; True when (x, y) lies inside [rx, rx + rw) x [ry, ry + rh) without 61-bit overflow.
   (def- in-box ((x i64) (y i64) (rx i64) (ry i64) (rw i64) (rh i64)) -> bool
-    (and (fx>= x rx) (fx< x (fx+ rx rw)) (fx>= y ry) (fx< y (fx+ ry rh))))
+    (and (fx> rw 0) (fx> rh 0) (fx>= x rx) (fx>= y ry)
+         (if (and (fx>= x 0) (fx< rx 0)) (and (fx< x rw) (fx> rx (fx- x rw))) (fx< (fx- x rx) rw))
+         (if (and (fx>= y 0) (fx< ry 0)) (and (fx< y rh) (fx> ry (fx- y rh))) (fx< (fx- y ry) rh))))
 
   ;; Rebuild UiShell preserving fixed-skels and dock presentation state while updating launcher/entries/grants.
   (def- shell-with ((sh UiShell) (es (list UiShellEntry)) (open bool) (sel i64) (pres bool) (pus i64) (pseq i64)

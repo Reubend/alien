@@ -985,7 +985,13 @@
          (adm-2hz (pw/power-admit pb-obs0 g2hz (pw/make-poweradmitreq 73 1 1 1 1 1 7 (pw/PWR-POWEROFF) 3 0 0 0)))
          (fp-2hz (pw/power-final-pet-begin (pw/powerres-broker adm-2hz) (pw/powerres-reg adm-2hz) 73 2000 100))
          (res-2hz-wcv1 (pw/power-final-pet-complete (car fp-2hz) (pw/powerres-reg adm-2hz) (finish-sbsa-pet sbsa-2hz (cdr (cdr fp-2hz)) 1 0) 0 0))
-         (res-2hz-wcv2 (pw/power-final-pet-complete (car fp-2hz) (pw/powerres-reg adm-2hz) (finish-sbsa-pet sbsa-2hz (cdr (cdr fp-2hz)) 3 0) 0 0)))
+         (res-2hz-wcv2 (pw/power-final-pet-complete (car fp-2hz) (pw/powerres-reg adm-2hz) (finish-sbsa-pet sbsa-2hz (cdr (cdr fp-2hz)) 3 0) 0 0))
+         ;; High-frequency 5 GHz SBSA exact counter jump hi=134217728, lo=2700000000 at dt=115,292,151,000 ms (zero truncation drift).
+         (sbsa-5g (res/ok-val (pw/power-wdt-sbsa-ops 1000 1000 5000000000)))
+         (g5g0 (hc/hal-reg-with-now (wire-wdt g-nowdt-q 30 sbsa-5g) 0))
+         (pbm-5g (arm-sbsa-pb pbm g5g0 sbsa-5g 1000 2500000000 0))
+         (pb5-obs0 (res/ok-val (pw/power-observe-counter pbm-5g g5g0 0 0)))
+         (obs-5g-big (pw/power-observe-counter pb5-obs0 (hc/hal-reg-with-now g5g0 115292151000) 2700000000 134217728)))
     (list
       (ck "H1 WCV high-word carry retries hi-lo-hi & coherent 1:7499998 rejects short fence (ERR_DEV_TIMEOUT)"
           (and (not (ht/drvstep-done torn1))
@@ -1031,7 +1037,9 @@
                (pw/powerbroker-needs-immediate-reset (car res-2hz-wcv1))
                (fx= (pw/powerbroker-commit-deadline-ms (car res-2hz-wcv1)) 2000)
                (fx= (ht/dev-outcome-tag (cdr res-2hz-wcv2)) 0)
-               (equal (ht/dev-outcome-value (cdr res-2hz-wcv2)) (ht/DvInt 900)))))))
+               (equal (ht/dev-outcome-value (cdr res-2hz-wcv2)) (ht/DvInt 900))))
+      (ck "5 GHz SBSA exact 64-bit ticks-to-ms hi=134217728 avoids remainder truncation & 61-bit wrap"
+          (res/ok-p obs-5g-big)))))
 
 ;; Test anti-re-anchoring, hardware-anchored root (P1), 32,768 Hz fractional progress (M1), 2 Hz phase & exact tick cap.
 (def- test-wdt-freshness-and-phase () -> (list (pair str bool))

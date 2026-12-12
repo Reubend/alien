@@ -3586,7 +3586,10 @@
          (st-end (nvme/nvme-fs-end-generation (car rp)))
          (st-ret (nvme/nvme-fs-retire-queue-writes st-end 1))
          (st-rea (nvme/nvme-fs-reattach st-ret 2 3 4))
-         (sens-retx (sens/sensor-lane-retransmit (mk-many-sensor-envs 0 5000 nil) 0 50000)))
+         (sens-retx (sens/sensor-lane-retransmit (mk-many-sensor-envs 0 5000 nil) 0 50000))
+         (hid-e1 (hid/make-hidevent (hid/HID-EV-PTR-MOVE) 0 1 0 0 0 -1000 0 nil))
+         (hid-e2 (hid/make-hidevent (hid/HID-EV-PTR-MOVE) 0 2 0 0 0 0 1152921504606846975 nil))
+         (hid-coal (hid/hid-coalesce-events (list hid-e1 hid-e2) 10000)))
     (list
       (ck "xhci-ep-rejects-ep0-reserved-zero-mps-and-zero-interval"
           (and (match (xhci/xhci-parse-config-desc ep0 25) ((res/Err e) (equal e "ERR_CORRUPT")) (_ nil))
@@ -3609,7 +3612,9 @@
                (null (nvme/nvmefsstate-pending st-rea))))
       (ck "sensor-lane-retransmit-5000-o1-stack"
           (and (fx= (length (car sens-retx)) 5000)
-               (fx= (length (cdr sens-retx)) 5000))))))
+               (fx= (length (cdr sens-retx)) 5000)))
+      (ck "hid-coalesce-rejects-negative-and-61bit-wraparound-intervals"
+          (fx= (length hid-coal) 2)))))
 
 ;; Self-contained USB/HID/inputd/Sensor test entrypoint (unions cleanly with ahal-6-nvme).
 (def run-usb-sensor-tests () -> (vec i64) !io

@@ -206,9 +206,15 @@
     (let ((b (dmarange-base r)) (sz (dmarange-size r)))
       (and (fx>= b 0) (fx>= sz 1) (fx<= b (fx- (MAX-PHYS) sz)))))
 
-  ;; True iff [a, a + la) and [b, b + lb) overlap.
+  ;; True iff [a, a + la) and [b, b + lb) overlap (overflow-free across full 61-bit signed fixnums).
   (def- overlap-p ((a i64) (la i64) (b i64) (lb i64)) -> bool
-    (and (fx< a (fx+ b lb)) (fx< b (fx+ a la))))
+    (and (fx> la 0)
+      (fx> lb 0)
+      (cond
+        ((fx>= a b)
+         (if (and (fx>= a 0) (fx< b 0)) (and (fx< a lb) (fx> b (fx- a lb))) (fx< (fx- a b) lb)))
+        ((and (fx>= b 0) (fx< a 0)) (and (fx< b la) (fx> a (fx- b la))))
+        (t (fx< (fx- b a) la)))))
 
   ;; True iff [base, base + sz) overlaps any range in rs.
   (def- overlaps-any-p ((base i64) (sz i64) (rs (list DmaRange))) -> bool

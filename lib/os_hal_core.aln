@@ -1475,9 +1475,9 @@
     (and (natp base) (inr len 4096 4503599627370495) (fx= (fxand base 4095) 0) (fx= (fxand len 4095) 0)
          (fx<= base (fx- 4503599627370495 len))))
 
-  ;; True iff [a, a + la) and [b, b + lb) overlap.
+  ;; True iff [a, a + la) and [b, b + lb) overlap (overflow-free for non-negative ranges).
   (def- overlap-p ((a i64) (la i64) (b i64) (lb i64)) -> bool
-    (and (fx< a (fx+ b lb)) (fx< b (fx+ a la))))
+    (and (fx> la 0) (fx> lb 0) (fx>= a 0) (fx>= b 0) (if (fx>= a b) (fx< (fx- a b) lb) (fx< (fx- b a) la))))
 
   ;; Isolation group of entry e.
   (def- entry-group ((g HalReg) (e DevInstalled)) -> i64

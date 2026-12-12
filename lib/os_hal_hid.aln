@@ -328,11 +328,12 @@
   ;; 5. Motion and wheel coalescing (Section 7.5, Section 13.1 P7)
   ;; ---------------------------------------------------------------------------
 
-  ;; True iff two coalescible events a and b fall within the bounded coalescing delay max-us.
+  ;; True iff two coalescible events a and b have valid non-negative intervals within bounded delay max-us.
   (def- within-coalesce-p ((a HidEvent) (b HidEvent) (max-us i64)) -> bool
-    (let ((lo (min2 (hidevent-t-lo-us a) (hidevent-t-lo-us b)))
-          (hi (max2 (hidevent-t-hi-us a) (hidevent-t-hi-us b))))
-      (fx<= (fx- hi lo) max-us)))
+    (let ((alo (hidevent-t-lo-us a)) (ahi (hidevent-t-hi-us a))
+          (blo (hidevent-t-lo-us b)) (bhi (hidevent-t-hi-us b)))
+      (and (fx>= alo 0) (fx>= ahi alo) (fx>= blo 0) (fx>= bhi blo)
+           (fx<= (fx- (max2 ahi bhi) (min2 alo blo)) max-us))))
 
   ;; Coalesce two consecutive PTR-MOVE events, summing deltas and widening [t_lo_us, t_hi_us].
   (def- merge-move ((a HidEvent) (b HidEvent)) -> HidEvent

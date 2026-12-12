@@ -390,12 +390,16 @@
            (tlb (put (simvtd-iotlb-cache v) dom-id (cons ent (get-or (simvtd-iotlb-cache v) dom-id nil)))))
       (simvtd-with-iotlb-cache (simvtd-with-dom-maps v dm) tlb)))
 
+  ;; Tail-recursive removal of first mapping (iova, len) from list of entries (O(1) stack on Wasm32).
+  (def- drop-ent-loop ((es (list (vec i64))) (iova i64) (len i64) (acc (list (vec i64)))) -> (list (vec i64))
+    (cond
+      ((null es) (reverse acc))
+      ((and (fx= (at (car es) 0) iova) (fx= (at (car es) 2) len)) (append (reverse acc) (cdr es)))
+      (t (drop-ent-loop (cdr es) iova len (cons (car es) acc)))))
+
   ;; Remove mapping (iova, len) from list of entries.
   (def- drop-ent ((es (list (vec i64))) (iova i64) (len i64)) -> (list (vec i64))
-    (cond
-      ((null es) nil)
-      ((and (fx= (at (car es) 0) iova) (fx= (at (car es) 2) len)) (cdr es))
-      (t (cons (car es) (drop-ent (cdr es) iova len)))))
+    (drop-ent-loop es iova len nil))
 
   ;; Unmap [iova, iova+len) from domain dom-id page tables while leaving stale IOTLB cache intact.
   (def sim-vtd-unmap-page ((v SimVtd) (dom-id i64) (iova i64) (len i64)) -> SimVtd
@@ -447,12 +451,13 @@
   (def sim-vtd-clear-fault ((v SimVtd)) -> SimVtd
     (simvtd-with-fsts (simvtd-with-frcd-w3 v (fxand (simvtd-frcd-w3 v) 2147483647)) 0))
 
-  ;; Translate addr in entry list es requiring perm bit (1=read, 2=write); returns -1 if unmapped.
+  ;; Translate addr in entry list es requiring perm bit (1=read, 2=write); returns -1 if unmapped (overflow-free).
   (def- xlate-entries ((es (list (vec i64))) (addr i64) (need-perm i64)) -> i64
     (if (null es)
       -1
       (let* ((e (car es)) (b (at e 0)) (p (at e 1)) (l (at e 2)) (pm (at e 3)))
-        (if (and (fx>= addr b) (fx< addr (fx+ b l)) (fx= (fxand pm need-perm) need-perm))
+        (if (and (fx> l 0) (fx>= addr 0) (fx>= b 0) (fx>= addr b) (fx< (fx- addr b) l)
+                 (fx= (fxand pm need-perm) need-perm))
           (fx+ p (fx- addr b))
           (xlate-entries (cdr es) addr need-perm)))))
 
@@ -500,12 +505,23 @@
   (def sim-vtd-mark-frame-freed ((v SimVtd) (phys i64) (len i64)) -> SimVtd
     (simvtd-with-freed-frames v (cons (vec phys len) (simvtd-freed-frames v))))
 
-  ;; True iff physical write [pa, pa+len) hits any range in freed.
+  ;; True iff physical write [pa, pa+len) hits any range in freed (overflow-free across 61-bit fixnums).
   (def- hits-freed-p ((pa i64) (len i64) (freed (list (vec i64)))) -> bool
     (if (null freed)
       nil
-      (let* ((f (car freed)) (fb (at f 0)) (fl (at f 1)))
-        (if (and (fx< pa (fx+ fb fl)) (fx< fb (fx+ pa len))) t (hits-freed-p pa len (cdr freed))))))
+      (let* ((f (car freed))
+             (fb (at f 0))
+             (fl (at f 1))
+             (ov
+               (and (fx> len 0)
+                 (fx> fl 0)
+                 (cond
+                   ((fx>= pa fb)
+                    (if (and (fx>= pa 0) (fx< fb 0)) (and (fx< pa fl) (fx> fb (fx- pa fl))) (fx< (fx- pa fb) fl)))
+                   ((and (fx>= fb 0) (fx< pa 0))
+                    (and (fx< fb len) (fx> pa (fx- fb len))))
+                   (t (fx< (fx- fb pa) len))))))
+        (if ov t (hits-freed-p pa len (cdr freed))))))
 
   ;; Check whether any pending in-flight write hits a freed frame.
   (def- inflight-safe-p ((ws (list (vec i64))) (freed (list (vec i64)))) -> bool
@@ -758,12 +774,16 @@
     (let ((m2 (put (simsmmu-s2-maps s) vmid (drop-ent (get-or (simsmmu-s2-maps s) vmid nil) ipa len))))
       (simsmmu-with-s2-maps s m2)))
 
+  ;; Tail-recursive removal of TLB entries starting at target-ipa (O(1) stack on Wasm32).
+  (def- drop-tlb-page-loop ((es (list (vec i64))) (target-ipa i64) (acc (list (vec i64)))) -> (list (vec i64))
+    (cond
+      ((null es) (reverse acc))
+      ((fx= (at (car es) 0) target-ipa) (drop-tlb-page-loop (cdr es) target-ipa acc))
+      (t (drop-tlb-page-loop (cdr es) target-ipa (cons (car es) acc)))))
+
   ;; Remove ONLY the single 4 KiB page starting at target-ipa from TLB entry list es.
   (def- drop-tlb-page ((es (list (vec i64))) (target-ipa i64)) -> (list (vec i64))
-    (cond
-      ((null es) nil)
-      ((fx= (at (car es) 0) target-ipa) (drop-tlb-page (cdr es) target-ipa))
-      (t (cons (car es) (drop-tlb-page (cdr es) target-ipa)))))
+    (drop-tlb-page-loop es target-ipa nil))
 
   ;; Execute an SMMUv3 command queue opcode:
   ;;   4 (CFGI_ALL): marks cfgi-done
