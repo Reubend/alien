@@ -448,15 +448,16 @@
   ;; True when n more bytes may be sent: a server whose client address is not yet validated may send
   ;; at most three times the bytes it received (RFC 9000 Section 8.1).
   (def- amp-ok ((c QConn) (n i64)) -> bool
-    (or (qconn-validated c) (fx<= (fx+ (qconn-tx-bytes c) n) (fx* 3 (qconn-rx-bytes c)))))
+    (or (qconn-validated c)
+        (and (fx>= n 0) (fx<= (fx-sat-add (imax 0 (qconn-tx-bytes c)) n) (fx-sat-mul-pos 3 (imax 0 (qconn-rx-bytes c)))))))
 
   ;; Account n transmitted bytes against the anti-amplification budget (no-op once address is validated).
   (def- add-tx ((c QConn) (n i64)) -> QConn
-    (if (qconn-validated c) c (qconn-with-tx-bytes c (fx+ (qconn-tx-bytes c) n))))
+    (if (qconn-validated c) c (qconn-with-tx-bytes c (fx-sat-add (imax 0 (qconn-tx-bytes c)) (imax 0 n)))))
 
   ;; Server handshake deadline: an unestablished server connection is dropped after 5 s (or the idle
   ;; timeout when shorter) so unauthenticated Initials cannot pin connection slots.
-  (def- hs-timeout-ns ((c QConn)) -> i64 (fx* (imin 5000 (quicconfig-idle-ms (qconn-cfg c))) 1000000))
+  (def- hs-timeout-ns ((c QConn)) -> i64 (fx* (imin 5000 (imax 0 (quicconfig-idle-ms (qconn-cfg c)))) 1000000))
 
   ;; Append a control frame to space i.
   (def- queue-frame ((c QConn) (i i64) (f QFrame)) -> QConn
@@ -888,7 +889,7 @@
   (def- commit-1rtt-ku ((c QConn) (res qtx/SkuOpenRes) (st i64) (ku2 qtx/QSlotKu) (now i64)) -> QConn
     (if (fx= st 1)
       (if (fx= (qtx/qslotku-first-rx-pn ku2) (qtx/qslotku-first-rx-pn (qconn-ku c))) c (qconn-with-ku c ku2))
-      (let ((exp (fx+ now (fx* 3 (qtx/pto-deadline-val 0 t (qconn-cc c) 2)))))
+      (let ((exp (fx-sat-add now (fx-sat-mul-pos 3 (imax 0 (qtx/pto-deadline-val 0 t (qconn-cc c) 2))))))
         (qconn-with-ku-prev-exp
           (qconn-with-ku c (qtx/sku-commit-rx! ku2 (qtx/skuopenres-pn res)
                              (qtx/skuopenres-rotate-tx res) (qspace-next-pn (qconn-sp2 c))))
@@ -1854,7 +1855,7 @@
   (def quic-accept ((l QuicListener) (tmo i64)) -> (? QuicConn) (!io !actors)
     (let ((tag (call-tag)))
       (quic-accept-async l tag tmo)
-      (quic-await tag (fx+ tmo 5000) (QRConn tg p) (if (pidp p) (make-quicconn p nil) nil) nil)))
+      (quic-await tag (fx-sat-add (imax 0 tmo) 5000) (QRConn tg p) (if (pidp p) (make-quicconn p nil) nil) nil)))
 
   ;; Number of live server connection actors of a listener (handshaking, established or lingering),
   ;; or -1 when the listener does not answer.
@@ -1881,7 +1882,7 @@
                (pid (spawn (lambda () (client-actor fd ip port cfg seed cipher-pref)) nil))
                (tag (call-tag)))
           (send pid (QWaitReady (self) tag tmo))
-          (let ((ok (quic-await tag (fx+ tmo 5000) (QRBool tg ok) ok nil)))
+          (let ((ok (quic-await tag (fx-sat-add (imax 0 tmo) 5000) (QRBool tg ok) ok nil)))
             (if ok (make-quicconn pid t)
               (let ((ctag (call-tag)))
                 (call-bool (make-quicconn pid t) (QClose (self) ctag 0 "connect failed") ctag 3000)
@@ -1932,7 +1933,7 @@
       (if (fx< sid 0) nil
         (progn
           (send p (if big (QSendRecv (self) rtag sid (send-parts p sid (cdr cs)) tmo) (QOpenSendRecv (self) tag data tmo)))
-          (quic-await rtag (fx+ tmo 5000) (QRRpc tg s2 d fin ok) (if ok (cons s2 (cons d fin)) nil) nil)))))
+          (quic-await rtag (fx-sat-add (imax 0 tmo) 5000) (QRRpc tg s2 d fin ok) (if ok (cons s2 (cons d fin)) nil) nil)))))
 
   ;; Record an application-level GOAWAY id on the QUIC connection so quic-stream-rpc fails fast without an extra RPC.
   (def quic-set-goaway ((c QuicConn) (id i64)) -> bool (!io !actors)
@@ -1957,7 +1958,7 @@
   (def quic-stream-recv ((c QuicConn) (sid i64) (tmo i64)) -> (? (pair str bool)) (!io !actors)
     (let ((tag (call-tag)))
       (send (quicconn-pid c) (QRecv (self) tag sid tmo))
-      (quic-await tag (fx+ tmo 5000) (QRData tg d fin ok) (if ok (cons d fin) nil) nil)))
+      (quic-await tag (fx-sat-add (imax 0 tmo) 5000) (QRData tg d fin ok) (if ok (cons d fin) nil) nil)))
 
   ;; Abort sending on a stream with RESET_STREAM and an application error code.
   (def quic-stream-reset ((c QuicConn) (sid i64) (code i64)) -> bool (!io !actors)
@@ -1977,7 +1978,7 @@
 
   ;; Wait up to tmo ms for the next peer-initiated stream id, or -1.
   (def quic-accept-stream ((c QuicConn) (tmo i64)) -> i64 (!io !actors)
-    (let ((tag (call-tag))) (call-int c (QAcceptStream (self) tag tmo) tag (fx+ tmo 5000))))
+    (let ((tag (call-tag))) (call-int c (QAcceptStream (self) tag tmo) tag (fx-sat-add (imax 0 tmo) 5000))))
 
   ;; Gracefully close: wait (up to 2 s) for queued stream data to be acknowledged, then send an
   ;; application CONNECTION_CLOSE with code and reason.

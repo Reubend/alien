@@ -112,6 +112,20 @@
   (check "huff >7 bit padding rejected" (null (h2/acr-h2-huffman-decode (hex-bytes "ff"))))
   (check "huff EOS symbol rejected" (null (h2/acr-h2-huffman-decode (hex-bytes "ffffffff"))))
 
+  ;; Negative HPACK table sizes and prefix integer clamping regressions
+  (let* ((ctx-neg (h2/acr-h2-hpack-new -10))
+         (ctx-pm (h2/acr-h2-hpack-set-proto-max (h2/acr-h2-hpack-new 4096) -1))
+         (enc-pm (car (h2/acr-h2-hpack-encode ctx-pm (list (cons ":method" "GET")) nil))))
+    (check "hpack-new clamps negative max-table-size to 0" (fx= (h2/hpackctx-max-size ctx-neg) 0))
+    (check "hpack-set-proto-max clamps negative proto-max and emits size-update 0"
+      (and (fx= (h2/hpackctx-max-size ctx-pm) 0)
+           (fx= (len enc-pm) 2)
+           (fx= (byte enc-pm 0) 32)
+           (fx= (byte enc-pm 1) 130)))
+    (check "hpack-int-encode clamps negative val and out-of-range prefix bits"
+      (and (fx= (byte (h2/acr-h2-hpack-int-encode -5 32 5) 0) 32)
+           (fx= (byte (h2/acr-h2-hpack-int-encode 0 0 0) 0) 0))))
+
   ;; RFC 7541 C.4.1 / C.4.2 / C.4.3 Request Examples with Huffman Coding
   (let ((ctx0 (h2/acr-h2-hpack-new 4096))
         (c41 (hex-bytes "828684418cf1e3c2e5f23a6ba0ab90f4ff"))

@@ -13,6 +13,7 @@
 (import acr_quic_crypto :as qc)
 (import acr_quic_cc :as qcc)
 (import acr_quic_wire :as qw)
+(import acr_quic_tx :as qtx)
 (import acr_h3 :as h3)
 
 ;; Abort the test with label unless ok holds.
@@ -343,7 +344,41 @@
     (check "cubic CA ACK grows cwnd" (fx> (qw/qcong-cwnd cc3) 70000))
     (check "cubic RFC 9438 1.5*cwnd target cap" (fx<= (qw/qcong-cwnd cc-big) 70600))
     (check "HyStart++ enters CSS on RTT spike" (fx= (qw/qcong-css-rounds hs1) 5))
-    9))
+    ;; 61-bit fixnum overflow, div0, infinite-loop, and anti-amplification regressions
+    (let* ((fxmax 1152921504606846975)
+           (half (fx/ fxmax 2))
+           (p-amp (qcc/make-qpath "1.2.3.4" 443 "tok" 0 1000 0 "" "sec" 0))
+           (p-rx-big (qcc/make-qpath "1.2.3.4" 443 "tok" half 0 0 "" "sec" 0))
+           (cc-2p59 (qw/qcong-with-ssthresh (qw/qcong-with-cwnd (qcc/cubic-new-cong) 576460752303423488) 12000))
+           (cc-ack59 (qcc/cubic-on-ack cc-2p59 (qw/make-qsent 1 1000 1200 nil) 2000000))
+           (cc-loss-big (qcc/cubic-on-loss (qw/qcong-with-cwnd (qcc/cubic-new-cong) half) 1000 2000))
+           (cc-zero (qw/qcong-with-ssthresh (qw/qcong-with-cwnd (qcc/cubic-new-cong) 0) 0))
+           (cc-nr0 (qw/cc-on-ack cc-zero (qw/make-qsent 1 1000 1200 nil)))
+           (cc-pto (qw/qcong-with-pto-count (qw/qcong-with-rttvar (qw/qcong-with-srtt (qcc/cubic-new-cong) 1000) half) 5))
+           (cc-burst (qw/qcong-with-cwnd (qcc/cubic-new-cong) fxmax))
+           (rx-empty (qtx/pull-rx-chunks nil 0 t 3600)))
+      (check "path-amp-ok rejects 61-bit wrap bypass and negative n"
+        (and (not (qcc/path-amp-ok p-amp fxmax))
+             (not (qcc/path-amp-ok p-amp -1))
+             (qcc/path-amp-ok p-rx-big 1200)))
+      (check "cubic-on-ack at cw=2^59 avoids div0" (fx> (qw/qcong-cwnd cc-ack59) 576460752303423488))
+      (check "cubic-on-loss at cw=FIXMAX/2 avoids 61-bit collapse" (fx> (qw/qcong-cwnd cc-loss-big) 400000000000000000))
+      (check "cubic-w-cubic and burst-cap saturate at FIXMAX"
+        (and (fx= (qcc/cubic-w-cubic fxmax 0 50000) fxmax)
+             (fx= (qcc/cubic-burst-cap cc-burst) 32)))
+      (check "NewReno cc-on-ack at cwnd=0 avoids div0" (fx> (qw/qcong-cwnd cc-nr0) 0))
+      (check "QUIC timers and PN length saturate without 61-bit wrap"
+        (and (fx= (qw/pto-period cc-pto 2) fxmax)
+             (fx= (qtx/pto-deadline-val 1000 t cc-pto 2) fxmax)
+             (fx= (qw/deadline-after 1000 fxmax) fxmax)
+             (fx= (qw/pn-encode-len fxmax -1) 4)
+             (fx= (qw/window-end -5 100) 100)))
+      (check "split-send-chunks non-positive csz & pull-rx-chunks nil"
+        (and (equal (qtx/split-send-chunks "hello" 0) (list "hello"))
+             (equal (qtx/split-send-chunks "hello" -4) (list "hello"))
+             (equal (qtx/rxpull-data rx-empty) "")
+             (qtx/rxpull-fin rx-empty))))
+    15))
 
 ;; Build a protected 1-RTT packet carrying frames fs for quic-debug-mig (DCID "ourscid1").
 (def- mig-pkt ((pn i64) (fs (list q/QFrame))) -> str

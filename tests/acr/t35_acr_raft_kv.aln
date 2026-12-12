@@ -559,6 +559,11 @@
       (and (not (cdr r3)) (fx= (raft/raftnodestate-last-index (car r3)) 0)))
     (assert-ok "ae-bounds: negative entry term rejected"
       (and (not (cdr r4)) (fx= (raft/raftnodestate-last-index (car r4)) 0)))
+    (assert-ok "raft-majority: 61-bit large votes never wrap negative"
+      (and (raft/raft-majority 600000000000000000 3)
+           (raft/raft-majority 1152921504606846975 1152921504606846975)
+           (not (raft/raft-majority 2 4))
+           (not (raft/raft-majority 5 0))))
     t))
 
 ;; Regression: stopped Raft cluster RPCs (await-leader, leader, kv-put, double stop) fast-fail with zero stale mail.

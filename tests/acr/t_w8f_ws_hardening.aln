@@ -645,6 +645,18 @@
       (null m-trunc))
     (check "ws wire parse-headers-loop joins duplicate headers in wire order"
       (and (not (null m-dup)) (equal (get m-dup "x-a") "1, 2, 3"))))
+
+  ;; E. ws-xor-mask-chunks, ws-unmask, and encode-ws-frame must guard negative/OOB lengths and short masks.
+  (check "ws-xor-mask-chunks guards negative and OOB ranges"
+    (and (null (wire/ws-xor-mask-chunks "abcdefgh" 0 -8 0))
+         (null (wire/ws-xor-mask-chunks "abcdefgh" -1 4 0))
+         (null (wire/ws-xor-mask-chunks "abcdefgh" 6 4 0))))
+  (check "ws-unmask guards negative length and OOB mask offset"
+    (and (equal (wire/ws-unmask "abcdefgh" 0 -8 0) "")
+         (equal (wire/ws-unmask "abcdefgh" 0 4 6) "")
+         (equal (wire/ws-unmask "abcdefgh" 0 4 -1) "")))
+  (check "encode-ws-frame guards short mask4 when masked"
+    (fx= (len (wire/encode-ws-frame 1 t t "ab" "hi")) 8))
   t)
 
 (test-ws-ping-timeout-deadline)

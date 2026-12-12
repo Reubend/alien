@@ -999,6 +999,11 @@
     (check "wheel 61-bit delta overflow survives & expires at fx-max"
       (and (fx= ec2 0) (fx= lv2 1)
            (fx= (wh/wheel-exp-cnt w3) 1) (fx= (wh/wheel-live w3) 0))))
+  ;; 4. ets-pow2-cap terminates cleanly at 2^59 and clamps max-cap < 16 without infinite shift-wrap loop
+  (check "ets-pow2-cap avoids 61-bit shift-wrap infinite loop"
+    (and (fx= (core/ets-pow2-cap (core/ets-fx-max) (core/ets-fx-max)) 576460752303423488)
+         (fx= (core/ets-pow2-cap 100 0) 16)
+         (fx= (core/ets-pow2-cap 0 -5) 16)))
   1)
 
 ;; Run all phases (pure StrTab, I64Tab, Wheel oracle, live ACR, and audit regressions) and print PASS.

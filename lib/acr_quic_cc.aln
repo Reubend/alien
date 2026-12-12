@@ -54,13 +54,17 @@
 
   ;; True when sending n bytes to the unvalidated candidate path respects the 3x anti-amplification limit.
   (def path-amp-ok ((p QPath) (n i64)) -> bool
-    (fx<= (fx+ (qpath-tx p) n) (fx* 3 (qpath-rx p))))
+    (and (fx>= n 0)
+         (fx<= (w/fx-sat-add (w/imax 0 (qpath-tx p)) n)
+               (w/fx-sat-mul-pos 3 (w/imax 0 (qpath-rx p))))))
 
-  ;; Credit n received bytes on the candidate path.
-  (def path-add-rx ((p QPath) (n i64)) -> QPath (qpath-with-rx p (fx+ (qpath-rx p) n)))
+  ;; Credit n received bytes on the candidate path (clamped non-negative, saturating at 2^60 - 1).
+  (def path-add-rx ((p QPath) (n i64)) -> QPath
+    (qpath-with-rx p (w/fx-sat-add (w/imax 0 (qpath-rx p)) (w/imax 0 n))))
 
-  ;; Debit n transmitted bytes on the candidate path.
-  (def path-add-tx ((p QPath) (n i64)) -> QPath (qpath-with-tx p (fx+ (qpath-tx p) n)))
+  ;; Debit n transmitted bytes on the candidate path (clamped non-negative, saturating at 2^60 - 1).
+  (def path-add-tx ((p QPath) (n i64)) -> QPath
+    (qpath-with-tx p (w/fx-sat-add (w/imax 0 (qpath-tx p)) (w/imax 0 n))))
 
   ;; ==========================================================================
   ;; 2. RFC 9438 CUBIC exact fixed-point integer math
@@ -91,12 +95,12 @@
   ;; RFC 9438 Section 4.1 W_cubic(t) in bytes at elapsed time t-ms (ms) for origin w-max and K = k-ms.
   ;; W_cubic(t) = W_max + 0.4 * 1200 * ((t - K) / 1000)^3 = W_max + (480 * (t - K)^3) / 10^9.
   (def cubic-w-cubic ((w-max i64) (k-ms i64) (t-ms i64)) -> i64
-    (let* ((raw (fx- t-ms k-ms))
+    (let* ((raw (w/fx-sat-sub t-ms k-ms))
            (d (w/imax -100000 (w/imin 100000 raw)))
            (delta (if (and (fx>= d -10000) (fx<= d 10000))
                     (fx/ (fx* (fx* (fx* d d) d) 480) 1000000000)
                     (fx/ (fx* (fx* (fx/ (fx* d d) 1000) d) 480) 1000000))))
-      (w/imax 2400 (fx+ w-max delta))))
+      (w/imax 2400 (w/fx-sat-add w-max delta))))
 
   ;; Fresh RFC 9438 CUBIC congestion state (10-packet initial window = 12000 B, 333 ms initial SRTT).
   (def cubic-new-cong () -> w/QCong
@@ -122,7 +126,7 @@
           (if (fx< n 8)
             (w/qcong-with-rtt-samples (w/qcong-with-curr-rtt-min cc2 cm) n)
             (let* ((thresh (w/imax 4000000 (w/imin 16000000 (fx/ mr 8))))
-                   (spike (fx>= cm (fx+ mr thresh)))
+                   (spike (fx>= cm (w/fx-sat-add mr thresh)))
                    (css (w/qcong-css-rounds cc2))
                    (cc3 (w/qcong-with-rtt-samples (w/qcong-with-curr-rtt-min cc2 0) 0)))
               (cond
@@ -131,9 +135,31 @@
                 ((fx> css 0) (w/qcong-with-css-rounds cc3 (fx- css 1)))
                 (t cc3))))))))
 
+  ;; Overflow-free floor((acked * 10800) / (17 * cw-safe)) for Reno-friendly W_est increment.
+  (def- cubic-west-inc ((acked i64) (cw-safe i64)) -> i64
+    (if (and (fx<= acked 100000000000000) (fx<= cw-safe 67818912035696880))
+      (fx/ (fx* acked 10800) (fx* 17 cw-safe))
+      (fx/ (w/fx-sat-mul-pos (fx/ acked 17) 10800) cw-safe)))
+
+  ;; Overflow-free floor((diff * acked) / cw-safe) with diff > 0, acked >= 0, cw-safe >= 1200.
+  (def- cubic-scale-div ((diff i64) (acked i64) (cw-safe i64)) -> i64
+    (cond
+      ((fx<= acked 0) 0)
+      ((fx<= diff (fx/ 1152921504606846975 acked)) (fx/ (fx* diff acked) cw-safe))
+      ((fx>= acked cw-safe)
+       (w/fx-sat-add (w/fx-sat-mul-pos (fx/ acked cw-safe) diff)
+         (fx/ (w/fx-sat-mul-pos (fxmod acked cw-safe) (fxshr diff 30)) (w/imax 1 (fxshr cw-safe 30)))))
+      (t (fx/ (w/fx-sat-mul-pos (fxshr diff 30) acked) (w/imax 1 (fxshr cw-safe 30))))))
+
+  ;; Exact overflow-free floor((cw * num) / den) for small positive den (10 or 20) up to 2^60 - 1.
+  (def- cubic-mul-ratio ((cw i64) (num i64) (den i64)) -> i64
+    (let ((c (w/imax 0 cw)))
+      (fx+ (fx* (fx/ c den) num) (fx/ (fx* (fxmod c den) num) den))))
+
   ;; CUBIC congestion avoidance step on one acknowledged packet of size acked at timestamp now (ns).
   (def- cubic-ca-ack ((cc w/QCong) (acked i64) (now i64)) -> w/QCong
-    (let* ((cw (w/qcong-cwnd cc))
+    (let* ((cw (w/imax 0 (w/qcong-cwnd cc)))
+           (ap (w/imax 0 acked))
            (ep0 (w/qcong-epoch-start cc))
            (cc1 (if (fx> ep0 0) cc
                   (let* ((wm (w/qcong-w-max cc))
@@ -144,35 +170,38 @@
                         (w/qcong-with-origin-point (w/qcong-with-epoch-start cc (w/imax 1 now)) orig)
                         kms)
                       cw))))
-           (t-ms (w/imax 0 (fx/ (fx- now (w/qcong-epoch-start cc1)) 1000000)))
-           (rtt-ms (w/imax 1 (fx/ (w/qcong-srtt cc1) 1000000)))
-           (wt (cubic-w-cubic (w/qcong-origin-point cc1) (w/qcong-k-ms cc1) (fx+ t-ms rtt-ms)))
+           (t-ms (w/imax 0 (fx/ (w/fx-sat-sub now (w/qcong-epoch-start cc1)) 1000000)))
+           (rtt-ms (w/imax 1 (fx/ (w/imax 0 (w/qcong-srtt cc1)) 1000000)))
+           (wt (cubic-w-cubic (w/qcong-origin-point cc1) (w/qcong-k-ms cc1) (w/fx-sat-add t-ms rtt-ms)))
            (cw-safe (w/imax 1200 cw))
-           (west (fx+ (w/qcong-w-est cc1) (w/imax 1 (fx/ (fx* (fx* acked 1200) 9) (fx* 17 cw-safe)))))
-           (target (w/imin (fx/ (fx* cw 3) 2) (w/imax wt west)))
+           (west (w/fx-sat-add (w/qcong-w-est cc1) (w/imax 1 (cubic-west-inc ap cw-safe))))
+           (cap15 (w/fx-sat-add cw (fx/ cw 2)))
+           (target (w/imin cap15 (w/imax wt west)))
            (inc (if (fx> target cw)
-                  (w/imax 1 (fx/ (fx* (fx- target cw) acked) cw-safe))
-                  (w/imax 1 (fx/ (fx* acked 1200) (fx* 100 cw-safe))))))
-      (w/qcong-with-w-est (w/qcong-with-cwnd cc1 (fx+ cw inc)) west)))
+                  (w/imax 1 (cubic-scale-div (fx- target cw) ap cw-safe))
+                  (w/imax 1 (if (fx<= ap (fx/ 1152921504606846975 12))
+                              (fx/ (fx* ap 12) cw-safe)
+                              (w/fx-sat-mul-pos 12 (fx/ ap cw-safe)))))))
+      (w/qcong-with-w-est (w/qcong-with-cwnd cc1 (w/fx-sat-add cw inc)) west)))
 
   ;; RFC 9438 CUBIC window growth for one acknowledged packet at timestamp now (ns).
   (def (cubic-on-ack f) ((cc w/QCong) (p (w/QSent f)) (now i64)) -> w/QCong
-    (let* ((sz (w/qsent-size p))
-           (bif (w/qcong-with-bif cc (w/imax 0 (fx- (w/qcong-bif cc) sz)))))
+    (let* ((sz (w/imax 0 (w/qsent-size p)))
+           (bif (w/qcong-with-bif cc (w/imax 0 (w/fx-sat-sub (w/qcong-bif cc) sz)))))
       (cond
         ((fx<= (w/qsent-time p) (w/qcong-recovery cc)) bif)
         ((fx< (w/qcong-cwnd cc) (w/qcong-ssthresh cc))
          (let ((grow (if (fx> (w/qcong-css-rounds cc) 0) (w/imax 1 (fxshr sz 2)) sz)))
-           (w/qcong-with-cwnd bif (fx+ (w/qcong-cwnd cc) grow))))
+           (w/qcong-with-cwnd bif (w/fx-sat-add (w/imax 0 (w/qcong-cwnd cc)) grow))))
         (t (cubic-ca-ack bif sz now)))))
 
   ;; RFC 9438 Section 4.6/4.7 CUBIC congestion event: multiplicative decrease beta = 0.7 with fast convergence.
   (def cubic-on-loss ((cc w/QCong) (sent-time i64) (now i64)) -> w/QCong
     (if (fx<= sent-time (w/qcong-recovery cc)) cc
-      (let* ((cw (w/qcong-cwnd cc))
+      (let* ((cw (w/imax 0 (w/qcong-cwnd cc)))
              (wlast (w/qcong-w-last-max cc))
-             (wmax (if (fx< cw wlast) (fx/ (fx* cw 85) 100) cw))
-             (ncw (w/imax 2400 (fx/ (fx* cw 7) 10))))
+             (wmax (if (fx< cw wlast) (cubic-mul-ratio cw 17 20) cw))
+             (ncw (w/imax 2400 (cubic-mul-ratio cw 7 10))))
         (w/qcong-with-css-rounds
           (w/qcong-with-epoch-start
             (w/qcong-with-w-last-max
@@ -186,8 +215,8 @@
   ;; Paced burst cap (in packets) for a single 1-RTT flush based on available congestion window.
   (def cubic-burst-cap ((cc w/QCong)) -> i64
     (if (fx> (w/qcong-probes cc) 0) 2
-      (let ((avail (w/imax 0 (fx- (w/qcong-cwnd cc) (w/qcong-bif cc)))))
-        (w/imax 1 (w/imin 32 (fx/ (fx+ avail 1199) 1200))))))
+      (let ((avail (w/imax 0 (w/fx-sat-sub (w/qcong-cwnd cc) (w/qcong-bif cc)))))
+        (if (fx>= avail 38400) 32 (w/imax 1 (fx/ (fx+ avail 1199) 1200))))))
 
   ;; ==========================================================================
   ;; 3. RFC 9000 Section 5.1 / 9.5 Connection ID pool, rotation & retirement

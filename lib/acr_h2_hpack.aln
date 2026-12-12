@@ -349,10 +349,12 @@
 
   ;; Encode non-negative integer val using RFC 7541 N-bit prefix coding ORed with prefix-bits.
   (def acr-h2-hpack-int-encode ((val i64) (prefix-bits i64) (n i64)) -> str
-    (let ((max-p (fx- (fxshl 1 n) 1)))
-      (if (fx< val max-p)
-        (bytes-byte (fxor prefix-bits val))
-        (hpack-int-cont-loop (fx- val max-p) (list (bytes-byte (fxor prefix-bits max-p)))))))
+    (let* ((v (if (fx< val 0) 0 val))
+           (nb (cond ((fx< n 1) 1) ((fx> n 8) 8) (t n)))
+           (max-p (fx- (fxshl 1 nb) 1)))
+      (if (fx< v max-p)
+        (bytes-byte (fxor prefix-bits v))
+        (hpack-int-cont-loop (fx- v max-p) (list (bytes-byte (fxor prefix-bits max-p)))))))
 
   ;; Decode continuation octets of a multi-byte HPACK integer with 31-bit overflow protection.
   (def- hpack-int-dec-loop ((s str) (pos i64) (end i64) (acc i64) (shift i64)) -> HpIntRes
@@ -590,9 +592,10 @@
   (def- hpack-entry-size ((name str) (val str)) -> i64
     (fx+ (fx+ (len name) (len val)) 32))
 
-  ;; Construct a fresh HPACK context with the given initial and protocol max dynamic table size.
+  ;; Construct a fresh HPACK context with the given initial and protocol max dynamic table size (clamped >= 0).
   (def acr-h2-hpack-new ((max-table-size i64)) -> HpackCtx
-    (make-hpackctx nil 0 max-table-size max-table-size (build-huff-table) -1 (hpack-index-names 61 (map))))
+    (let ((msz (if (fx< max-table-size 0) 0 max-table-size)))
+      (make-hpackctx nil 0 msz msz (build-huff-table) -1 (hpack-index-names 61 (map)))))
 
   ;; Drop the oldest (last) entry from a non-empty dynamic table entry list.
   (def- drop-last-entry ((xs (list (pair str str))) (acc (list (pair str str)))) -> (pair (list (pair str str)) (pair str str))
@@ -617,14 +620,15 @@
       (make-hpackctx (car ev) (cdr ev) nm (hpackctx-proto-max-size ctx) (hpackctx-huff ctx)
         (hpackctx-pending-upd ctx) (hpackctx-static-names ctx))))
 
-  ;; Apply a peer SETTINGS_HEADER_TABLE_SIZE to an encoder context; a shrink evicts entries and
+  ;; Apply a peer SETTINGS_HEADER_TABLE_SIZE to an encoder context (clamped >= 0); a shrink evicts entries and
   ;; queues the RFC 7541 Section 4.2 dynamic table size update for the next header block.
   (def acr-h2-hpack-set-proto-max ((ctx HpackCtx) (proto-max i64)) -> HpackCtx
-    (let* ((old-max (hpackctx-max-size ctx))
-           (eff-max (fx-min old-max proto-max))
+    (let* ((pm (if (fx< proto-max 0) 0 proto-max))
+           (old-max (hpackctx-max-size ctx))
+           (eff-max (fx-min old-max pm))
            (ev (hpack-evict (hpackctx-entries ctx) (hpackctx-size ctx) eff-max))
            (pend (if (fx= eff-max old-max) (hpackctx-pending-upd ctx) eff-max)))
-      (make-hpackctx (car ev) (cdr ev) eff-max proto-max (hpackctx-huff ctx) pend (hpackctx-static-names ctx))))
+      (make-hpackctx (car ev) (cdr ev) eff-max pm (hpackctx-huff ctx) pend (hpackctx-static-names ctx))))
 
   ;; Insert (name . val) at the front of the HPACK dynamic table per RFC 7541 Section 4.4.
   (def- hpack-insert ((ctx HpackCtx) (name str) (val str)) -> HpackCtx
