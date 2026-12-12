@@ -117,8 +117,24 @@
       (if (invalid-case tag s lim o) (fuzz (fx- remaining 1) s lim o)
         (error (cat "autodiff edge failure " (str tag) ":" (str s)))))))
 
+;; Verifies steep multi-hundred-step Rosenbrock NLSQ runs in O(1) stack on Wasm32 --wasm-compact --wasm-no-tail-call.
+(def- nlsq-deep-stack-check () -> bool
+  (let* ((z (f64-vec-make 0 0.0))
+         (o (lm/make-nlsqoptions 1.0e-15 1.0e-15 1.0e-15 3000 1.0e6 z z (ad/ad-limits)))
+         (f (lambda ((x f64-vec)) -> f64-vec
+              (let ((x0 (at x 0)) (x1 (at x 1)))
+                (f64-vec-from-list (list (f64- 1.0 x0) (f64* 100.0 (f64- x1 (f64* x0 x0))))))))
+         (jac (lambda ((x f64-vec)) -> f64-vec
+                (let ((x0 (at x 0)))
+                  (f64-vec-from-list (list -1.0 0.0 (f64* -200.0 x0) 100.0))))))
+    (match (lm/nlsq-solve-jac f jac (f64-vec-from-list (list -5.0 25.0)) 2 o)
+      ((res/Err _) nil)
+      ((res/Ok out)
+       (and (eq (lm/nlsqresult-status out) 'gtol) (fx> (lm/nlsqresult-evals out) 100)
+            (f64< (let ((d (f64- (at (lm/nlsqresult-x out) 0) 1.0))) (if (f64< d 0.0) (f64- 0.0 d) d)) 1.0e-8))))))
+
 ;; The runner times this entire call and a library raise or hang fails the suite.
 (def main () -> str
-  (if (and (boundary-check) (control-check) (fuzz 54000 12345 (ad/ad-limits) (lm/nlsq-options)))
+  (if (and (boundary-check) (control-check) (nlsq-deep-stack-check) (fuzz 54000 12345 (ad/ad-limits) (lm/nlsq-options)))
     "autodiff: 54000 randomized edge checks, 0 raises ALL_TESTS_PASSED"
     (error "autodiff edge boundary/control regression")))

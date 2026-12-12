@@ -238,6 +238,35 @@
                        ((r/Err msg) (equal msg "control: MPC ADMM did not converge within max-iters")))))))
     (and ok-m1 ok-m2 ok-admm)))
 
+;; Fills n positive test frequencies for the equilibrated Bode O(1)-stack regression.
+(def- bode-test-omegas ((v !f64-vec) (i i64) (n i64)) -> f64-vec
+  (if (fx>= i n) v (bode-test-omegas (put v i (f64+ 0.01 (f64* 0.001 (f64 i)))) (fx+ i 1) n)))
+
+;; Builds a 16x16 severely scaled stable state matrix that forces complex row/col equilibration at every frequency.
+(def- bode-ill-a ((a !f64-vec) (i i64) (n i64)) -> f64-vec
+  (if (fx>= i n)
+    a
+    (let* ((sc
+             (cond
+               ((fx= i 0) 1.0e14)
+               ((fx= i 1) 1.0e-14)
+               (t 1.0)))
+           ((a1 !f64-vec) (put a (fx+ (fx* i n) i) (f64* -1.0 sc)))
+           ((a2 !f64-vec) (if (fx< (fx+ i 1) n) (put a1 (fx+ (fx* i n) (fx+ i 1)) (f64* 0.5 sc)) a1)))
+      (bode-ill-a a2 (fx+ i 1) n))))
+
+;; Verifies 200-point equilibrated Bode sweep runs in O(1) stack on Wasm32 --wasm-compact --wasm-no-tail-call.
+(def- bode-equil-stack-check ((l ss/ControlLimits)) -> bool
+  (let* ((n 16) (a (bode-ill-a (f64-vec-make (fx* n n) 0.0) 0 n))
+         (b (put (f64-vec-make n 1.0) 1 1.0e-14)) (c (f64-vec-make n 1.0))
+         (d (f64-vec-make 1 0.0)) (om (bode-test-omegas (f64-vec-make 200 0.0) 0 200)))
+    (match (ss/ctrl-ss-new a b c d n 1 1 l)
+      ((r/Err _) nil)
+      ((r/Ok ss)
+       (match (ss/ctrl-bode ss om l)
+         ((r/Err _) nil)
+         ((r/Ok pts) (fx= (len pts) 200)))))))
+
 ;; Entrypoint executing fixed hostile edge checks and 50,000 randomized trials with zero raises.
 (def main () -> str
   (let* ((l (ss/ctrl-default-limits))
@@ -261,7 +290,7 @@
                    (f64-vec-from-list (list -0.5)) (f64-vec-from-list (list 0.5)) 1 1 5 l)
             ((r/Err e) (cat "CONTROL_EDGE_FAILED mpinf=" e))
             ((r/Ok mp-inf)
-             (if (not (and (fixed-checks l ss-ok mp-ok) (m3-psd-scale-checks l) (subnormal-and-admm-stack-checks l)))
+             (if (not (and (fixed-checks l ss-ok mp-ok) (m3-psd-scale-checks l) (subnormal-and-admm-stack-checks l) (bode-equil-stack-check l)))
                "CONTROL_EDGE_FAILED fixed checks"
                (let ((k (campaign l ss-ok mp-ok mp-inf 48271 0)))
                  (if (fx= k 50000)

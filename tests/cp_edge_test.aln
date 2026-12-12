@@ -2,6 +2,7 @@
 (import cp :as cp)
 (import cp_core :as c)
 (import cp_match :as matching)
+(import cp_global :as cg)
 
 ;; Compact scopes and assignments for deliberately tiny models.
 (def- packed ((xs (list i64))) -> i64-vec (i64-vec-from-list xs))
@@ -216,6 +217,30 @@
          (ok2 (match (cp/cp-solve-all m2) ((cp/CpAll xs) (fx= (length xs) 352)) (_ nil))))
     (and ok1 ok2)))
 
+;; Adds n chained variables with domain [i, min(i+2, n)] for 200-var Regin AllDifferent O(1)-stack testing.
+(def- add-chain-vars ((m c/CpModel) (i i64) (n i64)) -> c/CpModel
+  (if (fx>= i n) m
+    (add-chain-vars (c/cp-int-var m i (if (fx< (fx+ i 2) n) (fx+ i 2) n)) (fx+ i 1) n)))
+
+;; Adds n fixed staggered task start variables for 250-task Cumulative O(1)-stack testing.
+(def- add-stagger-tasks ((m c/CpModel) (i i64) (n i64)) -> c/CpModel
+  (if (fx>= i n) m (add-stagger-tasks (c/cp-int-var m (fx* i 4) (fx* i 4)) (fx+ i 1) n)))
+
+;; Fills v[i..n) with 0, 1, ..., n-1.
+(def- fill-iota ((v !i64-vec) (i i64) (n i64)) -> i64-vec
+  (if (fx>= i n) v (fill-iota (put v i i) (fx+ i 1) n)))
+
+;; Verifies 200-var Regin AllDifferent and 250-task Cumulative run in O(1) stack on Wasm32 --wasm-compact --wasm-no-tail-call.
+(def- regin-and-cumul-stack-test () -> bool
+  (let* ((m1 (c/cp-add-alldiff (add-chain-vars (c/cp-model (c/cp-default-limits)) 0 200) (fill-iota (i64-vec-make 200 0) 0 200)))
+         ((w1 !i64-vec) (c/cp-workspace m1 0))
+         (r1 (cg/propagate w1 (c/cp-constraint m1 0)))
+         (m2 (c/cp-add-cumulative (add-stagger-tasks (c/cp-model (c/cp-default-limits)) 0 250)
+               (fill-iota (i64-vec-make 250 0) 0 250) (i64-vec-make 250 2) (i64-vec-make 250 1) 2))
+         ((w2 !i64-vec) (c/cp-workspace m2 0))
+         (r2 (cg/propagate w2 (c/cp-constraint m2 0))))
+    (and (not (c/failed r1)) (not (c/failed r2)))))
+
 ;; No try/catch hides an exception: any unintended raise terminates the test process.
 (def main () -> str
   (let ((n (campaign (cp/cp-model (cp/cp-default-limits)) 0 2027)))
@@ -231,4 +256,5 @@
       ((not (wide-table-test)) "CP_EDGE_FAIL wide Table literals")
       ((not (wide-element-test)) "CP_EDGE_FAIL wide Element literals")
       ((not (fc-trail-and-stack-test)) "CP_EDGE_FAIL fc trail/stack")
+      ((not (regin-and-cumul-stack-test)) "CP_EDGE_FAIL regin/cumul stack")
       (t "CP_EDGE_OK trials=50000 checks=9 matching=256"))))

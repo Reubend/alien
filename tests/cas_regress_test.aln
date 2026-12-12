@@ -10,6 +10,8 @@
 (import rational :as q)
 (import rational_mat :as qm)
 (import cas :as c)
+(import cas_expr :as cx)
+(import cas_calc :as cc)
 (import result :as r)
 
 ;; ---------------------------------------------------------------------------
@@ -319,15 +321,38 @@
 ;; Driver
 ;; ---------------------------------------------------------------------------
 
+;; Builds a depth-k nested x^(1 + ...) power chain for O(1)-stack Wasm32 expr-cmp and diff regressions.
+(def- build-deep-pow ((lim cx/CasLimits) (k i64) (acc cx/Expr)) -> cx/Expr
+  (if (fx<= k 0) acc
+    (build-deep-pow lim (fx- k 1) (cx/mk-pow lim (cx/e-var "x") (cx/mk-add2 lim (cx/e-int 1) acc)))))
+
+;; Builds a depth-k nested sin(x + sin(x + ...)) chain for O(1)-stack diff regression returning Ok.
+(def- build-deep-sin ((lim cx/CasLimits) (k i64) (acc cx/Expr)) -> cx/Expr
+  (if (fx<= k 0) acc
+    (build-deep-sin lim (fx- k 1) (cx/mk-fun lim "sin" (cx/mk-add2 lim (cx/e-var "x") acc)))))
+
+;; Verifies deep CAS expr-cmp and symbolic diff run in O(1) stack on Wasm32 --wasm-compact --wasm-no-tail-call.
+(def- m6-checks () -> (list (pair str bool))
+  (let* ((lim (cx/cas-limits 100000 500 10000 1000 100000))
+         (e1 (build-deep-pow lim 200 (cx/e-var "x")))
+         (e2 (build-deep-pow lim 200 (cx/e-var "y")))
+         (s1 (build-deep-sin lim 180 (cx/e-var "x")))
+         (ok-cmp (and (fx< (cx/expr-cmp e1 e2) 0) (fx= (cx/expr-cmp e1 e1) 0) (fx> (cx/expr-cmp e2 e1) 0)))
+         (ok-diff-lim (match (cc/diff lim e1 "x") ((r/Err _) t) ((r/Ok _) t)))
+         (ok-diff-sin (match (cc/diff lim s1 "x") ((r/Ok d) (fx> (cx/expr-size d) 180)) ((r/Err _) nil))))
+    (list (cons "depth-200 expr-cmp O(1) stack" ok-cmp)
+          (cons "depth-200 power-chain diff O(1) stack" ok-diff-lim)
+          (cons "depth-180 nested-sin diff O(1) stack" ok-diff-sin))))
+
 ;; The finding identifiers in order.
-(def- ids () -> (list str) (list "C1" "C2" "C3" "H1" "H2" "H3" "H4" "H5" "H6" "H7" "M1" "M2" "M3" "M4" "M5"))
+(def- ids () -> (list str) (list "C1" "C2" "C3" "H1" "H2" "H3" "H4" "H5" "H6" "H7" "M1" "M2" "M3" "M4" "M5" "M6"))
 
 ;; The checks of one finding.
 (def- group ((id str)) -> (list (pair str bool))
   (cond ((equal id "C1") (c1-checks)) ((equal id "C2") (c2-checks)) ((equal id "C3") (c3-checks)) ((equal id "H1") (h1-checks))
         ((equal id "H2") (h2-checks)) ((equal id "H3") (h3-checks)) ((equal id "H4") (h4-checks)) ((equal id "H5") (h5-checks))
         ((equal id "H6") (h6-checks)) ((equal id "H7") (h7-checks)) ((equal id "M1") (m1-checks)) ((equal id "M2") (m2-checks))
-        ((equal id "M3") (m3-checks)) ((equal id "M4") (m4-checks)) ((equal id "M5") (m5-checks)) (t nil)))
+        ((equal id "M3") (m3-checks)) ((equal id "M4") (m4-checks)) ((equal id "M5") (m5-checks)) ((equal id "M6") (m6-checks)) (t nil)))
 
 ;; Runs one finding's group under xa-try with a time bound; returns the number of failures.
 (def- run-group ((id str) (bound-ms i64)) -> i64 (!io !try)

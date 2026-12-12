@@ -254,11 +254,27 @@
            ((r/Ok l) (r/ok-p (sc/sdp-cong-inv l a 64 lim)))
            ((r/Err _) nil)))))
 
+;; Verifies sdp-solve-admm Ruiz equilibration handles 1e-170-scaled constraints without row-norm underflow.
+(def- small-scale-ruiz-ok? ((lim sc/SdpLimits)) -> bool
+  (let* ((c (f64-vec-from-list (list 1.0 0.0 0.0 1.0)))
+         (a (vec (f64-vec-from-list (list 1.0e-170 0.0 0.0 1.0e-170))))
+         (b (f64-vec-from-list (list 2.0e-170))))
+    (match (sc/sdp-problem 2 1 c a b lim)
+      ((r/Err _) nil)
+      ((r/Ok prob)
+       (match (admm/sdp-solve-admm-default prob lim)
+         ((r/Err _) nil)
+         ((r/Ok sol)
+          (and (eq (sc/sdpsolution-status sol) 'optimal)
+               (f64> (sc/sdpsolution-primal-obj sol) 1.999)
+               (f64< (sc/sdpsolution-primal-obj sol) 2.001))))))))
+
 ;; Runs 51,200 hostile, wide-int, forged-struct, and finite-output trials with zero raises.
 (def main () -> str
   (let* ((fx (build-fix))
          (_b (if (prealloc-bombs-ok? (edgefix-lim fx)) t (error "sdp edge: prealloc bomb accepted")))
          (_l (if (large-sym-ok? (edgefix-lim fx)) t (error "sdp edge: 1e308 symmetric matrix failed")))
          (_s (if (flat-stack-ok? (edgefix-lim fx)) t (error "sdp edge: flat-stack eig/chol/cong failed")))
+         (_r (if (small-scale-ruiz-ok? (edgefix-lim fx)) t (error "sdp edge: 1e-170 Ruiz equilibration failed")))
          (_ (fuzz-loop fx 0 987654321 51200)))
     "SDP_EDGE_OK TRIALS=51200 RAISES=0 ALL_TESTS_PASSED"))

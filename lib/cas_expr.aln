@@ -179,40 +179,61 @@
   ;; The exponent of a power (1 otherwise).
   (def- pexp ((e Expr)) -> Expr (match e ((EPow _b x _n _d) x) (_ (e-one))))
 
+  ;; Explicit worklist items for O(1)-call-stack total ordering of arbitrarily deep expressions.
+  (data CmpTask
+    (CTPair (a Expr) (b Expr))
+    (CTList (xs (list Expr)) (ys (list Expr))))
+
+  ;; Self-tail-recursive worklist comparator backing expr-cmp (O(1) Wasm32 --wasm-no-tail-call stack).
+  (def- expr-cmp-loop ((wl (list CmpTask))) -> i64
+    (if (null wl) 0
+      (let ((tk (car wl)) (rest (cdr wl)))
+        (match tk
+          ((CTList xs ys)
+           (cond
+             ((null xs) (if (null ys) (expr-cmp-loop rest) -1))
+             ((null ys) 1)
+             ((and (null (cdr xs)) (null (cdr ys)))
+              (expr-cmp-loop (cons (CTPair (car xs) (car ys)) rest)))
+             (t (expr-cmp-loop (cons (CTPair (car xs) (car ys)) (cons (CTList (cdr xs) (cdr ys)) rest))))))
+          ((CTPair a b)
+           (if (eq a b) (expr-cmp-loop rest)
+             (let ((ra (rank-m a)) (rb (rank-m b)))
+               (cond
+                 ((or (fx= ra 2) (fx= rb 2))
+                  (expr-cmp-loop (cons (CTPair (pbase a) (pbase b)) (cons (CTPair (pexp a) (pexp b)) rest))))
+                 ((not (fx= ra rb)) (if (fx< ra rb) -1 1))
+                 (t (match a
+                      ((ENum v) (let ((c (q/rat-cmp v (rat-m b)))) (if (fx= c 0) (expr-cmp-loop rest) c)))
+                      ((EVar s) (match b ((EVar s2) (let ((c (str-cmp s s2))) (if (fx= c 0) (expr-cmp-loop rest) c))) (_ (expr-cmp-loop rest))))
+                      ((EFun f x _n _d)
+                       (match b
+                         ((EFun f2 x2 _n2 _d2)
+                          (let ((c (str-cmp f f2))) (if (fx= c 0) (expr-cmp-loop (cons (CTPair x x2) rest)) c)))
+                         (_ (expr-cmp-loop rest))))
+                      ((EMul fs _n _d) (match b ((EMul fs2 _n2 _d2) (expr-cmp-loop (push-rev fs fs2 rest))) (_ (expr-cmp-loop rest))))
+                      ((EAdd ts _n _d) (match b ((EAdd ts2 _n2 _d2) (expr-cmp-loop (push-rev ts ts2 rest))) (_ (expr-cmp-loop rest))))
+                      ((EBad w) (match b ((EBad w2) (let ((c (str-cmp w w2))) (if (fx= c 0) (expr-cmp-loop rest) c))) (_ (expr-cmp-loop rest))))
+                      (_ (expr-cmp-loop rest))))))))))))
+
+  ;; Pushes reverse-order comparison tasks for two child lists, avoiding reverse allocation for 2-element lists.
+  (def- push-rev ((xs (list Expr)) (ys (list Expr)) (rest (list CmpTask))) -> (list CmpTask)
+    (cond
+      ((eq xs ys) rest)
+      ((and (pairp xs) (pairp (cdr xs)) (null (cdr (cdr xs)))
+            (pairp ys) (pairp (cdr ys)) (null (cdr (cdr ys))))
+       (cons (CTPair (car (cdr xs)) (car (cdr ys))) (cons (CTPair (car xs) (car ys)) rest)))
+      (t (cons (CTList (reverse xs) (reverse ys)) rest))))
+
   ;; A total order: powers compare as (base, exponent) with plain expressions as (e, 1).
   (def expr-cmp ((a Expr) (b Expr)) -> i64
     (if (eq a b) 0
       (let ((ra (rank-m a)) (rb (rank-m b)))
-        (if (or (fx= ra 2) (fx= rb 2))
-          (let ((c (expr-cmp (pbase a) (pbase b)))) (if (fx= c 0) (expr-cmp (pexp a) (pexp b)) c))
-          (cmp-core a b ra rb)))))
-
-  ;; Zero-alloc reverse-order comparison for 2-element lists (common 2-factor products and 2-term sums),
-  ;; falling back to reverse + cmp-list for longer lists.
-  (def- cmp-rev ((xs (list Expr)) (ys (list Expr))) -> i64
-    (cond ((eq xs ys) 0)
-          ((and (pairp xs) (pairp (cdr xs)) (null (cdr (cdr xs)))
-                (pairp ys) (pairp (cdr ys)) (null (cdr (cdr ys))))
-           (let ((c (expr-cmp (car (cdr xs)) (car (cdr ys)))))
-             (if (fx= c 0) (expr-cmp (car xs) (car ys)) c)))
-          (t (cmp-list (reverse xs) (reverse ys)))))
-
-  ;; The order of two non-power expressions: by precomputed rank, then contents.
-  (def- cmp-core ((a Expr) (b Expr) (ra i64) (rb i64)) -> i64
-    (if (not (fx= ra rb)) (if (fx< ra rb) -1 1)
-      (match a
-        ((ENum v) (q/rat-cmp v (rat-m b)))
-        ((EVar s) (match b ((EVar s2) (str-cmp s s2)) (_ 0)))
-        ((EFun f x _n _d) (match b ((EFun f2 x2 _n2 _d2) (let ((c (str-cmp f f2))) (if (fx= c 0) (expr-cmp x x2) c))) (_ 0)))
-        ((EMul fs _n _d) (match b ((EMul fs2 _n2 _d2) (cmp-rev fs fs2)) (_ 0)))
-        ((EAdd ts _n _d) (match b ((EAdd ts2 _n2 _d2) (cmp-rev ts ts2)) (_ 0)))
-        ((EBad w) (match b ((EBad w2) (str-cmp w w2)) (_ 0)))
-        (_ 0))))
-
-  ;; Lexicographic order of two lists.
-  (def- cmp-list ((xs (list Expr)) (ys (list Expr))) -> i64
-    (cond ((null xs) (if (null ys) 0 -1)) ((null ys) 1)
-          (t (let ((c (expr-cmp (car xs) (car ys)))) (if (fx= c 0) (cmp-list (cdr xs) (cdr ys)) c)))))
+        (cond
+          ((and (not (fx= ra 2)) (not (fx= rb 2)) (not (fx= ra rb))) (if (fx< ra rb) -1 1))
+          ((and (fx= ra 0) (fx= rb 0)) (q/rat-cmp (rat-m a) (rat-m b)))
+          ((and (fx= ra 1) (fx= rb 1)) (match a ((EVar s) (match b ((EVar s2) (str-cmp s s2)) (_ 0))) (_ 0)))
+          (t (expr-cmp-loop (list (CTPair a b))))))))
 
   ;; Structural equality of canonical expressions.
   (def expr-eq ((a Expr) (b Expr)) -> bool (or (eq a b) (fx= (expr-cmp a b) 0)))

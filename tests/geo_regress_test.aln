@@ -411,6 +411,27 @@
 ;; Driver
 ;; ---------------------------------------------------------------------------
 
+;; Verifies line-length, ring-perimeter, line-centroid, and simplify-line avoid overflow/underflow at 1e200 and 1e-200.
+(def- check-extreme-scale () -> str
+  (let* ((big (f64-vec-from-list (list 0.0 0.0 1.0e200 1.0e200)))
+         (sml (f64-vec-from-list (list 0.0 0.0 1.0e-200 1.0e-200)))
+         (zig-big (f64-vec-from-list (list 0.0 0.0 1.0e200 1.0e200 2.0e200 0.0)))
+         (zig-sml (f64-vec-from-list (list 0.0 0.0 1.0e-200 1.0e-200 2.0e-200 0.0)))
+         (lb (gg/line-length big)) (ls (gg/line-length sml))
+         (pb (gg/ring-perimeter zig-big)) (ps (gg/ring-perimeter zig-sml))
+         (cb (gg/line-centroid big)) (cs (gg/line-centroid sml))
+         (sb (gg/simplify-line zig-big 1.0e198)) (ss (gg/simplify-line zig-sml 1.0e-202)))
+    (cond
+      ((not (and (gg/finite? lb) (f64> lb 1.41e200) (f64< lb 1.42e200))) "line-length overflow at 1e200")
+      ((not (and (gg/finite? ls) (f64> ls 1.41e-200) (f64< ls 1.42e-200))) "line-length underflow at 1e-200")
+      ((not (and (gg/finite? pb) (f64> pb 4.82e200) (f64< pb 4.84e200))) "ring-perimeter overflow at 1e200")
+      ((not (and (gg/finite? ps) (f64> ps 4.82e-200) (f64< ps 4.84e-200))) "ring-perimeter underflow at 1e-200")
+      ((not (and (gg/finite? (at cb 0)) (f64> (at cb 0) 4.99e199) (f64< (at cb 0) 5.01e199))) "line-centroid overflow at 1e200")
+      ((not (and (gg/finite? (at cs 0)) (f64> (at cs 0) 4.99e-201) (f64< (at cs 0) 5.01e-201))) "line-centroid underflow at 1e-200")
+      ((not (fx= (len sb) 6)) "simplify-line dropped 1e200 apex")
+      ((not (fx= (len ss) 6)) "simplify-line dropped 1e-200 apex")
+      (t ""))))
+
 ;; Runs one named check under xa-try ("" on success).
 (def- run-check ((name str)) -> str (!io !fs-ro !try)
   (let ((res (xa-try (lambda () (cond ((equal name "c1") (check-c1)) ((equal name "c2") (check-c2)) ((equal name "c3") (check-c3))
@@ -420,12 +441,13 @@
                                       ((equal name "l2") (check-l2)) ((equal name "l3") (check-l3))
                                       ((equal name "rtree-hard") (check-rtree-hard))
                                       ((equal name "rtree-str-stack") (check-rtree-str-stack))
-                                      ((equal name "wasm-stack") (check-wasm-stack)) (t "unknown check"))))))
+                                      ((equal name "wasm-stack") (check-wasm-stack))
+                                      ((equal name "extreme-scale") (check-extreme-scale)) (t "unknown check"))))))
     (if (eq (at res 0) 'ok) (at res 1) (cat "raised: " (str (at res 1))))))
 
 ;; Every check name.
 (def- names () -> (list str)
-  (list "c1" "c2" "c3" "h1" "h2" "h3" "h4" "h5" "h6" "m1" "m2" "m3" "l2" "l3" "rtree-hard" "rtree-str-stack" "wasm-stack"))
+  (list "c1" "c2" "c3" "h1" "h2" "h3" "h4" "h5" "h6" "m1" "m2" "m3" "l2" "l3" "rtree-hard" "rtree-str-stack" "wasm-stack" "extreme-scale"))
 
 ;; Runs the checks, printing one line each; returns the failing names.
 (def- run-all ((ns (list str)) (bad (list str))) -> (list str) (!io !fs-ro !try)
