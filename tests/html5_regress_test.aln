@@ -368,7 +368,16 @@
           (let* ((doc (doc-of (h/html-parse "<div><p class=\"a\">1</p><span class=\"b\">2</span><em class=\"c\">3</em></div>")))
                  (q2 (match (css/css-query-all doc "p.a, span.b") ((res/Ok xs) (length xs)) (_ -1)))
                  (q3 (match (css/css-query-all doc "p.a, span.b, em.c") ((res/Ok xs) (length xs)) (_ -1))))
-            (and (fx= q2 2) (fx= q3 3))))))))
+            (and (fx= q2 2) (fx= q3 3)))))
+      (probe "32-deep :is(...) and 64-compound descendant chain stay O(1)-stack on parse/bind/match/specificity"
+        (lambda () -> bool
+          (let* ((doc (doc-of (h/html-parse (cat (rep "<div>" 64) "<p>x</p>" (rep "</div>" 64)))))
+                 (sel32 (cat (rep ":is(" 32) "p" (rep ")" 32)))
+                 (desc64 (cat (rep "div " 64) "p"))
+                 (q32 (match (css/css-query-all doc sel32) ((res/Ok xs) (length xs)) (_ -1)))
+                 (qd64 (match (css/css-query-all doc desc64) ((res/Ok xs) (length xs)) (_ -1)))
+                 (sp32 (match (css/css-specificity sel32) ((res/Ok xs) (equal xs (list (list 0 0 1)))) (_ nil))))
+            (and (fx= q32 1) (fx= qd64 1) sp32)))))))
 
 ;; Runs every finding's checks and reports the failures by id.
 (def main () -> str !try

@@ -248,8 +248,17 @@
          (hframe (cat (bytes-u32 4247762216) (bytes-byte 0) (bytes-byte 80) bhdr3 hblk))
          (ok-huff (match (z/decompress hframe)
                     ((res/Ok out) (fx= (len out) 32768))
-                    ((res/Err _) nil))))
-    (and ok-many ok-huff)))
+                    ((res/Err _) nil)))
+         ;; decompress-frame-budget must clamp window (<= 128 MiB) and sequences (>= 0) identically to decompress-stream-budget.
+         (huge-win-frame (cat (bytes-u32 4247762216) (bytes-byte 0) (bytes-byte 240) (bytes-byte 1) (bytes-byte 0) (bytes-byte 0)))
+         (rej-1tib (match (z/decompress-frame-budget huge-win-frame 1024 1152921504606846975 100 10)
+                     ((res/Err (z/ZstdUnsupported _)) t)
+                     (_ nil)))
+         (ok-neg-seq (match (z/decompress-frame-budget (cat (bytes-u32 4247762216) (bytes-byte 0) (bytes-byte 0) (bytes-byte 1) (bytes-byte 0) (bytes-byte 0))
+                              1024 1024 -5 10)
+                       ((res/Ok out) (equal out ""))
+                       (_ nil))))
+    (and ok-many ok-huff rej-1tib ok-neg-seq)))
 
 ;; Tests unsigned XXH64 values as well as parsing and history semantics.
 (def main () -> str

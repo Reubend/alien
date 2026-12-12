@@ -646,14 +646,20 @@
          (match (md/md-to-html inlines) ((r/Ok h) (fx> (len h) 40000)) ((r/Err _) nil))
          (match (md/md-to-html-opts q128 o128) ((r/Ok h) (fx> (len h) 3000)) ((r/Err _) nil))
          (match (md/md-to-html-opts l128 o128) ((r/Ok h) (fx> (len h) 2000)) ((r/Err _) nil))
-         ;; Deeply nested list (depth 120 <= 128) must not double-count list depth in md-plain-text or md-extract-headings.
+         ;; Deeply nested list (depth 120 <= 128) must not double-count list depth in md-plain-text, md-extract-headings, or render-html.
          (match (md/md-parse-opts (cat (rep-md-s "- " 120 (strbuf-new 256)) "# hi\n") o128)
            ((r/Ok blks)
-            (let ((hs (md/md-extract-headings blks)))
+            (let ((hs (md/md-extract-headings blks))
+                  (o128-noid (md/make-mdopts 16777216 128 67108864 nil nil)))
               (and (equal (md/md-plain-text blks) "hi")
                    (fx= (len hs) 1)
-                   (equal (md/mdheadinginfo-id (car hs)) "hi"))))
+                   (equal (md/mdheadinginfo-id (car hs)) "hi")
+                   (match (md/md-render-html-opts blks o128-noid) ((r/Ok h) (fx> (len h) 2000)) ((r/Err _) nil))
+                   (match (md/md-render-html-opts blks o128) ((r/Ok h) (fx> (len h) 2000)) ((r/Err _) nil)))))
            ((r/Err _) nil))
+         ;; Deep 128-level emphasis stays O(1)-stack on Wasm32 --wasm-compact.
+         (let ((e128 (cat (rep-md-s "*a " 128 (strbuf-new 512)) "x" (rep-md-s " a*" 128 (strbuf-new 512)))))
+           (match (md/md-to-html-opts e128 o128) ((r/Ok h) (fx> (len h) 1000)) ((r/Err _) nil)))
          (check-err (md/md-to-html-opts "ok" o129) "invalid max-depth" "max-depth 129 rejected cleanly"))))
 
 (def main () -> str

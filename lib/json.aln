@@ -434,8 +434,103 @@
   (def- (unexpected-char v) ((p i64) (cache (vec str))) -> (values bool v i64 (vec str))
     (values nil (json-node (cat "unexpected character at offset " (str p))) p cache))
 
+  ;; Explicit container frame for O(1)-stack deep JSON parsing at depth >= 12 (prevents Wasm32 --wasm-compact overflow).
+  (data (JParseFrame v)
+    (JPArr (acc (list v)) (cnt i64))
+    (JPObj (m (map str v)) (key str)))
+
+  ;; Parses an object member's string key and ':' separator for parse-deep-vm, returning (values ok key next-pos cache).
+  (def- (deep-obj-key v) ((s str) (i i64) (n i64) (m (map str v)) (unique-keys bool) (cache (vec str)))
+    -> (values bool str i64 (vec str))
+    (if (or (fx>= i n) (not (fx= (byte s i) 34)))
+      (values nil "expected string key in JSON object" i cache)
+      (bind ((kok bool) (key str) (k-next i64) (c1 (vec str))) (parse-string s i n cache)
+        (if (not kok)
+          (values nil key k-next c1)
+          (let ((cpos (skip-ws s k-next n)))
+            (cond
+              ((or (fx>= cpos n) (not (fx= (byte s cpos) 58)))
+               (values nil "expected ':' after JSON object key" cpos c1))
+              ((and unique-keys (map-has m key))
+               (values nil (cat "duplicate JSON object key at offset " (str i)) i c1))
+              (t (values t key (skip-ws s (fx+ cpos 1) n) c1))))))))
+
+  ;; Self-tail-recursive deep JSON parser VM invoked for depth >= 12 (O(1) Wasm32 call stack up to depth 128).
+  ;; phase: 0=parse value at p, 1=unwind completed value val at p onto stk.
+  (def- (parse-deep-vm v) ((s str) (p i64) (n i64) (depth i64) (unique-keys bool) (cache (vec str))
+                           (phase i64) (val v) (stk (list (JParseFrame v)))) -> (values bool v i64 (vec str))
+    (cond
+      ((fx= phase 0)
+       (if (fx>= p n)
+         (values nil (json-node "unexpected end of JSON input") p cache)
+         (case (byte s p)
+           (34 (bind ((ok bool) (text str) (next i64) (c1 (vec str))) (parse-string s p n cache)
+                 (if (not ok) (values nil (json-node text) next c1)
+                   (parse-deep-vm s next n depth unique-keys c1 1 (json-node text) stk))))
+           (123
+            (if (fx>= depth 128)
+              (values nil (json-node "JSON nesting depth exceeded") p cache)
+              (let ((p1 (skip-ws s (fx+ p 1) n)))
+                (if (and (fx< p1 n) (fx= (byte s p1) 125))
+                  (parse-deep-vm s (fx+ p1 1) n depth unique-keys cache 1 (json-node (map)) stk)
+                  (let (((m0 (map str v)) (map)))
+                    (bind ((kok bool) (key str) (vp i64) (c1 (vec str))) (deep-obj-key s p1 n m0 unique-keys cache)
+                      (if (not kok) (values nil (json-node key) vp c1)
+                        (parse-deep-vm s vp n (fx+ depth 1) unique-keys c1 0 val (cons (JPObj m0 key) stk)))))))))
+           (91
+            (if (fx>= depth 128)
+              (values nil (json-node "JSON nesting depth exceeded") p cache)
+              (let ((p1 (skip-ws s (fx+ p 1) n)))
+                (if (and (fx< p1 n) (fx= (byte s p1) 93))
+                  (parse-deep-vm s (fx+ p1 1) n depth unique-keys cache 1 (json-node #()) stk)
+                  (parse-deep-vm s p1 n (fx+ depth 1) unique-keys cache 0 val (cons (JPArr nil 0) stk))))))
+           (116 (if (and (fx<= (fx+ p 4) n) (fx= (bytes-u32-at s p) 1702195828))
+                  (parse-deep-vm s (fx+ p 4) n depth unique-keys cache 1 (json-node 'json-true) stk)
+                  (unexpected-char p cache)))
+           (102 (if (and (fx<= (fx+ p 5) n) (fx= (bytes-u32-at s p) 1936482662) (fx= (byte s (fx+ p 4)) 101))
+                  (parse-deep-vm s (fx+ p 5) n depth unique-keys cache 1 (json-node 'json-false) stk)
+                  (unexpected-char p cache)))
+           (110 (if (and (fx<= (fx+ p 4) n) (fx= (bytes-u32-at s p) 1819047278))
+                  (parse-deep-vm s (fx+ p 4) n depth unique-keys cache 1 (json-node 'json-null) stk)
+                  (unexpected-char p cache)))
+           ((45 48 49 50 51 52 53 54 55 56 57)
+            (bind ((ok bool) nv (next i64)) (parse-number s p n)
+              (if (not ok) (values nil nv next cache)
+                (parse-deep-vm s next n depth unique-keys cache 1 nv stk))))
+           (else (unexpected-char p cache)))))
+      ((null stk) (values t val p cache))
+      (t
+       (let ((j (skip-ws s p n)) (rest (cdr stk)))
+         (match (car stk)
+           ((JPArr acc cnt)
+            (if (fx>= j n)
+              (values nil (json-node "unterminated JSON array") j cache)
+              (let ((b (byte s j)))
+                (cond
+                  ((fx= b 93)
+                   (let ((arr (if (fx= cnt 0) (vec val) (fill-rev-vec acc (vec-make (fx+ cnt 1) val) (fx- cnt 1)))))
+                     (parse-deep-vm s (fx+ j 1) n (fx- depth 1) unique-keys cache 1 (json-node arr) rest)))
+                  ((fx= b 44)
+                   (parse-deep-vm s (skip-ws s (fx+ j 1) n) n depth unique-keys cache 0 val (cons (JPArr (cons val acc) (fx+ cnt 1)) rest)))
+                  (t (values nil (json-node "expected ',' or ']' in JSON array") j cache))))))
+           ((JPObj m key)
+            (let ((m1 (put m key val)))
+              (if (fx>= j n)
+                (values nil (json-node "unterminated JSON object") j cache)
+                (let ((b (byte s j)))
+                  (cond
+                    ((fx= b 125)
+                     (parse-deep-vm s (fx+ j 1) n (fx- depth 1) unique-keys cache 1 (json-node m1) rest))
+                    ((fx= b 44)
+                     (bind ((kok bool) (nkey str) (vp i64) (c1 (vec str)))
+                           (deep-obj-key s (skip-ws s (fx+ j 1) n) n m1 unique-keys cache)
+                       (if (not kok) (values nil (json-node nkey) vp c1)
+                         (parse-deep-vm s vp n depth unique-keys c1 0 val (cons (JPObj m1 nkey) rest)))))
+                    (t (values nil (json-node "expected ',' or '}' in JSON object") j cache))))))))))))
+
   ;; Dispatches a value after whitespace has been skipped (a jump table on its first byte); depth counts enclosing
-  ;; containers. Uses inline 32-bit word loads for true/false/null and builds non-empty objects via affine !map.
+  ;; containers. Uses inline 32-bit word loads for true/false/null and builds non-empty objects via affine !map;
+  ;; switches to O(1)-stack parse-deep-vm at depth >= 12 so deep nesting stays bounded on Wasm32 --wasm-compact.
   (def- (parse-value v) ((s str) (p i64) (n i64) (depth i64) (unique-keys bool) (cache (vec str)))
     -> (values bool v i64 (vec str))
     (if (fx>= p n)
@@ -444,20 +539,22 @@
         (34 (bind ((ok bool) (text str) (next i64) (c1 (vec str))) (parse-string s p n cache)
               (values ok (json-node text) next c1)))
         (123
-         (if (fx>= depth 128)
-           (values nil (json-node "JSON nesting depth exceeded") p cache)
-           (let ((p1 (skip-ws s (fx+ p 1) n)))
-             (if (and (fx< p1 n) (fx= (byte s p1) 125))
-               (values t (json-node (map)) (fx+ p1 1) cache)
-               (let (((m0 (!map str v)) (make-map)))
-                 (parse-object-loop s p1 n m0 depth unique-keys cache))))))
+         (cond
+           ((fx>= depth 128) (values nil (json-node "JSON nesting depth exceeded") p cache))
+           ((fx>= depth 12) (parse-deep-vm s p n depth unique-keys cache 0 (json-node nil) nil))
+           (t (let ((p1 (skip-ws s (fx+ p 1) n)))
+                (if (and (fx< p1 n) (fx= (byte s p1) 125))
+                  (values t (json-node (map)) (fx+ p1 1) cache)
+                  (let (((m0 (!map str v)) (make-map)))
+                    (parse-object-loop s p1 n m0 depth unique-keys cache)))))))
         (91
-         (if (fx>= depth 128)
-           (values nil (json-node "JSON nesting depth exceeded") p cache)
-           (let ((p1 (skip-ws s (fx+ p 1) n)))
-             (if (and (fx< p1 n) (fx= (byte s p1) 93))
-               (values t (json-node #()) (fx+ p1 1) cache)
-               (parse-array s p1 n depth unique-keys cache)))))
+         (cond
+           ((fx>= depth 128) (values nil (json-node "JSON nesting depth exceeded") p cache))
+           ((fx>= depth 12) (parse-deep-vm s p n depth unique-keys cache 0 (json-node nil) nil))
+           (t (let ((p1 (skip-ws s (fx+ p 1) n)))
+                (if (and (fx< p1 n) (fx= (byte s p1) 93))
+                  (values t (json-node #()) (fx+ p1 1) cache)
+                  (parse-array s p1 n depth unique-keys cache))))))
         (116 (if (and (fx<= (fx+ p 4) n) (fx= (bytes-u32-at s p) 1702195828))
                (values t (json-node 'json-true) (fx+ p 4) cache)
                (unexpected-char p cache)))
@@ -615,45 +712,54 @@
         ((fx= e 1) (json-node (* a b)))
         (t (pow-int-loop (* b b) (fxshr e 1) (if (fx= (fxand e 1) 0) a (* a b)))))))
 
-  ;; Validates all elements of vector v against container depth and 4300-digit integer limits.
-  (def- (validate-vec a) ((v (JsonArr a)) (i i64) (n i64) (depth i64)) -> (? str)
-    (if (fx>= i n)
-      nil
-      (let ((err (validate-val (at v i) depth)))
-        (if (null err) (validate-vec v (fx+ i 1) n depth) err))))
+  ;; Worklist item for O(1)-stack iterative validation of deeply nested arrays and maps.
+  (data (JValW a)
+    (JVVec (v (JsonArr a)) (i i64) (n i64) (depth i64))
+    (JVMap (m (map a a)) (ks (list a)) (depth i64)))
 
-  ;; Validates all values of map m (including keys shadowed on coercion) against depth and integer limits.
-  (def- (validate-map k v) ((m (map k v)) (keys (list k)) (depth i64)) -> (? str)
-    (if (null keys)
-      nil
-      (let ((err (validate-val (get m (car keys)) depth)))
-        (if (null err) (validate-map m (cdr keys) depth) err))))
+  ;; Self-tail-recursive validator checking depth <= 128 and integers <= 4300 digits in O(1) Wasm32 stack.
+  (def- (validate-work a) ((raw-val a) (depth i64) (have bool) (stk (list (JValW a)))) -> (? str)
+    (if (not have)
+      (if (null stk)
+        nil
+        (let ((rest (cdr stk)))
+          (match (car stk)
+            ((JVVec v i n d)
+             (if (fx>= i n) (validate-work raw-val d nil rest)
+               (validate-work (at v i) d t (if (fx< (fx+ i 1) n) (cons (JVVec v (fx+ i 1) n d) rest) rest))))
+            ((JVMap m ks d)
+             (if (null ks) (validate-work raw-val d nil rest)
+               (validate-work (get m (car ks)) d t (if (null (cdr ks)) rest (cons (JVMap m (cdr ks) d) rest))))))))
+      (let ((val (json-node raw-val)))
+        (cond
+          ((numberp val)
+           (if (and (>= val -1152921504606846976) (<= val 1152921504606846975))
+             (validate-work raw-val depth nil stk)
+             (let ((negative (< val 0)))
+               (if (if negative
+                     (> val -340282366920938463463374607431768211456)
+                     (< val 340282366920938463463374607431768211456))
+                 (validate-work raw-val depth nil stk)
+                 (let ((bound (pow-int-loop 10 4300 1)))
+                   (if (if negative (> val (- 0 bound)) (< val bound))
+                     (validate-work raw-val depth nil stk)
+                     "json/stringify: integer exceeds 4300 digits"))))))
+          ((vecp val)
+           (cond
+             ((fx>= depth 128) "json/stringify: nesting depth exceeds 128")
+             ((fx= (len val) 0) (validate-work raw-val depth nil stk))
+             (t (validate-work raw-val depth nil (cons (JVVec val 0 (len val) (fx+ depth 1)) stk)))))
+          ((mapp val)
+           (if (fx>= depth 128)
+             "json/stringify: nesting depth exceeds 128"
+             (let ((ks (map-keys val)))
+               (if (null ks) (validate-work raw-val depth nil stk)
+                 (validate-work raw-val depth nil (cons (JVMap val ks (fx+ depth 1)) stk))))))
+          (t (validate-work raw-val depth nil stk))))))
 
   ;; Validates a shadowed map value against the same nesting depth (<= 128) and integer (<= 4300 digits) limits as emit-val.
   (def- (validate-val a) ((raw-val a) (depth i64)) -> (? str)
-    (let ((val (json-node raw-val)))
-      (cond
-        ((numberp val)
-         (if (and (>= val -1152921504606846976) (<= val 1152921504606846975))
-           nil
-           (let ((negative (< val 0)))
-             (if (if negative
-                   (> val -340282366920938463463374607431768211456)
-                   (< val 340282366920938463463374607431768211456))
-               nil
-               (let ((bound (pow-int-loop 10 4300 1)))
-                 (if (if negative (> val (- 0 bound)) (< val bound))
-                   nil
-                   "json/stringify: integer exceeds 4300 digits"))))))
-        ((vecp val)
-         (if (fx>= depth 128)
-           "json/stringify: nesting depth exceeds 128"
-           (validate-vec val 0 (len val) (fx+ depth 1))))
-        ((mapp val)
-         (if (fx>= depth 128)
-           "json/stringify: nesting depth exceeds 128"
-           (validate-map val (map-keys val) (fx+ depth 1))))
-        (t nil))))
+    (validate-work raw-val depth t nil))
 
   ;; Largest string the runtime builds (64 MiB); past it the former chunked writer's final bytes-concat raised.
   (def- max-str-bytes () -> i64 67108864)
@@ -997,10 +1103,110 @@
         ((fx< (len v) 2) (json-node nil))
         (t (sibling-shape (at v 0) (fx+ depth 1) (len v))))))
 
+  ;; Explicit container frame for O(1)-stack deep JSON serialization at depth >= 12 (prevents Wasm32 overflow).
+  (data (JWriteFrame a)
+    (JWArr (v (JsonArr a)) (i i64) (n i64) (depth i64))
+    (JWMap (m (map a a)) (ks (list a)) (first bool) (plain bool) (depth i64))
+    (JWMapSlow (m (map a a)) (ks (list a)) (first bool) (valid-strs KeySet) (all-strs KeySet) (seen-bad KeySet) (coerced KeySet) (depth i64)))
+
+  ;; Emits a single scalar (non-container) Alien value into out for write-deep-vm.
+  (def- (write-leaf-val a) ((raw-val a) (out !strbuf)) -> !strbuf
+    (let ((val (json-node raw-val)))
+      (cond
+        ((stringp val) (write-quoted val out))
+        ((numberp val) (write-int val out))
+        ((eq val 'json-null) (strbuf-push-u32! out 1819047278))
+        ((eq val 'json-true) (strbuf-push-u32! out 1702195828))
+        ((eq val 'json-false) (strbuf-push-byte! (strbuf-push-u32! out 1936482662) 101))
+        ((null val) (strbuf-push-u32! out 1819047278))
+        ((eq val t) (strbuf-push-u32! out 1702195828))
+        ((f64p val) (if (f64-finite-p val) (strbuf-push-str! out (f64->str val)) (strbuf-push-u32! out 1819047278)))
+        ((symbolp val) (write-quoted (str val) out))
+        (t (write-quoted (format-sexp val) out)))))
+
+  ;; Self-tail-recursive deep JSON serializer invoked for depth >= 12 (O(1) Wasm32 call stack up to depth 128).
+  ;; mode: 0=emit raw-val at depth, 1=check out and advance top frame of stk.
+  (def- (write-deep-vm a) ((raw-val a) (depth i64) (mode i64) (stk (list (JWriteFrame a))) (out !strbuf)) -> !strbuf
+    (if (fx= mode 0)
+      (let ((val (json-node raw-val)))
+        (cond
+          ((vecp val)
+           (cond
+             ((fx>= depth 128) (fail-with out 1))
+             ((fx= (len val) 0) (write-deep-vm raw-val depth 1 stk (strbuf-push-u16! out 23899)))
+             (t (let ((n (len val)) (d1 (fx+ depth 1)))
+                  (write-deep-vm (at val 0) d1 0 (cons (JWArr val 1 n d1) stk) (strbuf-push-byte! out 91))))))
+          ((mapp val)
+           (if (fx>= depth 128)
+             (fail-with out 1)
+             (let ((keys (map-keys val)))
+               (if (null keys)
+                 (write-deep-vm raw-val depth 1 stk (strbuf-push-u16! out 32123))
+                 (let ((cls (keys-class keys 0)) (d1 (fx+ depth 1)) ((o1 !strbuf) (strbuf-push-byte! out 123)))
+                   (if (fx< cls 2)
+                     (write-deep-vm raw-val d1 1 (cons (JWMap val keys t (fx= cls 0) d1) stk) o1)
+                     (let ((ksets (string-key-sets keys (map) (map))))
+                       (write-deep-vm raw-val d1 1
+                         (cons (JWMapSlow val keys t (car ksets) (cdr ksets) (map) (map) d1) stk) o1))))))))
+          (t (write-deep-vm raw-val depth 1 stk (write-leaf-val raw-val out)))))
+      (let ((olen (strbuf-len out)))
+        (cond
+          ((fx= olen 1) out)
+          ((fx> olen 67108864) (fail-with out 3))
+          ((null stk) out)
+          (t (let ((rest (cdr stk)))
+               (match (car stk)
+                 ((JWArr v i n d)
+                  (if (fx>= i n)
+                    (write-deep-vm raw-val d 1 rest (strbuf-push-byte! out 93))
+                    (write-deep-vm (at v i) d 0 (cons (JWArr v (fx+ i 1) n d) rest) (strbuf-push-byte! out 44))))
+                 ((JWMap m keys first plain d)
+                  (if (null keys)
+                    (write-deep-vm raw-val d 1 rest (strbuf-push-byte! out 125))
+                    (let* ((raw-k (car keys)) (key (json-node raw-k)) (val (get m raw-k))
+                           ((o1 !strbuf) (cond (plain (if first (strbuf-push-byte! out 34) (strbuf-push-u16! out 8748)))
+                                               (first out) (t (strbuf-push-byte! out 44))))
+                           ((o2 !strbuf) (if plain (strbuf-push-u16! (strbuf-push-str! o1 key) 14882) (write-key key o1))))
+                      (if (and (not plain) (fx= (strbuf-len o2) 1))
+                        o2
+                        (write-deep-vm val d 0 (cons (JWMap m (cdr keys) nil plain d) rest) o2)))))
+                 ((JWMapSlow m keys first valid-strs all-strs seen-bad coerced d)
+                  (if (null keys)
+                    (write-deep-vm raw-val d 1 rest (strbuf-push-byte! out 125))
+                    (let ((k (json-node (car keys))) (rk (cdr keys)) (mv (get m (car keys))))
+                      (if (stringp k)
+                        (if (has valid-strs k)
+                          (let* (((o1 !strbuf) (if first out (strbuf-push-byte! out 44)))
+                                 ((o2 !strbuf) (write-key k o1)))
+                            (if (fx= (strbuf-len o2) 1) o2
+                              (write-deep-vm mv d 0 (cons (JWMapSlow m rk nil valid-strs all-strs seen-bad coerced d) rest) o2)))
+                          (let ((ck (canonical-json-key k)))
+                            (if (or (has valid-strs ck) (has seen-bad ck))
+                              (let ((err (validate-val mv d)))
+                                (if (null err)
+                                  (write-deep-vm raw-val d 1 (cons (JWMapSlow m rk first valid-strs all-strs seen-bad coerced d) rest) out)
+                                  (fail-with out (err-code err))))
+                              (let* (((o1 !strbuf) (if first out (strbuf-push-byte! out 44)))
+                                     ((o2 !strbuf) (write-key k o1)))
+                                (if (fx= (strbuf-len o2) 1) o2
+                                  (write-deep-vm mv d 0
+                                    (cons (JWMapSlow m rk nil valid-strs all-strs (put seen-bad ck t) coerced d) rest) o2))))))
+                        (let* ((ks (str k)) (ck (canonical-json-key ks)))
+                          (if (or (has all-strs ck) (has coerced ck))
+                            (let ((err (validate-val mv d)))
+                              (if (null err)
+                                (write-deep-vm raw-val d 1 (cons (JWMapSlow m rk first valid-strs all-strs seen-bad coerced d) rest) out)
+                                (fail-with out (err-code err))))
+                            (let* (((o1 !strbuf) (if first out (strbuf-push-byte! out 44)))
+                                   ((o2 !strbuf) (write-key ks o1)))
+                              (if (fx= (strbuf-len o2) 1) o2
+                                (write-deep-vm mv d 0
+                                  (cons (JWMapSlow m rk nil valid-strs all-strs seen-bad (put coerced ck t) d) rest) o2))))))))))))))))
+
   ;; Appends RFC 8259 JSON for any Alien value at container depth depth. val is any Alien value, not only decoded
   ;; JSON: symbols and unsupported values become JSON strings (all through write-quoted's size checks). shape is a
   ;; hint from a same-shaped sibling (or nil): a map with exactly its key set reuses its sorted keys, and an array
-  ;; passes its element shape on.
+  ;; passes its element shape on. Switches to O(1)-stack write-deep-vm at depth >= 12 for Wasm32 --wasm-compact safety.
   (def- (write-val a sh) ((raw-val a) (depth i64) (shape sh) (out !strbuf)) -> !strbuf
     (let ((val (json-node raw-val)))
       (cond
@@ -1009,11 +1215,13 @@
         ((vecp val)
          (cond
            ((fx>= depth 128) (fail-with out 1))
+           ((fx>= depth 12) (write-deep-vm val depth 0 nil out))
            ((fx= (len val) 0) (strbuf-push-u16! out 23899))
            (t (write-vec-loop val 0 (len val) (fx+ depth 1) (vec-elem-shape val shape depth) (strbuf-push-byte! out 91)))))
         ((mapp val)
          (cond
            ((fx>= depth 128) (fail-with out 1))
+           ((fx>= depth 12) (write-deep-vm val depth 0 nil out))
            ((map-shape-p val shape)
             (let ((sv (json-node shape)))
               (if (fx= (at sv 1) 0)

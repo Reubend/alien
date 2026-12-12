@@ -285,46 +285,23 @@
   (defmacro pk-steps (w)
     (list 'fxshr w 2))
 
-  ;; Counts the element siblings before (forward? false) or after e matching sels, for :nth-child(An+B of S).
-  (def- count-of ((cx Ctx) (m i64-vec) (sib i64) (sels (list BC)) (forward? bool) (acc i64) (steps i64)) -> (values i64 i64)
-    (if (or (fx< sib 0) (fx> steps (default-budget))) (values acc steps)
-      (let ((w (list-match cx m sels sib steps)))
-        (count-of cx m (if forward? (next-elem m sib) (prev-elem m sib)) sels forward?
-          (if (fx= (pk-code w) 1) (fx+ acc 1) acc) (pk-steps w)))))
-
-  ;; Evaluates :nth-child, :nth-last-child, :nth-of-type and :nth-last-of-type (with an optional `of S` list).
-  (def- nth-match ((cx Ctx) (m i64-vec) (e i64) (k i64) (a i64) (b i64) (of (list BC)) (steps i64)) -> i64
-    (let* ((p (d/nd-get m e parent)) (esib (d/nd-get m e esib)) (cnt (if (fx>= p 0) (d/nd-get m p nelem) 1)))
-      (cond
-        ((and (fx< k 2) (not (null of)))
-         (let ((w (list-match cx m of e steps)))
-           (if (fx= (pk-code w) 0) w
-             (bind (c st2) (count-of cx m (if (fx= k 0) (prev-elem m e) (next-elem m e)) of (fx= k 1) 1 (pk-steps w))
-               (pk (if (nth? a b c) 1 0) st2)))))
-        ((fx= k 0) (pk (if (nth? a b esib) 1 0) steps))
-        ((fx= k 1) (pk (if (nth? a b (fx+ (fx- cnt esib) 1)) 1 0) steps))
-        (t (bind (i c) (type-pos cx m e)
-             (pk (if (nth? a b (if (fx= k 2) i (fx+ (fx- c i) 1))) 1 0) steps))))))
-
-  ;; Evaluates one simple selector on element e, returning a packed boolean.
-  (def- simple-match ((cx Ctx) (m i64-vec) (x BS) (e i64) (steps i64)) -> i64
+  ;; Evaluates a leaf simple selector (everything except BNot/BIs/BHas and `of`-list BNth) with zero recursion.
+  (def- leaf-simple-match ((cx Ctx) (m i64-vec) (x BS) (e i64)) -> bool
     (match x
       ((BType id svg-ok math-ok)
-       (pk (if (and (fx= (d/nd-tag m e) id) (case (d/nd-ns m e) ((0) t) ((1) svg-ok) (else math-ok))) 1 0) steps))
-      ((BAny) (pk 1 steps))
-      ((BClass nm lc _) (pk (if (class-match? cx e nm lc) 1 0) steps))
-      ((BId nm lc _) (pk (if (id-match? cx e nm lc) 1 0) steps))
-      ((BAttr nm op v vl ci) (pk (if (attr-match? cx e nm op v vl ci) 1 0) steps))
-      ((BPseudo k) (pk (if (pseudo? cx m e k) 1 0) steps))
-      ((BNth k a b of) (nth-match cx m e k a b of steps))
-      ((BNot sels) (let ((w (list-match cx m sels e steps))) (pk (fx- 1 (pk-code w)) (pk-steps w))))
-      ((BIs sels) (list-match cx m sels e steps))
-      ((BHas rels) (has-match cx m rels e steps))))
-
-  ;; Evaluates a non-empty compound selector's remaining simple selectors on e, returning a packed boolean.
-  (def- compound-match ((cx Ctx) (m i64-vec) (xs (list BS)) (e i64) (steps i64)) -> i64
-    (let ((w (simple-match cx m (car xs) e steps)) (tl (cdr xs)))
-      (if (or (null tl) (not (fx= (pk-code w) 1))) w (compound-match cx m tl e (pk-steps w)))))
+       (and (fx= (d/nd-tag m e) id) (case (d/nd-ns m e) ((0) t) ((1) svg-ok) (else math-ok))))
+      ((BAny) t)
+      ((BClass nm lc _) (class-match? cx e nm lc))
+      ((BId nm lc _) (id-match? cx e nm lc))
+      ((BAttr nm op v vl ci) (attr-match? cx e nm op v vl ci))
+      ((BPseudo k) (pseudo? cx m e k))
+      ((BNth k a b _)
+       (let* ((p (d/nd-get m e parent)) (esib (d/nd-get m e esib)) (cnt (if (fx>= p 0) (d/nd-get m p nelem) 1)))
+         (cond
+           ((fx= k 0) (nth? a b esib))
+           ((fx= k 1) (nth? a b (fx+ (fx- cnt esib) 1)))
+           (t (bind (i c) (type-pos cx m e) (nth? a b (if (fx= k 2) i (fx+ (fx- c i) 1))))))))
+      (_ nil)))
 
   ;; True when the leftmost compound's element el relates to the :has anchor through combinator lead.
   (def- anchor-ok? ((m i64-vec) (el i64) (anchor i64) (lead i64)) -> bool
@@ -342,82 +319,6 @@
   (def- sib-before? ((m i64-vec) (s i64) (anchor i64)) -> bool
     (and (fx>= s 0) (or (fx= s anchor) (sib-before? m (prev-elem m s) anchor))))
 
-  ;; Matches compounds right to left from element e whose BP prefilter has ALREADY passed; returns packed failure kind
-  ;; (0 match, 1 fails locally, 2 fails for all siblings, 3 fails completely).
-  (def- parts-match ((cx Ctx) (m i64-vec) (bp BP) (rest (list BP)) (combs (list i64)) (e i64) (anchor i64) (lead i64)
-                     (steps i64)) -> i64
-    (let* ((xs (bp-xs bp))
-           (w (if (null xs) (pk 1 (fx+ steps 1)) (compound-match cx m xs e (fx+ steps 1))))
-           (st (pk-steps w)))
-      (cond
-        ((fx= (pk-code w) 0) (pk 1 st))
-        ((fx> st (default-budget)) (pk 3 st))
-        ((null rest) (pk (if (or (fx< anchor 0) (anchor-ok? m e anchor lead)) 0 1) st))
-        (t (let ((nbp (car rest)) (nrest (cdr rest)) (ncombs (cdr combs)))
-             (case (car combs)
-               ((0) (desc-loop cx m nbp nrest ncombs (bp-ftag nbp) (bp-fbits nbp) (parent-elem m e) anchor lead st))
-               ((1) (let ((p (parent-elem m e)))
-                      (cond ((fx< p 0) (pk 3 st))
-                            ((not (elem-pf? m p (bp-ftag nbp) (bp-fbits nbp))) (pk 1 (fx+ st 1)))
-                            (t (parts-match cx m nbp nrest ncombs p anchor lead st)))))
-               ((2) (let ((sb (prev-elem m e)))
-                      (cond ((fx< sb 0) (pk 2 st))
-                            ((not (elem-pf? m sb (bp-ftag nbp) (bp-fbits nbp))) (pk 1 (fx+ st 1)))
-                            (t (parts-match cx m nbp nrest ncombs sb anchor lead st)))))
-               (else (sib-loop cx m nbp nrest ncombs (bp-ftag nbp) (bp-fbits nbp) (prev-elem m e) anchor lead st))))))))
-
-  ;; Descendant combinator: prefilters ancestors inline on (ft, fb) before running compound checks.
-  (def- desc-loop ((cx Ctx) (m i64-vec) (bp BP) (rest (list BP)) (combs (list i64)) (ft i64) (fb i64)
-                   (a i64) (anchor i64) (lead i64) (steps i64)) -> i64
-    (cond
-      ((fx< a 0) (pk 3 steps))
-      ((not (elem-pf? m a ft fb))
-       (let ((st (fx+ steps 1)))
-         (if (fx> st (default-budget)) (pk 3 st)
-           (desc-loop cx m bp rest combs ft fb (parent-elem m a) anchor lead st))))
-      (t (let* ((w (parts-match cx m bp rest combs a anchor lead steps)) (r (pk-code w)))
-           (if (or (fx= r 0) (fx= r 3)) w
-             (desc-loop cx m bp rest combs ft fb (parent-elem m a) anchor lead (pk-steps w)))))))
-
-  ;; General sibling combinator: prefilters preceding siblings inline on (ft, fb) before running compound checks.
-  (def- sib-loop ((cx Ctx) (m i64-vec) (bp BP) (rest (list BP)) (combs (list i64)) (ft i64) (fb i64)
-                  (sb i64) (anchor i64) (lead i64) (steps i64)) -> i64
-    (cond
-      ((fx< sb 0) (pk 2 steps))
-      ((not (elem-pf? m sb ft fb))
-       (let ((st (fx+ steps 1)))
-         (if (fx> st (default-budget)) (pk 3 st)
-           (sib-loop cx m bp rest combs ft fb (prev-elem m sb) anchor lead st))))
-      (t (let ((w (parts-match cx m bp rest combs sb anchor lead steps)))
-           (if (fx= (pk-code w) 1)
-             (sib-loop cx m bp rest combs ft fb (prev-elem m sb) anchor lead (pk-steps w)) w)))))
-
-  ;; Matches a selector list against element e using preloaded (tag, cls, anc) with O(1) ancestor bloom prefilter.
-  (def- list-match-tc ((cx Ctx) (m i64-vec) (cs (list BC)) (e i64) (tag i64) (cls i64) (eanc i64) (steps i64)) -> i64
-    (if (null cs) (pk 0 steps)
-      (let* ((c (car cs)) (anc (bc-anc c)))
-        (if (or (bc-dead c)
-                (not (tc-pf? tag cls (bc-ftag c) (bc-fbits c)))
-                (not (fx= (fxand eanc anc) anc)))
-          (list-match-tc cx m (cdr cs) e tag cls eanc steps)
-          (let* ((ps (bc-parts c)) (w (parts-match cx m (car ps) (cdr ps) (bc-combs c) e -1 -1 steps)))
-            (if (fx= (pk-code w) 0) (pk 1 (pk-steps w)) (list-match-tc cx m (cdr cs) e tag cls eanc (pk-steps w))))))))
-
-  ;; Returns a packed boolean: whether any complex selector of the list matches e.
-  (def- list-match ((cx Ctx) (m i64-vec) (cs (list BC)) (e i64) (steps i64)) -> i64
-    (if (null cs) (pk 0 steps)
-      (list-match-tc cx m cs e (d/nd-tag m e) (d/nd-get m e cls) (d/nd-get m e z) steps)))
-
-  ;; Searches :has candidates of relative selector c from cur (preorder within bound, or siblings when sib-only?).
-  (def- has-scan ((cx Ctx) (m i64-vec) (c BC) (ft i64) (fb i64) (anchor i64) (cur i64) (bound i64) (sib-only? bool) (steps i64)) -> i64
-    (if (or (fx< cur 0) (fx> steps (default-budget))) (pk 0 steps)
-      (let ((w (if (and (fx= (d/nd-kind m cur) 1) (elem-pf? m cur ft fb))
-                 (let ((ps (bc-parts c)))
-                   (parts-match cx m (car ps) (cdr ps) (bc-combs c) cur anchor (bc-lead c) (fx+ steps 1)))
-                 (pk 1 (fx+ steps 1)))))
-        (if (fx= (pk-code w) 0) (pk 1 (pk-steps w))
-          (has-scan cx m c ft fb anchor (if sib-only? (next-elem m cur) (pre-next m cur bound)) bound sib-only? (pk-steps w))))))
-
   ;; Preorder successor of cur that stays inside the subtree of bound (or -1).
   (def- pre-next ((m i64-vec) (cur i64) (bound i64)) -> i64
     (let ((f (d/nd-get m cur first))) (if (fx>= f 0) f (climb m cur bound))))
@@ -428,28 +329,227 @@
           ((fx>= (d/nd-get m cur next) 0) (d/nd-get m cur next))
           (t (let ((p (d/nd-get m cur parent))) (if (or (fx< p 0) (fx= p bound)) -1 (climb m p bound))))))
 
-  ;; Evaluates one relative selector of :has for anchor e, scanning only where its subject can be.
-  (def- has-one ((cx Ctx) (m i64-vec) (c BC) (e i64) (steps i64)) -> i64
-    (if (bc-dead c) (pk 0 steps)
-      (let ((lead (bc-lead c)) (single (null (cdr (bc-parts c)))) (ft (bc-ftag c)) (fb (bc-fbits c)))
+  ;; Advances ancestor a until elem-pf? passes, returning (values cand steps) or cand -1 on exhaustion/budget.
+  (def- skip-anc ((m i64-vec) (a i64) (ft i64) (fb i64) (steps i64)) -> (values i64 i64)
+    (cond
+      ((or (fx< a 0) (fx> steps (default-budget))) (values -1 steps))
+      ((elem-pf? m a ft fb) (values a steps))
+      (t (skip-anc m (parent-elem m a) ft fb (fx+ steps 1)))))
+
+  ;; Advances preceding sibling sb until elem-pf? passes, returning (values cand steps) or cand -1 on exhaustion/budget.
+  (def- skip-sib ((m i64-vec) (sb i64) (ft i64) (fb i64) (steps i64)) -> (values i64 i64)
+    (cond
+      ((or (fx< sb 0) (fx> steps (default-budget))) (values -1 steps))
+      ((elem-pf? m sb ft fb) (values sb steps))
+      (t (skip-sib m (prev-elem m sb) ft fb (fx+ steps 1)))))
+
+  ;; Advances :has candidate cur within bound (and across following sibling subtrees next-sb when next-sb >= 0).
+  (def- skip-has ((m i64-vec) (cur i64) (bound i64) (sib-only? bool) (next-sb i64) (ft i64) (fb i64) (steps i64))
+    -> (values i64 i64 i64 i64)
+    (cond
+      ((fx> steps (default-budget)) (values -1 bound next-sb steps))
+      ((fx< cur 0)
+       (if (fx< next-sb 0)
+         (values -1 bound -1 steps)
+         (let ((sb2 (next-elem m next-sb)))
+           (skip-has m next-sb next-sb nil sb2 ft fb steps))))
+      ((and (fx= (d/nd-kind m cur) 1) (elem-pf? m cur ft fb))
+       (values cur bound next-sb (fx+ steps 1)))
+      (t (skip-has m (if sib-only? (next-elem m cur) (pre-next m cur bound)) bound sib-only? next-sb ft fb (fx+ steps 1)))))
+
+  ;; Computes initial (values cur bound sib-only? next-sb) for one relative selector c of :has on anchor e.
+  (def- has-start ((m i64-vec) (c BC) (e i64)) -> (values i64 i64 bool i64)
+    (if (bc-dead c) (values -1 -1 nil -1)
+      (let ((lead (bc-lead c)) (single (null (cdr (bc-parts c)))))
         (cond
-          ((and single (fx= lead 1)) (has-scan cx m c ft fb e (first-elem m e) e t steps))
-          ((and single (fx= lead 2)) (let ((nx (next-elem m e))) (if (fx< nx 0) (pk 0 steps) (has-scan cx m c ft fb e nx nx t steps))))
-          ((and single (fx= lead 3)) (has-scan cx m c ft fb e (next-elem m e) e t steps))
-          ((or (fx= lead 0) (fx= lead 1)) (let ((f (d/nd-get m e first))) (if (fx< f 0) (pk 0 steps) (has-scan cx m c ft fb e f e nil steps))))
-          (t (has-sibs cx m c ft fb e (next-elem m e) steps))))))
+          ((and single (fx= lead 1)) (values (first-elem m e) e t -1))
+          ((and single (fx= lead 2)) (let ((nx (next-elem m e))) (values nx nx t -1)))
+          ((and single (fx= lead 3)) (values (next-elem m e) e t -1))
+          ((or (fx= lead 0) (fx= lead 1)) (values (d/nd-get m e first) e nil -1))
+          (t (let ((sb (next-elem m e)))
+               (if (fx< sb 0) (values -1 -1 nil -1) (values sb sb nil (next-elem m sb)))))))))
 
-  ;; Scans each following sibling subtree of e for a :has subject.
-  (def- has-sibs ((cx Ctx) (m i64-vec) (c BC) (ft i64) (fb i64) (e i64) (sb i64) (steps i64)) -> i64
-    (if (fx< sb 0) (pk 0 steps)
-      (let ((w (has-scan cx m c ft fb e sb sb nil steps)))
-        (if (fx= (pk-code w) 1) w (has-sibs cx m c ft fb e (next-elem m sb) (pk-steps w))))))
+  ;; Explicit continuation frame for O(1)-stack CSS selector matching (eliminates all mutual recursion on Wasm32).
+  (data MFrame
+    (MDesc (bp BP) (rest (list BP)) (combs (list i64)) (ft i64) (fb i64) (a i64) (anchor i64) (lead i64))
+    (MSib (bp BP) (rest (list BP)) (combs (list i64)) (ft i64) (fb i64) (sb i64) (anchor i64) (lead i64))
+    (MComp (xs (list BS)) (rest (list BP)) (combs (list i64)) (e i64) (anchor i64) (lead i64) (neg? bool))
+    (MList (cs (list BC)) (e i64) (tag i64) (cls i64) (eanc i64))
+    (MNth (e i64) (k i64) (a i64) (b i64) (of (list BC)) (sib i64) (acc i64) (self? bool))
+    (MHas (rels (list BC)) (c BC) (ft i64) (fb i64) (anchor i64) (cur i64) (bound i64) (sib-only? bool) (next-sb i64)))
 
-  ;; Returns a packed boolean: whether any relative selector of :has matches for anchor e.
-  (def- has-match ((cx Ctx) (m i64-vec) (rels (list BC)) (e i64) (steps i64)) -> i64
-    (if (null rels) (pk 0 steps)
-      (let ((w (has-one cx m (car rels) e steps)))
-        (if (fx= (pk-code w) 1) w (has-match cx m (cdr rels) e (pk-steps w))))))
+  ;; Scans remaining simple selectors xs of a compound until a nested selector (BNot/BIs/BHas/BNth-of) or leaf failure.
+  ;; Returns (values status rest-xs) where status: 0=failed, 1=all passed, 2=hit nested selector at (car rest-xs).
+  (def- scan-compound ((cx Ctx) (m i64-vec) (xs (list BS)) (e i64)) -> (values i64 (list BS))
+    (if (null xs)
+      (values 1 nil)
+      (let ((x (car xs)))
+        (match x
+          ((BNot _) (values 2 xs))
+          ((BIs _) (values 2 xs))
+          ((BHas _) (values 2 xs))
+          ((BNth k _ _ of)
+            (cond
+              ((and (fx< k 2) (not (null of))) (values 2 xs))
+              ((leaf-simple-match cx m x e) (scan-compound cx m (cdr xs) e))
+              (t (values 0 nil))))
+          (_ (if (leaf-simple-match cx m x e) (scan-compound cx m (cdr xs) e) (values 0 nil)))))))
+
+  ;; Advances a selector list cs on element e, skipping dead/prefilter-rejected branches; returns (values matched-bc rest).
+  (def- next-list-bc ((cs (list BC)) (tag i64) (cls i64) (eanc i64)) -> (values (? BC) (list BC))
+    (if (null cs) (values nil nil)
+      (let* ((c (car cs)) (anc (bc-anc c)))
+        (if (or (bc-dead c) (not (tc-pf? tag cls (bc-ftag c) (bc-fbits c))) (not (fx= (fxand eanc anc) anc)))
+          (next-list-bc (cdr cs) tag cls eanc)
+          (values c (cdr cs))))))
+
+  ;; Self-tail-recursive CSS selector matching VM over explicit MFrame stack (O(1) Wasm32 stack at any depth).
+  ;; mode: 0=run compound xs + combinator, 1=return parts-code r (0..3), 2=run list cs on e, 3=return bool r (0/1), 4=run has rels on e.
+  (def- match-vm ((cx Ctx) (m i64-vec) (mode i64) (xs (list BS)) (rest (list BP)) (combs (list i64))
+                  (cs (list BC)) (e i64) (anchor i64) (lead i64) (r i64) (steps i64) (stk (list MFrame))) -> i64
+    (cond
+      ((fx= mode 0)
+       (bind (st rxs) (scan-compound cx m xs e)
+         (cond
+           ((fx= st 0) (match-vm cx m 1 nil nil nil nil 0 -1 -1 1 steps stk))
+           ((fx= st 2)
+            (let ((x (car rxs)) (tl (cdr rxs)))
+              (match x
+                ((BNot sels) (match-vm cx m 2 nil nil nil sels e -1 -1 0 steps (cons (MComp tl rest combs e anchor lead t) stk)))
+                ((BIs sels) (match-vm cx m 2 nil nil nil sels e -1 -1 0 steps (cons (MComp tl rest combs e anchor lead nil) stk)))
+                ((BHas rels) (match-vm cx m 4 nil nil nil rels e -1 -1 0 steps (cons (MComp tl rest combs e anchor lead nil) stk)))
+                ((BNth k a b of)
+                 (match-vm cx m 2 nil nil nil of e -1 -1 0 steps
+                   (cons (MNth e k a b of -1 1 t) (cons (MComp tl rest combs e anchor lead nil) stk))))
+                (_ (match-vm cx m 1 nil nil nil nil 0 -1 -1 1 steps stk)))))
+           ((fx> steps (default-budget)) (match-vm cx m 1 nil nil nil nil 0 -1 -1 3 steps stk))
+           ((null rest)
+            (match-vm cx m 1 nil nil nil nil 0 -1 -1 (if (or (fx< anchor 0) (anchor-ok? m e anchor lead)) 0 1) steps stk))
+           (t (let ((nbp (car rest)) (nrest (cdr rest)) (ncombs (cdr combs)))
+                (case (car combs)
+                  ((0) (bind (cand st2) (skip-anc m (parent-elem m e) (bp-ftag nbp) (bp-fbits nbp) steps)
+                         (if (fx< cand 0) (match-vm cx m 1 nil nil nil nil 0 -1 -1 3 st2 stk)
+                           (match-vm cx m 0 (bp-xs nbp) nrest ncombs nil cand anchor lead 0 (fx+ st2 1)
+                             (cons (MDesc nbp nrest ncombs (bp-ftag nbp) (bp-fbits nbp) (parent-elem m cand) anchor lead) stk)))))
+                  ((1) (let ((p (parent-elem m e)))
+                         (cond ((fx< p 0) (match-vm cx m 1 nil nil nil nil 0 -1 -1 3 steps stk))
+                               ((not (elem-pf? m p (bp-ftag nbp) (bp-fbits nbp)))
+                                (match-vm cx m 1 nil nil nil nil 0 -1 -1 1 (fx+ steps 1) stk))
+                               (t (match-vm cx m 0 (bp-xs nbp) nrest ncombs nil p anchor lead 0 (fx+ steps 1) stk)))))
+                  ((2) (let ((sb (prev-elem m e)))
+                         (cond ((fx< sb 0) (match-vm cx m 1 nil nil nil nil 0 -1 -1 2 steps stk))
+                               ((not (elem-pf? m sb (bp-ftag nbp) (bp-fbits nbp)))
+                                (match-vm cx m 1 nil nil nil nil 0 -1 -1 1 (fx+ steps 1) stk))
+                               (t (match-vm cx m 0 (bp-xs nbp) nrest ncombs nil sb anchor lead 0 (fx+ steps 1) stk)))))
+                  (else (bind (cand st2) (skip-sib m (prev-elem m e) (bp-ftag nbp) (bp-fbits nbp) steps)
+                          (if (fx< cand 0)
+                            (match-vm cx m 1 nil nil nil nil 0 -1 -1 (if (fx> st2 (default-budget)) 3 2) st2 stk)
+                            (match-vm cx m 0 (bp-xs nbp) nrest ncombs nil cand anchor lead 0 (fx+ st2 1)
+                              (cons (MSib nbp nrest ncombs (bp-ftag nbp) (bp-fbits nbp) (prev-elem m cand) anchor lead) stk)))))))))))
+      ((fx= mode 1)
+       (if (null stk) (pk r steps)
+         (let ((stail (cdr stk)))
+           (match (car stk)
+             ((MDesc nbp nrest ncombs ft fb a anc ld)
+              (if (or (fx= r 0) (fx= r 3))
+                (match-vm cx m 1 nil nil nil nil 0 -1 -1 r steps stail)
+                (bind (cand st2) (skip-anc m a ft fb steps)
+                  (if (fx< cand 0) (match-vm cx m 1 nil nil nil nil 0 -1 -1 3 st2 stail)
+                    (match-vm cx m 0 (bp-xs nbp) nrest ncombs nil cand anc ld 0 (fx+ st2 1)
+                      (cons (MDesc nbp nrest ncombs ft fb (parent-elem m cand) anc ld) stail))))))
+             ((MSib nbp nrest ncombs ft fb sb anc ld)
+              (if (not (fx= r 1))
+                (match-vm cx m 1 nil nil nil nil 0 -1 -1 r steps stail)
+                (bind (cand st2) (skip-sib m sb ft fb steps)
+                  (if (fx< cand 0)
+                    (match-vm cx m 1 nil nil nil nil 0 -1 -1 (if (fx> st2 (default-budget)) 3 2) st2 stail)
+                    (match-vm cx m 0 (bp-xs nbp) nrest ncombs nil cand anc ld 0 (fx+ st2 1)
+                      (cons (MSib nbp nrest ncombs ft fb (prev-elem m cand) anc ld) stail))))))
+             ((MList rcs le tag cls eanc)
+              (if (fx= r 0)
+                (match-vm cx m 3 nil nil nil nil 0 -1 -1 1 steps stail)
+                (bind (mc mrest) (next-list-bc rcs tag cls eanc)
+                  (if (null mc)
+                    (match-vm cx m 3 nil nil nil nil 0 -1 -1 0 steps stail)
+                    (let ((ps (bc-parts mc)))
+                      (match-vm cx m 0 (bp-xs (car ps)) (cdr ps) (bc-combs mc) nil le -1 -1 0 (fx+ steps 1)
+                        (cons (MList mrest le tag cls eanc) stail)))))))
+             ((MHas rrels hc ft fb anc cur bnd sibo nsb)
+              (if (fx= r 0)
+                (match-vm cx m 3 nil nil nil nil 0 -1 -1 1 steps stail)
+                (bind (cand bnd2 nsb2 st2) (skip-has m cur bnd sibo nsb ft fb steps)
+                  (if (fx< cand 0)
+                    (match-vm cx m 4 nil nil nil rrels anc -1 -1 0 st2 stail)
+                    (let ((ps (bc-parts hc))
+                          (ncur (if sibo (next-elem m cand) (pre-next m cand bnd2))))
+                      (match-vm cx m 0 (bp-xs (car ps)) (cdr ps) (bc-combs hc) nil cand anc (bc-lead hc) 0 (fx+ st2 1)
+                        (cons (MHas rrels hc ft fb anc ncur bnd2 sibo nsb2) stail)))))))
+             (_ (pk r steps))))))
+      ((fx= mode 2)
+       (if (null cs)
+         (match-vm cx m 3 nil nil nil nil 0 -1 -1 0 steps stk)
+         (let ((tag (d/nd-tag m e)) (cls (d/nd-get m e cls)) (eanc (d/nd-get m e z)))
+           (bind (mc mrest) (next-list-bc cs tag cls eanc)
+             (if (null mc)
+               (match-vm cx m 3 nil nil nil nil 0 -1 -1 0 steps stk)
+               (let ((ps (bc-parts mc)))
+                 (match-vm cx m 0 (bp-xs (car ps)) (cdr ps) (bc-combs mc) nil e -1 -1 0 (fx+ steps 1)
+                   (cons (MList mrest e tag cls eanc) stk))))))))
+      ((fx= mode 3)
+       (if (null stk) (pk r steps)
+         (let ((stail (cdr stk)))
+           (match (car stk)
+             ((MComp rxs rrest rcombs ce anc ld neg?)
+              (let ((ok (if neg? (fx- 1 r) r)))
+                (if (fx= ok 0)
+                  (match-vm cx m 1 nil nil nil nil 0 -1 -1 1 steps stail)
+                  (match-vm cx m 0 rxs rrest rcombs nil ce anc ld 0 steps stail))))
+             ((MNth ne k a b of sib acc self?)
+              (if self?
+                (if (fx= r 0)
+                  (match-vm cx m 3 nil nil nil nil 0 -1 -1 0 steps stail)
+                  (let ((ns (if (fx= k 0) (prev-elem m ne) (next-elem m ne))))
+                    (if (or (fx< ns 0) (fx> steps (default-budget)))
+                      (match-vm cx m 3 nil nil nil nil 0 -1 -1 (if (nth? a b 1) 1 0) steps stail)
+                      (match-vm cx m 2 nil nil nil of ns -1 -1 0 steps (cons (MNth ne k a b of ns 1 nil) stail)))))
+                (let ((acc2 (if (fx= r 1) (fx+ acc 1) acc))
+                      (ns (if (fx= k 1) (next-elem m sib) (prev-elem m sib))))
+                  (if (or (fx< ns 0) (fx> steps (default-budget)))
+                    (match-vm cx m 3 nil nil nil nil 0 -1 -1 (if (nth? a b acc2) 1 0) steps stail)
+                    (match-vm cx m 2 nil nil nil of ns -1 -1 0 steps (cons (MNth ne k a b of ns acc2 nil) stail))))))
+             (_ (pk r steps))))))
+      (t
+       (if (null cs)
+         (match-vm cx m 3 nil nil nil nil 0 -1 -1 0 steps stk)
+         (let ((hc (car cs)) (rrels (cdr cs)))
+           (bind (cur bnd sibo nsb) (has-start m hc e)
+             (if (fx< cur 0)
+               (match-vm cx m 4 nil nil nil rrels e -1 -1 0 steps stk)
+               (let ((ft (bc-ftag hc)) (fb (bc-fbits hc)))
+                 (bind (cand bnd2 nsb2 st2) (skip-has m cur bnd sibo nsb ft fb steps)
+                   (if (fx< cand 0)
+                     (match-vm cx m 4 nil nil nil rrels e -1 -1 0 st2 stk)
+                     (let ((ps (bc-parts hc))
+                           (ncur (if sibo (next-elem m cand) (pre-next m cand bnd2))))
+                       (match-vm cx m 0 (bp-xs (car ps)) (cdr ps) (bc-combs hc) nil cand e (bc-lead hc) 0 (fx+ st2 1)
+                         (cons (MHas rrels hc ft fb e ncur bnd2 sibo nsb2) stk)))))))))))))
+
+  ;; Matches compounds right to left from element e whose BP prefilter has ALREADY passed in O(1) stack.
+  (def- parts-match ((cx Ctx) (m i64-vec) (bp BP) (rest (list BP)) (combs (list i64)) (e i64) (anchor i64) (lead i64)
+                     (steps i64)) -> i64
+    (match-vm cx m 0 (bp-xs bp) rest combs nil e anchor lead 0 (fx+ steps 1) nil))
+
+  ;; Matches a selector list against element e using preloaded (tag, cls, anc) in O(1) stack.
+  (def- list-match-tc ((cx Ctx) (m i64-vec) (cs (list BC)) (e i64) (tag i64) (cls i64) (eanc i64) (steps i64)) -> i64
+    (bind (mc mrest) (next-list-bc cs tag cls eanc)
+      (if (null mc) (pk 0 steps)
+        (let ((ps (bc-parts mc)))
+          (match-vm cx m 0 (bp-xs (car ps)) (cdr ps) (bc-combs mc) nil e -1 -1 0 (fx+ steps 1)
+            (list (MList mrest e tag cls eanc)))))))
+
+  ;; Returns a packed boolean: whether any complex selector of the list matches e in O(1) stack.
+  (def- list-match ((cx Ctx) (m i64-vec) (cs (list BC)) (e i64) (steps i64)) -> i64
+    (match-vm cx m 2 nil nil nil cs e -1 -1 0 steps nil))
 
   ;; True when v is a non-empty value without HTML whitespace, so [class~=v] equals the class selector .v.
   (def- token-value? ((v str)) -> bool
@@ -463,22 +563,6 @@
        (BClass v v (cp/css-class-bits v)))
       (t (let ((ci (cond ((fx= flag 1) 1) ((fx= flag 2) 0) ((ci-attr? nm) 2) (t 0))))
            (BAttr nm op v (if (fx> ci 0) (bytes-ascii-downcase v) v) ci)))))
-
-  ;; Binds one simple selector to a document.
-  (def- bind-simple ((doc h/HtmlDoc) (x cp/CssSimple)) -> BS
-    (match x
-      ((cp/SType nm _)
-       (let ((lc (bytes-ascii-downcase nm)))
-         (BType (h/html-tag-id-of doc lc) (equal (tg/html-svg-tag-case lc) nm) (equal lc nm))))
-      ((cp/SUniversal) (BAny))
-      ((cp/SId nm) (BId nm (if (fx= (h/htmldoc-quirks doc) 1) (bytes-ascii-downcase nm) nm) (h/html-id-bits nm 0 (len nm))))
-      ((cp/SClass nm bits) (BClass nm (if (fx= (h/htmldoc-quirks doc) 1) (bytes-ascii-downcase nm) nm) bits))
-      ((cp/SAttr nm op v flag) (bind-attr doc nm op v flag))
-      ((cp/SPseudo k) (BPseudo k))
-      ((cp/SNth k a b of) (BNth k a b (bind-list doc of nil)))
-      ((cp/SNot sels) (BNot (bind-list doc sels nil)))
-      ((cp/SIs sels _) (BIs (bind-list doc sels nil)))
-      ((cp/SHas rels) (BHas (bind-list doc rels nil)))))
 
   ;; Cost tier of a bound simple selector so compounds evaluate cheapest tests first.
   (def- simple-tier ((x BS)) -> i64
@@ -503,41 +587,6 @@
            (r1 (if (null b1) r2 (rev-onto (reverse b1) r2))))
       (if (null b0) r1 (rev-onto (reverse b0) r1))))
 
-  ;; Binds one compound into a BP with its own prefilter, bucketing simple selectors by cost tier in O(n) time and O(1) stack.
-  (def- bind-compound ((doc h/HtmlDoc) (xs (list cp/CssSimple)) (quirks? bool) (ft i64) (fb i64)
-                       (b0 (list BS)) (b1 (list BS)) (b2 (list BS)) (b3 (list BS)) (b4 (list BS))) -> BP
-    (if (null xs)
-      (make-bp (join-tiers b0 b1 b2 b3 b4) ft fb)
-      (let ((bx (bind-simple doc (car xs))))
-        (match bx
-          ((BAny) (bind-compound doc (cdr xs) quirks? ft fb b0 b1 b2 b3 b4))
-          ((BType id svg-ok math-ok)
-            (let ((ft2
-                    (cond
-                      ((fx= ft -3) id)
-                      ((fx= ft id) ft)
-                      (t -1))))
-              (if (and svg-ok math-ok)
-                (bind-compound doc (cdr xs) quirks? ft2 fb b0 b1 b2 b3 b4)
-                (bind-compound doc (cdr xs) quirks? ft2 fb (cons bx b0) b1 b2 b3 b4))))
-          ((BClass _ _ bits)
-           (bind-compound doc (cdr xs) quirks? ft (if quirks? fb (fxor fb bits)) b0 b1 b2 (cons bx b3) b4))
-          ((BId _ _ bits)
-           (bind-compound doc (cdr xs) quirks? ft (if quirks? fb (fxor fb bits)) b0 b1 b2 (cons bx b3) b4))
-          (_ (case (simple-tier bx)
-               ((0) (bind-compound doc (cdr xs) quirks? ft fb (cons bx b0) b1 b2 b3 b4))
-               ((1) (bind-compound doc (cdr xs) quirks? ft fb b0 (cons bx b1) b2 b3 b4))
-               ((2) (bind-compound doc (cdr xs) quirks? ft fb b0 b1 (cons bx b2) b3 b4))
-               ((3) (bind-compound doc (cdr xs) quirks? ft fb b0 b1 b2 (cons bx b3) b4))
-               (else (bind-compound doc (cdr xs) quirks? ft fb b0 b1 b2 b3 (cons bx b4)))))))))
-
-  ;; Binds compounds and reports whether any compound has an impossible tag (-1).
-  (def- bind-parts ((doc h/HtmlDoc) (ps (list (list cp/CssSimple))) (quirks? bool) (dead? bool) (acc (list BP)))
-    -> (values (list BP) bool)
-    (if (null ps) (values (reverse acc) dead?)
-      (let ((bp (bind-compound doc (car ps) quirks? -3 0 nil nil nil nil nil)))
-        (bind-parts doc (cdr ps) quirks? (or dead? (fx= (bp-ftag bp) -1)) (cons bp acc)))))
-
   ;; Folds tag and class/id bloom bits of all compounds guaranteed to match strict ancestors (preceded by desc/child comb).
   (def- anc-bloom-of ((rest (list BP)) (combs (list i64)) (acc i64)) -> i64
     (if (or (null rest) (null combs)) acc
@@ -547,17 +596,108 @@
                      0)))
         (anc-bloom-of (cdr rest) (cdr combs) (fxor acc bits)))))
 
-  ;; Binds a selector list to a document, computing per-compound prefilters, ancestor bloom masks, and dead flags.
-  (def- bind-list ((doc h/HtmlDoc) (cs (list cp/CssComplex)) (acc (list BC))) -> (list BC)
-    (if (null cs) (reverse acc)
-      (let ((c (car cs)) (quirks? (fx= (h/htmldoc-quirks doc) 1)))
-        (bind (ps dead?) (bind-parts doc (cp/csscomplex-parts c) quirks? nil nil)
-          (let* ((combs (cp/csscomplex-combs c))
-                 (ft (if (null ps) -3 (bp-ftag (car ps))))
-                 (fb (if (null ps) 0 (bp-fbits (car ps))))
-                 (anc (if (null ps) 0 (anc-bloom-of (cdr ps) combs 0))))
-            (bind-list doc (cdr cs)
-              (cons (make-bc ps combs (cp/csscomplex-lead c) ft fb anc dead?) acc)))))))
+  ;; Saved outer binder state when descending into a nested selector list inside :not/:is/:has/:nth(of).
+  (struct BindFrame
+    (wrap-k i64) (nk i64) (na i64) (nb i64)
+    (cs (list cp/CssComplex)) (cur-c cp/CssComplex) (bc-acc (list BC))
+    (ps (list (list cp/CssSimple))) (bp-acc (list BP)) (dead? bool)
+    (xs (list cp/CssSimple)) (ft i64) (fb i64)
+    (b0 (list BS)) (b1 (list BS)) (b2 (list BS)) (b3 (list BS)) (b4 (list BS)))
+
+  ;; Wraps a bound inner selector list into the BS node described by frame fr.
+  (def- wrap-bind-bs ((fr BindFrame) (bs (list BC))) -> BS
+    (let ((k (bindframe-wrap-k fr)))
+      (cond ((fx= k 0) (BNot bs))
+            ((fx= k 1) (BIs bs))
+            ((fx= k 2) (BHas bs))
+            (t (BNth (bindframe-nk fr) (bindframe-na fr) (bindframe-nb fr) bs)))))
+
+  ;; Binds a leaf CssSimple (not BNot/BIs/BHas/BNth-of) to doc with zero recursion.
+  (def- bind-leaf-simple ((doc h/HtmlDoc) (x cp/CssSimple)) -> BS
+    (match x
+      ((cp/SType nm _)
+       (let ((lc (bytes-ascii-downcase nm)))
+         (BType (h/html-tag-id-of doc lc) (equal (tg/html-svg-tag-case lc) nm) (equal lc nm))))
+      ((cp/SUniversal) (BAny))
+      ((cp/SId nm) (BId nm (if (fx= (h/htmldoc-quirks doc) 1) (bytes-ascii-downcase nm) nm) (h/html-id-bits nm 0 (len nm))))
+      ((cp/SClass nm bits) (BClass nm (if (fx= (h/htmldoc-quirks doc) 1) (bytes-ascii-downcase nm) nm) bits))
+      ((cp/SAttr nm op v flag) (bind-attr doc nm op v flag))
+      ((cp/SPseudo k) (BPseudo k))
+      ((cp/SNth k a b _) (BNth k a b nil))
+      (_ (BAny))))
+
+  ;; Self-tail-recursive selector binder over explicit BindFrame stack (O(1) Wasm32 stack).
+  ;; phase: 0=next complex in cs, 1=next compound in ps, 2=next simple in xs.
+  (def- bind-vm ((doc h/HtmlDoc) (quirks? bool) (phase i64)
+                 (cs (list cp/CssComplex)) (cur-c cp/CssComplex) (bc-acc (list BC))
+                 (ps (list (list cp/CssSimple))) (bp-acc (list BP)) (dead? bool)
+                 (xs (list cp/CssSimple)) (ft i64) (fb i64)
+                 (b0 (list BS)) (b1 (list BS)) (b2 (list BS)) (b3 (list BS)) (b4 (list BS))
+                 (stk (list BindFrame))) -> (list BC)
+    (cond
+      ((fx= phase 0)
+       (if (null cs)
+         (let ((res (reverse bc-acc)))
+           (if (null stk) res
+             (let* ((fr (car stk)) (bx (wrap-bind-bs fr res)))
+               (bind-vm doc quirks? 2 (bindframe-cs fr) (bindframe-cur-c fr) (bindframe-bc-acc fr)
+                 (bindframe-ps fr) (bindframe-bp-acc fr) (bindframe-dead? fr) (bindframe-xs fr)
+                 (bindframe-ft fr) (bindframe-fb fr)
+                 (bindframe-b0 fr) (bindframe-b1 fr) (bindframe-b2 fr) (bindframe-b3 fr)
+                 (cons bx (bindframe-b4 fr)) (cdr stk)))))
+         (let ((c (car cs)))
+           (bind-vm doc quirks? 1 (cdr cs) c bc-acc (cp/csscomplex-parts c) nil nil nil -3 0 nil nil nil nil nil stk))))
+      ((fx= phase 1)
+       (if (null ps)
+         (let* ((bps (reverse bp-acc)) (combs (cp/csscomplex-combs cur-c))
+                (cft (if (null bps) -3 (bp-ftag (car bps))))
+                (cfb (if (null bps) 0 (bp-fbits (car bps))))
+                (anc (if (null bps) 0 (anc-bloom-of (cdr bps) combs 0)))
+                (bc (make-bc bps combs (cp/csscomplex-lead cur-c) cft cfb anc dead?)))
+           (bind-vm doc quirks? 0 cs cur-c (cons bc bc-acc) nil nil nil nil -3 0 nil nil nil nil nil stk))
+         (bind-vm doc quirks? 2 cs cur-c bc-acc (cdr ps) bp-acc dead? (car ps) -3 0 nil nil nil nil nil stk)))
+      ((null xs)
+       (let ((bp (make-bp (join-tiers b0 b1 b2 b3 b4) ft fb)))
+         (bind-vm doc quirks? 1 cs cur-c bc-acc ps (cons bp bp-acc) (or dead? (fx= ft -1)) nil -3 0 nil nil nil nil nil stk)))
+      (t
+       (let ((x (car xs)) (rxs (cdr xs)))
+         (match x
+           ((cp/SNot sels)
+            (bind-vm doc quirks? 0 sels cur-c nil nil nil nil nil -3 0 nil nil nil nil nil
+              (cons (make-bindframe 0 0 0 0 cs cur-c bc-acc ps bp-acc dead? rxs ft fb b0 b1 b2 b3 b4) stk)))
+           ((cp/SIs sels _)
+            (bind-vm doc quirks? 0 sels cur-c nil nil nil nil nil -3 0 nil nil nil nil nil
+              (cons (make-bindframe 1 0 0 0 cs cur-c bc-acc ps bp-acc dead? rxs ft fb b0 b1 b2 b3 b4) stk)))
+           ((cp/SHas rels)
+            (bind-vm doc quirks? 0 rels cur-c nil nil nil nil nil -3 0 nil nil nil nil nil
+              (cons (make-bindframe 2 0 0 0 cs cur-c bc-acc ps bp-acc dead? rxs ft fb b0 b1 b2 b3 b4) stk)))
+           ((cp/SNth k a b of)
+            (if (null of)
+              (bind-vm doc quirks? 2 cs cur-c bc-acc ps bp-acc dead? rxs ft fb b0 b1 (cons (BNth k a b nil) b2) b3 b4 stk)
+              (bind-vm doc quirks? 0 of cur-c nil nil nil nil nil -3 0 nil nil nil nil nil
+                (cons (make-bindframe 3 k a b cs cur-c bc-acc ps bp-acc dead? rxs ft fb b0 b1 b2 b3 b4) stk))))
+           (_ (let ((bx (bind-leaf-simple doc x)))
+                (match bx
+                  ((BAny) (bind-vm doc quirks? 2 cs cur-c bc-acc ps bp-acc dead? rxs ft fb b0 b1 b2 b3 b4 stk))
+                  ((BType id svg-ok math-ok)
+                   (let ((ft2 (cond ((fx= ft -3) id) ((fx= ft id) ft) (t -1))))
+                     (bind-vm doc quirks? 2 cs cur-c bc-acc ps bp-acc dead? rxs ft2 fb
+                       (if (and svg-ok math-ok) b0 (cons bx b0)) b1 b2 b3 b4 stk)))
+                  ((BClass _ _ bits)
+                   (bind-vm doc quirks? 2 cs cur-c bc-acc ps bp-acc dead? rxs ft (if quirks? fb (fxor fb bits)) b0 b1 b2 (cons bx b3) b4 stk))
+                  ((BId _ _ bits)
+                   (bind-vm doc quirks? 2 cs cur-c bc-acc ps bp-acc dead? rxs ft (if quirks? fb (fxor fb bits)) b0 b1 b2 (cons bx b3) b4 stk))
+                  (_ (case (simple-tier bx)
+                       ((0) (bind-vm doc quirks? 2 cs cur-c bc-acc ps bp-acc dead? rxs ft fb (cons bx b0) b1 b2 b3 b4 stk))
+                       ((1) (bind-vm doc quirks? 2 cs cur-c bc-acc ps bp-acc dead? rxs ft fb b0 (cons bx b1) b2 b3 b4 stk))
+                       ((2) (bind-vm doc quirks? 2 cs cur-c bc-acc ps bp-acc dead? rxs ft fb b0 b1 (cons bx b2) b3 b4 stk))
+                       ((3) (bind-vm doc quirks? 2 cs cur-c bc-acc ps bp-acc dead? rxs ft fb b0 b1 b2 (cons bx b3) b4 stk))
+                       (else (bind-vm doc quirks? 2 cs cur-c bc-acc ps bp-acc dead? rxs ft fb b0 b1 b2 b3 (cons bx b4) stk))))))))))))
+
+  ;; Binds a selector list to a document in O(1) call stack, computing prefilters, ancestor bloom masks, and dead flags.
+  (def- bind-list ((doc h/HtmlDoc) (cs (list cp/CssComplex)) (_acc (list BC))) -> (list BC)
+    (if (null cs) nil
+      (bind-vm doc (fx= (h/htmldoc-quirks doc) 1) 0 cs (car cs) nil nil nil nil nil -3 0 nil nil nil nil nil nil)))
 
   ;; Writes the per-type totals for the children starting at c.
   (def- tix-counts ((m i64-vec) (c i64) (counts (map i64 i64)) (v !i64-vec)) -> !i64-vec

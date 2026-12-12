@@ -197,7 +197,12 @@
                   (and (fx= (uc/utf8-error-offset bad-tail) 67108863)
                        (res/err-p (uc/nfc bad-tail))
                        (res/err-p (uc/grapheme-count bad-tail))))
-                2000000000))))
+                2000000000)
+         (timed2 "NFD of 37.7 MiB dirty combining-mark run stays inside 33,554,432 i64-vec cap"
+                 (lambda () -> bool
+                   (let ((dirty37 (cat (u (list 768 803)) (rep (u (list 768)) 18874400))))
+                     (match (uc/nfd dirty37) ((res/Ok r) (fx= (len r) (len dirty37))) (_ nil))))
+                 8000000000))))
 
 ;; Runs the throughput and hostile-input gates.
 (def main () -> str !io

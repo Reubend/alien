@@ -5,7 +5,10 @@
     trim-hws skip-hws-fwd skip-hws-bwd join-rev-lines count-byte-run alnum-p lower-byte ws-p ascii-punct-p
     max-url-bytes fail-sb sb-push-escaped sb-push-escaped-range escape-html-unbounded alpha-p ctrl-p sb-push-cp
     scan-dec-entity scan-hex-entity scan-entity-name skip-ascii-zeros safe-url-form-p ltrim-hws rtrim-hws
-    slugify alloc-unique-slug first-info-word try-decode-entity unescape-md safe-url-fixedpoint-p)
+    slugify alloc-unique-slug first-info-word try-decode-entity unescape-md safe-url-fixedpoint-p
+    m-sb-err-cap m-sb-err-depth m-sb-err-delims m-sb-push-byte m-sb-push-str m-sb-push-slice
+    m-sb-push-esc-byte m-sb-push-escaped-range m-sb-push-escaped m-sb-push-str-c m-sb-push-esc-c
+    m-escape-html-simd m-normalize-input)
 
   ;; Hard runtime string ceiling (64 MiB) enforced on every bounded HTML write.
   (def- hard-max-output-bytes () -> i64
@@ -530,4 +533,143 @@
         (cond
           ((or (eq next cur) (equal next cur)) t)
           ((fx<= steps-left 0) nil)
-          (t (safe-url-fixedpoint-p next (fx- steps-left 1))))))))
+          (t (safe-url-fixedpoint-p next (fx- steps-left 1)))))))
+
+  ;; ---------------------------------------------------------------------------
+  ;; Pure Wasm32-safe sentinel strbuf writers, SIMD HTML escaper, and normalizer
+  ;; ---------------------------------------------------------------------------
+
+  ;; Aborts an affine strbuf renderer with sentinel length 0 (output cap exceeded).
+  (def m-sb-err-cap ((sb !strbuf)) -> !strbuf (strbuf-clear! sb))
+
+  ;; Aborts an affine strbuf renderer with sentinel length 1 (max depth exceeded).
+  (def m-sb-err-depth ((sb !strbuf)) -> !strbuf (strbuf-push-byte! (strbuf-clear! sb) 0))
+
+  ;; Aborts an affine strbuf renderer with sentinel length 2 (too many emphasis delimiters).
+  (def m-sb-err-delims ((sb !strbuf)) -> !strbuf (strbuf-push-byte! (strbuf-push-byte! (strbuf-clear! sb) 0) 0))
+
+  ;; HTML entity for one escapable byte (& < > " or ').
+  (def- m-html-entity ((c i64)) -> str
+    (case c (38 "&amp;") (60 "&lt;") (62 "&gt;") (34 "&quot;") (else "&#39;")))
+
+  ;; Appends one byte to sb within cap, clearing sb to len 0 on overflow.
+  (def m-sb-push-byte ((sb !strbuf) (b i64) (cap i64)) -> !strbuf
+    (if (fx>= (strbuf-len sb) cap) (m-sb-err-cap sb) (strbuf-push-byte! sb b)))
+
+  ;; Appends string s to sb within cap, clearing sb to len 0 on overflow.
+  (def m-sb-push-str ((sb !strbuf) (s str) (cap i64)) -> !strbuf
+    (let ((n (len s)))
+      (cond ((fx= n 0) sb) ((fx> n (fx- cap (strbuf-len sb))) (m-sb-err-cap sb)) (t (strbuf-push-str! sb s)))))
+
+  ;; Appends HTML-clean slice s[lo..hi) to sb within cap, clearing sb to len 0 on overflow.
+  (def m-sb-push-slice ((sb !strbuf) (s str) (lo i64) (hi i64) (cap i64)) -> !strbuf
+    (let ((n (fx- hi lo)))
+      (cond ((fx<= n 0) sb) ((fx> n (fx- cap (strbuf-len sb))) (m-sb-err-cap sb)) (t (strbuf-push-slice! sb s lo hi)))))
+
+  ;; Broadcasts an 8-bit byte across seven lanes of an Alien fixnum for bounded SWAR7 HTML scanning.
+  (defmacro m-swar7 (b) (* b 282578800148737))
+
+  ;; Pushes one possibly-HTML-escapable byte c onto sb within cap, clearing sb to len 0 on overflow.
+  (def m-sb-push-esc-byte ((sb !strbuf) (c i64) (cap i64)) -> !strbuf
+    (let ((rem (fx- cap (strbuf-len sb))))
+      (cond
+        ((or (fx= c 38) (fx= c 60) (fx= c 62) (fx= c 34) (fx= c 39))
+         (let* ((ent (m-html-entity c)) (en (len ent)))
+           (if (fx> en rem) (m-sb-err-cap sb) (strbuf-push-str! sb ent))))
+        ((fx< rem 1) (m-sb-err-cap sb))
+        (t (strbuf-push-byte! sb c)))))
+
+  ;; Scalar bounded scan for HTML special bytes (& < > " ') inside s[i..end) with 1-compare > 62 fast skip.
+  (def- m-scan-html-tail ((s str) (i i64) (end i64)) -> i64
+    (if (fx>= i end) end
+      (let ((c (byte s i)))
+        (cond ((fx> c 62) (m-scan-html-tail s (fx+ i 1) end))
+              ((or (fx= c 38) (fx= c 60) (fx= c 62) (fx= c 34) (fx= c 39)) i)
+              (t (m-scan-html-tail s (fx+ i 1) end))))))
+
+  ;; Branchless UTF-8-safe borrow-free SWAR7 + i64-ctz scan for HTML specials (& < > " ') inside s[i..end).
+  (def- m-scan-html-swar7 ((s str) (i i64) (end i64)) -> i64
+    (if (fx<= (fx+ i 7) end)
+      (let* ((w (bytes-u56-at s i)) (lo (fxand w (m-swar7 127))) (hi (fxor lo (m-swar7 2)))
+             (t0 (fx+ (fxxor lo (m-swar7 34)) (m-swar7 127))) (t1 (fx+ (fxxor lo (m-swar7 38)) (m-swar7 127)))
+             (t2 (fx+ (fxxor lo (m-swar7 39)) (m-swar7 127))) (t3 (fx+ (fxxor hi (m-swar7 62)) (m-swar7 127)))
+             (m (fxand (fxxor (fxand (fxand t0 t1) (fxand t2 t3)) -1) (fxand (fxxor w -1) (m-swar7 128)))))
+        (if (fx= m 0) (m-scan-html-swar7 s (fx+ i 7) end) (fx+ i (fxshr (i64-ctz m) 3))))
+      (m-scan-html-tail s i end)))
+
+  ;; Escapes s[i..n) into sb using SIMD bytes-find-html-special (full-string >= 16 B) or bounded SWAR7 (sub-slices).
+  (def- m-sb-push-esc-loop ((sb !strbuf) (s str) (i i64) (n i64) (rem i64) (full? bool)) -> !strbuf
+    (if (fx>= i n) sb
+      (let* ((j (cond ((and full? (fx>= (fx- n i) 16)) (let ((h0 (bytes-find-html-special s i))) (if (fx< h0 0) n h0)))
+                      ((fx>= (fx- n i) 7) (m-scan-html-swar7 s i n)) (t (m-scan-html-tail s i n))))
+             (span (fx- j i)))
+        (if (fx> span rem) (m-sb-err-cap sb)
+          (let* (((sb1 !strbuf) (if (fx> span 0) (if (and full? (fx= i 0) (fx= j n)) (strbuf-push-str! sb s) (strbuf-push-slice! sb s i j)) sb))
+                 (rem1 (fx- rem span)))
+            (if (fx>= j n) sb1
+              (let* ((ent (m-html-entity (byte s j))) (en (len ent)))
+                (if (fx> en rem1) (m-sb-err-cap sb1)
+                  (m-sb-push-esc-loop (strbuf-push-str! sb1 ent) s (fx+ j 1) n (fx- rem1 en) full?)))))))))
+
+  ;; Escapes &, <, >, ", and ' from s[lo..hi) directly into sb within cap.
+  (def m-sb-push-escaped-range ((sb !strbuf) (s str) (lo i64) (hi i64) (cap i64)) -> !strbuf
+    (cond ((fx>= lo hi) sb) ((fx= (fx+ lo 1) hi) (m-sb-push-esc-byte sb (byte s lo) cap))
+          (t (let ((l0 (strbuf-len sb))) (m-sb-push-esc-loop sb s lo hi (fx- cap l0) (fx= hi (len s)))))))
+
+  ;; Escapes &, <, >, ", and ' from whole string s directly into sb within cap.
+  (def m-sb-push-escaped ((sb !strbuf) (s str) (cap i64)) -> !strbuf
+    (let ((n (len s)))
+      (cond ((fx= n 0) sb) ((fx= n 1) (m-sb-push-esc-byte sb (byte s 0) cap))
+            (t (let ((l0 (strbuf-len sb))) (m-sb-push-esc-loop sb s 0 n (fx- cap l0) t))))))
+
+  ;; Continuation variant of m-sb-push-str guarding abort sentinel <= 2 and enforcing cap.
+  (def m-sb-push-str-c ((sb !strbuf) (s str) (cap i64)) -> !strbuf
+    (let ((n (len s)) (l0 (strbuf-len sb)))
+      (cond ((fx<= l0 2) sb) ((fx= n 0) sb) ((fx> n (fx- cap l0)) (m-sb-err-cap sb)) (t (strbuf-push-str! sb s)))))
+
+  ;; Continuation variant of m-sb-push-escaped guarding abort sentinel <= 2 and enforcing cap.
+  (def m-sb-push-esc-c ((sb !strbuf) (s str) (cap i64)) -> !strbuf
+    (let ((l0 (strbuf-len sb)) (n (len s)))
+      (cond ((or (fx<= l0 2) (fx= n 0)) sb) ((fx= n 1) (m-sb-push-esc-byte sb (byte s 0) cap))
+            (t (m-sb-push-esc-loop sb s 0 n (fx- cap l0) t)))))
+
+  ;; Unbounded SIMD HTML escape loop for m-escape-html-simd.
+  (def- m-escape-html-loop ((sb !strbuf) (s str) (i i64) (n i64)) -> !strbuf
+    (if (fx>= i n) sb
+      (let* ((h0 (bytes-find-html-special s i)) (j (if (or (fx< h0 0) (fx> h0 n)) n h0))
+             ((sb1 !strbuf) (if (fx> j i) (strbuf-push-slice! sb s i j) sb)))
+        (if (fx>= j n) sb1 (m-escape-html-loop (strbuf-push-str! sb1 (m-html-entity (byte s j))) s (fx+ j 1) n)))))
+
+  ;; Escapes HTML-significant characters (&, <, >, ", ') via SIMD scan (zero-copy when clean).
+  (def m-escape-html-simd ((s str)) -> str
+    (let ((h0 (bytes-find-html-special s 0)))
+      (if (fx< h0 0) s
+        (let* ((n (len s)) ((sb !strbuf) (strbuf-new (fx+ n 8)))
+               ((sb1 !strbuf) (if (fx> h0 0) (strbuf-push-slice! sb s 0 h0) sb)))
+          (strbuf-to-str (m-escape-html-loop (strbuf-push-str! sb1 (m-html-entity (byte s h0))) s (fx+ h0 1) n))))))
+
+  ;; Pure CRLF/CR->LF and NUL->U+FFFD normalizer without catch-return; clears sb to len 0 on > 64 MiB.
+  (def- m-normalize-loop ((sb !strbuf) (s str) (i i64) (n i64) (rem i64) (cr i64) (nul i64)) -> !strbuf
+    (if (fx>= i n) sb
+      (let* ((cr1 (if (and (fx>= cr 0) (fx< cr i)) (bytes-find-byte-in s i n 13) cr))
+             (nul1 (if (and (fx>= nul 0) (fx< nul i)) (bytes-find-byte-in s i n 0) nul))
+             (j (cond ((and (fx>= cr1 0) (fx>= nul1 0)) (if (fx< cr1 nul1) cr1 nul1))
+                      ((fx>= cr1 0) cr1) ((fx>= nul1 0) nul1) (t n)))
+             (span (fx- j i)))
+        (if (fx> span rem) (strbuf-clear! sb)
+          (let* (((sb1 !strbuf) (if (fx> span 0) (strbuf-push-slice! sb s i j) sb)) (rem1 (fx- rem span)))
+            (cond
+              ((fx>= j n) sb1)
+              ((fx= (byte s j) 13)
+               (if (fx< rem1 1) (strbuf-clear! sb1)
+                 (let ((nxt (if (and (fx< (fx+ j 1) n) (fx= (byte s (fx+ j 1)) 10)) (fx+ j 2) (fx+ j 1))))
+                   (m-normalize-loop (strbuf-push-byte! sb1 10) s nxt n (fx- rem1 1) cr1 nul1))))
+              ((fx< rem1 3) (strbuf-clear! sb1))
+              (t (m-normalize-loop (strbuf-push-str! sb1 (encode-utf8-cp 65533)) s (fx+ j 1) n (fx- rem1 3) cr1 nul1))))))))
+
+  ;; Normalizes line endings to LF and NUL to U+FFFD (zero-copy when clean); returns (values norm ok?).
+  (def m-normalize-input ((s str)) -> (values str bool)
+    (let* ((n (len s)) (cr (bytes-find-byte-in s 0 n 13)) (nul (bytes-find-byte-in s 0 n 0)))
+      (if (and (fx< cr 0) (fx< nul 0)) (values s t)
+        (let (((sb !strbuf) (m-normalize-loop (strbuf-new n) s 0 n (hard-max-output-bytes) cr nul)))
+          (if (fx= (strbuf-len sb) 0) (values "" nil) (values (strbuf-to-str sb) t)))))))

@@ -231,7 +231,20 @@
       (assert-equal "sjson 4000 \\uXXXX ok" 'ok (car r-u4k))
       (assert-equal "sjson 4000 \\uXXXX value" (rep "A" 4000) (cdr r-u4k))
       (assert-equal "sjson 1500 surrogate pairs ok" 'ok (car r-sp))
-      (assert-equal "sjson 1500 surrogate pairs len" 6000 (len (cdr r-sp))))))
+      (assert-equal "sjson 1500 surrogate pairs len" 6000 (len (cdr r-sp))))
+    ;; Wasm32 --wasm-compact O(1)-stack regressions: depth-128 arrays & objects parse, parse-unique, and stringify cleanly.
+    (let* ((a128 (cat (rep "[" 128) "1" (rep "]" 128)))
+           (a129 (cat (rep "[" 129) "1" (rep "]" 129)))
+           (o128 (cat (rep "{\"a\":" 128) "1" (rep "}" 128)))
+           (o129 (cat (rep "{\"a\":" 129) "1" (rep "}" 129)))
+           (ra (json/parse a128))
+           (ro (json/parse-unique o128)))
+      (assert-equal "depth-128 array parse ok" t (car ra))
+      (assert-equal "depth-128 array stringify roundtrip" a128 (json/stringify (cdr ra)))
+      (assert-equal "depth-129 array parse rejected" nil (car (json/parse a129)))
+      (assert-equal "depth-128 object parse-unique ok" t (car ro))
+      (assert-equal "depth-128 object stringify roundtrip" o128 (json/stringify (cdr ro)))
+      (assert-equal "depth-129 object parse rejected" nil (car (json/parse o129))))))
 
 ;; Runs every regression and returns the success marker.
 (def main () (!io !try)

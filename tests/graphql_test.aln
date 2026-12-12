@@ -582,21 +582,47 @@
     (cat "{a(x:" (strbuf-to-str open) "1" (strbuf-to-str close) ")}")
     (nested-gql-obj (fx- n 1) (strbuf-push-str! open "{k:") (strbuf-push-byte! close 125))))
 
-;; Verifies O(1)-stack parse, equality, validation, canonical print, and compact print on depth-508 input objects.
+;; Builds a depth-n nested selection set "{a {a ... {b} ...}}" for O(1)-stack validation testing.
+(def- nested-gql-sel ((n i64) (open !strbuf) (close !strbuf)) -> str
+  (if (fx<= n 0)
+    (cat (strbuf-to-str open) "{b}" (strbuf-to-str close))
+    (nested-gql-sel (fx- n 1) (strbuf-push-str! open "{a ") (strbuf-push-byte! close 125))))
+
+;; Builds a depth-n nested GraphQL list type query "query Q($x: [[[...Int...]]]) { a }" for O(1)-stack p-type testing.
+(def- nested-gql-type ((n i64) (open !strbuf) (close !strbuf)) -> str
+  (if (fx<= n 0)
+    (cat "query Q($x: " (strbuf-to-str open) "Int!" (strbuf-to-str close) ") { a(v: $x) }")
+    (nested-gql-type (fx- n 1) (strbuf-push-byte! open 91) (strbuf-push-str! close "]!"))))
+
+;; Verifies O(1)-stack parse, equality, validation, canonical print, and compact print on depth-508 objects, selections, and list types.
 (def- deep-input-obj-tests () -> bool
   (let* ((o (g/gqlopts-with-max-depth (g/gql-default-opts) 512))
-         (src (nested-gql-obj 508 (strbuf-new 1600) (strbuf-new 600))))
-    (match (g/gql-parse-opts src o)
-      ((res/Err _) nil)
-      ((res/Ok doc)
-       (and (g/gql-equal? doc doc)
-            (null (g/gql-validate-opts doc o))
-            (match (g/gql-print doc)
-              ((res/Ok s) (match (g/gql-parse-opts s o) ((res/Ok d2) (g/gql-equal? doc d2)) (_ nil)))
-              (_ nil))
-            (match (g/gql-print-compact doc)
-              ((res/Ok s) (match (g/gql-parse-opts s o) ((res/Ok d2) (g/gql-equal? doc d2)) (_ nil)))
-              (_ nil)))))))
+         (src (nested-gql-obj 508 (strbuf-new 1600) (strbuf-new 600)))
+         (sel-src (nested-gql-sel 500 (strbuf-new 2048) (strbuf-new 600)))
+         (ty-src (nested-gql-type 500 (strbuf-new 600) (strbuf-new 1200))))
+    (and
+      (match (g/gql-parse-opts src o)
+        ((res/Err _) nil)
+        ((res/Ok doc)
+         (and (g/gql-equal? doc doc)
+              (null (g/gql-validate-opts doc o))
+              (match (g/gql-print doc)
+                ((res/Ok s) (match (g/gql-parse-opts s o) ((res/Ok d2) (g/gql-equal? doc d2)) (_ nil)))
+                (_ nil))
+              (match (g/gql-print-compact doc)
+                ((res/Ok s) (match (g/gql-parse-opts s o) ((res/Ok d2) (g/gql-equal? doc d2)) (_ nil)))
+                (_ nil)))))
+      (match (g/gql-parse-opts sel-src o)
+        ((res/Err _) nil)
+        ((res/Ok doc) (and (g/gql-equal? doc doc) (null (g/gql-validate-opts doc o)))))
+      (match (g/gql-parse-opts ty-src o)
+        ((res/Err _) nil)
+        ((res/Ok doc)
+         (and (g/gql-equal? doc doc)
+              (null (g/gql-validate-opts doc o))
+              (match (g/gql-print doc)
+                ((res/Ok s) (match (g/gql-parse-opts s o) ((res/Ok d2) (g/gql-equal? doc d2)) (_ nil)))
+                (_ nil))))))))
 
 ;; Runs every group and names the first failing one.
 (def main () -> str

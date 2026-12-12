@@ -215,15 +215,27 @@
            (r-frag-names (cdr ds) (put seen name t) acc)))
         (_ (r-frag-names (cdr ds) seen acc)))))
 
-  ;; KnownFragmentNames over one selection set: every spread of an undefined fragment is an error.
-  (def- r-known-sels ((sels (list ast/GSel)) (info FragInfo) (acc (list str))) -> (list str)
+  ;; Self-tail-recursive KnownFragmentNames walker over explicit selection-set worklist (O(1) Wasm32 stack).
+  (def- r-known-sels-work ((sels (list ast/GSel)) (stk (list (list ast/GSel))) (info FragInfo) (acc (list str))) -> (list str)
     (if (null sels)
-      acc
-      (r-known-sels (cdr sels) info
+      (if (null stk) acc (r-known-sels-work (car stk) (cdr stk) info acc))
+      (let ((rest (cdr sels)))
         (match (car sels)
-          ((ast/SField _ _ _ _ sub) (r-known-sels sub info acc))
-          ((ast/SSpread name _) (if (has info name) acc (cons (verr "KnownFragmentNames" (cat "Unknown fragment " (qn name) ".")) acc)))
-          ((ast/SInline _ _ sub) (r-known-sels sub info acc))))))
+          ((ast/SField _ _ _ _ sub)
+           (if (null sub)
+             (r-known-sels-work rest stk info acc)
+             (r-known-sels-work sub (if (null rest) stk (cons rest stk)) info acc)))
+          ((ast/SSpread name _)
+           (r-known-sels-work rest stk info
+             (if (has info name) acc (cons (verr "KnownFragmentNames" (cat "Unknown fragment " (qn name) ".")) acc))))
+          ((ast/SInline _ _ sub)
+           (if (null sub)
+             (r-known-sels-work rest stk info acc)
+             (r-known-sels-work sub (if (null rest) stk (cons rest stk)) info acc)))))))
+
+  ;; KnownFragmentNames over one selection set in O(1) call stack: every spread of an undefined fragment is an error.
+  (def- r-known-sels ((sels (list ast/GSel)) (info FragInfo) (acc (list str))) -> (list str)
+    (r-known-sels-work sels nil info acc))
 
   ;; KnownFragmentNames over every operation and fragment.
   (def- r-known ((ds (list ast/GDef)) (info FragInfo) (acc (list str))) -> (list str)
