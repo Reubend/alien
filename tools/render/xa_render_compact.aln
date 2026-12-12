@@ -273,6 +273,30 @@
            (xar-compact-qq-ctx (cdr expr) depth bound stbl mod-ctx)))))
 
 ;; AST-level compact canonicalizer rewriting exact aliases (`mv-let`->`bind`, 0-arg `make-map`->`map`,
+;; Strip any leading `mod/` prefix from a symbol name so qualified `lib/macros.aln` binders are recognized.
+(def- xar-compact-base-name ((s str)) -> str
+  (let ((n (len s)))
+    (xar-compact-base-name-loop s (fx- n 1) n)))
+
+;; Tail-recursive backward scan for `/` in `xar-compact-base-name`.
+(def- xar-compact-base-name-loop ((s str) (i i64) (n i64)) -> str
+  (cond
+    ((fx< i 0) s)
+    ((fx= (byte s i) 47) (sub s (fx+ i 1) n))
+    (t (xar-compact-base-name-loop s (fx- i 1) n))))
+
+;; Rewrite `let-some` / `let-result` (both standard and 2-ctor forms) with sequential `let*` scoping.
+(def- xar-compact-let-adt-ctx (hd args bound stbl mod-ctx)
+  (cond
+    ((and (pairp args) (pairp (car args)) (pairp (car (car args))) (xar-proper-list-p (car args)))
+     (bind (bnds2 bound2) (xar-compact-letstar-bnds-ctx (car args) bound stbl mod-ctx nil)
+       (cons hd (cons bnds2 (xar-compact-expr-list-ctx (cdr args) bound2 stbl mod-ctx nil)))))
+    ((and (pairp args) (pairp (cdr args)) (xar-proper-list-p (cadr args)))
+     (bind (bnds2 bound2) (xar-compact-letstar-bnds-ctx (cadr args) bound stbl mod-ctx nil)
+       (cons hd (cons (car args) (cons bnds2 (xar-compact-expr-list-ctx (cddr args) bound2 stbl mod-ctx nil))))))
+    (t (cons hd (xar-compact-expr-list-ctx args bound stbl mod-ctx nil)))))
+
+;; Canonicalize an expression AST by rewriting long-form builtins (`defun`->`def`, `mv-let`->`bind`,
 ;; `string-append`->`cat`, etc.) while respecting lexical shadowing.
 (def xar-compact-expr-ctx (expr bound stbl mod-ctx)
   (if (or (not (pairp expr)) (not (xar-proper-list-p expr)))
@@ -282,7 +306,8 @@
       (if (not (symbolp hd))
         (cons (xar-compact-expr-ctx hd bound stbl mod-ctx)
               (xar-compact-expr-list-ctx args bound stbl mod-ctx nil))
-        (let ((hn (str hd)))
+        (let* ((hn (str hd))
+               (bhn (xar-compact-base-name hn)))
           (cond
             ((xar-str-eq2 hn "quote" "__xa_vec_lit") expr)
             ((and (equal hn "quasiquote") (fx= (xar-proper-list-len args) 1))
@@ -301,9 +326,21 @@
              (bind (bnds2 bound2) (xar-compact-let-bnds-ctx (car args) bound bound stbl mod-ctx nil)
                (cons (if (equal hn "par-let") 'par-let 'let)
                      (cons bnds2 (xar-compact-expr-list-ctx (cdr args) bound2 stbl mod-ctx nil)))))
-            ((and (equal hn "let*") (pairp args) (xar-proper-list-p (car args)))
+            ((and (or (equal hn "let*") (equal bhn "let-ok") (equal bhn "and-let*"))
+                  (pairp args) (xar-proper-list-p (car args)))
              (bind (bnds2 bound2) (xar-compact-letstar-bnds-ctx (car args) bound stbl mod-ctx nil)
-               (cons 'let* (cons bnds2 (xar-compact-expr-list-ctx (cdr args) bound2 stbl mod-ctx nil)))))
+               (cons hd (cons bnds2 (xar-compact-expr-list-ctx (cdr args) bound2 stbl mod-ctx nil)))))
+            ((or (equal bhn "let-some") (equal bhn "let-result"))
+             (xar-compact-let-adt-ctx hd args bound stbl mod-ctx))
+            ((and (equal bhn "do-with") (pairp args) (pairp (cdr args)) (xar-proper-list-p (cadr args)))
+             (let ((bf2 (xar-compact-expr-ctx (car args) bound stbl mod-ctx)))
+               (bind (bnds2 bound2) (xar-compact-letstar-bnds-ctx (cadr args) bound stbl mod-ctx nil)
+                 (cons hd (cons bf2 (cons bnds2 (xar-compact-expr-list-ctx (cddr args) bound2 stbl mod-ctx nil)))))))
+            ((and (equal bhn "as->") (pairp args) (pairp (cdr args)))
+             (let* ((e2 (xar-compact-expr-ctx (car args) bound stbl mod-ctx))
+                    (nm (cadr args))
+                    (bound2 (xar-compact-bind-lhs nm bound)))
+               (cons hd (cons e2 (cons nm (xar-compact-expr-list-ctx (cddr args) bound2 stbl mod-ctx nil))))))
             ((and (equal hn "lambda") (pairp args))
              (let* ((params (car args))
                     (bound2 (xar-compact-bind-params params bound))
@@ -320,7 +357,7 @@
                                 (xar-compact-match-clauses-ctx (cdr args) bound stbl mod-ctx nil))))
             ((and (equal hn "recv-match") (pairp args))
              (cons 'recv-match (xar-compact-recv-clauses-ctx args bound stbl mod-ctx nil)))
-            ((and (or (equal hn "if-some") (equal hn "when-some"))
+            ((and (or (equal bhn "if-some") (equal bhn "when-some") (equal bhn "if-let") (equal bhn "when-let"))
                   (pairp args) (pairp (car args)) (pairp (cdr (car args))))
              (let* ((bnd (car args))
                     (lhs (car bnd))
@@ -328,7 +365,7 @@
                     (nbnd (cons lhs (cons rhs2 (cddr bnd))))
                     (bound2 (xar-compact-bind-lhs lhs bound))
                     (rest (cdr args)))
-               (if (and (equal hn "if-some") (pairp rest) (pairp (cdr rest)))
+               (if (and (or (equal bhn "if-some") (equal bhn "if-let")) (pairp rest) (pairp (cdr rest)))
                  (cons hd (cons nbnd
                             (cons (xar-compact-expr-ctx (car rest) bound2 stbl mod-ctx)
                                   (cons (xar-compact-expr-ctx (cadr rest) bound stbl mod-ctx)
@@ -1104,12 +1141,15 @@
                    (pctx (cond
                            ((eq (at par 5) 'ret-ty) nil)
                            ((and (eq pk 'rec-field) (eq fk 'pat)) nil)
+                           ((and (eq pk 'let-adt) (eq fk 'bnds-star) (eq (at fr 5) 'atom-pair)) 'need-bnds)
+                           ((and (eq pk 'let-adt) (eq fk 'bnds-star)) nil)
                            (t (at par 5))))
                    (pqq (at par 6))
                    (nb (cond
                          ((and (eq fk 'params) (not (eq pk 'bind))) fextra)
                          ((and (eq fk 'bnd) (eq pk 'bnds-star)) fextra)
-                         ((and (xar-cs-m-sym-in fk bnds bnds-star) (xar-cs-m-sym-in pk let par-let let*)) fextra)
+                         ((and (eq fk 'bnds-star) (eq pk 'let-adt) (eq (at fr 5) 'atom-pair)) pbound)
+                         ((and (xar-cs-m-sym-in fk bnds bnds-star) (xar-cs-m-sym-in pk let par-let let* let-adt do-with)) fextra)
                          ((and (eq fk 'pat) (eq pk 'match-cl)) fextra)
                          (t pbound)))
                    (ne (cond
@@ -1163,6 +1203,10 @@
                   ((and (or (eq fk 'let) (eq fk 'par-let)) (fx= fidx 1))
                    (vec 'bnds 0 1 fbound fbound nil 0))
                   ((and (eq fk 'let*) (fx= fidx 1))
+                   (vec 'bnds-star 0 1 fbound fbound nil 0))
+                  ((and (eq fk 'let-adt) (or (fx= fidx 1) (eq fctx 'need-bnds)))
+                   (vec 'bnds-star 0 1 fbound fbound nil 0))
+                  ((and (eq fk 'do-with) (fx= fidx 2))
                    (vec 'bnds-star 0 1 fbound fbound nil 0))
                   ((and (or (eq fk 'if-some) (eq fk 'when-some)) (fx= fidx 1))
                    (vec 'bnd 0 0 fbound fbound nil 0))
@@ -1269,7 +1313,7 @@
                   (values (cons (xar-cs-bump fr) rem) span-start out)
                   (let* ((nextra (put fextra nm t))
                          (nbound (if (eq fk 'bnds-star) nextra fbound)))
-                    (values (cons (vec fk (fx+ fidx 1) fq nbound nextra fctx fqq) rem)
+                    (values (cons (vec fk (fx+ fidx 1) fq nbound nextra 'atom-pair fqq) rem)
                             span-start out)))))
              ((or (eq fk 'pat) (eq fk 'rec-field))
               (values (cons (xar-cs-step-pat-frame src i end fr) rem) span-start out))
@@ -1303,6 +1347,12 @@
                (values (cons (xar-cs-bump fr) rem) span-start out)
                (values (cons (vec fk 1 0 (put fbound nm t) fextra fctx 0) rem)
                        span-start out))))
+          ((and (eq fk 'as-arrow) (fx= fidx 2))
+           (let ((nm (xar-cs-bindable-sym src i end)))
+             (if (null nm)
+               (values (cons (xar-cs-bump fr) rem) span-start out)
+               (values (cons (vec fk 3 0 (put fbound nm t) fextra fctx 0) rem)
+                       span-start out))))
           ((and (eq fk 'case-cl) (fx= fidx 0))
            (values (cons (xar-cs-bump fr) rem) span-start out))
           ((and (or (eq fk 'defun) (eq fk 'lambda)) (eq fctx 'ret-ty))
@@ -1313,8 +1363,9 @@
              (values (cons (vec fk (fx+ fidx 1) 0 fbound fextra 'ret-ty 0) rem) span-start out)
              (values (cons (xar-cs-bump fr) rem) span-start out)))
           ((and (eq fk 'expr) (fx= fidx 0))
-           (let ((hn (xar-cs-decode-sym src i end))
-                 (is-bar (xar-cs-bar-tok-p src i end)))
+           (let* ((hn (xar-cs-decode-sym src i end))
+                  (bhn (xar-compact-base-name hn))
+                  (is-bar (xar-cs-bar-tok-p src i end)))
              (cond
                ((xar-pjtr-m-str-in hn "quote" "export" "import" ":type")
                 (values (cons (vec fk 1 1 fbound fextra nil 0) rem) span-start out))
@@ -1331,25 +1382,31 @@
                              (and (fx< nxt n) (fx= (at src nxt) 41))))
                     (values (cons nfr rem) end (xar-cs-emit src span-start i "map" out))
                     (values (cons nfr rem) span-start out))))
-               ((xar-pjtr-m-str-in hn "defun" "def" "defun-local" "def-" "defmacro"
-                  "lambda" "let" "par-let" "let*" "mv-let" "bind"
-                  "if-some" "when-some" "if-match" "when-match"
-                  "case" "match" "recv-match" "defstruct" "struct" "data" "type")
-                (let* ((nfr (xar-pjtr-m-str-case hn
-                              (("defun" "def" "defun-local" "def-" "defmacro") (vec 'defun 1 0 fbound fextra nil 0))
-                              ("lambda" (vec 'lambda 1 0 fbound fextra nil 0))
-                              ("let" (vec 'let 1 0 fbound fextra nil 0))
-                              ("par-let" (vec 'par-let 1 0 fbound fextra nil 0))
-                              ("let*" (vec 'let* 1 0 fbound fextra nil 0))
-                              (("mv-let" "bind") (vec 'bind 1 0 fbound fbound nil 0))
-                              ("if-some" (vec 'if-some 1 0 fbound fbound nil 0))
-                              ("when-some" (vec 'when-some 1 0 fbound fbound nil 0))
-                              ("if-match" (vec 'if-match 1 0 fbound fbound nil 0))
-                              ("when-match" (vec 'when-match 1 0 fbound fbound nil 0))
-                              ("case" (vec 'case 1 0 fbound fextra nil 0))
-                              ("match" (vec 'match 1 0 fbound fextra nil 0))
-                              ("recv-match" (vec 'recv-match 1 0 fbound fextra nil 0))
-                              (else (vec 'struct 1 1 fbound fextra nil 0))))
+               ((or (xar-pjtr-m-str-in hn "defun" "def" "defun-local" "def-" "defmacro"
+                      "lambda" "let" "par-let" "let*" "mv-let" "bind"
+                      "if-some" "when-some" "if-match" "when-match"
+                      "case" "match" "recv-match" "defstruct" "struct" "data" "type")
+                    (xar-pjtr-m-str-in bhn "if-let" "when-let" "let-ok" "and-let*" "let-some" "let-result" "do-with" "as->"))
+                (let* ((nfr (xar-pjtr-m-str-case bhn
+                              (("if-let" "if-some") (vec 'if-some 1 0 fbound fbound nil 0))
+                              (("when-let" "when-some") (vec 'when-some 1 0 fbound fbound nil 0))
+                              (("let*" "let-ok" "and-let*") (vec 'let* 1 0 fbound fextra nil 0))
+                              (("let-some" "let-result") (vec 'let-adt 1 0 fbound fextra nil 0))
+                              ("do-with" (vec 'do-with 1 0 fbound fextra nil 0))
+                              ("as->" (vec 'as-arrow 1 0 fbound fextra nil 0))
+                              (else
+                                (xar-pjtr-m-str-case hn
+                                  (("defun" "def" "defun-local" "def-" "defmacro") (vec 'defun 1 0 fbound fextra nil 0))
+                                  ("lambda" (vec 'lambda 1 0 fbound fextra nil 0))
+                                  ("let" (vec 'let 1 0 fbound fextra nil 0))
+                                  ("par-let" (vec 'par-let 1 0 fbound fextra nil 0))
+                                  (("mv-let" "bind") (vec 'bind 1 0 fbound fbound nil 0))
+                                  ("if-match" (vec 'if-match 1 0 fbound fbound nil 0))
+                                  ("when-match" (vec 'when-match 1 0 fbound fbound nil 0))
+                                  ("case" (vec 'case 1 0 fbound fextra nil 0))
+                                  ("match" (vec 'match 1 0 fbound fextra nil 0))
+                                  ("recv-match" (vec 'recv-match 1 0 fbound fextra nil 0))
+                                  (else (vec 'struct 1 1 fbound fextra nil 0))))))
                        (rep (if is-bar
                               nil
                               (xar-pjtr-m-str-case hn

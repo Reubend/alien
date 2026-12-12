@@ -1817,6 +1817,66 @@
          (f8 (chk (fx= (at r-mut 0) 0) "tools/scripts/alien-games-mutator-srv.aln passes alien-fmt --check" f7)))
     f8))
 
+;; Verify alien-render --lang compact macro binder shadowing, alien-opt output path aliasing refusal,
+;; and build-xcframework / build-android-aar symlinked ancestor directory refusal.
+(def- run-tools-alias-shadow-group ((alien-render str) (alien-opt str) (alien-run str) (tdir str)
+                                    (env-base (list any)) (fail i64)) -> i64 (!io !fs !exec !try)
+  (let* ((ad (sh/path-join tdir "alias_shadow"))
+         (sreal (sh/path-join ad "sreal"))
+         (slink (sh/path-join ad "slink"))
+         (_m (and (sh/mkdir-p sreal) (sh/exec-cmd (list "/bin/ln" "-s" sreal slink) "")))
+         (cmp-p (sh/path-join ad "macro_shadow.aln"))
+         (_wc (write-file cmp-p
+                (cat "(def f1 ((x (? i64))) -> i64 (if-let (string-append x) (string-append 1) (string-append \"a\" \"b\")))\n"
+                     "(def f2 ((x (? i64))) -> i64 (when-let (string-append x) (string-append 1)))\n"
+                     "(def f3 ((x any)) -> i64 (let-some ((string-append x)) (string-append 1)))\n"
+                     "(def f4 ((x any)) -> i64 (m/let-some (MySome MyNone) ((string-append x)) (string-append 1)))\n"
+                     "(def f5 ((x any)) -> i64 (let-result ((string-append x)) (string-append 1)))\n"
+                     "(def f6 ((x any)) -> i64 (do-with mb ((string-append x)) (string-append 1)))\n"
+                     "(def f7 ((x i64)) -> i64 (as-> x string-append (string-append 1)))\n")))
+         (r-cmp (sh/exec-env env-base (list alien-render "--lang" "compact" cmp-p) ""))
+         (co (at r-cmp 1))
+         (f1 (chk (and (fx= (at r-cmp 0) 0)
+                       (s/contains co "(if-let (string-append x) (string-append 1) (cat \"a\" \"b\"))")
+                       (s/contains co "(when-let (string-append x) (string-append 1))")
+                       (s/contains co "(let-some ((string-append x)) (string-append 1))")
+                       (s/contains co "(m/let-some (MySome MyNone) ((string-append x)) (string-append 1))")
+                       (s/contains co "(let-result ((string-append x)) (string-append 1))")
+                       (s/contains co "(do-with mb ((string-append x)) (string-append 1))")
+                       (s/contains co "(as-> x string-append (string-append 1))"))
+                  "alien-render --lang compact preserves macro binder shadowing across lib/macros.aln forms" fail))
+         (opt-in (sh/path-join ad "opt_in.aln"))
+         (laws-in (sh/path-join ad "laws.aln"))
+         (_wo (and (write-file opt-in "(def f ((x i64)) -> i64 (+ x 0))\n") (write-file laws-in "()\n")))
+         (same-a (sh/path-join ad "same.out"))
+         (same-b (cat ad "/./same.out"))
+         (r-o1 (sh/exec-env env-base (list alien-opt "--file" opt-in "--out" opt-in) ""))
+         (r-o2 (sh/exec-env env-base (list alien-opt "--file" opt-in "--emit-lean-proof" opt-in) ""))
+         (r-o3 (sh/exec-env env-base (list alien-opt "--file" opt-in "--laws" laws-in "--out" laws-in) ""))
+         (r-o4 (sh/exec-env env-base (list alien-opt "--file" opt-in "--out" same-a "--emit-lean-proof" same-b) ""))
+         (f2 (chk (and (not (fx= (at r-o1 0) 0)) (s/contains (combined-out r-o1) "refusing to overwrite input file")
+                       (not (fx= (at r-o2 0) 0)) (s/contains (combined-out r-o2) "refusing to overwrite input file")
+                       (not (fx= (at r-o3 0) 0)) (s/contains (combined-out r-o3) "refusing to overwrite laws file")
+                       (not (fx= (at r-o4 0) 0)) (s/contains (combined-out r-o4) "must not refer to the same file"))
+                  "alien-opt refuses output path aliasing against input, laws, and --emit-lean-proof" f1))
+         (r-xc1 (sh/exec-env env-base (list alien-run "--lib-dir" "lib" "tools/scripts/build-xcframework.aln"
+                                            "--file" opt-in "--name" "Demo" "--out" (sh/path-join slink "xcf") "--plan-only") ""))
+         (r-xc2 (sh/exec-env env-base (list alien-run "--lib-dir" "lib" "tools/scripts/build-xcframework.aln"
+                                            "--file" opt-in "--name" "Demo" "--out" (sh/path-join ad "xcf_ok")
+                                            "--emit-swift-package" (sh/path-join slink "spm") "--plan-only") ""))
+         (r-aa1 (sh/exec-env env-base (list alien-run "--lib-dir" "lib" "tools/scripts/build-android-aar.aln"
+                                            "--file" opt-in "--package" "com.example.demo" "--name" "Demo"
+                                            "--out" (sh/path-join slink "demo.aar")) ""))
+         (r-aa2 (sh/exec-env env-base (list alien-run "--lib-dir" "lib" "tools/scripts/build-android-aar.aln"
+                                            "--file" opt-in "--package" "com.example.demo" "--name" "Demo"
+                                            "--out" (sh/path-join ad "demo.aar") "--emit-gradle" (sh/path-join slink "gr")) ""))
+         (f3 (chk (and (not (fx= (at r-xc1 0) 0)) (s/contains (combined-out r-xc1) "symlink")
+                       (not (fx= (at r-xc2 0) 0)) (s/contains (combined-out r-xc2) "symlink")
+                       (not (fx= (at r-aa1 0) 0)) (s/contains (combined-out r-aa1) "symlink")
+                       (not (fx= (at r-aa2 0) 0)) (s/contains (combined-out r-aa2) "symlink"))
+                  "build-xcframework and build-android-aar refuse symlinked ancestor directories" f2)))
+    f3))
+
 ;; Entry point creating an isolated scratch directory and executing the CLI/tool regression groups.
 (def xa-cli-main () (!io !fs !exec !try)
   (let* ((b-env (env-nonempty "BUILD" "build"))
@@ -1886,6 +1946,7 @@
              (f38 (run-check-only-group alien tdir env-base f37))
              (f39 (run-tools-audit-regress-group alien-fmt alien-render alien-opt alien-lean alien-run tdir env-base f38))
              (f40 (run-tools-script-hardening-group alien-eval alien-fmt alien-run tdir env-base f39))
+             (f41 (run-tools-alias-shadow-group alien-render alien-opt alien-run tdir env-base f40))
              (_uw (sh/exec-cmd (list "chmod" "-R" "u+w" "--" tdir) ""))
              (_rm (sh/rm-rf tdir)))
-        (if (fx= f40 0) 0 1)))))
+        (if (fx= f41 0) 0 1)))))

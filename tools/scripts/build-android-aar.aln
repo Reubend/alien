@@ -173,16 +173,41 @@
   (let ((r (xa-try (lambda () -> bool (sh/symlink-p p)))))
     (and (eq (at r 0) 'ok) (eq (at r 1) t))))
 
+;; Walk every prefix component of `p` via `sys-lstat`, returning true if any prefix is a symlink or fails lstat.
+(def- symlink-prefix-loop ((p str) (i i64) (n i64)) -> bool (!fs-ro !try)
+  (cond
+    ((fx> i n) nil)
+    ((and (fx< i n) (not (fx= (byte p i) 47)))
+     (symlink-prefix-loop p (fx+ i 1) n))
+    (t
+     (let ((pfx (sub p 0 i)))
+       (if (or (fx= (len pfx) 0) (equal pfx ".") (equal pfx ".."))
+         (symlink-prefix-loop p (fx+ i 1) n)
+         (let ((lr (xa-try (lambda () (sys-lstat pfx)))))
+           (if (not (and (vecp lr) (eq (at lr 0) 'ok)))
+             t
+             (let ((st (at lr 1)))
+               (if (and (not (null st)) (fx= (fxand (nth 2 st) 61440) 40960))
+                 t
+                 (symlink-prefix-loop p (fx+ i 1) n))))))))))
+
+;; True when `p` or any existing ancestor directory of `p` is a symbolic link (fails closed on lstat errors).
+(def- symlink-ancestor-p ((p str)) -> bool (!fs-ro !try)
+  (let ((n (len p)))
+    (if (fx= n 0)
+      nil
+      (symlink-prefix-loop p (if (fx= (byte p 0) 47) 1 0) n))))
+
 ;; Validate the --out path so packaging never clobbers an existing directory or symlink.
 (def- validate-out-path ((out str) (name str)) -> (? str) (!fs-ro !try)
   (let ((aar (if (s/ends-with out ".aar") out (sh/path-join out (cat name ".aar")))))
     (cond
-      ((try-symlink-p out) "--out must not be a symlink")
+      ((symlink-ancestor-p out) "--out must not be a symlink or traverse a symlinked directory")
       ((and (s/ends-with out ".aar") (try-dir-p out))
        "--out ends with .aar but already exists as a directory")
       ((and (not (s/ends-with out ".aar")) (try-exists-p out) (not (try-dir-p out)))
        "--out exists as a non-directory file (use a .aar suffix or a directory path)")
-      ((try-symlink-p aar) "resolved .aar output path must not be a symlink")
+      ((symlink-ancestor-p aar) "resolved .aar output path must not be a symlink or traverse a symlinked directory")
       ((try-dir-p aar) "resolved .aar output path already exists as a directory")
       (t nil))))
 
@@ -219,12 +244,12 @@
        "--gc-size must be a positive integer byte count (<= 15 digits)")
       ((and (not (null gr)) (not (path-safe-p gr)))
        "--emit-gradle must be a safe path without '..' traversal")
-      ((and (not (null gr)) (try-symlink-p gr))
-       "--emit-gradle must not be a symlink")
+      ((and (not (null gr)) (symlink-ancestor-p gr))
+       "--emit-gradle must not be a symlink or traverse a symlinked directory")
       ((and (not (null src)) (not (path-safe-p src)))
        "--emit-sources must be a safe path without '..' traversal")
-      ((and (not (null src)) (try-symlink-p src))
-       "--emit-sources must not be a symlink")
+      ((and (not (null src)) (symlink-ancestor-p src))
+       "--emit-sources must not be a symlink or traverse a symlinked directory")
       ((and (not (null (get opts "lib-dir"))) (not (path-safe-p (get opts "lib-dir"))))
        "--lib-dir must be a safe path without '..' traversal")
       ((and (not (null (get opts "ndk"))) (not (path-safe-p (get opts "ndk"))))
@@ -1350,23 +1375,25 @@
       (let ((work (sh/mktemp-dir "alien-aar-")))
         (if (null work)
           (progn (print-err "error: failed to create temporary working directory") 1)
-          (let* ((probe-obj (sh/path-join work (if acr-p "hdr_probe.o" "arm64-v8a.o")))
-                 (reuse-arm64 (if acr-p "" probe-obj))
-                 (hdr-path (sh/path-join work (cat lower ".h")))
-                 (rc (sh/exec-cmd (alien-compile-argv alien opts "aarch64-linux-android" probe-obj hdr-path nil) ""))
-                 (exit-code
-                   (if (not (and (fx= (at rc 0) 0) (sh/file-p hdr-path)))
-                     (progn (print-err (cat "error: alien header compile failed: " (s/trim (cat (at rc 1) (at rc 2))))) 1)
-                     (let* ((hdr-text (read-file hdr-path))
-                            (parsed (parse-header hdr-text pfx)))
-                       (if (eq (car parsed) 'err)
-                         (progn (print-err (cat "error: header parse failed: " (cdr parsed))) 1)
-                         (let ((bound (bind-methods (cdr parsed) pkg cls)))
-                           (if (eq (car bound) 'err)
-                             (progn (print-err (cat "error: JNI binding failed: " (cdr bound))) 1)
-                             (finish-build alien opts abis api pkg cls lower pfx work reuse-arm64 hdr-text (cdr bound)))))))))
-            (sh/rm-rf work)
-            exit-code))))))
+          (let* ((res (xa-try (lambda () -> i64
+                                (let* ((probe-obj (sh/path-join work (if acr-p "hdr_probe.o" "arm64-v8a.o")))
+                                       (reuse-arm64 (if acr-p "" probe-obj))
+                                       (hdr-path (sh/path-join work (cat lower ".h")))
+                                       (rc (sh/exec-cmd (alien-compile-argv alien opts "aarch64-linux-android" probe-obj hdr-path nil) "")))
+                                  (if (not (and (fx= (at rc 0) 0) (sh/file-p hdr-path)))
+                                    (progn (print-err (cat "error: alien header compile failed: " (s/trim (cat (at rc 1) (at rc 2))))) 1)
+                                    (let* ((hdr-text (read-file hdr-path))
+                                           (parsed (parse-header hdr-text pfx)))
+                                      (if (eq (car parsed) 'err)
+                                        (progn (print-err (cat "error: header parse failed: " (cdr parsed))) 1)
+                                        (let ((bound (bind-methods (cdr parsed) pkg cls)))
+                                          (if (eq (car bound) 'err)
+                                            (progn (print-err (cat "error: JNI binding failed: " (cdr bound))) 1)
+                                            (finish-build alien opts abis api pkg cls lower pfx work reuse-arm64 hdr-text (cdr bound)))))))))))
+                 (_rm (sh/rm-rf work)))
+            (if (eq (at res 0) 'ok)
+              (at res 1)
+              (progn (print-err (cat "error: build failed: " (str (at res 1)))) 1))))))))
 
 ;; CLI entry point: parse and validate arguments before running the Android AAR packager.
 (def xa-cli-main () -> i64 (!io !fs !fs-ro !exec !try)
