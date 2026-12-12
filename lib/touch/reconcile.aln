@@ -1923,40 +1923,46 @@
   ;; Direct non-failing snapshot recovery reset (renumbers 1..N, zero layout)
   ;; ---------------------------------------------------------------------------
 
-  ;; Convert a committed MountedNode back into a LayoutNode with rebased scroll_gen=0.
-  (def- mounted-to-recovery-layout ((mn MountedNode)) -> lay/LayoutNode
+  ;; Build a leaf recovery LayoutNode shell from a committed MountedNode with rebased scroll_gen=0.
+  (def- recovery-shell ((mn MountedNode)) -> lay/LayoutNode
     (let* ((is-tf (= (mountednode-kind mn) (p/AM-VIEW-TEXT-FIELD)))
-           (pi0 (if is-tf
-                  (filter-out-prop-i32 (mountednode-props-i32 mn) (p/AM-PROP-TEXT-REV) nil)
+           (pi0 (if is-tf (filter-out-prop-i32 (mountednode-props-i32 mn) (p/AM-PROP-TEXT-REV) nil)
                   (mountednode-props-i32 mn)))
-           (vn (ui/make-vnode (mountednode-kind mn) (mountednode-key mn)
-                              (ui/default-style) pi0 (mountednode-props-str mn)
-                              (mountednode-binds mn) nil (res/None) (res/None)))
+           (vn (ui/make-vnode (mountednode-kind mn) (mountednode-key mn) (ui/default-style) pi0
+                              (mountednode-props-str mn) (mountednode-binds mn) nil (res/None) (res/None)))
            (lw1 (match (mountednode-list-window mn)
                   ((res/None) (res/None))
                   ((res/Some lw)
-                   (res/Some (lay/make-listwindowinfo
-                               (lay/listwindowinfo-list-id lw) (lay/listwindowinfo-total-items lw)
+                   (res/Some (lay/make-listwindowinfo (lay/listwindowinfo-list-id lw) (lay/listwindowinfo-total-items lw)
                                (lay/listwindowinfo-first-idx lw) (lay/listwindowinfo-end-idx lw)
                                (lay/listwindowinfo-item-h-q4 lw) (lay/listwindowinfo-content-h-q4 lw)
                                (lay/listwindowinfo-window-origin-y-q4 lw) (lay/listwindowinfo-restore-scroll-y-q4 lw)
-                               0 (lay/listwindowinfo-jump-seq lw) (lay/listwindowinfo-max-scroll lw) nil 0)))))
-           (kids (map-mounted-recovery (mountednode-children mn) nil)))
-      (lay/make-layoutnode vn (mountednode-frame mn) kids lw1 (mountednode-scroll-info mn))))
+                               0 (lay/listwindowinfo-jump-seq lw) (lay/listwindowinfo-max-scroll lw) nil 0))))))
+      (lay/make-layoutnode vn (mountednode-frame mn) nil lw1 (mountednode-scroll-info mn))))
+
+  ;; Explicit-stack zipper converting a MountedNode subtree into a recovery LayoutNode in O(1) stack.
+  (def- recovery-loop ((cur MountedNode) (done (? lay/LayoutNode))
+                       (stk (list (tuple lay/LayoutNode (list MountedNode) (list lay/LayoutNode))))) -> lay/LayoutNode
+    (if (not (null done))
+      (if (null stk) done
+        (let* ((f (car stk)) (sh (at f 0)) (rem (at f 1)) (acc1 (cons done (at f 2))))
+          (if (null rem)
+            (recovery-loop cur (lay/make-layoutnode (lay/layoutnode-vnode sh) (lay/layoutnode-frame sh) (reverse acc1)
+                                                    (lay/layoutnode-list-window sh) (lay/layoutnode-scroll-info sh))
+                           (cdr stk))
+            (recovery-loop (car rem) nil (cons (vec sh (cdr rem) acc1) (cdr stk))))))
+      (let ((sh (recovery-shell cur)) (kids (mountednode-children cur)))
+        (if (null kids) (recovery-loop cur sh stk) (recovery-loop (car kids) nil (cons (vec sh (cdr kids) nil) stk))))))
+
+  ;; Convert a committed MountedNode back into a LayoutNode with rebased scroll_gen=0 (O(1) stack).
+  (def- mounted-to-recovery-layout ((mn MountedNode)) -> lay/LayoutNode
+    (recovery-loop mn nil nil))
 
   ;; Remove prop-id pid from PropI32 list.
   (def- filter-out-prop-i32 ((ps (list ui/PropI32)) (pid i64) (acc (list ui/PropI32))) -> (list ui/PropI32)
-    (cond
-      ((null ps) (reverse acc))
-      ((= (ui/propi32-prop-id (car ps)) pid)
-       (filter-out-prop-i32 (cdr ps) pid acc))
-      (t (filter-out-prop-i32 (cdr ps) pid (cons (car ps) acc)))))
-
-  ;; Convert a list of MountedNodes into recovery LayoutNodes.
-  (def- map-mounted-recovery ((cs (list MountedNode)) (acc (list lay/LayoutNode))) -> (list lay/LayoutNode)
-    (if (null cs)
-      (reverse acc)
-      (map-mounted-recovery (cdr cs) (cons (mounted-to-recovery-layout (car cs)) acc))))
+    (cond ((null ps) (reverse acc))
+          ((= (ui/propi32-prop-id (car ps)) pid) (filter-out-prop-i32 (cdr ps) pid acc))
+          (t (filter-out-prop-i32 (cdr ps) pid (cons (car ps) acc)))))
 
   ;; Convert committed presentation entries into recovery layout tuples.
   (def- map-pres-recovery ((ps (list MountedPresentEntry))

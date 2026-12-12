@@ -664,7 +664,9 @@
       (check "unrefreshed cookie no longer effective" (err? (s/session-cookie-open cc initial 1060)))
       (check "refreshed cookie valid past old expiry" (not (err? (s/session-cookie-open cc renewed 1099))))
       (check "refresh cannot extend absolute expiry" (err? (s/session-cookie-open cc renewed 1100)))
-      (check "refresh max-age bounded by absolute expiry" (contains? (or (tc/test-header (response active) "Set-Cookie") "") "Max-Age=41")))))
+      (check "refresh max-age bounded by absolute expiry" (contains? (or (tc/test-header (response active) "Set-Cookie") "") "Max-Age=41"))
+      (check "page-new near I61_MAX avoids 61-bit fixnum wrap"
+        (fx= (core/page-total-pages (core/page-new nil 1 10 1152921504606846975 nil)) 115292150460684698)))))
 
 (def main () -> i64
   (if (and (params-tests) (header-method-tests) (view-tests) (session-tests) (route-tests) (redirect-accept-tests)

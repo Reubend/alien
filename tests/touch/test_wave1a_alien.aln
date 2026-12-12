@@ -1467,7 +1467,34 @@
            ((res/Ok ro1)
             (match (rec/reconcile-trees-profile (p/AM-PROFILE-UI-V1) (rec/reconcileoutput-snapshot ro1) (res/Some dln) nil nil 2 1 nil)
               ((res/Err e) (assert-true nil (cat "depth-251 reconcile diff failed: " (str e))))
-              ((res/Ok ro2) (assert-true (> (len (rec/reconcileoutput-bytes ro2)) 0) "depth-251 diff produced valid AMBP")))))))
+              ((res/Ok ro2)
+               (assert-true (> (len (rec/reconcileoutput-bytes ro2)) 0) "depth-251 diff produced valid AMBP")
+               (match (rec/emit-recovery-reset-patch-profile (p/AM-PROFILE-UI-V1) (rec/reconcileoutput-snapshot ro2) 3)
+                 ((res/Err e) (assert-true nil (cat "depth-251 recovery reset failed: " (str e))))
+                 ((res/Ok rr) (assert-true (> (len (rec/reconcileoutput-bytes rr)) 0) "depth-251 recovery reset O(1)-stack")))))))))
+      ;; Depth-255 ScrollView app-step scroll fast path (exercises O(1)-stack touch.app tree walkers).
+      (let* ((sv-leaf (ui/make-vnode (p/AM-VIEW-SCROLL-VIEW) 9998 (ui/default-style) nil nil nil
+                                     (list (ui/v-text 9999 (ui/default-style) "bottom"))
+                                     (res/None) (res/Some (ui/make-scrollspec 0 0))))
+             (deep-sv (mk-deep-vstack 253 sv-leaf))
+             (spec (app/make-appspec (lambda () 0)
+                                     (lambda ((s i64) (ev cod/AmevRecord)) (res/Ok (cons s nil)))
+                                     (lambda ((s i64)) (ui/make-view-tree (res/Some deep-sv) nil))
+                                     (res/None) lay/default-measure-text))
+             (rt0 (app/app-init spec)))
+        (match (app/app-step rt0 (res/ok-val (cod/encode-amev (cod/make-amevpacket 0 0 0 nil))))
+          ((res/Err e) (assert-true nil (cat "depth-255 app-step mount failed: " (str e))))
+          ((res/Ok pr1)
+           (match (app/app-commit (car pr1) (app/patchenvelope-pending-token (cdr pr1)))
+             ((res/Err e) (assert-true nil (cat "depth-255 app-commit failed: " (str e))))
+             ((res/Ok rt1)
+              (let ((ev-bytes (res/ok-val (cod/encode-amev
+                                            (cod/make-amevpacket 0 1 1
+                                              (list (cod/make-amevrecord (p/AM-EV-SCROLL) 254 1 0 16 0 0 0 1 0 "")))))))
+                (match (app/app-step rt1 ev-bytes)
+                  ((res/Err e) (assert-true nil (cat "depth-255 app-step scroll failed: " (str e))))
+                  ((res/Ok pr2) (assert-true (> (len (app/patchenvelope-patch-bytes (cdr pr2))) 0)
+                                             "depth-255 scroll fast path O(1)-stack")))))))))
       0)))
 
 ;; Execute all Wave 1A Alien test suites.

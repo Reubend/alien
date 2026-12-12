@@ -195,7 +195,7 @@
   ;; Page with total-pages = ceil(total / per-page) (0 for an empty or non-positive page size).
   (def (page-new a) ((items (list a)) (page i64) (per-page i64) (total i64) (next-cursor (? i64))) -> (Page a)
     (make-page items page per-page total
-      (if (or (fx<= per-page 0) (fx<= total 0)) 0 (fx/ (fx+ total (fx- per-page 1)) per-page))
+      (if (or (fx<= per-page 0) (fx<= total 0)) 0 (fx+ (fx/ (fx- total 1) per-page) 1))
       next-cursor))
 
   ;; Pure route descriptor shared by web routing, docs and mobile deep links.

@@ -81,7 +81,7 @@
 
   ;; Return integer tenths-of-percent of the 8,333 us 120 Hz frame budget (e.g. 125 = 12.5%).
   (def devtools-frame-budget-x10 ((step-us i64)) -> i64
-    (if (<= step-us 0) 0 (fx/ (fx* step-us 1000) (DEV-BUDGET-120HZ-US))))
+    (if (<= step-us 0) 0 (int (/ (* step-us 1000) (DEV-BUDGET-120HZ-US)))))
 
   ;; Lowercase hex nibble byte for JSON \u00XX control escapes.
   (def- hex-byte ((n i64)) -> i64

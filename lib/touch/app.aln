@@ -142,19 +142,23 @@
   ;; Tree lookup helpers on committed TreeSnapshot
   ;; ---------------------------------------------------------------------------
 
-  ;; Find a MountedNode by node-id within a single subtree.
-  (def- find-mounted-in-node ((mn rec/MountedNode) (nid i64)) -> (res/Option rec/MountedNode)
-    (if (= (rec/mountednode-node-id mn) nid)
-      (res/Some mn)
-      (find-mounted-in-list (rec/mountednode-children mn) nid)))
+  ;; Explicit-stack preorder search for MountedNode by node-id (O(1) stack on Wasm32).
+  (def- find-mounted-loop ((xs (list rec/MountedNode)) (stk (list (list rec/MountedNode)))
+                           (nid i64)) -> (res/Option rec/MountedNode)
+    (cond
+      ((null xs)
+       (if (null stk) (res/None) (find-mounted-loop (car stk) (cdr stk) nid)))
+      ((= (rec/mountednode-node-id (car xs)) nid) (res/Some (car xs)))
+      (t
+       (let ((kids (rec/mountednode-children (car xs)))
+             (rest (cdr xs)))
+         (if (null kids)
+           (find-mounted-loop rest stk nid)
+           (find-mounted-loop kids (if (null rest) stk (cons rest stk)) nid))))))
 
-  ;; Find a MountedNode by node-id in a list of subtrees.
-  (def- find-mounted-in-list ((cs (list rec/MountedNode)) (nid i64)) -> (res/Option rec/MountedNode)
-    (if (null cs)
-      (res/None)
-      (match (find-mounted-in-node (car cs) nid)
-        ((res/Some found) (res/Some found))
-        ((res/None) (find-mounted-in-list (cdr cs) nid)))))
+  ;; Find a MountedNode by node-id within a single subtree (O(1) stack).
+  (def- find-mounted-in-node ((mn rec/MountedNode) (nid i64)) -> (res/Option rec/MountedNode)
+    (find-mounted-loop (list mn) nil nid))
 
   ;; Find a MountedNode by node-id across main root and presentation stack.
   (def- find-mounted-in-pres ((ps (list rec/MountedPresentEntry)) (nid i64)) -> (res/Option rec/MountedNode)
@@ -236,40 +240,42 @@
                                     nil)
                                   acc)))))
 
-  ;; Collect updated ListRtStates from laid-out MountedNode subtree.
+  ;; Explicit-stack preorder collection of updated ListRtStates (O(1) stack on Wasm32).
+  (def- collect-list-rt-loop ((xs (list rec/MountedNode)) (stk (list (list rec/MountedNode)))
+                              (prev (list ListRtState)) (is-reset bool)
+                              (acc (list ListRtState))) -> (list ListRtState)
+    (if (null xs)
+      (if (null stk) acc (collect-list-rt-loop (car stk) (cdr stk) prev is-reset acc))
+      (let* ((mn (car xs))
+             (rest (cdr xs))
+             (acc1 (if (= (rec/mountednode-kind mn) (p/AM-VIEW-LAZY-LIST))
+                     (match (rec/mountednode-list-window mn)
+                       ((res/None) acc)
+                       ((res/Some lw)
+                        (let* ((lid (lay/listwindowinfo-list-id lw))
+                               (old (get-list-rt prev lid))
+                               (new-gen (if is-reset 0 (lay/listwindowinfo-scroll-gen lw)))
+                               (reset-sseq (or is-reset (not (= new-gen (listrtstate-committed-scroll-gen old)))))
+                               (sseq (if reset-sseq 0 (listrtstate-last-sample-seq old)))
+                               (nst (make-listrtstate lid
+                                                      (lay/listwindowinfo-restore-scroll-y-q4 lw)
+                                                      0
+                                                      (lay/listwindowinfo-max-scroll lw)
+                                                      (lay/listwindowinfo-jump-seq lw)
+                                                      new-gen
+                                                      sseq
+                                                      (fx/ (abs-i64 (listrtstate-velocity-q4 old)) 256))))
+                          (put-list-rt acc nst))))
+                     acc))
+             (kids (rec/mountednode-children mn)))
+        (if (null kids)
+          (collect-list-rt-loop rest stk prev is-reset acc1)
+          (collect-list-rt-loop kids (if (null rest) stk (cons rest stk)) prev is-reset acc1)))))
+
+  ;; Collect updated ListRtStates from laid-out MountedNode subtree (O(1) stack).
   (def- collect-list-rt-from-node ((mn rec/MountedNode) (prev (list ListRtState))
                                    (is-reset bool) (acc (list ListRtState))) -> (list ListRtState)
-    (let ((acc1 (if (= (rec/mountednode-kind mn) (p/AM-VIEW-LAZY-LIST))
-                  (match (rec/mountednode-list-window mn)
-                    ((res/None) acc)
-                    ((res/Some lw)
-                     (let* ((lid (lay/listwindowinfo-list-id lw))
-                            (old (get-list-rt prev lid))
-                            (new-gen (if is-reset 0 (lay/listwindowinfo-scroll-gen lw)))
-                            (reset-sseq (or is-reset (not (= new-gen (listrtstate-committed-scroll-gen old)))))
-                            (sseq (if reset-sseq 0 (listrtstate-last-sample-seq old)))
-                            (nst (make-listrtstate lid
-                                                   (lay/listwindowinfo-restore-scroll-y-q4 lw)
-                                                   0
-                                                   (lay/listwindowinfo-max-scroll lw)
-                                                   (lay/listwindowinfo-jump-seq lw)
-                                                   new-gen
-                                                   sseq
-                                                   (fx/ (abs-i64 (listrtstate-velocity-q4 old)) 256))))
-                       (put-list-rt acc nst))))
-                  acc))
-          (kids (rec/mountednode-children mn)))
-      (if (null kids)
-        acc1
-        (collect-list-rt-from-list kids prev is-reset acc1))))
-
-  ;; Collect updated ListRtStates across child list.
-  (def- collect-list-rt-from-list ((cs (list rec/MountedNode)) (prev (list ListRtState))
-                                   (is-reset bool) (acc (list ListRtState))) -> (list ListRtState)
-    (if (null cs)
-      acc
-      (collect-list-rt-from-list (cdr cs) prev is-reset
-                                 (collect-list-rt-from-node (car cs) prev is-reset acc))))
+    (collect-list-rt-loop (list mn) nil prev is-reset acc))
 
   ;; Collect updated ListRtStates from presentation stack entries.
   (def- collect-list-rt-from-pres ((ps (list rec/MountedPresentEntry)) (prev (list ListRtState))
@@ -280,56 +286,57 @@
                                  (collect-list-rt-from-node (rec/mountedpresententry-root (car ps))
                                                             prev is-reset acc))))
 
-  ;; Collect list and scroll states in one preorder traversal for each root.
+  ;; Explicit-stack preorder collection of ListRtStates and ScrollViewStates (O(1) stack on Wasm32).
+  (def- collect-scroll-and-list-loop ((xs (list rec/MountedNode)) (stk (list (list rec/MountedNode)))
+                                      (prev (list ListRtState)) (is-reset bool)
+                                      (acc (pair (list ListRtState) (list lay/ScrollViewState))))
+    -> (pair (list ListRtState) (list lay/ScrollViewState))
+    (if (null xs)
+      (if (null stk) acc (collect-scroll-and-list-loop (car stk) (cdr stk) prev is-reset acc))
+      (let* ((mn (car xs))
+             (rest (cdr xs))
+             (k (rec/mountednode-kind mn))
+             (acc1 (cond
+                     ((= k (p/AM-VIEW-LAZY-LIST))
+                      (match (rec/mountednode-list-window mn)
+                        ((res/None) acc)
+                        ((res/Some lw)
+                         (let* ((lid (lay/listwindowinfo-list-id lw))
+                                (old (get-list-rt prev lid))
+                                (new-gen (if is-reset 0 (lay/listwindowinfo-scroll-gen lw)))
+                                (reset-sseq (or is-reset (not (= new-gen (listrtstate-committed-scroll-gen old)))))
+                                (sseq (if reset-sseq 0 (listrtstate-last-sample-seq old)))
+                                (nst (make-listrtstate lid
+                                                       (lay/listwindowinfo-restore-scroll-y-q4 lw)
+                                                       0
+                                                       (lay/listwindowinfo-max-scroll lw)
+                                                       (lay/listwindowinfo-jump-seq lw)
+                                                       new-gen
+                                                       sseq
+                                                       (fx/ (abs-i64 (listrtstate-velocity-q4 old)) 256))))
+                           (cons (put-list-rt (car acc) nst) (cdr acc))))))
+                     ((= k (p/AM-VIEW-SCROLL-VIEW))
+                      (match (rec/mountednode-scroll-info mn)
+                        ((res/None) acc)
+                        ((res/Some si)
+                         (cons (car acc)
+                               (put-scroll-sv (cdr acc)
+                                              (lay/make-scrollviewstate
+                                                (rec/mountednode-key mn)
+                                                (lay/scrollviewinfo-restore-scroll-y-q4 si)
+                                                (lay/scrollviewinfo-jump-seq si)))))))
+                     (t acc)))
+             (kids (rec/mountednode-children mn)))
+        (if (null kids)
+          (collect-scroll-and-list-loop rest stk prev is-reset acc1)
+          (collect-scroll-and-list-loop kids (if (null rest) stk (cons rest stk)) prev is-reset acc1)))))
+
+  ;; Collect list and scroll states in one preorder traversal for each root (O(1) stack).
   (def- collect-scroll-and-list-node ((mn rec/MountedNode) (prev (list ListRtState))
                                       (is-reset bool)
                                       (acc (pair (list ListRtState) (list lay/ScrollViewState))))
     -> (pair (list ListRtState) (list lay/ScrollViewState))
-    (let* ((k (rec/mountednode-kind mn))
-           (acc1 (cond
-                   ((= k (p/AM-VIEW-LAZY-LIST))
-                    (match (rec/mountednode-list-window mn)
-                      ((res/None) acc)
-                      ((res/Some lw)
-                       (let* ((lid (lay/listwindowinfo-list-id lw))
-                              (old (get-list-rt prev lid))
-                              (new-gen (if is-reset 0 (lay/listwindowinfo-scroll-gen lw)))
-                              (reset-sseq (or is-reset (not (= new-gen (listrtstate-committed-scroll-gen old)))))
-                              (sseq (if reset-sseq 0 (listrtstate-last-sample-seq old)))
-                              (nst (make-listrtstate lid
-                                                     (lay/listwindowinfo-restore-scroll-y-q4 lw)
-                                                     0
-                                                     (lay/listwindowinfo-max-scroll lw)
-                                                     (lay/listwindowinfo-jump-seq lw)
-                                                     new-gen
-                                                     sseq
-                                                     (fx/ (abs-i64 (listrtstate-velocity-q4 old)) 256))))
-                         (cons (put-list-rt (car acc) nst) (cdr acc))))))
-                   ((= k (p/AM-VIEW-SCROLL-VIEW))
-                    (match (rec/mountednode-scroll-info mn)
-                      ((res/None) acc)
-                      ((res/Some si)
-                       (cons (car acc)
-                             (put-scroll-sv (cdr acc)
-                                            (lay/make-scrollviewstate
-                                              (rec/mountednode-key mn)
-                                              (lay/scrollviewinfo-restore-scroll-y-q4 si)
-                                              (lay/scrollviewinfo-jump-seq si)))))))
-                   (t acc)))
-           (kids (rec/mountednode-children mn)))
-      (if (null kids)
-        acc1
-        (collect-scroll-and-list-children kids prev is-reset acc1))))
-
-  ;; Collect updated ListRtStates and ScrollViewStates across child list.
-  (def- collect-scroll-and-list-children ((cs (list rec/MountedNode)) (prev (list ListRtState))
-                                          (is-reset bool)
-                                          (acc (pair (list ListRtState) (list lay/ScrollViewState))))
-    -> (pair (list ListRtState) (list lay/ScrollViewState))
-    (if (null cs)
-      acc
-      (collect-scroll-and-list-children (cdr cs) prev is-reset
-                                        (collect-scroll-and-list-node (car cs) prev is-reset acc))))
+    (collect-scroll-and-list-loop (list mn) nil prev is-reset acc))
 
   ;; Collect updated ListRtStates and ScrollViewStates from presentation stack entries.
   (def- collect-scroll-and-list-pres ((ps (list rec/MountedPresentEntry)) (prev (list ListRtState))
@@ -951,62 +958,89 @@
           ((res/None) nil)
           ((res/Some si) (lay/scrollviewinfo-has-new-jump si)))))
 
-  ;; Count LAZY_LIST nodes in subtree mn, returning (count . last-found-opt); returns count=2 on >1 or pending jump flag.
-  (def- find-sole-lazy-node ((mn rec/MountedNode) (cnt i64) (found (res/Option rec/MountedNode)))
+  ;; Explicit-stack preorder search for the sole node of want-kind, returning count=2 on >1 or pending jump (O(1) stack).
+  (def- find-sole-kind-loop ((xs (list rec/MountedNode)) (stk (list (list rec/MountedNode)))
+                             (want-kind i64) (cnt i64) (found (res/Option rec/MountedNode)))
     -> (pair i64 (res/Option rec/MountedNode))
     (cond
       ((> cnt 1) (cons cnt found))
-      ((node-has-new-jump? mn) (cons 2 (res/None)))
+      ((null xs)
+       (if (null stk) (cons cnt found) (find-sole-kind-loop (car stk) (cdr stk) want-kind cnt found)))
       (t
-       (let* ((is-ll (= (rec/mountednode-kind mn) (p/AM-VIEW-LAZY-LIST)))
-              (cnt1 (if is-ll (fx+ cnt 1) cnt))
-              (f1 (if is-ll (res/Some mn) found))
-              (kids (rec/mountednode-children mn)))
-         (if (or (> cnt1 1) (null kids))
-           (cons cnt1 f1)
-           (find-sole-lazy-kids kids cnt1 f1))))))
+       (let ((mn (car xs)) (rest (cdr xs)))
+         (if (node-has-new-jump? mn)
+           (cons 2 (res/None))
+           (let* ((hit (= (rec/mountednode-kind mn) want-kind))
+                  (cnt1 (if hit (fx+ cnt 1) cnt))
+                  (f1 (if hit (res/Some mn) found))
+                  (kids (rec/mountednode-children mn)))
+             (cond
+               ((> cnt1 1) (cons cnt1 f1))
+               ((null kids) (find-sole-kind-loop rest stk want-kind cnt1 f1))
+               (t (find-sole-kind-loop kids (if (null rest) stk (cons rest stk)) want-kind cnt1 f1)))))))))
 
-  ;; Walk sibling subtrees for find-sole-lazy-node.
-  (def- find-sole-lazy-kids ((cs (list rec/MountedNode)) (cnt i64) (found (res/Option rec/MountedNode)))
+  ;; Count LAZY_LIST nodes in subtree mn, returning (count . last-found-opt); returns count=2 on >1 or pending jump flag.
+  (def- find-sole-lazy-node ((mn rec/MountedNode) (cnt i64) (found (res/Option rec/MountedNode)))
     -> (pair i64 (res/Option rec/MountedNode))
-    (if (or (null cs) (> cnt 1))
-      (cons cnt found)
-      (let ((r (find-sole-lazy-node (car cs) cnt found)))
-        (find-sole-lazy-kids (cdr cs) (car r) (cdr r)))))
+    (find-sole-kind-loop (list mn) nil (p/AM-VIEW-LAZY-LIST) cnt found))
 
-  ;; Shallow path-copy updating only node-id nid's ListWindowInfo inside a committed MountedNode tree.
+  ;; Tail-recursive reverse-prepend of MountedNode rev-head onto tail.
+  (def- rev-append-mn ((rev-head (list rec/MountedNode)) (tail (list rec/MountedNode))) -> (list rec/MountedNode)
+    (if (null rev-head) tail (rev-append-mn (cdr rev-head) (cons (car rev-head) tail))))
+
+  ;; Return a copy of mn with its children replaced by nkids.
+  (def- mn-replace-kids ((mn rec/MountedNode) (nkids (list rec/MountedNode))) -> rec/MountedNode
+    (rec/make-mountednode (rec/mountednode-node-id mn) (rec/mountednode-kind mn)
+                          (rec/mountednode-key mn) (rec/mountednode-field-id mn)
+                          (rec/mountednode-list-id mn) (rec/mountednode-props-i32 mn)
+                          (rec/mountednode-props-str mn) (rec/mountednode-binds mn)
+                          (rec/mountednode-frame mn) nkids
+                          (rec/mountednode-list-window mn) (rec/mountednode-scroll-info mn)
+                          (rec/mountednode-last-core-rev mn) (rec/mountednode-last-host-rev mn)))
+
+  ;; Rebuild only the path from the updated node back to root in O(1) stack.
+  (def- replace-mounted-up ((child rec/MountedNode)
+                            (stk (list (tuple rec/MountedNode (list rec/MountedNode) (list rec/MountedNode)))))
+    -> rec/MountedNode
+    (if (null stk)
+      child
+      (let* ((f (car stk))
+             (nkids (rev-append-mn (at f 1) (cons child (at f 2)))))
+        (replace-mounted-up (mn-replace-kids (at f 0) nkids) (cdr stk)))))
+
+  ;; Explicit-stack zipper updating node-id nid's list-window or scroll-info in O(1) stack.
+  (def- replace-mounted-walk ((cur rec/MountedNode) (up bool) (nid i64)
+                              (nlw (res/Option lay/ListWindowInfo)) (nsi (res/Option lay/ScrollViewInfo))
+                              (stk (list (tuple rec/MountedNode (list rec/MountedNode) (list rec/MountedNode)))))
+    -> rec/MountedNode
+    (cond
+      (up
+       (if (null stk)
+         cur
+         (let* ((f (car stk)) (par (at f 0)) (left (at f 1)) (right (at f 2)))
+           (if (null right)
+             (replace-mounted-walk par t nid nlw nsi (cdr stk))
+             (replace-mounted-walk (car right) nil nid nlw nsi
+                                   (cons (vec par (cons cur left) (cdr right)) (cdr stk)))))))
+      ((= (rec/mountednode-node-id cur) nid)
+       (let ((upd (rec/make-mountednode nid (rec/mountednode-kind cur) (rec/mountednode-key cur)
+                                        (rec/mountednode-field-id cur) (rec/mountednode-list-id cur)
+                                        (rec/mountednode-props-i32 cur) (rec/mountednode-props-str cur)
+                                        (rec/mountednode-binds cur) (rec/mountednode-frame cur)
+                                        (rec/mountednode-children cur)
+                                        (if (res/some-p nlw) nlw (rec/mountednode-list-window cur))
+                                        (if (res/some-p nsi) nsi (rec/mountednode-scroll-info cur))
+                                        (rec/mountednode-last-core-rev cur) (rec/mountednode-last-host-rev cur))))
+         (replace-mounted-up upd stk)))
+      (t
+       (let ((kids (rec/mountednode-children cur)))
+         (if (null kids)
+           (replace-mounted-walk cur t nid nlw nsi stk)
+           (replace-mounted-walk (car kids) nil nid nlw nsi (cons (vec cur nil (cdr kids)) stk)))))))
+
+  ;; Shallow path-copy updating only node-id nid's ListWindowInfo inside a committed MountedNode tree (O(1) stack).
   (def- replace-lazy-win-node ((mn rec/MountedNode) (nid i64) (nlw lay/ListWindowInfo)) -> rec/MountedNode
-    (if (= (rec/mountednode-node-id mn) nid)
-      (rec/make-mountednode nid (rec/mountednode-kind mn) (rec/mountednode-key mn)
-                            (rec/mountednode-field-id mn) (rec/mountednode-list-id mn)
-                            (rec/mountednode-props-i32 mn) (rec/mountednode-props-str mn)
-                            (rec/mountednode-binds mn) (rec/mountednode-frame mn)
-                            (rec/mountednode-children mn) (res/Some nlw)
-                            (rec/mountednode-scroll-info mn)
-                            (rec/mountednode-last-core-rev mn) (rec/mountednode-last-host-rev mn))
-      (let ((kids (rec/mountednode-children mn)))
-        (if (null kids)
-          mn
-          (let ((nkids (replace-lazy-win-kids kids nid nlw nil nil)))
-            (if (cdr nkids)
-              (rec/make-mountednode (rec/mountednode-node-id mn) (rec/mountednode-kind mn)
-                                    (rec/mountednode-key mn) (rec/mountednode-field-id mn)
-                                    (rec/mountednode-list-id mn) (rec/mountednode-props-i32 mn)
-                                    (rec/mountednode-props-str mn) (rec/mountednode-binds mn)
-                                    (rec/mountednode-frame mn) (car nkids)
-                                    (rec/mountednode-list-window mn) (rec/mountednode-scroll-info mn)
-                                    (rec/mountednode-last-core-rev mn) (rec/mountednode-last-host-rev mn))
-              mn))))))
-
-  ;; Shallow path-copy over children list, returning (new-list . changed?).
-  (def- replace-lazy-win-kids ((cs (list rec/MountedNode)) (nid i64) (nlw lay/ListWindowInfo)
-                               (acc (list rec/MountedNode)) (chg bool)) -> (pair (list rec/MountedNode) bool)
-    (if (null cs)
-      (cons (reverse acc) chg)
-      (let* ((c (car cs))
-             (c1 (if chg c (replace-lazy-win-node c nid nlw)))
-             (hit (or chg (not (eq c c1)))))
-        (replace-lazy-win-kids (cdr cs) nid nlw (cons c1 acc) hit))))
+    (replace-mounted-walk mn nil nid (res/Some nlw) (res/None) nil))
 
   ;; Check whether new-clamped preserves visible row span [vis-first, vis-end) vs old-clamped.
   (def- same-vis-span? ((total i64) (h i64) (ih i64) (old-c i64) (new-c i64)) -> bool
@@ -1094,62 +1128,14 @@
                                          nil nil (reverse (batchacc-scroll-acks b1)))))
            (res/Some (res/Ok (cons rt1 env))))))))
 
-  ;; Find the sole AM_VIEW_SCROLL_VIEW in mn's subtree; returns count=2 on >1 or any node carrying has-new-jump.
+  ;; Find the sole AM_VIEW_SCROLL_VIEW in mn's subtree; returns count=2 on >1 or any node carrying has-new-jump (O(1) stack).
   (def- find-sole-scrollview-node ((mn rec/MountedNode) (cnt i64) (found (res/Option rec/MountedNode)))
     -> (pair i64 (res/Option rec/MountedNode))
-    (cond
-      ((> cnt 1) (cons cnt found))
-      ((node-has-new-jump? mn) (cons 2 (res/None)))
-      (t
-       (let* ((is-sv (= (rec/mountednode-kind mn) (p/AM-VIEW-SCROLL-VIEW)))
-              (cnt1 (if is-sv (fx+ cnt 1) cnt))
-              (f1 (if is-sv (res/Some mn) found))
-              (kids (rec/mountednode-children mn)))
-         (if (or (> cnt1 1) (null kids))
-           (cons cnt1 f1)
-           (find-sole-scrollview-kids kids cnt1 f1))))))
+    (find-sole-kind-loop (list mn) nil (p/AM-VIEW-SCROLL-VIEW) cnt found))
 
-  ;; Walk sibling subtrees for find-sole-scrollview-node.
-  (def- find-sole-scrollview-kids ((cs (list rec/MountedNode)) (cnt i64) (found (res/Option rec/MountedNode)))
-    -> (pair i64 (res/Option rec/MountedNode))
-    (if (or (null cs) (> cnt 1))
-      (cons cnt found)
-      (let ((r (find-sole-scrollview-node (car cs) cnt found)))
-        (find-sole-scrollview-kids (cdr cs) (car r) (cdr r)))))
-
-  ;; Shallow path-copy updating only node-id nid's ScrollViewInfo inside a committed MountedNode tree.
+  ;; Shallow path-copy updating only node-id nid's ScrollViewInfo inside a committed MountedNode tree (O(1) stack).
   (def- replace-scroll-info-node ((mn rec/MountedNode) (nid i64) (nsi lay/ScrollViewInfo)) -> rec/MountedNode
-    (if (= (rec/mountednode-node-id mn) nid)
-      (rec/make-mountednode nid (rec/mountednode-kind mn) (rec/mountednode-key mn)
-                            (rec/mountednode-field-id mn) (rec/mountednode-list-id mn)
-                            (rec/mountednode-props-i32 mn) (rec/mountednode-props-str mn)
-                            (rec/mountednode-binds mn) (rec/mountednode-frame mn)
-                            (rec/mountednode-children mn) (rec/mountednode-list-window mn)
-                            (res/Some nsi)
-                            (rec/mountednode-last-core-rev mn) (rec/mountednode-last-host-rev mn))
-      (let ((kids (rec/mountednode-children mn)))
-        (if (null kids)
-          mn
-          (let ((nkids (replace-scroll-info-kids kids nid nsi nil nil)))
-            (if (cdr nkids)
-              (rec/make-mountednode (rec/mountednode-node-id mn) (rec/mountednode-kind mn)
-                                    (rec/mountednode-key mn) (rec/mountednode-field-id mn)
-                                    (rec/mountednode-list-id mn) (rec/mountednode-props-i32 mn)
-                                    (rec/mountednode-props-str mn) (rec/mountednode-binds mn)
-                                    (rec/mountednode-frame mn) (car nkids)
-                                    (rec/mountednode-list-window mn) (rec/mountednode-scroll-info mn)
-                                    (rec/mountednode-last-core-rev mn) (rec/mountednode-last-host-rev mn))
-              mn))))))
-
-  ;; Shallow path-copy over children list for replace-scroll-info-node.
-  (def- replace-scroll-info-kids ((cs (list rec/MountedNode)) (nid i64) (nsi lay/ScrollViewInfo)
-                                  (acc (list rec/MountedNode)) (chg bool)) -> (pair (list rec/MountedNode) bool)
-    (if (null cs)
-      (cons (reverse acc) chg)
-      (let* ((c (car cs))
-             (c1 (if chg c (replace-scroll-info-node c nid nsi)))
-             (hit (or chg (not (eq c c1)))))
-        (replace-scroll-info-kids (cdr cs) nid nsi (cons c1 acc) hit))))
+    (replace-mounted-walk mn nil nid (res/None) (res/Some nsi) nil))
 
   ;; True iff every committed ListRtState has zero velocity bucket (so skipping LazyList layout preserves overscan).
   (def- all-list-vel-zero? ((ls (list ListRtState))) -> bool

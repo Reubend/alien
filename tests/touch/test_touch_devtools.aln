@@ -95,5 +95,8 @@
       (need (not (has-sub xss-live "const REG_ALN=;;;")) "unquoted REG_ALN regression blocked")
       (need (not (has-sub live-html "hero\"0</script>")) "live HTML neutralizes raw </script>")
       (need (not (has-sub live-html "https://")) "live HTML zero external CDN"))
+    ;; 8. 61-bit fixnum overflow-free frame budget telemetry near I61_MAX
+    (need (= (dt/devtools-frame-budget-x10 1152921504606847) 138356114797413) "budget_x10 above I61_MAX/1000 stays positive")
+    (need (= (dt/devtools-frame-budget-x10 1152921504606846975) 138356114797413533) "budget_x10 at I61_MAX exact without wrap")
     (print "[PASS] Touch devtools: JSON snapshot + live HUD + 120 Hz telemetry + State diff + 64-turn AmDevTape scrubber + .aln export")
     0))
