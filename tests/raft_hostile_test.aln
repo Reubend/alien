@@ -431,6 +431,97 @@
          (got (rl/raft-log-slice-bytes lg1 1 3 fixmin)))
     (fx= (len got) 1)))
 
+;; Append n contiguous 16-byte entries starting at si + 1 to lg.
+(def- append-n-u16 ((lg rl/RaftLog) (si i64) (i i64) (n i64)) -> rl/RaftLog
+  (if (fx>= i n) lg
+    (append-n-u16 (rl/raft-log-append-one lg (rl/make-logentry 1 (fx+ si (fx+ i 1)) (rl/EntryNormal) "0123456789abcdef"))
+                  si (fx+ i 1) n)))
+
+;; Push n contiguous 16-byte entries starting at si + 1 onto a raw pvec.
+(def- pvec-n-u16 ((pv (pvec rl/LogEntry)) (si i64) (i i64) (n i64)) -> (pvec rl/LogEntry)
+  (if (fx>= i n) pv
+    (pvec-n-u16 (pvec-push pv (rl/make-logentry 1 (fx+ si (fx+ i 1)) (rl/EntryNormal) "0123456789abcdef"))
+                si (fx+ i 1) n)))
+
+;; Run predicate thunk under xa-try, returning t only when it returns t without raising.
+(def- try-ok? ((f (fn () bool))) -> bool !try
+  (let ((res (xa-try f)))
+    (and (equal (at res 0) 'ok) (at res 1))))
+
+;; Regression: 61-bit signed subtraction/addition wraparound on negative/FIXMAX snapshot indices never traps or drops suffixes.
+(def- crafted-61bit-log-bounds? () -> bool !try
+  (let* ((fmax 1152921504606846975)
+         (si-w (fx- fmax 2))
+         (lg-fmax (append-n-u16 (rl/make-raftlog fmax 1 "" (list 1) (pvec-empty) 0) fmax 0 5))
+         (lg-wc (append-n-u16 (rl/make-raftlog si-w 1 "" (list 1) (pvec-empty) 0) si-w 0 5))
+         (lg-wr (rl/make-raftlog si-w 1 "" (list 1) (pvec-n-u16 (pvec-empty) si-w 0 5) 5))
+         (lg-neg (append-n-u16 (rl/make-raftlog -10 1 "" (list 1) (pvec-empty) 0) -10 0 40))
+         (lg-negr (rl/make-raftlog -10 1 "" (list 1) (pvec-n-u16 (pvec-empty) -10 0 5) 5))
+         (req1 (rl/make-appendreq 1 1 0 0 0 1 (list (rl/make-logentry 1 1 (rl/EntryNormal) "0123456789abcdef")))))
+    (and
+      (try-ok? (lambda () (fx= (rl/raftlog-count (rl/raft-log-truncate-from lg-fmax 0)) 0)))
+      (try-ok? (lambda () (fx= (rl/raftlog-count (rl/raft-log-truncate-from lg-fmax fmax)) 0)))
+      (try-ok? (lambda () (fx= (rl/raftlog-count (rl/raft-log-truncate-from lg-neg fmax)) 40)))
+      (try-ok? (lambda () (fx= (rl/raftlog-count (rl/raft-log-truncate-from lg-negr fmax)) 5)))
+      (try-ok? (lambda () (and (fx= (rl/raft-log-term lg-neg fmax) -1) (fx= (rl/raft-log-term lg-negr fmax) -1))))
+      (try-ok? (lambda ()
+                 (and (match (rl/raft-log-entry lg-neg fmax) ((r/None) t) (_ nil))
+                      (match (rl/raft-log-entry lg-negr fmax) ((r/None) t) (_ nil)))))
+      (try-ok? (lambda () (and (null (rl/raft-log-slice lg-neg fmax 5)) (null (rl/raft-log-slice-bytes lg-neg fmax 5 1000)))))
+      (try-ok? (lambda () (fx= (rl/raft-log-find-first-term lg-neg fmax 1) -9)))
+      (try-ok? (lambda () (match (rl/raft-log-recompute-peers lg-neg fmax 16) ((r/Ok _) t) (_ nil))))
+      (try-ok? (lambda ()
+                 (and (match (rl/raft-log-commit-one lg-wc (fx- fmax 1) 1) ((r/Some _) t) (_ nil))
+                      (match (rl/raft-log-commit-one lg-wr (fx- fmax 1) 1) ((r/Some _) t) (_ nil))
+                      (match (rl/raft-log-commit-one lg-neg fmax 1) ((r/None) t) (_ nil)))))
+      (try-ok? (lambda ()
+                 (and (fx= (rl/raftlog-count (rl/raft-log-compact lg-wc (fx- fmax 1) 1 "S" (list 1))) 4)
+                      (fx= (rl/raftlog-count (rl/raft-log-compact lg-wr (fx- fmax 1) 1 "S" (list 1))) 4)
+                      (fx= (rl/raftlog-count (rl/raft-log-compact lg-neg fmax 1 "S" (list 1))) 0))))
+      (try-ok? (lambda ()
+                 (let ((a (rl/raft-log-find-last-term lg-wc 1)) (b (rl/raft-log-find-last-term lg-wr 1)))
+                   (and (fx= a b) (not (fx= a -1))))))
+      (try-ok? (lambda ()
+                 (bind ((_lg rl/RaftLog) (ci i64) (_ce rl/LogEntry) (_es (list rl/LogEntry)) (_resp rl/AppendResp))
+                   (rl/raft-log-try-append-one (rl/raft-log-empty (list 1 2 3)) req1 1 1 -5 65535)
+                   (fx< ci 0)))))))
+
+;; Build descending peer list (n n-1 ... 1) to stress O(N log N) O(1)-stack normalization.
+(def- gen-desc-peers ((i i64) (n i64) (acc (list i64))) -> (list i64)
+  (if (fx> i n) acc (gen-desc-peers (fx+ i 1) n (cons i acc))))
+
+;; Verify flipping bit 0 and bit 7 at every byte offset of frame is rejected by the decoder.
+(def- bitflip-sweep? ((frame str) (is-state? bool) (off i64)) -> bool
+  (if (fx>= off (len frame)) t
+    (let ((m0 (set-byte frame off (fxxor (byte frame off) 1)))
+          (m7 (set-byte frame off (fxxor (byte frame off) 128))))
+      (if (and (if is-state? (state-err-has? m0 "") (rpc-err-has? m0 ""))
+               (if is-state? (state-err-has? m7 "") (rpc-err-has? m7 "")))
+        (bitflip-sweep? frame is-state? (fx+ off 1))
+        nil))))
+
+;; Regression: O(1)-stack 4,000-peer normalize/add/remove plus full-offset bit-flip sweep on seeded CRC frames.
+(def- crafted-peers-and-bitflips? ((st str) (rpcs (list str))) -> bool
+  (let* ((ps4k (gen-desc-peers 1 4000 nil))
+         (peers-ok? (match (rl/raft-peers-normalize ps4k 65536)
+                      ((r/Ok norm)
+                       (and (fx= (len norm) 4000)
+                            (fx= (car norm) 1)
+                            (fx= (len (rl/raft-peers-add norm 4001)) 4001)
+                            (fx= (len (rl/raft-peers-remove norm 4000)) 3999)))
+                      (_ nil)))
+         (ae16 (match (rl/raft-encode-rpc
+                        (rl/make-raftrpc 1 2
+                          (rl/BodyAppendReq (rl/make-appendreq 3 1 0 0 0 7
+                                              (list (rl/make-logentry 3 1 (rl/EntryNormal) "0123456789abcdef")))))
+                        (lim))
+                 ((r/Ok b) b)
+                 (_ ""))))
+    (and peers-ok?
+         (bitflip-sweep? st t 0)
+         (bitflip-sweep? ae16 nil 0)
+         (bitflip-sweep? (nth 5 rpcs) nil 0))))
+
 ;; Entry point: crafted checks, truncation sweep, >= 80,000 wire/state mutants, and bounded peak RSS gate.
 (def main () -> str (!io !fs-ro !try)
   (let* ((args (cli-args))
@@ -450,6 +541,8 @@
       ((not (crafted-api?)) "FAIL: crafted api")
       ((not (crafted-log-apply?)) "FAIL: crafted raft-log-apply-entries")
       ((not (slice-bytes-fixmin-ok?)) "FAIL: raft-log-slice-bytes FIXMIN budget wrap")
+      ((not (crafted-61bit-log-bounds?)) "FAIL: 61-bit log wraparound bounds")
+      ((not (crafted-peers-and-bitflips? (car states) rpcs)) "FAIL: O(1)-stack peers & bit-flip sweep")
       ((not (readindex-linear-perf?)) "FAIL: M3 readindex linear scaling")
       ((not (trunc-all? states t)) "FAIL: state truncation sweep")
       ((not (trunc-all? rpcs nil)) "FAIL: rpc truncation sweep")

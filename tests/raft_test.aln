@@ -1134,6 +1134,37 @@
 ;; (re-pinned in R64: non-members now age their election clock, so some Pre-Vote outcomes changed).
 (def- golden-chaos () -> i64 499390014)
 
+;; Build descending peer list (n ... 1) to verify O(1)-stack bottom-up merge sort in raft-peers-normalize.
+(def- mk-desc-peers ((i i64) (n i64) (acc (list i64))) -> (list i64)
+  (if (fx> i n) acc (mk-desc-peers (fx+ i 1) n (cons i acc))))
+
+;; Verify raftnode-with-role clears tracking on demotion, fast AppendResp refuses invalid terms, and 3,000-peer ops stay O(1) stack.
+(def- test-role-demote-and-peer-stack () -> bool
+  (let* ((cfg (rf/raft-default-config))
+         (n0 (match (rf/raft-new 1 (list 1 2 3) cfg 1) ((r/Ok x) x) (_ (error "n0"))))
+         (l0 (rf/raftnode-with-role (rf/raftnode-with-current-term n0 1) (rf/RoleLeader)))
+         (f0 (rf/raftnode-with-role l0 (rf/RoleFollower)))
+         (demote-ok? (and (fx= (len (rf/raftnode-next-index f0)) 0)
+                          (fx= (len (rf/raftnode-match-index f0)) 0)))
+         (term-ok? (bind ((l1 rf/RaftNode) (_o1 (list rl/RaftRpc)) (_r1 (list rf/ReadyItem)) (_p1 (list rf/PersistAction)))
+                     (rf/raft-step l0 (rf/InPropose "0123456789abcdef"))
+                     (bind ((l2 rf/RaftNode) (_o2 (list rl/RaftRpc)) (_r2 (list rf/ReadyItem)) (_p2 (list rf/PersistAction)))
+                       (rf/raft-step l1 (rf/InRpc (rl/make-raftrpc 2 1 (rl/BodyAppendResp (rl/make-appendresp 1 t 1 0 0 1)))))
+                       (bind ((l3 rf/RaftNode) (_o3 (list rl/RaftRpc)) (_r3 (list rf/ReadyItem)) (_p3 (list rf/PersistAction)))
+                         (rf/raft-step l2 (rf/InPropose "fedcba9876543210"))
+                         (let* ((mt (rl/raft-max-term))
+                                (lm (rf/raftnode-with-current-term l3 mt)))
+                           (bind ((lm2 rf/RaftNode) (_o4 (list rl/RaftRpc)) (_r4 (list rf/ReadyItem)) (_p4 (list rf/PersistAction)))
+                             (rf/raft-step lm (rf/InRpc (rl/make-raftrpc 2 1 (rl/BodyAppendResp (rl/make-appendresp mt t 2 0 0 1)))))
+                             (fx= (get-or (rf/raftnode-match-index lm2) 2 0) 1)))))))
+         (peers-ok? (match (rl/raft-peers-normalize (mk-desc-peers 1 3000 nil) 65536)
+                      ((r/Ok ps)
+                       (and (fx= (len ps) 3000)
+                            (fx= (len (rl/raft-peers-add ps 3001)) 3001)
+                            (fx= (len (rl/raft-peers-remove ps 3000)) 2999)))
+                      (_ nil))))
+    (and demote-ok? term-ok? peers-ok?)))
+
 ;; Entry point: returns "ALL_TESTS_PASSED ..." or the first failure reason.
 (def main () -> str
   (cond
@@ -1159,6 +1190,7 @@
     ((not (test-multinode-partitions-3-5-7)) "FAIL: 3/5/7-node partitions, drops, dups & InstallSnapshot")
     ((not (test-large-id-and-payload-fallbacks)) "FAIL: large ID & payload hp fallback paths")
     ((not (test-deterministic-sha256-parity)) "FAIL: deterministic 1200-entry SHA-256 parity")
+    ((not (test-role-demote-and-peer-stack)) "FAIL: role demote, fast-term parity & O(1)-stack peers")
     (t
      (match (chaos-loop 0 2048 2166136261 0 0 0 0 0 0 0 0 0 0 0 0)
        ((r/Err e) (cat "FAIL: chaos " e))

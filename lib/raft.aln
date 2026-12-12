@@ -331,7 +331,10 @@
                            (i64-vec-make plen init-ni) (i64-vec-make plen 0)
                            (raftnode-next-rpc-seq n) 0 0 0 0)))
            (node-set-meta n m2)))
-        (_ (node-set-meta n m2)))))
+        (_
+         (let ((ev (i64-vec-make 0 0)))
+           (build-node m2 (raftnode-timers n) (raftnode-log-store n) (raftnode-commit-index n)
+                       ev ev (raftnode-next-rpc-seq n) 0 0 0 0))))))
 
   ;; Return a copy of node with its current-term updated.
   (def raftnode-with-current-term ((n RaftNode) (term i64)) -> RaftNode
@@ -1372,7 +1375,9 @@
       (if (and (fx= (fxand hp need) need)
                (or is-a? (fx= from (fxand (fxshr hp 32) 4095)))
                (rl/appendresp-success resp)
-               (fx= (rl/appendresp-term resp) (raftnode-term n)))
+               (fx= (rl/appendresp-term resp) (raftnode-term n))
+               (fx> (raftnode-term n) 0)
+               (fx< (raftnode-term n) (rl/raft-max-term)))
         (let ((rm (rl/appendresp-match-index resp))
               (ct (rl/appendresp-conflict-term resp))
               (ci (rl/appendresp-conflict-index resp))
