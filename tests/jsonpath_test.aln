@@ -865,10 +865,23 @@
       (ck "nested filter depth 500 succeeds under max-depth 512 (O(1) stack)"
           (match (jp/jpath-query-opts q500 d502 o512) ((res/Ok xs) (fx= (len xs) 1)) (_ nil))))))
 
-;; Direct codec fast-path checks: Clinger decimal floats (-0.0, 15/16-digit, malformed) and 0..6-element arrays.
+;; Builds depth-n nested JSON text open^n + leaf + close^n for O(1)-stack codec depth tests.
+(def- mk-deep-json ((n i64) (open str) (leaf str) (close str) (po !strbuf) (pc !strbuf)) -> str
+  (if (fx<= n 0)
+    (cat (strbuf-to-str po) leaf (strbuf-to-str pc))
+    (mk-deep-json (fx- n 1) open leaf close (strbuf-push-str! po open) (strbuf-push-str! pc close))))
+
+;; Direct codec fast-path checks: Clinger decimal floats (-0.0, 15/16-digit, malformed), 0..6-element arrays, and O(1)-stack deep containers.
 (def- t-codec-fast ((tl Tally)) -> Tally
   (let ((neg0 (pj "-0.0"))
-        (pos0 (pj "0.0")))
+        (pos0 (pj "0.0"))
+        (arr128 (mk-deep-json 128 "[1,2,3," "0" "]" (strbuf-new 1024) (strbuf-new 256)))
+        (arr129 (mk-deep-json 129 "[1,2,3," "0" "]" (strbuf-new 1024) (strbuf-new 256)))
+        (obj128 (mk-deep-json 128 "{\"a\":" "1" "}" (strbuf-new 768) (strbuf-new 256)))
+        (obj129 (mk-deep-json 129 "{\"a\":" "1" "}" (strbuf-new 768) (strbuf-new 256)))
+        (dup80 (mk-deep-json 80 "{\"a\":" "{\"x\":1,\"x\":2}" "}" (strbuf-new 512) (strbuf-new 128)))
+        (bad40 (mk-deep-json 40 "{\"a\":" "{\"x\" 1}" "}" (strbuf-new 256) (strbuf-new 64)))
+        (badarr40 (mk-deep-json 40 "[" "[1 2]" "]" (strbuf-new 64) (strbuf-new 64))))
     (->> tl
       (ck "codec -0.0 differs from 0.0" (not (jp/jval-identical? neg0 pos0)))
       (ck "codec 19.99 exact" (jp/jval-identical? (pj "19.99") (jp/JFloat 19.99)))
@@ -878,7 +891,14 @@
       (ck "codec leading zero float" (res/err-p (jp/jval-parse "01.5")))
       (ck "codec arrays 0..6 roundtrip"
           (equal (jp/jval-stringify (pj "[[],[1],[1,2],[1,2,3],[1,2,3,4],[1,2,3,4,5],[1,2,3,4,5,6]]"))
-                 (res/Ok "[[],[1],[1,2],[1,2,3],[1,2,3,4],[1,2,3,4,5],[1,2,3,4,5,6]]"))))))
+                 (res/Ok "[[],[1],[1,2],[1,2,3],[1,2,3,4],[1,2,3,4,5],[1,2,3,4,5,6]]")))
+      (ck "codec deep 4-elem array depth 128 succeeds (O(1) Wasm32 compact stack)" (res/ok-p (jp/jval-parse arr128)))
+      (ck "codec deep 4-elem array depth 129 exceeds nesting cap" (res/err-p (jp/jval-parse arr129)))
+      (ck "codec deep object depth 128 succeeds (O(1) Wasm32 compact stack)" (res/ok-p (jp/jval-parse obj128)))
+      (ck "codec deep object depth 129 exceeds nesting cap" (res/err-p (jp/jval-parse obj129)))
+      (ck "codec deep duplicate key at depth 80 rejected by parse-unique" (res/err-p (jp/jval-parse-unique dup80)))
+      (ck "codec deep malformed object at depth 40 rejected" (res/err-p (jp/jval-parse bad40)))
+      (ck "codec deep malformed array at depth 40 rejected" (res/err-p (jp/jval-parse badarr40))))))
 
 ;; Runs the suite and returns ALL_TESTS_PASSED or raises with the failing checks.
 (def main () -> str

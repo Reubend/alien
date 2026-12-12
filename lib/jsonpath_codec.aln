@@ -319,6 +319,103 @@
                              ((fx= b 44) (parse-obj c s (skip-ws s (fx+ j 1) n) n m1 depth uniq))
                              (t (values nil (jcodec-v-null c) "expected ',' or '}' in JSON object" j))))))))))))))))
 
+  ;; Continuation frame for O(1)-stack deep JSON container parsing (depth >= 20 on Wasm32 --wasm-compact).
+  (data (DPK v)
+    (DPKArr (acc (list v)))
+    (DPKObj (m (map str v)) (key str)))
+
+  ;; Value-dispatch step for the deep JSON trampoline (mode: 0=val, 1=obj-key, 2=ret, 3=done-ok, 4=done-err).
+  (def- (deep-step-val v) ((c (JCodec v)) (s str) (p i64) (n i64) (depth i64) (uniq bool) (ks (list (DPK v))))
+                          -> (values i64 i64 i64 v str (map str v) (list (DPK v)))
+    (if (fx>= p n)
+      (values 4 p depth (jcodec-v-null c) "unexpected end of JSON input" (map) nil)
+      (let ((b (byte s p)))
+        (cond
+          ((and (fx>= depth 128) (or (fx= b 123) (fx= b 91)))
+           (values 4 p depth (jcodec-v-null c) "JSON nesting depth exceeded" (map) nil))
+          ((fx= b 123)
+           (let ((p1 (skip-ws s (fx+ p 1) n)))
+             (if (and (fx< p1 n) (fx= (byte s p1) 125))
+               (values 2 (fx+ p1 1) depth (funcall (jcodec-mk-obj c) (map)) "" (map) ks)
+               (values 1 p1 (fx+ depth 1) (jcodec-v-null c) "" (map) ks))))
+          ((fx= b 91)
+           (let ((p1 (skip-ws s (fx+ p 1) n)))
+             (if (and (fx< p1 n) (fx= (byte s p1) 93))
+               (values 2 (fx+ p1 1) depth (funcall (jcodec-mk-arr c) (vec)) "" (map) ks)
+               (values 0 p1 (fx+ depth 1) (jcodec-v-null c) "" (map) (cons (DPKArr nil) ks)))))
+          (t
+           (bind ((ok bool) val (err str) (nxt i64)) (parse-val c s p n depth uniq)
+             (if ok
+               (values 2 nxt depth val "" (map) ks)
+               (values 4 nxt depth val err (map) nil))))))))
+
+  ;; Object-key step for the deep JSON trampoline, preserving exact key, colon, and duplicate-key error messages.
+  (def- (deep-step-key v) ((c (JCodec v)) (s str) (i i64) (n i64) (depth i64) (uniq bool) (m (map str v))
+                           (ks (list (DPK v))))
+                          -> (values i64 i64 i64 v str (map str v) (list (DPK v)))
+    (if (or (fx>= i n) (not (fx= (byte s i) 34)))
+      (values 4 i depth (jcodec-v-null c) "expected string key in JSON object" (map) nil)
+      (let* ((k0 (fx+ i 1))
+             (ke (scan/scan-plain s k0 n)))
+        (bind ((kok bool) (key str) (kn i64))
+              (if (and (fx< ke n) (fx= (byte s ke) 34))
+                (values t (sub s k0 ke) (fx+ ke 1))
+                (parse-str-loop s k0 n nil 0))
+          (if (not kok)
+            (values 4 kn depth (jcodec-v-null c) key (map) nil)
+            (let ((cpos (skip-ws s kn n)))
+              (cond
+                ((or (fx>= cpos n) (not (fx= (byte s cpos) 58)))
+                 (values 4 cpos depth (jcodec-v-null c) "expected ':' after JSON object key" (map) nil))
+                ((and uniq (has m key))
+                 (values 4 i depth (jcodec-v-null c) (cat "duplicate JSON object key at offset " (str i)) (map) nil))
+                (t
+                 (values 0 (skip-ws s (fx+ cpos 1) n) depth (jcodec-v-null c) "" (map) (cons (DPKObj m key) ks))))))))))
+
+  ;; Return-continuation step for the deep JSON trampoline, closing or advancing the top array/object frame.
+  (def- (deep-step-ret v) ((c (JCodec v)) (s str) (pos i64) (n i64) (depth i64) (val v) (ks (list (DPK v))))
+                          -> (values i64 i64 i64 v str (map str v) (list (DPK v)))
+    (if (null ks)
+      (values 3 pos depth val "" (map) nil)
+      (let ((j (skip-ws s pos n))
+            (rest (cdr ks)))
+        (match (car ks)
+          ((DPKArr acc)
+           (if (fx>= j n)
+             (values 4 j depth (jcodec-v-null c) "unterminated JSON array" (map) nil)
+             (let ((b (byte s j))
+                   (acc1 (cons val acc)))
+               (cond
+                 ((fx= b 93)
+                  (values 2 (fx+ j 1) (fx- depth 1) (funcall (jcodec-mk-arr c) (rev-list->vec acc1)) "" (map) rest))
+                 ((fx= b 44)
+                  (values 0 (skip-ws s (fx+ j 1) n) depth (jcodec-v-null c) "" (map) (cons (DPKArr acc1) rest)))
+                 (t (values 4 j depth (jcodec-v-null c) "expected ',' or ']' in JSON array" (map) nil))))))
+          ((DPKObj m key)
+           (if (fx>= j n)
+             (values 4 j depth (jcodec-v-null c) "unterminated JSON object" (map) nil)
+             (let ((b (byte s j))
+                   (m1 (put m key val)))
+               (cond
+                 ((fx= b 125)
+                  (values 2 (fx+ j 1) (fx- depth 1) (funcall (jcodec-mk-obj c) m1) "" (map) rest))
+                 ((fx= b 44)
+                  (values 1 (skip-ws s (fx+ j 1) n) depth (jcodec-v-null c) "" m1 rest))
+                 (t (values 4 j depth (jcodec-v-null c) "expected ',' or '}' in JSON object" (map) nil))))))))))
+
+  ;; Self-tail-recursive deep JSON parser trampoline (O(1) Wasm32 stack up to depth 128 under --wasm-no-tail-call).
+  (def- (parse-deep-run v) ((c (JCodec v)) (s str) (pos i64) (n i64) (depth i64) (uniq bool)
+                            (mode i64) (val v) (m (map str v)) (ks (list (DPK v)))) -> (values bool v str i64)
+    (bind ((m1 i64) (p1 i64) (d1 i64) v1 (e1 str) (mp1 (map str v)) (ks1 (list (DPK v))))
+          (case mode
+            ((0) (deep-step-val c s pos n depth uniq ks))
+            ((1) (deep-step-key c s pos n depth uniq m ks))
+            (else (deep-step-ret c s pos n depth val ks)))
+      (cond
+        ((fx= m1 3) (values t v1 "" p1))
+        ((fx= m1 4) (values nil v1 e1 p1))
+        (t (parse-deep-run c s p1 n d1 uniq m1 v1 mp1 ks1)))))
+
   ;; Dispatches one JSON value at whitespace-skipped offset p.
   (def- (parse-val v) ((c (JCodec v)) (s str) (p i64) (n i64) (depth i64) (uniq bool)) -> (values bool v str i64)
     (if (fx>= p n)
@@ -334,6 +431,8 @@
                  (if ok (values t (funcall (jcodec-mk-str c) txt) "" nxt) (values nil (jcodec-v-null c) txt nxt))))))
           ((and (fx>= depth 128) (or (fx= b 123) (fx= b 91)))
            (values nil (jcodec-v-null c) "JSON nesting depth exceeded" p))
+          ((and (fx>= depth 20) (or (fx= b 123) (fx= b 91)))
+           (parse-deep-run c s p n depth uniq 0 (jcodec-v-null c) (map) nil))
           ((fx= b 123)
            (let ((p1 (skip-ws s (fx+ p 1) n)))
              (if (and (fx< p1 n) (fx= (byte s p1) 125))

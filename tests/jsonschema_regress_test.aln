@@ -717,8 +717,74 @@
         (ck (err? (js/js-compile (pj "{'pattern':'^[a-z]{0,1001}@[a-z]+[.][a-z]+$'}"))) "repetition count 1001 stays rejected")
         (ck (err? (js/js-compile-text big-cls)) "70,000-byte class pattern stays rejected (65,536-byte cap)")))))
 
+;; Builds a depth-n nested object schema for Wasm32 compact-stack FPlan compile and validation checks.
+(def- mk-deep-obj-schema ((n i64)) -> jp/JVal
+  (if (fx<= n 0)
+    (jp/JObj (map "type" (jp/JStr "integer")))
+    (jp/JObj (map "type" (jp/JStr "object") "properties" (jp/JObj (map "a" (mk-deep-obj-schema (fx- n 1))))))))
+
+;; Builds a depth-n nested allOf schema for Wasm32 compact-stack FPlan compile checks.
+(def- mk-deep-allof-schema ((n i64)) -> jp/JVal
+  (if (fx<= n 0)
+    (jp/JObj (map "type" (jp/JStr "integer")))
+    (jp/JObj (map "allOf" (jp/JArr (vec (mk-deep-allof-schema (fx- n 1))))))))
+
+;; Builds a depth-n nested homogeneous array schema for Wasm32 compact-stack FPlan validation checks.
+(def- mk-deep-arr-schema ((n i64)) -> jp/JVal
+  (if (fx<= n 0)
+    (jp/JObj (map "type" (jp/JStr "integer")))
+    (jp/JObj (map "type" (jp/JStr "array") "items" (mk-deep-arr-schema (fx- n 1))))))
+
+;; Builds a depth-n nested singleton JObj {"a": ...leaf...}.
+(def- mk-deep-obj-v ((n i64) (leaf jp/JVal)) -> jp/JVal
+  (if (fx<= n 0) leaf (mk-deep-obj-v (fx- n 1) (jp/JObj (map "a" leaf)))))
+
+;; Builds a depth-n nested singleton JArr [...leaf...].
+(def- mk-deep-arr-v ((n i64) (leaf jp/JVal)) -> jp/JVal
+  (if (fx<= n 0) leaf (mk-deep-arr-v (fx- n 1) (jp/JArr (vec leaf)))))
+
+;; Adversarial hardening checks: JmPlan long-string str-cost max-steps parity, Wasm32 compact-stack FPlan depth safety,
+;; and fast jsonpatch pre-copy step budget guard.
+(def case-hardening-fast-paths () -> str
+  (let* ((long-s (rep-str-r "x" 10000 (strbuf-new 10000)))
+         (doc-ls (jp/JObj (map "status" (jp/JStr "paid")
+                               "total" (jp/JStr long-s)
+                               "items" (jp/JArr (vec (jp/JObj (map "a" (jp/JStr long-s) "b" (jp/JInt 1))))))))
+         (o30 (jm/jmopts-with-max-steps (jm/default-jm-opts) 30))
+         (sc-obj64 (js/js-compile (mk-deep-obj-schema 64)))
+         (sc-all64 (js/js-compile (mk-deep-allof-schema 64)))
+         (sc-arr64 (js/js-compile (mk-deep-arr-schema 64)))
+         (sc-ref48 (js/js-compile (jp/JObj (map "$defs" (jp/JObj (map "d" (mk-deep-obj-schema 48)))
+                                                "$ref" (jp/JStr "#/$defs/d")))))
+         (d64 (mk-deep-obj-v 64 (jp/JInt 7)))
+         (a64 (mk-deep-arr-v 64 (jp/JInt 7)))
+         (d48 (mk-deep-obj-v 48 (jp/JInt 7)))
+         (big-arr (jp/JObj (map "xs" (jp/JArr (vec-make 1000 (jp/JInt 1))))))
+         (p-rep (pj "[{'op':'replace','path':'/xs/0','value':2}]"))
+         (po5 (match (jp/jpatch-opts 100 128 5) ((res/Ok o) o) ((res/Err _) (jpt/default-patch-opts)))))
+    (verdict "hardening-fast-paths"
+      (->> nil
+        (ck (err? (jm/jmes-search-opts "status == 'paid' && total > `10`" doc-ls o30))
+            "JmPlan tag 11 enforces str-cost max-steps on long string")
+        (ck (err? (jm/jmes-search-opts "items[?a > `10`].b" doc-ls o30))
+            "JmPlan tag 7 enforces str-cost max-steps on long string")
+        (ck (err? (jm/jmes-search-opts "length(items[?a > `10`])" doc-ls o30))
+            "JmPlan tag 8 enforces str-cost max-steps on long string")
+        (ck (err? (jm/jmes-search-opts "items[?a > `10`] | length(@)" doc-ls o30))
+            "JmPlan tag 8 pipe enforces str-cost max-steps on long string")
+        (ck (match sc-obj64 ((res/Ok s) (js/js-valid? s d64)) ((res/Err _) nil))
+            "FPlan depth-64 nested object compiles and validates in bounded Wasm32 compact stack")
+        (ck (match sc-all64 ((res/Ok s) (js/js-valid? s (jp/JInt 7))) ((res/Err _) nil))
+            "FPlan depth-64 nested allOf compiles and validates in bounded Wasm32 compact stack")
+        (ck (match sc-arr64 ((res/Ok s) (js/js-valid? s a64)) ((res/Err _) nil))
+            "FPlan depth-64 nested array compiles and validates in bounded Wasm32 compact stack")
+        (ck (match sc-ref48 ((res/Ok s) (js/js-valid? s d48)) ((res/Err _) nil))
+            "FPlan depth-48 $ref compiles and validates in bounded Wasm32 compact stack")
+        (ck (err? (jpt/json-patch-apply-opts big-arr p-rep po5))
+            "fast jsonpatch rejects oversized array edit when max-steps is 5")))))
+
 ;; Runs every group.
 (def main () -> str
   (progn
-    (case-c1) (case-h1) (case-h2) (case-h3) (case-h4) (case-l1) (case-m1) (case-m2) (case-m3) (case-m4) (case-l2) (case-r306) (case-r361) (case-r391) (case-jmes-depth) (case-wasm-stack) (case-jmes-fusion) (case-jmes-deep-o1-stack) (case-patch-steps) (case-patch-caps-and-wasm-stack) (case-fast-plans) (case-review-r112)
+    (case-c1) (case-h1) (case-h2) (case-h3) (case-h4) (case-l1) (case-m1) (case-m2) (case-m3) (case-m4) (case-l2) (case-r306) (case-r361) (case-r391) (case-jmes-depth) (case-wasm-stack) (case-jmes-fusion) (case-jmes-deep-o1-stack) (case-patch-steps) (case-patch-caps-and-wasm-stack) (case-fast-plans) (case-review-r112) (case-hardening-fast-paths)
     "ALL_TESTS_PASSED"))

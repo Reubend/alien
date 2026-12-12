@@ -802,6 +802,12 @@
           ((jp/JBig _) -1)
           ((jp/JArr _) (if (fx< op 2) -1 -2))
           ((jp/JObj _) (if (fx< op 2) -1 -2))
+          ((jp/JStr s)
+            (cond
+              ((fx= op 1) 1)
+              ((fx= op 0) 0)
+              ((fx>= (len s) 64) -1)
+              (t -2)))
           (_
             (cond
               ((fx= op 1) 1)
