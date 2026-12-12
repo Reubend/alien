@@ -314,7 +314,7 @@
           (ms (jp/jpatchopts-max-steps opts)))
       (if (and (fixnump mn) (fixnump md) (fixnump ms) (fx>= mn 1) (fx>= md 1) (fx>= ms 1))
         (apply-fast-ops doc ops doc ops opts (if (fx> mn 10000000) 10000000 mn)
-                        (if (fx> md 1000000) 1000000 md) (if (fx> ms 1000000000) 1000000000 ms))
+                        (if (fx> md 1000000) 1000000 md) (if (fx> ms 1000000000) 1000000000 ms) 0 nil)
         (rb (jp/jpatch-apply-opts doc ops opts)))))
 
   ;; Parses a strict RFC 6901 non-negative array index from p[lo..hi): "0" or [1-9][0-9]*; returns -1 on invalid.
@@ -465,21 +465,31 @@
                      (values doc 0 0)))))))
            (_ (values doc 0 0)))))))
 
-  ;; Formats the canonical max-steps error string matching lib/jsonpath.aln so over-budget fast-path rejections
-  ;; return immediately without replaying array copies through the reference path.
-  (def- fast-steps-err ((opts jp/JPatchOpts)) -> (res/Result jp/JVal str)
-    (res/Err (cat "patch exceeds max-steps (" (str (jlex/clamp-opt (jp/jpatchopts-max-steps opts) 1000000000)) ")")))
+  ;; True when v is a JSON container (whose size-check may populate/hit the reference PState container cache).
+  (def- val-ctr? ((v jp/JVal)) -> bool
+    (match v
+      ((jp/JObj _) t)
+      ((jp/JArr _) t)
+      (_ nil)))
+
+  ;; Formats the canonical max-steps error string matching lib/jsonpath.aln byte-for-byte (including op index/name)
+  ;; so over-budget fast-path rejections return immediately without replaying array copies through the reference path.
+  (def- fast-steps-err ((opts jp/JPatchOpts) (op-idx i64) (op-name str)) -> (res/Result jp/JVal str)
+    (res/Err (cat "jsonpatch: patch op " (str op-idx) " (" op-name "): patch exceeds max-steps ("
+                  (str (jlex/clamp-opt (jp/jpatchopts-max-steps opts) 1000000000)) ")")))
 
   ;; Fast-path op loop enforcing exact node/depth/step budgets (including ptr-update's +1 base cost);
-  ;; returns max-steps errors directly without array-copy fallback and falls back atomically on non-fast ops.
+  ;; returns max-steps errors directly without array-copy fallback whenever no prior/current container could hit
+  ;; the reference container-size cache, and falls back atomically on non-fast ops or cached containers.
   (def- apply-fast-ops ((doc jp/JVal) (ops (list jp/JPatchOp)) (orig-doc jp/JVal) (orig-ops (list jp/JPatchOp))
-                        (opts jp/JPatchOpts) (nodes i64) (max-d i64) (steps i64)) -> (res/Result jp/JVal str)
+                        (opts jp/JPatchOpts) (nodes i64) (max-d i64) (steps i64)
+                        (op-idx i64) (seen-ctr bool)) -> (res/Result jp/JVal str)
     (if (null ops)
       (res/Ok doc)
       (let ((op (car ops)))
         (match op
           ((jp/PReplace p v)
-           (let ((plen (len p)))
+           (let ((plen (len p)) (ctr (or seen-ctr (val-ctr? v))))
              (if (and (fx> plen 0) (fx= (byte p 0) 47) (fx< (bytes-find-byte p 0 126) 0))
                (let* ((dr (fx- max-d 24))
                       (sz (if (fx>= dr 0) (fast-val-size v (if (fx> dr 8) 8 dr) nodes) -1)))
@@ -488,13 +498,14 @@
                      (bind ((d2 jp/JVal) (used i64) (rc i64)) (fast-edit doc p 1 plen 2 v 1 max-d rem)
                        (cond
                          ((and (fx= rc 1) (fx<= used rem))
-                          (apply-fast-ops d2 (cdr ops) orig-doc orig-ops opts (fx- nodes sz) max-d (fx- rem used)))
-                         ((fx= rc -1) (fast-steps-err opts))
+                          (apply-fast-ops d2 (cdr ops) orig-doc orig-ops opts (fx- nodes sz) max-d (fx- rem used)
+                                          (fx+ op-idx 1) ctr))
+                         ((and (fx= rc -1) (not ctr)) (fast-steps-err opts op-idx "replace"))
                          (t (rb (jp/jpatch-apply-opts orig-doc orig-ops opts))))))
                    (rb (jp/jpatch-apply-opts orig-doc orig-ops opts))))
                (rb (jp/jpatch-apply-opts orig-doc orig-ops opts)))))
           ((jp/PAdd p v)
-           (let ((plen (len p)))
+           (let ((plen (len p)) (ctr (or seen-ctr (val-ctr? v))))
              (if (and (fx> plen 0) (fx= (byte p 0) 47) (fx< (bytes-find-byte p 0 126) 0))
                (let* ((dr (fx- max-d 24))
                       (sz (if (fx>= dr 0) (fast-val-size v (if (fx> dr 8) 8 dr) nodes) -1)))
@@ -503,8 +514,9 @@
                      (bind ((d2 jp/JVal) (used i64) (rc i64)) (fast-edit doc p 1 plen 0 v 1 max-d rem)
                        (cond
                          ((and (fx= rc 1) (fx<= used rem))
-                          (apply-fast-ops d2 (cdr ops) orig-doc orig-ops opts (fx- nodes sz) max-d (fx- rem used)))
-                         ((fx= rc -1) (fast-steps-err opts))
+                          (apply-fast-ops d2 (cdr ops) orig-doc orig-ops opts (fx- nodes sz) max-d (fx- rem used)
+                                          (fx+ op-idx 1) ctr))
+                         ((and (fx= rc -1) (not ctr)) (fast-steps-err opts op-idx "add"))
                          (t (rb (jp/jpatch-apply-opts orig-doc orig-ops opts))))))
                    (rb (jp/jpatch-apply-opts orig-doc orig-ops opts))))
                (rb (jp/jpatch-apply-opts orig-doc orig-ops opts)))))
@@ -515,8 +527,9 @@
                  (bind ((d2 jp/JVal) (used i64) (rc i64)) (fast-edit doc p 1 plen 1 (jp/JNull) 1 max-d rem)
                    (cond
                      ((and (fx= rc 1) (fx<= used rem))
-                      (apply-fast-ops d2 (cdr ops) orig-doc orig-ops opts nodes max-d (fx- rem used)))
-                     ((fx= rc -1) (fast-steps-err opts))
+                      (apply-fast-ops d2 (cdr ops) orig-doc orig-ops opts nodes max-d (fx- rem used)
+                                      (fx+ op-idx 1) seen-ctr))
+                     ((and (fx= rc -1) (not seen-ctr)) (fast-steps-err opts op-idx "remove"))
                      (t (rb (jp/jpatch-apply-opts orig-doc orig-ops opts))))))
                (rb (jp/jpatch-apply-opts orig-doc orig-ops opts)))))
           (_ (rb (jp/jpatch-apply-opts orig-doc orig-ops opts)))))))

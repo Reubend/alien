@@ -494,9 +494,12 @@
                   (q (if padded (fx+ p 1) p)))
              (if (fx> (fx+ hdr pad) n)
                (cerr 1 "PUSH_PROMISE padding exceeds the frame payload")
-               (H2Got (FPushPromise sid (fx= (fxand fl 4) 4) (fxand (bytes-u32be-at s q) 2147483647)
-                                    (sub s (fx+ p hdr) (fx- (fx+ p n) pad)))
-                      next)))))))
+               (let ((prom (fxand (bytes-u32be-at s q) 2147483647)))
+                 (if (fx= prom 0)
+                   (cerr 1 "PUSH_PROMISE promised stream ID is 0")
+                   (H2Got (FPushPromise sid (fx= (fxand fl 4) 4) prom
+                                        (sub s (fx+ p hdr) (fx- (fx+ p n) pad)))
+                          next)))))))))
 
   ;; PING: stream 0, exactly 8 octets.
   (def- p-ping ((s str) (p i64) (n i64) (fl i64) (sid i64) (next i64)) -> H2Parse

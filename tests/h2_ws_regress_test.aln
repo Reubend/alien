@@ -826,6 +826,7 @@
                (fx= (funcall span-err-code bad-st-win) 3)
                (fx= (funcall span-err-code bad-pp-sid) 1)
                (fx= (funcall span-err-code bad-pp-prom0) 1)
+               (match (fr/h2-frame-parse bad-pp-prom0 0 16384) ((fr/H2ConnErr c _) (fx= c 1)) (_ nil))
                (fx= (funcall span-err-code bad-pp-len) 6)
                (fx= (funcall span-err-code bad-go-sid) 1)
                (fx= (funcall span-err-code bad-go-len) 6)))

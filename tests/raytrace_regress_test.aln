@@ -470,8 +470,9 @@
            ((t1 !i32-vec) (i32-vec-set (i32-vec-set (i32-vec-set t to v0) (fx+ to 1) (fx+ v0 1)) (fx+ to 2) (fx+ v0 2))))
       (fill-zstack-tris (fx+ i 1) n p3 t1))))
 
-;; Regression: 2,000 stacked thin triangles along Z plus a Lambertian reflector and emissive light force O(leaves)
-;; BVH leaf visits on both primary (rt-trav-closest-fast) and shadow (rt-trav-any-fast) rays (O(1) stack on Wasm32).
+;; Regression: 2,000 stacked thin triangles along Z plus a Lambertian reflector at z=3 and an off-axis emissive
+;; light at (0.15, 0.15, -1.5) (outside the 0.01-deg primary frustum) force O(leaves) BVH leaf visits on both
+;; primary (rt-trav-closest-fast) and shadow (rt-trav-any-fast) rays while verifying lit Lambertian pixels.
 (def- m17-wasm-deep-traversal-stack? () -> bool
   (let ((n 2000))
     (bind (p t) (fill-zstack-tris 0 n (f64-vec-make (fx* n 9) 0.0) (i32-vec-make (fx* n 3) 0))
@@ -482,16 +483,18 @@
                 (hit (mc/mesh-set-material (match (mc/mesh-make (f64-vec-from-list (list -2.0 -2.0 3.0 2.0 -2.0 3.0 0.0 2.0 3.0))
                                                                 (i32-vec-from-list (list 0 1 2)))
                                              ((res/Ok x) x) ((res/Err e) (error e))) 0))
-                (lit (mc/mesh-set-material (match (mc/mesh-make (f64-vec-from-list (list -0.5 -0.5 -2.0 0.5 -0.5 -2.0 0.0 0.5 -2.0))
+                (lit (mc/mesh-set-material (match (mc/mesh-make (f64-vec-from-list (list 0.10 0.10 -1.5 0.20 0.10 -1.5 0.15 0.20 -1.5))
                                                                 (i32-vec-from-list (list 0 1 2)))
                                              ((res/Ok x) x) ((res/Err e) (error e))) 1))
                 (m12 (match (mc/mesh-merge m1 hit) ((res/Ok x) x) ((res/Err e) (error e))))
                 (all (match (mc/mesh-merge m12 lit) ((res/Ok x) x) ((res/Err e) (error e))))
                 (cam (rs/camera-look-at (v3 0.0 0.0 -5.0) (v3 0.0 0.0 1.0) (v3 0.0 1.0 0.0) 0.01 1.0))
-                (mats (vec (rs/mat-lambert 0.5 0.5 0.5) (rs/mat-emissive 1.0 1.0 1.0))))
+                (mats (vec (rs/mat-lambert 0.5 0.5 0.5) (rs/mat-emissive 200.0 200.0 200.0))))
            (match (rs/scene-make all mats cam (rs/render-opts 3 3 1 2 7))
              ((res/Err _) nil)
-             ((res/Ok sc) (fx= (len (rt/render-rgba sc)) 36)))))))))
+             ((res/Ok sc)
+              (let ((px (rt/render-rgba sc)))
+                (and (fx= (len px) 36) (fx> (byte px 0) 0) (fx< (byte px 0) 255)))))))))))
 
 ;; Light regression checks (every compile mode and qemu-aarch64).
 (def main () -> str (!io !fs-ro !try)
