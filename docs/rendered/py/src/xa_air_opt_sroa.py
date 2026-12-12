@@ -4470,7 +4470,7 @@ def xa_air_uiv2_chk_uses(p, hbid: int, hname, pos: int, body_set, blocks: list[A
             else:
                 return xa_air_uiv2_chk_uses(p, hbid, hname, pos, body_set, blocks, al_wrap((b + 1)), nb, cand_pos_m, head(ir), tail(tr))
 
-# Validates uses of `p` inside one block's instructions, rejecting hot-loop non-`l.val.bits` uses.
+# Validates uses of `p` inside one block's instructions, rejecting hot-loop non-`l.val.bits` and pinned uses.
 # local
 def xa_air_uiv2_chk_is(iv: list[Any], i: int, n: int, p, in_lp, cold_p, has_vb, any_val):
     if (i >= n):
@@ -4481,6 +4481,8 @@ def xa_air_uiv2_chk_is(iv: list[Any], i: int, n: int, p, in_lp, cold_p, has_vb, 
         as_ = xa_air_inst_args(ins)
         if (not al_truthy(xa_air_uiv2_ops_has_p(as_, p))):
             return xa_air_uiv2_chk_is(iv, al_wrap((i + 1)), n, p, in_lp, cold_p, has_vb, any_val)
+        elif al_truthy(xa_air_r1_pinned_inst_p(ins)):
+            return None
         elif (al_equal(op, "l.val.bits") and
             pairp(as_) and
             (tail(as_) is None) and
@@ -4923,10 +4925,10 @@ def xa_air_uiv2_rw_blks(blocks: list[Any], b: int, nb: int, hbid: int, sel_pos, 
         insts0b = (
             insts0
             if al_num_eq(al_len(lsub), 0)
-            else xa_append_fast(mprep, xa_air_uiv2_subst_ilist(insts0, lsub, None))
+            else xa_air_r1_prepend_list(mprep, xa_air_uiv2_subst_ilist(insts0, lsub, None))
         )
         ntm = (ntm0 if al_num_eq(al_len(lsub), 0) else xa_air_opt_subst_term(ntm0, lsub))
-        insts1 = (xa_append_fast(prep, insts0b) if al_num_eq(b, hbid) else insts0b)
+        insts1 = (xa_air_r1_prepend_list(prep, insts0b) if al_num_eq(b, hbid) else insts0b)
         adds = add_m.get(b)
         insts2 = (insts1 if (adds is None) else xa_air_uiv2_append_adds(insts1, adds))
         nbp = (

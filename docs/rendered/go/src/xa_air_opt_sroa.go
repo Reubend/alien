@@ -6104,7 +6104,7 @@ func xaAirUiv2ChkUses(p any, hbid int64, hname any, pos int64, bodySet any, bloc
 	}
 }
 
-// Validates uses of `p` inside one block's instructions, rejecting hot-loop non-`l.val.bits` uses.
+// Validates uses of `p` inside one block's instructions, rejecting hot-loop non-`l.val.bits` and pinned uses.
 // local
 func xaAirUiv2ChkIs(iv []any, i int64, n int64, p any, inLp any, coldP any, hasVb any, anyVal any) any {
 	if (i >= n) {
@@ -6115,6 +6115,8 @@ func xaAirUiv2ChkIs(iv []any, i int64, n int64, p any, inLp any, coldP any, hasV
 		as := xaAirInstArgs(ins)
 		if (!(alTruthy(xaAirUiv2OpsHasP(as, p)))) {
 			return xaAirUiv2ChkIs(iv, alWrap((i + 1)), n, p, inLp, coldP, hasVb, anyVal)
+		} else if alTruthy(xaAirR1PinnedInstP(ins)) {
+			return nil
 		} else if (alEqual(op, "l.val.bits") &&
 			pairp(as) &&
 			(alTail(as) == nil) &&
@@ -6914,9 +6916,9 @@ func xaAirUiv2RwBlks(blocks []any, b int64, nb int64, hbid int64, selPos any, se
 		mprep := nth(0, mr)
 		lsub := nth(1, mr)
 		tid1 := nth(2, mr)
-		insts0b := func() any { if (alLen(lsub) == 0) { return insts0 }; return xaAppendFast(mprep, xaAirUiv2SubstIlist(insts0, lsub, nil)) }()
+		insts0b := func() any { if (alLen(lsub) == 0) { return insts0 }; return xaAirR1PrependList(mprep, xaAirUiv2SubstIlist(insts0, lsub, nil)) }()
 		ntm := func() any { if (alLen(lsub) == 0) { return ntm0 }; return xaAirOptSubstTerm(ntm0, lsub) }()
-		insts1 := func() any { if (b == hbid) { return xaAppendFast(prep, insts0b) }; return insts0b }()
+		insts1 := func() any { if (b == hbid) { return xaAirR1PrependList(prep, insts0b) }; return insts0b }()
 		adds := alGet(addM, b)
 		insts2 := func() any { if (adds == nil) { return insts1 }; return xaAirUiv2AppendAdds(insts1, adds) }()
 		nbp := func() any { if (b == hbid) { return xaAirUiv2RwPs(xaAirBlkParams(blk), 0, selPos, nil) }; return xaAirBlkParams(blk) }()

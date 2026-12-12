@@ -3958,10 +3958,9 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   }
 }
 
-/// Number of leading pinned `h.refine` instructions of insts[i..n).
+/// Number of leading pinned instructions (such as `h.refine`) of insts[i..n).
 [[nodiscard]] int64_t xa_air_opt_licm_sink_pfx(std::vector<AlVal> insts, int64_t i, int64_t n) {
-  if ((i < n) &&
-    al_equal(xa_air_opt_licm_opstr(xa_air_inst_op(al_vec_ref(insts, i))), "h.refine")) {
+  if ((i < n) && al_truthy(xa_air_r1_pinned_inst_p(al_vec_ref(insts, i)))) {
     return xa_air_opt_licm_sink_pfx(insts, al_fx_add(i, int64_t{1}), n);
   } else {
     return i;

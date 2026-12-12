@@ -5936,16 +5936,20 @@ xa_air_cs_scan_blk(Iv, I, B, Db, Blocks, Valtbl, Nomv, HasAexit, Idom, RpoPos, D
                                                 true ->
                                                     case (not al_truthy(xa_air_v_has_attr_p(Tattrs, "handler"))) of
                                                         true ->
-                                                            case (not al_truthy(xa_air_cs_has_fbip_p(xa_air_blk_insts(Tblk), 0, al_len(xa_air_blk_insts(Tblk))))) of
+                                                            case (not al_truthy(xa_air_r1_blk_pinned_uses_p(Blocks, Tgt, D0))) of
                                                                 true ->
-                                                                    case (Dt < Db) of
-                                                                        AlOr_2 when AlOr_2 =/= nil, AlOr_2 =/= false -> AlOr_2;
-                                                                        _ ->
-                                                                            case xa_air_v_has_attr_p(Tattrs, "cold") of
-                                                                                AlOr_3 when AlOr_3 =/= nil, AlOr_3 =/= false -> AlOr_3;
+                                                                    case (not al_truthy(xa_air_cs_has_fbip_p(xa_air_blk_insts(Tblk), 0, al_len(xa_air_blk_insts(Tblk))))) of
+                                                                        true ->
+                                                                            case (Dt < Db) of
+                                                                                AlOr_2 when AlOr_2 =/= nil, AlOr_2 =/= false -> AlOr_2;
                                                                                 _ ->
-                                                                                    xa_air_v_has_attr_p(Tattrs, "pwf-cold")
-                                                                            end
+                                                                                    case xa_air_v_has_attr_p(Tattrs, "cold") of
+                                                                                        AlOr_3 when AlOr_3 =/= nil, AlOr_3 =/= false -> AlOr_3;
+                                                                                        _ ->
+                                                                                            xa_air_v_has_attr_p(Tattrs, "pwf-cold")
+                                                                                    end
+                                                                            end;
+                                                                        false -> nil
                                                                     end;
                                                                 false -> nil
                                                             end;
@@ -6005,7 +6009,7 @@ xa_air_cs_scan_blk(Iv, I, B, Db, Blocks, Valtbl, Nomv, HasAexit, Idom, RpoPos, D
             end
     end.
 
-%% Rebuilds the block vector by removing sunk instructions from source blocks and prepending them at targets.
+%% Rebuilds the block vector by removing sunk instructions from source blocks and inserting them after target pinned prefixes.
 % local
 % -spec xa_air_cs_rebuild_blks(list(), integer(), integer(), any(), any(), any()) -> any().
 xa_air_cs_rebuild_blks(Blocks, B, Nb, SunkM, KeepM, Acc) ->
@@ -6031,7 +6035,7 @@ xa_air_cs_rebuild_blks(Blocks, B, Nb, SunkM, KeepM, Acc) ->
                         Nins = xa_air_list_to_vec(
                             case (Sk =:= nil orelse Sk =:= []) of
                                 true -> Body;
-                                false -> xa_append_fast(Sk, Body)
+                                false -> xa_air_r1_prepend_list(Sk, Body)
                             end
                         ),
                         xa_air_mk_blk(
@@ -6055,7 +6059,8 @@ xa_air_opt_l_cold_sink_fn(Fn) ->
     end,
     case ((Nb =< 2) orelse
         (not al_truthy(xa_air_opt_loop_enabled_p(Fn))) orelse
-        al_truthy(xa_air_opt_has_handler_p(Blocks, 0, Nb))) of
+        al_truthy(xa_air_opt_has_handler_p(Blocks, 0, Nb)) orelse
+        al_truthy(xa_air_cs_has_aexit_p(Blocks, 0, Nb))) of
         true -> Fn;
         false ->
             Blkidx = xa_air_fn_blkidx(Fn),

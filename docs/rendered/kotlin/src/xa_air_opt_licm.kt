@@ -3055,9 +3055,9 @@ fun xaAirOptLicmSinkPlan(tg: Any?, tms: Any?, blocks: List<Any?>, blkidx: Any?, 
     }
 }
 
-// Number of leading pinned `h.refine` instructions of insts[i..n).
+// Number of leading pinned instructions (such as `h.refine`) of insts[i..n).
 fun xaAirOptLicmSinkPfx(insts: List<Any?>, i: Long, n: Long): Long {
-    if (i < n && xaAirOptLicmOpstr(xaAirInstOp(insts[i.toInt()])) == "h.refine") {
+    if (i < n && xaAirR1PinnedInstP(insts[i.toInt()]) != null) {
         return xaAirOptLicmSinkPfx(insts, i + 1L, n)
     } else {
         return i

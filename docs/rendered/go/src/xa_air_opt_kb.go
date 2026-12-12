@@ -5737,12 +5737,17 @@ func xaAirCsScanBlk(iv []any, i int64, b int64, db int64, blocks []any, valtbl a
 													(!(alTruthy(xaAirVHasAttrP(tattrs, "handler")))),
 													func() any {
 														return alAnd(
-															(!(alTruthy(xaAirCsHasFbipP(xaAirBlkInsts(tblk), 0, alLen(xaAirBlkInsts(tblk)))))),
+															(!(alTruthy(xaAirR1BlkPinnedUsesP(blocks, tgt, d0)))),
 															func() any {
-																return alOr(
-																	(dt < db),
+																return alAnd(
+																	(!(alTruthy(xaAirCsHasFbipP(xaAirBlkInsts(tblk), 0, alLen(xaAirBlkInsts(tblk)))))),
 																	func() any {
-																		return alOr(xaAirVHasAttrP(tattrs, "cold"), func() any { return xaAirVHasAttrP(tattrs, "pwf-cold") })
+																		return alOr(
+																			(dt < db),
+																			func() any {
+																				return alOr(xaAirVHasAttrP(tattrs, "cold"), func() any { return xaAirVHasAttrP(tattrs, "pwf-cold") })
+																			},
+																		)
 																	},
 																)
 															},
@@ -5803,7 +5808,7 @@ func xaAirCsScanBlk(iv []any, i int64, b int64, db int64, blocks []any, valtbl a
 	}
 }
 
-// Rebuilds the block vector by removing sunk instructions from source blocks and prepending them at targets.
+// Rebuilds the block vector by removing sunk instructions from source blocks and inserting them after target pinned prefixes.
 // local
 func xaAirCsRebuildBlks(blocks []any, b int64, nb int64, sunkM any, keepM any, acc any) any {
 	if (b >= nb) {
@@ -5823,7 +5828,7 @@ func xaAirCsRebuildBlks(blocks []any, b int64, nb int64, sunkM any, keepM any, a
 					return blk
 				} else {
 					body := func() any { if alTruthy(hasK) { return alGet(keepM, b) }; return reverse(xaAirOptGvnPrefix(xaAirBlkInsts(blk), 0, alLen(xaAirBlkInsts(blk)), nil)) }()
-					nins := xaAirListToVec(func() any { if (sk == nil) { return body }; return xaAppendFast(sk, body) }())
+					nins := xaAirListToVec(func() any { if (sk == nil) { return body }; return xaAirR1PrependList(sk, body) }())
 					return xaAirMkBlk(
 						b,
 						xaAirBlkName(blk),
@@ -5844,7 +5849,8 @@ func xaAirOptLColdSinkFn(fn any) any {
 	nb := func() any { if vecp(blocks) { return alLen(blocks) }; return 0 }()
 	if ((nb <= 2) ||
 		(!alTruthy(xaAirOptLoopEnabledP(fn))) ||
-		alTruthy(xaAirOptHasHandlerP(blocks, 0, nb))) {
+		alTruthy(xaAirOptHasHandlerP(blocks, 0, nb)) ||
+		alTruthy(xaAirCsHasAexitP(blocks, 0, nb))) {
 		return fn
 	} else {
 		blkidx := xaAirFnBlkidx(fn)

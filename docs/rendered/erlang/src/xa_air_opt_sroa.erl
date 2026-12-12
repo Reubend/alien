@@ -6144,7 +6144,7 @@ xa_air_uiv2_chk_uses(P, Hbid, Hname, Pos, BodySet, Blocks, B, Nb, CandPosM, HasV
             end
     end.
 
-%% Validates uses of `p` inside one block's instructions, rejecting hot-loop non-`l.val.bits` uses.
+%% Validates uses of `p` inside one block's instructions, rejecting hot-loop non-`l.val.bits` and pinned uses.
 % local
 % -spec xa_air_uiv2_chk_is(list(), integer(), integer(), any(), any(), any(), any(), any()) -> any().
 xa_air_uiv2_chk_is(Iv, I, N, P, InLp, ColdP, HasVb, AnyVal) ->
@@ -6156,14 +6156,17 @@ xa_air_uiv2_chk_is(Iv, I, N, P, InLp, ColdP, HasVb, AnyVal) ->
             As = xa_air_inst_args(Ins),
             case (not al_truthy(xa_air_uiv2_ops_has_p(As, P))) of
                 true -> xa_air_uiv2_chk_is(Iv, al_wrap((I + 1)), N, P, InLp, ColdP, HasVb, AnyVal);
-                false -> case ((Op =:= "l.val.bits") andalso
-                    (is_list(As) andalso As =/= []) andalso
-                    al_null(al_cdr(As)) andalso
-                    (al_car(As) =:= [var, P])) of
-                    true -> xa_air_uiv2_chk_is(Iv, al_wrap((I + 1)), N, P, InLp, ColdP, true, AnyVal);
-                    false -> case (al_truthy(InLp) andalso (not al_truthy(ColdP))) of
-                        true -> nil;
-                        false -> xa_air_uiv2_chk_is(Iv, al_wrap((I + 1)), N, P, InLp, ColdP, HasVb, true)
+                false -> case al_truthy(xa_air_r1_pinned_inst_p(Ins)) of
+                    true -> nil;
+                    false -> case ((Op =:= "l.val.bits") andalso
+                        (is_list(As) andalso As =/= []) andalso
+                        al_null(al_cdr(As)) andalso
+                        (al_car(As) =:= [var, P])) of
+                        true -> xa_air_uiv2_chk_is(Iv, al_wrap((I + 1)), N, P, InLp, ColdP, true, AnyVal);
+                        false -> case (al_truthy(InLp) andalso (not al_truthy(ColdP))) of
+                            true -> nil;
+                            false -> xa_air_uiv2_chk_is(Iv, al_wrap((I + 1)), N, P, InLp, ColdP, HasVb, true)
+                        end
                     end
                 end
             end
@@ -6958,14 +6961,14 @@ xa_air_uiv2_rw_blks(Blocks, B, Nb, Hbid, SelPos, SelNm, ShlByP, Prep, AddM, TmM,
             Tid1 = al_nth(2, Mr),
             Insts0b = case (al_len(Lsub) =:= 0) of
                 true -> Insts0;
-                false -> xa_append_fast(Mprep, xa_air_uiv2_subst_ilist(Insts0, Lsub, nil))
+                false -> xa_air_r1_prepend_list(Mprep, xa_air_uiv2_subst_ilist(Insts0, Lsub, nil))
             end,
             Ntm = case (al_len(Lsub) =:= 0) of
                 true -> Ntm0;
                 false -> xa_air_opt_subst_term(Ntm0, Lsub)
             end,
             Insts1 = case (B =:= Hbid) of
-                true -> xa_append_fast(Prep, Insts0b);
+                true -> xa_air_r1_prepend_list(Prep, Insts0b);
                 false -> Insts0b
             end,
             Adds = maps:get(B, AddM, nil),

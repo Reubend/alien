@@ -4457,11 +4457,15 @@ def xa_air_cs_scan_blk(iv: list[Any], i: int, b: int, db: int, blocks: list[Any]
                             (
                                 (
                                     (
-                                        True
-                                        if (dt < db)
-                                        else al_or(xa_air_v_has_attr_p(tattrs, "cold"), lambda: xa_air_v_has_attr_p(tattrs, "pwf-cold"))
+                                        (
+                                            True
+                                            if (dt < db)
+                                            else al_or(xa_air_v_has_attr_p(tattrs, "cold"), lambda: xa_air_v_has_attr_p(tattrs, "pwf-cold"))
+                                        )
+                                        if (not al_truthy(xa_air_cs_has_fbip_p(xa_air_blk_insts(tblk), 0, al_len(xa_air_blk_insts(tblk)))))
+                                        else None
                                     )
-                                    if (not al_truthy(xa_air_cs_has_fbip_p(xa_air_blk_insts(tblk), 0, al_len(xa_air_blk_insts(tblk)))))
+                                    if (not al_truthy(xa_air_r1_blk_pinned_uses_p(blocks, tgt, d0)))
                                     else None
                                 )
                                 if (not al_truthy(xa_air_v_has_attr_p(tattrs, "handler")))
@@ -4489,7 +4493,7 @@ def xa_air_cs_scan_blk(iv: list[Any], i: int, b: int, db: int, blocks: list[Any]
         else:
             return xa_air_cs_scan_blk(iv, al_wrap((i - 1)), b, db, blocks, valtbl, nomv, has_aexit, idom, rpo_pos, dm, frefs, ub_m, sunk_m, cons(ins, kept), bchg)
 
-# Rebuilds the block vector by removing sunk instructions from source blocks and prepending them at targets.
+# Rebuilds the block vector by removing sunk instructions from source blocks and inserting them after target pinned prefixes.
 # local
 def xa_air_cs_rebuild_blks(blocks: list[Any], b: int, nb: int, sunk_m, keep_m, acc):
     if (b >= nb):
@@ -4514,7 +4518,7 @@ def xa_air_cs_rebuild_blks(blocks: list[Any], b: int, nb: int, sunk_m, keep_m, a
                                     xa_air_blk_term(blk),
                                     xa_air_blk_attrs(blk)
                                 )
-                        )(xa_air_list_to_vec((body if (sk is None) else xa_append_fast(sk, body))))
+                        )(xa_air_list_to_vec((body if (sk is None) else xa_air_r1_prepend_list(sk, body))))
                 )((
                         keep_m.get(b)
                         if al_truthy(has_k)
@@ -4530,7 +4534,8 @@ def xa_air_opt_l_cold_sink_fn(fn):
     nb = (al_len(blocks) if vecp(blocks) else 0)
     if ((nb <= 2) or
         (not al_truthy(xa_air_opt_loop_enabled_p(fn))) or
-        al_truthy(xa_air_opt_has_handler_p(blocks, 0, nb))):
+        al_truthy(xa_air_opt_has_handler_p(blocks, 0, nb)) or
+        al_truthy(xa_air_cs_has_aexit_p(blocks, 0, nb))):
         return fn
     else:
         blkidx = xa_air_fn_blkidx(fn)

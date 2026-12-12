@@ -3643,7 +3643,7 @@ using XaAirOptStrMap = std::unordered_map<std::string, std::string>;
   }
 }
 
-/// True when `ins` is a pure, non-trapping, GC-free instruction safe to clone inside a straight-line PWF store chain.
+/// True when `ins` is a pure, non-trapping, non-pinned, GC-free instruction safe to clone inside a PWF store chain.
 // local
 [[nodiscard]] AlVal xa_air_pwf_chain_inst_p(auto ins) {
   const auto op = xa_air_pwf_op(ins);
@@ -3651,7 +3651,8 @@ using XaAirOptStrMap = std::unordered_map<std::string, std::string>;
   return al_and(
     xa_air_pwf_safe_op_p(op),
     [&]() -> AlVal {
-      return ((!(al_equal(op, "l.sdiv") ||
+      return ((!al_truthy(xa_air_r1_pinned_inst_p(ins))) &&
+        (!(al_equal(op, "l.sdiv") ||
           al_equal(op, "l.srem") ||
           al_equal(op, "l.udiv") ||
           al_equal(op, "l.urem"))) &&

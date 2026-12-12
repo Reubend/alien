@@ -2670,7 +2670,7 @@ function xaAirOptDpBindParamRefs(params, ea, pm) {
   }
 }
 
-/** True when `ins` is a pure, non-trapping, GC-free instruction safe to clone inside a straight-line PWF store chain. */
+/** True when `ins` is a pure, non-trapping, non-pinned, GC-free instruction safe to clone inside a PWF store chain. */
 // local
 function xaAirPwfChainInstP(ins) {
   const op = xaAirPwfOp(ins);
@@ -2678,11 +2678,14 @@ function xaAirPwfChainInstP(ins) {
   return (
     al_truthy(xaAirPwfSafeOpP(op))
       ? (
-        al_bool((!(al_equal(op, "l.sdiv") ||
-          al_equal(op, "l.srem") ||
-          al_equal(op, "l.udiv") ||
-          al_equal(op, "l.urem")))) &&
-        (al_bool((ds === null)) || al_bool((tail(ds) === null)))
+        al_bool((!al_truthy(xaAirR1PinnedInstP(ins)))) &&
+        (
+          al_bool((!(al_equal(op, "l.sdiv") ||
+            al_equal(op, "l.srem") ||
+            al_equal(op, "l.udiv") ||
+            al_equal(op, "l.urem")))) &&
+          (al_bool((ds === null)) || al_bool((tail(ds) === null)))
+        )
       )
       : null
   );

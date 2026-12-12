@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 134 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 140 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -3677,6 +3677,25 @@ func xaAirR1SinkBlks(blocks []any, rrpo any, coldM any, um any, vt any, taken an
 	}
 }
 
+// Tail-recursively split leading pinned instructions of list `ys` and insert forward-ordered `xs` after them.
+// local
+func xaAirR1PrependListLoop(xs any, ys any, acc any) any {
+	if (pairp(ys) && alTruthy(xaAirR1PinnedInstP(alHead(ys)))) {
+		return xaAirR1PrependListLoop(xs, alTail(ys), alCons(alHead(ys), acc))
+	} else {
+		return xaRevPrepend(xaRevPrepend(xs, acc), ys)
+	}
+}
+
+// Insert forward-ordered instructions `xs` immediately after the leading pinned-op prefix of list `ys`.
+func xaAirR1PrependList(xs any, ys any) any {
+	if (xs == nil) {
+		return ys
+	} else {
+		return xaAirR1PrependListLoop(xs, ys, nil)
+	}
+}
+
 // Insert forward-ordered instructions `xs` immediately after the leading pinned-op prefix of `v`.
 func xaAirR1PrependVec(xs any, v []any, i int64, n int64, acc any) any {
 	pr := xaAirR1PushPinned(v, i, n, nil)
@@ -4409,5 +4428,68 @@ func xaAirOptR1BceWinFn(fn any) any {
 			}
 		}
 	}
+}
+
+// Verify a single-function AIR text passes `xa-air-verify-mod` both before and after the selected pass (`'cs` or `'u2`).
+// local
+func xaAirR1StPassOkP(src any, modName any, kind any) any {
+	p := xaAirParseStr(src)
+	m0 := func() any { if alTruthy(xaAirErrP(p)) { return nil }; return alTail(p) }()
+	v0 := func() any { if (m0 == nil) { return nil }; return xaAirVerifyMod(m0) }()
+	f0 := func() any { if (m0 == nil) { return nil }; return alHead(xaAirModFuncs(m0)) }()
+	f1 := func() any {
+		if (f0 == nil) {
+			return nil
+		} else if alEq(kind, alSym("cs")) {
+			return xaAirOptLColdSinkFn(f0)
+		} else {
+			return alHead(xaAirOptUiv2FnEx(f0))
+		}
+	}()
+	v1 := func() any { if (f1 == nil) { return nil }; return xaAirVerifyMod(xaAirMkMod(modName, nil, []any{f1}, nil)) }()
+	return ((!(v0 == nil)) && (!(alHead(v0) == nil)) && (!(v1 == nil)) && (!(alHead(v1) == nil)))
+}
+
+// Check `xa-air-opt-l-cold-sink-fn` preserves leading `h.refine` prefixes and skips defs consumed by pinned ops.
+func xaAirR1StCsPinOkP() any {
+	s1 := alCat("(air-module r2_cs_pin1\n", "  (func f_cs1 ((v val) (n i64) (c0 b1)) -> (i64)\n", "    (attrs (effects read trap div noreturn) loop-opt)\n", "    (block entry ((v val) (n i64) (c0 b1)) (jump (hdr (i 0))))\n", "    (block hdr ((i i64)) (attrs loop-header)\n", "      (= (k i64) (l.add i (i 12345))) (= (cc b1) (l.lt i n)) (br cc body ex_chk))\n", "    (block body () (= (i1 i64) (l.add i (i 1))) (jump (hdr i1)))\n", "    (block ex_chk () (br c0 ex_ref ex_alt))\n", "    (block ex_ref () (= (vr val) (h.refine v (fact (kind vec))))\n", "      (= (ln i64) (l.load (type i64) vr (i 3))) (= (r i64) (l.add k ln)) (ret r))\n", "    (block ex_alt () (ret (i 0)))))\n")
+	s2 := alCat("(air-module r2_cs_pin2\n", "  (func f_cs2 ((n i64) (c0 b1)) -> (i64)\n", "    (attrs (effects read trap div noreturn) loop-opt)\n", "    (block entry ((n i64) (c0 b1)) (jump (hdr (i 0))))\n", "    (block hdr ((i i64)) (attrs loop-header)\n", "      (= (k i64) (l.shl i (i 3))) (= (kv val) (l.fix.word k) (attr tag0 t))\n", "      (= (cc b1) (l.lt i n)) (br cc body ex_chk))\n", "    (block body () (= (i1 i64) (l.add i (i 1))) (jump (hdr i1)))\n", "    (block ex_chk () (br c0 ex_ref ex_alt))\n", "    (block ex_ref () (= (kr val) (h.refine kv (fact fix)))\n", "      (= (kb i64) (l.val.bits kr)) (ret kb))\n", "    (block ex_alt () (ret (i 0)))))\n")
+	return alAnd(
+		xaAirR1StPassOkP(s1, "r2_cs_pin1", alSym("cs")),
+		func() any {
+			return xaAirR1StPassOkP(s2, "r2_cs_pin2", alSym("cs"))
+		},
+	)
+}
+
+// Check `xa-air-opt-uiv2-fn-ex` preserves leading `h.refine` on exits/headers and rejects pinned uses of unboxed params.
+func xaAirR1StUiv2PinOkP() any {
+	s1 := alCat("(air-module r2_u2_pin1\n", "  (func f_u21 ((v val) (n val (fix)) (c0 b1)) -> (val)\n", "    (attrs (effects read trap div noreturn) loop-opt)\n", "    (block entry ((v val) (n val (fix)) (c0 b1)) (= (z val) (h.const (i 0)) (facts fix)) (jump (hdr z)))\n", "    (block hdr ((bi val (fix))) (attrs loop-header)\n", "      (= (ib i64) (l.val.bits bi)) (= (nb i64) (l.val.bits n)) (= (cc b1) (l.lt ib nb)) (br cc body ex_chk))\n", "    (block body () (= (i8 i64) (l.add ib (i 8))) (= (ni val) (l.fix.word i8) (attr tag0 t)) (jump (hdr ni)))\n", "    (block ex_chk () (br c0 ex_ref ex_alt))\n", "    (block ex_ref () (= (vr val) (h.refine v (fact (kind vec)))) (= (ln i64) (l.load (type i64) vr (i 3))) (ret bi))\n", "    (block ex_alt () (ret n))))\n")
+	s2 := alCat("(air-module r2_u2_pin2\n", "  (func f_u22 ((v val) (n val (fix))) -> (val)\n", "    (attrs (effects read trap div noreturn) loop-opt)\n", "    (block entry ((v val) (n val (fix))) (= (z val) (h.const (i 0)) (facts fix)) (jump (hdr z)))\n", "    (block hdr ((bi val (fix))) (attrs loop-header)\n", "      (= (vr val) (h.refine v (fact (kind vec))))\n", "      (= (ib i64) (l.val.bits bi)) (= (nb i64) (l.val.bits n)) (= (cc b1) (l.lt ib nb)) (br cc body done))\n", "    (block body () (= (i8 i64) (l.add ib (i 8))) (= (ni val) (l.fix.word i8) (attr tag0 t)) (jump (hdr ni)))\n", "    (block done () (ret n))))\n")
+	s3 := alCat("(air-module r2_u2_pin3\n", "  (func f_u23 ((n val (fix)) (c0 b1)) -> (val)\n", "    (attrs (effects read trap div noreturn) loop-opt)\n", "    (block entry ((n val (fix)) (c0 b1)) (= (z val) (h.const (i 0)) (facts fix)) (jump (hdr z)))\n", "    (block hdr ((bi val (fix))) (attrs loop-header)\n", "      (= (ib i64) (l.val.bits bi)) (= (nb i64) (l.val.bits n)) (= (cc b1) (l.lt ib nb)) (br cc body ex_chk))\n", "    (block body () (= (i8 i64) (l.add ib (i 8))) (= (ni val) (l.fix.word i8) (attr tag0 t)) (jump (hdr ni)))\n", "    (block ex_chk () (br c0 ex_ref ex_alt))\n", "    (block ex_ref () (= (br1 val) (h.refine bi (fact fix))) (ret br1))\n", "    (block ex_alt () (ret n))))\n")
+	return alAnd(
+		xaAirR1StPassOkP(s1, "r2_u2_pin1", alSym("u2")),
+		func() any {
+			return alAnd(
+				xaAirR1StPassOkP(s2, "r2_u2_pin2", alSym("u2")),
+				func() any {
+					return xaAirR1StPassOkP(s3, "r2_u2_pin3", alSym("u2"))
+				},
+			)
+		},
+	)
+}
+
+// Check `xa-air-pwf-chain-inst-p` rejects pinned `h.refine` ops from straight-line PWF store-chain cloning.
+func xaAirR1StPwfPinOkP() any {
+	refIns := xaAirMkInst(
+		[]any{[]any{"r", "val"}},
+		"h.refine",
+		[]any{[]any{alSym("var"), "v"}, []any{alSym("imm-fact"), "fix"}},
+		nil,
+		nil,
+		nil,
+	)
+	return (!alTruthy(xaAirPwfChainInstP(refIns)))
 }
 

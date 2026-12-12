@@ -144570,11 +144570,12 @@ RH U2 ^ !RH0 xA8w
 ;; 8. Straight-Line PWF Store-Chain Fusion (1- or 2-block P, optional J -> H2)
 ;; ============================================================================
 
-;; True when `ins` is a pure, non-trapping, GC-free instruction safe to clone inside a straight-line PWF store chain.
+;; True when `ins` is a pure, non-trapping, non-pinned, GC-free instruction safe to clone inside a PWF store chain.
 (def- xa-air-pwf-chain-inst-p (ins)
   (let ((op (xa-air-pwf-op ins))
         (ds (xa-air-inst-dsts ins)))
     (and (xa-air-pwf-safe-op-p op)
+         (not (xa-air-r1-pinned-inst-p ins))
          (not (or (equal op "l.sdiv") (equal op "l.srem") (equal op "l.udiv") (equal op "l.urem")))
          (or (null ds) (null (cdr ds))))))
 
@@ -154550,11 +154551,12 @@ RH U2 ^ !RH0 xA8w
           (if (null tr) nil
             (xa-air-uiv2-chk-uses p hbid hname pos body-set blocks (fx+ b 1) nb cand-pos-m (car ir) (cdr tr))))))))
 
-;; Validates uses of `p` inside one block's instructions, rejecting hot-loop non-`l.val.bits` uses.
+;; Validates uses of `p` inside one block's instructions, rejecting hot-loop non-`l.val.bits` and pinned uses.
 (def- xa-air-uiv2-chk-is ((iv vec) (i i64) (n i64) p in-lp cold-p has-vb any-val)
   (if (fx>= i n) (cons has-vb any-val)
     (let* ((ins (vec-ref iv i)) (op (xa-air-opt-licm-opstr (xa-air-inst-op ins))) (as (xa-air-inst-args ins)))
       (cond ((not (xa-air-uiv2-ops-has-p as p)) (xa-air-uiv2-chk-is iv (fx+ i 1) n p in-lp cold-p has-vb any-val))
+            ((xa-air-r1-pinned-inst-p ins) nil)
             ((and (equal op "l.val.bits") (pairp as) (null (cdr as)) (equal (car as) (list 'var p)))
              (xa-air-uiv2-chk-is iv (fx+ i 1) n p in-lp cold-p t any-val))
             ((and in-lp (not cold-p)) nil)
@@ -154784,9 +154786,9 @@ RH U2 ^ !RH0 xA8w
            (ntm0 (if (has tm-m b) (get tm-m b) (xa-air-blk-term blk)))
            (mr (xa-air-uiv2-blk-mat (map-keys sel-nm) sel-nm insts0 ntm0 valtbl tid nil (map)))
            (mprep (nth 0 mr)) (lsub (nth 1 mr)) (tid1 (nth 2 mr))
-           (insts0b (if (fx= (map-len lsub) 0) insts0 (xa-append-fast mprep (xa-air-uiv2-subst-ilist insts0 lsub nil))))
+           (insts0b (if (fx= (map-len lsub) 0) insts0 (xa-air-r1-prepend-list mprep (xa-air-uiv2-subst-ilist insts0 lsub nil))))
            (ntm (if (fx= (map-len lsub) 0) ntm0 (xa-air-opt-subst-term ntm0 lsub)))
-           (insts1 (if (fx= b hbid) (xa-append-fast prep insts0b) insts0b))
+           (insts1 (if (fx= b hbid) (xa-air-r1-prepend-list prep insts0b) insts0b))
            (adds (get add-m b))
            (insts2 (if (null adds) insts1 (xa-air-uiv2-append-adds insts1 adds)))
            (nbp (if (fx= b hbid) (xa-air-uiv2-rw-ps (xa-air-blk-params blk) 0 sel-pos nil) (xa-air-blk-params blk))))
@@ -168479,9 +168481,9 @@ RH U2 ^ !RH0 xA8w
            (xa-air-opt-licm-sink-plan (cdr tg) tms blocks blkidx (xa-air-opt-licm-sink-rm-add rm b j 3)
              (put ins d (cons tri (get ins d))))))))))
 
-;; Number of leading pinned `h.refine` instructions of insts[i..n).
+;; Number of leading pinned instructions (such as `h.refine`) of insts[i..n).
 (def xa-air-opt-licm-sink-pfx ((insts vec) (i i64) (n i64)) -> i64
-  (if (and (fx< i n) (equal (xa-air-opt-licm-opstr (xa-air-inst-op (vec-ref insts i))) "h.refine"))
+  (if (and (fx< i n) (xa-air-r1-pinned-inst-p (vec-ref insts i)))
     (xa-air-opt-licm-sink-pfx insts (fx+ i 1) n)
     i))
 
@@ -187756,6 +187758,7 @@ RH U2 ^ !RH0 xA8w
            (ok (and (not (null tgt)) (not (fx= tgt b)) (fx<= dT dB) (xa-air-v-dom-p b tgt idom)
                     (or nomv (fx< dT dB) (not (equal dty "val")))
                     (not (xa-air-v-has-attr-p tattrs "handler"))
+                    (not (xa-air-r1-blk-pinned-uses-p blocks tgt d0))
                     (not (xa-air-cs-has-fbip-p (xa-air-blk-insts tblk) 0 (vec-len (xa-air-blk-insts tblk))))
                     (or (fx< dT dB) (xa-air-v-has-attr-p tattrs "cold") (xa-air-v-has-attr-p tattrs "pwf-cold")))))
       (if ok
@@ -187764,21 +187767,22 @@ RH U2 ^ !RH0 xA8w
           (xa-air-cs-scan-blk iv (fx- i 1) b dB blocks valtbl nomv has-aexit idom rpo-pos dm frefs ub1 sm1 kept t))
         (xa-air-cs-scan-blk iv (fx- i 1) b dB blocks valtbl nomv has-aexit idom rpo-pos dm frefs ub-m sunk-m (cons ins kept) bchg)))))
 
-;; Rebuilds the block vector by removing sunk instructions from source blocks and prepending them at targets.
+;; Rebuilds the block vector by removing sunk instructions from source blocks and inserting them after target pinned prefixes.
 (def- xa-air-cs-rebuild-blks ((blocks vec) (b i64) (nb i64) sunk-m keep-m acc)
   (if (fx>= b nb) (xa-air-list-to-vec (reverse acc))
     (let* ((blk (vec-ref blocks b)) (sk (get sunk-m b)) (has-k (has keep-m b)))
       (xa-air-cs-rebuild-blks blocks (fx+ b 1) nb sunk-m keep-m
         (cons (if (and (null sk) (not has-k)) blk
                 (let* ((body (if has-k (get keep-m b) (reverse (xa-air-opt-gvn-prefix (xa-air-blk-insts blk) 0 (vec-len (xa-air-blk-insts blk)) nil))))
-                       (nins (xa-air-list-to-vec (if (null sk) body (xa-append-fast sk body)))))
+                       (nins (xa-air-list-to-vec (if (null sk) body (xa-air-r1-prepend-list sk body)))))
                   (xa-air-mk-blk b (xa-air-blk-name blk) (xa-air-blk-params blk) nins (xa-air-blk-term blk) (xa-air-blk-attrs blk))))
               acc)))))
 
 ;; `-O2` general pure cold/exit code sinking pass: sinks pure non-memory ops to dominator-tree LCA (`depth[T] <= depth[B]`).
 (def xa-air-opt-l-cold-sink-fn (fn)
   (let* ((blocks (xa-air-fn-blocks fn)) (nb (if (vecp blocks) (vec-len blocks) 0)))
-    (if (or (fx<= nb 2) (not (xa-air-opt-loop-enabled-p fn)) (xa-air-opt-has-handler-p blocks 0 nb)) fn
+    (if (or (fx<= nb 2) (not (xa-air-opt-loop-enabled-p fn)) (xa-air-opt-has-handler-p blocks 0 nb)
+            (xa-air-cs-has-aexit-p blocks 0 nb)) fn
       (let* ((blkidx (xa-air-fn-blkidx fn)) (pri (xa-air-opt-blks-pri blocks blkidx))
              (preds-m (nth 0 pri)) (rpo (nth 1 pri)) (idom (nth 2 pri)))
         (if (or (not (fx= (xa-list-len rpo) nb)) (xa-air-opt-rpo-has-hcase-p rpo blocks)) fn
@@ -391962,6 +391966,16 @@ RH U2 ^ !RH0 xA8w
        (xa-air-r1-sink-blks blocks (cdr rrpo) cold-m um vt (nth 1 r) (nth 2 r) (nth 3 r)
          (if bchg (put sunk-from b t) sunk-from) ed1 (or chg bchg))))))
 
+;; Tail-recursively split leading pinned instructions of list `ys` and insert forward-ordered `xs` after them.
+(def- xa-air-r1-prepend-list-loop (xs ys acc)
+  (if (and (pairp ys) (xa-air-r1-pinned-inst-p (car ys)))
+    (xa-air-r1-prepend-list-loop xs (cdr ys) (cons (car ys) acc))
+    (xa-rev-prepend (xa-rev-prepend xs acc) ys)))
+
+;; Insert forward-ordered instructions `xs` immediately after the leading pinned-op prefix of list `ys`.
+(def xa-air-r1-prepend-list (xs ys)
+  (if (null xs) ys (xa-air-r1-prepend-list-loop xs ys nil)))
+
 ;; Insert forward-ordered instructions `xs` immediately after the leading pinned-op prefix of `v`.
 (def xa-air-r1-prepend-vec (xs (v vec) (i i64) (n i64) acc)
   (let* ((pr (xa-air-r1-push-pinned v i n nil))
@@ -392187,6 +392201,88 @@ RH U2 ^ !RH0 xA8w
                    (ex (reverse (nth 3 r)))
                    (fblks (if (null ex) mblks (xa-air-opt-l-append-blks mblks 0 nb ex nil))))
               (xa-air-opt-l-cfg-dce (xa-air-opt-rebuild-fn fn fblks)))))))))
+
+;; Verify a single-function AIR text passes `xa-air-verify-mod` both before and after the selected pass (`'cs` or `'u2`).
+(def- xa-air-r1-st-pass-ok-p (src mod-name kind)
+  (let* ((p (xa-air-parse-str src))
+         (m0 (if (xa-air-err-p p) nil (cdr p)))
+         (v0 (if (null m0) nil (xa-air-verify-mod m0)))
+         (f0 (if (null m0) nil (car (xa-air-mod-funcs m0))))
+         (f1 (cond
+               ((null f0) nil)
+               ((eq kind 'cs) (xa-air-opt-l-cold-sink-fn f0))
+               (t (car (xa-air-opt-uiv2-fn-ex f0)))))
+         (v1 (if (null f1) nil (xa-air-verify-mod (xa-air-mk-mod mod-name nil (list f1) nil)))))
+    (and (not (null v0)) (not (null (car v0))) (not (null v1)) (not (null (car v1))))))
+
+;; Check `xa-air-opt-l-cold-sink-fn` preserves leading `h.refine` prefixes and skips defs consumed by pinned ops.
+(def xa-air-r1-st-cs-pin-ok-p ()
+  (let ((s1 (cat "(air-module r2_cs_pin1\n"
+                 "  (func f_cs1 ((v val) (n i64) (c0 b1)) -> (i64)\n"
+                 "    (attrs (effects read trap div noreturn) loop-opt)\n"
+                 "    (block entry ((v val) (n i64) (c0 b1)) (jump (hdr (i 0))))\n"
+                 "    (block hdr ((i i64)) (attrs loop-header)\n"
+                 "      (= (k i64) (l.add i (i 12345))) (= (cc b1) (l.lt i n)) (br cc body ex_chk))\n"
+                 "    (block body () (= (i1 i64) (l.add i (i 1))) (jump (hdr i1)))\n"
+                 "    (block ex_chk () (br c0 ex_ref ex_alt))\n"
+                 "    (block ex_ref () (= (vr val) (h.refine v (fact (kind vec))))\n"
+                 "      (= (ln i64) (l.load (type i64) vr (i 3))) (= (r i64) (l.add k ln)) (ret r))\n"
+                 "    (block ex_alt () (ret (i 0)))))\n"))
+        (s2 (cat "(air-module r2_cs_pin2\n"
+                 "  (func f_cs2 ((n i64) (c0 b1)) -> (i64)\n"
+                 "    (attrs (effects read trap div noreturn) loop-opt)\n"
+                 "    (block entry ((n i64) (c0 b1)) (jump (hdr (i 0))))\n"
+                 "    (block hdr ((i i64)) (attrs loop-header)\n"
+                 "      (= (k i64) (l.shl i (i 3))) (= (kv val) (l.fix.word k) (attr tag0 t))\n"
+                 "      (= (cc b1) (l.lt i n)) (br cc body ex_chk))\n"
+                 "    (block body () (= (i1 i64) (l.add i (i 1))) (jump (hdr i1)))\n"
+                 "    (block ex_chk () (br c0 ex_ref ex_alt))\n"
+                 "    (block ex_ref () (= (kr val) (h.refine kv (fact fix)))\n"
+                 "      (= (kb i64) (l.val.bits kr)) (ret kb))\n"
+                 "    (block ex_alt () (ret (i 0)))))\n")))
+    (and (xa-air-r1-st-pass-ok-p s1 "r2_cs_pin1" 'cs)
+         (xa-air-r1-st-pass-ok-p s2 "r2_cs_pin2" 'cs))))
+
+;; Check `xa-air-opt-uiv2-fn-ex` preserves leading `h.refine` on exits/headers and rejects pinned uses of unboxed params.
+(def xa-air-r1-st-uiv2-pin-ok-p ()
+  (let ((s1 (cat "(air-module r2_u2_pin1\n"
+                 "  (func f_u21 ((v val) (n val (fix)) (c0 b1)) -> (val)\n"
+                 "    (attrs (effects read trap div noreturn) loop-opt)\n"
+                 "    (block entry ((v val) (n val (fix)) (c0 b1)) (= (z val) (h.const (i 0)) (facts fix)) (jump (hdr z)))\n"
+                 "    (block hdr ((bi val (fix))) (attrs loop-header)\n"
+                 "      (= (ib i64) (l.val.bits bi)) (= (nb i64) (l.val.bits n)) (= (cc b1) (l.lt ib nb)) (br cc body ex_chk))\n"
+                 "    (block body () (= (i8 i64) (l.add ib (i 8))) (= (ni val) (l.fix.word i8) (attr tag0 t)) (jump (hdr ni)))\n"
+                 "    (block ex_chk () (br c0 ex_ref ex_alt))\n"
+                 "    (block ex_ref () (= (vr val) (h.refine v (fact (kind vec)))) (= (ln i64) (l.load (type i64) vr (i 3))) (ret bi))\n"
+                 "    (block ex_alt () (ret n))))\n"))
+        (s2 (cat "(air-module r2_u2_pin2\n"
+                 "  (func f_u22 ((v val) (n val (fix))) -> (val)\n"
+                 "    (attrs (effects read trap div noreturn) loop-opt)\n"
+                 "    (block entry ((v val) (n val (fix))) (= (z val) (h.const (i 0)) (facts fix)) (jump (hdr z)))\n"
+                 "    (block hdr ((bi val (fix))) (attrs loop-header)\n"
+                 "      (= (vr val) (h.refine v (fact (kind vec))))\n"
+                 "      (= (ib i64) (l.val.bits bi)) (= (nb i64) (l.val.bits n)) (= (cc b1) (l.lt ib nb)) (br cc body done))\n"
+                 "    (block body () (= (i8 i64) (l.add ib (i 8))) (= (ni val) (l.fix.word i8) (attr tag0 t)) (jump (hdr ni)))\n"
+                 "    (block done () (ret n))))\n"))
+        (s3 (cat "(air-module r2_u2_pin3\n"
+                 "  (func f_u23 ((n val (fix)) (c0 b1)) -> (val)\n"
+                 "    (attrs (effects read trap div noreturn) loop-opt)\n"
+                 "    (block entry ((n val (fix)) (c0 b1)) (= (z val) (h.const (i 0)) (facts fix)) (jump (hdr z)))\n"
+                 "    (block hdr ((bi val (fix))) (attrs loop-header)\n"
+                 "      (= (ib i64) (l.val.bits bi)) (= (nb i64) (l.val.bits n)) (= (cc b1) (l.lt ib nb)) (br cc body ex_chk))\n"
+                 "    (block body () (= (i8 i64) (l.add ib (i 8))) (= (ni val) (l.fix.word i8) (attr tag0 t)) (jump (hdr ni)))\n"
+                 "    (block ex_chk () (br c0 ex_ref ex_alt))\n"
+                 "    (block ex_ref () (= (br1 val) (h.refine bi (fact fix))) (ret br1))\n"
+                 "    (block ex_alt () (ret n))))\n")))
+    (and (xa-air-r1-st-pass-ok-p s1 "r2_u2_pin1" 'u2)
+         (xa-air-r1-st-pass-ok-p s2 "r2_u2_pin2" 'u2)
+         (xa-air-r1-st-pass-ok-p s3 "r2_u2_pin3" 'u2))))
+
+;; Check `xa-air-pwf-chain-inst-p` rejects pinned `h.refine` ops from straight-line PWF store-chain cloning.
+(def xa-air-r1-st-pwf-pin-ok-p ()
+  (let ((ref-ins (xa-air-mk-inst (list (list "r" "val")) "h.refine"
+                   (list (list 'var "v") (list 'imm-fact "fix")) nil nil nil)))
+    (not (xa-air-pwf-chain-inst-p ref-ins))))
 
 ;;; xa_air_opt_r2.aln -- AIR-L R2 general-purpose passes (select CSE/sink, entry unswitch, correlated jthread, 4x strided unroll, store-seeded f64x2 SLP).
 
@@ -393988,9 +394084,8 @@ RH U2 ^ !RH0 xA8w
          (v1 (if (null f1) nil (xa-air-verify-mod (xa-air-mk-mod "r2_r3sd_pin" nil (list f1) nil)))))
     (and (not (null v0)) (not (null (car v0))) (not (null v1)) (not (null (car v1))))))
 
-;; Soundness regressions: (1) SROA `l.shr` by 60/61/63 on non-negative fixnums folds to 0 without 61-bit wrap or div-by-zero,
-;; (2) R1-H `load2-win` rejects loop-header/backedge `B3` blocks so `B2` dominance of `nb3` stays intact, and
-;; (3) R3-W1B `sink-dom` inserts sunk defs after leading `h.refine` pinned ops instead of breaking the pinned prefix.
+;; Soundness regressions: SROA `l.shr` 60/61/63, R1-H `load2-win` backedge guard, R3 `sink-dom`,
+;; cold-sink, `uiv2`, and PWF store-chain pinned `h.refine` leading-prefix preservation.
 (def xa-air-opt-r2-selftest ()
   (let* ((sroa-u-ok (and (= (xa-air-sroa-pow2 59 1) 576460752303423488)
                          (= (xa-air-sroa-pow2 60 1) 1152921504606846976)
@@ -394016,12 +394111,18 @@ RH U2 ^ !RH0 xA8w
          (sroa-ok (and sroa-u-ok (not (null v-sr)) (not (null (car v-sr)))))
          (l2-lh-ok (xa-air-opt-r2-st-l2-ok-p "(attrs loop-header)"))
          (l2-be-ok (xa-air-opt-r2-st-l2-ok-p ""))
-         (sd-pin-ok (xa-air-opt-r2-st-r3sd-ok-p)))
+         (sd-pin-ok (xa-air-opt-r2-st-r3sd-ok-p))
+         (cs-pin-ok (xa-air-r1-st-cs-pin-ok-p))
+         (u2-pin-ok (xa-air-r1-st-uiv2-pin-ok-p))
+         (pwf-pin-ok (xa-air-r1-st-pwf-pin-ok-p)))
     (xa-air-opt-licm-st-fails
       (list (xa-air-opt-licm-st-check sroa-ok "sroa-shr60-shr61-no-wrap-div0")
             (xa-air-opt-licm-st-check l2-lh-ok "r1-l2-reject-loop-header-b3")
             (xa-air-opt-licm-st-check l2-be-ok "r1-l2-reject-unmarked-backedge-b3")
-            (xa-air-opt-licm-st-check sd-pin-ok "r3-sink-dom-after-pinned-refine"))
+            (xa-air-opt-licm-st-check sd-pin-ok "r3-sink-dom-after-pinned-refine")
+            (xa-air-opt-licm-st-check cs-pin-ok "cold-sink-after-pinned-refine")
+            (xa-air-opt-licm-st-check u2-pin-ok "uiv2-after-pinned-refine")
+            (xa-air-opt-licm-st-check pwf-pin-ok "pwf-chain-reject-pinned-refine"))
       nil)))
 
 ;; Self-test guards for R2 typed-vec trunc width check and R3 dom-NCA sinking past pinned `h.refine` prefixes.

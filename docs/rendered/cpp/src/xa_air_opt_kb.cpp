@@ -6770,15 +6770,20 @@ inline std::string al_format_sexp(const AlVal&) { return {}; }
                           (!(al_truthy(xa_air_v_has_attr_p(tattrs, "handler")))),
                           [&]() -> AlVal {
                             return al_and(
-                              (!(al_truthy(xa_air_cs_has_fbip_p(xa_air_blk_insts(tblk), int64_t{0}, al_len(xa_air_blk_insts(tblk)))))),
+                              (!(al_truthy(xa_air_r1_blk_pinned_uses_p(blocks, tgt, d0)))),
                               [&]() -> AlVal {
-                                return al_or(
-                                  (dt < db),
+                                return al_and(
+                                  (!(al_truthy(xa_air_cs_has_fbip_p(xa_air_blk_insts(tblk), int64_t{0}, al_len(xa_air_blk_insts(tblk)))))),
                                   [&]() -> AlVal {
                                     return al_or(
-                                      xa_air_v_has_attr_p(tattrs, "cold"),
+                                      (dt < db),
                                       [&]() -> AlVal {
-                                        return xa_air_v_has_attr_p(tattrs, "pwf-cold");
+                                        return al_or(
+                                          xa_air_v_has_attr_p(tattrs, "cold"),
+                                          [&]() -> AlVal {
+                                            return xa_air_v_has_attr_p(tattrs, "pwf-cold");
+                                          }
+                                        );
                                       }
                                     );
                                   }
@@ -6841,7 +6846,7 @@ inline std::string al_format_sexp(const AlVal&) { return {}; }
   }
 }
 
-/// Rebuilds the block vector by removing sunk instructions from source blocks and prepending them at targets.
+/// Rebuilds the block vector by removing sunk instructions from source blocks and inserting them after target pinned prefixes.
 // local
 [[nodiscard]] AlVal xa_air_cs_rebuild_blks(std::vector<AlVal> blocks, int64_t b, int64_t nb, auto sunk_m, auto keep_m, auto acc) {
   if (b >= nb) {
@@ -6872,7 +6877,7 @@ inline std::string al_format_sexp(const AlVal&) { return {}; }
               ));
             }
           }();
-          const auto nins = xa_air_list_to_vec(al_if(al_is_null(sk), [&]() { return body; }, [&]() { return xa_append_fast(sk, body); }));
+          const auto nins = xa_air_list_to_vec(al_if(al_is_null(sk), [&]() { return body; }, [&]() { return xa_air_r1_prepend_list(sk, body); }));
           return xa_air_mk_blk(
             b,
             xa_air_blk_name(blk),
@@ -6893,7 +6898,8 @@ inline std::string al_format_sexp(const AlVal&) { return {}; }
   const auto nb = (al_is_vec(blocks) ? al_len(blocks) : int64_t{0});
   if ((nb <= int64_t{2}) ||
     (!al_truthy(xa_air_opt_loop_enabled_p(fn))) ||
-    al_truthy(xa_air_opt_has_handler_p(blocks, int64_t{0}, nb))) {
+    al_truthy(xa_air_opt_has_handler_p(blocks, int64_t{0}, nb)) ||
+    al_truthy(xa_air_cs_has_aexit_p(blocks, int64_t{0}, nb))) {
     return fn;
   } else {
     const auto blkidx = xa_air_fn_blkidx(fn);

@@ -2710,9 +2710,9 @@ export function xaAirOptLicmSinkPlan(tg: unknown, tms: unknown, blocks: readonly
   }
 }
 
-/** Number of leading pinned `h.refine` instructions of insts[i..n). */
+/** Number of leading pinned instructions (such as `h.refine`) of insts[i..n). */
 export function xaAirOptLicmSinkPfx(insts: readonly unknown[], i: bigint, n: bigint): bigint {
-  if (((i < n) && al_equal(xaAirOptLicmOpstr(xaAirInstOp(al_vec_ref(insts, i))), "h.refine"))) {
+  if (((i < n) && al_truthy(xaAirR1PinnedInstP(al_vec_ref(insts, i))))) {
     return xaAirOptLicmSinkPfx(insts, al_wrap((i + 1n)), n);
   } else {
     return i;

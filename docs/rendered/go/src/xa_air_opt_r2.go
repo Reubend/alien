@@ -5418,9 +5418,8 @@ func xaAirOptR2StR3sdOkP() any {
 	return ((!(v0 == nil)) && (!(alHead(v0) == nil)) && (!(v1 == nil)) && (!(alHead(v1) == nil)))
 }
 
-// Soundness regressions: (1) SROA `l.shr` by 60/61/63 on non-negative fixnums folds to 0 without 61-bit wrap or div-by-zero,
-// (2) R1-H `load2-win` rejects loop-header/backedge `B3` blocks so `B2` dominance of `nb3` stays intact, and
-// (3) R3-W1B `sink-dom` inserts sunk defs after leading `h.refine` pinned ops instead of breaking the pinned prefix.
+// Soundness regressions: SROA `l.shr` 60/61/63, R1-H `load2-win` backedge guard, R3 `sink-dom`,
+// cold-sink, `uiv2`, and PWF store-chain pinned `h.refine` leading-prefix preservation.
 func xaAirOptR2Selftest() any {
 	sroaUOk := ((xaAirSroaPow2(59, 1) == 576460752303423488) &&
 		(xaAirSroaPow2(60, 1) == 1152921504606846976) &&
@@ -5459,12 +5458,18 @@ func xaAirOptR2Selftest() any {
 	l2LhOk := xaAirOptR2StL2OkP("(attrs loop-header)")
 	l2BeOk := xaAirOptR2StL2OkP("")
 	sdPinOk := xaAirOptR2StR3sdOkP()
+	csPinOk := xaAirR1StCsPinOkP()
+	u2PinOk := xaAirR1StUiv2PinOkP()
+	pwfPinOk := xaAirR1StPwfPinOkP()
 	return xaAirOptLicmStFails(
 		[]any{
 			xaAirOptLicmStCheck(sroaOk, "sroa-shr60-shr61-no-wrap-div0"),
 			xaAirOptLicmStCheck(l2LhOk, "r1-l2-reject-loop-header-b3"),
 			xaAirOptLicmStCheck(l2BeOk, "r1-l2-reject-unmarked-backedge-b3"),
 			xaAirOptLicmStCheck(sdPinOk, "r3-sink-dom-after-pinned-refine"),
+			xaAirOptLicmStCheck(csPinOk, "cold-sink-after-pinned-refine"),
+			xaAirOptLicmStCheck(u2PinOk, "uiv2-after-pinned-refine"),
+			xaAirOptLicmStCheck(pwfPinOk, "pwf-chain-reject-pinned-refine"),
 		},
 		nil,
 	)

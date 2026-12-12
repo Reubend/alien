@@ -3194,10 +3194,10 @@ xa_air_opt_licm_sink_plan(Tg, Tms, Blocks, Blkidx, Rm, Ins) ->
             end
     end.
 
-%% Number of leading pinned `h.refine` instructions of insts[i..n).
+%% Number of leading pinned instructions (such as `h.refine`) of insts[i..n).
 % -spec xa_air_opt_licm_sink_pfx(list(), integer(), integer()) -> integer().
 xa_air_opt_licm_sink_pfx(Insts, I, N) ->
-    case ((I < N) andalso (xa_air_opt_licm_opstr(xa_air_inst_op(al_at(Insts, I))) =:= "h.refine")) of
+    case ((I < N) andalso al_truthy(xa_air_r1_pinned_inst_p(al_at(Insts, I)))) of
         true -> xa_air_opt_licm_sink_pfx(Insts, al_wrap((I + 1)), N);
         false -> I
     end.

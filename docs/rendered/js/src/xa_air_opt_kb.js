@@ -5202,11 +5202,15 @@ function xaAirCsScanBlk(iv, i, b, db, blocks, valtbl, nomv, hasAexit, idom, rpoP
                         ? (
                           (!(al_truthy(xaAirVHasAttrP(tattrs, "handler"))))
                             ? (
-                              (!(al_truthy(xaAirCsHasFbipP(xaAirBlkInsts(tblk), 0n, al_len(xaAirBlkInsts(tblk))))))
+                              (!(al_truthy(xaAirR1BlkPinnedUsesP(blocks, tgt, d0))))
                                 ? (
-                                  (dt < db)
-                                    ? true
-                                    : al_or(xaAirVHasAttrP(tattrs, "cold"), () => xaAirVHasAttrP(tattrs, "pwf-cold"))
+                                  (!(al_truthy(xaAirCsHasFbipP(xaAirBlkInsts(tblk), 0n, al_len(xaAirBlkInsts(tblk))))))
+                                    ? (
+                                      (dt < db)
+                                        ? true
+                                        : al_or(xaAirVHasAttrP(tattrs, "cold"), () => xaAirVHasAttrP(tattrs, "pwf-cold"))
+                                    )
+                                    : null
                                 )
                                 : null
                             )
@@ -5232,7 +5236,7 @@ function xaAirCsScanBlk(iv, i, b, db, blocks, valtbl, nomv, hasAexit, idom, rpoP
   }
 }
 
-/** Rebuilds the block vector by removing sunk instructions from source blocks and prepending them at targets. */
+/** Rebuilds the block vector by removing sunk instructions from source blocks and inserting them after target pinned prefixes. */
 // local
 /** @param {readonly unknown[]} blocks @param {bigint} b @param {bigint} nb */
 function xaAirCsRebuildBlks(blocks, b, nb, sunkM, keepM, acc) {
@@ -5252,7 +5256,7 @@ function xaAirCsRebuildBlks(blocks, b, nb, sunkM, keepM, acc) {
                 ? (keepM.get(b) ?? null)
                 : reverse(xaAirOptGvnPrefix(xaAirBlkInsts(blk), 0n, al_len(xaAirBlkInsts(blk)), null))
             );
-            const nins = xaAirListToVec(((sk === null) ? body : xaAppendFast(sk, body)));
+            const nins = xaAirListToVec(((sk === null) ? body : xaAirR1PrependList(sk, body)));
             return xaAirMkBlk(b, xaAirBlkName(blk), xaAirBlkParams(blk), nins, xaAirBlkTerm(blk), xaAirBlkAttrs(blk));
           })()
       ),
@@ -5267,7 +5271,8 @@ function xaAirOptLColdSinkFn(fn) {
   const nb = (vecp(blocks) ? al_len(blocks) : 0n);
   if (((nb <= 2n) ||
     (!al_truthy(xaAirOptLoopEnabledP(fn))) ||
-    al_truthy(xaAirOptHasHandlerP(blocks, 0n, nb)))) {
+    al_truthy(xaAirOptHasHandlerP(blocks, 0n, nb)) ||
+    al_truthy(xaAirCsHasAexitP(blocks, 0n, nb)))) {
     return fn;
   } else {
     const blkidx = xaAirFnBlkidx(fn);

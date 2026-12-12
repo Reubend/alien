@@ -3028,7 +3028,7 @@ func xaAirOptDpBindParamRefs(params any, ea any, pm any) any {
 	}
 }
 
-// True when `ins` is a pure, non-trapping, GC-free instruction safe to clone inside a straight-line PWF store chain.
+// True when `ins` is a pure, non-trapping, non-pinned, GC-free instruction safe to clone inside a PWF store chain.
 // local
 func xaAirPwfChainInstP(ins any) any {
 	op := xaAirPwfOp(ins)
@@ -3036,7 +3036,8 @@ func xaAirPwfChainInstP(ins any) any {
 	return alAnd(
 		xaAirPwfSafeOpP(op),
 		func() any {
-			return ((!(alEqual(op, "l.sdiv") ||
+			return ((!alTruthy(xaAirR1PinnedInstP(ins))) &&
+				(!(alEqual(op, "l.sdiv") ||
 					alEqual(op, "l.srem") ||
 					alEqual(op, "l.udiv") ||
 					alEqual(op, "l.urem"))) &&

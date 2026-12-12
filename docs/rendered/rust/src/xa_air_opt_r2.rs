@@ -4428,9 +4428,8 @@ fn xa_air_opt_r2_st_r3sd_ok_p() -> Val {
     ((!v0.is_none()) && ((!head(v0).is_none()) && ((!v1.is_none()) && (!head(v1).is_none()))))
 }
 
-/// Soundness regressions: (1) SROA `l.shr` by 60/61/63 on non-negative fixnums folds to 0 without 61-bit wrap or div-by-zero,
-/// (2) R1-H `load2-win` rejects loop-header/backedge `B3` blocks so `B2` dominance of `nb3` stays intact, and
-/// (3) R3-W1B `sink-dom` inserts sunk defs after leading `h.refine` pinned ops instead of breaking the pinned prefix.
+/// Soundness regressions: SROA `l.shr` 60/61/63, R1-H `load2-win` backedge guard, R3 `sink-dom`,
+/// cold-sink, `uiv2`, and PWF store-chain pinned `h.refine` leading-prefix preservation.
 pub fn xa_air_opt_r2_selftest() -> Val {
     let sroa_u_ok = (
         (xa_air_sroa_pow2(59, 1) == 576460752303423488) &&
@@ -4483,12 +4482,18 @@ pub fn xa_air_opt_r2_selftest() -> Val {
     let l2_lh_ok = xa_air_opt_r2_st_l2_ok_p("(attrs loop-header)");
     let l2_be_ok = xa_air_opt_r2_st_l2_ok_p("");
     let sd_pin_ok = xa_air_opt_r2_st_r3sd_ok_p();
+    let cs_pin_ok = xa_air_r1_st_cs_pin_ok_p();
+    let u2_pin_ok = xa_air_r1_st_uiv2_pin_ok_p();
+    let pwf_pin_ok = xa_air_r1_st_pwf_pin_ok_p();
     xa_air_opt_licm_st_fails(
         vec![
             xa_air_opt_licm_st_check(sroa_ok, "sroa-shr60-shr61-no-wrap-div0"),
             xa_air_opt_licm_st_check(l2_lh_ok, "r1-l2-reject-loop-header-b3"),
             xa_air_opt_licm_st_check(l2_be_ok, "r1-l2-reject-unmarked-backedge-b3"),
-            xa_air_opt_licm_st_check(sd_pin_ok, "r3-sink-dom-after-pinned-refine")
+            xa_air_opt_licm_st_check(sd_pin_ok, "r3-sink-dom-after-pinned-refine"),
+            xa_air_opt_licm_st_check(cs_pin_ok, "cold-sink-after-pinned-refine"),
+            xa_air_opt_licm_st_check(u2_pin_ok, "uiv2-after-pinned-refine"),
+            xa_air_opt_licm_st_check(pwf_pin_ok, "pwf-chain-reject-pinned-refine")
         ],
         None
     )

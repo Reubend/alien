@@ -2289,9 +2289,9 @@ def xa_air_opt_licm_sink_plan(tg, tms, blocks: list[Any], blkidx, rm, ins):
             ]
             return xa_air_opt_licm_sink_plan(tail(tg), tms, blocks, blkidx, xa_air_opt_licm_sink_rm_add(rm, b, j, 3), map_put(ins, d, cons(tri, ins.get(d))))
 
-# Number of leading pinned `h.refine` instructions of insts[i..n).
+# Number of leading pinned instructions (such as `h.refine`) of insts[i..n).
 def xa_air_opt_licm_sink_pfx(insts: list[Any], i: int, n: int) -> int:
-    if ((i < n) and al_equal(xa_air_opt_licm_opstr(xa_air_inst_op(al_vec_ref(insts, i))), "h.refine")):
+    if ((i < n) and al_truthy(xa_air_r1_pinned_inst_p(al_vec_ref(insts, i)))):
         return xa_air_opt_licm_sink_pfx(insts, al_wrap((i + 1)), n)
     else:
         return i

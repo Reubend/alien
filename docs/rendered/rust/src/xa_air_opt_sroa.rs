@@ -5096,7 +5096,7 @@ fn xa_air_uiv2_chk_uses(p: Val, hbid: i64, hname: Val, pos: i64, body_set: Val, 
     }
 }
 
-/// Validates uses of `p` inside one block's instructions, rejecting hot-loop non-`l.val.bits` uses.
+/// Validates uses of `p` inside one block's instructions, rejecting hot-loop non-`l.val.bits` and pinned uses.
 // local
 fn xa_air_uiv2_chk_is(iv: Vec<Val>, i: i64, n: i64, p: Val, in_lp: Val, cold_p: Val, has_vb: Val, any_val: Val) -> Val {
     if (i >= n) {
@@ -5107,6 +5107,8 @@ fn xa_air_uiv2_chk_is(iv: Vec<Val>, i: i64, n: i64, p: Val, in_lp: Val, cold_p: 
         let as_ = xa_air_inst_args(ins);
         if (!(al_truthy(&(xa_air_uiv2_ops_has_p(as_, p))))) {
             xa_air_uiv2_chk_is(iv, al_wrap((i + 1)), n, p, in_lp, cold_p, has_vb, any_val)
+        } else if al_truthy(&(xa_air_r1_pinned_inst_p(ins))) {
+            None
         } else if ((op == "l.val.bits") &&
             pairp(as_) &&
             tail(as_).is_none() &&
@@ -5666,10 +5668,10 @@ fn xa_air_uiv2_rw_blks(blocks: Vec<Val>, b: i64, nb: i64, hbid: i64, sel_pos: Va
         let insts0b = if (lsub.len() == 0) {
             insts0
         } else {
-            xa_append_fast(mprep, xa_air_uiv2_subst_ilist(insts0, lsub, None))
+            xa_air_r1_prepend_list(mprep, xa_air_uiv2_subst_ilist(insts0, lsub, None))
         };
         let ntm = (if (lsub.len() == 0) { ntm0 } else { xa_air_opt_subst_term(ntm0, lsub) });
-        let insts1 = (if (b == hbid) { xa_append_fast(prep, insts0b) } else { insts0b });
+        let insts1 = (if (b == hbid) { xa_air_r1_prepend_list(prep, insts0b) } else { insts0b });
         let adds = add_m.get(b);
         let insts2 = (if adds.is_none() { insts1 } else { xa_air_uiv2_append_adds(insts1, adds) });
         let nbp = if (b == hbid) {

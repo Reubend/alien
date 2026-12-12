@@ -2955,11 +2955,12 @@ fun xaAirOptDpBindParamRefs(params: Any?, ea: Any?, pm: Any?): Any? {
     }
 }
 
-// True when `ins` is a pure, non-trapping, GC-free instruction safe to clone inside a straight-line PWF store chain.
+// True when `ins` is a pure, non-trapping, non-pinned, GC-free instruction safe to clone inside a PWF store chain.
 private fun xaAirPwfChainInstP(ins: Any?): Any? {
     val op = xaAirPwfOp(ins)
     val ds = xaAirInstDsts(ins)
     return (xaAirPwfSafeOpP(op) != null &&
+        !(xaAirR1PinnedInstP(ins) != null) &&
         !(op == "l.sdiv" || op == "l.srem" || op == "l.udiv" || op == "l.urem") &&
         (ds == null || ds.second == null))
 }

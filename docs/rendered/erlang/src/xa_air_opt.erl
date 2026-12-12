@@ -2993,14 +2993,15 @@ xa_air_opt_dp_bind_param_refs(Params, Ea, Pm) ->
             )
     end.
 
-%% True when `ins` is a pure, non-trapping, GC-free instruction safe to clone inside a straight-line PWF store chain.
+%% True when `ins` is a pure, non-trapping, non-pinned, GC-free instruction safe to clone inside a PWF store chain.
 % local
 xa_air_pwf_chain_inst_p(Ins) ->
     Op = xa_air_pwf_op(Ins),
     Ds = xa_air_inst_dsts(Ins),
     case al_truthy(xa_air_pwf_safe_op_p(Op)) of
         true ->
-            ((not ((Op =:= "l.sdiv") orelse (Op =:= "l.srem") orelse (Op =:= "l.udiv") orelse (Op =:= "l.urem"))) andalso
+            ((not al_truthy(xa_air_r1_pinned_inst_p(Ins))) andalso
+                (not ((Op =:= "l.sdiv") orelse (Op =:= "l.srem") orelse (Op =:= "l.udiv") orelse (Op =:= "l.urem"))) andalso
                 ((Ds =:= nil orelse Ds =:= []) orelse al_null(al_cdr(Ds))));
         false -> nil
     end.

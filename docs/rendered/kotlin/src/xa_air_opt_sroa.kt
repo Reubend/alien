@@ -5908,7 +5908,7 @@ private fun xaAirUiv2ChkUses(p: Any?, hbid: Long, hname: Any?, pos: Long, bodySe
     }
 }
 
-// Validates uses of `p` inside one block's instructions, rejecting hot-loop non-`l.val.bits` uses.
+// Validates uses of `p` inside one block's instructions, rejecting hot-loop non-`l.val.bits` and pinned uses.
 private fun xaAirUiv2ChkIs(iv: List<Any?>, i: Long, n: Long, p: Any?, inLp: Any?, coldP: Any?, hasVb: Any?, anyVal: Any?): Any? {
     if (i >= n) {
         return Pair(hasVb, anyVal)
@@ -5919,6 +5919,9 @@ private fun xaAirUiv2ChkIs(iv: List<Any?>, i: Long, n: Long, p: Any?, inLp: Any?
         when {
             !((xaAirUiv2OpsHasP(`as`, p)) != null) -> {
                 return xaAirUiv2ChkIs(iv, i + 1L, n, p, inLp, coldP, hasVb, anyVal)
+            }
+            xaAirR1PinnedInstP(ins) != null -> {
+                return null
             }
             (op == "l.val.bits" && pairp(`as`) && `as`.second == null && `as`.first == listOf("var", p)) -> {
                 return xaAirUiv2ChkIs(iv, i + 1L, n, p, inLp, coldP, true, anyVal)
@@ -6639,9 +6642,9 @@ private fun xaAirUiv2RwBlks(blocks: List<Any?>, b: Long, nb: Long, hbid: Long, s
         val mprep = nth(0L, mr)
         val lsub = nth(1L, mr)
         val tid1 = nth(2L, mr)
-        val insts0b = if (lsub.size == 0L) insts0 else xaAppendFast(mprep, xaAirUiv2SubstIlist(insts0, lsub, null))
+        val insts0b = if (lsub.size == 0L) insts0 else xaAirR1PrependList(mprep, xaAirUiv2SubstIlist(insts0, lsub, null))
         val ntm = if (lsub.size == 0L) ntm0 else xaAirOptSubstTerm(ntm0, lsub)
-        val insts1 = if (b == hbid) xaAppendFast(prep, insts0b) else insts0b
+        val insts1 = if (b == hbid) xaAirR1PrependList(prep, insts0b) else insts0b
         val adds = addM[b]
         val insts2 = if (adds == null) insts1 else xaAirUiv2AppendAdds(insts1, adds)
         val nbp = if (b == hbid) xaAirUiv2RwPs(xaAirBlkParams(blk), 0L, selPos, null) else xaAirBlkParams(blk)

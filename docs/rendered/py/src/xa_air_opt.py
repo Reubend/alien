@@ -2186,18 +2186,21 @@ def xa_air_opt_dp_bind_param_refs(params, ea, pm):
             else pm
         ))
 
-# True when `ins` is a pure, non-trapping, GC-free instruction safe to clone inside a straight-line PWF store chain.
+# True when `ins` is a pure, non-trapping, non-pinned, GC-free instruction safe to clone inside a PWF store chain.
 # local
 def xa_air_pwf_chain_inst_p(ins):
     op = xa_air_pwf_op(ins)
     ds = xa_air_inst_dsts(ins)
     return (
         (
-            al_bool((not (al_equal(op, "l.sdiv") or
-                al_equal(op, "l.srem") or
-                al_equal(op, "l.udiv") or
-                al_equal(op, "l.urem")))) and
-            (al_bool((ds is None)) or al_bool((tail(ds) is None)))
+            al_bool((not al_truthy(xa_air_r1_pinned_inst_p(ins)))) and
+            (
+                al_bool((not (al_equal(op, "l.sdiv") or
+                    al_equal(op, "l.srem") or
+                    al_equal(op, "l.udiv") or
+                    al_equal(op, "l.urem")))) and
+                (al_bool((ds is None)) or al_bool((tail(ds) is None)))
+            )
         )
         if al_truthy(xa_air_pwf_safe_op_p(op))
         else None

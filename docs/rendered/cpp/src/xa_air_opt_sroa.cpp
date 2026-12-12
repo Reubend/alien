@@ -7398,7 +7398,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   }
 }
 
-/// Validates uses of `p` inside one block's instructions, rejecting hot-loop non-`l.val.bits` uses.
+/// Validates uses of `p` inside one block's instructions, rejecting hot-loop non-`l.val.bits` and pinned uses.
 // local
 [[nodiscard]] AlVal xa_air_uiv2_chk_is(std::vector<AlVal> iv, int64_t i, int64_t n, auto p, auto in_lp, auto cold_p, auto has_vb, auto any_val) {
   if (i >= n) {
@@ -7409,6 +7409,8 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     const auto as = xa_air_inst_args(ins);
     if (!(al_truthy(xa_air_uiv2_ops_has_p(as, p)))) {
       return xa_air_uiv2_chk_is(iv, al_fx_add(i, int64_t{1}), n, p, in_lp, cold_p, has_vb, any_val);
+    } else if (al_truthy(xa_air_r1_pinned_inst_p(ins))) {
+      return nullptr;
     } else if (al_equal(op, "l.val.bits") &&
       al_is_pair(as) &&
       al_is_null(al_tail(as)) &&
@@ -8369,9 +8371,9 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     const auto mprep = al_nth(int64_t{0}, mr);
     const auto lsub = al_nth(int64_t{1}, mr);
     const auto tid1 = al_nth(int64_t{2}, mr);
-    const auto insts0b = al_if((al_len(lsub) == int64_t{0}), [&]() { return insts0; }, [&]() { return xa_append_fast(mprep, xa_air_uiv2_subst_ilist(insts0, lsub, nullptr)); });
+    const auto insts0b = al_if((al_len(lsub) == int64_t{0}), [&]() { return insts0; }, [&]() { return xa_air_r1_prepend_list(mprep, xa_air_uiv2_subst_ilist(insts0, lsub, nullptr)); });
     const auto ntm = al_if((al_len(lsub) == int64_t{0}), [&]() { return ntm0; }, [&]() { return xa_air_opt_subst_term(ntm0, lsub); });
-    const auto insts1 = al_if((b == hbid), [&]() { return xa_append_fast(prep, insts0b); }, [&]() { return insts0b; });
+    const auto insts1 = al_if((b == hbid), [&]() { return xa_air_r1_prepend_list(prep, insts0b); }, [&]() { return insts0b; });
     const auto adds = al_get(add_m, b);
     const auto insts2 = al_if(al_is_null(adds), [&]() { return insts1; }, [&]() { return xa_air_uiv2_append_adds(insts1, adds); });
     const auto nbp = al_if((b == hbid), [&]() { return xa_air_uiv2_rw_ps(xa_air_blk_params(blk), int64_t{0}, sel_pos, nullptr); }, [&]() { return xa_air_blk_params(blk); });

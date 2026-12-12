@@ -2544,15 +2544,18 @@ pub fn xa_air_opt_dp_bind_param_refs(params: Val, ea: Val, pm: Val) -> Val {
     }
 }
 
-/// True when `ins` is a pure, non-trapping, GC-free instruction safe to clone inside a straight-line PWF store chain.
+/// True when `ins` is a pure, non-trapping, non-pinned, GC-free instruction safe to clone inside a PWF store chain.
 // local
 fn xa_air_pwf_chain_inst_p(ins: Val) -> Val {
     let op = xa_air_pwf_op(ins);
     let ds = xa_air_inst_dsts(ins);
     if al_truthy(&(xa_air_pwf_safe_op_p(op))) {
         (
-            (!((op == "l.sdiv") || (op == "l.srem") || (op == "l.udiv") || (op == "l.urem"))) &&
-            (ds.is_none() || tail(ds).is_none())
+            (!al_truthy(&(xa_air_r1_pinned_inst_p(ins)))) &&
+            (
+                (!((op == "l.sdiv") || (op == "l.srem") || (op == "l.udiv") || (op == "l.urem"))) &&
+                (ds.is_none() || tail(ds).is_none())
+            )
         )
     } else {
         None

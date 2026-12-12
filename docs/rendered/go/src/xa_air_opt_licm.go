@@ -3259,9 +3259,9 @@ func xaAirOptLicmSinkPlan(tg any, tms any, blocks []any, blkidx any, rm any, ins
 	}
 }
 
-// Number of leading pinned `h.refine` instructions of insts[i..n).
+// Number of leading pinned instructions (such as `h.refine`) of insts[i..n).
 func xaAirOptLicmSinkPfx(insts []any, i int64, n int64) int64 {
-	if ((i < n) && alEqual(xaAirOptLicmOpstr(xaAirInstOp(alVecRef(insts, i))), "h.refine")) {
+	if ((i < n) && alTruthy(xaAirR1PinnedInstP(alVecRef(insts, i)))) {
 		return xaAirOptLicmSinkPfx(insts, alWrap((i + 1)), n)
 	} else {
 		return i

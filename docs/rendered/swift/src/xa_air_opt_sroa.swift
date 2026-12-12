@@ -5265,7 +5265,7 @@ private func xaAirUiv2ChkUses(_ p: Any?, _ hbid: Int64, _ hname: Any?, _ pos: In
     }
 }
 
-/// Validates uses of `p` inside one block's instructions, rejecting hot-loop non-`l.val.bits` uses.
+/// Validates uses of `p` inside one block's instructions, rejecting hot-loop non-`l.val.bits` and pinned uses.
 private func xaAirUiv2ChkIs(_ iv: [Any], _ i: Int64, _ n: Int64, _ p: Any?, _ inLp: Any?, _ coldP: Any?, _ hasVb: Any?, _ anyVal: Any?) -> Any? {
     if i >= n {
         return (hasVb, anyVal)
@@ -5275,6 +5275,8 @@ private func xaAirUiv2ChkIs(_ iv: [Any], _ i: Int64, _ n: Int64, _ p: Any?, _ in
         let `as` = xaAirInstArgs(ins)
         if !((xaAirUiv2OpsHasP(`as`, p)) != nil) {
             return xaAirUiv2ChkIs(iv, i + 1, n, p, inLp, coldP, hasVb, anyVal)
+        } else if xaAirR1PinnedInstP(ins) != nil {
+            return nil
         } else if (op == "l.val.bits" && pairp(`as`) && `as`.1 == nil && `as`.0 == ["var", p]) {
             return xaAirUiv2ChkIs(iv, i + 1, n, p, inLp, coldP, true, anyVal)
         } else if (inLp != nil && !(coldP != nil)) {
@@ -5878,9 +5880,9 @@ private func xaAirUiv2RwBlks(_ blocks: [Any], _ b: Int64, _ nb: Int64, _ hbid: I
         let mprep = nth(0, mr)
         let lsub = nth(1, mr)
         let tid1 = nth(2, mr)
-        let insts0b = (Int64(lsub.count) == 0 ? insts0 : xaAppendFast(mprep, xaAirUiv2SubstIlist(insts0, lsub, nil)))
+        let insts0b = (Int64(lsub.count) == 0 ? insts0 : xaAirR1PrependList(mprep, xaAirUiv2SubstIlist(insts0, lsub, nil)))
         let ntm = (Int64(lsub.count) == 0 ? ntm0 : xaAirOptSubstTerm(ntm0, lsub))
-        let insts1 = (b == hbid ? xaAppendFast(prep, insts0b) : insts0b)
+        let insts1 = (b == hbid ? xaAirR1PrependList(prep, insts0b) : insts0b)
         let adds = addM[b]
         let insts2 = (adds == nil ? insts1 : xaAirUiv2AppendAdds(insts1, adds))
         let nbp = (b == hbid ? xaAirUiv2RwPs(xaAirBlkParams(blk), 0, selPos, nil) : xaAirBlkParams(blk))

@@ -2618,9 +2618,9 @@ pub fn xa_air_opt_licm_sink_plan(tg: Val, tms: Val, blocks: Vec<Val>, blkidx: Va
     }
 }
 
-/// Number of leading pinned `h.refine` instructions of insts[i..n).
+/// Number of leading pinned instructions (such as `h.refine`) of insts[i..n).
 pub fn xa_air_opt_licm_sink_pfx(insts: Vec<Val>, i: i64, n: i64) -> i64 {
-    if ((i < n) && (xa_air_opt_licm_opstr(xa_air_inst_op(al_vec_ref(insts, i))) == "h.refine")) {
+    if ((i < n) && al_truthy(&(xa_air_r1_pinned_inst_p(al_vec_ref(insts, i))))) {
         xa_air_opt_licm_sink_pfx(insts, al_wrap((i + 1)), n)
     } else {
         i

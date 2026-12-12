@@ -5220,7 +5220,7 @@ function xaAirUiv2ChkUses(p, hbid, hname, pos, bodySet, blocks, b, nb, candPosM,
   }
 }
 
-/** Validates uses of `p` inside one block's instructions, rejecting hot-loop non-`l.val.bits` uses. */
+/** Validates uses of `p` inside one block's instructions, rejecting hot-loop non-`l.val.bits` and pinned uses. */
 // local
 /** @param {readonly unknown[]} iv @param {bigint} i @param {bigint} n */
 function xaAirUiv2ChkIs(iv, i, n, p, inLp, coldP, hasVb, anyVal) {
@@ -5232,6 +5232,8 @@ function xaAirUiv2ChkIs(iv, i, n, p, inLp, coldP, hasVb, anyVal) {
     const as = xaAirInstArgs(ins);
     if ((!(al_truthy(xaAirUiv2OpsHasP(as, p))))) {
       return xaAirUiv2ChkIs(iv, al_wrap((i + 1n)), n, p, inLp, coldP, hasVb, anyVal);
+    } else if (al_truthy(xaAirR1PinnedInstP(ins))) {
+      return null;
     } else if ((al_equal(op, "l.val.bits") &&
       pairp(as) &&
       (tail(as) === null) &&
@@ -5733,9 +5735,13 @@ function xaAirUiv2RwBlks(blocks, b, nb, hbid, selPos, selNm, shlByP, prep, addM,
     const mprep = nth(0n, mr);
     const lsub = nth(1n, mr);
     const tid1 = nth(2n, mr);
-    const insts0b = ((al_len(lsub) === 0n) ? insts0 : xaAppendFast(mprep, xaAirUiv2SubstIlist(insts0, lsub, null)));
+    const insts0b = (
+      (al_len(lsub) === 0n)
+        ? insts0
+        : xaAirR1PrependList(mprep, xaAirUiv2SubstIlist(insts0, lsub, null))
+    );
     const ntm = ((al_len(lsub) === 0n) ? ntm0 : xaAirOptSubstTerm(ntm0, lsub));
-    const insts1 = ((b === hbid) ? xaAppendFast(prep, insts0b) : insts0b);
+    const insts1 = ((b === hbid) ? xaAirR1PrependList(prep, insts0b) : insts0b);
     const adds = (addM.get(b) ?? null);
     const insts2 = ((adds === null) ? insts1 : xaAirUiv2AppendAdds(insts1, adds));
     const nbp = ((b === hbid) ? xaAirUiv2RwPs(xaAirBlkParams(blk), 0n, selPos, null) : xaAirBlkParams(blk));

@@ -5555,6 +5555,7 @@ private fun xaAirCsScanBlk(iv: List<Any?>, i: Long, b: Long, db: Long, blocks: L
             (xaAirVDomP(b, tgt, idom)) != null &&
             (nomv != null || dt < db || !(dty == "val")) &&
             !((xaAirVHasAttrP(tattrs, "handler")) != null) &&
+            !((xaAirR1BlkPinnedUsesP(blocks, tgt, d0)) != null) &&
             !((xaAirCsHasFbipP(xaAirBlkInsts(tblk), 0L, xaAirBlkInsts(tblk).size)) != null) &&
             (dt < db ||
                 (xaAirVHasAttrP(tattrs, "cold")) != null ||
@@ -5603,7 +5604,7 @@ private fun xaAirCsScanBlk(iv: List<Any?>, i: Long, b: Long, db: Long, blocks: L
     }
 }
 
-// Rebuilds the block vector by removing sunk instructions from source blocks and prepending them at targets.
+// Rebuilds the block vector by removing sunk instructions from source blocks and inserting them after target pinned prefixes.
 private fun xaAirCsRebuildBlks(blocks: List<Any?>, b: Long, nb: Long, sunkM: Any?, keepM: Any?, acc: Any?): Any? {
     if (b >= nb) {
         return xaAirListToVec(reverse(acc))
@@ -5622,7 +5623,7 @@ private fun xaAirCsRebuildBlks(blocks: List<Any?>, b: Long, nb: Long, sunkM: Any
                     blk
                 } else {
                     val body = if (hasK != null) keepM[b] else reverse(xaAirOptGvnPrefix(xaAirBlkInsts(blk), 0L, xaAirBlkInsts(blk).size, null))
-                    val nins = xaAirListToVec(if (sk == null) body else xaAppendFast(sk, body))
+                    val nins = xaAirListToVec(if (sk == null) body else xaAirR1PrependList(sk, body))
                     xaAirMkBlk(
                         b,
                         xaAirBlkName(blk),
@@ -5643,7 +5644,8 @@ fun xaAirOptLColdSinkFn(fn: Any?): Any? {
     val nb = if (vecp(blocks)) blocks.size else 0L
     if (nb <= 2L ||
         !(xaAirOptLoopEnabledP(fn) != null) ||
-        (xaAirOptHasHandlerP(blocks, 0L, nb)) != null) {
+        (xaAirOptHasHandlerP(blocks, 0L, nb)) != null ||
+        (xaAirCsHasAexitP(blocks, 0L, nb)) != null) {
         return fn
     } else {
         val blkidx = xaAirFnBlkidx(fn)

@@ -4906,6 +4906,7 @@ private func xaAirCsScanBlk(_ iv: [Any], _ i: Int64, _ b: Int64, _ db: Int64, _ 
             (xaAirVDomP(b, tgt, idom)) != nil &&
             (nomv != nil || dt < db || !(dty == "val")) &&
             !((xaAirVHasAttrP(tattrs, "handler")) != nil) &&
+            !((xaAirR1BlkPinnedUsesP(blocks, tgt, d0)) != nil) &&
             !((xaAirCsHasFbipP(xaAirBlkInsts(tblk), 0, Int64(xaAirBlkInsts(tblk).count))) != nil) &&
             (dt < db ||
                 (xaAirVHasAttrP(tattrs, "cold")) != nil ||
@@ -4954,7 +4955,7 @@ private func xaAirCsScanBlk(_ iv: [Any], _ i: Int64, _ b: Int64, _ db: Int64, _ 
     }
 }
 
-/// Rebuilds the block vector by removing sunk instructions from source blocks and prepending them at targets.
+/// Rebuilds the block vector by removing sunk instructions from source blocks and inserting them after target pinned prefixes.
 private func xaAirCsRebuildBlks(_ blocks: [Any], _ b: Int64, _ nb: Int64, _ sunkM: Any?, _ keepM: Any?, _ acc: Any?) -> Any? {
     if b >= nb {
         return xaAirListToVec(reverse(acc))
@@ -4973,7 +4974,7 @@ private func xaAirCsRebuildBlks(_ blocks: [Any], _ b: Int64, _ nb: Int64, _ sunk
                     return blk
                 } else {
                     let body = (hasK != nil ? keepM[b] : reverse(xaAirOptGvnPrefix(xaAirBlkInsts(blk), 0, Int64(xaAirBlkInsts(blk).count), nil)))
-                    let nins = xaAirListToVec((sk == nil ? body : xaAppendFast(sk, body)))
+                    let nins = xaAirListToVec((sk == nil ? body : xaAirR1PrependList(sk, body)))
                     return xaAirMkBlk(
                         b,
                         xaAirBlkName(blk),
@@ -4992,7 +4993,10 @@ private func xaAirCsRebuildBlks(_ blocks: [Any], _ b: Int64, _ nb: Int64, _ sunk
 func xaAirOptLColdSinkFn(_ fn: Any?) -> Any? {
     let blocks = xaAirFnBlocks(fn)
     let nb = (vecp(blocks) ? Int64(blocks.count) : 0)
-    if (nb <= 2 || !(xaAirOptLoopEnabledP(fn) != nil) || (xaAirOptHasHandlerP(blocks, 0, nb)) != nil) {
+    if (nb <= 2 ||
+        !(xaAirOptLoopEnabledP(fn) != nil) ||
+        (xaAirOptHasHandlerP(blocks, 0, nb)) != nil ||
+        (xaAirCsHasAexitP(blocks, 0, nb)) != nil) {
         return fn
     } else {
         let blkidx = xaAirFnBlkidx(fn)

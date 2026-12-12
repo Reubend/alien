@@ -5070,11 +5070,15 @@ fn xa_air_cs_scan_blk(iv: Vec<Val>, i: i64, b: i64, db: i64, blocks: Vec<Val>, v
                     if al_truthy(&(xa_air_v_dom_p(b, tgt, idom))) {
                         if al_truthy(&((if al_truthy(&(nomv)) { nomv } else { ((dt < db) || (!(dty == "val"))) }))) {
                             if (!(al_truthy(&(xa_air_v_has_attr_p(tattrs, "handler"))))) {
-                                if (!(al_truthy(&(xa_air_cs_has_fbip_p(xa_air_blk_insts(tblk), 0, xa_air_blk_insts(tblk).len()))))) {
-                                    if (dt < db) {
-                                        true
+                                if (!(al_truthy(&(xa_air_r1_blk_pinned_uses_p(blocks, tgt, d0))))) {
+                                    if (!(al_truthy(&(xa_air_cs_has_fbip_p(xa_air_blk_insts(tblk), 0, xa_air_blk_insts(tblk).len()))))) {
+                                        if (dt < db) {
+                                            true
+                                        } else {
+                                            al_or(xa_air_v_has_attr_p(tattrs, "cold"), || xa_air_v_has_attr_p(tattrs, "pwf-cold"))
+                                        }
                                     } else {
-                                        al_or(xa_air_v_has_attr_p(tattrs, "cold"), || xa_air_v_has_attr_p(tattrs, "pwf-cold"))
+                                        None
                                     }
                                 } else {
                                     None
@@ -5107,7 +5111,7 @@ fn xa_air_cs_scan_blk(iv: Vec<Val>, i: i64, b: i64, db: i64, blocks: Vec<Val>, v
     }
 }
 
-/// Rebuilds the block vector by removing sunk instructions from source blocks and prepending them at targets.
+/// Rebuilds the block vector by removing sunk instructions from source blocks and inserting them after target pinned prefixes.
 // local
 fn xa_air_cs_rebuild_blks(blocks: Vec<Val>, b: i64, nb: i64, sunk_m: Val, keep_m: Val, acc: Val) -> Val {
     if (b >= nb) {
@@ -5126,7 +5130,7 @@ fn xa_air_cs_rebuild_blks(blocks: Vec<Val>, b: i64, nb: i64, sunk_m: Val, keep_m
                     } else {
                         reverse(xa_air_opt_gvn_prefix(xa_air_blk_insts(blk), 0, xa_air_blk_insts(blk).len(), None))
                     };
-                    let nins = xa_air_list_to_vec((if sk.is_none() { body } else { xa_append_fast(sk, body) }));
+                    let nins = xa_air_list_to_vec((if sk.is_none() { body } else { xa_air_r1_prepend_list(sk, body) }));
                     xa_air_mk_blk(
                         b,
                         xa_air_blk_name(blk),
@@ -5148,7 +5152,8 @@ pub fn xa_air_opt_l_cold_sink_fn(fn_: Val) -> Val {
     let nb = (if vecp(blocks) { blocks.len() } else { 0 });
     if ((nb <= 2) ||
         (!al_truthy(&(xa_air_opt_loop_enabled_p(fn_)))) ||
-        al_truthy(&(xa_air_opt_has_handler_p(blocks, 0, nb)))) {
+        al_truthy(&(xa_air_opt_has_handler_p(blocks, 0, nb))) ||
+        al_truthy(&(xa_air_cs_has_aexit_p(blocks, 0, nb)))) {
         fn_
     } else {
         let blkidx = xa_air_fn_blkidx(fn_);
