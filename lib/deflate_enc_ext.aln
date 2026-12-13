@@ -204,9 +204,9 @@
          (scan-tail s n (i32-vec-set w (fx+ 4608 ns) (near-match-symbol pl (fxand pending 65535))) (fx+ i (fx- pl 1)) (fx+ ns 1) 0 mlim))
         (t (scan-tail s n (i32-vec-set w (fx+ 4608 ns) (byte s i)) (fx+ i 1) (fx+ ns 1) 0 mlim)))))
 
-  ;; Outer block loop for multi-head lazy encoder writing directly into sb, returning (values sb bb bc).
+  ;; Outer block loop for multi-head lazy encoder writing directly into bounded <= 256 KiB strbuf chunks.
   (def- multi-blocks ((s str) (n i64) (w !i32-vec) (i i64) (bs i64) (pending i64) (cfg i64)
-                      (sb !strbuf) (bb i64) (bc i64) (fin bool)) -> (values str i64 i64)
+                      (sb !strbuf) (chunks (list str)) (bb i64) (bc i64) (fin bool) (suffix str)) -> (values str i64 i64)
     (let* (((w1 !i32-vec) (if (fx< (fx- n i) 7) (scan-tail s n w i 0 pending 16384) (scan-multi s w i 0 pending cfg)))
            (i1 (i32-vec-ref w1 0))
            (ns1 (i32-vec-ref w1 1))
@@ -218,20 +218,22 @@
                ((fx> (fxshr p1 16) 0) (fx- i1 1))
                (t i1))))
       (if (and done (fx= ns1 0) (not fin))
-        (values (strbuf-to-str sb) bb bc)
+        (values (h/finish-chunks sb chunks suffix) bb bc)
         (let* ((bfin (and done fin))
                ((w2 !i32-vec) (h/huff-plan! s w1 ns1 bs be nil bfin))
                ((s1 !strbuf) (h/emit-planned-block! s w2 sb bb bc)))
           (if done
-            (bind (nb nc) (h/block-next-bits s w2 bb bc) (values (strbuf-to-str s1) nb nc))
+            (bind (nb nc) (h/block-next-bits s w2 bb bc) (values (h/finish-chunks s1 chunks suffix) nb nc))
             (bind (nb nc) (h/block-next-bits s w2 bb bc)
-              (multi-blocks s n w2 i1 be p1 cfg s1 nb nc fin)))))))
+              (if (fx>= (strbuf-len s1) 196608)
+                (multi-blocks s n w2 i1 be p1 cfg (strbuf-new 262144) (cons (strbuf-to-str s1) chunks) nb nc fin suffix)
+                (multi-blocks s n w2 i1 be p1 cfg s1 chunks nb nc fin suffix))))))))
 
-  ;; Encodes data with the multi-head lazy parser directly into one !strbuf, returning (values bytes bb bc).
-  (def enc-multi-run ((s str) (cfg i64) (sb !strbuf) (bb i64) (bc i64) (fin bool)) -> (values str i64 i64)
+  ;; Encodes data with the multi-head lazy parser directly into sb (+ optional suffix), returning (values bytes bb bc).
+  (def enc-multi-run ((s str) (cfg i64) (sb !strbuf) (bb i64) (bc i64) (fin bool) (suffix str)) -> (values str i64 i64)
     (let* ((n (len s))
            ((w !i32-vec) (i32-vec-set (i32-vec-make 160256 0) 3 n)))
-      (multi-blocks s n w 0 0 0 cfg sb bb bc fin)))
+      (multi-blocks s n w 0 0 0 cfg sb nil bb bc fin suffix)))
 
   ;; Scans up to 65534 symbols of direct-mapped 2-way sparse matching into w[4608..70144), dict at w[70144..107008).
   (def- scan-2way ((s str) (w !i32-vec) (i i64) (ns i64) (n i64)) -> !i32-vec
@@ -288,24 +290,34 @@
 
   ;; Outer block loop for 2-way sparse encoder, escalating to multi-head if a block turns dense.
   (def- blocks-2way ((s str) (n i64) (w !i32-vec) (i i64) (bs i64) (cfg i64)
-                     (sb !strbuf) (bb i64) (bc i64) (fin bool)) -> (values str i64 i64)
+                     (sb !strbuf) (chunks (list str)) (bb i64) (bc i64) (fin bool) (suffix str)) -> (values str i64 i64)
     (let* (((w1 !i32-vec) (if (fx< (fx- n i) 13) (scan-tail s n w i 0 0 65534) (scan-2way s w i 0 n)))
-           (i1 (i32-vec-ref w1 0)) (ns1 (i32-vec-ref w1 1)) (done (fx>= i1 n)))
+           (i1 (i32-vec-ref w1 0))
+           (ns1 (i32-vec-ref w1 1))
+           (done (fx>= i1 n)))
       (if (and done (fx= ns1 0) (not fin))
-        (values (strbuf-to-str sb) bb bc)
+        (values (h/finish-chunks sb chunks suffix) bb bc)
         (let* ((bfin (and done fin))
                ((w2 !i32-vec) (h/huff-plan! s w1 ns1 bs i1 nil bfin))
                ((s1 !strbuf) (h/emit-planned-block! s w2 sb bb bc)))
           (if done
-            (bind (nb nc) (h/block-next-bits s w2 bb bc) (values (strbuf-to-str s1) nb nc))
+            (bind (nb nc) (h/block-next-bits s w2 bb bc) (values (h/finish-chunks s1 chunks suffix) nb nc))
             (bind (nb nc) (h/block-next-bits s w2 bb bc)
-              (if (fx> (fx- i1 bs) (fx+ ns1 (fxshr ns1 1)))
-                (multi-blocks s n (i32-vec-set (i32-vec-make 160256 0) 3 n) i1 i1 0 cfg s1 nb nc fin)
-                (blocks-2way s n w2 i1 i1 cfg s1 nb nc fin))))))))
+              (let ((esc (fx> (fx- i1 bs) (fx+ ns1 (fxshr ns1 1)))))
+                (cond
+                  ((fx>= (strbuf-len s1) 196608)
+                   (let ((c1 (cons (strbuf-to-str s1) chunks)))
+                     (if esc
+                       (multi-blocks s n (i32-vec-set (i32-vec-make 160256 0) 3 n) i1 i1 0 cfg (strbuf-new 262144) c1 nb nc fin suffix)
+                       (blocks-2way s n w2 i1 i1 cfg (strbuf-new 262144) c1 nb nc fin suffix))))
+                  (esc
+                   (multi-blocks s n (i32-vec-set (i32-vec-make 160256 0) 3 n) i1 i1 0 cfg s1 chunks nb nc fin suffix))
+                  (t
+                   (blocks-2way s n w2 i1 i1 cfg s1 chunks nb nc fin suffix))))))))))
 
-  ;; Encodes sparse binary data via 2-way tagged hash directly into sb, returning (values bytes bb bc).
-  (def enc-2way-run ((s str) (cfg i64) (sb !strbuf) (bb i64) (bc i64) (fin bool)) -> (values str i64 i64)
-    (blocks-2way s (len s) (i32-vec-make 107008 0) 0 0 cfg sb bb bc fin))
+  ;; Encodes sparse binary data via 2-way tagged hash directly into sb (+ optional suffix), returning (values bytes bb bc).
+  (def enc-2way-run ((s str) (cfg i64) (sb !strbuf) (bb i64) (bc i64) (fin bool) (suffix str)) -> (values str i64 i64)
+    (blocks-2way s (len s) (i32-vec-make 107008 0) 0 0 cfg sb nil bb bc fin suffix))
 
   ;; ---------------------------------------------------------------------------
   ;; Z_FILTERED 6-byte hash encoder (for PNG scanlines)
@@ -386,9 +398,9 @@
                    ((fx>= bl 6) (scan-filt s w2 (fx+ i 1) ns b cfg))
                    (t (scan-filt s (i32-vec-set w2 (fx+ 4608 ns) (fxand w48 255)) (fx+ i 1) (fx+ ns 1) 0 cfg))))))))))
 
-  ;; Outer block loop for Z_FILTERED encoder writing directly into sb.
+  ;; Outer block loop for Z_FILTERED encoder writing directly into bounded <= 256 KiB strbuf chunks.
   (def- blocks-filt ((s str) (n i64) (w !i32-vec) (i i64) (bs i64) (pending i64) (cfg i64)
-                     (sb !strbuf) (bb i64) (bc i64)) -> str
+                     (sb !strbuf) (chunks (list str)) (bb i64) (bc i64) (suffix str)) -> str
     (let* (((w1 !i32-vec) (scan-filt s w i 0 pending cfg))
            (i1 (i32-vec-ref w1 0))
            (ns1 (i32-vec-ref w1 1))
@@ -402,13 +414,18 @@
            ((w2 !i32-vec) (h/huff-plan! s w1 ns1 bs be nil done))
            ((s1 !strbuf) (h/emit-planned-block! s w2 sb bb bc)))
       (if done
-        (strbuf-to-str s1)
+        (h/finish-chunks s1 chunks suffix)
         (bind (nb nc) (h/block-next-bits s w2 bb bc)
-          (blocks-filt s n w2 i1 be p1 cfg s1 nb nc)))))
+          (if (fx>= (strbuf-len s1) 196608)
+            (blocks-filt s n w2 i1 be p1 cfg (strbuf-new 262144) (cons (strbuf-to-str s1) chunks) nb nc suffix)
+            (blocks-filt s n w2 i1 be p1 cfg s1 chunks nb nc suffix))))))
 
-  ;; Compresses filtered residual data (Z_FILTERED) directly into a raw DEFLATE stream.
-  (def enc-filt-run ((s str) (lv i64) (mask i64)) -> str
+  ;; Compresses filtered residual data (Z_FILTERED) directly into a raw or framed DEFLATE stream.
+  (def enc-filt-run ((s str) (lv i64) (mask i64) (prefix str) (suffix str)) -> str
     (let* ((n (len s))
            ((w !i32-vec) (i32-vec-set (i32-vec-set (i32-vec-make (fx+ 53761 mask) 0) 3 n) 4 mask))
-           ((sb !strbuf) (strbuf-new (h/imax 256 (h/imin (fx+ n 64) 65536)))))
-      (blocks-filt s n w 0 0 0 (h/level-cfg lv) sb 0 0))))
+           (cap (h/imax 256 (h/imin (fx+ n 64) 65536)))
+           ((sb !strbuf) (if (fx= (len prefix) 0)
+                           (strbuf-new cap)
+                           (strbuf-push-str! (strbuf-new (fx+ cap (len prefix))) prefix))))
+      (blocks-filt s n w 0 0 0 (h/level-cfg lv) sb nil 0 0 suffix))))

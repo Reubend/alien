@@ -937,12 +937,12 @@
   ;; Compresses data to a zlib stream (RFC 1950): header 78 01/5e/9c/da by level, DEFLATE data, Adler-32 trailer.
   (def zlib-compress-level ((data str) (level i64)) -> str
     (let ((lv (enc/norm-level level)))
-      (bytes-concat (list (zlib-hdr lv) (enc/deflate-compress-level data lv) (be32-str (adler32 data))))))
+      (enc/deflate-compress-framed data lv (zlib-hdr lv) (be32-str (adler32 data)))))
 
   ;; Compresses filtered residual data (such as PNG scanlines) to a zlib stream using Z_FILTERED strategy.
   (def zlib-compress-filtered-level ((data str) (level i64)) -> str
     (let ((lv (enc/norm-level level)))
-      (bytes-concat (list (zlib-hdr lv) (enc/deflate-compress-filtered-raw data lv) (be32-str (adler32 data))))))
+      (enc/deflate-compress-filtered-framed data lv (zlib-hdr lv) (be32-str (adler32 data)))))
 
   ;; Compresses data to a zlib stream at the default level 6.
   (def zlib-compress ((data str)) -> str
@@ -973,7 +973,7 @@
 
   ;; Wraps data in a single-member gzip container at normalized level lv with validated header opts.
   (def- gz-wrap ((data str) (lv i64) (opts GzipOpts)) -> str
-    (bytes-concat (list (gz-head lv opts) (enc/deflate-compress-level data lv) (le32-str (crc32 data)) (le32-str (len data)))))
+    (enc/deflate-compress-framed data lv (gz-head lv opts) (cat (le32-str (crc32 data)) (le32-str (len data)))))
 
   ;; Compresses data to a single-member gzip stream with header fields from opts: (Err msg) when the name or
   ;; comment contains a NUL byte, the extra field exceeds 65535 bytes, or mtime is outside [0, 2^32).

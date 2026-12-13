@@ -4,7 +4,8 @@
 (module deflate_huff
   (export imin imax rev15 bit-len len-base len-extra dist-base dist-extra cl-order
           len-code dist-code match-sym level-cfg match-len
-          zero-range! copy-range! huff-plan! emit-planned-block! block-next-bits emit-stored!)
+          zero-range! copy-range! huff-plan! emit-planned-block! block-next-bits emit-stored!
+          stored-cap finish-chunks)
 
   ;; Smaller of two fixnums.
   (def imin ((a i64) (b i64)) -> i64 (if (fx< a b) a b))
@@ -539,6 +540,17 @@
   ;; Finishes block bit buffer onto sb: whole bytes when fin=nil, padded final byte when fin=t.
   (def- finish-bits! ((sb !strbuf) (bb i64) (bc i64) (fin bool)) -> !strbuf
     (push-low-bytes! sb bb (fxshr (if fin (fx+ bc 7) bc) 3)))
+
+  ;; Exact strbuf capacity for emit-stored! over n bytes so large stored streams never double near the end.
+  (def stored-cap ((n i64)) -> i64
+    (fx+ n (fx+ 16 (fx* 5 (imax 1 (fx/ (fx+ n 65534) 65535))))))
+
+  ;; Finalizes output from (sb, chunks) plus optional suffix, avoiding bytes-concat when chunks is empty.
+  (def finish-chunks ((sb !strbuf) (chunks (list str)) (suffix str)) -> str
+    (let (((s1 !strbuf) (if (fx= (len suffix) 0) sb (strbuf-push-str! sb suffix))))
+      (if (null chunks)
+        (strbuf-to-str s1)
+        (bytes-concat (reverse (cons (strbuf-to-str s1) chunks))))))
 
   ;; Writes s[a..b) as stored blocks of at most 65535 bytes directly onto sb (zero slice allocations).
   (def emit-stored! ((s str) (a i64) (b i64) (sb !strbuf) (bb i64) (bc i64) (fin bool)) -> !strbuf
