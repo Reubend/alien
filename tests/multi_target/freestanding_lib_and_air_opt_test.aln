@@ -1456,6 +1456,152 @@
       (progn (print (cat "[PASS] AWFY R12 soundness: unbox-fix-sel+unbox-nil-mparam (" (s/trim (at x2 1)) ")")) 0)
       (progn (print-err (cat "[FAIL] AWFY R12 soundness: r1=" (str (at r1 0)) " e1=" (at r1 2) " r2=" (str (at r2 0)) " x1=" (at x1 1) " x2=" (at x2 1))) 1))))
 
+;; Verify AWFY R6 red-team regressions: b0 backedge kind/len-is propagation never corrupts entry params,
+;; and x64 Rule (18c) preserves 4-element zero-displacement `(120 d base idx)` without emitting a `nil` disp.
+(def- run-awfy-r6-redteam-tests ((work str)) -> i64 (!io !fs-ro !fs !exec)
+  (let* ((f-aln (cat work "/r6_rt.aln"))
+         (f-o1 (cat work "/r6_rt_o1"))
+         (f-o2 (cat work "/r6_rt_o2"))
+         (f-air (cat work "/r6_rt.air"))
+         (src (cat
+                "(def- lp-seed ((st !i32-vec) (i i64)) -> !i32-vec\n"
+                "  (if (fx<= i 0) st (lp-seed (i32-vec-set st 0 i) (fx- i 1))))\n"
+                "(def- walk-len ((v i32-vec) (alt i32-vec) (n i64) (idx i64)) -> i64\n"
+                "  (if (fx<= n 0) (fx+ (len v) (i32-vec-ref v idx)) (walk-len alt alt (fx- n 1) idx)))\n"
+                "(def- call-wl ((k i64) (n i64) (idx i64)) -> i64\n"
+                "  (walk-len (i32-vec-make k 3) (i32-vec-make 128 7) n idx))\n"
+                "(def- walk-kind-oob (x (alt i32-vec) (n i64)) -> i64\n"
+                "  (if (fx<= n 0) (if (i32-vecp x) (i32-vec-ref x 100) -999) (walk-kind-oob alt alt (fx- n 1))))\n"
+                "(def- call-wko (x (n i64)) -> i64 (walk-kind-oob x (i32-vec-make 128 7) n))\n"
+                "(def- sneak ((a i32-vec) (b i32-vec) (n i64)) -> i32-vec\n"
+                "  (if (fx<= n 0) b (sneak a a (fx- n 1))))\n"
+                "(def- call-snk ((k i64) (n i64) (idx i64)) -> i64\n"
+                "  (let ((r (sneak (i32-vec-make 128 11) (i32-vec-make k 22) n))) (fx+ (len r) (i32-vec-ref r idx))))\n"
+                "(def- swap-loop ((a i32-vec) (b i32-vec) (n i64) (idx i64)) -> i64\n"
+                "  (if (fx<= n 0) (fx+ (len a) (i32-vec-ref a idx)) (swap-loop b a (fx- n 1) idx)))\n"
+                "(def- call-swp ((n i64) (idx i64)) -> i64\n"
+                "  (swap-loop (i32-vec-make 128 33) (i32-vec-make 4 44) n idx))\n"
+                "(def- tr (th) -> str (!try)\n"
+                "  (let ((r (xa-try th))) (if (eq (vec-ref r 0) 'ok) (cat \"OK:\" (str (vec-ref r 1))) \"ERR\")))\n"
+                "(def main () -> i64 (!io !try !dyn)\n"
+                "  (let* (((s0 !i32-vec) (lp-seed (i32-vec-make 128 1) 2))\n"
+                "         (bad (car (parse-lisp \"42\")))\n"
+                "         (a (tr (lambda () (call-wl 4 0 2))))\n"
+                "         (b (tr (lambda () (call-wl 4 0 100))))\n"
+                "         (c (tr (lambda () (call-wl 8 0 100))))\n"
+                "         (d (tr (lambda () (call-wko bad 0))))\n"
+                "         (e (tr (lambda () (call-wko (i32-vec-make 4 5) 0))))\n"
+                "         (f (tr (lambda () (call-snk 4 0 2))))\n"
+                "         (g (tr (lambda () (call-snk 4 0 100))))\n"
+                "         (h (tr (lambda () (call-swp 0 100))))\n"
+                "         (k (tr (lambda () (call-swp 1 100)))))\n"
+                "    (print (cat (str (i32-vec-ref s0 0)) \"|\" a \"|\" b \"|\" c \"|\" d \"|\" e \"|\" f \"|\" g \"|\" h \"|\" k)) 0))\n"
+                "(def xa-cli-main () -> i64 (!io !try !dyn) (main))\n"))
+         (_ (write-file f-aln src))
+         (r1 (sh/exec-cmd (list "build/alien" "-O1" "--file" f-aln "--out-elf" f-o1) ""))
+         (r2 (sh/exec-cmd (list "build/alien" "-O2" "--verify-ir" "--file" f-aln "--out-elf" f-o2) ""))
+         (ra (sh/exec-cmd (list "build/alien" "-O2" "--emit-air-l" "--file" f-aln "--out" f-air) ""))
+         (x1 (if (fx= (at r1 0) 0) (sh/exec-cmd (list f-o1) "") r1))
+         (x2 (if (fx= (at r2 0) 0) (sh/exec-cmd (list f-o2) "") r2))
+         (xg (if (fx= (at r2 0) 0) (sh/exec-cmd (list f-o2 "--gc-size" "65536") "") r2))
+         (air-txt (if (fx= (at ra 0) 0) (read-file f-air) ""))
+         ;; Confirm `walk-kind-oob` entry param `x` did NOT receive a bogus `(kind i32-vec)` fact!
+         (kind-clean (and (fx>= (string-find air-txt "(func walk-kind-oob ((x val) " 0) 0)
+                          (fx< (string-find air-txt "(func walk-kind-oob ((x val ((kind i32-vec)))" 0) 0)))
+         ;; Rule (18c) 4-element zero-disp `(120 2 7 0) (145 32 6 2)` must fold to `(120 6 7 0)` (no trailing `nil`) and assemble!
+         (u18z (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-pp-r2-pass" "--args"
+                                  "(((120 2 7 0) (145 32 6 2) (4 2 0) (1 0 6) (21)))") ""))
+         (ugas (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-gas-inst" "--args" "((120 6 7 0))") ""))
+         (want "1|OK:7|ERR|ERR|OK:-999|ERR|OK:26|ERR|OK:161|ERR\n")
+         (ok (and (fx= (at r1 0) 0) (fx= (at r2 0) 0) (fx= (at ra 0) 0)
+                  (fx= (at x1 0) 0) (fx= (at x2 0) 0) (fx= (at xg 0) 0)
+                  (equal (at x1 1) want) (equal (at x2 1) want) (equal (at xg 1) want)
+                  kind-clean
+                  (fx= (at u18z 0) 0) (fx>= (string-find (at u18z 1) "(120 6 7 0)" 0) 0)
+                  (fx< (string-find (at u18z 1) "nil" 0) 0)
+                  (fx= (at ugas 0) 0) (fx>= (string-find (at ugas 1) "movsxd" 0) 0))))
+    (if ok
+      (progn (print (cat "[PASS] AWFY R6 red-team regressions: b0 backedge kind/len-is guard & pp-r2 18c zero-disp (" (s/trim (at x2 1)) ")")) 0)
+      (progn (print-err (cat "[FAIL] AWFY R6 red-team regressions: r2=" (str (at r2 0)) ":" (at r2 2) " x1=" (at x1 1) " x2=" (at x2 1) " u18z=" (at u18z 1))) 1))))
+
+;; AWFY R7 adversarial red-team regressions:
+;;  (1) R7-1 b0 backedge must NOT poison `l1`/`k1`/`eqm` for entry params:
+;;      - OOB `i32-vec-set v 100 42` on 4-elem `v` with 128-elem `w` passed on backedge must trap and pass `--verify-ir`
+;;      - `(i32-vec-len v)` and `(f-ret w v 0)` and `(f-kind w "not-a-vec" 0)` must return 4 / trap OOB / trap type error
+;;      - swapping `(f-swap v w (- n 1))` must NOT stamp `(len-is 128)` onto `w`
+;;  (2) R7-4 bitmask LUT M=30 (bit 30), M=31 (unfused), negative i32, inverted `and` polarity, and mid-branch OOB trap
+;;  (3) R7-2 depth-2 `(cb + (c<<1)) + 1` ranged-fix untagging + R7-3 GC64K inv-val hoist + R7-5 single-caller leaf-loop
+(def- run-awfy-r7-redteam-tests ((work str)) -> i64 (!io !fs !fs-ro !exec)
+  (let* ((f-aln (cat work "/awfy_r7_rt.aln")) (f-o1 (cat work "/awfy_r7_rt_o1")) (f-o2 (cat work "/awfy_r7_rt_o2"))
+         (src (cat
+                ;; 1. R7-1 b0 backedge OOB store, len-is, ret0, kind, and param-swap traps
+                "(def- rt-set ((w !i32-vec) (v !i32-vec) (n i64) (acc i64)) -> !i32-vec\n"
+                "  (if (fx<= n 0) (i32-vec-set v 100 42)\n"
+                "    (let (((w1 !i32-vec) (i32-vec-set w 0 (fx+ acc 1)))) (rt-set v w1 (fx- n 1) (fx+ acc 1)))))\n"
+                "(def- rt-len ((w i32-vec) (v i32-vec) (n i64) (acc i64)) -> i64\n"
+                "  (if (fx<= n 0) (fx+ acc (i32-vec-len v))\n"
+                "    (rt-len w w (fx- n 1) (fx+ acc (fx+ (i32-vec-ref w 0) (i32-vec-ref v 0))))))\n"
+                "(def- rt-ret ((w i32-vec) (v i32-vec) (n i64) (acc i64)) -> i32-vec\n"
+                "  (if (fx<= n 0) v (rt-ret w w (fx- n 1) (fx+ acc (fx+ (i32-vec-ref w 0) (i32-vec-ref v 0))))))\n"
+                "(def- rt-kind ((w i32-vec) v (n i64) (acc i64)) (!dyn)\n"
+                "  (if (fx<= n 0) (fx+ acc (i32-vec-len v)) (rt-kind w w (fx- n 1) (fx+ acc (i32-vec-ref w 0)))))\n"
+                "(def- rt-swap ((w i32-vec) (v i32-vec) (n i64) (acc i64)) -> i64\n"
+                "  (if (fx<= n 0) (fx+ acc (i32-vec-len w))\n"
+                "    (rt-swap v w (fx- n 1) (fx+ acc (fx+ (i32-vec-ref w 0) (i32-vec-ref v 0))))))\n"
+                ;; 2. R7-4 bitmask LUT M=30 (bit 30), M=31, inverted `and`, and trapping intermediate op
+                "(def- rt-bm30 ((v i32-vec) (i i64) (n i64) (acc i64)) -> i64\n"
+                "  (if (fx>= i n) acc\n"
+                "    (let ((x (i32-vec-ref v i)))\n"
+                "      (if (or (fx= (fxand x 30) 30) (fx= (fxand x 14) 0))\n"
+                "        (rt-bm30 v (fx+ i 1) n (fx+ (fx* acc 5) (fx+ (i32-vec-ref v (fxand i 3)) 17)))\n"
+                "        (rt-bm30 v (fx+ i 1) n (fx+ (fx* acc 7) (fx+ (i32-vec-ref v (fxand (fx+ i 1) 3)) 31)))))))\n"
+                "(def- rt-bm-and ((v i32-vec) (i i64) (n i64) (acc i64)) -> i64\n"
+                "  (if (fx>= i n) acc\n"
+                "    (let ((x (i32-vec-ref v i)))\n"
+                "      (if (and (not (fx= (fxand x 28) 28)) (fx= (fxand x 2) 2))\n"
+                "        (rt-bm-and v (fx+ i 1) n (fx+ (fx* acc 3) (fx+ (i32-vec-ref v (fxand i 3)) 11)))\n"
+                "        (rt-bm-and v (fx+ i 1) n (fx+ (fx* acc 5) (fx+ (i32-vec-ref v (fxand (fx+ i 1) 3)) 23)))))))\n"
+                "(def- rt-bm-trap ((v i32-vec) (x i64) (idx i64)) -> i64\n"
+                "  (if (fx= (fxand x 4) 4) 1 (let ((_ (i32-vec-ref v idx))) (if (fx= (fxand x 3) 2) 1 0))))\n"
+                ;; 3. R7-2 depth-2 untag + R7-3 GC64K inv-val + R7-5 single-caller leaf-loop
+                "(def- rt-d2 ((a !i32-vec) (cb i64) (i i64) (pn i64) (acc i64)) -> i64\n"
+                "  (if (fx>= i pn) acc\n"
+                "    (let* ((c (i32-vec-ref a i)) (v1 (i32-vec-ref a (fx+ (fx+ cb (fx* c 2)) 1)))\n"
+                "           ((a1 !i32-vec) (i32-vec-set a (fx+ cb (fx* c 2)) (fx+ v1 1))))\n"
+                "      (rt-d2 a1 cb (fx+ i 1) pn (fx+ acc v1)))))\n"
+                "(def- rt-tr (th) (!try !dyn) (let ((r (xa-try th))) (if (eq (at r 0) 'ok) (cat \"OK:\" (str (at r 1))) \"ERR\")))\n"
+                "(def- rt-drive ((n0 i64) (n1 i64)) -> str (!try !dyn)\n"
+                "  (let* ((w (i32-vec-make 128 1)) (v4 (i32-vec-make 4 2)) (v16 (i32-vec-make 16 3))\n"
+                "         (s0 (rt-tr (lambda () (i32-vec-len (rt-set (i32-vec-make 128 0) (i32-vec-make 4 0) n0 0)))))\n"
+                "         (s1 (rt-tr (lambda () (i32-vec-len (rt-set (i32-vec-make 128 0) (i32-vec-make 4 0) n1 0)))))\n"
+                "         (l0 (rt-len w v4 n0 0)) (l1 (rt-len w v16 n0 0)) (l2 (rt-len w v4 n1 0))\n"
+                "         (r0 (rt-ret w v4 n0 0)) (o0 (rt-tr (lambda () (i32-vec-ref r0 100))))\n"
+                "         (k0 (rt-tr (lambda () (rt-kind w \"bad\" n0 0))))\n"
+                "         (sw0 (rt-swap w v4 n0 0)) (sw1 (rt-swap w v4 n1 0))\n"
+                "         ((bv0 !i32-vec) (i32-vec-set (i32-vec-set (i32-vec-set (i32-vec-set (i32-vec-make 8 0) 0 -2147483648) 1 2147483647) 2 -1) 3 30))\n"
+                "         ((bv1 !i32-vec) (i32-vec-set (i32-vec-set (i32-vec-set (i32-vec-set bv0 4 0) 5 2) 6 14) 7 -2))\n"
+                "         (bv bv1)\n"
+                "         (bm (fx+ (rt-bm30 bv 0 8 1) (rt-bm-and bv 0 8 1)))\n"
+                "         (bt1 (rt-tr (lambda () (rt-bm-trap v4 4 99)))) (bt2 (rt-tr (lambda () (rt-bm-trap v4 2 99))))\n"
+                "         ((dv0 !i32-vec) (i32-vec-set (i32-vec-set (i32-vec-set (i32-vec-make 64 5) 0 1) 1 -1) 2 2))\n"
+                "         ((dv1 !i32-vec) (i32-vec-set (i32-vec-set (i32-vec-set (i32-vec-make 64 5) 0 1) 1 -1) 2 2))\n"
+                "         (d2 (fx+ (rt-d2 dv0 24 0 3 0) (rt-d2 dv1 32 0 3 0))))\n"
+                "    (cat s0 \",\" s1 \",\" (str l0) \",\" (str l1) \",\" (str l2) \",\" (str (i32-vec-len r0)) \",\" o0 \",\" k0 \",\" (str sw0) \",\" (str sw1) \",\" (str bm) \",\" bt1 \",\" bt2 \",\" (str d2))))\n"
+                "(def xa-cli-main () -> i64 (!io !try !dyn) (print (cat (rt-drive 0 1) \"|\" (rt-drive 0 2))) 0)\n"))
+         (_ (write-file f-aln src))
+         (r1 (sh/exec-cmd (list "build/alien" "-O1" "--file" f-aln "--out-elf" f-o1) ""))
+         (r2 (sh/exec-cmd (list "build/alien" "-O2" "--verify-ir" "--file" f-aln "--out-elf" f-o2) ""))
+         (x1 (if (fx= (at r1 0) 0) (sh/exec-cmd (list f-o1) "") r1))
+         (x2 (if (fx= (at r2 0) 0) (sh/exec-cmd (list f-o2) "") r2))
+         (xg (if (fx= (at r2 0) 0) (sh/exec-cmd (list f-o2 "--gc-size" "65536") "") r2))
+         (ok (and (fx= (at r1 0) 0) (fx= (at r2 0) 0) (fx= (at x1 0) 0) (fx= (at x2 0) 0) (fx= (at xg 0) 0)
+                  (equal (at x1 1) (at x2 1)) (equal (at x1 1) (at xg 1))
+                  (fx>= (string-find (at x2 1) "ERR,OK:128,4,16,131,4,ERR,ERR,128,7," 0) 0))))
+    (if ok
+      (progn (print (cat "[PASS] AWFY R7 redteam: b0-l1/oob-store/len/ret0/kind/swap+bm30-lut+d2-untag (" (s/trim (at x2 1)) ")")) 0)
+      (progn (print-err (cat "[FAIL] AWFY R7 redteam: r1=" (str (at r1 0)) " r2=" (str (at r2 0)) ":" (at r2 2) " x1=" (at x1 1) " x2=" (at x2 1) " xg=" (at xg 1))) 1))))
+
+
 (def xa-cli-main () -> i64 (!io !fs-ro !fs !exec)
   (let* ((work (sh/mktemp-dir "alien-fs-c3-"))
          (x1 (check-fs-obj "x86-64-linux" "dsp_signal" "examples/wasm_embedded/dsp_signal.aln" (cat work "/dsp_signal_x64.o") 1500))
@@ -1486,7 +1632,9 @@
          (raw13 (run-awfy-r10-soundness-tests work))
          (raw14 (run-awfy-r11-soundness-tests work))
          (raw15 (run-awfy-r12-soundness-tests work))
+         (raw16 (run-awfy-r6-redteam-tests work))
+         (raw17 (run-awfy-r7-redteam-tests work))
          (_ (sh/rm-rf work)))
-    (if (fx= (fx+ (fx+ (fx+ x1 x2) (fx+ x3 x4)) (fx+ (fx+ (fx+ a1 a2) (fx+ a3 a4)) (fx+ (fx+ rx ra) (fx+ (fx+ rn rc4) (fx+ (fx+ raw rru) (fx+ (fx+ raw2 raw3) (fx+ raw4 (fx+ raw5 (fx+ raw6 (fx+ raw7 (fx+ raw8 (fx+ raw9 (fx+ raw10 (fx+ raw11 (fx+ raw12 (fx+ raw13 (fx+ raw14 raw15))))))))))))))))) 0)
+    (if (fx= (fx+ (fx+ (fx+ x1 x2) (fx+ x3 x4)) (fx+ (fx+ (fx+ a1 a2) (fx+ a3 a4)) (fx+ (fx+ rx ra) (fx+ (fx+ rn rc4) (fx+ (fx+ raw rru) (fx+ (fx+ raw2 raw3) (fx+ raw4 (fx+ raw5 (fx+ raw6 (fx+ raw7 (fx+ raw8 (fx+ raw9 (fx+ raw10 (fx+ raw11 (fx+ raw12 (fx+ raw13 (fx+ raw14 (fx+ raw15 (fx+ raw16 raw17))))))))))))))))))) 0)
       (progn (print "[OK] freestanding_lib_and_air_opt_test: ALL PASSED") 0)
       1)))
