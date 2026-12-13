@@ -235,6 +235,41 @@
     (require (f64> (g/Vec2-x vbd) -0.99) "M1: touching Box-Disk corner tunneled")
     t))
 
+;; Verifies unrotated static-body position-solver early-skip handles slack-boundary and penetrating box/circle stacks.
+(def- unrot-sb-pos-skip-ok () -> bool
+  (let* ((floor (p/make-body (g/Box 20.0 0.5) (xy 0.0 -0.5) 0.0 (xy 0.0 0.0) 0.0 0.0 0.0 0.4 0.0))
+         (c1 (p/make-body (g/Circle 0.5) (xy -2.0 0.499) 0.0 (xy 0.0 0.0) 0.0 1.0 0.5 0.4 0.0))
+         (c2 (p/make-body (g/Circle 0.5) (xy -2.0 1.499) 0.0 (xy 0.0 0.0) 0.0 1.0 0.5 0.4 0.0))
+         (b1 (p/make-body (g/Box 0.5 0.5) (xy 2.0 0.48) 0.0 (xy 0.0 0.0) 0.0 1.0 0.5 0.4 0.0))
+         (b2 (p/make-body (g/Box 0.5 0.5) (xy 2.0 1.48) 0.0 (xy 0.0 0.0) 0.0 1.0 0.5 0.4 0.0))
+         (w0 (world! (p/world-new (vec floor c1 c2 b1 b2) (vec) (xy 0.0 -9.81) (p/default-limits))))
+         (wf (step-n w0 (f64/ 1.0 60.0) 0 40))
+         (bs (p/world-bodies wf))
+         (y1 (g/Vec2-y (p/body-position (pvec-ref bs 1))))
+         (y2 (g/Vec2-y (p/body-position (pvec-ref bs 2))))
+         (y3 (g/Vec2-y (p/body-position (pvec-ref bs 3))))
+         (y4 (g/Vec2-y (p/body-position (pvec-ref bs 4)))))
+    (require (and (f64> y1 0.45) (f64< y1 0.55) (f64> y2 1.40) (f64< y2 1.56)) "unrot-sb circle stack drifted")
+    (require (and (f64> y3 0.45) (f64< y3 0.55) (f64> y4 1.40) (f64< y4 1.56)) "unrot-sb box stack drifted")
+    t))
+
+;; Static-anchored rods to a center-anchored disk keep the HEAD~1 bits of the velocity pass (fused a*rs+v) and of the
+;; velocity cache order (xb - xa) + (lbx - lax).
+(def sb-rod-parity-bits () -> bool
+  (let* ((z (xy 0.0 0.0)) (lim (p/default-limits)) (dt (f64/ 1.0 60.0))
+         (fa (p/make-body (g/Circle 0.1) (xy 0.0 5.0) 0.0 z 0.0 0.0 0.0 0.0 0.0))
+         (fb (p/make-body (g/Circle 0.2) (xy 0.6 4.2) 0.0 z 0.0 1.0 2.0 0.0 0.0))
+         (wf (world! (p/world-step (world! (p/world-new (vec fa fb) (vec (p/distance-joint 0 1 z z 0.9)) (xy 0.0 -9.81) lim)) dt)))
+         (vf (p/body-velocity (pvec-ref (p/world-bodies wf) 1)))
+         (ja (p/make-body (g/Circle 0.1) (xy -2.0 20.0) 0.0 z 0.0 0.0 0.0 0.0 0.0))
+         (jb (p/make-body (g/Circle 0.3) (xy -1.5 18.5) 0.0 z 0.0 1.0 1.0 0.0 0.0))
+         (wj (world! (p/world-step (world! (p/world-new (vec ja jb) (vec (p/distance-joint 0 1 (xy 0.2 0.0) z 1.58)) (xy 0.5 -9.81) lim)) dt)))
+         (vj (p/body-velocity (pvec-ref (p/world-bodies wj) 1))))
+    (require (and (f64= (g/Vec2-x vf) -0.07848000000000001) (f64= (g/Vec2-y vf) -0.05886000000000001))
+      "sb rod velocity pass drifted from HEAD~1 bits")
+    (require (and (f64= (g/Vec2-x vj) -0.02342948717948718) (f64= (g/Vec2-y vj) -0.004685897435897436))
+      "sb rod anchor cache drifted from HEAD~1 bits")))
+
 ;; Named entrypoints are also callable separately when replaying against the original branch.
 (def main () -> str
   (h1-face)
@@ -249,5 +284,7 @@
   (neg-large-angle-broadphase-ok)
   (w4e-h1-pin-rod-coincident)
   (w4e-m1-touch-rounding)
+  (unrot-sb-pos-skip-ok)
+  (sb-rod-parity-bits)
   (cat "APEX_60_DRIFT=" (f64->str (m3-apex-60)) " APEX_240_DRIFT=" (f64->str (m3-apex-240))
     " MAX_TUMBLE_LOSS=" (f64->str (m4-tumble)) " PHYSICS2D_REVIEW_OK"))
