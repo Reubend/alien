@@ -491,7 +491,7 @@
 
   ;; The fonts of a resource dictionary by resource name.
   (def page-fonts ((d rd/Doc) (res po/Obj)) -> (map str Font)
-    (bind ((m (map str Font)) (_c (map i64 Font)) (_cost i64)) (page-fonts-cached d res (map) 4611686018427387903) m))
+    (bind ((m (map str Font)) (_c (map i64 Font)) (_cost i64)) (page-fonts-cached d res (map) 1152921504606846975) m))
 
   ;; Like page-fonts, reusing fonts already loaded for an indirect font object (keyed by object number) across pages
   ;; and form XObjects; also returns the ToUnicode bytes decoded for the fonts it had to load, and stops loading once
@@ -516,7 +516,7 @@
                  (_ (pfc-loop d (cdr kv) m cache cost room)))))))))
 
   ;; Decodes string bytes through a font into UTF-8 text.
-  (def decode-bytes ((f Font) (s str)) -> str (decode-limited f s 4611686018427387903))
+  (def decode-bytes ((f Font) (s str)) -> str (decode-limited f s 1152921504606846975))
 
   ;; Decodes string bytes, stopping once the output passes lim bytes (the result is then longer than lim).
   ;; Printable ASCII bytes on an identity-ASCII simple font return s directly with zero allocation.
@@ -1079,7 +1079,7 @@
       -> (values str i64 bool i64 (map i64 Font))
     (let* ((lim (rd/doc-limits (env-doc env)))
            (st (run-scan s 0 (len s) lim (po/limits-max-ops lim) (ts0 cap dec fc forms0) env nil 0 0))
-           (fin (out-append st (text-str st))))
+           (fin (flush st "")))
       (if (over? fin) (values "" (ts-forms fin) t (ts-dec fin) (ts-fcache fin))
         (values (bytes-concat (reverse (ts-out fin))) (ts-forms fin) nil (ts-dec fin) (ts-fcache fin)))))
 
