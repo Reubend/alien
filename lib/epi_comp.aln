@@ -496,32 +496,37 @@
     (if (or (fx>= ti te-len) (not (f64= (f64-vec-ref te ti) tn))) ti
       (count-eq4 te te-len (fx+ ti 1) tn)))
 
-  ;; Emits all t-eval rows in (tc, tn] using shared f64-vec-axpy Shampine coefficients, then resumes seirs-rk-kv.
-  (def- emit-dense4 ((pb SeirsPb) (ti-start i64) (ti i64) (tc f64) (tn f64) (h f64) (ah f64) (hnext f64)
+  ;; Counts how many sorted t-eval entries from ti onward satisfy te[k] <= tn.
+  (def- count-le4 ((te f64-vec) (te-len i64) (ti i64) (tn f64)) -> i64
+    (if (or (fx>= ti te-len) (f64> (f64-vec-ref te ti) tn)) ti
+      (count-le4 te te-len (fx+ ti 1) tn)))
+
+  ;; Emits all t-eval rows in (tc, tn] using shared f64-vec-axpy Shampine coefficients; marks out[4*ti-start]=NaN on reject.
+  (def- emit-dense4 ((pb SeirsPb) (ti-start i64) (ti i64) (tc f64) (tn f64) (h f64)
                      (yold f64-vec) (q0 f64-vec) (q1 f64-vec) (q2 f64-vec) (q3 f64-vec)
-                     (kv !f64-vec) (out !f64-vec) (nstep i64)) -> (r/Result f64-vec str)
+                     (kv &f64-vec) (out !f64-vec)) -> !f64-vec
     (let ((te (at pb 2)) (te-len (at pb 3)))
       (if (or (fx>= ti te-len) (f64> (f64-vec-ref te ti) tn))
-        (seirs-rk-kv pb tn hnext nil (kv-advance kv) out ti (fx+ nstep 1))
+        out
         (let ((tv (f64-vec-ref te ti)))
           (if (f64= tv tn)
             (let ((yn0 (f64-vec-ref kv 37)) (yn1 (f64-vec-ref kv 38))
                   (yn2 (f64-vec-ref kv 39)) (yn3 (f64-vec-ref kv 40)))
-              (emit-dense4 pb ti-start (fx+ ti 1) tc tn h ah hnext yold q0 q1 q2 q3 kv
-                (write-row4 out ti yn0 yn1 yn2 yn3) nstep))
+              (emit-dense4 pb ti-start (fx+ ti 1) tc tn h yold q0 q1 q2 q3 kv
+                (write-row4 out ti yn0 yn1 yn2 yn3)))
             (let* ((x (f64/ (f64- tv tc) h)) (x2 (f64* x x)) (x3 (f64* x2 x)) (x4 (f64* x3 x))
                    (acc (f64-vec-axpy x4 q3 (f64-vec-axpy x3 q2 (f64-vec-axpy x2 q1 (f64-vec-scale q0 x)))))
                    (row (f64-vec-axpy h acc yold))
                    (r0 (f64-vec-ref row 0)) (r1 (f64-vec-ref row 1))
                    (r2 (f64-vec-ref row 2)) (r3 (f64-vec-ref row 3)))
               (if (not (rk-fin4 r0 r1 r2 r3))
-                (seirs-rk-kv pb tc (f64* ah 0.2) t kv out ti-start (fx+ nstep 1))
-                (emit-dense4 pb ti-start (fx+ ti 1) tc tn h ah hnext yold q0 q1 q2 q3 kv
-                  (write-row4 out ti r0 r1 r2 r3) nstep))))))))
+                (f64-vec-set out (fx* 4 ti-start) (f64/ 0.0 0.0))
+                (emit-dense4 pb ti-start (fx+ ti 1) tc tn h yold q0 q1 q2 q3 kv
+                  (write-row4 out ti r0 r1 r2 r3)))))))))
 
-  ;; Cold dense-output helper reading y and k0..k6 directly out of kv[0..31] (zero recomputation).
-  (def- emit-step4-kv ((pb SeirsPb) (ti i64) (tc f64) (tn f64) (h f64) (ah f64) (hnext f64)
-                       (kv !f64-vec) (out !f64-vec) (nstep i64)) -> (r/Result f64-vec str)
+  ;; Cold dense-output helper reading y and k0..k6 directly out of kv[0..31], returning updated out.
+  (def- emit-step4-kv ((pb SeirsPb) (ti i64) (tc f64) (tn f64) (h f64)
+                       (kv &f64-vec) (out !f64-vec)) -> !f64-vec
     (let* ((yold (kv-slice4 kv 0)) (k0 (kv-slice4 kv 4)) (k2 (kv-slice4 kv 12))
            (k3 (kv-slice4 kv 16)) (k4 (kv-slice4 kv 20)) (k5 (kv-slice4 kv 24)) (k6 (kv-slice4 kv 28))
            (q0 (f64-vec-axpy 1.0 k0 (f64-vec-make 4 0.0)))
@@ -543,9 +548,9 @@
                      (f64-vec-axpy (f64/ -10690763975.0 1880347072.0) k3
                        (f64-vec-axpy (f64/ 87487479700.0 32700410799.0) k2
                          (f64-vec-axpy (f64/ -12715105075.0 11282082432.0) k0 (f64-vec-make 4 0.0)))))))))
-      (emit-dense4 pb ti ti tc tn h ah hnext yold q0 q1 q2 q3 kv out nstep)))
+      (emit-dense4 pb ti ti tc tn h yold q0 q1 q2 q3 kv out)))
 
-  ;; Zero-allocation Dormand-Prince RK45 loop over flat 41-lane kv (rates/atol embedded, split step-k6 + step-err).
+  ;; Zero-allocation Dormand-Prince RK45 loop over flat 41-lane kv (strictly self-tail-recursive, O(1) Wasm32 stack).
   (def- seirs-rk-kv ((pb SeirsPb) (tc f64) (h0 f64) (rej bool)
                      (kv !f64-vec) (out !f64-vec) (ti i64) (nstep i64)) -> (r/Result f64-vec str)
     (let* ((cfg (at pb 0)) (te-len (at pb 3)) (t1 (f64-vec-ref cfg 0))
@@ -575,7 +580,11 @@
                         (yn2 (f64-vec-ref kv6 39)) (yn3 (f64-vec-ref kv6 40)))
                     (seirs-rk-kv pb tn hnext nil (kv-advance kv6)
                       (emit-end4 te te-len ti tn yn0 yn1 yn2 yn3 out) ti1 (fx+ nstep 1))))
-                 (t (emit-step4-kv pb ti tc tn h ah hnext kv6 out nstep))))
+                 (t
+                  (let (((out1 !f64-vec) (emit-step4-kv pb ti tc tn h kv6 out)))
+                    (if (not (epi-finite? (f64-vec-ref out1 (fx* 4 ti))))
+                      (seirs-rk-kv pb tc (f64* ah 0.2) t kv6 out1 ti (fx+ nstep 1))
+                      (seirs-rk-kv pb tn hnext nil (kv-advance kv6) out1 (count-le4 te te-len ti tn) (fx+ nstep 1)))))))
              (seirs-rk-kv pb tc (f64* ah (rk-reject-fac err)) t kv6 out ti (fx+ nstep 1))))))))
 
   ;; Counts leading t-eval lanes equal to 0.0.

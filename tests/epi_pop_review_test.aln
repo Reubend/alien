@@ -232,6 +232,22 @@
       ((r/Ok x) (close? (f64/ (f64-vec-ref x 2) 3.3491546595206266e114) 1.0 1e-15))
       ((r/Err _) nil))))
 
+;; Fills n evenly spaced output times t_i = i * dt for dense RK45 Wasm32 stack regression.
+(def- dense-times ((v !f64-vec) (i i64) (n i64) (dt f64)) -> !f64-vec
+  (if (fx>= i n) v (dense-times (f64-vec-set v i (f64* (f64 i) dt)) (fx+ i 1) n dt)))
+
+;; 2,000 dense SEIR output points must stay O(1) stack on Wasm32 --wasm-compact --wasm-no-tail-call.
+(def- dense-seir-stack? ((lim c/EpiLimits)) -> bool
+  (let ((ts (dense-times (f64-vec-make 2000 0.0) 0 2000 0.05))
+        (y0 (f64-vec-from-list (list 0.99 0.005 0.005 0.0))))
+    (match (c/epi-seir-solve 0.5 0.2 0.1 y0 ts lim)
+      ((r/Err _) nil)
+      ((r/Ok out)
+       (let* ((k 7996)
+              (s (f64+ (f64+ (f64-vec-ref out k) (f64-vec-ref out (fx+ k 1)))
+                       (f64+ (f64-vec-ref out (fx+ k 2)) (f64-vec-ref out (fx+ k 3))))))
+         (and (fx= (len out) 8000) (close? s 1.0 1.0e-12)))))))
+
 ;; Preserve each independent verdict so the failing baseline can be reproduced exactly.
 (def main () -> str
   (let* ((lim (c/epi-default-limits))
@@ -240,6 +256,6 @@
                  (weak-ring-and-lanes? lim)))
          (b (and (nilpotent? lim) (downstream? lim) (equal-blocks? lim) (critical-final-size? lim)))
          (d (and (prey-axis? lim) (rosenzweig-extreme? lim)))
-         (e (and (entry-range? lim) (tiny-seed-ode? lim) (scaled-growth-r0? lim))))
+         (e (and (entry-range? lim) (tiny-seed-ode? lim) (scaled-growth-r0? lim) (dense-seir-stack? lim))))
     (cat "NGM_BALANCE=" (str a) " SCC=" (str b) " AXIS=" (str d) " ENTRY=" (str e)
          (if (and a b d e) " ALL_TESTS_PASSED" ""))))
