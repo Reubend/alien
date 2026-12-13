@@ -359,6 +359,8 @@
          (chk "spec cap suffix" (equal (hc/range-spec-render (need "cap suffix" (sc/storage-range-spec-cap (hc/RangeSuffix 500) 100)))
                                        "bytes=-100"))
          (chk "clamp negative start is empty without wrap" (fx< (sc/storage-range-clamp -5 1152921504606846975 64) -5))
+         (chk "clamp min-fixnum start stays negative without 61-bit wrap"
+           (fx= (sc/storage-range-clamp -1152921504606846976 0 100) -1152921504606846976))
          (chk "spec cap negative RangeFrom -> nil" (null (sc/storage-range-spec-cap (hc/RangeFrom -1) 100)))
          (chk "spec cap negative RangeFromTo -> nil" (null (sc/storage-range-spec-cap (hc/RangeFromTo -1 10) 100)))
          (chk "spec cap negative RangeFromTo end -> nil" (null (sc/storage-range-spec-cap (hc/RangeFromTo 0 -1) 100)))

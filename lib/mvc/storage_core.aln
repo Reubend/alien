@@ -232,9 +232,9 @@
         (t (let ((spec (hc/range-spec-parse rh))) (if (null spec) (PlanFull) (PlanRange spec)))))))
 
   ;; Last byte actually served for a satisfied range, bounded so at most cap bytes are ever read; a cap <= 0 or
-  ;; negative start yields start - 1 (an empty span), which callers treat as a failed read. Overflow-safe for all fixnum bounds.
+  ;; negative start yields start - 1 (saturating at -2^60 so negative start never wraps positive). Overflow-safe for all fixnum bounds.
   (def storage-range-clamp ((start i64) (end i64) (cap i64)) -> i64
-    (cond ((or (fx<= cap 0) (fx< start 0)) (fx- start 1))
+    (cond ((or (fx<= cap 0) (fx< start 0)) (if (fx= start -1152921504606846976) start (fx- start 1)))
           ((and (fx>= end start) (fx>= (fx- end start) cap)) (fx+ start (fx- cap 1)))
           (t end)))
 

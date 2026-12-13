@@ -541,78 +541,33 @@
             ((PrOk e _ _) (r/Ok e))
             ((PrErr msg) (r/Err msg)))))))
 
-  ;; Parses a named capture `<name: Expr>` starting immediately after `<`.
-  (def- parse-named-cap ((s str) (i i64) (n i64) (depth i64) (nodes i64) (max-nodes i64)) -> Pr
-    (let ((i1 (skip-ws s i n)))
-      (if (or (fx>= i1 n) (not (ident-start? (byte s i1))))
-        (PrErr (syntax-err s i1 "expected capture name after '<'"))
-        (let* ((j (scan-ident-end s (fx+ i1 1) n))
-               (cname (sub s i1 j))
-               (k (skip-ws s j n)))
-          (if (or (fx>= k n) (not (fx= (byte s k) 58)))
-            (PrErr (syntax-err s k "expected ':' after capture name"))
-            (let ((body-start (skip-ws s (fx+ k 1) n)))
-              (match (parse-choice s body-start n (fx+ depth 1) nodes max-nodes)
-                ((PrErr msg) (PrErr msg))
-                ((PrOk e p2 nd2)
-                  (cond
-                    ((or (fx>= p2 n) (not (fx= (byte s p2) 62)))
-                     (PrErr (syntax-err s p2 "expected '>' to close named capture")))
-                    ((fx>= nd2 max-nodes)
-                     (PrErr "peg: grammar exceeds max-expr-nodes limit"))
-                    (t
-                     (PrOk (PCap cname e) (skip-ws s (fx+ p2 1) n) (fx+ nd2 1))))))))))))
+  ;; Explicit continuation frame for O(1)-stack PEG grammar parsing on Wasm32 --wasm-compact.
+  (data ExprK
+    (EKAnd)
+    (EKNot)
+    (EKSeq (acc (list PegExpr)))
+    (EKChoice (acc (list PegExpr)))
+    (EKParen)
+    (EKBrace)
+    (EKNamed (name str)))
 
-  ;; Parses a parenthesized expression `( Expr )` or empty `()` starting immediately after `(`.
-  (def- parse-paren ((s str) (i i64) (n i64) (depth i64) (nodes i64) (max-nodes i64)) -> Pr
-    (let ((i1 (skip-ws s i n)))
-      (if (and (fx< i1 n) (fx= (byte s i1) 41))
-        (PrOk (PEmpty) (skip-ws s (fx+ i1 1) n) (fx+ nodes 1))
-        (match (parse-choice s i1 n (fx+ depth 1) nodes max-nodes)
-          ((PrErr msg) (PrErr msg))
-          ((PrOk e p2 nd2)
-           (if (or (fx>= p2 n) (not (fx= (byte s p2) 41)))
-             (PrErr (syntax-err s p2 "expected ')' to close group"))
-             (PrOk e (skip-ws s (fx+ p2 1) n) nd2)))))))
-
-  ;; Parses an anonymous capture `{ Expr }` starting immediately after `{`.
-  (def- parse-brace-cap ((s str) (i i64) (n i64) (depth i64) (nodes i64) (max-nodes i64)) -> Pr
-    (let ((i1 (skip-ws s i n)))
-      (match (parse-choice s i1 n (fx+ depth 1) nodes max-nodes)
-        ((PrErr msg) (PrErr msg))
-        ((PrOk e p2 nd2)
-          (cond
-            ((or (fx>= p2 n) (not (fx= (byte s p2) 125)))
-             (PrErr (syntax-err s p2 "expected '}' to close capture")))
-            ((fx>= nd2 max-nodes)
-             (PrErr "peg: grammar exceeds max-expr-nodes limit"))
-            (t (PrOk (PCap "" e) (skip-ws s (fx+ p2 1) n) (fx+ nd2 1))))))))
-
-  ;; Parses a PEG Primary expression: group, capture, cut, any, literal, class, or rule reference.
-  (def- parse-primary ((s str) (i i64) (n i64) (depth i64) (nodes i64) (max-nodes i64)) -> Pr
-    (cond
-      ((fx> depth 128) (PrErr (syntax-err s i "grammar nesting depth exceeds limit (128)")))
-      ((fx>= nodes max-nodes) (PrErr "peg: grammar exceeds max-expr-nodes limit"))
-      ((fx>= i n) (PrErr (syntax-err s i "unexpected end of grammar")))
-      (t
-       (let ((b (byte s i)))
-         (cond
-           ((fx= b 40) (parse-paren s (fx+ i 1) n depth nodes max-nodes))
-           ((fx= b 60) (parse-named-cap s (fx+ i 1) n depth nodes max-nodes))
-           ((fx= b 123) (parse-brace-cap s (fx+ i 1) n depth nodes max-nodes))
-           ((fx= b 94) (PrOk (PCut) (skip-ws s (fx+ i 1) n) (fx+ nodes 1)))
-           ((fx= b 46) (PrOk (PAny) (skip-ws s (fx+ i 1) n) (fx+ nodes 1)))
-           ((or (fx= b 39) (fx= b 34)) (parse-lit-loop s (fx+ i 1) n b (strbuf-new 16) nodes))
-           ((fx= b 91)
-            (let* ((neg (and (fx< (fx+ i 1) n) (fx= (byte s (fx+ i 1)) 94)))
-                   (st (if neg (fx+ i 2) (fx+ i 1))))
-              (parse-class-loop s st n (bset-empty) 0 neg t i nodes)))
-           ((ident-start? b)
-            (if (looking-at-rule-lhs? s i n)
-              (PrErr (syntax-err s i "unexpected rule definition inside expression"))
-              (let ((j (scan-ident-end s (fx+ i 1) n)))
-                (PrOk (PRef (sub s i j)) (skip-ws s j n) (fx+ nodes 1)))))
-           (t (PrErr (syntax-err s i (cat "unexpected character '" (format-byte-label b) "'")))))))))
+  ;; Parses a leaf PEG primary (cut, any, literal, class, or rule reference) starting at i.
+  (def- parse-leaf ((s str) (i i64) (n i64) (nodes i64)) -> Pr
+    (let ((b (byte s i)))
+      (cond
+        ((fx= b 94) (PrOk (PCut) (skip-ws s (fx+ i 1) n) (fx+ nodes 1)))
+        ((fx= b 46) (PrOk (PAny) (skip-ws s (fx+ i 1) n) (fx+ nodes 1)))
+        ((or (fx= b 39) (fx= b 34)) (parse-lit-loop s (fx+ i 1) n b (strbuf-new 16) nodes))
+        ((fx= b 91)
+         (let* ((neg (and (fx< (fx+ i 1) n) (fx= (byte s (fx+ i 1)) 94)))
+                (st (if neg (fx+ i 2) (fx+ i 1))))
+           (parse-class-loop s st n (bset-empty) 0 neg t i nodes)))
+        ((ident-start? b)
+         (if (looking-at-rule-lhs? s i n)
+           (PrErr (syntax-err s i "unexpected rule definition inside expression"))
+           (let ((j (scan-ident-end s (fx+ i 1) n)))
+             (PrOk (PRef (sub s i j)) (skip-ws s j n) (fx+ nodes 1)))))
+        (t (PrErr (syntax-err s i (cat "unexpected character '" (format-byte-label b) "'")))))))
 
   ;; Wraps e with any trailing *, +, or ? postfix quantifiers, enforcing the grammar nesting depth cap.
   (def- parse-suffix-tail ((s str) (e PegExpr) (i i64) (n i64) (depth i64) (nodes i64) (max-nodes i64)) -> Pr
@@ -631,31 +586,6 @@
                 (parse-suffix-tail s wrapped (skip-ws s (fx+ i 1) n) n (fx+ depth 1) (fx+ nodes 1) max-nodes)))))
           (t (PrOk e i nodes))))))
 
-  ;; Parses a Suffix expression `Primary ('*' / '+' / '?')*`.
-  (def- parse-suffix ((s str) (i i64) (n i64) (depth i64) (nodes i64) (max-nodes i64)) -> Pr
-    (match (parse-primary s i n depth nodes max-nodes)
-      ((PrErr msg) (PrErr msg))
-      ((PrOk e p2 nd2) (parse-suffix-tail s e p2 n depth nd2 max-nodes))))
-
-  ;; Parses a Prefix expression (`& Prefix` / `! Prefix` / `Suffix`).
-  (def- parse-prefix ((s str) (i i64) (n i64) (depth i64) (nodes i64) (max-nodes i64)) -> Pr
-    (cond
-      ((fx> depth 128) (PrErr (syntax-err s i "grammar nesting depth exceeds limit (128)")))
-      ((fx>= nodes max-nodes) (PrErr "peg: grammar exceeds max-expr-nodes limit"))
-      ((fx>= i n) (PrErr (syntax-err s i "unexpected end of grammar")))
-      (t
-       (let ((b (byte s i)))
-         (cond
-           ((fx= b 38)
-            (match (parse-prefix s (skip-ws s (fx+ i 1) n) n (fx+ depth 1) (fx+ nodes 1) max-nodes)
-              ((PrErr msg) (PrErr msg))
-              ((PrOk e p2 nd2) (PrOk (PAnd e) p2 nd2))))
-           ((fx= b 33)
-            (match (parse-prefix s (skip-ws s (fx+ i 1) n) n (fx+ depth 1) (fx+ nodes 1) max-nodes)
-              ((PrErr msg) (PrErr msg))
-              ((PrOk e p2 nd2) (PrOk (PNot e) p2 nd2))))
-           (t (parse-suffix s i n depth nodes max-nodes)))))))
-
   ;; True iff byte at i terminates an enclosing Sequence.
   (def- seq-stop? ((s str) (i i64) (n i64)) -> bool
     (if (fx>= i n)
@@ -663,47 +593,99 @@
       (let ((b (byte s i)))
         (or (fx= b 47) (fx= b 41) (fx= b 62) (fx= b 125) (looking-at-rule-lhs? s i n)))))
 
-  ;; Accumulates one or more Prefix elements in a Sequence.
-  (def- parse-seq-loop ((s str) (i i64) (n i64) (depth i64) (nodes i64) (max-nodes i64)
-                        (acc (list PegExpr))) -> Pr
-    (if (seq-stop? s i n)
-      (let ((xs (reverse acc)))
-        (cond
-          ((null (cdr xs)) (PrOk (car xs) i nodes))
-          ((fx>= nodes max-nodes)
-           (PrErr "peg: grammar exceeds max-expr-nodes limit"))
-          (t (PrOk (PSeq xs) i (fx+ nodes 1)))))
-      (match (parse-prefix s i n depth nodes max-nodes)
-        ((PrErr msg) (PrErr msg))
-        ((PrOk e p2 nd2) (parse-seq-loop s p2 n depth nd2 max-nodes (cons e acc))))))
+  ;; Self-tail-recursive O(1)-stack PEG expression parser (mode 0=choice, 1=prefix/primary, 2=suffix, 3=deliver).
+  (def- parse-expr-vm ((s str) (i i64) (n i64) (depth i64) (nodes i64) (max-nodes i64)
+                       (mode i64) (cur PegExpr) (stk (list ExprK))) -> Pr
+    (cond
+      ((fx= mode 0)
+       (if (seq-stop? s i n)
+         (PrErr (syntax-err s i "expected expression"))
+         (parse-expr-vm s i n depth nodes max-nodes 1 cur (cons (EKSeq nil) (cons (EKChoice nil) stk)))))
+      ((fx= mode 1)
+       (cond
+         ((fx> depth 128) (PrErr (syntax-err s i "grammar nesting depth exceeds limit (128)")))
+         ((fx>= nodes max-nodes) (PrErr "peg: grammar exceeds max-expr-nodes limit"))
+         ((fx>= i n) (PrErr (syntax-err s i "unexpected end of grammar")))
+         (t
+          (let ((b (byte s i)))
+            (cond
+              ((fx= b 38)
+               (parse-expr-vm s (skip-ws s (fx+ i 1) n) n (fx+ depth 1) (fx+ nodes 1) max-nodes 1 cur (cons (EKAnd) stk)))
+              ((fx= b 33)
+               (parse-expr-vm s (skip-ws s (fx+ i 1) n) n (fx+ depth 1) (fx+ nodes 1) max-nodes 1 cur (cons (EKNot) stk)))
+              ((fx= b 40)
+               (let ((i1 (skip-ws s (fx+ i 1) n)))
+                 (if (and (fx< i1 n) (fx= (byte s i1) 41))
+                   (parse-expr-vm s (skip-ws s (fx+ i1 1) n) n depth (fx+ nodes 1) max-nodes 2 (PEmpty) stk)
+                   (parse-expr-vm s i1 n (fx+ depth 1) nodes max-nodes 0 cur (cons (EKParen) stk)))))
+              ((fx= b 60)
+               (let ((i1 (skip-ws s (fx+ i 1) n)))
+                 (if (or (fx>= i1 n) (not (ident-start? (byte s i1))))
+                   (PrErr (syntax-err s i1 "expected capture name after '<'"))
+                   (let* ((j (scan-ident-end s (fx+ i1 1) n))
+                          (cname (sub s i1 j))
+                          (k (skip-ws s j n)))
+                     (if (or (fx>= k n) (not (fx= (byte s k) 58)))
+                       (PrErr (syntax-err s k "expected ':' after capture name"))
+                       (parse-expr-vm s (skip-ws s (fx+ k 1) n) n (fx+ depth 1) nodes max-nodes 0 cur
+                         (cons (EKNamed cname) stk)))))))
+              ((fx= b 123)
+               (parse-expr-vm s (skip-ws s (fx+ i 1) n) n (fx+ depth 1) nodes max-nodes 0 cur (cons (EKBrace) stk)))
+              (t
+               (match (parse-leaf s i n nodes)
+                 ((PrErr msg) (PrErr msg))
+                 ((PrOk e p2 nd2) (parse-expr-vm s p2 n depth nd2 max-nodes 2 e stk)))))))))
+      ((fx= mode 2)
+       (match (parse-suffix-tail s cur i n depth nodes max-nodes)
+         ((PrErr msg) (PrErr msg))
+         ((PrOk e2 p2 nd2) (parse-expr-vm s p2 n depth nd2 max-nodes 3 e2 stk))))
+      ((null stk) (PrOk cur i nodes))
+      (t
+       (let ((rest (cdr stk)))
+         (match (car stk)
+           ((EKAnd) (parse-expr-vm s i n (fx- depth 1) nodes max-nodes 3 (PAnd cur) rest))
+           ((EKNot) (parse-expr-vm s i n (fx- depth 1) nodes max-nodes 3 (PNot cur) rest))
+           ((EKSeq acc)
+            (let ((acc1 (cons cur acc)))
+              (if (seq-stop? s i n)
+                (let ((xs (reverse acc1)))
+                  (cond
+                    ((null (cdr xs)) (parse-expr-vm s i n depth nodes max-nodes 3 (car xs) rest))
+                    ((fx>= nodes max-nodes) (PrErr "peg: grammar exceeds max-expr-nodes limit"))
+                    (t (parse-expr-vm s i n depth (fx+ nodes 1) max-nodes 3 (PSeq xs) rest))))
+                (parse-expr-vm s i n depth nodes max-nodes 1 cur (cons (EKSeq acc1) rest)))))
+           ((EKChoice acc)
+            (let ((acc1 (cons cur acc)))
+              (if (and (fx< i n) (fx= (byte s i) 47))
+                (let ((ni (skip-ws s (fx+ i 1) n)))
+                  (if (seq-stop? s ni n)
+                    (PrErr (syntax-err s ni "expected expression"))
+                    (parse-expr-vm s ni n depth nodes max-nodes 1 cur (cons (EKSeq nil) (cons (EKChoice acc1) rest)))))
+                (let ((xs (reverse acc1)))
+                  (cond
+                    ((null (cdr xs)) (parse-expr-vm s i n depth nodes max-nodes 3 (car xs) rest))
+                    ((fx>= nodes max-nodes) (PrErr "peg: grammar exceeds max-expr-nodes limit"))
+                    (t (parse-expr-vm s i n depth (fx+ nodes 1) max-nodes 3 (PChoice xs) rest)))))))
+           ((EKParen)
+            (if (or (fx>= i n) (not (fx= (byte s i) 41)))
+              (PrErr (syntax-err s i "expected ')' to close group"))
+              (parse-expr-vm s (skip-ws s (fx+ i 1) n) n (fx- depth 1) nodes max-nodes 2 cur rest)))
+           ((EKBrace)
+            (cond
+              ((or (fx>= i n) (not (fx= (byte s i) 125)))
+               (PrErr (syntax-err s i "expected '}' to close capture")))
+              ((fx>= nodes max-nodes) (PrErr "peg: grammar exceeds max-expr-nodes limit"))
+              (t (parse-expr-vm s (skip-ws s (fx+ i 1) n) n (fx- depth 1) (fx+ nodes 1) max-nodes 2 (PCap "" cur) rest))))
+           ((EKNamed cname)
+            (cond
+              ((or (fx>= i n) (not (fx= (byte s i) 62)))
+               (PrErr (syntax-err s i "expected '>' to close named capture")))
+              ((fx>= nodes max-nodes) (PrErr "peg: grammar exceeds max-expr-nodes limit"))
+              (t (parse-expr-vm s (skip-ws s (fx+ i 1) n) n (fx- depth 1) (fx+ nodes 1) max-nodes 2 (PCap cname cur) rest)))))))))
 
-  ;; Parses a non-empty Sequence of Prefix expressions.
-  (def- parse-seq ((s str) (i i64) (n i64) (depth i64) (nodes i64) (max-nodes i64)) -> Pr
-    (if (seq-stop? s i n)
-      (PrErr (syntax-err s i "expected expression"))
-      (match (parse-prefix s i n depth nodes max-nodes)
-        ((PrErr msg) (PrErr msg))
-        ((PrOk e p2 nd2) (parse-seq-loop s p2 n depth nd2 max-nodes (list e))))))
-
-  ;; Accumulates `/`-separated Sequence alternatives in an ordered Choice.
-  (def- parse-choice-loop ((s str) (i i64) (n i64) (depth i64) (nodes i64) (max-nodes i64)
-                           (acc (list PegExpr))) -> Pr
-    (if (and (fx< i n) (fx= (byte s i) 47))
-      (match (parse-seq s (skip-ws s (fx+ i 1) n) n depth nodes max-nodes)
-        ((PrErr msg) (PrErr msg))
-        ((PrOk e p2 nd2) (parse-choice-loop s p2 n depth nd2 max-nodes (cons e acc))))
-      (let ((xs (reverse acc)))
-        (cond
-          ((null (cdr xs)) (PrOk (car xs) i nodes))
-          ((fx>= nodes max-nodes)
-           (PrErr "peg: grammar exceeds max-expr-nodes limit"))
-          (t (PrOk (PChoice xs) i (fx+ nodes 1)))))))
-
-  ;; Parses an ordered Choice `Seq ('/' Seq)*`.
+  ;; Parses an ordered Choice `Seq ('/' Seq)*` in O(1) call stack.
   (def- parse-choice ((s str) (i i64) (n i64) (depth i64) (nodes i64) (max-nodes i64)) -> Pr
-    (match (parse-seq s i n depth nodes max-nodes)
-      ((PrErr msg) (PrErr msg))
-      ((PrOk e p2 nd2) (parse-choice-loop s p2 n depth nd2 max-nodes (list e)))))
+    (parse-expr-vm s i n depth nodes max-nodes 0 (PEmpty) nil))
 
   ;; Parses all top-level `Name <- Expr` rules in s until EOF under rule and node limits.
   (def- parse-rules-loop ((s str) (i i64) (n i64) (lim PegLimits) (rcnt i64) (nodes i64)
@@ -740,39 +722,48 @@
   ;; Expression queries (nullability, FIRST sets, structural flags)
   ;; ---------------------------------------------------------------------------
 
-  ;; True iff every expression in xs is nullable under rule nullability vector nul.
-  (def- all-nullable? ((xs (list PegExpr)) (nul i32-vec) (rmap (map str i64))) -> bool
-    (cond
-      ((null xs) t)
-      ((not (expr-nullable? (car xs) nul rmap)) nil)
-      (t (all-nullable? (cdr xs) nul rmap))))
+  ;; Continuation frame for O(1)-stack nullability checks on Wasm32 --wasm-compact.
+  (data NulK (NKAll (xs (list PegExpr))) (NKAny (xs (list PegExpr))))
 
-  ;; True iff at least one expression in xs is nullable under rule nullability vector nul.
-  (def- any-nullable? ((xs (list PegExpr)) (nul i32-vec) (rmap (map str i64))) -> bool
-    (cond
-      ((null xs) nil)
-      ((expr-nullable? (car xs) nul rmap) t)
-      (t (any-nullable? (cdr xs) nul rmap))))
+  ;; Evaluates nullability over explicit continuation stack stk in strictly O(1) call stack.
+  (def- nullable-work ((has-res bool) (res bool) (e PegExpr) (stk (list NulK))
+                       (nul i32-vec) (rmap (map str i64))) -> bool
+    (if has-res
+      (if (null stk)
+        res
+        (let ((rest (cdr stk)))
+          (match (car stk)
+            ((NKAll xs)
+             (cond ((not res) (nullable-work t nil e rest nul rmap))
+                   ((null xs) (nullable-work t t e rest nul rmap))
+                   (t (nullable-work nil nil (car xs) (cons (NKAll (cdr xs)) rest) nul rmap))))
+            ((NKAny xs)
+             (cond (res (nullable-work t t e rest nul rmap))
+                   ((null xs) (nullable-work t nil e rest nul rmap))
+                   (t (nullable-work nil nil (car xs) (cons (NKAny (cdr xs)) rest) nul rmap)))))))
+      (match e
+        ((PEmpty) (nullable-work t t e stk nul rmap))
+        ((PCut) (nullable-work t t e stk nul rmap))
+        ((PAny) (nullable-work t nil e stk nul rmap))
+        ((PLit s) (nullable-work t (fx= (len s) 0) e stk nul rmap))
+        ((PClass _ _) (nullable-work t nil e stk nul rmap))
+        ((PAnd _) (nullable-work t t e stk nul rmap))
+        ((PNot _) (nullable-work t t e stk nul rmap))
+        ((PStar _) (nullable-work t t e stk nul rmap))
+        ((POpt _) (nullable-work t t e stk nul rmap))
+        ((PPlus x) (nullable-work nil nil x stk nul rmap))
+        ((PCap _ x) (nullable-work nil nil x stk nul rmap))
+        ((PSeq xs) (if (null xs) (nullable-work t t e stk nul rmap)
+                     (nullable-work nil nil (car xs) (cons (NKAll (cdr xs)) stk) nul rmap)))
+        ((PChoice xs) (if (null xs) (nullable-work t nil e stk nul rmap)
+                        (nullable-work nil nil (car xs) (cons (NKAny (cdr xs)) stk) nul rmap)))
+        ((PRef nm)
+         (let ((idx (map-get-or rmap nm -1)))
+           (nullable-work t (and (fx>= idx 0) (not (fx= (i32-vec-ref nul idx) 0))) e stk nul rmap))))))
 
-  ;; Conservative nullability predicate for expression e given rule nullability vector nul.
+  ;; Conservative nullability predicate for expression e given rule nullability vector nul (O(1) stack).
   (def expr-nullable? ((e PegExpr) (nul i32-vec) (rmap (map str i64))) -> bool
-    (match e
-      ((PEmpty) t)
-      ((PCut) t)
-      ((PAny) nil)
-      ((PLit s) (fx= (len s) 0))
-      ((PClass _ _) nil)
-      ((PAnd _) t)
-      ((PNot _) t)
-      ((PStar _) t)
-      ((POpt _) t)
-      ((PPlus x) (expr-nullable? x nul rmap))
-      ((PCap _ x) (expr-nullable? x nul rmap))
-      ((PSeq xs) (all-nullable? xs nul rmap))
-      ((PChoice xs) (any-nullable? xs nul rmap))
-      ((PRef nm)
-       (let ((idx (map-get-or rmap nm -1)))
-         (if (fx>= idx 0) (not (fx= (i32-vec-ref nul idx) 0)) nil)))))
+    (nullable-work nil nil e nil nul rmap))
 
   ;; Extracts the 8-word FIRST set of rule idx from flat table fsets.
   (def- rule-first-slice ((fsets i32-vec) (idx i64) (w i64) (dst i32-vec)) -> i32-vec
@@ -780,41 +771,39 @@
       dst
       (rule-first-slice fsets idx (fx+ w 1) (i32-vec-set dst w (i32-vec-ref fsets (fx+ (fxshl idx 3) w))))))
 
-  ;; Unions FIRST sets across a sequence, stopping after the first non-nullable element.
-  (def- seq-first ((xs (list PegExpr)) (nul i32-vec) (fsets i32-vec) (rmap (map str i64)) (acc i32-vec)) -> i32-vec
+  ;; Pushes sequence prefix elements up to and including the first non-nullable item onto wl.
+  (def- push-seq-prefix ((xs (list PegExpr)) (nul i32-vec) (rmap (map str i64)) (wl (list PegExpr))) -> (list PegExpr)
     (if (null xs)
-      acc
-      (let* ((h (car xs))
-             (acc2 (bset-union acc (expr-first-set h nul fsets rmap))))
+      wl
+      (let ((h (car xs)))
         (if (expr-nullable? h nul rmap)
-          (seq-first (cdr xs) nul fsets rmap acc2)
-          acc2))))
+          (push-seq-prefix (cdr xs) nul rmap (cons h wl))
+          (cons h wl)))))
 
-  ;; Unions FIRST sets across all alternatives of a Choice.
-  (def- choice-first ((xs (list PegExpr)) (nul i32-vec) (fsets i32-vec) (rmap (map str i64)) (acc i32-vec)) -> i32-vec
-    (if (null xs)
+  ;; Iterative O(1)-stack FIRST-set union over worklist wl.
+  (def- first-work ((wl (list PegExpr)) (nul i32-vec) (fsets i32-vec) (rmap (map str i64)) (acc i32-vec)) -> i32-vec
+    (if (null wl)
       acc
-      (choice-first (cdr xs) nul fsets rmap (bset-union acc (expr-first-set (car xs) nul fsets rmap)))))
+      (let ((rest (cdr wl)))
+        (match (car wl)
+          ((PAny) (bset-all))
+          ((PLit s) (first-work rest nul fsets rmap (if (fx= (len s) 0) acc (bset-add acc (byte s 0)))))
+          ((PClass bits _) (first-work rest nul fsets rmap (bset-union acc bits)))
+          ((PStar x) (first-work (cons x rest) nul fsets rmap acc))
+          ((PPlus x) (first-work (cons x rest) nul fsets rmap acc))
+          ((POpt x) (first-work (cons x rest) nul fsets rmap acc))
+          ((PCap _ x) (first-work (cons x rest) nul fsets rmap acc))
+          ((PSeq xs) (first-work (push-seq-prefix xs nul rmap rest) nul fsets rmap acc))
+          ((PChoice xs) (first-work (push-exprs-wl xs rest) nul fsets rmap acc))
+          ((PRef nm)
+           (let ((idx (map-get-or rmap nm -1)))
+             (first-work rest nul fsets rmap
+               (if (fx>= idx 0) (bset-union acc (rule-first-slice fsets idx 0 (bset-empty))) acc))))
+          (_ (first-work rest nul fsets rmap acc))))))
 
-  ;; Sound superset of bytes that can begin a non-empty match of expression e.
+  ;; Sound superset of bytes that can begin a non-empty match of expression e (O(1) stack).
   (def expr-first-set ((e PegExpr) (nul i32-vec) (fsets i32-vec) (rmap (map str i64))) -> i32-vec
-    (match e
-      ((PEmpty) (bset-empty))
-      ((PCut) (bset-empty))
-      ((PAnd _) (bset-empty))
-      ((PNot _) (bset-empty))
-      ((PAny) (bset-all))
-      ((PLit s) (if (fx= (len s) 0) (bset-empty) (bset-single (byte s 0))))
-      ((PClass bits _) bits)
-      ((PStar x) (expr-first-set x nul fsets rmap))
-      ((PPlus x) (expr-first-set x nul fsets rmap))
-      ((POpt x) (expr-first-set x nul fsets rmap))
-      ((PCap _ x) (expr-first-set x nul fsets rmap))
-      ((PSeq xs) (seq-first xs nul fsets rmap (bset-empty)))
-      ((PChoice xs) (choice-first xs nul fsets rmap (bset-empty)))
-      ((PRef nm)
-       (let ((idx (map-get-or rmap nm -1)))
-         (if (fx>= idx 0) (rule-first-slice fsets idx 0 (bset-empty)) (bset-empty))))))
+    (first-work (list e) nul fsets rmap (bset-empty)))
 
   ;; Prepends elements of xs onto worklist wl (order does not affect size or tag-presence scans).
   (def- push-exprs-wl ((xs (list PegExpr)) (wl (list PegExpr))) -> (list PegExpr)
@@ -889,47 +878,50 @@
            ((has rmap nm) (r/Err (cat "peg: duplicate rule '" nm "'")))
            (t (index-rules-loop (cdr rs) (fx+ i 1) max-r (put rmap nm i))))))))
 
-  ;; Validates a list of subexpressions, threading total node count and explicit-capture flag.
-  (def- check-expr-list ((xs (list PegExpr)) (rmap (map str i64)) (depth i64) (cnt i64)
-                         (max-n i64) (has-cap bool)) -> (r/Result (pair i64 bool) str)
-    (if (null xs)
-      (r/Ok (cons cnt has-cap))
-      (match (check-expr (car xs) rmap depth cnt max-n has-cap)
-        ((r/Err m) (r/Err m))
-        ((r/Ok st) (check-expr-list (cdr xs) rmap depth (car st) max-n (cdr st))))))
+  ;; Pushes reversed list rxs with depth d onto worklist wl so original list order is popped left-to-right.
+  (def- push-dep-rev ((rxs (list PegExpr)) (d i64) (wl (list (pair PegExpr i64)))) -> (list (pair PegExpr i64))
+    (if (null rxs) wl (push-dep-rev (cdr rxs) d (cons (cons (car rxs) d) wl))))
 
-  ;; Validates expression AST depth, node budget, non-empty classes, and defined rule references.
+  ;; Iterative O(1)-stack AST validation over explicit (expr . depth) worklist wl.
+  (def- check-expr-wl ((wl (list (pair PegExpr i64))) (rmap (map str i64)) (cnt i64)
+                       (max-n i64) (has-cap bool)) -> (r/Result (pair i64 bool) str)
+    (if (null wl)
+      (r/Ok (cons cnt has-cap))
+      (let* ((it (car wl)) (e (car it)) (depth (cdr it)) (rest (cdr wl)))
+        (cond
+          ((fx> depth 256) (r/Err "peg: expression nesting depth exceeds limit (256)"))
+          ((fx>= cnt max-n) (r/Err "peg: grammar exceeds max-expr-nodes limit"))
+          (t
+           (let ((c1 (fx+ cnt 1)) (d1 (fx+ depth 1)))
+             (match e
+               ((PClass bits _)
+                (if (or (not (fx= (i32-vec-len bits) 8)) (bset-empty? bits))
+                  (r/Err "peg: empty or malformed character class")
+                  (check-expr-wl rest rmap c1 max-n has-cap)))
+               ((PRef nm)
+                (if (has rmap nm)
+                  (check-expr-wl rest rmap c1 max-n has-cap)
+                  (r/Err (cat "peg: undefined rule '" (clip-quote nm) "'"))))
+               ((PSeq xs) (check-expr-wl (push-dep-rev (reverse xs) d1 rest) rmap c1 max-n has-cap))
+               ((PChoice xs)
+                (if (null xs)
+                  (r/Err "peg: empty choice expression")
+                  (check-expr-wl (push-dep-rev (reverse xs) d1 rest) rmap c1 max-n has-cap)))
+               ((PStar x) (check-expr-wl (cons (cons x d1) rest) rmap c1 max-n has-cap))
+               ((PPlus x) (check-expr-wl (cons (cons x d1) rest) rmap c1 max-n has-cap))
+               ((POpt x) (check-expr-wl (cons (cons x d1) rest) rmap c1 max-n has-cap))
+               ((PAnd x) (check-expr-wl (cons (cons x d1) rest) rmap c1 max-n has-cap))
+               ((PNot x) (check-expr-wl (cons (cons x d1) rest) rmap c1 max-n has-cap))
+               ((PCap nm x)
+                (if (fx> (len nm) (max-name-bytes))
+                  (r/Err (cat "peg: capture name '" (clip-quote nm) "' exceeds 256 bytes"))
+                  (check-expr-wl (cons (cons x d1) rest) rmap c1 max-n t)))
+               (_ (check-expr-wl rest rmap c1 max-n has-cap)))))))))
+
+  ;; Validates expression AST depth, node budget, non-empty classes, and defined rule references (O(1) stack).
   (def- check-expr ((e PegExpr) (rmap (map str i64)) (depth i64) (cnt i64)
                     (max-n i64) (has-cap bool)) -> (r/Result (pair i64 bool) str)
-    (cond
-      ((fx> depth 256) (r/Err "peg: expression nesting depth exceeds limit (256)"))
-      ((fx>= cnt max-n) (r/Err "peg: grammar exceeds max-expr-nodes limit"))
-      (t
-       (let ((c1 (fx+ cnt 1))
-             (d1 (fx+ depth 1)))
-         (match e
-           ((PClass bits _)
-            (if (or (not (fx= (i32-vec-len bits) 8)) (bset-empty? bits))
-              (r/Err "peg: empty or malformed character class")
-              (r/Ok (cons c1 has-cap))))
-           ((PRef nm)
-            (if (has rmap nm)
-              (r/Ok (cons c1 has-cap))
-              (r/Err (cat "peg: undefined rule '" (clip-quote nm) "'"))))
-           ((PSeq xs) (check-expr-list xs rmap d1 c1 max-n has-cap))
-           ((PChoice xs)
-            (if (null xs)
-              (r/Err "peg: empty choice expression")
-              (check-expr-list xs rmap d1 c1 max-n has-cap)))
-           ((PStar x) (check-expr x rmap d1 c1 max-n has-cap))
-           ((PPlus x) (check-expr x rmap d1 c1 max-n has-cap))
-           ((POpt x) (check-expr x rmap d1 c1 max-n has-cap))
-           ((PAnd x) (check-expr x rmap d1 c1 max-n has-cap))
-           ((PNot x) (check-expr x rmap d1 c1 max-n has-cap))
-           ((PCap nm x) (if (fx> (len nm) (max-name-bytes))
-                          (r/Err (cat "peg: capture name '" (clip-quote nm) "' exceeds 256 bytes"))
-                          (check-expr x rmap d1 c1 max-n t)))
-           (_ (r/Ok (cons c1 has-cap))))))))
+    (check-expr-wl (list (cons e depth)) rmap cnt max-n has-cap))
 
   ;; Validates every rule's expression AST sequentially under shared node budget.
   (def- check-all-rules ((rules (vec PegRule)) (i i64) (n i64) (rmap (map str i64))
@@ -959,31 +951,31 @@
       (bind ((nul2 i32-vec) (chg bool)) (nul-sweep rules 0 n rmap nul nil)
         (if chg (compute-nullable rules n rmap nul2 (fx+ iters 1)) nul2))))
 
-  ;; Checks a list of expressions for nullable * or + loops.
-  (def- check-loops-list ((xs (list PegExpr)) (rname str) (nul i32-vec) (rmap (map str i64))) -> (? str)
-    (if (null xs)
+  ;; Iterative O(1)-stack nullable-loop check over worklist wl.
+  (def- check-loops-wl ((wl (list PegExpr)) (rname str) (nul i32-vec) (rmap (map str i64))) -> (? str)
+    (if (null wl)
       nil
-      (let ((err (check-loops (car xs) rname nul rmap)))
-        (if (not (null err)) err (check-loops-list (cdr xs) rname nul rmap)))))
+      (let ((rest (cdr wl)))
+        (match (car wl)
+          ((PStar x)
+           (if (expr-nullable? x nul rmap)
+             (cat "peg: nullable infinite loop in rule '" rname "'")
+             (check-loops-wl (cons x rest) rname nul rmap)))
+          ((PPlus x)
+           (if (expr-nullable? x nul rmap)
+             (cat "peg: nullable infinite loop in rule '" rname "'")
+             (check-loops-wl (cons x rest) rname nul rmap)))
+          ((PSeq xs) (check-loops-wl (push-exprs-wl (reverse xs) rest) rname nul rmap))
+          ((PChoice xs) (check-loops-wl (push-exprs-wl (reverse xs) rest) rname nul rmap))
+          ((POpt x) (check-loops-wl (cons x rest) rname nul rmap))
+          ((PAnd x) (check-loops-wl (cons x rest) rname nul rmap))
+          ((PNot x) (check-loops-wl (cons x rest) rname nul rmap))
+          ((PCap _ x) (check-loops-wl (cons x rest) rname nul rmap))
+          (_ (check-loops-wl rest rname nul rmap))))))
 
-  ;; Rejects any PStar or PPlus whose body is statically nullable.
+  ;; Rejects any PStar or PPlus whose body is statically nullable (O(1) stack).
   (def- check-loops ((e PegExpr) (rname str) (nul i32-vec) (rmap (map str i64))) -> (? str)
-    (match e
-      ((PStar x)
-       (if (expr-nullable? x nul rmap)
-         (cat "peg: nullable infinite loop in rule '" rname "'")
-         (check-loops x rname nul rmap)))
-      ((PPlus x)
-       (if (expr-nullable? x nul rmap)
-         (cat "peg: nullable infinite loop in rule '" rname "'")
-         (check-loops x rname nul rmap)))
-      ((PSeq xs) (check-loops-list xs rname nul rmap))
-      ((PChoice xs) (check-loops-list xs rname nul rmap))
-      ((POpt x) (check-loops x rname nul rmap))
-      ((PAnd x) (check-loops x rname nul rmap))
-      ((PNot x) (check-loops x rname nul rmap))
-      ((PCap _ x) (check-loops x rname nul rmap))
-      (_ nil)))
+    (check-loops-wl (list e) rname nul rmap))
 
   ;; Checks every rule body for nullable infinite loops.
   (def- check-all-loops ((rules (vec PegRule)) (i i64) (n i64) (nul i32-vec) (rmap (map str i64))) -> (? str)
@@ -993,39 +985,30 @@
              (err (check-loops (pegrule-expr rl) (pegrule-name rl) nul rmap)))
         (if (not (null err)) err (check-all-loops rules (fx+ i 1) n nul rmap)))))
 
-  ;; Collects rule indices reachable at offset 0 of a sequence (include-la controls PAnd/PNot traversal).
-  (def- seq-left-calls ((xs (list PegExpr)) (nul i32-vec) (rmap (map str i64))
-                        (include-la bool) (acc (list i64))) -> (list i64)
-    (if (null xs)
+  ;; Iterative O(1)-stack collection of rule indices callable at offset 0 of expressions in wl.
+  (def- left-calls-wl ((wl (list PegExpr)) (nul i32-vec) (rmap (map str i64))
+                       (include-la bool) (acc (list i64))) -> (list i64)
+    (if (null wl)
       acc
-      (let* ((h (car xs))
-             (acc2 (expr-left-calls h nul rmap include-la acc)))
-        (if (expr-nullable? h nul rmap)
-          (seq-left-calls (cdr xs) nul rmap include-la acc2)
-          acc2))))
-
-  ;; Collects rule indices reachable at offset 0 of a Choice.
-  (def- choice-left-calls ((xs (list PegExpr)) (nul i32-vec) (rmap (map str i64))
-                           (include-la bool) (acc (list i64))) -> (list i64)
-    (if (null xs) acc
-      (choice-left-calls (cdr xs) nul rmap include-la (expr-left-calls (car xs) nul rmap include-la acc))))
+      (let ((rest (cdr wl)))
+        (match (car wl)
+          ((PRef nm)
+           (let ((idx (map-get-or rmap nm -1)))
+             (left-calls-wl rest nul rmap include-la (if (fx>= idx 0) (cons idx acc) acc))))
+          ((PSeq xs) (left-calls-wl (push-seq-prefix xs nul rmap rest) nul rmap include-la acc))
+          ((PChoice xs) (left-calls-wl (push-exprs-wl xs rest) nul rmap include-la acc))
+          ((PStar x) (left-calls-wl (cons x rest) nul rmap include-la acc))
+          ((PPlus x) (left-calls-wl (cons x rest) nul rmap include-la acc))
+          ((POpt x) (left-calls-wl (cons x rest) nul rmap include-la acc))
+          ((PAnd x) (left-calls-wl (if include-la (cons x rest) rest) nul rmap include-la acc))
+          ((PNot x) (left-calls-wl (if include-la (cons x rest) rest) nul rmap include-la acc))
+          ((PCap _ x) (left-calls-wl (cons x rest) nul rmap include-la acc))
+          (_ (left-calls-wl rest nul rmap include-la acc))))))
 
   ;; Collects rule indices callable at offset 0 of expression e (include-la=t for LR graph, nil for FIRST graph).
   (def- expr-left-calls ((e PegExpr) (nul i32-vec) (rmap (map str i64))
                          (include-la bool) (acc (list i64))) -> (list i64)
-    (match e
-      ((PRef nm)
-       (let ((idx (map-get-or rmap nm -1)))
-         (if (fx>= idx 0) (cons idx acc) acc)))
-      ((PSeq xs) (seq-left-calls xs nul rmap include-la acc))
-      ((PChoice xs) (choice-left-calls xs nul rmap include-la acc))
-      ((PStar x) (expr-left-calls x nul rmap include-la acc))
-      ((PPlus x) (expr-left-calls x nul rmap include-la acc))
-      ((POpt x) (expr-left-calls x nul rmap include-la acc))
-      ((PAnd x) (if include-la (expr-left-calls x nul rmap include-la acc) acc))
-      ((PNot x) (if include-la (expr-left-calls x nul rmap include-la acc) acc))
-      ((PCap _ x) (expr-left-calls x nul rmap include-la acc))
-      (_ acc)))
+    (left-calls-wl (list e) nul rmap include-la acc))
 
   ;; Builds call-graph adjacency vector (include-la=t for LR left-call graph, nil for FIRST-set dependency graph).
   (def- build-left-adj ((rules (vec PegRule)) (i i64) (n i64) (nul i32-vec) (rmap (map str i64))

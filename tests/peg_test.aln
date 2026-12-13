@@ -944,15 +944,27 @@
                          (inp (cat "z" (rep-str "a" 600))))
                      (and (diff-opt-pair? src inp co po)
                           (match (peg/peg-compile src) ((r/Ok g) (peg/peg-match? g inp)) (_ nil)))))
-         (ok-deep-ast
-           (and (diff-opt-pair? (cat "S <- 'a'" (rep-str "?" 120) "\n") "a" co po)
-                (match (peg/peg-compile-rules (list (peg/p-rule "S" (nest-opt-expr (peg/p-lit "a") 250))) co)
-                  ((r/Ok g) (and (peg/peg-match? g "a") (peg/peg-match? g "")))
-                  (_ nil))
-                (match (peg/peg-compile-rules (list (peg/p-rule "S" (nest-cap-expr (peg/p-lit "a") 250))) co)
-                  ((r/Ok g) (peg/peg-match? g "a"))
-                  (_ nil)))))
+         (ok-deep-ast (test-peg-deep-o1-stack co po)))
     (and ok-star ok-opt ok-deep ok-fac ok-scan ok-sw-cut ok-chain ok-deep-ast)))
+
+;; Wraps e in d nested 2-way PChoice nodes for O(1)-stack validation/analysis verification on Wasm32 compact.
+(def- nest-choice-expr ((e peg/PegExpr) (d i64)) -> peg/PegExpr
+  (if (fx<= d 0) e (nest-choice-expr (peg/p-choice (list (peg/p-lit "z") e)) (fx- d 1))))
+
+;; Verifies deep AST nesting (128-deep parens/not/opt text + 250-deep programmatic AST) in O(1) stack.
+(def- test-peg-deep-o1-stack ((co peg/PegCompileOpts) (po peg/PegParseOpts)) -> bool
+  (and (diff-opt-pair? (cat "S <- 'a'" (rep-str "?" 120) "\n") "a" co po)
+       (diff-opt-pair? (cat "S <- " (rep-str "(" 128) "'a'" (rep-str ")" 128) "\n") "a" co po)
+       (diff-opt-pair? (cat "S <- " (rep-str "!" 128) "'a'\n") "a" co po)
+       (match (peg/peg-compile-rules (list (peg/p-rule "S" (nest-opt-expr (peg/p-lit "a") 250))) co)
+         ((r/Ok g) (and (peg/peg-match? g "a") (peg/peg-match? g "")))
+         (_ nil))
+       (match (peg/peg-compile-rules (list (peg/p-rule "S" (nest-cap-expr (peg/p-lit "a") 250))) co)
+         ((r/Ok g) (peg/peg-match? g "a"))
+         (_ nil))
+       (match (peg/peg-compile-rules (list (peg/p-rule "S" (nest-choice-expr (peg/p-lit "a") 250))) co)
+         ((r/Ok g) (and (peg/peg-match? g "a") (peg/peg-match? g "z") (not (peg/peg-match? g "q"))))
+         (_ nil))))
 
 ;; Main entrypoint verifying every suite and pinning a deterministic golden digest across all modes & targets.
 (def main () -> str
