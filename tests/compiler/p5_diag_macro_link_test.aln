@@ -7,6 +7,7 @@
 ;;;    (plus cross-host Linux error & fail-closed `dsymutil` failure check).
 ;;; 4. `alien-link` expanded target parity: `aarch64-apple-ios`, `aarch64-apple-ios-sim`,
 ;;;    and `x86_64-pc-windows-msvc` (cold/warm SHA-256 parity, `llvm-nm --print-armap`, `llvm-readobj`).
+;;; 5. Macro-expander scratch sandbox work-budget scaling vs untrusted Tier-1 sandbox F1 DoS fail-closed checks.
 
 (import str :as s)
 (import sh :as sh)
@@ -373,7 +374,116 @@
                            (cat "rc=" (str (car ro-w)) " out=" (cadr ro-w) (nth 2 ro-w)))))))
       f5)))
 
-;; Script entrypoint running all 4 compiler hardening & DX suites inside an isolated temporary directory.
+;; Build a space-separated string repeating `tok` `n` times.
+(def- rep-tok ((tok str) (n i64) (acc (list str))) -> str
+  (if (fx<= n 0)
+    (string-join acc " ")
+    (rep-tok tok (fx- n 1) (cons tok acc))))
+
+;; Build one typed macro-time helper whose generic checks exceed 40k charged type nodes on its own.
+(def- mk-macro-work-helper ((idx i64)) -> str
+  (cat
+    "(def m-pair-work-" (str idx) " ((k i64)) -> i64\n"
+    "  (let* ((v0 k)\n"
+    "         (v1 (cons v0 v0)) (v2 (cons v1 v1)) (v3 (cons v2 v2))\n"
+    "         (v4 (cons v3 v3)) (v5 (cons v4 v4)) (v6 (cons v5 v5))\n"
+    "         (v7 (cons v6 v6)) (v8 (cons v7 v7)) (v9 (cons v8 v8)))\n"
+    "    (if (fx> (len (list " (rep-tok "(m-id v9)" 64 nil) ")) 0)\n"
+    "      (fx+ k 1)\n"
+    "      0)))\n"))
+
+;; Build a valid macro program whose compiler-internal scratch bundle exceeds the 200k Tier-1 work budget.
+(def- macro-large-work-src () -> str
+  (cat
+    "(def (m-id a) ((x a)) -> a x)\n"
+    (mk-macro-work-helper 0)
+    (mk-macro-work-helper 1)
+    (mk-macro-work-helper 2)
+    (mk-macro-work-helper 3)
+    (mk-macro-work-helper 4)
+    "(def m-total ((k i64)) -> i64\n"
+    "  (fx+ (m-pair-work-0 k) (fx+ (m-pair-work-1 k) (fx+ (m-pair-work-2 k)\n"
+    "    (fx+ (m-pair-work-3 k) (m-pair-work-4 k))))))\n"
+    "(defmacro mm-big (x) `(+ ,x ,(m-total 1)))\n"
+    "(def main () -> i64 (mm-big 32))\n"))
+
+;; Build a hostile macro helper with a 22-step exponential `(cons v v)` chain to check per-op F1 size caps.
+(def- macro-exp-dos-src () -> str
+  (cat
+    "(def f ((x (list i64))) -> i64 1)\n"
+    "(def bad-hlp ((m i64)) -> i64\n"
+    "  (let* ((v0 m) (v1 (cons v0 v0)) (v2 (cons v1 v1)) (v3 (cons v2 v2))\n"
+    "         (v4 (cons v3 v3)) (v5 (cons v4 v4)) (v6 (cons v5 v5))\n"
+    "         (v7 (cons v6 v6)) (v8 (cons v7 v7)) (v9 (cons v8 v8))\n"
+    "         (v10 (cons v9 v9)) (v11 (cons v10 v10)) (v12 (cons v11 v11))\n"
+    "         (v13 (cons v12 v12)) (v14 (cons v13 v13)) (v15 (cons v14 v14))\n"
+    "         (v16 (cons v15 v15)) (v17 (cons v16 v16)) (v18 (cons v17 v17))\n"
+    "         (v19 (cons v18 v18)) (v20 (cons v19 v19)) (v21 (cons v20 v20))\n"
+    "         (v22 (cons v21 v21)))\n"
+    "    (len (list v22))))\n"
+    "(defmacro mm-bad () (bad-hlp 1))\n"
+    "(def main () -> i64 (mm-bad))\n"))
+
+;; Build a `--jit-aln` driver checking that untrusted `xa-jit-sandbox` rejects F1 type-reuse even with forged caps.
+(def- untrusted-f1-forged-driver-src () -> str
+  (string-join
+    (list
+      "(def u-bnds (i n acc)"
+      "  (if (fx> i n) (reverse acc)"
+      "    (let ((p (sym (cat \"v\" (str (fx- i 1))))))"
+      "      (u-bnds (fx+ i 1) n (cons (list (sym (cat \"v\" (str i))) (list 'cons p p)) acc)))))"
+      "(def u-ids (n acc) (if (fx<= n 0) acc (u-ids (fx- n 1) (cons (list 'id 'v10) acc))))"
+      "(def u-err-has (r needle)"
+      "  (and (vecp r) (fx>= (len r) 2) (eq (at r 0) 'err) (stringp (at r 1))"
+      "       (fx>= (string-find (at r 1) needle 0) 0)))"
+      "(def u-chk (code caps) !jit"
+      "  (u-err-has (xa-jit-sandbox code \"entry\" (list 1) caps 1048576 100000)"
+      "             \"type inference exceeds the sandbox work budget\"))"
+      "(def run-forged-f1 () !jit"
+      "  (let* ((code (list '(def f ((x (list i64))) -> i64 1)"
+      "                     '(def (id a) ((x a)) -> a x)"
+      "                     (list 'def 'entry '(m)"
+      "                       (list 'let* (u-bnds 1 10 (list (list 'v0 'm)))"
+      "                         (list 'len (cons 'list (u-ids 1500 nil)))))))"
+      "         (forged-vec (vec 'xa-macro-scratch))"
+      "         (forged-parsed (car (parse-lisp \"#(xa-macro-scratch)\")))"
+      "         (forged-clo (lambda () nil)))"
+      "    (list (u-chk code \"none\")"
+      "          (u-chk code forged-vec)"
+      "          (u-chk code forged-parsed)"
+      "          (u-chk code forged-clo))))")
+    "\n"))
+
+;; Verify Deliverable 5: compiler-internal `xa-macro-scratch` bundles scale past 200k type-inference nodes while
+;; untrusted Tier-1 `xa-jit-sandbox` (including forged caps) and exponential macro-helper types still fail closed.
+(def- test-macro-scratch-work-budget ((tmp str)) -> i64 (!io !fs !exec)
+  (let* ((f-big (cat tmp "/mac_big_work.aln"))
+         (o-big (cat tmp "/mac_big_work.elf"))
+         (f-dos (cat tmp "/mac_exp_dos.aln"))
+         (o-dos (cat tmp "/mac_exp_dos.elf"))
+         (f-drv (cat tmp "/sbx_forged_f1.aln")))
+    (bytes-write-file (macro-large-work-src) f-big 384)
+    (bytes-write-file (macro-exp-dos-src) f-dos 384)
+    (bytes-write-file (untrusted-f1-forged-driver-src) f-drv 384)
+    (let* ((rb (sys-exec (list "build/alien" "--no-macro-cache" "-O2" "--verify-ir" "--strict-types"
+                               "--file" f-big "--bin" o-big) ""))
+           (rr (if (fx= (car rb) 0) (sys-exec (list o-big "--call" "main") "") (list 1 "" "build failed")))
+           (rd (sys-exec (list "build/alien" "--no-macro-cache" "-O2" "--file" f-dos "--bin" o-dos) ""))
+           (rf (sys-exec (list "build/alien-compiler" "--jit-aln" f-drv "--call" "run-forged-f1") ""))
+           (f0 0)
+           (f1 (fx+ f0 (report (and (fx= (car rb) 0) (fx= (car rr) 0) (equal (s/trim-right (cadr rr)) "42"))
+                         "macro scratch bundle (>200k type nodes) compiles & runs cleanly under --no-macro-cache --strict-types"
+                         (cat "brc=" (str (car rb)) " rrc=" (str (car rr)) " out=" (cadr rr) " err=" (nth 2 rb)))))
+           (f2 (fx+ f1 (report (and (not (fx= (car rd) 0))
+                                    (has-sub (cat (cadr rd) (nth 2 rd)) "inferred type exceeds the type size budget"))
+                         "hostile exponential macro helper still fails closed on F1 type size budget"
+                         (cat "rc=" (str (car rd)) " out=" (cadr rd) (nth 2 rd)))))
+           (f3 (fx+ f2 (report (and (fx= (car rf) 0) (equal (s/trim-right (cadr rf)) "(t t t t)"))
+                         "untrusted xa-jit-sandbox (none + 3 forged xa-macro-scratch caps) still rejects F1 work-budget DoS"
+                         (cat "rc=" (str (car rf)) " out=" (cadr rf) " err=" (nth 2 rf))))))
+      f3)))
+
+;; Script entrypoint running all 5 compiler hardening & DX suites inside an isolated temporary directory.
 (def xa-cli-main () -> i64 (!io !fs !exec !try)
   (let ((tmp (sh/mktemp-dir "p5_diag_macro_link")))
     (if (equal tmp "")
@@ -383,7 +493,8 @@
              (f2b (test-diagnostics-extra tmp))
              (f3 (test-apple-dsym tmp))
              (f4 (test-alien-link-targets tmp))
-             (tot (fx+ f1 (fx+ f2 (fx+ f2b (fx+ f3 f4))))))
+             (f5 (test-macro-scratch-work-budget tmp))
+             (tot (fx+ f1 (fx+ f2 (fx+ f2b (fx+ f3 (fx+ f4 f5)))))))
         (sys-exec (list "/bin/rm" "-rf" tmp) "")
         (if (fx= tot 0)
           (progn (print "[PASS] p5_diag_macro_link_test: all checks passed") 0)
