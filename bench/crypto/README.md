@@ -97,140 +97,140 @@ Like the OpenSSL `EVP_PKEY` and Go key objects, which decode and expand a key on
 
 ## Baseline Measurements
 
-AMD EPYC Genoa x86-64, Linux, one pinned core (`taskset -c 37`), 11 interleaved rounds, OpenSSL 3.5.9, Go 1.27.3 (`GOFIPS140=off`) and Alien `-O2` with cached Karatsuba VAES-512 AES-GCM, stitched AVX-512 IFMA ChaCha20-Poly1305, 25-XMM-lane AVX-512VL Keccak, 16-round rolled AVX-512VL SHA-512, AVX2 4-lane Keccak/NTT, and BMI2+ADX ECC leaves. Before timing, all 16 Alien SHA-256 output digests matched OpenSSL and all 15 workloads exported by Go matched Go. Alien is **faster than OpenSSL 3.5.9 on 15/16 workloads (`1.06x` to `3.60x`) and faster than Go 1.27.3 on 14/15 Go-supported workloads (`1.17x` to `4.54x`), with SHA-NI hardware-floor parity on `sha256_64k`** (`1,425` MB/s Alien vs `1,424` OpenSSL and `1,427` Go, medians within 0.3% and inside the IQR). Throughput: MB/s (10^6 bytes, counting each AEAD payload once per seal+open pair) or ops/s.
+AMD EPYC Genoa x86-64, Linux, one quiet pinned core (`taskset -c 163`, sibling 162 at 98.7% idle, host load about 11), 11 interleaved rounds, OpenSSL 3.5.9, Go 1.27.3 (`GOFIPS140=off`) and Alien `-O2` with cached Karatsuba VAES-512 AES-GCM, stitched AVX-512 IFMA ChaCha20-Poly1305, 25-XMM-lane AVX-512VL Keccak, 16-round rolled AVX-512VL SHA-512, AVX2 4-lane Keccak/NTT, and BMI2+ADX ECC leaves. Before timing, all 16 Alien SHA-256 output digests matched OpenSSL and all 15 workloads exported by Go matched Go. Alien is **faster than OpenSSL 3.5.9 on 15/16 workloads (`1.06x` to `3.51x`) and faster than Go 1.27.3 on 14/15 Go-supported workloads (`1.18x` to `4.59x`), with SHA-NI hardware-floor parity on `sha256_64k`** (`1,429` MB/s Alien vs `1,425` OpenSSL and `1,432` Go; Alien is faster than OpenSSL in 11/11 rounds, while Go is faster than Alien in 10/11 rounds by about 0.2%). Throughput: MB/s (10^6 bytes, counting each AEAD payload once per seal+open pair) or ops/s.
 
 - **aes128gcm_16k:**
   - **Iters:** 20000
   - **Unit:** MB/s
-  - **Alien -O2:** 4,583 (+-0.8%)
-  - **OpenSSL:** 4,205 (+-0.6%)
-  - **Go:** 2,059 (+-0.3%)
+  - **Alien -O2:** 4,629 (+-0.8%)
+  - **OpenSSL:** 4,234 (+-0.4%)
+  - **Go:** 2,097 (+-0.3%)
   - **Alien/OpenSSL:** 1.09x
-  - **Alien/Go:** 2.23x
+  - **Alien/Go:** 2.21x
 - **aes256gcm_16k:**
   - **Iters:** 20000
   - **Unit:** MB/s
-  - **Alien -O2:** 4,040 (+-1.3%)
-  - **OpenSSL:** 3,671 (+-0.5%)
-  - **Go:** 1,919 (+-1.6%)
+  - **Alien -O2:** 4,049 (+-0.2%)
+  - **OpenSSL:** 3,682 (+-0.3%)
+  - **Go:** 1,941 (+-0.1%)
   - **Alien/OpenSSL:** 1.10x
-  - **Alien/Go:** 2.11x
+  - **Alien/Go:** 2.09x
 - **chacha20poly1305_16k:**
   - **Iters:** 10000
   - **Unit:** MB/s
-  - **Alien -O2:** 1,591 (+-1.2%)
-  - **OpenSSL:** 1,372 (+-0.8%)
+  - **Alien -O2:** 1,606 (+-0.9%)
+  - **OpenSSL:** 1,375 (+-0.2%)
   - **Go:** SKIP
-  - **Alien/OpenSSL:** 1.16x
+  - **Alien/OpenSSL:** 1.17x
   - **Alien/Go:** n/a
 - **sha256_64k:**
   - **Iters:** 10000
   - **Unit:** MB/s
-  - **Alien -O2:** 1,425 (+-0.8%)
-  - **OpenSSL:** 1,424 (+-0.4%)
-  - **Go:** 1,427 (+-0.8%)
+  - **Alien -O2:** 1,429 (+-0.1%)
+  - **OpenSSL:** 1,425 (+-0.0%)
+  - **Go:** 1,432 (+-0.1%)
   - **Alien/OpenSSL:** 1.00x
   - **Alien/Go:** 1.00x
 - **sha512_64k:**
   - **Iters:** 10000
   - **Unit:** MB/s
-  - **Alien -O2:** 733 (+-0.8%)
-  - **OpenSSL:** 676 (+-0.6%)
-  - **Go:** 600 (+-1.4%)
+  - **Alien -O2:** 743 (+-0.2%)
+  - **OpenSSL:** 688 (+-0.2%)
+  - **Go:** 613 (+-0.4%)
   - **Alien/OpenSSL:** 1.08x
-  - **Alien/Go:** 1.22x
+  - **Alien/Go:** 1.21x
 - **sha3_256_16k:**
   - **Iters:** 2000
   - **Unit:** MB/s
-  - **Alien -O2:** 499 (+-1.2%)
-  - **OpenSSL:** 393 (+-1.5%)
-  - **Go:** 331 (+-1.3%)
-  - **Alien/OpenSSL:** 1.27x
-  - **Alien/Go:** 1.51x
+  - **Alien -O2:** 502 (+-0.2%)
+  - **OpenSSL:** 399 (+-0.5%)
+  - **Go:** 335 (+-0.5%)
+  - **Alien/OpenSSL:** 1.26x
+  - **Alien/Go:** 1.50x
 - **x25519:**
   - **Iters:** 1000
   - **Unit:** ops/s
-  - **Alien -O2:** 13,809 (+-1.6%)
-  - **OpenSSL:** 11,346 (+-1.6%)
-  - **Go:** 8,775 (+-2.4%)
+  - **Alien -O2:** 14,060 (+-0.4%)
+  - **OpenSSL:** 11,495 (+-0.4%)
+  - **Go:** 8,901 (+-0.6%)
   - **Alien/OpenSSL:** 1.22x
-  - **Alien/Go:** 1.57x
+  - **Alien/Go:** 1.58x
 - **ed25519_sign:**
   - **Iters:** 1000
   - **Unit:** ops/s
-  - **Alien -O2:** 52,821 (+-1.4%)
-  - **OpenSSL:** 20,884 (+-1.6%)
-  - **Go:** 36,039 (+-2.9%)
-  - **Alien/OpenSSL:** 2.53x
-  - **Alien/Go:** 1.47x
+  - **Alien -O2:** 53,955 (+-0.8%)
+  - **OpenSSL:** 21,204 (+-0.3%)
+  - **Go:** 36,394 (+-0.9%)
+  - **Alien/OpenSSL:** 2.54x
+  - **Alien/Go:** 1.48x
 - **ed25519_verify:**
   - **Iters:** 1000
   - **Unit:** ops/s
-  - **Alien -O2:** 18,014 (+-2.1%)
-  - **OpenSSL:** 7,494 (+-1.9%)
-  - **Go:** 15,365 (+-1.2%)
-  - **Alien/OpenSSL:** 2.40x
-  - **Alien/Go:** 1.17x
+  - **Alien -O2:** 18,386 (+-0.5%)
+  - **OpenSSL:** 7,608 (+-0.3%)
+  - **Go:** 15,540 (+-0.7%)
+  - **Alien/OpenSSL:** 2.42x
+  - **Alien/Go:** 1.18x
 - **p256_sign:**
   - **Iters:** 1000
   - **Unit:** ops/s
-  - **Alien -O2:** 40,820 (+-1.0%)
-  - **OpenSSL:** 35,402 (+-1.3%)
-  - **Go:** 29,339 (+-1.0%)
+  - **Alien -O2:** 41,372 (+-0.5%)
+  - **OpenSSL:** 35,889 (+-0.4%)
+  - **Go:** 29,744 (+-0.8%)
   - **Alien/OpenSSL:** 1.15x
   - **Alien/Go:** 1.39x
 - **p256_verify:**
   - **Iters:** 1000
   - **Unit:** ops/s
-  - **Alien -O2:** 14,030 (+-0.4%)
-  - **OpenSSL:** 13,260 (+-2.4%)
-  - **Go:** 10,971 (+-0.9%)
+  - **Alien -O2:** 14,154 (+-0.4%)
+  - **OpenSSL:** 13,366 (+-0.3%)
+  - **Go:** 11,203 (+-0.3%)
   - **Alien/OpenSSL:** 1.06x
-  - **Alien/Go:** 1.28x
+  - **Alien/Go:** 1.26x
 - **mlkem768_keygen:**
   - **Iters:** 1000
   - **Unit:** ops/s
-  - **Alien -O2:** 32,731 (+-2.9%)
-  - **OpenSSL:** 17,722 (+-1.7%)
-  - **Go:** 13,410 (+-4.1%)
-  - **Alien/OpenSSL:** 1.85x
-  - **Alien/Go:** 2.44x
+  - **Alien -O2:** 33,893 (+-1.6%)
+  - **OpenSSL:** 17,898 (+-0.5%)
+  - **Go:** 13,733 (+-1.0%)
+  - **Alien/OpenSSL:** 1.89x
+  - **Alien/Go:** 2.47x
 - **mlkem768_encaps:**
   - **Iters:** 1000
   - **Unit:** ops/s
-  - **Alien -O2:** 57,841 (+-2.3%)
-  - **OpenSSL:** 23,972 (+-2.3%)
-  - **Go:** 12,743 (+-3.8%)
-  - **Alien/OpenSSL:** 2.41x
-  - **Alien/Go:** 4.54x
+  - **Alien -O2:** 59,153 (+-2.1%)
+  - **OpenSSL:** 24,239 (+-0.7%)
+  - **Go:** 12,899 (+-0.4%)
+  - **Alien/OpenSSL:** 2.44x
+  - **Alien/Go:** 4.59x
 - **mlkem768_decaps:**
   - **Iters:** 1000
   - **Unit:** ops/s
-  - **Alien -O2:** 38,243 (+-2.4%)
-  - **OpenSSL:** 15,914 (+-1.2%)
-  - **Go:** 12,084 (+-1.6%)
-  - **Alien/OpenSSL:** 2.40x
+  - **Alien -O2:** 39,120 (+-0.8%)
+  - **OpenSSL:** 16,124 (+-0.5%)
+  - **Go:** 12,374 (+-0.2%)
+  - **Alien/OpenSSL:** 2.43x
   - **Alien/Go:** 3.16x
 - **mldsa65_sign:**
   - **Iters:** 100
   - **Unit:** ops/s
-  - **Alien -O2:** 1,596 (+-3.3%)
-  - **OpenSSL:** 860 (+-0.8%)
-  - **Go:** 1,124 (+-1.2%)
+  - **Alien -O2:** 1,628 (+-1.1%)
+  - **OpenSSL:** 874 (+-0.3%)
+  - **Go:** 1,134 (+-0.4%)
   - **Alien/OpenSSL:** 1.86x
-  - **Alien/Go:** 1.42x
+  - **Alien/Go:** 1.44x
 - **mldsa65_verify:**
   - **Iters:** 300
   - **Unit:** ops/s
-  - **Alien -O2:** 16,968 (+-2.3%)
-  - **OpenSSL:** 4,718 (+-1.6%)
-  - **Go:** 4,277 (+-0.9%)
-  - **Alien/OpenSSL:** 3.60x
-  - **Alien/Go:** 3.97x
+  - **Alien -O2:** 16,924 (+-0.5%)
+  - **OpenSSL:** 4,818 (+-0.8%)
+  - **Go:** 4,326 (+-0.6%)
+  - **Alien/OpenSSL:** 3.51x
+  - **Alien/Go:** 3.91x
 
 ### Additional Head-to-Head Measurements (AES-256-GCM-SIV and FIPS 205 SLH-DSA)
 
-Measured on the same host (AMD EPYC Genoa x86-64, 5 interleaved rounds on `taskset -c 163` for SLH-DSA, `taskset -c 140` for AES-256-GCM-SIV) against OpenSSL 3.5.9 (reusing `EVP_PKEY_CTX` across iterations) with SHA-256 bit-exact output parity:
+Separate pinned head-to-head measurements (outside `bench/crypto/results.json` and `bench/crypto/tls_results.json`), measured on the same host (AMD EPYC Genoa x86-64, 5 interleaved rounds on `taskset -c 163` for SLH-DSA, `taskset -c 140` for AES-256-GCM-SIV) against OpenSSL 3.5.9 (reusing `EVP_PKEY_CTX` across iterations) with SHA-256 bit-exact output parity:
 
 - **`AES-256-GCM-SIV` (16 KiB, RFC 8452):**
   - **Alien -O2:** 7,743 MB/s (16-block ZMM VAES + VPCLMULQDQ Montgomery POLYVAL leaf `rt_aead_aes256_gcm_siv_hw`)
@@ -406,16 +406,16 @@ Verification remains bound by its 256 variable-base doublings (8 field products 
 
 ### Gaps (targets for follow-up optimization)
 
-Zero compiler or runtime gaps remain across the 16-workload suite: Alien is **faster than OpenSSL 3.5.9 on 15/16 workloads (`1.06x` to `3.60x`) and faster than Go 1.27.3 on 14/15 Go-supported workloads (`1.17x` to `4.54x`), with SHA-NI hardware-floor parity on `sha256_64k`**:
+Zero compiler or runtime gaps remain across the 16-workload suite: Alien is **faster than OpenSSL 3.5.9 on 15/16 workloads (`1.06x` to `3.51x`) and faster than Go 1.27.3 on 14/15 Go-supported workloads (`1.18x` to `4.59x`), with SHA-NI hardware-floor parity on `sha256_64k`**:
 
 - **AEAD (`aes128gcm_16k`, `aes256gcm_16k`, `chacha20poly1305_16k`):**
-  - **Fastest baseline:** none (Alien leads OpenSSL by `1.09x`, `1.10x`, `1.16x` and Go by `2.23x`, `2.11x`)
+  - **Fastest baseline:** none (Alien leads OpenSSL by `1.09x`, `1.10x`, `1.17x` and Go by `2.21x`, `2.09x`)
   - **Notes:** Pre-expanded `SecretSlot` AES-GCM cache + paired 3-`vpclmulqdq` Karatsuba ZMM GHASH, stitched 16-block ZMM ChaCha20 + 8-way AVX-512 IFMA radix-2^44 Poly1305, and zero-allocation FBIP `!u8-vec` (`secret-slot-aead-{seal,open}-into`)
 - **Hashes (`sha256_64k`, `sha512_64k`, `sha3_256_16k`):**
-  - **Fastest baseline:** none (`sha512_64k` `1.08x` OpenSSL / `1.22x` Go; `sha3_256_16k` `1.27x` OpenSSL / `1.51x` Go; `sha256_64k` parity at the SHA-NI hardware floor at `1,425` MB/s Alien vs `1,424` OpenSSL and `1,427` Go, medians within 0.3% and inside the IQR)
-  - **Notes:** SHA-NI leaf (`sha256_64k` hardware-counter measurement: each 64-byte block needs 32 dependent `sha256rnds2` instructions; a pure dependent `sha256rnds2` chain over the same 11,264,000 blocks takes `1.460e9` core cycles, and the whole Alien process takes `1.471e9`, about 0.7% above the chain floor including startup and message scheduling, vs Go `1.476e9` and OpenSSL `1.480e9`, so no compiler or runtime change can make any arm materially faster on this CPU), 16-round rolled OpCache-hot AVX-512VL SHA-512 leaf, and 25-XMM-lane AVX-512VL Keccak-f[1600] multi-block absorb leaf
+  - **Fastest baseline:** none (`sha512_64k` `1.08x` OpenSSL / `1.21x` Go; `sha3_256_16k` `1.26x` OpenSSL / `1.50x` Go; `sha256_64k` parity at the SHA-NI hardware floor at `1,429` MB/s Alien vs `1,425` OpenSSL [Alien faster 11/11 rounds] and `1,432` Go [Go faster 10/11 rounds by about 0.2%])
+  - **Notes:** SHA-NI leaf (`sha256_64k` hardware-counter measurement on this CPU family: each 64-byte block needs 32 dependent `sha256rnds2` instructions; a pure dependent `sha256rnds2` chain over the same 11,264,000 blocks takes `1.460e9` core cycles, and whole processes take `1.471e9` Alien, `1.476e9` Go, and `1.480e9` OpenSSL, so no compiler or runtime change can make any arm materially faster on this CPU), 16-round rolled OpCache-hot AVX-512VL SHA-512 leaf, and 25-XMM-lane AVX-512VL Keccak-f[1600] multi-block absorb leaf
 - **All 5 ECC + 5 PQC workloads (`x25519`, `ed25519_*`, `p256_*`, `mlkem768_*`, `mldsa65_*`):**
   - **Fastest baseline:** none (Alien leads both baselines on all 10/10)
-  - **Notes:** `1.06x` to `3.60x` faster than OpenSSL 3.5.9 and `1.17x` to `4.54x` faster than Go 1.27.3 (including compiled P-256 `op 16` comb + keyed RFC 6979 HMAC-SHA256)
+  - **Notes:** `1.06x` to `3.51x` faster than OpenSSL 3.5.9 and `1.18x` to `4.59x` faster than Go 1.27.3 (including compiled P-256 `op 16` comb + keyed RFC 6979 HMAC-SHA256)
 
 Numbers move with compiler and library changes. Re-run `./bench/crypto/run.aln` after any crypto performance change and update this document from its output.

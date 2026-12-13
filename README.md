@@ -154,11 +154,11 @@ Green actors, gradual-to-strict types, machine-checked proofs, and 9-language re
   - **238-module** compiler (**218** core + **20** ACR) targeting **[10 platforms](docs/MULTI-TARGET.md#1-supported-targets--default-static-invariant)** at a [Stage-2 == Stage-3 fixed point](docs/language-intro.md#quickstart) (compiles itself twice into byte-identical binaries).
 - **Built-in Cryptography:**
   - Zero-dependency post-quantum stack (NIST FIPS 203 ML-KEM, FIPS 204 ML-DSA, FIPS 205 SLH-DSA, TLS 1.3, and non-moving `SecretSlot` key slabs) verified across **27** machine-checked Lean 4 proof files ([Cryptography](docs/CRYPTOGRAPHY.md)).
-  - Faster than OpenSSL 3.5.9 on 15/16 workloads (**1.06x-3.60x**) and Go 1.27.3 on 14/15 (**1.17x-4.54x**) across PQC, ECC, AEAD, and hashes, at SHA-NI hardware-floor parity on SHA-256 ([benchmarks](bench/crypto/README.md)).
-  - **7,743 MB/s** 16 KiB RFC 8452 AES-256-GCM-SIV (**22.6x** faster than OpenSSL 3.5.9 `342 MB/s`).
-  - **4,583 MB/s** AES-128-GCM (**1.09x** OpenSSL 3.5.9 `4,205 MB/s`, **2.23x** Go 1.27.3 `2,059 MB/s`).
-  - **4,040 MB/s** AES-256-GCM (**1.10x** OpenSSL 3.5.9 `3,671 MB/s`, **2.11x** Go 1.27.3 `1,919 MB/s`).
-  - **1,591 MB/s** ChaCha20-Poly1305 (**1.16x** OpenSSL 3.5.9 `1,372 MB/s`).
+  - Faster than OpenSSL 3.5.9 on 15/16 workloads (**1.06x-3.51x**) and Go 1.27.3 on 14/15 (**1.18x-4.59x**) across PQC, ECC, AEAD, and hashes, at SHA-NI hardware-floor parity on SHA-256 ([benchmarks](bench/crypto/README.md)).
+  - **7,743 MB/s** 16 KiB RFC 8452 AES-256-GCM-SIV (**22.6x** faster than OpenSSL 3.5.9 `342 MB/s`, separate pinned measurement).
+  - **4,629 MB/s** AES-128-GCM (**1.09x** OpenSSL 3.5.9 `4,234 MB/s`, **2.21x** Go 1.27.3 `2,097 MB/s`).
+  - **4,049 MB/s** AES-256-GCM (**1.10x** OpenSSL 3.5.9 `3,682 MB/s`, **2.09x** Go 1.27.3 `1,941 MB/s`).
+  - **1,606 MB/s** ChaCha20-Poly1305 (**1.17x** OpenSSL 3.5.9 `1,375 MB/s`).
   - Constant-time checked across x86-64 and AArch64 IR, MIR, and machine code, including user apps via `alien-ir-verify --ct-check-all` ([example](examples/crypto_ct_verified.aln)).
   - *New implementation still hardening; not yet externally audited or FIPS 140-3 validated ([Audit Scope](docs/CRYPTO-AUDIT-SCOPE.md)).*
 

@@ -12,38 +12,38 @@
   <rect x="238.5" y="59.0" width="10.0" height="10.0" rx="2.5" fill="#38bdf8"/>
   <text x="252.5" y="68.0" font-size="13.0" font-weight="600" fill="#94a3b8">Go 1.27.3</text>
   <text x="16.0" y="92.0" font-size="14.5" font-weight="700" fill="#f0f6fc">ML-KEM-768 Encaps</text>
-  <text x="16.0" y="110.0" font-size="14.5" font-weight="500" fill="#94a3b8"><tspan font-weight="700" fill="#2dd4bf">57.8k</tspan> vs <tspan font-weight="600" fill="#94a3b8">24.0k</tspan> / <tspan font-weight="600" fill="#38bdf8">12.7k</tspan></text>
+  <text x="16.0" y="110.0" font-size="14.5" font-weight="500" fill="#94a3b8"><tspan font-weight="700" fill="#2dd4bf">59.2k</tspan> vs <tspan font-weight="600" fill="#94a3b8">24.2k</tspan> / <tspan font-weight="600" fill="#38bdf8">12.9k</tspan></text>
   <rect x="16.0" y="116.5" width="354.0" height="7.0" rx="3" fill="#21262d"/>
   <rect x="16.0" y="116.5" width="354.0" height="7.0" rx="3" fill="#2dd4bf"/>
   <rect x="16.0" y="125.5" width="354.0" height="7.0" rx="3" fill="#21262d"/>
-  <rect x="16.0" y="125.5" width="146.7" height="7.0" rx="3" fill="#94a3b8"/>
+  <rect x="16.0" y="125.5" width="145.1" height="7.0" rx="3" fill="#94a3b8"/>
   <rect x="16.0" y="134.5" width="354.0" height="7.0" rx="3" fill="#21262d"/>
-  <rect x="16.0" y="134.5" width="78.0" height="7.0" rx="3" fill="#38bdf8"/>
+  <rect x="16.0" y="134.5" width="77.2" height="7.0" rx="3" fill="#38bdf8"/>
   <text x="16.0" y="161.0" font-size="14.5" font-weight="700" fill="#f0f6fc">ML-KEM-768 Decaps</text>
-  <text x="16.0" y="179.0" font-size="14.5" font-weight="500" fill="#94a3b8"><tspan font-weight="700" fill="#2dd4bf">38.2k</tspan> vs <tspan font-weight="600" fill="#94a3b8">15.9k</tspan> / <tspan font-weight="600" fill="#38bdf8">12.1k</tspan></text>
+  <text x="16.0" y="179.0" font-size="14.5" font-weight="500" fill="#94a3b8"><tspan font-weight="700" fill="#2dd4bf">39.1k</tspan> vs <tspan font-weight="600" fill="#94a3b8">16.1k</tspan> / <tspan font-weight="600" fill="#38bdf8">12.4k</tspan></text>
   <rect x="16.0" y="185.5" width="354.0" height="7.0" rx="3" fill="#21262d"/>
   <rect x="16.0" y="185.5" width="234.1" height="7.0" rx="3" fill="#2dd4bf"/>
   <rect x="16.0" y="194.5" width="354.0" height="7.0" rx="3" fill="#21262d"/>
-  <rect x="16.0" y="194.5" width="97.4" height="7.0" rx="3" fill="#94a3b8"/>
+  <rect x="16.0" y="194.5" width="96.5" height="7.0" rx="3" fill="#94a3b8"/>
   <rect x="16.0" y="203.5" width="354.0" height="7.0" rx="3" fill="#21262d"/>
-  <rect x="16.0" y="203.5" width="74.0" height="7.0" rx="3" fill="#38bdf8"/>
+  <rect x="16.0" y="203.5" width="74.1" height="7.0" rx="3" fill="#38bdf8"/>
   <text x="16.0" y="230.0" font-size="14.5" font-weight="700" fill="#f0f6fc">ML-KEM-768 Keygen</text>
-  <text x="16.0" y="248.0" font-size="14.5" font-weight="500" fill="#94a3b8"><tspan font-weight="700" fill="#2dd4bf">32.7k</tspan> vs <tspan font-weight="600" fill="#94a3b8">17.7k</tspan> / <tspan font-weight="600" fill="#38bdf8">13.4k</tspan></text>
+  <text x="16.0" y="248.0" font-size="14.5" font-weight="500" fill="#94a3b8"><tspan font-weight="700" fill="#2dd4bf">33.9k</tspan> vs <tspan font-weight="600" fill="#94a3b8">17.9k</tspan> / <tspan font-weight="600" fill="#38bdf8">13.7k</tspan></text>
   <rect x="16.0" y="254.5" width="354.0" height="7.0" rx="3" fill="#21262d"/>
-  <rect x="16.0" y="254.5" width="200.3" height="7.0" rx="3" fill="#2dd4bf"/>
+  <rect x="16.0" y="254.5" width="202.8" height="7.0" rx="3" fill="#2dd4bf"/>
   <rect x="16.0" y="263.5" width="354.0" height="7.0" rx="3" fill="#21262d"/>
-  <rect x="16.0" y="263.5" width="108.5" height="7.0" rx="3" fill="#94a3b8"/>
+  <rect x="16.0" y="263.5" width="107.1" height="7.0" rx="3" fill="#94a3b8"/>
   <rect x="16.0" y="272.5" width="354.0" height="7.0" rx="3" fill="#21262d"/>
-  <rect x="16.0" y="272.5" width="82.1" height="7.0" rx="3" fill="#38bdf8"/>
+  <rect x="16.0" y="272.5" width="82.2" height="7.0" rx="3" fill="#38bdf8"/>
   <text x="16.0" y="299.0" font-size="14.5" font-weight="700" fill="#f0f6fc">ML-DSA-65 Verify</text>
-  <text x="370.0" y="299.0" text-anchor="end" font-size="14.5" font-weight="500" fill="#94a3b8"><tspan font-weight="700" fill="#2dd4bf">17.0k</tspan> vs <tspan font-weight="600" fill="#94a3b8">4.7k</tspan> / <tspan font-weight="600" fill="#38bdf8">4.3k</tspan></text>
+  <text x="370.0" y="299.0" text-anchor="end" font-size="14.5" font-weight="500" fill="#94a3b8"><tspan font-weight="700" fill="#2dd4bf">16.9k</tspan> vs <tspan font-weight="600" fill="#94a3b8">4.8k</tspan> / <tspan font-weight="600" fill="#38bdf8">4.3k</tspan></text>
   <rect x="16.0" y="305.5" width="354.0" height="7.0" rx="3" fill="#21262d"/>
-  <rect x="16.0" y="305.5" width="103.8" height="7.0" rx="3" fill="#2dd4bf"/>
+  <rect x="16.0" y="305.5" width="101.3" height="7.0" rx="3" fill="#2dd4bf"/>
   <rect x="16.0" y="314.5" width="354.0" height="7.0" rx="3" fill="#21262d"/>
-  <rect x="16.0" y="314.5" width="28.9" height="7.0" rx="3" fill="#94a3b8"/>
+  <rect x="16.0" y="314.5" width="28.8" height="7.0" rx="3" fill="#94a3b8"/>
   <rect x="16.0" y="323.5" width="354.0" height="7.0" rx="3" fill="#21262d"/>
-  <rect x="16.0" y="323.5" width="26.2" height="7.0" rx="3" fill="#38bdf8"/>
+  <rect x="16.0" y="323.5" width="25.9" height="7.0" rx="3" fill="#38bdf8"/>
   <rect x="16.0" y="369.0" width="354.0" height="48.0" rx="6" fill="#0f3d3b" stroke="#14b8a6" stroke-width="0.9"/>
-  <text x="193.0" y="388.5" text-anchor="middle" font-size="13.5" font-weight="700" fill="#2dd4bf">Alien PQC: 1.85x-3.60x faster vs OpenSSL</text>
-  <text x="193.0" y="406.5" text-anchor="middle" font-size="13.5" font-weight="700" fill="#2dd4bf">2.44x-4.54x vs Go</text>
+  <text x="193.0" y="388.5" text-anchor="middle" font-size="13.5" font-weight="700" fill="#2dd4bf">Alien PQC: 1.89x-3.51x faster vs OpenSSL</text>
+  <text x="193.0" y="406.5" text-anchor="middle" font-size="13.5" font-weight="700" fill="#2dd4bf">2.47x-4.59x vs Go</text>
 </svg>
