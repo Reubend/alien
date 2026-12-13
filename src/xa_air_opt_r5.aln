@@ -2375,7 +2375,7 @@
       (xa-air-r6m-init-blks blks (fx+ b 1) nb (xa-air-r6m-init-is (xa-air-blk-insts blk) 0 (vec-len (xa-air-blk-insts blk)) k1)))))
 
 (def- xa-air-r6m-rw-ps (ps km acc chg)
-  (if (null ps) (cons (if chg (reverse acc) ps) chg)
+  (if (null ps) (cons (reverse acc) chg)
     (let* ((p (car ps)) (pn (xa-air-v-param-name p)) (kf (get km pn)))
       (if (or (null kf) (not (null (xa-air-r6m-kind-fact (xa-air-v-param-facts p)))))
         (xa-air-r6m-rw-ps (cdr ps) km (cons p acc) chg)
@@ -2399,7 +2399,11 @@
            (rp (xa-air-r6m-rw-ps (xa-air-blk-params blk) km nil nil))
            (ri (xa-air-r6m-rw-is (xa-air-blk-insts blk) 0 (vec-len (xa-air-blk-insts blk)) km nil nil))
            (c1 (or (cdr rp) (cdr ri)))
-           (nbk (if c1 (xa-air-mk-blk b (xa-air-blk-name blk) (car rp) (car ri) (xa-air-blk-term blk) (xa-air-blk-attrs blk)) blk)))
+           (nbk (if c1
+                  (xa-air-mk-blk b (xa-air-blk-name blk)
+                    (if (cdr rp) (car rp) (xa-air-blk-params blk))
+                    (car ri) (xa-air-blk-term blk) (xa-air-blk-attrs blk))
+                  blk)))
       (xa-air-r6m-rw-blks blks (fx+ b 1) nb km (cons nbk acc) (or chg c1)))))
 
 (def- xa-air-r6m-sync-fn (fn (nblks vec))
@@ -2435,7 +2439,7 @@
                 fn))))))))
 
 (def- xa-air-r6m-map-fns (fns lp-m acc chg)
-  (if (null fns) (cons (if chg (reverse acc) fns) chg)
+  (if (null fns) (cons (reverse acc) chg)
     (let* ((f0 (car fns)) (f1 (xa-air-r6m-prop-kind-fn f0 lp-m))
            (f2 (xa-air-r6m-prop-len-fn f1 lp-m))
            (f3 (if (and (eq f1 f0) (eq f2 f1)) f0
@@ -2572,10 +2576,12 @@
 
 (def- xa-air-r6-r3lp-len-k-ex (base fs l1)
   (let ((k0 (xa-air-r6vl-len-k fs)))
-    (if (not (null k0)) k0
-      (if (null l1) nil
-        (let ((lf (get l1 base)))
-          (if (and (pairp lf) (pairp (cdr lf)) (xa-air-s3-fixnum-p (cadr lf)) (fx>= (cadr lf) 0)) (cadr lf) nil))))))
+    (cond
+      ((not (null k0)) k0)
+      ((null l1) nil)
+      (t
+       (let ((lf (get l1 base)))
+         (if (and (pairp lf) (pairp (cdr lf)) (xa-air-s3-fixnum-p (cadr lf)) (fx>= (cadr lf) 0)) (cadr lf) nil))))))
 
 (def xa-air-r6-r3lp-l1-in-base-p (base (k i64) l1)
   (if (or (null l1) (fx< k 0)) nil
@@ -2936,7 +2942,8 @@
            (r1 (xa-air-r3lp-add-p0-fns fns ptw-m (car sc) (cdr sc) lp-m nil nil))
            (f1 (if (cdr r1) (car r1) fns))
            (r2 (xa-air-r6m-map-fns f1 lp-m nil nil)))
-      (if (and (not (cdr r1)) (not (cdr r2))) f1 (xa-air-r6m-rounds (car r2) ptw-m lp-m dead-m (fx- rem 1))))))
+      (if (and (not (cdr r1)) (not (cdr r2))) f1
+        (xa-air-r6m-rounds (if (cdr r2) (car r2) f1) ptw-m lp-m dead-m (fx- rem 1))))))
 
 (def xa-air-r7m-dead-ptw-map (fns ptw-m)
   (if (fx= (map-len ptw-m) 0) (map)
