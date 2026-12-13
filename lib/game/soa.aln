@@ -8,16 +8,28 @@
   (export soa-seed-pair soa-chase-move! soa-chase-hits! soa-collide-step!
           soa-integrate-axis! soa-checksum-pair)
 
-  ;; SIMD128 / AVX2 in-place Euler integration: pos[i] += dt * vel[i]
-  (def soa-integrate-axis! ((dt f64) (vel f64-vec) (pos !f64-vec)) -> !f64-vec
-    (f64-vec-axpy dt vel pos))
+  ;; True iff x is finite (neither NaN nor +/-Inf).
+  (def- finite-f64? ((x f64)) -> bool
+    (f64= (f64- x x) 0.0))
 
+  ;; Magnitude of finite f64 x without cross-module call overhead.
+  (def- abs-f64 ((x f64)) -> f64
+    (if (f64< x 0.0) (f64- 0.0 x) x))
+
+  ;; SIMD128 / AVX2 in-place Euler integration: pos[i] += dt * vel[i] (no-op on non-finite dt).
+  (def soa-integrate-axis! ((dt f64) (vel f64-vec) (pos !f64-vec)) -> !f64-vec
+    (if (not (finite-f64? dt))
+      pos
+      (f64-vec-axpy dt vel pos)))
+
+  ;; Deterministic X-axis coordinate seeder over [0, w].
   (def- seed-x-loop ((v !f64-vec) (i i64) (n i64) (rng i64) (w f64)) -> !f64-vec
     (if (fx>= i n) v
       (let* ((r1 (gcore/ag-rng-next rng))
              (r2 (gcore/ag-rng-next r1)))
         (seed-x-loop (f64-vec-set v i (f64* (gcore/ag-rng-f64 r1) w)) (fx+ i 1) n r2 w))))
 
+  ;; Deterministic Y-axis coordinate seeder over [0, h].
   (def- seed-y-loop ((v !f64-vec) (i i64) (n i64) (rng i64) (h f64)) -> !f64-vec
     (if (fx>= i n) v
       (let* ((r1 (gcore/ag-rng-next rng))
@@ -34,10 +46,17 @@
   ;; Minimum of two fixnum lengths.
   (def- min2 ((a i64) (b i64)) -> i64 (if (fx< a b) a b))
 
+  ;; Clamp a non-negative finite extent; non-finite or negative values collapse to 0.0.
+  (def- safe-extent ((x f64)) -> f64
+    (if (and (finite-f64? x) (f64> x 0.0)) x 0.0))
+
+  ;; Seed two deterministic coordinate vectors inside [0, w] x [0, h] with clamped count and finite bounds.
   (def soa-seed-pair ((n i64) (seed i64) (w f64) (h f64)) -> (tuple f64-vec f64-vec)
-    (let ((cnt (clamp-n n 1048576)))
-      (vec (seed-x-loop (f64-vec-make cnt 0.0) 0 cnt seed w)
-           (seed-y-loop (f64-vec-make cnt 0.0) 0 cnt seed h))))
+    (let ((cnt (clamp-n n 1048576))
+          (ws (safe-extent w))
+          (hs (safe-extent h)))
+      (vec (seed-x-loop (f64-vec-make cnt 0.0) 0 cnt seed ws)
+           (seed-y-loop (f64-vec-make cnt 0.0) 0 cnt seed hs))))
 
   ;; Pass 1 (G1): Branch-free SLP/SIMD128 vectorized chase update on unique !f64-vec pair.
   ;; Zero branches inside loop + direct tail-call f64-vec-set triggers -O2 hoisted FBIP + v128!
@@ -53,6 +72,33 @@
                          (f64-vec-set ey i (f64+ y0 (f64* dy inv)))
                          px py step (fx+ i 1) n))))
 
+  ;; Overflow-safe chase update used only when |px|, |py|, or |step| exceeds 1e150.
+  (def- chase-move-safe-loop ((ex !f64-vec) (ey !f64-vec) (px f64) (py f64) (step f64) (i i64) (n i64)) -> (tuple f64-vec f64-vec)
+    (if (fx>= i n)
+      (vec ex ey)
+      (let* ((x0 (f64-vec-ref ex i))
+             (y0 (f64-vec-ref ey i)))
+        (if (not (and (finite-f64? x0) (finite-f64? y0)))
+          (chase-move-safe-loop ex ey px py step (fx+ i 1) n)
+          (let* ((dx0 (f64- px x0))
+                 (dy0 (f64- py y0))
+                 (ov (not (and (finite-f64? dx0) (finite-f64? dy0))))
+                 (dx (if ov (f64- (f64* px 0.25) (f64* x0 0.25)) dx0))
+                 (dy (if ov (f64- (f64* py 0.25) (f64* y0 0.25)) dy0))
+                 (m (let ((ax (abs-f64 dx)) (ay (abs-f64 dy))) (if (f64> ax ay) ax ay))))
+            (if (not (f64> m 0.0))
+              (chase-move-safe-loop ex ey px py step (fx+ i 1) n)
+              (let* ((ux (f64/ dx m))
+                     (uy (f64/ dy m))
+                     (hyp (f64sqrt (f64+ (f64* ux ux) (f64* uy uy))))
+                     (nx (f64+ x0 (f64* (f64/ ux hyp) step)))
+                     (ny (f64+ y0 (f64* (f64/ uy hyp) step)))
+                     (fx (if (finite-f64? nx) nx x0))
+                     (fy (if (finite-f64? ny) ny y0)))
+                (chase-move-safe-loop (f64-vec-set ex i fx)
+                                      (f64-vec-set ey i fy)
+                                      px py step (fx+ i 1) n))))))))
+
   ;; Pass 2 (G1): Pure read-only fast-reject hit scan; only writes on the rare (<0.5%) hits!
   (def- find-next-hit ((ex &f64-vec) (ey &f64-vec) (px f64) (py f64) (hr2 f64) (i i64) (n i64)) -> i64
     (if (fx>= i n) -1
@@ -62,45 +108,81 @@
           i
           (find-next-hit ex ey px py hr2 (fx+ i 1) n)))))
 
-  (def- respawn-hits-loop ((ex !f64-vec) (ey !f64-vec) (px f64) (py f64) (hr2 f64)
-                           (i i64) (n i64) (hits i64)) -> (tuple f64-vec f64-vec i64)
-    (let ((hi (find-next-hit ex ey px py hr2 i n)))
+  ;; Scaled read-only hit scan used only when hit-r^2 overflows f64 (hit-r >= 1e154).
+  (def- find-next-hit-scaled ((ex &f64-vec) (ey &f64-vec) (px f64) (py f64) (hit-r f64) (i i64) (n i64)) -> i64
+    (if (fx>= i n) -1
+      (let* ((x0 (f64-vec-ref ex i))
+             (y0 (f64-vec-ref ey i))
+             (hit (and (finite-f64? x0) (finite-f64? y0)
+                       (let* ((dx (f64- (f64* px 1.0e-155) (f64* x0 1.0e-155)))
+                              (dy (f64- (f64* py 1.0e-155) (f64* y0 1.0e-155)))
+                              (sr (f64* hit-r 1.0e-155)))
+                         (f64< (f64+ (f64* dx dx) (f64* dy dy)) (f64* sr sr))))))
+        (if hit i (find-next-hit-scaled ex ey px py hit-r (fx+ i 1) n)))))
+
+  ;; Respawns every entity within hit radius using either the fast or scaled scanner.
+  (def- respawn-hits-loop ((ex !f64-vec) (ey !f64-vec) (px f64) (py f64) (hr2 f64) (hit-r f64)
+                           (scaled bool) (i i64) (n i64) (hits i64)) -> (tuple f64-vec f64-vec i64)
+    (let ((hi (if scaled
+                (find-next-hit-scaled ex ey px py hit-r i n)
+                (find-next-hit ex ey px py hr2 i n))))
       (if (fx< hi 0)
         (vec ex ey hits)
         (let ((nx (if (f64< (f64-vec-ref ex hi) px) 20.0 1260.0)))
-          (respawn-hits-loop (f64-vec-set ex hi nx) ey px py hr2 (fx+ hi 1) n (fx+ hits 1))))))
+          (respawn-hits-loop (f64-vec-set ex hi nx) ey px py hr2 hit-r scaled (fx+ hi 1) n (fx+ hits 1))))))
 
+  ;; Move up to n entities toward (px, py) by spd*dt; fails closed on non-finite args or overflow.
   (def soa-chase-move! ((ex !f64-vec) (ey !f64-vec) (px f64) (py f64) (spd f64) (dt f64) (n i64))
       -> (tuple f64-vec f64-vec)
-    (let* ((lx (len ex))
-           (ly (len ey))
-           (cnt (clamp-n n (min2 lx ly))))
-      (chase-move-loop ex ey px py (f64* spd dt) 0 cnt)))
+    (let ((step (f64* spd dt)))
+      (if (not (and (finite-f64? px) (finite-f64? py) (finite-f64? spd) (finite-f64? dt) (finite-f64? step)))
+        (vec ex ey)
+        (let* ((lx (len ex))
+               (ly (len ey))
+               (cnt (clamp-n n (min2 lx ly))))
+          (if (or (f64> (abs-f64 px) 1.0e150) (f64> (abs-f64 py) 1.0e150) (f64> (abs-f64 step) 1.0e150))
+            (chase-move-safe-loop ex ey px py step 0 cnt)
+            (chase-move-loop ex ey px py step 0 cnt))))))
 
+  ;; Detect and respawn entities within hit-r of (px, py); fails closed on non-finite or non-positive inputs.
   (def soa-chase-hits! ((ex !f64-vec) (ey !f64-vec) (px f64) (py f64) (hit-r f64) (n i64))
       -> (tuple f64-vec f64-vec i64)
-    (if (not (and (f64= (f64- hit-r hit-r) 0.0) (f64> hit-r 0.0)))
+    (if (not (and (finite-f64? px) (finite-f64? py) (finite-f64? hit-r) (f64> hit-r 0.0)))
       (vec ex ey 0)
       (let* ((lx (len ex))
              (ly (len ey))
-             (cnt (clamp-n n (min2 lx ly))))
-        (respawn-hits-loop ex ey px py (f64* hit-r hit-r) 0 cnt 0))))
+             (cnt (clamp-n n (min2 lx ly)))
+             (hr2 (f64* hit-r hit-r)))
+        (respawn-hits-loop ex ey px py hr2 hit-r (not (finite-f64? hr2)) 0 cnt 0))))
 
   ;; G2A: 200-circle settling & pairwise separation!
   ;; Step 1: Integrate positions & wall bounces, then tail-call pairs-outer (100% unique FBIP, zero tuple realloc).
   (def- c-int-loop ((cx !f64-vec) (cy !f64-vec) (vx !f64-vec) (vy !f64-vec)
-                    (dt f64) (gdt f64) (rad f64) (maxx f64) (i i64) (n i64))
-      -> (tuple f64-vec f64-vec f64-vec f64-vec i64)
+                    (dt f64) (gdt f64) (rad f64) (maxx f64) (i i64) (n i64)) -> (tuple f64-vec f64-vec f64-vec f64-vec i64)
     (if (fx>= i n)
       (if (fx<= n 1)
         (vec cx cy vx vy 0)
         (let* ((dmin (f64* 2.0 rad))
                (r2 (f64* dmin dmin)))
           (pairs-outer cx cy vx vy 0 n r2 dmin 0)))
-      (let* ((vx0 (f64* (f64-vec-ref vx i) 0.994))
-             (vy0 (f64* (f64+ (f64-vec-ref vy i) gdt) 0.994))
-             (x1 (f64+ (f64-vec-ref cx i) (f64* vx0 dt)))
-             (y1 (f64+ (f64-vec-ref cy i) (f64* vy0 dt)))
+      (let* ((ox (f64-vec-ref cx i))
+             (oy (f64-vec-ref cy i))
+             (vx0-raw (f64* (f64-vec-ref vx i) 0.994))
+             (vy0-raw (f64* (f64+ (f64-vec-ref vy i) gdt) 0.994))
+             (vx0 (if (finite-f64? vx0-raw) vx0-raw 0.0))
+             (vy0 (if (finite-f64? vy0-raw) vy0-raw 0.0))
+             (x1-raw (f64+ ox (f64* vx0 dt)))
+             (y1-raw (f64+ oy (f64* vy0 dt)))
+             (x1
+               (cond
+                 ((finite-f64? x1-raw) x1-raw)
+                 ((finite-f64? ox) ox)
+                 (t rad)))
+             (y1
+               (cond
+                 ((finite-f64? y1-raw) y1-raw)
+                 ((finite-f64? oy) oy)
+                 (t maxx)))
              (fx
                (cond
                  ((f64< x1 rad) rad)
@@ -145,10 +227,18 @@
                (dist (f64sqrt (f64+ (f64* dx dx) (f64* dy dy))))
                (inv (f64/ (f64* 0.45 (f64- dmin dist)) dist))
                (ox (f64* dx inv))
-               (oy (f64* dy inv)))
-          (resolve-i-pairs (f64-vec-set cx hit (f64+ xj ox))
-                           (f64-vec-set cy hit (f64+ yj oy))
-                           vx vy i (fx+ hit 1) n (f64- xi ox) (f64- yi oy) r2 dmin (fx+ ct 1))))))
+               (oy (f64* dy inv))
+               (ok (and (finite-f64? ox) (finite-f64? oy)))
+               (nxj (if ok (f64+ xj ox) xj))
+               (nyj (if ok (f64+ yj oy) yj))
+               (nxi (if ok (f64- xi ox) xi))
+               (nyi (if ok (f64- yi oy) yi)))
+          (resolve-i-pairs (f64-vec-set cx hit (if (finite-f64? nxj) nxj xj))
+                           (f64-vec-set cy hit (if (finite-f64? nyj) nyj yj))
+                           vx vy i (fx+ hit 1) n
+                           (if (finite-f64? nxi) nxi xi)
+                           (if (finite-f64? nyi) nyi yi)
+                           r2 dmin (fx+ ct 1))))))
 
   ;; Entry point launching pairwise separation at entity index i = 0.
   (def- pairs-outer ((cx !f64-vec) (cy !f64-vec) (vx !f64-vec) (vy !f64-vec)
@@ -160,19 +250,25 @@
              (yi (f64-vec-ref cy i)))
         (resolve-i-pairs cx cy vx vy i (fx+ i 1) n xi yi r2 dmin ct))))
 
+  ;; Integrate and separate up to n circles inside the 640-wide arena; fails closed on non-finite args or overflow.
   (def soa-collide-step! ((cx !f64-vec) (cy !f64-vec) (vx !f64-vec) (vy !f64-vec)
                           (dt f64) (grav f64) (rad f64) (n i64))
       -> (tuple f64-vec f64-vec f64-vec f64-vec i64)
-    (if (not (and (f64= (f64- dt dt) 0.0) (f64= (f64- grav grav) 0.0) (f64= (f64- rad rad) 0.0)))
-      (vec cx cy vx vy 0)
-      (let* ((lcx (len cx))
-             (lcy (len cy))
-             (lvx (len vx))
-             (lvy (len vy))
-             (cap (min2 (min2 lcx lcy) (min2 lvx lvy)))
-             (cnt (clamp-n n cap))
-             (r-safe (if (f64> rad 0.0) rad 0.0)))
-        (c-int-loop cx cy vx vy dt (f64* grav dt) r-safe (f64- 640.0 r-safe) 0 cnt))))
+    (let ((gdt (f64* grav dt)))
+      (if (not (and (finite-f64? dt) (finite-f64? grav) (finite-f64? rad) (finite-f64? gdt)))
+        (vec cx cy vx vy 0)
+        (let* ((lcx (len cx))
+               (lcy (len cy))
+               (lvx (len vx))
+               (lvy (len vy))
+               (cap (min2 (min2 lcx lcy) (min2 lvx lvy)))
+               (cnt (clamp-n n cap))
+               (r-safe (cond
+                         ((not (f64> rad 0.0)) 0.0)
+                         ((f64> rad 320.0) 320.0)
+                         (t rad))))
+          (c-int-loop cx cy vx vy dt gdt r-safe (f64- 640.0 r-safe) 0 cnt)))))
 
+  ;; Sum all coordinates in an (xs, ys) pair for deterministic regression checksums.
   (def soa-checksum-pair ((xs f64-vec) (ys f64-vec)) -> f64
     (f64+ (f64-vec-sum xs) (f64-vec-sum ys))))

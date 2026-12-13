@@ -191,6 +191,46 @@
          (not (f64= (f64-vec-ref (at cr 0) 0) 100.0))) 642)
       (t 0))))
 
+;; Verify SoA finite/overflow hardening across chase-move, chase-hits, seed-pair, integrate-axis, and collide-step.
+(def- check-soa-hardening () -> i64
+  (let* ((nan (f64/ 0.0 0.0))
+         (inf (f64/ 1.0 0.0))
+         (big 1.0e308)
+         (fin? (lambda ((x f64)) -> bool (f64= (f64- x x) 0.0)))
+         (cm-nan (gsoa/soa-chase-move! (f64-vec-make 2 10.0) (f64-vec-make 2 20.0) nan 0.0 5.0 0.016 2))
+         (cm-ovf (gsoa/soa-chase-move! (f64-vec-make 2 10.0) (f64-vec-make 2 20.0) 0.0 0.0 1.0e200 1.0e200 2))
+         (cm-big (gsoa/soa-chase-move! (f64-vec-make 2 big) (f64-vec-make 2 0.0) (f64- 0.0 big) 0.0 5.0 0.016 2))
+         (sp-nan (gsoa/soa-seed-pair 4 42 nan -10.0))
+         (sp-inf (gsoa/soa-seed-pair 4 42 inf 480.0))
+         (ia-nan (gsoa/soa-integrate-axis! nan (f64-vec-make 2 10.0) (f64-vec-make 2 100.0)))
+         (ia-inf (gsoa/soa-integrate-axis! inf (f64-vec-make 2 10.0) (f64-vec-make 2 100.0)))
+         (ch-big (gsoa/soa-chase-hits! (f64-vec-make 2 big) (f64-vec-make 2 0.0) (f64- 0.0 big) 0.0 1.0e200 2))
+         (ch-hit (gsoa/soa-chase-hits! (f64-vec-make 2 10.0) (f64-vec-make 2 0.0) 20.0 0.0 1.0e200 2))
+         (cs-rad (gsoa/soa-collide-step! (f64-vec-make 2 100.0) (f64-vec-make 2 100.0)
+                                         (f64-vec-make 2 10.0) (f64-vec-make 2 10.0) 0.016 0.0 500.0 2))
+         (cs-gdt (gsoa/soa-collide-step! (f64-vec-make 2 100.0) (f64-vec-make 2 100.0)
+                                         (f64-vec-make 2 0.0) (f64-vec-make 2 0.0) 1.0e200 1.0e200 10.0 2))
+         (cs-vy (gsoa/soa-collide-step! (f64-vec-set (f64-vec-make 2 100.0) 1 105.0)
+                                        (f64-vec-make 2 100.0)
+                                        (f64-vec-make 2 0.0)
+                                        (f64-vec-set (f64-vec-make 2 0.0) 0 big) 1.0 big 10.0 2)))
+    (cond
+      ((not (f64= (f64-vec-ref (at cm-nan 0) 0) 10.0)) 701)
+      ((not (f64= (f64-vec-ref (at cm-ovf 0) 0) 10.0)) 702)
+      ((not (funcall fin? (f64-vec-ref (at cm-big 0) 0))) 703)
+      ((not (f64= (f64-vec-ref (at sp-nan 0) 0) 0.0)) 704)
+      ((not (f64= (f64-vec-ref (at sp-nan 1) 0) 0.0)) 705)
+      ((not (f64= (f64-vec-ref (at sp-inf 0) 0) 0.0)) 706)
+      ((not (f64= (f64-vec-ref ia-nan 0) 100.0)) 707)
+      ((not (f64= (f64-vec-ref ia-inf 0) 100.0)) 708)
+      ((not (fx= (at ch-big 2) 0)) 709)
+      ((not (fx= (at ch-hit 2) 2)) 710)
+      ((not (f64= (f64-vec-ref (at cs-rad 0) 0) 320.0)) 711)
+      ((not (f64= (f64-vec-ref (at cs-gdt 0) 0) 100.0)) 712)
+      ((not (funcall fin? (f64-vec-ref (at cs-vy 3) 0))) 713)
+      ((not (funcall fin? (f64-vec-ref (at cs-vy 1) 0))) 714)
+      (t 0))))
+
 (def main () -> i64
   (let ((r1 (check-core-step)))
     (if (not (fx= r1 0)) r1
@@ -201,4 +241,6 @@
               (let ((r4 (check-core-draw)))
                 (if (not (fx= r4 0)) r4
                   (let ((r5 (check-audio-and-net-guards)))
-                    (if (not (fx= r5 0)) r5 (check-hardening))))))))))))
+                    (if (not (fx= r5 0)) r5
+                      (let ((r6 (check-hardening)))
+                        (if (not (fx= r6 0)) r6 (check-soa-hardening))))))))))))))
