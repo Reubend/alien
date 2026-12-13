@@ -585,7 +585,178 @@
       (error "Expected Err for 0-branch subnormal Prony g0")
       (cat "SUB_J2_OK ds=" (str ds) " dt=" (str dt) " ck=" (str dck)))))
 
+;; Extract sub-slice v[lo..hi) into a fresh f64-vec for per-step oracle checks.
+(def- f64-sub-loop ((v f64-vec) (lo i64) (i i64) (n i64) (out !f64-vec)) -> f64-vec
+  (if (fx>= i n) out (f64-sub-loop v lo (fx+ i 1) n (f64-vec-set out i (f64-vec-ref v (fx+ lo i))))))
+
+;; Allocate and fill a length-(hi-lo) slice copy from f64-vec v.
+(def- f64-sub ((v f64-vec) (lo i64) (hi i64)) -> f64-vec
+  (let ((n (fx- hi lo))) (f64-sub-loop v lo 0 n (f64-vec-make n 0.0))))
+
+;; Step-by-step reference check comparing mat-j2-history against repeated mat-j2-return calls.
+(def- j2-ref-check ((mat pl/J2Material) (st pl/J2State) (eps f64-vec) (h pl/J2History) (i i64) (n i64) (mx f64)) -> f64
+  (if (fx>= i n)
+    (let* ((sf (pl/j2history-final-state h))
+           (de (vnear (pl/j2state-eps-p sf) (pl/j2state-eps-p st) 1e-11 t 0 0.0 "j2 fast ep"))
+           (da (vnear (pl/j2state-alpha sf) (pl/j2state-alpha st) 1e-11 t 0 0.0 "j2 fast al"))
+           (dq (near (pl/j2state-eq-p sf) (pl/j2state-eq-p st) 1e-11 "j2 fast eq")))
+      (maxf mx (maxf de (maxf da dq))))
+    (let* ((so (fx* i 6)) (to (fx* i 36))
+           (ev (fvec (f64-vec-ref eps so) (f64-vec-ref eps (fx+ so 1)) (f64-vec-ref eps (fx+ so 2))
+                     (f64-vec-ref eps (fx+ so 3)) (f64-vec-ref eps (fx+ so 4)) (f64-vec-ref eps (fx+ so 5))))
+           (rr (ok (pl/mat-j2-return mat st ev)))
+           (s-h (f64-sub (pl/j2history-stresses h) so (fx+ so 6)))
+           (t-h (f64-sub (pl/j2history-tangents h) to (fx+ to 36)))
+           (es (vnear s-h (pl/j2returnresult-stress rr) 1e-10 t 0 0.0 "j2 fast sig"))
+           (et (vnear t-h (pl/j2returnresult-tangent rr) 1e-10 t 0 0.0 "j2 fast tan"))
+           (ed (near (f64-vec-ref (pl/j2history-dissipations h) i) (pl/j2returnresult-dissipation rr) 1e-10 "j2 fast diss"))
+           (eg (near (f64-vec-ref (pl/j2history-dgammas h) i) (pl/j2returnresult-dgamma rr) 1e-11 "j2 fast dg")))
+      (j2-ref-check mat (pl/j2returnresult-state rr) eps h (fx+ i 1) n (maxf mx (maxf es (maxf et (maxf ed eg))))))))
+
+;; Step-by-step reference check comparing mat-visco-history against repeated mat-visco-step calls.
+(def- visco-ref-check ((pm vi/PronyModel) (st vi/ViscoState) (eps f64-vec) (dts f64-vec)
+                       (h vi/ViscoHistory) (i i64) (n i64) (mx f64)) -> f64
+  (if (fx>= i n)
+    (let* ((sf (vi/viscohistory-final-state h))
+           (d0 (vnear (vi/viscostate-s0 sf) (vi/viscostate-s0 st) 1e-11 t 0 0.0 "visco fast s0"))
+           (db (vnear (vi/viscostate-branches sf) (vi/viscostate-branches st) 1e-11 t 0 0.0 "visco fast br")))
+      (maxf mx (maxf d0 db)))
+    (let* ((so (fx* i 6)) (to (fx* i 36))
+           (ev (fvec (f64-vec-ref eps so) (f64-vec-ref eps (fx+ so 1)) (f64-vec-ref eps (fx+ so 2))
+                     (f64-vec-ref eps (fx+ so 3)) (f64-vec-ref eps (fx+ so 4)) (f64-vec-ref eps (fx+ so 5))))
+           (rr (ok (vi/mat-visco-step pm st ev (f64-vec-ref dts i))))
+           (s-h (f64-sub (vi/viscohistory-stresses h) so (fx+ so 6)))
+           (t-h (f64-sub (vi/viscohistory-tangents h) to (fx+ to 36)))
+           (es (vnear s-h (vi/viscostepresult-stress rr) 1e-11 t 0 0.0 "visco fast sig"))
+           (et (vnear t-h (vi/viscostepresult-tangent rr) 1e-11 t 0 0.0 "visco fast tan"))
+           (ed (near (f64-vec-ref (vi/viscohistory-dissipations h) i) (vi/viscostepresult-dissipation rr) 1e-11 "visco fast diss")))
+      (visco-ref-check pm (vi/viscostepresult-state rr) eps dts h (fx+ i 1) n (maxf mx (maxf es (maxf et ed)))))))
+
+;; Build n packed 3x3 deformation gradients mixing diagonal, repeated-eigenvalue, and rotated shear states.
+(def- build-ogden-batch ((i i64) (n i64) (out !f64-vec)) -> f64-vec
+  (if (fx>= i n) out
+    (let* ((o (fx* i 9))
+           (u (f64* 0.03 (f64 (fx+ 1 (fxmod i 7)))))
+           (f9 (case (fxmod i 4)
+                 ((0) (fvec (f64+ 1.0 u) 0.0 0.0 0.0 (f64+ 1.0 u) 0.0 0.0 0.0 (f64/ 1.0 (f64* (f64+ 1.0 u) (f64+ 1.0 u)))))
+                 ((1) (fvec 1.15 0.0 0.0 0.0 1.15 0.0 0.0 0.0 1.15))
+                 ((2) (fvec (f64+ 1.05 u) (f64* 0.3 u) (f64* -0.15 u) (f64* 0.2 u) (f64- 0.98 (f64* 0.4 u)) (f64* 0.25 u)
+                            (f64* -0.1 u) (f64* 0.15 u) (f64+ 1.02 (f64* 0.2 u))))
+                 (t (fvec 1.3 0.25 -0.1 -0.15 0.85 0.2 0.1 -0.12 0.95)))))
+      (build-ogden-batch (fx+ i 1) n
+        (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set out
+          o (f64-vec-ref f9 0)) (fx+ o 1) (f64-vec-ref f9 1)) (fx+ o 2) (f64-vec-ref f9 2))
+          (fx+ o 3) (f64-vec-ref f9 3)) (fx+ o 4) (f64-vec-ref f9 4)) (fx+ o 5) (f64-vec-ref f9 5))
+          (fx+ o 6) (f64-vec-ref f9 6)) (fx+ o 7) (f64-vec-ref f9 7)) (fx+ o 8) (f64-vec-ref f9 8))))))
+
+;; Compare every point of an Ogden HyperBatch against single-point mat-hyper-eval across tile boundaries.
+(def- ogden-batch-check ((og hy/HyperModel) (fs f64-vec) (bt hy/HyperBatch) (i i64) (n i64) (mx f64)) -> f64
+  (if (fx>= i n) mx
+    (let* ((o9 (fx* i 9)) (o6 (fx* i 6)) (o36 (fx* i 36))
+           (f9 (f64-sub fs o9 (fx+ o9 9)))
+           (rr (ok (hy/mat-hyper-eval og f9)))
+           (ep (near (f64-vec-ref (hy/hyperbatch-psi bt) i) (hy/hyperresult-psi rr) 1e-12 "ogden bat psi"))
+           (ek (vnear (f64-sub (hy/hyperbatch-pk2 bt) o6 (fx+ o6 6)) (hy/hyperresult-pk2 rr) 1e-12 t 0 0.0 "ogden bat pk2"))
+           (ec (vnear (f64-sub (hy/hyperbatch-cauchy bt) o6 (fx+ o6 6)) (hy/hyperresult-cauchy rr) 1e-12 t 0 0.0 "ogden bat cau"))
+           (et (vnear (f64-sub (hy/hyperbatch-tangent bt) o36 (fx+ o36 36)) (hy/hyperresult-tangent rr) 1e-11 t 0 0.0 "ogden bat tan")))
+      (ogden-batch-check og fs bt (fx+ i 1) n (maxf mx (maxf ep (maxf ek (maxf ec et))))))))
+
+;; Build cyclic multi-step strain paths exercising elastic skip, plastic loading, reversal, and tile boundaries.
+(def- build-cyclic-eps ((i i64) (n i64) (scale f64) (out !f64-vec)) -> f64-vec
+  (if (fx>= i n) out
+    (let* ((o (fx* i 6))
+           (ph (fxmod i 12))
+           (s (cond ((fx< ph 4) (f64* scale (f64 (fx+ ph 1))))
+                    ((fx< ph 8) (f64* scale (f64 (fx- 4 (fx- ph 3)))))
+                    (t (f64* scale (f64 (fx- 0 (fx- ph 7))))))))
+      (build-cyclic-eps (fx+ i 1) n scale
+        (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set out
+          o s) (fx+ o 1) (f64* -0.35 s)) (fx+ o 2) (f64* -0.3 s))
+          (fx+ o 3) (f64* 0.55 s)) (fx+ o 4) (f64* -0.25 s)) (fx+ o 5) (f64* 0.2 s))))))
+
+;; Build n dt values with u distinct positive values (plus optional dt=0 at index 0 and large dt/tau > 4 at index 3).
+(def- build-visco-dts ((i i64) (n i64) (u i64) (out !f64-vec)) -> f64-vec
+  (if (fx>= i n) out
+    (let ((dt (cond ((fx= i 0) 0.0)
+                    ((fx= i 3) 2.5)
+                    (t (f64* 0.01 (f64 (fx+ 1 (fxmod i u))))))))
+      (build-visco-dts (fx+ i 1) n u (f64-vec-set out i dt)))))
+
+;; Verify adversarial edge regressions: non-zero-trace J2 eps_p, overflow-trace rejection, stiff kinematic residual check,
+;; subnormal visco dt/tau decay accuracy, and non-deviatoric initial visco state parity.
+(def- test-adversarial-edge-parity ((lim hy/MatLimits)) -> str
+  (let* (;; M1a: J2 eps_p = [0, 0, 1e-10, 0, 0, 0] matches mat-j2-return on stress and preserves ep2.
+         (m-vaf (ok (pl/mat-j2-material 210000.0 0.3 250.0 1500.0 180.0 15.0 12000.0 60.0)))
+         (st-nt (ok (pl/mat-j2-state (fvec 0.0 0.0 1e-10 0.0 0.0 0.0) (f64-vec-make 6 0.0) 0.0)))
+         (e1 (fvec 1e-4 0.0 0.0 0.0 0.0 0.0))
+         (h-nt (ok (pl/mat-j2-history m-vaf st-nt e1 lim)))
+         (e-m1a (j2-ref-check m-vaf st-nt e1 h-nt 0 1 0.0))
+         (ep2-keep (near (f64-vec-ref (pl/j2state-eps-p (pl/j2history-final-state h-nt)) 2) 1e-10 1e-15 "m1 ep2 keep"))
+         ;; M1b: overflow trace [7e307, 7e307, 7e307, 0, 0, 0] must be rejected by mat-j2-state.
+         (m1b-err (err? (pl/mat-j2-state (fvec 7e307 7e307 7e307 0.0 0.0 0.0) (f64-vec-make 6 0.0) 0.0)))
+         ;; M2: stiff kinematic steel residual accuracy (a=0.006, C=630000, gamma=80).
+         (m-stiff (ok (pl/mat-j2-material 210000.0 0.3 252.0 0.0 126.0 16.0 630000.0 80.0)))
+         (e-stiff (fvec 0.006 -0.0018 -0.0018 0.003 0.0 0.0))
+         (h-stiff (ok (pl/mat-j2-history m-stiff (pl/mat-j2-state-zero) e-stiff lim)))
+         (e-m2 (j2-ref-check m-stiff (pl/mat-j2-state-zero) e-stiff h-stiff 0 1 0.0))
+         ;; M3: subnormal dt/tau (dt = 5e-324, tau = 1/3) matches mat-visco-step across 8 steps.
+         (pm1 (ok (vi/mat-prony-model 1000.0 2500.0 (fvec 0.5) (fvec (f64/ 1.0 3.0)) lim)))
+         (e8 (build-cyclic-eps 0 8 0.002 (f64-vec-make 48 0.0)))
+         (dt-sub (f64-vec-make 8 5e-324))
+         (vs0 (ok (vi/mat-visco-state-zero pm1)))
+         (h-sub (ok (vi/mat-visco-history pm1 vs0 e8 dt-sub lim)))
+         (e-m3 (visco-ref-check pm1 vs0 e8 dt-sub h-sub 0 8 0.0))
+         ;; M4: non-deviatoric initial visco branch state [1, 0, 0, 0, 0, 0] matches mat-visco-step on diss[0].
+         (pm-nd (ok (vi/mat-prony-model 1000.0 2500.0 (fvec 0.5) (fvec 1.0) lim)))
+         (vs-nd (ok (vi/mat-visco-state pm-nd (f64-vec-make 6 0.0) (fvec 1.0 0.0 0.0 0.0 0.0 0.0))))
+         (dt-nd (f64-vec-make 8 0.01))
+         (h-nd (ok (vi/mat-visco-history pm-nd vs-nd e8 dt-nd lim)))
+         (e-m4 (visco-ref-check pm-nd vs-nd e8 dt-nd h-nd 0 8 0.0)))
+    (if (and m1b-err (f64< e-m2 1e-11))
+      (cat " ADV_OK m1a=" (str (maxf e-m1a ep2-keep)) " m2=" (str e-m2) " m3=" (str e-m3) " m4=" (str e-m4))
+      (error (cat "Adversarial edge parity failed: m1b=" (str m1b-err) " m2=" (str e-m2))))))
+
+;; Verify tiled constitutive fast paths: 16-GP Ogden tiles, 32-step J2 HH4_R(0)/R-Newton/cold paths, and 64-step visco 5D/dedup paths.
+(def- test-fastpath-regressions () -> str
+  (let* ((lim (hy/mat-default-limits))
+         ;; 1. Ogden 3-term (16-GP tile + 3 remainder) and 4-term tiled batch parity.
+         (fs19 (build-ogden-batch 0 19 (f64-vec-make 171 0.0)))
+         (og3 (ok (hy/mat-ogden (fvec 0.63 0.012 -0.01) (fvec 1.3 5.0 -2.0) 12.0 lim)))
+         (og4 (ok (hy/mat-ogden (fvec 0.4 0.15 0.02 -0.01) (fvec 1.5 3.0 5.5 -2.0) 10.0 lim)))
+         (e-og3 (ogden-batch-check og3 fs19 (ok (hy/mat-hyper-eval-batch og3 fs19 lim)) 0 19 0.0))
+         (e-og4 (ogden-batch-check og4 fs19 (ok (hy/mat-hyper-eval-batch og4 fs19 lim)) 0 19 0.0))
+         ;; 2. J2 tiled history across 32-step boundary (n=35): Voce+AF, large ddg>=0.0625/0.125 fallback, and novoce (q=0).
+         (m-vaf (ok (pl/mat-j2-material 210000.0 0.3 250.0 1500.0 220.0 16.0 12000.0 80.0)))
+         (m-nov (ok (pl/mat-j2-material 210000.0 0.3 250.0 1500.0 0.0 0.0 12000.0 50.0)))
+         (st0 (pl/mat-j2-state-zero))
+         (e35 (build-cyclic-eps 0 35 0.0025 (f64-vec-make 210 0.0)))
+         (e-j2a (j2-ref-check m-vaf st0 e35 (ok (pl/mat-j2-history m-vaf st0 e35 lim)) 0 35 0.0))
+         (e-big (build-cyclic-eps 0 10 0.025 (f64-vec-make 60 0.0)))
+         (e-j2b (j2-ref-check m-vaf st0 e-big (ok (pl/mat-j2-history m-vaf st0 e-big lim)) 0 10 0.0))
+         (e-j2c (j2-ref-check m-nov st0 e35 (ok (pl/mat-j2-history m-nov st0 e35 lim)) 0 35 0.0))
+         ;; 3. Visco 64-step tiles (n=70), nonzero initial state, m0=1,2,3,5,7 (triple/pair/1), u=5,10,20, dt=0, dt/tau>4, bad dt in dedup-fill-7.
+         (e70 (build-cyclic-eps 0 70 0.0015 (f64-vec-make 420 0.0)))
+         (pm5 (ok (vi/mat-prony-model 1000.0 2500.0 (fvec 0.16 0.14 0.12 0.10 0.08) (fvec 0.005 0.02 0.08 0.35 1.5) lim)))
+         (pm7 (ok (vi/mat-prony-model 1000.0 2500.0 (fvec 0.12 0.11 0.10 0.09 0.08 0.07 0.06) (fvec 0.005 0.015 0.05 0.15 0.5 1.5 5.0) lim)))
+         (vs5 (vi/viscostepresult-state (ok (vi/mat-visco-step pm5 (ok (vi/mat-visco-state-zero pm5)) (fvec 0.002 -0.001 -0.001 0.001 0.0 0.0) 0.02))))
+         (vs7 (vi/viscostepresult-state (ok (vi/mat-visco-step pm7 (ok (vi/mat-visco-state-zero pm7)) (fvec 0.002 -0.001 -0.001 0.001 0.0 0.0) 0.02))))
+         (dt5 (build-visco-dts 0 70 5 (f64-vec-make 70 0.0)))
+         (dt10 (build-visco-dts 0 70 10 (f64-vec-make 70 0.0)))
+         (dt20 (build-visco-dts 0 70 20 (f64-vec-make 70 0.0)))
+         (e-v5 (visco-ref-check pm5 vs5 e70 dt5 (ok (vi/mat-visco-history pm5 vs5 e70 dt5 lim)) 0 70 0.0))
+         (e-v7a (visco-ref-check pm7 vs7 e70 dt10 (ok (vi/mat-visco-history pm7 vs7 e70 dt10 lim)) 0 70 0.0))
+         (e-v7b (visco-ref-check pm7 vs7 e70 dt20 (ok (vi/mat-visco-history pm7 vs7 e70 dt20 lim)) 0 70 0.0))
+         (dt-bad (f64-vec-set (f64-vec-scale dt5 1.0) 25 -0.001))
+         (bad-err (err? (vi/mat-visco-history pm5 vs5 e70 dt-bad lim)))
+         (adv (test-adversarial-edge-parity lim)))
+    (if (not bad-err)
+      (error "Expected Err for negative dt inside dedup-fill-7")
+      (cat "FASTPATH_REGRESS_OK og=" (str (maxf e-og3 e-og4))
+           " j2=" (str (maxf e-j2a (maxf e-j2b e-j2c)))
+           " vi=" (str (maxf e-v5 (maxf e-v7a e-v7b))) adv))))
+
 ;; Execute all three constitutive oracle suites plus review regressions for cross-target SHA-256 parity.
 (def main () -> str
   (cat (test-hyper) "\n" (test-plastic) "\n" (test-visco) "\n" (test-review-regressions)
-       "\n" (test-subnormal-and-j2-regressions) "\nMAT_CONSTIT_ORACLE_OK\nALL_TESTS_PASSED"))
+       "\n" (test-subnormal-and-j2-regressions) "\n" (test-fastpath-regressions)
+       "\nMAT_CONSTIT_ORACLE_OK\nALL_TESTS_PASSED"))

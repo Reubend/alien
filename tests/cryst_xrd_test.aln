@@ -259,6 +259,55 @@
       (cat (bits (f64-vec-ref au0 0)) ":" (bits (f64-vec-ref au0 1)) " " (bits (f64-vec-ref bs0 0)) ":" (bits (f64-vec-ref bs0 1)))
       (error "unexpected R-centered absence, tiny-occupancy, or near-backscatter peak merge result"))))
 
+;; Evaluates one scalar reference pseudo-Voigt sample directly for fast-path pattern verification.
+(def- ref-pvoigt ((ps (list x/CrystPeak)) (ang f64) (w f64) (eta f64) (acc f64)) -> f64
+  (if (null ps) acc
+    (let* ((d (ok (x/cryst-peak-data (car ps))))
+           (u (f64* (f64/ (f64- ang (f64-vec-ref d 0)) w) (f64/ (f64- ang (f64-vec-ref d 0)) w)))
+           (ga (f64/ (f64* (f64- 1.0 eta) 0.9394372786996513) w))
+           (lo (f64/ (f64* eta 0.6366197723675814) w))
+           (gv (f64* ga (q/exp (f64* -2.772588722239781 u))))
+           (lv (f64/ lo (f64+ 1.0 (f64* 4.0 u)))))
+      (ref-pvoigt (cdr ps) ang w eta (f64+ acc (f64* (f64-vec-ref d 1) (f64+ gv lv)))))))
+
+;; Builds m sites with distinct occupancies so nsp > 64 exercises the direct fallback enumeration path.
+(def- many-sp-sites ((i i64) (m i64) (acc (list x/CrystSite))) -> (list x/CrystSite)
+  (if (fx>= i m) acc
+    (many-sp-sites (fx+ i 1) m
+      (cons (ok (x/cryst-site 'Si 0.0 0.0 0.0 0.0 (f64* 0.01 (f64 (fx+ i 1))))) acc))))
+
+;; Verifies asymmetric triclinic multi-species peaks, direct fallback, empty/extreme widths, and pseudo-Voigt parity.
+(def- review-xrd-fastpaths ((lim l/CrystLimits)) -> str
+  (let* ((tri (ok (l/cryst-cell 4.3 5.1 6.2 1.18 1.32 1.41)))
+         (ms (list (ok (x/cryst-site 'Ti 0.11 0.23 0.37 0.4 0.9))
+                   (ok (x/cryst-site 'O 0.62 0.17 0.81 0.6 1.0))
+                   (ok (x/cryst-site 'Al 0.39 0.71 0.12 0.25 0.75))))
+         (tpks (ok (x/cryst-xrd-peaks tri ms 1.540598 15.0 70.0 lim)))
+         (cu5 (ok (l/cryst-bravais 'cubic 4.0 0.0 0.0 0.0 0.0 0.0)))
+         (dir-pks (ok (x/cryst-xrd-peaks cu5 (many-sp-sites 0 65 nil) 1.540598 20.0 60.0 lim)))
+         (pat-mix (ok (x/cryst-xrd-pattern tpks 10.0 0.05 600 0.18 0.35 lim)))
+         (pat-g (ok (x/cryst-xrd-pattern tpks 10.0 0.05 600 0.18 0.0 lim)))
+         (pat-l (ok (x/cryst-xrd-pattern tpks 10.0 0.05 600 0.18 1.0 lim)))
+         (pat-empty (ok (x/cryst-xrd-pattern nil 10.0 0.1 16 0.2 0.5 lim)))
+         (pat-1 (ok (x/cryst-xrd-pattern (list (car tpks)) 10.0 0.1 32 0.2 0.4 lim)))
+         (pat-2 (ok (x/cryst-xrd-pattern (list (nth 0 tpks) (nth 1 tpks)) 10.0 0.1 32 0.2 0.4 lim)))
+         (pat-wide (ok (x/cryst-xrd-pattern (list (car tpks)) 10.0 0.02 600 5.0 0.4 lim)))
+         (pat-tiny (ok (x/cryst-xrd-pattern (list (car tpks)) 10.0 0.1 16 1e-40 0.4 lim)))
+         (ref-mix (ref-pvoigt tpks (f64+ 10.0 (f64* 0.05 247.0)) 0.18 0.35 0.0))
+         (ref-g (ref-pvoigt tpks (f64+ 10.0 (f64* 0.05 247.0)) 0.18 0.0 0.0))
+         (ref-l (ref-pvoigt tpks (f64+ 10.0 (f64* 0.05 247.0)) 0.18 1.0 0.0))
+         (ref-w (ref-pvoigt (list (car tpks)) (f64+ 10.0 (f64* 0.02 311.0)) 5.0 0.4 0.0))
+         (c1 (relative "triclinic mixed pvoigt" (f64-vec-ref pat-mix 247) ref-mix 1e-12))
+         (c2 (relative "pure gaussian pvoigt" (f64-vec-ref pat-g 247) ref-g 1e-12))
+         (c3 (relative "pure lorentzian pvoigt" (f64-vec-ref pat-l 247) ref-l 1e-12))
+         (c4 (relative "wide fallback pvoigt" (f64-vec-ref pat-wide 311) ref-w 1e-12)))
+    (if (and (fx> (len tpks) 10) (fx>= (len dir-pks) 3) (f64= (f64-vec-ref pat-empty 0) 0.0)
+             (f64= (f64-vec-ref pat-empty 15) 0.0) (f64> (f64-vec-ref pat-1 0) 0.0)
+             (f64> (f64-vec-ref pat-2 0) 0.0) (q/finite? (f64-vec-ref pat-tiny 0))
+             (f64> (f64-vec-ref pat-tiny 0) 0.0))
+      (cat (bits c1) ":" (bits c2) ":" (bits c3) ":" (bits c4))
+      (error "unexpected xrd fast-path pattern result"))))
+
 ;; Runs every oracle and emits the underlying values, not just a fixed success string.
 (def main () -> str
   (let ((lim (l/cryst-default-limits)))
@@ -266,7 +315,7 @@
       (lattice-systems '(cubic tetragonal orthorhombic hexagonal rhombohedral monoclinic triclinic) "duality") "\n"
       (more-lattice lim) "\n" (powder lim) "\n" (bands lim) "\n" (delta-comb) "\n"
       (review-neutral) "\n" (review-lp) "\n" (review-cell) "\n" (review-obtuse-triclinic) "\n"
-      (review-xrd-edges lim) "\n" (review-reduction) "\n" (review-entropy) "\n"
+      (review-xrd-edges lim) "\n" (review-xrd-fastpaths lim) "\n" (review-reduction) "\n" (review-entropy) "\n"
       (debye '((0.0001 2.3378181848160585e-10 5.8445454620401462e-15 7.7927272827201950e-11)
         (0.001 2.3378181848160585e-7 5.8445454620401462e-11 7.7927272827201950e-8)
         (0.01 0.00023378181848160585 5.8445454620401462e-7 0.000077927272827201950)

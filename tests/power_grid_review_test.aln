@@ -256,7 +256,175 @@
              sing1 sing2 sing3)
       "faults:tiny/huge/mixed/high-Z/resonant/singular" (error "extreme fault regression"))))
 
-;; All nine named probes must complete for the cross-target transcript to pass.
+;; Sets complex entry (r, c) in packed n x n matrix v.
+(def- put-c ((v !f64-vec) (n i64) (r i64) (c i64) (re f64) (im f64)) -> !f64-vec
+  (let ((j (fxshl (fx+ (fx* r n) c) 1)))
+    (f64-vec-set (f64-vec-set v j re) (fx+ j 1) im)))
+
+;; Fills an n x n sparse ring+chord complex admittance matrix (asymmetric when asym? is t).
+(def- sparse-y-fill ((v !f64-vec) (i i64) (n i64) (dr f64) (di f64) (or0 f64) (oi0 f64) (asym? bool)) -> !f64-vec
+  (if (fx>= i n) v
+    (let* ((nx (fxmod (fx+ i 1) n)) (pr (fxmod (fx+ (fx- i 1) n) n))
+           (ch (fxmod (fx+ i 5) n)) (sh (if (and asym? (fx= (fxmod i 3) 0)) 0.35 0.0))
+           ((v1 !f64-vec) (put-c v n i i dr di))
+           ((v2 !f64-vec) (put-c v1 n i nx (f64+ or0 sh) oi0))
+           ((v3 !f64-vec) (put-c v2 n i pr (f64- or0 sh) oi0))
+           ((v4 !f64-vec) (if (or (fx= ch i) (fx= ch nx) (fx= ch pr)) v3
+                            (put-c v3 n i ch (f64* 0.5 or0) (f64* 0.5 oi0)))))
+      (sparse-y-fill v4 (fx+ i 1) n dr di or0 oi0 asym?))))
+
+;; Builds an n x n sparse diagonally dominant complex ring+chord admittance matrix (asymmetric when asym? is t).
+(def- sparse-y ((n i64) (diag-re f64) (diag-im f64) (off-re f64) (off-im f64) (asym? bool)) -> f64-vec
+  (sparse-y-fill (f64-vec-make (fxshl (fx* n n) 1) 0.0) 0 n diag-re diag-im off-re off-im asym?))
+
+;; Inner complex dot product for ||Y * Z - I|| entry (r, c).
+(def- yz-dot ((y f64-vec) (z f64-vec) (n i64) (r i64) (c i64) (k i64) (sr f64) (si f64)) -> f64
+  (if (fx>= k n)
+    (let* ((dr (f64- sr (if (fx= r c) 1.0 0.0)))
+           (ar (if (f64< dr 0.0) (f64- 0.0 dr) dr))
+           (ai (if (f64< si 0.0) (f64- 0.0 si) si)))
+      (if (f64> ar ai) ar ai))
+    (let* ((a (fxshl (fx+ (fx* r n) k) 1)) (b (fxshl (fx+ (fx* k n) c) 1))
+           (yr (f64-vec-ref y a)) (yi (f64-vec-ref y (fx+ a 1)))
+           (zr (f64-vec-ref z b)) (zi (f64-vec-ref z (fx+ b 1))))
+      (yz-dot y z n r c (fx+ k 1)
+        (f64+ sr (f64- (f64* yr zr) (f64* yi zi)))
+        (f64+ si (f64+ (f64* yr zi) (f64* yi zr)))))))
+
+;; Sweeps all cells of Y * Z - I returning the max-norm residual.
+(def- yz-sweep ((y f64-vec) (z f64-vec) (n i64) (r i64) (c i64) (mx f64)) -> f64
+  (cond
+    ((fx>= r n) mx)
+    ((fx>= c n) (yz-sweep y z n (fx+ r 1) 0 mx))
+    (t (let ((e (yz-dot y z n r c 0 0.0 0.0)))
+         (yz-sweep y z n r (fx+ c 1) (if (f64> e mx) e mx))))))
+
+;; Verifies max absolute difference between two equal-length f64-vecs.
+(def- max-diff ((a f64-vec) (b f64-vec) (i i64) (mx f64)) -> f64
+  (if (fx>= i (len a)) mx
+    (let* ((d (f64- (f64-vec-ref a i) (f64-vec-ref b i))) (ad (if (f64< d 0.0) (f64- 0.0 d) d)))
+      (max-diff a b (fx+ i 1) (if (f64> ad mx) ad mx)))))
+
+;; Builds endpoints for a 16-bus DC ring+chords graph.
+(def- dc-ends ((i i64) (n i64) (m i64) (acc (list int))) -> (vec int)
+  (if (fx>= i m) (apply vec (reverse acc))
+    (let ((a (if (fx< i n) i (fxmod (fx* (fx- i n) 3) n)))
+          (b (if (fx< i n) (fxmod (fx+ i 1) n) (fxmod (fx+ (fx* (fx- i n) 3) 5) n))))
+      (dc-ends (fx+ i 1) n m (cons b (cons a acc))))))
+
+;; Builds branch parameters for the 16-bus DC network (optional negative reactance on branch 17).
+(def- dc-br ((out !f64-vec) (i i64) (m i64) (negx? bool)) -> f64-vec
+  (if (fx>= i m) out
+    (let ((j (fx* i 6)) (x (if (and negx? (fx= i 17)) -0.45 (f64+ 0.1 (f64* 0.01 (f64 (fxmod i 5)))))))
+      (dc-br (f64-vec-set (f64-vec-set out (fx+ j 1) x) (fx+ j 3) 1.0) (fx+ i 1) m negx?))))
+
+;; Sums incident PTDF flows at bus 1 to verify KCL = 1.0.
+(def- dc-kcl ((pt f64-vec) (es (vec int)) (i i64) (n i64) (m i64) (acc f64)) -> f64
+  (if (fx>= i m) acc
+    (let ((a (at es (fxshl i 1))) (b (at es (fx+ (fxshl i 1) 1)))
+          (f (f64-vec-ref pt (fx+ (fx* i n) 1))))
+      (dc-kcl pt es (fx+ i 1) n m (cond ((= a 1) (f64+ acc f)) ((= b 1) (f64- acc f)) (t acc))))))
+
+;; Exercises 16-bus DC PTDF/LODF on both SPD AMD Cholesky+Takahashi (negx?=nil) and negative-X dense fallback (negx?=t).
+(def- dc-net-check ((negx? bool) (lim c/PowerLimits)) -> bool
+  (let* ((n 16) (m 22)
+         (es (dc-ends 0 n m nil)) (br (dc-br (f64-vec-make (fx* m 6) 0.0) 0 m negx?))
+         (pt (ok (dc/power-ptdf n 0 es br lim) "sparse PTDF"))
+         (ld (ok (dc/power-lodf n 0 es br lim) "sparse LODF")))
+    (and (near (dc-kcl pt es 0 n m 0.0) 1.0 1e-12 "DC PTDF KCL") (fx= (len (dc/powerlodf-factors ld)) (fx* m m)))))
+
+;; Builds bus kinds for a 40-bus AC NR test case (slack + PV + PQ).
+(def- ac40-kinds ((i i64) (n i64) (acc (list int))) -> (vec int)
+  (if (fx>= i n) (apply vec (reverse acc))
+    (ac40-kinds (fx+ i 1) n (cons (cond ((fx= i 0) 2) ((fx= (fxmod i 11) 0) 1) (t 0)) acc))))
+
+;; Builds bus table for the 40-bus AC NR test case.
+(def- ac40-buses ((out !f64-vec) (i i64) (n i64)) -> f64-vec
+  (if (fx>= i n) out
+    (let* ((j (fx* i 9)) (ref (fx= i 0)) (pv (and (not ref) (fx= (fxmod i 11) 0)))
+           (p (cond (ref 0.0) (pv 0.06) (t -0.025))) (q (if (or ref pv) 0.0 -0.008))
+           (v (cond (ref 1.02) (pv 1.01) (t 1.0)))
+           ((w !f64-vec) (f64-vec-set (f64-vec-set (f64-vec-set out j p) (fx+ j 1) q) (fx+ j 2) v)))
+      (ac40-buses (f64-vec-set (f64-vec-set w (fx+ j 7) -1.0) (fx+ j 8) 1.0) (fx+ i 1) n))))
+
+;; Builds endpoints for the 40-bus AC NR ring+chords network.
+(def- ac40-ends ((i i64) (n i64) (m i64) (acc (list int))) -> (vec int)
+  (if (fx>= i m) (apply vec (reverse acc))
+    (let ((a (if (fx< i n) i (fxmod (fx* (fx- i n) 5) n)))
+          (b (if (fx< i n) (fxmod (fx+ i 1) n) (fxmod (fx+ (fx* (fx- i n) 5) 9) n))))
+      (ac40-ends (fx+ i 1) n m (cons b (cons a acc))))))
+
+;; Builds branches with off-nominal taps and phase-shifting transformers for the 40-bus AC NR case.
+(def- ac40-lines ((out !f64-vec) (i i64) (m i64)) -> f64-vec
+  (if (fx>= i m) out
+    (let* ((j (fx* i 6)) (tau (if (fx= (fxmod i 13) 0) 1.02 1.0))
+           (phi (if (fx= (fxmod i 17) 0) 0.015 0.0)))
+      (ac40-lines (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set out j 0.012)
+                    (fx+ j 1) 0.12) (fx+ j 2) 0.002) (fx+ j 3) tau) (fx+ j 4) phi) (fx+ i 1) m))))
+
+;; Verifies sparse Bus-AMD AC NR (n=40, bw>2) with PV buses, taps, and phase shifters converges cleanly.
+(def- ac-sparse-40 ((lim c/PowerLimits)) -> bool
+  (let* ((n 40) (m 56)
+         (r (ok (ac/power-ac-nr (ac40-kinds 0 n nil) (ac40-buses (f64-vec-make (fx* n 9) 0.0) 0 n)
+                  (ac40-ends 0 n m nil) (ac40-lines (f64-vec-make (fx* m 6) 0.0) 0 m) t 1e-12 24 lim) "AC NR 40-bus")))
+    (and (> (ac/powerac-iterations r) 0) (f64< (ac/powerac-mismatch r) 1e-12))))
+
+;; Builds flat 1+j0 prefault profile of n buses.
+(def- flat-pref ((out !f64-vec) (i i64) (n i64)) -> f64-vec
+  (if (fx>= i n) out (flat-pref (f64-vec-set out (fxshl i 1) 1.0) (fx+ i 1) n)))
+
+;; Checks that sealed power-fault-solve-seq matches raw power-fault-solve for one fault mode.
+(def- seq-mode-eq ((m sym) (seq sc/PowerSequence) (pref f64-vec) (lim c/PowerLimits)) -> bool
+  (let* ((a (ok (sc/power-fault-solve-seq m 5 seq pref 0.01 0.03 lim) "seq mode"))
+         (b (ok (sc/power-fault-solve m 5 (sc/powersequence-zero seq)
+                  (sc/powersequence-pos seq) (sc/powersequence-neg seq) pref 0.01 0.03 lim) "raw mode")))
+    (and (f64< (max-diff (sc/powerfault-voltage a) (sc/powerfault-voltage b) 0 0.0) 1e-13)
+         (f64< (max-diff (sc/powerfault-current a) (sc/powerfault-current b) 0 0.0) 1e-13))))
+
+;; Covers H1 (purely imaginary diagonal 0-4j + real off-diag 1+0j on n=8/16 dynamic & static paths) and M1 (large same-sign 4e307/1e307).
+(def- sparse-edge-adversarial ((lim c/PowerLimits)) -> bool
+  (let* ((y8-im (sparse-y 8 0.0 -4.0 1.0 0.0 nil))
+         (seq8 (ok (sc/power-sequence-zbus 8 y8-im y8-im y8-im lim) "pure-im n=8"))
+         (e8z (yz-sweep y8-im (sc/powersequence-zero seq8) 8 0 0 0.0))
+         (e8p (yz-sweep y8-im (sc/powersequence-pos seq8) 8 0 0 0.0))
+         (y16-im (sparse-y 16 0.0 -4.0 1.0 0.0 nil))
+         (seq16 (ok (sc/power-sequence-zbus 16 y16-im y16-im y16-im lim) "pure-im n=16"))
+         (e16p (yz-sweep y16-im (sc/powersequence-pos seq16) 16 0 0 0.0))
+         (y8-hi (sparse-y 8 4.0e307 0.0 1.0e307 0.0 nil))
+         (seq-hi (ok (sc/power-sequence-zbus 8 y8-hi y8-hi y8-hi lim) "same-sign 4e307"))
+         (e-hi (yz-sweep y8-hi (sc/powersequence-pos seq-hi) 8 0 0 0.0)))
+    (and (f64< e8z 1e-12) (f64< e8p 1e-12) (f64< e16p 1e-12) (f64< e-hi 1e-12))))
+
+;; Covers Stage-1 static-symbolic swap fallback, extreme-scale dual-AVX2 zdiv-part, asymmetric seq parity, n=65 unmasked,
+;; DC SPD Cholesky + negative-X fallback, 40-bus Bus-AMD sparse AC NR, and adversarial pure-im / overflow-sum checks.
+(def sparse-fastpaths () -> str
+  (let* ((lim (c/power-default-limits))
+         (y0 (sparse-y 12 8.0 -12.0 -1.0 2.0 nil))
+         (y1-swap (put-c (sparse-y-fill (f64-vec-make (fxshl 144 1) 0.0) 0 12 8.0 -12.0 -1.0 2.0 nil) 12 2 2 1e-4 -1e-4))
+         (y2 (sparse-y 12 9.0 -11.0 -0.9 1.8 nil))
+         (seq-sw (ok (sc/power-sequence-zbus 12 y0 y1-swap y2 lim) "static-swap zbus"))
+         (e-sw1 (yz-sweep y1-swap (sc/powersequence-pos seq-sw) 12 0 0 0.0))
+         (e-sw2 (yz-sweep y2 (sc/powersequence-neg seq-sw) 12 0 0 0.0))
+         (y-big (f64-vec-scale y0 1.0e200)) (y-tiny (f64-vec-scale y0 1.0e-200))
+         (seq-ex (ok (sc/power-sequence-zbus 12 y-big y-big y-tiny lim) "extreme-dual zbus"))
+         (e-ex1 (yz-sweep y-big (sc/powersequence-pos seq-ex) 12 0 0 0.0))
+         (e-ex2 (yz-sweep y-tiny (sc/powersequence-neg seq-ex) 12 0 0 0.0))
+         (ya (sparse-y 16 8.0 -12.0 -1.0 2.0 t))
+         (seq-a (ok (sc/power-sequence-zbus 16 (f64-vec-scale ya 0.7) ya (f64-vec-scale ya 0.9) lim) "asym zbus"))
+         (e-ya (yz-sweep ya (sc/powersequence-pos seq-a) 16 0 0 0.0))
+         (pref16 (flat-pref (f64-vec-make 32 0.0) 0 16))
+         (y65 (sparse-y 65 8.0 -12.0 -1.0 2.0 nil))
+         (seq65 (ok (sc/power-sequence-zbus 65 y65 y65 y65 lim) "n=65 unmasked zbus"))
+         (e65 (yz-sweep y65 (sc/powersequence-pos seq65) 65 0 0 0.0)))
+    (if (and (f64< e-sw1 1e-12) (f64< e-sw2 1e-12) (f64< e-ex1 1e-12) (f64< e-ex2 1e-12) (f64< e-ya 1e-12)
+             (seq-mode-eq 'three-phase seq-a pref16 lim) (seq-mode-eq 'slg seq-a pref16 lim)
+             (seq-mode-eq 'll seq-a pref16 lim) (seq-mode-eq 'dlg seq-a pref16 lim)
+             (f64< e65 1e-12) (dc-net-check nil lim) (dc-net-check t lim) (ac-sparse-40 lim)
+             (sparse-edge-adversarial lim))
+      "fastpaths:swap/extreme/asym/n65/dc/ac40/adv"
+      (error (cat "sparse-fastpaths regression: sw=" (str e-sw1) " ex=" (str e-ex1) " e65=" (str e65))))))
+
+;; All ten named probes must complete for the cross-target transcript to pass.
 (def main () -> str
   (cat (passive) " " (scaled) " " (full-rank) " " (pinned-bounds) " " (ungrounded) " " (floating-zero) " " (stiff-tie)
-    " " (avr) " " (extreme-faults) " ALL_TESTS_PASSED"))
+    " " (avr) " " (extreme-faults) " " (sparse-fastpaths) " ALL_TESTS_PASSED"))

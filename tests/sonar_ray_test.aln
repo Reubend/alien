@@ -300,6 +300,46 @@
       (cons (and ok-vals mid-cleared short-fail zero-fail wrap-fail)
             "sonar-seawater-batch-into parity and fail-closed rejection\n"))))
 
+;; Computes max endpoint discrepancy between one fan row and a scalar sonar-ray-trace reference.
+(def- fan-row-err ((fan f64-vec) (row i64) (tr f64-vec)) -> f64
+  (let* ((off (fx* row 10)) (e (fx- (len tr) 9))
+         (ez (absf (f64- (at fan (fx+ off 2)) (at tr (fx+ e 1)))))
+         (et (absf (f64- (at fan (fx+ off 6)) (at tr (fx+ e 5)))))
+         (ej (f64/ (absf (f64- (at fan (fx+ off 7)) (at tr (fx+ e 6))))
+               (maxerr 1.0 (absf (at tr (fx+ e 6)))))))
+    (maxerr ez (maxerr et ej))))
+
+;; Verifies march-xi fast path (interior, folded symmetric/asymmetric turns, return-leg receiver, handoff, step limits) against sonar-ray-trace.
+(def- review-fan-fastpath ((b ray/SonarBottom) (l ssp/SonarLimits)) -> Report
+  (let* ((pf (packed 0.0 1540.0 250.0 1520.0 500.0 1500.0 750.0 1518.0 1000.0 1545.0))
+         (flat-mid (packed 0.0 1520.0 100.0 1500.0 200.0 1500.0 300.0 1525.0))
+         (angs (packed -0.22 -0.05 -1e-9 0.0 1e-9 0.05 0.14 0.22)))
+    (expect ((fan (ray/sonar-ray-fan pf b 400.0 angs 12000.0 256 l))
+             (t0 (ray/sonar-ray-trace pf b 400.0 -0.22 12000.0 256 l))
+             (t1 (ray/sonar-ray-trace pf b 400.0 -0.05 12000.0 256 l))
+             (t2 (ray/sonar-ray-trace pf b 400.0 -1e-9 12000.0 256 l))
+             (t3 (ray/sonar-ray-trace pf b 400.0 0.0 12000.0 256 l))
+             (t6 (ray/sonar-ray-trace pf b 400.0 0.14 12000.0 256 l))
+             (t7 (ray/sonar-ray-trace pf b 400.0 0.22 12000.0 256 l))
+             (fm-fan (ray/sonar-ray-fan flat-mid b 150.0 (packed -0.15 0.0 0.15) 900.0 64 l))
+             (fm-tr (ray/sonar-ray-trace flat-mid b 150.0 0.15 900.0 64 l)))
+      (let* ((err (maxerr (fan-row-err fan 0 t0) (maxerr (fan-row-err fan 1 t1)
+                    (maxerr (fan-row-err fan 2 t2) (maxerr (fan-row-err fan 3 t3)
+                      (maxerr (fan-row-err fan 6 t6) (fan-row-err fan 7 t7)))))))
+             (fme (fx- (len fm-tr) 9))
+             (err-fm (maxerr (absf (f64- (at fm-fan 22) (at fm-tr (fx+ fme 1))))
+                             (absf (f64- (at fm-fan 26) (at fm-tr (fx+ fme 5))))))
+             (lim1-ok (r/err-p (ray/sonar-ray-fan pf b 400.0 (packed 0.05) 12000.0 1 l)))
+             (lim2-ok (r/err-p (ray/sonar-ray-fan pf b 400.0 (packed 0.05) 12000.0 2 l)))
+             (steep-pf (packed 0.0 1000.0 10.0 2200.0))
+             (steep-ok (match (ray/sonar-ray-fan steep-pf b 2.0 (packed 0.5) 20.0 32 l)
+                         ((r/Ok sv) (match (ray/sonar-ray-trace steep-pf b 2.0 0.5 20.0 32 l)
+                                      ((r/Ok st) (f64< (absf (f64- (at sv 2) (at st (fx- (len st) 8)))) 1e-11))
+                                      ((r/Err _e) nil)))
+                         ((r/Err _e) nil))))
+        (cons (and (f64< err 1e-10) (f64< err-fm 1e-10) lim1-ok lim2-ok steep-ok)
+              (cat "fan fast-path parity err=" (str err) " fm=" (str err-fm) "\n"))))))
+
 ;; Tag each numerical review condition independently, including both eigenray subcases.
 (def- review ((b ray/SonarBottom) (l ssp/SonarLimits)) -> Report
   (reports (list (review-case "review/1 Del Grosso cubic" (review-del))
@@ -308,7 +348,8 @@
                  (review-case "review/3 boundary grazing" (review-grazing b l))
                  (review-case "review/4 low-density Pekeris" (review-density l))
                  (review-case "review/5 deep bounce stack" (review-bounce-stack b l))
-                 (review-case "review/6 seawater batch into" (review-seawater-batch)))))
+                 (review-case "review/6 seawater batch into" (review-seawater-batch))
+                 (review-case "review/7 fan fast-path parity" (review-fan-fastpath b l)))))
 
 ;; Print a deterministic report only after every independent numerical gate passes.
 (def main () -> str
