@@ -2317,7 +2317,7 @@
                (call-void "rt_w1f_u8_swizzle4_sw" (+ dp (shl done 2)) (+ sp (shl done 2)) perm (- cnt done)))
              (ret dst)))))))
 
-;; Zero-copy 16-row VP8 fancy YUV420->RGBA8 strip into `mut-bytes` (`flt=10, bpp=15`).
+;; Zero-copy 16-row VP8 fancy/nearest YUV420->RGBA8 strip into `mut-bytes` (`flt=10, bpp=15`, bit 18 = no_fancy).
 (def- xa-air-rt-w1f-mb-vp8-fancy-routine ()
   '(routine "rt_mut_bytes_vp8_fancy_strip"
      ((dst val) (dbase i64) (dlen i64) (doff i64) (rbase i64) (rlen i64) (roff i64)
@@ -2325,6 +2325,7 @@
      (attrs noguard)
      (let* ((slot i64 (and roff 255)) (rend i64 (and (shr roff 8) 255))
             (hnext i64 (and (shr roff 16) 1)) (htop i64 (and (shr roff 17) 1))
+            (nf i64 (and (shr roff 18) 1))
             (yst i64 (shr roff 24)) (uvst i64 poff))
        (if (or (< roff 0) (< rb 1) (> rb 16384) (< yst rb) (> yst 32768) (< uvst (shr (+ rb 1) 1)) (> uvst 16384)
                (< slot 0) (> slot 1) (< rend 1) (> rend 16) (u> doff dlen))
@@ -2343,9 +2344,10 @@
              (let* ((dp_r i64 (+ dp_b (* r (shl rb 2))))
                     (yp_r i64 (+ yp_b (* r yst)))
                     (u0p i64 (+ uv_b (* (+ 1 (shr r 1)) uvst)))
-                    (dmode i64 (if (== (and r 1) 0)
-                                 (if (or (> r 0) (!= htop 0)) 2 0)
-                                 (if (or (< (+ r 1) rend) (!= hnext 0)) 1 0)))
+                    (dmode i64 (if (!= nf 0) 3
+                                 (if (== (and r 1) 0)
+                                   (if (or (> r 0) (!= htop 0)) 2 0)
+                                   (if (or (< (+ r 1) rend) (!= hnext 0)) 1 0))))
                     (u1p i64 (if (== dmode 1) (+ u0p uvst) (if (== dmode 2) (- u0p uvst) u0p)))
                     (v0p i64 (+ u0p v_off)) (v1p i64 (+ u1p v_off)) (done i64 0))
                (if (== use_avx 1)
@@ -2360,10 +2362,10 @@
                            (if (> hd 0) (set! done hd))))))
                (if (> done 0)
                  (let ((d2 i64 (if (> (+ done 2) rb) (- rb 2) done)))
-                   (call-void "rt_w1r5_vp8_fancy_dir_sw" dp_r yp_r u0p u1p v0p v1p rb 0 2)
+                   (call-void "rt_w1r5_vp8_fancy_dir_sw" dp_r yp_r u0p u1p v0p v1p rb 0 2 nf)
                    (if (< (+ d2 2) rb)
-                     (call-void "rt_w1r5_vp8_fancy_dir_sw" dp_r yp_r u0p u1p v0p v1p rb (+ d2 2) rb)))
-                 (call-void "rt_w1r5_vp8_fancy_dir_sw" dp_r yp_r u0p u1p v0p v1p rb 0 rb)))
+                     (call-void "rt_w1r5_vp8_fancy_dir_sw" dp_r yp_r u0p u1p v0p v1p rb (+ d2 2) rb nf)))
+                 (call-void "rt_w1r5_vp8_fancy_dir_sw" dp_r yp_r u0p u1p v0p v1p rb 0 rb nf)))
              (set! r (+ r 1)))
            (ret dst))))))
 
@@ -2617,15 +2619,15 @@
                            (let ((d2 i64 (if (> (+ done 2) w) (- w 2) done)))
                              (if (== mode 0)
                                (progn
-                                 (call-void "rt_w1r5_vp8_fancy_dir_sw" dp_r yp_r u0p u1p v0p v1p w 0 2)
+                                 (call-void "rt_w1r5_vp8_fancy_dir_sw" dp_r yp_r u0p u1p v0p v1p w 0 2 0)
                                  (if (< (+ d2 2) w)
-                                   (call-void "rt_w1r5_vp8_fancy_dir_sw" dp_r yp_r u0p u1p v0p v1p w (+ d2 2) w)))
+                                   (call-void "rt_w1r5_vp8_fancy_dir_sw" dp_r yp_r u0p u1p v0p v1p w (+ d2 2) w 0)))
                                (progn
                                  (call-void "rt_w1r5_color420_dir_sw" dp_r yp_r u0p u1p v0p v1p w 0 2)
                                  (if (< (+ d2 2) w)
                                    (call-void "rt_w1r5_color420_dir_sw" dp_r yp_r u0p u1p v0p v1p w (+ d2 2) w)))))
                            (if (== mode 0)
-                             (call-void "rt_w1r5_vp8_fancy_dir_sw" dp_r yp_r u0p u1p v0p v1p w 0 w)
+                             (call-void "rt_w1r5_vp8_fancy_dir_sw" dp_r yp_r u0p u1p v0p v1p w 0 w 0)
                              (call-void "rt_w1r5_color420_dir_sw" dp_r yp_r u0p u1p v0p v1p w 0 w))))
                        (set! r (+ r 1)))
                      (ret dst)))))))))))

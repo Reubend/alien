@@ -350,6 +350,8 @@
     "(export-c \"w_oob\" w-oob ((dst c-mut-bytes) (off i32)) -> i32 :on-error -66)\n"
     "(export-c \"w_swiz\" w-swiz ((src c-bytes) (dst c-mut-bytes) (cnt i32)) -> i32 :on-error -77)\n"
     "(export-c \"w_fmt\" w-fmt ((dst c-mut-bytes)) -> i32 :on-error -77)\n"
+    "(export-c \"w_i420\" w-i420 ((y c-bytes) (u c-bytes) (v c-bytes) (dst c-mut-bytes) (w i32) (h i32)) -> i32 :on-error -77)\n"
+    "(export-c \"w_v8s\" w-v8s ((y c-bytes) (uv c-bytes) (dst c-mut-bytes) (w i32) (meta i32) (uvst i32)) -> i32 :on-error -77)\n"
     "(def w-fill-set ((src str) (dst mut-bytes)) -> i64\n"
     "  (let* ((n (mut-bytes-len dst))\n"
     "         (_1 (mut-bytes-fill! dst 0 n 170))\n"
@@ -361,7 +363,11 @@
     "(def w-swiz ((src str) (dst mut-bytes) (cnt i64)) -> i64\n"
     "  (progn (mut-bytes-swizzle4! dst 0 src 0 1546 cnt) cnt))\n"
     "(def w-fmt ((dst mut-bytes)) -> i64\n"
-    "  (if (equal (format-sexp dst) \"#<mut-bytes>\") 1 -1))\n"))
+    "  (if (equal (format-sexp dst) \"#<mut-bytes>\") 1 -1))\n"
+    "(def w-i420 ((y str) (u str) (v str) (dst mut-bytes) (w i64) (h i64)) -> i64\n"
+    "  (progn (mut-bytes-yuv420-to-rgba! dst 0 y u v 0 0 0 (fxor w (fxshl h 16))) (mut-bytes-len dst)))\n"
+    "(def w-v8s ((y str) (uv str) (dst mut-bytes) (w i64) (meta i64) (uvst i64)) -> i64\n"
+    "  (progn (mut-bytes-color-conv! 10 15 dst 0 y meta uv uvst w) (mut-bytes-len dst)))\n"))
 
 ;; Node.js runner exercising Wasm32 `c-mut-bytes` exports live.
 (def- mb-wasm-mjs () -> str
@@ -388,6 +394,19 @@
     "const v2 = new Uint8Array(ex.memory.buffer, d2, 16);\n"
     "if (v2[0] !== 3 || v2[1] !== 2 || v2[2] !== 1 || v2[3] !== 4 || v2[12] !== 15) throw new Error('swiz bytes');\n"
     "if (ex.w_fmt(dp, 16) !== 1) throw new Error('w_fmt bad: ' + ex.w_fmt(dp, 16));\n"
+    "const yp = ex.alien_wasm_alloc(8), up = ex.alien_wasm_alloc(2), vp = ex.alien_wasm_alloc(2), d4 = ex.alien_wasm_alloc(32);\n"
+    "new Uint8Array(ex.memory.buffer, yp, 8).fill(128);\n"
+    "new Uint8Array(ex.memory.buffer, up, 2).set([128, 200]);\n"
+    "new Uint8Array(ex.memory.buffer, vp, 2).fill(128);\n"
+    "if (ex.w_i420(yp, 8, up, 2, vp, 2, d4, 32, 4, 2) !== 32) throw new Error('w_i420 rc');\n"
+    "const v4 = new Uint8Array(ex.memory.buffer, d4, 32);\n"
+    "if (v4[2] !== 130 || v4[6] !== 167 || v4[10] !== 239 || v4[14] !== 255 || v4[3] !== 255) throw new Error('w_i420 fancy mismatch: ' + [v4[2],v4[6],v4[10],v4[14]]);\n"
+    "const uvs = ex.alien_wasm_alloc(40), ds = ex.alien_wasm_alloc(32);\n"
+    "const uvv = new Uint8Array(ex.memory.buffer, uvs, 40); uvv.fill(128); uvv[3] = 200;\n"
+    "const meta_nf = (2 << 8) | 262144 | (4 << 24);\n"
+    "if (ex.w_v8s(yp, 8, uvs, 40, ds, 32, 4, meta_nf, 2) !== 32) throw new Error('w_v8s nf rc');\n"
+    "const vs = new Uint8Array(ex.memory.buffer, ds, 32);\n"
+    "if (vs[2] !== 130 || vs[6] !== 130 || vs[10] !== 255 || vs[14] !== 255) throw new Error('w_v8s nf mismatch: ' + vs[6]);\n"
     "console.log('MB_WASM_ALL_OK');\n"))
 
 ;; Alien source testing runtime type guards (def param, let, def return, lambda/def rt_tail_guard, and nested fix+mut-bytes).

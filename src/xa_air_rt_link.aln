@@ -1784,6 +1784,7 @@
              ((and (= k 7) has-b (= b 11)) "pal8_rows")
              ((and (= k 7) has-b) "media_row")
              ((= k 7) "media_ext")
+             ((and (= k 12) has-b (= b 4)) "alpha_splice")
              ((or (= k 8) (= k 12)) "media_row")
              ((and (= k 10) has-b (= b 11)) "color_strip420")
              ((and (= k 10) has-b (= b 15)) "vp8_fancy_strip")
