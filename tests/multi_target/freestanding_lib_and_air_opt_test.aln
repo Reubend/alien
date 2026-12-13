@@ -1420,6 +1420,42 @@
       (progn (print (cat "[PASS] AWFY R11 soundness: untag-cmp+tail-dup-36+i32-sext-shl (" (s/trim (at x2 1)) ")")) 0)
       (progn (print-err (cat "[FAIL] AWFY R11 soundness: r1=" (str (at r1 0)) " e1=" (at r1 2) " r2=" (str (at r2 0)) " x1=" (at x1 1) " x2=" (at x2 1))) 1))))
 
+;; AWFY R12 soundness suite: R12-1 (nested boxed-fixnum `val` `l.select` tree unboxing with negative/INT32 constants)
+;; and R12-2 (`nil`/truthy-only `val` merge-param unboxing — verifying `0` is truthy != `nil` in Alien Lisp!).
+(def run-awfy-r12-soundness-tests (work) -> i64 (!io !fs-ro !fs !exec)
+  (let* ((f-aln (cat work "/awfy_r12_snd.aln")) (f-o1 (cat work "/awfy_r12_snd_o1")) (f-o2 (cat work "/awfy_r12_snd_o2"))
+         (src (cat
+                ;; R12-1: nested conditional returning boxed fixnum constants (0, 1, 2, -1, -2147483648, 2147483647) merged & stored
+                "(def- pick-dir ((a i64) (b i64) (s i64) (m i64)) -> i64\n"
+                "  (if (fx= a m)\n"
+                "    (if (fx= b m) 0 (if (fx< s b) 1 0))\n"
+                "    (if (fx= b m)\n"
+                "      (if (fx< s a) 2 0)\n"
+                "      (if (fx> a b) (if (fx< s a) 2 0) (if (fx< s b) 1 0)))))\n"
+                "(def- pick-ext ((k i64)) -> i64\n"
+                "  (if (fx= k 0) -2147483648 (if (fx= k 1) 2147483647 (if (fx= k 2) -1 0))))\n"
+                ;; R12-2: merge of `t` / `nil` / `0` (truthy!) tested only for nilness
+                "(def- nil-merge ((x i64) (y i64)) -> i64\n"
+                "  (let ((flag (if (fx= x 0) nil (if (fx< x y) t (if (fx= x 9) 0 nil)))))\n"
+                "    (if flag 1 0)))\n"
+                "(def- run-all ((i i64) (acc i64)) -> i64\n"
+                "  (if (fx>= i 16) acc\n"
+                "    (let* ((d (pick-dir (fxand i 3) (fxand (fxshr i 2) 3) 2 1))\n"
+                "           (e (pick-ext (fxand i 3)))\n"
+                "           (n0 (nil-merge i 8)) (n1 (nil-merge 9 2)) (n2 (nil-merge 0 5)))\n"
+                "      (run-all (fx+ i 1) (fx+ acc (fx+ d (fx+ (fxand e 255) (fx+ (fx* n0 10) (fx+ (fx* n1 100) (fx* n2 1000))))))))))\n"
+                "(print (cat (str (run-all 0 0)) \",\" (str (pick-ext 0)) \",\" (str (pick-ext 1)) \",\" (str (nil-merge 9 0))))\n"))
+         (_ (write-file f-aln src))
+         (r1 (sh/exec-cmd (list "build/alien" "-O1" "--file" f-aln "--out-elf" f-o1) ""))
+         (r2 (sh/exec-cmd (list "build/alien" "-O2" "--verify-ir" "--file" f-aln "--out-elf" f-o2) ""))
+         (x1 (if (fx= (at r1 0) 0) (sh/exec-cmd (list f-o1) "") r1))
+         (x2 (if (fx= (at r2 0) 0) (sh/exec-cmd (list f-o2) "") r2))
+         (ok (and (fx= (at r1 0) 0) (fx= (at r2 0) 0) (fx= (at x1 0) 0) (fx= (at x2 0) 0)
+                  (equal (at x1 1) (at x2 1)))))
+    (if ok
+      (progn (print (cat "[PASS] AWFY R12 soundness: unbox-fix-sel+unbox-nil-mparam (" (s/trim (at x2 1)) ")")) 0)
+      (progn (print-err (cat "[FAIL] AWFY R12 soundness: r1=" (str (at r1 0)) " e1=" (at r1 2) " r2=" (str (at r2 0)) " x1=" (at x1 1) " x2=" (at x2 1))) 1))))
+
 (def xa-cli-main () -> i64 (!io !fs-ro !fs !exec)
   (let* ((work (sh/mktemp-dir "alien-fs-c3-"))
          (x1 (check-fs-obj "x86-64-linux" "dsp_signal" "examples/wasm_embedded/dsp_signal.aln" (cat work "/dsp_signal_x64.o") 1500))
@@ -1449,7 +1485,8 @@
          (raw12 (run-awfy-r9-soundness-tests work))
          (raw13 (run-awfy-r10-soundness-tests work))
          (raw14 (run-awfy-r11-soundness-tests work))
+         (raw15 (run-awfy-r12-soundness-tests work))
          (_ (sh/rm-rf work)))
-    (if (fx= (fx+ (fx+ (fx+ x1 x2) (fx+ x3 x4)) (fx+ (fx+ (fx+ a1 a2) (fx+ a3 a4)) (fx+ (fx+ rx ra) (fx+ (fx+ rn rc4) (fx+ (fx+ raw rru) (fx+ (fx+ raw2 raw3) (fx+ raw4 (fx+ raw5 (fx+ raw6 (fx+ raw7 (fx+ raw8 (fx+ raw9 (fx+ raw10 (fx+ raw11 (fx+ raw12 (fx+ raw13 raw14)))))))))))))))) 0)
+    (if (fx= (fx+ (fx+ (fx+ x1 x2) (fx+ x3 x4)) (fx+ (fx+ (fx+ a1 a2) (fx+ a3 a4)) (fx+ (fx+ rx ra) (fx+ (fx+ rn rc4) (fx+ (fx+ raw rru) (fx+ (fx+ raw2 raw3) (fx+ raw4 (fx+ raw5 (fx+ raw6 (fx+ raw7 (fx+ raw8 (fx+ raw9 (fx+ raw10 (fx+ raw11 (fx+ raw12 (fx+ raw13 (fx+ raw14 raw15))))))))))))))))) 0)
       (progn (print "[OK] freestanding_lib_and_air_opt_test: ALL PASSED") 0)
       1)))
