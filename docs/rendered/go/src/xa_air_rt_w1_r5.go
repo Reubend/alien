@@ -7626,7 +7626,50 @@ func xaAirRtW1r5JpegDecExtRoutine() any {
 								alSym("impl"),
 								[]any{alSym("wasm32"), []any{alSym("progn")}},
 								[]any{alSym("windows"), []any{alSym("progn")}},
-								[]any{alSym("aarch64"), []any{alSym("progn")}},
+								[]any{
+									alSym("aarch64"),
+									[]any{
+										alSym("if"),
+										[]any{alSym("!="), []any{alSym("and"), []any{alSym("call"), "rt_w1f_media_hw_flags"}, 4}, 0},
+										[]any{
+											alSym("progn"),
+											[]any{
+												alSym("store"),
+												alSym("i64"),
+												[]any{alSym("i64->ptr"), alSym("dp")},
+												[]any{alSym("+"), alSym("st_off"), 56},
+												alSym("send"),
+											},
+											[]any{
+												alSym("let"),
+												[]any{
+													[]any{
+														alSym("fbm"),
+														alSym("i64"),
+														[]any{
+															alSym("or"),
+															15,
+															[]any{
+																alSym("or"),
+																32,
+																[]any{alSym("or"), []any{alSym("shl"), alSym("pw"), 16}, []any{alSym("shl"), alSym("nmcu"), 40}},
+															},
+														},
+													},
+												},
+												[]any{
+													alSym("call-void"),
+													"rt_r5_png_unfilter_hw",
+													alSym("fbm"),
+													alSym("dp"),
+													alSym("rp"),
+													alSym("pp"),
+													alSym("st_off"),
+												},
+											},
+										},
+									},
+								},
 								[]any{
 									alSym("portable"),
 									[]any{

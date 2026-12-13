@@ -3111,7 +3111,22 @@ xa_air_rt_w1r5_jpeg_dec_ext_routine() ->
                                 impl,
                                 [wasm32, [progn]],
                                 [windows, [progn]],
-                                [aarch64, [progn]],
+                                [
+                                    aarch64,
+                                    [
+                                        'if',
+                                        ['!=', ['and', [call, "rt_w1f_media_hw_flags"], 4], 0],
+                                        [
+                                            progn,
+                                            [store, i64, ['i64->ptr', dp], ['+', st_off, 56], send],
+                                            [
+                                                'let',
+                                                [[fbm, i64, ['or', 15, ['or', 32, ['or', [shl, pw, 16], [shl, nmcu, 40]]]]]],
+                                                ['call-void', "rt_r5_png_unfilter_hw", fbm, dp, rp, pp, st_off]
+                                            ]
+                                        ]
+                                    ]
+                                ],
                                 [
                                     portable,
                                     [

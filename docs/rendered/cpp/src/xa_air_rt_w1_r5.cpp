@@ -8516,7 +8516,58 @@ template <typename C> inline auto al_reverse(const C& xs) {
                 al_sym("impl"),
                 sexp(al_sym("wasm32"), sexp(al_sym("progn"))),
                 sexp(al_sym("windows"), sexp(al_sym("progn"))),
-                sexp(al_sym("aarch64"), sexp(al_sym("progn"))),
+                sexp(
+                  al_sym("aarch64"),
+                  sexp(
+                    al_sym("if"),
+                    sexp(
+                      al_sym("!="),
+                      sexp(al_sym("and"), sexp(al_sym("call"), "rt_w1f_media_hw_flags"), int64_t{4}),
+                      int64_t{0}
+                    ),
+                    sexp(
+                      al_sym("progn"),
+                      sexp(
+                        al_sym("store"),
+                        al_sym("i64"),
+                        sexp(al_sym("i64->ptr"), al_sym("dp")),
+                        sexp(al_sym("+"), al_sym("st_off"), int64_t{56}),
+                        al_sym("send")
+                      ),
+                      sexp(
+                        al_sym("let"),
+                        sexp(
+                          sexp(
+                            al_sym("fbm"),
+                            al_sym("i64"),
+                            sexp(
+                              al_sym("or"),
+                              int64_t{15},
+                              sexp(
+                                al_sym("or"),
+                                int64_t{32},
+                                sexp(
+                                  al_sym("or"),
+                                  sexp(al_sym("shl"), al_sym("pw"), int64_t{16}),
+                                  sexp(al_sym("shl"), al_sym("nmcu"), int64_t{40})
+                                )
+                              )
+                            )
+                          )
+                        ),
+                        sexp(
+                          al_sym("call-void"),
+                          "rt_r5_png_unfilter_hw",
+                          al_sym("fbm"),
+                          al_sym("dp"),
+                          al_sym("rp"),
+                          al_sym("pp"),
+                          al_sym("st_off")
+                        )
+                      )
+                    )
+                  )
+                ),
                 sexp(
                   al_sym("portable"),
                   sexp(

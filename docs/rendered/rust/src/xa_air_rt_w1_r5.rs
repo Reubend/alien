@@ -6388,7 +6388,50 @@ fn xa_air_rt_w1r5_jpeg_dec_ext_routine() -> Val {
                                 sym("impl"),
                                 vec![sym("wasm32"), vec![sym("progn")]],
                                 vec![sym("windows"), vec![sym("progn")]],
-                                vec![sym("aarch64"), vec![sym("progn")]],
+                                vec![
+                                    sym("aarch64"),
+                                    vec![
+                                        sym("if"),
+                                        vec![sym("!="), vec![sym("and"), vec![sym("call"), "rt_w1f_media_hw_flags"], 4], 0],
+                                        vec![
+                                            sym("progn"),
+                                            vec![
+                                                sym("store"),
+                                                sym("i64"),
+                                                vec![sym("i64->ptr"), sym("dp")],
+                                                vec![sym("+"), sym("st_off"), 56],
+                                                sym("send")
+                                            ],
+                                            vec![
+                                                sym("let"),
+                                                vec![
+                                                    vec![
+                                                        sym("fbm"),
+                                                        sym("i64"),
+                                                        vec![
+                                                            sym("or"),
+                                                            15,
+                                                            vec![
+                                                                sym("or"),
+                                                                32,
+                                                                vec![sym("or"), vec![sym("shl"), sym("pw"), 16], vec![sym("shl"), sym("nmcu"), 40]]
+                                                            ]
+                                                        ]
+                                                    ]
+                                                ],
+                                                vec![
+                                                    sym("call-void"),
+                                                    "rt_r5_png_unfilter_hw",
+                                                    sym("fbm"),
+                                                    sym("dp"),
+                                                    sym("rp"),
+                                                    sym("pp"),
+                                                    sym("st_off")
+                                                ]
+                                            ]
+                                        ]
+                                    ]
+                                ],
                                 vec![
                                     sym("portable"),
                                     vec![

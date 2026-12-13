@@ -5061,7 +5061,32 @@ private fun xaAirRtW1r5JpegDecExtRoutine(): Any? {
                                 "impl",
                                 listOf("wasm32", listOf("progn")),
                                 listOf("windows", listOf("progn")),
-                                listOf("aarch64", listOf("progn")),
+                                listOf(
+                                    "aarch64",
+                                    listOf(
+                                        "if",
+                                        listOf("!=", listOf("and", listOf("call", "rt_w1f_media_hw_flags"), 4L), 0L),
+                                        listOf(
+                                            "progn",
+                                            listOf("store", "i64", listOf("i64->ptr", "dp"), listOf("+", "st_off", 56L), "send"),
+                                            listOf(
+                                                "let",
+                                                listOf(
+                                                    listOf(
+                                                        "fbm",
+                                                        "i64",
+                                                        listOf(
+                                                            "or",
+                                                            15L,
+                                                            listOf("or", 32L, listOf("or", listOf("shl", "pw", 16L), listOf("shl", "nmcu", 40L)))
+                                                        )
+                                                    )
+                                                ),
+                                                listOf("call-void", "rt_r5_png_unfilter_hw", "fbm", "dp", "rp", "pp", "st_off")
+                                            )
+                                        )
+                                    )
+                                ),
                                 listOf(
                                     "portable",
                                     listOf(

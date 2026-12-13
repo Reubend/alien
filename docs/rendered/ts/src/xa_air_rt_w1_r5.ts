@@ -5727,7 +5727,46 @@ function xaAirRtW1r5JpegDecExtRoutine(): unknown {
                 sym("impl"),
                 [sym("wasm32"), [sym("progn")]],
                 [sym("windows"), [sym("progn")]],
-                [sym("aarch64"), [sym("progn")]],
+                [
+                  sym("aarch64"),
+                  [
+                    sym("if"),
+                    [sym("!="), [sym("and"), [sym("call"), "rt_w1f_media_hw_flags"], 4n], 0n],
+                    [
+                      sym("progn"),
+                      [
+                        sym("store"),
+                        sym("i64"),
+                        [sym("i64->ptr"), sym("dp")],
+                        [sym("+"), sym("st_off"), 56n],
+                        sym("send")
+                      ],
+                      [
+                        sym("let"),
+                        [
+                          [
+                            sym("fbm"),
+                            sym("i64"),
+                            [
+                              sym("or"),
+                              15n,
+                              [sym("or"), 32n, [sym("or"), [sym("shl"), sym("pw"), 16n], [sym("shl"), sym("nmcu"), 40n]]]
+                            ]
+                          ]
+                        ],
+                        [
+                          sym("call-void"),
+                          "rt_r5_png_unfilter_hw",
+                          sym("fbm"),
+                          sym("dp"),
+                          sym("rp"),
+                          sym("pp"),
+                          sym("st_off")
+                        ]
+                      ]
+                    ]
+                  ]
+                ],
                 [
                   sym("portable"),
                   [
