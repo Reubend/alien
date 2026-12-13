@@ -438,15 +438,17 @@
         (drop-after-keys (cdr ks) (if (fx> k keep) (del m k) m) keep))))
 
   ;; Drop entries in [idx, hi] from log map directly when the span is small relative to |m|.
+  ;; Guard idx == hi before incrementing so hi = 2^60 - 1 cannot wrap idx to -2^60.
   (def- drop-after-dense ((m (map i64 WalEntry)) (idx i64) (hi i64)) -> (map i64 WalEntry)
     (if (fx> idx hi) m
-      (drop-after-dense (if (has m idx) (del m idx) m) (fx+ idx 1) hi)))
+      (let ((m1 (if (has m idx) (del m idx) m)))
+        (if (fx= idx hi) m1 (drop-after-dense m1 (fx+ idx 1) hi)))))
 
   ;; Drop entries with index > keep from m in O(min(hi - keep, |m|)) time.
   (def- drop-after ((m (map i64 WalEntry)) (keep i64) (hi i64)) -> (map i64 WalEntry)
     (cond
       ((fx<= hi keep) m)
-      ((fx<= (fx- hi keep) (len m)) (drop-after-dense m (fx+ keep 1) hi))
+      ((and (fx>= keep 0) (fx<= (fx- hi keep) (len m))) (drop-after-dense m (fx+ keep 1) hi))
       (t (drop-after-keys (map-keys m) m keep))))
 
   ;; Insert WalEntry list into log map, tracking max index.
@@ -653,16 +655,18 @@
       (collect-by-keys m (cdr ks) (cons (get m (car ks)) acc))))
 
   ;; Collect chronological WalEntry list for dense contiguous indices in [idx, hi] without sorting.
+  ;; Guard idx == hi before incrementing so hi = 2^60 - 1 cannot wrap idx to -2^60.
   (def- collect-post-snap-dense ((m (map i64 WalEntry)) (idx i64) (hi i64) (acc (list WalEntry))) -> (list WalEntry)
     (if (fx> idx hi)
       (reverse acc)
-      (collect-post-snap-dense m (fx+ idx 1) hi (if (has m idx) (cons (get m idx) acc) acc))))
+      (let ((acc1 (if (has m idx) (cons (get m idx) acc) acc)))
+        (if (fx= idx hi) (reverse acc1) (collect-post-snap-dense m (fx+ idx 1) hi acc1)))))
 
   ;; Collect chronological WalEntry list for indices > snap-idx: O(n) dense fast path, O(|m| log |m|) sparse fallback.
   (def- collect-post-snap ((m (map i64 WalEntry)) (snap-idx i64) (hi i64)) -> (list WalEntry)
     (cond
       ((or (fx<= hi snap-idx) (fx= (len m) 0)) nil)
-      ((fx<= (fx- hi snap-idx) (fx* 2 (len m))) (collect-post-snap-dense m (fx+ snap-idx 1) hi nil))
+      ((and (fx>= snap-idx 0) (fx<= (fx- hi snap-idx) (fx* 2 (len m)))) (collect-post-snap-dense m (fx+ snap-idx 1) hi nil))
       (t (collect-by-keys m (sort-i64s (post-snap-keys (map-keys m) snap-idx nil)) nil))))
 
   ;; Decode snap.bin bytes into #(snap-idx snap-term snap-voters snap-kv) or Err.

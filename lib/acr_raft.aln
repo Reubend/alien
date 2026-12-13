@@ -265,32 +265,30 @@
   (def raft-log-length ((st RaftNodeState)) -> i64
     (fx- (raftnodestate-last-index st) (raftnodestate-snapshot-index st)))
 
-  ;; Collect retained entries with indices in [from, to] into a chronological list.
+  ;; Collect retained entries with indices in [from, to] into a chronological list (wrap-safe).
   (def- log-range ((m (map i64 RaftLogEntry)) (from i64) (to i64)
                    (acc (list RaftLogEntry))) -> (list RaftLogEntry)
-    (if (fx< to from)
-      acc
-      (let ((entry (get-or m to nil)))
-        (log-range m from (fx- to 1) (if (null entry) acc (cons entry acc))))))
+    (if (fx< to from) acc
+      (let* ((e (get-or m to nil)) (acc1 (if (null e) acc (cons e acc))))
+        (if (fx= to from) acc1 (log-range m from (fx- to 1) acc1)))))
 
   ;; Return every retained entry of a replica as a chronological list (tests and inspection).
   (def raft-log-entries ((st RaftNodeState)) -> (list RaftLogEntry)
-    (log-range (raftnodestate-log st) (fx+ (raftnodestate-snapshot-index st) 1)
-      (raftnodestate-last-index st) nil))
+    (let ((snap (raftnodestate-snapshot-index st)) (last (raftnodestate-last-index st)))
+      (if (fx<= last snap) nil (log-range (raftnodestate-log st) (fx+ snap 1) last nil))))
 
-  ;; Copy retained entries in [from, to] into a fresh indexed map (faster than dropping a large prefix).
+  ;; Copy retained entries in [from, to] into a fresh indexed map (wrap-safe at 2^60 - 1).
   (def- log-copy-range ((src (map i64 RaftLogEntry)) (from i64) (to i64)
                         (acc (map i64 RaftLogEntry))) -> (map i64 RaftLogEntry)
-    (if (fx> from to)
-      acc
-      (log-copy-range src (fx+ from 1) to
-        (if (has src from) (put acc from (get src from)) acc))))
+    (if (fx> from to) acc
+      (let ((acc1 (if (has src from) (put acc from (get src from)) acc)))
+        (if (fx= from to) acc1 (log-copy-range src (fx+ from 1) to acc1)))))
 
-  ;; Remove every entry with index in [from, to] from the indexed log.
+  ;; Remove every entry with index in [from, to] from the indexed log (wrap-safe at 2^60 - 1).
   (def- log-drop-range ((m (map i64 RaftLogEntry)) (from i64) (to i64)) -> (map i64 RaftLogEntry)
-    (if (fx> from to)
-      m
-      (log-drop-range (if (has m from) (del m from) m) (fx+ from 1) to)))
+    (if (fx> from to) m
+      (let ((m1 (if (has m from) (del m from) m)))
+        (if (fx= from to) m1 (log-drop-range m1 (fx+ from 1) to)))))
 
   ;; Change the indexed log and its cached tail together, allocating just one state record.
   (def- st-with-log-tail ((st RaftNodeState) (log (map i64 RaftLogEntry)) (idx i64) (term i64)) -> RaftNodeState
@@ -392,10 +390,11 @@
   (def raft-apply-committed ((st RaftNodeState)) -> RaftNodeState
     (car (apply-collect st nil nil)))
 
-  ;; Evaluate RequestVote without effects, enforcing term, single-vote, and log freshness rules.
+  ;; Evaluate RequestVote without effects, enforcing term, single-vote, bounds, and log freshness rules.
   (def raft-request-vote ((st RaftNodeState) (candidate i64) (term i64)
                           (last-term i64) (last-index i64)) -> (pair RaftNodeState bool)
-    (if (fx< term (raftnodestate-term st))
+    (if (or (fx< term (raftnodestate-term st)) (fx< term 0) (fx>= term 1152921504606846974)
+            (fx< candidate 0) (fx< last-term 0) (fx< last-index 0) (fx>= last-index 1152921504606846974))
       (cons st nil)
       (let* ((st1 (step-down-if-higher st term))
              (vf (raftnodestate-voted-for st1))
@@ -417,14 +416,15 @@
                     (eq (raftnodestate-role st) 'candidate)
                     (fx= reply-term (raftnodestate-term st))))))
 
-  ;; Append a client command at last-index + 1 in the leader's current term (O(log n)).
+  ;; Append a client command at last-index + 1 in the leader's current term (O(log n), wrap-safe).
   (def raft-client-append ((st RaftNodeState) (cmd RaftCommand)) -> RaftNodeState
-    (let* ((idx (fx+ (raftnodestate-last-index st) 1))
-           (id (raftnodestate-id st))
-           (st1 (st-append st (make-raftlogentry (raftnodestate-term st) idx cmd))))
-      (raftnodestate-with-match-index
-        (raftnodestate-with-next-index st1 (put (raftnodestate-next-index st1) id (fx+ idx 1)))
-        (put (raftnodestate-match-index st1) id idx))))
+    (if (fx>= (raftnodestate-last-index st) 1152921504606846974) st
+      (let* ((idx (fx+ (raftnodestate-last-index st) 1))
+             (id (raftnodestate-id st))
+             (st1 (st-append st (make-raftlogentry (raftnodestate-term st) idx cmd))))
+        (raftnodestate-with-match-index
+          (raftnodestate-with-next-index st1 (put (raftnodestate-next-index st1) id (fx+ idx 1)))
+          (put (raftnodestate-match-index st1) id idx)))))
 
   ;; Promote a candidate: reset peer progress and append the current-term no-op entry so the
   ;; new leader commits an entry of its own term (Raft section 8; required by ReadIndex).
@@ -440,7 +440,7 @@
       (let* ((e (car entries))
              (i (raftlogentry-index e))
              (et (raftlogentry-term e)))
-        (if (or (not (fx= i expected-index)) (fx< et 0))
+        (if (or (not (fx= i expected-index)) (fx< et 0) (fx>= expected-index 1152921504606846974))
           nil
           (let ((snap (raftnodestate-snapshot-index st))
                 (last (raftnodestate-last-index st))
@@ -465,11 +465,12 @@
   (def raft-append-entries ((st RaftNodeState) (term i64) (prev-index i64)
                             (prev-term i64) (entries (list RaftLogEntry))
                             (leader-commit i64)) -> (pair RaftNodeState bool)
-    (if (fx< term (raftnodestate-term st))
+    (if (or (fx< term (raftnodestate-term st)) (fx>= term 1152921504606846974))
       (cons st nil)
       (let ((st1 (become-follower (step-down-if-higher st term))))
         (cond
-          ((or (fx< prev-index 0) (fx< prev-term 0) (fx> prev-index (raftnodestate-last-index st1)))
+          ((or (fx< prev-index 0) (fx>= prev-index 1152921504606846974)
+               (fx< prev-term 0) (fx> prev-index (raftnodestate-last-index st1)))
            (cons st1 nil))
           ((and (fx>= prev-index (raftnodestate-snapshot-index st1))
                 (not (fx= (raft-term-at st1 prev-index) prev-term)))
@@ -506,8 +507,8 @@
   (def raft-install-snapshot ((st RaftNodeState) (term i64)
                               (last-included-index i64) (last-included-term i64)
                               (snap-kv (map str str))) -> (pair RaftNodeState bool)
-    (if (or (fx< term (raftnodestate-term st))
-            (fx<= last-included-index 0)
+    (if (or (fx< term (raftnodestate-term st)) (fx>= term 1152921504606846974)
+            (fx<= last-included-index 0) (fx>= last-included-index 1152921504606846974)
             (fx< last-included-term 0))
       (cons st nil)
       (let ((st1 (become-follower (step-down-if-higher st term))))
@@ -835,7 +836,7 @@
       (t
        (let* ((old-next (get-or (raftnodestate-next-index st) peer (fx+ (raftnodestate-last-index st) 1)))
               (floor (fx+ (get-or (raftnodestate-match-index st) peer 0) 1))
-              (hinted (fx+ match-idx 1))
+              (hinted (cond ((fx< match-idx 0) 1) ((fx>= match-idx 1152921504606846974) 1152921504606846975) (t (fx+ match-idx 1))))
               (dec (if (fx< hinted (fx- old-next 1)) hinted (fx- old-next 1)))
               (next (if (fx> dec floor) dec floor)))
          (raftnodestate-with-next-index st
