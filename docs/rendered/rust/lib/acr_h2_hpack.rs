@@ -277,6 +277,8 @@ pub mod acr_h2_hpack {
                 cons(6, "PUSH_PROMISE frame too short")
             } else if (al_truthy(&(padded)) && (al_wrap((hdr + al_at(payload, 0))) > plen)) {
                 cons(1, "PUSH_PROMISE padding exceeds payload")
+            } else if (read_u31_be(payload, (if al_truthy(&(padded)) { 1 } else { 0 })) == 0) {
+                cons(1, "PUSH_PROMISE promised stream ID is 0")
             } else {
                 None
             }

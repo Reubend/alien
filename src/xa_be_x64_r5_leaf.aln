@@ -802,7 +802,11 @@
                (cmp-rr 14 13) (jcc "a" "Lr5p_inf_done")
                (mov-rm 6 3 0) (mov-rr 1 9) (shl-rcl 6) (or-rr 0 6)
                (mov-ri 1 63) (sub-rr 1 9) (shr-ri 1 3) (add-rr 3 1) (or-ri 9 56)))
-         (a1 (xa-r5x-inflate-lit-step (xa-r5x-inflate-lit-step (xa-r5x-inflate-lit-step a0 "Lr5p_inf_m0") "Lr5p_inf_m") "Lr5p_inf_m"))
+         ;; 4 unrolled branchless 1/2-lit steps (max 4*11=44<=56b, max 4*2+258+15=281<=288B slack!).
+         ;; Steps 0 & 1 enter Lr5p_inf_m0 directly (r9 >= 56-11 = 45 >= 44 -> skip refill check!).
+         (a1 (xa-r5x-inflate-lit-step (xa-r5x-inflate-lit-step
+               (xa-r5x-inflate-lit-step (xa-r5x-inflate-lit-step a0 "Lr5p_inf_m0") "Lr5p_inf_m0")
+               "Lr5p_inf_m") "Lr5p_inf_m"))
          (a5a (xa-asm a1
                (jmp "Lr5p_inf_lp")
                ;; Match / secondary / EOB / invalid path: Step 0 enters at Lr5p_inf_m0 (r9 ALREADY >= 56 >= 44 -> skip refill!).
@@ -853,9 +857,9 @@
          (a5d (xa-asm (xa-r5x-raw a5c '(70 15 183 84 84 16))
                 (and-rr 11 10)
                 (shr-ri 6 9) (and-ri 6 32767) (add-rr 6 11)
-                (cmp-ri 6 1) (jcc "b" "Lr5p_inf_done")
+                ;; Single unsigned dist check: 1 <= dist <= (out - base) iff (dist - 1) < (out - base)!
                 (mov-rm 10 4 0) (mov-rr 11 14) (sub-rr 11 10)
-                (cmp-rr 6 11) (jcc "a" "Lr5p_inf_done")
+                (sub-ri 6 1) (cmp-rr 6 11) (jcc "ae" "Lr5p_inf_done") (add-ri 6 1)
                 (mov-rr 1 7) (shr-rcl 0) (sub-rr 9 7)
                 (mov-rr 7 14) (add-rr 14 2)
                 (mov-rr 10 7) (sub-rr 10 6)
@@ -870,10 +874,7 @@
                 (jmp "Lr5p_inf_lp")
                 (label "Lr5p_inf_csmall")
                 (cmp-ri 6 1) (jcc "ne" "Lr5p_inf_cd2")
-                (movzx-rm8 11 10 0)
-                (mov-rr 1 11) (shl-ri 1 8) (or-rr 11 1)
-                (mov-rr 1 11) (shl-ri 1 16) (or-rr 11 1)
-                (mov-rr 1 11) (shl-ri 1 32) (or-rr 11 1)
+                (movzx-rm8 11 10 0) (mov-ri 1 72340172838076673) (imul-rr 11 1)
                 ;; Unconditional 16B SSE2 RLE store + 32B unrolled loop (out has 288B slack -> max overshoot 15B < 30B!).
                 (label "Lr5p_inf_rle") (movq-xr 0 11)))
          (a5e (xa-asm (xa-r5x-raw a5d '(102 15 108 192))

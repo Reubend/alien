@@ -270,6 +270,8 @@ def acr_h2_hpack__validate_h2_frame(frame: AcrH2Hpack__H2Frame) -> tuple[int, st
             return cons(6, "PUSH_PROMISE frame too short")
         elif (al_truthy(padded) and (al_wrap((hdr + al_at(payload, 0))) > plen)):
             return cons(1, "PUSH_PROMISE padding exceeds payload")
+        elif al_num_eq(acr_h2_hpack__read_u31_be(payload, (1 if al_truthy(padded) else 0)), 0):
+            return cons(1, "PUSH_PROMISE promised stream ID is 0")
         else:
             return None
     elif al_num_eq(ftype, 6):

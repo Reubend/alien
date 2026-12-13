@@ -1515,7 +1515,7 @@ function xaR5xInflateOnto(acc: unknown): unknown {
     addRr(3n, 1n),
     orRi(9n, 56n)
   );
-  const a1 = xaR5xInflateLitStep(xaR5xInflateLitStep(xaR5xInflateLitStep(a0, "Lr5p_inf_m0"), "Lr5p_inf_m"), "Lr5p_inf_m");
+  const a1 = xaR5xInflateLitStep(xaR5xInflateLitStep(xaR5xInflateLitStep(xaR5xInflateLitStep(a0, "Lr5p_inf_m0"), "Lr5p_inf_m0"), "Lr5p_inf_m"), "Lr5p_inf_m");
   const a5a = xaAsm(
     a1,
     jmp("Lr5p_inf_lp"),
@@ -1637,13 +1637,13 @@ function xaR5xInflateOnto(acc: unknown): unknown {
     shrRi(6n, 9n),
     andRi(6n, 32767n),
     addRr(6n, 11n),
-    cmpRi(6n, 1n),
-    jcc("b", "Lr5p_inf_done"),
     movRm(10n, 4n, 0n),
     movRr(11n, 14n),
     subRr(11n, 10n),
+    subRi(6n, 1n),
     cmpRr(6n, 11n),
-    jcc("a", "Lr5p_inf_done"),
+    jcc("ae", "Lr5p_inf_done"),
+    addRi(6n, 1n),
     movRr(1n, 7n),
     shrRcl(0n),
     subRr(9n, 7n),
@@ -1670,15 +1670,8 @@ function xaR5xInflateOnto(acc: unknown): unknown {
     cmpRi(6n, 1n),
     jcc("ne", "Lr5p_inf_cd2"),
     movzxRm8(11n, 10n, 0n),
-    movRr(1n, 11n),
-    shlRi(1n, 8n),
-    orRr(11n, 1n),
-    movRr(1n, 11n),
-    shlRi(1n, 16n),
-    orRr(11n, 1n),
-    movRr(1n, 11n),
-    shlRi(1n, 32n),
-    orRr(11n, 1n),
+    movRi(1n, 72340172838076673n),
+    imulRr(11n, 1n),
     label("Lr5p_inf_rle"),
     movqXr(0n, 11n)
   );

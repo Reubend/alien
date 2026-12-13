@@ -473,6 +473,8 @@ func validateH2Frame(frame H2Frame) *struct{ Head int64; Tail string } {
 			return alCons(6, "PUSH_PROMISE frame too short")
 		} else if (alTruthy(padded) && (alWrap((hdr + alAt(payload, 0))) > plen)) {
 			return alCons(1, "PUSH_PROMISE padding exceeds payload")
+		} else if (readU31Be(payload, func() any { if alTruthy(padded) { return 1 }; return 0 }()) == 0) {
+			return alCons(1, "PUSH_PROMISE promised stream ID is 0")
 		} else {
 			return nil
 		}

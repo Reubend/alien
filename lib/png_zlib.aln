@@ -111,14 +111,24 @@
   (def- hb-put-counts ((tab !i64-vec) (c i64-vec) (base i64) (l i64)) -> !i64-vec
     (if (fx> l 15) tab (hb-put-counts (i64-vec-set tab (fx+ base l) (i64-vec-ref c l)) c base (fx+ l 1))))
 
-  ;; Sorts coded symbols canonically into tab[sbase..].
-  (def- hb-sort ((lens i64-vec) (off i64) (n i64) (c i64-vec) (tab !i64-vec) (sbase i64) (l i64) (s i64) (j i64)) -> !i64-vec
-    (cond
-      ((fx> l 15) tab)
-      ((or (fx>= s n) (fx= (i64-vec-ref c l) 0)) (hb-sort lens off n c tab sbase (fx+ l 1) 0 j))
-      ((fx= (i64-vec-ref lens (fx+ off s)) l)
-       (hb-sort lens off n c (i64-vec-set tab (fx+ sbase j) s) sbase l (fx+ s 1) (fx+ j 1)))
-      (t (hb-sort lens off n c tab sbase l (fx+ s 1) j))))
+  ;; Computes per-length starting offsets in O(15) for single-pass O(N) canonical symbol bucket sort.
+  (def- hb-sort-offs ((c i64-vec) (l i64) (acc i64) (offs !i64-vec)) -> !i64-vec
+    (if (fx> l 15) offs
+      (hb-sort-offs c (fx+ l 1) (fx+ acc (i64-vec-ref c l)) (i64-vec-set offs l acc))))
+
+  ;; Single-pass O(N) scatter of coded symbols into tab[sbase + offs[len]++] preserving ascending symbol order.
+  (def- hb-sort-scan ((lens i64-vec) (off i64) (s i64) (n i64) (offs !i64-vec) (tab !i64-vec) (sbase i64)) -> !i64-vec
+    (if (fx>= s n) tab
+      (let ((l (i64-vec-ref lens (fx+ off s))))
+        (if (fx= l 0)
+          (hb-sort-scan lens off (fx+ s 1) n offs tab sbase)
+          (let ((j (i64-vec-ref offs l)))
+            (hb-sort-scan lens off (fx+ s 1) n (i64-vec-set offs l (fx+ j 1))
+                          (i64-vec-set tab (fx+ sbase j) s) sbase))))))
+
+  ;; Sorts coded symbols canonically into tab[sbase..] in O(N + 15) time (replaces O(15*N) rescan).
+  (def- hb-sort ((lens i64-vec) (off i64) (n i64) (c i64-vec) (tab !i64-vec) (sbase i64) (_l i64) (_s i64) (_j i64)) -> !i64-vec
+    (hb-sort-scan lens off 0 n (hb-sort-offs c 1 0 (i64-vec-make 16 0)) tab sbase))
 
   ;; Fills fast lookup slots k, k+step, ... < f with packed entry e.
   (def- hb-fill ((tab !i64-vec) (k i64) (step i64) (f i64) (e i64)) -> !i64-vec
@@ -1052,13 +1062,13 @@
   (struct StreamSpec (src str) (end i64) (expected i64) (h i64) (rb i64) (bpp i64) (ptab u8-vec) (win-cap i64))
 
   ;; Active Huffman block tables for streaming inflate (passed across flushes in stream-block).
-  (struct StreamHuff (lv i64-vec) (nlen i64) (ndist i64) (tab u8-vec) (fin bool))
+  ;; Active DEFLATE Huffman block state for streaming inflate+unfilter (caches lazy lt/dt across 20 KiB window flushes!).
+  (struct StreamHuff (lv i64-vec) (nlen i64) (ndist i64) (tab u8-vec) (fin bool) (lt i64-vec) (dt i64-vec))
 
-  ;; Strictly self-tail-recursive streaming window R5 flt=13 + EOB/tail loop (O(1) stack on Wasm32 --wasm-no-tail-call).
-  ;; Returns win with [pos, bb, bc, olen, st] at win[wcap..wcap+40) (st: 0=fallback, 1=EOB, 3=flush window into dst).
+  ;; Strictly self-tail-recursive streaming window R5 flt=13 + fast EOB/lit loop (O(1) stack on Wasm32 --wasm-no-tail-call).
+  ;; Returns win with [pos, bb, bc, olen, st] at win[wcap..wcap+40) (st: 0=fallback, 1=EOB, 3=flush, 4=slow-one).
   (def- stream-huff-run ((sp StreamSpec) (pos i64) (bb i64) (bc i64) (win !u8-vec)
-                         (olen i64) (adpos i64) (tot i64) (sh StreamHuff)
-                         (lt i64-vec) (dt i64-vec)) -> !u8-vec
+                         (olen i64) (adpos i64) (tot i64) (sh StreamHuff)) -> !u8-vec
     (let* ((end (streamspec-end sp))
            (src (streamspec-src sp))
            (wcap (streamspec-win-cap sp))
@@ -1112,37 +1122,57 @@
                         ((and (fx>= e0 33554432) (fx< e0 50331648) (fx<= (fxand e0 15) c1) (fx<= (fx+ ol1 2) wl1))
                          (let* ((l (fxand e0 15)) (s0 (fxand (fxshr e0 8) 255)) (s1 (fxand (fxshr e0 16) 255))
                                 ((w1 !u8-vec) (u8-vec-set (u8-vec-set w0 ol1 s0) (fx+ ol1 1) s1)))
-                           (stream-huff-run sp p1 (fxshr b1 l) (fx- c1 l) w1 (fx+ ol1 2) adpos tot sh lt dt)))
+                           (stream-huff-run sp p1 (fxshr b1 l) (fx- c1 l) w1 (fx+ ol1 2) adpos tot sh)))
                         ((and (fx>= e0 16777216) (fx< e0 33554432) (fx<= (fxand e0 15) c1) (fx< ol1 wl1))
                          (let ((l (fxand e0 15)) (s0 (fxand (fxshr e0 8) 255)))
                            (stream-huff-run sp p1 (fxshr b1 l) (fx- c1 l) (u8-vec-set w0 ol1 s0)
-                                            (fx+ ol1 1) adpos tot sh lt dt)))
-                        (t
-                         (bind (lt1 dt1 ok)
-                               (r5-lazy-tables lv (streamhuff-nlen sh) (streamhuff-ndist sh) lt dt)
-                           (if (not ok)
-                             (r5-save-st! w0 wcap 0 0 0 0 0)
-                             (let* (((w1 !u8-vec) (r5-slow-one src end p1 b1 c1 w0 ol1 wl1 wcap lt1 dt1))
-                                    (st (get-i64-le w1 (fx+ wcap 32))))
-                               (if (fx= st 2)
-                                 (let ((pn (get-i64-le w1 wcap)) (bn (get-i64-le w1 (fx+ wcap 8)))
-                                       (cn (get-i64-le w1 (fx+ wcap 16))) (on (get-i64-le w1 (fx+ wcap 24))))
-                                   (stream-huff-run sp pn bn cn w1 on adpos tot sh lt1 dt1))
-                                 w1)))))))))))))))))
+                                            (fx+ ol1 1) adpos tot sh)))
+                        (t (r5-save-st! w0 wcap p1 b1 c1 ol1 4))))))))))))))
 
-  ;; Strictly self-tail-recursive DEFLATE block and window-flush driver for streaming inflate+unfilter.
+  ;; Non-recursive helper: lazily builds and caches (lt, dt) ONCE per DEFLATE block inside StreamHuff.
+  (def- stream-ensure-lazy ((sh StreamHuff)) -> StreamHuff
+    (if (fx> (i64-vec-len (streamhuff-lt sh)) 0)
+      sh
+      (bind (lt1 dt1 ok)
+            (r5-lazy-tables (streamhuff-lv sh) (streamhuff-nlen sh) (streamhuff-ndist sh)
+                            (streamhuff-lt sh) (streamhuff-dt sh))
+        (if ok
+          (make-streamhuff (streamhuff-lv sh) (streamhuff-nlen sh) (streamhuff-ndist sh)
+                           (streamhuff-tab sh) (streamhuff-fin sh) lt1 dt1)
+          sh))))
+
+  ;; Strictly self-tail-recursive DEFLATE block and window-flush driver (O(1) stack on Wasm32 --wasm-no-tail-call).
   (def- stream-block ((sp StreamSpec) (pos i64) (bb i64) (bc i64) (win !u8-vec) (dst !u8-vec)
                       (olen i64) (adpos i64) (rpos i64) (y i64) (tot i64) (adler i64)
                       (in-huff bool) (sh StreamHuff)) -> R5InfRes
     (let ((wcap (streamspec-win-cap sp)))
     (if in-huff
-      (let* ((emp (i64-vec-make 0 0))
-             ((w1 !u8-vec) (stream-huff-run sp pos bb bc win olen adpos tot sh emp emp))
+      (let* (((w1 !u8-vec) (stream-huff-run sp pos bb bc win olen adpos tot sh))
              (st (get-i64-le w1 (fx+ wcap 32)))
              (p1 (get-i64-le w1 wcap)) (b1 (get-i64-le w1 (fx+ wcap 8)))
              (c1 (get-i64-le w1 (fx+ wcap 16))) (ol1 (get-i64-le w1 (fx+ wcap 24))))
         (cond
           ((fx= st 0) (R5InfFallback))
+          ((fx= st 4)
+           (let ((sh1 (stream-ensure-lazy sh)))
+             (if (fx= (i64-vec-len (streamhuff-lt sh1)) 0)
+               (R5InfFallback)
+               (let* ((rem1 (fx- (streamspec-expected sp) (fx+ tot (fx- ol1 adpos))))
+                      (wl10 (fx+ ol1 rem1))
+                      (wl1 (if (fx< wl10 wcap) wl10 wcap))
+                      ((w2 !u8-vec) (r5-slow-one (streamspec-src sp) (streamspec-end sp) p1 b1 c1 w1 ol1 wl1 wcap
+                                                 (streamhuff-lt sh1) (streamhuff-dt sh1)))
+                      (st2 (get-i64-le w2 (fx+ wcap 32)))
+                      (p2 (get-i64-le w2 wcap)) (b2 (get-i64-le w2 (fx+ wcap 8)))
+                      (c2 (get-i64-le w2 (fx+ wcap 16))) (ol2 (get-i64-le w2 (fx+ wcap 24))))
+                 (cond
+                   ((fx= st2 2) (stream-block sp p2 b2 c2 w2 dst ol2 adpos rpos y tot adler t sh1))
+                   ((fx= st2 1)
+                    (if (streamhuff-fin sh1)
+                      (stream-finish sp p2 b2 c2 w2 dst ol2 adpos rpos y tot adler)
+                      (stream-block sp p2 b2 c2 w2 dst ol2 adpos rpos y tot adler nil sh1)))
+                   ((fx= st2 3) (stream-block sp p2 b2 c2 w2 dst ol2 adpos rpos y tot adler t sh1))
+                   (t (R5InfFallback)))))))
           ((fx= st 1)
            (if (streamhuff-fin sh)
              (stream-finish sp p1 b1 c1 w1 dst ol1 adpos rpos y tot adler)
@@ -1211,9 +1241,10 @@
                               (stream-block sp (fx+ d ln) 0 0 w1 dst (fx+ olen ln) adpos rpos y tot adler nil sh)))))))))
                 ((fx= ty 1)
                  (let* ((fl (freeze-i64 (fill-lens (fixed-lens (i64-vec-make 320 0) 0 nil) 288 32 5)))
-                        (tab (r5-build-tab fl 288 32)))
+                        (tab (r5-build-tab fl 288 32))
+                        (emp (i64-vec-make 0 0)))
                    (stream-block sp p1 b2 c2 win dst olen adpos rpos y tot adler t
-                                 (make-streamhuff fl 288 32 tab fin))))
+                                 (make-streamhuff fl 288 32 tab fin emp emp))))
                 ((fx= ty 2)
                  (bind ((p2 i64) (b3 i64) (c3 i64)) (r5-refill src end p1 b2 c2)
                    (if (fx< c3 14)
@@ -1227,8 +1258,9 @@
                                (r5-cl src end p2 (fxshr b3 14) (fx- c3 14) nlen ndist ncl 0 (i64-vec-make 19 0))
                            (if (fx< st 0)
                              (R5InfFallback)
-                             (stream-block sp p3 b4 c4 win dst olen adpos rpos y tot adler t
-                                           (make-streamhuff lv nlen ndist tab fin)))))))))
+                             (let ((emp (i64-vec-make 0 0)))
+                               (stream-block sp p3 b4 c4 win dst olen adpos rpos y tot adler t
+                                             (make-streamhuff lv nlen ndist tab fin emp emp))))))))))
                 (t (R5InfFallback))))))))))
 
   ;; Finalizes streaming inflate+unfilter: flushes final rows, verifies exact length, Adler-32, and zero trailing bytes.
@@ -1289,7 +1321,8 @@
                            (res/Err "")
                            (let* ((wcap (if (and (fx= (u8-vec-len ptab) 1024) (fx<= rstep 4096)) 65536 262144))
                                   (sp (make-streamspec s1 en expected h rb bpp ptab wcap))
-                                  (init-sh (make-streamhuff (i64-vec-make 0 0) 0 0 (u8-vec-make 0 0) nil))
+                                  (emp (i64-vec-make 0 0))
+                                  (init-sh (make-streamhuff emp 0 0 (u8-vec-make 0 0) nil emp emp))
                                   ;; Allocate dst BEFORE win so win (64 KiB for pal8) stays L2-hot alongside dst!
                                   ((dst0 !u8-vec) (u8-vec-make out-bytes 0))
                                   ((win0 !u8-vec) (u8-vec-make (fx+ wcap 40) 0)))

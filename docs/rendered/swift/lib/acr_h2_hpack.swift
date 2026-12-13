@@ -232,6 +232,8 @@ enum AcrH2Hpack {
                 return (6, "PUSH_PROMISE frame too short")
             } else if (padded != nil && (hdr + byte(payload, 0)) > plen) {
                 return (1, "PUSH_PROMISE padding exceeds payload")
+            } else if readU31Be(payload, (padded != nil ? 1 : 0)) == 0 {
+                return (1, "PUSH_PROMISE promised stream ID is 0")
             } else {
                 return nil
             }

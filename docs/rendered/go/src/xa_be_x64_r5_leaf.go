@@ -3369,7 +3369,10 @@ func xaR5xInflateOnto(acc any) any {
 		orRi(9, 56),
 	)
 	a1 := xaR5xInflateLitStep(
-		xaR5xInflateLitStep(xaR5xInflateLitStep(a0, "Lr5p_inf_m0"), "Lr5p_inf_m"),
+		xaR5xInflateLitStep(
+			xaR5xInflateLitStep(xaR5xInflateLitStep(a0, "Lr5p_inf_m0"), "Lr5p_inf_m0"),
+			"Lr5p_inf_m",
+		),
 		"Lr5p_inf_m",
 	)
 	a5a := xaAsm(
@@ -3493,13 +3496,13 @@ func xaR5xInflateOnto(acc any) any {
 		shrRi(6, 9),
 		andRi(6, 32767),
 		addRr(6, 11),
-		cmpRi(6, 1),
-		jcc("b", "Lr5p_inf_done"),
 		movRm(10, 4, 0),
 		movRr(11, 14),
 		subRr(11, 10),
+		subRi(6, 1),
 		cmpRr(6, 11),
-		jcc("a", "Lr5p_inf_done"),
+		jcc("ae", "Lr5p_inf_done"),
+		addRi(6, 1),
 		movRr(1, 7),
 		shrRcl(0),
 		subRr(9, 7),
@@ -3526,15 +3529,8 @@ func xaR5xInflateOnto(acc any) any {
 		cmpRi(6, 1),
 		jcc("ne", "Lr5p_inf_cd2"),
 		movzxRm8(11, 10, 0),
-		movRr(1, 11),
-		shlRi(1, 8),
-		orRr(11, 1),
-		movRr(1, 11),
-		shlRi(1, 16),
-		orRr(11, 1),
-		movRr(1, 11),
-		shlRi(1, 32),
-		orRr(11, 1),
+		movRi(1, 72340172838076673),
+		imulRr(11, 1),
 		label("Lr5p_inf_rle"),
 		movqXr(0, 11),
 	)

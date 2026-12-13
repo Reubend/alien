@@ -3386,7 +3386,10 @@ private fun xaR5xInflateOnto(acc: Any?): Any? {
         orRi(9L, 56L)
     )
     val a1 = xaR5xInflateLitStep(
-        xaR5xInflateLitStep(xaR5xInflateLitStep(a0, "Lr5p_inf_m0"), "Lr5p_inf_m"),
+        xaR5xInflateLitStep(
+            xaR5xInflateLitStep(xaR5xInflateLitStep(a0, "Lr5p_inf_m0"), "Lr5p_inf_m0"),
+            "Lr5p_inf_m"
+        ),
         "Lr5p_inf_m"
     )
     val a5a = xaAsm(
@@ -3510,13 +3513,13 @@ private fun xaR5xInflateOnto(acc: Any?): Any? {
         shrRi(6L, 9L),
         andRi(6L, 32767L),
         addRr(6L, 11L),
-        cmpRi(6L, 1L),
-        jcc("b", "Lr5p_inf_done"),
         movRm(10L, 4L, 0L),
         movRr(11L, 14L),
         subRr(11L, 10L),
+        subRi(6L, 1L),
         cmpRr(6L, 11L),
-        jcc("a", "Lr5p_inf_done"),
+        jcc("ae", "Lr5p_inf_done"),
+        addRi(6L, 1L),
         movRr(1L, 7L),
         shrRcl(0L),
         subRr(9L, 7L),
@@ -3543,15 +3546,8 @@ private fun xaR5xInflateOnto(acc: Any?): Any? {
         cmpRi(6L, 1L),
         jcc("ne", "Lr5p_inf_cd2"),
         movzxRm8(11L, 10L, 0L),
-        movRr(1L, 11L),
-        shlRi(1L, 8L),
-        orRr(11L, 1L),
-        movRr(1L, 11L),
-        shlRi(1L, 16L),
-        orRr(11L, 1L),
-        movRr(1L, 11L),
-        shlRi(1L, 32L),
-        orRr(11L, 1L),
+        movRi(1L, 72340172838076673L),
+        imulRr(11L, 1L),
         label("Lr5p_inf_rle"),
         movqXr(0L, 11L)
     )

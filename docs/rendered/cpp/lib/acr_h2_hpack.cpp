@@ -780,6 +780,8 @@ struct HuffTrieAcc;
       return al_cons(int64_t{6}, "PUSH_PROMISE frame too short");
     } else if (al_truthy(padded) && (al_fx_add(hdr, al_at_c<0>(payload)) > plen)) {
       return al_cons(int64_t{1}, "PUSH_PROMISE padding exceeds payload");
+    } else if (read_u31_be(payload, (al_truthy(padded) ? int64_t{1} : int64_t{0})) == int64_t{0}) {
+      return al_cons(int64_t{1}, "PUSH_PROMISE promised stream ID is 0");
     } else {
       return std::nullopt;
     }

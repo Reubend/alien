@@ -269,7 +269,16 @@ validate_h2_frame(Frame) ->
                                     true -> al_cons(6, "PUSH_PROMISE frame too short");
                                     false -> case (al_truthy(Padded) andalso (al_wrap((Hdr + al_at(Payload, 0))) > Plen)) of
                                         true -> al_cons(1, "PUSH_PROMISE padding exceeds payload");
-                                        false -> nil
+                                        false -> case (read_u31_be(
+                                            Payload,
+                                            case al_truthy(Padded) of
+                                                true -> 1;
+                                                false -> 0
+                                            end
+                                        ) =:= 0) of
+                                            true -> al_cons(1, "PUSH_PROMISE promised stream ID is 0");
+                                            false -> nil
+                                        end
                                     end
                                 end
                             end;

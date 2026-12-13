@@ -1484,7 +1484,7 @@ fn xa_r5x_inflate_onto(acc: Val) -> Val {
         add_rr(3, 1),
         or_ri(9, 56)
     );
-    let a1 = xa_r5x_inflate_lit_step(xa_r5x_inflate_lit_step(xa_r5x_inflate_lit_step(a0, "Lr5p_inf_m0"), "Lr5p_inf_m"), "Lr5p_inf_m");
+    let a1 = xa_r5x_inflate_lit_step(xa_r5x_inflate_lit_step(xa_r5x_inflate_lit_step(xa_r5x_inflate_lit_step(a0, "Lr5p_inf_m0"), "Lr5p_inf_m0"), "Lr5p_inf_m"), "Lr5p_inf_m");
     let a5a = xa_asm(
         a1,
         jmp("Lr5p_inf_lp"),
@@ -1606,13 +1606,13 @@ fn xa_r5x_inflate_onto(acc: Val) -> Val {
         shr_ri(6, 9),
         and_ri(6, 32767),
         add_rr(6, 11),
-        cmp_ri(6, 1),
-        jcc("b", "Lr5p_inf_done"),
         mov_rm(10, 4, 0),
         mov_rr(11, 14),
         sub_rr(11, 10),
+        sub_ri(6, 1),
         cmp_rr(6, 11),
-        jcc("a", "Lr5p_inf_done"),
+        jcc("ae", "Lr5p_inf_done"),
+        add_ri(6, 1),
         mov_rr(1, 7),
         shr_rcl(0),
         sub_rr(9, 7),
@@ -1639,15 +1639,8 @@ fn xa_r5x_inflate_onto(acc: Val) -> Val {
         cmp_ri(6, 1),
         jcc("ne", "Lr5p_inf_cd2"),
         movzx_rm8(11, 10, 0),
-        mov_rr(1, 11),
-        shl_ri(1, 8),
-        or_rr(11, 1),
-        mov_rr(1, 11),
-        shl_ri(1, 16),
-        or_rr(11, 1),
-        mov_rr(1, 11),
-        shl_ri(1, 32),
-        or_rr(11, 1),
+        mov_ri(1, 72340172838076673),
+        imul_rr(11, 1),
         label("Lr5p_inf_rle"),
         movq_xr(0, 11)
     );

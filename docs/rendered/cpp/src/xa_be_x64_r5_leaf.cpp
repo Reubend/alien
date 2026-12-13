@@ -5468,7 +5468,10 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
     or_ri(int64_t{9}, int64_t{56})
   );
   const auto a1 = xa_r5x_inflate_lit_step(
-    xa_r5x_inflate_lit_step(xa_r5x_inflate_lit_step(a0, "Lr5p_inf_m0"), "Lr5p_inf_m"),
+    xa_r5x_inflate_lit_step(
+      xa_r5x_inflate_lit_step(xa_r5x_inflate_lit_step(a0, "Lr5p_inf_m0"), "Lr5p_inf_m0"),
+      "Lr5p_inf_m"
+    ),
     "Lr5p_inf_m"
   );
   const auto a5a = xa_asm(
@@ -5610,13 +5613,13 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
     shr_ri(int64_t{6}, int64_t{9}),
     and_ri(int64_t{6}, int64_t{32767}),
     add_rr(int64_t{6}, int64_t{11}),
-    cmp_ri(int64_t{6}, int64_t{1}),
-    jcc("b", "Lr5p_inf_done"),
     mov_rm(int64_t{10}, int64_t{4}, int64_t{0}),
     mov_rr(int64_t{11}, int64_t{14}),
     sub_rr(int64_t{11}, int64_t{10}),
+    sub_ri(int64_t{6}, int64_t{1}),
     cmp_rr(int64_t{6}, int64_t{11}),
-    jcc("a", "Lr5p_inf_done"),
+    jcc("ae", "Lr5p_inf_done"),
+    add_ri(int64_t{6}, int64_t{1}),
     mov_rr(int64_t{1}, int64_t{7}),
     shr_rcl(int64_t{0}),
     sub_rr(int64_t{9}, int64_t{7}),
@@ -5643,15 +5646,8 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
     cmp_ri(int64_t{6}, int64_t{1}),
     jcc("ne", "Lr5p_inf_cd2"),
     movzx_rm8(int64_t{11}, int64_t{10}, int64_t{0}),
-    mov_rr(int64_t{1}, int64_t{11}),
-    shl_ri(int64_t{1}, int64_t{8}),
-    or_rr(int64_t{11}, int64_t{1}),
-    mov_rr(int64_t{1}, int64_t{11}),
-    shl_ri(int64_t{1}, int64_t{16}),
-    or_rr(int64_t{11}, int64_t{1}),
-    mov_rr(int64_t{1}, int64_t{11}),
-    shl_ri(int64_t{1}, int64_t{32}),
-    or_rr(int64_t{11}, int64_t{1}),
+    mov_ri(int64_t{1}, int64_t{72340172838076673LL}),
+    imul_rr(int64_t{11}, int64_t{1}),
     label("Lr5p_inf_rle"),
     movq_xr(int64_t{0}, int64_t{11})
   );

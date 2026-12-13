@@ -329,6 +329,8 @@ function acr_h2_hpack__validateH2Frame(frame) {
       return cons(6n, "PUSH_PROMISE frame too short");
     } else if ((al_truthy(padded) && (al_wrap((hdr + al_at(payload, 0n))) > plen))) {
       return cons(1n, "PUSH_PROMISE padding exceeds payload");
+    } else if ((acr_h2_hpack__readU31Be(payload, (al_truthy(padded) ? 1n : 0n)) === 0n)) {
+      return cons(1n, "PUSH_PROMISE promised stream ID is 0");
     } else {
       return null;
     }

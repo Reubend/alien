@@ -267,6 +267,9 @@ object AcrH2Hpack {
                     (padded != null && (hdr + byte(payload, 0L)) > plen) -> {
                         return Pair(1L, "PUSH_PROMISE padding exceeds payload")
                     }
+                    readU31Be(payload, if (padded != null) 1L else 0L) == 0L -> {
+                        return Pair(1L, "PUSH_PROMISE promised stream ID is 0")
+                    }
                     else -> {
                         return null
                     }
