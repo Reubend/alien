@@ -94,10 +94,15 @@
   (def- tail-sum ((v f64-vec) (i i64) (end i64) (acc f64)) -> f64
     (if (fx>= i end) acc (tail-sum v (fx+ i 1) end (f64+ acc (f64-vec-ref v i)))))
 
-  ;; Running mean of the sorted losses from index i to end (k values seen so far); never overflows.
+  ;; Running mean of the sorted losses from index i to end (k values seen so far); never overflows even on +-1e308.
   (def- tail-mean ((v f64-vec) (i i64) (end i64) (k i64) (mu f64)) -> f64
     (if (fx>= i end) mu
-      (tail-mean v (fx+ i 1) end (fx+ k 1) (f64+ mu (f64/ (f64- (f64-vec-ref v i) mu) (f64 (fx+ k 1)))))))
+      (let* ((x (f64-vec-ref v i))
+             (kf (f64 (fx+ k 1)))
+             (d (f64- x mu))
+             (next (if (fin-m d) (f64+ mu (f64/ d kf))
+                     (f64+ (f64* mu (f64- 1.0 (f64/ 1.0 kf))) (f64/ x kf)))))
+        (tail-mean v (fx+ i 1) end (fx+ k 1) next))))
 
   ;; Mean of the m worst losses (from index first): the plain sum when it is finite, else the running mean.
   (def- worst-mean ((v f64-vec) (first i64) (m i64)) -> f64
@@ -196,7 +201,7 @@
                (mu (f64* big (car w)))
                (sd (f64* big (f64sqrt (f64/ (cdr w) (f64 (fx- n 1)))))))
           (make-riskmeasure (f64+ (f64- 0.0 mu) (f64* sd z))
-                            (f64+ (f64- 0.0 mu) (f64/ (f64* sd (sb/norm-pdf z)) (f64- 1.0 alpha)))))
+                            (f64+ (f64- 0.0 mu) (f64* sd (f64/ (sb/norm-pdf z) (f64- 1.0 alpha))))))
         (let* ((mu0 (f64/ (cdr ms) nf))
                (ss (sum-sq-diff pnl 0 end4 n mu0 0.0 0.0))
                (corr (cdr ss))
@@ -204,7 +209,7 @@
                (m2 (fmax-m 0.0 (f64- (car ss) (f64/ (f64* corr corr) nf))))
                (sd (f64sqrt (f64/ m2 (f64 (fx- n 1))))))
           (make-riskmeasure (f64+ (f64- 0.0 mu) (f64* sd z))
-                            (f64+ (f64- 0.0 mu) (f64/ (f64* sd (sb/norm-pdf z)) (f64- 1.0 alpha))))))))
+                            (f64+ (f64- 0.0 mu) (f64* sd (f64/ (sb/norm-pdf z) (f64- 1.0 alpha)))))))))
 
   ;; VaR and CVaR of a P&L sample at confidence alpha (for example 0.99) by the chosen method.
   (def risk-var-cvar ((pnl f64-vec) (alpha f64) (method RiskMethod)) -> (res/Result RiskMeasure str)

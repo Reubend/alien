@@ -61,8 +61,8 @@
   ;; Wraps encoded bytes into lines no wider than width points at a size; "\n" forces a break and an empty hard line
   ;; yields an empty line.
   (def wrap-lines ((tb i64-vec) (size f64) (width f64) (s str)) -> (list str)
-    (let* ((raw (if (f64> size 0.0) (f64/ (f64* width 1000.0) size) 0.0))
-           (lim (cond ((not (f64< raw 1.0e15)) 1000000000000000) ((f64> raw 0.0) (f64->int raw)) (t 0))))
+    (let* ((raw (if (and (f64> size 0.0) (f64> width 0.0)) (f64* (f64/ width size) 1000.0) 0.0))
+           (lim (cond ((not (f64= raw raw)) 0) ((not (f64< raw 1.0e15)) 1000000000000000) ((f64> raw 0.0) (f64->int raw)) (t 0))))
       (reverse (hard-lines tb s 0 (len s) lim nil))))
 
   ;; Processes hard lines separated by LF.

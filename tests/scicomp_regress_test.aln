@@ -674,6 +674,42 @@
          (fx= (ode-status rt3) 0) (ode-finite rt3)
          (fx= (ode-status rt5) 0) (ode-finite rt5))))
 
+;; Specialized 2D Rosenbrock solver used to verify subnormal-span fallback without 1/h overflow.
+(ode/define-rosenbrock-jac-2d ros2d-subnorm-zero (t y0 y1) (0.0 0.0) (0.0 0.0 0.0 0.0))
+
+;; Verifies PCHIP weighted harmonic mean stays finite and nonzero on tiny positive slopes (1e-308) on both 3-knot and 4-knot paths.
+(def reg-pchip-tiny-slopes () -> bool
+  (let* ((x4 (f64-vec-from-list '(0.0 1.0 2.0 3.0)))
+         (y4 (f64-vec-from-list '(0.0 1.0e-308 2.0e-308 1.0)))
+         (ok4 (match (is/pchip x4 y4)
+                ((res/Err _) nil)
+                ((res/Ok sp) (let ((d1 (is/spline-deriv sp 1.0 1))) (and (f64= (f64- d1 d1) 0.0) (f64> d1 5.0e-309))))))
+         (x3 (f64-vec-from-list '(0.0 1.0 2.0)))
+         (y3 (f64-vec-from-list '(0.0 1.0e-308 1.0)))
+         (ok3 (match (is/pchip x3 y3)
+                ((res/Err _) nil)
+                ((res/Ok sp) (let ((d1 (is/spline-deriv sp 1.0 1))) (and (f64= (f64- d1 d1) 0.0) (f64> d1 1.0e-308)))))))
+    (and ok4 ok3)))
+
+;; Verifies RODAS3 (1D/2D/3D/4D and specialized 2D macro) integrates subnormal [0, 1e-310] spans without 1/h overflow.
+(def reg-ode-rodas-subnormal-h () -> bool
+  (let* ((opts (ode/ode-opts 1.0e-6 1.0e-9))
+         (te (f64-vec-make 1 1.0e-310))
+         (mk-rhs (lambda ((n i64)) -> (fn (f64 f64-vec) f64-vec)
+                   (lambda ((tt f64) (y f64-vec)) -> f64-vec (f64-vec-make n 0.0))))
+         (mk-jac (lambda ((n i64)) -> (fn (f64 f64-vec) f64-vec)
+                   (lambda ((tt f64) (y f64-vec)) -> f64-vec (f64-vec-make (fx* n n) 0.0))))
+         (r1 (ode/ode-rosenbrock-jac (mk-rhs 1) (mk-jac 1) 0.0 1.0e-310 (f64-vec-make 1 1.0) te opts))
+         (r2 (ode/ode-rosenbrock-jac (mk-rhs 2) (mk-jac 2) 0.0 1.0e-310 (f64-vec-make 2 1.0) te opts))
+         (r3 (ode/ode-rosenbrock-jac (mk-rhs 3) (mk-jac 3) 0.0 1.0e-310 (f64-vec-make 3 1.0) te opts))
+         (r4 (ode/ode-rosenbrock-jac (mk-rhs 4) (mk-jac 4) 0.0 1.0e-310 (f64-vec-make 4 1.0) te opts))
+         (rm (ros2d-subnorm-zero 0.0 1.0e-310 (f64-vec-make 2 1.0) te opts)))
+    (and (fx= (ode-status r1) 0) (ode-finite r1)
+         (fx= (ode-status r2) 0) (ode-finite r2)
+         (fx= (ode-status r3) 0) (ode-finite r3)
+         (fx= (ode-status r4) 0) (ode-finite r4)
+         (fx= (ode-status rm) 0) (ode-finite rm))))
+
 (def- tally ((name str) (ok bool) (acc (list str))) -> (list str)
   (if ok acc (cons name acc)))
 
@@ -715,5 +751,7 @@
                     (tally "spline-batch-direct" (reg-spline-batch-direct))
                     (tally "sparse-coo-wide-i64" (reg-sparse-coo-wide-i64))
                     (tally "sparse-spmm-untouched-nan" (reg-sparse-spmm-untouched-nan))
-                    (tally "ode-rodas-dblmax" (reg-ode-rodas-dblmax)))))
-    (if (null fails) "SCICOMP_REGRESS_OK checks=36 ALL_TESTS_PASSED" (cat "SCICOMP_REGRESS_FAIL " (str (reverse fails))))))
+                    (tally "ode-rodas-dblmax" (reg-ode-rodas-dblmax))
+                    (tally "pchip-tiny-slopes" (reg-pchip-tiny-slopes))
+                    (tally "ode-rodas-subnormal-h" (reg-ode-rodas-subnormal-h)))))
+    (if (null fails) "SCICOMP_REGRESS_OK checks=38 ALL_TESTS_PASSED" (cat "SCICOMP_REGRESS_FAIL " (str (reverse fails))))))

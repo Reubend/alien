@@ -717,7 +717,15 @@
           (check "object array indirect ref still accepted" "OK"
                  (lambda () -> str (obj-outcome "[1 0 R]" nil lim)) b)
           (check "object dict indirect ref still accepted" "OK"
-                 (lambda () -> str (obj-outcome "<< /A 1 0 R >>" nil lim)) b))))
+                 (lambda () -> str (obj-outcome "<< /A 1 0 R >>" nil lim)) b)
+          (check "wrap-lines NaN width wraps tightly instead of 1e15" "OK"
+                 (lambda () -> str
+                   (let ((tb (pw/font-width-table 0 (pw/new-writer))))
+                     (if (fx> (length (pl/wrap-lines tb 12.0 (f64/ 0.0 0.0) "hello world")) 2) "OK" "UNWRAPPED"))) b)
+          (check "wrap-lines 1e306/1e306 ratio avoids width*1000 overflow" "OK"
+                 (lambda () -> str
+                   (let ((tb (pw/font-width-table 0 (pw/new-writer))))
+                     (if (fx> (length (pl/wrap-lines tb 1.0e306 1.0e306 "hello world")) 2) "OK" "OVERFLOWED"))) b))))
 
 ;; Entry point.
 ;; Runs every hostile case under a per-case budget in ns.

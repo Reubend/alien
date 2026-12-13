@@ -703,8 +703,8 @@
   (defmacro qags-bisect-m (panel buf bcap wb ib a1 b2 r-old e-old hsz dsz1)
     `(let ((mid# (f64+ (f64* 0.5 ,a1) (f64* 0.5 ,b2))))
        (if (or (f64= mid# ,a1) (f64= mid# ,b2)
-               (fle (ab (f64- ,b2 ,a1))
-                 (f64+ (f64* (f64* 100.0 (eps-f64)) (f64+ (ab ,a1) (ab ,b2))) (f64* 1000.0 (uflow-f64)))))
+               (fle (ab (f64- (f64* 0.5 ,b2) (f64* 0.5 ,a1)))
+                 (f64+ (f64* (f64* 100.0 (eps-f64)) (f64+ (f64* 0.5 (ab ,a1)) (f64* 0.5 (ab ,b2)))) (f64* 500.0 (uflow-f64)))))
          (let (((ib1# (!i32-vec 16)) (i32-vec-set (i32-vec-set ,ib 1 ,hsz) 2 ,dsz1)))
            (qags-finalize ,buf ,bcap ,wb ib1# nil 'roundoff))
          (let* ((po1# (,panel ,a1 mid#)) (v1# (panelout-val po1#)))
@@ -726,7 +726,7 @@
                         (ir3# (if (and same-sc# (fx> n0# 10) (f64> e12# ,e-old)) (fx+ (i32-vec-ref ,ib 9) 1) (i32-vec-ref ,ib 9)))
                         (ierro1# (if (fx>= ir2# 5) 3 (i32-vec-ref ,ib 10)))
                         (ebnd# (fmax2 (f64-vec-ref ,wb 68) (f64* (f64-vec-ref ,wb 69) (ab area1#))))
-                        (hw# (ab (f64- mid# ,a1)))
+                        (hw# (ab (f64- (f64* 0.5 mid#) (f64* 0.5 ,a1))))
                         (erl0# (fmax2 0.0 (f64- (f64-vec-ref ,wb 64) ,e-old)))
                         (erl1# (if (f64> hw# (f64-vec-ref ,wb 66)) (f64+ erl0# e12#) erl0#))
                         (cap# (i32-vec-ref ,ib 13)) (max-ev# (i32-vec-ref ,ib 14))
@@ -767,7 +767,7 @@
            (t
             (let ((a1 (f64-vec-ref buf 0)) (b2 (f64-vec-ref buf 1))
                   (r0 (f64-vec-ref buf 2)) (e0 (f64-vec-ref buf 3)))
-              (if (f64> (ab (f64- b2 a1)) (f64-vec-ref wb 66))
+              (if (f64> (ab (f64- (f64* 0.5 b2) (f64* 0.5 a1))) (f64-vec-ref wb 66))
                 (qags-bisect-m panel buf bcap wb ib a1 b2 r0 e0 hsz dsz)
                 (let* ((hsz1 (fx- hsz 1)) (dst (fx- (fx- bcap dsz) 1))
                        ((buf1 !f64-vec) (heap-pop-drop buf hsz))
@@ -779,7 +779,7 @@
            (qags-finalize buf bcap wb ib nil 'roundoff)
            (let ((a1 (f64-vec-ref buf 0)) (b2 (f64-vec-ref buf 1))
                  (r0 (f64-vec-ref buf 2)) (e0 (f64-vec-ref buf 3)))
-             (if (and (fx> (i32-vec-ref ib 0) 1) (fle (ab (f64- b2 a1)) (f64-vec-ref wb 66)))
+             (if (and (fx> (i32-vec-ref ib 0) 1) (fle (ab (f64- (f64* 0.5 b2) (f64* 0.5 a1))) (f64-vec-ref wb 66)))
                (let* ((hsz1 (fx- hsz 1)) (dst (fx- (fx- bcap dsz) 1))
                       ((buf1 !f64-vec) (heap-pop-drop buf hsz))
                       ((buf2 !f64-vec) (slot-set buf1 dst a1 b2 r0 e0))
@@ -814,7 +814,7 @@
                        ((wb1 (!f64-vec 80)) (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set
                                               (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set
                                                 (f64-vec-set (f64-vec-make 80 0.0) 0 v0) 60 v0) 61 e0) 62 v0) 63 (oflow-f64))
-                                              64 e0) 65 ebnd) 66 (f64* (ab (f64- b a)) 0.375)) 68 atol) 69 rtol) 70 rabs0) 77 out-sgn))
+                                              64 e0) 65 ebnd) 66 (f64* (ab (f64- (f64* 0.5 b) (f64* 0.5 a))) 0.375)) 68 atol) 69 rtol) 70 rabs0) 77 out-sgn))
                        ((ib (!i32-vec 16)) (i32-vec-set (i32-vec-set (i32-vec-set (i32-vec-set (i32-vec-set (i32-vec-set
                                              (i32-vec-set (i32-vec-make 16 0) 0 1) 1 1) 3 21) 4 1) 13 cap) 14 max-ev) 15 flags)))
                   (qags-loop panel buf bcap wb1 ib))))))))))
@@ -1033,11 +1033,11 @@
                     (__qags_noext (if (fx= __qags_hsz 0) 0 3))
                     (__qags_extrap
                      (if (and (fx< (i32-vec-ref __qags_ib 10) 3) (f64> (f64-vec-ref __qags_wb 64) (f64-vec-ref __qags_wb 65)) (fx> __qags_hsz 0))
-                       (if (f64> ,(abs-ex '(f64- (f64-vec-ref __qags_buf 1) (f64-vec-ref __qags_buf 0))) __qags_sm0) 3 2)
+                       (if (f64> ,(abs-ex '(f64- (f64* 0.5 (f64-vec-ref __qags_buf 1)) (f64* 0.5 (f64-vec-ref __qags_buf 0)))) __qags_sm0) 3 2)
                        1))
                     (t (if (fx= __qags_hsz 0) 0
                          (if (and (fx> (i32-vec-ref __qags_ib 0) 1)
-                                  ,(fle-ex (abs-ex '(f64- (f64-vec-ref __qags_buf 1) (f64-vec-ref __qags_buf 0))) '__qags_sm0)) 4 3))))))
+                                  ,(fle-ex (abs-ex '(f64- (f64* 0.5 (f64-vec-ref __qags_buf 1)) (f64* 0.5 (f64-vec-ref __qags_buf 0)))) '__qags_sm0)) 4 3))))))
            (cond
              ((fx= __qags_act 0) (quad_gk/quad-qags-finalize __qags_buf __qags_bcap __qags_wb __qags_ib nil 'roundoff))
              ((fx= __qags_act 1)
@@ -1085,8 +1085,8 @@
                      (__qags_r0 (f64-vec-ref __qags_buf 2)) (__qags_e0 (f64-vec-ref __qags_buf 3))
                      (__qags_mid (f64+ (f64* 0.5 __qags_a1) (f64* 0.5 __qags_b2))))
                 (if (or (f64= __qags_mid __qags_a1) (f64= __qags_mid __qags_b2)
-                        ,(fle-ex (abs-ex '(f64- __qags_b2 __qags_a1))
-                           `(f64+ (f64* 2.220446049250313e-14 (f64+ ,(abs-ex '__qags_a1) ,(abs-ex '__qags_b2))) 2.2250738585072014e-305)))
+                        ,(fle-ex (abs-ex '(f64- (f64* 0.5 __qags_b2) (f64* 0.5 __qags_a1)))
+                           `(f64+ (f64* 2.220446049250313e-14 (f64+ (f64* 0.5 ,(abs-ex '__qags_a1)) (f64* 0.5 ,(abs-ex '__qags_b2)))) 1.1125369292536007e-305)))
                   (quad_gk/quad-qags-finalize __qags_buf __qags_bcap __qags_wb
                     (i32-vec-set (i32-vec-set __qags_ib 1 __qags_hsz) 2 __qags_dsz) nil 'roundoff)
                   (let* (((__qags_wa (!f64-vec 80)) (,fn-pan ,@fnames __qags_a1 __qags_mid __qags_wb))
@@ -1115,7 +1115,7 @@
                                  (__qags_eb (if (f64> __qags_at __qags_rt) __qags_at __qags_rt))
                                  (__qags_el0 (f64- (f64-vec-ref __qags_wb2 64) __qags_e0))
                                  (__qags_el1 (if (f64> __qags_el0 0.0) __qags_el0 0.0))
-                                 (__qags_el2 (if (f64> ,(abs-ex '(f64- __qags_mid __qags_a1)) __qags_sm0) (f64+ __qags_el1 __qags_e12) __qags_el1))
+                                 (__qags_el2 (if (f64> ,(abs-ex '(f64- (f64* 0.5 __qags_mid) (f64* 0.5 __qags_a1))) __qags_sm0) (f64+ __qags_el1 __qags_e12) __qags_el1))
                                  (__qags_cap (i32-vec-ref __qags_ib 13)) (__qags_mev (i32-vec-ref __qags_ib 14))
                                  (__qags_ng (fx> (fx+ (fx+ __qags_hsz 1) __qags_dsz) __qags_bcap))
                                  (__qags_nc (if __qags_ng (let ((__qags_d2 (fxshl __qags_bcap 1))) (if (fx< __qags_d2 __qags_cap) __qags_d2 __qags_cap)) __qags_bcap))
@@ -1200,7 +1200,7 @@
                                          ((__qags_wb (!f64-vec 80)) (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set
                                                                       (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set
                                                                         (f64-vec-set __qags_w0 0 __qags_v0) 60 __qags_v0) 61 __qags_e0) 62 __qags_v0) 63 1.7976931348623157e308)
-                                                                      64 __qags_e0) 65 __qags_eb) 66 (f64* ,(abs-ex '(f64- __qags_dhi __qags_dlo)) 0.375)) 68 __qags_dat) 69 __qags_rtol) 70 __qags_rabs0) 77 1.0))
+                                                                      64 __qags_e0) 65 __qags_eb) 66 (f64* ,(abs-ex '(f64- (f64* 0.5 __qags_dhi) (f64* 0.5 __qags_dlo))) 0.375)) 68 __qags_dat) 69 __qags_rtol) 70 __qags_rabs0) 77 1.0))
                                          ((__qags_ib (!i32-vec 16)) (i32-vec-set (i32-vec-set (i32-vec-set (i32-vec-set (i32-vec-set (i32-vec-set
                                                                       (i32-vec-set (i32-vec-make 16 0) 0 1) 1 1) 3 ,ep) 4 1) 13 __qags_cap) 14 __qags_mev) 15 __qags_fl)))
                                     (,loop-sym ,@fns __qags_buf __qags_bcap __qags_wb __qags_ib))))))))))
@@ -1644,13 +1644,14 @@
                    (w (f64/ (f64* (f64* 3.141592653589793 ch) delta) op))
                    (d (f64* hab delta))
                    (span (f64- b a))
+                   (rem (if (fin span) (f64- span d) (f64+ hab (f64- hab d))))
                    (xl (f64+ a d)) (xr (f64- b d))
                    (in-l (if dist-mode (f64> d 0.0) (and (f64> xl a) (f64< xl b))))
                    (in-r (if dist-mode (f64> d 0.0) (and (f64> xr a) (f64< xr b)))))
               (if (and (not in-l) (not in-r))
                 (values 0.0 0.0 0 t t)
-                (let* ((fl (if in-l (f xl d (f64- span d)) 0.0))
-                       (fr (if in-r (f xr (f64- span d) d) 0.0))
+                (let* ((fl (if in-l (f xl d rem) 0.0))
+                       (fr (if in-r (f xr rem d) 0.0))
                        (ok (and (fin fl) (fin fr)))
                        (tl (if in-l (f64* w fl) 0.0))
                        (tr (if in-r (f64* w fr) 0.0))
@@ -1672,7 +1673,7 @@
           (values 0.0 (fx+ ne dne) 0.0 nil nil nil)
           (let* ((acc1 (f64+ acc term))
                  (ne1 (fx+ ne dne))
-                 (sc (f64+ (fmax2 ref-scale (ab acc1)) 1.0e-300))
+                 (sc (fmax2 ref-scale (ab acc1)))
                  (tiny (and (fle mag (f64* 1.0e-17 sc)) (fx> m 4))))
             (cond
               ((and wall (fx= dne 0)) (values acc1 ne1 last-mag t nil t))

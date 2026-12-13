@@ -40,6 +40,10 @@
   (def- fin? ((x f64)) -> bool
     (f64= (f64- x x) 0.0))
 
+  ;; Scalar finiteness scan over v[i..n) when the SIMD vector sum overflows on valid finite data.
+  (def- vec-fin? ((v f64-vec) (i i64) (n i64)) -> bool
+    (or (fx>= i n) (and (fin? (f64-vec-ref v i)) (vec-fin? v (fx+ i 1) n))))
+
   ;; ---------------------------------------------------------------------------------------------------------------
   ;; General tridiagonal solver
   ;; ---------------------------------------------------------------------------------------------------------------
@@ -91,7 +95,7 @@
                           (f64-vec-set (f64-vec-make n 0.0) 0 d0) 1 (fx- n 1) c0 d0)))
                (cond
                  ((null sol) (res/Err "thomas-solve: zero or non-finite pivot"))
-                 ((fin? (f64-vec-sum sol)) (res/Ok sol))
+                 ((or (fin? (f64-vec-sum sol)) (vec-fin? sol 0 n)) (res/Ok sol))
                  (t (res/Err "thomas-solve: solution overflowed"))))))))))
 
   ;; ---------------------------------------------------------------------------------------------------------------
