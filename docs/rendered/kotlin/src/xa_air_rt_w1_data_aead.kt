@@ -6641,27 +6641,57 @@ private fun xaAirRtW1dEccMoves(): Any? {
                 "let",
                 listOf(
                     listOf("d", "ptr", listOf("i64->ptr", "dp")),
-                    listOf("a", "ptr", listOf("i64->ptr", "ap")),
-                    listOf("i", "i64", 0L)
+                    listOf("a", "ptr", listOf("i64->ptr", "ap"))
                 ),
                 listOf(
-                    "while",
-                    listOf("<", "i", "n"),
+                    "if",
+                    listOf("u>", "dp", "ap"),
                     listOf(
-                        "let*",
+                        "let",
+                        listOf(listOf("i", "i64", "n")),
                         listOf(
-                            listOf("o", "i64", listOf("shl", "i", 3L)),
-                            listOf("x", "i64", listOf("load", "i64", "d", "o"))
-                        ),
-                        listOf(
-                            "store",
-                            "i64",
-                            "d",
-                            "o",
-                            listOf("xor", "x", listOf("and", "m", listOf("xor", "x", listOf("load", "i64", "a", "o"))))
+                            "while",
+                            listOf(">", "i", 0L),
+                            listOf("set!", "i", listOf("-", "i", 1L)),
+                            listOf(
+                                "let*",
+                                listOf(
+                                    listOf("o", "i64", listOf("shl", "i", 3L)),
+                                    listOf("x", "i64", listOf("load", "i64", "d", "o"))
+                                ),
+                                listOf(
+                                    "store",
+                                    "i64",
+                                    "d",
+                                    "o",
+                                    listOf("xor", "x", listOf("and", "m", listOf("xor", "x", listOf("load", "i64", "a", "o"))))
+                                )
+                            )
                         )
                     ),
-                    listOf("set!", "i", listOf("+", "i", 1L))
+                    listOf(
+                        "let",
+                        listOf(listOf("i", "i64", 0L)),
+                        listOf(
+                            "while",
+                            listOf("<", "i", "n"),
+                            listOf(
+                                "let*",
+                                listOf(
+                                    listOf("o", "i64", listOf("shl", "i", 3L)),
+                                    listOf("x", "i64", listOf("load", "i64", "d", "o"))
+                                ),
+                                listOf(
+                                    "store",
+                                    "i64",
+                                    "d",
+                                    "o",
+                                    listOf("xor", "x", listOf("and", "m", listOf("xor", "x", listOf("load", "i64", "a", "o"))))
+                                )
+                            ),
+                            listOf("set!", "i", listOf("+", "i", 1L))
+                        )
+                    )
                 )
             )
         ),

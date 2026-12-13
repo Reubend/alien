@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 34 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 35 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -185,12 +185,18 @@ pub fn xa_air_opt_loop_lsr_clob(bids: Val, fn_: Val, blocks: Val, csp: Val, mask
     }
 }
 
-/// Number of `'gp`-class header parameters in `ps` (excludes FP, SIMD, and `b1`).
+/// True when AIR type `ty` occupies a GPR (`'gp` class or materialized `b1`; excludes FP and SIMD).
+// local
+fn xa_air_opt_loop_lsr_gp_ty_p(ty: Val) -> Val {
+    (al_eq(xa_air_opt_licm_rclass(ty), sym("gp")) || (ty == "b1"))
+}
+
+/// Number of GPR-occupying header parameters in `ps` (includes materialized `b1`; excludes FP and SIMD).
 pub fn xa_air_opt_loop_lsr_hdr_gp(ps: Val, n: i64) -> i64 {
     if ps.is_none() {
         n
     } else {
-        xa_air_opt_loop_lsr_hdr_gp(tail(ps), (if al_eq(xa_air_opt_licm_rclass(nth(1, head(ps))), sym("gp")) { al_wrap((n + 1)) } else { n }))
+        xa_air_opt_loop_lsr_hdr_gp(tail(ps), (if al_truthy(&(xa_air_opt_loop_lsr_gp_ty_p(nth(1, head(ps))))) { al_wrap((n + 1)) } else { n }))
     }
 }
 
@@ -428,7 +434,9 @@ fn xa_air_opt_loop_lsr_live_fix(rbids: Val, ud_m: Val, succ_m: Val, lin: Val, k:
     }
 }
 
-/// Counts distinct canonicalized non-rematerializable `'gp` values in `ks` defined outside loop `lp`.
+/// Counts distinct canonicalized non-rematerializable GPR values in `ks` defined outside loop `lp`.
+/// Materialized `b1` values occupy `raw-int` GPRs across the loop (only intra-block flag-resident compares stay in
+/// RFLAGS, and those are defined inside `lp` rather than crossing from outside `lp` into header `h`).
 // local
 fn xa_air_opt_loop_lsr_count_gp(ks: Val, lp: Val, fx: Val, inv: Val) -> i64 {
     if ks.is_none() {
@@ -437,7 +445,7 @@ fn xa_air_opt_loop_lsr_count_gp(ks: Val, lp: Val, fx: Val, inv: Val) -> i64 {
         let u = xa_air_opt_loop_lsr_canon_var(head(ks), fx, 0);
         let vt = fx[2];
         let st = if ((!inv.contains_key(u)) &&
-                al_eq(xa_air_opt_licm_rclass(xa_air_opt_licm_type_of(u, vt)), sym("gp"))) {
+                al_truthy(&(xa_air_opt_loop_lsr_gp_ty_p(xa_air_opt_licm_type_of(u, vt))))) {
             xa_air_opt_licm_site(u, vt, fx[0])
         } else {
             None

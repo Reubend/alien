@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 34 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 35 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -189,12 +189,17 @@ def xa_air_opt_loop_lsr_clob(bids, fn, blocks, csp, mask: int, i: int, insts, ni
         )
         return xa_air_opt_loop_lsr_clob(tail(bids), fn, blocks, csp1, mask, 0, is_, al_len(is_), (csp1 if al_truthy(dc) else None))
 
-# Number of `'gp`-class header parameters in `ps` (excludes FP, SIMD, and `b1`).
+# True when AIR type `ty` occupies a GPR (`'gp` class or materialized `b1`; excludes FP and SIMD).
+# local
+def xa_air_opt_loop_lsr_gp_ty_p(ty):
+    return (al_eq(xa_air_opt_licm_rclass(ty), sym("gp")) or al_equal(ty, "b1"))
+
+# Number of GPR-occupying header parameters in `ps` (includes materialized `b1`; excludes FP and SIMD).
 def xa_air_opt_loop_lsr_hdr_gp(ps, n: int) -> int:
     if (ps is None):
         return n
     else:
-        return xa_air_opt_loop_lsr_hdr_gp(tail(ps), (al_wrap((n + 1)) if al_eq(xa_air_opt_licm_rclass(nth(1, head(ps))), sym("gp")) else n))
+        return xa_air_opt_loop_lsr_hdr_gp(tail(ps), (al_wrap((n + 1)) if al_truthy(xa_air_opt_loop_lsr_gp_ty_p(nth(1, head(ps)))) else n))
 
 # Unwraps free copy/re-tag/refine aliases (`l.val.bits`, `l.fix.word`, `l.copy`, `h.refine`) up to 8 hops.
 def xa_air_opt_loop_lsr_canon_var(vn, fx, d: int):
@@ -403,7 +408,9 @@ def xa_air_opt_loop_lsr_live_fix(rbids, ud_m, succ_m, lin, k: int, lim: int):
     else:
         return xa_air_opt_loop_lsr_live_fix(rbids, ud_m, succ_m, head(r), al_wrap((k + 1)), lim)
 
-# Counts distinct canonicalized non-rematerializable `'gp` values in `ks` defined outside loop `lp`.
+# Counts distinct canonicalized non-rematerializable GPR values in `ks` defined outside loop `lp`.
+# Materialized `b1` values occupy `raw-int` GPRs across the loop (only intra-block flag-resident compares stay in
+# RFLAGS, and those are defined inside `lp` rather than crossing from outside `lp` into header `h`).
 # local
 def xa_air_opt_loop_lsr_count_gp(ks, lp, fx, inv) -> int:
     if (ks is None):
@@ -413,7 +420,7 @@ def xa_air_opt_loop_lsr_count_gp(ks, lp, fx, inv) -> int:
         vt = fx[2]
         st = (
             xa_air_opt_licm_site(u, vt, fx[0])
-            if ((not (u in inv)) and al_eq(xa_air_opt_licm_rclass(xa_air_opt_licm_type_of(u, vt)), sym("gp")))
+            if ((not (u in inv)) and al_truthy(xa_air_opt_loop_lsr_gp_ty_p(xa_air_opt_licm_type_of(u, vt))))
             else None
         )
         add = (

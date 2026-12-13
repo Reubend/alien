@@ -1544,7 +1544,7 @@ def xa_air_rt_w1d_aes_mode_builtins():
                     [
                         sym("let*"),
                         [
-                            [sym("out"), sym("val"), [sym("call"), "rt_str_alloc", sym("dlen")]],
+                            [sym("out"), sym("val"), [sym("call"), "rt_str_alloc_any", sym("dlen")]],
                             [sym("kp"), sym("i64"), [sym("+"), [sym("-"), [sym("val->i64"), sym("key")], 2], 16]],
                             [sym("ivp"), sym("i64"), [sym("+"), [sym("-"), [sym("val->i64"), sym("iv")], 2], 16]],
                             [sym("dp"), sym("i64"), [sym("+"), [sym("-"), [sym("val->i64"), sym("data")], 2], 16]],

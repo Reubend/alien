@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 34 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 35 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -219,12 +219,18 @@ export function xaAirOptLoopLsrClob(bids: unknown, fn: unknown, blocks: unknown,
   }
 }
 
-/** Number of `'gp`-class header parameters in `ps` (excludes FP, SIMD, and `b1`). */
+/** True when AIR type `ty` occupies a GPR (`'gp` class or materialized `b1`; excludes FP and SIMD). */
+// local
+function xaAirOptLoopLsrGpTyP(ty: unknown): unknown {
+  return (al_eq(xaAirOptLicmRclass(ty), sym("gp")) || al_equal(ty, "b1"));
+}
+
+/** Number of GPR-occupying header parameters in `ps` (includes materialized `b1`; excludes FP and SIMD). */
 export function xaAirOptLoopLsrHdrGp(ps: unknown, n: bigint): bigint {
   if ((ps === null)) {
     return n;
   } else {
-    return xaAirOptLoopLsrHdrGp(tail(ps), (al_eq(xaAirOptLicmRclass(nth(1n, head(ps))), sym("gp")) ? al_wrap((n + 1n)) : n));
+    return xaAirOptLoopLsrHdrGp(tail(ps), (al_truthy(xaAirOptLoopLsrGpTyP(nth(1n, head(ps)))) ? al_wrap((n + 1n)) : n));
   }
 }
 
@@ -461,7 +467,11 @@ function xaAirOptLoopLsrLiveFix(rbids: unknown, udM: unknown, succM: unknown, li
   }
 }
 
-/** Counts distinct canonicalized non-rematerializable `'gp` values in `ks` defined outside loop `lp`. */
+/**
+ * Counts distinct canonicalized non-rematerializable GPR values in `ks` defined outside loop `lp`.
+ * Materialized `b1` values occupy `raw-int` GPRs across the loop (only intra-block flag-resident compares stay in
+ * RFLAGS, and those are defined inside `lp` rather than crossing from outside `lp` into header `h`).
+ */
 // local
 function xaAirOptLoopLsrCountGp(ks: unknown, lp: unknown, fx_2: unknown, inv: unknown): bigint {
   if ((ks === null)) {
@@ -470,7 +480,7 @@ function xaAirOptLoopLsrCountGp(ks: unknown, lp: unknown, fx_2: unknown, inv: un
     const u = xaAirOptLoopLsrCanonVar(head(ks), fx_2, 0n);
     const vt = al_vec_ref(fx_2, 2n);
     const st = (
-      ((!inv.has(u)) && al_eq(xaAirOptLicmRclass(xaAirOptLicmTypeOf(u, vt)), sym("gp")))
+      ((!inv.has(u)) && al_truthy(xaAirOptLoopLsrGpTyP(xaAirOptLicmTypeOf(u, vt))))
         ? xaAirOptLicmSite(u, vt, al_vec_ref(fx_2, 0n))
         : null
     );

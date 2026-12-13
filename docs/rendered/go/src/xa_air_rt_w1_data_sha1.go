@@ -2276,7 +2276,7 @@ func xaAirRtW1dAesModeBuiltins() any {
 					[]any{
 						alSym("let*"),
 						[]any{
-							[]any{alSym("out"), alSym("val"), []any{alSym("call"), "rt_str_alloc", alSym("dlen")}},
+							[]any{alSym("out"), alSym("val"), []any{alSym("call"), "rt_str_alloc_any", alSym("dlen")}},
 							[]any{
 								alSym("kp"),
 								alSym("i64"),

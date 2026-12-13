@@ -161,6 +161,106 @@
                   "CCM* tamper, -2^59 tag-len, L=8, 65280B AAD & all tag lengths" ok)))
     ok))
 
+;; Fast constructor for an n-byte all-zero string using 1 MiB strbuf chunks (handles 64 MiB..256 MiB in ms).
+(def- fill-u64-zero ((sb !strbuf) (rem i64)) -> str
+  (if (fx<= rem 0) (strbuf-to-str sb) (fill-u64-zero (strbuf-push-u64! sb 0) (fx- rem 8))))
+
+;; Push k copies of chunk into sb.
+(def- push-chunk-rep ((sb !strbuf) (chunk str) (k i64)) -> !strbuf
+  (if (fx<= k 0) sb (push-chunk-rep (strbuf-push-str! sb chunk) chunk (fx- k 1))))
+
+;; Build an n-byte all-zero string up to 256 MiB without per-byte loop overhead.
+(def- mk-zero-fast ((n i64)) -> str
+  (let* ((chunk (fill-u64-zero (strbuf-new 1048576) 1048576))
+         (k (fx/ n 1048576))
+         (rem (fxmod n 1048576)))
+    (rep-loop (push-chunk-rep (strbuf-new n) chunk k) 0 rem)))
+
+;; Group 3b: Independent OpenSSL-verified CCM* KATs across the 65279/65280B AAD encoding transition,
+;; multi-chunk (>64 KiB) AAD, and L=2 (13-byte nonce) payload acceptance/rejection at 65535/65536 B.
+(def- test-ccm-star-boundaries () -> bool !io
+  (let* ((k (hx "c0c1c2c3c4c5c6c7c8c9cacbcccdcecf"))
+         (n1 (hx "00000003020100a0a1a2a3a4a5"))
+         (a1 (hx "0001020304050607"))
+         (p1 (hx "08090a0b0c0d0e0f101112131415161718191a1b1c1d1e"))
+         (aad-65279 (mk-rep 65 65279))
+         (aad-65280 (mk-rep 65 65280))
+         (aad-70000 (mk-rep 65 70000))
+         (c-65279 (res/ok-val (wl/aes128-ccm-star-seal k n1 aad-65279 p1 8)))
+         (c-65280 (res/ok-val (wl/aes128-ccm-star-seal k n1 aad-65280 p1 8)))
+         (c-70000 (res/ok-val (wl/aes128-ccm-star-seal k n1 aad-70000 p1 8)))
+         (pt-65535 (mk-rep 66 65535))
+         (pt-65536 (mk-rep 66 65536))
+         (c-65535 (res/ok-val (wl/aes128-ccm-star-seal k n1 a1 pt-65535 8)))
+         (ok t)
+         (ok (chk (and (equal (cr/hex-encode c-65279)
+                              "588c979a61c663d2f066d0c2c0f989806d5f6b61dac38419d06cc8c3491c76")
+                       (equal (res/ok-val (wl/aes128-ccm-star-open k n1 aad-65279 c-65279 8)) p1)
+                       (equal (cr/hex-encode c-65280)
+                              "588c979a61c663d2f066d0c2c0f989806d5f6b61dac38444bfce875e2a0b73")
+                       (equal (res/ok-val (wl/aes128-ccm-star-open k n1 aad-65280 c-65280 8)) p1)
+                       (equal (cr/hex-encode c-70000)
+                              "588c979a61c663d2f066d0c2c0f989806d5f6b61dac38480bf689300e10404")
+                       (equal (res/ok-val (wl/aes128-ccm-star-open k n1 aad-70000 c-70000 8)) p1))
+                  "CCM* independent OpenSSL KATs across 65279/65280B AAD transition & 70000B chunked AAD" ok))
+         (ok (chk (and (fx= (len c-65535) 65543)
+                       (equal (cr/hex-encode (sub c-65535 65535 65543)) "622acedeb64b8450")
+                       (equal (cr/hex-encode (sha256 c-65535))
+                              "05b42a024ac595ae85625138d842a2b8b6976ac8ff5309e65e298955108490c6")
+                       (equal (res/ok-val (wl/aes128-ccm-star-open k n1 a1 c-65535 8)) pt-65535)
+                       (res/err-p (wl/aes128-ccm-star-seal k n1 a1 pt-65536 8))
+                       (res/err-p (wl/aes128-ccm-star-seal k n1 a1 pt-65536 0))
+                       (res/err-p (wl/aes128-ccm-star-open k n1 a1 (cat pt-65536 (mk-rep 0 8)) 8))
+                       (res/err-p (wl/aes128-ccm-star-open k n1 a1 pt-65536 0)))
+                  "CCM* L=2 (13B nonce) accepts 65535B (OpenSSL KAT) and rejects 65536B seal/open" ok)))
+    ok))
+
+;; Group 3c: Large CCM* / CTR32BE checks on native x86-64 HW across the 64 MiB boundary and 256 MiB open.
+;; Runs once on native x86-64 hardware (omitted on nohw-child / QEMU to keep emulated runs fast).
+(def- test-ccm-star-large-x64 () -> bool (!io !fs-ro)
+  (let* ((args (cli-args))
+         (child (and (not (null args)) (equal (car args) "nohw-child")))
+         (exe (car (sys-argv))))
+    (if (or child (not (exe-file-p exe)) (not (fx= (byte (read-file exe) 18) 62)))
+      t
+      (let* ((k (hx "c0c1c2c3c4c5c6c7c8c9cacbcccdcecf"))
+             (n11 (hx "000102030405060708090a"))
+             (p64 (mk-zero-fast 67108864))
+             (c64-0 (res/ok-val (wl/aes128-ccm-star-seal k n11 "" p64 0)))
+             (o64-0 (res/ok-val (wl/aes128-ccm-star-open k n11 "" c64-0 0)))
+             (c64-16 (res/ok-val (wl/aes128-ccm-star-seal k n11 "A" p64 16)))
+             (o64-16 (res/ok-val (wl/aes128-ccm-star-open k n11 "A" c64-16 16)))
+             (ok1 (chk (and (fx= (len c64-0) 67108864)
+                            (equal (cr/hex-encode (sub c64-0 0 16)) "99eb4671754801d88e26347ad8d24aec")
+                            (equal (cr/hex-encode (sub c64-0 67108848 67108864)) "f28143e88c8edec14fba08030768c937")
+                            (fx= (len o64-0) 67108864) (fx= (byte o64-0 0) 0) (fx= (byte o64-0 67108863) 0)
+                            (fx= (len c64-16) 67108880)
+                            (equal (cr/hex-encode (sub c64-16 67108864 67108880)) "ba9fc1a9df78a1c63bee3df0ff398f40")
+                            (fx= (len o64-16) 67108864) (fx= (byte o64-16 0) 0) (fx= (byte o64-16 67108863) 0))
+                       "CCM* 64 MiB (tag=0 & tag=16) seal/open matches OpenSSL KAT" t))
+             (p64p1 (mk-zero-fast 67108865))
+             (c64p1-0 (res/ok-val (wl/aes128-ccm-star-seal k n11 "" p64p1 0)))
+             (o64p1-0 (res/ok-val (wl/aes128-ccm-star-open k n11 "" c64p1-0 0)))
+             (c64p1-16 (res/ok-val (wl/aes128-ccm-star-seal k n11 "A" p64p1 16)))
+             (o64p1-16 (res/ok-val (wl/aes128-ccm-star-open k n11 "A" c64p1-16 16)))
+             (ok2 (chk (and (fx= (len c64p1-0) 67108865)
+                            (equal (cr/hex-encode (sub c64p1-0 0 16)) "99eb4671754801d88e26347ad8d24aec")
+                            (equal (cr/hex-encode (sub c64p1-0 67108848 67108865)) "f28143e88c8edec14fba08030768c9371b")
+                            (fx= (len o64p1-0) 67108865) (fx= (byte o64p1-0 0) 0) (fx= (byte o64p1-0 67108864) 0)
+                            (fx= (len c64p1-16) 67108881)
+                            (equal (cr/hex-encode (sub c64p1-16 67108865 67108881)) "0d829a99756d163fc54b82c018512430")
+                            (fx= (len o64p1-16) 67108865) (fx= (byte o64p1-16 0) 0) (fx= (byte o64p1-16 67108864) 0))
+                       "CCM* 64 MiB + 1 B (tag=0 & tag=16) seal/open matches OpenSSL KAT" ok1))
+             (p256m (mk-zero-fast 268435440))
+             (c256 (res/ok-val (wl/aes128-ccm-star-seal k n11 "A" p256m 16)))
+             (o256 (res/ok-val (wl/aes128-ccm-star-open k n11 "A" c256 16))))
+        (chk (and (fx= (len c256) 268435456)
+                  (equal (cr/hex-encode (sub c256 0 16)) "99eb4671754801d88e26347ad8d24aec")
+                  (equal (cr/hex-encode (sub c256 268435424 268435440)) "54dc3c9005c5ddd199da7e4db658f937")
+                  (equal (cr/hex-encode (sub c256 268435440 268435456)) "6a0bd8a3124f8dfaa9f41d5a3491ea4e")
+                  (fx= (len o256) 268435440) (fx= (byte o256 0) 0) (fx= (byte o256 268435439) 0))
+             "CCM* 256 MiB ciphertext (1B AAD, 16B tag) seal/open via bounded chunked CBC-MAC matches OpenSSL KAT" ok2)))))
+
 ;; Group 4: Constant-time hardware/portable AES-128/256 inverse block + RFC 3394 Section 4.1 & 4.6 Key Wrap.
 (def- test-rfc3394-keywrap () -> bool !io
   (let* ((k128 (hx "000102030405060708090a0b0c0d0e0f"))
@@ -314,6 +414,32 @@
                        (res/err-p (ecc/p384-ecdh a384 bad-pt384))
                        (res/err-p (ecc/p384-ecdh u0-384 pb384)))
                   "P-256 & P-384 reject off-curve points and zero scalars" ok)))
+    ok))
+
+;; Group 6b: Official RFC 9380 Appendix J.1.1 (P-256) and J.2.1 (P-384) direct u[0]/u[1] -> Q0/Q1 SSWU KATs.
+;; Covers non-exceptional gx1-QR, gx2-QR, and both sgn0 parity branches for both curves.
+(def- test-rfc9380-sswu-j1-j2 () -> bool !io
+  (let* ((ok t)
+         ;; Appendix J.1.1: P256_XMD:SHA-256_SSWU_RO_, msg = "" and msg = "abc"
+         (ok (chk (and (equal (cr/hex-encode (res/ok-val (ecc/p256-sswu-map (hx "ad5342c66a6dd0ff080df1da0ea1c04b96e0330dd89406465eeba11582515009"))))
+                              "04ab640a12220d3ff283510ff3f4b1953d09fad35795140b1c5d64f313967934d5dccb558863804a881d4fff3455716c836cef230e5209594ddd33d85c565b19b1")
+                       (equal (cr/hex-encode (res/ok-val (ecc/p256-sswu-map (hx "8c0f1d43204bd6f6ea70ae8013070a1518b43873bcd850aafa0a9e220e2eea5a"))))
+                              "0451cce63c50d972a6e51c61334f0f4875c9ac1cd2d3238412f84e31da7d980ef5b45d1a36d00ad90e5ec7840a60a4de411917fbe7c82c3949a6e699e5a1b66aac")
+                       (equal (cr/hex-encode (res/ok-val (ecc/p256-sswu-map (hx "afe47f2ea2b10465cc26ac403194dfb68b7f5ee865cda61e9f3e07a537220af1"))))
+                              "045219ad0ddef3cc49b714145e91b2f7de6ce0a7a7dc7406c7726c7e373c58cb487950144e52d30acbec7b624c203b1996c99617d0b61c2442354301b191d93ecf")
+                       (equal (cr/hex-encode (res/ok-val (ecc/p256-sswu-map (hx "379a27833b0bfe6f7bdca08e1e83c760bf9a338ab335542704edcd69ce9e46e0"))))
+                              "04019b7cb4efcfeaf39f738fe638e31d375ad6837f58a852d032ff60c69ee3875f589a62d2b22357fed5449bc38065b760095ebe6aeac84b01156ee4252715446e"))
+                  "RFC 9380 Appendix J.1.1 P-256 SSWU u[0]/u[1] -> Q0/Q1 (msg=\"\", \"abc\")" ok))
+         ;; Appendix J.2.1: P384_XMD:SHA-384_SSWU_RO_, msg = "" and msg = "abc"
+         (ok (chk (and (equal (cr/hex-encode (res/ok-val (ecc/p384-sswu-map (hx "25c8d7dc1acd4ee617766693f7f8829396065d1b447eedb155871feffd9c6653279ac7e5c46edb7010a0e4ff64c9f3b4"))))
+                              "04e4717e29eef38d862bee4902a7d21b44efb58c464e3e1f0d03894d94de310f8ffc6de86786dd3e15a1541b18d4eb28466b95a6e639822312298a47526bb77d9cd7bcf76244c991c8cd70075e2ee6e8b9a135c4a37e3c0768c7ca871c0ceb53d4")
+                       (equal (cr/hex-encode (res/ok-val (ecc/p384-sswu-map (hx "59428be4ed69131df59a0c6a8e188d2d4ece3f1b2a3a02602962b47efa4d7905945b1e2cc80b36aa35c99451073521ac"))))
+                              "04509527cfc0750eedc53147e6d5f78596c8a3b7360e0608e2fab0563a1670d58d8ae107c9f04bcf90e89489ace5650efd33337b13cb35e173fdea4cb9e8cce915d836ff57803dbbeb7998aa49d17df2ff09b67031773039d09fbd9305a1566bc4")
+                       (equal (cr/hex-encode (res/ok-val (ecc/p384-sswu-map (hx "53350214cb6bef0b51abb791b1c4209a2b4c16a0c67e1ab1401017fad774cd3b3f9a8bcdf7f6229dd8dd5a075cb149a0"))))
+                              "04fc853b69437aee9a19d5acf96a4ee4c5e04cf7b53406dfaa2afbdd7ad2351b7f554e4bbc6f5db4177d4d44f933a8f6ee7e042547e01834c9043b10f3a8221c4a879cb156f04f72bfccab0c047a304e30f2aa8b2e260d34c4592c0c33dd0c6482")
+                       (equal (cr/hex-encode (res/ok-val (ecc/p384-sswu-map (hx "c0473083898f63e03f26f14877a2407bd60c75ad491e7d26cbc6cc5ce815654075ec6b6898c7a41d74ceaf720a10c02e"))))
+                              "0457912293709b3556b43a2dfb137a315d256d573b82ded120ef8c782d607c05d930d958e50cb6dc1cc480b9afc38c45f1de9387dab0eef0bda219c6f168a92645a84665c4f2137c14270fb424b7532ff84843c3da383ceea24c47fa343c227bb8"))
+                  "RFC 9380 Appendix J.2.1 P-384 SSWU u[0]/u[1] -> Q0/Q1 (msg=\"\", \"abc\")" ok)))
     ok))
 
 ;; Verify a list of P-256 edge scalars against crypto_p256/p256-public-key, p256-ecdh, and 2*(k*G) == k*(2*G).
@@ -730,15 +856,67 @@
                        (fx>= (string-find out want-aes 0) 0) (fx>= (string-find out "[PASS]" 0) 0))))
          (chk ok (cat "P-384 & AES HW vs ALIEN_NO_HW_{ECC,AEAD}=1 portable parity (rc=" (str (car r)) ")") t))))))
 
+;; Serialize all lanes of an i64-vec into little-endian bytes for cross-target/HW-SW parity digests.
+(def- i64v-bytes-loop ((v i64-vec) (i i64) (n i64) (sb !strbuf)) -> str
+  (if (fx>= i n) (strbuf-to-str sb) (i64v-bytes-loop v (fx+ i 1) n (strbuf-push-u64! sb (at v i)))))
+
+;; Compare an i64-vec element-by-element against an expected list of i64 values.
+(def- i64v-eq-list ((v i64-vec) (xs (list i64)) (i i64)) -> bool
+  (cond
+    ((null xs) (fx= i (len v)))
+    ((or (fx>= i (len v)) (not (fx= (at v i) (car xs)))) nil)
+    (t (i64v-eq-list v (cdr xs) (fx+ i 1)))))
+
+;; Group 12: Overlapping `rt_w1d_ecc_cmov` tests (both d>a and d<a directions, m=1 and m=0, p384-cmov / cmov / copy).
+(def- test-ecc-cmov-overlap () -> (pair bool str) !io
+  (let* ((p384-fwd1 (i64-vec-ecc (i64-vec-from-list (list 1 2 3 4 5 6 0 1)) (vm-w1 0 'p384-cmov 1 0 7 1) 0 1))
+         (p384-fwd0 (i64-vec-ecc (i64-vec-from-list (list 1 2 3 4 5 6 9 0)) (vm-w1 0 'p384-cmov 1 0 7 1) 0 1))
+         (p384-bwd1 (i64-vec-ecc (i64-vec-from-list (list 9 1 2 3 4 5 6 1)) (vm-w1 0 'p384-cmov 0 1 7 1) 0 1))
+         (p384-bwd0 (i64-vec-ecc (i64-vec-from-list (list 9 1 2 3 4 5 6 0)) (vm-w1 0 'p384-cmov 0 1 7 1) 0 1))
+         (p384-flg  (i64-vec-ecc (i64-vec-from-list (list 10 20 30 1 50 60 70)) (vm-w1 0 'p384-cmov 1 0 3 1) 0 1))
+         (p384-c2   (i64-vec-ecc (i64-vec-from-list (list 1 2 3 4 5 6 7 8 9 10 11 12 0 0 1)) (vm-w1 0 'p384-cmov 2 0 14 2) 0 1))
+         (cmov-gt1  (i64-vec-ecc (i64-vec-from-list (list 11 22 33 44 0 1)) (vm-w1 0 'cmov 1 0 5 1) 0 1))
+         (cmov-gt0  (i64-vec-ecc (i64-vec-from-list (list 11 22 33 44 99 0)) (vm-w1 0 'cmov 1 0 5 1) 0 1))
+         (cmov-lt1  (i64-vec-ecc (i64-vec-from-list (list 99 11 22 33 44 1)) (vm-w1 0 'cmov 0 1 5 1) 0 1))
+         (copy-gt   (i64-vec-ecc (i64-vec-from-list (list 5 6 7 8 0)) (vm-w1 0 'copy 1 0 0 1) 0 1))
+         (copy-lt   (i64-vec-ecc (i64-vec-from-list (list 0 5 6 7 8)) (vm-w1 0 'copy 0 1 0 1) 0 1))
+         (ok t)
+         (ok (chk (and (i64v-eq-list p384-fwd1 (list 1 1 2 3 4 5 6 1) 0)
+                       (i64v-eq-list p384-fwd0 (list 1 2 3 4 5 6 9 0) 0)
+                       (i64v-eq-list p384-bwd1 (list 1 2 3 4 5 6 6 1) 0)
+                       (i64v-eq-list p384-bwd0 (list 9 1 2 3 4 5 6 0) 0)
+                       (i64v-eq-list p384-flg  (list 10 10 20 30 1 50 60) 0)
+                       (i64v-eq-list p384-c2   (list 1 2 1 2 3 4 5 6 7 8 9 10 11 12 1) 0)
+                       (i64v-eq-list cmov-gt1  (list 11 11 22 33 44 1) 0)
+                       (i64v-eq-list cmov-gt0  (list 11 22 33 44 99 0) 0)
+                       (i64v-eq-list cmov-lt1  (list 11 22 33 44 44 1) 0)
+                       (i64v-eq-list copy-gt   (list 5 5 6 7 8) 0)
+                       (i64v-eq-list copy-lt   (list 5 6 7 8 8) 0))
+                  "ECC VM rt_w1d_ecc_cmov overlapping d>a & d<a (m=1/0, flag-in-dst, c=2, cmov/copy/p384-cmov)" ok))
+         (raw (bytes-concat (list (i64v-bytes-loop p384-fwd1 0 (len p384-fwd1) (strbuf-new 64))
+                                  (i64v-bytes-loop p384-fwd0 0 (len p384-fwd0) (strbuf-new 64))
+                                  (i64v-bytes-loop p384-bwd1 0 (len p384-bwd1) (strbuf-new 64))
+                                  (i64v-bytes-loop p384-bwd0 0 (len p384-bwd0) (strbuf-new 64))
+                                  (i64v-bytes-loop p384-flg  0 (len p384-flg)  (strbuf-new 56))
+                                  (i64v-bytes-loop p384-c2   0 (len p384-c2)   (strbuf-new 120))
+                                  (i64v-bytes-loop cmov-gt1  0 (len cmov-gt1)  (strbuf-new 48))
+                                  (i64v-bytes-loop cmov-lt1  0 (len cmov-lt1)  (strbuf-new 48))
+                                  (i64v-bytes-loop copy-gt   0 (len copy-gt)   (strbuf-new 40))
+                                  (i64v-bytes-loop copy-lt   0 (len copy-lt)   (strbuf-new 40))))))
+    (cons ok raw)))
+
 ;; Entry point running all C-WL1..C-WL6 vector, HW/portable AES, P-256 edge, and P-384 raw-VM regression suites.
 (def xa-cli-main () -> i64 (!io !fs-ro !exec !try)
   (let* ((ok t)
          (ok (and (test-rfc4493-cmac) ok))
          (ok (and (test-ble-lesc-toolbox) ok))
          (ok (and (test-rfc3610-ccm-star) ok))
+         (ok (and (test-ccm-star-boundaries) ok))
+         (ok (and (test-ccm-star-large-x64) ok))
          (ok (and (test-rfc3394-keywrap) ok))
          (ok (and (test-hmac384-and-kdfs) ok))
          (ok (and (test-ecc-p256-and-p384) ok))
+         (ok (and (test-rfc9380-sswu-j1-j2) ok))
          (ok (and (test-hw-aes-and-p256-edges) ok))
          (ar (test-aes-errors-and-digest))
          (ok (and (car ar) ok))
@@ -746,12 +924,13 @@
          (ok (and (test-p384-vm-negatives) ok))
          (fr (test-p384-raw-vm-field))
          (mr (test-p384-raw-vm-mulp))
-         (ok (and (car fr) (car mr) ok))
-         (digest (cr/hex-encode (sha256 (cat (cdr fr) (cdr mr)))))
+         (cr-ov (test-ecc-cmov-overlap))
+         (ok (and (car fr) (car mr) (car cr-ov) ok))
+         (digest (cr/hex-encode (sha256 (cat (cdr fr) (cat (cdr mr) (cdr cr-ov))))))
          (aes-dig (cdr ar))
          (_d (print (cat "P384_VM_DIGEST=" digest)))
          (_a (print (cat "WL_AES_DIGEST=" aes-dig)))
          (ok (and (test-p384-nohw-parity digest aes-dig) ok)))
     (if ok
-      (progn (print "[PASS] run_crypto_wl_test: all RFC 4493, BT 5.4, RFC 3610, RFC 3394, RFC 4231, RFC 5903, RFC 9380, IEEE 802.11, HW/portable AES, P-256 edge, Wycheproof, raw-VM carry/mulp/HW-SW parity & OpenSSL P-256/P-384 vectors passed") 0)
+      (progn (print "[PASS] run_crypto_wl_test: all RFC 4493, BT 5.4, RFC 3610, RFC 3394, RFC 4231, RFC 5903, RFC 9380, IEEE 802.11, HW/portable AES, P-256 edge, Wycheproof, raw-VM carry/mulp/cmov-overlap/HW-SW parity & OpenSSL P-256/P-384 vectors passed") 0)
       (progn (print "[FAIL] run_crypto_wl_test") 1))))

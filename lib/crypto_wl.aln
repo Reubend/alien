@@ -365,52 +365,95 @@
   (def- ccm-aad-hdr-len ((aad-len i64)) -> i64
     (cond ((fx< aad-len 65280) 2) ((fx< aad-len 4294967296) 6) (t 10)))
 
+  ;; Append RFC 3610 AAD length prefix for aad-len bytes (header length hlen in {2, 6, 10}) into sb.
+  (def- ccm-push-aad-hdr! ((sb !strbuf) (aad-len i64) (hlen i64)) -> !strbuf
+    (cond
+      ((fx= hlen 2) (push-be-loop sb aad-len 8))
+      ((fx= hlen 6) (push-be-loop (strbuf-push-byte! (strbuf-push-byte! sb 255) 254) aad-len 24))
+      (t (push-be-loop (strbuf-push-byte! (strbuf-push-byte! sb 255) 255) aad-len 56))))
+
   ;; Append RFC 3610 AAD length header, AAD bytes, and trailing zero padding to a 16-byte boundary.
   (def- ccm-push-aad! ((sb !strbuf) (aad str) (aad-len i64)) -> !strbuf
     (let* ((hlen (ccm-aad-hdr-len aad-len))
-           ((sb !strbuf)
-            (cond
-              ((fx= hlen 2) (push-be-loop sb aad-len 8))
-              ((fx= hlen 6) (push-be-loop (strbuf-push-byte! (strbuf-push-byte! sb 255) 254) aad-len 24))
-              (t (push-be-loop (strbuf-push-byte! (strbuf-push-byte! sb 255) 255) aad-len 56))))
+           ((sb !strbuf) (ccm-push-aad-hdr! sb aad-len hlen))
            ((sb !strbuf) (strbuf-push-str! sb aad))
            (pad (fxand (fx- 16 (fxand (fx+ hlen aad-len) 15)) 15)))
       (zero-bytes-push! sb pad)))
 
-  ;; Compute the full 16-byte unencrypted CCM* CBC-MAC block over B_0, AAD, and plaintext in one HW AES call.
+  ;; Chain AES-128 CBC-MAC over data[off..end) in bounded 64 KiB chunks, zero-padding only the final chunk to 16 B.
+  (def- ccm-cbc-mac-feed ((key16 str) (mac str) (data str) (off i64) (end i64)) -> str
+    (if (fx>= off end)
+      mac
+      (let* ((rem (fx- end off))
+             (take (if (fx> rem 65536) 65536 rem))
+             (pad (fxand (fx- 16 (fxand take 15)) 15))
+             ((sb !strbuf) (strbuf-new (fx+ take pad)))
+             ((sb !strbuf) (strbuf-push-slice! sb data off (fx+ off take)))
+             ((sb !strbuf) (zero-bytes-push! sb pad)))
+        (ccm-cbc-mac-feed key16 (bytes-aes128-cbc-mac key16 mac (strbuf-to-str sb)) data (fx+ off take) end))))
+
+  ;; Chain AES-128 CBC-MAC over non-empty RFC 3610 formatted AAD (header || aad || zero-pad) in bounded 64 KiB chunks.
+  (def- ccm-cbc-mac-aad ((key16 str) (mac str) (aad str) (alen i64)) -> str
+    (let* ((hlen (ccm-aad-hdr-len alen))
+           (cap0 (fx- 65536 hlen))
+           (first (if (fx> alen cap0) cap0 alen))
+           (pad0 (fxand (fx- 16 (fxand (fx+ hlen first) 15)) 15))
+           ((sb !strbuf) (ccm-push-aad-hdr! (strbuf-new (fx+ (fx+ hlen first) pad0)) alen hlen))
+           ((sb !strbuf) (strbuf-push-slice! sb aad 0 first))
+           ((sb !strbuf) (zero-bytes-push! sb pad0))
+           (mac1 (bytes-aes128-cbc-mac key16 mac (strbuf-to-str sb))))
+      (ccm-cbc-mac-feed key16 mac1 aad first alen)))
+
+  ;; Compute the full 16-byte unencrypted CCM* CBC-MAC block over B_0, padded AAD, and padded plaintext.
+  ;; Uses a single <= 64 KiB buffer for small packets and chains bounded 64 KiB chunks for larger inputs.
   (def- ccm-cbc-mac16 ((key16 str) (nonce str) (l-val i64) (aad str) (pt str) (tag-len i64)) -> str
     (let* ((alen (len aad))
-           (plen (len pt))
-           (a-tot (if (fx= alen 0) 0 (fxand (fx+ (fx+ (ccm-aad-hdr-len alen) alen) 15) -16)))
-           (p-tot (if (fx= plen 0) 0 (fxand (fx+ plen 15) -16)))
-           ((sb !strbuf) (ccm-push-b0! (strbuf-new (fx+ 16 (fx+ a-tot p-tot))) nonce l-val (fx> alen 0) tag-len plen))
-           ((sb !strbuf) (if (fx= alen 0) sb (ccm-push-aad! sb aad alen)))
-           ((sb !strbuf)
-            (if (fx= plen 0)
-              sb
-              (zero-bytes-push! (strbuf-push-str! sb pt) (fxand (fx- 16 (fxand plen 15)) 15)))))
-      (bytes-aes128-cbc-mac key16 (zero16) (strbuf-to-str sb))))
+           (plen (len pt)))
+      (if (and (fx<= alen 65504)
+               (fx<= plen 65504)
+               (let ((a-tot (if (fx= alen 0) 0 (fxand (fx+ (fx+ (ccm-aad-hdr-len alen) alen) 15) -16)))
+                     (p-tot (if (fx= plen 0) 0 (fxand (fx+ plen 15) -16))))
+                 (fx<= (fx+ 16 (fx+ a-tot p-tot)) 65536)))
+        (let* ((a-tot (if (fx= alen 0) 0 (fxand (fx+ (fx+ (ccm-aad-hdr-len alen) alen) 15) -16)))
+               (p-tot (if (fx= plen 0) 0 (fxand (fx+ plen 15) -16)))
+               ((sb !strbuf) (ccm-push-b0! (strbuf-new (fx+ 16 (fx+ a-tot p-tot))) nonce l-val (fx> alen 0) tag-len plen))
+               ((sb !strbuf) (if (fx= alen 0) sb (ccm-push-aad! sb aad alen)))
+               ((sb !strbuf)
+                (if (fx= plen 0)
+                  sb
+                  (zero-bytes-push! (strbuf-push-str! sb pt) (fxand (fx- 16 (fxand plen 15)) 15)))))
+          (bytes-aes128-cbc-mac key16 (zero16) (strbuf-to-str sb)))
+        (let* ((b0 (strbuf-to-str (ccm-push-b0! (strbuf-new 16) nonce l-val (fx> alen 0) tag-len plen)))
+               (m0 (bytes-aes128-cbc-mac key16 (zero16) b0))
+               (m1 (if (fx= alen 0) m0 (ccm-cbc-mac-aad key16 m0 aad alen))))
+          (if (fx= plen 0) m1 (ccm-cbc-mac-feed key16 m1 pt 0 plen))))))
 
   ;; Encrypt and authenticate plaintext with RFC 3610 / IEEE 802.15.4 AES-128-CCM*.
   ;; Note: tag-len = 0 selects IEEE 802.15.4 encryption-only mode (no integrity over AAD or plaintext).
   ;; ct-check: 0s,3s
   (def aes128-ccm-star-seal ((key16 str) (nonce str) (aad str) (pt str) (tag-len i64)) -> (res/Result str str)
     (let* ((nlen (len nonce))
-           (l-val (fx- 15 nlen)))
+           (l-val (fx- 15 nlen))
+           (plen (len pt)))
       (cond
         ((not (fx= (len key16) 16)) (res/Err "crypto_wl: ccm* requires a 16-byte key"))
         ((or (fx< nlen 7) (fx> nlen 13)) (res/Err "crypto_wl: ccm* nonce must be 7..13 bytes"))
         ((not (ccm-valid-tag-len tag-len)) (res/Err "crypto_wl: ccm* tag-len must be 0 or even in 4..16"))
-        ((not (ccm-len-fits (len pt) l-val)) (res/Err "crypto_wl: ccm* plaintext exceeds 2^(8*L)-1"))
+        ((not (ccm-len-fits plen l-val)) (res/Err "crypto_wl: ccm* plaintext exceeds 2^(8*L)-1"))
         ((fx= tag-len 0)
          (res/Ok (bytes-aes128-ctr32be key16 (ccm-counter-block nonce l-val 1) pt)))
         (t
          (let* ((s0 (bytes-aes128-ecb-block key16 (ccm-counter-block nonce l-val 0)))
                 (t-mac (ccm-cbc-mac16 key16 nonce l-val aad pt tag-len))
                 (u-tag (xor-bytes-n t-mac s0 tag-len)))
-           (if (fx= (len pt) 0)
+           (if (fx= plen 0)
              (res/Ok u-tag)
-             (res/Ok (cat (bytes-aes128-ctr32be key16 (ccm-counter-block nonce l-val 1) pt) u-tag))))))))
+             (let ((ct-body (bytes-aes128-ctr32be key16 (ccm-counter-block nonce l-val 1) pt))
+                   (out-len (fx+ plen tag-len)))
+               (res/Ok
+                 (if (fx<= out-len 67108864)
+                   (cat ct-body u-tag)
+                   (strbuf-to-str (strbuf-push-str! (strbuf-push-str! (strbuf-new out-len) ct-body) u-tag)))))))))))
 
   ;; Decrypt and verify ciphertext with RFC 3610 / IEEE 802.15.4 AES-128-CCM* (zero plaintext on tag error).
   ;; Validates tag-len before subtracting from len(ct); tag-len = 0 is encryption-only with no integrity check.

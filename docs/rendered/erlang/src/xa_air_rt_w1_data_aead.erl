@@ -5086,16 +5086,38 @@ xa_air_rt_w1d_ecc_moves() ->
             [attrs, noguard],
             [
                 'let',
-                [[d, ptr, ['i64->ptr', dp]], [a, ptr, ['i64->ptr', ap]], [i, i64, 0]],
+                [[d, ptr, ['i64->ptr', dp]], [a, ptr, ['i64->ptr', ap]]],
                 [
-                    while,
-                    ['<', i, n],
+                    'if',
+                    ['u>', dp, ap],
                     [
-                        'let*',
-                        [[o, i64, [shl, i, 3]], [x, i64, [load, i64, d, o]]],
-                        [store, i64, d, o, ['xor', x, ['and', m, ['xor', x, [load, i64, a, o]]]]]
+                        'let',
+                        [[i, i64, n]],
+                        [
+                            while,
+                            ['>', i, 0],
+                            ['set!', i, ['-', i, 1]],
+                            [
+                                'let*',
+                                [[o, i64, [shl, i, 3]], [x, i64, [load, i64, d, o]]],
+                                [store, i64, d, o, ['xor', x, ['and', m, ['xor', x, [load, i64, a, o]]]]]
+                            ]
+                        ]
                     ],
-                    ['set!', i, ['+', i, 1]]
+                    [
+                        'let',
+                        [[i, i64, 0]],
+                        [
+                            while,
+                            ['<', i, n],
+                            [
+                                'let*',
+                                [[o, i64, [shl, i, 3]], [x, i64, [load, i64, d, o]]],
+                                [store, i64, d, o, ['xor', x, ['and', m, ['xor', x, [load, i64, a, o]]]]]
+                            ],
+                            ['set!', i, ['+', i, 1]]
+                        ]
+                    ]
                 ]
             ]
         ],

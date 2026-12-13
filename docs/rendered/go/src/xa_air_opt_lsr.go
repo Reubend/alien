@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 34 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 35 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -354,14 +354,20 @@ func xaAirOptLoopLsrClob(bids any, fn any, blocks any, csp any, mask int64, i in
 	}
 }
 
-// Number of `'gp`-class header parameters in `ps` (excludes FP, SIMD, and `b1`).
+// True when AIR type `ty` occupies a GPR (`'gp` class or materialized `b1`; excludes FP and SIMD).
+// local
+func xaAirOptLoopLsrGpTyP(ty any) any {
+	return (alEq(xaAirOptLicmRclass(ty), alSym("gp")) || alEqual(ty, "b1"))
+}
+
+// Number of GPR-occupying header parameters in `ps` (includes materialized `b1`; excludes FP and SIMD).
 func xaAirOptLoopLsrHdrGp(ps any, n int64) int64 {
 	if (ps == nil) {
 		return n
 	} else {
 		return xaAirOptLoopLsrHdrGp(
 			alTail(ps),
-			func() any { if alEq(xaAirOptLicmRclass(nth(1, alHead(ps))), alSym("gp")) { return alWrap((n + 1)) }; return n }(),
+			func() any { if alTruthy(xaAirOptLoopLsrGpTyP(nth(1, alHead(ps)))) { return alWrap((n + 1)) }; return n }(),
 		)
 	}
 }
@@ -621,7 +627,9 @@ func xaAirOptLoopLsrLiveFix(rbids any, udM any, succM any, lin any, k int64, lim
 	}
 }
 
-// Counts distinct canonicalized non-rematerializable `'gp` values in `ks` defined outside loop `lp`.
+// Counts distinct canonicalized non-rematerializable GPR values in `ks` defined outside loop `lp`.
+// Materialized `b1` values occupy `raw-int` GPRs across the loop (only intra-block flag-resident compares stay in
+// RFLAGS, and those are defined inside `lp` rather than crossing from outside `lp` into header `h`).
 // local
 func xaAirOptLoopLsrCountGp(ks any, lp any, fx_2 any, inv any) int64 {
 	if (ks == nil) {
@@ -629,7 +637,7 @@ func xaAirOptLoopLsrCountGp(ks any, lp any, fx_2 any, inv any) int64 {
 	} else {
 		u := xaAirOptLoopLsrCanonVar(alHead(ks), fx_2, 0)
 		vt := alVecRef(fx_2, 2)
-		st := func() any { if ((!(alHas(inv, u))) && alEq(xaAirOptLicmRclass(xaAirOptLicmTypeOf(u, vt)), alSym("gp"))) { return xaAirOptLicmSite(u, vt, alVecRef(fx_2, 0)) }; return nil }()
+		st := func() any { if ((!(alHas(inv, u))) && alTruthy(xaAirOptLoopLsrGpTyP(xaAirOptLicmTypeOf(u, vt)))) { return xaAirOptLicmSite(u, vt, alVecRef(fx_2, 0)) }; return nil }()
 		add := (pairp(st) &&
 			(!(alHas(alVecRef(lp, 1), nth(0, st)))) &&
 			(!(alTruthy(xaAirOptLoopLsrRematP(nth(1, st))))))

@@ -1817,7 +1817,7 @@ fn xa_air_rt_w1d_aes_mode_builtins() -> Val {
                     vec![
                         sym("let*"),
                         vec![
-                            vec![sym("out"), sym("val"), vec![sym("call"), "rt_str_alloc", sym("dlen")]],
+                            vec![sym("out"), sym("val"), vec![sym("call"), "rt_str_alloc_any", sym("dlen")]],
                             vec![
                                 sym("kp"),
                                 sym("i64"),
