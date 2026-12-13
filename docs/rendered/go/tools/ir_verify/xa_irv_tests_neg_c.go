@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 18 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 19 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -6014,7 +6014,183 @@ func xavAirNegSoundnessCases() any {
 	}
 }
 
-// Expected rejection reasons for `xav-air-neg-soundness-cases`.
+// Fail-closed AIR negative tests for `v.pack` and `v.packh` destination/type/lane typing rules.
+// local
+func xavAirNegVpackCases() []any {
+	return []any{
+		alCons("air-neg-vpackh-wide4-dst", []any{
+			alSym("air-module"),
+			alSym("m"),
+			[]any{
+				alSym("func"),
+				alSym("f"),
+				[]any{
+					[]any{alSym("a"), []any{alSym("vec"), alSym("f64"), 2}},
+					[]any{alSym("b"), []any{alSym("vec"), alSym("f64"), 2}},
+				},
+				alSym("->"),
+				[]any{[]any{alSym("vec"), alSym("f64"), 4}},
+				[]any{
+					alSym("block"),
+					alSym("entry"),
+					[]any{
+						[]any{alSym("a"), []any{alSym("vec"), alSym("f64"), 2}},
+						[]any{alSym("b"), []any{alSym("vec"), alSym("f64"), 2}},
+					},
+					[]any{
+						alSym("="),
+						[]any{alSym("r"), []any{alSym("vec"), alSym("f64"), 4}},
+						[]any{
+							alSym("v.packh"),
+							[]any{alSym("type"), []any{alSym("vec"), alSym("f64"), 4}},
+							alSym("a"),
+							alSym("b"),
+						},
+					},
+					[]any{alSym("ret"), alSym("r")},
+				},
+			},
+		}),
+		alCons("air-neg-vpackh-scalar-ops", []any{
+			alSym("air-module"),
+			alSym("m"),
+			[]any{
+				alSym("func"),
+				alSym("f"),
+				[]any{[]any{alSym("a"), alSym("f64")}, []any{alSym("b"), alSym("f64")}},
+				alSym("->"),
+				[]any{[]any{alSym("vec"), alSym("f64"), 2}},
+				[]any{
+					alSym("block"),
+					alSym("entry"),
+					[]any{[]any{alSym("a"), alSym("f64")}, []any{alSym("b"), alSym("f64")}},
+					[]any{
+						alSym("="),
+						[]any{alSym("r"), []any{alSym("vec"), alSym("f64"), 2}},
+						[]any{
+							alSym("v.packh"),
+							[]any{alSym("type"), []any{alSym("vec"), alSym("f64"), 2}},
+							alSym("a"),
+							alSym("b"),
+						},
+					},
+					[]any{alSym("ret"), alSym("r")},
+				},
+			},
+		}),
+		alCons("air-neg-vpack-wide4-scalar-ops", []any{
+			alSym("air-module"),
+			alSym("m"),
+			[]any{
+				alSym("func"),
+				alSym("f"),
+				[]any{[]any{alSym("a"), alSym("f64")}, []any{alSym("b"), alSym("f64")}},
+				alSym("->"),
+				[]any{[]any{alSym("vec"), alSym("f64"), 4}},
+				[]any{
+					alSym("block"),
+					alSym("entry"),
+					[]any{[]any{alSym("a"), alSym("f64")}, []any{alSym("b"), alSym("f64")}},
+					[]any{
+						alSym("="),
+						[]any{alSym("r"), []any{alSym("vec"), alSym("f64"), 4}},
+						[]any{
+							alSym("v.pack"),
+							[]any{alSym("type"), []any{alSym("vec"), alSym("f64"), 4}},
+							alSym("a"),
+							alSym("b"),
+						},
+					},
+					[]any{alSym("ret"), alSym("r")},
+				},
+			},
+		}),
+		alCons("air-neg-vpack-mixed-lanes", []any{
+			alSym("air-module"),
+			alSym("m"),
+			[]any{
+				alSym("func"),
+				alSym("f"),
+				[]any{[]any{alSym("a"), alSym("f64")}, []any{alSym("b"), []any{alSym("vec"), alSym("f64"), 2}}},
+				alSym("->"),
+				[]any{[]any{alSym("vec"), alSym("f64"), 2}},
+				[]any{
+					alSym("block"),
+					alSym("entry"),
+					[]any{[]any{alSym("a"), alSym("f64")}, []any{alSym("b"), []any{alSym("vec"), alSym("f64"), 2}}},
+					[]any{
+						alSym("="),
+						[]any{alSym("r"), []any{alSym("vec"), alSym("f64"), 2}},
+						[]any{
+							alSym("v.pack"),
+							[]any{alSym("type"), []any{alSym("vec"), alSym("f64"), 2}},
+							alSym("a"),
+							alSym("b"),
+						},
+					},
+					[]any{alSym("ret"), alSym("r")},
+				},
+			},
+		}),
+		alCons("air-neg-vpack-dst-mty-mismatch", []any{
+			alSym("air-module"),
+			alSym("m"),
+			[]any{
+				alSym("func"),
+				alSym("f"),
+				[]any{
+					[]any{alSym("a"), []any{alSym("vec"), alSym("f64"), 2}},
+					[]any{alSym("b"), []any{alSym("vec"), alSym("f64"), 2}},
+				},
+				alSym("->"),
+				[]any{[]any{alSym("vec"), alSym("f64"), 2}},
+				[]any{
+					alSym("block"),
+					alSym("entry"),
+					[]any{
+						[]any{alSym("a"), []any{alSym("vec"), alSym("f64"), 2}},
+						[]any{alSym("b"), []any{alSym("vec"), alSym("f64"), 2}},
+					},
+					[]any{
+						alSym("="),
+						[]any{alSym("r"), []any{alSym("vec"), alSym("f64"), 2}},
+						[]any{
+							alSym("v.pack"),
+							[]any{alSym("type"), []any{alSym("vec"), alSym("f64"), 4}},
+							alSym("a"),
+							alSym("b"),
+						},
+					},
+					[]any{alSym("ret"), alSym("r")},
+				},
+			},
+		}),
+		alCons("air-neg-vpack-missing-lead-type", []any{
+			alSym("air-module"),
+			alSym("m"),
+			[]any{
+				alSym("func"),
+				alSym("f"),
+				[]any{[]any{alSym("a"), alSym("f64")}, []any{alSym("b"), alSym("f64")}},
+				alSym("->"),
+				[]any{[]any{alSym("vec"), alSym("f64"), 2}},
+				[]any{
+					alSym("block"),
+					alSym("entry"),
+					[]any{[]any{alSym("a"), alSym("f64")}, []any{alSym("b"), alSym("f64")}},
+					[]any{
+						alSym("="),
+						[]any{alSym("r"), []any{alSym("vec"), alSym("f64"), 2}},
+						[]any{alSym("v.pack"), alSym("a"), alSym("b"), alSym("a")},
+					},
+					[]any{alSym("ret"), alSym("r")},
+				},
+			},
+		}),
+	}
+}
+
+// Expected rejection reasons for `xav-air-neg-soundness-cases` and `xav-air-neg-vpack-cases`.
 func xavAirNegExpectedSoundness() XaiStrPairList {
 	return []any{
 		alCons("air-mir-neg-rep-movsb-rsi-root", "xfn_snd_01@12: R1 violation: raw/uninit value live in GC-root slot at call rt_b_cons"),
@@ -6031,6 +6207,12 @@ func xavAirNegExpectedSoundness() XaiStrPairList {
 		alCons("air-mir-neg-fxret-nonfx-branch", "xfn_snd_12@15: R1 violation: raw/uninit value live in GC-root slot at call rt_b_cons"),
 		alCons("air-mir-neg-fxret-nonfx-tail", "xfn_snd_13@15: R1 violation: raw/uninit value live in GC-root slot at call rt_b_cons"),
 		alCons("air-mir-neg-wrs-lrip", "xfn_snd_14@1: forbidden lea-rip of trap/unwind/non-local label: rt_x64_wr_slow"),
+		alCons("air-neg-vpackh-wide4-dst", "f/entry: v.packh needs a leading (type (vec f64 2|4))"),
+		alCons("air-neg-vpackh-scalar-ops", "f/entry: v.packh requires two (vec f64 2) operands"),
+		alCons("air-neg-vpack-wide4-scalar-ops", "f/entry: v.pack requires two (vec f64 2) operands"),
+		alCons("air-neg-vpack-mixed-lanes", "f/entry: v.pack (vec f64 2) requires two f64 or two (vec f64 2) operands"),
+		alCons("air-neg-vpack-dst-mty-mismatch", "f/entry: v.pack needs one destination matching its (type T)"),
+		alCons("air-neg-vpack-missing-lead-type", "f/entry: v.pack needs a leading (type (vec f64 2|4))"),
 	}
 }
 
@@ -6101,6 +6283,7 @@ func xavAirNegativeTests() any {
 			xavAirNegGroup51(),
 			xavAirNegU64Cases(),
 			xavAirNegSoundnessCases(),
+			xavAirNegVpackCases(),
 			xavAirNegLeafCases(),
 		},
 		nil,

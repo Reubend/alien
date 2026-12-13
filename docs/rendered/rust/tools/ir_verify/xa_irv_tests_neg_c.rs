@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 18 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 19 fns, 0 structs | 0 effectful]
 
 /// Negative suite group 32, suite entries 518-540 (section F: frame-pointer aliasing (P2) and later lowered-MIR fault injections), in original order.
 // local
@@ -6059,7 +6059,176 @@ fn xav_air_neg_soundness_cases() -> Val {
     ]
 }
 
-/// Expected rejection reasons for `xav-air-neg-soundness-cases`.
+/// Fail-closed AIR negative tests for `v.pack` and `v.packh` destination/type/lane typing rules.
+// local
+fn xav_air_neg_vpack_cases() -> Vec<Val> {
+    vec![
+        cons(
+            "air-neg-vpackh-wide4-dst",
+            vec![
+                sym("air-module"),
+                sym("m"),
+                vec![
+                    sym("func"),
+                    sym("f"),
+                    vec![
+                        vec![sym("a"), vec![sym("vec"), sym("f64"), 2]],
+                        vec![sym("b"), vec![sym("vec"), sym("f64"), 2]]
+                    ],
+                    sym("->"),
+                    vec![vec![sym("vec"), sym("f64"), 4]],
+                    vec![
+                        sym("block"),
+                        sym("entry"),
+                        vec![
+                            vec![sym("a"), vec![sym("vec"), sym("f64"), 2]],
+                            vec![sym("b"), vec![sym("vec"), sym("f64"), 2]]
+                        ],
+                        vec![
+                            sym("="),
+                            vec![sym("r"), vec![sym("vec"), sym("f64"), 4]],
+                            vec![sym("v.packh"), vec![sym("type"), vec![sym("vec"), sym("f64"), 4]], sym("a"), sym("b")]
+                        ],
+                        vec![sym("ret"), sym("r")]
+                    ]
+                ]
+            ]
+        ),
+        cons(
+            "air-neg-vpackh-scalar-ops",
+            vec![
+                sym("air-module"),
+                sym("m"),
+                vec![
+                    sym("func"),
+                    sym("f"),
+                    vec![vec![sym("a"), sym("f64")], vec![sym("b"), sym("f64")]],
+                    sym("->"),
+                    vec![vec![sym("vec"), sym("f64"), 2]],
+                    vec![
+                        sym("block"),
+                        sym("entry"),
+                        vec![vec![sym("a"), sym("f64")], vec![sym("b"), sym("f64")]],
+                        vec![
+                            sym("="),
+                            vec![sym("r"), vec![sym("vec"), sym("f64"), 2]],
+                            vec![sym("v.packh"), vec![sym("type"), vec![sym("vec"), sym("f64"), 2]], sym("a"), sym("b")]
+                        ],
+                        vec![sym("ret"), sym("r")]
+                    ]
+                ]
+            ]
+        ),
+        cons(
+            "air-neg-vpack-wide4-scalar-ops",
+            vec![
+                sym("air-module"),
+                sym("m"),
+                vec![
+                    sym("func"),
+                    sym("f"),
+                    vec![vec![sym("a"), sym("f64")], vec![sym("b"), sym("f64")]],
+                    sym("->"),
+                    vec![vec![sym("vec"), sym("f64"), 4]],
+                    vec![
+                        sym("block"),
+                        sym("entry"),
+                        vec![vec![sym("a"), sym("f64")], vec![sym("b"), sym("f64")]],
+                        vec![
+                            sym("="),
+                            vec![sym("r"), vec![sym("vec"), sym("f64"), 4]],
+                            vec![sym("v.pack"), vec![sym("type"), vec![sym("vec"), sym("f64"), 4]], sym("a"), sym("b")]
+                        ],
+                        vec![sym("ret"), sym("r")]
+                    ]
+                ]
+            ]
+        ),
+        cons(
+            "air-neg-vpack-mixed-lanes",
+            vec![
+                sym("air-module"),
+                sym("m"),
+                vec![
+                    sym("func"),
+                    sym("f"),
+                    vec![vec![sym("a"), sym("f64")], vec![sym("b"), vec![sym("vec"), sym("f64"), 2]]],
+                    sym("->"),
+                    vec![vec![sym("vec"), sym("f64"), 2]],
+                    vec![
+                        sym("block"),
+                        sym("entry"),
+                        vec![vec![sym("a"), sym("f64")], vec![sym("b"), vec![sym("vec"), sym("f64"), 2]]],
+                        vec![
+                            sym("="),
+                            vec![sym("r"), vec![sym("vec"), sym("f64"), 2]],
+                            vec![sym("v.pack"), vec![sym("type"), vec![sym("vec"), sym("f64"), 2]], sym("a"), sym("b")]
+                        ],
+                        vec![sym("ret"), sym("r")]
+                    ]
+                ]
+            ]
+        ),
+        cons(
+            "air-neg-vpack-dst-mty-mismatch",
+            vec![
+                sym("air-module"),
+                sym("m"),
+                vec![
+                    sym("func"),
+                    sym("f"),
+                    vec![
+                        vec![sym("a"), vec![sym("vec"), sym("f64"), 2]],
+                        vec![sym("b"), vec![sym("vec"), sym("f64"), 2]]
+                    ],
+                    sym("->"),
+                    vec![vec![sym("vec"), sym("f64"), 2]],
+                    vec![
+                        sym("block"),
+                        sym("entry"),
+                        vec![
+                            vec![sym("a"), vec![sym("vec"), sym("f64"), 2]],
+                            vec![sym("b"), vec![sym("vec"), sym("f64"), 2]]
+                        ],
+                        vec![
+                            sym("="),
+                            vec![sym("r"), vec![sym("vec"), sym("f64"), 2]],
+                            vec![sym("v.pack"), vec![sym("type"), vec![sym("vec"), sym("f64"), 4]], sym("a"), sym("b")]
+                        ],
+                        vec![sym("ret"), sym("r")]
+                    ]
+                ]
+            ]
+        ),
+        cons(
+            "air-neg-vpack-missing-lead-type",
+            vec![
+                sym("air-module"),
+                sym("m"),
+                vec![
+                    sym("func"),
+                    sym("f"),
+                    vec![vec![sym("a"), sym("f64")], vec![sym("b"), sym("f64")]],
+                    sym("->"),
+                    vec![vec![sym("vec"), sym("f64"), 2]],
+                    vec![
+                        sym("block"),
+                        sym("entry"),
+                        vec![vec![sym("a"), sym("f64")], vec![sym("b"), sym("f64")]],
+                        vec![
+                            sym("="),
+                            vec![sym("r"), vec![sym("vec"), sym("f64"), 2]],
+                            vec![sym("v.pack"), sym("a"), sym("b"), sym("a")]
+                        ],
+                        vec![sym("ret"), sym("r")]
+                    ]
+                ]
+            ]
+        )
+    ]
+}
+
+/// Expected rejection reasons for `xav-air-neg-soundness-cases` and `xav-air-neg-vpack-cases`.
 pub fn xav_air_neg_expected_soundness() -> XaiStrPairList {
     vec![
         cons(
@@ -6111,7 +6280,19 @@ pub fn xav_air_neg_expected_soundness() -> XaiStrPairList {
         cons(
             "air-mir-neg-wrs-lrip",
             "xfn_snd_14@1: forbidden lea-rip of trap/unwind/non-local label: rt_x64_wr_slow"
-        )
+        ),
+        cons("air-neg-vpackh-wide4-dst", "f/entry: v.packh needs a leading (type (vec f64 2|4))"),
+        cons("air-neg-vpackh-scalar-ops", "f/entry: v.packh requires two (vec f64 2) operands"),
+        cons("air-neg-vpack-wide4-scalar-ops", "f/entry: v.pack requires two (vec f64 2) operands"),
+        cons(
+            "air-neg-vpack-mixed-lanes",
+            "f/entry: v.pack (vec f64 2) requires two f64 or two (vec f64 2) operands"
+        ),
+        cons(
+            "air-neg-vpack-dst-mty-mismatch",
+            "f/entry: v.pack needs one destination matching its (type T)"
+        ),
+        cons("air-neg-vpack-missing-lead-type", "f/entry: v.pack needs a leading (type (vec f64 2|4))")
     ]
 }
 
@@ -6182,6 +6363,7 @@ pub fn xav_air_negative_tests() -> Val {
             xav_air_neg_group_51(),
             xav_air_neg_u64_cases(),
             xav_air_neg_soundness_cases(),
+            xav_air_neg_vpack_cases(),
             xav_air_neg_leaf_cases()
         ],
         None

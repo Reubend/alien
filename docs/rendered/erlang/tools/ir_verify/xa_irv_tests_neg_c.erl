@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 18 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 19 fns, 0 structs | 0 effectful]
 -module(alien_mod).
 -export([xav_air_neg_expected_soundness/0, xav_air_negative_tests/0]).
 
@@ -5722,7 +5722,116 @@ xav_air_neg_soundness_cases() ->
         )
     ].
 
-%% Expected rejection reasons for `xav-air-neg-soundness-cases`.
+%% Fail-closed AIR negative tests for `v.pack` and `v.packh` destination/type/lane typing rules.
+% local
+% -spec xav_air_neg_vpack_cases() -> list().
+xav_air_neg_vpack_cases() ->
+    [
+        al_cons("air-neg-vpackh-wide4-dst", [
+            'air-module',
+            m,
+            [
+                func,
+                f,
+                [[a, [vec, f64, 2]], [b, [vec, f64, 2]]],
+                '->',
+                [[vec, f64, 4]],
+                [
+                    block,
+                    entry,
+                    [[a, [vec, f64, 2]], [b, [vec, f64, 2]]],
+                    ['=', [r, [vec, f64, 4]], ['v.packh', [type, [vec, f64, 4]], a, b]],
+                    [ret, r]
+                ]
+            ]
+        ]),
+        al_cons("air-neg-vpackh-scalar-ops", [
+            'air-module',
+            m,
+            [
+                func,
+                f,
+                [[a, f64], [b, f64]],
+                '->',
+                [[vec, f64, 2]],
+                [
+                    block,
+                    entry,
+                    [[a, f64], [b, f64]],
+                    ['=', [r, [vec, f64, 2]], ['v.packh', [type, [vec, f64, 2]], a, b]],
+                    [ret, r]
+                ]
+            ]
+        ]),
+        al_cons("air-neg-vpack-wide4-scalar-ops", [
+            'air-module',
+            m,
+            [
+                func,
+                f,
+                [[a, f64], [b, f64]],
+                '->',
+                [[vec, f64, 4]],
+                [
+                    block,
+                    entry,
+                    [[a, f64], [b, f64]],
+                    ['=', [r, [vec, f64, 4]], ['v.pack', [type, [vec, f64, 4]], a, b]],
+                    [ret, r]
+                ]
+            ]
+        ]),
+        al_cons("air-neg-vpack-mixed-lanes", [
+            'air-module',
+            m,
+            [
+                func,
+                f,
+                [[a, f64], [b, [vec, f64, 2]]],
+                '->',
+                [[vec, f64, 2]],
+                [
+                    block,
+                    entry,
+                    [[a, f64], [b, [vec, f64, 2]]],
+                    ['=', [r, [vec, f64, 2]], ['v.pack', [type, [vec, f64, 2]], a, b]],
+                    [ret, r]
+                ]
+            ]
+        ]),
+        al_cons("air-neg-vpack-dst-mty-mismatch", [
+            'air-module',
+            m,
+            [
+                func,
+                f,
+                [[a, [vec, f64, 2]], [b, [vec, f64, 2]]],
+                '->',
+                [[vec, f64, 2]],
+                [
+                    block,
+                    entry,
+                    [[a, [vec, f64, 2]], [b, [vec, f64, 2]]],
+                    ['=', [r, [vec, f64, 2]], ['v.pack', [type, [vec, f64, 4]], a, b]],
+                    [ret, r]
+                ]
+            ]
+        ]),
+        al_cons("air-neg-vpack-missing-lead-type", [
+            'air-module',
+            m,
+            [
+                func,
+                f,
+                [[a, f64], [b, f64]],
+                '->',
+                [[vec, f64, 2]],
+                [block, entry, [[a, f64], [b, f64]], ['=', [r, [vec, f64, 2]], ['v.pack', a, b, a]], [ret, r]]
+            ]
+        ])
+    ].
+
+%% Expected rejection reasons for `xav-air-neg-soundness-cases` and `xav-air-neg-vpack-cases`.
 % -spec xav_air_neg_expected_soundness() -> xai_str_pair_list().
 xav_air_neg_expected_soundness() ->
     [
@@ -5739,7 +5848,13 @@ xav_air_neg_expected_soundness() ->
         al_cons("air-mir-neg-fx-guard-or-killed-slot", "xfn_snd_11@20: R1 violation: raw/uninit value live in GC-root slot at call rt_b_cons"),
         al_cons("air-mir-neg-fxret-nonfx-branch", "xfn_snd_12@15: R1 violation: raw/uninit value live in GC-root slot at call rt_b_cons"),
         al_cons("air-mir-neg-fxret-nonfx-tail", "xfn_snd_13@15: R1 violation: raw/uninit value live in GC-root slot at call rt_b_cons"),
-        al_cons("air-mir-neg-wrs-lrip", "xfn_snd_14@1: forbidden lea-rip of trap/unwind/non-local label: rt_x64_wr_slow")
+        al_cons("air-mir-neg-wrs-lrip", "xfn_snd_14@1: forbidden lea-rip of trap/unwind/non-local label: rt_x64_wr_slow"),
+        al_cons("air-neg-vpackh-wide4-dst", "f/entry: v.packh needs a leading (type (vec f64 2|4))"),
+        al_cons("air-neg-vpackh-scalar-ops", "f/entry: v.packh requires two (vec f64 2) operands"),
+        al_cons("air-neg-vpack-wide4-scalar-ops", "f/entry: v.pack requires two (vec f64 2) operands"),
+        al_cons("air-neg-vpack-mixed-lanes", "f/entry: v.pack (vec f64 2) requires two f64 or two (vec f64 2) operands"),
+        al_cons("air-neg-vpack-dst-mty-mismatch", "f/entry: v.pack needs one destination matching its (type T)"),
+        al_cons("air-neg-vpack-missing-lead-type", "f/entry: v.pack needs a leading (type (vec f64 2|4))")
     ].
 
 %% Return the built-in suite of fault-injected AIR-H/AIR-L (CFG, dominance, Rule P1) and lowered x86-64 MIR (R1-R4, laundering, jump-table) negative test cases.
@@ -5809,6 +5924,7 @@ xav_air_negative_tests() ->
             xav_air_neg_group_51(),
             xav_air_neg_u64_cases(),
             xav_air_neg_soundness_cases(),
+            xav_air_neg_vpack_cases(),
             xav_air_neg_leaf_cases()
         ],
         nil

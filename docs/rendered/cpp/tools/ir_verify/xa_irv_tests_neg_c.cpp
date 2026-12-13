@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 18 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 19 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -6312,7 +6312,189 @@ template <typename H, typename T> inline auto al_cons(H&& h, const T& t) {
   );
 }
 
-/// Expected rejection reasons for `xav-air-neg-soundness-cases`.
+/// Fail-closed AIR negative tests for `v.pack` and `v.packh` destination/type/lane typing rules.
+// local
+[[nodiscard]] std::vector<AlVal> xav_air_neg_vpack_cases() {
+  return std::vector<AlVal>{
+    al_cons("air-neg-vpackh-wide4-dst", sexp(
+      al_sym("air-module"),
+      al_sym("m"),
+      sexp(
+        al_sym("func"),
+        al_sym("f"),
+        sexp(
+          sexp(al_sym("a"), sexp(al_sym("vec"), al_sym("f64"), int64_t{2})),
+          sexp(al_sym("b"), sexp(al_sym("vec"), al_sym("f64"), int64_t{2}))
+        ),
+        al_sym("->"),
+        sexp(sexp(al_sym("vec"), al_sym("f64"), int64_t{4})),
+        sexp(
+          al_sym("block"),
+          al_sym("entry"),
+          sexp(
+            sexp(al_sym("a"), sexp(al_sym("vec"), al_sym("f64"), int64_t{2})),
+            sexp(al_sym("b"), sexp(al_sym("vec"), al_sym("f64"), int64_t{2}))
+          ),
+          sexp(
+            al_sym("="),
+            sexp(al_sym("r"), sexp(al_sym("vec"), al_sym("f64"), int64_t{4})),
+            sexp(
+              al_sym("v.packh"),
+              sexp(al_sym("type"), sexp(al_sym("vec"), al_sym("f64"), int64_t{4})),
+              al_sym("a"),
+              al_sym("b")
+            )
+          ),
+          sexp(al_sym("ret"), al_sym("r"))
+        )
+      )
+    )),
+    al_cons("air-neg-vpackh-scalar-ops", sexp(
+      al_sym("air-module"),
+      al_sym("m"),
+      sexp(
+        al_sym("func"),
+        al_sym("f"),
+        sexp(sexp(al_sym("a"), al_sym("f64")), sexp(al_sym("b"), al_sym("f64"))),
+        al_sym("->"),
+        sexp(sexp(al_sym("vec"), al_sym("f64"), int64_t{2})),
+        sexp(
+          al_sym("block"),
+          al_sym("entry"),
+          sexp(sexp(al_sym("a"), al_sym("f64")), sexp(al_sym("b"), al_sym("f64"))),
+          sexp(
+            al_sym("="),
+            sexp(al_sym("r"), sexp(al_sym("vec"), al_sym("f64"), int64_t{2})),
+            sexp(
+              al_sym("v.packh"),
+              sexp(al_sym("type"), sexp(al_sym("vec"), al_sym("f64"), int64_t{2})),
+              al_sym("a"),
+              al_sym("b")
+            )
+          ),
+          sexp(al_sym("ret"), al_sym("r"))
+        )
+      )
+    )),
+    al_cons("air-neg-vpack-wide4-scalar-ops", sexp(
+      al_sym("air-module"),
+      al_sym("m"),
+      sexp(
+        al_sym("func"),
+        al_sym("f"),
+        sexp(sexp(al_sym("a"), al_sym("f64")), sexp(al_sym("b"), al_sym("f64"))),
+        al_sym("->"),
+        sexp(sexp(al_sym("vec"), al_sym("f64"), int64_t{4})),
+        sexp(
+          al_sym("block"),
+          al_sym("entry"),
+          sexp(sexp(al_sym("a"), al_sym("f64")), sexp(al_sym("b"), al_sym("f64"))),
+          sexp(
+            al_sym("="),
+            sexp(al_sym("r"), sexp(al_sym("vec"), al_sym("f64"), int64_t{4})),
+            sexp(
+              al_sym("v.pack"),
+              sexp(al_sym("type"), sexp(al_sym("vec"), al_sym("f64"), int64_t{4})),
+              al_sym("a"),
+              al_sym("b")
+            )
+          ),
+          sexp(al_sym("ret"), al_sym("r"))
+        )
+      )
+    )),
+    al_cons("air-neg-vpack-mixed-lanes", sexp(
+      al_sym("air-module"),
+      al_sym("m"),
+      sexp(
+        al_sym("func"),
+        al_sym("f"),
+        sexp(
+          sexp(al_sym("a"), al_sym("f64")),
+          sexp(al_sym("b"), sexp(al_sym("vec"), al_sym("f64"), int64_t{2}))
+        ),
+        al_sym("->"),
+        sexp(sexp(al_sym("vec"), al_sym("f64"), int64_t{2})),
+        sexp(
+          al_sym("block"),
+          al_sym("entry"),
+          sexp(
+            sexp(al_sym("a"), al_sym("f64")),
+            sexp(al_sym("b"), sexp(al_sym("vec"), al_sym("f64"), int64_t{2}))
+          ),
+          sexp(
+            al_sym("="),
+            sexp(al_sym("r"), sexp(al_sym("vec"), al_sym("f64"), int64_t{2})),
+            sexp(
+              al_sym("v.pack"),
+              sexp(al_sym("type"), sexp(al_sym("vec"), al_sym("f64"), int64_t{2})),
+              al_sym("a"),
+              al_sym("b")
+            )
+          ),
+          sexp(al_sym("ret"), al_sym("r"))
+        )
+      )
+    )),
+    al_cons("air-neg-vpack-dst-mty-mismatch", sexp(
+      al_sym("air-module"),
+      al_sym("m"),
+      sexp(
+        al_sym("func"),
+        al_sym("f"),
+        sexp(
+          sexp(al_sym("a"), sexp(al_sym("vec"), al_sym("f64"), int64_t{2})),
+          sexp(al_sym("b"), sexp(al_sym("vec"), al_sym("f64"), int64_t{2}))
+        ),
+        al_sym("->"),
+        sexp(sexp(al_sym("vec"), al_sym("f64"), int64_t{2})),
+        sexp(
+          al_sym("block"),
+          al_sym("entry"),
+          sexp(
+            sexp(al_sym("a"), sexp(al_sym("vec"), al_sym("f64"), int64_t{2})),
+            sexp(al_sym("b"), sexp(al_sym("vec"), al_sym("f64"), int64_t{2}))
+          ),
+          sexp(
+            al_sym("="),
+            sexp(al_sym("r"), sexp(al_sym("vec"), al_sym("f64"), int64_t{2})),
+            sexp(
+              al_sym("v.pack"),
+              sexp(al_sym("type"), sexp(al_sym("vec"), al_sym("f64"), int64_t{4})),
+              al_sym("a"),
+              al_sym("b")
+            )
+          ),
+          sexp(al_sym("ret"), al_sym("r"))
+        )
+      )
+    )),
+    al_cons("air-neg-vpack-missing-lead-type", sexp(
+      al_sym("air-module"),
+      al_sym("m"),
+      sexp(
+        al_sym("func"),
+        al_sym("f"),
+        sexp(sexp(al_sym("a"), al_sym("f64")), sexp(al_sym("b"), al_sym("f64"))),
+        al_sym("->"),
+        sexp(sexp(al_sym("vec"), al_sym("f64"), int64_t{2})),
+        sexp(
+          al_sym("block"),
+          al_sym("entry"),
+          sexp(sexp(al_sym("a"), al_sym("f64")), sexp(al_sym("b"), al_sym("f64"))),
+          sexp(
+            al_sym("="),
+            sexp(al_sym("r"), sexp(al_sym("vec"), al_sym("f64"), int64_t{2})),
+            sexp(al_sym("v.pack"), al_sym("a"), al_sym("b"), al_sym("a"))
+          ),
+          sexp(al_sym("ret"), al_sym("r"))
+        )
+      )
+    )),
+  };
+}
+
+/// Expected rejection reasons for `xav-air-neg-soundness-cases` and `xav-air-neg-vpack-cases`.
 [[nodiscard]] XaiStrPairList xav_air_neg_expected_soundness() {
   return al_list(
     al_cons("air-mir-neg-rep-movsb-rsi-root", "xfn_snd_01@12: R1 violation: raw/uninit value live in GC-root slot at call rt_b_cons"),
@@ -6328,7 +6510,13 @@ template <typename H, typename T> inline auto al_cons(H&& h, const T& t) {
     al_cons("air-mir-neg-fx-guard-or-killed-slot", "xfn_snd_11@20: R1 violation: raw/uninit value live in GC-root slot at call rt_b_cons"),
     al_cons("air-mir-neg-fxret-nonfx-branch", "xfn_snd_12@15: R1 violation: raw/uninit value live in GC-root slot at call rt_b_cons"),
     al_cons("air-mir-neg-fxret-nonfx-tail", "xfn_snd_13@15: R1 violation: raw/uninit value live in GC-root slot at call rt_b_cons"),
-    al_cons("air-mir-neg-wrs-lrip", "xfn_snd_14@1: forbidden lea-rip of trap/unwind/non-local label: rt_x64_wr_slow")
+    al_cons("air-mir-neg-wrs-lrip", "xfn_snd_14@1: forbidden lea-rip of trap/unwind/non-local label: rt_x64_wr_slow"),
+    al_cons("air-neg-vpackh-wide4-dst", "f/entry: v.packh needs a leading (type (vec f64 2|4))"),
+    al_cons("air-neg-vpackh-scalar-ops", "f/entry: v.packh requires two (vec f64 2) operands"),
+    al_cons("air-neg-vpack-wide4-scalar-ops", "f/entry: v.pack requires two (vec f64 2) operands"),
+    al_cons("air-neg-vpack-mixed-lanes", "f/entry: v.pack (vec f64 2) requires two f64 or two (vec f64 2) operands"),
+    al_cons("air-neg-vpack-dst-mty-mismatch", "f/entry: v.pack needs one destination matching its (type T)"),
+    al_cons("air-neg-vpack-missing-lead-type", "f/entry: v.pack needs a leading (type (vec f64 2|4))")
   );
 }
 
@@ -6399,6 +6587,7 @@ template <typename H, typename T> inline auto al_cons(H&& h, const T& t) {
       xav_air_neg_group_51(),
       xav_air_neg_u64_cases(),
       xav_air_neg_soundness_cases(),
+      xav_air_neg_vpack_cases(),
       xav_air_neg_leaf_cases()
     ),
     nullptr

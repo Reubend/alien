@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 18 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 19 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -6027,7 +6027,161 @@ function xavAirNegSoundnessCases() {
   ];
 }
 
-/** Expected rejection reasons for `xav-air-neg-soundness-cases`. */
+/** Fail-closed AIR negative tests for `v.pack` and `v.packh` destination/type/lane typing rules. */
+// local
+/** @returns {readonly unknown[]} */
+function xavAirNegVpackCases() {
+  return [
+    cons(
+      "air-neg-vpackh-wide4-dst",
+      [
+        sym("air-module"),
+        sym("m"),
+        [
+          sym("func"),
+          sym("f"),
+          [[sym("a"), [sym("vec"), sym("f64"), 2n]], [sym("b"), [sym("vec"), sym("f64"), 2n]]],
+          sym("->"),
+          [[sym("vec"), sym("f64"), 4n]],
+          [
+            sym("block"),
+            sym("entry"),
+            [[sym("a"), [sym("vec"), sym("f64"), 2n]], [sym("b"), [sym("vec"), sym("f64"), 2n]]],
+            [
+              sym("="),
+              [sym("r"), [sym("vec"), sym("f64"), 4n]],
+              [sym("v.packh"), [sym("type"), [sym("vec"), sym("f64"), 4n]], sym("a"), sym("b")]
+            ],
+            [sym("ret"), sym("r")]
+          ]
+        ]
+      ]
+    ),
+    cons(
+      "air-neg-vpackh-scalar-ops",
+      [
+        sym("air-module"),
+        sym("m"),
+        [
+          sym("func"),
+          sym("f"),
+          [[sym("a"), sym("f64")], [sym("b"), sym("f64")]],
+          sym("->"),
+          [[sym("vec"), sym("f64"), 2n]],
+          [
+            sym("block"),
+            sym("entry"),
+            [[sym("a"), sym("f64")], [sym("b"), sym("f64")]],
+            [
+              sym("="),
+              [sym("r"), [sym("vec"), sym("f64"), 2n]],
+              [sym("v.packh"), [sym("type"), [sym("vec"), sym("f64"), 2n]], sym("a"), sym("b")]
+            ],
+            [sym("ret"), sym("r")]
+          ]
+        ]
+      ]
+    ),
+    cons(
+      "air-neg-vpack-wide4-scalar-ops",
+      [
+        sym("air-module"),
+        sym("m"),
+        [
+          sym("func"),
+          sym("f"),
+          [[sym("a"), sym("f64")], [sym("b"), sym("f64")]],
+          sym("->"),
+          [[sym("vec"), sym("f64"), 4n]],
+          [
+            sym("block"),
+            sym("entry"),
+            [[sym("a"), sym("f64")], [sym("b"), sym("f64")]],
+            [
+              sym("="),
+              [sym("r"), [sym("vec"), sym("f64"), 4n]],
+              [sym("v.pack"), [sym("type"), [sym("vec"), sym("f64"), 4n]], sym("a"), sym("b")]
+            ],
+            [sym("ret"), sym("r")]
+          ]
+        ]
+      ]
+    ),
+    cons(
+      "air-neg-vpack-mixed-lanes",
+      [
+        sym("air-module"),
+        sym("m"),
+        [
+          sym("func"),
+          sym("f"),
+          [[sym("a"), sym("f64")], [sym("b"), [sym("vec"), sym("f64"), 2n]]],
+          sym("->"),
+          [[sym("vec"), sym("f64"), 2n]],
+          [
+            sym("block"),
+            sym("entry"),
+            [[sym("a"), sym("f64")], [sym("b"), [sym("vec"), sym("f64"), 2n]]],
+            [
+              sym("="),
+              [sym("r"), [sym("vec"), sym("f64"), 2n]],
+              [sym("v.pack"), [sym("type"), [sym("vec"), sym("f64"), 2n]], sym("a"), sym("b")]
+            ],
+            [sym("ret"), sym("r")]
+          ]
+        ]
+      ]
+    ),
+    cons(
+      "air-neg-vpack-dst-mty-mismatch",
+      [
+        sym("air-module"),
+        sym("m"),
+        [
+          sym("func"),
+          sym("f"),
+          [[sym("a"), [sym("vec"), sym("f64"), 2n]], [sym("b"), [sym("vec"), sym("f64"), 2n]]],
+          sym("->"),
+          [[sym("vec"), sym("f64"), 2n]],
+          [
+            sym("block"),
+            sym("entry"),
+            [[sym("a"), [sym("vec"), sym("f64"), 2n]], [sym("b"), [sym("vec"), sym("f64"), 2n]]],
+            [
+              sym("="),
+              [sym("r"), [sym("vec"), sym("f64"), 2n]],
+              [sym("v.pack"), [sym("type"), [sym("vec"), sym("f64"), 4n]], sym("a"), sym("b")]
+            ],
+            [sym("ret"), sym("r")]
+          ]
+        ]
+      ]
+    ),
+    cons(
+      "air-neg-vpack-missing-lead-type",
+      [
+        sym("air-module"),
+        sym("m"),
+        [
+          sym("func"),
+          sym("f"),
+          [[sym("a"), sym("f64")], [sym("b"), sym("f64")]],
+          sym("->"),
+          [[sym("vec"), sym("f64"), 2n]],
+          [
+            sym("block"),
+            sym("entry"),
+            [[sym("a"), sym("f64")], [sym("b"), sym("f64")]],
+            [sym("="), [sym("r"), [sym("vec"), sym("f64"), 2n]], [sym("v.pack"), sym("a"), sym("b"), sym("a")]],
+            [sym("ret"), sym("r")]
+          ]
+        ]
+      ]
+    )
+  ];
+}
+
+/** Expected rejection reasons for `xav-air-neg-soundness-cases` and `xav-air-neg-vpack-cases`. */
 /** @returns {XaiStrPairList} */
 function xavAirNegExpectedSoundness() {
   return [
@@ -6080,7 +6234,19 @@ function xavAirNegExpectedSoundness() {
     cons(
       "air-mir-neg-wrs-lrip",
       "xfn_snd_14@1: forbidden lea-rip of trap/unwind/non-local label: rt_x64_wr_slow"
-    )
+    ),
+    cons("air-neg-vpackh-wide4-dst", "f/entry: v.packh needs a leading (type (vec f64 2|4))"),
+    cons("air-neg-vpackh-scalar-ops", "f/entry: v.packh requires two (vec f64 2) operands"),
+    cons("air-neg-vpack-wide4-scalar-ops", "f/entry: v.pack requires two (vec f64 2) operands"),
+    cons(
+      "air-neg-vpack-mixed-lanes",
+      "f/entry: v.pack (vec f64 2) requires two f64 or two (vec f64 2) operands"
+    ),
+    cons(
+      "air-neg-vpack-dst-mty-mismatch",
+      "f/entry: v.pack needs one destination matching its (type T)"
+    ),
+    cons("air-neg-vpack-missing-lead-type", "f/entry: v.pack needs a leading (type (vec f64 2|4))")
   ];
 }
 
@@ -6151,6 +6317,7 @@ function xavAirNegativeTests() {
       xavAirNegGroup51(),
       xavAirNegU64Cases(),
       xavAirNegSoundnessCases(),
+      xavAirNegVpackCases(),
       xavAirNegLeafCases()
     ],
     null
