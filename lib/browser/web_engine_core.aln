@@ -844,7 +844,7 @@
       (ws/imin cap (fx+ (fx+ mh padh) (cond ((fx>= w 0) w)
                                     ((wgt/intr-full? nd) cap)
                                     (t (let ((tx (ws/text-of-cap nd 120)))
-                                         (if (fx= (len tx) 0) 0 (fx+ (if (wgt/has-complex-child? kids) 24 4) (wp/measure (env-fonts env) (ws/slot-of st) (ws/sty-fs st) tx))))))))))
+                                         (if (fx= (len tx) 0) 0 (fx+ (cond ((ws/tag-in? "|ul|ol|" (lh/legacynode-tag nd)) (fx* (ws/imin (len kids) 32) 28)) ((wgt/has-complex-child? kids) 24) (t 4)) (wp/measure (env-fonts env) (ws/slot-of st) (ws/sty-fs st) tx))))))))))
   ;; Height of an item laid out in width w (scratch layout, boxes discarded), margins included.
   (def- item-h ((env Env) (it (pair lh/LegacyNode ws/Sty)) (w i64)) -> i64
     (let ((st (cdr it)))

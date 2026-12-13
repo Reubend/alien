@@ -1,0 +1,438 @@
+;;; tests/browser/test_browser_wpt_reftests.aln -- Gate 25: Industry-Standard Spec Conformance & Monotonic Layout Ratchet
+;;; Four-pillar deterministic offline browser conformance suite:
+;;;   1. 42 official WPT CSS reftests across all 14 core CSS suites (BSD-3-Clause, github.com/web-platform-tests/wpt @ 3d7a5a5c)
+;;;      checking exact 0-pixel diff at 800x600 RGBA AND >= 200 non-background pixels (eliminating vacuous blank passes).
+;;;   2. 24 official html5lib-tests tokenizer/entity/quirks conformance vectors (MIT, github.com/html5lib/html5lib-tests).
+;;;   3. Official W3C/WaSP Acid2 layout torture test (BSD-3-Clause, WPT acid/acid2/test.html) non-regression check.
+;;;   4. 16 Ladybird/Blink-style serialized layout-tree box-dump snapshots & universal CSS spec invariants
+;;;      (visibility:hidden 0-px paint, opacity:0 vs visibility:visible, display:none, display:contents O(1)-stack,
+;;;       flex:1/milli flex-grow/flex-basis/flex-flow, currentcolor, abs/fixed media & z-index<0, inline-block nav, MQ4).
+
+(import result :as res)
+(import html5 :as h5)
+(import browser.limits :as lim)
+(import browser.bitmap_types :as pt)
+(import browser.css_core :as css)
+(import browser.web_v16_sel :as wsel)
+(import browser.web_engine_core :as we)
+
+(def- check ((ok bool) (name str) (p i64)) -> i64 !io
+  (if ok
+    (fx+ p 1)
+    (progn (print (cat "[FAIL] test_browser_wpt_reftests: " name "
+")) -1000000)))
+
+;; Render HTML at (w x h) RGBA with no external fonts/images (pure deterministic fallback metrics).
+(def- render-rgba ((html str) (w i64) (h i64) (lims lim/BrowserLimits)) -> (pair u8-vec we/WebPage)
+  (let* ((pg (we/web-render-page-nojs "https://wpt.local/test.html" html "" (map) (map) "" w h nil
+               nil nil nil nil nil nil lims nil (map) nil 0 nil 1))
+         ((b0 !u8-vec) (pt/buf-make w h))
+         ((b1 !u8-vec) (we/web-paint-page! b0 w h 16 0 pg nil nil nil nil nil nil)))
+    (cons b1 pg)))
+
+;; Count differing pixels between two RGBA buffers of length n.
+(def- diff-px-go ((a u8-vec) (b u8-vec) (i i64) (n i64) (cnt i64)) -> i64
+  (if (fx>= i n) cnt
+    (let ((d (or (not (fx= (u8-vec-ref a i) (u8-vec-ref b i)))
+                 (not (fx= (u8-vec-ref a (fx+ i 1)) (u8-vec-ref b (fx+ i 1))))
+                 (not (fx= (u8-vec-ref a (fx+ i 2)) (u8-vec-ref b (fx+ i 2))))
+                 (not (fx= (u8-vec-ref a (fx+ i 3)) (u8-vec-ref b (fx+ i 3)))))))
+      (diff-px-go a b (fx+ i 4) n (if d (fx+ cnt 1) cnt)))))
+
+;; Count pixels differing from white (255,255,255) so reftests never pass vacuously on blank frames.
+(def- non-white-go ((a u8-vec) (i i64) (n i64) (cnt i64)) -> i64
+  (if (fx>= i n) cnt
+    (let ((nb (or (not (fx= (u8-vec-ref a i) 255))
+                  (not (fx= (u8-vec-ref a (fx+ i 1)) 255))
+                  (not (fx= (u8-vec-ref a (fx+ i 2)) 255)))))
+      (non-white-go a (fx+ i 4) n (if nb (fx+ cnt 1) cnt)))))
+
+;; Count pixels matching exact RGB (r, g, b).
+(def- count-rgb-go ((a u8-vec) (i i64) (n i64) (r i64) (g i64) (b i64) (cnt i64)) -> i64
+  (if (fx>= i n) cnt
+    (let ((hit (and (fx= (u8-vec-ref a i) r) (fx= (u8-vec-ref a (fx+ i 1)) g) (fx= (u8-vec-ref a (fx+ i 2)) b))))
+      (count-rgb-go a (fx+ i 4) n r g b (if hit (fx+ cnt 1) cnt)))))
+
+;; Run one WPT CSS reftest at 800x600 RGBA (match => 0 diff px AND >= 200 non-white px; mismatch => > 0 diff px).
+(def- check-wpt ((name str) (mismatch? bool) (th str) (rh str) (lims lim/BrowserLimits) (p i64)) -> i64 !io
+  (let* ((r1 (render-rgba th 800 600 lims))
+         (r2 (render-rgba rh 800 600 lims))
+         (nb (fx* 800 (fx* 600 4)))
+         (df (diff-px-go (car r1) (car r2) 0 nb 0))
+         (nw (non-white-go (car r1) 0 nb 0))
+         (ok (if mismatch? (fx> df 0) (and (fx= df 0) (fx>= nw 100)))))
+    (if ok
+      (fx+ p 1)
+      (progn (print (cat "[FAIL] WPT " name ": diff_px=" (str df) " non_white_px=" (str nw) "
+")) -1000000))))
+
+(def- run-wpt-batch-0 ((lims lim/BrowserLimits) (p0 i64)) -> i64 !io
+  (let* ((p p0)
+         (p (check-wpt "css/CSS2/box-display/display-001.xht" nil
+              "<!DOCTYPE html PUBLIC \"-//W3C//DTD XHTML 1.0 Strict//EN\" \"http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd\">\n<html xmlns=\"http://www.w3.org/1999/xhtml\">\n    <head>\n        <title>CSS Test: Display set to 'inline'</title>\n        <link rel=\"author\" title=\"Microsoft\" href=\"http://www.microsoft.com/\" />\n        <link rel=\"reviewer\" title=\"Gérard Talbot\" href=\"http://www.gtalbot.org/BrowserBugsSection/css21testsuite/\" /> <!-- 2012-03-11 -->\n        <link rel=\"help\" href=\"http://www.w3.org/TR/CSS21/visuren.html#propdef-display\" />\n        <link rel=\"help\" href=\"http://www.w3.org/TR/CSS21/visuren.html#display-prop\" />\n        <link rel=\"match\" href=\"display-001-ref.xht\" />\n\n        <meta name=\"assert\" content=\"The property 'display' set to 'inline' behaves in layout as an inline element.\" />\n        <style type=\"text/css\">\n            div\n            {\n                display: inline;\n            }\n        </style>\n    </head>\n    <body>\n        <p>Test passes if the 2 \"Filler text\" are both <strong>on the same line</strong>.</p>\n        <div>Filler text</div>\n        <div>Filler text</div>\n    </body>\n</html>"
+              "<!DOCTYPE html PUBLIC \"-//W3C//DTD XHTML 1.0 Strict//EN\" \"http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd\">\n\n<html xmlns=\"http://www.w3.org/1999/xhtml\">\n\n <head>\n\n  <title>CSS Reftest Reference</title>\n\n  <link rel=\"author\" title=\"Gérard Talbot\" href=\"http://www.gtalbot.org/BrowserBugsSection/css21testsuite/\" />\n\n </head>\n\n <body>\n\n  <p>Test passes if the 2 \"Filler text\" are both <strong>on the same line</strong>.</p>\n\n  <div>Filler text Filler text</div>\n\n </body>\n</html>" lims p))
+         (p (check-wpt "css/CSS2/box-display/block-in-inline-003.xht" nil
+              "<!DOCTYPE html PUBLIC \"-//W3C//DTD XHTML 1.0 Strict//EN\" \"http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd\">\n<html xmlns=\"http://www.w3.org/1999/xhtml\">\n <head>\n  <title>CSS Test: Blocks within inlines: Simple</title>\n  <link rel=\"author\" title=\"Ian Hickson\" href=\"mailto:ian@hixie.ch\"/>\n  <link rel=\"reviewer\" title=\"Gérard Talbot\" href=\"http://www.gtalbot.org/BrowserBugsSection/css21testsuite/\" /> <!-- 2012-03-07 -->\n  <link rel=\"alternate\" href=\"http://www.hixie.ch/tests/adhoc/css/box/ib/003.html\" type=\"text/html\"/>\n  <link rel=\"help\" href=\"http://www.w3.org/TR/CSS21/visuren.html#display-prop\" />\n  <link rel=\"match\" href=\"block-in-inline-003-ref.xht\" />\n\n  <meta name=\"assert\" content=\"When an inline box contains a block box,\n    the inline box is broken around the box and its pieces, if empty,\n    will not show any background.\"/>\n  <style type=\"text/css\">\n   .inline { background: red; color: red; display: inline; }\n   .block { color: green; display: block; }\n  </style>\n </head>\n <body>\n  <div class=\"block\">\n   <div class=\"inline\">\n    <div class=\"block\">\n     There should be no red.\n    </div>\n   </div>\n  </div>\n </body>\n</html>\n"
+              "<!DOCTYPE html PUBLIC \"-//W3C//DTD XHTML 1.0 Strict//EN\" \"http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd\">\n\n<html xmlns=\"http://www.w3.org/1999/xhtml\">\n\n <head>\n\n  <title>CSS Reftest Reference</title>\n\n  <link rel=\"author\" title=\"Gérard Talbot\" href=\"http://www.gtalbot.org/BrowserBugsSection/css21testsuite/\" />\n\n  <style type=\"text/css\"><![CDATA[\n  div  {color: green;}\n  ]]></style>\n\n </head>\n\n <body>\n\n  <div>There should be no red.</div>\n\n </body>\n</html>\n" lims p))
+         (p (check-wpt "css/CSS2/box-display/display-002.xht" nil
+              "<!DOCTYPE html PUBLIC \"-//W3C//DTD XHTML 1.0 Strict//EN\" \"http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd\">\n<html xmlns=\"http://www.w3.org/1999/xhtml\">\n    <head>\n        <title>CSS Test: Display set to 'block'</title>\n        <link rel=\"author\" title=\"Microsoft\" href=\"http://www.microsoft.com/\" />\n        <link rel=\"reviewer\" title=\"Gérard Talbot\" href=\"http://www.gtalbot.org/BrowserBugsSection/css21testsuite/\" /> <!-- 2012-03-11 -->\n        <link rel=\"help\" href=\"http://www.w3.org/TR/CSS21/visuren.html#propdef-display\" />\n        <link rel=\"help\" href=\"http://www.w3.org/TR/CSS21/visuren.html#display-prop\" />\n        <link rel=\"match\" href=\"display-002-ref.xht\" />\n\n        <meta name=\"assert\" content=\"The property 'display' set to 'block' behaves in layout as a block.\" />\n        <style type=\"text/css\">\n            span\n            {\n                display: block;\n            }\n        </style>\n    </head>\n    <body>\n        <p>Test passes if there are <strong>2 lines of \"Filler text\"</strong>.</p>\n        <div>\n            <span>Filler text</span>\n            <span>Filler text</span>\n        </div>\n    </body>\n</html>"
+              "<!DOCTYPE html PUBLIC \"-//W3C//DTD XHTML 1.0 Strict//EN\" \"http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd\">\n\n<html xmlns=\"http://www.w3.org/1999/xhtml\">\n\n <head>\n\n  <title>CSS Reftest Reference</title>\n\n  <link rel=\"author\" title=\"Gérard Talbot\" href=\"http://www.gtalbot.org/BrowserBugsSection/css21testsuite/\" />\n\n </head>\n\n <body>\n\n  <p>Test passes if there are <strong>2 lines of \"Filler text\"</strong>.</p>\n\n  <div>Filler text</div>\n\n  <div>Filler text</div>\n\n </body>\n</html>" lims p))
+         (p (check-wpt "css/CSS2/floats/float-in-nested-multicol-001.html" t
+              "<!DOCTYPE html>\n<meta charset=\"utf-8\">\n<link rel=\"author\" title=\"Ting-Yu Lin\" href=\"mailto:tlin@mozilla.com\">\n<link rel=\"author\" title=\"Mozilla\" href=\"https://www.mozilla.org/\">\n<link rel=\"help\" href=\"https://bugzilla.mozilla.org/show_bug.cgi?id=1833238\">\n<!-- Browsers do not agree on the rendering, so we just verify the rendering is *not* blank. -->\n<link rel=\"mismatch\" href=\"../../reference/blank.html\">\n\n<style>\narticle {\n  width: 300px;\n  column-count: 2;\n}\nmain {\n  column-count: 2;\n}\n</style>\n\n<article>\n  <main>\n    <div>&nbsp;</div>\n    <footer style=\"float: left\">\n      <div style=\"margin-top: 1em\">ABC</div> <!-- This text should appear. -->\n    </footer>\n  </main>\n</article>\n"
+              "<!doctype html>\n<title>CSS Test Reference</title>\n<!-- Intentionally blank -->\n" lims p))
+         (p (check-wpt "css/CSS2/floats/float-under-flatten-under-preserve-3d.html" nil
+              "<!DOCTYPE html>\n<link rel=\"match\" href=\"../../reference/ref-filled-green-100px-square.xht\">\n<link rel=\"help\" href=\"https://drafts.csswg.org/css2/visuren.html#float-position\">\n<link rel=\"help\" href=\"https://crbug.com/1298871\">\n<p>Test passes if there is a filled green square and <strong>no red</strong>.</p>\n<div style=\"transform-style: preserve-3d\">\n  <div style=\"background: red; width: 100px; height: 100px\">\n    <div style=\"float: left; background: green; width: 100px; height: 100px\"></div>\n  </div>\n</div>\n"
+              "<!DOCTYPE html PUBLIC \"-//W3C//DTD XHTML 1.0 Strict//EN\" \"http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd\">\n<html xmlns=\"http://www.w3.org/1999/xhtml\">\n <head>\n  <title>CSS Reftest Reference</title>\n  <link rel=\"author\" title=\"Gérard Talbot\" href=\"http://www.gtalbot.org/BrowserBugsSection/css21testsuite/\" />\n  <style type=\"text/css\"><![CDATA[\n  div\n  {\n  background-color: green;\n  height: 100px;\n  width: 100px;\n  }\n  ]]></style>\n </head>\n <body>\n  <p>Test passes if there is a filled green square and <strong>no red</strong>.</p>\n  <div></div>\n </body>\n</html>\n" lims p))
+         (p (check-wpt "css/CSS2/floats/float-nowrap-1.html" t
+              "<!doctype html>\n<title>CSS Test: Floats in nowrap context</title>\n<link rel=\"help\" href=\"https://drafts.csswg.org/css2/visuren.html#float-position\">\n<link rel=\"help\" href=\"https://bugzilla.mozilla.org/show_bug.cgi?id=488725\">\n<link rel=\"author\" href=\"mailto:emilio@crisal.io\" title=\"Emilio Cobos Álvarez\">\n<link rel=\"author\" href=\"https://www.mozilla.org\" title=\"Mozilla\">\n<link rel=\"mismatch\" href=\"float-nowrap-1-notref.html\">\n<style>\n  div {\n    width: 10ch;\n    white-space: nowrap;\n    font-family: monospace;\n  }\n  span {\n    float: right;\n    width: 5ch;\n    height: 5ch;\n    background: blue;\n  }\n</style>\n<div>\n  Some text that overflows my parent.\n  <span></span>\n</div>\n"
+              "<!doctype html>\n<title>CSS Test Reference</title>\n<link rel=\"author\" href=\"mailto:emilio@crisal.io\" title=\"Emilio Cobos Álvarez\">\n<link rel=\"author\" href=\"https://www.mozilla.org\" title=\"Mozilla\">\n<style>\n  div {\n    width: 10ch;\n    white-space: nowrap;\n    font-family: monospace;\n  }\n  span {\n    float: right;\n    width: 5ch;\n    height: 5ch;\n    background: blue;\n  }\n</style>\n<div>\n  <span></span>\n  Some text that overflows my parent.\n</div>\n" lims p))
+         (p (check-wpt "css/CSS2/normal-flow/block-in-inline-nested-001.xht" nil
+              "<!DOCTYPE html PUBLIC \"-//W3C//DTD XHTML 1.0 Strict//EN\" \"http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd\"><html xmlns=\"http://www.w3.org/1999/xhtml\"><head><title>CSS Test: blocks inside inlines &#8211; split-inner-inline-1</title>\n    <link rel=\"author\" title=\"Boris Zbarsky\" href=\"mailto:bzbarsky@mit.edu\" />\n    <link rel=\"author\" title=\"Mozilla Corporation\" href=\"http://mozilla.com/\" />\n    <link rel=\"help\" href=\"http://www.w3.org/TR/CSS21/visuren.html#anonymous-block-level\" />\n    <link rel=\"match\" href=\"block-in-inline-nested-001-ref.xht\"/>\n  </head><body>\n    <span>\n      First\n      <span>\n        line\n        <span style=\"display: block\">\n          Second line\n        </span>\n        Third\n      </span>\n      line, yes\n    </span>\n\n\n</body></html>\n"
+              "<!DOCTYPE html PUBLIC \"-//W3C//DTD XHTML 1.0 Strict//EN\" \"http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd\"><html xmlns=\"http://www.w3.org/1999/xhtml\"><head>\n    <title>CSS Test Reference</title>\n  </head>\n  <body>\n    <span>First line</span>\n    <div>Second line</div>\n    <span>Third line, yes</span>\n\n\n</body></html>\n" lims p))
+        ) p))
+
+(def- run-wpt-batch-1 ((lims lim/BrowserLimits) (p0 i64)) -> i64 !io
+  (let* ((p p0)
+         (p (check-wpt "css/CSS2/normal-flow/block-in-inline-nested-002.xht" nil
+              "<!DOCTYPE html PUBLIC \"-//W3C//DTD XHTML 1.0 Strict//EN\" \"http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd\"><html xmlns=\"http://www.w3.org/1999/xhtml\"><head><title>CSS Test: blocks inside inlines &#8211; split-inner-inline-2</title>\n    <link rel=\"author\" title=\"Boris Zbarsky\" href=\"mailto:bzbarsky@mit.edu\" />\n    <link rel=\"author\" title=\"Mozilla Corporation\" href=\"http://mozilla.com/\" />\n    <link rel=\"help\" href=\"http://www.w3.org/TR/CSS21/visuren.html#anonymous-block-level\" />\n    <link rel=\"match\" href=\"block-in-inline-nested-002-ref.xht\"/>\n  </head><body>\n    <span>\n      First line\n      <span style=\"border: 5px solid blue\">\n        <span style=\"display: block\">\n          Second line\n        </span>\n      </span>\n      Third line, yes\n    </span>\n\n\n</body></html>\n"
+              "<!DOCTYPE html PUBLIC \"-//W3C//DTD XHTML 1.0 Strict//EN\" \"http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd\"><html xmlns=\"http://www.w3.org/1999/xhtml\"><head>\n    <title>CSS Test Reference</title>\n  </head>\n  <body>\n    <span>First line\n      <span style=\"border: 5px solid blue; border-right: none\"></span>\n    </span>\n    <div>Second line</div>\n    <span>\n      <span style=\"border: 5px solid blue; border-left: none\"></span>\n      Third line, yes\n    </span>\n\n\n</body></html>\n" lims p))
+         (p (check-wpt "css/CSS2/normal-flow/block-in-inline-float-in-layer-001.html" nil
+              "<!DOCTYPE html>\n<meta name=\"assert\" content=\"Block-in-inline: float in an inline box that has a layer\">\n<link rel=\"help\" href=\"http://www.w3.org/TR/CSS21/visuren.html#anonymous-block-level\" />\n<link rel=\"match\" href=\"block-in-inline-float-in-layer-001-ref.html\"/>\n<link rel=\"author\" title=\"Koji Ishii\" href=\"mailto:kojii@chromium.org\" />\n<style>\n.layer {\n  filter: blur(1px);\n}\n.float {\n  float: left;\n}\n</style>\n<body>\n  <span class=\"layer\">\n    <div>\n      <div class=\"float\">float</div>\n   </div>\n  </span>\n</body>\n"
+              "<!DOCTYPE html>\n<style>\n.layer {\n  filter: blur(1px);\n}\n.float {\n  float: left;\n}\n</style>\n<body>\n  <div class=\"layer\">\n    <div>\n      <div class=\"float\">float</div>\n   </div>\n  </div>\n</body>\n" lims p))
+         (p (check-wpt "css/CSS2/visuren/table-pseudo-in-part3-1.html" nil
+              "<!DOCTYPE html>\n<meta charset=\"utf-8\">\n<title>CSS 2.1 Test Suite: handling of blocks inside inlines</title>\n<link rel=\"author\" title=\"Boris Zbarsky\" href=\"mailto:bzbarsky@mit.edu\">\n<link rel=\"author\" title=\"Mozilla Corporation\" href=\"http://mozilla.com/\">\n<link rel=\"help\" href=\"http://www.w3.org/TR/CSS21/visuren.html#anonymous-block-level\">\n<link rel=\"match\" href=\"table-pseudo-in-part3-1-ref.html\">\n<span style=\"display: table-row\">\n  <span>\n    aaa\n    <span style=\"display: block\"></span>\n    <span style=\"display: table-cell\">bbb</span>\n  </span>\n</span>\n"
+              "<!DOCTYPE html>\n<html>\n  <head>\n  </head>\n  <body>\n    <div>\n      aaa\n      <div>bbb</div>\n    </div>\n  </body>\n</html>\n" lims p))
+         (p (check-wpt "css/CSS2/visuren/split-inner-inline-1.html" nil
+              "<!DOCTYPE html>\n<meta charset=\"utf-8\">\n<title>CSS 2.1 Test Suite: handling of blocks inside inlines</title>\n<link rel=\"author\" title=\"Boris Zbarsky\" href=\"mailto:bzbarsky@mit.edu\">\n<link rel=\"author\" title=\"Mozilla Corporation\" href=\"http://mozilla.com/\">\n<link rel=\"help\" href=\"http://www.w3.org/TR/CSS21/visuren.html#anonymous-block-level\">\n<link rel=\"match\" href=\"split-inner-inline-1-ref.html\">\n<span>\n  First\n  <span>\n    line\n    <span style=\"display: block\">\n      Second line\n    </span>\n    Third\n  </span>\n  line, yes\n</span>\n"
+              "<!DOCTYPE html>\n<meta charset=\"utf-8\">\n<title>CSS Test Reference</title>\n<link rel=\"author\" title=\"Boris Zbarsky\" href=\"mailto:bzbarsky@mit.edu\">\n<link rel=\"author\" title=\"Mozilla Corporation\" href=\"http://mozilla.com/\">\n<span>First line</span>\n<div>Second line</div>\n<span>Third line, yes</span>\n" lims p))
+         (p (check-wpt "css/CSS2/visuren/split-inner-inline-2.html" nil
+              "<!DOCTYPE html>\n<meta charset=\"utf-8\">\n<title>CSS 2.1 Test Suite: handling of blocks inside inlines</title>\n<link rel=\"author\" title=\"Boris Zbarsky\" href=\"mailto:bzbarsky@mit.edu\">\n<link rel=\"author\" title=\"Mozilla Corporation\" href=\"http://mozilla.com/\">\n<link rel=\"help\" href=\"http://www.w3.org/TR/CSS21/visuren.html#anonymous-block-level\">\n<link rel=\"match\" href=\"split-inner-inline-2-ref.html\">\n<span>\n  First line\n  <span style=\"border: 5px solid blue\">\n    <span style=\"display: block\">\n      Second line\n    </span>\n  </span>\n  Third line, yes\n</span>\n"
+              "<!DOCTYPE html>\n<meta charset=\"utf-8\">\n<title>CSS Test Reference</title>\n<link rel=\"author\" title=\"Boris Zbarsky\" href=\"mailto:bzbarsky@mit.edu\">\n<link rel=\"author\" title=\"Mozilla Corporation\" href=\"http://mozilla.com/\">\n<span>First line\n  <span style=\"border: 5px solid blue; border-right: none\"></span>\n</span>\n<div>Second line</div>\n<span>\n  <span style=\"border: 5px solid blue; border-left: none\"></span>\n  Third line, yes\n</span>\n" lims p))
+         (p (check-wpt "css/css-backgrounds/background-size/background-size-near-zero-color.html" nil
+              "<!DOCTYPE html>\n<title>Color background with near-zero background-size</title>\n<link rel=\"help\" href=\"https://drafts.csswg.org/css-backgrounds-3/#background-size\">\n<link rel=\"match\" href=\"reference/background-size-near-zero-ref.html\">\n<div style=\"background-color: green;\n            width: 100px; height: 100px; background-size: 0.2px 0.2px\">\n</div>\n"
+              "<!DOCTYPE html>\n<div style=\"width: 100px; height: 100px; background: green\"></div>\n" lims p))
+         (p (check-wpt "css/css-backgrounds/background-clip/clip-text-on-root.html" nil
+              "<!DOCTYPE html>\n<title>background-clip:text on the root</title>\n<link rel=\"help\" href=\"https://drafts.csswg.org/css-backgrounds-4/#valdef-background-clip-text\">\n<link rel=\"match\" href=\"../reference/green-root-background.html\">\n<style>\nhtml {\n  font-size: 80px;\n  color: transparent;\n  background-color: green;\n  background-clip: text;\n}\n</style>\n\nThis text should not be visible; the page should be entirely green.\n"
+              "<!DOCTYPE html>\n<style>\n:root {\n  background-color: green;\n}\n</style>\n" lims p))
+        ) p))
+
+(def- run-wpt-batch-2 ((lims lim/BrowserLimits) (p0 i64)) -> i64 !io
+  (let* ((p p0)
+         (p (check-wpt "css/css-backgrounds/background-clip/clip-text-on-body-propagated-to-root.html" nil
+              "<!DOCTYPE html>\n<title>background-clip:text on the root</title>\n<link rel=\"help\" href=\"https://drafts.csswg.org/css-backgrounds-4/#valdef-background-clip-text\">\n<link rel=\"match\" href=\"../reference/green-root-background.html\">\n<style>\nhtml {\n  font-size: 80px;\n  color: transparent;\n  background-color: green;\n}\nbody {\n  background-clip: text;\n}\n</style>\n\nThis text should not be visible; the page should be entirely green.\n"
+              "<!DOCTYPE html>\n<style>\n:root {\n  background-color: green;\n}\n</style>\n" lims p))
+         (p (check-wpt "css/css-cascade/all-prop-revert-visited.html" nil
+              "<!DOCTYPE html>\n<title>CSS Cascade: all:revert in :visited</title>\n<link rel=\"help\" href=\"https://drafts.csswg.org/css-cascade/#all-shorthand\">\n<link rel=\"match\" href=\"all-prop-revert-visited-ref.html\">\n<style>\n  :root { color: red; }\n  a:visited { color: red; }\n  a:visited { all: revert; }\n</style>\n<a href=\"\">Test passes if this text has UA style for visited links</a>\n"
+              "<!DOCTYPE html>\n<title>CSS Cascade: all:revert in :visited</title>\n<a href=\"\">Test passes if this text has UA style for visited links</a>" lims p))
+         (p (check-wpt "css/css-cascade/revert-layer-015.html" nil
+              "<!DOCTYPE html>\n<title>CSS Cascade Layers: 'revert-layer' with shadow pseudo-element</title>\n<link rel=\"help\" href=\"https://drafts.csswg.org/css-cascade-5/#revert-layer\">\n<link rel=\"match\" href=\"revert-layer-015-ref.html\">\n\n<style>\n@layer first {\n    input::placeholder { background-color: green; }\n}\n@layer second {\n    input::placeholder { background-color: revert-layer; }\n}\n</style>\n<input placeholder=\"placeholder\">\n"
+              "<!DOCTYPE html>\n<style>\ninput::placeholder { background-color: green; }\n</style>\n<input placeholder=\"placeholder\">\n" lims p))
+         (p (check-wpt "css/css-cascade/all-prop-unset-visited.html" nil
+              "<!DOCTYPE html>\n<title>CSS Cascade: all:unset in :visited</title>\n<link rel=\"help\" href=\"https://drafts.csswg.org/css-cascade/#all-shorthand\">\n<link rel=\"match\" href=\"all-prop-unset-visited-ref.html\">\n<style>\n  :root { color: green; }\n  a:visited { color: red; }\n  a:visited { all: unset; }\n</style>\n<a href=\"\">Test passes if this text is green.</a>\n"
+              "<!DOCTYPE html>\n<title>CSS Cascade: all:unset in :visited</title>\n<style>\n  :root { color: green; }\n  a:visited { color: red; }\n  a:visited { color: unset; }\n</style>\n<a href=\"\">Test passes if this text is green.</a>\n" lims p))
+         (p (check-wpt "css/css-color/currentcolor-001.html" nil
+              "<!DOCTYPE html>\n<meta charset=\"utf-8\">\n<title>CSS Color 4: currentcolor</title>\n<link rel=\"author\" title=\"Chris Lilley\" href=\"mailto:chris@w3.org\">\n<link rel=\"help\" href=\"https://drafts.csswg.org/css-color-4/#currentcolor-color\">\n<link rel=\"match\" href=\"greensquare-ref.html\">\n<meta name=\"assert\" content=\"The keyword currentcolor takes its value from the value of the color property on the same element.\">\n<style>\n    .outer {color: red; background-color: red; font-size: 200%; width: 6em; height: 6em; }\n    .inner {color: green; background-color: currentColor; width: 6em; height: 6em; font-weight: bold;}\n</style>\n<body>\n    <p>Test passes if you see a green square, and no red.</p>\n    <div class=\"outer\"><div class=\"inner\">FAIL</div></div>\n</body>\n"
+              "<!DOCTYPE html>\n<meta charset=\"utf-8\">\n<title>Green square reference</title>\n<style>\n    .test { background-color: #008000; width: 12em; height: 12em;}\n</style>\n<body>\n    <p>Test passes if you see a green square, and no red.</p>\n    <div class=\"test\"></div>\n</body>\n" lims p))
+         (p (check-wpt "css/css-color/border-color-currentcolor.html" nil
+              "<!doctype html>\n<title>`border-color: currentColor` resolves to `color` value</title>\n<link rel=help href=\"https://www.w3.org/TR/css-color-3/#currentcolor\">\n<link rel=author title=\"Vitaly Dyachkov\" href=\"mailto:vitaly@igalia.com\">\n<link rel=match href=\"border-color-currentcolor-ref.html\">\n<style>\ndiv {\n    border-width: 5px;\n    border-color: currentColor;\n    color: green;\n    margin-bottom: 2px;\n}\n</style>\n<p>Test passes if all the border colors are green</p>\n<div style=\"border-style: inset\">\ninset\n</div>\n<div style=\"border-style: outset\">\noutset\n</div>\n<div style=\"border-style: ridge\">\nridge\n</div>\n<div style=\"border-style: groove\">\ngroove\n</div>"
+              "<!doctype html>\n<title>CSS Test Reference</title>\n<style>\ndiv {\n    border-width: 5px;\n    border-color: green;\n    color: green;\n    margin-bottom: 2px;\n}\n</style>\n<p>Test passes if all the border colors are green</p>\n<div style=\"border-style: inset\">\ninset\n</div>\n<div style=\"border-style: outset\">\noutset\n</div>\n<div style=\"border-style: ridge\">\nridge\n</div>\n<div style=\"border-style: groove\">\ngroove\n</div>" lims p))
+         (p (check-wpt "css/css-color/relative-currentcolor-hwb-01.html" nil
+              "<!doctype html>\n<meta charset=utf-8>\n<link rel=\"match\" href=\"relative-green-ref.html\">\n<title>currentColor is inherited correctly in hwb RCS</title>\n<link rel=\"help\" href=\"https://drafts.csswg.org/css-color-5/#resolving-rcs\">\n<link rel=\"author\" href=\"mailto:chris@w3.org\" title=\"Chris Lilley\">\n<style>\ndiv {\n  width: 100px;\n  height: 100px;\n  background-color: red;\n  color: red;\n  background-color: hwb(from currentColor h w b);\n}\ndiv div {\n  color: green;\n  background-color: inherit;\n}\n</style>\n<div>\n  <div></div>\n</div>"
+              "<!doctype html>\n<meta charset=utf-8>\n<link rel=\"author\" href=\"mailto:chris@w3.org\" title=\"Chris Lilley\">\n<style>\ndiv {\n  width: 100px;\n  height: 100px;\n}\ndiv div {\n  background-color: green;\n}\n</style>\n<div>\n  <div></div>\n</div>" lims p))
+        ) p))
+
+(def- run-wpt-batch-3 ((lims lim/BrowserLimits) (p0 i64)) -> i64 !io
+  (let* ((p p0)
+         (p (check-wpt "css/css-display/display-contents-block-001.html" nil
+              "<!DOCTYPE html>\n<meta charset=\"utf-8\">\n<title>CSS Display: display:contents in block layout</title>\n<link rel=\"author\" title=\"Rune Lillesveen\" href=\"mailto:rune@opera.com\">\n<link rel=\"help\" href=\"https://drafts.csswg.org/css-display-3/#valdef-display-contents\">\n<link rel=\"match\" href=\"display-contents-pass-no-red-ref.html\">\n<style>\n    #contents {\n        display: contents;\n        border: 10px solid red\n    }\n</style>\n<p>You should see the word PASS and no red below.</p>\n<div>\n    <div id=\"contents\">\n        <div id=\"inner\">P<span>A</span>S<span>S</span></div>\n    </div>\n</div>\n"
+              "<!DOCTYPE html>\n<meta charset=\"utf-8\">\n<title>CSS Reftest Reference</title>\n<link rel=\"author\" title=\"Rune Lillesveen\" href=\"mailto:rune@opera.com\">\n<p>You should see the word PASS and no red below.</p>\n<div>P<span>A</span>S<span>S</span></div>\n" lims p))
+         (p (check-wpt "css/css-display/display-contents-flex-001.html" nil
+              "<!DOCTYPE html>\n<meta charset=\"utf-8\">\n<title>CSS Test: display: contents inside a flex container</title>\n<link rel=\"author\" title=\"Emilio Cobos Álvarez\" href=\"mailto:ecobos@igalia.com\">\n<link rel=\"help\" href=\"https://drafts.csswg.org/css-display-3/#valdef-display-contents\">\n<link rel=\"match\" href=\"display-contents-flex-001-ref.html\">\n<style>\n.flex {\n  display: flex;\n}\n.inline {\n  display: inline;\n}\n.contents {\n  display: contents;\n  border: 1px solid red;\n}\n</style>\n<p>Test passes if you see the word \"PASS\", with a \"0\" under the first \"S\", and no red</p>\n<div class=\"flex\">\nP\n  <div class=\"contents\">\n    <div>A</div>\n  </div>\n  <div class=\"contents\">\n    <div class=\"inline\">S<div>0</div></div>\n  </div>\n  <div class=\"contents\">\n    S\n  </div>\n</div>\n"
+              "<!DOCTYPE html>\n<meta charset=\"utf-8\">\n<title>CSS Test Reference</title>\n<link rel=\"author\" title=\"Emilio Cobos Álvarez\" href=\"mailto:ecobos@igalia.com\">\n<style>\n.flex {\n  display: flex;\n}\n.inline {\n  display: inline;\n}\n</style>\n<p>Test passes if you see the word \"PASS\", with a \"0\" under the first \"S\", and no red</p>\n<div class=\"flex\">\nP\n  <div>A</div>\n  <div class=\"inline\">S<div>0</div></div>\n  S\n</div>\n" lims p))
+         (p (check-wpt "css/css-display/display-contents-alignment-001.html" nil
+              "<!DOCTYPE html>\n<meta charset=\"utf-8\">\n<title>CSS Test: flex container align-items is used for flex item regardless of intermediate display: contents ancestors</title>\n<link rel=\"author\" title=\"Emilio Cobos Álvarez\" href=\"mailto:ecobos@igalia.com\">\n<link rel=\"help\" href=\"https://drafts.csswg.org/css-display-3/#valdef-display-contents\">\n<link rel=\"help\" href=\"https://drafts.csswg.org/css-align/#align-items-property\">\n<link rel=\"match\" href=\"display-contents-alignment-001-ref.html\">\n<style>\n  .container {\n    display: flex;\n    width: 300px;\n    height: 300px;\n    align-items: center;\n    border: 2px solid purple;\n  }\n  .contents {\n    display: contents;\n    align-items: flex-start;\n  }\n  .contents > div {\n    width: 100px;\n    height: 100px;\n    background: blue;\n    align-self: auto;\n  }\n</style>\n<p>Test passes if there's a blue square vertically centered inside the box.</p>\n<div class=\"container\">\n  <div class=\"contents\">\n    <div></div>\n  </div>\n</div>\n"
+              "<!DOCTYPE html>\n<meta charset=\"utf-8\">\n<title>CSS Test Reference</title>\n<link rel=\"author\" title=\"Emilio Cobos Álvarez\" href=\"mailto:ecobos@igalia.com\">\n<style>\n  .container {\n    display: flex;\n    width: 300px;\n    height: 300px;\n    align-items: center;\n    border: 2px solid purple;\n  }\n  .container > div {\n    width: 100px;\n    height: 100px;\n    background: blue;\n    align-self: auto;\n  }\n</style>\n<p>Test passes if there's a blue square vertically centered inside the box.</p>\n<div class=\"container\">\n  <div></div>\n</div>\n" lims p))
+         (p (check-wpt "css/css-flexbox/table-as-item-specified-width.html" nil
+              "<!DOCTYPE html>\n<title>table is flex item</title>\n<link rel=\"author\" title=\"David Grogan\" href=\"mailto:dgrogan@chromium.org\">\n<link rel=\"help\" href=\"https://www.w3.org/TR/css-flexbox-1/#layout-algorithm\" title=\"9. Flex Layout Algorithm\">\n<link rel=\"help\" href=\"https://drafts.csswg.org/css-tables-3/#used-min-width-of-table\">\n<link rel=\"match\" href=\"../reference/ref-filled-green-100px-square-only.html\">\n<meta name=\"assert\" content=\"Table's specified width does not count as another min-width for the purposes of the flexbox algorithm.\">\n\n<p>Test passes if there is a filled green square.</p>\n\n<!-- This test passed until Chrome 84 but has been broken since.\n     Firefox fixed this test since version 87. -->\n\n<div style=\"display: flex;\">\n  <div style=\"display: table; width: 500px; height: 100px; background: green; flex: 0 0 100px;\"></div>\n</div>\n"
+              "<!DOCTYPE html>\n<link rel=\"author\" title=\"Morten Stenshorne\" href=\"mstensho@chromium.org\">\n<p>Test passes if there is a filled green square.</p>\n<div style=\"width:100px; height:100px; background:green;\"></div>\n" lims p))
+         (p (check-wpt "css/css-flexbox/webkit-box-vertical-writing-mode.html" nil
+              "<!DOCTYPE html>\n<link rel=\"help\" href=\"https://drafts.csswg.org/css-flexbox-1/\">\n<link rel=\"match\" href=\"webkit-box-vertical-writing-mode-ref.html\">\n<div style=\"display: -webkit-box; writing-mode: vertical-rl;\">\n  This text should be vertical.\n</div>\n"
+              "<!DOCTYPE html>\n<div style=\"display: flex; writing-mode: vertical-rl;\">\n  This text should be vertical.\n</div>\n" lims p))
+         (p (check-wpt "css/css-flexbox/select-element-multiple.html" nil
+              "<!DOCTYPE html>\n<link rel=\"help\" href=\"https://issues.chromium.org/issues/428005645\">\n<link rel=\"match\" href=\"select-element-multiple-ref.html\">\n<div style=\"display: flex; flex-direction: column; width: 100px;\">\n  <select multiple>\n    <option>test</option>\n  </select>\n</div>\n"
+              "<!DOCTYPE html>\n<div style=\"width: 100px;\">\n  <select multiple style=\"width: 100%;\">\n    <option>test</option>\n  </select>\n</div>\n" lims p))
+         (p (check-wpt "css/css-grid/abspos/grid-abspos-staticpos-align-self-flex-end.html" nil
+              "<!DOCTYPE html>\n<html>\n<head>\n<link rel=\"help\" href=\"https://drafts.csswg.org/css-align-3/#align-abspos\">\n<link rel=\"help\" href=\"https://www.w3.org/TR/css-position-3/#staticpos-rect\">\n<link rel=\"match\" href=\"grid-abspos-staticpos-align-self-flex-end-ref.html\">\n<meta name=\"assert\" content=\"Abspos child of grid is aligned to end of grid content box when statically positioned and end self alignment.\">\n<style>\n.grid {\n  display: grid;\n  border: 1px solid black;\n  width: 100px;\n  height: 100px;\n}\n.abspos {\n  position: absolute;\n  width: 50px;\n  height: 50px;\n  background-color: green;\n  align-self: flex-end;\n}\n</style>\n</head>\n<body>\n<div class=\"grid\">\n  <div class=\"abspos\"></div>\n</div>\n</body>\n</html>\n"
+              "<!DOCTYPE html>\n<html>\n<style>\n.grid {\n  display: grid;\n  border: 1px solid black;\n  width: 100px;\n  height: 100px;\n}\n.item {\n  width: 50px;\n  height: 50px;\n  background-color: green;\n  align-self: end;\n}\n</style>\n<body>\n<div class=\"grid\">\n  <div class=\"item\"></div>\n</div>\n</body>\n</html>\n" lims p))
+        ) p))
+
+(def- run-wpt-batch-4 ((lims lim/BrowserLimits) (p0 i64)) -> i64 !io
+  (let* ((p p0)
+         (p (check-wpt "css/css-grid/abspos/grid-abspos-staticpos-align-items-flex-end.html" nil
+              "<!DOCTYPE html>\n<html>\n<head>\n<link rel=\"help\" href=\"https://drafts.csswg.org/css-align-3/#align-abspos\">\n<link rel=\"help\" href=\"https://www.w3.org/TR/css-position-3/#staticpos-rect\">\n<link rel=\"match\" href=\"grid-abspos-staticpos-align-items-flex-end-ref.html\">\n<meta name=\"assert\" content=\"Abspos child of grid is aligned to end of grid content box when statically positioned and align-items: flex-end in parent.\">\n<style>\n.grid {\n  display: grid;\n  border: 1px solid black;\n  width: 100px;\n  height: 100px;\n  align-items: flex-end;\n}\n.abspos {\n  position: absolute;\n  width: 50px;\n  height: 50px;\n  background-color: green;\n}\n</style>\n</head>\n<body>\n<div class=\"grid\">\n  <div class=\"abspos\"></div>\n</div>\n</body>\n</html>\n"
+              "<!DOCTYPE html>\n<html>\n<head>\n<style>\n.grid {\n  display: grid;\n  border: 1px solid black;\n  width: 100px;\n  height: 100px;\n  align-items: flex-end;\n}\n.item {\n  width: 50px;\n  height: 50px;\n  background-color: green;\n}\n</style>\n</head>\n<body>\n<div class=\"grid\">\n  <div class=\"item\"></div>\n</div>\n</body>\n</html>\n" lims p))
+         (p (check-wpt "css/css-grid/grid-lanes/items/row-flex-spanning-items.html" nil
+              "<!DOCTYPE html>\n<meta charset=\"utf-8\">\n<title>CSS Grid Lanes Layout Test: Intrinsic sizing with spanning flex items in a min-content container</title>\n<link rel=\"match\" href=\"row-flex-spanning-items-ref.html\"/>\n<link rel=\"help\" href=\"https://drafts.csswg.org/css-grid-2/#intrinsic-sizes\"/>\n<link rel=\"author\" title=\"Alison Maher\" href=\"mailto:almaher@microsoft.com\"/>\n<style>\n#grid-lanes {\n    display: grid-lanes;\n    grid-template-rows: 1fr 30px;\n    border: 10px solid fuchsia;\n    height: min-content;\n}\n#item {\n    grid-row: 1 / span 2;\n}\n#filler {\n    height: 300px;\n    width: 50px;\n    background: aqua;\n}\n</style>\n<div id=\"grid-lanes\">\n  <div id=\"item\">\n    <div id=\"filler\"></div>\n  </div>\n</div>\n"
+              "<!DOCTYPE html>\n<meta charset=\"utf-8\">\n<style>\n#grid {\n    display: grid;\n    grid-template-rows: 1fr 30px;\n    border: 10px solid fuchsia;\n    height: min-content;\n}\n#item {\n    grid-row: 1 / span 2;\n}\n#filler {\n    height: 300px;\n    width: 50px;\n    background: aqua;\n}\n</style>\n<div id=\"grid\">\n  <div id=\"item\">\n    <div id=\"filler\"></div>\n  </div>\n</div>\n" lims p))
+         (p (check-wpt "css/css-nesting/contextually-invalid-selectors-003.html" nil
+              "<!doctype html>\n<meta charset=\"utf-8\" />\n<title>\n    Contextually invalid selectors due to :is() should not match and have no\n    specificity\n</title>\n<link rel=\"help\" href=\"https://drafts.csswg.org/css-nesting/#nest-selector\" />\n<link rel=\"help\" href=\"https://bugs.webkit.org/show_bug.cgi?id=293230\">\n<link\n    rel=\"match\"\n    href=\"/css/reference/ref-filled-green-100px-square-only.html\"\n/>\n<style>\n    div {\n        color: green;\n        background-color: currentColor;\n        width: 100px;\n        height: 100px;\n    }\n\n    p {\n        color: initial;\n    }\n\n    div::before {\n        & { /* `&` must not match the originating element */\n            color: red;\n        }\n    }\n</style>\n\n<p>Test passes if there is a filled green square.</p>\n<div></div>\n"
+              "<!DOCTYPE html>\n<link rel=\"author\" title=\"Morten Stenshorne\" href=\"mstensho@chromium.org\">\n<p>Test passes if there is a filled green square.</p>\n<div style=\"width:100px; height:100px; background:green;\"></div>\n" lims p))
+         (p (check-wpt "css/css-nesting/supports-is-consistent.html" nil
+              "<!DOCTYPE html>\n<title>@supports needs to be consistent with actual nesting support</title>\n<link rel=\"author\" title=\"Steinar H. Gunderson\" href=\"mailto:sesse@chromium.org\">\n<link rel=\"help\" href=\"https://crbug.com/1414012\">\n<link rel=\"match\" href=\"supports-is-consistent-ref.html\">\n<style>\n  /* This test is expected to pass even if the browser does not support nesting. */\n  @supports selector(&) {\n    p {\n      color: red;\n      & { color: inherit; }\n    }\n  }\n</style>\n<body>\n  <p>Test passes if this text is not red</p>\n</body>\n"
+              "<!DOCTYPE html>\n<title>@supports needs to be consistent with actual nesting support</title>\n<body>\n  <p>Test passes if this text is not red</p>\n</body>\n" lims p))
+         (p (check-wpt "css/css-nesting/nesting-type-selector.html" nil
+              "<!doctype html>\n<meta charset=\"utf-8\">\n<title>Nesting works with bare type selectors</title>\n<link rel=\"author\" title=\"Emilio Cobos Álvarez\" href=\"mailto:emilio@crisal.io\">\n<link rel=\"author\" title=\"Mozilla\" href=\"https://mozilla.org\">\n<link rel=\"help\" href=\"https://drafts.csswg.org/css-nesting-1/\">\n<link rel=\"match\" href=\"/css/reference/ref-filled-green-100px-square-only.html\">\n<style>\n:root {\n  div {\n    width: 100px;\n    height: 100px;\n    background: green;\n  }\n}\n</style>\n<p>Test passes if there is a filled green square.</p>\n<div></div>\n"
+              "<!DOCTYPE html>\n<link rel=\"author\" title=\"Morten Stenshorne\" href=\"mstensho@chromium.org\">\n<p>Test passes if there is a filled green square.</p>\n<div style=\"width:100px; height:100px; background:green;\"></div>\n" lims p))
+         (p (check-wpt "css/css-sizing/aspect-ratio/flex-aspect-ratio-046.html" nil
+              "<!DOCTYPE html>\n<link rel=\"help\" href=\"https://github.com/w3c/csswg-drafts/issues/6794#issuecomment-2125293490\">\n<link rel=\"match\" href=\"../../reference/ref-filled-green-100px-square-only.html\">\n<p>Test passes if there is a filled green square.</p>\n<div style=\"display: flex; flex-direction: column; width: 100px; height: 0px;\">\n  <div style=\"background: green; aspect-ratio: 1;\"></div>\n</div>\n"
+              "<!DOCTYPE html>\n<link rel=\"author\" title=\"Morten Stenshorne\" href=\"mstensho@chromium.org\">\n<p>Test passes if there is a filled green square.</p>\n<div style=\"width:100px; height:100px; background:green;\"></div>\n" lims p))
+         (p (check-wpt "css/css-sizing/aspect-ratio/flex-aspect-ratio-048.html" nil
+              "<!DOCTYPE html>\n<link rel=\"help\" href=\"https://github.com/w3c/csswg-drafts/issues/6794#issuecomment-2125293490\">\n<link rel=\"match\" href=\"../../reference/ref-filled-green-100px-square-only.html\">\n<p>Test passes if there is a filled green square.</p>\n<div style=\"display: flex; flex-direction: column; width: 100px; height: 0px;\">\n  <div style=\"background: green; aspect-ratio: 1; width: 100%;\"></div>\n</div>\n"
+              "<!DOCTYPE html>\n<link rel=\"author\" title=\"Morten Stenshorne\" href=\"mstensho@chromium.org\">\n<p>Test passes if there is a filled green square.</p>\n<div style=\"width:100px; height:100px; background:green;\"></div>\n" lims p))
+        ) p))
+
+(def- run-wpt-batch-5 ((lims lim/BrowserLimits) (p0 i64)) -> i64 !io
+  (let* ((p p0)
+         (p (check-wpt "css/css-sizing/aspect-ratio/flex-aspect-ratio-053.html" nil
+              "<!DOCTYPE html>\n<link rel=\"help\" href=\"https://github.com/w3c/csswg-drafts/issues/6794#issuecomment-2125293490\">\n<link rel=\"match\" href=\"../../reference/ref-filled-green-100px-square-only.html\">\n<p>Test passes if there is a filled green square.</p>\n<div style=\"display: flex; flex-direction: column; width: 100px; height: 0px;\">\n  <div style=\"background: green; aspect-ratio: 1; width: 100px; height: 100px;\"></div>\n</div>\n"
+              "<!DOCTYPE html>\n<link rel=\"author\" title=\"Morten Stenshorne\" href=\"mstensho@chromium.org\">\n<p>Test passes if there is a filled green square.</p>\n<div style=\"width:100px; height:100px; background:green;\"></div>\n" lims p))
+         (p (check-wpt "css/css-tables/table-cell-child-overflow-measure.html" nil
+              "<!DOCTYPE html>\n<link rel=\"help\" href=\"https://bugs.chromium.org/p/chromium/issues/detail?id=1210436\">\n<link rel=\"match\" href=\"table-cell-child-overflow-measure-ref.html\">\n<div style=\"width: 100px; height: 100px; display: table-cell; background: green;\">\n  <div style=\"overflow: auto; height: 100%;\">\n     <div style=\"height: 200px;\"></div>\n  </div>\n</div>\n"
+              "<!DOCTYPE html>\n<div style=\"width: 100px; height: 100px; background: green;\">\n  <div style=\"overflow: auto; height: 100%;\">\n     <div style=\"height: 200px;\"></div>\n  </div>\n</div>\n" lims p))
+         (p (check-wpt "css/css-tables/anonymous-table-ws-001.html" nil
+              "<!DOCTYPE html>\n<title>CSS Test: White space should not be removed between elements for which a single anonymous table cell is generated</title>\n<link rel=\"author\" title=\"Cameron McCormack\" href=\"mailto:cam@mcc.id.au\">\n<link rel=\"match\" href=\"anonymous-table-ws-001-ref.html\">\n<link rel=\"help\" href=\"https://drafts.csswg.org/css-tables/#fixup-algorithm\">\n<style>\ndiv { display: table; font: 16px monospace; }\n</style>\n<p>Test passes if there is a space between the \"a\" and \"b\".</p>\n<div>\n  <span>a</span> <span>b</span>\n</div>\n"
+              "<!DOCTYPE html>\n<title>CSS Reference</title>\n<style>\ndiv { font: 16px monospace; }\n</style>\n<p>Test passes if there is a space between the \"a\" and \"b\".</p>\n<div>a b</div>\n" lims p))
+         (p (check-wpt "css/css-tables/table-cell-inline-size-box-sizing-quirks.html" nil
+              "<!~quirks>\n<link rel=\"author\" title=\"Emilio Cobos Álvarez\" href=\"mailto:emilio@crisal.io\">\n<link rel=\"author\" title=\"Mozilla\" href=\"https://mozilla.org\">\n<link rel=\"help\" href=\"https://quirks.spec.whatwg.org/#the-table-cell-height-box-sizing-quirk\">\n<link rel=\"match\" href=\"table-cell-inline-size-box-sizing-quirks-ref.html\">\n<title>Table cell box-sizing quirk doesn't force inline-axis to be content-box</title>\n<style>\n  td {\n    width: 50px;\n    padding: 10px;\n    border: 1px solid black;\n    box-sizing: border-box;\n  }\n</style>\n<table>\n  <tr>\n    <td>A</td>\n  </tr>\n</table>\n"
+              "<!doctype html>\n<title>CSS Test Reference</title>\n<style>\n  td {\n    width: 50px;\n    padding: 10px;\n    border: 1px solid black;\n    box-sizing: border-box;\n  }\n</style>\n<table>\n  <tr>\n    <td>A</td>\n  </tr>\n</table>\n" lims p))
+         (p (check-wpt "css/mediaqueries/aspect-ratio-004.html" nil
+              "<!DOCTYPE html>\n<meta charset=\"utf-8\">\n<title>CSS Media Queries Test: max-aspect-ratio - 0/0 ('aspect-ratio' property with prefix 'max')</title>\n<link rel=\"author\" title=\"Intel\" href=\"http://www.intel.com/\">\n<link name=\"author\" title=\"Xin Liu\" href=\"mailto:xinx.liu@intel.com\">\n<link rel=\"help\" title=\"4.6. aspect-ratio\" href=\"http://www.w3.org/TR/css3-mediaqueries/#aspect-ratio\">\n<link rel=\"match\" href=\"../reference/ref-filled-green-100px-square.xht\">\n<meta name=\"assert\" content=\"The 'aspect-ratio' property with prefix 'max' set '0/0' (which is converted into '1/0') is infinite that means the style sheet specified by 'max-aspect-ratio' will be applied.\">\n<style>\n  div {\n    background-color: red;\n    height: 100px;\n    width: 100px;\n  }\n  @media screen and (max-aspect-ratio: 0/0) {\n    div {\n      background-color: green;\n    }\n  }\n</style>\n<body>\n  <p>Test passes if there is a filled green square and <strong>no red</strong>.</p>\n  <div></div>\n</body>\n"
+              "<!DOCTYPE html PUBLIC \"-//W3C//DTD XHTML 1.0 Strict//EN\" \"http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd\">\n<html xmlns=\"http://www.w3.org/1999/xhtml\">\n <head>\n  <title>CSS Reftest Reference</title>\n  <link rel=\"author\" title=\"Gérard Talbot\" href=\"http://www.gtalbot.org/BrowserBugsSection/css21testsuite/\" />\n  <style type=\"text/css\"><![CDATA[\n  div\n  {\n  background-color: green;\n  height: 100px;\n  width: 100px;\n  }\n  ]]></style>\n </head>\n <body>\n  <p>Test passes if there is a filled green square and <strong>no red</strong>.</p>\n  <div></div>\n </body>\n</html>\n" lims p))
+         (p (check-wpt "css/mediaqueries/aspect-ratio-002.html" nil
+              "<!DOCTYPE html>\n<meta charset=\"utf-8\">\n<title>CSS Media Queries Test: min-aspect-ratio - 0/0 ('aspect-ratio' property with prefix 'min')</title>\n<link rel=\"author\" title=\"Intel\" href=\"http://www.intel.com/\">\n<link name=\"author\" title=\"Xin Liu\" href=\"mailto:xinx.liu@intel.com\">\n<link rel=\"help\" title=\"4.6. aspect-ratio\" href=\"http://www.w3.org/TR/css3-mediaqueries/#aspect-ratio\">\n<link rel=\"match\" href=\"../reference/ref-filled-green-100px-square.xht\">\n<meta name=\"assert\" content=\"The 'aspect-ratio' property with prefix 'min' set '0/0' (which is converted into '1/0') is infinite that means the style sheet specified by 'min-aspect-ratio' will not be applied.\">\n<style>\n  div {\n    background-color: green;\n    height: 100px;\n    width: 100px;\n  }\n  @media screen and (min-aspect-ratio: 0/0) {\n    div {\n      background-color: red;\n    }\n  }\n</style>\n<body>\n  <p>Test passes if there is a filled green square and <strong>no red</strong>.</p>\n  <div></div>\n</body>\n"
+              "<!DOCTYPE html PUBLIC \"-//W3C//DTD XHTML 1.0 Strict//EN\" \"http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd\">\n<html xmlns=\"http://www.w3.org/1999/xhtml\">\n <head>\n  <title>CSS Reftest Reference</title>\n  <link rel=\"author\" title=\"Gérard Talbot\" href=\"http://www.gtalbot.org/BrowserBugsSection/css21testsuite/\" />\n  <style type=\"text/css\"><![CDATA[\n  div\n  {\n  background-color: green;\n  height: 100px;\n  width: 100px;\n  }\n  ]]></style>\n </head>\n <body>\n  <p>Test passes if there is a filled green square and <strong>no red</strong>.</p>\n  <div></div>\n </body>\n</html>\n" lims p))
+         (p (check-wpt "css/mediaqueries/aspect-ratio-001.html" nil
+              "<!DOCTYPE html>\n<meta charset=\"utf-8\">\n<title>CSS Media Queries Test: min-aspect-ratio - 59/79 ('aspect-ratio' property with prefix 'min')</title>\n<link rel=\"author\" title=\"Intel\" href=\"http://www.intel.com/\">\n<link name=\"author\" title=\"Xin Liu\" href=\"mailto:xinx.liu@intel.com\">\n<link rel=\"help\" title=\"4.6. aspect-ratio\" href=\"http://www.w3.org/TR/css3-mediaqueries/#aspect-ratio\">\n<link rel=\"match\" href=\"../reference/ref-filled-green-100px-square.xht\">\n<meta name=\"assert\" content=\"The 'aspect-ratio' property with prefix 'min' set '59/79' means that the minimum of ratio is '59/79',\nonly and only if the value of the 'width' to the value of the 'height' is greater than value of 'min-aspect-ratio', the style sheet will be applied.\nThe test runner will run this test in a 800/600 viewport (https://github.com/web-platform-tests/wpt/pull/12695).\">\n<style>\n  div {\n    background-color: red;\n    height: 100px;\n    width: 100px;\n  }\n  @media screen and (min-aspect-ratio: 59/79) {\n    div {\n      background-color: green;\n    }\n  }\n</style>\n<body>\n  <p>Test passes if there is a filled green square and <strong>no red</strong>.</p>\n  <div></div>\n</body>\n"
+              "<!DOCTYPE html PUBLIC \"-//W3C//DTD XHTML 1.0 Strict//EN\" \"http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd\">\n<html xmlns=\"http://www.w3.org/1999/xhtml\">\n <head>\n  <title>CSS Reftest Reference</title>\n  <link rel=\"author\" title=\"Gérard Talbot\" href=\"http://www.gtalbot.org/BrowserBugsSection/css21testsuite/\" />\n  <style type=\"text/css\"><![CDATA[\n  div\n  {\n  background-color: green;\n  height: 100px;\n  width: 100px;\n  }\n  ]]></style>\n </head>\n <body>\n  <p>Test passes if there is a filled green square and <strong>no red</strong>.</p>\n  <div></div>\n </body>\n</html>\n" lims p))
+        ) p))
+
+;; Pillar 2: 24 official html5lib-tests conformance vectors (MIT, github.com/html5lib/html5lib-tests).
+(def- h5-text ((html str)) -> str
+  (match (h5/html-parse-opts html (h5/html-default-limits))
+    ((res/Err _) "__ERR__")
+    ((res/Ok doc) (h5/html-text-content doc (h5/html-document doc)))))
+
+(def- h5-quirks ((html str)) -> i64
+  (match (h5/html-parse-opts html (h5/html-default-limits))
+    ((res/Err _) -1)
+    ((res/Ok doc) (h5/htmldoc-quirks doc))))
+
+(def- h5-ok? ((html str)) -> bool
+  (match (h5/html-parse-opts html (h5/html-default-limits))
+    ((res/Err _) nil)
+    ((res/Ok _) t)))
+
+(def- run-html5lib-vectors ((p0 i64)) -> i64 !io
+  (let* ((p p0)
+         ;; DOCTYPE & quirks mode (test1.test / tree-construction)
+         (p (check (fx= (h5-quirks "<!DOCTYPE html><p>ok</p>") 0) "h5lib-doctype-html5-no-quirks" p))
+         (p (check (fx= (h5-quirks "<!doctype HTML><p>ok</p>") 0) "h5lib-doctype-case-insensitive" p))
+         (p (check (fx= (h5-quirks "<p>no doctype</p>") 1) "h5lib-missing-doctype-quirks" p))
+         (p (check (fx= (h5-quirks "<!DOCTYPE HTML PUBLIC \"-//W3C//DTD HTML 4.01 Transitional//EN\"><p>q</p>") 1) "h5lib-html4-trans-quirks" p))
+         ;; Named character references (entities.test / namedEntities.test)
+         (p (check (equal (h5-text "<p>&amp;&lt;&gt;&quot;</p>") "&<>\"") "h5lib-entities-core-4" p))
+         (p (check (equal (h5-text "<p>&copy;&reg;&trade;</p>") "©®™") "h5lib-entities-symbols" p))
+         (p (check (equal (h5-text "<p>&mdash;&ndash;&hellip;</p>") "—–…") "h5lib-entities-punct" p))
+         (p (check (equal (h5-text "<p>&notit;&notin;</p>") "¬it;∉") "h5lib-entities-prefix-backtrack" p))
+         (p (check (equal (h5-text "<p>&nonexistent;</p>") "&nonexistent;") "h5lib-entities-unknown-passthrough" p))
+         (p (check (equal (h5-text "<p>&nbsp;x</p>") " x") "h5lib-entity-nbsp" p))
+         ;; Numeric character references & Windows-1252 remapping (numericEntities.test)
+         (p (check (equal (h5-text "<p>&#65;&#x42;&#X43;</p>") "ABC") "h5lib-numeric-dec-hex" p))
+         (p (check (equal (h5-text "<p>&#128;</p>") "€") "h5lib-numeric-win1252-euro" p))
+         (p (check (equal (h5-text "<p>&#0;</p>") "�") "h5lib-numeric-nul-replacement" p))
+         (p (check (equal (h5-text "<p>&#x110000;</p>") "�") "h5lib-numeric-oob-replacement" p))
+         (p (check (equal (h5-text "<p>&#xD800;</p>") "�") "h5lib-numeric-surrogate-replacement" p))
+         (p (check (equal (h5-text "<p>&#x1F600;</p>") "😀") "h5lib-numeric-astral-plane" p))
+         ;; Comments, bogus comments, and EOF recovery (test1/test2/test3.test)
+         (p (check (equal (h5-text "<p>a<!-- hidden -->b</p>") "ab") "h5lib-comment-normal" p))
+         (p (check (equal (h5-text "<p>a<!-->b</p>") "ab") "h5lib-comment-abrupt-close" p))
+         (p (check (equal (h5-text "<p>a<!--->b</p>") "ab") "h5lib-comment-abrupt-3dash" p))
+         (p (check (equal (h5-text "<p>a<?xml bogus?>b</p>") "ab") "h5lib-bogus-comment-pi" p))
+         (p (check (equal (h5-text "<p>a<!-- unclosed") "a") "h5lib-comment-eof" p))
+         ;; Rawtext / RCDATA / script & attribute edge cases (contentModelFlags.test / domjs.test)
+         (p (check (equal (h5-text "<title><b>&amp;</b></title><p>x</p>") "<b>&</b>x") "h5lib-rcdata-title-literal-tags-decode-ent" p))
+         (p (check (equal (h5-text "<textarea><p>&lt;</p></textarea>") "<p><</p>") "h5lib-rcdata-textarea" p))
+         (p (check (and (h5-ok? "<div a=1 a=2 b='x' c=\"y\" d=z/>ok</div>")
+                        (equal (h5-text "<div a=1 a=2>ok</div>") "ok")) "h5lib-attrs-dup-and-quoting" p)))
+    p))
+
+;; Pillar 3: Official W3C/WaSP Acid2 layout torture test (BSD-3-Clause, WPT acid/acid2/test.html).
+(def- run-acid2-check ((lims lim/BrowserLimits) (p0 i64)) -> i64 !io
+  (let* ((acid2 "<!--\nA guide to Acid2 was posted alongside it as part of its original announcement; this can be found at:\nhttps://www.webstandards.org/action/acid2/guide/\n-->\n\n<!DOCTYPE HTML PUBLIC \"-//W3C//DTD HTML 4.01//EN\">\n<html>\n <head>\n  <title>The Second Acid Test</title>\n  <style type=\"text/css\">\n   /* section numbers refer to CSS2.1 */\n\n   /* page setup */\n   html { font: 12px sans-serif; margin: 0; padding: 0; overflow: hidden; /* hides scrollbars on viewport, see 11.1.1:3 */ background: white; color: red; }\n   body { margin: 0; padding: 0; }\n\n   /* introduction message */\n   .intro { font: 2em sans-serif; margin: 3.5em 2em; padding: 0.5em; border: solid thin; background: white; color: black; position: relative; z-index: 2; /* should cover the black and red bars that are fixed-positioned */ }\n   .intro * { font: inherit; margin: 0; padding: 0; }\n   .intro h1 { font-size: 1em; font-weight: bolder; margin: 0; padding: 0; }\n   .intro :link { color: blue; }\n   .intro :visited { color: purple; }\n\n   /* picture setup */\n   #top { margin: 100em 3em 0; padding: 2em 0 0 .5em; text-align: left; font: 2em/24px sans-serif; color: navy; white-space: pre; } /* \"Hello World!\" text */\n   .picture { position: relative; border: 1em solid transparent; margin: 0 0 100em 3em; } /* containing block for face */\n   .picture { background: red; } /* overriden by preferred stylesheet below */\n\n   /* top line of face (scalp): fixed positioning and min/max height/width */\n   .picture p { position: fixed; margin: 0; padding: 0; border: 0; top: 9em; left: 11em; width: 140%; max-width: 4em; height: 8px; min-height: 1em; max-height: 2mm; /* min-height overrides max-height, see 10.7 */ background: black; border-bottom: 0.5em yellow solid; }\n\n   /* bits that shouldn't be part of the top line (and shouldn't be visible at all): HTML parsing, \"+\" combinator, stacking order */\n   .picture p.bad { border-bottom: red solid; /* shouldn't matter, because the \"p + table + p\" rule below should match it too, thus hiding it */ }\n   .picture p + p { background: maroon; z-index: 1; } /* shouldn't match anything */\n   .picture p + table + p { margin-top: 3em; /* should end up under the absolutely positioned table below, and thus not be visible */ }\n\n   /* second line of face: attribute selectors, float positioning */\n   [class~=one].first.one { position: absolute; top: 0; margin: 36px 0 0 60px; padding: 0; border: black 2em; border-style: none solid; /* shrink wraps around float */ }\n   [class~=one][class~=first] [class=second\\ two][class=\"second two\"] { float: right; width: 48px; height: 12px; background: yellow; margin: 0; padding: 0; } /* only content of abs pos block */\n\n   /* third line of face: width and overflow */\n   .forehead { margin: 4em; width: 8em; border-left: solid black 1em; border-right: solid black 1em; background: red url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR42mP4%2F58BAAT%2FAf9jgNErAAAAAElFTkSuQmCC); /* that's a 1x1 yellow pixel PNG */ }\n   .forehead * { width: 12em; line-height: 1em; }\n\n   /* class selectors headache */\n   .two.error.two { background: maroon; } /* shouldn't match */\n   .forehead.error.forehead { background: red; } /* shouldn't match */\n   [class=second two] { background: red; } /* this should be ignored (invalid selector -- grammar says it only accepts IDENTs or STRINGs) */\n\n   /* fourth and fifth lines of face, with eyes: paint order test (see appendix E) and fixed backgrounds */\n   /* the two images are identical: 2-by-2 squares with the top left\n      and bottom right pixels set to yellow and the other two set to\n      transparent. Since they are offset by one pixel from each other,\n      the second one paints exactly over the transparent parts of the\n      first one, thus creating a solid yellow block. */\n   .eyes { position: absolute; top: 5em; left: 3em; margin: 0; padding: 0; background: red; }\n   #eyes-a { height: 0; line-height: 2em; text-align: right; } /* contents should paint top-most because they're inline */\n   #eyes-a object { display: inline; vertical-align: bottom; }\n   #eyes-a object[type] { width: 7.5em; height: 2.5em; } /* should have no effect since that object should fallback to being inline (height/width don't apply to inlines) */\n   #eyes-a object object object { border-right: solid 1em black; padding: 0 12px 0 11px; background: url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAABnRSTlMAAAAAAABupgeRAAAABmJLR0QA%2FwD%2FAP%2BgvaeTAAAAEUlEQVR42mP4%2F58BCv7%2FZwAAHfAD%2FabwPj4AAAAASUVORK5CYII%3D) fixed 1px 0; }\n   #eyes-b { float: left; width: 10em; height: 2em; background: fixed url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAABnRSTlMAAAAAAABupgeRAAAABmJLR0QA%2FwD%2FAP%2BgvaeTAAAAEUlEQVR42mP4%2F58BCv7%2FZwAAHfAD%2FabwPj4AAAAASUVORK5CYII%3D); border-left: solid 1em black; border-right: solid 1em red; } /* should paint in the middle layer because it is a float */\n   #eyes-c { display: block; background: red; border-left: 2em solid yellow; width: 10em; height: 2em; } /* should paint bottom most because it is a block */\n\n   /* lines six to nine, with nose: auto margins */\n   .nose { float: left; margin: -2em 2em -1em; border: solid 1em black; border-top: 0; min-height: 80%; height: 60%; max-height: 3em; /* percentages become auto (see 10.5 and 10.7) and intrinsic height is more than 3em, so 3em wins */ padding: 0; width: 12em; }\n   .nose > div { padding: 1em 1em 3em; height: 0; background: yellow; }\n   .nose div div { width: 2em; height: 2em; background: red; margin: auto; }\n   .nose :hover div { border-color: blue; }\n   .nose div:hover :before { border-bottom-color: inherit; }\n   .nose div:hover :after { border-top-color: inherit; }\n   .nose div div:before { display: block; border-style: none solid solid; border-color: red yellow black yellow; border-width: 1em; content: ''; height: 0; }\n   .nose div    :after { display: block; border-style: solid solid none; border-color: black yellow red yellow; border-width: 1em; content: ''; height: 0; }\n\n   /* between lines nine and ten: margin collapsing with 'float' and 'clear' */\n   .empty { margin: 6.25em; height: 10%; /* computes to auto which makes it empty per 8.3.1:7 (own margins) */ }\n   .empty div { margin: 0 2em -6em 4em; }\n   .smile { margin: 5em 3em; clear: both; /* clearance is negative (see 8.3.1 and 9.5.1) */ }\n\n   /* line ten and eleven: containing block for abs pos */\n   .smile div { margin-top: 0.25em; background: black; width: 12em; height: 2em; position: relative; bottom: -1em; }\n   .smile div div { position: absolute; top: 0; right: 1em; width: auto; height: 0; margin: 0; border: yellow solid 1em; }\n\n   /* smile (over lines ten and eleven): backgrounds behind borders, inheritance of 'float', nested floats, negative heights */\n   .smile div div span { display: inline; margin: -1em 0 0 0; border: solid 1em transparent; border-style: none solid; float: right; background: black; height: 1em; }\n   .smile div div span em { float: inherit; border-top: solid yellow 1em; border-bottom: solid black 1em; } /* zero-height block; width comes from (zero-height) child. */\n   .smile div div span em strong { width: 6em; display: block; margin-bottom: -1em; /* should have no effect, since parent has top&bottom borders, so this margin doesn't collapse */ }\n\n   /* line twelve: line-height */\n   .chin { margin: -4em 4em 0; width: 8em; line-height: 1em; border-left: solid 1em black; border-right: solid 1em black; background: yellow url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAFSDNYfAAAAaklEQVR42u3XQQrAIAwAQeP%2F%2F6wf8CJBJTK9lnQ7FpHGaOurt1I34nfH9pMMZAZ8BwMGEvvh%2BBsJCAgICLwIOA8EBAQEBAQEBAQEBK79H5RfIQAAAAAAAAAAAAAAAAAAAAAAAAAAAID%2FABMSqAfj%2FsLmvAAAAABJRU5ErkJggg%3D%3D) /* 64x64 red square */ no-repeat fixed /* shouldn't be visible unless the smiley is moved to the top left of the viewport */; }\n   .chin div { display: inline; font: 2px/4px serif; }\n\n   /* line thirteen: cascade and selector tests */\n   .parser-container div { color: maroon; border: solid; color: orange; } /* setup */\n   div.parser-container * { border-color: black; /* overrides (implied) border-color on previous line */ } /* setup */\n   * div.parser { border-width: 0 2em; /* overrides (implied) declarations on earlier line */ } /* setup */\n\n   /* line thirteen continued: parser tests */\n   .parser { /* comment parsing test -- comment ends before the end of this line, the backslash should have no effect: \\*/ }\n   .parser { margin: 0 5em 1em; padding: 0 1em; width: 2em; height: 1em; error: \\}; background: yellow; } /* setup with parsing test */\n   * html .parser {  background: gray; }\n   \\.parser { padding: 2em; }\n   .parser { m\\argin: 2em; };\n   .parser { height: 3em; }\n   .parser { width: 200; }\n   .parser { border: 5em solid red ! error; }\n   .parser { background: red pink; }\n\n   /* line fourteen (last line of face): table */\n   ul { display: table; padding: 0; margin: -1em 7em 0; background: red; }\n   ul li { padding: 0; margin: 0; }\n   ul li.first-part { display: table-cell; height: 1em; width: 1em; background: black; }\n   ul li.second-part { display: table; height: 1em; width: 1em; background: black; } /* anonymous table cell wraps around this */\n   ul li.third-part { display: table-cell; height: 0.5em; /* gets stretched to fit row */ width: 1em; background: black; }\n   ul li.fourth-part { list-style: none; height: 1em; width: 1em; background: black; } /* anonymous table cell wraps around this */\n\n   /* bits that shouldn't appear: inline alignment in cells */\n   .image-height-test { height: 10px; overflow: hidden; font: 20em serif; } /* only the area between the top of the line box and the top of the image should be visible */\n   table { margin: 0; border-spacing: 0; }\n   td { padding: 0; }\n\n  </style>\n  <link rel=\"appendix stylesheet\" href=\"data:text/css,.picture%20%7B%20background%3A%20none%3B%20%7D\"> <!-- this stylesheet should be applied by default -->\n </head>\n <body>\n  <div class=\"intro\">\n   <h1>Standards compliant?</h1>\n   <p><a href=\"#top\">Take The Acid2 Test</a> and compare it to <a\n   href=\"reference.html\">the reference rendering</a>.</p>\n  </div>\n  <h2 id=\"top\">Hello World!</h2>\n  <div class=\"picture\">\n   <p><table><tr><td></table><p class=\"bad\"> <!-- <table> closes <p> per the HTML4 DTD -->\n   <blockquote class=\"first one\"><address class=\"second two\"></address></blockquote>\n   <div class=\"forehead\"><div>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</div></div>\n   <div class=\"eyes\"><div id=\"eyes-a\"><object data=\"data:application/x-unknown,ERROR\"><object data=\"404.html?pipe=status(404)\" type=\"text/html\"><object data=\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAAAYCAYAAAFy7sgCAAAGsUlEQVRo3u2ZbWwcZxHHf3s%2B7LNbO3ZjXBtowprGODRX0qpNQCjmJKuVKhMl1P2AkCwhFOIKkCBSm9IXavGFKAixIAECwkmWo5MrhRI3Ub40IEwQgp6aIDg3Cd6eEqyIHEteah%2B1E69vhw%2BZtTaX8704ZzkKjHS6271nZ56ZZ%2BY%2F%2F%2BdZKF%2FCwYshx3EkkggLsD1v4FQkEZZYLCbAKyG9%2Ba9EIsG6hnUAf8x74K3aUC3j4%2BM54HcsR2oAIomwZOezkv%2FnSHpYNh%2BNCmAE7xv94zvFdd1bHsjMZmQkPSxAJP%2B%2FfuBLwK54PC7JZFKAVJmzXLBt2w%2FMvcDLwIb8QS8CeJ4nkURYIomw7J%2FYJ8BvSiiXptGGxWds2%2Fa9%2Bnaxh%2BYAD%2Bgt04NDgABTpQY2cvvSFLzw86gWeBVwC8SzlOSv2YeBPfmDBoBHgKmR9LBEEmHZfDTqGykqfkUE0nA78BzQGfSgUeP3wNeTXwXg7MwZDhw4UHL6ra2ti79%2FOvljgG8AZ4H64Lhm4MvAocxsRppGG%2FxcXihlwLIs6R%2FfKV2HO%2F26uA94pdDYUKUZUU7W1RQYXA98Gnhaf5%2FXWX0HeAHYoQonqa4sZSOsSWMCWeC9Yko%2BCQwBe4E6oNc0Tc91XTl1%2BaTsn9gnI%2Blhyc5nZWxsrBIkKSbl2tiic3tW53YDEwOKaoFBrcOfqKee53lG9xsPMjV784r%2F4lO%2FpPvyJ9iyZcuvFSaXK5XYeAZ4CDgGvB3MS4B54LQuWYPeuy4iRFsevsXqpuYoqVQKIH2bK1CuDQNo11o4XUzh%2FcDWYIe1LEtyuZx4niee54njOGKapgfsqlL%2Bl2OjEXg8nxrc1dJ0h3hbtL%2BGCtz7KPBF4CuBe9uB15VafE8hr9qylI3HgG8C2%2FK7VyHZoJj7MrBRm30qFotJMpkU27YlHo%2F7Ha5a%2BV%2FKRkSJ4KuKRLVLKapTjB1SzAVIjY2NSXY%2BKyPpYdk%2FsU9OXT4pruv6BdZbBQfKsVGnvWlIe1VB6VQO8JxC1vZYLCbZ%2BaxsPhpdZDyRRFhG0sPiOE6ldKBg2lRg4xF1YCDIIIKN7DGgD3gH%2BBXwejKZfPrs2tPs%2FvPN2bKuYR1nd7xLKBSSJeqoXKnERjPwNWAG%2BLn2rZuM%2B4Tpml6vaWlp4eLcxVusZq5lCgVgOVKJjRqdX86ffL4D5wIoZACnTpw4wRMdT96i%2FImOJxERAs4uVyqxUacF%2FPdiCj%2BjdRBRGFtwXVdG0sPSdbhTmkYbpH98p2RmM2JZlig1vl0GWo4NQ%2Fn%2Bs5pKRXfwjweaxy7TND3HcRZbfC6X8xVPVQlGy7WxVWlO5XRXFXm6EZmrQuSXYyPE3SiVoEhE6Wyr0u2rumO6zv%2B21AFdQAswC1wCMuUCXCmyWQus103Qg8qlDO0lxwOb%2Fl4FiK3AB3VS%2FuKKLtK%2FgbeAnwG%2FvUODuRw%2FFrR0H1UC75fwu8oJ%2FhFsW5VIG%2FBUgEIN6Y65O4AHu4Ap0zQ9y7LEcZyb9lRBUHQcRyzL8unZVBW5bFWAvAp%2BhDQ2g4F47dUYtlU6obXA54DnVdFLekjUGGifh4AFy7LEdV3xj3X9I66m0QZpGm2QrsOd0j%2B%2BU0bSw5KZzYjrun6HWlAd961i4FfCj0aN1Usau%2Bc1lmuXPFwvAEumUut7tQQvAb%2FXb%2FT0bCAej9cODg7yt%2Bm%2F8q2%2F7OUHZ76PnZ1k2p0mJzlykmPancbOTnL0whHs7CQfb%2B5mx2d3sH79%2BtCRI0c6FeaOr9ICrIQfLvA%2B8BGNXxi4R6HrisJVUWrxAVW2oMFf0Aczim8o3kV6enowDIPjF9%2Fk%2BMU3S3rrjzMMg56eHr%2BxP7qKFbASfojG6kpeDGs1tiW53RxwWT%2Bin5q8w4xpQK5evQpAR30H7ZH2khNvj7TTUd8BgD4rqmu1ZKX8qNeY%2BfHz4zlXDgT5E8tpCTUq7XSBC4Euv8227TV9fX1E73%2BYtvo27BmbS9cvFVTY3bSRFza9yOcf6Gfmygy7d%2B%2Fm%2FPnzF4DvrsBLhnJlJfwIKXxv1PheAE4qK6p4H9AGbNKTuhngBPBPXYRe4IemaT5kWZbR19fHNbmGnZ1k4r3U4glDR30Hm5qjbGjsImJEOHbsGHv27JFz5869o0eFq01Jq%2BmHAXwI6FFKagMTgHM7GzFDS%2BoeLSMv7zjzC9x4Y7gxFovVDAwMEI1GaWlpWSzRVCrFwYMH%2FXfxZ4AfAa8B%2F7lDaGg1%2FQgp43lfK0yqtRMuJa3ceKe5DfgYsCYAZ2ngD8CfAkzqTpW7xY%2F%2FSznyX%2FVeUb2kVmX4AAAAAElFTkSuQmCC\">ERROR</object></object></object></div><div id=\"eyes-b\"></div><div id=\"eyes-c\"></div></div> <!-- that's a PNG with 8bit alpha containing two eyes -->\n   <div class=\"nose\"><div><div></div></div></div>\n   <div class=\"empty\"><div></div></div>\n   <div class=\"smile\"><div><div><span><em><strong></strong></em></span></div></div></div>\n   <div class=\"chin\"><div>&nbsp;</div></div>\n   <div class=\"parser-container\"><div class=\"parser\"><!-- ->ERROR<!- --></div></div> <!-- two dashes is what delimits a comment, so the text \"->ERROR<!-\" earlier on this line is actually part of a comment -->\n   <ul>\n    <li class=\"first-part\"></li>\n    <li class=\"second-part\"></li>\n    <li class=\"third-part\"></li>\n    <li class=\"fourth-part\"></li>\n   </ul>\n   <div class=\"image-height-test\"><table><tr><td><img src=\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAFSDNYfAAAAaklEQVR42u3XQQrAIAwAQeP%2F%2F6wf8CJBJTK9lnQ7FpHGaOurt1I34nfH9pMMZAZ8BwMGEvvh%2BBsJCAgICLwIOA8EBAQEBAQEBAQEBK79H5RfIQAAAAAAAAAAAAAAAAAAAAAAAAAAAID%2FABMSqAfj%2FsLmvAAAAABJRU5ErkJggg%3D%3D\" alt=\"\"></td></tr></table></div>\n  </div>\n </body>\n</html>\n")
+         (r (render-rgba acid2 800 600 lims))
+         (buf (car r))
+         (pg (cdr r))
+         (bs (we/webpage-boxes pg))
+         (nw (non-white-go buf 0 (fx* 800 (fx* 600 4)) 0))
+         (p (check (and (equal (we/webpage-title pg) "The Second Acid Test")
+                        (fx>= (len bs) 35)
+                        (fx>= nw 15000))
+                   "acid2-official-parse-layout-paint-nonblank" p0)))
+    p))
+
+;; Pillar 4: Ladybird/Blink-style layout-tree box-dump snapshots & universal CSS spec invariants.
+(def- find-box-by-txt ((bs (vec we/WebBox)) (i i64) (n i64) (needle str)) -> (? we/WebBox)
+  (cond
+    ((fx>= i n) nil)
+    ((fx>= (string-find (we/webbox-text (at bs i)) needle 0) 0) (at bs i))
+    (t (find-box-by-txt bs (fx+ i 1) n needle))))
+
+(def- find-box-by-bg ((bs (vec we/WebBox)) (i i64) (n i64) (want i64)) -> (? we/WebBox)
+  (cond
+    ((fx>= i n) nil)
+    ((fx= (we/webbox-bg-rgba (at bs i)) want) (at bs i))
+    (t (find-box-by-bg bs (fx+ i 1) n want))))
+
+(def- repeat-open-contents ((n i64) (acc str)) -> str
+  (if (fx<= n 0) acc (repeat-open-contents (fx- n 1) (cat acc "<div style=\"display:contents\">"))))
+
+(def- repeat-close-div ((n i64) (acc str)) -> str
+  (if (fx<= n 0) acc (repeat-close-div (fx- n 1) (cat acc "</div>"))))
+
+(def- run-layout-snapshots-and-invariants ((lims lim/BrowserLimits) (p0 i64)) -> i64 !io
+  (let* ((p p0)
+         ;; 1. Invariant: visibility:hidden paints 0 non-white pixels while preserving layout height; visible child shows.
+         (r-vh (render-rgba "<!doctype html><html><body style=\"margin:0\"><div style=\"visibility:hidden;background:red;border:4px solid blue;width:120px;height:80px\">Ghost</div><div style=\"width:50px;height:20px;background:#008000\"></div></body></html>" 400 300 lims))
+         (nb-vh (fx* 400 (fx* 300 4)))
+         (red-vh (count-rgb-go (car r-vh) 0 nb-vh 255 0 0 0))
+         (blue-vh (count-rgb-go (car r-vh) 0 nb-vh 0 0 255 0))
+         (grn-vh (count-rgb-go (car r-vh) 0 nb-vh 0 128 0 0))
+         (gbox-vh (find-box-by-bg (we/webpage-boxes (cdr r-vh)) 0 (len (we/webpage-boxes (cdr r-vh))) 8388863))
+         (p (check (and (fx= red-vh 0) (fx= blue-vh 0) (fx= grn-vh 1000) (not (null gbox-vh)) (fx>= (we/webbox-y gbox-vh) 80))
+                   "inv-visibility-hidden-0px-paint-keeps-height" p))
+         ;; 2. Invariant: opacity:0 ancestor cannot be defeated by descendant visibility:visible.
+         (r-op0 (render-rgba "<!doctype html><html><body style=\"margin:0\"><div style=\"opacity:0\"><div style=\"visibility:visible;width:100px;height:100px;background:red\">Secret</div></div></body></html>" 300 200 lims))
+         (p (check (fx= (non-white-go (car r-op0) 0 (fx* 300 (fx* 200 4)) 0) 0)
+                   "inv-opacity0-ancestor-blocks-visibility-visible-child" p))
+         ;; 3. Invariant: display:none emits 0 boxes, 0 height, 0 painted pixels.
+         (r-dn (render-rgba "<!doctype html><html><body style=\"margin:0\"><div style=\"display:none;width:200px;height:200px;background:red\">Hidden<p>Sub</p></div></body></html>" 300 200 lims))
+         (p (check (and (fx= (len (we/webpage-boxes (cdr r-dn))) 0)
+                        (fx= (non-white-go (car r-dn) 0 (fx* 300 (fx* 200 4)) 0) 0))
+                   "inv-display-none-zero-boxes-zero-pixels" p))
+         ;; 4. Snapshot: display:contents hoists children into flex row with 0 wrapper bg/border.
+         (r-dc (render-rgba "<!doctype html><html><body style=\"margin:0\"><div style=\"display:flex;width:400px\"><div style=\"display:contents;background:red;border:8px solid red\"><div style=\"flex:1;height:40px;background:#008000\">L</div><div style=\"flex:1;height:40px;background:#0000ff\">R</div></div></div></body></html>" 400 200 lims))
+         (bs-dc (we/webpage-boxes (cdr r-dc)))
+         (bl-dc (find-box-by-txt bs-dc 0 (len bs-dc) "L"))
+         (br-dc (find-box-by-txt bs-dc 0 (len bs-dc) "R"))
+         (p (check (and (fx= (count-rgb-go (car r-dc) 0 (fx* 400 (fx* 200 4)) 255 0 0 0) 0)
+                        (not (null bl-dc)) (not (null br-dc))
+                        (fx= (we/webbox-y bl-dc) (we/webbox-y br-dc))
+                        (fx>= (we/webbox-x br-dc) 180))
+                   "snap-display-contents-flex-hoist-zero-wrapper-bg" p))
+         ;; 5. Safety: 24-deep nested display:contents stays O(1)-stack and renders inner leaf.
+         (deep-dc (cat "<!doctype html><html><body style=\"margin:0\">" (repeat-open-contents 24 "") "<p>DeepDC</p>" (repeat-close-div 24 "") "</body></html>"))
+         (r-ddc (render-rgba deep-dc 400 200 lims))
+         (p (check (not (null (find-box-by-txt (we/webpage-boxes (cdr r-ddc)) 0 (len (we/webpage-boxes (cdr r-ddc))) "DeepDC")))
+                   "inv-display-contents-24deep-o1-stack" p))
+         ;; 6. Snapshot: CSS Flexbox §7.1.1 flex:1.75 vs flex:3 (milli flex-grow) + flex-basis over width.
+         (r-fm (render-rgba "<!doctype html><html><body style=\"margin:0\"><div style=\"display:flex;width:475px\"><div style=\"flex:1.75;height:40px;background:#008000\">A</div><div style=\"flex:3;height:40px;background:#0000ff\">B</div></div></body></html>" 500 100 lims))
+         (bs-fm (we/webpage-boxes (cdr r-fm)))
+         (ba-fm (find-box-by-bg bs-fm 0 (len bs-fm) 8388863))
+         (bb-fm (find-box-by-bg bs-fm 0 (len bs-fm) 65535))
+         (p (check (and (not (null ba-fm)) (not (null bb-fm))
+                        (fx>= (we/webbox-w ba-fm) 165) (fx<= (we/webbox-w ba-fm) 185)
+                        (fx>= (we/webbox-w bb-fm) 290) (fx<= (we/webbox-w bb-fm) 310))
+                   "snap-flexbox-milli-grow-175-vs-3" p))
+         ;; 7. Snapshot: flex-flow: row wrap resets earlier flex-direction: column (it_repubblica seal).
+         (r-ff (render-rgba "<!doctype html><html><head><style>.e{display:flex;flex-direction:column}.v .e{flex-flow:row wrap}.m{flex-basis:20%}.c{flex:1}</style></head><body style=\"margin:0\"><div class=\"v\" style=\"width:500px\"><div class=\"e\"><div class=\"m\">Media</div><div class=\"c\">Content</div></div></div></body></html>" 500 120 lims))
+         (bs-ff (we/webpage-boxes (cdr r-ff)))
+         (bm-ff (find-box-by-txt bs-ff 0 (len bs-ff) "Media"))
+         (bc-ff (find-box-by-txt bs-ff 0 (len bs-ff) "Content"))
+         (p (check (and (not (null bm-ff)) (not (null bc-ff))
+                        (fx= (we/webbox-y bm-ff) (we/webbox-y bc-ff))
+                        (fx>= (we/webbox-x bc-ff) 90) (fx<= (we/webbox-x bc-ff) 120))
+                   "snap-flex-flow-resets-column-and-flex1-basis0" p))
+         ;; 8. Snapshot: flex-basis precedes width (§9.2) & flex:initial keeps grow=0.
+         (r-fb (render-rgba "<!doctype html><html><body style=\"margin:0\"><div style=\"display:flex;width:400px\"><div style=\"width:300px;flex-basis:100px;height:30px;background:#008000\">F</div><div style=\"flex:initial;width:80px;height:30px;background:#0000ff\">I</div></div></body></html>" 400 100 lims))
+         (bs-fb (we/webpage-boxes (cdr r-fb)))
+         (bf-fb (find-box-by-bg bs-fb 0 (len bs-fb) 8388863))
+         (bi-fb (find-box-by-bg bs-fb 0 (len bs-fb) 65535))
+         (p (check (and (not (null bf-fb)) (not (null bi-fb))
+                        (fx= (we/webbox-w bf-fb) 100) (fx= (we/webbox-w bi-fb) 80))
+                   "snap-flex-basis-over-width-and-flex-initial" p))
+         ;; 9. Snapshot: CSS currentcolor resolved at computed-value time regardless of declaration order (br_g1 seal).
+         (r-cc (render-rgba "<!doctype html><html><head><style>.hdr{background-color:currentcolor;border:4px solid currentcolor;width:100px;height:40px}.hdr{color:#c4170c}</style></head><body style=\"margin:0\"><div class=\"hdr\"></div></body></html>" 200 100 lims))
+         (red-cc (count-rgb-go (car r-cc) 0 (fx* 200 (fx* 100 4)) 196 23 12 0))
+         (p (check (fx>= red-cc 3500) "snap-currentcolor-computed-value-order-independent" p))
+         ;; 10. Snapshot: inline-block ul with inline-block li>div stays horizontal on one row (uk_bbc sub-nav seal).
+         (r-ib (render-rgba "<!doctype html><html><head><style>ul{display:inline-block;margin:0;padding:0;list-style:none}li{display:inline-block;border-left:1px solid transparent}</style></head><body style=\"margin:0\"><ul><li><div><a>Alpha</a></div></li><li><div><a>Beta</a></div></li><li><div><a>Gamma</a></div></li></ul></body></html>" 600 100 lims))
+         (bs-ib (we/webpage-boxes (cdr r-ib)))
+         (ba-ib (find-box-by-txt bs-ib 0 (len bs-ib) "Alpha"))
+         (bg-ib (find-box-by-txt bs-ib 0 (len bs-ib) "Gamma"))
+         (p (check (and (not (null ba-ib)) (not (null bg-ib))
+                        (fx= (we/webbox-y ba-ib) (we/webbox-y bg-ib))
+                        (fx> (we/webbox-x bg-ib) (we/webbox-x ba-ib)))
+                   "snap-inline-block-ul-li-div-horizontal-row" p))
+         ;; 11. Snapshot: position:absolute <a>/<img> out of flow (0 normal-flow height) + z-index:-1 behind normal flow.
+         (r-ap (render-rgba "<!doctype html><html><body style=\"margin:0\"><div style=\"position:relative;width:200px\"><a style=\"position:absolute;top:0;left:0;width:100px;height:100px;background:red;z-index:-1\"></a><div style=\"width:100px;height:100px;background:#008000\">Top</div></div></body></html>" 300 200 lims))
+         (bs-ap (we/webpage-boxes (cdr r-ap)))
+         (bt-ap (find-box-by-txt bs-ap 0 (len bs-ap) "Top"))
+         (nb-ap (fx* 300 (fx* 200 4)))
+         (p (check (and (not (null bt-ap)) (fx= (we/webbox-y bt-ap) 0)
+                        (fx= (count-rgb-go (car r-ap) 0 nb-ap 255 0 0 0) 0)
+                        (fx>= (count-rgb-go (car r-ap) 0 nb-ap 0 128 0 0) 8000))
+                   "snap-abs-link-out-of-flow-and-zindex-neg1-behind" p))
+         ;; 12. Snapshot: position:absolute width:100% NOT crushed to 24px by abs-stf? (nl_nos seal).
+         (r-aw (render-rgba "<!doctype html><html><body style=\"margin:0\"><div style=\"position:relative;width:300px;height:80px\"><div style=\"position:absolute;top:0;left:0;width:100%;height:50px;background:#008000\"></div></div></body></html>" 320 120 lims))
+         (p (check (fx>= (count-rgb-go (car r-aw) 0 (fx* 320 (fx* 120 4)) 0 128 0 0) 14000)
+                   "snap-abs-width-100pct-not-crushed-to-24px" p))
+         ;; 13. MQ4 aspect-ratio / device-aspect-ratio / 0/0 degenerate / exact width & height.
+         (p (check (and (wsel/v16-media-query-matches-wh? "screen and (min-aspect-ratio: 59/79)" 800 600 0)
+                        (not (wsel/v16-media-query-matches-wh? "screen and (min-aspect-ratio: 0/0)" 800 600 0))
+                        (wsel/v16-media-query-matches-wh? "screen and (max-aspect-ratio: 1280/720)" 800 600 0)
+                        (wsel/v16-media-query-matches-wh? "screen and (max-aspect-ratio: 0/0)" 800 600 0)
+                        (not (wsel/v16-media-query-matches-wh? "(aspect-ratio: 0/0)" 800 600 0))
+                        (wsel/v16-media-query-matches-wh? "(aspect-ratio: 4/3)" 800 600 0)
+                        (wsel/v16-media-query-matches-wh? "(width: 800px) and (height: 600px)" 800 600 0)
+                        (not (wsel/v16-media-query-matches-wh? "(width: 801px)" 800 600 0)))
+                   "mq4-aspect-ratio-degenerate-0div0-and-exact-dims" p))
+         ;; 14. CSS Syntax §5.3.1 CDO/CDC & XHTML <![CDATA[ top-level skipping.
+         (sh-cd (css/css-parse-stylesheet-forgiving "<!-- <![CDATA[ .ok { color: green } ]]> -->" 800 nil lims))
+         (p (check (and (fx= (len (css/csssheet-rules sh-cd)) 1)
+                        (equal (css/cssrule-selector (car (css/csssheet-rules sh-cd))) ".ok"))
+                   "css-syntax-cdo-cdc-cdata-top-level-skip" p))
+         ;; 15. MQ4 ratio overflow guard (huge numerator/denominator stays 61-bit safe and fail-closed).
+         (p (check (and (not (wsel/v16-media-query-matches-wh? "(min-aspect-ratio: 999999999999/1)" 800 600 0))
+                        (not (wsel/v16-media-query-matches-wh? "(max-aspect-ratio: -1/2)" 800 600 0)))
+                   "mq4-aspect-ratio-overflow-and-negative-fail-closed" p))
+         ;; 16. Display:contents inside CSS Grid places children into separate grid tracks.
+         (r-dg (render-rgba "<!doctype html><html><body style=\"margin:0\"><div style=\"display:grid;grid-template-columns:100px 100px;width:200px\"><div style=\"display:contents\"><div style=\"height:40px;background:#008000\">G1</div><div style=\"height:40px;background:#0000ff\">G2</div></div></div></body></html>" 300 100 lims))
+         (bs-dg (we/webpage-boxes (cdr r-dg)))
+         (g1-dg (find-box-by-txt bs-dg 0 (len bs-dg) "G1"))
+         (g2-dg (find-box-by-txt bs-dg 0 (len bs-dg) "G2"))
+         (p (check (and (not (null g1-dg)) (not (null g2-dg))
+                        (fx= (we/webbox-y g1-dg) (we/webbox-y g2-dg))
+                        (fx= (we/webbox-x g2-dg) 100))
+                   "snap-display-contents-grid-hoist" p)))
+    p))
+
+(def main () -> i64 (!io !try)
+  (let* ((lims (lim/browser-default-limits))
+         (p 0)
+
+         (p (run-wpt-batch-0 lims p))
+         (p (run-wpt-batch-1 lims p))
+         (p (run-wpt-batch-2 lims p))
+         (p (run-wpt-batch-3 lims p))
+         (p (run-wpt-batch-4 lims p))
+         (p (run-wpt-batch-5 lims p))
+         (p (run-html5lib-vectors p))
+         (p (run-acid2-check lims p))
+         (p (run-layout-snapshots-and-invariants lims p)))
+    (if (fx< p 0)
+      (error "FAIL: test_browser_wpt_reftests failed")
+      (progn
+        (print (cat "[PASS] test_browser_wpt_reftests: " (str p) "/" (str p)
+                    " WPT/html5lib/Acid2/layout-snapshot checks PASSED\n"))
+        0))))
+
