@@ -6100,7 +6100,7 @@ private func xaAirR4ufMapFns(_ fns: Any?, _ ufM: Any?, _ acc: Any?) -> Any? {
                     [:],
                     xaAirFnAttrs(fn)
                 )
-                return xaAirOptLFnCore(xaAirOptRebuildFn(nf, b2))
+                return xaAirOptR6PostR4ufFn(xaAirOptLFnCore(xaAirOptRebuildFn(nf, b2)))
             }
         }())
         let blks2 = xaAirFnBlocks(f1)
@@ -6330,19 +6330,9 @@ private func xaAirR7bmRounds(_ fn: Any?, _ rem: Int64) -> Any? {
                 let blk = blks[b]
                 let iv0 = xaAirBlkInsts(blk)
                 let n0 = Int64(iv0.count)
-                let n1 = xaAirOptLoopFreshBlk("_r7bm_i_", "", 0, vt, [:])
-                let tk1 = [:].merging([n1: true]) { _, new in new }
-                let n2 = xaAirOptLoopFreshBlk("_r7bm_s_", "", 0, vt, tk1)
-                let tk2 = tk1.merging([n2: true]) { _, new in new }
-                let n3 = xaAirOptLoopFreshBlk("_r7bm_b_", "", 0, vt, tk2)
-                let tk3 = tk2.merging([n3: true]) { _, new in new }
-                let nc = xaAirOptLoopFreshBlk("_r7bm_c_", "", 0, vt, tk3)
-                let addIs = [
-                    xaAirMkInst([[n1, "i64"]], "l.and", [["var", x], ["imm-i", mAll]], nil, nil, nil),
-                    xaAirMkInst([[n2, "i64"]], "l.shr", [["imm-i", lut], ["var", n1]], nil, nil, nil),
-                    xaAirMkInst([[n3, "i64"]], "l.and", [["var", n2], ["imm-i", 1]], nil, nil, nil),
-                    xaAirMkInst([[nc, "b1"]], "l.ne", [["var", n3], ["imm-i", 0]], nil, nil, nil)
-                ]
+                let em = xaAirR9bmEmit(x, mAll, lut, vt)
+                let nc = em.0
+                let addIs = em.1
                 let niv = xaAirListToVec(xaAppendFast(reverse(xaAirOptGvnPrefix(iv0, 0, n0 - 2, nil)), addIs))
                 let ntm = xaAirMkTerm("br", [["var", nc], tRef, fRef], xaAirTermSrc(xaAirBlkTerm(blk)), nil)
                 let nbk = xaAirMkBlk(b, xaAirBlkName(blk), xaAirBlkParams(blk), niv, ntm, xaAirBlkAttrs(blk))

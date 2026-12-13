@@ -66,7 +66,6 @@ function xaAirR5ResolveSub(op, subM, fuel) {
 }
 
 /** Apply `sub-m` across all instructions and terminators of `blocks`. */
-// local
 /** @param {readonly unknown[]} blocks @param {bigint} b @param {bigint} nb */
 function xaAirR5SubBlks(blocks, b, nb, subM, acc) {
   if ((b >= nb)) {
@@ -328,7 +327,6 @@ function xaAirR5caDbPs(ps, b, m) {
   }
 }
 
-// local
 /** @param {readonly unknown[]} blks @param {bigint} b @param {bigint} nb */
 function xaAirR5caDefBlks(blks, b, nb, m) {
   if ((b >= nb)) {
@@ -580,7 +578,6 @@ function xaAirR5uaRfFacts(fs, hf, hr) {
 }
 
 /** True when block `tbid`'s param `pnm` at index `pidx` is passed ONLY `init-var` or `pnm` itself on every edge into `tbid`! */
-// local
 /** @param {readonly unknown[]} blks @param {bigint} b @param {bigint} nb @param {bigint} pidx */
 function xaAirR5uaParamAliasOf(blks, b, nb, tnm, pidx, pnm, initVar) {
   if ((b >= nb)) {
@@ -992,7 +989,6 @@ function xaAirR5uaScanIv(vt, iv, i, n, invRf, i32fM, swM, utM) {
   }
 }
 
-// local
 /** @param {readonly unknown[]} blocks */
 function xaAirR5uaScanRpo(rpo, blocks, vt, invRf, i32fM, swM, utM) {
   if ((rpo === null)) {
@@ -5059,11 +5055,24 @@ function xaAirOptR5PostFn(fn) {
     const f2 = xaAirOptLCfgDce(xaAirOptR5StrideBceFn(f1c));
     const f3 = xaAirOptR5UnboxBitsLhFn(f2);
     const f4 = xaAirOptR5UnboxAffineIvFn(f3);
-    const f5 = xaAirOptR5I32RangeFuseFn(f4);
+    const f4b = (
+      (al_eq(f4, f3) && al_eq(f3, f2))
+        ? f4
+        : (() => {
+          const u = xaAirOptR5UntagAffineFn(f4);
+          if (al_eq(u, f4)) {
+            return f4;
+          } else {
+            return xaAirOptLCfgDce(xaAirOptR3WinGuardFn(xaAirOptR4I32Sar3Fn(xaAirR2jLoop(u, 16n))));
+          }
+        })()
+    );
+    const f5 = xaAirOptR5I32RangeFuseFn(f4b);
     const f6 = xaAirOptR5CastAddrFn(f5);
     const f7 = xaAirOptR5SinkColdUseFn(f6);
     const f8 = xaAirOptR7FuseBitmaskOrFn(f7);
-    return f8;
+    const f9 = xaAirOptR6PostFn(f8);
+    return f9;
   }
 }
 
@@ -5074,7 +5083,6 @@ function xaAirOptR5PostFn(fn) {
  * (fixing tailcall-inlined call dsts like `_tc_r44` and join phis like `mr_82` that lost `(kind i32-vec)` + `(len-is 128)`!),
  * then re-runs `vec-len-opt` + `stride-bce` on any updated function!
  */
-// local
 function xaAirR6mKindFact(fs) {
   if ((fs === null)) {
     return null;
@@ -6422,11 +6430,9 @@ function xaAirOptR5PostMod(fns) {
   const ptwM = xaAirR3PtwTwinsMap(fns);
   const bad0 = tail(xaAirR3lpScanCFns(fns, new Map(), new Map()));
   const lpM = xaAirR3lpCollect(fns, ptwM, bad0, new Map(), 6n);
-  if ((al_len(lpM) === 0n)) {
-    return fns;
-  } else {
-    return xaAirR6mRounds(fns, ptwM, lpM, xaAirR7mDeadPtwMap(fns, ptwM), 4n);
-  }
+  const deadM = xaAirR7mDeadPtwMap(fns, ptwM);
+  const f1 = ((al_len(lpM) === 0n) ? fns : xaAirR6mRounds(fns, ptwM, lpM, deadM, 4n));
+  return xaAirOptR9PropArgLenFns(f1, ptwM, deadM);
 }
 
 /** True when terminator `(top tas)` is a non-user trap (runtime guard, not an explicit `(error ...)` backtrace site). */

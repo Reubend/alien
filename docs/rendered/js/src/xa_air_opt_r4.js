@@ -6212,7 +6212,7 @@ function xaAirR4ufMapFns(fns, ufM, acc) {
             new Map(),
             xaAirFnAttrs(fn)
           );
-          return xaAirOptLFnCore(xaAirOptRebuildFn(nf, b2));
+          return xaAirOptR6PostR4ufFn(xaAirOptLFnCore(xaAirOptRebuildFn(nf, b2)));
         })()
     );
     const blks2 = xaAirFnBlocks(f1);
@@ -6446,19 +6446,9 @@ function xaAirR7bmRounds(fn, rem) {
         const blk = al_vec_ref(blks, b);
         const iv0 = xaAirBlkInsts(blk);
         const n0 = al_len(iv0);
-        const n1 = xaAirOptLoopFreshBlk("_r7bm_i_", "", 0n, vt, new Map());
-        const tk1 = mapPut(new Map(), n1, true);
-        const n2 = xaAirOptLoopFreshBlk("_r7bm_s_", "", 0n, vt, tk1);
-        const tk2 = mapPut(tk1, n2, true);
-        const n3 = xaAirOptLoopFreshBlk("_r7bm_b_", "", 0n, vt, tk2);
-        const tk3 = mapPut(tk2, n3, true);
-        const nc = xaAirOptLoopFreshBlk("_r7bm_c_", "", 0n, vt, tk3);
-        const addIs = [
-          xaAirMkInst([[n1, "i64"]], "l.and", [[sym("var"), x], [sym("imm-i"), mAll]], null, null, null),
-          xaAirMkInst([[n2, "i64"]], "l.shr", [[sym("imm-i"), lut], [sym("var"), n1]], null, null, null),
-          xaAirMkInst([[n3, "i64"]], "l.and", [[sym("var"), n2], [sym("imm-i"), 1n]], null, null, null),
-          xaAirMkInst([[nc, "b1"]], "l.ne", [[sym("var"), n3], [sym("imm-i"), 0n]], null, null, null)
-        ];
+        const em = xaAirR9bmEmit(x, mAll, lut, vt);
+        const nc = head(em);
+        const addIs = tail(em);
         const niv = xaAirListToVec(xaAppendFast(reverse(xaAirOptGvnPrefix(iv0, 0n, al_wrap((n0 - 2n)), null)), addIs));
         const ntm = xaAirMkTerm("br", [[sym("var"), nc], tRef, fRef], xaAirTermSrc(xaAirBlkTerm(blk)), null);
         const nbk = xaAirMkBlk(b, xaAirBlkName(blk), xaAirBlkParams(blk), niv, ntm, xaAirBlkAttrs(blk));

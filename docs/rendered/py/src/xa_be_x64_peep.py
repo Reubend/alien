@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 99 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 101 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -2730,13 +2730,40 @@ def xa_be_x64_pp_try_r2_ex(ins, r1, lt_m, ref_m, no_mv_ret_p):
         return cons([ins], tail(r1))
     elif ((al_num_eq(op, 120) or (al_num_eq(op, 145) and al_num_eq(nth(1, ins), 32))) and
         pairp(r1) and
-        al_num_eq(head(head(r1)), 145) and
-        al_num_eq(nth(1, head(r1)), 32) and
         al_truthy((
             lambda d:
-                al_bool(al_num_eq(nth(3, head(r1)), d))
+                (
+                    (
+                        al_bool(al_num_eq(head(head(r1)), 145)) and
+                        (al_bool(al_num_eq(nth(1, head(r1)), 32)) and al_bool(al_num_eq(nth(3, head(r1)), d)))
+                    ) or
+                    (
+                        (al_bool(al_num_eq(head(head(r1)), 3)) or al_bool(al_num_eq(head(head(r1)), 136))) and
+                        (
+                            pairp(tail(r1)) and
+                            (
+                                al_bool(al_num_eq(head(head(tail(r1))), 145)) and
+                                (
+                                    al_bool(al_num_eq(nth(1, head(tail(r1))), 32)) and
+                                    al_bool(al_num_eq(nth(3, head(tail(r1))), d))
+                                )
+                            )
+                        )
+                    )
+                )
         )((nth(1, ins) if al_num_eq(op, 120) else nth(2, ins))))):
-        return xa_be_x64_pp_try_fold_sext32_after(ins, head(r1), tail(r1), lt_m, no_mv_ret_p)
+        d = (nth(1, ins) if al_num_eq(op, 120) else nth(2, ins))
+        if al_num_eq(head(head(r1)), 145):
+            return xa_be_x64_pp_try_fold_sext32_after(ins, head(r1), tail(r1), lt_m, no_mv_ret_p)
+        else:
+            st = head(r1)
+            nx = head(tail(r1))
+            d2 = nth(2, nx)
+            r3 = tail(tail(r1))
+            if al_num_eq(d2, d):
+                return cons([st, ins], r3)
+            else:
+                return cons([[1, d2, d], st, ins], r3)
     elif (al_num_eq(op, 135) and
         pairp(r1) and
         al_equal(head(r1), [145, 32, nth(1, ins), nth(1, ins)]) and
@@ -2839,6 +2866,41 @@ def xa_be_x64_pp_try_r2_ex(ins, r1, lt_m, ref_m, no_mv_ret_p):
         dst = nth(1, head(tail(tail(r4))))
         r8 = tail(tail(tail(tail(r4))))
         return cons([[76, "s", dst, x], [61, dst], [1, dst, x]], r8)
+    elif (al_num_eq(op, 14) and
+        (not al_num_eq(nth(1, ins), nth(2, ins))) and
+        (not al_num_eq(nth(2, ins), 4)) and
+        (nth(3, ins) >= -268435456) and
+        (nth(3, ins) <= 268435455)):
+        return xa_be_x64_pp_try_lea_sib(ins, r1)
+    elif (al_num_eq(op, 1) and
+        (not al_num_eq(nth(1, ins), nth(2, ins))) and
+        pairp(r1) and
+        al_truthy((
+            lambda nx, nop, d:
+                (
+                    xa_be_x64_pp_r2_dead_sr_p(d, tail(r1), lt_m, no_mv_ret_p, 96)
+                    if ((al_num_eq(nop, 22) and (al_num_eq(nth(1, nx), d) or al_num_eq(nth(2, nx), d))) or
+                        (al_num_eq(nop, 10) and al_num_eq(nth(1, nx), d)))
+                    else None
+                )
+        )(head(r1), head(head(r1)), nth(1, ins)))):
+        d = nth(1, ins)
+        s = nth(2, ins)
+        nx = head(r1)
+        nop = head(nx)
+        if al_num_eq(nop, 10):
+            return cons([[10, s, nth(2, nx)]], tail(r1))
+        else:
+            return cons(
+                [
+                    [
+                        22,
+                        (s if al_num_eq(nth(1, nx), d) else nth(1, nx)),
+                        (s if al_num_eq(nth(2, nx), d) else nth(2, nx))
+                    ]
+                ],
+                tail(r1)
+            )
     elif (al_num_eq(op, 140) and
         al_truthy(xa_be_x64_invertible_cc_p(nth(1, ins))) and
         pairp(r1) and
@@ -3331,12 +3393,64 @@ def xa_be_x64_pp_try_fold_sext32_after(ins, nx, r2, lt_m, no_mv_ret_p):
         al_truthy(xa_be_x64_pp_r2_dead_sr_p(d2, tail(r2), lt_m, no_mv_ret_p, 40))):
         return cons([[10, d, nth(2, head(r2))], ins], tail(r2))
     elif (pairp(r2) and
-        al_num_eq(head(head(r2)), 26) and
+        al_num_eq(head(head(r2)), 22) and
         (al_num_eq(nth(1, head(r2)), d2) or al_num_eq(nth(2, head(r2)), d2)) and
-        al_truthy(xa_be_x64_pp_r2_dead_sr_p(d2, tail(r2), lt_m, no_mv_ret_p, 40))):
+        al_truthy(xa_be_x64_pp_r2_dead_sr_p(d2, tail(r2), lt_m, no_mv_ret_p, 96))):
         c1 = (d if al_num_eq(nth(1, head(r2)), d2) else nth(1, head(r2)))
         c2 = (d if al_num_eq(nth(2, head(r2)), d2) else nth(2, head(r2)))
-        return cons([[26, c1, c2], ins], tail(r2))
+        return cons([[22, c1, c2], ins], tail(r2))
     else:
         return cons([[1, d2, d], ins], r2)
+
+# Rule (20) helper: rewrite SIB load/store `m` replacing index `idx` with `base` and displacement `disp + K*S` when
+# `disp2` fits in signed 32-bit `[-2147483648, 2147483647]`. Returns rewritten instruction or `nil`.
+# local
+def xa_be_x64_pp_lea_sib_rw(idx: int, base: int, k: int, m):
+    op = head(m)
+    if ((al_num_eq(op, 40) or al_num_eq(op, 42) or al_num_eq(op, 44) or al_num_eq(op, 120)) and
+        al_num_eq(nth(3, m), idx)):
+        sc = (1 if al_num_eq(op, 40) else (8 if al_num_eq(op, 44) else 4))
+        d2 = al_wrap((xa_idx_disp(m) + al_wrap((k * sc))))
+        if ((d2 >= -2147483648) and (d2 <= 2147483647)):
+            return [op, nth(1, m), nth(2, m), base, d2]
+        else:
+            return None
+    elif ((al_num_eq(op, 41) or al_num_eq(op, 43) or al_num_eq(op, 45)) and al_num_eq(nth(2, m), idx)):
+        sc = (1 if al_num_eq(op, 41) else (8 if al_num_eq(op, 45) else 4))
+        d2 = al_wrap((xa_idx_disp(m) + al_wrap((k * sc))))
+        if ((d2 >= -2147483648) and (d2 <= 2147483647)):
+            return [op, nth(1, m), base, nth(3, m), d2]
+        else:
+            return None
+    else:
+        return None
+
+# local
+def xa_be_x64_pp_try_lea_sib(ins, r1):
+    if (r1 is None):
+        return None
+    else:
+        idx = nth(1, ins)
+        base = nth(2, ins)
+        k = nth(3, ins)
+        rw0 = xa_be_x64_pp_lea_sib_rw(idx, base, k, head(r1))
+        if (not (rw0 is None)):
+            return cons([rw0, ins], tail(r1))
+        elif (al_truthy((
+                lambda c0:
+                    (
+                        al_bool(al_num_eq(c0, 10)) or
+                        (al_bool(al_num_eq(c0, 22)) or (al_bool(al_num_eq(c0, 13)) or al_bool(al_num_eq(c0, 28))))
+                    )
+            )(head(head(r1)))) and
+            pairp(tail(r1)) and
+            al_truthy((lambda b0: (al_bool(al_num_eq(b0, 5)) or al_bool(al_num_eq(b0, 6))))(head(head(tail(r1))))) and
+            pairp(tail(tail(r1)))):
+            rw2 = xa_be_x64_pp_lea_sib_rw(idx, base, k, head(tail(tail(r1))))
+            if (not (rw2 is None)):
+                return cons([rw2, head(tail(r1)), head(r1), ins], tail(tail(tail(r1))))
+            else:
+                return None
+        else:
+            return None
 

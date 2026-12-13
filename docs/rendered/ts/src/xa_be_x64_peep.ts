@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 99 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 101 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -3449,13 +3449,39 @@ export function xaBeX64PpTryR2Ex(ins: unknown, r1: unknown, ltM: unknown, refM: 
     return cons([ins], tail(r1));
   } else if ((((op === 120n) || ((op === 145n) && (nth(1n, ins) === 32n))) &&
     pairp(r1) &&
-    (head(head(r1)) === 145n) &&
-    (nth(1n, head(r1)) === 32n) &&
     al_truthy((() => {
       const d = ((op === 120n) ? nth(1n, ins) : nth(2n, ins));
-      return al_bool((nth(3n, head(r1)) === d));
+      return (
+        (
+          al_bool((head(head(r1)) === 145n)) &&
+          (al_bool((nth(1n, head(r1)) === 32n)) && al_bool((nth(3n, head(r1)) === d)))
+        ) ||
+        (
+          (al_bool((head(head(r1)) === 3n)) || al_bool((head(head(r1)) === 136n))) &&
+          (
+            pairp(tail(r1)) &&
+            (
+              al_bool((head(head(tail(r1))) === 145n)) &&
+              (al_bool((nth(1n, head(tail(r1))) === 32n)) && al_bool((nth(3n, head(tail(r1))) === d)))
+            )
+          )
+        )
+      );
     })()))) {
-    return xaBeX64PpTryFoldSext32After(ins, head(r1), tail(r1), ltM, noMvRetP);
+    const d = ((op === 120n) ? nth(1n, ins) : nth(2n, ins));
+    if ((head(head(r1)) === 145n)) {
+      return xaBeX64PpTryFoldSext32After(ins, head(r1), tail(r1), ltM, noMvRetP);
+    } else {
+      const st = head(r1);
+      const nx = head(tail(r1));
+      const d2 = nth(2n, nx);
+      const r3 = tail(tail(r1));
+      if ((d2 === d)) {
+        return cons([st, ins], r3);
+      } else {
+        return cons([[1n, d2, d], st, ins], r3);
+      }
+    }
   } else if (((op === 135n) &&
     pairp(r1) &&
     al_equal(head(r1), [145n, 32n, nth(1n, ins), nth(1n, ins)]) &&
@@ -3550,6 +3576,38 @@ export function xaBeX64PpTryR2Ex(ins: unknown, r1: unknown, ltM: unknown, refM: 
     const dst = nth(1n, head(tail(tail(r4))));
     const r8 = tail(tail(tail(tail(r4))));
     return cons([[76n, "s", dst, x], [61n, dst], [1n, dst, x]], r8);
+  } else if (((op === 14n) &&
+    (!(nth(1n, ins) === nth(2n, ins))) &&
+    (!(nth(2n, ins) === 4n)) &&
+    (nth(3n, ins) >= -268435456n) &&
+    (nth(3n, ins) <= 268435455n))) {
+    return xaBeX64PpTryLeaSib(ins, r1);
+  } else if (((op === 1n) &&
+    (!(nth(1n, ins) === nth(2n, ins))) &&
+    pairp(r1) &&
+    al_truthy((() => {
+      const nx = head(r1);
+      const nop = head(head(r1));
+      const d = nth(1n, ins);
+      return (
+        (((nop === 22n) && ((nth(1n, nx) === d) || (nth(2n, nx) === d))) ||
+          ((nop === 10n) && (nth(1n, nx) === d)))
+          ? xaBeX64PpR2DeadSrP(d, tail(r1), ltM, noMvRetP, 96n)
+          : null
+      );
+    })()))) {
+    const d = nth(1n, ins);
+    const s = nth(2n, ins);
+    const nx = head(r1);
+    const nop = head(nx);
+    if ((nop === 10n)) {
+      return cons([[10n, s, nth(2n, nx)]], tail(r1));
+    } else {
+      return cons(
+        [[22n, ((nth(1n, nx) === d) ? s : nth(1n, nx)), ((nth(2n, nx) === d) ? s : nth(2n, nx))]],
+        tail(r1)
+      );
+    }
   } else if (((op === 140n) &&
     al_truthy(xaBeX64InvertibleCcP(nth(1n, ins))) &&
     pairp(r1) &&
@@ -4091,14 +4149,78 @@ function xaBeX64PpTryFoldSext32After(ins: unknown, nx: unknown, r2: unknown, ltM
     al_truthy(xaBeX64PpR2DeadSrP(d2, tail(r2), ltM, noMvRetP, 40n)))) {
     return cons([[10n, d, nth(2n, head(r2))], ins], tail(r2));
   } else if ((pairp(r2) &&
-    (head(head(r2)) === 26n) &&
+    (head(head(r2)) === 22n) &&
     ((nth(1n, head(r2)) === d2) || (nth(2n, head(r2)) === d2)) &&
-    al_truthy(xaBeX64PpR2DeadSrP(d2, tail(r2), ltM, noMvRetP, 40n)))) {
+    al_truthy(xaBeX64PpR2DeadSrP(d2, tail(r2), ltM, noMvRetP, 96n)))) {
     const c1 = ((nth(1n, head(r2)) === d2) ? d : nth(1n, head(r2)));
     const c2 = ((nth(2n, head(r2)) === d2) ? d : nth(2n, head(r2)));
-    return cons([[26n, c1, c2], ins], tail(r2));
+    return cons([[22n, c1, c2], ins], tail(r2));
   } else {
     return cons([[1n, d2, d], ins], r2);
+  }
+}
+
+/**
+ * Rule (20) helper: rewrite SIB load/store `m` replacing index `idx` with `base` and displacement `disp + K*S` when
+ * `disp2` fits in signed 32-bit `[-2147483648, 2147483647]`. Returns rewritten instruction or `nil`.
+ */
+// local
+function xaBeX64PpLeaSibRw(idx: bigint, base: bigint, k: bigint, m: unknown): unknown {
+  const op = head(m);
+  if ((((op === 40n) || (op === 42n) || (op === 44n) || (op === 120n)) && (nth(3n, m) === idx))) {
+    const sc = ((op === 40n) ? 1n : ((op === 44n) ? 8n : 4n));
+    const d2 = al_wrap((xaIdxDisp(m) + al_wrap((k * sc))));
+    if (((d2 >= -2147483648n) && (d2 <= 2147483647n))) {
+      return [op, nth(1n, m), nth(2n, m), base, d2];
+    } else {
+      return null;
+    }
+  } else if ((((op === 41n) || (op === 43n) || (op === 45n)) && (nth(2n, m) === idx))) {
+    const sc = ((op === 41n) ? 1n : ((op === 45n) ? 8n : 4n));
+    const d2 = al_wrap((xaIdxDisp(m) + al_wrap((k * sc))));
+    if (((d2 >= -2147483648n) && (d2 <= 2147483647n))) {
+      return [op, nth(1n, m), base, nth(3n, m), d2];
+    } else {
+      return null;
+    }
+  } else {
+    return null;
+  }
+}
+
+// local
+function xaBeX64PpTryLeaSib(ins: unknown, r1: unknown): unknown {
+  if ((r1 === null)) {
+    return null;
+  } else {
+    const idx = nth(1n, ins);
+    const base = nth(2n, ins);
+    const k = nth(3n, ins);
+    const rw0 = xaBeX64PpLeaSibRw(idx, base, k, head(r1));
+    if ((!(rw0 === null))) {
+      return cons([rw0, ins], tail(r1));
+    } else if ((al_truthy((() => {
+        const c0 = head(head(r1));
+        return (
+          al_bool((c0 === 10n)) ||
+          (al_bool((c0 === 22n)) || (al_bool((c0 === 13n)) || al_bool((c0 === 28n))))
+        );
+      })()) &&
+      pairp(tail(r1)) &&
+      al_truthy((() => {
+        const b0 = head(head(tail(r1)));
+        return (al_bool((b0 === 5n)) || al_bool((b0 === 6n)));
+      })()) &&
+      pairp(tail(tail(r1))))) {
+      const rw2 = xaBeX64PpLeaSibRw(idx, base, k, head(tail(tail(r1))));
+      if ((!(rw2 === null))) {
+        return cons([rw2, head(tail(r1)), head(r1), ins], tail(tail(tail(r1))));
+      } else {
+        return null;
+      }
+    } else {
+      return null;
+    }
   }
 }
 

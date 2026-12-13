@@ -55,7 +55,6 @@ def xa_air_r5_resolve_sub(op, sub_m, fuel: int):
             return op
 
 # Apply `sub-m` across all instructions and terminators of `blocks`.
-# local
 def xa_air_r5_sub_blks(blocks: list[Any], b: int, nb: int, sub_m, acc):
     if (b >= nb):
         return xa_air_list_to_vec(reverse(acc))
@@ -291,7 +290,6 @@ def xa_air_r5ca_db_ps(ps, b: int, m):
     else:
         return xa_air_r5ca_db_ps(tail(ps), b, map_put(m, xa_air_v_param_name(head(ps)), b))
 
-# local
 def xa_air_r5ca_def_blks(blks: list[Any], b: int, nb: int, m):
     if (b >= nb):
         return m
@@ -522,7 +520,6 @@ def xa_air_r5ua_rf_facts(fs, hf, hr):
         return xa_air_r5ua_rf_facts(tail(fs), hf, hr)
 
 # True when block `tbid`'s param `pnm` at index `pidx` is passed ONLY `init-var` or `pnm` itself on every edge into `tbid`!
-# local
 def xa_air_r5ua_param_alias_of(blks: list[Any], b: int, nb: int, tnm, pidx: int, pnm, init_var):
     if (b >= nb):
         return True
@@ -856,7 +853,6 @@ def xa_air_r5ua_scan_iv(vt, iv: list[Any], i: int, n: int, inv_rf, i32f_m, sw_m,
         else:
             return xa_air_r5ua_scan_iv(vt, iv, al_wrap((i + 1)), n, inv_rf, i32f_m, sw_m, ut_m)
 
-# local
 def xa_air_r5ua_scan_rpo(rpo, blocks: list[Any], vt, inv_rf, i32f_m, sw_m, ut_m):
     if (rpo is None):
         return [sw_m, ut_m]
@@ -4494,18 +4490,30 @@ def xa_air_opt_r5_post_fn(fn):
         f2 = xa_air_opt_l_cfg_dce(xa_air_opt_r5_stride_bce_fn(f1c))
         f3 = xa_air_opt_r5_unbox_bits_lh_fn(f2)
         f4 = xa_air_opt_r5_unbox_affine_iv_fn(f3)
-        f5 = xa_air_opt_r5_i32_range_fuse_fn(f4)
+        f4b = (
+            f4
+            if (al_eq(f4, f3) and al_eq(f3, f2))
+            else (
+                lambda u:
+                    (
+                        f4
+                        if al_eq(u, f4)
+                        else xa_air_opt_l_cfg_dce(xa_air_opt_r3_win_guard_fn(xa_air_opt_r4_i32_sar3_fn(xa_air_r2j_loop(u, 16))))
+                    )
+            )(xa_air_opt_r5_untag_affine_fn(f4))
+        )
+        f5 = xa_air_opt_r5_i32_range_fuse_fn(f4b)
         f6 = xa_air_opt_r5_cast_addr_fn(f5)
         f7 = xa_air_opt_r5_sink_cold_use_fn(f6)
         f8 = xa_air_opt_r7_fuse_bitmask_or_fn(f7)
-        return f8
+        f9 = xa_air_opt_r6_post_fn(f8)
+        return f9
 
 # R6-4M: Post-inline module-wide fixed-typed-vector `(kind K)` & `(len-is N)` return-0 propagation!
 # Propagates `(kind i32-vec/i64-vec/f64-vec/f32-vec)` + `(len-is N)` across direct calls to proven
 # header-safe `ret0` module-local functions (`lp-m` from `xa-air-r3lp-collect`) AND across join-block phis
 # (fixing tailcall-inlined call dsts like `_tc_r44` and join phis like `mr_82` that lost `(kind i32-vec)` + `(len-is 128)`!),
 # then re-runs `vec-len-opt` + `stride-bce` on any updated function!
-# local
 def xa_air_r6m_kind_fact(fs):
     if (fs is None):
         return None
@@ -5695,10 +5703,9 @@ def xa_air_opt_r5_post_mod(fns):
     ptw_m = xa_air_r3_ptw_twins_map(fns)
     bad0 = tail(xa_air_r3lp_scan_c_fns(fns, {}, {}))
     lp_m = xa_air_r3lp_collect(fns, ptw_m, bad0, {}, 6)
-    if al_num_eq(al_len(lp_m), 0):
-        return fns
-    else:
-        return xa_air_r6m_rounds(fns, ptw_m, lp_m, xa_air_r7m_dead_ptw_map(fns, ptw_m), 4)
+    dead_m = xa_air_r7m_dead_ptw_map(fns, ptw_m)
+    f1 = (fns if al_num_eq(al_len(lp_m), 0) else xa_air_r6m_rounds(fns, ptw_m, lp_m, dead_m, 4))
+    return xa_air_opt_r9_prop_arg_len_fns(f1, ptw_m, dead_m)
 
 # True when terminator `(top tas)` is a non-user trap (runtime guard, not an explicit `(error ...)` backtrace site).
 def xa_air_opt_nonuser_trap_p(top, tas):

@@ -7040,7 +7040,7 @@ xa_air_r4uf_map_fns(Fns, UfM, Acc) ->
                         #{},
                         xa_air_fn_attrs(Fn)
                     ),
-                    xa_air_opt_l_fn_core(xa_air_opt_rebuild_fn(Nf, B2))
+                    xa_air_opt_r6_post_r4uf_fn(xa_air_opt_l_fn_core(xa_air_opt_rebuild_fn(Nf, B2)))
             end,
             Blks2 = xa_air_fn_blocks(F1),
             Cr = xa_air_r4uf_rw_caller_blks(Blks2, 0, al_len(Blks2), UfM, Nm, xa_air_fn_valtbl(F1), #{}, nil, nil),
@@ -7323,19 +7323,9 @@ xa_air_r7bm_rounds(Fn, Rem) ->
                             Blk = al_at(Blks, B),
                             Iv0 = xa_air_blk_insts(Blk),
                             N0 = al_len(Iv0),
-                            N1 = xa_air_opt_loop_fresh_blk("_r7bm_i_", "", 0, Vt, #{}),
-                            Tk1 = al_put(#{}, N1, true),
-                            N2 = xa_air_opt_loop_fresh_blk("_r7bm_s_", "", 0, Vt, Tk1),
-                            Tk2 = al_put(Tk1, N2, true),
-                            N3 = xa_air_opt_loop_fresh_blk("_r7bm_b_", "", 0, Vt, Tk2),
-                            Tk3 = al_put(Tk2, N3, true),
-                            Nc = xa_air_opt_loop_fresh_blk("_r7bm_c_", "", 0, Vt, Tk3),
-                            AddIs = [
-                                xa_air_mk_inst([[N1, "i64"]], "l.and", [[var, X], ['imm-i', MAll]], nil, nil, nil),
-                                xa_air_mk_inst([[N2, "i64"]], "l.shr", [['imm-i', Lut], [var, N1]], nil, nil, nil),
-                                xa_air_mk_inst([[N3, "i64"]], "l.and", [[var, N2], ['imm-i', 1]], nil, nil, nil),
-                                xa_air_mk_inst([[Nc, "b1"]], "l.ne", [[var, N3], ['imm-i', 0]], nil, nil, nil)
-                            ],
+                            Em = xa_air_r9bm_emit(X, MAll, Lut, Vt),
+                            Nc = al_car(Em),
+                            AddIs = al_cdr(Em),
                             Niv = xa_air_list_to_vec(xa_append_fast(lists:reverse(xa_air_opt_gvn_prefix(Iv0, 0, al_wrap((N0 - 2)), nil)), AddIs)),
                             Ntm = xa_air_mk_term("br", [[var, Nc], TRef, FRef], xa_air_term_src(xa_air_blk_term(Blk)), nil),
                             Nbk = xa_air_mk_blk(B, xa_air_blk_name(Blk), xa_air_blk_params(Blk), Niv, Ntm, xa_air_blk_attrs(Blk)),

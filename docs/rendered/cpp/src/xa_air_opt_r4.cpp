@@ -8787,7 +8787,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
           AlMap{},
           xa_air_fn_attrs(fn)
         );
-        return xa_air_opt_l_fn_core(xa_air_opt_rebuild_fn(nf, b2));
+        return xa_air_opt_r6_post_r4uf_fn(xa_air_opt_l_fn_core(xa_air_opt_rebuild_fn(nf, b2)));
       }
     }();
     const auto blks2 = xa_air_fn_blocks(f1);
@@ -9075,47 +9075,9 @@ template <typename C> inline auto al_reverse(const C& xs) {
         const auto blk = al_vec_ref(blks, b);
         const auto iv0 = xa_air_blk_insts(blk);
         const auto n0 = al_len(iv0);
-        const auto n1 = xa_air_opt_loop_fresh_blk("_r7bm_i_", "", int64_t{0}, vt, AlMap{});
-        const auto tk1 = al_put(AlMap{}, n1, true);
-        const auto n2 = xa_air_opt_loop_fresh_blk("_r7bm_s_", "", int64_t{0}, vt, tk1);
-        const auto tk2 = al_put(tk1, n2, true);
-        const auto n3 = xa_air_opt_loop_fresh_blk("_r7bm_b_", "", int64_t{0}, vt, tk2);
-        const auto tk3 = al_put(tk2, n3, true);
-        const auto nc = xa_air_opt_loop_fresh_blk("_r7bm_c_", "", int64_t{0}, vt, tk3);
-        const auto add_is = al_list(
-          xa_air_mk_inst(
-            al_list(al_list(n1, "i64")),
-            "l.and",
-            al_list(al_list(al_sym("var"), x), al_list(al_sym("imm-i"), m_all)),
-            nullptr,
-            nullptr,
-            nullptr
-          ),
-          xa_air_mk_inst(
-            al_list(al_list(n2, "i64")),
-            "l.shr",
-            al_list(al_list(al_sym("imm-i"), lut), al_list(al_sym("var"), n1)),
-            nullptr,
-            nullptr,
-            nullptr
-          ),
-          xa_air_mk_inst(
-            al_list(al_list(n3, "i64")),
-            "l.and",
-            al_list(al_list(al_sym("var"), n2), al_list(al_sym("imm-i"), int64_t{1})),
-            nullptr,
-            nullptr,
-            nullptr
-          ),
-          xa_air_mk_inst(
-            al_list(al_list(nc, "b1")),
-            "l.ne",
-            al_list(al_list(al_sym("var"), n3), al_list(al_sym("imm-i"), int64_t{0})),
-            nullptr,
-            nullptr,
-            nullptr
-          )
-        );
+        const auto em = xa_air_r9bm_emit(x, m_all, lut, vt);
+        const auto nc = al_head(em);
+        const auto add_is = al_tail(em);
         const auto niv = xa_air_list_to_vec(
           xa_append_fast(
             al_reverse(xa_air_opt_gvn_prefix(iv0, int64_t{0}, al_fx_sub(n0, int64_t{2}), nullptr)),

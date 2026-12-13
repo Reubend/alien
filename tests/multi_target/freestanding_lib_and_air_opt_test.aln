@@ -1227,6 +1227,78 @@
       (progn (print (cat "[PASS] AWFY R8 soundness: shared-base-affine-dist+syn-sar3+dead-ptw-ip32+oob-trap (" (s/trim (at x2 1)) ")")) 0)
       (progn (print-err (cat "[FAIL] AWFY R8 soundness: r1=" (str (at r1 0)) " r2=" (str (at r2 0)) " x1=" (at x1 1) " x2=" (at x2 1) " xt1=" (str (at xt1 0)))) 1))))
 
+;; AWFY R9 soundness & negative-trap tests:
+;;  (1) R9-1: Boolean XOR-threshold synthesis (`((x & M) ^ c) >= T` / `< T`) including `c=1/uge` (`0xF4`),
+;;      `c=0/uge`, `c!=0/ult`, non-threshold LUT fallback (`0xAA`), and negative/extreme 61-bit `i64` inputs,
+;;  (2) R9-2: Tiny loop-latch tail duplication (`<= 3` insts, `2..6` preds) on a 3-arm dispatch loop,
+;;  (3) R9-3A/3B: Merge-block-param untagging (`bw`-style `(l.add 128 (l.shl x 6))` merge + cold re-tag) &
+;;      hot-only fast-path `l.loadx` constant-offset splitting (positive fast path, negative wrap-around cold
+;;      fallback `idx + 16 < 0`, and OOB trap parity),
+;;  (4) R9-5: x86-64 peephole Rules (18c) 1-store-skip `sext32`, (20) `lea+cmp+jcc+SIB`, (21) dead `mov+cmp`,
+;;  (5) R9-6: Caller-to-callee `(len-is N)` propagation (matching fixed-len callsites propagate; mismatched
+;;      callsites fail closed so valid index on larger vec succeeds and OOB index on smaller vec still traps!).
+(def- run-awfy-r9-soundness-tests ((work str)) -> i64 (!io !fs !fs-ro !exec)
+  (let* ((f-aln (cat work "/awfy_r9.aln")) (f-o1 (cat work "/awfy_r9_o1")) (f-o2 (cat work "/awfy_r9_o2"))
+         (f-t1 (cat work "/awfy_r9_t1.aln")) (f-t1b (cat work "/awfy_r9_t1_o2"))
+         (f-t2 (cat work "/awfy_r9_t2.aln")) (f-t2b (cat work "/awfy_r9_t2_o2"))
+         (src (cat
+                ;; R9-1: 4 bitmask truth tables: 0xF4 (c=1,uge), >=4 (c=0,uge), c=2/ult, and non-threshold 0xAA fallback
+                "(def- bm-f4  ((x i64)) -> i64 (if (or (not (fx= (fxand x 4) 0)) (fx= (fxand x 3) 2)) 1 0))\n"
+                "(def- bm-c0  ((x i64)) -> i64 (if (or (fx= (fxand x 7) 4) (fx= (fxand x 6) 6)) 1 0))\n"
+                "(def- bm-ult ((x i64)) -> i64 (if (or (fx= (fxand x 7) 2) (fx= (fxand x 6) 0)) 1 0))\n"
+                "(def- bm-fb  ((x i64)) -> i64 (if (or (fx= (fxand x 3) 1) (fx= (fxand x 3) 3)) 1 0))\n"
+                "(def- bm-all ((i i64) (lim i64) (acc i64)) -> i64\n"
+                "  (if (fx>= i lim) acc\n"
+                "    (bm-all (fx+ i 1) lim (fx+ acc (fx+ (fx* (bm-f4 i) 1) (fx+ (fx* (bm-c0 i) 3) (fx+ (fx* (bm-ult i) 5) (fx* (bm-fb i) 7))))))))\n"
+                ;; R9-2 + R9-3A/3B + R9-5: 3-arm loop with constant-offset `i32-vec-ref` (+16 fast & negative wrap!)
+                "(def- exec3 ((a !i32-vec) (i i64) (n i64) (acc i64)) -> i64\n"
+                "  (if (fx>= i n) acc\n"
+                "    (let* ((k (i32-vec-ref a i))\n"
+                "           (v (cond\n"
+                "                ((fx= k 1) (i32-vec-ref a (fx+ (fx* (i32-vec-ref a (fx+ i 1)) 8) 16)))\n"
+                "                ((fx= k 2) (i32-vec-ref a (fx+ (fx* (i32-vec-ref a (fx+ i 2)) 8) 16)))\n"
+                "                (t (i32-vec-ref a (fx+ i 16))))))\n"
+                "      (exec3 a (fx+ i 1) n (fx+ acc v)))))\n"
+                ;; R9-6: matching `(len-is 16)` helper + mismatched `(len-is 8)` vs `(len-is 16)` helper
+                "(def- h-same ((v i32-vec) (i i64)) -> i64 (i32-vec-ref v i))\n"
+                "(def- h-diff ((v i32-vec) (i i64)) -> i64 (i32-vec-ref v i))\n"
+                "(let* ((s0 (bm-all -32 64 0))\n"
+                "       (s1 (fx+ (bm-f4 -1152921504606846976) (fx+ (bm-f4 1152921504606846975) (fx+ (bm-ult -1) (bm-c0 -3)))))\n"
+                "       ((a0 !i32-vec) (i32-vec-make 64 0))\n"
+                "       ((a1 !i32-vec) (i32-vec-set (i32-vec-set (i32-vec-set (i32-vec-set a0 0 1) 1 2) 2 1) 3 -3))\n"
+                "       ((a2 !i32-vec) (i32-vec-set (i32-vec-set (i32-vec-set (i32-vec-set a1 4 0) 24 11) 32 22) 56 33))\n"
+                "       ((a3 !i32-vec) (i32-vec-set a2 20 44))\n"
+                "       (e0 (exec3 a3 0 5 0))\n"
+                "       (v16a (i32-vec-set (i32-vec-make 16 1) 10 99))\n"
+                "       (v16b (i32-vec-set (i32-vec-make 16 2) 10 88))\n"
+                "       (v8 (i32-vec-set (i32-vec-make 8 3) 4 77))\n"
+                "       (hs (fx+ (h-same v16a 10) (h-same v16b 10)))\n"
+                "       (hd (fx+ (h-diff v8 4) (h-diff v16a 10))))\n"
+                "  (print (cat (str s0) \",\" (str s1) \",\" (str e0) \",\" (str hs) \",\" (str hd))))\n"))
+         ;; Trap 1 (R9-3B): OOB constant-offset `i32-vec-ref` (`idx = 6 * 8 + 16 = 64` on len 64 -> MUST trap!)
+         (src-t1 (cat "(def- f ((a !i32-vec) (x i64)) -> i64 (i32-vec-ref a (fx+ (fx* x 8) 16)))\n"
+                      "(print (str (f (i32-vec-make 64 1) 6)))\n"))
+         ;; Trap 2 (R9-6): mismatched `(len-is 8)` vs `(len-is 16)` helper MUST still trap OOB on len-8 vec at idx 10!
+         (src-t2 (cat "(def- h-diff ((v i32-vec) (i i64)) -> i64 (i32-vec-ref v i))\n"
+                      "(let* ((v16 (i32-vec-make 16 1)) (v8 (i32-vec-make 8 2)))\n"
+                      "  (print (str (fx+ (h-diff v16 10) (h-diff v8 10)))))\n"))
+         (_ (write-file f-aln src)) (_ (write-file f-t1 src-t1)) (_ (write-file f-t2 src-t2))
+         (r1 (sh/exec-cmd (list "build/alien" "-O1" "--file" f-aln "--out-elf" f-o1) ""))
+         (r2 (sh/exec-cmd (list "build/alien" "-O2" "--verify-ir" "--file" f-aln "--out-elf" f-o2) ""))
+         (x1 (if (fx= (at r1 0) 0) (sh/exec-cmd (list f-o1) "") r1))
+         (x2 (if (fx= (at r2 0) 0) (sh/exec-cmd (list f-o2) "") r2))
+         (ct1 (sh/exec-cmd (list "build/alien" "-O2" "--verify-ir" "--file" f-t1 "--out-elf" f-t1b) ""))
+         (xt1 (if (fx= (at ct1 0) 0) (sh/exec-cmd (list f-t1b) "") (list 0 "" "")))
+         (ct2 (sh/exec-cmd (list "build/alien" "-O2" "--verify-ir" "--file" f-t2 "--out-elf" f-t2b) ""))
+         (xt2 (if (fx= (at ct2 0) 0) (sh/exec-cmd (list f-t2b) "") (list 0 "" "")))
+         (ok (and (fx= (at r1 0) 0) (fx= (at r2 0) 0) (fx= (at x1 0) 0) (fx= (at x2 0) 0)
+                  (equal (at x1 1) (at x2 1))
+                  (fx= (at ct1 0) 0) (not (fx= (at xt1 0) 0))
+                  (fx= (at ct2 0) 0) (not (fx= (at xt2 0) 0)))))
+    (if ok
+      (progn (print (cat "[PASS] AWFY R9 soundness: xor-thresh+tail-dup+mparam-untag+loadx-fast+peep+arg-len+2x-oob-trap (" (s/trim (at x2 1)) ")")) 0)
+      (progn (print-err (cat "[FAIL] AWFY R9 soundness: r1=" (str (at r1 0)) " e1=" (at r1 2) " r2=" (str (at r2 0)) " x1=" (at x1 1) " x2=" (at x2 1) " xt1=" (str (at xt1 0)) " xt2=" (str (at xt2 0)))) 1))))
+
 (def xa-cli-main () -> i64 (!io !fs-ro !fs !exec)
   (let* ((work (sh/mktemp-dir "alien-fs-c3-"))
          (x1 (check-fs-obj "x86-64-linux" "dsp_signal" "examples/wasm_embedded/dsp_signal.aln" (cat work "/dsp_signal_x64.o") 1500))
@@ -1253,7 +1325,8 @@
          (raw9 (run-awfy-r6-soundness-tests work))
          (raw10 (run-awfy-r7-soundness-tests work))
          (raw11 (run-awfy-r8-soundness-tests work))
+         (raw12 (run-awfy-r9-soundness-tests work))
          (_ (sh/rm-rf work)))
-    (if (fx= (fx+ (fx+ (fx+ x1 x2) (fx+ x3 x4)) (fx+ (fx+ (fx+ a1 a2) (fx+ a3 a4)) (fx+ (fx+ rx ra) (fx+ (fx+ rn rc4) (fx+ (fx+ raw rru) (fx+ (fx+ raw2 raw3) (fx+ raw4 (fx+ raw5 (fx+ raw6 (fx+ raw7 (fx+ raw8 (fx+ raw9 (fx+ raw10 raw11))))))))))))) 0)
+    (if (fx= (fx+ (fx+ (fx+ x1 x2) (fx+ x3 x4)) (fx+ (fx+ (fx+ a1 a2) (fx+ a3 a4)) (fx+ (fx+ rx ra) (fx+ (fx+ rn rc4) (fx+ (fx+ raw rru) (fx+ (fx+ raw2 raw3) (fx+ raw4 (fx+ raw5 (fx+ raw6 (fx+ raw7 (fx+ raw8 (fx+ raw9 (fx+ raw10 (fx+ raw11 raw12)))))))))))))) 0)
       (progn (print "[OK] freestanding_lib_and_air_opt_test: ALL PASSED") 0)
       1)))

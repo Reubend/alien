@@ -1,6 +1,6 @@
 % [Alien pure view (erlang) | 226 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_air_r5_uc_blks/4, xa_air_opt_r5_cast_addr_fn/1, xa_air_opt_r5_untag_affine_fn/1, xa_air_opt_r5_i32_range_fuse_fn/1, xa_air_opt_r5_stride_bce_fn/1, xa_air_opt_r5_unbox_bits_lh_fn/1, xa_air_opt_r5_unbox_affine_iv_fn/1, xa_air_opt_r5_sink_cold_use_fn/1, xa_air_opt_r6_vec_len_opt_fn_ex/2, xa_air_opt_r6_vec_len_opt_fn/1, xa_air_opt_r6_untag_shl_fn/1, xa_air_opt_r5_post_fn/1, xa_air_r6_r3lp_add_mod8_hi/5, xa_air_r3lp_nn_edge/8, xa_air_r3lp_nn_add_ps/11, xa_air_r6_r3lp_l1_in_base_p/3, xa_air_r6_r3lp_collect_m8/4, xa_air_r6_r3lp_storex_off_ok/7, xa_air_r6_r3lp_sole_pred_ult/6, xa_air_r6_r3lp_add_const_param/11, xa_air_r6_r3lp_add_wg_ult/5, xa_air_r6_r3lp_add_const_ult/9, xa_air_r6_r3lp_add_key/2, xa_air_r6_r3lp_ult_min_len/3, xa_air_r7m_ref_fns/2, xa_air_r7m_dead_ptw_map/2, xa_air_opt_r5_post_mod/1, xa_air_opt_nonuser_trap_p/2, xa_air_opt_lv_int_mm_sel/4]).
+-export([xa_air_r5_sub_blks/5, xa_air_r5_uc_blks/4, xa_air_r5ca_def_blks/4, xa_air_opt_r5_cast_addr_fn/1, xa_air_r5ua_param_alias_of/7, xa_air_r5ua_scan_rpo/7, xa_air_opt_r5_untag_affine_fn/1, xa_air_opt_r5_i32_range_fuse_fn/1, xa_air_opt_r5_stride_bce_fn/1, xa_air_opt_r5_unbox_bits_lh_fn/1, xa_air_opt_r5_unbox_affine_iv_fn/1, xa_air_opt_r5_sink_cold_use_fn/1, xa_air_opt_r6_vec_len_opt_fn_ex/2, xa_air_opt_r6_vec_len_opt_fn/1, xa_air_opt_r6_untag_shl_fn/1, xa_air_opt_r5_post_fn/1, xa_air_r6m_kind_fact/1, xa_air_r6_r3lp_add_mod8_hi/5, xa_air_r3lp_nn_edge/8, xa_air_r3lp_nn_add_ps/11, xa_air_r6_r3lp_l1_in_base_p/3, xa_air_r6_r3lp_collect_m8/4, xa_air_r6_r3lp_storex_off_ok/7, xa_air_r6_r3lp_sole_pred_ult/6, xa_air_r6_r3lp_add_const_param/11, xa_air_r6_r3lp_add_wg_ult/5, xa_air_r6_r3lp_add_const_ult/9, xa_air_r6_r3lp_add_key/2, xa_air_r6_r3lp_ult_min_len/3, xa_air_r7m_ref_fns/2, xa_air_r7m_dead_ptw_map/2, xa_air_opt_r5_post_mod/1, xa_air_opt_nonuser_trap_p/2, xa_air_opt_lv_int_mm_sel/4]).
 
 %% Transitive operand lookup in `sub-m` (prevents multi-hop chains to deleted SSA defs).
 % local
@@ -17,7 +17,6 @@ xa_air_r5_resolve_sub(Op, SubM, Fuel) ->
     end.
 
 %% Apply `sub-m` across all instructions and terminators of `blocks`.
-% local
 % -spec xa_air_r5_sub_blks(list(), integer(), integer(), any(), any()) -> any().
 xa_air_r5_sub_blks(Blocks, B, Nb, SubM, Acc) ->
     case (B >= Nb) of
@@ -288,7 +287,6 @@ xa_air_r5ca_db_ps(Ps, B, M) ->
         false -> xa_air_r5ca_db_ps(al_cdr(Ps), B, al_put(M, xa_air_v_param_name(al_car(Ps)), B))
     end.
 
-% local
 % -spec xa_air_r5ca_def_blks(list(), integer(), integer(), any()) -> any().
 xa_air_r5ca_def_blks(Blks, B, Nb, M) ->
     case (B >= Nb) of
@@ -706,7 +704,6 @@ xa_air_r5ua_rf_facts(Fs, Hf, Hr) ->
     end.
 
 %% True when block `tbid`'s param `pnm` at index `pidx` is passed ONLY `init-var` or `pnm` itself on every edge into `tbid`!
-% local
 % -spec xa_air_r5ua_param_alias_of(list(), integer(), integer(), any(), integer(), any(), any()) -> any().
 xa_air_r5ua_param_alias_of(Blks, B, Nb, Tnm, Pidx, Pnm, InitVar) ->
     case (B >= Nb) of
@@ -1185,7 +1182,6 @@ xa_air_r5ua_scan_iv(Vt, Iv, I, N, InvRf, I32fM, SwM, UtM) ->
             end
     end.
 
-% local
 % -spec xa_air_r5ua_scan_rpo(any(), list(), any(), any(), any(), any(), any()) -> any().
 xa_air_r5ua_scan_rpo(Rpo, Blocks, Vt, InvRf, I32fM, SwM, UtM) ->
     case (Rpo =:= nil orelse Rpo =:= []) of
@@ -6268,11 +6264,21 @@ xa_air_opt_r5_post_fn(Fn) ->
             F2 = xa_air_opt_l_cfg_dce(xa_air_opt_r5_stride_bce_fn(F1c)),
             F3 = xa_air_opt_r5_unbox_bits_lh_fn(F2),
             F4 = xa_air_opt_r5_unbox_affine_iv_fn(F3),
-            F5 = xa_air_opt_r5_i32_range_fuse_fn(F4),
+            F4b = case ((F4 =:= F3) andalso (F3 =:= F2)) of
+                true -> F4;
+                false ->
+                    U = xa_air_opt_r5_untag_affine_fn(F4),
+                    case (U =:= F4) of
+                        true -> F4;
+                        false -> xa_air_opt_l_cfg_dce(xa_air_opt_r3_win_guard_fn(xa_air_opt_r4_i32_sar3_fn(xa_air_r2j_loop(U, 16))))
+                    end
+            end,
+            F5 = xa_air_opt_r5_i32_range_fuse_fn(F4b),
             F6 = xa_air_opt_r5_cast_addr_fn(F5),
             F7 = xa_air_opt_r5_sink_cold_use_fn(F6),
             F8 = xa_air_opt_r7_fuse_bitmask_or_fn(F7),
-            F8
+            F9 = xa_air_opt_r6_post_fn(F8),
+            F9
     end.
 
 %% R6-4M: Post-inline module-wide fixed-typed-vector `(kind K)` & `(len-is N)` return-0 propagation!
@@ -6280,7 +6286,6 @@ xa_air_opt_r5_post_fn(Fn) ->
 %% header-safe `ret0` module-local functions (`lp-m` from `xa-air-r3lp-collect`) AND across join-block phis
 %% (fixing tailcall-inlined call dsts like `_tc_r44` and join phis like `mr_82` that lost `(kind i32-vec)` + `(len-is 128)`!),
 %% then re-runs `vec-len-opt` + `stride-bce` on any updated function!
-% local
 xa_air_r6m_kind_fact(Fs) ->
     case (Fs =:= nil orelse Fs =:= []) of
         true -> nil;
@@ -7788,10 +7793,12 @@ xa_air_opt_r5_post_mod(Fns) ->
     PtwM = xa_air_r3_ptw_twins_map(Fns),
     Bad0 = al_cdr(xa_air_r3lp_scan_c_fns(Fns, #{}, #{})),
     LpM = xa_air_r3lp_collect(Fns, PtwM, Bad0, #{}, 6),
-    case (al_len(LpM) =:= 0) of
+    DeadM = xa_air_r7m_dead_ptw_map(Fns, PtwM),
+    F1 = case (al_len(LpM) =:= 0) of
         true -> Fns;
-        false -> xa_air_r6m_rounds(Fns, PtwM, LpM, xa_air_r7m_dead_ptw_map(Fns, PtwM), 4)
-    end.
+        false -> xa_air_r6m_rounds(Fns, PtwM, LpM, DeadM, 4)
+    end,
+    xa_air_opt_r9_prop_arg_len_fns(F1, PtwM, DeadM).
 
 %% True when terminator `(top tas)` is a non-user trap (runtime guard, not an explicit `(error ...)` backtrace site).
 xa_air_opt_nonuser_trap_p(Top, Tas) ->

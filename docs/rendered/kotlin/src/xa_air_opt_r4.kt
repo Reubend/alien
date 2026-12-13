@@ -6732,7 +6732,7 @@ private fun xaAirR4ufMapFns(fns: Any?, ufM: Any?, acc: Any?): Any? {
                     emptyMap(),
                     xaAirFnAttrs(fn)
                 )
-                xaAirOptLFnCore(xaAirOptRebuildFn(nf, b2))
+                xaAirOptR6PostR4ufFn(xaAirOptLFnCore(xaAirOptRebuildFn(nf, b2)))
             }
         }
         val blks2 = xaAirFnBlocks(f1)
@@ -6986,47 +6986,9 @@ private fun xaAirR7bmRounds(fn: Any?, rem: Long): Any? {
                 val blk = blks[b.toInt()]
                 val iv0 = xaAirBlkInsts(blk)
                 val n0 = iv0.size
-                val n1 = xaAirOptLoopFreshBlk("_r7bm_i_", "", 0L, vt, emptyMap())
-                val tk1 = (emptyMap() + (n1 to true))
-                val n2 = xaAirOptLoopFreshBlk("_r7bm_s_", "", 0L, vt, tk1)
-                val tk2 = (tk1 + (n2 to true))
-                val n3 = xaAirOptLoopFreshBlk("_r7bm_b_", "", 0L, vt, tk2)
-                val tk3 = (tk2 + (n3 to true))
-                val nc = xaAirOptLoopFreshBlk("_r7bm_c_", "", 0L, vt, tk3)
-                val addIs = listOf(
-                    xaAirMkInst(
-                        listOf(listOf(n1, "i64")),
-                        "l.and",
-                        listOf(listOf("var", x), listOf("imm-i", mAll)),
-                        null,
-                        null,
-                        null
-                    ),
-                    xaAirMkInst(
-                        listOf(listOf(n2, "i64")),
-                        "l.shr",
-                        listOf(listOf("imm-i", lut), listOf("var", n1)),
-                        null,
-                        null,
-                        null
-                    ),
-                    xaAirMkInst(
-                        listOf(listOf(n3, "i64")),
-                        "l.and",
-                        listOf(listOf("var", n2), listOf("imm-i", 1L)),
-                        null,
-                        null,
-                        null
-                    ),
-                    xaAirMkInst(
-                        listOf(listOf(nc, "b1")),
-                        "l.ne",
-                        listOf(listOf("var", n3), listOf("imm-i", 0L)),
-                        null,
-                        null,
-                        null
-                    )
-                )
+                val em = xaAirR9bmEmit(x, mAll, lut, vt)
+                val nc = em.first
+                val addIs = em.second
                 val niv = xaAirListToVec(xaAppendFast(reverse(xaAirOptGvnPrefix(iv0, 0L, n0 - 2L, null)), addIs))
                 val ntm = xaAirMkTerm("br", listOf(listOf("var", nc), tRef, fRef), xaAirTermSrc(xaAirBlkTerm(blk)), null)
                 val nbk = xaAirMkBlk(b, xaAirBlkName(blk), xaAirBlkParams(blk), niv, ntm, xaAirBlkAttrs(blk))

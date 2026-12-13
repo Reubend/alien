@@ -6331,7 +6331,7 @@ fn xa_air_r4uf_map_fns(fns: Val, uf_m: Val, acc: Val) -> Val {
                     HashMap::new(),
                     xa_air_fn_attrs(fn_)
                 );
-                xa_air_opt_l_fn_core(xa_air_opt_rebuild_fn(nf, b2))
+                xa_air_opt_r6_post_r4uf_fn(xa_air_opt_l_fn_core(xa_air_opt_rebuild_fn(nf, b2)))
             }
         };
         let blks2 = xa_air_fn_blocks(f1);
@@ -6560,47 +6560,9 @@ fn xa_air_r7bm_rounds(fn_: Val, rem: i64) -> Val {
                 let blk = al_vec_ref(blks, b);
                 let iv0 = xa_air_blk_insts(blk);
                 let n0 = iv0.len();
-                let n1 = xa_air_opt_loop_fresh_blk("_r7bm_i_", "", 0, vt, HashMap::new());
-                let tk1 = map_put(HashMap::new(), n1, true);
-                let n2 = xa_air_opt_loop_fresh_blk("_r7bm_s_", "", 0, vt, tk1);
-                let tk2 = map_put(tk1, n2, true);
-                let n3 = xa_air_opt_loop_fresh_blk("_r7bm_b_", "", 0, vt, tk2);
-                let tk3 = map_put(tk2, n3, true);
-                let nc = xa_air_opt_loop_fresh_blk("_r7bm_c_", "", 0, vt, tk3);
-                let add_is = vec![
-                    xa_air_mk_inst(
-                        vec![vec![n1, "i64"]],
-                        "l.and",
-                        vec![vec![sym("var"), x], vec![sym("imm-i"), m_all]],
-                        None,
-                        None,
-                        None
-                    ),
-                    xa_air_mk_inst(
-                        vec![vec![n2, "i64"]],
-                        "l.shr",
-                        vec![vec![sym("imm-i"), lut], vec![sym("var"), n1]],
-                        None,
-                        None,
-                        None
-                    ),
-                    xa_air_mk_inst(
-                        vec![vec![n3, "i64"]],
-                        "l.and",
-                        vec![vec![sym("var"), n2], vec![sym("imm-i"), 1]],
-                        None,
-                        None,
-                        None
-                    ),
-                    xa_air_mk_inst(
-                        vec![vec![nc, "b1"]],
-                        "l.ne",
-                        vec![vec![sym("var"), n3], vec![sym("imm-i"), 0]],
-                        None,
-                        None,
-                        None
-                    )
-                ];
+                let em = xa_air_r9bm_emit(x, m_all, lut, vt);
+                let nc = head(em);
+                let add_is = tail(em);
                 let niv = xa_air_list_to_vec(xa_append_fast(reverse(xa_air_opt_gvn_prefix(iv0, 0, al_wrap((n0 - 2)), None)), add_is));
                 let ntm = xa_air_mk_term(
                     "br",

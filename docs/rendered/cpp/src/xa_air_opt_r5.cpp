@@ -511,7 +511,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
 }
 
 /// Apply `sub-m` across all instructions and terminators of `blocks`.
-// local
 [[nodiscard]] AlVal xa_air_r5_sub_blks(std::vector<AlVal> blocks, int64_t b, int64_t nb, auto sub_m, auto acc) {
   if (b >= nb) {
     return xa_air_list_to_vec(al_reverse(acc));
@@ -828,7 +827,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
   }
 }
 
-// local
 [[nodiscard]] AlVal xa_air_r5ca_def_blks(std::vector<AlVal> blks, int64_t b, int64_t nb, auto m) {
   if (b >= nb) {
     return m;
@@ -1278,7 +1276,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
 }
 
 /// True when block `tbid`'s param `pnm` at index `pidx` is passed ONLY `init-var` or `pnm` itself on every edge into `tbid`!
-// local
 [[nodiscard]] AlVal xa_air_r5ua_param_alias_of(std::vector<AlVal> blks, int64_t b, int64_t nb, auto tnm, int64_t pidx, auto pnm, auto init_var) {
   if (b >= nb) {
     return true;
@@ -1785,7 +1782,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
   }
 }
 
-// local
 [[nodiscard]] AlVal xa_air_r5ua_scan_rpo(auto rpo, std::vector<AlVal> blocks, auto vt, auto inv_rf, auto i32f_m, auto sw_m, auto ut_m) {
   if (al_is_null(rpo)) {
     return al_list(sw_m, ut_m);
@@ -8211,11 +8207,24 @@ template <typename C> inline auto al_reverse(const C& xs) {
     const auto f2 = xa_air_opt_l_cfg_dce(xa_air_opt_r5_stride_bce_fn(f1c));
     const auto f3 = xa_air_opt_r5_unbox_bits_lh_fn(f2);
     const auto f4 = xa_air_opt_r5_unbox_affine_iv_fn(f3);
-    const auto f5 = xa_air_opt_r5_i32_range_fuse_fn(f4);
+    const auto f4b = [&]() -> AlVal {
+      if (al_eq(f4, f3) && al_eq(f3, f2)) {
+        return f4;
+      } else {
+        const auto u = xa_air_opt_r5_untag_affine_fn(f4);
+        if (al_eq(u, f4)) {
+          return f4;
+        } else {
+          return xa_air_opt_l_cfg_dce(xa_air_opt_r3_win_guard_fn(xa_air_opt_r4_i32_sar3_fn(xa_air_r2j_loop(u, int64_t{16}))));
+        }
+      }
+    }();
+    const auto f5 = xa_air_opt_r5_i32_range_fuse_fn(f4b);
     const auto f6 = xa_air_opt_r5_cast_addr_fn(f5);
     const auto f7 = xa_air_opt_r5_sink_cold_use_fn(f6);
     const auto f8 = xa_air_opt_r7_fuse_bitmask_or_fn(f7);
-    return f8;
+    const auto f9 = xa_air_opt_r6_post_fn(f8);
+    return f9;
   }
 }
 
@@ -8224,7 +8233,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
 /// header-safe `ret0` module-local functions (`lp-m` from `xa-air-r3lp-collect`) AND across join-block phis
 /// (fixing tailcall-inlined call dsts like `_tc_r44` and join phis like `mr_82` that lost `(kind i32-vec)` + `(len-is 128)`!),
 /// then re-runs `vec-len-opt` + `stride-bce` on any updated function!
-// local
 [[nodiscard]] AlVal xa_air_r6m_kind_fact(auto fs) {
   if (al_is_null(fs)) {
     return nullptr;
@@ -9832,11 +9840,9 @@ template <typename C> inline auto al_reverse(const C& xs) {
   const auto ptw_m = xa_air_r3_ptw_twins_map(fns);
   const auto bad0 = al_tail(xa_air_r3lp_scan_c_fns(fns, AlMap{}, AlMap{}));
   const auto lp_m = xa_air_r3lp_collect(fns, ptw_m, bad0, AlMap{}, int64_t{6});
-  if (al_len(lp_m) == int64_t{0}) {
-    return fns;
-  } else {
-    return xa_air_r6m_rounds(fns, ptw_m, lp_m, xa_air_r7m_dead_ptw_map(fns, ptw_m), int64_t{4});
-  }
+  const auto dead_m = xa_air_r7m_dead_ptw_map(fns, ptw_m);
+  const auto f1 = al_if((al_len(lp_m) == int64_t{0}), [&]() { return fns; }, [&]() { return xa_air_r6m_rounds(fns, ptw_m, lp_m, dead_m, int64_t{4}); });
+  return xa_air_opt_r9_prop_arg_len_fns(f1, ptw_m, dead_m);
 }
 
 /// True when terminator `(top tas)` is a non-user trap (runtime guard, not an explicit `(error ...)` backtrace site).

@@ -178,7 +178,6 @@ func xaAirR5ResolveSub(op any, subM any, fuel int64) any {
 }
 
 // Apply `sub-m` across all instructions and terminators of `blocks`.
-// local
 func xaAirR5SubBlks(blocks []any, b int64, nb int64, subM any, acc any) any {
 	if (b >= nb) {
 		return xaAirListToVec(reverse(acc))
@@ -458,7 +457,6 @@ func xaAirR5caDbPs(ps any, b int64, m any) any {
 	}
 }
 
-// local
 func xaAirR5caDefBlks(blks []any, b int64, nb int64, m any) any {
 	if (b >= nb) {
 		return m
@@ -899,7 +897,6 @@ func xaAirR5uaRfFacts(fs any, hf any, hr any) any {
 }
 
 // True when block `tbid`'s param `pnm` at index `pidx` is passed ONLY `init-var` or `pnm` itself on every edge into `tbid`!
-// local
 func xaAirR5uaParamAliasOf(blks []any, b int64, nb int64, tnm any, pidx int64, pnm any, initVar any) any {
 	if (b >= nb) {
 		return true
@@ -1352,7 +1349,6 @@ func xaAirR5uaScanIv(vt any, iv []any, i int64, n int64, invRf any, i32fM any, s
 	}
 }
 
-// local
 func xaAirR5uaScanRpo(rpo any, blocks []any, vt any, invRf any, i32fM any, swM any, utM any) any {
 	if (rpo == nil) {
 		return []any{swM, utM}
@@ -6462,11 +6458,24 @@ func xaAirOptR5PostFn(fn any) any {
 		f2 := xaAirOptLCfgDce(xaAirOptR5StrideBceFn(f1c))
 		f3 := xaAirOptR5UnboxBitsLhFn(f2)
 		f4 := xaAirOptR5UnboxAffineIvFn(f3)
-		f5 := xaAirOptR5I32RangeFuseFn(f4)
+		f4b := func() any {
+			if (alEq(f4, f3) && alEq(f3, f2)) {
+				return f4
+			} else {
+				u := xaAirOptR5UntagAffineFn(f4)
+				if alEq(u, f4) {
+					return f4
+				} else {
+					return xaAirOptLCfgDce(xaAirOptR3WinGuardFn(xaAirOptR4I32Sar3Fn(xaAirR2jLoop(u, 16))))
+				}
+			}
+		}()
+		f5 := xaAirOptR5I32RangeFuseFn(f4b)
 		f6 := xaAirOptR5CastAddrFn(f5)
 		f7 := xaAirOptR5SinkColdUseFn(f6)
 		f8 := xaAirOptR7FuseBitmaskOrFn(f7)
-		return f8
+		f9 := xaAirOptR6PostFn(f8)
+		return f9
 	}
 }
 
@@ -6475,7 +6484,6 @@ func xaAirOptR5PostFn(fn any) any {
 // header-safe `ret0` module-local functions (`lp-m` from `xa-air-r3lp-collect`) AND across join-block phis
 // (fixing tailcall-inlined call dsts like `_tc_r44` and join phis like `mr_82` that lost `(kind i32-vec)` + `(len-is 128)`!),
 // then re-runs `vec-len-opt` + `stride-bce` on any updated function!
-// local
 func xaAirR6mKindFact(fs any) any {
 	if (fs == nil) {
 		return nil
@@ -7885,11 +7893,9 @@ func xaAirOptR5PostMod(fns any) any {
 	ptwM := xaAirR3PtwTwinsMap(fns)
 	bad0 := alTail(xaAirR3lpScanCFns(fns, map[any]any{}, map[any]any{}))
 	lpM := xaAirR3lpCollect(fns, ptwM, bad0, map[any]any{}, 6)
-	if (alLen(lpM) == 0) {
-		return fns
-	} else {
-		return xaAirR6mRounds(fns, ptwM, lpM, xaAirR7mDeadPtwMap(fns, ptwM), 4)
-	}
+	deadM := xaAirR7mDeadPtwMap(fns, ptwM)
+	f1 := func() any { if (alLen(lpM) == 0) { return fns }; return xaAirR6mRounds(fns, ptwM, lpM, deadM, 4) }()
+	return xaAirOptR9PropArgLenFns(f1, ptwM, deadM)
 }
 
 // True when terminator `(top tas)` is a non-user trap (runtime guard, not an explicit `(error ...)` backtrace site).

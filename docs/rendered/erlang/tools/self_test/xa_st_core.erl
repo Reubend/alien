@@ -1107,6 +1107,7 @@ xat_compiler_modules() ->
         "xa_air_opt_r3",
         "xa_air_opt_r4",
         "xa_air_opt_r5",
+        "xa_air_opt_r6",
         "xa_comp_o2_noalloc",
         "xa_comp_caps",
         "xa_comp_caps_check",

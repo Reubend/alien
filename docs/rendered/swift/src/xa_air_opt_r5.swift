@@ -16,7 +16,7 @@ private func xaAirR5ResolveSub(_ op: Any?, _ subM: Any?, _ fuel: Int64) -> Any? 
 }
 
 /// Apply `sub-m` across all instructions and terminators of `blocks`.
-private func xaAirR5SubBlks(_ blocks: [Any], _ b: Int64, _ nb: Int64, _ subM: Any?, _ acc: Any?) -> Any? {
+func xaAirR5SubBlks(_ blocks: [Any], _ b: Int64, _ nb: Int64, _ subM: Any?, _ acc: Any?) -> Any? {
     if b >= nb {
         return xaAirListToVec(reverse(acc))
     } else {
@@ -232,7 +232,7 @@ private func xaAirR5caDbPs(_ ps: Any?, _ b: Int64, _ m: Any?) -> Any? {
     }
 }
 
-private func xaAirR5caDefBlks(_ blks: [Any], _ b: Int64, _ nb: Int64, _ m: Any?) -> Any? {
+func xaAirR5caDefBlks(_ blks: [Any], _ b: Int64, _ nb: Int64, _ m: Any?) -> Any? {
     if b >= nb {
         return m
     } else {
@@ -612,7 +612,7 @@ private func xaAirR5uaRfFacts(_ fs: Any?, _ hf: Any?, _ hr: Any?) -> Any? {
 }
 
 /// True when block `tbid`'s param `pnm` at index `pidx` is passed ONLY `init-var` or `pnm` itself on every edge into `tbid`!
-private func xaAirR5uaParamAliasOf(_ blks: [Any], _ b: Int64, _ nb: Int64, _ tnm: Any?, _ pidx: Int64, _ pnm: Any?, _ initVar: Any?) -> Any? {
+func xaAirR5uaParamAliasOf(_ blks: [Any], _ b: Int64, _ nb: Int64, _ tnm: Any?, _ pidx: Int64, _ pnm: Any?, _ initVar: Any?) -> Any? {
     if b >= nb {
         return true
     } else {
@@ -1028,7 +1028,7 @@ private func xaAirR5uaScanIv(_ vt: Any?, _ iv: [Any], _ i: Int64, _ n: Int64, _ 
     }
 }
 
-private func xaAirR5uaScanRpo(_ rpo: Any?, _ blocks: [Any], _ vt: Any?, _ invRf: Any?, _ i32fM: Any?, _ swM: Any?, _ utM: Any?) -> Any? {
+func xaAirR5uaScanRpo(_ rpo: Any?, _ blocks: [Any], _ vt: Any?, _ invRf: Any?, _ i32fM: Any?, _ swM: Any?, _ utM: Any?) -> Any? {
     if rpo == nil {
         return [swM, utM]
     } else {
@@ -5231,11 +5231,24 @@ func xaAirOptR5PostFn(_ fn: Any?) -> Any? {
         let f2 = xaAirOptLCfgDce(xaAirOptR5StrideBceFn(f1c))
         let f3 = xaAirOptR5UnboxBitsLhFn(f2)
         let f4 = xaAirOptR5UnboxAffineIvFn(f3)
-        let f5 = xaAirOptR5I32RangeFuseFn(f4)
+        let f4b = ({
+            if (f4 == f3 && f3 == f2) {
+                return f4
+            } else {
+                let u = xaAirOptR5UntagAffineFn(f4)
+                if u == f4 {
+                    return f4
+                } else {
+                    return xaAirOptLCfgDce(xaAirOptR3WinGuardFn(xaAirOptR4I32Sar3Fn(xaAirR2jLoop(u, 16))))
+                }
+            }
+        }())
+        let f5 = xaAirOptR5I32RangeFuseFn(f4b)
         let f6 = xaAirOptR5CastAddrFn(f5)
         let f7 = xaAirOptR5SinkColdUseFn(f6)
         let f8 = xaAirOptR7FuseBitmaskOrFn(f7)
-        return f8
+        let f9 = xaAirOptR6PostFn(f8)
+        return f9
     }
 }
 
@@ -5244,7 +5257,7 @@ func xaAirOptR5PostFn(_ fn: Any?) -> Any? {
 /// header-safe `ret0` module-local functions (`lp-m` from `xa-air-r3lp-collect`) AND across join-block phis
 /// (fixing tailcall-inlined call dsts like `_tc_r44` and join phis like `mr_82` that lost `(kind i32-vec)` + `(len-is 128)`!),
 /// then re-runs `vec-len-opt` + `stride-bce` on any updated function!
-private func xaAirR6mKindFact(_ fs: Any?) -> Any? {
+func xaAirR6mKindFact(_ fs: Any?) -> Any? {
     if fs == nil {
         return nil
     } else if (pairp(fs.0) &&
@@ -6356,11 +6369,9 @@ func xaAirOptR5PostMod(_ fns: Any?) -> Any? {
     let ptwM = xaAirR3PtwTwinsMap(fns)
     let bad0 = (xaAirR3lpScanCFns(fns, [:], [:])).1
     let lpM = xaAirR3lpCollect(fns, ptwM, bad0, [:], 6)
-    if Int64(lpM.count) == 0 {
-        return fns
-    } else {
-        return xaAirR6mRounds(fns, ptwM, lpM, xaAirR7mDeadPtwMap(fns, ptwM), 4)
-    }
+    let deadM = xaAirR7mDeadPtwMap(fns, ptwM)
+    let f1 = (Int64(lpM.count) == 0 ? fns : xaAirR6mRounds(fns, ptwM, lpM, deadM, 4))
+    return xaAirOptR9PropArgLenFns(f1, ptwM, deadM)
 }
 
 /// True when terminator `(top tas)` is a non-user trap (runtime guard, not an explicit `(error ...)` backtrace site).

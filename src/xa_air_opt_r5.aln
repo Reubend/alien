@@ -20,7 +20,7 @@
       (if (has sub-m v) (xa-air-r5-resolve-sub (get sub-m v) sub-m (fx- fuel 1)) op))))
 
 ;; Apply `sub-m` across all instructions and terminators of `blocks`.
-(def- xa-air-r5-sub-blks ((blocks vec) (b i64) (nb i64) sub-m acc)
+(def xa-air-r5-sub-blks ((blocks vec) (b i64) (nb i64) sub-m acc)
   (if (fx>= b nb) (xa-air-list-to-vec (reverse acc))
     (let* ((blk (vec-ref blocks b)) (tm (xa-air-blk-term blk))
            (iv1 (xa-air-r2rl-sub-insts (xa-air-blk-insts blk) sub-m))
@@ -127,7 +127,7 @@
 (def- xa-air-r5ca-db-ps (ps (b i64) m)
   (if (null ps) m (xa-air-r5ca-db-ps (cdr ps) b (put m (xa-air-v-param-name (car ps)) b))))
 
-(def- xa-air-r5ca-def-blks ((blks vec) (b i64) (nb i64) m)
+(def xa-air-r5ca-def-blks ((blks vec) (b i64) (nb i64) m)
   (if (fx>= b nb) m
     (let* ((blk (vec-ref blks b)) (m1 (xa-air-r5ca-db-ps (xa-air-blk-params blk) b m)))
       (xa-air-r5ca-def-blks blks (fx+ b 1) nb
@@ -247,7 +247,7 @@
     (t (xa-air-r5ua-rf-facts (cdr fs) hf hr))))
 
 ;; True when block `tbid`'s param `pnm` at index `pidx` is passed ONLY `init-var` or `pnm` itself on every edge into `tbid`!
-(def- xa-air-r5ua-param-alias-of ((blks vec) (b i64) (nb i64) tnm (pidx i64) pnm init-var)
+(def xa-air-r5ua-param-alias-of ((blks vec) (b i64) (nb i64) tnm (pidx i64) pnm init-var)
   (if (fx>= b nb) t
     (let ((tm (xa-air-blk-term (vec-ref blks b))))
       (if (or (null tm) (xa-air-r5ua-ops-alias-p (xa-air-term-args tm) tnm pidx pnm init-var))
@@ -451,7 +451,7 @@
              (xa-air-r5ua-scan-iv vt iv (fx+ i 1) n inv-rf i32f-m sw-m ut-m))))
         (t (xa-air-r5ua-scan-iv vt iv (fx+ i 1) n inv-rf i32f-m sw-m ut-m))))))
 
-(def- xa-air-r5ua-scan-rpo (rpo (blocks vec) vt inv-rf i32f-m sw-m ut-m)
+(def xa-air-r5ua-scan-rpo (rpo (blocks vec) vt inv-rf i32f-m sw-m ut-m)
   (if (null rpo) (list sw-m ut-m)
     (let* ((iv (xa-air-blk-insts (vec-ref blocks (car rpo))))
            (r (xa-air-r5ua-scan-iv vt iv 0 (vec-len iv) inv-rf i32f-m sw-m ut-m)))
@@ -2332,18 +2332,24 @@
            (f2 (xa-air-opt-l-cfg-dce (xa-air-opt-r5-stride-bce-fn f1c)))
            (f3 (xa-air-opt-r5-unbox-bits-lh-fn f2))
            (f4 (xa-air-opt-r5-unbox-affine-iv-fn f3))
-           (f5 (xa-air-opt-r5-i32-range-fuse-fn f4))
+           (f4b (if (and (eq f4 f3) (eq f3 f2)) f4
+                  (let ((u (xa-air-opt-r5-untag-affine-fn f4)))
+                    (if (eq u f4) f4
+                      (xa-air-opt-l-cfg-dce
+                        (xa-air-opt-r3-win-guard-fn (xa-air-opt-r4-i32-sar3-fn (xa-air-r2j-loop u 16))))))))
+           (f5 (xa-air-opt-r5-i32-range-fuse-fn f4b))
            (f6 (xa-air-opt-r5-cast-addr-fn f5))
            (f7 (xa-air-opt-r5-sink-cold-use-fn f6))
-           (f8 (xa-air-opt-r7-fuse-bitmask-or-fn f7)))
-      f8)))
+           (f8 (xa-air-opt-r7-fuse-bitmask-or-fn f7))
+           (f9 (xa-air-opt-r6-post-fn f8)))
+      f9)))
 
 ;; R6-4M: Post-inline module-wide fixed-typed-vector `(kind K)` & `(len-is N)` return-0 propagation!
 ;; Propagates `(kind i32-vec/i64-vec/f64-vec/f32-vec)` + `(len-is N)` across direct calls to proven
 ;; header-safe `ret0` module-local functions (`lp-m` from `xa-air-r3lp-collect`) AND across join-block phis
 ;; (fixing tailcall-inlined call dsts like `_tc_r44` and join phis like `mr_82` that lost `(kind i32-vec)` + `(len-is 128)`!),
 ;; then re-runs `vec-len-opt` + `stride-bce` on any updated function!
-(def- xa-air-r6m-kind-fact (fs)
+(def xa-air-r6m-kind-fact (fs)
   (cond
     ((null fs) nil)
     ((and (pairp (car fs)) (equal (str (car (car fs))) "kind") (pairp (cdr (car fs)))
@@ -2941,9 +2947,10 @@
 (def xa-air-opt-r5-post-mod (fns)
   (let* ((ptw-m (xa-air-r3-ptw-twins-map fns))
          (bad0 (cdr (xa-air-r3lp-scan-c-fns fns (map) (map))))
-         (lp-m (xa-air-r3lp-collect fns ptw-m bad0 (map) 6)))
-    (if (fx= (map-len lp-m) 0) fns
-      (xa-air-r6m-rounds fns ptw-m lp-m (xa-air-r7m-dead-ptw-map fns ptw-m) 4))))
+         (lp-m (xa-air-r3lp-collect fns ptw-m bad0 (map) 6))
+         (dead-m (xa-air-r7m-dead-ptw-map fns ptw-m))
+         (f1 (if (fx= (map-len lp-m) 0) fns (xa-air-r6m-rounds fns ptw-m lp-m dead-m 4))))
+    (xa-air-opt-r9-prop-arg-len-fns f1 ptw-m dead-m)))
 
 ;; True when terminator `(top tas)` is a non-user trap (runtime guard, not an explicit `(error ...)` backtrace site).
 (def xa-air-opt-nonuser-trap-p (top tas)

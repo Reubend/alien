@@ -16,7 +16,7 @@ private fun xaAirR5ResolveSub(op: Any?, subM: Any?, fuel: Long): Any? {
 }
 
 // Apply `sub-m` across all instructions and terminators of `blocks`.
-private fun xaAirR5SubBlks(blocks: List<Any?>, b: Long, nb: Long, subM: Any?, acc: Any?): Any? {
+fun xaAirR5SubBlks(blocks: List<Any?>, b: Long, nb: Long, subM: Any?, acc: Any?): Any? {
     if (b >= nb) {
         return xaAirListToVec(reverse(acc))
     } else {
@@ -255,7 +255,7 @@ private fun xaAirR5caDbPs(ps: Any?, b: Long, m: Any?): Any? {
     }
 }
 
-private fun xaAirR5caDefBlks(blks: List<Any?>, b: Long, nb: Long, m: Any?): Any? {
+fun xaAirR5caDefBlks(blks: List<Any?>, b: Long, nb: Long, m: Any?): Any? {
     if (b >= nb) {
         return m
     } else {
@@ -658,7 +658,7 @@ private fun xaAirR5uaRfFacts(fs: Any?, hf: Any?, hr: Any?): Any? {
 }
 
 // True when block `tbid`'s param `pnm` at index `pidx` is passed ONLY `init-var` or `pnm` itself on every edge into `tbid`!
-private fun xaAirR5uaParamAliasOf(blks: List<Any?>, b: Long, nb: Long, tnm: Any?, pidx: Long, pnm: Any?, initVar: Any?): Any? {
+fun xaAirR5uaParamAliasOf(blks: List<Any?>, b: Long, nb: Long, tnm: Any?, pidx: Long, pnm: Any?, initVar: Any?): Any? {
     if (b >= nb) {
         return true
     } else {
@@ -1113,7 +1113,7 @@ private fun xaAirR5uaScanIv(vt: Any?, iv: List<Any?>, i: Long, n: Long, invRf: A
     }
 }
 
-private fun xaAirR5uaScanRpo(rpo: Any?, blocks: List<Any?>, vt: Any?, invRf: Any?, i32fM: Any?, swM: Any?, utM: Any?): Any? {
+fun xaAirR5uaScanRpo(rpo: Any?, blocks: List<Any?>, vt: Any?, invRf: Any?, i32fM: Any?, swM: Any?, utM: Any?): Any? {
     if (rpo == null) {
         return listOf(swM, utM)
     } else {
@@ -5688,11 +5688,24 @@ fun xaAirOptR5PostFn(fn: Any?): Any? {
         val f2 = xaAirOptLCfgDce(xaAirOptR5StrideBceFn(f1c))
         val f3 = xaAirOptR5UnboxBitsLhFn(f2)
         val f4 = xaAirOptR5UnboxAffineIvFn(f3)
-        val f5 = xaAirOptR5I32RangeFuseFn(f4)
+        val f4b = run {
+            if (f4 == f3 && f3 == f2) {
+                f4
+            } else {
+                val u = xaAirOptR5UntagAffineFn(f4)
+                if (u == f4) {
+                    f4
+                } else {
+                    xaAirOptLCfgDce(xaAirOptR3WinGuardFn(xaAirOptR4I32Sar3Fn(xaAirR2jLoop(u, 16L))))
+                }
+            }
+        }
+        val f5 = xaAirOptR5I32RangeFuseFn(f4b)
         val f6 = xaAirOptR5CastAddrFn(f5)
         val f7 = xaAirOptR5SinkColdUseFn(f6)
         val f8 = xaAirOptR7FuseBitmaskOrFn(f7)
-        return f8
+        val f9 = xaAirOptR6PostFn(f8)
+        return f9
     }
 }
 
@@ -5701,7 +5714,7 @@ fun xaAirOptR5PostFn(fn: Any?): Any? {
 // header-safe `ret0` module-local functions (`lp-m` from `xa-air-r3lp-collect`) AND across join-block phis
 // (fixing tailcall-inlined call dsts like `_tc_r44` and join phis like `mr_82` that lost `(kind i32-vec)` + `(len-is 128)`!),
 // then re-runs `vec-len-opt` + `stride-bce` on any updated function!
-private fun xaAirR6mKindFact(fs: Any?): Any? {
+fun xaAirR6mKindFact(fs: Any?): Any? {
     when {
         fs == null -> {
             return null
@@ -6931,11 +6944,9 @@ fun xaAirOptR5PostMod(fns: Any?): Any? {
     val ptwM = xaAirR3PtwTwinsMap(fns)
     val bad0 = (xaAirR3lpScanCFns(fns, emptyMap(), emptyMap())).second
     val lpM = xaAirR3lpCollect(fns, ptwM, bad0, emptyMap(), 6L)
-    if (lpM.size == 0L) {
-        return fns
-    } else {
-        return xaAirR6mRounds(fns, ptwM, lpM, xaAirR7mDeadPtwMap(fns, ptwM), 4L)
-    }
+    val deadM = xaAirR7mDeadPtwMap(fns, ptwM)
+    val f1 = if (lpM.size == 0L) fns else xaAirR6mRounds(fns, ptwM, lpM, deadM, 4L)
+    return xaAirOptR9PropArgLenFns(f1, ptwM, deadM)
 }
 
 // True when terminator `(top tas)` is a non-user trap (runtime guard, not an explicit `(error ...)` backtrace site).

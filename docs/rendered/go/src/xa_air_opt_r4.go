@@ -7259,7 +7259,7 @@ func xaAirR4ufMapFns(fns any, ufM any, acc any) any {
 					map[any]any{},
 					xaAirFnAttrs(fn),
 				)
-				return xaAirOptLFnCore(xaAirOptRebuildFn(nf, b2))
+				return xaAirOptR6PostR4ufFn(xaAirOptLFnCore(xaAirOptRebuildFn(nf, b2)))
 			}
 		}()
 		blks2 := xaAirFnBlocks(f1)
@@ -7521,47 +7521,9 @@ func xaAirR7bmRounds(fn any, rem int64) any {
 				blk := alVecRef(blks, b)
 				iv0 := xaAirBlkInsts(blk)
 				n0 := alLen(iv0)
-				n1 := xaAirOptLoopFreshBlk("_r7bm_i_", "", 0, vt, map[any]any{})
-				tk1 := alPut(map[any]any{}, n1, true)
-				n2 := xaAirOptLoopFreshBlk("_r7bm_s_", "", 0, vt, tk1)
-				tk2 := alPut(tk1, n2, true)
-				n3 := xaAirOptLoopFreshBlk("_r7bm_b_", "", 0, vt, tk2)
-				tk3 := alPut(tk2, n3, true)
-				nc := xaAirOptLoopFreshBlk("_r7bm_c_", "", 0, vt, tk3)
-				addIs := []any{
-					xaAirMkInst(
-						[]any{[]any{n1, "i64"}},
-						"l.and",
-						[]any{[]any{alSym("var"), x}, []any{alSym("imm-i"), mAll}},
-						nil,
-						nil,
-						nil,
-					),
-					xaAirMkInst(
-						[]any{[]any{n2, "i64"}},
-						"l.shr",
-						[]any{[]any{alSym("imm-i"), lut}, []any{alSym("var"), n1}},
-						nil,
-						nil,
-						nil,
-					),
-					xaAirMkInst(
-						[]any{[]any{n3, "i64"}},
-						"l.and",
-						[]any{[]any{alSym("var"), n2}, []any{alSym("imm-i"), 1}},
-						nil,
-						nil,
-						nil,
-					),
-					xaAirMkInst(
-						[]any{[]any{nc, "b1"}},
-						"l.ne",
-						[]any{[]any{alSym("var"), n3}, []any{alSym("imm-i"), 0}},
-						nil,
-						nil,
-						nil,
-					),
-				}
+				em := xaAirR9bmEmit(x, mAll, lut, vt)
+				nc := alHead(em)
+				addIs := alTail(em)
 				niv := xaAirListToVec(xaAppendFast(reverse(xaAirOptGvnPrefix(iv0, 0, alWrap((n0 - 2)), nil)), addIs))
 				ntm := xaAirMkTerm(
 					"br",

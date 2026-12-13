@@ -5666,7 +5666,7 @@ def xa_air_r4uf_map_fns(fns, uf_m, acc):
                                                                                                         lambda b2:
                                                                                                             (
                                                                                                                 lambda nf:
-                                                                                                                    xa_air_opt_l_fn_core(xa_air_opt_rebuild_fn(nf, b2))
+                                                                                                                    xa_air_opt_r6_post_r4uf_fn(xa_air_opt_l_fn_core(xa_air_opt_rebuild_fn(nf, b2)))
                                                                                                             )(xa_air_mk_fn(
                                                                                                                     xa_air_fn_name(fn),
                                                                                                                     ps1,
@@ -5890,19 +5890,9 @@ def xa_air_r7bm_rounds(fn, rem: int):
                 blk = al_vec_ref(blks, b)
                 iv0 = xa_air_blk_insts(blk)
                 n0 = al_len(iv0)
-                n1 = xa_air_opt_loop_fresh_blk("_r7bm_i_", "", 0, vt, {})
-                tk1 = map_put({}, n1, True)
-                n2 = xa_air_opt_loop_fresh_blk("_r7bm_s_", "", 0, vt, tk1)
-                tk2 = map_put(tk1, n2, True)
-                n3 = xa_air_opt_loop_fresh_blk("_r7bm_b_", "", 0, vt, tk2)
-                tk3 = map_put(tk2, n3, True)
-                nc = xa_air_opt_loop_fresh_blk("_r7bm_c_", "", 0, vt, tk3)
-                add_is = [
-                    xa_air_mk_inst([[n1, "i64"]], "l.and", [[sym("var"), x], [sym("imm-i"), m_all]], None, None, None),
-                    xa_air_mk_inst([[n2, "i64"]], "l.shr", [[sym("imm-i"), lut], [sym("var"), n1]], None, None, None),
-                    xa_air_mk_inst([[n3, "i64"]], "l.and", [[sym("var"), n2], [sym("imm-i"), 1]], None, None, None),
-                    xa_air_mk_inst([[nc, "b1"]], "l.ne", [[sym("var"), n3], [sym("imm-i"), 0]], None, None, None)
-                ]
+                em = xa_air_r9bm_emit(x, m_all, lut, vt)
+                nc = head(em)
+                add_is = tail(em)
                 niv = xa_air_list_to_vec(xa_append_fast(reverse(xa_air_opt_gvn_prefix(iv0, 0, al_wrap((n0 - 2)), None)), add_is))
                 ntm = xa_air_mk_term("br", [[sym("var"), nc], t_ref, f_ref], xa_air_term_src(xa_air_blk_term(blk)), None)
                 nbk = xa_air_mk_blk(b, xa_air_blk_name(blk), xa_air_blk_params(blk), niv, ntm, xa_air_blk_attrs(blk))

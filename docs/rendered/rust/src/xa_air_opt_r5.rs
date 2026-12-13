@@ -36,8 +36,7 @@ fn xa_air_r5_resolve_sub(op: Val, sub_m: Val, fuel: i64) -> Val {
 }
 
 /// Apply `sub-m` across all instructions and terminators of `blocks`.
-// local
-fn xa_air_r5_sub_blks(blocks: Vec<Val>, b: i64, nb: i64, sub_m: Val, acc: Val) -> Val {
+pub fn xa_air_r5_sub_blks(blocks: Vec<Val>, b: i64, nb: i64, sub_m: Val, acc: Val) -> Val {
     if (b >= nb) {
         xa_air_list_to_vec(reverse(acc))
     } else {
@@ -296,8 +295,7 @@ fn xa_air_r5ca_db_ps(ps: Val, b: i64, m: Val) -> Val {
     }
 }
 
-// local
-fn xa_air_r5ca_def_blks(blks: Vec<Val>, b: i64, nb: i64, m: Val) -> Val {
+pub fn xa_air_r5ca_def_blks(blks: Vec<Val>, b: i64, nb: i64, m: Val) -> Val {
     if (b >= nb) {
         m
     } else {
@@ -556,8 +554,7 @@ fn xa_air_r5ua_rf_facts(fs: Val, hf: Val, hr: Val) -> Val {
 }
 
 /// True when block `tbid`'s param `pnm` at index `pidx` is passed ONLY `init-var` or `pnm` itself on every edge into `tbid`!
-// local
-fn xa_air_r5ua_param_alias_of(blks: Vec<Val>, b: i64, nb: i64, tnm: Val, pidx: i64, pnm: Val, init_var: Val) -> Val {
+pub fn xa_air_r5ua_param_alias_of(blks: Vec<Val>, b: i64, nb: i64, tnm: Val, pidx: i64, pnm: Val, init_var: Val) -> Val {
     if (b >= nb) {
         true
     } else {
@@ -958,8 +955,7 @@ fn xa_air_r5ua_scan_iv(vt: Val, iv: Vec<Val>, i: i64, n: i64, inv_rf: Val, i32f_
     }
 }
 
-// local
-fn xa_air_r5ua_scan_rpo(rpo: Val, blocks: Vec<Val>, vt: Val, inv_rf: Val, i32f_m: Val, sw_m: Val, ut_m: Val) -> Val {
+pub fn xa_air_r5ua_scan_rpo(rpo: Val, blocks: Vec<Val>, vt: Val, inv_rf: Val, i32f_m: Val, sw_m: Val, ut_m: Val) -> Val {
     if rpo.is_none() {
         vec![sw_m, ut_m]
     } else {
@@ -5107,11 +5103,24 @@ pub fn xa_air_opt_r5_post_fn(fn_: Val) -> Val {
         let f2 = xa_air_opt_l_cfg_dce(xa_air_opt_r5_stride_bce_fn(f1c));
         let f3 = xa_air_opt_r5_unbox_bits_lh_fn(f2);
         let f4 = xa_air_opt_r5_unbox_affine_iv_fn(f3);
-        let f5 = xa_air_opt_r5_i32_range_fuse_fn(f4);
+        let f4b = if (al_eq(f4, f3) && al_eq(f3, f2)) {
+            f4
+        } else {
+            {
+                let u = xa_air_opt_r5_untag_affine_fn(f4);
+                if al_eq(u, f4) {
+                    f4
+                } else {
+                    xa_air_opt_l_cfg_dce(xa_air_opt_r3_win_guard_fn(xa_air_opt_r4_i32_sar3_fn(xa_air_r2j_loop(u, 16))))
+                }
+            }
+        };
+        let f5 = xa_air_opt_r5_i32_range_fuse_fn(f4b);
         let f6 = xa_air_opt_r5_cast_addr_fn(f5);
         let f7 = xa_air_opt_r5_sink_cold_use_fn(f6);
         let f8 = xa_air_opt_r7_fuse_bitmask_or_fn(f7);
-        f8
+        let f9 = xa_air_opt_r6_post_fn(f8);
+        f9
     }
 }
 
@@ -5120,8 +5129,7 @@ pub fn xa_air_opt_r5_post_fn(fn_: Val) -> Val {
 /// header-safe `ret0` module-local functions (`lp-m` from `xa-air-r3lp-collect`) AND across join-block phis
 /// (fixing tailcall-inlined call dsts like `_tc_r44` and join phis like `mr_82` that lost `(kind i32-vec)` + `(len-is 128)`!),
 /// then re-runs `vec-len-opt` + `stride-bce` on any updated function!
-// local
-fn xa_air_r6m_kind_fact(fs: Val) -> Val {
+pub fn xa_air_r6m_kind_fact(fs: Val) -> Val {
     if fs.is_none() {
         None
     } else if (pairp(head(fs)) &&
@@ -6461,11 +6469,9 @@ pub fn xa_air_opt_r5_post_mod(fns: Val) -> Val {
     let ptw_m = xa_air_r3_ptw_twins_map(fns);
     let bad0 = tail(xa_air_r3lp_scan_c_fns(fns, HashMap::new(), HashMap::new()));
     let lp_m = xa_air_r3lp_collect(fns, ptw_m, bad0, HashMap::new(), 6);
-    if (lp_m.len() == 0) {
-        fns
-    } else {
-        xa_air_r6m_rounds(fns, ptw_m, lp_m, xa_air_r7m_dead_ptw_map(fns, ptw_m), 4)
-    }
+    let dead_m = xa_air_r7m_dead_ptw_map(fns, ptw_m);
+    let f1 = (if (lp_m.len() == 0) { fns } else { xa_air_r6m_rounds(fns, ptw_m, lp_m, dead_m, 4) });
+    xa_air_opt_r9_prop_arg_len_fns(f1, ptw_m, dead_m)
 }
 
 /// True when terminator `(top tas)` is a non-user trap (runtime guard, not an explicit `(error ...)` backtrace site).

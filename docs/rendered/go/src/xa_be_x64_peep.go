@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 99 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 101 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -4558,13 +4558,29 @@ func xaBeX64PpTryR2Ex(ins any, r1 any, ltM any, refM any, noMvRetP any) any {
 		return alCons([]any{ins}, alTail(r1))
 	} else if (((op == 120) || ((op == 145) && (nth(1, ins) == 32))) &&
 		pairp(r1) &&
-		(alHead(alHead(r1)) == 145) &&
-		(nth(1, alHead(r1)) == 32) &&
 		alTruthy(func() any {
 			d := func() any { if (op == 120) { return nth(1, ins) }; return nth(2, ins) }()
-			return (nth(3, alHead(r1)) == d)
+			return (((alHead(alHead(r1)) == 145) && (nth(1, alHead(r1)) == 32) && (nth(3, alHead(r1)) == d)) ||
+				(((alHead(alHead(r1)) == 3) || (alHead(alHead(r1)) == 136)) &&
+					pairp(alTail(r1)) &&
+					(alHead(alHead(alTail(r1))) == 145) &&
+					(nth(1, alHead(alTail(r1))) == 32) &&
+					(nth(3, alHead(alTail(r1))) == d)))
 		}())) {
-		return xaBeX64PpTryFoldSext32After(ins, alHead(r1), alTail(r1), ltM, noMvRetP)
+		d := func() any { if (op == 120) { return nth(1, ins) }; return nth(2, ins) }()
+		if (alHead(alHead(r1)) == 145) {
+			return xaBeX64PpTryFoldSext32After(ins, alHead(r1), alTail(r1), ltM, noMvRetP)
+		} else {
+			st := alHead(r1)
+			nx := alHead(alTail(r1))
+			d2 := nth(2, nx)
+			r3 := alTail(alTail(r1))
+			if (d2 == d) {
+				return alCons([]any{st, ins}, r3)
+			} else {
+				return alCons([]any{[]any{1, d2, d}, st, ins}, r3)
+			}
+		}
 	} else if ((op == 135) &&
 		pairp(r1) &&
 		alEqual(alHead(r1), []any{145, 32, nth(1, ins), nth(1, ins)}) &&
@@ -4676,6 +4692,42 @@ func xaBeX64PpTryR2Ex(ins any, r1 any, ltM any, refM any, noMvRetP any) any {
 		dst := nth(1, alHead(alTail(alTail(r4))))
 		r8 := alTail(alTail(alTail(alTail(r4))))
 		return alCons([]any{[]any{76, "s", dst, x}, []any{61, dst}, []any{1, dst, x}}, r8)
+	} else if ((op == 14) &&
+		(!(nth(1, ins) == nth(2, ins))) &&
+		(!(nth(2, ins) == 4)) &&
+		(nth(3, ins) >= -268435456) &&
+		(nth(3, ins) <= 268435455)) {
+		return xaBeX64PpTryLeaSib(ins, r1)
+	} else if ((op == 1) &&
+		(!(nth(1, ins) == nth(2, ins))) &&
+		pairp(r1) &&
+		alTruthy(func() any {
+			nx := alHead(r1)
+			nop := alHead(alHead(r1))
+			d := nth(1, ins)
+			return alAnd(
+				(((nop == 22) && ((nth(1, nx) == d) || (nth(2, nx) == d))) ||
+					((nop == 10) && (nth(1, nx) == d))),
+				func() any {
+					return xaBeX64PpR2DeadSrP(d, alTail(r1), ltM, noMvRetP, 96)
+				},
+			)
+		}())) {
+		d := nth(1, ins)
+		s := nth(2, ins)
+		nx := alHead(r1)
+		nop := alHead(nx)
+		if (nop == 10) {
+			return alCons([]any{[]any{10, s, nth(2, nx)}}, alTail(r1))
+		} else {
+			return alCons([]any{
+				[]any{
+					22,
+					func() any { if (nth(1, nx) == d) { return s }; return nth(1, nx) }(),
+					func() any { if (nth(2, nx) == d) { return s }; return nth(2, nx) }(),
+				},
+			}, alTail(r1))
+		}
 	} else if ((op == 140) &&
 		alTruthy(xaBeX64InvertibleCcP(nth(1, ins))) &&
 		pairp(r1) &&
@@ -5203,14 +5255,89 @@ func xaBeX64PpTryFoldSext32After(ins any, nx any, r2 any, ltM any, noMvRetP any)
 		alTruthy(xaBeX64PpR2DeadSrP(d2, alTail(r2), ltM, noMvRetP, 40))) {
 		return alCons([]any{[]any{10, d, nth(2, alHead(r2))}, ins}, alTail(r2))
 	} else if (pairp(r2) &&
-		(alHead(alHead(r2)) == 26) &&
+		(alHead(alHead(r2)) == 22) &&
 		((nth(1, alHead(r2)) == d2) || (nth(2, alHead(r2)) == d2)) &&
-		alTruthy(xaBeX64PpR2DeadSrP(d2, alTail(r2), ltM, noMvRetP, 40))) {
+		alTruthy(xaBeX64PpR2DeadSrP(d2, alTail(r2), ltM, noMvRetP, 96))) {
 		c1 := func() any { if (nth(1, alHead(r2)) == d2) { return d }; return nth(1, alHead(r2)) }()
 		c2 := func() any { if (nth(2, alHead(r2)) == d2) { return d }; return nth(2, alHead(r2)) }()
-		return alCons([]any{[]any{26, c1, c2}, ins}, alTail(r2))
+		return alCons([]any{[]any{22, c1, c2}, ins}, alTail(r2))
 	} else {
 		return alCons([]any{[]any{1, d2, d}, ins}, r2)
+	}
+}
+
+// Rule (20) helper: rewrite SIB load/store `m` replacing index `idx` with `base` and displacement `disp + K*S` when
+// `disp2` fits in signed 32-bit `[-2147483648, 2147483647]`. Returns rewritten instruction or `nil`.
+// local
+func xaBeX64PpLeaSibRw(idx int64, base int64, k int64, m any) any {
+	op := alHead(m)
+	if (((op == 40) || (op == 42) || (op == 44) || (op == 120)) && (nth(3, m) == idx)) {
+		sc := func() any {
+			if (op == 40) {
+				return 1
+			} else if (op == 44) {
+				return 8
+			} else {
+				return 4
+			}
+		}()
+		d2 := alWrap((xaIdxDisp(m) + alWrap((k * sc))))
+		if ((d2 >= -2147483648) && (d2 <= 2147483647)) {
+			return []any{op, nth(1, m), nth(2, m), base, d2}
+		} else {
+			return nil
+		}
+	} else if (((op == 41) || (op == 43) || (op == 45)) && (nth(2, m) == idx)) {
+		sc := func() any {
+			if (op == 41) {
+				return 1
+			} else if (op == 45) {
+				return 8
+			} else {
+				return 4
+			}
+		}()
+		d2 := alWrap((xaIdxDisp(m) + alWrap((k * sc))))
+		if ((d2 >= -2147483648) && (d2 <= 2147483647)) {
+			return []any{op, nth(1, m), base, nth(3, m), d2}
+		} else {
+			return nil
+		}
+	} else {
+		return nil
+	}
+}
+
+// local
+func xaBeX64PpTryLeaSib(ins any, r1 any) any {
+	if (r1 == nil) {
+		return nil
+	} else {
+		idx := nth(1, ins)
+		base := nth(2, ins)
+		k := nth(3, ins)
+		rw0 := xaBeX64PpLeaSibRw(idx, base, k, alHead(r1))
+		if (!(rw0 == nil)) {
+			return alCons([]any{rw0, ins}, alTail(r1))
+		} else if (alTruthy(func() any {
+				c0 := alHead(alHead(r1))
+				return ((c0 == 10) || (c0 == 22) || (c0 == 13) || (c0 == 28))
+			}()) &&
+			pairp(alTail(r1)) &&
+			alTruthy(func() any {
+				b0 := alHead(alHead(alTail(r1)))
+				return ((b0 == 5) || (b0 == 6))
+			}()) &&
+			pairp(alTail(alTail(r1)))) {
+			rw2 := xaBeX64PpLeaSibRw(idx, base, k, alHead(alTail(alTail(r1))))
+			if (!(rw2 == nil)) {
+				return alCons([]any{rw2, alHead(alTail(r1)), alHead(r1), ins}, alTail(alTail(alTail(r1))))
+			} else {
+				return nil
+			}
+		} else {
+			return nil
+		}
 	}
 }
 
