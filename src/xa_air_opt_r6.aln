@@ -97,14 +97,35 @@
          (xa-air-r9td-mark-ext-args (cons (nth 2 a) (cdr as)) b db-m ext-m))
         (t (xa-air-r9td-mark-ext-args (cdr as) b db-m ext-m))))))
 
+;; Mark defining blocks of any SSA names referenced inside fact S-exprs (`len-of`, `len-lin`, etc.) when `db != b`.
+(def- xa-air-r9td-mark-ext-facts (stk (b i64) db-m ext-m)
+  (if (null stk) ext-m
+    (let ((x (car stk)) (r (cdr stk)))
+      (cond
+        ((or (stringp x) (and (symbolp x) (not (null x))))
+         (let ((db (get db-m (if (stringp x) x (str x)))))
+           (xa-air-r9td-mark-ext-facts r b db-m (if (and (not (null db)) (not (fx= db b))) (put ext-m db t) ext-m))))
+        ((pairp x) (xa-air-r9td-mark-ext-facts (cons (car x) (cons (cdr x) r)) b db-m ext-m))
+        (t (xa-air-r9td-mark-ext-facts r b db-m ext-m))))))
+
+;; Mark defining blocks of any SSA names referenced inside block-parameter facts of block `b`.
+(def- xa-air-r9td-mark-ext-pfacts (ps (b i64) db-m ext-m)
+  (if (null ps) ext-m
+    (xa-air-r9td-mark-ext-pfacts (cdr ps) b db-m
+      (xa-air-r9td-mark-ext-facts (xa-air-v-param-facts (car ps)) b db-m ext-m))))
+
 (def- xa-air-r9td-mark-ext-iv ((iv vec) (i i64) (n i64) (b i64) db-m ext-m)
   (if (fx>= i n) ext-m
-    (xa-air-r9td-mark-ext-iv iv (fx+ i 1) n b db-m (xa-air-r9td-mark-ext-args (xa-air-inst-args (vec-ref iv i)) b db-m ext-m))))
+    (let* ((ins (vec-ref iv i))
+           (e1 (xa-air-r9td-mark-ext-args (xa-air-inst-args ins) b db-m ext-m))
+           (e2 (xa-air-r9td-mark-ext-facts (xa-air-inst-facts ins) b db-m e1)))
+      (xa-air-r9td-mark-ext-iv iv (fx+ i 1) n b db-m e2))))
 
 (def- xa-air-r9td-ext-blks ((blks vec) (b i64) (nb i64) db-m ext-m)
   (if (fx>= b nb) ext-m
     (let* ((blk (vec-ref blks b)) (iv (xa-air-blk-insts blk))
-           (e1 (xa-air-r9td-mark-ext-iv iv 0 (vec-len iv) b db-m ext-m))
+           (e0 (xa-air-r9td-mark-ext-pfacts (xa-air-blk-params blk) b db-m ext-m))
+           (e1 (xa-air-r9td-mark-ext-iv iv 0 (vec-len iv) b db-m e0))
            (tm (xa-air-blk-term blk))
            (e2 (if (null tm) e1 (xa-air-r9td-mark-ext-args (xa-air-term-args tm) b db-m e1))))
       (xa-air-r9td-ext-blks blks (fx+ b 1) nb db-m e2))))
@@ -1780,8 +1801,8 @@
 ;;   `(p val)` (empty facts, facts-clean) whose SOLE use is `vb = (l.val.bits p)` (`uc[vb] == 1`)
 ;;   tested SOLELY by `c = (l.eq|l.ne vb (i 7))`, when EVERY incoming edge passes either `(h.const nil)`,
 ;;   a non-nil `(h.const t / (i K))`, or `(l.select cond non-nil nil)` / `(l.select cond nil non-nil)`:
-;;   replaces `(p val)` with `(p_nil i64)` (`1` = nil, `0` = non-nil) and rewrites `(l.eq|l.ne vb 7)`
-;;   to `(l.eq|l.ne p_nil 1)` — eliminating global `t` symbol loads and `val` `l.select` boxing!
+;;   replaces `(p val)` with `(p_nil i64)` (`0` = nil, `1` = non-nil) and rewrites `(l.eq|l.ne vb 7)`
+;;   to `(l.eq|l.ne p_nil 0)`, eliminating global `t` symbol loads and `val` `l.select` boxing!
 ;; ============================================================================
 
 ;; Classify `h.const` vars by truthiness: `nil -> 0`, `t` or `(i K)` -> `1`!
@@ -2917,3 +2938,26 @@
     (if (eq u fn) fn
       (xa-air-opt-l-cfg-dce
         (xa-air-opt-r3-win-guard-fn (xa-air-opt-r4-i32-sar3-fn (xa-air-r2j-loop u 16)))))))
+
+;; Apply `xa-air-opt-r6-post-fn` to each function in `fns` (used by `xa-air-opt-r6-post-air-str`).
+(def- xa-air-opt-r6-post-fns (fns acc)
+  (if (null fns) (reverse acc)
+    (xa-air-opt-r6-post-fns (cdr fns) (cons (xa-air-opt-r6-post-fn (car fns)) acc))))
+
+;; Parse an AIR-L module string, run `xa-air-opt-r6-post-fn` on every function, and return the printed AIR-L text.
+(def xa-air-opt-r6-post-air-str (src)
+  (let ((pr (xa-air-parse-str src)))
+    (if (xa-air-err-p pr)
+      (cat "ERR:" (str (cdr pr)))
+      (let* ((m (cdr pr))
+             (fns1 (xa-air-opt-r6-post-fns (xa-air-mod-funcs m) nil)))
+        (xa-air-print-mod (xa-air-mk-mod (xa-air-mod-name m) (xa-air-mod-data m) fns1 (xa-air-mod-attrs m)))))))
+
+;; Parse an AIR-L module string, run `xa-air-opt-r10-post-mod-fns` on its functions, and return the printed AIR-L text.
+(def xa-air-opt-r10-post-air-str (src)
+  (let ((pr (xa-air-parse-str src)))
+    (if (xa-air-err-p pr)
+      (cat "ERR:" (str (cdr pr)))
+      (let* ((m (cdr pr))
+             (fns1 (xa-air-opt-r10-post-mod-fns (xa-air-mod-funcs m) nil)))
+        (xa-air-print-mod (xa-air-mk-mod (xa-air-mod-name m) (xa-air-mod-data m) fns1 (xa-air-mod-attrs m)))))))
