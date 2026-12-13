@@ -324,7 +324,7 @@
   (def decode-unwind-info ((xdata str) (xoff i64)) -> (res/Result CoffUnwindInfo str)
     (let ((xlen (len xdata)))
       (cond
-        ((or (fx< xoff 0) (not (fx= (fxand xoff 3) 0)) (fx> (fx+ xoff 4) xlen))
+        ((or (fx< xoff 0) (not (fx= (fxand xoff 3) 0)) (fx> xoff xlen) (fx> 4 (fx- xlen xoff)))
          (res/Err (cat "x64_obj_coff_dec: unaligned or OOB UNWIND_INFO offset " (str xoff))))
         (t
          (let* ((vf (byte xdata xoff))
@@ -337,7 +337,7 @@
                 (foff (fxand (fxshr frfo 4) 15))
                 (padded-slots (if (fx= (fxand ccnt 1) 1) (fx+ ccnt 1) ccnt))
                 (tot (fx+ 4 (fx* padded-slots 2))))
-           (if (fx> (fx+ xoff tot) xlen)
+           (if (fx> tot (fx- xlen xoff))
              (res/Err (cat "x64_obj_coff_dec: UNWIND_INFO codes exceed .xdata at " (str xoff)))
              (match (parse-unwind-ops xdata (fx+ xoff 4) ccnt nil)
                ((res/Err m) (res/Err m))

@@ -585,6 +585,21 @@
          (any-has (sc/program-violations p-cross) "unguarded write to cyclic float state")
          (null (sc/program-violations p-ok)))))
 
+;; Group 8: partial bank unit validation rejects 61-bit base + unit-size wraparound past bank size.
+(def- t-bank-wrap-guard () -> bool
+  (let* ((k (ir/make-kernel "bw" 8 1 1 (list 48000) 4 16 8 nil 20000
+                            (list (ir/make-region "bk" (ir/EF32) 4 16 (ir/KBank) "n"))
+                            (list (ir/make-step "n" (ir/SKFrame) 1 1 (list (ir/SOut 0 (ir/XIn 0)))))))
+         (bs (sc/make-bankspec 0 "bk" "ba" "bt" "bp" "bs" 1152921504606846975 4 t 10.0 0.0 nil nil nil nil 0 0))
+         (p (sc/program-build k 0 nil nil (list bs) nil (list (list (sc/WireIn 0))) (list (sc/WireOut 0 0)) nil nil nil))
+         (b0 1152921504606846972)
+         (evs (list (sc/make-event 3 1 0 0 5 0.0)
+                    (sc/make-event 4 2 b0 0 0 0.0)
+                    (sc/make-event 4 2 (fx+ b0 1) 0 0 0.0)
+                    (sc/make-event 4 2 (fx+ b0 2) 0 0 0.0)
+                    (sc/make-event 4 2 (fx+ b0 3) 0 0 0.0))))
+    (not (sc/validate-batch p evs))))
+
 ;; Return the 1-based index of the first failing test group, or 0 when all pass.
 (def- first-fail ((xs (list bool)) (i i64)) -> i64
   (cond ((null xs) 0) ((car xs) (first-fail (cdr xs) (fx+ i 1))) (t i)))
@@ -592,4 +607,4 @@
 ;; Entry point: returns 0 when all groups pass.
 (def main () -> i64
   (first-fail (list (t-validation) (t-entries) (t-ring-and-drain) (t-split-invariance) (t-regressions)
-                    (t-guard-bypasses) (t-guard-bypasses-2)) 1))
+                    (t-guard-bypasses) (t-guard-bypasses-2) (t-bank-wrap-guard)) 1))

@@ -22,14 +22,18 @@
       ((fx<= a 0) 1)
       (t (fx+ 1 (fx/ (fx- a 1) b)))))
 
-  ;; Validates positive FlashAttention-2 tile and head dimensions before constructing kernel ASTs.
+  ;; Validates positive FlashAttention-2 tile and head dimensions and prevents 61-bit/i32 SMEM size wraparound.
   (def- validate-flash-dims ((br i64) (bc i64) (head-dim i64)) -> bool
     (cond
       ((or (fx<= br 0) (fx<= bc 0))
        (error "flash_attn: br and bc tile sizes must be positive"))
-      ((fx<= head-dim 0)
-       (error "flash_attn: head-dim must be positive"))
-      (t t)))
+      ((or (fx<= head-dim 0) (fx> head-dim 2147483646))
+       (error "flash_attn: head-dim must be in 1..2147483646"))
+      (t
+       (let ((d-stride (smem-row-stride head-dim)))
+         (if (or (fx> br (fx/ 2147483647 d-stride)) (fx> bc (fx/ 2147483647 d-stride)))
+           (error "flash_attn: SMEM tile footprint overflows i32")
+           t)))))
 
   ;; Computes an odd shared-memory row stride (head-dim + 1 when even) so gcd(stride, 32) == 1
   ;; and per-lane row accesses (tid * stride + d) incur zero 32-bank conflicts.

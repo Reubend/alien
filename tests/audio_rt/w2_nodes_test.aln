@@ -327,12 +327,27 @@
          (g-s0 (gr/make-graph "adsp_s0" 64 0 1 (list 48000) 4 8 4 nil 4096 nil nil
                               (list (gr/make-gnode 0 "r" (gr/NXorshift 0) nil)) (list (gr/GNodePort 0 0))))
          (g-s32 (gr/make-graph "adsp_s32" 64 0 1 (list 48000) 4 8 4 nil 4096 nil nil
-                               (list (gr/make-gnode 0 "r" (gr/NXorshift 4294967296) nil)) (list (gr/GNodePort 0 0)))))
+                               (list (gr/make-gnode 0 "r" (gr/NXorshift 4294967296) nil)) (list (gr/GNodePort 0 0))))
+         ;; NVoiceBank 61-bit wraparound: dt_base / gate_base = 2^60 - 4 with voices = 4 wraps dt_base + voices to -2^60!
+         (p1 (list (gr/make-gparam 0 "p0" 0.0 1.0 0.5 0.0)))
+         (g-vb-dt (gr/make-graph "adsp_vb_dt" 128 0 2 (list 48000) 8 16 16 nil 100000 p1 nil
+                                 (list (gr/make-gnode 0 "vb" (gr/NVoiceBank 4 1152921504606846972 0
+                                                                            0 0 0 0 0 0 (list 0.0 0.25 0.5 0.75)) nil))
+                                 (list (gr/GNodePort 0 0) (gr/GNodePort 0 1))))
+         (g-vb-gt (gr/make-graph "adsp_vb_gt" 128 0 2 (list 48000) 8 16 16 nil 100000
+                                 (list (gr/make-gparam 0 "p0" 0.0 1.0 0.5 0.0) (gr/make-gparam 1 "p1" 0.0 1.0 0.5 0.0)
+                                       (gr/make-gparam 2 "p2" 0.0 1.0 0.5 0.0) (gr/make-gparam 3 "p3" 0.0 1.0 0.5 0.0))
+                                 nil
+                                 (list (gr/make-gnode 0 "vb" (gr/NVoiceBank 4 0 1152921504606846972
+                                                                            0 0 0 0 0 0 (list 0.0 0.25 0.5 0.75)) nil))
+                                 (list (gr/GNodePort 0 0) (gr/GNodePort 0 1)))))
     (let ((v-mix (gr/graph-violations g-mixbad))
           (v-out (gr/graph-violations g-outbad))
           (v-gn (gr/graph-violations g-gainbad))
           (v-s0 (gr/graph-violations g-s0))
-          (v-s32 (gr/graph-violations g-s32)))
+          (v-s32 (gr/graph-violations g-s32))
+          (v-vb-dt (gr/graph-violations g-vb-dt))
+          (v-vb-gt (gr/graph-violations g-vb-gt)))
       (and (fx= (sc/program-latency (must-lower g-par)) 16)
         (fx= (sc/program-latency (must-lower g-dead)) 0)
         (not (null v-mix))
@@ -344,7 +359,11 @@
         (not (null v-s0))
         (has-sub (car v-s0) "NXorshift seed")
         (not (null v-s32))
-        (has-sub (car v-s32) "NXorshift seed")))))
+        (has-sub (car v-s32) "NXorshift seed")
+        (not (null v-vb-dt))
+        (has-sub (car v-vb-dt) "dt_base")
+        (not (null v-vb-gt))
+        (has-sub (car v-vb-gt) "gate_base")))))
 
 ;; Return 0 when all groups pass, or 1-based index of first failing group.
 (def- first-fail ((xs (list bool)) (i i64)) -> i64

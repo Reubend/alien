@@ -593,10 +593,17 @@
                (progn (print-err (cat "[FAIL] lld-link:\n" (at r 2))) 1)))))))
     (progn (print "[SKIP] x64_coff_test (lld-link): lld-link not found") 0)))
 
+;; Verify decode-unwind-info rejects 61-bit wrapping offsets cleanly with Err instead of OOB.
+(def- t-unwind-wrap-guard () -> bool
+  (match (cd/decode-unwind-info "AAAA" 1152921504606846972)
+    ((res/Err _) t)
+    ((res/Ok _) nil)))
+
 ;; Entry point: run positive audits, unwind walker, all negative mutants, and optional `lld-link` cross-link.
 (def main () -> i64 (!io !fs !fs-ro !exec !try)
   (let* ((r1 (if (t-positive-audits) 0 (progn (print-err "[FAIL] x64_coff_test: positive audits") 1)))
          (r2 (if (t-unwind-walker) 0 (progn (print-err "[FAIL] x64_coff_test: software unwind walker") 1)))
          (r3 (if (t-negative-mutants) 0 (progn (print-err "[FAIL] x64_coff_test: negative mutants") 1)))
+         (r3b (if (t-unwind-wrap-guard) 0 (progn (print-err "[FAIL] x64_coff_test: unwind 61-bit wrap guard") 1)))
          (r4 (t-optional-lld-link)))
-    (fx+ r1 (fx+ r2 (fx+ r3 r4)))))
+    (fx+ r1 (fx+ r2 (fx+ r3 (fx+ r3b r4))))))

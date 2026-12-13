@@ -34,9 +34,12 @@
   ;; 2 * pi in f64.
   (def- two-pi () -> f64 6.283185307179586476925286766559)
 
-  ;; Smallest power of two >= n (at least 1).
+  ;; Smallest power of two >= n (at least 1), rejecting n > 2^59 so doubling cannot wrap 61-bit fixnums.
   (def- next-pow2 ((n i64) (p i64)) -> i64
-    (if (fx>= p n) p (next-pow2 n (fx* p 2))))
+    (cond
+      ((fx> n 576460752303423488) (error "audio_rt.nodes_spectral: next-pow2 input exceeds 2^59"))
+      ((fx>= p n) p)
+      (t (next-pow2 n (fx* p 2)))))
 
   ;; log2 of a power of two p.
   (def- log2p ((p i64) (k i64)) -> i64
@@ -64,7 +67,9 @@
 
   ;; Build a certified mono STFT analysis + pass-through synthesis Program with periodic sqrt-Hann COLA window.
   (def stft-ola-program ((n i64) (fused bool)) -> sc/Program
-    (let* ((f32 (ir/TF32)) (i32 (ir/TI32)) (v4 (ir/TF32x4))
+    (if (fx= (nfft/fft-size-log2 n) 0)
+      (error "audio_rt.nodes_spectral: stft-ola requires n in {64, 128, 256, 512, 1024, 2048, 4096}")
+      (let* ((f32 (ir/TF32)) (i32 (ir/TI32)) (v4 (ir/TF32x4))
            (hop (fxshr n 1))
            (hop-k (log2p hop 0))
            (pfx (cat "stft" (str n)))
@@ -127,7 +132,7 @@
       (sc/program-build kern n nil nil nil nil
                         (list (list (sc/WireIn 0)) nil)
                         (list (sc/WireOut 1 0))
-                        nil consts nil)))
+                        nil consts nil))))
 
   ;; ---- 2. W4 Uniformly Partitioned Stereo Convolution Reverb (`B = 128`, `N = 256`, latency = `128`) ----
 
@@ -264,8 +269,8 @@
   ;; Compute the 4 transposed partitioned stereo IR spectral tables `(h_lr, h_lm, h_rr, h_rm)` for runtime upload
   ;; into `w4-conv-reverb-table-program` via `table_set` (`table_id = 0, 1, 2, 3`, length `132 * n-parts` each).
   (def w4-conv-ir-tables ((ir-l f64-vec) (ir-r f64-vec) (n-parts i64)) -> (list (list f64))
-    (if (fx<= n-parts 0)
-      (error "audio_rt.nodes_spectral: w4-conv-ir-tables requires n-parts >= 1")
+    (if (or (fx<= n-parts 0) (fx> n-parts 16384))
+      (error "audio_rt.nodes_spectral: w4-conv-ir-tables requires n-parts in 1..16384")
       (let* ((plan (match (fft/fft-plan-create 256) ((res/Ok pl) pl) ((res/Err m) (error m))))
              (pl (ir-all-parts ir-l 0 n-parts plan (f64-vec-make (fx* n-parts 129) 0.0) (f64-vec-make (fx* n-parts 129) 0.0)))
              (pr (ir-all-parts ir-r 0 n-parts plan (f64-vec-make (fx* n-parts 129) 0.0) (f64-vec-make (fx* n-parts 129) 0.0))))
@@ -279,8 +284,8 @@
   ;; in `.wasm` / `.o`); when `nil`, `h_lr..h_rm` are compile-time `KConst` tables from `(ir-l, ir-r)`.
   (def- build-w4-conv-program ((kname str) (ir-l (? f64-vec)) (ir-r (? f64-vec))
                                (n-parts i64) (use-tables bool) (fused bool)) -> sc/Program
-    (if (fx<= n-parts 0)
-      (error "audio_rt.nodes_spectral: w4-conv-reverb requires n-parts >= 1")
+    (if (or (fx<= n-parts 0) (fx> n-parts 16384))
+      (error "audio_rt.nodes_spectral: w4-conv-reverb requires n-parts in 1..16384")
       (let* ((f32 (ir/TF32)) (i32 (ir/TI32)) (v4 (ir/TF32x4))
            (fdl-cap (next-pow2 n-parts 1))
            (fdl-len (fx* 132 fdl-cap))

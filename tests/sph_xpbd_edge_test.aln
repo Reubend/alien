@@ -114,8 +114,26 @@
          (reject (f/sph-pbf-step p2 vinf2 c2big lim))
          (reject (f/sph-pbf-step p3 vinf3 c3big lim))
          (reject (f/sph-pbf-step p3 (buf (list 0.0 0.0 0.0 0.0 0.0 0.0)) c3 lim)))))
+;; Builds a vector of n identical volume constraints to verify O(1) Wasm32 --wasm-no-tail-call stack usage in sweeps.
+(def- repeat-vol-cons ((c x/XpbdConstraint) (i i64) (n i64) (acc (list x/XpbdConstraint))) -> (vec x/XpbdConstraint)
+  (if (fx>= i n) (apply vec (reverse acc))
+    (repeat-vol-cons c (fx+ i 1) n (cons c acc))))
+
+;; Regression: multi-iteration generic-constraint XPBD sweep must stay strictly self-tail (O(1) Wasm32 stack).
+(def- xpbd-sweeps-stack-guard () -> bool
+  (let* ((lim (k/sph-default-limits))
+         (p (buf (list 0.0 0.0 0.0 1.0 0.0 0.0 0.0 1.0 0.0 0.0 0.0 1.0)))
+         (v (f64-vec-make 12 0.0))
+         (w (buf (list 1.0 1.0 1.0 1.0)))
+         (vc (expect (x/xpbd-volume 0 1 2 3 0.16666666666666666 0.001)))
+         (cs (repeat-vol-cons vc 0 600 nil))
+         (cfg (expect (x/xpbd-config 0.01 0.0 1 4 (buf (list 0.0 0.0 0.0)) (f64-vec-make 0 0.0) (f64-vec-make 0 0.0)))))
+    (match (x/xpbd-step p v w cs cfg lim)
+      ((r/Ok _) t)
+      ((r/Err _) nil))))
+
 ;; Fixed trial count is identical under the default and 64 KiB runtimes.
 (def main () -> str
-  (if (pbf-clip-finite-guard)
+  (if (and (pbf-clip-finite-guard) (xpbd-sweeps-stack-guard))
     (trials (fixture) 0 51200 192391 0 0)
-    (error "SPH PBF finite clip regression")))
+    (error "SPH/XPBD regression guard failed")))

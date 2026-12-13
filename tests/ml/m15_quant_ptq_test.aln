@@ -520,7 +520,18 @@
          (qw-inv (q/make-quantweightpc 1 1 (i64-vec-from-list '(2))
                                        (f64-vec-from-list (list 2.2250738585072014e-308)) 'absmax))
          (o-can (must-ok! "w8a8 cancelling scales" (q/matmul-w8a8-ref qa-big qw-inv nil)))
-         (_ (chk-close! "w8a8 cancelling scales == 4.0" (f64-vec-ref o-can 0) 4.0 1.0e-12)))
+         (_ (chk-close! "w8a8 cancelling scales == 4.0" (f64-vec-ref o-can 0) 4.0 1.0e-12))
+         ;; Oversized output m * n > 33554432 returns clean Err instead of uncaught f64-vec-make crash.
+         (a-10k (f64-vec-make 10000 1.0))
+         (w-10k (f64-vec-make 10000 1.0))
+         (qw-10k (q/make-quantweightpc 10000 1 (i64-vec-make 10000 1) (f64-vec-make 10000 1.0) 'absmax))
+         (qa-10k (q/make-quantact 10000 1 (i64-vec-make 10000 1) (f64-vec-make 10000 1.0) t))
+         (_ (chk! "matmul-f64-ref rejects m*n > 33554432"
+                  (eq (car (q/matmul-f64-ref a-10k w-10k nil 10000 10000 1)) 'err)))
+         (_ (chk! "matmul-w8a16-ref rejects m*n > 33554432"
+                  (eq (car (q/matmul-w8a16-ref a-10k qw-10k nil 10000)) 'err)))
+         (_ (chk! "matmul-w8a8-ref rejects m*n > 33554432"
+                  (eq (car (q/matmul-w8a8-ref qa-10k qw-10k nil)) 'err))))
     t))
 
 ;; Pure --caps none entrypoint returning M15_QUANT_PTQ_OK when all tests pass.

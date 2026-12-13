@@ -1157,11 +1157,11 @@
       ((fx<= rem 0) t)
       ((null ms) nil)
       (t (let ((base (event-target (car ms))))
-           (and (fx>= base 0) (fx< base sz) (fx> base prev-end) (fx= (fxmod base us) 0)
-                (fx<= (fx+ base us) sz)
+           (and (fx> us 0) (fx>= base 0) (fx< base sz) (fx> base prev-end) (fx= (fxmod base us) 0)
+                (fx<= us (fx- sz base))
                 (let ((rest (bank-unit-walk ms base 0 us wh)))
                   (and (car rest)
-                       (bank-units-ok (cdr rest) (fx- rem us) sz us (fx- (fx+ base us) 1) wh))))))))
+                       (bank-units-ok (cdr rest) (fx- rem us) sz us (fx+ base (fx- us 1)) wh))))))))
 
   ;; Check one contiguous unit `[base, base + us)` and return `(ok . remaining-events)`.
   (def- bank-unit-walk ((ms (list Event)) (base i64) (k i64) (us i64) (wh i64)) -> (pair bool (list Event))
