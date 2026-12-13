@@ -840,7 +840,7 @@
 
   ;; Resets all metadata slots [0..cap) to sink leaves so mismatched seed/sweep input counts never leak stale topology.
   (def ad-tbuf-seed-meta ((meta !i64-vec) (n i64) (cap i64)) -> !i64-vec
-    (if (and (fx> cap 0) (fx= (i64-vec-len meta) cap) (fx> n 0) (fx<= n cap))
+    (if (and (fx> cap 0) (fx= (fxand cap -8388608) 0) (fx= (i64-vec-len meta) cap) (fx> n 0) (fx<= n cap))
       (tbuf-seed-meta-loop meta 0 cap (fxor cap (fxshl cap 25)))
       meta))
 
@@ -860,7 +860,7 @@
   ;; (establishes the dirty_end invariant for any correctly sized buffer, including caller-allocated scratch).
   (def ad-tbuf-seed-buf ((buf !f64-vec) (x &f64-vec) (cap i64)) -> !f64-vec
     (let* ((n (f64-vec-len x)) (aoff (fxshl cap 1)) (didx (fx* 4 cap)) (eidx (fx+ didx 1)))
-      (if (not (and (fx> cap 0) (fx= (f64-vec-len buf) (fx+ didx 2))))
+      (if (not (and (fx> cap 0) (fx= (fxand cap -8388608) 0) (fx= (f64-vec-len buf) (fx+ didx 2))))
         buf
         (let* (((b00 !f64-vec) (f64-vec-set (f64-vec-set buf didx 0.0) eidx 0.0))
                ((b0 !f64-vec) (tbuf-clear-adj b00 0 cap aoff)))
@@ -1146,7 +1146,7 @@
           (didx (fx* 4 cap))
           (eidx (fx+ (fx* 4 cap) 1)))
       (cond
-        ((not (and (fx> cap 0) (fx= (f64-vec-len buf) (fx+ didx 2))))
+        ((not (and (fx> cap 0) (fx= (fxand cap -8388608) 0) (fx= (f64-vec-len buf) (fx+ didx 2))))
          buf)
         ((not (f64= (f64-vec-ref buf eidx) 0.0)) (f64-vec-set (tbuf-clear-adj buf 0 cap aoff) didx 0.0))
         ((not (and (fx= (i64-vec-len meta) cap) (fx>= out-id 0) (fx< out-id cap) (fx> inputs 0) (fx<= inputs cap)))

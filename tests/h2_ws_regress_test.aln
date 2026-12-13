@@ -1074,13 +1074,27 @@
       (ck "huff-encode-full + left-aligned huff-decode-fast32 round-trip all odd/even prefix lengths 0..65"
           (and (huff-prefix-loop tbl lut all256 0 65)
                (huff-prefix-loop tbl lut "https://example.com/api/v2/items?token=0123456789abcdef&ok=true!#" 0 65)))
-      (ck "huff-decode-fast32 rejects EOS, invalid padding, and negative/OOB/inverted indices fail-closed"
+      (ck "huff-decode-fast32 and huff-decode-limit32 reject EOS, invalid padding, and negative/OOB/inverted/28b-span indices fail-closed"
           (and (bind ((_ str) (e i64)) (hf/huff-decode-fast32 lut eos-wire 0 4) (fx= e 1))
                (bind ((_ str) (e i64)) (hf/huff-decode-fast32 lut bad-pad 0 1) (fx= e 3))
                (bind ((_ str) (e i64)) (hf/huff-decode-fast32 lut "a" -1 1) (fx= e 3))
                (bind ((_ str) (e i64)) (hf/huff-decode-fast32 lut "a" 0 2) (fx= e 3))
                (bind ((_ str) (e i64)) (hf/huff-decode-fast32 lut "a" 1 0) (fx= e 3))
-               (bind ((_ str) (e i64)) (hf/huff-decode-fast32 lut "a" 0 268435441) (fx= e 3))))
+               (bind ((_ str) (e i64)) (hf/huff-decode-fast32 lut "a" 0 268435441) (fx= e 3))
+               (bind ((_ str) (e i64)) (hf/huff-decode-limit32 lut "a" -1 1 8) (fx= e 3))
+               (bind ((_ str) (e i64)) (hf/huff-decode-limit32 lut "a" 0 268435441 8) (fx= e 3))
+               (bind ((_ str) (e i64)) (hf/huff-decode-limit32 lut "a" 0 1 -1) (fx= e 4))))
+      (ck "nb=31 + 30-bit symbol (0x0a/0x0d/0x16) unmasked-acc parity across huff-encode-full, sub-slice and huff-encode"
+          (let* ((s31 (cat "u00000" (bytes-byte 10) (bytes-byte 13) (bytes-byte 22)))
+                 (s31p (cat "u" (bytes-byte 255) s31))
+                 (ef (strbuf-to-str (hf/huff-encode-full (strbuf-new 0) tbl s31p)))
+                 (es (strbuf-to-str (hf/huff-encode-into-tbl32 tbl (strbuf-new 0) (cat "XY" s31p "Z") 2 (fx+ 2 (len s31p)))))
+                 (er (hf/huff-encode s31p)))
+            (and (equal ef er) (equal es er)
+                 (bind ((d str) (e i64)) (hf/huff-decode-fast32 lut ef 0 (len ef))
+                   (and (fx= e 0) (equal d s31p)))
+                 (bind ((d str) (e i64)) (hf/huff-decode-limit32 lut ef 0 (len ef) (len s31p))
+                   (and (fx= e 0) (equal d s31p))))))
       (ck "packed 29-bit ETable/HTable and full-byte hash round-trip across every length branch (1,5,13,21,35,42,45)"
           (fullbyte-lens-ok base45 (list 1 5 13 21 35 42 45))))))
 
