@@ -2837,7 +2837,7 @@
              (bmap (if (and (mapp bi0) (fx= (map-len bi0) nb)) bi0 (xa-air-ra-bridge-blk-map-loop blocks 0 nb (map))))
              (has-loop (xa-air-opt-licm-has-retreat-p blocks 0 nb bmap))
              (aug (if (and (equal tname "x86-64") has-loop)
-                    (xa-air-ra-remat-vb-x64 blocks nb (xa-air-fn-valtbl air-fn) vregs loc-map (nth 0 sc) (nth 1 sc) split0)
+                    (xa-air-ra-remat-vb-x64 blocks nb (xa-air-fn-valtbl air-fn) vregs ra-res (nth 0 sc) (nth 1 sc) split0)
                     (cons (nth 0 sc) split0)))
              (defs (car aug)) (split1 (cdr aug))
              (split (if (fx= (map-len split1) 0) split1 (xa-air-ra-remat-filter-i64 blocks nb defs split1)))

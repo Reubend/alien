@@ -71,7 +71,7 @@
   (let ((r (sh/exec-cmd (list "timeout" "300" alien opt "--emit-air-l" "--file" src "--out" out) "")))
     (if (fx= (at r 0) 0) (read-file out) nil)))
 
-;; Checks every versioned function of `fns`: fewer hot checks at -O2 than at -O1, at most its bound, and a guard block.
+;; Checks every versioned function of `fns`: fewer hot checks at -O2 than at -O1, at most its bound, and a guard/fast block.
 (def- check-versioned ((file str) (fns list) (a1 str) (a2 str) (fails i64)) -> i64 !io
   (if (null fns)
     fails
@@ -80,13 +80,14 @@
            (t2 (func-text a2 fn))
            (n1 (hot-count (func-text a1 fn) "(l.ult " 0 0))
            (n2 (hot-count t2 "(l.ult " 0 0))
-           (g (fx>= (string-find t2 "#g1 ()" 0) 0)))
+           (g (or (fx>= (string-find t2 "#g1 ()" 0) 0)
+                  (fx>= (string-find t2 "bw0#c" 0) 0))))
       (check-versioned file (cdr fns) a1 a2
         (fx+ fails (report (and (fx> (len t2) 0) g (fx< n2 n1) (fx<= n2 mx))
                      (cat file ": " fn " hot bounds checks -O1=" (str n1) " -O2=" (str n2))
-                     (cat "expected a guard block and at most " (str mx) " below -O1")))))))
+                     (cat "expected a guard/fast block and at most " (str mx) " below -O1")))))))
 
-;; Checks that every function of `fns` keeps its hot checks at -O2 and has no guard block.
+;; Checks that every function of `fns` keeps its hot checks at -O2 and has no guard/fast block.
 (def- check-kept ((file str) (fns list) (a1 str) (a2 str) (fails i64)) -> i64 !io
   (if (null fns)
     fails
@@ -95,7 +96,9 @@
            (n1 (hot-count (func-text a1 fn) "(l.ult " 0 0))
            (n2 (hot-count t2 "(l.ult " 0 0)))
       (check-kept file (cdr fns) a1 a2
-        (fx+ fails (report (and (fx> (len t2) 0) (fx= n1 n2) (fx< (string-find t2 "#g1 ()" 0) 0))
+        (fx+ fails (report (and (fx> (len t2) 0) (fx= n1 n2)
+                                (fx< (string-find t2 "#g1 ()" 0) 0)
+                                (fx< (string-find t2 "bw0#c" 0) 0))
                      (cat file ": " fn " keeps its " (str n2) " hot bounds checks") (cat "-O1=" (str n1))))))))
 
 ;; Runs the AIR-L checks of one corpus entry.

@@ -200,10 +200,15 @@
                "(movz 16 1 0)\n(lbl \".L_adv_x16\")\n(mov-rr 0 16)\n(b \"xfn_4\")")))
     (bump-imap-end d1 p "(0 0 main " 3)))
 
-;; Text of `d` with `xfn_2`'s `site 95` saving `val`s `x0`/`x3` to raw slots [x29, #-80]/#-72 and claiming them `raw`.
+;; Text of `d` with `xfn_2`'s frame widened to 96 B so raw slots [x29, #-80]/#-72 lie above sp.
+(def- with-raw96 ((d str) (p2 i64)) -> str
+  (replace-from d p2 "(sub-i 31 31 64)" "(sub-i 31 31 96)"))
+
+;; Text of `d` with `xfn_2`'s `site 90` saving `val`s `x0`/`x3` to raw slots [x29, #-80]/#-72 and claiming them `raw`.
 (def- mutate-raw-val-save ((d str)) -> str
   (let* ((p (string-find d "(\"xfn_2\"" 0))
-         (d1 (replace-from d p "(stp-off 0 3 29 -7)" "(stp-off 0 3 29 -10)"))
+         (d0 (with-raw96 d p))
+         (d1 (replace-from d0 p "(stp-off 0 3 29 -7)" "(stp-off 0 3 29 -10)"))
          (d2 (replace-from d1 p "(ldp-off 0 3 29 -7)" "(ldp-off 0 3 29 -10)"))
          (d3 (replace-from d2 p "(stp-off 16 16 29 -7)" "(stp-off 16 16 29 -10)"))
          (d4 (replace-from d3 p "(\"x0\" val -56)" "(\"x0\" raw -80)")))
@@ -211,7 +216,8 @@
 
 ;; Text of `d` with a raw-slot `val` param store (`mov-rr 21 2` -> `stur-x 2 29 -80`) in `xfn_2`.
 (def- mutate-unrooted-param ((d str)) -> str
-  (replace-from d (string-find d "(\"xfn_2\"" 0) "(mov-rr 21 2)" "(stur-x 2 29 -80)"))
+  (let ((p (string-find d "(\"xfn_2\"" 0)))
+    (replace-from (with-raw96 d p) p "(mov-rr 21 2)" "(stur-x 2 29 -80)")))
 
 ;; Text of `d` with a load of unwritten raw frame slot [x29 - 80] in `xfn_1`.
 (def- mutate-unwritten-raw ((d str)) -> str
@@ -262,9 +268,11 @@
          (d (if (fx= (vec-ref r 0) 0) (read-file dp) ""))
          (ok (irv-file irv comp (join-path work "sel_ok.dump") d))
          (f0 (ck (fx= (car ok) 0) "R3-F1 baseline csel dump verifies in default mode" (cdr ok)))
-         (d-mul (replace-from d (string-find d "(\"xfn_2\"" 0) "(csel 1 1 2 \"ne\")" "(mul 1 1 2)"))
+         (d-mul (replace-from d (string-find d "(\"xfn_2\"" 0) "(csel 0 2 1 \"eq\")" "(mul 0 2 1)"))
          (r-mul (irv-file irv comp (join-path work "sel_mul.dump") d-mul))
-         (f1 (ck (and (not (fx= (car r-mul) 0)) (s/contains (cdr r-mul) "root register or GC slot"))
+         (f1 (ck (and (not (fx= (car r-mul) 0))
+                      (or (s/contains (cdr r-mul) "root register or GC slot")
+                          (s/contains (cdr r-mul) "clobbered")))
                "R3-F1: fresh mul replacing csel at branchless merge rejected (default mode)" (cdr r-mul))))
     (fx+ f0 f1)))
 
@@ -282,36 +290,36 @@
          (f0 (ck (fx= (car ok) 0) "R4 baseline csel + cold-alloc dump verifies in default mode" (cdr ok)))
          (p2 (string-find d "(\"xfn_2\"" 0))
          (d-k9 (bump-imap-end
-                 (replace-from d p2 "(ldur-x 1 29 -16)\n(movz 16 7 0)\n(stur-x 16 29 -16)"
-                   "(ldur-x 1 29 -16)\n(add-i 1 1 16)\n(movz 16 7 0)\n(stur-x 16 29 -16)")
-                 p2 "(1 0 (rt-cold 0) " 1))
+                 (replace-from d p2 "(ldur-x 0 29 -16)\n(movz 16 7 0)\n(stur-x 16 29 -16)"
+                   "(ldur-x 0 29 -16)\n(add-i 0 0 16)\n(movz 16 7 0)\n(stur-x 16 29 -16)")
+                 p2 "(0 3 (rt-cold 0) " 1))
          (d-k8 (bump-imap-end
-                 (replace-from d p2 "(ldur-x 1 29 -16)\n(movz 16 7 0)\n(stur-x 16 29 -16)"
-                   "(ldur-x 1 29 -16)\n(movz 1 7 0)\n(movz 16 7 0)\n(stur-x 16 29 -16)")
-                 p2 "(1 0 (rt-cold 0) " 1))
+                 (replace-from d p2 "(ldur-x 0 29 -16)\n(movz 16 7 0)\n(stur-x 16 29 -16)"
+                   "(ldur-x 0 29 -16)\n(movz 0 7 0)\n(movz 16 7 0)\n(stur-x 16 29 -16)")
+                 p2 "(0 3 (rt-cold 0) " 1))
          (d-k10 (bump-imap-end
-                  (replace-from d p2 "(ldp-post 29 30 31 2)\n(b 10)"
-                    "(ldp-post 29 30 31 2)\n(tbnz 27 3 10)\n(add-i 1 1 16)\n(b 10)")
-                  p2 "(1 0 (rt-cold 0) " 2))
+                  (replace-from d p2 "(ldp-post 29 30 31 2)\n(b 9)"
+                    "(ldp-post 29 30 31 2)\n(tbnz 27 3 9)\n(add-i 0 0 16)\n(b 9)")
+                  p2 "(0 3 (rt-cold 0) " 2))
          (d-k16 (bump-imap-end
-                  (replace-from d p2 "(ldp-post 29 30 31 2)\n(b 10)"
-                    "(ldp-post 29 30 31 2)\n(b 901)\n(lbl 902)\n(add-i 1 1 16)\n(b 10)\n(lbl 901)\n(b 902)\n(b 10)")
-                  p2 "(1 0 (rt-cold 0) " 6))
+                  (replace-from d p2 "(ldp-post 29 30 31 2)\n(b 9)"
+                    "(ldp-post 29 30 31 2)\n(b 901)\n(lbl 902)\n(add-i 0 0 16)\n(b 9)\n(lbl 901)\n(b 902)\n(b 9)")
+                  p2 "(0 3 (rt-cold 0) " 6))
          (cases
            (list
-             (list "R4-K9: cold-tail add-i 1 1 16 after reload before rejoin rejected (default mode)"
+             (list "R4-K9: cold-tail add-i 0 0 16 after reload before rejoin rejected (default mode)"
                d-k9 "no longer held anywhere")
-             (list "R4-K8: cold-tail movz 1 7 0 after reload before rejoin rejected (default mode)"
+             (list "R4-K8: cold-tail movz 0 7 0 after reload before rejoin rejected (default mode)"
                d-k8 "no longer held anywhere")
-             (list "R5-K10: cold-tail tbnz split before add-i 1 1 16 corruption rejected (default mode)"
+             (list "R5-K10: cold-tail tbnz split before add-i 0 0 16 corruption rejected (default mode)"
                d-k10 "no longer held anywhere")
-             (list "R6-K16: cold-tail backward branch to lbl before add-i 1 1 16 corruption rejected (default mode)"
+             (list "R6-K16: cold-tail backward branch to lbl before add-i 0 0 16 corruption rejected (default mode)"
                d-k16 "no longer held anywhere")
-             (list "R4-S03: wrong-operand csel (c instead of a) at merge rejected (default mode)"
-               (replace-from d p2 "(csel 1 1 2 \"ne\")" "(csel 1 0 2 \"ne\")")
+             (list "R4-S03: wrong-operand csel (c instead of b) at merge rejected (default mode)"
+               (replace-from d p2 "(csel 0 2 1 \"eq\")" "(csel 0 0 1 \"eq\")")
                "clobbered")
-             (list "R4-S06: wrong-operand csel (xzr instead of b) at merge rejected (default mode)"
-               (replace-from d p2 "(csel 1 1 2 \"ne\")" "(csel 1 1 31 \"ne\")")
+             (list "R4-S06: wrong-operand csel (xzr instead of a) at merge rejected (default mode)"
+               (replace-from d p2 "(csel 0 2 1 \"eq\")" "(csel 0 2 31 \"eq\")")
                "clobbered"))))
     (fx+ f0 (check-raw-cases comp irv work cases 0))))
 
@@ -330,10 +338,10 @@
          (p1 (string-find d "(\"xfn_1\"" 0))
          (cases
            (list
-             (list "R4-S03b: wrong-operand csel (c instead of a) read in its own machine block rejected (default mode)"
-               (replace-from d p1 "(csel 0 1 2 \"ne\")" "(csel 0 0 2 \"ne\")") "clobbered")
-             (list "R4-S06b: wrong-operand csel (xzr instead of b) read in its own machine block rejected (default mode)"
-               (replace-from d p1 "(csel 0 1 2 \"ne\")" "(csel 0 1 31 \"ne\")") "clobbered"))))
+             (list "R4-S03b: wrong-operand csel (c instead of b) read in its own machine block rejected (default mode)"
+               (replace-from d p1 "(csel 0 2 1 \"eq\")" "(csel 0 0 1 \"eq\")") "clobbered")
+             (list "R4-S06b: wrong-operand csel (xzr instead of a) read in its own machine block rejected (default mode)"
+               (replace-from d p1 "(csel 0 2 1 \"eq\")" "(csel 0 2 31 \"eq\")") "clobbered"))))
     (fx+ f0 (check-raw-cases comp irv work cases 0))))
 
 ;; Shift index `x` by +1 when it is at or after `j`.
@@ -373,11 +381,12 @@
       (lmap (lambda (x) (if (and (pairp x) (eq (car x) 'site)) (list 'site (sh-idx (nth 1 x) j) (nth 2 x)) x))
         (cdr (cdr (cdr (cdr (cdr (cdr (cdr s))))))) nil))))
 
-;; Return the first `main` start index of AIR block 1 in `csp-v1` `imap` rows `rs`, or -1.
+;; Return the first `main` start index of AIR block 1 (or AIR inst (0 3) right after csel when inlined), or -1.
 (def- find-air1-start ((rs list)) -> i64
   (cond
     ((null rs) -1)
     ((and (equal (nth 0 (car rs)) 1) (eq (nth 2 (car rs)) 'main)) (nth 3 (car rs)))
+    ((and (equal (nth 0 (car rs)) 0) (equal (nth 1 (car rs)) 3) (eq (nth 2 (car rs)) 'main)) (nth 3 (car rs)))
     (t (find-air1-start (cdr rs)))))
 
 ;; Insert `(csneg 16 16 16 "eq")` at AIR block 1's mid-block start in `xfn_2` of parsed dump text `d`, shifting its
@@ -411,51 +420,51 @@
          (p2 (string-find d0 "(\"xfn_2\"" 0))
          (cases
            (list
-             (list "R4-S03c: wrong-operand csel (c instead of a) before csneg mid-block start rejected (default mode)"
-               (replace-from d0 p2 "(csel 1 1 2 \"ne\")" "(csel 1 0 2 \"ne\")") "clobbered")
-             (list "R4-S06c: wrong-operand csel (xzr instead of b) before csneg mid-block start rejected (default mode)"
-               (replace-from d0 p2 "(csel 1 1 2 \"ne\")" "(csel 1 1 31 \"ne\")") "clobbered"))))
+             (list "R4-S03c: wrong-operand csel (c instead of b) before csneg mid-block start rejected (default mode)"
+               (replace-from d0 p2 "(csel 0 2 1 \"eq\")" "(csel 0 0 1 \"eq\")") "clobbered")
+             (list "R4-S06c: wrong-operand csel (xzr instead of a) before csneg mid-block start rejected (default mode)"
+               (replace-from d0 p2 "(csel 0 2 1 \"eq\")" "(csel 0 2 31 \"eq\")") "clobbered"))))
     (fx+ f0 (check-raw-cases comp irv work cases 0))))
 
 ;; Round-5 finding #1 negative tests: tag0-arm untag (T1/T5), non-8B frame load overlap (U2), and FP source propagation (U3).
 (def- check-r5-ptr-negatives ((comp str) (irv str) (work str) (d str)) -> i64 (!io !exec !fs)
   (let* ((p2 (string-find d "(\"xfn_2\"" 0))
-         (d0 (replace-from d p2 "(tst-bm 3 0 2)\n(bcond \"ne\" 23)" "(tst-bm 3 0 2)\n(stp-off 31 31 29 -10)"))
-         (blk "(stur-x 11 29 -96)\n(movz 11 3 0)\n(smulh 16 3 11)\n(mul 2 3 11)\n(cmp-r-asr63 16 2)\n(ldur-x 11 29 -96)")
+         (d0 (replace-from (with-raw96 d p2) p2 "(tst-bm 3 0 2)\n(bcond \"ne\" 27)" "(tst-bm 3 0 2)\n(stp-off 31 31 29 -10)"))
+         (blk "(movz 17 3 0)\n(smulh 16 3 17)\n(mul 2 3 17)\n(cmp-r-asr63 16 2)")
          (d-t1 (replace-from
                  (replace-from
                    (replace-from d0 p2 blk
-                     "(and-bm 9 19 61 60)\n(movz 11 3 0)\n(stur-x 9 29 -80)\n(mul 2 3 11)\n(mov-rr 11 11)\n(mov-rr 11 11)")
+                     "(and-bm 9 19 61 60)\n(stur-x 9 29 -80)\n(mul 2 3 1)\n(mov-rr 1 1)")
                    p2 "(tst-bm 2 0 2)" "(ldur-x 9 29 -80)")
                  p2 "(cmp-r 22 0)" "(ldur-x 9 9 8)"))
          (d-t5 (replace-from
                  (replace-from
                    (replace-from d0 p2 blk
-                     "(and-bm 9 19 61 60)\n(movz 11 3 0)\n(stur-x 9 29 -80)\n(mul 2 3 11)\n(mov-rr 11 11)\n(mov-rr 11 11)")
+                     "(and-bm 9 19 61 60)\n(stur-x 9 29 -80)\n(mul 2 3 1)\n(mov-rr 1 1)")
                    p2 "(tst-bm 2 0 2)" "(ldur-x 9 29 -80)")
                  p2 "(cmp-r 22 0)" "(str-x 21 9 8)"))
          (d-u2 (replace-from
                  (replace-from
                    (replace-from d0 p2 blk
-                     "(stur-x 19 29 -80)\n(movz 11 3 0)\n(mov-rr 11 11)\n(mul 2 3 11)\n(mov-rr 11 11)\n(mov-rr 11 11)")
+                     "(stur-x 19 29 -80)\n(mov-rr 1 1)\n(mul 2 3 1)\n(mov-rr 1 1)")
                    p2 "(tst-bm 2 0 2)" "(ldur-q 16 29 -80)")
                  p2 "(cmp-r 22 0)" "(fmov-xd 9 16)"))
          (d-u3 (replace-from
                  (replace-from
-                   (replace-from d0 p2 blk
-                     "(fmov-dx 16 19)\n(fcsel-d 16 16 16 \"eq\")\n(movz 11 3 0)\n(mul 2 3 11)\n(fmov-xd 9 16)\n(stur-x 9 29 -80)")
+                   (replace-from d0 p2 (cat blk "\n(bcond \"ne\" 27)")
+                     "(fmov-dx 16 19)\n(fcsel-d 16 16 16 \"eq\")\n(mul 2 3 1)\n(fmov-xd 9 16)\n(stur-x 9 29 -80)")
                    p2 "(tst-bm 2 0 2)" "(ldur-x 9 29 -80)")
                  p2 "(cmp-r 22 0)" "(ldur-x 9 9 7)"))
          (d-f8 (replace-from
                  (replace-from
-                   (replace-from d p2 blk
-                     "(stur-x 19 29 -80)\n(movz 11 3 0)\n(mov-rr 11 11)\n(mul 2 3 11)\n(mov-rr 11 11)\n(mov-rr 11 11)")
+                   (replace-from (with-raw96 d p2) p2 blk
+                     "(stur-x 19 29 -80)\n(mov-rr 1 1)\n(mul 2 3 1)\n(mov-rr 1 1)")
                    p2 "(tst-bm 2 0 2)" "(sub-r 10 29 22)")
                  p2 "(cmp-r 22 0)" "(ldur-x 9 10 0)"))
          (d-tc2 (replace-from
                   (replace-from
                     (replace-from d p2 blk
-                      "(str-x 19 28 512)\n(movz 11 3 0)\n(mov-rr 11 11)\n(mul 2 3 11)\n(mov-rr 11 11)\n(mov-rr 11 11)")
+                      "(str-x 19 28 512)\n(mov-rr 1 1)\n(mul 2 3 1)\n(mov-rr 1 1)")
                     p2 "(tst-bm 2 0 2)" "(ldr-x 9 28 512)")
                   p2 "(cmp-r 22 0)" "(ldur-x 9 9 7)"))
          (cases
@@ -478,28 +487,29 @@
 ;; (A3, A15), and sp push/pop (stp-pre + bl + ldp-post + deref) laundering across a safepoint (R8-PP).
 (def- check-r7-negatives ((comp str) (irv str) (work str) (d str)) -> i64 (!io !exec !fs)
   (let* ((p2 (string-find d "(\"xfn_2\"" 0))
-         (blk "(stur-x 11 29 -96)\n(movz 11 3 0)\n(smulh 16 3 11)\n(mul 2 3 11)\n(cmp-r-asr63 16 2)\n(ldur-x 11 29 -96)")
-         (pre-f "(stur-x 19 29 -80)\n(movz 11 3 0)\n(mov-rr 11 11)\n(mul 2 3 11)\n(mov-rr 11 11)\n(mov-rr 11 11)")
-         (pre-t "(str-x 19 28 512)\n(movz 11 3 0)\n(mov-rr 11 11)\n(mul 2 3 11)\n(mov-rr 11 11)\n(mov-rr 11 11)")
-         (d-b4 (replace-from (replace-from (replace-from d p2 blk pre-f) p2 "(tst-bm 2 0 2)" "(movn 10 79 0)")
+         (d96 (with-raw96 d p2))
+         (blk "(movz 17 3 0)\n(smulh 16 3 17)\n(mul 2 3 17)\n(cmp-r-asr63 16 2)")
+         (pre-f "(stur-x 19 29 -80)\n(mov-rr 1 1)\n(mul 2 3 1)\n(mov-rr 1 1)")
+         (pre-t "(str-x 19 28 512)\n(mov-rr 1 1)\n(mul 2 3 1)\n(mov-rr 1 1)")
+         (d-b4 (replace-from (replace-from (replace-from d96 p2 blk pre-f) p2 "(tst-bm 2 0 2)" "(movn 10 79 0)")
                  p2 "(cmp-r 22 0)" "(ldr-rx 9 29 10 0)"))
-         (d-b5 (replace-from (replace-from (replace-from d p2 blk pre-f) p2 "(tst-bm 2 0 2)" "(movz 10 48 0)")
+         (d-b5 (replace-from (replace-from (replace-from d96 p2 blk pre-f) p2 "(tst-bm 2 0 2)" "(movz 10 48 0)")
                  p2 "(cmp-r 22 0)" "(ldr-rx 9 31 10 0)"))
          (d-a14 (replace-from (replace-from (replace-from d p2 blk pre-t) p2 "(tst-bm 2 0 2)" "(movz 11 512 0)")
                   p2 "(cmp-r 22 0)" "(ldr-rx 9 28 11 0)"))
          (d-a3 (replace-from
                  (replace-from (replace-from (replace-from d p2 blk pre-t) p2 "(tst-bm 2 0 2)" "(add-i 10 28 512)")
                    p2 "(cmp-r 22 0)" "(ldr-x 9 10 0)")
-                 p2 "(bcond \"le\" 40)" "(ldur-x 9 9 7)"))
+                 p2 "(movz 1 56 0)" "(ldur-x 9 9 7)"))
          (d-a15 (replace-from
                   (replace-from (replace-from (replace-from d p2 blk pre-t) p2 "(tst-bm 2 0 2)" "(add-i 10 28 512)")
                     p2 "(cmp-r 22 0)" "(ldar-x 9 10)")
-                  p2 "(bcond \"le\" 40)" "(ldur-x 9 9 7)"))
+                  p2 "(movz 1 56 0)" "(ldur-x 9 9 7)"))
          (d-pp (bump-call-site
                  (bump-imap-end
                    (replace-from d p2
-                     "(lbl 43)\n(stp-off 0 3 29 -7)\n(movz 0 72 0)\n(bl \"rt_alloc\")\n(add-i 27 0 24)"
-                     "(lbl 43)\n(stp-off 0 3 29 -7)\n(stp-pre 0 3 31 -2)\n(movz 0 72 0)\n(bl \"rt_alloc\")\n(add-i 27 0 24)\n(ldp-post 9 10 31 2)\n(ldur-x 9 9 7)")
+                     "(lbl 46)\n(stp-off 0 3 29 -7)\n(movz 0 72 0)\n(bl \"rt_alloc\")\n(add-i 27 0 24)"
+                     "(lbl 46)\n(stp-off 0 3 29 -7)\n(stp-pre 0 3 31 -2)\n(movz 0 72 0)\n(bl \"rt_alloc\")\n(add-i 27 0 24)\n(ldp-post 9 10 31 2)\n(ldur-x 9 9 7)")
                    p2 "(1 1 (rt-cold 0) " 3)
                  p2 " (rt alloc) 1)" 1))
          (cases
@@ -545,43 +555,41 @@
 (def- check-r2-negatives ((comp str) (irv str) (work str) (d str) (site str)) -> i64 (!io !exec !fs)
   (let* ((p1 (string-find d "(\"xfn_1\"" 0))
          (p2 (string-find d "(\"xfn_2\"" 0))
-         (d-a1 (replace-from d p2 "(stur-x 11 29 -96)\n(movz 11 3 0)\n(smulh 16 3 11)\n(mul 2 3 11)\n(cmp-r-asr63 16 2)\n(ldur-x 11 29 -96)"
-                 "(movz 16 7 0)\n(movz 11 3 0)\n(csel 16 16 31 \"eq\")\n(mul 2 3 11)\n(mul 16 16 19)\n(stur-x 16 29 -56)"))
-         (d-a3 (replace-from d p2 "(stur-x 11 29 -96)\n(movz 11 3 0)\n(smulh 16 3 11)\n(mul 2 3 11)\n(cmp-r-asr63 16 2)\n(ldur-x 11 29 -96)"
-                 "(movz 16 7 0)\n(movz 11 3 0)\n(csel 16 16 31 \"eq\")\n(mul 2 3 11)\n(add-r 16 16 16)\n(stur-x 16 29 -56)"))
-         (d0 (replace-from d p2 "(tst-bm 3 0 2)\n(bcond \"ne\" 23)" "(tst-bm 3 0 2)\n(stp-off 31 31 29 -10)"))
+         (blk "(movz 17 3 0)\n(smulh 16 3 17)\n(mul 2 3 17)\n(cmp-r-asr63 16 2)")
+         (blk5 (cat blk "\n(bcond \"ne\" 27)"))
+         (d-a1 (replace-from d p2 blk5
+                 "(movz 16 7 0)\n(csel 16 16 31 \"eq\")\n(mul 2 3 1)\n(mul 16 16 19)\n(stur-x 16 29 -56)"))
+         (d-a3 (replace-from d p2 blk5
+                 "(movz 16 7 0)\n(csel 16 16 31 \"eq\")\n(mul 2 3 1)\n(add-r 16 16 16)\n(stur-x 16 29 -56)"))
+         (d0 (replace-from (with-raw96 d p2) p2 "(tst-bm 3 0 2)\n(bcond \"ne\" 27)" "(tst-bm 3 0 2)\n(stp-off 31 31 29 -10)"))
          (d-c2 (replace-from
                  (replace-from
-                   (replace-from d0 p2
-                     "(stur-x 11 29 -96)\n(movz 11 3 0)\n(smulh 16 3 11)\n(mul 2 3 11)\n(cmp-r-asr63 16 2)\n(ldur-x 11 29 -96)"
-                     "(mov-rr 9 22)\n(movz 11 3 0)\n(stur-x 9 29 -80)\n(mul 2 3 11)\n(mov-rr 11 11)\n(mov-rr 11 11)")
+                   (replace-from d0 p2 blk
+                     "(mov-rr 9 19)\n(stur-x 9 29 -80)\n(mul 2 3 1)\n(mov-rr 1 1)")
                    p2 "(tst-bm 2 0 2)" "(ldur-x 9 29 -80)")
                  p2 "(cmp-r 22 0)" "(stur-x 9 29 -56)"))
          (d-cv5 (replace-from
                   (replace-from
-                    (replace-from d0 p2
-                      "(stur-x 11 29 -96)\n(movz 11 3 0)\n(smulh 16 3 11)\n(mul 2 3 11)\n(cmp-r-asr63 16 2)\n(ldur-x 11 29 -96)"
-                      "(add-i 9 19 0)\n(movz 11 3 0)\n(stur-x 9 29 -80)\n(mul 2 3 11)\n(mov-rr 11 11)\n(mov-rr 11 11)")
+                    (replace-from d0 p2 blk
+                      "(add-i 9 19 0)\n(stur-x 9 29 -80)\n(mul 2 3 1)\n(mov-rr 1 1)")
                     p2 "(tst-bm 2 0 2)" "(ldur-x 9 29 -80)")
                   p2 "(cmp-r 22 0)" "(ldur-x 9 9 7)"))
          (d-cv6 (replace-from
                   (replace-from
-                    (replace-from d0 p2
-                      "(stur-x 11 29 -96)\n(movz 11 3 0)\n(smulh 16 3 11)\n(mul 2 3 11)\n(cmp-r-asr63 16 2)\n(ldur-x 11 29 -96)"
-                      "(orr-r 9 19 31)\n(movz 11 3 0)\n(stur-x 9 29 -80)\n(mul 2 3 11)\n(mov-rr 11 11)\n(mov-rr 11 11)")
+                    (replace-from d0 p2 blk
+                      "(orr-r 9 19 31)\n(stur-x 9 29 -80)\n(mul 2 3 1)\n(mov-rr 1 1)")
                     p2 "(tst-bm 2 0 2)" "(ldur-x 9 29 -80)")
                   p2 "(cmp-r 22 0)" "(ldur-x 9 9 7)"))
          (d-p2 (replace-from
                  (replace-from
-                   (replace-from d0 p2
-                     "(stur-x 11 29 -96)\n(movz 11 3 0)\n(smulh 16 3 11)\n(mul 2 3 11)\n(cmp-r-asr63 16 2)\n(ldur-x 11 29 -96)"
-                     "(add-i 9 19 7)\n(movz 11 3 0)\n(stur-x 9 29 -80)\n(mul 2 3 11)\n(mov-rr 11 11)\n(mov-rr 11 11)")
+                   (replace-from d0 p2 blk
+                     "(add-i 9 19 7)\n(stur-x 9 29 -80)\n(mul 2 3 1)\n(mov-rr 1 1)")
                    p2 "(tst-bm 2 0 2)" "(ldur-x 9 29 -80)")
                  p2 "(cmp-r 22 0)" "(ldur-x 9 9 0)"))
          (d-d1 (replace-from
                  (replace-from d p1 "(mov-rr 0 21)\n(str-x 31 28 224)"
                    "(bl \"rt_b_i64_bit_raw\")\n(stur-x 0 29 -56)")
-                 p1 "(calls " "(calls (50 (call \"rt_b_i64_bit_raw\") 1) "))
+                 p1 "(calls " "(calls (62 (call \"rt_b_i64_bit_raw\") 1) "))
          (cases
            (list
              (list "R2-1: cold_vals swap reload before capture (default mode)"

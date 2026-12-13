@@ -1346,6 +1346,40 @@
             m)))
       (map) cm)))
 
+;; Spec list `((v . root) ...)` / `((k . word) ...)` for one `l.select` arm `arg`, or `'skip` for non-scalar constants.
+(def- xav-a64-csp-lsel-arm-specs (arg (eqv map) (consts map)) -> any
+  (cond
+    ((null arg) (list (cons 'k 7)))
+    ((eq arg t) (list (cons 'k 15)))
+    ((symbolp arg)
+     (let* ((v (xav-a64-csp-atom arg))
+            (r (xav-a64-csp-root eqv v 16)))
+       (if (has consts v)
+         (let ((cw (get consts v)))
+           (if (fixnump cw) (list (cons 'v r) (cons 'k cw)) 'skip))
+         (list (cons 'v r)))))
+    ((and (pairp arg) (equal (xav-a64-csp-head arg) "i") (fixnump (nth 1 arg)))
+     (list (cons 'k (fxshl (nth 1 arg) 3))))
+    (t 'skip)))
+
+;; Map `root -> arm-specs` for heap-pointer `val`-typed `l.select` instructions in `af` with trackable arm operands.
+(def- xav-a64-csp-lsel-map ((af vec) (eqv map) (gcs map) (consts map)) -> map
+  (xav-list-fold
+    (lambda ((m map) b) -> map
+      (xav-list-fold
+        (lambda ((m2 map) (pi list)) -> map
+          (let ((ds (nth 0 pi)) (args (nth 2 pi)))
+            (if (and (equal (nth 1 pi) "l.select") (pairp ds) (null (cdr ds)) (fx= (xav-list-len args) 3))
+              (let ((rt (xav-a64-csp-root eqv (car (car ds)) 16)))
+                (if (not (member (get-or gcs rt nil) '(t tag0)))
+                  m2
+                  (let ((s1 (xav-a64-csp-lsel-arm-specs (nth 1 args) eqv consts))
+                        (s2 (xav-a64-csp-lsel-arm-specs (nth 2 args) eqv consts)))
+                    (if (or (eq s1 'skip) (eq s2 'skip)) m2 (put m2 rt (append s1 s2))))))
+              m2)))
+        m (at b 3)))
+    (map) (at af 1)))
+
 ;; The token abstract interpretation and its check pass (A-CSP-2..6) for one entry.
 (def- xav-a64-csp-tokens ((prep vec) af (v vec) (cm map) (sm map) b (bound map) (dm map) (nn i64) (fent list) (sp vec) (al map)) -> (? str)
   (let* ((n (vec-len v))
@@ -1355,14 +1389,16 @@
          (facts (map-fold (lambda ((m map) (j i64) r) -> map (put m j (xav-a64-csp-call-fact af r))) (map) cm))
          (eqv (xav-a64-csp-eqv af al))
          (gcs (xav-a64-csp-gc-names eqv af (at prep 7)))
+         (consts (if (vecp af) (xav-a64-csp-consts af) (map)))
          (cdm0 (xav-a64-csp-canon-defs (if (has dm -2) (del dm -2) dm) eqv))
          (cdm (if (vecp af) (xav-a64-csp-dup-val-defs af v ov eqv cdm0 0 n) cdm0))
+         (smap (if (vecp af) (xav-a64-csp-lsel-map af eqv gcs consts) (map)))
          (cx0 (vec cdm facts (if (vecp af) (at af 3) nil) nn (map)
-                   (if (vecp af) (xav-a64-csp-raw-roots af cm ov eqv gcs) (map)) gcs))
+                   (if (vecp af) (xav-a64-csp-raw-roots af cm ov eqv gcs) (map)) gcs smap))
          (li (if (vecp af) (xav-a64-csp-live-in af) nil))
          (ax (vec af (if (vecp af) (xav-a64-csp-param-ren (at af 4) 0 0 nil eqv) nil) ov eqv (if (vecp b) (at b 1) (map)) v
                   (get-or dm -2 (map)) (if (vecp af) (xav-a64-csp-param-tc (at af 4) 0 0 0 nil eqv) nil)
-                  gcs (if (vecp af) (xav-a64-csp-consts af) (map)) li))
+                  gcs consts li))
          (bstart (if (vecp b) (xav-a64-csp-dup-starts ov 1 n (xav-a64-csp-bstarts af (at b 1))) (map)))
          (fx0 (xav-a64-csp-fix v cfg cx0 ax bstart (list 0) (map) (map) (xav-a64-csp-fix-sweeps)))
          (sg (if (vecp fx0) (xav-a64-csp-move-names v cfg (at fx0 0) cx0 ax bstart) (map)))
