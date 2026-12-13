@@ -1,0 +1,975 @@
+;;; crdt_rga_fast.aln - Internal fast-path 16B/32B block, replica-slot, delete-log, query, and location helpers for lib/crdt_rga.aln.
+;;; Internal helper sub-module for lib/crdt_rga.aln (not a public API); 100% pure (`--caps none --strict-types`).
+
+(module crdt_rga_fast
+  (import crdt :as cr)
+  (import rope :only (rope-valid-utf8-p))
+  (export DelRec make-delrec delrec-id delrec-target delrec-lamport
+          pid pid-r pid-s pkey key-l key-r compact-ok? compact-ins-ok?
+          id-c32 c32-id key-c32 c32-key c32-lam u64-at set-u64
+          blk-id-raw blk-key-raw blk-cp-raw blk-orig-raw widen-blk-buf
+          rslot slot-rid intern-rm none-in-rm? rm-valid?
+          utf8-at utf8-skip-cps push-cp cp-utf8-len valid-cp? utf8-short-loop cp-count
+          pack-utf8-7 pk-byte pk-utf8-at
+          write-elem-c write-elem-w fill-elems-pk-c fill-elems-pk-w fill-elems-str-c fill-elems-str-w
+          del-map-build del-ops-collect extract-batch-dels
+          push-chunks-text digest-chunks-buf
+          cut-flat-2way cut-flat stream-empty-blks index-empty-blks
+          blks-range chunks-range regroup build-cvis index-blocks build-bpos patch-bpos
+          page-key page-slot empty-wpage empty-wdir wdirs-set-page wdirs-clone-page
+          wlo-set-page wlo-set-page-aff wlo-flush-slot-aff wlo-clone-pk fill-page-hints where-put-run
+          build-empty-wdirs count-page count-dirs count-whi-keys pack-blk-wlo index-blk-wlo-4bucket
+          load-where-page index-buf-run pack-dead unpack-dead unpack-dead-splice
+          apply-ltlist ltlist-get ltlist-push-run
+          push-cp-list count4-pos prep-match? pop-to-origin st-perm-buf st-perm-dead st-patch-ids)
+
+  ;; ---------------------------------------------------------------------------
+  ;; Shared records and dynamic 4-slot replica interning (rm01, rm23)
+  ;; ---------------------------------------------------------------------------
+
+  ;; An integrated delete record (stored in dops for single deletes and reconstructed from dlog for batch deletes).
+  (struct DelRec (id i64) (target i64) (lamport i64))
+
+  ;; Looks up interned slot 0..3 for 24-bit replica id r inside packed (rm01, rm23), or -1 if uninterned.
+  (def rslot ((rm01 i64) (rm23 i64) (r i64)) -> i64
+    (let ((r1 (fx+ r 1)))
+      (cond
+        ((fx= (fxand rm01 33554431) r1) 0)
+        ((fx= (fxshr rm01 25) r1) 1)
+        ((fx= (fxand rm23 33554431) r1) 2)
+        ((fx= (fxshr rm23 25) r1) 3)
+        (t -1))))
+
+  ;; Decodes the real 24-bit replica id stored in slot sl (0..3) of (rm01, rm23), or -1 if slot is empty.
+  (def slot-rid ((rm01 i64) (rm23 i64) (sl i64)) -> i64
+    (case sl
+      (0 (fx- (fxand rm01 33554431) 1))
+      (1 (fx- (fxshr rm01 25) 1))
+      (2 (fx- (fxand rm23 33554431) 1))
+      (3 (fx- (fxshr rm23 25) 1))
+      (t -1)))
+
+  ;; Branchless 2-op decode of slot sl (0..3) from packed (rm01, rm23).
+  (def- slot-rid-fast ((rm01 i64) (rm23 i64) (sl i64)) -> i64
+    (fx- (fxand (fxshr (if (fx< sl 2) rm01 rm23) (if (fx= (fxand sl 1) 0) 0 25)) 33554431) 1))
+
+  ;; Interns valid 24-bit replica r into the first free slot of (rm01, rm23); returns (values sl rm01' rm23').
+  (def intern-rm ((rm01 i64) (rm23 i64) (r i64)) -> (values i64 i64 i64)
+    (let ((sl (rslot rm01 rm23 r)))
+      (if (fx>= sl 0)
+        (values sl rm01 rm23)
+        (let ((r1 (fx+ r 1)))
+          (cond
+            ((fx= (fxand rm01 33554431) 0) (values 0 (fxor rm01 r1) rm23))
+            ((fx= (fxshr rm01 25) 0) (values 1 (fxor rm01 (fxshl r1 25)) rm23))
+            ((fx= (fxand rm23 33554431) 0) (values 2 rm01 (fxor rm23 r1)))
+            ((fx= (fxshr rm23 25) 0) (values 3 rm01 (fxor rm23 (fxshl r1 25))))
+            (t (values -1 rm01 rm23)))))))
+
+  ;; True when no replica key in ks is interned in (rm01, rm23) (overflow map disjointness invariant).
+  (def none-in-rm? ((ks (list i64)) (rm01 i64) (rm23 i64)) -> bool
+    (or (null ks) (and (fx< (rslot rm01 rm23 (car ks)) 0) (none-in-rm? (cdr ks) rm01 rm23))))
+
+  ;; True when all assigned slots in (rm01, rm23) hold distinct valid 24-bit replica ids.
+  (def rm-valid? ((rm01 i64) (rm23 i64)) -> bool
+    (let ((r0 (slot-rid rm01 rm23 0)) (r1 (slot-rid rm01 rm23 1))
+          (r2 (slot-rid rm01 rm23 2)) (r3 (slot-rid rm01 rm23 3)))
+      (and (or (fx< r0 0) (cr/crdt-valid-replica-p r0))
+           (or (fx< r1 0) (and (cr/crdt-valid-replica-p r1) (not (fx= r1 r0))))
+           (or (fx< r2 0) (and (cr/crdt-valid-replica-p r2) (not (fx= r2 r0)) (not (fx= r2 r1))))
+           (or (fx< r3 0) (and (cr/crdt-valid-replica-p r3) (not (fx= r3 r0)) (not (fx= r3 r1)) (not (fx= r3 r2)))))))
+
+  ;; ---------------------------------------------------------------------------
+  ;; Packing, compact 16B / wide 32B header-in-u8-vec block codecs, and UTF-8 codecs
+  ;; Compact (r < 32, s/l < 2^26 = 67M) at p = 8 + (i << 4): [id32, key32, cp32, orig32].
+  ;; Wide (any 24-bit r, 36-bit s/l) at p = 8 + (i << 5): [id64, key64, orig64, cp32, 0].
+  ;; ---------------------------------------------------------------------------
+
+  ;; Packed element or op id.
+  (def pid ((r i64) (s i64)) -> i64 (fxor (fxshl r 36) s))
+
+  ;; Replica of a packed id.
+  (def pid-r ((x i64)) -> i64 (fxshr x 36))
+
+  ;; Seq of a packed id.
+  (def pid-s ((x i64)) -> i64 (fxand x (cr/crdt-max-counter)))
+
+  ;; Packed ordering key.
+  (def pkey ((l i64) (r i64)) -> i64 (fxor (fxshl l 24) r))
+
+  ;; Lamport stamp of a packed key.
+  (def key-l ((k i64)) -> i64 (fxshr k 24))
+
+  ;; Replica of a packed key.
+  (def key-r ((k i64)) -> i64 (fxand k (cr/crdt-max-replica)))
+
+  ;; True when (r, s, l) fits in compact 31-bit id32/key32 representation (r < 32, s/l < 2^26).
+  (def compact-ok? ((r i64) (s i64) (l i64)) -> bool
+    (and (fx>= r 0) (fx< r 32) (fx>= s 1) (fx< s 67108864) (fx>= l 1) (fx< l 67108864)))
+
+  ;; True when an insert span (r, last-s, last-l, orig) fits in compact 16B/elem block storage.
+  (def compact-ins-ok? ((r i64) (last-s i64) (last-l i64) (orig i64)) -> bool
+    (and (compact-ok? r last-s last-l)
+         (or (fx= orig 0) (and (fx< (pid-r orig) 32) (fx< (pid-s orig) 67108864)))))
+
+  ;; Packs compact element id (r < 32, s < 2^26) into positive 31-bit u32.
+  (def id-c32 ((r i64) (s i64)) -> i64 (fxor (fxshl r 26) s))
+
+  ;; Expands compact u32 id back to canonical 60-bit pid.
+  (def c32-id ((u i64)) -> i64 (fxor (fxshl (fxshr u 26) 36) (fxand u 67108863)))
+
+  ;; Packs compact ordering key (l < 2^26, r < 32) into positive 31-bit u32 (order-preserving).
+  (def key-c32 ((l i64) (r i64)) -> i64 (fxor (fxshl l 5) r))
+
+  ;; Expands compact u32 key back to canonical 60-bit pkey.
+  (def c32-key ((u i64)) -> i64 (fxor (fxshl (fxshr u 5) 24) (fxand u 31)))
+
+  ;; Extracts Lamport stamp from compact u32 key.
+  (def c32-lam ((u i64)) -> i64 (fxshr u 5))
+
+  ;; Reads a 60-bit non-negative integer stored as two little-endian u32s at byte offset p in b.
+  (def u64-at ((b u8-vec) (p i64)) -> i64
+    (fxor (u8-vec-u32-at b p) (fxshl (u8-vec-u32-at b (fx+ p 4)) 32)))
+
+  ;; Writes a 60-bit non-negative integer as two little-endian u32s at byte offset p in affine b.
+  (def set-u64 ((b !u8-vec) (p i64) (v i64)) -> !u8-vec
+    (u8-vec-set-u32 (u8-vec-set-u32 b p (fxand v 4294967295)) (fx+ p 4) (fxshr v 32)))
+
+  ;; Canonical 60-bit element id at slot j in 8B-header u8-vec block b.
+  (def blk-id-raw ((b u8-vec) (wide bool) (j i64)) -> i64
+    (if wide (u64-at b (fx+ 8 (fxshl j 5))) (c32-id (u8-vec-u32-at b (fx+ 8 (fxshl j 4))))))
+
+  ;; Canonical 60-bit ordering key at slot j in 8B-header u8-vec block b.
+  (def blk-key-raw ((b u8-vec) (wide bool) (j i64)) -> i64
+    (if wide (u64-at b (fx+ 16 (fxshl j 5))) (c32-key (u8-vec-u32-at b (fx+ 12 (fxshl j 4))))))
+
+  ;; UTF-32 code point at slot j in 8B-header u8-vec block b.
+  (def blk-cp-raw ((b u8-vec) (wide bool) (j i64)) -> i64
+    (if wide (u8-vec-u32-at b (fx+ 32 (fxshl j 5))) (u8-vec-u32-at b (fx+ 16 (fxshl j 4)))))
+
+  ;; Canonical 60-bit origin id (or 0) at slot j in 8B-header u8-vec block b.
+  (def blk-orig-raw ((b u8-vec) (wide bool) (j i64)) -> i64
+    (if wide
+      (u64-at b (fx+ 24 (fxshl j 5)))
+      (let ((u (u8-vec-u32-at b (fx+ 20 (fxshl j 4)))))
+        (if (fx= u 0) 0 (c32-id u)))))
+
+  ;; Promotes n compact 16B elements in src[8..] into wide 32B elements in dst[8..].
+  (def- widen-loop ((src u8-vec) (j i64) (n i64) (dst !u8-vec)) -> !u8-vec
+    (if (fx>= j n) dst
+      (let* ((sp (fx+ 8 (fxshl j 4))) (dp (fx+ 8 (fxshl j 5)))
+             (id (c32-id (u8-vec-u32-at src sp)))
+             (key (c32-key (u8-vec-u32-at src (fx+ sp 4))))
+             (cp (u8-vec-u32-at src (fx+ sp 8)))
+             (ou (u8-vec-u32-at src (fx+ sp 12)))
+             (orig (if (fx= ou 0) 0 (c32-id ou))))
+        (widen-loop src (fx+ j 1) n
+          (u8-vec-set-u32 (set-u64 (set-u64 (set-u64 dst dp id) (fx+ dp 8) key) (fx+ dp 16) orig) (fx+ dp 24) cp)))))
+
+  ;; Promotes an n-element compact 16B/elem block into a fresh wide 32B/elem block with header copied & wide bit set.
+  (def widen-blk-buf ((src u8-vec) (n i64)) -> u8-vec
+    (let* (((d0 !u8-vec) (u8-vec-copy (u8-vec-make (fx+ 8 (fxshl n 5)) 0) 0 src 0 8))
+           ((d1 !u8-vec) (u8-vec-set-u32 d0 0 (fxor (u8-vec-u32-at src 0) 1))))
+      (widen-loop src 0 n d1)))
+
+  ;; Decodes one valid UTF-8 code point at byte offset i, returning (values cp next-i).
+  (def utf8-at ((s str) (i i64)) -> (values i64 i64)
+    (let ((b0 (byte s i)))
+      (cond
+        ((fx< b0 128) (values b0 (fx+ i 1)))
+        ((fx< b0 224) (values (fxor (fxshl (fxand b0 31) 6) (fxand (byte s (fx+ i 1)) 63)) (fx+ i 2)))
+        ((fx< b0 240)
+         (values (fxor (fxshl (fxand b0 15) 12)
+                   (fxor (fxshl (fxand (byte s (fx+ i 1)) 63) 6) (fxand (byte s (fx+ i 2)) 63)))
+                 (fx+ i 3)))
+        (t (values (fxor (fxshl (fxand b0 7) 18)
+                     (fxor (fxshl (fxand (byte s (fx+ i 1)) 63) 12)
+                       (fxor (fxshl (fxand (byte s (fx+ i 2)) 63) 6) (fxand (byte s (fx+ i 3)) 63))))
+                   (fx+ i 4))))))
+
+  ;; Advances byte offset i in valid UTF-8 string s by n code points.
+  (def utf8-skip-cps ((s str) (i i64) (n i64)) -> i64
+    (if (fx<= n 0) i
+      (let ((b (byte s i)))
+        (utf8-skip-cps s (fx+ i (cond ((fx< b 128) 1) ((fx< b 224) 2) ((fx< b 240) 3) (t 4))) (fx- n 1)))))
+
+  ;; Appends UTF-8 bytes of Unicode scalar cp directly to sb.
+  (def push-cp ((sb !strbuf) (cp i64)) -> !strbuf
+    (cond
+      ((fx< cp 128) (strbuf-push-byte! sb cp))
+      ((fx< cp 2048) (strbuf-push-byte! (strbuf-push-byte! sb (fxor 192 (fxshr cp 6))) (fxor 128 (fxand cp 63))))
+      ((fx< cp 65536)
+       (strbuf-push-byte! (strbuf-push-byte! (strbuf-push-byte! sb (fxor 224 (fxshr cp 12)))
+                            (fxor 128 (fxand (fxshr cp 6) 63))) (fxor 128 (fxand cp 63))))
+      (t (strbuf-push-byte! (strbuf-push-byte! (strbuf-push-byte! (strbuf-push-byte! sb (fxor 240 (fxshr cp 18)))
+                                                 (fxor 128 (fxand (fxshr cp 12) 63)))
+                              (fxor 128 (fxand (fxshr cp 6) 63))) (fxor 128 (fxand cp 63))))))
+
+  ;; UTF-8 encoded byte length of Unicode scalar cp.
+  (def cp-utf8-len ((cp i64)) -> i64
+    (cond ((fx< cp 128) 1) ((fx< cp 2048) 2) ((fx< cp 65536) 3) (t 4)))
+
+  ;; True when cp is a valid Unicode scalar value (not a surrogate and <= 0x10FFFF).
+  (def valid-cp? ((cp i64)) -> bool
+    (and (fx>= cp 0) (fx<= cp 1114111) (not (and (fx>= cp 55296) (fx<= cp 57343)))))
+
+  ;; Single-pass RFC 3629 UTF-8 validation and code point count over s[i..n); returns -1 on invalid UTF-8.
+  (def utf8-short-loop ((s str) (i i64) (n i64) (acc i64)) -> i64
+    (if (fx>= i n) acc
+      (let ((b0 (byte s i)))
+        (cond
+          ((fx< b0 128) (utf8-short-loop s (fx+ i 1) n (fx+ acc 1)))
+          ((fx< b0 194) -1)
+          ((fx< b0 224)
+           (if (and (fx< (fx+ i 1) n) (fx= (fxand (byte s (fx+ i 1)) 192) 128))
+             (utf8-short-loop s (fx+ i 2) n (fx+ acc 1)) -1))
+          ((fx< b0 240)
+           (if (fx>= (fx+ i 2) n) -1
+             (let ((b1 (byte s (fx+ i 1))) (b2 (byte s (fx+ i 2))))
+               (if (and (fx= (fxand b2 192) 128)
+                        (cond ((fx= b0 224) (and (fx>= b1 160) (fx<= b1 191)))
+                              ((fx= b0 237) (and (fx>= b1 128) (fx<= b1 159)))
+                              (t (and (fx>= b1 128) (fx<= b1 191)))))
+                 (utf8-short-loop s (fx+ i 3) n (fx+ acc 1)) -1))))
+          ((fx<= b0 244)
+           (if (fx>= (fx+ i 3) n) -1
+             (let ((b1 (byte s (fx+ i 1))) (b2 (byte s (fx+ i 2))) (b3 (byte s (fx+ i 3))))
+               (if (and (fx= (fxand b2 192) 128) (fx= (fxand b3 192) 128)
+                        (cond ((fx= b0 240) (and (fx>= b1 144) (fx<= b1 191)))
+                              ((fx= b0 244) (and (fx>= b1 128) (fx<= b1 143)))
+                              (t (and (fx>= b1 128) (fx<= b1 191)))))
+                 (utf8-short-loop s (fx+ i 4) n (fx+ acc 1)) -1))))
+          (t -1)))))
+
+  ;; Code points in s from byte i (lead bytes counted).
+  (def cp-count ((s str) (i i64) (acc i64)) -> i64
+    (if (fx>= i (string-length s)) acc (cp-count s (fx+ i 1) (if (fx= (fxand (byte s i) 192) 128) acc (fx+ acc 1)))))
+
+  ;; Packs 1..7 UTF-8 bytes of s (length n) into a positive 59-bit fixnum (zero-loop direct case!).
+  (def pack-utf8-7 ((s str) (n i64)) -> i64
+    (case n
+      (1 (fxor 1 (fxshl (byte s 0) 3)))
+      (2 (fxor 2 (fxor (fxshl (byte s 0) 3) (fxshl (byte s 1) 11))))
+      (3 (fxor 3 (fxor (fxshl (byte s 0) 3) (fxor (fxshl (byte s 1) 11) (fxshl (byte s 2) 19)))))
+      (4 (fxor 4 (fxor (fxshl (byte s 0) 3) (fxor (fxshl (byte s 1) 11) (fxor (fxshl (byte s 2) 19) (fxshl (byte s 3) 27))))))
+      (5 (fxor 5 (fxor (fxshl (byte s 0) 3) (fxor (fxshl (byte s 1) 11) (fxor (fxshl (byte s 2) 19)
+                                              (fxor (fxshl (byte s 3) 27) (fxshl (byte s 4) 35)))))))
+      (6 (fxor 6 (fxor (fxshl (byte s 0) 3) (fxor (fxshl (byte s 1) 11) (fxor (fxshl (byte s 2) 19)
+                                              (fxor (fxshl (byte s 3) 27) (fxor (fxshl (byte s 4) 35) (fxshl (byte s 5) 43))))))))
+      (t (fxor 7 (fxor (fxshl (byte s 0) 3) (fxor (fxshl (byte s 1) 11) (fxor (fxshl (byte s 2) 19)
+                                              (fxor (fxshl (byte s 3) 27) (fxor (fxshl (byte s 4) 35)
+                                                (fxor (fxshl (byte s 5) 43) (fxshl (byte s 6) 51)))))))))))
+
+  ;; Extracts byte i (0..6) from packed 59-bit UTF-8 word pk.
+  (def pk-byte ((pk i64) (i i64)) -> i64 (fxand (fxshr pk (fx+ 3 (fxshl i 3))) 255))
+
+  ;; Decodes one UTF-8 code point at byte index bi of packed 59-bit word pk, returning (values cp next-bi).
+  (def pk-utf8-at ((pk i64) (bi i64)) -> (values i64 i64)
+    (let ((b0 (pk-byte pk bi)))
+      (cond
+        ((fx< b0 128) (values b0 (fx+ bi 1)))
+        ((fx< b0 224) (values (fxor (fxshl (fxand b0 31) 6) (fxand (pk-byte pk (fx+ bi 1)) 63)) (fx+ bi 2)))
+        ((fx< b0 240)
+         (values (fxor (fxshl (fxand b0 15) 12)
+                   (fxor (fxshl (fxand (pk-byte pk (fx+ bi 1)) 63) 6) (fxand (pk-byte pk (fx+ bi 2)) 63)))
+                 (fx+ bi 3)))
+        (t (values (fxor (fxshl (fxand b0 7) 18)
+                     (fxor (fxshl (fxand (pk-byte pk (fx+ bi 1)) 63) 12)
+                       (fxor (fxshl (fxand (pk-byte pk (fx+ bi 2)) 63) 6) (fxand (pk-byte pk (fx+ bi 3)) 63))))
+                   (fx+ bi 4))))))
+
+  ;; ---------------------------------------------------------------------------
+  ;; Block element writers (compact 16B and wide 32B, from packed pk or UTF-8 str)
+  ;; ---------------------------------------------------------------------------
+
+  ;; Writes one compact 16-byte (id32, key32, cp32, orig32) record at byte offset p in affine buffer b.
+  (def write-elem-c ((b !u8-vec) (p i64) (id32 i64) (key32 i64) (cp i64) (o32 i64)) -> !u8-vec
+    (u8-vec-set-u32 (u8-vec-set-u32 (u8-vec-set-u32 (u8-vec-set-u32 b p id32) (fx+ p 4) key32) (fx+ p 8) cp)
+      (fx+ p 12) o32))
+
+  ;; Writes one wide 32-byte (id64, key64, orig64, cp32, 0) record at byte offset p in affine buffer b.
+  (def write-elem-w ((b !u8-vec) (p i64) (id i64) (key i64) (orig i64) (cp i64)) -> !u8-vec
+    (u8-vec-set-u32 (set-u64 (set-u64 (set-u64 b p id) (fx+ p 8) key) (fx+ p 16) orig) (fx+ p 24) cp))
+
+  ;; Fast pure-ASCII packed-pk compact writer (zero bind, zero UTF-8 branch; key32 steps by +32).
+  (def- fill-pk-ascii-c ((dst !u8-vec) (id32 i64) (key32 i64) (o32 i64) (pkv i64) (p i64) (endp i64)) -> !u8-vec
+    (if (fx>= p endp) dst
+      (fill-pk-ascii-c (write-elem-c dst p id32 key32 (fxand pkv 255) o32)
+        (fx+ id32 1) (fx+ key32 32) id32 (fxshr pkv 8) (fx+ p 16) endp)))
+
+  ;; Fills compact 16B/elem records in dst[p..endp) from packed 59-bit UTF-8 word pk.
+  (def fill-elems-pk-c ((dst !u8-vec) (id32 i64) (key32 i64) (o32 i64) (pk i64) (bi i64) (p i64) (endp i64)) -> !u8-vec
+    (cond
+      ((fx>= p endp) dst)
+      ((and (fx= bi 0) (fx= (fxshr (fx- endp p) 4) (fxand pk 7)))
+       (fill-pk-ascii-c dst id32 key32 o32 (fxshr pk 3) p endp))
+      (t (bind ((cp i64) (nx i64)) (pk-utf8-at pk bi)
+           (fill-elems-pk-c (write-elem-c dst p id32 key32 cp o32) (fx+ id32 1) (fx+ key32 32) id32 pk nx (fx+ p 16) endp)))))
+
+  ;; Fast pure-ASCII packed-pk wide writer (zero bind, zero UTF-8 branch).
+  (def- fill-pk-ascii-w ((dst !u8-vec) (r i64) (s i64) (l i64) (orig i64) (pkv i64) (p i64) (endp i64)) -> !u8-vec
+    (if (fx>= p endp) dst
+      (let ((id (pid r s)))
+        (fill-pk-ascii-w (write-elem-w dst p id (pkey l r) orig (fxand pkv 255))
+          r (fx+ s 1) (fx+ l 1) id (fxshr pkv 8) (fx+ p 32) endp))))
+
+  ;; Fills wide 32B/elem records in dst[p..endp) from packed 59-bit UTF-8 word pk.
+  (def fill-elems-pk-w ((dst !u8-vec) (r i64) (s i64) (l i64) (orig i64) (pk i64) (bi i64) (p i64) (endp i64)) -> !u8-vec
+    (cond
+      ((fx>= p endp) dst)
+      ((and (fx= bi 0) (fx= (fxshr (fx- endp p) 5) (fxand pk 7)))
+       (fill-pk-ascii-w dst r s l orig (fxshr pk 3) p endp))
+      (t (bind ((cp i64) (nx i64)) (pk-utf8-at pk bi)
+           (let ((id (pid r s)))
+             (fill-elems-pk-w (write-elem-w dst p id (pkey l r) orig cp) r (fx+ s 1) (fx+ l 1) id pk nx (fx+ p 32) endp))))))
+
+  ;; Fast pure-ASCII compact 16B/elem writer (zero UTF-8 branch, zero bind; key32 steps by +32).
+  (def- fill-ascii-c ((dst !u8-vec) (id32 i64) (key32 i64) (o32 i64) (txt str) (bi i64) (p i64) (endp i64)) -> !u8-vec
+    (if (fx>= p endp) dst
+      (fill-ascii-c (write-elem-c dst p id32 key32 (byte txt bi) o32)
+        (fx+ id32 1) (fx+ key32 32) id32 txt (fx+ bi 1) (fx+ p 16) endp)))
+
+  ;; Fast pure-ASCII wide 32B/elem writer (zero UTF-8 branch, zero bind).
+  (def- fill-ascii-w ((dst !u8-vec) (r i64) (s i64) (l i64) (orig i64) (txt str) (bi i64) (p i64) (endp i64)) -> !u8-vec
+    (if (fx>= p endp) dst
+      (let ((id (pid r s)))
+        (fill-ascii-w (write-elem-w dst p id (pkey l r) orig (byte txt bi))
+          r (fx+ s 1) (fx+ l 1) id txt (fx+ bi 1) (fx+ p 32) endp))))
+
+  ;; General UTF-8 compact 16B/elem writer over dst[p..endp) starting at byte offset bi in txt.
+  (def fill-elems-str-c ((dst !u8-vec) (id32 i64) (key32 i64) (o32 i64) (txt str) (bi i64)
+                         (ascii bool) (p i64) (endp i64)) -> !u8-vec
+    (cond
+      ((fx>= p endp) dst)
+      (ascii (fill-ascii-c dst id32 key32 o32 txt bi p endp))
+      (t (bind ((cp i64) (nx i64)) (utf8-at txt bi)
+           (fill-elems-str-c (write-elem-c dst p id32 key32 cp o32)
+             (fx+ id32 1) (fx+ key32 32) id32 txt nx nil (fx+ p 16) endp)))))
+
+  ;; General UTF-8 wide 32B/elem writer over dst[p..endp) starting at byte offset bi in txt.
+  (def fill-elems-str-w ((dst !u8-vec) (r i64) (s i64) (l i64) (orig i64) (txt str) (bi i64)
+                         (ascii bool) (p i64) (endp i64)) -> !u8-vec
+    (cond
+      ((fx>= p endp) dst)
+      (ascii (fill-ascii-w dst r s l orig txt bi p endp))
+      (t (bind ((cp i64) (nx i64)) (utf8-at txt bi)
+           (let ((id (pid r s)))
+             (fill-elems-str-w (write-elem-w dst p id (pkey l r) orig cp)
+               r (fx+ s 1) (fx+ l 1) id txt nx nil (fx+ p 32) endp))))))
+
+  ;; ---------------------------------------------------------------------------
+  ;; 16B / 32B Block splitting, streaming bulk builder, chunking, and bpos helpers
+  ;; ---------------------------------------------------------------------------
+
+  ;; Writes 8-byte block header `(serial<<1|wide, cnt)` into affine u8-vec b.
+  (def- set-hdr ((b !u8-vec) (ser i64) (wide bool) (cnt i64)) -> !u8-vec
+    (u8-vec-set-u32 (u8-vec-set-u32 b 0 (fxor (fxshl ser 1) (if wide 1 0))) 4 cnt))
+
+  ;; Fast O(1) bitwise 2-way split for any nn <= 108 into two `(u8-vec . meta)` cells (buf holds raw elements at 0..).
+  (def cut-flat-2way ((buf u8-vec) (wide bool) (dm i64) (off i64) (k i64) (nn i64) (ser0 i64) (nxt i64))
+    -> (pair (list (pair u8-vec i64)) i64)
+    (let* ((sh (if wide 5 4)) (sz (fxshr (fx+ nn 1) 1)) (m1 (fx- nn sz)) (e2 (fx+ off k))
+           (szb (fxshl sz sh)) (m1b (fxshl m1 sh))
+           (lo (if (fx= dm 0) 0 (fxand dm (fx- (fxshl 1 off) 1))))
+           (hi (if (fx= dm 0) 0 (fxshr dm off)))
+           (d0 (cond ((fx= dm 0) 0)
+                     ((fx>= off sz) (fxand dm (fx- (fxshl 1 sz) 1)))
+                     ((fx>= e2 sz) lo)
+                     (t (fxor lo (fxshl (fxand hi (fx- (fxshl 1 (fx- sz e2)) 1)) e2)))))
+           (d1 (cond ((fx= dm 0) 0)
+                     ((fx>= off sz) (fxor (fxshr lo sz) (fxshl hi (fx- e2 sz))))
+                     ((fx>= e2 sz) (fxshl hi (fx- e2 sz)))
+                     (t (fxshr hi (fx- sz e2)))))
+           (v0 (fx- sz (i64-popcnt d0))) (v1 (fx- m1 (i64-popcnt d1)))
+           (p0 (set-hdr (u8-vec-copy (u8-vec-make (fx+ 8 szb) 0) 8 buf 0 szb) ser0 wide sz))
+           (p1 (set-hdr (u8-vec-copy (u8-vec-make (fx+ 8 m1b) 0) 8 buf szb m1b) nxt wide m1)))
+      (cons (list (cons p0 (fxor (fxshl v0 54) d0)) (cons p1 (fxor (fxshl v1 54) d1))) (fx+ nxt 1))))
+
+  ;; Builds each `(u8-vec . meta)` piece cell in [i..n).
+  (def- cut-flat-loop ((buf u8-vec) (wide bool) (dead u8-vec) (i i64) (n i64) (sz i64)
+                       (ser i64) (nxt i64) (acc (list (pair u8-vec i64)))) -> (pair (list (pair u8-vec i64)) i64)
+    (if (fx>= i n)
+      (cons (reverse acc) ser)
+      (let* ((sh (if wide 5 4)) (e (if (fx> (fx+ i sz) n) n (fx+ i sz))) (m (fx- e i))
+             (sb (fxshl i sh)) (mb (fxshl m sh))
+             (dm (pack-dead dead i e i 0))
+             (vis (fx- m (i64-popcnt dm)))
+             (pb (set-hdr (u8-vec-copy (u8-vec-make (fx+ 8 mb) 0) 8 buf sb mb) ser wide m)))
+        (cut-flat-loop buf wide dead e n sz nxt (fx+ nxt 1) (cons (cons pb (fxor (fxshl vis 54) dm)) acc)))))
+
+  ;; Cuts flat raw element buffer of n elements into `(u8-vec . meta)` cells of <= bhalf; returns (pair list next-ser).
+  (def cut-flat ((buf u8-vec) (wide bool) (dead u8-vec) (n i64) (bhalf i64) (ser0 i64) (nxt i64))
+    -> (pair (list (pair u8-vec i64)) i64)
+    (let* ((k (fx/ (fx+ n (fx- bhalf 1)) bhalf)) (sz (fx/ (fx+ n (fx- k 1)) k)))
+      (cut-flat-loop buf wide dead 0 n sz ser0 nxt nil)))
+
+  ;; Streams an empty-doc insert of k code points directly into <= sz blocks (ZERO huge temp buffer!).
+  (def stream-empty-blks ((r i64) (s i64) (l i64) (rem i64) (orig i64) (txt str) (bi i64) (pk i64)
+                          (ascii bool) (is-c bool) (sz i64) (ser i64) (acc (list (pair u8-vec i64))))
+    -> (pair (list (pair u8-vec i64)) i64)
+    (if (fx<= rem 0)
+      (cons (reverse acc) ser)
+      (let* ((m (if (fx> rem sz) sz rem)) (wide (not is-c)) (sh (if wide 5 4))
+             (endp (fx+ 8 (fxshl m sh)))
+             ((b0 !u8-vec) (set-hdr (u8-vec-make endp 0) ser wide m))
+             ((b1 !u8-vec)
+              (cond
+                (is-c
+                 (let ((id0 (id-c32 r s)) (k0 (key-c32 l r))
+                       (o0 (if (fx= orig 0) 0 (id-c32 (pid-r orig) (pid-s orig)))))
+                   (if (fx>= pk 0)
+                     (fill-elems-pk-c b0 id0 k0 o0 pk bi 8 endp)
+                     (fill-elems-str-c b0 id0 k0 o0 txt bi ascii 8 endp))))
+                ((fx>= pk 0) (fill-elems-pk-w b0 r s l orig pk bi 8 endp))
+                (t (fill-elems-str-w b0 r s l orig txt bi ascii 8 endp))))
+             (nbi (cond ((fx>= pk 0) bi) (ascii (fx+ bi m)) (t (utf8-skip-cps txt bi m)))))
+        (stream-empty-blks r (fx+ s m) (fx+ l m) (fx- rem m) (pid r (fx+ s (fx- m 1)))
+          txt nbi pk ascii is-c sz (fx+ ser 1) (cons (cons b1 (fxshl m 54)) acc)))))
+
+  ;; Indexes blocks of a single-replica empty-doc insert via contiguous where-put-run.
+  (def index-empty-blks ((bs (list (pair u8-vec i64))) (r i64) (rsl i64) (s i64)
+                         (wlo (vec (vec (vec i32-vec)))) (whi (map i64 i32-vec)))
+    -> (pair (vec (vec (vec i32-vec))) (map i64 i32-vec))
+    (if (null bs)
+      (cons wlo whi)
+      (let* ((b (car (car bs))) (m (u8-vec-u32-at b 4))
+             (nw (where-put-run wlo whi r rsl s (fx+ s m) (fxshl (fxshr (u8-vec-u32-at b 0) 1) 7))))
+        (index-empty-blks (cdr bs) r rsl (fx+ s m) (car nw) (cdr nw)))))
+
+  ;; Blocks of v[s..e) consed in order onto acc.
+  (def blks-range ((v (vec (pair u8-vec i64))) (s i64) (e i64) (acc (list (pair u8-vec i64)))) -> (list (pair u8-vec i64))
+    (if (fx<= e s) acc (blks-range v s (fx- e 1) (cons (vec-ref v (fx- e 1)) acc))))
+
+  ;; Chunks of v[s..e) consed in order onto acc.
+  (def chunks-range ((v (&vec (vec (pair u8-vec i64)))) (s i64) (e i64) (acc (list (vec (pair u8-vec i64)))))
+    -> (list (vec (pair u8-vec i64)))
+    (if (fx<= e s) acc (chunks-range v s (fx- e 1) (cons (vec-ref v (fx- e 1)) acc))))
+
+  ;; Sums visible counts across cells bs[i..].
+  (def- sum-blk-vis ((bs (vec (pair u8-vec i64))) (i i64) (acc i64)) -> i64
+    (if (fx>= i (vec-len bs)) acc (sum-blk-vis bs (fx+ i 1) (fx+ acc (fxshr (cdr (vec-ref bs i)) 54)))))
+
+  ;; Chunks of at most half-cmax cells each over cell list bs.
+  (def regroup ((bs (list (pair u8-vec i64))) (cur (list (pair u8-vec i64))) (k i64) (half-cmax i64)
+                (acc (list (vec (pair u8-vec i64))))) -> (list (vec (pair u8-vec i64)))
+    (cond
+      ((null bs) (reverse (if (null cur) acc (cons (apply vec (reverse cur)) acc))))
+      ((fx>= k half-cmax) (regroup bs nil 0 half-cmax (cons (apply vec (reverse cur)) acc)))
+      (t (regroup (cdr bs) (cons (car bs) cur) (fx+ k 1) half-cmax acc))))
+
+  ;; Builds cvis i32-vec matching chunks vector cs.
+  (def build-cvis ((cs (vec (vec (pair u8-vec i64)))) (i i64) (dst !i32-vec)) -> !i32-vec
+    (if (fx>= i (vec-len cs)) dst (build-cvis cs (fx+ i 1) (i32-vec-set dst i (sum-blk-vis (vec-ref cs i) 0 0)))))
+
+  ;; Indexes every element of block cell list bs into 2-level 32-slot (wlo . whi) via 4-bucket slot partition.
+  (def index-blocks ((bs (list (pair u8-vec i64))) (rm01 i64) (rm23 i64)
+                     (wlo (vec (vec (vec i32-vec)))) (whi (map i64 i32-vec)))
+    -> (pair (vec (vec (vec i32-vec))) (map i64 i32-vec))
+    (if (null bs)
+      (cons wlo whi)
+      (let* ((b (car (car bs))) (n (u8-vec-u32-at b 4)))
+        (if (fx<= n 0)
+          (index-blocks (cdr bs) rm01 rm23 wlo whi)
+          (let* ((wide (not (fx= (fxand (u8-vec-u32-at b 0) 1) 0)))
+                 (ser7 (fxshl (fxshr (u8-vec-u32-at b 0) 1) 7))
+                 ((pkd !i64-vec) (pack-blk-wlo b wide rm01 rm23 0 n (i64-vec-make (fx+ n 1) 0))))
+            (if (fx= (i64-vec-ref pkd n) 1)
+              (let ((nwlo (index-blk-wlo-4bucket pkd n ser7 (vec-sub wlo 0 4))))
+                (index-blocks (cdr bs) rm01 rm23 nwlo whi))
+              (let* ((id0 (blk-id-raw b wide 0)) (pk0 (page-key id0)) (s0 (pid-s id0))
+                     (rsl0 (if (and (fx>= s0 1) (fx<= s0 2097152)) (rslot rm01 rm23 (pid-r id0)) -1))
+                     ((raw0 !i32-vec) (load-where-page wlo whi pk0 rsl0))
+                     (res (index-buf-run b wide rm01 rm23 1 n ser7 wlo whi pk0 rsl0 (i32-vec-set raw0 (page-slot id0) ser7))))
+                (index-blocks (cdr bs) rm01 rm23 (car res) (cdr res)))))))))
+
+  ;; Writes packed positions (chunk << 6 | bi) of cells bs[bi..] of chunk ci into flat affine bpos array.
+  (def- fill-chunk ((v !i32-vec) (bs (vec (pair u8-vec i64))) (ci i64) (bi i64)) -> !i32-vec
+    (if (fx>= bi (vec-len bs)) v
+      (fill-chunk (i32-vec-set v (fxshr (u8-vec-u32-at (car (vec-ref bs bi)) 0) 1) (fxor (fxshl ci 6) bi))
+        bs ci (fx+ bi 1))))
+
+  ;; Writes packed positions of every chunk cs[ci..] into flat affine bpos array.
+  (def- fill-bpos ((v !i32-vec) (cs (vec (vec (pair u8-vec i64)))) (ci i64)) -> !i32-vec
+    (if (fx>= ci (vec-len cs)) v (fill-bpos (fill-chunk v (vec-ref cs ci) ci 0) cs (fx+ ci 1))))
+
+  ;; Builds flat bpos serial -> (chunk << 6 | bi) table of cs with +256 headroom.
+  (def build-bpos ((cs (vec (vec (pair u8-vec i64)))) (n i64)) -> !i32-vec
+    (fill-bpos (i32-vec-make (fx+ n 256) 0) cs 0))
+
+  ;; Clones or extends flat bpos to hold at least nser serials (growing by >= 256) and patches chunk ci from bi.
+  (def patch-bpos ((old &i32-vec) (bs (vec (pair u8-vec i64))) (ci i64) (bi i64) (nser i64)) -> !i32-vec
+    (let* ((cur (i32-vec-len old))
+           ((bp !i32-vec) (if (fx<= nser cur) (vec-sub old 0 cur)
+                            (vec-append old (i32-vec-make (fx+ (fx- nser cur) 256) 0)))))
+      (fill-chunk bp bs ci bi)))
+
+  ;; ---------------------------------------------------------------------------
+  ;; Direct zero-rebuild block text & canonical digest walkers
+  ;; ---------------------------------------------------------------------------
+
+  ;; Fast compact 16B/elem all-live code point loop (reads cp32 at 16 + 16*j directly from block).
+  (def- push-cps-live-c ((sb !strbuf) (b u8-vec) (p i64) (endp i64)) -> !strbuf
+    (if (fx>= p endp) sb
+      (let ((cp (u8-vec-u32-at b p)))
+        (push-cps-live-c (if (fx< cp 128) (strbuf-push-byte! sb cp) (push-cp sb cp)) b (fx+ p 16) endp))))
+
+  ;; Fast wide 32B/elem all-live code point loop (reads cp32 at 32 + 32*j directly from block).
+  (def- push-cps-live-w ((sb !strbuf) (b u8-vec) (p i64) (endp i64)) -> !strbuf
+    (if (fx>= p endp) sb
+      (let ((cp (u8-vec-u32-at b p)))
+        (push-cps-live-w (if (fx< cp 128) (strbuf-push-byte! sb cp) (push-cp sb cp)) b (fx+ p 32) endp))))
+
+  ;; Appends live code points of block b directly to sb using dead mask dm (compact or wide).
+  (def- push-cps ((sb !strbuf) (b u8-vec) (wide bool) (dm i64) (j i64) (n i64)) -> !strbuf
+    (cond
+      ((fx>= j n) sb)
+      ((not (fx= (fxand dm (fxshl 1 j)) 0)) (push-cps sb b wide dm (fx+ j 1) n))
+      (t (let ((cp (blk-cp-raw b wide j)))
+           (push-cps (if (fx< cp 128) (strbuf-push-byte! sb cp) (push-cp sb cp)) b wide dm (fx+ j 1) n)))))
+
+  ;; Appends live code points of cells bs[i..] directly to sb.
+  (def- push-text ((sb !strbuf) (bs (vec (pair u8-vec i64))) (i i64)) -> !strbuf
+    (if (fx>= i (vec-len bs)) sb
+      (let* ((cell (vec-ref bs i)) (b (car cell)) (meta (cdr cell))
+             (vis (fxshr meta 54)) (dm (fxand meta 18014398509481983)))
+        (push-text
+          (cond ((fx= vis 0) sb)
+                ((fx= dm 0)
+                 (let ((n (u8-vec-u32-at b 4)))
+                   (if (not (fx= (fxand (u8-vec-u32-at b 0) 1) 0))
+                     (push-cps-live-w sb b 32 (fx+ 32 (fxshl n 5)))
+                     (push-cps-live-c sb b 16 (fx+ 16 (fxshl n 4))))))
+                (t (push-cps sb b (not (fx= (fxand (u8-vec-u32-at b 0) 1) 0)) dm 0 (u8-vec-u32-at b 4))))
+          bs (fx+ i 1)))))
+
+  ;; Appends live code points of chunks cs[i..] directly to sb (zero table rebuild).
+  (def push-chunks-text ((sb !strbuf) (cs (vec (vec (pair u8-vec i64)))) (i i64)) -> !strbuf
+    (if (fx>= i (vec-len cs)) sb (push-chunks-text (push-text sb (vec-ref cs i) 0) cs (fx+ i 1))))
+
+  ;; Serializes elements [j..n) of one compact 16B/elem block into sb for rga-digest.
+  (def- digest-els-c ((b u8-vec) (dm i64) (j i64) (n i64) (sb !strbuf)) -> !strbuf
+    (if (fx>= j n) sb
+      (let* ((p (fx+ 8 (fxshl j 4)))
+             (id (c32-id (u8-vec-u32-at b p)))
+             (key (c32-key (u8-vec-u32-at b (fx+ p 4))))
+             (cp (u8-vec-u32-at b (fx+ p 8)))
+             (ou (u8-vec-u32-at b (fx+ p 12)))
+             (orig (if (fx= ou 0) 0 (c32-id ou)))
+             (dead (if (not (fx= (fxand dm (fxshl 1 j)) 0)) 1 0)))
+        (digest-els-c b dm (fx+ j 1) n
+          (push-cp (strbuf-push-u64! (strbuf-push-u64! (strbuf-push-u64! (strbuf-push-byte! sb dead) id) key) orig) cp)))))
+
+  ;; Serializes elements [j..n) of one wide 32B/elem block into sb for rga-digest.
+  (def- digest-els-w ((b u8-vec) (dm i64) (j i64) (n i64) (sb !strbuf)) -> !strbuf
+    (if (fx>= j n) sb
+      (let* ((p (fx+ 8 (fxshl j 5)))
+             (id (u64-at b p)) (key (u64-at b (fx+ p 8))) (orig (u64-at b (fx+ p 16)))
+             (cp (u8-vec-u32-at b (fx+ p 24)))
+             (dead (if (not (fx= (fxand dm (fxshl 1 j)) 0)) 1 0)))
+        (digest-els-w b dm (fx+ j 1) n
+          (push-cp (strbuf-push-u64! (strbuf-push-u64! (strbuf-push-u64! (strbuf-push-byte! sb dead) id) key) orig) cp)))))
+
+  ;; Serializes cells bs[bi..] directly into sb for rga-digest.
+  (def- digest-blks ((bs (vec (pair u8-vec i64))) (bi i64) (sb !strbuf)) -> !strbuf
+    (if (fx>= bi (vec-len bs)) sb
+      (let* ((cell (vec-ref bs bi)) (b (car cell)) (dm (fxand (cdr cell) 18014398509481983))
+             (n (u8-vec-u32-at b 4)) (wide (not (fx= (fxand (u8-vec-u32-at b 0) 1) 0))))
+        (digest-blks bs (fx+ bi 1) (if wide (digest-els-w b dm 0 n sb) (digest-els-c b dm 0 n sb))))))
+
+  ;; Serializes chunks cs[ci..] directly into sb for rga-digest.
+  (def digest-chunks-buf ((cs (vec (vec (pair u8-vec i64)))) (ci i64) (sb !strbuf)) -> !strbuf
+    (if (fx>= ci (vec-len cs)) sb (digest-chunks-buf cs (fx+ ci 1) (digest-blks (vec-ref cs ci) 0 sb))))
+
+  ;; ---------------------------------------------------------------------------
+  ;; Compact delete-only log (dops + zero-GC-pointer dlog)
+  ;; ---------------------------------------------------------------------------
+
+  ;; Inserts delete triples from flat batch dlog vector v[i..n) into dm, returning (values dm' count').
+  (def- dlog-vec-to-map ((v i64-vec) (i i64) (n i64) (dm (map i64 DelRec)) (nd i64)) -> (values (map i64 DelRec) i64)
+    (if (fx>= i n) (values dm nd)
+      (let ((id (i64-vec-ref v i)))
+        (dlog-vec-to-map v (fx+ i 3) n
+          (map-put dm id (make-delrec id (i64-vec-ref v (fx+ i 1)) (i64-vec-ref v (fx+ i 2)))) (fx+ nd 1)))))
+
+  ;; Folds dlog vectors into (dm, nd).
+  (def- dlog-to-map ((dlog (list i64-vec)) (dm (map i64 DelRec)) (nd i64)) -> (values (map i64 DelRec) i64)
+    (if (null dlog) (values dm nd)
+      (let ((v (car dlog)))
+        (bind ((dm1 (map i64 DelRec)) (nd1 i64)) (dlog-vec-to-map v 0 (i64-vec-len v) dm nd)
+          (dlog-to-map (cdr dlog) dm1 nd1)))))
+
+  ;; Folds single-op DelRec list dops into (dm, nd).
+  (def- dops-to-map ((dops (list DelRec)) (dm (map i64 DelRec)) (nd i64)) -> (values (map i64 DelRec) i64)
+    (if (null dops) (values dm nd)
+      (let ((dr (car dops)))
+        (dops-to-map (cdr dops) (map-put dm (delrec-id dr) dr) (fx+ nd 1)))))
+
+  ;; Builds (values del-map count) strictly from delete logs (zero insert scanning).
+  (def del-map-build ((dops (list DelRec)) (dlog (list i64-vec))) -> (values (map i64 DelRec) i64)
+    (bind ((dm1 (map i64 DelRec)) (nd1 i64)) (dops-to-map dops (map) 0)
+      (dlog-to-map dlog dm1 nd1)))
+
+  ;; Scans one flat batch delete vector v[i..n) collecting DelRecs not covered by vc.
+  (def- dlog-vec-since ((v i64-vec) (i i64) (n i64) (vc cr/VClock) (acc (list DelRec))) -> (list DelRec)
+    (if (fx>= i n) acc
+      (let* ((id (i64-vec-ref v i)) (r (pid-r id)) (s (pid-s id)))
+        (dlog-vec-since v (fx+ i 3) n vc
+          (if (fx<= s (cr/vc-get vc r)) acc
+            (cons (make-delrec id (i64-vec-ref v (fx+ i 1)) (i64-vec-ref v (fx+ i 2))) acc))))))
+
+  ;; Collects DelRecs from dlog not covered by vc.
+  (def- dlog-since ((dlog (list i64-vec)) (vc cr/VClock) (acc (list DelRec))) -> (list DelRec)
+    (if (null dlog) acc
+      (let ((v (car dlog))) (dlog-since (cdr dlog) vc (dlog-vec-since v 0 (i64-vec-len v) vc acc)))))
+
+  ;; Collects DelRecs from dops not covered by vc.
+  (def- dops-since ((dops (list DelRec)) (vc cr/VClock) (acc (list DelRec))) -> (list DelRec)
+    (if (null dops) acc
+      (let* ((dr (car dops)) (id (delrec-id dr)))
+        (dops-since (cdr dops) vc (if (fx<= (pid-s id) (cr/vc-get vc (pid-r id))) acc (cons dr acc))))))
+
+  ;; Collects all DelRecs from dops + dlog not covered by vc (O(ndels), zero map allocation).
+  (def del-ops-collect ((dops (list DelRec)) (dlog (list i64-vec)) (vc cr/VClock)) -> (list DelRec)
+    (dlog-since dlog vc (dops-since dops vc nil)))
+
+  ;; Scans sdata[j..end) extracting delete triples into affine out[di..], returning out (di stored in out[cap]).
+  (def- extract-one-bank ((sdata i64-vec) (j i64) (end i64) (id0 i64) (rm01 i64) (rm23 i64)
+                          (out !i64-vec) (di i64) (cap i64)) -> !i64-vec
+    (if (fx>= j end)
+      (i64-vec-set out cap di)
+      (let ((w (i64-vec-ref sdata j)))
+        (if (or (fx= w 0) (fx= (fxand w 67108864) 0))
+          (extract-one-bank sdata (fx+ j 1) end id0 rm01 rm23 out di cap)
+          (let* ((tr (slot-rid-fast rm01 rm23 (fxand (fxshr w 20) 3)))
+                 (tgt (pid tr (fxand w 1048575)))
+                 ((o1 !i64-vec) (i64-vec-set (i64-vec-set (i64-vec-set out di (fx+ id0 j)) (fx+ di 1) tgt)
+                                  (fx+ di 2) (fxshr w 27))))
+            (extract-one-bank sdata (fx+ j 1) end id0 rm01 rm23 o1 (fx+ di 3) cap))))))
+
+  ;; Extracts all ndel deletes from transient sdata into a compact zero-GC-pointer 3*ndel i64-vec (no inserts saved).
+  (def extract-batch-dels ((sdata i64-vec) (bank i64) (posA i64) (posB i64)
+                           (rA i64) (baseA i64) (rB i64) (baseB i64) (rm01 i64) (rm23 i64) (ndel i64)) -> i64-vec
+    (let* ((cap (fx* ndel 3))
+           ((o0 !i64-vec) (i64-vec-make (fx+ cap 1) 0))
+           ((o1 !i64-vec) (if (fx> posA 0) (extract-one-bank sdata 0 posA (pid rA baseA) rm01 rm23 o0 0 cap) o0))
+           (di1 (i64-vec-ref o1 cap))
+           ((o2 !i64-vec) (if (fx> posB bank) (extract-one-bank sdata bank posB (fx- (pid rB baseB) bank) rm01 rm23 o1 di1 cap) o1)))
+      (vec-sub o2 0 cap)))
+
+  ;; ---------------------------------------------------------------------------
+  ;; 2-level 16-way radix location index (interned slots 0..3, 32-slot 144B pages, ZERO double-copy!)
+  ;; ---------------------------------------------------------------------------
+
+  ;; Overflow page key for element id: (replica << 31) | ((seq - 1) >> 5).
+  (def page-key ((id i64)) -> i64 (fxor (fxshl (pid-r id) 31) (fxshr (fx- (pid-s id) 1) 5)))
+
+  ;; Slot inside a 32-entry page for element id.
+  (def page-slot ((id i64)) -> i64 (fxand (fx- (pid-s id) 1) 31))
+
+  ;; Fresh 32-slot empty location page filled with -1.
+  (def empty-wpage () -> i32-vec (i32-vec-make 32 -1))
+
+  ;; Fresh 16-page empty location directory (144 B) sharing one empty page.
+  (def empty-wdir () -> (vec i32-vec) (vec-make 16 (empty-wpage)))
+
+  ;; Copies existing dir entries old[i..nd) into dst.
+  (def- copy-wdirs ((old (vec (vec i32-vec))) (dst (!vec (vec i32-vec))) (i i64) (nd i64)) -> (!vec (vec i32-vec))
+    (if (fx>= i nd) dst (copy-wdirs old (vec-set dst i (vec-ref old i)) (fx+ i 1) nd)))
+
+  ;; Commits 32-slot page pg into one slot's persistent dirs at (di, pi), growing when needed.
+  (def wdirs-set-page ((dirs (vec (vec i32-vec))) (di i64) (pi i64) (pg i32-vec)) -> (vec (vec i32-vec))
+    (let ((nd (vec-len dirs)))
+      (cond
+        ((fx< di nd) (vec-set dirs di (vec-set (vec-ref dirs di) pi pg)))
+        ((fx= di nd) (vec-push dirs (vec-set (empty-wdir) pi pg)))
+        (t (let* ((ed (empty-wdir))
+                  ((ndirs (!vec (vec i32-vec))) (copy-wdirs dirs (vec-make (fx+ di 1) ed) 0 nd)))
+             (vec-set ndirs di (vec-set ed pi pg)))))))
+
+  ;; Clones 32-slot page (di, pi) from one slot's dirs into a fresh affine !i32-vec.
+  (def wdirs-clone-page ((dirs (vec (vec i32-vec))) (di i64) (pi i64)) -> !i32-vec
+    (if (fx< di (vec-len dirs)) (vec-sub (vec-ref (vec-ref dirs di) pi) 0 32) (i32-vec-make 32 -1)))
+
+  ;; Commits a 32-slot page pg into persistent 4-slot wlo at (sl, di, pi).
+  (def wlo-set-page ((wlo (vec (vec (vec i32-vec)))) (sl i64) (di i64) (pi i64) (pg i32-vec)) -> (vec (vec (vec i32-vec)))
+    (vec-set wlo sl (wdirs-set-page (vec-ref wlo sl) di pi pg)))
+
+  ;; Commits a 32-slot page pg into affine 4-slot wlo at (sl, di, pi) in place.
+  (def wlo-set-page-aff ((wlo (!vec (vec (vec i32-vec)))) (sl i64) (di i64) (pi i64) (pg i32-vec))
+    -> (!vec (vec (vec i32-vec)))
+    (let ((ndirs (wdirs-set-page (vec-ref wlo sl) di pi pg))) (vec-set wlo sl ndirs)))
+
+  ;; Flushes a cached batch slot keyed by pk = (sl << 16) | pidx into affine 4-slot wlo.
+  (def wlo-flush-slot-aff ((wlo (!vec (vec (vec i32-vec)))) (pk i64) (pg i32-vec)) -> (!vec (vec (vec i32-vec)))
+    (if (fx< pk 0) wlo
+      (let* ((sl (fxshr pk 16)) (pidx (fxand pk 65535)))
+        (wlo-set-page-aff wlo sl (fxshr pidx 4) (fxand pidx 15) pg))))
+
+  ;; Loads a fresh 32-slot affine page from 4-slot wlo for packed key pk = (sl << 16) | pidx.
+  (def wlo-clone-pk ((wlo (&vec (vec (vec i32-vec)))) (pk i64)) -> !i32-vec
+    (let* ((sl (fxshr pk 16)) (pidx (fxand pk 65535)))
+      (wdirs-clone-page (vec-ref wlo sl) (fxshr pidx 4) (fxand pidx 15))))
+
+  ;; Fills lanes [i..e) of affine page pg with consecutive hint-packed values v, v+1, ...
+  (def fill-page-hints ((pg !i32-vec) (i i64) (e i64) (v i64)) -> !i32-vec
+    (if (fx>= i e) pg (fill-page-hints (i32-vec-set pg i v) (fx+ i 1) e (fx+ v 1))))
+
+  ;; Builds one 16-page directory directly for 32-aligned empty-doc blocks (ZERO cloning, ZERO double-writes).
+  (def- build-empty-dir ((dir (!vec i32-vec)) (pi i64) (rem i64) (ser i64)) -> (vec i32-vec)
+    (if (or (fx>= pi 16) (fx<= rem 0)) dir
+      (let* ((m (if (fx> rem 32) 32 rem))
+             (pg (fill-page-hints (i32-vec-make 32 -1) 0 m (fxshl ser 7))))
+        (build-empty-dir (vec-set dir pi pg) (fx+ pi 1) (fx- rem m) (fx+ ser 1)))))
+
+  ;; Builds complete 2-level dirs directly for k <= 2^21 elements inserted at s=1 in 32-elem aligned blocks.
+  (def- build-empty-dirs-loop ((dirs (!vec (vec i32-vec))) (di i64) (rem i64) (ser i64)) -> (vec (vec i32-vec))
+    (if (fx<= rem 0) dirs
+      (let ((take (if (fx> rem 512) 512 rem)))
+        (build-empty-dirs-loop
+          (vec-set dirs di (build-empty-dir (vec-make 16 (empty-wpage)) 0 take ser))
+          (fx+ di 1) (fx- rem take) (fx+ ser 16)))))
+
+  ;; Zero-clone O(k/32) 2-level location index builder for a 32-elem-aligned empty-doc insert of k <= 2^21 elements.
+  (def build-empty-wdirs ((k i64)) -> (vec (vec i32-vec))
+    (let ((nd (fxshr (fx+ k 511) 9)))
+      (build-empty-dirs-loop (vec-make nd (empty-wdir)) 0 k 0)))
+
+  ;; Maps consecutive seqs s..end-1 of replica r (interned slot rsl, or -1) to hint-packed values across wlo and whi.
+  (def where-put-run ((wlo (vec (vec (vec i32-vec)))) (whi (map i64 i32-vec))
+                      (r i64) (rsl i64) (s i64) (end i64) (v i64)) -> (pair (vec (vec (vec i32-vec))) (map i64 i32-vec))
+    (if (fx>= s end)
+      (cons wlo whi)
+      (let* ((s0 (fx- s 1)) (pidx (fxshr s0 5)) (lo (fxand s0 31)) (rem (fx- end s))
+             (take (if (fx< (fx- 32 lo) rem) (fx- 32 lo) rem)))
+        (if (and (fx>= rsl 0) (fx<= s 2097152))
+          (let* ((di (fxshr pidx 4)) (pi (fxand pidx 15))
+                 (pg1 (fill-page-hints (wdirs-clone-page (vec-ref wlo rsl) di pi) lo (fx+ lo take) v)))
+            (where-put-run (wlo-set-page wlo rsl di pi pg1) whi r rsl (fx+ s take) end (fx+ v take)))
+          (let* ((pk (fxor (fxshl r 31) pidx)) (pg0 (map-get whi pk))
+                 (pg1 (fill-page-hints (if (null pg0) (i32-vec-make 32 -1) (vec-sub pg0 0 32)) lo (fx+ lo take) v)))
+            (where-put-run wlo (map-put whi pk pg1) r rsl (fx+ s take) end (fx+ v take)))))))
+
+  ;; Counts non-negative lanes of one 32-slot page.
+  (def count-page ((pg i32-vec) (i i64) (acc i64)) -> i64
+    (if (fx>= i (i32-vec-len pg)) acc (count-page pg (fx+ i 1) (if (fx>= (i32-vec-ref pg i) 0) (fx+ acc 1) acc))))
+
+  ;; Counts non-negative slots in one 16-page directory.
+  (def- count-dir ((dir (vec i32-vec)) (pi i64) (acc i64)) -> i64
+    (if (fx>= pi (vec-len dir)) acc (count-dir dir (fx+ pi 1) (count-page (vec-ref dir pi) 0 acc))))
+
+  ;; Counts non-negative slots across dirs[di..] of one interned slot.
+  (def count-dirs ((dirs (vec (vec i32-vec))) (di i64) (acc i64)) -> i64
+    (if (fx>= di (vec-len dirs)) acc (count-dirs dirs (fx+ di 1) (count-dir (vec-ref dirs di) 0 acc))))
+
+  ;; Counts non-negative slots over listed overflow page keys in whi.
+  (def count-whi-keys ((ks (list i64)) (whi (map i64 i32-vec)) (acc i64)) -> i64
+    (if (null ks) acc
+      (let ((pg (map-get whi (car ks)))) (count-whi-keys (cdr ks) whi (if (null pg) acc (count-page pg 0 acc))))))
+
+  ;; ---------------------------------------------------------------------------
+  ;; O(N) 4-bucket slot-grouped 2-level split re-indexing (works for ANY 4 interned replica ids)
+  ;; ---------------------------------------------------------------------------
+
+  ;; Packs all n elements of 8B-header block b into !i64-vec dst[0..n); dst[n]=1 iff all fit interned w0..w3.
+  (def pack-blk-wlo ((b u8-vec) (wide bool) (rm01 i64) (rm23 i64) (j i64) (n i64) (dst !i64-vec)) -> !i64-vec
+    (if (fx>= j n)
+      (i64-vec-set dst n 1)
+      (let* ((id (blk-id-raw b wide j)) (sl (rslot rm01 rm23 (pid-r id))) (s (pid-s id)))
+        (if (or (fx< sl 0) (fx< s 1) (fx> s 2097152))
+          (i64-vec-set dst n 0)
+          (let* ((s0 (fx- s 1))
+                 (ent (fxor (fxshl sl 28) (fxor (fxshl (fxshr s0 9) 16)
+                        (fxor (fxshl (fxand (fxshr s0 5) 15) 12) (fxor (fxshl (fxand s0 31) 7) j))))))
+            (pack-blk-wlo b wide rm01 rm23 (fx+ j 1) n (i64-vec-set dst j ent)))))))
+
+  ;; Counts entries per slot 0..3 into packed 4x10-bit word cnts = c0 | c1<<10 | c2<<20 | c3<<30.
+  (def- count-reps-4 ((pkd &i64-vec) (i i64) (n i64) (cnts i64)) -> i64
+    (if (fx>= i n) cnts
+      (let ((sl (fxshr (i64-vec-ref pkd i) 28)))
+        (count-reps-4 pkd (fx+ i 1) n (fx+ cnts (fxshl 1 (fx* sl 10)))))))
+
+  ;; Stably scatters pkd[0..n) into 4 contiguous slot buckets inside out[0..n).
+  (def- scatter-reps-4 ((pkd &i64-vec) (i i64) (n i64) (out !i64-vec) (offs i64)) -> !i64-vec
+    (if (fx>= i n) out
+      (let* ((e (i64-vec-ref pkd i)) (sl (fxshr e 28)) (sh (fx* sl 10))
+             (pos (fxand (fxshr offs sh) 1023)))
+        (scatter-reps-4 pkd (fx+ i 1) n (i64-vec-set out pos e) (fx+ offs (fxshl 1 sh))))))
+
+  ;; In-place insertion sort on a small single-slot slice sk[lo..hi).
+  (def- isort-slice ((sk !i64-vec) (lo i64) (i i64) (hi i64) (j i64) (tv i64)) -> !i64-vec
+    (cond
+      ((fx>= j lo)
+       (let ((pv (i64-vec-ref sk j)))
+         (if (fx> pv tv)
+           (isort-slice (i64-vec-set sk (fx+ j 1) pv) lo i hi (fx- j 1) tv)
+           (isort-slice (i64-vec-set sk (fx+ j 1) tv) lo (fx+ i 1) hi -2 0))))
+      ((fx= j (fx- lo 1)) (isort-slice (i64-vec-set sk lo tv) lo (fx+ i 1) hi -2 0))
+      ((fx< i hi)
+       (let ((cur (i64-vec-ref sk i)) (pv (i64-vec-ref sk (fx- i 1))))
+         (if (fx> pv cur)
+           (isort-slice (i64-vec-set sk i pv) lo i hi (fx- i 2) cur)
+           (isort-slice sk lo (fx+ i 1) hi -2 0))))
+      (t sk)))
+
+  ;; Clones slot sl's dir list into an affine vector of length at least need-di + 1.
+  (def- load-wdirs-aff ((wlo (&vec (vec (vec i32-vec)))) (sl i64) (need-di i64)) -> (!vec (vec i32-vec))
+    (let* ((dirs (vec-ref wlo sl)) (nd (vec-len dirs)))
+      (if (fx< need-di nd) (vec-sub dirs 0 nd) (copy-wdirs dirs (vec-make (fx+ need-di 1) (empty-wdir)) 0 nd))))
+
+  ;; Grows an affine dir vector so index need-di is valid.
+  (def- grow-wdirs-aff ((dirs (!vec (vec i32-vec))) (need-di i64)) -> (!vec (vec i32-vec))
+    (let ((nd (vec-len dirs)))
+      (if (fx< need-di nd) dirs (copy-wdirs dirs (vec-make (fx+ need-di 1) (empty-wdir)) 0 nd))))
+
+  ;; Applies sorted 2-level wlo entries ents[k..n) coalescing per slot, per dir, and per 32-slot page (ZERO double-copy).
+  (def- apply-wlo-sorted ((ents &i64-vec) (k i64) (n i64) (ser7 i64) (wlo (!vec (vec (vec i32-vec))))
+                          (cr i64) (cdirs (!vec (vec i32-vec))) (cdi i64) (cdir (!vec i32-vec))
+                          (cpi i64) (cpg !i32-vec)) -> (!vec (vec (vec i32-vec)))
+    (if (fx>= k n)
+      (vec-set wlo cr (vec-set cdirs cdi (vec-set cdir cpi cpg)))
+      (let* ((e (i64-vec-ref ents k)) (r (fxshr e 28)) (di (fxand (fxshr e 16) 4095))
+             (pi (fxand (fxshr e 12) 15)) (sl (fxand (fxshr e 7) 31)) (wv (fxor ser7 (fxand e 127))))
+        (cond
+          ((and (fx= r cr) (fx= di cdi) (fx= pi cpi))
+           (apply-wlo-sorted ents (fx+ k 1) n ser7 wlo cr cdirs cdi cdir cpi (i32-vec-set cpg sl wv)))
+          ((and (fx= r cr) (fx= di cdi))
+           (let* (((cdir1 (!vec i32-vec)) (vec-set cdir cpi cpg))
+                  ((raw !i32-vec) (vec-sub (vec-ref cdir1 pi) 0 32)))
+             (apply-wlo-sorted ents (fx+ k 1) n ser7 wlo cr cdirs cdi cdir1 pi (i32-vec-set raw sl wv))))
+          ((fx= r cr)
+           (let* (((cdirs1 (!vec (vec i32-vec))) (grow-wdirs-aff (vec-set cdirs cdi (vec-set cdir cpi cpg)) di))
+                  ((ndir (!vec i32-vec)) (vec-sub (vec-ref cdirs1 di) 0 16))
+                  ((raw !i32-vec) (vec-sub (vec-ref ndir pi) 0 32)))
+             (apply-wlo-sorted ents (fx+ k 1) n ser7 wlo cr cdirs1 di ndir pi (i32-vec-set raw sl wv))))
+          (t (let* (((wlo1 (!vec (vec (vec i32-vec)))) (vec-set wlo cr (vec-set cdirs cdi (vec-set cdir cpi cpg))))
+                    ((ndirs (!vec (vec i32-vec))) (load-wdirs-aff wlo1 r di))
+                    ((ndir (!vec i32-vec)) (vec-sub (vec-ref ndirs di) 0 16))
+                    ((raw !i32-vec) (vec-sub (vec-ref ndir pi) 0 32)))
+               (apply-wlo-sorted ents (fx+ k 1) n ser7 wlo1 r ndirs di ndir pi (i32-vec-set raw sl wv))))))))
+
+  ;; Fast 4-bucket slot partition + per-slot insertion sort + coalesced 2-level 32-slot wlo update (ZERO double-copy).
+  (def index-blk-wlo-4bucket ((pkd &i64-vec) (n i64) (ser7 i64) (wlo (!vec (vec (vec i32-vec)))))
+    -> (!vec (vec (vec i32-vec)))
+    (let* ((cnts (count-reps-4 pkd 0 n 0))
+           (c0 (fxand cnts 1023)) (c1 (fxand (fxshr cnts 10) 1023)) (c2 (fxand (fxshr cnts 20) 1023))
+           (o1 c0) (o2 (fx+ o1 c1)) (o3 (fx+ o2 c2))
+           (offs (fxor (fxshl o1 10) (fxor (fxshl o2 20) (fxshl o3 30))))
+           ((b0 !i64-vec) (scatter-reps-4 pkd 0 n (i64-vec-make n 0) offs))
+           ((b1 !i64-vec) (if (fx> c0 1) (isort-slice b0 0 1 o1 -2 0) b0))
+           ((b2 !i64-vec) (if (fx> c1 1) (isort-slice b1 o1 (fx+ o1 1) o2 -2 0) b1))
+           ((b3 !i64-vec) (if (fx> c2 1) (isort-slice b2 o2 (fx+ o2 1) o3 -2 0) b2))
+           ((ents !i64-vec) (if (fx> (fx- n o3) 1) (isort-slice b3 o3 (fx+ o3 1) n -2 0) b3))
+           (e0 (i64-vec-ref ents 0)) (r0 (fxshr e0 28)) (di0 (fxand (fxshr e0 16) 4095))
+           (pi0 (fxand (fxshr e0 12) 15)) (sl0 (fxand (fxshr e0 7) 31)) (wv0 (fxor ser7 (fxand e0 127)))
+           ((dirs0 (!vec (vec i32-vec))) (load-wdirs-aff wlo r0 di0))
+           ((dir0 (!vec i32-vec)) (vec-sub (vec-ref dirs0 di0) 0 16))
+           ((raw0 !i32-vec) (vec-sub (vec-ref dir0 pi0) 0 32)))
+      (apply-wlo-sorted ents 1 n ser7 wlo r0 dirs0 di0 dir0 pi0 (i32-vec-set raw0 sl0 wv0))))
+
+  ;; Commits one coalesced 32-slot page (pk, rsl >= 0 for wlo else whi, pg) into wlo or whi.
+  (def- commit-where-page ((wlo (vec (vec (vec i32-vec)))) (whi (map i64 i32-vec))
+                           (pk i64) (rsl i64) (pg i32-vec)) -> (pair (vec (vec (vec i32-vec))) (map i64 i32-vec))
+    (if (fx>= rsl 0)
+      (let ((pidx (fxand pk 2147483647)))
+        (cons (wlo-set-page wlo rsl (fxshr pidx 4) (fxand pidx 15) pg) whi))
+      (cons wlo (map-put whi pk pg))))
+
+  ;; Clones the 32-slot page for (pk, rsl >= 0 for wlo else whi) into a fresh affine !i32-vec.
+  (def load-where-page ((wlo (vec (vec (vec i32-vec)))) (whi (map i64 i32-vec)) (pk i64) (rsl i64)) -> !i32-vec
+    (if (fx>= rsl 0)
+      (let ((pidx (fxand pk 2147483647)))
+        (wdirs-clone-page (vec-ref wlo rsl) (fxshr pidx 4) (fxand pidx 15)))
+      (let ((pg0 (map-get whi pk))) (if (null pg0) (i32-vec-make 32 -1) (vec-sub pg0 0 32)))))
+
+  ;; Coalesces consecutive elements in 8B-header u8-vec block b[j..n) sharing a 32-slot page (Wasm32 O(1) stack).
+  (def index-buf-run ((b u8-vec) (wide bool) (rm01 i64) (rm23 i64) (j i64) (n i64) (ser7 i64)
+                      (wlo (vec (vec (vec i32-vec)))) (whi (map i64 i32-vec))
+                      (pk i64) (rsl i64) (pg !i32-vec)) -> (pair (vec (vec (vec i32-vec))) (map i64 i32-vec))
+    (if (fx>= j n)
+      (commit-where-page wlo whi pk rsl pg)
+      (let* ((id (blk-id-raw b wide j)) (pk2 (page-key id)) (sl (page-slot id)) (wv (fxor ser7 j)))
+        (if (fx= pk2 pk)
+          (index-buf-run b wide rm01 rm23 (fx+ j 1) n ser7 wlo whi pk rsl (i32-vec-set pg sl wv))
+          (let* ((c (commit-where-page wlo whi pk rsl pg))
+                 (s2 (pid-s id))
+                 (rsl2 (if (and (fx>= s2 1) (fx<= s2 2097152)) (rslot rm01 rm23 (pid-r id)) -1))
+                 ((raw2 !i32-vec) (load-where-page (car c) (cdr c) pk2 rsl2)))
+            (index-buf-run b wide rm01 rm23 (fx+ j 1) n ser7 (car c) (cdr c) pk2 rsl2 (i32-vec-set raw2 sl wv)))))))
+
+  ;; Packs u8 dead flags d[i..e) into a 56-bit mask with bit (j - base) set when d[j] != 0.
+  (def pack-dead ((d u8-vec) (i i64) (e i64) (base i64) (acc i64)) -> i64
+    (if (fx>= i e) acc
+      (pack-dead d (fx+ i 1) e base (if (fx= (u8-vec-ref d i) 0) acc (fxor acc (fxshl 1 (fx- i base)))))))
+
+  ;; Unpacks one 56-bit dead mask dm for lanes [0..n) into u8-vec out[dst..).
+  (def unpack-dead ((out !u8-vec) (dm i64) (i i64) (n i64) (dst i64)) -> !u8-vec
+    (if (fx>= i n) out
+      (unpack-dead (u8-vec-set out (fx+ dst i) (fxand (fxshr dm i) 1)) dm (fx+ i 1) n dst)))
+
+  ;; Unpacks a 56-bit dead mask dm of n elements into u8-vec out[0..n+k) with k live zeros inserted at off.
+  (def unpack-dead-splice ((dm i64) (n i64) (off i64) (k i64)) -> u8-vec
+    (let* ((nn (fx+ n k))
+           ((r1 !u8-vec) (unpack-dead (u8-vec-make n 0) dm 0 n 0))
+           ((out0 !u8-vec) (u8-vec-make nn 0))
+           ((out1 !u8-vec) (if (fx> off 0) (u8-vec-copy out0 0 r1 0 off) out0)))
+      (if (fx< off n) (u8-vec-copy out1 (fx+ off k) r1 off (fx- n off)) out1)))
+
+  ;; ---------------------------------------------------------------------------
+  ;; Local-tail delta (widened sl<<32 | v0 supporting ser < 2^24) & invariant/selftest helpers
+  ;; ---------------------------------------------------------------------------
+
+  ;; Applies tiny local tail delta list `(sl<<32 | wv)` onto affine 32-slot page pg.
+  (def apply-ltlist ((pg !i32-vec) (xs (list i64))) -> !i32-vec
+    (if (null xs) pg
+      (let ((e (car xs)))
+        (apply-ltlist (i32-vec-set pg (fxshr e 32) (fxand e 4294967295)) (cdr xs)))))
+
+  ;; Looks up slot sl in tiny local tail delta list xs; returns wv or -1 on miss.
+  (def ltlist-get ((xs (list i64)) (sl i64)) -> i64
+    (cond
+      ((null xs) -1)
+      ((fx= (fxshr (car xs) 32) sl) (fxand (car xs) 4294967295))
+      (t (ltlist-get (cdr xs) sl))))
+
+  ;; Prepends k consecutive `(lo+j << 32) | (v0+j)` entries onto xs.
+  (def ltlist-push-run ((xs (list i64)) (lo i64) (k i64) (v0 i64)) -> (list i64)
+    (if (fx<= k 0) xs
+      (ltlist-push-run (cons (fxor (fxshl lo 32) v0) xs) (fx+ lo 1) (fx- k 1) (fx+ v0 1))))
+
+  ;; Writes a list of code points in order into sb.
+  (def push-cp-list ((sb !strbuf) (xs (list i64))) -> !strbuf
+    (if (null xs) sb (push-cp-list (push-cp sb (car xs)) (cdr xs))))
+
+  ;; Counts positive entries across four direct scalar slots.
+  (def count4-pos ((a i64) (b i64) (c i64) (e i64)) -> i64
+    (fx+ (fx+ (if (fx> a 0) 1 0) (if (fx> b 0) 1 0)) (fx+ (if (fx> c 0) 1 0) (if (fx> e 0) 1 0))))
+
+  ;; True when every replica in ks has the same pending count in got and want.
+  (def prep-match? ((ks (list i64)) (got (map i64 i64)) (want (map i64 i64))) -> bool
+    (or (null ks) (and (fx= (get-or got (car ks) 0) (get-or want (car ks) 0)) (prep-match? (cdr ks) got want))))
+
+  ;; Pops closed ancestor subtrees from the RGA preorder stack until origin o is at the top, or nil if closed.
+  (def pop-to-origin ((stk (list (pair i64 i64))) (o i64)) -> (list (pair i64 i64))
+    (cond ((null stk) nil) ((fx= (car (car stk)) o) stk) (t (pop-to-origin (cdr stk) o))))
+
+  ;; Copies elements selected by perm into fresh affine 16B/32B block dst starting at byte 8 (selftest helper).
+  (def st-perm-buf ((src u8-vec) (wide bool) (perm (list i64)) (i i64) (dst !u8-vec)) -> !u8-vec
+    (if (null perm) dst
+      (let ((sh (if wide 5 4)) (w (if wide 32 16)))
+        (st-perm-buf src wide (cdr perm) (fx+ i 1)
+          (u8-vec-copy dst (fx+ 8 (fxshl i sh)) src (fx+ 8 (fxshl (car perm) sh)) w)))))
+
+  ;; Permutes bitmask dm by perm (selftest helper).
+  (def st-perm-dead ((dm i64) (perm (list i64)) (i i64) (acc i64)) -> i64
+    (if (null perm) acc
+      (st-perm-dead dm (cdr perm) (fx+ i 1)
+        (if (fx= (fxand dm (fxshl 1 (car perm))) 0) acc (fxor acc (fxshl 1 i))))))
+
+  ;; Overwrites id slots from ids list into affine 16B/32B block buffer (selftest helper).
+  (def st-patch-ids ((buf !u8-vec) (wide bool) (ids (list i64)) (j i64)) -> !u8-vec
+    (if (null ids) buf
+      (let ((id (car ids)))
+        (st-patch-ids
+          (if wide (set-u64 buf (fx+ 8 (fxshl j 5)) id)
+            (u8-vec-set-u32 buf (fx+ 8 (fxshl j 4)) (id-c32 (pid-r id) (pid-s id))))
+          wide (cdr ids) (fx+ j 1))))))

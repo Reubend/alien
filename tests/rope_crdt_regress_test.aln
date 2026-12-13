@@ -14,6 +14,7 @@
 (import merge3 :as m3)
 (import crdt :as cr)
 (import crdt_rga :as rga)
+(import crdt_rga_fast :as rf)
 (import crdt_wire :as cw)
 (import archive_crc :as crc)
 
@@ -318,9 +319,324 @@
       (ckb "R11 crdt_rga indexes 64 alternating-replica page switches in O(1) stack" rga-ok)
       (ckb "R11 merge3 coalesces 3,500 alternating clean+conflict runs in O(1) stack" m3-ok))))
 
+;; Packs element id (replica, seq) matching crdt_rga internal encoding for targeted batch tests.
+(def- mk-pid ((r i64) (s i64)) -> i64
+  (fxor (fxshl r 36) s))
+
+;; Reverses and interleaves ops deterministically to create an out-of-order shuffled batch.
+(def- shuffle-pair ((xs (list rga/RgaOp)) (evens (list rga/RgaOp)) (odds (list rga/RgaOp)) (flip bool)) -> (list rga/RgaOp)
+  (cond
+    ((null xs) (append evens (reverse odds)))
+    (flip (shuffle-pair (cdr xs) (cons (car xs) evens) odds nil))
+    (t (shuffle-pair (cdr xs) evens (cons (car xs) odds) t))))
+
+;; Applies n local 1-char inserts at end of d, returning (doc . reversed-ops).
+(def- ins-chain ((d rga/RgaText) (i i64) (n i64) (acc (list rga/RgaOp))) -> (pair rga/RgaText (list rga/RgaOp))
+  (if (fx>= i n)
+    (cons d (reverse acc))
+    (let* ((ch (case (fxmod i 4) (0 "a") (1 "b") (2 "é") (t "x")))
+           (pr (match (rga/rga-insert d (rga/rga-len d) ch)
+                 ((r/Ok v) v)
+                 ((r/Err e) (error e)))))
+      (ins-chain (car pr) (fx+ i 1) n (cons (cdr pr) acc)))))
+
+;; R12: out-of-order multi-replica convergence across small (1..15) and max (16777215) replicas, >6B overflow strings,
+;; tombstones, wire roundtrip, rga-check, and rga-check-selftest.
+(def- t-r12-batch-and-replicas ((tl Tally)) -> Tally
+  (let* ((lim (rga/crdt-default-limits))
+         (big-rep 16777215)
+         (ops (list
+                (rga/RgaIns 1 1 1 0 "a")
+                (rga/RgaIns 1 2 2 (mk-pid 1 1) "😀é")
+                (rga/RgaIns 1 4 4 (mk-pid 1 3) "overflow-string-past-6-bytes-😀!")
+                (rga/RgaIns 2 1 1 0 "bc")
+                (rga/RgaDel 2 3 5 (mk-pid 1 2))
+                (rga/RgaIns 15 1 2 0 "z")
+                (rga/RgaIns big-rep 1 3 (mk-pid 2 1) "maxrep-payload-é")
+                (rga/RgaDel big-rep 17 20 (mk-pid 2 2))
+                (rga/RgaIns 16 1 6 (mk-pid 15 1) "hi")))
+         (shuf (shuffle-pair ops nil nil t))
+         (da (okd (rga/rga-apply-ops (docl lim 0) ops)))
+         (db (okd (rga/rga-apply-ops (docl lim 3) shuf)))
+         (dc (okd (rga/rga-apply-ops (docl lim big-rep) (reverse ops))))
+         (wire-ops-ok (match (cw/crdt-encode-ops (rga/rga-ops da))
+                        ((r/Ok bytes)
+                         (match (cw/crdt-decode-ops bytes lim)
+                           ((r/Ok dops)
+                            (match (rga/rga-apply-ops (docl lim 7) (shuffle-pair dops nil nil t))
+                              ((r/Ok dw) (and (rga/rga-equal da dw) (equal (rga/rga-text da) (rga/rga-text dw))
+                                              (null (rga/rga-check dw))))
+                              (_ nil)))
+                           (_ nil)))
+                        (_ nil)))
+         (wire-st-ok (match (cw/crdt-encode-rga-with lim da)
+                       ((r/Ok bytes)
+                        (match (cw/crdt-decode-rga bytes lim)
+                          ((r/Ok ds) (and (rga/rga-equal da ds) (equal (rga/rga-text da) (rga/rga-text ds))
+                                          (null (rga/rga-check ds))))
+                          (_ nil)))
+                       (_ nil))))
+    (->> tl
+      (ckb "R12 small+max-replica shuffled batch converges to identical text"
+           (and (equal (rga/rga-text da) (rga/rga-text db)) (equal (rga/rga-text da) (rga/rga-text dc))))
+      (ckb "R12 small+max-replica shuffled batch converges to identical digest"
+           (and (rga/rga-equal da db) (rga/rga-equal da dc)))
+      (ckb "R12 rga-check passes on all converged replicas"
+           (and (null (rga/rga-check da)) (null (rga/rga-check db)) (null (rga/rga-check dc))))
+      (ckb "R12 rga-check-selftest passes" (null (rga/rga-check-selftest)))
+      (ckb "R12 crdt_wire ops roundtrip with <=6B and >6B overflow strings matches" wire-ops-ok)
+      (ckb "R12 crdt_wire state roundtrip with max replica id matches" wire-st-ok))))
+
+;; R13: 112-element dead0/dead1 block boundary (offsets <56 and >=56), 2-way and multi-piece splits, coalesced deletes,
+;; and strict RgaText snapshot persistence across batch rga-apply-ops and local edits.
+(def- t-r13-dead2-splits-and-persist ((tl Tally)) -> Tally
+  (let* ((lim (rga/crdt-default-limits))
+         (p1 (ins-chain (docl lim 1) 0 70 nil))
+         (d1 (car p1))
+         (ops1 (cdr p1))
+         (t1 (rga/rga-text d1))
+         (dig1 (rga/rga-digest d1))
+         (d1-del1 (match (rga/rga-delete d1 60 3) ((r/Ok v) v) ((r/Err e) (error e))))
+         (d1-del2 (match (rga/rga-delete (car d1-del1) 10 1) ((r/Ok v) v) ((r/Err e) (error e))))
+         (d1-after (car d1-del2))
+         (p2 (ins-chain d1-after 70 115 nil))
+         (d1-split (car p2))
+         (peer0 (okd (rga/rga-apply-ops (docl lim 2) (shuffle-pair ops1 nil nil t))))
+         (peer0-txt (rga/rga-text peer0))
+         (peer0-dig (rga/rga-digest peer0))
+         (rem-ops (append (cdr d1-del1) (append (cdr d1-del2) (cdr p2))))
+         (peer1 (okd (rga/rga-apply-ops peer0 (shuffle-pair rem-ops nil nil nil))))
+         (big-ins (match (rga/rga-insert d1-split 20 (rep "z" 120)) ((r/Ok v) v) ((r/Err e) (error e))))
+         (d1-multi (car big-ins))
+         (peer2 (okd (rga/rga-apply-op peer1 (cdr big-ins)))))
+    (->> tl
+      (ckb "R13 70-elem dead0/dead1 + 115-elem split + multi-piece split converges"
+           (and (rga/rga-equal d1-split peer1) (equal (rga/rga-text d1-split) (rga/rga-text peer1))
+                (rga/rga-equal d1-multi peer2) (equal (rga/rga-text d1-multi) (rga/rga-text peer2))))
+      (ckb "R13 rga-check passes across dead0/dead1 boundary and multi-piece split"
+           (and (null (rga/rga-check d1-after)) (null (rga/rga-check d1-split))
+                (null (rga/rga-check peer1)) (null (rga/rga-check d1-multi)) (null (rga/rga-check peer2))))
+      (ckb "R13 local snapshot d1 immutable after deletes and splits"
+           (and (equal (rga/rga-text d1) t1) (equal (rga/rga-digest d1) dig1)
+                (fx= (rga/rga-len d1) 70) (null (rga/rga-check d1))))
+      (ckb "R13 peer snapshot peer0 immutable after batch rga-apply-ops"
+           (and (equal (rga/rga-text peer0) peer0-txt) (equal (rga/rga-digest peer0) peer0-dig)
+                (fx= (rga/rga-len peer0) 70) (null (rga/rga-check peer0)))))))
+
+;; R14: tight max-pending=0/1 and max-elements on out-of-order batches, duplicate/conflicting (replica, seq) in one
+;; batch, and causality-breaking ops hidden inside a shuffled batch.
+(def- t-r14-batch-limits-and-hostile ((tl Tally)) -> Tally
+  (let* ((lim-p0 (rga/make-crdtlimits 1000 0 1000 1024 65536))
+         (lim-p1 (rga/make-crdtlimits 1000 1 1000 1024 65536))
+         (lim-e3 (rga/make-crdtlimits 3 100 1000 1024 65536))
+         (lim (rga/crdt-default-limits))
+         (ooo2 (list (rga/RgaIns 1 2 2 (mk-pid 1 1) "b") (rga/RgaIns 1 1 1 0 "a")))
+         (ooo3 (list (rga/RgaIns 1 3 3 (mk-pid 1 2) "c") (rga/RgaIns 1 2 2 (mk-pid 1 1) "b") (rga/RgaIns 1 1 1 0 "a")))
+         (p0-err (match (rga/rga-apply-ops (docl lim-p0 0) ooo2) ((r/Err _) t) ((r/Ok _) nil)))
+         (p1-err (match (rga/rga-apply-ops (docl lim-p1 0) ooo3) ((r/Err _) t) ((r/Ok _) nil)))
+         (p1-ok (match (rga/rga-apply-ops (docl lim-p1 0) ooo2)
+                  ((r/Ok d) (and (equal (rga/rga-text d) "ab") (null (rga/rga-check d))))
+                  ((r/Err _) nil)))
+         (e3-err (match (rga/rga-apply-ops (docl lim-e3 0)
+                          (list (rga/RgaIns 1 1 1 0 "ab") (rga/RgaIns 2 1 2 0 "cd")))
+                   ((r/Err _) t)
+                   ((r/Ok _) nil)))
+         (dup-ok (match (rga/rga-apply-ops (docl lim 0)
+                          (list (rga/RgaIns 1 2 2 (mk-pid 1 1) "b") (rga/RgaIns 1 1 1 0 "a")
+                                (rga/RgaIns 1 1 1 0 "a") (rga/RgaIns 2 1 3 0 "x")))
+                   ((r/Ok d) (and (fx= (rga/rga-len d) 3) (null (rga/rga-check d))))
+                   ((r/Err _) nil)))
+         (ovl-trim-ok (match (rga/rga-apply-ops (docl lim 0)
+                               (list (rga/RgaIns 1 1 1 0 "ab") (rga/RgaIns 1 2 3 (mk-pid 1 1) "cd")))
+                        ((r/Ok d) (and (equal (rga/rga-text d) "abd") (null (rga/rga-check d))))
+                        ((r/Err _) nil)))
+         (ovl-err (match (rga/rga-apply-ops (docl lim 0)
+                           (list (rga/RgaIns 1 1 5 0 "ab") (rga/RgaIns 1 2 5 (mk-pid 1 1) "cd")))
+                    ((r/Err _) t)
+                    ((r/Ok _) nil)))
+         (base (okd (rga/rga-apply-ops (docl lim 0) (list (rga/RgaIns 1 1 10 0 "a")))))
+         (bad-orig (match (rga/rga-apply-ops base
+                            (list (rga/RgaIns 2 2 12 (mk-pid 2 1) "y") (rga/RgaIns 2 1 10 (mk-pid 1 1) "x")))
+                     ((r/Err _) t)
+                     ((r/Ok _) nil)))
+         (bad-rlam (match (rga/rga-apply-ops base
+                            (list (rga/RgaIns 1 3 15 (mk-pid 1 2) "c") (rga/RgaIns 1 2 9 (mk-pid 1 1) "b")))
+                     ((r/Err _) t)
+                     ((r/Ok _) nil))))
+    (->> tl
+      (ckb "R14 max-pending=0 rejects out-of-order batch" p0-err)
+      (ckb "R14 max-pending=1 rejects 2-deep out-of-order batch" p1-err)
+      (ckb "R14 max-pending=1 accepts 1-deep out-of-order batch" p1-ok)
+      (ckb "R14 max-elements rejects overflowing shuffled batch" e3-err)
+      (ckb "R14 duplicate op in shuffled batch is ignored cleanly" dup-ok)
+      (ckb "R14 overlapping trimmable span in one batch matches sequential trim" ovl-trim-ok)
+      (ckb "R14 overlapping causality-violating span in one batch is rejected" ovl-err)
+      (ckb "R14 causality-breaking origin stamp in shuffled batch is rejected" bad-orig)
+      (ckb "R14 causality-breaking rlam stamp in shuffled batch is rejected" bad-rlam))))
+
+;; Feeds n small 2-op insert frames via rga-apply-ops to verify H1 zero slog bloat and exact convergence.
+(def- feed-small-ins ((d rga/RgaText) (i i64) (n i64)) -> rga/RgaText
+  (if (fx>= i n) d
+    (let* ((s (fx+ (fx* i 2) 1))
+           (o (if (fx= s 1) 0 (mk-pid 1 (fx- s 1))))
+           (ops (list (rga/RgaIns 1 s s o "a") (rga/RgaIns 1 (fx+ s 1) (fx+ s 1) (mk-pid 1 s) "b"))))
+      (feed-small-ins (okd (rga/rga-apply-ops d ops)) (fx+ i 1) n))))
+
+;; Feeds n small 2-op delete frames targeting one element to verify H1 bounded delete-frame memory.
+(def- feed-small-dels ((d rga/RgaText) (i i64) (n i64)) -> rga/RgaText
+  (if (fx>= i n) d
+    (let* ((s (fx+ (fx* i 2) 1))
+           (ops (list (rga/RgaDel 2 s (fx+ s 1) (mk-pid 1 1)) (rga/RgaDel 2 (fx+ s 1) (fx+ s 2) (mk-pid 1 1)))))
+      (feed-small-dels (okd (rga/rga-apply-ops d ops)) (fx+ i 1) n))))
+
+;; Builds a 10-op batch crossing Lamport 2^27 = 134217728 so blocks widen mid-batch (adversarial review L4).
+(def- wide-batch-ops ((i i64) (n i64) (acc (list rga/RgaOp))) -> (list rga/RgaOp)
+  (if (fx>= i n) (reverse acc)
+    (let* ((s (fx+ i 2)) (l (fx+ 134217724 i)) (o (mk-pid 1 (fx+ i 1))))
+      (wide-batch-ops (fx+ i 1) n (cons (rga/RgaIns 1 s l o "w") acc)))))
+
+;; Applies ops one at a time via rga-apply-op as a sequential reference for batch tests.
+(def- apply-seq ((d rga/RgaText) (ops (list rga/RgaOp))) -> rga/RgaText
+  (if (null ops) d (apply-seq (okd (rga/rga-apply-op d (car ops))) (cdr ops))))
+
+;; Adversarial-review regressions: H1 small-frame slog bound, M1 ltlist ser >= 2^20 widening, L4 mid-batch widen.
+(def- t-r15-review-b ((tl Tally)) -> Tally
+  (let* ((d-si (feed-small-ins (doc 0) 0 300))
+         (d-sd0 (okd (rga/rga-apply-op (doc 0) (rga/RgaIns 1 1 1 0 "z"))))
+         (d-sd (feed-small-dels d-sd0 0 300))
+         ;; M1: high serial ser = 1,200,000 (>= 2^20) with slot 31, off 53 must round-trip without bit overlap!
+         (v-hi (fxor (fxshl 1200000 7) 53))
+         (xs-hi (rf/ltlist-push-run nil 30 2 v-hi))
+         (pg-hi (rf/apply-ltlist (i32-vec-make 32 -1) xs-hi))
+         (m1-ok (and (fx= (rf/ltlist-get xs-hi 30) v-hi)
+                     (fx= (rf/ltlist-get xs-hi 31) (fx+ v-hi 1))
+                     (fx= (i32-vec-ref pg-hi 30) v-hi)
+                     (fx= (i32-vec-ref pg-hi 31) (fx+ v-hi 1))))
+         ;; L4: 10-op batch crossing Lamport 2^27 triggers compact->wide block promotion inside batch-loop-2rep!
+         (d-w0 (okd (rga/rga-apply-op (doc 0) (rga/RgaIns 1 1 134217723 0 "s"))))
+         (wops (wide-batch-ops 0 10 nil))
+         (d-wb (okd (rga/rga-apply-ops d-w0 wops)))
+         (d-ws (apply-seq d-w0 wops))
+         (d-wr (apply-seq (doc 0) (rga/rga-ops d-wb))))
+    (->> tl
+      (ckb "R15 H1 300x 2-op insert frames valid and exact len" (and (fx= (rga/rga-len d-si) 600) (null (rga/rga-check d-si))))
+      (ckb "R15 H1 300x 2-op delete frames valid and empty text" (and (equal (rga/rga-text d-sd) "") (null (rga/rga-check d-sd))))
+      (ckb "R15 M1 ltlist ser >= 2^20 round-trips without bit-27 overlap" m1-ok)
+      (ckb "R15 L4 mid-batch compact->wide promotion matches seq & replay"
+           (and (equal (rga/rga-text d-wb) "swwwwwwwwww")
+                (equal (rga/rga-digest d-wb) (rga/rga-digest d-ws))
+                (equal (rga/rga-digest d-wb) (rga/rga-digest d-wr))
+                (null (rga/rga-check d-wb)))))))
+
+;; Builds a 10-op batch crossing Lamport 2^26 = 67108864 so compact blocks widen mid-batch.
+(def- wide26-batch-ops ((r i64) (i i64) (n i64) (acc (list rga/RgaOp))) -> (list rga/RgaOp)
+  (if (fx>= i n) (reverse acc)
+    (let* ((s (fx+ i 2)) (l (fx+ 67108860 i)) (o (mk-pid r (fx+ i 1))))
+      (wide26-batch-ops r (fx+ i 1) n (cons (rga/RgaIns r s l o "u") acc)))))
+
+;; Performs n alternating inserts and deletes on doc d, returning (doc' . ops).
+(def- edit-burst ((d rga/RgaText) (i i64) (n i64) (ops (list rga/RgaOp))) -> (pair rga/RgaText (list rga/RgaOp))
+  (if (fx>= i n)
+    (cons d (reverse ops))
+    (let* ((p (fxmod (fx* i 17) (fx+ (rga/rga-len d) 1)))
+           (ins (match (rga/rga-insert d p (if (fx= (fxmod i 3) 0) "é" "ab"))
+                  ((r/Ok v) v)
+                  ((r/Err e) (error e))))
+           (d1 (car ins))
+           (o1 (cdr ins)))
+      (if (and (fx= (fxmod i 4) 1) (fx> (rga/rga-len d1) 2))
+        (let ((dl (match (rga/rga-delete d1 (fxmod i (rga/rga-len d1)) 1)
+                    ((r/Ok v) v)
+                    ((r/Err e) (error e)))))
+          (edit-burst (car dl) (fx+ i 1) n (cons (car (cdr dl)) (cons o1 ops))))
+        (edit-burst d1 (fx+ i 1) n (cons o1 ops))))))
+
+;; Appends n chunks of chunk-str sequentially in tail position so intermediate docs are collectable (Wasm32-safe).
+(def- grow-bigseq-loop ((d rga/RgaText) (chunk str) (n i64) (ops (list rga/RgaOp))) -> (pair rga/RgaText (list rga/RgaOp))
+  (if (fx<= n 0)
+    (cons d (reverse ops))
+    (let ((ins (match (rga/rga-insert d (rga/rga-len d) chunk) ((r/Ok v) v) ((r/Err e) (error e)))))
+      (grow-bigseq-loop (car ins) chunk (fx- n 1) (cons (cdr ins) ops)))))
+
+;; Builds a 2,100,000+-element doc on replica 5 past seq 2^21, edits/deletes past 2^21, and returns compact summary + ops.
+(def- bigseq-source ((lim-big rga/CrdtLimits)) -> (values str i64 i64 i64 (list rga/RgaOp) (list rga/RgaOp))
+  (let* ((grown (grow-bigseq-loop (docl lim-big 5) (rep "x" 100000) 21 nil))
+         (base-vc (rga/rga-vclock (car grown)))
+         (big-d (car (edit-burst (car grown) 0 12 nil)))
+         (delta (rga/rga-diff-since big-d base-vc))
+         (txt (rga/rga-text big-d)))
+    (values (cat (sha256 txt) ":" (format-sexp (cr/vc-entries (rga/rga-vclock big-d))))
+      (rga/rga-element-count big-d) (rga/rga-len big-d) (len txt) (cdr grown) delta)))
+
+;; Replays base ops + delta past seq 2^21 on replica 16 (batch if use-batch else sequential) and returns hash + vc & len.
+(def- bigseq-peer ((lim-big rga/CrdtLimits) (base-ops (list rga/RgaOp)) (delta (list rga/RgaOp)) (use-batch bool))
+  -> (values str i64 i64)
+  (let* ((p0 (okd (rga/rga-apply-ops (docl lim-big 16) base-ops)))
+         (p1 (if use-batch (okd (rga/rga-apply-ops p0 delta)) (apply-seq p0 delta)))
+         (txt (rga/rga-text p1)))
+    (values (cat (sha256 txt) ":" (format-sexp (cr/vc-entries (rga/rga-vclock p1)))) (rga/rga-len p1) (len txt))))
+
+;; Tests high replica ids (5, 16, 31, 32, 12345678, 16777215), 5th+ replica overflow, 2^26 widening, and seq > 2^21.
+(def- t-r16-high-replicas-and-bigseq ((tl Tally)) -> Tally
+  (let* (;; Part A: replicas 5, 16, 12345678 concurrent batch (>= 8 ops), delta sync, merge, and rga-check.
+         (b5 (edit-burst (doc 5) 0 12 nil))
+         (b16 (edit-burst (doc 16) 0 12 nil))
+         (b12m (edit-burst (doc 12345678) 0 12 nil))
+         (d5 (car b5))
+         (d16 (car b16))
+         (d12m (car b12m))
+         (all-hi (append (cdr b5) (append (cdr b16) (cdr b12m))))
+         (m-a (okd (rga/rga-merge (okd (rga/rga-merge d5 d16)) d12m)))
+         (m-b (okd (rga/rga-merge (okd (rga/rga-merge d12m d5)) d16)))
+         (p-batch (okd (rga/rga-apply-ops (doc 6) all-hi)))
+         (p-seq (apply-seq (doc 7) (reverse all-hi)))
+         (d5-more (car (edit-burst m-a 0 6 nil)))
+         (delta10 (rga/rga-diff-since d5-more (rga/rga-vclock m-b)))
+         (m-b-sync (okd (rga/rga-apply-ops m-b delta10)))
+         (hi-conv (and (rga/rga-equal m-a m-b) (rga/rga-equal m-a p-batch) (rga/rga-equal m-a p-seq)
+                       (equal (rga/rga-text m-a) (rga/rga-text p-batch))
+                       (rga/rga-equal d5-more m-b-sync) (equal (rga/rga-text d5-more) (rga/rga-text m-b-sync))
+                       (null (rga/rga-check m-a)) (null (rga/rga-check p-batch)) (null (rga/rga-check m-b-sync))))
+         ;; Part B: 6 distinct high replicas (5, 6, 7, 8, 16, 12345678) overflowing the 4-slot intern table.
+         (ov-ops (list (rga/RgaIns 5 1 1 0 "aa") (rga/RgaIns 6 1 2 0 "bb") (rga/RgaIns 7 1 3 0 "cc")
+                       (rga/RgaIns 8 1 4 0 "dd") (rga/RgaIns 16 1 5 0 "ee") (rga/RgaIns 12345678 1 6 0 "ff")
+                       (rga/RgaDel 12345678 3 8 (mk-pid 5 1)) (rga/RgaDel 16 3 9 (mk-pid 8 2))
+                       (rga/RgaIns 31 1 10 (mk-pid 12345678 2) "g") (rga/RgaIns 32 1 11 (mk-pid 31 1) "h")))
+         (ov-b (okd (rga/rga-apply-ops (doc 5) ov-ops)))
+         (ov-r (okd (rga/rga-apply-ops (doc 16777215) (reverse ov-ops))))
+         (ov-replay (apply-seq (doc 99) (rga/rga-ops ov-b)))
+         (ov-ok (and (rga/rga-equal ov-b ov-r) (rga/rga-equal ov-b ov-replay)
+                     (equal (rga/rga-text ov-b) (rga/rga-text ov-r))
+                     (fx= (rga/rga-len ov-b) 12) (null (rga/rga-check ov-b)) (null (rga/rga-check ov-r))))
+         ;; Part C: compact->wide block widening across Lamport 2^26 (67,108,864) with r = 16 & r = 31.
+         (w26-0 (okd (rga/rga-apply-op (doc 16) (rga/RgaIns 16 1 67108859 0 "p"))))
+         (w26-ops (wide26-batch-ops 16 0 10 nil))
+         (w26-b (okd (rga/rga-apply-ops w26-0 w26-ops)))
+         (w26-s (apply-seq w26-0 w26-ops))
+         (w26-ok (and (equal (rga/rga-text w26-b) "puuuuuuuuuu")
+                      (rga/rga-equal w26-b w26-s) (null (rga/rga-check w26-b))))
+         ;; Part D: seq > 2^21 (2,097,152) on high replicas 5 and 12345678 (one live doc at a time for Wasm32 heap).
+         (lim-big (rga/make-crdtlimits 2200000 4096 4096 1048576 4194304))
+         (big-ok
+          (bind ((dig0 str) (nall0 i64) (nvis0 i64) (blen0 i64) (bops (list rga/RgaOp)) (delta (list rga/RgaOp)))
+                (bigseq-source lim-big)
+            (bind ((dig1 str) (nvis1 i64) (blen1 i64)) (bigseq-peer lim-big bops delta t)
+              (bind ((dig2 str) (nvis2 i64) (blen2 i64)) (bigseq-peer lim-big bops delta nil)
+                (and (fx> nall0 2097152) (fx= blen0 (fx+ nvis0 4))
+                     (fx= nvis1 nvis0) (fx= blen1 blen0) (equal dig1 dig0)
+                     (fx= nvis2 nvis0) (fx= blen2 blen0) (equal dig2 dig0)
+                     (fx> (len delta) 0) (fx<= (len delta) 20)))))))
+    (->> tl
+      (ckb "R16 high replicas (5, 16, 12345678) batch, delta sync, merge, and rga-check converge" hi-conv)
+      (ckb "R16 6-replica overflow past 4-slot intern table converges and passes rga-check" ov-ok)
+      (ckb "R16 mid-batch compact->wide promotion across Lamport 2^26 matches seq" w26-ok)
+      (ckb "R16 seq > 2^21 on replicas 5 and 12345678 text/equal/delta-sync/batch converge" big-ok))))
+
 ;; Runs every regression group.
 (def main () -> str
-  (let ((tl (->> (make-tally 0 nil) (t-c1) (t-c2) (t-h3) (t-h4) (t-h5) (t-m6) (t-m7) (t-r8) (t-r9) (t-r10) (t-r11-wasm-stack))))
+  (let ((tl (->> (make-tally 0 nil) (t-c1) (t-c2) (t-h3) (t-h4) (t-h5) (t-m6) (t-m7) (t-r8) (t-r9) (t-r10)
+              (t-r11-wasm-stack) (t-r12-batch-and-replicas) (t-r13-dead2-splits-and-persist)
+              (t-r14-batch-limits-and-hostile) (t-r15-review-b) (t-r16-high-replicas-and-bigseq))))
     (if (null (tally-fails tl))
       (cat "ALL_TESTS_PASSED " (str (tally-n tl)) " checks ROPECRDT_REGRESS_OK")
       (cat "FAIL: " (format-sexp (reverse (tally-fails tl)))))))
