@@ -1358,7 +1358,7 @@
                                   ((win0 !u8-vec) (u8-vec-make (fx+ wcap 40) 0)))
                              (match (stream-block sp (fx+ st 2) 0 0 win0 dst0 0 0 0 0 0 1 nil init-sh)
                                ((R5InfOk pix) (res/Ok pix))
-                               ((R5InfFallback) (res/Err ""))))))))))))))))
+                               ((R5InfFallback) (res/Err "")))))))))))))))))
 
   ;; Single-pass 256 KiB L2-resident streaming zlib inflate + direct 8-bit PNG unfilter directly into final pixel buffer.
   ;; Returns (Ok pix) on success or (Err "") to signal caller to use standard inflate-idats fallback cleanly.

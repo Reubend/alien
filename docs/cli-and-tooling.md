@@ -527,7 +527,7 @@ Freestanding compilation (`--target x86-64-none` or `--target aarch64-none`) and
 - **`--format-program`:** Format returned Lisp forms as a readable program.
 - **`--bench <N>`:** Run benchmark loop `N` iterations.
 - **`--gc-stats`:** Print GC statistics.
-- **`--gc-size <bytes>`:** Override semispace GC nursery size in bytes (`1..4294967296`, clamped to 64 KiB..1 GiB, rounded up to 4 KiB on x86-64 / 64 KiB on AArch64). Also propagates at compile time into staged `--out-elf` executables (both direct and XAO builds) and scales the old-gen VA ring reservation (`clamp(semi * 16, 4 MiB, 1 GiB)`, override with `ALIEN_OLD_VA_CAP=<bytes|0>`).
+- **`--gc-size <bytes>`:** Override semispace GC nursery size in bytes (`1..4294967296`, clamped to 64 KiB..1 GiB, rounded up to 4 KiB on x86-64 / 64 KiB on AArch64). Also propagates at compile time into staged `--out-elf` executables (both direct and XAO builds) and scales the old-gen VA ring reservation (`clamp(semi * 16, 4 MiB, 1 GiB)`, disabled for new rings under finite `RLIMIT_AS`/`RLIMIT_DATA`, override with `ALIEN_OLD_VA_CAP=<bytes|0>`).
 - **`--gc-max-heap <bytes>`:** Bake a hard old-gen heap cap (`1..4294967296` bytes) into native Linux ELF64 executables (`x86-64-linux`, `aarch64-linux`); override at runtime with `ALIEN_MAX_HEAP=<bytes>` (`ALIEN_MAX_HEAP=0` explicitly unlocks uncapped mode). Exceeding the cap raises a recoverable `Out of memory` error. On Wasm32 use `--wasm-max-pages`.
 - **`--help`, `-h`:** Show help message.
 

@@ -1458,12 +1458,12 @@
           (progn
             (sys-void munmap (+ new_old keep) (- new_sz keep))
             (tc-store old-end (+ new_old keep))))))
-    ;; 1 when this thread's current heap may use the old-gen region ring: the main heap (its nursery is the base of the
-    ;; with-arena reservation, which exists only when RLIMIT_AS/RLIMIT_DATA are unlimited and outside sandbox workers),
-    ;; not a pool scratch heap. Two MAP_NORESERVE regions sized by rt_w1s_ring_cap (up to 1 GiB each) then hold the
-    ;; old-gen and its next to-space: old-start is the base of the current region and old-alt-start is the spare
-    ;; region's base with bit 0 set (old-alt-end = spare base + ring_sz), so it is never mistaken for a staged nursery.
-    ;; A Tier-1 sandbox keeps the ring: the ring only changes where a major GC's to-space comes from, never how much
+    ;; 1 when this thread's current heap may create/use the old-gen region ring (main heap with nursery reservation);
+    ;; rt_w1s_ring_cap further gates new ring creation to unlimited RLIMIT_AS/RLIMIT_DATA (not tearing down an existing ring).
+    ;; Two MAP_NORESERVE regions sized by rt_w1s_ring_cap (up to 1 GiB each) then hold the old-gen and its next to-space:
+    ;; old-start is the base of the current region and old-alt-start is the spare region's base with bit 0 set
+    ;; (old-alt-end = spare base + ring_sz), so it is never mistaken for a staged nursery.
+    ;; A Tier-1 sandbox keeps an existing ring: the ring only changes where a major GC's to-space comes from, never how much
     ;; the sandbox may allocate.
     (routine "rt_w1s_ring_ok" ((ns i64)) -> (i64)
       (attrs noguard)

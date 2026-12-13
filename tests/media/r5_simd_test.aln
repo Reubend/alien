@@ -1415,6 +1415,13 @@
       (chk-w44-p4-oob (cdr ms) ref0 ref5))))
 
 ;; Test 7: Wave 39A/39C/40/44 AArch64 NEON + x86-64 parity regressions (pal8 multi-row, 2-lit pack, flt=10 strips, pred4x4 clamp).
+;; Verifies bit-31 OOB LUT sentinel rejection across all 8 pixel positions k=0..7 inside an 8-pixel mixed pal8 block.
+(def- test-pal8-oob-lanes ((rw u8-vec) (pt u8-vec) (k i64)) -> i64
+  (if (fx>= k 8)
+    8
+    (let* ((r (u8-vec-png-unfilter-row 7 3 (u8-vec-make 32 165) 0 (u8-vec-set rw k 2) 0 pt 0 8)))
+      (if (fx= (u8-vec-len r) 0) (test-pal8-oob-lanes rw pt (fx+ k 1)) k))))
+
 (def- test-w39-w40-neon () -> str
   (let* ((pt-rgb (mk-pal8-lut 200 nil 0 (u8-vec-make 1024 255)))
          (r3 (u8-vec-set (u8-vec-set (u8-vec-set (u8-vec-make 54 17) 0 0) 18 0) 36 0))
@@ -1422,14 +1429,17 @@
          (pm-bad (u8-vec-png-unfilter-row 7 11 (u8-vec-make 281 165) 64 (u8-vec-set r3 36 1) 0 pt-rgb 3 17))
          (pm-oob (u8-vec-png-unfilter-row 7 11 (u8-vec-make 281 165) 64 (u8-vec-set r3 53 240) 0 pt-rgb 3 17))
          (p2 (u8-vec-png-unfilter-row 12 3 (u8-vec-make 16512 165) 64 (mk-w39-2lit 0 (i32-vec-make 4096 0)) 0 (u8-vec-make 0 0) 0 4096))
-         ;; Pal8 mixed-8px high-byte LUT mask regression: non-negative LUT[0]=0x01000000 must not bleed into pixel 1.
-         ((pt-hi !u8-vec) (u8-vec-set-u32 (u8-vec-set-u32 (u8-vec-make 1024 0) 0 16777216) 4 3351056))
+         ;; Pal8 mixed-8px high-byte LUT mask + post-write canary + all-8-lane OOB sentinel regression.
+         ((pt-hi !u8-vec) (u8-vec-set-u32 (u8-vec-set-u32 (u8-vec-set-u32 (u8-vec-make 1024 0) 0 16777216) 4 3351056) 8 2147483648))
          ((rw-hi !u8-vec) (u8-vec-set (u8-vec-set (u8-vec-set (u8-vec-set (u8-vec-make 8 0) 1 1) 3 1) 5 1) 7 1))
-         (pm-hi (u8-vec-png-unfilter-row 7 3 (u8-vec-make 24 165) 0 rw-hi 0 pt-hi 0 8))
+         (pm-hi (u8-vec-png-unfilter-row 7 3 (u8-vec-make 32 165) 0 rw-hi 0 pt-hi 0 8))
+         (oob8 (test-pal8-oob-lanes rw-hi pt-hi 0))
          (st (test-w39c-strips '(1 18 19 20 21 30 32 34 35 36 37 38 40 42 46 48 49 62 1080) (strbuf-new 256))))
     (chk-w44-p4-oob '(10 11 127 128 254 255) (u8->str (run-w44-p4-m0 9)) (u8->str (run-w44-p4-m5 9)))
-    (chk (and (fx= (u8-vec-ref pm-hi 0) 0) (fx= (u8-vec-ref pm-hi 3) 16) (fx= (u8-vec-ref pm-hi 4) 34) (fx= (u8-vec-ref pm-hi 5) 51))
-         "pal8 mixed-8px high-byte LUT mask")
+    (chk (and (fx= (u8-vec-ref pm-hi 0) 0) (fx= (u8-vec-ref pm-hi 3) 16) (fx= (u8-vec-ref pm-hi 4) 34) (fx= (u8-vec-ref pm-hi 5) 51)
+              (fx= oob8 8))
+         "pal8 mixed-8px high-byte LUT mask + 8-lane OOB")
+    (chk-canary pm-hi 24 32 165 "pal8 mixed-8px post-write canary")
     (chk-canary pm 0 64 165 "w39a pal8-rows head")
     (chk-canary pm 217 281 165 "w39a pal8-rows tail")
     (chk (and (fx= (u8-vec-len pm-bad) 0) (fx= (u8-vec-len pm-oob) 0)) "w39a pal8-rows reject bad/oob")
