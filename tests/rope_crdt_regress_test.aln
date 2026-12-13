@@ -678,12 +678,129 @@
       (ckb "R17 rga-apply-ops batch rejects r=-1 deletes, inserts, and mixed batches fail-closed" (and err-del err-ins err-mix))
       (ckb "R17 80-split 160-op batch stays O(1) stack on Wasm32 --wasm-compact --wasm-no-tail-call and matches seq" storm-ok))))
 
+;; Builds n delete ops targeting replica 1 seqs start..start+n-1 across two peer replicas (tests 2-word dlog <= 40 and > 40).
+(def- mk-2rep-dels ((rA i64) (rB i64) (i i64) (n i64) (s0 i64) (l0 i64) (acc (list rga/RgaOp))) -> (list rga/RgaOp)
+  (if (fx>= i n) (reverse acc)
+    (let* ((isA (fx= (fxand i 1) 0)) (r (if isA rA rB)) (s (fx+ (fxshr i 1) 1))
+           (l (fx+ l0 i)) (tgt (mk-pid 1 (fx+ s0 i))))
+      (mk-2rep-dels rA rB (fx+ i 1) n s0 l0 (cons (rga/RgaDel r s l tgt) acc)))))
+
+;; Builds a 10-op batch crossing Lamport 2^21 (2,097,152) to test 12B compact -> 32B wide mid-batch promotion.
+(def- wide21-batch-ops ((rep i64) (i i64) (n i64) (acc (list rga/RgaOp))) -> (list rga/RgaOp)
+  (if (fx>= i n) (reverse acc)
+    (let* ((s (fx+ i 2)) (l (fx+ 2097148 i)) (o (mk-pid rep (fx+ i 1))))
+      (wide21-batch-ops rep (fx+ i 1) n (cons (rga/RgaIns rep s l o "🚀") acc)))))
+
+;; Document after a local delete.
+(def- deld ((d rga/RgaText) (p i64) (n i64)) -> rga/RgaText
+  (match (rga/rga-delete d p n) ((r/Ok v) (car v)) ((r/Err e) (error (cat "delete: " e)))))
+
+;; Applies n local single-char edits across front, middle, and tail to exercise bidirectional vis-pos, Bloom flush, and del-direct.
+(def- local-bidir-edits ((d rga/RgaText) (i i64) (n i64)) -> rga/RgaText
+  (if (fx>= i n) d
+    (let* ((ln (rga/rga-len d))
+           (pos (case (fxand i 3) (0 0) (1 (fxshr ln 2)) (2 (fx- ln (fxshr ln 3))) (t (fx- ln 2))))
+           (d1 (if (fx= (fxand i 1) 0)
+                 (car (insp d pos (if (fx= (fxand i 2) 0) "é" "🚀x")))
+                 (deld d (if (fx< pos (fx- ln 2)) pos (fx- ln 2)) (if (fx= (fxand i 2) 0) 1 2)))))
+      (local-bidir-edits d1 (fx+ i 1) n))))
+
+;; Swing 156 regressions: 12B full-Unicode 7+7+7 split & i64-ctz rga-text, 2^21 wide promotion, 2-word dlog <=40/>40, bidir vis-pos.
+(def- t-r18-compact12-dlog2-bidir ((tl Tally)) -> Tally
+  (let* (;; Part A: 12B full-Unicode 1B/2B/3B/4B + U+10FFFF + 4B+ASCII 5B fast-path + tombstones (i64-ctz push-cps-mask-c).
+         (u-max (strbuf-to-str (rf/push-cp (strbuf-new 8) 1114111)))
+         (u-str (cat "A~é漢🚀x" u-max "Z"))
+         (du0 (car (insp (doc 1) 0 u-str)))
+         (du1 (deld du0 1 1))
+         (du2 (deld du1 2 2))
+         (du-peer (okd (rga/rga-merge (doc 2) du2)))
+         (u-ok (and (equal (rga/rga-text du0) u-str)
+                    (equal (rga/rga-text du2) (cat "Aéx" u-max "Z"))
+                    (rga/rga-equal du2 du-peer)
+                    (null (rga/rga-check du0)) (null (rga/rga-check du2)) (null (rga/rga-check du-peer))))
+         ;; Part B: mid-batch 12B -> 32B wide promotion across Lamport 2^21 (2,097,152) with 4B emoji payload.
+         (w21-0 (okd (rga/rga-apply-op (doc 5) (rga/RgaIns 5 1 2097147 0 "p"))))
+         (w21-ops (wide21-batch-ops 5 0 10 nil))
+         (w21-b (okd (rga/rga-apply-ops w21-0 w21-ops)))
+         (w21-s (apply-seq w21-0 w21-ops))
+         (w21-ok (and (fx= (rga/rga-len w21-b) 11) (equal (rga/rga-text w21-b) (rga/rga-text w21-s))
+                      (rga/rga-equal w21-b w21-s) (null (rga/rga-check w21-b))))
+         ;; Part C: 2-word dlog reconstruction for ndel=24 (<= 40 inline slice) AND ndel=56 (> 40 cold fallback) + delta sync!
+         (dbase (mk-full-blocks (doc 1) 0 4))
+         (dops24 (mk-2rep-dels 5 6 0 24 1 (fx+ (rga/rga-clock dbase) 1) nil))
+         (d24-b (okd (rga/rga-apply-ops dbase dops24)))
+         (d24-s (apply-seq dbase dops24))
+         (d24-m (okd (rga/rga-merge (doc 7) d24-b)))
+         (dlog24-ok (and (rga/rga-equal d24-b d24-s) (rga/rga-equal d24-b d24-m)
+                         (null (rga/rga-check d24-b)) (null (rga/rga-check d24-m))))
+         (dops56 (mk-2rep-dels 5 6 0 56 1 (fx+ (rga/rga-clock dbase) 1) nil))
+         (d56-b (okd (rga/rga-apply-ops dbase dops56)))
+         (d56-s (apply-seq dbase dops56))
+         (d56-m (okd (rga/rga-merge (doc 7) d56-b)))
+         (dlog56-ok (and (rga/rga-equal d56-b d56-s) (rga/rga-equal d56-b d56-m)
+                         (null (rga/rga-check d56-b)) (null (rga/rga-check d56-m))))
+         ;; Part D: bidirectional vis-pos + inline n==1/n==2 del-direct + 2-hash Bloom flush + snapshot immutability!
+         (dlong (mk-full-blocks (doc 5) 0 180))
+         (dlong-txt (rga/rga-text dlong))
+         (dlong-ed (local-bidir-edits dlong 0 64))
+         ;; Cross-block n==2 delete right across block 0 / block 1 boundary (offset 49..50).
+         (dcross (deld dlong 49 2))
+         (dlong-peer (okd (rga/rga-merge (doc 6) dlong-ed)))
+         (bidir-ok (and (equal (rga/rga-text dlong) dlong-txt)
+                        (fx= (rga/rga-len dcross) (fx- (rga/rga-len dlong) 2))
+                        (null (rga/rga-check dlong)) (null (rga/rga-check dcross))
+                        (null (rga/rga-check dlong-ed)) (rga/rga-equal dlong-ed dlong-peer))))
+    (->> tl
+      (ckb "R18 12B full-Unicode 7+7+7 codec (incl U+10FFFF, 4B+ASCII) and i64-ctz rga-text converge" u-ok)
+      (ckb "R18 mid-batch 12B->32B wide promotion across Lamport 2^21 with 4B UTF-8 matches seq" w21-ok)
+      (ckb "R18 2-word dlog inline slice (ndel=24 <= 40) delta-sync, merge, and rga-check match seq" dlog24-ok)
+      (ckb "R18 2-word dlog cold fallback (ndel=56 > 40) delta-sync, merge, and rga-check match seq" dlog56-ok)
+      (ckb "R18 bidirectional vis-pos, inline n=1/2 & cross-block del-direct, Bloom flush & immutability" bidir-ok))))
+
+;; R19: an element whose block was reached through the wovl overflow index and then split again (local 2-way split,
+;; gen < 2, so only the snext chain links the new block) stays findable by find-in-chain (single ops) and
+;; batch-find-chain (rga-apply-ops batch path); a long local delete keeps del-direct self-tail-recursive.
+(def- t-r19-wovl-chain-and-long-delete ((tl Tally)) -> Tally
+  (let* ((i1 (insp (doc 1) 0 "X"))
+         ;; 145-char paste at the start multi-splits the 1-element block: X lands in the last piece via wovl
+         (i2 (insp (car i1) 0 (rep "a" 145)))
+         ;; 30-char append before X 2-way splits that piece (gen 0 -> 1): X moves to the new block (snext only)
+         (i3 (insp (car i2) 145 (rep "b" 30)))
+         (a3 (car i3))
+         (peer (apply-seq (doc 2) (list (cdr i1) (cdr i2) (cdr i3))))
+         (dq (match (rga/rga-delete peer (fx- (rga/rga-len peer) 1) 1) ((r/Ok v) v) ((r/Err e) (error (cat "delete: " e)))))
+         (iq (insp (car dq) (rga/rga-len (car dq)) "!"))
+         (a4 (apply-seq a3 (append (cdr dq) (list (cdr iq)))))
+         (seq-ok (and (null (rga/rga-check a3)) (fx= (rga/rga-pending-count a4) 0) (rga/rga-equal a4 (car iq))
+                      (equal (rga/rga-text a4) (rga/rga-text (car iq))) (null (rga/rga-check a4))))
+         ;; >= 8-op 2-replica frame: 8 inserts by replica 3 plus replica 4 deleting X takes the batch path
+         (fops (append (mk-r19-chain 3 1 8 200 0 nil) (list (rga/RgaDel 4 1 300 (mk-pid 1 1)))))
+         (fb (okd (rga/rga-apply-ops a3 fops)))
+         (fs (apply-seq a3 fops))
+         (batch-ok (and (fx= (rga/rga-pending-count fb) 0) (rga/rga-equal fb fs) (null (rga/rga-check fb))
+                        (fx= (rga/rga-len fb) (fx+ (rga/rga-len a3) 7))))
+         ;; one rga-delete across ~60 blocks (overflowed the Wasm32 --wasm-no-tail-call stack when del-direct and
+         ;; its block-advance helper were mutually tail-recursive)
+         (dbig (mk-full-blocks (doc 5) 0 60))
+         (dz (deld dbig 0 (rga/rga-len dbig)))
+         (del-ok (and (fx= (rga/rga-len dz) 0) (fx= (rga/rga-element-count dz) (rga/rga-element-count dbig))
+                      (null (rga/rga-check dz)))))
+    (->> tl
+      (ckb "R19 element moved by a split after wovl indexing stays findable; remote ops on it integrate (SEC)" seq-ok)
+      (ckb "R19 batch-find-chain follows the snext chain of a stale wovl block (batch == seq, nothing pending)" batch-ok)
+      (ckb "R19 3,240-code-point local delete across 60 blocks stays O(1) stack (self-tail-recursive del-direct)" del-ok))))
+
+;; n single-character inserts by replica r chained after each other from doc start (seqs s.., Lamports l..).
+(def- mk-r19-chain ((r i64) (s i64) (n i64) (l i64) (o i64) (acc (list rga/RgaOp))) -> (list rga/RgaOp)
+  (if (fx<= n 0) (reverse acc)
+    (mk-r19-chain r (fx+ s 1) (fx- n 1) (fx+ l 1) (mk-pid r s) (cons (rga/RgaIns r s l o "x") acc))))
+
 ;; Runs every regression group.
 (def main () -> str
   (let ((tl (->> (make-tally 0 nil) (t-c1) (t-c2) (t-h3) (t-h4) (t-h5) (t-m6) (t-m7) (t-r8) (t-r9) (t-r10)
               (t-r11-wasm-stack) (t-r12-batch-and-replicas) (t-r13-dead2-splits-and-persist)
               (t-r14-batch-limits-and-hostile) (t-r15-review-b) (t-r16-high-replicas-and-bigseq)
-              (t-r17-rslot-neg-and-wasm-split-storm))))
+              (t-r17-rslot-neg-and-wasm-split-storm) (t-r18-compact12-dlog2-bidir) (t-r19-wovl-chain-and-long-delete))))
     (if (null (tally-fails tl))
       (cat "ALL_TESTS_PASSED " (str (tally-n tl)) " checks ROPECRDT_REGRESS_OK")
       (cat "FAIL: " (format-sexp (reverse (tally-fails tl)))))))
