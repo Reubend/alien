@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 73 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 74 fns, 0 structs | 0 effectful]
 -module(alien_mod).
 -export([xar_sw_indent/1, xar_sw_escape_str/1, xar_sk_sanitize_blk_cmt/1, xar_sk_make_optional/1, xar_sk_sym_cmt/1, xar_sk_collect_muts/2, xar_sk_sym_mut_p/4, xar_sw_kw_map/0, xar_sw_mod_ns/2, xar_sw_sanitize_ident/2, xar_sw_pascal_ident/2, xar_sw_member_ident/2, xar_sw_build_mangle/2, xar_sw_stbl_kw/1, xar_sw_env_empty/1, xar_sw_env_alloc/2, xar_sw_env_alloc_wild/2, xar_sw_env_apply_import/3, xar_sw_env_seed_top_defs/3, xar_sw_lookup_pascal/4, xar_sw_env_lookup/3, xar_sw_render_type_list/6, xar_sw_render_type_tp/5, xar_sw_render_type/4, xar_sw_int_lit/1, xar_sw_f64_lit/1, xar_sw_render_quote/1, xar_sw_wrap_recv/1, xar_sw_render_expr_list/4, xar_sw_bool_expr_p/3, xar_sw_render_cond/3, xar_sw_prescan_lookup/4, xar_sw_qual_type/4, xar_sw_render_qq/4, xar_sw_render_iife/3, xar_sw_render_expr/3]).
 
@@ -873,6 +873,21 @@ xar_sw_render_atom_type(Ty, Kw, Env, Stbl, EffTp) ->
         end
     end.
 
+%% Return true when any rendered Swift union arm is optional (ends with `?`).
+% local
+% -spec xar_sw_any_opt_p(xar_strlist()) -> boolean().
+xar_sw_any_opt_p(Ts) ->
+    case (Ts =:= nil orelse Ts =:= []) of
+        true -> nil;
+        false -> case al_truthy(begin
+            S = al_car(Ts),
+            ((al_len(S) > 0) andalso (al_at(S, al_wrap((al_len(S) - 1))) =:= 63))
+        end) of
+            true -> true;
+            false -> xar_sw_any_opt_p(al_cdr(Ts))
+        end
+    end.
+
 %% Translate a compound Alien type form (optional, array, dictionary, tuple, function, union, generic) into Swift.
 % local
 % -spec xar_sw_render_compound_type(any(), any(), any(), any(), any(), any()) -> string().
@@ -972,7 +987,10 @@ xar_sw_render_compound_type(Ty, Kw, Env, Stbl, Tpset, EffTp) ->
                                                 true -> "Any?";
                                                 false -> case al_null(al_cdr(Ts_1)) of
                                                     true -> al_car(Ts_1);
-                                                    false -> ("Any /* " ++ xar_sk_sanitize_blk_cmt(string_join(Ts_1, " | ")) ++ " */")
+                                                    false -> (case al_truthy(xar_sw_any_opt_p(Ts_1)) of
+    true -> "Any? /* ";
+    false -> "Any /* "
+end ++ xar_sk_sanitize_blk_cmt(string_join(Ts_1, " | ")) ++ " */")
                                                 end
                                             end
                                     end;

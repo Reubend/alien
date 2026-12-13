@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 67 fns, 0 structs | 29 effectful]
+// [Alien pure view (rust) | 68 fns, 0 structs | 30 effectful]
 // effects: sys-exec=14
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
@@ -3518,6 +3518,33 @@ fn xar_st_malformed_langs(cname: String, src: String, forms: Val, langs: Val) ->
     }
 }
 
+/// Verify `--annotate` succeeds and preserves `needle` across every target language in `langs`.
+// local
+// !caps: !try
+fn xar_st_ann_all_ok(src: String, forms: Val, langs: XarStrlist, needle: String) -> bool {
+    if langs.is_none() {
+        true
+    } else {
+        let l = head(langs);
+        let r = xa_try(
+            (|| {
+                if (l == "compact") {
+                    let (o, _d, _s, _e, _ln) = xar_render_compact_src(src, forms, map_put(HashMap::new(), "annotate", true));
+                    o
+                } else {
+                    let (o, _d, _s, _e, _ln) = xar_render_program_src(src, forms, l, true);
+                    o
+                }
+            })
+        );
+        if (al_eq(al_at(r, 0), sym("ok")) && al_truthy(&(xar_str_contains_p(al_at(r, 1), needle)))) {
+            xar_st_ann_all_ok(src, forms, tail(langs), needle)
+        } else {
+            None
+        }
+    }
+}
+
 /// Verify malformed short forms and dotted AST lists never trigger stack overflow, Expected pair, or Runtime type error
 /// in any of the 10 renderer targets (`py`, `js`, `ts`, `rust`, `go`, `erl`, `cpp`, `swift`, `kotlin`, `compact`).
 // !caps: (!io !try)
@@ -3565,13 +3592,48 @@ pub fn xar_st_render_malformed() -> Val {
             )
         )
     );
-    let sh_src = concat("(def f ((x (? i64))) -> i64 (if-some (string-append x) (+ string-append 1) 0))\n", "(def g ((x (? str))) -> str (if-some (cat x) (string-append cat \"!\") (string-append \"a\" \"b\")))\n", "(def h ((v any)) -> str (if-match (Some cat) v (string-append cat \"!\") (string-append \"a\" \"b\")))\n", "(def r ((m any)) -> str (match m ((record (:cat)) (string-append cat \"!\")) (_ \"\")))\n");
+    let sh_src = concat("(def f ((x (? i64))) -> i64 (if-some (string-append x) (+ string-append 1) 0))\n", "(def g ((x (? str))) -> str (if-some (cat x) (string-append cat \"!\") (string-append \"a\" \"b\")))\n", "(def h ((v any)) -> str (if-match (Some cat) v (string-append cat \"!\") (string-append \"a\" \"b\")))\n", "(def r ((m any)) -> str (match m ((record (:cat)) (string-append cat \"!\")) (_ \"\")))\n", "(def m1 ((a (? i64)) (b (? any))) -> i64 (if-some ((x a) (string-append b)) (string-append x 1) 0))\n", "(def m2 ((a (? any))) -> i64 (if-some (((string-append any) a)) (string-append 1 2) 0))\n", "(def m3 ((m any)) -> i64 (match m ((record (:a :opt string-append)) (string-append 1 2)) (_ 0)))\n", "(def m4 ((m any)) -> i64 (if-match (record (:a :opt string-append (lambda (x y) (+ x y)))) m (string-append 1 2) 0))\n");
     let sh_forms = tail(xar_parse_lisp(sh_src));
     let sh_out = xar_compact_src_rewrite(sh_src, sh_forms);
+    let sh_ast_s = {
+        let (o, _d, _s, _e, _ln) = xar_render_compact(sh_forms, None, HashMap::new());
+        o
+    };
     let sh_ok = if al_truthy(&(xar_str_contains_p(sh_out, "(if-some (string-append x)"))) {
         if al_truthy(&(xar_str_contains_p(sh_out, "(if-some (cat x) (string-append cat \"!\") (cat \"a\" \"b\"))"))) {
             if al_truthy(&(xar_str_contains_p(sh_out, "(if-match (Some cat) v (string-append cat \"!\") (cat \"a\" \"b\"))"))) {
-                xar_str_contains_p(sh_out, "((record (:cat)) (string-append cat \"!\"))")
+                if al_truthy(&(xar_str_contains_p(sh_out, "((record (:cat)) (string-append cat \"!\"))"))) {
+                    if al_truthy(&(xar_str_contains_p(sh_out, "(if-some ((x a) (string-append b)) (string-append x 1) 0)"))) {
+                        if al_truthy(&(xar_str_contains_p(sh_out, "(if-some (((string-append any) a)) (string-append 1 2) 0)"))) {
+                            if al_truthy(&(xar_str_contains_p(sh_out, "((record (:a :opt string-append)) (string-append 1 2))"))) {
+                                if al_truthy(&(xar_str_contains_p(
+                                        sh_out,
+                                        "(if-match (record (:a :opt string-append (lambda (x y) (+ x y)))) m (string-append 1 2) 0)"
+                                    ))) {
+                                    if al_truthy(&(xar_str_contains_p(sh_ast_s, "(string-append b)"))) {
+                                        if al_truthy(&(xar_str_contains_p(sh_ast_s, "(string-append x 1)"))) {
+                                            xar_str_contains_p(sh_ast_s, "(string-append 1 2)")
+                                        } else {
+                                            None
+                                        }
+                                    } else {
+                                        None
+                                    }
+                                } else {
+                                    None
+                                }
+                            } else {
+                                None
+                            }
+                        } else {
+                            None
+                        }
+                    } else {
+                        None
+                    }
+                } else {
+                    None
+                }
             } else {
                 None
             }
@@ -3581,11 +3643,65 @@ pub fn xar_st_render_malformed() -> Val {
     } else {
         None
     };
+    let ann_src = "(def dq () (list '(1 2 . 3) `(1 ,(+ 2 3) . 6)))\n";
+    let ann_forms = tail(xar_parse_lisp(ann_src));
+    let ann_ok = xar_st_ann_all_ok(ann_src, ann_forms, langs, "(1 2 . 3)");
+    let vc_src = "(def vc ((a i64) (b i64) (c i64)) -> bool (and (< a b c) (= a b c)))\n";
+    let vc_forms = tail(xar_parse_lisp(vc_src));
+    let vc_ok = if al_truthy(&(xar_has_all(
+            xar_st_m_rs(vc_src, vc_forms, "rust", None),
+            "((a < b) && (b < c))",
+            "((a == b) && (b == c))"
+        ))) {
+        if al_truthy(&(xar_has_all(
+                xar_st_m_rs(vc_src, vc_forms, "js", None),
+                "((a < b) && (b < c))",
+                "((a === b) && (b === c))"
+            ))) {
+            xar_has_all(
+                xar_st_m_rs(vc_src, vc_forms, "ts", None),
+                "((a < b) && (b < c))",
+                "((a === b) && (b === c))"
+            )
+        } else {
+            None
+        }
+    } else {
+        None
+    };
+    let bd_src = concat("(def bd () -> str \"a", bytes_byte(226), bytes_byte(128), bytes_byte(174), "b", bytes_byte(226), bytes_byte(129), bytes_byte(166), "c", bytes_byte(216), bytes_byte(156), "d\")\n");
+    let bd_forms = tail(xar_parse_lisp(bd_src));
+    let bd_ok = if al_truthy(&(xar_has_all(xar_st_m_rs(bd_src, bd_forms, "rust", None), "\\u{202e}", "\\u{2066}", "\\u{061c}"))) {
+        if al_truthy(&(xar_has_all(xar_st_m_rs(bd_src, bd_forms, "py", None), "\\u202e", "\\u2066", "\\u061c"))) {
+            xar_has_all(xar_st_m_rs(bd_src, bd_forms, "js", None), "\\u202e", "\\u2066", "\\u061c")
+        } else {
+            None
+        }
+    } else {
+        None
+    };
+    let sw_u_src = "(type U (or i64 (? str)))\n";
+    let sw_u_ok = xar_str_contains_p(
+        xar_st_m_rs(sw_u_src, tail(xar_parse_lisp(sw_u_src)), "swift", None),
+        "typealias U = Any?"
+    );
     let cmp_ok = if al_eq(al_at(cr1, 0), sym("ok")) {
         if (head(al_at(cr1, 1)) == cf1) {
             if al_eq(al_at(cr2, 0), sym("ok")) {
                 if (head(al_at(cr2, 1)) == cf2) {
-                    (if al_truthy(&(dp_ok)) { sh_ok } else { None })
+                    if al_truthy(&(dp_ok)) {
+                        if al_truthy(&(sh_ok)) {
+                            if al_truthy(&(ann_ok)) {
+                                (if al_truthy(&(vc_ok)) { (if al_truthy(&(bd_ok)) { sw_u_ok } else { None }) } else { None })
+                            } else {
+                                None
+                            }
+                        } else {
+                            None
+                        }
+                    } else {
+                        None
+                    }
                 } else {
                     None
                 }

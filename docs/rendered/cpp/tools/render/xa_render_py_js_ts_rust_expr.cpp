@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 172 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 173 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -1657,6 +1657,20 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
   }
 }
 
+/// Expand a 3+ operand comparison into pairwise `&&` conjunctions for JS/TS/Rust (Rust forbids chained `<`; JS/TS mis-evaluate them).
+// local
+[[nodiscard]] std::string xar_render_cmp_chain(std::string op, auto vals, auto acc) {
+  if (al_is_null(vals) || al_is_null(al_tail(vals))) {
+    return al_cat("(", al_string_join(al_reverse(acc), " && "), ")");
+  } else {
+    return xar_render_cmp_chain(
+      op,
+      al_tail(vals),
+      al_cons(al_cat("(", al_head(vals), " ", op, " ", al_head(al_tail(vals)), ")"), acc)
+    );
+  }
+}
+
 /// Render 0-ary identity, unary negation/pass-through, or n-ary parenthesized infix chains for
 /// operator builtins.
 [[nodiscard]] AlVal xar_render_infix_raw(auto hn, auto args, auto env, auto stbl, auto lang) {
@@ -1688,6 +1702,8 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
     const auto a1 = xar_render_expr(a1_ast, env, stbl, lang);
     const auto rhs = al_if((al_is_int(a1_ast) && (a1_ast >= int64_t{0}) && (a1_ast <= int64_t{63})), [&]() { return a1; }, [&]() { return al_cat("(", a1, " & ", xar_render_int_lit(int64_t{63}, lang), ")"); });
     return al_cat("(", a0, " ", op, " ", rhs, ")");
+  } else if (al_truthy(xar_cmp_head_p(hn)) && (n >= int64_t{3}) && (!(al_equal(lang, "py")))) {
+    return xar_render_cmp_chain(op, xar_render_expr_list(args, env, stbl, lang, nullptr), nullptr);
   } else {
     return al_cat("(", al_string_join(xar_render_expr_list(args, env, stbl, lang, nullptr), al_cat(" ", op, " ")), ")");
   }

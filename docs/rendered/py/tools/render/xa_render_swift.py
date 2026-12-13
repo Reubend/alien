@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 73 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 74 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -649,6 +649,19 @@ def xar_sw_render_atom_type(ty, kw, env, stbl, eff_tp) -> str:
     else:
         return xar_sw_lookup_pascal(raw_sym, env, stbl, kw)
 
+# Return true when any rendered Swift union arm is optional (ends with `?`).
+# local
+def xar_sw_any_opt_p(ts: XarStrlist) -> bool:
+    if (ts is None):
+        return None
+    elif al_truthy((
+        lambda s:
+            (al_bool((al_len(s) > 0)) and al_bool(al_num_eq(al_at(s, al_wrap((al_len(s) - 1))), 63)))
+    )(head(ts))):
+        return True
+    else:
+        return xar_sw_any_opt_p(tail(ts))
+
 # Translate a compound Alien type form (optional, array, dictionary, tuple, function, union, generic) into Swift.
 # local
 def xar_sw_render_compound_type(ty, kw, env, stbl, tpset, eff_tp) -> str:
@@ -731,7 +744,7 @@ def xar_sw_render_compound_type(ty, kw, env, stbl, tpset, eff_tp) -> str:
             elif (tail(ts) is None):
                 return head(ts)
             else:
-                return ("Any /* " + xar_sk_sanitize_blk_cmt(string_join(ts, " | ")) + " */")
+                return (("Any? /* " if al_truthy(xar_sw_any_opt_p(ts)) else "Any /* ") + xar_sk_sanitize_blk_cmt(string_join(ts, " | ")) + " */")
     elif al_equal(hn, "struct"):
         if (pairp(args) and (tail(args) is None)):
             return xar_sw_render_type_tp(head(args), kw, env, stbl, tpset)

@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 73 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 74 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -1013,6 +1013,21 @@ func xarSwRenderAtomType(ty any, kw any, env any, stbl any, effTp any) string {
 	}
 }
 
+// Return true when any rendered Swift union arm is optional (ends with `?`).
+// local
+func xarSwAnyOptP(ts XarStrlist) bool {
+	if (ts == nil) {
+		return nil
+	} else if alTruthy(func() any {
+		s := alHead(ts)
+		return ((alLen(s) > 0) && (alAt(s, alWrap((alLen(s) - 1))) == 63))
+	}()) {
+		return true
+	} else {
+		return xarSwAnyOptP(alTail(ts))
+	}
+}
+
 // Translate a compound Alien type form (optional, array, dictionary, tuple, function, union, generic) into Swift.
 // local
 func xarSwRenderCompoundType(ty any, kw any, env any, stbl any, tpset any, effTp any) string {
@@ -1077,7 +1092,7 @@ func xarSwRenderCompoundType(ty any, kw any, env any, stbl any, tpset any, effTp
 			} else if (alTail(ts) == nil) {
 				return alHead(ts)
 			} else {
-				return alCat("Any /* ", xarSkSanitizeBlkCmt(stringJoin(ts, " | ")), " */")
+				return alCat(func() any { if alTruthy(xarSwAnyOptP(ts)) { return "Any? /* " }; return "Any /* " }(), xarSkSanitizeBlkCmt(stringJoin(ts, " | ")), " */")
 			}
 		}
 	} else if alEqual(hn, "struct") {

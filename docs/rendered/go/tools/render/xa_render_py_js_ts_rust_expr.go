@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 172 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 173 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -1159,6 +1159,20 @@ func xarRenderHelperFold(fn any, vals any, acc any) any {
 	}
 }
 
+// Expand a 3+ operand comparison into pairwise `&&` conjunctions for JS/TS/Rust (Rust forbids chained `<`; JS/TS mis-evaluate them).
+// local
+func xarRenderCmpChain(op string, vals any, acc any) string {
+	if ((vals == nil) || (alTail(vals) == nil)) {
+		return alCat("(", stringJoin(reverse(acc), " && "), ")")
+	} else {
+		return xarRenderCmpChain(
+			op,
+			alTail(vals),
+			alCons(alCat("(", alHead(vals), " ", op, " ", alHead(alTail(vals)), ")"), acc),
+		)
+	}
+}
+
 // Render 0-ary identity, unary negation/pass-through, or n-ary parenthesized infix chains for
 // operator builtins.
 func xarRenderInfixRaw(hn any, args any, env any, stbl any, lang any) any {
@@ -1190,6 +1204,8 @@ func xarRenderInfixRaw(hn any, args any, env any, stbl any, lang any) any {
 		a1 := xarRenderExpr(a1Ast, env, stbl, lang)
 		rhs := func() any { if (numberp(a1Ast) && (a1Ast >= 0) && (a1Ast <= 63)) { return a1 }; return alCat("(", a1, " & ", xarRenderIntLit(63, lang), ")") }()
 		return alCat("(", a0, " ", op, " ", rhs, ")")
+	} else if (alTruthy(xarCmpHeadP(hn)) && (n >= 3) && (!(alEqual(lang, "py")))) {
+		return xarRenderCmpChain(op, xarRenderExprList(args, env, stbl, lang, nil), nil)
 	} else {
 		return alCat("(", stringJoin(xarRenderExprList(args, env, stbl, lang, nil), alCat(" ", op, " ")), ")")
 	}

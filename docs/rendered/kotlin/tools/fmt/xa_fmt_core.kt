@@ -2452,16 +2452,20 @@ fun xafAllBndsValidP(bitems: List<List<Any?>>): Boolean {
     return xafAllP(bitems, { it -> xafBndValidP(xafItemNode(it)) })
 }
 
-// Walk parallel `let` bindings checking that no RHS mentions an earlier binder in the same header.
+// Walk parallel `let` bindings checking that no RHS or typed-binder annotation mentions an earlier binder in the same header.
 fun xafParLetSeqSafeLoop(bitems: Any?, seen: Any?, bound: Any?): Any? {
     if (bitems == null) {
         return true
     } else {
         val bnd = xafItemNode(bitems.first)
         val nm = xafBndLhsSym(bnd)
+        val lhs = xafItemNode(bnd[1].first)
+        val lhsTys = if (lhs[0] == "list" && pairp(lhs[1])) lhs[1].second else null
         val rhs = xafItemNode(xafBndRhsItem(bnd))
         if ((xafMentionsAny(rhs, seen)) != null ||
-            (seen.size > 0L && (xafHasUserMacCallP(rhs, bound)) != null)) {
+            xafAnyP(lhsTys, { it -> xafMentionsAny(xafItemNode(it), seen) }) ||
+            (seen.size > 0L &&
+                ((xafHasUserMacCallP(rhs, bound)) != null || (xafItemsHaveUserMacCallP(lhsTys, bound)) != null))) {
             return null
         } else {
             return xafParLetSeqSafeLoop(bitems.second, if (nm == null) seen else (seen + (nm to true)), bound)
@@ -3129,7 +3133,9 @@ fun xafMatchThreadStep(nd: Any?, target: Any?, allowUnwrap: Any?, bound: Any?): 
                 val (mid, lastIt) = xafSplitLastLoop(items.second, null)
                 val lastNd = xafItemNode(lastIt)
                 when {
-                    ((xafItemsMentionSym(mid, target)) != null || xafItemHasCmtsP(lastIt)) -> {
+                    ((xafItemsMentionSym(mid, target)) != null ||
+                        (xafItemsHaveUserMacCallP(mid, bound)) != null ||
+                        xafItemHasCmtsP(lastIt)) -> {
                         return Pair(null, null)
                     }
                     (xafIsSymNode(lastNd) != null && lastNd[2] == target) -> {
@@ -3207,7 +3213,10 @@ fun xafThreadSuffixLoop(rbitems: Any?, curVar: Any?, curStepItems: Any?, absorbe
                     return listOf(remRb, xafPrependTrivToItem(bPre, rhsIt), stepsPost, absorbed + 1L)
                 } else {
                     val (ok, stPairs) = xafMatchThreadStep(rhsNd, prevVar, allowUnwrap, bound)
-                    if (ok == null || (!(prevVar == curVar) && (xafItemsMentionSym(stepsPost, prevVar)) != null)) {
+                    if (ok == null ||
+                        (!(prevVar == curVar) &&
+                            ((xafItemsMentionSym(stepsPost, prevVar)) != null ||
+                                (xafItemsHaveUserMacCallP(stepsPost, bound)) != null))) {
                         return listOf(remRb, xafPrependTrivToItem(bPre, rhsIt), stepsPost, absorbed + 1L)
                     } else {
                         val lead = xafAppend(bPre, xafStripBlankTriv(xafItemTriv(rhsIt), null))
@@ -3330,7 +3339,8 @@ fun xafMatchThreadBody(bodyIt: Any?, lastVar: Any?, allowUnwrap: Any?, bound: An
         val beol = if (xafItemEol(bodyIt).size > 0L) listOf(Pair("cmt", xafItemEol(bodyIt))) else null
         val btr = xafAppend(xafStripBlankTriv(bnd[2], null), beol)
         when {
-            (xafItemsMentionSym(steps, lastVar)) != null -> {
+            ((xafItemsMentionSym(steps, lastVar)) != null ||
+                (xafItemsHaveUserMacCallP(steps, bound)) != null) -> {
                 return Triple(null, null, null)
             }
             (xafIsSymNode(initNd) != null && initNd[2] == lastVar && pairp(steps)) -> {

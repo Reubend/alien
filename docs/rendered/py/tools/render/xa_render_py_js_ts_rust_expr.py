@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 172 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 173 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -883,6 +883,14 @@ def xar_render_helper_fold(fn, vals, acc):
     else:
         return xar_render_helper_fold(fn, tail(vals), (fn + "(" + acc + ", " + head(vals) + ")"))
 
+# Expand a 3+ operand comparison into pairwise `&&` conjunctions for JS/TS/Rust (Rust forbids chained `<`; JS/TS mis-evaluate them).
+# local
+def xar_render_cmp_chain(op: str, vals, acc) -> str:
+    if ((vals is None) or (tail(vals) is None)):
+        return ("(" + string_join(reverse(acc), " && ") + ")")
+    else:
+        return xar_render_cmp_chain(op, tail(vals), cons(("(" + head(vals) + " " + op + " " + head(tail(vals)) + ")"), acc))
+
 # Render 0-ary identity, unary negation/pass-through, or n-ary parenthesized infix chains for
 # operator builtins.
 def xar_render_infix_raw(hn, args, env, stbl, lang):
@@ -908,6 +916,8 @@ def xar_render_infix_raw(hn, args, env, stbl, lang):
             else ("(" + a1 + " & " + xar_render_int_lit(63, lang) + ")")
         )
         return ("(" + a0 + " " + op + " " + rhs + ")")
+    elif (al_truthy(xar_cmp_head_p(hn)) and (n >= 3) and (not al_equal(lang, "py"))):
+        return xar_render_cmp_chain(op, xar_render_expr_list(args, env, stbl, lang, None), None)
     else:
         return ("(" + string_join(xar_render_expr_list(args, env, stbl, lang, None), (" " + op + " ")) + ")")
 

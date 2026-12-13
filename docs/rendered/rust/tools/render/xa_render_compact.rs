@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 107 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 108 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -126,7 +126,7 @@ pub fn xar_compact_pat_bind_list(pats: Val, bound: Val) -> Val {
     }
 }
 
-/// Record bindings introduced by `(record (:k) (:k pat) (:k :default e) &open rest)` field specs.
+/// Record bindings introduced by `(record (:k) (:k pat) (:k :opt pat [dflt]) (:k :default e) &open rest)` field specs.
 // local
 fn xar_compact_rec_pat_bind(fs: Val, bound: Val) -> Val {
     if (!pairp(fs)) {
@@ -137,13 +137,20 @@ fn xar_compact_rec_pat_bind(fs: Val, bound: Val) -> Val {
             let ks = head(f).to_string();
             let is_kw = ((ks.len() > 1) && (al_at(ks, 0) == 58));
             let tail_2 = tail(f);
-            if (al_truthy(&(is_kw)) &&
-                (tail_2.is_none() ||
-                    (pairp(tail_2) &&
-                        symbolp(head(tail_2)) &&
-                        (!head(tail_2).is_none()) &&
-                        (string_downcase(head(tail_2).to_string()) == ":default")))) {
-                map_put(bound, string_downcase((&ks[1..ks.len()] /* approximate: byte-string sub, panics off a UTF-8 boundary */)), true)
+            let t0_low = if (pairp(tail_2) && symbolp(head(tail_2)) && (!head(tail_2).is_none())) {
+                string_downcase(head(tail_2).to_string())
+            } else {
+                ""
+            };
+            if (al_truthy(&(is_kw)) && (tail_2.is_none() || (t0_low == ":default"))) {
+                let pun = string_downcase((&ks[1..ks.len()] /* approximate: byte-string sub, panics off a UTF-8 boundary */));
+                if ((pun == "_") || (pun == "t") || (pun == "nil")) {
+                    bound
+                } else {
+                    map_put(bound, pun, true)
+                }
+            } else if ((t0_low == ":opt") && pairp(tail(tail_2))) {
+                xar_compact_pat_bind(head(tail(tail_2)), bound)
             } else if pairp(tail_2) {
                 xar_compact_pat_bind(head(tail_2), bound)
             } else {
@@ -428,6 +435,39 @@ fn xar_compact_let_adt_ctx(hd: Val, args: Val, bound: Val, stbl: Val, mod_ctx: V
     }
 }
 
+/// Compact single-binding `(x e)` or multi-binding `((x e) ((y T) e2) ...)` `if-some`/`when-some`/`if-let`/`when-let`.
+// local
+fn xar_compact_some_form_ctx(hd: Val, bhn: Val, args: Val, bound: Val, stbl: Val, mod_ctx: Val) -> Val {
+    let bnds = head(args);
+    let rest = tail(args);
+    let is_if = ((bhn == "if-some") || (bhn == "if-let"));
+    let (nbnds, bound2) = if (symbolp(head(bnds)) && pairp(tail(bnds))) {
+    {
+        let rhs2 = xar_compact_expr_ctx(head(tail(bnds)), bound, stbl, mod_ctx);
+        (cons(head(bnds), cons(rhs2, tail(tail(bnds)))), xar_compact_bind_lhs(head(bnds), bound))
+    }
+} else {
+    xar_compact_letstar_bnds_ctx(bnds, bound, stbl, mod_ctx, None)
+};
+    if (al_truthy(&(is_if)) && pairp(rest) && pairp(tail(rest))) {
+        cons(
+            hd,
+            cons(
+                nbnds,
+                cons(
+                    xar_compact_expr_ctx(head(rest), bound2, stbl, mod_ctx),
+                    cons(
+                        xar_compact_expr_ctx(head(tail(rest)), bound, stbl, mod_ctx),
+                        xar_compact_expr_list_ctx(tail(tail(rest)), bound, stbl, mod_ctx, None)
+                    )
+                )
+            )
+        )
+    } else {
+        cons(hd, cons(nbnds, xar_compact_expr_list_ctx(rest, bound2, stbl, mod_ctx, None)))
+    }
+}
+
 /// Canonicalize an expression AST by rewriting long-form builtins (`defun`->`def`, `mv-let`->`bind`,
 /// `string-append`->`cat`, etc.) while respecting lexical shadowing.
 pub fn xar_compact_expr_ctx(expr: Val, bound: Val, stbl: Val, mod_ctx: Val) -> Val {
@@ -516,30 +556,8 @@ pub fn xar_compact_expr_ctx(expr: Val, bound: Val, stbl: Val, mod_ctx: Val) -> V
             } else if (((bhn == "if-some") || (bhn == "when-some") || (bhn == "if-let") || (bhn == "when-let")) &&
                 pairp(args) &&
                 pairp(head(args)) &&
-                pairp(tail(head(args)))) {
-                let bnd = head(args);
-                let lhs = head(bnd);
-                let rhs2 = xar_compact_expr_ctx(head(tail(bnd)), bound, stbl, mod_ctx);
-                let nbnd = cons(lhs, cons(rhs2, tail(tail(bnd))));
-                let bound2 = xar_compact_bind_lhs(lhs, bound);
-                let rest = tail(args);
-                if (((bhn == "if-some") || (bhn == "if-let")) && pairp(rest) && pairp(tail(rest))) {
-                    cons(
-                        hd,
-                        cons(
-                            nbnd,
-                            cons(
-                                xar_compact_expr_ctx(head(rest), bound2, stbl, mod_ctx),
-                                cons(
-                                    xar_compact_expr_ctx(head(tail(rest)), bound, stbl, mod_ctx),
-                                    xar_compact_expr_list_ctx(tail(tail(rest)), bound, stbl, mod_ctx, None)
-                                )
-                            )
-                        )
-                    )
-                } else {
-                    cons(hd, cons(nbnd, xar_compact_expr_list_ctx(rest, bound2, stbl, mod_ctx, None)))
-                }
+                al_truthy(&(xar_proper_list_p(head(args))))) {
+                xar_compact_some_form_ctx(hd, bhn, args, bound, stbl, mod_ctx)
             } else if (((hn == "if-match") || (hn == "when-match")) && pairp(args) && pairp(tail(args))) {
                 let pat = head(args);
                 let scrut2 = xar_compact_expr_ctx(head(tail(args)), bound, stbl, mod_ctx);
@@ -1547,7 +1565,7 @@ pub fn xar_cs_close_frame(stk: Val) -> Val {
             if (al_eq(pk, sym("expr")) &&
                 (al_at(par, 1) >= 1) &&
                 (al_at(par, 5)).is_none() &&
-                (!(al_truthy(&(xar_cs_m_sym_in(fk, params, param_pair, bnd, bnds, bnds_star, pat, rec_field, rec_def)))))) {
+                (!(al_truthy(&(xar_cs_m_sym_in(fk, params, param_pair, bnd, bnds, bnds_star, some_bnds, pat, rec_field, rec_def)))))) {
                 rem
             } else {
                 let fextra0 = al_at(fr, 4);
@@ -1564,13 +1582,12 @@ pub fn xar_cs_close_frame(stk: Val) -> Val {
                     al_eq(fk, sym("bnds-star")) &&
                     al_eq(al_at(fr, 5), sym("atom-pair"))) { sym("need-bnds") } else { (if (al_eq(pk, sym("let-adt")) && al_eq(fk, sym("bnds-star"))) { None } else { al_at(par, 5) }) }) }) });
                 let pqq = al_at(par, 6);
-                let nb = (if (al_eq(fk, sym("params")) && (!(al_eq(pk, sym("bind"))))) { fextra } else { (if (al_eq(fk, sym("bnd")) && al_eq(pk, sym("bnds-star"))) { fextra } else { (if (al_eq(fk, sym("bnds-star")) &&
+                let nb = (if (al_eq(fk, sym("params")) && (!(al_eq(pk, sym("bind"))))) { fextra } else { (if (al_eq(fk, sym("bnd")) && al_truthy(&(xar_cs_m_sym_in(pk, bnds_star, some_bnds)))) { fextra } else { (if (al_eq(fk, sym("bnds-star")) &&
                     al_eq(pk, sym("let-adt")) &&
                     al_eq(al_at(fr, 5), sym("atom-pair"))) { pbound } else { (if (al_truthy(&(xar_cs_m_sym_in(fk, bnds, bnds_star))) &&
                     al_truthy(&(xar_cs_m_sym_in(pk, let_, par_let, let_star_, let_adt, do_with)))) { fextra } else { (if (al_eq(fk, sym("pat")) && al_eq(pk, sym("match-cl"))) { fextra } else { pbound }) }) }) }) });
-                let ne = (if (al_eq(fk, sym("params")) && al_eq(pk, sym("bind"))) { fextra } else { (if (al_eq(fk, sym("param-pair")) && al_truthy(&(xar_cs_m_sym_in(pk, params, bnd)))) { fextra } else { (if (al_eq(fk, sym("bnd")) &&
-                    al_truthy(&(xar_cs_m_sym_in(pk, bnds, bnds_star, if_some, when_some)))) { fextra } else { (if (al_eq(fk, sym("pat")) &&
-                    al_truthy(&(xar_cs_m_sym_in(pk, pat, rec_field, if_match, when_match)))) { fextra } else { (if ((al_eq(fk, sym("rec-field")) || al_eq(fk, sym("rec-def"))) && al_eq(pk, sym("pat"))) { fextra } else { pextra }) }) }) }) });
+                let ne = (if (al_eq(fk, sym("params")) && al_eq(pk, sym("bind"))) { fextra } else { (if (al_eq(fk, sym("param-pair")) && al_truthy(&(xar_cs_m_sym_in(pk, params, bnd)))) { fextra } else { (if (al_eq(fk, sym("bnd")) && al_truthy(&(xar_cs_m_sym_in(pk, bnds, bnds_star, some_bnds)))) { fextra } else { (if (al_eq(fk, sym("some-bnds")) && al_truthy(&(xar_cs_m_sym_in(pk, if_some, when_some)))) { fextra } else { (if (al_eq(fk, sym("pat")) &&
+                    al_truthy(&(xar_cs_m_sym_in(pk, pat, rec_field, if_match, when_match)))) { fextra } else { (if ((al_eq(fk, sym("rec-field")) || al_eq(fk, sym("rec-def"))) && al_eq(pk, sym("pat"))) { fextra } else { pextra }) }) }) }) }) });
                 cons(vec![pk, pidx, pq, nb, ne, pctx, pqq], tail(rem))
             }
         }
@@ -1596,9 +1613,11 @@ pub fn xar_cs_push_open(stk: Val, pending: Val) -> Val {
         let fctx = al_at(fr, 5);
         let fqq = al_at(fr, 6);
         let (nfq, nqq) = xar_cs_apply_pending(pending, fq, fqq);
-        let child = (if ((!pending.is_none()) && (nfq > 0)) { vec![sym("raw"), 0, 1, fbound, None, None, 0] } else { (if (pending.is_none() && al_eq(fk, sym("params"))) { vec![sym("param-pair"), 0, 1, fbound, fextra, None, 0] } else { (if (pending.is_none() && (al_eq(fk, sym("bnds")) || al_eq(fk, sym("bnds-star")))) { vec![sym("bnd"), 0, 0, fbound, fextra, None, 0] } else { (if (pending.is_none() && al_eq(fk, sym("bnd")) && (fidx == 0)) { vec![sym("param-pair"), 0, 1, fbound, fextra, None, 0] } else { (if (pending.is_none() && al_eq(fk, sym("pat")) && al_eq(fctx, sym("rec-pat")) && (fidx >= 1)) { vec![sym("rec-field"), 0, 1, fbound, fextra, None, 0] } else { (if (pending.is_none() && al_eq(fk, sym("rec-field")) && (fidx == 1)) { vec![sym("pat"), 0, 1, fbound, fextra, None, 0] } else { (if (pending.is_none() && al_eq(fk, sym("pat")) && (!(al_eq(fctx, sym("no-bind")))) && (fidx >= 1)) { vec![sym("pat"), 0, 1, fbound, fextra, None, 0] } else { (if (nfq > 0) { vec![sym("raw"), 0, 1, fbound, None, None, 0] } else { (if (nqq > 0) { vec![sym("expr"), 0, 0, fbound, None, None, nqq] } else { (if (al_eq(fk, sym("defun")) && (fidx == 1)) { vec![sym("raw"), 0, 1, fbound, None, None, 0] } else { (if (al_eq(fk, sym("pack-dyn")) && (fidx == 1)) { vec![sym("raw"), 0, 1, fbound, None, None, 0] } else { (if ((al_eq(fk, sym("defun")) && (fidx == 2)) ||
+        let child = (if ((!pending.is_none()) && (nfq > 0)) { vec![sym("raw"), 0, 1, fbound, None, None, 0] } else { (if (pending.is_none() && al_eq(fk, sym("params"))) { vec![sym("param-pair"), 0, 1, fbound, fextra, None, 0] } else { (if (pending.is_none() && (al_eq(fk, sym("bnds")) || al_eq(fk, sym("bnds-star")))) { vec![sym("bnd"), 0, 0, fbound, fextra, None, 0] } else { (if (pending.is_none() && al_eq(fk, sym("some-bnds")) && (!(al_eq(fctx, sym("single"))))) { vec![sym("bnd"), 0, 0, fbound, fextra, None, 0] } else { (if (pending.is_none() && al_eq(fk, sym("bnd")) && (fidx == 0)) { vec![sym("param-pair"), 0, 1, fbound, fextra, None, 0] } else { (if (pending.is_none() && al_eq(fk, sym("pat")) && al_eq(fctx, sym("rec-pat")) && (fidx >= 1)) { vec![sym("rec-field"), 0, 1, fbound, fextra, None, 0] } else { (if (pending.is_none() &&
+            al_eq(fk, sym("rec-field")) &&
+            ((fidx == 1) || ((fidx == 2) && al_eq(fctx, sym("opt"))))) { vec![sym("pat"), 0, 1, fbound, fextra, None, 0] } else { (if (pending.is_none() && al_eq(fk, sym("pat")) && (!(al_eq(fctx, sym("no-bind")))) && (fidx >= 1)) { vec![sym("pat"), 0, 1, fbound, fextra, None, 0] } else { (if (nfq > 0) { vec![sym("raw"), 0, 1, fbound, None, None, 0] } else { (if (nqq > 0) { vec![sym("expr"), 0, 0, fbound, None, None, nqq] } else { (if (al_eq(fk, sym("defun")) && (fidx == 1)) { vec![sym("raw"), 0, 1, fbound, None, None, 0] } else { (if (al_eq(fk, sym("pack-dyn")) && (fidx == 1)) { vec![sym("raw"), 0, 1, fbound, None, None, 0] } else { (if ((al_eq(fk, sym("defun")) && (fidx == 2)) ||
             (al_eq(fk, sym("lambda")) && (fidx == 1)) ||
-            (al_eq(fk, sym("bind")) && (fidx == 1))) { vec![sym("params"), 0, 1, fbound, fbound, None, 0] } else { (if ((al_eq(fk, sym("defun")) || al_eq(fk, sym("lambda"))) && al_eq(fctx, sym("ret-ty"))) { vec![sym("raw"), 0, 1, fbound, None, None, 0] } else { (if ((al_eq(fk, sym("let")) || al_eq(fk, sym("par-let"))) && (fidx == 1)) { vec![sym("bnds"), 0, 1, fbound, fbound, None, 0] } else { (if (al_eq(fk, sym("let*")) && (fidx == 1)) { vec![sym("bnds-star"), 0, 1, fbound, fbound, None, 0] } else { (if (al_eq(fk, sym("let-adt")) && ((fidx == 1) || al_eq(fctx, sym("need-bnds")))) { vec![sym("bnds-star"), 0, 1, fbound, fbound, None, 0] } else { (if (al_eq(fk, sym("do-with")) && (fidx == 2)) { vec![sym("bnds-star"), 0, 1, fbound, fbound, None, 0] } else { (if ((al_eq(fk, sym("if-some")) || al_eq(fk, sym("when-some"))) && (fidx == 1)) { vec![sym("bnd"), 0, 0, fbound, fbound, None, 0] } else { (if ((al_eq(fk, sym("if-match")) || al_eq(fk, sym("when-match"))) && (fidx == 1)) { vec![sym("pat"), 0, 1, fbound, fbound, None, 0] } else { (if (al_eq(fk, sym("case")) && (fidx >= 2)) { vec![sym("case-cl"), 0, 0, fbound, None, None, 0] } else { (if (al_eq(fk, sym("case-cl")) && (fidx == 0)) { vec![sym("raw"), 0, 1, fbound, None, None, 0] } else { (if (al_eq(fk, sym("match")) && (fidx >= 2)) { vec![sym("match-cl"), 0, 0, fbound, None, None, 0] } else { (if (al_eq(fk, sym("recv-match")) && (fidx >= 1)) { vec![sym("match-cl"), 0, 0, fbound, None, None, 0] } else { (if (al_eq(fk, sym("match-cl")) && (fidx == 0)) { vec![sym("pat"), 0, 1, fbound, fbound, None, 0] } else { {
+            (al_eq(fk, sym("bind")) && (fidx == 1))) { vec![sym("params"), 0, 1, fbound, fbound, None, 0] } else { (if ((al_eq(fk, sym("defun")) || al_eq(fk, sym("lambda"))) && al_eq(fctx, sym("ret-ty"))) { vec![sym("raw"), 0, 1, fbound, None, None, 0] } else { (if ((al_eq(fk, sym("let")) || al_eq(fk, sym("par-let"))) && (fidx == 1)) { vec![sym("bnds"), 0, 1, fbound, fbound, None, 0] } else { (if (al_eq(fk, sym("let*")) && (fidx == 1)) { vec![sym("bnds-star"), 0, 1, fbound, fbound, None, 0] } else { (if (al_eq(fk, sym("let-adt")) && ((fidx == 1) || al_eq(fctx, sym("need-bnds")))) { vec![sym("bnds-star"), 0, 1, fbound, fbound, None, 0] } else { (if (al_eq(fk, sym("do-with")) && (fidx == 2)) { vec![sym("bnds-star"), 0, 1, fbound, fbound, None, 0] } else { (if ((al_eq(fk, sym("if-some")) || al_eq(fk, sym("when-some"))) && (fidx == 1)) { vec![sym("some-bnds"), 0, 0, fbound, fbound, None, 0] } else { (if ((al_eq(fk, sym("if-match")) || al_eq(fk, sym("when-match"))) && (fidx == 1)) { vec![sym("pat"), 0, 1, fbound, fbound, None, 0] } else { (if (al_eq(fk, sym("case")) && (fidx >= 2)) { vec![sym("case-cl"), 0, 0, fbound, None, None, 0] } else { (if (al_eq(fk, sym("case-cl")) && (fidx == 0)) { vec![sym("raw"), 0, 1, fbound, None, None, 0] } else { (if (al_eq(fk, sym("match")) && (fidx >= 2)) { vec![sym("match-cl"), 0, 0, fbound, None, None, 0] } else { (if (al_eq(fk, sym("recv-match")) && (fidx >= 1)) { vec![sym("match-cl"), 0, 0, fbound, None, None, 0] } else { (if (al_eq(fk, sym("match-cl")) && (fidx == 0)) { vec![sym("pat"), 0, 1, fbound, fbound, None, 0] } else { {
             let ebound = if ((al_eq(fk, sym("bind")) && (fidx >= 3)) ||
                     (al_eq(fk, sym("if-some")) && (fidx == 2)) ||
                     (al_eq(fk, sym("when-some")) && (fidx >= 2)) ||
@@ -1609,12 +1628,12 @@ pub fn xar_cs_push_open(stk: Val, pending: Val) -> Val {
                 fbound
             };
             vec![sym("expr"), 0, 0, ebound, None, None, 0]
-        } }) }) }) }) }) }) }) }) }) }) }) }) }) }) }) }) }) }) }) }) }) }) }) });
+        } }) }) }) }) }) }) }) }) }) }) }) }) }) }) }) }) }) }) }) }) }) }) }) }) });
         cons(child, stk)
     }
 }
 
-/// Update a `pat` or `rec-field` frame on one raw atom token (handling `:default` and record field puns).
+/// Update a `pat` or `rec-field` frame on one raw atom token (handling `:opt`, `:default`, and record field puns).
 // local
 fn xar_cs_step_pat_frame(src: Val, i: Val, end: Val, fr: Val) -> Val {
     let fk = al_at(fr, 0);
@@ -1627,10 +1646,15 @@ fn xar_cs_step_pat_frame(src: Val, i: Val, end: Val, fr: Val) -> Val {
     if al_eq(fk, sym("rec-field")) {
         if (fidx == 0) {
             let hn = xar_cs_decode_sym(src, i, end);
-            let pun = if ((hn.len() > 1) && (al_at(hn, 0) == 58) && (!(hn == ":default"))) {
+            let pun0 = if ((hn.len() > 1) && (al_at(hn, 0) == 58) && (!(hn == ":default")) && (!(hn == ":opt"))) {
                 (&hn[1..hn.len()] /* approximate: byte-string sub, panics off a UTF-8 boundary */)
             } else {
                 None
+            };
+            let pun = if (pun0.is_none() || (pun0 == "_") || (pun0 == "t") || (pun0 == "nil")) {
+                None
+            } else {
+                pun0
             };
             vec![fk, 1, fq, fbound, fextra, pun, fqq]
         } else if ((fidx == 1) && (xar_cs_decode_sym(src, i, end) == ":default")) {
@@ -1643,9 +1667,22 @@ fn xar_cs_step_pat_frame(src: Val, i: Val, end: Val, fr: Val) -> Val {
                 None,
                 0
             ]
+        } else if ((fidx == 1) && (xar_cs_decode_sym(src, i, end) == ":opt")) {
+            vec![fk, 2, fq, fbound, fextra, sym("opt"), fqq]
         } else if (fidx == 1) {
             let nm = xar_cs_bindable_sym(src, i, end);
             vec![fk, 2, fq, fbound, (if nm.is_none() { fextra } else { map_put(fextra, nm, true) }), None, fqq]
+        } else if ((fidx == 2) && al_eq(fctx, sym("opt"))) {
+            let nm = xar_cs_bindable_sym(src, i, end);
+            vec![
+                sym("rec-def"),
+                3,
+                0,
+                fbound,
+                (if nm.is_none() { fextra } else { map_put(fextra, nm, true) }),
+                None,
+                0
+            ]
         } else if ((fidx == 2) && (xar_cs_decode_sym(src, i, end) == ":default")) {
             vec![sym("rec-def"), 3, 0, fbound, fextra, None, 0]
         } else {
@@ -1733,12 +1770,13 @@ pub fn xar_cs_handle_atom(src: Val, i: Val, end: Val, n: Val, topfns: Val, stk: 
                 } else {
                     (cons(xar_cs_bump(fr), rem), span_start, out)
                 }
-            } else if (al_eq(fk, sym("bnd")) && (fidx == 0)) {
+            } else if ((al_eq(fk, sym("bnd")) || al_eq(fk, sym("some-bnds"))) && (fidx == 0)) {
                 let nm = xar_cs_bindable_sym(src, i, end);
+                let nctx = (if al_eq(fk, sym("some-bnds")) { sym("single") } else { fctx });
                 if nm.is_none() {
-                    (cons(xar_cs_bump(fr), rem), span_start, out)
+                    (cons(vec![fk, 1, 0, fbound, fextra, nctx, 0], rem), span_start, out)
                 } else {
-                    (cons(vec![fk, 1, 0, fbound, map_put(fextra, nm, true), fctx, 0], rem), span_start, out)
+                    (cons(vec![fk, 1, 0, fbound, map_put(fextra, nm, true), nctx, 0], rem), span_start, out)
                 }
             } else if ((al_eq(fk, sym("if-match")) || al_eq(fk, sym("when-match"))) && (fidx == 1)) {
                 let nm = xar_cs_bindable_sym(src, i, end);

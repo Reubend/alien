@@ -2041,16 +2041,23 @@ export function xafAllBndsValidP(bitems: readonly (readonly unknown[])[]): boole
   }));
 }
 
-/** Walk parallel `let` bindings checking that no RHS mentions an earlier binder in the same header. */
+/** Walk parallel `let` bindings checking that no RHS or typed-binder annotation mentions an earlier binder in the same header. */
 export function xafParLetSeqSafeLoop(bitems: unknown, seen: unknown, bound: unknown): unknown {
   if ((bitems === null)) {
     return true;
   } else {
     const bnd = xafItemNode(head(bitems));
     const nm = xafBndLhsSym(bnd);
+    const lhs = xafItemNode(head(al_at(bnd, 1n)));
+    const lhsTys = ((al_eq(al_at(lhs, 0n), sym("list")) && pairp(al_at(lhs, 1n))) ? tail(al_at(lhs, 1n)) : null);
     const rhs = xafItemNode(xafBndRhsItem(bnd));
     if ((al_truthy(xafMentionsAny(rhs, seen)) ||
-      ((al_len(seen) > 0n) && al_truthy(xafHasUserMacCallP(rhs, bound))))) {
+      al_truthy(xafAnyP(lhsTys, ((it) => {
+        return xafMentionsAny(xafItemNode(it), seen);
+      }))) ||
+      ((al_len(seen) > 0n) &&
+        (al_truthy(xafHasUserMacCallP(rhs, bound)) ||
+          al_truthy(xafItemsHaveUserMacCallP(lhsTys, bound)))))) {
       return null;
     } else {
       return xafParLetSeqSafeLoop(tail(bitems), ((nm === null) ? seen : mapPut(seen, nm, true)), bound);
@@ -2891,7 +2898,9 @@ export function xafMatchThreadStep(nd: unknown, target: unknown, allowUnwrap: un
       } else {
         const [mid, lastIt] = xafSplitLastLoop(tail(items), null);
         const lastNd = xafItemNode(lastIt);
-        if ((al_truthy(xafItemsMentionSym(mid, target)) || al_truthy(xafItemHasCmtsP(lastIt)))) {
+        if ((al_truthy(xafItemsMentionSym(mid, target)) ||
+          al_truthy(xafItemsHaveUserMacCallP(mid, bound)) ||
+          al_truthy(xafItemHasCmtsP(lastIt)))) {
           return [null, null];
         } else if ((al_truthy(xafIsSymNode(lastNd)) && al_equal(al_at(lastNd, 2n), target))) {
           const stepNd = ((mid === null) ? hdNd : xafMkListNode(cons(xafMkItem(null, hdNd, ""), mid), null));
@@ -2969,7 +2978,9 @@ export function xafThreadSuffixLoop(rbitems: unknown, curVar: unknown, curStepIt
         } else {
           const [ok, stPairs] = xafMatchThreadStep(rhsNd, prevVar, allowUnwrap, bound);
           if (((ok === null) ||
-            ((!(al_equal(prevVar, curVar))) && al_truthy(xafItemsMentionSym(stepsPost, prevVar))))) {
+            ((!(al_equal(prevVar, curVar))) &&
+              (al_truthy(xafItemsMentionSym(stepsPost, prevVar)) ||
+                al_truthy(xafItemsHaveUserMacCallP(stepsPost, bound)))))) {
             return [remRb, xafPrependTrivToItem(bPre, rhsIt), stepsPost, al_wrap((absorbed + 1n))];
           } else {
             const lead = xafAppend(bPre, xafStripBlankTriv(xafItemTriv(rhsIt), null));
@@ -3105,7 +3116,8 @@ export function xafMatchThreadBody(bodyIt: unknown, lastVar: unknown, allowUnwra
     const blead = xafStripBlankTriv(xafItemTriv(bodyIt), null);
     const beol = ((al_len(xafItemEol(bodyIt)) > 0n) ? [cons(sym("cmt"), xafItemEol(bodyIt))] : null);
     const btr = xafAppend(xafStripBlankTriv(al_at(bnd, 2n), null), beol);
-    if (al_truthy(xafItemsMentionSym(steps, lastVar))) {
+    if ((al_truthy(xafItemsMentionSym(steps, lastVar)) ||
+      al_truthy(xafItemsHaveUserMacCallP(steps, bound)))) {
       return [null, null, null];
     } else if ((al_truthy(xafIsSymNode(initNd)) && al_equal(al_at(initNd, 2n), lastVar) && pairp(steps))) {
       const icmts = xafAppend(blead, xafItemExtraCmts(initIt));

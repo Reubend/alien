@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 67 fns, 0 structs | 29 effectful]
+// [Alien pure view (cpp) | 68 fns, 0 structs | 30 effectful]
 // effects: sys-exec=14
 
 #include <any>
@@ -4201,6 +4201,31 @@ inline int64_t al_sys_mkdir(const std::string&) { return 0; }
   }
 }
 
+/// Verify `--annotate` succeeds and preserves `needle` across every target language in `langs`.
+// local
+// effects: !try
+[[nodiscard]] bool xar_st_ann_all_ok(std::string src, auto forms, XarStrlist langs, std::string needle) {
+  if (al_is_null(langs)) {
+    return true;
+  } else {
+    const auto l = al_head(langs);
+    const auto r = al_try([=]() -> AlVal {
+      if (al_equal(l, "compact")) {
+        const auto [o, _d, _s, _e, _ln] = xar_render_compact_src(src, forms, al_put(AlMap{}, "annotate", true));
+        return o;
+      } else {
+        const auto [o, _d, _s, _e, _ln] = xar_render_program_src(src, forms, l, true);
+        return o;
+      }
+    });
+    if (al_eq(al_at_c<0>(r), al_sym("ok")) && al_truthy(xar_str_contains_p(al_at_c<1>(r), needle))) {
+      return xar_st_ann_all_ok(src, forms, al_tail(langs), needle);
+    } else {
+      return false;
+    }
+  }
+}
+
 /// Verify malformed short forms and dotted AST lists never trigger stack overflow, Expected pair, or Runtime type error
 /// in any of the 10 renderer targets (`py`, `js`, `ts`, `rust`, `go`, `erl`, `cpp`, `swift`, `kotlin`, `compact`).
 // effects: (!io !try)
@@ -4243,9 +4268,13 @@ inline int64_t al_sys_mkdir(const std::string&) { return 0; }
     al_is_pair(al_tail(dp_ast)) &&
     al_eq(al_head(al_tail(dp_ast)), al_sym("b")) &&
     al_eq(al_tail(al_tail(dp_ast)), al_sym("c")));
-  const auto sh_src = al_cat("(def f ((x (? i64))) -> i64 (if-some (string-append x) (+ string-append 1) 0))\n", "(def g ((x (? str))) -> str (if-some (cat x) (string-append cat \"!\") (string-append \"a\" \"b\")))\n", "(def h ((v any)) -> str (if-match (Some cat) v (string-append cat \"!\") (string-append \"a\" \"b\")))\n", "(def r ((m any)) -> str (match m ((record (:cat)) (string-append cat \"!\")) (_ \"\")))\n");
+  const auto sh_src = al_cat("(def f ((x (? i64))) -> i64 (if-some (string-append x) (+ string-append 1) 0))\n", "(def g ((x (? str))) -> str (if-some (cat x) (string-append cat \"!\") (string-append \"a\" \"b\")))\n", "(def h ((v any)) -> str (if-match (Some cat) v (string-append cat \"!\") (string-append \"a\" \"b\")))\n", "(def r ((m any)) -> str (match m ((record (:cat)) (string-append cat \"!\")) (_ \"\")))\n", "(def m1 ((a (? i64)) (b (? any))) -> i64 (if-some ((x a) (string-append b)) (string-append x 1) 0))\n", "(def m2 ((a (? any))) -> i64 (if-some (((string-append any) a)) (string-append 1 2) 0))\n", "(def m3 ((m any)) -> i64 (match m ((record (:a :opt string-append)) (string-append 1 2)) (_ 0)))\n", "(def m4 ((m any)) -> i64 (if-match (record (:a :opt string-append (lambda (x y) (+ x y)))) m (string-append 1 2) 0))\n");
   const auto sh_forms = al_tail(xar_parse_lisp(sh_src));
   const auto sh_out = xar_compact_src_rewrite(sh_src, sh_forms);
+  const auto sh_ast_s = [&]() -> AlVal {
+    const auto [o, _d, _s, _e, _ln] = xar_render_compact(sh_forms, nullptr, AlMap{});
+    return o;
+  }();
   const auto sh_ok = al_and(
     xar_str_contains_p(sh_out, "(if-some (string-append x)"),
     [&]() -> AlVal {
@@ -4261,12 +4290,111 @@ inline int64_t al_sys_mkdir(const std::string&) { return 0; }
               "(if-match (Some cat) v (string-append cat \"!\") (cat \"a\" \"b\"))"
             ),
             [&]() -> AlVal {
-              return xar_str_contains_p(sh_out, "((record (:cat)) (string-append cat \"!\"))");
+              return al_and(
+                xar_str_contains_p(sh_out, "((record (:cat)) (string-append cat \"!\"))"),
+                [&]() -> AlVal {
+                  return al_and(
+                    xar_str_contains_p(sh_out, "(if-some ((x a) (string-append b)) (string-append x 1) 0)"),
+                    [&]() -> AlVal {
+                      return al_and(
+                        xar_str_contains_p(sh_out, "(if-some (((string-append any) a)) (string-append 1 2) 0)"),
+                        [&]() -> AlVal {
+                          return al_and(
+                            xar_str_contains_p(sh_out, "((record (:a :opt string-append)) (string-append 1 2))"),
+                            [&]() -> AlVal {
+                              return al_and(
+                                xar_str_contains_p(
+                                  sh_out,
+                                  "(if-match (record (:a :opt string-append (lambda (x y) (+ x y)))) m (string-append 1 2) 0)"
+                                ),
+                                [&]() -> AlVal {
+                                  return al_and(
+                                    xar_str_contains_p(sh_ast_s, "(string-append b)"),
+                                    [&]() -> AlVal {
+                                      return al_and(
+                                        xar_str_contains_p(sh_ast_s, "(string-append x 1)"),
+                                        [&]() -> AlVal {
+                                          return xar_str_contains_p(sh_ast_s, "(string-append 1 2)");
+                                        }
+                                      );
+                                    }
+                                  );
+                                }
+                              );
+                            }
+                          );
+                        }
+                      );
+                    }
+                  );
+                }
+              );
             }
           );
         }
       );
     }
+  );
+  const auto ann_src = "(def dq () (list '(1 2 . 3) `(1 ,(+ 2 3) . 6)))\n";
+  const auto ann_forms = al_tail(xar_parse_lisp(ann_src));
+  const auto ann_ok = xar_st_ann_all_ok(ann_src, ann_forms, langs, "(1 2 . 3)");
+  const auto vc_src = "(def vc ((a i64) (b i64) (c i64)) -> bool (and (< a b c) (= a b c)))\n";
+  const auto vc_forms = al_tail(xar_parse_lisp(vc_src));
+  const auto vc_ok = al_and(
+    xar_has_all(
+      xar_st_m_rs(vc_src, vc_forms, "rust", nullptr),
+      "((a < b) && (b < c))",
+      "((a == b) && (b == c))"
+    ),
+    [&]() -> AlVal {
+      return al_and(
+        xar_has_all(
+          xar_st_m_rs(vc_src, vc_forms, "js", nullptr),
+          "((a < b) && (b < c))",
+          "((a === b) && (b === c))"
+        ),
+        [&]() -> AlVal {
+          return xar_has_all(
+            xar_st_m_rs(vc_src, vc_forms, "ts", nullptr),
+            "((a < b) && (b < c))",
+            "((a === b) && (b === c))"
+          );
+        }
+      );
+    }
+  );
+  const auto bd_src = al_cat("(def bd () -> str \"a", al_bytes_byte(int64_t{226}), al_bytes_byte(int64_t{128}), al_bytes_byte(int64_t{174}), "b", al_bytes_byte(int64_t{226}), al_bytes_byte(int64_t{129}), al_bytes_byte(int64_t{166}), "c", al_bytes_byte(int64_t{216}), al_bytes_byte(int64_t{156}), "d\")\n");
+  const auto bd_forms = al_tail(xar_parse_lisp(bd_src));
+  const auto bd_ok = al_and(
+    xar_has_all(
+      xar_st_m_rs(bd_src, bd_forms, "rust", nullptr),
+      "\\u{202e}",
+      "\\u{2066}",
+      "\\u{061c}"
+    ),
+    [&]() -> AlVal {
+      return al_and(
+        xar_has_all(
+          xar_st_m_rs(bd_src, bd_forms, "py", nullptr),
+          "\\u202e",
+          "\\u2066",
+          "\\u061c"
+        ),
+        [&]() -> AlVal {
+          return xar_has_all(
+            xar_st_m_rs(bd_src, bd_forms, "js", nullptr),
+            "\\u202e",
+            "\\u2066",
+            "\\u061c"
+          );
+        }
+      );
+    }
+  );
+  const auto sw_u_src = "(type U (or i64 (? str)))\n";
+  const auto sw_u_ok = xar_str_contains_p(
+    xar_st_m_rs(sw_u_src, al_tail(xar_parse_lisp(sw_u_src)), "swift", nullptr),
+    "typealias U = Any?"
   );
   const auto cmp_ok = al_and(
     al_eq(al_at_c<0>(cr1), al_sym("ok")),
@@ -4280,7 +4408,22 @@ inline int64_t al_sys_mkdir(const std::string&) { return 0; }
               return al_and(
                 al_equal(al_head(al_at_c<1>(cr2)), cf2),
                 [&]() -> AlVal {
-                  return al_and(dp_ok, [&]() -> AlVal { return sh_ok; });
+                  return al_and(
+                    dp_ok,
+                    [&]() -> AlVal {
+                      return al_and(
+                        sh_ok,
+                        [&]() -> AlVal {
+                          return al_and(
+                            ann_ok,
+                            [&]() -> AlVal {
+                              return al_and(vc_ok, [&]() -> AlVal { return al_and(bd_ok, [&]() -> AlVal { return sw_u_ok; }); });
+                            }
+                          );
+                        }
+                      );
+                    }
+                  );
                 }
               );
             }

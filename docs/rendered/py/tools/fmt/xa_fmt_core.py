@@ -1768,16 +1768,21 @@ def xaf_bnd_valid_p(bnd_nd):
 def xaf_all_bnds_valid_p(bitems: list[list[Any]]) -> bool:
     return xaf_all_p(bitems, (lambda it: xaf_bnd_valid_p(xaf_item_node(it))))
 
-# Walk parallel `let` bindings checking that no RHS mentions an earlier binder in the same header.
+# Walk parallel `let` bindings checking that no RHS or typed-binder annotation mentions an earlier binder in the same header.
 def xaf_par_let_seq_safe_loop(bitems, seen, bound):
     if (bitems is None):
         return True
     else:
         bnd = xaf_item_node(head(bitems))
         nm = xaf_bnd_lhs_sym(bnd)
+        lhs = xaf_item_node(head(al_at(bnd, 1)))
+        lhs_tys = (tail(al_at(lhs, 1)) if (al_eq(al_at(lhs, 0), sym("list")) and pairp(al_at(lhs, 1))) else None)
         rhs = xaf_item_node(xaf_bnd_rhs_item(bnd))
         if (al_truthy(xaf_mentions_any(rhs, seen)) or
-            ((al_len(seen) > 0) and al_truthy(xaf_has_user_mac_call_p(rhs, bound)))):
+            al_truthy(xaf_any_p(lhs_tys, (lambda it: xaf_mentions_any(xaf_item_node(it), seen)))) or
+            ((al_len(seen) > 0) and
+                (al_truthy(xaf_has_user_mac_call_p(rhs, bound)) or
+                    al_truthy(xaf_items_have_user_mac_call_p(lhs_tys, bound))))):
             return None
         else:
             return xaf_par_let_seq_safe_loop(tail(bitems), (seen if (nm is None) else map_put(seen, nm, True)), bound)
@@ -2538,7 +2543,9 @@ def xaf_match_thread_step(nd, target, allow_unwrap, bound):
             else:
                 mid, last_it = xaf_split_last_loop(tail(items), None)
                 last_nd = xaf_item_node(last_it)
-                if (al_truthy(xaf_items_mention_sym(mid, target)) or al_truthy(xaf_item_has_cmts_p(last_it))):
+                if (al_truthy(xaf_items_mention_sym(mid, target)) or
+                    al_truthy(xaf_items_have_user_mac_call_p(mid, bound)) or
+                    al_truthy(xaf_item_has_cmts_p(last_it))):
                     return (None, None)
                 elif (al_truthy(xaf_is_sym_node(last_nd)) and al_equal(al_at(last_nd, 2), target)):
                     step_nd = (hd_nd if (mid is None) else xaf_mk_list_node(cons(xaf_mk_item(None, hd_nd, ""), mid), None))
@@ -2606,7 +2613,9 @@ def xaf_thread_suffix_loop(rbitems, cur_var, cur_step_items, absorbed, allow_unw
                 else:
                     ok, st_pairs = xaf_match_thread_step(rhs_nd, prev_var, allow_unwrap, bound)
                     if ((ok is None) or
-                        ((not al_equal(prev_var, cur_var)) and al_truthy(xaf_items_mention_sym(steps_post, prev_var)))):
+                        ((not al_equal(prev_var, cur_var)) and
+                            (al_truthy(xaf_items_mention_sym(steps_post, prev_var)) or
+                                al_truthy(xaf_items_have_user_mac_call_p(steps_post, bound))))):
                         return (rem_rb, xaf_prepend_triv_to_item(b_pre, rhs_it), steps_post, al_wrap((absorbed + 1)))
                     else:
                         lead = xaf_append(b_pre, xaf_strip_blank_triv(xaf_item_triv(rhs_it), None))
@@ -2723,7 +2732,8 @@ def xaf_match_thread_body(body_it, last_var, allow_unwrap, bound):
         blead = xaf_strip_blank_triv(xaf_item_triv(body_it), None)
         beol = ([cons(sym("cmt"), xaf_item_eol(body_it))] if (al_len(xaf_item_eol(body_it)) > 0) else None)
         btr = xaf_append(xaf_strip_blank_triv(al_at(bnd, 2), None), beol)
-        if al_truthy(xaf_items_mention_sym(steps, last_var)):
+        if (al_truthy(xaf_items_mention_sym(steps, last_var)) or
+            al_truthy(xaf_items_have_user_mac_call_p(steps, bound))):
             return (None, None, None)
         elif (al_truthy(xaf_is_sym_node(init_nd)) and al_equal(al_at(init_nd, 2), last_var) and pairp(steps)):
             icmts = xaf_append(blead, xaf_item_extra_cmts(init_it))

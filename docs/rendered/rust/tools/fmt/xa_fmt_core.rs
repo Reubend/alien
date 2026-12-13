@@ -1964,16 +1964,27 @@ pub fn xaf_all_bnds_valid_p(bitems: Vec<Vec<Val>>) -> bool {
     }))
 }
 
-/// Walk parallel `let` bindings checking that no RHS mentions an earlier binder in the same header.
+/// Walk parallel `let` bindings checking that no RHS or typed-binder annotation mentions an earlier binder in the same header.
 pub fn xaf_par_let_seq_safe_loop(bitems: Val, seen: Val, bound: Val) -> Val {
     if bitems.is_none() {
         true
     } else {
         let bnd = xaf_item_node(head(bitems));
         let nm = xaf_bnd_lhs_sym(bnd);
+        let lhs = xaf_item_node(head(al_at(bnd, 1)));
+        let lhs_tys = if (al_eq(al_at(lhs, 0), sym("list")) && pairp(al_at(lhs, 1))) {
+            tail(al_at(lhs, 1))
+        } else {
+            None
+        };
         let rhs = xaf_item_node(xaf_bnd_rhs_item(bnd));
         if (al_truthy(&(xaf_mentions_any(rhs, seen))) ||
-            ((seen.len() > 0) && al_truthy(&(xaf_has_user_mac_call_p(rhs, bound))))) {
+            al_truthy(&(xaf_any_p(lhs_tys, (|it| {
+                xaf_mentions_any(xaf_item_node(it), seen)
+            })))) ||
+            ((seen.len() > 0) &&
+                (al_truthy(&(xaf_has_user_mac_call_p(rhs, bound))) ||
+                    al_truthy(&(xaf_items_have_user_mac_call_p(lhs_tys, bound)))))) {
             None
         } else {
             xaf_par_let_seq_safe_loop(tail(bitems), (if nm.is_none() { seen } else { map_put(seen, nm, true) }), bound)
@@ -2775,7 +2786,9 @@ pub fn xaf_match_thread_step(nd: Val, target: Val, allow_unwrap: Val, bound: Val
             } else {
                 let (mid, last_it) = xaf_split_last_loop(tail(items), None);
                 let last_nd = xaf_item_node(last_it);
-                if (al_truthy(&(xaf_items_mention_sym(mid, target))) || al_truthy(&(xaf_item_has_cmts_p(last_it)))) {
+                if (al_truthy(&(xaf_items_mention_sym(mid, target))) ||
+                    al_truthy(&(xaf_items_have_user_mac_call_p(mid, bound))) ||
+                    al_truthy(&(xaf_item_has_cmts_p(last_it)))) {
                     (None, None)
                 } else if (al_truthy(&(xaf_is_sym_node(last_nd))) && (al_at(last_nd, 2) == target)) {
                     let step_nd = if mid.is_none() {
@@ -2859,7 +2872,9 @@ pub fn xaf_thread_suffix_loop(rbitems: Val, cur_var: Val, cur_step_items: Val, a
                 } else {
                     let (ok, st_pairs) = xaf_match_thread_step(rhs_nd, prev_var, allow_unwrap, bound);
                     if (ok.is_none() ||
-                        ((!(prev_var == cur_var)) && al_truthy(&(xaf_items_mention_sym(steps_post, prev_var))))) {
+                        ((!(prev_var == cur_var)) &&
+                            (al_truthy(&(xaf_items_mention_sym(steps_post, prev_var))) ||
+                                al_truthy(&(xaf_items_have_user_mac_call_p(steps_post, bound)))))) {
                         (rem_rb, xaf_prepend_triv_to_item(b_pre, rhs_it), steps_post, al_wrap((absorbed + 1)))
                     } else {
                         let lead = xaf_append(b_pre, xaf_strip_blank_triv(xaf_item_triv(rhs_it), None));
@@ -2998,7 +3013,8 @@ pub fn xaf_match_thread_body(body_it: Val, last_var: Val, allow_unwrap: Val, bou
             None
         };
         let btr = xaf_append(xaf_strip_blank_triv(al_at(bnd, 2), None), beol);
-        if al_truthy(&(xaf_items_mention_sym(steps, last_var))) {
+        if (al_truthy(&(xaf_items_mention_sym(steps, last_var))) ||
+            al_truthy(&(xaf_items_have_user_mac_call_p(steps, bound)))) {
             (None, None, None)
         } else if (al_truthy(&(xaf_is_sym_node(init_nd))) && (al_at(init_nd, 2) == last_var) && pairp(steps)) {
             let icmts = xaf_append(blead, xaf_item_extra_cmts(init_it));

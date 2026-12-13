@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 170 fns, 0 structs | 7 effectful]
+// [Alien pure view (rust) | 171 fns, 0 structs | 7 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -746,6 +746,24 @@ pub fn xar_bad_byte_esc(c: Val, lang: Val) -> Val {
     }
 }
 
+/// Format a 2- or 3-byte UTF-8 bidi control sequence as a Rust `\u{XXXX}` or Py/JS/TS `\uXXXX` escape.
+// local
+fn xar_bidi_esc(s: String, i: i64, bk: i64, lang: String) -> String {
+    let c0 = al_at(s, i);
+    let c1 = al_at(s, al_wrap((i + 1)));
+    let cp = if (bk == 2) {
+        (al_wrap(((c0 & 31) << 6)) | (c1 & 63))
+    } else {
+        ((al_wrap(((c0 & 15) << 12)) | al_wrap(((c1 & 63) << 6))) | (al_at(s, al_wrap((i + 2))) & 63))
+    };
+    let h = concat(xar_hex_nibble(((cp >> 12) & 15)), xar_hex_nibble(((cp >> 8) & 15)), xar_hex_nibble(((cp >> 4) & 15)), xar_hex_nibble((cp & 15)));
+    if (lang == "rust") {
+        concat("\\u{", h, "}")
+    } else {
+        concat("\\u", h)
+    }
+}
+
 /// SWAR fast-path scanning 4 bytes at a time with `0x80808080` to skip pure-ASCII spans in string literals.
 pub fn xar_ascii_scan4(s: Val, i: Val, lim: Val) -> Val {
     if (i > lim) {
@@ -802,11 +820,16 @@ fn xar_fix_bytes_loop(s: String, i: i64, n: i64, seg: i64, nul: i64, lang: Strin
         } else if (c < 128) {
             xar_fix_bytes_loop(s, xar_find_non_ascii(s, al_wrap((i + 1)), nul), n, seg, nul, lang, acc)
         } else {
-            let k = xar_utf8_seq_len(s, i, n);
-            if (k > 0) {
-                xar_fix_bytes_loop(s, al_wrap((i + k)), n, seg, nul, lang, acc)
+            let bk = xar_cpp_bidi_len(s, i, n);
+            if (bk > 0) {
+                xar_fix_bytes_loop(s, al_wrap((i + bk)), n, al_wrap((i + bk)), nul, lang, cons(xar_bidi_esc(s, i, bk, lang), xar_core_m_flush(s, seg, i, acc)))
             } else {
-                xar_fix_bytes_loop(s, al_wrap((i + 1)), n, al_wrap((i + 1)), nul, lang, cons(xar_bad_byte_esc(c, lang), xar_core_m_flush(s, seg, i, acc)))
+                let k = xar_utf8_seq_len(s, i, n);
+                if (k > 0) {
+                    xar_fix_bytes_loop(s, al_wrap((i + k)), n, seg, nul, lang, acc)
+                } else {
+                    xar_fix_bytes_loop(s, al_wrap((i + 1)), n, al_wrap((i + 1)), nul, lang, cons(xar_bad_byte_esc(c, lang), xar_core_m_flush(s, seg, i, acc)))
+                }
             }
         }
     }
@@ -1007,7 +1030,9 @@ pub fn xar_t11_synth_def_p(form: Val) -> bool {
 pub fn xar_t11_src_view(form: Val) -> Val {
     if (!pairp(form)) {
         form
-    } else if (al_truthy(&(xar_impl_form_p(form))) && (!xar_impl_default_stub_lows(form).is_none())) {
+    } else if (al_truthy(&(xar_proper_list_p(form))) &&
+        al_truthy(&(xar_impl_form_p(form))) &&
+        (!xar_impl_default_stub_lows(form).is_none())) {
         xar_t11_src_view_list(xar_filter(form, (|d| {
             (!(al_truthy(&(xar_t11_marker_p(d))) ||
                 (pairp(d) && al_truthy(&(xar_np_def_p(d))) && al_truthy(&(xar_impl_member_stub_p(form, d))))))
@@ -1015,7 +1040,7 @@ pub fn xar_t11_src_view(form: Val) -> Val {
     } else if (symbolp(head(form)) && al_truthy(&(xar_t11_helper_op(head(form).to_string())))) {
         let op = xar_t11_helper_op(head(form).to_string());
         let args = xar_t11_src_view_list(tail(form), None);
-        if (op == "from") {
+        if ((op == "from") && pairp(args)) {
             head(args)
         } else if (pairp(args) &&
             pairp(head(args)) &&
@@ -1027,17 +1052,17 @@ pub fn xar_t11_src_view(form: Val) -> Val {
             cons(string_to_symbol(op), args)
         }
     } else {
-        xar_t11_src_view_list(xar_filter(form, (|d| {
-            (!al_truthy(&(xar_t11_marker_p(d))))
-        })), None)
+        xar_t11_src_view_list(form, None)
     }
 }
 
-/// Map `xar-t11-src-view` over a proper list.
+/// Map `xar-t11-src-view` over a proper or dotted list while dropping internal Wave-T11 markers.
 // local
 fn xar_t11_src_view_list(xs: Val, acc: Val) -> Val {
     if (!pairp(xs)) {
-        xar_rev_append(acc, xs)
+        xar_rev_append(acc, xar_t11_src_view(xs))
+    } else if al_truthy(&(xar_t11_marker_p(head(xs)))) {
+        xar_t11_src_view_list(tail(xs), acc)
     } else {
         xar_t11_src_view_list(tail(xs), cons(xar_t11_src_view(head(xs)), acc))
     }

@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 170 fns, 0 structs | 7 effectful]
+// [Alien pure view (go) | 171 fns, 0 structs | 7 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -60,6 +60,7 @@ func alEqual(a, b any) bool { // structural equality
 func alDiv(a, b int64) int64 { q := a / b; if a%b != 0 && (a < 0) != (b < 0) { return q - 1 }; return q } // floored
 func alMod(a, b int64) int64 { m := a % b; if m != 0 && (m < 0) != (b < 0) { return m + b }; return m } // floored
 func alWrap(x int64) int64 { return (x << 3) >> 3 } // 61-bit fixnum wrap
+func alShl(a, b int64) int64 { return int64(uint64(a) << (uint(b) & 63)) }
 func alShr(a, b int64) int64 { return a >> (uint(b) & 63) }
 func alAt(v any, i int64) any {
 	switch x := v.(type) {
@@ -966,6 +967,20 @@ func xarBadByteEsc(c any, lang any) any {
 	}
 }
 
+// Format a 2- or 3-byte UTF-8 bidi control sequence as a Rust `\u{XXXX}` or Py/JS/TS `\uXXXX` escape.
+// local
+func xarBidiEsc(s string, i int64, bk int64, lang string) string {
+	c0 := alAt(s, i)
+	c1 := alAt(s, alWrap((i + 1)))
+	cp := func() any { if (bk == 2) { return (alWrap(alShl((c0 & 31), 6)) | (c1 & 63)) }; return ((alWrap(alShl((c0 & 15), 12)) | alWrap(alShl((c1 & 63), 6))) | (alAt(s, alWrap((i + 2))) & 63)) }()
+	h := alCat(xarHexNibble((alShr(cp, 12) & 15)), xarHexNibble((alShr(cp, 8) & 15)), xarHexNibble((alShr(cp, 4) & 15)), xarHexNibble((cp & 15)))
+	if alEqual(lang, "rust") {
+		return alCat("\\u{", h, "}")
+	} else {
+		return alCat("\\u", h)
+	}
+}
+
 // SWAR fast-path scanning 4 bytes at a time with `0x80808080` to skip pure-ASCII spans in string literals.
 func xarAsciiScan4(s any, i any, lim any) any {
 	if (i > lim) {
@@ -1030,19 +1045,32 @@ func xarFixBytesLoop(s string, i int64, n int64, seg int64, nul int64, lang stri
 		} else if (c < 128) {
 			return xarFixBytesLoop(s, xarFindNonAscii(s, alWrap((i + 1)), nul), n, seg, nul, lang, acc)
 		} else {
-			k := xarUtf8SeqLen(s, i, n)
-			if (k > 0) {
-				return xarFixBytesLoop(s, alWrap((i + k)), n, seg, nul, lang, acc)
-			} else {
+			bk := xarCppBidiLen(s, i, n)
+			if (bk > 0) {
 				return xarFixBytesLoop(
 					s,
-					alWrap((i + 1)),
+					alWrap((i + bk)),
 					n,
-					alWrap((i + 1)),
+					alWrap((i + bk)),
 					nul,
 					lang,
-					alCons(xarBadByteEsc(c, lang), xarCoreMFlush(s, seg, i, acc)),
+					alCons(xarBidiEsc(s, i, bk, lang), xarCoreMFlush(s, seg, i, acc)),
 				)
+			} else {
+				k := xarUtf8SeqLen(s, i, n)
+				if (k > 0) {
+					return xarFixBytesLoop(s, alWrap((i + k)), n, seg, nul, lang, acc)
+				} else {
+					return xarFixBytesLoop(
+						s,
+						alWrap((i + 1)),
+						n,
+						alWrap((i + 1)),
+						nul,
+						lang,
+						alCons(xarBadByteEsc(c, lang), xarCoreMFlush(s, seg, i, acc)),
+					)
+				}
 			}
 		}
 	}
@@ -1253,7 +1281,9 @@ func xarT11SynthDefP(form any) bool {
 func xarT11SrcView(form any) any {
 	if (!pairp(form)) {
 		return form
-	} else if (alTruthy(xarImplFormP(form)) && (!(xarImplDefaultStubLows(form) == nil))) {
+	} else if (alTruthy(xarProperListP(form)) &&
+		alTruthy(xarImplFormP(form)) &&
+		(!(xarImplDefaultStubLows(form) == nil))) {
 		return xarT11SrcViewList(
 			xarFilter(
 				form,
@@ -1267,7 +1297,7 @@ func xarT11SrcView(form any) any {
 	} else if (symbolp(alHead(form)) && alTruthy(xarT11HelperOp(alStr(alHead(form))))) {
 		op := xarT11HelperOp(alStr(alHead(form)))
 		args := xarT11SrcViewList(alTail(form), nil)
-		if alEqual(op, "from") {
+		if (alEqual(op, "from") && pairp(args)) {
 			return alHead(args)
 		} else if (pairp(args) &&
 			pairp(alHead(args)) &&
@@ -1279,23 +1309,17 @@ func xarT11SrcView(form any) any {
 			return alCons(alSym(op), args)
 		}
 	} else {
-		return xarT11SrcViewList(
-			xarFilter(
-				form,
-				func(d any) any {
-					return (!alTruthy(xarT11MarkerP(d)))
-				},
-			),
-			nil,
-		)
+		return xarT11SrcViewList(form, nil)
 	}
 }
 
-// Map `xar-t11-src-view` over a proper list.
+// Map `xar-t11-src-view` over a proper or dotted list while dropping internal Wave-T11 markers.
 // local
 func xarT11SrcViewList(xs any, acc any) any {
 	if (!pairp(xs)) {
-		return xarRevAppend(acc, xs)
+		return xarRevAppend(acc, xarT11SrcView(xs))
+	} else if alTruthy(xarT11MarkerP(alHead(xs))) {
+		return xarT11SrcViewList(alTail(xs), acc)
 	} else {
 		return xarT11SrcViewList(alTail(xs), alCons(xarT11SrcView(alHead(xs)), acc))
 	}

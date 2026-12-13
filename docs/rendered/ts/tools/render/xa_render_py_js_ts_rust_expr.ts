@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 172 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 173 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -1050,6 +1050,16 @@ export function xarRenderHelperFold(fn: unknown, vals: unknown, acc: unknown): u
   }
 }
 
+/** Expand a 3+ operand comparison into pairwise `&&` conjunctions for JS/TS/Rust (Rust forbids chained `<`; JS/TS mis-evaluate them). */
+// local
+function xarRenderCmpChain(op: string, vals: unknown, acc: unknown): string {
+  if (((vals === null) || (tail(vals) === null))) {
+    return ("(" + stringJoin(reverse(acc), " && ") + ")");
+  } else {
+    return xarRenderCmpChain(op, tail(vals), cons(("(" + head(vals) + " " + op + " " + head(tail(vals)) + ")"), acc));
+  }
+}
+
 /**
  * Render 0-ary identity, unary negation/pass-through, or n-ary parenthesized infix chains for
  * operator builtins.
@@ -1078,6 +1088,8 @@ export function xarRenderInfixRaw(hn: unknown, args: unknown, env: unknown, stbl
         : ("(" + a1 + " & " + xarRenderIntLit(63n, lang) + ")")
     );
     return ("(" + a0 + " " + op + " " + rhs + ")");
+  } else if ((al_truthy(xarCmpHeadP(hn)) && (n >= 3n) && (!(al_equal(lang, "py"))))) {
+    return xarRenderCmpChain(op, xarRenderExprList(args, env, stbl, lang, null), null);
   } else {
     return ("(" + stringJoin(xarRenderExprList(args, env, stbl, lang, null), (" " + op + " ")) + ")");
   }

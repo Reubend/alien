@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 170 fns, 0 structs | 7 effectful]
+// [Alien pure view (js) | 171 fns, 0 structs | 7 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -866,6 +866,25 @@ function xarBadByteEsc(c, lang) {
   }
 }
 
+/** Format a 2- or 3-byte UTF-8 bidi control sequence as a Rust `\u{XXXX}` or Py/JS/TS `\uXXXX` escape. */
+// local
+/** @param {string} s @param {bigint} i @param {bigint} bk @param {string} lang @returns {string} */
+function xarBidiEsc(s, i, bk, lang) {
+  const c0 = al_at(s, i);
+  const c1 = al_at(s, al_wrap((i + 1n)));
+  const cp = (
+    (bk === 2n)
+      ? (al_wrap(((c0 & 31n) << 6n)) | (c1 & 63n))
+      : ((al_wrap(((c0 & 15n) << 12n)) | al_wrap(((c1 & 63n) << 6n))) | (al_at(s, al_wrap((i + 2n))) & 63n))
+  );
+  const h = (xarHexNibble(((cp >> 12n) & 15n)) + xarHexNibble(((cp >> 8n) & 15n)) + xarHexNibble(((cp >> 4n) & 15n)) + xarHexNibble((cp & 15n)));
+  if (al_equal(lang, "rust")) {
+    return ("\\u{" + h + "}");
+  } else {
+    return ("\\u" + h);
+  }
+}
+
 /** SWAR fast-path scanning 4 bytes at a time with `0x80808080` to skip pure-ASCII spans in string literals. */
 function xarAsciiScan4(s, i, lim) {
   if ((i > lim)) {
@@ -924,11 +943,16 @@ function xarFixBytesLoop(s, i, n, seg, nul, lang, acc) {
     } else if ((c < 128n)) {
       return xarFixBytesLoop(s, xarFindNonAscii(s, al_wrap((i + 1n)), nul), n, seg, nul, lang, acc);
     } else {
-      const k = xarUtf8SeqLen(s, i, n);
-      if ((k > 0n)) {
-        return xarFixBytesLoop(s, al_wrap((i + k)), n, seg, nul, lang, acc);
+      const bk = xarCppBidiLen(s, i, n);
+      if ((bk > 0n)) {
+        return xarFixBytesLoop(s, al_wrap((i + bk)), n, al_wrap((i + bk)), nul, lang, cons(xarBidiEsc(s, i, bk, lang), xarCoreMFlush(s, seg, i, acc)));
       } else {
-        return xarFixBytesLoop(s, al_wrap((i + 1n)), n, al_wrap((i + 1n)), nul, lang, cons(xarBadByteEsc(c, lang), xarCoreMFlush(s, seg, i, acc)));
+        const k = xarUtf8SeqLen(s, i, n);
+        if ((k > 0n)) {
+          return xarFixBytesLoop(s, al_wrap((i + k)), n, seg, nul, lang, acc);
+        } else {
+          return xarFixBytesLoop(s, al_wrap((i + 1n)), n, al_wrap((i + 1n)), nul, lang, cons(xarBadByteEsc(c, lang), xarCoreMFlush(s, seg, i, acc)));
+        }
       }
     }
   }
@@ -1153,7 +1177,9 @@ function xarT11SynthDefP(form) {
 function xarT11SrcView(form) {
   if ((!pairp(form))) {
     return form;
-  } else if ((al_truthy(xarImplFormP(form)) && (!(xarImplDefaultStubLows(form) === null)))) {
+  } else if ((al_truthy(xarProperListP(form)) &&
+    al_truthy(xarImplFormP(form)) &&
+    (!(xarImplDefaultStubLows(form) === null)))) {
     return xarT11SrcViewList(xarFilter(form, ((d) => {
       return al_bool((!(al_truthy(xarT11MarkerP(d)) ||
         (pairp(d) && al_truthy(xarNpDefP(d)) && al_truthy(xarImplMemberStubP(form, d))))));
@@ -1161,7 +1187,7 @@ function xarT11SrcView(form) {
   } else if ((symbolp(head(form)) && al_truthy(xarT11HelperOp(al_str(head(form)))))) {
     const op = xarT11HelperOp(al_str(head(form)));
     const args = xarT11SrcViewList(tail(form), null);
-    if (al_equal(op, "from")) {
+    if ((al_equal(op, "from") && pairp(args))) {
       return head(args);
     } else if ((pairp(args) &&
       pairp(head(args)) &&
@@ -1173,17 +1199,17 @@ function xarT11SrcView(form) {
       return cons(stringToSymbol(op), args);
     }
   } else {
-    return xarT11SrcViewList(xarFilter(form, ((d) => {
-      return al_bool((!al_truthy(xarT11MarkerP(d))));
-    })), null);
+    return xarT11SrcViewList(form, null);
   }
 }
 
-/** Map `xar-t11-src-view` over a proper list. */
+/** Map `xar-t11-src-view` over a proper or dotted list while dropping internal Wave-T11 markers. */
 // local
 function xarT11SrcViewList(xs, acc) {
   if ((!pairp(xs))) {
-    return xarRevAppend(acc, xs);
+    return xarRevAppend(acc, xarT11SrcView(xs));
+  } else if (al_truthy(xarT11MarkerP(head(xs)))) {
+    return xarT11SrcViewList(tail(xs), acc);
   } else {
     return xarT11SrcViewList(tail(xs), cons(xarT11SrcView(head(xs)), acc));
   }

@@ -3377,16 +3377,26 @@ template <typename A = AlVal>
   );
 }
 
-/// Walk parallel `let` bindings checking that no RHS mentions an earlier binder in the same header.
+/// Walk parallel `let` bindings checking that no RHS or typed-binder annotation mentions an earlier binder in the same header.
 [[nodiscard]] AlVal xaf_par_let_seq_safe_loop(auto bitems, auto seen, auto bound) {
   if (al_is_null(bitems)) {
     return true;
   } else {
     const auto bnd = xaf_item_node(al_head(bitems));
     const auto nm = xaf_bnd_lhs_sym(bnd);
+    const auto lhs = xaf_item_node(al_head(al_at_c<1>(bnd)));
+    const auto lhs_tys = al_if((al_eq(al_at_c<0>(lhs), al_sym("list")) && al_is_pair(al_at_c<1>(lhs))), [&]() { return al_tail(al_at_c<1>(lhs)); }, [&]() { return nullptr; });
     const auto rhs = xaf_item_node(xaf_bnd_rhs_item(bnd));
     if (al_truthy(xaf_mentions_any(rhs, seen)) ||
-      ((al_len(seen) > int64_t{0}) && al_truthy(xaf_has_user_mac_call_p(rhs, bound)))) {
+      xaf_any_p(
+        lhs_tys,
+        [=](auto it) -> AlVal {
+          return xaf_mentions_any(xaf_item_node(it), seen);
+        }
+      ) ||
+      ((al_len(seen) > int64_t{0}) &&
+        (al_truthy(xaf_has_user_mac_call_p(rhs, bound)) ||
+          al_truthy(xaf_items_have_user_mac_call_p(lhs_tys, bound))))) {
       return nullptr;
     } else {
       return xaf_par_let_seq_safe_loop(
@@ -4190,7 +4200,9 @@ template <typename A = AlVal>
       } else {
         const auto [mid, last_it] = xaf_split_last_loop(al_tail(items), {});
         const auto last_nd = xaf_item_node(last_it);
-        if (al_truthy(xaf_items_mention_sym(mid, target)) || xaf_item_has_cmts_p(last_it)) {
+        if (al_truthy(xaf_items_mention_sym(mid, target)) ||
+          al_truthy(xaf_items_have_user_mac_call_p(mid, bound)) ||
+          xaf_item_has_cmts_p(last_it)) {
           return std::make_tuple(nullptr, nullptr);
         } else if (al_truthy(xaf_is_sym_node(last_nd)) && al_equal(al_at_c<2>(last_nd), target)) {
           const auto step_nd = al_if(al_is_null(mid), [&]() { return hd_nd; }, [&]() { return xaf_mk_list_node(al_cons(xaf_mk_item(nullptr, hd_nd, ""), mid), nullptr); });
@@ -4268,7 +4280,9 @@ template <typename A = AlVal>
         } else {
           const auto [ok, st_pairs] = xaf_match_thread_step(rhs_nd, prev_var, allow_unwrap, bound);
           if (al_is_null(ok) ||
-            ((!(al_equal(prev_var, cur_var))) && al_truthy(xaf_items_mention_sym(steps_post, prev_var)))) {
+            ((!(al_equal(prev_var, cur_var))) &&
+              (al_truthy(xaf_items_mention_sym(steps_post, prev_var)) ||
+                al_truthy(xaf_items_have_user_mac_call_p(steps_post, bound))))) {
             return std::make_tuple(rem_rb, xaf_prepend_triv_to_item(b_pre, rhs_it), steps_post, al_fx_add(absorbed, int64_t{1}));
           } else {
             const auto lead = xaf_append(b_pre, xaf_strip_blank_triv(xaf_item_triv(rhs_it), nullptr));
@@ -4405,7 +4419,8 @@ template <typename A = AlVal>
     const auto blead = xaf_strip_blank_triv(xaf_item_triv(body_it), nullptr);
     const auto beol = al_if((al_len(xaf_item_eol(body_it)) > int64_t{0}), [&]() { return al_list(al_cons(al_sym("cmt"), xaf_item_eol(body_it))); }, [&]() { return nullptr; });
     const auto btr = xaf_append(xaf_strip_blank_triv(al_at_c<2>(bnd), nullptr), beol);
-    if (al_truthy(xaf_items_mention_sym(steps, last_var))) {
+    if (al_truthy(xaf_items_mention_sym(steps, last_var)) ||
+      al_truthy(xaf_items_have_user_mac_call_p(steps, bound))) {
       return std::make_tuple(nullptr, nullptr, nullptr);
     } else if (al_truthy(xaf_is_sym_node(init_nd)) &&
       al_equal(al_at_c<2>(init_nd), last_var) &&

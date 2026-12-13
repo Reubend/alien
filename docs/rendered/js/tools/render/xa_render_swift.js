@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 73 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 74 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -806,6 +806,22 @@ function xarSwRenderAtomType(ty, kw, env, stbl, effTp) {
   }
 }
 
+/** Return true when any rendered Swift union arm is optional (ends with `?`). */
+// local
+/** @param {XarStrlist} ts @returns {boolean} */
+function xarSwAnyOptP(ts) {
+  if ((ts === null)) {
+    return null;
+  } else if (al_truthy((() => {
+    const s = head(ts);
+    return (al_bool((al_len(s) > 0n)) && al_bool((al_at(s, al_wrap((al_len(s) - 1n))) === 63n)));
+  })())) {
+    return true;
+  } else {
+    return xarSwAnyOptP(tail(ts));
+  }
+}
+
 /** Translate a compound Alien type form (optional, array, dictionary, tuple, function, union, generic) into Swift. */
 // local
 /** @returns {string} */
@@ -884,7 +900,7 @@ function xarSwRenderCompoundType(ty, kw, env, stbl, tpset, effTp) {
       } else if ((tail(ts) === null)) {
         return head(ts);
       } else {
-        return ("Any /* " + xarSkSanitizeBlkCmt(stringJoin(ts, " | ")) + " */");
+        return ((al_truthy(xarSwAnyOptP(ts)) ? "Any? /* " : "Any /* ") + xarSkSanitizeBlkCmt(stringJoin(ts, " | ")) + " */");
       }
     }
   } else if (al_equal(hn, "struct")) {

@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 67 fns, 0 structs | 29 effectful]
+% [Alien pure view (erlang) | 68 fns, 0 structs | 30 effectful]
 % effects: sys-exec=14
 -module(alien_mod).
 -export([xar_st_wave2_typing/1, xar_st_sol_1_shebang_eof/1, xar_st_neon_n23_n24_n25/1, xar_st_t7_types_all_langs/1, xar_st_max_line_len_loop/4, xar_st_readable_multiline/1, xar_st_r17_improper_case_ok/2, xar_st_check_erl_str/2, xar_st_neon_r1_r9/1, xar_st_run_erl/5, xar_st_repeat_a/2, xar_st_neon_r10_r17/1, xar_st_neon_r1_r17/1, xar_st_repeat_byte/3, xar_st_neon_adv_h1_h6/1, xar_st_neon_adv_m1_l2/1, xar_st_neon_adv_extra/1, xar_st_neon_adv_12/1, xar_st_render_all7/2, xar_st_validate_all7/4, xar_st_w8_slash_adt_ok/1, xar_st_w8_slash_mod_ok/2, xar_st_w8_ctor_mangle/1, xar_st_w8_bug_render/1, xar_st_t9a_src/0, xar_st_t9a_rs_src/0, xar_st_t9a_rs_shim/0, xar_st_t9a_py_tail/0, xar_st_t9a_js_tail/0, xar_st_t9a_py_ok/1, xar_st_t9a_js_ok/1, xar_st_t9a_ts_ok/1, xar_st_t9a_rs_ok/1, xar_st_t9a_go_ok/1, xar_st_t9a_erl_ok/1, xar_st_t9a_cpp_extra_src/0, xar_st_t9a_cpp_ok/2, xar_st_t9a_cmp_ok/2, xar_st_t9a_types_all_langs/1, xar_st_cpp_check_one/3, xar_st_cpp/1, xar_st_t9a_fix_src/0, xar_st_t9a_fix_rs_src/0, xar_st_t9a_fix_or_src/0, xar_st_t9a_fix_py_tail/0, xar_st_t9a_fix_js_tail/0, xar_st_t9a_fix_py_ok/1, xar_st_t9a_fix_js_ok/1, xar_st_t9a_fix_ts_ok/1, xar_st_t9a_fix_rs_ok/2, xar_st_t9a_fix_go_ok/1, xar_st_t9a_fix_erl_ok/1, xar_st_t9a_fix_cpp_ok/1, xar_st_t9a_fixes/1, xar_st_cpp_nest_acc/2, xar_st_cpp_regress/1, xar_st_audit_len_nan/1, xar_st_render_esc_inject/1, xar_st_render_malformed/0, xar_st_t9b_src/0]).
@@ -3426,6 +3426,29 @@ end))
             end
     end.
 
+%% Verify `--annotate` succeeds and preserves `needle` across every target language in `langs`.
+% local
+% !caps: !try
+% -spec xar_st_ann_all_ok(string(), any(), xar_strlist(), string()) -> boolean().
+xar_st_ann_all_ok(Src, Forms, Langs, Needle) ->
+    case (Langs =:= nil orelse Langs =:= []) of
+        true -> true;
+        false ->
+            L = al_car(Langs),
+            R = al_try(fun() -> case (L =:= "compact") of
+        true ->
+            {values, O, _D, _S, _E, _Ln} = xar_render_compact_src(Src, Forms, al_put(#{}, "annotate", true)),
+            O;
+        false ->
+            {values, O_1, _D_1, _S_1, _E_1, _Ln_1} = xar_render_program_src(Src, Forms, L, true),
+            O_1
+    end end),
+            case ((al_at(R, 0) =:= ok) andalso al_truthy(xar_str_contains_p(al_at(R, 1), Needle))) of
+                true -> xar_st_ann_all_ok(Src, Forms, al_cdr(Langs), Needle);
+                false -> nil
+            end
+    end.
+
 %% Verify malformed short forms and dotted AST lists never trigger stack overflow, Expected pair, or Runtime type error
 %% in any of the 10 renderer targets (`py`, `js`, `ts`, `rust`, `go`, `erl`, `cpp`, `swift`, `kotlin`, `compact`).
 % !caps: (!io !try)
@@ -3462,22 +3485,99 @@ xar_st_render_malformed() ->
         al_pairp(al_cdr(DpAst)) andalso
         (al_car(al_cdr(DpAst)) =:= b) andalso
         (al_cdr(al_cdr(DpAst)) =:= c)),
-    ShSrc = ("(def f ((x (? i64))) -> i64 (if-some (string-append x) (+ string-append 1) 0))\n" ++ "(def g ((x (? str))) -> str (if-some (cat x) (string-append cat \"!\") (string-append \"a\" \"b\")))\n" ++ "(def h ((v any)) -> str (if-match (Some cat) v (string-append cat \"!\") (string-append \"a\" \"b\")))\n" ++ "(def r ((m any)) -> str (match m ((record (:cat)) (string-append cat \"!\")) (_ \"\")))\n"),
+    ShSrc = ("(def f ((x (? i64))) -> i64 (if-some (string-append x) (+ string-append 1) 0))\n" ++ "(def g ((x (? str))) -> str (if-some (cat x) (string-append cat \"!\") (string-append \"a\" \"b\")))\n" ++ "(def h ((v any)) -> str (if-match (Some cat) v (string-append cat \"!\") (string-append \"a\" \"b\")))\n" ++ "(def r ((m any)) -> str (match m ((record (:cat)) (string-append cat \"!\")) (_ \"\")))\n" ++ "(def m1 ((a (? i64)) (b (? any))) -> i64 (if-some ((x a) (string-append b)) (string-append x 1) 0))\n" ++ "(def m2 ((a (? any))) -> i64 (if-some (((string-append any) a)) (string-append 1 2) 0))\n" ++ "(def m3 ((m any)) -> i64 (match m ((record (:a :opt string-append)) (string-append 1 2)) (_ 0)))\n" ++ "(def m4 ((m any)) -> i64 (if-match (record (:a :opt string-append (lambda (x y) (+ x y)))) m (string-append 1 2) 0))\n"),
     ShForms = al_cdr(xar_parse_lisp(ShSrc)),
     ShOut = xar_compact_src_rewrite(ShSrc, ShForms),
+    ShAstS = begin
+        {values, O, _D, _S, _E, _Ln} = xar_render_compact(ShForms, nil, #{}),
+        O
+    end,
     ShOk = case al_truthy(xar_str_contains_p(ShOut, "(if-some (string-append x)")) of
         true ->
             case al_truthy(xar_str_contains_p(ShOut, "(if-some (cat x) (string-append cat \"!\") (cat \"a\" \"b\"))")) of
                 true ->
                     case al_truthy(xar_str_contains_p(ShOut, "(if-match (Some cat) v (string-append cat \"!\") (cat \"a\" \"b\"))")) of
                         true ->
-                            xar_str_contains_p(ShOut, "((record (:cat)) (string-append cat \"!\"))");
+                            case al_truthy(xar_str_contains_p(ShOut, "((record (:cat)) (string-append cat \"!\"))")) of
+                                true ->
+                                    case al_truthy(xar_str_contains_p(ShOut, "(if-some ((x a) (string-append b)) (string-append x 1) 0)")) of
+                                        true ->
+                                            case al_truthy(xar_str_contains_p(ShOut, "(if-some (((string-append any) a)) (string-append 1 2) 0)")) of
+                                                true ->
+                                                    case al_truthy(xar_str_contains_p(ShOut, "((record (:a :opt string-append)) (string-append 1 2))")) of
+                                                        true ->
+                                                            case al_truthy(xar_str_contains_p(
+                                                                ShOut,
+                                                                "(if-match (record (:a :opt string-append (lambda (x y) (+ x y)))) m (string-append 1 2) 0)"
+                                                            )) of
+                                                                true ->
+                                                                    case al_truthy(xar_str_contains_p(ShAstS, "(string-append b)")) of
+                                                                        true ->
+                                                                            case al_truthy(xar_str_contains_p(ShAstS, "(string-append x 1)")) of
+                                                                                true ->
+                                                                                    xar_str_contains_p(ShAstS, "(string-append 1 2)");
+                                                                                false -> nil
+                                                                            end;
+                                                                        false -> nil
+                                                                    end;
+                                                                false -> nil
+                                                            end;
+                                                        false -> nil
+                                                    end;
+                                                false -> nil
+                                            end;
+                                        false -> nil
+                                    end;
+                                false -> nil
+                            end;
                         false -> nil
                     end;
                 false -> nil
             end;
         false -> nil
     end,
+    AnnSrc = "(def dq () (list '(1 2 . 3) `(1 ,(+ 2 3) . 6)))\n",
+    AnnForms = al_cdr(xar_parse_lisp(AnnSrc)),
+    AnnOk = xar_st_ann_all_ok(AnnSrc, AnnForms, Langs, "(1 2 . 3)"),
+    VcSrc = "(def vc ((a i64) (b i64) (c i64)) -> bool (and (< a b c) (= a b c)))\n",
+    VcForms = al_cdr(xar_parse_lisp(VcSrc)),
+    VcOk = case al_truthy(xar_has_all(
+        xar_st_m_rs(VcSrc, VcForms, "rust", nil),
+        "((a < b) && (b < c))",
+        "((a == b) && (b == c))"
+    )) of
+        true ->
+            case al_truthy(xar_has_all(
+                xar_st_m_rs(VcSrc, VcForms, "js", nil),
+                "((a < b) && (b < c))",
+                "((a === b) && (b === c))"
+            )) of
+                true ->
+                    xar_has_all(
+                        xar_st_m_rs(VcSrc, VcForms, "ts", nil),
+                        "((a < b) && (b < c))",
+                        "((a === b) && (b === c))"
+                    );
+                false -> nil
+            end;
+        false -> nil
+    end,
+    BdSrc = ("(def bd () -> str \"a" ++ bytes_byte(226) ++ bytes_byte(128) ++ bytes_byte(174) ++ "b" ++ bytes_byte(226) ++ bytes_byte(129) ++ bytes_byte(166) ++ "c" ++ bytes_byte(216) ++ bytes_byte(156) ++ "d\")\n"),
+    BdForms = al_cdr(xar_parse_lisp(BdSrc)),
+    BdOk = case al_truthy(xar_has_all(xar_st_m_rs(BdSrc, BdForms, "rust", nil), "\\u{202e}", "\\u{2066}", "\\u{061c}")) of
+        true ->
+            case al_truthy(xar_has_all(xar_st_m_rs(BdSrc, BdForms, "py", nil), "\\u202e", "\\u2066", "\\u061c")) of
+                true ->
+                    xar_has_all(xar_st_m_rs(BdSrc, BdForms, "js", nil), "\\u202e", "\\u2066", "\\u061c");
+                false -> nil
+            end;
+        false -> nil
+    end,
+    SwUSrc = "(type U (or i64 (? str)))\n",
+    SwUOk = xar_str_contains_p(
+        xar_st_m_rs(SwUSrc, al_cdr(xar_parse_lisp(SwUSrc)), "swift", nil),
+        "typealias U = Any?"
+    ),
     CmpOk = case (al_at(Cr1, 0) =:= ok) of
         true ->
             case (al_car(al_at(Cr1, 1)) =:= Cf1) of
@@ -3486,7 +3586,23 @@ xar_st_render_malformed() ->
                         true ->
                             case (al_car(al_at(Cr2, 1)) =:= Cf2) of
                                 true ->
-                                    case al_truthy(DpOk) of true -> ShOk; false -> nil end;
+                                    case al_truthy(DpOk) of
+                                        true ->
+                                            case al_truthy(ShOk) of
+                                                true ->
+                                                    case al_truthy(AnnOk) of
+                                                        true ->
+                                                            case al_truthy(VcOk) of
+                                                                true ->
+                                                                    case al_truthy(BdOk) of true -> SwUOk; false -> nil end;
+                                                                false -> nil
+                                                            end;
+                                                        false -> nil
+                                                    end;
+                                                false -> nil
+                                            end;
+                                        false -> nil
+                                    end;
                                 false -> nil
                             end;
                         false -> nil

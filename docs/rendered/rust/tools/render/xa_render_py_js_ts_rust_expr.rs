@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 172 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 173 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -937,6 +937,16 @@ pub fn xar_render_helper_fold(fn_: Val, vals: Val, acc: Val) -> Val {
     }
 }
 
+/// Expand a 3+ operand comparison into pairwise `&&` conjunctions for JS/TS/Rust (Rust forbids chained `<`; JS/TS mis-evaluate them).
+// local
+fn xar_render_cmp_chain(op: String, vals: Val, acc: Val) -> String {
+    if (vals.is_none() || tail(vals).is_none()) {
+        concat("(", string_join(reverse(acc), " && "), ")")
+    } else {
+        xar_render_cmp_chain(op, tail(vals), cons(concat("(", head(vals), " ", op, " ", head(tail(vals)), ")"), acc))
+    }
+}
+
 /// Render 0-ary identity, unary negation/pass-through, or n-ary parenthesized infix chains for
 /// operator builtins.
 pub fn xar_render_infix_raw(hn: Val, args: Val, env: Val, stbl: Val, lang: Val) -> Val {
@@ -963,6 +973,8 @@ pub fn xar_render_infix_raw(hn: Val, args: Val, env: Val, stbl: Val, lang: Val) 
             concat("(", a1, " & ", xar_render_int_lit(63, lang), ")")
         };
         concat("(", a0, " ", op, " ", rhs, ")")
+    } else if (al_truthy(&(xar_cmp_head_p(hn))) && (n >= 3) && (!(lang == "py"))) {
+        xar_render_cmp_chain(op, xar_render_expr_list(args, env, stbl, lang, None), None)
     } else {
         concat("(", string_join(xar_render_expr_list(args, env, stbl, lang, None), concat(" ", op, " ")), ")")
     }

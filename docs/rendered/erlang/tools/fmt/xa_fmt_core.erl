@@ -1875,16 +1875,24 @@ xaf_bnd_valid_p(BndNd) ->
 xaf_all_bnds_valid_p(Bitems) ->
     xaf_all_p(Bitems, fun(It) -> xaf_bnd_valid_p(xaf_item_node(It)) end).
 
-%% Walk parallel `let` bindings checking that no RHS mentions an earlier binder in the same header.
+%% Walk parallel `let` bindings checking that no RHS or typed-binder annotation mentions an earlier binder in the same header.
 xaf_par_let_seq_safe_loop(Bitems, Seen, Bound) ->
     case (Bitems =:= nil orelse Bitems =:= []) of
         true -> true;
         false ->
             Bnd = xaf_item_node(al_car(Bitems)),
             Nm = xaf_bnd_lhs_sym(Bnd),
+            Lhs = xaf_item_node(al_car(al_at(Bnd, 1))),
+            LhsTys = case ((al_at(Lhs, 0) =:= list) andalso al_pairp(al_at(Lhs, 1))) of
+                true -> al_cdr(al_at(Lhs, 1));
+                false -> nil
+            end,
             Rhs = xaf_item_node(xaf_bnd_rhs_item(Bnd)),
             case (al_truthy(xaf_mentions_any(Rhs, Seen)) orelse
-                ((al_len(Seen) > 0) andalso al_truthy(xaf_has_user_mac_call_p(Rhs, Bound)))) of
+                al_truthy(xaf_any_p(LhsTys, fun(It) -> xaf_mentions_any(xaf_item_node(It), Seen) end)) orelse
+                ((al_len(Seen) > 0) andalso
+                    (al_truthy(xaf_has_user_mac_call_p(Rhs, Bound)) orelse
+                        al_truthy(xaf_items_have_user_mac_call_p(LhsTys, Bound))))) of
                 true -> nil;
                 false ->
                     xaf_par_let_seq_safe_loop(
@@ -2640,7 +2648,9 @@ xaf_match_thread_step(Nd, Target, AllowUnwrap, Bound) ->
                         false ->
                             {values, Mid, LastIt} = xaf_split_last_loop(al_cdr(Items), nil),
                             LastNd = xaf_item_node(LastIt),
-                            case (al_truthy(xaf_items_mention_sym(Mid, Target)) orelse al_truthy(xaf_item_has_cmts_p(LastIt))) of
+                            case (al_truthy(xaf_items_mention_sym(Mid, Target)) orelse
+                                al_truthy(xaf_items_have_user_mac_call_p(Mid, Bound)) orelse
+                                al_truthy(xaf_item_has_cmts_p(LastIt))) of
                                 true -> {values, nil, nil};
                                 false -> case (al_truthy(xaf_is_sym_node(LastNd)) andalso (al_at(LastNd, 2) =:= Target)) of
                                     true -> StepNd = case (Mid =:= nil orelse Mid =:= []) of
@@ -2733,7 +2743,9 @@ xaf_thread_suffix_loop(Rbitems, CurVar, CurStepItems, Absorbed, AllowUnwrap, Bou
                                 false ->
                                     {values, Ok, StPairs} = xaf_match_thread_step(RhsNd, PrevVar, AllowUnwrap, Bound),
                                     case ((Ok =:= nil orelse Ok =:= []) orelse
-                                        ((not (PrevVar =:= CurVar)) andalso al_truthy(xaf_items_mention_sym(StepsPost, PrevVar)))) of
+                                        ((not (PrevVar =:= CurVar)) andalso
+                                            (al_truthy(xaf_items_mention_sym(StepsPost, PrevVar)) orelse
+                                                al_truthy(xaf_items_have_user_mac_call_p(StepsPost, Bound))))) of
                                         true -> {values, RemRb, xaf_prepend_triv_to_item(BPre, RhsIt), StepsPost, al_wrap((Absorbed + 1))};
                                         false ->
                                             Lead = xaf_append(BPre, xaf_strip_blank_triv(xaf_item_triv(RhsIt), nil)),
@@ -2869,7 +2881,8 @@ xaf_match_thread_body(BodyIt, LastVar, AllowUnwrap, Bound) ->
                 false -> nil
             end,
             Btr = xaf_append(xaf_strip_blank_triv(al_at(Bnd, 2), nil), Beol),
-            case al_truthy(xaf_items_mention_sym(Steps, LastVar)) of
+            case (al_truthy(xaf_items_mention_sym(Steps, LastVar)) orelse
+                al_truthy(xaf_items_have_user_mac_call_p(Steps, Bound))) of
                 true -> {values, nil, nil, nil};
                 false -> case (al_truthy(xaf_is_sym_node(InitNd)) andalso
                     (al_at(InitNd, 2) =:= LastVar) andalso

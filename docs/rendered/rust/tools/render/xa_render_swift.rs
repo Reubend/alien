@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 73 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 74 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -742,6 +742,21 @@ fn xar_sw_render_atom_type(ty: Val, kw: Val, env: Val, stbl: Val, eff_tp: Val) -
     }
 }
 
+/// Return true when any rendered Swift union arm is optional (ends with `?`).
+// local
+fn xar_sw_any_opt_p(ts: XarStrlist) -> bool {
+    if ts.is_none() {
+        None
+    } else if al_truthy(&({
+        let s = head(ts);
+        ((s.len() > 0) && (al_at(s, al_wrap((s.len() - 1))) == 63))
+    })) {
+        true
+    } else {
+        xar_sw_any_opt_p(tail(ts))
+    }
+}
+
 /// Translate a compound Alien type form (optional, array, dictionary, tuple, function, union, generic) into Swift.
 // local
 fn xar_sw_render_compound_type(ty: Val, kw: Val, env: Val, stbl: Val, tpset: Val, eff_tp: Val) -> String {
@@ -831,7 +846,7 @@ fn xar_sw_render_compound_type(ty: Val, kw: Val, env: Val, stbl: Val, tpset: Val
             } else if tail(ts).is_none() {
                 head(ts)
             } else {
-                concat("Any /* ", xar_sk_sanitize_blk_cmt(string_join(ts, " | ")), " */")
+                concat((if al_truthy(&(xar_sw_any_opt_p(ts))) { "Any? /* " } else { "Any /* " }), xar_sk_sanitize_blk_cmt(string_join(ts, " | ")), " */")
             }
         }
     } else if (hn == "struct") {

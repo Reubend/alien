@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 67 fns, 0 structs | 29 effectful]
+# [Alien pure view (python) | 68 fns, 0 structs | 30 effectful]
 # effects: sys-exec=14
 from __future__ import annotations
 # Alien semantics helpers used below
@@ -3779,6 +3779,29 @@ def xar_st_malformed_langs(cname: str, src: str, forms, langs):
         else:
             return (cname + "[" + lang + "]: " + str((al_at(tr, 1) if vecp(tr) else tr)))
 
+# Verify `--annotate` succeeds and preserves `needle` across every target language in `langs`.
+# local
+# !caps: !try
+def xar_st_ann_all_ok(src: str, forms, langs: XarStrlist, needle: str) -> bool:
+    if (langs is None):
+        return True
+    else:
+        l = head(langs)
+        r = xa_try(
+            (lambda : (
+                (
+                    lambda o, _d, _s, _e, _ln:
+                        o
+                )(*(xar_render_compact_src(src, forms, map_put({}, "annotate", True))))
+                if al_equal(l, "compact")
+                else (lambda o, _d, _s, _e, _ln: o)(*(xar_render_program_src(src, forms, l, True)))
+            ))
+        )
+        if (al_eq(al_at(r, 0), sym("ok")) and al_truthy(xar_str_contains_p(al_at(r, 1), needle))):
+            return xar_st_ann_all_ok(src, forms, tail(langs), needle)
+        else:
+            return None
+
 # Verify malformed short forms and dotted AST lists never trigger stack overflow, Expected pair, or Runtime type error
 # in any of the 10 renderer targets (`py`, `js`, `ts`, `rust`, `go`, `erl`, `cpp`, `swift`, `kotlin`, `compact`).
 # !caps: (!io !try)
@@ -3820,13 +3843,45 @@ def xar_st_render_malformed():
             )
         )
     )
-    sh_src = ("(def f ((x (? i64))) -> i64 (if-some (string-append x) (+ string-append 1) 0))\n" + "(def g ((x (? str))) -> str (if-some (cat x) (string-append cat \"!\") (string-append \"a\" \"b\")))\n" + "(def h ((v any)) -> str (if-match (Some cat) v (string-append cat \"!\") (string-append \"a\" \"b\")))\n" + "(def r ((m any)) -> str (match m ((record (:cat)) (string-append cat \"!\")) (_ \"\")))\n")
+    sh_src = ("(def f ((x (? i64))) -> i64 (if-some (string-append x) (+ string-append 1) 0))\n" + "(def g ((x (? str))) -> str (if-some (cat x) (string-append cat \"!\") (string-append \"a\" \"b\")))\n" + "(def h ((v any)) -> str (if-match (Some cat) v (string-append cat \"!\") (string-append \"a\" \"b\")))\n" + "(def r ((m any)) -> str (match m ((record (:cat)) (string-append cat \"!\")) (_ \"\")))\n" + "(def m1 ((a (? i64)) (b (? any))) -> i64 (if-some ((x a) (string-append b)) (string-append x 1) 0))\n" + "(def m2 ((a (? any))) -> i64 (if-some (((string-append any) a)) (string-append 1 2) 0))\n" + "(def m3 ((m any)) -> i64 (match m ((record (:a :opt string-append)) (string-append 1 2)) (_ 0)))\n" + "(def m4 ((m any)) -> i64 (if-match (record (:a :opt string-append (lambda (x y) (+ x y)))) m (string-append 1 2) 0))\n")
     sh_forms = tail(xar_parse_lisp(sh_src))
     sh_out = xar_compact_src_rewrite(sh_src, sh_forms)
+    sh_ast_s = (lambda o, _d, _s, _e, _ln: o)(*(xar_render_compact(sh_forms, None, {})))
     sh_ok = (
         (
             (
-                xar_str_contains_p(sh_out, "((record (:cat)) (string-append cat \"!\"))")
+                (
+                    (
+                        (
+                            (
+                                (
+                                    (
+                                        (
+                                            xar_str_contains_p(sh_ast_s, "(string-append 1 2)")
+                                            if al_truthy(xar_str_contains_p(sh_ast_s, "(string-append x 1)"))
+                                            else None
+                                        )
+                                        if al_truthy(xar_str_contains_p(sh_ast_s, "(string-append b)"))
+                                        else None
+                                    )
+                                    if al_truthy(xar_str_contains_p(
+                                        sh_out,
+                                        "(if-match (record (:a :opt string-append (lambda (x y) (+ x y)))) m (string-append 1 2) 0)"
+                                    ))
+                                    else None
+                                )
+                                if al_truthy(xar_str_contains_p(sh_out, "((record (:a :opt string-append)) (string-append 1 2))"))
+                                else None
+                            )
+                            if al_truthy(xar_str_contains_p(sh_out, "(if-some (((string-append any) a)) (string-append 1 2) 0)"))
+                            else None
+                        )
+                        if al_truthy(xar_str_contains_p(sh_out, "(if-some ((x a) (string-append b)) (string-append x 1) 0)"))
+                        else None
+                    )
+                    if al_truthy(xar_str_contains_p(sh_out, "((record (:cat)) (string-append cat \"!\"))"))
+                    else None
+                )
                 if al_truthy(xar_str_contains_p(sh_out, "(if-match (Some cat) v (string-append cat \"!\") (cat \"a\" \"b\"))"))
                 else None
             )
@@ -3836,10 +3891,68 @@ def xar_st_render_malformed():
         if al_truthy(xar_str_contains_p(sh_out, "(if-some (string-append x)"))
         else None
     )
+    ann_src = "(def dq () (list '(1 2 . 3) `(1 ,(+ 2 3) . 6)))\n"
+    ann_forms = tail(xar_parse_lisp(ann_src))
+    ann_ok = xar_st_ann_all_ok(ann_src, ann_forms, langs, "(1 2 . 3)")
+    vc_src = "(def vc ((a i64) (b i64) (c i64)) -> bool (and (< a b c) (= a b c)))\n"
+    vc_forms = tail(xar_parse_lisp(vc_src))
+    vc_ok = (
+        (
+            xar_has_all(
+                xar_st_m_rs(vc_src, vc_forms, "ts", None),
+                "((a < b) && (b < c))",
+                "((a === b) && (b === c))"
+            )
+            if al_truthy(xar_has_all(
+                xar_st_m_rs(vc_src, vc_forms, "js", None),
+                "((a < b) && (b < c))",
+                "((a === b) && (b === c))"
+            ))
+            else None
+        )
+        if al_truthy(xar_has_all(
+            xar_st_m_rs(vc_src, vc_forms, "rust", None),
+            "((a < b) && (b < c))",
+            "((a == b) && (b == c))"
+        ))
+        else None
+    )
+    bd_src = ("(def bd () -> str \"a" + bytes_byte(226) + bytes_byte(128) + bytes_byte(174) + "b" + bytes_byte(226) + bytes_byte(129) + bytes_byte(166) + "c" + bytes_byte(216) + bytes_byte(156) + "d\")\n")
+    bd_forms = tail(xar_parse_lisp(bd_src))
+    bd_ok = (
+        (
+            xar_has_all(xar_st_m_rs(bd_src, bd_forms, "js", None), "\\u202e", "\\u2066", "\\u061c")
+            if al_truthy(xar_has_all(xar_st_m_rs(bd_src, bd_forms, "py", None), "\\u202e", "\\u2066", "\\u061c"))
+            else None
+        )
+        if al_truthy(xar_has_all(xar_st_m_rs(bd_src, bd_forms, "rust", None), "\\u{202e}", "\\u{2066}", "\\u{061c}"))
+        else None
+    )
+    sw_u_src = "(type U (or i64 (? str)))\n"
+    sw_u_ok = xar_str_contains_p(
+        xar_st_m_rs(sw_u_src, tail(xar_parse_lisp(sw_u_src)), "swift", None),
+        "typealias U = Any?"
+    )
     cmp_ok = (
         (
             (
-                ((sh_ok if al_truthy(dp_ok) else None) if al_equal(head(al_at(cr2, 1)), cf2) else None)
+                (
+                    (
+                        (
+                            (
+                                ((sw_u_ok if al_truthy(bd_ok) else None) if al_truthy(vc_ok) else None)
+                                if al_truthy(ann_ok)
+                                else None
+                            )
+                            if al_truthy(sh_ok)
+                            else None
+                        )
+                        if al_truthy(dp_ok)
+                        else None
+                    )
+                    if al_equal(head(al_at(cr2, 1)), cf2)
+                    else None
+                )
                 if al_eq(al_at(cr2, 0), sym("ok"))
                 else None
             )

@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 50 fns, 0 structs | 46 effectful]
+// [Alien pure view (js) | 51 fns, 0 structs | 47 effectful]
 // effects: sys-exec=24
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
@@ -2171,6 +2171,37 @@ function xafStIoErrors() {
   return ok;
 }
 
+/** Regression: `->>` threading never drops bindings that user macros could capture, and `let`->`let*` never shadows LHS refinement binders. */
+// local
+/** @caps (!io !fs !exec) */
+function xafStMacroThreadAndRefinement() {
+  const all = [true, true, true, true, null, null];
+  return xafAllPass(
+    xafStUnchanged(
+      "thread-mac-mid-no-drop",
+      "(defmacro use-c () 'c)\n(def f () -> i64\n  (let* ((a 10)\n         (b (+ 1 a))\n         (c (+ 2 b)))\n    (+ (use-c) c)))\n",
+      all
+    ),
+    xafStUnchanged(
+      "thread-mac-steps-post-no-drop",
+      "(defmacro use-a () 'a)\n(def f () -> i64\n  (let* ((a 10)\n         (b (+ 1 a))\n         (c (+ 2 b)))\n    (+ (use-a) c)))\n",
+      all
+    ),
+    xafStUnchanged(
+      "thread-mac-existing-thread-no-drop",
+      "(defmacro use-b () 'b)\n(def f () -> i64\n  (let* ((a 10)\n         (b (+ 1 a)))\n    (->> b\n      (+ (use-b)))))\n",
+      all
+    ),
+    xafStCase("thread-mac-unwrap-inner-no-drop", "(defmacro use-a () 'a)\n(def f () -> i64\n  (let* ((a 10)\n         (b (+ 1 (+ (use-a) a)))\n         (c (+ 2 b)))\n    (+ 3 c)))\n", "(defmacro use-a () 'a)\n(def f () -> i64\n  (let ((a 10))\n    (->> (+ 1 (+ (use-a) a))\n      (+ 2)\n      (+ 3))))\n", all),
+    xafStUnchanged(
+      "par-let-lhs-refinement-shadow-no-letstar",
+      "(def f () -> i64\n  (let ((x 1))\n    (let ((x 100)\n          ((a (i64 p (= p x))) 1))\n      (+ a x))))\n",
+      all
+    ),
+    xafStCase("par-let-lhs-refinement-unshadowed-flattens", "(def f () -> i64\n  (let ((x 1))\n    (let ((y 2)\n          ((a (i64 p (= p x))) 1))\n      (+ a x y))))\n", "(def f () -> i64\n  (let* ((x 1)\n         (y 2)\n         ((a (i64 p (= p x))) 1))\n    (+ a x y)))\n", all)
+  );
+}
+
 /** Master `--self-test` suite exercising flattening, comment preservation, reader parity, atomic writes, folding, and discovery. */
 /** @caps (!io !fs !exec !try) */
 function xafRunSelfTest() {
@@ -2181,6 +2212,7 @@ function xafRunSelfTest() {
     xafStIndentCanon(),
     xafStSpliceLiterals(),
     xafStIoErrors(),
+    xafStMacroThreadAndRefinement(),
     xafStAtomicGuards(),
     xafStShebangEofStdout(),
     xafStCliDiscoveryModes(),
@@ -2202,7 +2234,7 @@ function xafRunSelfTest() {
     xafRunWaveT21aSelfTests()
   );
   if (al_truthy(ok)) {
-    print("[PASS] alien-fmt self-test: 302/302 cases passed");
+    print("[PASS] alien-fmt self-test: 308/308 cases passed");
     return 0n;
   } else {
     print("[FAIL] alien-fmt self-test failed");

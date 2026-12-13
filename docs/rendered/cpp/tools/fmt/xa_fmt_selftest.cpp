@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 50 fns, 0 structs | 46 effectful]
+// [Alien pure view (cpp) | 51 fns, 0 structs | 47 effectful]
 // effects: sys-exec=24
 
 #include <any>
@@ -3280,6 +3280,47 @@ inline int64_t al_sys_mkdir(const std::string&) { return 0; }
   return ok;
 }
 
+/// Regression: `->>` threading never drops bindings that user macros could capture, and `let`->`let*` never shadows LHS refinement binders.
+// local
+// effects: (!io !fs !exec)
+[[nodiscard]] AlVal xaf_st_macro_thread_and_refinement() {
+  const auto all = std::vector<AlVal>{true, true, true, true, nullptr, nullptr};
+  return xaf_all_pass(
+    xaf_st_unchanged(
+      "thread-mac-mid-no-drop",
+      "(defmacro use-c () 'c)\n(def f () -> i64\n  (let* ((a 10)\n         (b (+ 1 a))\n         (c (+ 2 b)))\n    (+ (use-c) c)))\n",
+      all
+    ),
+    xaf_st_unchanged(
+      "thread-mac-steps-post-no-drop",
+      "(defmacro use-a () 'a)\n(def f () -> i64\n  (let* ((a 10)\n         (b (+ 1 a))\n         (c (+ 2 b)))\n    (+ (use-a) c)))\n",
+      all
+    ),
+    xaf_st_unchanged(
+      "thread-mac-existing-thread-no-drop",
+      "(defmacro use-b () 'b)\n(def f () -> i64\n  (let* ((a 10)\n         (b (+ 1 a)))\n    (->> b\n      (+ (use-b)))))\n",
+      all
+    ),
+    xaf_st_case(
+      "thread-mac-unwrap-inner-no-drop",
+      "(defmacro use-a () 'a)\n(def f () -> i64\n  (let* ((a 10)\n         (b (+ 1 (+ (use-a) a)))\n         (c (+ 2 b)))\n    (+ 3 c)))\n",
+      "(defmacro use-a () 'a)\n(def f () -> i64\n  (let ((a 10))\n    (->> (+ 1 (+ (use-a) a))\n      (+ 2)\n      (+ 3))))\n",
+      all
+    ),
+    xaf_st_unchanged(
+      "par-let-lhs-refinement-shadow-no-letstar",
+      "(def f () -> i64\n  (let ((x 1))\n    (let ((x 100)\n          ((a (i64 p (= p x))) 1))\n      (+ a x))))\n",
+      all
+    ),
+    xaf_st_case(
+      "par-let-lhs-refinement-unshadowed-flattens",
+      "(def f () -> i64\n  (let ((x 1))\n    (let ((y 2)\n          ((a (i64 p (= p x))) 1))\n      (+ a x y))))\n",
+      "(def f () -> i64\n  (let* ((x 1)\n         (y 2)\n         ((a (i64 p (= p x))) 1))\n    (+ a x y)))\n",
+      all
+    )
+  );
+}
+
 /// Master `--self-test` suite exercising flattening, comment preservation, reader parity, atomic writes, folding, and discovery.
 // effects: (!io !fs !exec !try)
 [[nodiscard]] AlVal xaf_run_self_test() {
@@ -3290,6 +3331,7 @@ inline int64_t al_sys_mkdir(const std::string&) { return 0; }
     xaf_st_indent_canon(),
     xaf_st_splice_literals(),
     xaf_st_io_errors(),
+    xaf_st_macro_thread_and_refinement(),
     xaf_st_atomic_guards(),
     xaf_st_shebang_eof_stdout(),
     xaf_st_cli_discovery_modes(),
@@ -3311,7 +3353,7 @@ inline int64_t al_sys_mkdir(const std::string&) { return 0; }
     xaf_run_wave_t21a_self_tests()
   );
   if (al_truthy(ok)) {
-    (void)(al_print("[PASS] alien-fmt self-test: 302/302 cases passed"));
+    (void)(al_print("[PASS] alien-fmt self-test: 308/308 cases passed"));
     return int64_t{0};
   } else {
     (void)(al_print("[FAIL] alien-fmt self-test failed"));

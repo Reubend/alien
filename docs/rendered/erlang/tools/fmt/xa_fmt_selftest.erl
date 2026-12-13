@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 50 fns, 0 structs | 46 effectful]
+% [Alien pure view (erlang) | 51 fns, 0 structs | 47 effectful]
 % effects: sys-exec=24
 -module(alien_mod).
 -export([xaf_check_comments_preserved/2, xaf_st_case/4, xaf_st_cmt_ok/3, xaf_st_parse_err/3, xaf_run_fold_self_tests/0, xaf_st_count_substr/4, xaf_st_disc_roundtrip/6, xaf_run_discover_self_tests/0, xaf_run_audit_regression_tests/0, xaf_st_atomic_guards/0, xaf_st_shebang_eof_stdout/0, xaf_run_wave2_typing_self_tests/0, xaf_run_n08_n09_self_tests/0, xaf_run_wave_t7_self_tests/0, xaf_run_wave_t9a_self_tests/0, xaf_run_wave_t9b_self_tests/0, xaf_run_wave_t9c_self_tests/0, xaf_run_wave_t11_self_tests/0, xaf_st_t11_types/0, xaf_st_t11_supertraits/0, xaf_st_t11_param_impls/0, xaf_st_t11_headers/0, xaf_st_t11_idempotence/0, xaf_st_t11_impl_members/0, xaf_run_wave_t12_self_tests/0, xaf_run_self_test/0]).
@@ -2814,6 +2814,46 @@ xaf_st_io_errors() ->
     ),
     Ok.
 
+%% Regression: `->>` threading never drops bindings that user macros could capture, and `let`->`let*` never shadows LHS refinement binders.
+% local
+% !caps: (!io !fs !exec)
+xaf_st_macro_thread_and_refinement() ->
+    All = al_vec([true, true, true, true, nil, nil]),
+    xaf_all_pass(
+        xaf_st_unchanged(
+            "thread-mac-mid-no-drop",
+            "(defmacro use-c () 'c)\n(def f () -> i64\n  (let* ((a 10)\n         (b (+ 1 a))\n         (c (+ 2 b)))\n    (+ (use-c) c)))\n",
+            All
+        ),
+        xaf_st_unchanged(
+            "thread-mac-steps-post-no-drop",
+            "(defmacro use-a () 'a)\n(def f () -> i64\n  (let* ((a 10)\n         (b (+ 1 a))\n         (c (+ 2 b)))\n    (+ (use-a) c)))\n",
+            All
+        ),
+        xaf_st_unchanged(
+            "thread-mac-existing-thread-no-drop",
+            "(defmacro use-b () 'b)\n(def f () -> i64\n  (let* ((a 10)\n         (b (+ 1 a)))\n    (->> b\n      (+ (use-b)))))\n",
+            All
+        ),
+        xaf_st_case(
+            "thread-mac-unwrap-inner-no-drop",
+            "(defmacro use-a () 'a)\n(def f () -> i64\n  (let* ((a 10)\n         (b (+ 1 (+ (use-a) a)))\n         (c (+ 2 b)))\n    (+ 3 c)))\n",
+            "(defmacro use-a () 'a)\n(def f () -> i64\n  (let ((a 10))\n    (->> (+ 1 (+ (use-a) a))\n      (+ 2)\n      (+ 3))))\n",
+            All
+        ),
+        xaf_st_unchanged(
+            "par-let-lhs-refinement-shadow-no-letstar",
+            "(def f () -> i64\n  (let ((x 1))\n    (let ((x 100)\n          ((a (i64 p (= p x))) 1))\n      (+ a x))))\n",
+            All
+        ),
+        xaf_st_case(
+            "par-let-lhs-refinement-unshadowed-flattens",
+            "(def f () -> i64\n  (let ((x 1))\n    (let ((y 2)\n          ((a (i64 p (= p x))) 1))\n      (+ a x y))))\n",
+            "(def f () -> i64\n  (let* ((x 1)\n         (y 2)\n         ((a (i64 p (= p x))) 1))\n    (+ a x y)))\n",
+            All
+        )
+    ).
+
 %% Master `--self-test` suite exercising flattening, comment preservation, reader parity, atomic writes, folding, and discovery.
 % !caps: (!io !fs !exec !try)
 xaf_run_self_test() ->
@@ -2824,6 +2864,7 @@ xaf_run_self_test() ->
         xaf_st_indent_canon(),
         xaf_st_splice_literals(),
         xaf_st_io_errors(),
+        xaf_st_macro_thread_and_refinement(),
         xaf_st_atomic_guards(),
         xaf_st_shebang_eof_stdout(),
         xaf_st_cli_discovery_modes(),
@@ -2846,7 +2887,7 @@ xaf_run_self_test() ->
     ),
     case al_truthy(Ok) of
         true ->
-            print("[PASS] alien-fmt self-test: 302/302 cases passed"),
+            print("[PASS] alien-fmt self-test: 308/308 cases passed"),
             0;
         false ->
             print("[FAIL] alien-fmt self-test failed"),

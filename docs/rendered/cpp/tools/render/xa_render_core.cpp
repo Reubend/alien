@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 170 fns, 0 structs | 7 effectful]
+// [Alien pure view (cpp) | 171 fns, 0 structs | 7 effectful]
 
 #include <any>
 #include <cstddef>
@@ -258,6 +258,12 @@ template <typename A, typename B> inline auto al_mod(const A& a, const B& b) {
     if (x == (-9223372036854775807LL - 1) && y == -1) return int64_t{0};
     const int64_t m = x % y;
     return (m != 0 && ((m < 0) != (y < 0))) ? (m + y) : m;
+  } else { (void)a; (void)b; return AlVal{}; }
+}
+template <typename A, typename B> inline auto al_shl(const A& a, const B& b) {
+  using DA = std::decay_t<A>; using DB = std::decay_t<B>;
+  if constexpr (std::is_integral_v<DA> && !std::is_same_v<DA, bool> && std::is_integral_v<DB> && !std::is_same_v<DB, bool>) {
+    return al_fx_wrap(static_cast<uint64_t>(static_cast<int64_t>(a)) << (static_cast<uint64_t>(static_cast<int64_t>(b)) & 63ULL));
   } else { (void)a; (void)b; return AlVal{}; }
 }
 template <typename A, typename B> inline auto al_shr(const A& a, const B& b) {
@@ -1532,6 +1538,20 @@ template <typename A = AlVal>
   }
 }
 
+/// Format a 2- or 3-byte UTF-8 bidi control sequence as a Rust `\u{XXXX}` or Py/JS/TS `\uXXXX` escape.
+// local
+[[nodiscard]] std::string xar_bidi_esc(std::string s, int64_t i, int64_t bk, std::string lang) {
+  const auto c0 = al_at(s, i);
+  const auto c1 = al_at(s, al_fx_add(i, int64_t{1}));
+  const auto cp = al_if((bk == int64_t{2}), [&]() { return (al_shl((c0 & int64_t{31}), int64_t{6}) | (c1 & int64_t{63})); }, [&]() { return ((al_shl((c0 & int64_t{15}), int64_t{12}) | al_shl((c1 & int64_t{63}), int64_t{6})) | (al_at(s, al_fx_add(i, int64_t{2})) & int64_t{63})); });
+  const auto h = al_cat(xar_hex_nibble((al_shr(cp, int64_t{12}) & int64_t{15})), xar_hex_nibble((al_shr(cp, int64_t{8}) & int64_t{15})), xar_hex_nibble((al_shr(cp, int64_t{4}) & int64_t{15})), xar_hex_nibble((cp & int64_t{15})));
+  if (al_equal(lang, "rust")) {
+    return al_cat("\\u{", h, "}");
+  } else {
+    return al_cat("\\u", h);
+  }
+}
+
 /// SWAR fast-path scanning 4 bytes at a time with `0x80808080` to skip pure-ASCII spans in string literals.
 [[nodiscard]] AlVal xar_ascii_scan4(auto s, auto i, auto lim) {
   if (i > lim) {
@@ -1604,19 +1624,32 @@ template <typename A = AlVal>
         acc
       );
     } else {
-      const auto k = xar_utf8_seq_len(s, i, n);
-      if (k > int64_t{0}) {
-        return xar_fix_bytes_loop(s, al_fx_add(i, k), n, seg, nul, lang, acc);
-      } else {
+      const auto bk = xar_cpp_bidi_len(s, i, n);
+      if (bk > int64_t{0}) {
         return xar_fix_bytes_loop(
           s,
-          al_fx_add(i, int64_t{1}),
+          al_fx_add(i, bk),
           n,
-          al_fx_add(i, int64_t{1}),
+          al_fx_add(i, bk),
           nul,
           lang,
-          al_cons(xar_bad_byte_esc(c, lang), xar_core_m_flush(s, seg, i, acc))
+          al_cons(xar_bidi_esc(s, i, bk, lang), xar_core_m_flush(s, seg, i, acc))
         );
+      } else {
+        const auto k = xar_utf8_seq_len(s, i, n);
+        if (k > int64_t{0}) {
+          return xar_fix_bytes_loop(s, al_fx_add(i, k), n, seg, nul, lang, acc);
+        } else {
+          return xar_fix_bytes_loop(
+            s,
+            al_fx_add(i, int64_t{1}),
+            n,
+            al_fx_add(i, int64_t{1}),
+            nul,
+            lang,
+            al_cons(xar_bad_byte_esc(c, lang), xar_core_m_flush(s, seg, i, acc))
+          );
+        }
       }
     }
   }
@@ -1891,7 +1924,9 @@ template <typename A = AlVal>
 [[nodiscard]] AlVal xar_t11_src_view(auto form) {
   if (!al_is_pair(form)) {
     return form;
-  } else if (al_truthy(xar_impl_form_p(form)) && (!al_is_null(xar_impl_default_stub_lows(form)))) {
+  } else if (al_truthy(xar_proper_list_p(form)) &&
+    al_truthy(xar_impl_form_p(form)) &&
+    (!al_is_null(xar_impl_default_stub_lows(form)))) {
     return xar_t11_src_view_list(
       xar_filter(
         form,
@@ -1905,7 +1940,7 @@ template <typename A = AlVal>
   } else if (al_is_sym(al_head(form)) && al_truthy(xar_t11_helper_op(al_str(al_head(form))))) {
     const auto op = xar_t11_helper_op(al_str(al_head(form)));
     const auto args = xar_t11_src_view_list(al_tail(form), nullptr);
-    if (al_equal(op, "from")) {
+    if (al_equal(op, "from") && al_is_pair(args)) {
       return al_head(args);
     } else if (al_is_pair(args) &&
       al_is_pair(al_head(args)) &&
@@ -1917,23 +1952,17 @@ template <typename A = AlVal>
       return al_cons(al_sym(op), args);
     }
   } else {
-    return xar_t11_src_view_list(
-      xar_filter(
-        form,
-        [=](auto d) -> AlVal {
-          return (!al_truthy(xar_t11_marker_p(d)));
-        }
-      ),
-      nullptr
-    );
+    return xar_t11_src_view_list(form, nullptr);
   }
 }
 
-/// Map `xar-t11-src-view` over a proper list.
+/// Map `xar-t11-src-view` over a proper or dotted list while dropping internal Wave-T11 markers.
 // local
 [[nodiscard]] AlVal xar_t11_src_view_list(auto xs, auto acc) {
   if (!al_is_pair(xs)) {
-    return xar_rev_append(acc, xs);
+    return xar_rev_append(acc, xar_t11_src_view(xs));
+  } else if (al_truthy(xar_t11_marker_p(al_head(xs)))) {
+    return xar_t11_src_view_list(al_tail(xs), acc);
   } else {
     return xar_t11_src_view_list(al_tail(xs), al_cons(xar_t11_src_view(al_head(xs)), acc));
   }

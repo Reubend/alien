@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 73 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 74 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -1382,6 +1382,21 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
   }
 }
 
+/// Return true when any rendered Swift union arm is optional (ends with `?`).
+// local
+[[nodiscard]] bool xar_sw_any_opt_p(XarStrlist ts) {
+  if (al_is_null(ts)) {
+    return false;
+  } else if (al_truthy([&]() -> AlVal {
+    const auto s = al_head(ts);
+    return ((al_len(s) > int64_t{0}) && (al_at(s, al_fx_sub(al_len(s), int64_t{1})) == int64_t{63}));
+  }())) {
+    return true;
+  } else {
+    return xar_sw_any_opt_p(al_tail(ts));
+  }
+}
+
 /// Translate a compound Alien type form (optional, array, dictionary, tuple, function, union, generic) into Swift.
 // local
 [[nodiscard]] std::string xar_sw_render_compound_type(auto ty, auto kw, auto env, auto stbl, auto tpset, auto eff_tp) {
@@ -1451,7 +1466,7 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
       } else if (al_is_null(al_tail(ts))) {
         return al_head(ts);
       } else {
-        return al_cat("Any /* ", xar_sk_sanitize_blk_cmt(al_string_join(ts, " | ")), " */");
+        return al_cat((xar_sw_any_opt_p(ts) ? "Any? /* " : "Any /* "), xar_sk_sanitize_blk_cmt(al_string_join(ts, " | ")), " */");
       }
     }
   } else if (al_equal(hn, "struct")) {

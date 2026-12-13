@@ -2227,16 +2227,20 @@ func xafAllBndsValidP(_ bitems: [[Any]]) -> Bool {
     return xafAllP(bitems, { (it) in xafBndValidP(xafItemNode(it)) })
 }
 
-/// Walk parallel `let` bindings checking that no RHS mentions an earlier binder in the same header.
+/// Walk parallel `let` bindings checking that no RHS or typed-binder annotation mentions an earlier binder in the same header.
 func xafParLetSeqSafeLoop(_ bitems: Any?, _ seen: Any?, _ bound: Any?) -> Any? {
     if bitems == nil {
         return true
     } else {
         let bnd = xafItemNode(bitems.0)
         let nm = xafBndLhsSym(bnd)
+        let lhs = xafItemNode(bnd[1].0)
+        let lhsTys = ((lhs[0] == "list" && pairp(lhs[1])) ? lhs[1].1 : nil)
         let rhs = xafItemNode(xafBndRhsItem(bnd))
         if ((xafMentionsAny(rhs, seen)) != nil ||
-            (Int64(seen.count) > 0 && (xafHasUserMacCallP(rhs, bound)) != nil)) {
+            xafAnyP(lhsTys, { (it) in xafMentionsAny(xafItemNode(it), seen) }) ||
+            (Int64(seen.count) > 0 &&
+                ((xafHasUserMacCallP(rhs, bound)) != nil || (xafItemsHaveUserMacCallP(lhsTys, bound)) != nil))) {
             return nil
         } else {
             return xafParLetSeqSafeLoop(
@@ -2851,7 +2855,9 @@ func xafMatchThreadStep(_ nd: Any?, _ target: Any?, _ allowUnwrap: Any?, _ bound
             } else {
                 let (mid, lastIt) = xafSplitLastLoop(items.1, nil)
                 let lastNd = xafItemNode(lastIt)
-                if ((xafItemsMentionSym(mid, target)) != nil || xafItemHasCmtsP(lastIt)) {
+                if ((xafItemsMentionSym(mid, target)) != nil ||
+                    (xafItemsHaveUserMacCallP(mid, bound)) != nil ||
+                    xafItemHasCmtsP(lastIt)) {
                     return (nil, nil)
                 } else if (xafIsSymNode(lastNd) != nil && lastNd[2] == target) {
                     let stepNd = (mid == nil ? hdNd : xafMkListNode((xafMkItem(nil, hdNd, ""), mid), nil))
@@ -2925,7 +2931,10 @@ func xafThreadSuffixLoop(_ rbitems: Any?, _ curVar: Any?, _ curStepItems: Any?, 
                     return (remRb, xafPrependTrivToItem(bPre, rhsIt), stepsPost, absorbed + 1)
                 } else {
                     let (ok, stPairs) = xafMatchThreadStep(rhsNd, prevVar, allowUnwrap, bound)
-                    if (ok == nil || (!(prevVar == curVar) && (xafItemsMentionSym(stepsPost, prevVar)) != nil)) {
+                    if (ok == nil ||
+                        (!(prevVar == curVar) &&
+                            ((xafItemsMentionSym(stepsPost, prevVar)) != nil ||
+                                (xafItemsHaveUserMacCallP(stepsPost, bound)) != nil))) {
                         return (remRb, xafPrependTrivToItem(bPre, rhsIt), stepsPost, absorbed + 1)
                     } else {
                         let lead = xafAppend(bPre, xafStripBlankTriv(xafItemTriv(rhsIt), nil))
@@ -3040,7 +3049,7 @@ func xafMatchThreadBody(_ bodyIt: Any?, _ lastVar: Any?, _ allowUnwrap: Any?, _ 
         let blead = xafStripBlankTriv(xafItemTriv(bodyIt), nil)
         let beol = (Int64(xafItemEol(bodyIt).count) > 0 ? [("cmt", xafItemEol(bodyIt))] : nil)
         let btr = xafAppend(xafStripBlankTriv(bnd[2], nil), beol)
-        if (xafItemsMentionSym(steps, lastVar)) != nil {
+        if ((xafItemsMentionSym(steps, lastVar)) != nil || (xafItemsHaveUserMacCallP(steps, bound)) != nil) {
             return (nil, nil, nil)
         } else if (xafIsSymNode(initNd) != nil && initNd[2] == lastVar && pairp(steps)) {
             let icmts = xafAppend(blead, xafItemExtraCmts(initIt))

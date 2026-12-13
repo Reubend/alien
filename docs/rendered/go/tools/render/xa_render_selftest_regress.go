@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 67 fns, 0 structs | 29 effectful]
+// [Alien pure view (go) | 68 fns, 0 structs | 30 effectful]
 // effects: sys-exec=14
 package alien
 
@@ -3879,6 +3879,33 @@ func xarStMalformedLangs(cname string, src string, forms any, langs any) any {
 	}
 }
 
+// Verify `--annotate` succeeds and preserves `needle` across every target language in `langs`.
+// local
+// !caps: !try
+func xarStAnnAllOk(src string, forms any, langs XarStrlist, needle string) bool {
+	if (langs == nil) {
+		return true
+	} else {
+		l := alHead(langs)
+		r := xaTry(
+			func() any {
+				if alEqual(l, "compact") {
+					o, _, _, _, _ := xarRenderCompactSrc(src, forms, alPut(map[any]any{}, "annotate", true))
+					return o
+				} else {
+					o, _, _, _, _ := xarRenderProgramSrc(src, forms, l, true)
+					return o
+				}
+			},
+		)
+		if (alEq(alAt(r, 0), alSym("ok")) && alTruthy(xarStrContainsP(alAt(r, 1), needle))) {
+			return xarStAnnAllOk(src, forms, alTail(langs), needle)
+		} else {
+			panic("non-exhaustive")
+		}
+	}
+}
+
 // Verify malformed short forms and dotted AST lists never trigger stack overflow, Expected pair, or Runtime type error
 // in any of the 10 renderer targets (`py`, `js`, `ts`, `rust`, `go`, `erl`, `cpp`, `swift`, `kotlin`, `compact`).
 // !caps: (!io !try)
@@ -3921,9 +3948,13 @@ func xarStRenderMalformed() any {
 		pairp(alTail(dpAst)) &&
 		alEq(alHead(alTail(dpAst)), alSym("b")) &&
 		alEq(alTail(alTail(dpAst)), alSym("c")))
-	shSrc := alCat("(def f ((x (? i64))) -> i64 (if-some (string-append x) (+ string-append 1) 0))\n", "(def g ((x (? str))) -> str (if-some (cat x) (string-append cat \"!\") (string-append \"a\" \"b\")))\n", "(def h ((v any)) -> str (if-match (Some cat) v (string-append cat \"!\") (string-append \"a\" \"b\")))\n", "(def r ((m any)) -> str (match m ((record (:cat)) (string-append cat \"!\")) (_ \"\")))\n")
+	shSrc := alCat("(def f ((x (? i64))) -> i64 (if-some (string-append x) (+ string-append 1) 0))\n", "(def g ((x (? str))) -> str (if-some (cat x) (string-append cat \"!\") (string-append \"a\" \"b\")))\n", "(def h ((v any)) -> str (if-match (Some cat) v (string-append cat \"!\") (string-append \"a\" \"b\")))\n", "(def r ((m any)) -> str (match m ((record (:cat)) (string-append cat \"!\")) (_ \"\")))\n", "(def m1 ((a (? i64)) (b (? any))) -> i64 (if-some ((x a) (string-append b)) (string-append x 1) 0))\n", "(def m2 ((a (? any))) -> i64 (if-some (((string-append any) a)) (string-append 1 2) 0))\n", "(def m3 ((m any)) -> i64 (match m ((record (:a :opt string-append)) (string-append 1 2)) (_ 0)))\n", "(def m4 ((m any)) -> i64 (if-match (record (:a :opt string-append (lambda (x y) (+ x y)))) m (string-append 1 2) 0))\n")
 	shForms := alTail(xarParseLisp(shSrc))
 	shOut := xarCompactSrcRewrite(shSrc, shForms)
+	shAstS := func() any {
+		o, _, _, _, _ := xarRenderCompact(shForms, nil, map[any]any{})
+		return o
+	}()
 	shOk := alAnd(
 		xarStrContainsP(shOut, "(if-some (string-append x)"),
 		func() any {
@@ -3933,12 +3964,96 @@ func xarStRenderMalformed() any {
 					return alAnd(
 						xarStrContainsP(shOut, "(if-match (Some cat) v (string-append cat \"!\") (cat \"a\" \"b\"))"),
 						func() any {
-							return xarStrContainsP(shOut, "((record (:cat)) (string-append cat \"!\"))")
+							return alAnd(
+								xarStrContainsP(shOut, "((record (:cat)) (string-append cat \"!\"))"),
+								func() any {
+									return alAnd(
+										xarStrContainsP(shOut, "(if-some ((x a) (string-append b)) (string-append x 1) 0)"),
+										func() any {
+											return alAnd(
+												xarStrContainsP(shOut, "(if-some (((string-append any) a)) (string-append 1 2) 0)"),
+												func() any {
+													return alAnd(
+														xarStrContainsP(shOut, "((record (:a :opt string-append)) (string-append 1 2))"),
+														func() any {
+															return alAnd(
+																xarStrContainsP(
+																	shOut,
+																	"(if-match (record (:a :opt string-append (lambda (x y) (+ x y)))) m (string-append 1 2) 0)",
+																),
+																func() any {
+																	return alAnd(
+																		xarStrContainsP(shAstS, "(string-append b)"),
+																		func() any {
+																			return alAnd(
+																				xarStrContainsP(shAstS, "(string-append x 1)"),
+																				func() any {
+																					return xarStrContainsP(shAstS, "(string-append 1 2)")
+																				},
+																			)
+																		},
+																	)
+																},
+															)
+														},
+													)
+												},
+											)
+										},
+									)
+								},
+							)
 						},
 					)
 				},
 			)
 		},
+	)
+	annSrc := "(def dq () (list '(1 2 . 3) `(1 ,(+ 2 3) . 6)))\n"
+	annForms := alTail(xarParseLisp(annSrc))
+	annOk := xarStAnnAllOk(annSrc, annForms, langs, "(1 2 . 3)")
+	vcSrc := "(def vc ((a i64) (b i64) (c i64)) -> bool (and (< a b c) (= a b c)))\n"
+	vcForms := alTail(xarParseLisp(vcSrc))
+	vcOk := alAnd(
+		xarHasAll(
+			xarStMRs(vcSrc, vcForms, "rust", nil),
+			"((a < b) && (b < c))",
+			"((a == b) && (b == c))",
+		),
+		func() any {
+			return alAnd(
+				xarHasAll(
+					xarStMRs(vcSrc, vcForms, "js", nil),
+					"((a < b) && (b < c))",
+					"((a === b) && (b === c))",
+				),
+				func() any {
+					return xarHasAll(
+						xarStMRs(vcSrc, vcForms, "ts", nil),
+						"((a < b) && (b < c))",
+						"((a === b) && (b === c))",
+					)
+				},
+			)
+		},
+	)
+	bdSrc := alCat("(def bd () -> str \"a", bytesByte(226), bytesByte(128), bytesByte(174), "b", bytesByte(226), bytesByte(129), bytesByte(166), "c", bytesByte(216), bytesByte(156), "d\")\n")
+	bdForms := alTail(xarParseLisp(bdSrc))
+	bdOk := alAnd(
+		xarHasAll(xarStMRs(bdSrc, bdForms, "rust", nil), "\\u{202e}", "\\u{2066}", "\\u{061c}"),
+		func() any {
+			return alAnd(
+				xarHasAll(xarStMRs(bdSrc, bdForms, "py", nil), "\\u202e", "\\u2066", "\\u061c"),
+				func() any {
+					return xarHasAll(xarStMRs(bdSrc, bdForms, "js", nil), "\\u202e", "\\u2066", "\\u061c")
+				},
+			)
+		},
+	)
+	swUSrc := "(type U (or i64 (? str)))\n"
+	swUOk := xarStrContainsP(
+		xarStMRs(swUSrc, alTail(xarParseLisp(swUSrc)), "swift", nil),
+		"typealias U = Any?",
 	)
 	cmpOk := alAnd(
 		alEq(alAt(cr1, 0), alSym("ok")),
@@ -3952,7 +4067,22 @@ func xarStRenderMalformed() any {
 							return alAnd(
 								alEqual(alHead(alAt(cr2, 1)), cf2),
 								func() any {
-									return alAnd(dpOk, func() any { return shOk })
+									return alAnd(
+										dpOk,
+										func() any {
+											return alAnd(
+												shOk,
+												func() any {
+													return alAnd(
+														annOk,
+														func() any {
+															return alAnd(vcOk, func() any { return alAnd(bdOk, func() any { return swUOk }) })
+														},
+													)
+												},
+											)
+										},
+									)
 								},
 							)
 						},

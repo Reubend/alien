@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 67 fns, 0 structs | 29 effectful]
+// [Alien pure view (ts) | 68 fns, 0 structs | 30 effectful]
 // effects: sys-exec=14
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
@@ -3513,6 +3513,33 @@ function xarStMalformedLangs(cname: string, src: string, forms: unknown, langs: 
   }
 }
 
+/** Verify `--annotate` succeeds and preserves `needle` across every target language in `langs`. */
+// local
+/** @caps !try */
+function xarStAnnAllOk(src: string, forms: unknown, langs: XarStrlist, needle: string): boolean {
+  if ((langs === null)) {
+    return true;
+  } else {
+    const l = head(langs);
+    const r = xaTry(
+      (() => {
+        if (al_equal(l, "compact")) {
+          const [o, _d, _s, _e, _ln] = xarRenderCompactSrc(src, forms, mapPut(new Map(), "annotate", true));
+          return o;
+        } else {
+          const [o, _d, _s, _e, _ln] = xarRenderProgramSrc(src, forms, l, true);
+          return o;
+        }
+      })
+    );
+    if ((al_eq(al_at(r, 0n), sym("ok")) && al_truthy(xarStrContainsP(al_at(r, 1n), needle)))) {
+      return xarStAnnAllOk(src, forms, tail(langs), needle);
+    } else {
+      return null;
+    }
+  }
+}
+
 /**
  * Verify malformed short forms and dotted AST lists never trigger stack overflow, Expected pair, or Runtime type error
  * in any of the 10 renderer targets (`py`, `js`, `ts`, `rust`, `go`, `erl`, `cpp`, `swift`, `kotlin`, `compact`).
@@ -3556,29 +3583,103 @@ export function xarStRenderMalformed(): unknown {
       )
     )
   );
-  const shSrc = ("(def f ((x (? i64))) -> i64 (if-some (string-append x) (+ string-append 1) 0))\n" + "(def g ((x (? str))) -> str (if-some (cat x) (string-append cat \"!\") (string-append \"a\" \"b\")))\n" + "(def h ((v any)) -> str (if-match (Some cat) v (string-append cat \"!\") (string-append \"a\" \"b\")))\n" + "(def r ((m any)) -> str (match m ((record (:cat)) (string-append cat \"!\")) (_ \"\")))\n");
+  const shSrc = ("(def f ((x (? i64))) -> i64 (if-some (string-append x) (+ string-append 1) 0))\n" + "(def g ((x (? str))) -> str (if-some (cat x) (string-append cat \"!\") (string-append \"a\" \"b\")))\n" + "(def h ((v any)) -> str (if-match (Some cat) v (string-append cat \"!\") (string-append \"a\" \"b\")))\n" + "(def r ((m any)) -> str (match m ((record (:cat)) (string-append cat \"!\")) (_ \"\")))\n" + "(def m1 ((a (? i64)) (b (? any))) -> i64 (if-some ((x a) (string-append b)) (string-append x 1) 0))\n" + "(def m2 ((a (? any))) -> i64 (if-some (((string-append any) a)) (string-append 1 2) 0))\n" + "(def m3 ((m any)) -> i64 (match m ((record (:a :opt string-append)) (string-append 1 2)) (_ 0)))\n" + "(def m4 ((m any)) -> i64 (if-match (record (:a :opt string-append (lambda (x y) (+ x y)))) m (string-append 1 2) 0))\n");
   const shForms = tail(xarParseLisp(shSrc));
   const shOut = xarCompactSrcRewrite(shSrc, shForms);
+  const shAstS = (() => {
+    const [o, _d, _s, _e, _ln] = xarRenderCompact(shForms, null, new Map());
+    return o;
+  })();
   const shOk = (
     al_truthy(xarStrContainsP(shOut, "(if-some (string-append x)"))
       ? (
         al_truthy(xarStrContainsP(shOut, "(if-some (cat x) (string-append cat \"!\") (cat \"a\" \"b\"))"))
           ? (
             al_truthy(xarStrContainsP(shOut, "(if-match (Some cat) v (string-append cat \"!\") (cat \"a\" \"b\"))"))
-              ? xarStrContainsP(shOut, "((record (:cat)) (string-append cat \"!\"))")
+              ? (
+                al_truthy(xarStrContainsP(shOut, "((record (:cat)) (string-append cat \"!\"))"))
+                  ? (
+                    al_truthy(xarStrContainsP(shOut, "(if-some ((x a) (string-append b)) (string-append x 1) 0)"))
+                      ? (
+                        al_truthy(xarStrContainsP(shOut, "(if-some (((string-append any) a)) (string-append 1 2) 0)"))
+                          ? (
+                            al_truthy(xarStrContainsP(shOut, "((record (:a :opt string-append)) (string-append 1 2))"))
+                              ? (
+                                al_truthy(xarStrContainsP(
+                                  shOut,
+                                  "(if-match (record (:a :opt string-append (lambda (x y) (+ x y)))) m (string-append 1 2) 0)"
+                                ))
+                                  ? (
+                                    al_truthy(xarStrContainsP(shAstS, "(string-append b)"))
+                                      ? (
+                                        al_truthy(xarStrContainsP(shAstS, "(string-append x 1)"))
+                                          ? xarStrContainsP(shAstS, "(string-append 1 2)")
+                                          : null
+                                      )
+                                      : null
+                                  )
+                                  : null
+                              )
+                              : null
+                          )
+                          : null
+                      )
+                      : null
+                  )
+                  : null
+              )
               : null
           )
           : null
       )
       : null
   );
+  const annSrc = "(def dq () (list '(1 2 . 3) `(1 ,(+ 2 3) . 6)))\n";
+  const annForms = tail(xarParseLisp(annSrc));
+  const annOk = xarStAnnAllOk(annSrc, annForms, langs, "(1 2 . 3)");
+  const vcSrc = "(def vc ((a i64) (b i64) (c i64)) -> bool (and (< a b c) (= a b c)))\n";
+  const vcForms = tail(xarParseLisp(vcSrc));
+  const vcOk = (
+    al_truthy(xarHasAll(xarStMRs(vcSrc, vcForms, "rust", null), "((a < b) && (b < c))", "((a == b) && (b == c))"))
+      ? (
+        al_truthy(xarHasAll(xarStMRs(vcSrc, vcForms, "js", null), "((a < b) && (b < c))", "((a === b) && (b === c))"))
+          ? xarHasAll(xarStMRs(vcSrc, vcForms, "ts", null), "((a < b) && (b < c))", "((a === b) && (b === c))")
+          : null
+      )
+      : null
+  );
+  const bdSrc = ("(def bd () -> str \"a" + bytesByte(226n) + bytesByte(128n) + bytesByte(174n) + "b" + bytesByte(226n) + bytesByte(129n) + bytesByte(166n) + "c" + bytesByte(216n) + bytesByte(156n) + "d\")\n");
+  const bdForms = tail(xarParseLisp(bdSrc));
+  const bdOk = (
+    al_truthy(xarHasAll(xarStMRs(bdSrc, bdForms, "rust", null), "\\u{202e}", "\\u{2066}", "\\u{061c}"))
+      ? (
+        al_truthy(xarHasAll(xarStMRs(bdSrc, bdForms, "py", null), "\\u202e", "\\u2066", "\\u061c"))
+          ? xarHasAll(xarStMRs(bdSrc, bdForms, "js", null), "\\u202e", "\\u2066", "\\u061c")
+          : null
+      )
+      : null
+  );
+  const swUSrc = "(type U (or i64 (? str)))\n";
+  const swUOk = xarStrContainsP(xarStMRs(swUSrc, tail(xarParseLisp(swUSrc)), "swift", null), "typealias U = Any?");
   const cmpOk = (
     al_eq(al_at(cr1, 0n), sym("ok"))
       ? (
         al_equal(head(al_at(cr1, 1n)), cf1)
           ? (
             al_eq(al_at(cr2, 0n), sym("ok"))
-              ? (al_equal(head(al_at(cr2, 1n)), cf2) ? (al_truthy(dpOk) ? shOk : null) : null)
+              ? (
+                al_equal(head(al_at(cr2, 1n)), cf2)
+                  ? (
+                    al_truthy(dpOk)
+                      ? (
+                        al_truthy(shOk)
+                          ? (al_truthy(annOk) ? (al_truthy(vcOk) ? (al_truthy(bdOk) ? swUOk : null) : null) : null)
+                          : null
+                      )
+                      : null
+                  )
+                  : null
+              )
               : null
           )
           : null

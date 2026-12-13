@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 107 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 108 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -167,7 +167,7 @@ function xarCompactPatBindList(pats, bound) {
   }
 }
 
-/** Record bindings introduced by `(record (:k) (:k pat) (:k :default e) &open rest)` field specs. */
+/** Record bindings introduced by `(record (:k) (:k pat) (:k :opt pat [dflt]) (:k :default e) &open rest)` field specs. */
 // local
 function xarCompactRecPatBind(fs, bound) {
   if ((!pairp(fs))) {
@@ -178,13 +178,20 @@ function xarCompactRecPatBind(fs, bound) {
       const ks = al_str(head(f));
       const isKw = (al_bool((al_len(ks) > 1n)) && al_bool((al_at(ks, 0n) === 58n)));
       const tail_2 = tail(f);
-      if ((al_truthy(isKw) &&
-        ((tail_2 === null) ||
-          (pairp(tail_2) &&
-            symbolp(head(tail_2)) &&
-            (!(head(tail_2) === null)) &&
-            al_equal(stringDowncase(al_str(head(tail_2))), ":default"))))) {
-        return mapPut(bound, stringDowncase(al_sub(ks, 1n, al_len(ks))), true);
+      const t0Low = (
+        (pairp(tail_2) && symbolp(head(tail_2)) && (!(head(tail_2) === null)))
+          ? stringDowncase(al_str(head(tail_2)))
+          : ""
+      );
+      if ((al_truthy(isKw) && ((tail_2 === null) || al_equal(t0Low, ":default")))) {
+        const pun = stringDowncase(al_sub(ks, 1n, al_len(ks)));
+        if ((al_equal(pun, "_") || al_equal(pun, "t") || al_equal(pun, "nil"))) {
+          return bound;
+        } else {
+          return mapPut(bound, pun, true);
+        }
+      } else if ((al_equal(t0Low, ":opt") && pairp(tail(tail_2)))) {
+        return xarCompactPatBind(head(tail(tail_2)), bound);
       } else if (pairp(tail_2)) {
         return xarCompactPatBind(head(tail_2), bound);
       } else {
@@ -480,6 +487,39 @@ function xarCompactLetAdtCtx(hd, args, bound, stbl, modCtx) {
   }
 }
 
+/** Compact single-binding `(x e)` or multi-binding `((x e) ((y T) e2) ...)` `if-some`/`when-some`/`if-let`/`when-let`. */
+// local
+function xarCompactSomeFormCtx(hd, bhn, args, bound, stbl, modCtx) {
+  const bnds = head(args);
+  const rest = tail(args);
+  const isIf = (al_equal(bhn, "if-some") || al_equal(bhn, "if-let"));
+  const [nbnds, bound2] = (
+  (symbolp(head(bnds)) && pairp(tail(bnds)))
+    ? (() => {
+      const rhs2 = xarCompactExprCtx(head(tail(bnds)), bound, stbl, modCtx);
+      return [cons(head(bnds), cons(rhs2, tail(tail(bnds)))), xarCompactBindLhs(head(bnds), bound)];
+    })()
+    : xarCompactLetstarBndsCtx(bnds, bound, stbl, modCtx, null)
+);
+  if ((al_truthy(isIf) && pairp(rest) && pairp(tail(rest)))) {
+    return cons(
+      hd,
+      cons(
+        nbnds,
+        cons(
+          xarCompactExprCtx(head(rest), bound2, stbl, modCtx),
+          cons(
+            xarCompactExprCtx(head(tail(rest)), bound, stbl, modCtx),
+            xarCompactExprListCtx(tail(tail(rest)), bound, stbl, modCtx, null)
+          )
+        )
+      )
+    );
+  } else {
+    return cons(hd, cons(nbnds, xarCompactExprListCtx(rest, bound2, stbl, modCtx, null)));
+  }
+}
+
 /**
  * Canonicalize an expression AST by rewriting long-form builtins (`defun`->`def`, `mv-let`->`bind`,
  * `string-append`->`cat`, etc.) while respecting lexical shadowing.
@@ -570,30 +610,8 @@ function xarCompactExprCtx(expr, bound, stbl, modCtx) {
           al_equal(bhn, "when-let")) &&
         pairp(args) &&
         pairp(head(args)) &&
-        pairp(tail(head(args))))) {
-        const bnd = head(args);
-        const lhs = head(bnd);
-        const rhs2 = xarCompactExprCtx(head(tail(bnd)), bound, stbl, modCtx);
-        const nbnd = cons(lhs, cons(rhs2, tail(tail(bnd))));
-        const bound2 = xarCompactBindLhs(lhs, bound);
-        const rest = tail(args);
-        if (((al_equal(bhn, "if-some") || al_equal(bhn, "if-let")) && pairp(rest) && pairp(tail(rest)))) {
-          return cons(
-            hd,
-            cons(
-              nbnd,
-              cons(
-                xarCompactExprCtx(head(rest), bound2, stbl, modCtx),
-                cons(
-                  xarCompactExprCtx(head(tail(rest)), bound, stbl, modCtx),
-                  xarCompactExprListCtx(tail(tail(rest)), bound, stbl, modCtx, null)
-                )
-              )
-            )
-          );
-        } else {
-          return cons(hd, cons(nbnd, xarCompactExprListCtx(rest, bound2, stbl, modCtx, null)));
-        }
+        al_truthy(xarProperListP(head(args))))) {
+        return xarCompactSomeFormCtx(hd, bhn, args, bound, stbl, modCtx);
       } else if (((al_equal(hn, "if-match") || al_equal(hn, "when-match")) && pairp(args) && pairp(tail(args)))) {
         const pat = head(args);
         const scrut2 = xarCompactExprCtx(head(tail(args)), bound, stbl, modCtx);
@@ -1644,7 +1662,7 @@ function xarCsCloseFrame(stk) {
       if ((al_eq(pk, sym("expr")) &&
         (al_at(par, 1n) >= 1n) &&
         (al_at(par, 5n) === null) &&
-        (!(al_truthy(xarCsMSymIn(fk, params, paramPair, bnd, bnds, bndsStar, pat, recField, recDef)))))) {
+        (!(al_truthy(xarCsMSymIn(fk, params, paramPair, bnd, bnds, bndsStar, someBnds, pat, recField, recDef)))))) {
         return rem;
       } else {
         const fextra0 = al_at(fr, 4n);
@@ -1661,11 +1679,11 @@ function xarCsCloseFrame(stk) {
           al_eq(fk, sym("bnds-star")) &&
           al_eq(al_at(fr, 5n), sym("atom-pair"))) ? sym("need-bnds") : ((al_eq(pk, sym("let-adt")) && al_eq(fk, sym("bnds-star"))) ? null : al_at(par, 5n)))));
         const pqq = al_at(par, 6n);
-        const nb = ((al_eq(fk, sym("params")) && (!(al_eq(pk, sym("bind"))))) ? fextra : ((al_eq(fk, sym("bnd")) && al_eq(pk, sym("bnds-star"))) ? fextra : ((al_eq(fk, sym("bnds-star")) &&
+        const nb = ((al_eq(fk, sym("params")) && (!(al_eq(pk, sym("bind"))))) ? fextra : ((al_eq(fk, sym("bnd")) && al_truthy(xarCsMSymIn(pk, bndsStar, someBnds))) ? fextra : ((al_eq(fk, sym("bnds-star")) &&
           al_eq(pk, sym("let-adt")) &&
           al_eq(al_at(fr, 5n), sym("atom-pair"))) ? pbound : ((al_truthy(xarCsMSymIn(fk, bnds, bndsStar)) &&
           al_truthy(xarCsMSymIn(pk, let_, parLet, letStar, letAdt, doWith))) ? fextra : ((al_eq(fk, sym("pat")) && al_eq(pk, sym("match-cl"))) ? fextra : pbound)))));
-        const ne = ((al_eq(fk, sym("params")) && al_eq(pk, sym("bind"))) ? fextra : ((al_eq(fk, sym("param-pair")) && al_truthy(xarCsMSymIn(pk, params, bnd))) ? fextra : ((al_eq(fk, sym("bnd")) && al_truthy(xarCsMSymIn(pk, bnds, bndsStar, ifSome, whenSome))) ? fextra : ((al_eq(fk, sym("pat")) && al_truthy(xarCsMSymIn(pk, pat, recField, ifMatch, whenMatch))) ? fextra : (((al_eq(fk, sym("rec-field")) || al_eq(fk, sym("rec-def"))) && al_eq(pk, sym("pat"))) ? fextra : pextra)))));
+        const ne = ((al_eq(fk, sym("params")) && al_eq(pk, sym("bind"))) ? fextra : ((al_eq(fk, sym("param-pair")) && al_truthy(xarCsMSymIn(pk, params, bnd))) ? fextra : ((al_eq(fk, sym("bnd")) && al_truthy(xarCsMSymIn(pk, bnds, bndsStar, someBnds))) ? fextra : ((al_eq(fk, sym("some-bnds")) && al_truthy(xarCsMSymIn(pk, ifSome, whenSome))) ? fextra : ((al_eq(fk, sym("pat")) && al_truthy(xarCsMSymIn(pk, pat, recField, ifMatch, whenMatch))) ? fextra : (((al_eq(fk, sym("rec-field")) || al_eq(fk, sym("rec-def"))) && al_eq(pk, sym("pat"))) ? fextra : pextra))))));
         return cons([pk, pidx, pq, nb, ne, pctx, pqq], tail(rem));
       }
     }
@@ -1690,12 +1708,14 @@ function xarCsPushOpen(stk, pending) {
     const fctx = al_at(fr, 5n);
     const fqq = al_at(fr, 6n);
     const [nfq, nqq] = xarCsApplyPending(pending, fq, fqq);
-    const child = (((!(pending === null)) && (nfq > 0n)) ? [sym("raw"), 0n, 1n, fbound, null, null, 0n] : (((pending === null) && al_eq(fk, sym("params"))) ? [sym("param-pair"), 0n, 1n, fbound, fextra, null, 0n] : (((pending === null) && (al_eq(fk, sym("bnds")) || al_eq(fk, sym("bnds-star")))) ? [sym("bnd"), 0n, 0n, fbound, fextra, null, 0n] : (((pending === null) && al_eq(fk, sym("bnd")) && (fidx === 0n)) ? [sym("param-pair"), 0n, 1n, fbound, fextra, null, 0n] : (((pending === null) && al_eq(fk, sym("pat")) && al_eq(fctx, sym("rec-pat")) && (fidx >= 1n)) ? [sym("rec-field"), 0n, 1n, fbound, fextra, null, 0n] : (((pending === null) && al_eq(fk, sym("rec-field")) && (fidx === 1n)) ? [sym("pat"), 0n, 1n, fbound, fextra, null, 0n] : (((pending === null) &&
+    const child = (((!(pending === null)) && (nfq > 0n)) ? [sym("raw"), 0n, 1n, fbound, null, null, 0n] : (((pending === null) && al_eq(fk, sym("params"))) ? [sym("param-pair"), 0n, 1n, fbound, fextra, null, 0n] : (((pending === null) && (al_eq(fk, sym("bnds")) || al_eq(fk, sym("bnds-star")))) ? [sym("bnd"), 0n, 0n, fbound, fextra, null, 0n] : (((pending === null) && al_eq(fk, sym("some-bnds")) && (!(al_eq(fctx, sym("single"))))) ? [sym("bnd"), 0n, 0n, fbound, fextra, null, 0n] : (((pending === null) && al_eq(fk, sym("bnd")) && (fidx === 0n)) ? [sym("param-pair"), 0n, 1n, fbound, fextra, null, 0n] : (((pending === null) && al_eq(fk, sym("pat")) && al_eq(fctx, sym("rec-pat")) && (fidx >= 1n)) ? [sym("rec-field"), 0n, 1n, fbound, fextra, null, 0n] : (((pending === null) &&
+      al_eq(fk, sym("rec-field")) &&
+      ((fidx === 1n) || ((fidx === 2n) && al_eq(fctx, sym("opt"))))) ? [sym("pat"), 0n, 1n, fbound, fextra, null, 0n] : (((pending === null) &&
       al_eq(fk, sym("pat")) &&
       (!(al_eq(fctx, sym("no-bind")))) &&
       (fidx >= 1n)) ? [sym("pat"), 0n, 1n, fbound, fextra, null, 0n] : ((nfq > 0n) ? [sym("raw"), 0n, 1n, fbound, null, null, 0n] : ((nqq > 0n) ? [sym("expr"), 0n, 0n, fbound, null, null, nqq] : ((al_eq(fk, sym("defun")) && (fidx === 1n)) ? [sym("raw"), 0n, 1n, fbound, null, null, 0n] : ((al_eq(fk, sym("pack-dyn")) && (fidx === 1n)) ? [sym("raw"), 0n, 1n, fbound, null, null, 0n] : (((al_eq(fk, sym("defun")) && (fidx === 2n)) ||
       (al_eq(fk, sym("lambda")) && (fidx === 1n)) ||
-      (al_eq(fk, sym("bind")) && (fidx === 1n))) ? [sym("params"), 0n, 1n, fbound, fbound, null, 0n] : (((al_eq(fk, sym("defun")) || al_eq(fk, sym("lambda"))) && al_eq(fctx, sym("ret-ty"))) ? [sym("raw"), 0n, 1n, fbound, null, null, 0n] : (((al_eq(fk, sym("let")) || al_eq(fk, sym("par-let"))) && (fidx === 1n)) ? [sym("bnds"), 0n, 1n, fbound, fbound, null, 0n] : ((al_eq(fk, sym("let*")) && (fidx === 1n)) ? [sym("bnds-star"), 0n, 1n, fbound, fbound, null, 0n] : ((al_eq(fk, sym("let-adt")) && ((fidx === 1n) || al_eq(fctx, sym("need-bnds")))) ? [sym("bnds-star"), 0n, 1n, fbound, fbound, null, 0n] : ((al_eq(fk, sym("do-with")) && (fidx === 2n)) ? [sym("bnds-star"), 0n, 1n, fbound, fbound, null, 0n] : (((al_eq(fk, sym("if-some")) || al_eq(fk, sym("when-some"))) && (fidx === 1n)) ? [sym("bnd"), 0n, 0n, fbound, fbound, null, 0n] : (((al_eq(fk, sym("if-match")) || al_eq(fk, sym("when-match"))) && (fidx === 1n)) ? [sym("pat"), 0n, 1n, fbound, fbound, null, 0n] : ((al_eq(fk, sym("case")) && (fidx >= 2n)) ? [sym("case-cl"), 0n, 0n, fbound, null, null, 0n] : ((al_eq(fk, sym("case-cl")) && (fidx === 0n)) ? [sym("raw"), 0n, 1n, fbound, null, null, 0n] : ((al_eq(fk, sym("match")) && (fidx >= 2n)) ? [sym("match-cl"), 0n, 0n, fbound, null, null, 0n] : ((al_eq(fk, sym("recv-match")) && (fidx >= 1n)) ? [sym("match-cl"), 0n, 0n, fbound, null, null, 0n] : ((al_eq(fk, sym("match-cl")) && (fidx === 0n)) ? [sym("pat"), 0n, 1n, fbound, fbound, null, 0n] : (() => {
+      (al_eq(fk, sym("bind")) && (fidx === 1n))) ? [sym("params"), 0n, 1n, fbound, fbound, null, 0n] : (((al_eq(fk, sym("defun")) || al_eq(fk, sym("lambda"))) && al_eq(fctx, sym("ret-ty"))) ? [sym("raw"), 0n, 1n, fbound, null, null, 0n] : (((al_eq(fk, sym("let")) || al_eq(fk, sym("par-let"))) && (fidx === 1n)) ? [sym("bnds"), 0n, 1n, fbound, fbound, null, 0n] : ((al_eq(fk, sym("let*")) && (fidx === 1n)) ? [sym("bnds-star"), 0n, 1n, fbound, fbound, null, 0n] : ((al_eq(fk, sym("let-adt")) && ((fidx === 1n) || al_eq(fctx, sym("need-bnds")))) ? [sym("bnds-star"), 0n, 1n, fbound, fbound, null, 0n] : ((al_eq(fk, sym("do-with")) && (fidx === 2n)) ? [sym("bnds-star"), 0n, 1n, fbound, fbound, null, 0n] : (((al_eq(fk, sym("if-some")) || al_eq(fk, sym("when-some"))) && (fidx === 1n)) ? [sym("some-bnds"), 0n, 0n, fbound, fbound, null, 0n] : (((al_eq(fk, sym("if-match")) || al_eq(fk, sym("when-match"))) && (fidx === 1n)) ? [sym("pat"), 0n, 1n, fbound, fbound, null, 0n] : ((al_eq(fk, sym("case")) && (fidx >= 2n)) ? [sym("case-cl"), 0n, 0n, fbound, null, null, 0n] : ((al_eq(fk, sym("case-cl")) && (fidx === 0n)) ? [sym("raw"), 0n, 1n, fbound, null, null, 0n] : ((al_eq(fk, sym("match")) && (fidx >= 2n)) ? [sym("match-cl"), 0n, 0n, fbound, null, null, 0n] : ((al_eq(fk, sym("recv-match")) && (fidx >= 1n)) ? [sym("match-cl"), 0n, 0n, fbound, null, null, 0n] : ((al_eq(fk, sym("match-cl")) && (fidx === 0n)) ? [sym("pat"), 0n, 1n, fbound, fbound, null, 0n] : (() => {
       const ebound = (
         ((al_eq(fk, sym("bind")) && (fidx >= 3n)) ||
           (al_eq(fk, sym("if-some")) && (fidx === 2n)) ||
@@ -1706,12 +1726,12 @@ function xarCsPushOpen(stk, pending) {
           : fbound
       );
       return [sym("expr"), 0n, 0n, ebound, null, null, 0n];
-    })()))))))))))))))))))))))));
+    })())))))))))))))))))))))))));
     return cons(child, stk);
   }
 }
 
-/** Update a `pat` or `rec-field` frame on one raw atom token (handling `:default` and record field puns). */
+/** Update a `pat` or `rec-field` frame on one raw atom token (handling `:opt`, `:default`, and record field puns). */
 // local
 function xarCsStepPatFrame(src, i, end, fr) {
   const fk = al_at(fr, 0n);
@@ -1724,17 +1744,30 @@ function xarCsStepPatFrame(src, i, end, fr) {
   if (al_eq(fk, sym("rec-field"))) {
     if ((fidx === 0n)) {
       const hn = xarCsDecodeSym(src, i, end);
-      const pun = (
-        ((al_len(hn) > 1n) && (al_at(hn, 0n) === 58n) && (!(al_equal(hn, ":default"))))
+      const pun0 = (
+        ((al_len(hn) > 1n) &&
+          (al_at(hn, 0n) === 58n) &&
+          (!(al_equal(hn, ":default"))) &&
+          (!(al_equal(hn, ":opt"))))
           ? al_sub(hn, 1n, al_len(hn))
           : null
+      );
+      const pun = (
+        ((pun0 === null) || al_equal(pun0, "_") || al_equal(pun0, "t") || al_equal(pun0, "nil"))
+          ? null
+          : pun0
       );
       return [fk, 1n, fq, fbound, fextra, pun, fqq];
     } else if (((fidx === 1n) && al_equal(xarCsDecodeSym(src, i, end), ":default"))) {
       return [sym("rec-def"), 2n, 0n, fbound, (stringp(fctx) ? mapPut(fextra, fctx, true) : fextra), null, 0n];
+    } else if (((fidx === 1n) && al_equal(xarCsDecodeSym(src, i, end), ":opt"))) {
+      return [fk, 2n, fq, fbound, fextra, sym("opt"), fqq];
     } else if ((fidx === 1n)) {
       const nm = xarCsBindableSym(src, i, end);
       return [fk, 2n, fq, fbound, ((nm === null) ? fextra : mapPut(fextra, nm, true)), null, fqq];
+    } else if (((fidx === 2n) && al_eq(fctx, sym("opt")))) {
+      const nm = xarCsBindableSym(src, i, end);
+      return [sym("rec-def"), 3n, 0n, fbound, ((nm === null) ? fextra : mapPut(fextra, nm, true)), null, 0n];
     } else if (((fidx === 2n) && al_equal(xarCsDecodeSym(src, i, end), ":default"))) {
       return [sym("rec-def"), 3n, 0n, fbound, fextra, null, 0n];
     } else {
@@ -1820,12 +1853,13 @@ function xarCsHandleAtom(src, i, end, n, topfns, stk, pending, spanStart, out) {
         } else {
           return [cons(xarCsBump(fr), rem), spanStart, out];
         }
-      } else if ((al_eq(fk, sym("bnd")) && (fidx === 0n))) {
+      } else if (((al_eq(fk, sym("bnd")) || al_eq(fk, sym("some-bnds"))) && (fidx === 0n))) {
         const nm = xarCsBindableSym(src, i, end);
+        const nctx = (al_eq(fk, sym("some-bnds")) ? sym("single") : fctx);
         if ((nm === null)) {
-          return [cons(xarCsBump(fr), rem), spanStart, out];
+          return [cons([fk, 1n, 0n, fbound, fextra, nctx, 0n], rem), spanStart, out];
         } else {
-          return [cons([fk, 1n, 0n, fbound, mapPut(fextra, nm, true), fctx, 0n], rem), spanStart, out];
+          return [cons([fk, 1n, 0n, fbound, mapPut(fextra, nm, true), nctx, 0n], rem), spanStart, out];
         }
       } else if (((al_eq(fk, sym("if-match")) || al_eq(fk, sym("when-match"))) && (fidx === 1n))) {
         const nm = xarCsBindableSym(src, i, end);

@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 170 fns, 0 structs | 7 effectful]
+# [Alien pure view (python) | 171 fns, 0 structs | 7 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -644,6 +644,22 @@ def xar_bad_byte_esc(c, lang):
     else:
         return ("\\udc" + xar_hex_nibble(((c >> 4) & 15)) + xar_hex_nibble((c & 15)))
 
+# Format a 2- or 3-byte UTF-8 bidi control sequence as a Rust `\u{XXXX}` or Py/JS/TS `\uXXXX` escape.
+# local
+def xar_bidi_esc(s: str, i: int, bk: int, lang: str) -> str:
+    c0 = al_at(s, i)
+    c1 = al_at(s, al_wrap((i + 1)))
+    cp = (
+        (al_wrap(((c0 & 31) << 6)) | (c1 & 63))
+        if al_num_eq(bk, 2)
+        else ((al_wrap(((c0 & 15) << 12)) | al_wrap(((c1 & 63) << 6))) | (al_at(s, al_wrap((i + 2))) & 63))
+    )
+    h = (xar_hex_nibble(((cp >> 12) & 15)) + xar_hex_nibble(((cp >> 8) & 15)) + xar_hex_nibble(((cp >> 4) & 15)) + xar_hex_nibble((cp & 15)))
+    if al_equal(lang, "rust"):
+        return ("\\u{" + h + "}")
+    else:
+        return ("\\u" + h)
+
 # SWAR fast-path scanning 4 bytes at a time with `0x80808080` to skip pure-ASCII spans in string literals.
 def xar_ascii_scan4(s, i, lim):
     if (i > lim):
@@ -692,11 +708,15 @@ def xar_fix_bytes_loop(s: str, i: int, n: int, seg: int, nul: int, lang: str, ac
         elif (c < 128):
             return xar_fix_bytes_loop(s, xar_find_non_ascii(s, al_wrap((i + 1)), nul), n, seg, nul, lang, acc)
         else:
-            k = xar_utf8_seq_len(s, i, n)
-            if (k > 0):
-                return xar_fix_bytes_loop(s, al_wrap((i + k)), n, seg, nul, lang, acc)
+            bk = xar_cpp_bidi_len(s, i, n)
+            if (bk > 0):
+                return xar_fix_bytes_loop(s, al_wrap((i + bk)), n, al_wrap((i + bk)), nul, lang, cons(xar_bidi_esc(s, i, bk, lang), xar_core_m_flush(s, seg, i, acc)))
             else:
-                return xar_fix_bytes_loop(s, al_wrap((i + 1)), n, al_wrap((i + 1)), nul, lang, cons(xar_bad_byte_esc(c, lang), xar_core_m_flush(s, seg, i, acc)))
+                k = xar_utf8_seq_len(s, i, n)
+                if (k > 0):
+                    return xar_fix_bytes_loop(s, al_wrap((i + k)), n, seg, nul, lang, acc)
+                else:
+                    return xar_fix_bytes_loop(s, al_wrap((i + 1)), n, al_wrap((i + 1)), nul, lang, cons(xar_bad_byte_esc(c, lang), xar_core_m_flush(s, seg, i, acc)))
 
 # Sanitize rendered target source so every non-UTF-8 byte becomes a valid host escape sequence and
 # zero raw NUL bytes remain.
@@ -874,13 +894,15 @@ def xar_t11_synth_def_p(form) -> bool:
 def xar_t11_src_view(form):
     if (not pairp(form)):
         return form
-    elif (al_truthy(xar_impl_form_p(form)) and (not (xar_impl_default_stub_lows(form) is None))):
+    elif (al_truthy(xar_proper_list_p(form)) and
+        al_truthy(xar_impl_form_p(form)) and
+        (not (xar_impl_default_stub_lows(form) is None))):
         return xar_t11_src_view_list(xar_filter(form, (lambda d: al_bool((not (al_truthy(xar_t11_marker_p(d)) or
             (pairp(d) and al_truthy(xar_np_def_p(d)) and al_truthy(xar_impl_member_stub_p(form, d)))))))), None)
     elif (symbolp(head(form)) and al_truthy(xar_t11_helper_op(str(head(form))))):
         op = xar_t11_helper_op(str(head(form)))
         args = xar_t11_src_view_list(tail(form), None)
-        if al_equal(op, "from"):
+        if (al_equal(op, "from") and pairp(args)):
             return head(args)
         elif (pairp(args) and
             pairp(head(args)) and
@@ -891,13 +913,15 @@ def xar_t11_src_view(form):
         else:
             return cons(string_to_symbol(op), args)
     else:
-        return xar_t11_src_view_list(xar_filter(form, (lambda d: al_bool((not al_truthy(xar_t11_marker_p(d)))))), None)
+        return xar_t11_src_view_list(form, None)
 
-# Map `xar-t11-src-view` over a proper list.
+# Map `xar-t11-src-view` over a proper or dotted list while dropping internal Wave-T11 markers.
 # local
 def xar_t11_src_view_list(xs, acc):
     if (not pairp(xs)):
-        return xar_rev_append(acc, xs)
+        return xar_rev_append(acc, xar_t11_src_view(xs))
+    elif al_truthy(xar_t11_marker_p(head(xs))):
+        return xar_t11_src_view_list(tail(xs), acc)
     else:
         return xar_t11_src_view_list(tail(xs), cons(xar_t11_src_view(head(xs)), acc))
 
