@@ -1637,9 +1637,13 @@ xa_be_x64_r1w_preserves_vk1_p(Ins, OkVal, OkI64, Gb, DecM) ->
                                 end of
                                     AlOr_2 when AlOr_2 =/= nil, AlOr_2 =/= false -> AlOr_2;
                                     _ ->
-                                        case case al_truthy(xa_be_x64_r1w_vk1_arg_p(A1, OkI64, Gb)) of
+                                        case case (Op =:= "l.mul") of
                                             true ->
-                                                xa_be_x64_r1w_imm32_p(A0);
+                                                case al_truthy(xa_be_x64_r1w_vk1_arg_p(A1, OkI64, Gb)) of
+                                                    true ->
+                                                        xa_be_x64_r1w_imm32_p(A0);
+                                                    false -> nil
+                                                end;
                                             false -> nil
                                         end of
                                             AlOr_3 when AlOr_3 =/= nil, AlOr_3 =/= false -> AlOr_3;
@@ -1674,7 +1678,8 @@ xa_be_x64_r1w_preserves_vk1_p(Ins, OkVal, OkI64, Gb, DecM) ->
         end
     end.
 
-%% Initialize optimistic greatest-fixpoint sets `(ok-val . ok-i64)` across `blocks[b..nb)` (excluding raw-spilled `i64`s).
+%% Initialize optimistic greatest-fixpoint sets `(ok-val . ok-i64)` across `blocks[b..nb)` (excluding raw-spilled `i64`s
+%% and BigInt `h.const` immediates outside 61-bit fixnum range, which lower to static `xbig_*` loads with `nfx = 1`).
 % local
 xa_be_x64_r1w_vk1_seed_insts(Insts, J, N, Vmap, LocMap, OkVal, OkI64) ->
     case (J >= N) of
@@ -1695,9 +1700,19 @@ xa_be_x64_r1w_vk1_seed_insts(Insts, J, N, Vmap, LocMap, OkVal, OkI64) ->
                 (Dt =:= "val") andalso
                 (((Op =:= "h.const") andalso
                         al_pairp(xa_air_inst_args(Ins)) andalso
-                        (xa_air_v_op_tag(al_car(xa_air_inst_args(Ins))) =:= 'imm-i')) orelse
+                        (xa_air_v_op_tag(al_car(xa_air_inst_args(Ins))) =:= 'imm-i') andalso
+                        al_truthy(begin
+                            K = xa_air_v_op_arg1(al_car(xa_air_inst_args(Ins))),
+                            case is_number(K) of
+                                true ->
+                                    case (not is_float(K)) of true -> xa_be_x64_fixnum_fits(K); false -> nil end;
+                                false -> nil
+                            end
+                        end)) orelse
                     (Op =:= "l.fix.word") orelse
-                    (Op =:= "l.select"))) of
+                    (Op =:= "l.select") orelse
+                    (Op =:= "h.refine") orelse
+                    (Op =:= "l.copy"))) of
                 true -> al_put(OkVal, D0, true);
                 false -> OkVal
             end,
@@ -1791,7 +1806,18 @@ xa_be_x64_r1w_vk1_insts(Insts, J, N, Gb, Vmap, LocMap, RawRegs, DecM, OkVal, OkI
                                 true -> OkVal;
                                 false -> maps:remove(D0, OkVal)
                             end;
-                            false -> maps:remove(D0, OkVal)
+                            false -> case ((Op =:= "h.refine") orelse (Op =:= "l.copy")) of
+                                true -> case ((is_list(As) andalso As =/= []) andalso
+                                    (xa_air_v_op_tag(al_car(As)) =:= var) andalso
+                                    al_truthy(begin
+                                        V0 = xa_air_v_op_arg1(al_car(As)),
+                                        (maps:is_key(V0, OkVal) orelse maps:is_key(V0, Gb))
+                                    end)) of
+                                    true -> OkVal;
+                                    false -> maps:remove(D0, OkVal)
+                                end;
+                                false -> maps:remove(D0, OkVal)
+                            end
                         end
                     end
                 end
@@ -2149,24 +2175,66 @@ xa_be_x64_r1w_strip_blks(Blocks, B, Nb, Tm0, OkI64, GIn, Acc, Chg) ->
             )
     end.
 
-%% Propagate `val`-param taint through `l.val.bits` and `i64` ops in `insts[j..n)` into `tm`.
-%% Skips memory loads (`l.load`/`l.loadx`, which never propagate index low-bits) and `aux.fx`-proving ops.
+%% Propagate `val`-param taint through `val` select/refine/copy/tag0-fixword and `i64` ops in `insts[j..n)` into
+%% `(vtm . tm)`. Skips memory loads (`l.load`/`l.loadx`, which never propagate index low-bits) and `aux.fx`-proving ops.
 xa_be_x64_r1w_pt_insts(Insts, J, N, Vtm, Tm) ->
     case (J >= N) of
-        true -> Tm;
+        true -> al_cons(Vtm, Tm);
         false ->
             Ins = al_at(Insts, J),
             Ds = xa_air_inst_dsts(Ins),
             Op = al_str(xa_air_inst_op(Ins)),
             As = xa_air_inst_args(Ins),
-            TaintP = case (is_list(Ds) andalso Ds =/= []) of
+            D0 = case (is_list(Ds) andalso Ds =/= []) of
+                true -> xa_air_v_dst_name(al_car(Ds));
+                false -> nil
+            end,
+            Dty = case (is_list(Ds) andalso Ds =/= []) of
+                true -> al_str(xa_air_v_dst_type(al_car(Ds)));
+                false -> ""
+            end,
+            VtaintP = case (not (D0 =:= nil orelse D0 =:= [])) of
                 true ->
-                    case (al_str(xa_air_v_dst_type(al_car(Ds))) =:= "i64") of
+                    case (Dty =:= "val") of
+                        true ->
+                            case ((Op =:= "l.select") andalso (xa_list_len(As) >= 3)) of
+                                true -> case xa_air_l_r1w_tainted_op_p(al_nth(1, As), Vtm) of
+                                    AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
+                                    _ ->
+                                        xa_air_l_r1w_tainted_op_p(al_nth(2, As), Vtm)
+                                end;
+                                false -> case ((Op =:= "h.refine") orelse (Op =:= "l.copy")) of
+                                    true -> case (is_list(As) andalso As =/= []) of
+                                        true ->
+                                            xa_air_l_r1w_tainted_op_p(al_car(As), Vtm);
+                                        false -> nil
+                                    end;
+                                    false -> case ((Op =:= "l.fix.word") andalso al_truthy(xa_air_v_has_attr_p(xa_air_inst_attrs(Ins), "tag0"))) of
+                                        true -> case (is_list(As) andalso As =/= []) of
+                                            true ->
+                                                xa_air_l_r1w_tainted_op_p(al_car(As), Tm);
+                                            false -> nil
+                                        end;
+                                        false -> nil
+                                    end
+                                end
+                            end;
+                        false -> nil
+                    end;
+                false -> nil
+            end,
+            Vtm1 = case al_truthy(VtaintP) of
+                true -> al_put(Vtm, D0, true);
+                false -> Vtm
+            end,
+            TaintP = case (not (D0 =:= nil orelse D0 =:= [])) of
+                true ->
+                    case (Dty =:= "i64") of
                         true ->
                             case (Op =:= "l.val.bits") of
                                 true -> ((is_list(As) andalso As =/= []) andalso
                                     (xa_air_v_op_tag(al_car(As)) =:= var) andalso
-                                    maps:is_key(xa_air_v_op_arg1(al_car(As)), Vtm));
+                                    maps:is_key(xa_air_v_op_arg1(al_car(As)), Vtm1));
                                 false -> case al_truthy(xa_be_x64_r1w_clears_x64_p(Ins)) of
                                     true -> nil;
                                     false -> case ((Op =:= "l.load") orelse (Op =:= "l.loadx")) of
@@ -2186,9 +2254,9 @@ xa_be_x64_r1w_pt_insts(Insts, J, N, Vtm, Tm) ->
                 Insts,
                 al_wrap((J + 1)),
                 N,
-                Vtm,
+                Vtm1,
                 case al_truthy(TaintP) of
-                    true -> al_put(Tm, xa_air_v_dst_name(al_car(Ds)), true);
+                    true -> al_put(Tm, D0, true);
                     false -> Tm
                 end
             )
@@ -2249,13 +2317,15 @@ xa_be_x64_r1w_pt_blks(Blocks, B, Nb, Fn, Vtm, Tm) ->
         false ->
             Blk = al_at(Blocks, B),
             Insts = xa_air_blk_insts(Blk),
-            Tm1 = xa_be_x64_r1w_pt_insts(Insts, 0, al_len(Insts), Vtm, Tm),
+            Ri = xa_be_x64_r1w_pt_insts(Insts, 0, al_len(Insts), Vtm, Tm),
+            Vtm1 = al_car(Ri),
+            Tm1 = al_cdr(Ri),
             Term = xa_air_blk_term(Blk),
             case (not (Term =:= nil orelse Term =:= [])) of
                 true ->
-                    R = xa_be_x64_r1w_pt_edges(xa_air_term_args(Term), Fn, Vtm, Tm1),
+                    R = xa_be_x64_r1w_pt_edges(xa_air_term_args(Term), Fn, Vtm1, Tm1),
                     xa_be_x64_r1w_pt_blks(Blocks, al_wrap((B + 1)), Nb, Fn, al_car(R), al_cdr(R));
-                false -> xa_be_x64_r1w_pt_blks(Blocks, al_wrap((B + 1)), Nb, Fn, Vtm, Tm1)
+                false -> xa_be_x64_r1w_pt_blks(Blocks, al_wrap((B + 1)), Nb, Fn, Vtm1, Tm1)
             end
     end.
 

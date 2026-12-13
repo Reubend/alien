@@ -1828,7 +1828,12 @@ func xaBeX64R1wPreservesVk1P(ins any, okVal any, okI64 any, gb any, decM any) an
 					alAnd(xaBeX64R1wVk1ArgP(a0, okI64, gb), func() any { return xaBeX64R1wImm32P(a1) }),
 					func() any {
 						return alOr(
-							alAnd(xaBeX64R1wVk1ArgP(a1, okI64, gb), func() any { return xaBeX64R1wImm32P(a0) }),
+							alAnd(
+								alEqual(op, "l.mul"),
+								func() any {
+									return alAnd(xaBeX64R1wVk1ArgP(a1, okI64, gb), func() any { return xaBeX64R1wImm32P(a0) })
+								},
+							),
 							func() any {
 								return alOr(
 									alAnd(
@@ -1864,7 +1869,8 @@ func xaBeX64R1wPreservesVk1P(ins any, okVal any, okI64 any, gb any, decM any) an
 	}
 }
 
-// Initialize optimistic greatest-fixpoint sets `(ok-val . ok-i64)` across `blocks[b..nb)` (excluding raw-spilled `i64`s).
+// Initialize optimistic greatest-fixpoint sets `(ok-val . ok-i64)` across `blocks[b..nb)` (excluding raw-spilled `i64`s
+// and BigInt `h.const` immediates outside 61-bit fixnum range, which lower to static `xbig_*` loads with `nfx = 1`).
 // local
 func xaBeX64R1wVk1SeedInsts(insts any, j any, n any, vmap any, locMap any, okVal any, okI64 any) any {
 	if (j >= n) {
@@ -1880,9 +1886,20 @@ func xaBeX64R1wVk1SeedInsts(insts any, j any, n any, vmap any, locMap any, okVal
 				alEqual(dt, "val") &&
 				((alEqual(op, "h.const") &&
 						pairp(xaAirInstArgs(ins)) &&
-						alEq(xaAirVOpTag(alHead(xaAirInstArgs(ins))), alSym("imm-i"))) ||
+						alEq(xaAirVOpTag(alHead(xaAirInstArgs(ins))), alSym("imm-i")) &&
+						alTruthy(func() any {
+							k := xaAirVOpArg1(alHead(xaAirInstArgs(ins)))
+							return alAnd(
+								numberp(k),
+								func() any {
+									return alAnd((!f64p(k)), func() any { return xaBeX64FixnumFits(k) })
+								},
+							)
+						}())) ||
 					alEqual(op, "l.fix.word") ||
-					alEqual(op, "l.select"))) {
+					alEqual(op, "l.select") ||
+					alEqual(op, "h.refine") ||
+					alEqual(op, "l.copy"))) {
 				return alPut(okVal, d0, true)
 			} else {
 				return okVal
@@ -1958,6 +1975,17 @@ func xaBeX64R1wVk1Insts(insts any, j any, n any, gb any, vmap any, locMap any, r
 					alTruthy(func() any {
 						v2 := xaAirVOpArg1(a2)
 						return (alHas(okVal, v2) || alHas(gb, v2))
+					}())) {
+					return okVal
+				} else {
+					return alDel(okVal, d0)
+				}
+			} else if (alEqual(op, "h.refine") || alEqual(op, "l.copy")) {
+				if (pairp(as) &&
+					alEq(xaAirVOpTag(alHead(as)), alSym("var")) &&
+					alTruthy(func() any {
+						v0 := xaAirVOpArg1(alHead(as))
+						return (alHas(okVal, v0) || alHas(gb, v0))
 					}())) {
 					return okVal
 				} else {
@@ -2336,27 +2364,56 @@ func xaBeX64R1wStripBlks(blocks any, b any, nb any, tm0 any, okI64 any, gIn any,
 	}
 }
 
-// Propagate `val`-param taint through `l.val.bits` and `i64` ops in `insts[j..n)` into `tm`.
-// Skips memory loads (`l.load`/`l.loadx`, which never propagate index low-bits) and `aux.fx`-proving ops.
+// Propagate `val`-param taint through `val` select/refine/copy/tag0-fixword and `i64` ops in `insts[j..n)` into
+// `(vtm . tm)`. Skips memory loads (`l.load`/`l.loadx`, which never propagate index low-bits) and `aux.fx`-proving ops.
 func xaBeX64R1wPtInsts(insts any, j any, n any, vtm any, tm any) any {
 	if (j >= n) {
-		return tm
+		return alCons(vtm, tm)
 	} else {
 		ins := alVecRef(insts, j)
 		ds := xaAirInstDsts(ins)
 		op := alStr(xaAirInstOp(ins))
 		as := xaAirInstArgs(ins)
-		taintP := alAnd(
-			pairp(ds),
+		d0 := func() any { if pairp(ds) { return xaAirVDstName(alHead(ds)) }; return nil }()
+		dty := func() any { if pairp(ds) { return alStr(xaAirVDstType(alHead(ds))) }; return "" }()
+		vtaintP := alAnd(
+			(!(d0 == nil)),
 			func() any {
 				return alAnd(
-					alEqual(alStr(xaAirVDstType(alHead(ds))), "i64"),
+					alEqual(dty, "val"),
+					func() any {
+						return func() any {
+							if (alEqual(op, "l.select") && (xaListLen(as) >= 3)) {
+								return alOr(
+									xaAirLR1wTaintedOpP(nth(1, as), vtm),
+									func() any {
+										return xaAirLR1wTaintedOpP(nth(2, as), vtm)
+									},
+								)
+							} else if (alEqual(op, "h.refine") || alEqual(op, "l.copy")) {
+								return alAnd(pairp(as), func() any { return xaAirLR1wTaintedOpP(alHead(as), vtm) })
+							} else if (alEqual(op, "l.fix.word") && alTruthy(xaAirVHasAttrP(xaAirInstAttrs(ins), "tag0"))) {
+								return alAnd(pairp(as), func() any { return xaAirLR1wTaintedOpP(alHead(as), tm) })
+							} else {
+								return nil
+							}
+						}()
+					},
+				)
+			},
+		)
+		vtm1 := func() any { if alTruthy(vtaintP) { return alPut(vtm, d0, true) }; return vtm }()
+		taintP := alAnd(
+			(!(d0 == nil)),
+			func() any {
+				return alAnd(
+					alEqual(dty, "i64"),
 					func() any {
 						return func() any {
 							if alEqual(op, "l.val.bits") {
 								return (pairp(as) &&
 									alEq(xaAirVOpTag(alHead(as)), alSym("var")) &&
-									alHas(vtm, xaAirVOpArg1(alHead(as))))
+									alHas(vtm1, xaAirVOpArg1(alHead(as))))
 							} else if alTruthy(xaBeX64R1wClearsX64P(ins)) {
 								return nil
 							} else if (alEqual(op, "l.load") || alEqual(op, "l.loadx")) {
@@ -2375,8 +2432,8 @@ func xaBeX64R1wPtInsts(insts any, j any, n any, vtm any, tm any) any {
 			insts,
 			alWrap((j + 1)),
 			n,
-			vtm,
-			func() any { if alTruthy(taintP) { return alPut(tm, xaAirVDstName(alHead(ds)), true) }; return tm }(),
+			vtm1,
+			func() any { if alTruthy(taintP) { return alPut(tm, d0, true) }; return tm }(),
 		)
 	}
 }
@@ -2431,13 +2488,15 @@ func xaBeX64R1wPtBlks(blocks any, b any, nb any, fn any, vtm any, tm any) any {
 	} else {
 		blk := alVecRef(blocks, b)
 		insts := xaAirBlkInsts(blk)
-		tm1 := xaBeX64R1wPtInsts(insts, 0, alLen(insts), vtm, tm)
+		ri := xaBeX64R1wPtInsts(insts, 0, alLen(insts), vtm, tm)
+		vtm1 := alHead(ri)
+		tm1 := alTail(ri)
 		term := xaAirBlkTerm(blk)
 		if (!(term == nil)) {
-			r := xaBeX64R1wPtEdges(xaAirTermArgs(term), fn, vtm, tm1)
+			r := xaBeX64R1wPtEdges(xaAirTermArgs(term), fn, vtm1, tm1)
 			return xaBeX64R1wPtBlks(blocks, alWrap((b + 1)), nb, fn, alHead(r), alTail(r))
 		} else {
-			return xaBeX64R1wPtBlks(blocks, alWrap((b + 1)), nb, fn, vtm, tm1)
+			return xaBeX64R1wPtBlks(blocks, alWrap((b + 1)), nb, fn, vtm1, tm1)
 		}
 	}
 }

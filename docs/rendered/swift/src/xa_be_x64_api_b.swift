@@ -1541,7 +1541,7 @@ private func xaBeX64R1wPreservesVk1P(_ ins: Any?, _ okVal: Any?, _ okI64: Any?, 
         let a1 = nth(1, `as`)
         return (((xaBeX64R1wVk1ArgP(a0, okI64, gb)) != nil && (xaBeX64R1wVk1ArgP(a1, okI64, gb)) != nil) ||
             ((xaBeX64R1wVk1ArgP(a0, okI64, gb)) != nil && xaBeX64R1wImm32P(a1) != nil) ||
-            ((xaBeX64R1wVk1ArgP(a1, okI64, gb)) != nil && xaBeX64R1wImm32P(a0) != nil) ||
+            (op == "l.mul" && (xaBeX64R1wVk1ArgP(a1, okI64, gb)) != nil && xaBeX64R1wImm32P(a0) != nil) ||
             ((xaBeX64R1wVk1ArgP(a0, okI64, gb)) != nil &&
                 xaAirVOpTag(a1) == "var" &&
                 (decM.index(forKey: xaAirVOpArg1(a1)) != nil)) ||
@@ -1556,7 +1556,8 @@ private func xaBeX64R1wPreservesVk1P(_ ins: Any?, _ okVal: Any?, _ okI64: Any?, 
     }
 }
 
-/// Initialize optimistic greatest-fixpoint sets `(ok-val . ok-i64)` across `blocks[b..nb)` (excluding raw-spilled `i64`s).
+/// Initialize optimistic greatest-fixpoint sets `(ok-val . ok-i64)` across `blocks[b..nb)` (excluding raw-spilled `i64`s
+/// and BigInt `h.const` immediates outside 61-bit fixnum range, which lower to static `xbig_*` loads with `nfx = 1`).
 private func xaBeX64R1wVk1SeedInsts(_ insts: Any?, _ j: Any?, _ n: Any?, _ vmap: Any?, _ locMap: Any?, _ okVal: Any?, _ okI64: Any?) -> Any? {
     if j >= n {
         return (okVal, okI64)
@@ -1569,9 +1570,17 @@ private func xaBeX64R1wVk1SeedInsts(_ insts: Any?, _ j: Any?, _ n: Any?, _ vmap:
         let ov1 = ({
             if (d0 != nil &&
                 dt == "val" &&
-                ((op == "h.const" && pairp(xaAirInstArgs(ins)) && xaAirVOpTag(xaAirInstArgs(ins).0) == "imm-i") ||
+                ((op == "h.const" &&
+                        pairp(xaAirInstArgs(ins)) &&
+                        xaAirVOpTag(xaAirInstArgs(ins).0) == "imm-i" &&
+                        ({
+                            let k = xaAirVOpArg1(xaAirInstArgs(ins).0)
+                            return (numberp(k) && !f64p(k) && xaBeX64FixnumFits(k) != nil)
+                        }()) != nil) ||
                     op == "l.fix.word" ||
-                    op == "l.select")) {
+                    op == "l.select" ||
+                    op == "h.refine" ||
+                    op == "l.copy")) {
                 return okVal.merging([d0: true]) { _, new in new }
             } else {
                 return okVal
@@ -1644,6 +1653,17 @@ private func xaBeX64R1wVk1Insts(_ insts: Any?, _ j: Any?, _ n: Any?, _ gb: Any?,
                     ({
                         let v2 = xaAirVOpArg1(a2)
                         return ((okVal.index(forKey: v2) != nil) || (gb.index(forKey: v2) != nil))
+                    }())) {
+                    return okVal
+                } else {
+                    return okVal.filter { $0.key != d0 }
+                }
+            } else if (op == "h.refine" || op == "l.copy") {
+                if (pairp(`as`) &&
+                    xaAirVOpTag(`as`.0) == "var" &&
+                    ({
+                        let v0 = xaAirVOpArg1(`as`.0)
+                        return ((okVal.index(forKey: v0) != nil) || (gb.index(forKey: v0) != nil))
                     }())) {
                     return okVal
                 } else {
@@ -1961,23 +1981,40 @@ private func xaBeX64R1wStripBlks(_ blocks: Any?, _ b: Any?, _ nb: Any?, _ tm0: A
     }
 }
 
-/// Propagate `val`-param taint through `l.val.bits` and `i64` ops in `insts[j..n)` into `tm`.
-/// Skips memory loads (`l.load`/`l.loadx`, which never propagate index low-bits) and `aux.fx`-proving ops.
+/// Propagate `val`-param taint through `val` select/refine/copy/tag0-fixword and `i64` ops in `insts[j..n)` into
+/// `(vtm . tm)`. Skips memory loads (`l.load`/`l.loadx`, which never propagate index low-bits) and `aux.fx`-proving ops.
 func xaBeX64R1wPtInsts(_ insts: Any?, _ j: Any?, _ n: Any?, _ vtm: Any?, _ tm: Any?) -> Any? {
     if j >= n {
-        return tm
+        return (vtm, tm)
     } else {
         let ins = insts[j]
         let ds = xaAirInstDsts(ins)
         let op = String(xaAirInstOp(ins))
         let `as` = xaAirInstArgs(ins)
-        let taintP = (pairp(ds) &&
-            String(xaAirVDstType(ds.0)) == "i64" &&
+        let d0 = (pairp(ds) ? xaAirVDstName(ds.0) : nil)
+        let dty = (pairp(ds) ? String(xaAirVDstType(ds.0)) : "")
+        let vtaintP = (d0 != nil &&
+            dty == "val" &&
+            ({
+                if (op == "l.select" && xaListLen(`as`) >= 3) {
+                    return ((xaAirLR1wTaintedOpP(nth(1, `as`), vtm)) != nil ||
+                        (xaAirLR1wTaintedOpP(nth(2, `as`), vtm)) != nil)
+                } else if (op == "h.refine" || op == "l.copy") {
+                    return (pairp(`as`) && (xaAirLR1wTaintedOpP(`as`.0, vtm)) != nil)
+                } else if (op == "l.fix.word" && (xaAirVHasAttrP(xaAirInstAttrs(ins), "tag0")) != nil) {
+                    return (pairp(`as`) && (xaAirLR1wTaintedOpP(`as`.0, tm)) != nil)
+                } else {
+                    return nil
+                }
+            }()) != nil)
+        let vtm1 = (vtaintP != nil ? vtm.merging([d0: true]) { _, new in new } : vtm)
+        let taintP = (d0 != nil &&
+            dty == "i64" &&
             ({
                 if op == "l.val.bits" {
                     return (pairp(`as`) &&
                         xaAirVOpTag(`as`.0) == "var" &&
-                        (vtm.index(forKey: xaAirVOpArg1(`as`.0)) != nil))
+                        (vtm1.index(forKey: xaAirVOpArg1(`as`.0)) != nil))
                 } else if xaBeX64R1wClearsX64P(ins) != nil {
                     return nil
                 } else if (op == "l.load" || op == "l.loadx") {
@@ -1992,8 +2029,8 @@ func xaBeX64R1wPtInsts(_ insts: Any?, _ j: Any?, _ n: Any?, _ vtm: Any?, _ tm: A
             insts,
             j + 1,
             n,
-            vtm,
-            (taintP != nil ? tm.merging([xaAirVDstName(ds.0): true]) { _, new in new } : tm)
+            vtm1,
+            (taintP != nil ? tm.merging([d0: true]) { _, new in new } : tm)
         )
     }
 }
@@ -2048,13 +2085,15 @@ func xaBeX64R1wPtBlks(_ blocks: Any?, _ b: Any?, _ nb: Any?, _ fn: Any?, _ vtm: 
     } else {
         let blk = blocks[b]
         let insts = xaAirBlkInsts(blk)
-        let tm1 = xaBeX64R1wPtInsts(insts, 0, Int64(insts.count), vtm, tm)
+        let ri = xaBeX64R1wPtInsts(insts, 0, Int64(insts.count), vtm, tm)
+        let vtm1 = ri.0
+        let tm1 = ri.1
         let term = xaAirBlkTerm(blk)
         if term != nil {
-            let r = xaBeX64R1wPtEdges(xaAirTermArgs(term), fn, vtm, tm1)
+            let r = xaBeX64R1wPtEdges(xaAirTermArgs(term), fn, vtm1, tm1)
             return xaBeX64R1wPtBlks(blocks, b + 1, nb, fn, r.0, r.1)
         } else {
-            return xaBeX64R1wPtBlks(blocks, b + 1, nb, fn, vtm, tm1)
+            return xaBeX64R1wPtBlks(blocks, b + 1, nb, fn, vtm1, tm1)
         }
     }
 }

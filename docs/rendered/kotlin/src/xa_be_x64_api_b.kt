@@ -1670,7 +1670,7 @@ private fun xaBeX64R1wPreservesVk1P(ins: Any?, okVal: Any?, okI64: Any?, gb: Any
             val a1 = nth(1L, `as`)
             return (((xaBeX64R1wVk1ArgP(a0, okI64, gb)) != null && (xaBeX64R1wVk1ArgP(a1, okI64, gb)) != null) ||
                 ((xaBeX64R1wVk1ArgP(a0, okI64, gb)) != null && xaBeX64R1wImm32P(a1) != null) ||
-                ((xaBeX64R1wVk1ArgP(a1, okI64, gb)) != null && xaBeX64R1wImm32P(a0) != null) ||
+                (op == "l.mul" && (xaBeX64R1wVk1ArgP(a1, okI64, gb)) != null && xaBeX64R1wImm32P(a0) != null) ||
                 ((xaBeX64R1wVk1ArgP(a0, okI64, gb)) != null &&
                     xaAirVOpTag(a1) == "var" &&
                     decM.containsKey(xaAirVOpArg1(a1))) ||
@@ -1688,7 +1688,8 @@ private fun xaBeX64R1wPreservesVk1P(ins: Any?, okVal: Any?, okI64: Any?, gb: Any
     }
 }
 
-// Initialize optimistic greatest-fixpoint sets `(ok-val . ok-i64)` across `blocks[b..nb)` (excluding raw-spilled `i64`s).
+// Initialize optimistic greatest-fixpoint sets `(ok-val . ok-i64)` across `blocks[b..nb)` (excluding raw-spilled `i64`s
+// and BigInt `h.const` immediates outside 61-bit fixnum range, which lower to static `xbig_*` loads with `nfx = 1`).
 private fun xaBeX64R1wVk1SeedInsts(insts: Any?, j: Any?, n: Any?, vmap: Any?, locMap: Any?, okVal: Any?, okI64: Any?): Any? {
     if (j >= n) {
         return Pair(okVal, okI64)
@@ -1703,9 +1704,15 @@ private fun xaBeX64R1wVk1SeedInsts(insts: Any?, j: Any?, n: Any?, vmap: Any?, lo
                 dt == "val" &&
                 ((op == "h.const" &&
                         pairp(xaAirInstArgs(ins)) &&
-                        xaAirVOpTag(xaAirInstArgs(ins).first) == "imm-i") ||
+                        xaAirVOpTag(xaAirInstArgs(ins).first) == "imm-i" &&
+                        (run {
+                            val k = xaAirVOpArg1(xaAirInstArgs(ins).first)
+                            (numberp(k) && !f64p(k) && xaBeX64FixnumFits(k) != null)
+                        }) != null) ||
                     op == "l.fix.word" ||
-                    op == "l.select")) {
+                    op == "l.select" ||
+                    op == "h.refine" ||
+                    op == "l.copy")) {
                 (okVal + (d0 to true))
             } else {
                 okVal
@@ -1782,6 +1789,18 @@ private fun xaBeX64R1wVk1Insts(insts: Any?, j: Any?, n: Any?, gb: Any?, vmap: An
                         run {
                             val v2 = xaAirVOpArg1(a2)
                             (okVal.containsKey(v2) || gb.containsKey(v2))
+                        }) {
+                        okVal
+                    } else {
+                        (okVal - d0)
+                    }
+                }
+                (op == "h.refine" || op == "l.copy") -> {
+                    if (pairp(`as`) &&
+                        xaAirVOpTag(`as`.first) == "var" &&
+                        run {
+                            val v0 = xaAirVOpArg1(`as`.first)
+                            (okVal.containsKey(v0) || gb.containsKey(v0))
                         }) {
                         okVal
                     } else {
@@ -2138,22 +2157,44 @@ private fun xaBeX64R1wStripBlks(blocks: Any?, b: Any?, nb: Any?, tm0: Any?, okI6
     }
 }
 
-// Propagate `val`-param taint through `l.val.bits` and `i64` ops in `insts[j..n)` into `tm`.
-// Skips memory loads (`l.load`/`l.loadx`, which never propagate index low-bits) and `aux.fx`-proving ops.
+// Propagate `val`-param taint through `val` select/refine/copy/tag0-fixword and `i64` ops in `insts[j..n)` into
+// `(vtm . tm)`. Skips memory loads (`l.load`/`l.loadx`, which never propagate index low-bits) and `aux.fx`-proving ops.
 fun xaBeX64R1wPtInsts(insts: Any?, j: Any?, n: Any?, vtm: Any?, tm: Any?): Any? {
     if (j >= n) {
-        return tm
+        return Pair(vtm, tm)
     } else {
         val ins = insts[j.toInt()]
         val ds = xaAirInstDsts(ins)
         val op = xaAirInstOp(ins).toString()
         val `as` = xaAirInstArgs(ins)
-        val taintP = (pairp(ds) &&
-            xaAirVDstType(ds.first).toString() == "i64" &&
+        val d0 = if (pairp(ds)) xaAirVDstName(ds.first) else null
+        val dty = if (pairp(ds)) xaAirVDstType(ds.first).toString() else ""
+        val vtaintP = (d0 != null &&
+            dty == "val" &&
+            (run {
+                when {
+                    (op == "l.select" && xaListLen(`as`) >= 3L) -> {
+                        ((xaAirLR1wTaintedOpP(nth(1L, `as`), vtm)) != null ||
+                            (xaAirLR1wTaintedOpP(nth(2L, `as`), vtm)) != null)
+                    }
+                    (op == "h.refine" || op == "l.copy") -> {
+                        (pairp(`as`) && (xaAirLR1wTaintedOpP(`as`.first, vtm)) != null)
+                    }
+                    (op == "l.fix.word" && (xaAirVHasAttrP(xaAirInstAttrs(ins), "tag0")) != null) -> {
+                        (pairp(`as`) && (xaAirLR1wTaintedOpP(`as`.first, tm)) != null)
+                    }
+                    else -> {
+                        null
+                    }
+                }
+            }) != null)
+        val vtm1 = if (vtaintP != null) (vtm + (d0 to true)) else vtm
+        val taintP = (d0 != null &&
+            dty == "i64" &&
             (run {
                 when {
                     op == "l.val.bits" -> {
-                        (pairp(`as`) && xaAirVOpTag(`as`.first) == "var" && vtm.containsKey(xaAirVOpArg1(`as`.first)))
+                        (pairp(`as`) && xaAirVOpTag(`as`.first) == "var" && vtm1.containsKey(xaAirVOpArg1(`as`.first)))
                     }
                     xaBeX64R1wClearsX64P(ins) != null -> {
                         null
@@ -2169,13 +2210,7 @@ fun xaBeX64R1wPtInsts(insts: Any?, j: Any?, n: Any?, vtm: Any?, tm: Any?): Any? 
                     }
                 }
             }) != null)
-        return xaBeX64R1wPtInsts(
-            insts,
-            j + 1L,
-            n,
-            vtm,
-            if (taintP != null) (tm + (xaAirVDstName(ds.first) to true)) else tm
-        )
+        return xaBeX64R1wPtInsts(insts, j + 1L, n, vtm1, if (taintP != null) (tm + (d0 to true)) else tm)
     }
 }
 
@@ -2233,13 +2268,15 @@ fun xaBeX64R1wPtBlks(blocks: Any?, b: Any?, nb: Any?, fn: Any?, vtm: Any?, tm: A
     } else {
         val blk = blocks[b.toInt()]
         val insts = xaAirBlkInsts(blk)
-        val tm1 = xaBeX64R1wPtInsts(insts, 0L, insts.size, vtm, tm)
+        val ri = xaBeX64R1wPtInsts(insts, 0L, insts.size, vtm, tm)
+        val vtm1 = ri.first
+        val tm1 = ri.second
         val term = xaAirBlkTerm(blk)
         if (term != null) {
-            val r = xaBeX64R1wPtEdges(xaAirTermArgs(term), fn, vtm, tm1)
+            val r = xaBeX64R1wPtEdges(xaAirTermArgs(term), fn, vtm1, tm1)
             return xaBeX64R1wPtBlks(blocks, b + 1L, nb, fn, r.first, r.second)
         } else {
-            return xaBeX64R1wPtBlks(blocks, b + 1L, nb, fn, vtm, tm1)
+            return xaBeX64R1wPtBlks(blocks, b + 1L, nb, fn, vtm1, tm1)
         }
     }
 }

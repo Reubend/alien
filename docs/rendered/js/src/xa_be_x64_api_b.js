@@ -1726,7 +1726,11 @@ function xaBeX64R1wPreservesVk1P(ins, okVal, okI64, gb, decM) {
       () => al_or(
         (al_truthy(xaBeX64R1wVk1ArgP(a0, okI64, gb)) ? xaBeX64R1wImm32P(a1) : null),
         () => al_or(
-          (al_truthy(xaBeX64R1wVk1ArgP(a1, okI64, gb)) ? xaBeX64R1wImm32P(a0) : null),
+          (
+            al_equal(op, "l.mul")
+              ? (al_truthy(xaBeX64R1wVk1ArgP(a1, okI64, gb)) ? xaBeX64R1wImm32P(a0) : null)
+              : null
+          ),
           () => al_or(
             (
               al_truthy(xaBeX64R1wVk1ArgP(a0, okI64, gb))
@@ -1753,7 +1757,10 @@ function xaBeX64R1wPreservesVk1P(ins, okVal, okI64, gb, decM) {
   }
 }
 
-/** Initialize optimistic greatest-fixpoint sets `(ok-val . ok-i64)` across `blocks[b..nb)` (excluding raw-spilled `i64`s). */
+/**
+ * Initialize optimistic greatest-fixpoint sets `(ok-val . ok-i64)` across `blocks[b..nb)` (excluding raw-spilled `i64`s
+ * and BigInt `h.const` immediates outside 61-bit fixnum range, which lower to static `xbig_*` loads with `nfx = 1`).
+ */
 // local
 function xaBeX64R1wVk1SeedInsts(insts, j, n, vmap, locMap, okVal, okI64) {
   if ((j >= n)) {
@@ -1769,9 +1776,15 @@ function xaBeX64R1wVk1SeedInsts(insts, j, n, vmap, locMap, okVal, okI64) {
         al_equal(dt, "val") &&
         ((al_equal(op, "h.const") &&
             pairp(xaAirInstArgs(ins)) &&
-            al_eq(xaAirVOpTag(head(xaAirInstArgs(ins))), sym("imm-i"))) ||
+            al_eq(xaAirVOpTag(head(xaAirInstArgs(ins))), sym("imm-i")) &&
+            al_truthy((() => {
+              const k = xaAirVOpArg1(head(xaAirInstArgs(ins)));
+              return (numberp(k) ? ((!f64p(k)) ? xaBeX64FixnumFits(k) : null) : null);
+            })())) ||
           al_equal(op, "l.fix.word") ||
-          al_equal(op, "l.select")))
+          al_equal(op, "l.select") ||
+          al_equal(op, "h.refine") ||
+          al_equal(op, "l.copy")))
         ? mapPut(okVal, d0, true)
         : okVal
     );
@@ -1857,7 +1870,16 @@ function xaBeX64R1wVk1Insts(insts, j, n, gb, vmap, locMap, rawRegs, decM, okVal,
       } else {
         return mapDel(okVal, d0);
       }
-    })() : mapDel(okVal, d0)))));
+    })() : ((al_equal(op, "h.refine") || al_equal(op, "l.copy")) ? (
+      (pairp(as) &&
+        al_eq(xaAirVOpTag(head(as)), sym("var")) &&
+        al_truthy((() => {
+          const v0 = xaAirVOpArg1(head(as));
+          return (al_bool(okVal.has(v0)) || al_bool(gb.has(v0)));
+        })()))
+        ? okVal
+        : mapDel(okVal, d0)
+    ) : mapDel(okVal, d0))))));
     const oi1 = (
       ((!(d0 === null)) &&
         al_equal(dt, "i64") &&
@@ -2139,30 +2161,42 @@ function xaBeX64R1wStripBlks(blocks, b, nb, tm0, okI64, gIn, acc, chg) {
 }
 
 /**
- * Propagate `val`-param taint through `l.val.bits` and `i64` ops in `insts[j..n)` into `tm`.
- * Skips memory loads (`l.load`/`l.loadx`, which never propagate index low-bits) and `aux.fx`-proving ops.
+ * Propagate `val`-param taint through `val` select/refine/copy/tag0-fixword and `i64` ops in `insts[j..n)` into
+ * `(vtm . tm)`. Skips memory loads (`l.load`/`l.loadx`, which never propagate index low-bits) and `aux.fx`-proving ops.
  */
 function xaBeX64R1wPtInsts(insts, j, n, vtm, tm) {
   if ((j >= n)) {
-    return tm;
+    return cons(vtm, tm);
   } else {
     const ins = al_vec_ref(insts, j);
     const ds = xaAirInstDsts(ins);
     const op = al_str(xaAirInstOp(ins));
     const as = xaAirInstArgs(ins);
-    const taintP = (
-      pairp(ds)
+    const d0 = (pairp(ds) ? xaAirVDstName(head(ds)) : null);
+    const dty = (pairp(ds) ? al_str(xaAirVDstType(head(ds))) : "");
+    const vtaintP = (
+      (!(d0 === null))
         ? (
-          al_equal(al_str(xaAirVDstType(head(ds))), "i64")
+          al_equal(dty, "val")
+            ? ((al_equal(op, "l.select") && (xaListLen(as) >= 3n)) ? al_or(xaAirLR1wTaintedOpP(nth(1n, as), vtm), () => xaAirLR1wTaintedOpP(nth(2n, as), vtm)) : ((al_equal(op, "h.refine") || al_equal(op, "l.copy")) ? (pairp(as) ? xaAirLR1wTaintedOpP(head(as), vtm) : null) : ((al_equal(op, "l.fix.word") && al_truthy(xaAirVHasAttrP(xaAirInstAttrs(ins), "tag0"))) ? (pairp(as) ? xaAirLR1wTaintedOpP(head(as), tm) : null) : null)))
+            : null
+        )
+        : null
+    );
+    const vtm1 = (al_truthy(vtaintP) ? mapPut(vtm, d0, true) : vtm);
+    const taintP = (
+      (!(d0 === null))
+        ? (
+          al_equal(dty, "i64")
             ? (al_equal(op, "l.val.bits") ? (
               pairp(as) &&
-              (al_eq(xaAirVOpTag(head(as)), sym("var")) && al_bool(vtm.has(xaAirVOpArg1(head(as)))))
+              (al_eq(xaAirVOpTag(head(as)), sym("var")) && al_bool(vtm1.has(xaAirVOpArg1(head(as)))))
             ) : (al_truthy(xaBeX64R1wClearsX64P(ins)) ? null : ((al_equal(op, "l.load") || al_equal(op, "l.loadx")) ? null : (al_truthy(stringEqAt(op, 0n, "l.")) ? xaAirLR1wAnyTaintedP(as, tm) : null))))
             : null
         )
         : null
     );
-    return xaBeX64R1wPtInsts(insts, al_wrap((j + 1n)), n, vtm, (al_truthy(taintP) ? mapPut(tm, xaAirVDstName(head(ds)), true) : tm));
+    return xaBeX64R1wPtInsts(insts, al_wrap((j + 1n)), n, vtm1, (al_truthy(taintP) ? mapPut(tm, d0, true) : tm));
   }
 }
 
@@ -2203,13 +2237,15 @@ function xaBeX64R1wPtBlks(blocks, b, nb, fn, vtm, tm) {
   } else {
     const blk = al_vec_ref(blocks, b);
     const insts = xaAirBlkInsts(blk);
-    const tm1 = xaBeX64R1wPtInsts(insts, 0n, al_len(insts), vtm, tm);
+    const ri = xaBeX64R1wPtInsts(insts, 0n, al_len(insts), vtm, tm);
+    const vtm1 = head(ri);
+    const tm1 = tail(ri);
     const term = xaAirBlkTerm(blk);
     if ((!(term === null))) {
-      const r = xaBeX64R1wPtEdges(xaAirTermArgs(term), fn, vtm, tm1);
+      const r = xaBeX64R1wPtEdges(xaAirTermArgs(term), fn, vtm1, tm1);
       return xaBeX64R1wPtBlks(blocks, al_wrap((b + 1n)), nb, fn, head(r), tail(r));
     } else {
-      return xaBeX64R1wPtBlks(blocks, al_wrap((b + 1n)), nb, fn, vtm, tm1);
+      return xaBeX64R1wPtBlks(blocks, al_wrap((b + 1n)), nb, fn, vtm1, tm1);
     }
   }
 }

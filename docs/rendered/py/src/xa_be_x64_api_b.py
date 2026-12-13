@@ -1428,7 +1428,11 @@ def xa_be_x64_r1w_preserves_vk1_p(ins, ok_val, ok_i64, gb, dec_m):
             lambda: al_or(
                 (xa_be_x64_r1w_imm32_p(a1) if al_truthy(xa_be_x64_r1w_vk1_arg_p(a0, ok_i64, gb)) else None),
                 lambda: al_or(
-                    (xa_be_x64_r1w_imm32_p(a0) if al_truthy(xa_be_x64_r1w_vk1_arg_p(a1, ok_i64, gb)) else None),
+                    (
+                        (xa_be_x64_r1w_imm32_p(a0) if al_truthy(xa_be_x64_r1w_vk1_arg_p(a1, ok_i64, gb)) else None)
+                        if al_equal(op, "l.mul")
+                        else None
+                    ),
                     lambda: al_or(
                         (
                             (al_eq(xa_air_v_op_tag(a1), sym("var")) and al_bool((xa_air_v_op_arg1(a1) in dec_m)))
@@ -1453,7 +1457,8 @@ def xa_be_x64_r1w_preserves_vk1_p(ins, ok_val, ok_i64, gb, dec_m):
     else:
         return None
 
-# Initialize optimistic greatest-fixpoint sets `(ok-val . ok-i64)` across `blocks[b..nb)` (excluding raw-spilled `i64`s).
+# Initialize optimistic greatest-fixpoint sets `(ok-val . ok-i64)` across `blocks[b..nb)` (excluding raw-spilled `i64`s
+# and BigInt `h.const` immediates outside 61-bit fixnum range, which lower to static `xbig_*` loads with `nfx = 1`).
 # local
 def xa_be_x64_r1w_vk1_seed_insts(insts, j, n, vmap, loc_map, ok_val, ok_i64):
     if (j >= n):
@@ -1470,9 +1475,15 @@ def xa_be_x64_r1w_vk1_seed_insts(insts, j, n, vmap, loc_map, ok_val, ok_i64):
                 al_equal(dt, "val") and
                 ((al_equal(op, "h.const") and
                         pairp(xa_air_inst_args(ins)) and
-                        al_eq(xa_air_v_op_tag(head(xa_air_inst_args(ins))), sym("imm-i"))) or
+                        al_eq(xa_air_v_op_tag(head(xa_air_inst_args(ins))), sym("imm-i")) and
+                        al_truthy((
+                            lambda k:
+                                ((xa_be_x64_fixnum_fits(k) if (not f64p(k)) else None) if numberp(k) else None)
+                        )(xa_air_v_op_arg1(head(xa_air_inst_args(ins)))))) or
                     al_equal(op, "l.fix.word") or
-                    al_equal(op, "l.select")))
+                    al_equal(op, "l.select") or
+                    al_equal(op, "h.refine") or
+                    al_equal(op, "l.copy")))
             else ok_val
         )
         oi1 = (
@@ -1544,7 +1555,13 @@ def xa_be_x64_r1w_vk1_insts(insts, j, n, gb, vmap, loc_map, raw_regs, dec_m, ok_
                         al_truthy((lambda v2: (al_bool((v2 in ok_val)) or al_bool((v2 in gb))))(xa_air_v_op_arg1(a2))))
                     else map_del(ok_val, d0)
                 )
-        )(nth(1, as_), nth(2, as_)) if (al_equal(op, "l.select") and (xa_list_len(as_) >= 3)) else map_del(ok_val, d0)))))
+        )(nth(1, as_), nth(2, as_)) if (al_equal(op, "l.select") and (xa_list_len(as_) >= 3)) else ((
+            ok_val
+            if (pairp(as_) and
+                al_eq(xa_air_v_op_tag(head(as_)), sym("var")) and
+                al_truthy((lambda v0: (al_bool((v0 in ok_val)) or al_bool((v0 in gb))))(xa_air_v_op_arg1(head(as_)))))
+            else map_del(ok_val, d0)
+        ) if (al_equal(op, "h.refine") or al_equal(op, "l.copy")) else map_del(ok_val, d0))))))
         oi1 = (
             map_del(ok_i64, d0)
             if ((not (d0 is None)) and
@@ -1792,32 +1809,47 @@ def xa_be_x64_r1w_strip_blks(blocks, b, nb, tm0, ok_i64, g_in, acc, chg):
             acc
         ), (chg if al_truthy(chg) else al_bool((not (ni is None)))))
 
-# Propagate `val`-param taint through `l.val.bits` and `i64` ops in `insts[j..n)` into `tm`.
-# Skips memory loads (`l.load`/`l.loadx`, which never propagate index low-bits) and `aux.fx`-proving ops.
+# Propagate `val`-param taint through `val` select/refine/copy/tag0-fixword and `i64` ops in `insts[j..n)` into
+# `(vtm . tm)`. Skips memory loads (`l.load`/`l.loadx`, which never propagate index low-bits) and `aux.fx`-proving ops.
 def xa_be_x64_r1w_pt_insts(insts, j, n, vtm, tm):
     if (j >= n):
-        return tm
+        return cons(vtm, tm)
     else:
         ins = al_vec_ref(insts, j)
         ds = xa_air_inst_dsts(ins)
         op = str(xa_air_inst_op(ins))
         as_ = xa_air_inst_args(ins)
+        d0 = (xa_air_v_dst_name(head(ds)) if pairp(ds) else None)
+        dty = (str(xa_air_v_dst_type(head(ds))) if pairp(ds) else "")
+        vtaint_p = (
+            (
+                (al_or(
+                    xa_air_l_r1w_tainted_op_p(nth(1, as_), vtm),
+                    lambda: xa_air_l_r1w_tainted_op_p(nth(2, as_), vtm)
+                ) if (al_equal(op, "l.select") and (xa_list_len(as_) >= 3)) else ((xa_air_l_r1w_tainted_op_p(head(as_), vtm) if pairp(as_) else None) if (al_equal(op, "h.refine") or al_equal(op, "l.copy")) else ((xa_air_l_r1w_tainted_op_p(head(as_), tm) if pairp(as_) else None) if (al_equal(op, "l.fix.word") and al_truthy(xa_air_v_has_attr_p(xa_air_inst_attrs(ins), "tag0"))) else None)))
+                if al_equal(dty, "val")
+                else None
+            )
+            if (not (d0 is None))
+            else None
+        )
+        vtm1 = (map_put(vtm, d0, True) if al_truthy(vtaint_p) else vtm)
         taint_p = (
             (
                 ((
                     pairp(as_) and
                     (
                         al_eq(xa_air_v_op_tag(head(as_)), sym("var")) and
-                        al_bool((xa_air_v_op_arg1(head(as_)) in vtm))
+                        al_bool((xa_air_v_op_arg1(head(as_)) in vtm1))
                     )
                 ) if al_equal(op, "l.val.bits") else (None if al_truthy(xa_be_x64_r1w_clears_x64_p(ins)) else (None if (al_equal(op, "l.load") or al_equal(op, "l.loadx")) else (xa_air_l_r1w_any_tainted_p(as_, tm) if al_truthy(string_eq_at(op, 0, "l.")) else None))))
-                if al_equal(str(xa_air_v_dst_type(head(ds))), "i64")
+                if al_equal(dty, "i64")
                 else None
             )
-            if pairp(ds)
+            if (not (d0 is None))
             else None
         )
-        return xa_be_x64_r1w_pt_insts(insts, al_wrap((j + 1)), n, vtm, (map_put(tm, xa_air_v_dst_name(head(ds)), True) if al_truthy(taint_p) else tm))
+        return xa_be_x64_r1w_pt_insts(insts, al_wrap((j + 1)), n, vtm1, (map_put(tm, d0, True) if al_truthy(taint_p) else tm))
 
 # Propagate `val` and `i64` param taint along one edge `(params, vals)`.
 def xa_be_x64_r1w_pt_params(params, vals, vtm, tm):
@@ -1859,13 +1891,15 @@ def xa_be_x64_r1w_pt_blks(blocks, b, nb, fn, vtm, tm):
     else:
         blk = al_vec_ref(blocks, b)
         insts = xa_air_blk_insts(blk)
-        tm1 = xa_be_x64_r1w_pt_insts(insts, 0, al_len(insts), vtm, tm)
+        ri = xa_be_x64_r1w_pt_insts(insts, 0, al_len(insts), vtm, tm)
+        vtm1 = head(ri)
+        tm1 = tail(ri)
         term = xa_air_blk_term(blk)
         if (not (term is None)):
-            r = xa_be_x64_r1w_pt_edges(xa_air_term_args(term), fn, vtm, tm1)
+            r = xa_be_x64_r1w_pt_edges(xa_air_term_args(term), fn, vtm1, tm1)
             return xa_be_x64_r1w_pt_blks(blocks, al_wrap((b + 1)), nb, fn, head(r), tail(r))
         else:
-            return xa_be_x64_r1w_pt_blks(blocks, al_wrap((b + 1)), nb, fn, vtm, tm1)
+            return xa_be_x64_r1w_pt_blks(blocks, al_wrap((b + 1)), nb, fn, vtm1, tm1)
 
 # Fixpoint of `val`-param taint returning the candidate tainted `i64` map.
 def xa_be_x64_r1w_pt_fix(blocks, nb, fn, vtm, tm):

@@ -1569,8 +1569,12 @@ fn xa_be_x64_r1w_preserves_vk1_p(ins: Val, ok_val: Val, ok_i64: Val, gb: Val, de
                     None
                 },
                 || al_or(
-                    if al_truthy(&(xa_be_x64_r1w_vk1_arg_p(a1, ok_i64, gb))) {
-                        xa_be_x64_r1w_imm32_p(a0)
+                    if (op == "l.mul") {
+                        if al_truthy(&(xa_be_x64_r1w_vk1_arg_p(a1, ok_i64, gb))) {
+                            xa_be_x64_r1w_imm32_p(a0)
+                        } else {
+                            None
+                        }
                     } else {
                         None
                     },
@@ -1600,7 +1604,8 @@ fn xa_be_x64_r1w_preserves_vk1_p(ins: Val, ok_val: Val, ok_i64: Val, gb: Val, de
     }
 }
 
-/// Initialize optimistic greatest-fixpoint sets `(ok-val . ok-i64)` across `blocks[b..nb)` (excluding raw-spilled `i64`s).
+/// Initialize optimistic greatest-fixpoint sets `(ok-val . ok-i64)` across `blocks[b..nb)` (excluding raw-spilled `i64`s
+/// and BigInt `h.const` immediates outside 61-bit fixnum range, which lower to static `xbig_*` loads with `nfx = 1`).
 // local
 fn xa_be_x64_r1w_vk1_seed_insts(insts: Val, j: Val, n: Val, vmap: Val, loc_map: Val, ok_val: Val, ok_i64: Val) -> Val {
     if (j >= n) {
@@ -1615,9 +1620,15 @@ fn xa_be_x64_r1w_vk1_seed_insts(insts: Val, j: Val, n: Val, vmap: Val, loc_map: 
                 (dt == "val") &&
                 (((op == "h.const") &&
                         pairp(xa_air_inst_args(ins)) &&
-                        al_eq(xa_air_v_op_tag(head(xa_air_inst_args(ins))), sym("imm-i"))) ||
+                        al_eq(xa_air_v_op_tag(head(xa_air_inst_args(ins))), sym("imm-i")) &&
+                        al_truthy(&({
+                            let k = xa_air_v_op_arg1(head(xa_air_inst_args(ins)));
+                            (if numberp(k) { (if (!f64p(k)) { xa_be_x64_fixnum_fits(k) } else { None }) } else { None })
+                        }))) ||
                     (op == "l.fix.word") ||
-                    (op == "l.select"))) {
+                    (op == "l.select") ||
+                    (op == "h.refine") ||
+                    (op == "l.copy"))) {
             map_put(ok_val, d0, true)
         } else {
             ok_val
@@ -1704,7 +1715,16 @@ fn xa_be_x64_r1w_vk1_insts(insts: Val, j: Val, n: Val, gb: Val, vmap: Val, loc_m
             } else {
                 map_del(ok_val, d0)
             }
-        } } else { map_del(ok_val, d0) }) }) }) });
+        } } else { (if ((op == "h.refine") || (op == "l.copy")) { if (pairp(as_) &&
+                al_eq(xa_air_v_op_tag(head(as_)), sym("var")) &&
+                al_truthy(&({
+                    let v0 = xa_air_v_op_arg1(head(as_));
+                    (ok_val.contains_key(v0) || gb.contains_key(v0))
+                }))) {
+            ok_val
+        } else {
+            map_del(ok_val, d0)
+        } } else { map_del(ok_val, d0) }) }) }) }) });
         let oi1 = if ((!d0.is_none()) &&
                 (dt == "i64") &&
                 ok_i64.contains_key(d0) &&
@@ -1978,21 +1998,39 @@ fn xa_be_x64_r1w_strip_blks(blocks: Val, b: Val, nb: Val, tm0: Val, ok_i64: Val,
     }
 }
 
-/// Propagate `val`-param taint through `l.val.bits` and `i64` ops in `insts[j..n)` into `tm`.
-/// Skips memory loads (`l.load`/`l.loadx`, which never propagate index low-bits) and `aux.fx`-proving ops.
+/// Propagate `val`-param taint through `val` select/refine/copy/tag0-fixword and `i64` ops in `insts[j..n)` into
+/// `(vtm . tm)`. Skips memory loads (`l.load`/`l.loadx`, which never propagate index low-bits) and `aux.fx`-proving ops.
 pub fn xa_be_x64_r1w_pt_insts(insts: Val, j: Val, n: Val, vtm: Val, tm: Val) -> Val {
     if (j >= n) {
-        tm
+        cons(vtm, tm)
     } else {
         let ins = al_vec_ref(insts, j);
         let ds = xa_air_inst_dsts(ins);
         let op = xa_air_inst_op(ins).to_string();
         let as_ = xa_air_inst_args(ins);
-        let taint_p = if pairp(ds) {
-            if (xa_air_v_dst_type(head(ds)).to_string() == "i64") {
+        let d0 = (if pairp(ds) { xa_air_v_dst_name(head(ds)) } else { None });
+        let dty = (if pairp(ds) { xa_air_v_dst_type(head(ds)).to_string() } else { "" });
+        let vtaint_p = if (!d0.is_none()) {
+            if (dty == "val") {
+                (if ((op == "l.select") && (xa_list_len(as_) >= 3)) { al_or(
+                    xa_air_l_r1w_tainted_op_p(nth(1, as_), vtm),
+                    || xa_air_l_r1w_tainted_op_p(nth(2, as_), vtm)
+                ) } else { (if ((op == "h.refine") || (op == "l.copy")) { (if pairp(as_) { xa_air_l_r1w_tainted_op_p(head(as_), vtm) } else { None }) } else { (if ((op == "l.fix.word") && al_truthy(&(xa_air_v_has_attr_p(xa_air_inst_attrs(ins), "tag0")))) { (if pairp(as_) { xa_air_l_r1w_tainted_op_p(head(as_), tm) } else { None }) } else { None }) }) })
+            } else {
+                None
+            }
+        } else {
+            None
+        };
+        let vtm1 = (if al_truthy(&(vtaint_p)) { map_put(vtm, d0, true) } else { vtm });
+        let taint_p = if (!d0.is_none()) {
+            if (dty == "i64") {
                 (if (op == "l.val.bits") { (
                     pairp(as_) &&
-                    (al_eq(xa_air_v_op_tag(head(as_)), sym("var")) && vtm.contains_key(xa_air_v_op_arg1(head(as_))))
+                    (
+                        al_eq(xa_air_v_op_tag(head(as_)), sym("var")) &&
+                        vtm1.contains_key(xa_air_v_op_arg1(head(as_)))
+                    )
                 ) } else { (if al_truthy(&(xa_be_x64_r1w_clears_x64_p(ins))) { None } else { (if ((op == "l.load") || (op == "l.loadx")) { None } else { (if al_truthy(&(string_eq_at(op, 0, "l."))) { xa_air_l_r1w_any_tainted_p(as_, tm) } else { None }) }) }) })
             } else {
                 None
@@ -2000,7 +2038,7 @@ pub fn xa_be_x64_r1w_pt_insts(insts: Val, j: Val, n: Val, vtm: Val, tm: Val) -> 
         } else {
             None
         };
-        xa_be_x64_r1w_pt_insts(insts, al_wrap((j + 1)), n, vtm, (if al_truthy(&(taint_p)) { map_put(tm, xa_air_v_dst_name(head(ds)), true) } else { tm }))
+        xa_be_x64_r1w_pt_insts(insts, al_wrap((j + 1)), n, vtm1, (if al_truthy(&(taint_p)) { map_put(tm, d0, true) } else { tm }))
     }
 }
 
@@ -2049,13 +2087,15 @@ pub fn xa_be_x64_r1w_pt_blks(blocks: Val, b: Val, nb: Val, fn_: Val, vtm: Val, t
     } else {
         let blk = al_vec_ref(blocks, b);
         let insts = xa_air_blk_insts(blk);
-        let tm1 = xa_be_x64_r1w_pt_insts(insts, 0, insts.len(), vtm, tm);
+        let ri = xa_be_x64_r1w_pt_insts(insts, 0, insts.len(), vtm, tm);
+        let vtm1 = head(ri);
+        let tm1 = tail(ri);
         let term = xa_air_blk_term(blk);
         if (!term.is_none()) {
-            let r = xa_be_x64_r1w_pt_edges(xa_air_term_args(term), fn_, vtm, tm1);
+            let r = xa_be_x64_r1w_pt_edges(xa_air_term_args(term), fn_, vtm1, tm1);
             xa_be_x64_r1w_pt_blks(blocks, al_wrap((b + 1)), nb, fn_, head(r), tail(r))
         } else {
-            xa_be_x64_r1w_pt_blks(blocks, al_wrap((b + 1)), nb, fn_, vtm, tm1)
+            xa_be_x64_r1w_pt_blks(blocks, al_wrap((b + 1)), nb, fn_, vtm1, tm1)
         }
     }
 }
