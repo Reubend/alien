@@ -56,7 +56,7 @@
            (tg (if (or (pairp a) (vecp a)) (xa-air-v-op-tag a) nil))
            (br0 (cond
                   ((eq tg 'blk-ref) a)
-                  ((and (eq tg 'case) (or (pairp (xa-air-v-op-arg2 a)) (vecp (xa-air-v-op-arg2 a)))
+                  ((and (eq tg 'sw-arm) (or (pairp (xa-air-v-op-arg2 a)) (vecp (xa-air-v-op-arg2 a)))
                         (eq (xa-air-v-op-tag (xa-air-v-op-arg2 a)) 'blk-ref))
                    (xa-air-v-op-arg2 a))
                   (t nil)))
@@ -78,11 +78,12 @@
                     best)))
       (xa-be-x64-loop-max-end blks (fx+ idx 1) nblks tgt-name t-pos blk-spans bjoin-m best1))))
 
-;; Return true when any GC safepoint position in `sps` falls within `[lo, hi]`.
+;; Return true when any GC safepoint position in `sps` falls within `[lo, hi)`.
 (def- xa-be-x64-has-sp-in-range-p (sps lo hi)
   (cond
     ((not (pairp sps)) nil)
-    ((and (fx>= (car sps) lo) (fx<= (car sps) hi)) t)
+    ((fx>= (car sps) hi) nil)
+    ((fx>= (car sps) lo) t)
     (t (xa-be-x64-has-sp-in-range-p (cdr sps) lo hi))))
 
 ;; Mark every GC slot index whose interval starts strictly inside `(lo, hi]` into `wr-m`.
@@ -99,12 +100,13 @@
         (xa-be-x64-written-gc-in-loop (cdr ivs) lo hi loc-map wr-m)))))
 
 ;; Return dead `(gc-slot k)` locations (excluding callee-saved root slots) to scrub on an edge into a `"loop-header"` block,
-;; ONLY when the loop body `[t-pos, loop-end]` contains a GC safepoint AND writes to that GC slot (zero impact on pure numeric loops).
+;; ONLY when full RA ran (`mode != 'fast`) and `[t-pos, loop-end)` has a GC safepoint and writes to that GC slot.
 (def xa-be-x64-backedge-scrub-locs (bref air-fn ctx)
   (let* ((fr (at ctx 4))
+         (ra-res (at ctx 5))
          (n-gc (xa-be-x64-fr-n-gc-ra fr))
          (k-roots (xa-list-len (xa-be-x64-fr-saved-roots fr))))
-    (if (or (not (xa-be-x64-fr-counted-p fr)) (fx<= n-gc k-roots))
+    (if (or (not (xa-be-x64-fr-counted-p fr)) (fx<= n-gc k-roots) (eq (xa-air-ra-res-mode ra-res) 'fast))
       nil
       (let* ((tgt-name (xa-air-v-op-arg1 bref))
              (dst-bid (get (at ctx 7) tgt-name))
@@ -113,7 +115,7 @@
              (battrs (xa-air-blk-attrs dblk)))
         (if (not (and (pairp battrs) (xa-air-v-has-attr-p battrs "loop-header")))
           nil
-          (let* ((ivinfo (xa-air-ra-res-ivinfo (at ctx 5)))
+          (let* ((ivinfo (xa-air-ra-res-ivinfo ra-res))
                  (blk-spans (if (null ivinfo) nil (xa-air-ra-ivinfo-blk-spans ivinfo)))
                  (sp (if (null blk-spans) nil (get blk-spans dst-bid))))
             (if (null sp)
@@ -121,7 +123,8 @@
               (let* ((t-pos (car sp))
                      (bjoin-m (if (fx> (vec-len ctx) 9) (at ctx 9) nil))
                      (loop-end (xa-be-x64-loop-max-end blks 0 (xa-air-v-nblks blks) tgt-name t-pos blk-spans bjoin-m (cdr sp))))
-                (if (not (xa-be-x64-has-sp-in-range-p (xa-air-ra-ivinfo-safepoints ivinfo) t-pos loop-end))
+                (if (not (or (xa-be-x64-has-sp-in-range-p (xa-air-ra-ivinfo-safepoints ivinfo) t-pos loop-end)
+                             (xa-be-x64-has-sp-in-range-p (xa-air-ra-ivinfo-csps ivinfo) t-pos loop-end)))
                   nil
                   (let* ((ivs (xa-air-ra-ivinfo-ivs ivinfo))
                          (loc-map (at ctx 2))
