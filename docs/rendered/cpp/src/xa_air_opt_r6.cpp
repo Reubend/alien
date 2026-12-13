@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 209 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 214 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -351,6 +351,19 @@ template <typename T> inline bool al_is_vec(const T& x) {
   using D = std::decay_t<T>;
   if constexpr (requires { x.size(); x.data(); } && !std::is_same_v<D, std::string>) { (void)x; return true; }
   else if constexpr (requires { x.has_value(); *x; }) return x.has_value() && al_is_vec(*x);
+  else { (void)x; return false; }
+}
+template <typename T> inline bool al_is_sym(const T& x) {
+  if constexpr (requires { x.is_sym(); }) return x.is_sym();
+  else if constexpr (requires { x.name; requires std::is_same_v<std::decay_t<decltype(x.name)>, std::string>; }) { (void)x; return true; }
+  else if constexpr (requires { x.has_value(); *x; }) return x.has_value() && al_is_sym(*x);
+  else { (void)x; return false; }
+}
+template <typename T> inline bool al_is_str(const T& x) {
+  using D = std::decay_t<T>;
+  if constexpr (std::is_same_v<D, std::string> || std::is_same_v<D, const char*> || std::is_same_v<D, std::string_view>) { (void)x; return true; }
+  else if constexpr (requires { x.is_str(); }) return x.is_str();
+  else if constexpr (requires { x.has_value(); *x; }) return x.has_value() && al_is_str(*x);
   else { (void)x; return false; }
 }
 template <typename T> inline int64_t al_int(const T& x) {
@@ -708,19 +721,54 @@ template <typename C> inline auto al_reverse(const C& xs) {
   }
 }
 
+/// Mark defining blocks of any SSA names referenced inside fact S-exprs (`len-of`, `len-lin`, etc.) when `db != b`.
+// local
+[[nodiscard]] AlVal xa_air_r9td_mark_ext_facts(auto stk, int64_t b, auto db_m, auto ext_m) {
+  if (al_is_null(stk)) {
+    return ext_m;
+  } else {
+    const auto x = al_head(stk);
+    const auto r = al_tail(stk);
+    if (al_is_str(x) || (al_is_sym(x) && (!al_is_null(x)))) {
+      const auto db = al_get(db_m, al_if(al_is_str(x), [&]() { return x; }, [&]() { return al_str(x); }));
+      return xa_air_r9td_mark_ext_facts(
+        r,
+        b,
+        db_m,
+        al_if(((!al_is_null(db)) && (!(db == b))), [&]() { return al_put(ext_m, db, true); }, [&]() { return ext_m; })
+      );
+    } else if (al_is_pair(x)) {
+      return xa_air_r9td_mark_ext_facts(al_cons(al_head(x), al_cons(al_tail(x), r)), b, db_m, ext_m);
+    } else {
+      return xa_air_r9td_mark_ext_facts(r, b, db_m, ext_m);
+    }
+  }
+}
+
+/// Mark defining blocks of any SSA names referenced inside block-parameter facts of block `b`.
+// local
+[[nodiscard]] AlVal xa_air_r9td_mark_ext_pfacts(auto ps, int64_t b, auto db_m, auto ext_m) {
+  if (al_is_null(ps)) {
+    return ext_m;
+  } else {
+    return xa_air_r9td_mark_ext_pfacts(
+      al_tail(ps),
+      b,
+      db_m,
+      xa_air_r9td_mark_ext_facts(xa_air_v_param_facts(al_head(ps)), b, db_m, ext_m)
+    );
+  }
+}
+
 // local
 [[nodiscard]] AlVal xa_air_r9td_mark_ext_iv(std::vector<AlVal> iv, int64_t i, int64_t n, int64_t b, auto db_m, auto ext_m) {
   if (i >= n) {
     return ext_m;
   } else {
-    return xa_air_r9td_mark_ext_iv(
-      iv,
-      al_fx_add(i, int64_t{1}),
-      n,
-      b,
-      db_m,
-      xa_air_r9td_mark_ext_args(xa_air_inst_args(al_vec_ref(iv, i)), b, db_m, ext_m)
-    );
+    const auto ins = al_vec_ref(iv, i);
+    const auto e1 = xa_air_r9td_mark_ext_args(xa_air_inst_args(ins), b, db_m, ext_m);
+    const auto e2 = xa_air_r9td_mark_ext_facts(xa_air_inst_facts(ins), b, db_m, e1);
+    return xa_air_r9td_mark_ext_iv(iv, al_fx_add(i, int64_t{1}), n, b, db_m, e2);
   }
 }
 
@@ -731,7 +779,8 @@ template <typename C> inline auto al_reverse(const C& xs) {
   } else {
     const auto blk = al_vec_ref(blks, b);
     const auto iv = xa_air_blk_insts(blk);
-    const auto e1 = xa_air_r9td_mark_ext_iv(iv, int64_t{0}, al_len(iv), b, db_m, ext_m);
+    const auto e0 = xa_air_r9td_mark_ext_pfacts(xa_air_blk_params(blk), b, db_m, ext_m);
+    const auto e1 = xa_air_r9td_mark_ext_iv(iv, int64_t{0}, al_len(iv), b, db_m, e0);
     const auto tm = xa_air_blk_term(blk);
     const auto e2 = al_if(al_is_null(tm), [&]() { return e1; }, [&]() { return xa_air_r9td_mark_ext_args(xa_air_term_args(tm), b, db_m, e1); });
     return xa_air_r9td_ext_blks(blks, al_fx_add(b, int64_t{1}), nb, db_m, e2);
@@ -8696,6 +8745,40 @@ template <typename C> inline auto al_reverse(const C& xs) {
     return fn;
   } else {
     return xa_air_opt_l_cfg_dce(xa_air_opt_r3_win_guard_fn(xa_air_opt_r4_i32_sar3_fn(xa_air_r2j_loop(u, int64_t{16}))));
+  }
+}
+
+/// Apply `xa-air-opt-r6-post-fn` to each function in `fns` (used by `xa-air-opt-r6-post-air-str`).
+// local
+[[nodiscard]] AlVal xa_air_opt_r6_post_fns(auto fns, auto acc) {
+  if (al_is_null(fns)) {
+    return al_reverse(acc);
+  } else {
+    return xa_air_opt_r6_post_fns(al_tail(fns), al_cons(xa_air_opt_r6_post_fn(al_head(fns)), acc));
+  }
+}
+
+/// Parse an AIR-L module string, run `xa-air-opt-r6-post-fn` on every function, and return the printed AIR-L text.
+[[nodiscard]] AlVal xa_air_opt_r6_post_air_str(auto src) {
+  const auto pr = xa_air_parse_str(src);
+  if (al_truthy(xa_air_err_p(pr))) {
+    return al_cat("ERR:", al_str(al_tail(pr)));
+  } else {
+    const auto m = al_tail(pr);
+    const auto fns1 = xa_air_opt_r6_post_fns(xa_air_mod_funcs(m), nullptr);
+    return xa_air_print_mod(xa_air_mk_mod(xa_air_mod_name(m), xa_air_mod_data(m), fns1, xa_air_mod_attrs(m)));
+  }
+}
+
+/// Parse an AIR-L module string, run `xa-air-opt-r10-post-mod-fns` on its functions, and return the printed AIR-L text.
+[[nodiscard]] AlVal xa_air_opt_r10_post_air_str(auto src) {
+  const auto pr = xa_air_parse_str(src);
+  if (al_truthy(xa_air_err_p(pr))) {
+    return al_cat("ERR:", al_str(al_tail(pr)));
+  } else {
+    const auto m = al_tail(pr);
+    const auto fns1 = xa_air_opt_r10_post_mod_fns(xa_air_mod_funcs(m), nullptr);
+    return xa_air_print_mod(xa_air_mk_mod(xa_air_mod_name(m), xa_air_mod_data(m), fns1, xa_air_mod_attrs(m)));
   }
 }
 

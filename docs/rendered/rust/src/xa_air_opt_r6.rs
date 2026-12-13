@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 209 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 214 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -280,12 +280,44 @@ fn xa_air_r9td_mark_ext_args(as_: Val, b: i64, db_m: Val, ext_m: Val) -> Val {
     }
 }
 
+/// Mark defining blocks of any SSA names referenced inside fact S-exprs (`len-of`, `len-lin`, etc.) when `db != b`.
+// local
+fn xa_air_r9td_mark_ext_facts(stk: Val, b: i64, db_m: Val, ext_m: Val) -> Val {
+    if stk.is_none() {
+        ext_m
+    } else {
+        let x = head(stk);
+        let r = tail(stk);
+        if (stringp(x) || (symbolp(x) && (!x.is_none()))) {
+            let db = db_m.get((if stringp(x) { x } else { x.to_string() }));
+            xa_air_r9td_mark_ext_facts(r, b, db_m, (if ((!db.is_none()) && (!(db == b))) { map_put(ext_m, db, true) } else { ext_m }))
+        } else if pairp(x) {
+            xa_air_r9td_mark_ext_facts(cons(head(x), cons(tail(x), r)), b, db_m, ext_m)
+        } else {
+            xa_air_r9td_mark_ext_facts(r, b, db_m, ext_m)
+        }
+    }
+}
+
+/// Mark defining blocks of any SSA names referenced inside block-parameter facts of block `b`.
+// local
+fn xa_air_r9td_mark_ext_pfacts(ps: Val, b: i64, db_m: Val, ext_m: Val) -> Val {
+    if ps.is_none() {
+        ext_m
+    } else {
+        xa_air_r9td_mark_ext_pfacts(tail(ps), b, db_m, xa_air_r9td_mark_ext_facts(xa_air_v_param_facts(head(ps)), b, db_m, ext_m))
+    }
+}
+
 // local
 fn xa_air_r9td_mark_ext_iv(iv: Vec<Val>, i: i64, n: i64, b: i64, db_m: Val, ext_m: Val) -> Val {
     if (i >= n) {
         ext_m
     } else {
-        xa_air_r9td_mark_ext_iv(iv, al_wrap((i + 1)), n, b, db_m, xa_air_r9td_mark_ext_args(xa_air_inst_args(al_vec_ref(iv, i)), b, db_m, ext_m))
+        let ins = al_vec_ref(iv, i);
+        let e1 = xa_air_r9td_mark_ext_args(xa_air_inst_args(ins), b, db_m, ext_m);
+        let e2 = xa_air_r9td_mark_ext_facts(xa_air_inst_facts(ins), b, db_m, e1);
+        xa_air_r9td_mark_ext_iv(iv, al_wrap((i + 1)), n, b, db_m, e2)
     }
 }
 
@@ -296,7 +328,8 @@ fn xa_air_r9td_ext_blks(blks: Vec<Val>, b: i64, nb: i64, db_m: Val, ext_m: Val) 
     } else {
         let blk = al_vec_ref(blks, b);
         let iv = xa_air_blk_insts(blk);
-        let e1 = xa_air_r9td_mark_ext_iv(iv, 0, iv.len(), b, db_m, ext_m);
+        let e0 = xa_air_r9td_mark_ext_pfacts(xa_air_blk_params(blk), b, db_m, ext_m);
+        let e1 = xa_air_r9td_mark_ext_iv(iv, 0, iv.len(), b, db_m, e0);
         let tm = xa_air_blk_term(blk);
         let e2 = (if tm.is_none() { e1 } else { xa_air_r9td_mark_ext_args(xa_air_term_args(tm), b, db_m, e1) });
         xa_air_r9td_ext_blks(blks, al_wrap((b + 1)), nb, db_m, e2)
@@ -6146,6 +6179,40 @@ pub fn xa_air_opt_r6_post_r4uf_fn(fn_: Val) -> Val {
         fn_
     } else {
         xa_air_opt_l_cfg_dce(xa_air_opt_r3_win_guard_fn(xa_air_opt_r4_i32_sar3_fn(xa_air_r2j_loop(u, 16))))
+    }
+}
+
+/// Apply `xa-air-opt-r6-post-fn` to each function in `fns` (used by `xa-air-opt-r6-post-air-str`).
+// local
+fn xa_air_opt_r6_post_fns(fns: Val, acc: Val) -> Val {
+    if fns.is_none() {
+        reverse(acc)
+    } else {
+        xa_air_opt_r6_post_fns(tail(fns), cons(xa_air_opt_r6_post_fn(head(fns)), acc))
+    }
+}
+
+/// Parse an AIR-L module string, run `xa-air-opt-r6-post-fn` on every function, and return the printed AIR-L text.
+pub fn xa_air_opt_r6_post_air_str(src: Val) -> Val {
+    let pr = xa_air_parse_str(src);
+    if al_truthy(&(xa_air_err_p(pr))) {
+        concat("ERR:", tail(pr).to_string())
+    } else {
+        let m = tail(pr);
+        let fns1 = xa_air_opt_r6_post_fns(xa_air_mod_funcs(m), None);
+        xa_air_print_mod(xa_air_mk_mod(xa_air_mod_name(m), xa_air_mod_data(m), fns1, xa_air_mod_attrs(m)))
+    }
+}
+
+/// Parse an AIR-L module string, run `xa-air-opt-r10-post-mod-fns` on its functions, and return the printed AIR-L text.
+pub fn xa_air_opt_r10_post_air_str(src: Val) -> Val {
+    let pr = xa_air_parse_str(src);
+    if al_truthy(&(xa_air_err_p(pr))) {
+        concat("ERR:", tail(pr).to_string())
+    } else {
+        let m = tail(pr);
+        let fns1 = xa_air_opt_r10_post_mod_fns(xa_air_mod_funcs(m), None);
+        xa_air_print_mod(xa_air_mk_mod(xa_air_mod_name(m), xa_air_mod_data(m), fns1, xa_air_mod_attrs(m)))
     }
 }
 

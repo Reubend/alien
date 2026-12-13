@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 209 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 214 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -383,19 +383,54 @@ func xaAirR9tdMarkExtArgs(as any, b int64, dbM any, extM any) any {
 	}
 }
 
+// Mark defining blocks of any SSA names referenced inside fact S-exprs (`len-of`, `len-lin`, etc.) when `db != b`.
+// local
+func xaAirR9tdMarkExtFacts(stk any, b int64, dbM any, extM any) any {
+	if (stk == nil) {
+		return extM
+	} else {
+		x := alHead(stk)
+		r := alTail(stk)
+		if (stringp(x) || (symbolp(x) && (!(x == nil)))) {
+			db := alGet(dbM, func() any { if stringp(x) { return x }; return alStr(x) }())
+			return xaAirR9tdMarkExtFacts(
+				r,
+				b,
+				dbM,
+				func() any { if ((!(db == nil)) && (!(db == b))) { return alPut(extM, db, true) }; return extM }(),
+			)
+		} else if pairp(x) {
+			return xaAirR9tdMarkExtFacts(alCons(alHead(x), alCons(alTail(x), r)), b, dbM, extM)
+		} else {
+			return xaAirR9tdMarkExtFacts(r, b, dbM, extM)
+		}
+	}
+}
+
+// Mark defining blocks of any SSA names referenced inside block-parameter facts of block `b`.
+// local
+func xaAirR9tdMarkExtPfacts(ps any, b int64, dbM any, extM any) any {
+	if (ps == nil) {
+		return extM
+	} else {
+		return xaAirR9tdMarkExtPfacts(
+			alTail(ps),
+			b,
+			dbM,
+			xaAirR9tdMarkExtFacts(xaAirVParamFacts(alHead(ps)), b, dbM, extM),
+		)
+	}
+}
+
 // local
 func xaAirR9tdMarkExtIv(iv []any, i int64, n int64, b int64, dbM any, extM any) any {
 	if (i >= n) {
 		return extM
 	} else {
-		return xaAirR9tdMarkExtIv(
-			iv,
-			alWrap((i + 1)),
-			n,
-			b,
-			dbM,
-			xaAirR9tdMarkExtArgs(xaAirInstArgs(alVecRef(iv, i)), b, dbM, extM),
-		)
+		ins := alVecRef(iv, i)
+		e1 := xaAirR9tdMarkExtArgs(xaAirInstArgs(ins), b, dbM, extM)
+		e2 := xaAirR9tdMarkExtFacts(xaAirInstFacts(ins), b, dbM, e1)
+		return xaAirR9tdMarkExtIv(iv, alWrap((i + 1)), n, b, dbM, e2)
 	}
 }
 
@@ -406,7 +441,8 @@ func xaAirR9tdExtBlks(blks []any, b int64, nb int64, dbM any, extM any) any {
 	} else {
 		blk := alVecRef(blks, b)
 		iv := xaAirBlkInsts(blk)
-		e1 := xaAirR9tdMarkExtIv(iv, 0, alLen(iv), b, dbM, extM)
+		e0 := xaAirR9tdMarkExtPfacts(xaAirBlkParams(blk), b, dbM, extM)
+		e1 := xaAirR9tdMarkExtIv(iv, 0, alLen(iv), b, dbM, e0)
 		tm := xaAirBlkTerm(blk)
 		e2 := func() any { if (tm == nil) { return e1 }; return xaAirR9tdMarkExtArgs(xaAirTermArgs(tm), b, dbM, e1) }()
 		return xaAirR9tdExtBlks(blks, alWrap((b + 1)), nb, dbM, e2)
@@ -7091,6 +7127,40 @@ func xaAirOptR6PostR4ufFn(fn any) any {
 		return fn
 	} else {
 		return xaAirOptLCfgDce(xaAirOptR3WinGuardFn(xaAirOptR4I32Sar3Fn(xaAirR2jLoop(u, 16))))
+	}
+}
+
+// Apply `xa-air-opt-r6-post-fn` to each function in `fns` (used by `xa-air-opt-r6-post-air-str`).
+// local
+func xaAirOptR6PostFns(fns any, acc any) any {
+	if (fns == nil) {
+		return reverse(acc)
+	} else {
+		return xaAirOptR6PostFns(alTail(fns), alCons(xaAirOptR6PostFn(alHead(fns)), acc))
+	}
+}
+
+// Parse an AIR-L module string, run `xa-air-opt-r6-post-fn` on every function, and return the printed AIR-L text.
+func xaAirOptR6PostAirStr(src any) any {
+	pr := xaAirParseStr(src)
+	if alTruthy(xaAirErrP(pr)) {
+		return alCat("ERR:", alStr(alTail(pr)))
+	} else {
+		m := alTail(pr)
+		fns1 := xaAirOptR6PostFns(xaAirModFuncs(m), nil)
+		return xaAirPrintMod(xaAirMkMod(xaAirModName(m), xaAirModData(m), fns1, xaAirModAttrs(m)))
+	}
+}
+
+// Parse an AIR-L module string, run `xa-air-opt-r10-post-mod-fns` on its functions, and return the printed AIR-L text.
+func xaAirOptR10PostAirStr(src any) any {
+	pr := xaAirParseStr(src)
+	if alTruthy(xaAirErrP(pr)) {
+		return alCat("ERR:", alStr(alTail(pr)))
+	} else {
+		m := alTail(pr)
+		fns1 := xaAirOptR10PostModFns(xaAirModFuncs(m), nil)
+		return xaAirPrintMod(xaAirMkMod(xaAirModName(m), xaAirModData(m), fns1, xaAirModAttrs(m)))
 	}
 }
 

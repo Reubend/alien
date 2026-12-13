@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 209 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 214 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -252,12 +252,44 @@ function xaAirR9tdMarkExtArgs(as: unknown, b: bigint, dbM: unknown, extM: unknow
   }
 }
 
+/** Mark defining blocks of any SSA names referenced inside fact S-exprs (`len-of`, `len-lin`, etc.) when `db != b`. */
+// local
+function xaAirR9tdMarkExtFacts(stk: unknown, b: bigint, dbM: unknown, extM: unknown): unknown {
+  if ((stk === null)) {
+    return extM;
+  } else {
+    const x = head(stk);
+    const r = tail(stk);
+    if ((stringp(x) || (symbolp(x) && (!(x === null))))) {
+      const db = (dbM.get((stringp(x) ? x : al_str(x))) ?? null);
+      return xaAirR9tdMarkExtFacts(r, b, dbM, (((!(db === null)) && (!(db === b))) ? mapPut(extM, db, true) : extM));
+    } else if (pairp(x)) {
+      return xaAirR9tdMarkExtFacts(cons(head(x), cons(tail(x), r)), b, dbM, extM);
+    } else {
+      return xaAirR9tdMarkExtFacts(r, b, dbM, extM);
+    }
+  }
+}
+
+/** Mark defining blocks of any SSA names referenced inside block-parameter facts of block `b`. */
+// local
+function xaAirR9tdMarkExtPfacts(ps: unknown, b: bigint, dbM: unknown, extM: unknown): unknown {
+  if ((ps === null)) {
+    return extM;
+  } else {
+    return xaAirR9tdMarkExtPfacts(tail(ps), b, dbM, xaAirR9tdMarkExtFacts(xaAirVParamFacts(head(ps)), b, dbM, extM));
+  }
+}
+
 // local
 function xaAirR9tdMarkExtIv(iv: readonly unknown[], i: bigint, n: bigint, b: bigint, dbM: unknown, extM: unknown): unknown {
   if ((i >= n)) {
     return extM;
   } else {
-    return xaAirR9tdMarkExtIv(iv, al_wrap((i + 1n)), n, b, dbM, xaAirR9tdMarkExtArgs(xaAirInstArgs(al_vec_ref(iv, i)), b, dbM, extM));
+    const ins = al_vec_ref(iv, i);
+    const e1 = xaAirR9tdMarkExtArgs(xaAirInstArgs(ins), b, dbM, extM);
+    const e2 = xaAirR9tdMarkExtFacts(xaAirInstFacts(ins), b, dbM, e1);
+    return xaAirR9tdMarkExtIv(iv, al_wrap((i + 1n)), n, b, dbM, e2);
   }
 }
 
@@ -268,7 +300,8 @@ function xaAirR9tdExtBlks(blks: readonly unknown[], b: bigint, nb: bigint, dbM: 
   } else {
     const blk = al_vec_ref(blks, b);
     const iv = xaAirBlkInsts(blk);
-    const e1 = xaAirR9tdMarkExtIv(iv, 0n, al_len(iv), b, dbM, extM);
+    const e0 = xaAirR9tdMarkExtPfacts(xaAirBlkParams(blk), b, dbM, extM);
+    const e1 = xaAirR9tdMarkExtIv(iv, 0n, al_len(iv), b, dbM, e0);
     const tm = xaAirBlkTerm(blk);
     const e2 = ((tm === null) ? e1 : xaAirR9tdMarkExtArgs(xaAirTermArgs(tm), b, dbM, e1));
     return xaAirR9tdExtBlks(blks, al_wrap((b + 1n)), nb, dbM, e2);
@@ -5910,6 +5943,40 @@ export function xaAirOptR6PostR4ufFn(fn: unknown): unknown {
     return fn;
   } else {
     return xaAirOptLCfgDce(xaAirOptR3WinGuardFn(xaAirOptR4I32Sar3Fn(xaAirR2jLoop(u, 16n))));
+  }
+}
+
+/** Apply `xa-air-opt-r6-post-fn` to each function in `fns` (used by `xa-air-opt-r6-post-air-str`). */
+// local
+function xaAirOptR6PostFns(fns: unknown, acc: unknown): unknown {
+  if ((fns === null)) {
+    return reverse(acc);
+  } else {
+    return xaAirOptR6PostFns(tail(fns), cons(xaAirOptR6PostFn(head(fns)), acc));
+  }
+}
+
+/** Parse an AIR-L module string, run `xa-air-opt-r6-post-fn` on every function, and return the printed AIR-L text. */
+export function xaAirOptR6PostAirStr(src: unknown): unknown {
+  const pr = xaAirParseStr(src);
+  if (al_truthy(xaAirErrP(pr))) {
+    return ("ERR:" + al_str(tail(pr)));
+  } else {
+    const m = tail(pr);
+    const fns1 = xaAirOptR6PostFns(xaAirModFuncs(m), null);
+    return xaAirPrintMod(xaAirMkMod(xaAirModName(m), xaAirModData(m), fns1, xaAirModAttrs(m)));
+  }
+}
+
+/** Parse an AIR-L module string, run `xa-air-opt-r10-post-mod-fns` on its functions, and return the printed AIR-L text. */
+export function xaAirOptR10PostAirStr(src: unknown): unknown {
+  const pr = xaAirParseStr(src);
+  if (al_truthy(xaAirErrP(pr))) {
+    return ("ERR:" + al_str(tail(pr)));
+  } else {
+    const m = tail(pr);
+    const fns1 = xaAirOptR10PostModFns(xaAirModFuncs(m), null);
+    return xaAirPrintMod(xaAirMkMod(xaAirModName(m), xaAirModData(m), fns1, xaAirModAttrs(m)));
   }
 }
 

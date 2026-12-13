@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 209 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 214 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_air_r9bm_emit/4, xa_air_opt_r9_tail_dup_fn/1, xa_air_opt_r9_untag_mparam_fn/1, xa_air_opt_r9_loadx_fast_fn/1, xa_air_opt_r9_prop_arg_len_fns_data/4, xa_air_opt_r9_prop_arg_len_fns/3, xa_air_r7m_dead_ptw_map_data/3, xa_air_r7m_dead_ptw_map/2, xa_air_opt_r5_post_mod_data/2, xa_air_opt_r5_post_mod/1, xa_air_opt_r10_unbox_fix_mparam_fn/1, xa_air_opt_r10_thread_hot_ult_fn/1, xa_air_opt_r10_sink_edge_alu_fn/1, xa_air_opt_r11_untag_cmp_fn/1, xa_air_opt_r11_i32_sext_shl_fn/1, xa_air_opt_r12_unbox_fix_sel_fn/1, xa_air_opt_r12_unbox_nil_mparam_fn/1, xa_air_opt_r13_scale_guard_fn/1, xa_air_opt_r13_nonneg_ne_neg_fn/1, xa_air_opt_r13_nonneg_ne_neg_text/1, xa_air_opt_r14_dom_untag_fn/1, xa_air_opt_r14_dom_untag_text/1, xa_air_opt_r6_post_fn/1, xa_air_opt_r10_post_mod_fns/2, xa_air_opt_r6_post_r4uf_fn/1]).
+-export([xa_air_r9bm_emit/4, xa_air_opt_r9_tail_dup_fn/1, xa_air_opt_r9_untag_mparam_fn/1, xa_air_opt_r9_loadx_fast_fn/1, xa_air_opt_r9_prop_arg_len_fns_data/4, xa_air_opt_r9_prop_arg_len_fns/3, xa_air_r7m_dead_ptw_map_data/3, xa_air_r7m_dead_ptw_map/2, xa_air_opt_r5_post_mod_data/2, xa_air_opt_r5_post_mod/1, xa_air_opt_r10_unbox_fix_mparam_fn/1, xa_air_opt_r10_thread_hot_ult_fn/1, xa_air_opt_r10_sink_edge_alu_fn/1, xa_air_opt_r11_untag_cmp_fn/1, xa_air_opt_r11_i32_sext_shl_fn/1, xa_air_opt_r12_unbox_fix_sel_fn/1, xa_air_opt_r12_unbox_nil_mparam_fn/1, xa_air_opt_r13_scale_guard_fn/1, xa_air_opt_r13_nonneg_ne_neg_fn/1, xa_air_opt_r13_nonneg_ne_neg_text/1, xa_air_opt_r14_dom_untag_fn/1, xa_air_opt_r14_dom_untag_text/1, xa_air_opt_r6_post_fn/1, xa_air_opt_r10_post_mod_fns/2, xa_air_opt_r6_post_r4uf_fn/1, xa_air_opt_r6_post_air_str/1, xa_air_opt_r10_post_air_str/1]).
 
 % local
 % -spec xa_air_r9bm_chk(integer(), integer(), integer(), integer(), integer(), any()) -> any().
@@ -179,20 +179,61 @@ xa_air_r9td_mark_ext_args(As, B, DbM, ExtM) ->
             end
     end.
 
+%% Mark defining blocks of any SSA names referenced inside fact S-exprs (`len-of`, `len-lin`, etc.) when `db != b`.
+% local
+% -spec xa_air_r9td_mark_ext_facts(any(), integer(), any(), any()) -> any().
+xa_air_r9td_mark_ext_facts(Stk, B, DbM, ExtM) ->
+    case (Stk =:= nil orelse Stk =:= []) of
+        true -> ExtM;
+        false ->
+            X = al_car(Stk),
+            R = al_cdr(Stk),
+            case (is_list(X) orelse (is_atom(X) andalso (not (X =:= nil orelse X =:= [])))) of
+                true -> Db = maps:get(case is_list(X) of
+    true -> X;
+    false -> al_str(X)
+end, DbM, nil),
+                xa_air_r9td_mark_ext_facts(
+                    R,
+                    B,
+                    DbM,
+                    case ((not (Db =:= nil orelse Db =:= [])) andalso (not (Db =:= B))) of
+                        true -> al_put(ExtM, Db, true);
+                        false -> ExtM
+                    end
+                );
+                false -> case (is_list(X) andalso X =/= []) of
+                    true -> xa_air_r9td_mark_ext_facts([al_car(X) | al_cons(al_cdr(X), R)], B, DbM, ExtM);
+                    false -> xa_air_r9td_mark_ext_facts(R, B, DbM, ExtM)
+                end
+            end
+    end.
+
+%% Mark defining blocks of any SSA names referenced inside block-parameter facts of block `b`.
+% local
+% -spec xa_air_r9td_mark_ext_pfacts(any(), integer(), any(), any()) -> any().
+xa_air_r9td_mark_ext_pfacts(Ps, B, DbM, ExtM) ->
+    case (Ps =:= nil orelse Ps =:= []) of
+        true -> ExtM;
+        false ->
+            xa_air_r9td_mark_ext_pfacts(
+                al_cdr(Ps),
+                B,
+                DbM,
+                xa_air_r9td_mark_ext_facts(xa_air_v_param_facts(al_car(Ps)), B, DbM, ExtM)
+            )
+    end.
+
 % local
 % -spec xa_air_r9td_mark_ext_iv(list(), integer(), integer(), integer(), any(), any()) -> any().
 xa_air_r9td_mark_ext_iv(Iv, I, N, B, DbM, ExtM) ->
     case (I >= N) of
         true -> ExtM;
         false ->
-            xa_air_r9td_mark_ext_iv(
-                Iv,
-                al_wrap((I + 1)),
-                N,
-                B,
-                DbM,
-                xa_air_r9td_mark_ext_args(xa_air_inst_args(al_at(Iv, I)), B, DbM, ExtM)
-            )
+            Ins = al_at(Iv, I),
+            E1 = xa_air_r9td_mark_ext_args(xa_air_inst_args(Ins), B, DbM, ExtM),
+            E2 = xa_air_r9td_mark_ext_facts(xa_air_inst_facts(Ins), B, DbM, E1),
+            xa_air_r9td_mark_ext_iv(Iv, al_wrap((I + 1)), N, B, DbM, E2)
     end.
 
 % local
@@ -203,7 +244,8 @@ xa_air_r9td_ext_blks(Blks, B, Nb, DbM, ExtM) ->
         false ->
             Blk = al_at(Blks, B),
             Iv = xa_air_blk_insts(Blk),
-            E1 = xa_air_r9td_mark_ext_iv(Iv, 0, al_len(Iv), B, DbM, ExtM),
+            E0 = xa_air_r9td_mark_ext_pfacts(xa_air_blk_params(Blk), B, DbM, ExtM),
+            E1 = xa_air_r9td_mark_ext_iv(Iv, 0, al_len(Iv), B, DbM, E0),
             Tm = xa_air_blk_term(Blk),
             E2 = case (Tm =:= nil orelse Tm =:= []) of
                 true -> E1;
@@ -6946,6 +6988,36 @@ xa_air_opt_r6_post_r4uf_fn(Fn) ->
     case (U =:= Fn) of
         true -> Fn;
         false -> xa_air_opt_l_cfg_dce(xa_air_opt_r3_win_guard_fn(xa_air_opt_r4_i32_sar3_fn(xa_air_r2j_loop(U, 16))))
+    end.
+
+%% Apply `xa-air-opt-r6-post-fn` to each function in `fns` (used by `xa-air-opt-r6-post-air-str`).
+% local
+xa_air_opt_r6_post_fns(Fns, Acc) ->
+    case (Fns =:= nil orelse Fns =:= []) of
+        true -> lists:reverse(Acc);
+        false -> xa_air_opt_r6_post_fns(al_cdr(Fns), al_cons(xa_air_opt_r6_post_fn(al_car(Fns)), Acc))
+    end.
+
+%% Parse an AIR-L module string, run `xa-air-opt-r6-post-fn` on every function, and return the printed AIR-L text.
+xa_air_opt_r6_post_air_str(Src) ->
+    Pr = xa_air_parse_str(Src),
+    case al_truthy(xa_air_err_p(Pr)) of
+        true -> ("ERR:" ++ al_str(al_cdr(Pr)));
+        false ->
+            M = al_cdr(Pr),
+            Fns1 = xa_air_opt_r6_post_fns(xa_air_mod_funcs(M), nil),
+            xa_air_print_mod(xa_air_mk_mod(xa_air_mod_name(M), xa_air_mod_data(M), Fns1, xa_air_mod_attrs(M)))
+    end.
+
+%% Parse an AIR-L module string, run `xa-air-opt-r10-post-mod-fns` on its functions, and return the printed AIR-L text.
+xa_air_opt_r10_post_air_str(Src) ->
+    Pr = xa_air_parse_str(Src),
+    case al_truthy(xa_air_err_p(Pr)) of
+        true -> ("ERR:" ++ al_str(al_cdr(Pr)));
+        false ->
+            M = al_cdr(Pr),
+            Fns1 = xa_air_opt_r10_post_mod_fns(xa_air_mod_funcs(M), nil),
+            xa_air_print_mod(xa_air_mk_mod(xa_air_mod_name(M), xa_air_mod_data(M), Fns1, xa_air_mod_attrs(M)))
     end.
 
 %% Alien semantics helpers

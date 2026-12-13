@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 209 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 214 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -227,12 +227,39 @@ def xa_air_r9td_mark_ext_args(as_, b: int, db_m, ext_m):
         else:
             return xa_air_r9td_mark_ext_args(tail(as_), b, db_m, ext_m)
 
+# Mark defining blocks of any SSA names referenced inside fact S-exprs (`len-of`, `len-lin`, etc.) when `db != b`.
+# local
+def xa_air_r9td_mark_ext_facts(stk, b: int, db_m, ext_m):
+    if (stk is None):
+        return ext_m
+    else:
+        x = head(stk)
+        r = tail(stk)
+        if (stringp(x) or (symbolp(x) and (not (x is None)))):
+            db = db_m.get((x if stringp(x) else str(x)))
+            return xa_air_r9td_mark_ext_facts(r, b, db_m, (map_put(ext_m, db, True) if ((not (db is None)) and (not al_num_eq(db, b))) else ext_m))
+        elif pairp(x):
+            return xa_air_r9td_mark_ext_facts(cons(head(x), cons(tail(x), r)), b, db_m, ext_m)
+        else:
+            return xa_air_r9td_mark_ext_facts(r, b, db_m, ext_m)
+
+# Mark defining blocks of any SSA names referenced inside block-parameter facts of block `b`.
+# local
+def xa_air_r9td_mark_ext_pfacts(ps, b: int, db_m, ext_m):
+    if (ps is None):
+        return ext_m
+    else:
+        return xa_air_r9td_mark_ext_pfacts(tail(ps), b, db_m, xa_air_r9td_mark_ext_facts(xa_air_v_param_facts(head(ps)), b, db_m, ext_m))
+
 # local
 def xa_air_r9td_mark_ext_iv(iv: list[Any], i: int, n: int, b: int, db_m, ext_m):
     if (i >= n):
         return ext_m
     else:
-        return xa_air_r9td_mark_ext_iv(iv, al_wrap((i + 1)), n, b, db_m, xa_air_r9td_mark_ext_args(xa_air_inst_args(al_vec_ref(iv, i)), b, db_m, ext_m))
+        ins = al_vec_ref(iv, i)
+        e1 = xa_air_r9td_mark_ext_args(xa_air_inst_args(ins), b, db_m, ext_m)
+        e2 = xa_air_r9td_mark_ext_facts(xa_air_inst_facts(ins), b, db_m, e1)
+        return xa_air_r9td_mark_ext_iv(iv, al_wrap((i + 1)), n, b, db_m, e2)
 
 # local
 def xa_air_r9td_ext_blks(blks: list[Any], b: int, nb: int, db_m, ext_m):
@@ -241,7 +268,8 @@ def xa_air_r9td_ext_blks(blks: list[Any], b: int, nb: int, db_m, ext_m):
     else:
         blk = al_vec_ref(blks, b)
         iv = xa_air_blk_insts(blk)
-        e1 = xa_air_r9td_mark_ext_iv(iv, 0, al_len(iv), b, db_m, ext_m)
+        e0 = xa_air_r9td_mark_ext_pfacts(xa_air_blk_params(blk), b, db_m, ext_m)
+        e1 = xa_air_r9td_mark_ext_iv(iv, 0, al_len(iv), b, db_m, e0)
         tm = xa_air_blk_term(blk)
         e2 = (e1 if (tm is None) else xa_air_r9td_mark_ext_args(xa_air_term_args(tm), b, db_m, e1))
         return xa_air_r9td_ext_blks(blks, al_wrap((b + 1)), nb, db_m, e2)
@@ -5401,4 +5429,32 @@ def xa_air_opt_r6_post_r4uf_fn(fn):
         return fn
     else:
         return xa_air_opt_l_cfg_dce(xa_air_opt_r3_win_guard_fn(xa_air_opt_r4_i32_sar3_fn(xa_air_r2j_loop(u, 16))))
+
+# Apply `xa-air-opt-r6-post-fn` to each function in `fns` (used by `xa-air-opt-r6-post-air-str`).
+# local
+def xa_air_opt_r6_post_fns(fns, acc):
+    if (fns is None):
+        return reverse(acc)
+    else:
+        return xa_air_opt_r6_post_fns(tail(fns), cons(xa_air_opt_r6_post_fn(head(fns)), acc))
+
+# Parse an AIR-L module string, run `xa-air-opt-r6-post-fn` on every function, and return the printed AIR-L text.
+def xa_air_opt_r6_post_air_str(src):
+    pr = xa_air_parse_str(src)
+    if al_truthy(xa_air_err_p(pr)):
+        return ("ERR:" + str(tail(pr)))
+    else:
+        m = tail(pr)
+        fns1 = xa_air_opt_r6_post_fns(xa_air_mod_funcs(m), None)
+        return xa_air_print_mod(xa_air_mk_mod(xa_air_mod_name(m), xa_air_mod_data(m), fns1, xa_air_mod_attrs(m)))
+
+# Parse an AIR-L module string, run `xa-air-opt-r10-post-mod-fns` on its functions, and return the printed AIR-L text.
+def xa_air_opt_r10_post_air_str(src):
+    pr = xa_air_parse_str(src)
+    if al_truthy(xa_air_err_p(pr)):
+        return ("ERR:" + str(tail(pr)))
+    else:
+        m = tail(pr)
+        fns1 = xa_air_opt_r10_post_mod_fns(xa_air_mod_funcs(m), None)
+        return xa_air_print_mod(xa_air_mk_mod(xa_air_mod_name(m), xa_air_mod_data(m), fns1, xa_air_mod_attrs(m)))
 
