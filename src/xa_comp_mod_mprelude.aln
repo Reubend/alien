@@ -2322,7 +2322,7 @@
 
 ;; Compile forms through the AIR frontend, verify AIR-H, and print the textual AIR-H module (`--emit-air`).
 (def xa-emit-air-text (forms caps-str shk o2) (!jit !io !try)
-  (let* ((cmod (xa-air-prep-cmod forms caps-str shk nil t o2 nil nil))
+  (let* ((cmod (xa-air-prep-cmod-opts forms caps-str shk nil t o2 nil nil t))
          (top-fn (xa-air-pick-top-fn (xa-cmod-xcmfuns cmod) 0))
          (lr (xa-air-l-lower-mod-cmod-opts cmod top-fn (list "module" t nil))))
     (if (xa-air-err-p lr)
@@ -2335,7 +2335,7 @@
 
 ;; Compile forms through AIR-H, H-to-L lowering, optimization, and verification, printing textual AIR-L (`--emit-air-l`).
 (def xa-emit-air-l-text (forms caps-str shk o2) (!jit !io !try)
-  (let* ((cmod (xa-air-prep-cmod forms caps-str shk nil t o2 nil nil))
+  (let* ((cmod (xa-air-prep-cmod-opts forms caps-str shk nil t o2 nil nil t))
          (top-fn (xa-air-pick-top-fn (xa-cmod-xcmfuns cmod) 0))
          (lr (xa-air-l-lower-mod-cmod-opts cmod top-fn (list "module" t nil))))
     (if (xa-air-err-p lr)

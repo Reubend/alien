@@ -695,36 +695,45 @@
            (r (xa-dwl-df-edge in-map tg e1 changed)))
       (xa-dwl-df-edges (car r) (cdr tgs) edge rel inv-mask (cdr r)))))
 
+;; True when x86-64 instruction at `off + rel` of length `ln` is the 2-byte `pause` (`F3 90`) trap tail.
+(def xa-dwl-x64-pause-p (s off rel ln a64)
+  (and (not a64) (fx= ln 2)
+       (fx= (char-code-at s (fx+ off rel)) 243)
+       (fx= (char-code-at s (fx+ off (fx+ rel 1))) 144)))
+
 ;; One forward dataflow sweep over ascending `decs`: returns `(in-map1 . changed-p)`.
 ;; Any backward edge (`tg <= rel`) kills entry-value homes for parameters not proven loop-invariant in `inv-mask`.
-(def xa-dwl-df-sweep (decs s off fnlen tgts jt-rels in-map cur changed inv-mask a64)
+(def xa-dwl-df-sweep (decs s off fnlen tgts jt-rels in-map cur prev-call changed inv-mask a64)
   (if (null decs)
     (cons in-map changed)
     (let* ((d (car decs))
            (rel (car d))
            (pk (cdr d))
-           (nxt (fx+ rel (xa-dwc-pk-len pk)))
+           (ln (xa-dwc-pk-len pk))
+           (nxt (fx+ rel ln))
+           (tgt-p (has tgts rel))
            (st (xa-dwl-st-meet cur (get in-map rel))))
       (if (null st)
-        (xa-dwl-df-sweep (cdr decs) s off fnlen tgts jt-rels in-map nil changed inv-mask a64)
-        (let* ((r0 (if (has tgts rel) (xa-dwl-df-edge in-map rel st changed) (cons in-map changed)))
+        (xa-dwl-df-sweep (cdr decs) s off fnlen tgts jt-rels in-map nil nil changed inv-mask a64)
+        (let* ((r0 (if tgt-p (xa-dwl-df-edge in-map rel st changed) (cons in-map changed)))
                (im0 (car r0))
                (ch0 (cdr r0))
                (sr (xa-dwl-step-inst st s off rel nxt pk a64))
                (post (car sr))
                (kind (xa-dwc-pk-kind pk))
+               (trap-pause (and prev-call (not tgt-p) (xa-dwl-x64-pause-p s off rel ln a64)))
                (tg (if (or (fx= kind 9) (fx= kind 10)) (xa-dwc-ev-target d fnlen a64) -1))
                (r1 (cond
                      ((fx>= tg 0)
                       (xa-dwl-df-edge im0 tg (if (fx<= tg rel) (xa-dwl-st-kill-varying post inv-mask) post) ch0))
                      ((fx= kind 11) (xa-dwl-df-edges im0 jt-rels post rel inv-mask ch0))
                      (t (cons im0 ch0))))
-               (cur2 (if (or (fx= kind 8) (fx= kind 9) (fx= kind 11) (fx= kind 12)) nil post)))
-          (xa-dwl-df-sweep (cdr decs) s off fnlen tgts jt-rels (car r1) cur2 (cdr r1) inv-mask a64))))))
+               (cur2 (if (or trap-pause (fx= kind 8) (fx= kind 9) (fx= kind 11) (fx= kind 12)) nil post)))
+          (xa-dwl-df-sweep (cdr decs) s off fnlen tgts jt-rels (car r1) cur2 (fx= kind 18) (cdr r1) inv-mask a64))))))
 
 ;; Iterate `xa-dwl-df-sweep` until fixed point (at most `left` passes); returns converged `in-map` or nil.
 (def xa-dwl-df-fix (decs s off fnlen tgts jt-rels in-map left inv-mask a64)
-  (let ((r (xa-dwl-df-sweep decs s off fnlen tgts jt-rels in-map nil nil inv-mask a64)))
+  (let ((r (xa-dwl-df-sweep decs s off fnlen tgts jt-rels in-map nil nil nil inv-mask a64)))
     (cond
       ((not (cdr r)) (car r))
       ((fx<= left 0) nil)
@@ -797,23 +806,25 @@
       (xa-dwl-emit-finish (cdr accs) (cons (reverse rs) out)))))
 
 ;; Single linear emission pass over `decs` using converged `in-map`, returning per-parameter range lists.
-(def xa-dwl-emit-sweep (decs s off tgts in-map cur accs a64)
+(def xa-dwl-emit-sweep (decs s off tgts in-map cur prev-call accs a64)
   (if (null decs)
     (xa-dwl-emit-finish accs nil)
     (let* ((d (car decs))
            (rel (car d))
            (pk (cdr d))
-           (nxt (fx+ rel (xa-dwc-pk-len pk)))
+           (ln (xa-dwc-pk-len pk))
+           (nxt (fx+ rel ln))
            (tgt-p (has tgts rel))
            (st (xa-dwl-st-meet cur (get in-map rel))))
       (if (null st)
-        (xa-dwl-emit-sweep (cdr decs) s off tgts in-map nil (xa-dwl-emit-step accs nil rel nxt tgt-p a64 nil) a64)
+        (xa-dwl-emit-sweep (cdr decs) s off tgts in-map nil nil (xa-dwl-emit-step accs nil rel nxt tgt-p a64 nil) a64)
         (let* ((sr (xa-dwl-step-inst st s off rel nxt pk a64))
                (eff-st (if (cdr sr) (car sr) st))
                (accs1 (xa-dwl-emit-step accs (at eff-st 3) rel nxt tgt-p a64 nil))
                (kind (xa-dwc-pk-kind pk))
-               (cur2 (if (or (fx= kind 8) (fx= kind 9) (fx= kind 11) (fx= kind 12)) nil (car sr))))
-          (xa-dwl-emit-sweep (cdr decs) s off tgts in-map cur2 accs1 a64))))))
+               (trap-pause (and prev-call (not tgt-p) (xa-dwl-x64-pause-p s off rel ln a64)))
+               (cur2 (if (or trap-pause (fx= kind 8) (fx= kind 9) (fx= kind 11) (fx= kind 12)) nil (car sr))))
+          (xa-dwl-emit-sweep (cdr decs) s off tgts in-map cur2 (fx= kind 18) accs1 a64))))))
 
 ;; Collect function-relative jump-table target offsets from sorted absolute `jts` within `[flo, fhi)`.
 (def xa-dwl-jt-rel-list (jts flo fhi acc)
@@ -848,7 +859,7 @@
                    (im (xa-dwl-df-fix decs s off fnlen tgts jt-rels im0 12 inv-mask a64)))
               (if (null im)
                 nil
-                (xa-dwl-emit-sweep decs s off tgts im nil (xa-dwl-emit-init n nil) a64)))))))))
+                (xa-dwl-emit-sweep decs s off tgts im nil nil (xa-dwl-emit-init n nil) a64)))))))))
 
 ;; Per-parameter ascending `(begin end home)` ranges of `n` parameters across all basic blocks of `[off, off+fnlen)`
 ;; (fails closed on backward edges when loop invariance is unknown).

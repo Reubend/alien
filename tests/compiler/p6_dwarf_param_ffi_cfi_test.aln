@@ -252,14 +252,15 @@
     "    (print sv)\n"
     "    (let ((sv (fx+ b 100)))\n"
     "      (print sv)\n"
-    "      (print (fx+ sv 1)))\n"
+    "      (print (fx+ sv a)))\n"
     "    (print sv)\n"
     "    (let ((sv (fx+ a 200)))\n"
     "      (print sv)\n"
-    "      (print (fx+ sv 2)))\n"
+    "      (print (fx+ sv b)))\n"
     "    (fx+ sv b)))\n"
     "(def main () -> i64 !io\n"
-    "  (fx+ (shadow-calc 5 7) (shadow-nontail 5 7)))\n"
+    "  (fx+ (fx+ (shadow-calc 5 7) (shadow-calc 9 11))\n"
+    "       (fx+ (shadow-nontail 5 7) (shadow-nontail 9 11))))\n"
     "(main)\n"))
 
 ;; Verify that loop-varying `l1` drops entry-value `.debug_loc` ranges before the loop/return tail on `obj`.
