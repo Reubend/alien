@@ -576,7 +576,36 @@
            "8x3 DARE dot2x4-8 fast path residual and Schur bound")
          (check (f64< berr 1.0e-12) "20-pt Laub Hessenberg Bode matches ctrl-bode-point"))))
 
-;; Executes all R79/R81/R83/R85/R86/R88/R104/R410/R635 + DARE-8/Hessenberg control regressions across native modes and AArch64.
+;; Builds an n x n scaled diagonal matrix v * I for large-scale SDA finiteness regressions.
+(def- fill-diag-mat ((out !f64-vec) (i i64) (n i64) (v f64)) -> f64-vec
+  (if (fx>= i n) out (fill-diag-mat (f64-vec-set out (fx* i (fx+ n 1)) v) (fx+ i 1) n v)))
+
+;; Verifies R821 adversarial seals: empty/oversized is-psd? rejection and large-scale finite DARE across all 3 SDA paths (n=4, 8, 16).
+(def- test-r821-sda-and-psd-seals () -> bool
+  (let* ((l (ss/ctrl-default-limits))
+         (a4 (fill-diag-mat (f64-vec-make 16 0.0) 0 4 0.1))
+         (b4 (fill-diag-mat (f64-vec-make 16 0.0) 0 4 1.0))
+         (q4 (fill-diag-mat (f64-vec-make 16 0.0) 0 4 5.0e307))
+         (d4 (must (lqr/ctrl-dare a4 b4 q4 q4 4 4 l)))
+         (a8 (fill-diag-mat (f64-vec-make 64 0.0) 0 8 0.1))
+         (b8 (fill-diag-mat (f64-vec-make 64 0.0) 0 8 1.0))
+         (q8 (fill-diag-mat (f64-vec-make 64 0.0) 0 8 4.0e307))
+         (d8 (must (lqr/ctrl-dare a8 b8 q8 q8 8 8 l)))
+         (a16 (fill-diag-mat (f64-vec-make 256 0.0) 0 16 0.1))
+         (b16 (fill-diag-mat (f64-vec-make 256 0.0) 0 16 1.0))
+         (q16 (fill-diag-mat (f64-vec-make 256 0.0) 0 16 2.0e307))
+         (d16 (must (lqr/ctrl-dare a16 b16 q16 q16 16 16 l))))
+    (and (check (not (cn/is-psd? (f64-vec-make 0 0.0) 0)) "r821 is-psd? rejects empty n=0")
+         (check (not (cn/is-psd? (f64-vec-make 0 0.0) 5793)) "r821 is-psd? rejects n=5793 above cap")
+         (check (not (cn/is-psd? (f64-vec-make 0 0.0) 1000000000000000000000000)) "r821 is-psd? rejects BigInt n")
+         (check (and (f64< (lqr/dareresult-residual d4) 1.0e-12) (f64< (lqr/dareresult-rho-bound d4) 1.0))
+           "r821 large finite DARE n=4 (sum overflow fallback)")
+         (check (and (f64< (lqr/dareresult-residual d8) 1.0e-12) (f64< (lqr/dareresult-rho-bound d8) 1.0))
+           "r821 large finite DARE n=8 dot2x4-8 (sum overflow fallback)")
+         (check (and (f64< (lqr/dareresult-residual d16) 1.0e-12) (f64< (lqr/dareresult-rho-bound d16) 1.0))
+           "r821 large finite DARE n=16 AVX2 (sum overflow fallback)"))))
+
+;; Executes all R79/R81/R83/R85/R86/R88/R104/R410/R635/R821 + DARE-8/Hessenberg control regressions across native modes and AArch64.
 (def main () -> str
   (test-psd-and-riccati-indef)
   (test-r84-l1-psd-monotonicity)
@@ -592,4 +621,5 @@
   (test-r410-nan-overflow-seals)
   (test-r635-wasm-o1-stack)
   (test-dare8-and-hess-bode)
+  (test-r821-sda-and-psd-seals)
   "CONTROL_R79_REGRESS_OK")

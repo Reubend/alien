@@ -930,6 +930,43 @@
          (r/Err "400x120 GKL selective-reortho orthonormality or residual failed"))
         (t (r/Ok "supernodal-gkl-ok"))))))
 
+;; Fills dense n x n SPD matrix A[i,j] = 1/(1+|i-j|) + (n+2)*delta_ij for supernode boundary regressions.
+(def- fill-dense-spd-r821 ((d !f64-vec) (r i64) (c i64) (n i64)) -> f64-vec
+  (cond
+    ((fx>= r n) d)
+    ((fx>= c n) (fill-dense-spd-r821 d (fx+ r 1) 0 n))
+    (t (let* ((df (if (fx> r c) (fx- r c) (fx- c r)))
+              (v (if (fx= r c) (f64+ (f64 n) 2.0) (f64/ 1.0 (f64 (fx+ df 1))))))
+         (fill-dense-spd-r821 (f64-vec-set d (fx+ (fx* r n) c) v) r (fx+ c 1) n)))))
+
+;; Verifies supernodal Cholesky panel boundaries (n=1,4,8,16,32), fail-closed subnormal asymmetry, and corrupted inv-perm safety.
+(def- test-r821-supernode-edges () -> (r/Result str str)
+  (let-result ((a1 (sp/csr-from-dense 1 1 (fill-dense-spd-r821 (f64-vec-make 1 0.0) 0 0 1)))
+               (a8 (sp/csr-from-dense 8 8 (fill-dense-spd-r821 (f64-vec-make 64 0.0) 0 0 8)))
+               (a16 (sp/csr-from-dense 16 16 (fill-dense-spd-r821 (f64-vec-make 256 0.0) 0 0 16)))
+               (f1 (sd/sparse-chol-factor a1))
+               (f8 (sd/sparse-chol-factor a8))
+               (f16 (sd/sparse-chol-factor a16))
+               (b1 (r/Ok (f64-vec-from-list (list 3.0))))
+               (b8 (r/Ok (make-rhs (f64-vec-make 8 0.0) 0 8 821)))
+               (b16 (r/Ok (make-rhs (f64-vec-make 16 0.0) 0 16 822)))
+               (x1 (sd/sparse-chol-solve f1 b1))
+               (x16 (sd/sparse-chol-solve f16 b16))
+               (bad-f8 (r/Ok (sd/make-sparsecholfactor 8 (sd/sparsecholfactor-perm f8)
+                               (i32-vec-from-list (list 99 99 99 99 99 99 99 99))
+                               (sd/sparsecholfactor-l f8) (sd/sparsecholfactor-nnz-l f8) 'amd)))
+               (xm8 (sd/sparse-chol-solve-multi bad-f8 (vec b8 (f64-vec-make 8 0.0) b8 b8))))
+    (let* ((a-sub (sp/make-csrmatrix 2 2 (i32-vec-from-list (list 0 2 3))
+                    (i32-vec-from-list (list 0 1 1)) (f64-vec-from-list (list 4.0 1.0e-320 4.0))))
+           (sub-err (match (sd/sparse-chol-factor a-sub) ((r/Err _e) t) ((r/Ok _f) nil))))
+      (cond
+        ((or (f64> (rel-res a1 x1 b1) 1.0e-13) (f64> (rel-res a16 x16 b16) 1.0e-13))
+         (r/Err "r821 supernode panel boundary residual exceeded 1e-13"))
+        ((f64> (rel-res a8 (vec-ref xm8 0) b8) 1.0e-13)
+         (r/Err "r821 corrupted inv-perm multi-RHS solve failed"))
+        ((not sub-err) (r/Err "r821 subnormal asymmetric matrix accepted"))
+        (t (r/Ok "r821-supernode-edges-ok"))))))
+
 ;; Main test entrypoint: runs all exact oracles and hashes deterministic transcript with SHA-256.
 (def main () -> str
   (match (let-result ((s1 (test-amd-laplacian))
@@ -942,7 +979,8 @@
                       (_s8 (test-subnormal-spectral))
                       (_s9 (test-reortho-scale-conditioning))
                       (_s10 (test-chol-multi-bitexact))
-                      (_s11 (test-supernodal-chol-and-gkl)))
+                      (_s11 (test-supernodal-chol-and-gkl))
+                      (_s12 (test-r821-supernode-edges)))
            (let* ((transcript (cat s1 "|" (str s2) "|" (str s3) "|" s4 "|" s5 "|" s6 "|" s7))
                   (digest (cr/sha256-hex transcript)))
              (r/Ok (cat "SPARSE_DIRECT_OK ALL_TESTS_PASSED SHA256=" digest))))

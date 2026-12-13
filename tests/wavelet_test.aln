@@ -679,6 +679,30 @@
     (assert! (f64< (fabs (f64- (f64-vec-ref big-r 0) 1.0e200)) 1.0e188) "1e200 norm-safe fallback failed")
     t))
 
+;; Checks 512-lane DWT/waverec boundary lengths (511..2050) for exact < 1e-12 roundtrip.
+(def- check-r821-dwt-bounds ((ns (list i64))) -> bool
+  (if (null ns)
+    t
+    (let* ((n (car ns))
+           (x (make-sig n (fx+ 821 n)))
+           (dec (ok-wdec1 (wd/wavedec-1d x 'db4 4 'symmetric) "r821-dec"))
+           (rec (ok-fv (wd/waverec-1d dec) "r821-rec"))
+           (err (max-abs-diff x rec 0 n 0.0)))
+      (assert! (f64< err 1.0e-12) (cat "r821 512-lane DWT roundtrip err at n=" (str n)))
+      (check-r821-dwt-bounds (cdr ns)))))
+
+;; Verifies R821 adversarial wavelet boundaries: 512-lane waverec tiles and 4-step Stockham Nyquist scales.
+(def- check-r821-wavelet-edges () -> bool
+  (let* ((_b (check-r821-dwt-bounds (list 511 512 513 1025 1026 1030 1032 2050)))
+         (sig4k (make-sig 4096 821))
+         (sc-nyq (f64-vec-from-list (list 0.25 0.5 2.0 16.0 120.0 400.0)))
+         (cs (ok-cwtc (w2/cwt-morlet sig4k sc-nyq 6.0) "r821-cwt-s"))
+         (cp (ok-cwtc (w2/cwt-morlet-par sig4k sc-nyq 6.0) "r821-cwt-p"))
+         (tot (fx* 6 4096)))
+    (assert! (vec-bits-eq? (w2/cwtcomplex-re cs) (w2/cwtcomplex-re cp) 0 tot) "r821 4-step Nyquist CWT re serial != par")
+    (assert! (vec-bits-eq? (w2/cwtcomplex-im cs) (w2/cwtcomplex-im cp) 0 tot) "r821 4-step Nyquist CWT im serial != par")
+    t))
+
 ;; Full pure zero-capability test entry point verifying every oracle and printing the deterministic SHA-256 marker.
 (def main () -> str
   (let* ((ws (wf/wavelet-names))
@@ -698,6 +722,7 @@
          (_cwt (check-cwt-oracles))
          (_rev (check-review-regressions))
          (_r4s (check-4step-and-large-regressions))
+         (_r821 (check-r821-wavelet-edges))
          (dig (main-digest))
          (worst (fmax (fmax (fmax e-flt e-pr1) (fmax e-mlev e-pars)) (fmax (fmax e-l1 e-l2) (fmax e-swt e-d2)))))
     (assert! (f64< worst 1.0e-13) (cat "overall worst error >= 1e-13: " (f64->str worst)))
