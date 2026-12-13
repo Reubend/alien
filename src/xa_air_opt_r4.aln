@@ -2427,7 +2427,7 @@
            (f4 (xa-air-opt-r4-promote-loop-slot-fn f3))
            (f5 (xa-air-opt-r4-i32-sar3-fn f4))
            (f6 (xa-air-opt-r4-sroa-cons-fn f5)))
-      f6)))
+      (xa-air-opt-r5-post-fn f6))))
 
 ;; ============================================================================
 ;; R4-12: Module-local PTW twin fixnum-parameter unboxing (`val ((range lo hi) fix)` -> raw `i64`)
@@ -2717,4 +2717,5 @@
     (if (fx= (map-len uf-m) 0) fns (xa-air-r4uf-map-fns fns uf-m nil))))
 
 (def xa-air-opt-r4-post-mod (fns)
-  (xa-air-opt-r4-unbox-fix-param-fns (xa-air-opt-r4-ptw-dead-ret-fns (xa-air-opt-r4-spec-rec-d2-fns fns))))
+  (xa-air-opt-r5-post-mod
+    (xa-air-opt-r4-unbox-fix-param-fns (xa-air-opt-r4-ptw-dead-ret-fns (xa-air-opt-r4-spec-rec-d2-fns fns)))))

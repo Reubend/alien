@@ -2955,7 +2955,7 @@
                ((not o2-p) f3)
                ((fx>= (xa-list-len f3) 24)
                 (let ((f3a (xa-air-opt-r3-prop-len-ret-fns (xa-air-opt-r3-ipa-i32-pwf-fns (xa-air-opt-r3-inl-pwf-fns f3)))))
-                  (xa-air-m4b-par-map-ord f3a 'r2post nil k-lim)))
+                  (xa-air-opt-r4-post-mod (xa-air-m4b-par-map-ord f3a 'r2post nil k-lim))))
                (t (xa-air-opt-r2-post-mod f3))))
          (f5 (xa-air-m4b-wproof-pre-ipa f4 nil))
          (priv-p (xa-air-v-has-attr-p (xa-air-mod-attrs hmod1) "privileged"))

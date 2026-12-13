@@ -1610,7 +1610,11 @@
             (fx= (nth 1 (car r1)) (nth 1 ins)) (fx= (nth 2 (car r1)) (nth 1 ins))
             (xa-be-x64-pp-xmm-hi-dead-m (fxshl 1 (nth 1 ins)) (cdr r1) 32))
        (cons (list (list 90 (nth 1 ins) (nth 2 ins))) (cdr r1)))
-      ((and (fx= op 97) (not (fx= (nth 1 ins) 15))
+      ;; (15) Full 128-bit exact load-to-xmm15 fold: works for BOTH `op 97` (`movupd`) AND `op 95` (`movsd`, which zeroes
+      ;;      `[127:64]`): `(95/97 d base off) (152 15 d) (152 d x) (op d 15)` -> `(95/97 15 base off) (152 d x) (op d 15)`.
+      ;;      Because `(152 d x)` is full 128-bit `movdqa` overwriting all 128 bits of `d`, and `(95 15 base off)` zeroes
+      ;;      `xmm15[127:64]` identically to `(95 d base off) + (152 15 d)`, ALL 128 bits of `d` and `xmm15` are identical!
+      ((and (or (fx= op 97) (fx= op 95)) (not (fx= (nth 1 ins) 15))
             (pairp r1) (fx= (car (car r1)) 152)
             (fx= (nth 1 (car r1)) 15) (fx= (nth 2 (car r1)) (nth 1 ins))
             (pairp (cdr r1)) (fx= (car (cadr r1)) 152)
@@ -1618,8 +1622,17 @@
             (not (fx= (nth 2 (cadr r1)) 15)) (not (fx= (nth 2 (cadr r1)) (nth 1 ins)))
             (pairp (cddr r1)) (fx= (nth 1 (car (cddr r1))) (nth 1 ins)) (fx= (nth 2 (car (cddr r1))) 15)
             (let ((xo (car (car (cddr r1)))))
-              (or (fx= xo 86) (fx= xo 87) (fx= xo 88) (fx= xo 89) (fx= xo 99) (fx= xo 100) (fx= xo 194) (fx= xo 208))))
-       (cons (list (list 97 15 (nth 2 ins) (nth 3 ins))) (cdr r1)))
+              (if (fx= op 97)
+                (or (fx= xo 86) (fx= xo 87) (fx= xo 88) (fx= xo 89) (fx= xo 99) (fx= xo 100) (fx= xo 194) (fx= xo 208))
+                (or (fx= xo 86) (fx= xo 87) (fx= xo 88) (fx= xo 89)))))
+       (cons (list (list op 15 (nth 2 ins) (nth 3 ins))) (cdr r1)))
+      ;; (15c) After `(152 15 s) (101 15 15)` (`xmm15 = [s_lo, s_lo]`), if `1..6` non-clobbering XMM ops are followed by
+      ;;       `(152 15 s)` whose upper 64-bit lane is dead after, drop the redundant `(152 15 s)`!
+      ((and (fx= op 152) (fx= (nth 1 ins) 15) (not (fx= (nth 2 ins) 15))
+            (pairp r1) (equal (car r1) '(101 15 15))
+            (not (null (xa-be-x64-pp-drop-dup-x15 (nth 2 ins) (cdr r1) 6 nil))))
+       (let ((m (xa-be-x64-pp-drop-dup-x15 (nth 2 ins) (cdr r1) 6 nil)))
+         (cons (xa-append-fast (car m) (list '(101 15 15) ins)) (cdr m))))
       ((and (fx= op 152) (not (fx= (nth 1 ins) 15)) (not (fx= (nth 2 ins) 15))
             (pairp r1) (fx= (car (car r1)) 101) (fx= (nth 1 (car r1)) (nth 1 ins)) (fx= (nth 2 (car r1)) (nth 1 ins))
             (pairp (cdr r1)) (fx= (car (cadr r1)) 152)
@@ -1630,6 +1643,10 @@
             (pairp (cdr (cddr r1))) (fx= (car (cadr (cddr r1))) 100)
             (fx= (nth 1 (cadr (cddr r1))) (nth 1 ins)) (fx= (nth 2 (cadr (cddr r1))) 15))
        (cons (list '(101 15 15) (list 152 15 (nth 2 ins))) (cddr r1)))
+      ;; (18b) Drop redundant `(145 32 d d)` immediately after `(145 32 d s)` (idempotent 32->64 sign-extend, zero flags).
+      ((and (fx= op 145) (fx= (nth 1 ins) 32)
+            (pairp r1) (equal (car r1) (list 145 32 (nth 2 ins) (nth 2 ins))))
+       (cons (list ins) (cdr r1)))
       ((and (fx= op 135) (pairp r1) (equal (car r1) (list 145 32 (nth 1 ins) (nth 1 ins)))
             (pairp (cdr r1)))
        (xa-be-x64-pp-try-drop-sext32 ins (cdr r1) lt-m no-mv-ret-p))
@@ -1739,6 +1756,24 @@
 
 (def- xa-be-x64-pp-r2-dead-sr-p ((r i64) xs lt-m single-ret-p (fuel i64))
   (xa-be-x64-pp-r2-dead-wl r xs nil (map) lt-m single-ret-p (fx* fuel 3)))
+
+;; Scan up to `fuel` non-clobbering XMM ops after `(152 15 s) (101 15 15)` for a redundant `(152 15 s)` with `xmm15` hi-dead.
+(def- xa-be-x64-pp-drop-dup-x15 ((s i64) xs (fuel i64) mid)
+  (if (or (null xs) (fx<= fuel 0)) nil
+    (let* ((ins (car xs)) (op (car ins)))
+      (cond
+        ((and (fx= op 152) (fx= (nth 1 ins) 15) (fx= (nth 2 ins) s)
+              (xa-be-x64-pp-xmm-hi-dead-m 32768 (cdr xs) 16))
+         (cons mid (cdr xs)))
+        ((and (or (fx= op 95) (fx= op 97)) (not (fx= (nth 1 ins) 15)) (not (fx= (nth 1 ins) s)))
+         (xa-be-x64-pp-drop-dup-x15 s (cdr xs) (fx- fuel 1) (cons ins mid)))
+        ((and (or (fx= op 86) (fx= op 87) (fx= op 88) (fx= op 89) (fx= op 90) (fx= op 94) (fx= op 99) (fx= op 100)
+                  (fx= op 101) (fx= op 102) (fx= op 152) (fx= op 194) (fx= op 208) (fx= op 209))
+              (not (fx= (nth 1 ins) 15)) (not (fx= (nth 1 ins) s)))
+         (xa-be-x64-pp-drop-dup-x15 s (cdr xs) (fx- fuel 1) (cons ins mid)))
+        ((or (fx= op 96) (fx= op 98))
+         (xa-be-x64-pp-drop-dup-x15 s (cdr xs) (fx- fuel 1) (cons ins mid)))
+        (t nil)))))
 
 ;; Exact 16-bit bitmask straight-line XMM upper-lane dead check (tracks every `(152 d s)` copy into bitmask `mk`;
 ;; succeeds ONLY when every bit in `mk` is fully overwritten before any packed/upper-lane read!).
