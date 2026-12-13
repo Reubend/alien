@@ -120,8 +120,25 @@
             ((r/Err _) nil)
             ((r/Ok b) (equal (bytes-from-tvec a 0 64) (bytes-from-tvec b 0 64))))))))))
 
+;; Verifies 2D iso/aniso sweeps, 3D sweep, and 400-step WENO5 RK3 advection stay O(1) stack on Wasm32 --wasm-no-tail-call.
+(def- check-o1-stack-sweeps ((l e/FmmLimits)) -> bool
+  (let* ((n2 4096) (sp2 (f64-vec-make n2 1.0)) (sd (i32-vec-make 1 0))
+         (sp3 (f64-vec-make 64 1.0))
+         (u16 (f64-vec-make 256 0.5)) (v16 (f64-vec-make 256 1.0)))
+    (and
+      (match (e/fmm-sweep-2d sp2 sd 64 64 1.0 1.0 10 l)
+        ((r/Err _) nil) ((r/Ok o) (and (fx= (len o) n2) (f64> (f64-vec-ref o (fx- n2 1)) 80.0))))
+      (match (e/fmm-sweep-2d sp2 sd 64 64 1.0 2.0 10 l)
+        ((r/Err _) nil) ((r/Ok o) (and (fx= (len o) n2) (f64> (f64-vec-ref o (fx- n2 1)) 120.0))))
+      (match (e/fmm-sweep-3d sp3 sd 4 4 4 1.0 1.0 1.0 10 l)
+        ((r/Err _) nil) ((r/Ok o) (and (fx= (len o) 64) (f64> (f64-vec-ref o 63) 4.0))))
+      (match (ls/fmm-weno5-advect u16 v16 v16 16 16 1.0 1.0 0.1 400 l)
+        ((r/Err _) nil) ((r/Ok o) (and (fx= (len o) 256) (f64= (f64-vec-ref o 0) 0.5)))))))
+
 ;; Use a pure transcript so a raised error cannot be interpreted as success.
 (def main () -> str
   (let ((l (e/fmm-default-limits)))
-    (if (not (check-weno-cap l)) "FMM_EDGE_FAILED weno-cap"
-      (trials 0 l (f64-vec-make 36 1.0) (i32-vec-make 1 0)))))
+    (cond
+      ((not (check-weno-cap l)) "FMM_EDGE_FAILED weno-cap")
+      ((not (check-o1-stack-sweeps l)) "FMM_EDGE_FAILED o1-stack")
+      (t (trials 0 l (f64-vec-make 36 1.0) (i32-vec-make 1 0))))))

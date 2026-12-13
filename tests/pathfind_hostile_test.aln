@@ -3,6 +3,7 @@
 ;;; weights, self-loops, duplicate edges, zero-weight cycles, disconnected graphs, and tight caps with 0 raises.
 (import result :as r)
 (import pathfind :as pf)
+(import pathfind_limits :as pl)
 
 ;; Aborts the hostile suite immediately if an invariant fails.
 (def- assert! ((ok bool) (msg str)) -> bool
@@ -658,7 +659,11 @@
            (wds (fuzz-i32 22222 0 wq wn 0 (i32-vec-make wq 0)))
            (wbb (unwrap (pf/road-bidir-batch wg wsr wds (pf/default-path-limits)) "wbb"))
            (wcb (unwrap (pf/ch-query-batch wch wsr wds (pf/default-path-limits)) "wcb"))
-           (_4 (check-wrap-queries wg wsr wds wbb wcb oracles 0 wq wn)))
+           (_4 (check-wrap-queries wg wsr wds wbb wcb oracles 0 wq wn))
+           ;; 61-bit fixnum wraparound in heap-new at 2^59 and 2^60 - 1 must clamp to vec-cap (33,554,432) without raising.
+           (_5 (assert! (and (fx= (len (pl/heap-new 576460752303423488)) 33554432)
+                             (fx= (len (pl/heap-new 1152921504606846975)) 33554432))
+                 "heap-new 61-bit wraparound clamp")))
       t))))
 
 ;; Runs all crafted hostile cases plus 60,000 randomized/malformed grid and road fuzz trials (0 raises required).
