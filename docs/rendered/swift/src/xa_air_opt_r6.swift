@@ -4121,21 +4121,20 @@ private func xaAirR13LoopSuccs(_ tas: Any?, _ b: Int64, _ bi: Any?, _ idom: Any?
         return lm
     } else {
         let op = tas.0
-        if xaAirVOpTag(op) == "blk-ref" {
+        let tg = xaAirVOpTag(op)
+        if tg == "sw-arm" {
+            return xaAirR13LoopSuccs((nth(2, op), tas.1), b, bi, idom, nb, predsM, lm)
+        } else if tg == "blk-ref" {
             let h = bi[String(xaAirVOpArg1(op))]
-            if (h != nil && (xaAirR13DomP(idom, h, b, nb)) != nil) {
-                return xaAirR13LoopSuccs(
-                    tas.1,
-                    b,
-                    bi,
-                    idom,
-                    nb,
-                    predsM,
-                    xaAirR13LoopWalk([b], h, predsM, lm.merging([h: true]) { _, new in new })
-                )
-            } else {
-                return xaAirR13LoopSuccs(tas.1, b, bi, idom, nb, predsM, lm)
-            }
+            return xaAirR13LoopSuccs(
+                tas.1,
+                b,
+                bi,
+                idom,
+                nb,
+                predsM,
+                ((h != nil && (xaAirR13DomP(idom, h, b, nb)) != nil) ? xaAirR13LoopWalk([b], h, predsM, lm.merging([h: true]) { _, new in new }) : lm)
+            )
         } else {
             return xaAirR13LoopSuccs(tas.1, b, bi, idom, nb, predsM, lm)
         }
@@ -4169,6 +4168,8 @@ private func xaAirR13OpsCnt(_ ops: Any?, _ nm: String, _ acc: Int64) -> Any? {
             return xaAirR13OpsCnt(ops.1, nm, acc + 1)
         } else if tg == "blk-ref" {
             return xaAirR13OpsCnt(xaAppendFast(xaAirVOpArg2(op), ops.1), nm, acc)
+        } else if tg == "sw-arm" {
+            return xaAirR13OpsCnt((nth(2, op), ops.1), nm, acc)
         } else {
             return xaAirR13OpsCnt(ops.1, nm, acc)
         }
@@ -4654,8 +4655,8 @@ func xaAirOptR13ScaleGuardFn(_ fn: Any?) -> Any? {
     }
 }
 
-/// Record `d` in `vlen-m` ONLY when `d = (l.load (type i64) base (i 3))` and `base` carries an explicit typed-vector
-/// `(kind i32-vec|i64-vec|f32-vec|f64-vec)` fact in `vt` (so offset 3 is strictly the non-negative element length < 2^50).
+/// Record `d` in `vlen-m` ONLY when `d = (l.load (type i64) base (i 3))` and `base` is a tagged `val` carrying an explicit
+/// typed-vector `(kind i32-vec|i64-vec|f32-vec|f64-vec)` fact in `vt` (so offset 3 is the non-negative length < 2^50).
 private func xaAirR13nnScanVlen(_ iv: [Any], _ i: Int64, _ n: Int64, _ vt: Any?, _ m: Any?) -> Any? {
     if i >= n {
         return m
@@ -4669,6 +4670,7 @@ private func xaAirR13nnScanVlen(_ iv: [Any], _ i: Int64, _ n: Int64, _ vt: Any?,
             xaAirVOpTag(nth(0, `as`)) == "imm-type" &&
             String(xaAirVOpArg1(nth(0, `as`))) == "i64" &&
             xaAirVOpTag(nth(1, `as`)) == "var" &&
+            String(xaAirVOpType(nth(1, `as`), vt)) == "val" &&
             ({
                 let kf = xaAirR6mKindFact(xaAirVValFacts(xaAirVOpArg1(nth(1, `as`)), vt))
                 return (kf != nil &&

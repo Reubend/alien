@@ -4405,13 +4405,16 @@ fn xa_air_r13_loop_succs(tas: Val, b: i64, bi: Val, idom: Val, nb: i64, preds_m:
         lm
     } else {
         let op = head(tas);
-        if al_eq(xa_air_v_op_tag(op), sym("blk-ref")) {
+        let tg = xa_air_v_op_tag(op);
+        if al_eq(tg, sym("sw-arm")) {
+            xa_air_r13_loop_succs(cons(nth(2, op), tail(tas)), b, bi, idom, nb, preds_m, lm)
+        } else if al_eq(tg, sym("blk-ref")) {
             let h = bi.get(xa_air_v_op_arg1(op).to_string());
-            if ((!h.is_none()) && al_truthy(&(xa_air_r13_dom_p(idom, h, b, nb)))) {
-                xa_air_r13_loop_succs(tail(tas), b, bi, idom, nb, preds_m, xa_air_r13_loop_walk(vec![b], h, preds_m, map_put(lm, h, true)))
+            xa_air_r13_loop_succs(tail(tas), b, bi, idom, nb, preds_m, if ((!h.is_none()) && al_truthy(&(xa_air_r13_dom_p(idom, h, b, nb)))) {
+                xa_air_r13_loop_walk(vec![b], h, preds_m, map_put(lm, h, true))
             } else {
-                xa_air_r13_loop_succs(tail(tas), b, bi, idom, nb, preds_m, lm)
-            }
+                lm
+            })
         } else {
             xa_air_r13_loop_succs(tail(tas), b, bi, idom, nb, preds_m, lm)
         }
@@ -4443,6 +4446,8 @@ fn xa_air_r13_ops_cnt(ops: Val, nm: String, acc: i64) -> Val {
             xa_air_r13_ops_cnt(tail(ops), nm, al_wrap((acc + 1)))
         } else if al_eq(tg, sym("blk-ref")) {
             xa_air_r13_ops_cnt(xa_append_fast(xa_air_v_op_arg2(op), tail(ops)), nm, acc)
+        } else if al_eq(tg, sym("sw-arm")) {
+            xa_air_r13_ops_cnt(cons(nth(2, op), tail(ops)), nm, acc)
         } else {
             xa_air_r13_ops_cnt(tail(ops), nm, acc)
         }
@@ -5051,8 +5056,8 @@ pub fn xa_air_opt_r13_scale_guard_fn(fn_: Val) -> Val {
     }
 }
 
-/// Record `d` in `vlen-m` ONLY when `d = (l.load (type i64) base (i 3))` and `base` carries an explicit typed-vector
-/// `(kind i32-vec|i64-vec|f32-vec|f64-vec)` fact in `vt` (so offset 3 is strictly the non-negative element length < 2^50).
+/// Record `d` in `vlen-m` ONLY when `d = (l.load (type i64) base (i 3))` and `base` is a tagged `val` carrying an explicit
+/// typed-vector `(kind i32-vec|i64-vec|f32-vec|f64-vec)` fact in `vt` (so offset 3 is the non-negative length < 2^50).
 // local
 fn xa_air_r13nn_scan_vlen(iv: Vec<Val>, i: i64, n: i64, vt: Val, m: Val) -> Val {
     if (i >= n) {
@@ -5067,6 +5072,7 @@ fn xa_air_r13nn_scan_vlen(iv: Vec<Val>, i: i64, n: i64, vt: Val, m: Val) -> Val 
             al_eq(xa_air_v_op_tag(nth(0, as_)), sym("imm-type")) &&
             ((xa_air_v_op_arg1(nth(0, as_))).to_string() == "i64") &&
             al_eq(xa_air_v_op_tag(nth(1, as_)), sym("var")) &&
+            ((xa_air_v_op_type(nth(1, as_), vt)).to_string() == "val") &&
             al_truthy(&({
                 let kf = xa_air_r6m_kind_fact(xa_air_v_val_facts(xa_air_v_op_arg1(nth(1, as_)), vt));
                 if (!kf.is_none()) {

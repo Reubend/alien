@@ -4421,9 +4421,13 @@ private fun xaAirR13LoopSuccs(tas: Any?, b: Long, bi: Any?, idom: Any?, nb: Long
         return lm
     } else {
         val op = tas.first
-        if (xaAirVOpTag(op) == "blk-ref") {
-            val h = bi[xaAirVOpArg1(op).toString()]
-            if (h != null && (xaAirR13DomP(idom, h, b, nb)) != null) {
+        val tg = xaAirVOpTag(op)
+        when {
+            tg == "sw-arm" -> {
+                return xaAirR13LoopSuccs(Pair(nth(2L, op), tas.second), b, bi, idom, nb, predsM, lm)
+            }
+            tg == "blk-ref" -> {
+                val h = bi[xaAirVOpArg1(op).toString()]
                 return xaAirR13LoopSuccs(
                     tas.second,
                     b,
@@ -4431,13 +4435,12 @@ private fun xaAirR13LoopSuccs(tas: Any?, b: Long, bi: Any?, idom: Any?, nb: Long
                     idom,
                     nb,
                     predsM,
-                    xaAirR13LoopWalk(listOf(b), h, predsM, (lm + (h to true)))
+                    if (h != null && (xaAirR13DomP(idom, h, b, nb)) != null) xaAirR13LoopWalk(listOf(b), h, predsM, (lm + (h to true))) else lm
                 )
-            } else {
+            }
+            else -> {
                 return xaAirR13LoopSuccs(tas.second, b, bi, idom, nb, predsM, lm)
             }
-        } else {
-            return xaAirR13LoopSuccs(tas.second, b, bi, idom, nb, predsM, lm)
         }
     }
 }
@@ -4471,6 +4474,9 @@ private fun xaAirR13OpsCnt(ops: Any?, nm: String, acc: Long): Any? {
             }
             tg == "blk-ref" -> {
                 return xaAirR13OpsCnt(xaAppendFast(xaAirVOpArg2(op), ops.second), nm, acc)
+            }
+            tg == "sw-arm" -> {
+                return xaAirR13OpsCnt(Pair(nth(2L, op), ops.second), nm, acc)
             }
             else -> {
                 return xaAirR13OpsCnt(ops.second, nm, acc)
@@ -5038,8 +5044,8 @@ fun xaAirOptR13ScaleGuardFn(fn: Any?): Any? {
     }
 }
 
-// Record `d` in `vlen-m` ONLY when `d = (l.load (type i64) base (i 3))` and `base` carries an explicit typed-vector
-// `(kind i32-vec|i64-vec|f32-vec|f64-vec)` fact in `vt` (so offset 3 is strictly the non-negative element length < 2^50).
+// Record `d` in `vlen-m` ONLY when `d = (l.load (type i64) base (i 3))` and `base` is a tagged `val` carrying an explicit
+// typed-vector `(kind i32-vec|i64-vec|f32-vec|f64-vec)` fact in `vt` (so offset 3 is the non-negative length < 2^50).
 private fun xaAirR13nnScanVlen(iv: List<Any?>, i: Long, n: Long, vt: Any?, m: Any?): Any? {
     if (i >= n) {
         return m
@@ -5053,6 +5059,7 @@ private fun xaAirR13nnScanVlen(iv: List<Any?>, i: Long, n: Long, vt: Any?, m: An
             xaAirVOpTag(nth(0L, `as`)) == "imm-type" &&
             (xaAirVOpArg1(nth(0L, `as`))).toString() == "i64" &&
             xaAirVOpTag(nth(1L, `as`)) == "var" &&
+            (xaAirVOpType(nth(1L, `as`), vt)).toString() == "val" &&
             (run {
                 val kf = xaAirR6mKindFact(xaAirVValFacts(xaAirVOpArg1(nth(1L, `as`)), vt))
                 (kf != null &&

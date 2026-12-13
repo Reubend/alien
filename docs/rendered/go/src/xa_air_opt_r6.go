@@ -4985,21 +4985,20 @@ func xaAirR13LoopSuccs(tas any, b int64, bi any, idom any, nb int64, predsM any,
 		return lm
 	} else {
 		op := alHead(tas)
-		if alEq(xaAirVOpTag(op), alSym("blk-ref")) {
+		tg := xaAirVOpTag(op)
+		if alEq(tg, alSym("sw-arm")) {
+			return xaAirR13LoopSuccs(alCons(nth(2, op), alTail(tas)), b, bi, idom, nb, predsM, lm)
+		} else if alEq(tg, alSym("blk-ref")) {
 			h := alGet(bi, alStr(xaAirVOpArg1(op)))
-			if ((!(h == nil)) && alTruthy(xaAirR13DomP(idom, h, b, nb))) {
-				return xaAirR13LoopSuccs(
-					alTail(tas),
-					b,
-					bi,
-					idom,
-					nb,
-					predsM,
-					xaAirR13LoopWalk([]any{b}, h, predsM, alPut(lm, h, true)),
-				)
-			} else {
-				return xaAirR13LoopSuccs(alTail(tas), b, bi, idom, nb, predsM, lm)
-			}
+			return xaAirR13LoopSuccs(
+				alTail(tas),
+				b,
+				bi,
+				idom,
+				nb,
+				predsM,
+				func() any { if ((!(h == nil)) && alTruthy(xaAirR13DomP(idom, h, b, nb))) { return xaAirR13LoopWalk([]any{b}, h, predsM, alPut(lm, h, true)) }; return lm }(),
+			)
 		} else {
 			return xaAirR13LoopSuccs(alTail(tas), b, bi, idom, nb, predsM, lm)
 		}
@@ -5035,6 +5034,8 @@ func xaAirR13OpsCnt(ops any, nm string, acc int64) any {
 			return xaAirR13OpsCnt(alTail(ops), nm, alWrap((acc + 1)))
 		} else if alEq(tg, alSym("blk-ref")) {
 			return xaAirR13OpsCnt(xaAppendFast(xaAirVOpArg2(op), alTail(ops)), nm, acc)
+		} else if alEq(tg, alSym("sw-arm")) {
+			return xaAirR13OpsCnt(alCons(nth(2, op), alTail(ops)), nm, acc)
 		} else {
 			return xaAirR13OpsCnt(alTail(ops), nm, acc)
 		}
@@ -5675,8 +5676,8 @@ func xaAirOptR13ScaleGuardFn(fn any) any {
 	}
 }
 
-// Record `d` in `vlen-m` ONLY when `d = (l.load (type i64) base (i 3))` and `base` carries an explicit typed-vector
-// `(kind i32-vec|i64-vec|f32-vec|f64-vec)` fact in `vt` (so offset 3 is strictly the non-negative element length < 2^50).
+// Record `d` in `vlen-m` ONLY when `d = (l.load (type i64) base (i 3))` and `base` is a tagged `val` carrying an explicit
+// typed-vector `(kind i32-vec|i64-vec|f32-vec|f64-vec)` fact in `vt` (so offset 3 is the non-negative length < 2^50).
 // local
 func xaAirR13nnScanVlen(iv []any, i int64, n int64, vt any, m any) any {
 	if (i >= n) {
@@ -5691,6 +5692,7 @@ func xaAirR13nnScanVlen(iv []any, i int64, n int64, vt any, m any) any {
 			alEq(xaAirVOpTag(nth(0, as)), alSym("imm-type")) &&
 			alEqual(alStr(xaAirVOpArg1(nth(0, as))), "i64") &&
 			alEq(xaAirVOpTag(nth(1, as)), alSym("var")) &&
+			alEqual(alStr(xaAirVOpType(nth(1, as), vt)), "val") &&
 			alTruthy(func() any {
 				kf := xaAirR6mKindFact(xaAirVValFacts(xaAirVOpArg1(nth(1, as)), vt))
 				return alAnd(

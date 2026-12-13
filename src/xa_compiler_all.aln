@@ -417503,14 +417503,15 @@ pH U2 ^ !pH0 xA8w
 
 (def- xa-air-r13-loop-succs (tas (b i64) bi idom (nb i64) preds-m lm)
   (if (null tas) lm
-    (let ((op (car tas)))
-      (if (eq (xa-air-v-op-tag op) 'blk-ref)
-        (let ((h (get bi (str (xa-air-v-op-arg1 op)))))
-          (if (and (not (null h)) (xa-air-r13-dom-p idom h b nb))
-            (xa-air-r13-loop-succs (cdr tas) b bi idom nb preds-m
-              (xa-air-r13-loop-walk (list b) h preds-m (put lm h t)))
-            (xa-air-r13-loop-succs (cdr tas) b bi idom nb preds-m lm)))
-        (xa-air-r13-loop-succs (cdr tas) b bi idom nb preds-m lm)))))
+    (let* ((op (car tas)) (tg (xa-air-v-op-tag op)))
+      (cond
+        ((eq tg 'sw-arm) (xa-air-r13-loop-succs (cons (nth 2 op) (cdr tas)) b bi idom nb preds-m lm))
+        ((eq tg 'blk-ref)
+         (let ((h (get bi (str (xa-air-v-op-arg1 op)))))
+           (xa-air-r13-loop-succs (cdr tas) b bi idom nb preds-m
+             (if (and (not (null h)) (xa-air-r13-dom-p idom h b nb))
+               (xa-air-r13-loop-walk (list b) h preds-m (put lm h t)) lm))))
+        (t (xa-air-r13-loop-succs (cdr tas) b bi idom nb preds-m lm))))))
 
 (def- xa-air-r13-in-loop-m ((blks vec) (b i64) (nb i64) bi idom preds-m lm)
   (if (fx>= b nb) lm
@@ -417524,6 +417525,7 @@ pH U2 ^ !pH0 xA8w
       (cond
         ((and (eq tg 'var) (equal (xa-air-v-op-arg1 op) nm)) (xa-air-r13-ops-cnt (cdr ops) nm (fx+ acc 1)))
         ((eq tg 'blk-ref) (xa-air-r13-ops-cnt (xa-append-fast (xa-air-v-op-arg2 op) (cdr ops)) nm acc))
+        ((eq tg 'sw-arm) (xa-air-r13-ops-cnt (cons (nth 2 op) (cdr ops)) nm acc))
         (t (xa-air-r13-ops-cnt (cdr ops) nm acc))))))
 
 (def- xa-air-r13-blk-uc ((iv vec) (i i64) (n i64) (nm str) (acc i64))
@@ -417771,18 +417773,17 @@ pH U2 ^ !pH0 xA8w
 ;;   (`C < 0`) to true and `(l.eq x C)` (`C < 0`) to false, eliminating dead sentinel backedge checks!
 ;; ============================================================================
 
-;; Record `d` in `vlen-m` ONLY when `d = (l.load (type i64) base (i 3))` and `base` carries an explicit typed-vector
-;; `(kind i32-vec|i64-vec|f32-vec|f64-vec)` fact in `vt` (so offset 3 is strictly the non-negative element length < 2^50).
+;; Record `d` in `vlen-m` ONLY when `d = (l.load (type i64) base (i 3))` and `base` is a tagged `val` carrying an explicit
+;; typed-vector `(kind i32-vec|i64-vec|f32-vec|f64-vec)` fact in `vt` (so offset 3 is the non-negative length < 2^50).
 (def- xa-air-r13nn-scan-vlen ((iv vec) (i i64) (n i64) vt m)
   (if (fx>= i n) m
     (let* ((ins (vec-ref iv i)) (d (xa-air-r4-one-dst ins)) (as (xa-air-inst-args ins)))
       (if (and (not (null d)) (equal (str (xa-air-inst-op ins)) "l.load") (fx= (xa-list-len as) 3)
                (eq (xa-air-v-op-tag (nth 0 as)) 'imm-type) (equal (str (xa-air-v-op-arg1 (nth 0 as))) "i64")
-               (eq (xa-air-v-op-tag (nth 1 as)) 'var)
+               (eq (xa-air-v-op-tag (nth 1 as)) 'var) (equal (str (xa-air-v-op-type (nth 1 as) vt)) "val")
                (let ((kf (xa-air-r6m-kind-fact (xa-air-v-val-facts (xa-air-v-op-arg1 (nth 1 as)) vt))))
                  (and (not (null kf)) (let ((ks (str (nth 1 kf))))
-                                        (or (equal ks "i32-vec") (equal ks "i64-vec")
-                                            (equal ks "f32-vec") (equal ks "f64-vec")))))
+                   (or (equal ks "i32-vec") (equal ks "i64-vec") (equal ks "f32-vec") (equal ks "f64-vec")))))
                (eq (xa-air-v-op-tag (nth 2 as)) 'imm-i) (equal (xa-air-v-op-arg1 (nth 2 as)) 3))
         (xa-air-r13nn-scan-vlen iv (fx+ i 1) n vt (put m d t))
         (xa-air-r13nn-scan-vlen iv (fx+ i 1) n vt m)))))

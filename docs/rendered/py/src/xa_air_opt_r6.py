@@ -3804,12 +3804,16 @@ def xa_air_r13_loop_succs(tas, b: int, bi, idom, nb: int, preds_m, lm):
         return lm
     else:
         op = head(tas)
-        if al_eq(xa_air_v_op_tag(op), sym("blk-ref")):
+        tg = xa_air_v_op_tag(op)
+        if al_eq(tg, sym("sw-arm")):
+            return xa_air_r13_loop_succs(cons(nth(2, op), tail(tas)), b, bi, idom, nb, preds_m, lm)
+        elif al_eq(tg, sym("blk-ref")):
             h = bi.get(str(xa_air_v_op_arg1(op)))
-            if ((not (h is None)) and al_truthy(xa_air_r13_dom_p(idom, h, b, nb))):
-                return xa_air_r13_loop_succs(tail(tas), b, bi, idom, nb, preds_m, xa_air_r13_loop_walk([b], h, preds_m, map_put(lm, h, True)))
-            else:
-                return xa_air_r13_loop_succs(tail(tas), b, bi, idom, nb, preds_m, lm)
+            return xa_air_r13_loop_succs(tail(tas), b, bi, idom, nb, preds_m, (
+                xa_air_r13_loop_walk([b], h, preds_m, map_put(lm, h, True))
+                if ((not (h is None)) and al_truthy(xa_air_r13_dom_p(idom, h, b, nb)))
+                else lm
+            ))
         else:
             return xa_air_r13_loop_succs(tail(tas), b, bi, idom, nb, preds_m, lm)
 
@@ -3836,6 +3840,8 @@ def xa_air_r13_ops_cnt(ops, nm: str, acc: int):
             return xa_air_r13_ops_cnt(tail(ops), nm, al_wrap((acc + 1)))
         elif al_eq(tg, sym("blk-ref")):
             return xa_air_r13_ops_cnt(xa_append_fast(xa_air_v_op_arg2(op), tail(ops)), nm, acc)
+        elif al_eq(tg, sym("sw-arm")):
+            return xa_air_r13_ops_cnt(cons(nth(2, op), tail(ops)), nm, acc)
         else:
             return xa_air_r13_ops_cnt(tail(ops), nm, acc)
 
@@ -4402,8 +4408,8 @@ def xa_air_opt_r13_scale_guard_fn(fn):
     else:
         return xa_air_r13sg_rounds(fn, 24, {})
 
-# Record `d` in `vlen-m` ONLY when `d = (l.load (type i64) base (i 3))` and `base` carries an explicit typed-vector
-# `(kind i32-vec|i64-vec|f32-vec|f64-vec)` fact in `vt` (so offset 3 is strictly the non-negative element length < 2^50).
+# Record `d` in `vlen-m` ONLY when `d = (l.load (type i64) base (i 3))` and `base` is a tagged `val` carrying an explicit
+# typed-vector `(kind i32-vec|i64-vec|f32-vec|f64-vec)` fact in `vt` (so offset 3 is the non-negative length < 2^50).
 # local
 def xa_air_r13nn_scan_vlen(iv: list[Any], i: int, n: int, vt, m):
     if (i >= n):
@@ -4418,6 +4424,7 @@ def xa_air_r13nn_scan_vlen(iv: list[Any], i: int, n: int, vt, m):
             al_eq(xa_air_v_op_tag(nth(0, as_)), sym("imm-type")) and
             al_equal(str(xa_air_v_op_arg1(nth(0, as_))), "i64") and
             al_eq(xa_air_v_op_tag(nth(1, as_)), sym("var")) and
+            al_equal(str(xa_air_v_op_type(nth(1, as_), vt)), "val") and
             al_truthy((
                 lambda kf:
                     (

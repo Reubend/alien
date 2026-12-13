@@ -4359,13 +4359,16 @@ function xaAirR13LoopSuccs(tas, b, bi, idom, nb, predsM, lm) {
     return lm;
   } else {
     const op = head(tas);
-    if (al_eq(xaAirVOpTag(op), sym("blk-ref"))) {
+    const tg = xaAirVOpTag(op);
+    if (al_eq(tg, sym("sw-arm"))) {
+      return xaAirR13LoopSuccs(cons(nth(2n, op), tail(tas)), b, bi, idom, nb, predsM, lm);
+    } else if (al_eq(tg, sym("blk-ref"))) {
       const h = (bi.get(al_str(xaAirVOpArg1(op))) ?? null);
-      if (((!(h === null)) && al_truthy(xaAirR13DomP(idom, h, b, nb)))) {
-        return xaAirR13LoopSuccs(tail(tas), b, bi, idom, nb, predsM, xaAirR13LoopWalk([b], h, predsM, mapPut(lm, h, true)));
-      } else {
-        return xaAirR13LoopSuccs(tail(tas), b, bi, idom, nb, predsM, lm);
-      }
+      return xaAirR13LoopSuccs(tail(tas), b, bi, idom, nb, predsM, (
+        ((!(h === null)) && al_truthy(xaAirR13DomP(idom, h, b, nb)))
+          ? xaAirR13LoopWalk([b], h, predsM, mapPut(lm, h, true))
+          : lm
+      ));
     } else {
       return xaAirR13LoopSuccs(tail(tas), b, bi, idom, nb, predsM, lm);
     }
@@ -4395,6 +4398,8 @@ function xaAirR13OpsCnt(ops, nm, acc) {
       return xaAirR13OpsCnt(tail(ops), nm, al_wrap((acc + 1n)));
     } else if (al_eq(tg, sym("blk-ref"))) {
       return xaAirR13OpsCnt(xaAppendFast(xaAirVOpArg2(op), tail(ops)), nm, acc);
+    } else if (al_eq(tg, sym("sw-arm"))) {
+      return xaAirR13OpsCnt(cons(nth(2n, op), tail(ops)), nm, acc);
     } else {
       return xaAirR13OpsCnt(tail(ops), nm, acc);
     }
@@ -4969,8 +4974,8 @@ function xaAirOptR13ScaleGuardFn(fn) {
 }
 
 /**
- * Record `d` in `vlen-m` ONLY when `d = (l.load (type i64) base (i 3))` and `base` carries an explicit typed-vector
- * `(kind i32-vec|i64-vec|f32-vec|f64-vec)` fact in `vt` (so offset 3 is strictly the non-negative element length < 2^50).
+ * Record `d` in `vlen-m` ONLY when `d = (l.load (type i64) base (i 3))` and `base` is a tagged `val` carrying an explicit
+ * typed-vector `(kind i32-vec|i64-vec|f32-vec|f64-vec)` fact in `vt` (so offset 3 is the non-negative length < 2^50).
  */
 // local
 /** @param {readonly unknown[]} iv @param {bigint} i @param {bigint} n */
@@ -4987,6 +4992,7 @@ function xaAirR13nnScanVlen(iv, i, n, vt, m) {
       al_eq(xaAirVOpTag(nth(0n, as)), sym("imm-type")) &&
       al_equal(al_str(xaAirVOpArg1(nth(0n, as))), "i64") &&
       al_eq(xaAirVOpTag(nth(1n, as)), sym("var")) &&
+      al_equal(al_str(xaAirVOpType(nth(1n, as), vt)), "val") &&
       al_truthy((() => {
         const kf = xaAirR6mKindFact(xaAirVValFacts(xaAirVOpArg1(nth(1n, as)), vt));
         return (

@@ -6199,21 +6199,28 @@ template <typename C> inline auto al_reverse(const C& xs) {
     return lm;
   } else {
     const auto op = al_head(tas);
-    if (al_eq(xa_air_v_op_tag(op), al_sym("blk-ref"))) {
+    const auto tg = xa_air_v_op_tag(op);
+    if (al_eq(tg, al_sym("sw-arm"))) {
+      return xa_air_r13_loop_succs(
+        al_cons(al_nth(int64_t{2}, op), al_tail(tas)),
+        b,
+        bi,
+        idom,
+        nb,
+        preds_m,
+        lm
+      );
+    } else if (al_eq(tg, al_sym("blk-ref"))) {
       const auto h = al_get(bi, al_str(xa_air_v_op_arg1(op)));
-      if ((!al_is_null(h)) && al_truthy(xa_air_r13_dom_p(idom, h, b, nb))) {
-        return xa_air_r13_loop_succs(
-          al_tail(tas),
-          b,
-          bi,
-          idom,
-          nb,
-          preds_m,
-          xa_air_r13_loop_walk(al_list(b), h, preds_m, al_put(lm, h, true))
-        );
-      } else {
-        return xa_air_r13_loop_succs(al_tail(tas), b, bi, idom, nb, preds_m, lm);
-      }
+      return xa_air_r13_loop_succs(
+        al_tail(tas),
+        b,
+        bi,
+        idom,
+        nb,
+        preds_m,
+        al_if(((!al_is_null(h)) && al_truthy(xa_air_r13_dom_p(idom, h, b, nb))), [&]() { return xa_air_r13_loop_walk(al_list(b), h, preds_m, al_put(lm, h, true)); }, [&]() { return lm; })
+      );
     } else {
       return xa_air_r13_loop_succs(al_tail(tas), b, bi, idom, nb, preds_m, lm);
     }
@@ -6249,6 +6256,8 @@ template <typename C> inline auto al_reverse(const C& xs) {
       return xa_air_r13_ops_cnt(al_tail(ops), nm, al_fx_add(acc, int64_t{1}));
     } else if (al_eq(tg, al_sym("blk-ref"))) {
       return xa_air_r13_ops_cnt(xa_append_fast(xa_air_v_op_arg2(op), al_tail(ops)), nm, acc);
+    } else if (al_eq(tg, al_sym("sw-arm"))) {
+      return xa_air_r13_ops_cnt(al_cons(al_nth(int64_t{2}, op), al_tail(ops)), nm, acc);
     } else {
       return xa_air_r13_ops_cnt(al_tail(ops), nm, acc);
     }
@@ -7022,8 +7031,8 @@ template <typename C> inline auto al_reverse(const C& xs) {
   }
 }
 
-/// Record `d` in `vlen-m` ONLY when `d = (l.load (type i64) base (i 3))` and `base` carries an explicit typed-vector
-/// `(kind i32-vec|i64-vec|f32-vec|f64-vec)` fact in `vt` (so offset 3 is strictly the non-negative element length < 2^50).
+/// Record `d` in `vlen-m` ONLY when `d = (l.load (type i64) base (i 3))` and `base` is a tagged `val` carrying an explicit
+/// typed-vector `(kind i32-vec|i64-vec|f32-vec|f64-vec)` fact in `vt` (so offset 3 is the non-negative length < 2^50).
 // local
 [[nodiscard]] AlVal xa_air_r13nn_scan_vlen(std::vector<AlVal> iv, int64_t i, int64_t n, auto vt, auto m) {
   if (i >= n) {
@@ -7038,6 +7047,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
       al_eq(xa_air_v_op_tag(al_nth(int64_t{0}, as)), al_sym("imm-type")) &&
       al_equal(al_str(xa_air_v_op_arg1(al_nth(int64_t{0}, as))), "i64") &&
       al_eq(xa_air_v_op_tag(al_nth(int64_t{1}, as)), al_sym("var")) &&
+      al_equal(al_str(xa_air_v_op_type(al_nth(int64_t{1}, as), vt)), "val") &&
       al_truthy([&]() -> AlVal {
         const auto kf = xa_air_r6m_kind_fact(xa_air_v_val_facts(xa_air_v_op_arg1(al_nth(int64_t{1}, as)), vt));
         return al_and(
