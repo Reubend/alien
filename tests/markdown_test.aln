@@ -674,7 +674,32 @@
     (check-html "- > quoted" "<ul>\n<li>\n<blockquote>\n<p>quoted</p>\n</blockquote>\n</li>\n</ul>\n" "list item opening blockquote")
     (check-html "- # Title" "<ul>\n<li>\n<h1>Title</h1>\n</li>\n</ul>\n" "list item opening ATX heading")
     (check-html "- ***" "<ul>\n<li>\n<hr />\n</li>\n</ul>\n" "list item opening thematic break")
-    (check-html "- [x] - nested" "<ul>\n<li><input type=\"checkbox\" checked=\"\" disabled=\"\" /> - nested</li>\n</ul>\n" "task prefix followed by dash text")))
+    (check-html "- [x] - nested" "<ul>\n<li><input type=\"checkbox\" checked=\"\" disabled=\"\" /> - nested</li>\n</ul>\n" "task prefix followed by dash text")
+    (check-html "```rust\tfoo\ncode\n```\n" "<pre><code class=\"language-rust\">code\n</code></pre>\n" "fence info tab separator")
+    (check-html "```c\\+\\+\ncode\n```\n" "<pre><code class=\"language-c++\">code\n</code></pre>\n" "fence info backslash escape")
+    (check-html "```foo&amp;bar\ncode\n```\n" "<pre><code class=\"language-foo&amp;bar\">code\n</code></pre>\n" "fence info entity decode")
+    (check-html "```\ncode\n````\nafter\n```\n" "<pre><code>code\n</code></pre>\n<p>after</p>\n<pre><code></code></pre>\n" "fence closed by 4 backticks")
+    (check-html "```\ncode\n```   \nafter\n```\n" "<pre><code>code\n</code></pre>\n<p>after</p>\n<pre><code></code></pre>\n" "fence closed with trailing spaces")
+    (check-html "```\ncode\n   ```\nafter\n```\n" "<pre><code>code\n</code></pre>\n<p>after</p>\n<pre><code></code></pre>\n" "fence closed with 3-space indent")
+    (check-html "# Title\n[a]: https://first.com\n\n[a]: https://second.com\n\nsee [click][a]\n"
+      "<h1>Title</h1>\n<p>see <a href=\"https://first.com\">click</a></p>\n" "ref def after heading keeps first precedence")
+    (check-html "---\n[a]: https://first.com\n\n[a]: https://second.com\n\nsee [click][a]\n"
+      "<hr />\n<p>see <a href=\"https://first.com\">click</a></p>\n" "ref def after hr keeps first precedence")
+    (check-html "[text]( \"title\")\n" "<p><a href=\"&quot;title&quot;\">text</a></p>\n" "link leading-space quoted dest")
+    (check-html "![alt]( \"title\")\n" "<p><img src=\"&quot;title&quot;\" alt=\"alt\" /></p>\n" "image leading-space quoted dest")
+    (check-html "[text](https://example.com \"\")\n" "<p><a href=\"https://example.com\">text</a></p>\n" "link empty title omitted")
+    (check-html "![alt](https://example.com \"\")\n" "<p><img src=\"https://example.com\" alt=\"alt\" /></p>\n" "image empty title omitted")
+    (check-html "Hello `code\nspan` bar\n" "<p>Hello <code>code span</code> bar</p>\n" "multiline backtick code span")
+    (check-html "hello\t\n" "<p>hello</p>\n" "paragraph trailing tab stripped")
+    (check-html "foo | bar\n:--- | :---\na | b\n"
+      "<table>\n<thead>\n<tr>\n<th align=\"left\">foo</th>\n<th align=\"left\">bar</th>\n</tr>\n</thead>\n<tbody>\n<tr>\n<td align=\"left\">a</td>\n<td align=\"left\">b</td>\n</tr>\n</tbody>\n</table>\n"
+      "pipeless table with leading colon delimiter")
+    (check-html "- a\n\n\n- b\n" "<ul>\n<li>\n<p>a</p>\n</li>\n<li>\n<p>b</p>\n</li>\n</ul>\n" "loose list across two blank lines")
+    (check-html "    indented\n\n**[text][missingref]**\n"
+      "<pre><code>indented\n</code></pre>\n<p><strong>[text][missingref]</strong></p>\n" "missing ref inside bold after bail")
+    (let ((o-hi (md/make-mdopts 16777216 64 16777216 t nil)))
+      (equal (md/md-to-html-opts "**[text][missingref]**\n" o-hi)
+             (r/Ok "<p><strong>[text][missingref]</strong></p>\n")))))
 
 ;; Entry point: runs all CommonMark + GFM regression checks.
 (def main () -> str

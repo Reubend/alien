@@ -211,28 +211,28 @@
   (def- scan-flat-clean ((s str) (i i64) (n i64)) -> i64
     (scan-flat-clean7 s i n (flat-clean-lut)))
 
-  ;; Scans a simple ASCII double-quoted title starting after '"' up to closing `")`; returns ')' offset or -1.
-  ;; Rejects \, &, ", <, >, control chars, and non-ASCII so direct slice emission is 100% HTML/CommonMark identical.
-  (def- scan-simple-title ((s str) (i i64) (end i64)) -> i64
+  ;; Scans a non-empty simple ASCII double-quoted title starting at t0 after '"' up to closing `")`; returns ')' or -1.
+  ;; Rejects empty "", \, &, ", <, >, control chars, and non-ASCII so direct slice emission is 100% CommonMark identical.
+  (def- scan-simple-title ((s str) (i i64) (t0 i64) (end i64)) -> i64
     (if (fx>= i end) -1
       (let ((b (byte s i)))
         (cond
-          ((fx= b 34) (if (and (fx< (fx+ i 1) end) (fx= (byte s (fx+ i 1)) 41)) (fx+ i 1) -1))
+          ((fx= b 34) (if (and (fx> i t0) (fx< (fx+ i 1) end) (fx= (byte s (fx+ i 1)) 41)) (fx+ i 1) -1))
           ((or (fx< b 32) (fx>= b 127) (fx= b 92) (fx= b 38) (fx= b 60) (fx= b 62)) -1)
-          (t (scan-simple-title s (fx+ i 1) end))))))
+          (t (scan-simple-title s (fx+ i 1) t0 end))))))
 
-  ;; Scans simple ASCII URL bytes (33..126 except ( ) < > \ & " ') until ')' or ` "simple-title")`; returns ')' pos or -1.
-  (def- scan-simple-url ((s str) (i i64) (end i64)) -> i64
+  ;; Scans simple ASCII URL bytes (33..126 except ( ) < > \ & " ') from u0 until ')' or ` "title")`; returns ')' or -1.
+  (def- scan-simple-url ((s str) (i i64) (u0 i64) (end i64)) -> i64
     (if (fx>= i end) -1
       (let ((b (byte s i)))
         (cond
           ((fx= b 41) i)
-          ((and (fx= b 32) (fx< (fx+ i 2) end) (fx= (byte s (fx+ i 1)) 34))
-           (scan-simple-title s (fx+ i 2) end))
+          ((and (fx> i u0) (fx= b 32) (fx< (fx+ i 2) end) (fx= (byte s (fx+ i 1)) 34))
+           (scan-simple-title s (fx+ i 2) (fx+ i 2) end))
           ((or (fx<= b 32) (fx>= b 127) (fx= b 40) (fx= b 60) (fx= b 62) (fx= b 92)
                (fx= b 38) (fx= b 34) (fx= b 39))
            -1)
-          (t (scan-simple-url s (fx+ i 1) end))))))
+          (t (scan-simple-url s (fx+ i 1) u0 end))))))
 
   ;; Scans a pre-normalized ASCII reference label [a-z0-9_-]+ inside `[label][ref]` up to ']'; returns ']' pos or -1.
   ;; Requiring lowercase non-whitespace ASCII guarantees raw slice == normalize-ref-label with zero allocations.
@@ -258,7 +258,7 @@
         (if (and (fx>= rb l0) (fx< (fx+ rb 2) n) (fx= (byte s (fx+ rb 1)) 40))
           (let* ((u0 (fx+ rb 2))
                  (ulim (if (fx< (fx+ u0 2048) n) (fx+ u0 2048) n))
-                 (rp (scan-simple-url s u0 ulim)))
+                 (rp (scan-simple-url s u0 u0 ulim)))
             (if (fx> rp u0) (fxor rb (fxshl rp 27)) -1))
           -1))))
 
@@ -300,7 +300,7 @@
             ((fx= nb 40)
              (let* ((u0 (fx+ rb 2))
                     (ulim (if (fx< (fx+ u0 2048) n) (fx+ u0 2048) n))
-                    (rp (scan-simple-url s u0 ulim)))
+                    (rp (scan-simple-url s u0 u0 ulim)))
                (if (fx> rp u0) (fxor rb (fxshl rp 27)) -1)))
             ((fx= nb 91)
              (let* ((r0 (fx+ rb 2))
@@ -496,7 +496,9 @@
              (if (not allow-link?)
                nil
                (let ((pk (verify-flat-link s p end)))
-                 (if (fx>= pk 0) (star-body-flat? s (fx+ (fxshr pk 27) 1) end n lut allow-link?) nil))))
+                 (if (and (fx>= pk 0) (fx= (byte s (fx+ (fxand pk 134217727) 1)) 40))
+                   (star-body-flat? s (fx+ (fxshr pk 27) 1) end n lut allow-link?)
+                   nil))))
             ((fx= v 9)
              (if (and (fx< (fx+ p 1) n) (fx= (byte s (fx+ p 1)) 91))
                nil
@@ -839,7 +841,7 @@
            (if (and (fx< (fx+ pos 1) n) (fx= (byte s (fx+ pos 1)) 96)) (m-sb-err-delims sb)
              (let ((q (if (fx< (fx+ pos 1) n) (bytes-find-byte-in s (fx+ pos 1) n 96) -1)))
                (cond
-                 ((fx< q 0) (render-flat-direct s (fx+ pos 1) n refs lut seen-lt (m-sb-push-byte sb 96 cap) cap))
+                 ((fx< q 0) (m-sb-err-delims sb))
                  ((or (and (fx< (fx+ q 1) n) (fx= (byte s (fx+ q 1)) 96))
                       (fx>= (bytes-find-byte-in s (fx+ pos 1) q 10) 0))
                   (m-sb-err-delims sb))
@@ -956,10 +958,27 @@
         (if (or (fx< b 32) (fx>= b 127) (fx= b 92) (fx= b 38) (fx= b 34) (fx= b 60) (fx= b 62)) nil
           (simple-title-body? s (fx+ i 1) e)))))
 
-  ;; True when line s[p..e) is a plain 3-backtick fence line (open or close).
+  ;; True when line s[p..e) is a plain 3-backtick opening fence with no backticks in its info string.
   (def- fence3-at? ((s str) (p i64) (e i64)) -> bool
     (and (fx<= (fx+ p 3) e) (fx= (byte s p) 96) (fx= (byte s (fx+ p 1)) 96) (fx= (byte s (fx+ p 2)) 96)
-         (or (fx= (fx+ p 3) e) (not (fx= (byte s (fx+ p 3)) 96)))))
+         (or (fx= (fx+ p 3) e) (and (not (fx= (byte s (fx+ p 3)) 96)) (fx< (bytes-find-byte-in s (fx+ p 3) e 96) 0)))))
+
+  ;; True when line s[p..e) closes a 3-backtick fence per CommonMark (0..3 leading spaces, >=3 backticks, optional hws).
+  (def- fence3-close? ((s str) (p i64) (e i64)) -> bool
+    (let* ((q0 (if (and (fx< p e) (fx= (byte s p) 32)) (fx+ p 1) p))
+           (q1 (if (and (fx< q0 e) (fx= (byte s q0) 32)) (fx+ q0 1) q0))
+           (q (if (and (fx< q1 e) (fx= (byte s q1) 32)) (fx+ q1 1) q1))
+           (k (count-byte-run s q e 96)))
+      (and (fx>= k 3) (fx= (skip-hws-fwd s (fx+ q k) e) e))))
+
+  ;; Scans first info-string word s[i..end) stopping at space/tab; returns -1 if '\' or '&' needs unescaping/entity decode.
+  (def- simple-info-word-end ((s str) (i i64) (end i64)) -> i64
+    (if (fx>= i end) i
+      (let ((b (byte s i)))
+        (cond
+          ((or (fx= b 32) (fx= b 9)) i)
+          ((or (fx= b 92) (fx= b 38)) -1)
+          (t (simple-info-word-end s (fx+ i 1) end))))))
 
   ;; Pass A: collects simple top-level [id]: url "title" defs across meta[0..cnt), skipping fenced blocks.
   ;; Returns (values ok refs); ok nil bails to full parser if any complex ref-def or ambiguous `[` line is found.
@@ -973,28 +992,28 @@
         (cond
           ((fx>= p e) (collect-fast-refs s meta (fx+ i 1) cnt in-f t refs))
           (in-f
-           (let ((close? (and (fx= (fx- e p) 3) (fence3-at? s p e))))
+           (let ((close? (fence3-close? s p e)))
              (collect-fast-refs s meta (fx+ i 1) cnt (not close?) nil refs)))
           ((fence3-at? s p e) (collect-fast-refs s meta (fx+ i 1) cnt t nil refs))
           ((fx= (byte s p) 91)
            (if (not prev-ok)
-             (collect-fast-refs s meta (fx+ i 1) cnt nil nil refs)
+             (let ((j (string-find s "]:" p)))
+               (if (and (fx>= j 0) (fx< j e)) (values nil refs)
+                 (collect-fast-refs s meta (fx+ i 1) cnt nil nil refs)))
              (bind (ok lbl url tit) (try-simple-ref-line s p e)
                (cond
                  (ok
                   (let ((refs1 (if (has refs lbl) refs (put refs lbl (cons url tit)))))
                     (collect-fast-refs s meta (fx+ i 1) cnt nil t refs1)))
-                 ((fx>= (string-find s "]:" p) 0)
-                  (if (fx< (string-find s "]:" p) e) (values nil refs)
-                    (collect-fast-refs s meta (fx+ i 1) cnt nil nil refs)))
+                 ((let ((j (string-find s "]:" p))) (and (fx>= j 0) (fx< j e))) (values nil refs))
                  (t (collect-fast-refs s meta (fx+ i 1) cnt nil nil refs))))))
           (t (collect-fast-refs s meta (fx+ i 1) cnt nil nil refs))))))
 
-  ;; Finds closing exact "```" line for a fenced code block starting at i, returning its line index or -1 if unclosed.
+  ;; Finds CommonMark closing fence line for a 3-backtick code block starting at i, returning its line index or -1.
   (def- find-fence-close ((s str) (meta i64-vec) (i i64) (cnt i64)) -> i64
     (if (fx>= i cnt) -1
       (let* ((w (at meta i)) (p (fxand w 134217727)) (e (fxshr w 27)))
-        (if (and (fx= (fx- e p) 3) (fence3-at? s p e)) i (find-fence-close s meta (fx+ i 1) cnt)))))
+        (if (fence3-close? s p e) i (find-fence-close s meta (fx+ i 1) cnt)))))
 
   ;; Parses a clean GFM table delimiter row `| :--- | :---: | ---: | --- |` (<= 16 cols) into packed (nc | aligns<<5),
   ;; where each column uses 2 bits (0=none, 1=left, 2=center, 3=right); returns -1 if invalid/complex.
@@ -1073,17 +1092,23 @@
            (safe-para-start? (byte s (fx+ c0 4))))
           (t nil)))))
 
+  ;; Skips consecutive blank lines in meta[i..cnt), returning the first non-blank line index or cnt.
+  (def- skip-blank-meta ((meta i64-vec) (i i64) (cnt i64)) -> i64
+    (if (fx>= i cnt) i
+      (let ((w (at meta i)))
+        (if (fx>= (fxand w 134217727) (fxshr w 27)) (skip-blank-meta meta (fx+ i 1) cnt) i))))
+
   ;; Finds end line of a clean tight top-level `- ` list (with optional 1-level `  - ` sub-lists) terminated by blank/EOF, or -1.
   (def- find-ulist-end ((s str) (meta i64-vec) (i i64) (cnt i64)) -> i64
     (if (fx>= i cnt) i
       (let* ((w (at meta i)) (p (fxand w 134217727)) (e (fxshr w 27)))
         (cond
           ((fx>= p e)
-           (if (and (fx< (fx+ i 1) cnt)
-                    (let* ((wn (at meta (fx+ i 1))) (pn (fxand wn 134217727)) (en (fxshr wn 27)))
-                      (and (fx< pn en) (or (fx= (byte s pn) 32)
-                                           (and (fx>= (fx- en pn) 2) (fx= (byte s pn) 45) (fx= (byte s (fx+ pn 1)) 32))))))
-             -1 i))
+           (let ((nb (skip-blank-meta meta (fx+ i 1) cnt)))
+             (if (and (fx< nb cnt)
+                      (let* ((wn (at meta nb)) (pn (fxand wn 134217727)) (b (byte s pn)))
+                        (or (fx= b 32) (fx= b 9) (fx= b 45))))
+               -1 i)))
           ((and (fx>= (fx- e p) 3) (fx= (byte s p) 45) (fx= (byte s (fx+ p 1)) 32) (safe-li-body? s (fx+ p 2) e t))
            (find-ulist-end s meta (fx+ i 1) cnt))
           ((and (fx>= (fx- e p) 5) (string-eq-at s p "  - ") (safe-li-body? s (fx+ p 4) e nil))
@@ -1129,9 +1154,9 @@
                (stream-ulist s meta se end refs o3 cap))
              (stream-ulist s meta nx end refs (if (fx<= (strbuf-len o1) 2) o1 (m-sb-push-str o1 "</li>\n" cap)) cap))))))
 
-  ;; True when byte b can safely begin a plain non-interrupting paragraph line (not a block marker or space).
+  ;; True when byte b can safely begin a plain non-interrupting paragraph line (not a block marker, colon, or space).
   (def- safe-para-start? ((b i64)) -> bool
-    (not (or (fx<= b 32) (fx= b 35) (fx= b 42) (fx= b 43) (fx= b 45) (fx= b 60) (fx= b 61)
+    (not (or (fx<= b 32) (fx= b 35) (fx= b 42) (fx= b 43) (fx= b 45) (fx= b 58) (fx= b 60) (fx= b 61)
              (fx= b 62) (fx= b 91) (fx= b 95) (fx= b 96) (fx= b 124) (fx= b 126) (and (fx>= b 48) (fx<= b 57)))))
 
   ;; Finds end line of a clean paragraph starting at i (terminated by blank/EOF, no Setext/hard-break/interrupt), or -1.
@@ -1141,7 +1166,7 @@
         (cond
           ((fx>= p e) i)
           ((and (not first?) (not (safe-para-start? (byte s p)))) -1)
-          ((and (fx> e p) (or (fx= (byte s (fx- e 1)) 32) (fx= (byte s (fx- e 1)) 92))) -1)
+          ((and (fx> e p) (let ((lb (byte s (fx- e 1)))) (or (fx= lb 32) (fx= lb 9) (fx= lb 92)))) -1)
           (t (find-para-end s meta (fx+ i 1) cnt nil))))))
 
   ;; Streams a verified paragraph lines[i..end) directly into sb.
@@ -1186,10 +1211,10 @@
                     (m-sb-err-delims sb))))
                ((and (fx= b0 96) (fence3-at? s p e))
                 (let* ((i0 (skip-hws-fwd s (fx+ p 3) e)) (i1 (skip-hws-bwd s i0 e))
-                       (fe (find-fence-close s meta (fx+ i 1) cnt)))
-                  (if (or (fx< fe 0) (fx>= (bytes-find-byte-in s i0 i1 96) 0)) (m-sb-err-delims sb)
-                    (let* ((sp (bytes-find-byte-in s i0 i1 32)) (le (if (fx>= sp 0) sp i1))
-                           ((o1 !strbuf)
+                       (fe (find-fence-close s meta (fx+ i 1) cnt))
+                       (le (simple-info-word-end s i0 i1)))
+                  (if (or (fx< fe 0) (fx< le 0)) (m-sb-err-delims sb)
+                    (let* (((o1 !strbuf)
                             (if (fx> le i0)
                               (s-seq sb cap "<pre><code class=\"language-" (m-sb-push-escaped-range sb s i0 le cap) "\">")
                               (m-sb-push-str sb "<pre><code>" cap)))

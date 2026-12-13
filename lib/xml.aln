@@ -754,7 +754,7 @@
                                       (cons leaf (flush-text pending rev)) nil st)))))
                              (t
                               (parse-elem-loop s next n o ind (fx+ depth 1) (fx- rest 1) cn nil
-                                (if (fx= (len body) 0) nil (list (XText body))) nil
+                                nil (add-text body nil)
                                 (cons (make-elemframe name attrs (flush-text pending rev) nil) st))))))
                         (t
                          (parse-elem-loop s nx n o ind (fx+ depth 1) rest cn nil nil nil
@@ -1779,7 +1779,7 @@
                                              (parse-ns-loop env cl depth (fx- rest 1) rname rattrs xnm xattrs
                                                (cons raw (flush-text pending rrev)) (cons nsel nrev) nil scope st)))))
                                       (t (parse-ns-loop env nx2 (fx+ depth 1) (fx- rest 1) cn nil cxnm nil
-                                           (if (fx= (len body) 0) nil (list (XText body))) nil nil scope
+                                           nil nil (add-text body nil) scope
                                            (cons (make-nsparseframe rname rattrs xnm xattrs (flush-text pending rrev) nrev nil scope) st))))))
                                  (t (parse-ns-loop env nx (fx+ depth 1) rest cn nil cxnm nil nil nil nil scope
                                       (cons (make-nsparseframe rname rattrs xnm xattrs (flush-text pending rrev) nrev nil scope) st)))))))))
