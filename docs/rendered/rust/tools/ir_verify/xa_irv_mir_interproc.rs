@@ -538,7 +538,11 @@ fn xav_amir_xfer_arg_use(imap: XaiInstVec, ins: Vec<Val>, idx: i64, is_jtbl: boo
             ((3073 | xav_amir_clo_arity_mask(imap, al_wrap((idx - 1)), 11)), 0, None)
         }
     } else if (stringp(tgt) && al_truthy(&(string_eq_at(tgt, 0, "rt_")))) {
-        (xav_amir_rt_use_mask(tgt), (if (!al_truthy(&(call_p))) { 0 } else { (if ((tgt == "rt_b_funcall") || (tgt == "rt_b_apply") || (tgt == "rt_call_clo")) { 263 } else { 1 }) }), None)
+        (if ((!al_truthy(&(call_p))) && (tgt == "rt_x64_wr_slow")) {
+            (1024 | 263)
+        } else {
+            xav_amir_rt_use_mask(tgt)
+        }, (if (!al_truthy(&(call_p))) { 0 } else { (if (tgt == "rt_x64_wr_slow") { 1024 } else { (if ((tgt == "rt_b_funcall") || (tgt == "rt_b_apply") || (tgt == "rt_call_clo")) { 263 } else { 1 }) }) }), None)
     } else if stringp(tgt) {
         (0, (if al_truthy(&(call_p)) { 263 } else { 0 }), tgt)
     } else {
@@ -1145,6 +1149,8 @@ fn xav_amir_tsv_dead_xfer(imap: XaiInstVec, n: i64, lmap: XaiStrIntMap, rb: i64,
     } else if (tgt == "rt_unwind_return") {
         (None, seen, fuel)
     } else if (!((xav_amir_rt_use_mask(tgt) & rb) == 0)) {
+        (None, seen, fuel)
+    } else if ((op == 7) && (tgt == "rt_x64_wr_slow")) {
         (None, seen, fuel)
     } else if (op == 7) {
         (true, seen, fuel)
@@ -2371,7 +2377,13 @@ fn xav_env_x_call(ins: Vec<Val>, s: Vec<Val>, ext: i64, masks: XaiStrIntMap, ima
     } else {
         966
     } } else { (if al_truthy(&(string_eq_at(tgt, 0, "rt_"))) { xav_amir_rt_use_mask(tgt) } else { (al_map_get_or(masks, tgt, 3015) & 3015) }) });
-    if ((head(ins) == 59) && (!((xav_env_off(s, xav_i1(ins))).is_none()))) {
+    if (tgt == "rt_x64_wr_slow") {
+        if (!((xav_env_off(s, 10)).is_none())) {
+            (s, xav_env_unbounded())
+        } else {
+            (xav_env_kill(s, 3072), ext)
+        }
+    } else if ((head(ins) == 59) && (!((xav_env_off(s, xav_i1(ins))).is_none()))) {
         (s, xav_env_unbounded())
     } else if ((al_at(s, 0) & use_) == 0) {
         (xav_env_kill(s, 4039), ext)
@@ -2464,6 +2476,8 @@ fn xav_env_x_step(ins: Vec<Val>, s: Vec<Val>, ext: i64, masks: XaiStrIntMap, ima
     let op = head(ins);
     if ((op == 9) || (op == 59)) {
         xav_env_x_call(ins, s, ext, masks, imap, i)
+    } else if (((op == 7) || (op == 8)) && (xav_i1(ins) == "rt_x64_wr_slow")) {
+        (s, xav_env_unbounded())
     } else if (op == 53) {
         if ((al_at(s, 0) & 1989) == 0) {
             (xav_env_kill(s, 2051), ext)

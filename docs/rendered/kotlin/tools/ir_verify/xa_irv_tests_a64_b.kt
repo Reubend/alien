@@ -5137,6 +5137,24 @@ private fun xavA64NegVscrCases(): List<Any?> {
                 listOf(listOf("adr-lbl", 10L, "rt_fma_soft_v2f64"), listOf("movz", 0L, 7L, 0L))
             ),
             "forbidden adr-lbl of runtime data or internal label: rt_fma_soft_v2f64"
+        ),
+        listOf(
+            "a64-neg-x64-wr-slow",
+            true,
+            xavA64W6Framed(
+                "xfn_a64wrs1",
+                listOf(listOf("bl", "rt_x64_wr_slow"), listOf("movz", 0L, 7L, 0L))
+            ),
+            "x86-64-only helper on AArch64: rt_x64_wr_slow"
+        ),
+        listOf(
+            "a64-neg-x64-wr-slow-adr-lbl",
+            true,
+            xavA64W6Framed(
+                "xfn_a64wrs2",
+                listOf(listOf("adr-lbl", 10L, "rt_x64_wr_slow"), listOf("movz", 0L, 7L, 0L))
+            ),
+            "forbidden adr-lbl of runtime data or internal label: rt_x64_wr_slow"
         )
     )
 }

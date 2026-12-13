@@ -799,6 +799,9 @@ fun xavA64TargetPolicyErr(tgt: Any?, fnEntries: XaiStrSet, strictP: Boolean, fnN
                 xavAmirVecScratchSize(tgt) > 0L -> {
                     return fnName + "@" + idx.toString() + ": x86-64-only scratch helper on AArch64: " + tgt
                 }
+                tgt == "rt_x64_wr_slow" -> {
+                    return fnName + "@" + idx.toString() + ": x86-64-only helper on AArch64: " + tgt
+                }
                 !(xavAmirRtCallableP(tgt) != null) -> {
                     return fnName + "@" + idx.toString() + ": non-user-callable runtime routine: " + tgt
                 }
@@ -849,7 +852,9 @@ private fun xavA64AdrPolicyErr(lbl: Any?, fnEntries: XaiStrSet, localLbls: XaiSt
         }
         ((xavStrStartsWithP(lbl, "rt_")) != null &&
             !xavA64CloLblP(lbl) &&
-            (!(xavAmirRtCallableP(lbl) != null) || xavAmirVecScratchSize(lbl) > 0L)) -> {
+            (!(xavAmirRtCallableP(lbl) != null) ||
+                xavAmirVecScratchSize(lbl) > 0L ||
+                lbl == "rt_x64_wr_slow")) -> {
             return fnName + "@" + idx.toString() + ": forbidden adr-lbl of runtime data or internal label: " + lbl
         }
         (strictP && !(xavAmirCloStrictUnprivP(lbl) != null)) -> {

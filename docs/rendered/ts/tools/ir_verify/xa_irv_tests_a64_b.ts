@@ -4860,6 +4860,18 @@ function xavA64NegVscrCases(): readonly unknown[] {
         [[sym("adr-lbl"), 10n, "rt_fma_soft_v2f64"], [sym("movz"), 0n, 7n, 0n]]
       ),
       "forbidden adr-lbl of runtime data or internal label: rt_fma_soft_v2f64"
+    ],
+    [
+      "a64-neg-x64-wr-slow",
+      true,
+      xavA64W6Framed("xfn_a64wrs1", [[sym("bl"), "rt_x64_wr_slow"], [sym("movz"), 0n, 7n, 0n]]),
+      "x86-64-only helper on AArch64: rt_x64_wr_slow"
+    ],
+    [
+      "a64-neg-x64-wr-slow-adr-lbl",
+      true,
+      xavA64W6Framed("xfn_a64wrs2", [[sym("adr-lbl"), 10n, "rt_x64_wr_slow"], [sym("movz"), 0n, 7n, 0n]]),
+      "forbidden adr-lbl of runtime data or internal label: rt_x64_wr_slow"
     ]
   ];
 }

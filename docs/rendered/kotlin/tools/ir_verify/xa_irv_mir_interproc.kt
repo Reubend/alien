@@ -551,10 +551,13 @@ private fun xavAmirXferArgUse(imap: XaiInstVec, ins: List<Any?>, idx: Long, isJt
             }
         }
         (stringp(tgt) && (stringEqAt(tgt, 0L, "rt_")) != null) -> {
-            return Triple(xavAmirRtUseMask(tgt), run {
+            return Triple(if (!(callP != null) && tgt == "rt_x64_wr_slow") 1024L or 263L else xavAmirRtUseMask(tgt), run {
                 when {
                     !(callP != null) -> {
                         0L
+                    }
+                    tgt == "rt_x64_wr_slow" -> {
+                        1024L
                     }
                     (tgt == "rt_b_funcall" || tgt == "rt_b_apply" || tgt == "rt_call_clo") -> {
                         263L
@@ -1170,6 +1173,9 @@ private fun xavAmirTsvDeadXfer(imap: XaiInstVec, n: Long, lmap: XaiStrIntMap, rb
             return Triple(null, seen, fuel)
         }
         !((xavAmirRtUseMask(tgt) and rb) == 0L) -> {
+            return Triple(null, seen, fuel)
+        }
+        (op == 7L && tgt == "rt_x64_wr_slow") -> {
             return Triple(null, seen, fuel)
         }
         op == 7L -> {
@@ -2572,6 +2578,13 @@ private fun xavEnvXCall(ins: List<Any?>, s: List<Any?>, ext: Long, masks: XaiStr
         }
     }
     when {
+        tgt == "rt_x64_wr_slow" -> {
+            if ((xavEnvOff(s, 10L)) != null) {
+                return Pair(s, xavEnvUnbounded())
+            } else {
+                return Pair(xavEnvKill(s, 3072L), ext)
+            }
+        }
         (ins.first == 59L && (xavEnvOff(s, xavI1(ins))) != null) -> {
             return Pair(s, xavEnvUnbounded())
         }
@@ -2688,6 +2701,9 @@ private fun xavEnvXStep(ins: List<Any?>, s: List<Any?>, ext: Long, masks: XaiStr
     when {
         (op == 9L || op == 59L) -> {
             return xavEnvXCall(ins, s, ext, masks, imap, i)
+        }
+        ((op == 7L || op == 8L) && xavI1(ins) == "rt_x64_wr_slow") -> {
+            return Pair(s, xavEnvUnbounded())
         }
         op == 53L -> {
             if ((s[0] and 1989L) == 0L) {

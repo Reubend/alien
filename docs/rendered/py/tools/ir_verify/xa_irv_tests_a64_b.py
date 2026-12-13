@@ -4695,6 +4695,18 @@ def xav_a64_neg_vscr_cases() -> list[Any]:
                 [[sym("adr-lbl"), 10, "rt_fma_soft_v2f64"], [sym("movz"), 0, 7, 0]]
             ),
             "forbidden adr-lbl of runtime data or internal label: rt_fma_soft_v2f64"
+        ],
+        [
+            "a64-neg-x64-wr-slow",
+            True,
+            xav_a64_w6_framed("xfn_a64wrs1", [[sym("bl"), "rt_x64_wr_slow"], [sym("movz"), 0, 7, 0]]),
+            "x86-64-only helper on AArch64: rt_x64_wr_slow"
+        ],
+        [
+            "a64-neg-x64-wr-slow-adr-lbl",
+            True,
+            xav_a64_w6_framed("xfn_a64wrs2", [[sym("adr-lbl"), 10, "rt_x64_wr_slow"], [sym("movz"), 0, 7, 0]]),
+            "forbidden adr-lbl of runtime data or internal label: rt_x64_wr_slow"
         ]
     ]
 

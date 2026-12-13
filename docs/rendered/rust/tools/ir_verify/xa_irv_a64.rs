@@ -950,6 +950,8 @@ pub fn xav_a64_target_policy_err(tgt: Val, fn_entries: XaiStrSet, strict_p: bool
     } else if al_truthy(&(xav_str_starts_with_p(tgt, "rt_"))) {
         if (xav_amir_vec_scratch_size(tgt) > 0) {
             concat(fn_name, "@", idx.to_string(), ": x86-64-only scratch helper on AArch64: ", tgt)
+        } else if (tgt == "rt_x64_wr_slow") {
+            concat(fn_name, "@", idx.to_string(), ": x86-64-only helper on AArch64: ", tgt)
         } else if (!al_truthy(&(xav_amir_rt_callable_p(tgt)))) {
             concat(fn_name, "@", idx.to_string(), ": non-user-callable runtime routine: ", tgt)
         } else if (al_truthy(&(strict_p)) && (!al_truthy(&(xav_amir_rt_strict_unpriv_p(tgt))))) {
@@ -990,7 +992,9 @@ fn xav_a64_adr_policy_err(lbl: Val, fn_entries: XaiStrSet, local_lbls: XaiStrSet
         concat(fn_name, "@", idx.to_string(), ": forbidden adr-lbl of runtime or trampoline label: ", lbl)
     } else if (al_truthy(&(xav_str_starts_with_p(lbl, "rt_"))) &&
         (!al_truthy(&(xav_a64_clo_lbl_p(lbl)))) &&
-        ((!al_truthy(&(xav_amir_rt_callable_p(lbl)))) || (xav_amir_vec_scratch_size(lbl) > 0))) {
+        ((!al_truthy(&(xav_amir_rt_callable_p(lbl)))) ||
+            (xav_amir_vec_scratch_size(lbl) > 0) ||
+            (lbl == "rt_x64_wr_slow"))) {
         concat(fn_name, "@", idx.to_string(), ": forbidden adr-lbl of runtime data or internal label: ", lbl)
     } else if (al_truthy(&(strict_p)) && (!al_truthy(&(xav_amir_clo_strict_unpriv_p(lbl))))) {
         concat(fn_name, "@", idx.to_string(), ": forbidden adr-lbl of effectful builtin closure under --strict-unpriv: ", lbl)

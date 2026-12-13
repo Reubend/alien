@@ -1382,7 +1382,13 @@
       "x86-64-only scratch helper on AArch64: rt_f16_widen_v")
     (list "a64-neg-vscr-adr-lbl" t
       (xav-a64-w6-framed "xfn_a64vscr5" '((adr-lbl 10 "rt_fma_soft_v2f64") (movz 0 7 0)))
-      "forbidden adr-lbl of runtime data or internal label: rt_fma_soft_v2f64")))
+      "forbidden adr-lbl of runtime data or internal label: rt_fma_soft_v2f64")
+    (list "a64-neg-x64-wr-slow" t
+      (xav-a64-w6-framed "xfn_a64wrs1" '((bl "rt_x64_wr_slow") (movz 0 7 0)))
+      "x86-64-only helper on AArch64: rt_x64_wr_slow")
+    (list "a64-neg-x64-wr-slow-adr-lbl" t
+      (xav-a64-w6-framed "xfn_a64wrs2" '((adr-lbl 10 "rt_x64_wr_slow") (movz 0 7 0)))
+      "forbidden adr-lbl of runtime data or internal label: rt_x64_wr_slow")))
 
 ;; Synthetic AArch64 CT-verifier SIMD taint cases: secret in vn (pos 3) or vm (pos 4) must taint public vd (pos 2)
 ;; through v-smin/v-smax/v-sub/v-and and trip the cbz sink, and v-fsub must reject a secret operand as an FP sink.

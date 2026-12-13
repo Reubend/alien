@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 251 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 253 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -1284,6 +1284,21 @@ func xctRgWriteLoop(c XaiCfgMap, ids XaiStrList, objrel any, s any, fx any) XaiC
 	)
 }
 
+// True when a heap store at object-relative offset objrel is not provably at offset >= 8 (so it may overwrite [obj-8] or [obj+0]).
+func xctHdrTouchP(objrel any) bool {
+	return (!((numberp(objrel) && (objrel >= 8)) || (pairp(objrel) && (alHead(objrel) >= 8))))
+}
+
+// Mark region id as having had a store that may touch bytes < 8 (refcount or header word), flagging a store change.
+func xctMarkDhdr(c XaiCfgMap, id string) XaiCfgMap {
+	dm := alGet(c, "dhdr")
+	if ((!(dm == nil)) && alHas(dm, id)) {
+		return c
+	} else {
+		return alNarrow[XaiCfgMap](alPut(alPut(c, "dhdr", alPut(func() any { if (dm == nil) { return map[any]any{} }; return dm }(), id, true)), "sver", alWrap((alMapGetOr(c, "sver", 0) + 1))))
+	}
+}
+
 // Region-wide weak join of a store into every region of ids (field slots untouched). A store into an inline-bump
 // object ("hp@...") also joins into the shared "hp" region, so reads through the heap pointer itself stay sound;
 // a store through the heap pointer itself ("hp") may reach any bump object, so it kills and joins into every one.
@@ -1305,7 +1320,8 @@ func xctRgJoinLoop(c XaiCfgMap, ids XaiStrList, objrel any, s any, fx any) XaiCf
 		}()
 		c2 := func() any {
 			if alEqual(id, "unk") {
-				cu := xctRgWriteAll(c1, mapKeys(alGet(c1, "store")), s, fx)
+				cu0 := xctRgWriteAll(c1, mapKeys(alGet(c1, "store")), s, fx)
+				cu := func() any { if alTruthy(alGet(cu0, "unkdhdr")) { return cu0 }; return alPut(alPut(cu0, "unkdhdr", true), "sver", alWrap((alMapGetOr(cu0, "sver", 0) + 1))) }()
 				if (alTruthy(s) && (!(alTruthy(alGet(cu, "unkst"))))) {
 					return alPut(alPut(cu, "unkst", true), "sver", alWrap((alMapGetOr(cu, "sver", 0) + 1)))
 				} else {
@@ -1319,7 +1335,8 @@ func xctRgJoinLoop(c XaiCfgMap, ids XaiStrList, objrel any, s any, fx any) XaiCf
 				return xctRgPut(c1, id, s, s, fx, alAt(r, 3))
 			}
 		}()
-		return xctRgJoinLoop(c2, alTail(ids), objrel, s, fx)
+		c3 := func() any { if ((!(alEqual(id, "unk"))) && alTruthy(xctHdrTouchP(objrel))) { return xctMarkDhdr(c2, id) }; return c2 }()
+		return xctRgJoinLoop(c3, alTail(ids), objrel, s, fx)
 	}
 }
 
@@ -1850,8 +1867,7 @@ func xctRtKind(name string) any {
 	} else if (alEqual(name, "rt_w1d_vec_writable") ||
 		alEqual(name, "rt_w1d_strbuf_writable") ||
 		alEqual(name, "rt_w1d_in_nursery") ||
-		alEqual(name, "rt_w1d_hash_seed") ||
-		alEqual(name, "rt_x64_wr_slow")) {
+		alEqual(name, "rt_w1d_hash_seed")) {
 		return "meta0"
 	} else if alEqual(name, "rt_b_fxmulhi") {
 		return "mulhi"
@@ -3243,8 +3259,9 @@ func xctNewCtx(declass []any) XaiCfgMap {
 	c_9 := alPut(c_8, "inprog", map[any]any{})
 	c_10 := alPut(c_9, "nctx", map[any]any{})
 	c_11 := alPut(c_10, "mchg", nil)
-	c_12 := alPut(c_11, "fld", map[any]any{})
-	return alNarrow[XaiCfgMap](alPut(c_12, "declass", xavBuildSetLoop(declass, map[any]any{})))
+	c_12 := alPut(c_11, "dhdr", map[any]any{})
+	c_13 := alPut(c_12, "fld", map[any]any{})
+	return alNarrow[XaiCfgMap](alPut(c_13, "declass", xavBuildSetLoop(declass, map[any]any{})))
 }
 
 // True when fname is named by a --ct-declassify entry (exact or module-suffix match).

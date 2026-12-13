@@ -464,9 +464,11 @@ private func xavAmirXferArgUse(_ imap: XaiInstVec, _ ins: [Any], _ idx: Int64, _
             return (3073 | xavAmirCloArityMask(imap, idx - 1, 11), 0, nil)
         }
     } else if (stringp(tgt) && (stringEqAt(tgt, 0, "rt_")) != nil) {
-        return (xavAmirRtUseMask(tgt), ({
+        return (((!(callP != nil) && tgt == "rt_x64_wr_slow") ? 1024 | 263 : xavAmirRtUseMask(tgt)), ({
             if !(callP != nil) {
                 return 0
+            } else if tgt == "rt_x64_wr_slow" {
+                return 1024
             } else if (tgt == "rt_b_funcall" || tgt == "rt_b_apply" || tgt == "rt_call_clo") {
                 return 263
             } else {
@@ -978,6 +980,8 @@ private func xavAmirTsvDeadXfer(_ imap: XaiInstVec, _ n: Int64, _ lmap: XaiStrIn
     } else if tgt == "rt_unwind_return" {
         return (nil, seen, fuel)
     } else if !((xavAmirRtUseMask(tgt) & rb) == 0) {
+        return (nil, seen, fuel)
+    } else if (op == 7 && tgt == "rt_x64_wr_slow") {
         return (nil, seen, fuel)
     } else if op == 7 {
         return (true, seen, fuel)
@@ -2366,7 +2370,13 @@ private func xavEnvXCall(_ ins: [Any], _ s: [Any], _ ext: Int64, _ masks: XaiStr
             return masks[tgt, default: 3015] & 3015
         }
     }())
-    if (ins.0 == 59 && (xavEnvOff(s, xavI1(ins))) != nil) {
+    if tgt == "rt_x64_wr_slow" {
+        if (xavEnvOff(s, 10)) != nil {
+            return (s, xavEnvUnbounded())
+        } else {
+            return (xavEnvKill(s, 3072), ext)
+        }
+    } else if (ins.0 == 59 && (xavEnvOff(s, xavI1(ins))) != nil) {
         return (s, xavEnvUnbounded())
     } else if (s[0] & use) == 0 {
         return (xavEnvKill(s, 4039), ext)
@@ -2458,6 +2468,8 @@ private func xavEnvXStep(_ ins: [Any], _ s: [Any], _ ext: Int64, _ masks: XaiStr
     let op = ins.0
     if (op == 9 || op == 59) {
         return xavEnvXCall(ins, s, ext, masks, imap, i)
+    } else if ((op == 7 || op == 8) && xavI1(ins) == "rt_x64_wr_slow") {
+        return (s, xavEnvUnbounded())
     } else if op == 53 {
         if (s[0] & 1989) == 0 {
             return (xavEnvKill(s, 2051), ext)

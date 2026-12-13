@@ -1210,9 +1210,11 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       return std::make_tuple((int64_t{3073} | xav_amir_clo_arity_mask(imap, al_fx_sub(idx, int64_t{1}), int64_t{11})), int64_t{0}, nullptr);
     }
   } else if (al_is_str(tgt) && al_string_eq_at(tgt, int64_t{0}, "rt_")) {
-    return std::make_tuple(xav_amir_rt_use_mask(tgt), [&]() -> AlVal {
+    return std::make_tuple(al_if(((!al_truthy(call_p)) && al_equal(tgt, "rt_x64_wr_slow")), [&]() { return (int64_t{1024} | int64_t{263}); }, [&]() { return xav_amir_rt_use_mask(tgt); }), [&]() -> AlVal {
       if (!al_truthy(call_p)) {
         return int64_t{0};
+      } else if (al_equal(tgt, "rt_x64_wr_slow")) {
+        return int64_t{1024};
       } else if (al_equal(tgt, "rt_b_funcall") ||
         al_equal(tgt, "rt_b_apply") ||
         al_equal(tgt, "rt_call_clo")) {
@@ -1862,6 +1864,8 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   } else if (al_equal(tgt, "rt_unwind_return")) {
     return std::make_tuple(false, seen, fuel);
   } else if (!((xav_amir_rt_use_mask(tgt) & rb) == int64_t{0})) {
+    return std::make_tuple(false, seen, fuel);
+  } else if ((op == int64_t{7}) && al_equal(tgt, "rt_x64_wr_slow")) {
     return std::make_tuple(false, seen, fuel);
   } else if (op == int64_t{7}) {
     return std::make_tuple(true, seen, fuel);
@@ -3571,7 +3575,13 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       return (al_map_get_or(masks, tgt, int64_t{3015}) & int64_t{3015});
     }
   }();
-  if ((al_head(ins) == int64_t{59}) && (!(al_is_null(xav_env_off(s, xav_i1(ins)))))) {
+  if (al_equal(tgt, "rt_x64_wr_slow")) {
+    if (!(al_is_null(xav_env_off(s, int64_t{10})))) {
+      return std::make_tuple(s, xav_env_unbounded());
+    } else {
+      return std::make_tuple(xav_env_kill(s, int64_t{3072}), ext);
+    }
+  } else if ((al_head(ins) == int64_t{59}) && (!(al_is_null(xav_env_off(s, xav_i1(ins)))))) {
     return std::make_tuple(s, xav_env_unbounded());
   } else if ((al_at_c<0>(s) & use) == int64_t{0}) {
     return std::make_tuple(xav_env_kill(s, int64_t{4039}), ext);
@@ -3702,6 +3712,8 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   const auto op = al_head(ins);
   if ((op == int64_t{9}) || (op == int64_t{59})) {
     return xav_env_x_call(ins, s, ext, masks, imap, i);
+  } else if (((op == int64_t{7}) || (op == int64_t{8})) && al_equal(xav_i1(ins), "rt_x64_wr_slow")) {
+    return std::make_tuple(s, xav_env_unbounded());
   } else if (op == int64_t{53}) {
     if ((al_at_c<0>(s) & int64_t{1989}) == int64_t{0}) {
       return std::make_tuple(xav_env_kill(s, int64_t{2051}), ext);

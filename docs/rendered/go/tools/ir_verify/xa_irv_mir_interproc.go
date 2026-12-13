@@ -728,9 +728,11 @@ func xavAmirXferArgUse(imap XaiInstVec, ins []any, idx int64, isJtbl bool) (int6
 			return (3073 | xavAmirCloArityMask(imap, alWrap((idx - 1)), 11)), 0, nil
 		}
 	} else if (stringp(tgt) && alTruthy(stringEqAt(tgt, 0, "rt_"))) {
-		return xavAmirRtUseMask(tgt), func() any {
+		return func() any { if ((!alTruthy(callP)) && alEqual(tgt, "rt_x64_wr_slow")) { return (1024 | 263) }; return xavAmirRtUseMask(tgt) }(), func() any {
 			if (!alTruthy(callP)) {
 				return 0
+			} else if alEqual(tgt, "rt_x64_wr_slow") {
+				return 1024
 			} else if (alEqual(tgt, "rt_b_funcall") || alEqual(tgt, "rt_b_apply") || alEqual(tgt, "rt_call_clo")) {
 				return 263
 			} else {
@@ -1279,6 +1281,8 @@ func xavAmirTsvDeadXfer(imap XaiInstVec, n int64, lmap XaiStrIntMap, rb int64, r
 	} else if alEqual(tgt, "rt_unwind_return") {
 		return nil, seen, fuel
 	} else if (!((xavAmirRtUseMask(tgt) & rb) == 0)) {
+		return nil, seen, fuel
+	} else if ((op == 7) && alEqual(tgt, "rt_x64_wr_slow")) {
 		return nil, seen, fuel
 	} else if (op == 7) {
 		return true, seen, fuel
@@ -2807,7 +2811,13 @@ func xavEnvXCall(ins []any, s []any, ext int64, masks XaiStrIntMap, imap XaiInst
 			return (alMapGetOr(masks, tgt, 3015) & 3015)
 		}
 	}()
-	if ((alHead(ins) == 59) && (!(xavEnvOff(s, xavI1(ins)) == nil))) {
+	if alEqual(tgt, "rt_x64_wr_slow") {
+		if (!(xavEnvOff(s, 10) == nil)) {
+			return s, xavEnvUnbounded()
+		} else {
+			return xavEnvKill(s, 3072), ext
+		}
+	} else if ((alHead(ins) == 59) && (!(xavEnvOff(s, xavI1(ins)) == nil))) {
 		return s, xavEnvUnbounded()
 	} else if ((alAt(s, 0) & use) == 0) {
 		return xavEnvKill(s, 4039), ext
@@ -2908,6 +2918,8 @@ func xavEnvXStep(ins []any, s []any, ext int64, masks XaiStrIntMap, imap XaiInst
 	op := alHead(ins)
 	if ((op == 9) || (op == 59)) {
 		return xavEnvXCall(ins, s, ext, masks, imap, i)
+	} else if (((op == 7) || (op == 8)) && alEqual(xavI1(ins), "rt_x64_wr_slow")) {
+		return s, xavEnvUnbounded()
 	} else if (op == 53) {
 		if ((alAt(s, 0) & 1989) == 0) {
 			return xavEnvKill(s, 2051), ext

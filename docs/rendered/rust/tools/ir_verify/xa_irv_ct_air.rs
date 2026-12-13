@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 251 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 253 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -1015,6 +1015,21 @@ pub fn xct_rg_write_loop(c: XaiCfgMap, ids: XaiStrList, objrel: Val, s: Val, fx:
     ), ids, objrel, s, fx)
 }
 
+/// True when a heap store at object-relative offset objrel is not provably at offset >= 8 (so it may overwrite [obj-8] or [obj+0]).
+pub fn xct_hdr_touch_p(objrel: Val) -> bool {
+    (!((numberp(objrel) && (objrel >= 8)) || (pairp(objrel) && (head(objrel) >= 8))))
+}
+
+/// Mark region id as having had a store that may touch bytes < 8 (refcount or header word), flagging a store change.
+pub fn xct_mark_dhdr(c: XaiCfgMap, id: String) -> XaiCfgMap {
+    let dm = c.get("dhdr");
+    if ((!dm.is_none()) && dm.contains_key(id)) {
+        c
+    } else {
+        map_put(map_put(c, "dhdr", map_put((if dm.is_none() { HashMap::new() } else { dm }), id, true)), "sver", al_wrap((al_map_get_or(c, "sver", 0) + 1)))
+    }
+}
+
 /// Region-wide weak join of a store into every region of ids (field slots untouched). A store into an inline-bump
 /// object ("hp@...") also joins into the shared "hp" region, so reads through the heap pointer itself stay sound;
 /// a store through the heap pointer itself ("hp") may reach any bump object, so it kills and joins into every one.
@@ -1027,14 +1042,24 @@ pub fn xct_rg_join_loop(c: XaiCfgMap, ids: XaiStrList, objrel: Val, s: Val, fx: 
         let k = xct_cls(al_at(r, 3), objrel);
         let c1 = (if al_truthy(&(xav_str_starts_with_p(id, "hp@"))) { xct_rg_put(c, "hp", s, s, fx, "obj") } else { (if (id == "hp") { xct_hp_join_all(c, s, fx) } else { c }) });
         let c2 = (if (id == "unk") { {
-            let cu = xct_rg_write_all(c1, map_keys(c1.get("store")), s, fx);
+            let cu0 = xct_rg_write_all(c1, map_keys(c1.get("store")), s, fx);
+            let cu = if al_truthy(&(cu0.get("unkdhdr"))) {
+                cu0
+            } else {
+                map_put(map_put(cu0, "unkdhdr", true), "sver", al_wrap((al_map_get_or(cu0, "sver", 0) + 1)))
+            };
             if (al_truthy(&(s)) && (!al_truthy(&(cu.get("unkst"))))) {
                 map_put(map_put(cu, "unkst", true), "sver", al_wrap((al_map_get_or(cu, "sver", 0) + 1)))
             } else {
                 cu
             }
         } } else { (if (k == 0) { xct_rg_put(c1, id, s, None, true, al_at(r, 3)) } else { (if (k == 1) { xct_rg_put(c1, id, None, s, fx, al_at(r, 3)) } else { xct_rg_put(c1, id, s, s, fx, al_at(r, 3)) }) }) });
-        xct_rg_join_loop(c2, tail(ids), objrel, s, fx)
+        let c3 = if ((!(id == "unk")) && al_truthy(&(xct_hdr_touch_p(objrel)))) {
+            xct_mark_dhdr(c2, id)
+        } else {
+            c2
+        };
+        xct_rg_join_loop(c3, tail(ids), objrel, s, fx)
     }
 }
 
@@ -1742,8 +1767,7 @@ pub fn xct_rt_kind(name: String) -> Val {
     } else if ((name == "rt_w1d_vec_writable") ||
         (name == "rt_w1d_strbuf_writable") ||
         (name == "rt_w1d_in_nursery") ||
-        (name == "rt_w1d_hash_seed") ||
-        (name == "rt_x64_wr_slow")) {
+        (name == "rt_w1d_hash_seed")) {
         "meta0"
     } else if (name == "rt_b_fxmulhi") {
         "mulhi"
@@ -2930,8 +2954,9 @@ pub fn xct_new_ctx(declass: Vec<Val>) -> XaiCfgMap {
     let c_9 = map_put(c_8, "inprog", HashMap::new());
     let c_10 = map_put(c_9, "nctx", HashMap::new());
     let c_11 = map_put(c_10, "mchg", None);
-    let c_12 = map_put(c_11, "fld", HashMap::new());
-    map_put(c_12, "declass", xav_build_set_loop(declass, HashMap::new()))
+    let c_12 = map_put(c_11, "dhdr", HashMap::new());
+    let c_13 = map_put(c_12, "fld", HashMap::new());
+    map_put(c_13, "declass", xav_build_set_loop(declass, HashMap::new()))
 }
 
 /// True when fname is named by a --ct-declassify entry (exact or module-suffix match).

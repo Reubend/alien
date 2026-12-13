@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 251 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 253 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -874,6 +874,18 @@ def xct_rg_read_word(c: XaiCfgMap, ids: XaiStrList, objrel, w: int):
 def xct_rg_write_loop(c: XaiCfgMap, ids: XaiStrList, objrel, s, fx) -> XaiCfgMap:
     return xct_rg_join_loop(xav_list_fold((lambda acc, id: xct_fld_kill(acc, id)), c, ids), ids, objrel, s, fx)
 
+# True when a heap store at object-relative offset objrel is not provably at offset >= 8 (so it may overwrite [obj-8] or [obj+0]).
+def xct_hdr_touch_p(objrel) -> bool:
+    return al_bool((not ((numberp(objrel) and (objrel >= 8)) or (pairp(objrel) and (head(objrel) >= 8)))))
+
+# Mark region id as having had a store that may touch bytes < 8 (refcount or header word), flagging a store change.
+def xct_mark_dhdr(c: XaiCfgMap, id: str) -> XaiCfgMap:
+    dm = c.get("dhdr")
+    if ((not (dm is None)) and (id in dm)):
+        return c
+    else:
+        return map_put(map_put(c, "dhdr", map_put(({} if (dm is None) else dm), id, True)), "sver", al_wrap((al_map_get_or(c, "sver", 0) + 1)))
+
 # Region-wide weak join of a store into every region of ids (field slots untouched). A store into an inline-bump
 # object ("hp@...") also joins into the shared "hp" region, so reads through the heap pointer itself stay sound;
 # a store through the heap pointer itself ("hp") may reach any bump object, so it kills and joins into every one.
@@ -886,14 +898,26 @@ def xct_rg_join_loop(c: XaiCfgMap, ids: XaiStrList, objrel, s, fx) -> XaiCfgMap:
         k = xct_cls(al_at(r, 3), objrel)
         c1 = (xct_rg_put(c, "hp", s, s, fx, "obj") if al_truthy(xav_str_starts_with_p(id, "hp@")) else (xct_hp_join_all(c, s, fx) if al_equal(id, "hp") else c))
         c2 = ((
-            lambda cu:
+            lambda cu0:
                 (
-                    map_put(map_put(cu, "unkst", True), "sver", al_wrap((al_map_get_or(cu, "sver", 0) + 1)))
-                    if (al_truthy(s) and (not al_truthy(cu.get("unkst"))))
-                    else cu
-                )
+                    lambda cu:
+                        (
+                            map_put(map_put(cu, "unkst", True), "sver", al_wrap((al_map_get_or(cu, "sver", 0) + 1)))
+                            if (al_truthy(s) and (not al_truthy(cu.get("unkst"))))
+                            else cu
+                        )
+                )((
+                        cu0
+                        if al_truthy(cu0.get("unkdhdr"))
+                        else map_put(map_put(cu0, "unkdhdr", True), "sver", al_wrap((al_map_get_or(cu0, "sver", 0) + 1)))
+                    ))
         )(xct_rg_write_all(c1, map_keys(c1.get("store")), s, fx)) if al_equal(id, "unk") else (xct_rg_put(c1, id, s, None, True, al_at(r, 3)) if al_num_eq(k, 0) else (xct_rg_put(c1, id, None, s, fx, al_at(r, 3)) if al_num_eq(k, 1) else xct_rg_put(c1, id, s, s, fx, al_at(r, 3)))))
-        return xct_rg_join_loop(c2, tail(ids), objrel, s, fx)
+        c3 = (
+            xct_mark_dhdr(c2, id)
+            if ((not al_equal(id, "unk")) and al_truthy(xct_hdr_touch_p(objrel)))
+            else c2
+        )
+        return xct_rg_join_loop(c3, tail(ids), objrel, s, fx)
 
 # Join a store through the heap pointer into every inline bump object region, dropping their field slots.
 def xct_hp_join_all(c: XaiCfgMap, s, fx) -> XaiCfgMap:
@@ -1549,8 +1573,7 @@ def xct_rt_kind(name: str):
     elif (al_equal(name, "rt_w1d_vec_writable") or
         al_equal(name, "rt_w1d_strbuf_writable") or
         al_equal(name, "rt_w1d_in_nursery") or
-        al_equal(name, "rt_w1d_hash_seed") or
-        al_equal(name, "rt_x64_wr_slow")):
+        al_equal(name, "rt_w1d_hash_seed")):
         return "meta0"
     elif al_equal(name, "rt_b_fxmulhi"):
         return "mulhi"
@@ -2539,8 +2562,9 @@ def xct_new_ctx(declass: list[Any]) -> XaiCfgMap:
     c_9 = map_put(c_8, "inprog", {})
     c_10 = map_put(c_9, "nctx", {})
     c_11 = map_put(c_10, "mchg", None)
-    c_12 = map_put(c_11, "fld", {})
-    return map_put(c_12, "declass", xav_build_set_loop(declass, {}))
+    c_12 = map_put(c_11, "dhdr", {})
+    c_13 = map_put(c_12, "fld", {})
+    return map_put(c_13, "declass", xav_build_set_loop(declass, {}))
 
 # True when fname is named by a --ct-declassify entry (exact or module-suffix match).
 def xct_declass_p(c: XaiCfgMap, fname: str) -> bool:

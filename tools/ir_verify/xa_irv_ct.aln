@@ -1510,29 +1510,86 @@
   (let ((kind (xct-rt-kind name)))
     (or (equal kind "argon2-fill") (equal kind "sslot-seal-into") (equal kind "sslot-open-into"))))
 
+;; Check that every `gs:` TLS word read by `rt_x64_wr_slow` (gs:[65488/65496/320/40/56]) is public.
+(def- xcb-wr-slow-tc-check ((c xai-cfg-map) st (offs list) (where str) (sec bool))
+  (if (null offs)
+    (values c sec)
+    (bind (c1 v) (xcb-tc-load-w c st (car offs) 8 nil where)
+      (let* ((s (not (null (xct-s v))))
+             (c2 (if s (xct-viol c1 (cat where ": secret thread-context word gs:[" (str (car offs)) "] read by rt_x64_wr_slow")) c1)))
+        (xcb-wr-slow-tc-check c2 st (cdr offs) where (or sec s))))))
+
+;; True when dereferencing `[r10+0]` (and when bit 2 of the header is set, `[r10-8]` refcount and `[r10+([r10]>>8)]`
+;; freeze-memo word) on region `id` at object offset 0 may observe secret data or a forged header. Only three cases
+;; pass: (1) a field-tracked region whose `fld[0]` is public with bit 2 provably 0 (so `-8` and `+(hdr>>8)` are
+;; never reached), (2) an unmodified runtime metadata container (`str`/`i64vec`/`sbuf` with clean `dhdr` and public
+;; metadata: nursery objects keep header bit 2 clear and exit before `[r10-8]`, while LOS/xf-leaf slabs store public
+;; runtime-owned metadata at `-8` and `+(hdr>>8)`), or (3) immutable `.rodata` `"const"`. All other regions (including
+;; `"unk"`, `"tcb"`, dirty-header containers, and unverified `"obj"`/`"hp@..."`) fail closed.
+(def- xcb-wr-slow-id-sec ((c xai-cfg-map) (id str)) -> bool
+  (let ((fv (xct-fld-load c (list id) 0 8)))
+    (cond
+      ((not (null fv))
+       (not (and (not (xct-s fv)) (not (fx= (fxand (xct-kz fv) 4) 0)))))
+      ((equal id "const") nil)
+      (t
+       (let ((r (xct-rg-get c id))
+             (dm (get c "dhdr")))
+         (if (and (xct-meta-kind-p (at r 3)) (not (get c "unkwr")) (not (get c "unkdhdr"))
+                  (not (and (not (null dm)) (has dm id))))
+           (not (null (at r 0)))
+           t))))))
+
+;; Model the shared x86-64 out-of-line slow half `rt_x64_wr_slow(r10=obj) -> r10=0|1` of `rt_w1d_vec_writable`:
+;; requires public attributed `r10` at object offset 0, public TLS words gs:[65488/65496/320/40/56], and a verified
+;; public header (failing closed on unattributed `r10`, payload offsets, dirty headers, or unproven bit-2 slab reads at
+;; `[r10-8]` and `[r10+([r10]>>8)]`), writing `r10` to public `{0, 1}` and clobbering only `r11` and `RFLAGS`.
+;; Relies on the runtime header bit-2 gate (unmodified nursery headers keep bit 2 clear and never reach `[r10-8]`) and
+;; on the Level B heap-metadata-integrity boundary: object headers, slab refcounts, and freeze-memo words are written
+;; only by the runtime, and bounds-checked stores cannot reach them (the same assumption as Level A / AArch64 `meta0`).
+(def- xcb-rt-wr-slow ((c xai-cfg-map) st (idx i64))
+  (let* ((where (xcb-where c idx))
+         (obj (xcb-reg st 10))
+         (c1 (xct-need-pub c obj "object pointer in r10 passed to rt_x64_wr_slow" where))
+         (c2 (if (null (xct-so obj))
+               c1
+               (xct-viol c1 (cat where ": stack address in r10 passed to rt_x64_wr_slow (fail closed)")))))
+    (bind (c3 tc-sec) (xcb-wr-slow-tc-check c2 st (list 65488 65496 320 40 56) where nil)
+      (let* ((hdr-sec (or (not (equal (xct-po obj) 0))
+                          (xav-list-any-p (lambda ((id str)) -> bool (xcb-wr-slow-id-sec c3 id)) (xct-base-ids obj))))
+             (c4 (if hdr-sec
+                   (xct-viol c3 (cat where ": secret or unverified object header/slab read in r10 passed to rt_x64_wr_slow"))
+                   c3))
+             (sec (or (not (null (xct-s obj))) tc-sec hdr-sec))
+             (r10-out (xct-mk sec 65534 0 t t nil nil))
+             (r11-out (xct-mk sec 0 0 nil nil (xct-mem-rs obj) nil))
+             (st1 (xcb-set (xcb-set st 10 r10-out) 11 r11-out)))
+        (values c4 (xcb-set-flags st1 sec nil))))))
+
 ;; Apply an audited runtime helper call: (values c st-after-or-nil). Unaudited helpers always fail closed at
 ;; Level B (no blind whitelist), whatever the apparent register taint.
 (def xcb-rt-call ((c xai-cfg-map) st (name str) (idx i64))
-  (let* ((where (xcb-where c idx))
-         (c0 (xcb-rt-self-check c st name idx))
-         (wrs-p (equal name "rt_x64_wr_slow"))
-         (base-args (if wrs-p (list (xcb-reg st 10)) (xcb-arg-avs st)))
-         (site (cat (get c "fn") "@" (str idx))))
-    (bind (c1 args) (if (xcb-rt-extra-arg-p name)
-                      (bind (ce a6) (xcb-tc-path-load c0 st 512 where) (values ce (append base-args (list a6))))
-                      (values c0 base-args))
-      (bind (c2 r handled) (xct-rt-apply c1 name args site where)
-        (cond
-          ((not handled) (values (xct-viol c2 (cat where ": call to unaudited runtime helper " name " (fail closed)")) nil))
-          ((null r) (values c2 nil))
-          (t
-           (bind (gset0 gclr xset xclr) (xav-call-clobber-masks name (get c "rt") (map))
-             (let* ((kind (xct-rt-kind name))
-                    (gset (if (or (equal kind "unbox") (equal kind "box")) (fxor gset0 4038) gset0))
-                    (st2 (xcb-clobber (xcb-clobber (if wrs-p st (xcb-drop-tc-words st)) gset 0 0) xset 16 0)))
-               (bind (c3 st3) (xcb-rt-unk-write c2 st2 name args where)
-                 (bind (c4 st4 r4) (xcb-rt-consume c3 st3 name args r site where)
-                   (values c4 (xcb-drop-sv (xcb-kill-below-sp (xcb-set-flags (xcb-set st4 (if wrs-p 10 0) r4) t nil) (xcb-sp st4))))))))))))))
+  (if (equal name "rt_x64_wr_slow")
+    (xcb-rt-wr-slow c st idx)
+    (let* ((where (xcb-where c idx))
+           (c0 (xcb-rt-self-check c st name idx))
+           (base-args (xcb-arg-avs st))
+           (site (cat (get c "fn") "@" (str idx))))
+      (bind (c1 args) (if (xcb-rt-extra-arg-p name)
+                        (bind (ce a6) (xcb-tc-path-load c0 st 512 where) (values ce (append base-args (list a6))))
+                        (values c0 base-args))
+        (bind (c2 r handled) (xct-rt-apply c1 name args site where)
+          (cond
+            ((not handled) (values (xct-viol c2 (cat where ": call to unaudited runtime helper " name " (fail closed)")) nil))
+            ((null r) (values c2 nil))
+            (t
+             (bind (gset0 gclr xset xclr) (xav-call-clobber-masks name (get c "rt") (map))
+               (let* ((kind (xct-rt-kind name))
+                      (gset (if (or (equal kind "unbox") (equal kind "box")) (fxor gset0 4038) gset0))
+                      (st2 (xcb-clobber (xcb-clobber (xcb-drop-tc-words st) gset 0 0) xset 16 0)))
+                 (bind (c3 st3) (xcb-rt-unk-write c2 st2 name args where)
+                   (bind (c4 st4 r4) (xcb-rt-consume c3 st3 name args r site where)
+                     (values c4 (xcb-drop-sv (xcb-kill-below-sp (xcb-set-flags (xcb-set st4 0 r4) t nil) (xcb-sp st4)))))))))))))))
 
 ;; x86-64 runtime helpers read the TCB address back from the self-pointer word gs:[0] for every indexed thread-context
 ;; access (GC root scans included), so a helper called after a store that may have overwritten that word ("tcself"
@@ -1757,6 +1814,8 @@
          (mfn-p (has (get c "mfns") tgt))
          (abort-p (xcb-rt-abort-tgt-p c tgt)))
     (cond
+      ((equal tgt "rt_x64_wr_slow")
+       (xct-viol c (cat (xcb-where c idx) ": forbidden tail jump to call-only runtime leaf rt_x64_wr_slow (fail closed)")))
       ((or (null sp) (xct-s spv))
        (xct-viol c (cat (xcb-where c idx) ": tail transfer with untracked or secret stack pointer (fail closed)")))
       ((fx> sp 0)
