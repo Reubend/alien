@@ -3,6 +3,7 @@
 (import cp_core :as c)
 (import cp_match :as matching)
 (import cp_global :as cg)
+(import cp_verify :as verify)
 
 ;; Compact scopes and assignments for deliberately tiny models.
 (def- packed ((xs (list i64))) -> i64-vec (i64-vec-from-list xs))
@@ -240,6 +241,216 @@
          ((w2 !i64-vec) (c/cp-workspace m2 0))
          (r2 (cg/propagate w2 (c/cp-constraint m2 0))))
     (and (not (c/failed r1)) (not (c/failed r2)))))
+;; Checks every assignment in xs passes cp-verify-solution and has no pairwise duplicates.
+(def- all-valid-distinct? ((m cp/CpModel) (xs (list i64-vec))) -> bool
+  (if (null xs) t
+    (let ((x (car xs)) (rest (cdr xs)))
+      (and (cp/cp-verify-solution m x) (not (mem-vec? x rest)) (all-valid-distinct? m rest)))))
+
+;; Linear membership helper over small regression solution lists.
+(def- mem-vec? ((x i64-vec) (xs (list i64-vec))) -> bool
+  (and (not (null xs)) (or (equal x (car xs)) (mem-vec? x (cdr xs)))))
+
+;; Verifies > 60 domain fallback (span 65 and 125) across neq, distance-neq, lin-le, cumulative, and alldiff.
+(def- wide-domain-fallback-test () -> bool
+  (let* ((base (cp/cp-model (cp/cp-default-limits)))
+         (m1 (cp/cp-int-var (cp/cp-int-var (cp/cp-int-var base 0 64) 0 64) 0 124))
+         (m1 (cp/cp-add-alldiff m1 (packed (list 0 1 2))))
+         (m1 (cp/cp-add-linear-le m1 (packed (list 0 1)) (packed (list 1 -1)) -62))
+         (m1 (cp/cp-add-linear-le m1 (packed (list 1 2)) (packed (list 1 -1)) -60))
+         (ok1 (match (cp/cp-minimize m1 2)
+                ((cp/CpOptimal v xs) (and (fx= v 122) (cp/cp-verify-solution m1 xs)))
+                (_ nil)))
+         (m2 (cp/cp-int-var (cp/cp-int-var base -10 115) -10 115))
+         (m2 (cp/cp-add-cumulative m2 (packed (list 0 1)) (packed (list 70 60)) (packed (list 1 1)) 1))
+         (ok2 (match (cp/cp-solve m2)
+                ((cp/CpSat xs) (and (cp/cp-verify-solution m2 xs) (fx>= (at xs 0) -10) (fx<= (at xs 1) 115)))
+                (_ nil)))
+         (m3 (cp/cp-add-distance-neq (cp/cp-add-neq (cp/cp-int-var (cp/cp-int-var base 0 70) 0 70) 0 1) 0 1 1))
+         (ok3 (match (cp/cp-solve-all (cp/cp-add-linear-le m3 (packed (list 0 1)) (packed (list 1 1)) 2))
+                ((cp/CpAll xs) (and (fx= (length xs) 2) (all-valid-distinct? m3 xs)))
+                (_ nil))))
+    (and ok1 ok2 ok3)))
+
+;; Verifies SWAR cp-solve-all equivalence (D_4 shifted, K4 non-square, asymmetric), limits, and UNSAT.
+(def- swar-all-regress-test () -> bool
+  (let* ((lim (cp/cp-default-limits))
+         (q2 (add-queens-pairs (add-fc-vars (cp/cp-model lim) 0 2 1) 0 1 2))
+         (q3 (add-queens-pairs (add-fc-vars (cp/cp-model lim) 0 3 2) 0 1 3))
+         (q6-shift (add-queens-pairs
+                     (cp/cp-int-var (cp/cp-int-var (cp/cp-int-var (cp/cp-int-var
+                       (cp/cp-int-var (cp/cp-int-var (cp/cp-model lim) -3 2) -3 2) -3 2) -3 2) -3 2) -3 2)
+                     0 1 6))
+         (ok-unsat (and (match (cp/cp-solve-all q2) (cp/CpUnsat t) (_ nil))
+                        (match (cp/cp-solve-all q3) (cp/CpUnsat t) (_ nil))))
+         (ok-d4 (match (cp/cp-solve-all q6-shift)
+                  ((cp/CpAll xs) (and (fx= (length xs) 4) (all-valid-distinct? q6-shift xs)))
+                  (_ nil)))
+         (k4m (add-queens-pairs (add-fc-vars (cp/cp-model lim) 0 4 4) 0 1 4))
+         (ok-k4 (match (cp/cp-solve-all k4m)
+                  ((cp/CpAll xs) (and (fx= (length xs) 12) (all-valid-distinct? k4m xs)))
+                  (_ nil)))
+         (asym (cp/cp-add-distance-neq (cp/cp-add-neq (cp/cp-add-neq
+                  (cp/cp-int-var (cp/cp-int-var (cp/cp-int-var (cp/cp-model lim) 0 2) 0 3) 0 2) 0 1) 1 2) 0 2 1))
+         (ok-asym (match (cp/cp-solve-all asym)
+                    ((cp/CpAll xs) (and (fx= (length xs) 13) (all-valid-distinct? asym xs)))
+                    (_ nil)))
+         (q8-slim (add-queens-pairs (add-fc-vars (cp/cp-model (cp/make-cplimits 16 16 256 10000 100000 5)) 0 8 7) 0 1 8))
+         (ok-slim (match (cp/cp-solve-all q8-slim)
+                    ((cp/CpLimit 'solutions xs) (and (fx= (length xs) 5) (all-valid-distinct? q8-slim xs)))
+                    (_ nil)))
+         (q8-nlim (add-queens-pairs (add-fc-vars (cp/cp-model (cp/make-cplimits 16 16 256 1 100000 1000)) 0 8 7) 0 1 8))
+         (ok-nlim (match (cp/cp-solve-all q8-nlim)
+                    ((cp/CpLimit 'nodes xs) (all-valid-distinct? q8-nlim xs))
+                    (_ nil)))
+         (q8-plim (add-queens-pairs (add-fc-vars (cp/cp-model (cp/make-cplimits 16 16 256 10000 1 1000)) 0 8 7) 0 1 8))
+         (ok-plim (match (cp/cp-solve-all q8-plim)
+                    ((cp/CpLimit 'propagations xs) (all-valid-distinct? q8-plim xs))
+                    (_ nil))))
+    (and ok-unsat ok-d4 ok-k4 ok-asym ok-slim ok-nlim ok-plim)))
+
+;; Verifies cumulative n==2 disjunctive precedence, compulsory parts, overload/non-disjunctive, and n>=3 general cumulative.
+(def- cumulative-regress-test () -> bool
+  (let* ((base (cp/cp-model (cp/cp-default-limits)))
+         (m-prec (cp/cp-int-var (cp/cp-int-var base 0 4) 0 3))
+         (m-prec (cp/cp-add-cumulative m-prec (packed (list 0 1)) (packed (list 4 2)) (packed (list 1 1)) 1))
+         (ok-prec (match (cp/cp-solve-all m-prec)
+                    ((cp/CpAll xs)
+                     (and (fx= (length xs) 6) (all-valid-distinct? m-prec xs)
+                          (eq (c/cpconstraint-tag (c/cp-constraint m-prec 0)) 'cumulative)))
+                    (_ nil)))
+         (m-cp (cp/cp-int-var (cp/cp-int-var base 1 3) 0 6))
+         (m-cp (cp/cp-add-cumulative m-cp (packed (list 0 1)) (packed (list 4 2)) (packed (list 1 1)) 1))
+         (ok-cp (match (cp/cp-solve-all m-cp)
+                  ((cp/CpAll xs) (and (fx= (length xs) 6) (all-valid-distinct? m-cp xs)))
+                  (_ nil)))
+         (m-ov (cp/cp-add-cumulative (cp/cp-int-var (cp/cp-int-var base 0 3) 0 3)
+                 (packed (list 0 1)) (packed (list 2 2)) (packed (list 3 1)) 2))
+         (m-par (cp/cp-add-cumulative (cp/cp-int-var (cp/cp-int-var base 0 1) 0 1)
+                  (packed (list 0 1)) (packed (list 2 2)) (packed (list 1 1)) 2))
+         (ok-ov (and (unsat? m-ov) (match (cp/cp-solve-all m-par) ((cp/CpAll xs) (fx= (length xs) 4)) (_ nil))))
+         (m3 (cp/cp-int-var (cp/cp-int-var (cp/cp-int-var (cp/cp-int-var base 0 6) 0 6) 0 6) 0 9))
+         (m3 (cp/cp-add-cumulative m3 (packed (list 0 1 2)) (packed (list 3 3 3)) (packed (list 2 2 1)) 3))
+         (m3 (cp/cp-add-linear-le (cp/cp-add-linear-le (cp/cp-add-linear-le m3
+                (packed (list 0 3)) (packed (list 1 -1)) -3)
+                (packed (list 1 3)) (packed (list 1 -1)) -3)
+                (packed (list 2 3)) (packed (list 1 -1)) -3))
+         (ok-n3 (match (cp/cp-minimize m3 3)
+                  ((cp/CpOptimal v xs) (and (fx= v 6) (cp/cp-verify-solution m3 xs)))
+                  (_ nil))))
+    (and ok-prec ok-cp ok-ov ok-n3)))
+
+;; Verifies 2-var unit-difference lin-le with both (1,-1) and (-1,1) signs across tiny-dfs, opt-dfs, and start-general.
+(def- unit-diff-linle-test () -> bool
+  (let* ((base (cp/cp-model (cp/cp-default-limits)))
+         (m1 (cp/cp-int-var (cp/cp-int-var (cp/cp-int-var base 0 10) 0 10) 0 10))
+         (m1 (cp/cp-add-linear-le m1 (packed (list 0 1)) (packed (list 1 -1)) -3))
+         (m1 (cp/cp-add-linear-le m1 (packed (list 2 1)) (packed (list -1 1)) -2))
+         (ok1 (and (match (cp/cp-minimize m1 2)
+                     ((cp/CpOptimal v xs) (and (fx= v 5) (cp/cp-verify-solution m1 xs))) (_ nil))
+                   (match (cp/cp-maximize m1 0)
+                     ((cp/CpOptimal v xs) (and (fx= v 5) (cp/cp-verify-solution m1 xs))) (_ nil))
+                   (eq (c/cpconstraint-tag (c/cp-constraint m1 0)) 'lin-le)))
+         (m2 (cp/cp-int-var (cp/cp-int-var base -5 5) -5 5))
+         (m2 (cp/cp-add-linear-le m2 (packed (list 0 1)) (packed (list -1 1)) -4))
+         (m2 (cp/cp-add-linear-le m2 (packed (list 0 1)) (packed (list 1 -1)) 6))
+         (ok2 (and (match (cp/cp-minimize m2 0)
+                     ((cp/CpOptimal v xs) (and (fx= v -1) (cp/cp-verify-solution m2 xs))) (_ nil))
+                   (match (cp/cp-maximize m2 1)
+                     ((cp/CpOptimal v xs) (and (fx= v 1) (cp/cp-verify-solution m2 xs))) (_ nil)))))
+    (and ok1 ok2)))
+
+;; Verifies cp-verify-solution, cp-verify-neq-packed, and cp-verify-clique2-uni reject every class of invalid assignment.
+;; The clique2-uni cases include bounds whose width overflows the 61-bit fixnum range (forged-input false accepts).
+(def- verify-reject-test () -> bool
+  (let* ((base (cp/cp-model (cp/cp-default-limits)))
+         (q4 (add-queens-pairs (add-fc-vars base 0 4 3) 0 1 4))
+         (lo4 (packed (list 0 0 0 0))) (hi4 (packed (list 3 3 3 3)))
+         (p4 (verify/cp-pack-neq-cons (c/cp-cons-list q4) (c/cp-constraint-count q4)))
+         (f4 (verify/cp-pack-neq-fast lo4 hi4 (c/cp-cons-list q4) (c/cp-constraint-count q4)))
+         (good (packed (list 1 3 0 2)))
+         (bad-col (packed (list 1 1 0 2)))
+         (bad-diag (packed (list 0 1 2 3)))
+         (bad-oob (packed (list 1 4 0 2)))
+         (bad-len (packed (list 1 3 0)))
+         (mx 1152921504606846975) (mn -1152921504606846976) (h59 576460752303423487) (l59 -576460752303423488)
+         (ok-f4 (if (null f4) nil
+                  (and (verify/cp-verify-neq-fast lo4 hi4 f4 good)
+                       (not (verify/cp-verify-neq-fast lo4 hi4 f4 bad-col))
+                       (not (verify/cp-verify-neq-fast lo4 hi4 f4 bad-diag))
+                       (not (verify/cp-verify-neq-fast lo4 hi4 f4 bad-oob))
+                       (not (verify/cp-verify-neq-fast lo4 hi4 f4 bad-len)))))
+         (ok-p4 (if (null p4) nil
+                  (and (verify/cp-verify-neq-packed lo4 hi4 p4 good)
+                       (not (verify/cp-verify-neq-packed lo4 hi4 p4 bad-col))
+                       (not (verify/cp-verify-neq-packed lo4 hi4 p4 bad-diag))
+                       (not (verify/cp-verify-neq-packed lo4 hi4 p4 bad-oob))
+                       (not (verify/cp-verify-neq-packed lo4 hi4 p4 bad-len)))))
+         (ok-q4 (and ok-f4 ok-p4 (cp/cp-verify-solution q4 good)
+                     (verify/cp-verify-clique2-uni good 0 3 4)
+                     (not (cp/cp-verify-solution q4 bad-col))
+                     (not (cp/cp-verify-solution q4 bad-diag))
+                     (not (cp/cp-verify-solution q4 bad-oob))
+                     (not (cp/cp-verify-solution q4 bad-len))
+                     (not (verify/cp-verify-clique2-uni bad-col 0 3 4))
+                     (not (verify/cp-verify-clique2-uni bad-diag 0 3 4))
+                     (not (verify/cp-verify-clique2-uni bad-oob 0 3 4))
+                     (not (verify/cp-verify-clique2-uni (packed (list 62 61)) 0 62 2))
+                     (not (verify/cp-verify-clique2-uni (i64-vec-make 30 h59) l59 h59 30))
+                     (verify/cp-verify-clique2-uni (packed (list 1 4 2 0 3)) l59 h59 5)
+                     (verify/cp-verify-clique2-uni (packed (list mx mn)) mn mx 2)
+                     (not (verify/cp-verify-clique2-uni (packed (list mx (fx- mx 1))) mn mx 2))
+                     (not (verify/cp-verify-clique2-uni bad-len 0 3 4))))
+         (jm (cp/cp-add-cumulative
+               (cp/cp-add-linear-le (cp/cp-int-var (cp/cp-int-var base 0 6) 0 6)
+                 (packed (list 0 1)) (packed (list 1 -1)) -2)
+               (packed (list 0 1)) (packed (list 3 3)) (packed (list 1 1)) 1))
+         (ok-jm (and (cp/cp-verify-solution jm (packed (list 0 3)))
+                     (not (cp/cp-verify-solution jm (packed (list 0 2))))
+                     (not (cp/cp-verify-solution jm (packed (list 2 1)))))))
+    (and ok-q4 ok-jm)))
+
+;; Verifies exact disjunctive-orientation Bellman-Ford (opt-solve-fast) across SAT, opt, UNSAT cycle, overload, zero-dur,
+;; negative precedence offsets, and fallback cases (lo != 0, maximize, tight node/solution limits).
+(def- disj-sched-test () -> bool
+  (let* ((base (cp/cp-model (cp/cp-default-limits)))
+         ;; 5-var 2-machine job-shop: optimal makespan = 7.
+         (m0 (cp/cp-int-var (cp/cp-int-var (cp/cp-int-var (cp/cp-int-var (cp/cp-int-var base 0 12) 0 12) 0 12) 0 12) 0 12))
+         (m0 (cp/cp-add-linear-le m0 (packed (list 0 1)) (packed (list 1 -1)) -3))
+         (m0 (cp/cp-add-linear-le m0 (packed (list 2 3)) (packed (list 1 -1)) -2))
+         (m0 (cp/cp-add-linear-le m0 (packed (list 1 4)) (packed (list 1 -1)) -2))
+         (m0 (cp/cp-add-linear-le m0 (packed (list 3 4)) (packed (list 1 -1)) -3))
+         (m0 (cp/cp-add-cumulative m0 (packed (list 0 2)) (packed (list 3 2)) (packed (list 1 1)) 1))
+         (m0 (cp/cp-add-cumulative m0 (packed (list 1 3)) (packed (list 2 3)) (packed (list 1 1)) 1))
+         (ok-opt (match (cp/cp-minimize m0 4)
+                   ((cp/CpOptimal v xs) (and (fx= v 7) (cp/cp-verify-solution m0 xs))) (_ nil)))
+         (ok-one (match (cp/cp-solve m0) ((cp/CpSat xs) (cp/cp-verify-solution m0 xs)) (_ nil)))
+         ;; Positive cycle UNSAT (x0 + 2 <= x1, x1 + 2 <= x0).
+         (mc (cp/cp-add-linear-le
+               (cp/cp-add-linear-le (cp/cp-int-var (cp/cp-int-var (cp/cp-int-var base 0 10) 0 10) 0 10)
+                 (packed (list 0 1)) (packed (list 1 -1)) -2)
+               (packed (list 1 0)) (packed (list 1 -1)) -2))
+         (ok-cyc (match (cp/cp-minimize mc 2) ((cp/CpUnsat) t) (_ nil)))
+         ;; Negative precedence offset (x0 - 2 <= x1, x1 + 4 <= x2) + non-disjunctive cumulative (r0+r1 <= cap) + overload UNSAT.
+         (mn (cp/cp-add-cumulative
+               (cp/cp-add-linear-le
+                 (cp/cp-add-linear-le (cp/cp-int-var (cp/cp-int-var (cp/cp-int-var base 0 10) 0 10) 0 10)
+                   (packed (list 0 1)) (packed (list 1 -1)) 2)
+                 (packed (list 1 2)) (packed (list 1 -1)) -4)
+               (packed (list 0 1)) (packed (list 3 3)) (packed (list 1 1)) 2))
+         (ok-neg (match (cp/cp-minimize mn 2)
+                   ((cp/CpOptimal v xs) (and (fx= v 4) (cp/cp-verify-solution mn xs))) (_ nil)))
+         (mov (cp/cp-add-cumulative (cp/cp-int-var (cp/cp-int-var (cp/cp-int-var base 0 8) 0 8) 0 8)
+                (packed (list 0 1)) (packed (list 2 2)) (packed (list 3 1)) 2))
+         (ok-ov (match (cp/cp-minimize mov 2) ((cp/CpUnsat) t) (_ nil)))
+         ;; Nonzero lo fallback + maximize fallback + tight limit fallback.
+         (mlo (cp/cp-add-cumulative (cp/cp-int-var (cp/cp-int-var (cp/cp-int-var base 2 9) 2 9) 2 9)
+                (packed (list 0 1)) (packed (list 3 3)) (packed (list 1 1)) 1))
+         (ok-fb (and (match (cp/cp-minimize mlo 0) ((cp/CpOptimal v xs) (and (fx= v 2) (cp/cp-verify-solution mlo xs))) (_ nil))
+                     (match (cp/cp-maximize m0 4) ((cp/CpOptimal v xs) (and (fx= v 12) (cp/cp-verify-solution m0 xs))) (_ nil))
+                     (match (cp/cp-minimize (cp/cp-int-var (cp/cp-int-var (cp/cp-int-var (cp/cp-model (cp/make-cplimits 8 64 16 1 100 100)) 0 5) 0 5) 0 5) 0)
+                       ((cp/CpLimit _ _) t) (_ nil)))))
+    (and ok-opt ok-one ok-cyc ok-neg ok-ov ok-fb)))
 
 ;; No try/catch hides an exception: any unintended raise terminates the test process.
 (def main () -> str
@@ -257,4 +468,10 @@
       ((not (wide-element-test)) "CP_EDGE_FAIL wide Element literals")
       ((not (fc-trail-and-stack-test)) "CP_EDGE_FAIL fc trail/stack")
       ((not (regin-and-cumul-stack-test)) "CP_EDGE_FAIL regin/cumul stack")
-      (t "CP_EDGE_OK trials=50000 checks=9 matching=256"))))
+      ((not (wide-domain-fallback-test)) "CP_EDGE_FAIL wide domain fallback")
+      ((not (swar-all-regress-test)) "CP_EDGE_FAIL SWAR solve-all")
+      ((not (cumulative-regress-test)) "CP_EDGE_FAIL cumulative")
+      ((not (unit-diff-linle-test)) "CP_EDGE_FAIL unit-diff lin-le")
+      ((not (verify-reject-test)) "CP_EDGE_FAIL verify reject")
+      ((not (disj-sched-test)) "CP_EDGE_FAIL disj-sched")
+      (t "CP_EDGE_OK trials=50000 checks=15 matching=256"))))
