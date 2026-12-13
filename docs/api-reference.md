@@ -1751,7 +1751,7 @@ These cryptographic primitives are implemented in Alien-S runtime IR, verified i
   - **Signature:** `(bytes-sha256-slice hdr data off len)`
   - **Cap:** `pure`
   - **Description:** Compute the 32-byte FIPS 180-4 SHA-256 digest of `hdr || data[off..off+len)` without allocating or copying `data[off..off+len)` (zero-copy streaming over full 64-byte blocks via hardware SHA-256 `rt_sha256_blocks_shani` or constant-time scalar fallback, scrubbing stack scratch with release stores and a fence). Validates `hdr` and `data` are strings, `0 <= off <= len(data)`, `0 <= len <= len(data) - off`, and `len(hdr) + len <= 512 MiB`.
-- **[`bytes-modexp-ct`](../src/xa_air_rt_w1_data_modexp.aln#L421):**
+- **[`bytes-modexp-ct`](../src/xa_air_rt_w1_data_modexp.aln#L426):**
   - **Signature:** `(bytes-modexp-ct base exp mod)`
   - **Cap:** `pure`
   - **Description:** Constant-time 64-bit Montgomery modular exponentiation `(base ^ exp) mod mod` over big-endian unsigned byte strings (`0 <= len(base), len(exp) <= 512`, `1 <= len(mod) <= 512`, odd `mod >= 3`), returning an exact `len(mod)`-byte big-endian string (left zero-padded). Uses a 4-bit fixed window with constant-time linear masked table gather (zero secret branches or secret-indexed memory accesses w.r.t. `base`, `exp`, and `mod` values for valid moduli; byte lengths and modulus validity are public) and wipes both the scratch buffer and dead callee stack frames via `store-rel` + `fence` before return. Invalid types, lengths, even moduli, or `mod < 3` are fatal.
@@ -1766,7 +1766,7 @@ These cryptographic primitives are implemented in Alien-S runtime IR, verified i
   - **Cap:** `pure`
   - **Description:** Constant-time NTT-domain products into polynomial `o` of `d` (in-place on `!i64-vec`; `spec = mode | k << 2 | o << 5 | ao << 13 | as << 21 | bo << 29`): mode `0` ML-DSA `montgomery-reduce(a b)`, `1` add+`reduce32`, `2` ML-KEM `k`-term BaseCaseMultiply (bit-identical to [`crypto_mldsa_ntt/product-at`](../lib/crypto_mldsa_ntt.aln) and [`crypto_mlkem_ntt/basemul-acc-at`](../lib/crypto_mlkem_ntt.aln)).
   - **Hardware Dispatch:** x86-64 AVX2 4-lane leaf (`|x| < 2^29` ML-DSA, `2^15` ML-KEM) and AArch64 Linux ASIMD 2-lane leaf unless `ALIEN_NO_HW_PQC=1`; invalid spec or OOB index is fatal.
-- **[`i64-vec-ecc`](../src/xa_air_rt_w1_data_aead.aln#L2889):**
+- **[`i64-vec-ecc`](../src/xa_air_rt_w1_data_aead.aln#L2890):**
   - **Signature:** `(i64-vec-ecc st code lo hi)`
   - **Cap:** `pure`
   - **Description:** Constant-time 4x64-bit elliptic-curve field VM over `GF(2^255 - 19)` and Montgomery `GF(p256)` (`R = 2^256 mod p`), running words `lo..(hi & 4095)-1` of `code` over 4-lane 256-bit slots of `st` (in-place on `!i64-vec` unless `hi & 4096` returns a fresh `[0, 2^52)`-masked vector; used by [`lib/crypto_field25519.aln`](../lib/crypto_field25519.aln) and [`lib/crypto_p256.aln`](../lib/crypto_p256.aln)). P-256 field operands must already be in canonical Montgomery form, with values below `p`.

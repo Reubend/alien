@@ -84,6 +84,7 @@
         "rt_fe25519_mul_hw" "rt_fe25519_sq_hw" "rt_fe25519_add_hw" "rt_fe25519_sub_hw"
         "rt_p256_mont_mul_hw" "rt_p256_mont_sq_hw" "rt_p256_add_hw" "rt_p256_sub_hw"
         "rt_p256_dbl_hw" "rt_p256_madd_hw" "rt_fe25519_ed_dbl_hw" "rt_fe25519_ed_add_hw" "rt_ecc_lookup_hw"
+        "rt_p384_mont_mul_hw" "rt_p384_mont_sq_hw" "rt_p384_add_hw" "rt_p384_sub_hw" "rt_p384_lookup_hw"
         "rt_modexp_hw_probe" "rt_mont_mul_hw" "rt_mont_sqr_hw" "rt_mont_gather_hw" "rt_mont_rmodn_hw"))
 
 ;; Every hand-emitted crypto leaf symbol of the AArch64 fixture.
@@ -151,6 +152,7 @@
     (list "x64 ECC ADX with scrub" "31c0 66480f38f607 f3480f38f607 31c0 c3" "P" "" "rt_fe25519_mul_hw")
     (list "x64 ECC madd secret branch on neg rdx" "4885d2 7400 31c0 31d2 c3" "F" "conditional branch on secret data" "rt_p256_madd_hw")
     (list "x64 ECC lookup secret branch on k r8" "4d85c0 7400 31c0 4531c0 c3" "F" "conditional branch on secret data" "rt_ecc_lookup_hw")
+    (list "x64 P-384 lookup secret branch on k rdx" "4885d2 7400 31c0 31d2 c3" "F" "conditional branch on secret data" "rt_p384_lookup_hw")
     (list "x64 secret-indexed load [rsi + rax]" "488b07 488b1c06 c3" "F" "secret-indexed memory access")
     (list "x64 secret-indexed store" "488b07 48891c06 c3" "F" "secret-indexed memory access")
     (list "x64 idiv" "48f7f9 c3" "F" "idiv (variable-latency divide)")

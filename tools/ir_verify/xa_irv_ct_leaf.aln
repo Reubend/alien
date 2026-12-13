@@ -634,6 +634,7 @@
   '("rt_fe25519_mul_hw" "rt_fe25519_sq_hw" "rt_fe25519_add_hw" "rt_fe25519_sub_hw"
     "rt_p256_mont_mul_hw" "rt_p256_mont_sq_hw" "rt_p256_add_hw" "rt_p256_sub_hw"
     "rt_p256_dbl_hw" "rt_p256_madd_hw" "rt_fe25519_ed_dbl_hw" "rt_fe25519_ed_add_hw" "rt_ecc_lookup_hw"
+    "rt_p384_mont_mul_hw" "rt_p384_mont_sq_hw" "rt_p384_add_hw" "rt_p384_sub_hw" "rt_p384_lookup_hw"
     "rt_mont_mul_hw" "rt_mont_sqr_hw" "rt_mont_gather_hw" "rt_mont_rmodn_hw"))
 
 ;; Policy of a known leaf: (vec kind max-verdicts [strict-cc or GPR wipe list]), or nil for unknown symbols. Kind 0 is a
@@ -725,7 +726,7 @@
          (init-regs (cond
                       ((fx= pk 1) (list (cons ctxk 3)))
                       ((and (equal arch "x86-64") (or (equal sym "rt_p256_madd_hw") (equal sym "rt_fe25519_ed_add_hw")
-                                                      (equal sym "rt_mont_gather_hw")))
+                                                      (equal sym "rt_mont_gather_hw") (equal sym "rt_p384_lookup_hw")))
                        (list (cons 2 2)))
                       ((and (equal arch "x86-64") (equal sym "rt_ecc_lookup_hw"))
                        (list (cons 8 2)))

@@ -1825,6 +1825,27 @@
         "crypto_p256/fe-inv:0x,1x,2x,3x,4x" "crypto_p256/sn-mul:0x,1x,2x,3x,4x,5x,6x,7x,8x,9x"
         "crypto_p256/sn-inv-std:0x,1x,2x,3x,4x" "crypto_p256/comb-mul-vm:0s" "crypto_p256/combx-mul-vm:0s"))
 
+;; P-384 audit fixture: crypto_wl_ecc with its import closure and a driver reaching the CT P-384 VM kernels.
+(def- p384-fixture ((repo str)) -> str (!fs-ro)
+  (cat (bundle repo (list "lib/result.aln" "lib/crypto_hash.aln" "lib/crypto_ecc_vm.aln"
+                          "lib/crypto_field25519.aln" "lib/crypto_scalar25519.aln" "lib/crypto.aln"
+                          "lib/crypto_p256.aln" "lib/crypto_aes_ct.aln" "lib/crypto_wl.aln" "lib/crypto_wl_ecc.aln"))
+       "(import crypto_wl_ecc :as ecc)\n(import result :as res)\n"
+       "(def xa-cli-main () !io\n"
+       "  (let* ((k \"012345678901234567890123456789012345678901234567\")\n"
+       "         (p (cat \"0\" (cat k k))))\n"
+       "    (progn (print (ecc/p384-ecdh k p)) (print (ecc/p384-public-key k))\n"
+       "           (print (ecc/p384-point-mul k p)) (print (ecc/p384-sswu-map k))\n"
+       "           (print (ecc/sae-ext-derive-pt-p384 \"pw\" \"ssid\" \"id\")) 0)))\n"))
+
+;; P-384 CT kernels that must PASS both levels on both targets (x86-64 and AArch64, -O1 and -O2).
+(def- p384-pass-specs () -> (list str)
+  (list "crypto_wl_ecc/p384-ecdh-vm:0s,1s" "crypto_wl_ecc/p384-point-mul-vm:0s,1s"
+        "crypto_wl_ecc/p384-base-mul-vm:0s" "crypto_wl_ecc/p384-sswu-vm:0s"
+        "crypto_wl_ecc/p384-reduce-be72:0s" "crypto_wl_ecc/p384-scalar-ok-bit:0s"
+        "crypto_wl_ecc/p384-be48-zero-mask:0s" "crypto_wl_ecc/p384-be48-lt-n:0s"
+        "crypto_wl_ecc/p384-be48-lt-p:0s"))
+
 ;; Classical and post-quantum audit fixture: the crypto / crypto_hpke / crypto_mldsa stacks with test-only probes
 ;; injected into module scope (so private kernels stay compiled and reachable on every target) and a driver.
 (def- cov-fixture ((repo str)) -> str (!fs-ro)
@@ -2200,6 +2221,7 @@
   (sum-groups
     (list (check-audit ivf comp (cat dir "/ct_pq.aln") (pq-fixture repo) (pq-pass-specs) (pq-findings) a64-p)
           (check-audit ivf comp (cat dir "/ct_x509.aln") (x509-fixture repo) (x509-pass-specs) nil a64-p)
+          (check-audit ivf comp (cat dir "/ct_p384.aln") (p384-fixture repo) (p384-pass-specs) nil a64-p)
           (check-audit ivf comp (cat dir "/ct_cov.aln") (cov-fixture repo) (cov-pass-specs) nil a64-p)
           (check-audit ivf comp (cat dir "/ct_mut.aln") (mut-fixture repo) nil (mut-findings) a64-p)
           (check-audit ivf comp (cat dir "/ct_struct.aln") (st-fixture repo) (st-pass-specs) (st-findings) a64-p)

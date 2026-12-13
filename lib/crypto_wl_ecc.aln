@@ -3,12 +3,14 @@
 ;;; Implements wireless cryptographic seams C-WL1 (NIST P-256 / Group 19 ECDH and IEEE 802.11-2020
 ;;; SAE-H2E Hash-to-Curve via RFC 9380 Simplified SWU) and C-WL6 (NIST P-384 / Group 20 ECDH and
 ;;; SAE-EXT-KEY Hash-to-Curve). Compiles cleanly with `--caps none --strict-types` and zero external
-;;; dependencies. P-256 builds directly on crypto_p256 5-limb Montgomery ops; P-384 uses constant-time
-;;; 16-limb radix-2^24 Montgomery arithmetic with Renes-Costello-Batina complete projective addition.
+;;; dependencies. P-256 builds directly on crypto_p256 5-limb Montgomery ops; P-384 runs constant-time
+;;; 6x64-bit Montgomery arithmetic via the `i64-vec-ecc` field VM (BMI2+ADX+AVX2 leaves on x86-64,
+;;; portable `umulh` path everywhere) with signed 5-bit Booth Jacobian scalar multiplication.
 
 (module crypto_wl_ecc
   (import result :as res)
   (import crypto :as cr)
+  (import crypto_ecc_vm :as vm)
   (import crypto_p256 :as p256)
   (import crypto_wl :as wl)
   (export p256-point-valid-p p256-point-add p256-point-mul p256-ecdh
@@ -362,415 +364,408 @@
                  ((res/Ok p2) (p256-point-add p1 p2)))))))))))
 
   ;; ---------------------------------------------------------------------------
-  ;; 3. NIST P-384 (secp384r1, Group 20, C-WL6) 16-limb radix-2^24 Montgomery ops
+  ;; 3. NIST P-384 (secp384r1, Group 20, C-WL6) 6x64-bit Montgomery `i64-vec-ecc` VM
   ;; ---------------------------------------------------------------------------
 
-  ;; A canonical P-384 field element: 16 radix-2^24 limbs in [0, 2^24), value in [0, p384).
-  (type P384Fe i64-vec)
+  ;; Borrow bit (1 iff r < 0) for a 48-bit limb difference r in [-2^48, 2^48).
+  (def- borrow48 ((r i64)) -> i64
+    (fxand (fxshr r 48) 1))
 
-  ;; A projective P-384 point: 3 Montgomery P384Fe coordinates (X : Y : Z).
-  (struct P384Proj (x P384Fe) (y P384Fe) (z P384Fe))
+  ;; Compile-time P-384 VM instruction word (field bit always 0 for ops 17..25).
+  (def- p384-w ((op sym) (d int) (a int) (b int)) -> int
+    (vm/ecc-w 0 op d a b 0 0))
 
-  ;; Return the 16 radix-2^24 limbs of the P-384 prime p = 2^384 - 2^128 - 2^96 + 2^32 - 1.
-  (def- p384-p-limbs () -> P384Fe
-    (i64-vec-from-list
-      (list 16777215 255 0 0 16777215 16776959 16777215 16777215
-            16777215 16777215 16777215 16777215 16777215 16777215 16777215 16777215)))
+  ;; Compile-time addition chain for P-384 inversion a^(p-2) (is-sqrt=nil) or square root a^((p+1)/4) (is-sqrt=t).
+  ;; Uses 6 scratch slots t0..t5 and writes dst without modifying input slot a.
+  (def- p384-pow-prog ((a int) (dst int) (is-sqrt bool)
+                       (t0 int) (t1 int) (t2 int) (t3 int) (t4 int) (t5 int)) -> (list int)
+    (append
+      (list (p384-w 'p384-sqr t0 a 1) (p384-w 'p384-mul t0 t0 a)
+            (p384-w 'p384-sqr t1 t0 1) (p384-w 'p384-mul t1 t1 a)
+            (p384-w 'p384-sqr t2 t1 3) (p384-w 'p384-mul t2 t2 t1)
+            (p384-w 'p384-sqr t3 t2 6) (p384-w 'p384-mul t3 t3 t2)
+            (p384-w 'p384-sqr t2 t3 3) (p384-w 'p384-mul t2 t2 t1)
+            (p384-w 'p384-sqr t1 t2 15) (p384-w 'p384-mul t1 t1 t2)
+            (p384-w 'p384-sqr t4 t1 2) (p384-w 'p384-mul t0 t4 t0)
+            (p384-w 'p384-sqr t2 t0 32) (p384-w 'p384-mul t2 t2 t0)
+            (p384-w 'p384-sqr t3 t2 64) (p384-w 'p384-mul t3 t3 t2)
+            (p384-w 'p384-sqr t4 t0 30) (p384-w 'p384-mul t4 t4 t1)
+            (p384-w 'p384-sqr t5 t2 62) (p384-w 'p384-mul t5 t5 t4)
+            (p384-w 'p384-sqr t4 t3 126) (p384-w 'p384-mul t4 t4 t5)
+            (p384-w 'p384-sqr t4 t4 1) (p384-w 'p384-mul t4 t4 a)
+            (p384-w 'p384-sqr t4 t4 33) (p384-w 'p384-mul t4 t4 t0))
+      (if is-sqrt
+        (list (p384-w 'p384-sqr t5 t4 64) (p384-w 'p384-mul t5 t5 a) (p384-w 'p384-sqr dst t5 30))
+        (list (p384-w 'p384-sqr t5 t4 94) (p384-w 'p384-mul t5 t5 t1)
+              (p384-w 'p384-sqr t5 t5 2) (p384-w 'p384-mul dst t5 a)))))
 
-  ;; Return the 16 radix-2^24 limbs of the P-384 group order n.
-  (def- p384-n-limbs () -> P384Fe
-    (i64-vec-from-list
-      (list 12921203 1665740 8056044 4763815 1707442 3006296 8516663 13067085
-            16777215 16777215 16777215 16777215 16777215 16777215 16777215 16777215)))
+  ;; Compile-time complete Renes-Costello-Batina Algorithm 4 addition program for affine inputs (Z1 = Z2 = R).
+  ;; Expects inputs in io0..io3 (152..183); writes affine (ax, ay) to io0..io1 and projective Z3 to io2.
+  (def- p384-add-prog () -> (list int)
+    (append
+      (list (vm/ecc-w 0 'ldc 0 0 0 14 0)
+            (p384-w 'p384-pack 56 152 0) (p384-w 'p384-mul 56 56 18)
+            (p384-w 'p384-pack 62 160 0) (p384-w 'p384-mul 62 62 18)
+            (p384-w 'p384-pack 68 168 0) (p384-w 'p384-mul 68 68 18)
+            (p384-w 'p384-pack 74 176 0) (p384-w 'p384-mul 74 74 18)
+            ;; s4(80)=t0=x1*x2, s5(86)=t1=y1*y2, t2=1(12)
+            (p384-w 'p384-mul 80 56 68) (p384-w 'p384-mul 86 62 74)
+            ;; s6(92)=t3=(x1+y1)*(x2+y2)-(t0+t1)
+            (p384-w 'p384-add 92 56 62) (p384-w 'p384-add 98 68 74) (p384-w 'p384-mul 92 92 98)
+            (p384-w 'p384-add 98 80 86) (p384-w 'p384-sub 92 92 98)
+            ;; s7(98)=t4=(y1+1)*(y2+1)-(t1+1)
+            (p384-w 'p384-add 98 62 12) (p384-w 'p384-add 104 74 12) (p384-w 'p384-mul 98 98 104)
+            (p384-w 'p384-add 104 86 12) (p384-w 'p384-sub 98 98 104)
+            ;; s8(104)=ya=(x1+1)*(x2+1)-(t0+1)
+            (p384-w 'p384-add 104 56 12) (p384-w 'p384-add 110 68 12) (p384-w 'p384-mul 104 104 110)
+            (p384-w 'p384-add 110 80 12) (p384-w 'p384-sub 104 104 110)
+            ;; s9(110)=xc=3*(ya-b), s10(116)=zb=t1-xc, s11(122)=xd=t1+xc
+            (p384-w 'p384-sub 110 104 24) (p384-w 'p384-add 116 110 110) (p384-w 'p384-add 110 116 110)
+            (p384-w 'p384-sub 116 86 110) (p384-w 'p384-add 122 86 110)
+            ;; s12(128)=t2b=3, s13(134)=yd=3*(b*ya-3-t0), s14(140)=t0b=3*t0-3
+            (p384-w 'p384-add 128 12 12) (p384-w 'p384-add 128 128 12)
+            (p384-w 'p384-mul 134 24 104) (p384-w 'p384-sub 134 134 128) (p384-w 'p384-sub 134 134 80)
+            (p384-w 'p384-add 140 134 134) (p384-w 'p384-add 134 140 134)
+            (p384-w 'p384-add 140 80 80) (p384-w 'p384-add 140 140 80) (p384-w 'p384-sub 140 140 128)
+            ;; s0(56)=x3=t3*xd-t4*yd, s1(62)=y3=xd*zb+t0b*yd, s2(68)=z3=t4*zb+t3*t0b
+            (p384-w 'p384-mul 56 92 122) (p384-w 'p384-mul 62 98 134) (p384-w 'p384-sub 56 56 62)
+            (p384-w 'p384-mul 62 122 116) (p384-w 'p384-mul 68 140 134) (p384-w 'p384-add 62 62 68)
+            (p384-w 'p384-mul 68 98 116) (p384-w 'p384-mul 74 92 140) (p384-w 'p384-add 68 68 74))
+      (p384-pow-prog 68 74 nil 80 86 92 98 104 110)
+      (list (p384-w 'p384-mul 56 56 74) (p384-w 'p384-mul 56 56 6)
+            (p384-w 'p384-mul 62 62 74) (p384-w 'p384-mul 62 62 6)
+            (p384-w 'p384-unpack 152 56 0) (p384-w 'p384-unpack 160 62 0) (p384-w 'p384-unpack 168 68 0)
+            (p384-w 'p384-unpack 176 0 0) (vm/ecc-w 0 'ldc 56 14 0 24 0))))
 
-  ;; Return the zero P-384 field element.
-  (def- p384-zero () -> P384Fe
-    (i64-vec-make 16 0))
+  ;; Compile-time RFC 9380 Section 6.6.2 Simplified SWU program for P-384 (Z = -12).
+  ;; Expects canonical u in io0 (152..159); writes standard (xs, ys0, ysn) to io0..io2.
+  (def- p384-sswu-prog () -> (list int)
+    (append
+      (list (vm/ecc-w 0 'ldc 0 0 0 14 0)
+            (p384-w 'p384-pack 56 152 0) (p384-w 'p384-mul 56 56 18)
+            (p384-w 'p384-sqr 62 56 1) (p384-w 'p384-mul 62 36 62)
+            (p384-w 'p384-sqr 68 62 1) (p384-w 'p384-add 68 68 62)
+            (p384-w 'p384-add 74 68 12) (p384-w 'p384-mul 74 24 74)
+            (p384-w 'p384-sub 80 0 68) (p384-w 'p384-isz 184 68 0) (p384-w 'p384-cmov 80 36 184)
+            (p384-w 'p384-mul 80 30 80))
+      (p384-pow-prog 80 86 nil 92 98 104 110 116 122)
+      (list (p384-w 'p384-mul 56 74 86)
+            (p384-w 'p384-sqr 68 56 1) (p384-w 'p384-mul 68 68 56) (p384-w 'p384-mul 74 30 56)
+            (p384-w 'p384-add 68 68 74) (p384-w 'p384-add 68 68 24)
+            (p384-w 'p384-mul 62 62 56)
+            (p384-w 'p384-sqr 74 62 1) (p384-w 'p384-mul 74 74 62) (p384-w 'p384-mul 80 30 62)
+            (p384-w 'p384-add 74 74 80) (p384-w 'p384-add 74 74 24))
+      (p384-pow-prog 68 80 t 92 98 104 110 116 122)
+      (p384-pow-prog 74 86 t 92 98 104 110 116 122)
+      (list (p384-w 'p384-sqr 92 80 1) (p384-w 'p384-sub 92 92 68) (p384-w 'p384-isz 184 92 0)
+            (p384-w 'p384-cmov 62 56 184) (p384-w 'p384-cmov 86 80 184)
+            (p384-w 'p384-sub 80 0 86)
+            (p384-w 'p384-mul 62 62 6) (p384-w 'p384-mul 86 86 6) (p384-w 'p384-mul 80 80 6)
+            (p384-w 'p384-unpack 152 62 0) (p384-w 'p384-unpack 160 86 0) (p384-w 'p384-unpack 168 80 0)
+            (vm/ecc-w 0 'ldc 56 14 0 24 0))))
 
-  ;; Return standard-domain 1 (used to convert out of Montgomery form).
-  (def- p384-std-one () -> P384Fe
-    (put (i64-vec-make 16 0) 0 1))
+  ;; Compile-time P-384 VM program suite (on-curve, ecdh, point-mul, base-mul, point-add, sswu, reduce72).
+  (def- p384-vm-progs () -> (list (pair sym (list int)))
+    (let* ((inv-z (p384-pow-prog 86 92 nil 98 104 110 116 122 128))
+           (fin-x (list (p384-w 'p384-sqr 98 92 1) (p384-w 'p384-mul 104 74 98) (p384-w 'p384-mul 104 104 6)
+                        (p384-w 'p384-unpack 152 104 0) (p384-w 'p384-unpack 160 0 0) (p384-w 'p384-unpack 168 86 0)
+                        (vm/ecc-w 0 'ldc 56 14 0 24 0)))
+           (fin-xy (list (p384-w 'p384-sqr 98 92 1) (p384-w 'p384-mul 104 74 98) (p384-w 'p384-mul 104 104 6)
+                         (p384-w 'p384-mul 98 98 92) (p384-w 'p384-mul 110 80 98) (p384-w 'p384-mul 110 110 6)
+                         (p384-w 'p384-unpack 152 104 0) (p384-w 'p384-unpack 160 110 0) (p384-w 'p384-unpack 168 86 0)
+                         (vm/ecc-w 0 'ldc 56 14 0 24 0)))
+           (ld-kpt (list (vm/ecc-w 0 'ldc 0 0 0 14 0)
+                         (p384-w 'p384-pack 56 152 0)
+                         (p384-w 'p384-pack 62 160 0) (p384-w 'p384-mul 62 62 18)
+                         (p384-w 'p384-pack 68 168 0) (p384-w 'p384-mul 68 68 18)
+                         (p384-w 'p384-mulp 74 56 62))))
+      (list
+        (cons 'on-curve
+              (list (vm/ecc-w 0 'ldc 0 0 0 14 0)
+                    (p384-w 'p384-pack 56 152 0) (p384-w 'p384-mul 56 56 18)
+                    (p384-w 'p384-pack 62 160 0) (p384-w 'p384-mul 62 62 18)
+                    (p384-w 'p384-sqr 68 62 1) (p384-w 'p384-sqr 74 56 1) (p384-w 'p384-mul 74 74 56)
+                    (p384-w 'p384-add 80 56 56) (p384-w 'p384-add 80 80 56)
+                    (p384-w 'p384-sub 74 74 80) (p384-w 'p384-add 74 74 24) (p384-w 'p384-sub 74 68 74)
+                    (p384-w 'p384-unpack 152 74 0) (p384-w 'p384-unpack 160 0 0) (vm/ecc-w 0 'ldc 56 14 0 24 0)))
+        (cons 'ecdh (append ld-kpt (append inv-z fin-x)))
+        (cons 'point-mul (append ld-kpt (append inv-z fin-xy)))
+        (cons 'base-mul
+              (append (list (vm/ecc-w 0 'ldc 0 0 0 14 0) (p384-w 'p384-pack 56 152 0) (p384-w 'p384-mulp 74 56 42))
+                      (append inv-z fin-xy)))
+        (cons 'point-add (p384-add-prog))
+        (cons 'sswu (p384-sswu-prog))
+        (cons 'reduce72
+              (list (vm/ecc-w 0 'ldc 0 0 0 14 0)
+                    (p384-w 'p384-pack 56 152 0) (p384-w 'p384-mul 56 56 18) (p384-w 'p384-mul 56 56 18)
+                    (p384-w 'p384-pack 62 160 0) (p384-w 'p384-mul 62 62 18)
+                    (p384-w 'p384-add 56 56 62) (p384-w 'p384-mul 56 56 6)
+                    (p384-w 'p384-unpack 152 56 0) (p384-w 'p384-unpack 160 0 0) (vm/ecc-w 0 'ldc 56 14 0 24 0))))))
 
-  ;; Return Montgomery 1 (R = 2^384 mod p384).
-  (def- p384-one () -> P384Fe
-    (i64-vec-from-list (list 1 16776960 16777215 16777215 0 256 0 0 0 0 0 0 0 0 0 0)))
+  ;; Assemble the static P-384 VM program string with packed 6x64 Montgomery constants and zero wipe block.
+  (defmacro p384-vm-code ()
+    (let* ((consts (list 0
+                         340282366920938463463374607431768211456
+                         0
+                         340282367000166625977638945021017194497
+                         53919893340578381321797707663553527300995524059214308974791158136832
+                         340282367079394788510350026683975729152
+                         102772717280054512011452175058703397769684315747708985166908435904772249300428
+                         115792089129476408754968425835865854053426477804506630282182421757972090855572
+                         115792089237316195423570985008687907853269984665640564039457584007913129639931
+                         115792089237316195423570985008687907848846313894638397901748277722639906111475
+                         14875919757817111857517198367084199868388028465703299097110256969277732028415
+                         34931765707399141647177697639653189259942782676703944118655578216803998584174
+                         89903045825370898593467321597779789271646709737181035518657011103671318193406
+                         57783363131961286999593568613985527872))
+           (zeros (list 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0)))
+      (vm/ecc-assemble (p384-vm-progs) (list (cons 'consts consts) (cons 'zeros zeros)))))
 
-  ;; Return Montgomery conversion constant R^2 = 2^768 mod p384.
-  (def- p384-r2 () -> P384Fe
-    (i64-vec-from-list (list 1 16776704 65535 0 2 0 16646144 16777215 0 512 65536 0 0 0 0 0)))
+  ;; Return the static assembled P-384 field VM bytecode and constant string.
+  (def- p384-vm-code-str () -> str (p384-vm-code))
 
-  ;; Return P-384 curve constant b in Montgomery form (b * R mod p384).
-  (def- p384-b () -> P384Fe
-    (i64-vec-from-list
-      (list 4271564 8941981 15468561 8014898 2731480 143095 10164512 7860768
-            9669346 4976276 9757495 2032160 2826740 12581302 4939855 13436945)))
+  ;; Run P-384 VM program name on st with 52-bit lane sanitization (bit 4096 on hi) for CT fixnum safety.
+  (defmacro p384-vm-run-san (st name)
+    `(i64-vec-ecc ,st (p384-vm-code-str) ,(vm/ecc-range (p384-vm-progs) name 0)
+                  ,(+ 4096 (vm/ecc-range (p384-vm-progs) name 1))))
 
-  ;; Return P-384 curve constant a = -3 in Montgomery form (-3 * R mod p384).
-  (def- p384-a () -> P384Fe
-    (i64-vec-from-list
-      (list 16777212 1023 0 0 16777212 16776191 16777215 16777215
-            16777215 16777215 16777215 16777215 16777215 16777215 16777215 16777215)))
+  ;; Read 48-bit limb i (0..7, little-endian limb order) from 48 big-endian bytes s[off..off+48).
+  (def- p384-be48-limb ((s str) (off i64) (i i64)) -> i64
+    (let ((pos (fx+ off (fx- 42 (fx* i 6)))))
+      (fxor (fxshl (bytes-u32be-at s pos) 16) (bytes-u16be-at s (fx+ pos 4)))))
 
-  ;; Return P-384 RFC 9380 SSWU constant Z = -12 in Montgomery form (-12 * R mod p384).
-  (def- p384-z () -> P384Fe
-    (i64-vec-from-list
-      (list 16777203 3327 0 0 16777203 16773887 16777215 16777215
-            16777215 16777215 16777215 16777215 16777215 16777215 16777215 16777215)))
+  ;; Decode 48 big-endian bytes s[off..off+48) into 8 radix-2^48 lanes at st[base..base+7].
+  (def- p384-be48->st-loop ((st !i64-vec) (base i64) (s str) (off i64) (i i64)) -> !i64-vec
+    (if (fx>= i 8)
+      st
+      (p384-be48->st-loop (put st (fx+ base i) (p384-be48-limb s off i)) base s off (fx+ i 1))))
 
-  ;; Return P-384 generator X coordinate in Montgomery form.
-  (def- p384-gx () -> P384Fe
-    (i64-vec-from-list
-      (list 12629288 7693897 3685840 10540750 14907618 5074464 16536603 8887354
-            10686207 8815705 2843732 6377182 3143459 1381249 12724638 5061293)))
+  ;; Write 48 big-endian bytes s[off..off+48) as 8 radix-2^48 lanes at st[base..base+7].
+  (def- p384-be48->st! ((st !i64-vec) (base i64) (s str) (off i64)) -> !i64-vec
+    (p384-be48->st-loop st base s off 0))
 
-  ;; Return P-384 generator Y coordinate in Montgomery form.
-  (def- p384-gy () -> P384Fe
-    (i64-vec-from-list
-      (list 238846 4042059 11281156 8107177 12560575 11554977 5648003 9154023
-            16056281 5380456 4245187 3762600 8389158 12970461 12737045 2848939)))
-
-  ;; Return P-384 shift constant 2^256 in Montgomery form for 64-byte SAE-EXT reduction mod p384.
-  (def- p384-shift256 () -> P384Fe
-    (i64-vec-from-list (list 1 16776960 16777215 16777215 0 256 0 0 0 0 65536 0 16777215 16777215 65535 0)))
-
-  ;; Branch-free borrow bit (1 iff r < 0) for a 24-bit limb difference.
-  (def- borrow24 ((r i64)) -> i64
-    (fxand (fxshr r 24) 1))
-
-  ;; Accumulate bitwise OR of all 16 limbs of a into acc.
-  (def- p384-or-loop ((a P384Fe) (i i64) (acc i64)) -> i64
-    (if (fx>= i 16) acc (p384-or-loop a (fx+ i 1) (fxor acc (at a i)))))
-
-  ;; Branch-free mask -1 when all 16 limbs of a are zero, else 0.
-  (def- p384-zero-mask ((a P384Fe)) -> i64
-    (fx- (borrow24 (fx- 0 (p384-or-loop a 0 0))) 1))
-
-  ;; Accumulate bitwise OR of limb-wise XOR differences between a and b.
-  (def- p384-xor-loop ((a P384Fe) (b P384Fe) (i i64) (acc i64)) -> i64
-    (if (fx>= i 16) acc (p384-xor-loop a b (fx+ i 1) (fxor acc (fxxor (at a i) (at b i))))))
-
-  ;; Branch-free mask -1 when canonical P-384 elements a and b are equal, else 0.
-  (def- p384-eq-mask ((a P384Fe) (b P384Fe)) -> i64
-    (fx- (borrow24 (fx- 0 (p384-xor-loop a b 0 0))) 1))
-
-  ;; Branch-free borrow bit (1 iff a < m) for 16-limb radix-2^24 values.
-  (def- p384-lt-loop ((a P384Fe) (m P384Fe) (i i64) (borrow i64)) -> i64
-    (if (fx>= i 16)
-      borrow
-      (p384-lt-loop a m (fx+ i 1) (borrow24 (fx- (fx- (at a i) (at m i)) borrow)))))
-
-  ;; Branch-free select between 16-limb vectors: a when mask = 0, b when mask = -1.
-  (def- p384-sel-loop ((mask i64) (a P384Fe) (b P384Fe) (i i64) (out !i64-vec)) -> P384Fe
-    (if (fx>= i 16)
-      out
-      (p384-sel-loop mask a b (fx+ i 1) (put out i (ct-sel mask (at a i) (at b i))))))
-
-  ;; Branch-free P-384 field select: a when mask = 0, b when mask = -1.
-  (def- p384-fe-cond-sel ((mask i64) (a P384Fe) (b P384Fe)) -> P384Fe
-    (p384-sel-loop mask a b 0 (i64-vec-make 16 0)))
-
-  ;; Decode 48 big-endian bytes s[off..off+48) into 16 radix-2^24 limbs (3 bytes per limb).
-  (def- p384-be48-loop ((s str) (off i64) (i i64) (out !i64-vec)) -> P384Fe
-    (if (fx>= i 16)
-      out
-      (let* ((pos (fx+ off (fx- 45 (fx* i 3))))
-             (v (fxor (fxshl (byte s pos) 16)
-                      (fxor (fxshl (byte s (fx+ pos 1)) 8) (byte s (fx+ pos 2))))))
-        (p384-be48-loop s off (fx+ i 1) (put out i v)))))
-
-  ;; Decode 48 big-endian bytes s[off..off+48) into 16 canonical radix-2^24 limbs.
-  (def- p384-be48-limbs ((s str) (off i64)) -> P384Fe
-    (p384-be48-loop s off 0 (i64-vec-make 16 0)))
-
-  ;; Encode 16 radix-2^24 limbs into 48 big-endian bytes inside sb.
-  (def- p384-limbs-be48-loop ((a P384Fe) (i i64) (sb !strbuf)) -> str
+  ;; Append 8 radix-2^48 lanes at st[base..base+7] (big-endian) into sb.
+  (def- p384-push-be48-loop ((st i64-vec) (base i64) (i i64) (sb !strbuf)) -> !strbuf
     (if (fx< i 0)
-      (strbuf-to-str sb)
-      (let* ((v (at a i))
+      sb
+      (let* ((v (at st (fx+ base i)))
+             ((sb !strbuf) (strbuf-push-byte! sb (fxand (fxshr v 40) 255)))
+             ((sb !strbuf) (strbuf-push-byte! sb (fxand (fxshr v 32) 255)))
+             ((sb !strbuf) (strbuf-push-byte! sb (fxand (fxshr v 24) 255)))
              ((sb !strbuf) (strbuf-push-byte! sb (fxand (fxshr v 16) 255)))
              ((sb !strbuf) (strbuf-push-byte! sb (fxand (fxshr v 8) 255)))
              ((sb !strbuf) (strbuf-push-byte! sb (fxand v 255))))
-        (p384-limbs-be48-loop a (fx- i 1) sb))))
+        (p384-push-be48-loop st base (fx- i 1) sb))))
 
-  ;; Encode 16 canonical radix-2^24 limbs as 48 big-endian bytes.
-  (def- p384-limbs-be48 ((a P384Fe)) -> str
-    (p384-limbs-be48-loop a 15 (strbuf-new 48)))
+  ;; Encode 8 radix-2^48 lanes at st[base..base+7] (from a 52-bit-sanitized VM output) as 48 big-endian bytes.
+  (def- p384-st->be48 ((st i64-vec) (base i64)) -> str
+    (strbuf-to-str (p384-push-be48-loop st base 7 (strbuf-new 48))))
 
-  ;; Subtract m from a into sub-out, returning final borrow bit (0 or 1).
-  (def- p384-sub-raw-loop ((a P384Fe) (m P384Fe) (i i64) (borrow i64) (out !i64-vec)) -> (pair P384Fe i64)
-    (if (fx>= i 16)
-      (cons out borrow)
-      (let ((d (fx- (fx- (at a i) (at m i)) borrow)))
-        (p384-sub-raw-loop a m (fx+ i 1) (borrow24 d) (put out i (fxand d 16777215))))))
+  ;; Encode affine point (st[152..159], st[160..167]) as 97-byte uncompressed SEC1 in a single strbuf.
+  (def- p384-st->sec1 ((st i64-vec)) -> str
+    (let* (((sb !strbuf) (strbuf-push-byte! (strbuf-new 97) 4))
+           ((sb !strbuf) (p384-push-be48-loop st 152 7 sb))
+           ((sb !strbuf) (p384-push-be48-loop st 160 7 sb)))
+      (strbuf-to-str sb)))
 
-  ;; Conditionally subtract p384 from (a, top) in [0, 2*p384) branch-free.
-  (def- p384-sub-p-if-ge ((a P384Fe) (top i64)) -> P384Fe
-    (let* ((pr (p384-sub-raw-loop a (p384-p-limbs) 0 0 (i64-vec-make 16 0)))
-           (sub (car pr))
-           (borrow (cdr pr))
-           (keep (fx- 0 (borrow24 (fx- top borrow)))))
-      (p384-fe-cond-sel keep sub a)))
+  ;; Branch-free mask -1 when all 8 radix-2^48 lanes at st[base..base+7] (sanitized VM output) are zero, else 0.
+  (def- p384-st-zero-mask ((st i64-vec) (base i64)) -> i64
+    (let ((o (fxor (fxor (at st base) (at st (fx+ base 1)))
+                   (fxor (fxor (at st (fx+ base 2)) (at st (fx+ base 3)))
+                         (fxor (fxor (at st (fx+ base 4)) (at st (fx+ base 5)))
+                               (fxor (at st (fx+ base 6)) (at st (fx+ base 7))))))))
+      (fx- (borrow48 (fx- 0 o)) 1)))
 
-  ;; Add a and b with carry propagation, returning (sum-vec . top-carry).
-  (def- p384-add-raw-loop ((a P384Fe) (b P384Fe) (i i64) (c i64) (out !i64-vec)) -> (pair P384Fe i64)
-    (if (fx>= i 16)
-      (cons out c)
-      (let ((s (fx+ (fx+ (at a i) (at b i)) c)))
-        (p384-add-raw-loop a b (fx+ i 1) (fxshr s 24) (put out i (fxand s 16777215))))))
+  ;; Branch-free mask -1 when all 48 bytes s[off..off+48) are zero, else 0 (unboxed fixnums only).
+  (def- p384-be48-zero-mask ((s str) (off i64)) -> i64
+    (let ((o (fxor (fxor (p384-be48-limb s off 0) (p384-be48-limb s off 1))
+                   (fxor (fxor (p384-be48-limb s off 2) (p384-be48-limb s off 3))
+                         (fxor (fxor (p384-be48-limb s off 4) (p384-be48-limb s off 5))
+                               (fxor (p384-be48-limb s off 6) (p384-be48-limb s off 7)))))))
+      (fx- (borrow48 (fx- 0 o)) 1)))
 
-  ;; Add two canonical P-384 field elements modulo p384 branch-free.
-  (def- p384-fe-add ((a P384Fe) (b P384Fe)) -> P384Fe
-    (let ((pr (p384-add-raw-loop a b 0 0 (i64-vec-make 16 0))))
-      (p384-sub-p-if-ge (car pr) (cdr pr))))
+  ;; Branch-free borrow bit (1 iff 48-byte big-endian s[off..off+48) < p384; unboxed fixnums only).
+  (def- p384-be48-lt-p ((s str) (off i64)) -> i64
+    (let* ((m 281474976710655)
+           (b0 (borrow48 (fx- (p384-be48-limb s off 0) 4294967295)))
+           (b1 (borrow48 (fx- (p384-be48-limb s off 1) b0)))
+           (b2 (borrow48 (fx- (fx- (p384-be48-limb s off 2) 281470681743359) b1)))
+           (b3 (borrow48 (fx- (fx- (p384-be48-limb s off 3) m) b2)))
+           (b4 (borrow48 (fx- (fx- (p384-be48-limb s off 4) m) b3)))
+           (b5 (borrow48 (fx- (fx- (p384-be48-limb s off 5) m) b4)))
+           (b6 (borrow48 (fx- (fx- (p384-be48-limb s off 6) m) b5))))
+      (borrow48 (fx- (fx- (p384-be48-limb s off 7) m) b6))))
 
-  ;; Subtract canonical P-384 field element b from a modulo p384 branch-free.
-  (def- p384-fe-sub ((a P384Fe) (b P384Fe)) -> P384Fe
-    (let* ((pr (p384-sub-raw-loop a b 0 0 (i64-vec-make 16 0)))
-           (diff (car pr))
-           (borrow (cdr pr))
-           (fixed (car (p384-add-raw-loop diff (p384-p-limbs) 0 0 (i64-vec-make 16 0)))))
-      (p384-fe-cond-sel (fx- 0 borrow) diff fixed)))
+  ;; Branch-free borrow bit (1 iff 48-byte big-endian s[off..off+48) < n384; unboxed fixnums only).
+  (def- p384-be48-lt-n ((s str) (off i64)) -> i64
+    (let* ((m 281474976710655)
+           (b0 (borrow48 (fx- (p384-be48-limb s off 0) 27946492701043)))
+           (b1 (borrow48 (fx- (fx- (p384-be48-limb s off 1) 79923561295084) b0)))
+           (b2 (borrow48 (fx- (fx- (p384-be48-limb s off 2) 50437279059378) b1)))
+           (b3 (borrow48 (fx- (fx- (p384-be48-limb s off 3) 219229316052023) b2)))
+           (b4 (borrow48 (fx- (fx- (p384-be48-limb s off 4) m) b3)))
+           (b5 (borrow48 (fx- (fx- (p384-be48-limb s off 5) m) b4)))
+           (b6 (borrow48 (fx- (fx- (p384-be48-limb s off 6) m) b5))))
+      (borrow48 (fx- (fx- (p384-be48-limb s off 7) m) b6))))
 
-  ;; Negate a canonical P-384 field element modulo p384 branch-free.
-  (def- p384-fe-neg ((a P384Fe)) -> P384Fe
-    (p384-fe-sub (p384-zero) a))
+  ;; Decode 48 big-endian bytes s[off..off+48), reduce modulo p384 branch-free, and write 8 lanes at st[base..base+7].
+  (def- p384-be48-mod-p->st! ((st !i64-vec) (base i64) (s str) (off i64)) -> !i64-vec
+    (let* ((m 281474976710655)
+           (a0 (p384-be48-limb s off 0)) (a1 (p384-be48-limb s off 1))
+           (a2 (p384-be48-limb s off 2)) (a3 (p384-be48-limb s off 3))
+           (a4 (p384-be48-limb s off 4)) (a5 (p384-be48-limb s off 5))
+           (a6 (p384-be48-limb s off 6)) (a7 (p384-be48-limb s off 7))
+           (d0 (fx- a0 4294967295)) (b0 (borrow48 d0))
+           (d1 (fx- a1 b0)) (b1 (borrow48 d1))
+           (d2 (fx- (fx- a2 281470681743359) b1)) (b2 (borrow48 d2))
+           (d3 (fx- (fx- a3 m) b2)) (b3 (borrow48 d3))
+           (d4 (fx- (fx- a4 m) b3)) (b4 (borrow48 d4))
+           (d5 (fx- (fx- a5 m) b4)) (b5 (borrow48 d5))
+           (d6 (fx- (fx- a6 m) b5)) (b6 (borrow48 d6))
+           (d7 (fx- (fx- a7 m) b6)) (keep (fx- 0 (borrow48 d7))))
+      (put (put (put (put (put (put (put (put st base (ct-sel keep (fxand d0 m) a0))
+                                         (fx+ base 1) (ct-sel keep (fxand d1 m) a1))
+                                    (fx+ base 2) (ct-sel keep (fxand d2 m) a2))
+                               (fx+ base 3) (ct-sel keep (fxand d3 m) a3))
+                          (fx+ base 4) (ct-sel keep (fxand d4 m) a4))
+                     (fx+ base 5) (ct-sel keep (fxand d5 m) a5))
+                (fx+ base 6) (ct-sel keep (fxand d6 m) a6))
+           (fx+ base 7) (ct-sel keep (fxand d7 m) a7))))
 
-  ;; Multiply a canonical P-384 field element by 3 using two field additions.
-  (def- p384-fe-mul3 ((a P384Fe)) -> P384Fe
-    (p384-fe-add (p384-fe-add a a) a))
-
-  ;; Inner schoolbook multiply loop: acc[i+j] += ai * b[j] for j = 0..15.
-  (def- p384-mul-inner ((ai i64) (b P384Fe) (i i64) (j i64) (acc !i64-vec)) -> !i64-vec
-    (if (fx>= j 16)
-      acc
-      (let* ((k (fx+ i j))
-             ((acc !i64-vec) (put acc k (fx+ (at acc k) (fx* ai (at b j))))))
-        (p384-mul-inner ai b i (fx+ j 1) acc))))
-
-  ;; Outer schoolbook multiply loop over i = 0..15.
-  (def- p384-mul-outer ((a P384Fe) (b P384Fe) (i i64) (acc !i64-vec)) -> !i64-vec
-    (if (fx>= i 16)
-      acc
-      (p384-mul-outer a b (fx+ i 1) (p384-mul-inner (at a i) b i 0 acc))))
-
-  ;; Sparse 16-step Montgomery reduction using -p384^-1 = 1 mod 2^24 and p384 = 2^384-2^128-2^96+2^32-1.
-  (def- p384-mont-red-loop ((acc !i64-vec) (i i64)) -> !i64-vec
-    (if (fx>= i 16)
-      acc
-      (let* ((v (at acc i))
-             (q (fxand v 16777215))
-             (c (fxshr (fx- v q) 24))
-             (q8 (fxshl q 8))
-             (i1 (fx+ i 1)) (i4 (fx+ i 4)) (i5 (fx+ i 5)) (i16 (fx+ i 16))
-             ((acc !i64-vec) (put acc i1 (fx+ (at acc i1) (fx+ c q8))))
-             ((acc !i64-vec) (put acc i4 (fx- (at acc i4) q)))
-             ((acc !i64-vec) (put acc i5 (fx- (at acc i5) q8)))
-             ((acc !i64-vec) (put acc i16 (fx+ (at acc i16) q))))
-        (p384-mont-red-loop acc (fx+ i 1)))))
-
-  ;; Propagate carries out of acc[16..31] into out[0..15] and return (out . top).
-  (def- p384-mont-fin-loop ((acc i64-vec) (k i64) (c i64) (out !i64-vec)) -> (pair P384Fe i64)
-    (if (fx>= k 16)
-      (cons out (fx+ (at acc 32) c))
-      (let* ((v (fx+ (at acc (fx+ 16 k)) c))
-             (lo (fxand v 16777215))
-             (c2 (fxshr (fx- v lo) 24)))
-        (p384-mont-fin-loop acc (fx+ k 1) c2 (put out k lo)))))
-
-  ;; Compute canonical Montgomery product a * b * 2^-384 mod p384 branch-free.
-  (def- p384-fe-mul ((a P384Fe) (b P384Fe)) -> P384Fe
-    (let* (((acc !i64-vec) (p384-mul-outer a b 0 (i64-vec-make 33 0)))
-           ((acc !i64-vec) (p384-mont-red-loop acc 0))
-           (pr (p384-mont-fin-loop acc 0 0 (i64-vec-make 16 0))))
-      (p384-sub-p-if-ge (car pr) (cdr pr))))
-
-  ;; Compute canonical Montgomery square a^2 * 2^-384 mod p384.
-  (def- p384-fe-sqr ((a P384Fe)) -> P384Fe
-    (p384-fe-mul a a))
-
-  ;; Convert canonical standard P-384 limbs into Montgomery form.
-  (def- p384-to-mont ((a P384Fe)) -> P384Fe
-    (p384-fe-mul a (p384-r2)))
-
-  ;; Convert Montgomery P-384 limbs back to canonical standard limbs.
-  (def- p384-from-mont ((a P384Fe)) -> P384Fe
-    (p384-fe-mul a (p384-std-one)))
-
-  ;; Square a Montgomery P-384 field element n times.
-  (def- p384-sqrs ((a P384Fe) (n i64)) -> P384Fe
-    (if (fx<= n 0) a (p384-sqrs (p384-fe-sqr a) (fx- n 1))))
-
-  ;; Compute shared exponentiation prefix (a^(2^30-1) . a^(2^288-2^32-1)) for P-384 inv and sqrt.
-  (def- p384-pow-prefix ((a P384Fe)) -> (pair P384Fe P384Fe)
-    (let* ((x2 (p384-fe-mul (p384-fe-sqr a) a))
-           (x3 (p384-fe-mul (p384-fe-sqr x2) a))
-           (x6 (p384-fe-mul (p384-sqrs x3 3) x3))
-           (x12 (p384-fe-mul (p384-sqrs x6 6) x6))
-           (x15 (p384-fe-mul (p384-sqrs x12 3) x3))
-           (x30 (p384-fe-mul (p384-sqrs x15 15) x15))
-           (x32 (p384-fe-mul (p384-sqrs x30 2) x2))
-           (x64 (p384-fe-mul (p384-sqrs x32 32) x32))
-           (x128 (p384-fe-mul (p384-sqrs x64 64) x64))
-           (x255 (p384-fe-mul (p384-sqrs (p384-fe-mul (p384-sqrs x128 126) (p384-fe-mul (p384-sqrs x64 62) (p384-fe-mul (p384-sqrs x32 30) x30))) 1) a))
-           (top (p384-fe-mul (p384-sqrs x255 33) x32)))
-      (cons x30 top)))
-
-  ;; Compute constant-time Montgomery field inverse a^(p384 - 2) mod p384.
-  (def- p384-fe-inv ((a P384Fe)) -> P384Fe
-    (let* ((pr (p384-pow-prefix a))
-           (x30 (car pr))
-           (top (cdr pr))
-           (t1 (p384-fe-mul (p384-sqrs top 94) x30)))
-      (p384-fe-mul (p384-sqrs t1 2) a)))
-
-  ;; Compute constant-time candidate square root a^((p384 + 1) / 4) mod p384.
-  (def- p384-fe-sqrt ((a P384Fe)) -> P384Fe
-    (let* ((top (cdr (p384-pow-prefix a)))
-           (t1 (p384-fe-mul (p384-sqrs top 64) a)))
-      (p384-sqrs t1 30)))
-
-  ;; Projective identity (0 : 1 : 0) in P-384 Montgomery form.
-  (def- p384-proj-id () -> P384Proj
-    (make-p384proj (p384-zero) (p384-one) (p384-zero)))
-
-  ;; Constant-time branch-free select between two P-384 projective points (a when mask=0, b when mask=-1).
-  (def- p384-proj-sel ((mask i64) (a P384Proj) (b P384Proj)) -> P384Proj
-    (make-p384proj (p384-fe-cond-sel mask (p384proj-x a) (p384proj-x b))
-                   (p384-fe-cond-sel mask (p384proj-y a) (p384proj-y b))
-                   (p384-fe-cond-sel mask (p384proj-z a) (p384proj-z b))))
-
-  ;; Complete Renes-Costello-Batina 2015 Algorithm 4 projective addition for P-384 (a = -3).
-  (def- p384-proj-add ((p P384Proj) (q P384Proj)) -> P384Proj
-    (let* ((x1 (p384proj-x p)) (y1 (p384proj-y p)) (z1 (p384proj-z p))
-           (x2 (p384proj-x q)) (y2 (p384proj-y q)) (z2 (p384proj-z q))
-           (b (p384-b))
-           (t0 (p384-fe-mul x1 x2)) (t1 (p384-fe-mul y1 y2)) (t2 (p384-fe-mul z1 z2))
-           (t3 (p384-fe-sub (p384-fe-mul (p384-fe-add x1 y1) (p384-fe-add x2 y2)) (p384-fe-add t0 t1)))
-           (t4 (p384-fe-sub (p384-fe-mul (p384-fe-add y1 z1) (p384-fe-add y2 z2)) (p384-fe-add t1 t2)))
-           (ya (p384-fe-sub (p384-fe-mul (p384-fe-add x1 z1) (p384-fe-add x2 z2)) (p384-fe-add t0 t2)))
-           (xc (p384-fe-mul3 (p384-fe-sub ya (p384-fe-mul b t2))))
-           (zb (p384-fe-sub t1 xc)) (xd (p384-fe-add t1 xc))
-           (t2b (p384-fe-mul3 t2))
-           (yd (p384-fe-mul3 (p384-fe-sub (p384-fe-sub (p384-fe-mul b ya) t2b) t0)))
-           (t0b (p384-fe-sub (p384-fe-mul3 t0) t2b))
-           (x3 (p384-fe-sub (p384-fe-mul t3 xd) (p384-fe-mul t4 yd)))
-           (y3 (p384-fe-add (p384-fe-mul xd zb) (p384-fe-mul t0b yd)))
-           (z3 (p384-fe-add (p384-fe-mul t4 zb) (p384-fe-mul t3 t0b))))
-      (make-p384proj x3 y3 z3)))
-
-  ;; Convert a finite P-384 projective point to 97-byte uncompressed SEC1, rejecting infinity (Z = 0).
-  (def- p384-proj->sec1 ((p P384Proj)) -> (res/Result str str)
-    (let ((z (p384proj-z p)))
-      (if (fx= (p384-zero-mask z) -1)
-        (res/Err "crypto_wl_ecc: P-384 point at infinity")
-        (let* ((zi (p384-fe-inv z))
-               (ax (p384-from-mont (p384-fe-mul (p384proj-x p) zi)))
-               (ay (p384-from-mont (p384-fe-mul (p384proj-y p) zi))))
-          (res/Ok (cat (bytes-byte 4) (p384-limbs-be48 ax) (p384-limbs-be48 ay)))))))
-
-  ;; Decode a validated 97-byte uncompressed SEC1 P-384 point into projective (X : Y : 1).
-  (def- p384-sec1->proj ((pub97 str)) -> P384Proj
-    (make-p384proj (p384-to-mont (p384-be48-limbs pub97 1))
-                   (p384-to-mont (p384-be48-limbs pub97 49))
-                   (p384-one)))
+  ;; Constant-time branch-free check returning 1 iff priv48 (48 bytes) satisfies 1 <= scalar < n384, else 0.
+  (def- p384-scalar-ok-bit ((priv48 str)) -> i64
+    (fxand (fx+ (p384-be48-zero-mask priv48 0) 1) (p384-be48-lt-n priv48 0)))
 
   ;; Validate that priv48 is a 48-byte big-endian scalar with 1 <= scalar < n384.
   (def p384-scalar-ok-p ((priv48 str)) -> bool
     (if (not (fx= (len priv48) 48))
       nil
-      (let ((s (p384-be48-limbs priv48 0)))
-        (and (fx= (p384-zero-mask s) 0)
-             (fx= (p384-lt-loop s (p384-n-limbs) 0 0) 1)))))
+      (fx= (p384-scalar-ok-bit priv48) 1)))
 
   ;; Validate that pub97 is a canonical 97-byte uncompressed SEC1 point on NIST P-384.
   (def p384-point-valid-p ((pub97 str)) -> bool
-    (if (not (and (fx= (len pub97) 97) (fx= (byte pub97 0) 4)))
-      nil
-      (let* ((xr (p384-be48-limbs pub97 1))
-             (yr (p384-be48-limbs pub97 49))
-             (pl (p384-p-limbs)))
-        (if (not (and (fx= (p384-lt-loop xr pl 0 0) 1) (fx= (p384-lt-loop yr pl 0 0) 1)))
-          nil
-          (let* ((xm (p384-to-mont xr))
-                 (ym (p384-to-mont yr))
-                 (y2 (p384-fe-sqr ym))
-                 (x3 (p384-fe-mul (p384-fe-sqr xm) xm))
-                 (rhs (p384-fe-add (p384-fe-sub x3 (p384-fe-mul3 xm)) (p384-b))))
-            (fx= (p384-eq-mask y2 rhs) -1))))))
+    (cond
+      ((not (and (fx= (len pub97) 97) (fx= (byte pub97 0) 4))) nil)
+      ((not (fx= (fxand (p384-be48-lt-p pub97 1) (p384-be48-lt-p pub97 49)) 1))
+       nil)
+      (t
+       (let* (((st !i64-vec) (p384-be48->st! (i64-vec-make 192 0) 152 pub97 1))
+              ((st !i64-vec) (p384-be48->st! st 160 pub97 49))
+              (out (p384-vm-run-san st on-curve)))
+         (fx= (p384-st-zero-mask out 152) -1)))))
 
-  ;; Fixed 384-step constant-time double-and-add loop for P-384 scalar multiplication.
-  (def- p384-mul-loop ((scalar48 str) (pt P384Proj) (acc P384Proj) (i i64)) -> P384Proj
-    (if (fx>= i 384)
-      acc
-      (let* ((dbl (p384-proj-add acc acc))
-             (added (p384-proj-add dbl pt))
-             (bit (fxand (fxshr (byte scalar48 (fxshr i 3)) (fx- 7 (fxand i 7))) 1))
-             (mask (fx- 0 bit)))
-        (p384-mul-loop scalar48 pt (p384-proj-sel mask dbl added) (fx+ i 1)))))
+  ;; Constant-time VM core for priv48 * G384: returns 52-bit-sanitized VM output (ax in 152..159, ay in 160..167, Rz in 168..175).
+  (def- p384-base-mul-vm ((priv48 str)) -> i64-vec
+    (let (((st !i64-vec) (p384-be48->st! (i64-vec-make 192 0) 152 priv48 0)))
+      (p384-vm-run-san st base-mul)))
+
+  ;; Constant-time VM core for scalar48 * pt97 (full point): returns sanitized VM output.
+  (def- p384-point-mul-vm ((scalar48 str) (pt97 str)) -> i64-vec
+    (let* (((st !i64-vec) (p384-be48->st! (i64-vec-make 192 0) 152 scalar48 0))
+           ((st !i64-vec) (p384-be48->st! st 160 pt97 1))
+           ((st !i64-vec) (p384-be48->st! st 168 pt97 49)))
+      (p384-vm-run-san st point-mul)))
+
+  ;; Constant-time VM core for ECDH priv48 * peer-pub97 (x-coordinate only): returns sanitized VM output.
+  (def- p384-ecdh-vm ((priv48 str) (peer-pub97 str)) -> i64-vec
+    (let* (((st !i64-vec) (p384-be48->st! (i64-vec-make 192 0) 152 priv48 0))
+           ((st !i64-vec) (p384-be48->st! st 160 peer-pub97 1))
+           ((st !i64-vec) (p384-be48->st! st 168 peer-pub97 49)))
+      (p384-vm-run-san st ecdh)))
 
   ;; Derive the 97-byte uncompressed SEC1 P-384 public key priv48 * G384.
   (def p384-public-key ((priv48 str)) -> (res/Result str str)
     (if (not (p384-scalar-ok-p priv48))
       (res/Err "crypto_wl_ecc: invalid P-384 scalar")
-      (let ((g (make-p384proj (p384-gx) (p384-gy) (p384-one))))
-        (p384-proj->sec1 (p384-mul-loop priv48 g (p384-proj-id) 0)))))
+      (let ((out (p384-base-mul-vm priv48)))
+        (if (fx= (p384-st-zero-mask out 168) -1)
+          (res/Err "crypto_wl_ecc: P-384 point at infinity")
+          (res/Ok (p384-st->sec1 out))))))
 
   ;; Add two validated 97-byte SEC1 P-384 points via complete RCB Algorithm 4, rejecting infinity.
   (def p384-point-add ((p97 str) (q97 str)) -> (res/Result str str)
     (cond
       ((not (p384-point-valid-p p97)) (res/Err "crypto_wl_ecc: invalid P-384 point P"))
       ((not (p384-point-valid-p q97)) (res/Err "crypto_wl_ecc: invalid P-384 point Q"))
-      (t (p384-proj->sec1 (p384-proj-add (p384-sec1->proj p97) (p384-sec1->proj q97))))))
+      (t
+       (let* (((st !i64-vec) (p384-be48->st! (i64-vec-make 192 0) 152 p97 1))
+              ((st !i64-vec) (p384-be48->st! st 160 p97 49))
+              ((st !i64-vec) (p384-be48->st! st 168 q97 1))
+              ((st !i64-vec) (p384-be48->st! st 176 q97 49))
+              (out (p384-vm-run-san st point-add)))
+         (if (fx= (p384-st-zero-mask out 168) -1)
+           (res/Err "crypto_wl_ecc: P-384 point at infinity")
+           (res/Ok (p384-st->sec1 out)))))))
 
   ;; Compute constant-time scalar * pt on NIST P-384 after validating scalar and point.
   (def p384-point-mul ((scalar48 str) (pt97 str)) -> (res/Result str str)
     (cond
       ((not (p384-scalar-ok-p scalar48)) (res/Err "crypto_wl_ecc: invalid P-384 scalar"))
       ((not (p384-point-valid-p pt97)) (res/Err "crypto_wl_ecc: invalid P-384 point"))
-      (t (p384-proj->sec1 (p384-mul-loop scalar48 (p384-sec1->proj pt97) (p384-proj-id) 0)))))
+      (t
+       (let ((out (p384-point-mul-vm scalar48 pt97)))
+         (if (fx= (p384-st-zero-mask out 168) -1)
+           (res/Err "crypto_wl_ecc: P-384 point at infinity")
+           (res/Ok (p384-st->sec1 out)))))))
 
   ;; Compute NIST P-384 ECDH shared secret (48-byte big-endian x-coordinate of priv48 * peer-pub97).
   (def p384-ecdh ((priv48 str) (peer-pub97 str)) -> (res/Result str str)
-    (match (p384-point-mul priv48 peer-pub97)
-      ((res/Err e) (res/Err e))
-      ((res/Ok pt97) (res/Ok (sub pt97 1 49)))))
+    (cond
+      ((not (p384-scalar-ok-p priv48)) (res/Err "crypto_wl_ecc: invalid P-384 scalar"))
+      ((not (p384-point-valid-p peer-pub97)) (res/Err "crypto_wl_ecc: invalid P-384 point"))
+      (t
+       (let ((out (p384-ecdh-vm priv48 peer-pub97)))
+         (if (fx= (p384-st-zero-mask out 168) -1)
+           (res/Err "crypto_wl_ecc: P-384 point at infinity")
+           (res/Ok (p384-st->be48 out 152)))))))
+
+  ;; Branch-free append of 8 radix-2^48 lanes selected between out[a..a+7] (mask=0) and out[b..b+7] (mask=-1).
+  (def- p384-push-sel-be48-loop ((out i64-vec) (a i64) (b i64) (mask i64) (i i64) (sb !strbuf)) -> !strbuf
+    (if (fx< i 0)
+      sb
+      (let* ((v (ct-sel mask (at out (fx+ a i)) (at out (fx+ b i))))
+             ((sb !strbuf) (strbuf-push-byte! sb (fxand (fxshr v 40) 255)))
+             ((sb !strbuf) (strbuf-push-byte! sb (fxand (fxshr v 32) 255)))
+             ((sb !strbuf) (strbuf-push-byte! sb (fxand (fxshr v 24) 255)))
+             ((sb !strbuf) (strbuf-push-byte! sb (fxand (fxshr v 16) 255)))
+             ((sb !strbuf) (strbuf-push-byte! sb (fxand (fxshr v 8) 255)))
+             ((sb !strbuf) (strbuf-push-byte! sb (fxand v 255))))
+        (p384-push-sel-be48-loop out a b mask (fx- i 1) sb))))
+
+  ;; Constant-time RFC 9380 SSWU map core for validated 48-byte canonical u48 (< p384), returning 97-byte SEC1.
+  (def- p384-sswu-vm ((u48 str)) -> str
+    (let* ((u-par (fxand (p384-be48-limb u48 0 0) 1))
+           ((st !i64-vec) (p384-be48->st! (i64-vec-make 192 0) 152 u48 0))
+           (out (p384-vm-run-san st sswu))
+           (flip (fx- 0 (fxxor u-par (fxand (at out 160) 1))))
+           ((sb !strbuf) (strbuf-push-byte! (strbuf-new 97) 4))
+           ((sb !strbuf) (p384-push-be48-loop out 152 7 sb))
+           ((sb !strbuf) (p384-push-sel-be48-loop out 160 168 flip 7 sb)))
+      (strbuf-to-str sb)))
 
   ;; Map a 48-byte canonical field element u (< p384) to a 97-byte SEC1 P-384 point via RFC 9380 SSWU.
   (def p384-sswu-map ((u48 str)) -> (res/Result str str)
-    (if (not (fx= (len u48) 48))
-      (res/Err "crypto_wl_ecc: P-384 SSWU input must be 48 bytes")
-      (let ((ur (p384-be48-limbs u48 0)))
-        (if (fx= (p384-lt-loop ur (p384-p-limbs) 0 0) 0)
-          (res/Err "crypto_wl_ecc: P-384 SSWU input >= p")
-          (let* ((u (p384-to-mont ur)) (z (p384-z)) (a (p384-a)) (b (p384-b)) (one (p384-one))
-                 (tv1 (p384-fe-mul z (p384-fe-sqr u)))
-                 (tv2 (p384-fe-add (p384-fe-sqr tv1) tv1))
-                 (tv3 (p384-fe-mul b (p384-fe-add tv2 one)))
-                 (tv4 (p384-fe-mul a (p384-fe-cond-sel (p384-zero-mask tv2) (p384-fe-neg tv2) z)))
-                 (x1 (p384-fe-mul tv3 (p384-fe-inv tv4)))
-                 (gx1 (p384-fe-add (p384-fe-add (p384-fe-mul (p384-fe-sqr x1) x1) (p384-fe-mul a x1)) b))
-                 (x2 (p384-fe-mul tv1 x1))
-                 (gx2 (p384-fe-add (p384-fe-add (p384-fe-mul (p384-fe-sqr x2) x2) (p384-fe-mul a x2)) b))
-                 (y1 (p384-fe-sqrt gx1))
-                 (sq1 (p384-eq-mask (p384-fe-sqr y1) gx1))
-                 (y2 (p384-fe-sqrt gx2))
-                 (xm (p384-fe-cond-sel sq1 x2 x1))
-                 (ym0 (p384-fe-cond-sel sq1 y2 y1))
-                 (ys0 (p384-from-mont ym0))
-                 (flip (fx- 0 (fxxor (fxand (at ur 0) 1) (fxand (at ys0 0) 1))))
-                 (ym (p384-fe-cond-sel flip ym0 (p384-fe-neg ym0)))
-                 (xs (p384-from-mont xm))
-                 (ys (p384-from-mont ym)))
-            (res/Ok (cat (bytes-byte 4) (p384-limbs-be48 xs) (p384-limbs-be48 ys))))))))
+    (cond
+      ((not (fx= (len u48) 48))
+       (res/Err "crypto_wl_ecc: P-384 SSWU input must be 48 bytes"))
+      ((fx= (p384-be48-lt-p u48 0) 0)
+       (res/Err "crypto_wl_ecc: P-384 SSWU input >= p"))
+      (t (res/Ok (p384-sswu-vm u48)))))
+
+  ;; Decode 24 big-endian bytes s[off..off+24) into 4 radix-2^48 lanes at st[base..base+3].
+  (def- p384-be24->st! ((st !i64-vec) (base i64) (s str) (off i64)) -> !i64-vec
+    (let* ((l0 (fxor (fxshl (bytes-u32be-at s (fx+ off 18)) 16) (bytes-u16be-at s (fx+ off 22))))
+           (l1 (fxor (fxshl (bytes-u32be-at s (fx+ off 12)) 16) (bytes-u16be-at s (fx+ off 16))))
+           (l2 (fxor (fxshl (bytes-u32be-at s (fx+ off 6)) 16) (bytes-u16be-at s (fx+ off 10))))
+           (l3 (fxor (fxshl (bytes-u32be-at s off) 16) (bytes-u16be-at s (fx+ off 4)))))
+      (put (put (put (put st base l0) (fx+ base 1) l1) (fx+ base 2) l2) (fx+ base 3) l3)))
 
   ;; Reduce 72 big-endian bytes (IEEE 802.11 12.4.4.2.3 olen(p)+olen(p)/2) modulo p384 into 48 bytes.
   (def- p384-reduce-be72 ((b72 str)) -> str
-    (let* ((hi48 (cat (zero-bytes 24) (sub b72 0 24)))
-           (lo48 (sub b72 24 72))
-           (hm (p384-to-mont (p384-to-mont (p384-be48-limbs hi48 0))))
-           (lm (p384-to-mont (p384-be48-limbs lo48 0)))
-           (um (p384-fe-add hm lm)))
-      (p384-limbs-be48 (p384-from-mont um))))
+    (let* (((st !i64-vec) (p384-be24->st! (i64-vec-make 192 0) 152 b72 0))
+           ((st !i64-vec) (p384-be48-mod-p->st! st 160 b72 24))
+           (out (p384-vm-run-san st reduce72)))
+      (p384-st->be48 out 152)))
 
   ;; Derive the IEEE 802.11-2020 Section 12.4.4.2.3 Group 20 (P-384, L=72 B) SAE-EXT-KEY Password Element PT.
   (def sae-ext-derive-pt-p384 ((password str) (ssid str) (identifier str)) -> (res/Result str str)
