@@ -899,7 +899,7 @@
 ;; Fast-path check testing whether a program (including inside modules) defines any defmacro.
 (def xae-has-defmacro-p (forms)
   (cond
-    ((null forms) nil)
+    ((not (pairp forms)) nil)
     ((and (pairp (car forms)) (symbolp (car (car forms))))
      (let ((hn (string-downcase (str (car (car forms))))))
        (cond

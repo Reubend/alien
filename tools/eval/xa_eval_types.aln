@@ -1006,17 +1006,18 @@
 ;; Peels leading (requires ...), (ensures ...), and (decreases ...) clauses off a function body.
 (def xae-split-contracts-loop (forms reqs-rev ens-rev decs-rev)
   (if (and (pairp forms) (pairp (cdr forms)) (pairp (car forms)) (symbolp (car (car forms))))
-    (let ((hd (string-downcase (str (car (car forms))))))
+    (let ((hd (string-downcase (str (car (car forms)))))
+          (tail (cdr (car forms))))
       (cond
-        ((equal hd "requires")
-         (xae-split-contracts-loop (cdr forms)
-           (xae-rev-append (cdr (car forms)) reqs-rev) ens-rev decs-rev))
-        ((equal hd "ensures")
-         (xae-split-contracts-loop (cdr forms)
-           reqs-rev (xae-rev-append (cdr (car forms)) ens-rev) decs-rev))
-        ((equal hd "decreases")
-         (xae-split-contracts-loop (cdr forms)
-           reqs-rev ens-rev (xae-rev-append (cdr (car forms)) decs-rev)))
+        ((or (equal hd "requires") (equal hd "ensures") (equal hd "decreases"))
+         (cond
+           ((not (xae-proper-list-p tail))
+            (xae-raise "Malformed expression: improper argument list"))
+           ((equal hd "requires")
+            (xae-split-contracts-loop (cdr forms) (xae-rev-append tail reqs-rev) ens-rev decs-rev))
+           ((equal hd "ensures")
+            (xae-split-contracts-loop (cdr forms) reqs-rev (xae-rev-append tail ens-rev) decs-rev))
+           (t (xae-split-contracts-loop (cdr forms) reqs-rev ens-rev (xae-rev-append tail decs-rev)))))
         (t (vec (reverse reqs-rev) (reverse ens-rev) (reverse decs-rev) forms))))
     (vec (reverse reqs-rev) (reverse ens-rev) (reverse decs-rev) forms)))
 
@@ -1775,7 +1776,7 @@
 (def xae-defstruct-raw-fields (r2 tpset smap)
   (let ((raw
           (cond
-            ((null r2) nil)
+            ((not (pairp r2)) r2)
             ((xae-t21a-carrier-r2-p r2) (xae-t21a-unwrap-carrier-r2 r2))
             ((and (null (cdr r2)) (or (null (car r2)) (pairp (car r2))))
              (let ((f0 (car r2)))

@@ -643,7 +643,8 @@
             ((and (symbolp chd) (not (null chd))
                   (let ((s (string-downcase (str chd)))) (or (equal s "else") (equal s "t"))))
              (xae-t12-case-keys (cdr cls) acc t))
-            ((pairp chd) (xae-t12-case-keys (cdr cls) (xae-rev-append chd acc) dflt))
+            ((and (pairp chd) (xae-proper-list-p chd))
+             (xae-t12-case-keys (cdr cls) (xae-rev-append chd acc) dflt))
             ((null chd) (xae-t12-case-keys (cdr cls) acc dflt))
             (t (xae-t12-case-keys (cdr cls) (cons chd acc) dflt))))))))
 

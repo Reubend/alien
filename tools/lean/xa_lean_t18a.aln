@@ -548,11 +548,15 @@
     ((xal-t18a-name-sym-p (car xs)) (xal-t18a-filter-syms (cdr xs) (cons (car xs) acc)))
     (t (xal-t18a-filter-syms (cdr xs) acc))))
 
+;; Prepend reversed list `rxs` onto `tail`, preserving improper dotted tails without tripping list guards.
+(def- xal-t18a-rev-onto (rxs tail)
+  (if (null rxs) tail (xal-t18a-rev-onto (cdr rxs) (cons (car rxs) tail))))
+
 ;; Rewrite every type pattern's type (inside its quote) through xal-t18a-ty-exp, tracking the enclosing type
 ;; parameters; returns `(cons t forms)` or the first diagnostic.
 (def- xal-t18a-ty-pass (e ctx tps acc)
   (cond
-    ((not (pairp e)) (cons t (xal-append-fast (reverse acc) e)))
+    ((not (pairp e)) (cons t (xal-t18a-rev-onto acc e)))
     (t (xal-let-ok ((x (xal-t18a-ty-node (car e) ctx tps)))
          (xal-t18a-ty-pass (cdr e) ctx tps (cons x acc))))))
 

@@ -2120,6 +2120,31 @@
       (list (vec 'ok 3) 'err t)
       (xae-make-env-ct))))
 
+;; Verifies malformed dotted-list module, struct, and contract forms raise clean errors instead of unhandled host crashes.
+(def- xae-parity-malformed-dotted-forms () -> bool (!io !fs !net !exec !actors !jit !try)
+  (and
+    (xae-check-error-msg "dotted-module-tail"
+      "(module m (def f () 1) . bad)"
+      "Module error")
+    (xae-check-error-msg "dotted-struct-tail"
+      "(struct S . bad)"
+      "Struct error")
+    (xae-check-error-msg "dotted-defstruct-tail"
+      "(defstruct S . bad)"
+      "Struct error")
+    (xae-check-error-msg "dotted-requires-clause"
+      "(def f (x) (requires (> x 0) . bad) x)"
+      "improper argument list")
+    (xae-check-error-msg "dotted-ensures-clause"
+      "(def f (x) (ensures (> result 0) . bad) x)"
+      "improper argument list")
+    (xae-check-error-msg "dotted-decreases-clause"
+      "(def f (x) (decreases . x) x)"
+      "improper argument list")
+    (xae-check-error-msg "dotted-impl-decreases-clause"
+      "(trait (Show a) (m ((x a)) -> i64)) (impl (Show i64) (def m ((x i64)) -> i64 (decreases . x) 0))"
+      "improper argument list")))
+
 ;; Verifies T7 typing & effect parity: (? T), (tuple ...), (future T)/future, (values ...), (fn ... [eff]), effect-poly defs,
 ;; typed lambda/bind, plus the Wave-T9A and Wave-T9B surface types layered on top.
 (def xae-parity-t7-types () (!io !fs !net !exec !actors !jit !try)
@@ -2127,6 +2152,7 @@
     (xae-parity-cli-eval-file-hardening)
     (xae-parity-shift-shadow-and-u64)
     (xae-parity-nan-map-and-raw-vec-guards)
+    (xae-parity-malformed-dotted-forms)
     (xae-parity-t7-types-nullable-tuple-future)
     (xae-parity-t7-types-effects)
     (xae-parity-t7-types-typed-binders)
