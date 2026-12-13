@@ -171,23 +171,37 @@
   ;; Maximum nesting depth accepted for SQL predicates and CHECK expression ASTs (fits Wasm32 shadow stack).
   (def- sql-max-depth () -> i64 64)
 
-  ;; Simplify trivial PredTrue conjunctions up to depth cap to prevent unbounded stack recursion.
-  (def- simplify-pred-at ((p PredExpr) (depth i64)) -> PredExpr
-    (if (fx>= depth (sql-max-depth))
-      p
-      (match p
-        ((PredAnd a b)
-         (let ((sa (simplify-pred-at a (fx+ depth 1)))
-               (sb (simplify-pred-at b (fx+ depth 1))))
-           (match sa
-             (PredTrue sb)
-             (_ (match sb (PredTrue sa) (_ (PredAnd sa sb)))))))
-        ((PredNot inner) (PredNot (simplify-pred-at inner (fx+ depth 1))))
-        (_ p))))
+  ;; Explicit worklist items for O(1)-stack predicate simplification.
+  (data SimpWork
+    (SwEval (p PredExpr) (depth i64))
+    (SwAnd)
+    (SwNot))
 
-  ;; Simplify trivial PredTrue conjunctions and fuse nested predicates cleanly.
+  ;; Strictly self-tail-recursive simplification of trivial PredTrue conjunctions up to sql-max-depth.
+  (def- simplify-pred-loop ((work (list SimpWork)) (vals (list PredExpr))) -> PredExpr
+    (if (null work)
+      (if (null vals) (PredTrue) (car vals))
+      (match (car work)
+        ((SwEval p depth)
+         (if (fx>= depth (sql-max-depth))
+           (simplify-pred-loop (cdr work) (cons p vals))
+           (match p
+             ((PredAnd a b)
+              (let ((d1 (fx+ depth 1)))
+                (simplify-pred-loop (cons (SwEval a d1) (cons (SwEval b d1) (cons (SwAnd) (cdr work)))) vals)))
+             ((PredNot inner)
+              (simplify-pred-loop (cons (SwEval inner (fx+ depth 1)) (cons (SwNot) (cdr work))) vals))
+             (_ (simplify-pred-loop (cdr work) (cons p vals))))))
+        ((SwAnd)
+         (let ((sb (car vals))
+               (sa (car (cdr vals))))
+           (simplify-pred-loop (cdr work) (cons (and-pred sa sb) (cdr (cdr vals))))))
+        ((SwNot)
+         (simplify-pred-loop (cdr work) (cons (PredNot (car vals)) (cdr vals)))))))
+
+  ;; Simplify trivial PredTrue conjunctions and fuse nested predicates cleanly (O(1) stack).
   (def- simplify-pred ((p PredExpr)) -> PredExpr
-    (simplify-pred-at p 0))
+    (simplify-pred-loop (list (SwEval p 0)) nil))
 
   ;; Find an IndexDef matching column col-name and required ordered flag, or nil if absent.
   (def- find-index-for-col ((idxs (list dbt/IndexDef)) (col-name str) (need-ord bool)) -> (? dbt/IndexDef)
@@ -205,42 +219,59 @@
       (PredTrue b)
       (_ (match b (PredTrue a) (_ (PredAnd a b))))))
 
-  ;; Choose the lowest-cost physical access path (PK seek > hash seek > ordered range > seq scan),
-  ;; bounded by sql-max-depth so deep PredAnd trees stay Wasm32 stack-safe and linear-time.
-  (def- pick-access-plan-at ((sc dbt/TableSchema) (p PredExpr) (depth i64)) -> (pair RelPlan PredExpr)
+  ;; Explicit continuation frames for O(1)-stack access-plan selection over PredAnd trees.
+  (data PickFrame
+    (PfLeft (lhs PredExpr) (rhs PredExpr) (depth i64))
+    (PfRight (lhs PredExpr)))
+
+  ;; Choose the access plan for a non-conjunction predicate leaf.
+  (def- pick-leaf-plan ((sc dbt/TableSchema) (p PredExpr)) -> (pair RelPlan PredExpr)
     (let ((tname (dbt/tableschema-name sc))
           (pk (dbt/tableschema-pk-col sc))
           (idxs (dbt/tableschema-indexes sc)))
-      (if (fx>= depth (sql-max-depth))
-        (cons (PlanSeqScan tname) p)
-        (match p
-          ((PredEq col val)
-            (if (equal col pk)
-              (cons (PlanPkSeek tname val) (PredTrue))
-              (let ((ix (find-index-for-col idxs col nil)))
-                (cond
-                  ((null ix) (cons (PlanSeqScan tname) p))
-                  ((dbt/indexdef-ordered ix)
-                   (cons (PlanOrdRange tname (dbt/indexdef-name ix) col val val) (PredTrue)))
-                  (t
-                   (cons (PlanHashSeek tname (dbt/indexdef-name ix) col val) (PredTrue)))))))
-          ((PredBetween col lo hi)
-           (let ((ix (find-index-for-col idxs col t)))
-             (if (null ix)
-               (cons (PlanSeqScan tname) p)
-               (cons (PlanOrdRange tname (dbt/indexdef-name ix) col lo hi) (PredTrue)))))
-          ((PredAnd lhs rhs)
-           (let ((lp (pick-access-plan-at sc lhs (fx+ depth 1))))
-             (match (car lp)
-               ((PlanSeqScan _)
-                (let ((rp (pick-access-plan-at sc rhs (fx+ depth 1))))
-                  (cons (car rp) (and-pred lhs (cdr rp)))))
-               (_ (cons (car lp) (and-pred (cdr lp) rhs))))))
-          (_ (cons (PlanSeqScan tname) p))))))
+      (match p
+        ((PredEq col val)
+         (if (equal col pk)
+           (cons (PlanPkSeek tname val) (PredTrue))
+           (let ((ix (find-index-for-col idxs col nil)))
+             (cond
+               ((null ix) (cons (PlanSeqScan tname) p))
+               ((dbt/indexdef-ordered ix)
+                (cons (PlanOrdRange tname (dbt/indexdef-name ix) col val val) (PredTrue)))
+               (t
+                (cons (PlanHashSeek tname (dbt/indexdef-name ix) col val) (PredTrue)))))))
+        ((PredBetween col lo hi)
+         (let ((ix (find-index-for-col idxs col t)))
+           (if (null ix)
+             (cons (PlanSeqScan tname) p)
+             (cons (PlanOrdRange tname (dbt/indexdef-name ix) col lo hi) (PredTrue)))))
+        (_ (cons (PlanSeqScan tname) p)))))
 
-  ;; Choose the lowest-cost physical access path starting at depth 0.
+  ;; Strictly self-tail-recursive access-plan picker bounded by sql-max-depth (O(1) stack on Wasm32).
+  (def- pick-plan-loop ((sc dbt/TableSchema) (p PredExpr) (depth i64)
+                        (ret (? (pair RelPlan PredExpr))) (frames (list PickFrame))) -> (pair RelPlan PredExpr)
+    (cond
+      ((not (null ret))
+       (if (null frames)
+         ret
+         (match (car frames)
+           ((PfLeft lhs rhs d)
+            (match (car ret)
+              ((PlanSeqScan _) (pick-plan-loop sc rhs (fx+ d 1) nil (cons (PfRight lhs) (cdr frames))))
+              (_ (pick-plan-loop sc p depth (cons (car ret) (and-pred (cdr ret) rhs)) (cdr frames)))))
+           ((PfRight lhs)
+            (pick-plan-loop sc p depth (cons (car ret) (and-pred lhs (cdr ret))) (cdr frames))))))
+      ((fx>= depth (sql-max-depth))
+       (pick-plan-loop sc p depth (cons (PlanSeqScan (dbt/tableschema-name sc)) p) frames))
+      (t
+       (match p
+         ((PredAnd lhs rhs)
+          (pick-plan-loop sc lhs (fx+ depth 1) nil (cons (PfLeft lhs rhs depth) frames)))
+         (_ (pick-plan-loop sc p depth (pick-leaf-plan sc p) frames))))))
+
+  ;; Choose the lowest-cost physical access path starting at depth 0 (O(1) stack).
   (def- pick-access-plan ((sc dbt/TableSchema) (p PredExpr)) -> (pair RelPlan PredExpr)
-    (pick-access-plan-at sc p 0))
+    (pick-plan-loop sc p 0 nil nil))
 
   ;; Compile a QueryAst against its TableSchema into an optimized physical RelPlan (Agg BEFORE Sort/Limit).
   (def opt-query-plan ((sc dbt/TableSchema) (q QueryAst)) -> RelPlan
@@ -316,64 +347,84 @@
       ((dbt/DbText s) (cat "'" (escape-quote-loop s 0 (len s) 39 nil) "'"))
       (_ "NULL")))
 
-  ;; Render a closed pure check-expression S-exp into dialect SQL, failing closed on unsupported ops, literals, and depth.
-  ;; The node arrives in a 1-slot vector box bx; each pairp-checked cdr is bound and re-tested so walking a
-  ;; dynamically parsed S-exp type-checks under --strict-types without erasing rigid container elements.
-  (def- (render-check-sexp a) ((bx a) (depth i64)) -> (res/Result str dbt/DbErr)
+  ;; Strictly self-tail-recursive worklist loop rendering a parsed CHECK S-exp into SQL (O(1) stack on Wasm32).
+  (def- (render-check-loop a) ((work a) (parts (list str))) -> (res/Result str dbt/DbErr)
     (cond
-      ((fx> depth (sql-max-depth))
-       (res/Err (dbt/DbErrSql "CHECK expression exceeds max depth")))
-      ((not (and (vecp bx) (fx= (vec-len bx) 1)))
+      ((null work) (res/Ok (bytes-concat (reverse parts))))
+      ((not (pairp work))
        (res/Err (dbt/DbErrSql "malformed CHECK expression AST")))
       (t
-       (let ((expr (vec-ref bx 0)))
-         (cond
-           ((and (symbolp expr) (not (eq expr t))) (sql-quote-ident (str expr)))
-           ((not (pairp expr))
-            (match (check-literal expr)
-              ((res/Err m) (res/Err (dbt/DbErrSql m)))
-              ((res/Ok v) (res/Ok (render-literal v)))))
-           (t
-            (let ((op (car expr))
-                  (args (cdr expr)))
-              (cond
-                ((not (symbolp op))
-                 (res/Err (dbt/DbErrSql "unsupported CHECK expression form")))
-                ((not (pairp args))
-                 (res/Err (dbt/DbErrSql "unsupported CHECK expression operator")))
-                (t
-                 (let ((a1 (car args))
-                       (r1 (cdr args))
-                       (d1 (fx+ depth 1)))
-                   (cond
-                     ((and (eq op 'not) (null r1))
-                      (match (render-check-sexp (vec a1) d1)
-                        ((res/Err e) (res/Err e))
-                        ((res/Ok inner) (res/Ok (cat "(NOT " inner ")")))))
-                     ((pairp r1)
-                      (let ((a2 (car r1))
-                            (r2 (cdr r1)))
-                        (cond
-                          ((not (null r2))
-                           (res/Err (dbt/DbErrSql "unsupported CHECK expression operator")))
-                          ((or (eq op '=) (eq op '!=) (eq op '<) (eq op '<=) (eq op '>) (eq op '>=)
-                               (eq op '+) (eq op '-))
-                           (match (render-check-sexp (vec a1) d1)
-                             ((res/Err e) (res/Err e))
-                             ((res/Ok ls)
-                              (match (render-check-sexp (vec a2) d1)
-                                ((res/Err e) (res/Err e))
-                                ((res/Ok rs) (res/Ok (cat "(" ls " " (str op) " " rs ")")))))))
-                          ((or (eq op 'and) (eq op 'or))
-                           (let ((kw (if (eq op 'and) " AND " " OR ")))
-                             (match (render-check-sexp (vec a1) d1)
-                               ((res/Err e) (res/Err e))
-                               ((res/Ok ls)
-                                (match (render-check-sexp (vec a2) d1)
-                                  ((res/Err e) (res/Err e))
-                                  ((res/Ok rs) (res/Ok (cat "(" ls kw rs ")"))))))))
-                          (t (res/Err (dbt/DbErrSql "unsupported CHECK expression operator"))))))
-                     (t (res/Err (dbt/DbErrSql "unsupported CHECK expression operator"))))))))))))))
+       (let ((item (car work))
+             (rest (cdr work)))
+         (if (not (and (vecp item) (fx>= (vec-len item) 2)))
+           (res/Err (dbt/DbErrSql "malformed CHECK expression AST"))
+           (let ((tag (vec-ref item 0)))
+             (cond
+               ((eq tag 'emit)
+                (render-check-loop rest (cons (str (vec-ref item 1)) parts)))
+               ((not (and (eq tag 'eval) (fx= (vec-len item) 3)))
+                (res/Err (dbt/DbErrSql "malformed CHECK expression AST")))
+               (t
+                (let ((expr (vec-ref item 1))
+                      (depth (int (vec-ref item 2))))
+                  (cond
+                    ((fx> depth (sql-max-depth))
+                     (res/Err (dbt/DbErrSql "CHECK expression exceeds max depth")))
+                    ((and (symbolp expr) (not (eq expr t)))
+                     (match (sql-quote-ident (str expr))
+                       ((res/Err e) (res/Err e))
+                       ((res/Ok q) (render-check-loop rest (cons q parts)))))
+                    ((not (pairp expr))
+                     (match (check-literal expr)
+                       ((res/Err m) (res/Err (dbt/DbErrSql m)))
+                       ((res/Ok v) (render-check-loop rest (cons (render-literal v) parts)))))
+                    (t
+                     (let ((op (car expr))
+                           (args (cdr expr)))
+                       (cond
+                         ((not (symbolp op))
+                          (res/Err (dbt/DbErrSql "unsupported CHECK expression form")))
+                         ((not (pairp args))
+                          (res/Err (dbt/DbErrSql "unsupported CHECK expression operator")))
+                         (t
+                          (let ((a1 (car args))
+                                (r1 (cdr args))
+                                (d1 (fx+ depth 1)))
+                            (cond
+                              ((and (eq op 'not) (null r1))
+                               (render-check-loop
+                                 (cons (vec 'emit "(NOT ") (cons (vec 'eval a1 d1) (cons (vec 'emit ")") rest)))
+                                 parts))
+                              ((pairp r1)
+                               (let ((a2 (car r1))
+                                     (r2 (cdr r1)))
+                                 (cond
+                                   ((not (null r2))
+                                    (res/Err (dbt/DbErrSql "unsupported CHECK expression operator")))
+                                   ((or (eq op '=) (eq op '!=) (eq op '<) (eq op '<=) (eq op '>) (eq op '>=)
+                                        (eq op '+) (eq op '-))
+                                    (render-check-loop
+                                      (cons (vec 'emit "(")
+                                            (cons (vec 'eval a1 d1)
+                                                  (cons (vec 'emit (cat " " (str op) " "))
+                                                        (cons (vec 'eval a2 d1) (cons (vec 'emit ")") rest)))))
+                                      parts))
+                                   ((or (eq op 'and) (eq op 'or))
+                                    (let ((kw (if (eq op 'and) " AND " " OR ")))
+                                      (render-check-loop
+                                        (cons (vec 'emit "(")
+                                              (cons (vec 'eval a1 d1)
+                                                    (cons (vec 'emit kw)
+                                                          (cons (vec 'eval a2 d1) (cons (vec 'emit ")") rest)))))
+                                        parts)))
+                                   (t (res/Err (dbt/DbErrSql "unsupported CHECK expression operator"))))))
+                              (t (res/Err (dbt/DbErrSql "unsupported CHECK expression operator")))))))))))))))))))
+
+  ;; Render a closed pure check-expression S-exp into dialect SQL, failing closed on unsupported ops, literals, and depth.
+  (def- (render-check-sexp a) ((bx a) (depth i64)) -> (res/Result str dbt/DbErr)
+    (if (not (and (vecp bx) (fx= (vec-len bx) 1)))
+      (res/Err (dbt/DbErrSql "malformed CHECK expression AST"))
+      (render-check-loop (list (vec 'eval (vec-ref bx 0) depth)) nil)))
 
   ;; Body of a CHECK clause for rendered expression cs of form expr: a compound form already renders parenthesized,
   ;; while a bare column reference or literal is wrapped (CHECK (active), CHECK (TRUE)), since SQL requires CHECK (e).
@@ -469,47 +520,75 @@
       ((res/Ok cq)
        (res/Ok (make-predout (cat cq " " op " " (param-placeholder d pidx)) (fx+ pidx 1) (cons val params))))))
 
+  ;; Explicit worklist items for O(1)-stack parameterized WHERE predicate rendering.
+  (data PredWork
+    (PwEval (p PredExpr) (depth i64))
+    (PwEmit (s str)))
+
+  ;; Strictly self-tail-recursive worklist loop rendering PredExpr into SQL chunks and bind params (O(1) stack).
+  (def- render-pred-loop ((d SqlDialect) (work (list PredWork)) (pidx i64) (params (list dbt/DbVal))
+                          (parts (list str))) -> (res/Result PredOut dbt/DbErr)
+    (if (null work)
+      (res/Ok (make-predout (bytes-concat (reverse parts)) pidx params))
+      (match (car work)
+        ((PwEmit s) (render-pred-loop d (cdr work) pidx params (cons s parts)))
+        ((PwEval p depth)
+         (if (fx> depth (sql-max-depth))
+           (res/Err (dbt/DbErrSql "WHERE predicate exceeds max depth"))
+           (let ((rest (cdr work)))
+             (match p
+               (PredTrue (render-pred-loop d rest pidx params (cons "1 = 1" parts)))
+               ((PredEq c v)
+                (match (render-bin-pred d "=" c v pidx params)
+                  ((res/Err e) (res/Err e))
+                  ((res/Ok out) (render-pred-loop d rest (predout-next-idx out) (predout-params out) (cons (predout-sql out) parts)))))
+               ((PredNe c v)
+                (match (render-bin-pred d "<>" c v pidx params)
+                  ((res/Err e) (res/Err e))
+                  ((res/Ok out) (render-pred-loop d rest (predout-next-idx out) (predout-params out) (cons (predout-sql out) parts)))))
+               ((PredLt c v)
+                (match (render-bin-pred d "<" c v pidx params)
+                  ((res/Err e) (res/Err e))
+                  ((res/Ok out) (render-pred-loop d rest (predout-next-idx out) (predout-params out) (cons (predout-sql out) parts)))))
+               ((PredLe c v)
+                (match (render-bin-pred d "<=" c v pidx params)
+                  ((res/Err e) (res/Err e))
+                  ((res/Ok out) (render-pred-loop d rest (predout-next-idx out) (predout-params out) (cons (predout-sql out) parts)))))
+               ((PredGt c v)
+                (match (render-bin-pred d ">" c v pidx params)
+                  ((res/Err e) (res/Err e))
+                  ((res/Ok out) (render-pred-loop d rest (predout-next-idx out) (predout-params out) (cons (predout-sql out) parts)))))
+               ((PredGe c v)
+                (match (render-bin-pred d ">=" c v pidx params)
+                  ((res/Err e) (res/Err e))
+                  ((res/Ok out) (render-pred-loop d rest (predout-next-idx out) (predout-params out) (cons (predout-sql out) parts)))))
+               ((PredBetween c lo hi)
+                (match (sql-quote-ident c)
+                  ((res/Err e) (res/Err e))
+                  ((res/Ok cq)
+                   (let ((p1 (param-placeholder d pidx))
+                         (p2 (param-placeholder d (fx+ pidx 1))))
+                     (render-pred-loop d rest (fx+ pidx 2) (cons hi (cons lo params))
+                                       (cons (cat cq " BETWEEN " p1 " AND " p2) parts))))))
+               ((PredAnd l r)
+                (let ((d1 (fx+ depth 1)))
+                  (render-pred-loop d (cons (PwEmit "(") (cons (PwEval l d1) (cons (PwEmit " AND ")
+                                        (cons (PwEval r d1) (cons (PwEmit ")") rest)))))
+                                    pidx params parts)))
+               ((PredOr l r)
+                (let ((d1 (fx+ depth 1)))
+                  (render-pred-loop d (cons (PwEmit "(") (cons (PwEval l d1) (cons (PwEmit " OR ")
+                                        (cons (PwEval r d1) (cons (PwEmit ")") rest)))))
+                                    pidx params parts)))
+               ((PredNot inner)
+                (render-pred-loop d (cons (PwEmit "(NOT ") (cons (PwEval inner (fx+ depth 1))
+                                      (cons (PwEmit ")") rest)))
+                                  pidx params parts)))))))))
+
   ;; Render a PredExpr into parameterized SQL threading bind parameter index, reversed param list, and depth bound.
   (def- render-pred ((d SqlDialect) (p PredExpr) (pidx i64) (params (list dbt/DbVal)) (depth i64))
       -> (res/Result PredOut dbt/DbErr)
-    (if (fx> depth (sql-max-depth))
-      (res/Err (dbt/DbErrSql "WHERE predicate exceeds max depth"))
-      (match p
-        (PredTrue (res/Ok (make-predout "1 = 1" pidx params)))
-        ((PredEq c v) (render-bin-pred d "=" c v pidx params))
-        ((PredNe c v) (render-bin-pred d "<>" c v pidx params))
-        ((PredLt c v) (render-bin-pred d "<" c v pidx params))
-        ((PredLe c v) (render-bin-pred d "<=" c v pidx params))
-        ((PredGt c v) (render-bin-pred d ">" c v pidx params))
-        ((PredGe c v) (render-bin-pred d ">=" c v pidx params))
-        ((PredBetween c lo hi)
-         (match (sql-quote-ident c)
-           ((res/Err e) (res/Err e))
-           ((res/Ok cq)
-            (let ((p1 (param-placeholder d pidx))
-                  (p2 (param-placeholder d (fx+ pidx 1))))
-              (res/Ok (make-predout (cat cq " BETWEEN " p1 " AND " p2) (fx+ pidx 2) (cons hi (cons lo params))))))))
-        ((PredAnd l r)
-         (match (render-pred d l pidx params (fx+ depth 1))
-           ((res/Err e) (res/Err e))
-           ((res/Ok t1)
-            (match (render-pred d r (predout-next-idx t1) (predout-params t1) (fx+ depth 1))
-              ((res/Err e) (res/Err e))
-              ((res/Ok t2) (res/Ok (make-predout (cat "(" (predout-sql t1) " AND " (predout-sql t2) ")")
-                                                 (predout-next-idx t2) (predout-params t2))))))))
-        ((PredOr l r)
-         (match (render-pred d l pidx params (fx+ depth 1))
-           ((res/Err e) (res/Err e))
-           ((res/Ok t1)
-            (match (render-pred d r (predout-next-idx t1) (predout-params t1) (fx+ depth 1))
-              ((res/Err e) (res/Err e))
-              ((res/Ok t2) (res/Ok (make-predout (cat "(" (predout-sql t1) " OR " (predout-sql t2) ")")
-                                                 (predout-next-idx t2) (predout-params t2))))))))
-        ((PredNot inner)
-         (match (render-pred d inner pidx params (fx+ depth 1))
-           ((res/Err e) (res/Err e))
-           ((res/Ok t1) (res/Ok (make-predout (cat "(NOT " (predout-sql t1) ")")
-                                              (predout-next-idx t1) (predout-params t1)))))))))
+    (render-pred-loop d (list (PwEval p depth)) pidx params nil))
 
   ;; Quote a list of column names for SELECT projections.
   (def- quote-cols-loop ((cs (list str)) (acc (list str))) -> (res/Result (list str) dbt/DbErr)

@@ -504,10 +504,12 @@
          (r0 (daq/daqsess-rounds (car a1)))
          (e1 (dj/dist-aql-sec-idx-range (car a1) 0 10 500 100 -1))
          (d1 (dj/dist-aql-copart-join (car e1) 0 (KMAX) (nots 65 (aq/AqlTrue)) -1))
-         (_7 (check (cat "empty pk range answered without a round and a refused page fails at once (" (str (fx- (daq/daqsess-rounds (car d1)) r0))
-                      " rounds)")
-               (and (null (cdr e1)) (null (cdr d1)) (fx= (daq/daqsess-rounds (car e1)) r0) (fx<= (fx- (daq/daqsess-rounds (car d1)) r0) 1)))))
-    (car d1)))
+         (wbad (dj/dist-aql-broadcast-join (car d1) 0 (KMAX) (aq/AqlTrue) 0 keys7 0 100000000 nil 10))
+         (_7 (check (cat "empty pk range answered without a round, bad width rejected pre-encode, and a refused page fails at once ("
+                      (str (fx- (daq/daqsess-rounds (car wbad)) r0)) " rounds)")
+               (and (null (cdr e1)) (null (cdr d1)) (null (cdr wbad))
+                    (fx= (daq/daqsess-rounds (car e1)) r0) (fx<= (fx- (daq/daqsess-rounds (car wbad)) r0) 1)))))
+    (car wbad)))
 
 ;; Pipelined-session regression: after a transfer the session owes the secondary participant's COMMIT reply; once
 ;; that node was SIGKILLed and restarted on its port, the session's next PUT to it must reconnect and succeed instead

@@ -442,7 +442,24 @@
                   (and (fx= (car dec64) (len enc64)) (equal (daqp/daq-enc-pred (cdr dec64)) enc64))))
             (ck "daq-bucket-nonpos-width-safe"
                 (and (match (daqp/daq-bucket (dbt/DbInt 10) 0) (dbt/DbNull t) (_ nil))
-                     (match (daqp/daq-bucket (dbt/DbInt (dbt/DB-I61-MIN)) -1) (dbt/DbNull t) (_ nil)))))
+                     (match (daqp/daq-bucket (dbt/DbInt (dbt/DB-I61-MIN)) -1) (dbt/DbNull t) (_ nil))))
+            (ck "crc32c-u8-bounds-and-wrap-safe"
+                (let ((tbl (dbt/crc32c-make-table))
+                      (v (u8-vec-make 4 65)))
+                  (and (fx= (dbt/crc32c-u8-with-table tbl v (dbt/DB-I61-MAX) 2) 0)
+                       (fx= (dbt/crc32c-u8-with-table tbl v -1 2) 0)
+                       (fx= (dbt/crc32c-u8-with-table tbl v 0 100) 0)
+                       (fx= (dbt/crc32c-u8-update tbl 12345 v (dbt/DB-I61-MAX) 2) 12345))))
+            (ck "db-begin-si-deadline-saturates"
+                (let* ((eng0 (st/db-empty-engine "0123456789abcdef" 0))
+                       (p1 (st/db-begin-si eng0 1000 (dbt/DB-I61-MAX)))
+                       (tx1 (cdr p1))
+                       (c1 (st/db-commit-si (car p1) tx1 1000))
+                       (p2 (st/db-begin-si eng0 (dbt/DB-I61-MIN) -1))
+                       (tx2 (cdr p2)))
+                  (and (fx= (st/dbtxn-lease-deadline tx1) (dbt/DB-I61-MAX))
+                       (res/ok-p c1)
+                       (fx= (st/dbtxn-lease-deadline tx2) (dbt/DB-I61-MIN))))))
       nil)))
 
 ;; Prints one section verdict (naming every failed check) and returns its failure count.

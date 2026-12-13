@@ -471,7 +471,20 @@
        "             (match (opt/aql-opt-plan cat0 (list (opt/make-relation 1 dp)) nil nil)\n"
        "               ((res/Err _) -3)\n"
        "               ((res/Ok pl) (if (and (f64= sel 1.0) (fx= (len (opt/aql-opt-execute pl)) 1)) 2000 -4))))))))))\n"
-       "(export-c \"opt_deep_check\" opt-deep-check () -> i64)\n"))
+       "(export-c \"opt_deep_check\" opt-deep-check () -> i64)\n"
+       "(import db.sql_render :as sr)\n"
+       "(def- nest-sr-not ((n i64) (p sr/PredExpr)) -> sr/PredExpr\n"
+       "  (if (fx<= n 0) p (nest-sr-not (fx- n 1) (sr/PredNot p))))\n"
+       "(def- nest-sr-chk ((n i64) (s str)) -> str\n"
+       "  (if (fx<= n 0) s (nest-sr-chk (fx- n 1) (cat \"(not \" s \")\"))))\n"
+       "(def sql-render-deep-check () -> i64\n"
+       "  (let* ((sc (dbt/make-tableschema 1 \"t\" 1 \"id\" (list (dbt/make-coldef \"id\" 'i64 nil (nest-sr-chk 63 \"(= id 1)\"))) nil 'raft))\n"
+       "         (q (sr/make-queryast \"q\" \"t\" (list \"id\") (nest-sr-not 64 (sr/PredEq \"id\" (dbt/DbInt 1))) nil 10 (sr/AggNone) \"\"))\n"
+       "         (r1 (sr/db-render-query (sr/DialectPostgres) q))\n"
+       "         (r2 (sr/db-render-ddl (sr/DialectPostgres) sc))\n"
+       "         (ex (sr/db-render-explain sc q)))\n"
+       "    (if (and (res/ok-p r1) (res/ok-p r2) (fx> (len ex) 0)) 64 -1)))\n"
+       "(export-c \"sql_render_deep_check\" sql-render-deep-check () -> i64)\n"))
 
 ;; JS verifier for the --wasm-no-tail-call deep-iteration stack-safety module.
 (def- no-tail-call-js-src () -> str
@@ -486,6 +499,7 @@
     "assert.equal(e.vec_deep_check(), 2048n);\n"
     "assert.equal(e.aql_deep_check(), 3000n);\n"
     "assert.equal(e.opt_deep_check(), 2000n);\n"
+    "assert.equal(e.sql_render_deep_check(), 64n);\n"
     "console.log('WASM32_VERIFY_OK no_tail_call_deep_stack');\n"))
 
 ;; Compile and run the --wasm-no-tail-call deep-iteration stack-safety test on Node and Bun.

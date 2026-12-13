@@ -738,13 +738,13 @@
   ;; Advance raw CRC32C accumulator over u8-vec v[i..end) using 4x unrolled table lookups.
   (def- crc32c-u8-raw-loop ((tbl i64-vec) (v u8-vec) (i i64) (end i64) (crc i64)) -> i64
     (cond
-      ((fx<= (fx+ i 4) end)
+      ((or (fx>= i end) (fx< i 0) (fx> end (len v))) crc)
+      ((fx<= 4 (fx- end i))
        (let* ((c1 (fxxor (fxshr crc 8) (i64-vec-ref tbl (fxand (fxxor crc (u8-vec-ref v i)) 255))))
               (c2 (fxxor (fxshr c1 8) (i64-vec-ref tbl (fxand (fxxor c1 (u8-vec-ref v (fx+ i 1))) 255))))
               (c3 (fxxor (fxshr c2 8) (i64-vec-ref tbl (fxand (fxxor c2 (u8-vec-ref v (fx+ i 2))) 255))))
               (c4 (fxxor (fxshr c3 8) (i64-vec-ref tbl (fxand (fxxor c3 (u8-vec-ref v (fx+ i 3))) 255)))))
          (crc32c-u8-raw-loop tbl v (fx+ i 4) end c4)))
-      ((fx>= i end) crc)
       (t
        (let ((next (fxxor (fxshr crc 8) (i64-vec-ref tbl (fxand (fxxor crc (u8-vec-ref v i)) 255)))))
          (crc32c-u8-raw-loop tbl v (fx+ i 1) end next)))))

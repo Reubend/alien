@@ -48,12 +48,15 @@
   ;; shape is invalid or a shard failed.
   (def dist-aql-broadcast-join ((s daq/DaqSess) (lo i64) (hi i64) (p aq/AqlPred) (pcol i64) (build (list (vec dbt/DbVal))) (bcol i64)
                                 (width i64) (left bool) (limit i64)) -> (pair daq/DaqSess (? (list (vec dbt/DbVal)))) !actors
-    (let ((bs (pq/daq-enc-build build width)) (n (len build)))
-      (cond ((or (fx< width 1) (fx> width 64) (fx< pcol 0) (fx< bcol 0) (fx>= bcol width) (fx> n (pq/daq-max-build)) (fx> (len bs) (body-cap)))
+    (let ((n (len build)))
+      (cond ((or (fx< width 1) (fx> width 64) (fx< pcol 0) (fx< bcol 0) (fx>= bcol width) (fx> n (pq/daq-max-build))
+                 (empty-range-p lo hi))
              (cons s nil))
-            ((empty-range-p lo hi) (cons s nil))
-            (t (daq/dist-aql-paged s lo limit
-                 (lambda ((c i64) (k i64) (sk i64)) -> (pair i64 str) (cons (pq/daq-op-bjoin) (pq/daq-bjoin-body c hi k sk left pcol bcol width n bs p))))))))
+            (t (let ((bs (pq/daq-enc-build build width)))
+                 (if (fx> (len bs) (body-cap))
+                   (cons s nil)
+                   (daq/dist-aql-paged s lo limit
+                     (lambda ((c i64) (k i64) (sk i64)) -> (pair i64 str) (cons (pq/daq-op-bjoin) (pq/daq-bjoin-body c hi k sk left pcol bcol width n bs p))))))))))
 
   ;; SELECT kv.id, kv.val, kv.ver, doc.body FROM kv JOIN doc ON kv.id = doc.id WHERE kv.id BETWEEN lo AND hi AND p
   ;; (p over the joined row) ORDER BY kv.id LIMIT limit: every pair is joined inside its shard (co-partitioned on the

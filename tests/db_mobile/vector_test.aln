@@ -925,7 +925,17 @@
                          (match (vc/vec-search sh q0 600 64 nil all)
                            ((res/Err _) nil)
                            ((res/Ok h1) (and (fx= (len h0) 600) (hits-bit-eq-p h0 h1))))))
-                      (check-unfilt-vs-allowall-4d sh all 0 30 10 16))))))))))
+                      (check-unfilt-vs-allowall-4d sh all 0 30 10 16))))))))
+    (chk "vec-search-mv-reals rejects truncated/negative/FIXMAX qpos fail-closed"
+         (match (vc/vec-sidecar-new (vc/MetricL2) 4 4194304)
+           ((res/Err _) nil)
+           ((res/Ok s0)
+            (and (match (vc/vec-search-mv-reals s0 (cat (bytes-byte 4) "short") 0 4 5 16 t)
+                   ((res/Err (vc/VecBadArg)) t) (_ nil))
+                 (match (vc/vec-search-mv-reals s0 (cat (bytes-byte 4) "short") -1 4 5 16 t)
+                   ((res/Err (vc/VecBadArg)) t) (_ nil))
+                 (match (vc/vec-search-mv-reals s0 (cat (bytes-byte 4) "short") 1152921504606846975 4 5 16 t)
+                   ((res/Err (vc/VecBadArg)) t) (_ nil))))))))
 
 ;; Return 0 when all groups pass, else 1-based failing group index.
 (def main () -> i64

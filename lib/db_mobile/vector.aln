@@ -1269,6 +1269,7 @@
     (cond
       ((or (fx< k 1) (fx< ef-search 1)) (res/Err (VecBadArg)))
       ((not (fx= qdim (vecsidecar-dim vs))) (res/Err (VecBadDim)))
+      ((or (fx< qpos 0) (fx> (fx* qdim 9) (fx- (len raw) qpos))) (res/Err (VecBadArg)))
       (t
        (match (vec-validate-and-canon-mv-reals (vecsidecar-metric vs) qdim raw qpos)
          ((res/Err e) (res/Err e))
