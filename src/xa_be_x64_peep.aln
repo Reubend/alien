@@ -1712,6 +1712,19 @@
       ;;      after `test d,d` / `cmp d, [0, 2^31-1]` with post-jcc flags dead on both edges!).
       ((and (fx= op 120) (xa-be-x64-pp-hi32-dead-wl (nth 1 ins) r1 nil (map) lt-m no-mv-ret-p 128))
        (cons (list (list 42 (nth 1 ins) (nth 2 ins) (nth 3 ins) (xa-idx-disp ins))) r1))
+      ;; (23) Drop `(145 32 d s)` (`movslq s32, d64`) immediately before a 32-bit store `(43 base idx d [disp])`
+      ;;      or `(136 base off d)` when `d` is dead after the store (and neither `base` nor `idx` is `d`)!
+      ((and (fx= op 145) (fx= (nth 1 ins) 32) (pairp r1)
+            (let* ((d (nth 2 ins)) (s (nth 3 ins)) (st (car r1)) (sop (car st)))
+              (and (not (fx= d 4)) (not (fx= d 5)) (not (fx= s 4)) (not (fx= s 5))
+                   (or (and (fx= sop 43) (fx= (nth 3 st) d) (not (fx= (nth 1 st) d)) (not (fx= (nth 2 st) d)))
+                       (and (fx= sop 136) (fx= (nth 3 st) d) (not (fx= (nth 1 st) d))))
+                   (xa-be-x64-pp-r2-dead-sr-p d (cdr r1) lt-m no-mv-ret-p 96))))
+       (let* ((s (nth 3 ins)) (st (car r1)) (sop (car st)))
+         (cons (list (if (fx= sop 43)
+                       (list 43 (nth 1 st) (nth 2 st) s (xa-idx-disp st))
+                       (list 136 (nth 1 st) (nth 2 st) s)))
+               (cdr r1))))
       ((and (fx= op 140) (xa-be-x64-invertible-cc-p (nth 1 ins))
             (pairp r1) (equal (car r1) (list 141 (nth 2 ins)))
             (pairp (cdr r1)) (equal (cadr r1) (list 28 (nth 2 ins) (nth 2 ins))))

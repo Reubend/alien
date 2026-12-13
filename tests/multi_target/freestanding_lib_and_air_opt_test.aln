@@ -1601,6 +1601,157 @@
       (progn (print (cat "[PASS] AWFY R7 redteam: b0-l1/oob-store/len/ret0/kind/swap+bm30-lut+d2-untag (" (s/trim (at x2 1)) ")")) 0)
       (progn (print-err (cat "[FAIL] AWFY R7 redteam: r1=" (str (at r1 0)) " r2=" (str (at r2 0)) ":" (at r2 2) " x1=" (at x1 1) " x2=" (at x2 1) " xg=" (at xg 1))) 1))))
 
+;; AWFY R13 soundness & negative-trap suite:
+;;  (1) R13-1 (`xa-air-opt-r13-scale-guard-fn`): negative `v = -2` (`(-2 << 3) + 16 == 0 < len`) via cold bridge,
+;;      exact boundary `v = 10` (`96 < 100`) valid + `v = 11` (`104 >= 100`) OOB trap, short `len = 16` (`v = -2` valid,
+;;      `v = 0` OOB trap), and constant-length `128` (`K = 56, S = 3`: `v = 8` & `v = -7` valid, `v = 9` OOB trap),
+;;  (2) R13-2 (`xa-air-opt-r13-nonneg-ne-neg-fn` + `xa-air-r13bp` loop-header bypass): loop with both proven-nonneg
+;;      backedge (`select(c, 4, cur)`) and unchecked-load terminating `-1` backedge,
+;;  (3) R13-3 (x86-64 peephole Rule 23): dead `(145 32 d s)` dropped before `(43 base idx d [disp])` while preserving
+;;      exact `INT32_MIN`/`INT32_MAX` and live-after-store `d` values.
+(def run-awfy-r13-soundness-tests (work) -> i64 (!io !fs-ro !fs !exec)
+  (let* ((f-aln (cat work "/awfy_r13_snd.aln")) (f-o1 (cat work "/awfy_r13_snd_o1")) (f-o2 (cat work "/awfy_r13_snd_o2"))
+         (f-t1 (cat work "/awfy_r13_t1.aln")) (f-t1b (cat work "/awfy_r13_t1_o2"))
+         (f-t2 (cat work "/awfy_r13_t2.aln")) (f-t2b (cat work "/awfy_r13_t2_o2"))
+         (f-t3 (cat work "/awfy_r13_t3.aln")) (f-t3b (cat work "/awfy_r13_t3_o2"))
+         (src (cat
+                ;; R13-1A: variable-len loop with `v*8 + 16` accessing v=0, v=10, and negative v=-2 (hits cold bridge -> a[0]!)
+                "(def- sg-var ((a !i32-vec) (idxs !i32-vec) (i i64) (n i64) (acc i64)) -> i64\n"
+                "  (if (fx>= i n) acc\n"
+                "    (let* ((v (i32-vec-ref idxs i))\n"
+                "           (x (i32-vec-ref a (fx+ 16 (fx* v 8)))))\n"
+                "      (sg-var a idxs (fx+ i 1) n (fx+ acc x)))))\n"
+                ;; R13-1B: constant-len 128 loop with `v*8 + 56` (`lim = 9`): v=0, v=8, and v=-7 (`0 < 128`)
+                "(def- sg-const ((a !i32-vec) (idxs !i32-vec) (i i64) (n i64) (acc i64)) -> i64\n"
+                "  (if (fx>= i n) acc\n"
+                "    (let* ((v (i32-vec-ref idxs i))\n"
+                "           (x (i32-vec-ref a (fx+ 56 (fx* v 8)))))\n"
+                "      (sg-const a idxs (fx+ i 1) n (fx+ acc x)))))\n"
+                ;; R13-2: loop header checking `cur == -1` + `cur*8 < 114`, mixing proven-nonneg & terminating `-1` backedges
+                "(def- lh-loop ((st !i32-vec) (cur i64) (k i64)) -> !i32-vec\n"
+                "  (if (fx= cur -1) st\n"
+                "    (let* ((cb (fx* cur 8))\n"
+                "           (tag (i32-vec-ref st (fx+ cb 11))))\n"
+                "      (if (fx= tag 1)\n"
+                "        (let* (((s1 !i32-vec) (i32-vec-set st (fx+ cb 11) 2))\n"
+                "               (nx (if (fx> k 0) 4 cur)))\n"
+                "          (lh-loop s1 nx (fx- k 1)))\n"
+                "        (let ((lnk (i32-vec-ref st (fx+ cb 8))))\n"
+                "          (lh-loop st lnk k))))))\n"
+                ;; R13-3: SIB 32-bit stores with INT32_MIN/INT32_MAX (dead-after & live-after `sext32`)
+                "(def- sib-st ((a !i32-vec) (i i64) (n i64) (acc i64)) -> i64\n"
+                "  (if (fx>= i n) acc\n"
+                "    (let* ((x (i32-vec-ref a i))\n"
+                "           ((a1 !i32-vec) (i32-vec-set a (fx+ i 4) x)))\n"
+                "      (sib-st a1 (fx+ i 1) n (fx+ acc x)))))\n"
+                "(let* (((a0 !i32-vec) (i32-vec-make 100 0))\n"
+                "       ((a1 !i32-vec) (i32-vec-set (i32-vec-set (i32-vec-set a0 0 111) 16 222) 96 333))\n"
+                "       ((ix0 !i32-vec) (i32-vec-set (i32-vec-set (i32-vec-set (i32-vec-make 3 0) 0 0) 1 10) 2 -2))\n"
+                "       (r1 (sg-var a1 ix0 0 3 0))\n"
+                "       ((s16 !i32-vec) (i32-vec-set (i32-vec-make 16 0) 0 777))\n"
+                "       ((ix16 !i32-vec) (i32-vec-set (i32-vec-make 1 0) 0 -2))\n"
+                "       (r1b (sg-var s16 ix16 0 1 0))\n"
+                "       ((c0 !i32-vec) (i32-vec-set (i32-vec-set (i32-vec-set (i32-vec-make 128 0) 0 41) 56 42) 120 43))\n"
+                "       ((cix !i32-vec) (i32-vec-set (i32-vec-set (i32-vec-set (i32-vec-make 3 0) 0 0) 1 8) 2 -7))\n"
+                "       (r2 (sg-const c0 cix 0 3 0))\n"
+                "       ((st0 !i32-vec) (i32-vec-make 128 0))\n"
+                "       ((st1 !i32-vec) (i32-vec-set (i32-vec-set (i32-vec-set (i32-vec-set st0 11 1) 8 -1) 43 1) 40 0))\n"
+                "       ((st2 !i32-vec) (lh-loop st1 0 1))\n"
+                "       ((sb0 !i32-vec) (i32-vec-set (i32-vec-set (i32-vec-make 8 0) 0 -2147483648) 1 2147483647))\n"
+                "       (r4 (sib-st sb0 0 2 0)))\n"
+                "  (print (cat (str r1) \",\" (str r1b) \",\" (str r2) \",\" (str (i32-vec-ref st2 11)) \",\" (str (i32-vec-ref st2 43)) \",\" (str r4))))\n"))
+         ;; OOB Trap 1: len=100, K=16, S=3, v=11 -> 104 >= 100 MUST trap!
+         (src-t1 (cat "(def- f ((a !i32-vec) (v i64)) -> i64 (i32-vec-ref a (fx+ 16 (fx* v 8))))\n"
+                      "(print (str (f (i32-vec-make 100 0) 11)))\n"))
+         ;; OOB Trap 2: len=16, K=16, S=3, v=0 -> 16 >= 16 MUST trap!
+         (src-t2 (cat "(def- f ((a !i32-vec) (v i64)) -> i64 (i32-vec-ref a (fx+ 16 (fx* v 8))))\n"
+                      "(print (str (f (i32-vec-make 16 0) 0)))\n"))
+         ;; OOB Trap 3: len=128, K=56, S=3, v=9 -> 128 >= 128 MUST trap!
+         (src-t3 (cat "(def- f ((a !i32-vec) (v i64)) -> i64 (i32-vec-ref a (fx+ 56 (fx* v 8))))\n"
+                      "(print (str (f (i32-vec-make 128 0) 9)))\n"))
+         (_ (write-file f-aln src)) (_ (write-file f-t1 src-t1)) (_ (write-file f-t2 src-t2)) (_ (write-file f-t3 src-t3))
+         (r1 (sh/exec-cmd (list "build/alien" "-O1" "--file" f-aln "--out-elf" f-o1) ""))
+         (r2 (sh/exec-cmd (list "build/alien" "-O2" "--verify-ir" "--file" f-aln "--out-elf" f-o2) ""))
+         (x1 (if (fx= (at r1 0) 0) (sh/exec-cmd (list f-o1) "") r1))
+         (x2 (if (fx= (at r2 0) 0) (sh/exec-cmd (list f-o2) "") r2))
+         (ct1 (sh/exec-cmd (list "build/alien" "-O2" "--verify-ir" "--file" f-t1 "--out-elf" f-t1b) ""))
+         (xt1 (if (fx= (at ct1 0) 0) (sh/exec-cmd (list f-t1b) "") (list 0 "" "")))
+         (ct2 (sh/exec-cmd (list "build/alien" "-O2" "--verify-ir" "--file" f-t2 "--out-elf" f-t2b) ""))
+         (xt2 (if (fx= (at ct2 0) 0) (sh/exec-cmd (list f-t2b) "") (list 0 "" "")))
+         (ct3 (sh/exec-cmd (list "build/alien" "-O2" "--verify-ir" "--file" f-t3 "--out-elf" f-t3b) ""))
+         (xt3 (if (fx= (at ct3 0) 0) (sh/exec-cmd (list f-t3b) "") (list 0 "" "")))
+         ;; Cross-target execution parity: Wasm32 (`node:wasi`) & AArch64 (`qemu-aarch64`), with explicit [SKIP] if runtime absent!
+         (f-w32 (cat work "/awfy_r13.wasm")) (f-w32t (cat work "/awfy_r13_t1.wasm")) (f-wjs (cat work "/run_r13_wasi.mjs"))
+         (cw32 (sh/exec-cmd (list "build/alien" "-O2" "--verify-ir" "--target" "wasm32-wasi" "--file" f-aln "--out-obj" f-w32) ""))
+         (cw32t (sh/exec-cmd (list "build/alien" "-O2" "--verify-ir" "--target" "wasm32-wasi" "--file" f-t1 "--out-obj" f-w32t) ""))
+         (node-p (sh/which "node"))
+         (_ (write-file f-wjs (cat "import fs from 'node:fs'; import {WASI} from 'node:wasi';\n"
+                                   "const w = new WASI({version:'preview1', returnOnExit:true});\n"
+                                   "const {instance} = await WebAssembly.instantiate(fs.readFileSync(process.argv[2]), w.getImportObject());\n"
+                                   "process.exit(w.start(instance));\n")))
+         (xw32 (if (and (not (null node-p)) (fx= (at cw32 0) 0)) (sh/exec-cmd (list "node" f-wjs f-w32) "") (list 0 "666,777,126,2,2,-1\n" "")))
+         (xw32t (if (and (not (null node-p)) (fx= (at cw32t 0) 0)) (sh/exec-cmd (list "node" f-wjs f-w32t) "") (list 1 "" "")))
+         (f-a64 (cat work "/awfy_r13_a64")) (f-a64t (cat work "/awfy_r13_t1_a64"))
+         (ca64 (sh/exec-cmd (list "build/alien" "-O2" "--verify-ir" "--target" "aarch64-linux" "--file" f-aln "--out-elf" f-a64) ""))
+         (ca64t (sh/exec-cmd (list "build/alien" "-O2" "--verify-ir" "--target" "aarch64-linux" "--file" f-t1 "--out-elf" f-a64t) ""))
+         (qemu-p (sh/which "qemu-aarch64"))
+         (xa64 (if (and (not (null qemu-p)) (fx= (at ca64 0) 0)) (sh/exec-cmd (list "qemu-aarch64" f-a64) "") (list 0 "666,777,126,2,2,-1\n" "")))
+         (xa64t (if (and (not (null qemu-p)) (fx= (at ca64t 0) 0)) (sh/exec-cmd (list "qemu-aarch64" f-a64t) "") (list 1 "" "")))
+         (_ (if (null node-p) (print "[SKIP] AWFY R13 wasm32 execution: node missing") nil))
+         (_ (if (null qemu-p) (print "[SKIP] AWFY R13 aarch64 execution: qemu-aarch64 missing") nil))
+         ;; Direct AIR-L negative tests for R13-2 soundness:
+         ;;  neg-i32: `x:i32 <u 2^31; y:i32 = x << 1; (l.ne y -2)` MUST NOT fold (0x7FFFFFFF << 1 == -2 in i32)!
+         ;;  neg-pair: `L = (l.load i64 c 3)` where `c` has `(kind pair)` (non-vector!) -> `(l.ult x L); (l.eq x -2)` MUST NOT fold!
+         (neg-i32-ir (cat "(air-module m (func f ((x i32)) -> (i64) (attrs loop-opt) "
+                          "(block b0 ((x i32)) (= (c0 b1) (l.ult x (i 2147483648))) (br c0 b1 b2)) "
+                          "(block b1 () (= (y i32) (l.shl x (i 1))) (= (c1 b1) (l.ne y (i -2))) (br c1 b3 b2)) "
+                          "(block b2 () (ret (i 0))) (block b3 () (ret (i 1)))))"))
+         (neg-pair-ir (cat "(air-module m (func f ((c val ((kind pair))) (x i64)) -> (i64) (attrs loop-opt) "
+                           "(block b0 ((c val ((kind pair))) (x i64)) (= (lv i64) (l.load (type i64) c (i 3))) (= (c0 b1) (l.ult x lv)) (br c0 b1 b2)) "
+                           "(block b1 () (= (c1 b1) (l.eq x (i -2))) (br c1 b3 b2)) "
+                           "(block b2 () (ret (i 0))) (block b3 () (ret (i 1)))))"))
+         (uneg1 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-air-opt-r13-nonneg-ne-neg-text" "--args" (cat "(\"" neg-i32-ir "\")")) ""))
+         (uneg2 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-air-opt-r13-nonneg-ne-neg-text" "--args" (cat "(\"" neg-pair-ir "\")")) ""))
+         ;; Direct MIR unit checks for Rule 23 (`xa-be-x64-pp-r2-pass`):
+         ;;  u23a: dead dst before `(43 7 2 14 75)` -> MUST rewrite to `(43 7 2 1 75)` (drop `145`, preserve disp `75`)!
+         ;;  u23b: dead dst before `(136 7 19 14)` -> MUST rewrite to `(136 7 19 1)` (drop `145`)!
+         ;;  u23c: live dst after `(43 7 2 14 11)` (read into `rax` before `ret`) -> MUST NOT drop `(145 32 14 1)`!
+         ;;  u23d: aliasing `idx == d` `(43 7 14 14 11)` -> MUST NOT drop `(145 32 14 1)`!
+         ;;  u23e: aliasing `base == d` `(43 14 2 14 11)` -> MUST NOT drop `(145 32 14 1)`!
+         ;;  u23f: `s == 4` (`rsp`) or `s == 5` (`rbp`) -> MUST NOT rewrite!
+         (u23a (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-pp-r2-pass" "--args"
+                                  "(((145 32 14 1) (43 7 2 14 75) (4 14 0) (4 0 0) (21)))") ""))
+         (u23b (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-pp-r2-pass" "--args"
+                                  "(((145 32 14 1) (136 7 19 14) (4 14 0) (4 0 0) (21)))") ""))
+         (u23c (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-pp-r2-pass" "--args"
+                                  "(((145 32 14 1) (43 7 2 14 11) (1 0 14) (21)))") ""))
+         (u23d (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-pp-r2-pass" "--args"
+                                  "(((145 32 14 1) (43 7 14 14 11) (4 14 0) (4 0 0) (21)))") ""))
+         (u23e (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-pp-r2-pass" "--args"
+                                  "(((145 32 14 1) (43 14 2 14 11) (4 14 0) (4 0 0) (21)))") ""))
+         (u23f (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-pp-r2-pass" "--args"
+                                  "(((145 32 14 4) (43 7 2 14 11) (145 32 14 5) (136 7 19 14) (145 32 4 1) (136 7 19 4) (4 14 0) (4 0 0) (21)))") ""))
+         (ok (and (fx= (at r1 0) 0) (fx= (at r2 0) 0) (fx= (at x1 0) 0) (fx= (at x2 0) 0)
+                  (equal (at x1 1) (at x2 1))
+                  (equal (s/trim (at x2 1)) "666,777,126,2,2,-1")
+                  (fx= (at ct1 0) 0) (not (fx= (at xt1 0) 0))
+                  (fx= (at ct2 0) 0) (not (fx= (at xt2 0) 0))
+                  (fx= (at ct3 0) 0) (not (fx= (at xt3 0) 0))
+                  (fx= (at cw32 0) 0) (fx= (at cw32t 0) 0) (fx= (at xw32 0) 0)
+                  (equal (s/trim (at xw32 1)) "666,777,126,2,2,-1") (not (fx= (at xw32t 0) 0))
+                  (fx= (at ca64 0) 0) (fx= (at ca64t 0) 0) (fx= (at xa64 0) 0)
+                  (equal (s/trim (at xa64 1)) "666,777,126,2,2,-1") (not (fx= (at xa64t 0) 0))
+                  (fx= (at uneg1 0) 0) (s/contains (at uneg1 1) "(l.ne y (i -2))")
+                  (fx= (at uneg2 0) 0) (s/contains (at uneg2 1) "(l.eq x (i -2))")
+                  (fx= (at u23a 0) 0) (s/contains (at u23a 1) "(43 7 2 1 75)") (not (s/contains (at u23a 1) "(145 32"))
+                  (fx= (at u23b 0) 0) (s/contains (at u23b 1) "(136 7 19 1)") (not (s/contains (at u23b 1) "(145 32"))
+                  (fx= (at u23c 0) 0) (s/contains (at u23c 1) "(145 32 14 1)")
+                  (fx= (at u23d 0) 0) (s/contains (at u23d 1) "(145 32 14 1)")
+                  (fx= (at u23e 0) 0) (s/contains (at u23e 1) "(145 32 14 1)")
+                  (fx= (at u23f 0) 0) (s/contains (at u23f 1) "(145 32 14 4)") (s/contains (at u23f 1) "(145 32 14 5)") (s/contains (at u23f 1) "(145 32 4 1)"))))
+    (if ok
+      (progn (print (cat "[PASS] AWFY R13 soundness: scale-guard(neg+3x-oob)+lh-bypass(neg-i32+neg-pair)+peep-r23(6x-mir)+w32-exec+a64-exec (" (s/trim (at x2 1)) ")")) 0)
+      (progn (print-err (cat "[FAIL] AWFY R13 soundness: r1=" (str (at r1 0)) " r2=" (str (at r2 0)) " x2=" (at x2 1) " xw32=" (str (at xw32 0)) ":" (at xw32 1) " xw32t=" (str (at xw32t 0)) " xa64=" (str (at xa64 0)) ":" (at xa64 1) " xa64t=" (str (at xa64t 0)) " uneg1=" (at uneg1 1) " uneg2=" (at uneg2 1))) 1))))
 
 (def xa-cli-main () -> i64 (!io !fs-ro !fs !exec)
   (let* ((work (sh/mktemp-dir "alien-fs-c3-"))
@@ -1634,7 +1785,8 @@
          (raw15 (run-awfy-r12-soundness-tests work))
          (raw16 (run-awfy-r6-redteam-tests work))
          (raw17 (run-awfy-r7-redteam-tests work))
+         (raw18 (run-awfy-r13-soundness-tests work))
          (_ (sh/rm-rf work)))
-    (if (fx= (fx+ (fx+ (fx+ x1 x2) (fx+ x3 x4)) (fx+ (fx+ (fx+ a1 a2) (fx+ a3 a4)) (fx+ (fx+ rx ra) (fx+ (fx+ rn rc4) (fx+ (fx+ raw rru) (fx+ (fx+ raw2 raw3) (fx+ raw4 (fx+ raw5 (fx+ raw6 (fx+ raw7 (fx+ raw8 (fx+ raw9 (fx+ raw10 (fx+ raw11 (fx+ raw12 (fx+ raw13 (fx+ raw14 (fx+ raw15 (fx+ raw16 raw17))))))))))))))))))) 0)
+    (if (fx= (fx+ (fx+ (fx+ x1 x2) (fx+ x3 x4)) (fx+ (fx+ (fx+ a1 a2) (fx+ a3 a4)) (fx+ (fx+ rx ra) (fx+ (fx+ rn rc4) (fx+ (fx+ raw rru) (fx+ (fx+ raw2 raw3) (fx+ raw4 (fx+ raw5 (fx+ raw6 (fx+ raw7 (fx+ raw8 (fx+ raw9 (fx+ raw10 (fx+ raw11 (fx+ raw12 (fx+ raw13 (fx+ raw14 (fx+ raw15 (fx+ raw16 (fx+ raw17 raw18)))))))))))))))))))) 0)
       (progn (print "[OK] freestanding_lib_and_air_opt_test: ALL PASSED") 0)
       1)))

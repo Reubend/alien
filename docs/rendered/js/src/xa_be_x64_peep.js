@@ -3620,6 +3620,50 @@ function xaBeX64PpTryR2Ex(ins, r1, ltM, refM, noMvRetP) {
   } else if (((op === 120n) &&
     al_truthy(xaBeX64PpHi32DeadWl(nth(1n, ins), r1, null, new Map(), ltM, noMvRetP, 128n)))) {
     return cons([[42n, nth(1n, ins), nth(2n, ins), nth(3n, ins), xaIdxDisp(ins)]], r1);
+  } else if (((op === 145n) &&
+    (nth(1n, ins) === 32n) &&
+    pairp(r1) &&
+    al_truthy((() => {
+      const d = nth(2n, ins);
+      const s = nth(3n, ins);
+      const st = head(r1);
+      const sop = head(st);
+      return (
+        (!(d === 4n))
+          ? (
+            (!(d === 5n))
+              ? (
+                (!(s === 4n))
+                  ? (
+                    (!(s === 5n))
+                      ? (
+                        (((sop === 43n) && (nth(3n, st) === d) && (!(nth(1n, st) === d)) && (!(nth(2n, st) === d))) ||
+                          ((sop === 136n) && (nth(3n, st) === d) && (!(nth(1n, st) === d))))
+                          ? xaBeX64PpR2DeadSrP(d, tail(r1), ltM, noMvRetP, 96n)
+                          : null
+                      )
+                      : null
+                  )
+                  : null
+              )
+              : null
+          )
+          : null
+      );
+    })()))) {
+    const s = nth(3n, ins);
+    const st = head(r1);
+    const sop = head(st);
+    return cons(
+      [
+        (
+          (sop === 43n)
+            ? [43n, nth(1n, st), nth(2n, st), s, xaIdxDisp(st)]
+            : [136n, nth(1n, st), nth(2n, st), s]
+        )
+      ],
+      tail(r1)
+    );
   } else if (((op === 140n) &&
     al_truthy(xaBeX64InvertibleCcP(nth(1n, ins))) &&
     pairp(r1) &&

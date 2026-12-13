@@ -4091,6 +4091,26 @@ func xaBeX64PpTryR2Ex(_ ins: Any?, _ r1: Any?, _ ltM: Any?, _ refM: Any?, _ noMv
         }
     } else if (op == 120 && (xaBeX64PpHi32DeadWl(nth(1, ins), r1, nil, [:], ltM, noMvRetP, 128)) != nil) {
         return ([[42, nth(1, ins), nth(2, ins), nth(3, ins), xaIdxDisp(ins)]], r1)
+    } else if (op == 145 &&
+        nth(1, ins) == 32 &&
+        pairp(r1) &&
+        ({
+            let d = nth(2, ins)
+            let s = nth(3, ins)
+            let st = r1.0
+            let sop = st.0
+            return (!(d == 4) &&
+                !(d == 5) &&
+                !(s == 4) &&
+                !(s == 5) &&
+                ((sop == 43 && nth(3, st) == d && !(nth(1, st) == d) && !(nth(2, st) == d)) ||
+                    (sop == 136 && nth(3, st) == d && !(nth(1, st) == d))) &&
+                (xaBeX64PpR2DeadSrP(d, r1.1, ltM, noMvRetP, 96)) != nil)
+        }()) != nil) {
+        let s = nth(3, ins)
+        let st = r1.0
+        let sop = st.0
+        return ([(sop == 43 ? [43, nth(1, st), nth(2, st), s, xaIdxDisp(st)] : [136, nth(1, st), nth(2, st), s])], r1.1)
     } else if (op == 140 &&
         (xaBeX64InvertibleCcP(nth(1, ins))) != nil &&
         pairp(r1) &&

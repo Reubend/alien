@@ -2908,6 +2908,59 @@ def xa_be_x64_pp_try_r2_ex(ins, r1, lt_m, ref_m, no_mv_ret_p):
     elif (al_num_eq(op, 120) and
         al_truthy(xa_be_x64_pp_hi32_dead_wl(nth(1, ins), r1, None, {}, lt_m, no_mv_ret_p, 128))):
         return cons([[42, nth(1, ins), nth(2, ins), nth(3, ins), xa_idx_disp(ins)]], r1)
+    elif (al_num_eq(op, 145) and
+        al_num_eq(nth(1, ins), 32) and
+        pairp(r1) and
+        al_truthy((
+            lambda d:
+                (
+                    lambda s:
+                        (
+                            lambda st:
+                                (
+                                    lambda sop:
+                                        (
+                                            (
+                                                (
+                                                    (
+                                                        (
+                                                            xa_be_x64_pp_r2_dead_sr_p(d, tail(r1), lt_m, no_mv_ret_p, 96)
+                                                            if ((al_num_eq(sop, 43) and
+                                                                    al_num_eq(nth(3, st), d) and
+                                                                    (not al_num_eq(nth(1, st), d)) and
+                                                                    (not al_num_eq(nth(2, st), d))) or
+                                                                (al_num_eq(sop, 136) and al_num_eq(nth(3, st), d) and (not al_num_eq(nth(1, st), d))))
+                                                            else None
+                                                        )
+                                                        if (not al_num_eq(s, 5))
+                                                        else None
+                                                    )
+                                                    if (not al_num_eq(s, 4))
+                                                    else None
+                                                )
+                                                if (not al_num_eq(d, 5))
+                                                else None
+                                            )
+                                            if (not al_num_eq(d, 4))
+                                            else None
+                                        )
+                                )(head(st))
+                        )(head(r1))
+                )(nth(3, ins))
+        )(nth(2, ins)))):
+        s = nth(3, ins)
+        st = head(r1)
+        sop = head(st)
+        return cons(
+            [
+                (
+                    [43, nth(1, st), nth(2, st), s, xa_idx_disp(st)]
+                    if al_num_eq(sop, 43)
+                    else [136, nth(1, st), nth(2, st), s]
+                )
+            ],
+            tail(r1)
+        )
     elif (al_num_eq(op, 140) and
         al_truthy(xa_be_x64_invertible_cc_p(nth(1, ins))) and
         pairp(r1) and

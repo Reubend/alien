@@ -4735,6 +4735,46 @@ func xaBeX64PpTryR2Ex(ins any, r1 any, ltM any, refM any, noMvRetP any) any {
 	} else if ((op == 120) &&
 		alTruthy(xaBeX64PpHi32DeadWl(nth(1, ins), r1, nil, map[any]any{}, ltM, noMvRetP, 128))) {
 		return alCons([]any{[]any{42, nth(1, ins), nth(2, ins), nth(3, ins), xaIdxDisp(ins)}}, r1)
+	} else if ((op == 145) &&
+		(nth(1, ins) == 32) &&
+		pairp(r1) &&
+		alTruthy(func() any {
+			d := nth(2, ins)
+			s := nth(3, ins)
+			st := alHead(r1)
+			sop := alHead(st)
+			return alAnd(
+				(!(d == 4)),
+				func() any {
+					return alAnd(
+						(!(d == 5)),
+						func() any {
+							return alAnd(
+								(!(s == 4)),
+								func() any {
+									return alAnd(
+										(!(s == 5)),
+										func() any {
+											return alAnd(
+												(((sop == 43) && (nth(3, st) == d) && (!(nth(1, st) == d)) && (!(nth(2, st) == d))) ||
+													((sop == 136) && (nth(3, st) == d) && (!(nth(1, st) == d)))),
+												func() any {
+													return xaBeX64PpR2DeadSrP(d, alTail(r1), ltM, noMvRetP, 96)
+												},
+											)
+										},
+									)
+								},
+							)
+						},
+					)
+				},
+			)
+		}())) {
+		s := nth(3, ins)
+		st := alHead(r1)
+		sop := alHead(st)
+		return alCons([]any{func() any { if (sop == 43) { return []any{43, nth(1, st), nth(2, st), s, xaIdxDisp(st)} }; return []any{136, nth(1, st), nth(2, st), s} }()}, alTail(r1))
 	} else if ((op == 140) &&
 		alTruthy(xaBeX64InvertibleCcP(nth(1, ins))) &&
 		pairp(r1) &&

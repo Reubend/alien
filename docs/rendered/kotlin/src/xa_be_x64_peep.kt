@@ -4231,6 +4231,27 @@ fun xaBeX64PpTryR2Ex(ins: Any?, r1: Any?, ltM: Any?, refM: Any?, noMvRetP: Any?)
             (xaBeX64PpHi32DeadWl(nth(1L, ins), r1, null, emptyMap(), ltM, noMvRetP, 128L)) != null) -> {
             return Pair(listOf(listOf(42L, nth(1L, ins), nth(2L, ins), nth(3L, ins), xaIdxDisp(ins))), r1)
         }
+        (op == 145L &&
+            nth(1L, ins) == 32L &&
+            pairp(r1) &&
+            (run {
+                val d = nth(2L, ins)
+                val s = nth(3L, ins)
+                val st = r1.first
+                val sop = st.first
+                (!(d == 4L) &&
+                    !(d == 5L) &&
+                    !(s == 4L) &&
+                    !(s == 5L) &&
+                    ((sop == 43L && nth(3L, st) == d && !(nth(1L, st) == d) && !(nth(2L, st) == d)) ||
+                        (sop == 136L && nth(3L, st) == d && !(nth(1L, st) == d))) &&
+                    (xaBeX64PpR2DeadSrP(d, r1.second, ltM, noMvRetP, 96L)) != null)
+            }) != null) -> {
+            val s = nth(3L, ins)
+            val st = r1.first
+            val sop = st.first
+            return Pair(listOf(if (sop == 43L) listOf(43L, nth(1L, st), nth(2L, st), s, xaIdxDisp(st)) else listOf(136L, nth(1L, st), nth(2L, st), s)), r1.second)
+        }
         (op == 140L &&
             (xaBeX64InvertibleCcP(nth(1L, ins))) != null &&
             pairp(r1) &&

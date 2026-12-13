@@ -3134,6 +3134,50 @@ pub fn xa_be_x64_pp_try_r2_ex(ins: Val, r1: Val, lt_m: Val, ref_m: Val, no_mv_re
     } else if ((op == 120) &&
         al_truthy(&(xa_be_x64_pp_hi32_dead_wl(nth(1, ins), r1, None, HashMap::new(), lt_m, no_mv_ret_p, 128)))) {
         cons(vec![vec![42, nth(1, ins), nth(2, ins), nth(3, ins), xa_idx_disp(ins)]], r1)
+    } else if ((op == 145) &&
+        (nth(1, ins) == 32) &&
+        pairp(r1) &&
+        al_truthy(&({
+            let d = nth(2, ins);
+            let s = nth(3, ins);
+            let st = head(r1);
+            let sop = head(st);
+            if (!(d == 4)) {
+                if (!(d == 5)) {
+                    if (!(s == 4)) {
+                        if (!(s == 5)) {
+                            if (((sop == 43) && (nth(3, st) == d) && (!(nth(1, st) == d)) && (!(nth(2, st) == d))) ||
+                                    ((sop == 136) && (nth(3, st) == d) && (!(nth(1, st) == d)))) {
+                                xa_be_x64_pp_r2_dead_sr_p(d, tail(r1), lt_m, no_mv_ret_p, 96)
+                            } else {
+                                None
+                            }
+                        } else {
+                            None
+                        }
+                    } else {
+                        None
+                    }
+                } else {
+                    None
+                }
+            } else {
+                None
+            }
+        }))) {
+        let s = nth(3, ins);
+        let st = head(r1);
+        let sop = head(st);
+        cons(
+            vec![
+                if (sop == 43) {
+                    vec![43, nth(1, st), nth(2, st), s, xa_idx_disp(st)]
+                } else {
+                    vec![136, nth(1, st), nth(2, st), s]
+                }
+            ],
+            tail(r1)
+        )
     } else if ((op == 140) &&
         al_truthy(&(xa_be_x64_invertible_cc_p(nth(1, ins)))) &&
         pairp(r1) &&

@@ -4963,14 +4963,58 @@ xa_be_x64_pp_try_r2_ex(Ins, R1, LtM, RefM, NoMvRetP) ->
                                                     false -> case ((Op =:= 120) andalso
                                                         al_truthy(xa_be_x64_pp_hi32_dead_wl(al_nth(1, Ins), R1, nil, #{}, LtM, NoMvRetP, 128))) of
                                                         true -> al_cons([[42, al_nth(1, Ins), al_nth(2, Ins), al_nth(3, Ins), xa_idx_disp(Ins)]], R1);
-                                                        false -> case ((Op =:= 140) andalso
-                                                            al_truthy(xa_be_x64_invertible_cc_p(al_nth(1, Ins))) andalso
+                                                        false -> case ((Op =:= 145) andalso
+                                                            (al_nth(1, Ins) =:= 32) andalso
                                                             (is_list(R1) andalso R1 =/= []) andalso
-                                                            (al_car(R1) =:= [141, al_nth(2, Ins)]) andalso
-                                                            al_pairp(al_cdr(R1)) andalso
-                                                            (al_car(al_cdr(R1)) =:= [28, al_nth(2, Ins), al_nth(2, Ins)])) of
-                                                            true -> xa_be_x64_pp_try_setcc_cmov(al_nth(1, Ins), al_nth(2, Ins), al_cdr(al_cdr(R1)), LtM, NoMvRetP);
-                                                            false -> nil
+                                                            al_truthy(begin
+                                                                D_4 = al_nth(2, Ins),
+                                                                S_1 = al_nth(3, Ins),
+                                                                St_1 = al_car(R1),
+                                                                Sop = al_car(St_1),
+                                                                case (not (D_4 =:= 4)) of
+                                                                    true ->
+                                                                        case (not (D_4 =:= 5)) of
+                                                                            true ->
+                                                                                case (not (S_1 =:= 4)) of
+                                                                                    true ->
+                                                                                        case (not (S_1 =:= 5)) of
+                                                                                            true ->
+                                                                                                case (((Sop =:= 43) andalso
+                                                                                                        (al_nth(3, St_1) =:= D_4) andalso
+                                                                                                        (not (al_nth(1, St_1) =:= D_4)) andalso
+                                                                                                        (not (al_nth(2, St_1) =:= D_4))) orelse
+                                                                                                    ((Sop =:= 136) andalso (al_nth(3, St_1) =:= D_4) andalso (not (al_nth(1, St_1) =:= D_4)))) of
+                                                                                                    true ->
+                                                                                                        xa_be_x64_pp_r2_dead_sr_p(D_4, al_cdr(R1), LtM, NoMvRetP, 96);
+                                                                                                    false -> nil
+                                                                                                end;
+                                                                                            false -> nil
+                                                                                        end;
+                                                                                    false -> nil
+                                                                                end;
+                                                                            false -> nil
+                                                                        end;
+                                                                    false -> nil
+                                                                end
+                                                            end)) of
+                                                            true -> S_2 = al_nth(3, Ins),
+                                                            St_2 = al_car(R1),
+                                                            Sop_1 = al_car(St_2),
+                                                            al_cons([
+    case (Sop_1 =:= 43) of
+        true -> [43, al_nth(1, St_2), al_nth(2, St_2), S_2, xa_idx_disp(St_2)];
+        false -> [136, al_nth(1, St_2), al_nth(2, St_2), S_2]
+    end
+], al_cdr(R1));
+                                                            false -> case ((Op =:= 140) andalso
+                                                                al_truthy(xa_be_x64_invertible_cc_p(al_nth(1, Ins))) andalso
+                                                                (is_list(R1) andalso R1 =/= []) andalso
+                                                                (al_car(R1) =:= [141, al_nth(2, Ins)]) andalso
+                                                                al_pairp(al_cdr(R1)) andalso
+                                                                (al_car(al_cdr(R1)) =:= [28, al_nth(2, Ins), al_nth(2, Ins)])) of
+                                                                true -> xa_be_x64_pp_try_setcc_cmov(al_nth(1, Ins), al_nth(2, Ins), al_cdr(al_cdr(R1)), LtM, NoMvRetP);
+                                                                false -> nil
+                                                            end
                                                         end
                                                     end
                                                 end

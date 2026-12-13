@@ -5792,6 +5792,49 @@ template <typename C> inline auto al_reverse(const C& xs) {
         xa_idx_disp(ins)
       )
     ), r1);
+  } else if ((op == int64_t{145}) &&
+    (al_nth(int64_t{1}, ins) == int64_t{32}) &&
+    al_is_pair(r1) &&
+    al_truthy([&]() -> AlVal {
+      const auto d = al_nth(int64_t{2}, ins);
+      const auto s = al_nth(int64_t{3}, ins);
+      const auto st = al_head(r1);
+      const auto sop = al_head(st);
+      return al_and(
+        (!(d == int64_t{4})),
+        [&]() -> AlVal {
+          return al_and(
+            (!(d == int64_t{5})),
+            [&]() -> AlVal {
+              return al_and(
+                (!(s == int64_t{4})),
+                [&]() -> AlVal {
+                  return al_and(
+                    (!(s == int64_t{5})),
+                    [&]() -> AlVal {
+                      return al_and(
+                        (((sop == int64_t{43}) &&
+                            (al_nth(int64_t{3}, st) == d) &&
+                            (!(al_nth(int64_t{1}, st) == d)) &&
+                            (!(al_nth(int64_t{2}, st) == d))) ||
+                          ((sop == int64_t{136}) && (al_nth(int64_t{3}, st) == d) && (!(al_nth(int64_t{1}, st) == d)))),
+                        [&]() -> AlVal {
+                          return xa_be_x64_pp_r2_dead_sr_p(d, al_tail(r1), lt_m, no_mv_ret_p, int64_t{96});
+                        }
+                      );
+                    }
+                  );
+                }
+              );
+            }
+          );
+        }
+      );
+    }())) {
+    const auto s = al_nth(int64_t{3}, ins);
+    const auto st = al_head(r1);
+    const auto sop = al_head(st);
+    return al_cons(al_list(al_if((sop == int64_t{43}), [&]() { return al_list(int64_t{43}, al_nth(int64_t{1}, st), al_nth(int64_t{2}, st), s, xa_idx_disp(st)); }, [&]() { return al_list(int64_t{136}, al_nth(int64_t{1}, st), al_nth(int64_t{2}, st), s); })), al_tail(r1));
   } else if ((op == int64_t{140}) &&
     al_truthy(xa_be_x64_invertible_cc_p(al_nth(int64_t{1}, ins))) &&
     al_is_pair(r1) &&
