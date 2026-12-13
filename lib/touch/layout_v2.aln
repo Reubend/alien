@@ -512,15 +512,16 @@
                    ((v3 !i64-vec) (lf-rem-loop v2s n rem)))
               v3))))))
 
+  ;; Walk pre-ordered flex lines linearly in O(n-lines) time to populate each line's cross-axis start offset.
   (def- build-line-cross-pos ((ls (list LineSpec)) (n-lines i64) (wrap-mode i64)
                               (lead i64) (eff-gap i64) (ord i64) (cursor i64)
                               (posv !i64-vec)) -> !i64-vec
-    (if (>= ord n-lines)
+    (if (or (>= ord n-lines) (null ls))
       posv
-      (let* ((l (if (= wrap-mode 2) (- (- n-lines 1) ord) ord))
-             (sp (nth l ls))
+      (let* ((l (if (= wrap-mode 2) (fx- (fx- n-lines 1) ord) ord))
+             (sp (car ls))
              (nxt (+ cursor (linespec-cross sp) (if (< (+ ord 1) n-lines) eff-gap 0))))
-        (build-line-cross-pos ls n-lines wrap-mode lead eff-gap (+ ord 1) nxt
+        (build-line-cross-pos (cdr ls) n-lines wrap-mode lead eff-gap (+ ord 1) nxt
                               (i64-vec-set posv l cursor)))))
 
   ;; A line's justify plan (lead . (slot . thr)): two conses, cheaper per line than a struct and its accessors.
@@ -622,7 +623,8 @@
                            ((and (= align-c 4) (> n-lines 1)) (+ cross-gap (/ c-free (- n-lines 1))))
                            ((= align-c 5) (+ cross-gap (/ c-free n-lines)))
                            (t cross-gap)))
-                 ((posv0 !i64-vec) (build-line-cross-pos lines n-lines wrap-mode c-lead eff-cg 0 c-lead
+                 ((posv0 !i64-vec) (build-line-cross-pos (if (= wrap-mode 2) (reverse lines) lines)
+                                                        n-lines wrap-mode c-lead eff-cg 0 c-lead
                                                         (i64-vec-make n-lines 0)))
                  (posv posv0)
                  (laid (layout-lines-loop items lines 0 c-main main-gap is-col
@@ -656,8 +658,9 @@
       (make-physicalinsets end-q4 start-q4 top-q4 bottom-q4)
       (make-physicalinsets start-q4 end-q4 top-q4 bottom-q4)))
 
+  ;; Mirror a child's X origin horizontally across container-w in wrapping 61-bit arithmetic (never BigInt-traps).
   (def layout-mirror-rtl-x ((container-w i64) (x i64) (w i64)) -> i64
-    (- (- container-w x) w))
+    (fx- (fx- container-w x) w))
 
   (def- mirror-rects-loop ((cw i64) (rs (list LayoutRect)) (acc (list LayoutRect))) -> (list LayoutRect)
     (if (null rs)

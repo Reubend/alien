@@ -73,9 +73,13 @@
   (def pan-vy-u32 ((vel-packed i64)) -> i64
     (i16-sext (mask-mod vel-packed 65536)))
 
-  ;; Truncating integer division toward zero for positive divisor b (matches C / and am_mob_div_trunc).
+  ;; Truncating integer division toward zero for positive divisor b (matches C / and am_mob_div_trunc),
+  ;; overflow-free across the entire signed 61-bit domain including i61-min (-2^60).
   (def- trunc-div ((a i64) (b i64)) -> i64
-    (if (< a 0) (fx- 0 (fx/ (fx- 0 a) b)) (fx/ a b)))
+    (cond
+      ((fx>= a 0) (fx/ a b))
+      ((fx> a (fx- 0 b)) 0)
+      (t (fx- -1 (fx/ (fx- 0 (fx+ a b)) b)))))
 
   ;; Frozen 91-entry Q16 quarter-wave cosine table: round(cos(k * pi / 180) * 65536), k in 0..90.
   (def- cos-q16-table () -> (vec i64)
@@ -102,9 +106,9 @@
         ((<= d 270) (fx- 0 (cos-q16-quarter (fx- d 180))))
         (t (cos-q16-quarter (fx- 360 d))))))
 
-  ;; Full-circle Q16 sine for degree k in [0, 359] via cos((k + 270) % 360).
+  ;; Full-circle Q16 sine for any signed 61-bit degree k via cos(((k mod 360) + 270) mod 360).
   (def sin-deg-q16 ((k i64)) -> i64
-    (cos-deg-q16 (fxmod (fx+ k 270) 360)))
+    (cos-deg-q16 (fx+ (fxmod k 360) 270)))
 
   ;; Frozen Q4 fractional-degree interpolation: a + trunc_div((b - a) * f, 16).
   (def interp-q16 ((a-val i64) (b-val i64) (f i64)) -> i64

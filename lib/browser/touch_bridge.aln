@@ -614,8 +614,8 @@
       ((fx= kind (p/AM-VIEW-TEXT-FIELD)) 'textbox) ((fx= kind (p/AM-VIEW-TOGGLE)) 'switch)
       ((fx= kind (p/AM-VIEW-TEXT)) 'text) (t 'group)))
 
-  ;; Convert a VNode subtree into a touch.primitives A11yNode tree preserving reading order and geometry.
-  (def- vnode-to-a11y ((vn tui/VNode) (ord i64)) -> prim/A11yNode
+  ;; Build one A11yNode from VNode vn, reading order ord, and pre-converted child A11yNodes kids.
+  (def- vnode-a11y-node ((vn tui/VNode) (ord i64) (kids (list prim/A11yNode))) -> prim/A11yNode
     (let* ((kind (tui/vnode-kind vn)) (ps (tui/vnode-props-str vn)) (pi (tui/vnode-props-i32 vn))
            (role (vnode-a11y-role kind (vnode-str-prop ps (p/AM-PROP-A11Y-ROLE))))
            (lbl0 (vnode-str-prop ps (p/AM-PROP-A11Y-LABEL)))
@@ -630,11 +630,31 @@
         (if heading? 1 0) (vnode-i32-prop pi (p/AM-PROP-Z-INDEX) 0) ord
         (if (fx> (tui/style-w-q4 st) (tui/style-min-w-q4 st)) (tui/style-w-q4 st) (tui/style-min-w-q4 st))
         (if (fx> (tui/style-h-q4 st) (tui/style-min-h-q4 st)) (tui/style-h-q4 st) (tui/style-min-h-q4 st))
-        (vnodes-to-a11y (tui/vnode-children vn) 0 nil))))
+        kids)))
 
-  ;; Project sibling VNodes to A11yNodes in source order.
-  (def- vnodes-to-a11y ((vs (list tui/VNode)) (idx i64) (acc (list prim/A11yNode))) -> (list prim/A11yNode)
-    (if (null vs) (reverse acc) (vnodes-to-a11y (cdr vs) (fx+ idx 1) (cons (vnode-to-a11y (car vs) idx) acc))))
+  ;; Explicit-stack zipper converting a VNode subtree into an A11yNode tree in O(1) call stack.
+  (def- vnode-to-a11y-loop ((mode i64) (cur tui/VNode) (ord i64) (ret prim/A11yNode)
+                            (stk (list (tuple tui/VNode i64 (list tui/VNode) i64 (list prim/A11yNode))))) -> prim/A11yNode
+    (if (fx= mode 1)
+      (if (null stk)
+        ret
+        (let* ((fr (car stk)) (rest (cdr stk)) (par (at fr 0)) (pord (at fr 1))
+               (rem (at fr 2)) (cidx (at fr 3)) (acc1 (cons ret (at fr 4))))
+          (if (null rem)
+            (vnode-to-a11y-loop 1 cur ord (vnode-a11y-node par pord (reverse acc1)) rest)
+            (vnode-to-a11y-loop 0 (car rem) cidx ret
+                                (cons (vec par pord (cdr rem) (fx+ cidx 1) acc1) rest)))))
+      (let ((cs (tui/vnode-children cur)))
+        (if (null cs)
+          (vnode-to-a11y-loop 1 cur ord (vnode-a11y-node cur ord nil) stk)
+          (vnode-to-a11y-loop 0 (car cs) 0 ret (cons (vec cur ord (cdr cs) 1 nil) stk))))))
+
+  ;; Convert a VNode subtree into a touch.primitives A11yNode tree preserving reading order and geometry (O(1) stack).
+  (def- vnode-to-a11y ((vn tui/VNode) (ord i64)) -> prim/A11yNode
+    (let ((dummy (vnode-a11y-node vn ord nil)))
+      (if (null (tui/vnode-children vn))
+        dummy
+        (vnode-to-a11y-loop 0 vn ord dummy nil))))
 
   ;; Run touch.primitives lint-a11y and focus-order on a rendered AlienTouch browser VNode tree.
   (def touch-browser-a11y-audit ((root tui/VNode)) -> TouchA11yAudit

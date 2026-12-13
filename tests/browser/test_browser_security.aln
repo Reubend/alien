@@ -5337,8 +5337,15 @@ endstream endobj
          (p (check (and (tb/toucha11yaudit-ok aud12-dk) (null (tb/toucha11yaudit-issues aud12-dk))
                         (tb/toucha11yaudit-ok aud12-lt) (null (tb/toucha11yaudit-issues aud12-lt))
                         (>= (len (tb/toucha11yaudit-focus-order aud12-dk)) 5))
-                   "v12-touch-a11y-audit-zero-issues" p)))
+                   "v12-touch-a11y-audit-zero-issues" p))
+         (aud-deep (tb/touch-browser-a11y-audit (v12-deep-vnode 2000 (tui/v-text 0 (tui/default-style) "deep"))))
+         (p (check (= (len (tb/toucha11yaudit-issues aud-deep)) 1)
+                   "v12-touch-a11y-audit-depth-2000-o1-stack" p)))
     p))
+
+;; Build a deep nested VNode chain of depth d around leaf for O(1)-stack a11y audit testing.
+(def- v12-deep-vnode ((d i64) (acc tui/VNode)) -> tui/VNode
+  (if (fx<= d 0) acc (v12-deep-vnode (fx- d 1) (tui/v-box d (tui/default-style) (list acc)))))
 
 ;; Build n AbsLayer entries with descending z-indices for V13 layer-cap stress tests.
 (def- v13-build-layers ((i i64) (n i64) (acc (list w13/AbsLayer))) -> (list w13/AbsLayer)
