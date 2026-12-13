@@ -455,6 +455,8 @@ pub fn xa_be_a64_retguard_code(attrs: Val) -> Val {
             21
         } else if (k == "ext-bytes") {
             22
+        } else if (k == "mut-bytes") {
+            23
         } else {
             None
         }

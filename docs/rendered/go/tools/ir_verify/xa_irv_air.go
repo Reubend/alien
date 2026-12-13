@@ -4110,7 +4110,9 @@ func xavAirRetGuardKindP(k any) bool {
 			alEqual(k, "bigint") ||
 			alEqual(k, "future") ||
 			alEqual(k, "raw-f64-struct") ||
-			alEqual(k, "raw-i64-struct")))
+			alEqual(k, "raw-i64-struct") ||
+			alEqual(k, "ext-bytes") ||
+			alEqual(k, "mut-bytes")))
 }
 
 // The value of the first `(attr KEY V)` clause as `(found-p . V)`, with V nil when the key is absent.

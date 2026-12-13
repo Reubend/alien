@@ -1440,8 +1440,14 @@ function xaAirRtEmitTailGuardChkX64Onto(acc: unknown): unknown {
     jmp("rt_err_type"),
     label(".Lrt_tg_s22"),
     cmpRi(11n, 22n),
-    jcc("ne", "rt_err_type"),
+    jcc("ne", ".Lrt_tg_s23"),
     cmpRi(10n, 64n),
+    jcc("e", ".Lrt_tg_ok"),
+    jmp("rt_err_type"),
+    label(".Lrt_tg_s23"),
+    cmpRi(11n, 23n),
+    jcc("ne", "rt_err_type"),
+    cmpRi(10n, 96n),
     jcc("e", ".Lrt_tg_ok"),
     jmp("rt_err_type"),
     label(".Lrt_tg_ok"),
@@ -1453,11 +1459,11 @@ function xaAirRtEmitTailGuardChkX64Onto(acc: unknown): unknown {
  * Emits the x86-64 O(1)-stack return-guard and MV-truncation trampoline (`rt_tail_guard`, `rt_tail_guard_ret`,
  * `rt_tail_guard_chk`) onto an xa-asm accumulator.
  * Entry (via jmp after caller epilogue): rdi..r9 = args 0..5, r10 = clo, r11 = target code addr,
- * rax = guard code (0 = MV truncation only, 1..22 = primitive type guard + MV truncation).
- * Pushes at most one 0-GC-slot frame ([rbp-8] = 0, [rbp-16] = 47-bit exact-order guard state):
- *   bits  2..22: mask_B  (non-fix guards inner to the most recent fix guard)
- *   bit   23   : has_fix (whether code 1 / i64 guard is active)
- *   bits 24..46: mask_A  (non-fix guards outer to the most recent fix guard, shifted by 24)
+ * rax = guard code (0 = MV truncation only, 1..23 = primitive type guard + MV truncation).
+ * Pushes at most one 0-GC-slot frame ([rbp-8] = 0, [rbp-16] = 49-bit exact-order guard state):
+ *   bits  2..23: mask_B  (non-fix guards inner to the most recent fix guard)
+ *   bit   24   : has_fix (whether code 1 / i64 guard is active)
+ *   bits 25..48: mask_A  (non-fix guards outer to the most recent fix guard, shifted by 25)
  */
 export function xaAirRtEmitTailGuardX64Onto(acc: unknown): unknown {
   return xaAsm(
@@ -1476,11 +1482,11 @@ export function xaAirRtEmitTailGuardX64Onto(acc: unknown): unknown {
     jcc("ne", ".Lrt_tg_upd_b"),
     movRm(1n, 4n, 32n),
     movRr(7n, 1n),
-    andRi(7n, 8388604n),
-    shlRi(7n, 24n),
-    andRi(1n, -8388608n),
+    andRi(7n, 16777212n),
+    shlRi(7n, 25n),
+    andRi(1n, -16777216n),
     orRr(1n, 7n),
-    orRi(1n, 8388608n),
+    orRi(1n, 16777216n),
     movMr(4n, 32n, 1n),
     jmp(".Lrt_tg_go"),
     label(".Lrt_tg_upd_b"),
@@ -1500,7 +1506,7 @@ export function xaAirRtEmitTailGuardX64Onto(acc: unknown): unknown {
     jcc("e", ".Lrt_tg_push"),
     cmpRi(0n, 1n),
     jcc("ne", ".Lrt_tg_init_b"),
-    movRi(0n, 8388608n),
+    movRi(0n, 16777216n),
     jmp(".Lrt_tg_push"),
     label(".Lrt_tg_init_b"),
     movRr(1n, 0n),
@@ -1517,16 +1523,16 @@ export function xaAirRtEmitTailGuardX64Onto(acc: unknown): unknown {
     callR(11n),
     label("rt_tail_guard_ret"),
     movRm(11n, 5n, -16n),
-    andRi(11n, 8388604n),
+    andRi(11n, 16777212n),
     call(".Lrt_tg_chk_mask"),
     movRm(11n, 5n, -16n),
-    testRi(11n, 8388608n),
+    testRi(11n, 16777216n),
     jcc("e", ".Lrt_tg_p3"),
     movRi(11n, 1n),
     call("rt_tail_guard_chk"),
     label(".Lrt_tg_p3"),
     movRm(11n, 5n, -16n),
-    shrRi(11n, 24n),
+    shrRi(11n, 25n),
     call(".Lrt_tg_chk_mask"),
     movGsi64(224n, 0n),
     movRr(4n, 5n),

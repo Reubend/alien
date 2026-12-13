@@ -1365,21 +1365,24 @@ xa_air_l_guard_kind_sym(S) ->
                                                     true -> "slice";
                                                     false -> case (Low =:= "strbuf") of
                                                         true -> "strbuf";
-                                                        false -> case ((Low =:= "closure") orelse (Low =:= "fn") orelse (Low =:= "function")) of
-                                                            true -> "closure";
-                                                            false -> case ((Low =:= "f64-vec") orelse
-                                                                (Low =:= "i64-vec") orelse
-                                                                (Low =:= "f32-vec") orelse
-                                                                (Low =:= "i32-vec") orelse
-                                                                (Low =:= "u8-vec") orelse
-                                                                (Low =:= "bigint") orelse
-                                                                (Low =:= "future") orelse
-                                                                (Low =:= "cell") orelse
-                                                                (Low =:= "hnode") orelse
-                                                                (Low =:= "raw-f64-struct") orelse
-                                                                (Low =:= "raw-i64-struct")) of
-                                                                true -> Low;
-                                                                false -> nil
+                                                        false -> case (Low =:= "mut-bytes") of
+                                                            true -> "mut-bytes";
+                                                            false -> case ((Low =:= "closure") orelse (Low =:= "fn") orelse (Low =:= "function")) of
+                                                                true -> "closure";
+                                                                false -> case ((Low =:= "f64-vec") orelse
+                                                                    (Low =:= "i64-vec") orelse
+                                                                    (Low =:= "f32-vec") orelse
+                                                                    (Low =:= "i32-vec") orelse
+                                                                    (Low =:= "u8-vec") orelse
+                                                                    (Low =:= "bigint") orelse
+                                                                    (Low =:= "future") orelse
+                                                                    (Low =:= "cell") orelse
+                                                                    (Low =:= "hnode") orelse
+                                                                    (Low =:= "raw-f64-struct") orelse
+                                                                    (Low =:= "raw-i64-struct")) of
+                                                                    true -> Low;
+                                                                    false -> nil
+                                                                end
                                                             end
                                                         end
                                                     end

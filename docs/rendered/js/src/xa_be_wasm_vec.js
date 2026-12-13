@@ -1185,7 +1185,8 @@ function xaBeWasmCapsAllSubtypes(m) {
   const __th_13 = xaBeWasmMput("has-vec", true, __th_12);
   const __th_14 = xaBeWasmMput("has-big", true, __th_13);
   const __th_15 = xaBeWasmMput("has-pid", true, __th_14);
-  return xaBeWasmMput("has-ext-bytes", true, __th_15);
+  const __th_16 = xaBeWasmMput("has-ext-bytes", true, __th_15);
+  return xaBeWasmMput("has-mut-bytes", true, __th_16);
 }
 
 /** Update capability flags from an immediate `l.alloc` / `l.alloc.fill` header word. */
@@ -1320,13 +1321,14 @@ function xaBeWasmCapsRtName(nm, m) {
     );
     const m10 = (al_truthy(xaBeWasmStrHasP(nm, "slice")) ? mapPut(m9, "has-slice", true) : m9);
     const m10b = (al_truthy(xaBeWasmStrHasP(nm, "ext_bytes")) ? mapPut(m10, "has-ext-bytes", true) : m10);
+    const m10c = (al_truthy(xaBeWasmStrHasP(nm, "mut_bytes")) ? mapPut(m10b, "has-mut-bytes", true) : m10b);
     const m11 = (
       (al_truthy(xaBeWasmStrHasP(nm, "_map")) ||
         al_equal(nm, "rt_b_make_map") ||
         al_truthy(xaBeWasmStrHasP(nm, "parse_lisp")) ||
         al_truthy(xaBeWasmStrHasP(nm, "wire_dec")))
-        ? mapPut(m10b, "has-map", true)
-        : m10b
+        ? mapPut(m10c, "has-map", true)
+        : m10c
     );
     const m12 = (
       (al_truthy(xaBeWasmStrHasP(nm, "_vec")) ||
@@ -1565,7 +1567,7 @@ function xaBeWasmCapsExpParams(ps, m) {
     return m;
   } else {
     const ty = al_str(tail(head(ps)));
-    const m1 = ((al_equal(ty, "f64") || al_equal(ty, "f32")) ? mapPut(mapPut(m, "has-f64", true), "uses-heap", true) : ((al_equal(ty, "i64") || al_equal(ty, "u64") || al_equal(ty, "int")) ? mapPut(mapPut(m, "has-big", true), "uses-heap", true) : ((al_equal(ty, "c-str") || al_equal(ty, "c-bytes")) ? mapPut(m, "uses-heap", true) : (al_equal(ty, "c-mut-bytes") ? mapPut(mapPut(m, "uses-heap", true), "uses-ffi-cleanup", true) : m))));
+    const m1 = ((al_equal(ty, "f64") || al_equal(ty, "f32")) ? mapPut(mapPut(m, "has-f64", true), "uses-heap", true) : ((al_equal(ty, "i64") || al_equal(ty, "u64") || al_equal(ty, "int")) ? mapPut(mapPut(m, "has-big", true), "uses-heap", true) : ((al_equal(ty, "c-str") || al_equal(ty, "c-bytes")) ? mapPut(m, "uses-heap", true) : (al_equal(ty, "c-mut-bytes") ? mapPut(mapPut(mapPut(m, "uses-heap", true), "uses-ffi-cleanup", true), "has-mut-bytes", true) : m))));
     return xaBeWasmCapsExpParams(tail(ps), m1);
   }
 }

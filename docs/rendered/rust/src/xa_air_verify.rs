@@ -4728,7 +4728,16 @@ pub fn xa_air_v_ret_guard_kind_valid_p(k: Val) -> Val {
                                                                                 (k == "u8-vec") ||
                                                                                 (
                                                                                     (k == "number") ||
-                                                                                    ((k == "bigint") || ((k == "future") || ((k == "raw-f64-struct") || (k == "raw-i64-struct"))))
+                                                                                    (
+                                                                                        (k == "bigint") ||
+                                                                                        (
+                                                                                            (k == "future") ||
+                                                                                            (
+                                                                                                (k == "raw-f64-struct") ||
+                                                                                                ((k == "raw-i64-struct") || ((k == "ext-bytes") || (k == "mut-bytes")))
+                                                                                            )
+                                                                                        )
+                                                                                    )
                                                                                 )
                                                                             )
                                                                         )

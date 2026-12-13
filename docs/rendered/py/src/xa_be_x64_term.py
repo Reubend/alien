@@ -459,7 +459,7 @@ def xa_be_x64_emit_mv_fwd_epilogue(fr, st):
     __th_9 = xa_be_x64_emit_epilogue(fr, __th_8)
     return xa_be_x64_emit([21], __th_9)
 
-# Map an AIR tailcall `(attr ret-guard <kind>)` attribute to its x86-64 `rt_tail_guard` descriptor code (0..21), or nil.
+# Map an AIR tailcall `(attr ret-guard <kind>)` attribute to its x86-64 `rt_tail_guard` descriptor code (0..23), or nil.
 def xa_be_x64_retguard_code(attrs):
     a = xa_air_v_get_attr(attrs, "ret-guard")
     if (a is None):
@@ -512,6 +512,8 @@ def xa_be_x64_retguard_code(attrs):
                 return 21
             case "ext-bytes":
                 return 22
+            case "mut-bytes":
+                return 23
             case _:
                 return None
 

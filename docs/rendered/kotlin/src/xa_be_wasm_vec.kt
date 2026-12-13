@@ -1258,7 +1258,8 @@ private fun xaBeWasmCapsAllSubtypes(m: Any?): Any? {
     val __th_13 = xaBeWasmMput("has-vec", true, __th_12)
     val __th_14 = xaBeWasmMput("has-big", true, __th_13)
     val __th_15 = xaBeWasmMput("has-pid", true, __th_14)
-    return xaBeWasmMput("has-ext-bytes", true, __th_15)
+    val __th_16 = xaBeWasmMput("has-ext-bytes", true, __th_15)
+    return xaBeWasmMput("has-mut-bytes", true, __th_16)
 }
 
 // Update capability flags from an immediate `l.alloc` / `l.alloc.fill` header word.
@@ -1416,14 +1417,15 @@ private fun xaBeWasmCapsRtName(nm: Any?, m: Any?): Any? {
         }
         val m10 = if ((xaBeWasmStrHasP(nm, "slice")) != null) (m9 + ("has-slice" to true)) else m9
         val m10b = if ((xaBeWasmStrHasP(nm, "ext_bytes")) != null) (m10 + ("has-ext-bytes" to true)) else m10
+        val m10c = if ((xaBeWasmStrHasP(nm, "mut_bytes")) != null) (m10b + ("has-mut-bytes" to true)) else m10b
         val m11 = run {
             if ((xaBeWasmStrHasP(nm, "_map")) != null ||
                 nm == "rt_b_make_map" ||
                 (xaBeWasmStrHasP(nm, "parse_lisp")) != null ||
                 (xaBeWasmStrHasP(nm, "wire_dec")) != null) {
-                (m10b + ("has-map" to true))
+                (m10c + ("has-map" to true))
             } else {
-                m10b
+                m10c
             }
         }
         val m12 = run {
@@ -1733,7 +1735,7 @@ private fun xaBeWasmCapsExpParams(ps: Any?, m: Any?): Any? {
                     (m + ("uses-heap" to true))
                 }
                 ty == "c-mut-bytes" -> {
-                    ((m + ("uses-heap" to true)) + ("uses-ffi-cleanup" to true))
+                    (((m + ("uses-heap" to true)) + ("uses-ffi-cleanup" to true)) + ("has-mut-bytes" to true))
                 }
                 else -> {
                     m

@@ -4749,7 +4749,9 @@ template <typename K = AlVal, typename A = AlVal, typename V = AlVal>
       al_equal(k, "bigint") ||
       al_equal(k, "future") ||
       al_equal(k, "raw-f64-struct") ||
-      al_equal(k, "raw-i64-struct")));
+      al_equal(k, "raw-i64-struct") ||
+      al_equal(k, "ext-bytes") ||
+      al_equal(k, "mut-bytes")));
 }
 
 /// The value of the first `(attr KEY V)` clause as `(found-p . V)`, with V nil when the key is absent.

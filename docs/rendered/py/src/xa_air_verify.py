@@ -4381,7 +4381,13 @@ def xa_air_v_ret_guard_kind_valid_p(k):
                                                                                     al_equal(k, "number") or
                                                                                     (
                                                                                         al_equal(k, "bigint") or
-                                                                                        (al_equal(k, "future") or (al_equal(k, "raw-f64-struct") or al_equal(k, "raw-i64-struct")))
+                                                                                        (
+                                                                                            al_equal(k, "future") or
+                                                                                            (
+                                                                                                al_equal(k, "raw-f64-struct") or
+                                                                                                (al_equal(k, "raw-i64-struct") or (al_equal(k, "ext-bytes") or al_equal(k, "mut-bytes")))
+                                                                                            )
+                                                                                        )
                                                                                     )
                                                                                 )
                                                                             )

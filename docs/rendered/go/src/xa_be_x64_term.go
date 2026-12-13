@@ -726,7 +726,7 @@ func xaBeX64EmitMvFwdEpilogue(fr any, st any) any {
 	return xaBeX64Emit([]any{21}, __th_9)
 }
 
-// Map an AIR tailcall `(attr ret-guard <kind>)` attribute to its x86-64 `rt_tail_guard` descriptor code (0..21), or nil.
+// Map an AIR tailcall `(attr ret-guard <kind>)` attribute to its x86-64 `rt_tail_guard` descriptor code (0..23), or nil.
 func xaBeX64RetguardCode(attrs any) any {
 	a := xaAirVGetAttr(attrs, "ret-guard")
 	if (a == nil) {
@@ -780,6 +780,8 @@ func xaBeX64RetguardCode(attrs any) any {
 			return 21
 		case "ext-bytes":
 			return 22
+		case "mut-bytes":
+			return 23
 		default:
 			return nil
 		}

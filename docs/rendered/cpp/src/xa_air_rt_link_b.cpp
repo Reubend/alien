@@ -1717,8 +1717,14 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     jmp("rt_err_type"),
     label(".Lrt_tg_s22"),
     cmp_ri(int64_t{11}, int64_t{22}),
-    jcc("ne", "rt_err_type"),
+    jcc("ne", ".Lrt_tg_s23"),
     cmp_ri(int64_t{10}, int64_t{64}),
+    jcc("e", ".Lrt_tg_ok"),
+    jmp("rt_err_type"),
+    label(".Lrt_tg_s23"),
+    cmp_ri(int64_t{11}, int64_t{23}),
+    jcc("ne", "rt_err_type"),
+    cmp_ri(int64_t{10}, int64_t{96}),
     jcc("e", ".Lrt_tg_ok"),
     jmp("rt_err_type"),
     label(".Lrt_tg_ok"),
@@ -1729,11 +1735,11 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 /// Emits the x86-64 O(1)-stack return-guard and MV-truncation trampoline (`rt_tail_guard`, `rt_tail_guard_ret`,
 /// `rt_tail_guard_chk`) onto an xa-asm accumulator.
 /// Entry (via jmp after caller epilogue): rdi..r9 = args 0..5, r10 = clo, r11 = target code addr,
-/// rax = guard code (0 = MV truncation only, 1..22 = primitive type guard + MV truncation).
-/// Pushes at most one 0-GC-slot frame ([rbp-8] = 0, [rbp-16] = 47-bit exact-order guard state):
-///   bits  2..22: mask_B  (non-fix guards inner to the most recent fix guard)
-///   bit   23   : has_fix (whether code 1 / i64 guard is active)
-///   bits 24..46: mask_A  (non-fix guards outer to the most recent fix guard, shifted by 24)
+/// rax = guard code (0 = MV truncation only, 1..23 = primitive type guard + MV truncation).
+/// Pushes at most one 0-GC-slot frame ([rbp-8] = 0, [rbp-16] = 49-bit exact-order guard state):
+///   bits  2..23: mask_B  (non-fix guards inner to the most recent fix guard)
+///   bit   24   : has_fix (whether code 1 / i64 guard is active)
+///   bits 25..48: mask_A  (non-fix guards outer to the most recent fix guard, shifted by 25)
 [[nodiscard]] AlVal xa_air_rt_emit_tail_guard_x64_onto(auto acc) {
   return xa_asm(
     acc,
@@ -1751,11 +1757,11 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     jcc("ne", ".Lrt_tg_upd_b"),
     mov_rm(int64_t{1}, int64_t{4}, int64_t{32}),
     mov_rr(int64_t{7}, int64_t{1}),
-    and_ri(int64_t{7}, int64_t{8388604}),
-    shl_ri(int64_t{7}, int64_t{24}),
-    and_ri(int64_t{1}, int64_t{-8388608}),
+    and_ri(int64_t{7}, int64_t{16777212}),
+    shl_ri(int64_t{7}, int64_t{25}),
+    and_ri(int64_t{1}, int64_t{-16777216}),
     or_rr(int64_t{1}, int64_t{7}),
-    or_ri(int64_t{1}, int64_t{8388608}),
+    or_ri(int64_t{1}, int64_t{16777216}),
     mov_mr(int64_t{4}, int64_t{32}, int64_t{1}),
     jmp(".Lrt_tg_go"),
     label(".Lrt_tg_upd_b"),
@@ -1775,7 +1781,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     jcc("e", ".Lrt_tg_push"),
     cmp_ri(int64_t{0}, int64_t{1}),
     jcc("ne", ".Lrt_tg_init_b"),
-    mov_ri(int64_t{0}, int64_t{8388608}),
+    mov_ri(int64_t{0}, int64_t{16777216}),
     jmp(".Lrt_tg_push"),
     label(".Lrt_tg_init_b"),
     mov_rr(int64_t{1}, int64_t{0}),
@@ -1792,16 +1798,16 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     call_r(int64_t{11}),
     label("rt_tail_guard_ret"),
     mov_rm(int64_t{11}, int64_t{5}, int64_t{-16}),
-    and_ri(int64_t{11}, int64_t{8388604}),
+    and_ri(int64_t{11}, int64_t{16777212}),
     call(".Lrt_tg_chk_mask"),
     mov_rm(int64_t{11}, int64_t{5}, int64_t{-16}),
-    test_ri(int64_t{11}, int64_t{8388608}),
+    test_ri(int64_t{11}, int64_t{16777216}),
     jcc("e", ".Lrt_tg_p3"),
     mov_ri(int64_t{11}, int64_t{1}),
     call("rt_tail_guard_chk"),
     label(".Lrt_tg_p3"),
     mov_rm(int64_t{11}, int64_t{5}, int64_t{-16}),
-    shr_ri(int64_t{11}, int64_t{24}),
+    shr_ri(int64_t{11}, int64_t{25}),
     call(".Lrt_tg_chk_mask"),
     mov_gsi64(int64_t{224}, int64_t{0}),
     mov_rr(int64_t{4}, int64_t{5}),

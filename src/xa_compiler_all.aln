@@ -24011,7 +24011,8 @@
            (equal k "map") (equal k "closure") (equal k "slice") (equal k "strbuf") (equal k "pid")
            (equal k "i64-vec") (equal k "f64-vec") (equal k "f32-vec") (equal k "i32-vec")
            (equal k "u8-vec") (equal k "number") (equal k "bigint") (equal k "future")
-           (equal k "raw-f64-struct") (equal k "raw-i64-struct"))))
+           (equal k "raw-f64-struct") (equal k "raw-i64-struct")
+           (equal k "ext-bytes") (equal k "mut-bytes"))))
 
 ;; Verifies that a `tailcall.rt` target with `(attr ret-guard ...)` returns tagged `val` results.
 (def xa-air-v-rt-returns-val-p (cname fn-map)
@@ -28512,6 +28513,7 @@
       ((equal low "pid") "pid")
       ((equal low "slice") "slice")
       ((equal low "strbuf") "strbuf")
+      ((equal low "mut-bytes") "mut-bytes")
       ((or (equal low "closure") (equal low "fn") (equal low "function")) "closure")
       ((or (equal low "f64-vec") (equal low "i64-vec") (equal low "f32-vec")
            (equal low "i32-vec") (equal low "u8-vec") (equal low "bigint")
@@ -69286,18 +69288,20 @@
     (label ".Lrt_tg_s21")
     (cmp-ri 11 21) (jcc "ne" ".Lrt_tg_s22") (cmp-ri 10 152) (jcc "e" ".Lrt_tg_ok") (jmp "rt_err_type")
     (label ".Lrt_tg_s22")
-    (cmp-ri 11 22) (jcc "ne" "rt_err_type") (cmp-ri 10 64) (jcc "e" ".Lrt_tg_ok") (jmp "rt_err_type")
+    (cmp-ri 11 22) (jcc "ne" ".Lrt_tg_s23") (cmp-ri 10 64) (jcc "e" ".Lrt_tg_ok") (jmp "rt_err_type")
+    (label ".Lrt_tg_s23")
+    (cmp-ri 11 23) (jcc "ne" "rt_err_type") (cmp-ri 10 96) (jcc "e" ".Lrt_tg_ok") (jmp "rt_err_type")
     (label ".Lrt_tg_ok")
     (ret)))
 
 ;; Emits the x86-64 O(1)-stack return-guard and MV-truncation trampoline (`rt_tail_guard`, `rt_tail_guard_ret`,
 ;; `rt_tail_guard_chk`) onto an xa-asm accumulator.
 ;; Entry (via jmp after caller epilogue): rdi..r9 = args 0..5, r10 = clo, r11 = target code addr,
-;; rax = guard code (0 = MV truncation only, 1..22 = primitive type guard + MV truncation).
-;; Pushes at most one 0-GC-slot frame ([rbp-8] = 0, [rbp-16] = 47-bit exact-order guard state):
-;;   bits  2..22: mask_B  (non-fix guards inner to the most recent fix guard)
-;;   bit   23   : has_fix (whether code 1 / i64 guard is active)
-;;   bits 24..46: mask_A  (non-fix guards outer to the most recent fix guard, shifted by 24)
+;; rax = guard code (0 = MV truncation only, 1..23 = primitive type guard + MV truncation).
+;; Pushes at most one 0-GC-slot frame ([rbp-8] = 0, [rbp-16] = 49-bit exact-order guard state):
+;;   bits  2..23: mask_B  (non-fix guards inner to the most recent fix guard)
+;;   bit   24   : has_fix (whether code 1 / i64 guard is active)
+;;   bits 25..48: mask_A  (non-fix guards outer to the most recent fix guard, shifted by 25)
 (def xa-air-rt-emit-tail-guard-x64-onto (acc)
   (xa-asm acc
     (label "rt_tail_guard")
@@ -69314,11 +69318,11 @@
     (jcc "ne" ".Lrt_tg_upd_b")
     (mov-rm 1 4 32)
     (mov-rr 7 1)
-    (and-ri 7 8388604)
-    (shl-ri 7 24)
-    (and-ri 1 -8388608)
+    (and-ri 7 16777212)
+    (shl-ri 7 25)
+    (and-ri 1 -16777216)
     (or-rr 1 7)
-    (or-ri 1 8388608)
+    (or-ri 1 16777216)
     (mov-mr 4 32 1)
     (jmp ".Lrt_tg_go")
     (label ".Lrt_tg_upd_b")
@@ -69338,7 +69342,7 @@
     (jcc "e" ".Lrt_tg_push")
     (cmp-ri 0 1)
     (jcc "ne" ".Lrt_tg_init_b")
-    (mov-ri 0 8388608)
+    (mov-ri 0 16777216)
     (jmp ".Lrt_tg_push")
     (label ".Lrt_tg_init_b")
     (mov-rr 1 0)
@@ -69355,16 +69359,16 @@
     (call-r 11)
     (label "rt_tail_guard_ret")
     (mov-rm 11 5 -16)
-    (and-ri 11 8388604)
+    (and-ri 11 16777212)
     (call ".Lrt_tg_chk_mask")
     (mov-rm 11 5 -16)
-    (test-ri 11 8388608)
+    (test-ri 11 16777216)
     (jcc "e" ".Lrt_tg_p3")
     (mov-ri 11 1)
     (call "rt_tail_guard_chk")
     (label ".Lrt_tg_p3")
     (mov-rm 11 5 -16)
-    (shr-ri 11 24)
+    (shr-ri 11 25)
     (call ".Lrt_tg_chk_mask")
     (mov-gsi64 224 0)
     (mov-rr 4 5)
@@ -222542,7 +222546,7 @@ oH U2 ^ !oH0 xA8w
       (xa-be-x64-emit-epilogue fr)
       (xa-be-x64-emit (list 21)))))
 
-;; Map an AIR tailcall `(attr ret-guard <kind>)` attribute to its x86-64 `rt_tail_guard` descriptor code (0..21), or nil.
+;; Map an AIR tailcall `(attr ret-guard <kind>)` attribute to its x86-64 `rt_tail_guard` descriptor code (0..23), or nil.
 (def xa-be-x64-retguard-code (attrs)
   (let ((a (xa-air-v-get-attr attrs "ret-guard")))
     (if (null a)
@@ -222552,7 +222556,7 @@ oH U2 ^ !oH0 xA8w
         ("pair" 5) ("list" 6) ("vec" 7) ("map" 8) (("closure" "clo" "fn") 9)
         ("slice" 10) ("pid" 11) ("i64-vec" 12) ("f64-vec" 13) ("f32-vec" 14)
         ("i32-vec" 15) ("u8-vec" 16) ("number" 17) ("bigint" 18) ("future" 19)
-        ("raw-f64-struct" 20) ("raw-i64-struct" 21) ("ext-bytes" 22) (else nil)))))
+        ("raw-f64-struct" 20) ("raw-i64-struct" 21) ("ext-bytes" 22) ("mut-bytes" 23) (else nil)))))
 
 ;; Lower tailcall.clo: inline tag-4/arity check + true tail jump (or rt_tail_guard) for matching closures,
 ;; falling back to GC-staged rt_call_clo + MV-forwarding or ret-guard epilogue for variadic or mismatched calls.
@@ -290958,6 +290962,7 @@ oH U2 ^ !oH0 xA8w
           ((equal k "raw-f64-struct") 20)
           ((equal k "raw-i64-struct") 21)
           ((equal k "ext-bytes") 22)
+          ((equal k "mut-bytes") 23)
           (t nil))))))
 
 ;; Lower `tailcall.clo`: inline tag-4/arity check + true tail `br x16` (or `rt_tail_guard`) for matching closures,
@@ -303730,25 +303735,25 @@ oH U2 ^ !oH0 xA8w
     (list 'cbz 11 ".La_tg_go")
     (list 'cmp-i 11 1)
     (list 'bcond "ne" ".La_tg_upd_b")
-    ;; code == 1 ("fix"): A |= B, B = 0, has_fix = 1
+    ;; code == 1 ("fix"): A |= B, B = 0, has_fix = 1 (bits 2..23 = mask_B, bit 24 = has_fix, bits 25..48 = mask_A)
     (list 'ldur-x 14 29 -16)
     (list 'movz 15 65532 0)
-    (list 'movk 15 127 1)
+    (list 'movk 15 255 1)
     (list 'and-r 13 14 15)
-    (list 'ubfm 13 13 40 39)
-    (list 'ubfm 14 14 23 63)
-    (list 'ubfm 14 14 41 40)
+    (list 'ubfm 13 13 39 38)
+    (list 'ubfm 14 14 24 63)
+    (list 'ubfm 14 14 40 39)
     (list 'orr-r 14 14 13)
-    (list 'movz 15 128 1)
+    (list 'movz 15 256 1)
     (list 'orr-r 14 14 15)
     (list 'stur-x 14 29 -16)
     (list 'b ".La_tg_go")
     (list 'lbl ".La_tg_upd_b")))
 
-;; Part 2 of 5 of the `xa-be-a64-tramp-core-ir` instruction list (concatenated in order), starting at: code in 2..22: set bit `code` in mask_B.
+;; Part 2 of 5 of the `xa-be-a64-tramp-core-ir` instruction list (concatenated in order), starting at: code in 2..23: set bit `code` in mask_B.
 (def- xa-be-a64-tramp-core-ir-p2 ()
   (list
-    ;; code in 2..22: set bit `code` in mask_B
+    ;; code in 2..23: set bit `code` in mask_B
     (list 'movz 13 1 0)
     (list 'lslv 13 13 11)
     (list 'ldur-x 14 29 -16)
@@ -303760,7 +303765,7 @@ oH U2 ^ !oH0 xA8w
     (list 'cbz 11 ".La_tg_push")
     (list 'cmp-i 11 1)
     (list 'bcond "ne" ".La_tg_init_b")
-    (list 'movz 11 128 1)
+    (list 'movz 11 256 1)
     (list 'b ".La_tg_push")
     (list 'lbl ".La_tg_init_b")
     (list 'movz 13 1 0)
@@ -303774,10 +303779,10 @@ oH U2 ^ !oH0 xA8w
     (list 'stur-x 11 29 -16)
     (list 'blr 10)
     (list 'lbl "rt_tail_guard_ret")
-    ;; Phase 1: check mask_B (bits 2..22); rt_tail_guard_chk preserves x0, x11..x15!
+    ;; Phase 1: check mask_B (bits 2..23); rt_tail_guard_chk preserves x0, x11..x15!
     (list 'ldur-x 14 29 -16)
     (list 'movz 15 65532 0)
-    (list 'movk 15 127 1)
+    (list 'movk 15 255 1)
     (list 'and-r 12 14 15)
     (list 'movz 11 0 0)
     (list 'lbl ".La_tg_p1_lp")
@@ -303788,14 +303793,14 @@ oH U2 ^ !oH0 xA8w
     (list 'ubfm 12 12 1 63)
     (list 'add-i 11 11 1)
     (list 'b ".La_tg_p1_lp")
-    ;; Phase 2: check has_fix (bit 23)
+    ;; Phase 2: check has_fix (bit 24)
     (list 'lbl ".La_tg_p2")
-    (list 'tbz 14 23 ".La_tg_p3")
+    (list 'tbz 14 24 ".La_tg_p3")
     (list 'movz 11 1 0)
     (list 'bl "rt_tail_guard_chk")
-    ;; Phase 3: check mask_A (bits 24..46 -> lsr 24)
+    ;; Phase 3: check mask_A (bits 25..48 -> lsr 25)
     (list 'lbl ".La_tg_p3")
-    (list 'ubfm 12 14 24 63)
+    (list 'ubfm 12 14 25 63)
     (list 'movz 11 0 0)
     (list 'lbl ".La_tg_p3_lp")
     (list 'cbz 12 ".La_tg_done")
@@ -303902,7 +303907,9 @@ oH U2 ^ !oH0 xA8w
     (list 'lbl ".La_tg_s21")
     (list 'cmp-i 11 21) (list 'bcond "ne" ".La_tg_s22") (list 'cmp-i 17 152) (list 'bcond "eq" ".La_tg_ok") (list 'b "rt_err_type")
     (list 'lbl ".La_tg_s22")
-    (list 'cmp-i 11 22) (list 'bcond "ne" "rt_err_type") (list 'cmp-i 17 64) (list 'bcond "eq" ".La_tg_ok") (list 'b "rt_err_type")
+    (list 'cmp-i 11 22) (list 'bcond "ne" ".La_tg_s23") (list 'cmp-i 17 64) (list 'bcond "eq" ".La_tg_ok") (list 'b "rt_err_type")
+    (list 'lbl ".La_tg_s23")
+    (list 'cmp-i 11 23) (list 'bcond "ne" "rt_err_type") (list 'cmp-i 17 96) (list 'bcond "eq" ".La_tg_ok") (list 'b "rt_err_type")
     (list 'lbl ".La_tg_ok")
     (list 'ret)
     ;; Vector closure trampoline: rt_call_clo_vec(x0=clo, x1=args_vec) -> x0=val
@@ -326705,7 +326712,8 @@ oH U2 ^ !oH0 xA8w
     (xa-be-wasm-mput "uses-heap" t) (xa-be-wasm-mput "has-f64" t) (xa-be-wasm-mput "has-f32v" t) (xa-be-wasm-mput "has-f64v" t)
     (xa-be-wasm-mput "has-i32v" t) (xa-be-wasm-mput "has-i64v" t) (xa-be-wasm-mput "has-u8v" t) (xa-be-wasm-mput "has-f64s" t)
     (xa-be-wasm-mput "has-i64s" t) (xa-be-wasm-mput "has-slice" t) (xa-be-wasm-mput "has-map" t) (xa-be-wasm-mput "has-vec" t)
-    (xa-be-wasm-mput "has-big" t) (xa-be-wasm-mput "has-pid" t) (xa-be-wasm-mput "has-ext-bytes" t)))
+    (xa-be-wasm-mput "has-big" t) (xa-be-wasm-mput "has-pid" t)
+    (xa-be-wasm-mput "has-ext-bytes" t) (xa-be-wasm-mput "has-mut-bytes" t)))
 
 ;; Update capability flags from an immediate `l.alloc` / `l.alloc.fill` header word.
 (def- xa-be-wasm-caps-alloc-hdr (op-h m)
@@ -326762,9 +326770,10 @@ oH U2 ^ !oH0 xA8w
                  (put m8 "has-u8v" t) m8))
            (m10 (if (xa-be-wasm-str-has-p nm "slice") (put m9 "has-slice" t) m9))
            (m10b (if (xa-be-wasm-str-has-p nm "ext_bytes") (put m10 "has-ext-bytes" t) m10))
+           (m10c (if (xa-be-wasm-str-has-p nm "mut_bytes") (put m10b "has-mut-bytes" t) m10b))
            (m11 (if (or (xa-be-wasm-str-has-p nm "_map") (equal nm "rt_b_make_map")
                         (xa-be-wasm-str-has-p nm "parse_lisp") (xa-be-wasm-str-has-p nm "wire_dec"))
-                  (put m10b "has-map" t) m10b))
+                  (put m10c "has-map" t) m10c))
            (m12 (if (or (xa-be-wasm-str-has-p nm "_vec") (xa-be-wasm-str-has-p nm "vecx")
                         (xa-be-wasm-str-has-p nm "parse_lisp") (xa-be-wasm-str-has-p nm "wire_dec"))
                   (put m11 "has-vec" t) m11))
@@ -326914,7 +326923,8 @@ oH U2 ^ !oH0 xA8w
                  ((or (equal ty "f64") (equal ty "f32")) (put (put m "has-f64" t) "uses-heap" t))
                  ((or (equal ty "i64") (equal ty "u64") (equal ty "int")) (put (put m "has-big" t) "uses-heap" t))
                  ((or (equal ty "c-str") (equal ty "c-bytes")) (put m "uses-heap" t))
-                 ((equal ty "c-mut-bytes") (put (put m "uses-heap" t) "uses-ffi-cleanup" t))
+                 ((equal ty "c-mut-bytes")
+                  (put (put (put m "uses-heap" t) "uses-ffi-cleanup" t) "has-mut-bytes" t))
                  (t m))))
       (xa-be-wasm-caps-exp-params (cdr ps) m1))))
 
@@ -331652,6 +331662,7 @@ oH U2 ^ !oH0 xA8w
                               (s2 val (call "rt_str_append2" s1 (data "rt_d_fmt_dotch"))) (s3 val (call "rt_str_append2" s2 ls)))
                          (tailcall "rt_str_append2" s3 (data "rt_d_fmt_gt")))) noop))
          (eb-arm (xa-be-wasm-diet-fmt-tag-arm caps "has-ext-bytes" 64 "rt_d_fmt_eb_pfx" 24))
+         (mb-arm (if (get caps "has-mut-bytes") '(if (== sub 96) (ret (data "rt_d_fmt_mb"))) noop))
          (vec-arm (if (get caps "has-vec")
                     '(if (== sub 104)
                        (let ((n i64 (load i64 (i64->ptr op_i) 8)) (rchunks val (call "rt_b_cons" (data "rt_d_vec_open") (nil))) (tot i64 2) (i i64 0))
@@ -331683,7 +331694,7 @@ oH U2 ^ !oH0 xA8w
         (list 'if '(== tg 5)
           (list 'let* '((op_i i64 (- w 5)) (hdr i64 (load i64 (i64->ptr op_i) 0)) (sub i64 (and hdr 248)))
             f64-arm slc-arm map-arm i64v-arm f64v-arm f32v-arm i32v-arm u8v-arm
-            '(if (== sub 176) (ret (data "rt_d_fmt_fut"))) eb-arm pid-arm vec-arm raws-arm))
+            '(if (== sub 176) (ret (data "rt_d_fmt_fut"))) eb-arm mb-arm pid-arm vec-arm raws-arm))
         '(ret (data "rt_d_obj_str"))))))
 
 ;; Build one zero-float stub routine `(a val) (b val) -> val` raising `rt_err_not_num`.

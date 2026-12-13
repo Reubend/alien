@@ -464,6 +464,8 @@ def xa_be_a64_retguard_code(attrs):
             return 21
         elif al_equal(k, "ext-bytes"):
             return 22
+        elif al_equal(k, "mut-bytes"):
+            return 23
         else:
             return None
 

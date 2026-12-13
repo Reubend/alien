@@ -2175,6 +2175,7 @@ private func xaBeWasmDietFmtInnerRoutine(_ caps: Any?, _ rtSet: Any?) -> Any? {
         }
     }())
     let ebArm = xaBeWasmDietFmtTagArm(caps, "has-ext-bytes", 64, "rt_d_fmt_eb_pfx", 24)
+    let mbArm = (caps["has-mut-bytes"] != nil ? ["if", ["==", "sub", 96], ["ret", ["data", "rt_d_fmt_mb"]]] : noop)
     let vecArm = ({
         if caps["has-vec"] != nil {
             return [
@@ -2320,6 +2321,7 @@ private func xaBeWasmDietFmtInnerRoutine(_ caps: Any?, _ rtSet: Any?) -> Any? {
                     u8vArm,
                     ["if", ["==", "sub", 176], ["ret", ["data", "rt_d_fmt_fut"]]],
                     ebArm,
+                    mbArm,
                     pidArm,
                     vecArm,
                     rawsArm

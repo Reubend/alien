@@ -4164,7 +4164,9 @@ xav_air_ret_guard_kind_p(K) ->
             (K =:= "bigint") orelse
             (K =:= "future") orelse
             (K =:= "raw-f64-struct") orelse
-            (K =:= "raw-i64-struct"))).
+            (K =:= "raw-i64-struct") orelse
+            (K =:= "ext-bytes") orelse
+            (K =:= "mut-bytes"))).
 
 %% The value of the first `(attr KEY V)` clause as `(found-p . V)`, with V nil when the key is absent.
 % -spec xav_air_clause_attr(any(), string()) -> {boolean(), any()}.

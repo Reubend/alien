@@ -2846,6 +2846,7 @@ private fun xaBeWasmDietFmtInnerRoutine(caps: Any?, rtSet: Any?): Any? {
         }
     }
     val ebArm = xaBeWasmDietFmtTagArm(caps, "has-ext-bytes", 64L, "rt_d_fmt_eb_pfx", 24L)
+    val mbArm = if (caps["has-mut-bytes"] != null) listOf("if", listOf("==", "sub", 96L), listOf("ret", listOf("data", "rt_d_fmt_mb"))) else noop
     val vecArm = run {
         if (caps["has-vec"] != null) {
             listOf(
@@ -3042,6 +3043,7 @@ private fun xaBeWasmDietFmtInnerRoutine(caps: Any?, rtSet: Any?): Any? {
                     u8vArm,
                     listOf("if", listOf("==", "sub", 176L), listOf("ret", listOf("data", "rt_d_fmt_fut"))),
                     ebArm,
+                    mbArm,
                     pidArm,
                     vecArm,
                     rawsArm

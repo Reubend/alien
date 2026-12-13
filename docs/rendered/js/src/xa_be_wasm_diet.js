@@ -3065,6 +3065,11 @@ function xaBeWasmDietFmtInnerRoutine(caps, rtSet) {
       : noop
   );
   const ebArm = xaBeWasmDietFmtTagArm(caps, "has-ext-bytes", 64n, "rt_d_fmt_eb_pfx", 24n);
+  const mbArm = (
+    al_truthy((caps.get("has-mut-bytes") ?? null))
+      ? [sym("if"), [sym("=="), sym("sub"), 96n], [sym("ret"), [sym("data"), "rt_d_fmt_mb"]]]
+      : noop
+  );
   const vecArm = (
     al_truthy((caps.get("has-vec") ?? null))
       ? [
@@ -3263,6 +3268,7 @@ function xaBeWasmDietFmtInnerRoutine(caps, rtSet) {
           u8vArm,
           [sym("if"), [sym("=="), sym("sub"), 176n], [sym("ret"), [sym("data"), "rt_d_fmt_fut"]]],
           ebArm,
+          mbArm,
           pidArm,
           vecArm,
           rawsArm

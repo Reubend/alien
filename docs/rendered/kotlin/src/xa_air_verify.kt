@@ -3868,7 +3868,9 @@ fun xaAirVRetGuardKindValidP(k: Any?): Any? {
             k == "bigint" ||
             k == "future" ||
             k == "raw-f64-struct" ||
-            k == "raw-i64-struct"))
+            k == "raw-i64-struct" ||
+            k == "ext-bytes" ||
+            k == "mut-bytes"))
 }
 
 // Verifies that a `tailcall.rt` target with `(attr ret-guard ...)` returns tagged `val` results.

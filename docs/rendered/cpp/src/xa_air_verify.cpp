@@ -5514,7 +5514,9 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       al_equal(k, "bigint") ||
       al_equal(k, "future") ||
       al_equal(k, "raw-f64-struct") ||
-      al_equal(k, "raw-i64-struct")));
+      al_equal(k, "raw-i64-struct") ||
+      al_equal(k, "ext-bytes") ||
+      al_equal(k, "mut-bytes")));
 }
 
 /// Verifies that a `tailcall.rt` target with `(attr ret-guard ...)` returns tagged `val` results.

@@ -2959,6 +2959,11 @@ def xa_be_wasm_diet_fmt_inner_routine(caps, rt_set):
         else noop
     )
     eb_arm = xa_be_wasm_diet_fmt_tag_arm(caps, "has-ext-bytes", 64, "rt_d_fmt_eb_pfx", 24)
+    mb_arm = (
+        [sym("if"), [sym("=="), sym("sub"), 96], [sym("ret"), [sym("data"), "rt_d_fmt_mb"]]]
+        if al_truthy(caps.get("has-mut-bytes"))
+        else noop
+    )
     vec_arm = (
         [
             sym("if"),
@@ -3157,6 +3162,7 @@ def xa_be_wasm_diet_fmt_inner_routine(caps, rt_set):
                     u8v_arm,
                     [sym("if"), [sym("=="), sym("sub"), 176], [sym("ret"), [sym("data"), "rt_d_fmt_fut"]]],
                     eb_arm,
+                    mb_arm,
                     pid_arm,
                     vec_arm,
                     raws_arm

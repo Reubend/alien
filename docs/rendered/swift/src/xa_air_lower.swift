@@ -1511,6 +1511,8 @@ func xaAirLGuardKindSym(_ s: Any?) -> Any? {
         return "slice"
     } else if low == "strbuf" {
         return "strbuf"
+    } else if low == "mut-bytes" {
+        return "mut-bytes"
     } else if (low == "closure" || low == "fn" || low == "function") {
         return "closure"
     } else if (low == "f64-vec" ||

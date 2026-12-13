@@ -1383,6 +1383,8 @@ def xa_air_l_guard_kind_sym(s):
         return "slice"
     elif al_equal(low, "strbuf"):
         return "strbuf"
+    elif al_equal(low, "mut-bytes"):
+        return "mut-bytes"
     elif (al_equal(low, "closure") or al_equal(low, "fn") or al_equal(low, "function")):
         return "closure"
     elif (al_equal(low, "f64-vec") or

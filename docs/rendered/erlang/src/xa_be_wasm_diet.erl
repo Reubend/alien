@@ -1948,6 +1948,10 @@ xa_be_wasm_diet_fmt_inner_routine(Caps, RtSet) ->
         false -> Noop
     end,
     EbArm = xa_be_wasm_diet_fmt_tag_arm(Caps, "has-ext-bytes", 64, "rt_d_fmt_eb_pfx", 24),
+    MbArm = case al_truthy(maps:get("has-mut-bytes", Caps, nil)) of
+        true -> ['if', ['==', sub, 96], [ret, [data, "rt_d_fmt_mb"]]];
+        false -> Noop
+    end,
     VecArm = case al_truthy(maps:get("has-vec", Caps, nil)) of
         true ->
             [
@@ -2089,6 +2093,7 @@ xa_be_wasm_diet_fmt_inner_routine(Caps, RtSet) ->
                     U8vArm,
                     ['if', ['==', sub, 176], [ret, [data, "rt_d_fmt_fut"]]],
                     EbArm,
+                    MbArm,
                     PidArm,
                     VecArm,
                     RawsArm

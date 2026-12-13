@@ -507,7 +507,7 @@ function xaBeX64EmitMvFwdEpilogue(fr, st) {
   return xaBeX64Emit([21n], __th_9);
 }
 
-/** Map an AIR tailcall `(attr ret-guard <kind>)` attribute to its x86-64 `rt_tail_guard` descriptor code (0..21), or nil. */
+/** Map an AIR tailcall `(attr ret-guard <kind>)` attribute to its x86-64 `rt_tail_guard` descriptor code (0..23), or nil. */
 function xaBeX64RetguardCode(attrs) {
   const a = xaAirVGetAttr(attrs, "ret-guard");
   if ((a === null)) {
@@ -609,6 +609,10 @@ function xaBeX64RetguardCode(attrs) {
       case "ext-bytes":
       {
         return 22n;
+      }
+      case "mut-bytes":
+      {
+        return 23n;
       }
       default:
       {

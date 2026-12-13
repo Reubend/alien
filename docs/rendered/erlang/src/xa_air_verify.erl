@@ -4712,7 +4712,9 @@ xa_air_v_ret_guard_kind_valid_p(K) ->
             (K =:= "bigint") orelse
             (K =:= "future") orelse
             (K =:= "raw-f64-struct") orelse
-            (K =:= "raw-i64-struct"))).
+            (K =:= "raw-i64-struct") orelse
+            (K =:= "ext-bytes") orelse
+            (K =:= "mut-bytes"))).
 
 %% Verifies that a `tailcall.rt` target with `(attr ret-guard ...)` returns tagged `val` results.
 xa_air_v_rt_returns_val_p(Cname, FnMap) ->

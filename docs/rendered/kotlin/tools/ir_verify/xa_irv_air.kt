@@ -3958,7 +3958,9 @@ fun xavAirRetGuardKindP(k: Any?): Boolean {
             k == "bigint" ||
             k == "future" ||
             k == "raw-f64-struct" ||
-            k == "raw-i64-struct"))
+            k == "raw-i64-struct" ||
+            k == "ext-bytes" ||
+            k == "mut-bytes"))
 }
 
 // The value of the first `(attr KEY V)` clause as `(found-p . V)`, with V nil when the key is absent.

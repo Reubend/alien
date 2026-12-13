@@ -1364,7 +1364,8 @@ xa_be_wasm_caps_all_subtypes(M) ->
     _Th13 = xa_be_wasm_mput("has-vec", true, _Th12),
     _Th14 = xa_be_wasm_mput("has-big", true, _Th13),
     _Th15 = xa_be_wasm_mput("has-pid", true, _Th14),
-    xa_be_wasm_mput("has-ext-bytes", true, _Th15).
+    _Th16 = xa_be_wasm_mput("has-ext-bytes", true, _Th15),
+    xa_be_wasm_mput("has-mut-bytes", true, _Th16).
 
 %% Update capability flags from an immediate `l.alloc` / `l.alloc.fill` header word.
 % local
@@ -1508,12 +1509,16 @@ xa_be_wasm_caps_rt_name(Nm, M) ->
                 true -> al_put(M10, "has-ext-bytes", true);
                 false -> M10
             end,
+            M10c = case al_truthy(xa_be_wasm_str_has_p(Nm, "mut_bytes")) of
+                true -> al_put(M10b, "has-mut-bytes", true);
+                false -> M10b
+            end,
             M11 = case (al_truthy(xa_be_wasm_str_has_p(Nm, "_map")) orelse
                 (Nm =:= "rt_b_make_map") orelse
                 al_truthy(xa_be_wasm_str_has_p(Nm, "parse_lisp")) orelse
                 al_truthy(xa_be_wasm_str_has_p(Nm, "wire_dec"))) of
-                true -> al_put(M10b, "has-map", true);
-                false -> M10b
+                true -> al_put(M10c, "has-map", true);
+                false -> M10c
             end,
             M12 = case (al_truthy(xa_be_wasm_str_has_p(Nm, "_vec")) orelse
                 al_truthy(xa_be_wasm_str_has_p(Nm, "vecx")) orelse
@@ -1823,7 +1828,7 @@ xa_be_wasm_caps_exp_params(Ps, M) ->
                     false -> case ((Ty =:= "c-str") orelse (Ty =:= "c-bytes")) of
                         true -> al_put(M, "uses-heap", true);
                         false -> case (Ty =:= "c-mut-bytes") of
-                            true -> al_put(al_put(M, "uses-heap", true), "uses-ffi-cleanup", true);
+                            true -> al_put(al_put(al_put(M, "uses-heap", true), "uses-ffi-cleanup", true), "has-mut-bytes", true);
                             false -> M
                         end
                     end

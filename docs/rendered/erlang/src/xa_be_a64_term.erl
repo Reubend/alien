@@ -522,7 +522,10 @@ xa_be_a64_retguard_code(Attrs) ->
                                                                                                     true -> 21;
                                                                                                     false -> case (K =:= "ext-bytes") of
                                                                                                         true -> 22;
-                                                                                                        false -> nil
+                                                                                                        false -> case (K =:= "mut-bytes") of
+                                                                                                            true -> 23;
+                                                                                                            false -> nil
+                                                                                                        end
                                                                                                     end
                                                                                                 end
                                                                                             end

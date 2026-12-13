@@ -484,7 +484,7 @@ pub fn xa_be_x64_emit_mv_fwd_epilogue(fr: Val, st: Val) -> Val {
     xa_be_x64_emit(vec![21], __th_9)
 }
 
-/// Map an AIR tailcall `(attr ret-guard <kind>)` attribute to its x86-64 `rt_tail_guard` descriptor code (0..21), or nil.
+/// Map an AIR tailcall `(attr ret-guard <kind>)` attribute to its x86-64 `rt_tail_guard` descriptor code (0..23), or nil.
 pub fn xa_be_x64_retguard_code(attrs: Val) -> Val {
     let a = xa_air_v_get_attr(attrs, "ret-guard");
     if a.is_none() {
@@ -559,6 +559,9 @@ pub fn xa_be_x64_retguard_code(attrs: Val) -> Val {
             }
             "ext-bytes" => {
                 22
+            }
+            "mut-bytes" => {
+                23
             }
             _ => {
                 None

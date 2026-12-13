@@ -1086,6 +1086,8 @@ inline std::string al_string_downcase(std::string s) {
       return int64_t{21};
     } else if (al_equal(k, "ext-bytes")) {
       return int64_t{22};
+    } else if (al_equal(k, "mut-bytes")) {
+      return int64_t{23};
     } else {
       return nullptr;
     }

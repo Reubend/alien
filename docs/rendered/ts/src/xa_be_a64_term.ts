@@ -489,6 +489,8 @@ export function xaBeA64RetguardCode(attrs: unknown): unknown {
       return 21n;
     } else if (al_equal(k, "ext-bytes")) {
       return 22n;
+    } else if (al_equal(k, "mut-bytes")) {
+      return 23n;
     } else {
       return null;
     }

@@ -1163,7 +1163,8 @@ fn xa_be_wasm_caps_all_subtypes(m: Val) -> Val {
     let __th_13 = xa_be_wasm_mput("has-vec", true, __th_12);
     let __th_14 = xa_be_wasm_mput("has-big", true, __th_13);
     let __th_15 = xa_be_wasm_mput("has-pid", true, __th_14);
-    xa_be_wasm_mput("has-ext-bytes", true, __th_15)
+    let __th_16 = xa_be_wasm_mput("has-ext-bytes", true, __th_15);
+    xa_be_wasm_mput("has-mut-bytes", true, __th_16)
 }
 
 /// Update capability flags from an immediate `l.alloc` / `l.alloc.fill` header word.
@@ -1308,13 +1309,18 @@ fn xa_be_wasm_caps_rt_name(nm: Val, m: Val) -> Val {
         } else {
             m10
         };
+        let m10c = if al_truthy(&(xa_be_wasm_str_has_p(nm, "mut_bytes"))) {
+            map_put(m10b, "has-mut-bytes", true)
+        } else {
+            m10b
+        };
         let m11 = if (al_truthy(&(xa_be_wasm_str_has_p(nm, "_map"))) ||
                 (nm == "rt_b_make_map") ||
                 al_truthy(&(xa_be_wasm_str_has_p(nm, "parse_lisp"))) ||
                 al_truthy(&(xa_be_wasm_str_has_p(nm, "wire_dec")))) {
-            map_put(m10b, "has-map", true)
+            map_put(m10c, "has-map", true)
         } else {
-            m10b
+            m10c
         };
         let m12 = if (al_truthy(&(xa_be_wasm_str_has_p(nm, "_vec"))) ||
                 al_truthy(&(xa_be_wasm_str_has_p(nm, "vecx"))) ||
@@ -1561,7 +1567,7 @@ fn xa_be_wasm_caps_exp_params(ps: Val, m: Val) -> Val {
         m
     } else {
         let ty = tail(head(ps)).to_string();
-        let m1 = (if ((ty == "f64") || (ty == "f32")) { map_put(map_put(m, "has-f64", true), "uses-heap", true) } else { (if ((ty == "i64") || (ty == "u64") || (ty == "int")) { map_put(map_put(m, "has-big", true), "uses-heap", true) } else { (if ((ty == "c-str") || (ty == "c-bytes")) { map_put(m, "uses-heap", true) } else { (if (ty == "c-mut-bytes") { map_put(map_put(m, "uses-heap", true), "uses-ffi-cleanup", true) } else { m }) }) }) });
+        let m1 = (if ((ty == "f64") || (ty == "f32")) { map_put(map_put(m, "has-f64", true), "uses-heap", true) } else { (if ((ty == "i64") || (ty == "u64") || (ty == "int")) { map_put(map_put(m, "has-big", true), "uses-heap", true) } else { (if ((ty == "c-str") || (ty == "c-bytes")) { map_put(m, "uses-heap", true) } else { (if (ty == "c-mut-bytes") { map_put(map_put(map_put(m, "uses-heap", true), "uses-ffi-cleanup", true), "has-mut-bytes", true) } else { m }) }) }) });
         xa_be_wasm_caps_exp_params(tail(ps), m1)
     }
 }

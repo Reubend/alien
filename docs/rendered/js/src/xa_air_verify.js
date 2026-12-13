@@ -4477,7 +4477,13 @@ function xaAirVRetGuardKindValidP(k) {
                                           al_equal(k, "number") ||
                                           (
                                             al_equal(k, "bigint") ||
-                                            (al_equal(k, "future") || (al_equal(k, "raw-f64-struct") || al_equal(k, "raw-i64-struct")))
+                                            (
+                                              al_equal(k, "future") ||
+                                              (
+                                                al_equal(k, "raw-f64-struct") ||
+                                                (al_equal(k, "raw-i64-struct") || (al_equal(k, "ext-bytes") || al_equal(k, "mut-bytes")))
+                                              )
+                                            )
                                           )
                                         )
                                       )

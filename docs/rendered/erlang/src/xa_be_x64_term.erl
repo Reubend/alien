@@ -605,7 +605,7 @@ xa_be_x64_emit_mv_fwd_epilogue(Fr, St) ->
     _Th9 = xa_be_x64_emit_epilogue(Fr, _Th8),
     xa_be_x64_emit([21], _Th9).
 
-%% Map an AIR tailcall `(attr ret-guard <kind>)` attribute to its x86-64 `rt_tail_guard` descriptor code (0..21), or nil.
+%% Map an AIR tailcall `(attr ret-guard <kind>)` attribute to its x86-64 `rt_tail_guard` descriptor code (0..23), or nil.
 xa_be_x64_retguard_code(Attrs) ->
     A = xa_air_v_get_attr(Attrs, "ret-guard"),
     case (A =:= nil orelse A =:= []) of
@@ -635,6 +635,7 @@ xa_be_x64_retguard_code(Attrs) ->
                 "raw-f64-struct" -> 20;
                 "raw-i64-struct" -> 21;
                 "ext-bytes" -> 22;
+                "mut-bytes" -> 23;
                 _ -> nil
             end
     end.

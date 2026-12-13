@@ -455,6 +455,8 @@ func xaBeA64RetguardCode(_ attrs: Any?) -> Any? {
             return 21
         } else if k == "ext-bytes" {
             return 22
+        } else if k == "mut-bytes" {
+            return 23
         } else {
             return nil
         }

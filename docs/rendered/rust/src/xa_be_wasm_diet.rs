@@ -3329,6 +3329,11 @@ fn xa_be_wasm_diet_fmt_inner_routine(caps: Val, rt_set: Val) -> Val {
         noop
     };
     let eb_arm = xa_be_wasm_diet_fmt_tag_arm(caps, "has-ext-bytes", 64, "rt_d_fmt_eb_pfx", 24);
+    let mb_arm = if al_truthy(&(caps.get("has-mut-bytes"))) {
+        vec![sym("if"), vec![sym("=="), sym("sub"), 96], vec![sym("ret"), vec![sym("data"), "rt_d_fmt_mb"]]]
+    } else {
+        noop
+    };
     let vec_arm = if al_truthy(&(caps.get("has-vec"))) {
         vec![
             sym("if"),
@@ -3561,6 +3566,7 @@ fn xa_be_wasm_diet_fmt_inner_routine(caps: Val, rt_set: Val) -> Val {
                         vec![sym("ret"), vec![sym("data"), "rt_d_fmt_fut"]]
                     ],
                     eb_arm,
+                    mb_arm,
                     pid_arm,
                     vec_arm,
                     raws_arm

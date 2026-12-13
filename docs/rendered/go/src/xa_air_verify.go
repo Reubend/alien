@@ -4146,7 +4146,9 @@ func xaAirVRetGuardKindValidP(k any) any {
 			alEqual(k, "bigint") ||
 			alEqual(k, "future") ||
 			alEqual(k, "raw-f64-struct") ||
-			alEqual(k, "raw-i64-struct")))
+			alEqual(k, "raw-i64-struct") ||
+			alEqual(k, "ext-bytes") ||
+			alEqual(k, "mut-bytes")))
 }
 
 // Verifies that a `tailcall.rt` target with `(attr ret-guard ...)` returns tagged `val` results.

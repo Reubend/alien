@@ -571,7 +571,7 @@ fun xaBeX64EmitMvFwdEpilogue(fr: Any?, st: Any?): Any? {
     return xaBeX64Emit(listOf(21L), __th_9)
 }
 
-// Map an AIR tailcall `(attr ret-guard <kind>)` attribute to its x86-64 `rt_tail_guard` descriptor code (0..21), or nil.
+// Map an AIR tailcall `(attr ret-guard <kind>)` attribute to its x86-64 `rt_tail_guard` descriptor code (0..23), or nil.
 fun xaBeX64RetguardCode(attrs: Any?): Any? {
     val a = xaAirVGetAttr(attrs, "ret-guard")
     if (a == null) {
@@ -646,6 +646,9 @@ fun xaBeX64RetguardCode(attrs: Any?): Any? {
             }
             "ext-bytes" -> {
                 return 22L
+            }
+            "mut-bytes" -> {
+                return 23L
             }
             else -> {
                 return null

@@ -1445,7 +1445,8 @@ func xaBeWasmCapsAllSubtypes(m any) any {
 	__th_13 := xaBeWasmMput("has-vec", true, __th_12)
 	__th_14 := xaBeWasmMput("has-big", true, __th_13)
 	__th_15 := xaBeWasmMput("has-pid", true, __th_14)
-	return xaBeWasmMput("has-ext-bytes", true, __th_15)
+	__th_16 := xaBeWasmMput("has-ext-bytes", true, __th_15)
+	return xaBeWasmMput("has-mut-bytes", true, __th_16)
 }
 
 // Update capability flags from an immediate `l.alloc` / `l.alloc.fill` header word.
@@ -1588,14 +1589,15 @@ func xaBeWasmCapsRtName(nm any, m any) any {
 		}()
 		m10 := func() any { if alTruthy(xaBeWasmStrHasP(nm, "slice")) { return alPut(m9, "has-slice", true) }; return m9 }()
 		m10b := func() any { if alTruthy(xaBeWasmStrHasP(nm, "ext_bytes")) { return alPut(m10, "has-ext-bytes", true) }; return m10 }()
+		m10c := func() any { if alTruthy(xaBeWasmStrHasP(nm, "mut_bytes")) { return alPut(m10b, "has-mut-bytes", true) }; return m10b }()
 		m11 := func() any {
 			if (alTruthy(xaBeWasmStrHasP(nm, "_map")) ||
 				alEqual(nm, "rt_b_make_map") ||
 				alTruthy(xaBeWasmStrHasP(nm, "parse_lisp")) ||
 				alTruthy(xaBeWasmStrHasP(nm, "wire_dec"))) {
-				return alPut(m10b, "has-map", true)
+				return alPut(m10c, "has-map", true)
 			} else {
-				return m10b
+				return m10c
 			}
 		}()
 		m12 := func() any {
@@ -1881,7 +1883,7 @@ func xaBeWasmCapsExpParams(ps any, m any) any {
 			} else if (alEqual(ty, "c-str") || alEqual(ty, "c-bytes")) {
 				return alPut(m, "uses-heap", true)
 			} else if alEqual(ty, "c-mut-bytes") {
-				return alPut(alPut(m, "uses-heap", true), "uses-ffi-cleanup", true)
+				return alPut(alPut(alPut(m, "uses-heap", true), "uses-ffi-cleanup", true), "has-mut-bytes", true)
 			} else {
 				return m
 			}

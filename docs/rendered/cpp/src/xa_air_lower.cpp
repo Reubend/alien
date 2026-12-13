@@ -2427,6 +2427,8 @@ using XaAirLEffMap = std::unordered_map<std::string, int64_t>;
     return "slice";
   } else if (al_equal(low, "strbuf")) {
     return "strbuf";
+  } else if (al_equal(low, "mut-bytes")) {
+    return "mut-bytes";
   } else if (al_equal(low, "closure") || al_equal(low, "fn") || al_equal(low, "function")) {
     return "closure";
   } else if (al_equal(low, "f64-vec") ||

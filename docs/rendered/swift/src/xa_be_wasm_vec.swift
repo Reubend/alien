@@ -1159,7 +1159,8 @@ private func xaBeWasmCapsAllSubtypes(_ m: Any?) -> Any? {
     let __th_13 = xaBeWasmMput("has-vec", true, __th_12)
     let __th_14 = xaBeWasmMput("has-big", true, __th_13)
     let __th_15 = xaBeWasmMput("has-pid", true, __th_14)
-    return xaBeWasmMput("has-ext-bytes", true, __th_15)
+    let __th_16 = xaBeWasmMput("has-ext-bytes", true, __th_15)
+    return xaBeWasmMput("has-mut-bytes", true, __th_16)
 }
 
 /// Update capability flags from an immediate `l.alloc` / `l.alloc.fill` header word.
@@ -1300,14 +1301,15 @@ private func xaBeWasmCapsRtName(_ nm: Any?, _ m: Any?) -> Any? {
         }())
         let m10 = ((xaBeWasmStrHasP(nm, "slice")) != nil ? m9.merging(["has-slice": true]) { _, new in new } : m9)
         let m10b = ((xaBeWasmStrHasP(nm, "ext_bytes")) != nil ? m10.merging(["has-ext-bytes": true]) { _, new in new } : m10)
+        let m10c = ((xaBeWasmStrHasP(nm, "mut_bytes")) != nil ? m10b.merging(["has-mut-bytes": true]) { _, new in new } : m10b)
         let m11 = ({
             if ((xaBeWasmStrHasP(nm, "_map")) != nil ||
                 nm == "rt_b_make_map" ||
                 (xaBeWasmStrHasP(nm, "parse_lisp")) != nil ||
                 (xaBeWasmStrHasP(nm, "wire_dec")) != nil) {
-                return m10b.merging(["has-map": true]) { _, new in new }
+                return m10c.merging(["has-map": true]) { _, new in new }
             } else {
-                return m10b
+                return m10c
             }
         }())
         let m12 = ({
@@ -1580,7 +1582,7 @@ private func xaBeWasmCapsExpParams(_ ps: Any?, _ m: Any?) -> Any? {
             } else if (ty == "c-str" || ty == "c-bytes") {
                 return m.merging(["uses-heap": true]) { _, new in new }
             } else if ty == "c-mut-bytes" {
-                return (m.merging(["uses-heap": true]) { _, new in new }).merging(["uses-ffi-cleanup": true]) { _, new in new }
+                return ((m.merging(["uses-heap": true]) { _, new in new }).merging(["uses-ffi-cleanup": true]) { _, new in new }).merging(["has-mut-bytes": true]) { _, new in new }
             } else {
                 return m
             }

@@ -4061,6 +4061,17 @@ func xaBeWasmDietFmtInnerRoutine(caps any, rtSet any) any {
 		}
 	}()
 	ebArm := xaBeWasmDietFmtTagArm(caps, "has-ext-bytes", 64, "rt_d_fmt_eb_pfx", 24)
+	mbArm := func() any {
+		if alTruthy(alGet(caps, "has-mut-bytes")) {
+			return []any{
+				alSym("if"),
+				[]any{alSym("=="), alSym("sub"), 96},
+				[]any{alSym("ret"), []any{alSym("data"), "rt_d_fmt_mb"}},
+			}
+		} else {
+			return noop
+		}
+	}()
 	vecArm := func() any {
 		if alTruthy(alGet(caps, "has-vec")) {
 			return []any{
@@ -4341,6 +4352,7 @@ func xaBeWasmDietFmtInnerRoutine(caps any, rtSet any) any {
 						[]any{alSym("ret"), []any{alSym("data"), "rt_d_fmt_fut"}},
 					},
 					ebArm,
+					mbArm,
 					pidArm,
 					vecArm,
 					rawsArm,

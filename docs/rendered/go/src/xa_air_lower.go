@@ -1758,6 +1758,8 @@ func xaAirLGuardKindSym(s any) any {
 		return "slice"
 	} else if alEqual(low, "strbuf") {
 		return "strbuf"
+	} else if alEqual(low, "mut-bytes") {
+		return "mut-bytes"
 	} else if (alEqual(low, "closure") || alEqual(low, "fn") || alEqual(low, "function")) {
 		return "closure"
 	} else if (alEqual(low, "f64-vec") ||

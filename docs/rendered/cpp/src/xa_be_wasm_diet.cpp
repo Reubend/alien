@@ -5091,6 +5091,17 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     "rt_d_fmt_eb_pfx",
     int64_t{24}
   );
+  const auto mb_arm = [&]() -> AlVal {
+    if (al_truthy(al_get(caps, "has-mut-bytes"))) {
+      return sexp(
+        al_sym("if"),
+        sexp(al_sym("=="), al_sym("sub"), int64_t{96}),
+        sexp(al_sym("ret"), sexp(al_sym("data"), "rt_d_fmt_mb"))
+      );
+    } else {
+      return noop;
+    }
+  }();
   const auto vec_arm = [&]() -> AlVal {
     if (al_truthy(al_get(caps, "has-vec"))) {
       return sexp(
@@ -5445,6 +5456,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
             sexp(al_sym("ret"), sexp(al_sym("data"), "rt_d_fmt_fut"))
           ),
           eb_arm,
+          mb_arm,
           pid_arm,
           vec_arm,
           raws_arm

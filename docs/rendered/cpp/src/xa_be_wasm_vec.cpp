@@ -2082,7 +2082,8 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
   [[maybe_unused]] const auto _x_th_13 = xa_be_wasm_mput("has-vec", true, _x_th_12);
   [[maybe_unused]] const auto _x_th_14 = xa_be_wasm_mput("has-big", true, _x_th_13);
   [[maybe_unused]] const auto _x_th_15 = xa_be_wasm_mput("has-pid", true, _x_th_14);
-  return xa_be_wasm_mput("has-ext-bytes", true, _x_th_15);
+  [[maybe_unused]] const auto _x_th_16 = xa_be_wasm_mput("has-ext-bytes", true, _x_th_15);
+  return xa_be_wasm_mput("has-mut-bytes", true, _x_th_16);
 }
 
 /// Update capability flags from an immediate `l.alloc` / `l.alloc.fill` header word.
@@ -2239,14 +2240,15 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
     }();
     const auto m10 = al_if(al_truthy(xa_be_wasm_str_has_p(nm, "slice")), [&]() { return al_put(m9, "has-slice", true); }, [&]() { return m9; });
     const auto m10b = al_if(al_truthy(xa_be_wasm_str_has_p(nm, "ext_bytes")), [&]() { return al_put(m10, "has-ext-bytes", true); }, [&]() { return m10; });
+    const auto m10c = al_if(al_truthy(xa_be_wasm_str_has_p(nm, "mut_bytes")), [&]() { return al_put(m10b, "has-mut-bytes", true); }, [&]() { return m10b; });
     const auto m11 = [&]() -> AlVal {
       if (al_truthy(xa_be_wasm_str_has_p(nm, "_map")) ||
         al_equal(nm, "rt_b_make_map") ||
         al_truthy(xa_be_wasm_str_has_p(nm, "parse_lisp")) ||
         al_truthy(xa_be_wasm_str_has_p(nm, "wire_dec"))) {
-        return al_put(m10b, "has-map", true);
+        return al_put(m10c, "has-map", true);
       } else {
-        return m10b;
+        return m10c;
       }
     }();
     const auto m12 = [&]() -> AlVal {
@@ -2539,7 +2541,7 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
       } else if (al_equal(ty, "c-str") || al_equal(ty, "c-bytes")) {
         return al_put(m, "uses-heap", true);
       } else if (al_equal(ty, "c-mut-bytes")) {
-        return al_put(al_put(m, "uses-heap", true), "uses-ffi-cleanup", true);
+        return al_put(al_put(al_put(m, "uses-heap", true), "uses-ffi-cleanup", true), "has-mut-bytes", true);
       } else {
         return m;
       }

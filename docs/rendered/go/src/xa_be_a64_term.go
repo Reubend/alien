@@ -643,6 +643,8 @@ func xaBeA64RetguardCode(attrs any) any {
 			return 21
 		} else if alEqual(k, "ext-bytes") {
 			return 22
+		} else if alEqual(k, "mut-bytes") {
+			return 23
 		} else {
 			return nil
 		}

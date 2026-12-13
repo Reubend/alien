@@ -1659,6 +1659,8 @@ pub fn xa_air_l_guard_kind_sym(s: Val) -> Val {
         "slice"
     } else if (low == "strbuf") {
         "strbuf"
+    } else if (low == "mut-bytes") {
+        "mut-bytes"
     } else if ((low == "closure") || (low == "fn") || (low == "function")) {
         "closure"
     } else if ((low == "f64-vec") ||

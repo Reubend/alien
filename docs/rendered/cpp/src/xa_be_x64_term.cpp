@@ -1157,7 +1157,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
   return xa_be_x64_emit(al_list(int64_t{21}), _x_th_9);
 }
 
-/// Map an AIR tailcall `(attr ret-guard <kind>)` attribute to its x86-64 `rt_tail_guard` descriptor code (0..21), or nil.
+/// Map an AIR tailcall `(attr ret-guard <kind>)` attribute to its x86-64 `rt_tail_guard` descriptor code (0..23), or nil.
 [[nodiscard]] AlVal xa_be_x64_retguard_code(auto attrs) {
   const auto a = xa_air_v_get_attr(attrs, "ret-guard");
   if (al_is_null(a)) {
@@ -1210,6 +1210,8 @@ template <typename C> inline auto al_reverse(const C& xs) {
       return int64_t{21};
     } else if (al_equal(xar_case_k, "ext-bytes")) {
       return int64_t{22};
+    } else if (al_equal(xar_case_k, "mut-bytes")) {
+      return int64_t{23};
     } else {
       return nullptr;
     }

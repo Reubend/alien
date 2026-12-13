@@ -517,6 +517,9 @@ fun xaBeA64RetguardCode(attrs: Any?): Any? {
             k == "ext-bytes" -> {
                 return 22L
             }
+            k == "mut-bytes" -> {
+                return 23L
+            }
             else -> {
                 return null
             }

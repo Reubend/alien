@@ -1077,7 +1077,8 @@ def xa_be_wasm_caps_all_subtypes(m):
     __th_13 = xa_be_wasm_mput("has-vec", True, __th_12)
     __th_14 = xa_be_wasm_mput("has-big", True, __th_13)
     __th_15 = xa_be_wasm_mput("has-pid", True, __th_14)
-    return xa_be_wasm_mput("has-ext-bytes", True, __th_15)
+    __th_16 = xa_be_wasm_mput("has-ext-bytes", True, __th_15)
+    return xa_be_wasm_mput("has-mut-bytes", True, __th_16)
 
 # Update capability flags from an immediate `l.alloc` / `l.alloc.fill` header word.
 # local
@@ -1214,13 +1215,18 @@ def xa_be_wasm_caps_rt_name(nm, m):
             if al_truthy(xa_be_wasm_str_has_p(nm, "ext_bytes"))
             else m10
         )
+        m10c = (
+            map_put(m10b, "has-mut-bytes", True)
+            if al_truthy(xa_be_wasm_str_has_p(nm, "mut_bytes"))
+            else m10b
+        )
         m11 = (
-            map_put(m10b, "has-map", True)
+            map_put(m10c, "has-map", True)
             if (al_truthy(xa_be_wasm_str_has_p(nm, "_map")) or
                 al_equal(nm, "rt_b_make_map") or
                 al_truthy(xa_be_wasm_str_has_p(nm, "parse_lisp")) or
                 al_truthy(xa_be_wasm_str_has_p(nm, "wire_dec")))
-            else m10b
+            else m10c
         )
         m12 = (
             map_put(m11, "has-vec", True)
@@ -1441,7 +1447,7 @@ def xa_be_wasm_caps_exp_params(ps, m):
         return m
     else:
         ty = str(tail(head(ps)))
-        m1 = (map_put(map_put(m, "has-f64", True), "uses-heap", True) if (al_equal(ty, "f64") or al_equal(ty, "f32")) else (map_put(map_put(m, "has-big", True), "uses-heap", True) if (al_equal(ty, "i64") or al_equal(ty, "u64") or al_equal(ty, "int")) else (map_put(m, "uses-heap", True) if (al_equal(ty, "c-str") or al_equal(ty, "c-bytes")) else (map_put(map_put(m, "uses-heap", True), "uses-ffi-cleanup", True) if al_equal(ty, "c-mut-bytes") else m))))
+        m1 = (map_put(map_put(m, "has-f64", True), "uses-heap", True) if (al_equal(ty, "f64") or al_equal(ty, "f32")) else (map_put(map_put(m, "has-big", True), "uses-heap", True) if (al_equal(ty, "i64") or al_equal(ty, "u64") or al_equal(ty, "int")) else (map_put(m, "uses-heap", True) if (al_equal(ty, "c-str") or al_equal(ty, "c-bytes")) else (map_put(map_put(map_put(m, "uses-heap", True), "uses-ffi-cleanup", True), "has-mut-bytes", True) if al_equal(ty, "c-mut-bytes") else m))))
         return xa_be_wasm_caps_exp_params(tail(ps), m1)
 
 # Update capability flags across all export-c descriptors `exps`.
