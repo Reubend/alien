@@ -425,6 +425,40 @@
          (r/err-p (l/comp-laminate-solve j4 (f64-vec-from-list '(0.7 0.3 0.45 0.0 0.0 0.0))))
          (f64< (f64/ 1.0 (f64-vec-ref rz 2)) 0.0))))
 
+;; Verifies cofactor inverse rejects indefinite +Inf-det A/D blocks and fused membrane scan guards high-hu Hashin cancellation.
+(def- cofactor-and-hashin-hu-ok? ((fx Fixtures)) -> bool
+  (let* ((lim (fixtures-lim fx)) (env (fixtures-env fx))
+         (m0 (ok (l/comp-lamina 10.0 5.0 2.0 0.2)))
+         ;; Indefinite A=D forged palindrome where c00,c11<0 stay finite while a2*c01 overflows deta to +Inf.
+         (h0 0.8660254037844386) (w0 (f64* 4.0 h0))
+         (pb0 (ok (l/comp-ply m0 0.0 h0 0.0 0.0 0.0 0.0)))
+         (pv0 (let ((z (if (eq 0 1) (vec) pb0))) z))
+         (st0 (put (put (put (put (put (at pv0 1) 1 (f64/ 10.0 w0)) 2 (f64/ 20.0 w0)) 3 (f64/ 14.0 w0)) 4 (f64/ 0.5 w0)) 5 0.0))
+         (gm0 (put (put (put (at pv0 2) 1 1.0) 2 0.0) 3 -8.0e152))
+         (pf0 (put (put pv0 1 st0) 2 gm0))
+         ;; Valid SPD A with indefinite D-only (+Inf detd): outer/inner cs cancel in A (a4=a5=0) but add in D.
+         (pb1 (ok (l/comp-ply m0 0.0 0.5 0.0 0.0 0.0 0.0)))
+         (pv1 (let ((z (if (eq 0 1) (vec) pb1))) z))
+         (st1 (put (put (put (put (put (at pv1 1) 1 15.0) 2 30.0) 3 21.0) 4 0.75) 5 0.0))
+         (c1 -1.0666666666666667e153)
+         (po1 (put (put pv1 1 st1) 2 (put (put (put (at pv1 2) 1 1.0) 2 0.0) 3 c1)))
+         (pi1 (put (put pv1 1 st1) 2 (put (put (put (at pv1 2) 1 1.0) 2 0.0) 3 (f64- 0.0 c1))))
+         ;; Valid unforged lamina + high-hu strength where q12=3.5e-15 must not cancel in Hashin matrix compression.
+         (m-hu (ok (l/comp-lamina 1.0 49.0 10.0 (f64/ 3.5e-15 49.0))))
+         (p-hu (ok (l/comp-ply m-hu 0.0 0.05 0.0 0.0 0.0 0.0)))
+         (s-hu1 (ok (l/comp-strength 19.0 19.0 1.0 1.0 1.0 5.01e-8)))
+         (s-hu2 (ok (l/comp-strength 19.0 19.0 1.0 1.0 1.0 5.0e-4)))
+         (u-hu (f64-vec-from-list '(-1.0 0.0 0.1 0.0 0.0 0.0)))
+         (rec-hu (ok (l/comp-ply-recover p-hu u-hu 0.0 0.0 0.0)))
+         (ref1 (ok (l/comp-ply-failure s-hu1 (f64-vec-ref rec-hu 3) (f64-vec-ref rec-hu 4) (f64-vec-ref rec-hu 5) -0.5)))
+         (ref2 (ok (l/comp-ply-failure s-hu2 (f64-vec-ref rec-hu 3) (f64-vec-ref rec-hu 4) (f64-vec-ref rec-hu 5) -0.5)))
+         (got1 (ok (l/comp-first-ply-factors (list p-hu) u-hu env s-hu1 -0.5 lim)))
+         (got2 (ok (l/comp-first-ply-factors (list p-hu p-hu p-hu p-hu) u-hu env s-hu2 -0.5 lim))))
+    (and (r/err-p (l/comp-abd (list pf0 pf0 pf0 pf0) env lim))
+         (r/err-p (l/comp-abd (list po1 pi1 pi1 po1) env lim))
+         (vec4-rel-ok? got1 ref1 1.0e-13)
+         (vec4-rel-ok? got2 ref2 1.0e-13))))
+
 ;; Completes only after every trial returned without raising or publishing a nonfinite success.
 (def main () -> str
   (let* ((lim (l/comp-default-limits)) (short (ok (l/comp-limits 1 1 1)))
@@ -436,6 +470,6 @@
          (n (campaign 0 fx 0)))
     (if (and (fx= n 4800) (review-regressions-ok? fx) (fast-path-regressions-ok? fx) (aniso-cancel-ok? fx)
              (pade-and-mono-regressions-ok? fx) (sym-pal-cancel-overflow-ok? fx) (sym-inv-and-scan-ok? fx)
-             (fused-identity-regressions-ok? fx))
+             (fused-identity-regressions-ok? fx) (cofactor-and-hashin-hu-ok? fx))
       "COMP_LAM_EDGE_OK trials=51200 finite=4800 rejected=46400 raises=0 nonfinite_ok=0 ALL_TESTS_PASSED"
       (error (cat "unexpected finite control count " (str n))))))
