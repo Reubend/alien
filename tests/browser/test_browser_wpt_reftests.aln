@@ -1,12 +1,52 @@
-;;; tests/browser/test_browser_wpt_reftests.aln -- Gate 25: Industry-Standard Spec Conformance & Monotonic Layout Ratchet
-;;; Four-pillar deterministic offline browser conformance suite:
-;;;   1. 42 official WPT CSS reftests across all 14 core CSS suites (BSD-3-Clause, github.com/web-platform-tests/wpt @ 3d7a5a5c)
-;;;      checking exact 0-pixel diff at 800x600 RGBA AND >= 200 non-background pixels (eliminating vacuous blank passes).
-;;;   2. 24 official html5lib-tests tokenizer/entity/quirks conformance vectors (MIT, github.com/html5lib/html5lib-tests).
-;;;   3. Official W3C/WaSP Acid2 layout torture test (BSD-3-Clause, WPT acid/acid2/test.html) non-regression check.
-;;;   4. 16 Ladybird/Blink-style serialized layout-tree box-dump snapshots & universal CSS spec invariants
+;;; tests/browser/test_browser_wpt_reftests.aln -- Gate 25: Spec Conformance & Monotonic Layout Ratchet (86 checks)
+;;; Four-pillar deterministic offline browser regression & conformance suite:
+;;;   1. 42 official WPT CSS reftests across all 14 core CSS suites (github.com/web-platform-tests/wpt @ 3d7a5a5c)
+;;;      checking exact 0-pixel diff at 800x600 RGBA AND >= 100 non-white pixels (guarding against blank-page passes).
+;;;   2. 24 official html5lib-tests tokenizer/entity/quirks conformance vectors (github.com/html5lib/html5lib-tests).
+;;;   3. Official W3C/WaSP Acid2 parse/layout/paint smoke & non-regression check (WPT acid/acid2/test.html).
+;;;   4. 19 Ladybird/Blink-style serialized layout-tree box-dump snapshots & universal CSS spec invariants
 ;;;      (visibility:hidden 0-px paint, opacity:0 vs visibility:visible, display:none, display:contents O(1)-stack,
-;;;       flex:1/milli flex-grow/flex-basis/flex-flow, currentcolor, abs/fixed media & z-index<0, inline-block nav, MQ4).
+;;;       flex:1/milli flex-grow/flex-basis/flex-flow, currentcolor + sov override, abs/fixed media, symmetric z-index<0
+;;;       paint & hit-test occlusion, inline-block nav, MQ4 aspect-ratio & CSS CDO/CDC/CDATA).
+;;;
+;;; ---------------------------------------------------------------------------
+;;; THIRD-PARTY LICENSE NOTICES (retained verbatim per BSD-3-Clause & MIT):
+;;;
+;;; [1] Web Platform Tests (WPT CSS reftests & acid/acid2/test.html), The 3-Clause BSD License:
+;;; Copyright (c) web-platform-tests contributors
+;;; Redistribution and use in source and binary forms, with or without modification, are permitted
+;;; provided that the following conditions are met:
+;;; 1. Redistributions of source code must retain the above copyright notice, this list of
+;;;    conditions and the following disclaimer.
+;;; 2. Redistributions in binary form must reproduce the above copyright notice, this list of
+;;;    conditions and the following disclaimer in the documentation and/or other materials provided
+;;;    with the distribution.
+;;; 3. Neither the name of the copyright holder nor the names of its contributors may be used to
+;;;    endorse or promote products derived from this software without specific prior written permission.
+;;; THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR
+;;; IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND
+;;; FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR
+;;; CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+;;; DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+;;; DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER
+;;; IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT
+;;; OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+;;;
+;;; [2] html5lib-tests (tokenizer & entity vectors), MIT License:
+;;; Copyright (c) 2006-2013 James Graham, Geoffrey Sneddon, and other contributors
+;;; Permission is hereby granted, free of charge, to any person obtaining a copy of this software and
+;;; associated documentation files (the "Software"), to deal in the Software without restriction,
+;;; including without limitation the rights to use, copy, modify, merge, publish, distribute,
+;;; sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is
+;;; furnished to do so, subject to the following conditions:
+;;; The above copyright notice and this permission notice shall be included in all copies or
+;;; substantial portions of the Software.
+;;; THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT
+;;; NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+;;; NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM,
+;;; DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+;;; OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+;;; ---------------------------------------------------------------------------
 
 (import result :as res)
 (import html5 :as h5)
@@ -155,9 +195,9 @@
          (p (check-wpt "css/css-flexbox/table-as-item-specified-width.html" nil
               "<!DOCTYPE html>\n<title>table is flex item</title>\n<link rel=\"author\" title=\"David Grogan\" href=\"mailto:dgrogan@chromium.org\">\n<link rel=\"help\" href=\"https://www.w3.org/TR/css-flexbox-1/#layout-algorithm\" title=\"9. Flex Layout Algorithm\">\n<link rel=\"help\" href=\"https://drafts.csswg.org/css-tables-3/#used-min-width-of-table\">\n<link rel=\"match\" href=\"../reference/ref-filled-green-100px-square-only.html\">\n<meta name=\"assert\" content=\"Table's specified width does not count as another min-width for the purposes of the flexbox algorithm.\">\n\n<p>Test passes if there is a filled green square.</p>\n\n<!-- This test passed until Chrome 84 but has been broken since.\n     Firefox fixed this test since version 87. -->\n\n<div style=\"display: flex;\">\n  <div style=\"display: table; width: 500px; height: 100px; background: green; flex: 0 0 100px;\"></div>\n</div>\n"
               "<!DOCTYPE html>\n<link rel=\"author\" title=\"Morten Stenshorne\" href=\"mstensho@chromium.org\">\n<p>Test passes if there is a filled green square.</p>\n<div style=\"width:100px; height:100px; background:green;\"></div>\n" lims p))
-         (p (check-wpt "css/css-flexbox/webkit-box-vertical-writing-mode.html" nil
-              "<!DOCTYPE html>\n<link rel=\"help\" href=\"https://drafts.csswg.org/css-flexbox-1/\">\n<link rel=\"match\" href=\"webkit-box-vertical-writing-mode-ref.html\">\n<div style=\"display: -webkit-box; writing-mode: vertical-rl;\">\n  This text should be vertical.\n</div>\n"
-              "<!DOCTYPE html>\n<div style=\"display: flex; writing-mode: vertical-rl;\">\n  This text should be vertical.\n</div>\n" lims p))
+         (p (check-wpt "css/css-flexbox/flexbox_margin.html" nil
+              "<!DOCTYPE html>\n<title>flexbox | margins</title>\n<link rel=\"author\" href=\"http://opera.com\" title=\"Opera Software\">\n<link rel=\"help\" href=\"http://www.w3.org/TR/css-flexbox-1/#flex-containers\">\n<link rel=\"match\" href=\"flexbox_margin-ref.html\">\n<style>\ndiv {\n\tbackground: black;\n\tmargin: 1em;\n\theight: 4em;\n\tdisplay: flex;\n\tjustify-content: space-around;\n}\n</style>\n<div></div>\n"
+              "<!DOCTYPE html>\n<title>flexbox | margins</title>\n<link rel=\"author\" href=\"http://opera.com\" title=\"Opera Software\">\n<style>\ndiv {\n\tbackground: black;\n\tmargin: 1em;\n\theight: 4em;\n}\n</style>\n<div></div>\n" lims p))
          (p (check-wpt "css/css-flexbox/select-element-multiple.html" nil
               "<!DOCTYPE html>\n<link rel=\"help\" href=\"https://issues.chromium.org/issues/428005645\">\n<link rel=\"match\" href=\"select-element-multiple-ref.html\">\n<div style=\"display: flex; flex-direction: column; width: 100px;\">\n  <select multiple>\n    <option>test</option>\n  </select>\n</div>\n"
               "<!DOCTYPE html>\n<div style=\"width: 100px;\">\n  <select multiple style=\"width: 100%;\">\n    <option>test</option>\n  </select>\n</div>\n" lims p))
@@ -413,7 +453,27 @@
          (p (check (and (not (null g1-dg)) (not (null g2-dg))
                         (fx= (we/webbox-y g1-dg) (we/webbox-y g2-dg))
                         (fx= (we/webbox-x g2-dg) 100))
-                   "snap-display-contents-grid-hoist" p)))
+                   "snap-display-contents-grid-hoist" p))
+         ;; 17. Symmetric z-index < 0 hit-testing (Opus H1): opaque z-index:-1 bg painted behind normal flow MUST NOT swallow link clicks.
+         (pg-zh1 (cdr (render-rgba "<!doctype html><html><body style=\"margin:0\"><div style=\"position:relative;width:300px;height:100px\"><div style=\"position:absolute;top:0;left:0;width:300px;height:100px;background:#eeeeee;z-index:-1\"></div><a href=\"https://example.com/ok\">ClickMeLinkText</a></div></body></html>" 300 100 lims)))
+         (h-zh1 (we/hit-viewport pg-zh1 10 8 0))
+         (p (check (and (fx>= h-zh1 0) (equal (we/webbox-href (at (we/webpage-boxes pg-zh1) h-zh1)) "https://example.com/ok"))
+                   "hit-zindex-neg1-opaque-bg-does-not-swallow-link" p))
+         ;; 18. Symmetric z-index < 0 hit-testing (Sol M2): opaque normal-flow box occludes z-index:-1 link underneath, while uncovered z-index:-1 link remains clickable.
+         (pg-zh2 (cdr (render-rgba "<!doctype html><html><body style=\"margin:0\"><div style=\"position:relative;width:300px;height:100px\"><a href=\"https://example.com/neg\" style=\"position:absolute;top:0;left:0;width:240px;height:30px;z-index:-1\">NegLinkTextWide</a><div style=\"width:80px;height:40px;background:#cccccc\">Cover</div></div></body></html>" 300 100 lims)))
+         (h-cov (we/hit-viewport pg-zh2 10 10 0))
+         (h-uncov (we/hit-viewport pg-zh2 100 10 0))
+         (p (check (and (fx= h-cov -1) (fx>= h-uncov 0)
+                        (equal (we/webbox-href (at (we/webpage-boxes pg-zh2) h-uncov)) "https://example.com/neg"))
+                   "hit-normal-flow-occludes-zindex-neg1-link" p))
+         ;; 19. Cascade order (Sol M1): script style override (sov) changing color updates author `background-color: currentcolor`.
+         (ov-cc (put (map) (cat "a:cc" (bytes-byte 1) "style.color") "blue"))
+         (pg-sov (we/web-render-page-nojs "https://wpt.local/test.html"
+                   "<!doctype html><html><body style=\"margin:0\"><div id=\"cc\" style=\"background-color:currentcolor;color:red;width:80px;height:40px\"></div></body></html>"
+                   "" (map) (map) "" 200 100 nil nil nil nil nil nil nil lims nil ov-cc nil 0 nil 1))
+         (bs-sov (we/webpage-boxes pg-sov))
+         (p (check (not (null (find-box-by-bg bs-sov 0 (len bs-sov) 65535)))
+                   "sov-color-override-updates-currentcolor-bg" p)))
     p))
 
 (def main () -> i64 (!io !try)

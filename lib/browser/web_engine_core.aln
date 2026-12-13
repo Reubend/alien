@@ -1133,36 +1133,39 @@
            (cond ((and (fx>= (webbox-opacity b) 51) (inside? b x y) (interactive? b) (w12/clip-point-visible? cs i x y)) i)
                  ((occludes-pt? b cs i x y) -2)
                  (t (hit-abs-range bs cs al na self-k b0 b1 (fx- i 1) x y)))))))
-  ;; Hit-test `position: absolute` stacking layers topmost-first (descending z-index), returning `(box-idx . 0)` or `(-1 . 0)`.
-  (def- hit-abs ((bs (vec WebBox)) (cs (vec w12/PaintClip)) (al (vec w13/AbsLayer)) (k i64) (x i64) (doc-y i64)) -> (pair i64 i64)
+  ;; Hit-test `position: absolute` stacking layers matching `(z < 0) == neg?` topmost-first (descending z-index).
+  (def- hit-abs ((bs (vec WebBox)) (cs (vec w12/PaintClip)) (al (vec w13/AbsLayer)) (k i64) (x i64) (doc-y i64) (neg? bool)) -> (pair i64 i64)
     (if (fx< k 0) (cons -1 0)
-      (let* ((a (at al k)) (b0 (w13/abslayer-box-start a)) (b1 (w13/abslayer-box-end a))
-             (hi (ws/imin (fx- b1 1) (fx- (len bs) 1)))
-             (r (hit-abs-range bs cs al (len al) k b0 b1 hi x doc-y)))
-        (cond ((fx>= r 0) (cons r 0)) ((fx= r -2) (cons -2 0)) (t (hit-abs bs cs al (fx- k 1) x doc-y))))))
-  ;; Hit-test non-fixed, non-stuck, non-absolute boxes in reverse document order at (x, doc-y), honoring overflow clips & opaque occlusion.
+      (let ((a (at al k)))
+        (if (not (equal (fx< (w13/abslayer-z a) 0) neg?)) (hit-abs bs cs al (fx- k 1) x doc-y neg?)
+          (let ((r (hit-abs-range bs cs al (len al) k (w13/abslayer-box-start a) (w13/abslayer-box-end a)
+                                  (ws/imin (fx- (w13/abslayer-box-end a) 1) (fx- (len bs) 1)) x doc-y)))
+            (cond ((fx>= r 0) (cons r 0)) ((fx= r -2) (cons -2 0)) (t (hit-abs bs cs al (fx- k 1) x doc-y neg?))))))))
+  ;; Hit-test non-fixed, non-stuck, non-absolute boxes in reverse document order at (x, doc-y); returns -2 on opaque occlusion.
   (def- hit-doc-boxes ((bs (vec WebBox)) (fs (vec wp/PaintFixed)) (nf i64) (ss (vec WebSticky)) (ns i64)
                        (al (vec w13/AbsLayer)) (na i64) (cs (vec w12/PaintClip)) (scroll i64) (i i64) (x i64) (doc-y i64)) -> i64
     (cond
       ((fx< i 0) -1)
       ((or (and (fx> nf 0) (wp/in-fixed? fs 0 nf i)) (and (fx> ns 0) (in-stuck? ss 0 ns i scroll)) (and (fx> na 0) (w13/v13-in-abs? al 0 na i)))
        (hit-doc-boxes bs fs nf ss ns al na cs scroll (fx- i 1) x doc-y))
-      (t
-       (let ((b (at bs i)))
-         (cond ((and (fx>= (webbox-opacity b) 51) (inside? b x doc-y) (interactive? b) (w12/clip-point-visible? cs i x doc-y)) i)
-               ((occludes-pt? b cs i x doc-y) -1)
-               (t (hit-doc-boxes bs fs nf ss ns al na cs scroll (fx- i 1) x doc-y)))))))
-  ;; Hit-test viewport coordinates across fixed, sticky, z-sorted absolute, and document boxes, returning `(box-idx . dy-proj)`.
+      (t (let ((b (at bs i)))
+           (cond ((and (fx>= (webbox-opacity b) 51) (inside? b x doc-y) (interactive? b) (w12/clip-point-visible? cs i x doc-y)) i)
+                 ((occludes-pt? b cs i x doc-y) -2)
+                 (t (hit-doc-boxes bs fs nf ss ns al na cs scroll (fx- i 1) x doc-y)))))))
+  ;; Hit-test viewport coordinates matching paint order: fixed -> sticky -> abs (z>=0) -> document boxes -> abs (z<0).
   (def- hit-vp-pair ((pg WebPage) (x-px i64) (y-px i64) (scroll-y i64)) -> (pair i64 i64)
     (let* ((bs (webpage-boxes pg)) (cs (webpagedata-clips pg)) (fs (webpagedata-fixeds pg)) (nf (len fs))
-           (ss (webpagedata-stickies pg)) (ns (len ss)) (al (webpagedata-abs-layers pg)) (na (len al))
+           (ss (webpagedata-stickies pg)) (ns (len ss)) (al (webpagedata-abs-layers pg)) (na (len al)) (dy (fx+ y-px scroll-y))
            (fh (if (fx> nf 0) (hit-fixeds bs cs fs (fx- nf 1) x-px y-px) (cons -1 0))))
       (cond ((fx>= (car fh) 0) fh) ((fx= (car fh) -2) (cons -1 0))
             (t (let ((sh (if (fx> ns 0) (hit-stickies bs cs ss (fx- ns 1) x-px y-px scroll-y (webpage-content-h pg)) (cons -1 0))))
                  (cond ((fx>= (car sh) 0) sh) ((fx= (car sh) -2) (cons -1 0))
-                       (t (let ((ah (if (fx> na 0) (hit-abs bs cs al (fx- na 1) x-px (fx+ y-px scroll-y)) (cons -1 0))))
+                       (t (let ((ah (if (fx> na 0) (hit-abs bs cs al (fx- na 1) x-px dy nil) (cons -1 0))))
                             (cond ((fx>= (car ah) 0) ah) ((fx= (car ah) -2) (cons -1 0))
-                                  (t (cons (hit-doc-boxes bs fs nf ss ns al na cs scroll-y (fx- (len bs) 1) x-px (fx+ y-px scroll-y)) 0)))))))))))
+                                  (t (let ((dh (hit-doc-boxes bs fs nf ss ns al na cs scroll-y (fx- (len bs) 1) x-px dy)))
+                                       (cond ((fx>= dh 0) (cons dh 0)) ((fx= dh -2) (cons -1 0))
+                                             ((fx> na 0) (let ((nh (hit-abs bs cs al (fx- na 1) x-px dy t))) (if (fx>= (car nh) 0) nh (cons -1 0))))
+                                             (t (cons -1 0))))))))))))))
   ;; Hit-test viewport coordinates (x-px, y-px) at scroll-y across fixed, sticky, and document boxes.
   (def hit-viewport ((pg WebPage) (x-px i64) (y-px i64) (scroll-y i64)) -> i64
     (car (hit-vp-pair pg x-px y-px scroll-y)))

@@ -724,13 +724,13 @@
                 (progn (print "[SKIP] 23. V18 ImgDec/Mobile AOT E2E (node not on PATH)\n") (cons 0 1))))
          (r23 (run-cmd "24. AlienBrowser Formal Extraction Zero-Drift SHA-256 Manifest, 0-Sorry/Axiom/Mathlib Audit & 9/9 V18 Production Caller Pinning"
                 "./build/alien-run --lib-dir lib tests/browser/check_browser_extraction.aln"))
-         (r24 (run-cmd "25. Industry-Standard Spec Conformance & Monotonic Layout Ratchet (42 Official WPT CSS Reftests across 14 suites + 24 html5lib-tests + Acid2 + 16 Layout-Tree Box-Dump Snapshots & Invariants, -O2 + -O1 --check-contracts)"
+         (r24 (run-cmd "25. Industry-Standard Spec Conformance & Monotonic Layout Ratchet (42 Official WPT CSS Reftests across 14 suites + 24 html5lib-tests + Acid2 smoke + 19 Layout-Tree Box-Dump Snapshots & Invariants, -O2 + -O1 --check-contracts)"
                 (cat "./build/alien --lib-dir lib -O2 --file tests/browser/test_browser_wpt_reftests.aln --bin " tmp "/twpt && "
                      (run-bin-zero (cat tmp "/twpt") "--call main")
-                     " && printf '%s\\n' \"$out\" | grep -qF '83/83 WPT/html5lib/Acid2/layout-snapshot checks PASSED' && "
+                     " && printf '%s\\n' \"$out\" | grep -qF '86/86 WPT/html5lib/Acid2/layout-snapshot checks PASSED' && "
                      "./build/alien --lib-dir lib -O1 --check-contracts --file tests/browser/test_browser_wpt_reftests.aln --bin " tmp "/twpt_c && "
                      (run-bin-zero (cat tmp "/twpt_c") "--call main")
-                     " && printf '%s\\n' \"$out\" | grep -qF '83/83 WPT/html5lib/Acid2/layout-snapshot checks PASSED'"))))
+                     " && printf '%s\\n' \"$out\" | grep -qF '86/86 WPT/html5lib/Acid2/layout-snapshot checks PASSED'"))))
     (add-res r0 (add-res r1 (add-res r2 (add-res r3 (add-res r4 (add-res r5 (add-res r6 (add-res r7
       (add-res r8 (add-res r9 (add-res r10 (add-res r11 (add-res r12 (add-res r13 (add-res r14 (add-res r15
         (add-res r16 (add-res r17 (add-res r18 (add-res r19 (add-res r20 (add-res r21 (add-res r22 (add-res r23 r24))))))))))))))))))))))))))

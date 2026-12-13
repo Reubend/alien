@@ -248,7 +248,7 @@
     "security_assertions": 1683,
     "fuzz_trials": 25000000,
     "corpus_pages": 180,
-    "wpt_reftest_gate25_checks": 83,
+    "wpt_reftest_gate25_checks": 86,
     "verification_gates": 25
   },
   "mobile_touch_w21c_bytes": {
