@@ -241,12 +241,12 @@
 
 ;; R74-2 (HIGH-2): when the canonical view of a new formatting element cannot be allocated, Noah's Ark gives up at once
 ;; instead of comparing 64 candidates of 4,096 attributes quadratically. The arena use of the prefix is measured, then
-;; the clone cycles and the br leave about 53,000 words: enough for the final tag's clone of i and its own element
-;; (2 x 24,590) but not for its view.
+;; the clone cycles and the br leave about 28,000 words: enough for the final tag's clone of i and its own element
+;; (2 x 12,302 words with packed 3-word attributes) but not for its 8,196-word canonical view.
 (def- r74-2 ((fails (list str))) -> (list str) (!io !try)
   (let* ((lim (h/html-limits 67108864 512 2000000 4096 67108864)) (k 64)
          (h0 (match (h/html-parse-opts (arena-doc k 0 0 nil) lim) ((res/Ok d) (i64-vec-ref (h/html-doc-mem d) 0)) ((res/Err _) 0)))
-         (room (fx- (fx- 33554432 53000) h0)) (cyc (fx/ room 24622)) (nbr (fx/ (fx- room (fx* cyc 24622)) 6))
+         (room (fx- (fx- 33554432 28000) h0)) (cyc (fx/ room 12334)) (nbr (fx/ (fx- room (fx* cyc 12334)) 3))
          (base (arena-doc k cyc nbr nil)) (bomb (arena-doc k cyc nbr t)))
     (rel-probe "R74-2 failed view allocation stops Noah's Ark" (lambda () -> str (pstat (h/html-parse-opts base lim))) "OK"
       (lambda () -> str (pstat (h/html-parse-opts bomb lim))) "html5: document exceeds the arena memory limit" 2 1000 fails)))

@@ -1731,7 +1731,8 @@
              (ok (and no-cut (not is-dlr)
                       (or (and (fx= ind 1) (fx<= sz 120))
                           (and (fx= nref 0) (fx<= sz 48))
-                          (and (fx<= ind 2) (fx<= nref 1) (fx<= sz 96))))))
+                          (and (fx<= ind 2) (fx<= nref 1) (fx<= sz 96))
+                          (and (fx<= ind 4) (fx<= nref 2) (fx<= sz 32))))))
         (mark-cg-inline rules indeg cap-mode (fx+ i 1) nr (if ok (i32-vec-set out i 1) out)))))
 
   ;; Compiles all rule bodies sequentially into FastEmit and records entry PCs.

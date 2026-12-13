@@ -243,29 +243,33 @@
                        (push-esc (strbuf-push-str! sb1 "&nbsp;") v (fx+ j 2) n attr? cap))
                       (t (push-esc (strbuf-push-byte! sb1 b) v (fx+ j 1) n attr? cap))))))))))))
 
-  ;; Appends the surviving attributes of the c records at r: allowlisted (pre-filtered of on*) and URL-checked when tagged.
+  ;; Appends the surviving attributes of the c 3-word records at r: allowlisted (pre-filtered of on*) and URL-checked when tagged.
   (def- push-attrs ((sb !strbuf) (z San) (r i64) (c i64) (cap i64)) -> !strbuf
     (if (fx<= c 0) sb
       (let ((cur (strbuf-len sb)))
         (if (fx> cur cap) sb
-          (let* ((m (san-m z)) (nx (src-of z (at m r))) (na (at m (fx+ r 1))) (nb (at m (fx+ r 2)))
+          (let* ((m (san-m z)) (sw (at m r)) (nw (at m (fx+ r 1)))
+                 (nx (src-of z (if (fx< sw 0) -1 (fx- (fxand sw 268435455) 1))))
+                 (na (fxand nw 268435455)) (nb (fxshr nw 28))
                  (uk (attr-kind (san-buckets z) nx na nb)))
             (if (fx< uk 0)
-              (push-attrs sb z (fx+ r 6) (fx- c 1) cap)
-              (let* ((vx (src-of z (at m (fx+ r 3)))) (va (at m (fx+ r 4))) (vb (at m (fx+ r 5)))
+              (push-attrs sb z (fx+ r 3) (fx- c 1) cap)
+              (let* ((vw (at m (fx+ r 2)))
+                     (vx (src-of z (if (fx< sw 0) -1 (fx- (fxshr sw 28) 1))))
+                     (va (fxand vw 268435455)) (vb (fxshr vw 28))
                      (url-ok (cond
                                ((fx= uk 0) t)
                                ((fx= uk 1) (url-safe-fast? vx va vb (sanitizeopts-schemes (san-o z)) (san-smask z)))
                                (t (urls-safe? vx va vb (sanitizeopts-schemes (san-o z)) (san-smask z))))))
                 (if (not url-ok)
-                  (push-attrs sb z (fx+ r 6) (fx- c 1) cap)
+                  (push-attrs sb z (fx+ r 3) (fx- c 1) cap)
                   (let* ((room (fx- cap cur))
                          (nlen (fx- nb na)))
                     (if (fx> (fx+ nlen 4) room)
                       (let ((take (cond ((fx<= room 0) 0) ((fx< room nlen) room) (t nlen))))
                         (strbuf-push-str! (strbuf-push-slice! (strbuf-push-byte! sb 32) nx na (fx+ na take)) "=\"\""))
                       (let (((sb1 !strbuf) (strbuf-push-u16! (strbuf-push-slice! (strbuf-push-byte! sb 32) nx na nb) 8765)))
-                        (push-attrs (strbuf-push-byte! (push-esc sb1 vx va vb t cap) 34) z (fx+ r 6) (fx- c 1) cap))))))))))))
+                        (push-attrs (strbuf-push-byte! (push-esc sb1 vx va vb t cap) 34) z (fx+ r 3) (fx- c 1) cap))))))))))))
 
   ;; Appends text pieces from p escaped for text, stopping once output exceeds cap bytes.
   (def- push-pieces ((sb !strbuf) (z San) (p i64) (cap i64)) -> !strbuf
@@ -291,7 +295,7 @@
                    (t (first-out z stop (after m stop cur))))))
           ((fx= k 2)
            (let ((r (if (fx= (fxand (at m cur) 64) 64)
-                      (let ((a (d/nd-get m cur x)) (b (d/nd-get m cur y)))
+                      (let ((a (d/text1-a m cur)) (b (d/text1-b m cur)))
                         (cond ((fx>= a b) 0) ((fx= (byte (src-of z (d/nd-tag m cur)) a) 10) 1) (t 2)))
                       (text-lead z (d/nd-get m cur x)))))
              (if (fx= r 0) (first-out z stop (after m stop cur)) r)))
@@ -331,7 +335,7 @@
            sb))
         ((fx= k 2)
          (if (fx= (fxand (at m n) 64) 64)
-           (push-esc sb (src-of z (d/nd-tag m n)) (d/nd-get m n x) (d/nd-get m n y) nil cap)
+           (push-esc sb (src-of z (d/nd-tag m n)) (d/text1-a m n) (d/text1-b m n) nil cap)
            (let ((p (d/nd-get m n x)))
              (if (fx< p 0) sb
                (let ((nx (at m (fx+ p 3))))
@@ -378,7 +382,7 @@
        (let* ((k (d/nd-kind m cur))
               (cls (if (fx= k 1) (classify z cur) 1))
               ((sb1 !strbuf) (if (fx= cls 0) sb (open-node sb z m cur cls cap)))
-              (f (d/nd-get m cur first)))
+              (f (if (fx<= k 1) (d/nd-get m cur first) -1)))
          (cond
            ((and (fx= k 1) (not (fx= cls 0)) (not (fx= cls 3)) (fx>= f 0))
             (if (fx> (strbuf-len sb1) cap) sb1 (walk sb1 z m stop f cap nil)))

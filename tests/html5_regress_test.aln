@@ -620,13 +620,62 @@
             (and (funcall chk "&" nil) (funcall chk "&#" nil) (funcall chk "&#x" nil)
                  (funcall chk "&#0;&#999999999999999999999;&#xFFFFFFFFFFFFFFFF;" nil)
                  (funcall chk "abcdef&lt;" nil) (funcall chk "abcdefg&lt;" nil)
-                 (funcall chk "&amp=1&copy=2" t) (funcall chk "&hellip;x" nil))))))))
+                 (funcall chk "&amp=1&copy=2" t) (funcall chk "&hellip;x" nil)))))
+      (probe "CSS step counter >= 2^24 does not wrap or corrupt ancestor ids (enforces work budget)"
+        (lambda () -> bool
+          (let* ((d20 (rep "<div class=\"y\">" 20))
+                 (p20k (rep (rep "<p></p>" 100) 200))
+                 (src (cat "<!DOCTYPE html><html><body>" d20 p20k "</body></html>"))
+                 (d (doc-of (h/html-parse src))))
+            (is-err? (css/css-query-all d "div:not(:has(q)) p"))))))))
+
+;; Builds n copies of s through a strbuf (large n).
+(def- rep-big ((s str) (n i64) (sb !strbuf)) -> str
+  (if (fx<= n 0) (strbuf-to-str sb) (rep-big s (fx- n 1) (strbuf-push-str! sb s))))
+
+;; Builds the selector list `.a[b0],.a[b1],...` of n compounds that pass the class prefilter but fail on [bK].
+(def- attr-list ((i i64) (n i64) (sb !strbuf)) -> str
+  (if (fx>= i n) (strbuf-to-str sb)
+    (attr-list (fx+ i 1) n (strbuf-push-str! (if (fx> i 0) (strbuf-push-byte! sb 44) sb) (cat ".a[b" (str i) "]")))))
+
+;; Appends byte c to sb until it holds n bytes.
+(def- pad-to ((sb !strbuf) (c i64) (n i64)) -> !strbuf
+  (if (fx>= (strbuf-len sb) n) sb (pad-to (strbuf-push-byte! sb c) c n)))
+
+;; Builds an n-byte document whose 16 arena-estimate sample windows (offsets k*(n-128)/15) are runs of `<`.
+(def- planted-loop ((n i64) (k i64) (sb !strbuf)) -> str
+  (if (fx>= k 16) (strbuf-to-str (strbuf-push-str! (pad-to sb 120 (fx- n 14)) "</body></html>"))
+    (let ((off (fx/ (fx* k (fx- n 128)) 15)))
+      (planted-loop n (fx+ k 1) (pad-to (pad-to sb 120 off) 60 (fx+ off 128))))))
+
+;; Swing144 review: flat :is()/:not() list work stays inside the CSS budget, planted `<` windows cannot inflate the
+;; arena, and of-type positions under 65..256 element siblings (the sibling-scan band) match nth-child forms.
+(def- swing144-review-regress ((fails (list str))) -> (list str) !try
+  (->> fails
+    (probe "Flat :is()/:not() selector lists stay inside the CSS work budget"
+      (lambda () -> bool
+        (let* ((d (doc-of (h/html-parse (cat "<!DOCTYPE html><html><body>" (rep-big "<p class=\"a\">x</p>" 1000 (strbuf-new 32768))
+                                              "</body></html>"))))
+               (lst (attr-list 0 5000 (strbuf-new 65536))))
+          (and (is-err? (css/css-query-all d (cat ":is(" lst ") ~ p")))
+               (equal (ids (css/css-query-all d ":is(.a[b0], .a) ~ p")) (cdr (ids (css/css-query-all d "p"))))))))
+    (probe "Planted `<` sample windows cannot inflate the html5 arena estimate"
+      (lambda () -> bool
+        (let ((d (doc-of (h/html-parse (planted-loop 1048576 0 (strbuf-push-str! (strbuf-new 1048600) "<!DOCTYPE html><html><body>"))))))
+          (fx< (len (h/html-doc-mem d)) 1048576))))
+    (probe "Of-type positions under 65..256 element siblings match explicit nth-child forms"
+      (lambda () -> bool
+        (let ((d (doc-of (h/html-parse (cat "<!DOCTYPE html><html><body><ul>" (rep-big "<li>x</li><i></i>" 100 (strbuf-new 4096))
+                                             "</ul></body></html>")))))
+          (and (equal (ids (css/css-query-all d "li:nth-of-type(2n+1)")) (ids (css/css-query-all d "li:nth-child(4n+1)")))
+               (equal (ids (css/css-query-all d "li:last-of-type")) (ids (css/css-query-all d "li:nth-last-child(2)")))
+               (fx= (len (ids (css/css-query-all d "i:only-of-type"))) 0)))))))
 
 ;; Runs every finding's checks and reports the failures by id.
 (def main () -> str !try
   (let ((fails (reverse (->> nil (h1) (h2) (h3) (h4) (m1) (m2) (m3) (m4) (r361) (m5) (stack-safety)
                              (custom-tag-scans) (fastpath-regress) (long-run-regress)
                              (fp-parser-regress) (ent-utf8-regress) (stream-san-regress) (swing113-review-regress)
-                             (mxss-swar-boundary-regress)))))
+                             (mxss-swar-boundary-regress) (swing144-review-regress)))))
     (if (null fails) "REGRESS_OK H1-H4 M1-M4 ALL_TESTS_PASSED"
       (error (cat "REGRESSIONS FAILED (" (str (length fails)) "): " (string-join fails "; "))))))

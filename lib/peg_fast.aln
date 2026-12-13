@@ -1,7 +1,7 @@
-;;; lib/peg_fast.aln -- Internal to peg: zero-spill 11-parameter self-tail-recursive
+;;; lib/peg_fast.aln -- Internal to peg: compact L1i-resident self-tail-recursive
 ;;; FastPlan bytecode VM (O(1) stack on Wasm32 --wasm-no-tail-call), hardware-accelerated
-;;; byte-class scanners, and zero-cons flat-kpool AST materializer with FAST_LEAF and
-;;; direct-LR MARK/WRAP_CAP/UNMARK support.
+;;; SWAR byte-class scanners, jump-target-safe second-pass opcode fusion, and zero-cons
+;;; flat-kpool AST materializer with FAST_LEAF, 2-leaf container fusion, and direct-LR support.
 ;;;
 ;;; 100% pure (`--caps none --strict-types`). Imports `result`, `peg_syntax`, and `peg_opt`.
 
@@ -11,7 +11,7 @@
   (import peg_opt :as opt)
   (export FastOut make-fastout fastout-end-pos fastout-cap-len fastout-err-code
           fastout-err-pos fastout-steps-used fastout-cap-log
-          run-fast-vm build-ast-flat fast-limit-error)
+          optimize-fastplan run-fast-vm build-ast-flat fast-limit-error)
 
   ;; Capture-log sentinel bounds (matching peg_opt and peg_vm conventions).
   (defmacro tag-unmark () -268435457)
@@ -36,10 +36,47 @@
     (cap-log i32-vec))
 
   ;; ---------------------------------------------------------------------------
-  ;; Buffer growth & tight leaf scanning kernels
+  ;; Jump-target-safe second-pass FastPlan opcode fusion (0 PC shifts)
   ;; ---------------------------------------------------------------------------
 
-  ;; Copies the first n lanes of src into dst (4x unrolled).
+  ;; Marks PC target t in tgts when t is a valid 4-aligned instruction offset in [0, end).
+  (def- mark-tgt ((tgts !u8-vec) (tpc i64) (end i64)) -> !u8-vec
+    (if (and (fx>= tpc 0) (fx< tpc end) (fx= (fxand tpc 3) 0))
+      (u8-vec-set tgts tpc 1)
+      tgts))
+
+  ;; Marks every valid instruction PC listed inside i32-vec v[i..n) into tgts.
+  (def- mark-vec-tgts ((v i32-vec) (i i64) (n i64) (end i64) (tgts !u8-vec)) -> !u8-vec
+    (if (fx>= i n) tgts
+      (mark-vec-tgts v (fx+ i 1) n end (mark-tgt tgts (i32-vec-ref v i) end))))
+
+  ;; Marks every explicit branch, call, return, and fallback target in code[pc..end) into tgts.
+  (def- mark-code-tgts ((code i32-vec) (pc i64) (end i64) (tgts !u8-vec)) -> !u8-vec
+    (if (fx>= pc end) tgts
+      (let* ((op (fxand (i32-vec-ref code pc) 31))
+             (a (i32-vec-ref code (fx+ pc 1)))
+             (b (i32-vec-ref code (fx+ pc 2)))
+             (c (i32-vec-ref code (fx+ pc 3)))
+             ((t1 !u8-vec)
+              (case op
+                ((8) (if (fx> (fxshr a 9) 0) (mark-tgt tgts (fx+ pc 8) end) tgts))
+                ((9 10 11 12 13) (mark-tgt tgts b end))
+                ((14 15 16 17 18) (mark-tgt tgts a end))
+                ((22)
+                 (let* (((ta !u8-vec) (mark-tgt (mark-tgt tgts (fx+ pc 4) end) (if (fx> b 0) b (fx+ pc 4)) end)))
+                   (if (fx= c 0) (mark-tgt ta a end) (mark-tgt ta (fx- c 2) end))))
+                ((25) (if (fx> b 0) (mark-tgt tgts b end) tgts))
+                ((27) (if (fx> (fxshr c 10) 0) (mark-tgt tgts (fx+ pc 8) end) tgts))
+                ((28) (let (((ta !u8-vec) (mark-tgt tgts c end)))
+                        (if (fx> (fxshr b 11) 0) (mark-tgt ta (fx+ pc 8) end) ta)))
+                ((29) (mark-tgt tgts c end))
+                ((30) (let (((ta !u8-vec) (mark-tgt tgts c end)))
+                        (if (not (fx= (fxand b 8388608) 0)) (mark-tgt ta (fx+ pc 8) end) ta)))
+                ((31) (if (fx> a 255) (mark-tgt tgts c end) tgts))
+                (else tgts))))
+        (mark-code-tgts code (fx+ pc 4) end t1))))
+
+  ;; Copies n lanes of src into dst.
   (def- fcopy-i32 ((dst !i32-vec) (src i32-vec) (i i64) (n i64)) -> !i32-vec
     (cond
       ((fx<= (fx+ i 4) n)
@@ -51,12 +88,106 @@
       ((fx< i n) (fcopy-i32 (i32-vec-set dst i (i32-vec-ref src i)) src (fx+ i 1) n))
       (t dst)))
 
+  ;; Applies second-pass superinstruction fusions on resolved FastPlan code without shifting any PC:
+  ;; (A) OPEN_CAP(oid) + CAP_DELIM_SPAN -> op = 30 | ((oid+1)<<5)
+  ;; (B) RANGE_PLUS(open_cid) + OPT_CHAR_RANGE(close_cid, RET) at pc+8 -> op = 8 | 32
+  ;; (C) OPEN_CAP(cid) + CHAR(ch) + JMP(tpc) where code[tpc] is OPT_CHAR_RANGE(same cid, RET) -> op = 8 | 64
+  ;; (D) SP_TC(oc>0) + CAP_DELIM_SPAN(k=2, fused next-char) at pc+8 -> op = 28 | 32 (leaves pc+8 intact as fallback).
+  (def- fuse-fcode ((code !i32-vec) (tgts u8-vec) (pc i64) (end i64)) -> i32-vec
+    (if (fx>= pc end)
+      code
+      (let* ((op (i32-vec-ref code pc))
+             (a (i32-vec-ref code (fx+ pc 1)))
+             (b (i32-vec-ref code (fx+ pc 2)))
+             (c (i32-vec-ref code (fx+ pc 3)))
+             (has4 (fx< (fx+ pc 4) end))
+             (has8 (fx< (fx+ pc 8) end)))
+        (cond
+          ;; Fusion D: SP_TC(oc>0) -> CAP_DELIM_SPAN(k=2, fused next-char, tret=0) at pc+8.
+          ((and (fx= op 28) (fx> (fxshr b 11) 0) has8
+                (fx= (i32-vec-ref code (fx+ pc 8)) 30)
+                (let ((db (i32-vec-ref code (fx+ pc 10))))
+                  (and (fx= (fxand db 7) 2) (fx= (fxand db 16384) 0) (not (fx= (fxand db 8388608) 0)))))
+           (fuse-fcode (i32-vec-set code pc 60) tgts (fx+ pc 8) end))
+          ;; Skip dead pc+4 slots already consumed by pass-1 fusions (SP_C_SP/SP_TC/RANGE_PLUS with oc>0, DELIM with bit23).
+          ((and (or (and (fx= op 27) (fx> (fxshr c 10) 0))
+                    (and (fx= op 28) (fx> (fxshr b 11) 0))
+                    (and (fx= op 30) (not (fx= (fxand b 8388608) 0))))
+                has4)
+           (fuse-fcode code tgts (fx+ pc 8) end))
+          ;; Fusion A: OPEN_CAP(oid) + CAP_DELIM_SPAN (untargeted pc+4, tret=0).
+          ((and (fx= op 24) (fx>= a 0) (fx< a 65535) has4
+                (fx= (u8-vec-ref tgts (fx+ pc 4)) 0)
+                (fx= (i32-vec-ref code (fx+ pc 4)) 30)
+                (fx= (fxand (i32-vec-ref code (fx+ pc 6)) 16384) 0))
+           (let* ((da (i32-vec-ref code (fx+ pc 5)))
+                  (db (i32-vec-ref code (fx+ pc 6)))
+                  (dc (i32-vec-ref code (fx+ pc 7)))
+                  ((c1 !i32-vec) (i32-vec-set code pc (fxor 30 (fxshl (fx+ a 1) 5))))
+                  ((c2 !i32-vec) (i32-vec-set c1 (fx+ pc 1) da))
+                  ((c3 !i32-vec) (i32-vec-set c2 (fx+ pc 2) db))
+                  ((c4 !i32-vec) (i32-vec-set c3 (fx+ pc 3) dc)))
+             (fuse-fcode c4 tgts (fx+ pc 8) end)))
+          ;; Fusion C: OPEN_CAP(cid) + CHAR(ch) + JMP(tpc) -> OPT_CHAR_RANGE(a>255, same cid).
+          ((and (fx= op 24) (fx>= a 0) (fx< a 65535) has8
+                (fx= (u8-vec-ref tgts (fx+ pc 4)) 0)
+                (fx= (u8-vec-ref tgts (fx+ pc 8)) 0)
+                (fx= (i32-vec-ref code (fx+ pc 4)) 1)
+                (fx= (i32-vec-ref code (fx+ pc 8)) 14))
+           (let ((ch (i32-vec-ref code (fx+ pc 5)))
+                 (tpc (i32-vec-ref code (fx+ pc 9))))
+             (if (and (fx>= ch 0) (fx<= ch 255) (fx>= tpc 0) (fx< (fx+ tpc 3) end)
+                      (fx= (i32-vec-ref code tpc) 31)
+                      (fx> (i32-vec-ref code (fx+ tpc 1)) 255)
+                      (fx= (fx- (fxshr (i32-vec-ref code (fx+ tpc 2)) 12) 1) a))
+               (let* (((c1 !i32-vec) (i32-vec-set code pc 72))
+                      ((c2 !i32-vec) (i32-vec-set c1 (fx+ pc 1) (fxor ch (fxshl (fx+ a 1) 9))))
+                      ((c3 !i32-vec) (i32-vec-set c2 (fx+ pc 2) ch))
+                      ((c4 !i32-vec) (i32-vec-set c3 (fx+ pc 3) tpc)))
+                 (fuse-fcode c4 tgts (fx+ pc 12) end))
+               (fuse-fcode code tgts (fx+ pc 4) end))))
+          ;; Fusion B: RANGE_PLUS(open_cid) + OPT_CHAR_RANGE(a>255, same cid) at pc+8.
+          ((and (fx= op 8) (fx> (fxshr a 9) 0) has8
+                (fx= (i32-vec-ref code (fx+ pc 8)) 31)
+                (fx> (i32-vec-ref code (fx+ pc 9)) 255)
+                (fx= (fx- (fxshr (i32-vec-ref code (fx+ pc 10)) 12) 1) (fx- (fxshr a 9) 1)))
+           (fuse-fcode (i32-vec-set code pc 40) tgts (fx+ pc 8) end))
+          (t (fuse-fcode code tgts (fx+ pc 4) end))))))
+
+  ;; Runs jump-target-safe second-pass superinstruction fusion on a compiled FastPlan.
+  (def optimize-fastplan ((fp opt/FastPlan)) -> opt/FastPlan
+    (let* ((code0 (opt/fastplan-code fp))
+           (end (i32-vec-len code0))
+           (rpcs (opt/fastplan-rule-pcs fp))
+           (luts (opt/fastplan-luts fp))
+           ((t0 !u8-vec) (mark-vec-tgts rpcs 0 (i32-vec-len rpcs) end (u8-vec-make end 0)))
+           ((t1 !u8-vec) (mark-vec-tgts luts 0 (i32-vec-len luts) end t0))
+           (tgts (mark-code-tgts code0 0 end t1))
+           ((c1 !i32-vec) (fcopy-i32 (i32-vec-make end 0) code0 0 end))
+           (code1 (fuse-fcode c1 tgts 8 end)))
+      (opt/make-fastplan code1 (opt/fastplan-bsets fp) luts (opt/fastplan-lits fp)
+        (opt/fastplan-cap-names fp) rpcs (opt/fastplan-start-rule fp) (opt/fastplan-has-lr fp))))
+
+  ;; ---------------------------------------------------------------------------
+  ;; Buffer growth & tight leaf scanning kernels
+  ;; ---------------------------------------------------------------------------
+
   ;; Grows unique !i32-vec by 1.5x (at least need) clamped to hard-max.
   (def- fgrow-i32 ((src !i32-vec) (copy-n i64) (need i64) (hard-max i64)) -> !i32-vec
     (let* ((cur (i32-vec-len src))
            (g (if (fx> cur 0) (fx+ cur (fxshr cur 1)) 64))
            (nc (syn/min-i64 (syn/max-i64 g need) hard-max)))
       (fcopy-i32 (i32-vec-make nc 0) src 0 (syn/min-i64 copy-n (syn/min-i64 cur nc)))))
+
+  ;; Cold helper growing cap to >= need (leaving cap unchanged when need > max-cap so caller aborts cleanly).
+  (def- fgrow-cap-cold ((cap !i32-vec) (clen i64) (need i64) (aux FastAux)) -> !i32-vec
+    (let ((mx (fastaux-max-cap aux)))
+      (if (fx> need mx) cap (fgrow-i32 cap clen need mx))))
+
+  ;; Cold helper growing stk to >= need (leaving stk unchanged when need > max-stk so caller aborts cleanly).
+  (def- fgrow-stk-cold ((stk !i32-vec) (sp i64) (need i64) (aux FastAux)) -> !i32-vec
+    (let ((mx (fastaux-max-stk aux)))
+      (if (fx> need mx) stk (fgrow-i32 stk sp need mx))))
 
   ;; Tight 4x-unrolled byte-set scan over expanded 256-byte u8-vec table.
   (def- fspan-bset ((inp str) (n i64) (pos i64) (sets u8-vec) (base i64)) -> i64
@@ -89,6 +220,18 @@
        (fspan-range inp n (fx+ pos 1) lo hi))
       (t pos)))
 
+  ;; Inline 2-byte fast range scan macro before falling back to fspan-range (catches 1..3 digit runs zero-call).
+  (defmacro fspan-range-fast! (inp n pos lo hi)
+    `(let ((fr--p ,pos) (fr--n ,n) (fr--lo ,lo) (fr--hi ,hi))
+       (if (fx>= fr--p fr--n) fr--p
+         (let ((fr--b0 (byte ,inp fr--p)))
+           (if (or (fx< fr--b0 fr--lo) (fx> fr--b0 fr--hi)) fr--p
+             (let ((fr--p1 (fx+ fr--p 1)))
+               (if (fx>= fr--p1 fr--n) fr--p1
+                 (let ((fr--b1 (byte ,inp fr--p1)))
+                   (if (or (fx< fr--b1 fr--lo) (fx> fr--b1 fr--hi)) fr--p1
+                     (fspan-range ,inp fr--n (fx+ fr--p 2) fr--lo fr--hi))))))))))
+
   ;; Fast ASCII JSON-whitespace scanner [ \t\r\n]* with 1-compare 0-ws and 1-space inline fast paths.
   (def- fskip-ws ((inp str) (n i64) (pos i64)) -> i64
     (if (fx>= pos n)
@@ -101,6 +244,24 @@
              (if (or (fx>= p1 n) (fx> (byte inp p1) 32)) p1 (bytes-skip-json-ws inp p1 n))))
           ((or (fx= b 10) (fx= b 9) (fx= b 13)) (bytes-skip-json-ws inp (fx+ pos 1) n))
           (t pos)))))
+
+  ;; Inline 7-byte SWAR scan for JSON string specials (`"`, `\`, `< 0x20`, `>= 0x80`) before AVX2 fallback.
+  (defmacro find-json-str-swar! (inp p n)
+    `(let ((js--p ,p) (js--n ,n))
+       (if (fx<= (fx+ js--p 7) js--n)
+         (let* ((js--w (bytes-u56-at ,inp js--p))
+                (js--m80 36170086419038336)
+                (js--m01 282578800148737)
+                (js--xq (fxxor js--w 9607679205057058))
+                (js--xb (fxxor js--w 25997249613683804))
+                (js--hit (fxor (fxand js--w js--m80)
+                           (fxor (fxand (fxand (fx- js--w 9042521604759584) (fxxor -1 js--w)) js--m80)
+                             (fxor (fxand (fxand (fx- js--xq js--m01) (fxxor -1 js--xq)) js--m80)
+                                   (fxand (fxand (fx- js--xb js--m01) (fxxor -1 js--xb)) js--m80))))))
+           (if (fx= js--hit 0)
+             (bytes-find-json-special ,inp (fx+ js--p 7) js--n)
+             (fx+ js--p (fxshr (i64-ctz js--hit) 3))))
+         (bytes-find-json-special ,inp js--p js--n))))
 
   ;; Dispatches a classified 0+ span scan (0=bset, 1=ws, 2=json-str, 3=range, 4=not-byte, 5=ascii, 6=not-html).
   (def- fspan-scan ((inp str) (n i64) (pos i64) (sets u8-vec) (sid i64) (ke i64)) -> i64
@@ -132,7 +293,7 @@
                    (fx= (byte inp (fx+ pos 6)) (fxand (fxshr hi 16) 255)))))))
 
   ;; ---------------------------------------------------------------------------
-  ;; Inline 4-lane stack & 2-lane capture macros for zero-spill vm-fast-loop
+  ;; Compact L1i-friendly inline stack & capture macros for vm-fast-loop
   ;; ---------------------------------------------------------------------------
 
   ;; Writes a 4-lane VM stack frame in place.
@@ -148,6 +309,14 @@
     `(let* ((fc-i ,clen) ((fc-1 !i32-vec) (i32-vec-set ,cap fc-i ,a)))
        (i32-vec-set fc-1 (fx+ fc-i 1) ,b)))
 
+  ;; Writes a 4-lane capture pair (ev0 + ev1) in place.
+  (defmacro fcap4! (cap clen a0 b0 a1 b1)
+    `(let* ((fc-i ,clen)
+            ((fc-1 !i32-vec) (i32-vec-set ,cap fc-i ,a0))
+            ((fc-2 !i32-vec) (i32-vec-set fc-1 (fx+ fc-i 1) ,b0))
+            ((fc-3 !i32-vec) (i32-vec-set fc-2 (fx+ fc-i 2) ,a1)))
+       (i32-vec-set fc-3 (fx+ fc-i 3) ,b1)))
+
   ;; Builds a FastOut abort outcome with exact step count and error status.
   (def- fabort ((ec i64) (pos i64) (rem i64) (aux FastAux) (cap !i32-vec)) -> FastOut
     (let ((used (syn/min-i64 (syn/max-i64 1 (fx- (fastaux-max-steps aux) rem)) 2147483647)))
@@ -158,59 +327,64 @@
     (let ((used (syn/min-i64 (syn/max-i64 1 (fx- (fastaux-max-steps aux) rem)) 2147483647)))
       (make-fastout pos clen 0 pos used cap)))
 
-  ;; Inline fast return helper (pops 4-lane call frame or finishes parse if stack empty).
+  ;; Cold fallback writing a 4-lane OPEN+CLOSE capture pair for leaves exceeding 65535B or cid>7000.
+  (def- femit-leaf-wide ((cap !i32-vec) (clen i64) (st i64) (en i64) (cid i64) (aux FastAux)) -> !i32-vec
+    (let (((c0 !i32-vec) (if (fx<= (fx+ clen 4) (i32-vec-len cap)) cap (fgrow-cap-cold cap clen (fx+ clen 4) aux))))
+      (if (fx> (fx+ clen 4) (i32-vec-len c0)) c0 (fcap4! c0 clen st cid en (fx- -1 cid)))))
+
+  ;; Single-exit fast return macro (pops 4-lane call frame or finishes parse if stack empty).
   (defmacro fret-go! (code sets luts inp aux pos sp clen next-rem stk cap)
     `(if (fx< ,sp 4)
        (fok ,pos ,clen ,next-rem ,aux ,cap)
        (let ((fr-nsp (fx- ,sp 4)))
          (vm-fast-loop ,code ,sets ,luts ,inp ,aux (i32-vec-ref ,stk (fx+ fr-nsp 1)) ,pos fr-nsp ,clen ,next-rem ,stk ,cap))))
 
-  ;; Emits a leaf capture event (compact 2-lane FAST_LEAF) and either returns (tret!=0) or jumps to next-pc.
+  ;; Compact single-exit leaf emission macro (zero duplicated grow/tail-call code!).
   (defmacro femit-leaf-go! (code sets luts inp aux next-pc tret start end cid sp clen next-rem stk cap)
-    `(let ((fl-st ,start) (fl-en ,end) (fl-cid ,cid) (fl-sp (fx- ,end ,start)))
+    `(let ((fl-st ,start) (fl-en ,end) (fl-cid ,cid) (fl-sp (fx- ,end ,start)) (fl-tr ,tret))
        (if (and (fx>= fl-sp 0) (fx<= fl-sp 65535) (fx<= fl-cid 7000))
-         (let ((fl-tag (fx- -536870913 (fxor (fxshl fl-cid 16) fl-sp))))
-           (if (fx<= (fx+ ,clen 2) (i32-vec-len ,cap))
-             (let (((fl-c2 !i32-vec) (fcap2! ,cap ,clen fl-st fl-tag)))
-               (if (not (fx= ,tret 0))
-                 (fret-go! ,code ,sets ,luts ,inp ,aux fl-en ,sp (fx+ ,clen 2) ,next-rem ,stk fl-c2)
-                 (vm-fast-loop ,code ,sets ,luts ,inp ,aux ,next-pc fl-en ,sp (fx+ ,clen 2) ,next-rem ,stk fl-c2)))
-             (let ((fl-mx (fastaux-max-cap ,aux)))
-               (if (fx> (fx+ ,clen 2) fl-mx) (fabort 4 fl-en ,next-rem ,aux ,cap)
-                 (let (((fl-c2 !i32-vec) (fcap2! (fgrow-i32 ,cap ,clen (fx+ ,clen 2) fl-mx) ,clen fl-st fl-tag)))
-                   (if (not (fx= ,tret 0))
-                     (fret-go! ,code ,sets ,luts ,inp ,aux fl-en ,sp (fx+ ,clen 2) ,next-rem ,stk fl-c2)
-                     (vm-fast-loop ,code ,sets ,luts ,inp ,aux ,next-pc fl-en ,sp (fx+ ,clen 2) ,next-rem ,stk fl-c2)))))))
-         (let ((fl-mx (fastaux-max-cap ,aux)))
-           (if (fx> (fx+ ,clen 4) fl-mx) (fabort 4 fl-en ,next-rem ,aux ,cap)
-             (let* (((fl-c0 !i32-vec) (if (fx<= (fx+ ,clen 4) (i32-vec-len ,cap)) ,cap
-                                        (fgrow-i32 ,cap ,clen (fx+ ,clen 4) fl-mx)))
-                    ((fl-c1 !i32-vec) (fcap2! fl-c0 ,clen fl-st fl-cid))
-                    ((fl-c2 !i32-vec) (fcap2! fl-c1 (fx+ ,clen 2) fl-en (fx- -1 fl-cid))))
-               (if (not (fx= ,tret 0))
-                 (fret-go! ,code ,sets ,luts ,inp ,aux fl-en ,sp (fx+ ,clen 4) ,next-rem ,stk fl-c2)
-                 (vm-fast-loop ,code ,sets ,luts ,inp ,aux ,next-pc fl-en ,sp (fx+ ,clen 4) ,next-rem ,stk fl-c2))))))))
+         (let* ((fl-ncl (fx+ ,clen 2))
+                ((fl-c0 !i32-vec) (if (fx<= fl-ncl (i32-vec-len ,cap)) ,cap (fgrow-cap-cold ,cap ,clen fl-ncl ,aux))))
+           (if (fx> fl-ncl (i32-vec-len fl-c0))
+             (fabort 4 fl-en ,next-rem ,aux fl-c0)
+             (let (((fl-c2 !i32-vec) (fcap2! fl-c0 ,clen fl-st (fx- -536870913 (fxor (fxshl fl-cid 16) fl-sp)))))
+               (if (not (fx= fl-tr 0))
+                 (fret-go! ,code ,sets ,luts ,inp ,aux fl-en ,sp fl-ncl ,next-rem ,stk fl-c2)
+                 (vm-fast-loop ,code ,sets ,luts ,inp ,aux ,next-pc fl-en ,sp fl-ncl ,next-rem ,stk fl-c2)))))
+         (let* ((fl-ncl (fx+ ,clen 4))
+                ((fl-c2 !i32-vec) (femit-leaf-wide ,cap ,clen fl-st fl-en fl-cid ,aux)))
+           (if (fx> fl-ncl (i32-vec-len fl-c2))
+             (fabort 4 fl-en ,next-rem ,aux fl-c2)
+             (if (not (fx= fl-tr 0))
+               (fret-go! ,code ,sets ,luts ,inp ,aux fl-en ,sp fl-ncl ,next-rem ,stk fl-c2)
+               (vm-fast-loop ,code ,sets ,luts ,inp ,aux ,next-pc fl-en ,sp fl-ncl ,next-rem ,stk fl-c2)))))))
 
-  ;; Emits a 2-lane capture event (growing cap if needed) and jumps to next-pc.
+  ;; Compact single-exit 2-lane capture emission macro.
   (defmacro femit-cap2-go! (code sets luts inp aux next-pc pos ev-a ev-b sp clen next-rem stk cap)
-    `(if (fx<= (fx+ ,clen 2) (i32-vec-len ,cap))
-       (vm-fast-loop ,code ,sets ,luts ,inp ,aux ,next-pc ,pos ,sp (fx+ ,clen 2) ,next-rem ,stk (fcap2! ,cap ,clen ,ev-a ,ev-b))
-       (let ((fg-mx (fastaux-max-cap ,aux)))
-         (if (fx> (fx+ ,clen 2) fg-mx) (fabort 4 ,pos ,next-rem ,aux ,cap)
-           (vm-fast-loop ,code ,sets ,luts ,inp ,aux ,next-pc ,pos ,sp (fx+ ,clen 2) ,next-rem ,stk
-             (fcap2! (fgrow-i32 ,cap ,clen (fx+ ,clen 2) fg-mx) ,clen ,ev-a ,ev-b))))))
+    `(let* ((fg-ncl (fx+ ,clen 2))
+            ((fg-c0 !i32-vec) (if (fx<= fg-ncl (i32-vec-len ,cap)) ,cap (fgrow-cap-cold ,cap ,clen fg-ncl ,aux))))
+       (if (fx> fg-ncl (i32-vec-len fg-c0))
+         (fabort 4 ,pos ,next-rem ,aux fg-c0)
+         (vm-fast-loop ,code ,sets ,luts ,inp ,aux ,next-pc ,pos ,sp fg-ncl ,next-rem ,stk (fcap2! fg-c0 ,clen ,ev-a ,ev-b)))))
 
-  ;; Pushes a 4-lane stack frame (growing stk if needed) and jumps to next-pc.
+  ;; Compact single-exit 4-lane capture pair emission macro (for fused OPEN_CAP + leaf / fallback).
+  (defmacro femit-cap4-go! (code sets luts inp aux next-pc pos a0 b0 a1 b1 sp clen next-rem stk cap)
+    `(let* ((f4-ncl (fx+ ,clen 4))
+            ((f4-c0 !i32-vec) (if (fx<= f4-ncl (i32-vec-len ,cap)) ,cap (fgrow-cap-cold ,cap ,clen f4-ncl ,aux))))
+       (if (fx> f4-ncl (i32-vec-len f4-c0))
+         (fabort 4 ,pos ,next-rem ,aux f4-c0)
+         (vm-fast-loop ,code ,sets ,luts ,inp ,aux ,next-pc ,pos ,sp f4-ncl ,next-rem ,stk (fcap4! f4-c0 ,clen ,a0 ,b0 ,a1 ,b1)))))
+
+  ;; Compact single-exit 4-lane stack push macro.
   (defmacro fpush4-go! (code sets luts inp aux next-pc pos sp clen next-rem f0 f1 f2 f3 stk cap)
-    `(if (fx<= (fx+ ,sp 4) (i32-vec-len ,stk))
-       (vm-fast-loop ,code ,sets ,luts ,inp ,aux ,next-pc ,pos (fx+ ,sp 4) ,clen ,next-rem
-         (fpush4! ,stk ,sp ,f0 ,f1 ,f2 ,f3) ,cap)
-       (let ((fs-mx (fastaux-max-stk ,aux)))
-         (if (fx> (fx+ ,sp 4) fs-mx) (fabort 3 ,pos ,next-rem ,aux ,cap)
-           (vm-fast-loop ,code ,sets ,luts ,inp ,aux ,next-pc ,pos (fx+ ,sp 4) ,clen ,next-rem
-             (fpush4! (fgrow-i32 ,stk ,sp (fx+ ,sp 4) fs-mx) ,sp ,f0 ,f1 ,f2 ,f3) ,cap)))))
+    `(let* ((fs-nsp (fx+ ,sp 4))
+            ((fs-s0 !i32-vec) (if (fx<= fs-nsp (i32-vec-len ,stk)) ,stk (fgrow-stk-cold ,stk ,sp fs-nsp ,aux))))
+       (if (fx> fs-nsp (i32-vec-len fs-s0))
+         (fabort 3 ,pos ,next-rem ,aux ,cap)
+         (vm-fast-loop ,code ,sets ,luts ,inp ,aux ,next-pc ,pos fs-nsp ,clen ,next-rem
+           (fpush4! fs-s0 ,sp ,f0 ,f1 ,f2 ,f3) ,cap))))
 
-  ;; Unwinds 4-lane stack frames on failure inside vm-fast-loop.
+  ;; Unwinds 4-lane stack frames on failure (expanded ONCE at pc < 0 in vm-fast-loop).
   (defmacro ffail-unwind! (code sets luts inp aux pos sp clen rem stk cap)
     `(if (fx< ,sp 4)
        (fabort (if (fx< ,rem 0) 2 1) ,pos ,rem ,aux ,cap)
@@ -254,40 +428,59 @@
                   (vm-fast-loop ,code ,sets ,luts ,inp ,aux ss-tpc ss-p3 ,sp ,clen ss-nr ss-s2 ,cap))))
              (t (vm-fast-loop ,code ,sets ,luts ,inp ,aux ss-tpc ss-p3 ,sp ,clen ss-nr ,stk ,cap)))))))
 
-  ;; Handles FOP_CAP_DELIM_SPAN (opcode 30): 1-instruction fast ASCII delimited string + fused tail-ret / next-char + slow fallback.
-  (defmacro fop-cap-delim-go! (code sets luts inp n aux pc pos sp clen rem stk cap)
+  ;; Handles FOP_CAP_DELIM_SPAN (opcode 30) with inline 7B SWAR JSON scan, fused leading OPEN_CAP (op>>5), and fused next-char `:`.
+  (defmacro fop-cap-delim-go! (code sets luts inp n aux op pc pos sp clen rem stk cap)
     `(let* ((cd-a (i32-vec-ref ,code (fx+ ,pc 1)))
             (cd-c1 (fxand cd-a 255)))
        (if (and (fx< ,pos ,n) (fx= (byte ,inp ,pos) cd-c1))
-         (let* ((cd-c2 (fxand (fxshr cd-a 8) 255))
+         (let* ((cd-oid1 (fxshr ,op 5))
+                (cd-adv (if (fx= cd-oid1 0) 4 8))
+                (cd-c2 (fxand (fxshr cd-a 8) 255))
                 (cd-cid (fxshr cd-a 16))
                 (cd-b (i32-vec-ref ,code (fx+ ,pc 2)))
                 (cd-k (fxand cd-b 7))
                 (cd-tret (fxand (fxshr cd-b 14) 1))
                 (cd-np (if (fx= cd-k 2)
-                         (bytes-find-json-special ,inp (fx+ ,pos 1) ,n)
+                         (find-json-str-swar! ,inp (fx+ ,pos 1) ,n)
                          (fspan-scan ,inp ,n (fx+ ,pos 1) ,sets (fxand (fxshr cd-b 3) 2047)
                            (fxor cd-k (fxshl (fxshr cd-b 15) 4))))))
            (if (and (fx< cd-np ,n) (fx= (byte ,inp cd-np) cd-c2))
-             (let ((cd-end (fx+ cd-np 1)))
-               (if (and (fx= cd-k 2) (not (fx= (fxand cd-b 8388608) 0))
-                        (fx< cd-end ,n) (fx= (byte ,inp cd-end) (fxand (fxshr cd-b 15) 255))
-                        (or (fx>= (fx+ cd-end 1) ,n) (fx> (byte ,inp (fx+ cd-end 1)) 32)))
-                 (let ((cd-sp (fx- cd-end ,pos)))
-                   (if (and (fx<= cd-sp 65535) (fx<= cd-cid 7000))
-                     (femit-cap2-go! ,code ,sets ,luts ,inp ,aux (fx+ ,pc 8) (fx+ cd-end 1)
-                       ,pos (fx- -536870913 (fxor (fxshl cd-cid 16) cd-sp))
-                       ,sp ,clen (fx- ,rem (fx+ 2 (fx- (fx+ cd-end 1) ,pos))) ,stk ,cap)
-                     (femit-leaf-go! ,code ,sets ,luts ,inp ,aux (fx+ ,pc 4) 0 ,pos cd-end cd-cid ,sp ,clen
-                       (fx- ,rem (fx+ 1 cd-sp)) ,stk ,cap)))
-                 (femit-leaf-go! ,code ,sets ,luts ,inp ,aux (fx+ ,pc 4) cd-tret ,pos cd-end cd-cid ,sp ,clen
-                   (fx- ,rem (fx+ (fx+ 1 cd-tret) (fx- cd-end ,pos))) ,stk ,cap)))
-             (femit-cap2-go! ,code ,sets ,luts ,inp ,aux (i32-vec-ref ,code (fx+ ,pc 3)) cd-np ,pos cd-cid ,sp ,clen
-               (fx- ,rem (fx+ 1 (fx- cd-np ,pos))) ,stk ,cap)))
-         (ffail-unwind! ,code ,sets ,luts ,inp ,aux ,pos ,sp ,clen (fx- ,rem 1) ,stk ,cap))))
+             (let* ((cd-end (fx+ cd-np 1))
+                    (cd-sp (fx- cd-end ,pos))
+                    (cd-fc (and (fx= cd-k 2) (not (fx= (fxand cd-b 8388608) 0))
+                                (fx< cd-end ,n) (fx= (byte ,inp cd-end) (fxand (fxshr cd-b 15) 255))
+                                (or (fx>= (fx+ cd-end 1) ,n) (fx> (byte ,inp (fx+ cd-end 1)) 32)))))
+               (if (fx= cd-oid1 0)
+                 (if (and cd-fc (fx<= cd-sp 65535) (fx<= cd-cid 7000))
+                   (femit-cap2-go! ,code ,sets ,luts ,inp ,aux (fx+ ,pc 8) (fx+ cd-end 1)
+                     ,pos (fx- -536870913 (fxor (fxshl cd-cid 16) cd-sp))
+                     ,sp ,clen (fx- ,rem (fx+ 2 (fx- (fx+ cd-end 1) ,pos))) ,stk ,cap)
+                   (femit-leaf-go! ,code ,sets ,luts ,inp ,aux (fx+ ,pc 4) cd-tret ,pos cd-end cd-cid ,sp ,clen
+                     (fx- ,rem (fx+ (fx+ 1 cd-tret) cd-sp)) ,stk ,cap))
+                 (if (and (fx<= cd-sp 65535) (fx<= cd-cid 7000))
+                   (let ((cd-nx (if cd-fc (fx+ ,pc 12) (fx+ ,pc 8)))
+                         (cd-np2 (if cd-fc (fx+ cd-end 1) cd-end))
+                         (cd-nr (fx- ,rem (fx+ (if cd-fc 3 2) (fx- (if cd-fc (fx+ cd-end 1) cd-end) ,pos)))))
+                     (femit-cap4-go! ,code ,sets ,luts ,inp ,aux cd-nx cd-np2
+                       ,pos (fx- cd-oid1 1) ,pos (fx- -536870913 (fxor (fxshl cd-cid 16) cd-sp))
+                       ,sp ,clen cd-nr ,stk ,cap))
+                   (let* ((cd-ncl (fx+ ,clen 2))
+                          ((cd-c0 !i32-vec) (if (fx<= cd-ncl (i32-vec-len ,cap)) ,cap (fgrow-cap-cold ,cap ,clen cd-ncl ,aux))))
+                     (if (fx> cd-ncl (i32-vec-len cd-c0))
+                       (fabort 4 cd-end (fx- ,rem 1) ,aux cd-c0)
+                       (let (((cd-c1 !i32-vec) (fcap2! cd-c0 ,clen ,pos (fx- cd-oid1 1))))
+                         (femit-leaf-go! ,code ,sets ,luts ,inp ,aux (fx+ ,pc cd-adv) 0 ,pos cd-end cd-cid
+                           ,sp cd-ncl (fx- ,rem (fx+ 2 cd-sp)) ,stk cd-c1)))))))
+             (if (fx= cd-oid1 0)
+               (femit-cap2-go! ,code ,sets ,luts ,inp ,aux (i32-vec-ref ,code (fx+ ,pc 3)) cd-np ,pos cd-cid ,sp ,clen
+                 (fx- ,rem (fx+ 1 (fx- cd-np ,pos))) ,stk ,cap)
+               (femit-cap4-go! ,code ,sets ,luts ,inp ,aux (i32-vec-ref ,code (fx+ ,pc 3)) cd-np
+                 ,pos (fx- cd-oid1 1) ,pos cd-cid ,sp ,clen (fx- ,rem (fx+ 2 (fx- cd-np ,pos))) ,stk ,cap))))
+         (vm-fast-loop ,code ,sets ,luts ,inp ,aux -1 ,pos ,sp ,clen (fx- ,rem 1) ,stk ,cap))))
 
-  ;; Handles FOP_SPAN_CHAR_SPAN (opcode 27) and FOP_SPAN_TEST_CHAR (opcode 28) with inline 0-ws & fused OPEN_CAP.
-  (defmacro fop-span-char-go! (code sets luts inp n aux pc pos sp clen rem is-test stk cap)
+  ;; Handles FOP_SPAN_CHAR_SPAN (opcode 27) and FOP_SPAN_TEST_CHAR (opcode 28) with inline 0-ws, fused OPEN_CAP,
+  ;; and Fusion D (op=60: SP_TC + OPEN_CAP + CAP_DELIM_SPAN '"'..'"' + ':').
+  (defmacro fop-span-char-go! (code sets luts inp n aux op pc pos sp clen rem is-test stk cap)
     `(let ((sc-sid (i32-vec-ref ,code (fx+ ,pc 1))))
        (if ,is-test
          (let* ((sc-pk (i32-vec-ref ,code (fx+ ,pc 2)))
@@ -305,10 +498,34 @@
                              (if (fx= sc-wk 1)
                                (if (or (fx>= sc-p2 ,n) (fx> (byte ,inp sc-p2) 32)) sc-p2 (fskip-ws ,inp ,n sc-p2))
                                (fspan-bset ,inp ,n sc-p2 ,sets (fxshl sc-sid 8))))))
-               (if (fx= sc-oc 0)
-                 (vm-fast-loop ,code ,sets ,luts ,inp ,aux (fx+ ,pc 4) sc-p3 ,sp ,clen (fx- ,rem (fx+ 1 (fx- sc-p3 ,pos))) ,stk ,cap)
-                 (femit-cap2-go! ,code ,sets ,luts ,inp ,aux (fx+ ,pc 8) sc-p3 sc-p3 (fx- sc-oc 1) ,sp ,clen
-                   (fx- ,rem (fx+ 2 (fx- sc-p3 ,pos))) ,stk ,cap)))
+               (cond
+                 ((fx= sc-oc 0)
+                  (vm-fast-loop ,code ,sets ,luts ,inp ,aux (fx+ ,pc 4) sc-p3 ,sp ,clen (fx- ,rem (fx+ 1 (fx- sc-p3 ,pos))) ,stk ,cap))
+                 ((not (fx= (fxshr ,op 5) 0))
+                  (let* ((fd-a (i32-vec-ref ,code (fx+ ,pc 9)))
+                         (fd-b (i32-vec-ref ,code (fx+ ,pc 10)))
+                         (fd-c1 (fxand fd-a 255))
+                         (fd-c2 (fxand (fxshr fd-a 8) 255))
+                         (fd-cid (fxshr fd-a 16)))
+                    (if (and (fx< sc-p3 ,n) (fx= (byte ,inp sc-p3) fd-c1))
+                      (let ((fd-np (find-json-str-swar! ,inp (fx+ sc-p3 1) ,n)))
+                        (if (and (fx< fd-np ,n) (fx= (byte ,inp fd-np) fd-c2))
+                          (let ((fd-end (fx+ fd-np 1)) (fd-sp (fx- (fx+ fd-np 1) sc-p3)))
+                            (if (and (fx<= fd-sp 65535) (fx<= fd-cid 7000)
+                                     (fx< fd-end ,n) (fx= (byte ,inp fd-end) (fxand (fxshr fd-b 15) 255))
+                                     (or (fx>= (fx+ fd-end 1) ,n) (fx> (byte ,inp (fx+ fd-end 1)) 32)))
+                              (femit-cap4-go! ,code ,sets ,luts ,inp ,aux (fx+ ,pc 16) (fx+ fd-end 1)
+                                sc-p3 (fx- sc-oc 1) sc-p3 (fx- -536870913 (fxor (fxshl fd-cid 16) fd-sp))
+                                ,sp ,clen (fx- ,rem (fx+ 4 (fx- (fx+ fd-end 1) ,pos))) ,stk ,cap)
+                              (femit-cap2-go! ,code ,sets ,luts ,inp ,aux (fx+ ,pc 8) sc-p3 sc-p3 (fx- sc-oc 1) ,sp ,clen
+                                (fx- ,rem (fx+ 2 (fx- sc-p3 ,pos))) ,stk ,cap)))
+                          (femit-cap2-go! ,code ,sets ,luts ,inp ,aux (fx+ ,pc 8) sc-p3 sc-p3 (fx- sc-oc 1) ,sp ,clen
+                            (fx- ,rem (fx+ 2 (fx- sc-p3 ,pos))) ,stk ,cap)))
+                      (femit-cap2-go! ,code ,sets ,luts ,inp ,aux (fx+ ,pc 8) sc-p3 sc-p3 (fx- sc-oc 1) ,sp ,clen
+                        (fx- ,rem (fx+ 2 (fx- sc-p3 ,pos))) ,stk ,cap))))
+                 (t
+                  (femit-cap2-go! ,code ,sets ,luts ,inp ,aux (fx+ ,pc 8) sc-p3 sc-p3 (fx- sc-oc 1) ,sp ,clen
+                    (fx- ,rem (fx+ 2 (fx- sc-p3 ,pos))) ,stk ,cap))))
              (vm-fast-loop ,code ,sets ,luts ,inp ,aux (i32-vec-ref ,code (fx+ ,pc 3)) ,pos ,sp ,clen
                (fx- ,rem (fx+ 1 (fx- sc-p1 ,pos))) ,stk ,cap)))
          (let* ((sc-ke (i32-vec-ref ,code (fx+ ,pc 2)))
@@ -329,7 +546,7 @@
                  (vm-fast-loop ,code ,sets ,luts ,inp ,aux (fx+ ,pc 4) sc-p3 ,sp ,clen (fx- ,rem (fx+ 1 (fx- sc-p3 ,pos))) ,stk ,cap)
                  (femit-cap2-go! ,code ,sets ,luts ,inp ,aux (fx+ ,pc 8) sc-p3 ,pos (fx- sc-oc 1) ,sp ,clen
                    (fx- ,rem (fx+ 2 (fx- sc-p3 ,pos))) ,stk ,cap)))
-             (ffail-unwind! ,code ,sets ,luts ,inp ,aux sc-p1 ,sp ,clen (fx- ,rem (fx+ 1 (fx- sc-p1 ,pos))) ,stk ,cap))))))
+             (vm-fast-loop ,code ,sets ,luts ,inp ,aux -1 sc-p1 ,sp ,clen (fx- ,rem (fx+ 1 (fx- sc-p1 ,pos))) ,stk ,cap))))))
 
   ;; Handles FOP_MARK_WRAP (opcode 26): mode 0=MARK, 1=WRAP_CAP, 2=UNMARK, 3=UNMARK_ELIDE.
   (defmacro fop-mark-wrap-go! (code sets luts inp aux pc pos sp clen rem stk cap)
@@ -353,30 +570,69 @@
     `(let* ((cc-id (i32-vec-ref ,code (fx+ ,pc 1)))
             (cc-nx (i32-vec-ref ,code (fx+ ,pc 2)))
             (cc-r2 (fx- ,rem (if (fx= cc-nx 0) 1 2))))
-       (if (and (fx>= ,clen 2) (fx= (i32-vec-ref ,cap (fx- ,clen 1)) cc-id) (fx<= cc-id 7000))
-         (let ((cc-span (fx- ,pos (i32-vec-ref ,cap (fx- ,clen 2)))))
-           (if (and (fx>= cc-span 0) (fx<= cc-span 65535))
-             (let (((cc-c2 !i32-vec) (i32-vec-set ,cap (fx- ,clen 1) (fx- -536870913 (fxor (fxshl cc-id 16) cc-span)))))
-               (cond
-                 ((fx= cc-nx -2) (fret-go! ,code ,sets ,luts ,inp ,aux ,pos ,sp ,clen cc-r2 ,stk cc-c2))
-                 ((fx> cc-nx 0) (vm-fast-loop ,code ,sets ,luts ,inp ,aux cc-nx ,pos ,sp ,clen cc-r2 ,stk cc-c2))
-                 (t (vm-fast-loop ,code ,sets ,luts ,inp ,aux (fx+ ,pc 4) ,pos ,sp ,clen cc-r2 ,stk cc-c2))))
-             (if (fx= cc-nx -2)
-               (if (fx<= (fx+ ,clen 2) (i32-vec-len ,cap))
-                 (fret-go! ,code ,sets ,luts ,inp ,aux ,pos ,sp (fx+ ,clen 2) cc-r2 ,stk (fcap2! ,cap ,clen ,pos (fx- -1 cc-id)))
-                 (let ((cc-mx (fastaux-max-cap ,aux)))
-                   (if (fx> (fx+ ,clen 2) cc-mx) (fabort 4 ,pos cc-r2 ,aux ,cap)
-                     (fret-go! ,code ,sets ,luts ,inp ,aux ,pos ,sp (fx+ ,clen 2) cc-r2 ,stk
-                       (fcap2! (fgrow-i32 ,cap ,clen (fx+ ,clen 2) cc-mx) ,clen ,pos (fx- -1 cc-id))))))
-               (femit-cap2-go! ,code ,sets ,luts ,inp ,aux (if (fx> cc-nx 0) cc-nx (fx+ ,pc 4)) ,pos ,pos (fx- -1 cc-id) ,sp ,clen cc-r2 ,stk ,cap))))
-         (if (fx= cc-nx -2)
-           (if (fx<= (fx+ ,clen 2) (i32-vec-len ,cap))
-             (fret-go! ,code ,sets ,luts ,inp ,aux ,pos ,sp (fx+ ,clen 2) cc-r2 ,stk (fcap2! ,cap ,clen ,pos (fx- -1 cc-id)))
-             (let ((cc-mx (fastaux-max-cap ,aux)))
-               (if (fx> (fx+ ,clen 2) cc-mx) (fabort 4 ,pos cc-r2 ,aux ,cap)
-                 (fret-go! ,code ,sets ,luts ,inp ,aux ,pos ,sp (fx+ ,clen 2) cc-r2 ,stk
-                   (fcap2! (fgrow-i32 ,cap ,clen (fx+ ,clen 2) cc-mx) ,clen ,pos (fx- -1 cc-id))))))
-           (femit-cap2-go! ,code ,sets ,luts ,inp ,aux (if (fx> cc-nx 0) cc-nx (fx+ ,pc 4)) ,pos ,pos (fx- -1 cc-id) ,sp ,clen cc-r2 ,stk ,cap)))))
+       (if (and (fx>= ,clen 2) (fx= (i32-vec-ref ,cap (fx- ,clen 1)) cc-id) (fx<= cc-id 7000)
+                (let ((cc-span (fx- ,pos (i32-vec-ref ,cap (fx- ,clen 2))))) (and (fx>= cc-span 0) (fx<= cc-span 65535))))
+         (let* ((cc-span (fx- ,pos (i32-vec-ref ,cap (fx- ,clen 2))))
+                ((cc-c2 !i32-vec) (i32-vec-set ,cap (fx- ,clen 1) (fx- -536870913 (fxor (fxshl cc-id 16) cc-span)))))
+           (if (fx= cc-nx -2)
+             (fret-go! ,code ,sets ,luts ,inp ,aux ,pos ,sp ,clen cc-r2 ,stk cc-c2)
+             (vm-fast-loop ,code ,sets ,luts ,inp ,aux (if (fx> cc-nx 0) cc-nx (fx+ ,pc 4)) ,pos ,sp ,clen cc-r2 ,stk cc-c2)))
+         (let* ((cc-ncl (fx+ ,clen 2))
+                ((cc-c0 !i32-vec) (if (fx<= cc-ncl (i32-vec-len ,cap)) ,cap (fgrow-cap-cold ,cap ,clen cc-ncl ,aux))))
+           (if (fx> cc-ncl (i32-vec-len cc-c0))
+             (fabort 4 ,pos cc-r2 ,aux cc-c0)
+             (let (((cc-c2 !i32-vec) (fcap2! cc-c0 ,clen ,pos (fx- -1 cc-id))))
+               (if (fx= cc-nx -2)
+                 (fret-go! ,code ,sets ,luts ,inp ,aux ,pos ,sp cc-ncl cc-r2 ,stk cc-c2)
+                 (vm-fast-loop ,code ,sets ,luts ,inp ,aux (if (fx> cc-nx 0) cc-nx (fx+ ,pc 4)) ,pos ,sp cc-ncl cc-r2 ,stk cc-c2))))))))
+
+  ;; Handles FOP_RANGE_PLUS (opcode 8) including fused RANGE_PLUS+OPT_CHAR_RANGE (op>>5 == 1) and OPEN+CHAR+JMP->OPT_CR (op>>5 == 2).
+  (defmacro fop-range-plus-go! (code sets luts inp n aux op pc pos sp clen rem stk cap)
+    `(let* ((rp-a0 (i32-vec-ref ,code (fx+ ,pc 1)))
+            (rp-lo (fxand rp-a0 255))
+            (rp-hi (i32-vec-ref ,code (fx+ ,pc 2)))
+            (rp-f (fxshr ,op 5)))
+       (if (and (fx< ,pos ,n) (let ((rp-b (byte ,inp ,pos))) (and (fx>= rp-b rp-lo) (fx<= rp-b rp-hi))))
+         (if (fx= rp-f 0)
+           (let* ((rp-tr (fxand (fxshr rp-a0 8) 1))
+                  (rp-oc (fxshr rp-a0 9))
+                  (rp-c (i32-vec-ref ,code (fx+ ,pc 3)))
+                  (rp-np (if (fx< rp-c 0)
+                           (let ((rp-rg (fx- -1 rp-c))) (fspan-range-fast! ,inp ,n (fx+ ,pos 1) (fxshr rp-rg 8) (fxand rp-rg 255)))
+                           (fspan-range-fast! ,inp ,n (fx+ ,pos 1) rp-lo rp-hi)))
+                  (rp-r2 (fx- ,rem (fx+ (fx+ 1 (fx+ rp-tr (if (fx= rp-oc 0) 0 1))) (fx- rp-np ,pos)))))
+             (cond
+               ((not (fx= rp-oc 0))
+                (femit-cap2-go! ,code ,sets ,luts ,inp ,aux (fx+ ,pc 8) rp-np ,pos (fx- rp-oc 1) ,sp ,clen rp-r2 ,stk ,cap))
+               ((fx> rp-c 0)
+                (femit-leaf-go! ,code ,sets ,luts ,inp ,aux (fx+ ,pc 4) rp-tr ,pos rp-np (fx- rp-c 1) ,sp ,clen rp-r2 ,stk ,cap))
+               ((not (fx= rp-tr 0))
+                (fret-go! ,code ,sets ,luts ,inp ,aux rp-np ,sp ,clen rp-r2 ,stk ,cap))
+               (t (vm-fast-loop ,code ,sets ,luts ,inp ,aux (fx+ ,pc 4) rp-np ,sp ,clen rp-r2 ,stk ,cap))))
+           (let* ((rp-c (i32-vec-ref ,code (fx+ ,pc 3)))
+                  (rp-cid (fx- (fxshr rp-a0 9) 1))
+                  (rp-np1 (if (fx= rp-f 2) (fx+ ,pos 1)
+                            (if (fx< rp-c 0)
+                              (let ((rp-rg (fx- -1 rp-c))) (fspan-range-fast! ,inp ,n (fx+ ,pos 1) (fxshr rp-rg 8) (fxand rp-rg 255)))
+                              (fspan-range-fast! ,inp ,n (fx+ ,pos 1) rp-lo rp-hi))))
+                  (rp-opc (if (fx= rp-f 2) rp-c (fx+ ,pc 8)))
+                  (rp-oa (i32-vec-ref ,code (fx+ rp-opc 1)))
+                  (rp-ob (i32-vec-ref ,code (fx+ rp-opc 2)))
+                  (rp-oc (i32-vec-ref ,code (fx+ rp-opc 3)))
+                  (rp-ch (fxand rp-oa 255))
+                  (rp-olo (fxand (fxshr rp-oa 8) 255))
+                  (rp-ohi (fxshr rp-oa 16))
+                  (rp-np2 (if (and (fx< (fx+ rp-np1 1) ,n) (fx= (byte ,inp rp-np1) rp-ch)
+                                   (let ((rp-b1 (byte ,inp (fx+ rp-np1 1)))) (and (fx>= rp-b1 rp-olo) (fx<= rp-b1 rp-ohi))))
+                            (fspan-range-fast! ,inp ,n (fx+ rp-np1 2) rp-olo rp-ohi)
+                            rp-np1))
+                  (rp-sid (fxand rp-ob 4095)))
+             (if (and (fx< rp-np2 ,n) (not (fx= (u8-vec-ref ,sets (fx+ (fxshl rp-sid 8) (byte ,inp rp-np2))) 0)))
+               (femit-cap2-go! ,code ,sets ,luts ,inp ,aux rp-oc rp-np2 ,pos rp-cid ,sp ,clen
+                 (fx- ,rem (fx+ 3 (fx- rp-np2 ,pos))) ,stk ,cap)
+               (femit-leaf-go! ,code ,sets ,luts ,inp ,aux (fx+ ,pc 4) 1 ,pos rp-np2 rp-cid ,sp ,clen
+                 (fx- ,rem (fx+ 4 (fx- rp-np2 ,pos))) ,stk ,cap))))
+         (vm-fast-loop ,code ,sets ,luts ,inp ,aux -1 ,pos ,sp ,clen (fx- ,rem 1) ,stk ,cap))))
 
   ;; Handles FOP_OPT_CHAR_RANGE (opcode 31): atomic `(ch [lo..hi]+)?` and fused `+ PEEK_SET + CLOSE_CAP + RET`.
   (defmacro fop-opt-cr-go! (code sets luts inp n aux pc pos sp clen rem stk cap)
@@ -387,36 +643,30 @@
          (let* ((oc-ch (fxand oc-a 255)) (oc-lo (fxand (fxshr oc-a 8) 255)) (oc-hi (fxshr oc-a 16))
                 (oc-np (if (and (fx< (fx+ ,pos 1) ,n) (fx= (byte ,inp ,pos) oc-ch)
                                 (let ((oc-b1 (byte ,inp (fx+ ,pos 1)))) (and (fx>= oc-b1 oc-lo) (fx<= oc-b1 oc-hi))))
-                         (fspan-range ,inp ,n (fx+ ,pos 2) oc-lo oc-hi)
+                         (fspan-range-fast! ,inp ,n (fx+ ,pos 2) oc-lo oc-hi)
                          ,pos))
                 (oc-sid (fxand oc-b 4095)) (oc-cid (fx- (fxshr oc-b 12) 1))
                 (oc-r2 (fx- ,rem (fx+ 2 (fx- oc-np ,pos)))))
            (if (and (fx< oc-np ,n) (not (fx= (u8-vec-ref ,sets (fx+ (fxshl oc-sid 8) (byte ,inp oc-np))) 0)))
              (vm-fast-loop ,code ,sets ,luts ,inp ,aux oc-c oc-np ,sp ,clen oc-r2 ,stk ,cap)
-             (if (and (fx>= ,clen 2) (fx= (i32-vec-ref ,cap (fx- ,clen 1)) oc-cid) (fx<= oc-cid 7000))
+             (if (and (fx>= ,clen 2) (fx= (i32-vec-ref ,cap (fx- ,clen 1)) oc-cid) (fx<= oc-cid 7000)
+                      (let ((oc-spn (fx- oc-np (i32-vec-ref ,cap (fx- ,clen 2))))) (and (fx>= oc-spn 0) (fx<= oc-spn 65535))))
                (let ((oc-spn (fx- oc-np (i32-vec-ref ,cap (fx- ,clen 2)))))
-                 (if (and (fx>= oc-spn 0) (fx<= oc-spn 65535))
-                   (fret-go! ,code ,sets ,luts ,inp ,aux oc-np ,sp ,clen (fx- oc-r2 1) ,stk
-                     (i32-vec-set ,cap (fx- ,clen 1) (fx- -536870913 (fxor (fxshl oc-cid 16) oc-spn))))
-                   (if (fx<= (fx+ ,clen 2) (i32-vec-len ,cap))
-                     (fret-go! ,code ,sets ,luts ,inp ,aux oc-np ,sp (fx+ ,clen 2) (fx- oc-r2 1) ,stk (fcap2! ,cap ,clen oc-np (fx- -1 oc-cid)))
-                     (let ((oc-mx (fastaux-max-cap ,aux)))
-                       (if (fx> (fx+ ,clen 2) oc-mx) (fabort 4 oc-np (fx- oc-r2 1) ,aux ,cap)
-                         (fret-go! ,code ,sets ,luts ,inp ,aux oc-np ,sp (fx+ ,clen 2) (fx- oc-r2 1) ,stk
-                           (fcap2! (fgrow-i32 ,cap ,clen (fx+ ,clen 2) oc-mx) ,clen oc-np (fx- -1 oc-cid))))))))
-               (if (fx<= (fx+ ,clen 2) (i32-vec-len ,cap))
-                 (fret-go! ,code ,sets ,luts ,inp ,aux oc-np ,sp (fx+ ,clen 2) (fx- oc-r2 1) ,stk (fcap2! ,cap ,clen oc-np (fx- -1 oc-cid)))
-                 (let ((oc-mx (fastaux-max-cap ,aux)))
-                   (if (fx> (fx+ ,clen 2) oc-mx) (fabort 4 oc-np (fx- oc-r2 1) ,aux ,cap)
-                     (fret-go! ,code ,sets ,luts ,inp ,aux oc-np ,sp (fx+ ,clen 2) (fx- oc-r2 1) ,stk
-                       (fcap2! (fgrow-i32 ,cap ,clen (fx+ ,clen 2) oc-mx) ,clen oc-np (fx- -1 oc-cid)))))))))
+                 (fret-go! ,code ,sets ,luts ,inp ,aux oc-np ,sp ,clen (fx- oc-r2 1) ,stk
+                   (i32-vec-set ,cap (fx- ,clen 1) (fx- -536870913 (fxor (fxshl oc-cid 16) oc-spn)))))
+               (let* ((oc-ncl (fx+ ,clen 2))
+                      ((oc-c0 !i32-vec) (if (fx<= oc-ncl (i32-vec-len ,cap)) ,cap (fgrow-cap-cold ,cap ,clen oc-ncl ,aux))))
+                 (if (fx> oc-ncl (i32-vec-len oc-c0))
+                   (fabort 4 oc-np (fx- oc-r2 1) ,aux oc-c0)
+                   (fret-go! ,code ,sets ,luts ,inp ,aux oc-np ,sp oc-ncl (fx- oc-r2 1) ,stk
+                     (fcap2! oc-c0 ,clen oc-np (fx- -1 oc-cid))))))))
          (if (and (fx< (fx+ ,pos 1) ,n) (fx= (byte ,inp ,pos) oc-a)
                   (let ((oc-b1 (byte ,inp (fx+ ,pos 1)))) (and (fx>= oc-b1 oc-b) (fx<= oc-b1 oc-c))))
-           (let ((oc-np (fspan-range ,inp ,n (fx+ ,pos 2) oc-b oc-c)))
+           (let ((oc-np (fspan-range-fast! ,inp ,n (fx+ ,pos 2) oc-b oc-c)))
              (vm-fast-loop ,code ,sets ,luts ,inp ,aux (fx+ ,pc 4) oc-np ,sp ,clen (fx- ,rem (fx+ 1 (fx- oc-np ,pos))) ,stk ,cap))
            (vm-fast-loop ,code ,sets ,luts ,inp ,aux (fx+ ,pc 4) ,pos ,sp ,clen (fx- ,rem 1) ,stk ,cap)))))
 
-  ;; Compact 12-parameter self-tail-recursive FastPlan VM dispatch loop (zero struct reloads on hot path).
+  ;; Compact 12-parameter L1i-resident self-tail-recursive FastPlan VM dispatch loop.
   (def- vm-fast-loop ((code i32-vec) (sets u8-vec) (luts i32-vec) (inp str) (aux FastAux)
                       (pc i64) (pos i64) (sp i64) (clen i64) (rem i64)
                       (stk !i32-vec) (cap !i32-vec)) -> FastOut
@@ -430,12 +680,12 @@
            (0 (fok pos clen rem aux cap))
            (1 (if (and (fx< pos n) (fx= (byte inp pos) (i32-vec-ref code (fx+ pc 1))))
                 (vm-fast-loop code sets luts inp aux (fx+ pc 4) (fx+ pos 1) sp clen (fx- rem 1) stk cap)
-                (ffail-unwind! code sets luts inp aux pos sp clen (fx- rem 1) stk cap)))
+                (vm-fast-loop code sets luts inp aux -1 pos sp clen (fx- rem 1) stk cap)))
            (2 (let* ((lit (vec-ref (fastaux-lits aux) (i32-vec-ref code (fx+ pc 1))))
                      (r2 (fx- rem (i32-vec-ref code (fx+ pc 2)))))
                 (if (string-eq-at inp pos lit)
                   (vm-fast-loop code sets luts inp aux (fx+ pc 4) (fx+ pos (len lit)) sp clen r2 stk cap)
-                  (ffail-unwind! code sets luts inp aux pos sp clen r2 stk cap))))
+                  (vm-fast-loop code sets luts inp aux -1 pos sp clen r2 stk cap))))
            (3 (let* ((pk (i32-vec-ref code (fx+ pc 1))) (ml (fxand pk 7)) (tr (fxand (fxshr pk 3) 1)) (c1 (fxshr pk 4)))
                 (if (flit-inline-eq? inp n pos ml (i32-vec-ref code (fx+ pc 2)) (i32-vec-ref code (fx+ pc 3)))
                   (if (fx= c1 0)
@@ -443,13 +693,13 @@
                       (fret-go! code sets luts inp aux (fx+ pos ml) sp clen (fx- rem 2) stk cap)
                       (vm-fast-loop code sets luts inp aux (fx+ pc 4) (fx+ pos ml) sp clen (fx- rem 1) stk cap))
                     (femit-leaf-go! code sets luts inp aux (fx+ pc 4) tr pos (fx+ pos ml) (fx- c1 1) sp clen (fx- rem (fx+ 1 tr)) stk cap))
-                  (ffail-unwind! code sets luts inp aux pos sp clen (fx- rem 1) stk cap))))
+                  (vm-fast-loop code sets luts inp aux -1 pos sp clen (fx- rem 1) stk cap))))
            (4 (if (and (fx< pos n) (not (fx= (u8-vec-ref sets (fx+ (fxshl (i32-vec-ref code (fx+ pc 1)) 8) (byte inp pos))) 0)))
                 (vm-fast-loop code sets luts inp aux (fx+ pc 4) (fx+ pos 1) sp clen (fx- rem 1) stk cap)
-                (ffail-unwind! code sets luts inp aux pos sp clen (fx- rem 1) stk cap)))
+                (vm-fast-loop code sets luts inp aux -1 pos sp clen (fx- rem 1) stk cap)))
            (5 (if (fx< pos n)
                 (vm-fast-loop code sets luts inp aux (fx+ pc 4) (fx+ pos 1) sp clen (fx- rem 1) stk cap)
-                (ffail-unwind! code sets luts inp aux pos sp clen (fx- rem 1) stk cap)))
+                (vm-fast-loop code sets luts inp aux -1 pos sp clen (fx- rem 1) stk cap)))
            (6 (let ((np (fspan-scan inp n pos sets (i32-vec-ref code (fx+ pc 1)) (i32-vec-ref code (fx+ pc 2)))))
                 (vm-fast-loop code sets luts inp aux (fx+ pc 4) np sp clen (fx- rem (fx+ 1 (fx- np pos))) stk cap)))
            (7 (let ((np (fspan-scan inp n pos sets (i32-vec-ref code (fx+ pc 1)) (i32-vec-ref code (fx+ pc 2)))))
@@ -458,24 +708,8 @@
                     (if (fx= c1 0)
                       (vm-fast-loop code sets luts inp aux (fx+ pc 4) np sp clen (fx- rem (fx+ 1 (fx- np pos))) stk cap)
                       (femit-leaf-go! code sets luts inp aux (fx+ pc 4) 0 pos np (fx- c1 1) sp clen (fx- rem (fx+ 1 (fx- np pos))) stk cap)))
-                  (ffail-unwind! code sets luts inp aux pos sp clen (fx- rem 1) stk cap))))
-           (8 (let* ((a0 (i32-vec-ref code (fx+ pc 1))) (lo (fxand a0 255)) (tr (fxand (fxshr a0 8) 1))
-                     (oc (fxshr a0 9)) (hi (i32-vec-ref code (fx+ pc 2))))
-                (if (and (fx< pos n) (let ((b (byte inp pos))) (and (fx>= b lo) (fx<= b hi))))
-                  (let* ((c (i32-vec-ref code (fx+ pc 3)))
-                         (np (if (fx< c 0)
-                               (let ((rg2 (fx- -1 c))) (fspan-range inp n (fx+ pos 1) (fxshr rg2 8) (fxand rg2 255)))
-                               (fspan-range inp n (fx+ pos 1) lo hi)))
-                         (r2 (fx- rem (fx+ (fx+ 1 (fx+ tr (if (fx= oc 0) 0 1))) (fx- np pos)))))
-                    (cond
-                      ((not (fx= oc 0))
-                       (femit-cap2-go! code sets luts inp aux (fx+ pc 8) np pos (fx- oc 1) sp clen r2 stk cap))
-                      ((fx> c 0)
-                       (femit-leaf-go! code sets luts inp aux (fx+ pc 4) tr pos np (fx- c 1) sp clen r2 stk cap))
-                      ((not (fx= tr 0))
-                       (fret-go! code sets luts inp aux np sp clen r2 stk cap))
-                      (t (vm-fast-loop code sets luts inp aux (fx+ pc 4) np sp clen r2 stk cap))))
-                  (ffail-unwind! code sets luts inp aux pos sp clen (fx- rem 1) stk cap))))
+                  (vm-fast-loop code sets luts inp aux -1 pos sp clen (fx- rem 1) stk cap))))
+           (8 (fop-range-plus-go! code sets luts inp n aux op pc pos sp clen rem stk cap))
            (9 (if (and (fx< pos n) (fx= (byte inp pos) (i32-vec-ref code (fx+ pc 1))))
                 (vm-fast-loop code sets luts inp aux (fx+ pc 4) (fx+ pos 1) sp clen (fx- rem 1) stk cap)
                 (vm-fast-loop code sets luts inp aux (i32-vec-ref code (fx+ pc 2)) pos sp clen (fx- rem 1) stk cap)))
@@ -490,8 +724,7 @@
                  (vm-fast-loop code sets luts inp aux (i32-vec-ref code (fx+ pc 2)) pos sp clen (fx- rem 1) stk cap)))
            (13 (let ((tpc (if (fx< pos n) (i32-vec-ref luts (fx+ (i32-vec-ref code (fx+ pc 1)) (byte inp pos)))
                             (i32-vec-ref code (fx+ pc 2)))))
-                 (if (fx< tpc 0) (ffail-unwind! code sets luts inp aux pos sp clen (fx- rem 1) stk cap)
-                   (vm-fast-loop code sets luts inp aux tpc pos sp clen (fx- rem 1) stk cap))))
+                 (vm-fast-loop code sets luts inp aux (if (fx< tpc 0) -1 tpc) pos sp clen (fx- rem 1) stk cap)))
            (14 (vm-fast-loop code sets luts inp aux (i32-vec-ref code (fx+ pc 1)) pos sp clen (fx- rem 1) stk cap))
            (15 (fpush4-go! code sets luts inp aux (fx+ pc 4) pos sp clen (fx- rem 1)
                  (i32-vec-ref code (fx+ pc 2)) (i32-vec-ref code (fx+ pc 1)) pos clen stk cap))
@@ -505,8 +738,8 @@
                  (vm-fast-loop code sets luts inp aux (i32-vec-ref code (fx+ pc 1))
                    (i32-vec-ref stk (fx+ nsp 2)) nsp (i32-vec-ref stk (fx+ nsp 3)) (fx- rem 1) stk cap)))
            (19 (let ((nsp (fx- sp 4)))
-                 (ffail-unwind! code sets luts inp aux (i32-vec-ref stk (fx+ nsp 2)) nsp (i32-vec-ref stk (fx+ nsp 3)) (fx- rem 1) stk cap)))
-           (20 (ffail-unwind! code sets luts inp aux pos sp clen (fx- rem 1) stk cap))
+                 (vm-fast-loop code sets luts inp aux -1 (i32-vec-ref stk (fx+ nsp 2)) nsp (i32-vec-ref stk (fx+ nsp 3)) (fx- rem 1) stk cap)))
+           (20 (vm-fast-loop code sets luts inp aux -1 pos sp clen (fx- rem 1) stk cap))
            (21 (let ((idx (fx- sp 4)))
                  (vm-fast-loop code sets luts inp aux (fx+ pc 4) pos sp clen (fx- rem 1)
                    (if (and (fx>= idx 0) (fx= (i32-vec-ref stk idx) 0)) (i32-vec-set stk (fx+ idx 1) -1) stk) cap)))
@@ -518,16 +751,16 @@
                    (fpush4-go! code sets luts inp aux ca pos sp clen (fx- rem 1) 4 rpc 0 clen stk cap)
                    (let ((tpc (if (fx< pos n) (i32-vec-ref luts (fx+ ca (byte inp pos))) (fx- cc 2))))
                      (if (fx< tpc 0)
-                       (ffail-unwind! code sets luts inp aux pos sp clen (fx- rem 2) stk cap)
+                       (vm-fast-loop code sets luts inp aux -1 pos sp clen (fx- rem 2) stk cap)
                        (fpush4-go! code sets luts inp aux tpc pos sp clen (fx- rem 2) 4 rpc 0 clen stk cap))))))
            (23 (fret-go! code sets luts inp aux pos sp clen (fx- rem 1) stk cap))
            (24 (femit-cap2-go! code sets luts inp aux (fx+ pc 4) pos pos (i32-vec-ref code (fx+ pc 1)) sp clen (fx- rem 1) stk cap))
            (25 (fop-close-cap-go! code sets luts inp aux pc pos sp clen rem stk cap))
            (26 (fop-mark-wrap-go! code sets luts inp aux pc pos sp clen rem stk cap))
-           (27 (fop-span-char-go! code sets luts inp n aux pc pos sp clen rem nil stk cap))
-           (28 (fop-span-char-go! code sets luts inp n aux pc pos sp clen rem t stk cap))
+           (27 (fop-span-char-go! code sets luts inp n aux op pc pos sp clen rem nil stk cap))
+           (28 (fop-span-char-go! code sets luts inp n aux op pc pos sp clen rem t stk cap))
            (29 (fop-span-switch-go! code sets luts inp n aux pc pos sp clen rem stk cap))
-           (30 (fop-cap-delim-go! code sets luts inp n aux pc pos sp clen rem stk cap))
+           (30 (fop-cap-delim-go! code sets luts inp n aux op pc pos sp clen rem stk cap))
            (else (fop-opt-cr-go! code sets luts inp n aux pc pos sp clen rem stk cap)))))))
 
   ;; Executes FastPlan fp from start-pos on rule sidx under sanitized limits.
@@ -547,7 +780,7 @@
         (i32-vec-make init-stk 0) (i32-vec-make init-cap 0))))
 
   ;; ---------------------------------------------------------------------------
-  ;; Zero-cons flat-kpool AST materializer with short-leaf string interning
+  ;; Zero-cons flat-kpool AST materializer with short-leaf interning & 2-leaf fusion
   ;; ---------------------------------------------------------------------------
 
   ;; Copies count PegNode references from src[soff..] into dst[doff..].
@@ -561,11 +794,19 @@
            (nc (syn/max-i64 (if (fx> cur 0) (fxshl cur 1) 256) need)))
       (copy-node-slice (vec-make nc dummy) 0 kp 0 (syn/min-i64 kdep cur))))
 
-  ;; Extracts children kpool[kbase..kbase+nkids) for nkids >= 3 into a fresh immutable child vector.
+  ;; Extracts children kpool[kbase..kbase+nkids) for nkids >= 3 into a fresh immutable child vector (inline up to 8 kids).
   (def- take-kids-3p ((kp (&vec syn/PegNode)) (kbase i64) (nkids i64) (emp (vec syn/PegNode))) -> (vec syn/PegNode)
     (case nkids
       (3 (vec (vec-ref kp kbase) (vec-ref kp (fx+ kbase 1)) (vec-ref kp (fx+ kbase 2))))
       (4 (vec (vec-ref kp kbase) (vec-ref kp (fx+ kbase 1)) (vec-ref kp (fx+ kbase 2)) (vec-ref kp (fx+ kbase 3))))
+      (5 (vec (vec-ref kp kbase) (vec-ref kp (fx+ kbase 1)) (vec-ref kp (fx+ kbase 2)) (vec-ref kp (fx+ kbase 3))
+              (vec-ref kp (fx+ kbase 4))))
+      (6 (vec (vec-ref kp kbase) (vec-ref kp (fx+ kbase 1)) (vec-ref kp (fx+ kbase 2)) (vec-ref kp (fx+ kbase 3))
+              (vec-ref kp (fx+ kbase 4)) (vec-ref kp (fx+ kbase 5))))
+      (7 (vec (vec-ref kp kbase) (vec-ref kp (fx+ kbase 1)) (vec-ref kp (fx+ kbase 2)) (vec-ref kp (fx+ kbase 3))
+              (vec-ref kp (fx+ kbase 4)) (vec-ref kp (fx+ kbase 5)) (vec-ref kp (fx+ kbase 6))))
+      (8 (vec (vec-ref kp kbase) (vec-ref kp (fx+ kbase 1)) (vec-ref kp (fx+ kbase 2)) (vec-ref kp (fx+ kbase 3))
+              (vec-ref kp (fx+ kbase 4)) (vec-ref kp (fx+ kbase 5)) (vec-ref kp (fx+ kbase 6)) (vec-ref kp (fx+ kbase 7))))
       (else (copy-node-slice (vec-make nkids (syn/make-pegnode "" 0 0 "" emp)) 0 kp kbase nkids))))
 
   ;; Inline kpool write macro avoiding helper call overhead on every AST node.
@@ -584,56 +825,52 @@
          ((fx= tk-n 1) (vec (vec-ref ,kp tk-b)))
          (t (take-kids-3p ,kp tk-b tk-n ,emp)))))
 
-  ;; Direct-mapped 4096-entry short-leaf string interning macro (2-word first+last hash & inline 1..8B word compares).
-  (defmacro intern-leaf-fast! (loop-fn a1 a2 a3 a4 a5 sc inp a end span nx fsp fstk kdep kpool dn2 rnm kids)
-    `(let ((il-a ,a) (il-e ,end) (il-sp ,span))
-       (cond
-         ((fx<= il-sp 0)
-          (let (((il-kp (!vec syn/PegNode)) (kput! ,kpool ,kdep (syn/make-pegnode ,rnm il-a il-e "" ,kids) ,a4)))
-            (,loop-fn ,a1 ,a2 ,a3 ,a4 ,a5 ,nx ,fsp ,fstk (fx+ ,kdep 1) il-kp ,sc ,dn2)))
-         ((fx> il-sp 24)
-          (let* ((il-s (sub ,inp il-a il-e))
-                 ((il-kp (!vec syn/PegNode)) (kput! ,kpool ,kdep (syn/make-pegnode ,rnm il-a il-e il-s ,kids) ,a4)))
-            (,loop-fn ,a1 ,a2 ,a3 ,a4 ,a5 ,nx ,fsp ,fstk (fx+ ,kdep 1) il-kp ,sc ,dn2)))
-         ((fx>= il-sp 4)
-          (let* ((il-w0 (bytes-u32-at ,inp il-a))
-                 (il-w1 (bytes-u32-at ,inp (fx- il-e 4)))
-                 (il-x (fxxor (fx* (fxand il-w0 65535) 31)
-                         (fxxor (fx* (fxshr il-w0 16) 131)
-                           (fxxor (fx* (fxand il-w1 65535) 67)
-                             (fxxor (fx* (fxshr il-w1 16) 257) (fx* il-sp 17))))))
-                 (il-h (fxand (fxxor il-x (fxshr il-x 12)) 4095))
-                 ((il-cur str) (vec-ref ,sc il-h))
-                 (il-hit (and (fx= (string-length il-cur) il-sp)
-                              (fx= il-w0 (bytes-u32-at il-cur 0))
-                              (fx= il-w1 (bytes-u32-at il-cur (fx- il-sp 4)))
-                              (or (fx<= il-sp 8) (string-eq-at ,inp il-a il-cur)))))
-            (if il-hit
-              (let (((il-kp (!vec syn/PegNode)) (kput! ,kpool ,kdep (syn/make-pegnode ,rnm il-a il-e il-cur ,kids) ,a4)))
-                (,loop-fn ,a1 ,a2 ,a3 ,a4 ,a5 ,nx ,fsp ,fstk (fx+ ,kdep 1) il-kp ,sc ,dn2))
-              (let* ((il-s (sub ,inp il-a il-e))
-                     ((il-sc2 (!vec str)) (vec-set ,sc il-h il-s))
-                     ((il-kp (!vec syn/PegNode)) (kput! ,kpool ,kdep (syn/make-pegnode ,rnm il-a il-e il-s ,kids) ,a4)))
-                (,loop-fn ,a1 ,a2 ,a3 ,a4 ,a5 ,nx ,fsp ,fstk (fx+ ,kdep 1) il-kp il-sc2 ,dn2)))))
-         (t
-          (let* ((il-h (if (fx= il-sp 1)
-                         (byte ,inp il-a)
-                         (let ((il-x (fxxor (fx* (bytes-u16-at ,inp il-a) 31)
-                                       (fxxor (fx* (byte ,inp (fx- il-e 1)) 131) (fx* il-sp 257)))))
-                           (fxand (fxxor il-x (fxshr il-x 11)) 4095))))
-                 ((il-cur str) (vec-ref ,sc il-h))
-                 (il-hit (and (fx= (string-length il-cur) il-sp)
-                              (if (fx= il-sp 1)
-                                (fx= (byte ,inp il-a) (byte il-cur 0))
-                                (and (fx= (bytes-u16-at ,inp il-a) (bytes-u16-at il-cur 0))
-                                     (or (fx= il-sp 2) (fx= (byte ,inp (fx+ il-a 2)) (byte il-cur 2))))))))
-            (if il-hit
-              (let (((il-kp (!vec syn/PegNode)) (kput! ,kpool ,kdep (syn/make-pegnode ,rnm il-a il-e il-cur ,kids) ,a4)))
-                (,loop-fn ,a1 ,a2 ,a3 ,a4 ,a5 ,nx ,fsp ,fstk (fx+ ,kdep 1) il-kp ,sc ,dn2))
-              (let* ((il-s (sub ,inp il-a il-e))
-                     ((il-sc2 (!vec str)) (vec-set ,sc il-h il-s))
-                     ((il-kp (!vec syn/PegNode)) (kput! ,kpool ,kdep (syn/make-pegnode ,rnm il-a il-e il-s ,kids) ,a4)))
-                (,loop-fn ,a1 ,a2 ,a3 ,a4 ,a5 ,nx ,fsp ,fstk (fx+ ,kdep 1) il-kp il-sc2 ,dn2))))))))
+  ;; Direct-mapped 4096-entry unboxed 59-bit key table miss/tail handler (sck[0..8191] = [span<<56|w0, w1], sck[8192] = status).
+  ;; Writes status into sck[8192]: slot 0..4095 on hit, -1 on empty, -2 on uncached (>24B or EOF tail), or (-11 - slot) on miss.
+  (def- intern-probe-slow ((inp str) (a i64) (span i64) (sck !i64-vec) (sc (&vec str))) -> !i64-vec
+    (let ((n (string-length inp)))
+      (cond
+        ((fx<= span 0) (i64-vec-set sck 8192 -1))
+        ((or (fx> span 24) (fx> (fx+ a 7) n)) (i64-vec-set sck 8192 -2))
+        ((fx<= span 7)
+         (let* ((mask (fx- (fxshl 1 (fxshl span 3)) 1))
+                (k0 (fxor (fxand (bytes-u56-at inp a) mask) (fxshl span 56)))
+                (h (fxand (fxshr (fx* k0 704602925438635313) 48) 4095))
+                (h2 (fxshl h 1)))
+           (if (fx= (i64-vec-ref sck h2) k0)
+             (i64-vec-set sck 8192 h)
+             (i64-vec-set (i64-vec-set sck h2 k0) 8192 (fx- -11 h)))))
+        ((fx<= span 14)
+         (let* ((w0 (bytes-u56-at inp a))
+                (w1 (bytes-u56-at inp (fx- (fx+ a span) 7)))
+                (k0 (fxor w0 (fxshl span 56)))
+                (h (fxand (fxshr (fx* (fxxor k0 (fxshl w1 7)) 704602925438635313) 48) 4095))
+                (h2 (fxshl h 1)))
+           (if (and (fx= (i64-vec-ref sck h2) k0) (fx= (i64-vec-ref sck (fx+ h2 1)) w1))
+             (i64-vec-set sck 8192 h)
+             (i64-vec-set (i64-vec-set (i64-vec-set sck h2 k0) (fx+ h2 1) w1) 8192 (fx- -11 h)))))
+        (t
+         (let* ((w0 (bytes-u56-at inp a))
+                (w1 (bytes-u56-at inp (fx- (fx+ a span) 7)))
+                (k0 (fxor w0 (fxshl 15 56)))
+                (h (fxand (fxshr (fx* (fxxor k0 (fxshl w1 7)) 704602925438635313) 48) 4095))
+                (h2 (fxshl h 1)))
+           (if (and (fx= (i64-vec-ref sck h2) k0) (fx= (i64-vec-ref sck (fx+ h2 1)) w1)
+                    (let (((cur str) (vec-ref sc h)))
+                      (and (fx= (string-length cur) span) (string-eq-at inp a cur))))
+             (i64-vec-set sck 8192 h)
+             (i64-vec-set (i64-vec-set (i64-vec-set sck h2 k0) (fx+ h2 1) w1) 8192 (fx- -11 h))))))))
+
+  ;; Read-only context for build-leaf-loop keeping its parameter count lean (10 args).
+  (struct LeafCtx
+    (cnames (vec str))
+    (emp (vec syn/PegNode))
+    (clen i64)
+    (max-d i64))
+
+  ;; Cold kpool growth + write helper keeping kput! inline path tiny (3 instructions).
+  (def- kput-grow ((kp (!vec syn/PegNode)) (idx i64) (nd syn/PegNode) (emp (vec syn/PegNode))) -> (!vec syn/PegNode)
+    (vec-set (grow-kpool kp idx (fx+ idx 1) (syn/make-pegnode "" 0 0 "" emp)) idx nd))
 
   ;; Read-only context for general/LR flat AST builder keeping build-flat-loop <= 10 parameters.
   (struct FlatCtx
@@ -665,43 +902,103 @@
                          (if (fx> mh-0 mh-1) mh-0 mh-1)))
          (t (max-hpool-loop ,hp mh-b (fx+ mh-b mh-n) 0)))))
 
-  ;; Specialized 12-parameter AST builder for non-LR text-mode='leaf when (clen>>1)<=max-n and len(inp)<=max-tb.
-  (def- build-leaf-loop ((cap i32-vec) (cnames (vec str)) (inp str) (emp (vec syn/PegNode)) (clen-md i64)
-                         (idx i64) (fsp i64) (fstk !i32-vec) (kdep i64) (kpool (!vec syn/PegNode))
-                         (sc (!vec str)) (dn i64)) -> (r/Result (tuple (vec syn/PegNode) i64 i64) str)
-    (let ((clen (fxand clen-md 67108863)))
+  ;; Inline fast leaf-string lookup macro (1..7B hits in 1 unboxed i64 compare, 8..14B in 2 unboxed i64 compares, 0 calls!).
+  (defmacro intern-leaf-in! (inp n a span sck sc)
+    `(let ((il--a ,a) (il--sp ,span))
+       (cond
+         ((fx<= il--sp 0) -1)
+         ((and (fx<= il--sp 7) (fx<= (fx+ il--a 7) ,n))
+          (let* ((il--m (fx- (fxshl 1 (fxshl il--sp 3)) 1))
+                 (il--k0 (fxor (fxand (bytes-u56-at ,inp il--a) il--m) (fxshl il--sp 56)))
+                 (il--h (fxand (fxshr (fx* il--k0 704602925438635313) 48) 4095)))
+            (if (fx= (i64-vec-ref ,sck (fxshl il--h 1)) il--k0) il--h -3)))
+         ((and (fx>= il--sp 8) (fx<= il--sp 14) (fx<= (fx+ il--a il--sp) ,n))
+          (let* ((il--w0 (bytes-u56-at ,inp il--a))
+                 (il--w1 (bytes-u56-at ,inp (fx- (fx+ il--a il--sp) 7)))
+                 (il--k0 (fxor il--w0 (fxshl il--sp 56)))
+                 (il--h (fxand (fxshr (fx* (fxxor il--k0 (fxshl il--w1 7)) 704602925438635313) 48) 4095))
+                 (il--h2 (fxshl il--h 1)))
+            (if (and (fx= (i64-vec-ref ,sck il--h2) il--k0) (fx= (i64-vec-ref ,sck (fx+ il--h2 1)) il--w1)) il--h -3)))
+         (t -3))))
+
+  ;; Specialized 11-parameter AST builder for non-LR text-mode='leaf with unboxed 59-bit key interning & 2-leaf fusion.
+  (def- build-leaf-loop ((ctx LeafCtx) (cap i32-vec) (inp str) (idx i64) (fsp i64) (fstk !i32-vec)
+                         (kdep i64) (kpool (!vec syn/PegNode)) (sck !i64-vec) (sc (!vec str)) (dn i64)) -> (r/Result (tuple (vec syn/PegNode) i64 i64) str)
+    (let ((clen (leafctx-clen ctx))
+          (emp (leafctx-emp ctx))
+          (inplen (string-length inp)))
       (if (fx>= idx clen)
         (r/Ok (vec (take-kids! kpool 0 kdep emp) (fxand dn 16777215) 0))
-        (let ((a (i32-vec-ref cap idx)) (b (i32-vec-ref cap (fx+ idx 1))) (nx (fx+ idx 2))
-              (open-d (fxshr dn 24)) (max-d (fxshr clen-md 26)))
+        (let ((a (i32-vec-ref cap idx))
+              (b (i32-vec-ref cap (fx+ idx 1)))
+              (nx (fx+ idx 2))
+              (open-d (fxshr dn 24))
+              (max-d (leafctx-max-d ctx))
+              (cnames (leafctx-cnames ctx)))
           (cond
             ((fx<= b (tag-leaf-base))
              (if (fx>= open-d max-d)
                (r/Err "limit: max-ast-depth exceeded")
                (let* ((code (fx- (tag-leaf-base) b))
                       (span (fxand code 65535))
-                      (rid (fxshr code 16))
-                      (rnm (vec-ref cnames rid)))
-                 (intern-leaf-fast! build-leaf-loop cap cnames inp emp clen-md sc inp a (fx+ a span) span
-                   nx fsp fstk kdep kpool (fx+ dn 1) rnm emp))))
+                      (rnm (vec-ref cnames (fxshr code 16)))
+                      (h0 (intern-leaf-in! inp inplen a span sck sc)))
+                 (if (fx>= h0 0)
+                   (let* ((nd (syn/make-pegnode rnm a (fx+ a span) (vec-ref sc h0) emp))
+                          ((kp2 (!vec syn/PegNode)) (if (fx< kdep (vec-len kpool)) (vec-set kpool kdep nd) (kput-grow kpool kdep nd emp))))
+                     (build-leaf-loop ctx cap inp nx fsp fstk (fx+ kdep 1) kp2 sck sc (fx+ dn 1)))
+                   (let* (((sck1 !i64-vec) (if (fx= h0 -1) sck (intern-probe-slow inp a span sck sc)))
+                          (pr (if (fx= h0 -1) -1 (i64-vec-ref sck1 8192)))
+                          (txt (cond ((fx>= pr 0) (vec-ref sc pr)) ((fx= pr -1) "") (t (sub inp a (fx+ a span)))))
+                          ((sc2 (!vec str)) (if (fx< pr -10) (vec-set sc (fx- -11 pr) txt) sc))
+                          (nd (syn/make-pegnode rnm a (fx+ a span) txt emp))
+                          ((kp2 (!vec syn/PegNode)) (if (fx< kdep (vec-len kpool)) (vec-set kpool kdep nd) (kput-grow kpool kdep nd emp))))
+                     (build-leaf-loop ctx cap inp nx fsp fstk (fx+ kdep 1) kp2 sck1 sc2 (fx+ dn 1)))))))
             ((fx>= b 0)
-             (if (or (fx>= open-d max-d) (fx> (fx+ fsp 4) 2097152))
-               (r/Err "limit: max-ast-depth exceeded")
-               (let* ((fcur (i32-vec-len fstk))
-                      ((f1 !i32-vec) (if (fx> (fx+ fsp 4) fcur) (fgrow-i32 fstk fsp (fx+ fsp 4) 2097152) fstk))
-                      ((f2 !i32-vec) (fpush4! f1 fsp b a kdep 0)))
-                 (build-leaf-loop cap cnames inp emp clen-md nx (fx+ fsp 4) f2 kdep kpool sc (fx+ dn 16777217)))))
+             (cond
+               ((and (fx<= (fx+ idx 8) clen) (fx< (fx+ open-d 1) max-d)
+                     (fx<= (i32-vec-ref cap (fx+ idx 3)) (tag-leaf-base))
+                     (fx<= (i32-vec-ref cap (fx+ idx 5)) (tag-leaf-base))
+                     (fx= (i32-vec-ref cap (fx+ idx 7)) (fx- -1 b)))
+                (let* ((a1 (i32-vec-ref cap (fx+ idx 2))) (c1 (fx- (tag-leaf-base) (i32-vec-ref cap (fx+ idx 3))))
+                       (sp1 (fxand c1 65535)) (r1 (vec-ref cnames (fxshr c1 16)))
+                       (h1 (intern-leaf-in! inp inplen a1 sp1 sck sc))
+                       ((sck1 !i64-vec) (if (fx>= h1 -1) sck (intern-probe-slow inp a1 sp1 sck sc)))
+                       (pr1 (if (fx>= h1 -1) h1 (i64-vec-ref sck1 8192)))
+                       (t1 (cond ((fx>= pr1 0) (vec-ref sc pr1)) ((fx= pr1 -1) "") (t (sub inp a1 (fx+ a1 sp1)))))
+                       ((sc1 (!vec str)) (if (fx< pr1 -10) (vec-set sc (fx- -11 pr1) t1) sc))
+                       (a2 (i32-vec-ref cap (fx+ idx 4))) (c2 (fx- (tag-leaf-base) (i32-vec-ref cap (fx+ idx 5))))
+                       (sp2 (fxand c2 65535)) (r2 (vec-ref cnames (fxshr c2 16)))
+                       (h2 (intern-leaf-in! inp inplen a2 sp2 sck1 sc1))
+                       ((sck2 !i64-vec) (if (fx>= h2 -1) sck1 (intern-probe-slow inp a2 sp2 sck1 sc1)))
+                       (pr2 (if (fx>= h2 -1) h2 (i64-vec-ref sck2 8192)))
+                       (t2 (cond ((fx>= pr2 0) (vec-ref sc1 pr2)) ((fx= pr2 -1) "") (t (sub inp a2 (fx+ a2 sp2)))))
+                       ((sc2 (!vec str)) (if (fx< pr2 -10) (vec-set sc1 (fx- -11 pr2) t2) sc1))
+                       (a3 (i32-vec-ref cap (fx+ idx 6)))
+                       (n1 (syn/make-pegnode r1 a1 (fx+ a1 sp1) t1 emp))
+                       (n2 (syn/make-pegnode r2 a2 (fx+ a2 sp2) t2 emp))
+                       (nd (syn/make-pegnode (vec-ref cnames b) a a3 "" (vec n1 n2)))
+                       ((kp2 (!vec syn/PegNode)) (if (fx< kdep (vec-len kpool)) (vec-set kpool kdep nd) (kput-grow kpool kdep nd emp))))
+                  (build-leaf-loop ctx cap inp (fx+ idx 8) fsp fstk (fx+ kdep 1) kp2 sck2 sc2 (fx+ dn 3))))
+               ((or (fx>= open-d max-d) (fx> (fx+ fsp 4) 2097152))
+                (r/Err "limit: max-ast-depth exceeded"))
+               (t
+                (let* ((fcur (i32-vec-len fstk))
+                       ((f1 !i32-vec) (if (fx> (fx+ fsp 4) fcur) (fgrow-i32 fstk fsp (fx+ fsp 4) 2097152) fstk))
+                       ((f2 !i32-vec) (i32-vec-set (i32-vec-set (i32-vec-set f1 fsp b) (fx+ fsp 1) a) (fx+ fsp 2) kdep)))
+                  (build-leaf-loop ctx cap inp nx (fx+ fsp 4) f2 kdep kpool sck sc (fx+ dn 16777217))))))
             (t
              (if (fx< fsp 4)
-               (build-leaf-loop cap cnames inp emp clen-md nx fsp fstk kdep kpool sc dn)
+               (build-leaf-loop ctx cap inp nx fsp fstk kdep kpool sck sc dn)
                (let* ((nfsp (fx- fsp 4))
                       (rid (i32-vec-ref fstk nfsp)) (fstart (i32-vec-ref fstk (fx+ nfsp 1)))
                       (kbase (i32-vec-ref fstk (fx+ nfsp 2))) (nkids (fx- kdep kbase))
                       (rnm (vec-ref cnames rid))
                       (kids (take-kids! kpool kbase nkids emp))
                       (txt (if (and (fx= nkids 0) (fx> a fstart)) (sub inp fstart a) ""))
-                      ((kp2 (!vec syn/PegNode)) (kput! kpool kbase (syn/make-pegnode rnm fstart a txt kids) emp)))
-                 (build-leaf-loop cap cnames inp emp clen-md nx nfsp fstk (fx+ kbase 1) kp2 sc (fx- dn 16777216))))))))))
+                      (nd (syn/make-pegnode rnm fstart a txt kids))
+                      ((kp2 (!vec syn/PegNode)) (if (fx< kbase (vec-len kpool)) (vec-set kpool kbase nd) (kput-grow kpool kbase nd emp))))
+                 (build-leaf-loop ctx cap inp nx nfsp fstk (fx+ kbase 1) kp2 sck sc (fx- dn 16777216))))))))))
 
   ;; General & LR flat AST builder enforcing exact max-nodes, max-ast-depth (via subtree hpool), and max-text-bytes.
   (def- build-flat-loop ((cap i32-vec) (ctx FlatCtx) (idx i64) (fsp i64) (fstk !i32-vec)
@@ -798,8 +1095,8 @@
            (init-kp (syn/min-i64 (syn/max-i64 256 (fxshr clen 7)) (syn/max-i64 256 max-n))))
       (if (and (not has-lr) (eq tmode 'leaf) (fx<= (fxshr clen 1) max-n) (fx<= (string-length inp) max-tb)
                (fx<= clen 67108863))
-        (build-leaf-loop cap cnames inp emp (fxor clen (fxshl max-d 26))
-          0 0 (i32-vec-make 256 0) 0 (vec-make init-kp dummy) (vec-make 4096 "") 0)
+        (build-leaf-loop (make-leafctx cnames emp clen max-d) cap inp
+          0 0 (i32-vec-make 256 0) 0 (vec-make (syn/min-i64 init-kp 1024) dummy) (i64-vec-make 8193 0) (vec-make 4096 "") 0)
         (let* (((l0 !i32-vec) (i32-vec-make 6 0))
                ((l1 !i32-vec) (i32-vec-set l0 0 clen))
                ((l2 !i32-vec) (i32-vec-set l1 1 max-n))
@@ -809,6 +1106,7 @@
                ((lims !i32-vec) (i32-vec-set l5 5 (if (eq tmode 'all) 1 0))))
           (build-flat-loop cap (make-flatctx cnames inp emp lims)
             0 0 (i32-vec-make 256 0) 0 (vec-make init-kp dummy) (i32-vec-make init-kp 0) 0 0)))))
+
   ;; Builds a PegError for a FastPlan resource limit abort (ec >= 2).
   (def fast-limit-error ((inp str) (ec i64) (epos i64)) -> syn/PegError
     (let* ((off (syn/clamp-i64 epos 0 (len inp)))
@@ -818,6 +1116,4 @@
                   ((fx= ec 3) "limit: max-stack-depth exceeded")
                   ((fx= ec 4) "limit: max-nodes capture limit exceeded")
                   (t "limit: memo capture arena exceeded"))))
-      (syn/make-pegerror off (car lc) (cdr lc) (list msg))))
-
-)
+      (syn/make-pegerror off (car lc) (cdr lc) (list msg)))))

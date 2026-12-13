@@ -5,6 +5,7 @@
 ;;; src >= 0 indexes the document string table.
 (module html5_dom
   (export rg fo md tt acount mem-new alloc nd-kind nd-ns nd-tag nd-get nd-set node-new text-ref-new
+    attr-nsrc attr-vsrc attr-pack-src attr-na attr-nb attr-va attr-vb attr-pack-span text1-a text1-b
     ref-str ref-len ref-byte ref-eq-lit? ref-ci-eq-lit? refs-equal? attr-find attr-value-str
     tattr-value tattr-is-ci? tattr-dup? tattr-names-map write-tattrs
     stack-top stack-at push-open pop-open stack-index remove-from-stack stack-insert-at stack-replace
@@ -33,9 +34,9 @@
                                        (t (me me (cdr xs) (+ i 1)))))))
         (go go names 0))))
 
-  ;; Expands to a node-record field offset.
+  ;; Expands to a node-record field offset (0..6 form a complete 7-word fast single-piece text node; 0..13 full 14-word node).
   (defmacro fo (name)
-    (let ((names '(kind tag parent first last next prev x y z idx esib nelem cls)))
+    (let ((names '(kind tag parent next prev x idx y first last z esib nelem cls)))
       (let ((go (lambda (me xs i) (cond ((null xs) (error "html5_dom: unknown field"))
                                        ((equal (symbol-to-string (car xs)) (bare-name name)) i)
                                        (t (me me (cdr xs) (+ i 1)))))))
@@ -91,6 +92,47 @@
   (defmacro nd-set (m id f v)
     (list 'put m (list 'fx+ id (list 'fo f)) v))
 
+  ;; Packed 3-word attribute accessors (word 0: -1 for (-1,-1) else (nsrc+1)|((vsrc+1)<<28); word 1: na|(nb<<28); word 2: va|(vb<<28)).
+  (defmacro attr-pack-src (ns vs)
+    `(let ((aps--n ,ns) (aps--v ,vs))
+       (if (and (fx< aps--n 0) (fx< aps--v 0)) -1 (fxor (fx+ aps--n 1) (fxshl (fx+ aps--v 1) 28)))))
+
+  ;; Packs two 28-bit byte offsets (a, b) into one 56-bit non-negative fixnum.
+  (defmacro attr-pack-span (a b)
+    `(fxor ,a (fxshl ,b 28)))
+
+  ;; Reads the name source index of 3-word attribute record r (-1 for document source).
+  (defmacro attr-nsrc (m r)
+    `(let ((ans--w (at ,m ,r))) (if (fx< ans--w 0) -1 (fx- (fxand ans--w 268435455) 1))))
+
+  ;; Reads the value source index of 3-word attribute record r (-1 for document source).
+  (defmacro attr-vsrc (m r)
+    `(let ((avs--w (at ,m ,r))) (if (fx< avs--w 0) -1 (fx- (fxshr avs--w 28) 1))))
+
+  ;; Reads the name start offset of 3-word attribute record r.
+  (defmacro attr-na (m r)
+    `(fxand (at ,m (fx+ ,r 1)) 268435455))
+
+  ;; Reads the name end offset of 3-word attribute record r.
+  (defmacro attr-nb (m r)
+    `(fxshr (at ,m (fx+ ,r 1)) 28))
+
+  ;; Reads the value start offset of 3-word attribute record r.
+  (defmacro attr-va (m r)
+    `(fxand (at ,m (fx+ ,r 2)) 268435455))
+
+  ;; Reads the value end offset of 3-word attribute record r.
+  (defmacro attr-vb (m r)
+    `(fxshr (at ,m (fx+ ,r 2)) 28))
+
+  ;; Reads the start offset of a single-piece text node (header bit 64 set; packed a|(b<<28) in field x).
+  (defmacro text1-a (m n)
+    `(fxand (at ,m (fx+ ,n 5)) 268435455))
+
+  ;; Reads the end offset of a single-piece text node (header bit 64 set; packed a|(b<<28) in field x).
+  (defmacro text1-b (m n)
+    `(fxshr (at ,m (fx+ ,n 5)) 28))
+
   ;; Base of every node record's first word (plus kind, namespace and flags in the low 10 bits). It is negative and
   ;; far below -1024 while every other arena word is at least -2 (class Bloom words are non-negative), so a header
   ;; test identifies node records exactly and public entry points can reject any other handle.
@@ -126,7 +168,7 @@
            (afl (fx+ stack sc))
            (tms (fx+ afl 1024))
            (tattr (fx+ tms sc))
-           (heap0 (fx+ tattr (fx* 6 lim-attrs)))
+           (heap0 (fx+ tattr (fx* 3 lim-attrs)))
            (want (fx+ heap0 (fx+ n 4096)))
            (cap (if (fx> want lim-heap) (if (fx> heap0 lim-heap) heap0 lim-heap) want))
            ((m !i64-vec) (i64-vec-make cap -1)))
@@ -190,9 +232,9 @@
                (id (reg m1 tmp0)))
           (if (fx= id (trash)) m1
             (let* (((m2 !i64-vec) (put (put m1 id (fx+ (node-magic) (fx+ kind (fx* ns 16)))) (fx+ id 1) tag))
-                   ((m3 !i64-vec) (put (put (put (put m2 (fx+ id 10) 0) (fx+ id 11) 0) (fx+ id 12) 0) (fx+ id 13) 0))
-                   ((m4 !i64-vec) (if (fx= kind 1) (put m3 (fx+ id 7) 0) m3)))
-              (set-reg (set-reg (put m4 (fx+ id 9) 0) nodes (fx+ cnt 1)) tmp0 id)))))))
+                   ((m3 !i64-vec) (put (put (put (put (put m2 (fx+ id 6) 0) (fx+ id 10) 0) (fx+ id 11) 0) (fx+ id 12) 0) (fx+ id 13) 0))
+                   ((m4 !i64-vec) (if (fx= kind 1) (put m3 (fx+ id 5) 0) m3)))
+              (set-reg (set-reg m4 nodes (fx+ cnt 1)) tmp0 id)))))))
 
   ;; Allocates a 4-word text piece (src a b next) and leaves its address in tmp0.
   (def text-ref-new ((m !i64-vec) (src i64) (a i64) (b i64)) -> !i64-vec
@@ -232,30 +274,30 @@
   (def- bytes-eq-range ((x str) (i i64) (y str) (j i64) (k i64)) -> bool
     (or (fx<= k 0) (and (fx= (byte x i) (byte y j)) (bytes-eq-range x (fx+ i 1) y (fx+ j 1) (fx- k 1)))))
 
-  ;; Finds the attribute named w among the cnt records at base of a frozen arena, returning its address or -1.
+  ;; Finds the attribute named w among the cnt 3-word records at base of a frozen arena, returning its address or -1.
   (def attr-find ((m i64-vec) (s str) (strs (pvec str)) (base i64) (cnt i64) (w str)) -> i64
     (cond
       ((fx<= cnt 0) -1)
-      ((ref-eq-lit? s strs (i64-vec-ref m base) (i64-vec-ref m (fx+ base 1)) (i64-vec-ref m (fx+ base 2)) w)
+      ((ref-eq-lit? s strs (attr-nsrc m base) (attr-na m base) (attr-nb m base) w)
        base)
-      (t (attr-find m s strs (fx+ base 6) (fx- cnt 1) w))))
+      (t (attr-find m s strs (fx+ base 3) (fx- cnt 1) w))))
 
-  ;; Returns the value of attribute record r of a frozen arena as a string.
+  ;; Returns the value of 3-word attribute record r of a frozen arena as a string.
   (def attr-value-str ((m i64-vec) (s str) (strs (pvec str)) (r i64)) -> str
-    (ref-str s strs (i64-vec-ref m (fx+ r 3)) (i64-vec-ref m (fx+ r 4)) (i64-vec-ref m (fx+ r 5))))
+    (ref-str s strs (attr-vsrc m r) (attr-va m r) (attr-vb m r)))
 
-  ;; Scans the flat arena token-attribute records [base, end) for name w, returning its value or nil.
+  ;; Scans the flat arena 3-word token-attribute records [base, end) for name w, returning its value or nil.
   (def- tattr-scan ((m &i64-vec) (s str) (strs (pvec str)) (p i64) (end i64) (w str)) -> (? str)
     (cond
       ((fx>= p end) nil)
-      ((ref-eq-lit? s strs (at m p) (at m (fx+ p 1)) (at m (fx+ p 2)) w)
-       (ref-str s strs (at m (fx+ p 3)) (at m (fx+ p 4)) (at m (fx+ p 5))))
-      (t (tattr-scan m s strs (fx+ p 6) end w))))
+      ((ref-eq-lit? s strs (attr-nsrc m p) (attr-na m p) (attr-nb m p) w)
+       (ref-str s strs (attr-vsrc m p) (attr-va m p) (attr-vb m p)))
+      (t (tattr-scan m s strs (fx+ p 3) end w))))
 
   ;; Returns the value of the current start-tag token attribute named w from the arena scratch region, or nil.
   (def tattr-value ((m &i64-vec) (s str) (strs (pvec str)) (w str)) -> (? str)
     (let* ((base (reg m tattr)) (cnt (reg m tacnt)))
-      (if (fx<= cnt 0) nil (tattr-scan m s strs base (fx+ base (fx* cnt 6)) w))))
+      (if (fx<= cnt 0) nil (tattr-scan m s strs base (fx+ base (fx* cnt 3)) w))))
 
   ;; True when the current start-tag token attribute w has value equal to lowercase v ignoring ASCII case.
   (def tattr-is-ci? ((m &i64-vec) (s str) (strs (pvec str)) (w str) (v str)) -> bool
@@ -265,14 +307,13 @@
   (def- tattr-dup-loop ((m &i64-vec) (s str) (strs (pvec str)) (p i64) (end i64) (ns i64) (na i64) (nb i64)
                         (ln i64) (b0 i64)) -> bool
     (if (fx>= p end) nil
-      (let* ((a0 (at m (fx+ p 1)))
-             (b1 (at m (fx+ p 2))))
+      (let* ((nw (at m (fx+ p 1))) (a0 (fxand nw 268435455)) (b1 (fxshr nw 28)))
         (if (and (fx= (fx- b1 a0) ln)
-                 (let ((s0 (at m p)))
+                 (let ((s0 (attr-nsrc m p)))
                    (and (or (fx= ln 0) (fx= (if (fx< s0 0) (byte s a0) (byte (pvec-ref strs s0) a0)) b0))
                         (refs-equal? s strs s0 a0 b1 ns na nb))))
           t
-          (tattr-dup-loop m s strs (fx+ p 6) end ns na nb ln b0)))))
+          (tattr-dup-loop m s strs (fx+ p 3) end ns na nb ln b0)))))
 
   ;; True when attribute name (ns na nb) already appears among the first cnt arena token attributes.
   (def tattr-dup? ((m &i64-vec) (s str) (strs (pvec str)) (cnt i64) (ns i64) (na i64) (nb i64)) -> bool
@@ -280,27 +321,27 @@
       (let* ((base (reg m tattr))
              (ln (fx- nb na))
              (b0 (if (fx> ln 0) (if (fx< ns 0) (byte s na) (byte (pvec-ref strs ns) na)) -1)))
-        (tattr-dup-loop m s strs base (fx+ base (fx* cnt 6)) ns na nb ln b0))))
+        (tattr-dup-loop m s strs base (fx+ base (fx* cnt 3)) ns na nb ln b0))))
 
   ;; Inserts the names of the first cnt arena token attributes into duplicate-check map acc.
   (def- tattr-map-loop ((m &i64-vec) (s str) (strs (pvec str)) (p i64) (end i64) (acc (map str bool))) -> (map str bool)
     (if (fx>= p end) acc
-      (tattr-map-loop m s strs (fx+ p 6) end
-        (put acc (ref-str s strs (at m p) (at m (fx+ p 1)) (at m (fx+ p 2))) t))))
+      (tattr-map-loop m s strs (fx+ p 3) end
+        (put acc (ref-str s strs (attr-nsrc m p) (attr-na m p) (attr-nb m p)) t))))
 
   ;; Builds a duplicate-check map from the first cnt arena token attributes.
   (def tattr-names-map ((m &i64-vec) (s str) (strs (pvec str)) (cnt i64) (acc (map str bool))) -> (map str bool)
     (let ((base (reg m tattr)))
-      (tattr-map-loop m s strs base (fx+ base (fx* cnt 6)) acc)))
+      (tattr-map-loop m s strs base (fx+ base (fx* cnt 3)) acc)))
 
-  ;; Writes flat 6-word attribute records from xs into the arena token-attribute scratch region starting at offset p.
+  ;; Writes flat 6-int attribute tuples from xs as packed 3-word records into the arena scratch region starting at offset p.
   (def write-tattrs ((m !i64-vec) (p i64) (xs (list i64))) -> !i64-vec
     (if (null xs) m
       (let* ((a0 (car xs)) (r1 (cdr xs)) (a1 (car r1)) (r2 (cdr r1)) (a2 (car r2)) (r3 (cdr r2))
              (a3 (car r3)) (r4 (cdr r3)) (a4 (car r4)) (r5 (cdr r4)) (a5 (car r5))
-             ((m1 !i64-vec) (put (put (put (put (put (put m p a0) (fx+ p 1) a1) (fx+ p 2) a2)
-                                          (fx+ p 3) a3) (fx+ p 4) a4) (fx+ p 5) a5)))
-        (write-tattrs m1 (fx+ p 6) (cdr r5)))))
+             ((m1 !i64-vec) (put (put (put m p (attr-pack-src a0 a3)) (fx+ p 1) (attr-pack-span a1 a2))
+                                 (fx+ p 2) (attr-pack-span a4 a5))))
+        (write-tattrs m1 (fx+ p 3) (cdr r5)))))
 
   ;; Expands to a test that node is an HTML-namespace element (a builtin read, so the vector stays unique).
   (defmacro html-elem? (m node)
@@ -458,13 +499,12 @@
   (def afl-push-marker ((m !i64-vec)) -> !i64-vec
     (let ((n (reg m afn))) (afl-insert m n -1)))
 
-  ;; True when the six-word attribute records at r and b are equal.
+  ;; True when the packed 3-word attribute records at r and b are equal.
   (defmacro attr-rec-eq? (m s strs r b)
-    (list 'and
-          (list 'refs-equal? s strs (list 'i64-vec-ref m r) (list 'i64-vec-ref m (list 'fx+ r 1)) (list 'i64-vec-ref m (list 'fx+ r 2))
-                (list 'i64-vec-ref m b) (list 'i64-vec-ref m (list 'fx+ b 1)) (list 'i64-vec-ref m (list 'fx+ b 2)))
-          (list 'refs-equal? s strs (list 'i64-vec-ref m (list 'fx+ r 3)) (list 'i64-vec-ref m (list 'fx+ r 4)) (list 'i64-vec-ref m (list 'fx+ r 5))
-                (list 'i64-vec-ref m (list 'fx+ b 3)) (list 'i64-vec-ref m (list 'fx+ b 4)) (list 'i64-vec-ref m (list 'fx+ b 5)))))
+    `(and (refs-equal? ,s ,strs (attr-nsrc ,m ,r) (attr-na ,m ,r) (attr-nb ,m ,r)
+                       (attr-nsrc ,m ,b) (attr-na ,m ,b) (attr-nb ,m ,b))
+          (refs-equal? ,s ,strs (attr-vsrc ,m ,r) (attr-va ,m ,r) (attr-vb ,m ,r)
+                       (attr-vsrc ,m ,b) (attr-va ,m ,b) (attr-vb ,m ,b))))
 
   ;; Stores 1 in res when elements e1 and e2 have equal tag, namespace and attribute sets (order-independent) (13.2.4.3
   ;; Noah's Ark clause). Elements with attributes compare canonical views: the two 60-bit digest words first, so unequal
@@ -509,8 +549,8 @@
       ((fx>= i mid) (merge-run (i64-vec-set m (fx+ dst k) (i64-vec-ref m (fx+ src j))) s strs src dst i mid (fx+ j 1) hi (fx+ k 1)))
       ((fx>= j hi) (merge-run (i64-vec-set m (fx+ dst k) (i64-vec-ref m (fx+ src i))) s strs src dst (fx+ i 1) mid j hi (fx+ k 1)))
       (t (let ((a (i64-vec-ref m (fx+ src i))) (b (i64-vec-ref m (fx+ src j))))
-           (if (ref-less? s strs (i64-vec-ref m b) (i64-vec-ref m (fx+ b 1)) (i64-vec-ref m (fx+ b 2))
-                          (i64-vec-ref m a) (i64-vec-ref m (fx+ a 1)) (i64-vec-ref m (fx+ a 2)))
+           (if (ref-less? s strs (attr-nsrc m b) (attr-na m b) (attr-nb m b)
+                          (attr-nsrc m a) (attr-na m a) (attr-nb m a))
              (merge-run (i64-vec-set m (fx+ dst k) b) s strs src dst i mid (fx+ j 1) hi (fx+ k 1))
              (merge-run (i64-vec-set m (fx+ dst k) a) s strs src dst (fx+ i 1) mid j hi (fx+ k 1)))))))
 
@@ -571,11 +611,11 @@
                    (hi (cond (full (bytes-u32-at x (fx+ i 4))) ((fx< (fx+ i 4) e) (le-bytes x (fx+ i 4) e 0 0)) (t 0))))
               (sip-run m s strs p c fld x (fx+ i 8) e (fx+ nb 1) 2 0 hi lo n0h n0l v1h v1l v2h v2l (fxxor v3h hi) (fxxor v3l lo))))
            ((fx= fld 0)
-            (let* ((r (i64-vec-ref m p)) (vs (i64-vec-ref m (fx+ r 3))) (va (i64-vec-ref m (fx+ r 4))) (vb (i64-vec-ref m (fx+ r 5))))
+            (let* ((r (i64-vec-ref m p)) (vs (attr-vsrc m r)) (va (attr-va m r)) (vb (attr-vb m r)))
               (sip-run m s strs p c 1 (if (fx< vs 0) s (pvec-ref strs vs)) va vb (fx+ nb 1) 2 0 0 (fx- vb va)
                        n0h n0l v1h v1l v2h v2l v3h (fxxor v3l (fx- vb va)))))
            ((fx> c 1)
-            (let* ((r (i64-vec-ref m (fx+ p 1))) (ns (i64-vec-ref m r)) (na (i64-vec-ref m (fx+ r 1))) (nz (i64-vec-ref m (fx+ r 2))))
+            (let* ((r (i64-vec-ref m (fx+ p 1))) (ns (attr-nsrc m r)) (na (attr-na m r)) (nz (attr-nb m r)))
               (sip-run m s strs (fx+ p 1) (fx- c 1) 0 (if (fx< ns 0) s (pvec-ref strs ns)) na nz (fx+ nb 1) 2 0 0 (fx- nz na)
                        n0h n0l v1h v1l v2h v2l v3h (fxxor v3l (fx- nz na)))))
            (t (let ((hi (fxshl (fxand (fx* 8 nb) 255) 24)))
@@ -591,9 +631,9 @@
     (sip-run m s strs (fx- p 1) (fx+ c 1) 1 s 0 0 1 2 0 0 c 1953065057 1936811125 1801551725 1701734027 1803510369
              1835496289 2070636910 (fxxor 1920887931 c)))
 
-  ;; Writes the record offsets blk, blk+6, ... of c records to p.
+  ;; Writes the record offsets blk, blk+3, ... of c 3-word records to p.
   (def- fill-offsets ((m !i64-vec) (p i64) (blk i64) (i i64) (c i64)) -> !i64-vec
-    (if (fx>= i c) m (fill-offsets (i64-vec-set m (fx+ p i) (fx+ blk (fx* 6 i))) p blk (fx+ i 1) c)))
+    (if (fx>= i c) m (fill-offsets (i64-vec-set m (fx+ p i) (fx+ blk (fx* 3 i))) p blk (fx+ i 1) c)))
 
   ;; Builds element e's canonical attribute view on first use: two header words holding the 120-bit digest, then its
   ;; record offsets in name order, recorded in the idx word (scratch until the final numbering pass; clones copy it).
@@ -836,14 +876,24 @@
            ((m2 !i64-vec) (if (fx< lst 0) (nd-set m1 par first node) (nd-set m1 lst next node))))
       (nd-set m2 par last node)))
 
-  ;; Promotes an inline single-piece text node (header bit 64 set: tag=src, x=a, y=b) to a 4-word piece list before appending,
-  ;; restoring exact total byte length in word z (`tx + 9`).
+  ;; Promotes a compact 7-word single-piece fast-path text node (header bit 64 set: tag=src, x=a|(b<<28)) by splicing a
+  ;; fresh 14-word piece-list text node in its place (never overwrites past tx+6!), leaving the promoted node id in tmp0.
   (def- promote-text ((m !i64-vec) (tx i64)) -> !i64-vec
-    (if (fx= (fxand (at m tx) 64) 0) m
-      (let* ((osrc (at m (fx+ tx 1))) (oa (at m (fx+ tx 7))) (ob (at m (fx+ tx 8)))
-             ((m1 !i64-vec) (text-ref-new m osrc oa ob))
-             (p0 (reg m1 tmp0)))
-        (put (put (put (put (put m1 tx (fx+ (node-magic) 2)) (fx+ tx 1) 0) (fx+ tx 7) p0) (fx+ tx 8) p0) (fx+ tx 9) (fx- ob oa)))))
+    (if (fx= (fxand (at m tx) 64) 0) (set-reg m tmp0 tx)
+      (let* ((osrc (at m (fx+ tx 1))) (par (at m (fx+ tx 2))) (nx (at m (fx+ tx 3))) (pv (at m (fx+ tx 4)))
+             (oa (text1-a m tx)) (ob (text1-b m tx))
+             ((m1 !i64-vec) (alloc m 14)) (tx2 (reg m1 tmp0)))
+        (if (fx= tx2 (trash)) m1
+          (let* (((m2 !i64-vec) (text-ref-new m1 osrc oa ob)) (p0 (reg m2 tmp0))
+                 ((m3 !i64-vec) (put (put (put (put (put m2 tx2 (fx+ (node-magic) 2)) (fx+ tx2 1) 0)
+                                               (fx+ tx2 2) par) (fx+ tx2 3) nx) (fx+ tx2 4) pv))
+                 ((m4 !i64-vec) (put (put (put (put (put (put (put m3 (fx+ tx2 5) p0) (fx+ tx2 6) 0) (fx+ tx2 7) p0)
+                                                    (fx+ tx2 10) (fx- ob oa)) (fx+ tx2 11) 0) (fx+ tx2 12) 0) (fx+ tx2 13) 0))
+                 ((m5 !i64-vec) (if (fx>= par 0)
+                                  (let (((m4a !i64-vec) (if (fx< pv 0) (nd-set m4 par first tx2) (nd-set m4 pv next tx2))))
+                                    (if (fx< nx 0) (nd-set m4a par last tx2) (nd-set m4a nx prev tx2)))
+                                  m4)))
+            (set-reg m5 tmp0 tx2))))))
 
   ;; Fast-path character insertion when foster==0 and the current open element is a non-document HTML element.
   ;; Allocates a standard 14-word text node plus 4-word piece (preserving slow-path arena sizing); promotes any
@@ -866,13 +916,13 @@
                   (insert-chars m src a b)
                   (let* ((tx h) (p (fx+ h 14))
                          ((m1 !i64-vec) (put (put (put (put (put (set-reg m heap (fx+ h 18)) tx (fx+ (node-magic) 2)) (fx+ tx 1) 0)
-                                                       (fx+ tx 7) p) (fx+ tx 8) p) (fx+ tx 9) (fx- b a)))
-                         ((m2 !i64-vec) (put (put (put (put (put (put (put (put m1 (fx+ tx 10) 0) (fx+ tx 11) 0) (fx+ tx 12) 0) (fx+ tx 13) 0)
+                                                       (fx+ tx 5) p) (fx+ tx 6) 0) (fx+ tx 7) p))
+                         ((m2 !i64-vec) (put (put (put (put (put (put (put (put m1 (fx+ tx 10) (fx- b a)) (fx+ tx 11) 0) (fx+ tx 12) 0) (fx+ tx 13) 0)
                                                                  p src) (fx+ p 1) a) (fx+ p 2) b) (fx+ p 3) -1)))
                     (append-fresh (set-reg m2 nodes (fx+ cnt 1)) par tx))))))))))
 
   ;; Inserts character data (13.2.6.1 "insert a character"), merging into an adjacent preceding text node (promoting
-  ;; any inline fast-path text node first) and dropping text whose location is the Document.
+  ;; any compact 7-word fast-path text node first) and dropping text whose location is the Document.
   (def insert-chars ((m !i64-vec) (src i64) (a i64) (b i64)) -> !i64-vec
     (if (fx>= a b) m
       (let* (((m1 !i64-vec) (insert-loc m -1))
@@ -881,9 +931,11 @@
           (let ((before (if (fx< ref 0) (nd-get m1 par last) (nd-get m1 ref prev))))
             (if (and (fx>= before 0) (fx= (nd-kind m1 before) 2))
               (let* (((m2 !i64-vec) (promote-text m1 before))
-                     ((m3 !i64-vec) (text-ref-new m2 src a b))
-                     (p (reg m3 tmp0)))
-                (text-append-piece m3 before p (fx- b a)))
+                     (before2 (reg m2 tmp0)))
+                (if (fx= before2 (trash)) m2
+                  (let* (((m3 !i64-vec) (text-ref-new m2 src a b))
+                         (p (reg m3 tmp0)))
+                    (text-append-piece m3 before2 p (fx- b a)))))
               (let* (((m2 !i64-vec) (node-new m1 2 0 0)) (tx (reg m2 tmp0)))
                 (if (fx= tx (trash)) m2
                   (let* (((m3 !i64-vec) (text-ref-new m2 src a b))
@@ -899,16 +951,14 @@
         (let* (((m3 !i64-vec) (insert-loc m2 -1)) (par (reg m3 tmp0)) (ref (reg m3 tmp1)))
           (if (fx< ref 0) (append-fresh m3 par c) (insert-before m3 par c ref))))))
 
-  ;; Copies cnt 6-word attribute records from src to dst inside the arena, inlining cnt == 1 straight-line.
+  ;; Copies cnt 3-word attribute records from src to dst inside the arena, inlining cnt == 1 straight-line.
   (def- copy-attrs ((m !i64-vec) (src i64) (dst i64) (cnt i64)) -> !i64-vec
     (cond
       ((fx<= cnt 0) m)
       ((fx= cnt 1)
-       (let ((a0 (at m src)) (a1 (at m (fx+ src 1))) (a2 (at m (fx+ src 2)))
-             (a3 (at m (fx+ src 3))) (a4 (at m (fx+ src 4))) (a5 (at m (fx+ src 5))))
-         (put (put (put (put (put (put m dst a0) (fx+ dst 1) a1) (fx+ dst 2) a2)
-                        (fx+ dst 3) a3) (fx+ dst 4) a4) (fx+ dst 5) a5)))
-      (t (copy-words m src dst (fx* cnt 6)))))
+       (let ((a0 (at m src)) (a1 (at m (fx+ src 1))) (a2 (at m (fx+ src 2))))
+         (put (put (put m dst a0) (fx+ dst 1) a1) (fx+ dst 2) a2)))
+      (t (copy-words m src dst (fx* cnt 3)))))
 
   ;; Creates an element for a token (13.2.6.1) reading attributes from the arena scratch region when use-attrs? holds,
   ;; setting the HTML integration point flag (bit 256) for SVG foreignObject/desc/title and HTML-encoded annotation-xml.
@@ -920,7 +970,7 @@
                             (let ((k (at m0 e))) (put m0 e (fxor k 256)))
                             m0)))
       (if (or (fx= cnt 0) (fx= e (trash))) m1
-        (let* (((m2 !i64-vec) (alloc m1 (fx* cnt 6))) (blk (reg m2 tmp0)))
+        (let* (((m2 !i64-vec) (alloc m1 (fx* cnt 3))) (blk (reg m2 tmp0)))
           (if (fx= blk (trash)) (set-reg m2 tmp0 e)
             (let* ((tb (reg m2 tattr))
                    ((m3 !i64-vec) (copy-attrs m2 tb blk cnt))
@@ -942,9 +992,9 @@
       (if (fx= e (trash)) m1
         (let (((m2 !i64-vec) (let ((k (i64-vec-ref m1 e))) (nd-set (i64-vec-set m1 e (fxor k flags)) e idx cv))))
           (if (fx<= cnt 0) (set-reg m2 tmp0 e)
-            (let* (((m3 !i64-vec) (alloc m2 (fx* cnt 6))) (blk (reg m3 tmp0)))
+            (let* (((m3 !i64-vec) (alloc m2 (fx* cnt 3))) (blk (reg m3 tmp0)))
               (if (fx= blk (trash)) (set-reg m3 tmp0 e)
-                (let (((m4 !i64-vec) (copy-words m3 blk0 blk (fx* cnt 6))))
+                (let (((m4 !i64-vec) (copy-words m3 blk0 blk (fx* cnt 3))))
                   (set-reg (nd-set (nd-set m4 e x cnt) e y blk) tmp0 e)))))))))
 
   ;; Copies k words from offset a to offset b inside the arena.
@@ -956,14 +1006,14 @@
     (let* ((sbase (reg m stack))
            (par (if (fx> sp 0) (at m (fx+ sbase (fx- sp 1))) 48))
            (lst (nd-get m par last))
-           (need (fx+ 14 (fx* cnt 6)))
+           (need (fx+ 14 (fx* cnt 3)))
            ((m1 !i64-vec) (put (put (put (put (put m h (fx+ (node-magic) 1)) (fx+ h 1) t0)
-                                         (fx+ h 2) par) (fx+ h 6) lst) (fx+ h 7) cnt))
-           ((m2 !i64-vec) (put (put (put (put (put m1 (fx+ h 9) 1) (fx+ h 10) 0)
+                                         (fx+ h 2) par) (fx+ h 4) lst) (fx+ h 5) cnt))
+           ((m2 !i64-vec) (put (put (put (put (put m1 (fx+ h 6) 0) (fx+ h 10) 1)
                                          (fx+ h 11) 0) (fx+ h 12) 0) (fx+ h 13) 0))
            ((m3 !i64-vec) (if (fx= cnt 0) m2
                             (let ((blk (fx+ h 14)) (tb (reg m2 tattr)) (at0 (reg m2 attrs)))
-                              (set-reg (copy-attrs (put m2 (fx+ h 8) blk) tb blk cnt) attrs (fx+ at0 cnt)))))
+                              (set-reg (copy-attrs (put m2 (fx+ h 7) blk) tb blk cnt) attrs (fx+ at0 cnt)))))
            ((m4 !i64-vec) (if (fx< lst 0) (nd-set m3 par first h) (nd-set m3 lst next h)))
            ((m5 !i64-vec) (put (nd-set m4 par last h) (fx+ sbase sp) h))
            ((m6 !i64-vec) (if (fx= t0 (tg/tag p)) (set-reg m5 np (fx+ (reg m5 np) 1)) m5)))
@@ -975,7 +1025,7 @@
     (let ((cnt (if use-attrs? (reg m tacnt) 0)))
       (if (and (fx= (reg m foster) 0) (fx= ns 0))
         (let ((h (reg m heap)) (ncnt (reg m nodes)) (sp (reg m sp)))
-          (if (and (fx< ncnt (reg m lim-nodes)) (fx< sp (reg m lim-depth)) (fx<= (fx+ h (fx+ 14 (fx* cnt 6))) (len m)))
+          (if (and (fx< ncnt (reg m lim-nodes)) (fx< sp (reg m lim-depth)) (fx<= (fx+ h (fx+ 14 (fx* cnt 3))) (len m)))
             (insert-html-fast m t0 cnt h ncnt sp)
             (let* ((par (stack-top m))
                    ((m2 !i64-vec) (create-element m s strs t0 0 use-attrs?))

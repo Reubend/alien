@@ -691,7 +691,8 @@
                (ns (emitstate-nsets esf))
                (sets (pack-sets (emitstate-sets esf) (fx- ns 1) (i32-vec-make (fxshl ns 3) 0)))
                (bsets (expand-bsets sets 0 ns (u8-vec-make (fxshl ns 8) 0)))
-               (fp (if opt (opt/compile-fast-plan vg cap-mode (syn/peglimits-max-instructions lim) inl) nil)))
+               (fp0 (if opt (opt/compile-fast-plan vg cap-mode (syn/peglimits-max-instructions lim) inl) nil))
+               (fp (if (null fp0) nil (fast/optimize-fastplan fp0))))
           (r/Ok (make-peggrammar
                   code sets bsets
                   (apply vec (reverse (emitstate-lits esf)))

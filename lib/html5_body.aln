@@ -56,36 +56,36 @@
            ((m2 !i64-vec) (d/insert-chars m1 src a b)))
       (if nonws (d/set-reg m2 fsok 0) m2)))
 
-  ;; Stores 1 in res when the c attribute records at blk include the name reference (ns na nb).
+  ;; Stores 1 in res when the c 3-word attribute records at blk include the name reference (ns na nb).
   (def- has-attr ((m !i64-vec) (s str) (strs (pvec str)) (blk i64) (c i64) (ns i64) (na i64) (nb i64)) -> !i64-vec
     (cond ((fx<= c 0) (d/set-reg m res 0))
-          ((d/refs-equal? s strs (i64-vec-ref m blk) (i64-vec-ref m (fx+ blk 1)) (i64-vec-ref m (fx+ blk 2)) ns na nb)
+          ((d/refs-equal? s strs (d/attr-nsrc m blk) (d/attr-na m blk) (d/attr-nb m blk) ns na nb)
            (d/set-reg m res 1))
-          (t (has-attr m s strs (fx+ blk 6) (fx- c 1) ns na nb))))
+          (t (has-attr m s strs (fx+ blk 3) (fx- c 1) ns na nb))))
 
   ;; Copies k words from offset a to offset b.
   (def- copy-words ((m !i64-vec) (a i64) (b i64) (k i64)) -> !i64-vec
     (if (fx<= k 0) m (let ((v (i64-vec-ref m a))) (copy-words (i64-vec-set m b v) (fx+ a 1) (fx+ b 1) (fx- k 1)))))
 
-  ;; Appends one attribute record to element e by reallocating its block (bounded by max-attrs).
+  ;; Appends one 3-word attribute record to element e by reallocating its block (bounded by max-attrs).
   (def- append-attr ((m !i64-vec) (e i64) (ns i64) (na i64) (nb i64) (vs i64) (va i64) (vb i64)) -> !i64-vec
     (let ((cnt (d/nd-get m e x)) (blk (d/nd-get m e y)))
       (if (fx>= cnt (d/reg m lim-attrs)) m
-        (let* (((m1 !i64-vec) (d/alloc m (fx* (fx+ cnt 1) 6)))
+        (let* (((m1 !i64-vec) (d/alloc m (fx* (fx+ cnt 1) 3)))
                (nb2 (d/reg m1 tmp0)))
           (if (not (fx= (d/reg m1 err) 0)) m1
-            (let* (((m2 !i64-vec) (copy-words m1 blk nb2 (fx* cnt 6)))
-                   (r (fx+ nb2 (fx* cnt 6)))
-                   ((m3 !i64-vec) (i64-vec-set (i64-vec-set (i64-vec-set m2 r ns) (fx+ r 1) na) (fx+ r 2) nb))
-                   ((m4 !i64-vec) (i64-vec-set (i64-vec-set (i64-vec-set m3 (fx+ r 3) vs) (fx+ r 4) va) (fx+ r 5) vb)))
-              (d/nd-set (d/nd-set m4 e x (fx+ cnt 1)) e y nb2)))))))
+            (let* (((m2 !i64-vec) (copy-words m1 blk nb2 (fx* cnt 3)))
+                   (r (fx+ nb2 (fx* cnt 3)))
+                   ((m3 !i64-vec) (put (put (put m2 r (d/attr-pack-src ns vs)) (fx+ r 1) (d/attr-pack-span na nb))
+                                       (fx+ r 2) (d/attr-pack-span va vb))))
+              (d/nd-set (d/nd-set m3 e x (fx+ cnt 1)) e y nb2)))))))
 
   ;; Adds each arena token attribute [idx..cnt) that e lacks (duplicate html and body start tags).
   (def- add-missing-attrs ((m !i64-vec) (s str) (strs (pvec str)) (e i64) (idx i64) (cnt i64)) -> !i64-vec
     (if (or (fx>= idx cnt) (not (fx= (d/reg m err) 0))) m
-      (let* ((p (fx+ (d/reg m tattr) (fx* idx 6)))
-             (ns (at m p)) (na (at m (fx+ p 1))) (nb (at m (fx+ p 2)))
-             (vs (at m (fx+ p 3))) (va (at m (fx+ p 4))) (vb (at m (fx+ p 5)))
+      (let* ((p (fx+ (d/reg m tattr) (fx* idx 3)))
+             (ns (d/attr-nsrc m p)) (na (d/attr-na m p)) (nb (d/attr-nb m p))
+             (vs (d/attr-vsrc m p)) (va (d/attr-va m p)) (vb (d/attr-vb m p))
              (ecnt (d/nd-get m e x)) (blk (d/nd-get m e y))
              ((m1 !i64-vec) (has-attr m s strs blk ecnt ns na nb)))
         (if (fx= (d/reg m1 res) 1) (add-missing-attrs m1 s strs e (fx+ idx 1) cnt)

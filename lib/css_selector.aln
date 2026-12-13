@@ -79,22 +79,22 @@
         (let ((lw (len w)))
           (attr-scan m (ctx-s cx) (ctx-strs cx) (d/nd-get m e y) cnt w lw (if (fx> lw 0) (byte w 0) -1))))))
 
-  ;; Scans cnt attribute records from r for name w (length lw and first byte w0 checked before string-eq-at).
+  ;; Scans cnt packed 3-word attribute records from r for name w (length lw and first byte w0 checked before string-eq-at).
   (def- attr-scan ((m i64-vec) (s str) (strs (pvec str)) (r i64) (cnt i64) (w str) (lw i64) (w0 i64)) -> i64
     (if (fx<= cnt 0) -1
-      (let ((a1 (at m (fx+ r 1))))
-        (if (fx= (fx- (at m (fx+ r 2)) a1) lw)
+      (let* ((nw (at m (fx+ r 1))) (a1 (fxand nw 268435455)))
+        (if (fx= (fx- (fxshr nw 28) a1) lw)
           (if (fx= lw 0) r
-            (let* ((src (at m r)) (hs (if (fx< src 0) s (pvec-ref strs src))))
+            (let* ((sw (at m r)) (hs (if (fx< sw 0) s (let ((ns (fx- (fxand sw 268435455) 1))) (if (fx< ns 0) s (pvec-ref strs ns))))))
               (if (and (fx= (byte hs a1) w0) (or (fx= lw 1) (string-eq-at hs a1 w)))
                 r
-                (attr-scan m s strs (fx+ r 6) (fx- cnt 1) w lw w0))))
-          (attr-scan m s strs (fx+ r 6) (fx- cnt 1) w lw w0)))))
+                (attr-scan m s strs (fx+ r 3) (fx- cnt 1) w lw w0))))
+          (attr-scan m s strs (fx+ r 3) (fx- cnt 1) w lw w0)))))
 
-  ;; Returns the string and range holding the value of attribute record r as (values str a b).
+  ;; Returns the string and range holding the value of 3-word attribute record r as (values str a b).
   (def- val-ref ((cx Ctx) (r i64)) -> (values str i64 i64)
-    (let* ((m (ctx-m cx)) (src (at m (fx+ r 3))))
-      (values (if (fx< src 0) (ctx-s cx) (pvec-ref (ctx-strs cx) src)) (at m (fx+ r 4)) (at m (fx+ r 5)))))
+    (let* ((m (ctx-m cx)) (src (d/attr-vsrc m r)) (vw (at m (fx+ r 2))))
+      (values (if (fx< src 0) (ctx-s cx) (pvec-ref (ctx-strs cx) src)) (fxand vw 268435455) (fxshr vw 28))))
 
   ;; Zero-alloc ASCII case-insensitive byte-range match of x[a..a+n) against pre-lowercased w[0..n).
   (def- ascii-eq-at? ((x str) (a i64) (w str) (j i64) (n i64)) -> bool
@@ -176,16 +176,16 @@
           ((118) (or (equal nm "valign") (equal nm "valuetype") (equal nm "vlink")))
           (else nil)))))
 
-  ;; Returns the string and range holding the value of attribute record r (inlined macro avoids 1.3M calls).
+  ;; Returns the string holding the value of 3-word attribute record r (inlined macro avoids 1.3M calls).
   (defmacro val-src (cx m r)
-    `(let ((vs--src (at ,m (fx+ ,r 3)))) (if (fx< vs--src 0) (ctx-s ,cx) (pvec-ref (ctx-strs ,cx) vs--src))))
+    `(let ((vs--w (at ,m ,r))) (if (fx< vs--w 0) (ctx-s ,cx) (let ((vs--s (fx- (fxshr vs--w 28) 1))) (if (fx< vs--s 0) (ctx-s ,cx) (pvec-ref (ctx-strs ,cx) vs--s))))))
 
   ;; Evaluates an attribute selector on e (Selectors 4 section 6) with zero heap string allocations.
   (def- attr-match? ((cx Ctx) (e i64) (nm str) (op i64) (v str) (vl str) (ci i64)) -> bool
     (let ((r (attr-rec cx e nm)))
       (and (fx>= r 0)
            (or (fx= op 0)
-               (let* ((m (ctx-m cx)) (x (val-src cx m r)) (a (at m (fx+ r 4))) (b (at m (fx+ r 5)))
+               (let* ((m (ctx-m cx)) (x (val-src cx m r)) (vw (at m (fx+ r 2))) (a (fxand vw 268435455)) (b (fxshr vw 28))
                       (ci? (or (fx= ci 1) (and (fx= ci 2) (fx= (d/nd-ns m e) 0))))
                       (lw (len v)))
                  (case op
@@ -200,19 +200,47 @@
                                 (if ci? (contains-ci? x a lim vl lw (byte vl 0))
                                   (contains-cs? x a lim v lw (byte v 0))))))))))))
 
+  ;; Specialized 3-word attribute scanner for `"class"` (direct byte checks avoid string-eq-at & rt_b_bytes_u32_at).
+  (def- attr-scan-class ((m i64-vec) (s str) (strs (pvec str)) (r i64) (cnt i64)) -> i64
+    (if (fx<= cnt 0) -1
+      (let* ((nw (at m (fx+ r 1))) (a1 (fxand nw 268435455)))
+        (if (fx= (fx- (fxshr nw 28) a1) 5)
+          (let* ((sw (at m r)) (hs (if (fx< sw 0) s (let ((ns (fx- (fxand sw 268435455) 1))) (if (fx< ns 0) s (pvec-ref strs ns))))))
+            (if (and (fx= (byte hs a1) 99) (fx= (byte hs (fx+ a1 1)) 108) (fx= (byte hs (fx+ a1 2)) 97)
+                     (fx= (byte hs (fx+ a1 3)) 115) (fx= (byte hs (fx+ a1 4)) 115)) r
+              (attr-scan-class m s strs (fx+ r 3) (fx- cnt 1))))
+          (attr-scan-class m s strs (fx+ r 3) (fx- cnt 1))))))
+
+  ;; Specialized 3-word attribute scanner for `"id"` (direct byte checks avoid string-eq-at & rt_b_bytes_u16_at).
+  (def- attr-scan-id ((m i64-vec) (s str) (strs (pvec str)) (r i64) (cnt i64)) -> i64
+    (if (fx<= cnt 0) -1
+      (let* ((nw (at m (fx+ r 1))) (a1 (fxand nw 268435455)))
+        (if (fx= (fx- (fxshr nw 28) a1) 2)
+          (let* ((sw (at m r)) (hs (if (fx< sw 0) s (let ((ns (fx- (fxand sw 268435455) 1))) (if (fx< ns 0) s (pvec-ref strs ns))))))
+            (if (and (fx= (byte hs a1) 105) (fx= (byte hs (fx+ a1 1)) 100)) r
+              (attr-scan-id m s strs (fx+ r 3) (fx- cnt 1))))
+          (attr-scan-id m s strs (fx+ r 3) (fx- cnt 1))))))
+
   ;; True when e has class name nm (outside quirks mode, bloom bits were already checked by BP prefilter).
   (def- class-match? ((cx Ctx) (e i64) (nm str) (lc str)) -> bool
-    (let ((r (attr-rec cx e "class")))
-      (and (fx>= r 0)
-           (let ((m (ctx-m cx)))
-             (has-token? (val-src cx m r) (at m (fx+ r 4)) (at m (fx+ r 5)) nm lc (ctx-quirks cx))))))
+    (let* ((m (ctx-m cx)) (cnt (d/nd-get m e x)))
+      (and (fx> cnt 0)
+           (let ((r (attr-scan-class m (ctx-s cx) (ctx-strs cx) (d/nd-get m e y) cnt)))
+             (and (fx>= r 0)
+                  (let* ((vw (at m (fx+ r 2))) (a (fxand vw 268435455)) (b (fxshr vw 28))
+                         (x (val-src cx m r)) (lw (len nm)) (ci? (ctx-quirks cx)))
+                    (if (fx= (fx- b a) lw)
+                      (and (fx> lw 0) (prefix-eq? x a nm lc lw ci?) (fx>= (token-end nm 0 lw) lw))
+                      (has-token? x a b nm lc ci?))))))))
 
   ;; True when e's id attribute equals nm (zero allocation in both standard and quirks mode).
   (def- id-match? ((cx Ctx) (e i64) (nm str) (lc str)) -> bool
-    (let ((r (attr-rec cx e "id")))
-      (and (fx>= r 0)
-           (let ((m (ctx-m cx)))
-             (range-eq? (val-src cx m r) (at m (fx+ r 4)) (at m (fx+ r 5)) nm lc (ctx-quirks cx))))))
+    (let* ((m (ctx-m cx)) (cnt (d/nd-get m e x)))
+      (and (fx> cnt 0)
+           (let ((r (attr-scan-id m (ctx-s cx) (ctx-strs cx) (d/nd-get m e y) cnt)))
+             (and (fx>= r 0)
+                  (let ((vw (at m (fx+ r 2))))
+                    (range-eq? (val-src cx m r) (fxand vw 268435455) (fxshr vw 28) nm lc (ctx-quirks cx))))))))
 
   ;; True when sibling position i (1-based) is of the form a*n+b for some n >= 0.
   (def- nth? ((a i64) (b i64) (i i64)) -> bool
@@ -319,9 +347,9 @@
   (def- sib-before? ((m i64-vec) (s i64) (anchor i64)) -> bool
     (and (fx>= s 0) (or (fx= s anchor) (sib-before? m (prev-elem m s) anchor))))
 
-  ;; Preorder successor of cur that stays inside the subtree of bound (or -1).
+  ;; Preorder successor of cur that stays inside the subtree of bound (or -1; skips `first` on 7-word text nodes).
   (def- pre-next ((m i64-vec) (cur i64) (bound i64)) -> i64
-    (let ((f (d/nd-get m cur first))) (if (fx>= f 0) f (climb m cur bound))))
+    (let ((f (if (fx<= (d/nd-kind m cur) 1) (d/nd-get m cur first) -1))) (if (fx>= f 0) f (climb m cur bound))))
 
   ;; Climbs to the next sibling of cur or of an ancestor below bound.
   (def- climb ((m i64-vec) (cur i64) (bound i64)) -> i64
@@ -329,19 +357,31 @@
           ((fx>= (d/nd-get m cur next) 0) (d/nd-get m cur next))
           (t (let ((p (d/nd-get m cur parent))) (if (or (fx< p 0) (fx= p bound)) -1 (climb m p bound))))))
 
+  ;; Bind-free ancestor prefilter walk with early z-bloom pruning: returns `(cand << 32) | steps` on hit, or `(-1 - steps)` on miss/budget.
+  (def- skip-anc-pk ((m i64-vec) (a i64) (ft i64) (fb i64) (need i64) (steps i64)) -> i64
+    (cond
+      ((or (fx< a 0) (fx> steps (default-budget))) (fx- -1 steps))
+      ((elem-pf? m a ft fb) (fxor (fxshl a 32) steps))
+      ((and (not (fx= need 0)) (not (fx= (fxand (d/nd-get m a z) need) need))) (fx- -1 (fx+ steps 1)))
+      (t (skip-anc-pk m (parent-elem m a) ft fb need (fx+ steps 1)))))
+
+  ;; Bind-free preceding-sibling prefilter walk: returns `(cand << 32) | steps` on hit, or `(-1 - steps)` on miss/budget.
+  (def- skip-sib-pk ((m i64-vec) (sb i64) (ft i64) (fb i64) (steps i64)) -> i64
+    (cond
+      ((or (fx< sb 0) (fx> steps (default-budget))) (fx- -1 steps))
+      ((elem-pf? m sb ft fb) (fxor (fxshl sb 32) steps))
+      (t (skip-sib-pk m (prev-elem m sb) ft fb (fx+ steps 1)))))
+
   ;; Advances ancestor a until elem-pf? passes, returning (values cand steps) or cand -1 on exhaustion/budget.
   (def- skip-anc ((m i64-vec) (a i64) (ft i64) (fb i64) (steps i64)) -> (values i64 i64)
-    (cond
-      ((or (fx< a 0) (fx> steps (default-budget))) (values -1 steps))
-      ((elem-pf? m a ft fb) (values a steps))
-      (t (skip-anc m (parent-elem m a) ft fb (fx+ steps 1)))))
+    (let* ((need (fxor fb (if (fx>= ft 0) (h/html-tag-bit ft) 0)))
+           (r (skip-anc-pk m a ft fb need steps)))
+      (if (fx< r 0) (values -1 (fx- -1 r)) (values (fxshr r 32) (fxand r 4294967295)))))
 
   ;; Advances preceding sibling sb until elem-pf? passes, returning (values cand steps) or cand -1 on exhaustion/budget.
   (def- skip-sib ((m i64-vec) (sb i64) (ft i64) (fb i64) (steps i64)) -> (values i64 i64)
-    (cond
-      ((or (fx< sb 0) (fx> steps (default-budget))) (values -1 steps))
-      ((elem-pf? m sb ft fb) (values sb steps))
-      (t (skip-sib m (prev-elem m sb) ft fb (fx+ steps 1)))))
+    (let ((r (skip-sib-pk m sb ft fb steps)))
+      (if (fx< r 0) (values -1 (fx- -1 r)) (values (fxshr r 32) (fxand r 4294967295)))))
 
   ;; Advances :has candidate cur within bound (and across following sibling subtrees next-sb when next-sb >= 0).
   (def- skip-has ((m i64-vec) (cur i64) (bound i64) (sib-only? bool) (next-sb i64) (ft i64) (fb i64) (steps i64))
@@ -534,6 +574,187 @@
                        (match-vm cx m 0 (bp-xs (car ps)) (cdr ps) (bc-combs hc) nil cand e (bc-lead hc) 0 (fx+ st2 1)
                          (cons (MHas rrels hc ft fb e ncur bnd2 sibo nsb2) stk)))))))))))))
 
+  ;; True when every simple selector in xs is purely leaf (no BNot/BIs/BHas/BNth-of).
+  (def- pure-leaf-xs? ((xs (list BS))) -> bool
+    (if (null xs) t
+      (let ((ok (match (car xs)
+                  ((BNot _) nil) ((BIs _) nil) ((BHas _) nil)
+                  ((BNth k _ _ of) (or (fx>= k 2) (null of)))
+                  (_ t))))
+        (and ok (pure-leaf-xs? (cdr xs))))))
+
+  ;; True when every BC in cs is a single-compound pure-leaf selector (eligible for zero-alloc :not/:is in flat matcher).
+  (def- flat-inner-list? ((cs (list BC))) -> bool
+    (if (null cs) t
+      (let ((c (car cs)))
+        (and (or (bc-dead c) (and (null (cdr (bc-parts c))) (pure-leaf-xs? (bp-xs (car (bc-parts c))))))
+             (flat-inner-list? (cdr cs))))))
+
+  ;; True when every simple selector in xs runs in the zero-alloc flat compound matcher.
+  (def- flat-xs? ((xs (list BS))) -> bool
+    (if (null xs) t
+      (let ((ok (match (car xs)
+                  ((BNot cs) (flat-inner-list? cs))
+                  ((BIs cs) (flat-inner-list? cs))
+                  ((BHas _) nil)
+                  ((BNth k _ _ of) (or (fx>= k 2) (null of)))
+                  (_ t))))
+        (and ok (flat-xs? (cdr xs))))))
+
+  ;; True when every combinator in combs is strictly deterministic (child 1 or adjacent-sibling 2).
+  (def- det-combs? ((combs (list i64))) -> bool
+    (or (null combs) (let ((cb (car combs))) (and (or (fx= cb 1) (fx= cb 2)) (det-combs? (cdr combs))))))
+
+  ;; True when combinator list needs zero heap backtracking: any prefix of child(1)/adj(2), then either empty,
+  ;; all desc(0), OR one desc(0)/sib(3) followed by a purely deterministic child(1)/adj(2) tail (strictly tail-recursive!).
+  (def- flat-combs? ((combs (list i64)) (seen-desc? bool)) -> bool
+    (if (null combs) t
+      (let ((cb (car combs)))
+        (cond
+          ((and seen-desc? (fx= cb 0)) (flat-combs? (cdr combs) t))
+          (seen-desc? (det-combs? combs))
+          ((or (fx= cb 1) (fx= cb 2)) (flat-combs? (cdr combs) nil))
+          ((fx= cb 0) (flat-combs? (cdr combs) t))
+          (t (det-combs? (cdr combs)))))))
+
+  ;; Number of inner selectors in the :not()/:is() lists of xs (the flat matcher does not count them as steps).
+  (def- inner-count ((xs (list BS)) (acc i64)) -> i64
+    (if (null xs) acc
+      (inner-count (cdr xs) (match (car xs) ((BNot cs) (fx+ acc (len cs))) ((BIs cs) (fx+ acc (len cs))) (_ acc)))))
+
+  ;; True when all compounds in ps are flat-eligible with at most 4 uncounted inner selectors per counted step.
+  (def- flat-parts-list? ((ps (list BP))) -> bool
+    (if (null ps) t
+      (and (flat-xs? (bp-xs (car ps))) (fx<= (inner-count (bp-xs (car ps)) 0) 4) (flat-parts-list? (cdr ps)))))
+
+  ;; True when complex selector c can run through the zero-alloc O(1)-stack flat matcher (98%+ of real CSS queries!).
+  (def- flat-bc? ((c BC)) -> bool
+    (and (flat-combs? (bc-combs c) nil) (flat-parts-list? (bc-parts c))))
+
+  ;; Zero-alloc leaf-only compound matcher (O(1) stack, no MFrame allocations).
+  (def- leaf-xs-match? ((cx Ctx) (m i64-vec) (xs (list BS)) (e i64)) -> bool
+    (or (null xs) (and (leaf-simple-match cx m (car xs) e) (leaf-xs-match? cx m (cdr xs) e))))
+
+  ;; Zero-alloc inner single-compound selector-list matcher for :not(...) and :is(...).
+  (def- flat-inner-match? ((cx Ctx) (m i64-vec) (cs (list BC)) (e i64) (tag i64) (cls i64)) -> bool
+    (if (null cs) nil
+      (let ((c (car cs)))
+        (if (and (not (bc-dead c))
+                 (tc-pf? tag cls (bc-ftag c) (bc-fbits c))
+                 (leaf-xs-match? cx m (bp-xs (car (bc-parts c))) e))
+          t
+          (flat-inner-match? cx m (cdr cs) e tag cls)))))
+
+  ;; Zero-alloc flat compound matcher supporting leaf simples + single-compound :not/:is (zero heap allocs, O(1) stack).
+  (def- flat-xs-match? ((cx Ctx) (m i64-vec) (xs (list BS)) (e i64)) -> bool
+    (if (null xs) t
+      (let* ((x (car xs))
+             (ok (match x
+                   ((BNot cs) (not (flat-inner-match? cx m cs e (d/nd-tag m e) (d/nd-get m e cls))))
+                   ((BIs cs) (flat-inner-match? cx m cs e (d/nd-tag m e) (d/nd-get m e cls)))
+                   (_ (leaf-simple-match cx m x e)))))
+        (and ok (flat-xs-match? cx m (cdr xs) e)))))
+
+  ;; Zero-alloc greedy ancestor search for descendant combinator `0` with early z-bloom pruning (32-bit step field!).
+  (def- flat-find-anc ((cx Ctx) (m i64-vec) (nbp BP) (a i64) (need i64) (steps i64)) -> i64
+    (let ((r (skip-anc-pk m a (bp-ftag nbp) (bp-fbits nbp) need steps)))
+      (if (fx< r 0)
+        r
+        (let ((cand (fxshr r 32))
+              (st2 (fx+ (fxand r 4294967295) 1)))
+          (cond
+            ((flat-xs-match? cx m (bp-xs nbp) cand)
+             (fxor (fxshl cand 32) st2))
+            ((and (not (fx= need 0)) (not (fx= (fxand (d/nd-get m cand z) need) need)))
+             (fx- -1 st2))
+            (t (flat-find-anc cx m nbp (parent-elem m cand) need st2)))))))
+
+  ;; Zero-alloc preceding-sibling search for trailing `~` (`3`) combinator (32-bit step field!).
+  (def- flat-find-sib ((cx Ctx) (m i64-vec) (nbp BP) (sb i64) (steps i64)) -> i64
+    (let ((r (skip-sib-pk m sb (bp-ftag nbp) (bp-fbits nbp) steps)))
+      (if (fx< r 0) r
+        (let ((cand (fxshr r 32)) (st2 (fx+ (fxand r 4294967295) 1)))
+          (if (flat-xs-match? cx m (bp-xs nbp) cand)
+            (fxor (fxshl cand 32) st2)
+            (flat-find-sib cx m nbp (prev-elem m cand) st2))))))
+
+  ;; Zero-alloc deterministic child(1)/adj(2) tail matcher (returns packed pk 0=match, 1=miss, 3=budget + steps).
+  (def- flat-det-tail ((cx Ctx) (m i64-vec) (rest (list BP)) (combs (list i64)) (e i64) (steps i64)) -> i64
+    (cond
+      ((fx> steps (default-budget)) (pk 3 steps))
+      ((null rest) (pk 0 steps))
+      (t (let* ((nbp (car rest)) (cb (car combs))
+                (nx (if (fx= cb 1) (parent-elem m e) (prev-elem m e))))
+           (if (or (fx< nx 0) (not (elem-pf? m nx (bp-ftag nbp) (bp-fbits nbp))) (not (flat-xs-match? cx m (bp-xs nbp) nx)))
+             (pk 1 (fx+ steps 1))
+             (flat-det-tail cx m (cdr rest) (cdr combs) nx (fx+ steps 1)))))))
+
+  ;; Zero-alloc ancestor search for desc(0) followed by a deterministic child(1)/adj(2) tail (backtracks O(1) stack!).
+  (def- flat-find-anc-det ((cx Ctx) (m i64-vec) (nbp BP) (trest (list BP)) (tcombs (list i64)) (a i64) (need i64) (steps i64)) -> i64
+    (let ((r (skip-anc-pk m a (bp-ftag nbp) (bp-fbits nbp) need steps)))
+      (if (fx< r 0)
+        (pk 3 (fx- -1 r))
+        (let ((cand (fxshr r 32))
+              (st2 (fx+ (fxand r 4294967295) 1)))
+          (cond
+            ((flat-xs-match? cx m (bp-xs nbp) cand)
+             (let ((w (flat-det-tail cx m trest tcombs cand st2)))
+               (cond
+                 ((or (fx= (pk-code w) 0) (fx= (pk-code w) 3)) w)
+                 ((and (not (fx= need 0)) (not (fx= (fxand (d/nd-get m cand z) need) need)))
+                  (pk 3 (pk-steps w)))
+                 (t
+                  (flat-find-anc-det cx m nbp trest tcombs (parent-elem m cand) need (pk-steps w))))))
+            ((and (not (fx= need 0)) (not (fx= (fxand (d/nd-get m cand z) need) need)))
+             (pk 3 st2))
+            (t
+             (flat-find-anc-det cx m nbp trest tcombs (parent-elem m cand) need st2)))))))
+
+  ;; Zero-alloc sibling search for `~`(3) followed by a deterministic child(1)/adj(2) tail (backtracks O(1) stack!).
+  (def- flat-find-sib-det ((cx Ctx) (m i64-vec) (nbp BP) (trest (list BP)) (tcombs (list i64)) (sb i64) (steps i64)) -> i64
+    (let ((r (skip-sib-pk m sb (bp-ftag nbp) (bp-fbits nbp) steps)))
+      (if (fx< r 0) (pk 2 (fx- -1 r))
+        (let ((cand (fxshr r 32)) (st2 (fx+ (fxand r 4294967295) 1)))
+          (if (flat-xs-match? cx m (bp-xs nbp) cand)
+            (let ((w (flat-det-tail cx m trest tcombs cand st2)))
+              (if (or (fx= (pk-code w) 0) (fx= (pk-code w) 3)) w
+                (flat-find-sib-det cx m nbp trest tcombs (prev-elem m cand) (pk-steps w))))
+            (flat-find-sib-det cx m nbp trest tcombs (prev-elem m cand) st2))))))
+
+  ;; Zero-alloc O(1)-stack flat combinator-chain matcher (returns packed pk code 0=match, 1/2/3=miss + steps).
+  (def- flat-chain-match ((cx Ctx) (m i64-vec) (rest (list BP)) (combs (list i64)) (e i64) (steps i64)) -> i64
+    (cond
+      ((fx> steps (default-budget)) (pk 3 steps))
+      ((null rest) (pk 0 steps))
+      (t (let ((nbp (car rest)) (cb (car combs)) (trest (cdr rest)) (tcombs (cdr combs)))
+           (case cb
+             ((0) (let* ((ft (bp-ftag nbp)) (need (fxor (bp-fbits nbp) (if (fx>= ft 0) (h/html-tag-bit ft) 0))))
+                    (if (and (not (null tcombs)) (not (fx= (car tcombs) 0)))
+                      (flat-find-anc-det cx m nbp trest tcombs (parent-elem m e) need steps)
+                      (let ((r (flat-find-anc cx m nbp (parent-elem m e) need steps)))
+                        (if (fx< r 0) (pk 3 (fx- -1 r))
+                          (flat-chain-match cx m trest tcombs (fxshr r 32) (fxand r 4294967295)))))))
+             ((1) (let ((p (parent-elem m e)))
+                    (if (or (fx< p 0) (not (elem-pf? m p (bp-ftag nbp) (bp-fbits nbp))) (not (flat-xs-match? cx m (bp-xs nbp) p)))
+                      (pk 1 (fx+ steps 1))
+                      (flat-chain-match cx m trest tcombs p (fx+ steps 1)))))
+             ((2) (let ((sb (prev-elem m e)))
+                    (if (or (fx< sb 0) (not (elem-pf? m sb (bp-ftag nbp) (bp-fbits nbp))) (not (flat-xs-match? cx m (bp-xs nbp) sb)))
+                      (pk 1 (fx+ steps 1))
+                      (flat-chain-match cx m trest tcombs sb (fx+ steps 1)))))
+             (else (if (not (null tcombs))
+                     (flat-find-sib-det cx m nbp trest tcombs (prev-elem m e) steps)
+                     (let ((r (flat-find-sib cx m nbp (prev-elem m e) steps)))
+                       (if (fx< r 0) (pk 2 (fx- -1 r)) (pk 0 (fxand r 4294967295)))))))))))
+
+  ;; Zero-alloc entry point for flat complex selectors whose rightmost BP prefilter has ALREADY passed.
+  (def- parts-match-flat ((cx Ctx) (m i64-vec) (bp BP) (rest (list BP)) (combs (list i64)) (e i64) (steps i64)) -> i64
+    (let ((st1 (fx+ steps 1)))
+      (cond
+        ((not (flat-xs-match? cx m (bp-xs bp) e)) (pk 1 st1))
+        ((null rest) (pk 0 st1))
+        (t (flat-chain-match cx m rest combs e st1)))))
+
   ;; Matches compounds right to left from element e whose BP prefilter has ALREADY passed in O(1) stack.
   (def- parts-match ((cx Ctx) (m i64-vec) (bp BP) (rest (list BP)) (combs (list i64)) (e i64) (anchor i64) (lead i64)
                      (steps i64)) -> i64
@@ -718,25 +939,43 @@
       (t (tix-run m (d/nd-get m c next) first counts v))))
 
   ;; Computes same-type positions under every parent with more than 64 element children.
-  (def- tix-all ((m i64-vec) (order i64-vec) (i i64) (v !i64-vec)) -> !i64-vec
-    (if (fx>= i (len order)) v
+  (def- tix-all ((m i64-vec) (order i64-vec) (olen i64) (i i64) (v !i64-vec)) -> !i64-vec
+    (if (fx>= i olen) v
       (let* ((w0 (at order i)) (p (if (fx< w0 0) -1 (fxshr w0 20))))
-        (if (or (fx< p 0) (fx< (d/nd-get m p first) 0) (fx<= (d/nd-get m p nelem) 64)) (tix-all m order (fx+ i 3) v)
+        (if (or (fx< p 0) (fx< (d/nd-get m p first) 0) (fx<= (d/nd-get m p nelem) 64)) (tix-all m order olen (fx+ i 3) v)
           (let ((f (d/nd-get m p first)))
-            (tix-all m order (fx+ i 3) (tix-run m f f (make-map) v)))))))
+            (tix-all m order olen (fx+ i 3) (tix-run m f f (make-map) v)))))))
 
   ;; Adds the of-type positions of the root's children.
   (def- tix-root ((m i64-vec) (r i64) (v !i64-vec)) -> !i64-vec
     (let ((f (d/nd-get m r first)))
       (if (or (fx< f 0) (fx<= (d/nd-get m r nelem) 64)) v (tix-run m f f (make-map) v))))
 
-  ;; Builds the matching context for a document and parsed selector.
+  ;; True when any element in order[i..olen) has more than 64 element children (avoids an unused tix alloc).
+  (def- tix-any-big? ((m i64-vec) (order i64-vec) (olen i64) (i i64)) -> bool
+    (if (fx>= i olen) nil
+      (let* ((w0 (at order i)) (p (if (fx< w0 0) -1 (fxshr w0 20))))
+        (if (and (fx>= p 0) (fx> (d/nd-get m p nelem) 64)) t (tix-any-big? m order olen (fx+ i 3))))))
+
+  ;; Builds the matching context for a document and parsed selector (skips the tix alloc when all parents have <= 64 kids).
   (def- query-ctx ((doc h/HtmlDoc) (sel cp/CssSelector) (scope i64)) -> Ctx
-    (let* ((m (h/html-doc-mem doc)) (order (h/html-doc-order doc))
-           (tix (if (cp/cssselector-of-type sel)
-                  (tix-root m (h/html-document doc) (tix-all m order 0 (i64-vec-make (fx* 2 (fx+ (h/html-node-count doc) 1)) 0)))
+    (let* ((m (h/html-doc-mem doc)) (order (h/html-doc-order-raw doc)) (olen (h/html-doc-order-len doc))
+           (r (h/html-document doc))
+           (tix (if (and (cp/cssselector-of-type sel)
+                         (or (fx> (d/nd-get m r nelem) 64) (tix-any-big? m order olen 0)))
+                  (tix-root m r (tix-all m order olen 0 (i64-vec-make (fx* 2 (fx+ (h/html-node-count doc) 1)) 0)))
                   (i64-vec-make 0 0))))
       (make-ctx m (h/html-doc-src doc) (h/html-doc-strs doc) (fx= (h/htmldoc-quirks doc) 1) scope tix)))
+
+  ;; Loop-invariant single-selector scan descriptor keeping hot scan loops <= 8 params (zero TLS spills!).
+  (struct Scan1 (cx Ctx) (m i64-vec) (bp BP) (rest (list BP)) (combs (list i64))
+                (ft i64) (pt i64) (hi? bool) (fb i64) (anc i64) (flat? bool) (all? bool))
+
+  ;; Evaluates one candidate element e against Scan1 descriptor q (zero-alloc flat path or full VM fallback).
+  (def- scan1-eval ((q Scan1) (e i64) (steps i64)) -> i64
+    (if (scan1-flat? q)
+      (parts-match-flat (scan1-cx q) (scan1-m q) (scan1-bp q) (scan1-rest q) (scan1-combs q) e steps)
+      (parts-match (scan1-cx q) (scan1-m q) (scan1-bp q) (scan1-rest q) (scan1-combs q) e -1 -1 steps)))
 
   ;; Direct tag-only / universal scan over packed stride-3 [id<<20|tag, cls, anc] order vector.
   (def- scan1-pure ((m i64-vec) (ft i64) (pt i64) (hi? bool) (order i64-vec) (k i64) (end3 i64)
@@ -749,118 +988,130 @@
             (if all? (scan1-pure m ft pt hi? order (fx+ k 3) end3 all? (cons e acc)) (list e)))
           (scan1-pure m ft pt hi? order (fx+ k 3) end3 all? acc)))))
 
-  ;; Specialized single-selector scan for tag-only prefilter (fb == 0, ft >= 0) with L2-compact sequential anc check.
-  (def- scan1-tag ((cx Ctx) (m i64-vec) (bp BP) (rest (list BP)) (combs (list i64)) (ft i64) (pt i64) (hi? bool)
-                   (anc i64) (order i64-vec) (k i64) (end3 i64) (all? bool) (acc (list i64)) (steps i64)) -> (list i64)
-    (if (fx>= k end3)
-      acc
+  ;; Specialized zero-struct-load 8-param scan for known tag + bloom + anc (ft in 0..1048574, fb != 0; packs k|steps<<26).
+  (def- scan1-tb ((q Scan1) (order i64-vec) (pt i64) (fb i64) (anc i64) (ks i64) (end3 i64) (acc (list i64))) -> (list i64)
+    (let ((k (fxand ks 67108863)))
+      (if (fx>= k end3) acc
+        (let ((w0 (at order k)))
+          (cond
+            ((or (not (fx= (fxand w0 1048575) pt))
+                 (not (fx= (fxand (at order (fx+ k 1)) fb) fb))
+                 (and (not (fx= anc 0)) (not (fx= (fxand (at order (fx+ k 2)) anc) anc))))
+             (scan1-tb q order pt fb anc (fx+ ks 3) end3 acc))
+            (t (let ((steps (fxshr ks 26)))
+                 (if (fx> steps (default-budget)) (cons -1 acc)
+                   (let* ((e (fxshr w0 20)) (w (scan1-eval q e steps)) (st (pk-steps w)))
+                     (cond ((fx> st (default-budget)) (cons -1 acc))
+                           ((not (fx= (pk-code w) 0)) (scan1-tb q order pt fb anc (fxor (fx+ k 3) (fxshl st 26)) end3 acc))
+                           ((scan1-all? q) (scan1-tb q order pt fb anc (fxor (fx+ k 3) (fxshl st 26)) end3 (cons e acc)))
+                           (t (list e))))))))))))
+
+  ;; Zero-spill 8-param single-selector scan for tag-only prefilter (fb == 0, ft >= 0, not hi? fast-path).
+  (def- scan1-tag ((q Scan1) (order i64-vec) (pt i64) (anc i64) (k i64) (end3 i64) (acc (list i64)) (steps i64)) -> (list i64)
+    (if (fx>= k end3) acc
       (let ((w0 (at order k)))
         (cond
           ((or (not (fx= (fxand w0 1048575) pt))
-               (not (fx= (fxand (at order (fx+ k 2)) anc) anc))
-               (and hi? (not (fx= (d/nd-tag m (fxshr w0 20)) ft))))
-           (scan1-tag cx m bp rest combs ft pt hi? anc order (fx+ k 3) end3 all? acc steps))
+               (and (not (fx= anc 0)) (not (fx= (fxand (at order (fx+ k 2)) anc) anc)))
+               (and (scan1-hi? q) (not (fx= (d/nd-tag (scan1-m q) (fxshr w0 20)) (scan1-ft q)))))
+           (scan1-tag q order pt anc (fx+ k 3) end3 acc steps))
           ((fx> steps (default-budget)) (cons -1 acc))
-          (t
-           (let* ((e (fxshr w0 20)) (w (parts-match cx m bp rest combs e -1 -1 steps)) (st (pk-steps w)))
-             (cond ((fx> st (default-budget)) (cons -1 acc))
-                   ((not (fx= (pk-code w) 0)) (scan1-tag cx m bp rest combs ft pt hi? anc order (fx+ k 3) end3 all? acc st))
-                   (all? (scan1-tag cx m bp rest combs ft pt hi? anc order (fx+ k 3) end3 all? (cons e acc) st))
-                   (t (list e)))))))))
+          (t (let* ((e (fxshr w0 20)) (w (scan1-eval q e steps)) (st (pk-steps w)))
+               (cond ((fx> st (default-budget)) (cons -1 acc))
+                     ((not (fx= (pk-code w) 0)) (scan1-tag q order pt anc (fx+ k 3) end3 acc st))
+                     ((scan1-all? q) (scan1-tag q order pt anc (fx+ k 3) end3 (cons e acc) st))
+                     (t (list e)))))))))
 
-  ;; Specialized single-selector scan for bloom-only prefilter (ft == -3, fb != 0) with L2-compact sequential anc check.
-  (def- scan1-bloom ((cx Ctx) (m i64-vec) (bp BP) (rest (list BP)) (combs (list i64)) (fb i64) (anc i64)
-                     (order i64-vec) (k i64) (end3 i64) (all? bool) (acc (list i64)) (steps i64)) -> (list i64)
+  ;; Zero-spill 8-param single-selector scan for bloom-only prefilter (ft == -3, fb != 0).
+  (def- scan1-bloom ((q Scan1) (order i64-vec) (fb i64) (anc i64) (k i64) (end3 i64) (acc (list i64)) (steps i64)) -> (list i64)
     (cond
       ((fx>= k end3) acc)
       ((or (not (fx= (fxand (at order (fx+ k 1)) fb) fb))
-           (not (fx= (fxand (at order (fx+ k 2)) anc) anc)))
-       (scan1-bloom cx m bp rest combs fb anc order (fx+ k 3) end3 all? acc steps))
+           (and (not (fx= anc 0)) (not (fx= (fxand (at order (fx+ k 2)) anc) anc))))
+       (scan1-bloom q order fb anc (fx+ k 3) end3 acc steps))
       ((fx> steps (default-budget)) (cons -1 acc))
-      (t (let* ((e (fxshr (at order k) 20)) (w (parts-match cx m bp rest combs e -1 -1 steps)) (st (pk-steps w)))
+      (t (let* ((e (fxshr (at order k) 20)) (w (scan1-eval q e steps)) (st (pk-steps w)))
            (cond ((fx> st (default-budget)) (cons -1 acc))
-                 ((not (fx= (pk-code w) 0)) (scan1-bloom cx m bp rest combs fb anc order (fx+ k 3) end3 all? acc st))
-                 (all? (scan1-bloom cx m bp rest combs fb anc order (fx+ k 3) end3 all? (cons e acc) st))
+                 ((not (fx= (pk-code w) 0)) (scan1-bloom q order fb anc (fx+ k 3) end3 acc st))
+                 ((scan1-all? q) (scan1-bloom q order fb anc (fx+ k 3) end3 (cons e acc) st))
                  (t (list e)))))))
 
-  ;; Tests candidate elements order[k..end3) (stride 3) against a single bound selector with sequential tag+bloom+anc.
-  (def- scan1 ((cx Ctx) (m i64-vec) (bp BP) (rest (list BP)) (combs (list i64)) (ft i64) (pt i64) (hi? bool)
-               (fb i64) (anc i64) (order i64-vec) (k i64) (end3 i64) (all? bool) (acc (list i64)) (steps i64)) -> (list i64)
-    (if (fx>= k end3)
-      acc
-      (let ((w0 (at order k)))
-        (cond
-          ((not (and (or (fx= ft -3) (fx= (fxand w0 1048575) pt))
-                     (fx= (fxand (at order (fx+ k 1)) fb) fb)
-                     (fx= (fxand (at order (fx+ k 2)) anc) anc)
-                     (or (not hi?) (fx= (d/nd-tag m (fxshr w0 20)) ft))))
-           (scan1 cx m bp rest combs ft pt hi? fb anc order (fx+ k 3) end3 all? acc steps))
-          ((fx> steps (default-budget)) (cons -1 acc))
-          (t
-           (let* ((e (fxshr w0 20)) (w (parts-match cx m bp rest combs e -1 -1 steps)) (st (pk-steps w)))
-             (cond ((fx> st (default-budget)) (cons -1 acc))
-                   ((not (fx= (pk-code w) 0)) (scan1 cx m bp rest combs ft pt hi? fb anc order (fx+ k 3) end3 all? acc st))
-                   (all? (scan1 cx m bp rest combs ft pt hi? fb anc order (fx+ k 3) end3 all? (cons e acc) st))
-                   (t (list e)))))))))
-
-  ;; Specialized 2-branch selector-list scan hoisting all prefilter fields out of the element loop (preserves 20-bit tag sentinel).
-  (def- scan2 ((cx Ctx) (m i64-vec) (c0 BC) (ft0 i64) (fb0 i64) (anc0 i64) (c1 BC) (ft1 i64) (fb1 i64) (anc1 i64)
-               (order i64-vec) (k i64) (end3 i64) (all? bool) (acc (list i64)) (steps i64)) -> (list i64)
+  ;; Zero-spill 8-param single-selector scan for combined tag + bloom + anc prefilter.
+  (def- scan1 ((q Scan1) (order i64-vec) (pt i64) (fb i64) (k i64) (end3 i64) (acc (list i64)) (steps i64)) -> (list i64)
     (if (fx>= k end3) acc
-      (let* ((w0 (at order k)) (e (fxshr w0 20)) (pt (fxand w0 1048575))
-             (tag (if (fx= pt 1048575) (d/nd-tag m e) pt))
-             (ok0 (and (or (fx= ft0 -3) (fx= tag ft0))
-                       (or (fx= fb0 0) (fx= (fxand (at order (fx+ k 1)) fb0) fb0))
-                       (or (fx= anc0 0) (fx= (fxand (at order (fx+ k 2)) anc0) anc0))))
-             (ok1 (and (or (fx= ft1 -3) (fx= tag ft1))
-                       (or (fx= fb1 0) (fx= (fxand (at order (fx+ k 1)) fb1) fb1))
-                       (or (fx= anc1 0) (fx= (fxand (at order (fx+ k 2)) anc1) anc1)))))
+      (let ((w0 (at order k)) (anc (scan1-anc q)))
         (cond
-          ((and (not ok0) (not ok1))
-           (scan2 cx m c0 ft0 fb0 anc0 c1 ft1 fb1 anc1 order (fx+ k 3) end3 all? acc steps))
+          ((not (and (or (fx= (scan1-ft q) -3) (fx= (fxand w0 1048575) pt))
+                     (fx= (fxand (at order (fx+ k 1)) fb) fb)
+                     (or (fx= anc 0) (fx= (fxand (at order (fx+ k 2)) anc) anc))
+                     (or (not (scan1-hi? q)) (fx= (d/nd-tag (scan1-m q) (fxshr w0 20)) (scan1-ft q)))))
+           (scan1 q order pt fb (fx+ k 3) end3 acc steps))
           ((fx> steps (default-budget)) (cons -1 acc))
-          (t (let* ((w0r (if ok0 (let ((ps (bc-parts c0))) (parts-match cx m (car ps) (cdr ps) (bc-combs c0) e -1 -1 steps)) (pk 1 steps)))
-                    (st1 (pk-steps w0r))
-                    (hit (fx= (pk-code w0r) 0))
-                    (w1r (if (or hit (not ok1) (fx> st1 (default-budget))) (pk (if hit 0 1) st1)
-                           (let ((ps (bc-parts c1))) (parts-match cx m (car ps) (cdr ps) (bc-combs c1) e -1 -1 st1))))
-                    (st2 (pk-steps w1r)))
-               (cond ((fx> st2 (default-budget)) (cons -1 acc))
-                     ((not (fx= (pk-code w1r) 0))
-                      (scan2 cx m c0 ft0 fb0 anc0 c1 ft1 fb1 anc1 order (fx+ k 3) end3 all? acc st2))
-                     (all? (scan2 cx m c0 ft0 fb0 anc0 c1 ft1 fb1 anc1 order (fx+ k 3) end3 all? (cons e acc) st2))
+          (t (let* ((e (fxshr w0 20)) (w (scan1-eval q e steps)) (st (pk-steps w)))
+               (cond ((fx> st (default-budget)) (cons -1 acc))
+                     ((not (fx= (pk-code w) 0)) (scan1 q order pt fb (fx+ k 3) end3 acc st))
+                     ((scan1-all? q) (scan1 q order pt fb (fx+ k 3) end3 (cons e acc) st))
                      (t (list e)))))))))
 
-  ;; Specialized 3-branch tag/bloom prefilter check for scan3 (keeps scan3 body concise and <= 80 LOC).
+  ;; Evaluates a bound complex selector c against candidate e using zero-alloc flat path when fl? holds.
+  (def- bc-eval ((cx Ctx) (m i64-vec) (c BC) (fl? bool) (e i64) (steps i64)) -> i64
+    (let ((ps (bc-parts c)))
+      (if fl? (parts-match-flat cx m (car ps) (cdr ps) (bc-combs c) e steps)
+        (parts-match cx m (car ps) (cdr ps) (bc-combs c) e -1 -1 steps))))
+
+  ;; Loop-invariant descriptor for 2-branch and 3-branch selector lists (cuts scan2/scan3 from 16/20 params -> 6 params!).
+  (struct ScanN (cx Ctx) (m i64-vec) (c0 BC) (fl0 bool) (ft0 i64) (fb0 i64) (anc0 i64)
+                (c1 BC) (fl1 bool) (ft1 i64) (fb1 i64) (anc1 i64)
+                (c2 BC) (fl2 bool) (ft2 i64) (fb2 i64) (anc2 i64) (all? bool))
+
+  ;; Specialized 2-branch tag/bloom prefilter check macro.
   (defmacro br-ok? (tag order k ft fb anc)
     `(and (or (fx= ,ft -3) (fx= ,tag ,ft))
           (or (fx= ,fb 0) (fx= (fxand (at ,order (fx+ ,k 1)) ,fb) ,fb))
           (or (fx= ,anc 0) (fx= (fxand (at ,order (fx+ ,k 2)) ,anc) ,anc))))
 
-  ;; Specialized 3-branch selector-list scan hoisting all 3 prefilters out of the element loop (preserves 20-bit tag sentinel).
-  (def- scan3 ((cx Ctx) (m i64-vec) (c0 BC) (c1 BC) (c2 BC) (ft0 i64) (fb0 i64) (anc0 i64)
-               (ft1 i64) (fb1 i64) (anc1 i64) (ft2 i64) (fb2 i64) (anc2 i64)
-               (order i64-vec) (k i64) (end3 i64) (all? bool) (acc (list i64)) (steps i64)) -> (list i64)
+  ;; Zero-spill 6-param 2-branch selector-list scan (zero-alloc flat matching + zero TLS spills!).
+  (def- scan2 ((q ScanN) (order i64-vec) (k i64) (end3 i64) (acc (list i64)) (steps i64)) -> (list i64)
     (if (fx>= k end3) acc
       (let* ((w0 (at order k)) (e (fxshr w0 20)) (pt (fxand w0 1048575))
-             (tag (if (fx= pt 1048575) (d/nd-tag m e) pt))
-             (ok0 (br-ok? tag order k ft0 fb0 anc0))
-             (ok1 (br-ok? tag order k ft1 fb1 anc1))
-             (ok2 (br-ok? tag order k ft2 fb2 anc2)))
+             (tag (if (fx= pt 1048575) (d/nd-tag (scann-m q) e) pt))
+             (ok0 (br-ok? tag order k (scann-ft0 q) (scann-fb0 q) (scann-anc0 q)))
+             (ok1 (br-ok? tag order k (scann-ft1 q) (scann-fb1 q) (scann-anc1 q))))
         (cond
-          ((and (not ok0) (not ok1) (not ok2))
-           (scan3 cx m c0 c1 c2 ft0 fb0 anc0 ft1 fb1 anc1 ft2 fb2 anc2 order (fx+ k 3) end3 all? acc steps))
+          ((and (not ok0) (not ok1)) (scan2 q order (fx+ k 3) end3 acc steps))
           ((fx> steps (default-budget)) (cons -1 acc))
-          (t (let* ((r0 (if ok0 (let ((ps (bc-parts c0))) (parts-match cx m (car ps) (cdr ps) (bc-combs c0) e -1 -1 steps)) (pk 1 steps)))
+          (t (let* ((cx (scann-cx q)) (m (scann-m q))
+                    (w0r (if ok0 (bc-eval cx m (scann-c0 q) (scann-fl0 q) e steps) (pk 1 steps)))
+                    (st1 (pk-steps w0r)) (hit (fx= (pk-code w0r) 0))
+                    (w1r (if (or hit (not ok1) (fx> st1 (default-budget))) (pk (if hit 0 1) st1)
+                           (bc-eval cx m (scann-c1 q) (scann-fl1 q) e st1)))
+                    (st2 (pk-steps w1r)))
+               (cond ((fx> st2 (default-budget)) (cons -1 acc))
+                     ((not (fx= (pk-code w1r) 0)) (scan2 q order (fx+ k 3) end3 acc st2))
+                     ((scann-all? q) (scan2 q order (fx+ k 3) end3 (cons e acc) st2))
+                     (t (list e)))))))))
+
+  ;; Zero-spill 6-param 3-branch selector-list scan (zero-alloc flat matching + zero TLS spills!).
+  (def- scan3 ((q ScanN) (order i64-vec) (k i64) (end3 i64) (acc (list i64)) (steps i64)) -> (list i64)
+    (if (fx>= k end3) acc
+      (let* ((w0 (at order k)) (e (fxshr w0 20)) (pt (fxand w0 1048575))
+             (tag (if (fx= pt 1048575) (d/nd-tag (scann-m q) e) pt))
+             (ok0 (br-ok? tag order k (scann-ft0 q) (scann-fb0 q) (scann-anc0 q)))
+             (ok1 (br-ok? tag order k (scann-ft1 q) (scann-fb1 q) (scann-anc1 q)))
+             (ok2 (br-ok? tag order k (scann-ft2 q) (scann-fb2 q) (scann-anc2 q))))
+        (cond
+          ((and (not ok0) (not ok1) (not ok2)) (scan3 q order (fx+ k 3) end3 acc steps))
+          ((fx> steps (default-budget)) (cons -1 acc))
+          (t (let* ((cx (scann-cx q)) (m (scann-m q))
+                    (r0 (if ok0 (bc-eval cx m (scann-c0 q) (scann-fl0 q) e steps) (pk 1 steps)))
                     (r1 (if (or (fx= (pk-code r0) 0) (not ok1) (fx> (pk-steps r0) (default-budget))) r0
-                          (let ((ps (bc-parts c1))) (parts-match cx m (car ps) (cdr ps) (bc-combs c1) e -1 -1 (pk-steps r0)))))
+                          (bc-eval cx m (scann-c1 q) (scann-fl1 q) e (pk-steps r0))))
                     (r2 (if (or (fx= (pk-code r1) 0) (not ok2) (fx> (pk-steps r1) (default-budget))) r1
-                          (let ((ps (bc-parts c2))) (parts-match cx m (car ps) (cdr ps) (bc-combs c2) e -1 -1 (pk-steps r1)))))
+                          (bc-eval cx m (scann-c2 q) (scann-fl2 q) e (pk-steps r1))))
                     (st (pk-steps r2)))
                (cond ((fx> st (default-budget)) (cons -1 acc))
-                     ((not (fx= (pk-code r2) 0))
-                      (scan3 cx m c0 c1 c2 ft0 fb0 anc0 ft1 fb1 anc1 ft2 fb2 anc2 order (fx+ k 3) end3 all? acc st))
-                     (all? (scan3 cx m c0 c1 c2 ft0 fb0 anc0 ft1 fb1 anc1 ft2 fb2 anc2 order (fx+ k 3) end3 all? (cons e acc) st))
+                     ((not (fx= (pk-code r2) 0)) (scan3 q order (fx+ k 3) end3 acc st))
+                     ((scann-all? q) (scan3 q order (fx+ k 3) end3 (cons e acc) st))
                      (t (list e)))))))))
 
   ;; Tests candidate elements order[k..end3) (stride 3) against a selector list using preloaded tag/bloom/anc.
@@ -884,45 +1135,46 @@
   (def- run-query ((doc h/HtmlDoc) (sel cp/CssSelector) (scope i64) (from i64) (end i64) (all? bool)) -> (res/Result (list i64) str)
     (let* ((cx (query-ctx doc sel scope))
            (cs (bind-list doc (cp/cssselector-list sel) nil))
-           (m (ctx-m cx)) (order (h/html-doc-order doc))
+           (m (ctx-m cx)) (order (h/html-doc-order-raw doc))
            (live (drop-dead cs nil))
            (k0 (fx* from 3)) (end3 (fx* end 3))
            (acc (cond ((null live) nil)
                       ((null (cdr live))
                        (let* ((c (car live)) (ps (bc-parts c)) (bp (car ps)) (rest (cdr ps))
                               (ft (bc-ftag c)) (fb (bc-fbits c)) (anc (bc-anc c))
-                              (hi? (fx>= ft 1048575)) (pt (if hi? 1048575 ft)))
+                              (hi? (fx>= ft 1048575)) (pt (if hi? 1048575 ft))
+                              (q (make-scan1 cx m bp rest (bc-combs c) ft pt hi? fb anc (flat-bc? c) all?)))
                          (cond
                            ((and (null rest) (null (bp-xs bp)) (fx= fb 0) (fx= anc 0))
                             (scan1-pure m ft pt hi? order k0 end3 all? nil))
-                           ((and (fx>= ft 0) (fx= fb 0))
-                            (scan1-tag cx m bp rest (bc-combs c) ft pt hi? anc order k0 end3 all? nil 0))
-                           ((and (fx= ft -3) (not (fx= fb 0)))
-                            (scan1-bloom cx m bp rest (bc-combs c) fb anc order k0 end3 all? nil 0))
-                           (t (scan1 cx m bp rest (bc-combs c) ft pt hi? fb anc order k0 end3 all? nil 0)))))
+                           ((and (fx>= ft 0) (fx= fb 0)) (scan1-tag q order pt anc k0 end3 nil 0))
+                           ((and (fx>= ft 0) (not hi?) (not (fx= fb 0))) (scan1-tb q order pt fb anc k0 end3 nil))
+                           ((and (fx= ft -3) (not (fx= fb 0))) (scan1-bloom q order fb anc k0 end3 nil 0))
+                           (t (scan1 q order pt fb k0 end3 nil 0)))))
                       ((null (cdr (cdr live)))
-                       (let ((c0 (car live)) (c1 (cadr live)))
-                         (scan2 cx m c0 (bc-ftag c0) (bc-fbits c0) (bc-anc c0)
-                                c1 (bc-ftag c1) (bc-fbits c1) (bc-anc c1) order k0 end3 all? nil 0)))
+                       (let* ((c0 (car live)) (c1 (cadr live))
+                              (q (make-scann cx m c0 (flat-bc? c0) (bc-ftag c0) (bc-fbits c0) (bc-anc c0)
+                                             c1 (flat-bc? c1) (bc-ftag c1) (bc-fbits c1) (bc-anc c1)
+                                             c0 nil -3 0 0 all?)))
+                         (scan2 q order k0 end3 nil 0)))
                       ((null (cdr (cdr (cdr live))))
-                       (let ((c0 (car live)) (c1 (cadr live)) (c2 (cadr (cdr live))))
-                         (scan3 cx m c0 c1 c2 (bc-ftag c0) (bc-fbits c0) (bc-anc c0)
-                                (bc-ftag c1) (bc-fbits c1) (bc-anc c1)
-                                (bc-ftag c2) (bc-fbits c2) (bc-anc c2) order k0 end3 all? nil 0)))
+                       (let* ((c0 (car live)) (c1 (cadr live)) (c2 (cadr (cdr live)))
+                              (q (make-scann cx m c0 (flat-bc? c0) (bc-ftag c0) (bc-fbits c0) (bc-anc c0)
+                                             c1 (flat-bc? c1) (bc-ftag c1) (bc-fbits c1) (bc-anc c1)
+                                             c2 (flat-bc? c2) (bc-ftag c2) (bc-fbits c2) (bc-anc c2) all?)))
+                         (scan3 q order k0 end3 nil 0)))
                       (t (scan cx m live order k0 end3 all? nil 0)))))
       (if (and (not (null acc)) (fx< (car acc) 0)) (res/Err "css: query exceeded its work budget") (res/Ok (reverse acc)))))
 
   ;; Returns every element of doc matching sel, in document order.
   (def css-select ((doc h/HtmlDoc) (sel cp/CssSelector)) -> (res/Result (list i64) str)
-    (let ((order (h/html-doc-order doc)))
-      (run-query doc sel (h/html-root-element doc) 0 (fx/ (len order) 3) t)))
+    (run-query doc sel (h/html-root-element doc) 0 (fx/ (h/html-doc-order-len doc) 3) t))
 
   ;; Returns the first matching element in document order, or -1.
   (def css-select-first ((doc h/HtmlDoc) (sel cp/CssSelector)) -> (res/Result i64 str)
-    (let ((order (h/html-doc-order doc)))
-      (match (run-query doc sel (h/html-root-element doc) 0 (fx/ (len order) 3) nil)
-        ((res/Ok xs) (res/Ok (if (null xs) -1 (car xs))))
-        ((res/Err e) (res/Err e)))))
+    (match (run-query doc sel (h/html-root-element doc) 0 (fx/ (h/html-doc-order-len doc) 3) nil)
+      ((res/Ok xs) (res/Ok (if (null xs) -1 (car xs))))
+      ((res/Err e) (res/Err e))))
 
   ;; Returns the first position in the element order vector whose document index is at least k (binary search).
   (def- lower-bound ((m i64-vec) (order i64-vec) (lo i64) (hi i64) (k i64)) -> i64
@@ -934,7 +1186,7 @@
   (def css-select-within ((doc h/HtmlDoc) (handle int) (sel cp/CssSelector)) -> (res/Result (list i64) str)
     (if (not (and (fixnump handle) (h/html-node? doc handle))) (res/Err "css: invalid node handle")
       (let* ((node (if (fixnump handle) handle -1))
-             (m (h/html-doc-mem doc)) (order (h/html-doc-order doc)) (n (fx/ (len order) 3))
+             (m (h/html-doc-mem doc)) (order (h/html-doc-order-raw doc)) (n (fx/ (h/html-doc-order-len doc) 3))
              (start (lower-bound m order 0 n (fx+ (d/nd-get m node idx) 1)))
              (after (climb m node -1))
              (end (if (fx< after 0) n (lower-bound m order 0 n (d/nd-get m after idx)))))
