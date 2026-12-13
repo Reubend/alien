@@ -1213,6 +1213,30 @@
          (cos-ok (and (res/ok-p (verify-hnsw-metric b-anti q-cos 'cosine 16 64 32 10 0.98))
                       (res/ok-p (verify-hnsw-metric b-zd q-cos 'cosine 16 64 32 10 0.98)))))
     (and tie-ok l2-out-ok l2-2c-ok ip-ok cos-ok)))
+;; Repeats string s n times into sb.
+(def- rep-qstr ((s str) (n i64) (sb !strbuf)) -> str
+  (if (fx<= n 0) (strbuf-to-str sb) (rep-qstr s (fx- n 1) (strbuf-push-str! sb s))))
+
+;; Verifies bm25-query and bm25-search-bool enforce SearchLimits.max-query-terms across QTerm/QFuzzy/QPrefix clauses.
+(def- test-bm25-bool-max-terms? () -> bool
+  (let* ((sl (lim/searchlimits-with-max-query-terms (lim/default-search-limits) 16))
+         (cfg (bm25/bm25config-with-limits (bm25/default-bm25-config) sl)))
+    (match (bm25/bm25-build-cfg (vec "alpha beta gamma" "beta delta" "alpha gamma") cfg)
+      ((res/Err _) nil)
+      ((res/Ok idx)
+       (let ((ok-16 (match (bm25/bm25-query idx (rep-qstr "alpha " 16 (strbuf-new 128)) 5)
+                      ((res/Ok hs) (fx= (len hs) 2))
+                      ((res/Err _) nil)))
+             (rej-17 (match (bm25/bm25-query idx (rep-qstr "alpha " 17 (strbuf-new 128)) 5)
+                       ((res/Err _) t)
+                       ((res/Ok _) nil)))
+             (rej-fuzzy (match (bm25/bm25-query idx (rep-qstr "alpha~2 " 32 (strbuf-new 256)) 5)
+                          ((res/Err _) t)
+                          ((res/Ok _) nil)))
+             (ok-empty (match (bm25/bm25-query idx "" 5)
+                         ((res/Ok hs) (null hs))
+                         ((res/Err _) nil))))
+         (and ok-16 rej-17 rej-fuzzy ok-empty))))))
 
 ;; Main entry point verifying BM25 oracle, 220-query BMW parity, BM25 features, HNSW core + bit-exact digest, and Hybrid search.
 (def main () -> str
@@ -1226,6 +1250,8 @@
     ((not (test-bm25-audit-regressions?)) "FAIL: bm25 256-term and exact blk-max-score regressions")
     ((not (test-fixmax-regressions?)) "FAIL: fixmax edit-distance / hybrid-query candidate-k regressions")
     ((not (test-bm25-opt-regressions?)) "FAIL: bm25 tie-breaking, SWAR rollback, and position regressions")
+    ((not (test-bm25-bool-max-terms?)) "FAIL: bm25-query max-query-terms enforcement")
+
     ((not (test-hnsw-slab-and-fallback-regressions?)) "FAIL: hnsw slab, backfill, filter, and fallback regressions")
     ((not (test-hnsw-precision-and-tie-regressions?)) "FAIL: hnsw tie-breaking and slab precision guard regressions")
     (t

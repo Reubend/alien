@@ -971,6 +971,24 @@
              (fx= (f64-vec-len baz) 1) (fx= (f64-vec-len mz) 1)
              (= (g/f64->bits (f64-vec-ref baz 0)) 0))))))
 
+;; Verifies eval-steps avoids 61-bit fixnum wraparound on negative win (matching rate-at) and bucket-* helpers
+;; return empty cleanly instead of dividing by zero or hanging when size <= 0.
+(def- query-overflow-and-size-guards-ok? () -> bool
+  (let* ((sm (g/make-samples (i64-vec-from-list (list 0 100 200)) (f64-vec-from-list (list 10.0 20.0 30.0))))
+         (win-neg -700000000000000000)
+         (ev-ok (match (q/eval-steps sm 0 600000000000000000 500000000000000000 win-neg 0)
+                  ((r/Ok out) (fx= (q/samples-len out) 0))
+                  ((r/Err _) nil)))
+         (ev-inc-ok (match (q/eval-steps sm 0 600000000000000000 500000000000000000 win-neg 1)
+                      ((r/Ok out) (fx= (q/samples-len out) 0))
+                      ((r/Err _) nil)))
+         (bkt-agg-ok (and (fx= (q/samples-len (q/bucket-agg sm 0 0)) 0)
+                          (fx= (q/samples-len (q/bucket-agg sm -10 0)) 0)))
+         (bkt-bnd-ok (and (null (q/bucket-bounds sm 0)) (null (q/bucket-bounds sm -10))))
+         (bkt-am0 (bind ((nb i64) (_s i64-vec) (_c i64-vec) (_a f64-vec) (_m f64-vec)) (q/bucket-avg-max sm 0) (fx= nb 0)))
+         (bkt-amn (bind ((nb i64) (_s i64-vec) (_c i64-vec) (_a f64-vec) (_m f64-vec)) (q/bucket-avg-max sm -10) (fx= nb 0))))
+    (and ev-ok ev-inc-ok bkt-agg-ok bkt-bnd-ok bkt-am0 bkt-amn)))
+
 ;; Entry point: "ALL_TESTS_PASSED <codec digest> <model digest>" or the first failure.
 (def main () -> str
   (cond
@@ -983,6 +1001,7 @@
     ((not (payload-ok?)) "FAIL: NaN payload through the engine")
     ((not (misaligned-group-ok?)) "FAIL: misaligned group-by")
     ((not (bucket-avg-max-ok?)) "FAIL: bucket-avg-max parity")
+    ((not (query-overflow-and-size-guards-ok?)) "FAIL: eval-steps 61-bit wrap / bucket size<=0 guards")
     (t (match (series-loop 0 100008 (g/default-limits) 2166136261)
          ((r/Err e) (cat "FAIL: series " e))
          ((r/Ok hc)

@@ -871,11 +871,70 @@
                       (null (sv/text-of 1 "abcd" -1 2))
                       (null (sv/text-of 1 "abcd" 2 10)))))))))
 
+;; Helper emitting big-endian u16 bytes.
+(def- be16-bs ((n i64)) -> str
+  (cat (bytes-byte (fxand (fxshr n 8) 255)) (bytes-byte (fxand n 255))))
+
+;; Helper emitting big-endian u32 bytes.
+(def- be32-bs ((n i64)) -> str
+  (cat (bytes-byte (fxand (fxshr n 24) 255)) (bytes-byte (fxand (fxshr n 16) 255))
+       (bytes-byte (fxand (fxshr n 8) 255)) (bytes-byte (fxand n 255))))
+
+;; Builds a 2-page (1024-byte) SQLite database with one table t(a,b,c) whose sole leaf record sits at exact EOF
+;; with an overlong 2-byte serial-type varint 0x80 0x09 (integer 1) and final body byte b-last.
+(def- make-eof-overlong-db ((b-last i64)) -> str
+  (let* ((hdr (cat "SQLite format 3" (bytes-byte 0)
+                   (be16-bs 512) (bytes-byte 1) (bytes-byte 1) (bytes-byte 0)
+                   (bytes-byte 64) (bytes-byte 32) (bytes-byte 32)
+                   (be32-bs 1) (be32-bs 2) (be32-bs 0) (be32-bs 0) (be32-bs 1) (be32-bs 4)
+                   (be32-bs 0) (be32-bs 0) (be32-bs 1) (be32-bs 0) (be32-bs 0) (be32-bs 0)
+                   (rep 0 20 (strbuf-new 20)) (be32-bs 1) (be32-bs 3040000)))
+         (sql-s "CREATE TABLE t(a,b,c)")
+         (srec (cat (bytes-byte 6) (bytes-byte 23) (bytes-byte 15) (bytes-byte 15) (bytes-byte 1)
+                    (bytes-byte (fx+ 13 (fx* 2 (len sql-s)))) "table" "t" "t" (bytes-byte 2) sql-s))
+         (scell (cat (bytes-byte (len srec)) (bytes-byte 1) srec))
+         (scoff (fx- 512 (len scell)))
+         (p1-hdr (cat (bytes-byte 13) (be16-bs 0) (be16-bs 1) (be16-bs scoff) (bytes-byte 0) (be16-bs scoff)))
+         (page1 (cat hdr p1-hdr (rep 0 (fx- scoff (fx+ 100 (len p1-hdr))) (strbuf-new 400)) scell))
+         (trec (cat (bytes-byte 5) (bytes-byte 128) (bytes-byte 9) (bytes-byte 9) (bytes-byte 1) (bytes-byte b-last)))
+         (tcell (cat (bytes-byte (len trec)) (bytes-byte 1) trec))
+         (tcoff (fx- 512 (len tcell)))
+         (p2-hdr (cat (bytes-byte 13) (be16-bs 0) (be16-bs 1) (be16-bs tcoff) (bytes-byte 0) (be16-bs tcoff)))
+         (page2 (cat p2-hdr (rep 0 (fx- tcoff (len p2-hdr)) (strbuf-new 500)) tcell)))
+    (cat page1 page2)))
+
+;; Verifies multi-byte serial-type varints within 8 bytes of EOF decode exact values across both scan and cursor paths
+;; without returning q = -1 or reading OOB.
+(def- test-eof-overlong-varint () -> bool
+  (let* ((chk-one
+           (lambda ((bv i64)) -> bool
+             (match (sq/sqlite-open (make-eof-overlong-db bv))
+               ((res/Err _) nil)
+               ((res/Ok db)
+                (let ((scan-ok
+                        (match (sq/sqlite-scan-table db "t")
+                          ((res/Err _) nil)
+                          ((res/Ok rs)
+                           (and (fx= (len rs) 1)
+                                (let ((vs (sq/sqlite-row-values (car rs))))
+                                  (and (int? (at vs 0) 1) (int? (at vs 1) 1) (int? (at vs 2) bv)))))))
+                      (cur-ok
+                        (match (sq/sqlite-fold-cursor db "t" nil
+                                 (lambda ((_a bool) (cu sv/SqliteCursor)) -> bool
+                                   (and (= (sq/sqlite-cursor-int cu 0 -1) 1)
+                                        (= (sq/sqlite-cursor-int cu 1 -1) 1)
+                                        (= (sq/sqlite-cursor-int cu 2 -1) bv))))
+                          ((res/Ok ok) ok)
+                          ((res/Err _) nil))))
+                  (and scan-ok cur-ok)))))))
+    (check "sqlite_record EOF multi-byte varint decode (no OOB/corruption)"
+           (and (funcall chk-one 42) (funcall chk-one 6)))))
+
 ;; Runs every group; prints nothing (the result marker is the return value).
 (def main ((fx str) (wdb str) (wal str) (u16 str) (rg str)) -> str
   (if (and (test-varints) (test-reals) (test-utf16) (test-records) (test-header fx) (test-affinity) (test-ddl) (test-fixture fx)
            (test-wal wdb wal) (test-utf16-db u16) (test-hostile fx) (test-sparse-wal wdb) (test-wal-frame-limit wdb wal)
            (test-review-tables fx rg) (test-overflow-chain rg) (test-hostile-schemas fx) (test-r58-generated-type fx)
-           (test-leaf-5k-stack fx) (test-bounds-wrap-guards))
+           (test-leaf-5k-stack fx) (test-bounds-wrap-guards) (test-eof-overlong-varint))
     "ALL_TESTS_PASSED sqlite"
     "FAIL sqlite"))

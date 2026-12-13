@@ -207,6 +207,11 @@
                   (t (let ((txt (utf16-to-utf8 s p (fxshr (fx- st 13) 1) (fx= (dc-enc d) 3))))
                        (if (null txt) (SqlNull) (SqlText txt))))))))
 
+  ;; Decodes a validated multi-byte serial-type varint at hp without letting the end offset exceed (len s).
+  (def- varint-at ((s str) (hp i64)) -> (values i64 i64)
+    (let ((n (len s)) (q9 (fx+ hp 9)))
+      (h/varint-size s hp (if (fx< q9 n) q9 n))))
+
   ;; Forward (non-tail) decode of validated fields n..k-1 into a list; k <= 64 bounds the depth.
   (def- fields-fwd ((d Dec) (s str) (hp i64) (bp i64) (n i64) (k i64) (sem bool) (ipk i64) (real i64-vec) (rowid int))
       -> (list SqliteValue)
@@ -214,7 +219,7 @@
       (let ((b (byte s hp)))
         (if (fx< b 128)
           (cons (sem-value d s bp b n sem ipk real rowid) (fields-fwd d s (fx+ hp 1) (fx+ bp (serial-size b)) (fx+ n 1) k sem ipk real rowid))
-          (bind ((st i64) (q i64)) (h/varint-size s hp (fx+ hp 9))
+          (bind ((st i64) (q i64)) (varint-at s hp)
             (cons (sem-value d s bp st n sem ipk real rowid)
                   (fields-fwd d s q (fx+ bp (serial-size st)) (fx+ n 1) k sem ipk real rowid)))))))
 
@@ -222,7 +227,7 @@
   (def- fields-rev ((d Dec) (s str) (hp i64) (bp i64) (n i64) (k i64) (sem bool) (ipk i64) (real i64-vec) (rowid int)
                     (acc (list SqliteValue))) -> (list SqliteValue)
     (if (fx>= n k) acc
-      (bind ((st i64) (q i64)) (h/varint-size s hp (fx+ hp 9))
+      (bind ((st i64) (q i64)) (varint-at s hp)
         (fields-rev d s q (fx+ bp (serial-size st)) (fx+ n 1) k sem ipk real rowid
                     (cons (sem-value d s bp st n sem ipk real rowid) acc)))))
 
@@ -232,7 +237,7 @@
     (let ((b (byte s hp)))
       (if (fx< b 128)
         (values (sem-value d s bp b n sem ipk real rowid) (fx+ hp 1) (fx+ bp (serial-size b)))
-        (bind ((st i64) (q i64)) (h/varint-size s hp (fx+ hp 9))
+        (bind ((st i64) (q i64)) (varint-at s hp)
           (values (sem-value d s bp st n sem ipk real rowid) q (fx+ bp (serial-size st)))))))
 
   ;; Expands to nested field-step binds decoding fields i..k-1 (offsets h, b) into locals and then a
@@ -357,7 +362,7 @@
     (let ((b (byte s hp)))
       (if (fx< b 128)
         (if (fx<= f 0) (values b bp) (field-pos s (fx+ hp 1) (fx+ bp (serial-size b)) (fx- f 1)))
-        (bind ((st i64) (q i64)) (h/varint-size s hp (fx+ hp 9))
+        (bind ((st i64) (q i64)) (varint-at s hp)
           (if (fx<= f 0) (values st bp) (field-pos s q (fx+ bp (serial-size st)) (fx- f 1)))))))
 
   ;; Where column c comes from: (kind st bp), kind 0 a stored field (serial type st at body offset bp),

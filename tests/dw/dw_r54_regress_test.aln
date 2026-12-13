@@ -610,9 +610,47 @@
     (and oob-agg-meta oob-agg-fast oob-grp-sum oob-grp-key oob-ref-agg oob-scan oob-sort
          oob-win oob-join oob-q6 oob-ext-topn sr-e60 sr-p60 sr-e65-err ev-e100 aql-q55)))
 
+;; Build a depth-n nested PlanLimit chain over pl.
+(def- build-deep-limit ((n i64) (pl p/DwPlan)) -> p/DwPlan
+  (if (fx<= n 0) pl (build-deep-limit (fx- n 1) (p/PlanLimit pl 10 0))))
+
+;; Build a depth-n left-nested PredAnd chain over leaf.
+(def- build-left-and ((n i64) (acc p/DwPred)) -> p/DwPred
+  (if (fx<= n 0) acc (build-left-and (fx- n 1) (p/PredAnd acc (p/PredTrue)))))
+
+;; Build a depth-n nested PredNot chain over leaf.
+(def- build-deep-not ((n i64) (acc p/DwPred)) -> p/DwPred
+  (if (fx<= n 0) acc (build-deep-not (fx- n 1) (p/PredNot acc))))
+
+;; Regression tests for O(1)-stack Wasm32 --wasm-compact plan rendering, EXPLAIN, optimization, and zone extraction.
+(def- r850-dw-plan-render-stack-regress () -> bool
+  (let* ((tbl (table-t))
+         (tabs (map-put (make-map) "t" tbl))
+         (base (p/PlanScan "t" (pvec-empty) nil))
+         (pl64 (build-deep-limit 64 base))
+         (pl70 (build-deep-limit 70 base))
+         (ex64 (sr/dw-render-explain pl64))
+         (ex70 (sr/dw-render-explain pl70))
+         (rq64 (match (sr/dw-render-query (sr/DialectPostgres) tabs pl64)
+                 ((res/Ok o) (fx> (len (sr/renderedsql-sql o)) 1500))
+                 ((res/Err _) nil)))
+         (cmp-leaf (p/PredCmp (p/CmpEq) (p/ExprCol 0) (p/ExprLit (s/DwValI64 1))))
+         (zs1k (p/dw-pred-extract-zone-checks (build-left-and 1000 cmp-leaf)))
+         (not500 (build-deep-not 500 cmp-leaf))
+         (opt-ok (match (p/dw-optimize-plan (p/PlanFilter base not500))
+                   ((p/PlanScan _ _ pp) (not (null pp)))
+                   (_ nil))))
+    (and (fx> (len ex64) 900)
+         (fx< (string-find ex64 "..." 0) 0)
+         (fx>= (string-find ex70 "..." 0) 0)
+         rq64
+         (fx= (len zs1k) 1)
+         (p/dw-pred-total-p not500)
+         opt-ok)))
+
 (def main () -> str
   (if (and (binder) (joins) (numeric-compare) (zones) (arithmetic) (iceberg-schema-id) (csv-parsing-guards)
            (cd-and-agg-fast-paths) (r615-agg-strdict-regress) (r615-ext-semi-join-regress)
-           (r739-db-dw-audit-regress) (r790-dw-oob-wasm-regress))
+           (r739-db-dw-audit-regress) (r790-dw-oob-wasm-regress) (r850-dw-plan-render-stack-regress))
     "DW_R54_OK ALL_TESTS_PASSED"
     "FAIL dw r54"))
