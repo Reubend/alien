@@ -2098,6 +2098,7 @@
     ((equal hn "mut-bytes-swizzle4!")        (list 6 6 "rt_mut_bytes_swizzle4" nil))
     ((equal hn "mut-bytes-color-conv!")      (list 9 9 "rt_mut_bytes_color_conv" nil))
     ((equal hn "mut-bytes-png-unfilter-row!") (list 9 9 "rt_mut_bytes_png_unfilter" nil))
+    ((equal hn "mut-bytes-yuv420-to-rgba!")   (list 9 9 "rt_mut_bytes_yuv420_to_rgba" nil))
     (t nil)))
 
 ;; Returns `(list min-args max-args rt-name cap-or-nil)` for builtins with first byte in `109..114` (`m`..`r`), else nil.

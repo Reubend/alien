@@ -173,9 +173,13 @@
                   10 0 (xa-r5x-p16 -14234 -14234)) 11 0 (xa-r5x-p16 6419 6419))
                   12 0 (xa-r5x-p16 13320 13320)) 13 0 (xa-r5x-p16 8708 8708))
                   14 0 -1) 15 0 (xa-r5x-p16 19077 19077)))
-         ;; Set ptrs for x=2, cx=1: bpp==5 uses packed [u0|u1|v0|v1] stride cw; bpp==15 uses direct 20*uv_st strip!
+         ;; Set ptrs for x=2, cx=1: bpp==5 packed [u0|u1|v0|v1]; bpp==15 direct 20*uv_st strip; bpp==14 planar {u0p,u1p,v0p,v1p}!
          (vf2 (xa-asm vf1
-                (add-ri 2 2) (add-ri 6 8) (add-ri 1 1)
+                (add-ri 2 2) (add-ri 6 8)
+                (cmp-ri 9 14) (jcc "ne" "Lr5c_vf_npl")
+                (mov-rm 10 1 8) (mov-rm 12 1 16) (mov-rm 13 1 24) (mov-rm 1 1 0)
+                (add-ri 1 1) (add-ri 10 1) (add-ri 12 1) (add-ri 13 1) (jmp "Lr5c_vf_lp")
+                (label "Lr5c_vf_npl") (add-ri 1 1)
                 (cmp-ri 9 15) (jcc "e" "Lr5c_vf_dir")
                 (mov-rr 10 1) (add-rr 10 3) (mov-rr 12 10) (add-rr 12 3) (mov-rr 13 12) (add-rr 13 3) (jmp "Lr5c_vf_lp")
                 (label "Lr5c_vf_dir")
@@ -262,18 +266,17 @@
                (cmp-ri 7 9) (jcc "ne" "Lr5c_ycc_chk")
                (cmp-ri 9 5) (jcc "e" "Lr5c_vp8_yuv")
                (label "Lr5c_ycc_chk")
-               (cmp-ri 9 5) (jcc "e" "Lr5c_vp8_fancy")
-               (cmp-ri 9 15) (jcc "e" "Lr5c_vp8_fancy")
-               (cmp-ri 9 3) (jcc "e" "Lr5c_ycc_ok") (cmp-ri 9 4) (jcc "e" "Lr5c_ycc_ok") (cmp-ri 9 11) (jcc "ne" 28)
+               (cmp-ri 9 5) (jcc "e" "Lr5c_vp8_fancy") (cmp-ri 9 14) (jcc "e" "Lr5c_vp8_fancy") (cmp-ri 9 15) (jcc "e" "Lr5c_vp8_fancy")
+               (cmp-ri 9 3) (jcc "e" "Lr5c_ycc_ok") (cmp-ri 9 4) (jcc "e" "Lr5c_ycc_ok") (cmp-ri 9 11) (jcc "e" "Lr5c_ycc_ok") (cmp-ri 9 12) (jcc "ne" 28)
                (label "Lr5c_ycc_ok")
                (push 3) (push 12) (push 13) (push 14) (sub-ri 4 136)
                ;; Save raw fbm (r11<<8) at [rsp+128] for bpp=11 direct-strip cw/dmode decode.
                (mov-rr 0 11) (shl-ri 0 8) (mov-mr 4 128 0)))
-         ;; Fast 16-pixel-per-iter 16-bit AVX2 path for flt 10 bpp=3 (packed cpack) or bpp=11 (direct strip: fbm>>12=dmode, fbm>>16=cw).
+         ;; Fast 16-pixel-per-iter 16-bit AVX2 path for flt 10 bpp=3/11/12 (bpp=12 planar {u0p,u1p,v0p,v1p}).
          (c0b (xa-asm c0
                 (cmp-ri 7 10) (jcc "ne" "Lr5c_8px_init")
-                (cmp-ri 9 3) (jcc "e" "Lr5c_16_ok")
-                (cmp-ri 9 11) (jcc "ne" "Lr5c_8px_init")
+                (cmp-ri 9 3) (jcc "e" "Lr5c_16_ok") (cmp-ri 9 11) (jcc "e" "Lr5c_16_ok")
+                (cmp-ri 9 12) (jcc "ne" "Lr5c_8px_init")
                 (label "Lr5c_16_ok")
                 ;; cw = (rb+1)>>1; cnt16 = min(((cw-2)&~7)*2, (rb-4)&~15); fallback to 8px if cnt16 < 16!
                 (mov-rr 3 8) (add-ri 3 1) (shr-ri 3 1)
@@ -295,7 +298,11 @@
                 1 0 2 111 0 4 64) 3 0 1 0 56 0 0 1) (vmovdqu-my 4 64 0)))
          (c0g (xa-asm (xa-r5x-vex (xa-r5x-vmem (xa-r5x-st32s c0f 0 96 '(-2139093632 125861894 -2139062144 -2139062144))
                 1 0 2 111 0 4 96) 3 0 1 0 56 0 0 1) (vmovdqu-my 4 96 0)
-                (add-ri 2 2) (add-ri 6 6) (add-ri 1 1)
+                (add-ri 2 2) (add-ri 6 6)
+                (cmp-ri 9 12) (jcc "ne" "Lr5c_16_npl")
+                (mov-rm 10 1 8) (mov-rm 12 1 16) (mov-rm 13 1 24) (mov-rm 1 1 0)
+                (add-ri 1 1) (add-ri 10 1) (add-ri 12 1) (add-ri 13 1) (jmp "Lr5c_420_16lp")
+                (label "Lr5c_16_npl") (add-ri 1 1)
                 (cmp-ri 9 11) (jcc "e" "Lr5c_16_dir")
                 (mov-rr 10 1) (add-rr 10 3)
                 (mov-rr 12 10) (add-rr 12 3) (mov-rr 13 12) (add-rr 13 3)
@@ -317,7 +324,7 @@
                 (sub-ri 11 16) (jcc "ne" "Lr5c_420_16lp")
                 (mov-rr 0 14) (jmp "Lr5c_done")
                 (label "Lr5c_8px_init")
-                (cmp-ri 9 11) (jcc "e" "Lr5c_zero")))
+                (cmp-ri 9 11) (jcc "e" "Lr5c_zero") (cmp-ri 9 12) (jcc "e" "Lr5c_zero")))
          (c1 (xa-r5x-vsplat32 (xa-r5x-vsplat32 (xa-r5x-vsplat32 (xa-r5x-vsplat32
                (xa-r5x-vsplat32 (xa-r5x-vsplat32 (xa-r5x-vsplat32 c0h
                  8 0 128) 9 0 32768) 10 0 91881) 11 0 -22554)

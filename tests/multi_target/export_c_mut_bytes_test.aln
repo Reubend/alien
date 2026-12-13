@@ -37,6 +37,7 @@
     "(export-c \"mb_copy_overlap\" mb-copy-overlap ((dst c-mut-bytes) (doff i32) (soff i32) (cnt i32)) -> i32 :on-error -77)\n"
     "(export-c \"mb_swizzle\" mb-swizzle ((src c-bytes) (dst c-mut-bytes) (perm i32) (cnt i32)) -> i32 :on-error -77)\n"
     "(export-c \"mb_yuv420_rgba\" mb-yuv420-rgba ((y c-bytes) (uv c-bytes) (dst c-mut-bytes) (w i32) (h i32) (bpp i32)) -> i32 :on-error -77)\n"
+    "(export-c \"mb_i420_direct\" mb-i420-direct ((y c-bytes) (u c-bytes) (v c-bytes) (dst c-mut-bytes) (yoff i32) (yst i32) (uoff i32) (uvst i32) (voff i32) (dstst i32) (w i32) (h i32) (mode i32)) -> i32 :on-error -77)\n"
     "(export-c \"mb_yuv420_ref_hash\" mb-yuv420-ref-hash ((y c-bytes) (uv c-bytes) (w i32) (h i32) (bpp i32)) -> i64 :on-error -77)\n"
     "(export-c \"mb_png_unfilter\" mb-png-unfilter ((raw c-bytes) (dst c-mut-bytes) (w i32) (h i32) (bpp i32)) -> i32 :on-error -77)\n"
     "(export-c \"mb_make_slot\" mb-make-slot () -> i64 :on-error -77)\n"
@@ -83,6 +84,12 @@
     "      (yuv-rows-mb y uv dst (fx+ row 1) h w bpp))))\n"
     "(def mb-yuv420-rgba ((y str) (uv str) (dst mut-bytes) (w i64) (h i64) (bpp i64)) -> i64\n"
     "  (yuv-rows-mb y uv dst 0 h w bpp))\n"
+    "(def mb-i420-direct ((y str) (u str) (v str) (dst mut-bytes) (yoff i64) (yst i64) (uoff i64) (uvst i64) (voff i64) (dstst i64) (w i64) (h i64) (mode i64)) -> i64\n"
+    "  (progn\n"
+    "    (mut-bytes-yuv420-to-rgba! dst 0 y u v\n"
+    "      (fxor yoff (fxshl yst 30)) (fxor uoff (fxshl uvst 30))\n"
+    "      (fxor voff (fxshl dstst 30)) (fxor w (fxor (fxshl h 16) (fxshl mode 32))))\n"
+    "    (mut-bytes-len dst)))\n"
     "(def- yuv-rows-u8 ((y u8-vec) (uv u8-vec) (dst !u8-vec) (row i64) (h i64) (w i64) (bpp i64)) -> u8-vec\n"
     "  (if (fx>= row h) dst\n"
     "    (let* ((db (if (fx= bpp 3) 3 4))\n"
@@ -267,21 +274,72 @@
     "  pthread_t th[8];\n"
     "  for (int i = 0; i < 8; i++) if (pthread_create(&th[i], NULL, thr_fn, (void*)(intptr_t)i) != 0) return 34;\n"
     "  for (int i = 0; i < 8; i++) { void *ret = NULL; pthread_join(th[i], &ret); if (ret != NULL) return 35; }\n"
-    "  /* 14. 1080p YUV420->RGBA zero-copy benchmark */\n"
-    "  const int FW = 1920, FH = 1080, FCW = FW / 2;\n"
-    "  uint8_t *fy = malloc((size_t)(FW * FH));\n"
-    "  uint8_t *fuv = malloc((size_t)((FH / 2) * FCW * 4));\n"
+    "  /* 14. Direct whole-frame strided I420 -> RGBA32 (mode 0) & RGB24 (mode 1) parity + 720p timing */\n"
+    "  const int IW = 96, IH = 34, ICW = (IW + 1) / 2, ICH = (IH + 1) / 2;\n"
+    "  const int IYS = IW + 16, IUVS = ICW + 8, IDST4 = IW * 4 + 32, IDST3 = IW * 3 + 12;\n"
+    "  uint8_t *iy = malloc((size_t)(7 + IH * IYS));\n"
+    "  uint8_t *iu = malloc((size_t)(5 + ICH * IUVS));\n"
+    "  uint8_t *iv = malloc((size_t)(3 + ICH * IUVS));\n"
+    "  uint8_t *id4 = calloc((size_t)(IH * IDST4), 1), *id3 = calloc((size_t)(IH * IDST3), 1);\n"
+    "  for (int i = 0; i < 7 + IH * IYS; i++) iy[i] = (uint8_t)((i * 31 + 7) & 255);\n"
+    "  for (int i = 0; i < 5 + ICH * IUVS; i++) iu[i] = (uint8_t)((i * 47 + 19) & 255);\n"
+    "  for (int i = 0; i < 3 + ICH * IUVS; i++) iv[i] = (uint8_t)((i * 61 + 41) & 255);\n"
+    "  if (mb_i420_direct(iy, (size_t)(7 + IH * IYS), iu, (size_t)(5 + ICH * IUVS), iv, (size_t)(3 + ICH * IUVS), id4, (size_t)(IH * IDST4), 7, IYS, 5, IUVS, 3, IDST4, IW, IH, 0) != IH * IDST4) return 36;\n"
+    "  if (mb_i420_direct(iy, (size_t)(7 + IH * IYS), iu, (size_t)(5 + ICH * IUVS), iv, (size_t)(3 + ICH * IUVS), id3, (size_t)(IH * IDST3), 7, IYS, 5, IUVS, 3, IDST3, IW, IH, 1) != IH * IDST3) return 37;\n"
+    "  /* Verify exact VP8 fancy RGBA pixel formula on sample interior (x=18, r=5) & edge (x=0, r=0) pixels */\n"
+    "  for (int r = 0; r < IH; r++) {\n"
+    "    int cy = r >> 1, cy1 = (r & 1) ? ((cy + 1 < ICH) ? cy + 1 : cy) : ((cy > 0) ? cy - 1 : 0);\n"
+    "    const uint8_t *yr = iy + 7 + r * IYS, *u0 = iu + 5 + cy * IUVS, *u1 = iu + 5 + cy1 * IUVS;\n"
+    "    const uint8_t *v0 = iv + 3 + cy * IUVS, *v1 = iv + 3 + cy1 * IUVS;\n"
+    "    for (int x = 0; x < IW; x++) {\n"
+    "      int cx = x >> 1, cx1 = (x & 1) ? ((cx + 1 < ICW) ? cx + 1 : cx) : ((cx > 0) ? cx - 1 : 0);\n"
+    "      int u = (9 * u0[cx] + 3 * u0[cx1] + 3 * u1[cx] + u1[cx1] + 8) >> 4;\n"
+    "      int v = (9 * v0[cx] + 3 * v0[cx1] + 3 * v1[cx] + v1[cx1] + 8) >> 4;\n"
+    "      int ym = (19077 * (int)yr[x]) >> 8;\n"
+    "      int R = (ym + ((26149 * v) >> 8) - 14234) >> 6;\n"
+    "      int G = (ym - ((6419 * u) >> 8) - ((13320 * v) >> 8) + 8708) >> 6;\n"
+    "      int B = (ym + ((33050 * u) >> 8) - 17685) >> 6;\n"
+    "      R = R < 0 ? 0 : (R > 255 ? 255 : R); G = G < 0 ? 0 : (G > 255 ? 255 : G); B = B < 0 ? 0 : (B > 255 ? 255 : B);\n"
+    "      const uint8_t *px = id4 + r * IDST4 + x * 4;\n"
+    "      if (px[0] != R || px[1] != G || px[2] != B || px[3] != 255) return 38;\n"
+    "    }\n"
+    "  }\n"
+    "  /* Verify exact JPEG IJG fancy RGB24 pixel formula on sample pixels of mode=1 */\n"
+    "  for (int r = 0; r < IH; r += 7) {\n"
+    "    int cy = r >> 1, cy1 = (r & 1) ? ((cy + 1 < ICH) ? cy + 1 : cy) : ((cy > 0) ? cy - 1 : 0);\n"
+    "    const uint8_t *yr = iy + 7 + r * IYS, *u0 = iu + 5 + cy * IUVS, *u1 = iu + 5 + cy1 * IUVS;\n"
+    "    const uint8_t *v0 = iv + 3 + cy * IUVS, *v1 = iv + 3 + cy1 * IUVS;\n"
+    "    for (int x = 0; x < IW; x++) {\n"
+    "      int cx = x >> 1, cx1 = (x & 1) ? ((cx + 1 < ICW) ? cx + 1 : cx) : ((cx > 0) ? cx - 1 : 0);\n"
+    "      int cb = ((9 * u0[cx] + 3 * u0[cx1] + 3 * u1[cx] + u1[cx1] + ((x & 1) ? 7 : 8)) >> 4) - 128;\n"
+    "      int cr = ((9 * v0[cx] + 3 * v0[cx1] + 3 * v1[cx] + v1[cx1] + ((x & 1) ? 7 : 8)) >> 4) - 128;\n"
+    "      int yv = (int)yr[x];\n"
+    "      int R = yv + ((91881 * cr + 32768) >> 16);\n"
+    "      int G = yv + ((-22554 * cb - 46802 * cr + 32768) >> 16);\n"
+    "      int B = yv + ((116130 * cb + 32768) >> 16);\n"
+    "      R = R < 0 ? 0 : (R > 255 ? 255 : R); G = G < 0 ? 0 : (G > 255 ? 255 : G); B = B < 0 ? 0 : (B > 255 ? 255 : B);\n"
+    "      const uint8_t *px = id3 + r * IDST3 + x * 3;\n"
+    "      if (px[0] != R || px[1] != G || px[2] != B) return 38;\n"
+    "    }\n"
+    "  }\n"
+    "  /* OOB & bad-mode traps on mut-bytes-yuv420-to-rgba! */\n"
+    "  if (mb_i420_direct(iy, (size_t)(7 + IH * IYS), iu, (size_t)(5 + ICH * IUVS), iv, (size_t)(3 + ICH * IUVS), id4, (size_t)((IH - 1) * IDST4 + IW * 4 - 1), 7, IYS, 5, IUVS, 3, IDST4, IW, IH, 0) != -77) return 39;\n"
+    "  if (mb_i420_direct(iy, (size_t)(7 + IH * IYS), iu, (size_t)(5 + ICH * IUVS), iv, (size_t)(3 + ICH * IUVS), id4, (size_t)(IH * IDST4), 7, IYS, 5, IUVS, 3, IDST4, IW, IH, 2) != -77) return 40;\n"
+    "  free(iy); free(iu); free(iv); free(id4); free(id3);\n"
+    "  /* 15. 720p direct whole-frame I420->RGBA benchmark (1 call, 0 sub/pack copies) */\n"
+    "  const int FW = 1280, FH = 720, FCW = FW / 2, FCH = FH / 2;\n"
+    "  uint8_t *fy = malloc((size_t)(FW * FH)), *fu = malloc((size_t)(FCW * FCH)), *fv = malloc((size_t)(FCW * FCH));\n"
     "  uint8_t *frgba = malloc((size_t)(FW * FH * 4));\n"
-    "  memset(fy, 128, (size_t)(FW * FH)); memset(fuv, 128, (size_t)((FH / 2) * FCW * 4));\n"
-    "  mb_yuv420_rgba(fy, (size_t)(FW * FH), fuv, (size_t)((FH / 2) * FCW * 4), frgba, (size_t)(FW * FH * 4), FW, FH, 5);\n"
+    "  memset(fy, 128, (size_t)(FW * FH)); memset(fu, 128, (size_t)(FCW * FCH)); memset(fv, 128, (size_t)(FCW * FCH));\n"
+    "  mb_i420_direct(fy, (size_t)(FW * FH), fu, (size_t)(FCW * FCH), fv, (size_t)(FCW * FCH), frgba, (size_t)(FW * FH * 4), 0, 0, 0, 0, 0, 0, FW, FH, 0);\n"
     "  struct timespec t0, t1; clock_gettime(CLOCK_MONOTONIC, &t0);\n"
-    "  for (int r = 0; r < 5; r++)\n"
-    "    if (mb_yuv420_rgba(fy, (size_t)(FW * FH), fuv, (size_t)((FH / 2) * FCW * 4), frgba, (size_t)(FW * FH * 4), FW, FH, 5) != FW * FH * 4) return 36;\n"
+    "  for (int r = 0; r < 10; r++)\n"
+    "    if (mb_i420_direct(fy, (size_t)(FW * FH), fu, (size_t)(FCW * FCH), fv, (size_t)(FCW * FCH), frgba, (size_t)(FW * FH * 4), 0, 0, 0, 0, 0, 0, FW, FH, 0) != FW * FH * 4) return 41;\n"
     "  clock_gettime(CLOCK_MONOTONIC, &t1);\n"
-    "  double ms = ((double)(t1.tv_sec - t0.tv_sec) * 1e3 + (double)(t1.tv_nsec - t0.tv_nsec) * 1e-6) / 5.0;\n"
-    "  free(fy); free(fuv); free(frgba);\n"
+    "  double ms = ((double)(t1.tv_sec - t0.tv_sec) * 1e3 + (double)(t1.tv_nsec - t0.tv_nsec) * 1e-6) / 10.0;\n"
+    "  free(fy); free(fu); free(fv); free(frgba);\n"
     "  alien_lib_shutdown();\n"
-    "  printf(\"MB_X64_ALL_OK 1080p_yuv420_rgba=%.2fms\\n\", ms);\n"
+    "  printf(\"MB_X64_ALL_OK 720p_i420_direct=%.2fms\\n\", ms);\n"
     "  return 0;\n"
     "}\n"))
 
@@ -350,23 +408,40 @@
       (let ((sp (mb-run (list nm png-o)))
             (sw (mb-run (list nm webp-o)))
             (sj (mb-run (list nm jpeg-o))))
-        (mb-check "AArch64 PNG-only -Os --lib drops VP8/JPEG/Color/VP8L R5 routines"
+        (mb-check "AArch64 PNG-only -Os --lib drops VP8/JPEG/Color/VP8L R5 routines & split NEON leaves"
           (and (s/contains sp "rt_w1r5_png_core")
+               (s/contains sp "rt_r5_png_unfilter_hw")
+               (s/contains sp "rt_r5_media_ext_hw")
+               (s/contains sp "rt_r5_inflate_hw")
+               (not (s/contains sp "rt_r5_color_hw"))
+               (not (s/contains sp "rt_r5_jdec_hw"))
+               (not (s/contains sp "rt_r5_jenc_hw"))
                (not (s/contains sp "rt_w1r5_vp8_ext"))
                (not (s/contains sp "rt_w1r5_jpeg_dec_ext"))
                (not (s/contains sp "rt_w1r5_color_sw"))
                (not (s/contains sp "rt_r5_vp8_lpf_hw"))
                (not (s/contains sp "rt_r5_vp8l_xform_hw"))))
-        (mb-check "AArch64 WebP-only -Os --lib drops PNG/JPEG R5 routines"
+        (mb-check "AArch64 WebP-only -Os --lib drops PNG/JPEG R5 routines & split NEON leaves"
           (and (s/contains sw "rt_w1r5_vp8_ext")
+               (s/contains sw "rt_r5_color_hw")
+               (not (s/contains sw "rt_r5_png_unfilter_hw"))
+               (not (s/contains sw "rt_r5_media_ext_hw"))
+               (not (s/contains sw "rt_r5_inflate_hw"))
+               (not (s/contains sw "rt_r5_jdec_hw"))
+               (not (s/contains sw "rt_r5_jenc_hw"))
                (not (s/contains sw "rt_w1r5_png_core"))
                (not (s/contains sw "rt_w1r5_png_unfilter_sw"))
                (not (s/contains sw "rt_w1r5_inflate_ext"))
                (not (s/contains sw "rt_w1r5_pal8_rows"))
                (not (s/contains sw "rt_w1r5_jpeg_dec_ext"))
                (not (s/contains sw "rt_w1r5_jpeg_prog_ext"))))
-        (mb-check "AArch64 JPEG-only -Os --lib drops PNG/VP8/VP8L R5 routines"
+        (mb-check "AArch64 JPEG-only -Os --lib drops PNG/VP8/VP8L R5 routines & split NEON leaves"
           (and (s/contains sj "rt_w1r5_jpeg_dec_ext")
+               (s/contains sj "rt_r5_jdec_hw")
+               (s/contains sj "rt_r5_color_hw")
+               (not (s/contains sj "rt_r5_png_unfilter_hw"))
+               (not (s/contains sj "rt_r5_inflate_hw"))
+               (not (s/contains sj "rt_r5_jenc_hw"))
                (not (s/contains sj "rt_w1r5_png_core"))
                (not (s/contains sj "rt_w1r5_png_unfilter_sw"))
                (not (s/contains sj "rt_w1r5_inflate_ext"))

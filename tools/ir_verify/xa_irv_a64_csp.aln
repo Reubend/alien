@@ -531,14 +531,15 @@
         "rt_ext_bytes_cmp_str_range" "rt_ext_bytes_crc32c" "rt_mut_bytes_len" "rt_mut_bytes_u8_at" "rt_mut_bytes_u16_at"
         "rt_mut_bytes_u32_at" "rt_mut_bytes_set_u8" "rt_mut_bytes_set_u16" "rt_mut_bytes_set_u32" "rt_mut_bytes_set_i64"
         "rt_mut_bytes_fill" "rt_mut_bytes_copy_from" "rt_mut_bytes_swizzle4" "rt_mut_bytes_color_conv"
-        "rt_mut_bytes_png_unfilter" "rt_ffi_find_json_special" "rt_ffi_skip_json_ws" "rt_ffi_span_eq"
+        "rt_mut_bytes_png_unfilter" "rt_mut_bytes_yuv420_to_rgba" "rt_ffi_find_json_special" "rt_ffi_skip_json_ws" "rt_ffi_span_eq"
         "rt_ffi_memeq" "rt_ffi_copy_at" "rt_ffi_memcpy" "rt_ffi_memset" "rt_ffi_read_u8" "rt_ffi_write_u8" "rt_ffi_read_i64_fx"
         "rt_ffi_read_i32" "rt_ffi_read_u32" "rt_ffi_write_i32" "rt_ffi_write_i64" "rt_ffi_write_f64" "rt_ffi_write_f32"
         "rt_ffi_read_u32_be" "rt_ffi_write_u32_be" "rt_ffi_write_u64_be" "rt_ffi_f64_dot_ptr_u" "rt_ffi_scan_copy_json_str"
         "rt_ffi_parse_i64_to" "rt_ffi_parse_f64_to" "rt_ffi_read_leb128_to" "rt_ffi_read_zigzag_to" "rt_ffi_read_zigzag_array"
         "rt_ffi_write_leb128" "rt_ffi_write_zigzag" "rt_ffi_write_zigzag_from" "rt_ffi_write_zigzag_array" "rt_ffi_write_bytes"
         "rt_ffi_write_i64_dec" "rt_ext_bytes_f32_dot_at_u" "rt_ext_bytes_f32_l2_at_u" "rt_r5_fdct8x8_hw" "rt_r5_idct8x8_hw"
-        "rt_r5_png_unfilter_hw" "rt_r5_vp8_lpf_hw" "rt_r5_vp8l_xform_hw" "rt_ffi_memcpy_raw"))
+        "rt_r5_png_unfilter_hw" "rt_r5_media_ext_hw" "rt_r5_inflate_hw" "rt_r5_color_hw" "rt_r5_jdec_hw" "rt_r5_jenc_hw"
+        "rt_r5_vp8_lpf_hw" "rt_r5_vp8l_xform_hw" "rt_ffi_memcpy_raw"))
 
 ;; nogc runtime routines that are still no no-heap-regs callees (arena, variadic argv, GC metadata and the fixnum
 ;; helpers that may promote), the verifier's copy of xa-be-a64-rt-nhr-p's exclusions.

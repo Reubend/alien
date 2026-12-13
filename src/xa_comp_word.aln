@@ -418,7 +418,8 @@
                      "rt_media_hw_probe" "rt_crc32_ieee_hw" "rt_adler32_hw"
                      "rt_r4_byte_op_hw" "rt_r4_swizzle4_hw" "rt_r4_deinterleave_hw"
                      "rt_r4_interleave_hw" "rt_r4_macc_u8_hw" "rt_r4_resample_h_hw" "rt_r4_resample_v16_hw"
-                     "rt_r5_png_unfilter_hw" "rt_r5_vp8l_xform_hw" "rt_r5_idct8x8_hw"
+                     "rt_r5_png_unfilter_hw" "rt_r5_media_ext_hw" "rt_r5_inflate_hw" "rt_r5_color_hw"
+                     "rt_r5_jdec_hw" "rt_r5_jenc_hw" "rt_r5_vp8l_xform_hw" "rt_r5_idct8x8_hw"
                      "rt_r5_fdct8x8_hw" "rt_r5_vp8_lpf_hw"
                      "rt_b_crc32_ieee_str" "rt_b_crc32_ieee_u8_vec"
                      "rt_b_adler32_update" "rt_b_adler32_combine"
@@ -428,7 +429,7 @@
                      "rt_mut_bytes_len" "rt_mut_bytes_u8_at" "rt_mut_bytes_u16_at" "rt_mut_bytes_u32_at"
                      "rt_mut_bytes_set_u8" "rt_mut_bytes_set_u16" "rt_mut_bytes_set_u32" "rt_mut_bytes_set_i64"
                      "rt_mut_bytes_fill" "rt_mut_bytes_copy_from" "rt_mut_bytes_swizzle4"
-                     "rt_mut_bytes_color_conv" "rt_mut_bytes_png_unfilter"
+                     "rt_mut_bytes_color_conv" "rt_mut_bytes_png_unfilter" "rt_mut_bytes_yuv420_to_rgba"
                      "rt_w1d_val_to_low_u64" "rt_b_u64_add_carry" "rt_b_u64_sub_borrow"
                      "rt_b_u64_eq" "rt_b_u64_lt" "rt_b_u64_le" "rt_b_u64_gt" "rt_b_u64_ge")))
 
@@ -486,7 +487,8 @@
              "rt_b_secret_slot_tls13_seal"
              "rt_b_u8_vec_copy" "rt_fbip_u8_vec_copy" "rt_b_u8_vec_eq_range"
              "rt_keccak1x_absorb_avx512" "rt_r4_swizzle4_hw" "rt_r4_macc_u8_hw"
-             "rt_r5_png_unfilter_hw" "rt_b_i32_vec_jpeg_idct8x8" "rt_fbip_i32_vec_jpeg_idct8x8"
+             "rt_r5_png_unfilter_hw" "rt_r5_media_ext_hw" "rt_r5_inflate_hw" "rt_r5_color_hw"
+             "rt_r5_jdec_hw" "rt_r5_jenc_hw" "rt_b_i32_vec_jpeg_idct8x8" "rt_fbip_i32_vec_jpeg_idct8x8"
              "rt_mut_bytes_copy_from"))
 
 ;; Runtime labels taking exactly six arguments for the backend ABI descriptors: R4/R5 6-arg builtins and HW leaves.
@@ -537,7 +539,8 @@
 (def xa-word-rt-arity9-p (rtn)
   (and (stringp rtn)
        (or (string-eq-at rtn 0 "rt_b_r5_") (string-eq-at rtn 0 "rt_fbip_r5_")
-           (equal rtn "rt_mut_bytes_color_conv") (equal rtn "rt_mut_bytes_png_unfilter"))))
+           (equal rtn "rt_mut_bytes_color_conv") (equal rtn "rt_mut_bytes_png_unfilter")
+           (equal rtn "rt_mut_bytes_yuv420_to_rgba"))))
 
 ;; True when both backend kits give runtime label `rtn` the fixed arity `n`.
 (def xa-word-abi-arity-ok-p (rtn n)

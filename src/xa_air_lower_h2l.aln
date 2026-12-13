@@ -921,7 +921,7 @@
                 (equal rtn "rt_mut_bytes_set_u32") (equal rtn "rt_mut_bytes_set_i64")
                 (equal rtn "rt_mut_bytes_fill") (equal rtn "rt_mut_bytes_copy_from")
                 (equal rtn "rt_mut_bytes_swizzle4") (equal rtn "rt_mut_bytes_color_conv")
-                (equal rtn "rt_mut_bytes_png_unfilter"))
+                (equal rtn "rt_mut_bytes_png_unfilter") (equal rtn "rt_mut_bytes_yuv420_to_rgba"))
             "mut-bytes")
            ((equal rtn "rt_ext_bytes_to_str") "string")
            ((or (equal rtn "rt_ext_bytes_len") (equal rtn "rt_ext_bytes_u8_at")

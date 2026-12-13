@@ -389,6 +389,7 @@
         ("mut_bytes_fill" 4 "rt_mut_bytes_fill") ("mut_bytes_copy_from" 5 "rt_mut_bytes_copy_from")
         ("mut_bytes_swizzle4" 6 "rt_mut_bytes_swizzle4")
         ("mut_bytes_color_conv" 9 "rt_mut_bytes_color_conv") ("mut_bytes_png_unfilter" 9 "rt_mut_bytes_png_unfilter")
+        ("mut_bytes_yuv420_to_rgba" 9 "rt_mut_bytes_yuv420_to_rgba")
         ("ext_bytes_u8_at" 2 "rt_ext_bytes_u8_at") ("ext_bytes_u16_at" 2 "rt_ext_bytes_u16_at") ("ext_bytes_u32_at" 2 "rt_ext_bytes_u32_at")
         ("ext_bytes_i64_at" 2 "rt_ext_bytes_i64_at") ("ext_bytes_u64_at" 2 "rt_ext_bytes_u64_at") ("ext_bytes_slice" 3 "rt_ext_bytes_slice")
         ("ext_bytes_to_str" 3 "rt_ext_bytes_to_str") ("ext_bytes_crc32c" 4 "rt_ext_bytes_crc32c") ("ext_bytes_eq" 2 "rt_ext_bytes_eq")

@@ -828,7 +828,7 @@
       (equal rt-name "rt_mut_bytes_set_u32") (equal rt-name "rt_mut_bytes_set_i64")
       (equal rt-name "rt_mut_bytes_fill") (equal rt-name "rt_mut_bytes_copy_from")
       (equal rt-name "rt_mut_bytes_swizzle4") (equal rt-name "rt_mut_bytes_color_conv")
-      (equal rt-name "rt_mut_bytes_png_unfilter")))
+      (equal rt-name "rt_mut_bytes_png_unfilter") (equal rt-name "rt_mut_bytes_yuv420_to_rgba")))
 
 ;; Runtime call completion for finished call arguments, choosing tail, multi-value, FFI, and plain call emission.
 (def- xa-air-l-finish-args-call-rt (data vnames kstk st)

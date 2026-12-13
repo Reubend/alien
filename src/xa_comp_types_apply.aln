@@ -1091,6 +1091,8 @@
      (cond ((equal idx 0) "mut-bytes") ((equal idx 2) 0) (t 1)))
     ((and (equal argc 9) (xa-str-in hn "mut-bytes-color-conv!" "mut-bytes-png-unfilter-row!"))
      (cond ((equal idx 2) "mut-bytes") ((or (equal idx 4) (equal idx 6)) 0) (t 1)))
+    ((and (equal argc 9) (equal hn "mut-bytes-yuv420-to-rgba!"))
+     (cond ((equal idx 0) "mut-bytes") ((or (equal idx 2) (equal idx 3) (equal idx 4)) 0) (t 1)))
     (t 0)))
 
 ;; Tests whether a resolved generic type never holds `nil` at runtime: scalar, string, symbol, slice, pid, packed
