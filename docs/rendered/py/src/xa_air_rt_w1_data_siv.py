@@ -450,11 +450,11 @@ def xa_air_rt_w1d_siv_drivers():
     return [
         [
             sym("routine"),
-            "rt_w1d_aes256_gcm_siv_sw",
+            "rt_w1d_aes256_gcm_siv_sw_inner",
             [[sym("ctx"), sym("ptr")]],
             sym("->"),
             [sym("i64")],
-            [sym("attrs"), sym("noguard")],
+            [sym("attrs"), sym("noguard"), sym("noinline")],
             [
                 sym("let*"),
                 [
@@ -599,6 +599,20 @@ def xa_air_rt_w1d_siv_drivers():
                 [sym("call-void"), "rt_w1d_aead_zero_buf", sym("h"), 16],
                 [sym("call-void"), "rt_w1d_aead_zero_buf", sym("ctr"), 16],
                 [sym("call-void"), "rt_w1d_aead_zero_buf", sym("etag"), 16],
+                [sym("ret"), sym("ok")]
+            ]
+        ],
+        [
+            sym("routine"),
+            "rt_w1d_aes256_gcm_siv_sw",
+            [[sym("ctx"), sym("ptr")]],
+            sym("->"),
+            [sym("i64")],
+            [sym("attrs"), sym("noguard")],
+            [
+                sym("let"),
+                [[sym("ok"), sym("i64"), [sym("call"), "rt_w1d_aes256_gcm_siv_sw_inner", sym("ctx")]]],
+                [sym("call-void"), "rt_w1d_aes_scrub_stack"],
                 [sym("ret"), sym("ok")]
             ]
         ],
@@ -5029,11 +5043,9 @@ def xa_air_rt_w1d_sslot_kdf():
                                 [sym("call"), "rt_aead_aes128_ecb_hw", [sym("ptr->i64"), sym("ctx")]]
                             ],
                             [
-                                sym("let"),
-                                [[sym("rk"), sym("ptr"), [sym("alloca"), 176]]],
-                                [sym("call-void"), "rt_w1d_aes128_expand_sw", sym("kp"), sym("rk")],
-                                [sym("call-void"), "rt_w1d_aes_enc_sw", sym("rk"), 10, sym("bp"), sym("op")],
-                                [sym("call-void"), "rt_w1d_aead_zero_buf", sym("rk"), 176]
+                                sym("progn"),
+                                [sym("call-void"), "rt_w1d_aes_ecb_enc_sw_run", sym("kp"), 10, sym("bp"), sym("op")],
+                                [sym("call-void"), "rt_w1d_aes_scrub_stack"]
                             ]
                         ],
                         [

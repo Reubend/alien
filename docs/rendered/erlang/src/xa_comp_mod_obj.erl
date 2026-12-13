@@ -1903,19 +1903,31 @@ xa_obj_x64_tramps_shaken(TcR15P, AndroidP, Win64P, FfiP, UsesJitP, GcRtP, Bmi2P,
                                             case xa_sb_has_p("rt_aead_aes128_ecb_hw", RefM) of
                                                 AlOr_19 when AlOr_19 =/= nil, AlOr_19 =/= false -> AlOr_19;
                                                 _ ->
-                                                    case xa_sb_has_p("rt_aead_aes128_gcm_hw", RefM) of
+                                                    case xa_sb_has_p("rt_aead_aes_ecb_hw", RefM) of
                                                         AlOr_20 when AlOr_20 =/= nil, AlOr_20 =/= false -> AlOr_20;
                                                         _ ->
-                                                            case xa_sb_has_p("rt_aead_aes256_gcm_hw", RefM) of
+                                                            case xa_sb_has_p("rt_aead_aes128_cbcmac_hw", RefM) of
                                                                 AlOr_21 when AlOr_21 =/= nil, AlOr_21 =/= false -> AlOr_21;
                                                                 _ ->
-                                                                    case xa_sb_has_p("rt_aead_chacha20_avx2", RefM) of
+                                                                    case xa_sb_has_p("rt_aead_aes128_ctr_hw", RefM) of
                                                                         AlOr_22 when AlOr_22 =/= nil, AlOr_22 =/= false -> AlOr_22;
                                                                         _ ->
-                                                                            case xa_sb_has_p("rt_aead_aes256_gcm_siv_hw", RefM) of
+                                                                            case xa_sb_has_p("rt_aead_aes128_gcm_hw", RefM) of
                                                                                 AlOr_23 when AlOr_23 =/= nil, AlOr_23 =/= false -> AlOr_23;
                                                                                 _ ->
-                                                                                    xa_sb_has_p("rt_argon2_fill_block_avx2", RefM)
+                                                                                    case xa_sb_has_p("rt_aead_aes256_gcm_hw", RefM) of
+                                                                                        AlOr_24 when AlOr_24 =/= nil, AlOr_24 =/= false -> AlOr_24;
+                                                                                        _ ->
+                                                                                            case xa_sb_has_p("rt_aead_chacha20_avx2", RefM) of
+                                                                                                AlOr_25 when AlOr_25 =/= nil, AlOr_25 =/= false -> AlOr_25;
+                                                                                                _ ->
+                                                                                                    case xa_sb_has_p("rt_aead_aes256_gcm_siv_hw", RefM) of
+                                                                                                        AlOr_26 when AlOr_26 =/= nil, AlOr_26 =/= false -> AlOr_26;
+                                                                                                        _ ->
+                                                                                                            xa_sb_has_p("rt_argon2_fill_block_avx2", RefM)
+                                                                                                    end
+                                                                                            end
+                                                                                    end
                                                                             end
                                                                     end
                                                             end

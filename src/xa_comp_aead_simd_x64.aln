@@ -155,6 +155,9 @@
 
 (def- xa-simd-aesenc (acc dst src) (xa-simd-sse38 acc 220 dst src))
 (def- xa-simd-aesenclast (acc dst src) (xa-simd-sse38 acc 221 dst src))
+(def- xa-simd-aesimc (acc dst src) (xa-simd-sse38 acc 219 dst src))
+(def- xa-simd-aesdec (acc dst src) (xa-simd-sse38 acc 222 dst src))
+(def- xa-simd-aesdeclast (acc dst src) (xa-simd-sse38 acc 223 dst src))
 (def- xa-simd-aeskeygen (acc dst src imm) (xa-simd-sse3a acc 223 dst src imm))
 (def- xa-simd-pclmul (acc dst src imm) (xa-simd-sse3a acc 68 dst src imm))
 (def- xa-simd-pslldq (acc dst imm)
@@ -2124,6 +2127,134 @@
         (+ j 1)))))
 
 ;;; ----------------------------------------------------------------------------
+;;; 7b. AES-128/256 ECB (enc/dec), AES-128 CBC-MAC, and 4-block AES-128 CTR32BE leaves
+;;; ----------------------------------------------------------------------------
+
+;; Expand AES-128 round keys 1..10 from xmm0 into `[rsp + 16..175]`.
+(def- xa-simd-aes128-exp-lp (acc rcons off)
+  (if (null rcons) acc
+    (xa-simd-aes128-exp-lp (xa-simd-rk-step acc 0 0 (car rcons) 255 off) (cdr rcons) (+ off 16))))
+
+;; Expand 16-byte AES-128 key at `[base + disp]` into `[rsp + 0..175]`.
+(def- xa-simd-aes128-expand (acc base disp)
+  (xa-simd-aes128-exp-lp (xa-asm acc (movdqu-xm 0 base disp) (movdqu-mx 4 0 0))
+    '(1 2 4 8 16 32 64 128 27 54) 16))
+
+;; Apply `nr` AES encryption rounds to `blk` with round keys at `[rsp + 0..16*nr]`.
+(def- xa-simd-enc1-nr-lp (acc blk off last)
+  (if (= off last)
+    (xa-simd-aesenclast (xa-asm acc (movdqu-xm 15 4 last)) blk 15)
+    (xa-simd-enc1-nr-lp (xa-simd-aesenc (xa-asm acc (movdqu-xm 15 4 off)) blk 15) blk (+ off 16) last)))
+
+;; Encrypt 1 block in `blk` with `nr` rounds (10 or 14) using round keys at `[rsp + 0..]`.
+(def- xa-simd-enc1-nr (acc blk nr)
+  (xa-simd-enc1-nr-lp (xa-asm acc (movdqu-xm 15 4 0) (pxor-xx blk 15)) blk 16 (* nr 16)))
+
+;; Apply `nr` AES decryption rounds to `blk` using forward round keys at `[rsp + 0..16*nr]` via on-the-fly `aesimc`.
+(def- xa-simd-dec1-nr-lp (acc blk off)
+  (if (= off 0)
+    (xa-simd-aesdeclast (xa-asm acc (movdqu-xm 15 4 0)) blk 15)
+    (xa-simd-dec1-nr-lp
+      (xa-simd-aesdec (xa-simd-aesimc (xa-asm acc (movdqu-xm 15 4 off)) 15 15) blk 15)
+      blk (- off 16))))
+
+;; Decrypt 1 block in `blk` with `nr` rounds (10 or 14) using forward round keys at `[rsp + 0..]`.
+(def- xa-simd-dec1-nr (acc blk nr)
+  (let ((top (* nr 16)))
+    (xa-simd-dec1-nr-lp (xa-asm acc (movdqu-xm 15 4 top) (pxor-xx blk 15)) blk (- top 16))))
+
+;; Apply `nr` AES encryption rounds to 4 blocks in `xmm0..xmm3` with round keys at `[rsp + 0..16*nr]`.
+(def- xa-simd-enc4-nr-lp (acc off last)
+  (if (= off last)
+    (let* ((a0 (xa-asm acc (movdqu-xm 15 4 last)))
+           (a1 (xa-simd-aesenclast (xa-simd-aesenclast a0 0 15) 1 15)))
+      (xa-simd-aesenclast (xa-simd-aesenclast a1 2 15) 3 15))
+    (let* ((a0 (xa-asm acc (movdqu-xm 15 4 off)))
+           (a1 (xa-simd-aesenc (xa-simd-aesenc a0 0 15) 1 15)))
+      (xa-simd-enc4-nr-lp (xa-simd-aesenc (xa-simd-aesenc a1 2 15) 3 15) (+ off 16) last))))
+
+;; Encrypt 4 blocks in `xmm0..xmm3` with `nr` rounds using round keys at `[rsp + 0..]`.
+(def- xa-simd-enc4-nr (acc nr)
+  (xa-simd-enc4-nr-lp
+    (xa-asm acc (movdqu-xm 15 4 0) (pxor-xx 0 15) (pxor-xx 1 15) (pxor-xx 2 15) (pxor-xx 3 15))
+    16 (* nr 16)))
+
+;; Emit `rt_aead_aes_ecb_hw(rdi = ctx {key, in, out, nr, is_dec}) -> 0` (AES-128/256 ECB enc/dec, full wipe).
+(def- xa-rt-aead-aes-ecb-onto (acc)
+  (let* ((a0 (xa-asm acc (label "rt_aead_aes_ecb_hw") (sub-ri 4 248) (mov-rr 8 7)
+               (mov-rm 6 8 0) (mov-rm 0 8 24) (mov-rm 1 8 32)
+               (cmp-ri 0 14) (jcc "e" ".Laecb_256")))
+         (a1 (xa-asm (xa-simd-aes128-expand a0 6 0) (mov-rm 2 8 8) (movdqu-xm 3 2 0)
+               (cmp-ri 1 0) (jcc "ne" ".Laecb_128d")))
+         (a2 (xa-asm (xa-simd-enc1-nr a1 3 10) (jmp ".Laecb_st") (label ".Laecb_128d")))
+         (a3 (xa-asm (xa-simd-dec1-nr a2 3 10) (jmp ".Laecb_st") (label ".Laecb_256")))
+         (a4 (xa-asm (xa-simd-aes256-expand a3 6 0) (mov-rm 2 8 8) (movdqu-xm 3 2 0)
+               (cmp-ri 1 0) (jcc "ne" ".Laecb_256d")))
+         (a5 (xa-asm (xa-simd-enc1-nr a4 3 14) (jmp ".Laecb_st") (label ".Laecb_256d")))
+         (a6 (xa-asm (xa-simd-dec1-nr a5 3 14) (label ".Laecb_st")
+               (mov-rm 2 8 16) (movdqu-mx 2 0 3) (pxor-xx 1 1))))
+    (xa-asm (xa-simd-zero-xmms (xa-simd-wipe16 a6 0 15) 0) (add-ri 4 248) (xor-rr 0 0) (ret))))
+
+;; Emit `rt_aead_aes128_cbcmac_hw(rdi = ctx {key, iv, in, nblocks, out}) -> 0` (1 key expansion, full wipe).
+(def- xa-rt-aead-aes128-cbcmac-onto (acc)
+  (let* ((a0 (xa-asm acc (label "rt_aead_aes128_cbcmac_hw") (sub-ri 4 184) (mov-rr 8 7) (mov-rm 6 8 0)))
+         (a1 (xa-asm (xa-simd-aes128-expand a0 6 0)
+               (mov-rm 2 8 8) (movdqu-xm 3 2 0)
+               (mov-rm 6 8 16) (mov-rm 1 8 24)
+               (label ".Lacm_lp") (cmp-ri 1 0) (jcc "e" ".Lacm_dn")
+               (movdqu-xm 4 6 0) (pxor-xx 3 4)))
+         (a2 (xa-asm (xa-simd-enc1-nr a1 3 10)
+               (add-ri 6 16) (sub-ri 1 1) (jmp ".Lacm_lp")
+               (label ".Lacm_dn") (mov-rm 2 8 32) (movdqu-mx 2 0 3) (pxor-xx 1 1))))
+    (xa-asm (xa-simd-zero-xmms (xa-simd-wipe16 a2 0 11) 0) (add-ri 4 184) (xor-rr 0 0) (ret))))
+
+;; Emit `rt_aead_aes128_ctr_hw(rdi = ctx {key, iv, in, in_len, out}) -> 0` (4-block pipelined CTR32BE, full wipe).
+(def- xa-rt-aead-aes128-ctr-onto (acc)
+  (let* ((a0 (xa-asm acc (label "rt_aead_aes128_ctr_hw") (sub-ri 4 248) (mov-rr 8 7) (mov-rm 6 8 0)))
+         (a1 (xa-simd-store-u32s
+               (xa-simd-store-u32s (xa-simd-aes128-expand a0 6 0) 0 192 '(202182159 134810123 67438087 66051))
+               0 208 '(1 0 0 0)))
+         (a2 (xa-asm a1
+               (movdqu-xm 6 4 192) (movdqu-xm 7 4 208)
+               (mov-rm 2 8 8) (movdqu-xm 11 2 0) (pshufb-xx 11 6)
+               (mov-rm 6 8 16) (mov-rm 1 8 24) (mov-rm 2 8 32)
+               (label ".Lactr_b4") (cmp-ri 1 64) (jcc "b" ".Lactr_b1")
+               (movdqa-xx 0 11) (movdqa-xx 1 11)))
+         (a3 (xa-simd-paddd a2 1 7))
+         (a4 (xa-simd-paddd (xa-asm a3 (movdqa-xx 2 1)) 2 7))
+         (a5 (xa-simd-paddd (xa-asm a4 (movdqa-xx 3 2)) 3 7))
+         (a6 (xa-simd-paddd (xa-asm a5 (movdqa-xx 11 3)) 11 7))
+         (a7 (xa-asm (xa-simd-enc4-nr (xa-asm a6 (pshufb-xx 0 6) (pshufb-xx 1 6) (pshufb-xx 2 6) (pshufb-xx 3 6)) 10)
+               (movdqu-xm 4 6 0) (movdqu-xm 5 6 16) (movdqu-xm 12 6 32) (movdqu-xm 13 6 48)
+               (pxor-xx 0 4) (pxor-xx 1 5) (pxor-xx 2 12) (pxor-xx 3 13)
+               (movdqu-mx 2 0 0) (movdqu-mx 2 16 1) (movdqu-mx 2 32 2) (movdqu-mx 2 48 3)
+               (add-ri 6 64) (add-ri 2 64) (sub-ri 1 64) (jmp ".Lactr_b4")
+               (label ".Lactr_b1") (cmp-ri 1 16) (jcc "b" ".Lactr_rem")
+               (movdqa-xx 0 11)))
+         (a8 (xa-asm (xa-simd-enc1-nr (xa-asm (xa-simd-paddd a7 11 7) (pshufb-xx 0 6)) 0 10)
+               (movdqu-xm 4 6 0) (pxor-xx 0 4) (movdqu-mx 2 0 0)
+               (add-ri 6 16) (add-ri 2 16) (sub-ri 1 16) (jmp ".Lactr_b1")
+               (label ".Lactr_rem") (cmp-ri 1 0) (jcc "e" ".Lactr_dn")
+               (movdqa-xx 0 11) (pshufb-xx 0 6)))
+         (a9 (xa-asm (xa-simd-enc1-nr a8 0 10)
+               (movdqu-mx 4 176 0) (xor-rr 10 10)
+               (label ".Lactr_rlp")
+               (movzx-rm8 0 6 0)
+               (mov-rr 11 4) (add-ri 11 176) (add-rr 11 10)
+               (movzx-rm8 9 11 0) (xor-rr 9 0) (mov-mr8 2 0 9)
+               (add-ri 6 1) (add-ri 2 1) (add-ri 10 1) (cmp-rr 10 1) (jcc "b" ".Lactr_rlp")
+               (label ".Lactr_dn") (xor-rr 9 9) (pxor-xx 1 1))))
+    (xa-asm (xa-simd-zero-xmms (xa-simd-wipe16 a9 0 15) 0) (add-ri 4 248) (xor-rr 0 0) (ret))))
+
+;; True when any AES block-mode builtin in `xa_air_rt_w1_data_sha1.aln` is present in `rt-names`.
+(def xa-rt-aead-simd-needed-p (rt-names)
+  (or (not (null (xa-sb-has-p "rt_b_bytes_aes256_ecb_block" rt-names)))
+      (not (null (xa-sb-has-p "rt_b_bytes_aes128_ecb_decrypt_block" rt-names)))
+      (not (null (xa-sb-has-p "rt_b_bytes_aes256_ecb_decrypt_block" rt-names)))
+      (not (null (xa-sb-has-p "rt_b_bytes_aes128_cbc_mac" rt-names)))
+      (not (null (xa-sb-has-p "rt_b_bytes_aes128_ctr32be" rt-names)))))
+
+;;; ----------------------------------------------------------------------------
 ;;; 8. Top-level emitter for SIMD crypto leaves
 ;;; ----------------------------------------------------------------------------
 
@@ -2137,4 +2268,211 @@
       xa-rt-keccak1x-avx512-onto
       xa-rt-keccak1x-absorb-avx512-onto
       xa-rt-argon2-avx512-onto
-      xa-rt-argon2-avx2-onto)))
+      xa-rt-argon2-avx2-onto
+      xa-rt-aead-aes-ecb-onto
+      xa-rt-aead-aes128-cbcmac-onto
+      xa-rt-aead-aes128-ctr-onto)))
+
+;;; ----------------------------------------------------------------------------
+;;; 9. BMI2 + ADX + AVX2 Montgomery field leaves for P-384 (`i64-vec-ecc`)
+;;; ----------------------------------------------------------------------------
+
+;; Emit `adcx` (`pfx` = 102) or `adox` (`pfx` = 243) `r64 dst, r64 src`.
+(def- xa-p384-adx (acc pfx dst src)
+  (xa-simd-emit acc (list pfx (+ 72 (if (>= dst 8) 4 0) (if (>= src 8) 1 0)) 15 56 246 (xa-simd-modrm dst src))))
+
+;; Emit REX.W group-1 `op r64, imm8` (`ext`: 0 add, 2 adc, 3 sbb, 5 sub; sign-extended imm8).
+(def- xa-p384-grp1-i8 (acc ext r imm)
+  (xa-simd-emit acc (list (+ 72 (if (>= r 8) 1 0)) 131 (+ 192 (* ext 8) (mod r 8)) (fxand imm 255))))
+
+;; Emit BMI2 `mulx hi, lo, src` (`hi:lo = rdx * src`, flags untouched).
+(def- xa-p384-mulx (acc hi lo src) (xa-simd-vx acc 0 3 2 1 lo 246 hi src -1))
+
+;; Emit BMI2 `mulx hi, lo, [base + disp]` (`hi:lo = rdx * m64`, flags untouched).
+(def- xa-p384-mulx-m (acc hi lo base disp) (xa-simd-vxm acc 0 3 2 1 lo 246 hi base disp -1))
+
+;; Emit `sub r64, [base + disp]` or `sbb r64, [base + disp]`.
+(def- xa-p384-subq-m (acc r base disp) (xa-simd-gm acc '(43) r base disp nil))
+(def- xa-p384-sbbq-m (acc r base disp) (xa-simd-gm acc '(27) r base disp nil))
+
+;; Store six 64-bit registers `r0..r5` into `[base + 0..40]`.
+(def- xa-p384-store6 (acc base r0 r1 r2 r3 r4 r5)
+  (xa-simd-stq (xa-simd-stq (xa-simd-stq (xa-simd-stq (xa-simd-stq (xa-simd-stq acc base 0 r0) base 8 r1)
+                 base 16 r2) base 24 r3) base 32 r4) base 40 r5))
+
+;; Zero all caller-saved GPRs and flags, restore `r15..r12, rbp, rbx`, and return `rax = 1`.
+(def- xa-p384-leaf-exit (acc)
+  (xa-asm acc (xor-rr 1 1) (xor-rr 2 2) (xor-rr 6 6) (xor-rr 7 7)
+    (xor-rr 8 8) (xor-rr 9 9) (xor-rr 10 10) (xor-rr 11 11)
+    (pop 15) (pop 14) (pop 13) (pop 12) (pop 5) (pop 3) (mov-ri 0 1) (ret)))
+
+;; Emit one multiply-free sparse P-384 Montgomery reduction step on `(t7:t6:t5:t4:t3:t2:t1:t0)`.
+;; Eliminates `t0` using `-p384^-1 = 2^32 + 1 mod 2^64` and `p384 = 2^384 - 2^128 - 2^96 + 2^32 - 1`.
+;; When `next-off >= 0`, folds `[rsp + next-off]` into `t7` with carry into freshly zeroed `t0`.
+(def- xa-p384-red-step (acc t0 t1 t2 t3 t4 t5 t6 t7 next-off)
+  (let* ((a0 (xa-asm acc (mov-rr 0 t0) (shl-ri 0 32) (mov-rr 3 t0) (xor-rr 5 5) (add-rr 3 0)))
+         (a1 (xa-asm (xa-p384-grp1-i8 a0 2 5 0) (mov-rr 1 3) (shr-ri 1 32) (add-rr 5 1) (add-rr t1 5)))
+         (a2 (xa-p384-grp1-i8 (xa-p384-grp1-i8 (xa-p384-grp1-i8 (xa-p384-grp1-i8 a1 2 t2 0) 2 t3 0) 2 t4 0) 2 t5 0))
+         (a3 (xa-asm (xa-p384-grp1-i8 (xa-asm a2 (adc-rr t6 3)) 2 t7 0) (xor-rr 5 5) (add-rr 1 3)))
+         (a4 (xa-asm (xa-p384-grp1-i8 a3 2 5 0) (sub-rr t1 0) (sbb-rr t2 1) (sbb-rr t3 5)))
+         (a5 (xa-p384-grp1-i8 (xa-p384-grp1-i8 (xa-p384-grp1-i8 (xa-p384-grp1-i8 a4 3 t4 0) 3 t5 0) 3 t6 0) 3 t7 0)))
+    (if (< next-off 0)
+      a5
+      (xa-p384-grp1-i8 (xa-simd-addq-m (xa-asm a5 (xor-rr t0 t0)) t7 4 next-off) 2 t0 0))))
+
+;; Branch-free canonical conditional subtraction of `P384` from `(rtop : r5 : r4 : r3 : r2 : r1 : r0) < 2*P384`.
+;; Clobbers `rax, rcx, rdx, rbx, rbp, rsi` and `rtop`; preserves `rdi` and `rsp`.
+(def- xa-p384-csub (acc r0 r1 r2 r3 r4 r5 rtop)
+  (let* ((a0 (xa-asm acc (mov-ri 0 4294967295) (mov-ri 1 -4294967296)
+               (mov-rr 3 r0) (sub-rr 3 0) (mov-rr 5 r1) (sbb-rr 5 1) (mov-rr 2 r2)))
+         (a1 (xa-p384-grp1-i8 (xa-asm (xa-p384-grp1-i8 a0 3 2 -2) (mov-rr 6 r3)) 3 6 -1))
+         (a2 (xa-p384-grp1-i8 (xa-asm a1 (mov-rr 0 r4)) 3 0 -1))
+         (a3 (xa-p384-grp1-i8 (xa-asm a2 (mov-rr 1 r5)) 3 1 -1))
+         (a4 (xa-p384-grp1-i8 a3 3 rtop 0)))
+    (xa-asm a4 (cmovcc "ae" r0 3) (cmovcc "ae" r1 5) (cmovcc "ae" r2 2)
+      (cmovcc "ae" r3 6) (cmovcc "ae" r4 0) (cmovcc "ae" r5 1))))
+
+;; Emit one CIOS multiply-accumulate row `t0..t7 += [rsi+0..40] * [[rsp+0]+off]` (`t7` zeroed on entry).
+(def- xa-p384-mul-row (acc off t0 t1 t2 t3 t4 t5 t6 t7)
+  (let* ((a0 (xa-asm (xa-simd-ldq (xa-simd-ldq acc 2 4 0) 2 2 off) (xor-rr t7 t7)))
+         (a1 (xa-p384-adx (xa-p384-adx (xa-p384-mulx-m a0 1 0 6 0) 102 t0 0) 243 t1 1))
+         (a2 (xa-p384-adx (xa-p384-adx (xa-p384-mulx-m a1 1 0 6 8) 102 t1 0) 243 t2 1))
+         (a3 (xa-p384-adx (xa-p384-adx (xa-p384-mulx-m a2 1 0 6 16) 102 t2 0) 243 t3 1))
+         (a4 (xa-p384-adx (xa-p384-adx (xa-p384-mulx-m a3 1 0 6 24) 102 t3 0) 243 t4 1))
+         (a5 (xa-p384-adx (xa-p384-adx (xa-p384-mulx-m a4 1 0 6 32) 102 t4 0) 243 t5 1))
+         (a6 (xa-asm (xa-p384-adx (xa-p384-adx (xa-p384-mulx-m a5 1 0 6 40) 102 t5 0) 243 t6 1) (mov-ri 0 0))))
+    (xa-p384-adx (xa-p384-adx (xa-p384-adx a6 102 t6 0) 243 t7 0) 102 t7 0)))
+
+;; Emit `rt_p384_mont_mul_hw(rdi = d, rsi = a, rdx = b) -> 1`: register-only CIOS 6x64 P-384 Montgomery product.
+;; Zero stack secrets (only public pointers `d` and `b` are saved); full caller-saved GPR and flag scrub on exit.
+(def- xa-rt-p384-mul-onto (acc)
+  (let* ((a0 (xa-asm acc (label "rt_p384_mont_mul_hw")
+               (push 3) (push 5) (push 12) (push 13) (push 14) (push 15) (push 7) (push 2)))
+         (a1 (xa-p384-mulx-m (xa-simd-ldq a0 2 2 0) 9 8 6 0))
+         (a2 (xa-asm (xa-p384-mulx-m a1 10 0 6 8) (add-rr 9 0)))
+         (a3 (xa-asm (xa-p384-mulx-m a2 11 0 6 16) (adc-rr 10 0)))
+         (a4 (xa-asm (xa-p384-mulx-m a3 12 0 6 24) (adc-rr 11 0)))
+         (a5 (xa-asm (xa-p384-mulx-m a4 13 0 6 32) (adc-rr 12 0)))
+         (a6 (xa-asm (xa-p384-grp1-i8 (xa-asm (xa-p384-mulx-m a5 14 0 6 40) (adc-rr 13 0)) 2 14 0) (xor-rr 15 15)))
+         (a7 (xa-p384-red-step (xa-p384-mul-row (xa-p384-red-step a6 8 9 10 11 12 13 14 15 -1)
+               8 9 10 11 12 13 14 15 8) 9 10 11 12 13 14 15 8 -1))
+         (a8 (xa-p384-red-step (xa-p384-mul-row a7 16 10 11 12 13 14 15 8 9) 10 11 12 13 14 15 8 9 -1))
+         (a9 (xa-p384-red-step (xa-p384-mul-row a8 24 11 12 13 14 15 8 9 10) 11 12 13 14 15 8 9 10 -1))
+         (a10 (xa-p384-red-step (xa-p384-mul-row a9 32 12 13 14 15 8 9 10 11) 12 13 14 15 8 9 10 11 -1))
+         (a11 (xa-p384-red-step (xa-p384-mul-row a10 40 13 14 15 8 9 10 11 12) 13 14 15 8 9 10 11 12 -1))
+         (a12 (xa-asm (xa-p384-csub a11 14 15 8 9 10 11 12) (pop 2) (pop 7))))
+    (xa-p384-leaf-exit (xa-p384-store6 a12 7 14 15 8 9 10 11))))
+
+;; Emit the 15 triangular cross products of `[rsi]^2` into `[rsp+8..80]` (words `t[1..10]`).
+(def- xa-p384-sq-cross (acc)
+  (let* ((a0 (xa-simd-stq (xa-p384-mulx-m (xa-simd-ldq acc 2 6 0) 9 8 6 8) 4 8 8))
+         (a1 (xa-asm (xa-p384-mulx-m a0 10 0 6 16) (add-rr 9 0)))
+         (a2 (xa-asm (xa-p384-mulx-m a1 11 0 6 24) (adc-rr 10 0)))
+         (a3 (xa-asm (xa-p384-mulx-m a2 12 0 6 32) (adc-rr 11 0)))
+         (a4 (xa-p384-grp1-i8 (xa-asm (xa-p384-mulx-m a3 13 0 6 40) (adc-rr 12 0)) 2 13 0))
+         (a5 (xa-asm (xa-simd-ldq a4 2 6 8) (xor-rr 14 14)))
+         (a6 (xa-p384-adx (xa-p384-adx (xa-p384-mulx-m a5 1 0 6 16) 102 10 0) 243 11 1))
+         (a7 (xa-p384-adx (xa-p384-adx (xa-p384-mulx-m a6 1 0 6 24) 102 11 0) 243 12 1))
+         (a8 (xa-p384-adx (xa-p384-adx (xa-p384-mulx-m a7 1 0 6 32) 102 12 0) 243 13 1))
+         (a9 (xa-p384-adx (xa-asm (xa-p384-adx (xa-p384-adx (xa-p384-mulx-m a8 1 0 6 40) 102 13 0) 243 14 1) (mov-ri 0 0)) 102 14 0))
+         (a10 (xa-asm (xa-simd-ldq (xa-simd-stq (xa-simd-stq a9 4 16 9) 4 24 10) 2 6 16) (xor-rr 15 15)))
+         (a11 (xa-p384-adx (xa-p384-adx (xa-p384-mulx-m a10 1 0 6 24) 102 12 0) 243 13 1))
+         (a12 (xa-p384-adx (xa-p384-adx (xa-p384-mulx-m a11 1 0 6 32) 102 13 0) 243 14 1))
+         (a13 (xa-p384-adx (xa-asm (xa-p384-adx (xa-p384-adx (xa-p384-mulx-m a12 1 0 6 40) 102 14 0) 243 15 1) (mov-ri 0 0)) 102 15 0))
+         (a14 (xa-asm (xa-simd-ldq (xa-simd-stq (xa-simd-stq a13 4 32 11) 4 40 12) 2 6 24) (xor-rr 8 8)))
+         (a15 (xa-p384-adx (xa-p384-adx (xa-p384-mulx-m a14 1 0 6 32) 102 14 0) 243 15 1))
+         (a16 (xa-p384-adx (xa-asm (xa-p384-adx (xa-p384-adx (xa-p384-mulx-m a15 1 0 6 40) 102 15 0) 243 8 1) (mov-ri 0 0)) 102 8 0))
+         (a17 (xa-p384-grp1-i8 (xa-asm (xa-p384-mulx-m (xa-simd-ldq a16 2 6 32) 9 0 6 40) (add-rr 8 0)) 2 9 0)))
+    (xa-simd-stq (xa-simd-stq (xa-simd-stq (xa-simd-stq (xa-simd-stq a17 4 48 13) 4 56 14) 4 64 15) 4 72 8) 4 80 9)))
+
+;; Double the 10 cross-product words `[rsp+8..80]` and add the 6 diagonal squares `a[0..5]^2` into `[rsp+0..88]`.
+(def- xa-p384-sq-diag (acc)
+  (let* ((a0 (xa-asm (xa-simd-ldq (xa-simd-ldq (xa-simd-ldq (xa-simd-ldq (xa-simd-ldq acc 9 4 8) 10 4 16)
+                       11 4 24) 12 4 32) 13 4 40) (xor-rr 5 5)))
+         (a1 (xa-p384-adx (xa-p384-adx (xa-p384-mulx (xa-simd-ldq a0 2 6 0) 1 8 2) 102 9 9) 243 9 1))
+         (a2 (xa-p384-adx (xa-p384-adx (xa-p384-adx (xa-p384-adx (xa-p384-mulx (xa-simd-ldq a1 2 6 8) 1 0 2)
+               102 10 10) 243 10 0) 102 11 11) 243 11 1))
+         (a3 (xa-p384-adx (xa-p384-adx (xa-p384-adx (xa-p384-adx (xa-p384-mulx (xa-simd-ldq a2 2 6 16) 1 0 2)
+               102 12 12) 243 12 0) 102 13 13) 243 13 1))
+         (a4 (xa-p384-adx (xa-p384-adx (xa-asm a3 (mov-ri 3 0)) 102 3 3) 243 5 5))
+         (a5 (xa-p384-store6 a4 4 8 9 10 11 12 13))
+         (a6 (xa-asm (xa-simd-ldq (xa-simd-ldq (xa-simd-ldq (xa-simd-ldq (xa-simd-ldq a5 8 4 48) 9 4 56)
+                       10 4 64) 11 4 72) 12 4 80) (xor-rr 13 13)))
+         (a7 (xa-asm (xa-p384-mulx (xa-simd-ldq a6 2 6 24) 1 0 2)
+               (add-rr 8 8) (adc-rr 9 9) (adc-rr 10 10) (adc-rr 11 11) (adc-rr 12 12)))
+         (a8 (xa-asm (xa-p384-grp1-i8 a7 2 13 0) (or-rr 8 3)))
+         (a9 (xa-asm (xa-p384-grp1-i8 a8 0 5 -1) (adc-rr 8 0) (adc-rr 9 1)))
+         (a10 (xa-asm (xa-p384-mulx (xa-simd-ldq a9 2 6 32) 1 0 2) (adc-rr 10 0) (adc-rr 11 1)))
+         (a11 (xa-asm (xa-p384-mulx (xa-simd-ldq a10 2 6 40) 1 0 2) (adc-rr 12 0) (adc-rr 13 1))))
+    (xa-simd-stq (xa-simd-stq (xa-simd-stq (xa-simd-stq (xa-simd-stq (xa-simd-stq a11 4 48 8) 4 56 9)
+                   4 64 10) 4 72 11) 4 80 12) 4 88 13)))
+
+;; Emit `rt_p384_mont_sq_hw(rdi = d, rsi = a, rdx = n) -> 1`: `n >= 1` chained 21-mulx P-384 Montgomery squarings.
+;; Wipes all 128 stack bytes via SSE2 `movdqu`, scrubs all caller-saved GPRs and flags, and returns `rax = 1`.
+(def- xa-rt-p384-sq-onto (acc)
+  (let* ((a0 (xa-asm acc (label "rt_p384_mont_sq_hw")
+               (push 3) (push 5) (push 12) (push 13) (push 14) (push 15)
+               (sub-ri 4 128) (mov-mr 4 96 7) (mov-mr 4 104 2) (label ".Lp384sq_lp")))
+         (a1 (xa-p384-sq-diag (xa-p384-sq-cross a0)))
+         (a2 (xa-asm (xa-simd-ldq (xa-simd-ldq (xa-simd-ldq (xa-simd-ldq (xa-simd-ldq (xa-simd-ldq (xa-simd-ldq a1
+                       8 4 0) 9 4 8) 10 4 16) 11 4 24) 12 4 32) 13 4 40) 14 4 48) (xor-rr 15 15)))
+         (a3 (xa-p384-red-step (xa-p384-red-step (xa-p384-red-step (xa-p384-red-step (xa-p384-red-step (xa-p384-red-step a2
+               8 9 10 11 12 13 14 15 56) 9 10 11 12 13 14 15 8 64) 10 11 12 13 14 15 8 9 72)
+               11 12 13 14 15 8 9 10 80) 12 13 14 15 8 9 10 11 88) 13 14 15 8 9 10 11 12 -1))
+         (a4 (xa-asm (xa-p384-csub a3 14 15 8 9 10 11 12) (mov-rm 7 4 96)))
+         (a5 (xa-asm (xa-p384-store6 a4 7 14 15 8 9 10 11)
+               (mov-rr 6 7) (mov-rm 0 4 104) (sub-ri 0 1) (mov-mr 4 104 0) (jcc "ne" ".Lp384sq_lp")
+               (pxor-xx 1 1) (movdqu-mx 4 0 1) (movdqu-mx 4 16 1) (movdqu-mx 4 32 1) (movdqu-mx 4 48 1)
+               (movdqu-mx 4 64 1) (movdqu-mx 4 80 1) (movdqu-mx 4 96 1) (movdqu-mx 4 112 1) (add-ri 4 128))))
+    (xa-p384-leaf-exit a5)))
+
+;; Emit `rt_p384_add_hw(rdi = d, rsi = a, rdx = b) -> 1`: canonical 6x64 P-384 modular addition.
+(def- xa-rt-p384-add-onto (acc)
+  (let* ((a0 (xa-asm acc (label "rt_p384_add_hw") (push 3) (push 5) (push 12) (push 13) (push 14) (push 15)))
+         (a1 (xa-simd-ldq (xa-simd-ldq (xa-simd-ldq (xa-simd-ldq (xa-simd-ldq (xa-simd-ldq a0
+               8 6 0) 9 6 8) 10 6 16) 11 6 24) 12 6 32) 13 6 40))
+         (a2 (xa-p384-grp1-i8
+               (xa-simd-adcq-m (xa-simd-adcq-m (xa-simd-adcq-m (xa-simd-adcq-m (xa-simd-adcq-m
+                 (xa-simd-addq-m (xa-asm a1 (xor-rr 14 14)) 8 2 0) 9 2 8) 10 2 16) 11 2 24) 12 2 32) 13 2 40)
+               2 14 0))
+         (a3 (xa-p384-csub a2 8 9 10 11 12 13 14)))
+    (xa-p384-leaf-exit (xa-p384-store6 a3 7 8 9 10 11 12 13))))
+
+;; Emit `rt_p384_sub_hw(rdi = d, rsi = a, rdx = b) -> 1`: canonical 6x64 P-384 modular subtraction.
+(def- xa-rt-p384-sub-onto (acc)
+  (let* ((a0 (xa-asm acc (label "rt_p384_sub_hw") (push 3) (push 5) (push 12) (push 13) (push 14) (push 15)))
+         (a1 (xa-simd-ldq (xa-simd-ldq (xa-simd-ldq (xa-simd-ldq (xa-simd-ldq (xa-simd-ldq a0
+               8 6 0) 9 6 8) 10 6 16) 11 6 24) 12 6 32) 13 6 40))
+         (a2 (xa-asm (xa-p384-sbbq-m (xa-p384-sbbq-m (xa-p384-sbbq-m (xa-p384-sbbq-m (xa-p384-sbbq-m
+                 (xa-p384-subq-m a1 8 2 0) 9 2 8) 10 2 16) 11 2 24) 12 2 32) 13 2 40)
+               (sbb-rr 0 0) (mov-ri 3 4294967295) (and-rr 3 0)
+               (mov-ri 5 -4294967296) (and-rr 5 0) (mov-ri 1 -2) (and-rr 1 0)
+               (add-rr 8 3) (adc-rr 9 5) (adc-rr 10 1) (adc-rr 11 0) (adc-rr 12 0) (adc-rr 13 0))))
+    (xa-p384-leaf-exit (xa-p384-store6 a2 7 8 9 10 11 12 13))))
+
+;; Emit `rt_p384_lookup_hw(rdi = dp, rsi = tp, rdx = k, rcx = e) -> 1`: constant-time AVX2 masked table scan
+;; selecting a 144-byte Jacobian P-384 point (`k` secret, `-1` selects all zeros); caller-saved regs only.
+(def- xa-rt-p384-lookup-onto (acc)
+  (let* ((a0 (xa-asm (xa-simd-vzeroall (xa-asm acc (label "rt_p384_lookup_hw")))
+               (xor-rr 9 9) (cmp-ri 1 0) (jcc "e" ".Lp384lkp_st") (label ".Lp384lkp_lp")
+               (mov-rr 10 9) (xor-rr 10 2) (mov-rr 11 10) (neg-r 11) (or-rr 10 11) (sar-ri 10 63) (not-r 10)))
+         (a1 (xa-simd-vx (xa-simd-vx a0 0 1 1 1 0 110 5 10 -1) 1 1 2 0 0 89 5 5 -1))
+         (a2 (xa-simd-vx (xa-simd-vxm a1 1 1 1 0 5 219 6 6 0 -1) 1 1 1 0 0 235 0 6 -1))
+         (a3 (xa-simd-vx (xa-simd-vxm a2 1 1 1 0 5 219 6 6 32 -1) 1 1 1 0 1 235 1 6 -1))
+         (a4 (xa-simd-vx (xa-simd-vxm a3 1 1 1 0 5 219 6 6 64 -1) 1 1 1 0 2 235 2 6 -1))
+         (a5 (xa-simd-vx (xa-simd-vxm a4 1 1 1 0 5 219 6 6 96 -1) 1 1 1 0 3 235 3 6 -1))
+         (a6 (xa-asm (xa-simd-vx (xa-simd-vxm a5 0 1 1 0 5 219 6 6 128 -1) 0 1 1 0 4 235 4 6 -1)
+               (add-ri 6 144) (add-ri 9 1) (cmp-rr 9 1) (jcc "b" ".Lp384lkp_lp") (label ".Lp384lkp_st")))
+         (a7 (xa-simd-vxm (xa-simd-vy-st (xa-simd-vy-st (xa-simd-vy-st (xa-simd-vy-st a6
+               7 0 0) 7 32 1) 7 64 2) 7 96 3) 0 2 1 0 0 127 4 7 128 -1)))
+    (xa-asm (xa-simd-vzeroall a7)
+      (xor-rr 1 1) (xor-rr 2 2) (xor-rr 6 6) (xor-rr 7 7)
+      (xor-rr 8 8) (xor-rr 9 9) (xor-rr 10 10) (xor-rr 11 11) (mov-ri 0 1) (ret))))
+
+;; Emit the five P-384 BMI2+ADX+AVX2 leaves appended to `xa-rt-ecc-x64-ir`.
+(def xa-rt-p384-x64-ir ()
+  (reverse
+    (xa-rt-p384-lookup-onto
+      (xa-rt-p384-sub-onto
+        (xa-rt-p384-add-onto
+          (xa-rt-p384-sq-onto (xa-rt-p384-mul-onto nil)))))))

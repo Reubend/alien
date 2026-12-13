@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 193 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 195 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -4177,6 +4177,43 @@ function xaBeX64MirInst(ins, vmap, vrepM, target, allCallerClobs) {
   return xaBeX64MirInstOp(ins, opstr, c0, vmap, vrepM, target, allCallerClobs, null);
 }
 
+/** Returns the x86-64 register clobber list for an `l.*` op with decoded constraint mask `con` (shared by MIR lowering and LSR). */
+/** @param {bigint} c2 @param {bigint} con */
+function xaBeX64MirLClobbersCon(opstr, c2, con, rawArgs, allCallerClobs) {
+  const ukind = (con & 7n);
+  if (((c2 === 97n) && al_equal(opstr, "l.alloc"))) {
+    return ["rax", "rcx"];
+  } else if ((((c2 === 97n) && al_equal(opstr, "l.alloc.fill")) ||
+    ((c2 === 115n) && al_equal(opstr, "l.store.wb")) ||
+    ((c2 === 109n) && al_equal(opstr, "l.memset")))) {
+    return allCallerClobs;
+  } else if (((c2 === 105n) && al_equal(opstr, "l.isa"))) {
+    return ["rax", "rcx", "rdx", "flags"];
+  } else if (((c2 === 99n) && al_equal(opstr, "l.cpu.has") && (!al_truthy(xaBeX64CpuHasFlagP(rawArgs))))) {
+    return ["rax", "rcx", "rdx"];
+  } else if (((ukind === 1n) || (con === 16n))) {
+    return ["rax", "rdx"];
+  } else if (((ukind === 2n) &&
+    pairp(tail(rawArgs)) &&
+    (!(al_eq(xaAirVOpTag(head(tail(rawArgs))), sym("imm-i")))))) {
+    return ["rcx"];
+  } else if ((ukind === 3n)) {
+    return ["rax"];
+  } else if ((ukind === 4n)) {
+    return ["rdi", "rsi", "rdx", "rcx"];
+  } else if ((ukind === 5n)) {
+    return ["rax", "rcx", "r11", "rdi", "rsi", "rdx", "r10", "r8", "r9"];
+  } else {
+    return null;
+  }
+}
+
+/** Returns the x86-64 register clobber list for an `l.*` AIR-L instruction (delegates to `xa-be-x64-mir-l-clobbers-con`). */
+/** @param {bigint} c2 */
+function xaBeX64MirLClobbers(opstr, c2, rawArgs, allCallerClobs) {
+  return xaBeX64MirLClobbersCon(opstr, c2, xaBeX64MirLConstraints(opstr, c2), rawArgs, allCallerClobs);
+}
+
 /** Lower an instruction using the opcode already decoded by the MIR block walk. */
 // local
 function xaBeX64MirInstOp(ins, opstr, c0, vmap, vrepM, target, allCallerClobs, nogcFns) {
@@ -4194,14 +4231,10 @@ function xaBeX64MirInstOp(ins, opstr, c0, vmap, vrepM, target, allCallerClobs, n
     const c2 = ((al_len(opstr) > 2n) ? al_at(opstr, 2n) : 0n);
     const allocP = (al_bool((c2 === 97n)) && (al_equal(opstr, "l.alloc") || al_equal(opstr, "l.alloc.fill")));
     const coldAllocP = (al_truthy(allocP) ? al_equal(opstr, "l.alloc") : null);
-    const wbP = (al_bool((c2 === 115n)) && al_equal(opstr, "l.store.wb"));
-    const memsetP = (al_bool((c2 === 109n)) && al_equal(opstr, "l.memset"));
     const flags = (al_truthy(coldAllocP) ? 257n : (al_truthy(allocP) ? 1n : 0n));
     const con = xaBeX64MirLConstraints(opstr, c2);
     const ukind = (con & 7n);
-    const clobbers = (al_truthy(coldAllocP) ? ["rax", "rcx"] : ((al_truthy(allocP) || al_truthy(wbP) || al_truthy(memsetP)) ? allCallerClobs : (((c2 === 105n) && al_equal(opstr, "l.isa")) ? ["rax", "rcx", "rdx", "flags"] : (((c2 === 99n) && al_equal(opstr, "l.cpu.has") && (!al_truthy(xaBeX64CpuHasFlagP(rawArgs)))) ? ["rax", "rcx", "rdx"] : (((ukind === 1n) || (con === 16n)) ? ["rax", "rdx"] : (((ukind === 2n) &&
-      pairp(tail(rawArgs)) &&
-      (!(al_eq(xaAirVOpTag(head(tail(rawArgs))), sym("imm-i"))))) ? ["rcx"] : ((ukind === 3n) ? ["rax"] : ((ukind === 4n) ? ["rdi", "rsi", "rdx", "rcx"] : ((ukind === 5n) ? ["rax", "rcx", "r11", "rdi", "rsi", "rdx", "r10", "r8", "r9"] : null)))))))));
+    const clobbers = xaBeX64MirLClobbersCon(opstr, c2, con, rawArgs, allCallerClobs);
     const uses = (
       (ukind === 0n)
         ? (

@@ -1707,10 +1707,10 @@ func xaYmmName(_ r: Int64) -> String {
     return "ymm" + String(r)
 }
 
-/// Map a condition-code mnemonic string (o/b/e/l/g/...) to its 4-bit x86-64 opcode nibble 0..15.
+/// Map a canonical x86-64 condition-code mnemonic (o/no/b/ae/e/ne/be/a/s/ns/l/ge/le/g) to its 4-bit opcode nibble 0..15; fail closed on any other string.
 func xaCcCode(_ cc: String) -> Int64 {
     if Int64(cc.count) == 0 {
-        return 15
+        fatalError("xa-cc-code: empty condition code")
     } else {
         switch cc[0] {
         case 110:
@@ -1721,13 +1721,13 @@ func xaCcCode(_ cc: String) -> Int64 {
             } else if cc == "ns" {
                 return 9
             } else {
-                return 15
+                fatalError("xa-cc-code: unknown condition code: " + cc)
             }
         case 101:
             if cc == "e" {
                 return 4
             } else {
-                return 15
+                fatalError("xa-cc-code: unknown condition code: " + cc)
             }
         case 108:
             if cc == "l" {
@@ -1735,13 +1735,15 @@ func xaCcCode(_ cc: String) -> Int64 {
             } else if cc == "le" {
                 return 14
             } else {
-                return 15
+                fatalError("xa-cc-code: unknown condition code: " + cc)
             }
         case 103:
-            if cc == "ge" {
+            if cc == "g" {
+                return 15
+            } else if cc == "ge" {
                 return 13
             } else {
-                return 15
+                fatalError("xa-cc-code: unknown condition code: " + cc)
             }
         case 97:
             if cc == "a" {
@@ -1749,7 +1751,7 @@ func xaCcCode(_ cc: String) -> Int64 {
             } else if cc == "ae" {
                 return 3
             } else {
-                return 15
+                fatalError("xa-cc-code: unknown condition code: " + cc)
             }
         case 98:
             if cc == "b" {
@@ -1757,22 +1759,22 @@ func xaCcCode(_ cc: String) -> Int64 {
             } else if cc == "be" {
                 return 6
             } else {
-                return 15
+                fatalError("xa-cc-code: unknown condition code: " + cc)
             }
         case 111:
             if cc == "o" {
                 return 0
             } else {
-                return 15
+                fatalError("xa-cc-code: unknown condition code: " + cc)
             }
         case 115:
             if cc == "s" {
                 return 8
             } else {
-                return 15
+                fatalError("xa-cc-code: unknown condition code: " + cc)
             }
         default:
-            return 15
+            fatalError("xa-cc-code: unknown condition code: " + cc)
         }
     }
 }

@@ -1549,6 +1549,9 @@ function xavAmirRtArityBLo(nm, c5) {
         al_equal(nm, "rt_b_bytes_scan_atom") ||
         al_equal(nm, "rt_b_bytes_find_html_special") ||
         al_equal(nm, "rt_b_bytes_aes128_ecb_block") ||
+        al_equal(nm, "rt_b_bytes_aes256_ecb_block") ||
+        al_equal(nm, "rt_b_bytes_aes128_ecb_decrypt_block") ||
+        al_equal(nm, "rt_b_bytes_aes256_ecb_decrypt_block") ||
         al_equal(nm, "rt_b_bytes_hmac_sha1") ||
         al_equal(nm, "rt_b_bytes_hmac_sha256_mac"))) {
         return 2n;
@@ -1565,6 +1568,8 @@ function xavAmirRtArityBLo(nm, c5) {
         al_equal(nm, "rt_b_bytes_crc32c") ||
         al_equal(nm, "rt_b_bytes_keccak_absorb") ||
         al_equal(nm, "rt_b_bytes_blake2b") ||
+        al_equal(nm, "rt_b_bytes_aes128_cbc_mac") ||
+        al_equal(nm, "rt_b_bytes_aes128_ctr32be") ||
         al_equal(nm, "rt_b_bytes_modexp_ct"))) {
         return 3n;
       } else if ((al_equal(nm, "rt_b_bytes_find_byte_in") ||
@@ -2535,6 +2540,9 @@ function xavAmirRtArity(tgt) {
     al_equal(tgt, "rt_sb_longjmp") ||
     al_equal(tgt, "rt_aead_hw_probe") ||
     al_equal(tgt, "rt_aead_aes128_ecb_hw") ||
+    al_equal(tgt, "rt_aead_aes_ecb_hw") ||
+    al_equal(tgt, "rt_aead_aes128_cbcmac_hw") ||
+    al_equal(tgt, "rt_aead_aes128_ctr_hw") ||
     al_equal(tgt, "rt_aead_aes128_gcm_hw") ||
     al_equal(tgt, "rt_aead_aes256_gcm_hw") ||
     al_equal(tgt, "rt_aead_chacha20_avx2"))) {

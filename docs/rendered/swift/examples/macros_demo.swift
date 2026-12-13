@@ -23,7 +23,7 @@ typealias ParseOut = Any /* Int64 | String */
 typealias JobReq = [AnyHashable: Any] /* record {:kind: String, :path: String, :timeout?: Int64} */
 
 /// Closed union matched exhaustively via nil, (: p T) type patterns, and open record patterns.
-typealias EventPayload = Any /* Int64 | String | JobReq? */
+typealias EventPayload = Any? /* Int64 | String | JobReq? */
 
 /// Strict element type for tagged demo summary rows (zero explicit 'any').
 typealias DemoAtom = Any? /* String | Int | [Int] | (String, ParseOut) */

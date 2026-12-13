@@ -2301,8 +2301,12 @@ template <typename A = AlVal>
     return xa_be_a64_dproc2_word(int64_t{1577082880}, a1, a2, a3);
   } else if (al_equal(xar_case_k, al_sym("v-aese"))) {
     return xa_be_a64_dproc2_word(int64_t{1311262720}, a1, a2, int64_t{0});
+  } else if (al_equal(xar_case_k, al_sym("v-aesd"))) {
+    return xa_be_a64_dproc2_word(int64_t{1311266816}, a1, a2, int64_t{0});
   } else if (al_equal(xar_case_k, al_sym("v-aesmc"))) {
     return xa_be_a64_dproc2_word(int64_t{1311270912}, a1, a2, int64_t{0});
+  } else if (al_equal(xar_case_k, al_sym("v-aesimc"))) {
+    return xa_be_a64_dproc2_word(int64_t{1311275008}, a1, a2, int64_t{0});
   } else if (al_equal(xar_case_k, al_sym("v-pmull"))) {
     return xa_be_a64_dproc2_word(int64_t{249618432}, a1, a2, a3);
   } else if (al_equal(xar_case_k, al_sym("v-pmull2"))) {

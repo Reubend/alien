@@ -1,0 +1,243 @@
+;;; xa_air_opt_lsr.aln -- Induction-variable strength reduction cost analysis & PTW order dump
+;;; Stage-0 compliant compiler module ordered right after src/xa_air_opt_r4.aln in COMPILER_MODULES.
+;;; Split from xa_air_opt_loop.aln / xa_air_opt_r4.aln to respect the 3,000-LOC compiler module cap.
+;;; Provides LSR cold-dominance, x86-64 caller-saved GPR clobber union, exact backward CFG liveness
+;;; for invariant live-through GPR pressure (`xa-air-opt-loop-lsr-*`), and the PTW pass-order parity
+;;; debugging entry (`xa-air-opt-ptw-order-dump`).
+
+;; True when block `b` is tagged `cold` or `pwf-cold`, or is dominated inside the loop (below `h`) by such a block.
+(def xa-air-opt-loop-lsr-cold-dom-p ((b i64) (h i64) blocks idom (fuel i64))
+  (let ((at (xa-air-blk-attrs (vec-ref blocks b))) (p (get idom b)))
+    (cond ((or (xa-air-opt-licm-tag-p at "cold") (xa-air-opt-licm-tag-p at "pwf-cold")) t)
+          ((or (fx= b h) (fx<= fuel 0) (null p) (fx= p b)) nil)
+          (t (xa-air-opt-loop-lsr-cold-dom-p p h blocks idom (fx- fuel 1))))))
+
+;; Block/inst scan rejecting `handler` blocks and `h.catch.enter`/`h.arena.{enter,exit}` ops (disables cold safepoints).
+(def xa-air-opt-loop-lsr-csp-scan (blocks (b i64) (nb i64) (i i64) insts (ni i64))
+  (cond ((fx< i ni) (let ((op (xa-air-opt-licm-opstr (xa-air-inst-op (vec-ref insts i)))))
+          (and (not (or (equal op "h.catch.enter") (equal op "h.arena.enter") (equal op "h.arena.exit")))
+               (xa-air-opt-loop-lsr-csp-scan blocks b nb (fx+ i 1) insts ni))))
+        ((fx>= b nb) t)
+        (t (let* ((blk (vec-ref blocks b)) (is (xa-air-blk-insts blk)))
+             (and (not (xa-air-opt-licm-tag-p (xa-air-blk-attrs blk) "handler"))
+                  (xa-air-opt-loop-lsr-csp-scan blocks (fx+ b 1) nb 0 is (vec-len is)))))))
+
+;; Bit position (bits 0..7) of one x86-64 caller-saved GPR in `rax/rcx/rdx/rsi/rdi/r8/r9/r10`, or 0 for non-GPR/reserved.
+(def- xa-air-opt-loop-lsr-reg-bit (r) -> i64
+  (cond ((equal r "rax") 1) ((equal r "rcx") 2) ((equal r "rdx") 4) ((equal r "rsi") 8)
+        ((equal r "rdi") 16) ((equal r "r8") 32) ((equal r "r9") 64) ((equal r "r10") 128) (t 0)))
+
+;; Union bitmask (0..255) of caller-saved GPRs in register list `rs` (`'all` means all 8 caller-saved GPRs).
+(def- xa-air-opt-loop-lsr-regs-mask (rs (m i64)) -> i64
+  (cond ((eq rs 'all) 255)
+        ((or (null rs) (fx= m 255)) m)
+        (t (xa-air-opt-loop-lsr-regs-mask (cdr rs) (fxor m (xa-air-opt-loop-lsr-reg-bit (car rs)))))))
+
+;; Popcount of an 8-bit caller-saved GPR clobber bitmask (0..8).
+(def- xa-air-opt-loop-lsr-pop8 ((m i64) (acc i64)) -> i64
+  (if (fx= m 0) acc (xa-air-opt-loop-lsr-pop8 (fxand m (fx- m 1)) (fx+ acc 1))))
+
+;; Caller-saved GPR clobber bitmask (0..255) for `ins` derived from x86-64 backend constraints; `csp-here` applies
+;; only in `cold` blocks of CSP-eligible functions.
+(def xa-air-opt-loop-lsr-inst-clob-mask (ins csp-here) -> i64
+  (let* ((op (xa-air-opt-licm-opstr (xa-air-inst-op ins))) (ln (len op))
+         (c0 (if (fx> ln 0) (char-code-at op 0) 0)))
+    (cond
+      ((fx= c0 108)
+       (let ((c2 (if (fx> ln 2) (char-code-at op 2) 0)))
+         (if (and (fx= c2 105) (equal op "l.isa")
+                  (let ((ka (xa-air-v-get-attr (xa-air-inst-attrs ins) "isa")))
+                    (and (pairp ka) (or (equal (cdr ka) "a64-hvc0") (equal (cdr ka) "a64-smc0")))))
+           255
+           (xa-air-opt-loop-lsr-regs-mask (xa-be-x64-mir-l-clobbers op c2 (xa-air-inst-args ins) 'all) 0))))
+      ((fx= c0 118) 0)
+      ((fx= c0 104) (let ((info (xa-air-op-info op))) (if (or (null info) (not (fx= (fxand (nth 5 info) 497) 0))) 255 0)))
+      ((fx= c0 99)
+       (cond
+         ((or (equal op "call.ext") (equal op "call.ext.raw") (equal op "call.clo")) 255)
+         ((equal op "call.rt")
+          (let* ((as (xa-air-inst-args ins)) (nm (xa-air-v-callee-name as)) (na (xa-list-len as)) (nd (xa-list-len (xa-air-inst-dsts ins))))
+            (cond ((and (equal nm "rt_w1d_hash_seed") (fx= na 1) (fx= nd 1)) 0)
+                  ((and (or (equal nm "rt_w1d_in_nursery") (equal nm "rt_w1d_vec_writable")) (fx= na 2) (fx= nd 1)) 128)
+                  ((and csp-here (not (and (stringp nm) (xa-be-x64-rt-nogc-p nm)))
+                        (not (xa-air-opt-l-dp-nogc-call-p op (xa-air-inst-attrs ins)))) 0)
+                  (t 255))))
+         ((and csp-here (or (equal op "call") (equal op "call.u"))) 0)
+         (t 255)))
+      (t 255))))
+
+;; Distinct caller-saved GPR clobber count (0..8) from the union of clobbered registers across `bids`.
+(def xa-air-opt-loop-lsr-clob (bids fn blocks csp (mask i64) (i i64) insts (ni i64) csp-here) -> i64
+  (cond ((fx= mask 255) 8)
+        ((fx< i ni)
+         (xa-air-opt-loop-lsr-clob bids fn blocks csp
+           (fxor mask (xa-air-opt-loop-lsr-inst-clob-mask (vec-ref insts i) csp-here)) (fx+ i 1) insts ni csp-here))
+        ((null bids) (xa-air-opt-loop-lsr-pop8 mask 0))
+        (t (let* ((blk (vec-ref blocks (car bids))) (dc (xa-air-opt-licm-tag-p (xa-air-blk-attrs blk) "cold"))
+                  (fa (xa-air-fn-attrs fn)) (is (xa-air-blk-insts blk))
+                  (csp1 (if (and dc (eq csp 'unk))
+                          (and (not (xa-air-opt-licm-tag-p fa "isr")) (not (xa-air-opt-licm-tag-p fa "acr-preempt"))
+                               (xa-air-opt-loop-lsr-csp-scan blocks 0 (vec-len blocks) 0 nil 0))
+                          csp)))
+             (xa-air-opt-loop-lsr-clob (cdr bids) fn blocks csp1 mask 0 is (vec-len is) (and dc csp1))))))
+
+;; Number of `'gp`-class header parameters in `ps` (excludes FP, SIMD, and `b1`).
+(def xa-air-opt-loop-lsr-hdr-gp (ps (n i64)) -> i64
+  (if (null ps) n (xa-air-opt-loop-lsr-hdr-gp (cdr ps) (if (eq (xa-air-opt-licm-rclass (nth 1 (car ps))) 'gp) (fx+ n 1) n))))
+
+;; Unwraps free copy/re-tag/refine aliases (`l.val.bits`, `l.fix.word`, `l.copy`, `h.refine`) up to 8 hops.
+(def xa-air-opt-loop-lsr-canon-var (vn fx (d i64))
+  (let ((ins (if (fx>= d 8) nil (xa-air-opt-loop-def vn fx))))
+    (if (null ins) vn (let ((op (xa-air-opt-licm-opstr (xa-air-inst-op ins))) (as (xa-air-inst-args ins)))
+      (if (and (pairp as) (xa-air-opt-licm-var-p (car as))
+               (or (equal op "l.val.bits") (equal op "l.fix.word") (equal op "l.copy") (equal op "h.refine")))
+        (xa-air-opt-loop-lsr-canon-var (nth 1 (car as)) fx (fx+ d 1)) vn)))))
+
+;; True when `ins` defines a cheap rematerializable constant that does not permanently pin an invariant GPR.
+(def xa-air-opt-loop-lsr-remat-p (ins)
+  (and (not (null ins)) (let ((op (xa-air-opt-licm-opstr (xa-air-inst-op ins))) (as (xa-air-inst-args ins)))
+    (or (and (equal op "h.const") (pairp as) (pairp (car as)) (let ((tg (car (car as))))
+          (or (eq tg 'imm-nil) (eq tg 'imm-t) (and (eq tg 'imm-i) (numberp (nth 1 (car as))) (>= (nth 1 (car as)) -268435456) (< (nth 1 (car as)) 268435456)))))
+        (and (equal op "l.add") (xa-air-opt-licm-no-vars-p as))))))
+
+;; Collects successor block IDs referenced by `ops` (`blk-ref` and `sw-arm` targets) into `(seen . acc)`.
+(def- xa-air-opt-loop-lsr-succs-ops (ops blkidx seen acc)
+  (if (null ops) (cons seen acc)
+    (let* ((a (car ops))
+           (bn (cond ((and (pairp a) (eq (car a) 'blk-ref)) (nth 1 a))
+                     ((and (pairp a) (eq (car a) 'sw-arm) (pairp (nth 2 a)) (eq (car (nth 2 a)) 'blk-ref)) (nth 1 (nth 2 a)))
+                     (t nil)))
+           (tid (if (null bn) nil (get blkidx bn))))
+      (if (and (numberp tid) (not (has seen tid)))
+        (xa-air-opt-loop-lsr-succs-ops (cdr ops) blkidx (put seen tid t) (cons tid acc))
+        (xa-air-opt-loop-lsr-succs-ops (cdr ops) blkidx seen acc)))))
+
+;; Collects all CFG successor IDs of block `blk` (both terminator targets and abnormal instruction `blk-ref` targets).
+(def- xa-air-opt-loop-lsr-blk-succs (blk blkidx (i i64) (insts vec) (ni i64) seen acc)
+  (if (fx< i ni)
+    (let ((r (xa-air-opt-loop-lsr-succs-ops (xa-air-inst-args (vec-ref insts i)) blkidx seen acc)))
+      (xa-air-opt-loop-lsr-blk-succs blk blkidx (fx+ i 1) insts ni (car r) (cdr r)))
+    (let ((tm (xa-air-blk-term blk)))
+      (if (null tm) acc (cdr (xa-air-opt-loop-lsr-succs-ops (xa-air-term-args tm) blkidx seen acc))))))
+
+;; Prepends unvisited successors `ss` to `wl` and marks them in `reach`, returning `(wl . reach)`.
+(def- xa-air-opt-loop-lsr-add-unseen (ss wl reach)
+  (cond ((null ss) (cons wl reach))
+        ((has reach (car ss)) (xa-air-opt-loop-lsr-add-unseen (cdr ss) wl reach))
+        (t (xa-air-opt-loop-lsr-add-unseen (cdr ss) (cons (car ss) wl) (put reach (car ss) t)))))
+
+;; Collects blocks reachable from header `h` up to `cap`, returning `(reach . succ-m)` or nil on cap overflow.
+(def- xa-air-opt-loop-lsr-reach (wl blocks blkidx reach succ-m (cap i64))
+  (cond ((fx> (map-len reach) cap) nil)
+        ((null wl) (cons reach succ-m))
+        (t (let* ((b (car wl)) (blk (vec-ref blocks b)) (is (xa-air-blk-insts blk))
+                  (ss (xa-air-opt-loop-lsr-blk-succs blk blkidx 0 is (vec-len is) (map) nil))
+                  (pr (xa-air-opt-loop-lsr-add-unseen ss (cdr wl) reach)))
+             (xa-air-opt-loop-lsr-reach (car pr) blocks blkidx (cdr pr) (put succ-m b ss) cap)))))
+
+;; Filters `rpo` to blocks in `reach`, reversing into reverse-RPO order.
+(def- xa-air-opt-loop-lsr-rev-reach (rpo reach acc)
+  (cond ((null rpo) acc)
+        ((has reach (car rpo)) (xa-air-opt-loop-lsr-rev-reach (cdr rpo) reach (cons (car rpo) acc)))
+        (t (xa-air-opt-loop-lsr-rev-reach (cdr rpo) reach acc))))
+
+;; Records upward-exposed `'var` reads from `ops` (including `blk-ref`/`sw-arm` edge args) not in `defs`.
+(def- xa-air-opt-loop-lsr-ops-uses (ops defs uses)
+  (if (null ops) uses
+    (let ((a (car ops)))
+      (cond
+        ((xa-air-opt-licm-var-p a)
+         (let ((vn (nth 1 a)))
+           (xa-air-opt-loop-lsr-ops-uses (cdr ops) defs (if (or (has defs vn) (has uses vn)) uses (put uses vn t)))))
+        ((and (pairp a) (eq (car a) 'blk-ref))
+         (xa-air-opt-loop-lsr-ops-uses (xa-append-fast (nth 2 a) (cdr ops)) defs uses))
+        ((and (pairp a) (eq (car a) 'sw-arm) (pairp (nth 2 a)) (eq (car (nth 2 a)) 'blk-ref))
+         (xa-air-opt-loop-lsr-ops-uses (xa-append-fast (nth 2 (nth 2 a)) (cdr ops)) defs uses))
+        (t (xa-air-opt-loop-lsr-ops-uses (cdr ops) defs uses))))))
+
+;; Scans `insts[i..ni)` forward, recording upward-exposed reads in `uses` and definitions in `defs`.
+(def- xa-air-opt-loop-lsr-blk-ud ((insts vec) (i i64) (ni i64) uses defs)
+  (if (fx>= i ni) (cons uses defs)
+    (let* ((ins (vec-ref insts i))
+           (u1 (xa-air-opt-loop-lsr-ops-uses (xa-air-inst-args ins) defs uses))
+           (d1 (xa-air-opt-licm-name-set (xa-air-opt-licm-dst-list (xa-air-inst-dsts ins) nil) defs)))
+      (xa-air-opt-loop-lsr-blk-ud insts (fx+ i 1) ni u1 d1))))
+
+;; Builds `(uses . defs)` map for every block in `rbids` (params in `defs`, terminator/exit edge args in `uses`).
+(def- xa-air-opt-loop-lsr-ud-map (rbids blocks acc)
+  (if (null rbids) acc
+    (let* ((b (car rbids)) (blk (vec-ref blocks b)) (is (xa-air-blk-insts blk)) (tm (xa-air-blk-term blk))
+           (pd (xa-air-opt-licm-name-set (xa-air-opt-licm-dst-list (xa-air-blk-params blk) nil) (map)))
+           (ud (xa-air-opt-loop-lsr-blk-ud is 0 (vec-len is) (map) pd))
+           (u2 (if (null tm) (car ud) (xa-air-opt-loop-lsr-ops-uses (xa-air-term-args tm) (cdr ud) (car ud)))))
+      (xa-air-opt-loop-lsr-ud-map (cdr rbids) blocks (put acc b (cons u2 (cdr ud)))))))
+
+;; Unions `lin[s] \ defs` for every successor `s` in `ss` into `acc`.
+(def- xa-air-opt-loop-lsr-succs-in (ss lin defs acc)
+  (if (null ss) acc
+    (let ((li (get lin (car ss))))
+      (xa-air-opt-loop-lsr-succs-in (cdr ss) lin defs
+        (if (null li) acc (xa-air-opt-licm-lv-union (map-keys li) li defs acc))))))
+
+;; One backward CFG liveness pass over `rbids`: `lin[b] = uses[b] U ((U_{s in succs[b]} lin[s]) \ defs[b])`.
+(def- xa-air-opt-loop-lsr-live-pass (rbids ud-m succ-m lin chg)
+  (if (null rbids) (cons lin chg)
+    (let* ((b (car rbids)) (ud (get ud-m b)) (old (get lin b))
+           (in1 (xa-air-opt-loop-lsr-succs-in (get succ-m b) lin (cdr ud) (car ud)))
+           (grew (or (null old) (not (fx= (map-len in1) (map-len old))))))
+      (xa-air-opt-loop-lsr-live-pass (cdr rbids) ud-m succ-m (put lin b in1) (or chg grew)))))
+
+;; Iterates backward CFG liveness to a fixpoint over `rbids` (returns nil if cap `lim` is exceeded).
+(def- xa-air-opt-loop-lsr-live-fix (rbids ud-m succ-m lin (k i64) (lim i64))
+  (let ((r (xa-air-opt-loop-lsr-live-pass rbids ud-m succ-m lin nil)))
+    (cond ((not (cdr r)) (car r))
+          ((fx>= k lim) nil)
+          (t (xa-air-opt-loop-lsr-live-fix rbids ud-m succ-m (car r) (fx+ k 1) lim)))))
+
+;; Counts distinct canonicalized non-rematerializable `'gp` values in `ks` defined outside loop `lp`.
+(def- xa-air-opt-loop-lsr-count-gp (ks lp fx inv) -> i64
+  (if (null ks) (map-len inv)
+    (let* ((u (xa-air-opt-loop-lsr-canon-var (car ks) fx 0)) (vt (vec-ref fx 2))
+           (st (if (and (not (has inv u)) (eq (xa-air-opt-licm-rclass (xa-air-opt-licm-type-of u vt)) 'gp))
+                 (xa-air-opt-licm-site u vt (vec-ref fx 0)) nil))
+           (add (and (pairp st) (not (has (vec-ref lp 1) (nth 0 st))) (not (xa-air-opt-loop-lsr-remat-p (nth 1 st))))))
+      (xa-air-opt-loop-lsr-count-gp (cdr ks) lp fx (if add (put inv u t) inv)))))
+
+;; Counts distinct meaningful `'gp` values live-through loop `lp` (live-in at header `h` via CFG liveness).
+;; Fails closed to 8 if the reachable CFG exceeds the liveness budget.
+(def xa-air-opt-loop-lsr-inv-gp (lp fx) -> i64
+  (let* ((h (vec-ref lp 0)) (blocks (vec-ref fx 0)) (blkidx (vec-ref fx 1))
+         (rr (xa-air-opt-loop-lsr-reach (list h) blocks blkidx (put (map) h t) (map) 512)))
+    (if (null rr) 8
+      (let* ((rb0 (xa-air-opt-loop-lsr-rev-reach (vec-ref fx 4) (car rr) nil))
+             (rbids (if (fx= (xa-list-len rb0) (map-len (car rr))) rb0 (map-keys (car rr))))
+             (ud-m (xa-air-opt-loop-lsr-ud-map rbids blocks (map)))
+             (lin (xa-air-opt-loop-lsr-live-fix rbids ud-m (cdr rr) (map) 0 32)))
+        (if (null lin) 8
+          (let ((lh (get lin h)))
+            (if (null lh) 0 (xa-air-opt-loop-lsr-count-gp (map-keys lh) lp fx (map)))))))))
+
+;; Applies `xa-air-m4b-opt-l-fn-pre` to each function in `fns` (used by `xa-air-opt-ptw-order-dump`).
+(def- xa-air-opt-r4-m4b-pre-loop (fns acc)
+  (if (null fns) (reverse acc) (xa-air-opt-r4-m4b-pre-loop (cdr fns) (cons (xa-air-m4b-opt-l-fn-pre (car fns)) acc))))
+
+;; Applies `xa-air-m4b-opt-l-fn-post-ro` to each function in `fns` (used by `xa-air-opt-ptw-order-dump`).
+(def- xa-air-opt-r4-m4b-post-loop (fns ro-fns acc)
+  (if (null fns) (reverse acc) (xa-air-opt-r4-m4b-post-loop (cdr fns) ro-fns (cons (xa-air-m4b-opt-l-fn-post-ro (car fns) ro-fns) acc))))
+
+;; Debugging entry (`alien-compiler --call xa-air-opt-ptw-order-dump --file-arg f.air`): dumps `(std-pre m4b-pre std-post m4b-post)`
+;; printed AIR-L strings to verify shift-factoring pass order and parity across both the standard and M4b pipelines.
+(def xa-air-opt-ptw-order-dump (src)
+  (let ((pr (xa-air-parse-str src)))
+    (if (xa-air-err-p pr) (cdr pr)
+      (let* ((m (cdr pr)) (nm (xa-air-mod-name m)) (md (xa-air-mod-data m)) (at (xa-air-mod-attrs m))
+             (fns0 (xa-air-opt-kd-mod-pass (xa-air-mod-funcs m) md))
+             (sp (xa-air-opt-l-fns-pre-loop fns0 nil))
+             (mp (xa-air-opt-r4-m4b-pre-loop fns0 nil))
+             (so (xa-air-ptw-post-fns-data (xa-air-ptw-mod-pass-safe sp md) md))
+             (m0 (xa-air-ipa-svnm-promote-x64 (xa-air-opt-l-inline-ro-loop-fns (xa-air-ipa-len-range-l-mod (xa-air-ptw-mod-pass-safe mp md) md))))
+             (mo (xa-air-opt-r2-post-mod (xa-air-opt-l-inline-straight-mod (xa-air-opt-r4-m4b-post-loop m0 (xa-air-pwf-ro-fns m0 (map)) nil)))))
+        (list (xa-air-print-mod (xa-air-mk-mod nm md sp at))
+              (xa-air-print-mod (xa-air-mk-mod nm md mp at))
+              (xa-air-print-mod (xa-air-mk-mod nm md so at))
+              (xa-air-print-mod (xa-air-mk-mod nm md mo at)))))))

@@ -4862,8 +4862,8 @@ xa_air_ptw_apply_fns(Fns, Twins, Conv, RoFns, Retp, Acc, Extra) ->
             end
     end.
 
-%% Re-optimize writable-check twins before factoring shifts so loop strength reduction sees the original form.
-%% Other loop-enabled functions need only the final shift factoring pass here.
+%% Re-optimize writable-check twins before factoring shifts so twin LSR sees unfactored AIR, then run `-O2` post once.
+%% Other loop-enabled functions factor shifts once here and run post-factoring cleanup when the IR changed.
 % local
 xa_air_opt_l_pwf_reopt(Fn) ->
     Nm = xa_air_fn_name(Fn),
@@ -4889,7 +4889,11 @@ xa_air_opt_l_pwf_reopt(Fn) ->
         end,
         xa_air_opt_l_o2_post(F4);
         false -> case al_truthy(xa_air_opt_loop_enabled_p(Fn)) of
-            true -> xa_air_opt_l_shl_factor_fn(Fn);
+            true -> R = xa_air_opt_l_shl_factor_fn(Fn),
+            case (R =:= Fn) of
+                true -> Fn;
+                false -> xa_air_opt_l_demanded_mask_fn(xa_air_opt_l_idx_disp_fn(xa_air_opt_l_ovf_cse_fn(R)))
+            end;
             false -> Fn
         end
     end.

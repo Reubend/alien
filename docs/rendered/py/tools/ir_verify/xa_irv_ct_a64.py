@@ -107,7 +107,7 @@ def xca_cc(cc: str) -> str:
     elif al_equal(cc, "gt"):
         return "g"
     else:
-        return xcb_cc(cc)
+        return cc
 
 # Decide AArch64 condition cc from the current flags source: 1 always, 0 never, -1 data dependent.
 def xca_decide(cc: str, src) -> int:
@@ -1071,7 +1071,13 @@ def xca_step_mem(c: XaiCfgMap, st, ins, idx: int):
         disp = (0 if al_truthy(reg_p) else (0 if al_truthy(acq) else nth(3, ins)))
         load_p = xav_str_starts_with_p(s, "ld")
         if al_truthy(load_p):
-            return xca_ld(c, st, idx, xca_rt_key(rt, vec_p), b, ix, sc, disp, w, nth(1, sh), xcb_fresh(idx))
+            jtlbl = (
+                xcb_jtbl_load_lbl(c, st, b, ix)
+                if (al_eq(op, sym("ldr-rx")) and al_num_eq(sc, 8) and (ix >= 0) and (not al_num_eq(rt, 31)))
+                else None
+            )
+            c2, st2, ctl, tgt = xca_ld(c, st, idx, xca_rt_key(rt, vec_p), b, ix, sc, disp, w, nth(1, sh), xcb_fresh(idx))
+            return (c2, (st2 if (jtlbl is None) else xcb_mark_jtt(st2, rt, jtlbl)), ctl, tgt)
         else:
             return xca_st(c, st, idx, b, ix, sc, disp, w, xca_st_val(st, rt, vec_p))
 
@@ -1170,7 +1176,12 @@ def xca_step_adr(c: XaiCfgMap, st, ins, idx: int):
         code_p = al_or(xav_a64_local_lbl_p(lbl), lambda: al_bool((not stringp(lbl))))
         p = (xct_pub() if al_truthy(code_p) else xct_ptr_av(("g:" + str(lbl)), "obj"))
         if al_eq(op, sym("adr-lbl")):
-            return (c, xca_wz(st, r1, p, xcb_fresh(idx)), 0, None)
+            st1 = xca_wz(st, r1, p, xcb_fresh(idx))
+            return (c, (
+                xcb_mark_jtb(st1, r1, lbl)
+                if ((not al_num_eq(r1, 31)) and al_truthy(xcb_fn_has_jtbl_p(c, lbl)))
+                else st1
+            ), 0, None)
         elif al_eq(op, sym("adr-lbl-add")):
             return (c, xca_wz(st, r1, xct_addsub(p, xct_const(nth(3, ins)), None), xcb_fresh(idx)), 0, None)
         elif al_eq(op, sym("adr-ldr-x")):
@@ -1705,7 +1716,12 @@ def xca_step_jmp(c: XaiCfgMap, st, ins, idx: int):
         elif al_eq(op, sym("blr")):
             return (xct_viol(c, (xcb_where(c, idx) + ": indirect blr (unaudited control transfer, fail closed)")), st, 3, None)
         else:
-            js = xcb_jtbl_idxs(c)
+            tlbl = xcb_jtt_of(st, nth(1, ins))
+            js = (
+                None
+                if ((tlbl is None) or al_truthy(c.get("unkwr")) or (("g:" + tlbl) in c.get("store")))
+                else xcb_jtbl_idxs_for(c, tlbl)
+            )
             if (al_eq(js, sym("bad")) or (js is None)):
                 return (xct_viol(c, (xcb_where(c, idx) + ": indirect br without audited jump table (fail closed)")), st, 3, None)
             else:
@@ -1728,6 +1744,11 @@ def xca_step_op(c: XaiCfgMap, st, ins, idx: int):
     op = (head(ins) if (xav_list_len(ins) >= 1) else None)
     if (not symbolp(op)):
         return (xct_viol(c, (xcb_where(c, idx) + ": malformed AArch64 MIR instruction")), st, 3, None)
+    elif al_eq(op, sym("align32")):
+        if (al_num_eq(idx, 0) and al_num_eq(xav_list_len(ins), 1)):
+            return (c, st, 0, None)
+        else:
+            return (xct_viol(c, (xcb_where(c, idx) + ": invalid AArch64 align32 placement or arity (fail closed)")), st, 3, None)
     elif al_truthy(xca_nop_p(op)):
         return (c, st, 0, None)
     elif al_truthy(xca_alu_op_p(op)):
@@ -1767,10 +1788,10 @@ def xca_step_op(c: XaiCfgMap, st, ins, idx: int):
     else:
         return (xct_viol(c, (xcb_where(c, idx) + ": unmodeled AArch64 MIR opcode " + str(op) + " (fail closed)")), st, 3, None)
 
-# Barriers, hints and labels: no data or control effect on the taint state.
+# Barriers, hints, entry alignment and labels: no data or control effect on the taint state.
 def xca_nop_p(op) -> bool:
     __xar_case_k = op
-    if al_equal(__xar_case_k, sym("lbl")) or al_equal(__xar_case_k, sym("nop")) or al_equal(__xar_case_k, sym("dmb-ish")) or al_equal(__xar_case_k, sym("dmb-ishld")) or al_equal(__xar_case_k, sym("dmb-oshld")) or al_equal(__xar_case_k, sym("dmb-osh")) or al_equal(__xar_case_k, sym("dsb-ish")) or al_equal(__xar_case_k, sym("dsb-sy")) or al_equal(__xar_case_k, sym("isb")) or al_equal(__xar_case_k, sym("yield")) or al_equal(__xar_case_k, sym("clrex")):
+    if al_equal(__xar_case_k, sym("lbl")) or al_equal(__xar_case_k, sym("nop")) or al_equal(__xar_case_k, sym("align32")) or al_equal(__xar_case_k, sym("dmb-ish")) or al_equal(__xar_case_k, sym("dmb-ishld")) or al_equal(__xar_case_k, sym("dmb-oshld")) or al_equal(__xar_case_k, sym("dmb-osh")) or al_equal(__xar_case_k, sym("dsb-ish")) or al_equal(__xar_case_k, sym("dsb-sy")) or al_equal(__xar_case_k, sym("isb")) or al_equal(__xar_case_k, sym("yield")) or al_equal(__xar_case_k, sym("clrex")):
         return True
     else:
         return None
@@ -1823,14 +1844,14 @@ def xca_simd_op_p(op) -> bool:
     )
 
 # Entry register file: integer arguments in x0..x7 and FP arguments in v0..v7 (keys 32..39) according to AIR-L
-# parameter types (positional GPRs when ps is nil); x28 is TC, x27 is pinned heap, sp at offset 0, flags public,
-# "tcself" ([x28, #0] holds the TCB address, xcb-tc-self-av) and an empty "sbfree" set (xcb-rt-consume).
+# parameter types (positional GPRs when ps is nil); x28 is TC, x27 is pinned heap, sp at offset 0, caller-owned
+# NZCV flags start secret/undefined, "tcself" ([x28, #0] holds the TCB address) and an empty "sbfree" set.
 def xca_entry_state(avs: list[Any], ps):
     regs = xca_entry_pub_loop(0, {})
     regs2 = xcb_bind_typed_args(regs, [0, 1, 2, 3, 4, 5, 6, 7], [32, 33, 34, 35, 36, 37, 38, 39], ps, avs)
     return [
         map_put(map_put(map_put(map_put(map_put(regs2, 27, xct_hp_entry_av()), 28, xca_tc_av()), 31, xct_mk(None, 0, 0, None, None, None, 0)), "tcself", xca_tc_av()), "sbfree", xcb_sbfree0()),
-        [None, None, None],
+        [True, None, None],
         {},
         {}
     ]

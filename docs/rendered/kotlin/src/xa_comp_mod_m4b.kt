@@ -5212,26 +5212,19 @@ fun xaAirM4bOptLFnPostRo(fn: Any?, roFns: Any?): Any? {
         val nb = if (vecp(blks)) blks.size else 0L
         val probeP = (nb >= 4L && (xaAirPwfAnyProbeP(blks, 0L, nb)) != null)
         val cyc = if (loopP != null && !(probeP != null)) xaAirM4bBlksHasCycleP(blks, xaAirFnBlkidx(fn)) else true
-        val q1 = run {
+        val q0 = if (probeP != null) xaAirOptPwfFnRo(fn, roFns) else fn
+        val q1a = run {
             when {
-                probeP != null -> {
-                    val r = xaAirOptPwfFnRo(fn, roFns)
-                    if (loopP != null) {
-                        xaAirOptLShlFactorFn(r)
-                    } else {
-                        r
-                    }
-                }
                 !(loopP != null) -> {
-                    fn
+                    q0
                 }
-                cyc != null -> {
-                    xaAirOptLShlFactorFn(fn)
+                (probeP != null || cyc != null) -> {
+                    xaAirOptLShlFactorFn(q0)
                 }
                 else -> {
-                    val fb0 = xaAirOptLShlFactorCore(fn)
+                    val fb0 = xaAirOptLShlFactorCore(q0)
                     val fb1 = xaAirOptLColdSinkFn(fb0)
-                    if (fb0 == fn && fb1 == fb0) {
+                    if (fb0 == q0 && fb1 == fb0) {
                         fb1
                     } else {
                         xaAirOptLShlFactorCore(fb1)
@@ -5239,6 +5232,7 @@ fun xaAirM4bOptLFnPostRo(fn: Any?, roFns: Any?): Any? {
                 }
             }
         }
+        val q1 = if (!(loopP != null) || q1a == q0) q1a else xaAirOptLDemandedMaskFn(xaAirOptLIdxDispFn(xaAirOptLOvfCseFn(q1a)))
         if (!(loopP != null)) {
             val q5 = xaAirOptBrSelectFn(xaAirOptSbBatchFn(q1))
             if (xaAirWproofCallsOf(q5) == null) {

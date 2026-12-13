@@ -447,11 +447,11 @@ function xaAirRtW1dSivDrivers() {
   return [
     [
       sym("routine"),
-      "rt_w1d_aes256_gcm_siv_sw",
+      "rt_w1d_aes256_gcm_siv_sw_inner",
       [[sym("ctx"), sym("ptr")]],
       sym("->"),
       [sym("i64")],
-      [sym("attrs"), sym("noguard")],
+      [sym("attrs"), sym("noguard"), sym("noinline")],
       [
         sym("let*"),
         [
@@ -596,6 +596,20 @@ function xaAirRtW1dSivDrivers() {
         [sym("call-void"), "rt_w1d_aead_zero_buf", sym("h"), 16n],
         [sym("call-void"), "rt_w1d_aead_zero_buf", sym("ctr"), 16n],
         [sym("call-void"), "rt_w1d_aead_zero_buf", sym("etag"), 16n],
+        [sym("ret"), sym("ok")]
+      ]
+    ],
+    [
+      sym("routine"),
+      "rt_w1d_aes256_gcm_siv_sw",
+      [[sym("ctx"), sym("ptr")]],
+      sym("->"),
+      [sym("i64")],
+      [sym("attrs"), sym("noguard")],
+      [
+        sym("let"),
+        [[sym("ok"), sym("i64"), [sym("call"), "rt_w1d_aes256_gcm_siv_sw_inner", sym("ctx")]]],
+        [sym("call-void"), "rt_w1d_aes_scrub_stack"],
         [sym("ret"), sym("ok")]
       ]
     ],
@@ -5153,11 +5167,9 @@ function xaAirRtW1dSslotKdf() {
                 [sym("call"), "rt_aead_aes128_ecb_hw", [sym("ptr->i64"), sym("ctx")]]
               ],
               [
-                sym("let"),
-                [[sym("rk"), sym("ptr"), [sym("alloca"), 176n]]],
-                [sym("call-void"), "rt_w1d_aes128_expand_sw", sym("kp"), sym("rk")],
-                [sym("call-void"), "rt_w1d_aes_enc_sw", sym("rk"), 10n, sym("bp"), sym("op")],
-                [sym("call-void"), "rt_w1d_aead_zero_buf", sym("rk"), 176n]
+                sym("progn"),
+                [sym("call-void"), "rt_w1d_aes_ecb_enc_sw_run", sym("kp"), 10n, sym("bp"), sym("op")],
+                [sym("call-void"), "rt_w1d_aes_scrub_stack"]
               ]
             ],
             [

@@ -246,7 +246,7 @@ func xcaCc(cc string) string {
 	} else if alEqual(cc, "gt") {
 		return "g"
 	} else {
-		return xcbCc(cc)
+		return cc
 	}
 }
 
@@ -1453,7 +1453,9 @@ func xcaStepMem(c XaiCfgMap, st any, ins any, idx int64) (any, any, any, any) {
 		}()
 		loadP := xavStrStartsWithP(s, "ld")
 		if alTruthy(loadP) {
-			return xcaLd(c, st, idx, xcaRtKey(rt, vecP), b, ix, sc, disp, w, nth(1, sh), xcbFresh(idx))
+			jtlbl := func() any { if (alEq(op, alSym("ldr-rx")) && (sc == 8) && (ix >= 0) && (!(rt == 31))) { return xcbJtblLoadLbl(c, st, b, ix) }; return nil }()
+			c2, st2, ctl, tgt := xcaLd(c, st, idx, xcaRtKey(rt, vecP), b, ix, sc, disp, w, nth(1, sh), xcbFresh(idx))
+			return c2, func() any { if (jtlbl == nil) { return st2 }; return xcbMarkJtt(st2, rt, jtlbl) }(), ctl, tgt
 		} else {
 			return xcaSt(c, st, idx, b, ix, sc, disp, w, xcaStVal(st, rt, vecP))
 		}
@@ -1586,7 +1588,8 @@ func xcaStepAdr(c XaiCfgMap, st any, ins any, idx int64) (any, any, any, any) {
 		codeP := alOr(xavA64LocalLblP(lbl), func() any { return (!stringp(lbl)) })
 		p := func() any { if alTruthy(codeP) { return xctPub() }; return xctPtrAv(alCat("g:", alStr(lbl)), "obj") }()
 		if alEq(op, alSym("adr-lbl")) {
-			return c, xcaWz(st, r1, p, xcbFresh(idx)), 0, nil
+			st1 := xcaWz(st, r1, p, xcbFresh(idx))
+			return c, func() any { if ((!(r1 == 31)) && alTruthy(xcbFnHasJtblP(c, lbl))) { return xcbMarkJtb(st1, r1, lbl) }; return st1 }(), 0, nil
 		} else if alEq(op, alSym("adr-lbl-add")) {
 			return c, xcaWz(st, r1, xctAddsub(p, xctConst(nth(3, ins)), nil), xcbFresh(idx)), 0, nil
 		} else if alEq(op, alSym("adr-ldr-x")) {
@@ -2305,7 +2308,8 @@ func xcaStepJmp(c XaiCfgMap, st any, ins any, idx int64) any {
 		} else if alEq(op, alSym("blr")) {
 			return alValues(xctViol(c, alCat(xcbWhere(c, idx), ": indirect blr (unaudited control transfer, fail closed)")), st, 3, nil)
 		} else {
-			js := xcbJtblIdxs(c)
+			tlbl := xcbJttOf(st, nth(1, ins))
+			js := func() any { if ((tlbl == nil) || alTruthy(alGet(c, "unkwr")) || alHas(alGet(c, "store"), alCat("g:", tlbl))) { return nil }; return xcbJtblIdxsFor(c, tlbl) }()
 			if (alEq(js, alSym("bad")) || (js == nil)) {
 				return alValues(xctViol(c, alCat(xcbWhere(c, idx), ": indirect br without audited jump table (fail closed)")), st, 3, nil)
 			} else {
@@ -2340,6 +2344,15 @@ func xcaStepOp(c XaiCfgMap, st any, ins any, idx int64) any {
 	op := func() any { if (xavListLen(ins) >= 1) { return alHead(ins) }; return nil }()
 	if (!symbolp(op)) {
 		return alValues(xctViol(c, alCat(xcbWhere(c, idx), ": malformed AArch64 MIR instruction")), st, 3, nil)
+	} else if alEq(op, alSym("align32")) {
+		if ((idx == 0) && (xavListLen(ins) == 1)) {
+			return alValues(c, st, 0, nil)
+		} else {
+			return alValues(xctViol(
+				c,
+				alCat(xcbWhere(c, idx), ": invalid AArch64 align32 placement or arity (fail closed)"),
+			), st, 3, nil)
+		}
 	} else if alTruthy(xcaNopP(op)) {
 		return alValues(c, st, 0, nil)
 	} else if alTruthy(xcaAluOpP(op)) {
@@ -2448,11 +2461,11 @@ func xcaStepOp(c XaiCfgMap, st any, ins any, idx int64) any {
 	}
 }
 
-// Barriers, hints and labels: no data or control effect on the taint state.
+// Barriers, hints, entry alignment and labels: no data or control effect on the taint state.
 func xcaNopP(op any) bool {
 	__xar_case_k := op
 	switch __xar_case_k {
-	case alSym("lbl"), alSym("nop"), alSym("dmb-ish"), alSym("dmb-ishld"), alSym("dmb-oshld"), alSym("dmb-osh"), alSym("dsb-ish"), alSym("dsb-sy"), alSym("isb"), alSym("yield"), alSym("clrex"):
+	case alSym("lbl"), alSym("nop"), alSym("align32"), alSym("dmb-ish"), alSym("dmb-ishld"), alSym("dmb-oshld"), alSym("dmb-osh"), alSym("dsb-ish"), alSym("dsb-sy"), alSym("isb"), alSym("yield"), alSym("clrex"):
 		return true
 	default:
 		return nil
@@ -2529,8 +2542,8 @@ func xcaSimdOpP(op any) bool {
 }
 
 // Entry register file: integer arguments in x0..x7 and FP arguments in v0..v7 (keys 32..39) according to AIR-L
-// parameter types (positional GPRs when ps is nil); x28 is TC, x27 is pinned heap, sp at offset 0, flags public,
-// "tcself" ([x28, #0] holds the TCB address, xcb-tc-self-av) and an empty "sbfree" set (xcb-rt-consume).
+// parameter types (positional GPRs when ps is nil); x28 is TC, x27 is pinned heap, sp at offset 0, caller-owned
+// NZCV flags start secret/undefined, "tcself" ([x28, #0] holds the TCB address) and an empty "sbfree" set.
 func xcaEntryState(avs []any, ps any) any {
 	regs := xcaEntryPubLoop(0, map[any]any{})
 	regs2 := xcbBindTypedArgs(
@@ -2542,7 +2555,7 @@ func xcaEntryState(avs []any, ps any) any {
 	)
 	return []any{
 		alPut(alPut(alPut(alPut(alPut(regs2, 27, xctHpEntryAv()), 28, xcaTcAv()), 31, xctMk(nil, 0, 0, nil, nil, nil, 0)), "tcself", xcaTcAv()), "sbfree", xcbSbfree0()),
-		[]any{nil, nil, nil},
+		[]any{true, nil, nil},
 		map[any]any{},
 		map[any]any{},
 	}

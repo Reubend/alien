@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 308 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 342 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -552,6 +552,21 @@ func xaSimdAesenc(acc any, dst any, src any) any {
 // local
 func xaSimdAesenclast(acc any, dst any, src any) any {
 	return xaSimdSse38(acc, 221, dst, src)
+}
+
+// local
+func xaSimdAesimc(acc any, dst any, src any) any {
+	return xaSimdSse38(acc, 219, dst, src)
+}
+
+// local
+func xaSimdAesdec(acc any, dst any, src any) any {
+	return xaSimdSse38(acc, 222, dst, src)
+}
+
+// local
+func xaSimdAesdeclast(acc any, dst any, src any) any {
+	return xaSimdSse38(acc, 223, dst, src)
 }
 
 // local
@@ -5426,6 +5441,263 @@ func xaEccLkpC2e8(acc any, j any) any {
 	}
 }
 
+// Expand AES-128 round keys 1..10 from xmm0 into `[rsp + 16..175]`.
+// local
+func xaSimdAes128ExpLp(acc any, rcons any, off any) any {
+	if (rcons == nil) {
+		return acc
+	} else {
+		return xaSimdAes128ExpLp(xaSimdRkStep(acc, 0, 0, alHead(rcons), 255, off), alTail(rcons), (off + 16))
+	}
+}
+
+// Expand 16-byte AES-128 key at `[base + disp]` into `[rsp + 0..175]`.
+// local
+func xaSimdAes128Expand(acc any, base any, disp any) any {
+	return xaSimdAes128ExpLp(
+		xaAsm(acc, movdquXm(0, base, disp), movdquMx(4, 0, 0)),
+		[]any{1, 2, 4, 8, 16, 32, 64, 128, 27, 54},
+		16,
+	)
+}
+
+// Apply `nr` AES encryption rounds to `blk` with round keys at `[rsp + 0..16*nr]`.
+// local
+func xaSimdEnc1NrLp(acc any, blk any, off any, last any) any {
+	if (off == last) {
+		return xaSimdAesenclast(xaAsm(acc, movdquXm(15, 4, last)), blk, 15)
+	} else {
+		return xaSimdEnc1NrLp(xaSimdAesenc(xaAsm(acc, movdquXm(15, 4, off)), blk, 15), blk, (off + 16), last)
+	}
+}
+
+// Encrypt 1 block in `blk` with `nr` rounds (10 or 14) using round keys at `[rsp + 0..]`.
+// local
+func xaSimdEnc1Nr(acc any, blk any, nr any) any {
+	return xaSimdEnc1NrLp(xaAsm(acc, movdquXm(15, 4, 0), pxorXx(blk, 15)), blk, 16, (nr * 16))
+}
+
+// Apply `nr` AES decryption rounds to `blk` using forward round keys at `[rsp + 0..16*nr]` via on-the-fly `aesimc`.
+// local
+func xaSimdDec1NrLp(acc any, blk any, off any) any {
+	if (off == 0) {
+		return xaSimdAesdeclast(xaAsm(acc, movdquXm(15, 4, 0)), blk, 15)
+	} else {
+		return xaSimdDec1NrLp(
+			xaSimdAesdec(xaSimdAesimc(xaAsm(acc, movdquXm(15, 4, off)), 15, 15), blk, 15),
+			blk,
+			(off - 16),
+		)
+	}
+}
+
+// Decrypt 1 block in `blk` with `nr` rounds (10 or 14) using forward round keys at `[rsp + 0..]`.
+// local
+func xaSimdDec1Nr(acc any, blk any, nr any) any {
+	top := (nr * 16)
+	return xaSimdDec1NrLp(xaAsm(acc, movdquXm(15, 4, top), pxorXx(blk, 15)), blk, (top - 16))
+}
+
+// Apply `nr` AES encryption rounds to 4 blocks in `xmm0..xmm3` with round keys at `[rsp + 0..16*nr]`.
+// local
+func xaSimdEnc4NrLp(acc any, off any, last any) any {
+	if (off == last) {
+		a0 := xaAsm(acc, movdquXm(15, 4, last))
+		a1 := xaSimdAesenclast(xaSimdAesenclast(a0, 0, 15), 1, 15)
+		return xaSimdAesenclast(xaSimdAesenclast(a1, 2, 15), 3, 15)
+	} else {
+		a0 := xaAsm(acc, movdquXm(15, 4, off))
+		a1 := xaSimdAesenc(xaSimdAesenc(a0, 0, 15), 1, 15)
+		return xaSimdEnc4NrLp(xaSimdAesenc(xaSimdAesenc(a1, 2, 15), 3, 15), (off + 16), last)
+	}
+}
+
+// Encrypt 4 blocks in `xmm0..xmm3` with `nr` rounds using round keys at `[rsp + 0..]`.
+// local
+func xaSimdEnc4Nr(acc any, nr any) any {
+	return xaSimdEnc4NrLp(
+		xaAsm(acc, movdquXm(15, 4, 0), pxorXx(0, 15), pxorXx(1, 15), pxorXx(2, 15), pxorXx(3, 15)),
+		16,
+		(nr * 16),
+	)
+}
+
+// Emit `rt_aead_aes_ecb_hw(rdi = ctx {key, in, out, nr, is_dec}) -> 0` (AES-128/256 ECB enc/dec, full wipe).
+// local
+func xaRtAeadAesEcbOnto(acc any) any {
+	a0 := xaAsm(
+		acc,
+		label("rt_aead_aes_ecb_hw"),
+		subRi(4, 248),
+		movRr(8, 7),
+		movRm(6, 8, 0),
+		movRm(0, 8, 24),
+		movRm(1, 8, 32),
+		cmpRi(0, 14),
+		jcc("e", ".Laecb_256"),
+	)
+	a1 := xaAsm(
+		xaSimdAes128Expand(a0, 6, 0),
+		movRm(2, 8, 8),
+		movdquXm(3, 2, 0),
+		cmpRi(1, 0),
+		jcc("ne", ".Laecb_128d"),
+	)
+	a2 := xaAsm(xaSimdEnc1Nr(a1, 3, 10), jmp(".Laecb_st"), label(".Laecb_128d"))
+	a3 := xaAsm(xaSimdDec1Nr(a2, 3, 10), jmp(".Laecb_st"), label(".Laecb_256"))
+	a4 := xaAsm(
+		xaSimdAes256Expand(a3, 6, 0),
+		movRm(2, 8, 8),
+		movdquXm(3, 2, 0),
+		cmpRi(1, 0),
+		jcc("ne", ".Laecb_256d"),
+	)
+	a5 := xaAsm(xaSimdEnc1Nr(a4, 3, 14), jmp(".Laecb_st"), label(".Laecb_256d"))
+	a6 := xaAsm(
+		xaSimdDec1Nr(a5, 3, 14),
+		label(".Laecb_st"),
+		movRm(2, 8, 16),
+		movdquMx(2, 0, 3),
+		pxorXx(1, 1),
+	)
+	return xaAsm(xaSimdZeroXmms(xaSimdWipe16(a6, 0, 15), 0), addRi(4, 248), xorRr(0, 0), ret())
+}
+
+// Emit `rt_aead_aes128_cbcmac_hw(rdi = ctx {key, iv, in, nblocks, out}) -> 0` (1 key expansion, full wipe).
+// local
+func xaRtAeadAes128CbcmacOnto(acc any) any {
+	a0 := xaAsm(acc, label("rt_aead_aes128_cbcmac_hw"), subRi(4, 184), movRr(8, 7), movRm(6, 8, 0))
+	a1 := xaAsm(
+		xaSimdAes128Expand(a0, 6, 0),
+		movRm(2, 8, 8),
+		movdquXm(3, 2, 0),
+		movRm(6, 8, 16),
+		movRm(1, 8, 24),
+		label(".Lacm_lp"),
+		cmpRi(1, 0),
+		jcc("e", ".Lacm_dn"),
+		movdquXm(4, 6, 0),
+		pxorXx(3, 4),
+	)
+	a2 := xaAsm(
+		xaSimdEnc1Nr(a1, 3, 10),
+		addRi(6, 16),
+		subRi(1, 1),
+		jmp(".Lacm_lp"),
+		label(".Lacm_dn"),
+		movRm(2, 8, 32),
+		movdquMx(2, 0, 3),
+		pxorXx(1, 1),
+	)
+	return xaAsm(xaSimdZeroXmms(xaSimdWipe16(a2, 0, 11), 0), addRi(4, 184), xorRr(0, 0), ret())
+}
+
+// Emit `rt_aead_aes128_ctr_hw(rdi = ctx {key, iv, in, in_len, out}) -> 0` (4-block pipelined CTR32BE, full wipe).
+// local
+func xaRtAeadAes128CtrOnto(acc any) any {
+	a0 := xaAsm(acc, label("rt_aead_aes128_ctr_hw"), subRi(4, 248), movRr(8, 7), movRm(6, 8, 0))
+	a1 := xaSimdStoreU32s(
+		xaSimdStoreU32s(
+			xaSimdAes128Expand(a0, 6, 0),
+			0,
+			192,
+			[]any{202182159, 134810123, 67438087, 66051},
+		),
+		0,
+		208,
+		[]any{1, 0, 0, 0},
+	)
+	a2 := xaAsm(
+		a1,
+		movdquXm(6, 4, 192),
+		movdquXm(7, 4, 208),
+		movRm(2, 8, 8),
+		movdquXm(11, 2, 0),
+		pshufbXx(11, 6),
+		movRm(6, 8, 16),
+		movRm(1, 8, 24),
+		movRm(2, 8, 32),
+		label(".Lactr_b4"),
+		cmpRi(1, 64),
+		jcc("b", ".Lactr_b1"),
+		movdqaXx(0, 11),
+		movdqaXx(1, 11),
+	)
+	a3 := xaSimdPaddd(a2, 1, 7)
+	a4 := xaSimdPaddd(xaAsm(a3, movdqaXx(2, 1)), 2, 7)
+	a5 := xaSimdPaddd(xaAsm(a4, movdqaXx(3, 2)), 3, 7)
+	a6 := xaSimdPaddd(xaAsm(a5, movdqaXx(11, 3)), 11, 7)
+	a7 := xaAsm(
+		xaSimdEnc4Nr(xaAsm(a6, pshufbXx(0, 6), pshufbXx(1, 6), pshufbXx(2, 6), pshufbXx(3, 6)), 10),
+		movdquXm(4, 6, 0),
+		movdquXm(5, 6, 16),
+		movdquXm(12, 6, 32),
+		movdquXm(13, 6, 48),
+		pxorXx(0, 4),
+		pxorXx(1, 5),
+		pxorXx(2, 12),
+		pxorXx(3, 13),
+		movdquMx(2, 0, 0),
+		movdquMx(2, 16, 1),
+		movdquMx(2, 32, 2),
+		movdquMx(2, 48, 3),
+		addRi(6, 64),
+		addRi(2, 64),
+		subRi(1, 64),
+		jmp(".Lactr_b4"),
+		label(".Lactr_b1"),
+		cmpRi(1, 16),
+		jcc("b", ".Lactr_rem"),
+		movdqaXx(0, 11),
+	)
+	a8 := xaAsm(
+		xaSimdEnc1Nr(xaAsm(xaSimdPaddd(a7, 11, 7), pshufbXx(0, 6)), 0, 10),
+		movdquXm(4, 6, 0),
+		pxorXx(0, 4),
+		movdquMx(2, 0, 0),
+		addRi(6, 16),
+		addRi(2, 16),
+		subRi(1, 16),
+		jmp(".Lactr_b1"),
+		label(".Lactr_rem"),
+		cmpRi(1, 0),
+		jcc("e", ".Lactr_dn"),
+		movdqaXx(0, 11),
+		pshufbXx(0, 6),
+	)
+	a9 := xaAsm(
+		xaSimdEnc1Nr(a8, 0, 10),
+		movdquMx(4, 176, 0),
+		xorRr(10, 10),
+		label(".Lactr_rlp"),
+		movzxRm8(0, 6, 0),
+		movRr(11, 4),
+		addRi(11, 176),
+		addRr(11, 10),
+		movzxRm8(9, 11, 0),
+		xorRr(9, 0),
+		movMr8(2, 0, 9),
+		addRi(6, 1),
+		addRi(2, 1),
+		addRi(10, 1),
+		cmpRr(10, 1),
+		jcc("b", ".Lactr_rlp"),
+		label(".Lactr_dn"),
+		xorRr(9, 9),
+		pxorXx(1, 1),
+	)
+	return xaAsm(xaSimdZeroXmms(xaSimdWipe16(a9, 0, 15), 0), addRi(4, 248), xorRr(0, 0), ret())
+}
+
+// True when any AES block-mode builtin in `xa_air_rt_w1_data_sha1.aln` is present in `rt-names`.
+func xaRtAeadSimdNeededP(rtNames any) any {
+	return ((!(xaSbHasP("rt_b_bytes_aes256_ecb_block", rtNames) == nil)) ||
+		(!(xaSbHasP("rt_b_bytes_aes128_ecb_decrypt_block", rtNames) == nil)) ||
+		(!(xaSbHasP("rt_b_bytes_aes256_ecb_decrypt_block", rtNames) == nil)) ||
+		(!(xaSbHasP("rt_b_bytes_aes128_cbc_mac", rtNames) == nil)) ||
+		(!(xaSbHasP("rt_b_bytes_aes128_ctr32be", rtNames) == nil)))
+}
+
 // Collect the SIMD entrypoints so the linker can retain each leaf only when reachable.
 func xaRtAeadSimdX64Ir() any {
 	return reverse(
@@ -5437,8 +5709,655 @@ func xaRtAeadSimdX64Ir() any {
 			__th_5 := xaRtKeccak1xAvx512Onto(__th_4)
 			__th_6 := xaRtKeccak1xAbsorbAvx512Onto(__th_5)
 			__th_7 := xaRtArgon2Avx512Onto(__th_6)
-			return xaRtArgon2Avx2Onto(__th_7)
+			__th_8 := xaRtArgon2Avx2Onto(__th_7)
+			__th_9 := xaRtAeadAesEcbOnto(__th_8)
+			__th_10 := xaRtAeadAes128CbcmacOnto(__th_9)
+			return xaRtAeadAes128CtrOnto(__th_10)
 		}(),
 	)
+}
+
+// Emit `adcx` (`pfx` = 102) or `adox` (`pfx` = 243) `r64 dst, r64 src`.
+// local
+func xaP384Adx(acc any, pfx any, dst any, src any) any {
+	return xaSimdEmit(
+		acc,
+		[]any{
+			pfx,
+			(72 + func() any { if (dst >= 8) { return 4 }; return 0 }() + func() any { if (src >= 8) { return 1 }; return 0 }()),
+			15,
+			56,
+			246,
+			xaSimdModrm(dst, src),
+		},
+	)
+}
+
+// Emit REX.W group-1 `op r64, imm8` (`ext`: 0 add, 2 adc, 3 sbb, 5 sub; sign-extended imm8).
+// local
+func xaP384Grp1I8(acc any, ext any, r any, imm any) any {
+	return xaSimdEmit(
+		acc,
+		[]any{
+			(72 + func() any { if (r >= 8) { return 1 }; return 0 }()),
+			131,
+			(192 + (ext * 8) + alMod(r, 8)),
+			(imm & 255),
+		},
+	)
+}
+
+// Emit BMI2 `mulx hi, lo, src` (`hi:lo = rdx * src`, flags untouched).
+// local
+func xaP384Mulx(acc any, hi any, lo any, src any) any {
+	return xaSimdVx(acc, 0, 3, 2, 1, lo, 246, hi, src, -1)
+}
+
+// Emit BMI2 `mulx hi, lo, [base + disp]` (`hi:lo = rdx * m64`, flags untouched).
+// local
+func xaP384MulxM(acc any, hi any, lo any, base any, disp any) any {
+	return xaSimdVxm(acc, 0, 3, 2, 1, lo, 246, hi, base, disp, -1)
+}
+
+// Emit `sub r64, [base + disp]` or `sbb r64, [base + disp]`.
+// local
+func xaP384SubqM(acc any, r any, base any, disp any) any {
+	return xaSimdGm(acc, []any{43}, r, base, disp, nil)
+}
+
+// local
+func xaP384SbbqM(acc any, r any, base any, disp any) any {
+	return xaSimdGm(acc, []any{27}, r, base, disp, nil)
+}
+
+// Store six 64-bit registers `r0..r5` into `[base + 0..40]`.
+// local
+func xaP384Store6(acc any, base any, r0 any, r1 any, r2 any, r3 any, r4 any, r5 any) any {
+	return xaSimdStq(
+		xaSimdStq(
+			xaSimdStq(
+				xaSimdStq(xaSimdStq(xaSimdStq(acc, base, 0, r0), base, 8, r1), base, 16, r2),
+				base,
+				24,
+				r3,
+			),
+			base,
+			32,
+			r4,
+		),
+		base,
+		40,
+		r5,
+	)
+}
+
+// Zero all caller-saved GPRs and flags, restore `r15..r12, rbp, rbx`, and return `rax = 1`.
+// local
+func xaP384LeafExit(acc any) any {
+	return xaAsm(
+		acc,
+		xorRr(1, 1),
+		xorRr(2, 2),
+		xorRr(6, 6),
+		xorRr(7, 7),
+		xorRr(8, 8),
+		xorRr(9, 9),
+		xorRr(10, 10),
+		xorRr(11, 11),
+		pop(15),
+		pop(14),
+		pop(13),
+		pop(12),
+		pop(5),
+		pop(3),
+		movRi(0, 1),
+		ret(),
+	)
+}
+
+// Emit one multiply-free sparse P-384 Montgomery reduction step on `(t7:t6:t5:t4:t3:t2:t1:t0)`.
+// Eliminates `t0` using `-p384^-1 = 2^32 + 1 mod 2^64` and `p384 = 2^384 - 2^128 - 2^96 + 2^32 - 1`.
+// When `next-off >= 0`, folds `[rsp + next-off]` into `t7` with carry into freshly zeroed `t0`.
+// local
+func xaP384RedStep(acc any, t0 any, t1 any, t2 any, t3 any, t4 any, t5 any, t6 any, t7 any, nextOff any) any {
+	a0 := xaAsm(acc, movRr(0, t0), shlRi(0, 32), movRr(3, t0), xorRr(5, 5), addRr(3, 0))
+	a1 := xaAsm(xaP384Grp1I8(a0, 2, 5, 0), movRr(1, 3), shrRi(1, 32), addRr(5, 1), addRr(t1, 5))
+	a2 := xaP384Grp1I8(
+		xaP384Grp1I8(xaP384Grp1I8(xaP384Grp1I8(a1, 2, t2, 0), 2, t3, 0), 2, t4, 0),
+		2,
+		t5,
+		0,
+	)
+	a3 := xaAsm(xaP384Grp1I8(xaAsm(a2, adcRr(t6, 3)), 2, t7, 0), xorRr(5, 5), addRr(1, 3))
+	a4 := xaAsm(xaP384Grp1I8(a3, 2, 5, 0), subRr(t1, 0), sbbRr(t2, 1), sbbRr(t3, 5))
+	a5 := xaP384Grp1I8(
+		xaP384Grp1I8(xaP384Grp1I8(xaP384Grp1I8(a4, 3, t4, 0), 3, t5, 0), 3, t6, 0),
+		3,
+		t7,
+		0,
+	)
+	if (nextOff < 0) {
+		return a5
+	} else {
+		return xaP384Grp1I8(xaSimdAddqM(xaAsm(a5, xorRr(t0, t0)), t7, 4, nextOff), 2, t0, 0)
+	}
+}
+
+// Branch-free canonical conditional subtraction of `P384` from `(rtop : r5 : r4 : r3 : r2 : r1 : r0) < 2*P384`.
+// Clobbers `rax, rcx, rdx, rbx, rbp, rsi` and `rtop`; preserves `rdi` and `rsp`.
+// local
+func xaP384Csub(acc any, r0 any, r1 any, r2 any, r3 any, r4 any, r5 any, rtop any) any {
+	a0 := xaAsm(
+		acc,
+		movRi(0, 4294967295),
+		movRi(1, -4294967296),
+		movRr(3, r0),
+		subRr(3, 0),
+		movRr(5, r1),
+		sbbRr(5, 1),
+		movRr(2, r2),
+	)
+	a1 := xaP384Grp1I8(xaAsm(xaP384Grp1I8(a0, 3, 2, -2), movRr(6, r3)), 3, 6, -1)
+	a2 := xaP384Grp1I8(xaAsm(a1, movRr(0, r4)), 3, 0, -1)
+	a3 := xaP384Grp1I8(xaAsm(a2, movRr(1, r5)), 3, 1, -1)
+	a4 := xaP384Grp1I8(a3, 3, rtop, 0)
+	return xaAsm(
+		a4,
+		cmovcc("ae", r0, 3),
+		cmovcc("ae", r1, 5),
+		cmovcc("ae", r2, 2),
+		cmovcc("ae", r3, 6),
+		cmovcc("ae", r4, 0),
+		cmovcc("ae", r5, 1),
+	)
+}
+
+// Emit one CIOS multiply-accumulate row `t0..t7 += [rsi+0..40] * [[rsp+0]+off]` (`t7` zeroed on entry).
+// local
+func xaP384MulRow(acc any, off any, t0 any, t1 any, t2 any, t3 any, t4 any, t5 any, t6 any, t7 any) any {
+	a0 := xaAsm(xaSimdLdq(xaSimdLdq(acc, 2, 4, 0), 2, 2, off), xorRr(t7, t7))
+	a1 := xaP384Adx(xaP384Adx(xaP384MulxM(a0, 1, 0, 6, 0), 102, t0, 0), 243, t1, 1)
+	a2 := xaP384Adx(xaP384Adx(xaP384MulxM(a1, 1, 0, 6, 8), 102, t1, 0), 243, t2, 1)
+	a3 := xaP384Adx(xaP384Adx(xaP384MulxM(a2, 1, 0, 6, 16), 102, t2, 0), 243, t3, 1)
+	a4 := xaP384Adx(xaP384Adx(xaP384MulxM(a3, 1, 0, 6, 24), 102, t3, 0), 243, t4, 1)
+	a5 := xaP384Adx(xaP384Adx(xaP384MulxM(a4, 1, 0, 6, 32), 102, t4, 0), 243, t5, 1)
+	a6 := xaAsm(xaP384Adx(xaP384Adx(xaP384MulxM(a5, 1, 0, 6, 40), 102, t5, 0), 243, t6, 1), movRi(0, 0))
+	return xaP384Adx(xaP384Adx(xaP384Adx(a6, 102, t6, 0), 243, t7, 0), 102, t7, 0)
+}
+
+// Emit `rt_p384_mont_mul_hw(rdi = d, rsi = a, rdx = b) -> 1`: register-only CIOS 6x64 P-384 Montgomery product.
+// Zero stack secrets (only public pointers `d` and `b` are saved); full caller-saved GPR and flag scrub on exit.
+// local
+func xaRtP384MulOnto(acc any) any {
+	a0 := xaAsm(
+		acc,
+		label("rt_p384_mont_mul_hw"),
+		push(3),
+		push(5),
+		push(12),
+		push(13),
+		push(14),
+		push(15),
+		push(7),
+		push(2),
+	)
+	a1 := xaP384MulxM(xaSimdLdq(a0, 2, 2, 0), 9, 8, 6, 0)
+	a2 := xaAsm(xaP384MulxM(a1, 10, 0, 6, 8), addRr(9, 0))
+	a3 := xaAsm(xaP384MulxM(a2, 11, 0, 6, 16), adcRr(10, 0))
+	a4 := xaAsm(xaP384MulxM(a3, 12, 0, 6, 24), adcRr(11, 0))
+	a5 := xaAsm(xaP384MulxM(a4, 13, 0, 6, 32), adcRr(12, 0))
+	a6 := xaAsm(xaP384Grp1I8(xaAsm(xaP384MulxM(a5, 14, 0, 6, 40), adcRr(13, 0)), 2, 14, 0), xorRr(15, 15))
+	a7 := xaP384RedStep(
+		xaP384MulRow(
+			xaP384RedStep(a6, 8, 9, 10, 11, 12, 13, 14, 15, -1),
+			8,
+			9,
+			10,
+			11,
+			12,
+			13,
+			14,
+			15,
+			8,
+		),
+		9,
+		10,
+		11,
+		12,
+		13,
+		14,
+		15,
+		8,
+		-1,
+	)
+	a8 := xaP384RedStep(
+		xaP384MulRow(a7, 16, 10, 11, 12, 13, 14, 15, 8, 9),
+		10,
+		11,
+		12,
+		13,
+		14,
+		15,
+		8,
+		9,
+		-1,
+	)
+	a9 := xaP384RedStep(
+		xaP384MulRow(a8, 24, 11, 12, 13, 14, 15, 8, 9, 10),
+		11,
+		12,
+		13,
+		14,
+		15,
+		8,
+		9,
+		10,
+		-1,
+	)
+	a10 := xaP384RedStep(
+		xaP384MulRow(a9, 32, 12, 13, 14, 15, 8, 9, 10, 11),
+		12,
+		13,
+		14,
+		15,
+		8,
+		9,
+		10,
+		11,
+		-1,
+	)
+	a11 := xaP384RedStep(
+		xaP384MulRow(a10, 40, 13, 14, 15, 8, 9, 10, 11, 12),
+		13,
+		14,
+		15,
+		8,
+		9,
+		10,
+		11,
+		12,
+		-1,
+	)
+	a12 := xaAsm(xaP384Csub(a11, 14, 15, 8, 9, 10, 11, 12), pop(2), pop(7))
+	return xaP384LeafExit(xaP384Store6(a12, 7, 14, 15, 8, 9, 10, 11))
+}
+
+// Emit the 15 triangular cross products of `[rsi]^2` into `[rsp+8..80]` (words `t[1..10]`).
+// local
+func xaP384SqCross(acc any) any {
+	a0 := xaSimdStq(xaP384MulxM(xaSimdLdq(acc, 2, 6, 0), 9, 8, 6, 8), 4, 8, 8)
+	a1 := xaAsm(xaP384MulxM(a0, 10, 0, 6, 16), addRr(9, 0))
+	a2 := xaAsm(xaP384MulxM(a1, 11, 0, 6, 24), adcRr(10, 0))
+	a3 := xaAsm(xaP384MulxM(a2, 12, 0, 6, 32), adcRr(11, 0))
+	a4 := xaP384Grp1I8(xaAsm(xaP384MulxM(a3, 13, 0, 6, 40), adcRr(12, 0)), 2, 13, 0)
+	a5 := xaAsm(xaSimdLdq(a4, 2, 6, 8), xorRr(14, 14))
+	a6 := xaP384Adx(xaP384Adx(xaP384MulxM(a5, 1, 0, 6, 16), 102, 10, 0), 243, 11, 1)
+	a7 := xaP384Adx(xaP384Adx(xaP384MulxM(a6, 1, 0, 6, 24), 102, 11, 0), 243, 12, 1)
+	a8 := xaP384Adx(xaP384Adx(xaP384MulxM(a7, 1, 0, 6, 32), 102, 12, 0), 243, 13, 1)
+	a9 := xaP384Adx(
+		xaAsm(xaP384Adx(xaP384Adx(xaP384MulxM(a8, 1, 0, 6, 40), 102, 13, 0), 243, 14, 1), movRi(0, 0)),
+		102,
+		14,
+		0,
+	)
+	a10 := xaAsm(xaSimdLdq(xaSimdStq(xaSimdStq(a9, 4, 16, 9), 4, 24, 10), 2, 6, 16), xorRr(15, 15))
+	a11 := xaP384Adx(xaP384Adx(xaP384MulxM(a10, 1, 0, 6, 24), 102, 12, 0), 243, 13, 1)
+	a12 := xaP384Adx(xaP384Adx(xaP384MulxM(a11, 1, 0, 6, 32), 102, 13, 0), 243, 14, 1)
+	a13 := xaP384Adx(
+		xaAsm(xaP384Adx(xaP384Adx(xaP384MulxM(a12, 1, 0, 6, 40), 102, 14, 0), 243, 15, 1), movRi(0, 0)),
+		102,
+		15,
+		0,
+	)
+	a14 := xaAsm(xaSimdLdq(xaSimdStq(xaSimdStq(a13, 4, 32, 11), 4, 40, 12), 2, 6, 24), xorRr(8, 8))
+	a15 := xaP384Adx(xaP384Adx(xaP384MulxM(a14, 1, 0, 6, 32), 102, 14, 0), 243, 15, 1)
+	a16 := xaP384Adx(
+		xaAsm(xaP384Adx(xaP384Adx(xaP384MulxM(a15, 1, 0, 6, 40), 102, 15, 0), 243, 8, 1), movRi(0, 0)),
+		102,
+		8,
+		0,
+	)
+	a17 := xaP384Grp1I8(xaAsm(xaP384MulxM(xaSimdLdq(a16, 2, 6, 32), 9, 0, 6, 40), addRr(8, 0)), 2, 9, 0)
+	return xaSimdStq(
+		xaSimdStq(xaSimdStq(xaSimdStq(xaSimdStq(a17, 4, 48, 13), 4, 56, 14), 4, 64, 15), 4, 72, 8),
+		4,
+		80,
+		9,
+	)
+}
+
+// Double the 10 cross-product words `[rsp+8..80]` and add the 6 diagonal squares `a[0..5]^2` into `[rsp+0..88]`.
+// local
+func xaP384SqDiag(acc any) any {
+	a0 := xaAsm(
+		xaSimdLdq(
+			xaSimdLdq(xaSimdLdq(xaSimdLdq(xaSimdLdq(acc, 9, 4, 8), 10, 4, 16), 11, 4, 24), 12, 4, 32),
+			13,
+			4,
+			40,
+		),
+		xorRr(5, 5),
+	)
+	a1 := xaP384Adx(xaP384Adx(xaP384Mulx(xaSimdLdq(a0, 2, 6, 0), 1, 8, 2), 102, 9, 9), 243, 9, 1)
+	a2 := xaP384Adx(
+		xaP384Adx(
+			xaP384Adx(xaP384Adx(xaP384Mulx(xaSimdLdq(a1, 2, 6, 8), 1, 0, 2), 102, 10, 10), 243, 10, 0),
+			102,
+			11,
+			11,
+		),
+		243,
+		11,
+		1,
+	)
+	a3 := xaP384Adx(
+		xaP384Adx(
+			xaP384Adx(xaP384Adx(xaP384Mulx(xaSimdLdq(a2, 2, 6, 16), 1, 0, 2), 102, 12, 12), 243, 12, 0),
+			102,
+			13,
+			13,
+		),
+		243,
+		13,
+		1,
+	)
+	a4 := xaP384Adx(xaP384Adx(xaAsm(a3, movRi(3, 0)), 102, 3, 3), 243, 5, 5)
+	a5 := xaP384Store6(a4, 4, 8, 9, 10, 11, 12, 13)
+	a6 := xaAsm(
+		xaSimdLdq(
+			xaSimdLdq(xaSimdLdq(xaSimdLdq(xaSimdLdq(a5, 8, 4, 48), 9, 4, 56), 10, 4, 64), 11, 4, 72),
+			12,
+			4,
+			80,
+		),
+		xorRr(13, 13),
+	)
+	a7 := xaAsm(
+		xaP384Mulx(xaSimdLdq(a6, 2, 6, 24), 1, 0, 2),
+		addRr(8, 8),
+		adcRr(9, 9),
+		adcRr(10, 10),
+		adcRr(11, 11),
+		adcRr(12, 12),
+	)
+	a8 := xaAsm(xaP384Grp1I8(a7, 2, 13, 0), orRr(8, 3))
+	a9 := xaAsm(xaP384Grp1I8(a8, 0, 5, -1), adcRr(8, 0), adcRr(9, 1))
+	a10 := xaAsm(xaP384Mulx(xaSimdLdq(a9, 2, 6, 32), 1, 0, 2), adcRr(10, 0), adcRr(11, 1))
+	a11 := xaAsm(xaP384Mulx(xaSimdLdq(a10, 2, 6, 40), 1, 0, 2), adcRr(12, 0), adcRr(13, 1))
+	return xaSimdStq(
+		xaSimdStq(
+			xaSimdStq(xaSimdStq(xaSimdStq(xaSimdStq(a11, 4, 48, 8), 4, 56, 9), 4, 64, 10), 4, 72, 11),
+			4,
+			80,
+			12,
+		),
+		4,
+		88,
+		13,
+	)
+}
+
+// Emit `rt_p384_mont_sq_hw(rdi = d, rsi = a, rdx = n) -> 1`: `n >= 1` chained 21-mulx P-384 Montgomery squarings.
+// Wipes all 128 stack bytes via SSE2 `movdqu`, scrubs all caller-saved GPRs and flags, and returns `rax = 1`.
+// local
+func xaRtP384SqOnto(acc any) any {
+	a0 := xaAsm(
+		acc,
+		label("rt_p384_mont_sq_hw"),
+		push(3),
+		push(5),
+		push(12),
+		push(13),
+		push(14),
+		push(15),
+		subRi(4, 128),
+		movMr(4, 96, 7),
+		movMr(4, 104, 2),
+		label(".Lp384sq_lp"),
+	)
+	a1 := xaP384SqDiag(xaP384SqCross(a0))
+	a2 := xaAsm(
+		xaSimdLdq(
+			xaSimdLdq(
+				xaSimdLdq(
+					xaSimdLdq(xaSimdLdq(xaSimdLdq(xaSimdLdq(a1, 8, 4, 0), 9, 4, 8), 10, 4, 16), 11, 4, 24),
+					12,
+					4,
+					32,
+				),
+				13,
+				4,
+				40,
+			),
+			14,
+			4,
+			48,
+		),
+		xorRr(15, 15),
+	)
+	a3 := xaP384RedStep(
+		xaP384RedStep(
+			xaP384RedStep(
+				xaP384RedStep(
+					xaP384RedStep(
+						xaP384RedStep(a2, 8, 9, 10, 11, 12, 13, 14, 15, 56),
+						9,
+						10,
+						11,
+						12,
+						13,
+						14,
+						15,
+						8,
+						64,
+					),
+					10,
+					11,
+					12,
+					13,
+					14,
+					15,
+					8,
+					9,
+					72,
+				),
+				11,
+				12,
+				13,
+				14,
+				15,
+				8,
+				9,
+				10,
+				80,
+			),
+			12,
+			13,
+			14,
+			15,
+			8,
+			9,
+			10,
+			11,
+			88,
+		),
+		13,
+		14,
+		15,
+		8,
+		9,
+		10,
+		11,
+		12,
+		-1,
+	)
+	a4 := xaAsm(xaP384Csub(a3, 14, 15, 8, 9, 10, 11, 12), movRm(7, 4, 96))
+	a5 := xaAsm(
+		xaP384Store6(a4, 7, 14, 15, 8, 9, 10, 11),
+		movRr(6, 7),
+		movRm(0, 4, 104),
+		subRi(0, 1),
+		movMr(4, 104, 0),
+		jcc("ne", ".Lp384sq_lp"),
+		pxorXx(1, 1),
+		movdquMx(4, 0, 1),
+		movdquMx(4, 16, 1),
+		movdquMx(4, 32, 1),
+		movdquMx(4, 48, 1),
+		movdquMx(4, 64, 1),
+		movdquMx(4, 80, 1),
+		movdquMx(4, 96, 1),
+		movdquMx(4, 112, 1),
+		addRi(4, 128),
+	)
+	return xaP384LeafExit(a5)
+}
+
+// Emit `rt_p384_add_hw(rdi = d, rsi = a, rdx = b) -> 1`: canonical 6x64 P-384 modular addition.
+// local
+func xaRtP384AddOnto(acc any) any {
+	a0 := xaAsm(acc, label("rt_p384_add_hw"), push(3), push(5), push(12), push(13), push(14), push(15))
+	a1 := xaSimdLdq(
+		xaSimdLdq(
+			xaSimdLdq(xaSimdLdq(xaSimdLdq(xaSimdLdq(a0, 8, 6, 0), 9, 6, 8), 10, 6, 16), 11, 6, 24),
+			12,
+			6,
+			32,
+		),
+		13,
+		6,
+		40,
+	)
+	a2 := xaP384Grp1I8(
+		xaSimdAdcqM(
+			xaSimdAdcqM(
+				xaSimdAdcqM(
+					xaSimdAdcqM(xaSimdAdcqM(xaSimdAddqM(xaAsm(a1, xorRr(14, 14)), 8, 2, 0), 9, 2, 8), 10, 2, 16),
+					11,
+					2,
+					24,
+				),
+				12,
+				2,
+				32,
+			),
+			13,
+			2,
+			40,
+		),
+		2,
+		14,
+		0,
+	)
+	a3 := xaP384Csub(a2, 8, 9, 10, 11, 12, 13, 14)
+	return xaP384LeafExit(xaP384Store6(a3, 7, 8, 9, 10, 11, 12, 13))
+}
+
+// Emit `rt_p384_sub_hw(rdi = d, rsi = a, rdx = b) -> 1`: canonical 6x64 P-384 modular subtraction.
+// local
+func xaRtP384SubOnto(acc any) any {
+	a0 := xaAsm(acc, label("rt_p384_sub_hw"), push(3), push(5), push(12), push(13), push(14), push(15))
+	a1 := xaSimdLdq(
+		xaSimdLdq(
+			xaSimdLdq(xaSimdLdq(xaSimdLdq(xaSimdLdq(a0, 8, 6, 0), 9, 6, 8), 10, 6, 16), 11, 6, 24),
+			12,
+			6,
+			32,
+		),
+		13,
+		6,
+		40,
+	)
+	a2 := xaAsm(
+		xaP384SbbqM(
+			xaP384SbbqM(
+				xaP384SbbqM(xaP384SbbqM(xaP384SbbqM(xaP384SubqM(a1, 8, 2, 0), 9, 2, 8), 10, 2, 16), 11, 2, 24),
+				12,
+				2,
+				32,
+			),
+			13,
+			2,
+			40,
+		),
+		sbbRr(0, 0),
+		movRi(3, 4294967295),
+		andRr(3, 0),
+		movRi(5, -4294967296),
+		andRr(5, 0),
+		movRi(1, -2),
+		andRr(1, 0),
+		addRr(8, 3),
+		adcRr(9, 5),
+		adcRr(10, 1),
+		adcRr(11, 0),
+		adcRr(12, 0),
+		adcRr(13, 0),
+	)
+	return xaP384LeafExit(xaP384Store6(a2, 7, 8, 9, 10, 11, 12, 13))
+}
+
+// Emit `rt_p384_lookup_hw(rdi = dp, rsi = tp, rdx = k, rcx = e) -> 1`: constant-time AVX2 masked table scan
+// selecting a 144-byte Jacobian P-384 point (`k` secret, `-1` selects all zeros); caller-saved regs only.
+// local
+func xaRtP384LookupOnto(acc any) any {
+	a0 := xaAsm(
+		xaSimdVzeroall(xaAsm(acc, label("rt_p384_lookup_hw"))),
+		xorRr(9, 9),
+		cmpRi(1, 0),
+		jcc("e", ".Lp384lkp_st"),
+		label(".Lp384lkp_lp"),
+		movRr(10, 9),
+		xorRr(10, 2),
+		movRr(11, 10),
+		negR(11),
+		orRr(10, 11),
+		sarRi(10, 63),
+		notR(10),
+	)
+	a1 := xaSimdVx(xaSimdVx(a0, 0, 1, 1, 1, 0, 110, 5, 10, -1), 1, 1, 2, 0, 0, 89, 5, 5, -1)
+	a2 := xaSimdVx(xaSimdVxm(a1, 1, 1, 1, 0, 5, 219, 6, 6, 0, -1), 1, 1, 1, 0, 0, 235, 0, 6, -1)
+	a3 := xaSimdVx(xaSimdVxm(a2, 1, 1, 1, 0, 5, 219, 6, 6, 32, -1), 1, 1, 1, 0, 1, 235, 1, 6, -1)
+	a4 := xaSimdVx(xaSimdVxm(a3, 1, 1, 1, 0, 5, 219, 6, 6, 64, -1), 1, 1, 1, 0, 2, 235, 2, 6, -1)
+	a5 := xaSimdVx(xaSimdVxm(a4, 1, 1, 1, 0, 5, 219, 6, 6, 96, -1), 1, 1, 1, 0, 3, 235, 3, 6, -1)
+	a6 := xaAsm(
+		xaSimdVx(xaSimdVxm(a5, 0, 1, 1, 0, 5, 219, 6, 6, 128, -1), 0, 1, 1, 0, 4, 235, 4, 6, -1),
+		addRi(6, 144),
+		addRi(9, 1),
+		cmpRr(9, 1),
+		jcc("b", ".Lp384lkp_lp"),
+		label(".Lp384lkp_st"),
+	)
+	a7 := xaSimdVxm(
+		xaSimdVySt(xaSimdVySt(xaSimdVySt(xaSimdVySt(a6, 7, 0, 0), 7, 32, 1), 7, 64, 2), 7, 96, 3),
+		0,
+		2,
+		1,
+		0,
+		0,
+		127,
+		4,
+		7,
+		128,
+		-1,
+	)
+	return xaAsm(
+		xaSimdVzeroall(a7),
+		xorRr(1, 1),
+		xorRr(2, 2),
+		xorRr(6, 6),
+		xorRr(7, 7),
+		xorRr(8, 8),
+		xorRr(9, 9),
+		xorRr(10, 10),
+		xorRr(11, 11),
+		movRi(0, 1),
+		ret(),
+	)
+}
+
+// Emit the five P-384 BMI2+ADX+AVX2 leaves appended to `xa-rt-ecc-x64-ir`.
+func xaRtP384X64Ir() any {
+	return reverse(xaRtP384LookupOnto(xaRtP384SubOnto(xaRtP384AddOnto(xaRtP384SqOnto(xaRtP384MulOnto(nil))))))
 }
 

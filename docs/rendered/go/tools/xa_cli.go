@@ -391,6 +391,7 @@ func xacCompilerModules() XacStrlist {
 		"xa_air_opt_r2.aln",
 		"xa_air_opt_r3.aln",
 		"xa_air_opt_r4.aln",
+		"xa_air_opt_lsr.aln",
 		"xa_air_opt_r5.aln",
 		"xa_air_opt_r6.aln",
 		"xa_comp_o2_noalloc.aln",

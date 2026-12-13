@@ -1305,6 +1305,9 @@ func xavAmirRtArityBLo(nm string, c5 int64) int64 {
 			alEqual(nm, "rt_b_bytes_scan_atom") ||
 			alEqual(nm, "rt_b_bytes_find_html_special") ||
 			alEqual(nm, "rt_b_bytes_aes128_ecb_block") ||
+			alEqual(nm, "rt_b_bytes_aes256_ecb_block") ||
+			alEqual(nm, "rt_b_bytes_aes128_ecb_decrypt_block") ||
+			alEqual(nm, "rt_b_bytes_aes256_ecb_decrypt_block") ||
 			alEqual(nm, "rt_b_bytes_hmac_sha1") ||
 			alEqual(nm, "rt_b_bytes_hmac_sha256_mac")) {
 			return 2
@@ -1321,6 +1324,8 @@ func xavAmirRtArityBLo(nm string, c5 int64) int64 {
 			alEqual(nm, "rt_b_bytes_crc32c") ||
 			alEqual(nm, "rt_b_bytes_keccak_absorb") ||
 			alEqual(nm, "rt_b_bytes_blake2b") ||
+			alEqual(nm, "rt_b_bytes_aes128_cbc_mac") ||
+			alEqual(nm, "rt_b_bytes_aes128_ctr32be") ||
 			alEqual(nm, "rt_b_bytes_modexp_ct")) {
 			return 3
 		} else if (alEqual(nm, "rt_b_bytes_find_byte_in") ||
@@ -2211,6 +2216,9 @@ func xavAmirRtArity(tgt string) int64 {
 		alEqual(tgt, "rt_sb_longjmp") ||
 		alEqual(tgt, "rt_aead_hw_probe") ||
 		alEqual(tgt, "rt_aead_aes128_ecb_hw") ||
+		alEqual(tgt, "rt_aead_aes_ecb_hw") ||
+		alEqual(tgt, "rt_aead_aes128_cbcmac_hw") ||
+		alEqual(tgt, "rt_aead_aes128_ctr_hw") ||
 		alEqual(tgt, "rt_aead_aes128_gcm_hw") ||
 		alEqual(tgt, "rt_aead_aes256_gcm_hw") ||
 		alEqual(tgt, "rt_aead_chacha20_avx2")) {

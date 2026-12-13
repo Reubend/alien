@@ -187,6 +187,7 @@ template <typename T> inline bool al_is_null(const T& x) {
   else { (void)x; return false; }
 }
 template <typename T> inline bool al_truthy(const T& x) { return !al_is_null(x); }
+template <typename A, typename F> inline AlVal al_or(const A& a, F&& b) { return al_truthy(a) ? AlVal(a) : AlVal(b()); }
 template <typename F1, typename F2> inline auto al_if(bool c, F1&& a, F2&& b) {
   using R1 = std::decay_t<std::invoke_result_t<F1>>;
   using R2 = std::decay_t<std::invoke_result_t<F2>>;
@@ -7397,35 +7398,152 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
 
 /// True when any AEAD runtime entry is present in the shaken runtime routine set `rt-names`.
 [[nodiscard]] AlVal xa_rt_aead_needed_p(auto rt_names) {
-  return ((!(al_is_null(xa_sb_has_p("rt_b_bytes_aes128_ecb_block", rt_names)))) ||
-    (!(al_is_null(xa_sb_has_p("rt_b_bytes_aes128_gcm_seal", rt_names)))) ||
-    (!(al_is_null(xa_sb_has_p("rt_b_bytes_aes128_gcm_open", rt_names)))) ||
-    (!(al_is_null(xa_sb_has_p("rt_b_bytes_aes256_gcm_seal", rt_names)))) ||
-    (!(al_is_null(xa_sb_has_p("rt_b_bytes_aes256_gcm_open", rt_names)))) ||
-    (!(al_is_null(xa_sb_has_p("rt_b_bytes_aes128_gcm_seal_iv", rt_names)))) ||
-    (!(al_is_null(xa_sb_has_p("rt_b_bytes_aes128_gcm_open_iv", rt_names)))) ||
-    (!(al_is_null(xa_sb_has_p("rt_b_bytes_aes256_gcm_seal_iv", rt_names)))) ||
-    (!(al_is_null(xa_sb_has_p("rt_b_bytes_aes256_gcm_open_iv", rt_names)))) ||
-    (!(al_is_null(xa_sb_has_p("rt_b_bytes_chacha20_poly1305_seal", rt_names)))) ||
-    (!(al_is_null(xa_sb_has_p("rt_b_bytes_chacha20_poly1305_open", rt_names)))) ||
-    (!(al_is_null(xa_sb_has_p("rt_b_bytes_aes256_gcm_siv_seal", rt_names)))) ||
-    (!(al_is_null(xa_sb_has_p("rt_b_bytes_aes256_gcm_siv_open", rt_names)))) ||
-    (!(al_is_null(xa_sb_has_p("rt_b_secret_slot_aead_seal", rt_names)))) ||
-    (!(al_is_null(xa_sb_has_p("rt_b_secret_slot_aead_open", rt_names)))) ||
-    (!(al_is_null(xa_sb_has_p("rt_b_secret_slot_aead_seal_into", rt_names)))) ||
-    (!(al_is_null(xa_sb_has_p("rt_fbip_secret_slot_aead_seal_into", rt_names)))) ||
-    (!(al_is_null(xa_sb_has_p("rt_b_secret_slot_aead_open_into", rt_names)))) ||
-    (!(al_is_null(xa_sb_has_p("rt_fbip_secret_slot_aead_open_into", rt_names)))) ||
-    (!(al_is_null(xa_sb_has_p("rt_b_secret_slot_tls13_seal", rt_names)))) ||
-    (!(al_is_null(xa_sb_has_p("rt_b_secret_slot_tls13_open", rt_names)))) ||
-    (!(al_is_null(xa_sb_has_p("rt_b_secret_slot_aes128_ecb", rt_names)))) ||
-    (!(al_is_null(xa_sb_has_p("rt_b_secret_slot_hmac_into", rt_names)))) ||
-    (!(al_is_null(xa_sb_has_p("rt_b_secret_slot_hkdf_expand", rt_names)))) ||
-    (!(al_is_null(xa_sb_has_p("rt_b_bytes_sha512", rt_names)))) ||
-    (!(al_is_null(xa_sb_has_p("rt_b_bytes_sha384", rt_names)))) ||
-    (!(al_is_null(xa_sb_has_p("rt_b_i32_vec_argon2_fill_block", rt_names)))) ||
-    (!(al_is_null(xa_sb_has_p("rt_fbip_i32_vec_argon2_fill_block", rt_names)))) ||
-    (!(al_is_null(xa_sb_has_p("rt_w1d_pqc_hw_flags", rt_names)))));
+  return al_or(
+    (!(al_is_null(xa_sb_has_p("rt_b_bytes_aes128_ecb_block", rt_names)))),
+    [&]() -> AlVal {
+      return al_or(
+        (!(al_is_null(xa_sb_has_p("rt_b_bytes_aes128_gcm_seal", rt_names)))),
+        [&]() -> AlVal {
+          return al_or(
+            (!(al_is_null(xa_sb_has_p("rt_b_bytes_aes128_gcm_open", rt_names)))),
+            [&]() -> AlVal {
+              return al_or(
+                (!(al_is_null(xa_sb_has_p("rt_b_bytes_aes256_gcm_seal", rt_names)))),
+                [&]() -> AlVal {
+                  return al_or(
+                    (!(al_is_null(xa_sb_has_p("rt_b_bytes_aes256_gcm_open", rt_names)))),
+                    [&]() -> AlVal {
+                      return al_or(
+                        (!(al_is_null(xa_sb_has_p("rt_b_bytes_aes128_gcm_seal_iv", rt_names)))),
+                        [&]() -> AlVal {
+                          return al_or(
+                            (!(al_is_null(xa_sb_has_p("rt_b_bytes_aes128_gcm_open_iv", rt_names)))),
+                            [&]() -> AlVal {
+                              return al_or(
+                                (!(al_is_null(xa_sb_has_p("rt_b_bytes_aes256_gcm_seal_iv", rt_names)))),
+                                [&]() -> AlVal {
+                                  return al_or(
+                                    (!(al_is_null(xa_sb_has_p("rt_b_bytes_aes256_gcm_open_iv", rt_names)))),
+                                    [&]() -> AlVal {
+                                      return al_or(
+                                        (!(al_is_null(xa_sb_has_p("rt_b_bytes_chacha20_poly1305_seal", rt_names)))),
+                                        [&]() -> AlVal {
+                                          return al_or(
+                                            (!(al_is_null(xa_sb_has_p("rt_b_bytes_chacha20_poly1305_open", rt_names)))),
+                                            [&]() -> AlVal {
+                                              return al_or(
+                                                (!(al_is_null(xa_sb_has_p("rt_b_bytes_aes256_gcm_siv_seal", rt_names)))),
+                                                [&]() -> AlVal {
+                                                  return al_or(
+                                                    (!(al_is_null(xa_sb_has_p("rt_b_bytes_aes256_gcm_siv_open", rt_names)))),
+                                                    [&]() -> AlVal {
+                                                      return al_or(
+                                                        (!(al_is_null(xa_sb_has_p("rt_b_secret_slot_aead_seal", rt_names)))),
+                                                        [&]() -> AlVal {
+                                                          return al_or(
+                                                            (!(al_is_null(xa_sb_has_p("rt_b_secret_slot_aead_open", rt_names)))),
+                                                            [&]() -> AlVal {
+                                                              return al_or(
+                                                                (!(al_is_null(xa_sb_has_p("rt_b_secret_slot_aead_seal_into", rt_names)))),
+                                                                [&]() -> AlVal {
+                                                                  return al_or(
+                                                                    (!(al_is_null(xa_sb_has_p("rt_fbip_secret_slot_aead_seal_into", rt_names)))),
+                                                                    [&]() -> AlVal {
+                                                                      return al_or(
+                                                                        (!(al_is_null(xa_sb_has_p("rt_b_secret_slot_aead_open_into", rt_names)))),
+                                                                        [&]() -> AlVal {
+                                                                          return al_or(
+                                                                            (!(al_is_null(xa_sb_has_p("rt_fbip_secret_slot_aead_open_into", rt_names)))),
+                                                                            [&]() -> AlVal {
+                                                                              return al_or(
+                                                                                (!(al_is_null(xa_sb_has_p("rt_b_secret_slot_tls13_seal", rt_names)))),
+                                                                                [&]() -> AlVal {
+                                                                                  return al_or(
+                                                                                    (!(al_is_null(xa_sb_has_p("rt_b_secret_slot_tls13_open", rt_names)))),
+                                                                                    [&]() -> AlVal {
+                                                                                      return al_or(
+                                                                                        (!(al_is_null(xa_sb_has_p("rt_b_secret_slot_aes128_ecb", rt_names)))),
+                                                                                        [&]() -> AlVal {
+                                                                                          return al_or(
+                                                                                            (!(al_is_null(xa_sb_has_p("rt_b_secret_slot_hmac_into", rt_names)))),
+                                                                                            [&]() -> AlVal {
+                                                                                              return al_or(
+                                                                                                (!(al_is_null(xa_sb_has_p("rt_b_secret_slot_hkdf_expand", rt_names)))),
+                                                                                                [&]() -> AlVal {
+                                                                                                  return al_or(
+                                                                                                    (!(al_is_null(xa_sb_has_p("rt_b_bytes_sha512", rt_names)))),
+                                                                                                    [&]() -> AlVal {
+                                                                                                      return al_or(
+                                                                                                        (!(al_is_null(xa_sb_has_p("rt_b_bytes_sha384", rt_names)))),
+                                                                                                        [&]() -> AlVal {
+                                                                                                          return al_or(
+                                                                                                            (!(al_is_null(xa_sb_has_p("rt_b_i32_vec_argon2_fill_block", rt_names)))),
+                                                                                                            [&]() -> AlVal {
+                                                                                                              return al_or(
+                                                                                                                (!(al_is_null(xa_sb_has_p("rt_fbip_i32_vec_argon2_fill_block", rt_names)))),
+                                                                                                                [&]() -> AlVal {
+                                                                                                                  return al_or(
+                                                                                                                    (!(al_is_null(xa_sb_has_p("rt_w1d_pqc_hw_flags", rt_names)))),
+                                                                                                                    [&]() -> AlVal {
+                                                                                                                      return xa_rt_aead_simd_needed_p(rt_names);
+                                                                                                                    }
+                                                                                                                  );
+                                                                                                                }
+                                                                                                              );
+                                                                                                            }
+                                                                                                          );
+                                                                                                        }
+                                                                                                      );
+                                                                                                    }
+                                                                                                  );
+                                                                                                }
+                                                                                              );
+                                                                                            }
+                                                                                          );
+                                                                                        }
+                                                                                      );
+                                                                                    }
+                                                                                  );
+                                                                                }
+                                                                              );
+                                                                            }
+                                                                          );
+                                                                        }
+                                                                      );
+                                                                    }
+                                                                  );
+                                                                }
+                                                              );
+                                                            }
+                                                          );
+                                                        }
+                                                      );
+                                                    }
+                                                  );
+                                                }
+                                              );
+                                            }
+                                          );
+                                        }
+                                      );
+                                    }
+                                  );
+                                }
+                              );
+                            }
+                          );
+                        }
+                      );
+                    }
+                  );
+                }
+              );
+            }
+          );
+        }
+      );
+    }
+  );
 }
 
 /// Emit all x86-64 hardware AEAD leaves as an xa-asm IR list (constants materialized via instructions).
@@ -9061,51 +9179,54 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
   return (!(al_is_null(xa_sb_has_p("rt_w1d_ecc_hw_flags", rt_names))));
 }
 
-/// Emit the ECC probe, eight field arithmetic leaves, four fused point-op leaves and the AVX2 lookup leaf.
+/// Emit the ECC probe, eight field arithmetic leaves, four fused point-op leaves, the AVX2 lookup leaf, and the P-384 leaves.
 [[nodiscard]] AlVal xa_rt_ecc_x64_ir() {
-  return al_reverse(xa_rt_ecc_lookup_onto(
-    xa_rt_ed_add_onto(
-      xa_rt_ed_dbl_onto(
-        xa_rt_p256_madd_onto(
-          xa_rt_p256_dbl_onto(
-            xa_rt_ecc_addsub_onto(
+  return xa_append_fast(
+    al_reverse(xa_rt_ecc_lookup_onto(
+      xa_rt_ed_add_onto(
+        xa_rt_ed_dbl_onto(
+          xa_rt_p256_madd_onto(
+            xa_rt_p256_dbl_onto(
               xa_rt_ecc_addsub_onto(
                 xa_rt_ecc_addsub_onto(
                   xa_rt_ecc_addsub_onto(
-                    xa_rt_ecc_sq_onto(
-                      xa_rt_ecc_mul_onto(
-                        xa_rt_ecc_sq_onto(
-                          xa_rt_ecc_mul_onto(xa_rt_ecc_probe_onto(nullptr), "rt_fe25519_mul_hw", int64_t{0}),
-                          "rt_fe25519_sq_hw",
-                          int64_t{0}
+                    xa_rt_ecc_addsub_onto(
+                      xa_rt_ecc_sq_onto(
+                        xa_rt_ecc_mul_onto(
+                          xa_rt_ecc_sq_onto(
+                            xa_rt_ecc_mul_onto(xa_rt_ecc_probe_onto(nullptr), "rt_fe25519_mul_hw", int64_t{0}),
+                            "rt_fe25519_sq_hw",
+                            int64_t{0}
+                          ),
+                          "rt_p256_mont_mul_hw",
+                          int64_t{1}
                         ),
-                        "rt_p256_mont_mul_hw",
+                        "rt_p256_mont_sq_hw",
                         int64_t{1}
                       ),
-                      "rt_p256_mont_sq_hw",
-                      int64_t{1}
+                      "rt_fe25519_add_hw",
+                      int64_t{0},
+                      nullptr
                     ),
-                    "rt_fe25519_add_hw",
+                    "rt_fe25519_sub_hw",
                     int64_t{0},
-                    nullptr
+                    true
                   ),
-                  "rt_fe25519_sub_hw",
-                  int64_t{0},
-                  true
+                  "rt_p256_add_hw",
+                  int64_t{1},
+                  nullptr
                 ),
-                "rt_p256_add_hw",
+                "rt_p256_sub_hw",
                 int64_t{1},
-                nullptr
-              ),
-              "rt_p256_sub_hw",
-              int64_t{1},
-              true
+                true
+              )
             )
           )
         )
       )
-    )
-  ));
+    )),
+    xa_rt_p384_x64_ir()
+  );
 }
 
 /// Emit `adcx` (pfx 102) or `adox` (pfx 243) `r64 dst, [base + disp]`.

@@ -2358,9 +2358,17 @@ function xaBeA64InstWordG3(op: unknown, a1: unknown, a2: unknown, a3: unknown, a
     {
       return xaBeA64Dproc2Word(1311262720n, a1, a2, 0n);
     }
+    case sym("v-aesd"):
+    {
+      return xaBeA64Dproc2Word(1311266816n, a1, a2, 0n);
+    }
     case sym("v-aesmc"):
     {
       return xaBeA64Dproc2Word(1311270912n, a1, a2, 0n);
+    }
+    case sym("v-aesimc"):
+    {
+      return xaBeA64Dproc2Word(1311275008n, a1, a2, 0n);
     }
     case sym("v-pmull"):
     {

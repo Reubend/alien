@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 270 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 262 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -29,13 +29,6 @@ function al_bytes(s: any): any { // UTF-8 bytes of a string; a lone surrogate U+
 function al_idx(i: any): number { // integer index (BigInt) -> JS Number for array/string access; a float index is an error as in Alien
   if (typeof i !== "bigint") throw new TypeError("index must be an integer");
   return Number(i);
-}
-function al_at(v: any, i: any): any { // at: string -> byte code; negative i counts from the end (out of range raises as for vec; a list `at` yields nil)
-  if (v === null) return null;
-  const b = typeof v === "string" ? al_bytes(v) : v; // strings are byte strings (UTF-8)
-  const k = i < 0 ? b.length + al_idx(i) : al_idx(i);
-  if (k < 0 || k >= b.length) throw new Error("Index out of bounds");
-  return (b instanceof Uint8Array || b instanceof Int32Array) ? BigInt(b[k]) : b[k]; // integer-typed arrays hold Numbers: widen to BigInt
 }
 function al_len(v: any): any { // len: nil -> 0n, strings are byte strings (UTF-8 byte count), vectors by element count (BigInt)
   if (v === null) return 0n;
@@ -3910,273 +3903,6 @@ export function xaAirOptLoopUnforceFn(fn: unknown): unknown {
   }
 }
 
-/** True when block `b` is tagged `cold` or `pwf-cold`, or is dominated inside the loop (below `h`) by such a block. */
-export function xaAirOptLoopLsrColdDomP(b: bigint, h: bigint, blocks: unknown, idom: unknown, fuel: bigint): unknown {
-  const at = xaAirBlkAttrs(al_vec_ref(blocks, b));
-  const p = (idom.get(b) ?? null);
-  if ((al_truthy(xaAirOptLicmTagP(at, "cold")) || al_truthy(xaAirOptLicmTagP(at, "pwf-cold")))) {
-    return true;
-  } else if (((b === h) || (fuel <= 0n) || (p === null) || (p === b))) {
-    return null;
-  } else {
-    return xaAirOptLoopLsrColdDomP(p, h, blocks, idom, al_wrap((fuel - 1n)));
-  }
-}
-
-/** Block/inst scan rejecting `handler` blocks and `h.catch.enter`/`h.arena.{enter,exit}` ops (disables cold safepoints). */
-export function xaAirOptLoopLsrCspScan(blocks: unknown, b: bigint, nb: bigint, i: bigint, insts: unknown, ni: bigint): unknown {
-  if ((i < ni)) {
-    const op = xaAirOptLicmOpstr(xaAirInstOp(al_vec_ref(insts, i)));
-    return (
-      (!(al_equal(op, "h.catch.enter") || al_equal(op, "h.arena.enter") || al_equal(op, "h.arena.exit")))
-        ? xaAirOptLoopLsrCspScan(blocks, b, nb, al_wrap((i + 1n)), insts, ni)
-        : null
-    );
-  } else if ((b >= nb)) {
-    return true;
-  } else {
-    const blk = al_vec_ref(blocks, b);
-    const is = xaAirBlkInsts(blk);
-    return (
-      (!(al_truthy(xaAirOptLicmTagP(xaAirBlkAttrs(blk), "handler"))))
-        ? xaAirOptLoopLsrCspScan(blocks, al_wrap((b + 1n)), nb, 0n, is, al_len(is))
-        : null
-    );
-  }
-}
-
-/** Caller-saved GPR clobber width (0..8); `csp-here` applies only in `cold` blocks of CSP-eligible fns. */
-export function xaAirOptLoopLsrInstClob(ins: unknown, cspHere: unknown): bigint {
-  const op = xaAirOptLicmOpstr(xaAirInstOp(ins));
-  const c0 = ((al_len(op) > 0n) ? al_at(op, 0n) : 0n);
-  if ((c0 === 108n)) {
-    if ((al_equal(op, "l.store.wb") ||
-      al_equal(op, "l.alloc.fill") ||
-      al_equal(op, "l.memset") ||
-      al_equal(op, "l.sys"))) {
-      return 8n;
-    } else if (al_equal(op, "l.memcpy")) {
-      return 4n;
-    } else if (al_equal(op, "l.cpu.has")) {
-      return 3n;
-    } else if (al_equal(op, "l.isa")) {
-      const ka = xaAirVGetAttr(xaAirInstAttrs(ins), "isa");
-      if ((pairp(ka) && (al_equal(tail(ka), "a64-hvc0") || al_equal(tail(ka), "a64-smc0")))) {
-        return 8n;
-      } else {
-        return 3n;
-      }
-    } else if ((al_equal(op, "l.alloc") ||
-      al_equal(op, "l.sdiv") ||
-      al_equal(op, "l.udiv") ||
-      al_equal(op, "l.srem") ||
-      al_equal(op, "l.urem") ||
-      al_equal(op, "l.mulh") ||
-      al_equal(op, "l.umulh") ||
-      al_equal(op, "l.cycles"))) {
-      return 2n;
-    } else if ((al_equal(op, "l.cas") ||
-      ((al_equal(op, "l.shl") || al_equal(op, "l.shr") || al_equal(op, "l.sar")) &&
-        al_truthy((() => {
-          const as = xaAirInstArgs(ins);
-          return (pairp(as) && (pairp(tail(as)) && al_bool((!(al_eq(xaAirVOpTag(nth(1n, as)), sym("imm-i")))))));
-        })())))) {
-      return 1n;
-    } else {
-      return 0n;
-    }
-  } else if ((c0 === 118n)) {
-    return 0n;
-  } else if ((c0 === 104n)) {
-    const info = xaAirOpInfo(op);
-    if (((info === null) || (!((nth(5n, info) & 497n) === 0n)))) {
-      return 8n;
-    } else {
-      return 0n;
-    }
-  } else if ((c0 === 99n)) {
-    if ((al_equal(op, "call.ext") || al_equal(op, "call.ext.raw") || al_equal(op, "call.clo"))) {
-      return 8n;
-    } else if (al_equal(op, "call.rt")) {
-      const as = xaAirInstArgs(ins);
-      const nm = xaAirVCalleeName(as);
-      const na = xaListLen(as);
-      const nd = xaListLen(xaAirInstDsts(ins));
-      if ((al_equal(nm, "rt_w1d_hash_seed") && (na === 1n) && (nd === 1n))) {
-        return 0n;
-      } else if (((al_equal(nm, "rt_w1d_in_nursery") || al_equal(nm, "rt_w1d_vec_writable")) &&
-        (na === 2n) &&
-        (nd === 1n))) {
-        return 1n;
-      } else if ((al_truthy(cspHere) && (!(al_truthy(xaAirOptLDpNogcCallP(op, xaAirInstAttrs(ins))))))) {
-        return 0n;
-      } else {
-        return 8n;
-      }
-    } else if ((al_truthy(cspHere) && (al_equal(op, "call") || al_equal(op, "call.u")))) {
-      return 0n;
-    } else {
-      return 8n;
-    }
-  } else {
-    return 8n;
-  }
-}
-
-/** Maximum caller-saved GPR clobber width (0..8) across `bids`; computes function CSP eligibility lazily on cold blocks. */
-export function xaAirOptLoopLsrClob(bids: unknown, fn: unknown, blocks: unknown, csp: unknown, mx: bigint, i: bigint, insts: unknown, ni: bigint, cspHere: unknown): bigint {
-  if ((mx >= 8n)) {
-    return 8n;
-  } else if ((i < ni)) {
-    const k = xaAirOptLoopLsrInstClob(al_vec_ref(insts, i), cspHere);
-    return xaAirOptLoopLsrClob(bids, fn, blocks, csp, ((k > mx) ? k : mx), al_wrap((i + 1n)), insts, ni, cspHere);
-  } else if ((bids === null)) {
-    return mx;
-  } else {
-    const blk = al_vec_ref(blocks, head(bids));
-    const dc = xaAirOptLicmTagP(xaAirBlkAttrs(blk), "cold");
-    const fa = xaAirFnAttrs(fn);
-    const is = xaAirBlkInsts(blk);
-    const csp1 = (
-      (al_truthy(dc) && al_eq(csp, sym("unk")))
-        ? (
-          (!(al_truthy(xaAirOptLicmTagP(fa, "isr"))))
-            ? (
-              (!(al_truthy(xaAirOptLicmTagP(fa, "acr-preempt"))))
-                ? xaAirOptLoopLsrCspScan(blocks, 0n, al_len(blocks), 0n, null, 0n)
-                : null
-            )
-            : null
-        )
-        : csp
-    );
-    return xaAirOptLoopLsrClob(tail(bids), fn, blocks, csp1, mx, 0n, is, al_len(is), (al_truthy(dc) ? csp1 : null));
-  }
-}
-
-/** Number of `'gp`-class header parameters in `ps` (excludes FP, SIMD, and `b1`). */
-export function xaAirOptLoopLsrHdrGp(ps: unknown, n: bigint): bigint {
-  if ((ps === null)) {
-    return n;
-  } else {
-    return xaAirOptLoopLsrHdrGp(tail(ps), (al_eq(xaAirOptLicmRclass(nth(1n, head(ps))), sym("gp")) ? al_wrap((n + 1n)) : n));
-  }
-}
-
-/** Unwraps free copy/re-tag/refine aliases (`l.val.bits`, `l.fix.word`, `l.copy`, `h.refine`) up to 8 hops. */
-export function xaAirOptLoopLsrCanonVar(vn: unknown, fx: unknown, d: bigint): unknown {
-  const ins = ((d >= 8n) ? null : xaAirOptLoopDef(vn, fx));
-  if ((ins === null)) {
-    return vn;
-  } else {
-    const op = xaAirOptLicmOpstr(xaAirInstOp(ins));
-    const as = xaAirInstArgs(ins);
-    if ((pairp(as) &&
-      al_truthy(xaAirOptLicmVarP(head(as))) &&
-      (al_equal(op, "l.val.bits") ||
-        al_equal(op, "l.fix.word") ||
-        al_equal(op, "l.copy") ||
-        al_equal(op, "h.refine")))) {
-      return xaAirOptLoopLsrCanonVar(nth(1n, head(as)), fx, al_wrap((d + 1n)));
-    } else {
-      return vn;
-    }
-  }
-}
-
-/** True when `ins` defines a cheap rematerializable constant that does not permanently pin an invariant GPR. */
-export function xaAirOptLoopLsrRematP(ins: unknown): unknown {
-  return (
-    (!(ins === null))
-      ? (() => {
-        const op = xaAirOptLicmOpstr(xaAirInstOp(ins));
-        const as = xaAirInstArgs(ins);
-        return al_or(
-          (
-            al_equal(op, "h.const")
-              ? (
-                pairp(as)
-                  ? (
-                    pairp(head(as))
-                      ? (() => {
-                        const tg = head(head(as));
-                        return (
-                          al_eq(tg, sym("imm-nil")) ||
-                          (
-                            al_eq(tg, sym("imm-t")) ||
-                            (
-                              al_eq(tg, sym("imm-i")) &&
-                              (
-                                numberp(nth(1n, head(as))) &&
-                                (al_bool((nth(1n, head(as)) >= -268435456n)) && al_bool((nth(1n, head(as)) < 268435456n)))
-                              )
-                            )
-                          )
-                        );
-                      })()
-                      : null
-                  )
-                  : null
-              )
-              : null
-          ),
-          () => (al_equal(op, "l.add") ? xaAirOptLicmNoVarsP(as) : null)
-        );
-      })()
-      : null
-  );
-}
-
-/** Counts distinct meaningful live-through invariant `'gp` values read in non-cold-dominated blocks of `bids`. */
-export function xaAirOptLoopLsrInvGp(bids: unknown, lp: unknown, fx: unknown, ops: unknown, i: bigint, insts: unknown, ni: bigint, inv: unknown): bigint {
-  if (pairp(ops)) {
-    const a = head(ops);
-    if (al_truthy(xaAirOptLicmVarP(a))) {
-      const u = xaAirOptLoopLsrCanonVar(nth(1n, a), fx, 0n);
-      const vt = al_vec_ref(fx, 2n);
-      const st = (
-        ((!inv.has(u)) && al_eq(xaAirOptLicmRclass(xaAirOptLicmTypeOf(u, vt)), sym("gp")))
-          ? xaAirOptLicmSite(u, vt, al_vec_ref(fx, 0n))
-          : null
-      );
-      const add = (
-        pairp(st) &&
-        (
-          al_bool((!((al_vec_ref(lp, 1n)).has(nth(0n, st))))) &&
-          al_bool((!(al_truthy(xaAirOptLoopLsrRematP(nth(1n, st))))))
-        )
-      );
-      return xaAirOptLoopLsrInvGp(bids, lp, fx, tail(ops), i, insts, ni, (al_truthy(add) ? mapPut(inv, u, true) : inv));
-    } else if ((pairp(a) && al_eq(head(a), sym("blk-ref")))) {
-      const tid = ((al_vec_ref(fx, 1n)).get(nth(1n, a)) ?? null);
-      return xaAirOptLoopLsrInvGp(bids, lp, fx, (
-        (numberp(tid) && (al_vec_ref(lp, 1n)).has(tid))
-          ? xaAppendFast(nth(2n, a), tail(ops))
-          : tail(ops)
-      ), i, insts, ni, inv);
-    } else if ((pairp(a) && al_eq(head(a), sym("sw-arm")))) {
-      return xaAirOptLoopLsrInvGp(bids, lp, fx, cons(nth(2n, a), tail(ops)), i, insts, ni, inv);
-    } else {
-      return xaAirOptLoopLsrInvGp(bids, lp, fx, tail(ops), i, insts, ni, inv);
-    }
-  } else if ((i < ni)) {
-    return xaAirOptLoopLsrInvGp(bids, lp, fx, xaAirInstArgs(al_vec_ref(insts, i)), al_wrap((i + 1n)), insts, ni, inv);
-  } else if ((bids === null)) {
-    return al_len(inv);
-  } else {
-    const b = head(bids);
-    const blocks = al_vec_ref(fx, 0n);
-    if (al_truthy(xaAirOptLoopLsrColdDomP(b, al_vec_ref(lp, 0n), blocks, al_vec_ref(fx, 5n), 32n))) {
-      return xaAirOptLoopLsrInvGp(tail(bids), lp, fx, null, 0n, null, 0n, inv);
-    } else {
-      const blk = al_vec_ref(blocks, b);
-      const is = xaAirBlkInsts(blk);
-      const tm = xaAirBlkTerm(blk);
-      return xaAirOptLoopLsrInvGp(tail(bids), lp, fx, ((tm === null) ? null : xaAirTermArgs(tm)), 0n, is, al_len(is), inv);
-    }
-  }
-}
-
 /** Strength-reduction spec of `ins` for `mode` ('mul or 'shl), or nil: ('b K) for X*K / X<<s, ('s K) for (l.sar X 3)*K. */
 export function xaAirOptLoopSrSpec(ins: unknown, lp: unknown, iv: unknown, fx: unknown, mode: unknown): unknown {
   const op = xaAirOptLicmOpstr(xaAirInstOp(ins));
@@ -4329,26 +4055,32 @@ export function xaAirOptLoopDrop(insts: unknown, i: bigint, n: bigint, dead: unk
 
 /**
  * Strength reduction of one plain-add loop: admits `l.mul` up to `room`, then `l.shl` within x86-64 caller-saved GPR
- * headroom `7 - clob - gp_live` (keeps 1-cycle shifts when `gp_live >= 7` instead of assuming root sharing or 16 GPRs).
+ * headroom `7 - clob_union - gp_live` (using backend clobber union and CFG live-through liveness).
  */
 export function xaAirOptLoopLsr(fn: unknown, fx: unknown, lp: unknown, iv: unknown): unknown {
   const blocks = al_vec_ref(fx, 0n);
   const bids = al_vec_ref(lp, 2n);
   const gpHps = xaAirOptLoopLsrHdrGp(xaAirBlkParams(al_vec_ref(blocks, al_vec_ref(lp, 0n))), 0n);
   const room = (al_eq(al_vec_ref(iv, 8n), sym("add")) ? ((gpHps < 8n) ? 2n : al_wrap((10n - gpHps))) : 0n);
-  const clob = ((room > 0n) ? xaAirOptLoopLsrClob(bids, fn, blocks, sym("unk"), 0n, 0n, null, 0n, null) : 8n);
-  const gpLive = (
-    (al_wrap((clob + gpHps)) < 7n)
-      ? al_wrap((gpHps + xaAirOptLoopLsrInvGp(bids, lp, fx, null, 0n, null, 0n, new Map())))
-      : 8n
-  );
-  const avail = al_wrap((al_wrap((7n - clob)) - gpLive));
-  const shlRoom = ((avail <= 0n) ? 0n : ((avail < room) ? avail : room));
   const c1 = (
     (room > 0n)
       ? xaAirOptLoopSrCands(bids, lp, iv, fx, room, sym("mul"), 0n, null, 0n, null)
       : null
   );
+  const needShl = (al_bool((room > 0n)) && al_bool((xaListLen(c1) < room)));
+  const clob = (
+    al_truthy(needShl)
+      ? xaAirOptLoopLsrClob(bids, fn, blocks, sym("unk"), 0n, 0n, null, 0n, null)
+      : 8n
+  );
+  const s0 = (
+    (al_truthy(needShl) && (al_wrap((clob + gpHps)) < 7n))
+      ? xaAirOptLoopSrCands(bids, lp, iv, fx, 1n, sym("shl"), 0n, null, 0n, null)
+      : null
+  );
+  const gpLive = (pairp(s0) ? al_wrap((gpHps + xaAirOptLoopLsrInvGp(lp, fx))) : 8n);
+  const avail = al_wrap((al_wrap((7n - clob)) - gpLive));
+  const shlRoom = ((avail <= 0n) ? 0n : ((avail < room) ? avail : room));
   const cands = reverse(
     (
       (xaListLen(c1) < shlRoom)

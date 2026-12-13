@@ -675,8 +675,8 @@
 ;; Native builtin spellings admitted by the CLI grammar, from xa_comp_mac and xa_comp_word.
 (def- mvc-cli-native-builtins () -> args
   (list
-    "adler32-combine" "adler32-update" "append" "append-file" "apply" "assoc" "at" "byte" "bytes-aes128-ecb-block" "bytes-aes128-gcm-open"
-    "bytes-aes128-gcm-open-iv" "bytes-aes128-gcm-seal" "bytes-aes128-gcm-seal-iv" "bytes-aes256-gcm-open"
+    "adler32-combine" "adler32-update" "append" "append-file" "apply" "assoc" "at" "byte" "bytes-aes128-cbc-mac" "bytes-aes128-ctr32be" "bytes-aes128-ecb-block" "bytes-aes128-ecb-decrypt-block" "bytes-aes128-gcm-open"
+    "bytes-aes128-gcm-open-iv" "bytes-aes128-gcm-seal" "bytes-aes128-gcm-seal-iv" "bytes-aes256-ecb-block" "bytes-aes256-ecb-decrypt-block" "bytes-aes256-gcm-open"
     "bytes-aes256-gcm-open-iv" "bytes-aes256-gcm-seal" "bytes-aes256-gcm-seal-iv"
     "bytes-aes256-gcm-siv-open" "bytes-aes256-gcm-siv-seal" "bytes-ascii-downcase" "bytes-ascii-upcase" "bytes-blake2b" "bytes-blake2b-param" "bytes-byte" "bytes-chacha20-poly1305-open"
     "bytes-chacha20-poly1305-seal" "bytes-concat" "bytes-crc32c" "bytes-f32-at" "bytes-f64-at" "bytes-f64be-at"

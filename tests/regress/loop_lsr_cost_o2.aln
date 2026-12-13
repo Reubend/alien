@@ -74,6 +74,26 @@
       (tagged-shl-nocall v (fx+ i 1) n (fxxor acc (fx+ x (fxshl i 3)))))
     acc))
 
+;; 4-GPR loop with `fxmod` (`l.srem`: rax/rdx) + variable `fxshr` (`l.sar`: rcx) + immediate shift: union clob=3 skips shift.
+(def- rem-shr-4gp ((i i64) (acc i64) (d i64) (shv i64)) -> i64
+  (if (fx< i 64)
+    (let* ((sh (fxshl i 3))
+           (rm (fxmod acc d))
+           (sr (fxshr rm shv)))
+      (rem-shr-4gp (fx+ i 1) (fxand (fxxor acc (fx+ sr sh)) 1048575) d shv))
+    acc))
+
+;; 6-GPR loop (`i, a, b, c, d, n`) with an entry arg `ex` used only on exit: CFG liveness sees 7 live GPRs and skips shift.
+(def- exit-live-6gp ((i i64) (n i64) (a i64) (b i64) (c i64) (d i64) (ex i64)) -> i64
+  (if (fx< i n)
+    (let* ((sh (fxshl i 3))
+           (a2 (fx+ a sh))
+           (b2 (fxxor b a))
+           (c2 (fx+ c b))
+           (d2 (fx+ d c)))
+      (exit-live-6gp (fx+ i 1) n a2 b2 c2 d2 ex))
+    (fx+ (fx+ (fx+ a b) (fx+ c d)) ex)))
+
 ;; Populate a 64-element i64-vec deterministically.
 (def- init-v ((v !i64-vec) (i i64) (n i64)) -> !i64-vec
   (if (fx< i n) (init-v (put v i (fx+ (fx* i 5) 1)) (fx+ i 1) n) v))
@@ -104,5 +124,9 @@
       (fx+ (at fb 0) (fx+ (at fb 4) (at fb 8)))
       (tagged-shl-nocall v 0 n 0)
       (tagged-shl-nocall v 0 0 13)
+      (rem-shr-4gp 0 13 7 1)
+      (rem-shr-4gp 0 17 11 2)
+      (exit-live-6gp 0 n 1 2 3 4 99)
+      (exit-live-6gp 0 0 1 2 3 4 99)
       (xa-try (lambda () (call-shl-oob v 0 17 k 0)))
       (xa-try (lambda () (nocall-shl-oob v 0 17 0))))))

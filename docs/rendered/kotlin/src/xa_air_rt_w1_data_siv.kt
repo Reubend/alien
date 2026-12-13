@@ -354,11 +354,11 @@ private fun xaAirRtW1dSivDrivers(): Any? {
     return listOf(
         listOf(
             "routine",
-            "rt_w1d_aes256_gcm_siv_sw",
+            "rt_w1d_aes256_gcm_siv_sw_inner",
             listOf(listOf("ctx", "ptr")),
             "->",
             listOf("i64"),
-            listOf("attrs", "noguard"),
+            listOf("attrs", "noguard", "noinline"),
             listOf(
                 "let*",
                 listOf(
@@ -475,6 +475,20 @@ private fun xaAirRtW1dSivDrivers(): Any? {
                 listOf("call-void", "rt_w1d_aead_zero_buf", "h", 16L),
                 listOf("call-void", "rt_w1d_aead_zero_buf", "ctr", 16L),
                 listOf("call-void", "rt_w1d_aead_zero_buf", "etag", 16L),
+                listOf("ret", "ok")
+            )
+        ),
+        listOf(
+            "routine",
+            "rt_w1d_aes256_gcm_siv_sw",
+            listOf(listOf("ctx", "ptr")),
+            "->",
+            listOf("i64"),
+            listOf("attrs", "noguard"),
+            listOf(
+                "let",
+                listOf(listOf("ok", "i64", listOf("call", "rt_w1d_aes256_gcm_siv_sw_inner", "ctx"))),
+                listOf("call-void", "rt_w1d_aes_scrub_stack"),
                 listOf("ret", "ok")
             )
         ),
@@ -4694,11 +4708,9 @@ private fun xaAirRtW1dSslotKdf(): Any? {
                                 listOf("call", "rt_aead_aes128_ecb_hw", listOf("ptr->i64", "ctx"))
                             ),
                             listOf(
-                                "let",
-                                listOf(listOf("rk", "ptr", listOf("alloca", 176L))),
-                                listOf("call-void", "rt_w1d_aes128_expand_sw", "kp", "rk"),
-                                listOf("call-void", "rt_w1d_aes_enc_sw", "rk", 10L, "bp", "op"),
-                                listOf("call-void", "rt_w1d_aead_zero_buf", "rk", 176L)
+                                "progn",
+                                listOf("call-void", "rt_w1d_aes_ecb_enc_sw_run", "kp", 10L, "bp", "op"),
+                                listOf("call-void", "rt_w1d_aes_scrub_stack")
                             )
                         ),
                         listOf(

@@ -6837,28 +6837,23 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       }
     );
     const auto cyc = al_if((al_truthy(loop_p) && (!al_truthy(probe_p))), [&]() { return xa_air_m4b_blks_has_cycle_p(blks, xa_air_fn_blkidx(fn)); }, [&]() { return true; });
-    const auto q1 = [&]() -> AlVal {
-      if (al_truthy(probe_p)) {
-        const auto r = xa_air_opt_pwf_fn_ro(fn, ro_fns);
-        if (al_truthy(loop_p)) {
-          return xa_air_opt_l_shl_factor_fn(r);
-        } else {
-          return r;
-        }
-      } else if (!al_truthy(loop_p)) {
-        return fn;
-      } else if (al_truthy(cyc)) {
-        return xa_air_opt_l_shl_factor_fn(fn);
+    const auto q0 = al_if(al_truthy(probe_p), [&]() { return xa_air_opt_pwf_fn_ro(fn, ro_fns); }, [&]() { return fn; });
+    const auto q1a = [&]() -> AlVal {
+      if (!al_truthy(loop_p)) {
+        return q0;
+      } else if (al_truthy(probe_p) || al_truthy(cyc)) {
+        return xa_air_opt_l_shl_factor_fn(q0);
       } else {
-        const auto fb0 = xa_air_opt_l_shl_factor_core(fn);
+        const auto fb0 = xa_air_opt_l_shl_factor_core(q0);
         const auto fb1 = xa_air_opt_l_cold_sink_fn(fb0);
-        if (al_eq(fb0, fn) && al_eq(fb1, fb0)) {
+        if (al_eq(fb0, q0) && al_eq(fb1, fb0)) {
           return fb1;
         } else {
           return xa_air_opt_l_shl_factor_core(fb1);
         }
       }
     }();
+    const auto q1 = al_if(((!al_truthy(loop_p)) || al_eq(q1a, q0)), [&]() { return q1a; }, [&]() { return xa_air_opt_l_demanded_mask_fn(xa_air_opt_l_idx_disp_fn(xa_air_opt_l_ovf_cse_fn(q1a))); });
     if (!al_truthy(loop_p)) {
       const auto q5 = xa_air_opt_br_select_fn(xa_air_opt_sb_batch_fn(q1));
       if (al_is_null(xa_air_wproof_calls_of(q5))) {

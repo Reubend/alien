@@ -16,9 +16,20 @@
   (append (list alien-bin "--lib-dir" "lib")
           (append flags (list "--file" src "--bin" out-bin))))
 
-;; Compile one suite for a target and execute the resulting binary (optionally under qemu-aarch64).
+;; Extract the `<key><hex>` token from stdout `out`, or "" when absent.
+(def- extract-digest ((out str) (key str)) -> str
+  (let ((k (string-find out key 0)))
+    (if (fx< k 0)
+      ""
+      (let* ((s (fx+ k (len key)))
+             (nl (string-find out "\n" s))
+             (e (if (fx< nl 0) (len out) nl)))
+        (sub out s e)))))
+
+;; Compile one suite for a target and execute the resulting binary (optionally under qemu-aarch64 with extra args).
+;; Returns `(cons ok stdout)` so callers can cross-check deterministic transcript digests across targets.
 (def- run-one-target ((alien-bin str) (td str) (suite-tag str) (src str)
-                      (tgt-tag str) (flags (list str)) (runner (? str))) -> bool (!io !fs !exec !try)
+                      (tgt-tag str) (flags (list str)) (runner (? str))) -> (pair bool str) (!io !fs !exec !try)
   (let* ((out-bin (sh/path-join td (cat suite-tag "_" tgt-tag)))
          (c-argv (build-compile-argv alien-bin src out-bin flags))
          (c-res (sh/exec-cmd c-argv ""))
@@ -27,7 +38,7 @@
       (progn
         (print-err (cat "[FAIL] parity compile " suite-tag " [" tgt-tag "] rc=" (str c-rc)
                         "\n" (at c-res 2)))
-        nil)
+        (cons nil ""))
       (let* ((r-argv (if (null runner) (list out-bin) (list runner out-bin)))
              (r-res (sh/exec-cmd r-argv ""))
              (r-rc (at r-res 0))
@@ -35,35 +46,129 @@
              (r-err (at r-res 2))
              (ok (and (fx= r-rc 0) (s/contains r-out "[PASS]") (not (s/contains r-out "[FAIL]")))))
         (if ok
-          t
+          (cons t r-out)
           (progn
             (print-err (cat "[FAIL] parity run " suite-tag " [" tgt-tag "] rc=" (str r-rc)
                             "\nstdout: " r-out "\nstderr: " r-err))
-            nil))))))
+            (cons nil r-out)))))))
 
-;; Run all 4 targets (-O1, -O2, -O2 GC64K, and AArch64 -O2 when qemu-aarch64 is present) for one suite.
+;; Check that `out` carries the same non-empty P384_VM_DIGEST and WL_AES_DIGEST as reference when `suite-tag` is `"crypto_wl"`.
+(def- digest-ok-p ((suite-tag str) (tgt-tag str) (ref-p384 str) (ref-aes str) (out str)) -> bool !io
+  (if (not (equal suite-tag "crypto_wl"))
+    t
+    (let ((d1 (extract-digest out "P384_VM_DIGEST="))
+          (d2 (extract-digest out "WL_AES_DIGEST=")))
+      (if (and (fx> (len d1) 0) (equal d1 ref-p384) (fx> (len d2) 0) (equal d2 ref-aes))
+        t
+        (progn
+          (print-err (cat "[FAIL] parity digest mismatch " suite-tag " [" tgt-tag "] p384=" d1 "/" ref-p384
+                          " aes=" d2 "/" ref-aes))
+          nil)))))
+
+;; Run the already-compiled AArch64 crypto_wl binary under qemu-aarch64 with ALIEN_NO_HW_AEAD=1 and ALIEN_NO_HW_ECC=1.
+(def- run-a64-nohw ((td str) (qemu str) (ref-p384 str) (ref-aes str)) -> bool (!io !exec)
+  (let* ((bin (sh/path-join td "crypto_wl_aarch64_o2"))
+         (r (sh/exec-cmd (list qemu "-E" "ALIEN_NO_HW_AEAD=1" "-E" "ALIEN_NO_HW_ECC=1" bin "--" "nohw-child") ""))
+         (out (at r 1))
+         (ok (and (fx= (at r 0) 0) (s/contains out "[PASS]") (not (s/contains out "[FAIL]"))
+                  (digest-ok-p "crypto_wl" "aarch64_o2_nohw" ref-p384 ref-aes out))))
+    (if ok
+      t
+      (progn
+        (print-err (cat "[FAIL] parity run crypto_wl [aarch64_o2_nohw] rc=" (str (at r 0))
+                        "\nstdout: " out "\nstderr: " (at r 2)))
+        nil))))
+
+;; Run all targets (-O1, -O2, -O2 GC64K, AArch64 -O2, plus AArch64 -O2 portable fallback for crypto_wl) for one suite.
 (def- run-suite-matrix ((alien-bin str) (td str) (suite-tag str) (src str) (qemu (? str)))
     -> (vec i64) (!io !fs !exec !try)
-  (let* ((ok-o1 (run-one-target alien-bin td suite-tag src "x64_o1" (list "-O1") nil))
-         (ok-o2 (run-one-target alien-bin td suite-tag src "x64_o2" (list "-O2") nil))
-         (ok-gc (run-one-target alien-bin td suite-tag src "x64_o2_gc64k"
-                                (list "-O2" "--gc-size" "65536") nil))
+  (let* ((r-o1 (run-one-target alien-bin td suite-tag src "x64_o1" (list "-O1") nil))
+         (r-o2 (run-one-target alien-bin td suite-tag src "x64_o2" (list "-O2") nil))
+         (r-gc (run-one-target alien-bin td suite-tag src "x64_o2_gc64k"
+                               (list "-O2" "--gc-size" "65536") nil))
+         (ref-p384 (extract-digest (cdr r-o2) "P384_VM_DIGEST="))
+         (ref-aes (extract-digest (cdr r-o2) "WL_AES_DIGEST="))
+         (ok-o1 (and (car r-o1) (digest-ok-p suite-tag "x64_o1" ref-p384 ref-aes (cdr r-o1))))
+         (ok-o2 (and (car r-o2) (digest-ok-p suite-tag "x64_o2" ref-p384 ref-aes (cdr r-o2))))
+         (ok-gc (and (car r-gc) (digest-ok-p suite-tag "x64_o2_gc64k" ref-p384 ref-aes (cdr r-gc))))
+         (is-cwl (equal suite-tag "crypto_wl"))
          (a64-skip (if (null qemu)
                      (progn
                        (print (cat "[SKIP] " suite-tag " [aarch64_o2]: qemu-aarch64 not found"))
-                       1)
+                       (if is-cwl (print "[SKIP] crypto_wl [aarch64_o2_nohw]: qemu-aarch64 not found") nil)
+                       (if is-cwl 2 1))
                      0))
          (ok-a64 (if (null qemu)
                    t
-                   (run-one-target alien-bin td suite-tag src "aarch64_o2"
-                                   (list "--target" "aarch64-linux" "-O2") qemu)))
-         (passed (fx+ (if ok-o1 1 0)
-                      (fx+ (if ok-o2 1 0)
-                           (fx+ (if ok-gc 1 0) (if (and (fx= a64-skip 0) ok-a64) 1 0)))))
-         (failed (fx+ (if ok-o1 0 1)
-                      (fx+ (if ok-o2 0 1)
-                           (fx+ (if ok-gc 0 1) (if (and (fx= a64-skip 0) (not ok-a64)) 1 0))))))
+                   (let ((r-a64 (run-one-target alien-bin td suite-tag src "aarch64_o2"
+                                                (list "--target" "aarch64-linux" "-O2") qemu)))
+                     (and (car r-a64) (digest-ok-p suite-tag "aarch64_o2" ref-p384 ref-aes (cdr r-a64))))))
+         (ok-a64-sw (if (or (null qemu) (not is-cwl))
+                      t
+                      (and ok-a64 (run-a64-nohw td qemu ref-p384 ref-aes))))
+         (a64-p (if (fx= a64-skip 0) (fx+ (if ok-a64 1 0) (if (and is-cwl ok-a64-sw) 1 0)) 0))
+         (a64-f (if (fx= a64-skip 0) (fx+ (if ok-a64 0 1) (if (and is-cwl (not ok-a64-sw)) 1 0)) 0))
+         (passed (fx+ (if ok-o1 1 0) (fx+ (if ok-o2 1 0) (fx+ (if ok-gc 1 0) a64-p))))
+         (failed (fx+ (if ok-o1 0 1) (fx+ (if ok-o2 0 1) (fx+ (if ok-gc 0 1) a64-f)))))
     (vec passed failed a64-skip)))
+
+;; Return byte index of the last ')' in s, or -1 when absent.
+(def- last-rparen ((s str) (i i64)) -> i64
+  (cond
+    ((fx< i 0) -1)
+    ((fx= (byte s i) 41) i)
+    (t (last-rparen s (fx- i 1)))))
+
+;; Build an injected probe over lib/crypto_wl_ecc.aln that verifies P-256 scalar/table/scratch lanes are wiped in place.
+(def- p256-wipe-probe-src () -> str !fs-ro
+  (let* ((ecc-src (read-file "lib/crypto_wl_ecc.aln"))
+         (exp-needle "          p384-sswu-map sae-ext-derive-pt-p384)")
+         (exp-pos (string-find ecc-src exp-needle 0))
+         (end-pos (last-rparen ecc-src (fx- (len ecc-src) 1)))
+         (probe (cat "\n  (def- all-zero-range-p ((v i64-vec) (i i64) (hi i64)) -> bool\n"
+                     "    (cond ((fx>= i hi) t) ((not (fx= (at v i) 0)) nil) (t (all-zero-range-p v (fx+ i 1) hi))))\n"
+                     "  (def p256-wipe-check () -> bool\n"
+                     "    (let* ((k (res/ok-val (cr/hex-decode \"0000000000000000000000000000000000000000000000000000000000abcdef\")))\n"
+                     "           (g (res/ok-val (cr/hex-decode \"046b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c2964fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5\"))))\n"
+                     "      (bind ((x0 i64) (x1 i64) (x2 i64) (x3 i64) (x4 i64)) (p256-be32-limbs g 1)\n"
+                     "        (bind ((y0 i64) (y1 i64) (y2 i64) (y3 i64) (y4 i64)) (p256-be32-limbs g 33)\n"
+                     "          (let* (((s0 !i64-vec) (wl-vm-run (vm-put5 (vm-put5 (i64-vec-make 224 0) 209 x0 x1 x2 x3 x4) 214 y0 y1 y2 y3 y4) qchk))\n"
+                     "                 ((s0 !i64-vec) (wl-vm-run (p256-vm-load-scalar s0 k) vmulx))\n"
+                     "                 (neg-has-scalar (not (fx= (at (wl-vm-san s0) 219) 0)))\n"
+                     "                 ((s1 !i64-vec) (wl-vm-run (vm-put5 (vm-put5 (i64-vec-make 224 0) 209 x0 x1 x2 x3 x4) 214 y0 y1 y2 y3 y4) qchk))\n"
+                     "                 ((s1 !i64-vec) (wl-vm-run (wl-vm-run (p256-vm-load-scalar s1 k) vmulx) vwipe))\n"
+                     "                 (o1 (wl-vm-san s1))\n"
+                     "                 ((s2 !i64-vec) (wl-vm-run (vm-put5 (vm-put5 (i64-vec-make 224 0) 209 x0 x1 x2 x3 x4) 214 y0 y1 y2 y3 y4) qchk))\n"
+                     "                 (o2 (wl-vm-run-vmul-xy (p256-vm-load-scalar s2 k)))\n"
+                     "                 ;; SSWU out1/out2 wipe check: verify vm-zero5 clears all 20 out1 lanes & p256-sswu-limbs returns 65B point.\n"
+                     "                 ((su !i64-vec) (vm-put5 (i64-vec-make 224 0) 209 x0 x1 x2 x3 x4))\n"
+                     "                 ((so1 !i64-vec) (wl-vm-run-san-ip su sswu1))\n"
+                     "                 (sswu1-nonzero (not (fx= (fxor (at so1 194) (fxor (at so1 199) (at so1 209))) 0)))\n"
+                     "                 ((so1 !i64-vec) (vm-zero5 (vm-zero5 (vm-zero5 (vm-zero5 so1 194) 199) 204) 209))\n"
+                     "                 (sswu1-wiped (all-zero-range-p so1 194 214))\n"
+                     "                 (pt (p256-sswu-limbs x0 x1 x2 x3 x4)))\n"
+                     "            (and neg-has-scalar sswu1-nonzero sswu1-wiped (fx= (len pt) 65) (fx= (byte pt 0) 4)\n"
+                     "                 (all-zero-range-p o1 0 209) (all-zero-range-p o1 219 224)\n"
+                     "                 (all-zero-range-p o2 0 209) (all-zero-range-p o2 219 224)))))))\n")))
+    (cat (sub ecc-src 0 (fx+ exp-pos (fx- (len exp-needle) 1))) " p256-wipe-check)"
+         (sub ecc-src (fx+ exp-pos (len exp-needle)) end-pos) probe ")\n"
+         "(import crypto_wl_ecc :as ecc)\n"
+         "(def xa-cli-main () -> i64 !io\n"
+         "  (if (ecc/p256-wipe-check) (progn (print \"[PASS] p256-wipe-check\") 0) (progn (print \"[FAIL] p256-wipe-check\") 1)))\n")))
+
+;; Compile and run the P-256 scalar/table/scratch wipe probe on x86-64 -O2 (and AArch64 -O2 when qemu is present).
+(def- run-p256-wipe-check ((alien-bin str) (td str) (qemu (? str))) -> (vec i64) (!io !fs !exec !try)
+  (let* ((src (sh/path-join td "p256_wipe_probe.aln"))
+         (_w (write-file src (p256-wipe-probe-src)))
+         (rx (run-one-target alien-bin td "p256_wipe" src "x64_o2" (list "-O2") nil))
+         (okx (car rx))
+         (sk (if (null qemu) (progn (print "[SKIP] p256_wipe [aarch64_o2]: qemu-aarch64 not found") 1) 0))
+         (oka (if (null qemu) t
+                (car (run-one-target alien-bin td "p256_wipe" src "aarch64_o2"
+                                     (list "--target" "aarch64-linux" "-O2") qemu)))))
+    (vec (fx+ (if okx 1 0) (if (and (fx= sk 0) oka) 1 0))
+         (fx+ (if okx 0 1) (if (and (fx= sk 0) (not oka)) 1 0))
+         sk)))
 
 ;; Accumulate (passed, failed, skipped) counts across all wireless parity suites.
 (def- run-all-suites ((alien-bin str) (td str) (suites (list (pair str str))) (qemu (? str))
@@ -87,7 +192,9 @@
       (progn (print-err (cat "[FAIL] run_os_net_wl_parity_test: missing " alien-bin)) 1)
       (let* ((res (sh/with-temp-dir "wl_parity_"
                     (lambda ((td str)) -> (vec i64)
-                      (run-all-suites alien-bin td suites qemu 0 0 0))))
+                      (let ((r1 (run-all-suites alien-bin td suites qemu 0 0 0))
+                            (r2 (run-p256-wipe-check alien-bin td qemu)))
+                        (vec (fx+ (at r1 0) (at r2 0)) (fx+ (at r1 1) (at r2 1)) (fx+ (at r1 2) (at r2 2)))))))
              (passed (at res 0))
              (failed (at res 1))
              (skipped (at res 2)))
@@ -103,5 +210,5 @@
           (t
            (print (cat "[PASS] run_os_net_wl_parity_test: "
                        (str passed) "/" (str passed)
-                       " runs passed (3 suites x x86-64 -O1, -O2, -O2 GC64K, AArch64 -O2)"))
+                       " runs passed (3 suites x x86-64 -O1/-O2/GC64K + AArch64 -O2 + AArch64 nohw + P-256 wipe probe)"))
            0))))))

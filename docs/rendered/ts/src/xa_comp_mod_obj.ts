@@ -1673,14 +1673,23 @@ function xaObjX64TrampsShaken(tcR15P: unknown, androidP: unknown, win64P: unknow
                 () => al_or(
                   xaSbHasP("rt_aead_aes128_ecb_hw", refM),
                   () => al_or(
-                    xaSbHasP("rt_aead_aes128_gcm_hw", refM),
+                    xaSbHasP("rt_aead_aes_ecb_hw", refM),
                     () => al_or(
-                      xaSbHasP("rt_aead_aes256_gcm_hw", refM),
+                      xaSbHasP("rt_aead_aes128_cbcmac_hw", refM),
                       () => al_or(
-                        xaSbHasP("rt_aead_chacha20_avx2", refM),
+                        xaSbHasP("rt_aead_aes128_ctr_hw", refM),
                         () => al_or(
-                          xaSbHasP("rt_aead_aes256_gcm_siv_hw", refM),
-                          () => xaSbHasP("rt_argon2_fill_block_avx2", refM)
+                          xaSbHasP("rt_aead_aes128_gcm_hw", refM),
+                          () => al_or(
+                            xaSbHasP("rt_aead_aes256_gcm_hw", refM),
+                            () => al_or(
+                              xaSbHasP("rt_aead_chacha20_avx2", refM),
+                              () => al_or(
+                                xaSbHasP("rt_aead_aes256_gcm_siv_hw", refM),
+                                () => xaSbHasP("rt_argon2_fill_block_avx2", refM)
+                              )
+                            )
+                          )
                         )
                       )
                     )

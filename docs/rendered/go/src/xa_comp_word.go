@@ -217,6 +217,16 @@ func xaWordBuiltinInfo(name any) any {
 		return []any{2, "rt_b_strbuf_push_f32", "rt_clo_strbuf_push_f32"}
 	} else if alEqual(name, "bytes-aes128-ecb-block") {
 		return []any{2, "rt_b_bytes_aes128_ecb_block", "rt_clo_bytes_aes128_ecb_block"}
+	} else if alEqual(name, "bytes-aes256-ecb-block") {
+		return []any{2, "rt_b_bytes_aes256_ecb_block", "rt_clo_bytes_aes256_ecb_block"}
+	} else if alEqual(name, "bytes-aes128-ecb-decrypt-block") {
+		return []any{2, "rt_b_bytes_aes128_ecb_decrypt_block", "rt_clo_bytes_aes128_ecb_decrypt_block"}
+	} else if alEqual(name, "bytes-aes256-ecb-decrypt-block") {
+		return []any{2, "rt_b_bytes_aes256_ecb_decrypt_block", "rt_clo_bytes_aes256_ecb_decrypt_block"}
+	} else if alEqual(name, "bytes-aes128-cbc-mac") {
+		return []any{3, "rt_b_bytes_aes128_cbc_mac", "rt_clo_bytes_aes128_cbc_mac"}
+	} else if alEqual(name, "bytes-aes128-ctr32be") {
+		return []any{3, "rt_b_bytes_aes128_ctr32be", "rt_clo_bytes_aes128_ctr32be"}
 	} else if alEqual(name, "bytes-aes128-gcm-seal") {
 		return []any{4, "rt_b_bytes_aes128_gcm_seal", "rt_clo_bytes_aes128_gcm_seal"}
 	} else if alEqual(name, "bytes-aes128-gcm-open") {
@@ -532,7 +542,16 @@ func xaWordRetType(hn any, argc any) any {
 		return "f64-vec"
 	} else if (alEqual(argc, 2) && alEqual(hn, "vec-make")) {
 		return "vec"
-	} else if (alEqual(argc, 2) && alEqual(hn, "bytes-aes128-ecb-block")) {
+	} else if (alEqual(argc, 2) &&
+		alTruthy(xaStrIn(
+			hn,
+			"bytes-aes128-ecb-block",
+			"bytes-aes256-ecb-block",
+			"bytes-aes128-ecb-decrypt-block",
+			"bytes-aes256-ecb-decrypt-block",
+		))) {
+		return "str"
+	} else if (alEqual(argc, 3) && alTruthy(xaStrIn(hn, "bytes-aes128-cbc-mac", "bytes-aes128-ctr32be"))) {
 		return "str"
 	} else if (alEqual(argc, 1) && alTruthy(xaWordCaseP(hn))) {
 		return "str"
@@ -655,7 +674,16 @@ func xaWordArgType(hn any, argc any, idx any) any {
 		} else {
 			return 0
 		}
-	} else if (alEqual(argc, 2) && alEqual(hn, "bytes-aes128-ecb-block")) {
+	} else if (alEqual(argc, 2) &&
+		alTruthy(xaStrIn(
+			hn,
+			"bytes-aes128-ecb-block",
+			"bytes-aes256-ecb-block",
+			"bytes-aes128-ecb-decrypt-block",
+			"bytes-aes256-ecb-decrypt-block",
+		))) {
+		return "str"
+	} else if (alEqual(argc, 3) && alTruthy(xaStrIn(hn, "bytes-aes128-cbc-mac", "bytes-aes128-ctr32be"))) {
 		return "str"
 	} else if (alEqual(argc, 1) && alTruthy(xaWordCaseP(hn))) {
 		return "str"
@@ -900,6 +928,11 @@ func xaWordRtKind(rtn any) any {
 		"rt_b_bytes_ascii_upcase",
 		"rt_b_bytes_ascii_downcase",
 		"rt_b_bytes_aes128_ecb_block",
+		"rt_b_bytes_aes256_ecb_block",
+		"rt_b_bytes_aes128_ecb_decrypt_block",
+		"rt_b_bytes_aes256_ecb_decrypt_block",
+		"rt_b_bytes_aes128_cbc_mac",
+		"rt_b_bytes_aes128_ctr32be",
 		"rt_b_bytes_aes128_gcm_seal",
 		"rt_b_bytes_aes256_gcm_seal",
 		"rt_b_bytes_aes128_gcm_seal_iv",
@@ -1085,6 +1118,9 @@ func xaWordRtNogcP(rtn any) any {
 								"rt_w1d_strbuf_writable",
 								"rt_aead_hw_probe",
 								"rt_aead_aes128_ecb_hw",
+								"rt_aead_aes_ecb_hw",
+								"rt_aead_aes128_cbcmac_hw",
+								"rt_aead_aes128_ctr_hw",
 								"rt_aead_aes128_gcm_hw",
 								"rt_aead_aes256_gcm_hw",
 								"rt_aead_chacha20_avx2",
@@ -1178,6 +1214,9 @@ func xaWordRtArity2P(rtn any) any {
 											"rt_b_f64_vec_make",
 											"rt_b_vec_make",
 											"rt_b_bytes_aes128_ecb_block",
+											"rt_b_bytes_aes256_ecb_block",
+											"rt_b_bytes_aes128_ecb_decrypt_block",
+											"rt_b_bytes_aes256_ecb_decrypt_block",
 											"rt_b_bytes_hmac_sha1",
 											"rt_b_bytes_hmac_sha256_mac",
 											"rt_b_secret_slot_aes128_ecb",
@@ -1243,6 +1282,9 @@ func xaWordRtArity1P(rtn any) any {
 									"rt_w1d_in_nursery",
 									"rt_aead_hw_probe",
 									"rt_aead_aes128_ecb_hw",
+									"rt_aead_aes_ecb_hw",
+									"rt_aead_aes128_cbcmac_hw",
+									"rt_aead_aes128_ctr_hw",
 									"rt_aead_aes128_gcm_hw",
 									"rt_aead_aes256_gcm_hw",
 									"rt_aead_chacha20_avx2",
@@ -1307,6 +1349,8 @@ func xaWordRtArity3P(rtn any) any {
 		"rt_b_bytes_blake2b",
 		"rt_b_bytes_modexp_ct",
 		"rt_b_adler32_combine",
+		"rt_b_bytes_aes128_cbc_mac",
+		"rt_b_bytes_aes128_ctr32be",
 		"rt_b_secret_slot_hmac_into",
 		"rt_b_secret_slot_hkdf_iv12",
 		"rt_b_secret_slot_slice",

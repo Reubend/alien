@@ -552,11 +552,11 @@ func xaAirRtW1dSivDrivers() any {
 	return []any{
 		[]any{
 			alSym("routine"),
-			"rt_w1d_aes256_gcm_siv_sw",
+			"rt_w1d_aes256_gcm_siv_sw_inner",
 			[]any{[]any{alSym("ctx"), alSym("ptr")}},
 			alSym("->"),
 			[]any{alSym("i64")},
-			[]any{alSym("attrs"), alSym("noguard")},
+			[]any{alSym("attrs"), alSym("noguard"), alSym("noinline")},
 			[]any{
 				alSym("let*"),
 				[]any{
@@ -772,6 +772,26 @@ func xaAirRtW1dSivDrivers() any {
 				[]any{alSym("call-void"), "rt_w1d_aead_zero_buf", alSym("h"), 16},
 				[]any{alSym("call-void"), "rt_w1d_aead_zero_buf", alSym("ctr"), 16},
 				[]any{alSym("call-void"), "rt_w1d_aead_zero_buf", alSym("etag"), 16},
+				[]any{alSym("ret"), alSym("ok")},
+			},
+		},
+		[]any{
+			alSym("routine"),
+			"rt_w1d_aes256_gcm_siv_sw",
+			[]any{[]any{alSym("ctx"), alSym("ptr")}},
+			alSym("->"),
+			[]any{alSym("i64")},
+			[]any{alSym("attrs"), alSym("noguard")},
+			[]any{
+				alSym("let"),
+				[]any{
+					[]any{
+						alSym("ok"),
+						alSym("i64"),
+						[]any{alSym("call"), "rt_w1d_aes256_gcm_siv_sw_inner", alSym("ctx")},
+					},
+				},
+				[]any{alSym("call-void"), "rt_w1d_aes_scrub_stack"},
 				[]any{alSym("ret"), alSym("ok")},
 			},
 		},
@@ -6496,11 +6516,16 @@ func xaAirRtW1dSslotKdf() any {
 								[]any{alSym("call"), "rt_aead_aes128_ecb_hw", []any{alSym("ptr->i64"), alSym("ctx")}},
 							},
 							[]any{
-								alSym("let"),
-								[]any{[]any{alSym("rk"), alSym("ptr"), []any{alSym("alloca"), 176}}},
-								[]any{alSym("call-void"), "rt_w1d_aes128_expand_sw", alSym("kp"), alSym("rk")},
-								[]any{alSym("call-void"), "rt_w1d_aes_enc_sw", alSym("rk"), 10, alSym("bp"), alSym("op")},
-								[]any{alSym("call-void"), "rt_w1d_aead_zero_buf", alSym("rk"), 176},
+								alSym("progn"),
+								[]any{
+									alSym("call-void"),
+									"rt_w1d_aes_ecb_enc_sw_run",
+									alSym("kp"),
+									10,
+									alSym("bp"),
+									alSym("op"),
+								},
+								[]any{alSym("call-void"), "rt_w1d_aes_scrub_stack"},
 							},
 						},
 						[]any{

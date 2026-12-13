@@ -4905,22 +4905,21 @@ export function xaAirM4bOptLFnPostRo(fn: unknown, roFns: unknown): unknown {
         ? xaAirM4bBlksHasCycleP(blks, xaAirFnBlkidx(fn))
         : true
     );
-    const q1 = (al_truthy(probeP) ? (() => {
-      const r = xaAirOptPwfFnRo(fn, roFns);
-      if (al_truthy(loopP)) {
-        return xaAirOptLShlFactorFn(r);
-      } else {
-        return r;
-      }
-    })() : ((!al_truthy(loopP)) ? fn : (al_truthy(cyc) ? xaAirOptLShlFactorFn(fn) : (() => {
-      const fb0 = xaAirOptLShlFactorCore(fn);
+    const q0 = (al_truthy(probeP) ? xaAirOptPwfFnRo(fn, roFns) : fn);
+    const q1a = ((!al_truthy(loopP)) ? q0 : ((al_truthy(probeP) || al_truthy(cyc)) ? xaAirOptLShlFactorFn(q0) : (() => {
+      const fb0 = xaAirOptLShlFactorCore(q0);
       const fb1 = xaAirOptLColdSinkFn(fb0);
-      if ((al_eq(fb0, fn) && al_eq(fb1, fb0))) {
+      if ((al_eq(fb0, q0) && al_eq(fb1, fb0))) {
         return fb1;
       } else {
         return xaAirOptLShlFactorCore(fb1);
       }
-    })())));
+    })()));
+    const q1 = (
+      ((!al_truthy(loopP)) || al_eq(q1a, q0))
+        ? q1a
+        : xaAirOptLDemandedMaskFn(xaAirOptLIdxDispFn(xaAirOptLOvfCseFn(q1a)))
+    );
     if ((!al_truthy(loopP))) {
       const q5 = xaAirOptBrSelectFn(xaAirOptSbBatchFn(q1));
       if ((xaAirWproofCallsOf(q5) === null)) {

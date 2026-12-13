@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 102 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 107 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -701,6 +701,214 @@ fn xa_a64ae_zero_gprs(regs: Val, acc: Val) -> Val {
     } else {
         xa_a64ae_zero_gprs(tail(regs), cons(vec![sym("movz"), head(regs), 0, 0], acc))
     }
+}
+
+/// Apply ARMv8 AES decryption rounds r down to 1 on block register `b` (forward round keys in v16..v(16+nr), scratch v7).
+// local
+fn xa_a64ae_dec1_loop(acc: Val, b: Val, r: Val) -> Val {
+    if (r == 1) {
+        let __th_1 = acc;
+        let __th_2 = cons(vec![sym("v-aesimc"), 7, 17], __th_1);
+        let __th_3 = cons(vec![sym("v-aesd"), b, 7], __th_2);
+        cons(vec![sym("v-eor"), b, b, 16], __th_3)
+    } else {
+        xa_a64ae_dec1_loop({
+            let __th_1 = acc;
+            let __th_2 = cons(vec![sym("v-aesimc"), 7, (16 + r)], __th_1);
+            let __th_3 = cons(vec![sym("v-aesd"), b, 7], __th_2);
+            cons(vec![sym("v-aesimc"), b, b], __th_3)
+        }, b, (r - 1))
+    }
+}
+
+/// Decrypt block register `b` in place with `nr` rounds (10 or 14) from forward round keys in v16..v(16+nr).
+// local
+fn xa_a64ae_dec1(acc: Val, b: Val, nr: Val) -> Val {
+    xa_a64ae_dec1_loop({
+        let __th_1 = acc;
+        let __th_2 = cons(vec![sym("v-aesd"), b, (16 + nr)], __th_1);
+        cons(vec![sym("v-aesimc"), b, b], __th_2)
+    }, b, (nr - 1))
+}
+
+/// Emit `rt_aead_aes_ecb_hw(x0 = ctx {key, in, out, nr, is_dec}) -> 0` (AES-128/256 ECB enc/dec, full wipe).
+// local
+fn xa_a64ae_ecb_gen_ir(lbl: Val) -> Val {
+    let a0 = {
+        let __th_1 = vec![vec![sym("lbl"), lbl]];
+        let __th_2 = cons(vec![sym("sub-i"), 31, 31, 240], __th_1);
+        let __th_3 = cons(vec![sym("mov-rr"), 15, 0], __th_2);
+        let __th_4 = cons(vec![sym("ldr-x"), 11, 15, 0], __th_3);
+        let __th_5 = cons(vec![sym("ldr-x"), 14, 15, 24], __th_4);
+        let __th_6 = cons(vec![sym("cmp-i"), 14, 14], __th_5);
+        cons(vec![sym("bcond"), "eq", ".La_aecb_256"], __th_6)
+    };
+    let a1 = {
+        let __th_1 = xa_a64ae_expand(a0, 10);
+        let __th_2 = cons(vec![sym("ldr-x"), 12, 15, 8], __th_1);
+        let __th_3 = cons(vec![sym("ldr-q"), 0, 12, 0], __th_2);
+        let __th_4 = cons(vec![sym("ldr-x"), 14, 15, 32], __th_3);
+        cons(vec![sym("cbnz"), 14, ".La_aecb_128d"], __th_4)
+    };
+    let a2 = {
+        let __th_1 = xa_a64ae_enc1(a1, 0, 10);
+        let __th_2 = cons(vec![sym("b"), ".La_aecb_st"], __th_1);
+        cons(vec![sym("lbl"), ".La_aecb_128d"], __th_2)
+    };
+    let a3 = {
+        let __th_1 = xa_a64ae_dec1(a2, 0, 10);
+        let __th_2 = cons(vec![sym("b"), ".La_aecb_st"], __th_1);
+        cons(vec![sym("lbl"), ".La_aecb_256"], __th_2)
+    };
+    let a4 = {
+        let __th_1 = xa_a64ae_expand(a3, 14);
+        let __th_2 = cons(vec![sym("ldr-x"), 12, 15, 8], __th_1);
+        let __th_3 = cons(vec![sym("ldr-q"), 0, 12, 0], __th_2);
+        let __th_4 = cons(vec![sym("ldr-x"), 14, 15, 32], __th_3);
+        cons(vec![sym("cbnz"), 14, ".La_aecb_256d"], __th_4)
+    };
+    let a5 = {
+        let __th_1 = xa_a64ae_enc1(a4, 0, 14);
+        let __th_2 = cons(vec![sym("b"), ".La_aecb_st"], __th_1);
+        cons(vec![sym("lbl"), ".La_aecb_256d"], __th_2)
+    };
+    reverse(
+        {
+            let __th_1 = xa_a64ae_dec1(a5, 0, 14);
+            let __th_2 = cons(vec![sym("lbl"), ".La_aecb_st"], __th_1);
+            let __th_3 = cons(vec![sym("ldr-x"), 13, 15, 16], __th_2);
+            let __th_4 = cons(vec![sym("str-q"), 0, 13, 0], __th_3);
+            let __th_5 = xa_a64ae_wipe_tail(240, __th_4);
+            let __th_6 = xa_a64ae_zero_gprs(vec![1, 2, 3, 4, 5, 6, 7, 8, 9], __th_5);
+            let __th_7 = cons(vec![sym("add-i"), 31, 31, 240], __th_6);
+            let __th_8 = cons(vec![sym("movz"), 0, 0, 0], __th_7);
+            let __th_9 = cons(vec![sym("str-x"), 31, 28, 224], __th_8);
+            cons(vec![sym("ret")], __th_9)
+        }
+    )
+}
+
+/// Emit `rt_aead_aes128_cbcmac_hw(x0 = ctx {key, iv, in, nblocks, out}) -> 0` (1 key expansion, full wipe).
+// local
+fn xa_a64ae_cbcmac_ir(lbl: Val) -> Val {
+    let a0 = xa_a64ae_expand({
+        let __th_1 = vec![vec![sym("lbl"), lbl]];
+        let __th_2 = cons(vec![sym("sub-i"), 31, 31, 176], __th_1);
+        let __th_3 = cons(vec![sym("mov-rr"), 15, 0], __th_2);
+        cons(vec![sym("ldr-x"), 11, 15, 0], __th_3)
+    }, 10);
+    let a1 = {
+        let __th_1 = a0;
+        let __th_2 = cons(vec![sym("ldr-x"), 12, 15, 8], __th_1);
+        let __th_3 = cons(vec![sym("ldr-q"), 0, 12, 0], __th_2);
+        let __th_4 = cons(vec![sym("ldr-x"), 12, 15, 16], __th_3);
+        let __th_5 = cons(vec![sym("ldr-x"), 13, 15, 24], __th_4);
+        let __th_6 = cons(vec![sym("lbl"), ".La_cm_lp"], __th_5);
+        let __th_7 = cons(vec![sym("cbz"), 13, ".La_cm_dn"], __th_6);
+        let __th_8 = cons(vec![sym("ldr-q"), 1, 12, 0], __th_7);
+        cons(vec![sym("v-eor"), 0, 0, 1], __th_8)
+    };
+    reverse(
+        {
+            let __th_1 = xa_a64ae_enc1(a1, 0, 10);
+            let __th_2 = cons(vec![sym("add-i"), 12, 12, 16], __th_1);
+            let __th_3 = cons(vec![sym("sub-i"), 13, 13, 1], __th_2);
+            let __th_4 = cons(vec![sym("b"), ".La_cm_lp"], __th_3);
+            let __th_5 = cons(vec![sym("lbl"), ".La_cm_dn"], __th_4);
+            let __th_6 = cons(vec![sym("ldr-x"), 13, 15, 32], __th_5);
+            let __th_7 = cons(vec![sym("str-q"), 0, 13, 0], __th_6);
+            let __th_8 = xa_a64ae_wipe_tail(176, __th_7);
+            let __th_9 = xa_a64ae_zero_gprs(vec![1, 2, 3, 4, 9], __th_8);
+            let __th_10 = cons(vec![sym("add-i"), 31, 31, 176], __th_9);
+            let __th_11 = cons(vec![sym("movz"), 0, 0, 0], __th_10);
+            let __th_12 = cons(vec![sym("str-x"), 31, 28, 224], __th_11);
+            cons(vec![sym("ret")], __th_12)
+        }
+    )
+}
+
+/// Emit `rt_aead_aes128_ctr_hw(x0 = ctx {key, iv, in, in_len, out}) -> 0` (4-block CTR32BE, full wipe).
+// local
+fn xa_a64ae_ctr_ir(lbl: Val) -> Val {
+    let a0 = xa_a64ae_expand({
+        let __th_1 = vec![vec![sym("lbl"), lbl]];
+        let __th_2 = cons(vec![sym("sub-i"), 31, 31, 192], __th_1);
+        let __th_3 = cons(vec![sym("mov-rr"), 15, 0], __th_2);
+        cons(vec![sym("ldr-x"), 11, 15, 0], __th_3)
+    }, 10);
+    let a1 = {
+        let __th_1 = a0;
+        let __th_2 = cons(vec![sym("ldr-x"), 12, 15, 8], __th_1);
+        let __th_3 = cons(vec![sym("ldr-q"), 27, 12, 0], __th_2);
+        let __th_4 = cons(vec![sym("v-rev32"), 27, 27], __th_3);
+        let __th_5 = cons(vec![sym("v-movi0"), 28], __th_4);
+        let __th_6 = cons(vec![sym("movz"), 12, 1, 0], __th_5);
+        let __th_7 = cons(vec![sym("v-ins-s"), 28, 12, 3], __th_6);
+        let __th_8 = cons(vec![sym("ldr-x"), 10, 15, 16], __th_7);
+        let __th_9 = cons(vec![sym("ldr-x"), 11, 15, 24], __th_8);
+        let __th_10 = cons(vec![sym("ldr-x"), 12, 15, 32], __th_9);
+        let __th_11 = cons(vec![sym("lbl"), ".La_ctr_b4"], __th_10);
+        let __th_12 = cons(vec![sym("cmp-i"), 11, 64], __th_11);
+        let __th_13 = cons(vec![sym("bcond"), "lo", ".La_ctr_b1"], __th_12);
+        let __th_14 = cons(vec![sym("v-rev32"), 0, 27], __th_13);
+        let __th_15 = cons(vec![sym("v-add"), sym("s4"), 27, 27, 28], __th_14);
+        let __th_16 = cons(vec![sym("v-rev32"), 1, 27], __th_15);
+        let __th_17 = cons(vec![sym("v-add"), sym("s4"), 27, 27, 28], __th_16);
+        let __th_18 = cons(vec![sym("v-rev32"), 2, 27], __th_17);
+        let __th_19 = cons(vec![sym("v-add"), sym("s4"), 27, 27, 28], __th_18);
+        let __th_20 = cons(vec![sym("v-rev32"), 3, 27], __th_19);
+        cons(vec![sym("v-add"), sym("s4"), 27, 27, 28], __th_20)
+    };
+    let a2 = {
+        let __th_1 = xa_a64ae_ctr4_store(xa_a64ae_enc4(a1, 0, 10, 10));
+        let __th_2 = cons(vec![sym("add-i"), 10, 10, 64], __th_1);
+        let __th_3 = cons(vec![sym("add-i"), 12, 12, 64], __th_2);
+        let __th_4 = cons(vec![sym("sub-i"), 11, 11, 64], __th_3);
+        let __th_5 = cons(vec![sym("b"), ".La_ctr_b4"], __th_4);
+        let __th_6 = cons(vec![sym("lbl"), ".La_ctr_b1"], __th_5);
+        let __th_7 = cons(vec![sym("cmp-i"), 11, 16], __th_6);
+        let __th_8 = cons(vec![sym("bcond"), "lo", ".La_ctr_rem"], __th_7);
+        let __th_9 = cons(vec![sym("v-rev32"), 0, 27], __th_8);
+        cons(vec![sym("v-add"), sym("s4"), 27, 27, 28], __th_9)
+    };
+    let a3 = {
+        let __th_1 = xa_a64ae_enc1(a2, 0, 10);
+        let __th_2 = cons(vec![sym("ldr-q"), 4, 10, 0], __th_1);
+        let __th_3 = cons(vec![sym("v-eor"), 0, 0, 4], __th_2);
+        let __th_4 = cons(vec![sym("str-q"), 0, 12, 0], __th_3);
+        let __th_5 = cons(vec![sym("add-i"), 10, 10, 16], __th_4);
+        let __th_6 = cons(vec![sym("add-i"), 12, 12, 16], __th_5);
+        let __th_7 = cons(vec![sym("sub-i"), 11, 11, 16], __th_6);
+        let __th_8 = cons(vec![sym("b"), ".La_ctr_b1"], __th_7);
+        let __th_9 = cons(vec![sym("lbl"), ".La_ctr_rem"], __th_8);
+        let __th_10 = cons(vec![sym("cbz"), 11, ".La_ctr_dn"], __th_9);
+        cons(vec![sym("v-rev32"), 0, 27], __th_10)
+    };
+    reverse(
+        {
+            let __th_1 = xa_a64ae_enc1(a3, 0, 10);
+            let __th_2 = cons(vec![sym("str-q"), 0, 31, 176], __th_1);
+            let __th_3 = cons(vec![sym("movz"), 16, 176, 0], __th_2);
+            let __th_4 = cons(vec![sym("sub-i"), 10, 10, 176], __th_3);
+            let __th_5 = cons(vec![sym("sub-i"), 12, 12, 176], __th_4);
+            let __th_6 = cons(vec![sym("add-i"), 11, 11, 176], __th_5);
+            let __th_7 = cons(vec![sym("lbl"), ".La_ctr_rlp"], __th_6);
+            let __th_8 = cons(vec![sym("ldr-rb"), 13, 10, 16, 0], __th_7);
+            let __th_9 = cons(vec![sym("ldr-rb"), 14, 31, 16, 0], __th_8);
+            let __th_10 = cons(vec![sym("eor-r"), 13, 13, 14], __th_9);
+            let __th_11 = cons(vec![sym("str-rb"), 13, 12, 16, 0], __th_10);
+            let __th_12 = cons(vec![sym("add-i"), 16, 16, 1], __th_11);
+            let __th_13 = cons(vec![sym("cmp-r"), 16, 11], __th_12);
+            let __th_14 = cons(vec![sym("bcond"), "lo", ".La_ctr_rlp"], __th_13);
+            let __th_15 = cons(vec![sym("lbl"), ".La_ctr_dn"], __th_14);
+            let __th_16 = xa_a64ae_wipe_tail(192, __th_15);
+            let __th_17 = xa_a64ae_zero_gprs(vec![1, 2, 3, 4, 9, 13, 14], __th_16);
+            let __th_18 = cons(vec![sym("add-i"), 31, 31, 192], __th_17);
+            let __th_19 = cons(vec![sym("movz"), 0, 0, 0], __th_18);
+            let __th_20 = cons(vec![sym("str-x"), 31, 28, 224], __th_19);
+            cons(vec![sym("ret")], __th_20)
+        }
+    )
 }
 
 /// Emit `rt_aead_aes128_ecb_hw(x0 = ctx {key, in, out}) -> 0`, wiping the scalar and vector schedule and its frame.
@@ -1998,6 +2206,12 @@ pub fn xa_a64_aead_leaf_ir(fname: Val, lbl: Val) -> Val {
         xa_a64ae_cap_probe(lbl, "ALIEN_NO_HW_AEAD=1", vec![vec![1, 65], vec![3, 65], vec![4, 67]])
     } else if (fname == "rt_aead_aes128_ecb_hw") {
         xa_a64ae_ecb_ir(lbl)
+    } else if (fname == "rt_aead_aes_ecb_hw") {
+        xa_a64ae_ecb_gen_ir(lbl)
+    } else if (fname == "rt_aead_aes128_cbcmac_hw") {
+        xa_a64ae_cbcmac_ir(lbl)
+    } else if (fname == "rt_aead_aes128_ctr_hw") {
+        xa_a64ae_ctr_ir(lbl)
     } else if (fname == "rt_aead_aes128_gcm_hw") {
         xa_a64ae_gcm_ir(lbl, 10, ".La_g128")
     } else if (fname == "rt_aead_aes256_gcm_hw") {

@@ -4396,8 +4396,8 @@ private func xaAirPtwApplyFns(_ fns: Any?, _ twins: Any?, _ conv: Any?, _ roFns:
     }
 }
 
-/// Re-optimize writable-check twins before factoring shifts so loop strength reduction sees the original form.
-/// Other loop-enabled functions need only the final shift factoring pass here.
+/// Re-optimize writable-check twins before factoring shifts so twin LSR sees unfactored AIR, then run `-O2` post once.
+/// Other loop-enabled functions factor shifts once here and run post-factoring cleanup when the IR changed.
 private func xaAirOptLPwfReopt(_ fn: Any?) -> Any? {
     let nm = xaAirFnName(fn)
     let nl = Int64(nm.count)
@@ -4411,7 +4411,12 @@ private func xaAirOptLPwfReopt(_ fn: Any?) -> Any? {
         let f4 = (f4a == f3 ? f3 : xaAirOptLicmFn(xaAirOptLFnCore(f4a)))
         return xaAirOptLO2Post(f4)
     } else if xaAirOptLoopEnabledP(fn) != nil {
-        return xaAirOptLShlFactorFn(fn)
+        let r = xaAirOptLShlFactorFn(fn)
+        if r == fn {
+            return fn
+        } else {
+            return xaAirOptLDemandedMaskFn(xaAirOptLIdxDispFn(xaAirOptLOvfCseFn(r)))
+        }
     } else {
         return fn
     }

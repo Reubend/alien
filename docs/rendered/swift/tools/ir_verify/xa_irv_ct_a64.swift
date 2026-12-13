@@ -83,7 +83,7 @@ func xcaCc(_ cc: String) -> String {
     } else if cc == "gt" {
         return "g"
     } else {
-        return xcbCc(cc)
+        return cc
     }
 }
 
@@ -1130,7 +1130,9 @@ func xcaStepMem(_ c: XaiCfgMap, _ st: Any?, _ ins: Any?, _ idx: Int64) -> Any? {
         }())
         let loadP = xavStrStartsWithP(s, "ld")
         if loadP != nil {
-            return xcaLd(c, st, idx, xcaRtKey(rt, vecP), b, ix, sc, disp, w, nth(1, sh), xcbFresh(idx))
+            let jtlbl = ((op == "ldr-rx" && sc == 8 && ix >= 0 && !(rt == 31)) ? xcbJtblLoadLbl(c, st, b, ix) : nil)
+            let (c2, st2, ctl, tgt) = xcaLd(c, st, idx, xcaRtKey(rt, vecP), b, ix, sc, disp, w, nth(1, sh), xcbFresh(idx))
+            return (c2, (jtlbl == nil ? st2 : xcbMarkJtt(st2, rt, jtlbl)), ctl, tgt)
         } else {
             return xcaSt(c, st, idx, b, ix, sc, disp, w, xcaStVal(st, rt, vecP))
         }
@@ -1232,7 +1234,8 @@ func xcaStepAdr(_ c: XaiCfgMap, _ st: Any?, _ ins: Any?, _ idx: Int64) -> Any? {
         let codeP = (xavA64LocalLblP(lbl) != nil || !stringp(lbl))
         let p = (codeP != nil ? xctPub() : xctPtrAv("g:" + String(lbl), "obj"))
         if op == "adr-lbl" {
-            return (c, xcaWz(st, r1, p, xcbFresh(idx)), 0, nil)
+            let st1 = xcaWz(st, r1, p, xcbFresh(idx))
+            return (c, ((!(r1 == 31) && (xcbFnHasJtblP(c, lbl)) != nil) ? xcbMarkJtb(st1, r1, lbl) : st1), 0, nil)
         } else if op == "adr-lbl-add" {
             return (c, xcaWz(st, r1, xctAddsub(p, xctConst(nth(3, ins)), nil), xcbFresh(idx)), 0, nil)
         } else if op == "adr-ldr-x" {
@@ -1766,7 +1769,8 @@ func xcaStepJmp(_ c: XaiCfgMap, _ st: Any?, _ ins: Any?, _ idx: Int64) -> Any? {
         } else if op == "blr" {
             return (xctViol(c, xcbWhere(c, idx) + ": indirect blr (unaudited control transfer, fail closed)"), st, 3, nil)
         } else {
-            let js = xcbJtblIdxs(c)
+            let tlbl = xcbJttOf(st, nth(1, ins))
+            let js = ((tlbl == nil || c["unkwr"] != nil || (c["store"].index(forKey: "g:" + tlbl) != nil)) ? nil : xcbJtblIdxsFor(c, tlbl))
             if (js == "bad" || js == nil) {
                 return (xctViol(c, xcbWhere(c, idx) + ": indirect br without audited jump table (fail closed)"), st, 3, nil)
             } else {
@@ -1795,6 +1799,12 @@ func xcaStepOp(_ c: XaiCfgMap, _ st: Any?, _ ins: Any?, _ idx: Int64) -> Any? {
     let op = (xavListLen(ins) >= 1 ? ins.0 : nil)
     if !symbolp(op) {
         return (xctViol(c, xcbWhere(c, idx) + ": malformed AArch64 MIR instruction"), st, 3, nil)
+    } else if op == "align32" {
+        if (idx == 0 && xavListLen(ins) == 1) {
+            return (c, st, 0, nil)
+        } else {
+            return (xctViol(c, xcbWhere(c, idx) + ": invalid AArch64 align32 placement or arity (fail closed)"), st, 3, nil)
+        }
     } else if xcaNopP(op) {
         return (c, st, 0, nil)
     } else if xcaAluOpP(op) {
@@ -1892,10 +1902,10 @@ func xcaStepOp(_ c: XaiCfgMap, _ st: Any?, _ ins: Any?, _ idx: Int64) -> Any? {
     }
 }
 
-/// Barriers, hints and labels: no data or control effect on the taint state.
+/// Barriers, hints, entry alignment and labels: no data or control effect on the taint state.
 func xcaNopP(_ op: Any?) -> Bool {
     switch op {
-    case "lbl", "nop", "dmb-ish", "dmb-ishld", "dmb-oshld", "dmb-osh", "dsb-ish", "dsb-sy", "isb", "yield", "clrex":
+    case "lbl", "nop", "align32", "dmb-ish", "dmb-ishld", "dmb-oshld", "dmb-osh", "dsb-ish", "dsb-sy", "isb", "yield", "clrex":
         return true
     default:
         return nil
@@ -1966,14 +1976,14 @@ func xcaSimdOpP(_ op: Any?) -> Bool {
 }
 
 /// Entry register file: integer arguments in x0..x7 and FP arguments in v0..v7 (keys 32..39) according to AIR-L
-/// parameter types (positional GPRs when ps is nil); x28 is TC, x27 is pinned heap, sp at offset 0, flags public,
-/// "tcself" ([x28, #0] holds the TCB address, xcb-tc-self-av) and an empty "sbfree" set (xcb-rt-consume).
+/// parameter types (positional GPRs when ps is nil); x28 is TC, x27 is pinned heap, sp at offset 0, caller-owned
+/// NZCV flags start secret/undefined, "tcself" ([x28, #0] holds the TCB address) and an empty "sbfree" set.
 func xcaEntryState(_ avs: [Any], _ ps: Any?) -> Any? {
     let regs = xcaEntryPubLoop(0, [:])
     let regs2 = xcbBindTypedArgs(regs, [0, 1, 2, 3, 4, 5, 6, 7], [32, 33, 34, 35, 36, 37, 38, 39], ps, avs)
     return [
         ((((regs2.merging([27: xctHpEntryAv()]) { _, new in new }).merging([28: xcaTcAv()]) { _, new in new }).merging([31: xctMk(nil, 0, 0, nil, nil, nil, 0)]) { _, new in new }).merging(["tcself": xcaTcAv()]) { _, new in new }).merging(["sbfree": xcbSbfree0()]) { _, new in new },
-        [nil, nil, nil],
+        [true, nil, nil],
         [:],
         [:]
     ]

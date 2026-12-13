@@ -1421,6 +1421,9 @@ fn xav_amir_rt_arity_b_lo(nm: String, c5: i64) -> i64 {
                 (nm == "rt_b_bytes_scan_atom") ||
                 (nm == "rt_b_bytes_find_html_special") ||
                 (nm == "rt_b_bytes_aes128_ecb_block") ||
+                (nm == "rt_b_bytes_aes256_ecb_block") ||
+                (nm == "rt_b_bytes_aes128_ecb_decrypt_block") ||
+                (nm == "rt_b_bytes_aes256_ecb_decrypt_block") ||
                 (nm == "rt_b_bytes_hmac_sha1") ||
                 (nm == "rt_b_bytes_hmac_sha256_mac")) {
                 2
@@ -1437,6 +1440,8 @@ fn xav_amir_rt_arity_b_lo(nm: String, c5: i64) -> i64 {
                 (nm == "rt_b_bytes_crc32c") ||
                 (nm == "rt_b_bytes_keccak_absorb") ||
                 (nm == "rt_b_bytes_blake2b") ||
+                (nm == "rt_b_bytes_aes128_cbc_mac") ||
+                (nm == "rt_b_bytes_aes128_ctr32be") ||
                 (nm == "rt_b_bytes_modexp_ct")) {
                 3
             } else if ((nm == "rt_b_bytes_find_byte_in") ||
@@ -2357,6 +2362,9 @@ fn xav_amir_rt_arity(tgt: String) -> i64 {
         (tgt == "rt_sb_longjmp") ||
         (tgt == "rt_aead_hw_probe") ||
         (tgt == "rt_aead_aes128_ecb_hw") ||
+        (tgt == "rt_aead_aes_ecb_hw") ||
+        (tgt == "rt_aead_aes128_cbcmac_hw") ||
+        (tgt == "rt_aead_aes128_ctr_hw") ||
         (tgt == "rt_aead_aes128_gcm_hw") ||
         (tgt == "rt_aead_aes256_gcm_hw") ||
         (tgt == "rt_aead_chacha20_avx2")) {

@@ -960,6 +960,11 @@ def xcl_x64_ecc_leaves():
         "rt_fe25519_ed_dbl_hw",
         "rt_fe25519_ed_add_hw",
         "rt_ecc_lookup_hw",
+        "rt_p384_mont_mul_hw",
+        "rt_p384_mont_sq_hw",
+        "rt_p384_add_hw",
+        "rt_p384_sub_hw",
+        "rt_p384_lookup_hw",
         "rt_mont_mul_hw",
         "rt_mont_sqr_hw",
         "rt_mont_gather_hw",
@@ -976,6 +981,9 @@ def xcl_policy(arch: str, name: str):
             ["rt_sha512_hw_probe", 0, 0],
             ["rt_pqc_hw_probe", 0, 0],
             ["rt_aead_aes128_ecb_hw", 1, 0, [1, 2, 3, 4, 9]],
+            ["rt_aead_aes_ecb_hw", 1, 0, [1, 2, 3, 4, 5, 6, 7, 8, 9]],
+            ["rt_aead_aes128_cbcmac_hw", 1, 0, [1, 2, 3, 4, 9]],
+            ["rt_aead_aes128_ctr_hw", 1, 0, [1, 2, 3, 4, 9, 13, 14]],
             ["rt_aead_aes128_gcm_hw", 1, 1],
             ["rt_aead_aes256_gcm_hw", 1, 1],
             ["rt_aead_chacha20_avx2", 1, 1, sym("strict-cc")],
@@ -992,6 +1000,9 @@ def xcl_policy(arch: str, name: str):
             ["rt_sha512_hw_probe", 0, 0],
             ["rt_pqc_hw_probe", 0, 0],
             ["rt_aead_aes128_ecb_hw", 1, 0],
+            ["rt_aead_aes_ecb_hw", 1, 0],
+            ["rt_aead_aes128_cbcmac_hw", 1, 0],
+            ["rt_aead_aes128_ctr_hw", 1, 0],
             ["rt_aead_aes128_gcm_hw", 1, 1],
             ["rt_aead_aes256_gcm_hw", 1, 1],
             ["rt_aead_chacha20_avx2", 1, 1],
@@ -1040,6 +1051,9 @@ def xcl_known_leaves(arch: str):
             "rt_sha512_hw_probe",
             "rt_pqc_hw_probe",
             "rt_aead_aes128_ecb_hw",
+            "rt_aead_aes_ecb_hw",
+            "rt_aead_aes128_cbcmac_hw",
+            "rt_aead_aes128_ctr_hw",
             "rt_aead_aes128_gcm_hw",
             "rt_aead_aes256_gcm_hw",
             "rt_aead_chacha20_avx2",
@@ -1057,6 +1071,9 @@ def xcl_known_leaves(arch: str):
                 "rt_sha512_hw_probe",
                 "rt_pqc_hw_probe",
                 "rt_aead_aes128_ecb_hw",
+                "rt_aead_aes_ecb_hw",
+                "rt_aead_aes128_cbcmac_hw",
+                "rt_aead_aes128_ctr_hw",
                 "rt_aead_aes128_gcm_hw",
                 "rt_aead_aes256_gcm_hw",
                 "rt_aead_chacha20_avx2",
@@ -1152,7 +1169,8 @@ def xcl_audit(code: str, p: int, size: int, addr: int, arch: str, sym_2: str, po
     init_regs = ([cons(ctxk, 3)] if al_num_eq(pk, 1) else ([cons(2, 2)] if (al_equal(arch, "x86-64") and
         (al_equal(sym_2, "rt_p256_madd_hw") or
             al_equal(sym_2, "rt_fe25519_ed_add_hw") or
-            al_equal(sym_2, "rt_mont_gather_hw"))) else ([cons(8, 2)] if (al_equal(arch, "x86-64") and al_equal(sym_2, "rt_ecc_lookup_hw")) else None)))
+            al_equal(sym_2, "rt_mont_gather_hw") or
+            al_equal(sym_2, "rt_p384_lookup_hw"))) else ([cons(8, 2)] if (al_equal(arch, "x86-64") and al_equal(sym_2, "rt_ecc_lookup_hw")) else None)))
     st0 = xcl_init_st(al_at(av, 0), init_regs)
     extra = (al_at(pol, 2) if (al_len(pol) > 2) else None)
     strict_cc = al_eq(extra, sym("strict-cc"))

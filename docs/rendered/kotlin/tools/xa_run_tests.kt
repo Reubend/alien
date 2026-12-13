@@ -1744,6 +1744,7 @@ fun xrtCompilerModules(): Any? {
         "src/xa_air_opt_r2.aln",
         "src/xa_air_opt_r3.aln",
         "src/xa_air_opt_r4.aln",
+        "src/xa_air_opt_lsr.aln",
         "src/xa_air_opt_r5.aln",
         "src/xa_air_opt_r6.aln",
         "src/xa_comp_o2_noalloc.aln",

@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 193 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 195 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -3455,6 +3455,40 @@ def xa_be_x64_mir_inst(ins, vmap, vrep_m, target, all_caller_clobs):
     c0 = (al_at(opstr, 0) if (al_len(opstr) > 0) else 0)
     return xa_be_x64_mir_inst_op(ins, opstr, c0, vmap, vrep_m, target, all_caller_clobs, None)
 
+# Returns the x86-64 register clobber list for an `l.*` op with decoded constraint mask `con` (shared by MIR lowering and LSR).
+def xa_be_x64_mir_l_clobbers_con(opstr, c2: int, con: int, raw_args, all_caller_clobs):
+    ukind = (con & 7)
+    if (al_num_eq(c2, 97) and al_equal(opstr, "l.alloc")):
+        return ["rax", "rcx"]
+    elif ((al_num_eq(c2, 97) and al_equal(opstr, "l.alloc.fill")) or
+        (al_num_eq(c2, 115) and al_equal(opstr, "l.store.wb")) or
+        (al_num_eq(c2, 109) and al_equal(opstr, "l.memset"))):
+        return all_caller_clobs
+    elif (al_num_eq(c2, 105) and al_equal(opstr, "l.isa")):
+        return ["rax", "rcx", "rdx", "flags"]
+    elif (al_num_eq(c2, 99) and
+        al_equal(opstr, "l.cpu.has") and
+        (not al_truthy(xa_be_x64_cpu_has_flag_p(raw_args)))):
+        return ["rax", "rcx", "rdx"]
+    elif (al_num_eq(ukind, 1) or al_num_eq(con, 16)):
+        return ["rax", "rdx"]
+    elif (al_num_eq(ukind, 2) and
+        pairp(tail(raw_args)) and
+        (not al_eq(xa_air_v_op_tag(head(tail(raw_args))), sym("imm-i")))):
+        return ["rcx"]
+    elif al_num_eq(ukind, 3):
+        return ["rax"]
+    elif al_num_eq(ukind, 4):
+        return ["rdi", "rsi", "rdx", "rcx"]
+    elif al_num_eq(ukind, 5):
+        return ["rax", "rcx", "r11", "rdi", "rsi", "rdx", "r10", "r8", "r9"]
+    else:
+        return None
+
+# Returns the x86-64 register clobber list for an `l.*` AIR-L instruction (delegates to `xa-be-x64-mir-l-clobbers-con`).
+def xa_be_x64_mir_l_clobbers(opstr, c2: int, raw_args, all_caller_clobs):
+    return xa_be_x64_mir_l_clobbers_con(opstr, c2, xa_be_x64_mir_l_constraints(opstr, c2), raw_args, all_caller_clobs)
+
 # Lower an instruction using the opcode already decoded by the MIR block walk.
 # local
 def xa_be_x64_mir_inst_op(ins, opstr, c0, vmap, vrep_m, target, all_caller_clobs, nogc_fns):
@@ -3468,16 +3502,10 @@ def xa_be_x64_mir_inst_op(ins, opstr, c0, vmap, vrep_m, target, all_caller_clobs
         c2 = (al_at(opstr, 2) if (al_len(opstr) > 2) else 0)
         alloc_p = (al_bool(al_num_eq(c2, 97)) and (al_equal(opstr, "l.alloc") or al_equal(opstr, "l.alloc.fill")))
         cold_alloc_p = (al_equal(opstr, "l.alloc") if al_truthy(alloc_p) else None)
-        wb_p = (al_bool(al_num_eq(c2, 115)) and al_equal(opstr, "l.store.wb"))
-        memset_p = (al_bool(al_num_eq(c2, 109)) and al_equal(opstr, "l.memset"))
         flags = (257 if al_truthy(cold_alloc_p) else (1 if al_truthy(alloc_p) else 0))
         con = xa_be_x64_mir_l_constraints(opstr, c2)
         ukind = (con & 7)
-        clobbers = (["rax", "rcx"] if al_truthy(cold_alloc_p) else (all_caller_clobs if (al_truthy(alloc_p) or al_truthy(wb_p) or al_truthy(memset_p)) else (["rax", "rcx", "rdx", "flags"] if (al_num_eq(c2, 105) and al_equal(opstr, "l.isa")) else (["rax", "rcx", "rdx"] if (al_num_eq(c2, 99) and
-            al_equal(opstr, "l.cpu.has") and
-            (not al_truthy(xa_be_x64_cpu_has_flag_p(raw_args)))) else (["rax", "rdx"] if (al_num_eq(ukind, 1) or al_num_eq(con, 16)) else (["rcx"] if (al_num_eq(ukind, 2) and
-            pairp(tail(raw_args)) and
-            (not al_eq(xa_air_v_op_tag(head(tail(raw_args))), sym("imm-i")))) else (["rax"] if al_num_eq(ukind, 3) else (["rdi", "rsi", "rdx", "rcx"] if al_num_eq(ukind, 4) else (["rax", "rcx", "r11", "rdi", "rsi", "rdx", "r10", "r8", "r9"] if al_num_eq(ukind, 5) else None)))))))))
+        clobbers = xa_be_x64_mir_l_clobbers_con(opstr, c2, con, raw_args, all_caller_clobs)
         uses = (
             (
                 xa_be_x64_mir_add_uses_nofixed_int(raw_args, vmap, None)

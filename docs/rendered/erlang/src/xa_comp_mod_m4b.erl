@@ -5966,24 +5966,25 @@ xa_air_m4b_opt_l_fn_post_ro(Fn, RoFns) ->
                 true -> xa_air_m4b_blks_has_cycle_p(Blks, xa_air_fn_blkidx(Fn));
                 false -> true
             end,
-            Q1 = case al_truthy(ProbeP) of
-                true -> R = xa_air_opt_pwf_fn_ro(Fn, RoFns),
-                case al_truthy(LoopP) of
-                    true -> xa_air_opt_l_shl_factor_fn(R);
-                    false -> R
-                end;
-                false -> case (not al_truthy(LoopP)) of
-                    true -> Fn;
-                    false -> case al_truthy(Cyc) of
-                        true -> xa_air_opt_l_shl_factor_fn(Fn);
-                        false -> Fb0 = xa_air_opt_l_shl_factor_core(Fn),
-                        Fb1 = xa_air_opt_l_cold_sink_fn(Fb0),
-                        case ((Fb0 =:= Fn) andalso (Fb1 =:= Fb0)) of
-                            true -> Fb1;
-                            false -> xa_air_opt_l_shl_factor_core(Fb1)
-                        end
+            Q0 = case al_truthy(ProbeP) of
+                true -> xa_air_opt_pwf_fn_ro(Fn, RoFns);
+                false -> Fn
+            end,
+            Q1a = case (not al_truthy(LoopP)) of
+                true -> Q0;
+                false -> case (al_truthy(ProbeP) orelse al_truthy(Cyc)) of
+                    true -> xa_air_opt_l_shl_factor_fn(Q0);
+                    false -> Fb0 = xa_air_opt_l_shl_factor_core(Q0),
+                    Fb1 = xa_air_opt_l_cold_sink_fn(Fb0),
+                    case ((Fb0 =:= Q0) andalso (Fb1 =:= Fb0)) of
+                        true -> Fb1;
+                        false -> xa_air_opt_l_shl_factor_core(Fb1)
                     end
                 end
+            end,
+            Q1 = case ((not al_truthy(LoopP)) orelse (Q1a =:= Q0)) of
+                true -> Q1a;
+                false -> xa_air_opt_l_demanded_mask_fn(xa_air_opt_l_idx_disp_fn(xa_air_opt_l_ovf_cse_fn(Q1a)))
             end,
             case (not al_truthy(LoopP)) of
                 true ->

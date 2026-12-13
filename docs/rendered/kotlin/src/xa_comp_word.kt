@@ -71,6 +71,21 @@ fun xaWordBuiltinInfo(name: Any?): Any? {
         name == "bytes-aes128-ecb-block" -> {
             return listOf(2L, "rt_b_bytes_aes128_ecb_block", "rt_clo_bytes_aes128_ecb_block")
         }
+        name == "bytes-aes256-ecb-block" -> {
+            return listOf(2L, "rt_b_bytes_aes256_ecb_block", "rt_clo_bytes_aes256_ecb_block")
+        }
+        name == "bytes-aes128-ecb-decrypt-block" -> {
+            return listOf(2L, "rt_b_bytes_aes128_ecb_decrypt_block", "rt_clo_bytes_aes128_ecb_decrypt_block")
+        }
+        name == "bytes-aes256-ecb-decrypt-block" -> {
+            return listOf(2L, "rt_b_bytes_aes256_ecb_decrypt_block", "rt_clo_bytes_aes256_ecb_decrypt_block")
+        }
+        name == "bytes-aes128-cbc-mac" -> {
+            return listOf(3L, "rt_b_bytes_aes128_cbc_mac", "rt_clo_bytes_aes128_cbc_mac")
+        }
+        name == "bytes-aes128-ctr32be" -> {
+            return listOf(3L, "rt_b_bytes_aes128_ctr32be", "rt_clo_bytes_aes128_ctr32be")
+        }
         name == "bytes-aes128-gcm-seal" -> {
             return listOf(4L, "rt_b_bytes_aes128_gcm_seal", "rt_clo_bytes_aes128_gcm_seal")
         }
@@ -490,7 +505,17 @@ fun xaWordRetType(hn: Any?, argc: Any?): Any? {
         (argc == 2L && hn == "vec-make") -> {
             return "vec"
         }
-        (argc == 2L && hn == "bytes-aes128-ecb-block") -> {
+        (argc == 2L &&
+            (xaStrIn(
+                hn,
+                "bytes-aes128-ecb-block",
+                "bytes-aes256-ecb-block",
+                "bytes-aes128-ecb-decrypt-block",
+                "bytes-aes256-ecb-decrypt-block"
+            )) != null) -> {
+            return "str"
+        }
+        (argc == 3L && (xaStrIn(hn, "bytes-aes128-cbc-mac", "bytes-aes128-ctr32be")) != null) -> {
             return "str"
         }
         (argc == 1L && xaWordCaseP(hn) != null) -> {
@@ -637,7 +662,17 @@ fun xaWordArgType(hn: Any?, argc: Any?, idx: Any?): Any? {
                 return 0L
             }
         }
-        (argc == 2L && hn == "bytes-aes128-ecb-block") -> {
+        (argc == 2L &&
+            (xaStrIn(
+                hn,
+                "bytes-aes128-ecb-block",
+                "bytes-aes256-ecb-block",
+                "bytes-aes128-ecb-decrypt-block",
+                "bytes-aes256-ecb-decrypt-block"
+            )) != null) -> {
+            return "str"
+        }
+        (argc == 3L && (xaStrIn(hn, "bytes-aes128-cbc-mac", "bytes-aes128-ctr32be")) != null) -> {
             return "str"
         }
         (argc == 1L && xaWordCaseP(hn) != null) -> {
@@ -934,6 +969,11 @@ fun xaWordRtKind(rtn: Any?): Any? {
             "rt_b_bytes_ascii_upcase",
             "rt_b_bytes_ascii_downcase",
             "rt_b_bytes_aes128_ecb_block",
+            "rt_b_bytes_aes256_ecb_block",
+            "rt_b_bytes_aes128_ecb_decrypt_block",
+            "rt_b_bytes_aes256_ecb_decrypt_block",
+            "rt_b_bytes_aes128_cbc_mac",
+            "rt_b_bytes_aes128_ctr32be",
             "rt_b_bytes_aes128_gcm_seal",
             "rt_b_bytes_aes256_gcm_seal",
             "rt_b_bytes_aes128_gcm_seal_iv",
@@ -1098,6 +1138,9 @@ fun xaWordRtNogcP(rtn: Any?): Any? {
             "rt_w1d_strbuf_writable",
             "rt_aead_hw_probe",
             "rt_aead_aes128_ecb_hw",
+            "rt_aead_aes_ecb_hw",
+            "rt_aead_aes128_cbcmac_hw",
+            "rt_aead_aes128_ctr_hw",
             "rt_aead_aes128_gcm_hw",
             "rt_aead_aes256_gcm_hw",
             "rt_aead_chacha20_avx2",
@@ -1176,6 +1219,9 @@ fun xaWordRtArity2P(rtn: Any?): Any? {
             "rt_b_f64_vec_make",
             "rt_b_vec_make",
             "rt_b_bytes_aes128_ecb_block",
+            "rt_b_bytes_aes256_ecb_block",
+            "rt_b_bytes_aes128_ecb_decrypt_block",
+            "rt_b_bytes_aes256_ecb_decrypt_block",
             "rt_b_bytes_hmac_sha1",
             "rt_b_bytes_hmac_sha256_mac",
             "rt_b_secret_slot_aes128_ecb",
@@ -1216,6 +1262,9 @@ fun xaWordRtArity1P(rtn: Any?): Any? {
             "rt_w1d_in_nursery",
             "rt_aead_hw_probe",
             "rt_aead_aes128_ecb_hw",
+            "rt_aead_aes_ecb_hw",
+            "rt_aead_aes128_cbcmac_hw",
+            "rt_aead_aes128_ctr_hw",
             "rt_aead_aes128_gcm_hw",
             "rt_aead_aes256_gcm_hw",
             "rt_aead_chacha20_avx2",
@@ -1266,6 +1315,8 @@ fun xaWordRtArity3P(rtn: Any?): Any? {
         "rt_b_bytes_blake2b",
         "rt_b_bytes_modexp_ct",
         "rt_b_adler32_combine",
+        "rt_b_bytes_aes128_cbc_mac",
+        "rt_b_bytes_aes128_ctr32be",
         "rt_b_secret_slot_hmac_into",
         "rt_b_secret_slot_hkdf_iv12",
         "rt_b_secret_slot_slice",

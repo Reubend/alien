@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 102 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 107 fns, 0 structs | 0 effectful]
 -module(alien_mod).
 -export([xa_a64_aead_leaf_ir/2, xa_a64_sha1_hw_ir/1]).
 
@@ -713,6 +713,218 @@ xa_a64ae_zero_gprs(Regs, Acc) ->
         true -> Acc;
         false -> xa_a64ae_zero_gprs(al_cdr(Regs), al_cons([movz, al_car(Regs), 0, 0], Acc))
     end.
+
+%% Apply ARMv8 AES decryption rounds r down to 1 on block register `b` (forward round keys in v16..v(16+nr), scratch v7).
+% local
+xa_a64ae_dec1_loop(Acc, B, R) ->
+    case (R == 1) of
+        true ->
+            _Th1 = Acc,
+            _Th2 = al_cons(['v-aesimc', 7, 17], _Th1),
+            _Th3 = al_cons(['v-aesd', B, 7], _Th2),
+            al_cons(['v-eor', B, B, 16], _Th3);
+        false ->
+            xa_a64ae_dec1_loop(
+                begin
+                    _Th1_1 = Acc,
+                    _Th2_1 = al_cons(['v-aesimc', 7, (16 + R)], _Th1_1),
+                    _Th3_1 = al_cons(['v-aesd', B, 7], _Th2_1),
+                    al_cons(['v-aesimc', B, B], _Th3_1)
+                end,
+                B,
+                (R - 1)
+            )
+    end.
+
+%% Decrypt block register `b` in place with `nr` rounds (10 or 14) from forward round keys in v16..v(16+nr).
+% local
+xa_a64ae_dec1(Acc, B, Nr) ->
+    xa_a64ae_dec1_loop(
+        begin
+            _Th1 = Acc,
+            _Th2 = al_cons(['v-aesd', B, (16 + Nr)], _Th1),
+            al_cons(['v-aesimc', B, B], _Th2)
+        end,
+        B,
+        (Nr - 1)
+    ).
+
+%% Emit `rt_aead_aes_ecb_hw(x0 = ctx {key, in, out, nr, is_dec}) -> 0` (AES-128/256 ECB enc/dec, full wipe).
+% local
+xa_a64ae_ecb_gen_ir(Lbl) ->
+    A0 = begin
+        _Th1 = [[lbl, Lbl]],
+        _Th2 = al_cons(['sub-i', 31, 31, 240], _Th1),
+        _Th3 = al_cons(['mov-rr', 15, 0], _Th2),
+        _Th4 = al_cons(['ldr-x', 11, 15, 0], _Th3),
+        _Th5 = al_cons(['ldr-x', 14, 15, 24], _Th4),
+        _Th6 = al_cons(['cmp-i', 14, 14], _Th5),
+        al_cons([bcond, "eq", ".La_aecb_256"], _Th6)
+    end,
+    A1 = begin
+        _Th1_1 = xa_a64ae_expand(A0, 10),
+        _Th2_1 = al_cons(['ldr-x', 12, 15, 8], _Th1_1),
+        _Th3_1 = al_cons(['ldr-q', 0, 12, 0], _Th2_1),
+        _Th4_1 = al_cons(['ldr-x', 14, 15, 32], _Th3_1),
+        al_cons([cbnz, 14, ".La_aecb_128d"], _Th4_1)
+    end,
+    A2 = begin
+        _Th1_2 = xa_a64ae_enc1(A1, 0, 10),
+        _Th2_2 = al_cons([b, ".La_aecb_st"], _Th1_2),
+        al_cons([lbl, ".La_aecb_128d"], _Th2_2)
+    end,
+    A3 = begin
+        _Th1_3 = xa_a64ae_dec1(A2, 0, 10),
+        _Th2_3 = al_cons([b, ".La_aecb_st"], _Th1_3),
+        al_cons([lbl, ".La_aecb_256"], _Th2_3)
+    end,
+    A4 = begin
+        _Th1_4 = xa_a64ae_expand(A3, 14),
+        _Th2_4 = al_cons(['ldr-x', 12, 15, 8], _Th1_4),
+        _Th3_2 = al_cons(['ldr-q', 0, 12, 0], _Th2_4),
+        _Th4_2 = al_cons(['ldr-x', 14, 15, 32], _Th3_2),
+        al_cons([cbnz, 14, ".La_aecb_256d"], _Th4_2)
+    end,
+    A5 = begin
+        _Th1_5 = xa_a64ae_enc1(A4, 0, 14),
+        _Th2_5 = al_cons([b, ".La_aecb_st"], _Th1_5),
+        al_cons([lbl, ".La_aecb_256d"], _Th2_5)
+    end,
+    lists:reverse(begin
+    _Th1_6 = xa_a64ae_dec1(A5, 0, 14),
+    _Th2_6 = al_cons([lbl, ".La_aecb_st"], _Th1_6),
+    _Th3_3 = al_cons(['ldr-x', 13, 15, 16], _Th2_6),
+    _Th4_3 = al_cons(['str-q', 0, 13, 0], _Th3_3),
+    _Th5_1 = xa_a64ae_wipe_tail(240, _Th4_3),
+    _Th6_1 = xa_a64ae_zero_gprs([1, 2, 3, 4, 5, 6, 7, 8, 9], _Th5_1),
+    _Th7 = al_cons(['add-i', 31, 31, 240], _Th6_1),
+    _Th8 = al_cons([movz, 0, 0, 0], _Th7),
+    _Th9 = al_cons(['str-x', 31, 28, 224], _Th8),
+    al_cons([ret], _Th9)
+end).
+
+%% Emit `rt_aead_aes128_cbcmac_hw(x0 = ctx {key, iv, in, nblocks, out}) -> 0` (1 key expansion, full wipe).
+% local
+xa_a64ae_cbcmac_ir(Lbl) ->
+    A0 = xa_a64ae_expand(
+        begin
+            _Th1 = [[lbl, Lbl]],
+            _Th2 = al_cons(['sub-i', 31, 31, 176], _Th1),
+            _Th3 = al_cons(['mov-rr', 15, 0], _Th2),
+            al_cons(['ldr-x', 11, 15, 0], _Th3)
+        end,
+        10
+    ),
+    A1 = begin
+        _Th1_1 = A0,
+        _Th2_1 = al_cons(['ldr-x', 12, 15, 8], _Th1_1),
+        _Th3_1 = al_cons(['ldr-q', 0, 12, 0], _Th2_1),
+        _Th4 = al_cons(['ldr-x', 12, 15, 16], _Th3_1),
+        _Th5 = al_cons(['ldr-x', 13, 15, 24], _Th4),
+        _Th6 = al_cons([lbl, ".La_cm_lp"], _Th5),
+        _Th7 = al_cons([cbz, 13, ".La_cm_dn"], _Th6),
+        _Th8 = al_cons(['ldr-q', 1, 12, 0], _Th7),
+        al_cons(['v-eor', 0, 0, 1], _Th8)
+    end,
+    lists:reverse(begin
+    _Th1_2 = xa_a64ae_enc1(A1, 0, 10),
+    _Th2_2 = al_cons(['add-i', 12, 12, 16], _Th1_2),
+    _Th3_2 = al_cons(['sub-i', 13, 13, 1], _Th2_2),
+    _Th4_1 = al_cons([b, ".La_cm_lp"], _Th3_2),
+    _Th5_1 = al_cons([lbl, ".La_cm_dn"], _Th4_1),
+    _Th6_1 = al_cons(['ldr-x', 13, 15, 32], _Th5_1),
+    _Th7_1 = al_cons(['str-q', 0, 13, 0], _Th6_1),
+    _Th8_1 = xa_a64ae_wipe_tail(176, _Th7_1),
+    _Th9 = xa_a64ae_zero_gprs([1, 2, 3, 4, 9], _Th8_1),
+    _Th10 = al_cons(['add-i', 31, 31, 176], _Th9),
+    _Th11 = al_cons([movz, 0, 0, 0], _Th10),
+    _Th12 = al_cons(['str-x', 31, 28, 224], _Th11),
+    al_cons([ret], _Th12)
+end).
+
+%% Emit `rt_aead_aes128_ctr_hw(x0 = ctx {key, iv, in, in_len, out}) -> 0` (4-block CTR32BE, full wipe).
+% local
+xa_a64ae_ctr_ir(Lbl) ->
+    A0 = xa_a64ae_expand(
+        begin
+            _Th1 = [[lbl, Lbl]],
+            _Th2 = al_cons(['sub-i', 31, 31, 192], _Th1),
+            _Th3 = al_cons(['mov-rr', 15, 0], _Th2),
+            al_cons(['ldr-x', 11, 15, 0], _Th3)
+        end,
+        10
+    ),
+    A1 = begin
+        _Th1_1 = A0,
+        _Th2_1 = al_cons(['ldr-x', 12, 15, 8], _Th1_1),
+        _Th3_1 = al_cons(['ldr-q', 27, 12, 0], _Th2_1),
+        _Th4 = al_cons(['v-rev32', 27, 27], _Th3_1),
+        _Th5 = al_cons(['v-movi0', 28], _Th4),
+        _Th6 = al_cons([movz, 12, 1, 0], _Th5),
+        _Th7 = al_cons(['v-ins-s', 28, 12, 3], _Th6),
+        _Th8 = al_cons(['ldr-x', 10, 15, 16], _Th7),
+        _Th9 = al_cons(['ldr-x', 11, 15, 24], _Th8),
+        _Th10 = al_cons(['ldr-x', 12, 15, 32], _Th9),
+        _Th11 = al_cons([lbl, ".La_ctr_b4"], _Th10),
+        _Th12 = al_cons(['cmp-i', 11, 64], _Th11),
+        _Th13 = al_cons([bcond, "lo", ".La_ctr_b1"], _Th12),
+        _Th14 = al_cons(['v-rev32', 0, 27], _Th13),
+        _Th15 = al_cons(['v-add', s4, 27, 27, 28], _Th14),
+        _Th16 = al_cons(['v-rev32', 1, 27], _Th15),
+        _Th17 = al_cons(['v-add', s4, 27, 27, 28], _Th16),
+        _Th18 = al_cons(['v-rev32', 2, 27], _Th17),
+        _Th19 = al_cons(['v-add', s4, 27, 27, 28], _Th18),
+        _Th20 = al_cons(['v-rev32', 3, 27], _Th19),
+        al_cons(['v-add', s4, 27, 27, 28], _Th20)
+    end,
+    A2 = begin
+        _Th1_2 = xa_a64ae_ctr4_store(xa_a64ae_enc4(A1, 0, 10, 10)),
+        _Th2_2 = al_cons(['add-i', 10, 10, 64], _Th1_2),
+        _Th3_2 = al_cons(['add-i', 12, 12, 64], _Th2_2),
+        _Th4_1 = al_cons(['sub-i', 11, 11, 64], _Th3_2),
+        _Th5_1 = al_cons([b, ".La_ctr_b4"], _Th4_1),
+        _Th6_1 = al_cons([lbl, ".La_ctr_b1"], _Th5_1),
+        _Th7_1 = al_cons(['cmp-i', 11, 16], _Th6_1),
+        _Th8_1 = al_cons([bcond, "lo", ".La_ctr_rem"], _Th7_1),
+        _Th9_1 = al_cons(['v-rev32', 0, 27], _Th8_1),
+        al_cons(['v-add', s4, 27, 27, 28], _Th9_1)
+    end,
+    A3 = begin
+        _Th1_3 = xa_a64ae_enc1(A2, 0, 10),
+        _Th2_3 = al_cons(['ldr-q', 4, 10, 0], _Th1_3),
+        _Th3_3 = al_cons(['v-eor', 0, 0, 4], _Th2_3),
+        _Th4_2 = al_cons(['str-q', 0, 12, 0], _Th3_3),
+        _Th5_2 = al_cons(['add-i', 10, 10, 16], _Th4_2),
+        _Th6_2 = al_cons(['add-i', 12, 12, 16], _Th5_2),
+        _Th7_2 = al_cons(['sub-i', 11, 11, 16], _Th6_2),
+        _Th8_2 = al_cons([b, ".La_ctr_b1"], _Th7_2),
+        _Th9_2 = al_cons([lbl, ".La_ctr_rem"], _Th8_2),
+        _Th10_1 = al_cons([cbz, 11, ".La_ctr_dn"], _Th9_2),
+        al_cons(['v-rev32', 0, 27], _Th10_1)
+    end,
+    lists:reverse(begin
+    _Th1_4 = xa_a64ae_enc1(A3, 0, 10),
+    _Th2_4 = al_cons(['str-q', 0, 31, 176], _Th1_4),
+    _Th3_4 = al_cons([movz, 16, 176, 0], _Th2_4),
+    _Th4_3 = al_cons(['sub-i', 10, 10, 176], _Th3_4),
+    _Th5_3 = al_cons(['sub-i', 12, 12, 176], _Th4_3),
+    _Th6_3 = al_cons(['add-i', 11, 11, 176], _Th5_3),
+    _Th7_3 = al_cons([lbl, ".La_ctr_rlp"], _Th6_3),
+    _Th8_3 = al_cons(['ldr-rb', 13, 10, 16, 0], _Th7_3),
+    _Th9_3 = al_cons(['ldr-rb', 14, 31, 16, 0], _Th8_3),
+    _Th10_2 = al_cons(['eor-r', 13, 13, 14], _Th9_3),
+    _Th11_1 = al_cons(['str-rb', 13, 12, 16, 0], _Th10_2),
+    _Th12_1 = al_cons(['add-i', 16, 16, 1], _Th11_1),
+    _Th13_1 = al_cons(['cmp-r', 16, 11], _Th12_1),
+    _Th14_1 = al_cons([bcond, "lo", ".La_ctr_rlp"], _Th13_1),
+    _Th15_1 = al_cons([lbl, ".La_ctr_dn"], _Th14_1),
+    _Th16_1 = xa_a64ae_wipe_tail(192, _Th15_1),
+    _Th17_1 = xa_a64ae_zero_gprs([1, 2, 3, 4, 9, 13, 14], _Th16_1),
+    _Th18_1 = al_cons(['add-i', 31, 31, 192], _Th17_1),
+    _Th19_1 = al_cons([movz, 0, 0, 0], _Th18_1),
+    _Th20_1 = al_cons(['str-x', 31, 28, 224], _Th19_1),
+    al_cons([ret], _Th20_1)
+end).
 
 %% Emit `rt_aead_aes128_ecb_hw(x0 = ctx {key, in, out}) -> 0`, wiping the scalar and vector schedule and its frame.
 % local
@@ -2081,25 +2293,34 @@ xa_a64_aead_leaf_ir(Fname, Lbl) ->
         true -> xa_a64ae_cap_probe(Lbl, "ALIEN_NO_HW_AEAD=1", [[1, 65], [3, 65], [4, 67]]);
         false -> case (Fname =:= "rt_aead_aes128_ecb_hw") of
             true -> xa_a64ae_ecb_ir(Lbl);
-            false -> case (Fname =:= "rt_aead_aes128_gcm_hw") of
-                true -> xa_a64ae_gcm_ir(Lbl, 10, ".La_g128");
-                false -> case (Fname =:= "rt_aead_aes256_gcm_hw") of
-                    true -> xa_a64ae_gcm_ir(Lbl, 14, ".La_g256");
-                    false -> case (Fname =:= "rt_aead_chacha20_avx2") of
-                        true -> xa_a64cc_ir(Lbl);
-                        false -> case (Fname =:= "rt_sha512_hw_probe") of
-                            true -> xa_a64ae_cap_probe(Lbl, "ALIEN_NO_HW_SHA=1", [[21, 3]]);
-                            false -> case (Fname =:= "rt_pqc_hw_probe") of
-                                true -> xa_a64ae_cap_probe(Lbl, "ALIEN_NO_HW_PQC=1", [[1, 3], [17, 7]]);
-                                false -> case (Fname =:= "rt_keccak1x_hw") of
-                                    true -> xa_a64kk_ir(Lbl);
-                                    false -> case (Fname =:= "rt_ntt_avx2") of
-                                        true -> al_cons([lbl, "rt_ntt_a64"], xa_a64pq_ntt_ir(Lbl));
-                                        false -> case (Fname =:= "rt_pqmul_avx2") of
-                                            true -> al_cons([lbl, "rt_pqmul_a64"], xa_a64pq_mul_ir(Lbl));
-                                            false -> case (Fname =:= "rt_sha512_blocks_hw") of
-                                                true -> xa_a64ae_sha512_ir(Lbl);
-                                                false -> error(("xa-a64-aead-leaf-ir: unknown AEAD leaf " ++ Fname))
+            false -> case (Fname =:= "rt_aead_aes_ecb_hw") of
+                true -> xa_a64ae_ecb_gen_ir(Lbl);
+                false -> case (Fname =:= "rt_aead_aes128_cbcmac_hw") of
+                    true -> xa_a64ae_cbcmac_ir(Lbl);
+                    false -> case (Fname =:= "rt_aead_aes128_ctr_hw") of
+                        true -> xa_a64ae_ctr_ir(Lbl);
+                        false -> case (Fname =:= "rt_aead_aes128_gcm_hw") of
+                            true -> xa_a64ae_gcm_ir(Lbl, 10, ".La_g128");
+                            false -> case (Fname =:= "rt_aead_aes256_gcm_hw") of
+                                true -> xa_a64ae_gcm_ir(Lbl, 14, ".La_g256");
+                                false -> case (Fname =:= "rt_aead_chacha20_avx2") of
+                                    true -> xa_a64cc_ir(Lbl);
+                                    false -> case (Fname =:= "rt_sha512_hw_probe") of
+                                        true -> xa_a64ae_cap_probe(Lbl, "ALIEN_NO_HW_SHA=1", [[21, 3]]);
+                                        false -> case (Fname =:= "rt_pqc_hw_probe") of
+                                            true -> xa_a64ae_cap_probe(Lbl, "ALIEN_NO_HW_PQC=1", [[1, 3], [17, 7]]);
+                                            false -> case (Fname =:= "rt_keccak1x_hw") of
+                                                true -> xa_a64kk_ir(Lbl);
+                                                false -> case (Fname =:= "rt_ntt_avx2") of
+                                                    true -> al_cons([lbl, "rt_ntt_a64"], xa_a64pq_ntt_ir(Lbl));
+                                                    false -> case (Fname =:= "rt_pqmul_avx2") of
+                                                        true -> al_cons([lbl, "rt_pqmul_a64"], xa_a64pq_mul_ir(Lbl));
+                                                        false -> case (Fname =:= "rt_sha512_blocks_hw") of
+                                                            true -> xa_a64ae_sha512_ir(Lbl);
+                                                            false -> error(("xa-a64-aead-leaf-ir: unknown AEAD leaf " ++ Fname))
+                                                        end
+                                                    end
+                                                end
                                             end
                                         end
                                     end

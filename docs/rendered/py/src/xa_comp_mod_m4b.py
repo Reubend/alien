@@ -4434,16 +4434,19 @@ def xa_air_m4b_opt_l_fn_post_ro(fn, ro_fns):
             if (al_truthy(loop_p) and (not al_truthy(probe_p)))
             else True
         )
-        q1 = ((
-            lambda r:
-                (xa_air_opt_l_shl_factor_fn(r) if al_truthy(loop_p) else r)
-        )(xa_air_opt_pwf_fn_ro(fn, ro_fns)) if al_truthy(probe_p) else (fn if (not al_truthy(loop_p)) else (xa_air_opt_l_shl_factor_fn(fn) if al_truthy(cyc) else (
+        q0 = (xa_air_opt_pwf_fn_ro(fn, ro_fns) if al_truthy(probe_p) else fn)
+        q1a = (q0 if (not al_truthy(loop_p)) else (xa_air_opt_l_shl_factor_fn(q0) if (al_truthy(probe_p) or al_truthy(cyc)) else (
             lambda fb0:
                 (
                     lambda fb1:
-                        (fb1 if (al_eq(fb0, fn) and al_eq(fb1, fb0)) else xa_air_opt_l_shl_factor_core(fb1))
+                        (fb1 if (al_eq(fb0, q0) and al_eq(fb1, fb0)) else xa_air_opt_l_shl_factor_core(fb1))
                 )(xa_air_opt_l_cold_sink_fn(fb0))
-        )(xa_air_opt_l_shl_factor_core(fn)))))
+        )(xa_air_opt_l_shl_factor_core(q0))))
+        q1 = (
+            q1a
+            if ((not al_truthy(loop_p)) or al_eq(q1a, q0))
+            else xa_air_opt_l_demanded_mask_fn(xa_air_opt_l_idx_disp_fn(xa_air_opt_l_ovf_cse_fn(q1a)))
+        )
         if (not al_truthy(loop_p)):
             q5 = xa_air_opt_br_select_fn(xa_air_opt_sb_batch_fn(q1))
             if (xa_air_wproof_calls_of(q5) is None):

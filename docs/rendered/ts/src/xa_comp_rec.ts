@@ -4774,8 +4774,8 @@ function xaAirPtwApplyFns(fns: unknown, twins: unknown, conv: unknown, roFns: un
 }
 
 /**
- * Re-optimize writable-check twins before factoring shifts so loop strength reduction sees the original form.
- * Other loop-enabled functions need only the final shift factoring pass here.
+ * Re-optimize writable-check twins before factoring shifts so twin LSR sees unfactored AIR, then run `-O2` post once.
+ * Other loop-enabled functions factor shifts once here and run post-factoring cleanup when the IR changed.
  */
 // local
 function xaAirOptLPwfReopt(fn: unknown): unknown {
@@ -4793,7 +4793,12 @@ function xaAirOptLPwfReopt(fn: unknown): unknown {
     const f4 = (al_eq(f4a, f3) ? f3 : xaAirOptLicmFn(xaAirOptLFnCore(f4a)));
     return xaAirOptLO2Post(f4);
   } else if (al_truthy(xaAirOptLoopEnabledP(fn))) {
-    return xaAirOptLShlFactorFn(fn);
+    const r = xaAirOptLShlFactorFn(fn);
+    if (al_eq(r, fn)) {
+      return fn;
+    } else {
+      return xaAirOptLDemandedMaskFn(xaAirOptLIdxDispFn(xaAirOptLOvfCseFn(r)));
+    }
   } else {
     return fn;
   }

@@ -4942,22 +4942,21 @@ pub fn xa_air_m4b_opt_l_fn_post_ro(fn_: Val, ro_fns: Val) -> Val {
         } else {
             true
         };
-        let q1 = (if al_truthy(&(probe_p)) { {
-            let r = xa_air_opt_pwf_fn_ro(fn_, ro_fns);
-            if al_truthy(&(loop_p)) {
-                xa_air_opt_l_shl_factor_fn(r)
-            } else {
-                r
-            }
-        } } else { (if (!al_truthy(&(loop_p))) { fn_ } else { (if al_truthy(&(cyc)) { xa_air_opt_l_shl_factor_fn(fn_) } else { {
-            let fb0 = xa_air_opt_l_shl_factor_core(fn_);
+        let q0 = (if al_truthy(&(probe_p)) { xa_air_opt_pwf_fn_ro(fn_, ro_fns) } else { fn_ });
+        let q1a = (if (!al_truthy(&(loop_p))) { q0 } else { (if (al_truthy(&(probe_p)) || al_truthy(&(cyc))) { xa_air_opt_l_shl_factor_fn(q0) } else { {
+            let fb0 = xa_air_opt_l_shl_factor_core(q0);
             let fb1 = xa_air_opt_l_cold_sink_fn(fb0);
-            if (al_eq(fb0, fn_) && al_eq(fb1, fb0)) {
+            if (al_eq(fb0, q0) && al_eq(fb1, fb0)) {
                 fb1
             } else {
                 xa_air_opt_l_shl_factor_core(fb1)
             }
-        } }) }) });
+        } }) });
+        let q1 = if ((!al_truthy(&(loop_p))) || al_eq(q1a, q0)) {
+            q1a
+        } else {
+            xa_air_opt_l_demanded_mask_fn(xa_air_opt_l_idx_disp_fn(xa_air_opt_l_ovf_cse_fn(q1a)))
+        };
         if (!al_truthy(&(loop_p))) {
             let q5 = xa_air_opt_br_select_fn(xa_air_opt_sb_batch_fn(q1));
             if xa_air_wproof_calls_of(q5).is_none() {

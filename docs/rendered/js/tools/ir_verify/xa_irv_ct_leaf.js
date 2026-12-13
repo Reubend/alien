@@ -1242,6 +1242,11 @@ function xclX64EccLeaves() {
     "rt_fe25519_ed_dbl_hw",
     "rt_fe25519_ed_add_hw",
     "rt_ecc_lookup_hw",
+    "rt_p384_mont_mul_hw",
+    "rt_p384_mont_sq_hw",
+    "rt_p384_add_hw",
+    "rt_p384_sub_hw",
+    "rt_p384_lookup_hw",
     "rt_mont_mul_hw",
     "rt_mont_sqr_hw",
     "rt_mont_gather_hw",
@@ -1263,6 +1268,9 @@ function xclPolicy(arch, name) {
         ["rt_sha512_hw_probe", 0n, 0n],
         ["rt_pqc_hw_probe", 0n, 0n],
         ["rt_aead_aes128_ecb_hw", 1n, 0n, [1n, 2n, 3n, 4n, 9n]],
+        ["rt_aead_aes_ecb_hw", 1n, 0n, [1n, 2n, 3n, 4n, 5n, 6n, 7n, 8n, 9n]],
+        ["rt_aead_aes128_cbcmac_hw", 1n, 0n, [1n, 2n, 3n, 4n, 9n]],
+        ["rt_aead_aes128_ctr_hw", 1n, 0n, [1n, 2n, 3n, 4n, 9n, 13n, 14n]],
         ["rt_aead_aes128_gcm_hw", 1n, 1n],
         ["rt_aead_aes256_gcm_hw", 1n, 1n],
         ["rt_aead_chacha20_avx2", 1n, 1n, sym("strict-cc")],
@@ -1278,6 +1286,9 @@ function xclPolicy(arch, name) {
         ["rt_sha512_hw_probe", 0n, 0n],
         ["rt_pqc_hw_probe", 0n, 0n],
         ["rt_aead_aes128_ecb_hw", 1n, 0n],
+        ["rt_aead_aes_ecb_hw", 1n, 0n],
+        ["rt_aead_aes128_cbcmac_hw", 1n, 0n],
+        ["rt_aead_aes128_ctr_hw", 1n, 0n],
         ["rt_aead_aes128_gcm_hw", 1n, 1n],
         ["rt_aead_aes256_gcm_hw", 1n, 1n],
         ["rt_aead_chacha20_avx2", 1n, 1n],
@@ -1333,6 +1344,9 @@ function xclKnownLeaves(arch) {
       "rt_sha512_hw_probe",
       "rt_pqc_hw_probe",
       "rt_aead_aes128_ecb_hw",
+      "rt_aead_aes_ecb_hw",
+      "rt_aead_aes128_cbcmac_hw",
+      "rt_aead_aes128_ctr_hw",
       "rt_aead_aes128_gcm_hw",
       "rt_aead_aes256_gcm_hw",
       "rt_aead_chacha20_avx2",
@@ -1350,6 +1364,9 @@ function xclKnownLeaves(arch) {
         "rt_sha512_hw_probe",
         "rt_pqc_hw_probe",
         "rt_aead_aes128_ecb_hw",
+        "rt_aead_aes_ecb_hw",
+        "rt_aead_aes128_cbcmac_hw",
+        "rt_aead_aes128_ctr_hw",
         "rt_aead_aes128_gcm_hw",
         "rt_aead_aes256_gcm_hw",
         "rt_aead_chacha20_avx2",
@@ -1468,7 +1485,8 @@ function xclAudit(code, p, size, addr, arch, sym_2, pol) {
   const initRegs = ((pk === 1n) ? [cons(ctxk, 3n)] : ((al_equal(arch, "x86-64") &&
     (al_equal(sym_2, "rt_p256_madd_hw") ||
       al_equal(sym_2, "rt_fe25519_ed_add_hw") ||
-      al_equal(sym_2, "rt_mont_gather_hw"))) ? [cons(2n, 2n)] : ((al_equal(arch, "x86-64") && al_equal(sym_2, "rt_ecc_lookup_hw")) ? [cons(8n, 2n)] : null)));
+      al_equal(sym_2, "rt_mont_gather_hw") ||
+      al_equal(sym_2, "rt_p384_lookup_hw"))) ? [cons(2n, 2n)] : ((al_equal(arch, "x86-64") && al_equal(sym_2, "rt_ecc_lookup_hw")) ? [cons(8n, 2n)] : null)));
   const st0 = xclInitSt(al_at(av, 0n), initRegs);
   const extra = ((al_len(pol) > 2n) ? al_at(pol, 2n) : null);
   const strictCc = al_eq(extra, sym("strict-cc"));

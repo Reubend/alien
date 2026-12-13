@@ -2157,98 +2157,122 @@ function xavFpKnownStubP(nm) {
                                                                           (
                                                                             al_equal(nm, "rt_aead_aes128_ecb_hw") ||
                                                                             (
-                                                                              al_equal(nm, "rt_aead_aes128_gcm_hw") ||
+                                                                              al_equal(nm, "rt_aead_aes_ecb_hw") ||
                                                                               (
-                                                                                al_equal(nm, "rt_aead_aes256_gcm_hw") ||
+                                                                                al_equal(nm, "rt_aead_aes128_cbcmac_hw") ||
                                                                                 (
-                                                                                  al_equal(nm, "rt_adler32_hw") ||
+                                                                                  al_equal(nm, "rt_aead_aes128_ctr_hw") ||
                                                                                   (
-                                                                                    al_equal(nm, "rt_aead_aes256_gcm_siv_hw") ||
+                                                                                    al_equal(nm, "rt_aead_aes128_gcm_hw") ||
                                                                                     (
-                                                                                      al_equal(nm, "rt_argon2_fill_block_avx512") ||
+                                                                                      al_equal(nm, "rt_aead_aes256_gcm_hw") ||
                                                                                       (
-                                                                                        al_equal(nm, "rt_argon2_fill_block_avx2") ||
+                                                                                        al_equal(nm, "rt_adler32_hw") ||
                                                                                         (
-                                                                                          al_equal(nm, "rt_cg3_probe") ||
+                                                                                          al_equal(nm, "rt_aead_aes256_gcm_siv_hw") ||
                                                                                           (
-                                                                                            al_equal(nm, "rt_crc32_ieee_hw") ||
+                                                                                            al_equal(nm, "rt_argon2_fill_block_avx512") ||
                                                                                             (
-                                                                                              al_equal(nm, "rt_media_hw_probe") ||
+                                                                                              al_equal(nm, "rt_argon2_fill_block_avx2") ||
                                                                                               (
-                                                                                                al_equal(nm, "rt_aead_chacha20_avx2") ||
+                                                                                                al_equal(nm, "rt_cg3_probe") ||
                                                                                                 (
-                                                                                                  al_equal(nm, "rt_aead_chacha20_avx512") ||
+                                                                                                  al_equal(nm, "rt_crc32_ieee_hw") ||
                                                                                                   (
-                                                                                                    al_equal(nm, "rt_aead_poly1305_x64") ||
+                                                                                                    al_equal(nm, "rt_media_hw_probe") ||
                                                                                                     (
-                                                                                                      al_equal(nm, "rt_sha512_hw_probe") ||
+                                                                                                      al_equal(nm, "rt_aead_chacha20_avx2") ||
                                                                                                       (
-                                                                                                        al_equal(nm, "rt_sha512_blocks_hw") ||
+                                                                                                        al_equal(nm, "rt_aead_chacha20_avx512") ||
                                                                                                         (
-                                                                                                          al_equal(nm, "rt_sha512_blocks_avx512") ||
+                                                                                                          al_equal(nm, "rt_aead_poly1305_x64") ||
                                                                                                           (
-                                                                                                            al_equal(nm, "rt_pqc_hw_probe") ||
+                                                                                                            al_equal(nm, "rt_sha512_hw_probe") ||
                                                                                                             (
-                                                                                                              al_equal(nm, "rt_keccak1x_hw") ||
+                                                                                                              al_equal(nm, "rt_sha512_blocks_hw") ||
                                                                                                               (
-                                                                                                                al_equal(nm, "rt_keccak1x_avx512") ||
+                                                                                                                al_equal(nm, "rt_sha512_blocks_avx512") ||
                                                                                                                 (
-                                                                                                                  al_equal(nm, "rt_keccak1x_absorb_avx512") ||
+                                                                                                                  al_equal(nm, "rt_pqc_hw_probe") ||
                                                                                                                   (
-                                                                                                                    al_equal(nm, "rt_keccak4x_hw") ||
+                                                                                                                    al_equal(nm, "rt_keccak1x_hw") ||
                                                                                                                     (
-                                                                                                                      al_equal(nm, "rt_ntt_avx2") ||
+                                                                                                                      al_equal(nm, "rt_keccak1x_avx512") ||
                                                                                                                       (
-                                                                                                                        al_equal(nm, "rt_pqmul_avx2") ||
+                                                                                                                        al_equal(nm, "rt_keccak1x_absorb_avx512") ||
                                                                                                                         (
-                                                                                                                          al_equal(nm, "rt_ecc_hw_probe") ||
+                                                                                                                          al_equal(nm, "rt_keccak4x_hw") ||
                                                                                                                           (
-                                                                                                                            al_equal(nm, "rt_fe25519_mul_hw") ||
+                                                                                                                            al_equal(nm, "rt_ntt_avx2") ||
                                                                                                                             (
-                                                                                                                              al_equal(nm, "rt_fe25519_sq_hw") ||
+                                                                                                                              al_equal(nm, "rt_pqmul_avx2") ||
                                                                                                                               (
-                                                                                                                                al_equal(nm, "rt_p256_mont_mul_hw") ||
+                                                                                                                                al_equal(nm, "rt_ecc_hw_probe") ||
                                                                                                                                 (
-                                                                                                                                  al_equal(nm, "rt_p256_mont_sq_hw") ||
+                                                                                                                                  al_equal(nm, "rt_fe25519_mul_hw") ||
                                                                                                                                   (
-                                                                                                                                    al_equal(nm, "rt_fe25519_add_hw") ||
+                                                                                                                                    al_equal(nm, "rt_fe25519_sq_hw") ||
                                                                                                                                     (
-                                                                                                                                      al_equal(nm, "rt_fe25519_sub_hw") ||
+                                                                                                                                      al_equal(nm, "rt_p256_mont_mul_hw") ||
                                                                                                                                       (
-                                                                                                                                        al_equal(nm, "rt_p256_add_hw") ||
+                                                                                                                                        al_equal(nm, "rt_p256_mont_sq_hw") ||
                                                                                                                                         (
-                                                                                                                                          al_equal(nm, "rt_p256_sub_hw") ||
+                                                                                                                                          al_equal(nm, "rt_fe25519_add_hw") ||
                                                                                                                                           (
-                                                                                                                                            al_equal(nm, "rt_p256_dbl_hw") ||
+                                                                                                                                            al_equal(nm, "rt_fe25519_sub_hw") ||
                                                                                                                                             (
-                                                                                                                                              al_equal(nm, "rt_p256_madd_hw") ||
+                                                                                                                                              al_equal(nm, "rt_p256_add_hw") ||
                                                                                                                                               (
-                                                                                                                                                al_equal(nm, "rt_fe25519_ed_dbl_hw") ||
+                                                                                                                                                al_equal(nm, "rt_p256_sub_hw") ||
                                                                                                                                                 (
-                                                                                                                                                  al_equal(nm, "rt_fe25519_ed_add_hw") ||
+                                                                                                                                                  al_equal(nm, "rt_p256_dbl_hw") ||
                                                                                                                                                   (
-                                                                                                                                                    al_equal(nm, "rt_ecc_lookup_hw") ||
+                                                                                                                                                    al_equal(nm, "rt_p256_madd_hw") ||
                                                                                                                                                     (
-                                                                                                                                                      al_equal(nm, "rt_modexp_hw_probe") ||
+                                                                                                                                                      al_equal(nm, "rt_fe25519_ed_dbl_hw") ||
                                                                                                                                                       (
-                                                                                                                                                        al_equal(nm, "rt_mont_mul_hw") ||
+                                                                                                                                                        al_equal(nm, "rt_fe25519_ed_add_hw") ||
                                                                                                                                                         (
-                                                                                                                                                          al_equal(nm, "rt_mont_sqr_hw") ||
+                                                                                                                                                          al_equal(nm, "rt_ecc_lookup_hw") ||
                                                                                                                                                           (
-                                                                                                                                                            al_equal(nm, "rt_mont_gather_hw") ||
+                                                                                                                                                            al_equal(nm, "rt_p384_mont_mul_hw") ||
                                                                                                                                                             (
-                                                                                                                                                              al_equal(nm, "rt_mont_rmodn_hw") ||
+                                                                                                                                                              al_equal(nm, "rt_p384_mont_sq_hw") ||
                                                                                                                                                               (
-                                                                                                                                                                al_equal(nm, "rt_ffi_bmi2_probe") ||
+                                                                                                                                                                al_equal(nm, "rt_p384_add_hw") ||
                                                                                                                                                                 (
-                                                                                                                                                                  al_equal(nm, "rt_ffi_leb128_dec_bmi2") ||
+                                                                                                                                                                  al_equal(nm, "rt_p384_sub_hw") ||
                                                                                                                                                                   (
-                                                                                                                                                                    al_equal(nm, "rt_ffi_leb128_enc_bmi2") ||
+                                                                                                                                                                    al_equal(nm, "rt_p384_lookup_hw") ||
                                                                                                                                                                     (
-                                                                                                                                                                      al_equal(nm, "rt_bytes_notstr") ||
+                                                                                                                                                                      al_equal(nm, "rt_modexp_hw_probe") ||
                                                                                                                                                                       (
-                                                                                                                                                                        al_equal(nm, "rt_f64_xmm0_to_int") ||
-                                                                                                                                                                        (al_bool((al_len(nm) >= 12n)) && al_equal(al_sub(nm, 0n, 12n), "rt_err_i64_r"))
+                                                                                                                                                                        al_equal(nm, "rt_mont_mul_hw") ||
+                                                                                                                                                                        (
+                                                                                                                                                                          al_equal(nm, "rt_mont_sqr_hw") ||
+                                                                                                                                                                          (
+                                                                                                                                                                            al_equal(nm, "rt_mont_gather_hw") ||
+                                                                                                                                                                            (
+                                                                                                                                                                              al_equal(nm, "rt_mont_rmodn_hw") ||
+                                                                                                                                                                              (
+                                                                                                                                                                                al_equal(nm, "rt_ffi_bmi2_probe") ||
+                                                                                                                                                                                (
+                                                                                                                                                                                  al_equal(nm, "rt_ffi_leb128_dec_bmi2") ||
+                                                                                                                                                                                  (
+                                                                                                                                                                                    al_equal(nm, "rt_ffi_leb128_enc_bmi2") ||
+                                                                                                                                                                                    (
+                                                                                                                                                                                      al_equal(nm, "rt_bytes_notstr") ||
+                                                                                                                                                                                      (
+                                                                                                                                                                                        al_equal(nm, "rt_f64_xmm0_to_int") ||
+                                                                                                                                                                                        (al_bool((al_len(nm) >= 12n)) && al_equal(al_sub(nm, 0n, 12n), "rt_err_i64_r"))
+                                                                                                                                                                                      )
+                                                                                                                                                                                    )
+                                                                                                                                                                                  )
+                                                                                                                                                                                )
+                                                                                                                                                                              )
+                                                                                                                                                                            )
+                                                                                                                                                                          )
+                                                                                                                                                                        )
                                                                                                                                                                       )
                                                                                                                                                                     )
                                                                                                                                                                   )

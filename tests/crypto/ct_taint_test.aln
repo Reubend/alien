@@ -300,7 +300,7 @@
     (list "bsf-keeps-dst" "(78 7 6) (10 7 0) (5 \"e\" 1) (0 1) (21)" "jcc e on secret RFLAGS")
     (list "xor32-flags" "(163 7 6) (5 \"e\" 1) (0 1) (21)" "jcc e on secret RFLAGS")
     (list "secret-tcb-store" "(71 40 7) (21)" "secret store into the thread control block")
-    (list "entry-flags-jae" "(5 \"ae\" 1) (0 1) (21)" "")
+    (list "entry-flags-jae" "(5 \"ae\" 1) (0 1) (21)" "jcc ae on secret RFLAGS")
     (list "pause-then-branch" "(75) (10 7 0) (5 \"e\" 1) (0 1) (21)" "jcc e on secret RFLAGS")
     (list "lea-neg-store-reload" "(18 5) (1 5 4) (12 4 16) (4 0 0) (3 5 -8 0) (14 0 5 -8) (3 0 0 7) (2 1 5 -8) (10 1 0) (5 \"e\" 1) (0 1) (1 4 5) (19 5) (21)"
           "jcc e on secret RFLAGS")
@@ -1024,7 +1024,7 @@
           "(air-module m (func f ((v val)) -> (i64) (block entry ((v val)) (= (r i64) (call.rt (sym rt_val_to_raw_i64) v)) (ret r))))"
           "value of unproven type passed to rt_val_to_raw_i64")
     (list "air-unbox-bigint-ptr-fc"
-          "(air-module m (func f ((k i64) (n i64)) -> (i64) (block entry ((k i64) (n i64)) (= (p ptr) (l.alloc (i 32) (i 6152))) (l.storex (type i64) p (i 0) (i 8) (i 0)) (l.storex (type i64) p (i 0) (i 16) (i 1)) (l.storex (type i64) p (i 0) (i 24) k) (= (q ptr) (l.add p (i 6))) (= (r i64) (call.rt (sym rt_val_to_raw_i64) q)) (= (c b1) (l.ne r (i 0))) (br c (a) (b))) (block a () (ret (i 1))) (block b () (ret (i 2)))))"
+          "(air-module m (func f ((k i64) (n i64)) -> (i64) (block entry ((k i64) (n i64)) (= (p ptr) (l.alloc (i 32) (i 6152))) (l.storex (type i64) p (i 0) (i 8) (i 0)) (l.storex (type i64) p (i 0) (i 16) (i 1)) (l.storex (type i64) p (i 0) (i 24) k) (= (q val) (l.tag p (i 6))) (= (r i64) (call.rt (sym rt_val_to_raw_i64) q)) (= (c b1) (l.ne r (i 0))) (br c (a) (b))) (block a () (ret (i 1))) (block b () (ret (i 2)))))"
           "value of unproven type passed to rt_val_to_raw_i64")
     (list "air-box-unproven-fc"
           "(air-module m (func f ((k i64)) -> (i64) (block entry ((k i64)) (= (y val) (call.rt (sym rt_i64_to_val) k)) (= (z i64) (l.val.bits y)) (ret z))))"
@@ -1442,13 +1442,13 @@
           "secret allocation size")
     (list "unsummarized-call" "(air-module m (func f ((k val (fix))) -> (val) (block entry ((k val (fix))) (= (r val) (call.rt (sym rt_b_str) k)) (ret r))))"
           "non-CT-summarized function rt_b_str")
-    (list "unmodeled-air-op" "(air-module m (func f ((k i64)) -> (i64) (block entry ((k i64)) (= (r i64) (l.sys (i 39))) (ret r))))"
+    (list "unmodeled-air-op" "(air-module m (func f ((k i64)) -> (i64) (block entry ((k i64)) (= (r i64) (l.sys (sym getpid))) (ret r))))"
           "unmodeled AIR-L opcode l.sys")
-    (list "secret-dyn-offset" "(air-module m (func f ((k i64) (p ptr)) -> (i64) (block entry ((k i64) (p ptr)) (= (r i64) (l.load (type i64) p k)) (ret r))))"
+    (list "secret-dyn-offset" "(air-module m (func f ((k i64) (p val)) -> (i64) (block entry ((k i64) (p val)) (= (r i64) (l.load (type i64) p k)) (ret r))))"
           "secret address offset in l.load")
     (list "storex5-val" "(air-module m (func f ((k i64) (n i64)) -> (i64) (block entry ((k i64) (n i64)) (= (p ptr) (l.alloc (i 32) (i 6152))) (l.storex (type i64) p (i 0) (i 8) k) (= (r i64) (l.load (type i64) p (i 16))) (= (c b1) (l.ne r (i 0))) (br c (a) (b))) (block a () (ret (i 1))) (block b () (ret (i 2)))))" "secret branch condition")
-    (list "store-wb3-val" "(air-module m (func f ((k i64) (n i64)) -> (i64) (block entry ((k i64) (n i64)) (= (p ptr) (l.alloc (i 32) (i 6152))) (l.store.wb p (i 16) k) (= (r i64) (l.load (type i64) p (i 16))) (= (c b1) (l.ne r (i 0))) (br c (a) (b))) (block a () (ret (i 1))) (block b () (ret (i 2)))))" "secret branch condition")
-    (list "store-wb3-public" "(air-module m (func f ((k i64) (n i64)) -> (i64) (block entry ((k i64) (n i64)) (= (p ptr) (l.alloc (i 32) (i 6152))) (l.store.wb p (i 16) n) (= (r i64) (l.load (type i64) p (i 16))) (= (c b1) (l.ne r (i 0))) (br c (a) (b))) (block a () (ret (i 1))) (block b () (ret (i 2)))))" "")
+    (list "store-wb3-val" "(air-module m (func f ((k i64) (n i64)) -> (i64) (block entry ((k i64) (n i64)) (= (p ptr) (l.alloc (i 32) (i 6152))) (= (kv val) (l.fix.word k)) (l.store.wb p (i 16) kv) (= (r i64) (l.load (type i64) p (i 16))) (= (c b1) (l.ne r (i 0))) (br c (a) (b))) (block a () (ret (i 1))) (block b () (ret (i 2)))))" "secret branch condition")
+    (list "store-wb3-public" "(air-module m (func f ((k i64) (n i64)) -> (i64) (block entry ((k i64) (n i64)) (= (p ptr) (l.alloc (i 32) (i 6152))) (= (nv val) (l.fix.word n)) (l.store.wb p (i 16) nv) (= (r i64) (l.load (type i64) p (i 16))) (= (c b1) (l.ne r (i 0))) (br c (a) (b))) (block a () (ret (i 1))) (block b () (ret (i 2)))))" "")
     (list "alloc-fill-secret" "(air-module m (func f ((k i64) (n i64)) -> (i64) (block entry ((k i64) (n i64)) (= (p ptr) (l.alloc.fill (i 32) (i 6152) k)) (= (r i64) (l.load (type i64) p (i 16))) (= (c b1) (l.ne r (i 0))) (br c (a) (b))) (block a () (ret (i 1))) (block b () (ret (i 2)))))"
           "secret branch condition")
     (list "mulhi-unproven" "(air-module m (func f ((k val) (a val)) -> (val) (block entry ((k val) (a val)) (= (r val) (call.rt (sym rt_b_fxmulhi) a k)) (ret r))))"
@@ -1478,12 +1478,12 @@
     (list "fld-public-slot" (fld-case "" "16") "")
     (list "fld-secret-slot" (fld-case "" "8") "secret branch condition")
     (list "fld-dyn-store-kills" (fld-case "(l.storex (type i64) p n (i 8) (i 0))" "16") "secret branch condition")
-    (list "fld-byte-store-kills" (fld-case "(l.store (type i8) p (i 17) k)" "16") "secret branch condition")
+    (list "fld-byte-store-kills" (fld-case "(= (kb i8) (l.trunc (type i8) k)) (l.store (type i8) p (i 17) kb)" "16") "secret branch condition")
     (list "fld-unaligned-store-kills" (fld-case "(l.store (type i64) p (i 20) (i 0))" "16") "secret branch condition")
     (list "fld-header-public" (fld-case "" "0") "")
     (list "fld-header-recall"
-          (cat "(air-module m (func mk ((h i64)) -> (ptr) (block entry ((h i64)) (= (p ptr) (l.alloc (i 24) h)) (ret p))) "
-               "(func f ((k i64)) -> (i64) (block entry ((k i64)) (= (p1 ptr) (call (sym mk) (i 6152))) (= (p ptr) (call (sym mk) k)) "
+          (cat "(air-module m (func mk ((h i64)) -> (val) (block entry ((h i64)) (= (p ptr) (l.alloc (i 24) h)) (= (v val) (l.tag p (i 5))) (ret v))) "
+               "(func f ((k i64)) -> (i64) (block entry ((k i64)) (= (v1 val) (call (sym mk) (i 6152))) (= (v val) (call (sym mk) k)) (= (p ptr) (l.addr v)) "
                (hdr-tail ""))
           "secret branch condition")
     (list "fld-header-killed" (hdr-case "k") "secret branch condition")
@@ -1527,7 +1527,7 @@
 ;; AIR-L header case: a 24-byte object with header word h has a byte store kill its slots, then word 0 is branched on.
 (def- hdr-case ((h str)) -> str
   (cat "(air-module m (func f ((k i64) (n i64)) -> (i64) (block entry ((k i64) (n i64)) (= (p ptr) (l.alloc (i 24) " h ")) "
-       (hdr-tail "(l.store (type i8) p (i 16) (i 0)) ")))
+       (hdr-tail "(= (z8 i8) (l.trunc (type i8) (i 0))) (l.store (type i8) p (i 16) z8) ")))
 
 ;; Shared tail of the header cases: the extra text, a load of word 0 of p and a branch on it.
 (def- hdr-tail ((extra str)) -> str
@@ -1545,13 +1545,13 @@
 (def- air-str-cases () -> (list (list str))
   (list
     (list "not-not-keeps-rs"
-          "(air-module m (func f ((s val ((kind string)))) -> (val) (block entry ((s val ((kind string)))) (= (p1 i64) (l.not s)) (= (p2 i64) (l.not p1)) (= (r val) (call.rt (sym rt_b_str) p2)) (ret r))))"
+          "(air-module m (func f ((s val ((kind string)))) -> (val) (block entry ((s val ((kind string)))) (= (sb i64) (l.val.bits s)) (= (p1 i64) (l.not sb)) (= (p2 i64) (l.not p1)) (= (r val) (call.rt (sym rt_b_str) p2)) (ret r))))"
           "non-CT-summarized function rt_b_str")
     (list "mul-1-keeps-rs"
-          "(air-module m (func f ((s val ((kind string)))) -> (val) (block entry ((s val ((kind string)))) (= (p1 i64) (l.mul s (i 1))) (= (r val) (call.rt (sym rt_b_str) p1)) (ret r))))"
+          "(air-module m (func f ((s val ((kind string)))) -> (val) (block entry ((s val ((kind string)))) (= (sb i64) (l.val.bits s)) (= (p1 i64) (l.mul sb (i 1))) (= (r val) (call.rt (sym rt_b_str) p1)) (ret r))))"
           "non-CT-summarized function rt_b_str")
     (list "sub-neg-keeps-rs"
-          "(air-module m (func f ((s val ((kind string)))) -> (val) (block entry ((s val ((kind string)))) (= (p1 i64) (l.sub (i 0) s)) (= (p2 i64) (l.sub (i 0) p1)) (= (r val) (call.rt (sym rt_b_str) p2)) (ret r))))"
+          "(air-module m (func f ((s val ((kind string)))) -> (val) (block entry ((s val ((kind string)))) (= (sb i64) (l.val.bits s)) (= (p1 i64) (l.sub (i 0) sb)) (= (p2 i64) (l.sub (i 0) p1)) (= (r val) (call.rt (sym rt_b_str) p2)) (ret r))))"
           "non-CT-summarized function rt_b_str")
     (list "neg-objrel-not-pub-meta"
           "(air-module m (func f ((s val ((kind string)))) -> (i64) (block entry ((s val ((kind string)))) (= (v i64) (l.load (type i64) s (i -18))) (= (c b1) (l.ne v (i 0))) (br c (b1) (b2))) (block b1 () (ret (i 1))) (block b2 () (ret (i 0)))))"
@@ -1824,6 +1824,37 @@
         "crypto_p256/fe-add:0x,1x,2x,3x,4x,5x,6x,7x,8x,9x" "crypto_p256/fe-sub:0x,1x,2x,3x,4x,5x,6x,7x,8x,9x"
         "crypto_p256/fe-inv:0x,1x,2x,3x,4x" "crypto_p256/sn-mul:0x,1x,2x,3x,4x,5x,6x,7x,8x,9x"
         "crypto_p256/sn-inv-std:0x,1x,2x,3x,4x" "crypto_p256/comb-mul-vm:0s" "crypto_p256/combx-mul-vm:0s"))
+
+;; P-256 + P-384 wireless ECC + CCM*/ct-slice-fast audit fixture: crypto_wl + crypto_wl_ecc with import closure.
+(def- p384-fixture ((repo str)) -> str (!fs-ro)
+  (cat (bundle repo (list "lib/result.aln" "lib/crypto_hash.aln" "lib/crypto_ecc_vm.aln"
+                          "lib/crypto_field25519.aln" "lib/crypto_scalar25519.aln" "lib/crypto.aln"
+                          "lib/crypto_p256.aln" "lib/crypto_aes_ct.aln" "lib/crypto_wl.aln" "lib/crypto_wl_ecc.aln"))
+       "(import crypto_wl :as wl)\n(import crypto_wl_ecc :as ecc)\n(import result :as res)\n"
+       "(def xa-cli-main () !io\n"
+       "  (let* ((k16 \"0123456789abcdef\") (n12 \"0123456789ab\")\n"
+       "         (k32 \"01234567890123456789012345678901\")\n"
+       "         (p256 (cat \"0\" (cat k32 k32)))\n"
+       "         (k \"012345678901234567890123456789012345678901234567\")\n"
+       "         (p (cat \"0\" (cat k k))))\n"
+       "    (progn (print (wl/aes128-ccm-star-seal k16 n12 \"\" k16 8))\n"
+       "           (print (wl/aes128-ccm-star-open k16 n12 \"\" k16 8))\n"
+       "           (print (ecc/p256-ecdh k32 p256)) (print (ecc/p256-point-mul k32 p256))\n"
+       "           (print (ecc/p256-sswu-map k32)) (print (ecc/sae-h2e-derive-pt-p256 \"pw\" \"ssid\" \"id\"))\n"
+       "           (print (ecc/p384-ecdh k p)) (print (ecc/p384-public-key k))\n"
+       "           (print (ecc/p384-point-mul k p)) (print (ecc/p384-sswu-map k))\n"
+       "           (print (ecc/sae-ext-derive-pt-p384 \"pw\" \"ssid\" \"id\")) 0)))\n"))
+
+;; P-256, P-384 wireless ECC and wireless CCM*/ct-slice-fast CT kernels that must PASS both levels on both targets.
+(def- p384-pass-specs () -> (list str)
+  (list "crypto_wl/ct-slice-fast:0s" "crypto_wl/aes128-ccm-star-seal:0s,3s"
+        "crypto_wl_ecc/p256-vm-mul-x:0v,1s" "crypto_wl_ecc/p256-vm-mul-xy:0v,1s"
+        "crypto_wl_ecc/p256-sswu-limbs:0x,1x,2x,3x,4x" "crypto_wl_ecc/p256-reduce-be48:0s"
+        "crypto_wl_ecc/p384-ecdh-vm:0s,1s" "crypto_wl_ecc/p384-point-mul-vm:0s,1s"
+        "crypto_wl_ecc/p384-base-mul-vm:0s" "crypto_wl_ecc/p384-sswu-vm:0s"
+        "crypto_wl_ecc/p384-reduce-be72:0s" "crypto_wl_ecc/p384-scalar-ok-bit:0s"
+        "crypto_wl_ecc/p384-be48-zero-mask:0s" "crypto_wl_ecc/p384-be48-lt-n:0s"
+        "crypto_wl_ecc/p384-be48-lt-p:0s"))
 
 ;; Classical and post-quantum audit fixture: the crypto / crypto_hpke / crypto_mldsa stacks with test-only probes
 ;; injected into module scope (so private kernels stay compiled and reachable on every target) and a driver.
@@ -2200,6 +2231,7 @@
   (sum-groups
     (list (check-audit ivf comp (cat dir "/ct_pq.aln") (pq-fixture repo) (pq-pass-specs) (pq-findings) a64-p)
           (check-audit ivf comp (cat dir "/ct_x509.aln") (x509-fixture repo) (x509-pass-specs) nil a64-p)
+          (check-audit ivf comp (cat dir "/ct_p384.aln") (p384-fixture repo) (p384-pass-specs) nil a64-p)
           (check-audit ivf comp (cat dir "/ct_cov.aln") (cov-fixture repo) (cov-pass-specs) nil a64-p)
           (check-audit ivf comp (cat dir "/ct_mut.aln") (mut-fixture repo) nil (mut-findings) a64-p)
           (check-audit ivf comp (cat dir "/ct_struct.aln") (st-fixture repo) (st-pass-specs) (st-findings) a64-p)
@@ -2805,6 +2837,315 @@
                        "r1f-a64-pure-tail-malformed-nosec"))))
     (cons f 2)))
 
+;; R1 certification: plain .aln source fixture for polymorphic len/length/at list walks, put traps, secret-length
+;; readers (TLS 1.3 bytes-u32-at / char-code-at), and 1-byte secret rt_b_substring (CCM* pattern).
+(def- r1c-plain-src () -> str
+  (cat "(def- leak-len-list ((s str)) -> i64\n"
+       "  (let* ((b (byte s 0)) (inner (cons 1 nil)) (tl (if (fx= (fxand b 1) 0) nil inner)) (lst (cons 1 tl)))\n"
+       "    (fx+ (len lst) 0)))\n"
+       "(def- leak-length-list ((s str)) -> i64\n"
+       "  (let* ((b (byte s 0)) (inner (cons 1 nil)) (tl (if (fx= (fxand b 1) 0) nil inner)) (lst (cons 1 tl)))\n"
+       "    (fx+ (length lst) 0)))\n"
+       "(def- leak-at-list ((s str)) -> i64\n"
+       "  (let* ((b (byte s 0)) (inner (cons 1 nil)) (tl (if (fx= (fxand b 1) 0) nil inner)) (lst (cons 1 tl)))\n"
+       "    (let ((_x (at lst 1))) 0)))\n"
+       "(def- leak-put-poly ((s str) v) (put v 0 (fx* (byte s 0) 2)))\n"
+       "(def- leak-tls13-u32 ((h i64) (rec str)) -> i64\n"
+       "  (let ((pr (secret-slot-tls13-open 1 h 0 rec)))\n"
+       "    (if (pairp pr) (let ((_x (bytes-u32-at (cdr pr) 0))) 0) 2)))\n"
+       "(def- leak-tls13-neg-byte ((h i64) (rec str)) -> i64\n"
+       "  (let ((pr (secret-slot-tls13-open 1 h 0 rec)))\n"
+       "    (if (pairp pr) (let ((_x (char-code-at (cdr pr) -1))) 0) 2)))\n"
+       "(def- leak-ccm-sub1 ((k str) (iv str) (pt str)) -> str\n"
+       "  (let ((ks (bytes-aes128-ctr32be k iv (cat \"0123456789abcdef\" pt))))\n"
+       "    (sub ks 16 (len ks))))\n"
+       "(def- ok-len-str ((s str)) -> i64 (fx+ (len s) 0))\n"
+       "(def- ok-len-i64v ((v i64-vec)) -> i64 (fx+ (len v) 0))\n"
+       "(def- ok-put-i64v ((s str) (v i64-vec)) -> i64-vec (put v 0 (fx* (byte s 0) 2)))\n"
+       "(def- ok-tls13-len ((h i64) (rec str)) -> i64\n"
+       "  (let ((pr (secret-slot-tls13-open 1 h 0 rec))) (if (pairp pr) (len (cdr pr)) 0)))\n"
+       "(def- ok-u32-pub-len ((s str)) -> i64 (bytes-u32-at s 0))\n"
+       "(def- ok-sub-ge2 ((k str)) -> str (sub (bytes-aes128-ecb-block k \"0123456789abcdef\") 0 8))\n"
+       "(def xa-cli-main () !io\n"
+       "  (let ((v (i64-vec-make 2 0)) (k \"0123456789abcdef\"))\n"
+       "    (progn (print (leak-len-list \"ab\")) (print (leak-length-list \"ab\")) (print (leak-at-list \"ab\"))\n"
+       "           (print (leak-put-poly \"ab\" v)) (print (leak-tls13-u32 0 \"abcd\"))\n"
+       "           (print (leak-tls13-neg-byte 0 \"abcd\")) (print (leak-ccm-sub1 k k \"A\"))\n"
+       "           (print (ok-len-str \"ab\")) (print (ok-len-i64v v)) (print (ok-put-i64v \"ab\" v))\n"
+       "           (print (ok-tls13-len 0 \"abcd\")) (print (ok-u32-pub-len \"abcd\")) (print (ok-sub-ge2 k)) 0)))\n"))
+
+;; Check R1 certification plain .aln len/length/at/put/bytes/sub findings on one target (negatives and controls).
+(def- check-r1c-plain ((ivf str) (comp str) (dir str) (a64-p bool)) -> (pair (list str) i64) (!fs !exec)
+  (let* ((path (cat dir "/r1c_plain.aln"))
+         (_w (write-file path (r1c-plain-src)))
+         (tg (arch-tags a64-p))
+         (o2-negs (list (list "leak-len-list:0s" "rt_b_len on unproven container kind reaching secret data")
+                        (list "leak-length-list:0s" "rt_b_length on unproven container kind reaching secret data")
+                        (list "leak-at-list:0s" "rt_b_at on unproven container kind reaching secret data")
+                        (list "leak-put-poly:0s" "secret value passed to polymorphic rt_b_put on unproven container kind")
+                        (list "leak-tls13-u32:1s" "secret container length or metadata passed to rt_b_bytes_u32_at")
+                        (list "leak-tls13-neg-byte:1s" "secret branch condition")
+                        (list "leak-ccm-sub1:0s,2s" "possible 1-byte result")))
+         (o1-negs (list (list "leak-len-list:0s" "secret branch")
+                        (list "leak-length-list:0s" "secret branch")
+                        (list "leak-at-list:0s" "secret branch")
+                        (list "leak-put-poly:0s" "secret value passed to polymorphic rt_b_put on unproven container kind")
+                        (list "leak-tls13-u32:1s" "secret container length or metadata passed to rt_b_bytes_u32_at")
+                        (list "leak-tls13-neg-byte:1s" "secret branch condition")
+                        (list "leak-ccm-sub1:0s,2s" "possible 1-byte result")))
+         (ok-specs (list "leak-len-list:" "leak-length-list:" "leak-at-list:" "leak-put-poly:" "leak-ccm-sub1:"
+                         "ok-len-str:0s" "ok-len-i64v:0v" "ok-put-i64v:0s"
+                         "ok-tls13-len:1s" "ok-u32-pub-len:0s" "ok-sub-ge2:0s"))
+         (r (run-verify ivf (ct-args (append ok-specs (map-firsts o2-negs))
+                                     (arch-args a64-p (list "--compiler" comp "--file" path)))))
+         (out (car r))
+         (f0 (if (fx= (cdr r) 1) nil (list (cat "r1c-plain (" (car tg) "): expected exit 1, got " (str (cdr r))))))
+         (f1 (fold-neg out o1-negs (car tg) (fold-neg out o2-negs (nth 1 tg)
+               (fold-specs out ok-specs (car tg) (fold-specs out ok-specs (nth 1 tg) f0))))))
+    (cons f1 (fx+ 1 (fx* 2 (fx+ (len ok-specs) (len o2-negs)))))))
+
+;; Build a synthetic YMM upper-lane preservation probe: puts secret rdi into ymm0[255:128], runs mid, extracts and branches.
+(def- r1c-ymm-wrap ((mid str) (ext str)) -> str
+  (cat "(xa-air-mir-dump \"air\" nil nil ((\"xfn_t\" 0 0 t ((0 \"xfn_t\") (12 4 32) (4 0 0) (3 4 0 0) (3 4 8 0) "
+       "(3 4 16 0) (3 4 24 0) (259 0 0) (259 1 7) (257 0 0 1 1) (259 2 0) " mid " " ext
+       " (28 0 0) (5 \"ne\" \".L1\") (11 4 32) (4 0 0) (21) (0 \".L1\") (11 4 32) (4 0 8) (21)) nil)))\n"))
+
+;; R1 certification: YMM upper-lane preservation across legacy non-VEX SSE writes and extracts, plus VEX/vzeroupper controls.
+(def- r1c-ymm-cases () -> (list (list str))
+  (let ((e258 "(258 3 0 1) (260 0 3)"))
+    (list
+      (list "r1c-ymm-legacy-movdqa" (r1c-ymm-wrap "(152 0 2)" e258) "jcc ne on secret RFLAGS")
+      (list "r1c-ymm-legacy-movq" (r1c-ymm-wrap "(79 0 0)" e258) "jcc ne on secret RFLAGS")
+      (list "r1c-ymm-legacy-movdqu-ld" (r1c-ymm-wrap "(81 0 4 0)" e258) "jcc ne on secret RFLAGS")
+      (list "r1c-ymm-legacy-movsd-ld" (r1c-ymm-wrap "(95 0 4 0)" e258) "jcc ne on secret RFLAGS")
+      (list "r1c-ymm-legacy-movupd-ld" (r1c-ymm-wrap "(97 0 4 0)" e258) "jcc ne on secret RFLAGS")
+      (list "r1c-ymm-legacy-movss-ld" (r1c-ymm-wrap "(114 0 4 0)" e258) "jcc ne on secret RFLAGS")
+      (list "r1c-ymm-legacy-rip-ld" (r1c-ymm-wrap "(180 0 \"xq_0\")" e258) "jcc ne on secret RFLAGS")
+      (list "r1c-ymm-legacy-sib-sd" (r1c-ymm-wrap "(15 6 \"xq_0\") (196 0 6 0 0 0)" e258) "jcc ne on secret RFLAGS")
+      (list "r1c-ymm-legacy-sib-ss" (r1c-ymm-wrap "(15 6 \"xq_0\") (197 0 6 0 0 0)" e258) "jcc ne on secret RFLAGS")
+      (list "r1c-ymm-legacy-vsib-k0" (r1c-ymm-wrap "(15 6 \"xq_0\") (210 0 6 0 0 0 0)" e258) "jcc ne on secret RFLAGS")
+      (list "r1c-ymm-legacy-vsib-k1" (r1c-ymm-wrap "(15 6 \"xq_0\") (210 0 6 0 0 0 1)" e258) "jcc ne on secret RFLAGS")
+      (list "r1c-ymm-legacy-vextractf128" (r1c-ymm-wrap "(152 0 2)" "(112 3 0 1) (260 0 3)") "jcc ne on secret RFLAGS")
+      (list "r1c-ymm-legacy-vpmovmskb" (r1c-ymm-wrap "(152 0 2)" "(132 0 0)") "jcc ne on secret RFLAGS")
+      (list "r1c-ymm-legacy-ymm-spill" (r1c-ymm-wrap "(152 0 2)" "(128 4 0 0) (2 0 4 16)") "jcc ne on secret RFLAGS")
+      (list "r1c-ymm-vex-vmovq-clears-ok" (r1c-ymm-wrap "(259 0 0)" e258) "")
+      (list "r1c-ymm-vzeroupper-clears-ok" (r1c-ymm-wrap "(105)" e258) "")
+      (list "r1c-ymm-vex-vmovdqu-ld-clears-ok" (r1c-ymm-wrap "(127 0 4 0)" e258) "")
+      (list "r1c-ymm-vex-vsib-k3-clears-ok" (r1c-ymm-wrap "(15 6 \"xq_0\") (210 0 6 0 0 0 3)" e258) ""))))
+
+;; R1 certification: x86-64 GPR 16..31 aliasing, arity/cc/op145 validation, cc aliases, op 60 / AArch64 br spoofs, entry flags.
+(def- r1c-mir-fc-cases () -> (list (list str))
+  (let ((jt-spoof (cat "(xa-air-mir-dump \"air\" nil nil ((\"xfn_t\" 0 0 nil ((0 \"xfn_t\") (15 0 \"xfn_u\") (60 0) (0 \"xjta_1\") (21)) "
+                       "((\"xjtbl_1\" \"xjta_1\"))) (\"xfn_u\" 0 0 nil ((0 \"xfn_u\") (10 7 0) (5 \"e\" 1) (0 1) (21)) nil)))\n"))
+        (jt-addr (cat "(xa-air-mir-dump \"air\" nil nil ((\"xfn_t\" 0 0 nil ((0 \"xfn_t\") (15 0 \"xjtbl_1\") (60 0) (0 \"xjta_1\") (21)) "
+                      "((\"xjtbl_1\" \"xjta_1\")))))\n"))
+        (jt-off (cat "(xa-air-mir-dump \"air\" nil nil ((\"xfn_t\" 0 0 nil ((0 \"xfn_t\") (15 11 \"xjtbl_1\") (44 11 11 6) (11 11 8) (60 11) (0 \"xjta_1\") (21)) "
+                     "((\"xjtbl_1\" \"xjta_1\")))))\n"))
+        (jt-oob (cat "(xa-air-mir-dump \"air\" nil nil ((\"xfn_t\" 0 0 nil ((0 \"xfn_t\") (4 6 1) (15 11 \"xjtbl_1\") (44 11 11 6) (60 11) (0 \"xjta_1\") (21)) "
+                     "((\"xjtbl_1\" \"xjta_1\")))))\n"))
+        (jt-unb (cat "(xa-air-mir-dump \"air\" nil nil ((\"xfn_t\" 0 0 nil ((0 \"xfn_t\") (15 11 \"xjtbl_1\") (44 11 11 6) (60 11) (0 \"xjta_1\") (21)) "
+                     "((\"xjtbl_1\" \"xjta_1\")))))\n"))
+        (jt-ja1 (cat "(xa-air-mir-dump \"air\" nil nil ((\"xfn_t\" 0 0 nil ((0 \"xfn_t\") (10 6 1) (5 \"a\" 9) (15 11 \"xjtbl_1\") (44 11 11 6) (60 11) (0 \"xjta_1\") (21) (0 9) (21)) "
+                     "((\"xjtbl_1\" \"xjta_1\")))))\n"))
+        (jt-unk (cat "(xa-air-mir-dump \"air\" nil nil ((\"xfn_t\" 0 0 nil ((0 \"xfn_t\") (3 6 0 0) (10 6 1) (5 \"ae\" 9) (15 11 \"xjtbl_1\") (44 11 11 6) (60 11) (0 \"xjta_1\") (21) (0 9) (21)) "
+                     "((\"xjtbl_1\" \"xjta_1\")))))\n"))
+        (a64-spoof (cat "(xa-air-a64-mir-dump \"a64\" nil nil ((\"xfn_t\" 0 0 nil ((lbl \"xfn_t\") (adr-lbl 16 \"xfn_u\") (br 16) (lbl \"xjtb_1\") (ret)) "
+                        "((\"xjtbl_1\" \"xjtb_1\"))) (\"xfn_u\" 0 0 nil ((lbl \"xfn_u\") (cbz 0 1) (lbl 1) (ret)) nil)))\n"))
+        (a64-oob (cat "(xa-air-a64-mir-dump \"a64\" nil nil ((\"xfn_t\" 0 0 nil ((lbl \"xfn_t\") (movz 1 1 0) (adr-lbl 16 \"xjtbl_1\") (ldr-rx 16 16 1 1) (br 16) (lbl \"xjtb_1\") (ret)) "
+                      "((\"xjtbl_1\" \"xjtb_1\")))))\n"))
+        (a64-unb (cat "(xa-air-a64-mir-dump \"a64\" nil nil ((\"xfn_t\" 0 0 nil ((lbl \"xfn_t\") (adr-lbl 16 \"xjtbl_1\") (ldr-rx 16 16 1 1) (br 16) (lbl \"xjtb_1\") (ret)) "
+                      "((\"xjtbl_1\" \"xjtb_1\")))))\n"))
+        (a64-hi1 (cat "(xa-air-a64-mir-dump \"a64\" nil nil ((\"xfn_t\" 0 0 nil ((lbl \"xfn_t\") (cmp-i 1 1) (bcond \"hi\" 9) (adr-lbl 16 \"xjtbl_1\") (ldr-rx 16 16 1 1) (br 16) (lbl \"xjtb_1\") (ret) (lbl 9) (ret)) "
+                      "((\"xjtbl_1\" \"xjtb_1\")))))\n"))
+        (a64-unk (cat "(xa-air-a64-mir-dump \"a64\" nil nil ((\"xfn_t\" 0 0 nil ((lbl \"xfn_t\") (str-x 2 1 0) (cmp-i 1 1) (bcond \"cs\" 9) (adr-lbl 16 \"xjtbl_1\") (ldr-rx 16 16 1 1) (br 16) (lbl \"xjtb_1\") (ret) (lbl 9) (ret)) "
+                      "((\"xjtbl_1\" \"xjtb_1\")))))\n")))
+    (list
+      (list "r1c-gpr16-mov-imm" (mir-dump "(79 0 7) (4 16 0) (80 0 0) (28 0 0) (5 \"ne\" 1) (0 1) (21)") "invalid register or immediate in mov-imm")
+      (list "r1c-gpr19-mov" (mir-dump "(1 19 7) (10 11 0) (5 \"e\" 1) (0 1) (21)") "invalid register in mov")
+      (list "r1c-gpr16-ld" (mir-dump "(79 0 7) (2 16 4 0) (80 0 0) (28 0 0) (5 \"ne\" 1) (0 1) (21)") "invalid destination GPR register in load")
+      (list "r1c-gpr16-ld-sib" (mir-dump "(44 16 5 6 0) (21)") "invalid destination GPR register in load")
+      (list "r1c-gpr16-xor32" (mir-dump "(79 0 7) (163 16 16) (80 0 0) (21)") "invalid register in xor32")
+      (list "r1c-gpr16-cmov" (mir-dump "(10 6 0) (76 \"e\" 16 0) (21)") "invalid condition code or register in cmovcc")
+      (list "r1c-gpr16-setcc" (mir-dump "(10 6 0) (140 \"e\" 16) (21)") "invalid condition code or register in setcc")
+      (list "r1c-gpr16-adc" (mir-dump "(10 6 0) (29 16 0) (21)") "invalid register in adc/sbb")
+      (list "r1c-gpr16-popcnt" (mir-dump "(69 16 0) (21)") "invalid register in bit-scan/popcnt")
+      (list "r1c-gpr16-neg" (mir-dump "(61 16) (21)") "invalid register in unary/mul/div")
+      (list "r1c-gpr16-shift-cl" (mir-dump "(57 16) (21)") "invalid register in variable shift")
+      (list "r1c-gpr16-jmp" (mir-dump "(60 16)") "invalid target register in indirect jmp")
+      (list "r1c-gpr16-call" (mir-dump "(59 16) (21)") "invalid target register in indirect call")
+      (list "r1c-op145-bad-width" (mir-dump "(145 64 0 6) (21)") "invalid width or register in movsx")
+      (list "r1c-mov-bad-arity" (mir-dump "(1 0) (21)") "invalid register in mov")
+      (list "r1c-mov-non-int" (mir-dump "(1 \"bad\" 7) (21)") "invalid register in mov")
+      (list "r1c-cc-alias-jcc-z" (mir-dump "(22 7 7) (5 \"z\" 2) (10 7 0) (5 \"e\" 3) (0 2) (0 3) (21)") "invalid x86-64 jcc condition code")
+      (list "r1c-cc-alias-jcc-nb" (mir-dump "(10 6 0) (5 \"nb\" 1) (0 1) (21)") "invalid x86-64 jcc condition code")
+      (list "r1c-cc-alias-cmov-z" (mir-dump "(22 7 7) (76 \"z\" 0 6) (21)") "invalid condition code or register in cmovcc")
+      (list "r1c-cc-alias-setcc-nz" (mir-dump "(22 7 7) (140 \"nz\" 0) (21)") "invalid condition code or register in setcc")
+      (list "r1c-jmp60-spoof-fn" jt-spoof "indirect jmp without audited jump table")
+      (list "r1c-jmp60-spoof-tbl-addr" jt-addr "indirect jmp without audited jump table")
+      (list "r1c-jmp60-spoof-offset" jt-off "indirect jmp without audited jump table")
+      (list "r1c-jmp60-oob-const" jt-oob "indirect jmp without audited jump table")
+      (list "r1c-jmp60-unbounded" jt-unb "indirect jmp without audited jump table")
+      (list "r1c-jmp60-off-by-one-ja" jt-ja1 "indirect jmp without audited jump table")
+      (list "r1c-jmp60-post-unkwr" jt-unk "indirect jmp without audited jump table")
+      (list "r1c-a64-br-spoof-fn" a64-spoof "indirect br without audited jump table")
+      (list "r1c-a64-br-oob-const" a64-oob "indirect br without audited jump table")
+      (list "r1c-a64-br-unbounded" a64-unb "indirect br without audited jump table")
+      (list "r1c-a64-br-off-by-one-hi" a64-hi1 "indirect br without audited jump table")
+      (list "r1c-a64-br-post-unkwr" a64-unk "indirect br without audited jump table")
+      (list "r1c-a64-entry-flags-bcond" (a64-dump "(bcond \"ge\" 1) (lbl 1) (ret)") "b.ge on secret NZCV flags")
+      (list "r1c-a64-align32-mid-fc" (a64-dump "(align32) (ret)") "invalid AArch64 align32 placement"))))
+
+;; R1 certification: MIR positive controls (valid op 145 widths, canonical cc, bounded jump tables, entry flags, AArch64 align32).
+(def- r1c-mir-pos-cases () -> (list (list str))
+  (let ((jt-ok (cat "(xa-air-mir-dump \"air\" nil nil ((\"xfn_t\" 0 0 nil ((0 \"xfn_t\") (10 6 1) (5 \"ae\" 9) (15 11 \"xjtbl_1\") "
+                    "(44 11 11 6) (1 10 11) (60 10) (0 \"xjta_1\") (21) (0 9) (21)) ((\"xjtbl_1\" \"xjta_1\")))))\n"))
+        (jt-c0 (cat "(xa-air-mir-dump \"air\" nil nil ((\"xfn_t\" 0 0 nil ((0 \"xfn_t\") (4 6 0) (15 11 \"xjtbl_1\") "
+                    "(44 11 11 6) (60 11) (0 \"xjta_1\") (21)) ((\"xjtbl_1\" \"xjta_1\")))))\n"))
+        (jt-msk (cat "(xa-air-mir-dump \"air\" nil nil ((\"xfn_t\" 0 0 nil ((0 \"xfn_t\") (31 6 1) (15 11 \"xjtbl_1\") "
+                     "(44 11 11 6) (60 11) (0 \"xjta_1\") (21) (0 \"xjta_2\") (21)) ((\"xjtbl_1\" \"xjta_1\" \"xjta_2\")))))\n"))
+        (a64-jt-ok (cat "(xa-air-a64-mir-dump \"a64\" nil nil ((\"xfn_t\" 0 0 nil ((lbl \"xfn_t\") (cmp-i 1 1) (bcond \"cs\" 9) "
+                        "(adr-lbl 16 \"xjtbl_1\") (ldr-rx 16 16 1 1) (br 16) (lbl \"xjtb_1\") (ret) (lbl 9) (ret)) ((\"xjtbl_1\" \"xjtb_1\")))))\n"))
+        (a64-al-ok "(xa-air-a64-mir-dump \"a64\" nil nil ((\"xfn_t\" 0 0 nil ((align32) (lbl \"xfn_t\") (ret)) nil)))\n"))
+    (list
+      (list "r1c-op145-valid-ok" (mir-dump "(145 32 0 6) (145 16 1 6) (145 8 2 6) (21)") "")
+      (list "r1c-cc-canonical-e-ok" (mir-dump "(22 7 7) (5 \"e\" 2) (10 7 0) (5 \"e\" 3) (0 2) (0 3) (21)") "")
+      (list "r1c-jmp60-valid-copy-ok" jt-ok "")
+      (list "r1c-jmp60-valid-const0-ok" jt-c0 "")
+      (list "r1c-jmp60-valid-mask-ok" jt-msk "")
+      (list "r1c-a64-br-valid-cs-ok" a64-jt-ok "")
+      (list "r1c-x64-entry-flags-set-ok" (mir-dump "(10 6 0) (5 \"ae\" 1) (0 1) (21)") "")
+      (list "r1c-a64-entry-flags-set-ok" (a64-dump "(cmp-i 1 0) (bcond \"ge\" 1) (lbl 1) (ret)") "")
+      (list "r1c-a64-align32-entry-ok" a64-al-ok ""))))
+
+;; R1 certification: Level A AIR fixtures for l.fix.word without tag0, l.tag validation, and secret container header/metadata checks.
+(def- r1c-air-cases () -> (list (list str))
+  (let ((ivec-hdr (lambda ((callee str) (extra str)) -> str
+                    (cat "(air-module m (func f ((k i64)) -> (val) (block entry ((k i64)) "
+                         "(= (v val) (call.rt (sym rt_b_i64_vec_make) (i 32) (i 0))) "
+                         "(= (p ptr) (l.addr v)) (l.store (type i64) p (i 0) k) "
+                         "(= (r val) (call.rt (sym " callee ") v" extra ")) (ret r))))")))
+        (alloc-hdr (lambda ((callee str) (extra str)) -> str
+                     (cat "(air-module m (func f ((k i64)) -> (val) (block entry ((k i64)) "
+                          "(= (p ptr) (l.alloc (i 24) (i 6152))) (l.store (type i64) p (i 0) k) "
+                          "(l.store (type i64) p (i 8) (i 256)) (= (v val) (l.tag p (i 5))) "
+                          "(= (r val) (call.rt (sym " callee ") v" extra ")) (ret r))))"))))
+    (list
+      (list "r1c-air-fixword-no-tag0"
+            "(air-module m (func f ((k i64)) -> (i64) (block entry ((k i64)) (= (y val) (l.fix.word k)) (= (tw i64) (l.val.bits y)) (= (d b1) (l.eq tw k)) (br d (t1) (f1))) (block t1 () (ret (i 1))) (block f1 () (ret (i 0)))))"
+            "secret branch condition")
+      (list "r1c-air-fixword-tag0-ok"
+            "(air-module m (func f ((k i64)) -> (i64) (block entry ((k i64)) (= (y val) (l.fix.word k) (attr tag0 t)) (= (tw i64) (l.val.bits y)) (= (d b1) (l.eq tw k)) (br d (t1) (f1))) (block t1 () (ret (i 1))) (block f1 () (ret (i 0)))))"
+            "")
+      (list "r1c-air-fixword-proven-fix-ok"
+            "(air-module m (func f ((k i64)) -> (i64) (block entry ((k i64)) (= (k8 i64) (l.shl k (i 3))) (= (y val) (l.fix.word k8)) (= (tw i64) (l.val.bits y)) (= (d b1) (l.eq tw k8)) (br d (t1) (f1))) (block t1 () (ret (i 1))) (block f1 () (ret (i 0)))))"
+            "")
+      (list "r1c-air-ltag-valid-ok"
+            "(air-module m (func f ((k i64)) -> (i64) (block entry ((k i64)) (= (p ptr) (l.alloc (i 24) (i 6152))) (= (v val) (l.tag p (i 1))) (= (w i64) (l.val.bits v)) (= (low i64) (l.and w (i 7))) (= (c b1) (l.eq low (i 1))) (br c (t1) (f1))) (block t1 () (ret (i 1))) (block f1 () (= (sc b1) (l.ne k (i 0))) (br sc (t1) (t1)))))"
+            "")
+      (list "r1c-air-well-typed-edge-ok"
+            "(air-module m (func f ((k i64)) -> (i64) (block entry ((k i64)) (= (b8 i8) (l.trunc (type i8) k)) (jump b b8)) (block b ((x i8)) (ret (i 0)))))"
+            "")
+      (list "r1c-air-ivec-sec-hdr-len" (funcall ivec-hdr "rt_b_len" "") "secret container header passed to rt_b_len")
+      (list "r1c-air-ivec-sec-hdr-vlen" (funcall ivec-hdr "rt_b_i64_vec_len" "") "secret container header passed to rt_b_i64_vec_len")
+      (list "r1c-air-ivec-sec-hdr-vref" (funcall ivec-hdr "rt_b_i64_vec_ref" " (i 0)") "secret container length or metadata passed to rt_b_i64_vec_ref")
+      (list "r1c-air-ivec-sec-hdr-at" (funcall ivec-hdr "rt_b_at" " (i 0)") "secret container length or metadata passed to rt_b_at")
+      (list "r1c-air-ivec-sec-hdr-vset" (funcall ivec-hdr "rt_b_i64_vec_set" " (i 0) (i 0)") "secret vector length or metadata passed to rt_b_i64_vec_set")
+      (list "r1c-air-alloc-sec-hdr-ntt" (funcall alloc-hdr "rt_b_i64_vec_ntt" " (i 0) (i 0) (i 8)") "secret vector length or metadata passed to rt_b_i64_vec_ntt")
+      (list "r1c-air-alloc-sec-hdr-pqmul" (funcall alloc-hdr "rt_b_i64_vec_pqmul" " v v (i 0)") "secret vector length or metadata passed to rt_b_i64_vec_pqmul")
+      (list "r1c-air-alloc-sec-hdr-argon2" (funcall alloc-hdr "rt_b_i32_vec_argon2_fill_block" " (i 0) v (i 0) v (i 0) (i 0)") "secret length or metadata passed to rt_b_i32_vec_argon2_fill_block")
+      (list "r1c-air-alloc-sec-hdr-sslot-seal" (funcall alloc-hdr "rt_b_secret_slot_aead_seal_into" " (i 8) (i 0) v v v (i 0)") "secret length or metadata passed to rt_b_secret_slot_aead_seal_into")
+      (list "r1c-air-alloc-sec-hdr-sslot-open" (funcall alloc-hdr "rt_b_secret_slot_aead_open_into" " (i 8) (i 0) v v v (i 0)") "secret length or metadata passed to rt_b_secret_slot_aead_open_into")
+      (list "r1c-air-str-sec-len-char-code-at"
+            "(air-module m (func f ((k i64)) -> (val) (block entry ((k i64)) (= (p ptr) (l.alloc (i 24) (i 6152))) (l.store (type i64) p (i 0) (i 0)) (l.store (type i64) p (i 8) k) (= (s val) (l.tag p (i 2))) (= (r val) (call.rt (sym rt_b_char_code_at) s (i -8))) (ret r))))"
+            "secret container length or metadata passed to rt_b_char_code_at")
+      (list "r1c-air-sbuf-sec-len-push"
+            "(air-module m (func f ((k i64)) -> (val) (block entry ((k i64)) (= (sb val) (call.rt (sym rt_b_strbuf_new) (i 64))) (= (p ptr) (l.addr sb)) (l.store (type i64) p (i 8) k) (= (r val) (call.rt (sym rt_fbip_strbuf_push_byte) sb (i 0))) (ret r))))"
+            "secret buffer metadata or length passed to rt_fbip_strbuf_push_byte")
+      (list "r1c-air-sbuf-pub-meta-push-ok"
+            "(air-module m (func f ((k i64)) -> (val) (block entry ((k i64)) (= (sb val) (call.rt (sym rt_b_strbuf_new) (i 64))) (= (k8 i64) (l.shl k (i 3))) (= (kv val) (l.fix.word k8)) (= (r val) (call.rt (sym rt_fbip_strbuf_push_byte) sb kv)) (ret r))))"
+            "")
+      (list "r1c-air-sbuf-sec-hdr-push-slice"
+            "(air-module m (func f ((k i64)) -> (val) (block entry ((k i64)) (= (sb val) (call.rt (sym rt_b_strbuf_new) (i 64))) (= (sp ptr) (l.addr sb)) (l.store (type i64) sp (i 0) k) (= (p ptr) (l.alloc (i 24) (i 6152))) (l.store (type i64) p (i 0) (i 0)) (l.store (type i64) p (i 8) (i 8)) (= (s val) (l.tag p (i 2))) (= (r val) (call.rt (sym rt_fbip_strbuf_push_slice) sb s (i 0) (i 64))) (ret r))))"
+            "secret buffer metadata or length passed to rt_fbip_strbuf_push_slice")
+      (list "r1c-air-str-sec-len-push-slice"
+            "(air-module m (func f ((k i64)) -> (val) (block entry ((k i64)) (= (sb val) (call.rt (sym rt_b_strbuf_new) (i 64))) (= (p ptr) (l.alloc (i 24) (i 6152))) (l.store (type i64) p (i 0) (i 0)) (l.store (type i64) p (i 8) k) (= (s val) (l.tag p (i 2))) (= (r val) (call.rt (sym rt_fbip_strbuf_push_slice) sb s (i 0) (i 64))) (ret r))))"
+            "secret string length or metadata passed to rt_fbip_strbuf_push_slice")
+      (list "r1c-air-sec-bounds-push-slice"
+            "(air-module m (func f ((k i64)) -> (val) (block entry ((k i64)) (= (sb val) (call.rt (sym rt_b_strbuf_new) (i 64))) (= (p ptr) (l.alloc (i 24) (i 6152))) (l.store (type i64) p (i 0) (i 0)) (l.store (type i64) p (i 8) (i 8)) (= (s val) (l.tag p (i 2))) (= (k8 i64) (l.shl k (i 3))) (= (kv val) (l.fix.word k8)) (= (r val) (call.rt (sym rt_fbip_strbuf_push_slice) sb s kv (i 64))) (ret r))))"
+            "secret start passed to rt_fbip_strbuf_push_slice")
+      (list "r1c-air-sec-push-slice-ok"
+            "(air-module m (func f ((k i64)) -> (val) (block entry ((k i64)) (= (sb val) (call.rt (sym rt_b_strbuf_new) (i 64))) (= (p ptr) (l.alloc (i 24) (i 6152))) (l.store (type i64) p (i 0) (i 0)) (l.store (type i64) p (i 8) (i 8)) (l.store (type i64) p (i 16) k) (= (s val) (l.tag p (i 2))) (= (r val) (call.rt (sym rt_fbip_strbuf_push_slice) sb s (i 0) (i 64))) (ret r))))"
+            "")
+      (list "r1c-air-sbuf-sec-hdr-push-str"
+            "(air-module m (func f ((k i64)) -> (val) (block entry ((k i64)) (= (sb val) (call.rt (sym rt_b_strbuf_new) (i 64))) (= (sp ptr) (l.addr sb)) (l.store (type i64) sp (i 0) k) (= (p ptr) (l.alloc (i 24) (i 6152))) (l.store (type i64) p (i 0) (i 0)) (l.store (type i64) p (i 8) (i 8)) (= (s val) (l.tag p (i 2))) (= (r val) (call.rt (sym rt_fbip_strbuf_push_str) sb s)) (ret r))))"
+            "secret buffer metadata or length passed to rt_fbip_strbuf_push_str")
+      (list "r1c-air-sec-push-str-ok"
+            "(air-module m (func f ((k i64)) -> (val) (block entry ((k i64)) (= (sb val) (call.rt (sym rt_b_strbuf_new) (i 64))) (= (p ptr) (l.alloc (i 24) (i 6152))) (l.store (type i64) p (i 0) (i 0)) (l.store (type i64) p (i 8) (i 8)) (l.store (type i64) p (i 16) k) (= (s val) (l.tag p (i 2))) (= (r val) (call.rt (sym rt_fbip_strbuf_push_str) sb s)) (ret r))))"
+            ""))))
+
+;; R1 certification: AIR fail-closed negatives (ill-typed dump, privileged l.ptr.add + l.tag, out-of-range l.tag immediates).
+(def- r1c-air-fc-cases () -> (list (list str))
+  (list
+    (list "r1c-air-ill-typed-edge"
+          "(air-module m (func f ((k i64)) -> (i64) (block entry ((k i64)) (jump b k)) (block b ((x i8)) (ret (i 0)))))"
+          "IR-VERIFY failed")
+    (list "r1c-air-ltag-priv-unaligned"
+          "(air-module probe_ltag (func f ((sec i64) (pub_v val)) -> (i64) (block entry ((sec i64) (pub_v val)) (= (pub_p ptr) (l.addr pub_v)) (= (p ptr) (l.ptr.add pub_p sec)) (= (v val) (l.tag p (i 1))) (= (w i64) (l.val.bits v)) (= (low i64) (l.and w (i 7))) (= (c b1) (l.eq low (i 1))) (br c (t1) (f1))) (block t1 () (ret (i 1))) (block f1 () (ret (i 2)))))"
+          "IR-VERIFY failed")
+    (list "r1c-air-ltag-bad-imm0"
+          "(air-module m (func f ((k i64)) -> (val) (block entry ((k i64)) (= (p ptr) (l.alloc (i 24) (i 6152))) (= (v val) (l.tag p (i 0))) (ret v))))"
+          "IR-VERIFY failed")
+    (list "r1c-air-ltag-bad-imm7"
+          "(air-module m (func f ((k i64)) -> (val) (block entry ((k i64)) (= (p ptr) (l.alloc (i 24) (i 6152))) (= (v val) (l.tag p (i 7))) (ret v))))"
+          "IR-VERIFY failed")))
+
+;; Verify compiler xa-cc-code accepts canonical "g" (15) and rejects aliases ("z", "nb") and empty strings fail-closed.
+(def- check-r1c-cc-code ((comp str)) -> (pair (list str) i64) !exec
+  (let* ((rg (run-verify comp (list "--call" "xa-cc-code" "--arg" "g")))
+         (rz (run-verify comp (list "--call" "xa-cc-code" "--arg" "z")))
+         (rn (run-verify comp (list "--call" "xa-cc-code" "--arg" "nb")))
+         (re (run-verify comp (list "--call" "xa-cc-code" "--arg" "")))
+         (f (->> nil
+              (cli-chk (and (fx= (cdr rg) 0) (str-has (car rg) "15")) "r1c-xa-cc-code-g-15")
+              (cli-chk (and (not (fx= (cdr rz) 0)) (str-has (car rz) "unknown condition code")) "r1c-xa-cc-code-reject-z")
+              (cli-chk (and (not (fx= (cdr rn) 0)) (str-has (car rn) "unknown condition code")) "r1c-xa-cc-code-reject-nb")
+              (cli-chk (and (not (fx= (cdr re) 0)) (str-has (car re) "empty condition code")) "r1c-xa-cc-code-reject-empty"))))
+    (cons f 4)))
+
+;; Run all R1 certification follow-up groups (plain .aln, YMM upper lanes, GPR 16..31, cc aliases, op 60, l.fix.word, l.tag, LOWs).
+(def- check-ct-r1-cert ((ivf str) (comp str) (dir str)) -> (pair (list str) i64) (!fs !exec)
+  (let ((ymm (r1c-ymm-cases))
+        (mfc (r1c-mir-fc-cases))
+        (mpos (r1c-mir-pos-cases))
+        (ac (r1c-air-cases))
+        (afc (r1c-air-fc-cases))
+        (a64-al-sec (list (list "r1c-a64-align32-secret-branch"
+                                "(xa-air-a64-mir-dump \"a64\" nil nil ((\"xfn_t\" 0 0 nil ((align32) (lbl \"xfn_t\") (cbz 0 1) (lbl 1) (ret)) nil)))\n"
+                                "cbz on secret register x0")
+                          (list "r1c-mir-hp-sec-hdr-ntt"
+                                (mir-dump "(1 11 12) (11 12 24) (3 11 0 7) (142 11 8 256) (14 7 11 5) (4 6 0) (4 2 0) (4 1 8) (9 \"rt_b_i64_vec_ntt\") (21)")
+                                "secret vector length or metadata passed to rt_b_i64_vec_ntt")
+                          (list "r1c-a64-hp-sec-hdr-ntt"
+                                (a64-dump "(mov-rr 11 27) (add-i 27 27 24) (str-x 0 11 0) (movz 9 256 0) (str-x 9 11 8) (add-i 0 11 5) (movz 1 0 0) (movz 2 0 0) (movz 3 8 0) (bl \"rt_b_i64_vec_ntt\") (ret)")
+                                "secret vector length or metadata passed to rt_b_i64_vec_ntt"))))
+    (sum-groups
+      (list (check-r1c-plain ivf comp dir nil)
+            (check-r1c-plain ivf comp dir t)
+            (check-synth ivf dir ymm "xfn_t:0x" "raw" nil 0)
+            (check-synth ivf dir (no-sec-cases ymm) "xfn_t:" "raw" nil 0)
+            (check-synth ivf dir mfc "xfn_t:0" "raw" nil 0)
+            (check-synth ivf dir (tag-fc-cases mfc "-nosec-fc") "xfn_t:" "raw" nil 0)
+            (check-synth ivf dir mpos "xfn_t:0" "raw" nil 0)
+            (check-synth ivf dir (no-sec-cases mpos) "xfn_t:" "raw" nil 0)
+            (check-synth ivf dir a64-al-sec "xfn_t:0" "raw" nil 0)
+            (check-synth ivf dir (no-sec-cases a64-al-sec) "xfn_t:" "raw" nil 0)
+            (check-synth ivf dir ac "f:0" "raw" nil 0)
+            (check-synth ivf dir (no-sec-cases ac) "f:" "raw" nil 0)
+            (check-synth ivf dir afc "f:0" "raw" nil 0)
+            (check-synth ivf dir (tag-fc-cases afc "-nosec-fc") "f:" "raw" nil 0)
+            (check-r1c-cc-code comp))
+      nil 0)))
+
 ;; Run all R1 CT soundness regression groups (Findings 1-3 and follow-up seals, secret and no-secret controls).
 (def- check-ct-r1-soundness ((ivf str) (dir str)) -> (pair (list str) i64) (!fs !exec)
   (let ((air-n (r1-narrow-air-cases))
@@ -2918,7 +3259,8 @@
               (check-synth ivf dir (no-sec-cases (range-a64-raw-cases)) "xfn_t:" "raw" nil 0)
               (check-audits ivf comp dir repo nil) (check-audits ivf comp dir repo t)
               (check-cli ivf) (check-levels ivf dir) (check-x64-align ivf dir)
-              (check-ct-r1-soundness ivf dir))
+              (check-ct-r1-soundness ivf dir)
+              (check-ct-r1-cert ivf comp dir))
         nil 0))))
 
 ;; Sum a list of (pair fails count) group results.

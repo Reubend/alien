@@ -251,11 +251,11 @@ xa_air_rt_w1d_siv_drivers() ->
     [
         [
             routine,
-            "rt_w1d_aes256_gcm_siv_sw",
+            "rt_w1d_aes256_gcm_siv_sw_inner",
             [[ctx, ptr]],
             '->',
             [i64],
-            [attrs, noguard],
+            [attrs, noguard, noinline],
             [
                 'let*',
                 [
@@ -331,6 +331,20 @@ xa_air_rt_w1d_siv_drivers() ->
                 ['call-void', "rt_w1d_aead_zero_buf", h, 16],
                 ['call-void', "rt_w1d_aead_zero_buf", ctr, 16],
                 ['call-void', "rt_w1d_aead_zero_buf", etag, 16],
+                [ret, ok]
+            ]
+        ],
+        [
+            routine,
+            "rt_w1d_aes256_gcm_siv_sw",
+            [[ctx, ptr]],
+            '->',
+            [i64],
+            [attrs, noguard],
+            [
+                'let',
+                [[ok, i64, [call, "rt_w1d_aes256_gcm_siv_sw_inner", ctx]]],
+                ['call-void', "rt_w1d_aes_scrub_stack"],
                 [ret, ok]
             ]
         ],
@@ -3352,11 +3366,9 @@ xa_air_rt_w1d_sslot_kdf() ->
                                 [call, "rt_aead_aes128_ecb_hw", ['ptr->i64', ctx]]
                             ],
                             [
-                                'let',
-                                [[rk, ptr, [alloca, 176]]],
-                                ['call-void', "rt_w1d_aes128_expand_sw", kp, rk],
-                                ['call-void', "rt_w1d_aes_enc_sw", rk, 10, bp, op],
-                                ['call-void', "rt_w1d_aead_zero_buf", rk, 176]
+                                progn,
+                                ['call-void', "rt_w1d_aes_ecb_enc_sw_run", kp, 10, bp, op],
+                                ['call-void', "rt_w1d_aes_scrub_stack"]
                             ]
                         ],
                         ['if', ['==', kp, ['ptr->i64', kbuf]], ['call-void', "rt_w1d_aead_zero_buf", kbuf, 16]],

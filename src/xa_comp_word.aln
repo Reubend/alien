@@ -37,6 +37,11 @@
     ((equal name "strbuf-push-f64!") (list 2 "rt_b_strbuf_push_f64" "rt_clo_strbuf_push_f64"))
     ((equal name "strbuf-push-f32!") (list 2 "rt_b_strbuf_push_f32" "rt_clo_strbuf_push_f32"))
     ((equal name "bytes-aes128-ecb-block") (list 2 "rt_b_bytes_aes128_ecb_block" "rt_clo_bytes_aes128_ecb_block"))
+    ((equal name "bytes-aes256-ecb-block") (list 2 "rt_b_bytes_aes256_ecb_block" "rt_clo_bytes_aes256_ecb_block"))
+    ((equal name "bytes-aes128-ecb-decrypt-block") (list 2 "rt_b_bytes_aes128_ecb_decrypt_block" "rt_clo_bytes_aes128_ecb_decrypt_block"))
+    ((equal name "bytes-aes256-ecb-decrypt-block") (list 2 "rt_b_bytes_aes256_ecb_decrypt_block" "rt_clo_bytes_aes256_ecb_decrypt_block"))
+    ((equal name "bytes-aes128-cbc-mac") (list 3 "rt_b_bytes_aes128_cbc_mac" "rt_clo_bytes_aes128_cbc_mac"))
+    ((equal name "bytes-aes128-ctr32be") (list 3 "rt_b_bytes_aes128_ctr32be" "rt_clo_bytes_aes128_ctr32be"))
     ((equal name "bytes-aes128-gcm-seal") (list 4 "rt_b_bytes_aes128_gcm_seal" "rt_clo_bytes_aes128_gcm_seal"))
     ((equal name "bytes-aes128-gcm-open") (list 4 "rt_b_bytes_aes128_gcm_open" "rt_clo_bytes_aes128_gcm_open"))
     ((equal name "bytes-aes256-gcm-seal") (list 4 "rt_b_bytes_aes256_gcm_seal" "rt_clo_bytes_aes256_gcm_seal"))
@@ -211,7 +216,9 @@
     ((and (equal argc 2) (xa-word-f64load-p hn)) "f64")
     ((and (equal argc 2) (equal hn "f64-vec-make")) "f64-vec")
     ((and (equal argc 2) (equal hn "vec-make")) "vec")
-    ((and (equal argc 2) (equal hn "bytes-aes128-ecb-block")) "str")
+    ((and (equal argc 2) (xa-str-in hn "bytes-aes128-ecb-block" "bytes-aes256-ecb-block"
+                                        "bytes-aes128-ecb-decrypt-block" "bytes-aes256-ecb-decrypt-block")) "str")
+    ((and (equal argc 3) (xa-str-in hn "bytes-aes128-cbc-mac" "bytes-aes128-ctr32be")) "str")
     ((and (equal argc 1) (xa-word-case-p hn)) "str")
     ((and (equal argc 4) (xa-word-xxh-p hn)) (if (equal hn "bytes-xxh64") "int" 1))
     ((and (equal argc 4) (xa-str-in hn "bytes-aes128-gcm-seal" "bytes-aes256-gcm-seal"
@@ -261,7 +268,9 @@
   (cond
     ((and (equal argc 2) (xa-word-f64load-p hn)) (if (equal idx 0) "str" 1))
     ((and (equal argc 2) (xa-str-in hn "f64-vec-make" "vec-make")) (if (equal idx 0) 1 0))
-    ((and (equal argc 2) (equal hn "bytes-aes128-ecb-block")) "str")
+    ((and (equal argc 2) (xa-str-in hn "bytes-aes128-ecb-block" "bytes-aes256-ecb-block"
+                                        "bytes-aes128-ecb-decrypt-block" "bytes-aes256-ecb-decrypt-block")) "str")
+    ((and (equal argc 3) (xa-str-in hn "bytes-aes128-cbc-mac" "bytes-aes128-ctr32be")) "str")
     ((and (equal argc 1) (xa-word-case-p hn)) "str")
     ((and (equal argc 4) (xa-word-xxh-p hn)) (cond ((equal idx 0) "str") ((equal idx 3) "int") (t 1)))
     ((and (equal argc 4) (xa-word-aead4-p hn)) "str")
@@ -339,7 +348,10 @@
     ((equal rtn "rt_b_f64_vec_make") "f64-vec")
     ((or (equal rtn "rt_b_vec_make") (equal rtn "rt_b_list_to_vec")) "vec")
     ((xa-str-in rtn "rt_b_bytes_ascii_upcase" "rt_b_bytes_ascii_downcase"
-                    "rt_b_bytes_aes128_ecb_block" "rt_b_bytes_aes128_gcm_seal" "rt_b_bytes_aes256_gcm_seal"
+                    "rt_b_bytes_aes128_ecb_block" "rt_b_bytes_aes256_ecb_block"
+                    "rt_b_bytes_aes128_ecb_decrypt_block" "rt_b_bytes_aes256_ecb_decrypt_block"
+                    "rt_b_bytes_aes128_cbc_mac" "rt_b_bytes_aes128_ctr32be"
+                    "rt_b_bytes_aes128_gcm_seal" "rt_b_bytes_aes256_gcm_seal"
                     "rt_b_bytes_aes128_gcm_seal_iv" "rt_b_bytes_aes256_gcm_seal_iv"
                     "rt_b_bytes_chacha20_poly1305_seal" "rt_b_bytes_aes256_gcm_siv_seal"
                     "rt_b_secret_slot_aead_seal" "rt_b_secret_slot_tls13_seal" "rt_b_secret_slot_aes128_ecb" "rt_b_secret_slot_hkdf_iv12"
@@ -412,6 +424,7 @@
 (def xa-word-rt-nogc-p (rtn)
   (or (xa-word-rt-fix-p rtn) (xa-word-rt-bitop-p rtn) (equal rtn "rt_b_i64_bit_raw")
       (xa-str-in rtn "rt_w1d_strbuf_writable" "rt_aead_hw_probe" "rt_aead_aes128_ecb_hw"
+                     "rt_aead_aes_ecb_hw" "rt_aead_aes128_cbcmac_hw" "rt_aead_aes128_ctr_hw"
                      "rt_aead_aes128_gcm_hw" "rt_aead_aes256_gcm_hw" "rt_aead_chacha20_avx2"
                      "rt_aead_chacha20_avx512" "rt_aead_aes256_gcm_siv_hw"
                      "rt_argon2_fill_block_avx512" "rt_argon2_fill_block_avx2"
@@ -438,6 +451,7 @@
 (def xa-word-rt-arity2-p (rtn)
   (or (xa-word-rt-fix-p rtn) (fx> (xa-word-push-rt-width rtn) 0) (fx> (xa-word-pushf-rt-width rtn) 0)
       (xa-word-rt-f64-p rtn) (xa-str-in rtn "rt_b_f64_vec_make" "rt_b_vec_make" "rt_b_bytes_aes128_ecb_block"
+                                            "rt_b_bytes_aes256_ecb_block" "rt_b_bytes_aes128_ecb_decrypt_block" "rt_b_bytes_aes256_ecb_decrypt_block"
                                             "rt_b_bytes_hmac_sha1" "rt_b_bytes_hmac_sha256_mac" "rt_b_secret_slot_aes128_ecb" "rt_b_secret_slot_ct_eq" "rt_b_secret_slot_concat" "rt_b_secret_slot_from_ffi"
                                             "rt_ext_bytes_u8_at" "rt_ext_bytes_u16_at" "rt_ext_bytes_u32_at"
                                             "rt_ext_bytes_i64_at" "rt_ext_bytes_u64_at" "rt_ext_bytes_eq"
@@ -452,6 +466,7 @@
   (or (xa-word-rt-bits-p rtn) (xa-word-rt-bitop-p rtn) (equal rtn "rt_b_i64_bit_raw")
       (xa-str-in rtn "rt_b_bytes_ascii_upcase" "rt_b_bytes_ascii_downcase" "rt_b_list_to_vec" "rt_w1d_strbuf_writable"
                  "rt_w1d_vec_writable" "rt_w1d_in_nursery" "rt_aead_hw_probe" "rt_aead_aes128_ecb_hw"
+                 "rt_aead_aes_ecb_hw" "rt_aead_aes128_cbcmac_hw" "rt_aead_aes128_ctr_hw"
                  "rt_aead_aes128_gcm_hw" "rt_aead_aes256_gcm_hw" "rt_aead_chacha20_avx2"
                  "rt_aead_chacha20_avx512" "rt_aead_aes256_gcm_siv_hw"
                  "rt_b_bytes_keccak_f1600" "rt_b_bytes_sha512" "rt_b_bytes_sha384" "rt_b_bytes_sha1"
@@ -473,6 +488,7 @@
 ;; SecretSlot HMAC/IV12, Adler-32 combine, and u8-vec LE word stores.
 (def xa-word-rt-arity3-p (rtn)
   (xa-str-in rtn "rt_b_bytes_keccak_absorb" "rt_b_bytes_blake2b" "rt_b_bytes_modexp_ct" "rt_b_adler32_combine"
+             "rt_b_bytes_aes128_cbc_mac" "rt_b_bytes_aes128_ctr32be"
              "rt_b_secret_slot_hmac_into" "rt_b_secret_slot_hkdf_iv12" "rt_b_secret_slot_slice"
              "rt_b_u8_vec_set_u16" "rt_fbip_u8_vec_set_u16"
              "rt_b_u8_vec_set_u32" "rt_fbip_u8_vec_set_u32"

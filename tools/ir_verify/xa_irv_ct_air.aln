@@ -18,7 +18,7 @@
 ;; Build a normalized abstract value: a fully known value is always public.
 (def xct-mk (s (kz i64) (ko i64) hz fx rs so)
   (let ((full (and hz (fx= (fxor kz ko) 65535))))
-    (vec (if full nil s) kz ko hz (if full t fx) rs so hz nil nil nil nil)))
+    (vec (if full nil s) kz ko hz (if full t fx) rs so hz nil nil nil nil nil)))
 
 ;; Secret flag of an abstract value.
 (def xct-s (v) (at v 0))
@@ -56,6 +56,19 @@
 
 ;; Known signed lower bound of a non-negative fixnum scalar (Level B `xcb-sgn-refine`), or nil.
 (def xct-lb (v) (at v 11))
+
+;; Proven exclusive unsigned upper bound u > 0 (0 <=u v < u, Level B `xcb-uub-refine`), or nil.
+(def xct-uub (v) (at v 12))
+
+;; Effective exclusive unsigned upper bound u > 0 (0 <=u v < u) from slot 12 and known bits (hz + kz), or nil.
+(def xct-uub-of (v)
+  (let ((u0 (xct-uub v))
+        (kb (if (xct-hz v) (fx+ (fxxor (xct-kz v) 65535) 1) nil)))
+    (cond
+      ((and (numberp u0) (numberp kb)) (if (fx< u0 kb) u0 kb))
+      ((numberp u0) u0)
+      ((numberp kb) kb)
+      (t nil))))
 
 ;; Copy v with length set ln.
 (def xct-with-ln (v ln) (put v 9 ln))
@@ -145,6 +158,8 @@
     (t (xav-map-union a b))))
 
 ;; Least upper bound of two abstract values (nil is bottom = not yet reached).
+;; Joining a heap pointer with the exact tagged nil sentinel (word 7, modeled as "const" at Level A) keeps
+;; its region set plus "const" rather than widening to "unk".
 (def xct-join (a b)
   (cond
     ((null a) b)
@@ -153,14 +168,19 @@
      (let* ((so-a (xct-so a))
             (so-b (xct-so b))
             (so-eq (and (not (null so-a)) (not (null so-b)) (fx= so-a so-b)))
-            (rs (xct-rs-join (xct-rs a) (xct-rs b)))
+            (ra (if (and (xct-exact-nil-p a) (not (null (xct-rs b)))) (put (map) "const" t) (xct-rs a)))
+            (rb (if (and (xct-exact-nil-p b) (not (null (xct-rs a)))) (put (map) "const" t) (xct-rs b)))
+            (rs (xct-rs-join ra rb))
             (rs2 (if (and (not so-eq) (or (not (null so-a)) (not (null so-b)))) (xct-rs-add-unk rs) rs))
             (r (xct-mk (or (xct-s a) (xct-s b)) (fxand (xct-kz a) (xct-kz b)) (fxand (xct-ko a) (xct-ko b))
-                       (and (xct-hz a) (xct-hz b)) (and (xct-fx a) (xct-fx b)) rs2 (if so-eq so-a nil))))
-       (put (put (xct-with-ln (xct-with-po (if (and (xct-nn a) (xct-nn b)) (xct-with-nn r) r) (xct-po-join (xct-po a) (xct-po b)))
-                              (xct-ln-join (xct-ln a) (xct-ln b)))
-                 10 (and (xct-sm a) (xct-sm b)))
-            11 (if (and (numberp (xct-lb a)) (numberp (xct-lb b))) (if (fx< (xct-lb a) (xct-lb b)) (xct-lb a) (xct-lb b)) nil))))))
+                       (and (xct-hz a) (xct-hz b)) (and (xct-fx a) (xct-fx b)) rs2 (if so-eq so-a nil)))
+            (ua (xct-uub-of a))
+            (ub (xct-uub-of b)))
+       (put (put (put (xct-with-ln (xct-with-po (if (and (xct-nn a) (xct-nn b)) (xct-with-nn r) r) (xct-po-join (xct-po a) (xct-po b)))
+                                   (xct-ln-join (xct-ln a) (xct-ln b)))
+                      10 (and (xct-sm a) (xct-sm b)))
+                 11 (if (and (numberp (xct-lb a)) (numberp (xct-lb b))) (if (fx< (xct-lb a) (xct-lb b)) (xct-lb a) (xct-lb b)) nil))
+            12 (if (and (numberp ua) (numberp ub)) (if (fx> ua ub) ua ub) nil))))))
 
 ;; Lower bound of an object position (nil when unknown).
 (def xct-po-lb (p) (cond ((null p) nil) ((pairp p) (car p)) (t p)))
@@ -209,7 +229,8 @@
     (cat (if (xct-s v) "S" "P") (str (xct-kz v)) "/" (str (xct-ko v)) (if (xct-hz v) "h" "") (if (xct-fx v) "f" "")
          (xct-rs-ser (xct-rs v)) (if (null (xct-so v)) "" (cat "@" (str (xct-so v)))) (if (xct-nn v) "n" "")
          (if (null (xct-po v)) "" (cat "p" (str (xct-po v)))) (if (null (xct-ln v)) "" (cat "l" (str (map-keys (xct-ln v)))))
-         (if (xct-sm v) "q" "") (if (null (xct-lb v)) "" (cat "b" (str (xct-lb v)))))))
+         (if (xct-sm v) "q" "") (if (null (xct-lb v)) "" (cat "b" (str (xct-lb v))))
+         (if (null (xct-uub v)) "" (cat "u" (str (xct-uub v)))))))
 
 ;; True when two abstract values are identical.
 (def xct-same-p (a b) -> bool (equal (xct-ser a) (xct-ser b)))
@@ -421,6 +442,7 @@
       ((equal id "tcb") (vec t t nil "obj"))
       ((not (null r)) r)
       ((equal id "const") (vec nil nil t "obj"))
+      ((equal id "cstr") (vec nil nil t "str"))
       ((and (xav-str-starts-with-p id "g:")
             (or (xct-const-cell-p (sub id 2 (len id))) (not (get c "unkst"))))
        (vec nil nil t "obj"))
@@ -509,6 +531,18 @@
 ;; Read the length word (object offset 8) through regions ids: (values s fx), exact from the field slots when every
 ;; region tracks it (an inline-allocated string or vector keeps its public length there), else the region-wide bits.
 (def xct-rg-read-meta ((c xai-cfg-map) (ids xai-str-list)) (xct-rg-read-word c ids 8 8))
+
+;; Read the header word (object offset 0) through regions ids: (values s fx).
+(def xct-rg-read-hdr ((c xai-cfg-map) (ids xai-str-list)) (xct-rg-read-word c ids 0 8))
+
+;; True when any metadata word (header at 0, length at 8, and for sbufs capacity at 16) of regions ids is secret.
+(def xct-rg-meta-sec-p ((c xai-cfg-map) (ids xai-str-list) (sbuf-p bool)) -> bool
+  (bind (hs _hf) (xct-rg-read-hdr c ids)
+    (bind (ms _mf) (xct-rg-read-meta c ids)
+      (cond
+        ((or hs ms) t)
+        (sbuf-p (bind (cs _cf) (xct-rg-read-word c ids 16 8) cs))
+        (t nil)))))
 
 ;; Taint and range flag of a w-byte read at objrel through regions ids: (values s fx), per region from its exact field
 ;; slot when it tracks one there, else from its region-wide bits.
@@ -688,7 +722,7 @@
 (def xct-cell-load-av ((c xai-cfg-map) lbl)
   (bind (s fx) (xct-rg-read-loop c (list (cat "g:" (str lbl))) nil nil t)
     (if (and (null s) (xct-const-cell-p lbl))
-      (if (equal lbl "rt_val_empty_str") (xct-with-ln (xct-ptr-av "const" "str") (put (map) 0 t)) (xct-ptr-av "const" "obj"))
+      (if (equal lbl "rt_val_empty_str") (xct-with-ln (xct-ptr-av "cstr" "str") (put (map) 0 t)) (xct-ptr-av "const" "obj"))
       (xct-mk s 0 0 nil fx (xct-unk-rs) nil))))
 
 ;; True when the value or anything it may point to is secret (fail closed for unattributed pointers).
@@ -817,7 +851,10 @@
          (equal name "rt_b_bytes_hmac_sha256_mac")) "hmac")
     ((equal name "rt_b_bytes_sha256_from_midstate") "sha256-mid")
     ((or (equal name "rt_b_bytes_blake2b") (equal name "rt_b_bytes_blake2b_param")) "blake2b")
-    ((equal name "rt_b_bytes_aes128_ecb_block") "aead-ecb")
+    ((or (equal name "rt_b_bytes_aes128_ecb_block") (equal name "rt_b_bytes_aes256_ecb_block")
+         (equal name "rt_b_bytes_aes128_ecb_decrypt_block") (equal name "rt_b_bytes_aes256_ecb_decrypt_block")) "aead-ecb")
+    ((equal name "rt_b_bytes_aes128_cbc_mac") "aead-cbcmac")
+    ((equal name "rt_b_bytes_aes128_ctr32be") "aead-ctr")
     ((or (equal name "rt_b_bytes_aes128_gcm_seal") (equal name "rt_b_bytes_aes256_gcm_seal")
          (equal name "rt_b_bytes_aes128_gcm_seal_iv") (equal name "rt_b_bytes_aes256_gcm_seal_iv")
          (equal name "rt_b_bytes_chacha20_poly1305_seal") (equal name "rt_b_bytes_aes256_gcm_siv_seal")) "aead-seal")
@@ -834,6 +871,8 @@
     ((equal name "rt_alloc") "alloc")
     ((or (equal name "rt_fbip_strbuf_push_u56") (equal name "rt_fbip_strbuf_push_u32") (equal name "rt_fbip_strbuf_push_u16")
          (equal name "rt_fbip_strbuf_push_byte")) "sbpush")
+    ((or (equal name "rt_b_strbuf_push_str") (equal name "rt_fbip_strbuf_push_str")) "sbpush-str")
+    ((or (equal name "rt_b_strbuf_push_slice") (equal name "rt_fbip_strbuf_push_slice")) "sbpush-slice")
     ((or (equal name "rt_b_strbuf_to_str") (equal name "rt_fbip_strbuf_to_str")) "sbstr")
     ((or (equal name "rt_str_append2") (equal name "rt_b_substring")) "strcopy")
     ((equal name "rt_b_bytes_patch_u32") "patch32")
@@ -859,22 +898,59 @@
     (xct-viol c (cat where ": secret value of unproven type passed to " name " (secret-dependent dispatch or boxing)"))
     c))
 
-;; Apply the CT summary of a reading helper class (len, at, bytes) to args.
+;; True when every region v may point into has a proven O(1) raw-buffer layout (str, i64vec or sbuf).
+(def xct-base-meta-p ((c xai-cfg-map) v) -> bool
+  (and (not (null (xct-rs v)))
+       (xav-list-all-p (lambda ((id str)) -> bool (xct-meta-kind-p (at (xct-rg-get c id) 3)))
+                       (map-keys (xct-rs v)))))
+
+;; True when every region v may point into is proven to be an i64-vec.
+(def xct-base-i64vec-p ((c xai-cfg-map) v) -> bool
+  (and (not (null (xct-rs v)))
+       (xav-list-all-p (lambda ((id str)) -> bool (equal (at (xct-rg-get c id) 3) "i64vec"))
+                       (map-keys (xct-rs v)))))
+
+;; Apply the CT summary of a reading helper class (len, at, bytes) to args. The O(1) len/at summaries apply only
+;; when every base region is proven str, i64vec or sbuf; otherwise polymorphic helpers may walk a list or dispatch
+;; on object headers, so any reachable secret fails closed. Runtime readers branch on header/length words (and
+;; compute negative-index addresses from length), so bytes/at require public header and length metadata, and len
+;; helpers that dispatch on the header word require a public header word.
 (def xct-rt-read ((c xai-cfg-map) (kind str) (name str) (args list) (where str))
   (let* ((v (xct-arg args 0))
          (i (xct-arg args 1))
          (c1 (xct-need-pub c v (cat "object pointer passed to " name) where))
          (c2 (if (equal kind "len") c1 (xct-need-pub c1 i (cat "index passed to " name) where)))
          (ids (xct-base-ids v)))
-    (bind (s fx) (if (equal kind "len") (xct-rg-read-meta c2 ids) (xct-rg-read-loop c2 ids nil nil t))
-      (cond
-        ((equal kind "len") (values c2 (xct-with-nn (xct-mk s 7 0 nil nil nil nil))))
-        ((equal kind "bytes") (values c2 (xct-fixnum-av s)))
-        ((and s (not fx))
-         (values (xct-viol c2 (cat where ": " name " on secret content of unproven fixnum range (secret-dependent boxing)"))
-                 (xct-top)))
-        (t
-         (values c2 (if fx (xct-fixnum-av s) (xct-mk s 0 0 nil nil (xct-unk-rs) nil))))))))
+    (if (and (or (equal kind "len") (equal kind "at")) (not (xct-base-meta-p c2 v)))
+      (if (xct-reach-secret-p c2 v)
+        (values (xct-viol c2 (cat where ": " name " on unproven container kind reaching secret data (may walk a list or dispatch on secret header, fail closed)"))
+                (xct-top))
+        (values c2 (if (equal kind "len") (xct-with-nn (xct-mk nil 7 0 nil nil nil nil))
+                       (xct-mk nil 0 0 nil nil (xct-unk-rs) nil))))
+      (bind (s fx) (if (equal kind "len") (xct-rg-read-meta c2 ids) (xct-rg-read-loop c2 ids nil nil t))
+        (cond
+          ((equal kind "len")
+           (let ((hdr-disp (and (not (equal name "rt_b_string_length"))
+                                (not (and (or (equal name "rt_b_len") (equal name "rt_b_length"))
+                                          (fx= (xct-low3 v) 2))))))
+             (bind (hs _hf) (if hdr-disp (xct-rg-read-hdr c2 ids) (values nil t))
+               (let ((c3 (if hs (xct-viol c2 (cat where ": secret container header passed to " name " (header-dependent dispatch)")) c2)))
+                 (values c3 (xct-with-nn (xct-mk s 7 0 nil nil nil nil)))))))
+          ((equal kind "bytes")
+           (let ((c3 (if (xct-rg-meta-sec-p c2 ids nil)
+                       (xct-viol c2 (cat where ": secret container length or metadata passed to " name
+                                         " (length-dependent bounds check or negative-index address)"))
+                       c2)))
+             (values c3 (xct-fixnum-av s))))
+          (t
+           (let ((c3 (if (xct-rg-meta-sec-p c2 ids nil)
+                       (xct-viol c2 (cat where ": secret container length or metadata passed to " name
+                                         " (header dispatch, length-dependent bounds check or negative-index address)"))
+                       c2)))
+             (if (and s (not fx))
+               (values (xct-viol c3 (cat where ": " name " on secret content of unproven fixnum range (secret-dependent boxing)"))
+                       (xct-top))
+               (values c3 (if fx (xct-fixnum-av s) (xct-mk s 0 0 nil nil (xct-unk-rs) nil)))))))))))
 
 ;; Only the fixnum fast path of `rt_val_to_raw_i64` is modeled (an arithmetic shift by 3 keeping taint and provenance);
 ;; an unproven tag may take the BigInt path, which reads through the pointer and is not modeled: fail closed.
@@ -903,8 +979,20 @@
       ((equal kind "vset")
        (let* ((c1 (xct-need-pub (xct-need-pub c a0 (cat "object pointer passed to " name) where) a1
                                 (cat "index passed to " name) where))
-              (c2 (xct-need-fixnum c1 a2 name where)))
-         (values (xct-rg-write-loop c2 (xct-base-ids a0) 16 (xct-store-taint c2 a2) (xct-fixnum-p a2)) a0)))
+              (ids (xct-base-ids a0)))
+         (if (and (equal name "rt_b_put") (not (xct-base-i64vec-p c1 a0)))
+           (let ((c2 (cond
+                       ((xct-store-taint c1 a2)
+                        (xct-viol c1 (cat where ": secret value passed to polymorphic rt_b_put on unproven container kind (may range-trap or dispatch on secret, fail closed)")))
+                       ((xct-reach-secret-p c1 a0)
+                        (xct-viol c1 (cat where ": polymorphic rt_b_put on unproven container reaching secret data (fail closed)")))
+                       (t c1))))
+             (values (xct-rg-write-loop c2 ids nil (xct-store-taint c2 a2) nil) a0))
+           (let* ((c2 (xct-need-fixnum c1 a2 name where))
+                  (c3 (if (xct-rg-meta-sec-p c2 ids nil)
+                        (xct-viol c2 (cat where ": secret vector length or metadata passed to " name))
+                        c2)))
+             (values (xct-rg-write-loop c3 ids 16 (xct-store-taint c3 a2) (xct-fixnum-p a2)) a0)))))
       ((equal kind "vntt") (xct-rt-ntt c name args site where))
       ((equal kind "vpqmul") (xct-rt-pqmul c name args site where))
       ((equal kind "vecc") (xct-rt-ecc c name args site where))
@@ -912,7 +1000,8 @@
       ((equal kind "hmac") (xct-rt-hmac c name args site where))
       ((equal kind "sha256-mid") (xct-rt-sha256-mid c name args site where))
       ((equal kind "blake2b") (xct-rt-blake2b c name args site where))
-      ((or (equal kind "aead-ecb") (equal kind "aead-seal") (equal kind "aead-open"))
+      ((or (equal kind "aead-ecb") (equal kind "aead-cbcmac") (equal kind "aead-ctr")
+           (equal kind "aead-seal") (equal kind "aead-open"))
        (xct-rt-aead c kind name args site where))
       ((or (equal kind "sslot-seal-into") (equal kind "sslot-open-into"))
        (xct-rt-sslot-aead-into c (equal kind "sslot-open-into") name args site where))
@@ -950,9 +1039,45 @@
                              site (map))
                (xct-with-po (xct-ptr-av site "obj") 0)))
       ((equal kind "sbpush")
-       (let ((c1 (xct-need-fixnum (xct-need-pub c a0 (cat "buffer pointer passed to " name) where) a1 name where)))
-         (values (xct-rg-write-loop c1 (xct-base-ids a0) 24 (xct-s a1) nil) a0)))
+       (let* ((c1 (xct-need-fixnum (xct-need-pub c a0 (cat "buffer pointer passed to " name) where) a1 name where))
+              (ids (xct-base-ids a0))
+              (c2 (if (xct-rg-meta-sec-p c1 ids t)
+                    (xct-viol c1 (cat where ": secret buffer metadata or length passed to " name))
+                    c1)))
+         (values (xct-rg-write-loop c2 ids 24 (xct-s a1) nil) a0)))
+      ((or (equal kind "sbpush-str") (equal kind "sbpush-slice"))
+       (xct-rt-sbpush-span c (equal kind "sbpush-slice") name args site where))
       (t (xct-rt-sbstr c name a0 site where)))))
+
+;; CT summary of `strbuf-push-str!` / `strbuf-push-slice!` (`rt_b_` copy, `rt_fbip_` in place): builder pointer,
+;; source string pointer, builder metadata (header/len/cap), source string metadata (header/len), and slice bounds
+;; must all be public (they govern capacity checks, range checks and copy widths); byte content copies are
+;; data-independent (zero rt_d_byte_strs lookup), so source content taint joins into the builder / fresh result.
+(def xct-rt-sbpush-span ((c xai-cfg-map) (slice-p bool) (name str) (args list) (site str) (where str))
+  (let* ((a0 (xct-arg args 0))
+         (a1 (xct-arg args 1))
+         (c1 (xct-need-pub (xct-need-pub c a0 (cat "buffer pointer passed to " name) where)
+                           a1 (cat "string pointer passed to " name) where))
+         (c2 (if slice-p
+               (xct-need-pub (xct-need-pub c1 (xct-arg args 2) (cat "start passed to " name) where)
+                             (xct-arg args 3) (cat "end passed to " name) where)
+               c1))
+         (ids (xct-base-ids a0))
+         (sids (xct-base-ids a1))
+         (fb (xav-str-starts-with-p name "rt_fbip_")))
+    (bind (bc _bfx) (xct-rg-read-loop c2 ids 24 nil t)
+      (bind (sc _sfx) (xct-rg-read-loop c2 sids 16 nil t)
+        (let* ((c3 (if (xct-rg-meta-sec-p c2 ids t)
+                     (xct-viol c2 (cat where ": secret buffer metadata or length passed to " name))
+                     c2))
+               (c4 (if (xct-rg-meta-sec-p c3 sids nil)
+                     (xct-viol c3 (cat where ": secret string length or metadata passed to " name))
+                     c3))
+               (taint (or bc sc))
+               (c5 (if fb (xct-rg-write-loop c4 ids 24 sc nil) c4))
+               (c6 (xct-rg-put c5 site nil taint nil "sbuf"))
+               (sv (xct-ptr-av site "sbuf")))
+          (values c6 (if fb (xct-with-rs sv (xct-rs-union (xct-rs sv) (xct-mem-rs a0)) nil) sv)))))))
 
 ;; CT summary of `strbuf-to-str`: the builder pointer and its length must be public (the length fixes the copy), and
 ;; the result string takes the builder's taints. The copying `rt_b_strbuf_to_str` returns a fresh string; the
@@ -964,13 +1089,13 @@
   (let* ((c1 (xct-need-pub c a0 (cat "buffer pointer passed to " name) where))
          (ids (xct-base-ids a0))
          (fb (equal name "rt_fbip_strbuf_to_str")))
-    (bind (ms mfx) (xct-rg-read-meta c1 ids)
-      (bind (cs cfx) (xct-rg-read-loop c1 ids 24 nil t)
-        (let* ((c2 (if ms (xct-viol c1 (cat where ": secret buffer length passed to " name " (length-dependent copy)")) c1))
-               (c3 (if fb (xct-rg-write-loop (xct-rg-write-loop c2 ids 8 ms t) ids 24 cs nil) c2))
-               (sv (xct-ptr-av site "str")))
-          (values (xct-rg-put c3 site ms cs nil "str")
-                  (if fb (xct-with-rs sv (xct-rs-union (xct-rs sv) (xct-mem-rs a0)) nil) sv)))))))
+    (bind (cs cfx) (xct-rg-read-loop c1 ids 24 nil t)
+      (let* ((ms (xct-rg-meta-sec-p c1 ids t))
+             (c2 (if ms (xct-viol c1 (cat where ": secret buffer length passed to " name " (length-dependent copy)")) c1))
+             (c3 (if fb (xct-rg-write-loop (xct-rg-write-loop c2 ids 8 ms t) ids 24 cs nil) c2))
+             (sv (xct-ptr-av site "str")))
+        (values (xct-rg-put c3 site ms cs nil "str")
+                (if fb (xct-with-rs sv (xct-rs-union (xct-rs sv) (xct-mem-rs a0)) nil) sv))))))
 
 ;; CT summary of two-string `cat` (rt_str_append2) and `sub` (rt_b_substring): the string pointers, their lengths and
 ;; the substring bounds must be public (they fix every branch, copy length and allocation); the bytes are copied with
@@ -988,15 +1113,15 @@
          (ln (if cat-p
                (xct-ln-sums (xct-ln (xct-arg args 0)) (xct-ln (xct-arg args 1)))
                (xct-sub-lens (xct-ln (xct-arg args 0)) (xct-arg args 1) (xct-arg args 2)))))
-    (bind (ms mfx) (xct-rg-read-meta c2 ids)
-      (bind (cs cfx) (xct-rg-read-loop c2 ids 16 nil t)
-        (let* ((rs (xav-list-fold (lambda (acc v) (xct-rs-union acc (xct-mem-rs v))) (put (put (map) site t) "const" t) srcs))
-               (c3 (if ms (xct-viol c2 (cat where ": secret string length passed to " name)) c2))
-               (c4 (if (and cs (not cat-p) (or (null ln) (has ln 1)))
-                     (xct-viol c3 (cat where ": secret string passed to " name " with a possible 1-byte result"
-                                       " (interned by a secret-indexed rt_d_byte_strs lookup)"))
-                     c3)))
-          (values (xct-rg-put c4 site nil cs nil "str") (xct-with-ln (xct-with-rs (xct-ptr-av site "str") rs nil) ln)))))))
+    (bind (cs cfx) (xct-rg-read-loop c2 ids 16 nil t)
+      (let* ((ms (xct-rg-meta-sec-p c2 ids nil))
+             (rs (xav-list-fold (lambda (acc v) (xct-rs-union acc (xct-mem-rs v))) (put (put (map) site t) "cstr" t) srcs))
+             (c3 (if ms (xct-viol c2 (cat where ": secret string length passed to " name)) c2))
+             (c4 (if (and cs (not cat-p) (or (null ln) (fx= (map-len ln) 0) (has ln 1)))
+                   (xct-viol c3 (cat where ": secret string passed to " name " with a possible 1-byte result"
+                                     " (interned by a secret-indexed rt_d_byte_strs lookup)"))
+                   c3)))
+        (values (xct-rg-put c4 site nil cs nil "str") (xct-with-ln (xct-with-rs (xct-ptr-av site "str") rs nil) ln))))))
 
 ;; Length set of a two-string concatenation: every pairwise sum, or nil when either side is unknown.
 (def xct-ln-sums (a b)
@@ -1027,12 +1152,12 @@
                            (cat "mode passed to " name) where))
          (c2 (xct-need-pub (xct-need-pub c1 (xct-arg args 2) (cat "offset passed to " name) where) (xct-arg args 3)
                            (cat "polynomial count passed to " name) where)))
-    (bind (ms mfx) (xct-rg-read-meta c2 (xct-base-ids a0))
-      (bind (s fx) (xct-rg-read-loop c2 (xct-base-ids a0) 16 nil t)
-        (let ((c3 (if ms (xct-viol c2 (cat where ": secret vector length passed to " name)) c2)))
-          (if (equal name "rt_fbip_i64_vec_ntt")
-            (values (xct-rg-write-loop c3 (xct-base-ids a0) 16 s fx) a0)
-            (values (xct-rg-put c3 site nil s fx "i64vec") (xct-ptr-av site "i64vec"))))))))
+    (bind (s fx) (xct-rg-read-loop c2 (xct-base-ids a0) 16 nil t)
+      (let* ((ms (xct-rg-meta-sec-p c2 (xct-base-ids a0) nil))
+             (c3 (if ms (xct-viol c2 (cat where ": secret vector length or metadata passed to " name)) c2)))
+        (if (equal name "rt_fbip_i64_vec_ntt")
+          (values (xct-rg-write-loop c3 (xct-base-ids a0) 16 s fx) a0)
+          (values (xct-rg-put c3 site nil s fx "i64vec") (xct-ptr-av site "i64vec")))))))
 
 ;; CT summary of `i64-vec-pqmul` (`rt_b_` copy, `rt_fbip_` in place): the three vector pointers and the spec (mode,
 ;; term count and polynomial indices) must be public, as must the three vector lengths; the product reads every lane of
@@ -1046,14 +1171,14 @@
                            (cat "operand pointer passed to " name) where))
          (c2 (xct-need-pub (xct-need-pub c1 a2 (cat "operand pointer passed to " name) where) (xct-arg args 3)
                            (cat "spec passed to " name) where)))
-    (bind (ms mfx) (xct-rg-read-meta c2 (append (xct-base-ids a0) (append (xct-base-ids a1) (xct-base-ids a2))))
-      (bind (s fx) (xct-rg-read-loop c2 (xct-base-ids a0) 16 nil t)
-        (bind (so ofx) (xct-rg-read-loop c2 (append (xct-base-ids a1) (xct-base-ids a2)) 16 nil t)
-          (let ((c3 (if ms (xct-viol c2 (cat where ": secret vector length passed to " name)) c2))
-                (taint (or s so)))
-            (if (equal name "rt_fbip_i64_vec_pqmul")
-              (values (xct-rg-write-loop c3 (xct-base-ids a0) 16 taint fx) a0)
-              (values (xct-rg-put c3 site nil taint fx "i64vec") (xct-ptr-av site "i64vec")))))))))
+    (bind (s fx) (xct-rg-read-loop c2 (xct-base-ids a0) 16 nil t)
+      (bind (so ofx) (xct-rg-read-loop c2 (append (xct-base-ids a1) (xct-base-ids a2)) 16 nil t)
+        (let* ((ms (xct-rg-meta-sec-p c2 (append (xct-base-ids a0) (append (xct-base-ids a1) (xct-base-ids a2))) nil))
+               (c3 (if ms (xct-viol c2 (cat where ": secret vector length or metadata passed to " name)) c2))
+               (taint (or s so)))
+          (if (equal name "rt_fbip_i64_vec_pqmul")
+            (values (xct-rg-write-loop c3 (xct-base-ids a0) 16 taint fx) a0)
+            (values (xct-rg-put c3 site nil taint fx "i64vec") (xct-ptr-av site "i64vec"))))))))
 
 ;; CT summary of `i64-vec-ecc` (`rt_b_` copy, `rt_fbip_` in place): the state pointer and length, the program
 ;; string (pointer, length and content: it fixes every lane and code address) and lo / hi must be public; the field
@@ -1187,20 +1312,28 @@
 ;; bits so callers may branch on `(null pt)` while the plaintext bytes remain secret-tainted).
 (def xct-rt-aead ((c xai-cfg-map) (kind str) (name str) (args list) (site str) (where str))
   (let* ((ecb (equal kind "aead-ecb"))
+         (cbc (equal kind "aead-cbcmac"))
+         (ctr (equal kind "aead-ctr"))
          (opn (equal kind "aead-open"))
          (a0 (xct-arg args 0))
          (a1 (xct-arg args 1))
          (a2 (if ecb nil (xct-arg args 2)))
-         (a3 (if ecb nil (xct-arg args 3)))
+         (a3 (if (or ecb cbc ctr) nil (xct-arg args 3)))
          (c1 (xct-need-pub (xct-need-pub c a0 (cat "key pointer passed to " name) where)
                            a1 (cat (if ecb "block" "nonce/iv") " pointer passed to " name) where))
-         (c2 (if ecb c1
-               (xct-need-pub (xct-need-pub c1 a2 (cat "aad pointer passed to " name) where)
-                             a3 (cat (if opn "ciphertext" "plaintext") " pointer passed to " name) where)))
+         (c2 (cond
+               (ecb c1)
+               ((or cbc ctr) (xct-need-pub c1 a2 (cat "data pointer passed to " name) where))
+               (t (xct-need-pub (xct-need-pub c1 a2 (cat "aad pointer passed to " name) where)
+                                a3 (cat (if opn "ciphertext" "plaintext") " pointer passed to " name) where))))
          (ids0 (append (xct-base-ids a0) (xct-base-ids a1)))
-         (ids (if ecb ids0 (append ids0 (append (xct-base-ids a2) (xct-base-ids a3)))))
+         (ids (cond
+                (ecb ids0)
+                ((or cbc ctr) (append ids0 (xct-base-ids a2)))
+                (t (append ids0 (append (xct-base-ids a2) (xct-base-ids a3))))))
          (ln (cond
-               (ecb (put (map) 16 t))
+               ((or ecb cbc) (put (map) 16 t))
+               (ctr (xct-ln a2))
                ((and (not opn) (not (null (xct-ln a3))))
                 (xav-list-fold (lambda (m (n i64)) (put m (fx+ n 16) t)) (map) (map-keys (xct-ln a3))))
                (t nil))))
@@ -1235,13 +1368,13 @@
          (rids (if (xct-exact-nil-p a4) nil (xct-base-ids a4)))
          (ids (append dids (append pids rids)))
          (fb (xav-str-starts-with-p name "rt_fbip_")))
-    (bind (ms mfx) (xct-rg-read-meta c2 ids)
-      (bind (s fx) (xct-rg-read-loop c2 ids 16 nil t)
-        (let* ((c3 (if ms (xct-viol c2 (cat where ": secret length passed to " name)) c2))
-               (c4 (if fb (xct-rg-write-loop c3 dids 16 s nil) c3))
-               (c5 (xct-rg-put c4 site nil s nil "i64vec"))
-               (rs (if fb (xct-rs-union (put (map) site t) (xct-mem-rs a0)) (put (map) site t))))
-          (values c5 (xct-with-rs (xct-ptr-av site "i64vec") rs nil)))))))
+    (bind (s fx) (xct-rg-read-loop c2 ids 16 nil t)
+      (let* ((ms (xct-rg-meta-sec-p c2 ids nil))
+             (c3 (if ms (xct-viol c2 (cat where ": secret length or metadata passed to " name)) c2))
+             (c4 (if fb (xct-rg-write-loop c3 dids 16 s nil) c3))
+             (c5 (xct-rg-put c4 site nil s nil "i64vec"))
+             (rs (if fb (xct-rs-union (put (map) site t) (xct-mem-rs a0)) (put (map) site t))))
+        (values c5 (xct-with-rs (xct-ptr-av site "i64vec") rs nil))))))
 
 ;; CT summary of `secret-slot-aead-{seal,open}-into` (`rt_b_` copy, `rt_fbip_` in place): dst/src/nonce/aad pointers,
 ;; alg, handle, lengths and src-len must all be public; secret SecretSlot key + src/aad/nonce content taint dst bytes
@@ -1260,15 +1393,15 @@
          (dids (xct-base-ids a0))
          (ids (append dids (append (xct-base-ids a3) (append (xct-base-ids a4) (xct-base-ids a5)))))
          (fb (xav-str-starts-with-p name "rt_fbip_")))
-    (bind (ms mfx) (xct-rg-read-meta c2 ids)
-      (let* ((c3 (if ms (xct-viol c2 (cat where ": secret length passed to " name)) c2))
-             (c4 (if fb (xct-rg-write-loop c3 dids 16 t nil) c3))
-             (c5 (xct-rg-put c4 site nil t nil "obj"))
-             (rs (if fb (xct-rs-union (put (map) site t) (xct-mem-rs a0)) (put (map) site t)))
-             (ret (if opn
-                    (xct-with-po (xct-mk nil 0 0 nil nil rs nil) 5)
-                    (xct-with-rs (xct-ptr-av site "obj") rs nil))))
-        (values c5 ret)))))
+    (let* ((ms (xct-rg-meta-sec-p c2 ids nil))
+           (c3 (if ms (xct-viol c2 (cat where ": secret length or metadata passed to " name)) c2))
+           (c4 (if fb (xct-rg-write-loop c3 dids 16 t nil) c3))
+           (c5 (xct-rg-put c4 site nil t nil "obj"))
+           (rs (if fb (xct-rs-union (put (map) site t) (xct-mem-rs a0)) (put (map) site t)))
+           (ret (if opn
+                  (xct-with-po (xct-mk nil 0 0 nil nil rs nil) 5)
+                  (xct-with-rs (xct-ptr-av site "obj") rs nil))))
+      (values c5 ret))))
 
 ;; CT summary of `secret-slot-tls13-{seal,open}`: suite, handle, seq, ict (for seal), and body/rec pointer & length
 ;; must be public; SecretSlot traffic key taints output bytes (`open` returns a declassified `str | nil` verdict).
@@ -1964,7 +2097,8 @@
 
 ;; Copy-like and conversion transfers (val.bits, fix.word, refine, addr, bitcast, tag, zext/sext/trunc, unary ops).
 ;; Sub-64-bit l.trunc, narrow l.not, narrow l.bitcast, and non-widening narrow l.zext sign-extend, so fail closed.
-(def xct-eval-unop ((c xai-cfg-map) (op str) (dst str) (args list))
+;; l.fix.word without tag0 lowers to and -8 (clearing low 3 bits without aliasing), and l.tag lowers as p + tg.
+(def xct-eval-unop ((c xai-cfg-map) (op str) (dst str) (args list) cls)
   (if (null args)
     (xct-viol c (cat (xct-where c) ": malformed " op " (no operand)"))
     (let* ((last-p (or (equal op "l.zext") (equal op "l.sext") (equal op "l.trunc") (equal op "l.bitcast")))
@@ -1975,8 +2109,16 @@
            (narrow (fx< dw 64)))
       (cond
         ((null a) c)
-        ((or (equal op "l.val.bits") (equal op "l.fix.word") (equal op "h.refine"))
+        ((or (equal op "l.val.bits") (equal op "h.refine"))
          (xct-def (xct-loc-alias c dst (xct-vn c src-op) (xct-vn-local-p c src-op)) dst a))
+        ((equal op "l.fix.word")
+         (if (or (xct-fixnum-p a) (xav-air-clauses-has-attr-p cls "tag0"))
+           (xct-def (xct-loc-alias c dst (xct-vn c src-op) (xct-vn-local-p c src-op)) dst a)
+           (let* ((pa (xct-po a))
+                  (npo (if (and (numberp pa) (fx>= pa 0)) (fx- pa (fxand pa 7)) nil))
+                  (r (xct-mk (xct-s a) (fxor (xct-kz a) 7) (fxand (xct-ko a) 65528)
+                             (xct-hz a) (xct-fx a) (xct-mem-rs a) nil)))
+             (xct-def c dst (xct-with-po (if (xct-nn a) (xct-with-nn r) r) npo)))))
         ((equal op "l.addr")
          (let* ((pa (xct-po a))
                 (npo (if (and (numberp pa) (fx>= pa 0)) (fx- pa (fxand pa 7)) nil))
@@ -1989,10 +2131,18 @@
              (xct-def c dst (xct-data (list a)))
              (xct-def (xct-loc-alias c dst (xct-vn c src-op) (xct-vn-local-p c src-op)) dst a))))
         ((equal op "l.tag")
-         (let ((tg (fxand (if (null (xct-imm (nth 1 args))) 0 (xct-imm (nth 1 args))) 7)))
-           (xct-def c dst (xct-with-po (xct-mk (xct-s a) (fxor (fxand (xct-kz a) 65528) (fxxor tg 7)) (fxor (fxand (xct-ko a) 65528) tg)
-                                               (xct-hz a) nil (xct-rs a) nil)
-                                       (xct-po-add (xct-po a) tg)))))
+         (let ((tg (if (fx= (xav-list-len args) 2) (xct-imm (nth 1 args)) nil)))
+           (cond
+             ((or (null tg) (fx< tg 1) (fx> tg 6))
+              (xct-def (xct-viol c (cat (xct-where c) ": invalid l.tag immediate (expected tag in 1..6, fail closed)")) dst (xct-top)))
+             ((fx= (fxand (xct-kz a) 7) 7)
+              (xct-def c dst (xct-with-po (xct-mk (xct-s a) (fxor (fxand (xct-kz a) 65528) (fxxor tg 7))
+                                                  (fxor (fxand (xct-ko a) 65528) tg)
+                                                  (xct-hz a) nil (xct-mem-rs a) nil)
+                                          (xct-po-add (xct-po a) tg))))
+             (t
+              (let ((r (xct-addsub a (xct-const tg) nil)))
+                (xct-def c dst (xct-with-rs r (xct-mem-rs r) nil)))))))
         ((equal op "l.zext")
          (let ((sw (xct-ty-width (get-or (get c "tys") (str src-op) "i64"))))
            (xct-def c dst (if (and narrow (fx>= sw dw)) (xct-data (list a)) (xct-zext a sw)))))
@@ -2083,7 +2233,11 @@
 ;; public pointers into constant data.
 (def xct-eval-hconst ((c xai-cfg-map) (dst str) (args list))
   (let ((x (car args)))
-    (xct-def c dst (if (and (pairp x) (equal (xav-air-id (car x)) "i")) (xct-hconst-int (nth 1 x)) (xct-ptr-av "const" "obj")))))
+    (xct-def c dst
+             (cond
+               ((and (pairp x) (equal (xav-air-id (car x)) "i")) (xct-hconst-int (nth 1 x)))
+               ((and (pairp x) (equal (xav-air-id (car x)) "str")) (xct-ptr-av "cstr" "str"))
+               (t (xct-ptr-av "const" "obj"))))))
 
 ;; Abstract value of the h.const integer literal n (the tagged word 8n of a fixnum, else a BigInt pointer).
 (def xct-hconst-int (n)
@@ -2106,7 +2260,7 @@
       ((or (equal op "l.shl") (equal op "l.shr") (equal op "l.sar")) (xct-eval-shift c op dst args))
       ((xct-binop-p op) (if (fx> (xav-list-len dsts) 1) (xct-eval-multi c op dsts args) (xct-eval-binop c op dst args)))
       ((xct-cmp-op-p op) (xct-eval-cmp c op dst args))
-      ((xct-unop-p op) (xct-eval-unop c op dst args))
+      ((xct-unop-p op) (xct-eval-unop c op dst args (nth 3 ins)))
       ((equal op "l.select") (xct-eval-select c dst args))
       ((or (equal op "l.alloc") (equal op "l.alloc.fill")) (xct-eval-alloc c op dst args))
       ((xct-float-op-p op) (xct-eval-float c op dsts args))

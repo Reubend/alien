@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 193 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 195 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -4800,6 +4800,49 @@ template <typename A = AlVal>
   return xa_be_x64_mir_inst_op(ins, opstr, c0, vmap, vrep_m, target, all_caller_clobs, nullptr);
 }
 
+/// Returns the x86-64 register clobber list for an `l.*` op with decoded constraint mask `con` (shared by MIR lowering and LSR).
+[[nodiscard]] AlVal xa_be_x64_mir_l_clobbers_con(auto opstr, int64_t c2, int64_t con, auto raw_args, auto all_caller_clobs) {
+  const auto ukind = (con & int64_t{7});
+  if ((c2 == int64_t{97}) && al_equal(opstr, "l.alloc")) {
+    return sexp("rax", "rcx");
+  } else if (((c2 == int64_t{97}) && al_equal(opstr, "l.alloc.fill")) ||
+    ((c2 == int64_t{115}) && al_equal(opstr, "l.store.wb")) ||
+    ((c2 == int64_t{109}) && al_equal(opstr, "l.memset"))) {
+    return all_caller_clobs;
+  } else if ((c2 == int64_t{105}) && al_equal(opstr, "l.isa")) {
+    return sexp("rax", "rcx", "rdx", "flags");
+  } else if ((c2 == int64_t{99}) &&
+    al_equal(opstr, "l.cpu.has") &&
+    (!al_truthy(xa_be_x64_cpu_has_flag_p(raw_args)))) {
+    return sexp("rax", "rcx", "rdx");
+  } else if ((ukind == int64_t{1}) || (con == int64_t{16})) {
+    return sexp("rax", "rdx");
+  } else if ((ukind == int64_t{2}) &&
+    al_is_pair(al_tail(raw_args)) &&
+    (!(al_eq(xa_air_v_op_tag(al_head(al_tail(raw_args))), al_sym("imm-i"))))) {
+    return sexp("rcx");
+  } else if (ukind == int64_t{3}) {
+    return sexp("rax");
+  } else if (ukind == int64_t{4}) {
+    return sexp("rdi", "rsi", "rdx", "rcx");
+  } else if (ukind == int64_t{5}) {
+    return sexp("rax", "rcx", "r11", "rdi", "rsi", "rdx", "r10", "r8", "r9");
+  } else {
+    return nullptr;
+  }
+}
+
+/// Returns the x86-64 register clobber list for an `l.*` AIR-L instruction (delegates to `xa-be-x64-mir-l-clobbers-con`).
+[[nodiscard]] AlVal xa_be_x64_mir_l_clobbers(auto opstr, int64_t c2, auto raw_args, auto all_caller_clobs) {
+  return xa_be_x64_mir_l_clobbers_con(
+    opstr,
+    c2,
+    xa_be_x64_mir_l_constraints(opstr, c2),
+    raw_args,
+    all_caller_clobs
+  );
+}
+
 /// Lower an instruction using the opcode already decoded by the MIR block walk.
 // local
 [[nodiscard]] AlVal xa_be_x64_mir_inst_op(auto ins, auto opstr, auto c0, auto vmap, auto vrep_m, auto target, auto all_caller_clobs, auto nogc_fns) {
@@ -4823,8 +4866,6 @@ template <typename A = AlVal>
     const auto c2 = al_if((al_len(opstr) > int64_t{2}), [&]() { return al_at_c<2>(opstr); }, [&]() { return int64_t{0}; });
     const auto alloc_p = ((c2 == int64_t{97}) && (al_equal(opstr, "l.alloc") || al_equal(opstr, "l.alloc.fill")));
     const auto cold_alloc_p = al_and(alloc_p, [&]() -> AlVal { return al_equal(opstr, "l.alloc"); });
-    const auto wb_p = ((c2 == int64_t{115}) && al_equal(opstr, "l.store.wb"));
-    const auto memset_p = ((c2 == int64_t{109}) && al_equal(opstr, "l.memset"));
     const auto flags = [&]() -> AlVal {
       if (al_truthy(cold_alloc_p)) {
         return int64_t{257};
@@ -4836,33 +4877,7 @@ template <typename A = AlVal>
     }();
     const auto con = xa_be_x64_mir_l_constraints(opstr, c2);
     const auto ukind = (con & int64_t{7});
-    const auto clobbers = [&]() -> AlVal {
-      if (al_truthy(cold_alloc_p)) {
-        return sexp("rax", "rcx");
-      } else if (al_truthy(alloc_p) || al_truthy(wb_p) || al_truthy(memset_p)) {
-        return all_caller_clobs;
-      } else if ((c2 == int64_t{105}) && al_equal(opstr, "l.isa")) {
-        return sexp("rax", "rcx", "rdx", "flags");
-      } else if ((c2 == int64_t{99}) &&
-        al_equal(opstr, "l.cpu.has") &&
-        (!al_truthy(xa_be_x64_cpu_has_flag_p(raw_args)))) {
-        return sexp("rax", "rcx", "rdx");
-      } else if ((ukind == int64_t{1}) || (con == int64_t{16})) {
-        return sexp("rax", "rdx");
-      } else if ((ukind == int64_t{2}) &&
-        al_is_pair(al_tail(raw_args)) &&
-        (!(al_eq(xa_air_v_op_tag(al_head(al_tail(raw_args))), al_sym("imm-i"))))) {
-        return sexp("rcx");
-      } else if (ukind == int64_t{3}) {
-        return sexp("rax");
-      } else if (ukind == int64_t{4}) {
-        return sexp("rdi", "rsi", "rdx", "rcx");
-      } else if (ukind == int64_t{5}) {
-        return sexp("rax", "rcx", "r11", "rdi", "rsi", "rdx", "r10", "r8", "r9");
-      } else {
-        return nullptr;
-      }
-    }();
+    const auto clobbers = xa_be_x64_mir_l_clobbers_con(opstr, c2, con, raw_args, all_caller_clobs);
     const auto uses = [&]() -> AlVal {
       if (ukind == int64_t{0}) {
         if (al_is_null(vrep_m)) {

@@ -1495,14 +1495,23 @@ def xa_obj_x64_tramps_shaken(tc_r15_p, android_p, win64_p, ffi_p, uses_jit_p, gc
                         lambda: al_or(
                             xa_sb_has_p("rt_aead_aes128_ecb_hw", ref_m),
                             lambda: al_or(
-                                xa_sb_has_p("rt_aead_aes128_gcm_hw", ref_m),
+                                xa_sb_has_p("rt_aead_aes_ecb_hw", ref_m),
                                 lambda: al_or(
-                                    xa_sb_has_p("rt_aead_aes256_gcm_hw", ref_m),
+                                    xa_sb_has_p("rt_aead_aes128_cbcmac_hw", ref_m),
                                     lambda: al_or(
-                                        xa_sb_has_p("rt_aead_chacha20_avx2", ref_m),
+                                        xa_sb_has_p("rt_aead_aes128_ctr_hw", ref_m),
                                         lambda: al_or(
-                                            xa_sb_has_p("rt_aead_aes256_gcm_siv_hw", ref_m),
-                                            lambda: xa_sb_has_p("rt_argon2_fill_block_avx2", ref_m)
+                                            xa_sb_has_p("rt_aead_aes128_gcm_hw", ref_m),
+                                            lambda: al_or(
+                                                xa_sb_has_p("rt_aead_aes256_gcm_hw", ref_m),
+                                                lambda: al_or(
+                                                    xa_sb_has_p("rt_aead_chacha20_avx2", ref_m),
+                                                    lambda: al_or(
+                                                        xa_sb_has_p("rt_aead_aes256_gcm_siv_hw", ref_m),
+                                                        lambda: xa_sb_has_p("rt_argon2_fill_block_avx2", ref_m)
+                                                    )
+                                                )
+                                            )
                                         )
                                     )
                                 )

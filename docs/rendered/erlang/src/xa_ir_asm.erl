@@ -1588,11 +1588,11 @@ xa_xmm_name(R) ->
 xa_ymm_name(R) ->
     ("ymm" ++ al_str(R)).
 
-%% Map a condition-code mnemonic string (o/b/e/l/g/...) to its 4-bit x86-64 opcode nibble 0..15.
+%% Map a canonical x86-64 condition-code mnemonic (o/no/b/ae/e/ne/be/a/s/ns/l/ge/le/g) to its 4-bit opcode nibble 0..15; fail closed on any other string.
 % -spec xa_cc_code(string()) -> integer().
 xa_cc_code(Cc) ->
     case (al_len(Cc) =:= 0) of
-        true -> 15;
+        true -> error("xa-cc-code: empty condition code");
         false ->
             case al_at(Cc, 0) of
                 110 -> case (Cc =:= "ne") of
@@ -1601,48 +1601,51 @@ xa_cc_code(Cc) ->
                         true -> 1;
                         false -> case (Cc =:= "ns") of
                             true -> 9;
-                            false -> 15
+                            false -> error(("xa-cc-code: unknown condition code: " ++ Cc))
                         end
                     end
                 end;
                 101 -> case (Cc =:= "e") of
                     true -> 4;
-                    false -> 15
+                    false -> error(("xa-cc-code: unknown condition code: " ++ Cc))
                 end;
                 108 -> case (Cc =:= "l") of
                     true -> 12;
                     false -> case (Cc =:= "le") of
                         true -> 14;
-                        false -> 15
+                        false -> error(("xa-cc-code: unknown condition code: " ++ Cc))
                     end
                 end;
-                103 -> case (Cc =:= "ge") of
-                    true -> 13;
-                    false -> 15
+                103 -> case (Cc =:= "g") of
+                    true -> 15;
+                    false -> case (Cc =:= "ge") of
+                        true -> 13;
+                        false -> error(("xa-cc-code: unknown condition code: " ++ Cc))
+                    end
                 end;
                 97 -> case (Cc =:= "a") of
                     true -> 7;
                     false -> case (Cc =:= "ae") of
                         true -> 3;
-                        false -> 15
+                        false -> error(("xa-cc-code: unknown condition code: " ++ Cc))
                     end
                 end;
                 98 -> case (Cc =:= "b") of
                     true -> 2;
                     false -> case (Cc =:= "be") of
                         true -> 6;
-                        false -> 15
+                        false -> error(("xa-cc-code: unknown condition code: " ++ Cc))
                     end
                 end;
                 111 -> case (Cc =:= "o") of
                     true -> 0;
-                    false -> 15
+                    false -> error(("xa-cc-code: unknown condition code: " ++ Cc))
                 end;
                 115 -> case (Cc =:= "s") of
                     true -> 8;
-                    false -> 15
+                    false -> error(("xa-cc-code: unknown condition code: " ++ Cc))
                 end;
-                _ -> 15
+                _ -> error(("xa-cc-code: unknown condition code: " ++ Cc))
             end
     end.
 

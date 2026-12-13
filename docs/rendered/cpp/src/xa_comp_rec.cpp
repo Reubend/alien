@@ -6389,8 +6389,8 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   }
 }
 
-/// Re-optimize writable-check twins before factoring shifts so loop strength reduction sees the original form.
-/// Other loop-enabled functions need only the final shift factoring pass here.
+/// Re-optimize writable-check twins before factoring shifts so twin LSR sees unfactored AIR, then run `-O2` post once.
+/// Other loop-enabled functions factor shifts once here and run post-factoring cleanup when the IR changed.
 // local
 [[nodiscard]] AlVal xa_air_opt_l_pwf_reopt(auto fn) {
   const auto nm = xa_air_fn_name(fn);
@@ -6407,7 +6407,12 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     const auto f4 = al_if(al_eq(f4a, f3), [&]() { return f3; }, [&]() { return xa_air_opt_licm_fn(xa_air_opt_l_fn_core(f4a)); });
     return xa_air_opt_l_o2_post(f4);
   } else if (al_truthy(xa_air_opt_loop_enabled_p(fn))) {
-    return xa_air_opt_l_shl_factor_fn(fn);
+    const auto r = xa_air_opt_l_shl_factor_fn(fn);
+    if (al_eq(r, fn)) {
+      return fn;
+    } else {
+      return xa_air_opt_l_demanded_mask_fn(xa_air_opt_l_idx_disp_fn(xa_air_opt_l_ovf_cse_fn(r)));
+    }
   } else {
     return fn;
   }

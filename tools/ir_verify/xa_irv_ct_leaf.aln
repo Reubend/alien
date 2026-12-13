@@ -634,6 +634,7 @@
   '("rt_fe25519_mul_hw" "rt_fe25519_sq_hw" "rt_fe25519_add_hw" "rt_fe25519_sub_hw"
     "rt_p256_mont_mul_hw" "rt_p256_mont_sq_hw" "rt_p256_add_hw" "rt_p256_sub_hw"
     "rt_p256_dbl_hw" "rt_p256_madd_hw" "rt_fe25519_ed_dbl_hw" "rt_fe25519_ed_add_hw" "rt_ecc_lookup_hw"
+    "rt_p384_mont_mul_hw" "rt_p384_mont_sq_hw" "rt_p384_add_hw" "rt_p384_sub_hw" "rt_p384_lookup_hw"
     "rt_mont_mul_hw" "rt_mont_sqr_hw" "rt_mont_gather_hw" "rt_mont_rmodn_hw"))
 
 ;; Policy of a known leaf: (vec kind max-verdicts [strict-cc or GPR wipe list]), or nil for unknown symbols. Kind 0 is a
@@ -643,10 +644,14 @@
   (let ((tbl (if (equal arch "aarch64")
                '(("rt_aead_hw_probe" 0 0) ("rt_sha512_hw_probe" 0 0) ("rt_pqc_hw_probe" 0 0)
                  ("rt_aead_aes128_ecb_hw" 1 0 (1 2 3 4 9))
+                 ("rt_aead_aes_ecb_hw" 1 0 (1 2 3 4 5 6 7 8 9))
+                 ("rt_aead_aes128_cbcmac_hw" 1 0 (1 2 3 4 9))
+                 ("rt_aead_aes128_ctr_hw" 1 0 (1 2 3 4 9 13 14))
                  ("rt_aead_aes128_gcm_hw" 1 1) ("rt_aead_aes256_gcm_hw" 1 1) ("rt_aead_chacha20_avx2" 1 1 strict-cc)
                  ("rt_sha512_blocks_hw" 2 0) ("rt_keccak1x_hw" 2 0) ("rt_sha256_blocks_shani" 2 0) ("rt_sha1_blocks_shani" 2 0)
                  ("rt_ntt_a64" 2 0) ("rt_pqmul_a64" 2 0))
                '(("rt_aead_hw_probe" 0 0) ("rt_sha512_hw_probe" 0 0) ("rt_pqc_hw_probe" 0 0) ("rt_aead_aes128_ecb_hw" 1 0)
+                 ("rt_aead_aes_ecb_hw" 1 0) ("rt_aead_aes128_cbcmac_hw" 1 0) ("rt_aead_aes128_ctr_hw" 1 0)
                  ("rt_aead_aes128_gcm_hw" 1 1) ("rt_aead_aes256_gcm_hw" 1 1) ("rt_aead_chacha20_avx2" 1 1)
                  ("rt_aead_chacha20_avx512" 1 1) ("rt_aead_aes256_gcm_siv_hw" 1 1)
                  ("rt_argon2_fill_block_avx512" 2 0) ("rt_argon2_fill_block_avx2" 2 0)
@@ -670,11 +675,13 @@
 ;; Every known leaf name of arch.
 (def xcl-known-leaves ((arch str))
   (if (equal arch "aarch64")
-    '("rt_aead_hw_probe" "rt_sha512_hw_probe" "rt_pqc_hw_probe" "rt_aead_aes128_ecb_hw" "rt_aead_aes128_gcm_hw"
+    '("rt_aead_hw_probe" "rt_sha512_hw_probe" "rt_pqc_hw_probe" "rt_aead_aes128_ecb_hw"
+      "rt_aead_aes_ecb_hw" "rt_aead_aes128_cbcmac_hw" "rt_aead_aes128_ctr_hw" "rt_aead_aes128_gcm_hw"
       "rt_aead_aes256_gcm_hw" "rt_aead_chacha20_avx2" "rt_sha512_blocks_hw" "rt_keccak1x_hw" "rt_sha256_blocks_shani"
       "rt_sha1_blocks_shani" "rt_ntt_a64" "rt_pqmul_a64")
     (xav-append-fast
-      '("rt_aead_hw_probe" "rt_sha512_hw_probe" "rt_pqc_hw_probe" "rt_aead_aes128_ecb_hw" "rt_aead_aes128_gcm_hw"
+      '("rt_aead_hw_probe" "rt_sha512_hw_probe" "rt_pqc_hw_probe" "rt_aead_aes128_ecb_hw"
+        "rt_aead_aes_ecb_hw" "rt_aead_aes128_cbcmac_hw" "rt_aead_aes128_ctr_hw" "rt_aead_aes128_gcm_hw"
         "rt_aead_aes256_gcm_hw" "rt_aead_chacha20_avx2" "rt_aead_chacha20_avx512" "rt_aead_aes256_gcm_siv_hw"
         "rt_argon2_fill_block_avx512" "rt_argon2_fill_block_avx2"
         "rt_sha512_blocks_hw" "rt_sha512_blocks_avx512" "rt_keccak1x_hw" "rt_keccak1x_avx512"
@@ -725,7 +732,7 @@
          (init-regs (cond
                       ((fx= pk 1) (list (cons ctxk 3)))
                       ((and (equal arch "x86-64") (or (equal sym "rt_p256_madd_hw") (equal sym "rt_fe25519_ed_add_hw")
-                                                      (equal sym "rt_mont_gather_hw")))
+                                                      (equal sym "rt_mont_gather_hw") (equal sym "rt_p384_lookup_hw")))
                        (list (cons 2 2)))
                       ((and (equal arch "x86-64") (equal sym "rt_ecc_lookup_hw"))
                        (list (cons 8 2)))

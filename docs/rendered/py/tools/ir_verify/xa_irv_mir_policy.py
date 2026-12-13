@@ -1216,6 +1216,9 @@ def xav_amir_rt_arity_b_lo(nm: str, c5: int) -> int:
             al_equal(nm, "rt_b_bytes_scan_atom") or
             al_equal(nm, "rt_b_bytes_find_html_special") or
             al_equal(nm, "rt_b_bytes_aes128_ecb_block") or
+            al_equal(nm, "rt_b_bytes_aes256_ecb_block") or
+            al_equal(nm, "rt_b_bytes_aes128_ecb_decrypt_block") or
+            al_equal(nm, "rt_b_bytes_aes256_ecb_decrypt_block") or
             al_equal(nm, "rt_b_bytes_hmac_sha1") or
             al_equal(nm, "rt_b_bytes_hmac_sha256_mac")):
             return 2
@@ -1232,6 +1235,8 @@ def xav_amir_rt_arity_b_lo(nm: str, c5: int) -> int:
             al_equal(nm, "rt_b_bytes_crc32c") or
             al_equal(nm, "rt_b_bytes_keccak_absorb") or
             al_equal(nm, "rt_b_bytes_blake2b") or
+            al_equal(nm, "rt_b_bytes_aes128_cbc_mac") or
+            al_equal(nm, "rt_b_bytes_aes128_ctr32be") or
             al_equal(nm, "rt_b_bytes_modexp_ct")):
             return 3
         elif (al_equal(nm, "rt_b_bytes_find_byte_in") or
@@ -2067,6 +2072,9 @@ def xav_amir_rt_arity(tgt: str) -> int:
         al_equal(tgt, "rt_sb_longjmp") or
         al_equal(tgt, "rt_aead_hw_probe") or
         al_equal(tgt, "rt_aead_aes128_ecb_hw") or
+        al_equal(tgt, "rt_aead_aes_ecb_hw") or
+        al_equal(tgt, "rt_aead_aes128_cbcmac_hw") or
+        al_equal(tgt, "rt_aead_aes128_ctr_hw") or
         al_equal(tgt, "rt_aead_aes128_gcm_hw") or
         al_equal(tgt, "rt_aead_aes256_gcm_hw") or
         al_equal(tgt, "rt_aead_chacha20_avx2")):

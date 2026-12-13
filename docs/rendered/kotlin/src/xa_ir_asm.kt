@@ -2124,10 +2124,10 @@ fun xaYmmName(r: Long): String {
     return "ymm" + r.toString()
 }
 
-// Map a condition-code mnemonic string (o/b/e/l/g/...) to its 4-bit x86-64 opcode nibble 0..15.
+// Map a canonical x86-64 condition-code mnemonic (o/no/b/ae/e/ne/be/a/s/ns/l/ge/le/g) to its 4-bit opcode nibble 0..15; fail closed on any other string.
 fun xaCcCode(cc: String): Long {
     if (cc.length == 0L) {
-        return 15L
+        error("xa-cc-code: empty condition code")
     } else {
         when (cc[0]) {
             110L -> {
@@ -2142,7 +2142,7 @@ fun xaCcCode(cc: String): Long {
                         return 9L
                     }
                     else -> {
-                        return 15L
+                        error("xa-cc-code: unknown condition code: " + cc)
                     }
                 }
             }
@@ -2150,7 +2150,7 @@ fun xaCcCode(cc: String): Long {
                 if (cc == "e") {
                     return 4L
                 } else {
-                    return 15L
+                    error("xa-cc-code: unknown condition code: " + cc)
                 }
             }
             108L -> {
@@ -2162,15 +2162,21 @@ fun xaCcCode(cc: String): Long {
                         return 14L
                     }
                     else -> {
-                        return 15L
+                        error("xa-cc-code: unknown condition code: " + cc)
                     }
                 }
             }
             103L -> {
-                if (cc == "ge") {
-                    return 13L
-                } else {
-                    return 15L
+                when {
+                    cc == "g" -> {
+                        return 15L
+                    }
+                    cc == "ge" -> {
+                        return 13L
+                    }
+                    else -> {
+                        error("xa-cc-code: unknown condition code: " + cc)
+                    }
                 }
             }
             97L -> {
@@ -2182,7 +2188,7 @@ fun xaCcCode(cc: String): Long {
                         return 3L
                     }
                     else -> {
-                        return 15L
+                        error("xa-cc-code: unknown condition code: " + cc)
                     }
                 }
             }
@@ -2195,7 +2201,7 @@ fun xaCcCode(cc: String): Long {
                         return 6L
                     }
                     else -> {
-                        return 15L
+                        error("xa-cc-code: unknown condition code: " + cc)
                     }
                 }
             }
@@ -2203,18 +2209,18 @@ fun xaCcCode(cc: String): Long {
                 if (cc == "o") {
                     return 0L
                 } else {
-                    return 15L
+                    error("xa-cc-code: unknown condition code: " + cc)
                 }
             }
             115L -> {
                 if (cc == "s") {
                     return 8L
                 } else {
-                    return 15L
+                    error("xa-cc-code: unknown condition code: " + cc)
                 }
             }
             else -> {
-                return 15L
+                error("xa-cc-code: unknown condition code: " + cc)
             }
         }
     }

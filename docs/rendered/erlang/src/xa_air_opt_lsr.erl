@@ -1,0 +1,632 @@
+% [Alien pure view (erlang) | 26 fns, 0 structs | 0 effectful]
+-module(alien_mod).
+-export([xa_air_opt_loop_lsr_cold_dom_p/5, xa_air_opt_loop_lsr_csp_scan/6, xa_air_opt_loop_lsr_inst_clob_mask/2, xa_air_opt_loop_lsr_clob/9, xa_air_opt_loop_lsr_hdr_gp/2, xa_air_opt_loop_lsr_canon_var/3, xa_air_opt_loop_lsr_remat_p/1, xa_air_opt_loop_lsr_inv_gp/2, xa_air_opt_ptw_order_dump/1]).
+
+%% True when block `b` is tagged `cold` or `pwf-cold`, or is dominated inside the loop (below `h`) by such a block.
+% -spec xa_air_opt_loop_lsr_cold_dom_p(integer(), integer(), any(), any(), integer()) -> any().
+xa_air_opt_loop_lsr_cold_dom_p(B, H, Blocks, Idom, Fuel) ->
+    At = xa_air_blk_attrs(al_at(Blocks, B)),
+    P = maps:get(B, Idom, nil),
+    case (al_truthy(xa_air_opt_licm_tag_p(At, "cold")) orelse
+        al_truthy(xa_air_opt_licm_tag_p(At, "pwf-cold"))) of
+        true -> true;
+        false -> case ((B =:= H) orelse (Fuel =< 0) orelse (P =:= nil orelse P =:= []) orelse (P =:= B)) of
+            true -> nil;
+            false -> xa_air_opt_loop_lsr_cold_dom_p(P, H, Blocks, Idom, al_wrap((Fuel - 1)))
+        end
+    end.
+
+%% Block/inst scan rejecting `handler` blocks and `h.catch.enter`/`h.arena.{enter,exit}` ops (disables cold safepoints).
+% -spec xa_air_opt_loop_lsr_csp_scan(any(), integer(), integer(), integer(), any(), integer()) -> any().
+xa_air_opt_loop_lsr_csp_scan(Blocks, B, Nb, I, Insts, Ni) ->
+    case (I < Ni) of
+        true -> Op = xa_air_opt_licm_opstr(xa_air_inst_op(al_at(Insts, I))),
+        case (not ((Op =:= "h.catch.enter") orelse (Op =:= "h.arena.enter") orelse (Op =:= "h.arena.exit"))) of
+            true ->
+                xa_air_opt_loop_lsr_csp_scan(Blocks, B, Nb, al_wrap((I + 1)), Insts, Ni);
+            false -> nil
+        end;
+        false -> case (B >= Nb) of
+            true -> true;
+            false -> Blk = al_at(Blocks, B),
+            Is = xa_air_blk_insts(Blk),
+            case (not al_truthy(xa_air_opt_licm_tag_p(xa_air_blk_attrs(Blk), "handler"))) of
+                true ->
+                    xa_air_opt_loop_lsr_csp_scan(Blocks, al_wrap((B + 1)), Nb, 0, Is, al_len(Is));
+                false -> nil
+            end
+        end
+    end.
+
+%% Bit position (bits 0..7) of one x86-64 caller-saved GPR in `rax/rcx/rdx/rsi/rdi/r8/r9/r10`, or 0 for non-GPR/reserved.
+% local
+% -spec xa_air_opt_loop_lsr_reg_bit(any()) -> integer().
+xa_air_opt_loop_lsr_reg_bit(R) ->
+    case (R =:= "rax") of
+        true -> 1;
+        false -> case (R =:= "rcx") of
+            true -> 2;
+            false -> case (R =:= "rdx") of
+                true -> 4;
+                false -> case (R =:= "rsi") of
+                    true -> 8;
+                    false -> case (R =:= "rdi") of
+                        true -> 16;
+                        false -> case (R =:= "r8") of
+                            true -> 32;
+                            false -> case (R =:= "r9") of
+                                true -> 64;
+                                false -> case (R =:= "r10") of
+                                    true -> 128;
+                                    false -> 0
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end.
+
+%% Union bitmask (0..255) of caller-saved GPRs in register list `rs` (`'all` means all 8 caller-saved GPRs).
+% local
+% -spec xa_air_opt_loop_lsr_regs_mask(any(), integer()) -> integer().
+xa_air_opt_loop_lsr_regs_mask(Rs, M) ->
+    case (Rs =:= all) of
+        true -> 255;
+        false -> case ((Rs =:= nil orelse Rs =:= []) orelse (M =:= 255)) of
+            true -> M;
+            false -> xa_air_opt_loop_lsr_regs_mask(al_cdr(Rs), (M bor xa_air_opt_loop_lsr_reg_bit(al_car(Rs))))
+        end
+    end.
+
+%% Popcount of an 8-bit caller-saved GPR clobber bitmask (0..8).
+% local
+% -spec xa_air_opt_loop_lsr_pop8(integer(), integer()) -> integer().
+xa_air_opt_loop_lsr_pop8(M, Acc) ->
+    case (M =:= 0) of
+        true -> Acc;
+        false -> xa_air_opt_loop_lsr_pop8((M band al_wrap((M - 1))), al_wrap((Acc + 1)))
+    end.
+
+%% Caller-saved GPR clobber bitmask (0..255) for `ins` derived from x86-64 backend constraints; `csp-here` applies
+%% only in `cold` blocks of CSP-eligible functions.
+% -spec xa_air_opt_loop_lsr_inst_clob_mask(any(), any()) -> integer().
+xa_air_opt_loop_lsr_inst_clob_mask(Ins, CspHere) ->
+    Op = xa_air_opt_licm_opstr(xa_air_inst_op(Ins)),
+    Ln = al_len(Op),
+    C0 = case (Ln > 0) of
+        true -> al_at(Op, 0);
+        false -> 0
+    end,
+    case (C0 =:= 108) of
+        true -> C2 = case (Ln > 2) of
+            true -> al_at(Op, 2);
+            false -> 0
+        end,
+        case ((C2 =:= 105) andalso
+            (Op =:= "l.isa") andalso
+            al_truthy(begin
+                Ka = xa_air_v_get_attr(xa_air_inst_attrs(Ins), "isa"),
+                ((is_list(Ka) andalso Ka =/= []) andalso
+                    ((al_cdr(Ka) =:= "a64-hvc0") orelse (al_cdr(Ka) =:= "a64-smc0")))
+            end)) of
+            true -> 255;
+            false -> xa_air_opt_loop_lsr_regs_mask(xa_be_x64_mir_l_clobbers(Op, C2, xa_air_inst_args(Ins), all), 0)
+        end;
+        false -> case (C0 =:= 118) of
+            true -> 0;
+            false -> case (C0 =:= 104) of
+                true -> Info = xa_air_op_info(Op),
+                case ((Info =:= nil orelse Info =:= []) orelse (not ((al_nth(5, Info) band 497) =:= 0))) of
+                    true -> 255;
+                    false -> 0
+                end;
+                false -> case (C0 =:= 99) of
+                    true -> case ((Op =:= "call.ext") orelse (Op =:= "call.ext.raw") orelse (Op =:= "call.clo")) of
+                        true -> 255;
+                        false -> case (Op =:= "call.rt") of
+                            true -> As = xa_air_inst_args(Ins),
+                            Nm = xa_air_v_callee_name(As),
+                            Na = xa_list_len(As),
+                            Nd = xa_list_len(xa_air_inst_dsts(Ins)),
+                            case ((Nm =:= "rt_w1d_hash_seed") andalso (Na =:= 1) andalso (Nd =:= 1)) of
+                                true -> 0;
+                                false -> case (((Nm =:= "rt_w1d_in_nursery") orelse (Nm =:= "rt_w1d_vec_writable")) andalso
+                                    (Na =:= 2) andalso
+                                    (Nd =:= 1)) of
+                                    true -> 128;
+                                    false -> case (al_truthy(CspHere) andalso
+                                        (not (is_list(Nm) andalso al_truthy(xa_be_x64_rt_nogc_p(Nm)))) andalso
+                                        (not al_truthy(xa_air_opt_l_dp_nogc_call_p(Op, xa_air_inst_attrs(Ins))))) of
+                                        true -> 0;
+                                        false -> 255
+                                    end
+                                end
+                            end;
+                            false -> case (al_truthy(CspHere) andalso ((Op =:= "call") orelse (Op =:= "call.u"))) of
+                                true -> 0;
+                                false -> 255
+                            end
+                        end
+                    end;
+                    false -> 255
+                end
+            end
+        end
+    end.
+
+%% Distinct caller-saved GPR clobber count (0..8) from the union of clobbered registers across `bids`.
+% -spec xa_air_opt_loop_lsr_clob(any(), any(), any(), any(), integer(), integer(), any(), integer(), any()) -> integer().
+xa_air_opt_loop_lsr_clob(Bids, Fn, Blocks, Csp, Mask, I, Insts, Ni, CspHere) ->
+    case (Mask =:= 255) of
+        true -> 8;
+        false -> case (I < Ni) of
+            true -> xa_air_opt_loop_lsr_clob(
+                Bids,
+                Fn,
+                Blocks,
+                Csp,
+                (Mask bor xa_air_opt_loop_lsr_inst_clob_mask(al_at(Insts, I), CspHere)),
+                al_wrap((I + 1)),
+                Insts,
+                Ni,
+                CspHere
+            );
+            false -> case (Bids =:= nil orelse Bids =:= []) of
+                true -> xa_air_opt_loop_lsr_pop8(Mask, 0);
+                false -> Blk = al_at(Blocks, al_car(Bids)),
+                Dc = xa_air_opt_licm_tag_p(xa_air_blk_attrs(Blk), "cold"),
+                Fa = xa_air_fn_attrs(Fn),
+                Is = xa_air_blk_insts(Blk),
+                Csp1 = case (al_truthy(Dc) andalso (Csp =:= unk)) of
+                    true ->
+                        case (not al_truthy(xa_air_opt_licm_tag_p(Fa, "isr"))) of
+                            true ->
+                                case (not al_truthy(xa_air_opt_licm_tag_p(Fa, "acr-preempt"))) of
+                                    true ->
+                                        xa_air_opt_loop_lsr_csp_scan(Blocks, 0, al_len(Blocks), 0, nil, 0);
+                                    false -> nil
+                                end;
+                            false -> nil
+                        end;
+                    false -> Csp
+                end,
+                xa_air_opt_loop_lsr_clob(
+                    al_cdr(Bids),
+                    Fn,
+                    Blocks,
+                    Csp1,
+                    Mask,
+                    0,
+                    Is,
+                    al_len(Is),
+                    case al_truthy(Dc) of true -> Csp1; false -> nil end
+                )
+            end
+        end
+    end.
+
+%% Number of `'gp`-class header parameters in `ps` (excludes FP, SIMD, and `b1`).
+% -spec xa_air_opt_loop_lsr_hdr_gp(any(), integer()) -> integer().
+xa_air_opt_loop_lsr_hdr_gp(Ps, N) ->
+    case (Ps =:= nil orelse Ps =:= []) of
+        true -> N;
+        false ->
+            xa_air_opt_loop_lsr_hdr_gp(
+                al_cdr(Ps),
+                case (xa_air_opt_licm_rclass(al_nth(1, al_car(Ps))) =:= gp) of
+                    true -> al_wrap((N + 1));
+                    false -> N
+                end
+            )
+    end.
+
+%% Unwraps free copy/re-tag/refine aliases (`l.val.bits`, `l.fix.word`, `l.copy`, `h.refine`) up to 8 hops.
+% -spec xa_air_opt_loop_lsr_canon_var(any(), any(), integer()) -> any().
+xa_air_opt_loop_lsr_canon_var(Vn, Fx, D) ->
+    Ins = case (D >= 8) of
+        true -> nil;
+        false -> xa_air_opt_loop_def(Vn, Fx)
+    end,
+    case (Ins =:= nil orelse Ins =:= []) of
+        true -> Vn;
+        false ->
+            Op = xa_air_opt_licm_opstr(xa_air_inst_op(Ins)),
+            As = xa_air_inst_args(Ins),
+            case ((is_list(As) andalso As =/= []) andalso
+                al_truthy(xa_air_opt_licm_var_p(al_car(As))) andalso
+                ((Op =:= "l.val.bits") orelse
+                    (Op =:= "l.fix.word") orelse
+                    (Op =:= "l.copy") orelse
+                    (Op =:= "h.refine"))) of
+                true -> xa_air_opt_loop_lsr_canon_var(al_nth(1, al_car(As)), Fx, al_wrap((D + 1)));
+                false -> Vn
+            end
+    end.
+
+%% True when `ins` defines a cheap rematerializable constant that does not permanently pin an invariant GPR.
+xa_air_opt_loop_lsr_remat_p(Ins) ->
+    case (not (Ins =:= nil orelse Ins =:= [])) of
+        true ->
+            begin
+                Op = xa_air_opt_licm_opstr(xa_air_inst_op(Ins)),
+                As = xa_air_inst_args(Ins),
+                case case (Op =:= "h.const") of
+                    true ->
+                        case (is_list(As) andalso As =/= []) of
+                            true ->
+                                case al_pairp(al_car(As)) of
+                                    true ->
+                                        begin
+                                            Tg = al_car(al_car(As)),
+                                            ((Tg =:= 'imm-nil') orelse
+                                                (Tg =:= 'imm-t') orelse
+                                                ((Tg =:= 'imm-i') andalso
+                                                    is_number(al_nth(1, al_car(As))) andalso
+                                                    (al_nth(1, al_car(As)) >= -268435456) andalso
+                                                    (al_nth(1, al_car(As)) < 268435456)))
+                                        end;
+                                    false -> nil
+                                end;
+                            false -> nil
+                        end;
+                    false -> nil
+                end of
+                    AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
+                    _ ->
+                        case (Op =:= "l.add") of true -> xa_air_opt_licm_no_vars_p(As); false -> nil end
+                end
+            end;
+        false -> nil
+    end.
+
+%% Collects successor block IDs referenced by `ops` (`blk-ref` and `sw-arm` targets) into `(seen . acc)`.
+% local
+xa_air_opt_loop_lsr_succs_ops(Ops, Blkidx, Seen, Acc) ->
+    case (Ops =:= nil orelse Ops =:= []) of
+        true -> al_cons(Seen, Acc);
+        false ->
+            A = al_car(Ops),
+            Bn = case ((is_list(A) andalso A =/= []) andalso (al_car(A) =:= 'blk-ref')) of
+                true -> al_nth(1, A);
+                false -> case ((is_list(A) andalso A =/= []) andalso
+                    (al_car(A) =:= 'sw-arm') andalso
+                    al_pairp(al_nth(2, A)) andalso
+                    (al_car(al_nth(2, A)) =:= 'blk-ref')) of
+                    true -> al_nth(1, al_nth(2, A));
+                    false -> nil
+                end
+            end,
+            Tid = case (Bn =:= nil orelse Bn =:= []) of
+                true -> nil;
+                false -> maps:get(Bn, Blkidx, nil)
+            end,
+            case (is_number(Tid) andalso (not maps:is_key(Tid, Seen))) of
+                true -> xa_air_opt_loop_lsr_succs_ops(al_cdr(Ops), Blkidx, al_put(Seen, Tid, true), al_cons(Tid, Acc));
+                false -> xa_air_opt_loop_lsr_succs_ops(al_cdr(Ops), Blkidx, Seen, Acc)
+            end
+    end.
+
+%% Collects all CFG successor IDs of block `blk` (both terminator targets and abnormal instruction `blk-ref` targets).
+% local
+% -spec xa_air_opt_loop_lsr_blk_succs(any(), any(), integer(), list(), integer(), any(), any()) -> any().
+xa_air_opt_loop_lsr_blk_succs(Blk, Blkidx, I, Insts, Ni, Seen, Acc) ->
+    case (I < Ni) of
+        true ->
+            R = xa_air_opt_loop_lsr_succs_ops(xa_air_inst_args(al_at(Insts, I)), Blkidx, Seen, Acc),
+            xa_air_opt_loop_lsr_blk_succs(Blk, Blkidx, al_wrap((I + 1)), Insts, Ni, al_car(R), al_cdr(R));
+        false ->
+            Tm = xa_air_blk_term(Blk),
+            case (Tm =:= nil orelse Tm =:= []) of
+                true -> Acc;
+                false -> al_cdr(xa_air_opt_loop_lsr_succs_ops(xa_air_term_args(Tm), Blkidx, Seen, Acc))
+            end
+    end.
+
+%% Prepends unvisited successors `ss` to `wl` and marks them in `reach`, returning `(wl . reach)`.
+% local
+xa_air_opt_loop_lsr_add_unseen(Ss, Wl, Reach) ->
+    case (Ss =:= nil orelse Ss =:= []) of
+        true -> al_cons(Wl, Reach);
+        false -> case maps:is_key(al_car(Ss), Reach) of
+            true -> xa_air_opt_loop_lsr_add_unseen(al_cdr(Ss), Wl, Reach);
+            false -> xa_air_opt_loop_lsr_add_unseen(al_cdr(Ss), al_cons(al_car(Ss), Wl), al_put(Reach, al_car(Ss), true))
+        end
+    end.
+
+%% Collects blocks reachable from header `h` up to `cap`, returning `(reach . succ-m)` or nil on cap overflow.
+% local
+% -spec xa_air_opt_loop_lsr_reach(any(), any(), any(), any(), any(), integer()) -> any().
+xa_air_opt_loop_lsr_reach(Wl, Blocks, Blkidx, Reach, SuccM, Cap) ->
+    case (al_len(Reach) > Cap) of
+        true -> nil;
+        false -> case (Wl =:= nil orelse Wl =:= []) of
+            true -> al_cons(Reach, SuccM);
+            false -> B = al_car(Wl),
+            Blk = al_at(Blocks, B),
+            Is = xa_air_blk_insts(Blk),
+            Ss = xa_air_opt_loop_lsr_blk_succs(Blk, Blkidx, 0, Is, al_len(Is), #{}, nil),
+            Pr = xa_air_opt_loop_lsr_add_unseen(Ss, al_cdr(Wl), Reach),
+            xa_air_opt_loop_lsr_reach(al_car(Pr), Blocks, Blkidx, al_cdr(Pr), al_put(SuccM, B, Ss), Cap)
+        end
+    end.
+
+%% Filters `rpo` to blocks in `reach`, reversing into reverse-RPO order.
+% local
+xa_air_opt_loop_lsr_rev_reach(Rpo, Reach, Acc) ->
+    case (Rpo =:= nil orelse Rpo =:= []) of
+        true -> Acc;
+        false -> case maps:is_key(al_car(Rpo), Reach) of
+            true -> xa_air_opt_loop_lsr_rev_reach(al_cdr(Rpo), Reach, al_cons(al_car(Rpo), Acc));
+            false -> xa_air_opt_loop_lsr_rev_reach(al_cdr(Rpo), Reach, Acc)
+        end
+    end.
+
+%% Records upward-exposed `'var` reads from `ops` (including `blk-ref`/`sw-arm` edge args) not in `defs`.
+% local
+xa_air_opt_loop_lsr_ops_uses(Ops, Defs, Uses) ->
+    case (Ops =:= nil orelse Ops =:= []) of
+        true -> Uses;
+        false ->
+            A = al_car(Ops),
+            case al_truthy(xa_air_opt_licm_var_p(A)) of
+                true -> Vn = al_nth(1, A),
+                xa_air_opt_loop_lsr_ops_uses(
+                    al_cdr(Ops),
+                    Defs,
+                    case (maps:is_key(Vn, Defs) orelse maps:is_key(Vn, Uses)) of
+                        true -> Uses;
+                        false -> al_put(Uses, Vn, true)
+                    end
+                );
+                false -> case ((is_list(A) andalso A =/= []) andalso (al_car(A) =:= 'blk-ref')) of
+                    true -> xa_air_opt_loop_lsr_ops_uses(xa_append_fast(al_nth(2, A), al_cdr(Ops)), Defs, Uses);
+                    false -> case ((is_list(A) andalso A =/= []) andalso
+                        (al_car(A) =:= 'sw-arm') andalso
+                        al_pairp(al_nth(2, A)) andalso
+                        (al_car(al_nth(2, A)) =:= 'blk-ref')) of
+                        true -> xa_air_opt_loop_lsr_ops_uses(xa_append_fast(al_nth(2, al_nth(2, A)), al_cdr(Ops)), Defs, Uses);
+                        false -> xa_air_opt_loop_lsr_ops_uses(al_cdr(Ops), Defs, Uses)
+                    end
+                end
+            end
+    end.
+
+%% Scans `insts[i..ni)` forward, recording upward-exposed reads in `uses` and definitions in `defs`.
+% local
+% -spec xa_air_opt_loop_lsr_blk_ud(list(), integer(), integer(), any(), any()) -> any().
+xa_air_opt_loop_lsr_blk_ud(Insts, I, Ni, Uses, Defs) ->
+    case (I >= Ni) of
+        true -> al_cons(Uses, Defs);
+        false ->
+            Ins = al_at(Insts, I),
+            U1 = xa_air_opt_loop_lsr_ops_uses(xa_air_inst_args(Ins), Defs, Uses),
+            D1 = xa_air_opt_licm_name_set(xa_air_opt_licm_dst_list(xa_air_inst_dsts(Ins), nil), Defs),
+            xa_air_opt_loop_lsr_blk_ud(Insts, al_wrap((I + 1)), Ni, U1, D1)
+    end.
+
+%% Builds `(uses . defs)` map for every block in `rbids` (params in `defs`, terminator/exit edge args in `uses`).
+% local
+xa_air_opt_loop_lsr_ud_map(Rbids, Blocks, Acc) ->
+    case (Rbids =:= nil orelse Rbids =:= []) of
+        true -> Acc;
+        false ->
+            B = al_car(Rbids),
+            Blk = al_at(Blocks, B),
+            Is = xa_air_blk_insts(Blk),
+            Tm = xa_air_blk_term(Blk),
+            Pd = xa_air_opt_licm_name_set(xa_air_opt_licm_dst_list(xa_air_blk_params(Blk), nil), #{}),
+            Ud = xa_air_opt_loop_lsr_blk_ud(Is, 0, al_len(Is), #{}, Pd),
+            U2 = case (Tm =:= nil orelse Tm =:= []) of
+                true -> al_car(Ud);
+                false -> xa_air_opt_loop_lsr_ops_uses(xa_air_term_args(Tm), al_cdr(Ud), al_car(Ud))
+            end,
+            xa_air_opt_loop_lsr_ud_map(al_cdr(Rbids), Blocks, al_put(Acc, B, al_cons(U2, al_cdr(Ud))))
+    end.
+
+%% Unions `lin[s] \ defs` for every successor `s` in `ss` into `acc`.
+% local
+xa_air_opt_loop_lsr_succs_in(Ss, Lin, Defs, Acc) ->
+    case (Ss =:= nil orelse Ss =:= []) of
+        true -> Acc;
+        false ->
+            Li = maps:get(al_car(Ss), Lin, nil),
+            xa_air_opt_loop_lsr_succs_in(
+                al_cdr(Ss),
+                Lin,
+                Defs,
+                case (Li =:= nil orelse Li =:= []) of
+                    true -> Acc;
+                    false -> xa_air_opt_licm_lv_union(maps:keys(Li), Li, Defs, Acc)
+                end
+            )
+    end.
+
+%% One backward CFG liveness pass over `rbids`: `lin[b] = uses[b] U ((U_{s in succs[b]} lin[s]) \ defs[b])`.
+% local
+xa_air_opt_loop_lsr_live_pass(Rbids, UdM, SuccM, Lin, Chg) ->
+    case (Rbids =:= nil orelse Rbids =:= []) of
+        true -> al_cons(Lin, Chg);
+        false ->
+            B = al_car(Rbids),
+            Ud = maps:get(B, UdM, nil),
+            Old = maps:get(B, Lin, nil),
+            In1 = xa_air_opt_loop_lsr_succs_in(maps:get(B, SuccM, nil), Lin, al_cdr(Ud), al_car(Ud)),
+            Grew = ((Old =:= nil orelse Old =:= []) orelse (not (al_len(In1) =:= al_len(Old)))),
+            xa_air_opt_loop_lsr_live_pass(
+                al_cdr(Rbids),
+                UdM,
+                SuccM,
+                al_put(Lin, B, In1),
+                case Chg of AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1; _ -> Grew end
+            )
+    end.
+
+%% Iterates backward CFG liveness to a fixpoint over `rbids` (returns nil if cap `lim` is exceeded).
+% local
+% -spec xa_air_opt_loop_lsr_live_fix(any(), any(), any(), any(), integer(), integer()) -> any().
+xa_air_opt_loop_lsr_live_fix(Rbids, UdM, SuccM, Lin, K, Lim) ->
+    R = xa_air_opt_loop_lsr_live_pass(Rbids, UdM, SuccM, Lin, nil),
+    case (not al_truthy(al_cdr(R))) of
+        true -> al_car(R);
+        false -> case (K >= Lim) of
+            true -> nil;
+            false -> xa_air_opt_loop_lsr_live_fix(Rbids, UdM, SuccM, al_car(R), al_wrap((K + 1)), Lim)
+        end
+    end.
+
+%% Counts distinct canonicalized non-rematerializable `'gp` values in `ks` defined outside loop `lp`.
+% local
+% -spec xa_air_opt_loop_lsr_count_gp(any(), any(), any(), any()) -> integer().
+xa_air_opt_loop_lsr_count_gp(Ks, Lp, Fx, Inv) ->
+    case (Ks =:= nil orelse Ks =:= []) of
+        true -> al_len(Inv);
+        false ->
+            U = xa_air_opt_loop_lsr_canon_var(al_car(Ks), Fx, 0),
+            Vt = al_at(Fx, 2),
+            St = case ((not maps:is_key(U, Inv)) andalso
+                (xa_air_opt_licm_rclass(xa_air_opt_licm_type_of(U, Vt)) =:= gp)) of
+                true -> xa_air_opt_licm_site(U, Vt, al_at(Fx, 0));
+                false -> nil
+            end,
+            Add = ((is_list(St) andalso St =/= []) andalso
+                (not maps:is_key(al_nth(0, St), al_at(Lp, 1))) andalso
+                (not al_truthy(xa_air_opt_loop_lsr_remat_p(al_nth(1, St))))),
+            xa_air_opt_loop_lsr_count_gp(
+                al_cdr(Ks),
+                Lp,
+                Fx,
+                case al_truthy(Add) of
+                    true -> al_put(Inv, U, true);
+                    false -> Inv
+                end
+            )
+    end.
+
+%% Counts distinct meaningful `'gp` values live-through loop `lp` (live-in at header `h` via CFG liveness).
+%% Fails closed to 8 if the reachable CFG exceeds the liveness budget.
+% -spec xa_air_opt_loop_lsr_inv_gp(any(), any()) -> integer().
+xa_air_opt_loop_lsr_inv_gp(Lp, Fx) ->
+    H = al_at(Lp, 0),
+    Blocks = al_at(Fx, 0),
+    Blkidx = al_at(Fx, 1),
+    Rr = xa_air_opt_loop_lsr_reach([H], Blocks, Blkidx, al_put(#{}, H, true), #{}, 512),
+    case (Rr =:= nil orelse Rr =:= []) of
+        true -> 8;
+        false ->
+            Rb0 = xa_air_opt_loop_lsr_rev_reach(al_at(Fx, 4), al_car(Rr), nil),
+            Rbids = case (xa_list_len(Rb0) =:= al_len(al_car(Rr))) of
+                true -> Rb0;
+                false -> maps:keys(al_car(Rr))
+            end,
+            UdM = xa_air_opt_loop_lsr_ud_map(Rbids, Blocks, #{}),
+            Lin = xa_air_opt_loop_lsr_live_fix(Rbids, UdM, al_cdr(Rr), #{}, 0, 32),
+            case (Lin =:= nil orelse Lin =:= []) of
+                true -> 8;
+                false ->
+                    Lh = maps:get(H, Lin, nil),
+                    case (Lh =:= nil orelse Lh =:= []) of
+                        true -> 0;
+                        false -> xa_air_opt_loop_lsr_count_gp(maps:keys(Lh), Lp, Fx, #{})
+                    end
+            end
+    end.
+
+%% Applies `xa-air-m4b-opt-l-fn-pre` to each function in `fns` (used by `xa-air-opt-ptw-order-dump`).
+% local
+xa_air_opt_r4_m4b_pre_loop(Fns, Acc) ->
+    case (Fns =:= nil orelse Fns =:= []) of
+        true -> lists:reverse(Acc);
+        false -> xa_air_opt_r4_m4b_pre_loop(al_cdr(Fns), al_cons(xa_air_m4b_opt_l_fn_pre(al_car(Fns)), Acc))
+    end.
+
+%% Applies `xa-air-m4b-opt-l-fn-post-ro` to each function in `fns` (used by `xa-air-opt-ptw-order-dump`).
+% local
+xa_air_opt_r4_m4b_post_loop(Fns, RoFns, Acc) ->
+    case (Fns =:= nil orelse Fns =:= []) of
+        true -> lists:reverse(Acc);
+        false ->
+            xa_air_opt_r4_m4b_post_loop(
+                al_cdr(Fns),
+                RoFns,
+                al_cons(xa_air_m4b_opt_l_fn_post_ro(al_car(Fns), RoFns), Acc)
+            )
+    end.
+
+%% Debugging entry (`alien-compiler --call xa-air-opt-ptw-order-dump --file-arg f.air`): dumps `(std-pre m4b-pre std-post m4b-post)`
+%% printed AIR-L strings to verify shift-factoring pass order and parity across both the standard and M4b pipelines.
+xa_air_opt_ptw_order_dump(Src) ->
+    Pr = xa_air_parse_str(Src),
+    case al_truthy(xa_air_err_p(Pr)) of
+        true -> al_cdr(Pr);
+        false ->
+            M = al_cdr(Pr),
+            Nm = xa_air_mod_name(M),
+            Md = xa_air_mod_data(M),
+            At = xa_air_mod_attrs(M),
+            Fns0 = xa_air_opt_kd_mod_pass(xa_air_mod_funcs(M), Md),
+            Sp = xa_air_opt_l_fns_pre_loop(Fns0, nil),
+            Mp = xa_air_opt_r4_m4b_pre_loop(Fns0, nil),
+            So = xa_air_ptw_post_fns_data(xa_air_ptw_mod_pass_safe(Sp, Md), Md),
+            M0 = xa_air_ipa_svnm_promote_x64(xa_air_opt_l_inline_ro_loop_fns(xa_air_ipa_len_range_l_mod(xa_air_ptw_mod_pass_safe(Mp, Md), Md))),
+            Mo = xa_air_opt_r2_post_mod(xa_air_opt_l_inline_straight_mod(xa_air_opt_r4_m4b_post_loop(M0, xa_air_pwf_ro_fns(M0, #{}), nil))),
+            [
+                xa_air_print_mod(xa_air_mk_mod(Nm, Md, Sp, At)),
+                xa_air_print_mod(xa_air_mk_mod(Nm, Md, Mp, At)),
+                xa_air_print_mod(xa_air_mk_mod(Nm, Md, So, At)),
+                xa_air_print_mod(xa_air_mk_mod(Nm, Md, Mo, At))
+            ]
+    end.
+
+%% Alien semantics helpers
+
+al_truthy(nil) -> false;
+al_truthy(false) -> false;
+al_truthy(_) -> true.
+
+al_wrap(X) when is_integer(X) ->
+    ((X + (1 bsl 60)) band ((1 bsl 61) - 1)) - (1 bsl 60).
+
+al_at(nil, _) -> nil;
+al_at({al_vec, L}, I) ->
+    Len = length(L),
+    K = case I < 0 of true -> Len + I; false -> I end,
+    lists:nth(K + 1, L);
+al_at(L, I) when is_list(L) ->
+    Len = length(L),
+    K = case I < 0 of true -> Len + I; false -> I end,
+    lists:nth(K + 1, L).
+
+al_put(M, K, V) when is_map(M) -> maps:put(K, V, M);
+al_put({al_vec, L}, I, V) ->
+    Len = length(L),
+    K = case I < 0 of true -> Len + I; false -> I end,
+    {Prefix, [_ | Suffix]} = lists:split(K, L),
+    {al_vec, Prefix ++ [V | Suffix]}.
+
+al_len(nil) -> 0;
+al_len({al_vec, L}) -> length(L);
+al_len(M) when is_map(M) -> map_size(M);
+al_len(L) when is_list(L) -> length(L);
+al_len(B) when is_binary(B) -> byte_size(B).
+
+al_nth(I, L) when is_list(L), I >= 0 ->
+    case I < length(L) of
+        true -> lists:nth(I + 1, L);
+        false -> nil
+    end;
+al_nth(_, _) -> nil.
+
+al_cons(H, nil) -> [H];
+al_cons(H, T) -> [H | T].
+
+al_car([H | _]) -> H;
+al_car(_) -> nil.
+
+al_cdr([_ | T]) -> T;
+al_cdr(_) -> nil.
+
+al_pairp([_ | _]) -> true;
+al_pairp(_) -> false.
+

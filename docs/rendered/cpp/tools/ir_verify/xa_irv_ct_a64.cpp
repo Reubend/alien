@@ -583,7 +583,7 @@ template <typename M> inline auto al_map_keys(const M& m) {
   } else if (al_equal(cc, "gt")) {
     return "g";
   } else {
-    return xcb_cc(cc);
+    return cc;
   }
 }
 
@@ -1875,7 +1875,17 @@ template <typename M> inline auto al_map_keys(const M& m) {
     }();
     const auto load_p = xav_str_starts_with_p(s, "ld");
     if (al_truthy(load_p)) {
-      return xca_ld(
+      const auto jtlbl = [&]() -> AlVal {
+        if (al_eq(op, al_sym("ldr-rx")) &&
+          (sc == int64_t{8}) &&
+          (ix >= int64_t{0}) &&
+          (!(rt == int64_t{31}))) {
+          return xcb_jtbl_load_lbl(c, st, b, ix);
+        } else {
+          return nullptr;
+        }
+      }();
+      const auto [c2, st2, ctl, tgt] = xca_ld(
         c,
         st,
         idx,
@@ -1888,6 +1898,7 @@ template <typename M> inline auto al_map_keys(const M& m) {
         al_truthy(al_nth(int64_t{1}, sh)),
         xcb_fresh(idx)
       );
+      return std::make_tuple(c2, al_if(al_is_null(jtlbl), [&]() { return st2; }, [&]() { return xcb_mark_jtt(st2, rt, jtlbl); }), ctl, tgt);
     } else {
       return xca_st(c, st, idx, b, ix, sc, disp, w, xca_st_val(st, rt, al_truthy(vec_p)));
     }
@@ -2050,7 +2061,8 @@ template <typename M> inline auto al_map_keys(const M& m) {
     const auto code_p = al_or(xav_a64_local_lbl_p(lbl), [&]() -> AlVal { return (!al_is_str(lbl)); });
     const auto p = al_if(al_truthy(code_p), [&]() { return xct_pub(); }, [&]() { return xct_ptr_av(al_cat("g:", al_str(lbl)), "obj"); });
     if (al_eq(op, al_sym("adr-lbl"))) {
-      return std::make_tuple(c, xca_wz(st, r1, p, xcb_fresh(idx)), int64_t{0}, nullptr);
+      const auto st1 = xca_wz(st, r1, p, xcb_fresh(idx));
+      return std::make_tuple(c, al_if(((!(r1 == int64_t{31})) && al_truthy(xcb_fn_has_jtbl_p(c, lbl))), [&]() { return xcb_mark_jtb(st1, r1, lbl); }, [&]() { return st1; }), int64_t{0}, nullptr);
     } else if (al_eq(op, al_sym("adr-lbl-add"))) {
       return std::make_tuple(c, xca_wz(
         st,
@@ -2761,7 +2773,16 @@ template <typename M> inline auto al_map_keys(const M& m) {
         al_cat(xcb_where(c, idx), ": indirect blr (unaudited control transfer, fail closed)")
       ), st, int64_t{3}, nullptr);
     } else {
-      const auto js = xcb_jtbl_idxs(c);
+      const auto tlbl = xcb_jtt_of(st, al_nth(int64_t{1}, ins));
+      const auto js = [&]() -> AlVal {
+        if (al_is_null(tlbl) ||
+          al_truthy(al_get(c, "unkwr")) ||
+          al_has(al_get(c, "store"), al_cat("g:", tlbl))) {
+          return nullptr;
+        } else {
+          return xcb_jtbl_idxs_for(c, tlbl);
+        }
+      }();
       if (al_eq(js, al_sym("bad")) || al_is_null(js)) {
         return std::make_tuple(xct_viol(
           c,
@@ -2800,6 +2821,15 @@ template <typename M> inline auto al_map_keys(const M& m) {
   const auto op = al_if((xav_list_len(ins) >= int64_t{1}), [&]() { return al_head(ins); }, [&]() { return nullptr; });
   if (!al_is_sym(op)) {
     return std::make_tuple(xct_viol(c, al_cat(xcb_where(c, idx), ": malformed AArch64 MIR instruction")), st, int64_t{3}, nullptr);
+  } else if (al_eq(op, al_sym("align32"))) {
+    if ((idx == int64_t{0}) && (xav_list_len(ins) == int64_t{1})) {
+      return std::make_tuple(c, st, int64_t{0}, nullptr);
+    } else {
+      return std::make_tuple(xct_viol(
+        c,
+        al_cat(xcb_where(c, idx), ": invalid AArch64 align32 placement or arity (fail closed)")
+      ), st, int64_t{3}, nullptr);
+    }
   } else if (xca_nop_p(op)) {
     return std::make_tuple(c, st, int64_t{0}, nullptr);
   } else if (xca_alu_op_p(op)) {
@@ -2900,10 +2930,10 @@ template <typename M> inline auto al_map_keys(const M& m) {
   }
 }
 
-/// Barriers, hints and labels: no data or control effect on the taint state.
+/// Barriers, hints, entry alignment and labels: no data or control effect on the taint state.
 [[nodiscard]] bool xca_nop_p(auto op) {
   const auto xar_case_k = op;
-  if (al_equal(xar_case_k, al_sym("lbl")) || al_equal(xar_case_k, al_sym("nop")) || al_equal(xar_case_k, al_sym("dmb-ish")) || al_equal(xar_case_k, al_sym("dmb-ishld")) || al_equal(xar_case_k, al_sym("dmb-oshld")) || al_equal(xar_case_k, al_sym("dmb-osh")) || al_equal(xar_case_k, al_sym("dsb-ish")) || al_equal(xar_case_k, al_sym("dsb-sy")) || al_equal(xar_case_k, al_sym("isb")) || al_equal(xar_case_k, al_sym("yield")) || al_equal(xar_case_k, al_sym("clrex"))) {
+  if (al_equal(xar_case_k, al_sym("lbl")) || al_equal(xar_case_k, al_sym("nop")) || al_equal(xar_case_k, al_sym("align32")) || al_equal(xar_case_k, al_sym("dmb-ish")) || al_equal(xar_case_k, al_sym("dmb-ishld")) || al_equal(xar_case_k, al_sym("dmb-oshld")) || al_equal(xar_case_k, al_sym("dmb-osh")) || al_equal(xar_case_k, al_sym("dsb-ish")) || al_equal(xar_case_k, al_sym("dsb-sy")) || al_equal(xar_case_k, al_sym("isb")) || al_equal(xar_case_k, al_sym("yield")) || al_equal(xar_case_k, al_sym("clrex"))) {
     return true;
   } else {
     return false;
@@ -2974,8 +3004,8 @@ template <typename M> inline auto al_map_keys(const M& m) {
 }
 
 /// Entry register file: integer arguments in x0..x7 and FP arguments in v0..v7 (keys 32..39) according to AIR-L
-/// parameter types (positional GPRs when ps is nil); x28 is TC, x27 is pinned heap, sp at offset 0, flags public,
-/// "tcself" ([x28, #0] holds the TCB address, xcb-tc-self-av) and an empty "sbfree" set (xcb-rt-consume).
+/// parameter types (positional GPRs when ps is nil); x28 is TC, x27 is pinned heap, sp at offset 0, caller-owned
+/// NZCV flags start secret/undefined, "tcself" ([x28, #0] holds the TCB address) and an empty "sbfree" set.
 [[nodiscard]] AlVal xca_entry_state(std::vector<AlVal> avs, auto ps) {
   const auto regs = xca_entry_pub_loop(int64_t{0}, AlMap{});
   const auto regs2 = xcb_bind_typed_args(
@@ -3005,7 +3035,7 @@ template <typename M> inline auto al_map_keys(const M& m) {
   );
   return std::vector<AlVal>{
     al_put(al_put(al_put(al_put(al_put(regs2, int64_t{27}, xct_hp_entry_av()), int64_t{28}, xca_tc_av()), int64_t{31}, xct_mk(nullptr, int64_t{0}, int64_t{0}, nullptr, nullptr, nullptr, int64_t{0})), "tcself", xca_tc_av()), "sbfree", xcb_sbfree0()),
-    std::vector<AlVal>{nullptr, nullptr, nullptr},
+    std::vector<AlVal>{true, nullptr, nullptr},
     AlMap{},
     AlMap{},
   };

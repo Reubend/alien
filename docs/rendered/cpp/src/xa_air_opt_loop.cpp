@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 270 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 262 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -5858,374 +5858,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
   }
 }
 
-/// True when block `b` is tagged `cold` or `pwf-cold`, or is dominated inside the loop (below `h`) by such a block.
-[[nodiscard]] AlVal xa_air_opt_loop_lsr_cold_dom_p(int64_t b, int64_t h, auto blocks, auto idom, int64_t fuel) {
-  const auto at = xa_air_blk_attrs(al_vec_ref(blocks, b));
-  const auto p = al_get(idom, b);
-  if (al_truthy(xa_air_opt_licm_tag_p(at, "cold")) ||
-    al_truthy(xa_air_opt_licm_tag_p(at, "pwf-cold"))) {
-    return true;
-  } else if ((b == h) || (fuel <= int64_t{0}) || al_is_null(p) || (p == b)) {
-    return nullptr;
-  } else {
-    return xa_air_opt_loop_lsr_cold_dom_p(p, h, blocks, idom, al_fx_sub(fuel, int64_t{1}));
-  }
-}
-
-/// Block/inst scan rejecting `handler` blocks and `h.catch.enter`/`h.arena.{enter,exit}` ops (disables cold safepoints).
-[[nodiscard]] AlVal xa_air_opt_loop_lsr_csp_scan(auto blocks, int64_t b, int64_t nb, int64_t i, auto insts, int64_t ni) {
-  if (i < ni) {
-    const auto op = xa_air_opt_licm_opstr(xa_air_inst_op(al_vec_ref(insts, i)));
-    return al_and(
-      (!(al_equal(op, "h.catch.enter") ||
-        al_equal(op, "h.arena.enter") ||
-        al_equal(op, "h.arena.exit"))),
-      [&]() -> AlVal {
-        return xa_air_opt_loop_lsr_csp_scan(blocks, b, nb, al_fx_add(i, int64_t{1}), insts, ni);
-      }
-    );
-  } else if (b >= nb) {
-    return true;
-  } else {
-    const auto blk = al_vec_ref(blocks, b);
-    const auto is = xa_air_blk_insts(blk);
-    return al_and(
-      (!(al_truthy(xa_air_opt_licm_tag_p(xa_air_blk_attrs(blk), "handler")))),
-      [&]() -> AlVal {
-        return xa_air_opt_loop_lsr_csp_scan(
-          blocks,
-          al_fx_add(b, int64_t{1}),
-          nb,
-          int64_t{0},
-          is,
-          al_len(is)
-        );
-      }
-    );
-  }
-}
-
-/// Caller-saved GPR clobber width (0..8); `csp-here` applies only in `cold` blocks of CSP-eligible fns.
-[[nodiscard]] int64_t xa_air_opt_loop_lsr_inst_clob(auto ins, auto csp_here) {
-  const auto op = xa_air_opt_licm_opstr(xa_air_inst_op(ins));
-  const auto c0 = al_if((al_len(op) > int64_t{0}), [&]() { return al_at_c<0>(op); }, [&]() { return int64_t{0}; });
-  if (c0 == int64_t{108}) {
-    if (al_equal(op, "l.store.wb") ||
-      al_equal(op, "l.alloc.fill") ||
-      al_equal(op, "l.memset") ||
-      al_equal(op, "l.sys")) {
-      return int64_t{8};
-    } else if (al_equal(op, "l.memcpy")) {
-      return int64_t{4};
-    } else if (al_equal(op, "l.cpu.has")) {
-      return int64_t{3};
-    } else if (al_equal(op, "l.isa")) {
-      const auto ka = xa_air_v_get_attr(xa_air_inst_attrs(ins), "isa");
-      if (al_is_pair(ka) && (al_equal(al_tail(ka), "a64-hvc0") || al_equal(al_tail(ka), "a64-smc0"))) {
-        return int64_t{8};
-      } else {
-        return int64_t{3};
-      }
-    } else if (al_equal(op, "l.alloc") ||
-      al_equal(op, "l.sdiv") ||
-      al_equal(op, "l.udiv") ||
-      al_equal(op, "l.srem") ||
-      al_equal(op, "l.urem") ||
-      al_equal(op, "l.mulh") ||
-      al_equal(op, "l.umulh") ||
-      al_equal(op, "l.cycles")) {
-      return int64_t{2};
-    } else if (al_equal(op, "l.cas") ||
-      ((al_equal(op, "l.shl") || al_equal(op, "l.shr") || al_equal(op, "l.sar")) &&
-        al_truthy([&]() -> AlVal {
-          const auto as = xa_air_inst_args(ins);
-          return (al_is_pair(as) &&
-            al_is_pair(al_tail(as)) &&
-            (!(al_eq(xa_air_v_op_tag(al_nth(int64_t{1}, as)), al_sym("imm-i")))));
-        }()))) {
-      return int64_t{1};
-    } else {
-      return int64_t{0};
-    }
-  } else if (c0 == int64_t{118}) {
-    return int64_t{0};
-  } else if (c0 == int64_t{104}) {
-    const auto info = xa_air_op_info(op);
-    if (al_is_null(info) || (!((al_nth(int64_t{5}, info) & int64_t{497}) == int64_t{0}))) {
-      return int64_t{8};
-    } else {
-      return int64_t{0};
-    }
-  } else if (c0 == int64_t{99}) {
-    if (al_equal(op, "call.ext") || al_equal(op, "call.ext.raw") || al_equal(op, "call.clo")) {
-      return int64_t{8};
-    } else if (al_equal(op, "call.rt")) {
-      const auto as = xa_air_inst_args(ins);
-      const auto nm = xa_air_v_callee_name(as);
-      const auto na = xa_list_len(as);
-      const auto nd = xa_list_len(xa_air_inst_dsts(ins));
-      if (al_equal(nm, "rt_w1d_hash_seed") && (na == int64_t{1}) && (nd == int64_t{1})) {
-        return int64_t{0};
-      } else if ((al_equal(nm, "rt_w1d_in_nursery") || al_equal(nm, "rt_w1d_vec_writable")) &&
-        (na == int64_t{2}) &&
-        (nd == int64_t{1})) {
-        return int64_t{1};
-      } else if (al_truthy(csp_here) &&
-        (!(al_truthy(xa_air_opt_l_dp_nogc_call_p(op, xa_air_inst_attrs(ins)))))) {
-        return int64_t{0};
-      } else {
-        return int64_t{8};
-      }
-    } else if (al_truthy(csp_here) && (al_equal(op, "call") || al_equal(op, "call.u"))) {
-      return int64_t{0};
-    } else {
-      return int64_t{8};
-    }
-  } else {
-    return int64_t{8};
-  }
-}
-
-/// Maximum caller-saved GPR clobber width (0..8) across `bids`; computes function CSP eligibility lazily on cold blocks.
-[[nodiscard]] int64_t xa_air_opt_loop_lsr_clob(auto bids, auto fn, auto blocks, auto csp, int64_t mx, int64_t i, auto insts, int64_t ni, auto csp_here) {
-  if (mx >= int64_t{8}) {
-    return int64_t{8};
-  } else if (i < ni) {
-    const auto k = xa_air_opt_loop_lsr_inst_clob(al_vec_ref(insts, i), csp_here);
-    return xa_air_opt_loop_lsr_clob(
-      bids,
-      fn,
-      blocks,
-      csp,
-      al_if((k > mx), [&]() { return k; }, [&]() { return mx; }),
-      al_fx_add(i, int64_t{1}),
-      insts,
-      ni,
-      csp_here
-    );
-  } else if (al_is_null(bids)) {
-    return mx;
-  } else {
-    const auto blk = al_vec_ref(blocks, al_head(bids));
-    const auto dc = xa_air_opt_licm_tag_p(xa_air_blk_attrs(blk), "cold");
-    const auto fa = xa_air_fn_attrs(fn);
-    const auto is = xa_air_blk_insts(blk);
-    const auto csp1 = [&]() -> AlVal {
-      if (al_truthy(dc) && al_eq(csp, al_sym("unk"))) {
-        return al_and(
-          (!(al_truthy(xa_air_opt_licm_tag_p(fa, "isr")))),
-          [&]() -> AlVal {
-            return al_and(
-              (!(al_truthy(xa_air_opt_licm_tag_p(fa, "acr-preempt")))),
-              [&]() -> AlVal {
-                return xa_air_opt_loop_lsr_csp_scan(
-                  blocks,
-                  int64_t{0},
-                  al_len(blocks),
-                  int64_t{0},
-                  nullptr,
-                  int64_t{0}
-                );
-              }
-            );
-          }
-        );
-      } else {
-        return csp;
-      }
-    }();
-    return xa_air_opt_loop_lsr_clob(
-      al_tail(bids),
-      fn,
-      blocks,
-      csp1,
-      mx,
-      int64_t{0},
-      is,
-      al_len(is),
-      al_and(dc, [&]() -> AlVal { return csp1; })
-    );
-  }
-}
-
-/// Number of `'gp`-class header parameters in `ps` (excludes FP, SIMD, and `b1`).
-[[nodiscard]] int64_t xa_air_opt_loop_lsr_hdr_gp(auto ps, int64_t n) {
-  if (al_is_null(ps)) {
-    return n;
-  } else {
-    return xa_air_opt_loop_lsr_hdr_gp(
-      al_tail(ps),
-      al_if(al_eq(xa_air_opt_licm_rclass(al_nth(int64_t{1}, al_head(ps))), al_sym("gp")), [&]() { return al_fx_add(n, int64_t{1}); }, [&]() { return n; })
-    );
-  }
-}
-
-/// Unwraps free copy/re-tag/refine aliases (`l.val.bits`, `l.fix.word`, `l.copy`, `h.refine`) up to 8 hops.
-[[nodiscard]] AlVal xa_air_opt_loop_lsr_canon_var(auto vn, auto fx, int64_t d) {
-  const auto ins = al_if((d >= int64_t{8}), [&]() { return nullptr; }, [&]() { return xa_air_opt_loop_def(vn, fx); });
-  if (al_is_null(ins)) {
-    return vn;
-  } else {
-    const auto op = xa_air_opt_licm_opstr(xa_air_inst_op(ins));
-    const auto as = xa_air_inst_args(ins);
-    if (al_is_pair(as) &&
-      al_truthy(xa_air_opt_licm_var_p(al_head(as))) &&
-      (al_equal(op, "l.val.bits") ||
-        al_equal(op, "l.fix.word") ||
-        al_equal(op, "l.copy") ||
-        al_equal(op, "h.refine"))) {
-      return xa_air_opt_loop_lsr_canon_var(
-        al_nth(int64_t{1}, al_head(as)),
-        fx,
-        al_fx_add(d, int64_t{1})
-      );
-    } else {
-      return vn;
-    }
-  }
-}
-
-/// True when `ins` defines a cheap rematerializable constant that does not permanently pin an invariant GPR.
-[[nodiscard]] AlVal xa_air_opt_loop_lsr_remat_p(auto ins) {
-  return al_and(
-    (!al_is_null(ins)),
-    [&]() -> AlVal {
-      return [&]() -> AlVal {
-        const auto op = xa_air_opt_licm_opstr(xa_air_inst_op(ins));
-        const auto as = xa_air_inst_args(ins);
-        return al_or(
-          al_and(
-            al_equal(op, "h.const"),
-            [&]() -> AlVal {
-              return al_and(
-                al_is_pair(as),
-                [&]() -> AlVal {
-                  return al_and(
-                    al_is_pair(al_head(as)),
-                    [&]() -> AlVal {
-                      return [&]() -> AlVal {
-                        const auto tg = al_head(al_head(as));
-                        return (al_eq(tg, al_sym("imm-nil")) ||
-                          al_eq(tg, al_sym("imm-t")) ||
-                          (al_eq(tg, al_sym("imm-i")) &&
-                            al_is_int(al_nth(int64_t{1}, al_head(as))) &&
-                            (al_nth(int64_t{1}, al_head(as)) >= int64_t{-268435456}) &&
-                            (al_nth(int64_t{1}, al_head(as)) < int64_t{268435456})));
-                      }();
-                    }
-                  );
-                }
-              );
-            }
-          ),
-          [&]() -> AlVal {
-            return al_and(al_equal(op, "l.add"), [&]() -> AlVal { return xa_air_opt_licm_no_vars_p(as); });
-          }
-        );
-      }();
-    }
-  );
-}
-
-/// Counts distinct meaningful live-through invariant `'gp` values read in non-cold-dominated blocks of `bids`.
-[[nodiscard]] int64_t xa_air_opt_loop_lsr_inv_gp(auto bids, auto lp, auto fx, auto ops, int64_t i, auto insts, int64_t ni, auto inv) {
-  if (al_is_pair(ops)) {
-    const auto a = al_head(ops);
-    if (al_truthy(xa_air_opt_licm_var_p(a))) {
-      const auto u = xa_air_opt_loop_lsr_canon_var(al_nth(int64_t{1}, a), fx, int64_t{0});
-      const auto vt = al_at_c<2>(fx);
-      const auto st = [&]() -> AlVal {
-        if ((!(al_has(inv, u))) &&
-          al_eq(xa_air_opt_licm_rclass(xa_air_opt_licm_type_of(u, vt)), al_sym("gp"))) {
-          return xa_air_opt_licm_site(u, vt, al_at_c<0>(fx));
-        } else {
-          return nullptr;
-        }
-      }();
-      const auto add = (al_is_pair(st) &&
-        (!(al_has(al_at_c<1>(lp), al_nth(int64_t{0}, st)))) &&
-        (!(al_truthy(xa_air_opt_loop_lsr_remat_p(al_nth(int64_t{1}, st))))));
-      return xa_air_opt_loop_lsr_inv_gp(
-        bids,
-        lp,
-        fx,
-        al_tail(ops),
-        i,
-        insts,
-        ni,
-        al_if(al_truthy(add), [&]() { return al_put(inv, u, true); }, [&]() { return inv; })
-      );
-    } else if (al_is_pair(a) && al_eq(al_head(a), al_sym("blk-ref"))) {
-      const auto tid = al_get(al_at_c<1>(fx), al_nth(int64_t{1}, a));
-      return xa_air_opt_loop_lsr_inv_gp(
-        bids,
-        lp,
-        fx,
-        al_if((al_is_int(tid) && al_has(al_at_c<1>(lp), tid)), [&]() { return xa_append_fast(al_nth(int64_t{2}, a), al_tail(ops)); }, [&]() { return al_tail(ops); }),
-        i,
-        insts,
-        ni,
-        inv
-      );
-    } else if (al_is_pair(a) && al_eq(al_head(a), al_sym("sw-arm"))) {
-      return xa_air_opt_loop_lsr_inv_gp(
-        bids,
-        lp,
-        fx,
-        al_cons(al_nth(int64_t{2}, a), al_tail(ops)),
-        i,
-        insts,
-        ni,
-        inv
-      );
-    } else {
-      return xa_air_opt_loop_lsr_inv_gp(bids, lp, fx, al_tail(ops), i, insts, ni, inv);
-    }
-  } else if (i < ni) {
-    return xa_air_opt_loop_lsr_inv_gp(
-      bids,
-      lp,
-      fx,
-      xa_air_inst_args(al_vec_ref(insts, i)),
-      al_fx_add(i, int64_t{1}),
-      insts,
-      ni,
-      inv
-    );
-  } else if (al_is_null(bids)) {
-    return al_len(inv);
-  } else {
-    const auto b = al_head(bids);
-    const auto blocks = al_at_c<0>(fx);
-    if (al_truthy(xa_air_opt_loop_lsr_cold_dom_p(b, al_at_c<0>(lp), blocks, al_at_c<5>(fx), int64_t{32}))) {
-      return xa_air_opt_loop_lsr_inv_gp(
-        al_tail(bids),
-        lp,
-        fx,
-        nullptr,
-        int64_t{0},
-        nullptr,
-        int64_t{0},
-        inv
-      );
-    } else {
-      const auto blk = al_vec_ref(blocks, b);
-      const auto is = xa_air_blk_insts(blk);
-      const auto tm = xa_air_blk_term(blk);
-      return xa_air_opt_loop_lsr_inv_gp(
-        al_tail(bids),
-        lp,
-        fx,
-        al_if(al_is_null(tm), [&]() { return nullptr; }, [&]() { return xa_air_term_args(tm); }),
-        int64_t{0},
-        is,
-        al_len(is),
-        inv
-      );
-    }
-  }
-}
-
 /// Strength-reduction spec of `ins` for `mode` ('mul or 'shl), or nil: ('b K) for X*K / X<<s, ('s K) for (l.sar X 3)*K.
 [[nodiscard]] AlVal xa_air_opt_loop_sr_spec(auto ins, auto lp, auto iv, auto fx, auto mode) {
   const auto op = xa_air_opt_licm_opstr(xa_air_inst_op(ins));
@@ -6472,7 +6104,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
 }
 
 /// Strength reduction of one plain-add loop: admits `l.mul` up to `room`, then `l.shl` within x86-64 caller-saved GPR
-/// headroom `7 - clob - gp_live` (keeps 1-cycle shifts when `gp_live >= 7` instead of assuming root sharing or 16 GPRs).
+/// headroom `7 - clob_union - gp_live` (using backend clobber union and CFG live-through liveness).
 [[nodiscard]] AlVal xa_air_opt_loop_lsr(auto fn, auto fx, auto lp, auto iv) {
   const auto blocks = al_at_c<0>(fx);
   const auto bids = al_at_c<2>(lp);
@@ -6491,49 +6123,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
       return int64_t{0};
     }
   }();
-  const auto clob = [&]() -> AlVal {
-    if (room > int64_t{0}) {
-      return xa_air_opt_loop_lsr_clob(
-        bids,
-        fn,
-        blocks,
-        al_sym("unk"),
-        int64_t{0},
-        int64_t{0},
-        nullptr,
-        int64_t{0},
-        nullptr
-      );
-    } else {
-      return int64_t{8};
-    }
-  }();
-  const auto gp_live = [&]() -> AlVal {
-    if (al_fx_add(clob, gp_hps) < int64_t{7}) {
-      return al_fx_add(gp_hps, xa_air_opt_loop_lsr_inv_gp(
-        bids,
-        lp,
-        fx,
-        nullptr,
-        int64_t{0},
-        nullptr,
-        int64_t{0},
-        AlMap{}
-      ));
-    } else {
-      return int64_t{8};
-    }
-  }();
-  const auto avail = al_fx_sub(al_fx_sub(int64_t{7}, clob), gp_live);
-  const auto shl_room = [&]() -> AlVal {
-    if (avail <= int64_t{0}) {
-      return int64_t{0};
-    } else if (avail < room) {
-      return avail;
-    } else {
-      return room;
-    }
-  }();
   const auto c1 = [&]() -> AlVal {
     if (room > int64_t{0}) {
       return xa_air_opt_loop_sr_cands(
@@ -6550,6 +6139,53 @@ template <typename C> inline auto al_reverse(const C& xs) {
       );
     } else {
       return nullptr;
+    }
+  }();
+  const auto need_shl = ((room > int64_t{0}) && (xa_list_len(c1) < room));
+  const auto clob = [&]() -> AlVal {
+    if (al_truthy(need_shl)) {
+      return xa_air_opt_loop_lsr_clob(
+        bids,
+        fn,
+        blocks,
+        al_sym("unk"),
+        int64_t{0},
+        int64_t{0},
+        nullptr,
+        int64_t{0},
+        nullptr
+      );
+    } else {
+      return int64_t{8};
+    }
+  }();
+  const auto s0 = [&]() -> AlVal {
+    if (al_truthy(need_shl) && (al_fx_add(clob, gp_hps) < int64_t{7})) {
+      return xa_air_opt_loop_sr_cands(
+        bids,
+        lp,
+        iv,
+        fx,
+        int64_t{1},
+        al_sym("shl"),
+        int64_t{0},
+        nullptr,
+        int64_t{0},
+        nullptr
+      );
+    } else {
+      return nullptr;
+    }
+  }();
+  const auto gp_live = al_if(al_is_pair(s0), [&]() { return al_fx_add(gp_hps, xa_air_opt_loop_lsr_inv_gp(lp, fx)); }, [&]() { return int64_t{8}; });
+  const auto avail = al_fx_sub(al_fx_sub(int64_t{7}, clob), gp_live);
+  const auto shl_room = [&]() -> AlVal {
+    if (avail <= int64_t{0}) {
+      return int64_t{0};
+    } else if (avail < room) {
+      return avail;
+    } else {
+      return room;
     }
   }();
   const auto cands = al_reverse([&]() -> AlVal {

@@ -1466,6 +1466,11 @@ func xclX64EccLeaves() any {
 		"rt_fe25519_ed_dbl_hw",
 		"rt_fe25519_ed_add_hw",
 		"rt_ecc_lookup_hw",
+		"rt_p384_mont_mul_hw",
+		"rt_p384_mont_sq_hw",
+		"rt_p384_add_hw",
+		"rt_p384_sub_hw",
+		"rt_p384_lookup_hw",
 		"rt_mont_mul_hw",
 		"rt_mont_sqr_hw",
 		"rt_mont_gather_hw",
@@ -1484,6 +1489,9 @@ func xclPolicy(arch string, name string) any {
 				[]any{"rt_sha512_hw_probe", 0, 0},
 				[]any{"rt_pqc_hw_probe", 0, 0},
 				[]any{"rt_aead_aes128_ecb_hw", 1, 0, []any{1, 2, 3, 4, 9}},
+				[]any{"rt_aead_aes_ecb_hw", 1, 0, []any{1, 2, 3, 4, 5, 6, 7, 8, 9}},
+				[]any{"rt_aead_aes128_cbcmac_hw", 1, 0, []any{1, 2, 3, 4, 9}},
+				[]any{"rt_aead_aes128_ctr_hw", 1, 0, []any{1, 2, 3, 4, 9, 13, 14}},
 				[]any{"rt_aead_aes128_gcm_hw", 1, 1},
 				[]any{"rt_aead_aes256_gcm_hw", 1, 1},
 				[]any{"rt_aead_chacha20_avx2", 1, 1, alSym("strict-cc")},
@@ -1500,6 +1508,9 @@ func xclPolicy(arch string, name string) any {
 				[]any{"rt_sha512_hw_probe", 0, 0},
 				[]any{"rt_pqc_hw_probe", 0, 0},
 				[]any{"rt_aead_aes128_ecb_hw", 1, 0},
+				[]any{"rt_aead_aes_ecb_hw", 1, 0},
+				[]any{"rt_aead_aes128_cbcmac_hw", 1, 0},
+				[]any{"rt_aead_aes128_ctr_hw", 1, 0},
 				[]any{"rt_aead_aes128_gcm_hw", 1, 1},
 				[]any{"rt_aead_aes256_gcm_hw", 1, 1},
 				[]any{"rt_aead_chacha20_avx2", 1, 1},
@@ -1554,6 +1565,9 @@ func xclKnownLeaves(arch string) any {
 			"rt_sha512_hw_probe",
 			"rt_pqc_hw_probe",
 			"rt_aead_aes128_ecb_hw",
+			"rt_aead_aes_ecb_hw",
+			"rt_aead_aes128_cbcmac_hw",
+			"rt_aead_aes128_ctr_hw",
 			"rt_aead_aes128_gcm_hw",
 			"rt_aead_aes256_gcm_hw",
 			"rt_aead_chacha20_avx2",
@@ -1571,6 +1585,9 @@ func xclKnownLeaves(arch string) any {
 				"rt_sha512_hw_probe",
 				"rt_pqc_hw_probe",
 				"rt_aead_aes128_ecb_hw",
+				"rt_aead_aes_ecb_hw",
+				"rt_aead_aes128_cbcmac_hw",
+				"rt_aead_aes128_ctr_hw",
 				"rt_aead_aes128_gcm_hw",
 				"rt_aead_aes256_gcm_hw",
 				"rt_aead_chacha20_avx2",
@@ -1691,7 +1708,8 @@ func xclAudit(code string, p int64, size int64, addr int64, arch string, sym str
 		} else if (alEqual(arch, "x86-64") &&
 			(alEqual(sym, "rt_p256_madd_hw") ||
 				alEqual(sym, "rt_fe25519_ed_add_hw") ||
-				alEqual(sym, "rt_mont_gather_hw"))) {
+				alEqual(sym, "rt_mont_gather_hw") ||
+				alEqual(sym, "rt_p384_lookup_hw"))) {
 			return []any{alCons(2, 2)}
 		} else if (alEqual(arch, "x86-64") && alEqual(sym, "rt_ecc_lookup_hw")) {
 			return []any{alCons(8, 2)}

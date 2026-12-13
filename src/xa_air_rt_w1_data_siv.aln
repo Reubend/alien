@@ -118,9 +118,9 @@
 
 (def- xa-air-rt-w1d-siv-drivers ()
   '(
-    ;; Portable RFC 8452 AES-256-GCM-SIV matching `rt_aead_aes256_gcm_siv_hw` bit-for-bit.
-    (routine "rt_w1d_aes256_gcm_siv_sw" ((ctx ptr)) -> (i64)
-      (attrs noguard)
+    ;; Portable RFC 8452 AES-256-GCM-SIV worker (`noinline` so caller's post-return scrub covers all callee frames).
+    (routine "rt_w1d_aes256_gcm_siv_sw_inner" ((ctx ptr)) -> (i64)
+      (attrs noguard noinline)
       (let* ((kp i64 (load i64 ctx 0)) (np i64 (load i64 ctx 8))
              (ap i64 (load i64 ctx 16)) (alen i64 (load i64 ctx 24))
              (ip i64 (load i64 ctx 32)) (ilen i64 (load i64 ctx 40))
@@ -168,6 +168,13 @@
         (call-void "rt_w1d_aead_zero_buf" h 16)
         (call-void "rt_w1d_aead_zero_buf" ctr 16)
         (call-void "rt_w1d_aead_zero_buf" etag 16)
+        (ret ok)))
+
+    ;; Portable RFC 8452 AES-256-GCM-SIV entry: runs `rt_w1d_aes256_gcm_siv_sw_inner` and scrubs callee frames + regs.
+    (routine "rt_w1d_aes256_gcm_siv_sw" ((ctx ptr)) -> (i64)
+      (attrs noguard)
+      (let ((ok i64 (call "rt_w1d_aes256_gcm_siv_sw_inner" ctx)))
+        (call-void "rt_w1d_aes_scrub_stack")
         (ret ok)))
 
     ;; Dispatch AES-256-GCM-SIV to x86-64 HW leaf when AES-NI+PCLMULQDQ is available, else portable.
@@ -1322,10 +1329,9 @@
               (let ((ctx ptr (alloca 40)))
                 (store i64 ctx 0 kp) (store i64 ctx 8 bp) (store i64 ctx 16 op) (store i64 ctx 24 0) (store i64 ctx 32 0)
                 (call "rt_aead_aes128_ecb_hw" (ptr->i64 ctx)))
-              (let ((rk ptr (alloca 176)))
-                (call-void "rt_w1d_aes128_expand_sw" kp rk)
-                (call-void "rt_w1d_aes_enc_sw" rk 10 bp op)
-                (call-void "rt_w1d_aead_zero_buf" rk 176)))
+              (progn
+                (call-void "rt_w1d_aes_ecb_enc_sw_run" kp 10 bp op)
+                (call-void "rt_w1d_aes_scrub_stack")))
             (if (== kp (ptr->i64 kbuf)) (call-void "rt_w1d_aead_zero_buf" kbuf 16))
             (ret out)))))
 

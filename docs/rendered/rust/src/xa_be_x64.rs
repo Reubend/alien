@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 193 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 195 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -3908,6 +3908,41 @@ pub fn xa_be_x64_mir_inst(ins: Val, vmap: Val, vrep_m: Val, target: Val, all_cal
     xa_be_x64_mir_inst_op(ins, opstr, c0, vmap, vrep_m, target, all_caller_clobs, None)
 }
 
+/// Returns the x86-64 register clobber list for an `l.*` op with decoded constraint mask `con` (shared by MIR lowering and LSR).
+pub fn xa_be_x64_mir_l_clobbers_con(opstr: Val, c2: i64, con: i64, raw_args: Val, all_caller_clobs: Val) -> Val {
+    let ukind = (con & 7);
+    if ((c2 == 97) && (opstr == "l.alloc")) {
+        vec!["rax", "rcx"]
+    } else if (((c2 == 97) && (opstr == "l.alloc.fill")) ||
+        ((c2 == 115) && (opstr == "l.store.wb")) ||
+        ((c2 == 109) && (opstr == "l.memset"))) {
+        all_caller_clobs
+    } else if ((c2 == 105) && (opstr == "l.isa")) {
+        vec!["rax", "rcx", "rdx", "flags"]
+    } else if ((c2 == 99) && (opstr == "l.cpu.has") && (!al_truthy(&(xa_be_x64_cpu_has_flag_p(raw_args))))) {
+        vec!["rax", "rcx", "rdx"]
+    } else if ((ukind == 1) || (con == 16)) {
+        vec!["rax", "rdx"]
+    } else if ((ukind == 2) &&
+        pairp(tail(raw_args)) &&
+        (!(al_eq(xa_air_v_op_tag(head(tail(raw_args))), sym("imm-i"))))) {
+        vec!["rcx"]
+    } else if (ukind == 3) {
+        vec!["rax"]
+    } else if (ukind == 4) {
+        vec!["rdi", "rsi", "rdx", "rcx"]
+    } else if (ukind == 5) {
+        vec!["rax", "rcx", "r11", "rdi", "rsi", "rdx", "r10", "r8", "r9"]
+    } else {
+        None
+    }
+}
+
+/// Returns the x86-64 register clobber list for an `l.*` AIR-L instruction (delegates to `xa-be-x64-mir-l-clobbers-con`).
+pub fn xa_be_x64_mir_l_clobbers(opstr: Val, c2: i64, raw_args: Val, all_caller_clobs: Val) -> Val {
+    xa_be_x64_mir_l_clobbers_con(opstr, c2, xa_be_x64_mir_l_constraints(opstr, c2), raw_args, all_caller_clobs)
+}
+
 /// Lower an instruction using the opcode already decoded by the MIR block walk.
 // local
 fn xa_be_x64_mir_inst_op(ins: Val, opstr: Val, c0: Val, vmap: Val, vrep_m: Val, target: Val, all_caller_clobs: Val, nogc_fns: Val) -> Val {
@@ -3925,14 +3960,10 @@ fn xa_be_x64_mir_inst_op(ins: Val, opstr: Val, c0: Val, vmap: Val, vrep_m: Val, 
         let c2 = (if (opstr.len() > 2) { al_at(opstr, 2) } else { 0 });
         let alloc_p = ((c2 == 97) && ((opstr == "l.alloc") || (opstr == "l.alloc.fill")));
         let cold_alloc_p = (if al_truthy(&(alloc_p)) { (opstr == "l.alloc") } else { None });
-        let wb_p = ((c2 == 115) && (opstr == "l.store.wb"));
-        let memset_p = ((c2 == 109) && (opstr == "l.memset"));
         let flags = (if al_truthy(&(cold_alloc_p)) { 257 } else { (if al_truthy(&(alloc_p)) { 1 } else { 0 }) });
         let con = xa_be_x64_mir_l_constraints(opstr, c2);
         let ukind = (con & 7);
-        let clobbers = (if al_truthy(&(cold_alloc_p)) { vec!["rax", "rcx"] } else { (if (al_truthy(&(alloc_p)) || al_truthy(&(wb_p)) || al_truthy(&(memset_p))) { all_caller_clobs } else { (if ((c2 == 105) && (opstr == "l.isa")) { vec!["rax", "rcx", "rdx", "flags"] } else { (if ((c2 == 99) && (opstr == "l.cpu.has") && (!al_truthy(&(xa_be_x64_cpu_has_flag_p(raw_args))))) { vec!["rax", "rcx", "rdx"] } else { (if ((ukind == 1) || (con == 16)) { vec!["rax", "rdx"] } else { (if ((ukind == 2) &&
-            pairp(tail(raw_args)) &&
-            (!(al_eq(xa_air_v_op_tag(head(tail(raw_args))), sym("imm-i"))))) { vec!["rcx"] } else { (if (ukind == 3) { vec!["rax"] } else { (if (ukind == 4) { vec!["rdi", "rsi", "rdx", "rcx"] } else { (if (ukind == 5) { vec!["rax", "rcx", "r11", "rdi", "rsi", "rdx", "r10", "r8", "r9"] } else { None }) }) }) }) }) }) }) }) });
+        let clobbers = xa_be_x64_mir_l_clobbers_con(opstr, c2, con, raw_args, all_caller_clobs);
         let uses = if (ukind == 0) {
             if vrep_m.is_none() {
                 xa_be_x64_mir_add_uses_nofixed_int(raw_args, vmap, None)

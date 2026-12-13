@@ -471,11 +471,11 @@ fn xa_air_rt_w1d_siv_drivers() -> Val {
     vec![
         vec![
             sym("routine"),
-            "rt_w1d_aes256_gcm_siv_sw",
+            "rt_w1d_aes256_gcm_siv_sw_inner",
             vec![vec![sym("ctx"), sym("ptr")]],
             sym("->"),
             vec![sym("i64")],
-            vec![sym("attrs"), sym("noguard")],
+            vec![sym("attrs"), sym("noguard"), sym("noinline")],
             vec![
                 sym("let*"),
                 vec![
@@ -652,6 +652,20 @@ fn xa_air_rt_w1d_siv_drivers() -> Val {
                 vec![sym("call-void"), "rt_w1d_aead_zero_buf", sym("h"), 16],
                 vec![sym("call-void"), "rt_w1d_aead_zero_buf", sym("ctr"), 16],
                 vec![sym("call-void"), "rt_w1d_aead_zero_buf", sym("etag"), 16],
+                vec![sym("ret"), sym("ok")]
+            ]
+        ],
+        vec![
+            sym("routine"),
+            "rt_w1d_aes256_gcm_siv_sw",
+            vec![vec![sym("ctx"), sym("ptr")]],
+            sym("->"),
+            vec![sym("i64")],
+            vec![sym("attrs"), sym("noguard")],
+            vec![
+                sym("let"),
+                vec![vec![sym("ok"), sym("i64"), vec![sym("call"), "rt_w1d_aes256_gcm_siv_sw_inner", sym("ctx")]]],
+                vec![sym("call-void"), "rt_w1d_aes_scrub_stack"],
                 vec![sym("ret"), sym("ok")]
             ]
         ],
@@ -5656,11 +5670,9 @@ fn xa_air_rt_w1d_sslot_kdf() -> Val {
                                 vec![sym("call"), "rt_aead_aes128_ecb_hw", vec![sym("ptr->i64"), sym("ctx")]]
                             ],
                             vec![
-                                sym("let"),
-                                vec![vec![sym("rk"), sym("ptr"), vec![sym("alloca"), 176]]],
-                                vec![sym("call-void"), "rt_w1d_aes128_expand_sw", sym("kp"), sym("rk")],
-                                vec![sym("call-void"), "rt_w1d_aes_enc_sw", sym("rk"), 10, sym("bp"), sym("op")],
-                                vec![sym("call-void"), "rt_w1d_aead_zero_buf", sym("rk"), 176]
+                                sym("progn"),
+                                vec![sym("call-void"), "rt_w1d_aes_ecb_enc_sw_run", sym("kp"), 10, sym("bp"), sym("op")],
+                                vec![sym("call-void"), "rt_w1d_aes_scrub_stack"]
                             ]
                         ],
                         vec![

@@ -95,7 +95,7 @@ fun xcaCc(cc: String): String {
             return "g"
         }
         else -> {
-            return xcbCc(cc)
+            return cc
         }
     }
 }
@@ -1439,7 +1439,9 @@ fun xcaStepMem(c: XaiCfgMap, st: Any?, ins: Any?, idx: Long): Any? {
         }
         val loadP = xavStrStartsWithP(s, "ld")
         if (loadP != null) {
-            return xcaLd(c, st, idx, xcaRtKey(rt, vecP), b, ix, sc, disp, w, nth(1L, sh), xcbFresh(idx))
+            val jtlbl = if (op == "ldr-rx" && sc == 8L && ix >= 0L && !(rt == 31L)) xcbJtblLoadLbl(c, st, b, ix) else null
+            val (c2, st2, ctl, tgt) = xcaLd(c, st, idx, xcaRtKey(rt, vecP), b, ix, sc, disp, w, nth(1L, sh), xcbFresh(idx))
+            return listOf(c2, if (jtlbl == null) st2 else xcbMarkJtt(st2, rt, jtlbl), ctl, tgt)
         } else {
             return xcaSt(c, st, idx, b, ix, sc, disp, w, xcaStVal(st, rt, vecP))
         }
@@ -1593,7 +1595,13 @@ fun xcaStepAdr(c: XaiCfgMap, st: Any?, ins: Any?, idx: Long): Any? {
         val p = if (codeP != null) xctPub() else xctPtrAv("g:" + lbl.toString(), "obj")
         when {
             op == "adr-lbl" -> {
-                return listOf(c, xcaWz(st, r1, p, xcbFresh(idx)), 0L, null)
+                val st1 = xcaWz(st, r1, p, xcbFresh(idx))
+                return listOf(
+                    c,
+                    if (!(r1 == 31L) && (xcbFnHasJtblP(c, lbl)) != null) xcbMarkJtb(st1, r1, lbl) else st1,
+                    0L,
+                    null
+                )
             }
             op == "adr-lbl-add" -> {
                 return listOf(c, xcaWz(st, r1, xctAddsub(p, xctConst(nth(3L, ins)), null), xcbFresh(idx)), 0L, null)
@@ -2345,7 +2353,8 @@ fun xcaStepJmp(c: XaiCfgMap, st: Any?, ins: Any?, idx: Long): Any? {
                     )
                 }
                 else -> {
-                    val js = xcbJtblIdxs(c)
+                    val tlbl = xcbJttOf(st, nth(1L, ins))
+                    val js = if (tlbl == null || c["unkwr"] != null || c["store"].containsKey("g:" + tlbl)) null else xcbJtblIdxsFor(c, tlbl)
                     if (js == "bad" || js == null) {
                         return listOf(
                             xctViol(c, xcbWhere(c, idx) + ": indirect br without audited jump table (fail closed)"),
@@ -2393,6 +2402,18 @@ fun xcaStepOp(c: XaiCfgMap, st: Any?, ins: Any?, idx: Long): Any? {
     when {
         !symbolp(op) -> {
             return listOf(xctViol(c, xcbWhere(c, idx) + ": malformed AArch64 MIR instruction"), st, 3L, null)
+        }
+        op == "align32" -> {
+            if (idx == 0L && xavListLen(ins) == 1L) {
+                return listOf(c, st, 0L, null)
+            } else {
+                return listOf(
+                    xctViol(c, xcbWhere(c, idx) + ": invalid AArch64 align32 placement or arity (fail closed)"),
+                    st,
+                    3L,
+                    null
+                )
+            }
         }
         xcaNopP(op) -> {
             return listOf(c, st, 0L, null)
@@ -2534,10 +2555,10 @@ fun xcaStepOp(c: XaiCfgMap, st: Any?, ins: Any?, idx: Long): Any? {
     }
 }
 
-// Barriers, hints and labels: no data or control effect on the taint state.
+// Barriers, hints, entry alignment and labels: no data or control effect on the taint state.
 fun xcaNopP(op: Any?): Boolean {
     when (op) {
-        "lbl", "nop", "dmb-ish", "dmb-ishld", "dmb-oshld", "dmb-osh", "dsb-ish", "dsb-sy", "isb", "yield", "clrex" -> {
+        "lbl", "nop", "align32", "dmb-ish", "dmb-ishld", "dmb-oshld", "dmb-osh", "dsb-ish", "dsb-sy", "isb", "yield", "clrex" -> {
             return true
         }
         else -> {
@@ -2622,8 +2643,8 @@ fun xcaSimdOpP(op: Any?): Boolean {
 }
 
 // Entry register file: integer arguments in x0..x7 and FP arguments in v0..v7 (keys 32..39) according to AIR-L
-// parameter types (positional GPRs when ps is nil); x28 is TC, x27 is pinned heap, sp at offset 0, flags public,
-// "tcself" ([x28, #0] holds the TCB address, xcb-tc-self-av) and an empty "sbfree" set (xcb-rt-consume).
+// parameter types (positional GPRs when ps is nil); x28 is TC, x27 is pinned heap, sp at offset 0, caller-owned
+// NZCV flags start secret/undefined, "tcself" ([x28, #0] holds the TCB address) and an empty "sbfree" set.
 fun xcaEntryState(avs: List<Any?>, ps: Any?): Any? {
     val regs = xcaEntryPubLoop(0L, emptyMap())
     val regs2 = xcbBindTypedArgs(
@@ -2635,7 +2656,7 @@ fun xcaEntryState(avs: List<Any?>, ps: Any?): Any? {
     )
     return listOf(
         (((((regs2 + (27L to xctHpEntryAv())) + (28L to xcaTcAv())) + (31L to xctMk(null, 0L, 0L, null, null, null, 0L))) + ("tcself" to xcaTcAv())) + ("sbfree" to xcbSbfree0())),
-        listOf(null, null, null),
+        listOf(true, null, null),
         emptyMap(),
         emptyMap()
     )

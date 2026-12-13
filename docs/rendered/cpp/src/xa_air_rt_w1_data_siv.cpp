@@ -769,11 +769,11 @@ template <typename... Args> inline auto al_list(Args&&... xs) {  // same-typed e
   return sexp(
     sexp(
       al_sym("routine"),
-      "rt_w1d_aes256_gcm_siv_sw",
+      "rt_w1d_aes256_gcm_siv_sw_inner",
       sexp(sexp(al_sym("ctx"), al_sym("ptr"))),
       al_sym("->"),
       sexp(al_sym("i64")),
-      sexp(al_sym("attrs"), al_sym("noguard")),
+      sexp(al_sym("attrs"), al_sym("noguard"), al_sym("noinline")),
       sexp(
         al_sym("let*"),
         sexp(
@@ -1043,6 +1043,26 @@ template <typename... Args> inline auto al_list(Args&&... xs) {  // same-typed e
         sexp(al_sym("call-void"), "rt_w1d_aead_zero_buf", al_sym("h"), int64_t{16}),
         sexp(al_sym("call-void"), "rt_w1d_aead_zero_buf", al_sym("ctr"), int64_t{16}),
         sexp(al_sym("call-void"), "rt_w1d_aead_zero_buf", al_sym("etag"), int64_t{16}),
+        sexp(al_sym("ret"), al_sym("ok"))
+      )
+    ),
+    sexp(
+      al_sym("routine"),
+      "rt_w1d_aes256_gcm_siv_sw",
+      sexp(sexp(al_sym("ctx"), al_sym("ptr"))),
+      al_sym("->"),
+      sexp(al_sym("i64")),
+      sexp(al_sym("attrs"), al_sym("noguard")),
+      sexp(
+        al_sym("let"),
+        sexp(
+          sexp(
+            al_sym("ok"),
+            al_sym("i64"),
+            sexp(al_sym("call"), "rt_w1d_aes256_gcm_siv_sw_inner", al_sym("ctx"))
+          )
+        ),
+        sexp(al_sym("call-void"), "rt_w1d_aes_scrub_stack"),
         sexp(al_sym("ret"), al_sym("ok"))
       )
     ),
@@ -7975,18 +7995,16 @@ template <typename... Args> inline auto al_list(Args&&... xs) {  // same-typed e
                 sexp(al_sym("call"), "rt_aead_aes128_ecb_hw", sexp(al_sym("ptr->i64"), al_sym("ctx")))
               ),
               sexp(
-                al_sym("let"),
-                sexp(sexp(al_sym("rk"), al_sym("ptr"), sexp(al_sym("alloca"), int64_t{176}))),
-                sexp(al_sym("call-void"), "rt_w1d_aes128_expand_sw", al_sym("kp"), al_sym("rk")),
+                al_sym("progn"),
                 sexp(
                   al_sym("call-void"),
-                  "rt_w1d_aes_enc_sw",
-                  al_sym("rk"),
+                  "rt_w1d_aes_ecb_enc_sw_run",
+                  al_sym("kp"),
                   int64_t{10},
                   al_sym("bp"),
                   al_sym("op")
                 ),
-                sexp(al_sym("call-void"), "rt_w1d_aead_zero_buf", al_sym("rk"), int64_t{176})
+                sexp(al_sym("call-void"), "rt_w1d_aes_scrub_stack")
               )
             ),
             sexp(
