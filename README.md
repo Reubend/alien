@@ -1129,7 +1129,7 @@ It runs across **AlienOS**, native CLI/desktop hosts, **AlienTouch** shared UI, 
 - **Formally verified, fuzz-hardened & live zero-import Wasm32 browser:**
   - **850** public (**871** total) machine-checked Lean 4.36.0 security proofs with zero unproven gaps ([security proofs](lib/browser/verify_sec_theorems.lean))
   - **25.0M** differential fuzz trials across a **180-page** corpus plus **86** WPT, html5lib, Acid2, and layout-snapshot checks
-  - **1,683** adversarial security assertions
+  - **1,684** adversarial security assertions
   - **308.7 KiB** gz9 (`851.9 KiB` raw, **0** polymorphic runtime fns) cold boot for the [Live Retina Wasm32 Browser](https://alienlang.github.io/alien/browser/) (**73.7%** smaller than Full)
   - **268.9 KiB** gz9 dedicated 64 MiB image-decode sandbox
   - **100.9 KiB** gz9 Ultra-Slim Core profile ([demos](examples/alien_browser/README.md))
