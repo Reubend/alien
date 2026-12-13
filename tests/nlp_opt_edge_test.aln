@@ -293,12 +293,46 @@
                     ((r/Ok res) (f64< (absf (f64- (c/nlp-result-f res) 16.0)) 1.0e-4))))))))))
     (and ldl-ok ipm-ok)))
 
+;; Builds an n x n diagonal matrix with value val on the diagonal.
+(def- qp-diag ((v !f64-vec) (i i64) (n i64) (val f64)) -> f64-vec
+  (if (fx>= i n) v (qp-diag (put v (fx+ (fx* i n) i) val) (fx+ i 1) n val)))
+
+;; Verifies extreme-scale (1e200 / 1e-200) QPs across flat, CSR, and State engines never return false infeasible or skip rows.
+(def- qp-extreme-scale-ok? () -> bool
+  (let* ((h2 (f64-vec-from-list (list 1.0 0.0 0.0 1.0)))
+         (g0 (f64-vec-from-list (list 0.0 0.0)))
+         (g1 (f64-vec-from-list (list 1.0 0.0)))
+         (ok1 (match (qp/qp-solve h2 g0 (f64-vec-from-list (list 1.0e200 0.0)) (f64-vec-from-list (list 1.0e200)) 2 1 1 100)
+                ((r/Ok o) (and (fx= (at o 2) 0) (f64< (absf (f64- (f64-vec-ref (at o 0) 0) 1.0)) 1.0e-12)))
+                ((r/Err _) nil)))
+         (ok2 (match (qp/qp-solve h2 g0 (f64-vec-from-list (list 1.0e-200 0.0)) (f64-vec-from-list (list 1.0e-200)) 2 1 1 100)
+                ((r/Ok o) (and (fx= (at o 2) 0) (f64< (absf (f64- (f64-vec-ref (at o 0) 0) 1.0)) 1.0e-12)))
+                ((r/Err _) nil)))
+         (ok3 (r/err-p (qp/qp-solve h2 g0 (f64-vec-from-list (list 1.0e-200 0.0)) (f64-vec-from-list (list 1.0)) 2 1 1 100)))
+         (ok4 (match (qp/qp-solve h2 g1 (f64-vec-from-list (list 1.0e200 1.0e200)) (f64-vec-from-list (list 0.0)) 2 1 0 100)
+                ((r/Ok o) (and (fx= (at o 2) 0) (f64< (absf (f64+ (f64-vec-ref (at o 0) 0) 0.5)) 1.0e-12)
+                               (f64< (absf (f64- (f64-vec-ref (at o 0) 1) 0.5)) 1.0e-12)))
+                ((r/Err _) nil)))
+         (h8 (qp-eye (f64-vec-make 64 0.0) 0 8))
+         (cm8 (qp-diag (f64-vec-make 64 0.0) 0 8 1.0e200))
+         (ok5 (match (qp/qp-solve h8 (f64-vec-make 8 1.0) cm8 (f64-vec-make 8 0.0) 8 8 0 100)
+                ((r/Ok o) (and (fx= (at o 2) 0) (f64< (absf (f64-vec-ref (at o 0) 0)) 1.0e-12)))
+                ((r/Err _) nil)))
+         (h130 (qp-eye (f64-vec-make (fx* 130 130) 0.0) 0 130))
+         (cm130 (f64-vec-set (f64-vec-make 130 0.0) 0 1.0e200))
+         (ok6 (match (qp/qp-solve h130 (f64-vec-make 130 0.0) cm130 (f64-vec-from-list (list 1.0e200)) 130 1 1 100)
+                ((r/Ok o) (and (fx= (at o 2) 0) (f64< (absf (f64- (f64-vec-ref (at o 0) 0) 1.0)) 1.0e-12)))
+                ((r/Err _) nil)))
+         (htiny (f64-vec-from-list (list 1.0e-200 0.0 0.0 1.0e-200)))
+         (ok7 (r/err-p (qp/qp-solve htiny (f64-vec-from-list (list 1.0e200 0.0)) (f64-vec-from-list (list 1.0 0.0)) (f64-vec-from-list (list 0.0)) 2 1 1 100))))
+    (and ok1 ok2 ok3 ok4 ok5 ok6 ok7)))
+
 ;; Strict zero-capability corpus: any raise or missing marker is a failure.
 (def main () -> str
   (match (c/nlp-options 1.0e-8 40)
     ((r/Err e) e)
     ((r/Ok o)
      (let ((lim (c/nlp-default-limits)))
-       (if (and (cert-and-fd-regressions? lim) (qp-deep-stack-ok?) (ldl-and-ipm-deep-stack-ok?))
+       (if (and (cert-and-fd-regressions? lim) (qp-deep-stack-ok?) (qp-extreme-scale-ok?) (ldl-and-ipm-deep-stack-ok?))
          (fuzz 0 5381 lim o)
          "FAIL cert-and-fd-regressions")))))
