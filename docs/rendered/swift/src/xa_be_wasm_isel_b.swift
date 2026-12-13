@@ -1627,7 +1627,7 @@ func xaBeWasmMkFx(_ fn: Any?, _ dm: Any?, _ flm: Any?, _ rtP: Any?, _ mc: Any?) 
     let ilb = (scfg == nil ? nil : nth(4, scfg))
     let srm = xaBeWasmSlotResMapOpt(sl.0, across, rskip0, uses, blks, ilb, xaBeWasmO(mc, "compact"))
     let vpair = xaBeWasmVpairPlan(blks, nb, nth(1, al), valtbl, uses, srm, sl.0)
-    let mchk = xaBeWasmMchkPlan(blks, infos, nb, scfg, mc["nogc"], valtbl, vpair.0)
+    let mchk = xaBeWasmMchkPlan(blks, infos, nb, scfg, xaBeWasmMcNogrow(mc), valtbl, vpair.0)
     let useTlim8 = (!((xaBeWasmO(mc, "compact")) != nil) && !(rtP != nil) && ilb != nil && Int64(ilb.count) > 0)
     let k = sl.1
     let fnNm = xaAirFnName(fn)
@@ -1878,7 +1878,7 @@ func xaBeWasmEmitInsts(_ insts: Any?, _ i: Any?, _ n: Any?, _ bi: Any?, _ fx: An
             let acc1 = (cw != nil ? xaBeWasmPro(fx.merging(["framed": true]) { _, new in new }, mc, acc0) : acc0)
             let r = xaBeWasmLowerInst(ins, bi, i, fx, mc, acc1)
             let a0 = (cw != nil ? xaBeWasmEpi(fx.merging(["framed": true]) { _, new in new }, r.1, r.0) : r.0)
-            let a1 = ((fx["use-tlim8"] != nil && (xaBeWasmMayGrowP(ins, r.1["nogc"])) != nil) ? xaObjWasmLocalSet(fx["tlim8"], xaObjWasmGlobalGet(xaBeWasmGLim(8), a0)) : a0)
+            let a1 = ((fx["use-tlim8"] != nil && (xaBeWasmMayGrowP(ins, xaBeWasmMcNogrow(r.1))) != nil) ? xaObjWasmLocalSet(fx["tlim8"], xaObjWasmGlobalGet(xaBeWasmGLim(8), a0)) : a0)
             return xaBeWasmEmitInsts(insts, i + 1, n, bi, fx, r.1, a1)
         }
     }

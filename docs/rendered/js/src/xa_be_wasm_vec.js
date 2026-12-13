@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 164 fns, 0 structs | 2 effectful]
+// [Alien pure view (js) | 172 fns, 0 structs | 2 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -3942,5 +3942,134 @@ function xaBeWasmBuildRtChecked(td, lmod2, cmod, dataMap, bcloFlbls, bcloRefs0, 
   } else {
     return cons(r0, ok0);
   }
+}
+
+/** Return the inter-procedural no-memory-growth set from `mc`, defaulting to empty (conservative) in unit fixtures. */
+function xaBeWasmMcNogrow(mc) {
+  const g = (mc.get("nogrow") ?? null);
+  if ((g === null)) {
+    return new Map();
+  } else {
+    return g;
+  }
+}
+
+/** True for synthetic/external Wasm runtime helpers guaranteed neither to grow linear memory nor to resync `$memlim*`. */
+// local
+function xaBeWasmRtNogrowP(nm) {
+  return (
+    al_equal(nm, "rt_wasm_host_write") ||
+    (
+      al_equal(nm, "rt_wasm_host_read") ||
+      (
+        al_equal(nm, "rt_wasm_host_exit") ||
+        (
+          al_equal(nm, "rt_wasm_clock_ns") ||
+          (
+            al_equal(nm, "rt_wasm_wall_ns") ||
+            (
+              al_equal(nm, "rt_wasm_oob_trap") ||
+              (
+                al_equal(nm, "rt_wasm_stack_trap") ||
+                (
+                  al_equal(nm, "rt_w1d_vec_writable") ||
+                  (al_equal(nm, "rt_w1d_in_nursery") || al_equal(nm, "rt_w1d_hash_seed"))
+                )
+              )
+            )
+          )
+        )
+      )
+    )
+  );
+}
+
+/** Classify one direct call/tailcall for `xa-be-wasm-nogrow-set`, scanning known runtime bodies instead of trusting `nogc`. */
+// local
+function xaBeWasmGrowCall(nm, rtP, known, gr, cs) {
+  if ((!stringp(nm))) {
+    return cons(true, cs);
+  } else if ((!((known.get(nm) ?? null) === null))) {
+    return cons(gr, cons(nm, cs));
+  } else if ((al_truthy(rtP) && al_truthy(xaBeWasmRtNogrowP(nm)))) {
+    return cons(gr, cs);
+  } else {
+    return cons(true, cs);
+  }
+}
+
+/** Scan instructions `i..n-1` of a block for `xa-be-wasm-nogrow-set` (flagging `l.sys`, `l.store.wb`, `call.ext.raw`, GC). */
+// local
+function xaBeWasmGrowScanInsts(insts, i, n, known, gr, cs) {
+  if ((i >= n)) {
+    return cons(gr, cs);
+  } else {
+    const ins = xaAirVInstAt(insts, i);
+    const op = al_str(xaAirInstOp(ins));
+    const r = ((al_equal(op, "call") || al_equal(op, "call.u") || al_equal(op, "call.rt")) ? xaBeWasmGrowCall(xaAirVCalleeName(xaAirInstArgs(ins)), al_equal(op, "call.rt"), known, gr, cs) : ((al_equal(op, "l.sys") ||
+      al_equal(op, "l.store.wb") ||
+      al_equal(op, "call.ext.raw") ||
+      al_truthy(xaBeWasmSafepointP(ins, new Map()))) ? cons(true, cs) : cons(gr, cs)));
+    return xaBeWasmGrowScanInsts(insts, al_wrap((i + 1n)), n, known, head(r), tail(r));
+  }
+}
+
+/** Classify a terminator for `xa-be-wasm-nogrow-set`. */
+// local
+function xaBeWasmGrowScanTerm(tm, known, gr, cs) {
+  const op = ((tm === null) ? "" : al_str(xaAirTermOp(tm)));
+  if ((al_equal(op, "tailcall") || al_equal(op, "tailcall.u") || al_equal(op, "tailcall.rt"))) {
+    const r = xaBeWasmGrowCall(xaAirVCalleeName(xaAirTermArgs(tm)), al_equal(op, "tailcall.rt"), known, gr, cs);
+    return cons(al_or(head(r), () => al_bool((!(xaBeWasmRetguard(xaAirTermAttrs(tm)) === null)))), tail(r));
+  } else if ((al_equal(op, "jump") ||
+    al_equal(op, "br") ||
+    al_equal(op, "br.cond") ||
+    al_equal(op, "switch") ||
+    al_equal(op, "trap") ||
+    al_equal(op, "unreachable"))) {
+    return cons(gr, cs);
+  } else if ((al_equal(op, "ret") || al_equal(op, "ret.u"))) {
+    return cons((al_truthy(gr) ? gr : al_bool((!(xaBeWasmRetguard(xaAirTermAttrs(tm)) === null)))), cs);
+  } else {
+    return cons(true, cs);
+  }
+}
+
+/** Scan blocks `i..n-1` of one AIR function for `xa-be-wasm-nogrow-set`. */
+// local
+function xaBeWasmGrowScanBlks(blks, i, n, known, gr, cs) {
+  if ((i >= n)) {
+    return cons(gr, cs);
+  } else {
+    const b = xaAirVBlkAt(blks, i);
+    const insts = xaAirBlkInsts(b);
+    const r = xaBeWasmGrowScanInsts(insts, 0n, xaAirVNinsts(insts), known, gr, cs);
+    const tr = xaBeWasmGrowScanTerm(xaAirBlkTerm(b), known, head(r), tail(r));
+    return xaBeWasmGrowScanBlks(blks, al_wrap((i + 1n)), n, known, head(tr), tail(tr));
+  }
+}
+
+/** Scan every function for `xa-be-wasm-nogrow-set`, returning `(seed-grow-names . callee->callers)`. */
+// local
+function xaBeWasmGrowSummaries(fns, known, seeds, rev) {
+  if ((fns === null)) {
+    return cons(seeds, rev);
+  } else {
+    const f = head(fns);
+    const nm = xaAirFnName(f);
+    const blks = xaAirFnBlocks(f);
+    const r = xaBeWasmGrowScanBlks(blks, 0n, xaAirVNblks(blks), known, null, null);
+    return xaBeWasmGrowSummaries(tail(fns), known, (al_truthy(head(r)) ? cons(nm, seeds) : seeds), xaBeWasmGcAddCallers(tail(r), nm, rev));
+  }
+}
+
+/**
+ * Inter-procedural no-memory-growth set (strict subset of `nogc`): excludes functions that can grow linear memory
+ * (via GC, `l.sys`, `l.store.wb`/`rt_rem_slot`, `call.ext.raw`, or `rt_wasm_memory_grow`) so `$tlim8` and loop hoists stay sound.
+ */
+function xaBeWasmNogrowSet(fns) {
+  const known = xaBeWasmFnNameSet(fns, new Map());
+  const sm = xaBeWasmGrowSummaries(fns, known, null, new Map());
+  return xaBeWasmGcComplement(fns, xaBeWasmGcClose(head(sm), tail(sm), new Map()), new Map());
 }
 

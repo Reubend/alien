@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 164 fns, 0 structs | 2 effectful]
+// [Alien pure view (rust) | 172 fns, 0 structs | 2 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -4013,5 +4013,136 @@ pub fn xa_be_wasm_build_rt_checked(td: Val, lmod2: Val, cmod: Val, data_map: Val
     } else {
         cons(r0, ok0)
     }
+}
+
+/// Return the inter-procedural no-memory-growth set from `mc`, defaulting to empty (conservative) in unit fixtures.
+pub fn xa_be_wasm_mc_nogrow(mc: Val) -> Val {
+    let g = mc.get("nogrow");
+    if g.is_none() {
+        HashMap::new()
+    } else {
+        g
+    }
+}
+
+/// True for synthetic/external Wasm runtime helpers guaranteed neither to grow linear memory nor to resync `$memlim*`.
+// local
+fn xa_be_wasm_rt_nogrow_p(nm: Val) -> Val {
+    (
+        (nm == "rt_wasm_host_write") ||
+        (
+            (nm == "rt_wasm_host_read") ||
+            (
+                (nm == "rt_wasm_host_exit") ||
+                (
+                    (nm == "rt_wasm_clock_ns") ||
+                    (
+                        (nm == "rt_wasm_wall_ns") ||
+                        (
+                            (nm == "rt_wasm_oob_trap") ||
+                            (
+                                (nm == "rt_wasm_stack_trap") ||
+                                ((nm == "rt_w1d_vec_writable") || ((nm == "rt_w1d_in_nursery") || (nm == "rt_w1d_hash_seed")))
+                            )
+                        )
+                    )
+                )
+            )
+        )
+    )
+}
+
+/// Classify one direct call/tailcall for `xa-be-wasm-nogrow-set`, scanning known runtime bodies instead of trusting `nogc`.
+// local
+fn xa_be_wasm_grow_call(nm: Val, rt_p: Val, known: Val, gr: Val, cs: Val) -> Val {
+    if (!stringp(nm)) {
+        cons(true, cs)
+    } else if (!known.get(nm).is_none()) {
+        cons(gr, cons(nm, cs))
+    } else if (al_truthy(&(rt_p)) && al_truthy(&(xa_be_wasm_rt_nogrow_p(nm)))) {
+        cons(gr, cs)
+    } else {
+        cons(true, cs)
+    }
+}
+
+/// Scan instructions `i..n-1` of a block for `xa-be-wasm-nogrow-set` (flagging `l.sys`, `l.store.wb`, `call.ext.raw`, GC).
+// local
+fn xa_be_wasm_grow_scan_insts(insts: Val, i: Val, n: Val, known: Val, gr: Val, cs: Val) -> Val {
+    if (i >= n) {
+        cons(gr, cs)
+    } else {
+        let ins = xa_air_v_inst_at(insts, i);
+        let op = xa_air_inst_op(ins).to_string();
+        let r = (if ((op == "call") || (op == "call.u") || (op == "call.rt")) { xa_be_wasm_grow_call(xa_air_v_callee_name(xa_air_inst_args(ins)), (op == "call.rt"), known, gr, cs) } else { (if ((op == "l.sys") ||
+            (op == "l.store.wb") ||
+            (op == "call.ext.raw") ||
+            al_truthy(&(xa_be_wasm_safepoint_p(ins, HashMap::new())))) { cons(true, cs) } else { cons(gr, cs) }) });
+        xa_be_wasm_grow_scan_insts(insts, al_wrap((i + 1)), n, known, head(r), tail(r))
+    }
+}
+
+/// Classify a terminator for `xa-be-wasm-nogrow-set`.
+// local
+fn xa_be_wasm_grow_scan_term(tm: Val, known: Val, gr: Val, cs: Val) -> Val {
+    let op = (if tm.is_none() { "" } else { xa_air_term_op(tm).to_string() });
+    if ((op == "tailcall") || (op == "tailcall.u") || (op == "tailcall.rt")) {
+        let r = xa_be_wasm_grow_call(xa_air_v_callee_name(xa_air_term_args(tm)), (op == "tailcall.rt"), known, gr, cs);
+        cons(al_or(head(r), || (!xa_be_wasm_retguard(xa_air_term_attrs(tm)).is_none())), tail(r))
+    } else if ((op == "jump") ||
+        (op == "br") ||
+        (op == "br.cond") ||
+        (op == "switch") ||
+        (op == "trap") ||
+        (op == "unreachable")) {
+        cons(gr, cs)
+    } else if ((op == "ret") || (op == "ret.u")) {
+        cons(
+            (if al_truthy(&(gr)) { gr } else { (!xa_be_wasm_retguard(xa_air_term_attrs(tm)).is_none()) }),
+            cs
+        )
+    } else {
+        cons(true, cs)
+    }
+}
+
+/// Scan blocks `i..n-1` of one AIR function for `xa-be-wasm-nogrow-set`.
+// local
+fn xa_be_wasm_grow_scan_blks(blks: Val, i: Val, n: Val, known: Val, gr: Val, cs: Val) -> Val {
+    if (i >= n) {
+        cons(gr, cs)
+    } else {
+        let b = xa_air_v_blk_at(blks, i);
+        let insts = xa_air_blk_insts(b);
+        let r = xa_be_wasm_grow_scan_insts(insts, 0, xa_air_v_ninsts(insts), known, gr, cs);
+        let tr = xa_be_wasm_grow_scan_term(xa_air_blk_term(b), known, head(r), tail(r));
+        xa_be_wasm_grow_scan_blks(blks, al_wrap((i + 1)), n, known, head(tr), tail(tr))
+    }
+}
+
+/// Scan every function for `xa-be-wasm-nogrow-set`, returning `(seed-grow-names . callee->callers)`.
+// local
+fn xa_be_wasm_grow_summaries(fns: Val, known: Val, seeds: Val, rev: Val) -> Val {
+    if fns.is_none() {
+        cons(seeds, rev)
+    } else {
+        let f = head(fns);
+        let nm = xa_air_fn_name(f);
+        let blks = xa_air_fn_blocks(f);
+        let r = xa_be_wasm_grow_scan_blks(blks, 0, xa_air_v_nblks(blks), known, None, None);
+        xa_be_wasm_grow_summaries(tail(fns), known, (if al_truthy(&(head(r))) { cons(nm, seeds) } else { seeds }), xa_be_wasm_gc_add_callers(tail(r), nm, rev))
+    }
+}
+
+/// Inter-procedural no-memory-growth set (strict subset of `nogc`): excludes functions that can grow linear memory
+/// (via GC, `l.sys`, `l.store.wb`/`rt_rem_slot`, `call.ext.raw`, or `rt_wasm_memory_grow`) so `$tlim8` and loop hoists stay sound.
+pub fn xa_be_wasm_nogrow_set(fns: Val) -> Val {
+    let known = xa_be_wasm_fn_name_set(fns, HashMap::new());
+    let sm = xa_be_wasm_grow_summaries(fns, known, None, HashMap::new());
+    xa_be_wasm_gc_complement(
+        fns,
+        xa_be_wasm_gc_close(head(sm), tail(sm), HashMap::new()),
+        HashMap::new()
+    )
 }
 

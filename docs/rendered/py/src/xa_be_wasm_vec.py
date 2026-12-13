@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 164 fns, 0 structs | 2 effectful]
+# [Alien pure view (python) | 172 fns, 0 structs | 2 effectful]
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
     __slots__ = ("name",)
@@ -3707,4 +3707,123 @@ def xa_be_wasm_build_rt_checked(td, lmod2, cmod, data_map, bclo_flbls, bclo_refs
         )
     else:
         return cons(r0, ok0)
+
+# Return the inter-procedural no-memory-growth set from `mc`, defaulting to empty (conservative) in unit fixtures.
+def xa_be_wasm_mc_nogrow(mc):
+    g = mc.get("nogrow")
+    if (g is None):
+        return {}
+    else:
+        return g
+
+# True for synthetic/external Wasm runtime helpers guaranteed neither to grow linear memory nor to resync `$memlim*`.
+# local
+def xa_be_wasm_rt_nogrow_p(nm):
+    return (
+        al_equal(nm, "rt_wasm_host_write") or
+        (
+            al_equal(nm, "rt_wasm_host_read") or
+            (
+                al_equal(nm, "rt_wasm_host_exit") or
+                (
+                    al_equal(nm, "rt_wasm_clock_ns") or
+                    (
+                        al_equal(nm, "rt_wasm_wall_ns") or
+                        (
+                            al_equal(nm, "rt_wasm_oob_trap") or
+                            (
+                                al_equal(nm, "rt_wasm_stack_trap") or
+                                (
+                                    al_equal(nm, "rt_w1d_vec_writable") or
+                                    (al_equal(nm, "rt_w1d_in_nursery") or al_equal(nm, "rt_w1d_hash_seed"))
+                                )
+                            )
+                        )
+                    )
+                )
+            )
+        )
+    )
+
+# Classify one direct call/tailcall for `xa-be-wasm-nogrow-set`, scanning known runtime bodies instead of trusting `nogc`.
+# local
+def xa_be_wasm_grow_call(nm, rt_p, known, gr, cs):
+    if (not stringp(nm)):
+        return cons(True, cs)
+    elif (not (known.get(nm) is None)):
+        return cons(gr, cons(nm, cs))
+    elif (al_truthy(rt_p) and al_truthy(xa_be_wasm_rt_nogrow_p(nm))):
+        return cons(gr, cs)
+    else:
+        return cons(True, cs)
+
+# Scan instructions `i..n-1` of a block for `xa-be-wasm-nogrow-set` (flagging `l.sys`, `l.store.wb`, `call.ext.raw`, GC).
+# local
+def xa_be_wasm_grow_scan_insts(insts, i, n, known, gr, cs):
+    if (i >= n):
+        return cons(gr, cs)
+    else:
+        ins = xa_air_v_inst_at(insts, i)
+        op = str(xa_air_inst_op(ins))
+        r = (xa_be_wasm_grow_call(xa_air_v_callee_name(xa_air_inst_args(ins)), al_equal(op, "call.rt"), known, gr, cs) if (al_equal(op, "call") or al_equal(op, "call.u") or al_equal(op, "call.rt")) else (cons(True, cs) if (al_equal(op, "l.sys") or
+            al_equal(op, "l.store.wb") or
+            al_equal(op, "call.ext.raw") or
+            al_truthy(xa_be_wasm_safepoint_p(ins, {}))) else cons(gr, cs)))
+        return xa_be_wasm_grow_scan_insts(insts, al_wrap((i + 1)), n, known, head(r), tail(r))
+
+# Classify a terminator for `xa-be-wasm-nogrow-set`.
+# local
+def xa_be_wasm_grow_scan_term(tm, known, gr, cs):
+    op = ("" if (tm is None) else str(xa_air_term_op(tm)))
+    if (al_equal(op, "tailcall") or al_equal(op, "tailcall.u") or al_equal(op, "tailcall.rt")):
+        r = xa_be_wasm_grow_call(xa_air_v_callee_name(xa_air_term_args(tm)), al_equal(op, "tailcall.rt"), known, gr, cs)
+        return cons(
+            al_or(head(r), lambda: al_bool((not (xa_be_wasm_retguard(xa_air_term_attrs(tm)) is None)))),
+            tail(r)
+        )
+    elif (al_equal(op, "jump") or
+        al_equal(op, "br") or
+        al_equal(op, "br.cond") or
+        al_equal(op, "switch") or
+        al_equal(op, "trap") or
+        al_equal(op, "unreachable")):
+        return cons(gr, cs)
+    elif (al_equal(op, "ret") or al_equal(op, "ret.u")):
+        return cons(
+            (gr if al_truthy(gr) else al_bool((not (xa_be_wasm_retguard(xa_air_term_attrs(tm)) is None)))),
+            cs
+        )
+    else:
+        return cons(True, cs)
+
+# Scan blocks `i..n-1` of one AIR function for `xa-be-wasm-nogrow-set`.
+# local
+def xa_be_wasm_grow_scan_blks(blks, i, n, known, gr, cs):
+    if (i >= n):
+        return cons(gr, cs)
+    else:
+        b = xa_air_v_blk_at(blks, i)
+        insts = xa_air_blk_insts(b)
+        r = xa_be_wasm_grow_scan_insts(insts, 0, xa_air_v_ninsts(insts), known, gr, cs)
+        tr = xa_be_wasm_grow_scan_term(xa_air_blk_term(b), known, head(r), tail(r))
+        return xa_be_wasm_grow_scan_blks(blks, al_wrap((i + 1)), n, known, head(tr), tail(tr))
+
+# Scan every function for `xa-be-wasm-nogrow-set`, returning `(seed-grow-names . callee->callers)`.
+# local
+def xa_be_wasm_grow_summaries(fns, known, seeds, rev):
+    if (fns is None):
+        return cons(seeds, rev)
+    else:
+        f = head(fns)
+        nm = xa_air_fn_name(f)
+        blks = xa_air_fn_blocks(f)
+        r = xa_be_wasm_grow_scan_blks(blks, 0, xa_air_v_nblks(blks), known, None, None)
+        return xa_be_wasm_grow_summaries(tail(fns), known, (cons(nm, seeds) if al_truthy(head(r)) else seeds), xa_be_wasm_gc_add_callers(tail(r), nm, rev))
+
+# Inter-procedural no-memory-growth set (strict subset of `nogc`): excludes functions that can grow linear memory
+# (via GC, `l.sys`, `l.store.wb`/`rt_rem_slot`, `call.ext.raw`, or `rt_wasm_memory_grow`) so `$tlim8` and loop hoists stay sound.
+def xa_be_wasm_nogrow_set(fns):
+    known = xa_be_wasm_fn_name_set(fns, {})
+    sm = xa_be_wasm_grow_summaries(fns, known, None, {})
+    return xa_be_wasm_gc_complement(fns, xa_be_wasm_gc_close(head(sm), tail(sm), {}), {})
 

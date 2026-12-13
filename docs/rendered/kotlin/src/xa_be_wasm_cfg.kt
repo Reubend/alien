@@ -1822,7 +1822,9 @@ private fun xaBeWasmLhScanInsts(insts: Any?, ii: Any?, n: Any?, ng: Any?, defs: 
         if ((xaBeWasmSafepointP(ins, ng)) != null || (xaBeWasmMayGrowP(ins, ng)) != null) {
             return listOf(null, defs, hasSt, hasTrap)
         } else {
+            val callP = (op == "call" || op == "call.u" || op == "call.rt")
             val st2 = (hasSt != null ||
+                callP != null ||
                 op == "l.store" ||
                 op == "l.store.rel" ||
                 op == "l.store.sc" ||
@@ -1837,7 +1839,12 @@ private fun xaBeWasmLhScanInsts(insts: Any?, ii: Any?, n: Any?, ng: Any?, defs: 
                 op == "l.xadd" ||
                 op == "l.hp.set" ||
                 op == "l.hl.set")
-            val tr2 = (hasTrap != null || op == "l.sdiv" || op == "l.srem" || op == "l.udiv" || op == "l.urem")
+            val tr2 = (hasTrap != null ||
+                callP != null ||
+                op == "l.sdiv" ||
+                op == "l.srem" ||
+                op == "l.udiv" ||
+                op == "l.urem")
             val defs2 = xaBeWasmLhAddParams(xaAirInstDsts(ins), defs)
             return xaBeWasmLhScanInsts(insts, ii + 1L, n, ng, defs2, st2, tr2)
         }
@@ -2705,35 +2712,25 @@ private fun xaBeWasmLhoistEmitOne(ent: Any?, fx_2: Any?, mc: Any?, acc: Any?): A
     val hi = nth(7L, ent)
     val leP = nth(8L, ent)
     val span = hi - lo
-    val isImm = xaAirVOpTag(limOp) == "imm-i"
+    val tb = fx_2["tb"]
     val r0 = xaBeWasmOp(ivOp, 126L, null, fx_2, mc, acc)
     val r1 = xaBeWasmOp(limOp, 126L, null, fx_2, r0.second, r0.first)
-    val a1 = run {
-        val __th_1 = r1.first
-        val __th_2 = xaObjWasmOp(if (leP != null) 87L else 83L, __th_1)
-        xaObjWasmIf(64L, __th_2)
-    }
-    val r2 = xaBeWasmOp(ivOp, 126L, null, fx_2, r1.second, a1)
+    val a1 = xaObjWasmIf(64L, xaObjWasmOp(if (leP != null) 87L else 83L, r1.first))
+    val rmx = xaBeWasmLhoistPushIvmax(ivOp, limOp, step, leP, fx_2, r1.second, a1)
+    val amx = xaObjWasmLocalTee(tb, rmx.first)
+    val r2 = xaBeWasmOp(ivOp, 126L, null, fx_2, rmx.second, amx)
     val a2 = run {
         val __th_1 = r2.first
-        val __th_2 = xaObjWasmI64Const(-34359738368L, __th_1)
-        val __th_3 = xaObjWasmOp(83L, __th_2)
-        xaBeWasmOobBr(__th_3)
+        val __th_2 = xaObjWasmOp(125L, __th_1)
+        val __th_3 = xaObjWasmI64Const(34359738368L, __th_2)
+        val __th_4 = xaObjWasmOp(86L, __th_3)
+        val __th_5 = xaBeWasmOobBr(__th_4)
+        val __th_6 = xaObjWasmLocalGet(tb, __th_5)
+        val __th_7 = xaObjWasmI64Const(9223372036854775807L - step, __th_6)
+        val __th_8 = xaObjWasmOp(85L, __th_7)
+        xaBeWasmOobBr(__th_8)
     }
-    val r3 = run {
-        if (isImm != null) {
-            Pair(a2, r2.second)
-        } else {
-            val rl = xaBeWasmOp(limOp, 126L, null, fx_2, r2.second, a2)
-            Pair(run {
-                val __th_1 = rl.first
-                val __th_2 = xaObjWasmI64Const(34359738368L, __th_1)
-                val __th_3 = xaObjWasmOp(85L, __th_2)
-                xaBeWasmOobBr(__th_3)
-            }, rl.second)
-        }
-    }
-    val r4a = xaBeWasmOp(baseOp, 126L, null, fx_2, r3.second, r3.first)
+    val r4a = xaBeWasmOp(baseOp, 126L, null, fx_2, r2.second, a2)
     val r4b = xaBeWasmOp(ivOp, 126L, null, fx_2, r4a.second, r4a.first)
     val a4 = run {
         val __th_1 = xaBeWasmLhoistScale(sc, sh, r4b.first)
@@ -2744,30 +2741,16 @@ private fun xaBeWasmLhoistEmitOne(ent: Any?, fx_2: Any?, mc: Any?, acc: Any?): A
         xaBeWasmOobBr(__th_5)
     }
     val r5 = xaBeWasmOp(baseOp, 126L, null, fx_2, r4b.second, a4)
-    if (isImm != null && step == 1L && sh == 0L) {
-        val lv = xaAirVOpArg1(limOp)
-        val hiOff = ((if (leP != null) lv else lv - 1L) * sc) + (lo - 4096L)
-        return Pair(run {
-            val __th_1 = r5.first
-            val __th_2 = xaObjWasmI64Const(hiOff, __th_1)
-            val __th_3 = xaObjWasmOp(124L, __th_2)
-            val __th_4 = xaBeWasmChkLimitFx(span, fx_2, __th_3)
-            val __th_5 = xaBeWasmOobBr(__th_4)
-            xaObjWasmEnd(__th_5)
-        }, r5.second)
-    } else {
-        val r6 = xaBeWasmLhoistPushIvmax(ivOp, limOp, step, leP, fx_2, r5.second, r5.first)
-        val a6b = xaBeWasmLhoistScale(sc, sh, r6.first)
-        return Pair(run {
-            val __th_1 = a6b
-            val __th_2 = xaObjWasmOp(124L, __th_1)
-            val __th_3 = xaObjWasmI64Const(lo - 4096L, __th_2)
-            val __th_4 = xaObjWasmOp(124L, __th_3)
-            val __th_5 = xaBeWasmChkLimitFx(span, fx_2, __th_4)
-            val __th_6 = xaBeWasmOobBr(__th_5)
-            xaObjWasmEnd(__th_6)
-        }, r6.second)
+    val a6 = run {
+        val __th_1 = xaBeWasmLhoistScale(sc, sh, xaObjWasmLocalGet(tb, r5.first))
+        val __th_2 = xaObjWasmOp(124L, __th_1)
+        val __th_3 = xaObjWasmI64Const(lo - 4096L, __th_2)
+        val __th_4 = xaObjWasmOp(124L, __th_3)
+        val __th_5 = xaBeWasmChkLimitFx(span, fx_2, __th_4)
+        val __th_6 = xaBeWasmOobBr(__th_5)
+        xaObjWasmEnd(__th_6)
     }
+    return Pair(a6, r5.second)
 }
 
 // Emit all hoisted pre-loop bounds checks in `hlst` before entering `loop`.

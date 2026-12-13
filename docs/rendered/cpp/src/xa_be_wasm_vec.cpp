@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 164 fns, 0 structs | 2 effectful]
+// [Alien pure view (cpp) | 172 fns, 0 structs | 2 effectful]
 
 #include <any>
 #include <cstddef>
@@ -5299,5 +5299,177 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
   } else {
     return al_cons(r0, ok0);
   }
+}
+
+/// Return the inter-procedural no-memory-growth set from `mc`, defaulting to empty (conservative) in unit fixtures.
+[[nodiscard]] AlVal xa_be_wasm_mc_nogrow(auto mc) {
+  const auto g = al_get(mc, "nogrow");
+  if (al_is_null(g)) {
+    return AlMap{};
+  } else {
+    return g;
+  }
+}
+
+/// True for synthetic/external Wasm runtime helpers guaranteed neither to grow linear memory nor to resync `$memlim*`.
+// local
+[[nodiscard]] AlVal xa_be_wasm_rt_nogrow_p(auto nm) {
+  return (al_equal(nm, "rt_wasm_host_write") ||
+    al_equal(nm, "rt_wasm_host_read") ||
+    al_equal(nm, "rt_wasm_host_exit") ||
+    al_equal(nm, "rt_wasm_clock_ns") ||
+    al_equal(nm, "rt_wasm_wall_ns") ||
+    al_equal(nm, "rt_wasm_oob_trap") ||
+    al_equal(nm, "rt_wasm_stack_trap") ||
+    al_equal(nm, "rt_w1d_vec_writable") ||
+    al_equal(nm, "rt_w1d_in_nursery") ||
+    al_equal(nm, "rt_w1d_hash_seed"));
+}
+
+/// Classify one direct call/tailcall for `xa-be-wasm-nogrow-set`, scanning known runtime bodies instead of trusting `nogc`.
+// local
+[[nodiscard]] AlVal xa_be_wasm_grow_call(auto nm, auto rt_p, auto known, auto gr, auto cs) {
+  if (!al_is_str(nm)) {
+    return al_cons(true, cs);
+  } else if (!(al_is_null(al_get(known, nm)))) {
+    return al_cons(gr, al_cons(nm, cs));
+  } else if (al_truthy(rt_p) && al_truthy(xa_be_wasm_rt_nogrow_p(nm))) {
+    return al_cons(gr, cs);
+  } else {
+    return al_cons(true, cs);
+  }
+}
+
+/// Scan instructions `i..n-1` of a block for `xa-be-wasm-nogrow-set` (flagging `l.sys`, `l.store.wb`, `call.ext.raw`, GC).
+// local
+[[nodiscard]] AlVal xa_be_wasm_grow_scan_insts(auto insts, auto i, auto n, auto known, auto gr, auto cs) {
+  if (i >= n) {
+    return al_cons(gr, cs);
+  } else {
+    const auto ins = xa_air_v_inst_at(insts, i);
+    const auto op = al_str(xa_air_inst_op(ins));
+    const auto r = [&]() -> AlVal {
+      if (al_equal(op, "call") || al_equal(op, "call.u") || al_equal(op, "call.rt")) {
+        return xa_be_wasm_grow_call(
+          xa_air_v_callee_name(xa_air_inst_args(ins)),
+          al_equal(op, "call.rt"),
+          known,
+          gr,
+          cs
+        );
+      } else if (al_equal(op, "l.sys") ||
+        al_equal(op, "l.store.wb") ||
+        al_equal(op, "call.ext.raw") ||
+        al_truthy(xa_be_wasm_safepoint_p(ins, AlMap{}))) {
+        return al_cons(true, cs);
+      } else {
+        return al_cons(gr, cs);
+      }
+    }();
+    return xa_be_wasm_grow_scan_insts(
+      insts,
+      al_fx_add(i, int64_t{1}),
+      n,
+      known,
+      al_head(r),
+      al_tail(r)
+    );
+  }
+}
+
+/// Classify a terminator for `xa-be-wasm-nogrow-set`.
+// local
+[[nodiscard]] AlVal xa_be_wasm_grow_scan_term(auto tm, auto known, auto gr, auto cs) {
+  const auto op = al_if(al_is_null(tm), [&]() { return ""; }, [&]() { return al_str(xa_air_term_op(tm)); });
+  if (al_equal(op, "tailcall") || al_equal(op, "tailcall.u") || al_equal(op, "tailcall.rt")) {
+    const auto r = xa_be_wasm_grow_call(
+      xa_air_v_callee_name(xa_air_term_args(tm)),
+      al_equal(op, "tailcall.rt"),
+      known,
+      gr,
+      cs
+    );
+    return al_cons(al_or(
+      al_head(r),
+      [&]() -> AlVal {
+        return (!al_is_null(xa_be_wasm_retguard(xa_air_term_attrs(tm))));
+      }
+    ), al_tail(r));
+  } else if (al_equal(op, "jump") ||
+    al_equal(op, "br") ||
+    al_equal(op, "br.cond") ||
+    al_equal(op, "switch") ||
+    al_equal(op, "trap") ||
+    al_equal(op, "unreachable")) {
+    return al_cons(gr, cs);
+  } else if (al_equal(op, "ret") || al_equal(op, "ret.u")) {
+    return al_cons(al_or(
+      gr,
+      [&]() -> AlVal {
+        return (!al_is_null(xa_be_wasm_retguard(xa_air_term_attrs(tm))));
+      }
+    ), cs);
+  } else {
+    return al_cons(true, cs);
+  }
+}
+
+/// Scan blocks `i..n-1` of one AIR function for `xa-be-wasm-nogrow-set`.
+// local
+[[nodiscard]] AlVal xa_be_wasm_grow_scan_blks(auto blks, auto i, auto n, auto known, auto gr, auto cs) {
+  if (i >= n) {
+    return al_cons(gr, cs);
+  } else {
+    const auto b = xa_air_v_blk_at(blks, i);
+    const auto insts = xa_air_blk_insts(b);
+    const auto r = xa_be_wasm_grow_scan_insts(insts, int64_t{0}, xa_air_v_ninsts(insts), known, gr, cs);
+    const auto tr = xa_be_wasm_grow_scan_term(xa_air_blk_term(b), known, al_head(r), al_tail(r));
+    return xa_be_wasm_grow_scan_blks(
+      blks,
+      al_fx_add(i, int64_t{1}),
+      n,
+      known,
+      al_head(tr),
+      al_tail(tr)
+    );
+  }
+}
+
+/// Scan every function for `xa-be-wasm-nogrow-set`, returning `(seed-grow-names . callee->callers)`.
+// local
+[[nodiscard]] AlVal xa_be_wasm_grow_summaries(auto fns, auto known, auto seeds, auto rev) {
+  if (al_is_null(fns)) {
+    return al_cons(seeds, rev);
+  } else {
+    const auto f = al_head(fns);
+    const auto nm = xa_air_fn_name(f);
+    const auto blks = xa_air_fn_blocks(f);
+    const auto r = xa_be_wasm_grow_scan_blks(
+      blks,
+      int64_t{0},
+      xa_air_v_nblks(blks),
+      known,
+      nullptr,
+      nullptr
+    );
+    return xa_be_wasm_grow_summaries(
+      al_tail(fns),
+      known,
+      al_if(al_truthy(al_head(r)), [&]() { return al_cons(nm, seeds); }, [&]() { return seeds; }),
+      xa_be_wasm_gc_add_callers(al_tail(r), nm, rev)
+    );
+  }
+}
+
+/// Inter-procedural no-memory-growth set (strict subset of `nogc`): excludes functions that can grow linear memory
+/// (via GC, `l.sys`, `l.store.wb`/`rt_rem_slot`, `call.ext.raw`, or `rt_wasm_memory_grow`) so `$tlim8` and loop hoists stay sound.
+[[nodiscard]] AlVal xa_be_wasm_nogrow_set(auto fns) {
+  const auto known = xa_be_wasm_fn_name_set(fns, AlMap{});
+  const auto sm = xa_be_wasm_grow_summaries(fns, known, nullptr, AlMap{});
+  return xa_be_wasm_gc_complement(
+    fns,
+    xa_be_wasm_gc_close(al_head(sm), al_tail(sm), AlMap{}),
+    AlMap{}
+  );
 }
 

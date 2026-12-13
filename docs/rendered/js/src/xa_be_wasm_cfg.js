@@ -1691,32 +1691,38 @@ function xaBeWasmLhScanInsts(insts, ii, n, ng, defs, hasSt, hasTrap) {
     if ((al_truthy(xaBeWasmSafepointP(ins, ng)) || al_truthy(xaBeWasmMayGrowP(ins, ng)))) {
       return [null, defs, hasSt, hasTrap];
     } else {
+      const callP = (al_equal(op, "call") || (al_equal(op, "call.u") || al_equal(op, "call.rt")));
       const st2 = (
         al_truthy(hasSt)
           ? hasSt
           : (
-            al_equal(op, "l.store") ||
-            (
-              al_equal(op, "l.store.rel") ||
-              (
-                al_equal(op, "l.store.sc") ||
+            al_truthy(callP)
+              ? callP
+              : (
+                al_equal(op, "l.store") ||
                 (
-                  al_equal(op, "l.store.vol") ||
+                  al_equal(op, "l.store.rel") ||
                   (
-                    al_equal(op, "l.storex") ||
+                    al_equal(op, "l.store.sc") ||
                     (
-                      al_equal(op, "v.store") ||
+                      al_equal(op, "l.store.vol") ||
                       (
-                        al_equal(op, "l.tc.store") ||
+                        al_equal(op, "l.storex") ||
                         (
-                          al_equal(op, "l.memcpy") ||
+                          al_equal(op, "v.store") ||
                           (
-                            al_equal(op, "l.memset") ||
+                            al_equal(op, "l.tc.store") ||
                             (
-                              al_equal(op, "l.cas") ||
+                              al_equal(op, "l.memcpy") ||
                               (
-                                al_equal(op, "l.xchg") ||
-                                (al_equal(op, "l.xadd") || (al_equal(op, "l.hp.set") || al_equal(op, "l.hl.set")))
+                                al_equal(op, "l.memset") ||
+                                (
+                                  al_equal(op, "l.cas") ||
+                                  (
+                                    al_equal(op, "l.xchg") ||
+                                    (al_equal(op, "l.xadd") || (al_equal(op, "l.hp.set") || al_equal(op, "l.hl.set")))
+                                  )
+                                )
                               )
                             )
                           )
@@ -1726,15 +1732,18 @@ function xaBeWasmLhScanInsts(insts, ii, n, ng, defs, hasSt, hasTrap) {
                   )
                 )
               )
-            )
           )
       );
       const tr2 = (
         al_truthy(hasTrap)
           ? hasTrap
           : (
-            al_equal(op, "l.sdiv") ||
-            (al_equal(op, "l.srem") || (al_equal(op, "l.udiv") || al_equal(op, "l.urem")))
+            al_truthy(callP)
+              ? callP
+              : (
+                al_equal(op, "l.sdiv") ||
+                (al_equal(op, "l.srem") || (al_equal(op, "l.udiv") || al_equal(op, "l.urem")))
+              )
           )
       );
       const defs2 = xaBeWasmLhAddParams(xaAirInstDsts(ins), defs);
@@ -2479,38 +2488,25 @@ function xaBeWasmLhoistEmitOne(ent, fx_2, mc, acc) {
   const hi = nth(7n, ent);
   const leP = nth(8n, ent);
   const span = (hi - lo);
-  const isImm = al_eq(xaAirVOpTag(limOp), sym("imm-i"));
+  const tb = (fx_2.get("tb") ?? null);
   const r0 = xaBeWasmOp(ivOp, 126n, null, fx_2, mc, acc);
   const r1 = xaBeWasmOp(limOp, 126n, null, fx_2, tail(r0), head(r0));
-  const a1 = (() => {
-    const __th_1 = head(r1);
-    const __th_2 = xaObjWasmOp((al_truthy(leP) ? 87n : 83n), __th_1);
-    return xaObjWasmIf(64n, __th_2);
-  })();
-  const r2 = xaBeWasmOp(ivOp, 126n, null, fx_2, tail(r1), a1);
+  const a1 = xaObjWasmIf(64n, xaObjWasmOp((al_truthy(leP) ? 87n : 83n), head(r1)));
+  const rmx = xaBeWasmLhoistPushIvmax(ivOp, limOp, step, leP, fx_2, tail(r1), a1);
+  const amx = xaObjWasmLocalTee(tb, head(rmx));
+  const r2 = xaBeWasmOp(ivOp, 126n, null, fx_2, tail(rmx), amx);
   const a2 = (() => {
     const __th_1 = head(r2);
-    const __th_2 = xaObjWasmI64Const(-34359738368n, __th_1);
-    const __th_3 = xaObjWasmOp(83n, __th_2);
-    return xaBeWasmOobBr(__th_3);
+    const __th_2 = xaObjWasmOp(125n, __th_1);
+    const __th_3 = xaObjWasmI64Const(34359738368n, __th_2);
+    const __th_4 = xaObjWasmOp(86n, __th_3);
+    const __th_5 = xaBeWasmOobBr(__th_4);
+    const __th_6 = xaObjWasmLocalGet(tb, __th_5);
+    const __th_7 = xaObjWasmI64Const((9223372036854775807n - step), __th_6);
+    const __th_8 = xaObjWasmOp(85n, __th_7);
+    return xaBeWasmOobBr(__th_8);
   })();
-  const r3 = (
-    al_truthy(isImm)
-      ? cons(a2, tail(r2))
-      : (() => {
-        const rl = xaBeWasmOp(limOp, 126n, null, fx_2, tail(r2), a2);
-        return cons(
-          (() => {
-            const __th_1 = head(rl);
-            const __th_2 = xaObjWasmI64Const(34359738368n, __th_1);
-            const __th_3 = xaObjWasmOp(85n, __th_2);
-            return xaBeWasmOobBr(__th_3);
-          })(),
-          tail(rl)
-        );
-      })()
-  );
-  const r4a = xaBeWasmOp(baseOp, 126n, null, fx_2, tail(r3), head(r3));
+  const r4a = xaBeWasmOp(baseOp, 126n, null, fx_2, tail(r2), a2);
   const r4b = xaBeWasmOp(ivOp, 126n, null, fx_2, tail(r4a), head(r4a));
   const a4 = (() => {
     const __th_1 = xaBeWasmLhoistScale(sc, sh, head(r4b));
@@ -2521,36 +2517,16 @@ function xaBeWasmLhoistEmitOne(ent, fx_2, mc, acc) {
     return xaBeWasmOobBr(__th_5);
   })();
   const r5 = xaBeWasmOp(baseOp, 126n, null, fx_2, tail(r4b), a4);
-  if ((al_truthy(isImm) && (step === 1n) && (sh === 0n))) {
-    const lv = xaAirVOpArg1(limOp);
-    const hiOff = (((al_truthy(leP) ? lv : (lv - 1n)) * sc) + (lo - 4096n));
-    return cons(
-      (() => {
-        const __th_1 = head(r5);
-        const __th_2 = xaObjWasmI64Const(hiOff, __th_1);
-        const __th_3 = xaObjWasmOp(124n, __th_2);
-        const __th_4 = xaBeWasmChkLimitFx(span, fx_2, __th_3);
-        const __th_5 = xaBeWasmOobBr(__th_4);
-        return xaObjWasmEnd(__th_5);
-      })(),
-      tail(r5)
-    );
-  } else {
-    const r6 = xaBeWasmLhoistPushIvmax(ivOp, limOp, step, leP, fx_2, tail(r5), head(r5));
-    const a6b = xaBeWasmLhoistScale(sc, sh, head(r6));
-    return cons(
-      (() => {
-        const __th_1 = a6b;
-        const __th_2 = xaObjWasmOp(124n, __th_1);
-        const __th_3 = xaObjWasmI64Const((lo - 4096n), __th_2);
-        const __th_4 = xaObjWasmOp(124n, __th_3);
-        const __th_5 = xaBeWasmChkLimitFx(span, fx_2, __th_4);
-        const __th_6 = xaBeWasmOobBr(__th_5);
-        return xaObjWasmEnd(__th_6);
-      })(),
-      tail(r6)
-    );
-  }
+  const a6 = (() => {
+    const __th_1 = xaBeWasmLhoistScale(sc, sh, xaObjWasmLocalGet(tb, head(r5)));
+    const __th_2 = xaObjWasmOp(124n, __th_1);
+    const __th_3 = xaObjWasmI64Const((lo - 4096n), __th_2);
+    const __th_4 = xaObjWasmOp(124n, __th_3);
+    const __th_5 = xaBeWasmChkLimitFx(span, fx_2, __th_4);
+    const __th_6 = xaBeWasmOobBr(__th_5);
+    return xaObjWasmEnd(__th_6);
+  })();
+  return cons(a6, tail(r5));
 }
 
 /** Emit all hoisted pre-loop bounds checks in `hlst` before entering `loop`. */

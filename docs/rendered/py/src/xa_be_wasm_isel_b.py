@@ -1562,7 +1562,7 @@ def xa_be_wasm_mk_fx(fn, dm, flm, rt_p, mc):
     ilb = (None if (scfg is None) else nth(4, scfg))
     srm = xa_be_wasm_slot_res_map_opt(head(sl), across, rskip0, uses, blks, ilb, xa_be_wasm_o(mc, "compact"))
     vpair = xa_be_wasm_vpair_plan(blks, nb, nth(1, al), valtbl, uses, srm, head(sl))
-    mchk = xa_be_wasm_mchk_plan(blks, infos, nb, scfg, mc.get("nogc"), valtbl, head(vpair))
+    mchk = xa_be_wasm_mchk_plan(blks, infos, nb, scfg, xa_be_wasm_mc_nogrow(mc), valtbl, head(vpair))
     use_tlim8 = (
         al_bool((not al_truthy(xa_be_wasm_o(mc, "compact")))) and
         (
@@ -1892,7 +1892,8 @@ def xa_be_wasm_emit_insts(insts, i, n, bi, fx, mc, acc):
             a0 = (xa_be_wasm_epi(map_put(fx, "framed", True), tail(r), head(r)) if al_truthy(cw) else head(r))
             a1 = (
                 xa_obj_wasm_local_set(fx.get("tlim8"), xa_obj_wasm_global_get(xa_be_wasm_g_lim(8), a0))
-                if (al_truthy(fx.get("use-tlim8")) and al_truthy(xa_be_wasm_may_grow_p(ins, tail(r).get("nogc"))))
+                if (al_truthy(fx.get("use-tlim8")) and
+                    al_truthy(xa_be_wasm_may_grow_p(ins, xa_be_wasm_mc_nogrow(tail(r)))))
                 else a0
             )
             return xa_be_wasm_emit_insts(insts, al_wrap((i + 1)), n, bi, fx, tail(r), a1)

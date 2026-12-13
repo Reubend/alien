@@ -4191,7 +4191,7 @@ function xaBeWasmCompileModOptsV(cmod, lmod, topFn, fnLblMap, dataMap, libP, lib
   );
   const allAirFns = xaAppendFast(ufns, xaAppendFast(rfns, ownFns));
   const nogc0 = xaBeWasmNogcSet(allAirFns);
-  const mc0c = mapPut(mapPut(mapPut(mc0b, "nogc", nogc0), "nat-leaf", xaBeWasmNatLeafSet(allAirFns, nogc0)), "mvn-obs", xaBeWasmMvnObsSet(allAirFns, bcloFlbls, cmod1, fnLblMap, rtLblMap));
+  const mc0c = mapPut(mapPut(mapPut(mapPut(mc0b, "nogc", nogc0), "nogrow", xaBeWasmNogrowSet(allAirFns)), "nat-leaf", xaBeWasmNatLeafSet(allAirFns, nogc0)), "mvn-obs", xaBeWasmMvnObsSet(allAirFns, bcloFlbls, cmod1, fnLblMap, rtLblMap));
   const stubSpecs = xaBeWasmStubSpecs();
   const r0 = xaBeWasmRegNamed(stubSpecs, nimp, mc0c);
   const r1 = xaBeWasmRegAir(ufns, tail(r0), head(r0), true);

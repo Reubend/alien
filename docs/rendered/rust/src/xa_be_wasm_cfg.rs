@@ -1699,30 +1699,35 @@ fn xa_be_wasm_lh_scan_insts(insts: Val, ii: Val, n: Val, ng: Val, defs: Val, has
         if (al_truthy(&(xa_be_wasm_safepoint_p(ins, ng))) || al_truthy(&(xa_be_wasm_may_grow_p(ins, ng)))) {
             vec![None, defs, has_st, has_trap]
         } else {
+            let call_p = ((op == "call") || ((op == "call.u") || (op == "call.rt")));
             let st2 = if al_truthy(&(has_st)) {
                 has_st
             } else {
-                (
-                    (op == "l.store") ||
+                if al_truthy(&(call_p)) {
+                    call_p
+                } else {
                     (
-                        (op == "l.store.rel") ||
+                        (op == "l.store") ||
                         (
-                            (op == "l.store.sc") ||
+                            (op == "l.store.rel") ||
                             (
-                                (op == "l.store.vol") ||
+                                (op == "l.store.sc") ||
                                 (
-                                    (op == "l.storex") ||
+                                    (op == "l.store.vol") ||
                                     (
-                                        (op == "v.store") ||
+                                        (op == "l.storex") ||
                                         (
-                                            (op == "l.tc.store") ||
+                                            (op == "v.store") ||
                                             (
-                                                (op == "l.memcpy") ||
+                                                (op == "l.tc.store") ||
                                                 (
-                                                    (op == "l.memset") ||
+                                                    (op == "l.memcpy") ||
                                                     (
-                                                        (op == "l.cas") ||
-                                                        ((op == "l.xchg") || ((op == "l.xadd") || ((op == "l.hp.set") || (op == "l.hl.set"))))
+                                                        (op == "l.memset") ||
+                                                        (
+                                                            (op == "l.cas") ||
+                                                            ((op == "l.xchg") || ((op == "l.xadd") || ((op == "l.hp.set") || (op == "l.hl.set"))))
+                                                        )
                                                     )
                                                 )
                                             )
@@ -1732,12 +1737,16 @@ fn xa_be_wasm_lh_scan_insts(insts: Val, ii: Val, n: Val, ng: Val, defs: Val, has
                             )
                         )
                     )
-                )
+                }
             };
             let tr2 = if al_truthy(&(has_trap)) {
                 has_trap
             } else {
-                ((op == "l.sdiv") || ((op == "l.srem") || ((op == "l.udiv") || (op == "l.urem"))))
+                if al_truthy(&(call_p)) {
+                    call_p
+                } else {
+                    ((op == "l.sdiv") || ((op == "l.srem") || ((op == "l.udiv") || (op == "l.urem"))))
+                }
             };
             let defs2 = xa_be_wasm_lh_add_params(xa_air_inst_dsts(ins), defs);
             xa_be_wasm_lh_scan_insts(insts, al_wrap((ii + 1)), n, ng, defs2, st2, tr2)
@@ -2489,38 +2498,25 @@ fn xa_be_wasm_lhoist_emit_one(ent: Val, fx: Val, mc: Val, acc: Val) -> Val {
     let hi = nth(7, ent);
     let le_p = nth(8, ent);
     let span = (hi - lo);
-    let is_imm = al_eq(xa_air_v_op_tag(lim_op), sym("imm-i"));
+    let tb = fx.get("tb");
     let r0 = xa_be_wasm_op(iv_op, 126, None, fx, mc, acc);
     let r1 = xa_be_wasm_op(lim_op, 126, None, fx, tail(r0), head(r0));
-    let a1 = {
-        let __th_1 = head(r1);
-        let __th_2 = xa_obj_wasm_op((if al_truthy(&(le_p)) { 87 } else { 83 }), __th_1);
-        xa_obj_wasm_if(64, __th_2)
-    };
-    let r2 = xa_be_wasm_op(iv_op, 126, None, fx, tail(r1), a1);
+    let a1 = xa_obj_wasm_if(64, xa_obj_wasm_op((if al_truthy(&(le_p)) { 87 } else { 83 }), head(r1)));
+    let rmx = xa_be_wasm_lhoist_push_ivmax(iv_op, lim_op, step, le_p, fx, tail(r1), a1);
+    let amx = xa_obj_wasm_local_tee(tb, head(rmx));
+    let r2 = xa_be_wasm_op(iv_op, 126, None, fx, tail(rmx), amx);
     let a2 = {
         let __th_1 = head(r2);
-        let __th_2 = xa_obj_wasm_i64_const(-34359738368, __th_1);
-        let __th_3 = xa_obj_wasm_op(83, __th_2);
-        xa_be_wasm_oob_br(__th_3)
+        let __th_2 = xa_obj_wasm_op(125, __th_1);
+        let __th_3 = xa_obj_wasm_i64_const(34359738368, __th_2);
+        let __th_4 = xa_obj_wasm_op(86, __th_3);
+        let __th_5 = xa_be_wasm_oob_br(__th_4);
+        let __th_6 = xa_obj_wasm_local_get(tb, __th_5);
+        let __th_7 = xa_obj_wasm_i64_const((9223372036854775807 - step), __th_6);
+        let __th_8 = xa_obj_wasm_op(85, __th_7);
+        xa_be_wasm_oob_br(__th_8)
     };
-    let r3 = if al_truthy(&(is_imm)) {
-        cons(a2, tail(r2))
-    } else {
-        {
-            let rl = xa_be_wasm_op(lim_op, 126, None, fx, tail(r2), a2);
-            cons(
-                {
-                    let __th_1 = head(rl);
-                    let __th_2 = xa_obj_wasm_i64_const(34359738368, __th_1);
-                    let __th_3 = xa_obj_wasm_op(85, __th_2);
-                    xa_be_wasm_oob_br(__th_3)
-                },
-                tail(rl)
-            )
-        }
-    };
-    let r4a = xa_be_wasm_op(base_op, 126, None, fx, tail(r3), head(r3));
+    let r4a = xa_be_wasm_op(base_op, 126, None, fx, tail(r2), a2);
     let r4b = xa_be_wasm_op(iv_op, 126, None, fx, tail(r4a), head(r4a));
     let a4 = {
         let __th_1 = xa_be_wasm_lhoist_scale(sc, sh, head(r4b));
@@ -2531,36 +2527,16 @@ fn xa_be_wasm_lhoist_emit_one(ent: Val, fx: Val, mc: Val, acc: Val) -> Val {
         xa_be_wasm_oob_br(__th_5)
     };
     let r5 = xa_be_wasm_op(base_op, 126, None, fx, tail(r4b), a4);
-    if (al_truthy(&(is_imm)) && (step == 1) && (sh == 0)) {
-        let lv = xa_air_v_op_arg1(lim_op);
-        let hi_off = (((if al_truthy(&(le_p)) { lv } else { (lv - 1) }) * sc) + (lo - 4096));
-        cons(
-            {
-                let __th_1 = head(r5);
-                let __th_2 = xa_obj_wasm_i64_const(hi_off, __th_1);
-                let __th_3 = xa_obj_wasm_op(124, __th_2);
-                let __th_4 = xa_be_wasm_chk_limit_fx(span, fx, __th_3);
-                let __th_5 = xa_be_wasm_oob_br(__th_4);
-                xa_obj_wasm_end(__th_5)
-            },
-            tail(r5)
-        )
-    } else {
-        let r6 = xa_be_wasm_lhoist_push_ivmax(iv_op, lim_op, step, le_p, fx, tail(r5), head(r5));
-        let a6b = xa_be_wasm_lhoist_scale(sc, sh, head(r6));
-        cons(
-            {
-                let __th_1 = a6b;
-                let __th_2 = xa_obj_wasm_op(124, __th_1);
-                let __th_3 = xa_obj_wasm_i64_const((lo - 4096), __th_2);
-                let __th_4 = xa_obj_wasm_op(124, __th_3);
-                let __th_5 = xa_be_wasm_chk_limit_fx(span, fx, __th_4);
-                let __th_6 = xa_be_wasm_oob_br(__th_5);
-                xa_obj_wasm_end(__th_6)
-            },
-            tail(r6)
-        )
-    }
+    let a6 = {
+        let __th_1 = xa_be_wasm_lhoist_scale(sc, sh, xa_obj_wasm_local_get(tb, head(r5)));
+        let __th_2 = xa_obj_wasm_op(124, __th_1);
+        let __th_3 = xa_obj_wasm_i64_const((lo - 4096), __th_2);
+        let __th_4 = xa_obj_wasm_op(124, __th_3);
+        let __th_5 = xa_be_wasm_chk_limit_fx(span, fx, __th_4);
+        let __th_6 = xa_be_wasm_oob_br(__th_5);
+        xa_obj_wasm_end(__th_6)
+    };
+    cons(a6, tail(r5))
 }
 
 /// Emit all hoisted pre-loop bounds checks in `hlst` before entering `loop`.

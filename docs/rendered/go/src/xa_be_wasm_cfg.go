@@ -2253,32 +2253,43 @@ func xaBeWasmLhScanInsts(insts any, ii any, n any, ng any, defs any, hasSt any, 
 		if (alTruthy(xaBeWasmSafepointP(ins, ng)) || alTruthy(xaBeWasmMayGrowP(ins, ng))) {
 			return []any{nil, defs, hasSt, hasTrap}
 		} else {
+			callP := (alEqual(op, "call") || alEqual(op, "call.u") || alEqual(op, "call.rt"))
 			st2 := alOr(
 				hasSt,
 				func() any {
-					return (alEqual(op, "l.store") ||
-						alEqual(op, "l.store.rel") ||
-						alEqual(op, "l.store.sc") ||
-						alEqual(op, "l.store.vol") ||
-						alEqual(op, "l.storex") ||
-						alEqual(op, "v.store") ||
-						alEqual(op, "l.tc.store") ||
-						alEqual(op, "l.memcpy") ||
-						alEqual(op, "l.memset") ||
-						alEqual(op, "l.cas") ||
-						alEqual(op, "l.xchg") ||
-						alEqual(op, "l.xadd") ||
-						alEqual(op, "l.hp.set") ||
-						alEqual(op, "l.hl.set"))
+					return alOr(
+						callP,
+						func() any {
+							return (alEqual(op, "l.store") ||
+								alEqual(op, "l.store.rel") ||
+								alEqual(op, "l.store.sc") ||
+								alEqual(op, "l.store.vol") ||
+								alEqual(op, "l.storex") ||
+								alEqual(op, "v.store") ||
+								alEqual(op, "l.tc.store") ||
+								alEqual(op, "l.memcpy") ||
+								alEqual(op, "l.memset") ||
+								alEqual(op, "l.cas") ||
+								alEqual(op, "l.xchg") ||
+								alEqual(op, "l.xadd") ||
+								alEqual(op, "l.hp.set") ||
+								alEqual(op, "l.hl.set"))
+						},
+					)
 				},
 			)
 			tr2 := alOr(
 				hasTrap,
 				func() any {
-					return (alEqual(op, "l.sdiv") ||
-						alEqual(op, "l.srem") ||
-						alEqual(op, "l.udiv") ||
-						alEqual(op, "l.urem"))
+					return alOr(
+						callP,
+						func() any {
+							return (alEqual(op, "l.sdiv") ||
+								alEqual(op, "l.srem") ||
+								alEqual(op, "l.udiv") ||
+								alEqual(op, "l.urem"))
+						},
+					)
 				},
 			)
 			defs2 := xaBeWasmLhAddParams(xaAirInstDsts(ins), defs)
@@ -3219,35 +3230,28 @@ func xaBeWasmLhoistEmitOne(ent any, fx_2 any, mc any, acc any) any {
 	hi := nth(7, ent)
 	leP := nth(8, ent)
 	span := (hi - lo)
-	isImm := alEq(xaAirVOpTag(limOp), alSym("imm-i"))
+	tb := alGet(fx_2, "tb")
 	r0 := xaBeWasmOp(ivOp, 126, nil, fx_2, mc, acc)
 	r1 := xaBeWasmOp(limOp, 126, nil, fx_2, alTail(r0), alHead(r0))
-	a1 := func() any {
-		__th_1 := alHead(r1)
-		__th_2 := xaObjWasmOp(func() any { if alTruthy(leP) { return 87 }; return 83 }(), __th_1)
-		return xaObjWasmIf(64, __th_2)
-	}()
-	r2 := xaBeWasmOp(ivOp, 126, nil, fx_2, alTail(r1), a1)
+	a1 := xaObjWasmIf(
+		64,
+		xaObjWasmOp(func() any { if alTruthy(leP) { return 87 }; return 83 }(), alHead(r1)),
+	)
+	rmx := xaBeWasmLhoistPushIvmax(ivOp, limOp, step, leP, fx_2, alTail(r1), a1)
+	amx := xaObjWasmLocalTee(tb, alHead(rmx))
+	r2 := xaBeWasmOp(ivOp, 126, nil, fx_2, alTail(rmx), amx)
 	a2 := func() any {
 		__th_1 := alHead(r2)
-		__th_2 := xaObjWasmI64Const(-34359738368, __th_1)
-		__th_3 := xaObjWasmOp(83, __th_2)
-		return xaBeWasmOobBr(__th_3)
+		__th_2 := xaObjWasmOp(125, __th_1)
+		__th_3 := xaObjWasmI64Const(34359738368, __th_2)
+		__th_4 := xaObjWasmOp(86, __th_3)
+		__th_5 := xaBeWasmOobBr(__th_4)
+		__th_6 := xaObjWasmLocalGet(tb, __th_5)
+		__th_7 := xaObjWasmI64Const((9223372036854775807 - step), __th_6)
+		__th_8 := xaObjWasmOp(85, __th_7)
+		return xaBeWasmOobBr(__th_8)
 	}()
-	r3 := func() any {
-		if alTruthy(isImm) {
-			return alCons(a2, alTail(r2))
-		} else {
-			rl := xaBeWasmOp(limOp, 126, nil, fx_2, alTail(r2), a2)
-			return alCons(func() any {
-				__th_1 := alHead(rl)
-				__th_2 := xaObjWasmI64Const(34359738368, __th_1)
-				__th_3 := xaObjWasmOp(85, __th_2)
-				return xaBeWasmOobBr(__th_3)
-			}(), alTail(rl))
-		}
-	}()
-	r4a := xaBeWasmOp(baseOp, 126, nil, fx_2, alTail(r3), alHead(r3))
+	r4a := xaBeWasmOp(baseOp, 126, nil, fx_2, alTail(r2), a2)
 	r4b := xaBeWasmOp(ivOp, 126, nil, fx_2, alTail(r4a), alHead(r4a))
 	a4 := func() any {
 		__th_1 := xaBeWasmLhoistScale(sc, sh, alHead(r4b))
@@ -3258,30 +3262,16 @@ func xaBeWasmLhoistEmitOne(ent any, fx_2 any, mc any, acc any) any {
 		return xaBeWasmOobBr(__th_5)
 	}()
 	r5 := xaBeWasmOp(baseOp, 126, nil, fx_2, alTail(r4b), a4)
-	if (alTruthy(isImm) && (step == 1) && (sh == 0)) {
-		lv := xaAirVOpArg1(limOp)
-		hiOff := ((func() any { if alTruthy(leP) { return lv }; return (lv - 1) }() * sc) + (lo - 4096))
-		return alCons(func() any {
-			__th_1 := alHead(r5)
-			__th_2 := xaObjWasmI64Const(hiOff, __th_1)
-			__th_3 := xaObjWasmOp(124, __th_2)
-			__th_4 := xaBeWasmChkLimitFx(span, fx_2, __th_3)
-			__th_5 := xaBeWasmOobBr(__th_4)
-			return xaObjWasmEnd(__th_5)
-		}(), alTail(r5))
-	} else {
-		r6 := xaBeWasmLhoistPushIvmax(ivOp, limOp, step, leP, fx_2, alTail(r5), alHead(r5))
-		a6b := xaBeWasmLhoistScale(sc, sh, alHead(r6))
-		return alCons(func() any {
-			__th_1 := a6b
-			__th_2 := xaObjWasmOp(124, __th_1)
-			__th_3 := xaObjWasmI64Const((lo - 4096), __th_2)
-			__th_4 := xaObjWasmOp(124, __th_3)
-			__th_5 := xaBeWasmChkLimitFx(span, fx_2, __th_4)
-			__th_6 := xaBeWasmOobBr(__th_5)
-			return xaObjWasmEnd(__th_6)
-		}(), alTail(r6))
-	}
+	a6 := func() any {
+		__th_1 := xaBeWasmLhoistScale(sc, sh, xaObjWasmLocalGet(tb, alHead(r5)))
+		__th_2 := xaObjWasmOp(124, __th_1)
+		__th_3 := xaObjWasmI64Const((lo - 4096), __th_2)
+		__th_4 := xaObjWasmOp(124, __th_3)
+		__th_5 := xaBeWasmChkLimitFx(span, fx_2, __th_4)
+		__th_6 := xaBeWasmOobBr(__th_5)
+		return xaObjWasmEnd(__th_6)
+	}()
+	return alCons(a6, alTail(r5))
 }
 
 // Emit all hoisted pre-loop bounds checks in `hlst` before entering `loop`.

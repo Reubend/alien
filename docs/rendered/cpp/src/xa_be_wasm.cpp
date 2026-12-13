@@ -7259,7 +7259,7 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
   }();
   const auto all_air_fns = xa_append_fast(ufns, xa_append_fast(rfns, own_fns));
   const auto nogc0 = xa_be_wasm_nogc_set(all_air_fns);
-  const auto mc0c = al_put(al_put(al_put(mc0b, "nogc", nogc0), "nat-leaf", xa_be_wasm_nat_leaf_set(all_air_fns, nogc0)), "mvn-obs", xa_be_wasm_mvn_obs_set(all_air_fns, bclo_flbls, cmod1, fn_lbl_map, rt_lbl_map));
+  const auto mc0c = al_put(al_put(al_put(al_put(mc0b, "nogc", nogc0), "nogrow", xa_be_wasm_nogrow_set(all_air_fns)), "nat-leaf", xa_be_wasm_nat_leaf_set(all_air_fns, nogc0)), "mvn-obs", xa_be_wasm_mvn_obs_set(all_air_fns, bclo_flbls, cmod1, fn_lbl_map, rt_lbl_map));
   const auto stub_specs = xa_be_wasm_stub_specs();
   const auto r0 = xa_be_wasm_reg_named(stub_specs, nimp, mc0c);
   const auto r1 = xa_be_wasm_reg_air(ufns, al_tail(r0), al_head(r0), true);

@@ -1769,7 +1769,9 @@ private func xaBeWasmLhScanInsts(_ insts: Any?, _ ii: Any?, _ n: Any?, _ ng: Any
         if ((xaBeWasmSafepointP(ins, ng)) != nil || (xaBeWasmMayGrowP(ins, ng)) != nil) {
             return [nil, defs, hasSt, hasTrap]
         } else {
+            let callP = (op == "call" || op == "call.u" || op == "call.rt")
             let st2 = (hasSt != nil ||
+                callP != nil ||
                 op == "l.store" ||
                 op == "l.store.rel" ||
                 op == "l.store.sc" ||
@@ -1784,7 +1786,12 @@ private func xaBeWasmLhScanInsts(_ insts: Any?, _ ii: Any?, _ n: Any?, _ ng: Any
                 op == "l.xadd" ||
                 op == "l.hp.set" ||
                 op == "l.hl.set")
-            let tr2 = (hasTrap != nil || op == "l.sdiv" || op == "l.srem" || op == "l.udiv" || op == "l.urem")
+            let tr2 = (hasTrap != nil ||
+                callP != nil ||
+                op == "l.sdiv" ||
+                op == "l.srem" ||
+                op == "l.udiv" ||
+                op == "l.urem")
             let defs2 = xaBeWasmLhAddParams(xaAirInstDsts(ins), defs)
             return xaBeWasmLhScanInsts(insts, ii + 1, n, ng, defs2, st2, tr2)
         }
@@ -2635,35 +2642,25 @@ private func xaBeWasmLhoistEmitOne(_ ent: Any?, _ fx_2: Any?, _ mc: Any?, _ acc:
     let hi = nth(7, ent)
     let leP = nth(8, ent)
     let span = hi - lo
-    let isImm = xaAirVOpTag(limOp) == "imm-i"
+    let tb = fx_2["tb"]
     let r0 = xaBeWasmOp(ivOp, 126, nil, fx_2, mc, acc)
     let r1 = xaBeWasmOp(limOp, 126, nil, fx_2, r0.1, r0.0)
-    let a1 = ({
-        let __th_1 = r1.0
-        let __th_2 = xaObjWasmOp((leP != nil ? 87 : 83), __th_1)
-        return xaObjWasmIf(64, __th_2)
-    }())
-    let r2 = xaBeWasmOp(ivOp, 126, nil, fx_2, r1.1, a1)
+    let a1 = xaObjWasmIf(64, xaObjWasmOp((leP != nil ? 87 : 83), r1.0))
+    let rmx = xaBeWasmLhoistPushIvmax(ivOp, limOp, step, leP, fx_2, r1.1, a1)
+    let amx = xaObjWasmLocalTee(tb, rmx.0)
+    let r2 = xaBeWasmOp(ivOp, 126, nil, fx_2, rmx.1, amx)
     let a2 = ({
         let __th_1 = r2.0
-        let __th_2 = xaObjWasmI64Const(-34359738368, __th_1)
-        let __th_3 = xaObjWasmOp(83, __th_2)
-        return xaBeWasmOobBr(__th_3)
+        let __th_2 = xaObjWasmOp(125, __th_1)
+        let __th_3 = xaObjWasmI64Const(34359738368, __th_2)
+        let __th_4 = xaObjWasmOp(86, __th_3)
+        let __th_5 = xaBeWasmOobBr(__th_4)
+        let __th_6 = xaObjWasmLocalGet(tb, __th_5)
+        let __th_7 = xaObjWasmI64Const(9223372036854775807 - step, __th_6)
+        let __th_8 = xaObjWasmOp(85, __th_7)
+        return xaBeWasmOobBr(__th_8)
     }())
-    let r3 = ({
-        if isImm != nil {
-            return (a2, r2.1)
-        } else {
-            let rl = xaBeWasmOp(limOp, 126, nil, fx_2, r2.1, a2)
-            return (({
-                let __th_1 = rl.0
-                let __th_2 = xaObjWasmI64Const(34359738368, __th_1)
-                let __th_3 = xaObjWasmOp(85, __th_2)
-                return xaBeWasmOobBr(__th_3)
-            }()), rl.1)
-        }
-    }())
-    let r4a = xaBeWasmOp(baseOp, 126, nil, fx_2, r3.1, r3.0)
+    let r4a = xaBeWasmOp(baseOp, 126, nil, fx_2, r2.1, a2)
     let r4b = xaBeWasmOp(ivOp, 126, nil, fx_2, r4a.1, r4a.0)
     let a4 = ({
         let __th_1 = xaBeWasmLhoistScale(sc, sh, r4b.0)
@@ -2674,30 +2671,16 @@ private func xaBeWasmLhoistEmitOne(_ ent: Any?, _ fx_2: Any?, _ mc: Any?, _ acc:
         return xaBeWasmOobBr(__th_5)
     }())
     let r5 = xaBeWasmOp(baseOp, 126, nil, fx_2, r4b.1, a4)
-    if (isImm != nil && step == 1 && sh == 0) {
-        let lv = xaAirVOpArg1(limOp)
-        let hiOff = (((leP != nil ? lv : lv - 1)) * sc) + (lo - 4096)
-        return (({
-            let __th_1 = r5.0
-            let __th_2 = xaObjWasmI64Const(hiOff, __th_1)
-            let __th_3 = xaObjWasmOp(124, __th_2)
-            let __th_4 = xaBeWasmChkLimitFx(span, fx_2, __th_3)
-            let __th_5 = xaBeWasmOobBr(__th_4)
-            return xaObjWasmEnd(__th_5)
-        }()), r5.1)
-    } else {
-        let r6 = xaBeWasmLhoistPushIvmax(ivOp, limOp, step, leP, fx_2, r5.1, r5.0)
-        let a6b = xaBeWasmLhoistScale(sc, sh, r6.0)
-        return (({
-            let __th_1 = a6b
-            let __th_2 = xaObjWasmOp(124, __th_1)
-            let __th_3 = xaObjWasmI64Const(lo - 4096, __th_2)
-            let __th_4 = xaObjWasmOp(124, __th_3)
-            let __th_5 = xaBeWasmChkLimitFx(span, fx_2, __th_4)
-            let __th_6 = xaBeWasmOobBr(__th_5)
-            return xaObjWasmEnd(__th_6)
-        }()), r6.1)
-    }
+    let a6 = ({
+        let __th_1 = xaBeWasmLhoistScale(sc, sh, xaObjWasmLocalGet(tb, r5.0))
+        let __th_2 = xaObjWasmOp(124, __th_1)
+        let __th_3 = xaObjWasmI64Const(lo - 4096, __th_2)
+        let __th_4 = xaObjWasmOp(124, __th_3)
+        let __th_5 = xaBeWasmChkLimitFx(span, fx_2, __th_4)
+        let __th_6 = xaBeWasmOobBr(__th_5)
+        return xaObjWasmEnd(__th_6)
+    }())
+    return (a6, r5.1)
 }
 
 /// Emit all hoisted pre-loop bounds checks in `hlst` before entering `loop`.

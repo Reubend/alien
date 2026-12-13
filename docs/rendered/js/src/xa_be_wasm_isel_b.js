@@ -1747,7 +1747,7 @@ function xaBeWasmMkFx(fn, dm, flm, rtP, mc) {
   const ilb = ((scfg === null) ? null : nth(4n, scfg));
   const srm = xaBeWasmSlotResMapOpt(head(sl), across, rskip0, uses, blks, ilb, xaBeWasmO(mc, "compact"));
   const vpair = xaBeWasmVpairPlan(blks, nb, nth(1n, al), valtbl, uses, srm, head(sl));
-  const mchk = xaBeWasmMchkPlan(blks, infos, nb, scfg, (mc.get("nogc") ?? null), valtbl, head(vpair));
+  const mchk = xaBeWasmMchkPlan(blks, infos, nb, scfg, xaBeWasmMcNogrow(mc), valtbl, head(vpair));
   const useTlim8 = (
     al_bool((!(al_truthy(xaBeWasmO(mc, "compact"))))) &&
     (al_bool((!al_truthy(rtP))) && (al_bool((!(ilb === null))) && al_bool((al_len(ilb) > 0n))))
@@ -2100,7 +2100,7 @@ function xaBeWasmEmitInsts(insts, i, n, bi, fx, mc, acc) {
       const a0 = (al_truthy(cw) ? xaBeWasmEpi(mapPut(fx, "framed", true), tail(r), head(r)) : head(r));
       const a1 = (
         (al_truthy((fx.get("use-tlim8") ?? null)) &&
-          al_truthy(xaBeWasmMayGrowP(ins, (tail(r).get("nogc") ?? null))))
+          al_truthy(xaBeWasmMayGrowP(ins, xaBeWasmMcNogrow(tail(r)))))
           ? xaObjWasmLocalSet((fx.get("tlim8") ?? null), xaObjWasmGlobalGet(xaBeWasmGLim(8n), a0))
           : a0
       );

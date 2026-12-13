@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 164 fns, 0 structs | 2 effectful]
+// [Alien pure view (go) | 172 fns, 0 structs | 2 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -4424,5 +4424,130 @@ func xaBeWasmBuildRtChecked(td any, lmod2 any, cmod any, dataMap any, bcloFlbls 
 	} else {
 		return alCons(r0, ok0)
 	}
+}
+
+// Return the inter-procedural no-memory-growth set from `mc`, defaulting to empty (conservative) in unit fixtures.
+func xaBeWasmMcNogrow(mc any) any {
+	g := alGet(mc, "nogrow")
+	if (g == nil) {
+		return map[any]any{}
+	} else {
+		return g
+	}
+}
+
+// True for synthetic/external Wasm runtime helpers guaranteed neither to grow linear memory nor to resync `$memlim*`.
+// local
+func xaBeWasmRtNogrowP(nm any) any {
+	return (alEqual(nm, "rt_wasm_host_write") ||
+		alEqual(nm, "rt_wasm_host_read") ||
+		alEqual(nm, "rt_wasm_host_exit") ||
+		alEqual(nm, "rt_wasm_clock_ns") ||
+		alEqual(nm, "rt_wasm_wall_ns") ||
+		alEqual(nm, "rt_wasm_oob_trap") ||
+		alEqual(nm, "rt_wasm_stack_trap") ||
+		alEqual(nm, "rt_w1d_vec_writable") ||
+		alEqual(nm, "rt_w1d_in_nursery") ||
+		alEqual(nm, "rt_w1d_hash_seed"))
+}
+
+// Classify one direct call/tailcall for `xa-be-wasm-nogrow-set`, scanning known runtime bodies instead of trusting `nogc`.
+// local
+func xaBeWasmGrowCall(nm any, rtP any, known any, gr any, cs any) any {
+	if (!stringp(nm)) {
+		return alCons(true, cs)
+	} else if (!(alGet(known, nm) == nil)) {
+		return alCons(gr, alCons(nm, cs))
+	} else if (alTruthy(rtP) && alTruthy(xaBeWasmRtNogrowP(nm))) {
+		return alCons(gr, cs)
+	} else {
+		return alCons(true, cs)
+	}
+}
+
+// Scan instructions `i..n-1` of a block for `xa-be-wasm-nogrow-set` (flagging `l.sys`, `l.store.wb`, `call.ext.raw`, GC).
+// local
+func xaBeWasmGrowScanInsts(insts any, i any, n any, known any, gr any, cs any) any {
+	if (i >= n) {
+		return alCons(gr, cs)
+	} else {
+		ins := xaAirVInstAt(insts, i)
+		op := alStr(xaAirInstOp(ins))
+		r := func() any {
+			if (alEqual(op, "call") || alEqual(op, "call.u") || alEqual(op, "call.rt")) {
+				return xaBeWasmGrowCall(xaAirVCalleeName(xaAirInstArgs(ins)), alEqual(op, "call.rt"), known, gr, cs)
+			} else if (alEqual(op, "l.sys") ||
+				alEqual(op, "l.store.wb") ||
+				alEqual(op, "call.ext.raw") ||
+				alTruthy(xaBeWasmSafepointP(ins, map[any]any{}))) {
+				return alCons(true, cs)
+			} else {
+				return alCons(gr, cs)
+			}
+		}()
+		return xaBeWasmGrowScanInsts(insts, alWrap((i + 1)), n, known, alHead(r), alTail(r))
+	}
+}
+
+// Classify a terminator for `xa-be-wasm-nogrow-set`.
+// local
+func xaBeWasmGrowScanTerm(tm any, known any, gr any, cs any) any {
+	op := func() any { if (tm == nil) { return "" }; return alStr(xaAirTermOp(tm)) }()
+	if (alEqual(op, "tailcall") || alEqual(op, "tailcall.u") || alEqual(op, "tailcall.rt")) {
+		r := xaBeWasmGrowCall(xaAirVCalleeName(xaAirTermArgs(tm)), alEqual(op, "tailcall.rt"), known, gr, cs)
+		return alCons(alOr(alHead(r), func() any { return (!(xaBeWasmRetguard(xaAirTermAttrs(tm)) == nil)) }), alTail(r))
+	} else if (alEqual(op, "jump") ||
+		alEqual(op, "br") ||
+		alEqual(op, "br.cond") ||
+		alEqual(op, "switch") ||
+		alEqual(op, "trap") ||
+		alEqual(op, "unreachable")) {
+		return alCons(gr, cs)
+	} else if (alEqual(op, "ret") || alEqual(op, "ret.u")) {
+		return alCons(alOr(gr, func() any { return (!(xaBeWasmRetguard(xaAirTermAttrs(tm)) == nil)) }), cs)
+	} else {
+		return alCons(true, cs)
+	}
+}
+
+// Scan blocks `i..n-1` of one AIR function for `xa-be-wasm-nogrow-set`.
+// local
+func xaBeWasmGrowScanBlks(blks any, i any, n any, known any, gr any, cs any) any {
+	if (i >= n) {
+		return alCons(gr, cs)
+	} else {
+		b := xaAirVBlkAt(blks, i)
+		insts := xaAirBlkInsts(b)
+		r := xaBeWasmGrowScanInsts(insts, 0, xaAirVNinsts(insts), known, gr, cs)
+		tr := xaBeWasmGrowScanTerm(xaAirBlkTerm(b), known, alHead(r), alTail(r))
+		return xaBeWasmGrowScanBlks(blks, alWrap((i + 1)), n, known, alHead(tr), alTail(tr))
+	}
+}
+
+// Scan every function for `xa-be-wasm-nogrow-set`, returning `(seed-grow-names . callee->callers)`.
+// local
+func xaBeWasmGrowSummaries(fns any, known any, seeds any, rev any) any {
+	if (fns == nil) {
+		return alCons(seeds, rev)
+	} else {
+		f := alHead(fns)
+		nm := xaAirFnName(f)
+		blks := xaAirFnBlocks(f)
+		r := xaBeWasmGrowScanBlks(blks, 0, xaAirVNblks(blks), known, nil, nil)
+		return xaBeWasmGrowSummaries(
+			alTail(fns),
+			known,
+			func() any { if alTruthy(alHead(r)) { return alCons(nm, seeds) }; return seeds }(),
+			xaBeWasmGcAddCallers(alTail(r), nm, rev),
+		)
+	}
+}
+
+// Inter-procedural no-memory-growth set (strict subset of `nogc`): excludes functions that can grow linear memory
+// (via GC, `l.sys`, `l.store.wb`/`rt_rem_slot`, `call.ext.raw`, or `rt_wasm_memory_grow`) so `$tlim8` and loop hoists stay sound.
+func xaBeWasmNogrowSet(fns any) any {
+	known := xaBeWasmFnNameSet(fns, map[any]any{})
+	sm := xaBeWasmGrowSummaries(fns, known, nil, map[any]any{})
+	return xaBeWasmGcComplement(fns, xaBeWasmGcClose(alHead(sm), alTail(sm), map[any]any{}), map[any]any{})
 }
 

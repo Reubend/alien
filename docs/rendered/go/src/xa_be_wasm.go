@@ -5620,7 +5620,7 @@ func xaBeWasmCompileModOptsV(cmod any, lmod any, topFn any, fnLblMap any, dataMa
 	}()
 	allAirFns := xaAppendFast(ufns, xaAppendFast(rfns, ownFns))
 	nogc0 := xaBeWasmNogcSet(allAirFns)
-	mc0c := alPut(alPut(alPut(mc0b, "nogc", nogc0), "nat-leaf", xaBeWasmNatLeafSet(allAirFns, nogc0)), "mvn-obs", xaBeWasmMvnObsSet(allAirFns, bcloFlbls, cmod1, fnLblMap, rtLblMap))
+	mc0c := alPut(alPut(alPut(alPut(mc0b, "nogc", nogc0), "nogrow", xaBeWasmNogrowSet(allAirFns)), "nat-leaf", xaBeWasmNatLeafSet(allAirFns, nogc0)), "mvn-obs", xaBeWasmMvnObsSet(allAirFns, bcloFlbls, cmod1, fnLblMap, rtLblMap))
 	stubSpecs := xaBeWasmStubSpecs()
 	r0 := xaBeWasmRegNamed(stubSpecs, nimp, mc0c)
 	r1 := xaBeWasmRegAir(ufns, alTail(r0), alHead(r0), true)

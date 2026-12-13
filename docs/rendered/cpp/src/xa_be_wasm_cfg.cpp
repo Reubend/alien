@@ -2783,32 +2783,43 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     if (al_truthy(xa_be_wasm_safepoint_p(ins, ng)) || al_truthy(xa_be_wasm_may_grow_p(ins, ng))) {
       return al_list(nullptr, defs, has_st, has_trap);
     } else {
+      const auto call_p = (al_equal(op, "call") || al_equal(op, "call.u") || al_equal(op, "call.rt"));
       const auto st2 = al_or(
         has_st,
         [&]() -> AlVal {
-          return (al_equal(op, "l.store") ||
-            al_equal(op, "l.store.rel") ||
-            al_equal(op, "l.store.sc") ||
-            al_equal(op, "l.store.vol") ||
-            al_equal(op, "l.storex") ||
-            al_equal(op, "v.store") ||
-            al_equal(op, "l.tc.store") ||
-            al_equal(op, "l.memcpy") ||
-            al_equal(op, "l.memset") ||
-            al_equal(op, "l.cas") ||
-            al_equal(op, "l.xchg") ||
-            al_equal(op, "l.xadd") ||
-            al_equal(op, "l.hp.set") ||
-            al_equal(op, "l.hl.set"));
+          return al_or(
+            call_p,
+            [&]() -> AlVal {
+              return (al_equal(op, "l.store") ||
+                al_equal(op, "l.store.rel") ||
+                al_equal(op, "l.store.sc") ||
+                al_equal(op, "l.store.vol") ||
+                al_equal(op, "l.storex") ||
+                al_equal(op, "v.store") ||
+                al_equal(op, "l.tc.store") ||
+                al_equal(op, "l.memcpy") ||
+                al_equal(op, "l.memset") ||
+                al_equal(op, "l.cas") ||
+                al_equal(op, "l.xchg") ||
+                al_equal(op, "l.xadd") ||
+                al_equal(op, "l.hp.set") ||
+                al_equal(op, "l.hl.set"));
+            }
+          );
         }
       );
       const auto tr2 = al_or(
         has_trap,
         [&]() -> AlVal {
-          return (al_equal(op, "l.sdiv") ||
-            al_equal(op, "l.srem") ||
-            al_equal(op, "l.udiv") ||
-            al_equal(op, "l.urem"));
+          return al_or(
+            call_p,
+            [&]() -> AlVal {
+              return (al_equal(op, "l.sdiv") ||
+                al_equal(op, "l.srem") ||
+                al_equal(op, "l.udiv") ||
+                al_equal(op, "l.urem"));
+            }
+          );
         }
       );
       const auto defs2 = xa_be_wasm_lh_add_params(xa_air_inst_dsts(ins), defs);
@@ -3821,35 +3832,28 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   const auto hi = al_nth(int64_t{7}, ent);
   const auto le_p = al_nth(int64_t{8}, ent);
   const auto span = (hi - lo);
-  const auto is_imm = al_eq(xa_air_v_op_tag(lim_op), al_sym("imm-i"));
+  const auto tb = al_get(fx, "tb");
   const auto r0 = xa_be_wasm_op(iv_op, int64_t{126}, nullptr, fx, mc, acc);
   const auto r1 = xa_be_wasm_op(lim_op, int64_t{126}, nullptr, fx, al_tail(r0), al_head(r0));
-  const auto a1 = [&]() -> AlVal {
-    [[maybe_unused]] const auto _x_th_1 = al_head(r1);
-    [[maybe_unused]] const auto _x_th_2 = xa_obj_wasm_op((al_truthy(le_p) ? int64_t{87} : int64_t{83}), _x_th_1);
-    return xa_obj_wasm_if(int64_t{64}, _x_th_2);
-  }();
-  const auto r2 = xa_be_wasm_op(iv_op, int64_t{126}, nullptr, fx, al_tail(r1), a1);
+  const auto a1 = xa_obj_wasm_if(
+    int64_t{64},
+    xa_obj_wasm_op((al_truthy(le_p) ? int64_t{87} : int64_t{83}), al_head(r1))
+  );
+  const auto rmx = xa_be_wasm_lhoist_push_ivmax(iv_op, lim_op, step, le_p, fx, al_tail(r1), a1);
+  const auto amx = xa_obj_wasm_local_tee(tb, al_head(rmx));
+  const auto r2 = xa_be_wasm_op(iv_op, int64_t{126}, nullptr, fx, al_tail(rmx), amx);
   const auto a2 = [&]() -> AlVal {
     [[maybe_unused]] const auto _x_th_1 = al_head(r2);
-    [[maybe_unused]] const auto _x_th_2 = xa_obj_wasm_i64_const(int64_t{-34359738368LL}, _x_th_1);
-    [[maybe_unused]] const auto _x_th_3 = xa_obj_wasm_op(int64_t{83}, _x_th_2);
-    return xa_be_wasm_oob_br(_x_th_3);
+    [[maybe_unused]] const auto _x_th_2 = xa_obj_wasm_op(int64_t{125}, _x_th_1);
+    [[maybe_unused]] const auto _x_th_3 = xa_obj_wasm_i64_const(int64_t{34359738368LL}, _x_th_2);
+    [[maybe_unused]] const auto _x_th_4 = xa_obj_wasm_op(int64_t{86}, _x_th_3);
+    [[maybe_unused]] const auto _x_th_5 = xa_be_wasm_oob_br(_x_th_4);
+    [[maybe_unused]] const auto _x_th_6 = xa_obj_wasm_local_get(tb, _x_th_5);
+    [[maybe_unused]] const auto _x_th_7 = xa_obj_wasm_i64_const((int64_t{9223372036854775807LL} - step), _x_th_6);
+    [[maybe_unused]] const auto _x_th_8 = xa_obj_wasm_op(int64_t{85}, _x_th_7);
+    return xa_be_wasm_oob_br(_x_th_8);
   }();
-  const auto r3 = [&]() -> AlVal {
-    if (al_truthy(is_imm)) {
-      return al_cons(a2, al_tail(r2));
-    } else {
-      const auto rl = xa_be_wasm_op(lim_op, int64_t{126}, nullptr, fx, al_tail(r2), a2);
-      return al_cons([&]() -> AlVal {
-        [[maybe_unused]] const auto _x_th_1 = al_head(rl);
-        [[maybe_unused]] const auto _x_th_2 = xa_obj_wasm_i64_const(int64_t{34359738368LL}, _x_th_1);
-        [[maybe_unused]] const auto _x_th_3 = xa_obj_wasm_op(int64_t{85}, _x_th_2);
-        return xa_be_wasm_oob_br(_x_th_3);
-      }(), al_tail(rl));
-    }
-  }();
-  const auto r4a = xa_be_wasm_op(base_op, int64_t{126}, nullptr, fx, al_tail(r3), al_head(r3));
+  const auto r4a = xa_be_wasm_op(base_op, int64_t{126}, nullptr, fx, al_tail(r2), a2);
   const auto r4b = xa_be_wasm_op(iv_op, int64_t{126}, nullptr, fx, al_tail(r4a), al_head(r4a));
   const auto a4 = [&]() -> AlVal {
     [[maybe_unused]] const auto _x_th_1 = xa_be_wasm_lhoist_scale(sc, sh, al_head(r4b));
@@ -3860,30 +3864,16 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     return xa_be_wasm_oob_br(_x_th_5);
   }();
   const auto r5 = xa_be_wasm_op(base_op, int64_t{126}, nullptr, fx, al_tail(r4b), a4);
-  if (al_truthy(is_imm) && (step == int64_t{1}) && (sh == int64_t{0})) {
-    const auto lv = xa_air_v_op_arg1(lim_op);
-    const auto hi_off = ((al_if(al_truthy(le_p), [&]() { return lv; }, [&]() { return (lv - int64_t{1}); }) * sc) + (lo - int64_t{4096}));
-    return al_cons([&]() -> AlVal {
-      [[maybe_unused]] const auto _x_th_1 = al_head(r5);
-      [[maybe_unused]] const auto _x_th_2 = xa_obj_wasm_i64_const(hi_off, _x_th_1);
-      [[maybe_unused]] const auto _x_th_3 = xa_obj_wasm_op(int64_t{124}, _x_th_2);
-      [[maybe_unused]] const auto _x_th_4 = xa_be_wasm_chk_limit_fx(span, fx, _x_th_3);
-      [[maybe_unused]] const auto _x_th_5 = xa_be_wasm_oob_br(_x_th_4);
-      return xa_obj_wasm_end(_x_th_5);
-    }(), al_tail(r5));
-  } else {
-    const auto r6 = xa_be_wasm_lhoist_push_ivmax(iv_op, lim_op, step, le_p, fx, al_tail(r5), al_head(r5));
-    const auto a6b = xa_be_wasm_lhoist_scale(sc, sh, al_head(r6));
-    return al_cons([&]() -> AlVal {
-      [[maybe_unused]] const auto _x_th_1 = a6b;
-      [[maybe_unused]] const auto _x_th_2 = xa_obj_wasm_op(int64_t{124}, _x_th_1);
-      [[maybe_unused]] const auto _x_th_3 = xa_obj_wasm_i64_const((lo - int64_t{4096}), _x_th_2);
-      [[maybe_unused]] const auto _x_th_4 = xa_obj_wasm_op(int64_t{124}, _x_th_3);
-      [[maybe_unused]] const auto _x_th_5 = xa_be_wasm_chk_limit_fx(span, fx, _x_th_4);
-      [[maybe_unused]] const auto _x_th_6 = xa_be_wasm_oob_br(_x_th_5);
-      return xa_obj_wasm_end(_x_th_6);
-    }(), al_tail(r6));
-  }
+  const auto a6 = [&]() -> AlVal {
+    [[maybe_unused]] const auto _x_th_1 = xa_be_wasm_lhoist_scale(sc, sh, xa_obj_wasm_local_get(tb, al_head(r5)));
+    [[maybe_unused]] const auto _x_th_2 = xa_obj_wasm_op(int64_t{124}, _x_th_1);
+    [[maybe_unused]] const auto _x_th_3 = xa_obj_wasm_i64_const((lo - int64_t{4096}), _x_th_2);
+    [[maybe_unused]] const auto _x_th_4 = xa_obj_wasm_op(int64_t{124}, _x_th_3);
+    [[maybe_unused]] const auto _x_th_5 = xa_be_wasm_chk_limit_fx(span, fx, _x_th_4);
+    [[maybe_unused]] const auto _x_th_6 = xa_be_wasm_oob_br(_x_th_5);
+    return xa_obj_wasm_end(_x_th_6);
+  }();
+  return al_cons(a6, al_tail(r5));
 }
 
 /// Emit all hoisted pre-loop bounds checks in `hlst` before entering `loop`.

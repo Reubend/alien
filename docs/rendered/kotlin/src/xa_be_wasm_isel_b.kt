@@ -1762,7 +1762,7 @@ fun xaBeWasmMkFx(fn: Any?, dm: Any?, flm: Any?, rtP: Any?, mc: Any?): Any? {
     val ilb = if (scfg == null) null else nth(4L, scfg)
     val srm = xaBeWasmSlotResMapOpt(sl.first, across, rskip0, uses, blks, ilb, xaBeWasmO(mc, "compact"))
     val vpair = xaBeWasmVpairPlan(blks, nb, nth(1L, al), valtbl, uses, srm, sl.first)
-    val mchk = xaBeWasmMchkPlan(blks, infos, nb, scfg, mc["nogc"], valtbl, vpair.first)
+    val mchk = xaBeWasmMchkPlan(blks, infos, nb, scfg, xaBeWasmMcNogrow(mc), valtbl, vpair.first)
     val useTlim8 = (!((xaBeWasmO(mc, "compact")) != null) && !(rtP != null) && ilb != null && ilb.size > 0L)
     val k = sl.second
     val fnNm = xaAirFnName(fn)
@@ -2005,7 +2005,7 @@ fun xaBeWasmEmitInsts(insts: Any?, i: Any?, n: Any?, bi: Any?, fx: Any?, mc: Any
                 val acc1 = if (cw != null) xaBeWasmPro((fx + ("framed" to true)), mc, acc0) else acc0
                 val r = xaBeWasmLowerInst(ins, bi, i, fx, mc, acc1)
                 val a0 = if (cw != null) xaBeWasmEpi((fx + ("framed" to true)), r.second, r.first) else r.first
-                val a1 = if (fx["use-tlim8"] != null && (xaBeWasmMayGrowP(ins, r.second["nogc"])) != null) xaObjWasmLocalSet(fx["tlim8"], xaObjWasmGlobalGet(xaBeWasmGLim(8L), a0)) else a0
+                val a1 = if (fx["use-tlim8"] != null && (xaBeWasmMayGrowP(ins, xaBeWasmMcNogrow(r.second))) != null) xaObjWasmLocalSet(fx["tlim8"], xaObjWasmGlobalGet(xaBeWasmGLim(8L), a0)) else a0
                 return xaBeWasmEmitInsts(insts, i + 1L, n, bi, fx, r.second, a1)
             }
         }

@@ -1745,7 +1745,7 @@ pub fn xa_be_wasm_mk_fx(fn_: Val, dm: Val, flm: Val, rt_p: Val, mc: Val) -> Val 
     let ilb = (if scfg.is_none() { None } else { nth(4, scfg) });
     let srm = xa_be_wasm_slot_res_map_opt(head(sl), across, rskip0, uses, blks, ilb, xa_be_wasm_o(mc, "compact"));
     let vpair = xa_be_wasm_vpair_plan(blks, nb, nth(1, al), valtbl, uses, srm, head(sl));
-    let mchk = xa_be_wasm_mchk_plan(blks, infos, nb, scfg, mc.get("nogc"), valtbl, head(vpair));
+    let mchk = xa_be_wasm_mchk_plan(blks, infos, nb, scfg, xa_be_wasm_mc_nogrow(mc), valtbl, head(vpair));
     let use_tlim8 = (
         (!(al_truthy(&(xa_be_wasm_o(mc, "compact"))))) &&
         ((!al_truthy(&(rt_p))) && ((!ilb.is_none()) && (ilb.len() > 0)))
@@ -2090,7 +2090,7 @@ pub fn xa_be_wasm_emit_insts(insts: Val, i: Val, n: Val, bi: Val, fx: Val, mc: V
                 head(r)
             };
             let a1 = if (al_truthy(&(fx.get("use-tlim8"))) &&
-                    al_truthy(&(xa_be_wasm_may_grow_p(ins, tail(r).get("nogc"))))) {
+                    al_truthy(&(xa_be_wasm_may_grow_p(ins, xa_be_wasm_mc_nogrow(tail(r)))))) {
                 xa_obj_wasm_local_set(fx.get("tlim8"), xa_obj_wasm_global_get(xa_be_wasm_g_lim(8), a0))
             } else {
                 a0

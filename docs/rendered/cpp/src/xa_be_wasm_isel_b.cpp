@@ -2625,7 +2625,15 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
     xa_be_wasm_o(mc, "compact")
   );
   const auto vpair = xa_be_wasm_vpair_plan(blks, nb, al_nth(int64_t{1}, al), valtbl, uses, srm, al_head(sl));
-  const auto mchk = xa_be_wasm_mchk_plan(blks, infos, nb, scfg, al_get(mc, "nogc"), valtbl, al_head(vpair));
+  const auto mchk = xa_be_wasm_mchk_plan(
+    blks,
+    infos,
+    nb,
+    scfg,
+    xa_be_wasm_mc_nogrow(mc),
+    valtbl,
+    al_head(vpair)
+  );
   const auto use_tlim8 = ((!(al_truthy(xa_be_wasm_o(mc, "compact")))) &&
     (!al_truthy(rt_p)) &&
     (!al_is_null(ilb)) &&
@@ -3038,7 +3046,7 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
       const auto a0 = al_if(al_truthy(cw), [&]() { return xa_be_wasm_epi(al_put(fx, "framed", true), al_tail(r), al_head(r)); }, [&]() { return al_head(r); });
       const auto a1 = [&]() -> AlVal {
         if (al_truthy(al_get(fx, "use-tlim8")) &&
-          al_truthy(xa_be_wasm_may_grow_p(ins, al_get(al_tail(r), "nogc")))) {
+          al_truthy(xa_be_wasm_may_grow_p(ins, xa_be_wasm_mc_nogrow(al_tail(r))))) {
           return xa_obj_wasm_local_set(
             al_get(fx, "tlim8"),
             xa_obj_wasm_global_get(xa_be_wasm_g_lim(int64_t{8}), a0)

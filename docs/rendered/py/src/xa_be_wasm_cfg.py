@@ -1475,32 +1475,37 @@ def xa_be_wasm_lh_scan_insts(insts, ii, n, ng, defs, has_st, has_trap):
         if (al_truthy(xa_be_wasm_safepoint_p(ins, ng)) or al_truthy(xa_be_wasm_may_grow_p(ins, ng))):
             return [None, defs, has_st, has_trap]
         else:
+            call_p = (al_equal(op, "call") or (al_equal(op, "call.u") or al_equal(op, "call.rt")))
             st2 = (
                 has_st
                 if al_truthy(has_st)
                 else (
-                    al_equal(op, "l.store") or
-                    (
-                        al_equal(op, "l.store.rel") or
+                    call_p
+                    if al_truthy(call_p)
+                    else (
+                        al_equal(op, "l.store") or
                         (
-                            al_equal(op, "l.store.sc") or
+                            al_equal(op, "l.store.rel") or
                             (
-                                al_equal(op, "l.store.vol") or
+                                al_equal(op, "l.store.sc") or
                                 (
-                                    al_equal(op, "l.storex") or
+                                    al_equal(op, "l.store.vol") or
                                     (
-                                        al_equal(op, "v.store") or
+                                        al_equal(op, "l.storex") or
                                         (
-                                            al_equal(op, "l.tc.store") or
+                                            al_equal(op, "v.store") or
                                             (
-                                                al_equal(op, "l.memcpy") or
+                                                al_equal(op, "l.tc.store") or
                                                 (
-                                                    al_equal(op, "l.memset") or
+                                                    al_equal(op, "l.memcpy") or
                                                     (
-                                                        al_equal(op, "l.cas") or
+                                                        al_equal(op, "l.memset") or
                                                         (
-                                                            al_equal(op, "l.xchg") or
-                                                            (al_equal(op, "l.xadd") or (al_equal(op, "l.hp.set") or al_equal(op, "l.hl.set")))
+                                                            al_equal(op, "l.cas") or
+                                                            (
+                                                                al_equal(op, "l.xchg") or
+                                                                (al_equal(op, "l.xadd") or (al_equal(op, "l.hp.set") or al_equal(op, "l.hl.set")))
+                                                            )
                                                         )
                                                     )
                                                 )
@@ -1517,8 +1522,12 @@ def xa_be_wasm_lh_scan_insts(insts, ii, n, ng, defs, has_st, has_trap):
                 has_trap
                 if al_truthy(has_trap)
                 else (
-                    al_equal(op, "l.sdiv") or
-                    (al_equal(op, "l.srem") or (al_equal(op, "l.udiv") or al_equal(op, "l.urem")))
+                    call_p
+                    if al_truthy(call_p)
+                    else (
+                        al_equal(op, "l.sdiv") or
+                        (al_equal(op, "l.srem") or (al_equal(op, "l.udiv") or al_equal(op, "l.urem")))
+                    )
                 )
             )
             defs2 = xa_be_wasm_lh_add_params(xa_air_inst_dsts(ins), defs)
@@ -2173,42 +2182,36 @@ def xa_be_wasm_lhoist_emit_one(ent, fx, mc, acc):
     hi = nth(7, ent)
     le_p = nth(8, ent)
     span = (hi - lo)
-    is_imm = al_eq(xa_air_v_op_tag(lim_op), sym("imm-i"))
+    tb = fx.get("tb")
     r0 = xa_be_wasm_op(iv_op, 126, None, fx, mc, acc)
     r1 = xa_be_wasm_op(lim_op, 126, None, fx, tail(r0), head(r0))
-    a1 = (
-        lambda __th_1:
-            (
-                lambda __th_2:
-                    xa_obj_wasm_if(64, __th_2)
-            )(xa_obj_wasm_op((87 if al_truthy(le_p) else 83), __th_1))
-    )(head(r1))
-    r2 = xa_be_wasm_op(iv_op, 126, None, fx, tail(r1), a1)
+    a1 = xa_obj_wasm_if(64, xa_obj_wasm_op((87 if al_truthy(le_p) else 83), head(r1)))
+    rmx = xa_be_wasm_lhoist_push_ivmax(iv_op, lim_op, step, le_p, fx, tail(r1), a1)
+    amx = xa_obj_wasm_local_tee(tb, head(rmx))
+    r2 = xa_be_wasm_op(iv_op, 126, None, fx, tail(rmx), amx)
     a2 = (
         lambda __th_1:
             (
                 lambda __th_2:
-                    (lambda __th_3: xa_be_wasm_oob_br(__th_3))(xa_obj_wasm_op(83, __th_2))
-            )(xa_obj_wasm_i64_const(-34359738368, __th_1))
-    )(head(r2))
-    r3 = (
-        cons(a2, tail(r2))
-        if al_truthy(is_imm)
-        else (
-            lambda rl:
-                cons(
                     (
-                        lambda __th_1:
+                        lambda __th_3:
                             (
-                                lambda __th_2:
-                                    (lambda __th_3: xa_be_wasm_oob_br(__th_3))(xa_obj_wasm_op(85, __th_2))
-                            )(xa_obj_wasm_i64_const(34359738368, __th_1))
-                    )(head(rl)),
-                    tail(rl)
-                )
-        )(xa_be_wasm_op(lim_op, 126, None, fx, tail(r2), a2))
-    )
-    r4a = xa_be_wasm_op(base_op, 126, None, fx, tail(r3), head(r3))
+                                lambda __th_4:
+                                    (
+                                        lambda __th_5:
+                                            (
+                                                lambda __th_6:
+                                                    (
+                                                        lambda __th_7:
+                                                            (lambda __th_8: xa_be_wasm_oob_br(__th_8))(xa_obj_wasm_op(85, __th_7))
+                                                    )(xa_obj_wasm_i64_const((9223372036854775807 - step), __th_6))
+                                            )(xa_obj_wasm_local_get(tb, __th_5))
+                                    )(xa_be_wasm_oob_br(__th_4))
+                            )(xa_obj_wasm_op(86, __th_3))
+                    )(xa_obj_wasm_i64_const(34359738368, __th_2))
+            )(xa_obj_wasm_op(125, __th_1))
+    )(head(r2))
+    r4a = xa_be_wasm_op(base_op, 126, None, fx, tail(r2), a2)
     r4b = xa_be_wasm_op(iv_op, 126, None, fx, tail(r4a), head(r4a))
     a4 = (
         lambda __th_1:
@@ -2224,47 +2227,23 @@ def xa_be_wasm_lhoist_emit_one(ent, fx, mc, acc):
             )(xa_obj_wasm_op(124, __th_1))
     )(xa_be_wasm_lhoist_scale(sc, sh, head(r4b)))
     r5 = xa_be_wasm_op(base_op, 126, None, fx, tail(r4b), a4)
-    if (al_truthy(is_imm) and al_num_eq(step, 1) and al_num_eq(sh, 0)):
-        lv = xa_air_v_op_arg1(lim_op)
-        hi_off = (((lv if al_truthy(le_p) else (lv - 1)) * sc) + (lo - 4096))
-        return cons(
+    a6 = (
+        lambda __th_1:
             (
-                lambda __th_1:
+                lambda __th_2:
                     (
-                        lambda __th_2:
+                        lambda __th_3:
                             (
-                                lambda __th_3:
+                                lambda __th_4:
                                     (
-                                        lambda __th_4:
-                                            (lambda __th_5: xa_obj_wasm_end(__th_5))(xa_be_wasm_oob_br(__th_4))
-                                    )(xa_be_wasm_chk_limit_fx(span, fx, __th_3))
-                            )(xa_obj_wasm_op(124, __th_2))
-                    )(xa_obj_wasm_i64_const(hi_off, __th_1))
-            )(head(r5)),
-            tail(r5)
-        )
-    else:
-        r6 = xa_be_wasm_lhoist_push_ivmax(iv_op, lim_op, step, le_p, fx, tail(r5), head(r5))
-        a6b = xa_be_wasm_lhoist_scale(sc, sh, head(r6))
-        return cons(
-            (
-                lambda __th_1:
-                    (
-                        lambda __th_2:
-                            (
-                                lambda __th_3:
-                                    (
-                                        lambda __th_4:
-                                            (
-                                                lambda __th_5:
-                                                    (lambda __th_6: xa_obj_wasm_end(__th_6))(xa_be_wasm_oob_br(__th_5))
-                                            )(xa_be_wasm_chk_limit_fx(span, fx, __th_4))
-                                    )(xa_obj_wasm_op(124, __th_3))
-                            )(xa_obj_wasm_i64_const((lo - 4096), __th_2))
-                    )(xa_obj_wasm_op(124, __th_1))
-            )(a6b),
-            tail(r6)
-        )
+                                        lambda __th_5:
+                                            (lambda __th_6: xa_obj_wasm_end(__th_6))(xa_be_wasm_oob_br(__th_5))
+                                    )(xa_be_wasm_chk_limit_fx(span, fx, __th_4))
+                            )(xa_obj_wasm_op(124, __th_3))
+                    )(xa_obj_wasm_i64_const((lo - 4096), __th_2))
+            )(xa_obj_wasm_op(124, __th_1))
+    )(xa_be_wasm_lhoist_scale(sc, sh, xa_obj_wasm_local_get(tb, head(r5))))
+    return cons(a6, tail(r5))
 
 # Emit all hoisted pre-loop bounds checks in `hlst` before entering `loop`.
 # local

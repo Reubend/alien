@@ -4247,7 +4247,7 @@ pub fn xa_be_wasm_compile_mod_opts_v(cmod: Val, lmod: Val, top_fn: Val, fn_lbl_m
     };
     let all_air_fns = xa_append_fast(ufns, xa_append_fast(rfns, own_fns));
     let nogc0 = xa_be_wasm_nogc_set(all_air_fns);
-    let mc0c = map_put(map_put(map_put(mc0b, "nogc", nogc0), "nat-leaf", xa_be_wasm_nat_leaf_set(all_air_fns, nogc0)), "mvn-obs", xa_be_wasm_mvn_obs_set(all_air_fns, bclo_flbls, cmod1, fn_lbl_map, rt_lbl_map));
+    let mc0c = map_put(map_put(map_put(map_put(mc0b, "nogc", nogc0), "nogrow", xa_be_wasm_nogrow_set(all_air_fns)), "nat-leaf", xa_be_wasm_nat_leaf_set(all_air_fns, nogc0)), "mvn-obs", xa_be_wasm_mvn_obs_set(all_air_fns, bclo_flbls, cmod1, fn_lbl_map, rt_lbl_map));
     let stub_specs = xa_be_wasm_stub_specs();
     let r0 = xa_be_wasm_reg_named(stub_specs, nimp, mc0c);
     let r1 = xa_be_wasm_reg_air(ufns, tail(r0), head(r0), true);

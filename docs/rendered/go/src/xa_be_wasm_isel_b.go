@@ -2011,7 +2011,7 @@ func xaBeWasmMkFx(fn any, dm any, flm any, rtP any, mc any) any {
 	ilb := func() any { if (scfg == nil) { return nil }; return nth(4, scfg) }()
 	srm := xaBeWasmSlotResMapOpt(alHead(sl), across, rskip0, uses, blks, ilb, xaBeWasmO(mc, "compact"))
 	vpair := xaBeWasmVpairPlan(blks, nb, nth(1, al), valtbl, uses, srm, alHead(sl))
-	mchk := xaBeWasmMchkPlan(blks, infos, nb, scfg, alGet(mc, "nogc"), valtbl, alHead(vpair))
+	mchk := xaBeWasmMchkPlan(blks, infos, nb, scfg, xaBeWasmMcNogrow(mc), valtbl, alHead(vpair))
 	useTlim8 := ((!(alTruthy(xaBeWasmO(mc, "compact")))) &&
 		(!alTruthy(rtP)) &&
 		(!(ilb == nil)) &&
@@ -2376,7 +2376,14 @@ func xaBeWasmEmitInsts(insts any, i any, n any, bi any, fx any, mc any, acc any)
 			acc1 := func() any { if alTruthy(cw) { return xaBeWasmPro(alPut(fx, "framed", true), mc, acc0) }; return acc0 }()
 			r := xaBeWasmLowerInst(ins, bi, i, fx, mc, acc1)
 			a0 := func() any { if alTruthy(cw) { return xaBeWasmEpi(alPut(fx, "framed", true), alTail(r), alHead(r)) }; return alHead(r) }()
-			a1 := func() any { if (alTruthy(alGet(fx, "use-tlim8")) && alTruthy(xaBeWasmMayGrowP(ins, alGet(alTail(r), "nogc")))) { return xaObjWasmLocalSet(alGet(fx, "tlim8"), xaObjWasmGlobalGet(xaBeWasmGLim(8), a0)) }; return a0 }()
+			a1 := func() any {
+				if (alTruthy(alGet(fx, "use-tlim8")) &&
+					alTruthy(xaBeWasmMayGrowP(ins, xaBeWasmMcNogrow(alTail(r))))) {
+					return xaObjWasmLocalSet(alGet(fx, "tlim8"), xaObjWasmGlobalGet(xaBeWasmGLim(8), a0))
+				} else {
+					return a0
+				}
+			}()
 			return xaBeWasmEmitInsts(insts, alWrap((i + 1)), n, bi, fx, alTail(r), a1)
 		}
 	}
