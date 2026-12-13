@@ -1165,7 +1165,7 @@
                     (and (equal top "jump") (pairp targs) (null (cdr targs)) (eq (xa-air-v-op-tag (car targs)) 'blk-ref))
                     (and (equal top "br") (fx= (xa-list-len targs) 3)
                          (eq (xa-air-v-op-tag (nth 1 targs)) 'blk-ref) (eq (xa-air-v-op-tag (nth 2 targs)) 'blk-ref))
-                    (and allow-mem-p (or (equal top "trap") (equal top "unreachable")))))
+                    (and allow-mem-p (or (xa-air-opt-nonuser-trap-p top targs) (equal top "unreachable")))))
            (ir (if allow-mem-p
                  (xa-air-opt-l-sl-mem-insts-ok-p insts 0 ni t mut-tgt)
                  (cons (xa-air-opt-l-ic-arm-ok-p insts 0 ni) 'none))))

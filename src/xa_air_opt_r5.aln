@@ -406,42 +406,47 @@
       (xa-air-r5ua-ci32-ps (cdr ps) m1))))
 
 (def- xa-air-r5ua-scan-iv (vt (iv vec) (i i64) (n i64) inv-rf i32f-m sw-m ut-m)
-  (if (fx>= i n) (list sw-m ut-m)
-    (let* ((ins (vec-ref iv i)) (op (str (xa-air-inst-op ins))) (as (xa-air-inst-args ins)) (d (xa-air-r4-one-dst ins))
+  (if (fx>= i n)
+    (list sw-m ut-m)
+    (let* ((ins (vec-ref iv i))
+           (op (str (xa-air-inst-op ins)))
+           (as (xa-air-inst-args ins))
+           (d (xa-air-r4-one-dst ins))
            (is-i64 (and (not (null d)) (equal (str (xa-air-v-dst-type (car (xa-air-inst-dsts ins)))) "i64"))))
-      (if (not is-i64) (xa-air-r5ua-scan-iv vt iv (fx+ i 1) n inv-rf i32f-m sw-m ut-m)
-        (cond
-          ((and (equal op "l.sext") (fx= (xa-list-len as) 2) (eq (xa-air-v-op-tag (nth 0 as)) 'imm-type)
-                (equal (str (xa-air-v-op-arg1 (nth 0 as))) "i64")
-                (let ((sty (str (xa-air-v-op-type (nth 1 as) vt))))
-                  (or (equal sty "i32") (equal sty "i16") (equal sty "i8") (equal sty "b1"))))
-           (xa-air-r5ua-scan-iv vt iv (fx+ i 1) n inv-rf i32f-m (put sw-m d 32) ut-m))
-          ((and (equal op "l.sar") (fx= (xa-list-len as) 2) (eq (xa-air-v-op-tag (nth 0 as)) 'var)
-                (eq (xa-air-v-op-tag (nth 1 as)) 'imm-i) (equal (xa-air-v-op-arg1 (nth 1 as)) 3)
-                (let ((w0 (get sw-m (xa-air-v-op-arg1 (nth 0 as))))) (and (not (null w0)) (fx> w0 3) (fx<= w0 39))))
-           (xa-air-r5ua-scan-iv vt iv (fx+ i 1) n inv-rf i32f-m
-             (put sw-m d (fx- (get sw-m (xa-air-v-op-arg1 (nth 0 as))) 3)) ut-m))
-          ((and (equal op "l.val.bits") (fx= (xa-list-len as) 1) (eq (xa-air-v-op-tag (car as)) 'var)
-                (has inv-rf (xa-air-v-op-arg1 (car as))))
-           (let ((ep (get inv-rf (xa-air-v-op-arg1 (car as)))))
-             (xa-air-r5ua-scan-iv vt iv (fx+ i 1) n inv-rf i32f-m (put sw-m d 49) (put ut-m d (list 'vb ep)))))
-          ((and (equal op "l.val.bits") (fx= (xa-list-len as) 1) (eq (xa-air-v-op-tag (car as)) 'var)
-                (has i32f-m (xa-air-v-op-arg1 (car as))))
-           (xa-air-r5ua-scan-iv vt iv (fx+ i 1) n inv-rf i32f-m (put sw-m d 35) ut-m))
-          ((and (equal op "l.shl") (fx= (xa-list-len as) 2) (eq (xa-air-v-op-tag (nth 0 as)) 'var)
-                (eq (xa-air-v-op-tag (nth 1 as)) 'imm-i) (xa-air-s3-fixnum-p (xa-air-v-op-arg1 (nth 1 as))))
-           (let* ((x (xa-air-v-op-arg1 (nth 0 as))) (k (xa-air-v-op-arg1 (nth 1 as))) (wx (get sw-m x)))
-             (if (and (not (null wx)) (fx> wx 0) (fx<= wx 36) (fx>= k 3) (fx<= k 16))
-               (xa-air-r5ua-scan-iv vt iv (fx+ i 1) n inv-rf i32f-m (put sw-m d (fx+ wx k)) (put ut-m d (list 'shl x k)))
-               (xa-air-r5ua-scan-iv vt iv (fx+ i 1) n inv-rf i32f-m sw-m ut-m))))
-          ((and (or (equal op "l.add") (equal op "l.sub")) (fx= (xa-list-len as) 2))
-           (let ((u0 (xa-air-r5ua-op-ut (nth 0 as) sw-m ut-m)) (u1 (xa-air-r5ua-op-ut (nth 1 as) sw-m ut-m)))
-             (if (and (not (null u0)) (not (null u1)) (fx<= (car u0) 56) (fx<= (car u1) 56))
-               (let ((mx (if (fx> (car u0) (car u1)) (car u0) (car u1))))
-                 (xa-air-r5ua-scan-iv vt iv (fx+ i 1) n inv-rf i32f-m (put sw-m d (fx+ mx 1))
-                   (put ut-m d (list 'bin op (cdr u0) (cdr u1)))))
-               (xa-air-r5ua-scan-iv vt iv (fx+ i 1) n inv-rf i32f-m sw-m ut-m))))
-          (t (xa-air-r5ua-scan-iv vt iv (fx+ i 1) n inv-rf i32f-m sw-m ut-m)))))))
+      (cond
+        ((not is-i64)
+         (xa-air-r5ua-scan-iv vt iv (fx+ i 1) n inv-rf i32f-m sw-m ut-m))
+        ((and (equal op "l.sext") (fx= (xa-list-len as) 2) (eq (xa-air-v-op-tag (nth 0 as)) 'imm-type)
+              (equal (str (xa-air-v-op-arg1 (nth 0 as))) "i64")
+              (let ((sty (str (xa-air-v-op-type (nth 1 as) vt))))
+                (or (equal sty "i32") (equal sty "i16") (equal sty "i8") (equal sty "b1"))))
+         (xa-air-r5ua-scan-iv vt iv (fx+ i 1) n inv-rf i32f-m (put sw-m d 32) ut-m))
+        ((and (equal op "l.sar") (fx= (xa-list-len as) 2) (eq (xa-air-v-op-tag (nth 0 as)) 'var)
+              (eq (xa-air-v-op-tag (nth 1 as)) 'imm-i) (equal (xa-air-v-op-arg1 (nth 1 as)) 3)
+              (let ((w0 (get sw-m (xa-air-v-op-arg1 (nth 0 as))))) (and (not (null w0)) (fx> w0 3) (fx<= w0 39))))
+         (xa-air-r5ua-scan-iv vt iv (fx+ i 1) n inv-rf i32f-m
+           (put sw-m d (fx- (get sw-m (xa-air-v-op-arg1 (nth 0 as))) 3)) ut-m))
+        ((and (equal op "l.val.bits") (fx= (xa-list-len as) 1) (eq (xa-air-v-op-tag (car as)) 'var)
+              (has inv-rf (xa-air-v-op-arg1 (car as))))
+         (let ((ep (get inv-rf (xa-air-v-op-arg1 (car as)))))
+           (xa-air-r5ua-scan-iv vt iv (fx+ i 1) n inv-rf i32f-m (put sw-m d 49) (put ut-m d (list 'vb ep)))))
+        ((and (equal op "l.val.bits") (fx= (xa-list-len as) 1) (eq (xa-air-v-op-tag (car as)) 'var)
+              (has i32f-m (xa-air-v-op-arg1 (car as))))
+         (xa-air-r5ua-scan-iv vt iv (fx+ i 1) n inv-rf i32f-m (put sw-m d 35) ut-m))
+        ((and (equal op "l.shl") (fx= (xa-list-len as) 2) (eq (xa-air-v-op-tag (nth 0 as)) 'var)
+              (eq (xa-air-v-op-tag (nth 1 as)) 'imm-i) (xa-air-s3-fixnum-p (xa-air-v-op-arg1 (nth 1 as))))
+         (let* ((x (xa-air-v-op-arg1 (nth 0 as))) (k (xa-air-v-op-arg1 (nth 1 as))) (wx (get sw-m x)))
+           (if (and (not (null wx)) (fx> wx 0) (fx<= wx 36) (fx>= k 3) (fx<= k 16))
+             (xa-air-r5ua-scan-iv vt iv (fx+ i 1) n inv-rf i32f-m (put sw-m d (fx+ wx k)) (put ut-m d (list 'shl x k)))
+             (xa-air-r5ua-scan-iv vt iv (fx+ i 1) n inv-rf i32f-m sw-m ut-m))))
+        ((and (or (equal op "l.add") (equal op "l.sub")) (fx= (xa-list-len as) 2))
+         (let ((u0 (xa-air-r5ua-op-ut (nth 0 as) sw-m ut-m)) (u1 (xa-air-r5ua-op-ut (nth 1 as) sw-m ut-m)))
+           (if (and (not (null u0)) (not (null u1)) (fx<= (car u0) 56) (fx<= (car u1) 56))
+             (let ((mx (if (fx> (car u0) (car u1)) (car u0) (car u1))))
+               (xa-air-r5ua-scan-iv vt iv (fx+ i 1) n inv-rf i32f-m (put sw-m d (fx+ mx 1))
+                 (put ut-m d (list 'bin op (cdr u0) (cdr u1)))))
+             (xa-air-r5ua-scan-iv vt iv (fx+ i 1) n inv-rf i32f-m sw-m ut-m))))
+        (t (xa-air-r5ua-scan-iv vt iv (fx+ i 1) n inv-rf i32f-m sw-m ut-m))))))
 
 (def- xa-air-r5ua-scan-rpo (rpo (blocks vec) vt inv-rf i32f-m sw-m ut-m)
   (if (null rpo) (list sw-m ut-m)
@@ -858,45 +863,50 @@
   (cond ((null fs) nil) ((equal (str (car fs)) "fix") t) (t (xa-air-r5sb-has-fix-p (cdr fs)))))
 
 (def- xa-air-r5sb-scan-iv ((iv vec) (i i64) (n i64) fix-m sh-m ac-m ul-m eq-m)
-  (if (fx>= i n) (list sh-m ac-m ul-m eq-m)
-    (let* ((ins (vec-ref iv i)) (op (str (xa-air-inst-op ins))) (as (xa-air-inst-args ins)) (d (xa-air-r4-one-dst ins)))
-      (if (null d) (xa-air-r5sb-scan-iv iv (fx+ i 1) n fix-m sh-m ac-m ul-m eq-m)
-        (cond
-          ((and (equal op "l.val.bits") (fx= (xa-list-len as) 1) (eq (xa-air-v-op-tag (car as)) 'var)
-                (has fix-m (xa-air-v-op-arg1 (car as))))
-           (xa-air-r5sb-scan-iv iv (fx+ i 1) n fix-m (put sh-m d 8) ac-m ul-m eq-m))
-          ((and (equal op "l.shl") (fx= (xa-list-len as) 2) (eq (xa-air-v-op-tag (nth 1 as)) 'imm-i)
-                (xa-air-s3-fixnum-p (xa-air-v-op-arg1 (nth 1 as)))
-                (fx>= (xa-air-v-op-arg1 (nth 1 as)) 1) (fx<= (xa-air-v-op-arg1 (nth 1 as)) 6))
-           (xa-air-r5sb-scan-iv iv (fx+ i 1) n fix-m (put sh-m d (fxshl 1 (xa-air-v-op-arg1 (nth 1 as)))) ac-m ul-m eq-m))
-          ((and (equal op "l.add") (fx= (xa-list-len as) 2))
-           (let ((p0 (nth 0 as)) (p1 (nth 1 as)))
-             (cond
-               ((and (eq (xa-air-v-op-tag p0) 'var) (has sh-m (xa-air-v-op-arg1 p0))
-                     (eq (xa-air-v-op-tag p1) 'imm-i) (xa-air-s3-fixnum-p (xa-air-v-op-arg1 p1))
-                     (fx>= (xa-air-v-op-arg1 p1) 0) (fx<= (xa-air-v-op-arg1 p1) 1048576))
-                (xa-air-r5sb-scan-iv iv (fx+ i 1) n fix-m sh-m (put ac-m d (cons (xa-air-v-op-arg1 p0) (xa-air-v-op-arg1 p1))) ul-m eq-m))
-               ((and (eq (xa-air-v-op-tag p1) 'var) (has sh-m (xa-air-v-op-arg1 p1))
-                     (eq (xa-air-v-op-tag p0) 'imm-i) (xa-air-s3-fixnum-p (xa-air-v-op-arg1 p0))
-                     (fx>= (xa-air-v-op-arg1 p0) 0) (fx<= (xa-air-v-op-arg1 p0) 1048576))
-                (xa-air-r5sb-scan-iv iv (fx+ i 1) n fix-m sh-m (put ac-m d (cons (xa-air-v-op-arg1 p1) (xa-air-v-op-arg1 p0))) ul-m eq-m))
-               (t (xa-air-r5sb-scan-iv iv (fx+ i 1) n fix-m sh-m ac-m ul-m eq-m)))))
-          ((and (equal op "l.ult") (fx= (xa-list-len as) 2) (eq (xa-air-v-op-tag (nth 0 as)) 'var)
-                (eq (xa-air-v-op-tag (nth 1 as)) 'imm-i) (xa-air-s3-fixnum-p (xa-air-v-op-arg1 (nth 1 as)))
-                (fx> (xa-air-v-op-arg1 (nth 1 as)) 0) (fx<= (xa-air-v-op-arg1 (nth 1 as)) 1048576))
-           (let* ((v0 (xa-air-v-op-arg1 (nth 0 as))) (lv (xa-air-v-op-arg1 (nth 1 as))) (pr (get ac-m v0)))
-             (cond
-               ((and (not (null pr)) (fx< (cdr pr) lv))
-                (xa-air-r5sb-scan-iv iv (fx+ i 1) n fix-m sh-m ac-m (put ul-m d (list (car pr) (cdr pr) lv)) eq-m))
-               ((null pr)
-                (xa-air-r5sb-scan-iv iv (fx+ i 1) n fix-m sh-m ac-m (put ul-m d (list v0 0 lv)) eq-m))
-               (t (xa-air-r5sb-scan-iv iv (fx+ i 1) n fix-m sh-m ac-m ul-m eq-m)))))
-          ((and (or (equal op "l.eq") (equal op "l.ne")) (fx= (xa-list-len as) 2)
-                (eq (xa-air-v-op-tag (nth 0 as)) 'var) (eq (xa-air-v-op-tag (nth 1 as)) 'imm-i)
-                (xa-air-s3-fixnum-p (xa-air-v-op-arg1 (nth 1 as))))
-           (xa-air-r5sb-scan-iv iv (fx+ i 1) n fix-m sh-m ac-m ul-m
-             (put eq-m d (list (equal op "l.eq") (xa-air-v-op-arg1 (nth 0 as)) (xa-air-v-op-arg1 (nth 1 as))))))
-          (t (xa-air-r5sb-scan-iv iv (fx+ i 1) n fix-m sh-m ac-m ul-m eq-m)))))))
+  (if (fx>= i n)
+    (list sh-m ac-m ul-m eq-m)
+    (let* ((ins (vec-ref iv i))
+           (op (str (xa-air-inst-op ins)))
+           (as (xa-air-inst-args ins))
+           (d (xa-air-r4-one-dst ins)))
+      (cond
+        ((null d)
+         (xa-air-r5sb-scan-iv iv (fx+ i 1) n fix-m sh-m ac-m ul-m eq-m))
+        ((and (equal op "l.val.bits") (fx= (xa-list-len as) 1) (eq (xa-air-v-op-tag (car as)) 'var)
+              (has fix-m (xa-air-v-op-arg1 (car as))))
+         (xa-air-r5sb-scan-iv iv (fx+ i 1) n fix-m (put sh-m d 8) ac-m ul-m eq-m))
+        ((and (equal op "l.shl") (fx= (xa-list-len as) 2) (eq (xa-air-v-op-tag (nth 1 as)) 'imm-i)
+              (xa-air-s3-fixnum-p (xa-air-v-op-arg1 (nth 1 as)))
+              (fx>= (xa-air-v-op-arg1 (nth 1 as)) 1) (fx<= (xa-air-v-op-arg1 (nth 1 as)) 6))
+         (xa-air-r5sb-scan-iv iv (fx+ i 1) n fix-m (put sh-m d (fxshl 1 (xa-air-v-op-arg1 (nth 1 as)))) ac-m ul-m eq-m))
+        ((and (equal op "l.add") (fx= (xa-list-len as) 2))
+         (let ((p0 (nth 0 as)) (p1 (nth 1 as)))
+           (cond
+             ((and (eq (xa-air-v-op-tag p0) 'var) (has sh-m (xa-air-v-op-arg1 p0))
+                   (eq (xa-air-v-op-tag p1) 'imm-i) (xa-air-s3-fixnum-p (xa-air-v-op-arg1 p1))
+                   (fx>= (xa-air-v-op-arg1 p1) 0) (fx<= (xa-air-v-op-arg1 p1) 1048576))
+              (xa-air-r5sb-scan-iv iv (fx+ i 1) n fix-m sh-m (put ac-m d (cons (xa-air-v-op-arg1 p0) (xa-air-v-op-arg1 p1))) ul-m eq-m))
+             ((and (eq (xa-air-v-op-tag p1) 'var) (has sh-m (xa-air-v-op-arg1 p1))
+                   (eq (xa-air-v-op-tag p0) 'imm-i) (xa-air-s3-fixnum-p (xa-air-v-op-arg1 p0))
+                   (fx>= (xa-air-v-op-arg1 p0) 0) (fx<= (xa-air-v-op-arg1 p0) 1048576))
+              (xa-air-r5sb-scan-iv iv (fx+ i 1) n fix-m sh-m (put ac-m d (cons (xa-air-v-op-arg1 p1) (xa-air-v-op-arg1 p0))) ul-m eq-m))
+             (t (xa-air-r5sb-scan-iv iv (fx+ i 1) n fix-m sh-m ac-m ul-m eq-m)))))
+        ((and (equal op "l.ult") (fx= (xa-list-len as) 2) (eq (xa-air-v-op-tag (nth 0 as)) 'var)
+              (eq (xa-air-v-op-tag (nth 1 as)) 'imm-i) (xa-air-s3-fixnum-p (xa-air-v-op-arg1 (nth 1 as)))
+              (fx> (xa-air-v-op-arg1 (nth 1 as)) 0) (fx<= (xa-air-v-op-arg1 (nth 1 as)) 1048576))
+         (let* ((v0 (xa-air-v-op-arg1 (nth 0 as))) (lv (xa-air-v-op-arg1 (nth 1 as))) (pr (get ac-m v0)))
+           (cond
+             ((and (not (null pr)) (fx< (cdr pr) lv))
+              (xa-air-r5sb-scan-iv iv (fx+ i 1) n fix-m sh-m ac-m (put ul-m d (list (car pr) (cdr pr) lv)) eq-m))
+             ((null pr)
+              (xa-air-r5sb-scan-iv iv (fx+ i 1) n fix-m sh-m ac-m (put ul-m d (list v0 0 lv)) eq-m))
+             (t (xa-air-r5sb-scan-iv iv (fx+ i 1) n fix-m sh-m ac-m ul-m eq-m)))))
+        ((and (or (equal op "l.eq") (equal op "l.ne")) (fx= (xa-list-len as) 2)
+              (eq (xa-air-v-op-tag (nth 0 as)) 'var) (eq (xa-air-v-op-tag (nth 1 as)) 'imm-i)
+              (xa-air-s3-fixnum-p (xa-air-v-op-arg1 (nth 1 as))))
+         (xa-air-r5sb-scan-iv iv (fx+ i 1) n fix-m sh-m ac-m ul-m
+           (put eq-m d (list (equal op "l.eq") (xa-air-v-op-arg1 (nth 0 as)) (xa-air-v-op-arg1 (nth 1 as))))))
+        (t (xa-air-r5sb-scan-iv iv (fx+ i 1) n fix-m sh-m ac-m ul-m eq-m))))))
 
 (def- xa-air-r5sb-scan-rpo (rpo (blocks vec) fix-m sh-m ac-m ul-m eq-m)
   (if (null rpo) (list sh-m ac-m ul-m eq-m)
@@ -1070,17 +1080,22 @@
           (if (eq r 'bad) 'bad (xa-air-r5ub-inv-pre blks (fx+ b 1) nb hbid hnm k pnm idom r)))))))
 
 (def- xa-air-r5ub-ip-ops (ops (b i64) (hbid i64) hnm (k i64) pnm idom (nb i64) found)
-  (if (null ops) found
-    (let* ((a (car ops)) (tg (xa-air-v-op-tag a)))
+  (if (null ops)
+    found
+    (let* ((a (car ops))
+           (tg (xa-air-v-op-tag a)))
       (cond
         ((and (eq tg 'blk-ref) (equal (str (xa-air-v-op-arg1 a)) hnm))
          (let ((as (xa-air-v-op-arg2 a)))
-           (if (or (fx>= k (xa-list-len as)) (not (eq (xa-air-v-op-tag (nth k as)) 'var))) 'bad
+           (if (or (fx>= k (xa-list-len as)) (not (eq (xa-air-v-op-tag (nth k as)) 'var)))
+             'bad
              (let ((vn (xa-air-v-op-arg1 (nth k as))))
-               (if (xa-air-r1-dom-p hbid b idom nb)
-                 (if (equal vn pnm) (xa-air-r5ub-ip-ops (cdr ops) b hbid hnm k pnm idom nb found) 'bad)
-                 (if (not (null found)) 'bad
-                   (xa-air-r5ub-ip-ops (cdr ops) b hbid hnm k pnm idom nb (cons b vn))))))))
+               (cond
+                 ((xa-air-r1-dom-p hbid b idom nb)
+                  (if (equal vn pnm) (xa-air-r5ub-ip-ops (cdr ops) b hbid hnm k pnm idom nb found) 'bad))
+                 ((not (null found)) 'bad)
+                 (t
+                  (xa-air-r5ub-ip-ops (cdr ops) b hbid hnm k pnm idom nb (cons b vn))))))))
         ((eq tg 'sw-arm) 'bad)
         (t (xa-air-r5ub-ip-ops (cdr ops) b hbid hnm k pnm idom nb found))))))
 
@@ -1123,9 +1138,11 @@
 ;; True when any backedge to `hnm` at param `k` passes a `l.fix.word` wrapping `(l.add ...)` (counting IV at `b0`
 ;; belongs to x86-64's AVX2 u64 loop vectorizer, so `R5-8A` leaves `b0` counting IVs intact while unboxing pointer/list IVs!).
 (def- xa-air-r5ub-is-add-var-p ((blks vec) (b i64) (nb i64) vnm)
-  (if (fx>= b nb) nil
-    (if (xa-air-r5ub-iv-is-add (xa-air-blk-insts (vec-ref blks b)) 0 (vec-len (xa-air-blk-insts (vec-ref blks b))) vnm)
-      t (xa-air-r5ub-is-add-var-p blks (fx+ b 1) nb vnm))))
+  (cond
+    ((fx>= b nb) nil)
+    ((xa-air-r5ub-iv-is-add (xa-air-blk-insts (vec-ref blks b)) 0 (vec-len (xa-air-blk-insts (vec-ref blks b))) vnm)
+     t)
+    (t (xa-air-r5ub-is-add-var-p blks (fx+ b 1) nb vnm))))
 
 (def- xa-air-r5ub-iv-is-add ((iv vec) (i i64) (n i64) vnm)
   (if (fx>= i n) nil
@@ -1157,9 +1174,10 @@
         (xa-air-r5ub-has-ushr-p blks (fx+ b 1) nb)))))
 
 (def- xa-air-r5ub-iv-has-ushr ((iv vec) (i i64) (n i64))
-  (if (fx>= i n) nil
-    (if (equal (str (xa-air-inst-op (vec-ref iv i))) "l.shr") t
-      (xa-air-r5ub-iv-has-ushr iv (fx+ i 1) n))))
+  (cond
+    ((fx>= i n) nil)
+    ((equal (str (xa-air-inst-op (vec-ref iv i))) "l.shr") t)
+    (t (xa-air-r5ub-iv-has-ushr iv (fx+ i 1) n))))
 
 ;; Verify EVERY use of `pnm` across ALL instructions & terminators in `blks` is ONLY:
 ;;  (1) instruction `vb-i` in `hbid` (`vb = (l.val.bits pnm)`), OR
@@ -1173,11 +1191,11 @@
         nil))))
 
 (def- xa-air-r5ub-iu-iv ((iv vec) (i i64) (n i64) is-h (vb-i i64) pnm)
-  (if (fx>= i n) t
-    (if (and is-h (fx= i vb-i))
-      (xa-air-r5ub-iu-iv iv (fx+ i 1) n is-h vb-i pnm)
-      (if (has (xa-air-r4-inst-vars (vec-ref iv i) (map)) pnm) nil
-        (xa-air-r5ub-iu-iv iv (fx+ i 1) n is-h vb-i pnm)))))
+  (cond
+    ((fx>= i n) t)
+    ((and is-h (fx= i vb-i)) (xa-air-r5ub-iu-iv iv (fx+ i 1) n is-h vb-i pnm))
+    ((has (xa-air-r4-inst-vars (vec-ref iv i) (map)) pnm) nil)
+    (t (xa-air-r5ub-iu-iv iv (fx+ i 1) n is-h vb-i pnm))))
 
 (def- xa-air-r5ub-iu-ops (ops hnm (k i64) pnm)
   (if (null ops) t
@@ -1194,9 +1212,11 @@
         (t (xa-air-r5ub-iu-ops (cdr ops) hnm k pnm))))))
 
 (def- xa-air-r5ub-iu-bargs (as (i i64) (k i64) pnm)
-  (if (null as) t
-    (if (and (not (fx= i k)) (eq (xa-air-v-op-tag (car as)) 'var) (equal (xa-air-v-op-arg1 (car as)) pnm))
-      nil (xa-air-r5ub-iu-bargs (cdr as) (fx+ i 1) k pnm))))
+  (cond
+    ((null as) t)
+    ((and (not (fx= i k)) (eq (xa-air-v-op-tag (car as)) 'var) (equal (xa-air-v-op-arg1 (car as)) pnm))
+     nil)
+    (t (xa-air-r5ub-iu-bargs (cdr as) (fx+ i 1) k pnm))))
 
 (def- xa-air-r5ub-find-ps (fn (blks vec) (b i64) (nb i64) bnm ps (k i64) (iv vec) idom uc-m t0-m)
   (if (null ps) nil
@@ -1392,23 +1412,29 @@
           (if (eq r 'bad) 'bad (xa-air-r5ai-check-edges blks (fx+ b 1) nb hbid hnm k idom inc-m uc-m r)))))))
 
 (def- xa-air-r5ai-ce-ops (ops (b i64) (hbid i64) hnm (k i64) idom (nb i64) inc-m uc-m pre-acc)
-  (if (null ops) pre-acc
-    (let* ((a (car ops)) (tg (xa-air-v-op-tag a)))
+  (if (null ops)
+    pre-acc
+    (let* ((a (car ops))
+           (tg (xa-air-v-op-tag a)))
       (cond
         ((and (eq tg 'blk-ref) (equal (str (xa-air-v-op-arg1 a)) hnm))
          (let ((as (xa-air-v-op-arg2 a)))
-           (if (fx>= k (xa-list-len as)) 'bad
-             (let* ((op (nth k as)) (otg (xa-air-v-op-tag op)))
-               (if (xa-air-r1-dom-p hbid b idom nb)
-                 (if (and (eq otg 'var) (has inc-m (xa-air-v-op-arg1 op)) (equal (get uc-m (xa-air-v-op-arg1 op)) 1))
-                   (xa-air-r5ai-ce-ops (cdr ops) b hbid hnm k idom nb inc-m uc-m pre-acc) 'bad)
-                 (if (or (not (null pre-acc))
-                         (not (or (eq otg 'var)
-                                  (and (eq otg 'imm-i) (xa-air-s3-fixnum-p (xa-air-v-op-arg1 op))
-                                       (fx>= (xa-air-v-op-arg1 op) -17179869184) (fx<= (xa-air-v-op-arg1 op) 17179869184)
-                                       (fx= (fxand (xa-air-v-op-arg1 op) 7) 0)))))
-                   'bad
-                   (xa-air-r5ai-ce-ops (cdr ops) b hbid hnm k idom nb inc-m uc-m (cons b op))))))))
+           (if (fx>= k (xa-list-len as))
+             'bad
+             (let* ((op (nth k as))
+                    (otg (xa-air-v-op-tag op)))
+               (cond
+                 ((xa-air-r1-dom-p hbid b idom nb)
+                  (if (and (eq otg 'var) (has inc-m (xa-air-v-op-arg1 op)) (equal (get uc-m (xa-air-v-op-arg1 op)) 1))
+                    (xa-air-r5ai-ce-ops (cdr ops) b hbid hnm k idom nb inc-m uc-m pre-acc) 'bad))
+                 ((or (not (null pre-acc))
+                      (not (or (eq otg 'var)
+                               (and (eq otg 'imm-i) (xa-air-s3-fixnum-p (xa-air-v-op-arg1 op))
+                                    (fx>= (xa-air-v-op-arg1 op) -17179869184) (fx<= (xa-air-v-op-arg1 op) 17179869184)
+                                    (fx= (fxand (xa-air-v-op-arg1 op) 7) 0)))))
+                  'bad)
+                 (t
+                  (xa-air-r5ai-ce-ops (cdr ops) b hbid hnm k idom nb inc-m uc-m (cons b op))))))))
         ((eq tg 'sw-arm) 'bad)
         (t (xa-air-r5ai-ce-ops (cdr ops) b hbid hnm k idom nb inc-m uc-m pre-acc))))))
 
@@ -2685,3 +2711,40 @@
          (lp-m (xa-air-r3lp-collect fns ptw-m bad0 (map) 6)))
     (if (fx= (map-len lp-m) 0) fns
       (xa-air-r6m-rounds fns ptw-m lp-m 3))))
+
+;; True when terminator `(top tas)` is a non-user trap (runtime guard, not an explicit `(error ...)` backtrace site).
+(def xa-air-opt-nonuser-trap-p (top tas)
+  (and (equal top "trap") (not (and (pairp tas) (equal (str (xa-air-v-op-arg1 (car tas))) "user")))))
+
+;; Finds the unique non-IV header parameter index modified on the latch edge of `lp`, or -1.
+(def- xa-air-opt-lv-imm-sel-aidx (hps (k i64) (iv-idx i64) largs (found i64)) -> i64
+  (cond
+    ((or (null hps) (null largs)) found)
+    ((or (fx= k iv-idx) (equal (car largs) (list 'var (nth 0 (car hps)))))
+     (xa-air-opt-lv-imm-sel-aidx (cdr hps) (fx+ k 1) iv-idx (cdr largs) found))
+    ((fx>= found 0) -1)
+    (t (xa-air-opt-lv-imm-sel-aidx (cdr hps) (fx+ k 1) iv-idx (cdr largs) k))))
+
+;; Extracts integer compare `(cop c0 c1 x-val t-is-x acc-idx aval pn)` from an if-converted latch `l.select` in `cblk`.
+(def xa-air-opt-lv-int-mm-sel (cblk lp iv fx)
+  (let* ((blocks (vec-ref fx 0)) (lblk (vec-ref blocks (vec-ref lp 3)))
+         (cterm (xa-air-blk-term cblk))
+         (hps (xa-air-blk-params (vec-ref blocks (vec-ref lp 0))))
+         (aidx (if (and (not (null cterm)) (equal (xa-air-blk-name cblk) (xa-air-blk-name lblk))
+                        (equal (xa-air-opt-licm-opstr (xa-air-term-op cterm)) "jump"))
+                 (xa-air-opt-lv-imm-sel-aidx hps 0 (vec-ref iv 0) (vec-ref lp 6) -1)
+                 -1)))
+    (if (fx< aidx 0)
+      nil
+      (let* ((p (nth aidx hps)) (pn (nth 0 p)) (pty (nth 1 p)) (aval (equal pty "val"))
+             (la (nth aidx (vec-ref lp 6)))
+             (sa (if (equal (xa-air-opt-loop-def-op la fx) "l.select") (xa-air-opt-loop-def-args la fx) nil))
+             (cop (if (and (pairp sa) (fx= (xa-list-len sa) 3)) (xa-air-opt-loop-def-op (nth 0 sa) fx) ""))
+             (ca (if (fx> (len cop) 0) (xa-air-opt-loop-def-args (nth 0 sa) fx) nil))
+             (ta (if (pairp sa) (nth 1 sa) nil)) (fa (if (and (pairp sa) (fx= (xa-list-len sa) 3)) (nth 2 sa) nil))
+             (t-is-a (equal ta (list 'var pn))) (f-is-a (equal fa (list 'var pn))))
+        (if (not (and (fx= (xa-list-len ca) 2)
+                      (or (equal pty "i64") (and aval (xa-air-opt-loop-fix-param-p pn lp fx)))
+                      (or (and t-is-a (not f-is-a)) (and f-is-a (not t-is-a)))))
+          nil
+          (list cop (nth 0 ca) (nth 1 ca) (if f-is-a ta fa) f-is-a aidx aval pn))))))

@@ -1396,7 +1396,7 @@
                        (xa-air-opt-h-inline-data-ok-p tas dk)
                        (xa-air-opt-h-inline-term-refs-valid-p tas blkidx)
                        (null (xa-air-term-attrs tm))
-                       (or (equal top "jump") (equal top "br") (equal top "switch") (equal top "trap") tc-p
+                       (or (equal top "jump") (equal top "br") (equal top "switch") (xa-air-opt-nonuser-trap-p top tas) tc-p
                            (and (equal top "ret") (fx= (xa-list-len tas) 1) (xa-air-opt-licm-var-p (car tas)))))))
       (if (and (fx<= ni1 16) tm-ok
                (not (xa-air-v-has-attr-p (xa-air-blk-attrs blk) "handler"))
@@ -1943,7 +1943,7 @@
            (tas (if (null tm) nil (xa-air-term-args tm)))
            (tm-ok (and (not (null tm)) (null (xa-air-term-attrs tm))
                        (xa-air-opt-h-inline-term-refs-valid-p tas blkidx)
-                       (or (equal top "jump") (equal top "br") (equal top "switch") (equal top "trap")
+                       (or (equal top "jump") (equal top "br") (equal top "switch") (xa-air-opt-nonuser-trap-p top tas)
                            (and (equal top "ret") (fx= (xa-list-len tas) 1) (xa-air-opt-licm-var-p (car tas)))))))
       (if (and (fx<= ni1 120) tm-ok
                (not (xa-air-v-has-attr-p (xa-air-blk-attrs blk) "handler"))
