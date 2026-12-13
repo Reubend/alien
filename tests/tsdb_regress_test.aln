@@ -330,6 +330,23 @@
   (let ((o (db/make-tsdboptions 1000000 1000000000000 (g/default-limits) 0)))
     (match (appends (db/tsdb-new-with o) "h" 1 200000) ((r/Ok x) (fx= (db/tsdb-sample-count x) 200000)) (_ nil))))
 
+;; Builds n reverse-ordered label pairs for O(1)-stack O(N log N) labels-canonical stress testing.
+(def- mk-rev-labels ((i i64) (acc (list (pair str str)))) -> (list (pair str str))
+  (if (fx<= i 0) acc (mk-rev-labels (fx- i 1) (cons (cons (cat "k" (str i)) "v") acc))))
+
+;; True when sorted label names are strictly ascending.
+(def- labels-sorted? ((xs (list ix/Label))) -> bool
+  (cond
+    ((or (null xs) (null (cdr xs))) t)
+    ((fx< (ix/str-cmp (ix/label-name (car xs)) (ix/label-name (cadr xs))) 0) (labels-sorted? (cdr xs)))
+    (t nil)))
+
+;; W4: labels-canonical sorts 5,000 reverse-ordered labels in O(N log N) time and O(1) Wasm32 stack.
+(def- w4-labels-o1-stack () -> bool
+  (match (ix/labels-canonical (mk-rev-labels 5000 nil) 10000 64)
+    ((r/Ok xs) (and (fx= (length xs) 5000) (labels-sorted? xs)))
+    ((r/Err _) nil)))
+
 ;; ---------------------------------------------------------------------------
 ;; Driver
 ;; ---------------------------------------------------------------------------
@@ -351,7 +368,8 @@
         (cons "c2-big-snapshot" c2-big-snapshot) (cons "c2-vec-bits" c2-vec-bits) (cons "c3-int64-min" c3-int64-min)
         (cons "c4-wide-span" c4-wide-span) (cons "h1-dotall" h1-dotall) (cons "h2-precision" h2-precision)
         (cons "h3-quantile" h3-quantile) (cons "m1-variance" m1-variance) (cons "m2-max-chunks" m2-max-chunks)
-        (cons "m3-options" m3-options) (cons "l1-head-appends" l1-head-appends)))
+        (cons "m3-options" m3-options) (cons "l1-head-appends" l1-head-appends)
+        (cons "w4-labels-o1-stack" w4-labels-o1-stack)))
 
 ;; Runs every check (or only the one named only) and counts failures.
 (def- run-all ((cs (list (pair str (fn () bool)))) (only str) (fails i64) (ran i64)) -> (pair i64 i64) (!io !try)

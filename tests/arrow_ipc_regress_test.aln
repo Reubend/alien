@@ -443,6 +443,39 @@
               (_ nil))
             (r/err-p (cc/concat-chunks (vec l65 l65))))))))
 
+;; Wraps field f inside n nested single-child Struct fields for deep dump O(1)-stack testing.
+(def- dump-struct-fld ((n i64) (f m/Field)) -> m/Field
+  (if (fx<= n 0) f (dump-struct-fld (fx- n 1) (m/make-field "s" nil (m/TStruct) nil (vec f) nil))))
+
+;; Wraps array a inside n nested single-child Struct arrays for deep dump O(1)-stack testing.
+(def- dump-struct-arr ((n i64) (a m/Array)) -> m/Array
+  (if (fx<= n 0) a
+    (dump-struct-arr (fx- n 1)
+      (m/make-array (m/TStruct) 1 0 (m/empty-buf) (m/empty-buf) (m/empty-buf) (vec a) nil))))
+
+;; Verifies arrow_ipc_dump formats a valid depth-63 nested Struct stream and depth-62 List array in O(1) Wasm32 stack.
+(def- deep-dump-o1-stack? () -> bool
+  (match (w/int-array (m/TInt 32 t) (list 42) nil)
+    ((r/Err _) nil)
+    ((r/Ok leaf)
+     (let* ((sc (m/make-schema (vec (dump-struct-fld 63 (m/make-field "x" nil (m/TInt 32 t) nil (vec) nil))) nil))
+            (sa (dump-struct-arr 63 leaf))
+            (bt (m/make-batch 1 (vec sa) (vec 0)))
+            (l62 (nested-list-arr 62 leaf)))
+       (match (w/write-stream sc (list bt) (w/default-options))
+         ((r/Err _) nil)
+         ((r/Ok raw)
+          (match (a/read-stream raw)
+            ((r/Err _) nil)
+            ((r/Ok tbl)
+             (let ((ds (d/dump-schema sc))
+                   (dt (d/dump-table tbl))
+                   (dv (d/dump-value sa 0))
+                   (dl (d/dump-value l62 0)))
+               (and (fx> (len ds) 0) (fx> (len dt) (len ds))
+                    (fx= (len dv) (fx+ (fx* 63 2) 2))
+                    (fx= (len dl) (fx+ (fx* 62 2) 2))))))))))))
+
 ;; Entry point.
 (def main () -> str (!io !try)
   (let* ((pure (run-all (list (cons "H2a nested dictionary replacement" (lambda () (nested-replacement?)))
@@ -463,7 +496,8 @@
                               (cons "BigInt i64-vec lanes and frame bounds" (lambda () (vec-bigint-and-frame-bounds?)))
                               (cons "depth-64 nested Struct stream O(1) stack" (lambda () (deep-struct-stream?)))
                               (cons "61-bit bitmap byte-count overflow" (lambda () (bitmap-length-overflow?)))
-                              (cons "depth-62 nested List concat O(1) stack" (lambda () (deep-concat-o1-stack?))))
+                              (cons "depth-62 nested List concat O(1) stack" (lambda () (deep-concat-o1-stack?)))
+                              (cons "depth-63 Struct/List dump O(1) stack" (lambda () (deep-dump-o1-stack?))))
                         t))
          (h6 (report "H6 builder raises" (builder-raises?))) (h7 (report "H7 vector shapes" (vector-shapes?)))
          (m2 (report "M2 decimal precision" (decimal-precision?))) (m3 (report "M3 list offsets" (list-offsets?))))

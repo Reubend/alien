@@ -8,6 +8,7 @@
 (import png_zlib :as pz)
 (import image :as img)
 (import jpeg :as jpeg)
+(import jpeg_huff :as jh)
 (import jpeg_color :as jcol)
 (import jpeg_idct :as jidct)
 
@@ -513,6 +514,22 @@
                    ((res/Ok _) nil))))
     (and ok256 rej257)))
 
+;; Regression: truncated 21-byte SOF2 progressive JPEG headers must fail closed without pre-allocating
+;; 48-108 MiB coefficient planes, and jpeg_huff/build-huff-table must reject 61-bit off+16 wraparound.
+(def- test-sof2-lazy-alloc-and-huff-wrap () -> bool
+  (let* ((fxmax 1152921504606846975)
+         (s4k (unhex "ffd8ffc20011081000100003012200021100031100"))
+         (s6k (unhex "ffd8ffc20011081800180003012200021100031100"))
+         (big-lim (img/image-limits-i64 16384 16384 67108864 268435456))
+         (big-opts (jpeg/jpegopts-with-limits (jpeg/jpeg-default-opts) big-lim))
+         (ok-4k (match (jpeg/jpeg-decode s4k) ((res/Err _) t) ((res/Ok _) nil)))
+         (ok-6k (match (jpeg/jpeg-decode-opts s6k big-opts) ((res/Err _) t) ((res/Ok _) nil)))
+         (h-wrap (res/err-p (jh/build-huff-table "0123456789abcdef" (fx- fxmax 15) 16 0)))
+         (h-max (res/err-p (jh/build-huff-table "0123456789abcdef" fxmax 16 0)))
+         (h-neg (res/err-p (jh/build-huff-table "0123456789abcdef" -1 16 0)))
+         (h-oob (res/err-p (jh/build-huff-table "0123456789abcdef" 0 32 0))))
+    (and ok-4k ok-6k h-wrap h-max h-neg h-oob)))
+
 ;; Runs all jpeg pure tests.
 (def main () -> str
   (cond
@@ -523,4 +540,5 @@
     ((not (test-o1-stack-and-idct-sat)) "FAIL: test-o1-stack-and-idct-sat")
     ((not (test-prog-r5-regressions)) "FAIL: test-prog-r5-regressions")
     ((not (test-prog-256-scans-o1-stack)) "FAIL: test-prog-256-scans-o1-stack")
+    ((not (test-sof2-lazy-alloc-and-huff-wrap)) "FAIL: test-sof2-lazy-alloc-and-huff-wrap")
     (t "ALL_TESTS_PASSED")))

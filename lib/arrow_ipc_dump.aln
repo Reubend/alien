@@ -46,54 +46,70 @@
                     ((b3 !strbuf) (strbuf-push-str! b2 "=")))
                (meta! (cdr xs) nil (hex-range! (cdr (car xs)) 0 (len (cdr (car xs))) b3))))))
 
-  ;; Collects dictionary ids in reverse depth-first schema order in O(n) time.
-  (def- dict-order-rev ((fs (vec m/Field)) (i i64) (acc (list int))) -> (list int)
-    (if (fx= i (len fs)) acc
-      (let* ((f (at fs i)) (d (m/field-dict f)) (a1 (if (null d) acc (cons (m/dictenc-id d) acc))))
-        (dict-order-rev fs (fx+ i 1) (dict-order-rev (m/field-children f) 0 a1)))))
+  ;; Explicit worklist frame for O(1)-stack depth-first schema traversal under Wasm32 --wasm-no-tail-call.
+  (struct FieldFrame (fs (vec m/Field)) (idx i64) (depth i64))
+
+  ;; Collects dictionary ids in reverse depth-first schema order in O(n) time and O(1) call stack.
+  (def- dict-order-work ((stk (list FieldFrame)) (acc (list int))) -> (list int)
+    (if (null stk) acc
+      (let* ((fr (car stk)) (fs (fieldframe-fs fr)) (i (fieldframe-idx fr)) (rest (cdr stk)))
+        (if (fx>= i (len fs))
+          (dict-order-work rest acc)
+          (let* ((f (at fs i)) (d (m/field-dict f))
+                 (a1 (if (null d) acc (cons (m/dictenc-id d) acc)))
+                 (stk1 (cons (make-fieldframe fs (fx+ i 1) 0) rest))
+                 (ch (m/field-children f)))
+            (dict-order-work (if (fx> (len ch) 0) (cons (make-fieldframe ch 0 0) stk1) stk1) a1))))))
 
   ;; Dictionary ids in depth-first schema order (dumps print a dictionary's position here, not its raw id).
   (def- dict-order ((fs (vec m/Field))) -> (list int)
-    (reverse (dict-order-rev fs 0 nil)))
+    (reverse (dict-order-work (list (make-fieldframe fs 0 0)) nil)))
 
   ;; Position of x in xs (-1 when absent).
   (def- position ((xs (list int)) (x int) (k i64)) -> i64
     (cond ((null xs) -1) ((= (car xs) x) k) (t (position (cdr xs) x (fx+ k 1)))))
 
+  ;; Appends one field line per field in depth-first order using an explicit FieldFrame stack (O(1) Wasm32 stack).
+  (def- fields-work! ((stk (list FieldFrame)) (ids (list int)) (b !strbuf)) -> !strbuf
+    (if (null stk) b
+      (let* ((fr (car stk)) (fs (fieldframe-fs fr)) (i (fieldframe-idx fr))
+             (depth (fieldframe-depth fr)) (rest (cdr stk)))
+        (if (fx>= i (len fs))
+          (fields-work! rest ids b)
+          (let* ((f (at fs i)) (d (m/field-dict f))
+                 ((b1 !strbuf) (strbuf-push-str! b (cat "F " (str depth) " ")))
+                 ((b2 !strbuf) (hex-range! (m/field-name f) 0 (len (m/field-name f)) (strbuf-push-str! b1 "n")))
+                 ((b3 !strbuf) (strbuf-push-str! b2 (cat " " (m/type-name (m/field-type f)) " " (if (m/field-nullable f) "1" "0") " "
+                                                         (if (null d) "-" (cat "d" (str (position ids (m/dictenc-id d) 0)) "/" (m/type-name (m/dictenc-index d))
+                                                                               "/" (if (m/dictenc-ordered d) "1" "0"))) " ")))
+                 ((b4 !strbuf) (strbuf-push-str! (meta! (m/field-meta f) t b3) "\n"))
+                 (stk1 (cons (make-fieldframe fs (fx+ i 1) depth) rest))
+                 (ch (m/field-children f)))
+            (fields-work! (if (fx> (len ch) 0) (cons (make-fieldframe ch 0 (fx+ depth 1)) stk1) stk1) ids b4))))))
+
   ;; Appends one field line per field in depth-first order: depth, hex name, type, nullable, dictionary position
   ;; with index type and ordered flag, metadata.
   (def- fields! ((fs (vec m/Field)) (i i64) (depth i64) (ids (list int)) (b !strbuf)) -> !strbuf
-    (if (fx= i (len fs)) b
-      (let* ((f (at fs i)) (d (m/field-dict f))
-             ((b1 !strbuf) (strbuf-push-str! b (cat "F " (str depth) " ")))
-             ((b2 !strbuf) (hex-range! (m/field-name f) 0 (len (m/field-name f)) (strbuf-push-str! b1 "n")))
-             ((b3 !strbuf) (strbuf-push-str! b2 (cat " " (m/type-name (m/field-type f)) " " (if (m/field-nullable f) "1" "0") " "
-                                                     (if (null d) "-" (cat "d" (str (position ids (m/dictenc-id d) 0)) "/" (m/type-name (m/dictenc-index d))
-                                                                           "/" (if (m/dictenc-ordered d) "1" "0"))) " ")))
-             ((b4 !strbuf) (strbuf-push-str! (meta! (m/field-meta f) t b3) "\n")))
-        (fields! fs (fx+ i 1) depth ids (fields! (m/field-children f) 0 (fx+ depth 1) ids b4)))))
+    (fields-work! (list (make-fieldframe fs i depth)) ids b))
 
   ;; The canonical text of a schema: its metadata line, then its fields.
   (def dump-schema ((sc m/Schema)) -> str
     (strbuf-to-str (fields! (m/schema-fields sc) 0 0 (dict-order (m/schema-fields sc))
                             (strbuf-push-str! (meta! (m/schema-meta sc) t (strbuf-push-str! (strbuf-new 256) "M ")) "\n"))))
 
-  ;; Appends the child values in [p, q) separated by commas.
-  (def- items! ((c m/Array) (p i64) (q i64) (first bool) (b !strbuf)) -> !strbuf
-    (if (fx>= p q) b (items! c (fx+ p 1) q nil (value! c p (if first b (strbuf-push-str! b ","))))))
+  ;; Explicit worklist frame for O(1)-stack canonical value formatting under Wasm32 --wasm-no-tail-call.
+  (data ValFrame
+    (VFVal (arr m/Array) (i i64))
+    (VFItems (arr m/Array) (p i64) (q i64) (first bool))
+    (VFFields (cs (vec m/Array)) (k i64) (i i64))
+    (VFByte (ch i64)))
 
-  ;; Appends struct child values at entry i.
-  (def- fields-at! ((cs (vec m/Array)) (k i64) (i i64) (b !strbuf)) -> !strbuf
-    (if (fx= k (len cs)) b (fields-at! cs (fx+ k 1) i (value! (at cs k) i (if (fx= k 0) b (strbuf-push-str! b ","))))))
+  ;; Appends the hex of a byte entry located in buffer src.
+  (def- span! ((arr m/Array) (i i64) (src m/Buf) (b !strbuf)) -> !strbuf
+    (let ((sp (a/bytes-span arr i))) (hex-range! (m/buf-src src) (car sp) (cdr sp) (strbuf-push-str! b "x"))))
 
-  ;; Appends the canonical text of entry i of an array.
-  (def- value! ((arr m/Array) (i i64) (b !strbuf)) -> !strbuf
-    (cond ((not (a/valid? arr i)) (strbuf-push-str! b "."))
-          ((not (null (m/array-dict arr))) (let ((dv (a/dict-value arr i))) (if (null dv) (strbuf-push-str! b ".") (value! (car dv) (cdr dv) b))))
-          (t (typed! arr i (m/array-type arr) b))))
-
-  ;; Appends a non-null, non-dictionary entry by type.
-  (def- typed! ((arr m/Array) (i i64) (ty m/DType) (b !strbuf)) -> !strbuf
+  ;; Appends a non-null, non-dictionary leaf entry into b (structs and lists are pushed onto the explicit worklist).
+  (def- emit-leaf! ((arr m/Array) (i i64) (ty m/DType) (b !strbuf)) -> !strbuf
     (match ty
       ((m/TBool) (strbuf-push-str! b (if (a/bool-at arr i) "1" "0")))
       ((m/TFloat _p) (hex-int! (a/float-bits arr i) (fx* 2 (m/fixed-width ty)) (strbuf-push-str! b "f")))
@@ -101,18 +117,59 @@
       ((m/TUtf8) (span! arr i (m/array-b2 arr) b)) ((m/TLargeUtf8) (span! arr i (m/array-b2 arr) b))
       ((m/TBinary) (span! arr i (m/array-b2 arr) b)) ((m/TLargeBinary) (span! arr i (m/array-b2 arr) b))
       ((m/TFixedBinary _w) (span! arr i (m/array-b1 arr) b))
-      ((m/TStruct) (strbuf-push-str! (fields-at! (m/array-children arr) 0 i (strbuf-push-str! b "{")) "}"))
-      ((m/TList) (list! arr i b)) ((m/TLargeList) (list! arr i b)) ((m/TFixedList _n) (list! arr i b)) ((m/TMap _s) (list! arr i b))
       (_ (strbuf-push-str! b (str (a/int-at arr i))))))
 
-  ;; Appends the hex of a byte entry located in buffer src.
-  (def- span! ((arr m/Array) (i i64) (src m/Buf) (b !strbuf)) -> !strbuf
-    (let ((sp (a/bytes-span arr i))) (hex-range! (m/buf-src src) (car sp) (cdr sp) (strbuf-push-str! b "x"))))
+  ;; Strictly self-tail-recursive value formatter draining explicit ValFrame stack (O(1) stack on Wasm32 --wasm-no-tail-call).
+  (def- value-work! ((stk (list ValFrame)) (b !strbuf)) -> !strbuf
+    (if (null stk) b
+      (let ((rest (cdr stk)))
+        (match (car stk)
+          ((VFByte ch) (value-work! rest (strbuf-push-byte! b ch)))
+          ((VFItems c p q first)
+           (if (fx>= p q)
+             (value-work! rest b)
+             (value-work! (cons (VFVal c p) (cons (VFItems c (fx+ p 1) q nil) rest))
+                          (if first b (strbuf-push-byte! b 44)))))
+          ((VFFields cs k i)
+           (if (fx>= k (len cs))
+             (value-work! rest b)
+             (value-work! (cons (VFVal (at cs k) i) (cons (VFFields cs (fx+ k 1) i) rest))
+                          (if (fx= k 0) b (strbuf-push-byte! b 44)))))
+          ((VFVal arr i)
+           (cond
+             ((not (a/valid? arr i)) (value-work! rest (strbuf-push-byte! b 46)))
+             ((not (null (m/array-dict arr)))
+              (let ((dv (a/dict-value arr i)))
+                (if (null dv)
+                  (value-work! rest (strbuf-push-byte! b 46))
+                  (value-work! (cons (VFVal (car dv) (cdr dv)) rest) b))))
+             (t
+              (let ((ty (m/array-type arr)))
+                (match ty
+                  ((m/TStruct)
+                   (value-work! (cons (VFFields (m/array-children arr) 0 i) (cons (VFByte 125) rest))
+                                (strbuf-push-byte! b 123)))
+                  ((m/TList)
+                   (let ((sp (a/list-span arr i)))
+                     (value-work! (cons (VFItems (a/child arr 0) (car sp) (cdr sp) t) (cons (VFByte 93) rest))
+                                  (strbuf-push-byte! b 91))))
+                  ((m/TLargeList)
+                   (let ((sp (a/list-span arr i)))
+                     (value-work! (cons (VFItems (a/child arr 0) (car sp) (cdr sp) t) (cons (VFByte 93) rest))
+                                  (strbuf-push-byte! b 91))))
+                  ((m/TFixedList _n)
+                   (let ((sp (a/list-span arr i)))
+                     (value-work! (cons (VFItems (a/child arr 0) (car sp) (cdr sp) t) (cons (VFByte 93) rest))
+                                  (strbuf-push-byte! b 91))))
+                  ((m/TMap _s)
+                   (let ((sp (a/list-span arr i)))
+                     (value-work! (cons (VFItems (a/child arr 0) (car sp) (cdr sp) t) (cons (VFByte 93) rest))
+                                  (strbuf-push-byte! b 91))))
+                  (_ (value-work! rest (emit-leaf! arr i ty b))))))))))))
 
-  ;; Appends a list entry as [item,item,...].
-  (def- list! ((arr m/Array) (i i64) (b !strbuf)) -> !strbuf
-    (let ((sp (a/list-span arr i)))
-      (strbuf-push-str! (items! (a/child arr 0) (car sp) (cdr sp) t (strbuf-push-str! b "[")) "]")))
+  ;; Appends the canonical text of entry i of an array.
+  (def- value! ((arr m/Array) (i i64) (b !strbuf)) -> !strbuf
+    (value-work! (list (VFVal arr i)) b))
 
   ;; The canonical text of entry i of an array.
   (def dump-value ((arr m/Array) (i i64)) -> str (strbuf-to-str (value! arr i (strbuf-new 16))))

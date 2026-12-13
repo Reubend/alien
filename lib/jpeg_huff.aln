@@ -82,12 +82,12 @@
   ;; Builds a validated JPEG Huffman decode table (tc=0 DC, tc=1 AC) with standard and fused 10-bit fast tables.
   ;; Returns (Ok (cons next-off table)) or (Err msg).
   (def build-huff-table ((data str) (off i64) (end i64) (tc i64)) -> (res/Result (pair i64 i64-vec) str)
-    (if (fx> (fx+ off 16) end)
+    (if (or (fx< off 0) (fx< end 0) (fx> end (len data)) (fx> off end) (fx< (fx- end off) 16))
       (res/Err "jpeg: truncated DHT table counts")
       (let ((total (sum-counts data off 0 0)))
         (cond
           ((fx> total 256) (res/Err "jpeg: DHT table exceeds 256 symbols"))
-          ((fx> (fx+ (fx+ off 16) total) end) (res/Err "jpeg: truncated DHT symbol values"))
+          ((fx> total (fx- (fx- end off) 16)) (res/Err "jpeg: truncated DHT symbol values"))
           (t (let (((t0 !i64-vec) (copy-vals data (fx+ off 16) 0 total (i64-vec-make 2336 0))))
                (match (build-lens data off tc 1 0 0 t0)
                  ((res/Err e) (res/Err e))

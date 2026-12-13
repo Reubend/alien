@@ -86,7 +86,7 @@
   ;; (-1 when not yet known). The FrameRec has end -1 and sample holding the raw coded number.
   (def parse-header ((s str) (p i64) (rate i64) (channels i64) (bits i64) (strat i64) (tb8 i64-vec))
       -> (res/Result FrameRec str)
-    (if (fx> (fx+ p 6) (len s)) (res/Err "flac: truncated frame header")
+    (if (or (fx< p 0) (fx> p (len s)) (fx< (fx- (len s) p) 6)) (res/Err "flac: truncated frame header")
       (let* ((b1 (byte s (fx+ p 1))) (b2 (byte s (fx+ p 2))) (b3 (byte s (fx+ p 3)))
              (bs0 (block-of (fxshr b2 4))) (rt0 (rate-of (fxand b2 15)))
              (chc (fxshr b3 4)) (bp0 (bps-of (fxand (fxshr b3 1) 7)))

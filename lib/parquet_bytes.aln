@@ -89,9 +89,13 @@
   ;; at most room bytes.
   (def bss-seg ((s str) (p i64) (wd i64) (k i64) (base i64) (n i64) (defs i64-vec) (mx i64) (dense bool) (room i64))
     -> (r/Result Seg str)
-    (if (fx> (fx* k wd) room) (r/Err (w/budget-error "bytes"))
-      (r/Ok (make-seg base n (strbuf-to-str (bss-bytes s p k wd 0 0 (strbuf-new (fx* k wd))))
-                      (fixed-offsets defs mx dense base wd 0 n 0 (i64-vec-make (fx+ n 1) 0)) nil))))
+    (cond
+      ((or (fx< p 0) (fx> p (len s)) (fx< k 0) (fx<= wd 0) (fx< room 0) (fx< n 0) (fx> n 33554431))
+       (r/Err (w/budget-error "bytes")))
+      ((and (fx> k 0) (or (fx> wd (fx/ room k)) (fx> wd (fx/ (fx- (len s) p) k))))
+       (r/Err (w/budget-error "bytes")))
+      (t (r/Ok (make-seg base n (strbuf-to-str (bss-bytes s p k wd 0 0 (strbuf-new (fx* k wd))))
+                         (fixed-offsets defs mx dense base wd 0 n 0 (i64-vec-make (fx+ n 1) 0)) nil)))))
 
   ;; Checks decoded lengths: each in [0, 64 MiB]; returns their sum or -1.
   (def- length-sum ((v i64-vec) (i i64) (acc i64)) -> i64
@@ -202,7 +206,11 @@
   ;; Decodes a PLAIN dictionary page of k entries (wd > 0 for fixed-width types); every entry needs at least wd bytes
   ;; (4 for a BYTE_ARRAY length), which is checked before the offsets are allocated.
   (def dict-seg ((s str) (p i64) (end i64) (k i64) (wd i64)) -> (r/Result Seg str)
-    (cond
-      ((fx> (fx* k (if (fx> wd 0) wd 4)) (fx- end p)) (r/Err "parquet: truncated dictionary page"))
-      ((fx> wd 0) (r/Ok (fixed-seg s p wd 0 k (i64-vec-make 0 0) 0 t)))
-      (t (plain-seg s p end 0 k (i64-vec-make 0 0) 0 t)))))
+    (let ((step (if (fx> wd 0) wd 4)))
+      (cond
+        ((or (fx< p 0) (fx< end 0) (fx> end (len s)) (fx> p end) (fx< k 0) (fx> k 33554431))
+         (r/Err "parquet: truncated dictionary page"))
+        ((and (fx> k 0) (fx> step (fx/ (fx- end p) k)))
+         (r/Err "parquet: truncated dictionary page"))
+        ((fx> wd 0) (r/Ok (fixed-seg s p wd 0 k (i64-vec-make 0 0) 0 t)))
+        (t (plain-seg s p end 0 k (i64-vec-make 0 0) 0 t))))))

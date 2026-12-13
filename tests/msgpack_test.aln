@@ -1,5 +1,6 @@
 ;;; MessagePack v5 conformance and no-raise regressions. Runs with --caps none.
 (import msgpack :as mp)
+(import msgpack_tape :as mt)
 (import json :as json)
 (import result :as res)
 
@@ -457,6 +458,19 @@
            ((res/Ok v) (and (res/ok-p (mp/mp-encode-opts v perm)) (equal (mp/mp-encode v) (res/Err "msgpack: invalid UTF-8"))))
            (_ nil)))))
 
+;; Regression: forged ext tape node (k=12) with 61-bit off+n wraparound must be rejected without raising.
+(def- ext-tape-wrap-regression? () -> bool
+  (let* ((fxmax 1152921504606846975)
+         (w1 (fxor 12 (fxor (fxshl 1 4) (fxshl 100 12))))
+         (tv1 (i64-vec-set (i64-vec-set (i64-vec-make 2 0) 0 w1) 1 fxmax))
+         (tv2 (i64-vec-set (i64-vec-set (i64-vec-make 2 0) 0 w1) 1 (fx- fxmax 10)))
+         (sb1 (mt/mp-tape-emit-top "hello" tv1 2 0 1000 0 16 10 (strbuf-new 64)))
+         (sb2 (mt/mp-tape-emit-top "hello" tv2 2 0 1000 0 16 10 (strbuf-new 64))))
+    (and (eq (mt/mp-tape-root-kind "hello" tv1 2 102 1 0) 'invalid)
+         (eq (mt/mp-tape-root-kind "hello" tv2 2 102 1 0) 'invalid)
+         (fx= (strbuf-len sb1) 0)
+         (fx= (strbuf-len sb2) 0))))
+
 ;; Returns the success marker only after every pure conformance section passes.
 (def main () -> str
   (cond
@@ -475,4 +489,5 @@
     ((not (depth128-parity?)) "FAIL depth-128 Wasm32 parity")
     ((not (wide-flat-o1-stack?)) "FAIL wide-flat O(1)-stack Wasm32 parity")
     ((not (tape-regressions?)) "FAIL >=256B tape regressions")
+    ((not (ext-tape-wrap-regression?)) "FAIL ext tape 61-bit wraparound regression")
     (t "ALL_TESTS_PASSED")))

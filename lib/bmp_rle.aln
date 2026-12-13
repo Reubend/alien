@@ -53,6 +53,7 @@
   ;; Decodes bottom-up indices after checking the explicit stream budget and previously validated geometry.
   (def decode-rle ((s str) (p i64) (end i64) (w i64) (h i64) (four bool) (limit i64)) -> (res/Result u8-vec str)
     (cond
-      ((or (fx< p 0) (fx> end (len s)) (fx> (fx+ p 2) end) (fx< limit 1)) (res/Err "bmp: missing RLE stream"))
+      ((or (fx< p 0) (fx< end 0) (fx> end (len s)) (fx> p end) (fx< (fx- end p) 2) (fx< limit 1))
+       (res/Err "bmp: missing RLE stream"))
       ((or (fx<= w 0) (fx<= h 0) (fx> w (fx/ 8388608 h))) (res/Err "bmp: invalid RLE dimensions"))
       (t (commands (make-rle s end w h four) p 0 0 limit (u8-vec-make (fx* w h) 0))))))

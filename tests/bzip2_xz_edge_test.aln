@@ -4,6 +4,7 @@
 (import xz :as xz)
 (import xz_wire :as w)
 (import lzma :as lz)
+(import lzma_range :as lzr)
 (import lzma_chunks :as lzc)
 (import lzma_encode :as lze)
 (import codec_limits :as lim)
@@ -400,6 +401,17 @@
        (bz-vec-ok? "425a6839314159265359dff508ee0005c08800700020006029202922291da55d8a48ed1506ca75429b2150e89d94456c9546caa0f314159265359d56bbd23000a9e08007000200060292029210936a05d9529b1528e5542da490ed2c036423b04a6d4aa2f1772453850906a81acfe0"
                    180775 "cd7599abf0d352b8fd460265d2aab7e9ca20338742a8704fb606af5a01a92130")))
 
+;; Regression: lzma_range/empty-alone? and begin must reject 61-bit p+5 wraparound and negative/OOB offsets.
+(def- lzma-range-wrap () -> bool
+  (let ((fxmax 1152921504606846975))
+    (and (not (lzr/empty-alone? "hello" (fx- fxmax 4)))
+         (not (lzr/empty-alone? "hello" fxmax))
+         (not (lzr/empty-alone? "hello" -1))
+         (fx= (i32-vec-ref (lzr/begin "hello" (fx- fxmax 4) 5 (i32-vec-make 16 0)) 0) -1)
+         (fx= (i32-vec-ref (lzr/begin "hello" fxmax 5 (i32-vec-make 16 0)) 0) -1)
+         (fx= (i32-vec-ref (lzr/begin "hello" -1 5 (i32-vec-make 16 0)) 0) -1)
+         (fx= (i32-vec-ref (lzr/begin "hello" 0 10 (i32-vec-make 16 0)) 0) -1))))
+
 ;; Any raise terminates the pure test binary and fails the required marker check.
 (def main () -> str
   (cond ((not (lzma2-continuation)) "LZMA2 continuation regression")
@@ -412,6 +424,7 @@
         ((not (bzip-edges)) "Bzip2 Huffman or CRC edge failure")
         ((not (bzip-o1-stack)) "Bzip2 multi-member O(1)-stack regression")
         ((not (bzip-bits-wrap)) "Bzip2 read-bits 61-bit wraparound regression")
+        ((not (lzma-range-wrap)) "LZMA range 61-bit wraparound regression")
         ((not (bzip-rle-dual-edges)) "Bzip2 RLE1/dual-BWT edge failure")
         ((not (bzip-meet-fallback)) "Bzip2 bidirectional cycle-meet fallback regression")
         ((not (lzma-overlap-crc64-edges)) "LZMA overlap or CRC64 tier parity failure")

@@ -9,6 +9,7 @@
 ;;; boundaries and wall-clock guards live in tests/cbor_scale_test.aln.
 
 (import cbor :as c)
+(import cbor_tape :as ct)
 (import result :as res)
 (import json :as json)
 
@@ -1437,6 +1438,19 @@
                    ((res/Ok cv) (res/ok-p (c/cbor-to-json cv)))
                    (_ nil))))))))
 
+;; Checks cbor_tape/cbor-tape-skip against negative indices, out-of-range tlen, and 61-bit i+1 wraparound.
+(def- t-tape-skip-bounds ((tl Tally)) -> Tally
+  (let ((fxmax 1152921504606846975)
+        (tv (i64-vec-set (i64-vec-make 4 0) 0 8)))
+    (->> tl
+      (ck "cbor-tape-skip rejects negative i, OOB tlen, and 61-bit i+1 wraparound"
+          (and (fx= (ct/cbor-tape-skip tv -1 4 1) -1)
+               (fx= (ct/cbor-tape-skip tv 0 10 1) -1)
+               (fx= (ct/cbor-tape-skip tv fxmax 4 1) -1)
+               (fx= (ct/cbor-tape-skip tv 0 -1 1) -1)
+               (fx= (ct/cbor-tape-skip tv 0 1 1) -1)
+               (fx= (ct/cbor-tape-skip tv 0 2 1) 2))))))
+
 ;; ---------------------------------------------------------------------------
 ;; Entry point
 ;; ---------------------------------------------------------------------------
@@ -1471,7 +1485,8 @@
               (t-bridge)
               (t-wasm-o1-stack)
               (t-tape-regressions)
-              (t-tape-redteam))))
+              (t-tape-redteam)
+              (t-tape-skip-bounds))))
     (if (null (tally-fails tl))
       (cat "ALL_TESTS_PASSED (" (str (tally-n tl)) " checks)")
       (error (cat "cbor_test failed (" (str (len (tally-fails tl))) "/" (str (tally-n tl)) "):\n"
