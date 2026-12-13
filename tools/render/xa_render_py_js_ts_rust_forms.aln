@@ -452,7 +452,7 @@
 ;; Lower a statement-position `(cond ...)` into a flat `if`/`elif`/`else` chain, treating `(t ...)` as
 ;; the final `else` branch.
 (def xar-render-cond-chain (clauses mode lvl env stbl lang is-first acc)
-  (if (null clauses)
+  (if (not (pairp clauses))
     (cond
       ((not (equal mode "void"))
        (let* ((pad (xar-lang-indent lang lvl))
@@ -520,22 +520,24 @@
 ;; Verify that a `case` form can emit native Python/Rust `match` (all literal keys, non-empty key
 ;; lists, default only in last position).
 (def xar-py-case-match-ok-p (clauses)
-  (if (null clauses)
-    t
-    (let ((cl (car clauses)))
-      (if (not (pairp cl))
-        nil
-        (let ((kpat (car cl)))
-          (cond
-            ((xar-case-default-p kpat)
-             (null (cdr clauses)))
-            ((null kpat) nil)
-            ((pairp kpat)
-             (and (not (null kpat)) (xar-py-lit-keys-p kpat)
-                  (xar-py-case-match-ok-p (cdr clauses))))
-            (t
-             (and (xar-py-lit-key-p kpat)
-                  (xar-py-case-match-ok-p (cdr clauses))))))))))
+  (cond
+    ((null clauses) t)
+    ((not (pairp clauses)) nil)
+    (t
+     (let ((cl (car clauses)))
+       (if (not (pairp cl))
+         nil
+         (let ((kpat (car cl)))
+           (cond
+             ((xar-case-default-p kpat)
+              (null (cdr clauses)))
+             ((null kpat) nil)
+             ((pairp kpat)
+              (and (not (null kpat)) (xar-py-lit-keys-p kpat)
+                   (xar-py-case-match-ok-p (cdr clauses))))
+             (t
+              (and (xar-py-lit-key-p kpat)
+                   (xar-py-case-match-ok-p (cdr clauses)))))))))))
 
 ;; Render a single literal `case` key into a Python `match` pattern token.
 (def xar-py-lit-pat-str (k)
@@ -555,7 +557,7 @@
 ;; Emit Python 3.10+ `case` clauses for a literal-key `(case ...)`, adding a `case _: return None`
 ;; default in value modes.
 (def xar-render-py-case-match (clauses mode lvl env stbl has-else acc)
-  (if (null clauses)
+  (if (not (pairp clauses))
     (let ((acc2 (if (and (not has-else) (not (equal mode "void")))
                   (cons (cat (xar-indent lvl) "case _:\n"
                           (xar-emit-ret-str "None" mode (fx+ lvl 1) "py"))
@@ -578,7 +580,7 @@
 ;; Lower `(case ...)` into an `if`/`elif`/`else` chain when keys include symbols, empty key lists, or
 ;; a non-final default clause.
 (def xar-render-case-if (kvar clauses mode lvl env stbl lang first acc)
-  (if (null clauses)
+  (if (not (pairp clauses))
     (cond
       ((not (equal mode "void"))
        (let ((pad (xar-lang-indent lang lvl)))
@@ -654,7 +656,7 @@
 ;; Emit JS/TS `switch` cases, dropping unreachable clauses after `else`/`t` so JS `default:` semantics
 ;; match Alien's ordered dispatch.
 (def xar-render-js-switch (clauses mode lvl env stbl lang has-def acc)
-  (if (null clauses)
+  (if (not (pairp clauses))
     (let ((acc2 (if (and (not has-def) (equal mode "ret"))
                   (cons (cat (xar-lang-indent lang lvl) "default: {\n"
                           (xar-lang-indent lang (fx+ lvl 1)) "return null;\n"
@@ -703,21 +705,23 @@
     (t nil)))
 
 (def xar-py-case-match-safe-p (clauses)
-  (if (null clauses)
-    t
-    (let ((cl (car clauses)))
-      (if (not (pairp cl))
-        nil
-        (let ((kpat (car cl)))
-          (cond
-            ((xar-case-default-p kpat) (null (cdr clauses)))
-            ((null kpat) nil)
-            ((pairp kpat)
-             (and (xar-py-case-no-num-keys-p kpat)
-                  (xar-py-case-match-safe-p (cdr clauses))))
-            (t
-             (and (xar-py-case-no-num-key-p kpat)
-                  (xar-py-case-match-safe-p (cdr clauses))))))))))
+  (cond
+    ((null clauses) t)
+    ((not (pairp clauses)) nil)
+    (t
+     (let ((cl (car clauses)))
+       (if (not (pairp cl))
+         nil
+         (let ((kpat (car cl)))
+           (cond
+             ((xar-case-default-p kpat) (null (cdr clauses)))
+             ((null kpat) nil)
+             ((pairp kpat)
+              (and (xar-py-case-no-num-keys-p kpat)
+                   (xar-py-case-match-safe-p (cdr clauses))))
+             (t
+              (and (xar-py-case-no-num-key-p kpat)
+                   (xar-py-case-match-safe-p (cdr clauses)))))))))))
 
 ;; Dispatch statement-position `(case ...)` to native Python/Rust `match`, JS/TS `switch`, or an
 ;; `if`/`elif` fallback.
@@ -763,7 +767,7 @@
 ;; Emit Rust `match` arms for a literal-key `(case ...)`, appending an exhaustive `_ =>` arm when no
 ;; default clause exists.
 (def xar-render-rust-case-match (clauses mode lvl env stbl has-else acc)
-  (if (null clauses)
+  (if (not (pairp clauses))
     (let ((acc2 (if (not has-else)
                   (cons (cat (xar-indent lvl) "_ => "
                           (if (equal mode "ret") "None,\n" "{},\n"))

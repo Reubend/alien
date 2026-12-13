@@ -298,7 +298,7 @@
 (def xar-render-andor-tail (hn args env stbl lang)
   (let* ((first (car args))
          (rest (cdr args)))
-    (if (null rest)
+    (if (not (pairp rest))
       (values (xar-render-expr first env stbl lang) (xar-static-bool-p first env))
       (let ((first-s (xar-render-expr first env stbl lang))
             (first-bool (xar-static-bool-p first env)))
@@ -311,8 +311,8 @@
 (def xar-render-andor (hn args env stbl lang)
   (let ((n (xar-proper-list-len args)))
     (cond
-      ((fx= n 0) (if (equal hn "and") (xar-lit-true lang) (xar-lit-nil lang)))
-      ((fx= n 1) (xar-render-expr (car args) env stbl lang))
+      ((not (pairp args)) (if (equal hn "and") (xar-lit-true lang) (xar-lit-nil lang)))
+      ((or (fx= n 1) (not (pairp (cdr args)))) (xar-render-expr (car args) env stbl lang))
       (t
        (bind (s _b) (xar-render-andor-tail hn args env stbl lang)
          s)))))
@@ -836,7 +836,7 @@
 
 ;; Lower a value-position `(cond ...)` into nested host ternary/if-expressions with Alien truthiness.
 (def xar-render-cond-expr-loop (clauses env stbl lang)
-  (if (null clauses)
+  (if (not (pairp clauses))
     (xar-lit-nil lang)
     (let ((cl (car clauses))
           (rem (cdr clauses)))
@@ -974,7 +974,7 @@
 ;; Lower expression-position `(case ...)` in Python to nested ternary expressions respecting
 ;; `else`/`t` defaults.
 (def xar-py-case-expr-loop (kvar clauses env stbl)
-  (if (null clauses)
+  (if (not (pairp clauses))
     "None"
     (let ((cl (car clauses))
           (rem (cdr clauses)))
@@ -1816,7 +1816,7 @@
 
 ;; Combine sub-pattern tests of an `(or ...)` pattern into a host disjunction.
 (def- xar-pjtr-m-pat-or-in (pats scrut env stbl lang acc)
-  (if (null pats)
+  (if (not (pairp pats))
     (if (null acc)
       (if (equal lang "py") "False" "false")
       (cat "(" (string-join (reverse acc) (if (equal lang "py") " or " " || ")) ")"))
@@ -1825,7 +1825,7 @@
 
 ;; Compile a `(list ...)` pattern into nested pair checks terminated by nil check.
 (def- xar-pjtr-m-pat-list-in (pats scrut env stbl lang)
-  (if (null pats)
+  (if (not (pairp pats))
     (xar-lang-case lang
       (cat "(" scrut " is None)")
       (cat "(" scrut " === null)")
@@ -1837,7 +1837,7 @@
 
 ;; Compile a `(vec ...)` pattern into a host vector/array type + length + per-index conjunction.
 (def- xar-pjtr-m-pat-vec-in (pats idx n scrut env stbl lang acc)
-  (if (null pats)
+  (if (not (pairp pats))
     (let* ((hdr (xar-lang-case lang
                   (cat "isinstance(" scrut ", list) and len(" scrut ") == " (str n))
                   (cat "Array.isArray(" scrut ") && " scrut ".length === " (str n))
@@ -1851,7 +1851,7 @@
 
 ;; Build field-access sub-conditions for every non-trivial field pattern of a struct or ADT match.
 (def- xar-pjtr-m-pat-struct-fields-in (fields args scrut env stbl lang acc)
-  (if (or (null fields) (null args))
+  (if (or (not (pairp fields)) (not (pairp args)))
     (reverse acc)
     (let* ((f (xar-sanitize-ident (str (car fields)) lang (xar-stbl-kw stbl lang)))
            (sub (xar-pjtr-m-pat-cond-in (car args) (cat scrut "." f) env stbl lang))
@@ -1936,14 +1936,14 @@
 ;; Recursively collect variable bindings from each element of a `(list ...)` pattern via `head`/`tail`
 ;; chains.
 (def xar-pat-collect-list-binds-in (pats access env stbl lang acc)
-  (if (null pats)
+  (if (not (pairp pats))
     acc
     (xar-pat-collect-list-binds-in (cdr pats) (cat "tail(" access ")") env stbl lang
       (xar-pat-collect-binds-in (car pats) (cat "head(" access ")") env stbl lang acc))))
 
 ;; Recursively collect variable bindings from each indexed slot of a `(vec ...)` pattern.
 (def xar-pat-collect-vec-binds-in (pats idx access env stbl lang acc)
-  (if (null pats)
+  (if (not (pairp pats))
     acc
     (xar-pat-collect-vec-binds-in (cdr pats) (fx+ idx 1) access env stbl lang
       (xar-pat-collect-binds-in (car pats)
@@ -1951,7 +1951,7 @@
 
 ;; Recursively collect variable bindings from each named field of a struct/variant pattern.
 (def xar-pat-collect-struct-binds-in (fields args access env stbl lang acc)
-  (if (or (null fields) (null args))
+  (if (or (not (pairp fields)) (not (pairp args)))
     acc
     (let* ((f (xar-sanitize-ident (str (car fields)) lang (xar-stbl-kw stbl lang)))
            (facc (cat access "." f)))
@@ -1975,7 +1975,7 @@
     (t acc)))
 
 (def xar-pats-bind-vars-in (ps env stbl acc)
-  (if (null ps)
+  (if (not (pairp ps))
     acc
     (xar-pats-bind-vars-in (cdr ps) env stbl (xar-pat-bind-vars-in (car ps) env stbl acc))))
 
@@ -1991,12 +1991,12 @@
 
 (def xar-or-same-vars-loop (ps v0 env stbl)
   (cond
-    ((null ps) t)
+    ((not (pairp ps)) (null ps))
     ((not (xar-map-same-keys-p v0 (xar-pat-bind-vars-in (car ps) env stbl (map)))) nil)
     (t (xar-or-same-vars-loop (cdr ps) v0 env stbl))))
 
 (def xar-or-same-vars-in-p (ps env stbl)
-  (if (null ps)
+  (if (not (pairp ps))
     nil
     (let ((v0 (xar-pat-bind-vars-in (car ps) env stbl (map))))
       (xar-or-same-vars-loop (cdr ps) v0 env stbl))))
@@ -2018,7 +2018,7 @@
 
 (def xar-pats-has-or-binds-in-p (ps env stbl)
   (cond
-    ((null ps) nil)
+    ((not (pairp ps)) nil)
     ((xar-pat-has-or-binds-in-p (car ps) env stbl) t)
     (t (xar-pats-has-or-binds-in-p (cdr ps) env stbl))))
 
@@ -2034,7 +2034,7 @@
       (xar-append-fast acc (xar-pat-cart-prepend-one (car heads) tails nil)))))
 
 (def xar-pat-expand-args (args env stbl)
-  (if (null args)
+  (if (not (pairp args))
     (list nil)
     (let ((h-alts (xar-pat-expand-ors-in (car args) env stbl))
           (t-alts (xar-pat-expand-args (cdr args) env stbl)))
@@ -2046,7 +2046,7 @@
     (xar-pat-wrap-head hd (cdr combos) (cons (cons hd (car combos)) acc))))
 
 (def xar-pat-expand-or-list (ps env stbl acc)
-  (if (null ps)
+  (if (not (pairp ps))
     acc
     (xar-pat-expand-or-list (cdr ps) env stbl
       (xar-append-fast acc (xar-pat-expand-ors-in (car ps) env stbl)))))
@@ -2091,7 +2091,7 @@
 ;; Separate a `recv-match` clause list into pattern clauses plus an optional `(:after timeout ...)`
 ;; fallback.
 (def xar-split-recv-clauses (clauses acc-p)
-  (if (null clauses)
+  (if (not (pairp clauses))
     (values (reverse acc-p) nil nil nil)
     (let ((cl (car clauses)))
       (if (and (pairp cl) (pairp (car cl)) (symbolp (car (car cl)))
@@ -2118,14 +2118,14 @@
 
 (def xar-pats-any-adt-in-p (ps env stbl)
   (cond
-    ((null ps) nil)
+    ((not (pairp ps)) nil)
     ((xar-pat-is-adt-in-p (car ps) env stbl) t)
     (t (xar-pats-any-adt-in-p (cdr ps) env stbl))))
 
 ;; Detect whether any clause in a `match` discriminates on an ADT variant (so bare `t` acts as a
 ;; wildcard fallback rather than boolean true).
 (def xar-match-adt-in-p (clauses env stbl)
-  (if (or (null clauses) (null stbl))
+  (if (or (not (pairp clauses)) (null stbl))
     nil
     (let ((cl (car clauses)))
       (cond
@@ -2159,7 +2159,7 @@
 ;; Lower expression-position `(match ...)` in Python into nested ternary expressions with optional
 ;; `:when` guards and pattern bindings.
 (def xar-py-match-expr-loop (mv clauses env stbl is-adt)
-  (if (null clauses)
+  (if (not (pairp clauses))
     "None"
     (let ((cl (car clauses))
           (rem (cdr clauses)))
@@ -2320,6 +2320,7 @@
 (def xar-py-pats-can-match-in-p (ps env stbl is-last)
   (cond
     ((null ps) t)
+    ((not (pairp ps)) nil)
     ((xar-py-pat-can-match-in-p (car ps) env stbl is-last)
      (xar-py-pats-can-match-in-p (cdr ps) env stbl is-last))
     (t nil)))
@@ -2329,6 +2330,7 @@
 (def xar-py-pats-can-match-or-in-p (ps env stbl is-last)
   (cond
     ((null ps) t)
+    ((not (pairp ps)) nil)
     ((null (cdr ps)) (xar-py-pat-can-match-in-p (car ps) env stbl is-last))
     ((xar-py-pat-can-match-in-p (car ps) env stbl nil)
      (xar-py-pats-can-match-or-in-p (cdr ps) env stbl is-last))
@@ -2337,11 +2339,11 @@
 ;; Reject quoted symbols inside Python `or` patterns since they require guard temporaries unsupported
 ;; across `|` alternatives.
 (def xar-py-pats-no-quote-p (ps)
-  (if (null ps)
-    t
+  (if (not (pairp ps))
+    (null ps)
     (let ((p (car ps)))
       (cond
-        ((and (pairp p) (symbolp (car p)) (eq (car p) 'quote) (symbolp (cadr p)))
+        ((and (pairp p) (symbolp (car p)) (eq (car p) 'quote) (pairp (cdr p)) (symbolp (cadr p)))
          nil)
         ((pairp p)
          (and (xar-py-pats-no-quote-p p) (xar-py-pats-no-quote-p (cdr ps))))
@@ -2350,19 +2352,21 @@
 ;; Check every clause of a `(match ...)` for Python native `match`/`case` eligibility, rejecting
 ;; non-final unguarded wildcards (including ADT `t` catch-alls).
 (def xar-py-match-all-ok-loop (clauses env stbl is-adt)
-  (if (null clauses)
-    t
-    (let* ((cl (car clauses))
-           (rem (cdr clauses)))
-      (if (not (pairp cl))
-        nil
-        (bind (pat has-g _g _b) (xar-split-match-clause cl)
-          (let ((allow-wild (or (null rem) has-g)))
-            (cond
-              ((and is-adt (eq pat t) (not allow-wild)) nil)
-              ((xar-py-pat-can-match-in-p pat env stbl allow-wild)
-               (xar-py-match-all-ok-loop rem env stbl is-adt))
-              (t nil))))))))
+  (cond
+    ((null clauses) t)
+    ((not (pairp clauses)) nil)
+    (t
+     (let* ((cl (car clauses))
+            (rem (cdr clauses)))
+       (if (not (pairp cl))
+         nil
+         (bind (pat has-g _g _b) (xar-split-match-clause cl)
+           (let ((allow-wild (or (null rem) has-g)))
+             (cond
+               ((and is-adt (eq pat t) (not allow-wild)) nil)
+               ((xar-py-pat-can-match-in-p pat env stbl allow-wild)
+                (xar-py-match-all-ok-loop rem env stbl is-adt))
+               (t nil)))))))))
 
 ;; Determine whether an entire `(match ...)` can use Python 3.10+ native `match`/`case`, falling back
 ;; to `if`/`elif` otherwise.
@@ -2470,7 +2474,7 @@
 ;; Compile a list of sub-patterns for Python native `match`, threading guard expressions, lexical env,
 ;; and temp IDs.
 (def xar-py-compile-pat-list-in (pats env stbl guards stars gid shared acc)
-  (if (null pats)
+  (if (not (pairp pats))
     (values (reverse acc) guards stars env gid)
     (bind (ps g2 s2 env2 gid2) (xar-py-compile-pat-in (car pats) env stbl guards stars gid shared)
       (xar-py-compile-pat-list-in (cdr pats) env2 stbl g2 s2 gid2 shared (cons ps acc)))))
@@ -2481,7 +2485,7 @@
 ;; Emit Python 3.10+ `case <pat> [if <guards>]:` blocks for every clause of a native `match`
 ;; statement.
 (def xar-render-py-match-clauses (clauses mode lvl env stbl is-adt acc)
-  (if (null clauses)
+  (if (not (pairp clauses))
     (bytes-concat (reverse acc))
     (let ((cl (car clauses))
           (rem (cdr clauses)))
@@ -2625,7 +2629,7 @@
 ;; Emit sequential return-mode `if` blocks for JS/TS `match` clauses so `:when` guards use bound
 ;; local `const` declarations instead of giant inline arrow-function IIFEs.
 (def xar-render-js-ret-match-clauses (scrut clauses lvl env stbl lang is-adt acc)
-  (if (null clauses)
+  (if (not (pairp clauses))
     (bytes-concat (reverse (cons (cat (xar-lang-indent lang lvl) "return null;\n") acc)))
     (let ((cl (car clauses))
           (rem (cdr clauses)))
@@ -2682,7 +2686,7 @@
   (cond
     ((and first (null acc) (xar-str-eq2 lang "js" "ts") (equal mode "ret"))
      (xar-render-js-ret-match-clauses scrut clauses lvl env stbl lang is-adt nil))
-    ((null clauses)
+    ((not (pairp clauses))
      (if (not (equal mode "void"))
        (let* ((pad (xar-lang-indent lang lvl))
               (ret-nil
@@ -2799,6 +2803,7 @@
 (def xar-rust-pats-ok-in-p (ps env stbl is-last)
   (cond
     ((null ps) t)
+    ((not (pairp ps)) nil)
     ((xar-rust-pat-ok-in-p (car ps) env stbl is-last)
      (xar-rust-pats-ok-in-p (cdr ps) env stbl is-last))
     (t nil)))
@@ -2806,16 +2811,18 @@
 ;; Determine whether all clauses of a `match` can use native Rust `match` syntax rather than an
 ;; `if`/`else if` fallback.
 (def xar-rust-match-all-ok-in-p (clauses env stbl)
-  (if (null clauses)
-    t
-    (let* ((cl (car clauses))
-           (rem (cdr clauses)))
-      (if (not (pairp cl))
-        nil
-        (bind (pat has-g _g _b) (xar-split-match-clause cl)
-          (if (xar-rust-pat-ok-in-p pat env stbl (or (null rem) has-g))
-            (xar-rust-match-all-ok-in-p rem env stbl)
-            nil))))))
+  (cond
+    ((null clauses) t)
+    ((not (pairp clauses)) nil)
+    (t
+     (let* ((cl (car clauses))
+            (rem (cdr clauses)))
+       (if (not (pairp cl))
+         nil
+         (bind (pat has-g _g _b) (xar-split-match-clause cl)
+           (if (xar-rust-pat-ok-in-p pat env stbl (or (null rem) has-g))
+             (xar-rust-match-all-ok-in-p rem env stbl)
+             nil)))))))
 
 ;; Compile a pattern into native Rust `match` pattern syntax, qualifying ADT variants with
 ;; `Enum::Variant`.
@@ -2875,7 +2882,7 @@
 ;; Compile the `field: subpattern` items of a Rust braced struct pattern, threading lexical variable
 ;; allocations across sub-patterns.
 (def xar-rust-struct-pat-items (fields args env stbl shared kw acc)
-  (if (or (null fields) (null args))
+  (if (or (not (pairp fields)) (not (pairp args)))
     (values (reverse acc) env)
     (bind (ps env2) (xar-rust-compile-pat-in (car args) env stbl shared)
       (let* ((fnm (xar-sanitize-ident (str (car fields)) "rust" kw))
@@ -2894,7 +2901,7 @@
 
 ;; Compile a list of sub-patterns for Rust `match`, threading lexical variable allocations.
 (def xar-rust-compile-pat-list-in (pats env stbl shared acc)
-  (if (null pats)
+  (if (not (pairp pats))
     (values (reverse acc) env)
     (bind (ps env2) (xar-rust-compile-pat-in (car pats) env stbl shared)
       (xar-rust-compile-pat-list-in (cdr pats) env2 stbl shared (cons ps acc)))))
@@ -2905,7 +2912,7 @@
 ;; Emit Rust `match` arms with optional `if` guards and an exhaustive `_ => ...` fallback when the
 ;; last arm is guarded.
 (def xar-render-rust-match-clauses (clauses mode lvl env stbl is-adt last-guarded acc)
-  (if (null clauses)
+  (if (not (pairp clauses))
     (let ((acc2 (if last-guarded
                   (cons (cat (xar-indent lvl) "_ => "
                           (if (equal mode "void") "{}\n" "None\n"))

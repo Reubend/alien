@@ -130,7 +130,7 @@
 
 ;; Emit Kotlin `when { ... }` branches for `(cond ...)` clauses.
 (def- xar-kt-render-cond-branches (clauses (mode str) (lvl i64) env stbl (has-def bool) acc) -> str
-  (if (null clauses)
+  (if (not (pairp clauses))
     (let* ((pad (xar-kt-indent lvl))
            (acc2 (if (or has-def (equal mode "void"))
                    acc
@@ -165,7 +165,7 @@
 
 ;; Emit Kotlin `when (key)` arms for `(case ...)`, adding `else ->` when needed in value-returning modes.
 (def- xar-kt-render-case-clauses (clauses (mode str) (lvl i64) env stbl (has-def bool) acc) -> str
-  (if (null clauses)
+  (if (not (pairp clauses))
     (let* ((pad (xar-kt-indent lvl))
            (acc2 (if (or has-def (equal mode "void"))
                    acc
@@ -215,7 +215,8 @@
     ((symbolp pat) t)
     ((not (pairp pat)) nil)
     ((and (symbolp (car pat)) (eq (car pat) 'quote)) t)
-    ((and (symbolp (car pat)) (not (null (xar-kt-prescan-lookup "__kt_adts" (str (car pat)) env stbl))))
+    ((and (symbolp (car pat)) (xar-proper-list-p (cdr pat))
+          (not (null (xar-kt-prescan-lookup "__kt_adts" (str (car pat)) env stbl))))
      (xar-all-p (cdr pat) (lambda (p) (xar-kt-plain-var-pat-p p env stbl))))
     (t nil)))
 
@@ -227,7 +228,7 @@
     (t
      (let* ((vraw (cond
                     ((symbolp pat) (str pat))
-                    ((and (pairp pat) (symbolp (car pat))
+                    ((and (pairp pat) (symbolp (car pat)) (xar-proper-list-p (cdr pat))
                           (xar-all-p (cdr pat) (lambda (a) (xar-kt-plain-var-pat-p a env stbl))))
                      (str (car pat)))
                     (t nil)))
@@ -243,14 +244,14 @@
 
 ;; Fold `xar-kt-collect-pat-adt` across the alternatives of an unguarded `(or ...)` pattern.
 (def- xar-kt-collect-pat-adt-list (pats env stbl owner-key seen)
-  (if (null pats)
+  (if (not (pairp pats))
     (values owner-key seen)
     (bind (ok2 seen2) (xar-kt-collect-pat-adt (car pats) env stbl owner-key seen)
       (xar-kt-collect-pat-adt-list (cdr pats) env stbl ok2 seen2))))
 
 ;; Collect unguarded ADT variant names covered by a `(match ...)` clause list to detect exhaustiveness.
 (def- xar-kt-collect-adt-covered (clauses env stbl owner-key seen)
-  (if (null clauses)
+  (if (not (pairp clauses))
     (values owner-key seen)
     (let ((cl (car clauses)))
       (if (not (pairp cl))
@@ -281,30 +282,32 @@
 
 ;; Verify that all `match` clauses are unguarded, subject-compatible, and have distinct ADT branch heads.
 (def- xar-kt-when-subj-ok-p (clauses env stbl seen) -> bool
-  (if (null clauses)
-    t
-    (let ((cl (car clauses)))
-      (if (not (pairp cl))
-        (xar-kt-when-subj-ok-p (cdr clauses) env stbl seen)
-        (bind (pat has-g _g _b) (xar-split-match-clause cl)
-          (if (or has-g (not (xar-kt-when-subj-pat-p pat env stbl)))
-            nil
-            (let ((hk (xar-kt-pat-head-key pat env stbl)))
-              (cond
-                ((null hk) (xar-kt-when-subj-ok-p (cdr clauses) env stbl seen))
-                ((has seen hk) nil)
-                (t (xar-kt-when-subj-ok-p (cdr clauses) env stbl (put seen hk t)))))))))))
+  (cond
+    ((null clauses) t)
+    ((not (pairp clauses)) nil)
+    (t
+     (let ((cl (car clauses)))
+       (if (not (pairp cl))
+         (xar-kt-when-subj-ok-p (cdr clauses) env stbl seen)
+         (bind (pat has-g _g _b) (xar-split-match-clause cl)
+           (if (or has-g (not (xar-kt-when-subj-pat-p pat env stbl)))
+             nil
+             (let ((hk (xar-kt-pat-head-key pat env stbl)))
+               (cond
+                 ((null hk) (xar-kt-when-subj-ok-p (cdr clauses) env stbl seen))
+                 ((has seen hk) nil)
+                 (t (xar-kt-when-subj-ok-p (cdr clauses) env stbl (put seen hk t))))))))))))
 
 ;; Collect Kotlin `val x = scrut.field` bindings for an ADT or struct pattern's positional arguments.
 (def- xar-kt-pat-field-binds (fnames pats (access str) env stbl acc)
-  (if (or (null fnames) (null pats))
+  (if (or (not (pairp fnames)) (not (pairp pats)))
     acc
     (xar-kt-pat-field-binds (cdr fnames) (cdr pats) access env stbl
       (xar-kt-pat-binds (car pats) (cat access "." (car fnames)) env stbl acc))))
 
 ;; Collect indexed element bindings for `(list ...)` / `(vec ...)` patterns in Kotlin.
 (def- xar-kt-pat-idx-binds (pats (idx i64) (access str) env stbl acc)
-  (if (null pats)
+  (if (not (pairp pats))
     acc
     (xar-kt-pat-idx-binds (cdr pats) (fx+ idx 1) access env stbl
       (xar-kt-pat-binds (car pats) (cat access "[" (str idx) "]") env stbl acc))))
@@ -370,7 +373,7 @@
 
 ;; Emit Kotlin `when (scrut)` branches for unguarded distinct ADT/literal `(match ...)` clauses.
 (def- xar-kt-render-match-subj-clauses ((scrut str) clauses (mode str) (lvl i64) env stbl (is-adt bool) (is-exh bool) (has-def bool) acc) -> str
-  (if (null clauses)
+  (if (not (pairp clauses))
     (let* ((pad (xar-kt-indent lvl))
            (acc2 (if (or has-def is-exh (equal mode "void"))
                    acc
@@ -398,14 +401,14 @@
 
 ;; Build element sub-pattern predicates for `(list ...)` / `(vec ...)` patterns in Kotlin.
 (def- xar-kt-pat-idx-conds (pats (idx i64) (scrut str) env stbl acc)
-  (if (null pats)
+  (if (not (pairp pats))
     (reverse acc)
     (let ((c (xar-kt-pat-cond (car pats) (cat scrut "[" (str idx) "]") env stbl)))
       (xar-kt-pat-idx-conds (cdr pats) (fx+ idx 1) scrut env stbl (if (equal c "true") acc (cons c acc))))))
 
 ;; Build field sub-pattern predicates for ADT or struct patterns in Kotlin.
 (def- xar-kt-pat-field-conds (fnames pats (scrut str) env stbl acc)
-  (if (or (null fnames) (null pats))
+  (if (or (not (pairp fnames)) (not (pairp pats)))
     (reverse acc)
     (let ((c (xar-kt-pat-cond (car pats) (cat scrut "." (car fnames)) env stbl)))
       (xar-kt-pat-field-conds (cdr fnames) (cdr pats) scrut env stbl (if (equal c "true") acc (cons c acc))))))
@@ -428,7 +431,7 @@
       ((not (pairp pat)) "true")
       ((and (symbolp (car pat)) (eq (car pat) 'quote)) (cat scrut " == " (xar-kt-render-quote (cadr pat))))
       ((and (symbolp (car pat)) (eq (car pat) 'or))
-       (cat "(" (string-join (xar-map-list (cdr pat) (lambda (p) (xar-kt-pat-cond p scrut env stbl))) " || ") ")"))
+       (cat "(" (string-join (xar-map-list (xar-proper-prefix (cdr pat)) (lambda (p) (xar-kt-pat-cond p scrut env stbl))) " || ") ")"))
       ((and (symbolp (car pat)) (eq (car pat) 'cons) (fx= (xar-proper-list-len (cdr pat)) 2))
        (xar-kt-join-conds
          (list (cat scrut " is Pair<*, *>")
@@ -465,7 +468,7 @@
 
 ;; Emit Kotlin subjectless `when { ... }` branches for guarded or complex `(match ...)` clauses.
 (def- xar-kt-render-match-when-clauses ((scrut str) clauses (mode str) (lvl i64) env stbl (is-adt bool) (has-def bool) acc) -> str
-  (if (null clauses)
+  (if (not (pairp clauses))
     (let* ((pad (xar-kt-indent lvl))
            (acc2 (if (or has-def (equal mode "void"))
                    acc
@@ -497,7 +500,7 @@
 ;; Check whether any pattern in `pats` binds a variable in Kotlin matching.
 (def- xar-kt-pats-any-bind-p (pats env stbl) -> bool
   (cond
-    ((null pats) nil)
+    ((not (pairp pats)) nil)
     ((xar-kt-pat-has-bind-p (car pats) env stbl) t)
     (t (xar-kt-pats-any-bind-p (cdr pats) env stbl))))
 
@@ -520,7 +523,7 @@
 
 ;; Flatten expanded alternatives of a binding `(or ...)` pattern for Kotlin matching.
 (def- xar-kt-expand-or-alts (alts env stbl acc)
-  (if (null alts)
+  (if (not (pairp alts))
     (reverse acc)
     (xar-kt-expand-or-alts (cdr alts) env stbl
       (xar-kt-rev-prepend (xar-kt-expand-binding-or-pat (car alts) env stbl) acc))))
@@ -539,7 +542,7 @@
 
 ;; Expand each sub-pattern of a compound pattern into argument-list combinations.
 (def- xar-kt-expand-pat-args (args env stbl)
-  (if (null args)
+  (if (not (pairp args))
     (list nil)
     (let ((hs (xar-kt-expand-binding-or-pat (car args) env stbl))
           (tcs (xar-kt-expand-pat-args (cdr args) env stbl)))
@@ -570,7 +573,7 @@
 
 ;; Expand Kotlin match clauses containing binding `(or ...)` patterns into separate per-alternative clauses.
 (def- xar-kt-expand-match-clauses (clauses env stbl acc)
-  (if (null clauses)
+  (if (not (pairp clauses))
     (reverse acc)
     (let ((cl (car clauses)))
       (if (not (pairp cl))

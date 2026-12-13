@@ -949,9 +949,9 @@
 (def xar-go-render-andor (hn args env stbl)
   (let ((n (xar-proper-list-len args)))
     (cond
-      ((fx= n 0) (if (equal hn "and") "true" "nil"))
-      ((fx= n 1) (xar-go-render-expr (car args) env stbl))
-      ((xar-all-static-bool-p args env)
+      ((not (pairp args)) (if (equal hn "and") "true" "nil"))
+      ((or (fx= n 1) (not (pairp (cdr args)))) (xar-go-render-expr (car args) env stbl))
+      ((and (fx>= n 2) (xar-all-static-bool-p args env))
        (let ((vals (xar-go-render-expr-list args env stbl nil)))
          (xar-fmt-bin-chain vals (if (equal hn "and") "&&" "||") "\t" 96)))
       (t
@@ -1405,14 +1405,14 @@
 (xar-cge-m-twin
   ;; Compile an `(or p1 p2 ...)` match pattern into a parenthesized Go/C++20 `||` disjunction of sub-pattern predicates.
   (def xar-L-pat-or (pats scrut env stbl acc)
-    (if (null pats)
+    (if (not (pairp pats))
       (if (null acc) "false" (cat "(" (string-join (reverse acc) " || ") ")"))
       (xar-L-pat-or (cdr pats) scrut env stbl
         (cons (xar-L-pat-cond (car pats) scrut env stbl) acc)))))
 
 ;; Compile a fixed-length `(list ...)` match pattern into nested Go `alIsPair`/`alHead`/`alTail` checks ending in `== nil`.
 (def xar-go-pat-list (pats scrut env stbl)
-  (if (null pats)
+  (if (not (pairp pats))
     (cat "(" scrut " == nil)")
     (let* ((c0 (xar-go-pat-cond (car pats) (cat "alHead(" scrut ")") env stbl))
            (c1 (xar-go-pat-list (cdr pats) (cat "alTail(" scrut ")") env stbl))
@@ -1423,7 +1423,7 @@
 
 ;; Compile a `(vec ...)` match pattern into a Go `alIsVec` + length check conjoined with indexed element predicates.
 (def xar-go-pat-vec (pats idx n scrut env stbl acc)
-  (if (null pats)
+  (if (not (pairp pats))
     (let ((hdr (cat "alIsVec(" scrut ") && (alLen(" scrut ") == " (str n) ")")))
       (cat "(" (string-join (cons hdr (reverse acc)) " && ") ")"))
     (xar-go-pat-vec (cdr pats) (fx+ idx 1) n scrut env stbl
@@ -1450,7 +1450,7 @@
 ;; Compile struct or ADT pattern sub-patterns into Go field predicates, using direct field selection
 ;; when the scrutinee already has the concrete struct type and type assertions otherwise.
 (def xar-go-pat-struct-fields (sname direct wrap-any fields args scrut env stbl acc)
-  (if (or (null fields) (null args))
+  (if (or (not (pairp fields)) (not (pairp args)))
     (reverse acc)
     (let* ((f (xar-go-field-name (str (car fields)) (xar-go-stbl-kw stbl)))
            (facc (cond
@@ -1549,21 +1549,21 @@
 (xar-cge-m-twin
   ;; Collect pattern variable bindings from a `(list ...)` pattern by walking nested head/tail accessors.
   (def xar-L-pat-collect-list-binds (pats access env stbl acc)
-    (if (null pats)
+    (if (not (pairp pats))
       acc
       (xar-L-pat-collect-list-binds (cdr pats) (cat (xar-L-pick "alTail(" "al_tail(") access ")") env stbl
         (xar-L-pat-collect-binds (car pats) (cat (xar-L-pick "alHead(" "al_head(") access ")") env stbl acc)))))
 
 ;; Collect pattern variable bindings from a `(vec ...)` pattern using indexed `alAt(scrut, i)` accessors.
 (def xar-go-pat-collect-vec-binds (pats idx access env stbl acc)
-  (if (null pats)
+  (if (not (pairp pats))
     acc
     (xar-go-pat-collect-vec-binds (cdr pats) (fx+ idx 1) access env stbl
       (xar-go-pat-collect-binds (car pats) (cat "alAt(" access ", " (str idx) ")") env stbl acc))))
 
 ;; Collect pattern variable bindings from struct or ADT pattern fields via Go field selectors.
 (def xar-go-pat-collect-struct-binds (sname direct wrap-any fields args access env stbl acc)
-  (if (or (null fields) (null args))
+  (if (or (not (pairp fields)) (not (pairp args)))
     acc
     (let* ((f (xar-go-field-name (str (car fields)) (xar-go-stbl-kw stbl)))
            (facc (cond
@@ -1607,7 +1607,7 @@
 
 ;; Collect struct sub-field predicates directly from a bound typed variable SV instead of repeating type assertions.
 (def xar-go-pat-struct-fields-direct (fields args sv env stbl acc)
-  (if (or (null fields) (null args))
+  (if (or (not (pairp fields)) (not (pairp args)))
     (reverse acc)
     (let* ((f (xar-go-field-name (str (car fields)) (xar-go-stbl-kw stbl)))
            (sub (xar-go-pat-cond (car args) (cat sv "." f) env stbl)))
@@ -1616,7 +1616,7 @@
 
 ;; Collect pattern variable bindings directly from a bound typed variable SV instead of repeating type assertions.
 (def xar-go-pat-collect-struct-binds-direct (fields args sv env stbl acc)
-  (if (or (null fields) (null args))
+  (if (or (not (pairp fields)) (not (pairp args)))
     acc
     (let* ((f (xar-go-field-name (str (car fields)) (xar-go-stbl-kw stbl)))
            (facc (cat sv "." f)))
@@ -1721,7 +1721,7 @@
 ;; Emit sequential return-mode Go `if` blocks for Alien `match` clauses using native `if v, ok := scrut.(T); ok`
 ;; checks, concrete 1-variant direct struct access, and `(or ...)` binding expansion.
 (def xar-go-render-ret-match-clauses (scrut clauses mode lvl env stbl is-adt multi-ret acc)
-  (if (null clauses)
+  (if (not (pairp clauses))
     (bytes-concat (reverse (cons (xar-go-emit-nil-fallback mode lvl multi-ret) acc)))
     (let ((cl (car clauses))
           (rem (cdr clauses)))
@@ -1849,7 +1849,7 @@
   (cond
     ((and first (null acc) (not (equal mode "void")))
      (xar-go-render-ret-match-clauses scrut clauses mode lvl env stbl is-adt multi-ret nil))
-    ((null clauses)
+    ((not (pairp clauses))
      (if (not (equal mode "void"))
        (let* ((pad (xar-go-indent lvl))
               (ret-nil (if first

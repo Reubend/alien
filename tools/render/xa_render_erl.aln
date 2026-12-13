@@ -1165,7 +1165,7 @@
 
 ;; Compute the Cartesian expansion of a pattern argument list so nested `(or ...)` patterns flatten into separate Erlang clauses.
 (def xar-erl-pat-expand-list (pats acc)
-  (if (null pats)
+  (if (not (pairp pats))
     (list (reverse acc))
     (let ((alts (xar-erl-expand-or-pat (car pats))))
       (xar-erl-pat-expand-list-alts alts (cdr pats) acc nil))))
@@ -1204,14 +1204,14 @@
 
 ;; Render a sequence of sub-patterns into Erlang patterns while threading pattern-local variable bindings for non-linear checks.
 (def xar-erl-pat-list (pats env stbl is-adt pvars acc)
-  (if (null pats)
+  (if (not (pairp pats))
     (values (reverse acc) env pvars)
     (bind (ps env1 pv1) (xar-erl-render-pat (car pats) env stbl is-adt pvars)
       (xar-erl-pat-list (cdr pats) env1 stbl is-adt pv1 (cons ps acc)))))
 
 ;; Render struct pattern fields as Erlang `#rec{field = Pat}` matches, omitting wildcard `_` slots.
 (def xar-erl-pat-struct-fields (fields args env stbl is-adt pvars kw acc)
-  (if (or (null fields) (null args))
+  (if (or (not (pairp fields)) (not (pairp args)))
     (values (reverse acc) env pvars)
     (let ((fname (xar-erl-atom-ident (str (car fields)) kw))
           (apat (car args)))
@@ -1464,7 +1464,7 @@
 
 ;; Render `(cond ...)` clauses as nested Erlang `case` expressions, preserving single-eval test-only clauses and `t`/`else` defaults.
 (def xar-erl-render-cond-loop (clauses env stbl lvl)
-  (if (null clauses)
+  (if (not (pairp clauses))
     (values "nil" (xar-erl-env-used env))
     (let ((cl (car clauses))
           (rem (cdr clauses)))
@@ -1515,9 +1515,9 @@
         (cpad (xar-indent (fx+ lvl 1)))
         (bpad (xar-indent (fx+ lvl 2))))
     (cond
-      ((fx= n 0) (values (if (equal hn "and") "true" "nil") (xar-erl-env-used env)))
-      ((fx= n 1) (xar-erl-expr (car args) env stbl nil lvl))
-      ((xar-erl-all-static-bool-p args env)
+      ((not (pairp args)) (values (if (equal hn "and") "true" "nil") (xar-erl-env-used env)))
+      ((or (fx= n 1) (not (pairp (cdr args)))) (xar-erl-expr (car args) env stbl nil lvl))
+      ((and (fx>= n 2) (xar-erl-all-static-bool-p args env))
        (bind (parts u1) (xar-erl-expr-list args env stbl nil)
          (let ((op (if (equal hn "and") "andalso" "orelse")))
            (values (xar-indent-cont (xar-fmt-bin-chain parts op "    " 96) pad) u1))))
@@ -1554,7 +1554,7 @@
 
 ;; Render `(case ...)` datum arms into Erlang `case` clauses, using `when V =:= ...` guards for multi-key clauses and stopping at defaults.
 (def xar-erl-render-case-clauses (clauses env stbl lvl has-def acc)
-  (if (or (null clauses) has-def)
+  (if (or (not (pairp clauses)) has-def)
     (let* ((cpad (xar-indent (fx+ lvl 1)))
            (final-acc (if has-def acc (cons (cat cpad "_ -> nil") acc))))
       (values (reverse final-acc) (xar-erl-env-used env)))
@@ -1650,7 +1650,7 @@
 
 ;; Walk `(match ...)` clauses expanding `(or ...)` patterns, stopping after an unguarded wildcard, and appending `_ -> nil` if non-exhaustive.
 (def xar-erl-render-match-clauses (clauses env stbl is-adt lvl has-wild acc)
-  (if (or (null clauses) has-wild)
+  (if (or (not (pairp clauses)) has-wild)
     (let* ((cpad (xar-indent (fx+ lvl 1)))
            (final-acc (if has-wild acc (cons (cat cpad "_ -> nil") acc))))
       (values (reverse final-acc) (xar-erl-env-used env)))
@@ -1686,7 +1686,7 @@
 
 ;; recv-match -> native Erlang `receive ... after ... end`!
 (def xar-erl-find-wild-clause (clauses env stbl is-adt)
-  (if (null clauses)
+  (if (not (pairp clauses))
     nil
     (let ((cl (car clauses)))
       (if (pairp cl)
@@ -1735,7 +1735,7 @@
 
 ;; Walk `recv-match` pattern clauses, expanding `(or ...)` patterns and rendering each into Erlang `receive` arms.
 (def xar-erl-render-recv-clauses (clauses wild-body env stbl is-adt lvl acc)
-  (if (null clauses)
+  (if (not (pairp clauses))
     (values (reverse acc) (xar-erl-env-used env))
     (let ((cl (car clauses)) (rem (cdr clauses)))
       (if (not (pairp cl))

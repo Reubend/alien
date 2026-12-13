@@ -129,7 +129,7 @@
 
 ;; Render `(cond ...)` clauses as Go `if` / `else if` / `else` statements, preserving single-eval test-only clauses.
 (def xar-go-render-cond-chain (clauses mode lvl env stbl is-first multi-ret acc)
-  (if (null clauses)
+  (if (not (pairp clauses))
     (cond
       ((not (equal mode "void"))
        (let* ((pad (xar-go-indent lvl))
@@ -177,7 +177,7 @@
 
 ;; Emit Go `switch` `case`/`default` arms, dropping unreachable clauses after the first `t`/`else` default and filling missing returns.
 (def xar-go-render-switch-clauses (clauses mode lvl env stbl has-def multi-ret acc)
-  (if (null clauses)
+  (if (not (pairp clauses))
     (let ((acc2 (if (and (not has-def) (not (equal mode "void")))
                   (cons (cat (xar-go-indent lvl) "default:\n"
                           (xar-go-emit-nil-fallback mode (fx+ lvl 1) multi-ret))

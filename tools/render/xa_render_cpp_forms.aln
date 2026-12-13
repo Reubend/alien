@@ -2,7 +2,7 @@
 
 ;; Compile a `(vec ...)` match pattern into a C++20 `al_is_vec` + length check conjoined with element predicates.
 (def xar-cpp-pat-vec (pats idx n scrut env stbl acc)
-  (if (null pats)
+  (if (not (pairp pats))
     (let ((hdr (cat "al_is_vec(" scrut ") && (al_len(" scrut ") == " (xar-cpp-int-lit n) ")")))
       (cat "(" (string-join (cons hdr (reverse acc)) " && ") ")"))
     (xar-cpp-pat-vec (cdr pats) (fx+ idx 1) n scrut env stbl
@@ -41,7 +41,7 @@
 
 ;; Compile struct/ADT pattern sub-patterns into C++20 field predicates over a bound pointer or direct struct.
 (def xar-cpp-pat-struct-fields-direct (fields args base is-ptr env stbl acc)
-  (if (or (null fields) (null args))
+  (if (or (not (pairp fields)) (not (pairp args)))
     (reverse acc)
     (let* ((facc (xar-cpp-field-access base is-ptr (str (car fields)) (xar-cpp-stbl-kw stbl)))
            (sub (xar-cpp-pat-cond (car args) facc env stbl)))
@@ -126,14 +126,14 @@
 
 ;; Collect pattern variable bindings from a `(vec ...)` pattern using indexed `al_at_c<idx>(scrut)` accessors.
 (def xar-cpp-pat-collect-vec-binds (pats idx access env stbl acc)
-  (if (null pats)
+  (if (not (pairp pats))
     acc
     (xar-cpp-pat-collect-vec-binds (cdr pats) (fx+ idx 1) access env stbl
       (xar-cpp-pat-collect-binds (car pats) (cat "al_at_c<" (str idx) ">(" access ")") env stbl acc))))
 
 ;; Collect pattern variable bindings from struct/ADT fields over a bound pointer (`v->f`) or value (`v.f`), marking boxed fields.
 (def xar-cpp-pat-collect-struct-binds-direct (hn fields args base is-ptr env stbl acc)
-  (if (or (null fields) (null args))
+  (if (or (not (pairp fields)) (not (pairp args)))
     acc
     (let* ((fraw (str (car fields)))
            (facc (xar-cpp-field-access base is-ptr fraw (xar-cpp-stbl-kw stbl)))
@@ -316,7 +316,7 @@
 ;; Check whether any clause in a `match` clause list carries a `:when` guard (used to add `done` flag in void mode).
 (def xar-cpp-match-has-guard-p (clauses)
   (cond
-    ((null clauses) nil)
+    ((not (pairp clauses)) nil)
     ((not (pairp (car clauses))) (xar-cpp-match-has-guard-p (cdr clauses)))
     (t
      (bind (_p has-g _g _b) (xar-split-match-clause (car clauses))
@@ -324,7 +324,7 @@
 
 ;; Emit sequential C++20 `if` blocks for `match` clauses using `std::get_if<...>(&scrut)` / `al_get_if<...>(scrut)`.
 (def xar-cpp-render-match-clauses-loop (scrut clauses mode lvl env stbl is-adt multi-ret done-var acc)
-  (if (null clauses)
+  (if (not (pairp clauses))
     (bytes-concat (reverse (cons (xar-cpp-emit-nil-fallback mode lvl env stbl multi-ret) acc)))
     (let ((cl (car clauses))
           (rem (cdr clauses)))
@@ -748,7 +748,7 @@
 
 ;; Render `(cond ...)` clauses as C++20 `if / else if / else` statements, preserving single-eval test-only clauses.
 (def xar-cpp-render-cond-chain (clauses mode lvl env stbl is-first multi-ret acc)
-  (if (null clauses)
+  (if (not (pairp clauses))
     (cond
       ((not (equal mode "void"))
        (let* ((pad (xar-cpp-indent lvl))
@@ -805,7 +805,7 @@
 
 ;; Check whether all clauses in a `(case ...)` expression can be lowered to a native C++ `switch`.
 (def xar-cpp-case-all-int-p (clauses seen has-key)
-  (if (null clauses)
+  (if (not (pairp clauses))
     has-key
     (let ((cl (car clauses)))
       (if (not (pairp cl))
@@ -828,7 +828,7 @@
 
 ;; Split `(case ...)` clauses into non-default integer clauses and an optional default clause body.
 (def xar-cpp-split-case-default (clauses acc)
-  (if (null clauses)
+  (if (not (pairp clauses))
     (values (reverse acc) nil nil)
     (let ((cl (car clauses)))
       (cond
@@ -839,7 +839,7 @@
 
 ;; Emit C++20 `switch` `case`/`default` arms with `{ ... break; }` scoping and optional `hit-var` tracking.
 (def xar-cpp-render-switch-clauses-opt (clauses mode lvl env stbl has-def multi-ret hit-var emit-break-def acc)
-  (if (null clauses)
+  (if (not (pairp clauses))
     (let ((acc2 (cond
                   (emit-break-def
                    (cons (cat (xar-cpp-indent lvl) "default: break;\n") acc))
@@ -885,7 +885,7 @@
 
 ;; Emit C++20 `if / else if / else` arms for `(case ...)` forms with symbol, string, or mixed keys.
 (def xar-cpp-render-case-if-clauses (kv clauses mode lvl env stbl is-first multi-ret acc)
-  (if (null clauses)
+  (if (not (pairp clauses))
     (cond
       ((not (equal mode "void"))
        (let* ((pad (xar-cpp-indent lvl))

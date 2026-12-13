@@ -1588,6 +1588,13 @@
       (bytes-concat (list ehdr ph-rx ph-rw shstr sh-null sh-bss sh-str))
       (bytes-concat (list ehdr ph-rx ph-rw shstr sh-null sh-str)))))
 
+;; Rewrite `p_vaddr`, `p_memsz`, `.bss` `sh_addr`, and `.bss` `sh_size` in a synthetic ELF64 fixture.
+(def- xal-st-patch-elf-ranges ((bs str) (pv i64) (pm i64) (sa i64) (ss i64)) -> str
+  (bytes-concat
+    (list (sub bs 0 136) (bytes-u64 pv) (sub bs 144 160) (bytes-u64 pm)
+          (sub bs 168 272) (bytes-u64 sa) (sub bs 280 288) (bytes-u64 ss)
+          (sub bs 296 (len bs)))))
+
 ;; Verify `-g` / `--debug-prefix-map` CLI parity across all 6 targets, non-Linux `--acr` rejection, and ELF64 `.bss` shdr sync.
 (def xal-st-dbg-parity () -> (? str) !try
   (let* ((ok-mac (xal-err-of (xal-parse-cli '("--target" "aarch64-apple-darwin" "-g" "--debug-prefix-map" "/a=/b" "--debug-prefix-map" "/c=/d") (xal-default-cli-opts))))
@@ -1631,9 +1638,16 @@
        "dbg-parity self-test: ELF64 PT_LOAD/.bss sh_size patch mismatch")
       ((or (not (null elf-nobss)) (not (null elf-cls32)) (not (null elf-be)) (not (null elf-drift)))
        "dbg-parity self-test: invalid ELF64 header or misaligned .bss did not fail closed")
-      ;; Regressions: ELF64 high-word >= 2^60 rejection, EVEX reserved bits, truncated text_defs, dup __air_w_* in one obj.
+      ;; Regressions: ELF64 high-word >= 2^60 rejection, 61-bit fx+ wraparound in .bss patch, EVEX reserved bits, truncated text_defs, dup __air_w_* in one obj.
       ((not (fx= (xal-elf-u64le (cat (bytes-u32 0) (bytes-u32 268435456)) 0) -1))
        "dbg-parity self-test: xal-elf-u64le did not reject >= 2^60 value")
+      ((not (null (xal-dbg-patch-elf-bss-size
+                    (xal-st-patch-elf-ranges elf0 0 1152921504606846875 0 1152921504606846875) 524288)))
+       "dbg-parity self-test: xal-dbg-patch-elf-bss-size did not reject p_memsz+delta 61-bit wrap")
+      ((not (null (xal-dbg-patch-elf-bss-size
+                    (xal-st-patch-elf-ranges elf0 576460752303423488 576460752303423488
+                                             576460752303423488 576460752303423488) 524288)))
+       "dbg-parity self-test: xal-dbg-patch-elf-bss-size did not reject vaddr+memsz 61-bit wrap")
       ((not (null (xa-xao-ae-evex (xal-bytes-of '(98 13 125 72 111 192)) 0 0 6)))
        "dbg-parity self-test: xa-xao-ae-evex accepted reserved P0[3:2] bits")
       ((not (null (xa-xao-ae-evex (xal-bytes-of '(98 1 121 72 111 192)) 0 0 6)))

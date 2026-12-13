@@ -839,16 +839,16 @@
   (cond
     ((xar-str-eq2 hn "and" "or")
      (cond
-       ((fx= n 0) (if (equal hn "and") "true" "false"))
-       ((fx= n 1) (xar-kt-render-expr (car args) env stbl))
+       ((not (pairp args)) (if (equal hn "and") "true" "false"))
+       ((or (fx= n 1) (not (pairp (cdr args)))) (xar-kt-render-expr (car args) env stbl))
        (t (xar-fmt-bin-chain (xar-kt-render-cond-list args env stbl nil)
             (if (equal hn "and") "&&" "||") "    " 96))))
     ((and (equal hn "not") (fx= n 1)) (xar-kt-render-cond (cons 'not args) env stbl))
     ((and (equal hn "null") (fx= n 1)) (cat (xar-kt-wrap-recv (xar-kt-render-expr (car args) env stbl)) " == null"))
     ((or (equal hn "string-append") (equal hn "cat") (equal hn "str-cat"))
      (cond
-       ((null args) "\"\"")
-       ((null (cdr args)) (xar-kt-render-expr (car args) env stbl))
+       ((not (pairp args)) "\"\"")
+       ((not (pairp (cdr args))) (xar-kt-render-expr (car args) env stbl))
        (t (string-join (xar-kt-render-infix-args args env stbl nil) " + "))))
     ((and (or (equal hn "str") (equal hn "int->str") (equal hn "number-to-string")) (fx= n 1))
      (cat (xar-kt-wrap-recv (xar-kt-render-expr (car args) env stbl)) ".toString()"))
