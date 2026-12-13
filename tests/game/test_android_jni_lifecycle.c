@@ -12,6 +12,10 @@
 #include "jni.h"
 #include "alien_game_abi.h"
 
+/* Production GLES3 parser entrypoint from ext/game/android/jni/alien_game_gles3.c */
+typedef struct AgGlesRenderer AgGlesRenderer;
+extern int ag_gles3_parse_agdl(AgGlesRenderer *ren, const uint8_t *dl, uint32_t len);
+
 /* Production JNI entrypoints from ext/game/android/jni/alien_game_jni.c */
 extern jint Java_org_alienlang_games_AlienGameBridge_nativeBoot(JNIEnv *env, jclass cls, jint seed, jint vw, jint vh);
 extern jlong Java_org_alienlang_games_AlienGameBridge_nativeGlInit(JNIEnv *env, jclass cls);
@@ -100,50 +104,55 @@ int32_t ag_last_needed(void) { return g_last_needed; }
 
 static int emit_test_agdl(uint8_t *out, int32_t cap, int extra_tris) {
     int n_cmds = 6 + extra_tris;
-    /* header(40) + bg(16) + light(24) + triZ(36) + alpha(36) + add(36) + sfx(16) + extra_tris*36 */
-    int need = 40 + 16 + 24 + 36 + 36 + 36 + 16 + extra_tris * 36;
+    /* AGDL v1 wire sizes: header(40) + clear(8) + glow(28) + triZ(32) + alpha(32) + add(32) + sfx(20) + extra_tris*32 */
+    int need = 40 + 8 + 28 + 32 + 32 + 32 + 20 + extra_tris * 32;
     g_last_needed = need;
     if (need > cap) return AG_ERR_BUF_TOO_SMALL;
     memset(out, 0, (size_t)need);
     w_u32(out + 0, AG_MAGIC_AGDL);
     w_u16(out + 4, 1); /* AGDL v1 */
+    w_u16(out + 6, 0); /* flags */
+    w_u32(out + 8, (uint32_t)n_cmds);
     w_u32(out + 12, (uint32_t)need);
-    w_u32(out + 16, (uint32_t)g_step_count);
-    w_u32(out + 24, (uint32_t)n_cmds);
-    w_u32(out + 36, (uint32_t)g_ovr_seen);
+    w_u32(out + 16, 360u); /* vw */
+    w_u32(out + 20, 560u); /* vh */
+    w_u32(out + 24, 65536u); /* alphaQ16 = 1.0 */
+    w_u32(out + 28, (uint32_t)g_step_count); /* tick */
+    w_u32(out + 36, (uint32_t)g_ovr_seen); /* mutatorGen */
     int o = 40;
-    /* 1. Backdrop gradient (op=1, len=16) */
-    out[o] = 1; w_u16(out + o + 2, 16); w_u32(out + o + 8, 0x050918ffu); w_u32(out + o + 12, 0x0d1c3affu); o += 16;
-    /* 2. Dynamic point light (op=9, len=24) */
-    out[o] = 9; w_u16(out + o + 2, 24);
-    w_f32(out + o + 4, 180.0f); w_f32(out + o + 8, 240.0f); w_f32(out + o + 12, 220.0f);
-    w_u32(out + o + 16, 0x38bdf8ffu); w_f32(out + o + 20, 1.5f); o += 24;
-    /* 3. Opaque depth32 triangle (op=5, blend=0, z16=12000) */
-    out[o] = 5; out[o + 1] = 0; w_u16(out + o + 2, 36); w_u32(out + o + 4, 0x34d399ffu);
-    w_f32(out + o + 8, 100.0f); w_f32(out + o + 12, 120.0f);
-    w_f32(out + o + 16, 260.0f); w_f32(out + o + 20, 120.0f);
-    w_f32(out + o + 24, 180.0f); w_f32(out + o + 28, 300.0f);
-    w_u16(out + o + 32, 12000); o += 36;
-    /* 4. Translucent 2D triangle (op=5, blend=0, z16=0) */
-    out[o] = 5; out[o + 1] = 0; w_u16(out + o + 2, 36); w_u32(out + o + 4, 0xf43f5e99u);
-    w_f32(out + o + 8, 80.0f); w_f32(out + o + 12, 150.0f);
-    w_f32(out + o + 16, 220.0f); w_f32(out + o + 20, 150.0f);
-    w_f32(out + o + 24, 150.0f); w_f32(out + o + 28, 280.0f);
-    w_u16(out + o + 32, 0); o += 36;
-    /* 5. Additive HDR triangle (op=5, blend=1, z16=0) */
-    out[o] = 5; out[o + 1] = 1; w_u16(out + o + 2, 36); w_u32(out + o + 4, 0x38bdf8ccu);
-    w_f32(out + o + 8, 120.0f); w_f32(out + o + 12, 90.0f);
-    w_f32(out + o + 16, 240.0f); w_f32(out + o + 20, 90.0f);
-    w_f32(out + o + 24, 180.0f); w_f32(out + o + 28, 210.0f);
-    w_u16(out + o + 32, 0); o += 36;
-    /* 6. SFX event (op=8, len=16, id=7) */
-    out[o] = 8; w_u16(out + o + 2, 16); out[o + 4] = 7; o += 16;
+    /* 1. Clear / backdrop color (op=1, len=8) */
+    out[o] = 1; w_u32(out + o + 4, 0x050918ffu); o += 8;
+    /* 2. Dynamic point light / glow halo (op=8, len=28; pushes 14-seg additive disc = 42 verts) */
+    out[o] = 8;
+    w_f32(out + o + 4, 180.0f); w_f32(out + o + 8, 240.0f);
+    w_f32(out + o + 12, 16.0f); w_f32(out + o + 16, 220.0f);
+    w_u32(out + o + 20, 0x38bdf8ffu); w_f32(out + o + 24, 1.5f); o += 28;
+    /* 3. Opaque depth32 triangle (op=5, blend=0, z16=12000, len=32; 3 depth verts) */
+    out[o] = 5; out[o + 1] = 0; w_u16(out + o + 2, 12000);
+    w_f32(out + o + 4, 100.0f); w_f32(out + o + 8, 120.0f);
+    w_f32(out + o + 12, 260.0f); w_f32(out + o + 16, 120.0f);
+    w_f32(out + o + 20, 180.0f); w_f32(out + o + 24, 300.0f);
+    w_u32(out + o + 28, 0x34d399ffu); o += 32;
+    /* 4. Translucent 2D triangle (op=5, blend=0, z16=0, len=32; 3 alpha verts) */
+    out[o] = 5; out[o + 1] = 0; w_u16(out + o + 2, 0);
+    w_f32(out + o + 4, 80.0f); w_f32(out + o + 8, 150.0f);
+    w_f32(out + o + 12, 220.0f); w_f32(out + o + 16, 150.0f);
+    w_f32(out + o + 20, 150.0f); w_f32(out + o + 24, 280.0f);
+    w_u32(out + o + 28, 0xf43f5e99u); o += 32;
+    /* 5. Additive HDR triangle (op=5, blend=1, z16=0, len=32; 3 additive verts) */
+    out[o] = 5; out[o + 1] = 1; w_u16(out + o + 2, 0);
+    w_f32(out + o + 4, 120.0f); w_f32(out + o + 8, 90.0f);
+    w_f32(out + o + 12, 240.0f); w_f32(out + o + 16, 90.0f);
+    w_f32(out + o + 20, 180.0f); w_f32(out + o + 24, 210.0f);
+    w_u32(out + o + 28, 0x38bdf8ccu); o += 32;
+    /* 6. SFX event (op=10, a=sfx_id=7, len=20) */
+    out[o] = 10; out[o + 1] = 7; o += 20;
     for (int i = 0; i < extra_tris; i++) {
-        out[o] = 5; out[o + 1] = 1; w_u16(out + o + 2, 36); w_u32(out + o + 4, 0xa855f7aau);
-        w_f32(out + o + 8, 10.0f + (float)(i & 63)); w_f32(out + o + 12, 20.0f);
-        w_f32(out + o + 16, 40.0f + (float)(i & 63)); w_f32(out + o + 20, 20.0f);
-        w_f32(out + o + 24, 25.0f + (float)(i & 63)); w_f32(out + o + 28, 50.0f);
-        w_u16(out + o + 32, 0); o += 36;
+        out[o] = 5; out[o + 1] = 1; w_u16(out + o + 2, 0);
+        w_f32(out + o + 4, 10.0f + (float)(i & 63)); w_f32(out + o + 8, 20.0f);
+        w_f32(out + o + 12, 40.0f + (float)(i & 63)); w_f32(out + o + 16, 20.0f);
+        w_f32(out + o + 20, 25.0f + (float)(i & 63)); w_f32(out + o + 24, 50.0f);
+        w_u32(out + o + 28, 0xa855f7aau); o += 32;
     }
     assert(o == need);
     return need;
@@ -173,11 +182,13 @@ int main(void) {
     jlong glh = Java_org_alienlang_games_AlienGameBridge_nativeGlInit(env, NULL);
     assert(glh != 0);
 
-    /* 2. Normal AGIN step + render + GLES3 parse */
+    /* 2. Normal AGIN step + render + GLES3 parse (verify non-zero parsed geometry!) */
     jbyte agin_raw[64] = {0};
     struct MockByteArray agin = { 64, agin_raw };
     jbyteArray frame1 = Java_org_alienlang_games_AlienGameBridge_nativeStepAndRender(env, NULL, &agin, 16667);
     assert(frame1 != NULL && frame1->len >= 40);
+    int verts1 = ag_gles3_parse_agdl((AgGlesRenderer *)(uintptr_t)glh, (const uint8_t *)frame1->data, (uint32_t)frame1->len);
+    assert(verts1 == 51); /* 14-seg glow disc (42) + depth tri (3) + alpha tri (3) + add tri (3) */
     Java_org_alienlang_games_AlienGameBridge_nativeGlDrawAgdl(env, NULL, glh, frame1, 360, 560);
 
     /* 3. Hot-reload override path (AGOV) + BUF_TOO_SMALL (>8192 B) heap-resize retry */
@@ -187,11 +198,14 @@ int main(void) {
     jbyteArray frame2 = Java_org_alienlang_games_AlienGameBridge_nativeStepWithOvr(env, NULL, &agin, &agov, 16667);
     assert(frame2 != NULL && frame2->len > 8192);
     assert(g_ovr_seen == 1);
+    int verts2 = ag_gles3_parse_agdl((AgGlesRenderer *)(uintptr_t)glh, (const uint8_t *)frame2->data, (uint32_t)frame2->len);
+    assert(verts2 == 51 + 260 * 3);
     Java_org_alienlang_games_AlienGameBridge_nativeGlDrawAgdl(env, NULL, glh, frame2, 360, 560);
 
     /* 4. Reject corrupt AGDL version & truncated buffers safely (zero crash / zero UB) */
     jbyte bad_raw[40] = {0};
     struct MockByteArray bad = { 40, bad_raw };
+    assert(ag_gles3_parse_agdl((AgGlesRenderer *)(uintptr_t)glh, (const uint8_t *)bad.data, (uint32_t)bad.len) < 0);
     Java_org_alienlang_games_AlienGameBridge_nativeGlDrawAgdl(env, NULL, glh, &bad, 360, 560);
     Java_org_alienlang_games_AlienGameBridge_nativeGlDrawAgdl(env, NULL, 0, frame1, 360, 560);
 
