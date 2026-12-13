@@ -5608,7 +5608,7 @@ func xaAirOptLFn(fn0 any) any {
 // strength reduction (xa-air-opt-kb-f64-fn) and the known-bits pass (xa-air-opt-kb-fn) run first, so strength
 // reduction folds the branches they decide.
 func xaAirOptLFnCore(fn0 any) any {
-	fn := xaWordLCseAddcFn(xaAirOptLDomPropFn(xaAirOptKdFn(xaAirOptKbFn(xaAirOptKbF64Fn(xaAirOptLKindGuardFold(fn0))))))
+	fn := xaWordLCseAddcFn(xaAirOptLDomPropFn(xaAirOptKdFn(xaAirOptKbFn(xaAirOptKbF64Fn(xaAirOptLKindGuardFold(xaDwsAirlUnboxLocals(fn0)))))))
 	blocks0 := xaAirFnBlocks(fn)
 	valtbl0 := xaAirFnValtbl(fn)
 	blkidx0 := xaAirFnBlkidx(fn)

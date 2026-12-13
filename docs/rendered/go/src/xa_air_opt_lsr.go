@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 35 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 46 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -117,6 +117,16 @@ func alLen(v any) int64 {
 		return n
 	default:
 		return 0
+	}
+}
+func alSub(s any, i, j int64) any {
+	switch x := s.(type) {
+	case string:
+		return x[i:j]
+	case []any:
+		return x[i:j]
+	default:
+		return nil
 	}
 }
 func alStr(x any) string {
@@ -720,7 +730,10 @@ func xaAirOptPtwOrderDump(src any) any {
 		mp := xaAirOptR4M4bPreLoop(fns0, nil)
 		so := xaAirPtwPostFnsData(xaAirPtwModPassSafe(sp, md), md)
 		m0 := xaAirIpaSvnmPromoteX64(xaAirOptLInlineRoLoopFns(xaAirIpaLenRangeLMod(xaAirPtwModPassSafe(mp, md), md)))
-		mo := xaAirOptR2PostMod(xaAirOptLInlineStraightMod(xaAirOptR4M4bPostLoop(m0, xaAirPwfRoFns(m0, map[any]any{}), nil)))
+		mo := xaAirOptR2PostModData(
+			xaAirOptLInlineStraightMod(xaAirOptR4M4bPostLoop(m0, xaAirPwfRoFns(m0, map[any]any{}), nil)),
+			md,
+		)
 		return []any{
 			xaAirPrintMod(xaAirMkMod(nm, md, sp, at)),
 			xaAirPrintMod(xaAirMkMod(nm, md, mp, at)),
@@ -917,5 +930,334 @@ func xaAirOptNoSb2Mod(lmod any) any {
 		xaAirOptNoSb2Fns(xaAirModFuncs(lmod), nil),
 		xaAirModAttrs(lmod),
 	)
+}
+
+// True when any block in `blks[b..nb)` carries the `"loop-header"` attribute (shared R3/R5 fast guard).
+func xaAirR5HasLhP(blks []any, b int64, nb int64) bool {
+	if (b >= nb) {
+		return nil
+	} else if alTruthy(xaAirVHasAttrP(xaAirBlkAttrs(alVecRef(blks, b)), "loop-header")) {
+		return true
+	} else {
+		return xaAirR5HasLhP(blks, alWrap((b + 1)), nb)
+	}
+}
+
+// Allocation-free tail-recursive check whether operand list `ops` references SSA variable `pnm`.
+func xaAirR5ubOpsHasVar(ops any, pnm any) bool {
+	if (ops == nil) {
+		return nil
+	} else {
+		a := alHead(ops)
+		tg := xaAirVOpTag(a)
+		if (alEq(tg, alSym("var")) && alEqual(xaAirVOpArg1(a), pnm)) {
+			return true
+		} else if alEq(tg, alSym("blk-ref")) {
+			return xaAirR5ubOpsHasVar(xaAppendFast(xaAirVOpArg2(a), alTail(ops)), pnm)
+		} else if alEq(tg, alSym("sw-arm")) {
+			return xaAirR5ubOpsHasVar(alCons(nth(2, a), alTail(ops)), pnm)
+		} else {
+			return xaAirR5ubOpsHasVar(alTail(ops), pnm)
+		}
+	}
+}
+
+// True when `iv[i..n)` contains an `(l.load (type i64) _ (i 3))` vector-length load.
+// local
+func xaAirR5IvHasLenloadP(iv []any, i int64, n int64) bool {
+	if (i >= n) {
+		return nil
+	} else {
+		ins := alVecRef(iv, i)
+		as := xaAirInstArgs(ins)
+		if (alEqual(alStr(xaAirInstOp(ins)), "l.load") &&
+			(xaListLen(as) == 3) &&
+			alEq(xaAirVOpTag(nth(0, as)), alSym("imm-type")) &&
+			alEqual(alStr(xaAirVOpArg1(nth(0, as))), "i64") &&
+			alEq(xaAirVOpTag(nth(2, as)), alSym("imm-i")) &&
+			alEqual(xaAirVOpArg1(nth(2, as)), 3)) {
+			return true
+		} else {
+			return xaAirR5IvHasLenloadP(iv, alWrap((i + 1)), n)
+		}
+	}
+}
+
+// True when any block in `blks[b..nb)` contains an `(l.load (type i64) _ (i 3))` vector-length load.
+func xaAirR5HasLenloadP(blks []any, b int64, nb int64) bool {
+	if (b >= nb) {
+		return nil
+	} else {
+		iv := xaAirBlkInsts(alVecRef(blks, b))
+		if alTruthy(xaAirR5IvHasLenloadP(iv, 0, alLen(iv))) {
+			return true
+		} else {
+			return xaAirR5HasLenloadP(blks, alWrap((b + 1)), nb)
+		}
+	}
+}
+
+// Single-pass opcode bitmask scan for `xa-air-opt-r5-post-fn` fast-path guards (zero map allocations).
+// Bits: 1=loop-header, 2=l.load i64 3, 4=l.sar, 8=l.shl, 16=l.ult, 32=l.ge -2^31, 64=trunc/sext/loadx/storex, 128=cold.
+// local
+func xaAirR5ScanIv(iv []any, i int64, n int64, fl int64) int64 {
+	if ((i >= n) || ((fl & 126) == 126)) {
+		return fl
+	} else {
+		ins := alVecRef(iv, i)
+		op := alStr(xaAirInstOp(ins))
+		as := xaAirInstArgs(ins)
+		f1 := func() any {
+			if alEqual(op, "l.sar") {
+				return (fl | 4)
+			} else if alEqual(op, "l.shl") {
+				return (fl | 8)
+			} else if alEqual(op, "l.ult") {
+				return (fl | 16)
+			} else if (alEqual(op, "l.trunc") ||
+				alEqual(op, "l.sext") ||
+				alEqual(op, "l.loadx") ||
+				alEqual(op, "l.storex")) {
+				return (fl | 64)
+			} else if (alEqual(op, "l.load") &&
+				(xaListLen(as) == 3) &&
+				alEq(xaAirVOpTag(nth(0, as)), alSym("imm-type")) &&
+				alEqual(alStr(xaAirVOpArg1(nth(0, as))), "i64") &&
+				alEq(xaAirVOpTag(nth(2, as)), alSym("imm-i")) &&
+				alEqual(xaAirVOpArg1(nth(2, as)), 3)) {
+				return (fl | 2)
+			} else if (alEqual(op, "l.ge") &&
+				(xaListLen(as) == 2) &&
+				alEq(xaAirVOpTag(nth(1, as)), alSym("imm-i")) &&
+				alEqual(xaAirVOpArg1(nth(1, as)), -2147483648)) {
+				return (fl | 32)
+			} else {
+				return fl
+			}
+		}()
+		return xaAirR5ScanIv(iv, alWrap((i + 1)), n, f1)
+	}
+}
+
+// Accumulate `xa-air-r5-scan-iv` bits plus `"loop-header"` (1) and `"cold"` (128) across `blks[b..nb)`.
+func xaAirR5ScanFlags(blks []any, b int64, nb int64, fl int64) int64 {
+	if ((b >= nb) || (fl == 255)) {
+		return fl
+	} else {
+		blk := alVecRef(blks, b)
+		at := xaAirBlkAttrs(blk)
+		iv := xaAirBlkInsts(blk)
+		f1 := func() any { if alTruthy(xaAirVHasAttrP(at, "loop-header")) { return (fl | 1) }; return fl }()
+		f2 := func() any { if alTruthy(xaAirVHasAttrP(at, "cold")) { return (f1 | 128) }; return f1 }()
+		return xaAirR5ScanFlags(blks, alWrap((b + 1)), nb, xaAirR5ScanIv(iv, 0, alLen(iv), f2))
+	}
+}
+
+// Checks `iv[i..n)` for redundant-BCE collapse: `'slow` requires read-only pure non-trapping non-`l.ult` non-SIMD ops; `'fast` forbids `v.*` ops.
+// local
+func xaAirR3dbIvOkP(iv []any, i int64, n int64, mode any) bool {
+	if (i >= n) {
+		return true
+	} else {
+		ins := alVecRef(iv, i)
+		op := alStr(xaAirInstOp(ins))
+		if ((alLen(op) >= 2) && alEqual(alSub(op, 0, 2), "v.")) {
+			return nil
+		} else if alEq(mode, alSym("fast")) {
+			return xaAirR3dbIvOkP(iv, alWrap((i + 1)), n, mode)
+		} else {
+			info := xaAirOpInfo(op)
+			if ((info == nil) ||
+				alTruthy(xaAirVAnyCallOpP(op)) ||
+				alEqual(op, "l.ult") ||
+				(!((nth(4, info) & 510) == 0)) ||
+				(!((nth(5, info) & 2031) == 0))) {
+				return nil
+			} else {
+				return xaAirR3dbIvOkP(iv, alWrap((i + 1)), n, mode)
+			}
+		}
+	}
+}
+
+// Pushes target block indices from terminator operand list `as` onto `wl`.
+// local
+func xaAirR3dbTargs(as any, bi any, wl any) any {
+	if (as == nil) {
+		return wl
+	} else if (pairp(alHead(as)) && alEq(alHead(alHead(as)), alSym("blk-ref"))) {
+		ti := alGet(bi, nth(1, alHead(as)))
+		return xaAirR3dbTargs(
+			alTail(as),
+			bi,
+			func() any { if (ti == nil) { return wl }; return alCons(ti, wl) }(),
+		)
+	} else if (pairp(alHead(as)) && alEq(alHead(alHead(as)), alSym("sw-arm"))) {
+		return xaAirR3dbTargs(alCons(nth(2, alHead(as)), alTail(as)), bi, wl)
+	} else {
+		return xaAirR3dbTargs(alTail(as), bi, wl)
+	}
+}
+
+// Verifies every block reachable from `wl` satisfies `mode` (`'slow` forbids traps/calls/side-effects/`l.ult`/SIMD; `'fast` forbids SIMD).
+// local
+func xaAirR3dbReachOkP(wl any, seen any, blocks []any, bi any, mode any) bool {
+	if (wl == nil) {
+		return true
+	} else if alHas(seen, alHead(wl)) {
+		return xaAirR3dbReachOkP(alTail(wl), seen, blocks, bi, mode)
+	} else {
+		b := alHead(wl)
+		blk := alVecRef(blocks, b)
+		iv := xaAirBlkInsts(blk)
+		tm := xaAirBlkTerm(blk)
+		top := func() any { if (tm == nil) { return "" }; return alStr(xaAirTermOp(tm)) }()
+		if (!(alTruthy(xaAirR3dbIvOkP(iv, 0, alLen(iv), mode)))) {
+			return nil
+		} else if (alEqual(top, "jump") || alEqual(top, "br") || alEqual(top, "switch")) {
+			return xaAirR3dbReachOkP(
+				xaAirR3dbTargs(xaAirTermArgs(tm), bi, alTail(wl)),
+				alPut(seen, b, true),
+				blocks,
+				bi,
+				mode,
+			)
+		} else if (alEqual(top, "ret") ||
+			alEqual(top, "tailcall") ||
+			alEqual(top, "tailcall.u") ||
+			(alEq(mode, alSym("fast")) && (alEqual(top, "trap") || alEqual(top, "unreachable")))) {
+			return xaAirR3dbReachOkP(alTail(wl), alPut(seen, b, true), blocks, bi, mode)
+		} else {
+			return nil
+		}
+	}
+}
+
+// Collapses redundant BCE-versioning dispatches whose slow fallback loop is already trap-free and `l.ult`-free.
+// local
+func xaAirR3dbScan(blocks []any, d int64, nb int64, bi any, acc any, chg any) any {
+	if (d >= nb) {
+		return alCons(func() any { if alTruthy(chg) { return xaAirListToVec(reverse(acc)) }; return blocks }(), chg)
+	} else {
+		blk := alVecRef(blocks, d)
+		tm := xaAirBlkTerm(blk)
+		tas := func() any { if (tm == nil) { return nil }; return xaAirTermArgs(tm) }()
+		r1 := func() any {
+			if ((!(tm == nil)) &&
+				alEqual(alStr(xaAirTermOp(tm)), "br") &&
+				(xaListLen(tas) == 3) &&
+				(xaAirTermAttrs(tm) == nil)) {
+				return nth(1, tas)
+			} else {
+				return nil
+			}
+		}()
+		r2 := func() any { if (r1 == nil) { return nil }; return nth(2, tas) }()
+		si := func() any { if (pairp(r1) && alEq(alHead(r1), alSym("blk-ref"))) { return alGet(bi, nth(1, r1)) }; return nil }()
+		ti := func() any { if (pairp(r2) && alEq(alHead(r2), alSym("blk-ref")) && (nth(2, r2) == nil)) { return alGet(bi, nth(1, r2)) }; return nil }()
+		tb := func() any { if ((!(si == nil)) && (!(ti == nil)) && (!(ti == d)) && (!(si == d)) && (!(ti == si))) { return alVecRef(blocks, ti) }; return nil }()
+		ttm := func() any {
+			if ((!(tb == nil)) &&
+				(xaAirBlkParams(tb) == nil) &&
+				(!(alTruthy(xaAirVHasAttrP(xaAirBlkAttrs(tb), "lv-wdisp")))) &&
+				alTruthy(xaAirR3dbIvOkP(xaAirBlkInsts(tb), 0, alLen(xaAirBlkInsts(tb)), alSym("slow")))) {
+				return xaAirBlkTerm(tb)
+			} else {
+				return nil
+			}
+		}()
+		ttas := func() any {
+			if ((!(ttm == nil)) &&
+				alEqual(alStr(xaAirTermOp(ttm)), "br") &&
+				(xaListLen(xaAirTermArgs(ttm)) == 3) &&
+				(xaAirTermAttrs(ttm) == nil)) {
+				return xaAirTermArgs(ttm)
+			} else {
+				return nil
+			}
+		}()
+		fr := func() any { if (ttas == nil) { return nil }; return nth(1, ttas) }()
+		sr2 := func() any { if (ttas == nil) { return nil }; return nth(2, ttas) }()
+		fi := func() any {
+			if (pairp(fr) &&
+				alEq(alHead(fr), alSym("blk-ref")) &&
+				pairp(sr2) &&
+				alEq(alHead(sr2), alSym("blk-ref")) &&
+				alEqual(nth(1, sr2), nth(1, r1)) &&
+				alEqual(nth(2, sr2), nth(2, r1)) &&
+				alEqual(nth(2, fr), nth(2, r1))) {
+				return alGet(bi, nth(1, fr))
+			} else {
+				return nil
+			}
+		}()
+		fb := func() any { if ((!(fi == nil)) && (!(fi == si)) && (!(fi == ti)) && (!(fi == d))) { return alVecRef(blocks, fi) }; return nil }()
+		hit := alAnd(
+			(!(fb == nil)),
+			func() any {
+				return alAnd(
+					xaAirVHasAttrP(xaAirBlkAttrs(fb), "lv-bce-fh"),
+					func() any {
+						return alAnd(
+							(!(alTruthy(xaAirVHasAttrP(xaAirBlkAttrs(fb), "lv-wfh")))),
+							func() any {
+								return alAnd(
+									xaAirR3dbReachOkP([]any{si}, map[any]any{}, blocks, bi, alSym("slow")),
+									func() any {
+										return xaAirR3dbReachOkP([]any{fi}, map[any]any{}, blocks, bi, alSym("fast"))
+									},
+								)
+							},
+						)
+					},
+				)
+			},
+		)
+		nbk := func() any {
+			if alTruthy(hit) {
+				return xaAirMkBlk(
+					d,
+					xaAirBlkName(blk),
+					xaAirBlkParams(blk),
+					xaAirBlkInsts(blk),
+					xaAirMkTerm("jump", []any{r1}, xaAirTermSrc(tm), nil),
+					xaAirBlkAttrs(blk),
+				)
+			} else {
+				return blk
+			}
+		}()
+		return xaAirR3dbScan(
+			blocks,
+			alWrap((d + 1)),
+			nb,
+			bi,
+			alCons(nbk, acc),
+			alOr(chg, func() any { return hit }),
+		)
+	}
+}
+
+// Public entry: drop duplicate BCE-free loop clones left behind when post-IPA dominator propagation clears the fallback loop.
+func xaAirOptR3DropDupBceFn(fn any) any {
+	blocks := xaAirFnBlocks(fn)
+	nb := func() any { if vecp(blocks) { return alLen(blocks) }; return 0 }()
+	if ((!alTruthy(xaAirOptLoopEnabledP(fn))) ||
+		(nb < 4) ||
+		alTruthy(xaAirOptHasHandlerP(blocks, 0, nb))) {
+		return fn
+	} else {
+		r := xaAirR3dbScan(blocks, 0, nb, xaAirFnBlkidx(fn), nil, nil)
+		if (!alTruthy(alTail(r))) {
+			return fn
+		} else {
+			out := xaAirOptLFnCore(xaAirOptRebuildFn(fn, alHead(r)))
+			if alTruthy(xaAirOptLoopFnOkP(out)) {
+				return out
+			} else {
+				return fn
+			}
+		}
+	}
 }
 

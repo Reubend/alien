@@ -2447,7 +2447,10 @@ pub fn xa_be_x64_emit_fn_body_sv_td(air_l_fn: Val, ra_res: Val, loc_map: Val, vm
         vmap,
         fr,
         (!(al_eq(ir_rcs, ir_peep))),
-        (!(al_eq(ir_clean0, ir_dead))),
+        (
+            (!al_truthy(&(xa_be_x64_fr_counted_p(fr)))) &&
+            ((!al_truthy(&(xa_be_x64_fr_frameless_p(fr)))) && (!(al_eq(ir_clean0, ir_dead))))
+        ),
         tail(fx_res)
     )
 }

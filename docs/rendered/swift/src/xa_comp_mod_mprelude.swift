@@ -3258,7 +3258,7 @@ func xaAirPreinternDataLoop(_ items: Any?, _ mod: Any?) -> Any? {
 /// Compile forms through the AIR frontend, verify AIR-H, and print the textual AIR-H module (`--emit-air`).
 // !caps: (!jit !io !try)
 func xaEmitAirText(_ forms: Any?, _ capsStr: Any?, _ shk: Any?, _ o2: Any?) -> Any? {
-    let cmod = xaAirPrepCmod(forms, capsStr, shk, nil, true, o2, nil, nil)
+    let cmod = xaAirPrepCmodOpts(forms, capsStr, shk, nil, true, o2, nil, nil, true)
     let topFn = xaAirPickTopFn(xaCmodXcmfuns(cmod), 0)
     let lr = xaAirLLowerModCmodOpts(cmod, topFn, ["module", true, nil])
     if xaAirErrP(lr) != nil {
@@ -3277,7 +3277,7 @@ func xaEmitAirText(_ forms: Any?, _ capsStr: Any?, _ shk: Any?, _ o2: Any?) -> A
 /// Compile forms through AIR-H, H-to-L lowering, optimization, and verification, printing textual AIR-L (`--emit-air-l`).
 // !caps: (!jit !io !try)
 func xaEmitAirLText(_ forms: Any?, _ capsStr: Any?, _ shk: Any?, _ o2: Any?) -> Any? {
-    let cmod = xaAirPrepCmod(forms, capsStr, shk, nil, true, o2, nil, nil)
+    let cmod = xaAirPrepCmodOpts(forms, capsStr, shk, nil, true, o2, nil, nil, true)
     let topFn = xaAirPickTopFn(xaCmodXcmfuns(cmod), 0)
     let lr = xaAirLLowerModCmodOpts(cmod, topFn, ["module", true, nil])
     if xaAirErrP(lr) != nil {

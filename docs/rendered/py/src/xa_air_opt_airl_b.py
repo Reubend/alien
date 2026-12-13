@@ -3842,7 +3842,7 @@ def xa_air_opt_l_fn(fn0):
 # strength reduction (xa-air-opt-kb-f64-fn) and the known-bits pass (xa-air-opt-kb-fn) run first, so strength
 # reduction folds the branches they decide.
 def xa_air_opt_l_fn_core(fn0):
-    fn = xa_word_l_cse_addc_fn(xa_air_opt_l_dom_prop_fn(xa_air_opt_kd_fn(xa_air_opt_kb_fn(xa_air_opt_kb_f64_fn(xa_air_opt_l_kind_guard_fold(fn0))))))
+    fn = xa_word_l_cse_addc_fn(xa_air_opt_l_dom_prop_fn(xa_air_opt_kd_fn(xa_air_opt_kb_fn(xa_air_opt_kb_f64_fn(xa_air_opt_l_kind_guard_fold(xa_dws_airl_unbox_locals(fn0)))))))
     blocks0 = xa_air_fn_blocks(fn)
     valtbl0 = xa_air_fn_valtbl(fn)
     blkidx0 = xa_air_fn_blkidx(fn)

@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 118 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 119 fns, 0 structs | 0 effectful]
 // effects: pmap=1
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
@@ -1149,39 +1149,64 @@ function xaDwlDfEdges(inMap, tgs, edge, rel, invMask, changed) {
   }
 }
 
+/** True when x86-64 instruction at `off + rel` of length `ln` is the 2-byte `pause` (`F3 90`) trap tail. */
+function xaDwlX64PauseP(s, off, rel, ln, a64) {
+  return (
+    al_bool((!al_truthy(a64))) &&
+    (
+      al_bool((ln === 2n)) &&
+      (
+        al_bool((al_at(s, al_wrap((off + rel))) === 243n)) &&
+        al_bool((al_at(s, al_wrap((off + al_wrap((rel + 1n))))) === 144n))
+      )
+    )
+  );
+}
+
 /**
  * One forward dataflow sweep over ascending `decs`: returns `(in-map1 . changed-p)`.
  * Any backward edge (`tg <= rel`) kills entry-value homes for parameters not proven loop-invariant in `inv-mask`.
  */
-function xaDwlDfSweep(decs, s, off, fnlen, tgts, jtRels, inMap, cur, changed, invMask, a64) {
+function xaDwlDfSweep(decs, s, off, fnlen, tgts, jtRels, inMap, cur, prevCall, changed, invMask, a64) {
   if ((decs === null)) {
     return cons(inMap, changed);
   } else {
     const d = head(decs);
     const rel = head(d);
     const pk = tail(d);
-    const nxt = al_wrap((rel + xaDwcPkLen(pk)));
+    const ln = xaDwcPkLen(pk);
+    const nxt = al_wrap((rel + ln));
+    const tgtP = al_bool(tgts.has(rel));
     const st = xaDwlStMeet(cur, (inMap.get(rel) ?? null));
     if ((st === null)) {
-      return xaDwlDfSweep(tail(decs), s, off, fnlen, tgts, jtRels, inMap, null, changed, invMask, a64);
+      return xaDwlDfSweep(tail(decs), s, off, fnlen, tgts, jtRels, inMap, null, null, changed, invMask, a64);
     } else {
-      const r0 = (tgts.has(rel) ? xaDwlDfEdge(inMap, rel, st, changed) : cons(inMap, changed));
+      const r0 = (al_truthy(tgtP) ? xaDwlDfEdge(inMap, rel, st, changed) : cons(inMap, changed));
       const im0 = head(r0);
       const ch0 = tail(r0);
       const sr = xaDwlStepInst(st, s, off, rel, nxt, pk, a64);
       const post = head(sr);
       const kind = xaDwcPkKind(pk);
+      const trapPause = (
+        al_truthy(prevCall)
+          ? ((!al_truthy(tgtP)) ? xaDwlX64PauseP(s, off, rel, ln, a64) : null)
+          : null
+      );
       const tg = (((kind === 9n) || (kind === 10n)) ? xaDwcEvTarget(d, fnlen, a64) : -1n);
       const r1 = ((tg >= 0n) ? xaDwlDfEdge(im0, tg, ((tg <= rel) ? xaDwlStKillVarying(post, invMask) : post), ch0) : ((kind === 11n) ? xaDwlDfEdges(im0, jtRels, post, rel, invMask, ch0) : cons(im0, ch0)));
-      const cur2 = (((kind === 8n) || (kind === 9n) || (kind === 11n) || (kind === 12n)) ? null : post);
-      return xaDwlDfSweep(tail(decs), s, off, fnlen, tgts, jtRels, head(r1), cur2, tail(r1), invMask, a64);
+      const cur2 = (
+        (al_truthy(trapPause) || (kind === 8n) || (kind === 9n) || (kind === 11n) || (kind === 12n))
+          ? null
+          : post
+      );
+      return xaDwlDfSweep(tail(decs), s, off, fnlen, tgts, jtRels, head(r1), cur2, al_bool((kind === 18n)), tail(r1), invMask, a64);
     }
   }
 }
 
 /** Iterate `xa-dwl-df-sweep` until fixed point (at most `left` passes); returns converged `in-map` or nil. */
 function xaDwlDfFix(decs, s, off, fnlen, tgts, jtRels, inMap, left, invMask, a64) {
-  const r = xaDwlDfSweep(decs, s, off, fnlen, tgts, jtRels, inMap, null, null, invMask, a64);
+  const r = xaDwlDfSweep(decs, s, off, fnlen, tgts, jtRels, inMap, null, null, null, invMask, a64);
   if ((!al_truthy(tail(r)))) {
     return head(r);
   } else if ((left <= 0n)) {
@@ -1301,25 +1326,35 @@ function xaDwlEmitFinish(accs, out) {
 }
 
 /** Single linear emission pass over `decs` using converged `in-map`, returning per-parameter range lists. */
-function xaDwlEmitSweep(decs, s, off, tgts, inMap, cur, accs, a64) {
+function xaDwlEmitSweep(decs, s, off, tgts, inMap, cur, prevCall, accs, a64) {
   if ((decs === null)) {
     return xaDwlEmitFinish(accs, null);
   } else {
     const d = head(decs);
     const rel = head(d);
     const pk = tail(d);
-    const nxt = al_wrap((rel + xaDwcPkLen(pk)));
+    const ln = xaDwcPkLen(pk);
+    const nxt = al_wrap((rel + ln));
     const tgtP = al_bool(tgts.has(rel));
     const st = xaDwlStMeet(cur, (inMap.get(rel) ?? null));
     if ((st === null)) {
-      return xaDwlEmitSweep(tail(decs), s, off, tgts, inMap, null, xaDwlEmitStep(accs, null, rel, nxt, tgtP, a64, null), a64);
+      return xaDwlEmitSweep(tail(decs), s, off, tgts, inMap, null, null, xaDwlEmitStep(accs, null, rel, nxt, tgtP, a64, null), a64);
     } else {
       const sr = xaDwlStepInst(st, s, off, rel, nxt, pk, a64);
       const effSt = (al_truthy(tail(sr)) ? head(sr) : st);
       const accs1 = xaDwlEmitStep(accs, al_at(effSt, 3n), rel, nxt, tgtP, a64, null);
       const kind = xaDwcPkKind(pk);
-      const cur2 = (((kind === 8n) || (kind === 9n) || (kind === 11n) || (kind === 12n)) ? null : head(sr));
-      return xaDwlEmitSweep(tail(decs), s, off, tgts, inMap, cur2, accs1, a64);
+      const trapPause = (
+        al_truthy(prevCall)
+          ? ((!al_truthy(tgtP)) ? xaDwlX64PauseP(s, off, rel, ln, a64) : null)
+          : null
+      );
+      const cur2 = (
+        (al_truthy(trapPause) || (kind === 8n) || (kind === 9n) || (kind === 11n) || (kind === 12n))
+          ? null
+          : head(sr)
+      );
+      return xaDwlEmitSweep(tail(decs), s, off, tgts, inMap, cur2, al_bool((kind === 18n)), accs1, a64);
     }
   }
 }
@@ -1370,7 +1405,7 @@ function xaDwlFnLocsJtInv(s, off, fnlen, n, a64, jtRels, invMask, mutMask) {
         if ((im === null)) {
           return null;
         } else {
-          return xaDwlEmitSweep(decs, s, off, tgts, im, null, xaDwlEmitInit(n, null), a64);
+          return xaDwlEmitSweep(decs, s, off, tgts, im, null, null, xaDwlEmitInit(n, null), a64);
         }
       }
     }

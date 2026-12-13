@@ -3748,7 +3748,9 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     vmap,
     fr,
     (!(al_eq(ir_rcs, ir_peep))),
-    (!(al_eq(ir_clean0, ir_dead))),
+    ((!al_truthy(xa_be_x64_fr_counted_p(fr))) &&
+      (!al_truthy(xa_be_x64_fr_frameless_p(fr))) &&
+      (!(al_eq(ir_clean0, ir_dead)))),
     al_tail(fx_res)
   );
 }

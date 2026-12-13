@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 118 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 119 fns, 0 structs | 0 effectful]
 // effects: pmap=1
 
 #include <any>
@@ -1774,16 +1774,26 @@ inline std::string al_string_downcase(std::string s) {
   }
 }
 
+/// True when x86-64 instruction at `off + rel` of length `ln` is the 2-byte `pause` (`F3 90`) trap tail.
+[[nodiscard]] AlVal xa_dwl_x64_pause_p(auto s, auto off, auto rel, auto ln, auto a64) {
+  return ((!al_truthy(a64)) &&
+    (ln == int64_t{2}) &&
+    (al_at(s, al_fx_add(off, rel)) == int64_t{243}) &&
+    (al_at(s, al_fx_add(off, al_fx_add(rel, int64_t{1}))) == int64_t{144}));
+}
+
 /// One forward dataflow sweep over ascending `decs`: returns `(in-map1 . changed-p)`.
 /// Any backward edge (`tg <= rel`) kills entry-value homes for parameters not proven loop-invariant in `inv-mask`.
-[[nodiscard]] AlVal xa_dwl_df_sweep(auto decs, auto s, auto off, auto fnlen, auto tgts, auto jt_rels, auto in_map, auto cur, auto changed, auto inv_mask, auto a64) {
+[[nodiscard]] AlVal xa_dwl_df_sweep(auto decs, auto s, auto off, auto fnlen, auto tgts, auto jt_rels, auto in_map, auto cur, auto prev_call, auto changed, auto inv_mask, auto a64) {
   if (al_is_null(decs)) {
     return al_cons(in_map, changed);
   } else {
     const auto d = al_head(decs);
     const auto rel = al_head(d);
     const auto pk = al_tail(d);
-    const auto nxt = al_fx_add(rel, xa_dwc_pk_len(pk));
+    const auto ln = xa_dwc_pk_len(pk);
+    const auto nxt = al_fx_add(rel, ln);
+    const auto tgt_p = al_has(tgts, rel);
     const auto st = xa_dwl_st_meet(cur, al_get(in_map, rel));
     if (al_is_null(st)) {
       return xa_dwl_df_sweep(
@@ -1795,17 +1805,29 @@ inline std::string al_string_downcase(std::string s) {
         jt_rels,
         in_map,
         nullptr,
+        nullptr,
         changed,
         inv_mask,
         a64
       );
     } else {
-      const auto r0 = al_if(al_has(tgts, rel), [&]() { return xa_dwl_df_edge(in_map, rel, st, changed); }, [&]() { return al_cons(in_map, changed); });
+      const auto r0 = al_if(al_truthy(tgt_p), [&]() { return xa_dwl_df_edge(in_map, rel, st, changed); }, [&]() { return al_cons(in_map, changed); });
       const auto im0 = al_head(r0);
       const auto ch0 = al_tail(r0);
       const auto sr = xa_dwl_step_inst(st, s, off, rel, nxt, pk, a64);
       const auto post = al_head(sr);
       const auto kind = xa_dwc_pk_kind(pk);
+      const auto trap_pause = al_and(
+        prev_call,
+        [&]() -> AlVal {
+          return al_and(
+            (!al_truthy(tgt_p)),
+            [&]() -> AlVal {
+              return xa_dwl_x64_pause_p(s, off, rel, ln, a64);
+            }
+          );
+        }
+      );
       const auto tg = al_if(((kind == int64_t{9}) || (kind == int64_t{10})), [&]() { return xa_dwc_ev_target(d, fnlen, a64); }, [&]() { return int64_t{-1}; });
       const auto r1 = [&]() -> AlVal {
         if (tg >= int64_t{0}) {
@@ -1822,7 +1844,8 @@ inline std::string al_string_downcase(std::string s) {
         }
       }();
       const auto cur2 = [&]() -> AlVal {
-        if ((kind == int64_t{8}) ||
+        if (al_truthy(trap_pause) ||
+          (kind == int64_t{8}) ||
           (kind == int64_t{9}) ||
           (kind == int64_t{11}) ||
           (kind == int64_t{12})) {
@@ -1840,6 +1863,7 @@ inline std::string al_string_downcase(std::string s) {
         jt_rels,
         al_head(r1),
         cur2,
+        (kind == int64_t{18}),
         al_tail(r1),
         inv_mask,
         a64
@@ -1858,6 +1882,7 @@ inline std::string al_string_downcase(std::string s) {
     tgts,
     jt_rels,
     in_map,
+    nullptr,
     nullptr,
     nullptr,
     inv_mask,
@@ -2000,14 +2025,15 @@ inline std::string al_string_downcase(std::string s) {
 }
 
 /// Single linear emission pass over `decs` using converged `in-map`, returning per-parameter range lists.
-[[nodiscard]] AlVal xa_dwl_emit_sweep(auto decs, auto s, auto off, auto tgts, auto in_map, auto cur, auto accs, auto a64) {
+[[nodiscard]] AlVal xa_dwl_emit_sweep(auto decs, auto s, auto off, auto tgts, auto in_map, auto cur, auto prev_call, auto accs, auto a64) {
   if (al_is_null(decs)) {
     return xa_dwl_emit_finish(accs, nullptr);
   } else {
     const auto d = al_head(decs);
     const auto rel = al_head(d);
     const auto pk = al_tail(d);
-    const auto nxt = al_fx_add(rel, xa_dwc_pk_len(pk));
+    const auto ln = xa_dwc_pk_len(pk);
+    const auto nxt = al_fx_add(rel, ln);
     const auto tgt_p = al_has(tgts, rel);
     const auto st = xa_dwl_st_meet(cur, al_get(in_map, rel));
     if (al_is_null(st)) {
@@ -2018,6 +2044,7 @@ inline std::string al_string_downcase(std::string s) {
         tgts,
         in_map,
         nullptr,
+        nullptr,
         xa_dwl_emit_step(accs, nullptr, rel, nxt, tgt_p, a64, nullptr),
         a64
       );
@@ -2026,8 +2053,20 @@ inline std::string al_string_downcase(std::string s) {
       const auto eff_st = al_if(al_truthy(al_tail(sr)), [&]() { return al_head(sr); }, [&]() { return st; });
       const auto accs1 = xa_dwl_emit_step(accs, al_at_c<3>(eff_st), rel, nxt, tgt_p, a64, nullptr);
       const auto kind = xa_dwc_pk_kind(pk);
+      const auto trap_pause = al_and(
+        prev_call,
+        [&]() -> AlVal {
+          return al_and(
+            (!al_truthy(tgt_p)),
+            [&]() -> AlVal {
+              return xa_dwl_x64_pause_p(s, off, rel, ln, a64);
+            }
+          );
+        }
+      );
       const auto cur2 = [&]() -> AlVal {
-        if ((kind == int64_t{8}) ||
+        if (al_truthy(trap_pause) ||
+          (kind == int64_t{8}) ||
           (kind == int64_t{9}) ||
           (kind == int64_t{11}) ||
           (kind == int64_t{12})) {
@@ -2036,7 +2075,17 @@ inline std::string al_string_downcase(std::string s) {
           return al_head(sr);
         }
       }();
-      return xa_dwl_emit_sweep(al_tail(decs), s, off, tgts, in_map, cur2, accs1, a64);
+      return xa_dwl_emit_sweep(
+        al_tail(decs),
+        s,
+        off,
+        tgts,
+        in_map,
+        cur2,
+        (kind == int64_t{18}),
+        accs1,
+        a64
+      );
     }
   }
 }
@@ -2088,7 +2137,17 @@ inline std::string al_string_downcase(std::string s) {
         if (al_is_null(im)) {
           return nullptr;
         } else {
-          return xa_dwl_emit_sweep(decs, s, off, tgts, im, nullptr, xa_dwl_emit_init(n, nullptr), a64);
+          return xa_dwl_emit_sweep(
+            decs,
+            s,
+            off,
+            tgts,
+            im,
+            nullptr,
+            nullptr,
+            xa_dwl_emit_init(n, nullptr),
+            a64
+          );
         }
       }
     }

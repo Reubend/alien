@@ -3372,7 +3372,7 @@ function xaAirPreinternDataLoop(items, mod) {
 /** Compile forms through the AIR frontend, verify AIR-H, and print the textual AIR-H module (`--emit-air`). */
 /** @caps (!jit !io !try) */
 function xaEmitAirText(forms, capsStr, shk, o2) {
-  const cmod = xaAirPrepCmod(forms, capsStr, shk, null, true, o2, null, null);
+  const cmod = xaAirPrepCmodOpts(forms, capsStr, shk, null, true, o2, null, null, true);
   const topFn = xaAirPickTopFn(xaCmodXcmfuns(cmod), 0n);
   const lr = xaAirLLowerModCmodOpts(cmod, topFn, ["module", true, null]);
   if (al_truthy(xaAirErrP(lr))) {
@@ -3391,7 +3391,7 @@ function xaEmitAirText(forms, capsStr, shk, o2) {
 /** Compile forms through AIR-H, H-to-L lowering, optimization, and verification, printing textual AIR-L (`--emit-air-l`). */
 /** @caps (!jit !io !try) */
 function xaEmitAirLText(forms, capsStr, shk, o2) {
-  const cmod = xaAirPrepCmod(forms, capsStr, shk, null, true, o2, null, null);
+  const cmod = xaAirPrepCmodOpts(forms, capsStr, shk, null, true, o2, null, null, true);
   const topFn = xaAirPickTopFn(xaCmodXcmfuns(cmod), 0n);
   const lr = xaAirLLowerModCmodOpts(cmod, topFn, ["module", true, null]);
   if (al_truthy(xaAirErrP(lr))) {

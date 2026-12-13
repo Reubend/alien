@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 101 fns, 0 structs | 2 effectful]
+% [Alien pure view (erlang) | 125 fns, 0 structs | 2 effectful]
 -module(alien_mod).
--export([xa_dws_src/2, xa_dws_src_pos/1, xa_dws_src_chain/1, xa_dws_src_file/1, xa_dws_src_line/1, xa_dws_inl_ctx/3, xa_dws_inl_merge/2, xa_dws_plen/2, xa_dws_key/1, xa_dws_sig/3, xa_dws_same_p/2, xa_dws_same_loop/2, xa_dws_same_level/4, xa_dws_line_at/4, xa_dws_sym_name/1, xa_dws_def_name/1, xa_dws_child_ctx/2, xa_dws_quote_p/2, xa_dws_visit/10, xa_dws_step/8, xa_dws_bare_dot_p/3, xa_dws_walk_top/8, xa_dws_source_recs/2, xa_dws_add_recs/2, xa_dws_tables/3, xa_dws_ctx/1, xa_dws_dbg_with_ckpts/2, xa_dws_dbg_worker/2, xa_dws_merge_map_loop/3, xa_dws_merge_map/2, xa_dws_dbg_vec_p/1, xa_dws_merge_dbg/2, xa_dws_merge_dbg_cm/2, xa_dws_merge_dbg_cmod/3, xa_dws_intern_inl/2, xa_dws_l_user_local_p/1, xa_dws_l_record_local/3, xa_dws_h2l_remap_locs/3, xa_dws_h2l_remap_attrs/3, xa_dws_h2l_remap_locals/2, xa_dws_l_dedup_locals/3, xa_dws_l_attach_locals/2, xa_dws_def_info/2, xa_dws_def_with_info/3, xa_dws_def_keep/2, xa_dws_pad13/4, xa_dws_pick/5, xa_dws_l_src/2, xa_dws_l_eval_call/6, xa_dws_l_eval_cond/8, xa_dws_l_restore/2, xa_dws_l_stamp/2, xa_dws_l_stamp_term/2, xa_dws_x64_reset/1, xa_dws_dst_names/2, xa_dws_x64_ckpt_at/3, xa_dws_x64_ckpt_end/3, xa_dws_x64_assign/4, xa_dws_x64_bucket/2, xa_dws_x64_map/1, xa_dws_take_eq/3, xa_dws_cs_gpr_p/2, xa_dws_nofall_ir_p/2, xa_dws_unbox_scan_insts/6, xa_dws_unbox_scan_blks/6, xa_dws_unbox_scan/1, xa_dws_dwarf_type/1, xa_dws_resolve_one_xloc/8, xa_dws_resolve_locals/12, xa_dws_mark_defs/4, xa_dws_match_ir/7, xa_dws_seq_vars/4, xa_dws_emit_vs_lbls/4, xa_dws_mk_stmt_lbl/4, xa_dws_emit_labels/10, xa_dws_x64_finish_fn/10, xa_dws_a64_finish_fn/11, xa_dws_dbg_label_p/1, xa_dws_ir_marked_p/1, xa_dws_split/4, xa_dws_merge/3, xa_dws_split_align_prefix/2, xa_dws_peep/2, xa_dws_a64_ckpt_end/4, xa_dws_a64_save_map/2, xa_dws_a64_non_ins_p/1, xa_dws_parse_label/1, xa_dws_parse_vs_label/1, xa_dws_last_us/2, xa_dws_label_map/5, xa_dws_label_rows/3, xa_dws_rows_of/3, xa_dws_var_starts/5, xa_dws_inline_spans/5, xa_dws_inl_fns/5, xa_dws_skip_below/2, xa_dws_fn_inl_segs/5, xa_dws_inl_build_kids/2, xa_dws_inl_build_level/3, xa_dws_nth_or_nil/2, xa_dws_take_same_frame/4]).
+-export([xa_dws_src/2, xa_dws_src_pos/1, xa_dws_src_chain/1, xa_dws_src_file/1, xa_dws_src_line/1, xa_dws_inl_ctx/3, xa_dws_inl_merge/2, xa_dws_plen/2, xa_dws_key/1, xa_dws_sig/3, xa_dws_same_p/2, xa_dws_same_loop/2, xa_dws_same_level/4, xa_dws_line_at/4, xa_dws_sym_name/1, xa_dws_def_name/1, xa_dws_child_ctx/2, xa_dws_quote_p/2, xa_dws_visit/10, xa_dws_step/8, xa_dws_bare_dot_p/3, xa_dws_walk_top/8, xa_dws_source_recs/2, xa_dws_add_recs/2, xa_dws_tables/3, xa_dws_ctx/1, xa_dws_dbg_with_ckpts/2, xa_dws_dbg_worker/2, xa_dws_merge_map_loop/3, xa_dws_merge_map/2, xa_dws_dbg_vec_p/1, xa_dws_merge_dbg/2, xa_dws_merge_dbg_cm/2, xa_dws_merge_dbg_cmod/3, xa_dws_intern_inl/2, xa_dws_l_user_local_p/1, xa_dws_l_record_local/3, xa_dws_h2l_remap_locs/3, xa_dws_h2l_remap_attrs/3, xa_dws_h2l_remap_locals/2, xa_dws_l_dedup_locals/3, xa_dws_l_attach_locals/2, xa_dws_def_info/2, xa_dws_def_with_info/3, xa_dws_def_keep/2, xa_dws_pad13/4, xa_dws_pick/5, xa_dws_l_src/2, xa_dws_l_eval_call/6, xa_dws_l_eval_cond/8, xa_dws_l_restore/2, xa_dws_l_stamp/2, xa_dws_l_stamp_term/2, xa_dws_x64_reset/1, xa_dws_dst_names/2, xa_dws_x64_ckpt_at/3, xa_dws_x64_ckpt_end/3, xa_dws_x64_assign/4, xa_dws_x64_bucket/2, xa_dws_x64_map/1, xa_dws_take_eq/3, xa_dws_cs_gpr_p/2, xa_dws_nofall_ir_p/2, xa_dws_unbox_scan_insts/6, xa_dws_unbox_scan_blks/6, xa_dws_unbox_scan/1, xa_dws_airl_remap_locs/4, xa_dws_h_subst_one/3, xa_dws_h_subst_locs/4, xa_dws_h_subst_locals/2, xa_dws_airl_set_locs/3, xa_dws_airl_unbox_locals/1, xa_dws_dwarf_type/1, xa_dws_resolve_one_xloc/8, xa_dws_local_cands/4, xa_dws_resolve_locals/12, xa_dws_mark_defs/4, xa_dws_match_ir_ex/7, xa_dws_match_ir/7, xa_dws_a64_dst_reg/1, xa_dws_x64_dst_loc/1, xa_dws_dst_key/2, xa_dws_vloc_map/2, xa_dws_a64_miss_dnames/7, xa_dws_a64_rem_bucket/6, xa_dws_a64_rem_by_reg/7, xa_dws_a64_pick_in_span/4, xa_dws_a64_pick_miss/3, xa_dws_a64_pick_by_src/3, xa_dws_a64_next_src/2, xa_dws_a64_fused_walk/6, xa_dws_recover_fused/6, xa_dws_a64_recover_fused/4, xa_dws_seq_vars/4, xa_dws_emit_vs_lbls/4, xa_dws_mk_stmt_lbl/4, xa_dws_emit_labels/10, xa_dws_x64_finish_fn/10, xa_dws_a64_finish_fn/11, xa_dws_dbg_label_p/1, xa_dws_ir_marked_p/1, xa_dws_next_is_lbl_p/2, xa_dws_fall_jmp_p/2, xa_dws_split/4, xa_dws_merge/3, xa_dws_split_align_prefix/2, xa_dws_peep/2, xa_dws_a64_ckpt_end/4, xa_dws_a64_save_map/2, xa_dws_a64_non_ins_p/1, xa_dws_parse_label/1, xa_dws_parse_vs_label/1, xa_dws_last_us/2, xa_dws_label_map/5, xa_dws_label_rows/3, xa_dws_rows_of/3, xa_dws_var_starts/5, xa_dws_inline_spans/5, xa_dws_inl_fns/5, xa_dws_skip_below/2, xa_dws_fn_inl_segs/5, xa_dws_inl_build_kids/2, xa_dws_inl_build_level/3, xa_dws_nth_or_nil/2, xa_dws_take_same_frame/4]).
 
 %% Pack a file index and a 1-based line into a source position.
 xa_dws_src(File, Line) ->
@@ -1074,8 +1074,8 @@ xa_dws_nofall_ir_p(Ins, A64) ->
             end
     end.
 
-%% Scan one AIR-L block's instructions for `f64` boxing (`l.store f64` + `l.tag 5`) and `i64` fixnum tagging
-%% (`l.shl 3` + `l.fix.word`), recording `boxed-var -> (unboxed-var . type)` in `ubm`.
+%% Scan one AIR-L block's instructions for `f64` boxing (`l.store f64` + `l.tag 5`), `i64` fixnum tagging
+%% (`l.shl 3` + `l.fix.word`), and tagged-fixnum `l.fix.word` aliases, recording `boxed-var -> (var ty primary-p)` in `ubm`.
 xa_dws_unbox_scan_insts(Insts, I, N, F64p, Shl3, Ubm) ->
     case (I >= N) of
         true -> al_vec([F64p, Shl3, Ubm]);
@@ -1117,7 +1117,7 @@ xa_dws_unbox_scan_insts(Insts, I, N, F64p, Shl3, Ubm) ->
                         N,
                         F64p,
                         Shl3,
-                        al_put(Ubm, D0, al_cons(maps:get(xa_air_v_op_arg1(al_nth(0, Args)), F64p, nil), "f64"))
+                        al_put(Ubm, D0, [maps:get(xa_air_v_op_arg1(al_nth(0, Args)), F64p, nil), "f64", true])
                     );
                     false -> case ((Op =:= "l.shl") andalso
                         is_list(D0) andalso
@@ -1136,15 +1136,18 @@ xa_dws_unbox_scan_insts(Insts, I, N, F64p, Shl3, Ubm) ->
                         false -> case ((Op =:= "l.fix.word") andalso
                             is_list(D0) andalso
                             (is_list(Args) andalso Args =/= []) andalso
-                            (xa_air_v_op_tag(al_car(Args)) =:= var) andalso
-                            maps:is_key(xa_air_v_op_arg1(al_car(Args)), Shl3)) of
-                            true -> xa_dws_unbox_scan_insts(
+                            (xa_air_v_op_tag(al_car(Args)) =:= var)) of
+                            true -> Srcv = xa_air_v_op_arg1(al_car(Args)),
+                            xa_dws_unbox_scan_insts(
                                 Insts,
                                 al_wrap((I + 1)),
                                 N,
                                 F64p,
                                 Shl3,
-                                al_put(Ubm, D0, al_cons(maps:get(xa_air_v_op_arg1(al_car(Args)), Shl3, nil), "i64"))
+                                case maps:is_key(Srcv, Shl3) of
+                                    true -> al_put(Ubm, D0, [maps:get(Srcv, Shl3, nil), "i64", true]);
+                                    false -> al_put(Ubm, D0, [Srcv, "val", nil])
+                                end
                             );
                             false -> xa_dws_unbox_scan_insts(Insts, al_wrap((I + 1)), N, F64p, Shl3, Ubm)
                         end
@@ -1153,7 +1156,7 @@ xa_dws_unbox_scan_insts(Insts, I, N, F64p, Shl3, Ubm) ->
             end
     end.
 
-%% Scan all blocks of AIR-L function `fn` to recover unboxed `f64`/`i64` SSA variables for boxed `val` locals.
+%% Scan all blocks of AIR-L function `fn` to recover unboxed `f64`/`i64` and tagged-fixnum SSA vars for boxed `val` locals.
 xa_dws_unbox_scan_blks(Blocks, B, Nb, F64p, Shl3, Ubm) ->
     case (B >= Nb) of
         true -> Ubm;
@@ -1163,10 +1166,154 @@ xa_dws_unbox_scan_blks(Blocks, B, Nb, F64p, Shl3, Ubm) ->
             xa_dws_unbox_scan_blks(Blocks, al_wrap((B + 1)), Nb, al_at(R, 0), al_at(R, 1), al_at(R, 2))
     end.
 
-%% Build `boxed-vname -> (unboxed-vname . ty)` map for an AIR-L function.
+%% Build `boxed-vname -> (unboxed-vname ty primary-p)` map for an AIR-L function.
 xa_dws_unbox_scan(AirLFn) ->
     Blocks = xa_air_fn_blocks(AirLFn),
     xa_dws_unbox_scan_blks(Blocks, 0, xa_air_v_nblks(Blocks), #{}, #{}, #{}).
+
+%% Remap `"dbg-locals"` entries with pre-DCE `ubm` so dead `l.tag`/`l.fix.word` boxing never drops `-g` local bindings.
+xa_dws_airl_remap_locs(Locs, Ubm, Acc, Chg) ->
+    case (Locs =:= nil orelse Locs =:= []) of
+        true -> al_cons(lists:reverse(Acc), Chg);
+        false ->
+            It = al_car(Locs),
+            V = al_at(It, 2),
+            Hit = maps:get(V, Ubm, nil),
+            case ((is_list(Hit) andalso Hit =/= []) andalso
+                is_list(al_car(Hit)) andalso
+                (not (al_car(Hit) =:= V))) of
+                true ->
+                    U = al_car(Hit),
+                    Uty = al_car(al_cdr(Hit)),
+                    Pri = al_nth(2, Hit),
+                    Nit = case al_truthy(Pri) of
+                        true -> al_vec([al_at(It, 0), al_at(It, 1), U, Uty, V, al_at(It, 3)]);
+                        false -> case (al_len(It) > 4) of
+                            true -> It;
+                            false -> al_vec([al_at(It, 0), al_at(It, 1), V, al_at(It, 3), U, Uty])
+                        end
+                    end,
+                    xa_dws_airl_remap_locs(
+                        al_cdr(Locs),
+                        Ubm,
+                        al_cons(Nit, Acc),
+                        case Chg of AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1; _ -> (not (Nit =:= It)) end
+                    );
+                false -> xa_dws_airl_remap_locs(al_cdr(Locs), Ubm, al_cons(It, Acc), Chg)
+            end
+    end.
+
+%% Follow `ret-subst` (`vname -> (var next)`) up to `lim` hops to find the surviving SSA variable name.
+xa_dws_h_subst_one(V, RetSubst, Lim) ->
+    case ((Lim =< 0) orelse (not is_list(V))) of
+        true -> V;
+        false ->
+            Hit = maps:get(V, RetSubst, nil),
+            case ((is_list(Hit) andalso Hit =/= []) andalso
+                (al_car(Hit) =:= var) andalso
+                is_list(al_car(al_cdr(Hit))) andalso
+                (not (al_car(al_cdr(Hit)) =:= V))) of
+                true -> xa_dws_h_subst_one(al_car(al_cdr(Hit)), RetSubst, al_wrap((Lim - 1)));
+                false -> V
+            end
+    end.
+
+%% Remap `"dbg-locals"` SSA names through AIR-H inliner `ret-subst`: `(new-locs . chg-p)`.
+xa_dws_h_subst_locs(Locs, RetSubst, Acc, Chg) ->
+    case (Locs =:= nil orelse Locs =:= []) of
+        true -> al_cons(lists:reverse(Acc), Chg);
+        false ->
+            It = al_car(Locs),
+            V = al_at(It, 2),
+            Nv = xa_dws_h_subst_one(V, RetSubst, 8),
+            case (Nv =:= V) of
+                true -> xa_dws_h_subst_locs(al_cdr(Locs), RetSubst, al_cons(It, Acc), Chg);
+                false ->
+                    xa_dws_h_subst_locs(
+                        al_cdr(Locs),
+                        RetSubst,
+                        al_cons(al_vec([al_at(It, 0), al_at(It, 1), Nv, al_at(It, 3)]), Acc),
+                        true
+                    )
+            end
+    end.
+
+%% Preserve `-g` `"dbg-locals"` bindings across AIR-H single-block inlining `ret-subst` (O(1) no-op without `-g`).
+xa_dws_h_subst_locals(Fn, RetSubst) ->
+    Attrs = xa_air_fn_attrs(Fn),
+    Dl = case ((Attrs =:= nil orelse Attrs =:= []) orelse
+        (not is_map(RetSubst)) orelse
+        (al_len(RetSubst) =:= 0)) of
+        true -> nil;
+        false -> xa_air_v_get_attr(Attrs, "dbg-locals")
+    end,
+    case ((Dl =:= nil orelse Dl =:= []) orelse (not al_pairp(al_cdr(Dl)))) of
+        true -> Fn;
+        false ->
+            R = xa_dws_h_subst_locs(al_cdr(Dl), RetSubst, nil, nil),
+            case (not al_truthy(al_cdr(R))) of
+                true -> Fn;
+                false ->
+                    xa_air_mk_fn(
+                        xa_air_fn_name(Fn),
+                        xa_air_fn_params(Fn),
+                        xa_air_fn_rets(Fn),
+                        xa_air_fn_effects(Fn),
+                        xa_air_fn_caps(Fn),
+                        xa_air_fn_blocks(Fn),
+                        xa_air_fn_valtbl(Fn),
+                        xa_air_fn_valord(Fn),
+                        xa_air_fn_blkidx(Fn),
+                        xa_dws_airl_set_locs(Attrs, al_car(R), nil)
+                    )
+            end
+    end.
+
+%% Replace the `"dbg-locals"` attribute in `attrs` with `nlocs`.
+xa_dws_airl_set_locs(Attrs, Nlocs, Acc) ->
+    case (Attrs =:= nil orelse Attrs =:= []) of
+        true -> lists:reverse(Acc);
+        false ->
+            A = al_car(Attrs),
+            case ((is_list(A) andalso A =/= []) andalso (al_car(A) =:= "dbg-locals")) of
+                true -> xa_dws_airl_set_locs(al_cdr(Attrs), Nlocs, al_cons(["dbg-locals", Nlocs], Acc));
+                false -> xa_dws_airl_set_locs(al_cdr(Attrs), Nlocs, al_cons(A, Acc))
+            end
+    end.
+
+%% Preserve `-g` `"dbg-locals"` bindings across AIR-L DCE by recording unboxed `f64`/`i64` and tagged-fixnum aliases
+%% before dead `l.tag`/`l.fix.word` instructions are removed; O(1) no-op when `-g` is off.
+xa_dws_airl_unbox_locals(Fn) ->
+    Attrs = xa_air_fn_attrs(Fn),
+    Dl = case (Attrs =:= nil orelse Attrs =:= []) of
+        true -> nil;
+        false -> xa_air_v_get_attr(Attrs, "dbg-locals")
+    end,
+    case ((Dl =:= nil orelse Dl =:= []) orelse (not al_pairp(al_cdr(Dl)))) of
+        true -> Fn;
+        false ->
+            Ubm = xa_dws_unbox_scan(Fn),
+            R = case (al_len(Ubm) =:= 0) of
+                true -> [nil];
+                false -> xa_dws_airl_remap_locs(al_cdr(Dl), Ubm, nil, nil)
+            end,
+            case (not al_truthy(al_cdr(R))) of
+                true -> Fn;
+                false ->
+                    xa_air_mk_fn(
+                        xa_air_fn_name(Fn),
+                        xa_air_fn_params(Fn),
+                        xa_air_fn_rets(Fn),
+                        xa_air_fn_effects(Fn),
+                        xa_air_fn_caps(Fn),
+                        xa_air_fn_blocks(Fn),
+                        xa_air_fn_valtbl(Fn),
+                        xa_air_fn_valord(Fn),
+                        xa_air_fn_blkidx(Fn),
+                        xa_dws_airl_set_locs(Attrs, al_car(R), nil)
+                    )
+            end
+    end.
 
 %% True when AIR type string `ty` is a supported DWARF base type (`val`, `i64`, `f64`, `b1`).
 xa_dws_dwarf_type(Ty) ->
@@ -1227,6 +1374,32 @@ xa_dws_resolve_one_xloc(Vname, Vty, LocMap, Vmap, Fr, A64, SkipCsP, SkipRawP) ->
         false -> nil
     end.
 
+%% Pick primary and fallback `(var . ty)` pair for one `"dbg-locals"` item using `ubm` and any pre-DCE slot 4/5 fallback.
+xa_dws_local_cands(It, V0, Vty0, Ubm) ->
+    Uh = case is_map(Ubm) of
+        true -> maps:get(V0, Ubm, nil);
+        false -> nil
+    end,
+    PriU = case (is_list(Uh) andalso Uh =/= []) of
+        true ->
+            case al_truthy(al_nth(2, Uh)) of true -> (not (al_car(Uh) =:= V0)); false -> nil end;
+        false -> nil
+    end,
+    FbU = ((is_list(Uh) andalso Uh =/= []) andalso
+        (not al_truthy(al_nth(2, Uh))) andalso
+        (not (al_car(Uh) =:= V0))),
+    HasS4 = ((al_len(It) > 5) andalso is_list(al_at(It, 4)) andalso (not (al_at(It, 4) =:= V0))),
+    case al_truthy(PriU) of
+        true -> [al_car(Uh), al_car(al_cdr(Uh)), V0, Vty0];
+        false -> case al_truthy(FbU) of
+            true -> [V0, Vty0, al_car(Uh), al_car(al_cdr(Uh))];
+            false -> case al_truthy(HasS4) of
+                true -> [V0, Vty0, al_at(It, 4), xa_dws_dwarf_type(al_at(It, 5))];
+                false -> [V0, Vty0, nil, nil]
+            end
+        end
+    end.
+
 %% Resolve a function's recorded `"dbg-locals"` against RA `loc-map`, `vmap`, and frame `fr`.
 %% Returns `(resolved-list . vname->idxs-map)` where each resolved entry is `#(idx nm file line vty xloc ssa-var fb)`.
 xa_dws_resolve_locals(Locs, LocMap, Vmap, Fr, Valtbl, Ubm, A64, SkipCsP, SkipRawP, Idx, Acc, Vm) ->
@@ -1249,26 +1422,27 @@ xa_dws_resolve_locals(Locs, LocMap, Vmap, Fr, Valtbl, Ubm, A64, SkipCsP, SkipRaw
                     false -> al_at(It, 3)
                 end
             ),
-            Xloc0 = xa_dws_resolve_one_xloc(V0, Vty0, LocMap, Vmap, Fr, A64, SkipCsP, SkipRawP),
-            Uh = case is_map(Ubm) of
-                true -> maps:get(V0, Ubm, nil);
+            Cs = xa_dws_local_cands(It, V0, Vty0, Ubm),
+            Vp = al_nth(0, Cs),
+            Tp = al_nth(1, Cs),
+            Vf = al_nth(2, Cs),
+            Tf = al_nth(3, Cs),
+            Xp = xa_dws_resolve_one_xloc(Vp, Tp, LocMap, Vmap, Fr, A64, SkipCsP, SkipRawP),
+            Xf = case is_list(Vf) of
+                true -> xa_dws_resolve_one_xloc(Vf, Tf, LocMap, Vmap, Fr, A64, SkipCsP, SkipRawP);
                 false -> nil
             end,
-            XlocU = case ((is_list(Uh) andalso Uh =/= []) andalso (not (al_car(Uh) =:= V0))) of
-                true -> xa_dws_resolve_one_xloc(al_car(Uh), al_cdr(Uh), LocMap, Vmap, Fr, A64, SkipCsP, SkipRawP);
-                false -> nil
-            end,
-            case (not (XlocU =:= nil orelse XlocU =:= [])) of
-                true -> HasFb = (not (Xloc0 =:= nil orelse Xloc0 =:= [])),
+            case (not (Xp =:= nil orelse Xp =:= [])) of
+                true -> HasFb = (not (Xf =:= nil orelse Xf =:= [])),
                 FbIdx = al_wrap((Idx + 1)),
                 Fb = case al_truthy(HasFb) of
-                    true -> al_vec([FbIdx, Nm, Fi, Ln, Vty0, Xloc0, V0, nil]);
+                    true -> al_vec([FbIdx, Nm, Fi, Ln, Tf, Xf, Vf, nil]);
                     false -> nil
                 end,
-                Rec = al_vec([Idx, Nm, Fi, Ln, al_cdr(Uh), XlocU, al_car(Uh), Fb]),
-                Vm1 = al_put(Vm, al_car(Uh), al_cons(Idx, maps:get(al_car(Uh), Vm, nil))),
+                Rec = al_vec([Idx, Nm, Fi, Ln, Tp, Xp, Vp, Fb]),
+                Vm1 = al_put(Vm, Vp, al_cons(Idx, maps:get(Vp, Vm, nil))),
                 Vm2 = case al_truthy(HasFb) of
-                    true -> al_put(Vm1, V0, al_cons(FbIdx, maps:get(V0, Vm1, nil)));
+                    true -> al_put(Vm1, Vf, al_cons(FbIdx, maps:get(Vf, Vm1, nil)));
                     false -> Vm1
                 end,
                 xa_dws_resolve_locals(
@@ -1288,8 +1462,8 @@ xa_dws_resolve_locals(Locs, LocMap, Vmap, Fr, Valtbl, Ubm, A64, SkipCsP, SkipRaw
                     al_cons(Rec, Acc),
                     Vm2
                 );
-                false -> case (not (Xloc0 =:= nil orelse Xloc0 =:= [])) of
-                    true -> Rec_1 = al_vec([Idx, Nm, Fi, Ln, Vty0, Xloc0, V0, nil]),
+                false -> case (not (Xf =:= nil orelse Xf =:= [])) of
+                    true -> Rec_1 = al_vec([Idx, Nm, Fi, Ln, Tf, Xf, Vf, nil]),
                     xa_dws_resolve_locals(
                         al_cdr(Locs),
                         LocMap,
@@ -1302,7 +1476,7 @@ xa_dws_resolve_locals(Locs, LocMap, Vmap, Fr, Valtbl, Ubm, A64, SkipCsP, SkipRaw
                         SkipRawP,
                         al_wrap((Idx + 1)),
                         al_cons(Rec_1, Acc),
-                        al_put(Vm, V0, al_cons(Idx, maps:get(V0, Vm, nil)))
+                        al_put(Vm, Vf, al_cons(Idx, maps:get(Vf, Vm, nil)))
                     );
                     false -> xa_dws_resolve_locals(
                         al_cdr(Locs),
@@ -1339,17 +1513,17 @@ xa_dws_mark_defs(Dnames, Vm, Seq, LastDef) ->
             )
     end.
 
-%% Match every instruction in `xs` against `dm`, producing `(matched-list . last-def-map)` in program order.
-xa_dws_match_ir(Xs, Dm, Vm, A64, Seq, Acc, LastDef) ->
+%% Match every instruction in `xs` against `dm`, producing `(list matched-list last-def-map rem-dm)` in program order.
+xa_dws_match_ir_ex(Xs, Dm, Vm, A64, Seq, Acc, LastDef) ->
     case (Xs =:= nil orelse Xs =:= []) of
-        true -> al_cons(lists:reverse(Acc), LastDef);
+        true -> [lists:reverse(Acc), LastDef, Dm];
         false ->
             Ins = al_car(Xs),
             case al_truthy(case al_truthy(A64) of
                 true -> xa_dws_a64_non_ins_p(Ins);
                 false -> ((not (is_list(Ins) andalso Ins =/= [])) orelse (al_car(Ins) =:= 0))
             end) of
-                true -> xa_dws_match_ir(al_cdr(Xs), Dm, Vm, A64, al_wrap((Seq + 1)), al_cons([Ins], Acc), LastDef);
+                true -> xa_dws_match_ir_ex(al_cdr(Xs), Dm, Vm, A64, al_wrap((Seq + 1)), al_cons([Ins], Acc), LastDef);
                 false ->
                     Hit = xa_dws_take_eq(maps:get(Ins, Dm, nil), Ins, nil),
                     Info = case (Hit =:= nil orelse Hit =:= []) of
@@ -1367,9 +1541,403 @@ xa_dws_match_ir(Xs, Dm, Vm, A64, Seq, Acc, LastDef) ->
                         true -> xa_dws_mark_defs(al_cdr(Info), Vm, Seq, LastDef);
                         false -> LastDef
                     end,
-                    xa_dws_match_ir(al_cdr(Xs), Dm1, Vm, A64, al_wrap((Seq + 1)), al_cons(al_cons(Ins, Info), Acc), Ld1)
+                    xa_dws_match_ir_ex(
+                        al_cdr(Xs),
+                        Dm1,
+                        Vm,
+                        A64,
+                        al_wrap((Seq + 1)),
+                        al_cons(al_cons(Ins, Info), Acc),
+                        Ld1
+                    )
             end
     end.
+
+%% Match every instruction in `xs` against `dm`, producing `(matched-list . last-def-map)` in program order.
+xa_dws_match_ir(Xs, Dm, Vm, A64, Seq, Acc, LastDef) ->
+    R = xa_dws_match_ir_ex(Xs, Dm, Vm, A64, Seq, Acc, LastDef),
+    al_cons(al_nth(0, R), al_nth(1, R)).
+
+%% Return destination register key `(kind . reg)` (`'gpr` or `'fpr`) of an AArch64 IR instruction, or nil.
+xa_dws_a64_dst_reg(Ins) ->
+    case ((not (is_list(Ins) andalso Ins =/= [])) orelse
+        (not al_pairp(al_cdr(Ins))) orelse
+        (not is_number(al_nth(1, Ins)))) of
+        true -> nil;
+        false ->
+            Op = al_car(Ins),
+            Rd = al_nth(1, Ins),
+            case ((Op =:= 'ldur-d') orelse
+                (Op =:= 'ldr-d') orelse
+                (Op =:= 'ldr-d-rx') orelse
+                (Op =:= 'ldr-d-sx') orelse
+                (Op =:= 'fmov-dd') orelse
+                (Op =:= 'fmov-dx') orelse
+                (Op =:= 'fadd-d') orelse
+                (Op =:= 'fsub-d') orelse
+                (Op =:= 'fmul-d') orelse
+                (Op =:= 'fdiv-d') orelse
+                (Op =:= 'fsqrt-d') orelse
+                (Op =:= 'fneg-d') orelse
+                (Op =:= 'fabs-d') orelse
+                (Op =:= 'fmadd-d') orelse
+                (Op =:= 'fmsub-d') orelse
+                (Op =:= 'scvtf-dx') orelse
+                (Op =:= 'fcsel-d') orelse
+                (Op =:= 'fcvt-ds')) of
+                true -> al_cons(fpr, Rd);
+                false -> case ((Op =:= 'add-r') orelse
+                    (Op =:= 'sub-r') orelse
+                    (Op =:= 'and-r') orelse
+                    (Op =:= 'orr-r') orelse
+                    (Op =:= 'eor-r') orelse
+                    (Op =:= 'add-i') orelse
+                    (Op =:= 'sub-i') orelse
+                    (Op =:= 'mov-rr') orelse
+                    (Op =:= movz) orelse
+                    (Op =:= movn) orelse
+                    (Op =:= mul) orelse
+                    (Op =:= madd) orelse
+                    (Op =:= msub) orelse
+                    (Op =:= ubfm) orelse
+                    (Op =:= sbfm) orelse
+                    (Op =:= 'ldur-x') orelse
+                    (Op =:= 'ldr-x') orelse
+                    (Op =:= ldursw) orelse
+                    (Op =:= 'ldrsw-rx') orelse
+                    (Op =:= 'ldr-rx') orelse
+                    (Op =:= 'add-r-lsl') orelse
+                    (Op =:= 'add-r-lsr') orelse
+                    (Op =:= 'add-r-asr') orelse
+                    (Op =:= 'sub-r-lsl') orelse
+                    (Op =:= 'sub-r-lsr') orelse
+                    (Op =:= 'sub-r-asr') orelse
+                    (Op =:= 'and-r-lsl') orelse
+                    (Op =:= 'and-r-lsr') orelse
+                    (Op =:= 'and-r-asr') orelse
+                    (Op =:= 'orr-r-lsl') orelse
+                    (Op =:= 'orr-r-lsr') orelse
+                    (Op =:= 'orr-r-asr') orelse
+                    (Op =:= 'eor-r-lsl') orelse
+                    (Op =:= 'eor-r-lsr') orelse
+                    (Op =:= 'eor-r-asr')) of
+                    true -> al_cons(gpr, Rd);
+                    false -> nil
+                end
+            end
+    end.
+
+%% Return destination location key `(kind . loc)` (`'mem`, `'gpr`, or `'xmm`) of an x86-64 IR instruction, or nil.
+xa_dws_x64_dst_loc(Ins) ->
+    case ((not (is_list(Ins) andalso Ins =/= [])) orelse
+        (not is_number(al_car(Ins))) orelse
+        (not al_pairp(al_cdr(Ins)))) of
+        true -> nil;
+        false ->
+            Op = al_car(Ins),
+            A1 = al_nth(1, Ins),
+            case (((Op =:= 3) orelse (Op =:= 96) orelse (Op =:= 115) orelse (Op =:= 136) orelse (Op =:= 142)) andalso
+                is_number(A1) andalso
+                (A1 =:= 5) andalso
+                al_pairp(al_cdr(al_cdr(Ins))) andalso
+                is_number(al_nth(2, Ins))) of
+                true -> al_cons(mem, al_nth(2, Ins));
+                false -> case ((Op =:= 76) andalso al_pairp(al_cdr(al_cdr(Ins))) andalso is_number(al_nth(2, Ins))) of
+                    true -> al_cons(gpr, al_nth(2, Ins));
+                    false -> case (not is_number(A1)) of
+                        true -> nil;
+                        false -> case ((Op =:= 79) orelse
+                            (Op =:= 86) orelse
+                            (Op =:= 87) orelse
+                            (Op =:= 88) orelse
+                            (Op =:= 89) orelse
+                            (Op =:= 90) orelse
+                            (Op =:= 92) orelse
+                            (Op =:= 94) orelse
+                            (Op =:= 95) orelse
+                            (Op =:= 114) orelse
+                            (Op =:= 116) orelse
+                            (Op =:= 117) orelse
+                            (Op =:= 118) orelse
+                            (Op =:= 119) orelse
+                            (Op =:= 152) orelse
+                            (Op =:= 161) orelse
+                            (Op =:= 168) orelse
+                            (Op =:= 184) orelse
+                            (Op =:= 185) orelse
+                            (Op =:= 215)) of
+                            true -> al_cons(xmm, A1);
+                            false -> case ((Op =:= 1) orelse
+                                (Op =:= 2) orelse
+                                (Op =:= 4) orelse
+                                (Op =:= 11) orelse
+                                (Op =:= 12) orelse
+                                (Op =:= 14) orelse
+                                (Op =:= 15) orelse
+                                (Op =:= 16) orelse
+                                (Op =:= 23) orelse
+                                (Op =:= 24) orelse
+                                (Op =:= 25) orelse
+                                (Op =:= 26) orelse
+                                (Op =:= 27) orelse
+                                (Op =:= 31) orelse
+                                (Op =:= 32) orelse
+                                (Op =:= 33) orelse
+                                (Op =:= 34) orelse
+                                (Op =:= 35) orelse
+                                (Op =:= 36) orelse
+                                (Op =:= 37) orelse
+                                (Op =:= 38) orelse
+                                (Op =:= 56) orelse
+                                (Op =:= 61) orelse
+                                (Op =:= 62) orelse
+                                (Op =:= 77) orelse
+                                (Op =:= 80) orelse
+                                (Op =:= 93) orelse
+                                (Op =:= 120) orelse
+                                (Op =:= 135) orelse
+                                (Op =:= 141) orelse
+                                (Op =:= 145) orelse
+                                (Op =:= 148)) of
+                                true -> al_cons(gpr, A1);
+                                false -> nil
+                            end
+                        end
+                    end
+                end
+            end
+    end.
+
+%% Return target-appropriate destination location key for `ins` (`a64` selects AArch64 vs x86-64).
+xa_dws_dst_key(Ins, A64) ->
+    case al_truthy(A64) of
+        true -> xa_dws_a64_dst_reg(Ins);
+        false -> xa_dws_x64_dst_loc(Ins)
+    end.
+
+%% Build `vname -> xloc` map from resolved local records `rlocs` (including slot-7 fallbacks) so fused-def recovery
+%% only matches instructions writing a variable's actual resolved home (`(mem . off)` / `(gpr . r)` / `(fpr|xmm . r)`).
+xa_dws_vloc_map(Rlocs, M) ->
+    case (Rlocs =:= nil orelse Rlocs =:= []) of
+        true -> M;
+        false ->
+            Rec = al_car(Rlocs),
+            M1 = al_put(M, al_at(Rec, 6), al_at(Rec, 5)),
+            Fb = case (al_len(Rec) > 7) of
+                true -> al_at(Rec, 7);
+                false -> nil
+            end,
+            M2 = case (is_tuple(Fb) andalso element(1, Fb) =:= al_vec) of
+                true -> al_put(M1, al_at(Fb, 6), al_at(Fb, 5));
+                false -> M1
+            end,
+            xa_dws_vloc_map(al_cdr(Rlocs), M2)
+    end.
+
+%% Collect missing `(src . vname)` pairs from `dnames` (in `vm`, absent from `last-def`, matching `rk`) onto `acc`.
+xa_dws_a64_miss_dnames(Dnames, Src, Vm, LastDef, VlocM, Rk, Acc) ->
+    case (Dnames =:= nil orelse Dnames =:= []) of
+        true -> Acc;
+        false ->
+            V = al_car(Dnames),
+            xa_dws_a64_miss_dnames(
+                al_cdr(Dnames),
+                Src,
+                Vm,
+                LastDef,
+                VlocM,
+                Rk,
+                case (maps:is_key(V, Vm) andalso
+                    (not maps:is_key(V, LastDef)) andalso
+                    ((VlocM =:= nil orelse VlocM =:= []) orelse (maps:get(V, VlocM, nil) =:= Rk))) of
+                    true -> al_cons(al_cons(Src, V), Acc);
+                    false -> Acc
+                end
+            )
+    end.
+
+%% Collect missing `(src . vname)` entries from remaining unmatched `dm` bucket `es` onto `acc`.
+xa_dws_a64_rem_bucket(Es, Vm, LastDef, VlocM, Rk, Acc) ->
+    case (Es =:= nil orelse Es =:= []) of
+        true -> Acc;
+        false ->
+            Info = al_cdr(al_car(Es)),
+            Src = case (is_list(Info) andalso Info =/= []) of
+                true -> al_car(Info);
+                false -> nil
+            end,
+            Ms = case ((is_list(Info) andalso Info =/= []) andalso al_pairp(al_cdr(Info))) of
+                true -> xa_dws_a64_miss_dnames(al_cdr(Info), Src, Vm, LastDef, VlocM, Rk, nil);
+                false -> nil
+            end,
+            xa_dws_a64_rem_bucket(al_cdr(Es), Vm, LastDef, VlocM, Rk, (Ms ++ Acc))
+    end.
+
+%% Index remaining unmatched defining instructions in `rem-dm` by destination key `(kind . loc)`.
+xa_dws_a64_rem_by_reg(Ks, RemDm, Vm, LastDef, VlocM, A64, M) ->
+    case (Ks =:= nil orelse Ks =:= []) of
+        true -> M;
+        false ->
+            Ins = al_car(Ks),
+            Es = maps:get(Ins, RemDm, nil),
+            Rk = case (is_list(Es) andalso Es =/= []) of
+                true -> xa_dws_dst_key(Ins, A64);
+                false -> nil
+            end,
+            case (not (Rk =:= nil orelse Rk =:= [])) of
+                true ->
+                    Ms = xa_dws_a64_rem_bucket(Es, Vm, LastDef, VlocM, Rk, nil),
+                    xa_dws_a64_rem_by_reg(
+                        al_cdr(Ks),
+                        RemDm,
+                        Vm,
+                        LastDef,
+                        VlocM,
+                        A64,
+                        case (Ms =:= nil orelse Ms =:= []) of
+                            true -> M;
+                            false -> al_put(M, Rk, (Ms ++ maps:get(Rk, M, nil)))
+                        end
+                    );
+                false -> xa_dws_a64_rem_by_reg(al_cdr(Ks), RemDm, Vm, LastDef, VlocM, A64, M)
+            end
+    end.
+
+%% Collect variable names from `(src . vname)` list `ms` whose `src` falls in same file and `[lo-ln, hi-ln]` inclusive.
+xa_dws_a64_pick_in_span(Ms, CurSrc, NextSrc, Acc) ->
+    case ((Ms =:= nil orelse Ms =:= []) orelse
+        (CurSrc =:= nil orelse CurSrc =:= []) orelse
+        (NextSrc =:= nil orelse NextSrc =:= [])) of
+        true -> Acc;
+        false ->
+            It = al_car(Ms),
+            S = al_car(It),
+            Cf = xa_dws_src_file(CurSrc),
+            Nf = xa_dws_src_file(NextSrc),
+            Cl = xa_dws_src_line(CurSrc),
+            Nl = xa_dws_src_line(NextSrc),
+            Ok = ((not (S =:= nil orelse S =:= [])) andalso
+                (Cf =:= Nf) andalso
+                (xa_dws_src_file(S) =:= Cf) andalso
+                (Cl =< Nl) andalso
+                (xa_dws_src_line(S) >= Cl) andalso
+                (xa_dws_src_line(S) =< Nl)),
+            xa_dws_a64_pick_in_span(
+                al_cdr(Ms),
+                CurSrc,
+                NextSrc,
+                case al_truthy(Ok) of
+                    true -> al_cons(al_cdr(It), Acc);
+                    false -> Acc
+                end
+            )
+    end.
+
+%% Pick a unique matching variable from `(src . vname)` candidates `ms` using surrounding source locations `cur-src`
+%% and `next-src`, preferring an exact file+line match, else a unique candidate within `[cur-line, next-line]`.
+xa_dws_a64_pick_miss(Ms, CurSrc, NextSrc) ->
+    case (Ms =:= nil orelse Ms =:= []) of
+        true -> nil;
+        false -> case al_null(al_cdr(Ms)) of
+            true -> al_cdr(al_car(Ms));
+            false -> H1 = xa_dws_a64_pick_by_src(Ms, CurSrc, nil),
+            case ((is_list(H1) andalso H1 =/= []) andalso al_null(al_cdr(H1))) of
+                true -> al_car(H1);
+                false ->
+                    H2 = xa_dws_a64_pick_by_src(Ms, NextSrc, nil),
+                    case ((is_list(H2) andalso H2 =/= []) andalso al_null(al_cdr(H2))) of
+                        true -> al_car(H2);
+                        false ->
+                            H3 = xa_dws_a64_pick_in_span(Ms, CurSrc, NextSrc, nil),
+                            case ((is_list(H3) andalso H3 =/= []) andalso al_null(al_cdr(H3))) of
+                                true -> al_car(H3);
+                                false -> nil
+                            end
+                    end
+            end
+        end
+    end.
+
+%% Collect variable names from `(src . vname)` list `ms` whose `src` matches `want` (same file and line).
+xa_dws_a64_pick_by_src(Ms, Want, Acc) ->
+    case ((Ms =:= nil orelse Ms =:= []) orelse (Want =:= nil orelse Want =:= [])) of
+        true -> Acc;
+        false ->
+            It = al_car(Ms),
+            S = al_car(It),
+            Ok = ((not (S =:= nil orelse S =:= [])) andalso
+                (xa_dws_src_file(S) =:= xa_dws_src_file(Want)) andalso
+                (xa_dws_src_line(S) =:= xa_dws_src_line(Want))),
+            xa_dws_a64_pick_by_src(
+                al_cdr(Ms),
+                Want,
+                case al_truthy(Ok) of
+                    true -> al_cons(al_cdr(It), Acc);
+                    false -> Acc
+                end
+            )
+    end.
+
+%% Nearest non-nil statement `src` within the next `k` matched pairs.
+xa_dws_a64_next_src(Pairs, K) ->
+    case ((Pairs =:= nil orelse Pairs =:= []) orelse (K =< 0)) of
+        true -> nil;
+        false -> case (al_pairp(al_cdr(al_car(Pairs))) andalso (not al_null(al_car(al_cdr(al_car(Pairs)))))) of
+            true -> al_car(al_cdr(al_car(Pairs)));
+            false -> xa_dws_a64_next_src(al_cdr(Pairs), al_wrap((K - 1)))
+        end
+    end.
+
+%% Walk matched `(ins . info)` pairs to recover `last-def` entries for peephole-rewritten/fused defining ops.
+xa_dws_a64_fused_walk(Pairs, ByReg, CurSrc, Seq, A64, LastDef) ->
+    case (Pairs =:= nil orelse Pairs =:= []) of
+        true -> LastDef;
+        false ->
+            P = al_car(Pairs),
+            Ins = al_car(P),
+            Info = al_cdr(P),
+            Cur1 = case ((is_list(Info) andalso Info =/= []) andalso (not al_null(al_car(Info)))) of
+                true -> al_car(Info);
+                false -> CurSrc
+            end,
+            Rk = case (Info =:= nil orelse Info =:= []) of
+                true -> xa_dws_dst_key(Ins, A64);
+                false -> nil
+            end,
+            Ms = case (Rk =:= nil orelse Rk =:= []) of
+                true -> nil;
+                false -> maps:get(Rk, ByReg, nil)
+            end,
+            V = case (Ms =:= nil orelse Ms =:= []) of
+                true -> nil;
+                false -> xa_dws_a64_pick_miss(Ms, Cur1, xa_dws_a64_next_src(al_cdr(Pairs), 4))
+            end,
+            Ld1 = case is_list(V) of
+                true -> al_put(LastDef, V, Seq);
+                false -> LastDef
+            end,
+            xa_dws_a64_fused_walk(al_cdr(Pairs), ByReg, Cur1, al_wrap((Seq + 1)), A64, Ld1)
+    end.
+
+%% Recover `last-def` positions for locals whose defining instruction was copy-forwarded or fused by peephole.
+xa_dws_recover_fused(Pairs, RemDm, Vm, LastDef, Rlocs, A64) ->
+    case ((Vm =:= nil orelse Vm =:= []) orelse (not is_map(RemDm)) orelse (al_len(RemDm) =:= 0)) of
+        true -> LastDef;
+        false ->
+            VlocM = case (Rlocs =:= nil orelse Rlocs =:= []) of
+                true -> nil;
+                false -> xa_dws_vloc_map(Rlocs, #{})
+            end,
+            ByReg = xa_dws_a64_rem_by_reg(maps:keys(RemDm), RemDm, Vm, LastDef, VlocM, A64, #{}),
+            case (al_len(ByReg) =:= 0) of
+                true -> LastDef;
+                false -> xa_dws_a64_fused_walk(Pairs, ByReg, nil, 0, A64, LastDef)
+            end
+    end.
+
+%% Recover `last-def` positions for AArch64 locals whose defining instruction was copy-forwarded or fused by peephole.
+xa_dws_a64_recover_fused(Pairs, RemDm, Vm, LastDef) ->
+    xa_dws_recover_fused(Pairs, RemDm, Vm, LastDef, nil, true).
 
 %% Build `seq -> (list of var-idxs)` map from `last-def` (`vname -> seq`) and `vm` (`vname -> idxs`).
 xa_dws_seq_vars(Vnames, Vm, LastDef, M) ->
@@ -1548,16 +2116,17 @@ xa_dws_x64_finish_fn(Ir, Dm, FnLbl, AirLFn, LocMap, Vmap, Fr, SkipCsP, SkipRawP,
             end,
             Rlocs = al_car(Lr),
             Vm = al_cdr(Lr),
-            Mr = xa_dws_match_ir(al_cdr(Ir), Dm, Vm, nil, 0, nil, #{}),
+            Mr = xa_dws_match_ir_ex(al_cdr(Ir), Dm, Vm, nil, 0, nil, #{}),
+            Ld = xa_dws_recover_fused(al_nth(0, Mr), al_nth(2, Mr), Vm, al_nth(1, Mr), Rlocs, nil),
             SvM = case (Vm =:= nil orelse Vm =:= []) of
                 true -> nil;
-                false -> xa_dws_seq_vars(maps:keys(Vm), Vm, al_cdr(Mr), #{})
+                false -> xa_dws_seq_vars(maps:keys(Vm), Vm, Ld, #{})
             end,
             Inl0 = case (al_len(D) > 3) of
                 true -> al_at(D, 3);
                 false -> al_vec([1, #{}, #{}])
             end,
-            Er = xa_dws_emit_labels(al_car(Mr), Fl, nil, 0, 0, SvM, Inl0, nil, nil, nil),
+            Er = xa_dws_emit_labels(al_nth(0, Mr), Fl, nil, 0, 0, SvM, Inl0, nil, nil, nil),
             Flm0 = case (al_len(D) > 4) of
                 true -> al_at(D, 4);
                 false -> #{}
@@ -1613,16 +2182,17 @@ xa_dws_a64_finish_fn(Ir, DmCmod, FnLbl, AirLFn, LocMap, Vmap, Fr, SkipCsP, SkipR
             end,
             Rlocs = al_car(Lr),
             Vm = al_cdr(Lr),
-            Mr = xa_dws_match_ir(al_cdr(Ir), Dm, Vm, true, 0, nil, #{}),
+            Mr = xa_dws_match_ir_ex(al_cdr(Ir), Dm, Vm, true, 0, nil, #{}),
+            Ld = xa_dws_recover_fused(al_nth(0, Mr), al_nth(2, Mr), Vm, al_nth(1, Mr), Rlocs, true),
             SvM = case (Vm =:= nil orelse Vm =:= []) of
                 true -> nil;
-                false -> xa_dws_seq_vars(maps:keys(Vm), Vm, al_cdr(Mr), #{})
+                false -> xa_dws_seq_vars(maps:keys(Vm), Vm, Ld, #{})
             end,
             Inl0 = case (al_len(D) > 3) of
                 true -> al_at(D, 3);
                 false -> al_vec([1, #{}, #{}])
             end,
-            Er = xa_dws_emit_labels(al_car(Mr), Fl, nil, 0, 0, SvM, Inl0, true, nil, nil),
+            Er = xa_dws_emit_labels(al_nth(0, Mr), Fl, nil, 0, 0, SvM, Inl0, true, nil, nil),
             Flm0 = case (al_len(D) > 4) of
                 true -> al_at(D, 4);
                 false -> #{}
@@ -1674,6 +2244,36 @@ xa_dws_ir_marked_p(Insts) ->
             end
     end.
 
+%% True when the first non-`xdbg_*` item in `xs` is label `(0 lbl)`.
+xa_dws_next_is_lbl_p(Xs, Lbl) ->
+    case (Xs =:= nil orelse Xs =:= []) of
+        true -> nil;
+        false -> case al_truthy(xa_dws_dbg_label_p(al_car(Xs))) of
+            true -> xa_dws_next_is_lbl_p(al_cdr(Xs), Lbl);
+            false -> (al_pairp(al_car(Xs)) andalso
+                (al_car(al_car(Xs)) =:= 0) andalso
+                al_pairp(al_cdr(al_car(Xs))) andalso
+                (al_car(al_cdr(al_car(Xs))) =:= Lbl))
+        end
+    end.
+
+%% True when `ins` is a fallthrough jump `(7|8 L)` targeting the immediately following label `(0 L)`,
+%% which `xa-peephole` / `xa-peephole-o2` elides so `-g` labels must anchor to the post-label instruction instead.
+xa_dws_fall_jmp_p(Ins, Rest) ->
+    case (is_list(Ins) andalso Ins =/= []) of
+        true ->
+            case ((al_car(Ins) =:= 7) orelse (al_car(Ins) =:= 8)) of
+                true ->
+                    case al_pairp(al_cdr(Ins)) of
+                        true ->
+                            xa_dws_next_is_lbl_p(Rest, al_car(al_cdr(Ins)));
+                        false -> nil
+                    end;
+                false -> nil
+            end;
+        false -> nil
+    end.
+
 %% Remove the statement labels of `xs`: `(stripped . anchors)`, anchors mapping instruction content to the
 %% `(object . labels)` entries (program order) of the instructions they preceded.
 xa_dws_split(Xs, Pend, Acc, M) ->
@@ -1683,7 +2283,8 @@ xa_dws_split(Xs, Pend, Acc, M) ->
             true -> xa_dws_split(al_cdr(Xs), al_cons(al_car(Xs), Pend), Acc, M);
             false -> case ((Pend =:= nil orelse Pend =:= []) orelse
                 (not al_pairp(al_car(Xs))) orelse
-                (al_car(al_car(Xs)) =:= 0)) of
+                (al_car(al_car(Xs)) =:= 0) orelse
+                al_truthy(xa_dws_fall_jmp_p(al_car(Xs), al_cdr(Xs)))) of
                 true -> xa_dws_split(al_cdr(Xs), Pend, al_cons(al_car(Xs), Acc), M);
                 false -> Ins = al_car(Xs),
                 xa_dws_split(

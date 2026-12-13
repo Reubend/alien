@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 203 fns, 0 structs | 3 effectful]
+// [Alien pure view (cpp) | 204 fns, 0 structs | 3 effectful]
 
 #include <any>
 #include <cstddef>
@@ -2741,20 +2741,25 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
   }
 }
 
-/// Record per-user-function Wasm local map, local types, param types and `dbg-locals` on `mc` when `-g` is active.
+/// Record per-user-function Wasm local map, local types, param types, `dbg-locals`, and `ipa-owner` on `mc` under `-g`.
 [[nodiscard]] AlVal xa_obj_wasm_rec_dbg_vmap(auto mc, auto rt_p, auto nm, auto fn, auto fx, auto pv) {
   if (al_truthy(rt_p) || al_is_null(xa_be_wasm_o(mc, "dbg"))) {
     return mc;
   } else {
     const auto vm0 = al_get(mc, "dbg-vmaps");
-    const auto dl = xa_air_v_get_attr(xa_air_fn_attrs(fn), "dbg-locals");
-    const auto rec = std::vector<AlVal>{
+    const auto attrs = xa_air_fn_attrs(fn);
+    const auto dl = xa_air_v_get_attr(attrs, "dbg-locals");
+    const auto ioa = xa_air_v_get_attr(attrs, "ipa-owner");
+    [[maybe_unused]] const auto _x_th_1 = al_if((al_is_pair(ioa) && al_is_str(al_tail(ioa))), [&]() { return al_tail(ioa); }, [&]() { return nullptr; });
+    [[maybe_unused]] const auto _x_th_2 = std::vector<AlVal>{
       al_get(fx, "loc"),
       al_get(fx, "lvt"),
       pv,
       al_if(al_is_pair(dl), [&]() { return al_tail(dl); }, [&]() { return nullptr; }),
+      _x_th_1,
     };
-    return al_put(mc, "dbg-vmaps", al_put(al_if(al_is_map(vm0), [&]() { return vm0; }, [&]() { return AlMap{}; }), al_str(nm), rec));
+    [[maybe_unused]] const auto _x_th_3 = al_put(al_if(al_is_map(vm0), [&]() { return vm0; }, [&]() { return AlMap{}; }), al_str(nm), _x_th_2);
+    return al_put(mc, "dbg-vmaps", _x_th_3);
   }
 }
 
@@ -2786,9 +2791,9 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
   }
 }
 
-/// Build DWARF subprogram records `(list name file line low sz stmts lmap luse)` for resolved user functions.
+/// Build DWARF subprogram records `(list name file line low sz stmts lmap luse disp-name)` for resolved user functions.
 // local
-[[nodiscard]] AlVal xa_obj_wasm_dw_subs(auto spans, auto names, auto drows, auto lmaps, auto user_set, auto lmap, auto idx, auto acc) {
+[[nodiscard]] AlVal xa_obj_wasm_dw_subs(auto spans, auto names, auto drows, auto lmaps, auto user_set, auto lmap, auto dbg_vmaps, auto idx, auto acc) {
   if (al_is_null(spans)) {
     return al_reverse(acc);
   } else {
@@ -2800,7 +2805,18 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
     const auto lm_rec = al_if(al_is_pair(lmaps), [&]() { return al_head(lmaps); }, [&]() { return nullptr; });
     const auto lm = al_if(al_is_pair(lm_rec), [&]() { return al_head(lm_rec); }, [&]() { return nullptr; });
     const auto luse = al_if(al_is_pair(lm_rec), [&]() { return al_tail(lm_rec); }, [&]() { return nullptr; });
-    const auto fl = al_if(((!(al_is_null(al_get(user_set, idx)))) && al_is_str(nm) && (sz > int64_t{0})), [&]() { return xa_obj_wasm_dw_fl(nm, lmap); }, [&]() { return nullptr; });
+    const auto vmr = al_if((al_is_str(nm) && al_is_map(dbg_vmaps)), [&]() { return al_get(dbg_vmaps, nm); }, [&]() { return nullptr; });
+    const auto own = al_if((al_is_vec(vmr) && (al_len(vmr) > int64_t{4}) && al_is_str(al_at_c<4>(vmr))), [&]() { return al_at_c<4>(vmr); }, [&]() { return nullptr; });
+    const auto dnm = [&]() -> AlVal {
+      if (al_is_str(own)) {
+        return own;
+      } else if (al_is_str(nm)) {
+        return xa_dw_strip_twin(nm);
+      } else {
+        return nm;
+      }
+    }();
+    const auto fl = al_if(((!(al_is_null(al_get(user_set, idx)))) && al_is_str(dnm) && (sz > int64_t{0})), [&]() { return xa_obj_wasm_dw_fl(dnm, lmap); }, [&]() { return nullptr; });
     return xa_obj_wasm_dw_subs(
       al_tail(spans),
       al_if(al_is_pair(names), [&]() { return al_tail(names); }, [&]() { return nullptr; }),
@@ -2808,8 +2824,9 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
       al_if(al_is_pair(lmaps), [&]() { return al_tail(lmaps); }, [&]() { return nullptr; }),
       user_set,
       lmap,
+      dbg_vmaps,
       al_fx_add(idx, int64_t{1}),
-      al_if(al_is_null(fl), [&]() { return acc; }, [&]() { return al_cons(al_list(nm, al_head(fl), al_tail(fl), low, sz, stmts, lm, luse), acc); })
+      al_if(al_is_null(fl), [&]() { return acc; }, [&]() { return al_cons(al_list(nm, al_head(fl), al_tail(fl), low, sz, stmts, lm, luse, dnm), acc); })
     );
   }
 }
@@ -3414,6 +3431,48 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
   }
 }
 
+/// Look up final Wasm local index for `dbg-locals` entry `d`, falling back to its slot-4 unboxed/alias SSA var.
+// local
+[[nodiscard]] AlVal xa_obj_wasm_dw_resolve_fin(auto d, auto vmap, auto lmap, auto np) {
+  const auto s0 = al_at_c<2>(d);
+  const auto p0 = al_if(al_is_map(vmap), [&]() { return al_get(vmap, s0); }, [&]() { return nullptr; });
+  const auto f0 = [&]() -> AlVal {
+    if (!al_is_int(p0)) {
+      return nullptr;
+    } else if (p0 < np) {
+      return p0;
+    } else if (al_is_map(lmap)) {
+      return al_get(lmap, p0);
+    } else {
+      return nullptr;
+    }
+  }();
+  if (!al_is_null(f0)) {
+    return al_cons(f0, s0);
+  } else if (al_len(d) > int64_t{4}) {
+    const auto s1 = al_at_c<4>(d);
+    const auto p1 = al_if((al_is_str(s1) && al_is_map(vmap)), [&]() { return al_get(vmap, s1); }, [&]() { return nullptr; });
+    const auto f1 = [&]() -> AlVal {
+      if (!al_is_int(p1)) {
+        return nullptr;
+      } else if (p1 < np) {
+        return p1;
+      } else if (al_is_map(lmap)) {
+        return al_get(lmap, p1);
+      } else {
+        return nullptr;
+      }
+    }();
+    if (al_is_null(f1)) {
+      return nullptr;
+    } else {
+      return al_cons(f1, s1);
+    }
+  } else {
+    return nullptr;
+  }
+}
+
 /// Collect `var-name -> list-of-final-local-indices` across all live entries of `dlocs`.
 // local
 [[nodiscard]] AlVal xa_obj_wasm_dw_name_fins(auto dlocs, auto vmap, auto lmap, auto np, auto m) {
@@ -3422,25 +3481,13 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
   } else {
     const auto d = al_head(dlocs);
     const auto vnm = al_at_c<0>(d);
-    const auto ssa = al_at_c<2>(d);
-    const auto pre = al_if(al_is_map(vmap), [&]() { return al_get(vmap, ssa); }, [&]() { return nullptr; });
-    const auto fin = [&]() -> AlVal {
-      if (!al_is_int(pre)) {
-        return nullptr;
-      } else if (pre < np) {
-        return pre;
-      } else if (al_is_map(lmap)) {
-        return al_get(lmap, pre);
-      } else {
-        return nullptr;
-      }
-    }();
+    const auto rf = xa_obj_wasm_dw_resolve_fin(d, vmap, lmap, np);
     return xa_obj_wasm_dw_name_fins(
       al_tail(dlocs),
       vmap,
       lmap,
       np,
-      al_if(al_is_null(fin), [&]() { return m; }, [&]() { return al_put(m, vnm, al_cons(fin, al_get(m, vnm))); })
+      al_if(al_is_null(rf), [&]() { return m; }, [&]() { return al_put(m, vnm, al_cons(al_head(rf), al_get(m, vnm))); })
     );
   }
 }
@@ -3455,20 +3502,10 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
     const auto d = al_head(dlocs);
     const auto vnm = al_at_c<0>(d);
     const auto dsrc = al_at_c<1>(d);
-    const auto ssa = al_at_c<2>(d);
-    const auto vty = al_at_c<3>(d);
-    const auto pre = al_if(al_is_map(vmap), [&]() { return al_get(vmap, ssa); }, [&]() { return nullptr; });
-    const auto fin = [&]() -> AlVal {
-      if (!al_is_int(pre)) {
-        return nullptr;
-      } else if (pre < np) {
-        return pre;
-      } else if (al_is_map(lmap)) {
-        return al_get(lmap, pre);
-      } else {
-        return nullptr;
-      }
-    }();
+    const auto rf = xa_obj_wasm_dw_resolve_fin(d, vmap, lmap, np);
+    const auto fin = al_if(al_is_null(rf), [&]() { return nullptr; }, [&]() { return al_head(rf); });
+    const auto ssa = al_if(al_is_null(rf), [&]() { return al_at_c<2>(d); }, [&]() { return al_tail(rf); });
+    const auto vty = al_if(((!al_is_null(rf)) && (!(al_equal(ssa, al_at_c<2>(d)))) && (al_len(d) > int64_t{5})), [&]() { return al_at_c<5>(d); }, [&]() { return al_at_c<3>(d); });
     if (al_is_null(fin)) {
       return xa_obj_wasm_dw_var_dies(
         al_tail(dlocs),
@@ -3577,11 +3614,12 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
     const auto stmts = al_nth(int64_t{5}, s);
     const auto lmap = al_nth(int64_t{6}, s);
     const auto luse = al_nth(int64_t{7}, s);
-    const auto sr = xa_dw_strtab_add(nm, st);
+    const auto dnm = al_if(al_is_str(al_nth(int64_t{8}, s)), [&]() { return al_nth(int64_t{8}, s); }, [&]() { return nm; });
+    const auto sr = xa_dw_strtab_add(dnm, st);
     const auto vmr = al_if(al_is_map(dbg_vmaps), [&]() { return al_get(dbg_vmaps, nm); }, [&]() { return nullptr; });
     const auto pv = al_if(al_is_vec(vmr), [&]() { return al_at_c<2>(vmr); }, [&]() { return nullptr; });
     const auto np = xa_list_len(pv);
-    const auto pnames = al_if(((!al_is_null(funs)) && (np > int64_t{0})), [&]() { return xa_dwl_params(xa_sb_get_val(nm, funs)); }, [&]() { return nullptr; });
+    const auto pnames = al_if(((!al_is_null(funs)) && (np > int64_t{0})), [&]() { return xa_dwl_params(xa_sb_get_val(dnm, funs)); }, [&]() { return nullptr; });
     const auto pr = al_if(al_is_null(pnames), [&]() { return al_cons("", al_tail(sr)); }, [&]() { return xa_obj_wasm_dw_param_dies(pnames, pv, int64_t{0}, ty_map, al_tail(sr), nullptr); });
     const auto dlocs = al_if((al_is_vec(vmr) && (al_len(vmr) > int64_t{3})), [&]() { return al_at_c<3>(vmr); }, [&]() { return nullptr; });
     const auto nfins = al_if(al_is_null(dlocs), [&]() { return nullptr; }, [&]() { return xa_obj_wasm_dw_name_fins(dlocs, al_at_c<0>(vmr), lmap, np, AlMap{}); });
@@ -3747,7 +3785,17 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
     const auto kept = xa_be_wasm_keep_names(all_names, int64_t{0}, remap, nullptr);
     const auto fnames = xa_be_wasm_drop_n(kept, nimp);
     const auto uset = xa_obj_wasm_dw_user_set(u_start, u_end, remap, AlMap{});
-    const auto subs = xa_obj_wasm_dw_subs(spans, fnames, dbg_rows, dbg_lmaps, uset, lmap, nimp, nullptr);
+    const auto subs = xa_obj_wasm_dw_subs(
+      spans,
+      fnames,
+      dbg_rows,
+      dbg_lmaps,
+      uset,
+      lmap,
+      dbg_vmaps,
+      nimp,
+      nullptr
+    );
     const auto bnds = al_if(al_is_null(subs), [&]() { return al_cons(int64_t{0}, int64_t{0}); }, [&]() { return xa_obj_wasm_dw_bounds(subs, al_nth(int64_t{3}, al_head(subs)), int64_t{0}); });
     const auto cu_lo = al_head(bnds);
     const auto cu_sz = al_fx_sub(al_tail(bnds), cu_lo);

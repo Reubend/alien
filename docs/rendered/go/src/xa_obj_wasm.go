@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 203 fns, 0 structs | 3 effectful]
+// [Alien pure view (go) | 204 fns, 0 structs | 3 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -2119,20 +2119,25 @@ func xaObjWasmPpShakeDbg(fs any, nimp any, roots any) any {
 	}
 }
 
-// Record per-user-function Wasm local map, local types, param types and `dbg-locals` on `mc` when `-g` is active.
+// Record per-user-function Wasm local map, local types, param types, `dbg-locals`, and `ipa-owner` on `mc` under `-g`.
 func xaObjWasmRecDbgVmap(mc any, rtP any, nm any, fn any, fx_2 any, pv any) any {
 	if (alTruthy(rtP) || (xaBeWasmO(mc, "dbg") == nil)) {
 		return mc
 	} else {
 		vm0 := alGet(mc, "dbg-vmaps")
-		dl := xaAirVGetAttr(xaAirFnAttrs(fn), "dbg-locals")
-		rec := []any{
+		attrs := xaAirFnAttrs(fn)
+		dl := xaAirVGetAttr(attrs, "dbg-locals")
+		ioa := xaAirVGetAttr(attrs, "ipa-owner")
+		__th_1 := func() any { if (pairp(ioa) && stringp(alTail(ioa))) { return alTail(ioa) }; return nil }()
+		__th_2 := []any{
 			alGet(fx_2, "loc"),
 			alGet(fx_2, "lvt"),
 			pv,
 			func() any { if pairp(dl) { return alTail(dl) }; return nil }(),
+			__th_1,
 		}
-		return alPut(mc, "dbg-vmaps", alPut(func() any { if mapp(vm0) { return vm0 }; return map[any]any{} }(), alStr(nm), rec))
+		__th_3 := alPut(func() any { if mapp(vm0) { return vm0 }; return map[any]any{} }(), alStr(nm), __th_2)
+		return alPut(mc, "dbg-vmaps", __th_3)
 	}
 }
 
@@ -2164,9 +2169,9 @@ func xaObjWasmDwFl(nm any, lmap any) any {
 	}
 }
 
-// Build DWARF subprogram records `(list name file line low sz stmts lmap luse)` for resolved user functions.
+// Build DWARF subprogram records `(list name file line low sz stmts lmap luse disp-name)` for resolved user functions.
 // local
-func xaObjWasmDwSubs(spans any, names any, drows any, lmaps any, userSet any, lmap any, idx any, acc any) any {
+func xaObjWasmDwSubs(spans any, names any, drows any, lmaps any, userSet any, lmap any, dbgVmaps any, idx any, acc any) any {
 	if (spans == nil) {
 		return reverse(acc)
 	} else {
@@ -2178,7 +2183,18 @@ func xaObjWasmDwSubs(spans any, names any, drows any, lmaps any, userSet any, lm
 		lmRec := func() any { if pairp(lmaps) { return alHead(lmaps) }; return nil }()
 		lm := func() any { if pairp(lmRec) { return alHead(lmRec) }; return nil }()
 		luse := func() any { if pairp(lmRec) { return alTail(lmRec) }; return nil }()
-		fl := func() any { if ((!(alGet(userSet, idx) == nil)) && stringp(nm) && (sz > 0)) { return xaObjWasmDwFl(nm, lmap) }; return nil }()
+		vmr := func() any { if (stringp(nm) && mapp(dbgVmaps)) { return alGet(dbgVmaps, nm) }; return nil }()
+		own := func() any { if (vecp(vmr) && (alLen(vmr) > 4) && stringp(alAt(vmr, 4))) { return alAt(vmr, 4) }; return nil }()
+		dnm := func() any {
+			if stringp(own) {
+				return own
+			} else if stringp(nm) {
+				return xaDwStripTwin(nm)
+			} else {
+				return nm
+			}
+		}()
+		fl := func() any { if ((!(alGet(userSet, idx) == nil)) && stringp(dnm) && (sz > 0)) { return xaObjWasmDwFl(dnm, lmap) }; return nil }()
 		return xaObjWasmDwSubs(
 			alTail(spans),
 			func() any { if pairp(names) { return alTail(names) }; return nil }(),
@@ -2186,8 +2202,9 @@ func xaObjWasmDwSubs(spans any, names any, drows any, lmaps any, userSet any, lm
 			func() any { if pairp(lmaps) { return alTail(lmaps) }; return nil }(),
 			userSet,
 			lmap,
+			dbgVmaps,
 			alWrap((idx + 1)),
-			func() any { if (fl == nil) { return acc }; return alCons([]any{nm, alHead(fl), alTail(fl), low, sz, stmts, lm, luse}, acc) }(),
+			func() any { if (fl == nil) { return acc }; return alCons([]any{nm, alHead(fl), alTail(fl), low, sz, stmts, lm, luse, dnm}, acc) }(),
 		)
 	}
 }
@@ -2760,6 +2777,48 @@ func xaObjWasmDwShadowSpan(fin any, f any, l any, sameFins any, luse any, stmts 
 	}
 }
 
+// Look up final Wasm local index for `dbg-locals` entry `d`, falling back to its slot-4 unboxed/alias SSA var.
+// local
+func xaObjWasmDwResolveFin(d any, vmap any, lmap any, np any) any {
+	s0 := alAt(d, 2)
+	p0 := func() any { if mapp(vmap) { return alGet(vmap, s0) }; return nil }()
+	f0 := func() any {
+		if (!numberp(p0)) {
+			return nil
+		} else if (p0 < np) {
+			return p0
+		} else if mapp(lmap) {
+			return alGet(lmap, p0)
+		} else {
+			return nil
+		}
+	}()
+	if (!(f0 == nil)) {
+		return alCons(f0, s0)
+	} else if (alLen(d) > 4) {
+		s1 := alAt(d, 4)
+		p1 := func() any { if (stringp(s1) && mapp(vmap)) { return alGet(vmap, s1) }; return nil }()
+		f1 := func() any {
+			if (!numberp(p1)) {
+				return nil
+			} else if (p1 < np) {
+				return p1
+			} else if mapp(lmap) {
+				return alGet(lmap, p1)
+			} else {
+				return nil
+			}
+		}()
+		if (f1 == nil) {
+			return nil
+		} else {
+			return alCons(f1, s1)
+		}
+	} else {
+		return nil
+	}
+}
+
 // Collect `var-name -> list-of-final-local-indices` across all live entries of `dlocs`.
 // local
 func xaObjWasmDwNameFins(dlocs any, vmap any, lmap any, np any, m any) any {
@@ -2768,25 +2827,13 @@ func xaObjWasmDwNameFins(dlocs any, vmap any, lmap any, np any, m any) any {
 	} else {
 		d := alHead(dlocs)
 		vnm := alAt(d, 0)
-		ssa := alAt(d, 2)
-		pre := func() any { if mapp(vmap) { return alGet(vmap, ssa) }; return nil }()
-		fin := func() any {
-			if (!numberp(pre)) {
-				return nil
-			} else if (pre < np) {
-				return pre
-			} else if mapp(lmap) {
-				return alGet(lmap, pre)
-			} else {
-				return nil
-			}
-		}()
+		rf := xaObjWasmDwResolveFin(d, vmap, lmap, np)
 		return xaObjWasmDwNameFins(
 			alTail(dlocs),
 			vmap,
 			lmap,
 			np,
-			func() any { if (fin == nil) { return m }; return alPut(m, vnm, alCons(fin, alGet(m, vnm))) }(),
+			func() any { if (rf == nil) { return m }; return alPut(m, vnm, alCons(alHead(rf), alGet(m, vnm))) }(),
 		)
 	}
 }
@@ -2801,20 +2848,10 @@ func xaObjWasmDwVarDies(dlocs any, vmap any, lvt any, lmap any, luse any, np any
 		d := alHead(dlocs)
 		vnm := alAt(d, 0)
 		dsrc := alAt(d, 1)
-		ssa := alAt(d, 2)
-		vty := alAt(d, 3)
-		pre := func() any { if mapp(vmap) { return alGet(vmap, ssa) }; return nil }()
-		fin := func() any {
-			if (!numberp(pre)) {
-				return nil
-			} else if (pre < np) {
-				return pre
-			} else if mapp(lmap) {
-				return alGet(lmap, pre)
-			} else {
-				return nil
-			}
-		}()
+		rf := xaObjWasmDwResolveFin(d, vmap, lmap, np)
+		fin := func() any { if (rf == nil) { return nil }; return alHead(rf) }()
+		ssa := func() any { if (rf == nil) { return alAt(d, 2) }; return alTail(rf) }()
+		vty := func() any { if ((!(rf == nil)) && (!(alEqual(ssa, alAt(d, 2)))) && (alLen(d) > 5)) { return alAt(d, 5) }; return alAt(d, 3) }()
 		if (fin == nil) {
 			return xaObjWasmDwVarDies(
 				alTail(dlocs),
@@ -2920,11 +2957,12 @@ func xaObjWasmDwSubDies(subs any, funs any, ftypes any, dbgVmaps any, inlm any, 
 		stmts := nth(5, s)
 		lmap := nth(6, s)
 		luse := nth(7, s)
-		sr := xaDwStrtabAdd(nm, st)
+		dnm := func() any { if stringp(nth(8, s)) { return nth(8, s) }; return nm }()
+		sr := xaDwStrtabAdd(dnm, st)
 		vmr := func() any { if mapp(dbgVmaps) { return alGet(dbgVmaps, nm) }; return nil }()
 		pv := func() any { if vecp(vmr) { return alAt(vmr, 2) }; return nil }()
 		np := xaListLen(pv)
-		pnames := func() any { if ((!(funs == nil)) && (np > 0)) { return xaDwlParams(xaSbGetVal(nm, funs)) }; return nil }()
+		pnames := func() any { if ((!(funs == nil)) && (np > 0)) { return xaDwlParams(xaSbGetVal(dnm, funs)) }; return nil }()
 		pr := func() any { if (pnames == nil) { return alCons("", alTail(sr)) }; return xaObjWasmDwParamDies(pnames, pv, 0, tyMap, alTail(sr), nil) }()
 		dlocs := func() any { if (vecp(vmr) && (alLen(vmr) > 3)) { return alAt(vmr, 3) }; return nil }()
 		nfins := func() any { if (dlocs == nil) { return nil }; return xaObjWasmDwNameFins(dlocs, alAt(vmr, 0), lmap, np, map[any]any{}) }()
@@ -3086,7 +3124,7 @@ func xaObjWasmDwarfCustoms(funcs any, allNames any, dbgRows any, dbgLmaps any, n
 		kept := xaBeWasmKeepNames(allNames, 0, remap, nil)
 		fnames := xaBeWasmDropN(kept, nimp)
 		uset := xaObjWasmDwUserSet(uStart, uEnd, remap, map[any]any{})
-		subs := xaObjWasmDwSubs(spans, fnames, dbgRows, dbgLmaps, uset, lmap, nimp, nil)
+		subs := xaObjWasmDwSubs(spans, fnames, dbgRows, dbgLmaps, uset, lmap, dbgVmaps, nimp, nil)
 		bnds := func() any { if (subs == nil) { return alCons(0, 0) }; return xaObjWasmDwBounds(subs, nth(3, alHead(subs)), 0) }()
 		cuLo := alHead(bnds)
 		cuSz := alWrap((alTail(bnds) - cuLo))

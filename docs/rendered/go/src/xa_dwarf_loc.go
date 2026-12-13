@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 118 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 119 fns, 0 structs | 0 effectful]
 // effects: pmap=1
 package alien
 
@@ -1362,26 +1362,42 @@ func xaDwlDfEdges(inMap any, tgs any, edge any, rel any, invMask any, changed an
 	}
 }
 
+// True when x86-64 instruction at `off + rel` of length `ln` is the 2-byte `pause` (`F3 90`) trap tail.
+func xaDwlX64PauseP(s any, off any, rel any, ln any, a64 any) any {
+	return ((!alTruthy(a64)) &&
+		(ln == 2) &&
+		(alAt(s, alWrap((off + rel))) == 243) &&
+		(alAt(s, alWrap((off + alWrap((rel + 1))))) == 144))
+}
+
 // One forward dataflow sweep over ascending `decs`: returns `(in-map1 . changed-p)`.
 // Any backward edge (`tg <= rel`) kills entry-value homes for parameters not proven loop-invariant in `inv-mask`.
-func xaDwlDfSweep(decs any, s any, off any, fnlen any, tgts any, jtRels any, inMap any, cur any, changed any, invMask any, a64 any) any {
+func xaDwlDfSweep(decs any, s any, off any, fnlen any, tgts any, jtRels any, inMap any, cur any, prevCall any, changed any, invMask any, a64 any) any {
 	if (decs == nil) {
 		return alCons(inMap, changed)
 	} else {
 		d := alHead(decs)
 		rel := alHead(d)
 		pk := alTail(d)
-		nxt := alWrap((rel + xaDwcPkLen(pk)))
+		ln := xaDwcPkLen(pk)
+		nxt := alWrap((rel + ln))
+		tgtP := alHas(tgts, rel)
 		st := xaDwlStMeet(cur, alGet(inMap, rel))
 		if (st == nil) {
-			return xaDwlDfSweep(alTail(decs), s, off, fnlen, tgts, jtRels, inMap, nil, changed, invMask, a64)
+			return xaDwlDfSweep(alTail(decs), s, off, fnlen, tgts, jtRels, inMap, nil, nil, changed, invMask, a64)
 		} else {
-			r0 := func() any { if alHas(tgts, rel) { return xaDwlDfEdge(inMap, rel, st, changed) }; return alCons(inMap, changed) }()
+			r0 := func() any { if alTruthy(tgtP) { return xaDwlDfEdge(inMap, rel, st, changed) }; return alCons(inMap, changed) }()
 			im0 := alHead(r0)
 			ch0 := alTail(r0)
 			sr := xaDwlStepInst(st, s, off, rel, nxt, pk, a64)
 			post := alHead(sr)
 			kind := xaDwcPkKind(pk)
+			trapPause := alAnd(
+				prevCall,
+				func() any {
+					return alAnd((!alTruthy(tgtP)), func() any { return xaDwlX64PauseP(s, off, rel, ln, a64) })
+				},
+			)
 			tg := func() any { if ((kind == 9) || (kind == 10)) { return xaDwcEvTarget(d, fnlen, a64) }; return -1 }()
 			r1 := func() any {
 				if (tg >= 0) {
@@ -1397,7 +1413,7 @@ func xaDwlDfSweep(decs any, s any, off any, fnlen any, tgts any, jtRels any, inM
 					return alCons(im0, ch0)
 				}
 			}()
-			cur2 := func() any { if ((kind == 8) || (kind == 9) || (kind == 11) || (kind == 12)) { return nil }; return post }()
+			cur2 := func() any { if (alTruthy(trapPause) || (kind == 8) || (kind == 9) || (kind == 11) || (kind == 12)) { return nil }; return post }()
 			return xaDwlDfSweep(
 				alTail(decs),
 				s,
@@ -1407,6 +1423,7 @@ func xaDwlDfSweep(decs any, s any, off any, fnlen any, tgts any, jtRels any, inM
 				jtRels,
 				alHead(r1),
 				cur2,
+				(kind == 18),
 				alTail(r1),
 				invMask,
 				a64,
@@ -1417,7 +1434,7 @@ func xaDwlDfSweep(decs any, s any, off any, fnlen any, tgts any, jtRels any, inM
 
 // Iterate `xa-dwl-df-sweep` until fixed point (at most `left` passes); returns converged `in-map` or nil.
 func xaDwlDfFix(decs any, s any, off any, fnlen any, tgts any, jtRels any, inMap any, left any, invMask any, a64 any) any {
-	r := xaDwlDfSweep(decs, s, off, fnlen, tgts, jtRels, inMap, nil, nil, invMask, a64)
+	r := xaDwlDfSweep(decs, s, off, fnlen, tgts, jtRels, inMap, nil, nil, nil, invMask, a64)
 	if (!alTruthy(alTail(r))) {
 		return alHead(r)
 	} else if (left <= 0) {
@@ -1541,14 +1558,15 @@ func xaDwlEmitFinish(accs any, out any) any {
 }
 
 // Single linear emission pass over `decs` using converged `in-map`, returning per-parameter range lists.
-func xaDwlEmitSweep(decs any, s any, off any, tgts any, inMap any, cur any, accs any, a64 any) any {
+func xaDwlEmitSweep(decs any, s any, off any, tgts any, inMap any, cur any, prevCall any, accs any, a64 any) any {
 	if (decs == nil) {
 		return xaDwlEmitFinish(accs, nil)
 	} else {
 		d := alHead(decs)
 		rel := alHead(d)
 		pk := alTail(d)
-		nxt := alWrap((rel + xaDwcPkLen(pk)))
+		ln := xaDwcPkLen(pk)
+		nxt := alWrap((rel + ln))
 		tgtP := alHas(tgts, rel)
 		st := xaDwlStMeet(cur, alGet(inMap, rel))
 		if (st == nil) {
@@ -1559,6 +1577,7 @@ func xaDwlEmitSweep(decs any, s any, off any, tgts any, inMap any, cur any, accs
 				tgts,
 				inMap,
 				nil,
+				nil,
 				xaDwlEmitStep(accs, nil, rel, nxt, tgtP, a64, nil),
 				a64,
 			)
@@ -1567,8 +1586,14 @@ func xaDwlEmitSweep(decs any, s any, off any, tgts any, inMap any, cur any, accs
 			effSt := func() any { if alTruthy(alTail(sr)) { return alHead(sr) }; return st }()
 			accs1 := xaDwlEmitStep(accs, alAt(effSt, 3), rel, nxt, tgtP, a64, nil)
 			kind := xaDwcPkKind(pk)
-			cur2 := func() any { if ((kind == 8) || (kind == 9) || (kind == 11) || (kind == 12)) { return nil }; return alHead(sr) }()
-			return xaDwlEmitSweep(alTail(decs), s, off, tgts, inMap, cur2, accs1, a64)
+			trapPause := alAnd(
+				prevCall,
+				func() any {
+					return alAnd((!alTruthy(tgtP)), func() any { return xaDwlX64PauseP(s, off, rel, ln, a64) })
+				},
+			)
+			cur2 := func() any { if (alTruthy(trapPause) || (kind == 8) || (kind == 9) || (kind == 11) || (kind == 12)) { return nil }; return alHead(sr) }()
+			return xaDwlEmitSweep(alTail(decs), s, off, tgts, inMap, cur2, (kind == 18), accs1, a64)
 		}
 	}
 }
@@ -1620,7 +1645,7 @@ func xaDwlFnLocsJtInv(s any, off any, fnlen any, n any, a64 any, jtRels any, inv
 				if (im == nil) {
 					return nil
 				} else {
-					return xaDwlEmitSweep(decs, s, off, tgts, im, nil, xaDwlEmitInit(n, nil), a64)
+					return xaDwlEmitSweep(decs, s, off, tgts, im, nil, nil, xaDwlEmitInit(n, nil), a64)
 				}
 			}
 		}

@@ -2606,7 +2606,9 @@ fun xaBeX64EmitFnBodySvTd(airLFn: Any?, raRes: Any?, locMap: Any?, vmap: Any?, f
         vmap,
         fr,
         !(irRcs == irPeep),
-        !(irClean0 == irDead),
+        (!(xaBeX64FrCountedP(fr) != null) &&
+            !(xaBeX64FrFramelessP(fr) != null) &&
+            !(irClean0 == irDead)),
         fxRes.second
     )
 }

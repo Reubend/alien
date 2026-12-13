@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 305 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 300 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -632,7 +632,7 @@ def xa_air_r3u_rounds(fn, rem: int):
     else:
         blocks = xa_air_fn_blocks(fn)
         nb = al_len(blocks)
-        if (nb < 3):
+        if ((nb < 3) or (not al_truthy(xa_air_r5_has_lh_p(blocks, 1, nb)))):
             return fn
         else:
             bi = xa_air_fn_blkidx(fn)
@@ -7728,28 +7728,34 @@ def xa_air_r3mb_dom_arena(fn):
     if ((nb < 3) or al_truthy(xa_air_opt_has_handler_p(blocks, 0, nb))):
         return fn
     else:
-        pri = xa_air_opt_blks_pri(blocks, bi)
-        preds_m = nth(0, pri)
-        rpo = nth(1, pri)
-        idom = nth(2, pri)
-        if ((not al_num_eq(xa_list_len(rpo), nb)) or al_truthy(xa_air_opt_rpo_has_hcase_p(rpo, blocks))):
+        len_m = xa_air_bp_objlen_def_blk(blocks, 0, nb, vt, {})
+        if al_num_eq(al_len(len_m), 0):
             return fn
         else:
-            hm = xa_air_opt_licm_backedges(rpo, blocks, bi, idom, {})
-            hdrs = xa_air_opt_licm_headers(rpo, hm, None)
-            pc = xa_air_opt_l_dp_pred_counts(blocks, 0, nb, bi, {})
-            rn = xa_air_opt_build_rpo_num(rpo, 0, {})
-            def_m = nth(0, xa_air_r1_scan_blks(blocks, 0, nb, {}, {}, {}, {}))
-            len_m = xa_air_bp_objlen_def_blk(blocks, 0, nb, vt, {})
-            r = xa_air_r3mb_da_hdrs(hdrs, blocks, nb, preds_m, hm, bi, idom, pc, rn, def_m, len_m, {}, None)
-            if (not al_truthy(tail(r))):
+            pri = xa_air_opt_blks_pri(blocks, bi)
+            preds_m = nth(0, pri)
+            rpo = nth(1, pri)
+            idom = nth(2, pri)
+            if ((not al_num_eq(xa_list_len(rpo), nb)) or al_truthy(xa_air_opt_rpo_has_hcase_p(rpo, blocks))):
                 return fn
             else:
-                f1 = xa_air_opt_l_fn_core(xa_air_opt_rebuild_fn(fn, xa_air_r2_apply_edits(blocks, 0, nb, head(r), None)))
-                if al_truthy(xa_air_opt_loop_fn_ok_p(f1)):
-                    return f1
-                else:
+                hm = xa_air_opt_licm_backedges(rpo, blocks, bi, idom, {})
+                hdrs = xa_air_opt_licm_headers(rpo, hm, None)
+                if (hdrs is None):
                     return fn
+                else:
+                    pc = xa_air_opt_l_dp_pred_counts(blocks, 0, nb, bi, {})
+                    rn = xa_air_opt_build_rpo_num(rpo, 0, {})
+                    def_m = nth(0, xa_air_r1_scan_blks(blocks, 0, nb, {}, {}, {}, {}))
+                    r = xa_air_r3mb_da_hdrs(hdrs, blocks, nb, preds_m, hm, bi, idom, pc, rn, def_m, len_m, {}, None)
+                    if (not al_truthy(tail(r))):
+                        return fn
+                    else:
+                        f1 = xa_air_opt_l_fn_core(xa_air_opt_rebuild_fn(fn, xa_air_r2_apply_edits(blocks, 0, nb, head(r), None)))
+                        if al_truthy(xa_air_opt_loop_fn_ok_p(f1)):
+                            return f1
+                        else:
+                            return fn
 
 # Walk loop headers for Mode 3A dominating-arena BCE.
 # local
@@ -8644,30 +8650,29 @@ def xa_air_opt_r3_hoist_len_sub_fn(fn):
         al_truthy(xa_air_opt_has_handler_p(blocks, 0, nb))):
         return fn
     else:
-        idom = nth(2, xa_air_opt_blks_pri(blocks, xa_air_fn_blkidx(fn)))
         len_m = xa_air_bp_objlen_def_blk(blocks, 0, nb, vt, {})
-        r = (
-            [blocks, {}, {}, None]
-            if al_num_eq(al_len(len_m), 0)
-            else xa_air_r3hl_blks(blocks, 0, nb, len_m, idom, head(xa_air_r1_ucnt_blks(blocks, 0, nb, {}, {})), {}, {}, {}, None, None)
-        )
-        if (not al_truthy(nth(3, r))):
+        if al_num_eq(al_len(len_m), 0):
             return fn
         else:
-            nfn = xa_air_opt_rebuild_fn(
-                fn,
-                xa_air_opt_apply_subst_blks(
-                    xa_air_r3hl_ins(nth(0, r), 0, nb, nth(1, r), None),
-                    0,
-                    nb,
-                    nth(2, r),
-                    None
-                )
-            )
-            if al_truthy(xa_air_opt_loop_fn_ok_p(nfn)):
-                return nfn
-            else:
+            idom = nth(2, xa_air_opt_blks_pri(blocks, xa_air_fn_blkidx(fn)))
+            r = xa_air_r3hl_blks(blocks, 0, nb, len_m, idom, head(xa_air_r1_ucnt_blks(blocks, 0, nb, {}, {})), {}, {}, {}, None, None)
+            if (not al_truthy(nth(3, r))):
                 return fn
+            else:
+                nfn = xa_air_opt_rebuild_fn(
+                    fn,
+                    xa_air_opt_apply_subst_blks(
+                        xa_air_r3hl_ins(nth(0, r), 0, nb, nth(1, r), None),
+                        0,
+                        nb,
+                        nth(2, r),
+                        None
+                    )
+                )
+                if al_truthy(xa_air_opt_loop_fn_ok_p(nfn)):
+                    return nfn
+                else:
+                    return fn
 
 # True when operand list `as` references any `uiv2xv_` reboxed exit var.
 # local
@@ -8814,187 +8819,6 @@ def xa_air_opt_r3_ml_loop_fn(fn):
             if (al_truthy(did_bce) or
                 (xa_air_r3ml_scan_blks(ob, 0, onb, sym("ult"), 0) < xa_air_r3ml_scan_blks(blocks, 0, nb, sym("ult"), 0)) or
                 (xa_air_r3ml_scan_blks(ob, 0, onb, sym("shl3"), 0) <= xa_air_r3ml_scan_blks(blocks, 0, nb, sym("shl3"), 0))):
-                return out
-            else:
-                return fn
-
-# Checks `iv[i..n)` for redundant-BCE collapse: `'slow` requires read-only pure non-trapping non-`l.ult` non-SIMD ops; `'fast` forbids `v.*` ops.
-# local
-def xa_air_r3db_iv_ok_p(iv: list[Any], i: int, n: int, mode) -> bool:
-    if (i >= n):
-        return True
-    else:
-        ins = al_vec_ref(iv, i)
-        op = str(xa_air_inst_op(ins))
-        if ((al_len(op) >= 2) and al_equal(al_sub(op, 0, 2), "v.")):
-            return None
-        elif al_eq(mode, sym("fast")):
-            return xa_air_r3db_iv_ok_p(iv, al_wrap((i + 1)), n, mode)
-        else:
-            info = xa_air_op_info(op)
-            if ((info is None) or
-                al_truthy(xa_air_v_any_call_op_p(op)) or
-                al_equal(op, "l.ult") or
-                (not al_num_eq((nth(4, info) & 510), 0)) or
-                (not al_num_eq((nth(5, info) & 2031), 0))):
-                return None
-            else:
-                return xa_air_r3db_iv_ok_p(iv, al_wrap((i + 1)), n, mode)
-
-# Pushes target block indices from terminator operand list `as` onto `wl`.
-# local
-def xa_air_r3db_targs(as_, bi, wl):
-    if (as_ is None):
-        return wl
-    elif (pairp(head(as_)) and al_eq(head(head(as_)), sym("blk-ref"))):
-        ti = bi.get(nth(1, head(as_)))
-        return xa_air_r3db_targs(tail(as_), bi, (wl if (ti is None) else cons(ti, wl)))
-    elif (pairp(head(as_)) and al_eq(head(head(as_)), sym("sw-arm"))):
-        return xa_air_r3db_targs(cons(nth(2, head(as_)), tail(as_)), bi, wl)
-    else:
-        return xa_air_r3db_targs(tail(as_), bi, wl)
-
-# Verifies every block reachable from `wl` satisfies `mode` (`'slow` forbids traps/calls/side-effects/`l.ult`/SIMD; `'fast` forbids SIMD).
-# local
-def xa_air_r3db_reach_ok_p(wl, seen, blocks: list[Any], bi, mode) -> bool:
-    if (wl is None):
-        return True
-    elif (head(wl) in seen):
-        return xa_air_r3db_reach_ok_p(tail(wl), seen, blocks, bi, mode)
-    else:
-        b = head(wl)
-        blk = al_vec_ref(blocks, b)
-        iv = xa_air_blk_insts(blk)
-        tm = xa_air_blk_term(blk)
-        top = ("" if (tm is None) else str(xa_air_term_op(tm)))
-        if (not al_truthy(xa_air_r3db_iv_ok_p(iv, 0, al_len(iv), mode))):
-            return None
-        elif (al_equal(top, "jump") or al_equal(top, "br") or al_equal(top, "switch")):
-            return xa_air_r3db_reach_ok_p(xa_air_r3db_targs(xa_air_term_args(tm), bi, tail(wl)), map_put(seen, b, True), blocks, bi, mode)
-        elif (al_equal(top, "ret") or
-            al_equal(top, "tailcall") or
-            al_equal(top, "tailcall.u") or
-            (al_eq(mode, sym("fast")) and (al_equal(top, "trap") or al_equal(top, "unreachable")))):
-            return xa_air_r3db_reach_ok_p(tail(wl), map_put(seen, b, True), blocks, bi, mode)
-        else:
-            return None
-
-# Collapses redundant BCE-versioning dispatches whose slow fallback loop is already trap-free and `l.ult`-free.
-# local
-def xa_air_r3db_scan(blocks: list[Any], d: int, nb: int, bi, acc, chg):
-    if (d >= nb):
-        return cons((xa_air_list_to_vec(reverse(acc)) if al_truthy(chg) else blocks), chg)
-    else:
-        blk = al_vec_ref(blocks, d)
-        tm = xa_air_blk_term(blk)
-        tas = (None if (tm is None) else xa_air_term_args(tm))
-        r1 = (
-            nth(1, tas)
-            if ((not (tm is None)) and
-                al_equal(str(xa_air_term_op(tm)), "br") and
-                al_num_eq(xa_list_len(tas), 3) and
-                (xa_air_term_attrs(tm) is None))
-            else None
-        )
-        r2 = (None if (r1 is None) else nth(2, tas))
-        si = (bi.get(nth(1, r1)) if (pairp(r1) and al_eq(head(r1), sym("blk-ref"))) else None)
-        ti = (
-            bi.get(nth(1, r2))
-            if (pairp(r2) and al_eq(head(r2), sym("blk-ref")) and (nth(2, r2) is None))
-            else None
-        )
-        tb = (
-            al_vec_ref(blocks, ti)
-            if ((not (si is None)) and
-                (not (ti is None)) and
-                (not al_num_eq(ti, d)) and
-                (not al_num_eq(si, d)) and
-                (not al_num_eq(ti, si)))
-            else None
-        )
-        ttm = (
-            xa_air_blk_term(tb)
-            if ((not (tb is None)) and
-                (xa_air_blk_params(tb) is None) and
-                (not al_truthy(xa_air_v_has_attr_p(xa_air_blk_attrs(tb), "lv-wdisp"))) and
-                al_truthy(xa_air_r3db_iv_ok_p(xa_air_blk_insts(tb), 0, al_len(xa_air_blk_insts(tb)), sym("slow"))))
-            else None
-        )
-        ttas = (
-            xa_air_term_args(ttm)
-            if ((not (ttm is None)) and
-                al_equal(str(xa_air_term_op(ttm)), "br") and
-                al_num_eq(xa_list_len(xa_air_term_args(ttm)), 3) and
-                (xa_air_term_attrs(ttm) is None))
-            else None
-        )
-        fr = (None if (ttas is None) else nth(1, ttas))
-        sr2 = (None if (ttas is None) else nth(2, ttas))
-        fi = (
-            bi.get(nth(1, fr))
-            if (pairp(fr) and
-                al_eq(head(fr), sym("blk-ref")) and
-                pairp(sr2) and
-                al_eq(head(sr2), sym("blk-ref")) and
-                al_equal(nth(1, sr2), nth(1, r1)) and
-                al_equal(nth(2, sr2), nth(2, r1)) and
-                al_equal(nth(2, fr), nth(2, r1)))
-            else None
-        )
-        fb = (
-            al_vec_ref(blocks, fi)
-            if ((not (fi is None)) and
-                (not al_num_eq(fi, si)) and
-                (not al_num_eq(fi, ti)) and
-                (not al_num_eq(fi, d)))
-            else None
-        )
-        hit = (
-            (
-                (
-                    (
-                        xa_air_r3db_reach_ok_p([fi], {}, blocks, bi, sym("fast"))
-                        if al_truthy(xa_air_r3db_reach_ok_p([si], {}, blocks, bi, sym("slow")))
-                        else None
-                    )
-                    if (not al_truthy(xa_air_v_has_attr_p(xa_air_blk_attrs(fb), "lv-wfh")))
-                    else None
-                )
-                if al_truthy(xa_air_v_has_attr_p(xa_air_blk_attrs(fb), "lv-bce-fh"))
-                else None
-            )
-            if (not (fb is None))
-            else None
-        )
-        nbk = (
-            xa_air_mk_blk(
-                d,
-                xa_air_blk_name(blk),
-                xa_air_blk_params(blk),
-                xa_air_blk_insts(blk),
-                xa_air_mk_term("jump", [r1], xa_air_term_src(tm), None),
-                xa_air_blk_attrs(blk)
-            )
-            if al_truthy(hit)
-            else blk
-        )
-        return xa_air_r3db_scan(blocks, al_wrap((d + 1)), nb, bi, cons(nbk, acc), (chg if al_truthy(chg) else hit))
-
-# Public entry: drop duplicate BCE-free loop clones left behind when post-IPA dominator propagation clears the fallback loop.
-def xa_air_opt_r3_drop_dup_bce_fn(fn):
-    blocks = xa_air_fn_blocks(fn)
-    nb = (al_len(blocks) if vecp(blocks) else 0)
-    if ((not al_truthy(xa_air_opt_loop_enabled_p(fn))) or
-        (nb < 4) or
-        al_truthy(xa_air_opt_has_handler_p(blocks, 0, nb))):
-        return fn
-    else:
-        r = xa_air_r3db_scan(blocks, 0, nb, xa_air_fn_blkidx(fn), None, None)
-        if (not al_truthy(tail(r))):
-            return fn
-        else:
-            out = xa_air_opt_l_fn_core(xa_air_opt_rebuild_fn(fn, head(r)))
-            if al_truthy(xa_air_opt_loop_fn_ok_p(out)):
                 return out
             else:
                 return fn

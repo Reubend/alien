@@ -2733,7 +2733,10 @@ function xaBeX64EmitFnBodySvTd(airLFn, raRes, locMap, vmap, fr, fnLblMap, dataMa
     vmap,
     fr,
     al_bool((!(al_eq(irRcs, irPeep)))),
-    al_bool((!(al_eq(irClean0, irDead)))),
+    (
+      al_bool((!al_truthy(xaBeX64FrCountedP(fr)))) &&
+      (al_bool((!al_truthy(xaBeX64FrFramelessP(fr)))) && al_bool((!(al_eq(irClean0, irDead)))))
+    ),
     tail(fxRes)
   );
 }

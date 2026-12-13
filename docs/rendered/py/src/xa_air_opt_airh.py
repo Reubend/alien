@@ -3597,7 +3597,10 @@ def xa_air_opt_h_inline_fn(fn, cand_map, fn_fix_m):
                 if al_num_eq(al_len(ret_subst), 0)
                 else xa_air_opt_apply_subst_blks(blks1, 0, al_len(blks1), ret_subst, None)
             )
-            return xa_air_opt_rebuild_fn(fn, blks2)
+            return xa_air_opt_rebuild_fn(
+                (fn if al_num_eq(al_len(ret_subst), 0) else xa_dws_h_subst_locals(fn, ret_subst)),
+                blks2
+            )
 
 # Applies AIR-H inlining to every function in a module's function list, preserving list identity when unchanged.
 def xa_air_opt_h_inline_fns_loop(fns, orig, cand_map, fn_fix_m, acc, chg):

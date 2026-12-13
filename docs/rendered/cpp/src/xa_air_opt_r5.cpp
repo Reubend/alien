@@ -2996,79 +2996,89 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         const auto ult_d = xa_air_r5ua_collect_ult_d(blks, int64_t{0}, nb, sar3_m, pos_lim, AlMap{});
         const auto gr = xa_air_r5ua_fold_ge0_blks(blks, int64_t{0}, nb, idom, pc, it, ult_d, nullptr, nullptr);
         const auto f_mid = al_if(al_truthy(al_tail(gr)), [&]() { return xa_air_opt_l_fn_core(xa_air_opt_l_cfg_dce(xa_air_opt_rebuild_fn(fn, al_head(gr)))); }, [&]() { return fn; });
-        const auto blks1 = xa_air_fn_blocks(f_mid);
+        const auto blks1 = al_if(al_truthy(al_tail(gr)), [&]() { return xa_air_fn_blocks(f_mid); }, [&]() { return blks; });
         const auto nb1 = al_len(blks1);
-        const auto bi1 = xa_air_fn_blkidx(f_mid);
-        const auto vt1 = xa_air_fn_valtbl(f_mid);
-        const auto pri1 = xa_air_opt_blks_pri(blks1, bi1);
+        const auto bi1 = al_if(al_truthy(al_tail(gr)), [&]() { return xa_air_fn_blkidx(f_mid); }, [&]() { return bi; });
+        const auto vt1 = al_if(al_truthy(al_tail(gr)), [&]() { return xa_air_fn_valtbl(f_mid); }, [&]() { return vt; });
+        const auto pri1 = al_if(al_truthy(al_tail(gr)), [&]() { return xa_air_opt_blks_pri(blks1, bi1); }, [&]() { return pri; });
         const auto preds1 = al_nth(int64_t{0}, pri1);
         const auto rpo1 = al_nth(int64_t{1}, pri1);
         const auto idom1 = al_nth(int64_t{2}, pri1);
         if (!(xa_list_len(rpo1) == nb1)) {
           return f_mid;
         } else {
-          const auto it1 = xa_air_dbp_inst_tgts_blks(blks1, int64_t{0}, nb1, AlMap{});
-          const auto inv1 = xa_air_r5ua_collect_inv(blks1, nb1, preds1, it1);
-          const auto i32f1 = xa_air_r5ua_collect_i32f(blks1, int64_t{0}, nb1, AlMap{});
-          const auto sc2 = xa_air_r5ua_scan_rpo(rpo1, blks1, vt1, inv1, i32f1, AlMap{}, AlMap{});
-          const auto sw2 = xa_air_r5ua_i32_bparams(blks1, nb1, it1, al_nth(int64_t{0}, sc2));
-          const auto sc3 = xa_air_r5ua_scan_rpo(rpo1, blks1, vt1, inv1, i32f1, sw2, AlMap{});
-          const auto dr = xa_air_r8ua_dist_pass(rpo1, blks1, nb1, idom1, vt1, al_nth(int64_t{1}, sc3));
-          if (al_truthy(al_tail(dr))) {
-            return xa_air_r5ua_round(
-              xa_air_opt_l_cfg_dce(xa_air_opt_l_fn_core(xa_air_opt_rebuild_fn(f_mid, al_head(dr)))),
-              al_fx_sub(rem, int64_t{1})
-            );
-          } else {
-            const auto uc_m = xa_air_r5_uc_blks(blks1, int64_t{0}, nb1, AlMap{});
-            const auto huc_m = xa_air_r5ua_hot_uc(blks1, int64_t{0}, nb1, AlMap{});
-            const auto rw = xa_air_r5ua_rw_blks(
-              blks1,
-              int64_t{0},
-              nb1,
-              idom1,
-              al_nth(int64_t{1}, sc3),
-              uc_m,
-              huc_m,
-              vt1,
-              AlMap{},
-              AlMap{},
-              AlMap{},
-              nullptr,
-              nullptr
-            );
-            if (!(al_truthy(al_nth(int64_t{3}, rw)))) {
-              return f_mid;
+          const auto sc3 = [&]() -> AlVal {
+            if (!al_truthy(al_tail(gr))) {
+              return sc1;
             } else {
-              const auto b1 = al_nth(int64_t{0}, rw);
-              const auto hm = al_nth(int64_t{1}, rw);
-              const auto rm = al_nth(int64_t{2}, rw);
-              const auto b1b = al_if((al_len(rm) == int64_t{0}), [&]() { return b1; }, [&]() { return xa_air_r5ua_remat_cold(b1, int64_t{0}, nb1, rm, vt1, AlMap{}, nullptr); });
-              const auto b2 = [&]() -> AlVal {
-                if (al_len(hm) == int64_t{0}) {
-                  return b1b;
-                } else {
-                  const auto e0 = al_at_c<0>(b1b);
-                  const auto iv0 = xa_air_blk_insts(e0);
-                  const auto n0 = al_len(iv0);
-                  const auto pe = xa_air_r5ua_prefix_end(iv0, int64_t{0}, n0);
-                  const auto pre = al_reverse(xa_air_opt_gvn_prefix(iv0, int64_t{0}, pe, nullptr));
-                  const auto his = xa_air_r5ua_hoist_insts(al_map_keys(hm), hm, nullptr);
-                  const auto tail = al_reverse(xa_air_opt_gvn_prefix(iv0, pe, n0, nullptr));
-                  const auto iv1 = xa_air_list_to_vec(xa_append_fast(pre, xa_append_fast(his, tail)));
-                  const auto ne0 = xa_air_mk_blk(
-                    int64_t{0},
-                    xa_air_blk_name(e0),
-                    xa_air_blk_params(e0),
-                    iv1,
-                    xa_air_blk_term(e0),
-                    xa_air_blk_attrs(e0)
-                  );
-                  return xa_air_r2_apply_edits(b1b, int64_t{0}, nb1, al_put(AlMap{}, int64_t{0}, ne0), nullptr);
-                }
-              }();
-              const auto f_next = xa_air_opt_l_cfg_dce(xa_air_opt_l_fn_core(xa_air_opt_rebuild_fn(f_mid, b2)));
-              return xa_air_r5ua_round(f_next, al_fx_sub(rem, int64_t{1}));
+              const auto it1 = xa_air_dbp_inst_tgts_blks(blks1, int64_t{0}, nb1, AlMap{});
+              const auto inv1 = xa_air_r5ua_collect_inv(blks1, nb1, preds1, it1);
+              const auto i32f1 = xa_air_r5ua_collect_i32f(blks1, int64_t{0}, nb1, AlMap{});
+              const auto sc2 = xa_air_r5ua_scan_rpo(rpo1, blks1, vt1, inv1, i32f1, AlMap{}, AlMap{});
+              const auto sw2 = xa_air_r5ua_i32_bparams(blks1, nb1, it1, al_nth(int64_t{0}, sc2));
+              return xa_air_r5ua_scan_rpo(rpo1, blks1, vt1, inv1, i32f1, sw2, AlMap{});
+            }
+          }();
+          if (al_len(al_nth(int64_t{1}, sc3)) == int64_t{0}) {
+            return f_mid;
+          } else {
+            const auto dr = xa_air_r8ua_dist_pass(rpo1, blks1, nb1, idom1, vt1, al_nth(int64_t{1}, sc3));
+            if (al_truthy(al_tail(dr))) {
+              return xa_air_r5ua_round(
+                xa_air_opt_l_cfg_dce(xa_air_opt_l_fn_core(xa_air_opt_rebuild_fn(f_mid, al_head(dr)))),
+                al_fx_sub(rem, int64_t{1})
+              );
+            } else {
+              const auto uc_m = xa_air_r5_uc_blks(blks1, int64_t{0}, nb1, AlMap{});
+              const auto huc_m = xa_air_r5ua_hot_uc(blks1, int64_t{0}, nb1, AlMap{});
+              const auto rw = xa_air_r5ua_rw_blks(
+                blks1,
+                int64_t{0},
+                nb1,
+                idom1,
+                al_nth(int64_t{1}, sc3),
+                uc_m,
+                huc_m,
+                vt1,
+                AlMap{},
+                AlMap{},
+                AlMap{},
+                nullptr,
+                nullptr
+              );
+              if (!(al_truthy(al_nth(int64_t{3}, rw)))) {
+                return f_mid;
+              } else {
+                const auto b1 = al_nth(int64_t{0}, rw);
+                const auto hm = al_nth(int64_t{1}, rw);
+                const auto rm = al_nth(int64_t{2}, rw);
+                const auto b1b = al_if((al_len(rm) == int64_t{0}), [&]() { return b1; }, [&]() { return xa_air_r5ua_remat_cold(b1, int64_t{0}, nb1, rm, vt1, AlMap{}, nullptr); });
+                const auto b2 = [&]() -> AlVal {
+                  if (al_len(hm) == int64_t{0}) {
+                    return b1b;
+                  } else {
+                    const auto e0 = al_at_c<0>(b1b);
+                    const auto iv0 = xa_air_blk_insts(e0);
+                    const auto n0 = al_len(iv0);
+                    const auto pe = xa_air_r5ua_prefix_end(iv0, int64_t{0}, n0);
+                    const auto pre = al_reverse(xa_air_opt_gvn_prefix(iv0, int64_t{0}, pe, nullptr));
+                    const auto his = xa_air_r5ua_hoist_insts(al_map_keys(hm), hm, nullptr);
+                    const auto tail = al_reverse(xa_air_opt_gvn_prefix(iv0, pe, n0, nullptr));
+                    const auto iv1 = xa_air_list_to_vec(xa_append_fast(pre, xa_append_fast(his, tail)));
+                    const auto ne0 = xa_air_mk_blk(
+                      int64_t{0},
+                      xa_air_blk_name(e0),
+                      xa_air_blk_params(e0),
+                      iv1,
+                      xa_air_blk_term(e0),
+                      xa_air_blk_attrs(e0)
+                    );
+                    return xa_air_r2_apply_edits(b1b, int64_t{0}, nb1, al_put(AlMap{}, int64_t{0}, ne0), nullptr);
+                  }
+                }();
+                const auto f_next = xa_air_opt_l_cfg_dce(xa_air_opt_l_fn_core(xa_air_opt_rebuild_fn(f_mid, b2)));
+                return xa_air_r5ua_round(f_next, al_fx_sub(rem, int64_t{1}));
+              }
             }
           }
         }
@@ -4352,7 +4362,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     return true;
   } else if (al_truthy(is_h) && (i == vb_i)) {
     return xa_air_r5ub_iu_iv(iv, al_fx_add(i, int64_t{1}), n, is_h, vb_i, pnm);
-  } else if (al_has(xa_air_r4_inst_vars(al_vec_ref(iv, i), AlMap{}), pnm)) {
+  } else if (al_truthy(xa_air_r5ub_ops_has_var(xa_air_inst_args(al_vec_ref(iv, i)), pnm))) {
     return nullptr;
   } else {
     return xa_air_r5ub_iu_iv(iv, al_fx_add(i, int64_t{1}), n, is_h, vb_i, pnm);
@@ -4375,7 +4385,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         return nullptr;
       }
     } else if (al_eq(tg, al_sym("blk-ref"))) {
-      if (al_has(xa_air_r4_collect_vars_ops(xa_air_v_op_arg2(a), AlMap{}), pnm)) {
+      if (al_truthy(xa_air_r5ub_ops_has_var(xa_air_v_op_arg2(a), pnm))) {
         return nullptr;
       } else {
         return xa_air_r5ub_iu_ops(al_tail(ops), hnm, k, pnm);
@@ -4420,10 +4430,27 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         );
       }
     );
-    if (al_truthy(is_fix) &&
+    const auto vb = al_if(al_truthy(is_fix), [&]() { return xa_air_r5ub_find_vb(iv, int64_t{0}, al_len(iv), pnm); }, [&]() { return nullptr; });
+    if ((!al_is_null(vb)) &&
       al_truthy(xa_air_r2u_facts_clean_p(fn, blks, al_put(AlMap{}, pnm, true)))) {
-      const auto vb = xa_air_r5ub_find_vb(iv, int64_t{0}, al_len(iv), pnm);
-      if (al_is_null(vb)) {
+      const auto ip = [&]() -> AlVal {
+        if ((b > int64_t{0}) &&
+          al_truthy(xa_air_r5ub_inv_uses_ok(blks, int64_t{0}, nb, b, bnm, k, al_nth(int64_t{0}, vb), pnm))) {
+          return xa_air_r5ub_inv_pre(blks, int64_t{0}, nb, b, bnm, k, pnm, idom, nullptr);
+        } else {
+          return al_sym("bad");
+        }
+      }();
+      if ((!al_is_null(ip)) &&
+        (!(al_eq(ip, al_sym("bad")))) &&
+        al_truthy(xa_air_r1_dom_p(al_head(ip), b, idom, nb))) {
+        return al_list(b, k, pnm, al_nth(int64_t{0}, vb), al_nth(int64_t{1}, vb), ip);
+      } else if (al_equal(al_get(uc_m, pnm), int64_t{1}) &&
+        al_truthy(xa_air_r5ub_edges_ok(blks, int64_t{0}, nb, b, bnm, k, idom, t0_m)) &&
+        ((!(al_truthy(xa_air_r5ub_b0_counting_p(blks, int64_t{0}, nb, bnm, k, t0_m)))) ||
+          ((b > int64_t{0}) && (!(al_truthy(xa_air_r5ub_has_ushr_p(blks, int64_t{0}, nb))))))) {
+        return al_list(b, k, pnm, al_nth(int64_t{0}, vb), al_nth(int64_t{1}, vb), nullptr);
+      } else {
         return xa_air_r5ub_find_ps(
           fn,
           blks,
@@ -4437,39 +4464,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
           uc_m,
           t0_m
         );
-      } else {
-        const auto ip = [&]() -> AlVal {
-          if ((b > int64_t{0}) &&
-            al_truthy(xa_air_r5ub_inv_uses_ok(blks, int64_t{0}, nb, b, bnm, k, al_nth(int64_t{0}, vb), pnm))) {
-            return xa_air_r5ub_inv_pre(blks, int64_t{0}, nb, b, bnm, k, pnm, idom, nullptr);
-          } else {
-            return al_sym("bad");
-          }
-        }();
-        if ((!al_is_null(ip)) &&
-          (!(al_eq(ip, al_sym("bad")))) &&
-          al_truthy(xa_air_r1_dom_p(al_head(ip), b, idom, nb))) {
-          return al_list(b, k, pnm, al_nth(int64_t{0}, vb), al_nth(int64_t{1}, vb), ip);
-        } else if (al_equal(al_get(uc_m, pnm), int64_t{1}) &&
-          al_truthy(xa_air_r5ub_edges_ok(blks, int64_t{0}, nb, b, bnm, k, idom, t0_m)) &&
-          ((!(al_truthy(xa_air_r5ub_b0_counting_p(blks, int64_t{0}, nb, bnm, k, t0_m)))) ||
-            ((b > int64_t{0}) && (!(al_truthy(xa_air_r5ub_has_ushr_p(blks, int64_t{0}, nb))))))) {
-          return al_list(b, k, pnm, al_nth(int64_t{0}, vb), al_nth(int64_t{1}, vb), nullptr);
-        } else {
-          return xa_air_r5ub_find_ps(
-            fn,
-            blks,
-            b,
-            nb,
-            bnm,
-            al_tail(ps),
-            al_fx_add(k, int64_t{1}),
-            iv,
-            idom,
-            uc_m,
-            t0_m
-          );
-        }
       }
     } else {
       return xa_air_r5ub_find_ps(
@@ -4813,7 +4807,9 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   } else {
     const auto blks = xa_air_fn_blocks(fn);
     const auto nb = al_len(blks);
-    if ((nb < int64_t{2}) || (!(al_truthy(xa_air_r4_no_reg_p(blks, int64_t{0}, nb))))) {
+    if ((nb < int64_t{2}) ||
+      (!(al_truthy(xa_air_r5_has_lh_p(blks, int64_t{0}, nb)))) ||
+      (!(al_truthy(xa_air_r4_no_reg_p(blks, int64_t{0}, nb))))) {
       return fn;
     } else {
       const auto bi = xa_air_fn_blkidx(fn);
@@ -6359,7 +6355,9 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   } else {
     const auto blks = xa_air_fn_blocks(fn);
     const auto nb = al_len(blks);
-    if ((nb < int64_t{3}) || (!(al_truthy(xa_air_r4_no_reg_p(blks, int64_t{0}, nb))))) {
+    if ((nb < int64_t{3}) ||
+      (!(al_truthy(xa_air_r5_has_lh_p(blks, int64_t{0}, nb)))) ||
+      (!(al_truthy(xa_air_r4_no_reg_p(blks, int64_t{0}, nb))))) {
       return fn;
     } else {
       const auto bi = xa_air_fn_blkidx(fn);
@@ -6568,7 +6566,9 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   } else {
     const auto blks = xa_air_fn_blocks(fn);
     const auto nb = al_len(blks);
-    if ((nb < int64_t{2}) || (!(al_truthy(xa_air_r4_no_reg_p(blks, int64_t{0}, nb))))) {
+    if ((nb < int64_t{2}) ||
+      (!(al_truthy(xa_air_r5_has_lh_p(blks, int64_t{1}, nb)))) ||
+      (!(al_truthy(xa_air_r4_no_reg_p(blks, int64_t{0}, nb))))) {
       return fn;
     } else {
       const auto bi = xa_air_fn_blkidx(fn);
@@ -7631,6 +7631,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     const auto blks = xa_air_fn_blocks(fn);
     const auto nb = al_len(blks);
     if ((nb < int64_t{1}) ||
+      (!(al_truthy(xa_air_r5_has_lenload_p(blks, int64_t{0}, nb)))) ||
       (!(al_truthy(xa_air_r4_no_reg_p(blks, int64_t{0}, nb)))) ||
       (!(al_truthy(xa_air_r3lp_fn_hdr_safe_p(fn, blks, nb, lp_m))))) {
       return fn;
@@ -8213,12 +8214,15 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     return fn;
   } else {
     const auto fn0 = xa_air_r5ai_inv_rounds(xa_air_opt_l_cfg_dce(fn), int64_t{6});
-    const auto f0 = xa_air_opt_r6_vec_len_opt_fn(fn0);
-    const auto f1 = xa_air_opt_r5_untag_affine_fn(f0);
+    const auto blks = xa_air_fn_blocks(fn0);
+    const auto nb = al_len(blks);
+    const auto fl = xa_air_r5_scan_flags(blks, int64_t{0}, nb, int64_t{0});
+    const auto f0 = al_if((!((fl & int64_t{2}) == int64_t{0})), [&]() { return xa_air_opt_r6_vec_len_opt_fn(fn0); }, [&]() { return fn0; });
+    const auto f1 = al_if(((!(al_eq(f0, fn0))) || (!((fl & int64_t{4}) == int64_t{0}))), [&]() { return xa_air_opt_r5_untag_affine_fn(f0); }, [&]() { return f0; });
     const auto f1b = al_if(al_eq(f1, f0), [&]() { return f1; }, [&]() { return xa_air_opt_l_cfg_dce(xa_air_opt_r3_win_guard_fn(xa_air_opt_r4_i32_sar3_fn(xa_air_r2j_loop(f1, int64_t{16})))); });
-    const auto f1c = xa_air_opt_r6_untag_shl_fn(f1b);
-    const auto f2 = xa_air_opt_l_cfg_dce(xa_air_opt_r5_stride_bce_fn(f1c));
-    const auto f3 = xa_air_opt_r5_unbox_bits_lh_fn(f2);
+    const auto f1c = al_if(((!(al_eq(f1b, fn0))) || (!((fl & int64_t{8}) == int64_t{0}))), [&]() { return xa_air_opt_r6_untag_shl_fn(f1b); }, [&]() { return f1b; });
+    const auto f2 = al_if(((!(al_eq(f1c, fn0))) || (!((fl & int64_t{16}) == int64_t{0}))), [&]() { return xa_air_opt_l_cfg_dce(xa_air_opt_r5_stride_bce_fn(f1c)); }, [&]() { return f1c; });
+    const auto f3 = al_if(((!(al_eq(f2, fn0))) || (!((fl & int64_t{1}) == int64_t{0}))), [&]() { return xa_air_opt_r5_unbox_bits_lh_fn(f2); }, [&]() { return f2; });
     const auto f4 = xa_air_opt_r5_unbox_affine_iv_fn(f3);
     const auto f4b = [&]() -> AlVal {
       if (al_eq(f4, f3) && al_eq(f3, f2)) {
@@ -8232,9 +8236,9 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         }
       }
     }();
-    const auto f5 = xa_air_opt_r5_i32_range_fuse_fn(f4b);
-    const auto f6 = xa_air_opt_r5_cast_addr_fn(f5);
-    const auto f7 = xa_air_opt_r5_sink_cold_use_fn(f6);
+    const auto f5 = al_if(((!(al_eq(f4b, fn0))) || (!((fl & int64_t{32}) == int64_t{0}))), [&]() { return xa_air_opt_r5_i32_range_fuse_fn(f4b); }, [&]() { return f4b; });
+    const auto f6 = al_if(((!(al_eq(f5, fn0))) || (!((fl & int64_t{64}) == int64_t{0}))), [&]() { return xa_air_opt_r5_cast_addr_fn(f5); }, [&]() { return f5; });
+    const auto f7 = al_if(((!(al_eq(f6, fn0))) || (!((fl & int64_t{128}) == int64_t{0}))), [&]() { return xa_air_opt_r5_sink_cold_use_fn(f6); }, [&]() { return f6; });
     const auto f8 = xa_air_opt_r7_fuse_bitmask_or_fn(f7);
     const auto f9 = xa_air_opt_r6_post_fn(f8);
     return f9;

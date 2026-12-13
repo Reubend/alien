@@ -3325,7 +3325,7 @@ pub fn xa_air_preintern_data_loop(items: Val, mod_: Val) -> Val {
 /// Compile forms through the AIR frontend, verify AIR-H, and print the textual AIR-H module (`--emit-air`).
 // !caps: (!jit !io !try)
 pub fn xa_emit_air_text(forms: Val, caps_str: Val, shk: Val, o2: Val) -> Val {
-    let cmod = xa_air_prep_cmod(forms, caps_str, shk, None, true, o2, None, None);
+    let cmod = xa_air_prep_cmod_opts(forms, caps_str, shk, None, true, o2, None, None, true);
     let top_fn = xa_air_pick_top_fn(xa_cmod_xcmfuns(cmod), 0);
     let lr = xa_air_l_lower_mod_cmod_opts(cmod, top_fn, vec!["module", true, None]);
     if al_truthy(&(xa_air_err_p(lr))) {
@@ -3344,7 +3344,7 @@ pub fn xa_emit_air_text(forms: Val, caps_str: Val, shk: Val, o2: Val) -> Val {
 /// Compile forms through AIR-H, H-to-L lowering, optimization, and verification, printing textual AIR-L (`--emit-air-l`).
 // !caps: (!jit !io !try)
 pub fn xa_emit_air_l_text(forms: Val, caps_str: Val, shk: Val, o2: Val) -> Val {
-    let cmod = xa_air_prep_cmod(forms, caps_str, shk, None, true, o2, None, None);
+    let cmod = xa_air_prep_cmod_opts(forms, caps_str, shk, None, true, o2, None, None, true);
     let top_fn = xa_air_pick_top_fn(xa_cmod_xcmfuns(cmod), 0);
     let lr = xa_air_l_lower_mod_cmod_opts(cmod, top_fn, vec!["module", true, None]);
     if al_truthy(&(xa_air_err_p(lr))) {

@@ -5568,7 +5568,7 @@ fun xaAirOptLFn(fn0: Any?): Any? {
 // strength reduction (xa-air-opt-kb-f64-fn) and the known-bits pass (xa-air-opt-kb-fn) run first, so strength
 // reduction folds the branches they decide.
 fun xaAirOptLFnCore(fn0: Any?): Any? {
-    val fn = xaWordLCseAddcFn(xaAirOptLDomPropFn(xaAirOptKdFn(xaAirOptKbFn(xaAirOptKbF64Fn(xaAirOptLKindGuardFold(fn0))))))
+    val fn = xaWordLCseAddcFn(xaAirOptLDomPropFn(xaAirOptKdFn(xaAirOptKbFn(xaAirOptKbF64Fn(xaAirOptLKindGuardFold(xaDwsAirlUnboxLocals(fn0)))))))
     val blocks0 = xaAirFnBlocks(fn)
     val valtbl0 = xaAirFnValtbl(fn)
     val blkidx0 = xaAirFnBlkidx(fn)

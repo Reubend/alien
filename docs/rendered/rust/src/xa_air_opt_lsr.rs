@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 35 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 46 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -524,7 +524,10 @@ pub fn xa_air_opt_ptw_order_dump(src: Val) -> Val {
         let mp = xa_air_opt_r4_m4b_pre_loop(fns0, None);
         let so = xa_air_ptw_post_fns_data(xa_air_ptw_mod_pass_safe(sp, md), md);
         let m0 = xa_air_ipa_svnm_promote_x64(xa_air_opt_l_inline_ro_loop_fns(xa_air_ipa_len_range_l_mod(xa_air_ptw_mod_pass_safe(mp, md), md)));
-        let mo = xa_air_opt_r2_post_mod(xa_air_opt_l_inline_straight_mod(xa_air_opt_r4_m4b_post_loop(m0, xa_air_pwf_ro_fns(m0, HashMap::new()), None)));
+        let mo = xa_air_opt_r2_post_mod_data(
+            xa_air_opt_l_inline_straight_mod(xa_air_opt_r4_m4b_post_loop(m0, xa_air_pwf_ro_fns(m0, HashMap::new()), None)),
+            md
+        );
         vec![
             xa_air_print_mod(xa_air_mk_mod(nm, md, sp, at)),
             xa_air_print_mod(xa_air_mk_mod(nm, md, mp, at)),
@@ -716,5 +719,297 @@ pub fn xa_air_opt_no_sb2_mod(lmod: Val) -> Val {
         xa_air_opt_no_sb2_fns(xa_air_mod_funcs(lmod), None),
         xa_air_mod_attrs(lmod)
     )
+}
+
+/// True when any block in `blks[b..nb)` carries the `"loop-header"` attribute (shared R3/R5 fast guard).
+pub fn xa_air_r5_has_lh_p(blks: Vec<Val>, b: i64, nb: i64) -> bool {
+    if (b >= nb) {
+        None
+    } else if al_truthy(&(xa_air_v_has_attr_p(xa_air_blk_attrs(al_vec_ref(blks, b)), "loop-header"))) {
+        true
+    } else {
+        xa_air_r5_has_lh_p(blks, al_wrap((b + 1)), nb)
+    }
+}
+
+/// Allocation-free tail-recursive check whether operand list `ops` references SSA variable `pnm`.
+pub fn xa_air_r5ub_ops_has_var(ops: Val, pnm: Val) -> bool {
+    if ops.is_none() {
+        None
+    } else {
+        let a = head(ops);
+        let tg = xa_air_v_op_tag(a);
+        if (al_eq(tg, sym("var")) && (xa_air_v_op_arg1(a) == pnm)) {
+            true
+        } else if al_eq(tg, sym("blk-ref")) {
+            xa_air_r5ub_ops_has_var(xa_append_fast(xa_air_v_op_arg2(a), tail(ops)), pnm)
+        } else if al_eq(tg, sym("sw-arm")) {
+            xa_air_r5ub_ops_has_var(cons(nth(2, a), tail(ops)), pnm)
+        } else {
+            xa_air_r5ub_ops_has_var(tail(ops), pnm)
+        }
+    }
+}
+
+/// True when `iv[i..n)` contains an `(l.load (type i64) _ (i 3))` vector-length load.
+// local
+fn xa_air_r5_iv_has_lenload_p(iv: Vec<Val>, i: i64, n: i64) -> bool {
+    if (i >= n) {
+        None
+    } else {
+        let ins = al_vec_ref(iv, i);
+        let as_ = xa_air_inst_args(ins);
+        if ((xa_air_inst_op(ins).to_string() == "l.load") &&
+            (xa_list_len(as_) == 3) &&
+            al_eq(xa_air_v_op_tag(nth(0, as_)), sym("imm-type")) &&
+            ((xa_air_v_op_arg1(nth(0, as_))).to_string() == "i64") &&
+            al_eq(xa_air_v_op_tag(nth(2, as_)), sym("imm-i")) &&
+            (xa_air_v_op_arg1(nth(2, as_)) == 3)) {
+            true
+        } else {
+            xa_air_r5_iv_has_lenload_p(iv, al_wrap((i + 1)), n)
+        }
+    }
+}
+
+/// True when any block in `blks[b..nb)` contains an `(l.load (type i64) _ (i 3))` vector-length load.
+pub fn xa_air_r5_has_lenload_p(blks: Vec<Val>, b: i64, nb: i64) -> bool {
+    if (b >= nb) {
+        None
+    } else {
+        let iv = xa_air_blk_insts(al_vec_ref(blks, b));
+        if al_truthy(&(xa_air_r5_iv_has_lenload_p(iv, 0, iv.len()))) {
+            true
+        } else {
+            xa_air_r5_has_lenload_p(blks, al_wrap((b + 1)), nb)
+        }
+    }
+}
+
+/// Single-pass opcode bitmask scan for `xa-air-opt-r5-post-fn` fast-path guards (zero map allocations).
+/// Bits: 1=loop-header, 2=l.load i64 3, 4=l.sar, 8=l.shl, 16=l.ult, 32=l.ge -2^31, 64=trunc/sext/loadx/storex, 128=cold.
+// local
+fn xa_air_r5_scan_iv(iv: Vec<Val>, i: i64, n: i64, fl: i64) -> i64 {
+    if ((i >= n) || ((fl & 126) == 126)) {
+        fl
+    } else {
+        let ins = al_vec_ref(iv, i);
+        let op = xa_air_inst_op(ins).to_string();
+        let as_ = xa_air_inst_args(ins);
+        let f1 = (if (op == "l.sar") { (fl | 4) } else { (if (op == "l.shl") { (fl | 8) } else { (if (op == "l.ult") { (fl | 16) } else { (if ((op == "l.trunc") || (op == "l.sext") || (op == "l.loadx") || (op == "l.storex")) { (fl | 64) } else { (if ((op == "l.load") &&
+            (xa_list_len(as_) == 3) &&
+            al_eq(xa_air_v_op_tag(nth(0, as_)), sym("imm-type")) &&
+            ((xa_air_v_op_arg1(nth(0, as_))).to_string() == "i64") &&
+            al_eq(xa_air_v_op_tag(nth(2, as_)), sym("imm-i")) &&
+            (xa_air_v_op_arg1(nth(2, as_)) == 3)) { (fl | 2) } else { (if ((op == "l.ge") &&
+            (xa_list_len(as_) == 2) &&
+            al_eq(xa_air_v_op_tag(nth(1, as_)), sym("imm-i")) &&
+            (xa_air_v_op_arg1(nth(1, as_)) == -2147483648)) { (fl | 32) } else { fl }) }) }) }) }) });
+        xa_air_r5_scan_iv(iv, al_wrap((i + 1)), n, f1)
+    }
+}
+
+/// Accumulate `xa-air-r5-scan-iv` bits plus `"loop-header"` (1) and `"cold"` (128) across `blks[b..nb)`.
+pub fn xa_air_r5_scan_flags(blks: Vec<Val>, b: i64, nb: i64, fl: i64) -> i64 {
+    if ((b >= nb) || (fl == 255)) {
+        fl
+    } else {
+        let blk = al_vec_ref(blks, b);
+        let at = xa_air_blk_attrs(blk);
+        let iv = xa_air_blk_insts(blk);
+        let f1 = (if al_truthy(&(xa_air_v_has_attr_p(at, "loop-header"))) { (fl | 1) } else { fl });
+        let f2 = (if al_truthy(&(xa_air_v_has_attr_p(at, "cold"))) { (f1 | 128) } else { f1 });
+        xa_air_r5_scan_flags(blks, al_wrap((b + 1)), nb, xa_air_r5_scan_iv(iv, 0, iv.len(), f2))
+    }
+}
+
+/// Checks `iv[i..n)` for redundant-BCE collapse: `'slow` requires read-only pure non-trapping non-`l.ult` non-SIMD ops; `'fast` forbids `v.*` ops.
+// local
+fn xa_air_r3db_iv_ok_p(iv: Vec<Val>, i: i64, n: i64, mode: Val) -> bool {
+    if (i >= n) {
+        true
+    } else {
+        let ins = al_vec_ref(iv, i);
+        let op = xa_air_inst_op(ins).to_string();
+        if ((op.len() >= 2) &&
+            ((&op[0..2] /* approximate: byte-string sub, panics off a UTF-8 boundary */) == "v.")) {
+            None
+        } else if al_eq(mode, sym("fast")) {
+            xa_air_r3db_iv_ok_p(iv, al_wrap((i + 1)), n, mode)
+        } else {
+            let info = xa_air_op_info(op);
+            if (info.is_none() ||
+                al_truthy(&(xa_air_v_any_call_op_p(op))) ||
+                (op == "l.ult") ||
+                (!((nth(4, info) & 510) == 0)) ||
+                (!((nth(5, info) & 2031) == 0))) {
+                None
+            } else {
+                xa_air_r3db_iv_ok_p(iv, al_wrap((i + 1)), n, mode)
+            }
+        }
+    }
+}
+
+/// Pushes target block indices from terminator operand list `as` onto `wl`.
+// local
+fn xa_air_r3db_targs(as_: Val, bi: Val, wl: Val) -> Val {
+    if as_.is_none() {
+        wl
+    } else if (pairp(head(as_)) && al_eq(head(head(as_)), sym("blk-ref"))) {
+        let ti = bi.get(nth(1, head(as_)));
+        xa_air_r3db_targs(tail(as_), bi, (if ti.is_none() { wl } else { cons(ti, wl) }))
+    } else if (pairp(head(as_)) && al_eq(head(head(as_)), sym("sw-arm"))) {
+        xa_air_r3db_targs(cons(nth(2, head(as_)), tail(as_)), bi, wl)
+    } else {
+        xa_air_r3db_targs(tail(as_), bi, wl)
+    }
+}
+
+/// Verifies every block reachable from `wl` satisfies `mode` (`'slow` forbids traps/calls/side-effects/`l.ult`/SIMD; `'fast` forbids SIMD).
+// local
+fn xa_air_r3db_reach_ok_p(wl: Val, seen: Val, blocks: Vec<Val>, bi: Val, mode: Val) -> bool {
+    if wl.is_none() {
+        true
+    } else if seen.contains_key(head(wl)) {
+        xa_air_r3db_reach_ok_p(tail(wl), seen, blocks, bi, mode)
+    } else {
+        let b = head(wl);
+        let blk = al_vec_ref(blocks, b);
+        let iv = xa_air_blk_insts(blk);
+        let tm = xa_air_blk_term(blk);
+        let top = (if tm.is_none() { "" } else { xa_air_term_op(tm).to_string() });
+        if (!(al_truthy(&(xa_air_r3db_iv_ok_p(iv, 0, iv.len(), mode))))) {
+            None
+        } else if ((top == "jump") || (top == "br") || (top == "switch")) {
+            xa_air_r3db_reach_ok_p(xa_air_r3db_targs(xa_air_term_args(tm), bi, tail(wl)), map_put(seen, b, true), blocks, bi, mode)
+        } else if ((top == "ret") ||
+            (top == "tailcall") ||
+            (top == "tailcall.u") ||
+            (al_eq(mode, sym("fast")) && ((top == "trap") || (top == "unreachable")))) {
+            xa_air_r3db_reach_ok_p(tail(wl), map_put(seen, b, true), blocks, bi, mode)
+        } else {
+            None
+        }
+    }
+}
+
+/// Collapses redundant BCE-versioning dispatches whose slow fallback loop is already trap-free and `l.ult`-free.
+// local
+fn xa_air_r3db_scan(blocks: Vec<Val>, d: i64, nb: i64, bi: Val, acc: Val, chg: Val) -> Val {
+    if (d >= nb) {
+        cons((if al_truthy(&(chg)) { xa_air_list_to_vec(reverse(acc)) } else { blocks }), chg)
+    } else {
+        let blk = al_vec_ref(blocks, d);
+        let tm = xa_air_blk_term(blk);
+        let tas = (if tm.is_none() { None } else { xa_air_term_args(tm) });
+        let r1 = if ((!tm.is_none()) &&
+                (xa_air_term_op(tm).to_string() == "br") &&
+                (xa_list_len(tas) == 3) &&
+                xa_air_term_attrs(tm).is_none()) {
+            nth(1, tas)
+        } else {
+            None
+        };
+        let r2 = (if r1.is_none() { None } else { nth(2, tas) });
+        let si = (if (pairp(r1) && al_eq(head(r1), sym("blk-ref"))) { bi.get(nth(1, r1)) } else { None });
+        let ti = if (pairp(r2) && al_eq(head(r2), sym("blk-ref")) && (nth(2, r2)).is_none()) {
+            bi.get(nth(1, r2))
+        } else {
+            None
+        };
+        let tb = if ((!si.is_none()) && (!ti.is_none()) && (!(ti == d)) && (!(si == d)) && (!(ti == si))) {
+            al_vec_ref(blocks, ti)
+        } else {
+            None
+        };
+        let ttm = if ((!tb.is_none()) &&
+                xa_air_blk_params(tb).is_none() &&
+                (!(al_truthy(&(xa_air_v_has_attr_p(xa_air_blk_attrs(tb), "lv-wdisp"))))) &&
+                al_truthy(&(xa_air_r3db_iv_ok_p(xa_air_blk_insts(tb), 0, xa_air_blk_insts(tb).len(), sym("slow"))))) {
+            xa_air_blk_term(tb)
+        } else {
+            None
+        };
+        let ttas = if ((!ttm.is_none()) &&
+                (xa_air_term_op(ttm).to_string() == "br") &&
+                (xa_list_len(xa_air_term_args(ttm)) == 3) &&
+                xa_air_term_attrs(ttm).is_none()) {
+            xa_air_term_args(ttm)
+        } else {
+            None
+        };
+        let fr = (if ttas.is_none() { None } else { nth(1, ttas) });
+        let sr2 = (if ttas.is_none() { None } else { nth(2, ttas) });
+        let fi = if (pairp(fr) &&
+                al_eq(head(fr), sym("blk-ref")) &&
+                pairp(sr2) &&
+                al_eq(head(sr2), sym("blk-ref")) &&
+                (nth(1, sr2) == nth(1, r1)) &&
+                (nth(2, sr2) == nth(2, r1)) &&
+                (nth(2, fr) == nth(2, r1))) {
+            bi.get(nth(1, fr))
+        } else {
+            None
+        };
+        let fb = if ((!fi.is_none()) && (!(fi == si)) && (!(fi == ti)) && (!(fi == d))) {
+            al_vec_ref(blocks, fi)
+        } else {
+            None
+        };
+        let hit = if (!fb.is_none()) {
+            if al_truthy(&(xa_air_v_has_attr_p(xa_air_blk_attrs(fb), "lv-bce-fh"))) {
+                if (!(al_truthy(&(xa_air_v_has_attr_p(xa_air_blk_attrs(fb), "lv-wfh"))))) {
+                    if al_truthy(&(xa_air_r3db_reach_ok_p(vec![si], HashMap::new(), blocks, bi, sym("slow")))) {
+                        xa_air_r3db_reach_ok_p(vec![fi], HashMap::new(), blocks, bi, sym("fast"))
+                    } else {
+                        None
+                    }
+                } else {
+                    None
+                }
+            } else {
+                None
+            }
+        } else {
+            None
+        };
+        let nbk = if al_truthy(&(hit)) {
+            xa_air_mk_blk(
+                d,
+                xa_air_blk_name(blk),
+                xa_air_blk_params(blk),
+                xa_air_blk_insts(blk),
+                xa_air_mk_term("jump", vec![r1], xa_air_term_src(tm), None),
+                xa_air_blk_attrs(blk)
+            )
+        } else {
+            blk
+        };
+        xa_air_r3db_scan(blocks, al_wrap((d + 1)), nb, bi, cons(nbk, acc), (if al_truthy(&(chg)) { chg } else { hit }))
+    }
+}
+
+/// Public entry: drop duplicate BCE-free loop clones left behind when post-IPA dominator propagation clears the fallback loop.
+pub fn xa_air_opt_r3_drop_dup_bce_fn(fn_: Val) -> Val {
+    let blocks = xa_air_fn_blocks(fn_);
+    let nb = (if vecp(blocks) { blocks.len() } else { 0 });
+    if ((!al_truthy(&(xa_air_opt_loop_enabled_p(fn_)))) ||
+        (nb < 4) ||
+        al_truthy(&(xa_air_opt_has_handler_p(blocks, 0, nb)))) {
+        fn_
+    } else {
+        let r = xa_air_r3db_scan(blocks, 0, nb, xa_air_fn_blkidx(fn_), None, None);
+        if (!al_truthy(&(tail(r)))) {
+            fn_
+        } else {
+            let out = xa_air_opt_l_fn_core(xa_air_opt_rebuild_fn(fn_, head(r)));
+            if al_truthy(&(xa_air_opt_loop_fn_ok_p(out))) {
+                out
+            } else {
+                fn_
+            }
+        }
+    }
 }
 

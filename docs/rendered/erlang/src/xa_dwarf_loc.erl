@@ -1,7 +1,7 @@
-% [Alien pure view (erlang) | 118 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 119 fns, 0 structs | 0 effectful]
 % effects: pmap=1
 -module(alien_mod).
--export([xa_dwl_param_name/1, xa_dwl_f64_type_p/1, xa_dwl_f64_fn_p/2, xa_dwl_any_f64_p/1, xa_dwl_params/1, xa_dwl_params_loop/2, xa_dwl_inv_all_mask/1, xa_dwl_param_idx/3, xa_dwl_sh_add_pat/2, xa_dwl_sh_add_list/2, xa_dwl_inv_push_exprs/3, xa_dwl_inv_push_let/4, xa_dwl_inv_push_letstar/3, xa_dwl_inv_push_case/3, xa_dwl_inv_push_cond/3, xa_dwl_inv_check_call/5, xa_dwl_inv_walk/5, xa_dwl_fn_inv/3, xa_dwl_call_mask/0, xa_dwl_call_mask_a64/0, xa_dwl_bit/1, xa_dwl_a64_bit/1, xa_dwl_a64_w1/1, xa_dwl_reg/2, xa_dwl_rm/2, xa_dwl_opreg/2, xa_dwl_rm_write/2, xa_dwl_effect/3, xa_dwl_eff_pfx/3, xa_dwl_eff_alu/3, xa_dwl_eff_grp/4, xa_dwl_eff_1b/3, xa_dwl_eff_op/4, xa_dwl_eff_0f/4, xa_dwl_eff_a64_br/1, xa_dwl_eff_a64_imm/1, xa_dwl_eff_a64_reg/1, xa_dwl_eff_a64_ldst/1, xa_dwl_eff_a64_fp/1, xa_dwl_effect_a64/1, xa_dwl_decode_all/6, xa_dwl_x64_rbp_disp/5, xa_dwl_x64_fp_mov/4, xa_dwl_a64_fp_mem_ops/4, xa_dwl_slot_add/3, xa_dwl_slot_kill_rng/4, xa_dwl_slot_kill_inst/9, xa_dwl_slots_inter/3, xa_dwl_slot_has_p/2, xa_dwl_df_init_ps/5, xa_dwl_df_init/3, xa_dwl_ps_kill_varying/4, xa_dwl_st_kill_varying/2, xa_dwl_ps_meet/4, xa_dwl_st_meet/2, xa_dwl_apply_spills/3, xa_dwl_apply_loads/4, xa_dwl_step_one_p/13, xa_dwl_step_ps/14, xa_dwl_step_inst/7, xa_dwl_df_edge/4, xa_dwl_df_edges/6, xa_dwl_df_sweep/11, xa_dwl_df_fix/10, xa_dwl_low/2, xa_dwl_not/2, xa_dwl_cs_pref_mask/1, xa_dwl_home_valid_p/2, xa_dwl_pick_home/3, xa_dwl_emit_step/7, xa_dwl_emit_init/2, xa_dwl_emit_finish/2, xa_dwl_emit_sweep/8, xa_dwl_jt_rel_list/4, xa_dwl_target_counts/2, xa_dwl_fn_locs_jt_inv/8, xa_dwl_fn_locs_jt/6, xa_dwl_fn_locs/5, xa_dwl_dwreg/2, xa_dwl_ptr_type_p/1, xa_dwl_expr/2, xa_dwl_expr_ptr/2, xa_dwl_home_expr/3, xa_dwl_loclist/5, xa_dwl_fn_params/7, xa_dwl_cu_params/9, xa_dwl_local_expr/3, xa_dwl_s8/1, xa_dwl_s32/2, xa_dwl_x64_pfx/4, xa_dwl_x64_fp_store_p/5, xa_dwl_x64_rbp_hit_p/8, xa_dwl_a64_fp_store_p/5, xa_dwl_a64_track_x1617/4, xa_dwl_fp_write_mask_x64/3, xa_dwl_fp_write_mask_a64/1, xa_dwl_prev_map/6, xa_dwl_inst_writes_loc_p/5, xa_dwl_jt_addrs/5, xa_dwl_add_jt_targets/4, xa_dwl_nofall_set/5, xa_dwl_frame_teardown_p/2, xa_dwl_local_end_off/10, xa_dwl_a64_prev_x1617/6, xa_dwl_mem_written_p/11, xa_dwl_find_fn_entry/2, xa_dwl_one_loclist/5, xa_dwl_try_one_var/10, xa_dwl_collect_raw_vars/11, xa_dwl_clip_outer/5, xa_dwl_resolve_shadows/3, xa_dwl_emit_var_locs/6, xa_dwl_fn_vars/13, xa_dwl_param_loc_rels/6, xa_dwl_param_type_key/1, xa_dwl_fn_ptypes/2, xa_dwl_fn_params_rel/10, xa_dwl_cu_all/15]).
+-export([xa_dwl_param_name/1, xa_dwl_f64_type_p/1, xa_dwl_f64_fn_p/2, xa_dwl_any_f64_p/1, xa_dwl_params/1, xa_dwl_params_loop/2, xa_dwl_inv_all_mask/1, xa_dwl_param_idx/3, xa_dwl_sh_add_pat/2, xa_dwl_sh_add_list/2, xa_dwl_inv_push_exprs/3, xa_dwl_inv_push_let/4, xa_dwl_inv_push_letstar/3, xa_dwl_inv_push_case/3, xa_dwl_inv_push_cond/3, xa_dwl_inv_check_call/5, xa_dwl_inv_walk/5, xa_dwl_fn_inv/3, xa_dwl_call_mask/0, xa_dwl_call_mask_a64/0, xa_dwl_bit/1, xa_dwl_a64_bit/1, xa_dwl_a64_w1/1, xa_dwl_reg/2, xa_dwl_rm/2, xa_dwl_opreg/2, xa_dwl_rm_write/2, xa_dwl_effect/3, xa_dwl_eff_pfx/3, xa_dwl_eff_alu/3, xa_dwl_eff_grp/4, xa_dwl_eff_1b/3, xa_dwl_eff_op/4, xa_dwl_eff_0f/4, xa_dwl_eff_a64_br/1, xa_dwl_eff_a64_imm/1, xa_dwl_eff_a64_reg/1, xa_dwl_eff_a64_ldst/1, xa_dwl_eff_a64_fp/1, xa_dwl_effect_a64/1, xa_dwl_decode_all/6, xa_dwl_x64_rbp_disp/5, xa_dwl_x64_fp_mov/4, xa_dwl_a64_fp_mem_ops/4, xa_dwl_slot_add/3, xa_dwl_slot_kill_rng/4, xa_dwl_slot_kill_inst/9, xa_dwl_slots_inter/3, xa_dwl_slot_has_p/2, xa_dwl_df_init_ps/5, xa_dwl_df_init/3, xa_dwl_ps_kill_varying/4, xa_dwl_st_kill_varying/2, xa_dwl_ps_meet/4, xa_dwl_st_meet/2, xa_dwl_apply_spills/3, xa_dwl_apply_loads/4, xa_dwl_step_one_p/13, xa_dwl_step_ps/14, xa_dwl_step_inst/7, xa_dwl_df_edge/4, xa_dwl_df_edges/6, xa_dwl_x64_pause_p/5, xa_dwl_df_sweep/12, xa_dwl_df_fix/10, xa_dwl_low/2, xa_dwl_not/2, xa_dwl_cs_pref_mask/1, xa_dwl_home_valid_p/2, xa_dwl_pick_home/3, xa_dwl_emit_step/7, xa_dwl_emit_init/2, xa_dwl_emit_finish/2, xa_dwl_emit_sweep/9, xa_dwl_jt_rel_list/4, xa_dwl_target_counts/2, xa_dwl_fn_locs_jt_inv/8, xa_dwl_fn_locs_jt/6, xa_dwl_fn_locs/5, xa_dwl_dwreg/2, xa_dwl_ptr_type_p/1, xa_dwl_expr/2, xa_dwl_expr_ptr/2, xa_dwl_home_expr/3, xa_dwl_loclist/5, xa_dwl_fn_params/7, xa_dwl_cu_params/9, xa_dwl_local_expr/3, xa_dwl_s8/1, xa_dwl_s32/2, xa_dwl_x64_pfx/4, xa_dwl_x64_fp_store_p/5, xa_dwl_x64_rbp_hit_p/8, xa_dwl_a64_fp_store_p/5, xa_dwl_a64_track_x1617/4, xa_dwl_fp_write_mask_x64/3, xa_dwl_fp_write_mask_a64/1, xa_dwl_prev_map/6, xa_dwl_inst_writes_loc_p/5, xa_dwl_jt_addrs/5, xa_dwl_add_jt_targets/4, xa_dwl_nofall_set/5, xa_dwl_frame_teardown_p/2, xa_dwl_local_end_off/10, xa_dwl_a64_prev_x1617/6, xa_dwl_mem_written_p/11, xa_dwl_find_fn_entry/2, xa_dwl_one_loclist/5, xa_dwl_try_one_var/10, xa_dwl_collect_raw_vars/11, xa_dwl_clip_outer/5, xa_dwl_resolve_shadows/3, xa_dwl_emit_var_locs/6, xa_dwl_fn_vars/13, xa_dwl_param_loc_rels/6, xa_dwl_param_type_key/1, xa_dwl_fn_ptypes/2, xa_dwl_fn_params_rel/10, xa_dwl_cu_all/15]).
 
 %% Name of one parameter spec (a symbol, or `(name type ...)`), or nil for `&`-markers and destructuring patterns.
 xa_dwl_param_name(P) ->
@@ -1327,21 +1327,30 @@ xa_dwl_df_edges(InMap, Tgs, Edge, Rel, InvMask, Changed) ->
             xa_dwl_df_edges(al_car(R), al_cdr(Tgs), Edge, Rel, InvMask, al_cdr(R))
     end.
 
+%% True when x86-64 instruction at `off + rel` of length `ln` is the 2-byte `pause` (`F3 90`) trap tail.
+xa_dwl_x64_pause_p(S, Off, Rel, Ln, A64) ->
+    ((not al_truthy(A64)) andalso
+        (Ln =:= 2) andalso
+        (al_at(S, al_wrap((Off + Rel))) =:= 243) andalso
+        (al_at(S, al_wrap((Off + al_wrap((Rel + 1))))) =:= 144)).
+
 %% One forward dataflow sweep over ascending `decs`: returns `(in-map1 . changed-p)`.
 %% Any backward edge (`tg <= rel`) kills entry-value homes for parameters not proven loop-invariant in `inv-mask`.
-xa_dwl_df_sweep(Decs, S, Off, Fnlen, Tgts, JtRels, InMap, Cur, Changed, InvMask, A64) ->
+xa_dwl_df_sweep(Decs, S, Off, Fnlen, Tgts, JtRels, InMap, Cur, PrevCall, Changed, InvMask, A64) ->
     case (Decs =:= nil orelse Decs =:= []) of
         true -> al_cons(InMap, Changed);
         false ->
             D = al_car(Decs),
             Rel = al_car(D),
             Pk = al_cdr(D),
-            Nxt = al_wrap((Rel + xa_dwc_pk_len(Pk))),
+            Ln = xa_dwc_pk_len(Pk),
+            Nxt = al_wrap((Rel + Ln)),
+            TgtP = maps:is_key(Rel, Tgts),
             St = xa_dwl_st_meet(Cur, maps:get(Rel, InMap, nil)),
             case (St =:= nil orelse St =:= []) of
-                true -> xa_dwl_df_sweep(al_cdr(Decs), S, Off, Fnlen, Tgts, JtRels, InMap, nil, Changed, InvMask, A64);
+                true -> xa_dwl_df_sweep(al_cdr(Decs), S, Off, Fnlen, Tgts, JtRels, InMap, nil, nil, Changed, InvMask, A64);
                 false ->
-                    R0 = case maps:is_key(Rel, Tgts) of
+                    R0 = case al_truthy(TgtP) of
                         true -> xa_dwl_df_edge(InMap, Rel, St, Changed);
                         false -> al_cons(InMap, Changed)
                     end,
@@ -1350,6 +1359,11 @@ xa_dwl_df_sweep(Decs, S, Off, Fnlen, Tgts, JtRels, InMap, Cur, Changed, InvMask,
                     Sr = xa_dwl_step_inst(St, S, Off, Rel, Nxt, Pk, A64),
                     Post = al_car(Sr),
                     Kind = xa_dwc_pk_kind(Pk),
+                    TrapPause = case al_truthy(PrevCall) of
+                        true ->
+                            case (not al_truthy(TgtP)) of true -> xa_dwl_x64_pause_p(S, Off, Rel, Ln, A64); false -> nil end;
+                        false -> nil
+                    end,
                     Tg = case ((Kind =:= 9) orelse (Kind =:= 10)) of
                         true -> xa_dwc_ev_target(D, Fnlen, A64);
                         false -> -1
@@ -1369,7 +1383,11 @@ xa_dwl_df_sweep(Decs, S, Off, Fnlen, Tgts, JtRels, InMap, Cur, Changed, InvMask,
                             false -> al_cons(Im0, Ch0)
                         end
                     end,
-                    Cur2 = case ((Kind =:= 8) orelse (Kind =:= 9) orelse (Kind =:= 11) orelse (Kind =:= 12)) of
+                    Cur2 = case (al_truthy(TrapPause) orelse
+                        (Kind =:= 8) orelse
+                        (Kind =:= 9) orelse
+                        (Kind =:= 11) orelse
+                        (Kind =:= 12)) of
                         true -> nil;
                         false -> Post
                     end,
@@ -1382,6 +1400,7 @@ xa_dwl_df_sweep(Decs, S, Off, Fnlen, Tgts, JtRels, InMap, Cur, Changed, InvMask,
                         JtRels,
                         al_car(R1),
                         Cur2,
+                        (Kind =:= 18),
                         al_cdr(R1),
                         InvMask,
                         A64
@@ -1391,7 +1410,7 @@ xa_dwl_df_sweep(Decs, S, Off, Fnlen, Tgts, JtRels, InMap, Cur, Changed, InvMask,
 
 %% Iterate `xa-dwl-df-sweep` until fixed point (at most `left` passes); returns converged `in-map` or nil.
 xa_dwl_df_fix(Decs, S, Off, Fnlen, Tgts, JtRels, InMap, Left, InvMask, A64) ->
-    R = xa_dwl_df_sweep(Decs, S, Off, Fnlen, Tgts, JtRels, InMap, nil, nil, InvMask, A64),
+    R = xa_dwl_df_sweep(Decs, S, Off, Fnlen, Tgts, JtRels, InMap, nil, nil, nil, InvMask, A64),
     case (not al_truthy(al_cdr(R))) of
         true -> al_car(R);
         false -> case (Left =< 0) of
@@ -1518,14 +1537,15 @@ xa_dwl_emit_finish(Accs, Out) ->
     end.
 
 %% Single linear emission pass over `decs` using converged `in-map`, returning per-parameter range lists.
-xa_dwl_emit_sweep(Decs, S, Off, Tgts, InMap, Cur, Accs, A64) ->
+xa_dwl_emit_sweep(Decs, S, Off, Tgts, InMap, Cur, PrevCall, Accs, A64) ->
     case (Decs =:= nil orelse Decs =:= []) of
         true -> xa_dwl_emit_finish(Accs, nil);
         false ->
             D = al_car(Decs),
             Rel = al_car(D),
             Pk = al_cdr(D),
-            Nxt = al_wrap((Rel + xa_dwc_pk_len(Pk))),
+            Ln = xa_dwc_pk_len(Pk),
+            Nxt = al_wrap((Rel + Ln)),
             TgtP = maps:is_key(Rel, Tgts),
             St = xa_dwl_st_meet(Cur, maps:get(Rel, InMap, nil)),
             case (St =:= nil orelse St =:= []) of
@@ -1536,6 +1556,7 @@ xa_dwl_emit_sweep(Decs, S, Off, Tgts, InMap, Cur, Accs, A64) ->
                         Off,
                         Tgts,
                         InMap,
+                        nil,
                         nil,
                         xa_dwl_emit_step(Accs, nil, Rel, Nxt, TgtP, A64, nil),
                         A64
@@ -1548,11 +1569,20 @@ xa_dwl_emit_sweep(Decs, S, Off, Tgts, InMap, Cur, Accs, A64) ->
                     end,
                     Accs1 = xa_dwl_emit_step(Accs, al_at(EffSt, 3), Rel, Nxt, TgtP, A64, nil),
                     Kind = xa_dwc_pk_kind(Pk),
-                    Cur2 = case ((Kind =:= 8) orelse (Kind =:= 9) orelse (Kind =:= 11) orelse (Kind =:= 12)) of
+                    TrapPause = case al_truthy(PrevCall) of
+                        true ->
+                            case (not al_truthy(TgtP)) of true -> xa_dwl_x64_pause_p(S, Off, Rel, Ln, A64); false -> nil end;
+                        false -> nil
+                    end,
+                    Cur2 = case (al_truthy(TrapPause) orelse
+                        (Kind =:= 8) orelse
+                        (Kind =:= 9) orelse
+                        (Kind =:= 11) orelse
+                        (Kind =:= 12)) of
                         true -> nil;
                         false -> al_car(Sr)
                     end,
-                    xa_dwl_emit_sweep(al_cdr(Decs), S, Off, Tgts, InMap, Cur2, Accs1, A64)
+                    xa_dwl_emit_sweep(al_cdr(Decs), S, Off, Tgts, InMap, Cur2, (Kind =:= 18), Accs1, A64)
             end
     end.
 
@@ -1603,7 +1633,7 @@ xa_dwl_fn_locs_jt_inv(S, Off, Fnlen, N, A64, JtRels, InvMask, MutMask) ->
                             Im = xa_dwl_df_fix(Decs, S, Off, Fnlen, Tgts, JtRels, Im0, 12, InvMask, A64),
                             case (Im =:= nil orelse Im =:= []) of
                                 true -> nil;
-                                false -> xa_dwl_emit_sweep(Decs, S, Off, Tgts, Im, nil, xa_dwl_emit_init(N, nil), A64)
+                                false -> xa_dwl_emit_sweep(Decs, S, Off, Tgts, Im, nil, nil, xa_dwl_emit_init(N, nil), A64)
                             end
                     end
             end

@@ -1875,55 +1875,65 @@ private func xaAirR5uaRound(_ fn: Any?, _ rem: Int64) -> Any? {
                 let ultD = xaAirR5uaCollectUltD(blks, 0, nb, sar3M, posLim, [:])
                 let gr = xaAirR5uaFoldGe0Blks(blks, 0, nb, idom, pc, it, ultD, nil, nil)
                 let fMid = (gr.1 != nil ? xaAirOptLFnCore(xaAirOptLCfgDce(xaAirOptRebuildFn(fn, gr.0))) : fn)
-                let blks1 = xaAirFnBlocks(fMid)
+                let blks1 = (gr.1 != nil ? xaAirFnBlocks(fMid) : blks)
                 let nb1 = Int64(blks1.count)
-                let bi1 = xaAirFnBlkidx(fMid)
-                let vt1 = xaAirFnValtbl(fMid)
-                let pri1 = xaAirOptBlksPri(blks1, bi1)
+                let bi1 = (gr.1 != nil ? xaAirFnBlkidx(fMid) : bi)
+                let vt1 = (gr.1 != nil ? xaAirFnValtbl(fMid) : vt)
+                let pri1 = (gr.1 != nil ? xaAirOptBlksPri(blks1, bi1) : pri)
                 let preds1 = nth(0, pri1)
                 let rpo1 = nth(1, pri1)
                 let idom1 = nth(2, pri1)
                 if !(xaListLen(rpo1) == nb1) {
                     return fMid
                 } else {
-                    let it1 = xaAirDbpInstTgtsBlks(blks1, 0, nb1, [:])
-                    let inv1 = xaAirR5uaCollectInv(blks1, nb1, preds1, it1)
-                    let i32f1 = xaAirR5uaCollectI32f(blks1, 0, nb1, [:])
-                    let sc2 = xaAirR5uaScanRpo(rpo1, blks1, vt1, inv1, i32f1, [:], [:])
-                    let sw2 = xaAirR5uaI32Bparams(blks1, nb1, it1, nth(0, sc2))
-                    let sc3 = xaAirR5uaScanRpo(rpo1, blks1, vt1, inv1, i32f1, sw2, [:])
-                    let dr = xaAirR8uaDistPass(rpo1, blks1, nb1, idom1, vt1, nth(1, sc3))
-                    if dr.1 != nil {
-                        return xaAirR5uaRound(xaAirOptLCfgDce(xaAirOptLFnCore(xaAirOptRebuildFn(fMid, dr.0))), rem - 1)
-                    } else {
-                        let ucM = xaAirR5UcBlks(blks1, 0, nb1, [:])
-                        let hucM = xaAirR5uaHotUc(blks1, 0, nb1, [:])
-                        let rw = xaAirR5uaRwBlks(blks1, 0, nb1, idom1, nth(1, sc3), ucM, hucM, vt1, [:], [:], [:], nil, nil)
-                        if !((nth(3, rw)) != nil) {
-                            return fMid
+                    let sc3 = ({
+                        if !(gr.1 != nil) {
+                            return sc1
                         } else {
-                            let b1 = nth(0, rw)
-                            let hm = nth(1, rw)
-                            let rm = nth(2, rw)
-                            let b1b = (Int64(rm.count) == 0 ? b1 : xaAirR5uaRematCold(b1, 0, nb1, rm, vt1, [:], nil))
-                            let b2 = ({
-                                if Int64(hm.count) == 0 {
-                                    return b1b
-                                } else {
-                                    let e0 = b1b[0]
-                                    let iv0 = xaAirBlkInsts(e0)
-                                    let n0 = Int64(iv0.count)
-                                    let pe = xaAirR5uaPrefixEnd(iv0, 0, n0)
-                                    let pre = reverse(xaAirOptGvnPrefix(iv0, 0, pe, nil))
-                                    let his = xaAirR5uaHoistInsts(mapKeys(hm), hm, nil)
-                                    let tail = reverse(xaAirOptGvnPrefix(iv0, pe, n0, nil))
-                                    let iv1 = xaAirListToVec(xaAppendFast(pre, xaAppendFast(his, tail)))
-                                    let ne0 = xaAirMkBlk(0, xaAirBlkName(e0), xaAirBlkParams(e0), iv1, xaAirBlkTerm(e0), xaAirBlkAttrs(e0))
-                                    return xaAirR2ApplyEdits(b1b, 0, nb1, [:].merging([0: ne0]) { _, new in new }, nil)
-                                }
-                            }())
-                            let fNext = xaAirOptLCfgDce(xaAirOptLFnCore(xaAirOptRebuildFn(fMid, b2)))
-                            return xaAirR5uaRound(fNext, rem - 1)
+                            let it1 = xaAirDbpInstTgtsBlks(blks1, 0, nb1, [:])
+                            let inv1 = xaAirR5uaCollectInv(blks1, nb1, preds1, it1)
+                            let i32f1 = xaAirR5uaCollectI32f(blks1, 0, nb1, [:])
+                            let sc2 = xaAirR5uaScanRpo(rpo1, blks1, vt1, inv1, i32f1, [:], [:])
+                            let sw2 = xaAirR5uaI32Bparams(blks1, nb1, it1, nth(0, sc2))
+                            return xaAirR5uaScanRpo(rpo1, blks1, vt1, inv1, i32f1, sw2, [:])
+                        }
+                    }())
+                    if Int64((nth(1, sc3)).count) == 0 {
+                        return fMid
+                    } else {
+                        let dr = xaAirR8uaDistPass(rpo1, blks1, nb1, idom1, vt1, nth(1, sc3))
+                        if dr.1 != nil {
+                            return xaAirR5uaRound(xaAirOptLCfgDce(xaAirOptLFnCore(xaAirOptRebuildFn(fMid, dr.0))), rem - 1)
+                        } else {
+                            let ucM = xaAirR5UcBlks(blks1, 0, nb1, [:])
+                            let hucM = xaAirR5uaHotUc(blks1, 0, nb1, [:])
+                            let rw = xaAirR5uaRwBlks(blks1, 0, nb1, idom1, nth(1, sc3), ucM, hucM, vt1, [:], [:], [:], nil, nil)
+                            if !((nth(3, rw)) != nil) {
+                                return fMid
+                            } else {
+                                let b1 = nth(0, rw)
+                                let hm = nth(1, rw)
+                                let rm = nth(2, rw)
+                                let b1b = (Int64(rm.count) == 0 ? b1 : xaAirR5uaRematCold(b1, 0, nb1, rm, vt1, [:], nil))
+                                let b2 = ({
+                                    if Int64(hm.count) == 0 {
+                                        return b1b
+                                    } else {
+                                        let e0 = b1b[0]
+                                        let iv0 = xaAirBlkInsts(e0)
+                                        let n0 = Int64(iv0.count)
+                                        let pe = xaAirR5uaPrefixEnd(iv0, 0, n0)
+                                        let pre = reverse(xaAirOptGvnPrefix(iv0, 0, pe, nil))
+                                        let his = xaAirR5uaHoistInsts(mapKeys(hm), hm, nil)
+                                        let tail = reverse(xaAirOptGvnPrefix(iv0, pe, n0, nil))
+                                        let iv1 = xaAirListToVec(xaAppendFast(pre, xaAppendFast(his, tail)))
+                                        let ne0 = xaAirMkBlk(0, xaAirBlkName(e0), xaAirBlkParams(e0), iv1, xaAirBlkTerm(e0), xaAirBlkAttrs(e0))
+                                        return xaAirR2ApplyEdits(b1b, 0, nb1, [:].merging([0: ne0]) { _, new in new }, nil)
+                                    }
+                                }())
+                                let fNext = xaAirOptLCfgDce(xaAirOptLFnCore(xaAirOptRebuildFn(fMid, b2)))
+                                return xaAirR5uaRound(fNext, rem - 1)
+                            }
                         }
                     }
                 }
@@ -2825,7 +2835,7 @@ private func xaAirR5ubIuIv(_ iv: [Any], _ i: Int64, _ n: Int64, _ isH: Any?, _ v
         return true
     } else if (isH != nil && i == vbI) {
         return xaAirR5ubIuIv(iv, i + 1, n, isH, vbI, pnm)
-    } else if ((xaAirR4InstVars(iv[Int(i)], [:])).index(forKey: pnm) != nil) {
+    } else if (xaAirR5ubOpsHasVar(xaAirInstArgs(iv[Int(i)]), pnm)) != nil {
         return nil
     } else {
         return xaAirR5ubIuIv(iv, i + 1, n, isH, vbI, pnm)
@@ -2847,7 +2857,7 @@ private func xaAirR5ubIuOps(_ ops: Any?, _ hnm: Any?, _ k: Int64, _ pnm: Any?) -
                 return nil
             }
         } else if tg == "blk-ref" {
-            if ((xaAirR4CollectVarsOps(xaAirVOpArg2(a), [:])).index(forKey: pnm) != nil) {
+            if (xaAirR5ubOpsHasVar(xaAirVOpArg2(a), pnm)) != nil {
                 return nil
             } else {
                 return xaAirR5ubIuOps(ops.1, hnm, k, pnm)
@@ -2878,23 +2888,19 @@ private func xaAirR5ubFindPs(_ fn: Any?, _ blks: [Any], _ b: Int64, _ nb: Int64,
         let pnm = xaAirVParamName(p)
         let ty = String(xaAirVParamType(p))
         let isFix = (ty == "val" && xaListLen(p) >= 3 && (xaAirR5sbHasFixP(nth(2, p))) != nil)
-        if (isFix != nil &&
+        let vb = (isFix != nil ? xaAirR5ubFindVb(iv, 0, Int64(iv.count), pnm) : nil)
+        if (vb != nil &&
             (xaAirR2uFactsCleanP(fn, blks, [:].merging([pnm: true]) { _, new in new })) != nil) {
-            let vb = xaAirR5ubFindVb(iv, 0, Int64(iv.count), pnm)
-            if vb == nil {
-                return xaAirR5ubFindPs(fn, blks, b, nb, bnm, ps.1, k + 1, iv, idom, ucM, t0M)
+            let ip = ((b > 0 && (xaAirR5ubInvUsesOk(blks, 0, nb, b, bnm, k, nth(0, vb), pnm)) != nil) ? xaAirR5ubInvPre(blks, 0, nb, b, bnm, k, pnm, idom, nil) : "bad")
+            if (ip != nil && !(ip == "bad") && (xaAirR1DomP(ip.0, b, idom, nb)) != nil) {
+                return [b, k, pnm, nth(0, vb), nth(1, vb), ip]
+            } else if (ucM[pnm] == 1 &&
+                (xaAirR5ubEdgesOk(blks, 0, nb, b, bnm, k, idom, t0M)) != nil &&
+                (!((xaAirR5ubB0CountingP(blks, 0, nb, bnm, k, t0M)) != nil) ||
+                    (b > 0 && !((xaAirR5ubHasUshrP(blks, 0, nb)) != nil)))) {
+                return [b, k, pnm, nth(0, vb), nth(1, vb), nil]
             } else {
-                let ip = ((b > 0 && (xaAirR5ubInvUsesOk(blks, 0, nb, b, bnm, k, nth(0, vb), pnm)) != nil) ? xaAirR5ubInvPre(blks, 0, nb, b, bnm, k, pnm, idom, nil) : "bad")
-                if (ip != nil && !(ip == "bad") && (xaAirR1DomP(ip.0, b, idom, nb)) != nil) {
-                    return [b, k, pnm, nth(0, vb), nth(1, vb), ip]
-                } else if (ucM[pnm] == 1 &&
-                    (xaAirR5ubEdgesOk(blks, 0, nb, b, bnm, k, idom, t0M)) != nil &&
-                    (!((xaAirR5ubB0CountingP(blks, 0, nb, bnm, k, t0M)) != nil) ||
-                        (b > 0 && !((xaAirR5ubHasUshrP(blks, 0, nb)) != nil)))) {
-                    return [b, k, pnm, nth(0, vb), nth(1, vb), nil]
-                } else {
-                    return xaAirR5ubFindPs(fn, blks, b, nb, bnm, ps.1, k + 1, iv, idom, ucM, t0M)
-                }
+                return xaAirR5ubFindPs(fn, blks, b, nb, bnm, ps.1, k + 1, iv, idom, ucM, t0M)
             }
         } else {
             return xaAirR5ubFindPs(fn, blks, b, nb, bnm, ps.1, k + 1, iv, idom, ucM, t0M)
@@ -3076,7 +3082,7 @@ private func xaAirR5ubRounds(_ fn: Any?, _ rem: Int64) -> Any? {
     } else {
         let blks = xaAirFnBlocks(fn)
         let nb = Int64(blks.count)
-        if (nb < 2 || !((xaAirR4NoRegP(blks, 0, nb)) != nil)) {
+        if (nb < 2 || !((xaAirR5HasLhP(blks, 0, nb)) != nil) || !((xaAirR4NoRegP(blks, 0, nb)) != nil)) {
             return fn
         } else {
             let bi = xaAirFnBlkidx(fn)
@@ -3957,7 +3963,7 @@ private func xaAirR5aiRounds(_ fn: Any?, _ rem: Int64) -> Any? {
     } else {
         let blks = xaAirFnBlocks(fn)
         let nb = Int64(blks.count)
-        if (nb < 3 || !((xaAirR4NoRegP(blks, 0, nb)) != nil)) {
+        if (nb < 3 || !((xaAirR5HasLhP(blks, 0, nb)) != nil) || !((xaAirR4NoRegP(blks, 0, nb)) != nil)) {
             return fn
         } else {
             let bi = xaAirFnBlkidx(fn)
@@ -4088,7 +4094,7 @@ private func xaAirR5aiInvRounds(_ fn: Any?, _ rem: Int64) -> Any? {
     } else {
         let blks = xaAirFnBlocks(fn)
         let nb = Int64(blks.count)
-        if (nb < 2 || !((xaAirR4NoRegP(blks, 0, nb)) != nil)) {
+        if (nb < 2 || !((xaAirR5HasLhP(blks, 1, nb)) != nil) || !((xaAirR4NoRegP(blks, 0, nb)) != nil)) {
             return fn
         } else {
             let bi = xaAirFnBlkidx(fn)
@@ -4849,6 +4855,7 @@ func xaAirOptR6VecLenOptFnEx(_ fn: Any?, _ lpM: Any?) -> Any? {
         let blks = xaAirFnBlocks(fn)
         let nb = Int64(blks.count)
         if (nb < 1 ||
+            !((xaAirR5HasLenloadP(blks, 0, nb)) != nil) ||
             !((xaAirR4NoRegP(blks, 0, nb)) != nil) ||
             !((xaAirR3lpFnHdrSafeP(fn, blks, nb, lpM)) != nil)) {
             return fn
@@ -5241,12 +5248,15 @@ func xaAirOptR5PostFn(_ fn: Any?) -> Any? {
         return fn
     } else {
         let fn0 = xaAirR5aiInvRounds(xaAirOptLCfgDce(fn), 6)
-        let f0 = xaAirOptR6VecLenOptFn(fn0)
-        let f1 = xaAirOptR5UntagAffineFn(f0)
+        let blks = xaAirFnBlocks(fn0)
+        let nb = Int64(blks.count)
+        let fl = xaAirR5ScanFlags(blks, 0, nb, 0)
+        let f0 = (!((fl & 2) == 0) ? xaAirOptR6VecLenOptFn(fn0) : fn0)
+        let f1 = ((!(f0 == fn0) || !((fl & 4) == 0)) ? xaAirOptR5UntagAffineFn(f0) : f0)
         let f1b = (f1 == f0 ? f1 : xaAirOptLCfgDce(xaAirOptR3WinGuardFn(xaAirOptR4I32Sar3Fn(xaAirR2jLoop(f1, 16)))))
-        let f1c = xaAirOptR6UntagShlFn(f1b)
-        let f2 = xaAirOptLCfgDce(xaAirOptR5StrideBceFn(f1c))
-        let f3 = xaAirOptR5UnboxBitsLhFn(f2)
+        let f1c = ((!(f1b == fn0) || !((fl & 8) == 0)) ? xaAirOptR6UntagShlFn(f1b) : f1b)
+        let f2 = ((!(f1c == fn0) || !((fl & 16) == 0)) ? xaAirOptLCfgDce(xaAirOptR5StrideBceFn(f1c)) : f1c)
+        let f3 = ((!(f2 == fn0) || !((fl & 1) == 0)) ? xaAirOptR5UnboxBitsLhFn(f2) : f2)
         let f4 = xaAirOptR5UnboxAffineIvFn(f3)
         let f4b = ({
             if (f4 == f3 && f3 == f2) {
@@ -5260,9 +5270,9 @@ func xaAirOptR5PostFn(_ fn: Any?) -> Any? {
                 }
             }
         }())
-        let f5 = xaAirOptR5I32RangeFuseFn(f4b)
-        let f6 = xaAirOptR5CastAddrFn(f5)
-        let f7 = xaAirOptR5SinkColdUseFn(f6)
+        let f5 = ((!(f4b == fn0) || !((fl & 32) == 0)) ? xaAirOptR5I32RangeFuseFn(f4b) : f4b)
+        let f6 = ((!(f5 == fn0) || !((fl & 64) == 0)) ? xaAirOptR5CastAddrFn(f5) : f5)
+        let f7 = ((!(f6 == fn0) || !((fl & 128) == 0)) ? xaAirOptR5SinkColdUseFn(f6) : f6)
         let f8 = xaAirOptR7FuseBitmaskOrFn(f7)
         let f9 = xaAirOptR6PostFn(f8)
         return f9

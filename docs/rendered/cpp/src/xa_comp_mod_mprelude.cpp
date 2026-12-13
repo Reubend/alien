@@ -4829,7 +4829,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
 /// Compile forms through the AIR frontend, verify AIR-H, and print the textual AIR-H module (`--emit-air`).
 // effects: (!jit !io !try)
 [[nodiscard]] AlVal xa_emit_air_text(auto forms, auto caps_str, auto shk, auto o2) {
-  const auto cmod = xa_air_prep_cmod(forms, caps_str, shk, nullptr, true, o2, nullptr, nullptr);
+  const auto cmod = xa_air_prep_cmod_opts(forms, caps_str, shk, nullptr, true, o2, nullptr, nullptr, true);
   const auto top_fn = xa_air_pick_top_fn(xa_cmod_xcmfuns(cmod), int64_t{0});
   const auto lr = xa_air_l_lower_mod_cmod_opts(cmod, top_fn, al_list("module", true, nullptr));
   if (al_truthy(xa_air_err_p(lr))) {
@@ -4848,7 +4848,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
 /// Compile forms through AIR-H, H-to-L lowering, optimization, and verification, printing textual AIR-L (`--emit-air-l`).
 // effects: (!jit !io !try)
 [[nodiscard]] AlVal xa_emit_air_l_text(auto forms, auto caps_str, auto shk, auto o2) {
-  const auto cmod = xa_air_prep_cmod(forms, caps_str, shk, nullptr, true, o2, nullptr, nullptr);
+  const auto cmod = xa_air_prep_cmod_opts(forms, caps_str, shk, nullptr, true, o2, nullptr, nullptr, true);
   const auto top_fn = xa_air_pick_top_fn(xa_cmod_xcmfuns(cmod), int64_t{0});
   const auto lr = xa_air_l_lower_mod_cmod_opts(cmod, top_fn, al_list("module", true, nullptr));
   if (al_truthy(xa_air_err_p(lr))) {

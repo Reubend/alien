@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 35 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 46 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -40,6 +40,10 @@ function al_at(v: any, i: any): any { // at: string -> byte code; negative i cou
 function al_len(v: any): any { // len: nil -> 0n, strings are byte strings (UTF-8 byte count), vectors by element count (BigInt)
   if (v === null) return 0n;
   return BigInt(typeof v === "string" ? al_bytes(v).length : (v instanceof Map ? v.size : v.length));
+}
+function al_sub(s: any, i: any, j: any): any { // sub: byte-string slice. APPROXIMATE: a cut inside a multi-byte character decodes to U+FFFD (JS strings cannot hold raw bytes)
+  if (typeof s !== "string") return s.slice(al_idx(i), al_idx(j));
+  return new TextDecoder().decode(al_bytes(s).slice(al_idx(i), al_idx(j)));
 }
 function al_vec_ref(v: any, i: any): any { // negative i counts from the end; out of range is an error
   const k = i < 0 ? v.length + al_idx(i) : al_idx(i);
@@ -562,7 +566,10 @@ export function xaAirOptPtwOrderDump(src: unknown): unknown {
     const mp = xaAirOptR4M4bPreLoop(fns0, null);
     const so = xaAirPtwPostFnsData(xaAirPtwModPassSafe(sp, md), md);
     const m0 = xaAirIpaSvnmPromoteX64(xaAirOptLInlineRoLoopFns(xaAirIpaLenRangeLMod(xaAirPtwModPassSafe(mp, md), md)));
-    const mo = xaAirOptR2PostMod(xaAirOptLInlineStraightMod(xaAirOptR4M4bPostLoop(m0, xaAirPwfRoFns(m0, new Map()), null)));
+    const mo = xaAirOptR2PostModData(
+      xaAirOptLInlineStraightMod(xaAirOptR4M4bPostLoop(m0, xaAirPwfRoFns(m0, new Map()), null)),
+      md
+    );
     return [
       xaAirPrintMod(xaAirMkMod(nm, md, sp, at)),
       xaAirPrintMod(xaAirMkMod(nm, md, mp, at)),
@@ -743,5 +750,301 @@ export function xaAirOptNoSb2Mod(lmod: unknown): unknown {
     xaAirOptNoSb2Fns(xaAirModFuncs(lmod), null),
     xaAirModAttrs(lmod)
   );
+}
+
+/** True when any block in `blks[b..nb)` carries the `"loop-header"` attribute (shared R3/R5 fast guard). */
+export function xaAirR5HasLhP(blks: readonly unknown[], b: bigint, nb: bigint): boolean {
+  if ((b >= nb)) {
+    return null;
+  } else if (al_truthy(xaAirVHasAttrP(xaAirBlkAttrs(al_vec_ref(blks, b)), "loop-header"))) {
+    return true;
+  } else {
+    return xaAirR5HasLhP(blks, al_wrap((b + 1n)), nb);
+  }
+}
+
+/** Allocation-free tail-recursive check whether operand list `ops` references SSA variable `pnm`. */
+export function xaAirR5ubOpsHasVar(ops: unknown, pnm: unknown): boolean {
+  if ((ops === null)) {
+    return null;
+  } else {
+    const a = head(ops);
+    const tg = xaAirVOpTag(a);
+    if ((al_eq(tg, sym("var")) && al_equal(xaAirVOpArg1(a), pnm))) {
+      return true;
+    } else if (al_eq(tg, sym("blk-ref"))) {
+      return xaAirR5ubOpsHasVar(xaAppendFast(xaAirVOpArg2(a), tail(ops)), pnm);
+    } else if (al_eq(tg, sym("sw-arm"))) {
+      return xaAirR5ubOpsHasVar(cons(nth(2n, a), tail(ops)), pnm);
+    } else {
+      return xaAirR5ubOpsHasVar(tail(ops), pnm);
+    }
+  }
+}
+
+/** True when `iv[i..n)` contains an `(l.load (type i64) _ (i 3))` vector-length load. */
+// local
+function xaAirR5IvHasLenloadP(iv: readonly unknown[], i: bigint, n: bigint): boolean {
+  if ((i >= n)) {
+    return null;
+  } else {
+    const ins = al_vec_ref(iv, i);
+    const as = xaAirInstArgs(ins);
+    if ((al_equal(al_str(xaAirInstOp(ins)), "l.load") &&
+      (xaListLen(as) === 3n) &&
+      al_eq(xaAirVOpTag(nth(0n, as)), sym("imm-type")) &&
+      al_equal(al_str(xaAirVOpArg1(nth(0n, as))), "i64") &&
+      al_eq(xaAirVOpTag(nth(2n, as)), sym("imm-i")) &&
+      al_equal(xaAirVOpArg1(nth(2n, as)), 3n))) {
+      return true;
+    } else {
+      return xaAirR5IvHasLenloadP(iv, al_wrap((i + 1n)), n);
+    }
+  }
+}
+
+/** True when any block in `blks[b..nb)` contains an `(l.load (type i64) _ (i 3))` vector-length load. */
+export function xaAirR5HasLenloadP(blks: readonly unknown[], b: bigint, nb: bigint): boolean {
+  if ((b >= nb)) {
+    return null;
+  } else {
+    const iv = xaAirBlkInsts(al_vec_ref(blks, b));
+    if (al_truthy(xaAirR5IvHasLenloadP(iv, 0n, al_len(iv)))) {
+      return true;
+    } else {
+      return xaAirR5HasLenloadP(blks, al_wrap((b + 1n)), nb);
+    }
+  }
+}
+
+/**
+ * Single-pass opcode bitmask scan for `xa-air-opt-r5-post-fn` fast-path guards (zero map allocations).
+ * Bits: 1=loop-header, 2=l.load i64 3, 4=l.sar, 8=l.shl, 16=l.ult, 32=l.ge -2^31, 64=trunc/sext/loadx/storex, 128=cold.
+ */
+// local
+function xaAirR5ScanIv(iv: readonly unknown[], i: bigint, n: bigint, fl: bigint): bigint {
+  if (((i >= n) || ((fl & 126n) === 126n))) {
+    return fl;
+  } else {
+    const ins = al_vec_ref(iv, i);
+    const op = al_str(xaAirInstOp(ins));
+    const as = xaAirInstArgs(ins);
+    const f1 = (al_equal(op, "l.sar") ? (fl | 4n) : (al_equal(op, "l.shl") ? (fl | 8n) : (al_equal(op, "l.ult") ? (fl | 16n) : ((al_equal(op, "l.trunc") ||
+      al_equal(op, "l.sext") ||
+      al_equal(op, "l.loadx") ||
+      al_equal(op, "l.storex")) ? (fl | 64n) : ((al_equal(op, "l.load") &&
+      (xaListLen(as) === 3n) &&
+      al_eq(xaAirVOpTag(nth(0n, as)), sym("imm-type")) &&
+      al_equal(al_str(xaAirVOpArg1(nth(0n, as))), "i64") &&
+      al_eq(xaAirVOpTag(nth(2n, as)), sym("imm-i")) &&
+      al_equal(xaAirVOpArg1(nth(2n, as)), 3n)) ? (fl | 2n) : ((al_equal(op, "l.ge") &&
+      (xaListLen(as) === 2n) &&
+      al_eq(xaAirVOpTag(nth(1n, as)), sym("imm-i")) &&
+      al_equal(xaAirVOpArg1(nth(1n, as)), -2147483648n)) ? (fl | 32n) : fl))))));
+    return xaAirR5ScanIv(iv, al_wrap((i + 1n)), n, f1);
+  }
+}
+
+/** Accumulate `xa-air-r5-scan-iv` bits plus `"loop-header"` (1) and `"cold"` (128) across `blks[b..nb)`. */
+export function xaAirR5ScanFlags(blks: readonly unknown[], b: bigint, nb: bigint, fl: bigint): bigint {
+  if (((b >= nb) || (fl === 255n))) {
+    return fl;
+  } else {
+    const blk = al_vec_ref(blks, b);
+    const at = xaAirBlkAttrs(blk);
+    const iv = xaAirBlkInsts(blk);
+    const f1 = (al_truthy(xaAirVHasAttrP(at, "loop-header")) ? (fl | 1n) : fl);
+    const f2 = (al_truthy(xaAirVHasAttrP(at, "cold")) ? (f1 | 128n) : f1);
+    return xaAirR5ScanFlags(blks, al_wrap((b + 1n)), nb, xaAirR5ScanIv(iv, 0n, al_len(iv), f2));
+  }
+}
+
+/** Checks `iv[i..n)` for redundant-BCE collapse: `'slow` requires read-only pure non-trapping non-`l.ult` non-SIMD ops; `'fast` forbids `v.*` ops. */
+// local
+function xaAirR3dbIvOkP(iv: readonly unknown[], i: bigint, n: bigint, mode: unknown): boolean {
+  if ((i >= n)) {
+    return true;
+  } else {
+    const ins = al_vec_ref(iv, i);
+    const op = al_str(xaAirInstOp(ins));
+    if (((al_len(op) >= 2n) && al_equal(al_sub(op, 0n, 2n), "v."))) {
+      return null;
+    } else if (al_eq(mode, sym("fast"))) {
+      return xaAirR3dbIvOkP(iv, al_wrap((i + 1n)), n, mode);
+    } else {
+      const info = xaAirOpInfo(op);
+      if (((info === null) ||
+        al_truthy(xaAirVAnyCallOpP(op)) ||
+        al_equal(op, "l.ult") ||
+        (!((nth(4n, info) & 510n) === 0n)) ||
+        (!((nth(5n, info) & 2031n) === 0n)))) {
+        return null;
+      } else {
+        return xaAirR3dbIvOkP(iv, al_wrap((i + 1n)), n, mode);
+      }
+    }
+  }
+}
+
+/** Pushes target block indices from terminator operand list `as` onto `wl`. */
+// local
+function xaAirR3dbTargs(as: unknown, bi: unknown, wl: unknown): unknown {
+  if ((as === null)) {
+    return wl;
+  } else if ((pairp(head(as)) && al_eq(head(head(as)), sym("blk-ref")))) {
+    const ti = (bi.get(nth(1n, head(as))) ?? null);
+    return xaAirR3dbTargs(tail(as), bi, ((ti === null) ? wl : cons(ti, wl)));
+  } else if ((pairp(head(as)) && al_eq(head(head(as)), sym("sw-arm")))) {
+    return xaAirR3dbTargs(cons(nth(2n, head(as)), tail(as)), bi, wl);
+  } else {
+    return xaAirR3dbTargs(tail(as), bi, wl);
+  }
+}
+
+/** Verifies every block reachable from `wl` satisfies `mode` (`'slow` forbids traps/calls/side-effects/`l.ult`/SIMD; `'fast` forbids SIMD). */
+// local
+function xaAirR3dbReachOkP(wl: unknown, seen: unknown, blocks: readonly unknown[], bi: unknown, mode: unknown): boolean {
+  if ((wl === null)) {
+    return true;
+  } else if (seen.has(head(wl))) {
+    return xaAirR3dbReachOkP(tail(wl), seen, blocks, bi, mode);
+  } else {
+    const b = head(wl);
+    const blk = al_vec_ref(blocks, b);
+    const iv = xaAirBlkInsts(blk);
+    const tm = xaAirBlkTerm(blk);
+    const top = ((tm === null) ? "" : al_str(xaAirTermOp(tm)));
+    if ((!(al_truthy(xaAirR3dbIvOkP(iv, 0n, al_len(iv), mode))))) {
+      return null;
+    } else if ((al_equal(top, "jump") || al_equal(top, "br") || al_equal(top, "switch"))) {
+      return xaAirR3dbReachOkP(xaAirR3dbTargs(xaAirTermArgs(tm), bi, tail(wl)), mapPut(seen, b, true), blocks, bi, mode);
+    } else if ((al_equal(top, "ret") ||
+      al_equal(top, "tailcall") ||
+      al_equal(top, "tailcall.u") ||
+      (al_eq(mode, sym("fast")) && (al_equal(top, "trap") || al_equal(top, "unreachable"))))) {
+      return xaAirR3dbReachOkP(tail(wl), mapPut(seen, b, true), blocks, bi, mode);
+    } else {
+      return null;
+    }
+  }
+}
+
+/** Collapses redundant BCE-versioning dispatches whose slow fallback loop is already trap-free and `l.ult`-free. */
+// local
+function xaAirR3dbScan(blocks: readonly unknown[], d: bigint, nb: bigint, bi: unknown, acc: unknown, chg: unknown): unknown {
+  if ((d >= nb)) {
+    return cons((al_truthy(chg) ? xaAirListToVec(reverse(acc)) : blocks), chg);
+  } else {
+    const blk = al_vec_ref(blocks, d);
+    const tm = xaAirBlkTerm(blk);
+    const tas = ((tm === null) ? null : xaAirTermArgs(tm));
+    const r1 = (
+      ((!(tm === null)) &&
+        al_equal(al_str(xaAirTermOp(tm)), "br") &&
+        (xaListLen(tas) === 3n) &&
+        (xaAirTermAttrs(tm) === null))
+        ? nth(1n, tas)
+        : null
+    );
+    const r2 = ((r1 === null) ? null : nth(2n, tas));
+    const si = ((pairp(r1) && al_eq(head(r1), sym("blk-ref"))) ? (bi.get(nth(1n, r1)) ?? null) : null);
+    const ti = (
+      (pairp(r2) && al_eq(head(r2), sym("blk-ref")) && (nth(2n, r2) === null))
+        ? (bi.get(nth(1n, r2)) ?? null)
+        : null
+    );
+    const tb = (
+      ((!(si === null)) && (!(ti === null)) && (!(ti === d)) && (!(si === d)) && (!(ti === si)))
+        ? al_vec_ref(blocks, ti)
+        : null
+    );
+    const ttm = (
+      ((!(tb === null)) &&
+        (xaAirBlkParams(tb) === null) &&
+        (!(al_truthy(xaAirVHasAttrP(xaAirBlkAttrs(tb), "lv-wdisp")))) &&
+        al_truthy(xaAirR3dbIvOkP(xaAirBlkInsts(tb), 0n, al_len(xaAirBlkInsts(tb)), sym("slow"))))
+        ? xaAirBlkTerm(tb)
+        : null
+    );
+    const ttas = (
+      ((!(ttm === null)) &&
+        al_equal(al_str(xaAirTermOp(ttm)), "br") &&
+        (xaListLen(xaAirTermArgs(ttm)) === 3n) &&
+        (xaAirTermAttrs(ttm) === null))
+        ? xaAirTermArgs(ttm)
+        : null
+    );
+    const fr = ((ttas === null) ? null : nth(1n, ttas));
+    const sr2 = ((ttas === null) ? null : nth(2n, ttas));
+    const fi = (
+      (pairp(fr) &&
+        al_eq(head(fr), sym("blk-ref")) &&
+        pairp(sr2) &&
+        al_eq(head(sr2), sym("blk-ref")) &&
+        al_equal(nth(1n, sr2), nth(1n, r1)) &&
+        al_equal(nth(2n, sr2), nth(2n, r1)) &&
+        al_equal(nth(2n, fr), nth(2n, r1)))
+        ? (bi.get(nth(1n, fr)) ?? null)
+        : null
+    );
+    const fb = (
+      ((!(fi === null)) && (!(fi === si)) && (!(fi === ti)) && (!(fi === d)))
+        ? al_vec_ref(blocks, fi)
+        : null
+    );
+    const hit = (
+      (!(fb === null))
+        ? (
+          al_truthy(xaAirVHasAttrP(xaAirBlkAttrs(fb), "lv-bce-fh"))
+            ? (
+              (!(al_truthy(xaAirVHasAttrP(xaAirBlkAttrs(fb), "lv-wfh"))))
+                ? (
+                  al_truthy(xaAirR3dbReachOkP([si], new Map(), blocks, bi, sym("slow")))
+                    ? xaAirR3dbReachOkP([fi], new Map(), blocks, bi, sym("fast"))
+                    : null
+                )
+                : null
+            )
+            : null
+        )
+        : null
+    );
+    const nbk = (
+      al_truthy(hit)
+        ? xaAirMkBlk(
+          d,
+          xaAirBlkName(blk),
+          xaAirBlkParams(blk),
+          xaAirBlkInsts(blk),
+          xaAirMkTerm("jump", [r1], xaAirTermSrc(tm), null),
+          xaAirBlkAttrs(blk)
+        )
+        : blk
+    );
+    return xaAirR3dbScan(blocks, al_wrap((d + 1n)), nb, bi, cons(nbk, acc), (al_truthy(chg) ? chg : hit));
+  }
+}
+
+/** Public entry: drop duplicate BCE-free loop clones left behind when post-IPA dominator propagation clears the fallback loop. */
+export function xaAirOptR3DropDupBceFn(fn: unknown): unknown {
+  const blocks = xaAirFnBlocks(fn);
+  const nb = (vecp(blocks) ? al_len(blocks) : 0n);
+  if (((!al_truthy(xaAirOptLoopEnabledP(fn))) ||
+    (nb < 4n) ||
+    al_truthy(xaAirOptHasHandlerP(blocks, 0n, nb)))) {
+    return fn;
+  } else {
+    const r = xaAirR3dbScan(blocks, 0n, nb, xaAirFnBlkidx(fn), null, null);
+    if ((!al_truthy(tail(r)))) {
+      return fn;
+    } else {
+      const out = xaAirOptLFnCore(xaAirOptRebuildFn(fn, head(r)));
+      if (al_truthy(xaAirOptLoopFnOkP(out))) {
+        return out;
+      } else {
+        return fn;
+      }
+    }
+  }
 }
 

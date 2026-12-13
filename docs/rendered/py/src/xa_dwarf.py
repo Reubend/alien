@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 190 fns, 0 structs | 7 effectful]
+# [Alien pure view (python) | 191 fns, 0 structs | 7 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -620,10 +620,25 @@ def xa_dw_strip_lam(name, i, best):
     else:
         return xa_dw_strip_lam(name, al_wrap((d + 1)), d)
 
+# Strip IPA fixnum/PTW twin suffixes (`__fx`, `__fx_<digits>`, `__pwf`) from `name`, leaving other names unchanged.
+def xa_dw_strip_twin(name):
+    n = al_len(name)
+    fx = string_find(name, "__fx", 0)
+    if ((fx > 0) and
+        (al_num_eq(al_wrap((fx + 4)), n) or
+            ((al_wrap((fx + 5)) < n) and
+                al_num_eq(al_at(name, al_wrap((fx + 4))), 95) and
+                al_truthy(xa_dw_digits(name, al_wrap((fx + 5))))))):
+        return al_sub(name, 0, fx)
+    elif ((n > 5) and al_truthy(string_eq_at(name, al_wrap((n - 5)), "__pwf"))):
+        return al_sub(name, 0, al_wrap((n - 5)))
+    else:
+        return name
+
 # Source owner of a user name for line lookup: a lifted lambda's owner (`xa-dw-strip-lam`), then for a trait
-# specialization (`<fn>__xat_<type>`, `<fn>__xat__chk`) its generic function; a `.lambda` inside a real name stays.
+# specialization (`<fn>__xat_<type>`, `<fn>__xat__chk`) or IPA twin (`__fx`, `__pwf`) its base function.
 def xa_dw_line_key(name):
-    base = xa_dw_strip_lam(name, 0, -1)
+    base = xa_dw_strip_twin(xa_dw_strip_lam(name, 0, -1))
     x = string_find(base, "__xat_", 0)
     if (x > 0):
         return al_sub(base, 0, x)

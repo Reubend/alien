@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 118 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 119 fns, 0 structs | 0 effectful]
 # effects: pmap=1
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -985,38 +985,62 @@ def xa_dwl_df_edges(in_map, tgs, edge, rel, inv_mask, changed):
         r = xa_dwl_df_edge(in_map, tg, e1, changed)
         return xa_dwl_df_edges(head(r), tail(tgs), edge, rel, inv_mask, tail(r))
 
+# True when x86-64 instruction at `off + rel` of length `ln` is the 2-byte `pause` (`F3 90`) trap tail.
+def xa_dwl_x64_pause_p(s, off, rel, ln, a64):
+    return (
+        al_bool((not al_truthy(a64))) and
+        (
+            al_bool(al_num_eq(ln, 2)) and
+            (
+                al_bool(al_num_eq(al_at(s, al_wrap((off + rel))), 243)) and
+                al_bool(al_num_eq(al_at(s, al_wrap((off + al_wrap((rel + 1))))), 144))
+            )
+        )
+    )
+
 # One forward dataflow sweep over ascending `decs`: returns `(in-map1 . changed-p)`.
 # Any backward edge (`tg <= rel`) kills entry-value homes for parameters not proven loop-invariant in `inv-mask`.
-def xa_dwl_df_sweep(decs, s, off, fnlen, tgts, jt_rels, in_map, cur, changed, inv_mask, a64):
+def xa_dwl_df_sweep(decs, s, off, fnlen, tgts, jt_rels, in_map, cur, prev_call, changed, inv_mask, a64):
     if (decs is None):
         return cons(in_map, changed)
     else:
         d = head(decs)
         rel = head(d)
         pk = tail(d)
-        nxt = al_wrap((rel + xa_dwc_pk_len(pk)))
+        ln = xa_dwc_pk_len(pk)
+        nxt = al_wrap((rel + ln))
+        tgt_p = al_bool((rel in tgts))
         st = xa_dwl_st_meet(cur, in_map.get(rel))
         if (st is None):
-            return xa_dwl_df_sweep(tail(decs), s, off, fnlen, tgts, jt_rels, in_map, None, changed, inv_mask, a64)
+            return xa_dwl_df_sweep(tail(decs), s, off, fnlen, tgts, jt_rels, in_map, None, None, changed, inv_mask, a64)
         else:
-            r0 = (xa_dwl_df_edge(in_map, rel, st, changed) if (rel in tgts) else cons(in_map, changed))
+            r0 = (xa_dwl_df_edge(in_map, rel, st, changed) if al_truthy(tgt_p) else cons(in_map, changed))
             im0 = head(r0)
             ch0 = tail(r0)
             sr = xa_dwl_step_inst(st, s, off, rel, nxt, pk, a64)
             post = head(sr)
             kind = xa_dwc_pk_kind(pk)
+            trap_pause = (
+                (xa_dwl_x64_pause_p(s, off, rel, ln, a64) if (not al_truthy(tgt_p)) else None)
+                if al_truthy(prev_call)
+                else None
+            )
             tg = (xa_dwc_ev_target(d, fnlen, a64) if (al_num_eq(kind, 9) or al_num_eq(kind, 10)) else -1)
             r1 = (xa_dwl_df_edge(im0, tg, (xa_dwl_st_kill_varying(post, inv_mask) if (tg <= rel) else post), ch0) if (tg >= 0) else (xa_dwl_df_edges(im0, jt_rels, post, rel, inv_mask, ch0) if al_num_eq(kind, 11) else cons(im0, ch0)))
             cur2 = (
                 None
-                if (al_num_eq(kind, 8) or al_num_eq(kind, 9) or al_num_eq(kind, 11) or al_num_eq(kind, 12))
+                if (al_truthy(trap_pause) or
+                    al_num_eq(kind, 8) or
+                    al_num_eq(kind, 9) or
+                    al_num_eq(kind, 11) or
+                    al_num_eq(kind, 12))
                 else post
             )
-            return xa_dwl_df_sweep(tail(decs), s, off, fnlen, tgts, jt_rels, head(r1), cur2, tail(r1), inv_mask, a64)
+            return xa_dwl_df_sweep(tail(decs), s, off, fnlen, tgts, jt_rels, head(r1), cur2, al_bool(al_num_eq(kind, 18)), tail(r1), inv_mask, a64)
 
 # Iterate `xa-dwl-df-sweep` until fixed point (at most `left` passes); returns converged `in-map` or nil.
 def xa_dwl_df_fix(decs, s, off, fnlen, tgts, jt_rels, in_map, left, inv_mask, a64):
-    r = xa_dwl_df_sweep(decs, s, off, fnlen, tgts, jt_rels, in_map, None, None, inv_mask, a64)
+    r = xa_dwl_df_sweep(decs, s, off, fnlen, tgts, jt_rels, in_map, None, None, None, inv_mask, a64)
     if (not al_truthy(tail(r))):
         return head(r)
     elif (left <= 0):
@@ -1110,29 +1134,39 @@ def xa_dwl_emit_finish(accs, out):
         return xa_dwl_emit_finish(tail(accs), cons(reverse(rs), out))
 
 # Single linear emission pass over `decs` using converged `in-map`, returning per-parameter range lists.
-def xa_dwl_emit_sweep(decs, s, off, tgts, in_map, cur, accs, a64):
+def xa_dwl_emit_sweep(decs, s, off, tgts, in_map, cur, prev_call, accs, a64):
     if (decs is None):
         return xa_dwl_emit_finish(accs, None)
     else:
         d = head(decs)
         rel = head(d)
         pk = tail(d)
-        nxt = al_wrap((rel + xa_dwc_pk_len(pk)))
+        ln = xa_dwc_pk_len(pk)
+        nxt = al_wrap((rel + ln))
         tgt_p = al_bool((rel in tgts))
         st = xa_dwl_st_meet(cur, in_map.get(rel))
         if (st is None):
-            return xa_dwl_emit_sweep(tail(decs), s, off, tgts, in_map, None, xa_dwl_emit_step(accs, None, rel, nxt, tgt_p, a64, None), a64)
+            return xa_dwl_emit_sweep(tail(decs), s, off, tgts, in_map, None, None, xa_dwl_emit_step(accs, None, rel, nxt, tgt_p, a64, None), a64)
         else:
             sr = xa_dwl_step_inst(st, s, off, rel, nxt, pk, a64)
             eff_st = (head(sr) if al_truthy(tail(sr)) else st)
             accs1 = xa_dwl_emit_step(accs, al_at(eff_st, 3), rel, nxt, tgt_p, a64, None)
             kind = xa_dwc_pk_kind(pk)
+            trap_pause = (
+                (xa_dwl_x64_pause_p(s, off, rel, ln, a64) if (not al_truthy(tgt_p)) else None)
+                if al_truthy(prev_call)
+                else None
+            )
             cur2 = (
                 None
-                if (al_num_eq(kind, 8) or al_num_eq(kind, 9) or al_num_eq(kind, 11) or al_num_eq(kind, 12))
+                if (al_truthy(trap_pause) or
+                    al_num_eq(kind, 8) or
+                    al_num_eq(kind, 9) or
+                    al_num_eq(kind, 11) or
+                    al_num_eq(kind, 12))
                 else head(sr)
             )
-            return xa_dwl_emit_sweep(tail(decs), s, off, tgts, in_map, cur2, accs1, a64)
+            return xa_dwl_emit_sweep(tail(decs), s, off, tgts, in_map, cur2, al_bool(al_num_eq(kind, 18)), accs1, a64)
 
 # Collect function-relative jump-table target offsets from sorted absolute `jts` within `[flo, fhi)`.
 def xa_dwl_jt_rel_list(jts, flo, fhi, acc):
@@ -1174,7 +1208,7 @@ def xa_dwl_fn_locs_jt_inv(s, off, fnlen, n, a64, jt_rels, inv_mask, mut_mask):
                 if (im is None):
                     return None
                 else:
-                    return xa_dwl_emit_sweep(decs, s, off, tgts, im, None, xa_dwl_emit_init(n, None), a64)
+                    return xa_dwl_emit_sweep(decs, s, off, tgts, im, None, None, xa_dwl_emit_init(n, None), a64)
 
 # Per-parameter ascending `(begin end home)` ranges of `n` parameters across all basic blocks of `[off, off+fnlen)`
 # (fails closed on backward edges when loop invariance is unknown).

@@ -3674,7 +3674,7 @@ fun xaAirPreinternDataLoop(items: Any?, mod: Any?): Any? {
 // Compile forms through the AIR frontend, verify AIR-H, and print the textual AIR-H module (`--emit-air`).
 // !caps: (!jit !io !try)
 fun xaEmitAirText(forms: Any?, capsStr: Any?, shk: Any?, o2: Any?): Any? {
-    val cmod = xaAirPrepCmod(forms, capsStr, shk, null, true, o2, null, null)
+    val cmod = xaAirPrepCmodOpts(forms, capsStr, shk, null, true, o2, null, null, true)
     val topFn = xaAirPickTopFn(xaCmodXcmfuns(cmod), 0L)
     val lr = xaAirLLowerModCmodOpts(cmod, topFn, listOf("module", true, null))
     if (xaAirErrP(lr) != null) {
@@ -3693,7 +3693,7 @@ fun xaEmitAirText(forms: Any?, capsStr: Any?, shk: Any?, o2: Any?): Any? {
 // Compile forms through AIR-H, H-to-L lowering, optimization, and verification, printing textual AIR-L (`--emit-air-l`).
 // !caps: (!jit !io !try)
 fun xaEmitAirLText(forms: Any?, capsStr: Any?, shk: Any?, o2: Any?): Any? {
-    val cmod = xaAirPrepCmod(forms, capsStr, shk, null, true, o2, null, null)
+    val cmod = xaAirPrepCmodOpts(forms, capsStr, shk, null, true, o2, null, null, true)
     val topFn = xaAirPickTopFn(xaCmodXcmfuns(cmod), 0L)
     val lr = xaAirLLowerModCmodOpts(cmod, topFn, listOf("module", true, null))
     if (xaAirErrP(lr) != null) {

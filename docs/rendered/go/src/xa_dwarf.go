@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 190 fns, 0 structs | 7 effectful]
+// [Alien pure view (go) | 191 fns, 0 structs | 7 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -911,10 +911,27 @@ func xaDwStripLam(name any, i any, best any) any {
 	}
 }
 
+// Strip IPA fixnum/PTW twin suffixes (`__fx`, `__fx_<digits>`, `__pwf`) from `name`, leaving other names unchanged.
+func xaDwStripTwin(name any) any {
+	n := alLen(name)
+	fx_2 := stringFind(name, "__fx", 0)
+	if ((fx_2 > 0) &&
+		((alWrap((fx_2 + 4)) == n) ||
+			((alWrap((fx_2 + 5)) < n) &&
+				(alAt(name, alWrap((fx_2 + 4))) == 95) &&
+				alTruthy(xaDwDigits(name, alWrap((fx_2 + 5))))))) {
+		return alSub(name, 0, fx_2)
+	} else if ((n > 5) && alTruthy(stringEqAt(name, alWrap((n - 5)), "__pwf"))) {
+		return alSub(name, 0, alWrap((n - 5)))
+	} else {
+		return name
+	}
+}
+
 // Source owner of a user name for line lookup: a lifted lambda's owner (`xa-dw-strip-lam`), then for a trait
-// specialization (`<fn>__xat_<type>`, `<fn>__xat__chk`) its generic function; a `.lambda` inside a real name stays.
+// specialization (`<fn>__xat_<type>`, `<fn>__xat__chk`) or IPA twin (`__fx`, `__pwf`) its base function.
 func xaDwLineKey(name any) any {
-	base := xaDwStripLam(name, 0, -1)
+	base := xaDwStripTwin(xaDwStripLam(name, 0, -1))
 	x := stringFind(base, "__xat_", 0)
 	if (x > 0) {
 		return alSub(base, 0, x)

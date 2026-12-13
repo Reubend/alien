@@ -2158,7 +2158,13 @@ def xa_be_x64_emit_fn_body_sv_td(air_l_fn, ra_res, loc_map, vmap, fr, fn_lbl_map
         vmap,
         fr,
         al_bool((not al_eq(ir_rcs, ir_peep))),
-        al_bool((not al_eq(ir_clean0, ir_dead))),
+        (
+            al_bool((not al_truthy(xa_be_x64_fr_counted_p(fr)))) and
+            (
+                al_bool((not al_truthy(xa_be_x64_fr_frameless_p(fr)))) and
+                al_bool((not al_eq(ir_clean0, ir_dead)))
+            )
+        ),
         tail(fx_res)
     )
 

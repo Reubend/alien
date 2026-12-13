@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 203 fns, 0 structs | 3 effectful]
+# [Alien pure view (python) | 204 fns, 0 structs | 3 effectful]
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
     __slots__ = ("name",)
@@ -1421,15 +1421,19 @@ def xa_obj_wasm_pp_shake_dbg(fs, nimp, roots):
         kr = xa_obj_wasm_pp_hot_keep_dbg(sorted, remap, None, None, None)
         return [nth(0, kr), remap, nth(1, kr), nth(2, kr)]
 
-# Record per-user-function Wasm local map, local types, param types and `dbg-locals` on `mc` when `-g` is active.
+# Record per-user-function Wasm local map, local types, param types, `dbg-locals`, and `ipa-owner` on `mc` under `-g`.
 def xa_obj_wasm_rec_dbg_vmap(mc, rt_p, nm, fn, fx, pv):
     if (al_truthy(rt_p) or (xa_be_wasm_o(mc, "dbg") is None)):
         return mc
     else:
         vm0 = mc.get("dbg-vmaps")
-        dl = xa_air_v_get_attr(xa_air_fn_attrs(fn), "dbg-locals")
-        rec = [fx.get("loc"), fx.get("lvt"), pv, (tail(dl) if pairp(dl) else None)]
-        return map_put(mc, "dbg-vmaps", map_put((vm0 if mapp(vm0) else {}), str(nm), rec))
+        attrs = xa_air_fn_attrs(fn)
+        dl = xa_air_v_get_attr(attrs, "dbg-locals")
+        ioa = xa_air_v_get_attr(attrs, "ipa-owner")
+        __th_1 = (tail(ioa) if (pairp(ioa) and stringp(tail(ioa))) else None)
+        __th_2 = [fx.get("loc"), fx.get("lvt"), pv, (tail(dl) if pairp(dl) else None), __th_1]
+        __th_3 = map_put((vm0 if mapp(vm0) else {}), str(nm), __th_2)
+        return map_put(mc, "dbg-vmaps", __th_3)
 
 # Map final user function index -> t for original user range `[i, end)` through `remap`.
 # local
@@ -1450,9 +1454,9 @@ def xa_obj_wasm_dw_fl(nm, lmap):
     else:
         return h
 
-# Build DWARF subprogram records `(list name file line low sz stmts lmap luse)` for resolved user functions.
+# Build DWARF subprogram records `(list name file line low sz stmts lmap luse disp-name)` for resolved user functions.
 # local
-def xa_obj_wasm_dw_subs(spans, names, drows, lmaps, user_set, lmap, idx, acc):
+def xa_obj_wasm_dw_subs(spans, names, drows, lmaps, user_set, lmap, dbg_vmaps, idx, acc):
     if (spans is None):
         return reverse(acc)
     else:
@@ -1464,12 +1468,15 @@ def xa_obj_wasm_dw_subs(spans, names, drows, lmaps, user_set, lmap, idx, acc):
         lm_rec = (head(lmaps) if pairp(lmaps) else None)
         lm = (head(lm_rec) if pairp(lm_rec) else None)
         luse = (tail(lm_rec) if pairp(lm_rec) else None)
+        vmr = (dbg_vmaps.get(nm) if (stringp(nm) and mapp(dbg_vmaps)) else None)
+        own = (al_at(vmr, 4) if (vecp(vmr) and (al_len(vmr) > 4) and stringp(al_at(vmr, 4))) else None)
+        dnm = (own if stringp(own) else (xa_dw_strip_twin(nm) if stringp(nm) else nm))
         fl = (
-            xa_obj_wasm_dw_fl(nm, lmap)
-            if ((not (user_set.get(idx) is None)) and stringp(nm) and (sz > 0))
+            xa_obj_wasm_dw_fl(dnm, lmap)
+            if ((not (user_set.get(idx) is None)) and stringp(dnm) and (sz > 0))
             else None
         )
-        return xa_obj_wasm_dw_subs(tail(spans), (tail(names) if pairp(names) else None), (tail(drows) if pairp(drows) else None), (tail(lmaps) if pairp(lmaps) else None), user_set, lmap, al_wrap((idx + 1)), (acc if (fl is None) else cons([nm, head(fl), tail(fl), low, sz, stmts, lm, luse], acc)))
+        return xa_obj_wasm_dw_subs(tail(spans), (tail(names) if pairp(names) else None), (tail(drows) if pairp(drows) else None), (tail(lmaps) if pairp(lmaps) else None), user_set, lmap, dbg_vmaps, al_wrap((idx + 1)), (acc if (fl is None) else cons([nm, head(fl), tail(fl), low, sz, stmts, lm, luse, dnm], acc)))
 
 # Compute `(cons min-low max-end)` across subprogram records `subs`.
 # local
@@ -1957,6 +1964,25 @@ def xa_obj_wasm_dw_shadow_span(fin, f, l, same_fins, luse, stmts, sz):
                 else:
                     return None
 
+# Look up final Wasm local index for `dbg-locals` entry `d`, falling back to its slot-4 unboxed/alias SSA var.
+# local
+def xa_obj_wasm_dw_resolve_fin(d, vmap, lmap, np):
+    s0 = al_at(d, 2)
+    p0 = (vmap.get(s0) if mapp(vmap) else None)
+    f0 = (None if (not numberp(p0)) else (p0 if (p0 < np) else (lmap.get(p0) if mapp(lmap) else None)))
+    if (not (f0 is None)):
+        return cons(f0, s0)
+    elif (al_len(d) > 4):
+        s1 = al_at(d, 4)
+        p1 = (vmap.get(s1) if (stringp(s1) and mapp(vmap)) else None)
+        f1 = (None if (not numberp(p1)) else (p1 if (p1 < np) else (lmap.get(p1) if mapp(lmap) else None)))
+        if (f1 is None):
+            return None
+        else:
+            return cons(f1, s1)
+    else:
+        return None
+
 # Collect `var-name -> list-of-final-local-indices` across all live entries of `dlocs`.
 # local
 def xa_obj_wasm_dw_name_fins(dlocs, vmap, lmap, np, m):
@@ -1965,10 +1991,8 @@ def xa_obj_wasm_dw_name_fins(dlocs, vmap, lmap, np, m):
     else:
         d = head(dlocs)
         vnm = al_at(d, 0)
-        ssa = al_at(d, 2)
-        pre = (vmap.get(ssa) if mapp(vmap) else None)
-        fin = (None if (not numberp(pre)) else (pre if (pre < np) else (lmap.get(pre) if mapp(lmap) else None)))
-        return xa_obj_wasm_dw_name_fins(tail(dlocs), vmap, lmap, np, (m if (fin is None) else map_put(m, vnm, cons(fin, m.get(vnm)))))
+        rf = xa_obj_wasm_dw_resolve_fin(d, vmap, lmap, np)
+        return xa_obj_wasm_dw_name_fins(tail(dlocs), vmap, lmap, np, (m if (rf is None) else map_put(m, vnm, cons(head(rf), m.get(vnm)))))
 
 # Emit Wasm `DW_TAG_variable` DIEs (abbrev 6) for live `dbg-locals` entries `dlocs`, wrapping shadowed inner
 # bindings in exact PC-scoped `DW_TAG_lexical_block` DIEs (abbrev 13): `(bytes . st1)`.
@@ -1980,10 +2004,14 @@ def xa_obj_wasm_dw_var_dies(dlocs, vmap, lvt, lmap, luse, np, ty_map, stmts, low
         d = head(dlocs)
         vnm = al_at(d, 0)
         dsrc = al_at(d, 1)
-        ssa = al_at(d, 2)
-        vty = al_at(d, 3)
-        pre = (vmap.get(ssa) if mapp(vmap) else None)
-        fin = (None if (not numberp(pre)) else (pre if (pre < np) else (lmap.get(pre) if mapp(lmap) else None)))
+        rf = xa_obj_wasm_dw_resolve_fin(d, vmap, lmap, np)
+        fin = (None if (rf is None) else head(rf))
+        ssa = (al_at(d, 2) if (rf is None) else tail(rf))
+        vty = (
+            al_at(d, 5)
+            if ((not (rf is None)) and (not al_equal(ssa, al_at(d, 2))) and (al_len(d) > 5))
+            else al_at(d, 3)
+        )
         if (fin is None):
             return xa_obj_wasm_dw_var_dies(tail(dlocs), vmap, lvt, lmap, luse, np, ty_map, stmts, low, sz, name_fins, seen, st, acc)
         else:
@@ -2042,11 +2070,12 @@ def xa_obj_wasm_dw_sub_dies(subs, funs, ftypes, dbg_vmaps, inlm, ty_map, abs_map
         stmts = nth(5, s)
         lmap = nth(6, s)
         luse = nth(7, s)
-        sr = xa_dw_strtab_add(nm, st)
+        dnm = (nth(8, s) if stringp(nth(8, s)) else nm)
+        sr = xa_dw_strtab_add(dnm, st)
         vmr = (dbg_vmaps.get(nm) if mapp(dbg_vmaps) else None)
         pv = (al_at(vmr, 2) if vecp(vmr) else None)
         np = xa_list_len(pv)
-        pnames = (xa_dwl_params(xa_sb_get_val(nm, funs)) if ((not (funs is None)) and (np > 0)) else None)
+        pnames = (xa_dwl_params(xa_sb_get_val(dnm, funs)) if ((not (funs is None)) and (np > 0)) else None)
         pr = (
             cons("", tail(sr))
             if (pnames is None)
@@ -2204,7 +2233,7 @@ def xa_obj_wasm_dwarf_customs(funcs, all_names, dbg_rows, dbg_lmaps, nimp, u_sta
         kept = xa_be_wasm_keep_names(all_names, 0, remap, None)
         fnames = xa_be_wasm_drop_n(kept, nimp)
         uset = xa_obj_wasm_dw_user_set(u_start, u_end, remap, {})
-        subs = xa_obj_wasm_dw_subs(spans, fnames, dbg_rows, dbg_lmaps, uset, lmap, nimp, None)
+        subs = xa_obj_wasm_dw_subs(spans, fnames, dbg_rows, dbg_lmaps, uset, lmap, dbg_vmaps, nimp, None)
         bnds = (cons(0, 0) if (subs is None) else xa_obj_wasm_dw_bounds(subs, nth(3, head(subs)), 0))
         cu_lo = head(bnds)
         cu_sz = al_wrap((tail(bnds) - cu_lo))

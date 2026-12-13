@@ -2314,7 +2314,7 @@ func xaBeX64EmitFnBodySvTd(_ airLFn: Any?, _ raRes: Any?, _ locMap: Any?, _ vmap
         vmap,
         fr,
         !(irRcs == irPeep),
-        !(irClean0 == irDead),
+        (!(xaBeX64FrCountedP(fr) != nil) && !(xaBeX64FrFramelessP(fr) != nil) && !(irClean0 == irDead)),
         fxRes.1
     )
 }

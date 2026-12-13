@@ -3930,7 +3930,7 @@ xa_air_preintern_data_loop(Items, Mod) ->
 %% Compile forms through the AIR frontend, verify AIR-H, and print the textual AIR-H module (`--emit-air`).
 % !caps: (!jit !io !try)
 xa_emit_air_text(Forms, CapsStr, Shk, O2) ->
-    Cmod = xa_air_prep_cmod(Forms, CapsStr, Shk, nil, true, O2, nil, nil),
+    Cmod = xa_air_prep_cmod_opts(Forms, CapsStr, Shk, nil, true, O2, nil, nil, true),
     TopFn = xa_air_pick_top_fn(xa_cmod_xcmfuns(Cmod), 0),
     Lr = xa_air_l_lower_mod_cmod_opts(Cmod, TopFn, ["module", true, nil]),
     case al_truthy(xa_air_err_p(Lr)) of
@@ -3947,7 +3947,7 @@ xa_emit_air_text(Forms, CapsStr, Shk, O2) ->
 %% Compile forms through AIR-H, H-to-L lowering, optimization, and verification, printing textual AIR-L (`--emit-air-l`).
 % !caps: (!jit !io !try)
 xa_emit_air_l_text(Forms, CapsStr, Shk, O2) ->
-    Cmod = xa_air_prep_cmod(Forms, CapsStr, Shk, nil, true, O2, nil, nil),
+    Cmod = xa_air_prep_cmod_opts(Forms, CapsStr, Shk, nil, true, O2, nil, nil, true),
     TopFn = xa_air_pick_top_fn(xa_cmod_xcmfuns(Cmod), 0),
     Lr = xa_air_l_lower_mod_cmod_opts(Cmod, TopFn, ["module", true, nil]),
     case al_truthy(xa_air_err_p(Lr)) of

@@ -3961,7 +3961,10 @@ pub fn xa_air_opt_h_inline_fn(fn_: Val, cand_map: Val, fn_fix_m: Val) -> Val {
             } else {
                 xa_air_opt_apply_subst_blks(blks1, 0, blks1.len(), ret_subst, None)
             };
-            xa_air_opt_rebuild_fn(fn_, blks2)
+            xa_air_opt_rebuild_fn(
+                (if (ret_subst.len() == 0) { fn_ } else { xa_dws_h_subst_locals(fn_, ret_subst) }),
+                blks2
+            )
         }
     }
 }

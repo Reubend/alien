@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 101 fns, 0 structs | 2 effectful]
+// [Alien pure view (ts) | 125 fns, 0 structs | 2 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -1029,8 +1029,8 @@ export function xaDwsNofallIrP(ins: unknown, a64: unknown): unknown {
 }
 
 /**
- * Scan one AIR-L block's instructions for `f64` boxing (`l.store f64` + `l.tag 5`) and `i64` fixnum tagging
- * (`l.shl 3` + `l.fix.word`), recording `boxed-var -> (unboxed-var . type)` in `ubm`.
+ * Scan one AIR-L block's instructions for `f64` boxing (`l.store f64` + `l.tag 5`), `i64` fixnum tagging
+ * (`l.shl 3` + `l.fix.word`), and tagged-fixnum `l.fix.word` aliases, recording `boxed-var -> (var ty primary-p)` in `ubm`.
  */
 export function xaDwsUnboxScanInsts(insts: unknown, i: unknown, n: unknown, f64p: unknown, shl3: unknown, ubm: unknown): unknown {
   if ((i >= n)) {
@@ -1057,7 +1057,7 @@ export function xaDwsUnboxScanInsts(insts: unknown, i: unknown, n: unknown, f64p
       al_eq(xaAirVOpTag(nth(1n, args)), sym("imm-i")) &&
       (xaAirVOpArg1(nth(1n, args)) === 5n) &&
       f64p.has(xaAirVOpArg1(nth(0n, args))))) {
-      return xaDwsUnboxScanInsts(insts, al_wrap((i + 1n)), n, f64p, shl3, mapPut(ubm, d0, cons((f64p.get(xaAirVOpArg1(nth(0n, args))) ?? null), "f64")));
+      return xaDwsUnboxScanInsts(insts, al_wrap((i + 1n)), n, f64p, shl3, mapPut(ubm, d0, [(f64p.get(xaAirVOpArg1(nth(0n, args))) ?? null), "f64", true]));
     } else if ((al_equal(op, "l.shl") &&
       stringp(d0) &&
       (xaListLen(args) === 2n) &&
@@ -1068,16 +1068,20 @@ export function xaDwsUnboxScanInsts(insts: unknown, i: unknown, n: unknown, f64p
     } else if ((al_equal(op, "l.fix.word") &&
       stringp(d0) &&
       pairp(args) &&
-      al_eq(xaAirVOpTag(head(args)), sym("var")) &&
-      shl3.has(xaAirVOpArg1(head(args))))) {
-      return xaDwsUnboxScanInsts(insts, al_wrap((i + 1n)), n, f64p, shl3, mapPut(ubm, d0, cons((shl3.get(xaAirVOpArg1(head(args))) ?? null), "i64")));
+      al_eq(xaAirVOpTag(head(args)), sym("var")))) {
+      const srcv = xaAirVOpArg1(head(args));
+      return xaDwsUnboxScanInsts(insts, al_wrap((i + 1n)), n, f64p, shl3, (
+        shl3.has(srcv)
+          ? mapPut(ubm, d0, [(shl3.get(srcv) ?? null), "i64", true])
+          : mapPut(ubm, d0, [srcv, "val", null])
+      ));
     } else {
       return xaDwsUnboxScanInsts(insts, al_wrap((i + 1n)), n, f64p, shl3, ubm);
     }
   }
 }
 
-/** Scan all blocks of AIR-L function `fn` to recover unboxed `f64`/`i64` SSA variables for boxed `val` locals. */
+/** Scan all blocks of AIR-L function `fn` to recover unboxed `f64`/`i64` and tagged-fixnum SSA vars for boxed `val` locals. */
 export function xaDwsUnboxScanBlks(blocks: unknown, b: unknown, nb: unknown, f64p: unknown, shl3: unknown, ubm: unknown): unknown {
   if ((b >= nb)) {
     return ubm;
@@ -1088,10 +1092,139 @@ export function xaDwsUnboxScanBlks(blocks: unknown, b: unknown, nb: unknown, f64
   }
 }
 
-/** Build `boxed-vname -> (unboxed-vname . ty)` map for an AIR-L function. */
+/** Build `boxed-vname -> (unboxed-vname ty primary-p)` map for an AIR-L function. */
 export function xaDwsUnboxScan(airLFn: unknown): unknown {
   const blocks = xaAirFnBlocks(airLFn);
   return xaDwsUnboxScanBlks(blocks, 0n, xaAirVNblks(blocks), new Map(), new Map(), new Map());
+}
+
+/** Remap `"dbg-locals"` entries with pre-DCE `ubm` so dead `l.tag`/`l.fix.word` boxing never drops `-g` local bindings. */
+export function xaDwsAirlRemapLocs(locs: unknown, ubm: unknown, acc: unknown, chg: unknown): unknown {
+  if ((locs === null)) {
+    return cons(reverse(acc), chg);
+  } else {
+    const it = head(locs);
+    const v = al_at(it, 2n);
+    const hit = (ubm.get(v) ?? null);
+    if ((pairp(hit) && stringp(head(hit)) && (!(al_equal(head(hit), v))))) {
+      const u = head(hit);
+      const uty = head(tail(hit));
+      const pri = nth(2n, hit);
+      const nit = (al_truthy(pri) ? [al_at(it, 0n), al_at(it, 1n), u, uty, v, al_at(it, 3n)] : ((al_len(it) > 4n) ? it : [al_at(it, 0n), al_at(it, 1n), v, al_at(it, 3n), u, uty]));
+      return xaDwsAirlRemapLocs(tail(locs), ubm, cons(nit, acc), (al_truthy(chg) ? chg : al_bool((!(al_eq(nit, it))))));
+    } else {
+      return xaDwsAirlRemapLocs(tail(locs), ubm, cons(it, acc), chg);
+    }
+  }
+}
+
+/** Follow `ret-subst` (`vname -> (var next)`) up to `lim` hops to find the surviving SSA variable name. */
+export function xaDwsHSubstOne(v: unknown, retSubst: unknown, lim: unknown): unknown {
+  if (((lim <= 0n) || (!stringp(v)))) {
+    return v;
+  } else {
+    const hit = (retSubst.get(v) ?? null);
+    if ((pairp(hit) &&
+      al_eq(head(hit), sym("var")) &&
+      stringp(head(tail(hit))) &&
+      (!(al_equal(head(tail(hit)), v))))) {
+      return xaDwsHSubstOne(head(tail(hit)), retSubst, al_wrap((lim - 1n)));
+    } else {
+      return v;
+    }
+  }
+}
+
+/** Remap `"dbg-locals"` SSA names through AIR-H inliner `ret-subst`: `(new-locs . chg-p)`. */
+export function xaDwsHSubstLocs(locs: unknown, retSubst: unknown, acc: unknown, chg: unknown): unknown {
+  if ((locs === null)) {
+    return cons(reverse(acc), chg);
+  } else {
+    const it = head(locs);
+    const v = al_at(it, 2n);
+    const nv = xaDwsHSubstOne(v, retSubst, 8n);
+    if (al_equal(nv, v)) {
+      return xaDwsHSubstLocs(tail(locs), retSubst, cons(it, acc), chg);
+    } else {
+      return xaDwsHSubstLocs(tail(locs), retSubst, cons([al_at(it, 0n), al_at(it, 1n), nv, al_at(it, 3n)], acc), true);
+    }
+  }
+}
+
+/** Preserve `-g` `"dbg-locals"` bindings across AIR-H single-block inlining `ret-subst` (O(1) no-op without `-g`). */
+export function xaDwsHSubstLocals(fn: unknown, retSubst: unknown): unknown {
+  const attrs = xaAirFnAttrs(fn);
+  const dl = (
+    ((attrs === null) || (!mapp(retSubst)) || (al_len(retSubst) === 0n))
+      ? null
+      : xaAirVGetAttr(attrs, "dbg-locals")
+  );
+  if (((dl === null) || (!pairp(tail(dl))))) {
+    return fn;
+  } else {
+    const r = xaDwsHSubstLocs(tail(dl), retSubst, null, null);
+    if ((!al_truthy(tail(r)))) {
+      return fn;
+    } else {
+      return xaAirMkFn(
+        xaAirFnName(fn),
+        xaAirFnParams(fn),
+        xaAirFnRets(fn),
+        xaAirFnEffects(fn),
+        xaAirFnCaps(fn),
+        xaAirFnBlocks(fn),
+        xaAirFnValtbl(fn),
+        xaAirFnValord(fn),
+        xaAirFnBlkidx(fn),
+        xaDwsAirlSetLocs(attrs, head(r), null)
+      );
+    }
+  }
+}
+
+/** Replace the `"dbg-locals"` attribute in `attrs` with `nlocs`. */
+export function xaDwsAirlSetLocs(attrs: unknown, nlocs: unknown, acc: unknown): unknown {
+  if ((attrs === null)) {
+    return reverse(acc);
+  } else {
+    const a = head(attrs);
+    if ((pairp(a) && al_equal(head(a), "dbg-locals"))) {
+      return xaDwsAirlSetLocs(tail(attrs), nlocs, cons(["dbg-locals", nlocs], acc));
+    } else {
+      return xaDwsAirlSetLocs(tail(attrs), nlocs, cons(a, acc));
+    }
+  }
+}
+
+/**
+ * Preserve `-g` `"dbg-locals"` bindings across AIR-L DCE by recording unboxed `f64`/`i64` and tagged-fixnum aliases
+ * before dead `l.tag`/`l.fix.word` instructions are removed; O(1) no-op when `-g` is off.
+ */
+export function xaDwsAirlUnboxLocals(fn: unknown): unknown {
+  const attrs = xaAirFnAttrs(fn);
+  const dl = ((attrs === null) ? null : xaAirVGetAttr(attrs, "dbg-locals"));
+  if (((dl === null) || (!pairp(tail(dl))))) {
+    return fn;
+  } else {
+    const ubm = xaDwsUnboxScan(fn);
+    const r = ((al_len(ubm) === 0n) ? cons(null, null) : xaDwsAirlRemapLocs(tail(dl), ubm, null, null));
+    if ((!al_truthy(tail(r)))) {
+      return fn;
+    } else {
+      return xaAirMkFn(
+        xaAirFnName(fn),
+        xaAirFnParams(fn),
+        xaAirFnRets(fn),
+        xaAirFnEffects(fn),
+        xaAirFnCaps(fn),
+        xaAirFnBlocks(fn),
+        xaAirFnValtbl(fn),
+        xaAirFnValord(fn),
+        xaAirFnBlkidx(fn),
+        xaDwsAirlSetLocs(attrs, head(r), null)
+      );
+    }
+  }
 }
 
 /** True when AIR type string `ty` is a supported DWARF base type (`val`, `i64`, `f64`, `b1`). */
@@ -1145,6 +1278,26 @@ export function xaDwsResolveOneXloc(vname: unknown, vty: unknown, locMap: unknow
   }
 }
 
+/** Pick primary and fallback `(var . ty)` pair for one `"dbg-locals"` item using `ubm` and any pre-DCE slot 4/5 fallback. */
+export function xaDwsLocalCands(it: unknown, v0: unknown, vty0: unknown, ubm: unknown): unknown {
+  const uh = (mapp(ubm) ? (ubm.get(v0) ?? null) : null);
+  const priU = (pairp(uh) ? (al_truthy(nth(2n, uh)) ? al_bool((!(al_equal(head(uh), v0)))) : null) : null);
+  const fbU = (pairp(uh) && (al_bool((!(al_truthy(nth(2n, uh))))) && al_bool((!(al_equal(head(uh), v0))))));
+  const hasS4 = (
+    al_bool((al_len(it) > 5n)) &&
+    (stringp(al_at(it, 4n)) && al_bool((!(al_equal(al_at(it, 4n), v0)))))
+  );
+  if (al_truthy(priU)) {
+    return [head(uh), head(tail(uh)), v0, vty0];
+  } else if (al_truthy(fbU)) {
+    return [v0, vty0, head(uh), head(tail(uh))];
+  } else if (al_truthy(hasS4)) {
+    return [v0, vty0, al_at(it, 4n), xaDwsDwarfType(al_at(it, 5n))];
+  } else {
+    return [v0, vty0, null, null];
+  }
+}
+
 /**
  * Resolve a function's recorded `"dbg-locals"` against RA `loc-map`, `vmap`, and frame `fr`.
  * Returns `(resolved-list . vname->idxs-map)` where each resolved entry is `#(idx nm file line vty xloc ssa-var fb)`.
@@ -1161,24 +1314,24 @@ export function xaDwsResolveLocals(locs: unknown, locMap: unknown, vmap: unknown
     const v0 = al_at(it, 2n);
     const vty00 = (mapp(valtbl) ? xaAirVValType(v0, valtbl) : al_at(it, 3n));
     const vty0 = xaDwsDwarfType((stringp(vty00) ? vty00 : al_at(it, 3n)));
-    const xloc0 = xaDwsResolveOneXloc(v0, vty0, locMap, vmap, fr, a64, skipCsP, skipRawP);
-    const uh = (mapp(ubm) ? (ubm.get(v0) ?? null) : null);
-    const xlocU = (
-      (pairp(uh) && (!(al_equal(head(uh), v0))))
-        ? xaDwsResolveOneXloc(head(uh), tail(uh), locMap, vmap, fr, a64, skipCsP, skipRawP)
-        : null
-    );
-    if ((!(xlocU === null))) {
-      const hasFb = al_bool((!(xloc0 === null)));
+    const cs = xaDwsLocalCands(it, v0, vty0, ubm);
+    const vp = nth(0n, cs);
+    const tp = nth(1n, cs);
+    const vf = nth(2n, cs);
+    const tf = nth(3n, cs);
+    const xp = xaDwsResolveOneXloc(vp, tp, locMap, vmap, fr, a64, skipCsP, skipRawP);
+    const xf = (stringp(vf) ? xaDwsResolveOneXloc(vf, tf, locMap, vmap, fr, a64, skipCsP, skipRawP) : null);
+    if ((!(xp === null))) {
+      const hasFb = al_bool((!(xf === null)));
       const fbIdx = al_wrap((idx + 1n));
-      const fb = (al_truthy(hasFb) ? [fbIdx, nm, fi, ln, vty0, xloc0, v0, null] : null);
-      const rec = [idx, nm, fi, ln, tail(uh), xlocU, head(uh), fb];
-      const vm1 = mapPut(vm, head(uh), cons(idx, (vm.get(head(uh)) ?? null)));
-      const vm2 = (al_truthy(hasFb) ? mapPut(vm1, v0, cons(fbIdx, (vm1.get(v0) ?? null))) : vm1);
+      const fb = (al_truthy(hasFb) ? [fbIdx, nm, fi, ln, tf, xf, vf, null] : null);
+      const rec = [idx, nm, fi, ln, tp, xp, vp, fb];
+      const vm1 = mapPut(vm, vp, cons(idx, (vm.get(vp) ?? null)));
+      const vm2 = (al_truthy(hasFb) ? mapPut(vm1, vf, cons(fbIdx, (vm1.get(vf) ?? null))) : vm1);
       return xaDwsResolveLocals(tail(locs), locMap, vmap, fr, valtbl, ubm, a64, skipCsP, skipRawP, (al_truthy(hasFb) ? al_wrap((idx + 2n)) : al_wrap((idx + 1n))), cons(rec, acc), vm2);
-    } else if ((!(xloc0 === null))) {
-      const rec = [idx, nm, fi, ln, vty0, xloc0, v0, null];
-      return xaDwsResolveLocals(tail(locs), locMap, vmap, fr, valtbl, ubm, a64, skipCsP, skipRawP, al_wrap((idx + 1n)), cons(rec, acc), mapPut(vm, v0, cons(idx, (vm.get(v0) ?? null))));
+    } else if ((!(xf === null))) {
+      const rec = [idx, nm, fi, ln, tf, xf, vf, null];
+      return xaDwsResolveLocals(tail(locs), locMap, vmap, fr, valtbl, ubm, a64, skipCsP, skipRawP, al_wrap((idx + 1n)), cons(rec, acc), mapPut(vm, vf, cons(idx, (vm.get(vf) ?? null))));
     } else {
       return xaDwsResolveLocals(tail(locs), locMap, vmap, fr, valtbl, ubm, a64, skipCsP, skipRawP, idx, acc, vm);
     }
@@ -1195,14 +1348,14 @@ export function xaDwsMarkDefs(dnames: unknown, vm: unknown, seq: unknown, lastDe
   }
 }
 
-/** Match every instruction in `xs` against `dm`, producing `(matched-list . last-def-map)` in program order. */
-export function xaDwsMatchIr(xs: unknown, dm: unknown, vm: unknown, a64: unknown, seq: unknown, acc: unknown, lastDef: unknown): unknown {
+/** Match every instruction in `xs` against `dm`, producing `(list matched-list last-def-map rem-dm)` in program order. */
+export function xaDwsMatchIrEx(xs: unknown, dm: unknown, vm: unknown, a64: unknown, seq: unknown, acc: unknown, lastDef: unknown): unknown {
   if ((xs === null)) {
-    return cons(reverse(acc), lastDef);
+    return [reverse(acc), lastDef, dm];
   } else {
     const ins = head(xs);
     if (al_truthy((al_truthy(a64) ? xaDwsA64NonInsP(ins) : (al_bool((!pairp(ins))) || al_eq(head(ins), 0n))))) {
-      return xaDwsMatchIr(tail(xs), dm, vm, a64, al_wrap((seq + 1n)), cons(cons(ins, null), acc), lastDef);
+      return xaDwsMatchIrEx(tail(xs), dm, vm, a64, al_wrap((seq + 1n)), cons(cons(ins, null), acc), lastDef);
     } else {
       const hit = xaDwsTakeEq((dm.get(ins) ?? null), ins, null);
       const info = ((hit === null) ? null : head(hit));
@@ -1215,9 +1368,352 @@ export function xaDwsMatchIr(xs: unknown, dm: unknown, vm: unknown, a64: unknown
           ? xaDwsMarkDefs(tail(info), vm, seq, lastDef)
           : lastDef
       );
-      return xaDwsMatchIr(tail(xs), dm1, vm, a64, al_wrap((seq + 1n)), cons(cons(ins, info), acc), ld1);
+      return xaDwsMatchIrEx(tail(xs), dm1, vm, a64, al_wrap((seq + 1n)), cons(cons(ins, info), acc), ld1);
     }
   }
+}
+
+/** Match every instruction in `xs` against `dm`, producing `(matched-list . last-def-map)` in program order. */
+export function xaDwsMatchIr(xs: unknown, dm: unknown, vm: unknown, a64: unknown, seq: unknown, acc: unknown, lastDef: unknown): unknown {
+  const r = xaDwsMatchIrEx(xs, dm, vm, a64, seq, acc, lastDef);
+  return cons(nth(0n, r), nth(1n, r));
+}
+
+/** Return destination register key `(kind . reg)` (`'gpr` or `'fpr`) of an AArch64 IR instruction, or nil. */
+export function xaDwsA64DstReg(ins: unknown): unknown {
+  if (((!pairp(ins)) || (!pairp(tail(ins))) || (!(numberp(nth(1n, ins)))))) {
+    return null;
+  } else {
+    const op = head(ins);
+    const rd = nth(1n, ins);
+    if ((al_eq(op, sym("ldur-d")) ||
+      al_eq(op, sym("ldr-d")) ||
+      al_eq(op, sym("ldr-d-rx")) ||
+      al_eq(op, sym("ldr-d-sx")) ||
+      al_eq(op, sym("fmov-dd")) ||
+      al_eq(op, sym("fmov-dx")) ||
+      al_eq(op, sym("fadd-d")) ||
+      al_eq(op, sym("fsub-d")) ||
+      al_eq(op, sym("fmul-d")) ||
+      al_eq(op, sym("fdiv-d")) ||
+      al_eq(op, sym("fsqrt-d")) ||
+      al_eq(op, sym("fneg-d")) ||
+      al_eq(op, sym("fabs-d")) ||
+      al_eq(op, sym("fmadd-d")) ||
+      al_eq(op, sym("fmsub-d")) ||
+      al_eq(op, sym("scvtf-dx")) ||
+      al_eq(op, sym("fcsel-d")) ||
+      al_eq(op, sym("fcvt-ds")))) {
+      return cons(sym("fpr"), rd);
+    } else if ((al_eq(op, sym("add-r")) ||
+      al_eq(op, sym("sub-r")) ||
+      al_eq(op, sym("and-r")) ||
+      al_eq(op, sym("orr-r")) ||
+      al_eq(op, sym("eor-r")) ||
+      al_eq(op, sym("add-i")) ||
+      al_eq(op, sym("sub-i")) ||
+      al_eq(op, sym("mov-rr")) ||
+      al_eq(op, sym("movz")) ||
+      al_eq(op, sym("movn")) ||
+      al_eq(op, sym("mul")) ||
+      al_eq(op, sym("madd")) ||
+      al_eq(op, sym("msub")) ||
+      al_eq(op, sym("ubfm")) ||
+      al_eq(op, sym("sbfm")) ||
+      al_eq(op, sym("ldur-x")) ||
+      al_eq(op, sym("ldr-x")) ||
+      al_eq(op, sym("ldursw")) ||
+      al_eq(op, sym("ldrsw-rx")) ||
+      al_eq(op, sym("ldr-rx")) ||
+      al_eq(op, sym("add-r-lsl")) ||
+      al_eq(op, sym("add-r-lsr")) ||
+      al_eq(op, sym("add-r-asr")) ||
+      al_eq(op, sym("sub-r-lsl")) ||
+      al_eq(op, sym("sub-r-lsr")) ||
+      al_eq(op, sym("sub-r-asr")) ||
+      al_eq(op, sym("and-r-lsl")) ||
+      al_eq(op, sym("and-r-lsr")) ||
+      al_eq(op, sym("and-r-asr")) ||
+      al_eq(op, sym("orr-r-lsl")) ||
+      al_eq(op, sym("orr-r-lsr")) ||
+      al_eq(op, sym("orr-r-asr")) ||
+      al_eq(op, sym("eor-r-lsl")) ||
+      al_eq(op, sym("eor-r-lsr")) ||
+      al_eq(op, sym("eor-r-asr")))) {
+      return cons(sym("gpr"), rd);
+    } else {
+      return null;
+    }
+  }
+}
+
+/** Return destination location key `(kind . loc)` (`'mem`, `'gpr`, or `'xmm`) of an x86-64 IR instruction, or nil. */
+export function xaDwsX64DstLoc(ins: unknown): unknown {
+  if (((!pairp(ins)) || (!numberp(head(ins))) || (!pairp(tail(ins))))) {
+    return null;
+  } else {
+    const op = head(ins);
+    const a1 = nth(1n, ins);
+    if ((((op === 3n) || (op === 96n) || (op === 115n) || (op === 136n) || (op === 142n)) &&
+      numberp(a1) &&
+      (a1 === 5n) &&
+      pairp(tail(tail(ins))) &&
+      numberp(nth(2n, ins)))) {
+      return cons(sym("mem"), nth(2n, ins));
+    } else if (((op === 76n) && pairp(tail(tail(ins))) && numberp(nth(2n, ins)))) {
+      return cons(sym("gpr"), nth(2n, ins));
+    } else if ((!numberp(a1))) {
+      return null;
+    } else if (((op === 79n) ||
+      (op === 86n) ||
+      (op === 87n) ||
+      (op === 88n) ||
+      (op === 89n) ||
+      (op === 90n) ||
+      (op === 92n) ||
+      (op === 94n) ||
+      (op === 95n) ||
+      (op === 114n) ||
+      (op === 116n) ||
+      (op === 117n) ||
+      (op === 118n) ||
+      (op === 119n) ||
+      (op === 152n) ||
+      (op === 161n) ||
+      (op === 168n) ||
+      (op === 184n) ||
+      (op === 185n) ||
+      (op === 215n))) {
+      return cons(sym("xmm"), a1);
+    } else if (((op === 1n) ||
+      (op === 2n) ||
+      (op === 4n) ||
+      (op === 11n) ||
+      (op === 12n) ||
+      (op === 14n) ||
+      (op === 15n) ||
+      (op === 16n) ||
+      (op === 23n) ||
+      (op === 24n) ||
+      (op === 25n) ||
+      (op === 26n) ||
+      (op === 27n) ||
+      (op === 31n) ||
+      (op === 32n) ||
+      (op === 33n) ||
+      (op === 34n) ||
+      (op === 35n) ||
+      (op === 36n) ||
+      (op === 37n) ||
+      (op === 38n) ||
+      (op === 56n) ||
+      (op === 61n) ||
+      (op === 62n) ||
+      (op === 77n) ||
+      (op === 80n) ||
+      (op === 93n) ||
+      (op === 120n) ||
+      (op === 135n) ||
+      (op === 141n) ||
+      (op === 145n) ||
+      (op === 148n))) {
+      return cons(sym("gpr"), a1);
+    } else {
+      return null;
+    }
+  }
+}
+
+/** Return target-appropriate destination location key for `ins` (`a64` selects AArch64 vs x86-64). */
+export function xaDwsDstKey(ins: unknown, a64: unknown): unknown {
+  if (al_truthy(a64)) {
+    return xaDwsA64DstReg(ins);
+  } else {
+    return xaDwsX64DstLoc(ins);
+  }
+}
+
+/**
+ * Build `vname -> xloc` map from resolved local records `rlocs` (including slot-7 fallbacks) so fused-def recovery
+ * only matches instructions writing a variable's actual resolved home (`(mem . off)` / `(gpr . r)` / `(fpr|xmm . r)`).
+ */
+export function xaDwsVlocMap(rlocs: unknown, m: unknown): unknown {
+  if ((rlocs === null)) {
+    return m;
+  } else {
+    const rec = head(rlocs);
+    const m1 = mapPut(m, al_at(rec, 6n), al_at(rec, 5n));
+    const fb = ((al_len(rec) > 7n) ? al_at(rec, 7n) : null);
+    const m2 = (vecp(fb) ? mapPut(m1, al_at(fb, 6n), al_at(fb, 5n)) : m1);
+    return xaDwsVlocMap(tail(rlocs), m2);
+  }
+}
+
+/** Collect missing `(src . vname)` pairs from `dnames` (in `vm`, absent from `last-def`, matching `rk`) onto `acc`. */
+export function xaDwsA64MissDnames(dnames: unknown, src: unknown, vm: unknown, lastDef: unknown, vlocM: unknown, rk: unknown, acc: unknown): unknown {
+  if ((dnames === null)) {
+    return acc;
+  } else {
+    const v = head(dnames);
+    return xaDwsA64MissDnames(tail(dnames), src, vm, lastDef, vlocM, rk, (
+      (vm.has(v) && (!lastDef.has(v)) && ((vlocM === null) || al_equal((vlocM.get(v) ?? null), rk)))
+        ? cons(cons(src, v), acc)
+        : acc
+    ));
+  }
+}
+
+/** Collect missing `(src . vname)` entries from remaining unmatched `dm` bucket `es` onto `acc`. */
+export function xaDwsA64RemBucket(es: unknown, vm: unknown, lastDef: unknown, vlocM: unknown, rk: unknown, acc: unknown): unknown {
+  if ((es === null)) {
+    return acc;
+  } else {
+    const info = tail(head(es));
+    const src = (pairp(info) ? head(info) : null);
+    const ms = (
+      (pairp(info) && pairp(tail(info)))
+        ? xaDwsA64MissDnames(tail(info), src, vm, lastDef, vlocM, rk, null)
+        : null
+    );
+    return xaDwsA64RemBucket(tail(es), vm, lastDef, vlocM, rk, append(ms, acc));
+  }
+}
+
+/** Index remaining unmatched defining instructions in `rem-dm` by destination key `(kind . loc)`. */
+export function xaDwsA64RemByReg(ks: unknown, remDm: unknown, vm: unknown, lastDef: unknown, vlocM: unknown, a64: unknown, m: unknown): unknown {
+  if ((ks === null)) {
+    return m;
+  } else {
+    const ins = head(ks);
+    const es = (remDm.get(ins) ?? null);
+    const rk = (pairp(es) ? xaDwsDstKey(ins, a64) : null);
+    if ((!(rk === null))) {
+      const ms = xaDwsA64RemBucket(es, vm, lastDef, vlocM, rk, null);
+      return xaDwsA64RemByReg(tail(ks), remDm, vm, lastDef, vlocM, a64, ((ms === null) ? m : mapPut(m, rk, append(ms, (m.get(rk) ?? null)))));
+    } else {
+      return xaDwsA64RemByReg(tail(ks), remDm, vm, lastDef, vlocM, a64, m);
+    }
+  }
+}
+
+/** Collect variable names from `(src . vname)` list `ms` whose `src` falls in same file and `[lo-ln, hi-ln]` inclusive. */
+export function xaDwsA64PickInSpan(ms: unknown, curSrc: unknown, nextSrc: unknown, acc: unknown): unknown {
+  if (((ms === null) || (curSrc === null) || (nextSrc === null))) {
+    return acc;
+  } else {
+    const it = head(ms);
+    const s = head(it);
+    const cf = xaDwsSrcFile(curSrc);
+    const nf = xaDwsSrcFile(nextSrc);
+    const cl = xaDwsSrcLine(curSrc);
+    const nl = xaDwsSrcLine(nextSrc);
+    const ok = (
+      al_bool((!(s === null))) &&
+      (
+        al_bool((cf === nf)) &&
+        (
+          al_bool((xaDwsSrcFile(s) === cf)) &&
+          (al_bool((cl <= nl)) && (al_bool((xaDwsSrcLine(s) >= cl)) && al_bool((xaDwsSrcLine(s) <= nl))))
+        )
+      )
+    );
+    return xaDwsA64PickInSpan(tail(ms), curSrc, nextSrc, (al_truthy(ok) ? cons(tail(it), acc) : acc));
+  }
+}
+
+/**
+ * Pick a unique matching variable from `(src . vname)` candidates `ms` using surrounding source locations `cur-src`
+ * and `next-src`, preferring an exact file+line match, else a unique candidate within `[cur-line, next-line]`.
+ */
+export function xaDwsA64PickMiss(ms: unknown, curSrc: unknown, nextSrc: unknown): unknown {
+  if ((ms === null)) {
+    return null;
+  } else if ((tail(ms) === null)) {
+    return tail(head(ms));
+  } else {
+    const h1 = xaDwsA64PickBySrc(ms, curSrc, null);
+    if ((pairp(h1) && (tail(h1) === null))) {
+      return head(h1);
+    } else {
+      const h2 = xaDwsA64PickBySrc(ms, nextSrc, null);
+      if ((pairp(h2) && (tail(h2) === null))) {
+        return head(h2);
+      } else {
+        const h3 = xaDwsA64PickInSpan(ms, curSrc, nextSrc, null);
+        if ((pairp(h3) && (tail(h3) === null))) {
+          return head(h3);
+        } else {
+          return null;
+        }
+      }
+    }
+  }
+}
+
+/** Collect variable names from `(src . vname)` list `ms` whose `src` matches `want` (same file and line). */
+export function xaDwsA64PickBySrc(ms: unknown, want: unknown, acc: unknown): unknown {
+  if (((ms === null) || (want === null))) {
+    return acc;
+  } else {
+    const it = head(ms);
+    const s = head(it);
+    const ok = (
+      al_bool((!(s === null))) &&
+      (
+        al_bool((xaDwsSrcFile(s) === xaDwsSrcFile(want))) &&
+        al_bool((xaDwsSrcLine(s) === xaDwsSrcLine(want)))
+      )
+    );
+    return xaDwsA64PickBySrc(tail(ms), want, (al_truthy(ok) ? cons(tail(it), acc) : acc));
+  }
+}
+
+/** Nearest non-nil statement `src` within the next `k` matched pairs. */
+export function xaDwsA64NextSrc(pairs: unknown, k: unknown): unknown {
+  if (((pairs === null) || (k <= 0n))) {
+    return null;
+  } else if ((pairp(tail(head(pairs))) && (!(head(tail(head(pairs))) === null)))) {
+    return head(tail(head(pairs)));
+  } else {
+    return xaDwsA64NextSrc(tail(pairs), al_wrap((k - 1n)));
+  }
+}
+
+/** Walk matched `(ins . info)` pairs to recover `last-def` entries for peephole-rewritten/fused defining ops. */
+export function xaDwsA64FusedWalk(pairs: unknown, byReg: unknown, curSrc: unknown, seq: unknown, a64: unknown, lastDef: unknown): unknown {
+  if ((pairs === null)) {
+    return lastDef;
+  } else {
+    const p = head(pairs);
+    const ins = head(p);
+    const info = tail(p);
+    const cur1 = ((pairp(info) && (!(head(info) === null))) ? head(info) : curSrc);
+    const rk = ((info === null) ? xaDwsDstKey(ins, a64) : null);
+    const ms = ((rk === null) ? null : (byReg.get(rk) ?? null));
+    const v = ((ms === null) ? null : xaDwsA64PickMiss(ms, cur1, xaDwsA64NextSrc(tail(pairs), 4n)));
+    const ld1 = (stringp(v) ? mapPut(lastDef, v, seq) : lastDef);
+    return xaDwsA64FusedWalk(tail(pairs), byReg, cur1, al_wrap((seq + 1n)), a64, ld1);
+  }
+}
+
+/** Recover `last-def` positions for locals whose defining instruction was copy-forwarded or fused by peephole. */
+export function xaDwsRecoverFused(pairs: unknown, remDm: unknown, vm: unknown, lastDef: unknown, rlocs: unknown, a64: unknown): unknown {
+  if (((vm === null) || (!mapp(remDm)) || (al_len(remDm) === 0n))) {
+    return lastDef;
+  } else {
+    const vlocM = ((rlocs === null) ? null : xaDwsVlocMap(rlocs, new Map()));
+    const byReg = xaDwsA64RemByReg(mapKeys(remDm), remDm, vm, lastDef, vlocM, a64, new Map());
+    if ((al_len(byReg) === 0n)) {
+      return lastDef;
+    } else {
+      return xaDwsA64FusedWalk(pairs, byReg, null, 0n, a64, lastDef);
+    }
+  }
+}
+
+/** Recover `last-def` positions for AArch64 locals whose defining instruction was copy-forwarded or fused by peephole. */
+export function xaDwsA64RecoverFused(pairs: unknown, remDm: unknown, vm: unknown, lastDef: unknown): unknown {
+  return xaDwsRecoverFused(pairs, remDm, vm, lastDef, null, true);
 }
 
 /** Build `seq -> (list of var-idxs)` map from `last-def` (`vname -> seq`) and `vm` (`vname -> idxs`). */
@@ -1342,10 +1838,11 @@ export function xaDwsX64FinishFn(ir: unknown, dm: unknown, fnLbl: unknown, airLF
     );
     const rlocs = head(lr);
     const vm = tail(lr);
-    const mr = xaDwsMatchIr(tail(ir), dm, vm, null, 0n, null, new Map());
-    const svM = ((vm === null) ? null : xaDwsSeqVars(mapKeys(vm), vm, tail(mr), new Map()));
+    const mr = xaDwsMatchIrEx(tail(ir), dm, vm, null, 0n, null, new Map());
+    const ld = xaDwsRecoverFused(nth(0n, mr), nth(2n, mr), vm, nth(1n, mr), rlocs, null);
+    const svM = ((vm === null) ? null : xaDwsSeqVars(mapKeys(vm), vm, ld, new Map()));
     const inl0 = ((al_len(d) > 3n) ? al_at(d, 3n) : [1n, new Map(), new Map()]);
-    const er = xaDwsEmitLabels(head(mr), fl, null, 0n, 0n, svM, inl0, null, null, null);
+    const er = xaDwsEmitLabels(nth(0n, mr), fl, null, 0n, 0n, svM, inl0, null, null, null);
     const flm0 = ((al_len(d) > 4n) ? al_at(d, 4n) : new Map());
     const flm1 = ((rlocs === null) ? flm0 : mapPut(flm0, fl, rlocs));
     const cmod1 = xaCmodUpd(cmod, _dbg, [al_at(d, 0n), al_at(d, 1n), null, tail(er), flm1]);
@@ -1371,10 +1868,11 @@ export function xaDwsA64FinishFn(ir: unknown, dmCmod: unknown, fnLbl: unknown, a
     );
     const rlocs = head(lr);
     const vm = tail(lr);
-    const mr = xaDwsMatchIr(tail(ir), dm, vm, true, 0n, null, new Map());
-    const svM = ((vm === null) ? null : xaDwsSeqVars(mapKeys(vm), vm, tail(mr), new Map()));
+    const mr = xaDwsMatchIrEx(tail(ir), dm, vm, true, 0n, null, new Map());
+    const ld = xaDwsRecoverFused(nth(0n, mr), nth(2n, mr), vm, nth(1n, mr), rlocs, true);
+    const svM = ((vm === null) ? null : xaDwsSeqVars(mapKeys(vm), vm, ld, new Map()));
     const inl0 = ((al_len(d) > 3n) ? al_at(d, 3n) : [1n, new Map(), new Map()]);
-    const er = xaDwsEmitLabels(head(mr), fl, null, 0n, 0n, svM, inl0, true, null, null);
+    const er = xaDwsEmitLabels(nth(0n, mr), fl, null, 0n, 0n, svM, inl0, true, null, null);
     const flm0 = ((al_len(d) > 4n) ? al_at(d, 4n) : new Map());
     const flm1 = ((rlocs === null) ? flm0 : mapPut(flm0, fl, rlocs));
     const cmod1 = xaCmodUpd(cmod, _dbg, [al_at(d, 0n), al_at(d, 1n), null, tail(er), flm1]);
@@ -1413,6 +1911,36 @@ export function xaDwsIrMarkedP(insts: unknown): unknown {
   }
 }
 
+/** True when the first non-`xdbg_*` item in `xs` is label `(0 lbl)`. */
+export function xaDwsNextIsLblP(xs: unknown, lbl: unknown): unknown {
+  if ((xs === null)) {
+    return null;
+  } else if (al_truthy(xaDwsDbgLabelP(head(xs)))) {
+    return xaDwsNextIsLblP(tail(xs), lbl);
+  } else {
+    return (
+      pairp(head(xs)) &&
+      (al_eq(head(head(xs)), 0n) && (pairp(tail(head(xs))) && al_equal(head(tail(head(xs))), lbl)))
+    );
+  }
+}
+
+/**
+ * True when `ins` is a fallthrough jump `(7|8 L)` targeting the immediately following label `(0 L)`,
+ * which `xa-peephole` / `xa-peephole-o2` elides so `-g` labels must anchor to the post-label instruction instead.
+ */
+export function xaDwsFallJmpP(ins: unknown, rest: unknown): unknown {
+  return (
+    pairp(ins)
+      ? (
+        (al_eq(head(ins), 7n) || al_eq(head(ins), 8n))
+          ? (pairp(tail(ins)) ? xaDwsNextIsLblP(rest, head(tail(ins))) : null)
+          : null
+      )
+      : null
+  );
+}
+
 /**
  * Remove the statement labels of `xs`: `(stripped . anchors)`, anchors mapping instruction content to the
  * `(object . labels)` entries (program order) of the instructions they preceded.
@@ -1422,7 +1950,10 @@ export function xaDwsSplit(xs: unknown, pend: unknown, acc: unknown, m: unknown)
     return cons(reverse(acc), m);
   } else if (al_truthy(xaDwsDbgLabelP(head(xs)))) {
     return xaDwsSplit(tail(xs), cons(head(xs), pend), acc, m);
-  } else if (((pend === null) || (!pairp(head(xs))) || al_eq(head(head(xs)), 0n))) {
+  } else if (((pend === null) ||
+    (!pairp(head(xs))) ||
+    al_eq(head(head(xs)), 0n) ||
+    al_truthy(xaDwsFallJmpP(head(xs), tail(xs))))) {
     return xaDwsSplit(tail(xs), pend, cons(head(xs), acc), m);
   } else {
     const ins = head(xs);

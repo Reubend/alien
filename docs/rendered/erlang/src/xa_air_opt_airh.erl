@@ -4937,7 +4937,13 @@ xa_air_opt_h_inline_fn(Fn, CandMap, FnFixM) ->
                         true -> Blks1;
                         false -> xa_air_opt_apply_subst_blks(Blks1, 0, al_len(Blks1), RetSubst, nil)
                     end,
-                    xa_air_opt_rebuild_fn(Fn, Blks2)
+                    xa_air_opt_rebuild_fn(
+                        case (al_len(RetSubst) =:= 0) of
+                            true -> Fn;
+                            false -> xa_dws_h_subst_locals(Fn, RetSubst)
+                        end,
+                        Blks2
+                    )
             end
     end.
 

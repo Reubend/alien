@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 101 fns, 0 structs | 2 effectful]
+// [Alien pure view (go) | 125 fns, 0 structs | 2 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -1190,8 +1190,8 @@ func xaDwsNofallIrP(ins any, a64 any) any {
 	}
 }
 
-// Scan one AIR-L block's instructions for `f64` boxing (`l.store f64` + `l.tag 5`) and `i64` fixnum tagging
-// (`l.shl 3` + `l.fix.word`), recording `boxed-var -> (unboxed-var . type)` in `ubm`.
+// Scan one AIR-L block's instructions for `f64` boxing (`l.store f64` + `l.tag 5`), `i64` fixnum tagging
+// (`l.shl 3` + `l.fix.word`), and tagged-fixnum `l.fix.word` aliases, recording `boxed-var -> (var ty primary-p)` in `ubm`.
 func xaDwsUnboxScanInsts(insts any, i any, n any, f64p any, shl3 any, ubm any) any {
 	if (i >= n) {
 		return []any{f64p, shl3, ubm}
@@ -1230,7 +1230,7 @@ func xaDwsUnboxScanInsts(insts any, i any, n any, f64p any, shl3 any, ubm any) a
 				n,
 				f64p,
 				shl3,
-				alPut(ubm, d0, alCons(alGet(f64p, xaAirVOpArg1(nth(0, args))), "f64")),
+				alPut(ubm, d0, []any{alGet(f64p, xaAirVOpArg1(nth(0, args))), "f64", true}),
 			)
 		} else if (alEqual(op, "l.shl") &&
 			stringp(d0) &&
@@ -1249,15 +1249,15 @@ func xaDwsUnboxScanInsts(insts any, i any, n any, f64p any, shl3 any, ubm any) a
 		} else if (alEqual(op, "l.fix.word") &&
 			stringp(d0) &&
 			pairp(args) &&
-			alEq(xaAirVOpTag(alHead(args)), alSym("var")) &&
-			alHas(shl3, xaAirVOpArg1(alHead(args)))) {
+			alEq(xaAirVOpTag(alHead(args)), alSym("var"))) {
+			srcv := xaAirVOpArg1(alHead(args))
 			return xaDwsUnboxScanInsts(
 				insts,
 				alWrap((i + 1)),
 				n,
 				f64p,
 				shl3,
-				alPut(ubm, d0, alCons(alGet(shl3, xaAirVOpArg1(alHead(args))), "i64")),
+				func() any { if alHas(shl3, srcv) { return alPut(ubm, d0, []any{alGet(shl3, srcv), "i64", true}) }; return alPut(ubm, d0, []any{srcv, "val", nil}) }(),
 			)
 		} else {
 			return xaDwsUnboxScanInsts(insts, alWrap((i + 1)), n, f64p, shl3, ubm)
@@ -1265,7 +1265,7 @@ func xaDwsUnboxScanInsts(insts any, i any, n any, f64p any, shl3 any, ubm any) a
 	}
 }
 
-// Scan all blocks of AIR-L function `fn` to recover unboxed `f64`/`i64` SSA variables for boxed `val` locals.
+// Scan all blocks of AIR-L function `fn` to recover unboxed `f64`/`i64` and tagged-fixnum SSA vars for boxed `val` locals.
 func xaDwsUnboxScanBlks(blocks any, b any, nb any, f64p any, shl3 any, ubm any) any {
 	if (b >= nb) {
 		return ubm
@@ -1276,10 +1276,151 @@ func xaDwsUnboxScanBlks(blocks any, b any, nb any, f64p any, shl3 any, ubm any) 
 	}
 }
 
-// Build `boxed-vname -> (unboxed-vname . ty)` map for an AIR-L function.
+// Build `boxed-vname -> (unboxed-vname ty primary-p)` map for an AIR-L function.
 func xaDwsUnboxScan(airLFn any) any {
 	blocks := xaAirFnBlocks(airLFn)
 	return xaDwsUnboxScanBlks(blocks, 0, xaAirVNblks(blocks), map[any]any{}, map[any]any{}, map[any]any{})
+}
+
+// Remap `"dbg-locals"` entries with pre-DCE `ubm` so dead `l.tag`/`l.fix.word` boxing never drops `-g` local bindings.
+func xaDwsAirlRemapLocs(locs any, ubm any, acc any, chg any) any {
+	if (locs == nil) {
+		return alCons(reverse(acc), chg)
+	} else {
+		it := alHead(locs)
+		v := alAt(it, 2)
+		hit := alGet(ubm, v)
+		if (pairp(hit) && stringp(alHead(hit)) && (!(alEqual(alHead(hit), v)))) {
+			u := alHead(hit)
+			uty := alHead(alTail(hit))
+			pri := nth(2, hit)
+			nit := func() any {
+				if alTruthy(pri) {
+					return []any{alAt(it, 0), alAt(it, 1), u, uty, v, alAt(it, 3)}
+				} else if (alLen(it) > 4) {
+					return it
+				} else {
+					return []any{alAt(it, 0), alAt(it, 1), v, alAt(it, 3), u, uty}
+				}
+			}()
+			return xaDwsAirlRemapLocs(
+				alTail(locs),
+				ubm,
+				alCons(nit, acc),
+				alOr(chg, func() any { return (!(alEq(nit, it))) }),
+			)
+		} else {
+			return xaDwsAirlRemapLocs(alTail(locs), ubm, alCons(it, acc), chg)
+		}
+	}
+}
+
+// Follow `ret-subst` (`vname -> (var next)`) up to `lim` hops to find the surviving SSA variable name.
+func xaDwsHSubstOne(v any, retSubst any, lim any) any {
+	if ((lim <= 0) || (!stringp(v))) {
+		return v
+	} else {
+		hit := alGet(retSubst, v)
+		if (pairp(hit) &&
+			alEq(alHead(hit), alSym("var")) &&
+			stringp(alHead(alTail(hit))) &&
+			(!(alEqual(alHead(alTail(hit)), v)))) {
+			return xaDwsHSubstOne(alHead(alTail(hit)), retSubst, alWrap((lim - 1)))
+		} else {
+			return v
+		}
+	}
+}
+
+// Remap `"dbg-locals"` SSA names through AIR-H inliner `ret-subst`: `(new-locs . chg-p)`.
+func xaDwsHSubstLocs(locs any, retSubst any, acc any, chg any) any {
+	if (locs == nil) {
+		return alCons(reverse(acc), chg)
+	} else {
+		it := alHead(locs)
+		v := alAt(it, 2)
+		nv := xaDwsHSubstOne(v, retSubst, 8)
+		if alEqual(nv, v) {
+			return xaDwsHSubstLocs(alTail(locs), retSubst, alCons(it, acc), chg)
+		} else {
+			return xaDwsHSubstLocs(
+				alTail(locs),
+				retSubst,
+				alCons([]any{alAt(it, 0), alAt(it, 1), nv, alAt(it, 3)}, acc),
+				true,
+			)
+		}
+	}
+}
+
+// Preserve `-g` `"dbg-locals"` bindings across AIR-H single-block inlining `ret-subst` (O(1) no-op without `-g`).
+func xaDwsHSubstLocals(fn any, retSubst any) any {
+	attrs := xaAirFnAttrs(fn)
+	dl := func() any { if ((attrs == nil) || (!mapp(retSubst)) || (alLen(retSubst) == 0)) { return nil }; return xaAirVGetAttr(attrs, "dbg-locals") }()
+	if ((dl == nil) || (!pairp(alTail(dl)))) {
+		return fn
+	} else {
+		r := xaDwsHSubstLocs(alTail(dl), retSubst, nil, nil)
+		if (!alTruthy(alTail(r))) {
+			return fn
+		} else {
+			return xaAirMkFn(
+				xaAirFnName(fn),
+				xaAirFnParams(fn),
+				xaAirFnRets(fn),
+				xaAirFnEffects(fn),
+				xaAirFnCaps(fn),
+				xaAirFnBlocks(fn),
+				xaAirFnValtbl(fn),
+				xaAirFnValord(fn),
+				xaAirFnBlkidx(fn),
+				xaDwsAirlSetLocs(attrs, alHead(r), nil),
+			)
+		}
+	}
+}
+
+// Replace the `"dbg-locals"` attribute in `attrs` with `nlocs`.
+func xaDwsAirlSetLocs(attrs any, nlocs any, acc any) any {
+	if (attrs == nil) {
+		return reverse(acc)
+	} else {
+		a := alHead(attrs)
+		if (pairp(a) && alEqual(alHead(a), "dbg-locals")) {
+			return xaDwsAirlSetLocs(alTail(attrs), nlocs, alCons([]any{"dbg-locals", nlocs}, acc))
+		} else {
+			return xaDwsAirlSetLocs(alTail(attrs), nlocs, alCons(a, acc))
+		}
+	}
+}
+
+// Preserve `-g` `"dbg-locals"` bindings across AIR-L DCE by recording unboxed `f64`/`i64` and tagged-fixnum aliases
+// before dead `l.tag`/`l.fix.word` instructions are removed; O(1) no-op when `-g` is off.
+func xaDwsAirlUnboxLocals(fn any) any {
+	attrs := xaAirFnAttrs(fn)
+	dl := func() any { if (attrs == nil) { return nil }; return xaAirVGetAttr(attrs, "dbg-locals") }()
+	if ((dl == nil) || (!pairp(alTail(dl)))) {
+		return fn
+	} else {
+		ubm := xaDwsUnboxScan(fn)
+		r := func() any { if (alLen(ubm) == 0) { return alCons(nil, nil) }; return xaDwsAirlRemapLocs(alTail(dl), ubm, nil, nil) }()
+		if (!alTruthy(alTail(r))) {
+			return fn
+		} else {
+			return xaAirMkFn(
+				xaAirFnName(fn),
+				xaAirFnParams(fn),
+				xaAirFnRets(fn),
+				xaAirFnEffects(fn),
+				xaAirFnCaps(fn),
+				xaAirFnBlocks(fn),
+				xaAirFnValtbl(fn),
+				xaAirFnValord(fn),
+				xaAirFnBlkidx(fn),
+				xaDwsAirlSetLocs(attrs, alHead(r), nil),
+			)
+		}
+	}
 }
 
 // True when AIR type string `ty` is a supported DWARF base type (`val`, `i64`, `f64`, `b1`).
@@ -1327,6 +1468,28 @@ func xaDwsResolveOneXloc(vname any, vty any, locMap any, vmap any, fr any, a64 a
 	}
 }
 
+// Pick primary and fallback `(var . ty)` pair for one `"dbg-locals"` item using `ubm` and any pre-DCE slot 4/5 fallback.
+func xaDwsLocalCands(it any, v0 any, vty0 any, ubm any) any {
+	uh := func() any { if mapp(ubm) { return alGet(ubm, v0) }; return nil }()
+	priU := alAnd(
+		pairp(uh),
+		func() any {
+			return alAnd(nth(2, uh), func() any { return (!(alEqual(alHead(uh), v0))) })
+		},
+	)
+	fbU := (pairp(uh) && (!(alTruthy(nth(2, uh)))) && (!(alEqual(alHead(uh), v0))))
+	hasS4 := ((alLen(it) > 5) && stringp(alAt(it, 4)) && (!(alEqual(alAt(it, 4), v0))))
+	if alTruthy(priU) {
+		return []any{alHead(uh), alHead(alTail(uh)), v0, vty0}
+	} else if alTruthy(fbU) {
+		return []any{v0, vty0, alHead(uh), alHead(alTail(uh))}
+	} else if alTruthy(hasS4) {
+		return []any{v0, vty0, alAt(it, 4), xaDwsDwarfType(alAt(it, 5))}
+	} else {
+		return []any{v0, vty0, nil, nil}
+	}
+}
+
 // Resolve a function's recorded `"dbg-locals"` against RA `loc-map`, `vmap`, and frame `fr`.
 // Returns `(resolved-list . vname->idxs-map)` where each resolved entry is `#(idx nm file line vty xloc ssa-var fb)`.
 func xaDwsResolveLocals(locs any, locMap any, vmap any, fr any, valtbl any, ubm any, a64 any, skipCsP any, skipRawP any, idx any, acc any, vm any) any {
@@ -1341,16 +1504,20 @@ func xaDwsResolveLocals(locs any, locMap any, vmap any, fr any, valtbl any, ubm 
 		v0 := alAt(it, 2)
 		vty00 := func() any { if mapp(valtbl) { return xaAirVValType(v0, valtbl) }; return alAt(it, 3) }()
 		vty0 := xaDwsDwarfType(func() any { if stringp(vty00) { return vty00 }; return alAt(it, 3) }())
-		xloc0 := xaDwsResolveOneXloc(v0, vty0, locMap, vmap, fr, a64, skipCsP, skipRawP)
-		uh := func() any { if mapp(ubm) { return alGet(ubm, v0) }; return nil }()
-		xlocU := func() any { if (pairp(uh) && (!(alEqual(alHead(uh), v0)))) { return xaDwsResolveOneXloc(alHead(uh), alTail(uh), locMap, vmap, fr, a64, skipCsP, skipRawP) }; return nil }()
-		if (!(xlocU == nil)) {
-			hasFb := (!(xloc0 == nil))
+		cs := xaDwsLocalCands(it, v0, vty0, ubm)
+		vp := nth(0, cs)
+		tp := nth(1, cs)
+		vf := nth(2, cs)
+		tf := nth(3, cs)
+		xp := xaDwsResolveOneXloc(vp, tp, locMap, vmap, fr, a64, skipCsP, skipRawP)
+		xf := func() any { if stringp(vf) { return xaDwsResolveOneXloc(vf, tf, locMap, vmap, fr, a64, skipCsP, skipRawP) }; return nil }()
+		if (!(xp == nil)) {
+			hasFb := (!(xf == nil))
 			fbIdx := alWrap((idx + 1))
-			fb := func() any { if alTruthy(hasFb) { return []any{fbIdx, nm, fi, ln, vty0, xloc0, v0, nil} }; return nil }()
-			rec := []any{idx, nm, fi, ln, alTail(uh), xlocU, alHead(uh), fb}
-			vm1 := alPut(vm, alHead(uh), alCons(idx, alGet(vm, alHead(uh))))
-			vm2 := func() any { if alTruthy(hasFb) { return alPut(vm1, v0, alCons(fbIdx, alGet(vm1, v0))) }; return vm1 }()
+			fb := func() any { if alTruthy(hasFb) { return []any{fbIdx, nm, fi, ln, tf, xf, vf, nil} }; return nil }()
+			rec := []any{idx, nm, fi, ln, tp, xp, vp, fb}
+			vm1 := alPut(vm, vp, alCons(idx, alGet(vm, vp)))
+			vm2 := func() any { if alTruthy(hasFb) { return alPut(vm1, vf, alCons(fbIdx, alGet(vm1, vf))) }; return vm1 }()
 			return xaDwsResolveLocals(
 				alTail(locs),
 				locMap,
@@ -1365,8 +1532,8 @@ func xaDwsResolveLocals(locs any, locMap any, vmap any, fr any, valtbl any, ubm 
 				alCons(rec, acc),
 				vm2,
 			)
-		} else if (!(xloc0 == nil)) {
-			rec := []any{idx, nm, fi, ln, vty0, xloc0, v0, nil}
+		} else if (!(xf == nil)) {
+			rec := []any{idx, nm, fi, ln, tf, xf, vf, nil}
 			return xaDwsResolveLocals(
 				alTail(locs),
 				locMap,
@@ -1379,7 +1546,7 @@ func xaDwsResolveLocals(locs any, locMap any, vmap any, fr any, valtbl any, ubm 
 				skipRawP,
 				alWrap((idx + 1)),
 				alCons(rec, acc),
-				alPut(vm, v0, alCons(idx, alGet(vm, v0))),
+				alPut(vm, vf, alCons(idx, alGet(vm, vf))),
 			)
 		} else {
 			return xaDwsResolveLocals(
@@ -1415,14 +1582,22 @@ func xaDwsMarkDefs(dnames any, vm any, seq any, lastDef any) any {
 	}
 }
 
-// Match every instruction in `xs` against `dm`, producing `(matched-list . last-def-map)` in program order.
-func xaDwsMatchIr(xs any, dm any, vm any, a64 any, seq any, acc any, lastDef any) any {
+// Match every instruction in `xs` against `dm`, producing `(list matched-list last-def-map rem-dm)` in program order.
+func xaDwsMatchIrEx(xs any, dm any, vm any, a64 any, seq any, acc any, lastDef any) any {
 	if (xs == nil) {
-		return alCons(reverse(acc), lastDef)
+		return []any{reverse(acc), lastDef, dm}
 	} else {
 		ins := alHead(xs)
 		if alTruthy(func() any { if alTruthy(a64) { return xaDwsA64NonInsP(ins) }; return ((!pairp(ins)) || alEq(alHead(ins), 0)) }()) {
-			return xaDwsMatchIr(alTail(xs), dm, vm, a64, alWrap((seq + 1)), alCons(alCons(ins, nil), acc), lastDef)
+			return xaDwsMatchIrEx(
+				alTail(xs),
+				dm,
+				vm,
+				a64,
+				alWrap((seq + 1)),
+				alCons(alCons(ins, nil), acc),
+				lastDef,
+			)
 		} else {
 			hit := xaDwsTakeEq(alGet(dm, ins), ins, nil)
 			info := func() any { if (hit == nil) { return nil }; return alHead(hit) }()
@@ -1437,9 +1612,357 @@ func xaDwsMatchIr(xs any, dm any, vm any, a64 any, seq any, acc any, lastDef any
 					return lastDef
 				}
 			}()
-			return xaDwsMatchIr(alTail(xs), dm1, vm, a64, alWrap((seq + 1)), alCons(alCons(ins, info), acc), ld1)
+			return xaDwsMatchIrEx(alTail(xs), dm1, vm, a64, alWrap((seq + 1)), alCons(alCons(ins, info), acc), ld1)
 		}
 	}
+}
+
+// Match every instruction in `xs` against `dm`, producing `(matched-list . last-def-map)` in program order.
+func xaDwsMatchIr(xs any, dm any, vm any, a64 any, seq any, acc any, lastDef any) any {
+	r := xaDwsMatchIrEx(xs, dm, vm, a64, seq, acc, lastDef)
+	return alCons(nth(0, r), nth(1, r))
+}
+
+// Return destination register key `(kind . reg)` (`'gpr` or `'fpr`) of an AArch64 IR instruction, or nil.
+func xaDwsA64DstReg(ins any) any {
+	if ((!pairp(ins)) || (!pairp(alTail(ins))) || (!(numberp(nth(1, ins))))) {
+		return nil
+	} else {
+		op := alHead(ins)
+		rd := nth(1, ins)
+		if (alEq(op, alSym("ldur-d")) ||
+			alEq(op, alSym("ldr-d")) ||
+			alEq(op, alSym("ldr-d-rx")) ||
+			alEq(op, alSym("ldr-d-sx")) ||
+			alEq(op, alSym("fmov-dd")) ||
+			alEq(op, alSym("fmov-dx")) ||
+			alEq(op, alSym("fadd-d")) ||
+			alEq(op, alSym("fsub-d")) ||
+			alEq(op, alSym("fmul-d")) ||
+			alEq(op, alSym("fdiv-d")) ||
+			alEq(op, alSym("fsqrt-d")) ||
+			alEq(op, alSym("fneg-d")) ||
+			alEq(op, alSym("fabs-d")) ||
+			alEq(op, alSym("fmadd-d")) ||
+			alEq(op, alSym("fmsub-d")) ||
+			alEq(op, alSym("scvtf-dx")) ||
+			alEq(op, alSym("fcsel-d")) ||
+			alEq(op, alSym("fcvt-ds"))) {
+			return alCons(alSym("fpr"), rd)
+		} else if (alEq(op, alSym("add-r")) ||
+			alEq(op, alSym("sub-r")) ||
+			alEq(op, alSym("and-r")) ||
+			alEq(op, alSym("orr-r")) ||
+			alEq(op, alSym("eor-r")) ||
+			alEq(op, alSym("add-i")) ||
+			alEq(op, alSym("sub-i")) ||
+			alEq(op, alSym("mov-rr")) ||
+			alEq(op, alSym("movz")) ||
+			alEq(op, alSym("movn")) ||
+			alEq(op, alSym("mul")) ||
+			alEq(op, alSym("madd")) ||
+			alEq(op, alSym("msub")) ||
+			alEq(op, alSym("ubfm")) ||
+			alEq(op, alSym("sbfm")) ||
+			alEq(op, alSym("ldur-x")) ||
+			alEq(op, alSym("ldr-x")) ||
+			alEq(op, alSym("ldursw")) ||
+			alEq(op, alSym("ldrsw-rx")) ||
+			alEq(op, alSym("ldr-rx")) ||
+			alEq(op, alSym("add-r-lsl")) ||
+			alEq(op, alSym("add-r-lsr")) ||
+			alEq(op, alSym("add-r-asr")) ||
+			alEq(op, alSym("sub-r-lsl")) ||
+			alEq(op, alSym("sub-r-lsr")) ||
+			alEq(op, alSym("sub-r-asr")) ||
+			alEq(op, alSym("and-r-lsl")) ||
+			alEq(op, alSym("and-r-lsr")) ||
+			alEq(op, alSym("and-r-asr")) ||
+			alEq(op, alSym("orr-r-lsl")) ||
+			alEq(op, alSym("orr-r-lsr")) ||
+			alEq(op, alSym("orr-r-asr")) ||
+			alEq(op, alSym("eor-r-lsl")) ||
+			alEq(op, alSym("eor-r-lsr")) ||
+			alEq(op, alSym("eor-r-asr"))) {
+			return alCons(alSym("gpr"), rd)
+		} else {
+			return nil
+		}
+	}
+}
+
+// Return destination location key `(kind . loc)` (`'mem`, `'gpr`, or `'xmm`) of an x86-64 IR instruction, or nil.
+func xaDwsX64DstLoc(ins any) any {
+	if ((!pairp(ins)) || (!numberp(alHead(ins))) || (!pairp(alTail(ins)))) {
+		return nil
+	} else {
+		op := alHead(ins)
+		a1 := nth(1, ins)
+		if (((op == 3) || (op == 96) || (op == 115) || (op == 136) || (op == 142)) &&
+			numberp(a1) &&
+			(a1 == 5) &&
+			pairp(alTail(alTail(ins))) &&
+			numberp(nth(2, ins))) {
+			return alCons(alSym("mem"), nth(2, ins))
+		} else if ((op == 76) && pairp(alTail(alTail(ins))) && numberp(nth(2, ins))) {
+			return alCons(alSym("gpr"), nth(2, ins))
+		} else if (!numberp(a1)) {
+			return nil
+		} else if ((op == 79) ||
+			(op == 86) ||
+			(op == 87) ||
+			(op == 88) ||
+			(op == 89) ||
+			(op == 90) ||
+			(op == 92) ||
+			(op == 94) ||
+			(op == 95) ||
+			(op == 114) ||
+			(op == 116) ||
+			(op == 117) ||
+			(op == 118) ||
+			(op == 119) ||
+			(op == 152) ||
+			(op == 161) ||
+			(op == 168) ||
+			(op == 184) ||
+			(op == 185) ||
+			(op == 215)) {
+			return alCons(alSym("xmm"), a1)
+		} else if ((op == 1) ||
+			(op == 2) ||
+			(op == 4) ||
+			(op == 11) ||
+			(op == 12) ||
+			(op == 14) ||
+			(op == 15) ||
+			(op == 16) ||
+			(op == 23) ||
+			(op == 24) ||
+			(op == 25) ||
+			(op == 26) ||
+			(op == 27) ||
+			(op == 31) ||
+			(op == 32) ||
+			(op == 33) ||
+			(op == 34) ||
+			(op == 35) ||
+			(op == 36) ||
+			(op == 37) ||
+			(op == 38) ||
+			(op == 56) ||
+			(op == 61) ||
+			(op == 62) ||
+			(op == 77) ||
+			(op == 80) ||
+			(op == 93) ||
+			(op == 120) ||
+			(op == 135) ||
+			(op == 141) ||
+			(op == 145) ||
+			(op == 148)) {
+			return alCons(alSym("gpr"), a1)
+		} else {
+			return nil
+		}
+	}
+}
+
+// Return target-appropriate destination location key for `ins` (`a64` selects AArch64 vs x86-64).
+func xaDwsDstKey(ins any, a64 any) any {
+	if alTruthy(a64) {
+		return xaDwsA64DstReg(ins)
+	} else {
+		return xaDwsX64DstLoc(ins)
+	}
+}
+
+// Build `vname -> xloc` map from resolved local records `rlocs` (including slot-7 fallbacks) so fused-def recovery
+// only matches instructions writing a variable's actual resolved home (`(mem . off)` / `(gpr . r)` / `(fpr|xmm . r)`).
+func xaDwsVlocMap(rlocs any, m any) any {
+	if (rlocs == nil) {
+		return m
+	} else {
+		rec := alHead(rlocs)
+		m1 := alPut(m, alAt(rec, 6), alAt(rec, 5))
+		fb := func() any { if (alLen(rec) > 7) { return alAt(rec, 7) }; return nil }()
+		m2 := func() any { if vecp(fb) { return alPut(m1, alAt(fb, 6), alAt(fb, 5)) }; return m1 }()
+		return xaDwsVlocMap(alTail(rlocs), m2)
+	}
+}
+
+// Collect missing `(src . vname)` pairs from `dnames` (in `vm`, absent from `last-def`, matching `rk`) onto `acc`.
+func xaDwsA64MissDnames(dnames any, src any, vm any, lastDef any, vlocM any, rk any, acc any) any {
+	if (dnames == nil) {
+		return acc
+	} else {
+		v := alHead(dnames)
+		return xaDwsA64MissDnames(
+			alTail(dnames),
+			src,
+			vm,
+			lastDef,
+			vlocM,
+			rk,
+			func() any { if (alHas(vm, v) && (!(alHas(lastDef, v))) && ((vlocM == nil) || alEqual(alGet(vlocM, v), rk))) { return alCons(alCons(src, v), acc) }; return acc }(),
+		)
+	}
+}
+
+// Collect missing `(src . vname)` entries from remaining unmatched `dm` bucket `es` onto `acc`.
+func xaDwsA64RemBucket(es any, vm any, lastDef any, vlocM any, rk any, acc any) any {
+	if (es == nil) {
+		return acc
+	} else {
+		info := alTail(alHead(es))
+		src := func() any { if pairp(info) { return alHead(info) }; return nil }()
+		ms := func() any { if (pairp(info) && pairp(alTail(info))) { return xaDwsA64MissDnames(alTail(info), src, vm, lastDef, vlocM, rk, nil) }; return nil }()
+		return xaDwsA64RemBucket(alTail(es), vm, lastDef, vlocM, rk, append(ms, acc))
+	}
+}
+
+// Index remaining unmatched defining instructions in `rem-dm` by destination key `(kind . loc)`.
+func xaDwsA64RemByReg(ks any, remDm any, vm any, lastDef any, vlocM any, a64 any, m any) any {
+	if (ks == nil) {
+		return m
+	} else {
+		ins := alHead(ks)
+		es := alGet(remDm, ins)
+		rk := func() any { if pairp(es) { return xaDwsDstKey(ins, a64) }; return nil }()
+		if (!(rk == nil)) {
+			ms := xaDwsA64RemBucket(es, vm, lastDef, vlocM, rk, nil)
+			return xaDwsA64RemByReg(
+				alTail(ks),
+				remDm,
+				vm,
+				lastDef,
+				vlocM,
+				a64,
+				func() any { if (ms == nil) { return m }; return alPut(m, rk, append(ms, alGet(m, rk))) }(),
+			)
+		} else {
+			return xaDwsA64RemByReg(alTail(ks), remDm, vm, lastDef, vlocM, a64, m)
+		}
+	}
+}
+
+// Collect variable names from `(src . vname)` list `ms` whose `src` falls in same file and `[lo-ln, hi-ln]` inclusive.
+func xaDwsA64PickInSpan(ms any, curSrc any, nextSrc any, acc any) any {
+	if ((ms == nil) || (curSrc == nil) || (nextSrc == nil)) {
+		return acc
+	} else {
+		it := alHead(ms)
+		s := alHead(it)
+		cf := xaDwsSrcFile(curSrc)
+		nf := xaDwsSrcFile(nextSrc)
+		cl := xaDwsSrcLine(curSrc)
+		nl := xaDwsSrcLine(nextSrc)
+		ok := ((!(s == nil)) &&
+			(cf == nf) &&
+			(xaDwsSrcFile(s) == cf) &&
+			(cl <= nl) &&
+			(xaDwsSrcLine(s) >= cl) &&
+			(xaDwsSrcLine(s) <= nl))
+		return xaDwsA64PickInSpan(
+			alTail(ms),
+			curSrc,
+			nextSrc,
+			func() any { if alTruthy(ok) { return alCons(alTail(it), acc) }; return acc }(),
+		)
+	}
+}
+
+// Pick a unique matching variable from `(src . vname)` candidates `ms` using surrounding source locations `cur-src`
+// and `next-src`, preferring an exact file+line match, else a unique candidate within `[cur-line, next-line]`.
+func xaDwsA64PickMiss(ms any, curSrc any, nextSrc any) any {
+	if (ms == nil) {
+		return nil
+	} else if (alTail(ms) == nil) {
+		return alTail(alHead(ms))
+	} else {
+		h1 := xaDwsA64PickBySrc(ms, curSrc, nil)
+		if (pairp(h1) && (alTail(h1) == nil)) {
+			return alHead(h1)
+		} else {
+			h2 := xaDwsA64PickBySrc(ms, nextSrc, nil)
+			if (pairp(h2) && (alTail(h2) == nil)) {
+				return alHead(h2)
+			} else {
+				h3 := xaDwsA64PickInSpan(ms, curSrc, nextSrc, nil)
+				if (pairp(h3) && (alTail(h3) == nil)) {
+					return alHead(h3)
+				} else {
+					return nil
+				}
+			}
+		}
+	}
+}
+
+// Collect variable names from `(src . vname)` list `ms` whose `src` matches `want` (same file and line).
+func xaDwsA64PickBySrc(ms any, want any, acc any) any {
+	if ((ms == nil) || (want == nil)) {
+		return acc
+	} else {
+		it := alHead(ms)
+		s := alHead(it)
+		ok := ((!(s == nil)) &&
+			(xaDwsSrcFile(s) == xaDwsSrcFile(want)) &&
+			(xaDwsSrcLine(s) == xaDwsSrcLine(want)))
+		return xaDwsA64PickBySrc(
+			alTail(ms),
+			want,
+			func() any { if alTruthy(ok) { return alCons(alTail(it), acc) }; return acc }(),
+		)
+	}
+}
+
+// Nearest non-nil statement `src` within the next `k` matched pairs.
+func xaDwsA64NextSrc(pairs any, k any) any {
+	if ((pairs == nil) || (k <= 0)) {
+		return nil
+	} else if (pairp(alTail(alHead(pairs))) && (!(alHead(alTail(alHead(pairs))) == nil))) {
+		return alHead(alTail(alHead(pairs)))
+	} else {
+		return xaDwsA64NextSrc(alTail(pairs), alWrap((k - 1)))
+	}
+}
+
+// Walk matched `(ins . info)` pairs to recover `last-def` entries for peephole-rewritten/fused defining ops.
+func xaDwsA64FusedWalk(pairs any, byReg any, curSrc any, seq any, a64 any, lastDef any) any {
+	if (pairs == nil) {
+		return lastDef
+	} else {
+		p := alHead(pairs)
+		ins := alHead(p)
+		info := alTail(p)
+		cur1 := func() any { if (pairp(info) && (!(alHead(info) == nil))) { return alHead(info) }; return curSrc }()
+		rk := func() any { if (info == nil) { return xaDwsDstKey(ins, a64) }; return nil }()
+		ms := func() any { if (rk == nil) { return nil }; return alGet(byReg, rk) }()
+		v := func() any { if (ms == nil) { return nil }; return xaDwsA64PickMiss(ms, cur1, xaDwsA64NextSrc(alTail(pairs), 4)) }()
+		ld1 := func() any { if stringp(v) { return alPut(lastDef, v, seq) }; return lastDef }()
+		return xaDwsA64FusedWalk(alTail(pairs), byReg, cur1, alWrap((seq + 1)), a64, ld1)
+	}
+}
+
+// Recover `last-def` positions for locals whose defining instruction was copy-forwarded or fused by peephole.
+func xaDwsRecoverFused(pairs any, remDm any, vm any, lastDef any, rlocs any, a64 any) any {
+	if ((vm == nil) || (!mapp(remDm)) || (alLen(remDm) == 0)) {
+		return lastDef
+	} else {
+		vlocM := func() any { if (rlocs == nil) { return nil }; return xaDwsVlocMap(rlocs, map[any]any{}) }()
+		byReg := xaDwsA64RemByReg(mapKeys(remDm), remDm, vm, lastDef, vlocM, a64, map[any]any{})
+		if (alLen(byReg) == 0) {
+			return lastDef
+		} else {
+			return xaDwsA64FusedWalk(pairs, byReg, nil, 0, a64, lastDef)
+		}
+	}
+}
+
+// Recover `last-def` positions for AArch64 locals whose defining instruction was copy-forwarded or fused by peephole.
+func xaDwsA64RecoverFused(pairs any, remDm any, vm any, lastDef any) any {
+	return xaDwsRecoverFused(pairs, remDm, vm, lastDef, nil, true)
 }
 
 // Build `seq -> (list of var-idxs)` map from `last-def` (`vname -> seq`) and `vm` (`vname -> idxs`).
@@ -1575,10 +2098,11 @@ func xaDwsX64FinishFn(ir any, dm any, fnLbl any, airLFn any, locMap any, vmap an
 		}()
 		rlocs := alHead(lr)
 		vm := alTail(lr)
-		mr := xaDwsMatchIr(alTail(ir), dm, vm, nil, 0, nil, map[any]any{})
-		svM := func() any { if (vm == nil) { return nil }; return xaDwsSeqVars(mapKeys(vm), vm, alTail(mr), map[any]any{}) }()
+		mr := xaDwsMatchIrEx(alTail(ir), dm, vm, nil, 0, nil, map[any]any{})
+		ld := xaDwsRecoverFused(nth(0, mr), nth(2, mr), vm, nth(1, mr), rlocs, nil)
+		svM := func() any { if (vm == nil) { return nil }; return xaDwsSeqVars(mapKeys(vm), vm, ld, map[any]any{}) }()
 		inl0 := func() any { if (alLen(d) > 3) { return alAt(d, 3) }; return []any{1, map[any]any{}, map[any]any{}} }()
-		er := xaDwsEmitLabels(alHead(mr), fl, nil, 0, 0, svM, inl0, nil, nil, nil)
+		er := xaDwsEmitLabels(nth(0, mr), fl, nil, 0, 0, svM, inl0, nil, nil, nil)
 		flm0 := func() any { if (alLen(d) > 4) { return alAt(d, 4) }; return map[any]any{} }()
 		flm1 := func() any { if (rlocs == nil) { return flm0 }; return alPut(flm0, fl, rlocs) }()
 		cmod1 := xaCmodUpd(cmod, _dbg, []any{alAt(d, 0), alAt(d, 1), nil, alTail(er), flm1})
@@ -1619,10 +2143,11 @@ func xaDwsA64FinishFn(ir any, dmCmod any, fnLbl any, airLFn any, locMap any, vma
 		}()
 		rlocs := alHead(lr)
 		vm := alTail(lr)
-		mr := xaDwsMatchIr(alTail(ir), dm, vm, true, 0, nil, map[any]any{})
-		svM := func() any { if (vm == nil) { return nil }; return xaDwsSeqVars(mapKeys(vm), vm, alTail(mr), map[any]any{}) }()
+		mr := xaDwsMatchIrEx(alTail(ir), dm, vm, true, 0, nil, map[any]any{})
+		ld := xaDwsRecoverFused(nth(0, mr), nth(2, mr), vm, nth(1, mr), rlocs, true)
+		svM := func() any { if (vm == nil) { return nil }; return xaDwsSeqVars(mapKeys(vm), vm, ld, map[any]any{}) }()
 		inl0 := func() any { if (alLen(d) > 3) { return alAt(d, 3) }; return []any{1, map[any]any{}, map[any]any{}} }()
-		er := xaDwsEmitLabels(alHead(mr), fl, nil, 0, 0, svM, inl0, true, nil, nil)
+		er := xaDwsEmitLabels(nth(0, mr), fl, nil, 0, 0, svM, inl0, true, nil, nil)
 		flm0 := func() any { if (alLen(d) > 4) { return alAt(d, 4) }; return map[any]any{} }()
 		flm1 := func() any { if (rlocs == nil) { return flm0 }; return alPut(flm0, fl, rlocs) }()
 		cmod1 := xaCmodUpd(cmod, _dbg, []any{alAt(d, 0), alAt(d, 1), nil, alTail(er), flm1})
@@ -1672,6 +2197,36 @@ func xaDwsIrMarkedP(insts any) any {
 	}
 }
 
+// True when the first non-`xdbg_*` item in `xs` is label `(0 lbl)`.
+func xaDwsNextIsLblP(xs any, lbl any) any {
+	if (xs == nil) {
+		return nil
+	} else if alTruthy(xaDwsDbgLabelP(alHead(xs))) {
+		return xaDwsNextIsLblP(alTail(xs), lbl)
+	} else {
+		return (pairp(alHead(xs)) &&
+			alEq(alHead(alHead(xs)), 0) &&
+			pairp(alTail(alHead(xs))) &&
+			alEqual(alHead(alTail(alHead(xs))), lbl))
+	}
+}
+
+// True when `ins` is a fallthrough jump `(7|8 L)` targeting the immediately following label `(0 L)`,
+// which `xa-peephole` / `xa-peephole-o2` elides so `-g` labels must anchor to the post-label instruction instead.
+func xaDwsFallJmpP(ins any, rest any) any {
+	return alAnd(
+		pairp(ins),
+		func() any {
+			return alAnd(
+				(alEq(alHead(ins), 7) || alEq(alHead(ins), 8)),
+				func() any {
+					return alAnd(pairp(alTail(ins)), func() any { return xaDwsNextIsLblP(rest, alHead(alTail(ins))) })
+				},
+			)
+		},
+	)
+}
+
 // Remove the statement labels of `xs`: `(stripped . anchors)`, anchors mapping instruction content to the
 // `(object . labels)` entries (program order) of the instructions they preceded.
 func xaDwsSplit(xs any, pend any, acc any, m any) any {
@@ -1679,7 +2234,10 @@ func xaDwsSplit(xs any, pend any, acc any, m any) any {
 		return alCons(reverse(acc), m)
 	} else if alTruthy(xaDwsDbgLabelP(alHead(xs))) {
 		return xaDwsSplit(alTail(xs), alCons(alHead(xs), pend), acc, m)
-	} else if ((pend == nil) || (!pairp(alHead(xs))) || alEq(alHead(alHead(xs)), 0)) {
+	} else if ((pend == nil) ||
+		(!pairp(alHead(xs))) ||
+		alEq(alHead(alHead(xs)), 0) ||
+		alTruthy(xaDwsFallJmpP(alHead(xs), alTail(xs)))) {
 		return xaDwsSplit(alTail(xs), pend, alCons(alHead(xs), acc), m)
 	} else {
 		ins := alHead(xs)

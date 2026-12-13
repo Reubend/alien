@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 190 fns, 0 structs | 7 effectful]
+// [Alien pure view (cpp) | 191 fns, 0 structs | 7 effectful]
 
 #include <any>
 #include <cstddef>
@@ -1319,10 +1319,27 @@ inline std::string al_read_file(const std::string&) { return {}; }
   }
 }
 
+/// Strip IPA fixnum/PTW twin suffixes (`__fx`, `__fx_<digits>`, `__pwf`) from `name`, leaving other names unchanged.
+[[nodiscard]] AlVal xa_dw_strip_twin(auto name) {
+  const auto n = al_len(name);
+  const auto fx = al_string_find(name, "__fx", int64_t{0});
+  if ((fx > int64_t{0}) &&
+    ((al_fx_add(fx, int64_t{4}) == n) ||
+      ((al_fx_add(fx, int64_t{5}) < n) &&
+        (al_at(name, al_fx_add(fx, int64_t{4})) == int64_t{95}) &&
+        al_truthy(xa_dw_digits(name, al_fx_add(fx, int64_t{5})))))) {
+    return al_sub(name, int64_t{0}, fx);
+  } else if ((n > int64_t{5}) && al_string_eq_at(name, al_fx_sub(n, int64_t{5}), "__pwf")) {
+    return al_sub(name, int64_t{0}, al_fx_sub(n, int64_t{5}));
+  } else {
+    return name;
+  }
+}
+
 /// Source owner of a user name for line lookup: a lifted lambda's owner (`xa-dw-strip-lam`), then for a trait
-/// specialization (`<fn>__xat_<type>`, `<fn>__xat__chk`) its generic function; a `.lambda` inside a real name stays.
+/// specialization (`<fn>__xat_<type>`, `<fn>__xat__chk`) or IPA twin (`__fx`, `__pwf`) its base function.
 [[nodiscard]] AlVal xa_dw_line_key(auto name) {
-  const auto base = xa_dw_strip_lam(name, int64_t{0}, int64_t{-1});
+  const auto base = xa_dw_strip_twin(xa_dw_strip_lam(name, int64_t{0}, int64_t{-1}));
   const auto x = al_string_find(base, "__xat_", int64_t{0});
   if (x > int64_t{0}) {
     return al_sub(base, int64_t{0}, x);

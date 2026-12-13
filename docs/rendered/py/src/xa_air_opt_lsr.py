@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 35 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 46 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -34,6 +34,9 @@ def al_at(v, i):  # at: string -> byte code; negative i counts from the end (out
     return v.encode("utf-8", "surrogateescape")[i] if isinstance(v, str) else v[i]
 def al_len(v):  # len: nil -> 0, strings are byte strings (UTF-8 length), vectors/lists by element count
     return 0 if v is None else (len(v.encode("utf-8", "surrogateescape")) if isinstance(v, str) else len(v))
+def al_sub(s, i, j):  # sub: byte-string slice; bytes that are not valid UTF-8 are kept as surrogate escapes
+    if not isinstance(s, str): return s[i:j]
+    return s.encode("utf-8", "surrogateescape")[i:j].decode("utf-8", "surrogateescape")
 def al_vec_ref(v, i): return v[i]  # negative i counts from the end; out of range is an error
 def al_wrap(x): return ((x + (1 << 60)) & ((1 << 61) - 1)) - (1 << 60)  # fixnum ops wrap at 61 bits
 
@@ -487,7 +490,10 @@ def xa_air_opt_ptw_order_dump(src):
         mp = xa_air_opt_r4_m4b_pre_loop(fns0, None)
         so = xa_air_ptw_post_fns_data(xa_air_ptw_mod_pass_safe(sp, md), md)
         m0 = xa_air_ipa_svnm_promote_x64(xa_air_opt_l_inline_ro_loop_fns(xa_air_ipa_len_range_l_mod(xa_air_ptw_mod_pass_safe(mp, md), md)))
-        mo = xa_air_opt_r2_post_mod(xa_air_opt_l_inline_straight_mod(xa_air_opt_r4_m4b_post_loop(m0, xa_air_pwf_ro_fns(m0, {}), None)))
+        mo = xa_air_opt_r2_post_mod_data(
+            xa_air_opt_l_inline_straight_mod(xa_air_opt_r4_m4b_post_loop(m0, xa_air_pwf_ro_fns(m0, {}), None)),
+            md
+        )
         return [
             xa_air_print_mod(xa_air_mk_mod(nm, md, sp, at)),
             xa_air_print_mod(xa_air_mk_mod(nm, md, mp, at)),
@@ -658,4 +664,275 @@ def xa_air_opt_no_sb2_mod(lmod):
         xa_air_opt_no_sb2_fns(xa_air_mod_funcs(lmod), None),
         xa_air_mod_attrs(lmod)
     )
+
+# True when any block in `blks[b..nb)` carries the `"loop-header"` attribute (shared R3/R5 fast guard).
+def xa_air_r5_has_lh_p(blks: list[Any], b: int, nb: int) -> bool:
+    if (b >= nb):
+        return None
+    elif al_truthy(xa_air_v_has_attr_p(xa_air_blk_attrs(al_vec_ref(blks, b)), "loop-header")):
+        return True
+    else:
+        return xa_air_r5_has_lh_p(blks, al_wrap((b + 1)), nb)
+
+# Allocation-free tail-recursive check whether operand list `ops` references SSA variable `pnm`.
+def xa_air_r5ub_ops_has_var(ops, pnm) -> bool:
+    if (ops is None):
+        return None
+    else:
+        a = head(ops)
+        tg = xa_air_v_op_tag(a)
+        if (al_eq(tg, sym("var")) and al_equal(xa_air_v_op_arg1(a), pnm)):
+            return True
+        elif al_eq(tg, sym("blk-ref")):
+            return xa_air_r5ub_ops_has_var(xa_append_fast(xa_air_v_op_arg2(a), tail(ops)), pnm)
+        elif al_eq(tg, sym("sw-arm")):
+            return xa_air_r5ub_ops_has_var(cons(nth(2, a), tail(ops)), pnm)
+        else:
+            return xa_air_r5ub_ops_has_var(tail(ops), pnm)
+
+# True when `iv[i..n)` contains an `(l.load (type i64) _ (i 3))` vector-length load.
+# local
+def xa_air_r5_iv_has_lenload_p(iv: list[Any], i: int, n: int) -> bool:
+    if (i >= n):
+        return None
+    else:
+        ins = al_vec_ref(iv, i)
+        as_ = xa_air_inst_args(ins)
+        if (al_equal(str(xa_air_inst_op(ins)), "l.load") and
+            al_num_eq(xa_list_len(as_), 3) and
+            al_eq(xa_air_v_op_tag(nth(0, as_)), sym("imm-type")) and
+            al_equal(str(xa_air_v_op_arg1(nth(0, as_))), "i64") and
+            al_eq(xa_air_v_op_tag(nth(2, as_)), sym("imm-i")) and
+            al_equal(xa_air_v_op_arg1(nth(2, as_)), 3)):
+            return True
+        else:
+            return xa_air_r5_iv_has_lenload_p(iv, al_wrap((i + 1)), n)
+
+# True when any block in `blks[b..nb)` contains an `(l.load (type i64) _ (i 3))` vector-length load.
+def xa_air_r5_has_lenload_p(blks: list[Any], b: int, nb: int) -> bool:
+    if (b >= nb):
+        return None
+    else:
+        iv = xa_air_blk_insts(al_vec_ref(blks, b))
+        if al_truthy(xa_air_r5_iv_has_lenload_p(iv, 0, al_len(iv))):
+            return True
+        else:
+            return xa_air_r5_has_lenload_p(blks, al_wrap((b + 1)), nb)
+
+# Single-pass opcode bitmask scan for `xa-air-opt-r5-post-fn` fast-path guards (zero map allocations).
+# Bits: 1=loop-header, 2=l.load i64 3, 4=l.sar, 8=l.shl, 16=l.ult, 32=l.ge -2^31, 64=trunc/sext/loadx/storex, 128=cold.
+# local
+def xa_air_r5_scan_iv(iv: list[Any], i: int, n: int, fl: int) -> int:
+    if ((i >= n) or al_num_eq((fl & 126), 126)):
+        return fl
+    else:
+        ins = al_vec_ref(iv, i)
+        op = str(xa_air_inst_op(ins))
+        as_ = xa_air_inst_args(ins)
+        f1 = ((fl | 4) if al_equal(op, "l.sar") else ((fl | 8) if al_equal(op, "l.shl") else ((fl | 16) if al_equal(op, "l.ult") else ((fl | 64) if (al_equal(op, "l.trunc") or
+            al_equal(op, "l.sext") or
+            al_equal(op, "l.loadx") or
+            al_equal(op, "l.storex")) else ((fl | 2) if (al_equal(op, "l.load") and
+            al_num_eq(xa_list_len(as_), 3) and
+            al_eq(xa_air_v_op_tag(nth(0, as_)), sym("imm-type")) and
+            al_equal(str(xa_air_v_op_arg1(nth(0, as_))), "i64") and
+            al_eq(xa_air_v_op_tag(nth(2, as_)), sym("imm-i")) and
+            al_equal(xa_air_v_op_arg1(nth(2, as_)), 3)) else ((fl | 32) if (al_equal(op, "l.ge") and
+            al_num_eq(xa_list_len(as_), 2) and
+            al_eq(xa_air_v_op_tag(nth(1, as_)), sym("imm-i")) and
+            al_equal(xa_air_v_op_arg1(nth(1, as_)), -2147483648)) else fl))))))
+        return xa_air_r5_scan_iv(iv, al_wrap((i + 1)), n, f1)
+
+# Accumulate `xa-air-r5-scan-iv` bits plus `"loop-header"` (1) and `"cold"` (128) across `blks[b..nb)`.
+def xa_air_r5_scan_flags(blks: list[Any], b: int, nb: int, fl: int) -> int:
+    if ((b >= nb) or al_num_eq(fl, 255)):
+        return fl
+    else:
+        blk = al_vec_ref(blks, b)
+        at = xa_air_blk_attrs(blk)
+        iv = xa_air_blk_insts(blk)
+        f1 = ((fl | 1) if al_truthy(xa_air_v_has_attr_p(at, "loop-header")) else fl)
+        f2 = ((f1 | 128) if al_truthy(xa_air_v_has_attr_p(at, "cold")) else f1)
+        return xa_air_r5_scan_flags(blks, al_wrap((b + 1)), nb, xa_air_r5_scan_iv(iv, 0, al_len(iv), f2))
+
+# Checks `iv[i..n)` for redundant-BCE collapse: `'slow` requires read-only pure non-trapping non-`l.ult` non-SIMD ops; `'fast` forbids `v.*` ops.
+# local
+def xa_air_r3db_iv_ok_p(iv: list[Any], i: int, n: int, mode) -> bool:
+    if (i >= n):
+        return True
+    else:
+        ins = al_vec_ref(iv, i)
+        op = str(xa_air_inst_op(ins))
+        if ((al_len(op) >= 2) and al_equal(al_sub(op, 0, 2), "v.")):
+            return None
+        elif al_eq(mode, sym("fast")):
+            return xa_air_r3db_iv_ok_p(iv, al_wrap((i + 1)), n, mode)
+        else:
+            info = xa_air_op_info(op)
+            if ((info is None) or
+                al_truthy(xa_air_v_any_call_op_p(op)) or
+                al_equal(op, "l.ult") or
+                (not al_num_eq((nth(4, info) & 510), 0)) or
+                (not al_num_eq((nth(5, info) & 2031), 0))):
+                return None
+            else:
+                return xa_air_r3db_iv_ok_p(iv, al_wrap((i + 1)), n, mode)
+
+# Pushes target block indices from terminator operand list `as` onto `wl`.
+# local
+def xa_air_r3db_targs(as_, bi, wl):
+    if (as_ is None):
+        return wl
+    elif (pairp(head(as_)) and al_eq(head(head(as_)), sym("blk-ref"))):
+        ti = bi.get(nth(1, head(as_)))
+        return xa_air_r3db_targs(tail(as_), bi, (wl if (ti is None) else cons(ti, wl)))
+    elif (pairp(head(as_)) and al_eq(head(head(as_)), sym("sw-arm"))):
+        return xa_air_r3db_targs(cons(nth(2, head(as_)), tail(as_)), bi, wl)
+    else:
+        return xa_air_r3db_targs(tail(as_), bi, wl)
+
+# Verifies every block reachable from `wl` satisfies `mode` (`'slow` forbids traps/calls/side-effects/`l.ult`/SIMD; `'fast` forbids SIMD).
+# local
+def xa_air_r3db_reach_ok_p(wl, seen, blocks: list[Any], bi, mode) -> bool:
+    if (wl is None):
+        return True
+    elif (head(wl) in seen):
+        return xa_air_r3db_reach_ok_p(tail(wl), seen, blocks, bi, mode)
+    else:
+        b = head(wl)
+        blk = al_vec_ref(blocks, b)
+        iv = xa_air_blk_insts(blk)
+        tm = xa_air_blk_term(blk)
+        top = ("" if (tm is None) else str(xa_air_term_op(tm)))
+        if (not al_truthy(xa_air_r3db_iv_ok_p(iv, 0, al_len(iv), mode))):
+            return None
+        elif (al_equal(top, "jump") or al_equal(top, "br") or al_equal(top, "switch")):
+            return xa_air_r3db_reach_ok_p(xa_air_r3db_targs(xa_air_term_args(tm), bi, tail(wl)), map_put(seen, b, True), blocks, bi, mode)
+        elif (al_equal(top, "ret") or
+            al_equal(top, "tailcall") or
+            al_equal(top, "tailcall.u") or
+            (al_eq(mode, sym("fast")) and (al_equal(top, "trap") or al_equal(top, "unreachable")))):
+            return xa_air_r3db_reach_ok_p(tail(wl), map_put(seen, b, True), blocks, bi, mode)
+        else:
+            return None
+
+# Collapses redundant BCE-versioning dispatches whose slow fallback loop is already trap-free and `l.ult`-free.
+# local
+def xa_air_r3db_scan(blocks: list[Any], d: int, nb: int, bi, acc, chg):
+    if (d >= nb):
+        return cons((xa_air_list_to_vec(reverse(acc)) if al_truthy(chg) else blocks), chg)
+    else:
+        blk = al_vec_ref(blocks, d)
+        tm = xa_air_blk_term(blk)
+        tas = (None if (tm is None) else xa_air_term_args(tm))
+        r1 = (
+            nth(1, tas)
+            if ((not (tm is None)) and
+                al_equal(str(xa_air_term_op(tm)), "br") and
+                al_num_eq(xa_list_len(tas), 3) and
+                (xa_air_term_attrs(tm) is None))
+            else None
+        )
+        r2 = (None if (r1 is None) else nth(2, tas))
+        si = (bi.get(nth(1, r1)) if (pairp(r1) and al_eq(head(r1), sym("blk-ref"))) else None)
+        ti = (
+            bi.get(nth(1, r2))
+            if (pairp(r2) and al_eq(head(r2), sym("blk-ref")) and (nth(2, r2) is None))
+            else None
+        )
+        tb = (
+            al_vec_ref(blocks, ti)
+            if ((not (si is None)) and
+                (not (ti is None)) and
+                (not al_num_eq(ti, d)) and
+                (not al_num_eq(si, d)) and
+                (not al_num_eq(ti, si)))
+            else None
+        )
+        ttm = (
+            xa_air_blk_term(tb)
+            if ((not (tb is None)) and
+                (xa_air_blk_params(tb) is None) and
+                (not al_truthy(xa_air_v_has_attr_p(xa_air_blk_attrs(tb), "lv-wdisp"))) and
+                al_truthy(xa_air_r3db_iv_ok_p(xa_air_blk_insts(tb), 0, al_len(xa_air_blk_insts(tb)), sym("slow"))))
+            else None
+        )
+        ttas = (
+            xa_air_term_args(ttm)
+            if ((not (ttm is None)) and
+                al_equal(str(xa_air_term_op(ttm)), "br") and
+                al_num_eq(xa_list_len(xa_air_term_args(ttm)), 3) and
+                (xa_air_term_attrs(ttm) is None))
+            else None
+        )
+        fr = (None if (ttas is None) else nth(1, ttas))
+        sr2 = (None if (ttas is None) else nth(2, ttas))
+        fi = (
+            bi.get(nth(1, fr))
+            if (pairp(fr) and
+                al_eq(head(fr), sym("blk-ref")) and
+                pairp(sr2) and
+                al_eq(head(sr2), sym("blk-ref")) and
+                al_equal(nth(1, sr2), nth(1, r1)) and
+                al_equal(nth(2, sr2), nth(2, r1)) and
+                al_equal(nth(2, fr), nth(2, r1)))
+            else None
+        )
+        fb = (
+            al_vec_ref(blocks, fi)
+            if ((not (fi is None)) and
+                (not al_num_eq(fi, si)) and
+                (not al_num_eq(fi, ti)) and
+                (not al_num_eq(fi, d)))
+            else None
+        )
+        hit = (
+            (
+                (
+                    (
+                        xa_air_r3db_reach_ok_p([fi], {}, blocks, bi, sym("fast"))
+                        if al_truthy(xa_air_r3db_reach_ok_p([si], {}, blocks, bi, sym("slow")))
+                        else None
+                    )
+                    if (not al_truthy(xa_air_v_has_attr_p(xa_air_blk_attrs(fb), "lv-wfh")))
+                    else None
+                )
+                if al_truthy(xa_air_v_has_attr_p(xa_air_blk_attrs(fb), "lv-bce-fh"))
+                else None
+            )
+            if (not (fb is None))
+            else None
+        )
+        nbk = (
+            xa_air_mk_blk(
+                d,
+                xa_air_blk_name(blk),
+                xa_air_blk_params(blk),
+                xa_air_blk_insts(blk),
+                xa_air_mk_term("jump", [r1], xa_air_term_src(tm), None),
+                xa_air_blk_attrs(blk)
+            )
+            if al_truthy(hit)
+            else blk
+        )
+        return xa_air_r3db_scan(blocks, al_wrap((d + 1)), nb, bi, cons(nbk, acc), (chg if al_truthy(chg) else hit))
+
+# Public entry: drop duplicate BCE-free loop clones left behind when post-IPA dominator propagation clears the fallback loop.
+def xa_air_opt_r3_drop_dup_bce_fn(fn):
+    blocks = xa_air_fn_blocks(fn)
+    nb = (al_len(blocks) if vecp(blocks) else 0)
+    if ((not al_truthy(xa_air_opt_loop_enabled_p(fn))) or
+        (nb < 4) or
+        al_truthy(xa_air_opt_has_handler_p(blocks, 0, nb))):
+        return fn
+    else:
+        r = xa_air_r3db_scan(blocks, 0, nb, xa_air_fn_blkidx(fn), None, None)
+        if (not al_truthy(tail(r))):
+            return fn
+        else:
+            out = xa_air_opt_l_fn_core(xa_air_opt_rebuild_fn(fn, head(r)))
+            if al_truthy(xa_air_opt_loop_fn_ok_p(out)):
+                return out
+            else:
+                return fn
 

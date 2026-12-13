@@ -4149,7 +4149,7 @@ func xaAirOptHInlineFn(_ fn: Any?, _ candMap: Any?, _ fnFixM: Any?) -> Any? {
                 }
             }())
             let blks2 = (Int64(retSubst.count) == 0 ? blks1 : xaAirOptApplySubstBlks(blks1, 0, Int64(blks1.count), retSubst, nil))
-            return xaAirOptRebuildFn(fn, blks2)
+            return xaAirOptRebuildFn((Int64(retSubst.count) == 0 ? fn : xaDwsHSubstLocals(fn, retSubst)), blks2)
         }
     }
 }

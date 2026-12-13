@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 118 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 119 fns, 0 structs | 0 effectful]
 // effects: pmap=1
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
@@ -1116,21 +1116,37 @@ pub fn xa_dwl_df_edges(in_map: Val, tgs: Val, edge: Val, rel: Val, inv_mask: Val
     }
 }
 
+/// True when x86-64 instruction at `off + rel` of length `ln` is the 2-byte `pause` (`F3 90`) trap tail.
+pub fn xa_dwl_x64_pause_p(s: Val, off: Val, rel: Val, ln: Val, a64: Val) -> Val {
+    (
+        (!al_truthy(&(a64))) &&
+        (
+            (ln == 2) &&
+            (
+                (al_at(s, al_wrap((off + rel))) == 243) &&
+                (al_at(s, al_wrap((off + al_wrap((rel + 1))))) == 144)
+            )
+        )
+    )
+}
+
 /// One forward dataflow sweep over ascending `decs`: returns `(in-map1 . changed-p)`.
 /// Any backward edge (`tg <= rel`) kills entry-value homes for parameters not proven loop-invariant in `inv-mask`.
-pub fn xa_dwl_df_sweep(decs: Val, s: Val, off: Val, fnlen: Val, tgts: Val, jt_rels: Val, in_map: Val, cur: Val, changed: Val, inv_mask: Val, a64: Val) -> Val {
+pub fn xa_dwl_df_sweep(decs: Val, s: Val, off: Val, fnlen: Val, tgts: Val, jt_rels: Val, in_map: Val, cur: Val, prev_call: Val, changed: Val, inv_mask: Val, a64: Val) -> Val {
     if decs.is_none() {
         cons(in_map, changed)
     } else {
         let d = head(decs);
         let rel = head(d);
         let pk = tail(d);
-        let nxt = al_wrap((rel + xa_dwc_pk_len(pk)));
+        let ln = xa_dwc_pk_len(pk);
+        let nxt = al_wrap((rel + ln));
+        let tgt_p = tgts.contains_key(rel);
         let st = xa_dwl_st_meet(cur, in_map.get(rel));
         if st.is_none() {
-            xa_dwl_df_sweep(tail(decs), s, off, fnlen, tgts, jt_rels, in_map, None, changed, inv_mask, a64)
+            xa_dwl_df_sweep(tail(decs), s, off, fnlen, tgts, jt_rels, in_map, None, None, changed, inv_mask, a64)
         } else {
-            let r0 = if tgts.contains_key(rel) {
+            let r0 = if al_truthy(&(tgt_p)) {
                 xa_dwl_df_edge(in_map, rel, st, changed)
             } else {
                 cons(in_map, changed)
@@ -1140,17 +1156,26 @@ pub fn xa_dwl_df_sweep(decs: Val, s: Val, off: Val, fnlen: Val, tgts: Val, jt_re
             let sr = xa_dwl_step_inst(st, s, off, rel, nxt, pk, a64);
             let post = head(sr);
             let kind = xa_dwc_pk_kind(pk);
+            let trap_pause = if al_truthy(&(prev_call)) {
+                (if (!al_truthy(&(tgt_p))) { xa_dwl_x64_pause_p(s, off, rel, ln, a64) } else { None })
+            } else {
+                None
+            };
             let tg = (if ((kind == 9) || (kind == 10)) { xa_dwc_ev_target(d, fnlen, a64) } else { -1 });
             let r1 = (if (tg >= 0) { xa_dwl_df_edge(im0, tg, (if (tg <= rel) { xa_dwl_st_kill_varying(post, inv_mask) } else { post }), ch0) } else { (if (kind == 11) { xa_dwl_df_edges(im0, jt_rels, post, rel, inv_mask, ch0) } else { cons(im0, ch0) }) });
-            let cur2 = (if ((kind == 8) || (kind == 9) || (kind == 11) || (kind == 12)) { None } else { post });
-            xa_dwl_df_sweep(tail(decs), s, off, fnlen, tgts, jt_rels, head(r1), cur2, tail(r1), inv_mask, a64)
+            let cur2 = if (al_truthy(&(trap_pause)) || (kind == 8) || (kind == 9) || (kind == 11) || (kind == 12)) {
+                None
+            } else {
+                post
+            };
+            xa_dwl_df_sweep(tail(decs), s, off, fnlen, tgts, jt_rels, head(r1), cur2, (kind == 18), tail(r1), inv_mask, a64)
         }
     }
 }
 
 /// Iterate `xa-dwl-df-sweep` until fixed point (at most `left` passes); returns converged `in-map` or nil.
 pub fn xa_dwl_df_fix(decs: Val, s: Val, off: Val, fnlen: Val, tgts: Val, jt_rels: Val, in_map: Val, left: Val, inv_mask: Val, a64: Val) -> Val {
-    let r = xa_dwl_df_sweep(decs, s, off, fnlen, tgts, jt_rels, in_map, None, None, inv_mask, a64);
+    let r = xa_dwl_df_sweep(decs, s, off, fnlen, tgts, jt_rels, in_map, None, None, None, inv_mask, a64);
     if (!al_truthy(&(tail(r)))) {
         head(r)
     } else if (left <= 0) {
@@ -1266,25 +1291,35 @@ pub fn xa_dwl_emit_finish(accs: Val, out: Val) -> Val {
 }
 
 /// Single linear emission pass over `decs` using converged `in-map`, returning per-parameter range lists.
-pub fn xa_dwl_emit_sweep(decs: Val, s: Val, off: Val, tgts: Val, in_map: Val, cur: Val, accs: Val, a64: Val) -> Val {
+pub fn xa_dwl_emit_sweep(decs: Val, s: Val, off: Val, tgts: Val, in_map: Val, cur: Val, prev_call: Val, accs: Val, a64: Val) -> Val {
     if decs.is_none() {
         xa_dwl_emit_finish(accs, None)
     } else {
         let d = head(decs);
         let rel = head(d);
         let pk = tail(d);
-        let nxt = al_wrap((rel + xa_dwc_pk_len(pk)));
+        let ln = xa_dwc_pk_len(pk);
+        let nxt = al_wrap((rel + ln));
         let tgt_p = tgts.contains_key(rel);
         let st = xa_dwl_st_meet(cur, in_map.get(rel));
         if st.is_none() {
-            xa_dwl_emit_sweep(tail(decs), s, off, tgts, in_map, None, xa_dwl_emit_step(accs, None, rel, nxt, tgt_p, a64, None), a64)
+            xa_dwl_emit_sweep(tail(decs), s, off, tgts, in_map, None, None, xa_dwl_emit_step(accs, None, rel, nxt, tgt_p, a64, None), a64)
         } else {
             let sr = xa_dwl_step_inst(st, s, off, rel, nxt, pk, a64);
             let eff_st = (if al_truthy(&(tail(sr))) { head(sr) } else { st });
             let accs1 = xa_dwl_emit_step(accs, al_at(eff_st, 3), rel, nxt, tgt_p, a64, None);
             let kind = xa_dwc_pk_kind(pk);
-            let cur2 = (if ((kind == 8) || (kind == 9) || (kind == 11) || (kind == 12)) { None } else { head(sr) });
-            xa_dwl_emit_sweep(tail(decs), s, off, tgts, in_map, cur2, accs1, a64)
+            let trap_pause = if al_truthy(&(prev_call)) {
+                (if (!al_truthy(&(tgt_p))) { xa_dwl_x64_pause_p(s, off, rel, ln, a64) } else { None })
+            } else {
+                None
+            };
+            let cur2 = if (al_truthy(&(trap_pause)) || (kind == 8) || (kind == 9) || (kind == 11) || (kind == 12)) {
+                None
+            } else {
+                head(sr)
+            };
+            xa_dwl_emit_sweep(tail(decs), s, off, tgts, in_map, cur2, (kind == 18), accs1, a64)
         }
     }
 }
@@ -1333,7 +1368,7 @@ pub fn xa_dwl_fn_locs_jt_inv(s: Val, off: Val, fnlen: Val, n: Val, a64: Val, jt_
                 if im.is_none() {
                     None
                 } else {
-                    xa_dwl_emit_sweep(decs, s, off, tgts, im, None, xa_dwl_emit_init(n, None), a64)
+                    xa_dwl_emit_sweep(decs, s, off, tgts, im, None, None, xa_dwl_emit_init(n, None), a64)
                 }
             }
         }

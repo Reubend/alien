@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 190 fns, 0 structs | 7 effectful]
+// [Alien pure view (ts) | 191 fns, 0 structs | 7 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -761,12 +761,29 @@ export function xaDwStripLam(name: unknown, i: unknown, best: unknown): unknown 
   }
 }
 
+/** Strip IPA fixnum/PTW twin suffixes (`__fx`, `__fx_<digits>`, `__pwf`) from `name`, leaving other names unchanged. */
+export function xaDwStripTwin(name: unknown): unknown {
+  const n = al_len(name);
+  const fx_2 = stringFind(name, "__fx", 0n);
+  if (((fx_2 > 0n) &&
+    ((al_wrap((fx_2 + 4n)) === n) ||
+      ((al_wrap((fx_2 + 5n)) < n) &&
+        (al_at(name, al_wrap((fx_2 + 4n))) === 95n) &&
+        al_truthy(xaDwDigits(name, al_wrap((fx_2 + 5n)))))))) {
+    return al_sub(name, 0n, fx_2);
+  } else if (((n > 5n) && al_truthy(stringEqAt(name, al_wrap((n - 5n)), "__pwf")))) {
+    return al_sub(name, 0n, al_wrap((n - 5n)));
+  } else {
+    return name;
+  }
+}
+
 /**
  * Source owner of a user name for line lookup: a lifted lambda's owner (`xa-dw-strip-lam`), then for a trait
- * specialization (`<fn>__xat_<type>`, `<fn>__xat__chk`) its generic function; a `.lambda` inside a real name stays.
+ * specialization (`<fn>__xat_<type>`, `<fn>__xat__chk`) or IPA twin (`__fx`, `__pwf`) its base function.
  */
 export function xaDwLineKey(name: unknown): unknown {
-  const base = xaDwStripLam(name, 0n, -1n);
+  const base = xaDwStripTwin(xaDwStripLam(name, 0n, -1n));
   const x = stringFind(base, "__xat_", 0n);
   if ((x > 0n)) {
     return al_sub(base, 0n, x);

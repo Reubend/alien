@@ -2740,7 +2740,9 @@ func xaBeX64EmitFnBodySvTd(airLFn any, raRes any, locMap any, vmap any, fr any, 
 		vmap,
 		fr,
 		(!(alEq(irRcs, irPeep))),
-		(!(alEq(irClean0, irDead))),
+		((!alTruthy(xaBeX64FrCountedP(fr))) &&
+			(!alTruthy(xaBeX64FrFramelessP(fr))) &&
+			(!(alEq(irClean0, irDead)))),
 		alTail(fxRes),
 	)
 }

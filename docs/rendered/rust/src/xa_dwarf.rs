@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 190 fns, 0 structs | 7 effectful]
+// [Alien pure view (rust) | 191 fns, 0 structs | 7 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -718,10 +718,27 @@ pub fn xa_dw_strip_lam(name: Val, i: Val, best: Val) -> Val {
     }
 }
 
+/// Strip IPA fixnum/PTW twin suffixes (`__fx`, `__fx_<digits>`, `__pwf`) from `name`, leaving other names unchanged.
+pub fn xa_dw_strip_twin(name: Val) -> Val {
+    let n = name.len();
+    let fx = string_find(name, "__fx", 0);
+    if ((fx > 0) &&
+        ((al_wrap((fx + 4)) == n) ||
+            ((al_wrap((fx + 5)) < n) &&
+                (al_at(name, al_wrap((fx + 4))) == 95) &&
+                al_truthy(&(xa_dw_digits(name, al_wrap((fx + 5)))))))) {
+        (&name[0..fx] /* approximate: byte-string sub, panics off a UTF-8 boundary */)
+    } else if ((n > 5) && al_truthy(&(string_eq_at(name, al_wrap((n - 5)), "__pwf")))) {
+        (&name[0..al_wrap((n - 5))] /* approximate: byte-string sub, panics off a UTF-8 boundary */)
+    } else {
+        name
+    }
+}
+
 /// Source owner of a user name for line lookup: a lifted lambda's owner (`xa-dw-strip-lam`), then for a trait
-/// specialization (`<fn>__xat_<type>`, `<fn>__xat__chk`) its generic function; a `.lambda` inside a real name stays.
+/// specialization (`<fn>__xat_<type>`, `<fn>__xat__chk`) or IPA twin (`__fx`, `__pwf`) its base function.
 pub fn xa_dw_line_key(name: Val) -> Val {
-    let base = xa_dw_strip_lam(name, 0, -1);
+    let base = xa_dw_strip_twin(xa_dw_strip_lam(name, 0, -1));
     let x = string_find(base, "__xat_", 0);
     if (x > 0) {
         (&base[0..x] /* approximate: byte-string sub, panics off a UTF-8 boundary */)

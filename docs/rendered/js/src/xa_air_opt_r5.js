@@ -1765,55 +1765,65 @@ function xaAirR5uaRound(fn, rem) {
         const ultD = xaAirR5uaCollectUltD(blks, 0n, nb, sar3M, posLim, new Map());
         const gr = xaAirR5uaFoldGe0Blks(blks, 0n, nb, idom, pc, it, ultD, null, null);
         const fMid = (al_truthy(tail(gr)) ? xaAirOptLFnCore(xaAirOptLCfgDce(xaAirOptRebuildFn(fn, head(gr)))) : fn);
-        const blks1 = xaAirFnBlocks(fMid);
+        const blks1 = (al_truthy(tail(gr)) ? xaAirFnBlocks(fMid) : blks);
         const nb1 = al_len(blks1);
-        const bi1 = xaAirFnBlkidx(fMid);
-        const vt1 = xaAirFnValtbl(fMid);
-        const pri1 = xaAirOptBlksPri(blks1, bi1);
+        const bi1 = (al_truthy(tail(gr)) ? xaAirFnBlkidx(fMid) : bi);
+        const vt1 = (al_truthy(tail(gr)) ? xaAirFnValtbl(fMid) : vt);
+        const pri1 = (al_truthy(tail(gr)) ? xaAirOptBlksPri(blks1, bi1) : pri);
         const preds1 = nth(0n, pri1);
         const rpo1 = nth(1n, pri1);
         const idom1 = nth(2n, pri1);
         if ((!(xaListLen(rpo1) === nb1))) {
           return fMid;
         } else {
-          const it1 = xaAirDbpInstTgtsBlks(blks1, 0n, nb1, new Map());
-          const inv1 = xaAirR5uaCollectInv(blks1, nb1, preds1, it1);
-          const i32f1 = xaAirR5uaCollectI32f(blks1, 0n, nb1, new Map());
-          const sc2 = xaAirR5uaScanRpo(rpo1, blks1, vt1, inv1, i32f1, new Map(), new Map());
-          const sw2 = xaAirR5uaI32Bparams(blks1, nb1, it1, nth(0n, sc2));
-          const sc3 = xaAirR5uaScanRpo(rpo1, blks1, vt1, inv1, i32f1, sw2, new Map());
-          const dr = xaAirR8uaDistPass(rpo1, blks1, nb1, idom1, vt1, nth(1n, sc3));
-          if (al_truthy(tail(dr))) {
-            return xaAirR5uaRound(xaAirOptLCfgDce(xaAirOptLFnCore(xaAirOptRebuildFn(fMid, head(dr)))), al_wrap((rem - 1n)));
+          const sc3 = (
+            (!al_truthy(tail(gr)))
+              ? sc1
+              : (() => {
+                const it1 = xaAirDbpInstTgtsBlks(blks1, 0n, nb1, new Map());
+                const inv1 = xaAirR5uaCollectInv(blks1, nb1, preds1, it1);
+                const i32f1 = xaAirR5uaCollectI32f(blks1, 0n, nb1, new Map());
+                const sc2 = xaAirR5uaScanRpo(rpo1, blks1, vt1, inv1, i32f1, new Map(), new Map());
+                const sw2 = xaAirR5uaI32Bparams(blks1, nb1, it1, nth(0n, sc2));
+                return xaAirR5uaScanRpo(rpo1, blks1, vt1, inv1, i32f1, sw2, new Map());
+              })()
+          );
+          if ((al_len(nth(1n, sc3)) === 0n)) {
+            return fMid;
           } else {
-            const ucM = xaAirR5UcBlks(blks1, 0n, nb1, new Map());
-            const hucM = xaAirR5uaHotUc(blks1, 0n, nb1, new Map());
-            const rw = xaAirR5uaRwBlks(blks1, 0n, nb1, idom1, nth(1n, sc3), ucM, hucM, vt1, new Map(), new Map(), new Map(), null, null);
-            if ((!(al_truthy(nth(3n, rw))))) {
-              return fMid;
+            const dr = xaAirR8uaDistPass(rpo1, blks1, nb1, idom1, vt1, nth(1n, sc3));
+            if (al_truthy(tail(dr))) {
+              return xaAirR5uaRound(xaAirOptLCfgDce(xaAirOptLFnCore(xaAirOptRebuildFn(fMid, head(dr)))), al_wrap((rem - 1n)));
             } else {
-              const b1 = nth(0n, rw);
-              const hm = nth(1n, rw);
-              const rm = nth(2n, rw);
-              const b1b = ((al_len(rm) === 0n) ? b1 : xaAirR5uaRematCold(b1, 0n, nb1, rm, vt1, new Map(), null));
-              const b2 = (
-                (al_len(hm) === 0n)
-                  ? b1b
-                  : (() => {
-                    const e0 = al_vec_ref(b1b, 0n);
-                    const iv0 = xaAirBlkInsts(e0);
-                    const n0 = al_len(iv0);
-                    const pe = xaAirR5uaPrefixEnd(iv0, 0n, n0);
-                    const pre = reverse(xaAirOptGvnPrefix(iv0, 0n, pe, null));
-                    const his = xaAirR5uaHoistInsts(mapKeys(hm), hm, null);
-                    const tail_2 = reverse(xaAirOptGvnPrefix(iv0, pe, n0, null));
-                    const iv1 = xaAirListToVec(xaAppendFast(pre, xaAppendFast(his, tail_2)));
-                    const ne0 = xaAirMkBlk(0n, xaAirBlkName(e0), xaAirBlkParams(e0), iv1, xaAirBlkTerm(e0), xaAirBlkAttrs(e0));
-                    return xaAirR2ApplyEdits(b1b, 0n, nb1, mapPut(new Map(), 0n, ne0), null);
-                  })()
-              );
-              const fNext = xaAirOptLCfgDce(xaAirOptLFnCore(xaAirOptRebuildFn(fMid, b2)));
-              return xaAirR5uaRound(fNext, al_wrap((rem - 1n)));
+              const ucM = xaAirR5UcBlks(blks1, 0n, nb1, new Map());
+              const hucM = xaAirR5uaHotUc(blks1, 0n, nb1, new Map());
+              const rw = xaAirR5uaRwBlks(blks1, 0n, nb1, idom1, nth(1n, sc3), ucM, hucM, vt1, new Map(), new Map(), new Map(), null, null);
+              if ((!(al_truthy(nth(3n, rw))))) {
+                return fMid;
+              } else {
+                const b1 = nth(0n, rw);
+                const hm = nth(1n, rw);
+                const rm = nth(2n, rw);
+                const b1b = ((al_len(rm) === 0n) ? b1 : xaAirR5uaRematCold(b1, 0n, nb1, rm, vt1, new Map(), null));
+                const b2 = (
+                  (al_len(hm) === 0n)
+                    ? b1b
+                    : (() => {
+                      const e0 = al_vec_ref(b1b, 0n);
+                      const iv0 = xaAirBlkInsts(e0);
+                      const n0 = al_len(iv0);
+                      const pe = xaAirR5uaPrefixEnd(iv0, 0n, n0);
+                      const pre = reverse(xaAirOptGvnPrefix(iv0, 0n, pe, null));
+                      const his = xaAirR5uaHoistInsts(mapKeys(hm), hm, null);
+                      const tail_2 = reverse(xaAirOptGvnPrefix(iv0, pe, n0, null));
+                      const iv1 = xaAirListToVec(xaAppendFast(pre, xaAppendFast(his, tail_2)));
+                      const ne0 = xaAirMkBlk(0n, xaAirBlkName(e0), xaAirBlkParams(e0), iv1, xaAirBlkTerm(e0), xaAirBlkAttrs(e0));
+                      return xaAirR2ApplyEdits(b1b, 0n, nb1, mapPut(new Map(), 0n, ne0), null);
+                    })()
+                );
+                const fNext = xaAirOptLCfgDce(xaAirOptLFnCore(xaAirOptRebuildFn(fMid, b2)));
+                return xaAirR5uaRound(fNext, al_wrap((rem - 1n)));
+              }
             }
           }
         }
@@ -2782,7 +2792,7 @@ function xaAirR5ubIuIv(iv, i, n, isH, vbI, pnm) {
     return true;
   } else if ((al_truthy(isH) && (i === vbI))) {
     return xaAirR5ubIuIv(iv, al_wrap((i + 1n)), n, isH, vbI, pnm);
-  } else if ((xaAirR4InstVars(al_vec_ref(iv, i), new Map())).has(pnm)) {
+  } else if (al_truthy(xaAirR5ubOpsHasVar(xaAirInstArgs(al_vec_ref(iv, i)), pnm))) {
     return null;
   } else {
     return xaAirR5ubIuIv(iv, al_wrap((i + 1n)), n, isH, vbI, pnm);
@@ -2806,7 +2816,7 @@ function xaAirR5ubIuOps(ops, hnm, k, pnm) {
         return null;
       }
     } else if (al_eq(tg, sym("blk-ref"))) {
-      if ((xaAirR4CollectVarsOps(xaAirVOpArg2(a), new Map())).has(pnm)) {
+      if (al_truthy(xaAirR5ubOpsHasVar(xaAirVOpArg2(a), pnm))) {
         return null;
       } else {
         return xaAirR5ubIuOps(tail(ops), hnm, k, pnm);
@@ -2843,28 +2853,24 @@ function xaAirR5ubFindPs(fn, blks, b, nb, bnm, ps, k, iv, idom, ucM, t0M) {
     const pnm = xaAirVParamName(p);
     const ty = al_str(xaAirVParamType(p));
     const isFix = (al_equal(ty, "val") ? ((xaListLen(p) >= 3n) ? xaAirR5sbHasFixP(nth(2n, p)) : null) : null);
-    if ((al_truthy(isFix) && al_truthy(xaAirR2uFactsCleanP(fn, blks, mapPut(new Map(), pnm, true))))) {
-      const vb = xaAirR5ubFindVb(iv, 0n, al_len(iv), pnm);
-      if ((vb === null)) {
-        return xaAirR5ubFindPs(fn, blks, b, nb, bnm, tail(ps), al_wrap((k + 1n)), iv, idom, ucM, t0M);
+    const vb = (al_truthy(isFix) ? xaAirR5ubFindVb(iv, 0n, al_len(iv), pnm) : null);
+    if (((!(vb === null)) && al_truthy(xaAirR2uFactsCleanP(fn, blks, mapPut(new Map(), pnm, true))))) {
+      const ip = (
+        ((b > 0n) && al_truthy(xaAirR5ubInvUsesOk(blks, 0n, nb, b, bnm, k, nth(0n, vb), pnm)))
+          ? xaAirR5ubInvPre(blks, 0n, nb, b, bnm, k, pnm, idom, null)
+          : sym("bad")
+      );
+      if (((!(ip === null)) &&
+        (!(al_eq(ip, sym("bad")))) &&
+        al_truthy(xaAirR1DomP(head(ip), b, idom, nb)))) {
+        return [b, k, pnm, nth(0n, vb), nth(1n, vb), ip];
+      } else if ((al_equal((ucM.get(pnm) ?? null), 1n) &&
+        al_truthy(xaAirR5ubEdgesOk(blks, 0n, nb, b, bnm, k, idom, t0M)) &&
+        ((!(al_truthy(xaAirR5ubB0CountingP(blks, 0n, nb, bnm, k, t0M)))) ||
+          ((b > 0n) && (!(al_truthy(xaAirR5ubHasUshrP(blks, 0n, nb)))))))) {
+        return [b, k, pnm, nth(0n, vb), nth(1n, vb), null];
       } else {
-        const ip = (
-          ((b > 0n) && al_truthy(xaAirR5ubInvUsesOk(blks, 0n, nb, b, bnm, k, nth(0n, vb), pnm)))
-            ? xaAirR5ubInvPre(blks, 0n, nb, b, bnm, k, pnm, idom, null)
-            : sym("bad")
-        );
-        if (((!(ip === null)) &&
-          (!(al_eq(ip, sym("bad")))) &&
-          al_truthy(xaAirR1DomP(head(ip), b, idom, nb)))) {
-          return [b, k, pnm, nth(0n, vb), nth(1n, vb), ip];
-        } else if ((al_equal((ucM.get(pnm) ?? null), 1n) &&
-          al_truthy(xaAirR5ubEdgesOk(blks, 0n, nb, b, bnm, k, idom, t0M)) &&
-          ((!(al_truthy(xaAirR5ubB0CountingP(blks, 0n, nb, bnm, k, t0M)))) ||
-            ((b > 0n) && (!(al_truthy(xaAirR5ubHasUshrP(blks, 0n, nb)))))))) {
-          return [b, k, pnm, nth(0n, vb), nth(1n, vb), null];
-        } else {
-          return xaAirR5ubFindPs(fn, blks, b, nb, bnm, tail(ps), al_wrap((k + 1n)), iv, idom, ucM, t0M);
-        }
+        return xaAirR5ubFindPs(fn, blks, b, nb, bnm, tail(ps), al_wrap((k + 1n)), iv, idom, ucM, t0M);
       }
     } else {
       return xaAirR5ubFindPs(fn, blks, b, nb, bnm, tail(ps), al_wrap((k + 1n)), iv, idom, ucM, t0M);
@@ -3045,7 +3051,9 @@ function xaAirR5ubRounds(fn, rem) {
   } else {
     const blks = xaAirFnBlocks(fn);
     const nb = al_len(blks);
-    if (((nb < 2n) || (!(al_truthy(xaAirR4NoRegP(blks, 0n, nb)))))) {
+    if (((nb < 2n) ||
+      (!(al_truthy(xaAirR5HasLhP(blks, 0n, nb)))) ||
+      (!(al_truthy(xaAirR4NoRegP(blks, 0n, nb)))))) {
       return fn;
     } else {
       const bi = xaAirFnBlkidx(fn);
@@ -3967,7 +3975,9 @@ function xaAirR5aiRounds(fn, rem) {
   } else {
     const blks = xaAirFnBlocks(fn);
     const nb = al_len(blks);
-    if (((nb < 3n) || (!(al_truthy(xaAirR4NoRegP(blks, 0n, nb)))))) {
+    if (((nb < 3n) ||
+      (!(al_truthy(xaAirR5HasLhP(blks, 0n, nb)))) ||
+      (!(al_truthy(xaAirR4NoRegP(blks, 0n, nb)))))) {
       return fn;
     } else {
       const bi = xaAirFnBlkidx(fn);
@@ -4100,7 +4110,9 @@ function xaAirR5aiInvRounds(fn, rem) {
   } else {
     const blks = xaAirFnBlocks(fn);
     const nb = al_len(blks);
-    if (((nb < 2n) || (!(al_truthy(xaAirR4NoRegP(blks, 0n, nb)))))) {
+    if (((nb < 2n) ||
+      (!(al_truthy(xaAirR5HasLhP(blks, 1n, nb)))) ||
+      (!(al_truthy(xaAirR4NoRegP(blks, 0n, nb)))))) {
       return fn;
     } else {
       const bi = xaAirFnBlkidx(fn);
@@ -4774,6 +4786,7 @@ function xaAirOptR6VecLenOptFnEx(fn, lpM) {
     const blks = xaAirFnBlocks(fn);
     const nb = al_len(blks);
     if (((nb < 1n) ||
+      (!(al_truthy(xaAirR5HasLenloadP(blks, 0n, nb)))) ||
       (!(al_truthy(xaAirR4NoRegP(blks, 0n, nb)))) ||
       (!(al_truthy(xaAirR3lpFnHdrSafeP(fn, blks, nb, lpM)))))) {
       return fn;
@@ -5051,16 +5064,23 @@ function xaAirOptR5PostFn(fn) {
     return fn;
   } else {
     const fn0 = xaAirR5aiInvRounds(xaAirOptLCfgDce(fn), 6n);
-    const f0 = xaAirOptR6VecLenOptFn(fn0);
-    const f1 = xaAirOptR5UntagAffineFn(f0);
+    const blks = xaAirFnBlocks(fn0);
+    const nb = al_len(blks);
+    const fl = xaAirR5ScanFlags(blks, 0n, nb, 0n);
+    const f0 = ((!((fl & 2n) === 0n)) ? xaAirOptR6VecLenOptFn(fn0) : fn0);
+    const f1 = (((!(al_eq(f0, fn0))) || (!((fl & 4n) === 0n))) ? xaAirOptR5UntagAffineFn(f0) : f0);
     const f1b = (
       al_eq(f1, f0)
         ? f1
         : xaAirOptLCfgDce(xaAirOptR3WinGuardFn(xaAirOptR4I32Sar3Fn(xaAirR2jLoop(f1, 16n))))
     );
-    const f1c = xaAirOptR6UntagShlFn(f1b);
-    const f2 = xaAirOptLCfgDce(xaAirOptR5StrideBceFn(f1c));
-    const f3 = xaAirOptR5UnboxBitsLhFn(f2);
+    const f1c = (((!(al_eq(f1b, fn0))) || (!((fl & 8n) === 0n))) ? xaAirOptR6UntagShlFn(f1b) : f1b);
+    const f2 = (
+      ((!(al_eq(f1c, fn0))) || (!((fl & 16n) === 0n)))
+        ? xaAirOptLCfgDce(xaAirOptR5StrideBceFn(f1c))
+        : f1c
+    );
+    const f3 = (((!(al_eq(f2, fn0))) || (!((fl & 1n) === 0n))) ? xaAirOptR5UnboxBitsLhFn(f2) : f2);
     const f4 = xaAirOptR5UnboxAffineIvFn(f3);
     const f4b = (
       (al_eq(f4, f3) && al_eq(f3, f2))
@@ -5074,9 +5094,9 @@ function xaAirOptR5PostFn(fn) {
           }
         })()
     );
-    const f5 = xaAirOptR5I32RangeFuseFn(f4b);
-    const f6 = xaAirOptR5CastAddrFn(f5);
-    const f7 = xaAirOptR5SinkColdUseFn(f6);
+    const f5 = (((!(al_eq(f4b, fn0))) || (!((fl & 32n) === 0n))) ? xaAirOptR5I32RangeFuseFn(f4b) : f4b);
+    const f6 = (((!(al_eq(f5, fn0))) || (!((fl & 64n) === 0n))) ? xaAirOptR5CastAddrFn(f5) : f5);
+    const f7 = (((!(al_eq(f6, fn0))) || (!((fl & 128n) === 0n))) ? xaAirOptR5SinkColdUseFn(f6) : f6);
     const f8 = xaAirOptR7FuseBitmaskOrFn(f7);
     const f9 = xaAirOptR6PostFn(f8);
     return f9;

@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 203 fns, 0 structs | 3 effectful]
+// [Alien pure view (ts) | 204 fns, 0 structs | 3 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -1739,15 +1739,19 @@ export function xaObjWasmPpShakeDbg(fs: unknown, nimp: unknown, roots: unknown):
   }
 }
 
-/** Record per-user-function Wasm local map, local types, param types and `dbg-locals` on `mc` when `-g` is active. */
+/** Record per-user-function Wasm local map, local types, param types, `dbg-locals`, and `ipa-owner` on `mc` under `-g`. */
 export function xaObjWasmRecDbgVmap(mc: unknown, rtP: unknown, nm: unknown, fn: unknown, fx_2: unknown, pv: unknown): unknown {
   if ((al_truthy(rtP) || (xaBeWasmO(mc, "dbg") === null))) {
     return mc;
   } else {
     const vm0 = (mc.get("dbg-vmaps") ?? null);
-    const dl = xaAirVGetAttr(xaAirFnAttrs(fn), "dbg-locals");
-    const rec = [(fx_2.get("loc") ?? null), (fx_2.get("lvt") ?? null), pv, (pairp(dl) ? tail(dl) : null)];
-    return mapPut(mc, "dbg-vmaps", mapPut((mapp(vm0) ? vm0 : new Map()), al_str(nm), rec));
+    const attrs = xaAirFnAttrs(fn);
+    const dl = xaAirVGetAttr(attrs, "dbg-locals");
+    const ioa = xaAirVGetAttr(attrs, "ipa-owner");
+    const __th_1 = ((pairp(ioa) && stringp(tail(ioa))) ? tail(ioa) : null);
+    const __th_2 = [(fx_2.get("loc") ?? null), (fx_2.get("lvt") ?? null), pv, (pairp(dl) ? tail(dl) : null), __th_1];
+    const __th_3 = mapPut((mapp(vm0) ? vm0 : new Map()), al_str(nm), __th_2);
+    return mapPut(mc, "dbg-vmaps", __th_3);
   }
 }
 
@@ -1774,9 +1778,9 @@ function xaObjWasmDwFl(nm: unknown, lmap: unknown): unknown {
   }
 }
 
-/** Build DWARF subprogram records `(list name file line low sz stmts lmap luse)` for resolved user functions. */
+/** Build DWARF subprogram records `(list name file line low sz stmts lmap luse disp-name)` for resolved user functions. */
 // local
-function xaObjWasmDwSubs(spans: unknown, names: unknown, drows: unknown, lmaps: unknown, userSet: unknown, lmap: unknown, idx: unknown, acc: unknown): unknown {
+function xaObjWasmDwSubs(spans: unknown, names: unknown, drows: unknown, lmaps: unknown, userSet: unknown, lmap: unknown, dbgVmaps: unknown, idx: unknown, acc: unknown): unknown {
   if ((spans === null)) {
     return reverse(acc);
   } else {
@@ -1788,12 +1792,15 @@ function xaObjWasmDwSubs(spans: unknown, names: unknown, drows: unknown, lmaps: 
     const lmRec = (pairp(lmaps) ? head(lmaps) : null);
     const lm = (pairp(lmRec) ? head(lmRec) : null);
     const luse = (pairp(lmRec) ? tail(lmRec) : null);
+    const vmr = ((stringp(nm) && mapp(dbgVmaps)) ? (dbgVmaps.get(nm) ?? null) : null);
+    const own = ((vecp(vmr) && (al_len(vmr) > 4n) && stringp(al_at(vmr, 4n))) ? al_at(vmr, 4n) : null);
+    const dnm = (stringp(own) ? own : (stringp(nm) ? xaDwStripTwin(nm) : nm));
     const fl = (
-      ((!((userSet.get(idx) ?? null) === null)) && stringp(nm) && (sz > 0n))
-        ? xaObjWasmDwFl(nm, lmap)
+      ((!((userSet.get(idx) ?? null) === null)) && stringp(dnm) && (sz > 0n))
+        ? xaObjWasmDwFl(dnm, lmap)
         : null
     );
-    return xaObjWasmDwSubs(tail(spans), (pairp(names) ? tail(names) : null), (pairp(drows) ? tail(drows) : null), (pairp(lmaps) ? tail(lmaps) : null), userSet, lmap, al_wrap((idx + 1n)), ((fl === null) ? acc : cons([nm, head(fl), tail(fl), low, sz, stmts, lm, luse], acc)));
+    return xaObjWasmDwSubs(tail(spans), (pairp(names) ? tail(names) : null), (pairp(drows) ? tail(drows) : null), (pairp(lmaps) ? tail(lmaps) : null), userSet, lmap, dbgVmaps, al_wrap((idx + 1n)), ((fl === null) ? acc : cons([nm, head(fl), tail(fl), low, sz, stmts, lm, luse, dnm], acc)));
   }
 }
 
@@ -2319,6 +2326,28 @@ function xaObjWasmDwShadowSpan(fin: unknown, f: unknown, l: unknown, sameFins: u
   }
 }
 
+/** Look up final Wasm local index for `dbg-locals` entry `d`, falling back to its slot-4 unboxed/alias SSA var. */
+// local
+function xaObjWasmDwResolveFin(d: unknown, vmap: unknown, lmap: unknown, np: unknown): unknown {
+  const s0 = al_at(d, 2n);
+  const p0 = (mapp(vmap) ? (vmap.get(s0) ?? null) : null);
+  const f0 = ((!numberp(p0)) ? null : ((p0 < np) ? p0 : (mapp(lmap) ? (lmap.get(p0) ?? null) : null)));
+  if ((!(f0 === null))) {
+    return cons(f0, s0);
+  } else if ((al_len(d) > 4n)) {
+    const s1 = al_at(d, 4n);
+    const p1 = ((stringp(s1) && mapp(vmap)) ? (vmap.get(s1) ?? null) : null);
+    const f1 = ((!numberp(p1)) ? null : ((p1 < np) ? p1 : (mapp(lmap) ? (lmap.get(p1) ?? null) : null)));
+    if ((f1 === null)) {
+      return null;
+    } else {
+      return cons(f1, s1);
+    }
+  } else {
+    return null;
+  }
+}
+
 /** Collect `var-name -> list-of-final-local-indices` across all live entries of `dlocs`. */
 // local
 function xaObjWasmDwNameFins(dlocs: unknown, vmap: unknown, lmap: unknown, np: unknown, m: unknown): unknown {
@@ -2327,10 +2356,8 @@ function xaObjWasmDwNameFins(dlocs: unknown, vmap: unknown, lmap: unknown, np: u
   } else {
     const d = head(dlocs);
     const vnm = al_at(d, 0n);
-    const ssa = al_at(d, 2n);
-    const pre = (mapp(vmap) ? (vmap.get(ssa) ?? null) : null);
-    const fin = ((!numberp(pre)) ? null : ((pre < np) ? pre : (mapp(lmap) ? (lmap.get(pre) ?? null) : null)));
-    return xaObjWasmDwNameFins(tail(dlocs), vmap, lmap, np, ((fin === null) ? m : mapPut(m, vnm, cons(fin, (m.get(vnm) ?? null)))));
+    const rf = xaObjWasmDwResolveFin(d, vmap, lmap, np);
+    return xaObjWasmDwNameFins(tail(dlocs), vmap, lmap, np, ((rf === null) ? m : mapPut(m, vnm, cons(head(rf), (m.get(vnm) ?? null)))));
   }
 }
 
@@ -2346,10 +2373,14 @@ function xaObjWasmDwVarDies(dlocs: unknown, vmap: unknown, lvt: unknown, lmap: u
     const d = head(dlocs);
     const vnm = al_at(d, 0n);
     const dsrc = al_at(d, 1n);
-    const ssa = al_at(d, 2n);
-    const vty = al_at(d, 3n);
-    const pre = (mapp(vmap) ? (vmap.get(ssa) ?? null) : null);
-    const fin = ((!numberp(pre)) ? null : ((pre < np) ? pre : (mapp(lmap) ? (lmap.get(pre) ?? null) : null)));
+    const rf = xaObjWasmDwResolveFin(d, vmap, lmap, np);
+    const fin = ((rf === null) ? null : head(rf));
+    const ssa = ((rf === null) ? al_at(d, 2n) : tail(rf));
+    const vty = (
+      ((!(rf === null)) && (!(al_equal(ssa, al_at(d, 2n)))) && (al_len(d) > 5n))
+        ? al_at(d, 5n)
+        : al_at(d, 3n)
+    );
     if ((fin === null)) {
       return xaObjWasmDwVarDies(tail(dlocs), vmap, lvt, lmap, luse, np, tyMap, stmts, low, sz, nameFins, seen, st, acc);
     } else {
@@ -2403,11 +2434,12 @@ function xaObjWasmDwSubDies(subs: unknown, funs: unknown, ftypes: unknown, dbgVm
     const stmts = nth(5n, s);
     const lmap = nth(6n, s);
     const luse = nth(7n, s);
-    const sr = xaDwStrtabAdd(nm, st);
+    const dnm = (stringp(nth(8n, s)) ? nth(8n, s) : nm);
+    const sr = xaDwStrtabAdd(dnm, st);
     const vmr = (mapp(dbgVmaps) ? (dbgVmaps.get(nm) ?? null) : null);
     const pv = (vecp(vmr) ? al_at(vmr, 2n) : null);
     const np = xaListLen(pv);
-    const pnames = (((!(funs === null)) && (np > 0n)) ? xaDwlParams(xaSbGetVal(nm, funs)) : null);
+    const pnames = (((!(funs === null)) && (np > 0n)) ? xaDwlParams(xaSbGetVal(dnm, funs)) : null);
     const pr = (
       (pnames === null)
         ? cons("", tail(sr))
@@ -2555,7 +2587,7 @@ export function xaObjWasmDwarfCustoms(funcs: unknown, allNames: unknown, dbgRows
     const kept = xaBeWasmKeepNames(allNames, 0n, remap, null);
     const fnames = xaBeWasmDropN(kept, nimp);
     const uset = xaObjWasmDwUserSet(uStart, uEnd, remap, new Map());
-    const subs = xaObjWasmDwSubs(spans, fnames, dbgRows, dbgLmaps, uset, lmap, nimp, null);
+    const subs = xaObjWasmDwSubs(spans, fnames, dbgRows, dbgLmaps, uset, lmap, dbgVmaps, nimp, null);
     const bnds = ((subs === null) ? cons(0n, 0n) : xaObjWasmDwBounds(subs, nth(3n, head(subs)), 0n));
     const cuLo = head(bnds);
     const cuSz = al_wrap((tail(bnds) - cuLo));

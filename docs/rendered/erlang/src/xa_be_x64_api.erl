@@ -2654,7 +2654,9 @@ end, al_nth(1, ColdFirst), true);
         Vmap,
         Fr,
         (not (IrRcs =:= IrPeep)),
-        (not (IrClean0 =:= IrDead)),
+        ((not al_truthy(xa_be_x64_fr_counted_p(Fr))) andalso
+            (not al_truthy(xa_be_x64_fr_frameless_p(Fr))) andalso
+            (not (IrClean0 =:= IrDead))),
         al_cdr(FxRes)
     ).
 

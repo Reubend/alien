@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 101 fns, 0 structs | 2 effectful]
+# [Alien pure view (python) | 125 fns, 0 structs | 2 effectful]
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
     __slots__ = ("name",)
@@ -842,8 +842,8 @@ def xa_dws_nofall_ir_p(ins, a64):
                 )
             )
 
-# Scan one AIR-L block's instructions for `f64` boxing (`l.store f64` + `l.tag 5`) and `i64` fixnum tagging
-# (`l.shl 3` + `l.fix.word`), recording `boxed-var -> (unboxed-var . type)` in `ubm`.
+# Scan one AIR-L block's instructions for `f64` boxing (`l.store f64` + `l.tag 5`), `i64` fixnum tagging
+# (`l.shl 3` + `l.fix.word`), and tagged-fixnum `l.fix.word` aliases, recording `boxed-var -> (var ty primary-p)` in `ubm`.
 def xa_dws_unbox_scan_insts(insts, i, n, f64p, shl3, ubm):
     if (i >= n):
         return [f64p, shl3, ubm]
@@ -869,7 +869,7 @@ def xa_dws_unbox_scan_insts(insts, i, n, f64p, shl3, ubm):
             al_eq(xa_air_v_op_tag(nth(1, args)), sym("imm-i")) and
             al_num_eq(xa_air_v_op_arg1(nth(1, args)), 5) and
             (xa_air_v_op_arg1(nth(0, args)) in f64p)):
-            return xa_dws_unbox_scan_insts(insts, al_wrap((i + 1)), n, f64p, shl3, map_put(ubm, d0, cons(f64p.get(xa_air_v_op_arg1(nth(0, args))), "f64")))
+            return xa_dws_unbox_scan_insts(insts, al_wrap((i + 1)), n, f64p, shl3, map_put(ubm, d0, [f64p.get(xa_air_v_op_arg1(nth(0, args))), "f64", True]))
         elif (al_equal(op, "l.shl") and
             stringp(d0) and
             al_num_eq(xa_list_len(args), 2) and
@@ -880,13 +880,17 @@ def xa_dws_unbox_scan_insts(insts, i, n, f64p, shl3, ubm):
         elif (al_equal(op, "l.fix.word") and
             stringp(d0) and
             pairp(args) and
-            al_eq(xa_air_v_op_tag(head(args)), sym("var")) and
-            (xa_air_v_op_arg1(head(args)) in shl3)):
-            return xa_dws_unbox_scan_insts(insts, al_wrap((i + 1)), n, f64p, shl3, map_put(ubm, d0, cons(shl3.get(xa_air_v_op_arg1(head(args))), "i64")))
+            al_eq(xa_air_v_op_tag(head(args)), sym("var"))):
+            srcv = xa_air_v_op_arg1(head(args))
+            return xa_dws_unbox_scan_insts(insts, al_wrap((i + 1)), n, f64p, shl3, (
+                map_put(ubm, d0, [shl3.get(srcv), "i64", True])
+                if (srcv in shl3)
+                else map_put(ubm, d0, [srcv, "val", None])
+            ))
         else:
             return xa_dws_unbox_scan_insts(insts, al_wrap((i + 1)), n, f64p, shl3, ubm)
 
-# Scan all blocks of AIR-L function `fn` to recover unboxed `f64`/`i64` SSA variables for boxed `val` locals.
+# Scan all blocks of AIR-L function `fn` to recover unboxed `f64`/`i64` and tagged-fixnum SSA vars for boxed `val` locals.
 def xa_dws_unbox_scan_blks(blocks, b, nb, f64p, shl3, ubm):
     if (b >= nb):
         return ubm
@@ -895,10 +899,123 @@ def xa_dws_unbox_scan_blks(blocks, b, nb, f64p, shl3, ubm):
         r = xa_dws_unbox_scan_insts(insts, 0, xa_air_v_ninsts(insts), f64p, shl3, ubm)
         return xa_dws_unbox_scan_blks(blocks, al_wrap((b + 1)), nb, al_at(r, 0), al_at(r, 1), al_at(r, 2))
 
-# Build `boxed-vname -> (unboxed-vname . ty)` map for an AIR-L function.
+# Build `boxed-vname -> (unboxed-vname ty primary-p)` map for an AIR-L function.
 def xa_dws_unbox_scan(air_l_fn):
     blocks = xa_air_fn_blocks(air_l_fn)
     return xa_dws_unbox_scan_blks(blocks, 0, xa_air_v_nblks(blocks), {}, {}, {})
+
+# Remap `"dbg-locals"` entries with pre-DCE `ubm` so dead `l.tag`/`l.fix.word` boxing never drops `-g` local bindings.
+def xa_dws_airl_remap_locs(locs, ubm, acc, chg):
+    if (locs is None):
+        return cons(reverse(acc), chg)
+    else:
+        it = head(locs)
+        v = al_at(it, 2)
+        hit = ubm.get(v)
+        if (pairp(hit) and stringp(head(hit)) and (not al_equal(head(hit), v))):
+            u = head(hit)
+            uty = head(tail(hit))
+            pri = nth(2, hit)
+            nit = ([al_at(it, 0), al_at(it, 1), u, uty, v, al_at(it, 3)] if al_truthy(pri) else (it if (al_len(it) > 4) else [al_at(it, 0), al_at(it, 1), v, al_at(it, 3), u, uty]))
+            return xa_dws_airl_remap_locs(tail(locs), ubm, cons(nit, acc), (chg if al_truthy(chg) else al_bool((not al_eq(nit, it)))))
+        else:
+            return xa_dws_airl_remap_locs(tail(locs), ubm, cons(it, acc), chg)
+
+# Follow `ret-subst` (`vname -> (var next)`) up to `lim` hops to find the surviving SSA variable name.
+def xa_dws_h_subst_one(v, ret_subst, lim):
+    if ((lim <= 0) or (not stringp(v))):
+        return v
+    else:
+        hit = ret_subst.get(v)
+        if (pairp(hit) and
+            al_eq(head(hit), sym("var")) and
+            stringp(head(tail(hit))) and
+            (not al_equal(head(tail(hit)), v))):
+            return xa_dws_h_subst_one(head(tail(hit)), ret_subst, al_wrap((lim - 1)))
+        else:
+            return v
+
+# Remap `"dbg-locals"` SSA names through AIR-H inliner `ret-subst`: `(new-locs . chg-p)`.
+def xa_dws_h_subst_locs(locs, ret_subst, acc, chg):
+    if (locs is None):
+        return cons(reverse(acc), chg)
+    else:
+        it = head(locs)
+        v = al_at(it, 2)
+        nv = xa_dws_h_subst_one(v, ret_subst, 8)
+        if al_equal(nv, v):
+            return xa_dws_h_subst_locs(tail(locs), ret_subst, cons(it, acc), chg)
+        else:
+            return xa_dws_h_subst_locs(tail(locs), ret_subst, cons([al_at(it, 0), al_at(it, 1), nv, al_at(it, 3)], acc), True)
+
+# Preserve `-g` `"dbg-locals"` bindings across AIR-H single-block inlining `ret-subst` (O(1) no-op without `-g`).
+def xa_dws_h_subst_locals(fn, ret_subst):
+    attrs = xa_air_fn_attrs(fn)
+    dl = (
+        None
+        if ((attrs is None) or (not mapp(ret_subst)) or al_num_eq(al_len(ret_subst), 0))
+        else xa_air_v_get_attr(attrs, "dbg-locals")
+    )
+    if ((dl is None) or (not pairp(tail(dl)))):
+        return fn
+    else:
+        r = xa_dws_h_subst_locs(tail(dl), ret_subst, None, None)
+        if (not al_truthy(tail(r))):
+            return fn
+        else:
+            return xa_air_mk_fn(
+                xa_air_fn_name(fn),
+                xa_air_fn_params(fn),
+                xa_air_fn_rets(fn),
+                xa_air_fn_effects(fn),
+                xa_air_fn_caps(fn),
+                xa_air_fn_blocks(fn),
+                xa_air_fn_valtbl(fn),
+                xa_air_fn_valord(fn),
+                xa_air_fn_blkidx(fn),
+                xa_dws_airl_set_locs(attrs, head(r), None)
+            )
+
+# Replace the `"dbg-locals"` attribute in `attrs` with `nlocs`.
+def xa_dws_airl_set_locs(attrs, nlocs, acc):
+    if (attrs is None):
+        return reverse(acc)
+    else:
+        a = head(attrs)
+        if (pairp(a) and al_equal(head(a), "dbg-locals")):
+            return xa_dws_airl_set_locs(tail(attrs), nlocs, cons(["dbg-locals", nlocs], acc))
+        else:
+            return xa_dws_airl_set_locs(tail(attrs), nlocs, cons(a, acc))
+
+# Preserve `-g` `"dbg-locals"` bindings across AIR-L DCE by recording unboxed `f64`/`i64` and tagged-fixnum aliases
+# before dead `l.tag`/`l.fix.word` instructions are removed; O(1) no-op when `-g` is off.
+def xa_dws_airl_unbox_locals(fn):
+    attrs = xa_air_fn_attrs(fn)
+    dl = (None if (attrs is None) else xa_air_v_get_attr(attrs, "dbg-locals"))
+    if ((dl is None) or (not pairp(tail(dl)))):
+        return fn
+    else:
+        ubm = xa_dws_unbox_scan(fn)
+        r = (
+            cons(None, None)
+            if al_num_eq(al_len(ubm), 0)
+            else xa_dws_airl_remap_locs(tail(dl), ubm, None, None)
+        )
+        if (not al_truthy(tail(r))):
+            return fn
+        else:
+            return xa_air_mk_fn(
+                xa_air_fn_name(fn),
+                xa_air_fn_params(fn),
+                xa_air_fn_rets(fn),
+                xa_air_fn_effects(fn),
+                xa_air_fn_caps(fn),
+                xa_air_fn_blocks(fn),
+                xa_air_fn_valtbl(fn),
+                xa_air_fn_valord(fn),
+                xa_air_fn_blkidx(fn),
+                xa_dws_airl_set_locs(attrs, head(r), None)
+            )
 
 # True when AIR type string `ty` is a supported DWARF base type (`val`, `i64`, `f64`, `b1`).
 def xa_dws_dwarf_type(ty):
@@ -949,6 +1066,28 @@ def xa_dws_resolve_one_xloc(vname, vty, loc_map, vmap, fr, a64, skip_cs_p, skip_
     else:
         return None
 
+# Pick primary and fallback `(var . ty)` pair for one `"dbg-locals"` item using `ubm` and any pre-DCE slot 4/5 fallback.
+def xa_dws_local_cands(it, v0, vty0, ubm):
+    uh = (ubm.get(v0) if mapp(ubm) else None)
+    pri_u = (
+        (al_bool((not al_equal(head(uh), v0))) if al_truthy(nth(2, uh)) else None)
+        if pairp(uh)
+        else None
+    )
+    fb_u = (pairp(uh) and (al_bool((not al_truthy(nth(2, uh)))) and al_bool((not al_equal(head(uh), v0)))))
+    has_s4 = (
+        al_bool((al_len(it) > 5)) and
+        (stringp(al_at(it, 4)) and al_bool((not al_equal(al_at(it, 4), v0))))
+    )
+    if al_truthy(pri_u):
+        return [head(uh), head(tail(uh)), v0, vty0]
+    elif al_truthy(fb_u):
+        return [v0, vty0, head(uh), head(tail(uh))]
+    elif al_truthy(has_s4):
+        return [v0, vty0, al_at(it, 4), xa_dws_dwarf_type(al_at(it, 5))]
+    else:
+        return [v0, vty0, None, None]
+
 # Resolve a function's recorded `"dbg-locals"` against RA `loc-map`, `vmap`, and frame `fr`.
 # Returns `(resolved-list . vname->idxs-map)` where each resolved entry is `#(idx nm file line vty xloc ssa-var fb)`.
 def xa_dws_resolve_locals(locs, loc_map, vmap, fr, valtbl, ubm, a64, skip_cs_p, skip_raw_p, idx, acc, vm):
@@ -963,24 +1102,28 @@ def xa_dws_resolve_locals(locs, loc_map, vmap, fr, valtbl, ubm, a64, skip_cs_p, 
         v0 = al_at(it, 2)
         vty00 = (xa_air_v_val_type(v0, valtbl) if mapp(valtbl) else al_at(it, 3))
         vty0 = xa_dws_dwarf_type((vty00 if stringp(vty00) else al_at(it, 3)))
-        xloc0 = xa_dws_resolve_one_xloc(v0, vty0, loc_map, vmap, fr, a64, skip_cs_p, skip_raw_p)
-        uh = (ubm.get(v0) if mapp(ubm) else None)
-        xloc_u = (
-            xa_dws_resolve_one_xloc(head(uh), tail(uh), loc_map, vmap, fr, a64, skip_cs_p, skip_raw_p)
-            if (pairp(uh) and (not al_equal(head(uh), v0)))
+        cs = xa_dws_local_cands(it, v0, vty0, ubm)
+        vp = nth(0, cs)
+        tp = nth(1, cs)
+        vf = nth(2, cs)
+        tf = nth(3, cs)
+        xp = xa_dws_resolve_one_xloc(vp, tp, loc_map, vmap, fr, a64, skip_cs_p, skip_raw_p)
+        xf = (
+            xa_dws_resolve_one_xloc(vf, tf, loc_map, vmap, fr, a64, skip_cs_p, skip_raw_p)
+            if stringp(vf)
             else None
         )
-        if (not (xloc_u is None)):
-            has_fb = al_bool((not (xloc0 is None)))
+        if (not (xp is None)):
+            has_fb = al_bool((not (xf is None)))
             fb_idx = al_wrap((idx + 1))
-            fb = ([fb_idx, nm, fi, ln, vty0, xloc0, v0, None] if al_truthy(has_fb) else None)
-            rec = [idx, nm, fi, ln, tail(uh), xloc_u, head(uh), fb]
-            vm1 = map_put(vm, head(uh), cons(idx, vm.get(head(uh))))
-            vm2 = (map_put(vm1, v0, cons(fb_idx, vm1.get(v0))) if al_truthy(has_fb) else vm1)
+            fb = ([fb_idx, nm, fi, ln, tf, xf, vf, None] if al_truthy(has_fb) else None)
+            rec = [idx, nm, fi, ln, tp, xp, vp, fb]
+            vm1 = map_put(vm, vp, cons(idx, vm.get(vp)))
+            vm2 = (map_put(vm1, vf, cons(fb_idx, vm1.get(vf))) if al_truthy(has_fb) else vm1)
             return xa_dws_resolve_locals(tail(locs), loc_map, vmap, fr, valtbl, ubm, a64, skip_cs_p, skip_raw_p, (al_wrap((idx + 2)) if al_truthy(has_fb) else al_wrap((idx + 1))), cons(rec, acc), vm2)
-        elif (not (xloc0 is None)):
-            rec = [idx, nm, fi, ln, vty0, xloc0, v0, None]
-            return xa_dws_resolve_locals(tail(locs), loc_map, vmap, fr, valtbl, ubm, a64, skip_cs_p, skip_raw_p, al_wrap((idx + 1)), cons(rec, acc), map_put(vm, v0, cons(idx, vm.get(v0))))
+        elif (not (xf is None)):
+            rec = [idx, nm, fi, ln, tf, xf, vf, None]
+            return xa_dws_resolve_locals(tail(locs), loc_map, vmap, fr, valtbl, ubm, a64, skip_cs_p, skip_raw_p, al_wrap((idx + 1)), cons(rec, acc), map_put(vm, vf, cons(idx, vm.get(vf))))
         else:
             return xa_dws_resolve_locals(tail(locs), loc_map, vmap, fr, valtbl, ubm, a64, skip_cs_p, skip_raw_p, idx, acc, vm)
 
@@ -992,10 +1135,10 @@ def xa_dws_mark_defs(dnames, vm, seq, last_def):
         v = head(dnames)
         return xa_dws_mark_defs(tail(dnames), vm, seq, (map_put(last_def, v, seq) if (v in vm) else last_def))
 
-# Match every instruction in `xs` against `dm`, producing `(matched-list . last-def-map)` in program order.
-def xa_dws_match_ir(xs, dm, vm, a64, seq, acc, last_def):
+# Match every instruction in `xs` against `dm`, producing `(list matched-list last-def-map rem-dm)` in program order.
+def xa_dws_match_ir_ex(xs, dm, vm, a64, seq, acc, last_def):
     if (xs is None):
-        return cons(reverse(acc), last_def)
+        return [reverse(acc), last_def, dm]
     else:
         ins = head(xs)
         if al_truthy((
@@ -1003,7 +1146,7 @@ def xa_dws_match_ir(xs, dm, vm, a64, seq, acc, last_def):
             if al_truthy(a64)
             else (al_bool((not pairp(ins))) or al_eq(head(ins), 0))
         )):
-            return xa_dws_match_ir(tail(xs), dm, vm, a64, al_wrap((seq + 1)), cons(cons(ins, None), acc), last_def)
+            return xa_dws_match_ir_ex(tail(xs), dm, vm, a64, al_wrap((seq + 1)), cons(cons(ins, None), acc), last_def)
         else:
             hit = xa_dws_take_eq(dm.get(ins), ins, None)
             info = (None if (hit is None) else head(hit))
@@ -1016,7 +1159,318 @@ def xa_dws_match_ir(xs, dm, vm, a64, seq, acc, last_def):
                     (not al_truthy(xa_dws_nofall_ir_p(ins, a64))))
                 else last_def
             )
-            return xa_dws_match_ir(tail(xs), dm1, vm, a64, al_wrap((seq + 1)), cons(cons(ins, info), acc), ld1)
+            return xa_dws_match_ir_ex(tail(xs), dm1, vm, a64, al_wrap((seq + 1)), cons(cons(ins, info), acc), ld1)
+
+# Match every instruction in `xs` against `dm`, producing `(matched-list . last-def-map)` in program order.
+def xa_dws_match_ir(xs, dm, vm, a64, seq, acc, last_def):
+    r = xa_dws_match_ir_ex(xs, dm, vm, a64, seq, acc, last_def)
+    return cons(nth(0, r), nth(1, r))
+
+# Return destination register key `(kind . reg)` (`'gpr` or `'fpr`) of an AArch64 IR instruction, or nil.
+def xa_dws_a64_dst_reg(ins):
+    if ((not pairp(ins)) or (not pairp(tail(ins))) or (not numberp(nth(1, ins)))):
+        return None
+    else:
+        op = head(ins)
+        rd = nth(1, ins)
+        if (al_eq(op, sym("ldur-d")) or
+            al_eq(op, sym("ldr-d")) or
+            al_eq(op, sym("ldr-d-rx")) or
+            al_eq(op, sym("ldr-d-sx")) or
+            al_eq(op, sym("fmov-dd")) or
+            al_eq(op, sym("fmov-dx")) or
+            al_eq(op, sym("fadd-d")) or
+            al_eq(op, sym("fsub-d")) or
+            al_eq(op, sym("fmul-d")) or
+            al_eq(op, sym("fdiv-d")) or
+            al_eq(op, sym("fsqrt-d")) or
+            al_eq(op, sym("fneg-d")) or
+            al_eq(op, sym("fabs-d")) or
+            al_eq(op, sym("fmadd-d")) or
+            al_eq(op, sym("fmsub-d")) or
+            al_eq(op, sym("scvtf-dx")) or
+            al_eq(op, sym("fcsel-d")) or
+            al_eq(op, sym("fcvt-ds"))):
+            return cons(sym("fpr"), rd)
+        elif (al_eq(op, sym("add-r")) or
+            al_eq(op, sym("sub-r")) or
+            al_eq(op, sym("and-r")) or
+            al_eq(op, sym("orr-r")) or
+            al_eq(op, sym("eor-r")) or
+            al_eq(op, sym("add-i")) or
+            al_eq(op, sym("sub-i")) or
+            al_eq(op, sym("mov-rr")) or
+            al_eq(op, sym("movz")) or
+            al_eq(op, sym("movn")) or
+            al_eq(op, sym("mul")) or
+            al_eq(op, sym("madd")) or
+            al_eq(op, sym("msub")) or
+            al_eq(op, sym("ubfm")) or
+            al_eq(op, sym("sbfm")) or
+            al_eq(op, sym("ldur-x")) or
+            al_eq(op, sym("ldr-x")) or
+            al_eq(op, sym("ldursw")) or
+            al_eq(op, sym("ldrsw-rx")) or
+            al_eq(op, sym("ldr-rx")) or
+            al_eq(op, sym("add-r-lsl")) or
+            al_eq(op, sym("add-r-lsr")) or
+            al_eq(op, sym("add-r-asr")) or
+            al_eq(op, sym("sub-r-lsl")) or
+            al_eq(op, sym("sub-r-lsr")) or
+            al_eq(op, sym("sub-r-asr")) or
+            al_eq(op, sym("and-r-lsl")) or
+            al_eq(op, sym("and-r-lsr")) or
+            al_eq(op, sym("and-r-asr")) or
+            al_eq(op, sym("orr-r-lsl")) or
+            al_eq(op, sym("orr-r-lsr")) or
+            al_eq(op, sym("orr-r-asr")) or
+            al_eq(op, sym("eor-r-lsl")) or
+            al_eq(op, sym("eor-r-lsr")) or
+            al_eq(op, sym("eor-r-asr"))):
+            return cons(sym("gpr"), rd)
+        else:
+            return None
+
+# Return destination location key `(kind . loc)` (`'mem`, `'gpr`, or `'xmm`) of an x86-64 IR instruction, or nil.
+def xa_dws_x64_dst_loc(ins):
+    if ((not pairp(ins)) or (not numberp(head(ins))) or (not pairp(tail(ins)))):
+        return None
+    else:
+        op = head(ins)
+        a1 = nth(1, ins)
+        if ((al_num_eq(op, 3) or
+                al_num_eq(op, 96) or
+                al_num_eq(op, 115) or
+                al_num_eq(op, 136) or
+                al_num_eq(op, 142)) and
+            numberp(a1) and
+            al_num_eq(a1, 5) and
+            pairp(tail(tail(ins))) and
+            numberp(nth(2, ins))):
+            return cons(sym("mem"), nth(2, ins))
+        elif (al_num_eq(op, 76) and pairp(tail(tail(ins))) and numberp(nth(2, ins))):
+            return cons(sym("gpr"), nth(2, ins))
+        elif (not numberp(a1)):
+            return None
+        elif (al_num_eq(op, 79) or
+            al_num_eq(op, 86) or
+            al_num_eq(op, 87) or
+            al_num_eq(op, 88) or
+            al_num_eq(op, 89) or
+            al_num_eq(op, 90) or
+            al_num_eq(op, 92) or
+            al_num_eq(op, 94) or
+            al_num_eq(op, 95) or
+            al_num_eq(op, 114) or
+            al_num_eq(op, 116) or
+            al_num_eq(op, 117) or
+            al_num_eq(op, 118) or
+            al_num_eq(op, 119) or
+            al_num_eq(op, 152) or
+            al_num_eq(op, 161) or
+            al_num_eq(op, 168) or
+            al_num_eq(op, 184) or
+            al_num_eq(op, 185) or
+            al_num_eq(op, 215)):
+            return cons(sym("xmm"), a1)
+        elif (al_num_eq(op, 1) or
+            al_num_eq(op, 2) or
+            al_num_eq(op, 4) or
+            al_num_eq(op, 11) or
+            al_num_eq(op, 12) or
+            al_num_eq(op, 14) or
+            al_num_eq(op, 15) or
+            al_num_eq(op, 16) or
+            al_num_eq(op, 23) or
+            al_num_eq(op, 24) or
+            al_num_eq(op, 25) or
+            al_num_eq(op, 26) or
+            al_num_eq(op, 27) or
+            al_num_eq(op, 31) or
+            al_num_eq(op, 32) or
+            al_num_eq(op, 33) or
+            al_num_eq(op, 34) or
+            al_num_eq(op, 35) or
+            al_num_eq(op, 36) or
+            al_num_eq(op, 37) or
+            al_num_eq(op, 38) or
+            al_num_eq(op, 56) or
+            al_num_eq(op, 61) or
+            al_num_eq(op, 62) or
+            al_num_eq(op, 77) or
+            al_num_eq(op, 80) or
+            al_num_eq(op, 93) or
+            al_num_eq(op, 120) or
+            al_num_eq(op, 135) or
+            al_num_eq(op, 141) or
+            al_num_eq(op, 145) or
+            al_num_eq(op, 148)):
+            return cons(sym("gpr"), a1)
+        else:
+            return None
+
+# Return target-appropriate destination location key for `ins` (`a64` selects AArch64 vs x86-64).
+def xa_dws_dst_key(ins, a64):
+    if al_truthy(a64):
+        return xa_dws_a64_dst_reg(ins)
+    else:
+        return xa_dws_x64_dst_loc(ins)
+
+# Build `vname -> xloc` map from resolved local records `rlocs` (including slot-7 fallbacks) so fused-def recovery
+# only matches instructions writing a variable's actual resolved home (`(mem . off)` / `(gpr . r)` / `(fpr|xmm . r)`).
+def xa_dws_vloc_map(rlocs, m):
+    if (rlocs is None):
+        return m
+    else:
+        rec = head(rlocs)
+        m1 = map_put(m, al_at(rec, 6), al_at(rec, 5))
+        fb = (al_at(rec, 7) if (al_len(rec) > 7) else None)
+        m2 = (map_put(m1, al_at(fb, 6), al_at(fb, 5)) if vecp(fb) else m1)
+        return xa_dws_vloc_map(tail(rlocs), m2)
+
+# Collect missing `(src . vname)` pairs from `dnames` (in `vm`, absent from `last-def`, matching `rk`) onto `acc`.
+def xa_dws_a64_miss_dnames(dnames, src, vm, last_def, vloc_m, rk, acc):
+    if (dnames is None):
+        return acc
+    else:
+        v = head(dnames)
+        return xa_dws_a64_miss_dnames(tail(dnames), src, vm, last_def, vloc_m, rk, (
+            cons(cons(src, v), acc)
+            if ((v in vm) and (not (v in last_def)) and ((vloc_m is None) or al_equal(vloc_m.get(v), rk)))
+            else acc
+        ))
+
+# Collect missing `(src . vname)` entries from remaining unmatched `dm` bucket `es` onto `acc`.
+def xa_dws_a64_rem_bucket(es, vm, last_def, vloc_m, rk, acc):
+    if (es is None):
+        return acc
+    else:
+        info = tail(head(es))
+        src = (head(info) if pairp(info) else None)
+        ms = (
+            xa_dws_a64_miss_dnames(tail(info), src, vm, last_def, vloc_m, rk, None)
+            if (pairp(info) and pairp(tail(info)))
+            else None
+        )
+        return xa_dws_a64_rem_bucket(tail(es), vm, last_def, vloc_m, rk, append(ms, acc))
+
+# Index remaining unmatched defining instructions in `rem-dm` by destination key `(kind . loc)`.
+def xa_dws_a64_rem_by_reg(ks, rem_dm, vm, last_def, vloc_m, a64, m):
+    if (ks is None):
+        return m
+    else:
+        ins = head(ks)
+        es = rem_dm.get(ins)
+        rk = (xa_dws_dst_key(ins, a64) if pairp(es) else None)
+        if (not (rk is None)):
+            ms = xa_dws_a64_rem_bucket(es, vm, last_def, vloc_m, rk, None)
+            return xa_dws_a64_rem_by_reg(tail(ks), rem_dm, vm, last_def, vloc_m, a64, (m if (ms is None) else map_put(m, rk, append(ms, m.get(rk)))))
+        else:
+            return xa_dws_a64_rem_by_reg(tail(ks), rem_dm, vm, last_def, vloc_m, a64, m)
+
+# Collect variable names from `(src . vname)` list `ms` whose `src` falls in same file and `[lo-ln, hi-ln]` inclusive.
+def xa_dws_a64_pick_in_span(ms, cur_src, next_src, acc):
+    if ((ms is None) or (cur_src is None) or (next_src is None)):
+        return acc
+    else:
+        it = head(ms)
+        s = head(it)
+        cf = xa_dws_src_file(cur_src)
+        nf = xa_dws_src_file(next_src)
+        cl = xa_dws_src_line(cur_src)
+        nl = xa_dws_src_line(next_src)
+        ok = (
+            al_bool((not (s is None))) and
+            (
+                al_bool(al_num_eq(cf, nf)) and
+                (
+                    al_bool(al_num_eq(xa_dws_src_file(s), cf)) and
+                    (
+                        al_bool((cl <= nl)) and
+                        (al_bool((xa_dws_src_line(s) >= cl)) and al_bool((xa_dws_src_line(s) <= nl)))
+                    )
+                )
+            )
+        )
+        return xa_dws_a64_pick_in_span(tail(ms), cur_src, next_src, (cons(tail(it), acc) if al_truthy(ok) else acc))
+
+# Pick a unique matching variable from `(src . vname)` candidates `ms` using surrounding source locations `cur-src`
+# and `next-src`, preferring an exact file+line match, else a unique candidate within `[cur-line, next-line]`.
+def xa_dws_a64_pick_miss(ms, cur_src, next_src):
+    if (ms is None):
+        return None
+    elif (tail(ms) is None):
+        return tail(head(ms))
+    else:
+        h1 = xa_dws_a64_pick_by_src(ms, cur_src, None)
+        if (pairp(h1) and (tail(h1) is None)):
+            return head(h1)
+        else:
+            h2 = xa_dws_a64_pick_by_src(ms, next_src, None)
+            if (pairp(h2) and (tail(h2) is None)):
+                return head(h2)
+            else:
+                h3 = xa_dws_a64_pick_in_span(ms, cur_src, next_src, None)
+                if (pairp(h3) and (tail(h3) is None)):
+                    return head(h3)
+                else:
+                    return None
+
+# Collect variable names from `(src . vname)` list `ms` whose `src` matches `want` (same file and line).
+def xa_dws_a64_pick_by_src(ms, want, acc):
+    if ((ms is None) or (want is None)):
+        return acc
+    else:
+        it = head(ms)
+        s = head(it)
+        ok = (
+            al_bool((not (s is None))) and
+            (
+                al_bool(al_num_eq(xa_dws_src_file(s), xa_dws_src_file(want))) and
+                al_bool(al_num_eq(xa_dws_src_line(s), xa_dws_src_line(want)))
+            )
+        )
+        return xa_dws_a64_pick_by_src(tail(ms), want, (cons(tail(it), acc) if al_truthy(ok) else acc))
+
+# Nearest non-nil statement `src` within the next `k` matched pairs.
+def xa_dws_a64_next_src(pairs, k):
+    if ((pairs is None) or (k <= 0)):
+        return None
+    elif (pairp(tail(head(pairs))) and (not (head(tail(head(pairs))) is None))):
+        return head(tail(head(pairs)))
+    else:
+        return xa_dws_a64_next_src(tail(pairs), al_wrap((k - 1)))
+
+# Walk matched `(ins . info)` pairs to recover `last-def` entries for peephole-rewritten/fused defining ops.
+def xa_dws_a64_fused_walk(pairs, by_reg, cur_src, seq, a64, last_def):
+    if (pairs is None):
+        return last_def
+    else:
+        p = head(pairs)
+        ins = head(p)
+        info = tail(p)
+        cur1 = (head(info) if (pairp(info) and (not (head(info) is None))) else cur_src)
+        rk = (xa_dws_dst_key(ins, a64) if (info is None) else None)
+        ms = (None if (rk is None) else by_reg.get(rk))
+        v = (None if (ms is None) else xa_dws_a64_pick_miss(ms, cur1, xa_dws_a64_next_src(tail(pairs), 4)))
+        ld1 = (map_put(last_def, v, seq) if stringp(v) else last_def)
+        return xa_dws_a64_fused_walk(tail(pairs), by_reg, cur1, al_wrap((seq + 1)), a64, ld1)
+
+# Recover `last-def` positions for locals whose defining instruction was copy-forwarded or fused by peephole.
+def xa_dws_recover_fused(pairs, rem_dm, vm, last_def, rlocs, a64):
+    if ((vm is None) or (not mapp(rem_dm)) or al_num_eq(al_len(rem_dm), 0)):
+        return last_def
+    else:
+        vloc_m = (None if (rlocs is None) else xa_dws_vloc_map(rlocs, {}))
+        by_reg = xa_dws_a64_rem_by_reg(map_keys(rem_dm), rem_dm, vm, last_def, vloc_m, a64, {})
+        if al_num_eq(al_len(by_reg), 0):
+            return last_def
+        else:
+            return xa_dws_a64_fused_walk(pairs, by_reg, None, 0, a64, last_def)
+
+# Recover `last-def` positions for AArch64 locals whose defining instruction was copy-forwarded or fused by peephole.
+def xa_dws_a64_recover_fused(pairs, rem_dm, vm, last_def):
+    return xa_dws_recover_fused(pairs, rem_dm, vm, last_def, None, True)
 
 # Build `seq -> (list of var-idxs)` map from `last-def` (`vname -> seq`) and `vm` (`vname -> idxs`).
 def xa_dws_seq_vars(vnames, vm, last_def, m):
@@ -1139,10 +1593,11 @@ def xa_dws_x64_finish_fn(ir, dm, fn_lbl, air_l_fn, loc_map, vmap, fr, skip_cs_p,
         )
         rlocs = head(lr)
         vm = tail(lr)
-        mr = xa_dws_match_ir(tail(ir), dm, vm, None, 0, None, {})
-        sv_m = (None if (vm is None) else xa_dws_seq_vars(map_keys(vm), vm, tail(mr), {}))
+        mr = xa_dws_match_ir_ex(tail(ir), dm, vm, None, 0, None, {})
+        ld = xa_dws_recover_fused(nth(0, mr), nth(2, mr), vm, nth(1, mr), rlocs, None)
+        sv_m = (None if (vm is None) else xa_dws_seq_vars(map_keys(vm), vm, ld, {}))
         inl0 = (al_at(d, 3) if (al_len(d) > 3) else [1, {}, {}])
-        er = xa_dws_emit_labels(head(mr), fl, None, 0, 0, sv_m, inl0, None, None, None)
+        er = xa_dws_emit_labels(nth(0, mr), fl, None, 0, 0, sv_m, inl0, None, None, None)
         flm0 = (al_at(d, 4) if (al_len(d) > 4) else {})
         flm1 = (flm0 if (rlocs is None) else map_put(flm0, fl, rlocs))
         cmod1 = xa_cmod_upd(cmod, _dbg, [al_at(d, 0), al_at(d, 1), None, tail(er), flm1])
@@ -1166,10 +1621,11 @@ def xa_dws_a64_finish_fn(ir, dm_cmod, fn_lbl, air_l_fn, loc_map, vmap, fr, skip_
         )
         rlocs = head(lr)
         vm = tail(lr)
-        mr = xa_dws_match_ir(tail(ir), dm, vm, True, 0, None, {})
-        sv_m = (None if (vm is None) else xa_dws_seq_vars(map_keys(vm), vm, tail(mr), {}))
+        mr = xa_dws_match_ir_ex(tail(ir), dm, vm, True, 0, None, {})
+        ld = xa_dws_recover_fused(nth(0, mr), nth(2, mr), vm, nth(1, mr), rlocs, True)
+        sv_m = (None if (vm is None) else xa_dws_seq_vars(map_keys(vm), vm, ld, {}))
         inl0 = (al_at(d, 3) if (al_len(d) > 3) else [1, {}, {}])
-        er = xa_dws_emit_labels(head(mr), fl, None, 0, 0, sv_m, inl0, True, None, None)
+        er = xa_dws_emit_labels(nth(0, mr), fl, None, 0, 0, sv_m, inl0, True, None, None)
         flm0 = (al_at(d, 4) if (al_len(d) > 4) else {})
         flm1 = (flm0 if (rlocs is None) else map_put(flm0, fl, rlocs))
         cmod1 = xa_cmod_upd(cmod, _dbg, [al_at(d, 0), al_at(d, 1), None, tail(er), flm1])
@@ -1205,6 +1661,31 @@ def xa_dws_ir_marked_p(insts):
             else None
         )
 
+# True when the first non-`xdbg_*` item in `xs` is label `(0 lbl)`.
+def xa_dws_next_is_lbl_p(xs, lbl):
+    if (xs is None):
+        return None
+    elif al_truthy(xa_dws_dbg_label_p(head(xs))):
+        return xa_dws_next_is_lbl_p(tail(xs), lbl)
+    else:
+        return (
+            pairp(head(xs)) and
+            (al_eq(head(head(xs)), 0) and (pairp(tail(head(xs))) and al_equal(head(tail(head(xs))), lbl)))
+        )
+
+# True when `ins` is a fallthrough jump `(7|8 L)` targeting the immediately following label `(0 L)`,
+# which `xa-peephole` / `xa-peephole-o2` elides so `-g` labels must anchor to the post-label instruction instead.
+def xa_dws_fall_jmp_p(ins, rest):
+    return (
+        (
+            (xa_dws_next_is_lbl_p(rest, head(tail(ins))) if pairp(tail(ins)) else None)
+            if (al_eq(head(ins), 7) or al_eq(head(ins), 8))
+            else None
+        )
+        if pairp(ins)
+        else None
+    )
+
 # Remove the statement labels of `xs`: `(stripped . anchors)`, anchors mapping instruction content to the
 # `(object . labels)` entries (program order) of the instructions they preceded.
 def xa_dws_split(xs, pend, acc, m):
@@ -1212,7 +1693,10 @@ def xa_dws_split(xs, pend, acc, m):
         return cons(reverse(acc), m)
     elif al_truthy(xa_dws_dbg_label_p(head(xs))):
         return xa_dws_split(tail(xs), cons(head(xs), pend), acc, m)
-    elif ((pend is None) or (not pairp(head(xs))) or al_eq(head(head(xs)), 0)):
+    elif ((pend is None) or
+        (not pairp(head(xs))) or
+        al_eq(head(head(xs)), 0) or
+        al_truthy(xa_dws_fall_jmp_p(head(xs), tail(xs)))):
         return xa_dws_split(tail(xs), pend, cons(head(xs), acc), m)
     else:
         ins = head(xs)
