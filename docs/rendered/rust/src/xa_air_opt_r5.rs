@@ -5189,7 +5189,7 @@ fn xa_air_r6m_init_blks(blks: Vec<Val>, b: i64, nb: i64, km: Val) -> Val {
 // local
 fn xa_air_r6m_rw_ps(ps: Val, km: Val, acc: Val, chg: Val) -> Val {
     if ps.is_none() {
-        cons((if al_truthy(&(chg)) { reverse(acc) } else { ps }), chg)
+        cons(reverse(acc), chg)
     } else {
         let p = head(ps);
         let pn = xa_air_v_param_name(p);
@@ -5246,7 +5246,7 @@ fn xa_air_r6m_rw_blks(blks: Vec<Val>, b: i64, nb: i64, km: Val, acc: Val, chg: V
             xa_air_mk_blk(
                 b,
                 xa_air_blk_name(blk),
-                head(rp),
+                (if al_truthy(&(tail(rp))) { head(rp) } else { xa_air_blk_params(blk) }),
                 head(ri),
                 xa_air_blk_term(blk),
                 xa_air_blk_attrs(blk)
@@ -5335,7 +5335,7 @@ fn xa_air_r6m_prop_len_fn(fn_: Val, lp_m: Val) -> Val {
 // local
 fn xa_air_r6m_map_fns(fns: Val, lp_m: Val, acc: Val, chg: Val) -> Val {
     if fns.is_none() {
-        cons((if al_truthy(&(chg)) { reverse(acc) } else { fns }), chg)
+        cons(reverse(acc), chg)
     } else {
         let f0 = head(fns);
         let f1 = xa_air_r6m_prop_kind_fn(f0, lp_m);
@@ -6453,7 +6453,7 @@ fn xa_air_r6m_rounds(fns: Val, ptw_m: Val, lp_m: Val, dead_m: Val, rem: i64) -> 
         if ((!al_truthy(&(tail(r1)))) && (!al_truthy(&(tail(r2))))) {
             f1
         } else {
-            xa_air_r6m_rounds(head(r2), ptw_m, lp_m, dead_m, al_wrap((rem - 1)))
+            xa_air_r6m_rounds((if al_truthy(&(tail(r2))) { head(r2) } else { f1 }), ptw_m, lp_m, dead_m, al_wrap((rem - 1)))
         }
     }
 }

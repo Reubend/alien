@@ -6355,11 +6355,7 @@ xa_air_r6m_init_blks(Blks, B, Nb, Km) ->
 % local
 xa_air_r6m_rw_ps(Ps, Km, Acc, Chg) ->
     case (Ps =:= nil orelse Ps =:= []) of
-        true ->
-            al_cons(case al_truthy(Chg) of
-    true -> lists:reverse(Acc);
-    false -> Ps
-end, Chg);
+        true -> al_cons(lists:reverse(Acc), Chg);
         false ->
             P = al_car(Ps),
             Pn = xa_air_v_param_name(P),
@@ -6439,7 +6435,10 @@ end, Chg);
                     xa_air_mk_blk(
                         B,
                         xa_air_blk_name(Blk),
-                        al_car(Rp),
+                        case al_truthy(al_cdr(Rp)) of
+                            true -> al_car(Rp);
+                            false -> xa_air_blk_params(Blk)
+                        end,
                         al_car(Ri),
                         xa_air_blk_term(Blk),
                         xa_air_blk_attrs(Blk)
@@ -6530,11 +6529,7 @@ xa_air_r6m_prop_len_fn(Fn, LpM) ->
 % local
 xa_air_r6m_map_fns(Fns, LpM, Acc, Chg) ->
     case (Fns =:= nil orelse Fns =:= []) of
-        true ->
-            al_cons(case al_truthy(Chg) of
-    true -> lists:reverse(Acc);
-    false -> Fns
-end, Chg);
+        true -> al_cons(lists:reverse(Acc), Chg);
         false ->
             F0 = al_car(Fns),
             F1 = xa_air_r6m_prop_kind_fn(F0, LpM),
@@ -6849,19 +6844,17 @@ xa_air_r6_r3lp_len_k_ex(Base, Fs, L1) ->
     K0 = xa_air_r6vl_len_k(Fs),
     case (not (K0 =:= nil orelse K0 =:= [])) of
         true -> K0;
-        false ->
-            case (L1 =:= nil orelse L1 =:= []) of
-                true -> nil;
-                false ->
-                    Lf = maps:get(Base, L1, nil),
-                    case ((is_list(Lf) andalso Lf =/= []) andalso
-                        al_pairp(al_cdr(Lf)) andalso
-                        al_truthy(xa_air_s3_fixnum_p(al_car(al_cdr(Lf)))) andalso
-                        (al_car(al_cdr(Lf)) >= 0)) of
-                        true -> al_car(al_cdr(Lf));
-                        false -> nil
-                    end
+        false -> case (L1 =:= nil orelse L1 =:= []) of
+            true -> nil;
+            false -> Lf = maps:get(Base, L1, nil),
+            case ((is_list(Lf) andalso Lf =/= []) andalso
+                al_pairp(al_cdr(Lf)) andalso
+                al_truthy(xa_air_s3_fixnum_p(al_car(al_cdr(Lf)))) andalso
+                (al_car(al_cdr(Lf)) >= 0)) of
+                true -> al_car(al_cdr(Lf));
+                false -> nil
             end
+        end
     end.
 
 % -spec xa_air_r6_r3lp_l1_in_base_p(any(), integer(), any()) -> any().
@@ -7773,7 +7766,17 @@ xa_air_r6m_rounds(Fns, PtwM, LpM, DeadM, Rem) ->
             R2 = xa_air_r6m_map_fns(F1, LpM, nil, nil),
             case ((not al_truthy(al_cdr(R1))) andalso (not al_truthy(al_cdr(R2)))) of
                 true -> F1;
-                false -> xa_air_r6m_rounds(al_car(R2), PtwM, LpM, DeadM, al_wrap((Rem - 1)))
+                false ->
+                    xa_air_r6m_rounds(
+                        case al_truthy(al_cdr(R2)) of
+                            true -> al_car(R2);
+                            false -> F1
+                        end,
+                        PtwM,
+                        LpM,
+                        DeadM,
+                        al_wrap((Rem - 1))
+                    )
             end
     end.
 

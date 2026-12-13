@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 298 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 301 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -3482,25 +3482,54 @@ func xaAirR3lpPropPs(ks any, pm any, lmap any, chg any) any {
 	}
 }
 
+// Mark every parameter in `ps` as `'bad` in `pm` so intraprocedural CFG-edge propagation never stamps them.
 // local
-func xaAirR3lpFix(blks any, nb int64, lpM any, pm any, ks any, lmap any, rem int64) any {
+func xaAirR3lpMarkPsBad(ps any, pm any) any {
+	if (ps == nil) {
+		return pm
+	} else {
+		return xaAirR3lpMarkPsBad(alTail(ps), alPut(pm, xaAirVParamName(alHead(ps)), alSym("bad")))
+	}
+}
+
+// Exclude block-0 entry parameters (which receive caller arguments) and `handler` parameters from phi fact inference.
+// local
+func xaAirR3lpMaskUnsafePm(blks []any, b int64, nb int64, pm any) any {
+	if (b >= nb) {
+		return pm
+	} else {
+		blk := alVecRef(blks, b)
+		pm1 := func() any { if ((b == 0) || alTruthy(xaAirVHasAttrP(xaAirBlkAttrs(blk), "handler"))) { return xaAirR3lpMarkPsBad(xaAirBlkParams(blk), pm) }; return pm }()
+		return xaAirR3lpMaskUnsafePm(blks, alWrap((b + 1)), nb, pm1)
+	}
+}
+
+// Bounded fixpoint loop propagating `(len-is K)` / `(kind K)` across `lp-m` call sites and non-entry CFG phis.
+// local
+func xaAirR3lpFixLoop(blks any, nb int64, lpM any, pm any, ks any, lmap any, rem int64) any {
 	if (rem <= 0) {
 		return lmap
 	} else {
 		r1 := xaAirR3lpPropCalls(blks, 0, nb, lpM, lmap, nil)
 		r2 := xaAirR3lpPropPs(ks, pm, alHead(r1), alTail(r1))
 		if alTruthy(alTail(r2)) {
-			return xaAirR3lpFix(blks, nb, lpM, pm, ks, alHead(r2), alWrap((rem - 1)))
+			return xaAirR3lpFixLoop(blks, nb, lpM, pm, ks, alHead(r2), alWrap((rem - 1)))
 		} else {
 			return alHead(r2)
 		}
 	}
 }
 
+// Run bounded intraprocedural fact fixpoint after masking entry and handler parameters in `pm`.
+// local
+func xaAirR3lpFix(blks any, nb int64, lpM any, pm any, ks any, lmap any, rem int64) any {
+	return xaAirR3lpFixLoop(blks, nb, lpM, xaAirR3lpMaskUnsafePm(blks, 0, nb, pm), ks, lmap, rem)
+}
+
 // local
 func xaAirR3lpRwPs(ps any, lmap any, acc any, chg any) any {
 	if (ps == nil) {
-		return alCons(func() any { if alTruthy(chg) { return reverse(acc) }; return ps }(), chg)
+		return alCons(reverse(acc), chg)
 	} else {
 		p := alHead(ps)
 		pn := xaAirVParamName(p)
@@ -4694,7 +4723,7 @@ func xaAirR3pfScan(blks []any, b int64, nb int64, pc any, it any, vt any) any {
 // local
 func xaAirR3pfRwTargs(tas any, mnm any, iv []any, pidx int64, bnm any, off int64, vt any, lsrc any, b int64, acc any, chg any, extra any) any {
 	if (tas == nil) {
-		return []any{func() any { if alTruthy(chg) { return reverse(acc) }; return tas }(), chg, extra}
+		return []any{reverse(acc), chg, extra}
 	} else {
 		o := alHead(tas)
 		if (alEq(xaAirVOpTag(o), alSym("blk-ref")) && alEqual(alStr(xaAirVOpArg1(o)), mnm)) {

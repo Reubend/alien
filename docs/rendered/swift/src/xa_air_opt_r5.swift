@@ -5319,7 +5319,7 @@ private func xaAirR6mInitBlks(_ blks: [Any], _ b: Int64, _ nb: Int64, _ km: Any?
 
 private func xaAirR6mRwPs(_ ps: Any?, _ km: Any?, _ acc: Any?, _ chg: Any?) -> Any? {
     if ps == nil {
-        return ((chg != nil ? reverse(acc) : ps), chg)
+        return (reverse(acc), chg)
     } else {
         let p = ps.0
         let pn = xaAirVParamName(p)
@@ -5370,7 +5370,20 @@ private func xaAirR6mRwBlks(_ blks: [Any], _ b: Int64, _ nb: Int64, _ km: Any?, 
         let rp = xaAirR6mRwPs(xaAirBlkParams(blk), km, nil, nil)
         let ri = xaAirR6mRwIs(xaAirBlkInsts(blk), 0, Int64(xaAirBlkInsts(blk).count), km, nil, nil)
         let c1 = (rp.1 != nil || ri.1 != nil)
-        let nbk = (c1 != nil ? xaAirMkBlk(b, xaAirBlkName(blk), rp.0, ri.0, xaAirBlkTerm(blk), xaAirBlkAttrs(blk)) : blk)
+        let nbk = ({
+            if c1 != nil {
+                return xaAirMkBlk(
+                    b,
+                    xaAirBlkName(blk),
+                    (rp.1 != nil ? rp.0 : xaAirBlkParams(blk)),
+                    ri.0,
+                    xaAirBlkTerm(blk),
+                    xaAirBlkAttrs(blk)
+                )
+            } else {
+                return blk
+            }
+        }())
         return xaAirR6mRwBlks(blks, b + 1, nb, km, (nbk, acc), (chg != nil || c1 != nil))
     }
 }
@@ -5443,7 +5456,7 @@ private func xaAirR6mPropLenFn(_ fn: Any?, _ lpM: Any?) -> Any? {
 
 private func xaAirR6mMapFns(_ fns: Any?, _ lpM: Any?, _ acc: Any?, _ chg: Any?) -> Any? {
     if fns == nil {
-        return ((chg != nil ? reverse(acc) : fns), chg)
+        return (reverse(acc), chg)
     } else {
         let f0 = fns.0
         let f1 = xaAirR6mPropKindFn(f0, lpM)
@@ -6353,7 +6366,7 @@ private func xaAirR6mRounds(_ fns: Any?, _ ptwM: Any?, _ lpM: Any?, _ deadM: Any
         if (!(r1.1 != nil) && !(r2.1 != nil)) {
             return f1
         } else {
-            return xaAirR6mRounds(r2.0, ptwM, lpM, deadM, rem - 1)
+            return xaAirR6mRounds((r2.1 != nil ? r2.0 : f1), ptwM, lpM, deadM, rem - 1)
         }
     }
 }

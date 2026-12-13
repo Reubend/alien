@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 298 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 301 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -3090,25 +3090,58 @@ fn xa_air_r3lp_prop_ps(ks: Val, pm: Val, lmap: Val, chg: Val) -> Val {
     }
 }
 
+/// Mark every parameter in `ps` as `'bad` in `pm` so intraprocedural CFG-edge propagation never stamps them.
 // local
-fn xa_air_r3lp_fix(blks: Val, nb: i64, lp_m: Val, pm: Val, ks: Val, lmap: Val, rem: i64) -> Val {
+fn xa_air_r3lp_mark_ps_bad(ps: Val, pm: Val) -> Val {
+    if ps.is_none() {
+        pm
+    } else {
+        xa_air_r3lp_mark_ps_bad(tail(ps), map_put(pm, xa_air_v_param_name(head(ps)), sym("bad")))
+    }
+}
+
+/// Exclude block-0 entry parameters (which receive caller arguments) and `handler` parameters from phi fact inference.
+// local
+fn xa_air_r3lp_mask_unsafe_pm(blks: Vec<Val>, b: i64, nb: i64, pm: Val) -> Val {
+    if (b >= nb) {
+        pm
+    } else {
+        let blk = al_vec_ref(blks, b);
+        let pm1 = if ((b == 0) || al_truthy(&(xa_air_v_has_attr_p(xa_air_blk_attrs(blk), "handler")))) {
+            xa_air_r3lp_mark_ps_bad(xa_air_blk_params(blk), pm)
+        } else {
+            pm
+        };
+        xa_air_r3lp_mask_unsafe_pm(blks, al_wrap((b + 1)), nb, pm1)
+    }
+}
+
+/// Bounded fixpoint loop propagating `(len-is K)` / `(kind K)` across `lp-m` call sites and non-entry CFG phis.
+// local
+fn xa_air_r3lp_fix_loop(blks: Val, nb: i64, lp_m: Val, pm: Val, ks: Val, lmap: Val, rem: i64) -> Val {
     if (rem <= 0) {
         lmap
     } else {
         let r1 = xa_air_r3lp_prop_calls(blks, 0, nb, lp_m, lmap, None);
         let r2 = xa_air_r3lp_prop_ps(ks, pm, head(r1), tail(r1));
         if al_truthy(&(tail(r2))) {
-            xa_air_r3lp_fix(blks, nb, lp_m, pm, ks, head(r2), al_wrap((rem - 1)))
+            xa_air_r3lp_fix_loop(blks, nb, lp_m, pm, ks, head(r2), al_wrap((rem - 1)))
         } else {
             head(r2)
         }
     }
 }
 
+/// Run bounded intraprocedural fact fixpoint after masking entry and handler parameters in `pm`.
+// local
+fn xa_air_r3lp_fix(blks: Val, nb: i64, lp_m: Val, pm: Val, ks: Val, lmap: Val, rem: i64) -> Val {
+    xa_air_r3lp_fix_loop(blks, nb, lp_m, xa_air_r3lp_mask_unsafe_pm(blks, 0, nb, pm), ks, lmap, rem)
+}
+
 // local
 fn xa_air_r3lp_rw_ps(ps: Val, lmap: Val, acc: Val, chg: Val) -> Val {
     if ps.is_none() {
-        cons((if al_truthy(&(chg)) { reverse(acc) } else { ps }), chg)
+        cons(reverse(acc), chg)
     } else {
         let p = head(ps);
         let pn = xa_air_v_param_name(p);
@@ -4233,7 +4266,7 @@ fn xa_air_r3pf_scan(blks: Vec<Val>, b: i64, nb: i64, pc: Val, it: Val, vt: Val) 
 // local
 fn xa_air_r3pf_rw_targs(tas: Val, mnm: Val, iv: Vec<Val>, pidx: i64, bnm: Val, off: i64, vt: Val, lsrc: Val, b: i64, acc: Val, chg: Val, extra: Val) -> Val {
     if tas.is_none() {
-        vec![(if al_truthy(&(chg)) { reverse(acc) } else { tas }), chg, extra]
+        vec![reverse(acc), chg, extra]
     } else {
         let o = head(tas);
         if (al_eq(xa_air_v_op_tag(o), sym("blk-ref")) && (xa_air_v_op_arg1(o).to_string() == mnm)) {

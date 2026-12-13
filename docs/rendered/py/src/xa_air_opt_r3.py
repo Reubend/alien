@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 298 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 301 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -2746,22 +2746,50 @@ def xa_air_r3lp_prop_ps(ks, pm, lmap, chg):
             else:
                 return xa_air_r3lp_prop_ps(tail(ks), pm, map_put(lmap, k, lf), True)
 
+# Mark every parameter in `ps` as `'bad` in `pm` so intraprocedural CFG-edge propagation never stamps them.
 # local
-def xa_air_r3lp_fix(blks, nb: int, lp_m, pm, ks, lmap, rem: int):
+def xa_air_r3lp_mark_ps_bad(ps, pm):
+    if (ps is None):
+        return pm
+    else:
+        return xa_air_r3lp_mark_ps_bad(tail(ps), map_put(pm, xa_air_v_param_name(head(ps)), sym("bad")))
+
+# Exclude block-0 entry parameters (which receive caller arguments) and `handler` parameters from phi fact inference.
+# local
+def xa_air_r3lp_mask_unsafe_pm(blks: list[Any], b: int, nb: int, pm):
+    if (b >= nb):
+        return pm
+    else:
+        blk = al_vec_ref(blks, b)
+        pm1 = (
+            xa_air_r3lp_mark_ps_bad(xa_air_blk_params(blk), pm)
+            if (al_num_eq(b, 0) or al_truthy(xa_air_v_has_attr_p(xa_air_blk_attrs(blk), "handler")))
+            else pm
+        )
+        return xa_air_r3lp_mask_unsafe_pm(blks, al_wrap((b + 1)), nb, pm1)
+
+# Bounded fixpoint loop propagating `(len-is K)` / `(kind K)` across `lp-m` call sites and non-entry CFG phis.
+# local
+def xa_air_r3lp_fix_loop(blks, nb: int, lp_m, pm, ks, lmap, rem: int):
     if (rem <= 0):
         return lmap
     else:
         r1 = xa_air_r3lp_prop_calls(blks, 0, nb, lp_m, lmap, None)
         r2 = xa_air_r3lp_prop_ps(ks, pm, head(r1), tail(r1))
         if al_truthy(tail(r2)):
-            return xa_air_r3lp_fix(blks, nb, lp_m, pm, ks, head(r2), al_wrap((rem - 1)))
+            return xa_air_r3lp_fix_loop(blks, nb, lp_m, pm, ks, head(r2), al_wrap((rem - 1)))
         else:
             return head(r2)
+
+# Run bounded intraprocedural fact fixpoint after masking entry and handler parameters in `pm`.
+# local
+def xa_air_r3lp_fix(blks, nb: int, lp_m, pm, ks, lmap, rem: int):
+    return xa_air_r3lp_fix_loop(blks, nb, lp_m, xa_air_r3lp_mask_unsafe_pm(blks, 0, nb, pm), ks, lmap, rem)
 
 # local
 def xa_air_r3lp_rw_ps(ps, lmap, acc, chg):
     if (ps is None):
-        return cons((reverse(acc) if al_truthy(chg) else ps), chg)
+        return cons(reverse(acc), chg)
     else:
         p = head(ps)
         pn = xa_air_v_param_name(p)
@@ -3777,7 +3805,7 @@ def xa_air_r3pf_scan(blks: list[Any], b: int, nb: int, pc, it, vt):
 # local
 def xa_air_r3pf_rw_targs(tas, mnm, iv: list[Any], pidx: int, bnm, off: int, vt, lsrc, b: int, acc, chg, extra):
     if (tas is None):
-        return [(reverse(acc) if al_truthy(chg) else tas), chg, extra]
+        return [reverse(acc), chg, extra]
     else:
         o = head(tas)
         if (al_eq(xa_air_v_op_tag(o), sym("blk-ref")) and al_equal(str(xa_air_v_op_arg1(o)), mnm)):

@@ -4571,7 +4571,7 @@ def xa_air_r6m_init_blks(blks: list[Any], b: int, nb: int, km):
 # local
 def xa_air_r6m_rw_ps(ps, km, acc, chg):
     if (ps is None):
-        return cons((reverse(acc) if al_truthy(chg) else ps), chg)
+        return cons(reverse(acc), chg)
     else:
         p = head(ps)
         pn = xa_air_v_param_name(p)
@@ -4622,7 +4622,7 @@ def xa_air_r6m_rw_blks(blks: list[Any], b: int, nb: int, km, acc, chg):
             xa_air_mk_blk(
                 b,
                 xa_air_blk_name(blk),
-                head(rp),
+                (head(rp) if al_truthy(tail(rp)) else xa_air_blk_params(blk)),
                 head(ri),
                 xa_air_blk_term(blk),
                 xa_air_blk_attrs(blk)
@@ -4699,7 +4699,7 @@ def xa_air_r6m_prop_len_fn(fn, lp_m):
 # local
 def xa_air_r6m_map_fns(fns, lp_m, acc, chg):
     if (fns is None):
-        return cons((reverse(acc) if al_truthy(chg) else fns), chg)
+        return cons(reverse(acc), chg)
     else:
         f0 = head(fns)
         f1 = xa_air_r6m_prop_kind_fn(f0, lp_m)
@@ -5694,7 +5694,7 @@ def xa_air_r6m_rounds(fns, ptw_m, lp_m, dead_m, rem: int):
         if ((not al_truthy(tail(r1))) and (not al_truthy(tail(r2)))):
             return f1
         else:
-            return xa_air_r6m_rounds(head(r2), ptw_m, lp_m, dead_m, al_wrap((rem - 1)))
+            return xa_air_r6m_rounds((head(r2) if al_truthy(tail(r2)) else f1), ptw_m, lp_m, dead_m, al_wrap((rem - 1)))
 
 def xa_air_r7m_dead_ptw_map(fns, ptw_m):
     if al_num_eq(al_len(ptw_m), 0):

@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 298 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 301 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -4396,8 +4396,34 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   }
 }
 
+/// Mark every parameter in `ps` as `'bad` in `pm` so intraprocedural CFG-edge propagation never stamps them.
 // local
-[[nodiscard]] AlVal xa_air_r3lp_fix(auto blks, int64_t nb, auto lp_m, auto pm, auto ks, auto lmap, int64_t rem) {
+[[nodiscard]] AlVal xa_air_r3lp_mark_ps_bad(auto ps, auto pm) {
+  if (al_is_null(ps)) {
+    return pm;
+  } else {
+    return xa_air_r3lp_mark_ps_bad(
+      al_tail(ps),
+      al_put(pm, xa_air_v_param_name(al_head(ps)), al_sym("bad"))
+    );
+  }
+}
+
+/// Exclude block-0 entry parameters (which receive caller arguments) and `handler` parameters from phi fact inference.
+// local
+[[nodiscard]] AlVal xa_air_r3lp_mask_unsafe_pm(std::vector<AlVal> blks, int64_t b, int64_t nb, auto pm) {
+  if (b >= nb) {
+    return pm;
+  } else {
+    const auto blk = al_vec_ref(blks, b);
+    const auto pm1 = al_if(((b == int64_t{0}) || al_truthy(xa_air_v_has_attr_p(xa_air_blk_attrs(blk), "handler"))), [&]() { return xa_air_r3lp_mark_ps_bad(xa_air_blk_params(blk), pm); }, [&]() { return pm; });
+    return xa_air_r3lp_mask_unsafe_pm(blks, al_fx_add(b, int64_t{1}), nb, pm1);
+  }
+}
+
+/// Bounded fixpoint loop propagating `(len-is K)` / `(kind K)` across `lp-m` call sites and non-entry CFG phis.
+// local
+[[nodiscard]] AlVal xa_air_r3lp_fix_loop(auto blks, int64_t nb, auto lp_m, auto pm, auto ks, auto lmap, int64_t rem) {
   if (rem <= int64_t{0}) {
     return lmap;
   } else {
@@ -4411,17 +4437,31 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     );
     const auto r2 = xa_air_r3lp_prop_ps(ks, pm, al_head(r1), al_tail(r1));
     if (al_truthy(al_tail(r2))) {
-      return xa_air_r3lp_fix(blks, nb, lp_m, pm, ks, al_head(r2), al_fx_sub(rem, int64_t{1}));
+      return xa_air_r3lp_fix_loop(blks, nb, lp_m, pm, ks, al_head(r2), al_fx_sub(rem, int64_t{1}));
     } else {
       return al_head(r2);
     }
   }
 }
 
+/// Run bounded intraprocedural fact fixpoint after masking entry and handler parameters in `pm`.
+// local
+[[nodiscard]] AlVal xa_air_r3lp_fix(auto blks, int64_t nb, auto lp_m, auto pm, auto ks, auto lmap, int64_t rem) {
+  return xa_air_r3lp_fix_loop(
+    blks,
+    nb,
+    lp_m,
+    xa_air_r3lp_mask_unsafe_pm(al_narrow<std::vector<AlVal>>(blks), int64_t{0}, nb, pm),
+    ks,
+    lmap,
+    rem
+  );
+}
+
 // local
 [[nodiscard]] AlVal xa_air_r3lp_rw_ps(auto ps, auto lmap, auto acc, auto chg) {
   if (al_is_null(ps)) {
-    return al_cons(al_if(al_truthy(chg), [&]() { return al_reverse(acc); }, [&]() { return ps; }), chg);
+    return al_cons(al_reverse(acc), chg);
   } else {
     const auto p = al_head(ps);
     const auto pn = xa_air_v_param_name(p);
@@ -5836,11 +5876,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 // local
 [[nodiscard]] AlVal xa_air_r3pf_rw_targs(auto tas, auto mnm, std::vector<AlVal> iv, int64_t pidx, auto bnm, int64_t off, auto vt, auto lsrc, int64_t b, auto acc, auto chg, auto extra) {
   if (al_is_null(tas)) {
-    return al_list(
-      al_if(al_truthy(chg), [&]() { return al_reverse(acc); }, [&]() { return tas; }),
-      chg,
-      extra
-    );
+    return al_list(al_reverse(acc), chg, extra);
   } else {
     const auto o = al_head(tas);
     if (al_eq(xa_air_v_op_tag(o), al_sym("blk-ref")) && al_equal(al_str(xa_air_v_op_arg1(o)), mnm)) {

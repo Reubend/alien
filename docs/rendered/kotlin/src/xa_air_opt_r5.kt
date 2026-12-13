@@ -5780,7 +5780,7 @@ private fun xaAirR6mInitBlks(blks: List<Any?>, b: Long, nb: Long, km: Any?): Any
 
 private fun xaAirR6mRwPs(ps: Any?, km: Any?, acc: Any?, chg: Any?): Any? {
     if (ps == null) {
-        return Pair(if (chg != null) reverse(acc) else ps, chg)
+        return Pair(reverse(acc), chg)
     } else {
         val p = ps.first
         val pn = xaAirVParamName(p)
@@ -5836,7 +5836,20 @@ private fun xaAirR6mRwBlks(blks: List<Any?>, b: Long, nb: Long, km: Any?, acc: A
         val rp = xaAirR6mRwPs(xaAirBlkParams(blk), km, null, null)
         val ri = xaAirR6mRwIs(xaAirBlkInsts(blk), 0L, xaAirBlkInsts(blk).size, km, null, null)
         val c1 = (rp.second != null || ri.second != null)
-        val nbk = if (c1 != null) xaAirMkBlk(b, xaAirBlkName(blk), rp.first, ri.first, xaAirBlkTerm(blk), xaAirBlkAttrs(blk)) else blk
+        val nbk = run {
+            if (c1 != null) {
+                xaAirMkBlk(
+                    b,
+                    xaAirBlkName(blk),
+                    if (rp.second != null) rp.first else xaAirBlkParams(blk),
+                    ri.first,
+                    xaAirBlkTerm(blk),
+                    xaAirBlkAttrs(blk)
+                )
+            } else {
+                blk
+            }
+        }
         return xaAirR6mRwBlks(blks, b + 1L, nb, km, Pair(nbk, acc), (chg != null || c1 != null))
     }
 }
@@ -5909,7 +5922,7 @@ private fun xaAirR6mPropLenFn(fn: Any?, lpM: Any?): Any? {
 
 private fun xaAirR6mMapFns(fns: Any?, lpM: Any?, acc: Any?, chg: Any?): Any? {
     if (fns == null) {
-        return Pair(if (chg != null) reverse(acc) else fns, chg)
+        return Pair(reverse(acc), chg)
     } else {
         val f0 = fns.first
         val f1 = xaAirR6mPropKindFn(f0, lpM)
@@ -6180,16 +6193,20 @@ fun xaAirR3lpNnAddPs(ps: Any?, pi: Long, blks: List<Any?>, nb: Long, knm: Any?, 
 
 private fun xaAirR6R3lpLenKEx(base: Any?, fs: Any?, l1: Any?): Any? {
     val k0 = xaAirR6vlLenK(fs)
-    if (k0 != null) {
-        return k0
-    } else if (l1 == null) {
-        return null
-    } else {
-        val lf = l1[base]
-        if (pairp(lf) && pairp(lf.second) && xaAirS3FixnumP(cadr(lf)) != null && cadr(lf) >= 0L) {
-            return cadr(lf)
-        } else {
+    when {
+        k0 != null -> {
+            return k0
+        }
+        l1 == null -> {
             return null
+        }
+        else -> {
+            val lf = l1[base]
+            if (pairp(lf) && pairp(lf.second) && xaAirS3FixnumP(cadr(lf)) != null && cadr(lf) >= 0L) {
+                return cadr(lf)
+            } else {
+                return null
+            }
         }
     }
 }
@@ -6928,7 +6945,7 @@ private fun xaAirR6mRounds(fns: Any?, ptwM: Any?, lpM: Any?, deadM: Any?, rem: L
         if (!(r1.second != null) && !(r2.second != null)) {
             return f1
         } else {
-            return xaAirR6mRounds(r2.first, ptwM, lpM, deadM, rem - 1L)
+            return xaAirR6mRounds(if (r2.second != null) r2.first else f1, ptwM, lpM, deadM, rem - 1L)
         }
     }
 }

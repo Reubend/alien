@@ -8296,7 +8296,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
 // local
 [[nodiscard]] AlVal xa_air_r6m_rw_ps(auto ps, auto km, auto acc, auto chg) {
   if (al_is_null(ps)) {
-    return al_cons(al_if(al_truthy(chg), [&]() { return al_reverse(acc); }, [&]() { return ps; }), chg);
+    return al_cons(al_reverse(acc), chg);
   } else {
     const auto p = al_head(ps);
     const auto pn = xa_air_v_param_name(p);
@@ -8374,7 +8374,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
         return xa_air_mk_blk(
           b,
           xa_air_blk_name(blk),
-          al_head(rp),
+          al_if(al_truthy(al_tail(rp)), [&]() { return al_head(rp); }, [&]() { return xa_air_blk_params(blk); }),
           al_head(ri),
           xa_air_blk_term(blk),
           xa_air_blk_attrs(blk)
@@ -8471,7 +8471,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
 // local
 [[nodiscard]] AlVal xa_air_r6m_map_fns(auto fns, auto lp_m, auto acc, auto chg) {
   if (al_is_null(fns)) {
-    return al_cons(al_if(al_truthy(chg), [&]() { return al_reverse(acc); }, [&]() { return fns; }), chg);
+    return al_cons(al_reverse(acc), chg);
   } else {
     const auto f0 = al_head(fns);
     const auto f1 = xa_air_r6m_prop_kind_fn(f0, lp_m);
@@ -9815,7 +9815,13 @@ template <typename C> inline auto al_reverse(const C& xs) {
     if ((!al_truthy(al_tail(r1))) && (!al_truthy(al_tail(r2)))) {
       return f1;
     } else {
-      return xa_air_r6m_rounds(al_head(r2), ptw_m, lp_m, dead_m, al_fx_sub(rem, int64_t{1}));
+      return xa_air_r6m_rounds(
+        al_if(al_truthy(al_tail(r2)), [&]() { return al_head(r2); }, [&]() { return f1; }),
+        ptw_m,
+        lp_m,
+        dead_m,
+        al_fx_sub(rem, int64_t{1})
+      );
     }
   }
 }

@@ -6556,7 +6556,7 @@ func xaAirR6mInitBlks(blks []any, b int64, nb int64, km any) any {
 // local
 func xaAirR6mRwPs(ps any, km any, acc any, chg any) any {
 	if (ps == nil) {
-		return alCons(func() any { if alTruthy(chg) { return reverse(acc) }; return ps }(), chg)
+		return alCons(reverse(acc), chg)
 	} else {
 		p := alHead(ps)
 		pn := xaAirVParamName(p)
@@ -6614,7 +6614,20 @@ func xaAirR6mRwBlks(blks []any, b int64, nb int64, km any, acc any, chg any) any
 		rp := xaAirR6mRwPs(xaAirBlkParams(blk), km, nil, nil)
 		ri := xaAirR6mRwIs(xaAirBlkInsts(blk), 0, alLen(xaAirBlkInsts(blk)), km, nil, nil)
 		c1 := alOr(alTail(rp), func() any { return alTail(ri) })
-		nbk := func() any { if alTruthy(c1) { return xaAirMkBlk(b, xaAirBlkName(blk), alHead(rp), alHead(ri), xaAirBlkTerm(blk), xaAirBlkAttrs(blk)) }; return blk }()
+		nbk := func() any {
+			if alTruthy(c1) {
+				return xaAirMkBlk(
+					b,
+					xaAirBlkName(blk),
+					func() any { if alTruthy(alTail(rp)) { return alHead(rp) }; return xaAirBlkParams(blk) }(),
+					alHead(ri),
+					xaAirBlkTerm(blk),
+					xaAirBlkAttrs(blk),
+				)
+			} else {
+				return blk
+			}
+		}()
 		return xaAirR6mRwBlks(
 			blks,
 			alWrap((b + 1)),
@@ -6698,7 +6711,7 @@ func xaAirR6mPropLenFn(fn any, lpM any) any {
 // local
 func xaAirR6mMapFns(fns any, lpM any, acc any, chg any) any {
 	if (fns == nil) {
-		return alCons(func() any { if alTruthy(chg) { return reverse(acc) }; return fns }(), chg)
+		return alCons(reverse(acc), chg)
 	} else {
 		f0 := alHead(fns)
 		f1 := xaAirR6mPropKindFn(f0, lpM)
@@ -7877,7 +7890,13 @@ func xaAirR6mRounds(fns any, ptwM any, lpM any, deadM any, rem int64) any {
 		if ((!alTruthy(alTail(r1))) && (!alTruthy(alTail(r2)))) {
 			return f1
 		} else {
-			return xaAirR6mRounds(alHead(r2), ptwM, lpM, deadM, alWrap((rem - 1)))
+			return xaAirR6mRounds(
+				func() any { if alTruthy(alTail(r2)) { return alHead(r2) }; return f1 }(),
+				ptwM,
+				lpM,
+				deadM,
+				alWrap((rem - 1)),
+			)
 		}
 	}
 }

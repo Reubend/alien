@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 298 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 301 fns, 0 structs | 0 effectful]
 -module(alien_mod).
 -export([xa_air_opt_r3_unbox_cbound_iv_fn/1, xa_air_r3sd_ops_in_p/2, xa_air_r3sd_raw_blks/4, xa_air_opt_r3_order_latch_fn/1, xa_air_r3_ptw_twins_map/1, xa_air_r3ip_pwf_name_p/1, xa_air_opt_r3_inl_pwf_fns/1, xa_air_opt_r2_post_fn/1, xa_air_opt_r2_post_mod/1, xa_air_opt_r3_sink_dom_fn/1, xa_air_opt_r3_split_dom_ule_fn/1, xa_air_r3lp_fn_hdr_safe_p_ex/5, xa_air_opt_r3_prop_len_ret_fns/1, xa_air_opt_r3_dead_storex_fn/1, xa_air_opt_r3_fold_i32_cmp_fn/1, xa_air_opt_r3_pred_st_fwd_fn/1, xa_air_opt_r3_dom_sar3_fn/1, xa_air_opt_r3_wrap_cse_fn/1, xa_air_r2v_f64_lim_scan/3, xa_air_r2v_build_ld_maps/7, xa_air_opt_r3_fix_i32_param_fn/1, xa_air_r1_shl_imm_add_p/3, xa_air_opt_r3_ipa_i32_pwf_fns/1, xa_air_opt_r3_win_guard_fn/1, xa_air_opt_r3_ml_unbox_iv_fn/1, xa_air_opt_r3_state_split_fn/1, xa_air_opt_r3_ml_bce_fn/1, xa_air_opt_r3_hoist_len_sub_fn/1, xa_air_opt_r3_ml_loop_fn/1, xa_air_opt_r3_drop_dup_bce_fn/1]).
 
@@ -3420,28 +3420,54 @@ xa_air_r3lp_prop_ps(Ks, Pm, Lmap, Chg) ->
             end
     end.
 
+%% Mark every parameter in `ps` as `'bad` in `pm` so intraprocedural CFG-edge propagation never stamps them.
 % local
-% -spec xa_air_r3lp_fix(any(), integer(), any(), any(), any(), any(), integer()) -> any().
-xa_air_r3lp_fix(Blks, Nb, LpM, Pm, Ks, Lmap, Rem) ->
+xa_air_r3lp_mark_ps_bad(Ps, Pm) ->
+    case (Ps =:= nil orelse Ps =:= []) of
+        true -> Pm;
+        false -> xa_air_r3lp_mark_ps_bad(al_cdr(Ps), al_put(Pm, xa_air_v_param_name(al_car(Ps)), bad))
+    end.
+
+%% Exclude block-0 entry parameters (which receive caller arguments) and `handler` parameters from phi fact inference.
+% local
+% -spec xa_air_r3lp_mask_unsafe_pm(list(), integer(), integer(), any()) -> any().
+xa_air_r3lp_mask_unsafe_pm(Blks, B, Nb, Pm) ->
+    case (B >= Nb) of
+        true -> Pm;
+        false ->
+            Blk = al_at(Blks, B),
+            Pm1 = case ((B =:= 0) orelse al_truthy(xa_air_v_has_attr_p(xa_air_blk_attrs(Blk), "handler"))) of
+                true -> xa_air_r3lp_mark_ps_bad(xa_air_blk_params(Blk), Pm);
+                false -> Pm
+            end,
+            xa_air_r3lp_mask_unsafe_pm(Blks, al_wrap((B + 1)), Nb, Pm1)
+    end.
+
+%% Bounded fixpoint loop propagating `(len-is K)` / `(kind K)` across `lp-m` call sites and non-entry CFG phis.
+% local
+% -spec xa_air_r3lp_fix_loop(any(), integer(), any(), any(), any(), any(), integer()) -> any().
+xa_air_r3lp_fix_loop(Blks, Nb, LpM, Pm, Ks, Lmap, Rem) ->
     case (Rem =< 0) of
         true -> Lmap;
         false ->
             R1 = xa_air_r3lp_prop_calls(Blks, 0, Nb, LpM, Lmap, nil),
             R2 = xa_air_r3lp_prop_ps(Ks, Pm, al_car(R1), al_cdr(R1)),
             case al_truthy(al_cdr(R2)) of
-                true -> xa_air_r3lp_fix(Blks, Nb, LpM, Pm, Ks, al_car(R2), al_wrap((Rem - 1)));
+                true -> xa_air_r3lp_fix_loop(Blks, Nb, LpM, Pm, Ks, al_car(R2), al_wrap((Rem - 1)));
                 false -> al_car(R2)
             end
     end.
 
+%% Run bounded intraprocedural fact fixpoint after masking entry and handler parameters in `pm`.
+% local
+% -spec xa_air_r3lp_fix(any(), integer(), any(), any(), any(), any(), integer()) -> any().
+xa_air_r3lp_fix(Blks, Nb, LpM, Pm, Ks, Lmap, Rem) ->
+    xa_air_r3lp_fix_loop(Blks, Nb, LpM, xa_air_r3lp_mask_unsafe_pm(Blks, 0, Nb, Pm), Ks, Lmap, Rem).
+
 % local
 xa_air_r3lp_rw_ps(Ps, Lmap, Acc, Chg) ->
     case (Ps =:= nil orelse Ps =:= []) of
-        true ->
-            al_cons(case al_truthy(Chg) of
-    true -> lists:reverse(Acc);
-    false -> Ps
-end, Chg);
+        true -> al_cons(lists:reverse(Acc), Chg);
         false ->
             P = al_car(Ps),
             Pn = xa_air_v_param_name(P),
@@ -4755,15 +4781,7 @@ xa_air_r3pf_scan(Blks, B, Nb, Pc, It, Vt) ->
 % -spec xa_air_r3pf_rw_targs(any(), any(), list(), integer(), any(), integer(), any(), any(), integer(), any(), any(), any()) -> any().
 xa_air_r3pf_rw_targs(Tas, Mnm, Iv, Pidx, Bnm, Off, Vt, Lsrc, B, Acc, Chg, Extra) ->
     case (Tas =:= nil orelse Tas =:= []) of
-        true ->
-            [
-                case al_truthy(Chg) of
-                    true -> lists:reverse(Acc);
-                    false -> Tas
-                end,
-                Chg,
-                Extra
-            ];
+        true -> [lists:reverse(Acc), Chg, Extra];
         false ->
             O = al_car(Tas),
             case ((xa_air_v_op_tag(O) =:= 'blk-ref') andalso (al_str(xa_air_v_op_arg1(O)) =:= Mnm)) of

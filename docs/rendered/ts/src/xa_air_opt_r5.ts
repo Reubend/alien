@@ -5017,7 +5017,7 @@ function xaAirR6mInitBlks(blks: readonly unknown[], b: bigint, nb: bigint, km: u
 // local
 function xaAirR6mRwPs(ps: unknown, km: unknown, acc: unknown, chg: unknown): unknown {
   if ((ps === null)) {
-    return cons((al_truthy(chg) ? reverse(acc) : ps), chg);
+    return cons(reverse(acc), chg);
   } else {
     const p = head(ps);
     const pn = xaAirVParamName(p);
@@ -5072,7 +5072,14 @@ function xaAirR6mRwBlks(blks: readonly unknown[], b: bigint, nb: bigint, km: unk
     const c1 = al_or(tail(rp), () => tail(ri));
     const nbk = (
       al_truthy(c1)
-        ? xaAirMkBlk(b, xaAirBlkName(blk), head(rp), head(ri), xaAirBlkTerm(blk), xaAirBlkAttrs(blk))
+        ? xaAirMkBlk(
+          b,
+          xaAirBlkName(blk),
+          (al_truthy(tail(rp)) ? head(rp) : xaAirBlkParams(blk)),
+          head(ri),
+          xaAirBlkTerm(blk),
+          xaAirBlkAttrs(blk)
+        )
         : blk
     );
     return xaAirR6mRwBlks(blks, al_wrap((b + 1n)), nb, km, cons(nbk, acc), (al_truthy(chg) ? chg : c1));
@@ -5151,7 +5158,7 @@ function xaAirR6mPropLenFn(fn: unknown, lpM: unknown): unknown {
 // local
 function xaAirR6mMapFns(fns: unknown, lpM: unknown, acc: unknown, chg: unknown): unknown {
   if ((fns === null)) {
-    return cons((al_truthy(chg) ? reverse(acc) : fns), chg);
+    return cons(reverse(acc), chg);
   } else {
     const f0 = head(fns);
     const f1 = xaAirR6mPropKindFn(f0, lpM);
@@ -6254,7 +6261,7 @@ function xaAirR6mRounds(fns: unknown, ptwM: unknown, lpM: unknown, deadM: unknow
     if (((!al_truthy(tail(r1))) && (!al_truthy(tail(r2))))) {
       return f1;
     } else {
-      return xaAirR6mRounds(head(r2), ptwM, lpM, deadM, al_wrap((rem - 1n)));
+      return xaAirR6mRounds((al_truthy(tail(r2)) ? head(r2) : f1), ptwM, lpM, deadM, al_wrap((rem - 1n)));
     }
   }
 }

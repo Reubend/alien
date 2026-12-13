@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 298 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 301 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -3012,25 +3012,58 @@ function xaAirR3lpPropPs(ks: unknown, pm: unknown, lmap: unknown, chg: unknown):
   }
 }
 
+/** Mark every parameter in `ps` as `'bad` in `pm` so intraprocedural CFG-edge propagation never stamps them. */
 // local
-function xaAirR3lpFix(blks: unknown, nb: bigint, lpM: unknown, pm: unknown, ks: unknown, lmap: unknown, rem: bigint): unknown {
+function xaAirR3lpMarkPsBad(ps: unknown, pm: unknown): unknown {
+  if ((ps === null)) {
+    return pm;
+  } else {
+    return xaAirR3lpMarkPsBad(tail(ps), mapPut(pm, xaAirVParamName(head(ps)), sym("bad")));
+  }
+}
+
+/** Exclude block-0 entry parameters (which receive caller arguments) and `handler` parameters from phi fact inference. */
+// local
+function xaAirR3lpMaskUnsafePm(blks: readonly unknown[], b: bigint, nb: bigint, pm: unknown): unknown {
+  if ((b >= nb)) {
+    return pm;
+  } else {
+    const blk = al_vec_ref(blks, b);
+    const pm1 = (
+      ((b === 0n) || al_truthy(xaAirVHasAttrP(xaAirBlkAttrs(blk), "handler")))
+        ? xaAirR3lpMarkPsBad(xaAirBlkParams(blk), pm)
+        : pm
+    );
+    return xaAirR3lpMaskUnsafePm(blks, al_wrap((b + 1n)), nb, pm1);
+  }
+}
+
+/** Bounded fixpoint loop propagating `(len-is K)` / `(kind K)` across `lp-m` call sites and non-entry CFG phis. */
+// local
+function xaAirR3lpFixLoop(blks: unknown, nb: bigint, lpM: unknown, pm: unknown, ks: unknown, lmap: unknown, rem: bigint): unknown {
   if ((rem <= 0n)) {
     return lmap;
   } else {
     const r1 = xaAirR3lpPropCalls(blks, 0n, nb, lpM, lmap, null);
     const r2 = xaAirR3lpPropPs(ks, pm, head(r1), tail(r1));
     if (al_truthy(tail(r2))) {
-      return xaAirR3lpFix(blks, nb, lpM, pm, ks, head(r2), al_wrap((rem - 1n)));
+      return xaAirR3lpFixLoop(blks, nb, lpM, pm, ks, head(r2), al_wrap((rem - 1n)));
     } else {
       return head(r2);
     }
   }
 }
 
+/** Run bounded intraprocedural fact fixpoint after masking entry and handler parameters in `pm`. */
+// local
+function xaAirR3lpFix(blks: unknown, nb: bigint, lpM: unknown, pm: unknown, ks: unknown, lmap: unknown, rem: bigint): unknown {
+  return xaAirR3lpFixLoop(blks, nb, lpM, xaAirR3lpMaskUnsafePm(blks, 0n, nb, pm), ks, lmap, rem);
+}
+
 // local
 function xaAirR3lpRwPs(ps: unknown, lmap: unknown, acc: unknown, chg: unknown): unknown {
   if ((ps === null)) {
-    return cons((al_truthy(chg) ? reverse(acc) : ps), chg);
+    return cons(reverse(acc), chg);
   } else {
     const p = head(ps);
     const pn = xaAirVParamName(p);
@@ -4152,7 +4185,7 @@ function xaAirR3pfScan(blks: readonly unknown[], b: bigint, nb: bigint, pc: unkn
 // local
 function xaAirR3pfRwTargs(tas: unknown, mnm: unknown, iv: readonly unknown[], pidx: bigint, bnm: unknown, off: bigint, vt: unknown, lsrc: unknown, b: bigint, acc: unknown, chg: unknown, extra: unknown): unknown {
   if ((tas === null)) {
-    return [(al_truthy(chg) ? reverse(acc) : tas), chg, extra];
+    return [reverse(acc), chg, extra];
   } else {
     const o = head(tas);
     if ((al_eq(xaAirVOpTag(o), sym("blk-ref")) && al_equal(al_str(xaAirVOpArg1(o)), mnm))) {
